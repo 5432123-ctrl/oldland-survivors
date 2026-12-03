@@ -1,0 +1,14 @@
+# ASSETS
+
+全部素材複製自 OLDLAND 專案（`LineageWeb`），未修改原檔；授權狀態沿用該專案 `docs/ASSETS.md` 的記錄。
+
+| 這裡的路徑 | OLDLAND 來源 | 來源 / 授權（依 OLDLAND 記錄） |
+| --- | --- | --- |
+| `assets/sprites/*.png`（knight、slime、scar-rabbit、goblin、goblin-archer、goblin-warrior、goblin-king） | `public/spritesheets/art/` | 使用者以 PixelLab 產生的角色動畫；PixelLab 使用條款，**公開發佈前請確認方案的商業 / 再散佈條件** |
+| `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
+| `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
+| `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
+| `assets/ui/item-*.png` | `public/spritesheets/` | OLDLAND 原創程式繪製圖示 |
+| `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
+
+升級、拾取、落雷等其餘音效由 WebAudio 即時合成；武器特效、寶石、寶箱由 Canvas 繪製。

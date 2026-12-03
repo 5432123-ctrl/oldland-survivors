@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>OLDLAND Survivors 奧蘭德：倖存者</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="dusk"></div>
+<div id="hitflash"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="xpbar"><div id="xpfill"></div><span id="lvl">Lv 1</span></div>
+  <div id="hudrow">
+    <div id="slots"></div>
+    <div id="timer">00:00</div>
+    <div id="counters"><span id="kills">☠ 0</span><span id="gold">◉ 0</span></div>
+  </div>
+  <div id="bossbar" class="hidden"><div id="bossname">哥布林王</div><div class="track"><div id="bossfill"></div></div></div>
+  <div id="banner"></div>
+  <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
+  <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
+  <button id="btnDash">翻滾</button>
+</div>
+
+<!-- Title -->
+<div id="menu" class="screen">
+  <div class="stage">
+    <div class="subtitle">SURVIVORS<small>奧蘭德：倖存者</small></div>
+    <div class="panel p1">
+      <h2>哥布林之夜</h2>
+      <p class="lore">哥布林王的大軍越過了奧蘭德的邊境。<br>騎士啊，守住這片草原，撐到黎明——<br>並取下王的首級。</p>
+      <div class="records"><span id="best">最佳紀錄 --:--</span><span id="bank">◉ 0</span></div>
+      <button id="btnStart" class="btn big">開始戰鬥</button>
+      <button id="btnShop" class="btn">王國強化</button>
+    </div>
+    <div class="panel p2">
+      <div class="help"><b>移動</b> WASD／方向鍵／拖曳畫面</div>
+      <div class="help"><b>翻滾</b> 空白鍵（無敵閃避）</div>
+      <div class="help"><b>攻擊</b> 全自動　<b>暫停</b> Esc</div>
+      <div id="loading">載入中…</div>
+    </div>
+  </div>
+</div>
+
+<div id="shop" class="screen overlay hidden">
+  <div class="box">
+    <h2>王國強化</h2>
+    <div class="records"><span>永久加成，以金幣購買</span><span id="bank2">◉ 0</span></div>
+    <div id="shoplist"></div>
+    <button id="btnShopClose" class="btn">返回</button>
+  </div>
+</div>
+
+<div id="levelup" class="screen overlay hidden">
+  <div class="box wide">
+    <h2 id="luTitle">升級！</h2>
+    <div id="cards"></div>
+    <div class="hint">點選或按 1 / 2 / 3</div>
+  </div>
+</div>
+
+<div id="pause" class="screen overlay hidden">
+  <div class="box">
+    <h2>暫停</h2>
+    <div id="pauseStats" class="stats"></div>
+    <button id="btnResume" class="btn big">繼續</button>
+    <button id="btnQuit" class="btn">放棄並返回</button>
+  </div>
+</div>
+
+<div id="over" class="screen overlay hidden">
+  <div class="box">
+    <h2 id="overTitle">你倒下了</h2>
+    <div id="overStats" class="stats"></div>
+    <button id="btnEndless" class="btn big hidden">繼續無盡模式</button>
+    <button id="btnRetry" class="btn big">再戰一場</button>
+    <button id="btnMenu" class="btn">返回主畫面</button>
+  </div>
+</div>
+
+<script src="src/game.js"></script>
+</body>
+</html>
