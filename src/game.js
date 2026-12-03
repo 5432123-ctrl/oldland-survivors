@@ -693,11 +693,26 @@ window.addEventListener('keydown', (e) => {
     if (e.code.startsWith('Arrow')) e.preventDefault()
 })
 window.addEventListener('keyup', (e) => { keys[e.code] = false })
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; joy.on = false; if (state === 'play') togglePause() })
-cv.addEventListener('pointerdown', (e) => { if (state !== 'play') return; joy.on = true; joy.id = e.pointerId; joy.ox = joy.x = e.clientX; joy.oy = joy.y = e.clientY; cv.setPointerCapture(e.pointerId) })
+// 手機瀏覽器在滑動、網址列伸縮、系統手勢時常會送出 window blur，但頁面其實還在前景；
+// 觸控操作時只在頁面真的被隱藏（切到別的分頁／App）才自動暫停，鍵鼠操作維持失焦即暫停。
+let touchMode = false
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (touchMode) return; joy.on = false; if (state === 'play') togglePause() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; for (const k in keys) keys[k] = false; joy.on = false; if (state === 'play') togglePause() })
+cv.addEventListener('pointerdown', (e) => {
+    touchMode = e.pointerType !== 'mouse'
+    if (state !== 'play' || joy.on) return // 第二根手指不搶走搖桿
+    joy.on = true; joy.id = e.pointerId; joy.ox = joy.x = e.clientX; joy.oy = joy.y = e.clientY
+    try { cv.setPointerCapture(e.pointerId) } catch (_) { }
+})
 cv.addEventListener('pointermove', (e) => { if (joy.on && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY } })
 const joyEnd = (e) => { if (e.pointerId === joy.id) joy.on = false }
 cv.addEventListener('pointerup', joyEnd); cv.addEventListener('pointercancel', joyEnd)
+window.addEventListener('keydown', () => { touchMode = false }, true)
+// 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button')) e.preventDefault() }
+for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
+document.addEventListener('dblclick', (e) => e.preventDefault())
 document.addEventListener('pointerdown', () => { initAudio(); if (state === 'menu' && bgmNow !== 'menu') playBgm('menu') }, { once: false })
 document.addEventListener('contextmenu', (e) => e.preventDefault())
 

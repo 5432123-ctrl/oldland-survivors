@@ -1,8 +1,12 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #07080c; color: #e9dfc6;
   font-family: "Cinzel", "Noto Serif TC", "PMingLiU", "Microsoft JhengHei", Georgia, serif;
-  user-select: none; -webkit-user-select: none; touch-action: none; }
-canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  user-select: none; -webkit-user-select: none; touch-action: none;
+  overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body { position: fixed; inset: 0; }
+canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.box { touch-action: pan-y; overscroll-behavior: contain; }
+button { touch-action: manipulation; }
 .hidden { display: none !important; }
 #dusk { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 45%, rgba(4, 6, 20, .55) 100%); }
 #hitflash { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(200, 20, 20, .6) 100%); transition: opacity .25s; }
