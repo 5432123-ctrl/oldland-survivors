@@ -85,7 +85,7 @@ button { touch-action: manipulation; }
 .stats div { display: flex; justify-content: space-between; border-bottom: 1px solid #ffffff14; }
 .stats b { color: #ffd766; }
 
-#cards { display: flex; gap: 12px; width: 100%; }
+#cards, #wluCards { display: flex; gap: 12px; width: 100%; }
 .card { flex: 1; cursor: pointer; padding: 16px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 210px;
   background: linear-gradient(#2a2318, #15110c); border: 2px solid var(--gold2); border-radius: 6px; transition: transform .1s, border-color .1s, box-shadow .1s; animation: pop .25s backwards; }
 .card:nth-child(2) { animation-delay: .06s; } .card:nth-child(3) { animation-delay: .12s; }
@@ -96,7 +96,7 @@ button { touch-action: manipulation; }
 .card .tag { font-size: 12px; color: #8fd0ff; } .card .tag.new { color: #ffb45a; }
 .card .ds { font-size: 13px; line-height: 1.55; color: #cfc4a8; }
 .card .key { margin-top: auto; font-size: 11px; color: #776d58; border: 1px solid #4a4334; border-radius: 3px; padding: 0 6px; }
-@media (max-width: 620px) { #cards { flex-direction: column; } .card { min-height: 0; flex-direction: row; text-align: left; padding: 10px; } .card .key { display: none; } .card .txt { flex: 1; } }
+@media (max-width: 620px) { #cards, #wluCards { flex-direction: column; } .card { min-height: 0; flex-direction: row; text-align: left; padding: 10px; } .card .key { display: none; } .card .txt { flex: 1; } }
 
 #shoplist { width: 100%; display: flex; flex-direction: column; gap: 8px; }
 .sitem { display: flex; align-items: center; gap: 10px; padding: 8px; background: #ffffff08; border: 1px solid #ffffff18; border-radius: 4px; text-align: left; }
@@ -116,6 +116,10 @@ button { touch-action: manipulation; }
 #townName small { display: block; font-size: 13px; font-weight: normal; letter-spacing: 0; color: #9be08a; margin-top: 2px; }
 #townName small.off { color: #ffb07a; }
 #townTop .hudbtn { top: 0; } #btnTownExit { right: 0; } #btnTownMute { right: 38px; }
+#btnNews { right: 76px; width: auto; padding: 0 10px; font: inherit; font-size: 14px; white-space: nowrap; }
+#btnNews i { display: none; position: absolute; top: -5px; right: -5px; width: 11px; height: 11px; border-radius: 50%; background: #ff4a3a; border: 2px solid #14110d; animation: newsdot 1.2s infinite; }
+#btnNews.unread i { display: block; } #btnNews.unread { border-color: var(--gold); color: #ffe9a8; }
+@keyframes newsdot { 50% { transform: scale(1.35); } }
 #btnTownMute.off { opacity: .4; text-decoration: line-through; }
 #btnAct { pointer-events: auto; position: absolute; left: 50%; bottom: calc(74px + var(--kb, 0px)); transform: translateX(-50%); white-space: nowrap; max-width: 94vw; animation: actpop .18s backwards; }
 #btnAct:hover { transform: translateX(-50%) translateY(-1px); }
@@ -171,3 +175,41 @@ button { touch-action: manipulation; }
 #infoBody .cls .nm { font-size: 19px; font-weight: bold; } #infoBody .cls .nm small { margin-left: 8px; font-size: 12px; font-weight: normal; color: #a99f88; }
 #infoBody .cls ul { margin: 2px 0 0 16px; font-size: 12.5px; line-height: 1.55; }
 #infoBody .cls .btn { min-width: 0; width: 100%; padding: 6px 10px; font-size: 15px; }
+
+/* ---------- 遊戲公告 ---------- */
+#infoBody .news { margin-top: 8px; text-align: left; background: #ffffff08; border: 1px solid #ffffff18; border-radius: 4px; }
+#infoBody .news[open] { border-color: var(--gold2); }
+#infoBody .news summary { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; cursor: pointer; list-style: none; }
+#infoBody .news summary::-webkit-details-marker { display: none; }
+#infoBody .news .ver { flex: none; font-size: 13px; font-weight: bold; color: #14110d; background: var(--gold); border-radius: 3px; padding: 0 6px; }
+#infoBody .news .nm { flex: 1; font-size: 15px; font-weight: bold; color: #fff3cf; }
+#infoBody .news .dt { flex: none; font-size: 12px; color: #a99f88; }
+#infoBody .news .tagnew { flex: none; font-size: 10px; font-weight: bold; color: #fff; background: #c8322a; border-radius: 3px; padding: 0 5px; }
+#infoBody .news ul { margin: 0 10px 10px 28px; font-size: 13px; line-height: 1.65; }
+
+/* ---------- 難度 ---------- */
+#dusk.hard { background: radial-gradient(ellipse at center, transparent 40%, rgba(70, 0, 8, .62) 100%); }
+#dusk.hell { background: radial-gradient(ellipse at center, transparent 36%, rgba(22, 0, 44, .74) 100%); }
+#infoBody .dg { border-color: var(--dc, var(--gold2)); }
+#infoBody .dftabs { display: flex; gap: 6px; }
+#infoBody .dftab { flex: 1; font: inherit; font-size: 15px; font-weight: bold; color: var(--c); cursor: pointer; padding: 6px 4px; background: #0c0b10; border: 2px solid #ffffff22; border-radius: 4px; opacity: .7; white-space: nowrap; }
+#infoBody .dftab.on { opacity: 1; border-color: var(--c); background: #ffffff10; box-shadow: 0 0 10px -2px var(--c); }
+#infoBody .dg .thm { font-size: 15px; font-weight: bold; letter-spacing: 2px; text-shadow: 0 0 10px currentColor; }
+#infoBody .mobs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 4px 2px; background: #0006; border-radius: 4px; }
+#infoBody .mob { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+#infoBody .mob canvas { width: 48px; height: 48px; image-rendering: pixelated; }
+#infoBody .mob span { font-size: 10.5px; line-height: 1.25; text-align: center; color: #e3d6b4; }
+#infoBody .mods { display: flex; flex-wrap: wrap; gap: 4px; }
+#infoBody .mods span { font-size: 12px; padding: 1px 7px; border-radius: 10px; background: #ffffff0c; border: 1px solid #ffffff1c; color: #a99f88; white-space: nowrap; }
+#infoBody .mods span.up { color: #e3d6b4; border-color: var(--dc); } #infoBody .mods span.up b { color: var(--dc); }
+#infoBody .dg .feats { list-style: none; font-size: 12.5px; line-height: 1.6; color: var(--dc); }
+#infoBody .rank .badge { font-style: normal; font-size: 11px; font-weight: bold; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; }
+@media (max-width: 420px) { #infoBody .mobs { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------- 觀戰：對方在選升級／暫停 ---------- */
+#watchLu { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; pointer-events: none; background: rgba(5, 5, 12, .5); }
+#watchLu .box { max-height: 76vh; padding: 16px; gap: 10px; }
+#watchLu .box h2 { font-size: 22px; letter-spacing: 3px; }
+#watchLu .card { min-height: 170px; cursor: default; }
+#watchLu .card .key { display: none; }
+@media (max-width: 620px) { #watchLu .card { min-height: 0; } }

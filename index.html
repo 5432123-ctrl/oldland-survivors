@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=5">
+<link rel="stylesheet" href="src/style.css?v=6">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -32,6 +32,14 @@
   <button id="btnWatchExit" class="btn">退出觀戰（Esc）</button>
 </div>
 
+<div id="watchLu" class="hidden">
+  <div class="box wide">
+    <h2 id="wluTitle"></h2>
+    <div id="wluCards"></div>
+    <div id="wluHint" class="hint"></div>
+  </div>
+</div>
+
 <!-- Title -->
 <div id="menu" class="screen">
   <div class="stage">
@@ -56,6 +64,7 @@
 <div id="town" class="hidden">
   <div id="townTop">
     <div id="townName">奧蘭德・中央村<small id="townNet">連線中…</small></div>
+    <button id="btnNews" class="hudbtn" title="遊戲公告／改版紀錄 (N)">📜 公告<i></i></button>
     <button id="btnTownMute" class="hudbtn" title="靜音 (M)">♪</button>
     <button id="btnTownExit" class="hudbtn" title="返回標題">⌂</button>
   </div>
@@ -114,7 +123,8 @@
   </div>
 </div>
 
-<script src="src/net.js?v=5"></script>
-<script src="src/game.js?v=5"></script>
+<script src="src/news.js?v=6"></script>
+<script src="src/net.js?v=6"></script>
+<script src="src/game.js?v=6"></script>
 </body>
 </html>

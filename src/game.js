@@ -25,7 +25,7 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
-const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0 }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
+const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '' }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 
 // ───────────────────────── assets ─────────────────────────
@@ -78,7 +78,7 @@ const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
 const nfOf = (key, act) => (SPR[key].nf || NF)[act]
 const dirOf = (vx, vy) => (Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) + 14) % 8
 function drawSpr(key, act, dir, frame, x, y, scale = 1) {
-    const d = SPR[key], im = IMG[key]; if (!im) return
+    const d = SPR[key], im = img(key); if (!im) return
     const c = d.cell, s = d.s * scale
     ctx.drawImage(im, frame * c, (ROW[act] + dir) * c, c, c, x - d.ax * s, y - d.ay * s, c * s, c * s)
 }
@@ -189,30 +189,135 @@ function waveAt(t) {
     if (m < 8) return { rate: 6.5, mix: [['goblin', 3], ['archer', 2], ['warrior', 2], ['rabbit', 3]] }
     return { rate: 7.5 + (m - 8) * 1.0, mix: [['goblin', 3], ['archer', 2], ['warrior', 3], ['rabbit', 2]] }
 }
+// ───────────────────────── content: difficulty（難度） ─────────────────────────
+// 每個難度是一份完整的「主題」：怪物名稱、重新上色（tint）、地圖氛圍，加上數值倍率與專屬機制。
+//   n 怪物數量　hp 血量　dmg 攻擊　spd 移速　xp 經驗　drop 掉寶率　pot 藥水掉率　coin 每枚金幣的價值
+//   elite 一般怪變成精英的機率　rain / rainN 每幾秒落下幾顆隕火　boss 王的重擊冷卻倍率　after 重擊後的餘震數　twin 終局雙王
+//   clear / first 通關獎勵／首次通關獎勵（金幣）
+//   tint：[合成模式, 顏色, 透明度] 依序疊在原圖上（見 useTheme）　bg 地面底色　sky 夜色 rgb　sky0 起始夜色濃度　amb 飄散粒子　decal 地面裝飾
+const MOBK = ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king']
+const GOBLIN_DIFFS = [
+    { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, xp: 1, drop: 1, pot: 1, coin: 1, elite: 0, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, clear: 100, first: 300,
+        intro: '守住奧蘭德', lore: '哥布林王的大軍越過了奧蘭德的邊境。撐過十分鐘的長夜，討伐終焉・哥布林霸王。', feats: [],
+        names: { slime: '史萊姆', rabbit: '疤兔', goblin: '哥布林', archer: '哥布林弓手', warrior: '哥布林戰士', king: '哥布林王', lord: '終焉・哥布林霸王' },
+        bg: '#2c5a12', sky: '14,10,60', sky0: 0, tint: null },
+    { id: 'hard', name: '困難', theme: '血月之夜', c: '#ff7a5a', n: 1.25, hp: 1.5, dmg: 1.35, spd: 1.05, xp: 1.3, drop: 1.4, pot: 1.3, coin: 2, elite: 0.004, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, clear: 200, first: 600,
+        intro: '血月升起', lore: '血月升上邊境的夜空，草原枯成一片暗紅。沐浴月光的哥布林陷入狂暴——數量更多、更耐打，下手也更重。',
+        feats: ['精英怪會混在怪群中出現，擊敗必掉寶箱', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'],
+        names: { slime: '血沼史萊姆', rabbit: '狂牙疤兔', goblin: '血月哥布林', archer: '血月獵手', warrior: '血月狂戰士', king: '血月哥布林王', lord: '終焉・血月霸王' },
+        bg: '#3a1410', sky: '90,6,14', sky0: 0.16, amb: { c: '255,90,50', n: 30 }, decal: 'blood',
+        tint: { mob: [['color', '#ff2434', 0.6], ['screen', '#3a0606', 0.7]], ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
+    { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 1.5, hp: 2.2, dmg: 1.8, spd: 1.1, xp: 1.6, drop: 1.8, pot: 1.6, coin: 3, elite: 0.007, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, clear: 400, first: 1200,
+        intro: '墜入煉獄', lore: '大地裂開，冥炎自深淵湧出，邊境化為焦土。被冥炎吞噬的哥布林早已不是活物——這是只留給最強勇者的委託。',
+        feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'],
+        names: { slime: '冥炎史萊姆', rabbit: '燼焰魔兔', goblin: '深淵哥布林', archer: '深淵咒弓手', warrior: '深淵劊子手', king: '深淵魔王', lord: '終焉・深淵霸王' },
+        bg: '#120a1c', sky: '34,0,60', sky0: 0.22, amb: { c: '200,110,255', n: 46 }, decal: 'rift',
+        tint: { mob: [['color', '#8a3cff', 0.7], ['multiply', '#b8a0e8', 1], ['screen', '#2a0a4a', 0.6]], ground: [['color', '#3a2458', 0.92], ['multiply', '#6a6080', 1]], prop: [['color', '#2a1840', 0.9], ['multiply', '#7a7090', 1]] } }
+]
+const nm = (k) => G.df.names[k]
+const N = (n) => Math.round(n * G.df.n)
 const EVENTS = [
-    { t: 60, fn: () => { banner('史萊姆潮來襲'); ring('slime', 26, 420) } },
-    { t: 150, fn: () => { banner('精銳戰士出現'); spawnEnemy('warrior', { elite: true }) } },
-    { t: 210, fn: () => { banner('疤兔狂奔'); stampede('rabbit', 34) } },
-    { t: 300, fn: () => { banner('哥布林王 降臨'); spawnBoss(1) } },
-    { t: 390, fn: () => { banner('哥布林包圍網'); ring('goblin', 34, 440) } },
-    { t: 450, fn: () => { banner('精銳部隊'); spawnEnemy('warrior', { elite: true }); spawnEnemy('archer', { elite: true }); spawnEnemy('goblin', { elite: true }) } },
-    { t: 540, fn: () => { banner('最後的浪潮'); ring('goblin', 30, 440); stampede('rabbit', 40) } },
-    { t: 600, fn: () => { banner('終焉・哥布林霸王'); spawnBoss(2) } }
+    { t: 60, fn: () => { banner(nm('slime') + '潮來襲'); ring('slime', N(26), 420) } },
+    { t: 150, fn: () => { banner('精英' + nm('warrior') + '出現'); spawnEnemy('warrior', { elite: true }) } },
+    { t: 210, fn: () => { banner(nm('rabbit') + '狂奔'); stampede('rabbit', N(34)) } },
+    { t: 300, fn: () => { banner(nm('king') + ' 降臨'); spawnBoss(1) } },
+    { t: 390, fn: () => { banner(nm('goblin') + '包圍網'); ring('goblin', N(34), 440) } },
+    { t: 450, fn: () => { banner('精英部隊'); spawnEnemy('warrior', { elite: true }); spawnEnemy('archer', { elite: true }); spawnEnemy('goblin', { elite: true }) } },
+    { t: 540, fn: () => { banner('最後的浪潮'); ring('goblin', N(30), 440); stampede('rabbit', N(40)) } },
+    { t: 600, fn: () => { banner(nm('lord')); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
 
 // ───────────────────────── content: dungeons（副本） ─────────────────────────
-// 闖關順序 = 陣列順序。need：必須先通關的副本 id；open：false = 內容尚未開放（只預留位置）。
-// marks：三枚討伐印記（[0] 擊敗第一隻王、[1] 通關、[2] 以 50% 以上生命通關），first：首次通關獎勵金幣。
+// 闖關順序 = 陣列順序。need：必須先通關（普通難度）的副本 id；open：false = 內容尚未開放（只預留位置）。
+// diffs：難度表，依序解鎖（通關前一個難度才能挑戰下一個）。每個難度各自記錄三枚討伐印記
+//（[0] 擊敗第一隻王、[1] 通關、[2] 以 50% 以上生命通關）、最佳時間與通關次數。
 const DUNGEONS = [
-    { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, first: 300, wave: waveAt, events: EVENTS, intro: '守住奧蘭德',
-        lore: '哥布林王的大軍越過了奧蘭德的邊境。撐過十分鐘的長夜，討伐終焉・哥布林霸王。',
-        marks: ['擊敗哥布林王', '討伐終焉・哥布林霸王', '以 50% 以上的生命通關'] },
-    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: false, need: 'goblin', first: 500,
+    { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, wave: waveAt, events: EVENTS, diffs: GOBLIN_DIFFS },
+    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: false, need: 'goblin',
         lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' }
 ]
-const dgRec = (id) => save.dg[id] || (save.dg[id] = { m: [0, 0, 0], best: 0, clear: 0 })
+const diffsOf = (D) => D.diffs || GOBLIN_DIFFS.slice(0, 1)
+const dfOf = (D, v) => clamp(v | 0, 0, diffsOf(D).length - 1)
+const marksOf = (F) => ['擊敗' + F.names.king, '討伐' + F.names.lord, '以 50% 以上的生命通關']
+// 存檔：普通難度沿用舊的 key（副本 id），其他難度是 id@難度編號
+const dgRec = (id, df = 0) => { const k = df ? id + '@' + df : id; return save.dg[k] || (save.dg[k] = { m: [0, 0, 0], best: 0, clear: 0 }) }
 const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || dgRec(D.need).clear > 0) }
 const dgCan = (i) => dgUnlocked(i) && DUNGEONS[i].open
+const dfUnlocked = (i, df) => dgUnlocked(i) && (df <= 0 || dgRec(DUNGEONS[i].id, df - 1).clear > 0)
+// 玩家通關過的最高難度（0 = 還沒通關，1 普通，2 困難，3 地獄）：顯示在勇者榜上
+const topDf = () => { let t = 0; GOBLIN_DIFFS.forEach((_, j) => { if (dgRec('goblin', j).clear > 0) t = j + 1 }); return t }
+
+// ───────────────────────── difficulty theme（難度主題：重新上色） ─────────────────────────
+// 怪物／地面／樹石不另外準備圖，直接用 canvas 合成運算把原圖疊色（color / multiply / screen 在手機瀏覽器也都支援、由 GPU 處理），
+// 最後用原圖的透明度裁回來。出征時算一次，之後畫圖成本和原本一樣；一次只留一個主題在記憶體。
+let THEME = null, themeKey = '', atmosKey = ''
+function tintCanvas(src, sx, sy, w, h, ops, dw = w, dh = h) {
+    const c = document.createElement('canvas'); c.width = dw; c.height = dh
+    const x = c.getContext('2d'); x.drawImage(src, sx, sy, w, h, 0, 0, dw, dh)
+    for (const [op, col, a] of ops) { x.globalCompositeOperation = op; x.globalAlpha = a == null ? 1 : a; x.fillStyle = col; x.fillRect(0, 0, dw, dh) }
+    x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(src, sx, sy, w, h, 0, 0, dw, dh)
+    return c
+}
+function useTheme(F) {
+    const key = F && F.tint ? F.id : ''
+    if (key === themeKey) return
+    themeKey = key; THEME = null
+    if (!key) return
+    const t = {}, all = (im, ops) => tintCanvas(im, 0, 0, im.width, im.height, ops)
+    try {
+        for (const k of MOBK) if (IMG[k]) t[k] = all(IMG[k], F.tint.mob)
+        if (IMG.grass) t.grass = all(IMG.grass, F.tint.ground)
+        for (const p of PROP_TYPES) if (IMG[p.img] && !t[p.img]) t[p.img] = all(IMG[p.img], F.tint.prop)
+    } catch (e) { console.warn('theme', e) }
+    THEME = t
+}
+const img = (k) => (THEME && THEME[k]) || IMG[k]
+// 畫面四周的暈影顏色（CSS），只在戰鬥／觀戰時套用
+function setAtmos(F) { const k = F && F.tint ? F.id : ''; if (k !== atmosKey) { atmosKey = k; $('#dusk').className = k } }
+// 地面裝飾：每個區塊固定幾處（血泊／冥炎裂隙），位置由區塊座標決定，所以觀戰端看到的也一樣
+const decalCache = new Map()
+function chunkDecals(cx, cy) {
+    const key = cx + ',' + cy; let a = decalCache.get(key); if (a) return a
+    a = []
+    const n = 1 + ((hash(cx, cy, 41) * 3) | 0)
+    for (let i = 0; i < n; i++) {
+        const s = 0.7 + hash(cx, cy, 70 + i) * 0.9, pts = []
+        let ang = hash(cx, cy, 80 + i) * TAU, px = 0, py = 0
+        for (let j = 0; j < 8; j++) { pts.push([px, py]); ang += (hash(cx * 7 + j, cy, 90 + i) - 0.5) * 1.6; px += Math.cos(ang) * 24 * s; py += Math.sin(ang) * 24 * s * 0.6 }
+        a.push({ x: (cx + hash(cx, cy, 50 + i)) * CHUNK, y: (cy + hash(cx, cy, 60 + i)) * CHUNK, s, pts, ph: hash(cx, cy, 99 + i) * TAU })
+    }
+    if (decalCache.size > 400) decalCache.clear()
+    decalCache.set(key, a); return a
+}
+function drawDecals(kind, L, T, vw, vh, t) {
+    const c0x = Math.floor((L - 240) / CHUNK), c1x = Math.floor((L + vw + 240) / CHUNK), c0y = Math.floor((T - 160) / CHUNK), c1y = Math.floor((T + vh + 160) / CHUNK)
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+    for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const d of chunkDecals(a, b)) {
+        if (kind === 'blood') {
+            ctx.fillStyle = 'rgba(70,4,8,0.42)'
+            for (let j = 0; j < 4; j++) { const q = d.pts[j * 2]; ctx.beginPath(); ctx.ellipse(d.x + q[0] * 0.8, d.y + q[1] * 0.8, (34 - j * 5) * d.s, (15 - j * 2) * d.s, 0, 0, TAU); ctx.fill() }
+            ctx.fillStyle = `rgba(200,20,24,${0.16 + Math.sin(t * 1.6 + d.ph) * 0.06})`; ctx.beginPath(); ctx.ellipse(d.x, d.y, 20 * d.s, 8 * d.s, 0, 0, TAU); ctx.fill()
+        } else {
+            const path = () => { ctx.beginPath(); ctx.moveTo(d.x, d.y); for (const q of d.pts) ctx.lineTo(d.x + q[0], d.y + q[1]) }
+            const glow = 0.5 + Math.sin(t * 2.2 + d.ph) * 0.3
+            path(); ctx.strokeStyle = 'rgba(6,0,14,0.75)'; ctx.lineWidth = 11 * d.s; ctx.stroke()
+            ctx.globalCompositeOperation = 'lighter'
+            ctx.strokeStyle = `rgba(170,60,255,${glow * 0.55})`; ctx.lineWidth = 6 * d.s; ctx.stroke()
+            ctx.strokeStyle = `rgba(255,200,255,${glow})`; ctx.lineWidth = 1.6 * d.s; ctx.stroke()
+            ctx.globalCompositeOperation = 'source-over'
+        }
+    }
+}
+// 飄散的火星／冥炎（螢幕座標，位置只由時間決定，不存狀態）
+function drawAmbient(A, t, px) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalCompositeOperation = 'lighter'
+    for (let i = 0; i < A.n; i++) {
+        const sp = 16 + hash(i, 1, 7) * 34, y = H + 10 - ((t * sp + hash(i, 2, 7) * (H + 20)) % (H + 20))
+        const x = (((hash(i, 3, 7) * W - px * 0.4 + Math.sin(t * 0.8 + i * 1.7) * 16) % W) + W) % W, sz = 1.5 + hash(i, 4, 7) * 2.5
+        ctx.fillStyle = `rgba(${A.c},${0.22 + Math.abs(Math.sin(t * 1.8 + i)) * 0.4})`; ctx.fillRect(x, y, sz, sz * 1.6)
+    }
+    ctx.globalCompositeOperation = 'source-over'
+}
 // 舊存檔：已經討伐過霸王的玩家，直接視為通關第一章
 if (save.wins > 0 && !save.dg.goblin) { const r = dgRec('goblin'); r.m = [1, 1, 0]; r.clear = save.wins; r.best = save.best }
 const starStr = (m) => m.map((v) => (v ? '★' : '☆')).join('')
@@ -243,11 +348,12 @@ let G = null, state = 'menu', loaded = false
 const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
-function newGame(dgi = 0) {
+function newGame(dgi = 0, dfi = 0) {
     const cls = clsOf(save.cls), C = CLASSES[cls], hp = C.hp + metaLv('hp') * 10
     if (!dgCan(dgi)) dgi = 0
+    dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
-        dgi, dg: DUNGEONS[dgi], mk: [0, 0, 0], eid: 0,
+        dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
         cls, C, ovT: 0, ovC: 0, ovNeed: 40, ovN: 0, ovBolt: 0,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0 },
@@ -258,6 +364,7 @@ function newGame(dgi = 0) {
     // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
     G.fx.push = function (f) { if (SPEC.on && SPEC.fx.length < 80) SPEC.fx.push(f); return Array.prototype.push.call(this, f) }
     calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
+    useTheme(G.df); setAtmos(G.df)
 }
 function calcStats() {
     const P = G.passives, s = G.st
@@ -277,10 +384,10 @@ const xpNeed = (l) => Math.floor(5 + (l - 1) * 4 + Math.pow(l - 1, 1.6))
 function ringPos(dist) { const a = rnd(0, TAU); return [G.p.x + Math.cos(a) * dist, G.p.y + Math.sin(a) * dist * 0.75] }
 const viewR = () => Math.hypot(W, H) / ZOOM / 2 + 60
 function spawnEnemy(type, o = {}) {
-    const d = ET[type], [x, y] = o.at || ringPos(viewR())
+    const d = ET[type], [x, y] = o.at || ringPos(viewR()), F = G.df
     const tm = d.boss ? 1 : 1 + (G.t / 60) * 0.3
     const e = {
-        k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm, r: d.r, dmg: d.dmg * (1 + G.t / 600 * 0.5), spd: d.spd * rnd(0.9, 1.1), xp: d.xp,
+        k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + G.t / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp * F.xp,
         dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, scale: 1, elite: false, runeT: 0, shootT: rnd(1, 2.5), atk: 0, fixed: null
     }
     if (o.elite) { e.elite = true; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
@@ -299,21 +406,34 @@ function stampede(type, n) {
 function spawnBoss(tier) {
     const e = spawnEnemy('king')
     e.tier = tier; e.state = 'chase'; e.slamCd = 3; e.stT = 0; e.summoned = false
-    if (tier === 2) { e.hp = e.maxHp = 9000; e.scale = 1.3; e.r *= 1.3; e.dmg *= 1.4; e.name = '終焉・哥布林霸王' } else e.name = '哥布林王'
+    if (tier === 2) { e.hp = e.maxHp = 9000 * G.df.hp; e.scale = 1.3; e.r *= 1.3; e.dmg *= 1.4; e.name = nm('lord') } else e.name = nm('king')
     G.boss = e
     $('#bossname').textContent = e.name; $('#bossbar').classList.remove('hidden')
     playBgm('boss'); sfx('monster-landing', 1)
 }
+// 預警圈 → 時間到爆炸（只傷玩家）。預警圈與爆炸特效都走既有的觀戰事件，觀眾端看得到
+function hazard(x, y, R, life, dmg) {
+    const tg = { x, y, R, t: 0, life }; G.telegraphs.push(tg); if (SPEC.on) SPEC.tg.push(tg)
+    G.pending.push({ t: life, fn: () => {
+        G.fx.push({ type: 'quake', x, y, R, t: 0, life: 0.4 }); sfx('monster-landing', 0.45, 0.12); G.shake = Math.max(G.shake, 5)
+        const p = G.p; if (!p.dead && Math.hypot(p.x - x, (p.y - y) / 0.7) < R) hurtPlayer(dmg)
+    } })
+}
 function director(dt) {
-    const D = G.dg, w = D.wave(G.t), cap = Math.min(380, 60 + G.t * 0.8)
-    G.spawnAcc += w.rate * dt
+    const D = G.dg, F = G.df, w = D.wave(G.t), cap = Math.min(520, Math.min(380, 60 + G.t * 0.8) * F.n)
+    G.spawnAcc += w.rate * F.n * dt
     while (G.spawnAcc >= 1) {
         G.spawnAcc -= 1
         if (G.enemies.length >= cap) continue
         let tot = 0; for (const m of w.mix) tot += m[1]
         let r = Math.random() * tot, type = w.mix[0][0]
         for (const m of w.mix) { if ((r -= m[1]) < 0) { type = m[0]; break } }
-        spawnEnemy(type)
+        spawnEnemy(type, F.elite && G.t > 90 && Math.random() < F.elite ? { elite: true } : undefined)
+    }
+    // 高難度：隕火不時砸在玩家附近（第一顆一定瞄準腳下），逼玩家走位
+    if (F.rain && G.t > 45 && (G.hazT -= dt) <= 0) {
+        G.hazT = F.rain * rnd(0.8, 1.2)
+        for (let i = 0; i < F.rainN; i++) { const a = rnd(0, TAU), d = i ? rnd(70, 250) : rnd(0, 30); hazard(G.p.x + Math.cos(a) * d, G.p.y + Math.sin(a) * d * 0.8, 76, 1.15 + i * 0.14, (10 + G.t / 60) * F.dmg) }
     }
     while (G.evIdx < D.events.length && G.t >= D.events[G.evIdx].t) D.events[G.evIdx++].fn()
     if (G.endless && G.t >= G.eliteT) { G.eliteT += 45; banner('精銳來襲'); spawnEnemy(pick(['warrior', 'goblin', 'archer']), { elite: true }); if (G.eliteT % 180 < 45) spawnBoss(2) }
@@ -341,13 +461,13 @@ function killEnemy(e) {
     const v = Math.round(e.xp)
     G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 })
     if (G.gems.length > 450) { const g = G.gems.shift(); G.gems[(Math.random() * G.gems.length) | 0].v += g.v }
-    const r = Math.random()
+    const r = Math.random(), F = G.df, pp = 0.01 * F.pot, ps = pp + 0.003 * F.drop
     if (e.d.boss || e.elite) {
         G.items.push({ type: 'chest', x: e.x, y: e.y, t: 0 })
-        for (let i = 0; i < (e.d.boss ? 10 : 3); i++) G.items.push({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 })
-    } else if (r < 0.01) G.items.push({ type: 'potion', x: e.x, y: e.y, t: 0 })
-    else if (r < 0.013) G.items.push({ type: 'scroll', x: e.x, y: e.y, t: 0 })
-    else if (r < 0.055) G.items.push({ type: 'coin', x: e.x, y: e.y, t: 0, v: 1 })
+        for (let i = 0; i < (e.d.boss ? 10 : 3); i++) G.items.push({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
+    } else if (r < pp) G.items.push({ type: 'potion', x: e.x, y: e.y, t: 0 })
+    else if (r < ps) G.items.push({ type: 'scroll', x: e.x, y: e.y, t: 0 })
+    else if (r < ps + 0.042 * F.drop) G.items.push({ type: 'coin', x: e.x, y: e.y, t: 0, v: F.coin })
     if (e.d.boss) {
         sfx('monster-death', 1, 0); G.shake = 14
         G.boss = null; $('#bossbar').classList.add('hidden')
@@ -718,7 +838,7 @@ function bossAI(e, dt, d, vx, vy) {
     e.slamCd -= dt
     if (!e.summoned && e.hp < e.maxHp * 0.5) {
         e.summoned = true; banner('王的怒吼'); sfx('monster-landing', 1, 0); G.shake = 10
-        const n = e.tier === 2 ? 22 : 14; for (let i = 0; i < n; i++) { const a = (i / n) * TAU; spawnEnemy(e.tier === 2 ? 'warrior' : 'goblin', { at: [e.x + Math.cos(a) * 150, e.y + Math.sin(a) * 120] }) }
+        const n = N(e.tier === 2 ? 22 : 14); for (let i = 0; i < n; i++) { const a = (i / n) * TAU; spawnEnemy(e.tier === 2 ? 'warrior' : 'goblin', { at: [e.x + Math.cos(a) * 150, e.y + Math.sin(a) * 120] }) }
     }
     if (e.state === 'chase') {
         if (e.slamCd <= 0 && d < 230) {
@@ -736,10 +856,12 @@ function bossAI(e, dt, d, vx, vy) {
         // leap toward the target point
         e.x += (e.tx - e.x) * Math.min(1, dt * 2.2); e.y += (e.ty - e.y) * Math.min(1, dt * 2.2)
         if (e.stT >= e.windLen) {
-            e.state = 'recover'; e.stT = 0; e.slamCd = e.summoned ? 3.2 : 5
+            e.state = 'recover'; e.stT = 0; e.slamCd = (e.summoned ? 3.2 : 5) * G.df.boss
             sfx('heavy-slash', 1, 0); sfx('monster-landing', 0.9, 0); G.shake = 12
             G.fx.push({ type: 'quake', x: e.tg.x, y: e.tg.y, R: e.tg.R, t: 0, life: 0.4 })
             if (Math.hypot(p.x - e.tg.x, (p.y - e.tg.y) / 0.7) < e.tg.R) hurtPlayer(e.dmg * 1.6)
+            // 地獄：重擊後向四周擴散的餘震
+            for (let i = 0, n = G.df.after, a0 = rnd(0, TAU); i < n; i++) { const a = a0 + (i / n) * TAU; hazard(e.tg.x + Math.cos(a) * e.tg.R * 1.4, e.tg.y + Math.sin(a) * e.tg.R, e.tg.R * 0.6, 0.75 + i * 0.1, e.dmg) }
         }
         return [0, 0]
     }
@@ -810,7 +932,7 @@ function updatePickups(dt) {
             if (it.type === 'coin') { const v = Math.ceil(it.v * G.st.greed); G.gold += v; tone(1250, 0.09, 'square', 0.04); tone(1660, 0.12, 'square', 0.04, 0, 0.06) }
             else if (it.type === 'potion') { const h = Math.round(p.maxHp * 0.3); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true); sprFx('heal', p.x, p.y, 0.9, { loop: 12, fol: 1, fade: 1 }); tone(520, 0.2, 'sine', 0.1, 400) }
             else if (it.type === 'scroll') { for (const g of G.gems) g.pull = true; banner('吸收之卷'); tone(400, 0.5, 'sine', 0.08, 900) }
-            else if (it.type === 'chest') { G.gold += Math.ceil(25 * G.st.greed); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2); openLevelUp(true) }
+            else if (it.type === 'chest') { G.gold += Math.ceil(25 * G.df.coin * G.st.greed); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2); openLevelUp(true) }
         }
     }
 }
@@ -831,21 +953,23 @@ function rollChoices() {
     return out
 }
 let choices = []
+// 升級卡片（自己選的時候、觀戰時顯示對方的選項，共用同一個樣子）
+function cardInfo(ch) {
+    if (ch.kind === 'w') { const d = WEAPONS[ch.k]; return { name: d.name, g: d.g, c: d.c, tag: ch.lv ? `武器 Lv ${ch.lv} → ${ch.lv + 1}` : '新武器', ds: d.desc[ch.lv], cls: '' } }
+    if (ch.kind === 'p') { const d = PASSIVES[ch.k]; return { name: d.name, g: d.g, c: d.c, tag: ch.lv ? `被動 Lv ${ch.lv} → ${ch.lv + 1}` : '新被動', ds: d.desc, cls: ' passive' } }
+    if (ch.kind === 'heal') return { name: '烤雞大餐', g: '食', c: '#ffb0a0', tag: '補給', ds: '回復 40 生命', cls: '' }
+    return { name: '王國賞金', g: '金', c: '#ffd766', tag: '補給', ds: '獲得 30 金幣', cls: '' }
+}
+function cardEl(ch, i) {
+    const d = cardInfo(ch), card = document.createElement('div'); card.className = 'card'
+    card.innerHTML = `<div class="chip${d.cls}" style="color:${d.c}">${d.g}</div><div class="txt"><div class="nm">${d.name}</div><div class="tag${ch.lv ? '' : ' new'}">${d.tag}</div><div class="ds">${d.ds}</div></div><div class="key">${i + 1}</div>`
+    return card
+}
 function openLevelUp(chest = false) {
-    state = 'levelup'; choices = rollChoices()
+    state = 'levelup'; choices = rollChoices(); G.luChest = chest
     $('#luTitle').textContent = chest ? '寶箱！' : `升級！ Lv ${G.p.lvl}`
     const el = $('#cards'); el.innerHTML = ''
-    choices.forEach((ch, i) => {
-        let name, g, c, tag, ds, cls = ''
-        if (ch.kind === 'w') { const d = WEAPONS[ch.k]; name = d.name; g = d.g; c = d.c; tag = ch.lv ? `武器 Lv ${ch.lv} → ${ch.lv + 1}` : '新武器'; ds = d.desc[ch.lv] }
-        else if (ch.kind === 'p') { const d = PASSIVES[ch.k]; name = d.name; g = d.g; c = d.c; tag = ch.lv ? `被動 Lv ${ch.lv} → ${ch.lv + 1}` : '新被動'; ds = d.desc; cls = ' passive' }
-        else if (ch.kind === 'heal') { name = '烤雞大餐'; g = '食'; c = '#ffb0a0'; tag = '補給'; ds = '回復 40 生命' }
-        else { name = '王國賞金'; g = '金'; c = '#ffd766'; tag = '補給'; ds = '獲得 30 金幣' }
-        const card = document.createElement('div'); card.className = 'card'
-        card.innerHTML = `<div class="chip${cls}" style="color:${c}">${g}</div><div class="txt"><div class="nm">${name}</div><div class="tag${ch.lv ? '' : ' new'}">${tag}</div><div class="ds">${ds}</div></div><div class="key">${i + 1}</div>`
-        card.onclick = () => choose(i)
-        el.appendChild(card)
-    })
+    choices.forEach((ch, i) => { const card = cardEl(ch, i); card.onclick = () => choose(i); el.appendChild(card) })
     $('#levelup').classList.remove('hidden')
     tone(523, 0.12, 'triangle', 0.1); tone(659, 0.12, 'triangle', 0.1, 0, 0.09); tone(784, 0.12, 'triangle', 0.1, 0, 0.18); tone(1047, 0.3, 'triangle', 0.1, 0, 0.27)
 }
@@ -853,6 +977,7 @@ let chooseLock = 0
 function choose(i) {
     if (state !== 'levelup' || !choices[i] || performance.now() < chooseLock) return
     const ch = choices[i], p = G.p
+    if (SPEC.on) SPEC.pick = [ch.kind, ch.k || '', ch.lv || 0]
     if (ch.kind === 'w') { G.weapons[ch.k] = ch.lv + 1; if (!ch.lv) G.cd[ch.k] = 0.2 }
     else if (ch.kind === 'p') { G.passives[ch.k] = ch.lv + 1; if (ch.k === 'heart') { p.maxHp += 20; p.hp = Math.min(p.maxHp, p.hp + 20) } }
     else if (ch.kind === 'heal') p.hp = Math.min(p.maxHp, p.hp + 40)
@@ -908,7 +1033,8 @@ const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').c
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
-//    聊天 c = { i, n, m }；戰報 c = { i, n, e:'run', t, w, d }；觀戰：w/<對象 id> = 觀眾 id（每 2 秒一次），s/<id> = 戰鬥畫面快照（二進位，見 spectate 區段）
+//    （之後追加：df 目前難度、top 通關過的最高難度）
+//    聊天 c = { i, n, m }；戰報 c = { i, n, e:'run', t, w, d, f }（f = 難度）；觀戰：w/<對象 id> = 觀眾 id（每 2 秒一次），s/<id> = 戰鬥畫面快照（二進位，見 spectate 區段）
 const NET = { c: null, id: Math.random().toString(36).slice(2, 10), others: new Map(), acc: 0, last: '', since: 0, flood: new Map() }
 function netStart() {
     if (NET.c || !window.OLNet) return
@@ -933,7 +1059,7 @@ function netMsg(sub, bytes) {
         }
         const wasHere = o.name !== undefined
         o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] ? 1 : 0
-        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.sv = a[10] === 1; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.seen = performance.now()
+        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.sv = a[10] === 1; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.seen = performance.now()
         if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
     } else if (sub === 'c') {
         let m; try { m = JSON.parse(txt) } catch (_) { return }
@@ -942,7 +1068,7 @@ function netMsg(sub, bytes) {
         const now = performance.now(), id = String(m.i).slice(0, 16), f = (NET.flood.get(id) || []).filter((t) => now - t < 10000)
         if (f.length >= 5) return; f.push(now); NET.flood.set(id, f); if (NET.flood.size > 300) NET.flood.clear()
         const name = cleanText(m.n, 12) || '勇者'
-        if (m.e === 'run') { const t = fmtTime(Math.max(0, +m.t | 0)), dn = (DUNGEONS[m.d | 0] || DUNGEONS[0]).name; chatLine('sys', '', m.w ? `🏆 ${name} 通關了〈${dn}〉！（${t}）` : `⚔ ${name} 在〈${dn}〉撐了 ${t}`); return }
+        if (m.e === 'run') { const t = fmtTime(Math.max(0, +m.t | 0)), D = DUNGEONS[m.d | 0] || DUNGEONS[0], f = dfOf(D, m.f), dn = D.name + (f ? '・' + diffsOf(D)[f].name : ''); chatLine('sys', '', m.w ? `🏆 ${name} 通關了〈${dn}〉！（${t}）` : `⚔ ${name} 在〈${dn}〉撐了 ${t}`); return }
         const text = cleanText(m.m, 60); if (!text) return
         chatLine('', name, text)
         const o = NET.others.get(id); if (o) { o.say = text; o.sayT = 5.5 }
@@ -955,11 +1081,11 @@ function netTick(dt) {
     if (!NET.c.online || (state !== 'town' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over')) return
     NET.acc += dt
     const inTown = state === 'town' || state === 'watch', p = T.p // 觀戰的人仍算在城鎮裡
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0, 1, inTown || !G ? 0 : G.dgi])
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0, 1, inTown || !G ? 0 : G.dgi, inTown || !G ? 0 : G.dfi, topDf()])
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
-function netRunReport(won) { if (NET.c) NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, e: 'run', t: Math.floor(G.t), w: won ? 1 : 0, d: G.dgi })) }
+function netRunReport(won) { if (NET.c) NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, e: 'run', t: Math.floor(G.t), w: won ? 1 : 0, d: G.dgi, f: G.dfi })) }
 window.addEventListener('pagehide', () => { if (NET.c) { NET.c.close(); NET.c = null } })
 
 // ── 聊天
@@ -992,15 +1118,17 @@ function openBoard() {
     const sc = $('#info .box').scrollTop
     T.board = true; T.boardAcc = 0
     openInfo('勇者榜', (body) => {
-        const rows = [{ name: save.name, best: save.best, wins: save.wins, st: 0, me: true }]
+        const rows = [{ name: save.name, best: save.best, wins: save.wins, st: 0, me: true, top: topDf() }]
         for (const o of NET.others.values()) if (o.name !== undefined) rows.push(o)
         rows.sort((a, b) => b.wins - a.wins || b.best - a.best)
         const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = txt; return e }
         body.appendChild(add('div', 'hint', `目前在線 ${rows.length} 人・依討伐數與最佳存活時間排序・可觀看戰鬥中的勇者`))
         for (const r of rows.slice(0, 30)) {
             const row = add('div', 'rank' + (r.me ? ' me' : ''), '')
-            row.appendChild(add('span', 'n', r.name + (r.me ? '（你）' : '')))
-            row.appendChild(add('span', 's' + (r.st ? ' b' : ''), r.st ? `戰鬥中 ${fmtTime(r.t || 0)}` : '在城鎮'))
+            const nmEl = add('span', 'n', r.name + (r.me ? '（你）' : ''))
+            if (r.top >= 2) { const F = GOBLIN_DIFFS[r.top - 1], bd = add('i', 'badge', F.name); bd.style.color = F.c; bd.title = `已通關〈哥布林之夜・${F.name}〉`; nmEl.appendChild(bd) }
+            row.appendChild(nmEl)
+            row.appendChild(add('span', 's' + (r.st ? ' b' : ''), r.st ? `戰鬥中 ${fmtTime(r.t || 0)}${r.df ? '・' + diffsOf(DUNGEONS[r.dg | 0])[r.df].name : ''}` : '在城鎮'))
             row.appendChild(add('span', 's', r.wins ? `討伐 ×${r.wins}` : ''))
             row.appendChild(add('b', '', r.best ? fmtTime(r.best) : '--:--'))
             if (r.st && r.sv) {
@@ -1014,26 +1142,72 @@ function openBoard() {
     })
     $('#info .box').scrollTop = sc
 }
+// 怪物頭像：從圖集切出正面站姿，套上該難度的上色
+function mobThumb(k, F) {
+    const d = SPR[k], im = IMG[k], u = d.cell / 96; if (!im) return document.createElement('canvas')
+    return tintCanvas(im, d.ax - 32 * u, d.ay - 54 * u, 64 * u, 64 * u, F.tint ? F.tint.mob : [], 64, 64)
+}
+const xf = (v) => '×' + (+v.toFixed(2))
 function openExpedition() {
+    const sc = $('#info').classList.contains('hidden') ? 0 : $('#info .box').scrollTop
     openInfo('討伐委託', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        add(body, 'p', 'quote', '巴洛克：「挑一張委託吧。依序通關，才接得到下一張——活著回來，才算完成討伐。」')
+        add(body, 'p', 'quote', '巴洛克：「挑一張委託吧。依序通關，才接得到下一張——難度越高，怪物越兇、賞金也越豐厚。活著回來，才算完成討伐。」')
         DUNGEONS.forEach((D, i) => {
-            const rec = dgRec(D.id), unl = dgUnlocked(i), can = unl && D.open
-            const row = add(body, 'div', 'dg' + (can ? '' : ' lock'))
+            const diffs = diffsOf(D), dfi = D.open ? dfOf(D, save.dfSel) : 0, F = diffs[dfi]
+            const rec = dgRec(D.id, dfi), unl = dgUnlocked(i), dfUnl = dfUnlocked(i, dfi), can = unl && D.open && dfUnl
+            const row = add(body, 'div', 'dg' + (can ? '' : ' lock')); row.style.setProperty('--dc', D.open ? F.c : '#8a6a2a')
             const hd = add(row, 'div', 'hd'); add(hd, 'span', 'chap', D.chap); add(hd, 'span', 'nm', D.name)
-            add(hd, 'span', 'st' + (rec.clear ? ' ok' : ''), rec.clear ? '已通關' : can ? '可出征' : unl ? '即將開放' : '🔒 未解鎖')
-            add(row, 'p', 'lore', D.lore)
-            if (D.open) {
-                const ul = add(row, 'ul', 'marks')
-                D.marks.forEach((m, j) => { const li = add(ul, 'li', rec.m[j] ? 'on' : '', (rec.m[j] ? '★ ' : '☆ ') + m) })
-                add(row, 'div', 'rec', `最佳 ${rec.best ? fmtTime(rec.best) : '--:--'}　通關 ×${rec.clear}` + (rec.clear ? '' : `　首次通關獎勵 ◉ ${D.first}`))
+            add(hd, 'span', 'st' + (rec.clear ? ' ok' : ''), rec.clear ? '已通關' : can ? '可出征' : unl && !D.open ? '即將開放' : '🔒 未解鎖')
+            if (D.open && diffs.length > 1) {
+                const tabs = add(row, 'div', 'dftabs')
+                diffs.forEach((f, j) => {
+                    const b = add(tabs, 'button', 'dftab' + (j === dfi ? ' on' : ''), (dfUnlocked(i, j) ? '' : '🔒 ') + f.name + (dgRec(D.id, j).clear ? ' ✔' : '')); b.style.setProperty('--c', f.c)
+                    b.onclick = () => { save.dfSel = j; persist(); initAudio(); tone(700 + j * 120, 0.08, 'triangle', 0.06); openExpedition() }
+                })
+                const th = add(row, 'div', 'thm', `${F.name}・${F.theme}`); th.style.color = F.c
             }
-            if (D.need) { const N = DUNGEONS.find((x) => x.id === D.need); add(row, 'div', 'rec' + (unl ? ' ok' : ''), (unl ? '✔ 已達成：' : '解鎖條件：') + `通關〈${N.name}〉` + (unl && !D.open ? '　・　副本籌備中，敬請期待' : '')) }
-            const b = add(row, 'button', 'btn' + (can ? ' big' : ''), can ? '⚔ 出征' : unl ? '即將開放' : '🔒 尚未解鎖'); b.disabled = !can
-            b.onclick = () => { save.dgSel = i; persist(); startGame(i) }
+            add(row, 'p', 'lore', D.open ? F.lore : D.lore)
+            if (D.open) {
+                const mobs = add(row, 'div', 'mobs')
+                for (const k of MOBK) { const m = add(mobs, 'div', 'mob'); m.appendChild(mobThumb(k, F)); add(m, 'span', '', F.names[k]) }
+                const mods = add(row, 'div', 'mods')
+                for (const [l, v] of [['怪物數量', F.n], ['怪物血量', F.hp], ['怪物攻擊', F.dmg], ['掉寶率', F.drop], ['金幣價值', F.coin], ['經驗值', F.xp]]) { const m = add(mods, 'span', v > 1 ? 'up' : '', l + ' '); add(m, 'b', '', xf(v)) }
+                if (F.feats.length) { const ul = add(row, 'ul', 'feats'); for (const f of F.feats) add(ul, 'li', '', '◆ ' + f) }
+                const ul = add(row, 'ul', 'marks')
+                marksOf(F).forEach((m, j) => { add(ul, 'li', rec.m[j] ? 'on' : '', (rec.m[j] ? '★ ' : '☆ ') + m) })
+                add(row, 'div', 'rec', `最佳 ${rec.best ? fmtTime(rec.best) : '--:--'}　通關 ×${rec.clear}　通關獎勵 ◉ ${F.clear}` + (rec.clear ? '' : `　首次通關 ◉ +${F.first}`))
+                if (dfi > 0) add(row, 'div', 'rec' + (dfUnl ? ' ok' : ''), (dfUnl ? '✔ 已達成：' : '解鎖條件：') + `以「${diffs[dfi - 1].name}」難度通關〈${D.name}〉`)
+            }
+            if (D.need) { const Nd = DUNGEONS.find((x) => x.id === D.need); add(row, 'div', 'rec' + (unl ? ' ok' : ''), (unl ? '✔ 已達成：' : '解鎖條件：') + `通關〈${Nd.name}〉` + (unl && !D.open ? '　・　副本籌備中，敬請期待' : '')) }
+            const b = add(row, 'button', 'btn' + (can ? ' big' : ''), can ? `⚔ 出征${diffs.length > 1 ? '（' + F.name + '）' : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'); b.disabled = !can
+            b.onclick = () => { save.dgSel = i; persist(); startGame(i, dfi) }
         })
     })
+    $('#info .box').scrollTop = sc
+}
+// 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
+const NEWS = Array.isArray(window.OL_NEWS) ? window.OL_NEWS : []
+const newsUnread = () => !!NEWS[0] && save.news !== NEWS[0].v
+function newsDot() { $('#btnNews').classList.toggle('unread', newsUnread()) }
+function openNews() {
+    if (state !== 'town' || townBusy()) return
+    initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
+    const unread = newsUnread()
+    openInfo('遊戲公告', (body) => {
+        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+        if (!NEWS.length) add(body, 'div', 'hint', '目前沒有公告')
+        NEWS.forEach((n, i) => {
+            const d = add(body, 'details', 'news'); d.open = i === 0
+            const sm = add(d, 'summary', '')
+            add(sm, 'span', 'ver', 'v' + n.v); add(sm, 'span', 'nm', n.title); if (i === 0 && unread) add(sm, 'span', 'tagnew', 'NEW'); add(sm, 'span', 'dt', n.date)
+            const ul = add(d, 'ul', ''); for (const it of n.items || []) add(ul, 'li', '', it)
+        })
+        add(body, 'div', 'hint', '點版本標題可以展開／收合')
+    })
+    $('#info .box').scrollTop = 0
+    if (unread) { save.news = NEWS[0].v; persist() }
+    newsDot()
 }
 function openStore() {
     openInfo('道具商店', (body) => {
@@ -1071,9 +1245,10 @@ function enterTown(fromBattle) {
     if (fromBattle) { p.x = 425 + rnd(-50, 50); p.y = 1160 + rnd(-15, 15); p.dir = 4; p.fa = -Math.PI / 2 }
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
-    state = 'town'
+    state = 'town'; setAtmos(null)
     show('#menu', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#town', true)
     playBgm('menu'); netStart(); townHud()
+    if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；到告示板的勇者榜可以觀看其他勇者的戰鬥。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
 }
 function updateTown(dt) {
@@ -1198,22 +1373,22 @@ function refreshMenu() {
     $('#best').textContent = '最佳紀錄 ' + (save.best ? fmtTime(save.best) : '--:--') + (save.wins ? `　討伐 ×${save.wins}` : '')
     $('#bank').textContent = '◉ ' + save.gold; $('#bank2').textContent = '◉ ' + save.gold
 }
-function startGame(dgi) {
+function startGame(dgi, dfi) {
     if (!loaded) return
-    if (typeof dgi !== 'number') dgi = G && !G.ghost ? G.dgi : save.dgSel | 0
-    initAudio(); newGame(dgi); state = 'play'
+    if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
+    initAudio(); newGame(dgi, dfi | 0); state = 'play'
     show('#menu', false); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
-    playBgm('battle'); banner(G.dg.intro)
+    playBgm('battle'); banner(G.df.intro)
 }
-function toMenu() { state = 'menu'; netStop(); joyStop(); show('#menu', true); show('#town', false); show('#shop', false); show('#info', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); show('#menu', true); show('#town', false); show('#shop', false); show('#info', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
-    const rec = dgRec(G.dg.id), mk = G.mk.map((v, i) => v || rec.m[i])
-    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
+    const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
+    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
 }
 function bankRun() {
-    const rec = dgRec(G.dg.id); rec.best = Math.max(rec.best, Math.floor(G.t)); G.mk.forEach((v, i) => { if (v) rec.m[i] = 1 })
+    const rec = dgRec(G.dg.id, G.dfi); rec.best = Math.max(rec.best, Math.floor(G.t)); G.mk.forEach((v, i) => { if (v) rec.m[i] = 1 })
     save.gold += G.gold; save.best = Math.max(save.best, Math.floor(G.t)); persist(); G.banked = (G.banked || 0) + G.gold; G.gold = 0
 }
 function gameOver() {
@@ -1227,11 +1402,13 @@ function victory() {
     show('#levelup', false)
     state = 'over'; save.wins++
     // 副本通關：記錄印記；首次通關另有獎勵，並解鎖下一張委託
-    const rec = dgRec(G.dg.id), first = !rec.clear, next = DUNGEONS[G.dgi + 1]
+    const F = G.df, rec = dgRec(G.dg.id, G.dfi), first = !rec.clear, next = DUNGEONS[G.dgi + 1], nf = diffsOf(G.dg)[G.dfi + 1]
     rec.clear++; G.mk[1] = 1; if (G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1
-    G.gold += 100 + (first ? G.dg.first : 0)
+    G.gold += F.clear + (first ? F.first : 0)
     $('#overTitle').textContent = '黎明到來・勝利！'
-    $('#overStats').innerHTML = statsHtml() + (first ? `<div><span>首次通關獎勵</span><b>◉ +${G.dg.first}</b></div>` + (next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
+    $('#overStats').innerHTML = statsHtml() + `<div><span>通關獎勵</span><b>◉ +${F.clear}</b></div>` + (first ? `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`
+        + (nf ? `<div><span>解鎖新難度</span><b style="color:${nf.c}">${nf.name}・${nf.theme}</b></div>` : '')
+        + (!G.dfi && next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
     netRunReport(true); bankRun()
     show('#btnEndless', true); show('#over', true)
     tone(523, 0.2, 'triangle', 0.12); tone(659, 0.2, 'triangle', 0.12, 0, 0.18); tone(784, 0.2, 'triangle', 0.12, 0, 0.36); tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
@@ -1258,6 +1435,8 @@ $('#btnMenu').onclick = () => enterTown(true)
 $('#btnQuit').onclick = () => { bankRun(); enterTown(true) }
 $('#btnTownExit').onclick = toMenu
 $('#btnTownMute').onclick = () => setMute(!save.mute)
+$('#btnNews').onclick = openNews
+newsDot()
 $('#btnAct').onclick = interact
 $('#btnSend').onclick = () => { sendChat(); $('#chatIn').blur() }
 $('#btnInfoClose').onclick = () => { T.board = false; show('#info', false) }
@@ -1301,6 +1480,7 @@ window.addEventListener('keydown', (e) => {
         else if (townBusy()) { if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
         else if (e.code === 'KeyE' || e.code === 'Space') interact()
+        else if (e.code === 'KeyN') openNews()
     }
     if (e.code.startsWith('Arrow')) e.preventDefault()
 })
@@ -1409,12 +1589,12 @@ function hudDraw(xpPct) {
 // 沒有伺服器，所以由「被觀看的玩家」自己把畫面狀態發到 s/<id>，觀眾訂閱後在本機重畫。
 // 為了不拖慢戰鬥中的玩家：
 //   1. 沒人看就完全不送——觀眾每 2 秒往 w/<id> 報到一次，6 秒沒報到就停。
-//   2. 每秒只送 5 次快照（暫停／升級畫面時 1 次），而且只送鏡頭附近的東西；觀眾端自己內插出流暢的移動。
+//   2. 每秒只送 5 次快照（暫停／升級畫面時 1 次；狀態切換的當下另外立刻補送一次），而且只送鏡頭附近的東西；觀眾端自己內插出流暢的移動。
 //   3. 怪物／寶石／子彈用二進位（每隻怪 9 bytes），一個快照通常 1–3 KB；打包只是一次線性掃描。
 // 快照格式：[u16 檔頭長度][檔頭 JSON][怪物 ×9B：id u16, dx i16, dy i16, b1, b2, hp][寶石 ×5B：dx, dy, 等級][子彈 ×10B：種類, dx, dy, vx, vy, r]
 //   b1 = 種類(3) | 方向(3)<<3 | 精英<<6 | 受擊<<7　　b2 = 動作(2：1 蓄力 2 收招 3 射擊) | 緩速<<2 | 霸王<<3 | 死亡<<4 | 凍結<<5
 // 特效、傷害數字、王的預警圈是「事件」：產生的當下記下來，跟著下一個快照送出，觀眾端從頭播放。
-const SPEC = { viewers: new Map(), on: false, acc: 0, fx: [], nums: [], dead: [], tg: [], buf: new Uint8Array(32768) }
+const SPEC = { viewers: new Map(), on: false, acc: 0, st: -1, pick: null, fx: [], nums: [], dead: [], tg: [], buf: new Uint8Array(32768) }
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '' }
 const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot'], ITEMK = ['coin', 'potion', 'scroll', 'chest'], GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a']
@@ -1432,14 +1612,18 @@ function specTick(dt) {
     const now = performance.now()
     for (const [id, t] of SPEC.viewers) if (now - t > 6000) SPEC.viewers.delete(id)
     const on = SPEC.viewers.size > 0
-    if (on !== SPEC.on) { SPEC.on = on; SPEC.fx.length = SPEC.nums.length = SPEC.dead.length = SPEC.tg.length = 0; SPEC.acc = 9 }
+    if (on !== SPEC.on) { SPEC.on = on; SPEC.fx.length = SPEC.nums.length = SPEC.dead.length = SPEC.tg.length = 0; SPEC.acc = 9; SPEC.st = -1; SPEC.pick = null }
     if (!on) return
+    // 狀態一變（開始選升級／選完／暫停／倒下）就立刻補送一個快照，不等下一個週期：
+    // 否則觀眾要晚最多 1 秒才知道對方停下來了，期間畫面會自己亂跑再被拉回來（看起來就是卡頓）
+    const stc = specSt()
     SPEC.acc += dt
-    if (SPEC.acc < (state === 'play' ? 0.2 : 1)) return
-    SPEC.acc = 0
-    try { specSend() } catch (e) { console.warn('spec send', e) }
+    if (stc === SPEC.st && SPEC.acc < (stc === 0 ? 0.2 : 1)) return
+    SPEC.acc = 0; SPEC.st = stc
+    try { specSend(stc) } catch (e) { console.warn('spec send', e) }
 }
-function specSend() {
+const specSt = () => (state === 'play' ? 0 : state === 'levelup' ? 1 : state === 'pause' ? 2 : (G.won && !G.p.dead ? 4 : 3))
+function specSend(stc) {
     const p = G.p, px = Math.round(p.x), py = Math.round(p.y), RX = 820, RY = 540
     const es = [], gs = [], ss = [], items = []
     for (const e of G.enemies) { if (e.hp > 0 && Math.abs(e.x - px) < RX && Math.abs(e.y - py) < RY) { es.push(e); if (es.length >= 240) break } }
@@ -1448,15 +1632,17 @@ function specSend() {
     for (const s of G.shots) { if (ss.length < 60) ss.push(s) }
     for (const s of G.eshots) { if (ss.length < 80) ss.push(s) }
     for (const it of G.items) { const dx = it.x - px, dy = it.y - py; if (Math.abs(dx) < RX && Math.abs(dy) < RY && items.length < 40) items.push([ITEMK.indexOf(it.type), Math.round(dx), Math.round(dy)]) }
-    const stc = state === 'play' ? 0 : state === 'levelup' ? 1 : state === 'pause' ? 2 : (G.won && !p.dead ? 4 : 3)
     const head = {
-        v: 1, st: stc, gt: G.t, x: px, y: py, c: G.cls === 'mage' ? 1 : 0, dg: G.dgi, k: G.kills, g: G.gold,
+        v: 1, st: stc, gt: G.t, x: px, y: py, c: G.cls === 'mage' ? 1 : 0, dg: G.dgi, df: G.dfi, k: G.kills, g: G.gold,
         p: [p.dir, (p.moving ? 1 : 0) | (p.dead ? 2 : 0) | (p.shield ? 16 : 0) | (p.inv > 0 ? 32 : 0), Math.ceil(p.hp), p.maxHp, p.lvl, (p.xp / xpNeed(p.lvl)) * 100, clamp(p.dashCd / G.C.dashCd, 0, 1) * 100,
             p.atkDir, Math.max(0, p.atkT), Math.max(0, p.dashT), Math.max(0, G.ovT), (G.ovC / G.ovNeed) * 100],
         w: G.weapons, ps: G.passives, au: G.auraR || 0, ru: [G.runeA % TAU, G.runeN || 0, G.runeR || 0, G.weapons.rune >= 3 ? 3.6 : 2.8],
         b: G.boss ? [G.boss.name, Math.round((G.boss.hp / G.boss.maxHp) * 1000)] : 0, sh: G.shake,
         it: items, fx: SPEC.fx.splice(0, 40), nm: SPEC.nums.splice(0, 40), tg: SPEC.tg.splice(0, 8), n: [es.length + dead.length, gs.length, ss.length]
     }
+    // 升級畫面：把三張選項也送過去，觀眾看得到對方正在選什麼；選完後送一次選了哪張
+    if (stc === 1) head.lu = [G.luChest ? 1 : 0, choices.map((c) => [c.kind, c.k || '', c.lv || 0])]
+    if (SPEC.pick) { head.pk = SPEC.pick; SPEC.pick = null }
     const hb = tenc.encode(JSON.stringify(head, specJson)), total = 2 + hb.length + (es.length + dead.length) * 9 + gs.length * 5 + ss.length * 10
     if (total > SPEC.buf.length) return
     const u8 = SPEC.buf, dv = new DataView(u8.buffer); let o = 2 + hb.length
@@ -1479,7 +1665,7 @@ function specSend() {
 // ── 觀看端
 function ghostNew(cls) {
     return {
-        ghost: true, got: false, st: 0, cls, C: CLASSES[cls], dgi: 0, dg: DUNGEONS[0], t: 0, kills: 0, gold: 0, ovT: 0, ovC: 0, ovNeed: 100, xpPct: 0, wkey: '', seq: 0, emap: new Map(), runeSp: 2.8,
+        ghost: true, got: false, st: 0, cls, C: CLASSES[cls], dgi: 0, dg: DUNGEONS[0], t: 0, kills: 0, gold: 0, ovT: 0, ovC: 0, ovNeed: 100, xpPct: 0, wkey: '', seq: 0, emap: new Map(), runeSp: 2.8, sgt: 0, lukey: '', dfi: 0, df: DUNGEONS[0].diffs[0],
         p: { k: 0, x: 0, y: 0, sx: 0, sy: 0, tx: 0, ty: 0, hp: 1, maxHp: 1, dir: 0, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dead: 0, lvl: 1, shield: false },
         weapons: {}, passives: {}, enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], boss: null, shake: 0, runeA: 0, runeN: 0, runeR: 0, auraR: 0
     }
@@ -1494,13 +1680,14 @@ function watchStart(o) {
     state = 'watch'; T.board = false; joyStop()
     show('#info', false); show('#shop', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch')
     $('#slots').innerHTML = ''; $('#watchers').textContent = ''; $('#btnDash').textContent = G.C.dash
+    show('#watchLu', false); useTheme(G.df); setAtmos(G.df)
     playBgm('battle'); watchLabel()
 }
 function watchStop(msg) {
     if (state !== 'watch') return
     if (NET.c) NET.c.unsub('s/' + WATCH.id)
     WATCH.id = ''; G = null; state = 'town'; T.near = null
-    $('#hud').classList.remove('watch'); show('#hud', false); show('#watchBar', false); show('#bossbar', false); show('#btnAct', false); show('#town', true)
+    $('#hud').classList.remove('watch'); show('#hud', false); show('#watchBar', false); show('#watchLu', false); setAtmos(null); show('#bossbar', false); show('#btnAct', false); show('#town', true)
     $('#banner').classList.remove('show')
     playBgm('menu'); townHud()
     if (msg) chatLine('sys', '', msg)
@@ -1508,7 +1695,8 @@ function watchStop(msg) {
 function watchLabel() {
     const g = G, stale = g.got && performance.now() - WATCH.last > 3000
     const s = !g.got ? '連線中…' : stale ? '訊號不穩…' : ['', '選擇升級中', '暫停中', '已倒下', '討伐成功！'][g.st] || ''
-    const txt = `👁 觀戰中：${WATCH.name}【${g.C.name}】・${g.dg.name}` + (s ? `　${s}` : '')
+    const txt = `👁 觀戰中：${WATCH.name}【${g.C.name}】・${g.dg.name}${g.dfi ? '・' + g.df.name : ''}` + (s ? `　${s}` : '')
+    setAtmos(g.df)
     if (txt !== WATCH.lbl) { WATCH.lbl = txt; $('#watchInfo').textContent = txt }
 }
 // 網路來的資料一律當成不可信：只取白名單欄位、確認是有限數字，畫的時候才不會出錯
@@ -1535,7 +1723,12 @@ function specRecv(u8) {
     if (G.cls !== cls || h.gt < G.t - 3) G = ghostNew(cls) // 對方重新開了一場
     const g = G, p = g.p, first = !g.got, hx = +h.x, hy = +h.y
     g.got = true; g.st = h.st | 0; g.t = +h.gt; g.dgi = DUNGEONS[h.dg | 0] ? h.dg | 0 : 0; g.dg = DUNGEONS[g.dgi]
-    WATCH.iv = first || !WATCH.last ? 0.2 : clamp((now - WATCH.last) / 1000, 0.15, 0.6); WATCH.last = now; WATCH.k = 0
+    g.dfi = dfOf(g.dg, h.df); g.df = diffsOf(g.dg)[g.dfi]; useTheme(g.df)
+    // 內插長度用對方「遊戲時間」的間隔，不用實際收到的間隔：升級／暫停的停頓不算在內，
+    // 恢復戰鬥後的第一個快照才不會被拉成慢動作（舊版用收到的間隔，停 1 秒就慢 3 倍再瞬間追上）
+    const dgt = +h.gt - g.sgt; g.sgt = +h.gt
+    WATCH.iv = g.st !== 0 ? 0.12 : first || !(dgt > 0) ? 0.2 : clamp(dgt, 0.1, 0.4); WATCH.last = now; WATCH.k = 0
+    watchOverlay(h)
     // 玩家
     const far = (ax, ay, bx, by, d) => (ax - bx) ** 2 + (ay - by) ** 2 > d * d
     if (first || far(p.x, p.y, hx, hy, 320)) { p.x = hx; p.y = hy }
@@ -1606,26 +1799,53 @@ function updateWatch(dt) {
     if (now - (WATCH.last || WATCH.t0) > 12000) return watchStop(`收不到 ${WATCH.name} 的戰鬥畫面，觀戰結束。`)
     watchLabel()
     if (!g.got) return
-    if (g.st === 1 || g.st === 2) return // 對方停在升級／暫停畫面：畫面跟著靜止
+    // 位置內插與震動衰減一律照跑：對方停下來時，畫面會順順地滑到他停住的那一格再靜止
     const k = Math.min(1, (WATCH.k += dt / WATCH.iv))
     p.x = p.sx + (p.tx - p.sx) * k; p.y = p.sy + (p.ty - p.sy) * k
+    for (const e of g.enemies) { e.x = e.sx + (e.tx - e.sx) * k; e.y = e.sy + (e.ty - e.sy) * k }
+    if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 30)
+    hudAcc += dt; if (hudAcc > 0.1) { hudAcc = 0; hudDraw(g.xpPct) }
+    if (g.st === 1 || g.st === 2) return // 對方停在升級／暫停畫面：時間、動畫、子彈跟著靜止
+    // 下一個快照遲到（網路抖動）：先把時間和子彈停住，不要自己往前衝、等快照到了再被拉回來
+    const late = now - WATCH.last > (WATCH.iv + 0.35) * 1000
     p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt; if (p.dashT > 0) p.dashT -= dt; if (p.dead) p.dead += dt
-    if (g.st === 0) g.t += dt
+    if (g.st === 0 && !late) g.t += dt
     if (g.ovT > 0) g.ovT -= dt
     g.runeA += dt * g.runeSp
-    for (const e of g.enemies) {
-        e.x = e.sx + (e.tx - e.sx) * k; e.y = e.sy + (e.ty - e.sy) * k
-        e.at += dt; e.stT += dt; if (e.hurt > 0) e.hurt -= dt; if (e.atk > 0) e.atk -= dt
+    for (const e of g.enemies) { e.at += dt; e.stT += dt; if (e.hurt > 0) e.hurt -= dt; if (e.atk > 0) e.atk -= dt }
+    if (!late) {
+        for (const s of g.shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t += dt }
+        for (const s of g.eshots) { s.x += s.vx * dt; s.y += s.vy * dt }
     }
-    for (const s of g.shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t += dt }
-    for (const s of g.eshots) { s.x += s.vx * dt; s.y += s.vy * dt }
     for (const it of g.items) it.t += dt
     for (let i = g.fx.length - 1; i >= 0; i--) { const f = g.fx[i]; f.t += dt; if (f.fol) { f.x = p.x; f.y = p.y } if (f.t >= f.life) g.fx.splice(i, 1) }
     for (let i = g.corpses.length - 1; i >= 0; i--) { const c = g.corpses[i]; c.t += dt; if (c.t > 0.9) g.corpses.splice(i, 1) }
     for (let i = g.nums.length - 1; i >= 0; i--) { const n = g.nums[i]; n.t += dt; if (n.t > 0.7) g.nums.splice(i, 1) }
     for (let i = g.telegraphs.length - 1; i >= 0; i--) { const t = g.telegraphs[i]; t.t += dt; if (t.t >= t.life) g.telegraphs.splice(i, 1) }
-    if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 30)
-    hudAcc += dt; if (hudAcc > 0.1) { hudAcc = 0; hudDraw(g.xpPct) }
+}
+// 對方在選升級／暫停時：蓋一層說明＋對方的三張選項（純顯示、不擋操作），觀眾一看就知道不是當機
+function watchOverlay(h) {
+    const g = G, st = g.st
+    let key = ''
+    if (st === 1) {
+        const lu = Array.isArray(h.lu) && Array.isArray(h.lu[1]) ? h.lu : [0, []]
+        const list = lu[1].slice(0, 3).map((q) => (Array.isArray(q) ? { kind: String(q[0]), k: String(q[1]), lv: clamp(q[2] | 0, 0, 5) } : null))
+            .filter((c) => c && (c.kind === 'w' ? WEAPONS[c.k] : c.kind === 'p' ? PASSIVES[c.k] : c.kind === 'heal' || c.kind === 'gold'))
+        key = 'lu' + (lu[0] ? 1 : 0) + g.p.lvl + JSON.stringify(list)
+        if (key !== g.lukey) {
+            $('#wluTitle').textContent = lu[0] ? `${WATCH.name} 打開了寶箱` : `${WATCH.name} 升級了！Lv ${g.p.lvl}`
+            const el = $('#wluCards'); el.innerHTML = ''; list.forEach((c, i) => el.appendChild(cardEl(c, i)))
+            $('#wluHint').textContent = '正在選擇強化…選好之後戰鬥會立刻繼續'
+        }
+    } else if (st === 2) {
+        key = 'pause'
+        if (key !== g.lukey) { $('#wluTitle').textContent = `${WATCH.name} 暫停中`; $('#wluCards').innerHTML = ''; $('#wluHint').textContent = '對方回到戰鬥後會自動繼續' }
+    }
+    if (key !== g.lukey) { g.lukey = key; show('#watchLu', !!key) }
+    if (Array.isArray(h.pk)) {
+        const c = { kind: String(h.pk[0]), k: String(h.pk[1]), lv: clamp(h.pk[2] | 0, 0, 5) }
+        if (c.kind === 'w' ? WEAPONS[c.k] : c.kind === 'p' ? PASSIVES[c.k] : c.kind === 'heal' || c.kind === 'gold') { const d = cardInfo(c); banner(`選擇了「${d.name}」` + (c.kind === 'w' || c.kind === 'p' ? ` Lv ${c.lv + 1}` : '')) }
+    }
 }
 
 // ───────────────────────── render ─────────────────────────
@@ -1633,16 +1853,19 @@ const drawList = []
 const ITEM_SZ = { coin: 24, potion: 34, scroll: 34, chest: 52 }
 function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.fillStyle = '#2c5a12'; ctx.fillRect(0, 0, cv.width, cv.height)
+    ctx.fillStyle = G ? G.df.bg : '#2c5a12'; ctx.fillRect(0, 0, cv.width, cv.height)
     if (!G) return
+    const F = G.df
     const p = G.p, z = ZOOM * DPR
-    const sx = G.shake ? rnd(-G.shake, G.shake) : 0, sy = G.shake ? rnd(-G.shake, G.shake) : 0
+    const sk = state === 'play' || (state === 'watch' && G.st !== 1 && G.st !== 2) ? G.shake : 0 // 升級／暫停畫面不要繼續抖
+    const sx = sk ? rnd(-sk, sk) : 0, sy = sk ? rnd(-sk, sk) : 0
     const camX = p.x + sx, camY = p.y - 20 + sy, vw = W / ZOOM, vh = H / ZOOM, L = camX - vw / 2, T = camY - vh / 2
     ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z))
     // ground
     ctx.imageSmoothingEnabled = true
-    const gi = IMG.grass
+    const gi = img('grass')
     if (gi) { const S = gi.width; for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(T / S) * S; gy < T + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
+    if (F.decal) drawDecals(F.decal, L, T, vw, vh, G.t)
     ctx.imageSmoothingEnabled = false
 
     // ground-level effects
@@ -1721,11 +1944,16 @@ function render() {
             drawSpr(d.spr, act, o.dir, fr, o.x, o.y, o.scale)
             if (o.slow > 0 || o.freeze > 0) { ctx.fillStyle = 'rgba(140,210,255,0.45)'; ctx.beginPath(); ctx.ellipse(o.x, o.y - 2, o.r, o.r * 0.4, 0, 0, TAU); ctx.fill() }
             if (o.elite && o.hp < o.maxHp) { const w = 44; ctx.fillStyle = '#000a'; ctx.fillRect(o.x - w / 2, o.y + 6, w, 5); ctx.fillStyle = '#ff5a3a'; ctx.fillRect(o.x - w / 2 + 1, o.y + 7, (w - 2) * (o.hp / o.maxHp), 3) }
+            if (o.elite) { // 精英怪頭上的名字
+                const ty = o.y - (SPR[d.spr].ay - 22) * SPR[d.spr].s * o.scale
+                ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'
+                ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText('精英・' + F.names[o.type], o.x, ty); ctx.fillStyle = '#ffb38a'; ctx.fillText('精英・' + F.names[o.type], o.x, ty)
+            }
         } else if (o.k === 2) {
             ctx.globalAlpha = o.t > 0.6 ? 1 - (o.t - 0.6) / 0.3 : 1
             drawSpr(o.spr, 'death', o.dir, Math.min(5, Math.floor(o.t / 0.085)), o.x, o.y, o.scale); ctx.globalAlpha = 1
         } else if (o.k === 3) {
-            const im = IMG[o.t.img]; if (!im) continue
+            const im = img(o.t.img); if (!im) continue
             const behind = p.y < o.y && p.y > o.y - o.t.w * 0.7 && Math.abs(p.x - o.x) < o.t.w * 0.35
             if (behind) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - o.t.w / 2, o.y - o.t.w * o.t.base, o.t.w, o.t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
@@ -1803,8 +2031,9 @@ function render() {
     ctx.globalAlpha = 1
     // dusk: the night deepens as the run goes on
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    const night = Math.min(0.42, (G.t / 600) * 0.42)
-    if (night > 0.01) { ctx.fillStyle = `rgba(14,10,60,${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
+    const night = Math.min(0.42, F.sky0 + (G.t / 600) * (0.42 - F.sky0))
+    if (night > 0.01) { ctx.fillStyle = `rgba(${F.sky},${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
+    if (F.amb) drawAmbient(F.amb, G.t, p.x)
     if (state === 'play') drawJoy()
 }
 function drawSprFx(f) {
@@ -1860,5 +2089,5 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { GOBLIN_DIFFS, useTheme, openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()
