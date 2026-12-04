@@ -73,7 +73,7 @@ const SPR = {
     knight: { cell: 112, ax: 56, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 8, roll: 8 } }, slime: { cell: 96, ax: 48, ay: 84, s: 1 }, rabbit: { cell: 96, ax: 48, ay: 84, s: 1 },
     goblin: { cell: 96, ax: 47, ay: 78, s: 1 }, archer: { cell: 96, ax: 46, ay: 75, s: 1 }, warrior: { cell: 96, ax: 46, ay: 75, s: 1.25 },
     king: { cell: 192, ax: 96, ay: 150, s: 1.5 },
-    mage: { cell: 104, ax: 51, ay: 86, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 9 } }
+    mage: { cell: 104, ax: 51, ay: 86, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 8, roll: 8 } }
 }
 const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40 }
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
@@ -223,7 +223,7 @@ const BAG_N = 30, GEAR_N = 15
 // HATS：頭飾圖集，一張 8 格橫排（方向順序同角色：下、左下、左、左上、上、右上、右、右下），w 圖格大小，ax/ay 圖格上「對準頭頂中心」的那一點。
 // HEAD（src/head.js，由 tools/head_track.py 產生）：每張角色圖集每一幀的頭頂位置；角色怎麼動，頭飾就跟著貼在頭上。
 // 新增頭飾：做一張 8 方向圖放進 assets/hats、在 HATS 加一筆、道具寫 hat: '<key>'。新增可戴頭飾的角色：在 tools/head_track.py 的 SHEETS 加該角色後重跑。
-// 目前法師的魔女帽畫在角色本體上，還沒有錨點資料，所以法師不顯示頭飾。
+// 騎士與法師（無帽版）都有錨點資料；HEAD 沒有的圖集（例如之後新增的職業）就不顯示頭飾。
 const HATS = { cap: { img: 'hat_cap', w: 32, ax: 16, ay: 8 } }
 const HEAD = window.OL_HEAD || {}
 const hatOK = (cls) => !!HEAD[CLASSES[cls].spr]
