@@ -25,7 +25,7 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
-const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '' }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
+const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, uid: 0, gift: {}, bagNew: false }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 
 // ───────────────────────── assets ─────────────────────────
@@ -43,7 +43,8 @@ const IMAGES = {
     house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
     windmill: 'props/oldland-central-windmill-274x274.png', mage: 'sprites/mage.png',
-    kfire: 'sprites/knight-fire.png', kgiant: 'sprites/knight-giant.png', kgold: 'sprites/knight-gold.png', kspin: 'sprites/knight-spin.png'
+    kfire: 'sprites/knight-fire.png', kgiant: 'sprites/knight-giant.png', kgold: 'sprites/knight-gold.png', kspin: 'sprites/knight-spin.png',
+    gear: 'items/gear.png'
 }
 // 法師／騎士特效（PixelLab VFX，來源見 ASSETS.md）：[幀寬, 幀高, 每列幀數, 總幀數, 錨點 x, 錨點 y]
 const FXD = {
@@ -180,6 +181,86 @@ const META = {
 }
 const metaLv = (k) => save.meta[k] || 0
 const metaCost = (k) => 40 * (metaLv(k) + 1)
+
+// ───────────────────────── content: items & equipment（道具與裝備） ─────────────────────────
+// 裝備欄位（順序 = 裝備視窗的排列：前五個在左排、後五個在右排）。戒指有兩格，道具的 slot 寫 'ring' 即可。
+const GEAR_SLOTS = [['head', '頭部'], ['body', '衣服'], ['belt', '腰帶'], ['legs', '褲子'], ['foot', '腳部'], ['neck', '項鍊'], ['weapon', '武器'], ['hand', '手部'], ['ring1', '戒指'], ['ring2', '戒指']]
+const SLOT_NAME = { head: '頭部', body: '衣服', belt: '腰帶', legs: '褲子', foot: '腳部', neck: '項鍊', weapon: '武器', hand: '手部', ring: '戒指' }
+const SLOT_GHOST = { head: 0, hand: 1, foot: 2, legs: 3, belt: 4, body: 5, ring1: 7, ring2: 8, neck: 9, weapon: 10 } // 空欄位顯示的剪影（gear.png 的圖格）
+// 裝備能力：[名稱, 顯示格式]。實際套用在 calcStats／newGame。
+const pct = (v) => '+' + v + '%'
+const GSTAT = {
+    hp: ['最大生命', (v) => '+' + v], atk: ['傷害', pct], def: ['防禦', (v) => '+' + v], spd: ['移動速度', pct], cdr: ['技能冷卻', (v) => '-' + v + '%'],
+    area: ['攻擊範圍', pct], regen: ['生命回復', (v) => '+' + v + '／秒'], magnet: ['拾取範圍', pct], crit: ['暴擊率', pct]
+}
+const RARITY = [['普通', '#e9dfc6'], ['精良', '#8fe08a'], ['稀有', '#7fb4ff'], ['史詩', '#c98aff'], ['傳說', '#ffb45a']]
+// 道具表。icon：assets/items/gear.png 的第幾格（32px）。
+//   裝備：slot 欄位、cls 職業限定（不寫 = 通用）、set 套裝、st 能力、q 稀有度（預設 0）
+//   消耗品：use 用途（box 開出 give 清單／gold 換成 v 金幣／potion 出征時自動飲用）、stack 可堆疊數量
+// 之後的副本掉寶：在這裡加道具，用 giveItem(key) 發給玩家即可；道具實體 { u, k, n, e } 的 e 是強化等級（每級能力 +10%，預留）。
+const ITEMS = {
+    nb_head: { name: '初心者皮帽', icon: 0, slot: 'head', set: 'novice', st: { hp: 5 }, desc: '村裡皮匠縫的軟皮帽，擋不了刀，但擋得了風。' },
+    nb_hand: { name: '初心者手套', icon: 1, slot: 'hand', set: 'novice', st: { atk: 2 }, desc: '握劍握杖都不容易滑手。' },
+    nb_foot: { name: '初心者皮靴', icon: 2, slot: 'foot', set: 'novice', st: { spd: 3 }, desc: '鞋底釘過兩層皮，跑起來很踏實。' },
+    nb_legs: { name: '初心者長褲', icon: 3, slot: 'legs', set: 'novice', st: { hp: 5 }, desc: '耐磨的粗布長褲，膝蓋補過一次。' },
+    nb_belt: { name: '初心者腰帶', icon: 4, slot: 'belt', set: 'novice', st: { hp: 3, magnet: 10 }, desc: '掛滿小袋子的皮帶，撿東西特別順手。' },
+    nb_armor: { name: '初心者皮甲', icon: 5, slot: 'body', cls: 'knight', set: 'novice', st: { hp: 10, def: 1 }, desc: '討伐隊發給新兵的硬皮甲。' },
+    nb_robe: { name: '初心者法袍', icon: 6, slot: 'body', cls: 'mage', set: 'novice', st: { hp: 6, cdr: 3 }, desc: '公會學徒的藍袍，袖口繡著聚魔的符文。' },
+    nb_ring_r: { name: '初心者紅玉戒指', icon: 7, slot: 'ring', set: 'novice', st: { atk: 2 }, desc: '嵌著一小顆紅玉，握拳時微微發燙。' },
+    nb_ring_b: { name: '初心者藍玉戒指', icon: 8, slot: 'ring', set: 'novice', st: { hp: 4 }, desc: '嵌著一小顆藍玉，戴上後心跳平穩許多。' },
+    nb_neck: { name: '初心者護符', icon: 9, slot: 'neck', set: 'novice', st: { regen: 0.1 }, desc: '教堂祝福過的綠石護符，傷口好得比較快。' },
+    nb_sword: { name: '初心者長劍', icon: 10, slot: 'weapon', cls: 'knight', set: 'novice', st: { atk: 5 }, desc: '葛倫打的第一把制式鐵劍，樸素但可靠。' },
+    nb_staff: { name: '初心者木杖', icon: 11, slot: 'weapon', cls: 'mage', set: 'novice', st: { atk: 4, area: 3 }, desc: '杖頭嵌著一小塊聚魔水晶的橡木杖。' },
+    nb_box: { name: '初心者補給箱', icon: 12, use: 'box', q: 1, desc: '討伐官巴洛克發給每位勇者的補給。打開可獲得整套初心者裝備（含騎士、法師的武器與衣服）、紅色藥水與金幣袋。',
+        give: [['nb_head', 1], ['nb_armor', 1], ['nb_robe', 1], ['nb_belt', 1], ['nb_legs', 1], ['nb_foot', 1], ['nb_neck', 1], ['nb_sword', 1], ['nb_staff', 1], ['nb_hand', 1], ['nb_ring_r', 1], ['nb_ring_b', 1], ['potion', 3], ['purse', 1]] },
+    potion: { name: '紅色藥水', icon: 13, use: 'potion', stack: 99, desc: '帶進副本的救命藥。生命低於 35% 時自動飲用，回復 30% 最大生命（每 20 秒最多一瓶）。' },
+    purse: { name: '金幣袋', icon: 14, use: 'gold', v: 200, stack: 99, desc: '沉甸甸的小錢袋。使用後獲得 200 金幣。' }
+}
+// 套裝效果：[需要件數, 能力]（只計算目前職業穿得上的裝備）
+const SETS = { novice: { name: '初心者套裝', tiers: [[3, { hp: 8 }], [6, { atk: 3 }], [10, { spd: 3, crit: 3 }]] } }
+const BAG_N = 30, GEAR_N = 15
+const POTION = { at: 0.35, heal: 0.3, cd: 20 }
+// 存檔整理：背包固定 BAG_N 格（null = 空格），裝備欄位齊全；不認得的道具（例如回到舊版本）直接丟掉
+const okInst = (o) => (o && typeof o === 'object' && ITEMS[o.k] ? o : null)
+function fixGear() {
+    const b = Array.isArray(save.bag) ? save.bag.map(okInst) : []; while (b.length < BAG_N) b.push(null)
+    save.bag = b.slice(0, BAG_N)
+    const e = save.eq && typeof save.eq === 'object' ? save.eq : {}; save.eq = {}
+    for (const [s] of GEAR_SLOTS) { const o = okInst(e[s]); save.eq[s] = o && (ITEMS[o.k].slot === s || (ITEMS[o.k].slot === 'ring' && s.startsWith('ring'))) ? o : null }
+    if (!save.gift || typeof save.gift !== 'object') save.gift = {}
+    save.uid |= 0
+}
+fixGear()
+const canWear = (I, cls) => !I.cls || I.cls === cls
+const fmtSt = (v) => +(+v).toFixed(2)
+// 道具實體的能力（含強化等級）
+function itemSt(o) { const I = ITEMS[o.k], f = 1 + (o.e || 0) * 0.1, r = {}; for (const k in I.st || {}) r[k] = fmtSt(I.st[k] * f); return r }
+// 目前穿戴的裝備提供的總能力（職業不符的裝備不計）。回傳 { st, sets: { 套裝: 件數 } }
+function gearTotal(cls = clsOf(save.cls)) {
+    const st = {}, sets = {}, add = (o) => { for (const k in o) st[k] = fmtSt((st[k] || 0) + o[k]) }
+    for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const t = ITEMS[o.k].set; if (t) sets[t] = (sets[t] || 0) + 1 }
+    for (const k in sets) for (const [n, b] of SETS[k].tiers) if (sets[k] >= n) add(b)
+    return { st, sets }
+}
+const bagFree = () => save.bag.filter((o) => !o).length
+const bagCount = (k) => save.bag.reduce((a, o) => a + (o && o.k === k ? o.n || 1 : 0), 0)
+// 發道具給玩家（副本掉寶、獎勵都走這裡）。放不下回傳 false。
+function giveItem(k, n = 1) {
+    const I = ITEMS[k]; if (!I) return false
+    if (I.stack) {
+        const o = save.bag.find((x) => x && x.k === k && (x.n || 1) < I.stack)
+        if (o) { o.n = Math.min(I.stack, (o.n || 1) + n); return true }
+    }
+    for (let j = 0; j < (I.stack ? 1 : n); j++) {
+        const i = save.bag.indexOf(null); if (i < 0) return false
+        save.bag[i] = I.stack ? { u: ++save.uid, k, n } : { u: ++save.uid, k }
+    }
+    return true
+}
+function takeItem(k, n = 1) {
+    for (let i = 0; i < save.bag.length && n > 0; i++) { const o = save.bag[i]; if (!o || o.k !== k) continue; const c = Math.min(n, o.n || 1); n -= c; if ((o.n || 1) - c <= 0) save.bag[i] = null; else o.n -= c }
+    return n <= 0
+}
 
 // ───────────────────────── content: enemies ─────────────────────────
 const ET = {
@@ -413,12 +494,12 @@ const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
 function newGame(dgi = 0, dfi = 0) {
-    const cls = clsOf(save.cls), C = CLASSES[cls], hp = C.hp + metaLv('hp') * 10
+    const cls = clsOf(save.cls), C = CLASSES[cls], gear = gearTotal(cls).st, hp = Math.round(C.hp + metaLv('hp') * 10 + (gear.hp || 0))
     if (!dgCan(dgi)) dgi = 0
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
-        cls, C, ovT: 0, ovC: 0, ovNeed: cls === 'mage' ? 40 : 30, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        cls, C, gear, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: cls === 'mage' ? 40 : 30, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
@@ -431,14 +512,15 @@ function newGame(dgi = 0, dfi = 0) {
     useTheme(G.df); setAtmos(G.df)
 }
 function calcStats() {
-    const P = G.passives, s = G.st
-    s.might = 1 + (P.might || 0) * 0.1 + metaLv('might') * 0.05 + (G.cls === 'mage' ? (G.p.lvl - 1) * 0.015 : 0)
-    s.cd = Math.pow(0.93, P.haste || 0)
-    s.area = 1 + (P.area || 0) * 0.1
-    s.speed = 150 * (1 + (P.boots || 0) * 0.08 + metaLv('speed') * 0.03)
-    s.magnet = 62 * (1 + (P.magnet || 0) * 0.35)
-    s.regen = (P.regen || 0) * 0.4
-    s.armor = P.armor || 0
+    const P = G.passives, s = G.st, g = G.gear || {} // g：出征時穿戴的裝備能力（見 gearTotal）
+    s.might = 1 + (P.might || 0) * 0.1 + metaLv('might') * 0.05 + (G.cls === 'mage' ? (G.p.lvl - 1) * 0.015 : 0) + (g.atk || 0) / 100
+    s.cd = Math.pow(0.93, P.haste || 0) * (1 - (g.cdr || 0) / 100)
+    s.area = 1 + (P.area || 0) * 0.1 + (g.area || 0) / 100
+    s.speed = 150 * (1 + (P.boots || 0) * 0.08 + metaLv('speed') * 0.03 + (g.spd || 0) / 100)
+    s.magnet = 62 * (1 + (P.magnet || 0) * 0.35 + (g.magnet || 0) / 100)
+    s.regen = (P.regen || 0) * 0.4 + (g.regen || 0)
+    s.armor = (P.armor || 0) + (g.def || 0)
+    s.crit = (g.crit || 0) / 100
     s.xp = 1 + metaLv('xp') * 0.06
     s.greed = 1 + metaLv('greed') * 0.15
 }
@@ -513,9 +595,10 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     const p = G.p
     if (p.gold > 0) dmg *= 1 + G.goldB // 金身強化
     if (G.iceBrk && e.freeze > 0) dmg *= 1.25 // 冰封雙斬：凍結中的敵人更脆
-    dmg = Math.max(1, Math.round(dmg * G.st.might * rnd(0.9, 1.1)))
+    const crit = G.st.crit > 0 && Math.random() < G.st.crit // 暴擊（裝備）：傷害 ×1.5
+    dmg = Math.max(1, Math.round(dmg * G.st.might * rnd(0.9, 1.1) * (crit ? 1.5 : 1)))
     e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg
-    addNum(e.x, e.y - 30 * e.scale, dmg, col || (dmg >= 40 ? '#ffd04a' : '#fff'), dmg >= 40)
+    addNum(e.x, e.y - 30 * e.scale, crit ? dmg + '!' : dmg, crit ? '#ffd04a' : col || (dmg >= 40 ? '#ffd04a' : '#fff'), crit || dmg >= 40)
     if (!e.d.boss && kb) { const l = Math.hypot(kx, ky) || 1, f = e.elite ? 0.3 : 1; e.kx += (kx / l) * kb * f; e.ky += (ky / l) * kb * f }
     sfx('hit', 0.35, 0.07)
     if (e.hp <= 0) killEnemy(e)
@@ -1035,6 +1118,13 @@ function updatePlayer(dt) {
         if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 }
     }
     if (G.st.regen && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + G.st.regen * dt)
+    // 背包裡的紅色藥水：生命過低時自動飲用（喝掉就真的少一瓶）
+    if (G.potCd > 0) G.potCd -= dt
+    if (G.potions > 0 && G.potCd <= 0 && p.hp < p.maxHp * POTION.at && takeItem('potion', 1)) {
+        G.potions = bagCount('potion'); G.potCd = POTION.cd; persist()
+        const h = Math.round(p.maxHp * POTION.heal); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true)
+        sprFx('heal', p.x, p.y, 0.9, { loop: 12, fol: 1, fade: 1 }); tone(520, 0.2, 'sine', 0.1, 400)
+    }
     $('#btnDash').classList.toggle('cd', p.dashCd > 0)
 }
 function dash() {
@@ -1378,10 +1468,173 @@ function openGuild() {
             const nm = add(txt, 'div', 'nm', C.name); nm.style.color = C.c; add(nm, 'small', '', C.tag)
             const ul = add(txt, 'ul', ''); for (const l of C.lines) add(ul, 'li', '', l)
             const b = add(row, 'button', 'btn', k === cur ? '目前職業' : '轉職'); b.disabled = k === cur
-            b.onclick = () => { save.cls = k; persist(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); openGuild() }
+            b.onclick = () => { save.cls = k; classGear(k); persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); openGuild() }
         }
     })
 }
+// ───────────────────────── bag & equipment windows（道具背包／角色裝備） ─────────────────────────
+// 兩個視窗各自開關、不擋住城鎮操作（開著也能走動聊天）。格子的 key：'b<編號>' = 背包格、'e<欄位>' = 裝備欄。
+// 操作：點一下選取並顯示說明（附「裝備／使用／卸下」按鈕，手機用），點兩下直接裝備／使用／卸下；滑鼠移過去只顯示說明。
+const GW = { bag: false, eq: false, sel: '', lastK: '', lastT: 0, pop: '' }
+const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : save.eq[key.slice(1)]) || null
+const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
+const icoPos = (i) => `background-position:${(i / (GEAR_N - 1)) * 100}% 0`
+const stLines = (st) => Object.keys(st).filter((k) => GSTAT[k]).map((k) => GSTAT[k][0] + ' ' + GSTAT[k][1](st[k]))
+function gearToast(txt, warn) { const t = $('#gtoast'); t.textContent = txt; t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
+function slotHtml(key, o, ghost) {
+    const bad = o && ITEMS[o.k].cls && ITEMS[o.k].cls !== clsOf(save.cls)
+    return `<button class="slot${bad ? ' bad' : ''}${GW.sel === key ? ' sel' : ''}${o && GW.pop === o.u ? ' pop' : ''}" data-k="${key}">`
+        + (o ? `<i class="ico" style="${icoPos(ITEMS[o.k].icon)}"></i>${o.n > 1 ? `<b>${o.n}</b>` : ''}` : ghost != null ? `<i class="ico ghost" style="${icoPos(ghost)}"></i>` : '') + '</button>'
+}
+// 角色數值（職業基礎＋王國強化＋裝備）；綠字是裝備提供的部分
+function charStatsHtml(cls) {
+    const C = CLASSES[cls], { st: g, sets } = gearTotal(cls), v = (k) => g[k] || 0
+    const row = (n, t, gv) => `<div><span>${n}</span><b>${t}${gv ? `<em>(${gv})</em>` : ''}</b></div>`
+    let h = row('最大生命', Math.round(C.hp + metaLv('hp') * 10 + v('hp')), v('hp') ? '+' + v('hp') : '')
+        + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('atk')) + '%', v('atk') ? '+' + v('atk') + '%' : '')
+        + row('防禦', v('def')) + row('移動速度', '+' + fmtSt(metaLv('speed') * 3 + v('spd')) + '%', v('spd') ? '+' + v('spd') + '%' : '')
+        + row('技能冷卻', '-' + v('cdr') + '%') + row('攻擊範圍', '+' + v('area') + '%')
+        + row('生命回復', v('regen') + '／秒') + row('拾取範圍', '+' + v('magnet') + '%') + row('暴擊率', v('crit') + '%')
+    for (const k in sets) { const S = SETS[k]; h += `<div class="set"><u>${S.name}（${sets[k]} 件）</u>` + S.tiers.map(([n, b]) => `<s class="${sets[k] >= n ? 'on' : ''}">${n} 件：${stLines(b).join('、')}</s>`).join('') + '</div>' }
+    return h
+}
+function renderGear() {
+    const cls = clsOf(save.cls)
+    show('#bagWin', GW.bag); show('#equipWin', GW.eq)
+    $('#btnBag').classList.toggle('on', GW.bag); $('#btnEquip').classList.toggle('on', GW.eq); $('#btnBag').classList.toggle('unread', !!save.bagNew && !GW.bag)
+    if (GW.bag) {
+        $('#bagGrid').innerHTML = save.bag.map((o, i) => slotHtml('b' + i, o)).join('')
+        $('#bagGold').textContent = '◉ ' + save.gold; $('#bagCount').textContent = (BAG_N - bagFree()) + ' / ' + BAG_N
+    }
+    if (GW.eq) {
+        const col = (a) => a.map(([s]) => slotHtml('e' + s, save.eq[s], SLOT_GHOST[s])).join('')
+        $('#eqL').innerHTML = col(GEAR_SLOTS.slice(0, 5)); $('#eqR').innerHTML = col(GEAR_SLOTS.slice(5))
+        $('#eqName').textContent = save.name; const c = $('#eqCls'); c.textContent = CLASSES[cls].name; c.style.color = CLASSES[cls].c
+        $('#eqStats').innerHTML = charStatsHtml(cls)
+    }
+    GW.pop = ''
+    layoutGear()
+}
+// 視窗大小：依螢幕縮放（桌機放大、手機縮到塞得下）；直式手機改成上下排
+function layoutGear() {
+    const wrap = $('#gearWrap'); if (!GW.bag && !GW.eq) return
+    const port = W < 640 && H > W
+    wrap.classList.toggle('port', port); wrap.classList.toggle('flat', !port && H < 520); wrap.style.zoom = 1
+    const w = wrap.offsetWidth || 1, h = wrap.offsetHeight || 1
+    wrap.style.zoom = clamp(Math.min((W - (port ? 10 : 78)) / w, (H - (port ? 52 : H < 520 ? 48 : 64)) / h), 0.5, 1.35).toFixed(3)
+}
+window.addEventListener('resize', () => { if (state === 'town') { hideTip(); layoutGear() } })
+function toggleGear(which, on) {
+    if (state !== 'town') return
+    GW[which] = on == null ? !GW[which] : on
+    if (which === 'bag' && GW.bag && save.bagNew) { save.bagNew = false; persist() }
+    initAudio(); tone(GW[which] ? 760 : 520, 0.07, 'triangle', 0.05)
+    hideTip(); renderGear()
+}
+function hideTip() { GW.sel = ''; show('#tip', false); $('#tip').classList.remove('pin'); for (const e of document.querySelectorAll('.slot.sel')) e.classList.remove('sel') }
+function showTip(key, el, pin) {
+    const o = instAt(key), tip = $('#tip'), cls = clsOf(save.cls)
+    let h = ''
+    if (!o) { if (key[0] !== 'e') return hideTip(); h = `<div class="tn">${SLOT_NAME[key.slice(1).replace(/\d/, '')]}</div><div class="td">尚未裝備。到道具背包點兩下裝備即可穿上。</div>` }
+    else {
+        const I = ITEMS[o.k], q = RARITY[I.q || 0], worn = key[0] === 'e'
+        h = `<div class="tn" style="color:${q[1]}">${instName(o)}${o.n > 1 ? ' ×' + o.n : ''}</div>`
+            + `<div class="tt">${I.slot ? SLOT_NAME[I.slot] + '・' + (I.cls ? CLASSES[I.cls].name + '專用' : '全職業') : '消耗品'}・${q[0]}</div>`
+        if (I.cls && I.cls !== cls) h += `<div class="tbad">目前職業（${CLASSES[cls].name}）無法使用${worn ? '，能力不會生效' : ''}</div>`
+        if (I.st) h += stLines(itemSt(o)).map((l) => `<div class="ts">${l}</div>`).join('')
+        if (I.set) { const S = SETS[I.set], n = gearTotal(cls).sets[I.set] || 0; h += `<div class="tset"><u>${S.name}（已穿 ${n} 件）</u>` + S.tiers.map(([m, b]) => `<div class="${n >= m ? 'on' : ''}">${m} 件：${stLines(b).join('、')}</div>`).join('') + '</div>' }
+        h += `<div class="td">${I.desc}</div>`
+        const act = worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'potion' ? '' : '使用'
+        if (pin && act) h += `<button class="btn" data-act="${key}">${act}</button>`
+        else if (act) h += `<div class="th">點兩下${act}</div>`
+    }
+    tip.innerHTML = h; tip.classList.toggle('pin', !!pin); show('#tip', true)
+    const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight
+    let x = r.left - tw - 8, y = r.top
+    if (x < 4) x = r.right + 8
+    if (x + tw > W - 4) { x = clamp(r.left + r.width / 2 - tw / 2, 4, W - tw - 4); y = r.bottom + 6; if (y + th > H - 4) y = r.top - th - 6 }
+    tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(clamp(y, 4, Math.max(4, H - th - 4))) + 'px'
+}
+// 裝備／卸下／使用
+function gearAct(key) {
+    const o = instAt(key); if (!o) return
+    const I = ITEMS[o.k], cls = clsOf(save.cls)
+    if (key[0] === 'e') { // 卸下
+        const i = save.bag.indexOf(null); if (i < 0) return gearToast('背包已滿，無法卸下裝備。', true)
+        save.bag[i] = o; save.eq[key.slice(1)] = null; tone(420, 0.09, 'triangle', 0.07, -120)
+    } else if (I.slot) { // 裝備（原本穿著的換回背包同一格）
+        if (!canWear(I, cls)) return gearToast(`【${I.name}】是${CLASSES[I.cls].name}專用裝備，${CLASSES[cls].name}無法穿戴。`, true)
+        const s = I.slot !== 'ring' ? I.slot : !save.eq.ring1 ? 'ring1' : !save.eq.ring2 ? 'ring2' : 'ring1'
+        save.bag[+key.slice(1)] = save.eq[s] || null; save.eq[s] = o
+        tone(620, 0.08, 'triangle', 0.08); tone(930, 0.14, 'triangle', 0.07, 0, 0.07)
+    } else if (I.use === 'box') {
+        if (bagFree() + 1 < I.give.length) return gearToast(`背包空間不足，需要 ${I.give.length} 格空位。`, true)
+        save.bag[+key.slice(1)] = null; for (const [k, n] of I.give) giveItem(k, n)
+        GW.eq = true
+        tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(784, 0.25, 'triangle', 0.09, 0, 0.2)
+        gearToast(`打開【${I.name}】：獲得初心者裝備一套！點兩下裝備即可穿上。`)
+    } else if (I.use === 'gold') {
+        save.gold += I.v; if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
+        refreshMenu(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`獲得 ◉ ${I.v} 金幣。`)
+    } else if (I.use === 'potion') return gearToast('紅色藥水不用手動喝：帶著出征，生命低於 35% 時會自動飲用。')
+    GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
+}
+function sortBag() {
+    const ord = (o) => { const I = ITEMS[o.k], s = GEAR_SLOTS.findIndex(([k]) => k.startsWith(I.slot || '~')); return (I.slot ? s : 50) * 1000 + I.icon }
+    const a = save.bag.filter(Boolean).sort((x, y) => ord(x) - ord(y) || x.u - y.u); while (a.length < BAG_N) a.push(null)
+    save.bag = a; persist(); hideTip(); renderGear(); tone(700, 0.06, 'triangle', 0.05)
+}
+// 轉職：新職業穿不上的裝備，自動換成背包裡同欄位的該職業裝備；沒有就收回背包（背包滿了才留在身上，但能力不生效）
+function classGear(cls) {
+    for (const [s] of GEAR_SLOTS) {
+        const o = save.eq[s]; if (!o || canWear(ITEMS[o.k], cls)) continue
+        const j = save.bag.findIndex((x) => x && ITEMS[x.k].slot === ITEMS[o.k].slot && ITEMS[x.k].cls === cls)
+        if (j >= 0) { save.eq[s] = save.bag[j]; save.bag[j] = o } else { const f = save.bag.indexOf(null); if (f >= 0) { save.bag[f] = o; save.eq[s] = null } }
+    }
+}
+// 初心者補給箱：每個存檔領一次（既有玩家進城時也會收到）
+function giftCheck() {
+    if (save.gift.novice || !giveItem('nb_box')) return
+    save.gift.novice = 1; save.bagNew = true; persist()
+    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取整套初心者裝備。'), 0)
+}
+{
+    const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot')
+    wrap.addEventListener('click', (e) => {
+        const c = e.target.closest('[data-close]'); if (c) return toggleGear(c.dataset.close, false)
+        const el = slotOf(e); if (!el) return
+        el.blur(); initAudio()
+        const key = el.dataset.k, now = performance.now()
+        if (GW.lastK === key && now - GW.lastT < 420 && instAt(key)) { GW.lastK = ''; return gearAct(key) }
+        GW.lastK = key; GW.lastT = now
+        for (const x of wrap.querySelectorAll('.slot.sel')) x.classList.remove('sel')
+        GW.sel = key; el.classList.add('sel'); showTip(key, el, true)
+    })
+    wrap.addEventListener('pointerover', (e) => { const el = slotOf(e); if (!el || e.pointerType !== 'mouse' || el.dataset.k === GW.sel) return; hideTip(); showTip(el.dataset.k, el, false) })
+    wrap.addEventListener('pointerout', (e) => { if (slotOf(e) && e.pointerType === 'mouse' && !GW.sel) show('#tip', false) })
+    $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) gearAct(b.dataset.act) })
+    document.addEventListener('pointerdown', (e) => { if (GW.sel && !e.target.closest('.slot, #tip')) hideTip() })
+    $('#btnBag').onclick = () => toggleGear('bag'); $('#btnEquip').onclick = () => toggleGear('eq'); $('#btnSort').onclick = sortBag
+}
+// 裝備視窗中間的角色（目前職業的待機動畫）
+function heroPreview() {
+    const c = $('#eqHero').getContext('2d'), spr = CLASSES[clsOf(save.cls)].spr, d = SPR[spr], im = IMG[spr], n = nfOf(spr, 'idle')
+    c.clearRect(0, 0, 112, 112); if (!im) return
+    c.imageSmoothingEnabled = false
+    c.drawImage(im, (Math.floor(T.p.at * n * 1.25) % n) * d.cell, 0, d.cell, d.cell, 56 - d.ax, 84 - d.ay, d.cell, d.cell)
+}
+// 戰鬥 HUD 的 HP 條：每一幀核對，數值有變才動 DOM（受傷、回血、最大生命改變都即時反映；觀戰時顯示對方的）
+const HPH = { txt: '', w: -1, pot: -1, low: null, cd: null }
+function hpHud() {
+    const p = G.p, mx = Math.max(1, Math.round(p.maxHp)), hp = clamp(Math.ceil(p.hp - 1e-6), 0, mx), txt = hp + ' / ' + mx, w = Math.round(clamp(p.hp / p.maxHp, 0, 1) * 1000)
+    if (txt !== HPH.txt) { HPH.txt = txt; $('#hptext').textContent = 'HP ' + txt }
+    if (w !== HPH.w) { HPH.w = w; $('#hpfill').style.width = (w * 0.0916).toFixed(2) + '%' }
+    const low = w < 300 && w > 0; if (low !== HPH.low) { HPH.low = low; $('#hpbar').classList.toggle('low', low) }
+    const pot = G.ghost ? 0 : G.potions | 0, cd = G.potCd > 0
+    if (pot !== HPH.pot) { HPH.pot = pot; show('#potchip', pot > 0); $('#potchip b').textContent = pot }
+    if (cd !== HPH.cd) { HPH.cd = cd; $('#potchip').classList.toggle('cd', cd) }
+}
+
 function interact() { if (state === 'town' && T.near && !townBusy()) { initAudio(); tone(880, 0.1, 'sine', 0.06, 300); T.near.fn() } }
 function enterTown(fromBattle) {
     if (!loaded) return
@@ -1393,7 +1646,7 @@ function enterTown(fromBattle) {
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null)
     show('#menu', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#town', true)
-    playBgm('menu'); netStart(); townHud()
+    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear()
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；到告示板的勇者榜可以觀看其他勇者的戰鬥。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
 }
@@ -1418,6 +1671,7 @@ function updateTown(dt) {
     for (const q of POI) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < q.r && d < bd) { bd = d; near = q } }
     if (near !== T.near) { T.near = near; const b = $('#btnAct'); if (near) b.textContent = near.act; show('#btnAct', !!near) }
     T.hudAcc += dt; if (T.hudAcc > 0.5) { T.hudAcc = 0; townHud() }
+    if (GW.eq) heroPreview()
     // 勇者榜開著的時候即時更新（誰在戰鬥、打了多久）
     if (T.board) { if ($('#info').classList.contains('hidden')) T.board = false; else if ((T.boardAcc += dt) > 1.5) openBoard() }
 }
@@ -1622,11 +1876,13 @@ window.addEventListener('keydown', (e) => {
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
     if (e.code === 'Enter' && state === 'menu') enterTown(false)
     else if (state === 'town' && !e.repeat) {
-        if (e.code === 'Escape') { show('#shop', false); show('#info', false) }
+        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } show('#shop', false); show('#info', false) }
         else if (townBusy()) { if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
         else if (e.code === 'KeyE' || e.code === 'Space') interact()
         else if (e.code === 'KeyN') openNews()
+        else if (e.code === 'KeyI' || e.code === 'KeyB') toggleGear('bag')
+        else if (e.code === 'KeyC') toggleGear('eq')
     }
     if (e.code.startsWith('Arrow')) e.preventDefault()
 })
@@ -1677,7 +1933,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { if
 window.addEventListener('pagehide', joyStop)
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
-const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog')) e.preventDefault() }
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip')) e.preventDefault() }
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
@@ -2000,6 +2256,7 @@ function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.fillStyle = G ? G.df.bg : '#2c5a12'; ctx.fillRect(0, 0, cv.width, cv.height)
     if (!G) return
+    hpHud()
     const F = G.df
     const p = G.p, z = ZOOM * DPR
     const sk = state === 'play' || (state === 'watch' && G.st !== 1 && G.st !== 2) ? G.shake : 0 // 升級／暫停畫面不要繼續抖
@@ -2291,5 +2548,5 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()

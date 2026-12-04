@@ -17,6 +17,8 @@
 | `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
 | `assets/npc/{barok,lina,glen,rayne}.png` | `素材包/NPC/*.zip` 的 `Idle/rotations/`（8 個方向的 64px 站姿橫排成 512×64，順序同角色圖格：下、左下、左、左上、上、右上、右、右下） | 使用者以 PixelLab 產生的 NPC：巴洛克（副本討伐官）、莉娜（道具商人）、葛倫（強化鐵匠）、雷恩（公會會長）；條款同上 |
 | `assets/items/{coin,potion,scroll,chest}.png` | `素材包/物品/`（金幣、補品、磁力卷軸、寶箱；1254px 的三張裁邊後縮小，補品為原檔） | 使用者提供的物品圖，戰鬥中的掉落物 |
+| `assets/items/gear.png` | 以 PixelLab 產生的 32px 道具圖示（15 格橫排：皮帽、手套、皮靴、長褲、腰帶、皮甲、法袍、紅玉戒指、藍玉戒指、護符、長劍、木杖、補給箱、紅色藥水、金幣袋），圖格編號見 `src/game.js` 的 `ITEMS[*].icon` | PixelLab 使用條款，同上 |
+| `assets/ui/{win,slot,hp-bar,btn-bag,btn-equip}.png` | `素材包/UI/`（character-status、hotbar-slot、hp-bar、buttons/item、buttons/skill；只裁掉四周透明邊）：win 是背包／裝備視窗外框（九宮格）、slot 道具格、hp-bar 戰鬥 HP 條、btn-bag／btn-equip 城鎮按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
 
 升級、拾取、落雷等其餘音效由 WebAudio 即時合成；劍氣、火海、旋風等其餘特效與經驗寶石由 Canvas 繪製。
