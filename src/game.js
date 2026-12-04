@@ -191,23 +191,23 @@ function waveAt(t) {
 }
 // ───────────────────────── content: difficulty（難度） ─────────────────────────
 // 每個難度是一份完整的「主題」：怪物名稱、重新上色（tint）、地圖氛圍，加上數值倍率與專屬機制。
-//   n 怪物數量　hp 血量　dmg 攻擊　spd 移速（經驗值不隨難度提高）　gear 裝備掉落率（裝備系統尚未實裝，先保留倍率；回復藥水、卷軸等補給品的掉率不隨難度提高）　cdrop 金幣掉率　coin 每枚金幣的價值
+//   n 怪物數量　hp 血量　dmg 攻擊　spd 移動速度　aspd 攻擊速度（弓手射擊間隔、王的重擊蓄力、碰撞傷害的間隔都會縮短）（經驗值不隨難度提高）　gear 裝備掉落率（裝備系統尚未實裝，先保留倍率；回復藥水、卷軸等補給品的掉率不隨難度提高）　cdrop 金幣掉率　coin 每枚金幣的價值
 //   elite 一般怪變成精英的機率　rain / rainN 每幾秒落下幾顆隕火　boss 王的重擊冷卻倍率　after 重擊後的餘震數　twin 終局雙王
 //   clear / first 通關獎勵／首次通關獎勵（金幣）
 //   tint.skin：怪物膚色（見 skinCanvas）　tint.ground / prop：[合成模式, 顏色, 透明度] 依序疊在原圖上（見 useTheme）　bg 地面底色　sky 夜色 rgb　sky0 起始夜色濃度　amb 飄散粒子　decal 地面裝飾
 const MOBK = ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king']
 const GOBLIN_DIFFS = [
-    { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, gear: 1, cdrop: 1, coin: 1, elite: 0, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, clear: 100, first: 300,
+    { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, elite: 0, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, clear: 100, first: 300,
         intro: '守住奧蘭德', lore: '哥布林王的大軍越過了奧蘭德的邊境。撐過十分鐘的長夜，討伐終焉・哥布林霸王。', feats: [],
         names: { slime: '史萊姆', rabbit: '疤兔', goblin: '哥布林', archer: '哥布林弓手', warrior: '哥布林戰士', king: '哥布林王', lord: '終焉・哥布林霸王' },
         bg: '#2c5a12', sky: '14,10,60', sky0: 0, tint: null },
-    { id: 'hard', name: '困難', theme: '血月之夜', c: '#ff7a5a', n: 1.25, hp: 1.5, dmg: 1.35, spd: 1.05, gear: 1.4, cdrop: 1.4, coin: 2, elite: 0.004, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, clear: 200, first: 600,
+    { id: 'hard', name: '困難', theme: '血月之夜', c: '#ff7a5a', n: 1.25, hp: 1.5, dmg: 1.35, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, elite: 0.004, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, clear: 200, first: 600,
         intro: '血月升起', lore: '血月升上邊境的夜空，草原枯成一片暗紅。沐浴月光的哥布林陷入狂暴——數量更多、更耐打，下手也更重。',
         feats: ['精英怪會混在怪群中出現，擊敗必掉寶箱', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'],
         names: { slime: '血沼史萊姆', rabbit: '狂牙疤兔', goblin: '血月哥布林', archer: '血月獵手', warrior: '血月狂戰士', king: '血月哥布林王', lord: '終焉・血月霸王' },
         bg: '#3a1410', sky: '90,6,14', sky0: 0.16, amb: { c: '255,90,50', n: 30 }, decal: 'blood',
         tint: { skin: { h: 356, s: 1.25, l: 0.92, gs: 0.42 }, ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
-    { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 1.5, hp: 2.2, dmg: 1.8, spd: 1.1, gear: 1.8, cdrop: 1.8, coin: 3, elite: 0.007, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, clear: 400, first: 1200,
+    { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 1.5, hp: 2.2, dmg: 1.8, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, elite: 0.007, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, clear: 400, first: 1200,
         intro: '墜入煉獄', lore: '大地裂開，冥炎自深淵湧出，邊境化為焦土。被冥炎吞噬的哥布林早已不是活物——這是只留給最強勇者的委託。',
         feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'],
         names: { slime: '冥炎史萊姆', rabbit: '燼焰魔兔', goblin: '深淵哥布林', archer: '深淵咒弓手', warrior: '深淵劊子手', king: '深淵魔王', lord: '終焉・深淵霸王' },
@@ -540,7 +540,7 @@ function hurtPlayer(dmg) {
         return
     }
     dmg = Math.max(1, Math.round(dmg - G.st.armor))
-    p.hp -= dmg; p.inv = 0.6; G.shake = Math.max(G.shake, 6)
+    p.hp -= dmg; p.inv = 0.6 / G.df.aspd; G.shake = Math.max(G.shake, 6)
     addNum(p.x, p.y - 60, '-' + dmg, '#ff5a5a', true)
     sfx('hurt-man', 0.6, 0.1)
     const f = $('#hitflash'); f.style.transition = 'none'; f.style.opacity = 1; requestAnimationFrame(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0 })
@@ -863,7 +863,7 @@ function updateEnemies(dt) {
             if (d < 300) {
                 if (d > 150) { vx *= 0.15; vy *= 0.15 } else { vx *= -0.6; vy *= -0.6 }
                 if (e.shootT <= 0 && !p.dead) {
-                    e.shootT = e.elite ? 1.1 : 2.4; e.atk = 0.4
+                    e.shootT = (e.elite ? 1.1 : 2.4) / G.df.aspd; e.atk = 0.4
                     const a = Math.atan2(p.y - 22 - (e.y - 20), p.x - e.x)
                     G.eshots.push({ x: e.x, y: e.y - 20, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, a, dmg: e.dmg * 1.3, life: 2.6 })
                 }
@@ -895,7 +895,7 @@ function bossAI(e, dt, d, vx, vy) {
     }
     if (e.state === 'chase') {
         if (e.slamCd <= 0 && d < 230) {
-            e.state = 'wind'; e.stT = 0; e.windLen = e.summoned ? 0.8 : 1.05
+            e.state = 'wind'; e.stT = 0; e.windLen = (e.summoned ? 0.8 : 1.05) / Math.sqrt(G.df.aspd)
             const R = (e.tier === 2 ? 190 : 150)
             // slam lands where the player is heading: forces a dodge
             e.tx = e.x + (p.x - e.x) * 0.75; e.ty = e.y + (p.y - e.y) * 0.75
@@ -1230,7 +1230,7 @@ function openExpedition() {
                 const mobs = add(row, 'div', 'mobs')
                 for (const k of MOBK) { const m = add(mobs, 'div', 'mob'); m.appendChild(mobThumb(k, F)); add(m, 'span', '', F.names[k]) }
                 const mods = add(row, 'div', 'mods')
-                for (const [l, v] of [['怪物數量', F.n], ['怪物血量', F.hp], ['怪物攻擊', F.dmg], ['金幣掉率', F.cdrop], ['金幣價值', F.coin]]) { const m = add(mods, 'span', v > 1 ? 'up' : '', l + ' '); add(m, 'b', '', xf(v)) }
+                for (const [l, v] of [['怪物數量', F.n], ['怪物血量', F.hp], ['怪物攻擊', F.dmg], ['攻擊速度', F.aspd], ['移動速度', F.spd], ['金幣掉率', F.cdrop], ['金幣價值', F.coin]]) { const m = add(mods, 'span', v > 1 ? 'up' : '', l + ' '); add(m, 'b', '', xf(v)) }
                 if (F.gear > 1) { const m = add(mods, 'span', 'soon', '裝備掉落率 '); add(m, 'b', '', xf(F.gear)); m.title = '裝備系統開放後生效'; add(m, 'i', '', '（裝備系統開放後生效）') }
                 if (F.feats.length) { const ul = add(row, 'ul', 'feats'); for (const f of F.feats) add(ul, 'li', '', '◆ ' + f) }
                 const ul = add(row, 'ul', 'marks')
