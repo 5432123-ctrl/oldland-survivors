@@ -267,6 +267,7 @@ button { touch-action: manipulation; }
 #eqHero { width: 112px; height: 112px; image-rendering: pixelated; }
 #eqName { font-size: 14px; font-weight: bold; color: #9bd8ff; text-shadow: 0 1px 2px #000; max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #eqCls { font-size: 12px; margin-top: 2px; }
+#btnHat { min-width: 0; margin-top: 6px; padding: 3px 6px; font-size: 11px; white-space: nowrap; } #btnHat.off { opacity: .7; }
 #eqStats { margin-top: 6px; padding-top: 5px; border-top: 1px solid #d9b45a55; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; font-size: 11.5px; line-height: 1.6; }
 #eqStats div { display: flex; justify-content: space-between; white-space: nowrap; } #eqStats span { color: #a99f88; } #eqStats b { color: #fff3cf; } #eqStats em { font-style: normal; color: #8fe08a; margin-left: 3px; font-weight: normal; }
 #eqStats .set { grid-column: 1 / -1; display: block; white-space: normal; margin-top: 3px; padding-top: 3px; border-top: 1px dashed #ffffff22; color: #8a8169; line-height: 1.5; }

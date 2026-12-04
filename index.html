@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=12">
+<link rel="stylesheet" href="src/style.css?v=13">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -81,7 +81,7 @@
       <div class="wtitle"><span>角色裝備</span><button class="wx" data-close="eq" title="關閉 (C)">✕</button></div>
       <div class="doll">
         <div id="eqL" class="eqcol"></div>
-        <div class="hero"><canvas id="eqHero" width="112" height="112"></canvas><div id="eqName"></div><div id="eqCls"></div></div>
+        <div class="hero"><canvas id="eqHero" width="112" height="112"></canvas><div id="eqName"></div><div id="eqCls"></div><button id="btnHat" class="btn" title="切換頭部裝備的外觀顯示（能力不受影響）"></button></div>
         <div id="eqR" class="eqcol"></div>
       </div>
       <div id="eqStats"></div>
@@ -151,8 +151,9 @@
   </div>
 </div>
 
-<script src="src/news.js?v=12"></script>
-<script src="src/net.js?v=12"></script>
-<script src="src/game.js?v=12"></script>
+<script src="src/news.js?v=13"></script>
+<script src="src/head.js?v=13"></script>
+<script src="src/net.js?v=13"></script>
+<script src="src/game.js?v=13"></script>
 </body>
 </html>

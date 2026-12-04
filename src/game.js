@@ -25,7 +25,7 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
-const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, uid: 0, gift: {}, bagNew: false }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
+const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, uid: 0, gift: {}, bagNew: false, hatShow: true }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 
 // ───────────────────────── assets ─────────────────────────
@@ -44,7 +44,7 @@ const IMAGES = {
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
     windmill: 'props/oldland-central-windmill-274x274.png', mage: 'sprites/mage.png',
     kfire: 'sprites/knight-fire.png', kgiant: 'sprites/knight-giant.png', kgold: 'sprites/knight-gold.png', kspin: 'sprites/knight-spin.png',
-    gear: 'items/gear.png'
+    gear: 'items/gear.png', hat_cap: 'hats/cap.png'
 }
 // 法師／騎士特效（PixelLab VFX，來源見 ASSETS.md）：[幀寬, 幀高, 每列幀數, 總幀數, 錨點 x, 錨點 y]
 const FXD = {
@@ -199,7 +199,7 @@ const RARITY = [['普通', '#e9dfc6'], ['精良', '#8fe08a'], ['稀有', '#7fb4f
 //   消耗品：use 用途（box 開出 give 清單／gold 換成 v 金幣／potion 出征時自動飲用）、stack 可堆疊數量
 // 之後的副本掉寶：在這裡加道具，用 giveItem(key) 發給玩家即可；道具實體 { u, k, n, e } 的 e 是強化等級（每級能力 +10%，預留）。
 const ITEMS = {
-    nb_head: { name: '初心者皮帽', icon: 0, slot: 'head', set: 'novice', st: { hp: 5 }, desc: '村裡皮匠縫的軟皮帽，擋不了刀，但擋得了風。' },
+    nb_head: { name: '初心者皮帽', icon: 0, slot: 'head', hat: 'cap', set: 'novice', st: { hp: 5 }, desc: '村裡皮匠縫的軟皮帽，擋不了刀，但擋得了風。' },
     nb_hand: { name: '初心者手套', icon: 1, slot: 'hand', set: 'novice', st: { atk: 2 }, desc: '握劍握杖都不容易滑手。' },
     nb_foot: { name: '初心者皮靴', icon: 2, slot: 'foot', set: 'novice', st: { spd: 3 }, desc: '鞋底釘過兩層皮，跑起來很踏實。' },
     nb_legs: { name: '初心者長褲', icon: 3, slot: 'legs', set: 'novice', st: { hp: 5 }, desc: '耐磨的粗布長褲，膝蓋補過一次。' },
@@ -219,6 +219,16 @@ const ITEMS = {
 // 套裝效果：[需要件數, 能力]（只計算目前職業穿得上的裝備）
 const SETS = { novice: { name: '初心者套裝', tiers: [[3, { hp: 8 }], [6, { atk: 3 }], [10, { spd: 3, crit: 3 }]] } }
 const BAG_N = 30, GEAR_N = 15
+// ── 頭部紙娃娃（頭飾外觀）
+// HATS：頭飾圖集，一張 8 格橫排（方向順序同角色：下、左下、左、左上、上、右上、右、右下），w 圖格大小，ax/ay 圖格上「對準頭頂中心」的那一點。
+// HEAD（src/head.js，由 tools/head_track.py 產生）：每張角色圖集每一幀的頭頂位置；角色怎麼動，頭飾就跟著貼在頭上。
+// 新增頭飾：做一張 8 方向圖放進 assets/hats、在 HATS 加一筆、道具寫 hat: '<key>'。新增可戴頭飾的角色：在 tools/head_track.py 的 SHEETS 加該角色後重跑。
+// 目前法師的魔女帽畫在角色本體上，還沒有錨點資料，所以法師不顯示頭飾。
+const HATS = { cap: { img: 'hat_cap', w: 32, ax: 16, ay: 8 } }
+const HEAD = window.OL_HEAD || {}
+const hatOK = (cls) => !!HEAD[CLASSES[cls].spr]
+// 自己目前顯示的頭飾（'' = 不顯示）：有戴、職業穿得上、該角色支援、而且沒有關掉外觀
+function myHat() { const o = save.eq.head, I = o && ITEMS[o.k], cls = clsOf(save.cls); return save.hatShow !== false && I && I.hat && HATS[I.hat] && canWear(I, cls) && hatOK(cls) ? I.hat : '' }
 const POTION = { at: 0.35, heal: 0.3, cd: 20 }
 // 存檔整理：背包固定 BAG_N 格（null = 空格），裝備欄位齊全；不認得的道具（例如回到舊版本）直接丟掉
 const okInst = (o) => (o && typeof o === 'object' && ITEMS[o.k] ? o : null)
@@ -499,7 +509,7 @@ function newGame(dgi = 0, dfi = 0) {
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
-        cls, C, gear, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: cls === 'mage' ? 40 : 30, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        cls, C, hat: myHat(), gear, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: cls === 'mage' ? 40 : 30, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
@@ -1289,7 +1299,7 @@ function netMsg(sub, bytes) {
         }
         const wasHere = o.name !== undefined
         o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] ? 1 : 0
-        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.sv = a[10] === 1; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.seen = performance.now()
+        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.sv = a[10] === 1; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.hat = typeof a[14] === 'string' && HATS[a[14]] ? a[14] : ''; o.seen = performance.now()
         if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
     } else if (sub === 'c') {
         let m; try { m = JSON.parse(txt) } catch (_) { return }
@@ -1311,7 +1321,7 @@ function netTick(dt) {
     if (!NET.c.online || (state !== 'town' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over')) return
     NET.acc += dt
     const inTown = state === 'town' || state === 'watch', p = T.p // 觀戰的人仍算在城鎮裡
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0, 1, inTown || !G ? 0 : G.dgi, inTown || !G ? 0 : G.dfi, topDf()])
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0, 1, inTown || !G ? 0 : G.dgi, inTown || !G ? 0 : G.dfi, topDf(), myHat()])
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
@@ -1511,6 +1521,10 @@ function renderGear() {
         $('#eqL').innerHTML = col(GEAR_SLOTS.slice(0, 5)); $('#eqR').innerHTML = col(GEAR_SLOTS.slice(5))
         $('#eqName').textContent = save.name; const c = $('#eqCls'); c.textContent = CLASSES[cls].name; c.style.color = CLASSES[cls].c
         $('#eqStats').innerHTML = charStatsHtml(cls)
+        const hb = $('#btnHat'), ho = save.eq.head, hi = ho && ITEMS[ho.k]
+        hb.disabled = !hatOK(cls) || !(hi && hi.hat)
+        hb.textContent = !hatOK(cls) ? '頭飾外觀：' + CLASSES[cls].name + '尚未支援' : !(hi && hi.hat) ? '頭飾外觀：未裝備' : save.hatShow !== false ? '👁 頭飾外觀：顯示' : '頭飾外觀：隱藏'
+        hb.classList.toggle('off', save.hatShow === false)
     }
     GW.pop = ''
     layoutGear()
@@ -1614,6 +1628,7 @@ function giftCheck() {
     wrap.addEventListener('pointerout', (e) => { if (slotOf(e) && e.pointerType === 'mouse' && !GW.sel) show('#tip', false) })
     $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) gearAct(b.dataset.act) })
     document.addEventListener('pointerdown', (e) => { if (GW.sel && !e.target.closest('.slot, #tip')) hideTip() })
+    $('#btnHat').onclick = () => { save.hatShow = save.hatShow === false; persist(); initAudio(); tone(save.hatShow ? 760 : 520, 0.07, 'triangle', 0.05); renderGear(); NET.acc = 9 }
     $('#btnBag').onclick = () => toggleGear('bag'); $('#btnEquip').onclick = () => toggleGear('eq'); $('#btnSort').onclick = sortBag
 }
 // 裝備視窗中間的角色（目前職業的待機動畫）
@@ -1621,7 +1636,9 @@ function heroPreview() {
     const c = $('#eqHero').getContext('2d'), spr = CLASSES[clsOf(save.cls)].spr, d = SPR[spr], im = IMG[spr], n = nfOf(spr, 'idle')
     c.clearRect(0, 0, 112, 112); if (!im) return
     c.imageSmoothingEnabled = false
-    c.drawImage(im, (Math.floor(T.p.at * n * 1.25) % n) * d.cell, 0, d.cell, d.cell, 56 - d.ax, 84 - d.ay, d.cell, d.cell)
+    const fr = Math.floor(T.p.at * n * 1.25) % n
+    c.drawImage(im, fr * d.cell, 0, d.cell, d.cell, 56 - d.ax, 84 - d.ay, d.cell, d.cell)
+    const hat = myHat(); if (hat) drawHat(c, hat, spr, 0, fr, 56 - d.ax, 84 - d.ay, 0)
 }
 // 戰鬥 HUD 的 HP 條：每一幀核對，數值有變才動 DOM（受傷、回血、最大生命改變都即時反映；觀戰時顯示對方的）
 const HPH = { txt: '', w: -1, pot: -1, low: null, cd: null }
@@ -1734,7 +1751,7 @@ function renderTown() {
             const im = IMG[o.img]; if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
-            drawHero(o.k === 0 ? CLASSES[clsOf(save.cls)].spr : (o.cls ? 'mage' : 'knight'), walk, o.dir, o.at, o.x, o.y)
+            drawHero(o.k === 0 ? CLASSES[clsOf(save.cls)].spr : (o.cls ? 'mage' : 'knight'), walk, o.dir, o.at, o.x, o.y, o.k === 0 ? myHat() : o.hat)
         }
     }
     // 螢幕座標的文字：互動點標籤、名字、對話泡泡
@@ -2076,7 +2093,7 @@ function watchStart(o) {
     if (!NET.c || !NET.c.online) { chatLine('warn', '', '（目前離線，無法觀戰）'); return }
     initAudio()
     Object.assign(WATCH, { id: o.id, name: o.name, cls: o.cls ? 1 : 0, t0: performance.now(), last: 0, iv: 0.2, k: 0, ping: 9, lbl: '' })
-    G = ghostNew(o.cls ? 'mage' : 'knight')
+    G = ghostNew(o.cls ? 'mage' : 'knight'); G.hat = o.hat || ''
     NET.c.sub('s/' + o.id)
     state = 'watch'; T.board = false; joyStop()
     show('#info', false); show('#shop', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch')
@@ -2121,7 +2138,7 @@ function specRecv(u8) {
     const h = JSON.parse(tdec.decode(u8.subarray(2, 2 + hl)))
     if (!h || h.v !== 1 || !Array.isArray(h.p) || !Array.isArray(h.n) || !isFinite(+h.x + +h.y + +h.gt)) return
     const num = (v, d = 0) => (isFinite(+v) ? +v : d), now = performance.now(), cls = h.c === 1 ? 'mage' : 'knight'
-    if (G.cls !== cls || h.gt < G.t - 3) G = ghostNew(cls) // 對方重新開了一場
+    if (G.cls !== cls || h.gt < G.t - 3) { G = ghostNew(cls); const wo = NET.others.get(WATCH.id); G.hat = (wo && wo.hat) || '' } // 對方重新開了一場
     const g = G, p = g.p, first = !g.got, hx = +h.x, hy = +h.y
     g.got = true; g.st = h.st | 0; g.t = +h.gt; g.dgi = DUNGEONS[h.dg | 0] ? h.dg | 0 : 0; g.dg = DUNGEONS[g.dgi]
     g.dfi = dfOf(g.dg, h.df); g.df = diffsOf(g.dg)[g.dfi]; useTheme(g.df)
@@ -2479,9 +2496,17 @@ function drawSprFx(f) {
     ctx.globalAlpha = 1
 }
 // 城鎮與戰鬥共用：依職業畫出待機／行走
-function drawHero(spr, walk, dir, at, x, y) {
-    const n = nfOf(spr, walk ? 'walk' : 'idle')
-    drawSpr(spr, walk ? 'walk' : 'idle', dir, Math.floor(at * (walk ? 10 * n / 6 : n * 1.25)) % n, x, y)
+function drawHero(spr, walk, dir, at, x, y, hat) {
+    const act = walk ? 'walk' : 'idle', n = nfOf(spr, act), fr = Math.floor(at * (walk ? 10 * n / 6 : n * 1.25)) % n
+    drawSpr(spr, act, dir, fr, x, y)
+    if (hat) { const d = SPR[spr]; drawHat(ctx, hat, spr, ROW[act] + dir, fr, x - d.ax, y - d.ay, dir) }
+}
+// 頭飾圖層：畫在角色那一格之上。sheet/row/fr = 角色正在畫的圖集、列、幀（用來查頭頂錨點），x0/y0 = 那一格的左上角。
+function drawHat(c, hat, sheet, row, fr, x0, y0, dir, gold) {
+    const Hh = HATS[hat], A = HEAD[sheet], e = A && A[row] && A[row][fr], im = Hh && IMG[Hh.img]
+    if (!im || !e || !e[1]) return
+    const d = e.length > 2 ? e[2] : dir, dx = x0 + e[0] - Hh.ax, dy = y0 + e[1] - Hh.ay
+    if (c === ctx) heroBlit(im, d * Hh.w, 0, Hh.w, Hh.w, dx, dy, gold); else c.drawImage(im, d * Hh.w, 0, Hh.w, Hh.w, dx, dy, Hh.w, Hh.w)
 }
 // 畫玩家的一格圖；金身期間先在暫存畫布疊一層金色再畫（gold = 金色濃度，0 = 原色）
 const TMP = document.createElement('canvas'); TMP.width = TMP.height = 256
@@ -2508,10 +2533,11 @@ function drawPlayer(p) {
     else if (kn && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { ks = KSK[p.sk]; kc = clamp(Math.floor((1 - p.skT / ks.dur) * ks.n), 0, ks.n - 1); kr = p.skDir & 7 }
     else if (p.atkT > 0) { act = 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) }
     if (p.inv > 0 && !p.dead && !p.shield && Math.floor(p.inv * 20) % 2) ctx.globalAlpha = 0.45
-    if (ks) heroBlit(IMG[ks.img], kc * ks.w, kr * ks.h, ks.w, ks.h, p.x - ks.ax, p.y - ks.ay, gold)
+    if (ks) { heroBlit(IMG[ks.img], kc * ks.w, kr * ks.h, ks.w, ks.h, p.x - ks.ax, p.y - ks.ay, gold); if (G.hat) drawHat(ctx, G.hat, ks.img, kr, kc, p.x - ks.ax, p.y - ks.ay, dir, gold) }
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
         const d = SPR[spr]; heroBlit(img(spr), fr * d.cell, (ROW[act] + dir) * d.cell, d.cell, d.cell, p.x - d.ax, p.y - d.ay, gold)
+        if (G.hat) drawHat(ctx, G.hat, spr, ROW[act] + dir, fr, p.x - d.ax, p.y - d.ay, dir, gold)
     }
     ctx.globalAlpha = 1
     if (p.bub > 0 && !p.dead) { ctx.globalAlpha = p.bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(G.t * 14)) : 0.9; drawFx('bubble', G.t * 10 % 8, p.x, p.y - 30, 1.2); ctx.globalAlpha = 1 }
@@ -2548,5 +2574,5 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { HATS, HEAD, myHat, ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()
