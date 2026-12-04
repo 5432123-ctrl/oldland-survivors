@@ -25,7 +25,7 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
-const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {} }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
+const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '' }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 
 // ───────────────────────── assets ─────────────────────────
@@ -36,7 +36,12 @@ const IMAGES = {
     grass: 'ground/grass-1.png', potion: 'ui/item-red-healing-potion.png', coins: 'ui/item-coins.png', scroll: 'ui/item-scroll.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
-    blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png'
+    blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
+    townGround: 'town/ground.jpg', arch: 'props/oldland-central-arch-235x235.png', board: 'props/oldland-central-board-154x154.png',
+    church: 'props/oldland-central-church-265x265.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
+    house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
+    shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
+    windmill: 'props/oldland-central-windmill-274x274.png'
 }
 function loadImages() {
     return Promise.all(Object.entries(IMAGES).map(([k, p]) => new Promise((res) => {
@@ -101,7 +106,7 @@ function setMute(m) {
     save.mute = m; persist()
     if (master) master.gain.value = m ? 0 : 0.6
     for (const k in bgmEl) bgmEl[k].volume = m ? 0 : (k === 'menu' ? 0.35 : 0.3)
-    $('#btnMute').classList.toggle('off', m)
+    $('#btnMute').classList.toggle('off', m); $('#btnTownMute').classList.toggle('off', m)
 }
 
 // ───────────────────────── content: weapons & passives ─────────────────────────
@@ -186,7 +191,7 @@ function chunkProps(cx, cy) {
 // ───────────────────────── game state ─────────────────────────
 let G = null, state = 'menu', loaded = false
 const keys = {}
-const joy = { on: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
+const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
 function newGame() {
     const hp = 120 + metaLv('hp') * 10
@@ -513,12 +518,17 @@ function bossAI(e, dt, d, vx, vy) {
 }
 
 // ───────────────────────── player & pickups ─────────────────────────
+// 鍵盤 + 虛擬搖桿 → 移動向量（長度 0..1）。戰鬥與城鎮共用。
+function readMove() {
+    let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)
+    if (joy.on) { const jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.hypot(jx, jy); if (jl > 8) { const m = Math.min(1, jl / 46); mx = (jx / jl) * m; my = (jy / jl) * m } }
+    let l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; l = 1 }
+    return [mx, my, l]
+}
 function updatePlayer(dt) {
     const p = G.p
     if (p.dead) { p.dead += dt; if (p.dead > 1.6 && state === 'play') gameOver(); return }
-    let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)
-    if (joy.on) { const jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.hypot(jx, jy); if (jl > 8) { const m = Math.min(1, jl / 46); mx = (jx / jl) * m; my = (jy / jl) * m } }
-    const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l }
+    const [mx, my, l] = readMove()
     p.moving = l > 0.05
     if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my) }
     p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt; if (p.dashCd > 0) p.dashCd -= dt
@@ -620,6 +630,247 @@ function updateSlots() {
     $('#slots').innerHTML = h
 }
 
+// ───────────────────────── town lobby（中央村大廳） ─────────────────────────
+// 地面是 OLDLAND 中央村的環形小徑圖（1448×1086，放大 1.25 倍）；建築是 OLDLAND 的 central props。
+const TW = 1810, TH = 1357
+// w：圖寬（正方形），ax/ay：圖上的落地點（取自 OLDLAND props-central），r：阻擋半徑（0 = 可穿過），fade：玩家走到後面時半透明
+const TPROP = {
+    fountain: { w: 236, ax: 118, ay: 129, r: 96 }, hall: { w: 274, ax: 137, ay: 174, r: 92, fade: 1 }, church: { w: 266, ax: 133, ay: 212, r: 76, fade: 1 },
+    windmill: { w: 274, ax: 137, ay: 205, r: 56, fade: 1 }, shop: { w: 210, ax: 105, ay: 138, r: 72, fade: 1 }, house1: { w: 187, ax: 93.5, ay: 127, r: 62, fade: 1 },
+    house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
+    well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
+    oak1: { w: 168, ax: 84, ay: 144, r: 16, fade: 1 }, oak2: { w: 186, ax: 93, ay: 159, r: 16, fade: 1 }, pine: { w: 224, ax: 112, ay: 214, r: 16, fade: 1 },
+    pinegrove: { w: 224, ax: 112, ay: 204, r: 34, fade: 1 }, grove1: { w: 224, ax: 112, ay: 198, r: 34, fade: 1 }, grove2: { w: 281, ax: 140.5, ay: 249, r: 44, fade: 1 },
+    blossom: { w: 224, ax: 112, ay: 198, r: 18, fade: 1 }
+}
+const TOWN_OBJ = [
+    ['fountain', 950, 592], ['hall', 262, 190], ['shop', 1690, 215], ['board', 1060, 415], ['arch', 425, 1215],
+    ['church', 170, 900], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
+    ['house3', 700, 175], ['house1', 1240, 175], ['house2', 1050, 1080], ['house1', 1440, 1110], ['house3', 810, 1205],
+    ['pine', 480, 110], ['grove1', 930, 120], ['pinegrove', 1460, 130], ['pinegrove', 70, 420], ['oak1', 60, 700], ['grove1', 80, 1200], ['pine', 240, 1310],
+    ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
+    ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['oak2', 1380, 560], ['blossom', 470, 400], ['oak1', 900, 980], ['oak2', 380, 620], ['blossom', 640, 960]
+].map(([img, x, y]) => ({ k: 3, img, t: TPROP[img], x, y }))
+const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
+// 互動點：走近後按 E／空白鍵／畫面上的按鈕
+const POI = [
+    { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 哥布林之夜', act: '⚔ 出征：哥布林之夜', fn: () => startGame() },
+    { id: 'shop', x: 1690, y: 292, r: 95, lx: 1690, ly: 95, tag: '王國強化', act: '◉ 王國強化', fn: () => { renderShop(); refreshMenu(); show('#shop', true) } },
+    { id: 'board', x: 1060, y: 432, r: 78, lx: 1060, ly: 318, tag: '勇者榜', act: '查看勇者榜', fn: () => openBoard() },
+    { id: 'guild', x: 262, y: 285, r: 100, lx: 262, ly: 40, tag: '職業公會', act: '拜訪職業公會', fn: () => openGuild() }
+]
+const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false }
+const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden')
+const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
+
+// ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t]（st 0 城鎮／1 戰鬥中）；聊天 c = { i, n, m }；戰報 c = { i, n, e:'run', t, w }
+const NET = { c: null, id: Math.random().toString(36).slice(2, 10), others: new Map(), acc: 0, last: '', since: 0, flood: new Map() }
+function netStart() {
+    if (NET.c || !window.OLNet) return
+    NET.since = performance.now(); NET.last = ''
+    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/town1', id: NET.id, onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
+}
+function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
+function netMsg(sub, txt) {
+    if (sub.startsWith('p/')) {
+        const id = sub.slice(2); if (id === NET.id || id.length > 16) return
+        if (!txt) { NET.others.delete(id); return }
+        let a; try { a = JSON.parse(txt) } catch (_) { return }
+        if (!Array.isArray(a) || !isFinite(a[0]) || !isFinite(a[1])) return
+        let o = NET.others.get(id)
+        const x = clamp(+a[0], 0, TW), y = clamp(+a[1], 0, TH)
+        if (!o) {
+            if (NET.others.size >= 80) return
+            o = { k: 4, id, x, y, at: Math.random() * 3, say: '', sayT: 0 }; NET.others.set(id, o)
+        }
+        const wasHere = o.name !== undefined
+        o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] ? 1 : 0
+        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.seen = performance.now()
+        if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
+    } else if (sub === 'c') {
+        let m; try { m = JSON.parse(txt) } catch (_) { return }
+        if (!m || typeof m !== 'object' || m.i === NET.id) return
+        // 每位玩家 10 秒內最多 5 則，擋洗頻
+        const now = performance.now(), id = String(m.i).slice(0, 16), f = (NET.flood.get(id) || []).filter((t) => now - t < 10000)
+        if (f.length >= 5) return; f.push(now); NET.flood.set(id, f); if (NET.flood.size > 300) NET.flood.clear()
+        const name = cleanText(m.n, 12) || '勇者'
+        if (m.e === 'run') { const t = fmtTime(Math.max(0, +m.t | 0)); chatLine('sys', '', m.w ? `🏆 ${name} 討伐了哥布林霸王！（${t}）` : `⚔ ${name} 在哥布林之夜撐了 ${t}`); return }
+        const text = cleanText(m.m, 60); if (!text) return
+        chatLine('', name, text)
+        const o = NET.others.get(id); if (o) { o.say = text; o.sayT = 5.5 }
+    }
+}
+function netTick(dt) {
+    if (!NET.c) return
+    const now = performance.now()
+    for (const [id, o] of NET.others) if (now - o.seen > 9000) NET.others.delete(id)
+    if (!NET.c.online || (state !== 'town' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over')) return
+    NET.acc += dt
+    const inTown = state === 'town', p = T.p
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t)])
+    // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
+    if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
+}
+function netRunReport(won) { if (NET.c) NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, e: 'run', t: Math.floor(G.t), w: won ? 1 : 0 })) }
+window.addEventListener('pagehide', () => { if (NET.c) { NET.c.close(); NET.c = null } })
+
+// ── 聊天
+function chatLine(cls, name, text) {
+    const log = $('#chatLog'), d = document.createElement('div')
+    if (cls) d.className = cls
+    if (name) { const b = document.createElement('b'); b.textContent = name; d.appendChild(b) }
+    d.appendChild(document.createTextNode(text)); log.appendChild(d)
+    while (log.children.length > 40) log.firstChild.remove()
+    log.scrollTop = log.scrollHeight
+}
+let chatT = 0
+function sendChat() {
+    const inp = $('#chatIn'), text = cleanText(inp.value, 60); if (!text) return
+    const now = performance.now(); if (now - chatT < 700) return; chatT = now
+    inp.value = ''
+    chatLine('me', save.name, text); T.p.say = text; T.p.sayT = 5.5
+    if (!NET.c || !NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, m: text }))) chatLine('warn', '', '（目前離線，其他人看不到這則訊息）')
+}
+function townHud() {
+    const el = $('#townNet'), on = NET.c && NET.c.online
+    let n = 1; for (const o of NET.others.values()) if (o.name !== undefined) n++
+    el.textContent = on ? `● 在線 ${n} 人` : (NET.c ? '○ 連線中…（可先單人遊玩）' : '○ 離線')
+    el.classList.toggle('off', !on)
+}
+function openInfo(title, build) {
+    $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; build(body); show('#info', true)
+}
+function openBoard() {
+    openInfo('勇者榜', (body) => {
+        const rows = [{ name: save.name, best: save.best, wins: save.wins, st: 0, me: true }]
+        for (const o of NET.others.values()) if (o.name !== undefined) rows.push(o)
+        rows.sort((a, b) => b.wins - a.wins || b.best - a.best)
+        const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = txt; return e }
+        body.appendChild(add('div', 'hint', `目前在線 ${rows.length} 人・依討伐數與最佳存活時間排序`))
+        for (const r of rows.slice(0, 30)) {
+            const row = add('div', 'rank' + (r.me ? ' me' : ''), '')
+            row.appendChild(add('span', 'n', r.name + (r.me ? '（你）' : '')))
+            row.appendChild(add('span', 's' + (r.st ? ' b' : ''), r.st ? `戰鬥中 ${fmtTime(r.t || 0)}` : '在城鎮'))
+            row.appendChild(add('span', 's', r.wins ? `討伐 ×${r.wins}` : ''))
+            row.appendChild(add('b', '', r.best ? fmtTime(r.best) : '--:--'))
+            body.appendChild(row)
+        }
+    })
+}
+function openGuild() {
+    openInfo('職業公會', (body) => {
+        body.innerHTML = '<p>公會長：「騎士啊，歡迎回來。」</p><p style="margin-top:8px">目前可出征的職業：<b style="color:#ffd766">騎士</b></p><p style="margin-top:8px;color:#9a9079">新的職業正在招募訓練中，敬請期待。</p>'
+    })
+}
+function interact() { if (state === 'town' && T.near && !townBusy()) { initAudio(); tone(880, 0.1, 'sine', 0.06, 300); T.near.fn() } }
+function enterTown(fromBattle) {
+    if (!loaded) return
+    initAudio()
+    save.name = cleanText($('#nameIn').value, 12) || save.name || '勇者' + String(1000 + ((Math.random() * 9000) | 0)); $('#nameIn').value = save.name; persist()
+    const p = T.p
+    if (fromBattle) { p.x = 425 + rnd(-50, 50); p.y = 1160 + rnd(-15, 15); p.dir = 4; p.fa = -Math.PI / 2 }
+    else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
+    p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
+    state = 'town'
+    show('#menu', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#town', true)
+    playBgm('menu'); netStart(); townHud()
+    if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。走到南邊的拱門即可出征；${hasTouch ? '點下方輸入框' : '按 Enter '}可以和其他勇者聊天。`) }
+}
+function updateTown(dt) {
+    const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
+    let mx = 0, my = 0, l = 0
+    if (!townBusy()) [mx, my, l] = readMove()
+    p.moving = l > 0.05
+    if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my); p.x += mx * 178 * dt; p.y += my * 178 * dt }
+    const push = (ox, oy, r) => { const dx = p.x - ox, dy = (p.y - oy) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = r + 10; if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 } }
+    for (const o of TOWN_OBJ) if (o.t.r) push(o.x, o.y, o.t.r)
+    for (const a of ARCH_POSTS) push(a[0], a[1], 10)
+    p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
+    for (const o of NET.others.values()) {
+        o.at += dt; if (o.sayT > 0) o.sayT -= dt
+        const dx = o.tx - o.x, dy = o.ty - o.y, d2 = dx * dx + dy * dy
+        if (d2 > 160000) { o.x = o.tx; o.y = o.ty } else { const k = Math.min(1, dt * 9); o.x += dx * k; o.y += dy * k }
+        o.walk = o.moving || d2 > 16
+    }
+    let near = null, bd = 1e9
+    for (const q of POI) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < q.r && d < bd) { bd = d; near = q } }
+    if (near !== T.near) { T.near = near; const b = $('#btnAct'); if (near) b.textContent = near.act; show('#btnAct', !!near) }
+    T.hudAcc += dt; if (T.hudAcc > 0.5) { T.hudAcc = 0; townHud() }
+}
+const FONT = '"Noto Serif TC", "Microsoft JhengHei", "PingFang TC", sans-serif'
+function tagText(txt, x, y, color, size = 13) {
+    ctx.font = `bold ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'
+    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(txt, x, y); ctx.fillStyle = color; ctx.fillText(txt, x, y)
+}
+function rrect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h) }
+function bubble(txt, x, y) {
+    ctx.font = `13px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+    const lines = []; let cur = ''
+    for (const ch of txt) { if (ctx.measureText(cur + ch).width > 170 && cur) { lines.push(cur); cur = ch } else cur += ch }
+    if (cur) lines.push(cur)
+    let w = 0; for (const s of lines) w = Math.max(w, ctx.measureText(s).width)
+    const bw = w + 16, bh = lines.length * 17 + 8, bx = clamp(x - bw / 2, 4, W - bw - 4), by = Math.max(4, y - bh)
+    ctx.fillStyle = 'rgba(255,250,235,0.94)'; rrect(bx, by, bw, bh, 7); ctx.fill()
+    ctx.strokeStyle = 'rgba(60,40,10,0.7)'; ctx.lineWidth = 1.5; ctx.stroke()
+    ctx.fillStyle = '#2a1c0a'; lines.forEach((s, i) => ctx.fillText(s, bx + bw / 2, by + 17 + i * 17))
+}
+function drawJoy() {
+    if (!joy.on) return
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 46, 0, TAU); ctx.stroke()
+    let jx = joy.x - joy.ox, jy = joy.y - joy.oy; const jl = Math.hypot(jx, jy); if (jl > 46) { jx *= 46 / jl; jy *= 46 / jl }
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(joy.ox + jx, joy.oy + jy, 20, 0, TAU); ctx.fill()
+}
+function renderTown() {
+    const p = T.p, z = ZOOM * DPR, vw = W / ZOOM, vh = H / ZOOM
+    const camX = vw >= TW ? TW / 2 : clamp(p.x, vw / 2, TW - vw / 2), camY = vh >= TH ? TH / 2 : clamp(p.y - 30, vh / 2, TH - vh / 2), L = camX - vw / 2, Tp = camY - vh / 2
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#3f7d1c'; ctx.fillRect(0, 0, cv.width, cv.height)
+    ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-Tp * z))
+    ctx.imageSmoothingEnabled = true
+    const gi = IMG.grass
+    if (gi && (L < 0 || Tp < 0 || L + vw > TW || Tp + vh > TH)) { const S = gi.width; for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(Tp / S) * S; gy < Tp + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
+    if (IMG.townGround) ctx.drawImage(IMG.townGround, 0, 0, TW, TH)
+    // 出征拱門下的傳送光
+    const gate = POI[0], pulse = 0.5 + Math.sin(p.at * 3) * 0.5
+    ctx.save(); ctx.translate(gate.x, gate.y - 12); ctx.scale(1, 0.5)
+    const gg = ctx.createRadialGradient(0, 0, 4, 0, 0, 78); gg.addColorStop(0, `rgba(255,200,110,${0.5 + pulse * 0.2})`); gg.addColorStop(0.6, `rgba(255,110,50,${0.22 + pulse * 0.1})`); gg.addColorStop(1, 'rgba(255,80,30,0)')
+    ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, 78, 0, TAU); ctx.fill()
+    ctx.strokeStyle = `rgba(255,220,150,${0.5 + pulse * 0.3})`; ctx.lineWidth = 3; ctx.setLineDash([12, 9]); ctx.lineDashOffset = -p.at * 26; ctx.beginPath(); ctx.arc(0, 0, 62, 0, TAU); ctx.stroke(); ctx.setLineDash([])
+    ctx.restore()
+    // y-sorted
+    drawList.length = 0
+    for (const o of TOWN_OBJ) { if (o.x < L - 160 || o.x > L + vw + 160 || o.y < Tp - 120 || o.y > Tp + vh + 280) continue; drawList.push(o) }
+    for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
+    p.k = 0; drawList.push(p)
+    drawList.sort((a, b) => a.y - b.y)
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'
+    for (const o of drawList) if (o.k !== 3) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
+    for (const o of drawList) {
+        if (o.k === 3) {
+            const im = IMG[o.img], t = o.t; if (!im) continue
+            if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
+            ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
+        } else {
+            const walk = o.k === 0 ? o.moving : o.walk
+            drawSpr('knight', walk ? 'walk' : 'idle', o.dir, walk ? Math.floor(o.at * 10) % 6 : Math.floor(o.at * 5) % 4, o.x, o.y)
+        }
+    }
+    // 螢幕座標的文字：互動點標籤、名字、對話泡泡
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
+    for (const q of POI) {
+        const x = sx(q.lx), y = sy(q.ly) + Math.sin(p.at * 2.4 + q.x) * 3
+        if (x < -80 || x > W + 80 || y < -20 || y > H + 20) continue
+        ctx.font = `bold 14px ${FONT}`; const w = ctx.measureText(q.tag).width + 20
+        ctx.fillStyle = T.near === q ? 'rgba(90,40,12,0.92)' : 'rgba(20,17,13,0.82)'; rrect(x - w / 2, y - 17, w, 24, 5); ctx.fill()
+        ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.5; ctx.stroke()
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
+    }
+    for (const o of drawList) if (o.k !== 3) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
+    for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
+    drawJoy()
+}
+
 // ───────────────────────── flow / UI ─────────────────────────
 let bannerT = null
 function banner(txt) { const b = $('#banner'); b.textContent = txt; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 2600) }
@@ -631,10 +882,11 @@ function refreshMenu() {
 function startGame() {
     if (!loaded) return
     initAudio(); newGame(); state = 'play'
-    show('#menu', false); show('#over', false); show('#pause', false); show('#hud', true); show('#bossbar', false)
+    show('#menu', false); show('#over', false); show('#pause', false); show('#town', false); show('#hud', true); show('#bossbar', false)
+    joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     playBgm('battle'); banner('守住奧蘭德')
 }
-function toMenu() { state = 'menu'; show('#menu', true); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { state = 'menu'; netStop(); joyStop(); show('#menu', true); show('#town', false); show('#shop', false); show('#info', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     return `<div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
 }
@@ -642,7 +894,7 @@ function bankRun() { save.gold += G.gold; save.best = Math.max(save.best, Math.f
 function gameOver() {
     state = 'over'
     $('#overTitle').textContent = G.won ? '光榮戰死' : '你倒下了'
-    $('#overStats').innerHTML = statsHtml(); bankRun()
+    $('#overStats').innerHTML = statsHtml(); netRunReport(false); bankRun()
     show('#btnEndless', false); show('#over', true); playBgm('menu')
 }
 function victory() {
@@ -651,7 +903,7 @@ function victory() {
     state = 'over'; save.wins++
     G.gold += 100
     $('#overTitle').textContent = '黎明到來・勝利！'
-    $('#overStats').innerHTML = statsHtml(); bankRun()
+    $('#overStats').innerHTML = statsHtml(); netRunReport(true); bankRun()
     show('#btnEndless', true); show('#over', true)
     tone(523, 0.2, 'triangle', 0.12); tone(659, 0.2, 'triangle', 0.12, 0, 0.18); tone(784, 0.2, 'triangle', 0.12, 0, 0.36); tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
 }
@@ -670,50 +922,109 @@ function renderShop() {
         row.appendChild(b); el.appendChild(row)
     }
 }
-$('#btnStart').onclick = startGame
+$('#btnStart').onclick = () => enterTown(false)
 $('#btnRetry').onclick = startGame
-$('#btnMenu').onclick = toMenu
-$('#btnQuit').onclick = () => { bankRun(); toMenu() }
+$('#btnMenu').onclick = () => enterTown(true)
+$('#btnQuit').onclick = () => { bankRun(); enterTown(true) }
+$('#btnTownExit').onclick = toMenu
+$('#btnTownMute').onclick = () => setMute(!save.mute)
+$('#btnAct').onclick = interact
+$('#btnSend').onclick = () => { sendChat(); $('#chatIn').blur() }
+$('#btnInfoClose').onclick = () => show('#info', false)
+$('#chatIn').addEventListener('focus', () => $('#chat').classList.add('open'))
+$('#chatIn').addEventListener('blur', () => { $('#chat').classList.remove('open'); const l = $('#chatLog'); l.scrollTop = l.scrollHeight })
+$('#nameIn').value = save.name
+if ('ontouchstart' in window) $('#chatIn').placeholder = '點此聊天（公開頻道）'
+$('#btnTownMute').classList.toggle('off', save.mute)
+// 手機鍵盤彈出時，把聊天列頂到鍵盤上方
+if (window.visualViewport) {
+    const vv = window.visualViewport, kb = () => document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px')
+    vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb)
+}
 $('#btnResume').onclick = togglePause
 $('#btnPause').onclick = togglePause
 $('#btnMute').onclick = () => setMute(!save.mute)
-$('#btnShop').onclick = () => { renderShop(); refreshMenu(); show('#shop', true) }
 $('#btnShopClose').onclick = () => show('#shop', false)
 $('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over', false); playBgm('battle'); banner('無盡模式') }
 $('#btnDash').addEventListener('pointerdown', (e) => { e.preventDefault(); dash() })
 $('#btnMute').classList.toggle('off', save.mute)
 
 window.addEventListener('keydown', (e) => {
+    // 在輸入框打字時：不要觸發遊戲按鍵（WASD、M、P…）；注音／倉頡選字中的 Enter 也不算送出
+    if (e.target && e.target.tagName === 'INPUT') {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+            if (e.isComposing || e.keyCode === 229) return
+            e.preventDefault()
+            if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else enterTown(false)
+        } else if (e.code === 'Escape') e.target.blur()
+        return
+    }
     keys[e.code] = true
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
     if (e.code === 'KeyM') setMute(!save.mute)
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
-    if (e.code === 'Enter' && state === 'menu' && $('#shop').classList.contains('hidden')) startGame()
+    if (e.code === 'Enter' && state === 'menu') enterTown(false)
+    else if (state === 'town' && !e.repeat) {
+        if (e.code === 'Escape') { show('#shop', false); show('#info', false) }
+        else if (townBusy()) { if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
+        else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
+        else if (e.code === 'KeyE' || e.code === 'Space') interact()
+    }
     if (e.code.startsWith('Arrow')) e.preventDefault()
 })
 window.addEventListener('keyup', (e) => { keys[e.code] = false })
-// 手機瀏覽器在滑動、網址列伸縮、系統手勢時常會送出 window blur，但頁面其實還在前景；
-// 觸控操作時只在頁面真的被隱藏（切到別的分頁／App）才自動暫停，鍵鼠操作維持失焦即暫停。
+
+// ── 虛擬搖桿
+// 舊版只靠 canvas 上的 pointerup / pointercancel 來放開搖桿。手機上長按不放時，系統手勢（通知列、返回手勢、
+// 截圖、長按選單、來電…）可能把那根手指的「放開」事件吃掉，搖桿就永遠停在 on，而且因為「已有搖桿時忽略新觸控」，
+// 之後怎麼點都救不回來——角色會朝最後的方向一直走。
+// 現在觸控一律以 Touch 事件的 e.touches（瀏覽器回報「此刻還在螢幕上的手指」）為準：每次任何觸控事件都核對一次，
+// 搖桿那根手指不在名單上就立刻放開；滑鼠／觸控筆則走 pointer 事件並補上 window 層級與 lostpointercapture 的保險。
 let touchMode = false
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (touchMode) return; joy.on = false; if (state === 'play') togglePause() })
-document.addEventListener('visibilitychange', () => { if (!document.hidden) return; for (const k in keys) keys[k] = false; joy.on = false; if (state === 'play') togglePause() })
+const hasTouch = 'ontouchstart' in window
+const joyOK = () => state === 'play' || (state === 'town' && !townBusy())
+function joyStart(id, x, y, touch) { joy.on = true; joy.touch = touch; joy.id = id; joy.ox = joy.x = x; joy.oy = joy.y = y }
+function joyStop() { joy.on = false; joy.id = -1 }
+const touchSync = (e) => {
+    if (!joy.on || !joy.touch) return
+    let t = null; for (const x of e.touches) if (x.identifier === joy.id) t = x
+    if (t) { joy.x = t.clientX; joy.y = t.clientY } else joyStop()
+}
+for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(t, touchSync, { capture: true, passive: true })
+cv.addEventListener('touchstart', (e) => {
+    touchMode = true
+    const ae = document.activeElement; if (ae && ae.tagName === 'INPUT') ae.blur()
+    if (!joyOK() || joy.on) return // 第二根手指不搶走搖桿（過期的搖桿已在上面的 touchSync 被清掉）
+    const t = e.changedTouches[0]; joyStart(t.identifier, t.clientX, t.clientY, true)
+}, { passive: true })
 cv.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && hasTouch) return // 觸控交給上面的 Touch 事件
     touchMode = e.pointerType !== 'mouse'
-    if (state !== 'play' || joy.on) return // 第二根手指不搶走搖桿
-    joy.on = true; joy.id = e.pointerId; joy.ox = joy.x = e.clientX; joy.oy = joy.y = e.clientY
+    const ae = document.activeElement; if (ae && ae.tagName === 'INPUT') ae.blur()
+    if (!joyOK() || (joy.on && joy.touch)) return
+    joyStart(e.pointerId, e.clientX, e.clientY, false) // 滑鼠只有一個指標：若上一次的放開事件遺失，這裡直接重新開始
     try { cv.setPointerCapture(e.pointerId) } catch (_) { }
 })
-cv.addEventListener('pointermove', (e) => { if (joy.on && e.pointerId === joy.id) { joy.x = e.clientX; joy.y = e.clientY } })
-const joyEnd = (e) => { if (e.pointerId === joy.id) joy.on = false }
-cv.addEventListener('pointerup', joyEnd); cv.addEventListener('pointercancel', joyEnd)
+window.addEventListener('pointermove', (e) => {
+    if (!joy.on || joy.touch || e.pointerId !== joy.id) return
+    if (e.pointerType === 'mouse' && e.buttons === 0) return joyStop() // 按鍵其實已放開
+    joy.x = e.clientX; joy.y = e.clientY
+})
+const joyEnd = (e) => { if (joy.on && !joy.touch && e.pointerId === joy.id) joyStop() }
+window.addEventListener('pointerup', joyEnd); window.addEventListener('pointercancel', joyEnd); cv.addEventListener('lostpointercapture', joyEnd)
+// 手機瀏覽器在滑動、網址列伸縮、系統手勢時常會送出 window blur，但頁面其實還在前景；
+// 觸控操作時只在頁面真的被隱藏（切到別的分頁／App）才自動暫停，鍵鼠操作維持失焦即暫停。
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (touchMode) return; joyStop(); if (state === 'play') togglePause() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; for (const k in keys) keys[k] = false; joyStop(); if (state === 'play') togglePause() })
+window.addEventListener('pagehide', joyStop)
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
-const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button')) e.preventDefault() }
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog')) e.preventDefault() }
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
-document.addEventListener('pointerdown', () => { initAudio(); if (state === 'menu' && bgmNow !== 'menu') playBgm('menu') }, { once: false })
+document.addEventListener('pointerdown', () => { initAudio(); if ((state === 'menu' || state === 'town') && bgmNow !== 'menu') playBgm('menu') }, { once: false })
 document.addEventListener('contextmenu', (e) => e.preventDefault())
 
 // ───────────────────────── update ─────────────────────────
@@ -909,13 +1220,7 @@ function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     const night = Math.min(0.42, (G.t / 600) * 0.42)
     if (night > 0.01) { ctx.fillStyle = `rgba(14,10,60,${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
-    // virtual joystick
-    if (joy.on && state === 'play') {
-        ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 46, 0, TAU); ctx.stroke()
-        let jx = joy.x - joy.ox, jy = joy.y - joy.oy; const jl = Math.hypot(jx, jy); if (jl > 46) { jx *= 46 / jl; jy *= 46 / jl }
-        ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(joy.ox + jx, joy.oy + jy, 20, 0, TAU); ctx.fill()
-    }
+    if (state === 'play') drawJoy()
 }
 function drawPlayer(p) {
     let act = 'idle', dir = p.dir, fr = Math.floor(p.at * 5) % 4
@@ -941,13 +1246,16 @@ let last = performance.now()
 function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now
     if (state === 'play') update(dt)
-    if (state !== 'menu') render()
+    else if (state === 'town') updateTown(dt)
+    netTick(dt)
+    if (state === 'town') renderTown()
+    else if (state !== 'menu') render()
     requestAnimationFrame(frame)
 }
-loadImages().then(() => { loaded = true; $('#loading').textContent = '按 Enter 或點擊「開始戰鬥」'; refreshMenu() })
+loadImages().then(() => { loaded = true; $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu() })
 refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { get G() { return G }, get state() { return state }, start: startGame, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { get G() { return G }, get state() { return state }, start: startGame, T, NET, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()

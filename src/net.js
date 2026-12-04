@@ -1,0 +1,90 @@
+// OLDLAND Survivors — 大廳連線層
+// 遊戲是純靜態網站（沒有自己的伺服器），所以大廳用公開的 MQTT broker 當訊息中繼：
+// 每個玩家把自己的位置 / 聊天發佈到同一組 topic，所有人訂閱它。
+// 這裡是一個最小的 MQTT 3.1.1 over WebSocket 用戶端（只做 QoS 0），沒有相依套件。
+// 之後若改用自己的伺服器，只要換掉這個檔案、維持 create() 的介面即可。
+(() => {
+'use strict'
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt']
+const enc = new TextEncoder(), dec = new TextDecoder()
+
+function str(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b] }
+function packet(head, body) {
+    const len = []; let n = body.length
+    do { let d = n % 128; n = (n / 128) | 0; if (n) d |= 128; len.push(d) } while (n)
+    return new Uint8Array([head, ...len, ...body])
+}
+
+// opts: { base, id, onMsg(sub, text), onStatus('connecting' | 'online' | 'offline') }
+function create(opts) {
+    const base = opts.base + '/'
+    let ws = null, ready = false, closed = false, buf = new Uint8Array(0), pingT = null, retryT = null, fails = 0, broker = 0, lastRx = 0
+    const status = (s) => { api.status = s; try { opts.onStatus && opts.onStatus(s) } catch (_) { } }
+
+    function open() {
+        if (closed) return
+        status('connecting'); ready = false; buf = new Uint8Array(0)
+        let sock
+        try { sock = new WebSocket(BROKERS[broker % BROKERS.length], 'mqtt') } catch (_) { return retry() }
+        ws = sock; sock.binaryType = 'arraybuffer'
+        const guard = setTimeout(() => { if (!ready && ws === sock) sock.close() }, 8000)
+        sock.onopen = () => {
+            // CONNECT：clean session + 遺囑（斷線時 broker 代發空的狀態 = 離開大廳）
+            const cid = 'ols-' + opts.id + '-' + Math.random().toString(36).slice(2, 6)
+            sock.send(packet(0x10, [...str('MQTT'), 4, 0x06, 0, 30, ...str(cid), ...str(base + 'p/' + opts.id), 0, 0]))
+        }
+        sock.onmessage = (ev) => {
+            if (ws !== sock) return
+            lastRx = Date.now()
+            const inc = new Uint8Array(ev.data), m = new Uint8Array(buf.length + inc.length); m.set(buf); m.set(inc, buf.length); buf = m
+            for (;;) {
+                if (buf.length < 2) return
+                let mul = 1, len = 0, i = 1, d
+                do { if (i >= buf.length) return; d = buf[i++]; len += (d & 127) * mul; mul *= 128 } while (d & 128 && i < 5)
+                if (buf.length < i + len) return
+                const type = buf[0] >> 4, flags = buf[0] & 15, body = buf.subarray(i, i + len)
+                buf = buf.slice(i + len)
+                if (type === 2) { // CONNACK
+                    if (body[1] !== 0) { sock.close(); return }
+                    clearTimeout(guard); ready = true; fails = 0
+                    sock.send(packet(0x82, [0, 1, ...str(base + '#'), 0]))
+                    clearInterval(pingT); pingT = setInterval(() => {
+                        if (ws !== sock) return
+                        if (Date.now() - lastRx > 50000) return sock.close() // 半開連線：太久沒收到任何東西
+                        try { sock.send(new Uint8Array([0xC0, 0])) } catch (_) { }
+                    }, 15000)
+                    status('online')
+                } else if (type === 3) { // PUBLISH
+                    const tl = (body[0] << 8) | body[1]; let off = 2 + tl
+                    const topic = dec.decode(body.subarray(2, off)); if ((flags >> 1) & 3) off += 2
+                    if (topic.startsWith(base)) { try { opts.onMsg(topic.slice(base.length), dec.decode(body.subarray(off))) } catch (e) { console.warn('net msg', e) } }
+                }
+            }
+        }
+        sock.onclose = () => { clearTimeout(guard); if (ws !== sock) return; clearInterval(pingT); ws = null; ready = false; if (!closed) retry() }
+        sock.onerror = () => { }
+    }
+    function retry() {
+        fails++; if (fails % 2 === 0) broker++ // 連兩次失敗才換備援 broker，避免玩家被分散到不同中繼
+        status('offline')
+        clearTimeout(retryT); retryT = setTimeout(open, Math.min(15000, 1000 * 2 ** Math.min(fails, 4)))
+    }
+    const api = {
+        status: 'offline',
+        get online() { return ready },
+        pub(sub, text) {
+            if (!ready || !ws || ws.readyState !== 1) return false
+            try { ws.send(packet(0x30, [...str(base + sub), ...enc.encode(text)])); return true } catch (_) { return false }
+        },
+        close() {
+            closed = true; clearTimeout(retryT); clearInterval(pingT)
+            const s = ws; ws = null
+            if (s) { try { if (ready) { s.send(packet(0x30, [...str(base + 'p/' + opts.id)])); s.send(new Uint8Array([0xE0, 0])) } s.close() } catch (_) { } }
+            ready = false; status('offline')
+        }
+    }
+    open()
+    return api
+}
+window.OLNet = { create }
+})()

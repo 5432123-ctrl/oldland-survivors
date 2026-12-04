@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | `assets/sprites/*.png`（knight、slime、scar-rabbit、goblin、goblin-archer、goblin-warrior、goblin-king） | `public/spritesheets/art/` | 使用者以 PixelLab 產生的角色動畫；PixelLab 使用條款，**公開發佈前請確認方案的商業 / 再散佈條件** |
 | `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
+| `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
+| `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
 | `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
 | `assets/ui/item-*.png` | `public/spritesheets/` | OLDLAND 原創程式繪製圖示 |

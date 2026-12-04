@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=2">
+<link rel="stylesheet" href="src/style.css?v=3">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -32,17 +32,42 @@
     <div class="subtitle">SURVIVORS<small>奧蘭德：倖存者</small></div>
     <div class="panel p1">
       <h2>哥布林之夜</h2>
-      <p class="lore">哥布林王的大軍越過了奧蘭德的邊境。<br>騎士啊，守住這片草原，撐到黎明——<br>並取下王的首級。</p>
+      <p class="lore">哥布林王的大軍越過了奧蘭德的邊境。<br>到中央村集結，與其他勇者一同出征。</p>
+      <input id="nameIn" class="field" maxlength="12" placeholder="勇者之名" autocomplete="off" spellcheck="false" enterkeyhint="go">
       <div class="records"><span id="best">最佳紀錄 --:--</span><span id="bank">◉ 0</span></div>
-      <button id="btnStart" class="btn big">開始戰鬥</button>
-      <button id="btnShop" class="btn">王國強化</button>
+      <button id="btnStart" class="btn big">進入城鎮</button>
     </div>
     <div class="panel p2">
       <div class="help"><b>移動</b> WASD／方向鍵／拖曳畫面</div>
       <div class="help"><b>翻滾</b> 空白鍵（無敵閃避）</div>
-      <div class="help"><b>攻擊</b> 全自動　<b>暫停</b> Esc</div>
+      <div class="help"><b>攻擊</b> 全自動　<b>聊天</b> Enter　<b>互動</b> E</div>
       <div id="loading">載入中…</div>
     </div>
+  </div>
+</div>
+
+<!-- Town lobby -->
+<div id="town" class="hidden">
+  <div id="townTop">
+    <div id="townName">奧蘭德・中央村<small id="townNet">連線中…</small></div>
+    <button id="btnTownMute" class="hudbtn" title="靜音 (M)">♪</button>
+    <button id="btnTownExit" class="hudbtn" title="返回標題">⌂</button>
+  </div>
+  <button id="btnAct" class="btn big hidden"></button>
+  <div id="chat">
+    <div id="chatLog"></div>
+    <div id="chatRow">
+      <input id="chatIn" class="field" maxlength="60" placeholder="按 Enter 聊天（公開頻道）" autocomplete="off" spellcheck="false" enterkeyhint="send">
+      <button id="btnSend" class="btn">送出</button>
+    </div>
+  </div>
+</div>
+
+<div id="info" class="screen overlay hidden">
+  <div class="box">
+    <h2 id="infoTitle"></h2>
+    <div id="infoBody"></div>
+    <button id="btnInfoClose" class="btn">返回</button>
   </div>
 </div>
 
@@ -68,7 +93,7 @@
     <h2>暫停</h2>
     <div id="pauseStats" class="stats"></div>
     <button id="btnResume" class="btn big">繼續</button>
-    <button id="btnQuit" class="btn">放棄並返回</button>
+    <button id="btnQuit" class="btn">放棄並返回城鎮</button>
   </div>
 </div>
 
@@ -78,10 +103,11 @@
     <div id="overStats" class="stats"></div>
     <button id="btnEndless" class="btn big hidden">繼續無盡模式</button>
     <button id="btnRetry" class="btn big">再戰一場</button>
-    <button id="btnMenu" class="btn">返回主畫面</button>
+    <button id="btnMenu" class="btn">返回城鎮</button>
   </div>
 </div>
 
-<script src="src/game.js?v=2"></script>
+<script src="src/net.js?v=3"></script>
+<script src="src/game.js?v=3"></script>
 </body>
 </html>

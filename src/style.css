@@ -103,3 +103,37 @@ button { touch-action: manipulation; }
 .sitem .txt { flex: 1; font-size: 14px; } .sitem .txt small { display: block; color: #a99f88; font-size: 12px; }
 .sitem .pips { color: var(--gold); letter-spacing: 2px; font-size: 11px; }
 .sitem .btn { min-width: 78px; padding: 5px 8px; font-size: 14px; }
+
+/* ---------- town lobby ---------- */
+.field { font: inherit; font-size: 16px; color: #f6e7bd; background: #0c0b10e6; border: 2px solid var(--gold2); border-radius: 4px; padding: 7px 10px; outline: none; min-width: 0;
+  user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+.field:focus { border-color: var(--gold); }
+.field::placeholder { color: #8a8169; }
+.stage .field { font-size: max(16px, 1.3cqw); width: 100%; text-align: center; }
+#town { position: fixed; inset: 0; pointer-events: none; }
+#townTop { position: absolute; top: 8px; left: 10px; right: 8px; height: 32px; }
+#townName { font-size: 20px; font-weight: bold; color: #ffe2a0; letter-spacing: 2px; text-shadow: 0 2px 4px #000, 0 0 12px #000; }
+#townName small { display: block; font-size: 13px; font-weight: normal; letter-spacing: 0; color: #9be08a; margin-top: 2px; }
+#townName small.off { color: #ffb07a; }
+#townTop .hudbtn { top: 0; } #btnTownExit { right: 0; } #btnTownMute { right: 38px; }
+#btnTownMute.off { opacity: .4; text-decoration: line-through; }
+#btnAct { pointer-events: auto; position: absolute; left: 50%; bottom: calc(74px + var(--kb, 0px)); transform: translateX(-50%); white-space: nowrap; max-width: 94vw; animation: actpop .18s backwards; }
+#btnAct:hover { transform: translateX(-50%) translateY(-1px); }
+@keyframes actpop { from { opacity: 0; transform: translateX(-50%) translateY(10px); } }
+#chat { position: absolute; left: 8px; bottom: calc(8px + var(--kb, 0px)); width: min(380px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; }
+#chatLog { display: flex; flex-direction: column; gap: 2px; max-height: 32vh; overflow: hidden; font-size: 14px; line-height: 1.45; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+#chatLog div { flex: none; padding: 1px 6px; border-radius: 3px; background: #0008; width: fit-content; max-width: 100%; overflow-wrap: anywhere; animation: chatfade 16s forwards; }
+#chatLog b { color: #ffd98a; font-weight: bold; margin-right: 6px; } #chatLog .me b { color: #9bd8ff; }
+#chatLog .sys { color: #b9e6a0; } #chatLog .warn { color: #ffb07a; }
+@keyframes chatfade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+#chat.open #chatLog { pointer-events: auto; overflow-y: auto; background: #07080cc0; border-radius: 4px; padding: 4px; touch-action: pan-y; }
+#chat.open #chatLog div { animation: none; background: none; }
+#chatRow { pointer-events: auto; display: flex; gap: 6px; }
+#chatRow .field { flex: 1; font-size: 16px; padding: 6px 10px; opacity: .8; } #chatRow .field:focus { opacity: 1; }
+#chatRow .btn { min-width: 0; padding: 6px 14px; }
+#infoBody { width: 100%; font-size: 14px; line-height: 1.7; color: #cfc4a8; }
+#infoBody .rank { display: flex; gap: 8px; align-items: baseline; padding: 4px 2px; border-bottom: 1px solid #ffffff14; text-align: left; }
+#infoBody .rank .n { flex: 1; color: #fff3cf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #infoBody .rank.me .n { color: #9bd8ff; }
+#infoBody .rank .s { font-size: 12px; color: #9be08a; } #infoBody .rank .s.b { color: #ff9a7a; }
+#infoBody .rank b { color: #ffd766; min-width: 48px; text-align: right; }
+@media (max-width: 620px) { #townName { font-size: 16px; } #chatLog { font-size: 13px; max-height: 24vh; } }
