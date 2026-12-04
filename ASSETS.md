@@ -1,11 +1,14 @@
 # ASSETS
 
-除法師角色、特效、NPC 與掉落物（來自專案內的 `素材包/`）外，素材複製自 OLDLAND 專案（`LineageWeb`），未修改原檔；授權狀態沿用該專案 `docs/ASSETS.md` 的記錄。
+除騎士／法師角色、特效、NPC 與掉落物（來自專案內的 `素材包/`）外，素材複製自 OLDLAND 專案（`LineageWeb`），未修改原檔；授權狀態沿用該專案 `docs/ASSETS.md` 的記錄。
 
 | 這裡的路徑 | OLDLAND 來源 | 來源 / 授權（依 OLDLAND 記錄） |
 | --- | --- | --- |
-| `assets/sprites/*.png`（knight、slime、scar-rabbit、goblin、goblin-archer、goblin-warrior、goblin-king） | `public/spritesheets/art/` | 使用者以 PixelLab 產生的角色動畫；PixelLab 使用條款，**公開發佈前請確認方案的商業 / 再散佈條件** |
+| `assets/sprites/*.png`（slime、scar-rabbit、goblin、goblin-archer、goblin-warrior、goblin-king） | `public/spritesheets/art/` | 使用者以 PixelLab 產生的角色動畫；PixelLab 使用條款，**公開發佈前請確認方案的商業 / 再散佈條件** |
 | `assets/sprites/mage.png` | `素材包/角色/Oldland_法師.zip`（各方向動畫幀合併成 104px 圖格，row = action × 8 + direction） | 使用者以 PixelLab 產生的法師角色；條款同上 |
+| `assets/sprites/knight.png` | `素材包/角色/Oldland_騎士.zip`（各方向動畫幀合併成 112px 圖格，row = action × 8 + direction；action 依序為 idle、running、Attack、Hurt、Death、Roll） | 使用者以 PixelLab 產生的騎士角色；條款同上 |
+| `assets/sprites/knight-{fire,giant,gold,spin}.png` | `素材包/特效/騎士/{烈火斬,超巨斬,金身強化,迴旋斬}.zip`（角色連同特效的技能動畫；前三張每個方向一列、裁掉四周空白，迴旋斬只有正面、35 幀排成 7×5）。圖格大小與腳底錨點見 `src/game.js` 的 `KSK` | 使用者以 PixelLab 產生的騎士技能動畫；條款同上 |
+| `assets/fx/{bubble,islash}.png` | `素材包/特效/騎士/{保護罩,冰凍斬}.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上 |
 | `assets/fx/*.png`（orb、explosion、lightning、shield、portal、sigil、circle、heal、crystal、chain、laser、poison、shock、blast、hole、holy） | `素材包/特效/法師/*.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上。圖格資料見 `src/game.js` 的 `FXD` |
 | `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
@@ -16,4 +19,4 @@
 | `assets/items/{coin,potion,scroll,chest}.png` | `素材包/物品/`（金幣、補品、磁力卷軸、寶箱；1254px 的三張裁邊後縮小，補品為原檔） | 使用者提供的物品圖，戰鬥中的掉落物 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
 
-升級、拾取、落雷等其餘音效由 WebAudio 即時合成；武器特效、經驗寶石由 Canvas 繪製。
+升級、拾取、落雷等其餘音效由 WebAudio 即時合成；劍氣、火海、旋風等其餘特效與經驗寶石由 Canvas 繪製。
