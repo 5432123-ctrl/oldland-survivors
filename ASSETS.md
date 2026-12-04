@@ -1,6 +1,6 @@
 # ASSETS
 
-除法師角色與特效（來自專案內的 `素材包/`）外，素材複製自 OLDLAND 專案（`LineageWeb`），未修改原檔；授權狀態沿用該專案 `docs/ASSETS.md` 的記錄。
+除法師角色、特效、NPC 與掉落物（來自專案內的 `素材包/`）外，素材複製自 OLDLAND 專案（`LineageWeb`），未修改原檔；授權狀態沿用該專案 `docs/ASSETS.md` 的記錄。
 
 | 這裡的路徑 | OLDLAND 來源 | 來源 / 授權（依 OLDLAND 記錄） |
 | --- | --- | --- |
@@ -12,7 +12,8 @@
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
 | `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
-| `assets/ui/item-*.png` | `public/spritesheets/` | OLDLAND 原創程式繪製圖示 |
+| `assets/npc/{barok,lina,glen,rayne}.png` | `素材包/NPC/*.zip` 的 `Idle/rotations/`（8 個方向的 64px 站姿橫排成 512×64，順序同角色圖格：下、左下、左、左上、上、右上、右、右下） | 使用者以 PixelLab 產生的 NPC：巴洛克（副本討伐官）、莉娜（道具商人）、葛倫（強化鐵匠）、雷恩（公會會長）；條款同上 |
+| `assets/items/{coin,potion,scroll,chest}.png` | `素材包/物品/`（金幣、補品、磁力卷軸、寶箱；1254px 的三張裁邊後縮小，補品為原檔） | 使用者提供的物品圖，戰鬥中的掉落物 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
 
-升級、拾取、落雷等其餘音效由 WebAudio 即時合成；武器特效、寶石、寶箱由 Canvas 繪製。
+升級、拾取、落雷等其餘音效由 WebAudio 即時合成；武器特效、經驗寶石由 Canvas 繪製。

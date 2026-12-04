@@ -25,7 +25,7 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
-const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight' }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
+const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0 }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 
 // ───────────────────────── assets ─────────────────────────
@@ -33,7 +33,8 @@ const IMG = {}
 const IMAGES = {
     knight: 'sprites/knight.png', slime: 'sprites/slime.png', rabbit: 'sprites/scar-rabbit.png', goblin: 'sprites/goblin.png',
     archer: 'sprites/goblin-archer.png', warrior: 'sprites/goblin-warrior.png', king: 'sprites/goblin-king.png',
-    grass: 'ground/grass-1.png', potion: 'ui/item-red-healing-potion.png', coins: 'ui/item-coins.png', scroll: 'ui/item-scroll.png',
+    grass: 'ground/grass-1.png', potion: 'items/potion.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
@@ -199,6 +200,23 @@ const EVENTS = [
     { t: 600, fn: () => { banner('終焉・哥布林霸王'); spawnBoss(2) } }
 ]
 
+// ───────────────────────── content: dungeons（副本） ─────────────────────────
+// 闖關順序 = 陣列順序。need：必須先通關的副本 id；open：false = 內容尚未開放（只預留位置）。
+// marks：三枚討伐印記（[0] 擊敗第一隻王、[1] 通關、[2] 以 50% 以上生命通關），first：首次通關獎勵金幣。
+const DUNGEONS = [
+    { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, first: 300, wave: waveAt, events: EVENTS, intro: '守住奧蘭德',
+        lore: '哥布林王的大軍越過了奧蘭德的邊境。撐過十分鐘的長夜，討伐終焉・哥布林霸王。',
+        marks: ['擊敗哥布林王', '討伐終焉・哥布林霸王', '以 50% 以上的生命通關'] },
+    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: false, need: 'goblin', first: 500,
+        lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' }
+]
+const dgRec = (id) => save.dg[id] || (save.dg[id] = { m: [0, 0, 0], best: 0, clear: 0 })
+const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || dgRec(D.need).clear > 0) }
+const dgCan = (i) => dgUnlocked(i) && DUNGEONS[i].open
+// 舊存檔：已經討伐過霸王的玩家，直接視為通關第一章
+if (save.wins > 0 && !save.dg.goblin) { const r = dgRec('goblin'); r.m = [1, 1, 0]; r.clear = save.wins; r.best = save.best }
+const starStr = (m) => m.map((v) => (v ? '★' : '☆')).join('')
+
 // ───────────────────────── props (trees / rocks) ─────────────────────────
 const PROP_TYPES = [
     { img: 'oak1', w: 168, base: 0.86, r: 16 }, { img: 'oak2', w: 185, base: 0.86, r: 16 }, { img: 'pine', w: 224, base: 0.86, r: 16 },
@@ -225,9 +243,11 @@ let G = null, state = 'menu', loaded = false
 const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
-function newGame() {
+function newGame(dgi = 0) {
     const cls = clsOf(save.cls), C = CLASSES[cls], hp = C.hp + metaLv('hp') * 10
+    if (!dgCan(dgi)) dgi = 0
     G = {
+        dgi, dg: DUNGEONS[dgi], mk: [0, 0, 0], eid: 0,
         cls, C, ovT: 0, ovC: 0, ovNeed: 40, ovN: 0, ovBolt: 0,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0 },
@@ -235,6 +255,8 @@ function newGame() {
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null,
         shake: 0, lvlQueue: 0, auraT: 0, runeA: 0, dmgDealt: 0
     }
+    // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
+    G.fx.push = function (f) { if (SPEC.on && SPEC.fx.length < 80) SPEC.fx.push(f); return Array.prototype.push.call(this, f) }
     calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
 }
 function calcStats() {
@@ -258,7 +280,7 @@ function spawnEnemy(type, o = {}) {
     const d = ET[type], [x, y] = o.at || ringPos(viewR())
     const tm = d.boss ? 1 : 1 + (G.t / 60) * 0.3
     const e = {
-        k: 1, type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm, r: d.r, dmg: d.dmg * (1 + G.t / 600 * 0.5), spd: d.spd * rnd(0.9, 1.1), xp: d.xp,
+        k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm, r: d.r, dmg: d.dmg * (1 + G.t / 600 * 0.5), spd: d.spd * rnd(0.9, 1.1), xp: d.xp,
         dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, scale: 1, elite: false, runeT: 0, shootT: rnd(1, 2.5), atk: 0, fixed: null
     }
     if (o.elite) { e.elite = true; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
@@ -283,7 +305,7 @@ function spawnBoss(tier) {
     playBgm('boss'); sfx('monster-landing', 1)
 }
 function director(dt) {
-    const w = waveAt(G.t), cap = Math.min(380, 60 + G.t * 0.8)
+    const D = G.dg, w = D.wave(G.t), cap = Math.min(380, 60 + G.t * 0.8)
     G.spawnAcc += w.rate * dt
     while (G.spawnAcc >= 1) {
         G.spawnAcc -= 1
@@ -293,12 +315,15 @@ function director(dt) {
         for (const m of w.mix) { if ((r -= m[1]) < 0) { type = m[0]; break } }
         spawnEnemy(type)
     }
-    while (G.evIdx < EVENTS.length && G.t >= EVENTS[G.evIdx].t) EVENTS[G.evIdx++].fn()
+    while (G.evIdx < D.events.length && G.t >= D.events[G.evIdx].t) D.events[G.evIdx++].fn()
     if (G.endless && G.t >= G.eliteT) { G.eliteT += 45; banner('精銳來襲'); spawnEnemy(pick(['warrior', 'goblin', 'archer']), { elite: true }); if (G.eliteT % 180 < 45) spawnBoss(2) }
 }
 
 // ───────────────────────── combat ─────────────────────────
-function addNum(x, y, txt, c = '#fff', big = false) { if (G.nums.length > 90) G.nums.shift(); G.nums.push({ x: x + rnd(-8, 8), y, txt, c, t: 0, big }) }
+function addNum(x, y, txt, c = '#fff', big = false) {
+    if (G.nums.length > 90) G.nums.shift(); G.nums.push({ x: x + rnd(-8, 8), y, txt, c, t: 0, big })
+    if (SPEC.on && SPEC.nums.length < 60) SPEC.nums.push([Math.round(x), Math.round(y), txt, Math.max(0, NUMC.indexOf(c)), big ? 1 : 0])
+}
 function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120) {
     if (e.hp <= 0) return
     dmg = Math.max(1, Math.round(dmg * G.st.might * rnd(0.9, 1.1)))
@@ -310,6 +335,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120) {
 }
 function killEnemy(e) {
     G.kills++
+    if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     if (G.cls === 'mage' && G.ovT <= 0 && ++G.ovC >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) }
     G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale })
     const v = Math.round(e.xp)
@@ -327,6 +353,7 @@ function killEnemy(e) {
         G.boss = null; $('#bossbar').classList.add('hidden')
         for (const o of G.enemies) if (o.d.boss && o !== e && o.hp > 0) { G.boss = o; $('#bossbar').classList.remove('hidden') }
         if (!G.boss) playBgm('battle')
+        if (e.tier === 1) G.mk[0] = 1
         if (e.tier === 2 && !G.won) { G.won = true; G.pending.push({ t: 2.2, fn: victory }) }
     } else if (e.elite) sfx('monster-death', 0.6, 0.3)
 }
@@ -699,7 +726,7 @@ function bossAI(e, dt, d, vx, vy) {
             const R = (e.tier === 2 ? 190 : 150)
             // slam lands where the player is heading: forces a dodge
             e.tx = e.x + (p.x - e.x) * 0.75; e.ty = e.y + (p.y - e.y) * 0.75
-            e.tg = { x: e.tx, y: e.ty, R, t: 0, life: e.windLen }; G.telegraphs.push(e.tg)
+            e.tg = { x: e.tx, y: e.ty, R, t: 0, life: e.windLen }; G.telegraphs.push(e.tg); if (SPEC.on) SPEC.tg.push(e.tg)
             e.dir = dirOf(p.x - e.x, p.y - e.y)
         }
         return [vx, vy]
@@ -864,25 +891,35 @@ const TOWN_OBJ = [
 ].map(([img, x, y]) => ({ k: 3, img, t: TPROP[img], x, y }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
 // 互動點：走近後按 E／空白鍵／畫面上的按鈕
+// 城鎮 NPC（素材：素材包/NPC，8 方向站姿橫排成一張 512×64）。走近會轉身面向玩家並打招呼。
+const NPCS = [
+    { id: 'hunt', img: 'npcHunt', name: '巴洛克', title: '副本討伐官', x: 1108, y: 706, hi: '有新的討伐委託。敢接嗎，勇者？', act: '⚔ 巴洛克：副本出征', fn: () => openExpedition() },
+    { id: 'smith', img: 'npcSmith', name: '葛倫', title: '強化鐵匠', x: 1632, y: 308, hi: '帶金幣來，我替王國的軍備再淬一次火！', act: '⚒ 葛倫：王國強化', fn: () => { renderShop(); refreshMenu(); show('#shop', true) } },
+    { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
+    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() }
+].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0 }))
 const POI = [
-    { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 哥布林之夜', act: '⚔ 出征：哥布林之夜', fn: () => startGame() },
-    { id: 'shop', x: 1690, y: 292, r: 95, lx: 1690, ly: 95, tag: '王國強化', act: '◉ 王國強化', fn: () => { renderShop(); refreshMenu(); show('#shop', true) } },
-    { id: 'board', x: 1060, y: 432, r: 78, lx: 1060, ly: 318, tag: '勇者榜', act: '查看勇者榜', fn: () => openBoard() },
-    { id: 'guild', x: 262, y: 285, r: 100, lx: 262, ly: 40, tag: '職業公會', act: '拜訪職業公會', fn: () => openGuild() }
+    { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 出征之門', act: '⚔ 出征之門：選擇副本', fn: () => openExpedition() },
+    { id: 'board', x: 1060, y: 432, r: 78, lx: 1060, ly: 318, tag: '勇者榜・觀戰', act: '查看勇者榜／觀戰', fn: () => openBoard() },
+    ...NPCS
 ]
-const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false }
+const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false, board: false, boardAcc: 0 }
 const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
-// ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls]（st 0 城鎮／1 戰鬥中）；聊天 c = { i, n, m }；戰報 c = { i, n, e:'run', t, w }
+// ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
+//    聊天 c = { i, n, m }；戰報 c = { i, n, e:'run', t, w, d }；觀戰：w/<對象 id> = 觀眾 id（每 2 秒一次），s/<id> = 戰鬥畫面快照（二進位，見 spectate 區段）
 const NET = { c: null, id: Math.random().toString(36).slice(2, 10), others: new Map(), acc: 0, last: '', since: 0, flood: new Map() }
 function netStart() {
     if (NET.c || !window.OLNet) return
     NET.since = performance.now(); NET.last = ''
-    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/town1', id: NET.id, onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
+    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/town1', id: NET.id, subs: ['p/#', 'c', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
-function netMsg(sub, txt) {
+function netMsg(sub, bytes) {
+    if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
+    const txt = tdec.decode(bytes)
+    if (sub.startsWith('w/')) { if (sub.slice(2) === NET.id && txt && txt.length <= 16 && (SPEC.viewers.has(txt) || SPEC.viewers.size < 12)) SPEC.viewers.set(txt, performance.now()); return }
     if (sub.startsWith('p/')) {
         const id = sub.slice(2); if (id === NET.id || id.length > 16) return
         if (!txt) { NET.others.delete(id); return }
@@ -896,7 +933,7 @@ function netMsg(sub, txt) {
         }
         const wasHere = o.name !== undefined
         o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] ? 1 : 0
-        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.seen = performance.now()
+        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.sv = a[10] === 1; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.seen = performance.now()
         if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
     } else if (sub === 'c') {
         let m; try { m = JSON.parse(txt) } catch (_) { return }
@@ -905,7 +942,7 @@ function netMsg(sub, txt) {
         const now = performance.now(), id = String(m.i).slice(0, 16), f = (NET.flood.get(id) || []).filter((t) => now - t < 10000)
         if (f.length >= 5) return; f.push(now); NET.flood.set(id, f); if (NET.flood.size > 300) NET.flood.clear()
         const name = cleanText(m.n, 12) || '勇者'
-        if (m.e === 'run') { const t = fmtTime(Math.max(0, +m.t | 0)); chatLine('sys', '', m.w ? `🏆 ${name} 討伐了哥布林霸王！（${t}）` : `⚔ ${name} 在哥布林之夜撐了 ${t}`); return }
+        if (m.e === 'run') { const t = fmtTime(Math.max(0, +m.t | 0)), dn = (DUNGEONS[m.d | 0] || DUNGEONS[0]).name; chatLine('sys', '', m.w ? `🏆 ${name} 通關了〈${dn}〉！（${t}）` : `⚔ ${name} 在〈${dn}〉撐了 ${t}`); return }
         const text = cleanText(m.m, 60); if (!text) return
         chatLine('', name, text)
         const o = NET.others.get(id); if (o) { o.say = text; o.sayT = 5.5 }
@@ -915,14 +952,14 @@ function netTick(dt) {
     if (!NET.c) return
     const now = performance.now()
     for (const [id, o] of NET.others) if (now - o.seen > 9000) NET.others.delete(id)
-    if (!NET.c.online || (state !== 'town' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over')) return
+    if (!NET.c.online || (state !== 'town' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over')) return
     NET.acc += dt
-    const inTown = state === 'town', p = T.p
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0])
+    const inTown = state === 'town' || state === 'watch', p = T.p // 觀戰的人仍算在城鎮裡
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0, 1, inTown || !G ? 0 : G.dgi])
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
-function netRunReport(won) { if (NET.c) NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, e: 'run', t: Math.floor(G.t), w: won ? 1 : 0 })) }
+function netRunReport(won) { if (NET.c) NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, e: 'run', t: Math.floor(G.t), w: won ? 1 : 0, d: G.dgi })) }
 window.addEventListener('pagehide', () => { if (NET.c) { NET.c.close(); NET.c = null } })
 
 // ── 聊天
@@ -952,27 +989,67 @@ function openInfo(title, build) {
     $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; build(body); show('#info', true)
 }
 function openBoard() {
+    const sc = $('#info .box').scrollTop
+    T.board = true; T.boardAcc = 0
     openInfo('勇者榜', (body) => {
         const rows = [{ name: save.name, best: save.best, wins: save.wins, st: 0, me: true }]
         for (const o of NET.others.values()) if (o.name !== undefined) rows.push(o)
         rows.sort((a, b) => b.wins - a.wins || b.best - a.best)
         const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = txt; return e }
-        body.appendChild(add('div', 'hint', `目前在線 ${rows.length} 人・依討伐數與最佳存活時間排序`))
+        body.appendChild(add('div', 'hint', `目前在線 ${rows.length} 人・依討伐數與最佳存活時間排序・可觀看戰鬥中的勇者`))
         for (const r of rows.slice(0, 30)) {
             const row = add('div', 'rank' + (r.me ? ' me' : ''), '')
             row.appendChild(add('span', 'n', r.name + (r.me ? '（你）' : '')))
             row.appendChild(add('span', 's' + (r.st ? ' b' : ''), r.st ? `戰鬥中 ${fmtTime(r.t || 0)}` : '在城鎮'))
             row.appendChild(add('span', 's', r.wins ? `討伐 ×${r.wins}` : ''))
             row.appendChild(add('b', '', r.best ? fmtTime(r.best) : '--:--'))
+            if (r.st && r.sv) {
+                // 用 pointerdown：榜單每 1.5 秒重建一次，等 click 可能剛好被重建吃掉
+                const b = add('button', 'btn watch', '👁 觀戰'); b.title = `觀看 ${r.name} 的戰鬥`
+                b.onpointerdown = (e) => { e.preventDefault(); watchStart(r) }
+                row.appendChild(b)
+            }
             body.appendChild(row)
         }
+    })
+    $('#info .box').scrollTop = sc
+}
+function openExpedition() {
+    openInfo('討伐委託', (body) => {
+        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+        add(body, 'p', 'quote', '巴洛克：「挑一張委託吧。依序通關，才接得到下一張——活著回來，才算完成討伐。」')
+        DUNGEONS.forEach((D, i) => {
+            const rec = dgRec(D.id), unl = dgUnlocked(i), can = unl && D.open
+            const row = add(body, 'div', 'dg' + (can ? '' : ' lock'))
+            const hd = add(row, 'div', 'hd'); add(hd, 'span', 'chap', D.chap); add(hd, 'span', 'nm', D.name)
+            add(hd, 'span', 'st' + (rec.clear ? ' ok' : ''), rec.clear ? '已通關' : can ? '可出征' : unl ? '即將開放' : '🔒 未解鎖')
+            add(row, 'p', 'lore', D.lore)
+            if (D.open) {
+                const ul = add(row, 'ul', 'marks')
+                D.marks.forEach((m, j) => { const li = add(ul, 'li', rec.m[j] ? 'on' : '', (rec.m[j] ? '★ ' : '☆ ') + m) })
+                add(row, 'div', 'rec', `最佳 ${rec.best ? fmtTime(rec.best) : '--:--'}　通關 ×${rec.clear}` + (rec.clear ? '' : `　首次通關獎勵 ◉ ${D.first}`))
+            }
+            if (D.need) { const N = DUNGEONS.find((x) => x.id === D.need); add(row, 'div', 'rec' + (unl ? ' ok' : ''), (unl ? '✔ 已達成：' : '解鎖條件：') + `通關〈${N.name}〉` + (unl && !D.open ? '　・　副本籌備中，敬請期待' : '')) }
+            const b = add(row, 'button', 'btn' + (can ? ' big' : ''), can ? '⚔ 出征' : unl ? '即將開放' : '🔒 尚未解鎖'); b.disabled = !can
+            b.onclick = () => { save.dgSel = i; persist(); startGame(i) }
+        })
+    })
+}
+function openStore() {
+    openInfo('道具商店', (body) => {
+        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+        add(body, 'p', 'quote', '莉娜：「歡迎光臨～啊，抱歉抱歉！商隊被哥布林堵在邊境，貨還沒到呢。等路通了再來光顧我吧！」')
+        for (const [n, d] of [['回復藥水', '出征時隨身攜帶的補給'], ['磁力卷軸', '開場吸收四周的經驗寶石'], ['旅人護符', '來自商隊的稀有護身符']]) {
+            const row = add(body, 'div', 'sitem soon'); const t = add(row, 'div', 'txt', n); add(t, 'small', '', d); add(row, 'span', 'pips', '尚未到貨')
+        }
+        add(body, 'div', 'hint', '道具商店即將開張')
     })
 }
 function openGuild() {
     openInfo('職業公會', (body) => {
         const cur = clsOf(save.cls)
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        add(body, 'p', '', '公會長：「選擇你的道路吧，勇者。隨時可以回來轉職。」')
+        add(body, 'p', 'quote', '雷恩：「選擇你的道路吧，勇者。公會的大門永遠敞開，隨時可以回來轉職。」')
         for (const k in CLASSES) {
             const C = CLASSES[k], row = add(body, 'div', 'cls' + (k === cur ? ' on' : ''))
             const pic = add(row, 'canvas', 'pic'); pic.width = pic.height = 104
@@ -997,7 +1074,7 @@ function enterTown(fromBattle) {
     state = 'town'
     show('#menu', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#town', true)
     playBgm('menu'); netStart(); townHud()
-    if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。走到南邊的拱門即可出征；${hasTouch ? '點下方輸入框' : '按 Enter '}可以和其他勇者聊天。`) }
+    if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；到告示板的勇者榜可以觀看其他勇者的戰鬥。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
 }
 function updateTown(dt) {
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
@@ -1008,6 +1085,7 @@ function updateTown(dt) {
     const push = (ox, oy, r) => { const dx = p.x - ox, dy = (p.y - oy) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = r + 10; if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 } }
     for (const o of TOWN_OBJ) if (o.t.r) push(o.x, o.y, o.t.r)
     for (const a of ARCH_POSTS) push(a[0], a[1], 10)
+    for (const n of NPCS) { push(n.x, n.y, 6); n.dir = Math.hypot(p.x - n.x, p.y - n.y) < 210 ? dirOf(p.x - n.x, p.y - n.y) : 0 }
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
     for (const o of NET.others.values()) {
         o.at += dt; if (o.sayT > 0) o.sayT -= dt
@@ -1019,7 +1097,10 @@ function updateTown(dt) {
     for (const q of POI) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < q.r && d < bd) { bd = d; near = q } }
     if (near !== T.near) { T.near = near; const b = $('#btnAct'); if (near) b.textContent = near.act; show('#btnAct', !!near) }
     T.hudAcc += dt; if (T.hudAcc > 0.5) { T.hudAcc = 0; townHud() }
+    // 勇者榜開著的時候即時更新（誰在戰鬥、打了多久）
+    if (T.board) { if ($('#info').classList.contains('hidden')) T.board = false; else if ((T.boardAcc += dt) > 1.5) openBoard() }
 }
+const NPC_S = 1.12 // NPC 圖是 64px，站姿約 60px 高；放大一點和 96px 圖格的玩家角色等高
 const FONT = '"Noto Serif TC", "Microsoft JhengHei", "PingFang TC", sans-serif'
 function tagText(txt, x, y, color, size = 13) {
     ctx.font = `bold ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'
@@ -1063,6 +1144,7 @@ function renderTown() {
     // y-sorted
     drawList.length = 0
     for (const o of TOWN_OBJ) { if (o.x < L - 160 || o.x > L + vw + 160 || o.y < Tp - 120 || o.y > Tp + vh + 280) continue; drawList.push(o) }
+    for (const n of NPCS) drawList.push(n)
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
     drawList.sort((a, b) => a.y - b.y)
@@ -1073,6 +1155,8 @@ function renderTown() {
             const im = IMG[o.img], t = o.t; if (!im) continue
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
+        } else if (o.k === 5) {
+            const im = IMG[o.img]; if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
             drawHero(o.k === 0 ? CLASSES[clsOf(save.cls)].spr : (o.cls ? 'mage' : 'knight'), walk, o.dir, o.at, o.x, o.y)
@@ -1082,6 +1166,7 @@ function renderTown() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
     for (const q of POI) {
+        if (q.k === 5) continue
         const x = sx(q.lx), y = sy(q.ly) + Math.sin(p.at * 2.4 + q.x) * 3
         if (x < -80 || x > W + 80 || y < -20 || y > H + 20) continue
         ctx.font = `bold 14px ${FONT}`; const w = ctx.measureText(q.tag).width + 20
@@ -1089,7 +1174,18 @@ function renderTown() {
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
     }
-    for (const o of drawList) if (o.k !== 3) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
+    for (const o of drawList) if (o.k !== 3 && o.k !== 5) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
+    // NPC：頭上兩行——職業稱號（小牌子）＋名字
+    for (const n of NPCS) {
+        const x = sx(n.x), y = sy(n.y - NPC_S * 60) - 6
+        if (x < -90 || x > W + 90 || y < -10 || y > H + 60) continue
+        tagText(n.name, x, y, '#ffe2a0', 14)
+        ctx.font = `bold 11px ${FONT}`; const w = ctx.measureText(n.title).width + 14
+        ctx.fillStyle = T.near === n ? 'rgba(122,36,20,0.95)' : 'rgba(20,17,13,0.85)'; rrect(x - w / 2, y - 34, w, 17, 4); ctx.fill()
+        ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1; ctx.stroke()
+        ctx.fillStyle = '#f3d48a'; ctx.fillText(n.title, x, y - 21.5)
+        if (T.near === n && !townBusy()) bubble(n.hi, x, y - 40)
+    }
     for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
     drawJoy()
 }
@@ -1102,18 +1198,24 @@ function refreshMenu() {
     $('#best').textContent = '最佳紀錄 ' + (save.best ? fmtTime(save.best) : '--:--') + (save.wins ? `　討伐 ×${save.wins}` : '')
     $('#bank').textContent = '◉ ' + save.gold; $('#bank2').textContent = '◉ ' + save.gold
 }
-function startGame() {
+function startGame(dgi) {
     if (!loaded) return
-    initAudio(); newGame(); state = 'play'
-    show('#menu', false); show('#over', false); show('#pause', false); show('#town', false); show('#hud', true); show('#bossbar', false)
+    if (typeof dgi !== 'number') dgi = G && !G.ghost ? G.dgi : save.dgSel | 0
+    initAudio(); newGame(dgi); state = 'play'
+    show('#menu', false); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
-    playBgm('battle'); banner('守住奧蘭德')
+    SPEC.viewers.clear(); SPEC.on = false
+    playBgm('battle'); banner(G.dg.intro)
 }
 function toMenu() { state = 'menu'; netStop(); joyStop(); show('#menu', true); show('#town', false); show('#shop', false); show('#info', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
-    return `<div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
+    const rec = dgRec(G.dg.id), mk = G.mk.map((v, i) => v || rec.m[i])
+    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
 }
-function bankRun() { save.gold += G.gold; save.best = Math.max(save.best, Math.floor(G.t)); persist(); G.banked = (G.banked || 0) + G.gold; G.gold = 0 }
+function bankRun() {
+    const rec = dgRec(G.dg.id); rec.best = Math.max(rec.best, Math.floor(G.t)); G.mk.forEach((v, i) => { if (v) rec.m[i] = 1 })
+    save.gold += G.gold; save.best = Math.max(save.best, Math.floor(G.t)); persist(); G.banked = (G.banked || 0) + G.gold; G.gold = 0
+}
 function gameOver() {
     state = 'over'
     $('#overTitle').textContent = G.won ? '光榮戰死' : '你倒下了'
@@ -1124,9 +1226,13 @@ function victory() {
     if (state !== 'play' && state !== 'levelup') return
     show('#levelup', false)
     state = 'over'; save.wins++
-    G.gold += 100
+    // 副本通關：記錄印記；首次通關另有獎勵，並解鎖下一張委託
+    const rec = dgRec(G.dg.id), first = !rec.clear, next = DUNGEONS[G.dgi + 1]
+    rec.clear++; G.mk[1] = 1; if (G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1
+    G.gold += 100 + (first ? G.dg.first : 0)
     $('#overTitle').textContent = '黎明到來・勝利！'
-    $('#overStats').innerHTML = statsHtml(); netRunReport(true); bankRun()
+    $('#overStats').innerHTML = statsHtml() + (first ? `<div><span>首次通關獎勵</span><b>◉ +${G.dg.first}</b></div>` + (next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
+    netRunReport(true); bankRun()
     show('#btnEndless', true); show('#over', true)
     tone(523, 0.2, 'triangle', 0.12); tone(659, 0.2, 'triangle', 0.12, 0, 0.18); tone(784, 0.2, 'triangle', 0.12, 0, 0.36); tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
 }
@@ -1146,14 +1252,15 @@ function renderShop() {
     }
 }
 $('#btnStart').onclick = () => enterTown(false)
-$('#btnRetry').onclick = startGame
+$('#btnRetry').onclick = () => startGame()
+$('#btnWatchExit').onclick = () => { if (performance.now() - WATCH.t0 > 500) watchStop('') }
 $('#btnMenu').onclick = () => enterTown(true)
 $('#btnQuit').onclick = () => { bankRun(); enterTown(true) }
 $('#btnTownExit').onclick = toMenu
 $('#btnTownMute').onclick = () => setMute(!save.mute)
 $('#btnAct').onclick = interact
 $('#btnSend').onclick = () => { sendChat(); $('#chatIn').blur() }
-$('#btnInfoClose').onclick = () => show('#info', false)
+$('#btnInfoClose').onclick = () => { T.board = false; show('#info', false) }
 $('#chatIn').addEventListener('focus', () => $('#chat').classList.add('open'))
 $('#chatIn').addEventListener('blur', () => { $('#chat').classList.remove('open'); const l = $('#chatLog'); l.scrollTop = l.scrollHeight })
 $('#nameIn').value = save.name
@@ -1185,6 +1292,7 @@ window.addEventListener('keydown', (e) => {
     keys[e.code] = true
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
+    if (state === 'watch' && (e.code === 'Escape' || e.code === 'KeyE')) { watchStop(''); return }
     if (e.code === 'KeyM') setMute(!save.mute)
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
     if (e.code === 'Enter' && state === 'menu') enterTown(false)
@@ -1239,7 +1347,7 @@ window.addEventListener('pointerup', joyEnd); window.addEventListener('pointerca
 // 手機瀏覽器在滑動、網址列伸縮、系統手勢時常會送出 window blur，但頁面其實還在前景；
 // 觸控操作時只在頁面真的被隱藏（切到別的分頁／App）才自動暫停，鍵鼠操作維持失焦即暫停。
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (touchMode) return; joyStop(); if (state === 'play') togglePause() })
-document.addEventListener('visibilitychange', () => { if (!document.hidden) return; for (const k in keys) keys[k] = false; joyStop(); if (state === 'play') togglePause() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (state === 'watch') { WATCH.last = performance.now(); WATCH.ping = 9 } return } for (const k in keys) keys[k] = false; joyStop(); if (state === 'play') togglePause() })
 window.addEventListener('pagehide', joyStop)
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
@@ -1288,17 +1396,241 @@ function update(dt) {
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30)
     if (G.lvlQueue > 0 && state === 'play' && !G.p.dead) { G.lvlQueue--; chooseLock = performance.now() + 350; openLevelUp(false) }
     hudAcc += dt
-    if (hudAcc > 0.1) {
-        hudAcc = 0
-        $('#xpfill').style.width = clamp((G.p.xp / xpNeed(G.p.lvl)) * 100, 0, 100) + '%'
-        $('#lvl').textContent = 'Lv ' + G.p.lvl; $('#timer').textContent = fmtTime(G.t)
-        $('#kills').textContent = '☠ ' + G.kills; $('#gold').textContent = '◉ ' + G.gold
-        if (G.boss) $('#bossfill').style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%'
+    if (hudAcc > 0.1) { hudAcc = 0; hudDraw((G.p.xp / xpNeed(G.p.lvl)) * 100); $('#watchers').textContent = SPEC.on ? '👁 ' + SPEC.viewers.size : '' }
+}
+function hudDraw(xpPct) {
+    $('#xpfill').style.width = clamp(xpPct, 0, 100) + '%'
+    $('#lvl').textContent = 'Lv ' + G.p.lvl; $('#timer').textContent = fmtTime(G.t)
+    $('#kills').textContent = '☠ ' + G.kills; $('#gold').textContent = '◉ ' + G.gold
+    if (G.boss) $('#bossfill').style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%'
+}
+
+// ───────────────────────── spectate（勇者榜即時觀戰） ─────────────────────────
+// 沒有伺服器，所以由「被觀看的玩家」自己把畫面狀態發到 s/<id>，觀眾訂閱後在本機重畫。
+// 為了不拖慢戰鬥中的玩家：
+//   1. 沒人看就完全不送——觀眾每 2 秒往 w/<id> 報到一次，6 秒沒報到就停。
+//   2. 每秒只送 5 次快照（暫停／升級畫面時 1 次），而且只送鏡頭附近的東西；觀眾端自己內插出流暢的移動。
+//   3. 怪物／寶石／子彈用二進位（每隻怪 9 bytes），一個快照通常 1–3 KB；打包只是一次線性掃描。
+// 快照格式：[u16 檔頭長度][檔頭 JSON][怪物 ×9B：id u16, dx i16, dy i16, b1, b2, hp][寶石 ×5B：dx, dy, 等級][子彈 ×10B：種類, dx, dy, vx, vy, r]
+//   b1 = 種類(3) | 方向(3)<<3 | 精英<<6 | 受擊<<7　　b2 = 動作(2：1 蓄力 2 收招 3 射擊) | 緩速<<2 | 霸王<<3 | 死亡<<4 | 凍結<<5
+// 特效、傷害數字、王的預警圈是「事件」：產生的當下記下來，跟著下一個快照送出，觀眾端從頭播放。
+const SPEC = { viewers: new Map(), on: false, acc: 0, fx: [], nums: [], dead: [], tg: [], buf: new Uint8Array(32768) }
+const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '' }
+const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot'], ITEMK = ['coin', 'potion', 'scroll', 'chest'], GEMV = [1, 5, 20]
+const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a']
+const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain']
+const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed']
+const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1 }
+const tenc = new TextEncoder(), tdec = new TextDecoder()
+const specJson = (k, v) => (FX_DROP[k] ? undefined : k === 't' ? 0 : typeof v === 'number' ? Math.round(v * 100) / 100 : v)
+const i16 = (v) => clamp(Math.round(v), -32768, 32767)
+
+// ── 傳送端（戰鬥中的玩家）
+function specTick(dt) {
+    const live = G && !G.ghost && NET.c && NET.c.online && (state === 'play' || state === 'levelup' || state === 'pause' || state === 'over')
+    if (!live) { SPEC.on = false; return }
+    const now = performance.now()
+    for (const [id, t] of SPEC.viewers) if (now - t > 6000) SPEC.viewers.delete(id)
+    const on = SPEC.viewers.size > 0
+    if (on !== SPEC.on) { SPEC.on = on; SPEC.fx.length = SPEC.nums.length = SPEC.dead.length = SPEC.tg.length = 0; SPEC.acc = 9 }
+    if (!on) return
+    SPEC.acc += dt
+    if (SPEC.acc < (state === 'play' ? 0.2 : 1)) return
+    SPEC.acc = 0
+    try { specSend() } catch (e) { console.warn('spec send', e) }
+}
+function specSend() {
+    const p = G.p, px = Math.round(p.x), py = Math.round(p.y), RX = 820, RY = 540
+    const es = [], gs = [], ss = [], items = []
+    for (const e of G.enemies) { if (e.hp > 0 && Math.abs(e.x - px) < RX && Math.abs(e.y - py) < RY) { es.push(e); if (es.length >= 240) break } }
+    const dead = SPEC.dead.splice(0, 120)
+    for (const g of G.gems) { if (Math.abs(g.x - px) < RX && Math.abs(g.y - py) < RY) { gs.push(g); if (gs.length >= 200) break } }
+    for (const s of G.shots) { if (ss.length < 60) ss.push(s) }
+    for (const s of G.eshots) { if (ss.length < 80) ss.push(s) }
+    for (const it of G.items) { const dx = it.x - px, dy = it.y - py; if (Math.abs(dx) < RX && Math.abs(dy) < RY && items.length < 40) items.push([ITEMK.indexOf(it.type), Math.round(dx), Math.round(dy)]) }
+    const stc = state === 'play' ? 0 : state === 'levelup' ? 1 : state === 'pause' ? 2 : (G.won && !p.dead ? 4 : 3)
+    const head = {
+        v: 1, st: stc, gt: G.t, x: px, y: py, c: G.cls === 'mage' ? 1 : 0, dg: G.dgi, k: G.kills, g: G.gold,
+        p: [p.dir, (p.moving ? 1 : 0) | (p.dead ? 2 : 0) | (p.shield ? 16 : 0) | (p.inv > 0 ? 32 : 0), Math.ceil(p.hp), p.maxHp, p.lvl, (p.xp / xpNeed(p.lvl)) * 100, clamp(p.dashCd / G.C.dashCd, 0, 1) * 100,
+            p.atkDir, Math.max(0, p.atkT), Math.max(0, p.dashT), Math.max(0, G.ovT), (G.ovC / G.ovNeed) * 100],
+        w: G.weapons, ps: G.passives, au: G.auraR || 0, ru: [G.runeA % TAU, G.runeN || 0, G.runeR || 0, G.weapons.rune >= 3 ? 3.6 : 2.8],
+        b: G.boss ? [G.boss.name, Math.round((G.boss.hp / G.boss.maxHp) * 1000)] : 0, sh: G.shake,
+        it: items, fx: SPEC.fx.splice(0, 40), nm: SPEC.nums.splice(0, 40), tg: SPEC.tg.splice(0, 8), n: [es.length + dead.length, gs.length, ss.length]
     }
+    const hb = tenc.encode(JSON.stringify(head, specJson)), total = 2 + hb.length + (es.length + dead.length) * 9 + gs.length * 5 + ss.length * 10
+    if (total > SPEC.buf.length) return
+    const u8 = SPEC.buf, dv = new DataView(u8.buffer); let o = 2 + hb.length
+    dv.setUint16(0, hb.length); u8.set(hb, 2)
+    const putE = (e, isDead) => {
+        dv.setUint16(o, e.id); dv.setInt16(o + 2, i16(e.x - px)); dv.setInt16(o + 4, i16(e.y - py))
+        u8[o + 6] = ETK.indexOf(e.type) | (e.dir << 3) | (e.elite ? 64 : 0) | (e.hurt > 0 ? 128 : 0)
+        u8[o + 7] = (e.state === 'wind' ? 1 : e.state === 'recover' ? 2 : e.atk > 0 ? 3 : 0) | (e.slow > 0 ? 4 : 0) | (e.tier === 2 ? 8 : 0) | (isDead ? 16 : 0) | (e.freeze > 0 ? 32 : 0)
+        u8[o + 8] = clamp(Math.round((e.hp / e.maxHp) * 255), 0, 255); o += 9
+    }
+    for (const e of es) putE(e, false)
+    for (const e of dead) putE(e, true)
+    for (const g of gs) { dv.setInt16(o, i16(g.x - px)); dv.setInt16(o + 2, i16(g.y - py)); u8[o + 4] = g.v >= 20 ? 2 : g.v >= 5 ? 1 : 0; o += 5 }
+    for (const s of ss) {
+        u8[o] = s.type ? SHOTK.indexOf(s.type) : 3; dv.setInt16(o + 1, i16(s.x - px)); dv.setInt16(o + 3, i16(s.y - py)); dv.setInt16(o + 5, i16(s.vx)); dv.setInt16(o + 7, i16(s.vy)); u8[o + 9] = clamp(Math.round(s.r || 0), 0, 255); o += 10
+    }
+    NET.c.pub('s/' + NET.id, u8.subarray(0, o))
+}
+
+// ── 觀看端
+function ghostNew(cls) {
+    return {
+        ghost: true, got: false, st: 0, cls, C: CLASSES[cls], dgi: 0, dg: DUNGEONS[0], t: 0, kills: 0, gold: 0, ovT: 0, ovC: 0, ovNeed: 100, xpPct: 0, wkey: '', seq: 0, emap: new Map(), runeSp: 2.8,
+        p: { k: 0, x: 0, y: 0, sx: 0, sy: 0, tx: 0, ty: 0, hp: 1, maxHp: 1, dir: 0, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dead: 0, lvl: 1, shield: false },
+        weapons: {}, passives: {}, enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], boss: null, shake: 0, runeA: 0, runeN: 0, runeR: 0, auraR: 0
+    }
+}
+function watchStart(o) {
+    if (state !== 'town' || !o || !o.id) return
+    if (!NET.c || !NET.c.online) { chatLine('warn', '', '（目前離線，無法觀戰）'); return }
+    initAudio()
+    Object.assign(WATCH, { id: o.id, name: o.name, cls: o.cls ? 1 : 0, t0: performance.now(), last: 0, iv: 0.2, k: 0, ping: 9, lbl: '' })
+    G = ghostNew(o.cls ? 'mage' : 'knight')
+    NET.c.sub('s/' + o.id)
+    state = 'watch'; T.board = false; joyStop()
+    show('#info', false); show('#shop', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch')
+    $('#slots').innerHTML = ''; $('#watchers').textContent = ''; $('#btnDash').textContent = G.C.dash
+    playBgm('battle'); watchLabel()
+}
+function watchStop(msg) {
+    if (state !== 'watch') return
+    if (NET.c) NET.c.unsub('s/' + WATCH.id)
+    WATCH.id = ''; G = null; state = 'town'; T.near = null
+    $('#hud').classList.remove('watch'); show('#hud', false); show('#watchBar', false); show('#bossbar', false); show('#btnAct', false); show('#town', true)
+    $('#banner').classList.remove('show')
+    playBgm('menu'); townHud()
+    if (msg) chatLine('sys', '', msg)
+}
+function watchLabel() {
+    const g = G, stale = g.got && performance.now() - WATCH.last > 3000
+    const s = !g.got ? '連線中…' : stale ? '訊號不穩…' : ['', '選擇升級中', '暫停中', '已倒下', '討伐成功！'][g.st] || ''
+    const txt = `👁 觀戰中：${WATCH.name}【${g.C.name}】・${g.dg.name}` + (s ? `　${s}` : '')
+    if (txt !== WATCH.lbl) { WATCH.lbl = txt; $('#watchInfo').textContent = txt }
+}
+// 網路來的資料一律當成不可信：只取白名單欄位、確認是有限數字，畫的時候才不會出錯
+function fxSafe(r) {
+    if (!r || typeof r !== 'object' || !FX_TYPES.includes(r.type)) return null
+    const f = { type: r.type, t: 0 }
+    for (const k of FX_NUM) if (r[k] !== undefined) { const v = +r[k]; if (!isFinite(v)) return null; f[k] = v }
+    if (!(f.life > 0) || f.life > 12 || !isFinite(f.x + f.y)) return null
+    if (f.type === 'spr') { if (!FXD[r.key]) return null; f.key = r.key; if (f.s === undefined) f.s = 1; if (f.f0 === undefined) f.f0 = 0; if (f.f1 === undefined) f.f1 = FXD[r.key][3] - 1 }
+    else if (f.type === 'puff') f.c = '#ffb04a'
+    else if (f.type === 'chain') {
+        if (!Array.isArray(r.pts)) return null
+        f.pts = r.pts.slice(0, 16).filter((q) => Array.isArray(q) && isFinite(+q[0] + +q[1])).map((q) => [+q[0], +q[1]]); if (f.pts.length < 2) return null
+    }
+    return f
+}
+function specRecv(u8) {
+    if (u8.length < 4) return
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), hl = dv.getUint16(0)
+    if (2 + hl > u8.length) return
+    const h = JSON.parse(tdec.decode(u8.subarray(2, 2 + hl)))
+    if (!h || h.v !== 1 || !Array.isArray(h.p) || !Array.isArray(h.n) || !isFinite(+h.x + +h.y + +h.gt)) return
+    const num = (v, d = 0) => (isFinite(+v) ? +v : d), now = performance.now(), cls = h.c === 1 ? 'mage' : 'knight'
+    if (G.cls !== cls || h.gt < G.t - 3) G = ghostNew(cls) // 對方重新開了一場
+    const g = G, p = g.p, first = !g.got, hx = +h.x, hy = +h.y
+    g.got = true; g.st = h.st | 0; g.t = +h.gt; g.dgi = DUNGEONS[h.dg | 0] ? h.dg | 0 : 0; g.dg = DUNGEONS[g.dgi]
+    WATCH.iv = first || !WATCH.last ? 0.2 : clamp((now - WATCH.last) / 1000, 0.15, 0.6); WATCH.last = now; WATCH.k = 0
+    // 玩家
+    const far = (ax, ay, bx, by, d) => (ax - bx) ** 2 + (ay - by) ** 2 > d * d
+    if (first || far(p.x, p.y, hx, hy, 320)) { p.x = hx; p.y = hy }
+    p.sx = p.x; p.sy = p.y; p.tx = hx; p.ty = hy
+    const a = h.p, fl = a[1] | 0
+    p.dir = (a[0] | 0) & 7; p.moving = !!(fl & 1); p.shield = !!(fl & 16); if (fl & 32) p.inv = Math.max(p.inv, 0.3); else p.inv = 0
+    if (fl & 2) { if (!p.dead) p.dead = 0.0001 } else p.dead = 0
+    p.maxHp = Math.max(1, num(a[3], 1)); p.hp = clamp(num(a[2]), 0, p.maxHp); p.lvl = Math.max(1, a[4] | 0); g.xpPct = num(a[5])
+    p.dashCd = clamp(num(a[6]), 0, 100) / 100 * g.C.dashCd; p.atkDir = (a[7] | 0) & 7; p.atkT = clamp(num(a[8]), 0, 0.3); p.dashT = clamp(num(a[9]), 0, 0.3)
+    g.ovT = clamp(num(a[10]), 0, 7); g.ovC = clamp(num(a[11]), 0, 100)
+    g.kills = Math.max(0, h.k | 0); g.gold = Math.max(0, h.g | 0); g.shake = Math.max(g.shake, clamp(num(h.sh), 0, 14))
+    g.auraR = clamp(num(h.au), 0, 400)
+    if (Array.isArray(h.ru)) { if (first || Math.abs(angDiff(num(h.ru[0]), g.runeA)) > 0.8) g.runeA = num(h.ru[0]); g.runeN = clamp(h.ru[1] | 0, 0, 8); g.runeR = clamp(num(h.ru[2]), 0, 300); g.runeSp = clamp(num(h.ru[3], 2.8), 0, 6) }
+    const wkey = JSON.stringify([h.w, h.ps])
+    if (wkey !== g.wkey && wkey.length < 600) {
+        g.wkey = wkey; g.weapons = {}; g.passives = {}
+        for (const k in h.w || {}) if (WEAPONS[k]) g.weapons[k] = clamp(h.w[k] | 0, 1, MAXW)
+        for (const k in h.ps || {}) if (PASSIVES[k]) g.passives[k] = clamp(h.ps[k] | 0, 1, MAXP)
+        updateSlots()
+    }
+    if (Array.isArray(h.b)) { const nm = cleanText(h.b[0], 20); if (!g.boss || g.boss.name !== nm) { $('#bossname').textContent = nm; show('#bossbar', true); playBgm('boss') } g.boss = { name: nm, hp: clamp(num(h.b[1]), 0, 1000), maxHp: 1000 } }
+    else if (g.boss) { g.boss = null; show('#bossbar', false); playBgm('battle') }
+    // 怪物：以 id 對應上一個快照，位置交給 updateWatch 內插
+    const ne = Math.min(h.n[0] | 0, 400), ng = Math.min(h.n[1] | 0, 300), ns = Math.min(h.n[2] | 0, 120); let o = 2 + hl
+    if (o + ne * 9 + ng * 5 + ns * 10 > u8.length) return
+    const seq = ++g.seq
+    for (let i = 0; i < ne; i++, o += 9) {
+        const id = dv.getUint16(o), x = hx + dv.getInt16(o + 2), y = hy + dv.getInt16(o + 4), b1 = u8[o + 6], b2 = u8[o + 7], type = ETK[b1 & 7]
+        if (!type) continue
+        const d = ET[type], elite = !!(b1 & 64), scale = elite ? 1.45 : b2 & 8 ? 1.3 : 1
+        let e = g.emap.get(id)
+        if (b2 & 16) { // 這隻剛被打倒：留下屍體動畫
+            g.emap.delete(id); if (g.corpses.length < 150) g.corpses.push({ k: 2, spr: d.spr, dir: (b1 >> 3) & 7, x: e ? e.x : x, y: e ? e.y : y, t: 0, scale })
+            continue
+        }
+        if (!e || e.type !== type) { e = { k: 1, id, type, d, x, y, at: Math.random(), hurt: 0, slow: 0, freeze: 0, atk: 0, stT: 0, windLen: 1, state: undefined, maxHp: 255 }; g.emap.set(id, e) }
+        else if (far(e.x, e.y, x, y, 240)) { e.x = x; e.y = y }
+        e.sx = e.x; e.sy = e.y; e.tx = x; e.ty = y; e.seq = seq
+        e.dir = (b1 >> 3) & 7; e.elite = elite; e.scale = scale; e.r = d.r * (elite ? 1.4 : 1) * (b2 & 8 ? 1.3 : 1); e.hp = u8[o + 8]
+        if (b1 & 128) e.hurt = 0.14
+        const sc = b2 & 3, ns2 = sc === 1 ? 'wind' : sc === 2 ? 'recover' : undefined
+        if (ns2 !== e.state) { e.state = ns2; e.stT = 0 }
+        if (sc === 3 && e.atk <= 0) e.atk = 0.4
+        e.slow = b2 & 4 ? 0.4 : 0; e.freeze = b2 & 32 ? 0.4 : 0
+    }
+    for (const [id, e] of g.emap) if (e.seq !== seq) g.emap.delete(id)
+    g.enemies = [...g.emap.values()]
+    g.gems.length = 0
+    for (let i = 0; i < ng; i++, o += 5) g.gems.push({ x: hx + dv.getInt16(o), y: hy + dv.getInt16(o + 2), v: GEMV[u8[o + 4]] || 1 })
+    g.shots.length = 0; g.eshots.length = 0
+    for (let i = 0; i < ns; i++, o += 10) {
+        const ty = SHOTK[u8[o]], x = hx + dv.getInt16(o + 1), y = hy + dv.getInt16(o + 3), vx = dv.getInt16(o + 5), vy = dv.getInt16(o + 7)
+        if (ty === 'eshot') g.eshots.push({ x, y, vx, vy, a: Math.atan2(vy, vx) }); else if (ty) g.shots.push({ type: ty, x, y, vx, vy, r: u8[o + 9] || 9, t: g.t })
+    }
+    g.items.length = 0
+    if (Array.isArray(h.it)) for (const q of h.it.slice(0, 40)) { const ty = Array.isArray(q) && ITEMK[q[0]]; if (ty && isFinite(+q[1] + +q[2])) g.items.push({ type: ty, x: hx + +q[1], y: hy + +q[2], t: g.t + (+q[1]) * 0.013 }) }
+    // 事件：特效、傷害數字、預警圈
+    if (Array.isArray(h.fx)) for (const r of h.fx.slice(0, 40)) { const f = fxSafe(r); if (f && g.fx.length < 160) g.fx.push(f) }
+    if (Array.isArray(h.nm)) for (const q of h.nm.slice(0, 40)) { if (Array.isArray(q) && isFinite(+q[0] + +q[1])) { if (g.nums.length > 90) g.nums.shift(); g.nums.push({ x: +q[0] + rnd(-8, 8), y: +q[1], txt: cleanText(q[2], 6), c: NUMC[q[3] | 0] || '#fff', t: 0, big: !!q[4] }) } }
+    if (Array.isArray(h.tg)) for (const q of h.tg.slice(0, 8)) { if (q && isFinite(+q.x + +q.y + +q.R + +q.life) && +q.life > 0 && +q.life < 5) g.telegraphs.push({ x: +q.x, y: +q.y, R: clamp(+q.R, 10, 400), t: 0, life: +q.life }) }
+}
+function updateWatch(dt) {
+    const now = performance.now()
+    if ((WATCH.ping += dt) >= 2) { WATCH.ping = 0; if (NET.c) NET.c.pub('w/' + WATCH.id, NET.id) }
+    const o = NET.others.get(WATCH.id), g = G, p = g.p
+    if (!o) return watchStop(`${WATCH.name} 已離線，觀戰結束。`)
+    if (!o.st && now - WATCH.t0 > 3000) return watchStop(`${WATCH.name} 已返回城鎮，觀戰結束。`)
+    if (now - (WATCH.last || WATCH.t0) > 12000) return watchStop(`收不到 ${WATCH.name} 的戰鬥畫面，觀戰結束。`)
+    watchLabel()
+    if (!g.got) return
+    if (g.st === 1 || g.st === 2) return // 對方停在升級／暫停畫面：畫面跟著靜止
+    const k = Math.min(1, (WATCH.k += dt / WATCH.iv))
+    p.x = p.sx + (p.tx - p.sx) * k; p.y = p.sy + (p.ty - p.sy) * k
+    p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt; if (p.dashT > 0) p.dashT -= dt; if (p.dead) p.dead += dt
+    if (g.st === 0) g.t += dt
+    if (g.ovT > 0) g.ovT -= dt
+    g.runeA += dt * g.runeSp
+    for (const e of g.enemies) {
+        e.x = e.sx + (e.tx - e.sx) * k; e.y = e.sy + (e.ty - e.sy) * k
+        e.at += dt; e.stT += dt; if (e.hurt > 0) e.hurt -= dt; if (e.atk > 0) e.atk -= dt
+    }
+    for (const s of g.shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t += dt }
+    for (const s of g.eshots) { s.x += s.vx * dt; s.y += s.vy * dt }
+    for (const it of g.items) it.t += dt
+    for (let i = g.fx.length - 1; i >= 0; i--) { const f = g.fx[i]; f.t += dt; if (f.fol) { f.x = p.x; f.y = p.y } if (f.t >= f.life) g.fx.splice(i, 1) }
+    for (let i = g.corpses.length - 1; i >= 0; i--) { const c = g.corpses[i]; c.t += dt; if (c.t > 0.9) g.corpses.splice(i, 1) }
+    for (let i = g.nums.length - 1; i >= 0; i--) { const n = g.nums[i]; n.t += dt; if (n.t > 0.7) g.nums.splice(i, 1) }
+    for (let i = g.telegraphs.length - 1; i >= 0; i--) { const t = g.telegraphs[i]; t.t += dt; if (t.t >= t.life) g.telegraphs.splice(i, 1) }
+    if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 30)
+    hudAcc += dt; if (hudAcc > 0.1) { hudAcc = 0; hudDraw(g.xpPct) }
 }
 
 // ───────────────────────── render ─────────────────────────
 const drawList = []
+const ITEM_SZ = { coin: 24, potion: 34, scroll: 34, chest: 52 }
 function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.fillStyle = '#2c5a12'; ctx.fillRect(0, 0, cv.width, cv.height)
@@ -1356,19 +1688,17 @@ function render() {
         ctx.beginPath(); ctx.moveTo(g.x, g.y - s * 1.3); ctx.lineTo(g.x + s, g.y); ctx.lineTo(g.x, g.y + s * 1.3); ctx.lineTo(g.x - s, g.y); ctx.closePath(); ctx.fill()
         ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.moveTo(g.x, g.y - s * 1.3); ctx.lineTo(g.x + s * 0.5, g.y - s * 0.2); ctx.lineTo(g.x - s * 0.4, g.y - s * 0.2); ctx.closePath(); ctx.fill()
     }
+    ctx.imageSmoothingEnabled = true // 掉落物是高解析素材縮小，平滑取樣比較乾淨
     for (const it of G.items) {
         const bob = Math.sin(it.t * 4) * 3
-        if (it.type === 'chest') {
-            const x = it.x, y = it.y + bob
-            ctx.fillStyle = 'rgba(255,220,100,' + (0.25 + Math.sin(it.t * 6) * 0.1) + ')'; ctx.beginPath(); ctx.arc(x, y - 8, 30, 0, TAU); ctx.fill()
-            ctx.fillStyle = '#6b3d14'; ctx.fillRect(x - 15, y - 18, 30, 20); ctx.fillStyle = '#8a5320'; ctx.fillRect(x - 15, y - 18, 30, 8)
-            ctx.fillStyle = '#e8c04a'; ctx.fillRect(x - 15, y - 11, 30, 2); ctx.fillRect(x - 3, y - 13, 6, 7); ctx.fillRect(x - 16, y - 19, 3, 22); ctx.fillRect(x + 13, y - 19, 3, 22)
-        } else {
-            const im = IMG[it.type === 'coin' ? 'coins' : it.type]
-            if (im) ctx.drawImage(im, it.x - 14, it.y - 22 + bob, 28, 28)
-            else { ctx.fillStyle = '#ffd766'; ctx.beginPath(); ctx.arc(it.x, it.y - 8 + bob, 6, 0, TAU); ctx.fill() }
-        }
+        if (it.x < L - 40 || it.x > L + vw + 40 || it.y < T - 40 || it.y > T + vh + 60) continue
+        const im = IMG[it.type], sz = ITEM_SZ[it.type] || 26
+        if (it.type === 'chest') { ctx.fillStyle = 'rgba(255,220,100,' + (0.25 + Math.sin(it.t * 6) * 0.1) + ')'; ctx.beginPath(); ctx.arc(it.x, it.y - 12 + bob, 32, 0, TAU); ctx.fill() }
+        else { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(it.x, it.y + 4, sz * 0.3, sz * 0.12, 0, 0, TAU); ctx.fill() }
+        if (im) ctx.drawImage(im, it.x - sz / 2, it.y + 6 - sz + bob, sz, sz)
+        else { ctx.fillStyle = '#ffd766'; ctx.beginPath(); ctx.arc(it.x, it.y - 8 + bob, 6, 0, TAU); ctx.fill() }
     }
+    ctx.imageSmoothingEnabled = false
 
     // y-sorted entities
     drawList.length = 0
@@ -1518,8 +1848,10 @@ function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now
     if (state === 'play') update(dt)
     else if (state === 'town') updateTown(dt)
-    netTick(dt)
+    else if (state === 'watch') { try { updateWatch(dt) } catch (e) { console.warn('watch', e); watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
+    netTick(dt); specTick(dt)
     if (state === 'town') renderTown()
+    else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
     else if (state !== 'menu') render()
     requestAnimationFrame(frame)
 }
@@ -1528,5 +1860,5 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { get G() { return G }, get state() { return state }, start: startGame, T, NET, save, WEAPONS, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()

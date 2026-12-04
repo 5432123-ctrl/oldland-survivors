@@ -138,6 +138,31 @@ button { touch-action: manipulation; }
 #infoBody .rank b { color: #ffd766; min-width: 48px; text-align: right; }
 @media (max-width: 620px) { #townName { font-size: 16px; } #chatLog { font-size: 13px; max-height: 24vh; } }
 
+/* ---------- NPC 對話 / 討伐委託 / 觀戰 ---------- */
+.quote { width: 100%; font-size: 13.5px; line-height: 1.65; color: #e3d6b4; text-align: left; padding: 8px 10px; background: #d9b45a12; border-left: 3px solid var(--gold); border-radius: 0 4px 4px 0; }
+#infoBody .dg { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 10px; text-align: left; background: #ffffff08; border: 1px solid var(--gold2); border-radius: 4px; }
+#infoBody .dg.lock { border-color: #ffffff18; }
+#infoBody .dg.lock .nm, #infoBody .dg.lock .lore { opacity: .6; }
+#infoBody .dg .hd { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#infoBody .dg .chap { font-size: 12px; color: #a99f88; }
+#infoBody .dg .nm { flex: 1; font-size: 19px; font-weight: bold; color: #fff3cf; white-space: nowrap; }
+#infoBody .dg .st { font-size: 12px; color: #ffb45a; white-space: nowrap; } #infoBody .dg .st.ok { color: #9be08a; }
+#infoBody .dg .lore { font-size: 13px; line-height: 1.6; }
+#infoBody .dg .marks { list-style: none; font-size: 13px; line-height: 1.6; color: #8a8169; } #infoBody .dg .marks .on { color: #ffd766; }
+#infoBody .dg .rec { font-size: 12.5px; color: #cfc4a8; } #infoBody .dg .rec.ok { color: #9be08a; }
+#infoBody .dg .btn { min-width: 0; width: 100%; padding: 7px 10px; font-size: 16px; } #infoBody .dg .btn.big { font-size: 18px; }
+#infoBody .sitem { margin-top: 8px; } #infoBody .sitem.soon { opacity: .6; }
+#infoBody .rank { align-items: center; }
+#infoBody .rank .btn.watch { min-width: 0; padding: 3px 8px; font-size: 13px; white-space: nowrap; background: linear-gradient(#7a2414, #3a0e08); }
+#watchers { color: #9bd8ff; }
+#watchBar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; max-width: 96vw; padding: 6px 8px 6px 14px;
+  background: #14110de6; border: 2px solid var(--gold); border-radius: 6px; box-shadow: 0 2px 10px #000a; }
+#watchInfo { font-size: 15px; color: #ffe2a0; text-shadow: 0 1px 2px #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#watchBar .btn { min-width: 0; padding: 5px 12px; font-size: 14px; white-space: nowrap; flex: none; }
+#hud.watch #btnPause, #hud.watch #btnMute, #hud.watch #btnDash { display: none; }
+#hud.watch #counters { padding-right: 4px; }
+@media (max-width: 620px) { #watchBar { flex-direction: column; gap: 5px; padding: 6px 10px; } #watchInfo { font-size: 13px; max-width: 90vw; white-space: normal; text-align: center; } }
+
 /* ---------- class guild ---------- */
 #infoBody .cls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; padding: 10px; text-align: left; background: #ffffff08; border: 1px solid #ffffff18; border-radius: 4px; }
 #infoBody .cls.on { border-color: var(--gold); background: #d9b45a14; }

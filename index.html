@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=4">
+<link rel="stylesheet" href="src/style.css?v=5">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -17,13 +17,19 @@
   <div id="hudrow">
     <div id="slots"></div>
     <div id="timer">00:00</div>
-    <div id="counters"><span id="kills">☠ 0</span><span id="gold">◉ 0</span></div>
+    <div id="counters"><span id="watchers" title="正在觀看你戰鬥的人數"></span><span id="kills">☠ 0</span><span id="gold">◉ 0</span></div>
   </div>
   <div id="bossbar" class="hidden"><div id="bossname">哥布林王</div><div class="track"><div id="bossfill"></div></div></div>
   <div id="banner"></div>
   <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
   <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
   <button id="btnDash">翻滾</button>
+</div>
+
+<!-- 觀戰 -->
+<div id="watchBar" class="hidden">
+  <span id="watchInfo"></span>
+  <button id="btnWatchExit" class="btn">退出觀戰（Esc）</button>
 </div>
 
 <!-- Title -->
@@ -39,7 +45,7 @@
     </div>
     <div class="panel p2">
       <div class="help"><b>移動</b> WASD／方向鍵／拖曳畫面</div>
-      <div class="help"><b>翻滾／閃現</b> 空白鍵　<b>轉職</b> 城鎮的職業公會</div>
+      <div class="help"><b>翻滾／閃現</b> 空白鍵　<b>出征</b> 找討伐官巴洛克</div>
       <div class="help"><b>攻擊</b> 全自動　<b>聊天</b> Enter　<b>互動</b> E</div>
       <div id="loading">載入中…</div>
     </div>
@@ -74,6 +80,7 @@
 <div id="shop" class="screen overlay hidden">
   <div class="box">
     <h2>王國強化</h2>
+    <p class="quote">葛倫：「金幣放下，剩下的交給我的鐵鎚。淬過火的軍備，會跟著你一輩子。」</p>
     <div class="records"><span>永久加成，以金幣購買</span><span id="bank2">◉ 0</span></div>
     <div id="shoplist"></div>
     <button id="btnShopClose" class="btn">返回</button>
@@ -107,7 +114,7 @@
   </div>
 </div>
 
-<script src="src/net.js?v=4"></script>
-<script src="src/game.js?v=4"></script>
+<script src="src/net.js?v=5"></script>
+<script src="src/game.js?v=5"></script>
 </body>
 </html>

@@ -15,9 +15,11 @@ function packet(head, body) {
     return new Uint8Array([head, ...len, ...body])
 }
 
-// opts: { base, id, onMsg(sub, text), onStatus('connecting' | 'online' | 'offline') }
+// opts: { base, id, subs: [子 topic…], onMsg(sub, bytes: Uint8Array), onStatus('connecting' | 'online' | 'offline') }
+// 只訂閱需要的 topic（預設全部）；觀戰串流這類大流量 topic 用 sub() / unsub() 動態訂閱，沒在看的人不會收到。
 function create(opts) {
-    const base = opts.base + '/'
+    const base = opts.base + '/', subs = new Set(opts.subs || ['#'])
+    const subPacket = (head, topics) => { const body = [0, 1]; for (const t of topics) { body.push(...str(base + t)); if (head === 0x82) body.push(0) } return packet(head, body) }
     let ws = null, ready = false, closed = false, buf = new Uint8Array(0), pingT = null, retryT = null, fails = 0, broker = 0, lastRx = 0
     const status = (s) => { api.status = s; try { opts.onStatus && opts.onStatus(s) } catch (_) { } }
 
@@ -47,7 +49,7 @@ function create(opts) {
                 if (type === 2) { // CONNACK
                     if (body[1] !== 0) { sock.close(); return }
                     clearTimeout(guard); ready = true; fails = 0
-                    sock.send(packet(0x82, [0, 1, ...str(base + '#'), 0]))
+                    sock.send(subPacket(0x82, [...subs]))
                     clearInterval(pingT); pingT = setInterval(() => {
                         if (ws !== sock) return
                         if (Date.now() - lastRx > 50000) return sock.close() // 半開連線：太久沒收到任何東西
@@ -57,7 +59,7 @@ function create(opts) {
                 } else if (type === 3) { // PUBLISH
                     const tl = (body[0] << 8) | body[1]; let off = 2 + tl
                     const topic = dec.decode(body.subarray(2, off)); if ((flags >> 1) & 3) off += 2
-                    if (topic.startsWith(base)) { try { opts.onMsg(topic.slice(base.length), dec.decode(body.subarray(off))) } catch (e) { console.warn('net msg', e) } }
+                    if (topic.startsWith(base)) { try { opts.onMsg(topic.slice(base.length), body.subarray(off)) } catch (e) { console.warn('net msg', e) } }
                 }
             }
         }
@@ -72,10 +74,21 @@ function create(opts) {
     const api = {
         status: 'offline',
         get online() { return ready },
-        pub(sub, text) {
+        // data：字串或 Uint8Array（二進位）
+        pub(sub, data) {
             if (!ready || !ws || ws.readyState !== 1) return false
-            try { ws.send(packet(0x30, [...str(base + sub), ...enc.encode(text)])); return true } catch (_) { return false }
+            try {
+                const tb = enc.encode(base + sub), pl = typeof data === 'string' ? enc.encode(data) : data
+                const len = []; let n = 2 + tb.length + pl.length
+                do { let d = n % 128; n = (n / 128) | 0; if (n) d |= 128; len.push(d) } while (n)
+                const out = new Uint8Array(1 + len.length + 2 + tb.length + pl.length); let o = 0
+                out[o++] = 0x30; for (const d of len) out[o++] = d
+                out[o++] = tb.length >> 8; out[o++] = tb.length & 255; out.set(tb, o); o += tb.length; out.set(pl, o)
+                ws.send(out); return true
+            } catch (_) { return false }
         },
+        sub(t) { if (subs.has(t)) return; subs.add(t); if (ready && ws) try { ws.send(subPacket(0x82, [t])) } catch (_) { } },
+        unsub(t) { if (!subs.delete(t)) return; if (ready && ws) try { ws.send(subPacket(0xA2, [t])) } catch (_) { } },
         close() {
             closed = true; clearTimeout(retryT); clearInterval(pingT)
             const s = ws; ws = null
