@@ -25,7 +25,7 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
-const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '' }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
+const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight' }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 
 // ───────────────────────── assets ─────────────────────────
@@ -41,8 +41,23 @@ const IMAGES = {
     church: 'props/oldland-central-church-265x265.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
     house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
-    windmill: 'props/oldland-central-windmill-274x274.png'
+    windmill: 'props/oldland-central-windmill-274x274.png', mage: 'sprites/mage.png'
 }
+// 法師特效（PixelLab VFX，來源見 ASSETS.md）：[幀寬, 幀高, 每列幀數, 總幀數, 錨點 x, 錨點 y]
+const FXD = {
+    orb: [44, 44, 3, 8, 22, 22], explosion: [72, 79, 4, 10, 36, 36], lightning: [82, 128, 3, 8, 41, 110], shield: [92, 60, 4, 16, 46, 46],
+    portal: [89, 112, 4, 12, 44, 56], sigil: [120, 89, 4, 12, 60, 66], circle: [126, 126, 4, 12, 63, 63], heal: [74, 95, 4, 12, 37, 80],
+    crystal: [66, 46, 6, 31, 34, 38], chain: [248, 40, 6, 32, 4, 26], laser: [294, 80, 6, 32, 40, 40], poison: [121, 66, 6, 31, 66, 61],
+    shock: [152, 120, 6, 31, 71, 66], blast: [214, 202, 6, 32, 105, 160], hole: [208, 199, 6, 31, 104, 99], holy: [205, 202, 6, 30, 102, 186]
+}
+for (const k in FXD) IMAGES['fx_' + k] = 'fx/' + k + '.png'
+// 在目前的座標系畫出特效的第 fr 幀，錨點落在 (0,0)
+function fxFrame(key, fr) {
+    const d = FXD[key], im = IMG['fx_' + key]; if (!im) return
+    fr = clamp(fr | 0, 0, d[3] - 1)
+    ctx.drawImage(im, (fr % d[2]) * d[0], ((fr / d[2]) | 0) * d[1], d[0], d[1], -d[4], -d[5], d[0], d[1])
+}
+function drawFx(key, fr, x, y, sx = 1, sy = sx, rot = 0) { ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); ctx.scale(sx, sy); fxFrame(key, fr); ctx.restore() }
 function loadImages() {
     return Promise.all(Object.entries(IMAGES).map(([k, p]) => new Promise((res) => {
         const i = new Image(); i.onload = () => { IMG[k] = i; res() }; i.onerror = () => { console.warn('missing image', p); res() }; i.src = 'assets/' + p
@@ -53,11 +68,13 @@ function loadImages() {
 const SPR = {
     knight: { cell: 96, ax: 48, ay: 75, s: 1 }, slime: { cell: 96, ax: 48, ay: 84, s: 1 }, rabbit: { cell: 96, ax: 48, ay: 84, s: 1 },
     goblin: { cell: 96, ax: 47, ay: 78, s: 1 }, archer: { cell: 96, ax: 46, ay: 75, s: 1 }, warrior: { cell: 96, ax: 46, ay: 75, s: 1.25 },
-    king: { cell: 192, ax: 96, ay: 150, s: 1.5 }
+    king: { cell: 192, ax: 96, ay: 150, s: 1.5 },
+    mage: { cell: 104, ax: 51, ay: 86, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 9 } }
 }
 const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40 }
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
 // directions: down, down-left, left, up-left, up, up-right, right, down-right
+const nfOf = (key, act) => (SPR[key].nf || NF)[act]
 const dirOf = (vx, vy) => (Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) + 14) % 8
 function drawSpr(key, act, dir, frame, x, y, scale = 1) {
     const d = SPR[key], im = IMG[key]; if (!im) return
@@ -111,14 +128,29 @@ function setMute(m) {
 
 // ───────────────────────── content: weapons & passives ─────────────────────────
 const MAXW = 6, MAXP = 5, SLOTS = 5
+// 職業：各有自己的武器池、起始武器、閃避方式與專屬機制
+const CLASSES = {
+    knight: { name: '騎士', spr: 'knight', hp: 120, start: 'sword', dash: '翻滾', dashCd: 2.2, c: '#9cd0ff',
+        tag: '近戰・堅韌', lines: ['生命 120，以聖堂之劍近身斬擊', '翻滾：無敵閃避，冷卻 2.2 秒', '武器：劍、火球、符文、天雷、飛刃、聖光、寒霜'] },
+    mage: { name: '法師', spr: 'mage', hp: 80, start: 'orb', dash: '閃現', dashCd: 2.6, c: '#c79bff',
+        tag: '遠程・爆發', lines: ['生命 80，以奧術飛彈遠距離轟炸', '閃現：瞬間傳送，落點引發奧術爆裂', '魔力護盾：每 12 秒抵擋一次傷害', '魔力過載：擊殺累積魔力，滿溢後 7 秒內冷卻 -40%、落雷不斷', '奧術精通：每升 1 級，傷害 +1.5%', '法術：飛彈、連鎖閃電、烈焰爆破、冰刺、毒霧、光束、黑洞'] }
+}
+const clsOf = (k) => CLASSES[k] ? k : 'knight'
 const WEAPONS = {
-    sword: { name: '聖堂之劍', g: '劍', c: '#9cd0ff', desc: ['向最近的敵人揮出弧形斬擊', '傷害 +5', '同時向背後揮斬', '範圍 +25%', '傷害 +8', '化為迴旋斬，冷卻 -25%'] },
-    ember: { name: '餘燼火球', g: '炎', c: '#ff9a4a', desc: ['向最近的敵人射出火球', '火球 +1', '傷害 +5，貫穿 +1', '火球 +1', '傷害 +8，貫穿 +1', '火球 +1，冷卻 -20%'] },
-    rune: { name: '守護符文', g: '符', c: '#7df0e0', desc: ['2 顆符文環繞身邊', '符文 +1', '傷害 +3，轉速提升', '符文 +1', '傷害 +3，半徑擴大', '符文 +1，傷害 +3'] },
-    thunder: { name: '天雷', g: '雷', c: '#ffe66a', desc: ['落雷轟擊隨機敵人', '落雷 +1', '傷害 +10，範圍擴大', '落雷 +1', '傷害 +15', '落雷 +1，冷卻 -25%'] },
-    blade: { name: '迴旋飛刃', g: '刃', c: '#d8dde8', desc: ['擲出會飛回來的貫穿飛刃', '傷害 +4', '飛刃 +1', '傷害 +5，飛得更遠', '飛刃 +1', '傷害 +6，冷卻 -25%'] },
-    aura: { name: '聖光領域', g: '聖', c: '#ffe9a0', desc: ['持續灼燒身邊的敵人', '範圍擴大，傷害 +1', '範圍擴大，傷害 +1', '範圍擴大，傷害 +2', '範圍擴大，傷害 +2', '範圍大幅擴大，傷害 +3'] },
-    frost: { name: '寒霜新星', g: '霜', c: '#a8e4ff', desc: ['釋放冰環，傷害並緩速敵人', '傷害 +6', '範圍擴大，冷卻縮短', '傷害 +8，緩速更久', '範圍擴大，冷卻縮短', '傷害 +10，凍結敵人 1 秒'] }
+    orb: { cls: 'mage', name: '奧術飛彈', g: '彈', c: '#7fb4ff', desc: ['射出追蹤敵人、命中後爆裂的奧術彈', '傷害 +4', '奧術彈 +1', '爆裂範圍 +30%，傷害 +4', '奧術彈 +1', '傷害 +6，冷卻 -25%'] },
+    chain: { cls: 'mage', name: '連鎖閃電', g: '電', c: '#bfe4ff', desc: ['閃電在 4 個敵人之間跳躍', '傷害 +5', '跳躍 +2', '傷害 +6，並麻痺敵人', '跳躍 +3', '傷害 +8，冷卻 -30%'] },
+    meteor: { cls: 'mage', name: '烈焰爆破', g: '爆', c: '#ff9a4a', desc: ['在敵人腳下展開魔法陣，片刻後引爆', '傷害 +10', '魔法陣 +1', '範圍 +25%', '魔法陣 +1', '傷害 +20，冷卻 -20%'] },
+    ice: { cls: 'mage', name: '冰晶地刺', g: '冰', c: '#a8e4ff', desc: ['朝敵人竄出一排冰刺，傷害並緩速', '傷害 +5', '冰刺延伸得更遠', '同時向背後施放', '傷害 +7', '凍結敵人 1 秒'] },
+    poison: { cls: 'mage', name: '劇毒瘴氣', g: '毒', c: '#9be36a', desc: ['在敵群中留下持續傷害的毒霧', '傷害 +2', '毒霧 +1', '範圍 +25%，持續更久', '傷害 +3', '毒霧 +1，並緩速敵人'] },
+    laser: { cls: 'mage', name: '毀滅光束', g: '光', c: '#8fe9ff', desc: ['貫穿直線上所有敵人的光束', '傷害 +10', '光束更長更寬', '冷卻 -20%', '傷害 +14', '同時向背後發射'] },
+    hole: { cls: 'mage', name: '虛空黑洞', g: '洞', c: '#c79bff', desc: ['召喚黑洞，吸入並撕裂敵人', '傷害 +3', '範圍 +20%', '持續更久', '傷害 +4', '冷卻 -30%，消散時大爆炸'] },
+    sword: { cls: 'knight', name: '聖堂之劍', g: '劍', c: '#9cd0ff', desc: ['向最近的敵人揮出弧形斬擊', '傷害 +5', '同時向背後揮斬', '範圍 +25%', '傷害 +8', '化為迴旋斬，冷卻 -25%'] },
+    ember: { cls: 'knight', name: '餘燼火球', g: '炎', c: '#ff9a4a', desc: ['向最近的敵人射出火球', '火球 +1', '傷害 +5，貫穿 +1', '火球 +1', '傷害 +8，貫穿 +1', '火球 +1，冷卻 -20%'] },
+    rune: { cls: 'knight', name: '守護符文', g: '符', c: '#7df0e0', desc: ['2 顆符文環繞身邊', '符文 +1', '傷害 +3，轉速提升', '符文 +1', '傷害 +3，半徑擴大', '符文 +1，傷害 +3'] },
+    thunder: { cls: 'knight', name: '天雷', g: '雷', c: '#ffe66a', desc: ['落雷轟擊隨機敵人', '落雷 +1', '傷害 +10，範圍擴大', '落雷 +1', '傷害 +15', '落雷 +1，冷卻 -25%'] },
+    blade: { cls: 'knight', name: '迴旋飛刃', g: '刃', c: '#d8dde8', desc: ['擲出會飛回來的貫穿飛刃', '傷害 +4', '飛刃 +1', '傷害 +5，飛得更遠', '飛刃 +1', '傷害 +6，冷卻 -25%'] },
+    aura: { cls: 'knight', name: '聖光領域', g: '聖', c: '#ffe9a0', desc: ['持續灼燒身邊的敵人', '範圍擴大，傷害 +1', '範圍擴大，傷害 +1', '範圍擴大，傷害 +2', '範圍擴大，傷害 +2', '範圍大幅擴大，傷害 +3'] },
+    frost: { cls: 'knight', name: '寒霜新星', g: '霜', c: '#a8e4ff', desc: ['釋放冰環，傷害並緩速敵人', '傷害 +6', '範圍擴大，冷卻縮短', '傷害 +8，緩速更久', '範圍擴大，冷卻縮短', '傷害 +10，凍結敵人 1 秒'] }
 }
 const PASSIVES = {
     might: { name: '力量手套', g: '力', c: '#ff8a7a', desc: '所有傷害 +10%' },
@@ -194,19 +226,20 @@ const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
 function newGame() {
-    const hp = 120 + metaLv('hp') * 10
+    const cls = clsOf(save.cls), C = CLASSES[cls], hp = C.hp + metaLv('hp') * 10
     G = {
+        cls, C, ovT: 0, ovC: 0, ovNeed: 40, ovN: 0, ovBolt: 0,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
-        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0 },
-        weapons: { sword: 1 }, passives: {}, cd: { sword: 0.4 }, st: {},
+        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0 },
+        weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null,
         shake: 0, lvlQueue: 0, auraT: 0, runeA: 0, dmgDealt: 0
     }
-    calcStats(); updateSlots()
+    calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
 }
 function calcStats() {
     const P = G.passives, s = G.st
-    s.might = 1 + (P.might || 0) * 0.1 + metaLv('might') * 0.05
+    s.might = 1 + (P.might || 0) * 0.1 + metaLv('might') * 0.05 + (G.cls === 'mage' ? (G.p.lvl - 1) * 0.015 : 0)
     s.cd = Math.pow(0.93, P.haste || 0)
     s.area = 1 + (P.area || 0) * 0.1
     s.speed = 150 * (1 + (P.boots || 0) * 0.08 + metaLv('speed') * 0.03)
@@ -277,6 +310,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120) {
 }
 function killEnemy(e) {
     G.kills++
+    if (G.cls === 'mage' && G.ovT <= 0 && ++G.ovC >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) }
     G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale })
     const v = Math.round(e.xp)
     G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 })
@@ -299,6 +333,12 @@ function killEnemy(e) {
 function hurtPlayer(dmg) {
     const p = G.p
     if (p.inv > 0 || p.dashT > 0 || p.dead) return
+    if (p.shield) { // 魔力護盾：擋下這一擊並震開周圍敵人
+        p.shield = false; p.shCd = 12; p.inv = 0.9; G.shake = Math.max(G.shake, 4)
+        sprFx('shock', p.x, p.y - 28, 0.5, { s: 1.1, f1: 12 }); addNum(p.x, p.y - 60, '護盾', '#8fd0ff', true)
+        aoe(p.x, p.y, 110, 8 + G.p.lvl, 320); tone(1500, 0.25, 'triangle', 0.09, -1100); tone(300, 0.2, 'sine', 0.08, 300)
+        return
+    }
     dmg = Math.max(1, Math.round(dmg - G.st.armor))
     p.hp -= dmg; p.inv = 0.6; G.shake = Math.max(G.shake, 6)
     addNum(p.x, p.y - 60, '-' + dmg, '#ff5a5a', true)
@@ -312,6 +352,163 @@ function nearestEnemy(x, y, maxD = 1e9, skip = null) {
     return best
 }
 
+// ── 法師
+function sprFx(key, x, y, life, o) { const f = Object.assign({ type: 'spr', key, x, y, t: 0, life, s: 1, f0: 0, f1: FXD[key][3] - 1 }, o); G.fx.push(f); return f }
+function aoe(x, y, R, dmg, kb = 80, fn = null) {
+    for (const e of G.enemies) {
+        if (e.hp <= 0) continue
+        const dx = e.x - x, dy = e.y - y
+        if (dx * dx + dy * dy < (R + e.r) ** 2) { if (fn) fn(e); hitEnemy(e, dmg, dx, dy, kb) }
+    }
+}
+const inView = () => { const p = G.p; return G.enemies.filter((e) => e.hp > 0 && Math.abs(e.x - p.x) < 440 && Math.abs(e.y - p.y) < 300) }
+function overload() {
+    const p = G.p; if (p.dead) return
+    G.ovN++; G.ovNeed = Math.min(200, 40 + G.ovN * 25); G.ovT = 7; G.ovBolt = 0.3
+    banner('魔力過載'); G.shake = Math.max(G.shake, 8)
+    sprFx('holy', p.x, p.y, 1.3, { s: 1.25, fol: 1 })
+    aoe(p.x, p.y, 190 * G.st.area, 40 + p.lvl * 3, 300)
+    tone(220, 0.5, 'sawtooth', 0.08, 660); tone(880, 0.6, 'sine', 0.09, 880, 0.1)
+}
+function updateMage(dt) {
+    const p = G.p
+    if (!p.shield) { p.shCd -= dt; if (p.shCd <= 0) { p.shield = true; tone(660, 0.18, 'sine', 0.06, 500) } }
+    if (G.ovT > 0) {
+        G.ovT -= dt; G.ovBolt -= dt
+        if (G.ovBolt <= 0) {
+            G.ovBolt = 0.4
+            const pool = inView()
+            if (pool.length) {
+                const t = pick(pool), x = t.x, y = t.y
+                sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 56 * G.st.area, 16 + p.lvl * 1.5, 60)
+                tone(900, 0.07, 'square', 0.03, -700)
+            }
+        }
+    }
+}
+function mageWeapons(dt) {
+    const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st, cdm = st.cd * (G.ovT > 0 ? 0.6 : 1)
+    const cast = (ang) => { p.atkT = 0.3; p.atkDir = dirOf(Math.cos(ang), Math.sin(ang)) }
+    // 奧術飛彈
+    let lv = Wp.orb
+    if (lv && cd.orb <= 0) {
+        cd.orb = 0.95 * (lv >= 6 ? 0.75 : 1) * cdm
+        const n = 1 + (lv >= 3) + (lv >= 5), dmg = 10 + (lv >= 2 ? 4 : 0) + (lv >= 4 ? 4 : 0) + (lv >= 6 ? 6 : 0), R = (lv >= 4 ? 54 : 42) * st.area
+        const used = new Set()
+        for (let i = 0; i < n; i++) {
+            const tgt = nearestEnemy(p.x, p.y, 520, used); let a
+            if (tgt) { used.add(tgt); a = Math.atan2(tgt.y - 14 - (p.y - 30), tgt.x - p.x) + (i ? rnd(-0.25, 0.25) : 0) } else a = p.fa + (i - (n - 1) / 2) * 0.3
+            if (!i && tgt) cast(a)
+            G.shots.push({ type: 'orb', x: p.x, y: p.y - 30, vx: Math.cos(a) * 430, vy: Math.sin(a) * 430, r: 10, dmg, R, pierce: 0, life: 1.4, hit: new Set(), t: 0, tgt })
+        }
+        tone(520, 0.12, 'sine', 0.05, 380)
+    }
+    // 連鎖閃電
+    lv = Wp.chain
+    if (lv && cd.chain <= 0) {
+        let cur = nearestEnemy(p.x, p.y, 360)
+        if (!cur) cd.chain = 0.3
+        else {
+            cd.chain = 2.1 * (lv >= 6 ? 0.7 : 1) * cdm
+            const jumps = 4 + (lv >= 3 ? 2 : 0) + (lv >= 5 ? 3 : 0), dmg = 15 + (lv >= 2 ? 5 : 0) + (lv >= 4 ? 6 : 0) + (lv >= 6 ? 8 : 0)
+            const used = new Set(), pts = [[p.x, p.y - 34]]
+            for (let j = 0; j < jumps && cur; j++) {
+                const x = cur.x, y = cur.y
+                used.add(cur); pts.push([x, y - 16 * cur.scale])
+                if (lv >= 4 && !cur.d.boss) cur.freeze = Math.max(cur.freeze, 0.45)
+                sprFx('shock', x, y - 16 * cur.scale, 0.3, { s: 0.55, f1: 8 })
+                hitEnemy(cur, dmg, 0, 0, 0)
+                cur = nearestEnemy(x, y, 210, used)
+            }
+            G.fx.push({ type: 'chain', pts, t: 0, life: 0.3 })
+            tone(1100, 0.1, 'square', 0.04, -800); tone(180, 0.18, 'sawtooth', 0.05, -60)
+        }
+    }
+    // 烈焰爆破
+    lv = Wp.meteor
+    if (lv && cd.meteor <= 0) {
+        const pool = inView()
+        if (!pool.length) cd.meteor = 0.3
+        else {
+            cd.meteor = 3.3 * (lv >= 6 ? 0.8 : 1) * cdm
+            const n = 1 + (lv >= 3) + (lv >= 5), dmg = 30 + (lv >= 2 ? 10 : 0) + (lv >= 6 ? 20 : 0), R = (lv >= 4 ? 100 : 80) * st.area
+            for (let i = 0; i < n; i++) {
+                const t = pick(pool), x = t.x + rnd(-12, 12), y = t.y + rnd(-8, 8)
+                sprFx('sigil', x, y, 0.7, { s: R / 58, loop: 12, g: 1 })
+                G.pending.push({ t: 0.65 + i * 0.12, fn: () => { sprFx('blast', x, y, 1.5, { s: R / 72, f1: 27 }); aoe(x, y, R, dmg, 150); G.shake = Math.max(G.shake, 4); tone(90, 0.35, 'sawtooth', 0.1, -50); sfx('monster-landing', 0.35, 0.15) } })
+            }
+        }
+    }
+    // 冰晶地刺
+    lv = Wp.ice
+    if (lv && cd.ice <= 0) {
+        cd.ice = 2.6 * cdm
+        const tgt = nearestEnemy(p.x, p.y, 380), ang = tgt ? Math.atan2(tgt.y - p.y, tgt.x - p.x) : p.fa
+        const n = lv >= 3 ? 8 : 5, dmg = 12 + (lv >= 2 ? 5 : 0) + (lv >= 5 ? 7 : 0), frz = lv >= 6 ? 1 : 0, ox = p.x, oy = p.y
+        const line = (a) => {
+            const seen = new Set(), ca = Math.cos(a), sa = Math.sin(a)
+            for (let i = 0; i < n; i++) {
+                const x = ox + ca * (44 + i * 40), y = oy + sa * (44 + i * 40) * 0.85
+                G.pending.push({ t: i * 0.045, fn: () => {
+                    sprFx('crystal', x, y + 6, 1.1, { s: 1.5 * Math.sqrt(st.area), f1: 30 })
+                    for (const e of G.enemies) {
+                        if (e.hp <= 0 || seen.has(e)) continue
+                        const dx = e.x - x, dy = e.y - y
+                        if (dx * dx + dy * dy < (34 * st.area + e.r) ** 2) { seen.add(e); e.slow = Math.max(e.slow, 2.5); if (frz && !e.d.boss) e.freeze = Math.max(e.freeze, frz); hitEnemy(e, dmg, ca, sa, 70) }
+                    }
+                } })
+            }
+        }
+        line(ang); if (lv >= 4) line(ang + Math.PI)
+        tone(1600, 0.25, 'triangle', 0.05, -900)
+    }
+    // 劇毒瘴氣
+    lv = Wp.poison
+    if (lv && cd.poison <= 0) {
+        const pool = inView()
+        if (!pool.length) cd.poison = 0.3
+        else {
+            cd.poison = 4.6 * cdm
+            const n = 1 + (lv >= 3) + (lv >= 6), dmg = 4 + (lv >= 2 ? 2 : 0) + (lv >= 5 ? 3 : 0), R = (lv >= 4 ? 92 : 72) * st.area
+            for (let i = 0; i < n; i++) { const t = pick(pool); G.fx.push({ type: 'cloud', x: t.x, y: t.y, R, dmg, slow: lv >= 6, t: 0, life: lv >= 4 ? 5.2 : 3.9, tick: 0.3 }) }
+            tone(160, 0.5, 'sine', 0.06, 60)
+        }
+    }
+    // 毀滅光束
+    lv = Wp.laser
+    if (lv && cd.laser <= 0) {
+        const tgt = nearestEnemy(p.x, p.y, 460)
+        if (!tgt) cd.laser = 0.3
+        else {
+            cd.laser = 3.6 * (lv >= 4 ? 0.8 : 1) * cdm
+            const dmg = 26 + (lv >= 2 ? 10 : 0) + (lv >= 5 ? 14 : 0), len = (lv >= 3 ? 410 : 320) * st.area, wid = (lv >= 3 ? 30 : 20) * st.area
+            const x0 = p.x, y0 = p.y - 30, ang = Math.atan2(tgt.y - 14 - y0, tgt.x - x0)
+            const fire = (a) => {
+                const ca = Math.cos(a), sa = Math.sin(a)
+                G.fx.push({ type: 'laser', x: x0, y: y0, a, len, wid, t: 0, life: 0.55 })
+                for (const e of G.enemies) {
+                    if (e.hp <= 0) continue
+                    const dx = e.x - x0, dy = e.y - 14 * e.scale - y0, al = dx * ca + dy * sa
+                    if (al > -e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) hitEnemy(e, dmg, ca, sa, 130)
+                }
+            }
+            fire(ang); if (lv >= 6) fire(ang + Math.PI)
+            cast(ang); G.shake = Math.max(G.shake, 3); tone(1300, 0.35, 'sawtooth', 0.06, -900); tone(2200, 0.2, 'sine', 0.04, -600)
+        }
+    }
+    // 虛空黑洞
+    lv = Wp.hole
+    if (lv && cd.hole <= 0) {
+        const pool = inView()
+        if (!pool.length) cd.hole = 0.3
+        else {
+            cd.hole = 9 * (lv >= 6 ? 0.7 : 1) * cdm
+            const t = pick(pool), R = (lv >= 3 ? 150 : 125) * st.area, dmg = 6 + (lv >= 2 ? 3 : 0) + (lv >= 5 ? 4 : 0), dur = lv >= 4 ? 3.4 : 2.4
+            G.fx.push({ type: 'hole', x: t.x, y: t.y, R, dmg, dur, t: 0, life: dur + 1, tick: 0.3, burst: lv >= 6, done: false })
+            tone(70, 1.2, 'sine', 0.12, 40)
+        }
+    }
+}
 function slash(ang, lv) {
     const p = G.p, R = (lv >= 4 ? 118 : 94) * G.st.area, arc = lv >= 6 ? TAU : 2.5, dmg = 14 + (lv >= 2 ? 5 : 0) + (lv >= 5 ? 8 : 0)
     G.fx.push({ type: 'slash', x: p.x, y: p.y - 22, a: ang, R, arc, t: 0, life: 0.22 })
@@ -325,6 +522,7 @@ function slash(ang, lv) {
 function updateWeapons(dt) {
     const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st
     for (const k in Wp) if (cd[k] !== undefined) cd[k] -= dt
+    if (G.cls === 'mage') { updateMage(dt); mageWeapons(dt); return }
     // sword
     let lv = Wp.sword
     if (lv && cd.sword <= 0) {
@@ -420,11 +618,16 @@ function updateShots(dt) {
                 if (d < 26) s.life = 0
             } else { s.vx *= 1 - dt * 1.6; s.vy *= 1 - dt * 1.6 }
         }
+        if (s.type === 'orb' && s.tgt && s.tgt.hp > 0) { // 輕微追蹤
+            const dx = s.tgt.x - s.x, dy = s.tgt.y - 14 * s.tgt.scale - s.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, dt * 7)
+            s.vx += ((dx / d) * 430 - s.vx) * k; s.vy += ((dy / d) * 430 - s.vy) * k
+        }
         s.x += s.vx * dt; s.y += s.vy * dt
         for (const e of G.enemies) {
             if (e.hp <= 0 || s.hit.has(e)) continue
             const dx = e.x - s.x, dy = e.y - 14 * e.scale - s.y
             if (dx * dx + dy * dy < (e.r + s.r) ** 2) {
+                if (s.type === 'orb') { sprFx('explosion', s.x, s.y, 0.45, { s: s.R / 30 }); aoe(s.x, s.y + 14, s.R, s.dmg, 110); tone(200, 0.12, 'triangle', 0.04, -100); s.life = 0; break }
                 s.hit.add(e); hitEnemy(e, s.dmg, s.vx, s.vy, s.type === 'blade' ? 70 : 110)
                 if (s.type === 'ember') G.fx.push({ type: 'puff', x: s.x, y: s.y, t: 0, life: 0.2, c: '#ffb04a' })
                 if (--s.pierce < 0) { s.life = 0; break }
@@ -532,8 +735,9 @@ function updatePlayer(dt) {
     p.moving = l > 0.05
     if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my) }
     p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt; if (p.dashCd > 0) p.dashCd -= dt
-    let vx = mx * G.st.speed, vy = my * G.st.speed
-    if (p.dashT > 0) { p.dashT -= dt; vx = p.dvx * 430; vy = p.dvy * 430 }
+    const sp = G.st.speed * (G.ovT > 0 ? 1.15 : 1)
+    let vx = mx * sp, vy = my * sp
+    if (p.dashT > 0) { p.dashT -= dt; if (G.cls !== 'mage') { vx = p.dvx * 430; vy = p.dvy * 430 } }
     p.x += vx * dt; p.y += vy * dt
     // tree / rock collision
     const cx = Math.floor(p.x / CHUNK), cy = Math.floor(p.y / CHUNK)
@@ -546,7 +750,14 @@ function updatePlayer(dt) {
 }
 function dash() {
     const p = G && G.p; if (state !== 'play' || !p || p.dead || p.dashCd > 0) return
-    p.dashT = 0.3; p.dashCd = 2.2; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
+    p.dashT = 0.3; p.dashCd = G.C.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
+    if (G.cls === 'mage') { // 閃現：瞬間傳送，落點爆裂
+        sprFx('portal', p.x, p.y - 34, 0.5, { s: 0.75, loop: 14, fade: 1 })
+        p.x += p.dvx * 175; p.y += p.dvy * 175
+        G.pending.push({ t: 0.13, fn: () => { aoe(p.x, p.y, 78 * G.st.area, 14 + p.lvl * 2, 240) } })
+        tone(1400, 0.18, 'sine', 0.07, -900); tone(500, 0.2, 'triangle', 0.05, 700, 0.05)
+        return
+    }
     sfx('roll', 0.6, 0)
 }
 function gainXp(v) {
@@ -570,7 +781,7 @@ function updatePickups(dt) {
         if (d < 26 && !p.dead) {
             G.items.splice(i, 1)
             if (it.type === 'coin') { const v = Math.ceil(it.v * G.st.greed); G.gold += v; tone(1250, 0.09, 'square', 0.04); tone(1660, 0.12, 'square', 0.04, 0, 0.06) }
-            else if (it.type === 'potion') { const h = Math.round(p.maxHp * 0.3); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true); tone(520, 0.2, 'sine', 0.1, 400) }
+            else if (it.type === 'potion') { const h = Math.round(p.maxHp * 0.3); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true); sprFx('heal', p.x, p.y, 0.9, { loop: 12, fol: 1, fade: 1 }); tone(520, 0.2, 'sine', 0.1, 400) }
             else if (it.type === 'scroll') { for (const g of G.gems) g.pull = true; banner('吸收之卷'); tone(400, 0.5, 'sine', 0.08, 900) }
             else if (it.type === 'chest') { G.gold += Math.ceil(25 * G.st.greed); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2); openLevelUp(true) }
         }
@@ -580,7 +791,7 @@ function updatePickups(dt) {
 // ───────────────────────── level-up ─────────────────────────
 function rollChoices() {
     const c = [], nw = Object.keys(G.weapons).length, np = Object.keys(G.passives).length
-    for (const k in WEAPONS) { const lv = G.weapons[k] || 0; if (lv >= MAXW || (!lv && nw >= SLOTS)) continue; c.push({ kind: 'w', k, lv, w: lv ? 1.3 : (nw < 3 ? 2.2 : 1) }) }
+    for (const k in WEAPONS) { const lv = G.weapons[k] || 0; if (WEAPONS[k].cls !== G.cls || lv >= MAXW || (!lv && nw >= SLOTS)) continue; c.push({ kind: 'w', k, lv, w: lv ? 1.3 : (nw < 3 ? 2.2 : 1) }) }
     for (const k in PASSIVES) { const lv = G.passives[k] || 0; if (lv >= MAXP || (!lv && np >= SLOTS)) continue; c.push({ kind: 'p', k, lv, w: lv ? 1.1 : 1 }) }
     const out = []
     while (out.length < 3 && c.length) {
@@ -663,7 +874,7 @@ const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, 
 const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
-// ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t]（st 0 城鎮／1 戰鬥中）；聊天 c = { i, n, m }；戰報 c = { i, n, e:'run', t, w }
+// ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls]（st 0 城鎮／1 戰鬥中）；聊天 c = { i, n, m }；戰報 c = { i, n, e:'run', t, w }
 const NET = { c: null, id: Math.random().toString(36).slice(2, 10), others: new Map(), acc: 0, last: '', since: 0, flood: new Map() }
 function netStart() {
     if (NET.c || !window.OLNet) return
@@ -685,7 +896,7 @@ function netMsg(sub, txt) {
         }
         const wasHere = o.name !== undefined
         o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] ? 1 : 0
-        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.seen = performance.now()
+        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.seen = performance.now()
         if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
     } else if (sub === 'c') {
         let m; try { m = JSON.parse(txt) } catch (_) { return }
@@ -707,7 +918,7 @@ function netTick(dt) {
     if (!NET.c.online || (state !== 'town' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over')) return
     NET.acc += dt
     const inTown = state === 'town', p = T.p
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t)])
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0])
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
@@ -759,7 +970,19 @@ function openBoard() {
 }
 function openGuild() {
     openInfo('職業公會', (body) => {
-        body.innerHTML = '<p>公會長：「騎士啊，歡迎回來。」</p><p style="margin-top:8px">目前可出征的職業：<b style="color:#ffd766">騎士</b></p><p style="margin-top:8px;color:#9a9079">新的職業正在招募訓練中，敬請期待。</p>'
+        const cur = clsOf(save.cls)
+        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+        add(body, 'p', '', '公會長：「選擇你的道路吧，勇者。隨時可以回來轉職。」')
+        for (const k in CLASSES) {
+            const C = CLASSES[k], row = add(body, 'div', 'cls' + (k === cur ? ' on' : ''))
+            const pic = add(row, 'canvas', 'pic'); pic.width = pic.height = 104
+            const d = SPR[C.spr], im = IMG[C.spr]; if (im) { const c = pic.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(im, 0, 0, d.cell, d.cell, (104 - d.cell) / 2, (104 - d.cell) / 2, d.cell, d.cell) }
+            const txt = add(row, 'div', 'txt')
+            const nm = add(txt, 'div', 'nm', C.name); nm.style.color = C.c; add(nm, 'small', '', C.tag)
+            const ul = add(txt, 'ul', ''); for (const l of C.lines) add(ul, 'li', '', l)
+            const b = add(row, 'button', 'btn', k === cur ? '目前職業' : '轉職'); b.disabled = k === cur
+            b.onclick = () => { save.cls = k; persist(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); openGuild() }
+        }
     })
 }
 function interact() { if (state === 'town' && T.near && !townBusy()) { initAudio(); tone(880, 0.1, 'sine', 0.06, 300); T.near.fn() } }
@@ -852,7 +1075,7 @@ function renderTown() {
             ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
-            drawSpr('knight', walk ? 'walk' : 'idle', o.dir, walk ? Math.floor(o.at * 10) % 6 : Math.floor(o.at * 5) % 4, o.x, o.y)
+            drawHero(o.k === 0 ? CLASSES[clsOf(save.cls)].spr : (o.cls ? 'mage' : 'knight'), walk, o.dir, o.at, o.x, o.y)
         }
     }
     // 螢幕座標的文字：互動點標籤、名字、對話泡泡
@@ -1041,6 +1264,22 @@ function update(dt) {
             const r = f.R * Math.min(1, f.t / f.life)
             for (const e of G.enemies) { if (f.hit.has(e)) continue; const dx = e.x - f.x, dy = e.y - f.y; if (dx * dx + dy * dy < (r + e.r) ** 2) { f.hit.add(e); e.slow = f.slow; if (f.freeze && !e.d.boss) e.freeze = f.freeze; hitEnemy(e, f.dmg, dx, dy, 90) } }
         }
+        else if (f.type === 'cloud') {
+            f.tick -= dt
+            if (f.tick <= 0 && f.t < f.life * 0.82) { f.tick = 0.5; aoe(f.x, f.y, f.R, f.dmg, 0, f.slow ? (e) => { e.slow = Math.max(e.slow, 1) } : null) }
+        } else if (f.type === 'hole') {
+            if (f.t < f.dur) {
+                for (const e of G.enemies) {
+                    if (e.hp <= 0 || e.d.boss) continue
+                    const dx = f.x - e.x, dy = f.y - e.y, d = Math.hypot(dx, dy)
+                    if (d < f.R + e.r && d > 10) { const v = (e.elite ? 50 : 150) * dt; e.x += (dx / d) * v; e.y += (dy / d) * v }
+                }
+                f.tick -= dt; if (f.tick <= 0) { f.tick = 0.4; aoe(f.x, f.y, f.R * 0.8, f.dmg, 0) }
+            } else if (!f.done) {
+                f.done = true
+                if (f.burst) { aoe(f.x, f.y, f.R, f.dmg * 6, 260); G.shake = Math.max(G.shake, 7); tone(60, 0.5, 'sawtooth', 0.12, 200) }
+            }
+        } else if (f.type === 'spr' && f.fol) { f.x = G.p.x; f.y = G.p.y }
         if (f.t >= f.life) G.fx.splice(i, 1)
     }
     for (let i = G.corpses.length - 1; i >= 0; i--) { const c = G.corpses[i]; c.t += dt; if (c.t > 0.9) G.corpses.splice(i, 1) }
@@ -1103,6 +1342,8 @@ function render() {
             ctx.strokeStyle = '#fff2c0'; ctx.lineWidth = 8 * (1 - k); ctx.beginPath(); ctx.arc(0, 0, f.R * (0.6 + k * 0.5), 0, TAU); ctx.stroke(); ctx.restore()
         }
     }
+    if (G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
+    for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
     for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; ctx.beginPath(); ctx.ellipse(e.x, e.y, e.r * 1.05, e.r * 0.45, 0, 0, TAU); ctx.fill() }
@@ -1194,6 +1435,20 @@ function render() {
         } else if (f.type === 'puff') { ctx.globalAlpha = 1 - k; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 8 + k * 18, 0, TAU); ctx.fill(); ctx.globalAlpha = 1 }
     }
     ctx.globalCompositeOperation = 'source-over'
+    for (const f of G.fx) {
+        const k = f.t / f.life
+        if (f.type === 'spr') { if (!f.g) drawSprFx(f) }
+        else if (f.type === 'cloud') { ctx.globalAlpha = 0.88; drawFx('poison', k * 31, f.x, f.y + f.R * 0.3, f.R / 50); ctx.globalAlpha = 1 }
+        else if (f.type === 'hole') drawFx('hole', f.t < f.dur ? (f.t < 0.5 ? f.t * 10 : 5 + ((f.t - 0.5) * 10) % 12) : 17 + (f.t - f.dur) * 14, f.x, f.y - 10, f.R / 96)
+        else if (f.type === 'laser') drawFx('laser', 8 + k * 19, f.x, f.y, f.len / 248, clamp(f.wid / 13, 1, 2.6), f.a - 0.055)
+        else if (f.type === 'chain') {
+            for (let i = 1; i < f.pts.length; i++) {
+                const a = f.pts[i - 1], b = f.pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1])
+                drawFx('chain', 5 + ((k * 12 + i * 3) | 0) % 13, a[0], a[1], d / 226, 1.2, Math.atan2(b[1] - a[1], b[0] - a[0]))
+            }
+        }
+    }
+    for (const s of G.shots) if (s.type === 'orb') drawFx('orb', s.t * 14 % 8, s.x, s.y, 0.95)
     for (const s of G.shots) {
         if (s.type !== 'blade') continue
         ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.t * 22)
@@ -1222,22 +1477,38 @@ function render() {
     if (night > 0.01) { ctx.fillStyle = `rgba(14,10,60,${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
     if (state === 'play') drawJoy()
 }
-function drawPlayer(p) {
-    let act = 'idle', dir = p.dir, fr = Math.floor(p.at * 5) % 4
-    if (p.dead) { act = 'death'; fr = Math.min(5, Math.floor(p.dead / 0.15)) }
-    else if (p.dashT > 0) { act = 'roll'; fr = Math.min(5, Math.floor((1 - p.dashT / 0.3) * 6)) }
-    else if (p.atkT > 0) { act = 'attack'; dir = p.atkDir; fr = Math.min(5, Math.floor((1 - p.atkT / 0.3) * 6)) }
-    else if (p.moving) { act = 'walk'; fr = Math.floor(p.at * 10) % 6 }
-    if (p.inv > 0 && !p.dead && Math.floor(p.inv * 20) % 2) ctx.globalAlpha = 0.45
-    drawSpr('knight', act, dir, fr, p.x, p.y)
+function drawSprFx(f) {
+    const k = f.t / f.life
+    if (f.fade) ctx.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1
+    drawFx(f.key, f.loop ? (f.t * f.loop) % FXD[f.key][3] : f.f0 + k * (f.f1 - f.f0 + 1), f.x, f.y, f.s)
     ctx.globalAlpha = 1
+}
+// 城鎮與戰鬥共用：依職業畫出待機／行走
+function drawHero(spr, walk, dir, at, x, y) {
+    const n = nfOf(spr, walk ? 'walk' : 'idle')
+    drawSpr(spr, walk ? 'walk' : 'idle', dir, Math.floor(at * (walk ? 10 * n / 6 : n * 1.25)) % n, x, y)
+}
+function drawPlayer(p) {
+    const spr = G.C.spr, seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
+    let act = '', dir = p.dir, fr = 0
+    if (p.dead) { act = 'death'; fr = seq(act, p.dead / 0.9) }
+    else if (p.dashT > 0) { act = 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
+    else if (p.atkT > 0) { act = 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) }
+    if (p.inv > 0 && !p.dead && !p.shield && Math.floor(p.inv * 20) % 2) ctx.globalAlpha = 0.45
+    if (act) drawSpr(spr, act, dir, fr, p.x, p.y); else drawHero(spr, p.moving, dir, p.at, p.x, p.y)
+    ctx.globalAlpha = 1
+    if (p.shield && !p.dead) { ctx.globalAlpha = 0.7; drawFx('shield', G.t * 12 % 16, p.x, p.y - 6, 1.45); ctx.globalAlpha = 1 }
     if (!p.dead) {
         const w = 46, x = p.x - w / 2, y = p.y + 9
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y - 1, w + 2, 7)
         ctx.fillStyle = '#5a0f0f'; ctx.fillRect(x, y, w, 5)
         ctx.fillStyle = p.hp / p.maxHp > 0.3 ? '#e03a2e' : '#ff7a3a'; ctx.fillRect(x, y, w * (p.hp / p.maxHp), 5)
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y + 7, w + 2, 4)
-        ctx.fillStyle = p.dashCd > 0 ? '#6a7a8a' : '#8fd0ff'; ctx.fillRect(x, y + 8, w * (1 - clamp(p.dashCd / 2.2, 0, 1)), 2)
+        ctx.fillStyle = p.dashCd > 0 ? '#6a7a8a' : '#8fd0ff'; ctx.fillRect(x, y + 8, w * (1 - clamp(p.dashCd / G.C.dashCd, 0, 1)), 2)
+        if (G.cls === 'mage') { // 魔力過載量表
+            ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y + 11, w + 2, 4)
+            ctx.fillStyle = G.ovT > 0 ? '#ffe27a' : '#b46aff'; ctx.fillRect(x, y + 12, w * (G.ovT > 0 ? G.ovT / 7 : G.ovC / G.ovNeed), 2)
+        }
     }
 }
 
@@ -1257,5 +1528,5 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { get G() { return G }, get state() { return state }, start: startGame, T, NET, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { get G() { return G }, get state() { return state }, start: startGame, T, NET, save, WEAPONS, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()

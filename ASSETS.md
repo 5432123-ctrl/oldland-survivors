@@ -1,10 +1,12 @@
 # ASSETS
 
-全部素材複製自 OLDLAND 專案（`LineageWeb`），未修改原檔；授權狀態沿用該專案 `docs/ASSETS.md` 的記錄。
+除法師角色與特效（來自專案內的 `素材包/`）外，素材複製自 OLDLAND 專案（`LineageWeb`），未修改原檔；授權狀態沿用該專案 `docs/ASSETS.md` 的記錄。
 
 | 這裡的路徑 | OLDLAND 來源 | 來源 / 授權（依 OLDLAND 記錄） |
 | --- | --- | --- |
 | `assets/sprites/*.png`（knight、slime、scar-rabbit、goblin、goblin-archer、goblin-warrior、goblin-king） | `public/spritesheets/art/` | 使用者以 PixelLab 產生的角色動畫；PixelLab 使用條款，**公開發佈前請確認方案的商業 / 再散佈條件** |
+| `assets/sprites/mage.png` | `素材包/角色/Oldland_法師.zip`（各方向動畫幀合併成 104px 圖格，row = action × 8 + direction） | 使用者以 PixelLab 產生的法師角色；條款同上 |
+| `assets/fx/*.png`（orb、explosion、lightning、shield、portal、sigil、circle、heal、crystal、chain、laser、poison、shock、blast、hole、holy） | `素材包/特效/法師/*.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上。圖格資料見 `src/game.js` 的 `FXD` |
 | `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
