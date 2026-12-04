@@ -202,6 +202,7 @@ button { touch-action: manipulation; }
 #infoBody .mods { display: flex; flex-wrap: wrap; gap: 4px; }
 #infoBody .mods span { font-size: 12px; padding: 1px 7px; border-radius: 10px; background: #ffffff0c; border: 1px solid #ffffff1c; color: #a99f88; white-space: nowrap; }
 #infoBody .mods span.up { color: #e3d6b4; border-color: var(--dc); } #infoBody .mods span.up b { color: var(--dc); }
+#infoBody .mods span.soon { border-style: dashed; opacity: .75; } #infoBody .mods span.soon i { font-style: normal; font-size: 11px; }
 #infoBody .dg .feats { list-style: none; font-size: 12.5px; line-height: 1.6; color: var(--dc); }
 #infoBody .rank .badge { font-style: normal; font-size: 11px; font-weight: bold; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; }
 @media (max-width: 420px) { #infoBody .mobs { grid-template-columns: repeat(3, 1fr); } }
