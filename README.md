@@ -35,6 +35,6 @@ node server.mjs        # 或 npm start，然後開 http://localhost:5273
 - `index.html`、`src/style.css`：畫面與 UI
 - `src/net.js`：大廳連線層。遊戲沒有自己的伺服器，用公開 MQTT broker（broker.emqx.io，備援 broker.hivemq.com）當中繼；內含一個最小的 MQTT over WebSocket 用戶端（只訂閱需要的 topic，支援二進位訊息）。**頻道是公開、未加密、無帳號驗證的**——適合朋友間閒聊，不要傳敏感資訊；要正式營運請換成自己的伺服器（維持 `OLNet.create()` 介面即可）
 - `src/news.js`：遊戲公告／改版紀錄（`window.OL_NEWS`）。**每次改版在陣列最前面加一筆**（版本、日期、標題、條列內容），並同步 `package.json` 的版本與 `index.html` 的 `?v=` 快取編號
-- `src/game.js`：全部遊戲邏輯（含城鎮大廳 `town lobby` 區段）。內容是資料表：`CLASSES`（職業）、`DUNGEONS`（副本與解鎖順序）、`GOBLIN_DIFFS`（難度：數值倍率、怪物名稱、上色與地圖氛圍；怪物與地面是用 canvas 合成運算把原圖重新上色，不需要額外素材）、`NPCS`（城鎮 NPC）、`WEAPONS`（以 `cls` 區分職業）、`FXD`（法師特效圖格）、`PASSIVES`、`ET`（怪物）、`waveAt`（出怪節奏）、`EVENTS`（定時事件）、`META`（永久強化）
+- `src/game.js`：全部遊戲邏輯（含城鎮大廳 `town lobby` 區段）。內容是資料表：`CLASSES`（職業）、`DUNGEONS`（副本與解鎖順序）、`GOBLIN_DIFFS`（難度：數值倍率、怪物名稱、上色與地圖氛圍；怪物只依色相把皮膚／生物本體換成變異色（`SKIN` 表定義各怪物的膚色範圍，武器盔甲衣服保留原色），地面與樹石用 canvas 合成運算重新上色，不需要額外素材）、`NPCS`（城鎮 NPC）、`WEAPONS`（以 `cls` 區分職業）、`FXD`（法師特效圖格）、`PASSIVES`、`ET`（怪物）、`waveAt`（出怪節奏）、`EVENTS`（定時事件）、`META`（永久強化）
 - 觀戰（`src/game.js` 的 `spectate` 區段）：沒有伺服器，由被觀看的玩家把畫面快照發到 `s/<id>`，觀眾端重畫。**沒人看就完全不送**（觀眾每 2 秒報到一次）；有人看時每秒 5 個快照（升級／暫停等狀態切換的當下會立刻補送一個，並附上對方正在選的三張強化，觀眾端即時顯示）、只含鏡頭附近的東西、怪物用二進位（一個快照約 1–3 KB），觀眾端自行內插，所以不影響戰鬥中玩家的流暢度
 - `assets/`：從 OLDLAND 複製的素材，來源見 `ASSETS.md`

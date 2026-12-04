@@ -194,7 +194,7 @@ function waveAt(t) {
 //   n 怪物數量　hp 血量　dmg 攻擊　spd 移速　xp 經驗　drop 掉寶率　pot 藥水掉率　coin 每枚金幣的價值
 //   elite 一般怪變成精英的機率　rain / rainN 每幾秒落下幾顆隕火　boss 王的重擊冷卻倍率　after 重擊後的餘震數　twin 終局雙王
 //   clear / first 通關獎勵／首次通關獎勵（金幣）
-//   tint：[合成模式, 顏色, 透明度] 依序疊在原圖上（見 useTheme）　bg 地面底色　sky 夜色 rgb　sky0 起始夜色濃度　amb 飄散粒子　decal 地面裝飾
+//   tint.skin：怪物膚色（見 skinCanvas）　tint.ground / prop：[合成模式, 顏色, 透明度] 依序疊在原圖上（見 useTheme）　bg 地面底色　sky 夜色 rgb　sky0 起始夜色濃度　amb 飄散粒子　decal 地面裝飾
 const MOBK = ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king']
 const GOBLIN_DIFFS = [
     { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, xp: 1, drop: 1, pot: 1, coin: 1, elite: 0, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, clear: 100, first: 300,
@@ -206,13 +206,13 @@ const GOBLIN_DIFFS = [
         feats: ['精英怪會混在怪群中出現，擊敗必掉寶箱', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'],
         names: { slime: '血沼史萊姆', rabbit: '狂牙疤兔', goblin: '血月哥布林', archer: '血月獵手', warrior: '血月狂戰士', king: '血月哥布林王', lord: '終焉・血月霸王' },
         bg: '#3a1410', sky: '90,6,14', sky0: 0.16, amb: { c: '255,90,50', n: 30 }, decal: 'blood',
-        tint: { mob: [['color', '#ff2434', 0.6], ['screen', '#3a0606', 0.7]], ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
+        tint: { skin: { h: 356, s: 1.25, l: 0.92, gs: 0.42 }, ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
     { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 1.5, hp: 2.2, dmg: 1.8, spd: 1.1, xp: 1.6, drop: 1.8, pot: 1.6, coin: 3, elite: 0.007, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, clear: 400, first: 1200,
         intro: '墜入煉獄', lore: '大地裂開，冥炎自深淵湧出，邊境化為焦土。被冥炎吞噬的哥布林早已不是活物——這是只留給最強勇者的委託。',
         feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'],
         names: { slime: '冥炎史萊姆', rabbit: '燼焰魔兔', goblin: '深淵哥布林', archer: '深淵咒弓手', warrior: '深淵劊子手', king: '深淵魔王', lord: '終焉・深淵霸王' },
         bg: '#120a1c', sky: '34,0,60', sky0: 0.22, amb: { c: '200,110,255', n: 46 }, decal: 'rift',
-        tint: { mob: [['color', '#8a3cff', 0.7], ['multiply', '#b8a0e8', 1], ['screen', '#2a0a4a', 0.6]], ground: [['color', '#3a2458', 0.92], ['multiply', '#6a6080', 1]], prop: [['color', '#2a1840', 0.9], ['multiply', '#7a7090', 1]] } }
+        tint: { skin: { h: 272, s: 1.1, l: 0.95, gs: 0.36 }, ground: [['color', '#3a2458', 0.92], ['multiply', '#6a6080', 1]], prop: [['color', '#2a1840', 0.9], ['multiply', '#7a7090', 1]] } }
 ]
 const nm = (k) => G.df.names[k]
 const N = (n) => Math.round(n * G.df.n)
@@ -248,7 +248,7 @@ const dfUnlocked = (i, df) => dgUnlocked(i) && (df <= 0 || dgRec(DUNGEONS[i].id,
 const topDf = () => { let t = 0; GOBLIN_DIFFS.forEach((_, j) => { if (dgRec('goblin', j).clear > 0) t = j + 1 }); return t }
 
 // ───────────────────────── difficulty theme（難度主題：重新上色） ─────────────────────────
-// 怪物／地面／樹石不另外準備圖，直接用 canvas 合成運算把原圖疊色（color / multiply / screen 在手機瀏覽器也都支援、由 GPU 處理），
+// 怪物只換膚色（skinCanvas，逐像素）；地面／樹石不另外準備圖，直接用 canvas 合成運算把原圖疊色（color / multiply / screen 在手機瀏覽器也都支援、由 GPU 處理），
 // 最後用原圖的透明度裁回來。出征時算一次，之後畫圖成本和原本一樣；一次只留一個主題在記憶體。
 let THEME = null, themeKey = '', atmosKey = ''
 function tintCanvas(src, sx, sy, w, h, ops, dw = w, dh = h) {
@@ -258,6 +258,59 @@ function tintCanvas(src, sx, sy, w, h, ops, dw = w, dh = h) {
     x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(src, sx, sy, w, h, 0, 0, dw, dh)
     return c
 }
+// 怪物只換「皮膚／生物本體」的顏色：逐像素判斷色相，落在該怪物膚色範圍內的才轉成難度的變異色，
+// 武器、盔甲、衣服、披風、胡蘿蔔等其他顏色原封不動。明暗保留原圖，所以陰影與細節都還在。
+//   hue：膚色色相範圍 [lo, hi]（度），邊緣 6 度漸變　gray：灰色毛皮也算皮膚（疤兔）　minS：飽和度低於這個就不算（避免吃到灰色金屬）
+const SKIN = {
+    slime: { lo: 72, hi: 195, minS: 0.1 },
+    rabbit: { lo: 28, hi: 52, minS: 0, gray: true },
+    goblin: { lo: 42, hi: 105, minS: 0.16 }, archer: { lo: 42, hi: 105, minS: 0.16 },
+    warrior: { lo: 42, hi: 105, minS: 0.16 }, king: { lo: 42, hi: 105, minS: 0.16 }
+}
+function rgb2hsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn
+    if (!d) return [0, 0, l]
+    const s = d / (1 - Math.abs(2 * l - 1))
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
+    h *= 60; if (h < 0) h += 360
+    return [h, s, l]
+}
+function hsl2rgb(h, s, l) {
+    const c = (1 - Math.abs(2 * l - 1)) * s, hp = ((h % 360) + 360) % 360 / 60, x = c * (1 - Math.abs(hp % 2 - 1)), m = l - c / 2
+    const [r, g, b] = hp < 1 ? [c, x, 0] : hp < 2 ? [x, c, 0] : hp < 3 ? [0, c, x] : hp < 4 ? [0, x, c] : hp < 5 ? [x, 0, c] : [c, 0, x]
+    return [(r + m) * 255, (g + m) * 255, (b + m) * 255]
+}
+// sk：難度的膚色設定 { h 目標色相, s 飽和度倍率, l 明度倍率, gs 灰毛上色的飽和度 }
+function skinCanvas(src, sx, sy, w, h, rule, sk, dw = w, dh = h) {
+    const c = document.createElement('canvas'); c.width = dw; c.height = dh
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, sx, sy, w, h, 0, 0, dw, dh)
+    const id = x.getImageData(0, 0, dw, dh), px = new Uint32Array(id.data.buffer), memo = new Map()
+    const mid = (rule.lo + rule.hi) / 2
+    for (let i = 0; i < px.length; i++) {
+        const v = px[i]
+        if ((v >>> 24) < 8) continue
+        let o = memo.get(v)
+        if (o === undefined) {
+            const r = v & 255, g = (v >>> 8) & 255, b = (v >>> 16) & 255
+            const [hu, s, l] = rgb2hsl(r, g, b)
+            const inH = Math.min(1, Math.max(0, Math.min(hu - rule.lo, rule.hi - hu) / 6 + 0.5))
+            let wgt = inH * Math.min(1, Math.max(0, (s - rule.minS) / 0.08))
+            let nh = sk.h + (hu - mid) * 0.35, ns = Math.min(1, s * sk.s)
+            if (rule.gray && s < 0.22) { wgt = 1; nh = sk.h; ns = sk.gs * (1 - Math.abs(2 * l - 1) * 0.6) }
+            if (wgt <= 0) o = v
+            else {
+                const [nr, ng, nb] = hsl2rgb(nh, ns, Math.min(1, l * sk.l))
+                const mix = (a, bb) => Math.round(a + (bb - a) * wgt)
+                o = ((v >>> 24) << 24 | mix(b, nb) << 16 | mix(g, ng) << 8 | mix(r, nr)) >>> 0
+            }
+            memo.set(v, o)
+        }
+        px[i] = o
+    }
+    x.putImageData(id, 0, 0)
+    return c
+}
 function useTheme(F) {
     const key = F && F.tint ? F.id : ''
     if (key === themeKey) return
@@ -265,7 +318,7 @@ function useTheme(F) {
     if (!key) return
     const t = {}, all = (im, ops) => tintCanvas(im, 0, 0, im.width, im.height, ops)
     try {
-        for (const k of MOBK) if (IMG[k]) t[k] = all(IMG[k], F.tint.mob)
+        for (const k of MOBK) if (IMG[k]) t[k] = skinCanvas(IMG[k], 0, 0, IMG[k].width, IMG[k].height, SKIN[k], F.tint.skin)
         if (IMG.grass) t.grass = all(IMG.grass, F.tint.ground)
         for (const p of PROP_TYPES) if (IMG[p.img] && !t[p.img]) t[p.img] = all(IMG[p.img], F.tint.prop)
     } catch (e) { console.warn('theme', e) }
@@ -1145,7 +1198,12 @@ function openBoard() {
 // 怪物頭像：從圖集切出正面站姿，套上該難度的上色
 function mobThumb(k, F) {
     const d = SPR[k], im = IMG[k], u = d.cell / 96; if (!im) return document.createElement('canvas')
-    return tintCanvas(im, d.ax - 32 * u, d.ay - 54 * u, 64 * u, 64 * u, F.tint ? F.tint.mob : [], 64, 64)
+    // 先在原尺寸換膚色（和戰鬥中同一套運算），再縮成 64×64
+    const sx = d.ax - 32 * u, sy = d.ay - 54 * u, w = 64 * u
+    const src = F.tint ? skinCanvas(im, sx, sy, w, w, SKIN[k], F.tint.skin) : im
+    const c = document.createElement('canvas'); c.width = c.height = 64
+    c.getContext('2d').drawImage(src, F.tint ? 0 : sx, F.tint ? 0 : sy, w, w, 0, 0, 64, 64)
+    return c
 }
 const xf = (v) => '×' + (+v.toFixed(2))
 function openExpedition() {
@@ -2089,5 +2147,5 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { GOBLIN_DIFFS, useTheme, openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()
