@@ -738,3 +738,6 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .nar .crSk { flex: 0 0 62px; min-width: 62px; padding: 4px 1px 3px; } .nar .crSk i { width: 30px; height: 30px; font-size: 16px; } .nar .crSk b { font-size: 11px; }
 .nar .crRow .field { font-size: 16px; padding: 7px 8px; min-width: 0; } .nar .crRow .btn.big { min-width: 0; font-size: 15px; padding: 7px 12px; letter-spacing: .05em; }
 .nar .crRules { font-size: 10.5px; } .nar .crTip { font-size: 12px; }
+
+/* 結算畫面的 JOB 經驗列（伺服器結算回來後才填入） */
+.jobbox { display: contents; }

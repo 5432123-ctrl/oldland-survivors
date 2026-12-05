@@ -16,7 +16,8 @@ const count = (d, k) => [...d.bag, ...Object.values(d.eq || {}), ...(d.box || []
 const A = await user('a@example.com'), B = await user('b@example.com')
 await call(A, 'account_bootstrap', {}); await call(B, 'account_bootstrap', {})
 await db.query(`update public.profiles set role = 'tester' where id = $1`, [A])
-let r = await call(A, 'save_put', { p_data: mkSave(), p_rev: 0 }); ok(r.ok && r.rev === 1, '測試玩家建立存檔', r)
+let r = await call(A, 'save_put', { p_data: mkSave(), p_rev: 0 }); ok(r.ok && r.rev === 1 && r.fresh && r.data.gold === 0 && !r.data.bag, '測試玩家（嚴格模式）建立存檔：第一份一律是新角色', r)
+await db.query(`update public.saves set data = $2 where user_id = $1`, [A, JSON.stringify({ ...mkSave(), ep: 1 })]) // 之後的測試從一份有背包的存檔開始
 r = await call(B, 'save_put', { p_data: mkSave(), p_rev: 0 }); ok(r.ok && r.rev === 1, '一般玩家建立存檔', r)
 let rev = 1
 
@@ -167,9 +168,9 @@ if (eqO) { r = await call(A, 'enhance_item', { p_uid: eqO.u, p_rev: rev }); ok(r
 r = await call(B, 'tester_supply', { p_rev: 1 }); ok(r.ok === false && r.reason === 'role', '一般玩家不能領測試補給', r)
 // 覆蓋雲端只能一次
 s = (await getSave(A)).data; t = JSON.parse(JSON.stringify(s)); t.gold += 7
-r = await call(A, 'save_put', { p_data: t, p_rev: 0, p_force: true }); ok(r.ok && !r.fixed, '第一次強制覆蓋', r); rev = r.rev
+r = await call(A, 'save_put', { p_data: t, p_rev: 0, p_force: true }); ok(r.ok === false && r.conflict && r.data.gold === s.gold, '嚴格模式不能強制覆蓋雲端（版本不符 → 回傳雲端的進度）', r)
 t.gold += 100000
-r = await call(A, 'save_put', { p_data: t, p_rev: rev, p_force: true }); ok(r.ok && r.fixed, '第二次強制覆蓋照常檢查', r); rev = r.rev
+r = await call(A, 'save_put', { p_data: t, p_rev: rev, p_force: true }); ok(r.ok && r.fixed && r.data.gold === s.gold + 7 - 7, '帶 force 也照常檢查（多的金幣被扣回）', r && r.data && r.data.gold); rev = r.rev
 
 // ── 一般玩家（測試期間不受嚴格模式影響） ──
 t = mkSave({ gold: 5000 }); t.bag[0] = { u: 1, k: 'stone', n: 9 }

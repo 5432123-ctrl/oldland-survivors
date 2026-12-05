@@ -25,9 +25,16 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
+// 資料世代（封測換版重置）：存檔上的 ep 和目前世代不同 = 重置前的舊資料，不讀取、不上傳、不能轉移成新角色。
+// 訪客看 src/config.js 的 epoch；帳號看伺服器（account_bootstrap 回傳的 epoch，save_put 也會拒收舊世代的存檔）。
+const EPOCH = Math.max(1, ((window.OL_CONFIG || {}).epoch | 0) || 1)
+const epOf = (d) => (d && typeof d.ep === 'number' ? d.ep : 1) // 舊版存檔沒有 ep：算第 1 世代
+const SEASON = { wiped: false } // 這次開頁是否封存了舊世代的本機存檔（進城時提示一次）
+// 把舊世代的本機存檔移到 <key>-ep<世代> 封存（遊戲不再讀取），原位置清空
+function epArchive(key, d) { try { const k = key + '-ep' + epOf(d); if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(d)) } catch (_) { } localStorage.removeItem(key); SEASON.wiped = true }
 // 訪客的存檔放在 SAVE_KEY；登入帳號後 save 換成帳號的存檔（本機快取在 ACCT_KEY(uid)，正本在雲端，見檔案後段的 account 區段）。
 // save 這個物件本身不會換，切換時是把內容整個換掉，所以其他程式碼照舊直接讀寫 save、改完呼叫 persist()。
-const saveDef = () => ({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], uid: 0, gift: {}, bagNew: false, hatShow: true, job: {} })
+const saveDef = () => ({ ep: EPOCH, gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], uid: 0, gift: {}, bagNew: false, hatShow: true, job: {} })
 const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
 const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
 const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
@@ -37,8 +44,11 @@ const TESTER_KEY = 'oldland-survivors-tester'
 let devTester = localStorage.getItem(TESTER_KEY) === '1'
 let saveKey = SAVE_KEY
 // 已登入而且這台裝置有帳號的快取：一開頁就直接用帳號存檔，不要先閃一下訪客的資料
-{ const u = OLA && OLA.user; if (u && readJSON(ACCT_KEY(u.id))) saveKey = ACCT_KEY(u.id) }
-const save = Object.assign(saveDef(), readJSON(saveKey) || {})
+{ const u = OLA && OLA.user, c = u && readJSON(ACCT_KEY(u.id)); if (c && epOf(c) >= EPOCH) saveKey = ACCT_KEY(u.id) }
+const save = Object.assign(saveDef(), (() => {
+    const d = readJSON(saveKey); if (!d || saveKey !== SAVE_KEY || epOf(d) === EPOCH) return d || {}
+    epArchive(SAVE_KEY, d); return { mute: d.mute } // 舊世代的訪客存檔：封存，重新開始（只留音效設定）
+})())
 let cloudTouch = null
 // 帳號狀態。user：登入的帳號　role：player / tester / gm（伺服器給的）　rev：手上的雲端存檔版本　dirty：有還沒上傳的變更　ready：已和伺服器對過
 const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
@@ -51,7 +61,7 @@ const IMAGES = {
     knight: 'sprites/knight.png', slime: 'sprites/slime.png', rabbit: 'sprites/scar-rabbit.png', goblin: 'sprites/goblin.png',
     archer: 'sprites/goblin-archer.png', warrior: 'sprites/goblin-warrior.png', king: 'sprites/goblin-king.png',
     grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=2', bchest: 'items/bchest.png?v=1', potion: 'items/potion.png', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
-    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png',
+    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
@@ -619,27 +629,13 @@ const topDf = () => { let t = 0; GOBLIN_DIFFS.forEach((_, j) => { if (dgRec('gob
 // 公開前只有測試玩家看得到（jobOn）；使用者確認後把 JOB_PUBLIC 改成 true，並把 news.js「待公開」的公告放回去。
 const JOB_PUBLIC = false
 const jobOn = () => JOB_PUBLIC || isTester()
-const JOB_MAX = 50, LOAD_N = 4
+const JOB_MAX = LCFG.job.max, LOAD_N = 4
 const JOB_SK_LV = [1, 1, 1, 3, 6, 10] // 六招技能各自的學習等級（前三招是起始技能）
-// ── JOB 經驗（第 2 版，2026-12-05）：只靠擊殺與通關，不再按存活時間給。調整成長速度只要改這裡：
-//   rate  全域倍率（擊殺、通關、勇者手記都乘它；正式營運想加快／放慢就改這個，例如 1.5 = 快 50%）
-//   kill  每打倒一隻的經驗（一般怪／精英／王／終局王）　df 擊殺經驗的難度倍率（高難度怪物多，每隻給少一點）
-//   cap   每場最多計入的一般怪數量（拖在終局王前面刷怪不會一直加）　clear 成功通關的額外獎勵（依難度）
-//   curve 升級需求 need(Lv) = a + b×(Lv−1) + c×(Lv−1)²（取整到 10）
-// 設計目標（使用者訂，封閉測試）：單一職業 JOB 1→50 約 24 小時，累積 JOB 10 ≈ 1 小時、20 ≈ 4、30 ≈ 9、40 ≈ 16、50 ≈ 24。
-//   基準路線：JOB 1–15 打普通、15–35 打困難、35–50 打地獄，兩個副本輪流，每場含進出城約多 1.5 分鐘。
-//   一場完整通關（哥布林／墓穴）：普通 ≈ 1,015／1,080、困難 ≈ 1,360／1,450、地獄 ≈ 1,720／1,630（含勇者手記期望值）；
-//   通關獎勵約佔 40%（普通）～ 50%（地獄）。越級打到一半倒下只拿擊殺經驗，每小時效率低於低一級的正常通關。
-//   計算與模擬見 README 的「JOB 經驗」。
-const JOB_XP = {
-    rate: 1,
-    kill: { mob: 0.13, elite: 3, king: 30, lord: 60 },
-    df: [1, 0.85, 0.6],
-    cap: [5000, 7000, 10000],
-    clear: [400, 600, 800],
-    curve: [60, 110, 0.75]
-}
-const JOB_XV = 2 // 存檔裡 JOB 經驗的版本：舊版（1）的「這一級的進度」換算成同樣的百分比
+// ── JOB 經驗（第 2 版，2026-12-05 定案）：只靠擊殺與通關。參數集中在 src/loot.js 的 CFG.job（伺服器結算也讀同一份），調整成長速度只改那裡。
+//   帳號玩家（伺服器結算的場次）：經驗由 run_settle 依伺服器記錄的精英／王／終局王與裁切過的一般怪擊殺數計算，通關獎勵也由伺服器判定；
+//   勇者手記由 use_jobbook 處理；save_put 不接受用戶端改 JOB 等級／經驗，技能點花費超過等級可得的點數就全部退回。訪客在本機照同一份算。
+const JOB_XP = LCFG.job
+const JOB_XV = JOB_XP.xv // 存檔裡 JOB 經驗的版本：舊版（1）的「這一級的進度」換算成同樣的百分比
 const jobNeed = (l) => { const [a, b, c] = JOB_XP.curve; return Math.round((a + b * (l - 1) + c * (l - 1) ** 2) / 10) * 10 } // 升到下一級需要的 JOB 經驗（1→50 共約 16.6 萬）
 const jobNeedV1 = (l) => Math.floor(50 + 25 * (l - 1) + 0.6 * (l - 1) ** 2) // 第 1 版的曲線（只用來換算舊存檔）
 const jobSpAt = (lv) => lv + Math.floor(lv / 10) // 累計技能點：每級 1 點（1 級就有 1 點），每 10 級多 1 點
@@ -2794,17 +2790,23 @@ function settle(won) {
     R.q.then(() => runEnsure(R)).then(() => { if (!R.id) throw new Error('offline'); args.p_run = R.id; return settleSrv(won, args) }).then((r) => {
         if (G !== g) return
         const s = r.sum || {}, list = (s.items || []).map((x) => [x[0], x[1] | 0, x[2] | 0]).filter((x) => ITEMS[x[0]])
-        g.lootDone = list
+        g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
             + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}</div>`
         refreshMenu()
     }).catch((e) => {
         console.warn('settle', e)
         if (G !== g) return
-        if (noFn(e)) { LOOT_LOCAL = true; R.srv = false; g.loot = known; save.gold += args.p_gold; const r2 = settleLocal(); persist(); el.innerHTML = lootHtml(g.lootDone, r2.sold ? `放不下的已折成 ◉ ${r2.sold}` : ''); return }
+        if (noFn(e)) { LOOT_LOCAL = true; R.srv = false; jobGain(); jobShow(g, null); g.loot = known; save.gold += args.p_gold; const r2 = settleLocal(); persist(); el.innerHTML = lootHtml(g.lootDone, r2.sold ? `放不下的已折成 ◉ ${r2.sold}` : ''); return }
         if (R.id && !e.reason) { const q = readJSON(PEND_KEY()) || {}; q.list = (Array.isArray(q.list) ? q.list : []).concat([args]).slice(-8); localStorage.setItem(PEND_KEY(), JSON.stringify(q)) }
+        g.jobSet = true; const jb = document.querySelector('#overStats .jobbox'); if (jb && jobOn()) jb.innerHTML = e.reason ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>連線後自動發放</b></div>'
         el.innerHTML = lootHtml(known, e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
     }).finally(() => { SETTLE.busy = false; if (G === g) btns(true) })
+}
+// 伺服器結算回來的 JOB 經驗（sum.job = { cls, xp, lv0, lv1 }）顯示在結算畫面
+function jobShow(g, j, old) {
+    g.jobSet = true; if (old && G === g) { g.jobLocal = true; jobGain() } else if (j && j.cls === g.cls) g.jobXp = j.xp | 0
+    const jb = document.querySelector('#overStats .jobbox'); if (jb && G === g) jb.innerHTML = jobRows()
 }
 // 補結算：上次沒送出的結算，以及伺服器上還沒領的戰利品（例如王倒下後直接關掉網頁）
 async function runRecover() {
@@ -2916,6 +2918,40 @@ const NPCS = [
     { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
     { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0 }))
+// 趣味 NPC「強悍哥 文老爸」（測試中，只有測試玩家看得到）：在中央廣場南側的草地上閒晃，停下來時隨機喊一句。沒有互動功能。
+// 圖：npc/wen.png，96px 一格；列 = 8 方向（同 dirOf），欄 0–7 站姿、8–15 走路
+const WEN_PUBLIC = false
+const wenOn = () => WEN_PUBLIC || isTester()
+const WEN_LINES = ['文老爸就是這麼強悍NO！', '各位觀眾～來迎聖臨！', '你當我塑膠做的喔？']
+const WEN_BOX = [600, 640, 1450, 1000] // 閒晃範圍（x0, y0, x1, y1）：廣場南邊的空地
+const WEN = { k: 6, img: 'npcWen', name: '文老爸', title: '強悍哥', x: 860, y: 820, dir: 0, at: 0, walk: false, tx: 0, ty: 0, wait: 1.5, say: '', sayT: 0 }
+// 這一點離建築、樹、其他 NPC、互動點夠不夠遠（同玩家碰撞的橢圓距離，多留一點空間）
+function wenClear(x, y) {
+    const far = (ox, oy, r) => Math.hypot(x - ox, (y - oy) * 1.6) > r
+    for (const o of TOWN_OBJ) if (o.t.r && !far(o.x, o.y, o.t.r + 40)) return false
+    for (const n of NPCS) if (!far(n.x, n.y, 110)) return false
+    return far(1060, 432, 110) && far(425, 1232, 140)
+}
+function wenPick() {
+    for (let i = 0; i < 24; i++) {
+        const tx = rnd(WEN_BOX[0], WEN_BOX[2]), ty = rnd(WEN_BOX[1], WEN_BOX[3]), d = Math.hypot(tx - WEN.x, ty - WEN.y)
+        if (d < 80 || d > 420) continue
+        let ok = true
+        for (let s = 1; s <= 10 && ok; s++) ok = wenClear(WEN.x + (tx - WEN.x) * s / 10, WEN.y + (ty - WEN.y) * s / 10)
+        if (ok) { WEN.tx = tx; WEN.ty = ty; WEN.walk = true; return }
+    }
+    WEN.wait = 1 // 這次沒找到路：原地再站一下
+}
+function updateWen(dt) {
+    const w = WEN; w.at += dt; if (w.sayT > 0) w.sayT -= dt
+    if (w.walk) {
+        const dx = w.tx - w.x, dy = w.ty - w.y, d = Math.hypot(dx, dy), st = 62 * dt
+        if (d <= st) {
+            w.x = w.tx; w.y = w.ty; w.walk = false; w.at = 0; w.wait = rnd(2.5, 5.5)
+            if (Math.random() < 0.6) { w.say = WEN_LINES[(Math.random() * WEN_LINES.length) | 0]; w.sayT = 3.2 }
+        } else { w.x += dx / d * st; w.y += dy / d * st; w.dir = dirOf(dx, dy) }
+    } else if ((w.wait -= dt) <= 0 && w.sayT <= 0) { wenPick(); w.at = 0 }
+}
 const POI = [
     { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 出征之門', act: '⚔ 出征之門：選擇副本', fn: () => openExpedition() },
     { id: 'board', x: 1060, y: 432, r: 78, lx: 1060, ly: 318, tag: '勇者榜・觀戰', act: '查看勇者榜／觀戰', fn: () => openBoard() },
@@ -3598,12 +3634,41 @@ function gearAct(key) {
     else if (I.use === 'jobxp') {
         if (!jobOn()) return gearToast('職業技能樹尚未開放，先留著吧。', true)
         const r = jobRec(cls); if (r.lv >= JOB_MAX) return gearToast(`${CLASSES[cls].name}的 JOB 等級已滿。換個職業再用吧。`, true)
-        const l0 = r.lv, bx = Math.round(I.v * JOB_XP.rate); jobAddXp(cls, bx); if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
-        tone(659, 0.12, 'triangle', 0.08); tone(988, 0.2, 'triangle', 0.07, 0, 0.1); jobHud()
-        gearToast(`讀完【${I.name}】：${CLASSES[cls].name} JOB 經驗 +${bx}` + (jobRec(cls).lv > l0 ? `，升到 Lv ${jobRec(cls).lv}！` : '。'))
+        if (forgeAcct()) { hideTip(); useJobBook(cls); return } // 帳號：由伺服器扣手記、加經驗（use_jobbook）
+        bookLocal(cls, key)
     }
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
+}
+// 本機使用勇者手記（訪客；或伺服器還沒有 use_jobbook 時）
+function bookLocal(cls, key) {
+    const o = instAt(key); if (!o || o.k !== 'jobbook') return
+    const l0 = jobRec(cls).lv, bx = Math.floor(JOB_XP.book * JOB_XP.rate); jobAddXp(cls, bx); if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
+    bookDone(cls, bx, l0); GW.pop = o.u; persist(); renderGear()
+}
+// 讀完勇者手記的效果與提示（本機與伺服器共用）
+function bookDone(cls, bx, l0) {
+    tone(659, 0.12, 'triangle', 0.08); tone(988, 0.2, 'triangle', 0.07, 0, 0.1); jobHud()
+    gearToast(`讀完【${ITEMS.jobbook.name}】：${CLASSES[cls].name} JOB 經驗 +${bx}` + (jobRec(cls).lv > l0 ? `，升到 Lv ${jobRec(cls).lv}！` : '。'))
+}
+const BOOK_WHY = { banned: '帳號已被停權。', stale: '存檔正在同步，請再試一次。', noitem: '背包裡找不到勇者手記（可能在其他裝置用掉了）。', max: '這個職業的 JOB 等級已滿。', cls: '這個職業沒有 JOB 等級。', net: '連不上伺服器，手記沒有用掉，請再試一次。' }
+const BOOK = { busy: false }
+// 帳號玩家使用勇者手記：先把待上傳的進度送出，再請伺服器扣一本並加經驗
+async function useJobBook(cls) {
+    if (BOOK.busy) return
+    if (!ACCT.ready) return gearToast(FG_WHY.offline, true)
+    BOOK.busy = true
+    const l0 = jobRec(cls).lv
+    let r
+    try {
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('use_jobbook', { p_cls: cls, p_rev: ACCT.rev })
+    } catch (x) { console.warn('use_jobbook', x); r = { ok: false, reason: noFn(x) ? 'old' : 'net' } }
+    BOOK.busy = false
+    if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); renderGear(); bookDone(cls, r.xp | 0, l0); return }
+    if (r.reason === 'old') { const i = save.bag.findIndex((x) => x && x.k === 'jobbook'); if (i >= 0) bookLocal(cls, 'b' + i); return } // 伺服器還沒更新（沒有 use_jobbook）：照舊在本機使用
+    if (r.reason === 'stale') cloudPush()
+    gearToast(BOOK_WHY[r.reason] || BOOK_WHY.net, true)
 }
 // 把背包裡的裝備賣給商人（金幣等值入帳；帳號存檔由伺服器核對「少一件裝備、多的金幣不超過賣價」）
 function sellItem(key) {
@@ -3686,6 +3751,7 @@ function enterTown(fromBattle) {
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
+    if (SEASON.wiped && !SEASON.told) { SEASON.told = true; setTimeout(() => chatLine('sys', '', '📜 封測新版：所有角色資料已重新開始。這台裝置上的舊進度已封存，無法轉移到新角色。'), 0) }
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；到告示板的勇者榜可以觀看其他勇者的戰鬥。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
 }
 function updateTown(dt) {
@@ -3697,6 +3763,7 @@ function updateTown(dt) {
     const push = (ox, oy, r) => { const dx = p.x - ox, dy = (p.y - oy) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = r + 10; if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 } }
     for (const o of TOWN_OBJ) if (o.t.r) push(o.x, o.y, o.t.r)
     for (const a of ARCH_POSTS) push(a[0], a[1], 10)
+    if (wenOn()) { updateWen(dt); push(WEN.x, WEN.y, 6) }
     for (const n of NPCS) { push(n.x, n.y, 6); n.dir = Math.hypot(p.x - n.x, p.y - n.y) < 210 ? dirOf(p.x - n.x, p.y - n.y) : 0 }
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
     for (const o of NET.others.values()) {
@@ -3758,6 +3825,7 @@ function renderTown() {
     drawList.length = 0
     for (const o of TOWN_OBJ) { if (o.x < L - 160 || o.x > L + vw + 160 || o.y < Tp - 120 || o.y > Tp + vh + 280) continue; drawList.push(o) }
     for (const n of NPCS) drawList.push(n)
+    if (wenOn()) drawList.push(WEN)
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
     drawList.sort((a, b) => a.y - b.y)
@@ -3770,6 +3838,9 @@ function renderTown() {
             ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
         } else if (o.k === 5) {
             const im = IMG[o.img]; if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
+        } else if (o.k === 6) {
+            const im = IMG[o.img], fr = Math.floor(o.at * (o.walk ? 10 : 6)) % 8
+            if (im) ctx.drawImage(im, (o.walk ? 8 + fr : fr) * 96, o.dir * 96, 96, 96, Math.round(o.x - 48), Math.round(o.y - 82), 96, 96)
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
             drawHero(o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin), walk, o.dir, o.at, o.x, o.y, o.k === 0 ? myHat() : o.hat)
@@ -3787,10 +3858,10 @@ function renderTown() {
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
     }
-    for (const o of drawList) if (o.k !== 3 && o.k !== 5) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
+    for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
-    for (const n of NPCS) {
-        const x = sx(n.x), y = sy(n.y - NPC_S * 60) - 6
+    for (const n of wenOn() ? [...NPCS, WEN] : NPCS) {
+        const x = sx(n.x), y = sy(n.y - (n.k === 6 ? 72 : NPC_S * 60)) - 6
         if (x < -90 || x > W + 90 || y < -10 || y > H + 60) continue
         tagText(n.name, x, y, '#ffe2a0', 14)
         ctx.font = `bold 11px ${FONT}`; const w = ctx.measureText(n.title).width + 14
@@ -3799,7 +3870,7 @@ function renderTown() {
         ctx.fillStyle = '#f3d48a'; ctx.fillText(n.title, x, y - 21.5)
         if (T.near === n && !townBusy()) bubble(n.hi, x, y - 40)
     }
-    for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
+    for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 72) - 46 : sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
     drawJoy()
 }
 
@@ -3831,7 +3902,7 @@ function toMenu() { if (state === 'create') { show('#create', false); G = null; 
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
-        + (G.enh && !G.gearOn && !G.ghost && (G.stGot || G.stones || G.stLost) ? `<div><span>強化石</span><b>+${(G.stGot | 0) + (G.stones | 0)}${G.stLost ? `（背包已滿，${G.stLost} 顆沒帶回來）` : ''}</b></div>` : '') + jobRows()
+        + (G.enh && !G.gearOn && !G.ghost && (G.stGot || G.stones || G.stLost) ? `<div><span>強化石</span><b>+${(G.stGot | 0) + (G.stones | 0)}${G.stLost ? `（背包已滿，${G.stLost} 顆沒帶回來）` : ''}</b></div>` : '') + `<div class="jobbox">${jobRows()}</div>`
 }
 // JOB 經驗結算（設定在 JOB_XP）：擊殺經驗（一般怪最多算 cap 隻，乘難度倍率）＋成功通關的獎勵，再乘全域倍率。
 // 倒下或撤退時已經打倒的怪照算，只是沒有通關獎勵。同一場可能結算多次（通關後續玩再倒下），所以只補發和上次的差額。
@@ -3839,14 +3910,16 @@ const jobKillXp = () => {
     const c = G.jkc, K = JOB_XP.kill, d = clamp(G.dfi | 0, 0, JOB_XP.df.length - 1)
     return (Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d]
 }
+const jobSrv = () => !!(G && G.gearOn && G.run && G.run.srv && !G.jobLocal) // 這場的 JOB 經驗由伺服器結算（run_settle 回傳 sum.job）
 function jobGain() {
-    if (!jobOn() || !G || G.ghost || !G.jn || !G.jkc) return
+    if (!jobOn() || !G || G.ghost || !G.jn || !G.jkc || jobSrv()) return
     const d = clamp(G.dfi | 0, 0, JOB_XP.clear.length - 1)
     const tot = Math.floor((jobKillXp() + (G.won ? JOB_XP.clear[d] : 0)) * JOB_XP.rate)
     const v = tot - (G.jobXp || 0); if (v <= 0) return
     G.jobXp = tot; jobAddXp(G.cls, v); persist()
 }
 function jobRows() {
+    if (jobOn() && jobSrv() && !G.jobXp) return G.jobSet ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>☁ 結算中…</b></div>'
     if (!G.jobXp || !jobOn()) return ''
     const r = jobRec(G.cls), up = r.lv > G.jobLv0, sp = jobSpAt(r.lv) - jobSpAt(G.jobLv0)
     return `<div class="jobrow"><span>JOB 經驗（${G.C.name}）</span><b>+${G.jobXp}</b></div><div class="jobrow"><span>JOB 等級</span><b>${up ? `Lv ${G.jobLv0} → Lv ${r.lv}　技能點 +${sp}` : 'Lv ' + r.lv}${r.lv >= JOB_MAX ? '（MAX）' : up ? '' : `　${Math.floor(r.xp)} / ${jobNeed(r.lv)}`}</b></div>`
@@ -5087,6 +5160,9 @@ async function cloudPush(keepalive) {
         else if (r.ok) { ACCT.rev = r.rev; if (ACCT.seq === seq) ACCT.dirty = false }
         else if (r.conflict) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。') }
         else if (r.banned) { ACCT.banned = true; ACCT.dirty = false }
+        else if (r.epoch) { // 伺服器已經換到新的世代（資料重置）：這份是舊資料，不上傳，重新同步
+            ACCT.dirty = false; epArchive(ACCT_KEY(uid), save); acctNote('☁ 封測資料已重置，正在載入新版角色…', 6000); setTimeout(() => acctSync(false), 300)
+        }
         putMeta()
     } catch (e) { console.warn('cloud save', e); ACCT.err = '離線'; ACCT.fails++ }
     finally {
@@ -5104,27 +5180,33 @@ async function acctSync(fresh) {
     try {
         const r = await OLA.rpc('account_bootstrap')
         if (!OLA.user || OLA.user.id !== u.id) return
-        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned; ACCT.name = r.name || null
+        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
-        const cache = readJSON(key), guest = readJSON(SAVE_KEY), m = { rev: ACCT.rev, dirty: ACCT.dirty && !!cache }
+        let cache = readJSON(key), guest = readJSON(SAVE_KEY)
+        // 舊世代（重置前）的帳號快取：封存不用；舊世代的訪客存檔：不能轉移到帳號
+        if (cache && epOf(cache) !== ACCT.ep) { epArchive(key, cache); cache = null; ACCT.dirty = false; ACCT.rev = 0 }
+        if (guest && epOf(guest) !== ACCT.ep) guest = null
+        const stale = epOf(save) !== ACCT.ep // 畫面上的存檔是舊世代的（重置時分頁沒關）
+        const m = { rev: ACCT.rev, dirty: ACCT.dirty && !!cache }
         if (!r.data) { // 雲端還沒有存檔：把這台裝置的進度帶進帳號（沒有進度就開新角色）
-            const carry = cache && hasProgress(cache) ? cache : hasProgress(guest) && !guest.migrated ? guest : null
+            // 嚴格模式（伺服器結算）的帳號不能帶進本機進度：伺服器只收新角色（_fresh_save），這裡也不提供轉移
+            const carry = ACCT.strict ? null : cache && hasProgress(cache) ? cache : hasProgress(guest) && !guest.migrated ? guest : null
             const moved = carry === guest && !!carry
             if (moved) { guest.migrated = u.id; localStorage.setItem(SAVE_KEY, JSON.stringify(guest)) }
-            useSave(key, carry || { name: (guest && guest.name) || save.name, mute: save.mute, news: save.news })
+            useSave(key, Object.assign({}, carry || { name: (guest && guest.name) || (stale ? '' : save.name), mute: save.mute, news: save.news }, { ep: ACCT.ep }))
             const p = await OLA.rpc('save_put', { p_data: save, p_rev: 0 })
             if (p.banned) ACCT.banned = true
             else if (!p.ok) { useSave(key, p.data); ACCT.rev = p.rev } // 剛好另一台裝置先建了存檔
-            else { ACCT.rev = p.rev; if (moved) acctNote('✅ 已把這台裝置的遊戲進度轉移到你的帳號，之後換裝置登入也能繼續玩。', 9000) }
+            else { ACCT.rev = p.rev; if (p.data) useSave(key, p.data); if (moved && !p.fresh) acctNote('✅ 已把這台裝置的遊戲進度轉移到你的帳號，之後換裝置登入也能繼續玩。', 9000) }
             ACCT.dirty = false
         } else if (cache && m.dirty && (m.rev | 0) === r.rev) { // 這台裝置有還沒上傳的進度，而且雲端沒被別人動過：繼續用本機的並補上傳
             if (saveKey !== key) useSave(key, cache)
             ACCT.rev = r.rev; ACCT.dirty = true
         } else {
             if (cache && m.dirty) acctNote('☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。')
-            if (saveKey !== key || m.dirty || (m.rev | 0) !== r.rev) useSave(key, r.data)
+            if (saveKey !== key || m.dirty || stale || (m.rev | 0) !== r.rev) useSave(key, r.data)
             ACCT.rev = r.rev; ACCT.dirty = false
-            if (fresh && hasProgress(guest) && !guest.migrated) askCarry(guest, r.data)
+            if (fresh && hasProgress(guest) && !guest.migrated && !ACCT.strict) askCarry(guest, r.data)
         }
         ACCT.ready = true
         if (ACCT.name && save.name !== ACCT.name) { save.name = ACCT.name; localStorage.setItem(saveKey, JSON.stringify(save)); ACCT.dirty = true }
@@ -5736,6 +5818,6 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

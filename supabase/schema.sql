@@ -118,7 +118,9 @@ begin
         on conflict (id) do nothing;
     update public.profiles set last_seen = now() where id = uid returning * into p;
     select * into s from public.saves where user_id = uid;
-    return jsonb_build_object('role', p.role, 'banned', p.banned, 'name', p.name, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at);
+    return jsonb_build_object('role', p.role, 'banned', p.banned, 'name', p.name, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at, 'epoch', public._epoch(false),
+        -- strict：這個帳號是否在嚴格模式（掉落、金幣、JOB 由伺服器結算；用戶端據此不提供「轉移訪客進度」）
+        'strict', coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false));
 end $$;
 
 -- 寫入存檔。p_rev 是用戶端手上的版本：和伺服器一致才寫入（rev + 1），不一致回傳 conflict 與伺服器上的版本。
@@ -133,11 +135,19 @@ declare
     g   jsonb;
     strict boolean;
     force  boolean := coalesce(p_force, false);
+    ep     integer;
+    jg     jsonb;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
     if not found then raise exception 'no profile' using errcode = '28000'; end if;
     if p.banned then return jsonb_build_object('ok', false, 'banned', true); end if;
+    -- 資料世代（見檔案後段「資料重置」）：存檔上的 ep 不是目前的世代 = 重置前的舊存檔（舊分頁、舊版用戶端、本機快取、訪客存檔），一律拒收。
+    -- _epoch(true) 會鎖住世代設定那一列，和重置互斥：重置進行中送來的存檔會等重置完成，再用新的世代判斷。
+    ep := public._epoch(true);
+    if p_data is null or jsonb_typeof(p_data) <> 'object' or coalesce(case when jsonb_typeof(p_data -> 'ep') = 'number' then (p_data ->> 'ep')::integer end, 1) <> ep then
+        return jsonb_build_object('ok', false, 'epoch', true, 'ep', ep);
+    end if;
     -- 嚴格模式（見「副本掉落・討伐獎勵・結算」）：裝備、強化石、金幣不能由用戶端憑空增加
     strict := coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false);
     if p_data is null or jsonb_typeof(p_data) <> 'object' then raise exception 'bad save' using errcode = '22023'; end if;
@@ -145,23 +155,29 @@ begin
     if jsonb_typeof(p_data -> 'gold') is distinct from 'number' or (p_data ->> 'gold')::numeric < 0 or (p_data ->> 'gold')::numeric > 1e12 then
         raise exception 'bad save' using errcode = '22023';
     end if;
-    d := p_data - 'tester' - 'role' - 'migrated';   -- 權限只看 profiles.role
+    d := (p_data - 'tester' - 'role' - 'migrated') || jsonb_build_object('ep', ep);   -- 權限只看 profiles.role
     if p.name is not null then d := jsonb_set(d, '{name}', to_jsonb(p.name)); end if; -- 名稱只能透過 claim_name 改
 
     select * into s from public.saves where user_id = uid for update;
     if not found then
+        if strict then -- 嚴格模式：第一份存檔一律是新角色（訪客存檔、改過的本機存檔都不能帶進帳號）
+            d := public._fresh_save(d);
+            insert into public.saves (user_id, data, rev) values (uid, d, 1);
+            return jsonb_build_object('ok', true, 'rev', 1, 'fresh', true, 'data', d);
+        end if;
         insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d, '{}'::jsonb), 1);
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
-    if force and strict and p.force_used then force := false; end if; -- 「用這台裝置的進度覆蓋雲端」每個帳號只能用一次，之後照一般存檔檢查
+    if force and strict then force := false; end if; -- 嚴格模式不能「用這台裝置的進度覆蓋雲端」（會略過檢查）；照一般存檔處理（版本不符就回傳雲端的進度）
     if s.rev <> p_rev and not force then
         return jsonb_build_object('ok', false, 'conflict', true, 'rev', s.rev, 'data', s.data);
     end if;
     d := public._enh_clamp(d, s.data); -- 強化等級只能由 enhance_item 提高
     if strict and not force then
         g := public._save_guard(d, s.data);
-        if (g ->> 'fixed')::boolean then
-            d := g -> 'd';
+        jg := public._job_guard(g -> 'd', s.data, public._cfg()); -- JOB 等級／經驗以雲端為準
+        if (g ->> 'fixed')::boolean or (jg ->> 'fixed')::boolean then
+            d := case when coalesce((g ->> 'reset')::boolean, false) then g -> 'd' else jg -> 'd' end;
             insert into public.audit_log (actor, action, target, detail) values (uid, 'save_fix', uid, jsonb_build_object('rev', s.rev, 'reset', coalesce((g ->> 'reset')::boolean, false)));
             update public.saves set data = d, rev = s.rev + 1, updated_at = now() where user_id = uid;
             return jsonb_build_object('ok', true, 'rev', s.rev + 1, 'fixed', true, 'data', d);
@@ -868,7 +884,9 @@ begin
 end $$;
 
 -- 內部：把一場的獎勵寫進存檔 p_d 並把這場標成已結算。回傳 { d, sum }
-create or replace function public._run_finish(p_run uuid, p_d jsonb, p_gold integer, p_t integer, p_won boolean, p_first boolean) returns jsonb
+drop function if exists public._run_finish(uuid, jsonb, integer, integer, boolean, boolean);
+-- p_kills = 用戶端回報的總擊殺數（JOB 經驗用：扣掉伺服器記錄的精英／王／終局王就是一般怪，會再裁切）
+create or replace function public._run_finish(p_run uuid, p_d jsonb, p_gold integer, p_t integer, p_won boolean, p_first boolean, p_kills integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     r     public.runs;
@@ -889,6 +907,9 @@ declare
     boxed integer := 0;
     sold  numeric := 0;
     gold  numeric;
+    jx    integer;
+    jr    jsonb;
+    jsum  jsonb := null;
 begin
     select * into r from public.runs where id = p_run for update;
     dg := c -> 'dg' -> r.dungeon;
@@ -916,13 +937,20 @@ begin
     gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
     d := d || jsonb_build_object('gold', gold + g + clr + fst + sold);
     if jsonb_array_length(r.loot) > 0 or st > 0 then d := d || jsonb_build_object('bagNew', true); end if;
+    -- JOB 經驗（見「JOB 經驗（伺服器結算）」）：通關與否以伺服器記錄的終局王為準（won）
+    jx := public._job_run(r, coalesce(p_kills, 0) - r.elites - r.kings - r.lords, tt, won, c);
+    if jx > 0 then
+        jr := public._job_add(d, r.cls, jx, c);
+        d := jr -> 'd';
+        if jr ->> 'lv1' is not null then jsum := jsonb_build_object('cls', r.cls, 'xp', jr -> 'xp', 'lv0', jr -> 'lv0', 'lv1', jr -> 'lv1'); end if;
+    end if;
     update public.runs set settled_at = now() where id = p_run;
     if coalesce(p_gold, 0) > cap or exists (select 1 from jsonb_array_elements(r.loot) x(v) where coalesce((c -> 'items' -> (x.v ->> 0) ->> 'q')::integer, 0) >= 4) then
         insert into public.audit_log (actor, action, target, detail) values (r.user_id, 'run_settle', r.user_id,
             jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 't', tt, 'el', round(el), 'gold', p_gold, 'cap', cap, 'won', won, 'loot', r.loot));
     end if;
     return jsonb_build_object('d', d, 'sum', jsonb_build_object('gold', g, 'clear', clr, 'first', fst, 'stones', st, 'items', r.loot, 'boxed', boxed, 'sold', sold,
-        'cut', coalesce(p_gold, 0) > cap, 'won', won));
+        'cut', coalesce(p_gold, 0) > cap, 'won', won, 'job', jsum));
 end $$;
 
 -- 結算。p_rev 必須是用戶端目前的存檔版本（先把待上傳的進度送出再呼叫）。
@@ -948,7 +976,7 @@ begin
     if r.settled_at is not null then return jsonb_build_object('ok', false, 'reason', 'done'); end if;
     -- 通關了但終局王的掉落沒送到伺服器（當下斷線）：時間夠就在這裡補擲，討伐寶箱不會因此消失
     if coalesce(p_won, false) and r.lords = 0 then perform public._run_drop(uid, p_run, 'lord'); end if;
-    res := public._run_finish(p_run, d, p_gold, p_t, p_won, p_first);
+    res := public._run_finish(p_run, d, p_gold, p_t, p_won, p_first, p_kills);
     update public.saves set data = res -> 'd', rev = rv + 1, updated_at = now() where user_id = uid;
     return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', res -> 'd', 'sum', res -> 'sum');
 end $$;
@@ -969,10 +997,10 @@ begin
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     for r in select * from public.runs where user_id = uid and settled_at is null order by started_at loop
-        if jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 then
+        if jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 and r.elites = 0 and r.kings = 0 then
             update public.runs set settled_at = now() where id = r.id;
         else
-            res := public._run_finish(r.id, d, 0, 0, r.lords >= 1, true);
+            res := public._run_finish(r.id, d, 0, 0, r.lords >= 1, true, 0); -- 補領：一般怪的擊殺數不明，只算精英／王／終局王與通關
             d := res -> 'd'; n := n + 1;
         end if;
     end loop;
@@ -1163,11 +1191,211 @@ end $$;
 
 revoke execute on function public._qlock() from public, anon, authenticated;
 revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._board_make(jsonb, integer, text, jsonb), public._bag_add(jsonb, text, integer, jsonb),
-    public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._meta_refund(jsonb),
+    public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._meta_refund(jsonb),
     public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
     public.run_claim(integer), public.run_respin(uuid, integer), public.tester_supply(integer) from public, anon, authenticated;
 grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
     public.run_claim(integer), public.run_respin(uuid, integer), public.tester_supply(integer) to authenticated;
+
+-- ───────────────────────── JOB 經驗（伺服器結算） ─────────────────────────
+-- 帳號玩家（嚴格模式，見 loot_strict）的 JOB 等級與經驗只由伺服器寫入：
+--   run_settle／run_claim  依這場伺服器記錄的精英／王／終局王（run_drop 計數）＋裁切過的一般怪擊殺數算經驗，
+--                          通關獎勵只在伺服器確認終局王真的倒下（runs.lords）時給；寫進 save.job[這場的職業]。
+--   use_jobbook            從雲端存檔扣一本勇者手記並加經驗。
+--   save_put（_job_guard） 用戶端送來的 job.*.lv／xp／xv 一律換回雲端的值；洗點次數不能變少；
+--                          技能樹花掉的點數超過「等級可得的點數」就把節點全部退回（和用戶端 jobRec 的處理一樣）。
+-- 參數全部在 game_config.loot 的 job（來源 src/loot.js 的 CFG.job，gen-loot-sql.mjs 另外加上各職業的節點花費 job.nodes）。
+-- 一般怪的擊殺數仍是用戶端回報的：每場最多 cap 隻，而且不超過「實際經過的秒數 × mps」，所以灌報的收益有上限。
+
+-- 升到下一級需要的經驗（和 game.js 的 jobNeed 相同）
+create or replace function public._job_need(p_curve jsonb, p_lv integer) returns integer
+language sql immutable set search_path = '' as $$
+    select (round(((p_curve ->> 0)::numeric + (p_curve ->> 1)::numeric * (p_lv - 1) + (p_curve ->> 2)::numeric * (p_lv - 1)::numeric ^ 2) / 10) * 10)::integer
+$$;
+-- 這個等級累計可得的技能點（和 game.js 的 jobSpAt 相同）
+create or replace function public._job_sp(p_lv integer) returns integer
+language sql immutable set search_path = '' as $$ select p_lv + p_lv / 10 $$;
+
+-- 整理一筆 JOB 紀錄的等級與經驗：{ lv, xp, xv }（舊版 xv 1 的經驗換算成同樣比例，和 game.js 的 jobRec 相同）
+create or replace function public._job_lvxp(p_r jsonb, p_j jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+    mx integer := coalesce((p_j ->> 'max')::integer, 50);
+    xv integer := coalesce((p_j ->> 'xv')::integer, 2);
+    lv integer := 1;
+    xp numeric := 0;
+    n1 numeric;
+begin
+    if jsonb_typeof(p_r) = 'object' then
+        if jsonb_typeof(p_r -> 'lv') = 'number' then lv := least(greatest(floor((p_r ->> 'lv')::numeric)::integer, 1), mx); end if;
+        if jsonb_typeof(p_r -> 'xp') = 'number' then xp := greatest((p_r ->> 'xp')::numeric, 0); end if;
+        if coalesce(case when jsonb_typeof(p_r -> 'xv') = 'number' then (p_r ->> 'xv')::integer end, 0) <> xv then
+            n1 := floor(50 + 25 * (lv - 1) + 0.6 * (lv - 1)::numeric ^ 2);
+            xp := coalesce(least(public._job_need(p_j -> 'curve', lv) - 1, floor(xp / n1 * public._job_need(p_j -> 'curve', lv))), 0);
+        end if;
+    end if;
+    if lv >= mx then xp := 0; end if;
+    return jsonb_build_object('lv', lv, 'xp', floor(xp), 'xv', xv);
+end $$;
+
+-- 內部：替存檔 p_d 的職業 p_cls 加 p_xp 經驗（會升級）。回傳 { d, lv0, lv1, xp }
+create or replace function public._job_add(p_d jsonb, p_cls text, p_xp integer, p_cfg jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+    j   jsonb := p_cfg -> 'job';
+    mx  integer := coalesce((j ->> 'max')::integer, 50);
+    r   jsonb;
+    s   jsonb;
+    lv  integer;
+    lv0 integer;
+    xp  numeric;
+    jb  jsonb;
+begin
+    if j is null or p_cls is null or not coalesce(j -> 'nodes' ? p_cls, false) or coalesce(p_xp, 0) <= 0 then
+        return jsonb_build_object('d', p_d, 'lv0', null, 'lv1', null, 'xp', 0);
+    end if;
+    jb := case when jsonb_typeof(p_d -> 'job') = 'object' then p_d -> 'job' else '{}'::jsonb end;
+    r := case when jsonb_typeof(jb -> p_cls) = 'object' then jb -> p_cls else '{}'::jsonb end;
+    s := public._job_lvxp(r, j);
+    lv := (s ->> 'lv')::integer; lv0 := lv; xp := (s ->> 'xp')::numeric;
+    if lv < mx then
+        xp := xp + p_xp;
+        while lv < mx and xp >= public._job_need(j -> 'curve', lv) loop xp := xp - public._job_need(j -> 'curve', lv); lv := lv + 1; end loop;
+        if lv >= mx then xp := 0; end if;
+    end if;
+    r := r || jsonb_build_object('lv', lv, 'xp', xp, 'xv', s -> 'xv');
+    return jsonb_build_object('d', p_d || jsonb_build_object('job', jb || jsonb_build_object(p_cls, r)), 'lv0', lv0, 'lv1', lv, 'xp', case when lv0 < mx then p_xp else 0 end);
+end $$;
+
+-- 內部：一場的 JOB 經驗（和 game.js 的 jobGain 相同的公式）。p_mobs = 用戶端回報的一般怪擊殺數（會裁切）
+create or replace function public._job_run(p_r public.runs, p_mobs integer, p_t numeric, p_won boolean, p_cfg jsonb) returns integer
+language plpgsql immutable set search_path = '' as $$
+declare
+    j  jsonb := p_cfg -> 'job';
+    k  jsonb;
+    m  numeric;
+    kx numeric;
+begin
+    if j is null then return 0; end if;
+    k := j -> 'kill';
+    m := least(greatest(coalesce(p_mobs, 0), 0), public._at(j -> 'cap', p_r.diff), floor(greatest(coalesce(p_t, 0), 0) * public._at(j -> 'mps', p_r.diff)));
+    kx := (m * (k ->> 'mob')::numeric + p_r.elites * (k ->> 'elite')::numeric + p_r.kings * (k ->> 'king')::numeric + p_r.lords * (k ->> 'lord')::numeric)
+        * public._at(j -> 'df', p_r.diff);
+    return floor((kx + case when p_won then public._at(j -> 'clear', p_r.diff) else 0 end) * coalesce((j ->> 'rate')::numeric, 1))::integer;
+end $$;
+
+-- 內部（save_put 用）：用戶端送來的 JOB 資料只能改技能樹配點與攜帶技能；等級、經驗以雲端為準。回傳 { d, fixed }
+create or replace function public._job_guard(p_new jsonb, p_old jsonb, p_cfg jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+    j     jsonb := p_cfg -> 'job';
+    nj    jsonb;
+    oj    jsonb;
+    cls   text;
+    r     jsonb;
+    o     jsonb;
+    s     jsonb;
+    nd    jsonb;
+    id    text;
+    v     jsonb;
+    spent numeric;
+    fixed boolean := false;
+begin
+    if j is null or jsonb_typeof(p_new) <> 'object' then return jsonb_build_object('d', p_new, 'fixed', false); end if;
+    oj := case when jsonb_typeof(p_old -> 'job') = 'object' then p_old -> 'job' else '{}'::jsonb end;
+    if jsonb_typeof(p_new -> 'job') is distinct from 'object' then
+        return jsonb_build_object('d', p_new || jsonb_build_object('job', oj), 'fixed', oj <> '{}'::jsonb);
+    end if;
+    nj := p_new -> 'job';
+    for cls, r in select t.k, t.x from jsonb_each(p_new -> 'job') t(k, x) loop
+        if jsonb_typeof(r) <> 'object' then nj := nj - cls; fixed := true; continue; end if;
+        o := oj -> cls;
+        s := public._job_lvxp(o, j); -- 雲端的等級與經驗（沒有紀錄 = Lv 1、0 經驗）
+        if (r -> 'lv') is distinct from (s -> 'lv') or (r -> 'xp') is distinct from (s -> 'xp') or (r -> 'xv') is distinct from (s -> 'xv') then
+            -- 數字寫法不同（1 和 1.0）不算改動
+            if not (jsonb_typeof(r -> 'lv') = 'number' and jsonb_typeof(r -> 'xp') = 'number' and jsonb_typeof(r -> 'xv') = 'number'
+                    and (r ->> 'lv')::numeric = (s ->> 'lv')::numeric and (r ->> 'xp')::numeric = (s ->> 'xp')::numeric and (r ->> 'xv')::numeric = (s ->> 'xv')::numeric) then
+                fixed := true;
+            end if;
+            r := r || s;
+        end if;
+        -- 洗點次數只能增加（洗點的收費看次數）
+        if jsonb_typeof(o -> 'rs') = 'number' and coalesce(case when jsonb_typeof(r -> 'rs') = 'number' then (r ->> 'rs')::numeric end, -1) < (o ->> 'rs')::numeric then
+            r := r || jsonb_build_object('rs', o -> 'rs'); fixed := true;
+        end if;
+        -- 技能點：花掉的點數（節點等級 × 每級點數，超過最高等級的部分照最高等級算）不能超過等級可得的點數
+        nd := j -> 'nodes' -> cls;
+        if nd is not null and jsonb_typeof(r -> 'n') = 'object' then
+            spent := 0;
+            for id, v in select t.k, t.x from jsonb_each(r -> 'n') t(k, x) loop
+                continue when not (nd ? id) or jsonb_typeof(v) <> 'number';
+                spent := spent + least(greatest(floor((v #>> '{}')::numeric), 0), (nd -> id ->> 0)::numeric) * (nd -> id ->> 1)::numeric;
+            end loop;
+            if spent > public._job_sp((s ->> 'lv')::integer) then
+                r := r || jsonb_build_object('n', '{}'::jsonb, 'load', 'null'::jsonb); fixed := true;
+            end if;
+        end if;
+        nj := nj || jsonb_build_object(cls, r);
+    end loop;
+    -- 雲端有、這次沒送來的職業紀錄：保留雲端的
+    for cls, o in select t.k, t.x from jsonb_each(oj) t(k, x) loop
+        if not (nj ? cls) then nj := nj || jsonb_build_object(cls, o); fixed := true; end if;
+    end loop;
+    -- 舊的「王國強化」（meta，已停止販售、只會退費歸零）：等級不能比雲端高（改存檔加能力）
+    if exists (select 1 from jsonb_each(case when jsonb_typeof(p_new -> 'meta') = 'object' then p_new -> 'meta' else '{}'::jsonb end) m(k, v)
+               where jsonb_typeof(m.v) <> 'number' or (m.v #>> '{}')::numeric > coalesce(case when jsonb_typeof(p_old -> 'meta' -> m.k) = 'number' then (p_old -> 'meta' ->> m.k)::numeric end, 0)) then
+        return jsonb_build_object('d', p_new || jsonb_build_object('job', nj, 'meta', case when jsonb_typeof(p_old -> 'meta') = 'object' then p_old -> 'meta' else '{}'::jsonb end), 'fixed', true);
+    end if;
+    return jsonb_build_object('d', p_new || jsonb_build_object('job', nj), 'fixed', fixed);
+end $$;
+
+-- 使用勇者手記：從雲端存檔的背包扣一本，替 p_cls 加 CFG.job.book × rate 經驗。p_rev 必須是用戶端目前的存檔版本。
+-- 回傳 { ok: true, rev, data, xp, lv0, lv1 } 或 { ok: false, reason: banned | stale | cls | noitem | max }
+create or replace function public.use_jobbook(p_cls text, p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    c   jsonb := public._cfg();
+    j   jsonb := c -> 'job';
+    d   jsonb;
+    rv  integer;
+    i   integer;
+    v   jsonb;
+    n   integer;
+    slot integer := null;
+    res jsonb;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if j is null or p_cls is null or not coalesce(j -> 'nodes' ? p_cls, false) then return jsonb_build_object('ok', false, 'reason', 'cls'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    if jsonb_typeof(d -> 'bag') = 'array' then
+        for i in 0 .. jsonb_array_length(d -> 'bag') - 1 loop
+            v := d -> 'bag' -> i;
+            if jsonb_typeof(v) = 'object' and v ->> 'k' = 'jobbook' then slot := i; exit; end if;
+        end loop;
+    end if;
+    if slot is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+    if (public._job_lvxp(d -> 'job' -> p_cls, j) ->> 'lv')::integer >= coalesce((j ->> 'max')::integer, 50) then return jsonb_build_object('ok', false, 'reason', 'max'); end if;
+    n := greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1);
+    d := jsonb_set(d, array['bag', slot::text], case when n > 1 then v || jsonb_build_object('n', n - 1) else 'null'::jsonb end);
+    res := public._job_add(d, p_cls, floor(coalesce((j ->> 'book')::numeric, 0) * coalesce((j ->> 'rate')::numeric, 1))::integer, c);
+    d := res -> 'd';
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', d, 'xp', res -> 'xp', 'lv0', res -> 'lv0', 'lv1', res -> 'lv1');
+end $$;
+
+-- 新帳號的第一份存檔（嚴格模式）：只收外觀與設定，不收任何進度。訪客存檔、改過的本機存檔、舊世代的資料都不能帶進帳號。
+create or replace function public._fresh_save(p_d jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+    select coalesce((select jsonb_object_agg(t.k, t.x) from jsonb_each(p_d) t(k, x)
+        where t.k in ('name', 'cls', 'mute', 'news', 'hatShow', 'ep', 'dgSel', 'dfSel')), '{}'::jsonb) || jsonb_build_object('gold', 0)
+$$;
+
+revoke execute on function public._job_need(jsonb, integer), public._job_sp(integer), public._job_lvxp(jsonb, jsonb), public._job_add(jsonb, text, integer, jsonb),
+    public._job_run(public.runs, integer, numeric, boolean, jsonb), public._job_guard(jsonb, jsonb, jsonb), public._fresh_save(jsonb), public.use_jobbook(text, integer) from public, anon, authenticated;
+grant execute on function public.use_jobbook(text, integer) to authenticated;
 
 -- 初心者裝備已經從遊戲移除（只留下補給箱）：把所有存檔裡的 nb_* 裝備清掉。可重複執行；動到的存檔會先備份一份。
 select public._backup_save(s.user_id, 'nb_gear') from public.saves s where s.data::text ~ '"k": ?"nb_(?!box")';
@@ -1196,6 +1424,88 @@ update public.saves s set rev = s.rev + 1, updated_at = now(), data = s.data || 
             from jsonb_array_elements(case when jsonb_typeof(s.data -> 'box') = 'array' then s.data -> 'box' else '[]'::jsonb end) with ordinality t(x, i)
             where not (jsonb_typeof(t.x) = 'object' and t.x ->> 'k' = 'potion')))
     where s.data::text ~ '"k": ?"potion"';
+
+-- ───────────────────────── 資料重置（世代 epoch） ─────────────────────────
+-- 封測換版時把所有玩家的角色資料重新開始：角色名稱、存檔（金幣、等級、裝備、背包、技能、JOB、討伐紀錄）、存檔備份、
+-- 副本場次、首通紀錄、最速通關紀錄全部清空；保留 Google 帳號（auth.users）、角色權限（profiles.role：GM／測試玩家）、
+-- 停權狀態、預先授權（role_grants）與營運紀錄（audit_log）。
+-- 世代：game_config.epoch（從 1 開始）。存檔裡記著自己屬於哪一個世代（ep），save_put 只收目前世代的存檔，
+-- 所以重置之後，舊的本機快取、訪客存檔、沒關的舊分頁、舊版用戶端都無法把舊資料寫回雲端，也不能轉移成新角色。
+-- 備份：清除前把每一列原封不動存進 backup.season_snapshot（不在 API 開放的 schema，玩家讀不到），可以逐筆查詢或還原。
+--   先備份（不清除，可以隨時執行）：select public._season_backup('手動備份');
+--   正式重置：見 supabase/reset-season.sql（需要輸入確認字串；同一個交易裡會先自動再備份一次）
+insert into public.game_config (k, v) values ('epoch', '1'::jsonb) on conflict (k) do nothing;
+create schema if not exists backup;
+revoke all on schema backup from public, anon, authenticated;
+create table if not exists backup.season_snapshot (
+    id    bigint generated always as identity primary key,
+    snap  bigint not null,            -- 同一次備份的編號
+    ep    integer not null,           -- 備份當下的世代
+    note  text,
+    tbl   text not null,              -- 來源資料表
+    row   jsonb not null,             -- 那一列的完整內容（to_jsonb）
+    at    timestamptz not null default now()
+);
+create index if not exists season_snapshot_snap on backup.season_snapshot (snap, tbl);
+create sequence if not exists backup.season_snap_seq;
+revoke all on all tables in schema backup from public, anon, authenticated;
+revoke all on all sequences in schema backup from public, anon, authenticated;
+
+-- 目前的世代。p_lock = true 時鎖住設定那一列（存檔寫入用 for share，重置用 for update，兩者互斥）
+create or replace function public._epoch(p_lock boolean) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v jsonb;
+begin
+    if p_lock then select gc.v into v from public.game_config gc where gc.k = 'epoch' for share;
+    else select gc.v into v from public.game_config gc where gc.k = 'epoch'; end if;
+    return coalesce((v #>> '{}')::integer, 1);
+end $$;
+
+-- 備份：把會被重置清掉的資料表整份存進 backup.season_snapshot。回傳 { snap, ep, counts }
+create or replace function public._season_backup(p_note text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    sn bigint := nextval('backup.season_snap_seq');
+    ep integer := public._epoch(false);
+    t  text;
+    n  integer;
+    cnt jsonb := '{}'::jsonb;
+begin
+    foreach t in array array['profiles', 'saves', 'save_backups', 'runs', 'run_firsts', 'clear_records'] loop
+        execute format('insert into backup.season_snapshot (snap, ep, note, tbl, row) select $1, $2, $3, %L, to_jsonb(x) from public.%I x', t, t) using sn, ep, p_note;
+        get diagnostics n = row_count;
+        cnt := cnt || jsonb_build_object(t, n);
+    end loop;
+    return jsonb_build_object('snap', sn, 'ep', ep, 'counts', cnt);
+end $$;
+
+-- 正式重置。p_confirm 必須是 'RESET EPOCH <目前世代>'（例如 'RESET EPOCH 1'），避免誤執行。
+-- 同一個交易裡：鎖住世代 → 備份 → 清除 → 世代 +1 → 寫營運紀錄。任何一步失敗都會整個復原。回傳 { ok, from, to, snap, counts }
+create or replace function public._season_reset(p_confirm text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    ep  integer;
+    bk  jsonb;
+begin
+    ep := public._epoch(false);
+    perform 1 from public.game_config where k = 'epoch' for update; -- 先鎖住：重置期間送來的存檔會等到重置完成，再被新世代拒收
+    if p_confirm is distinct from 'RESET EPOCH ' || ep then
+        raise exception '確認字串不符：請輸入 RESET EPOCH %', ep using errcode = '22023';
+    end if;
+    bk := public._season_backup('season reset ' || ep || ' -> ' || (ep + 1));
+    delete from public.clear_records;
+    delete from public.run_firsts;
+    delete from public.runs;
+    delete from public.save_backups;
+    delete from public.saves;
+    update public.profiles set name = null, force_used = false;
+    update public.game_config set v = to_jsonb(ep + 1), updated_at = now() where k = 'epoch';
+    insert into public.audit_log (actor, action, target, detail) values (null, 'season_reset', null, jsonb_build_object('from', ep, 'to', ep + 1, 'snap', bk -> 'snap', 'counts', bk -> 'counts'));
+    return jsonb_build_object('ok', true, 'from', ep, 'to', ep + 1, 'snap', bk -> 'snap', 'counts', bk -> 'counts');
+end $$;
+
+-- 只給 SQL Editor（postgres）用：玩家、GM 都不能從遊戲呼叫
+revoke execute on function public._epoch(boolean), public._season_backup(text), public._season_reset(text) from public, anon, authenticated;
 
 -- ───────────────────────── 第一位 GM ─────────────────────────
 -- 第一位 GM 沒有人可以替他授權，要在 SQL Editor 手動執行一次：

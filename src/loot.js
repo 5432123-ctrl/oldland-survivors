@@ -92,7 +92,7 @@ const GEAR = {
 // 新道具
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
-    jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 300 JOB 經驗。' }
+    jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' }
 }
 const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
@@ -175,8 +175,29 @@ const CFG = {
     // 存檔檢查（save_put）用的金幣價值：val = 這個道具值多少金幣（使用／購買時等值轉換）
     val: { purse: 200, purse2: 1000, rename: 300, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）
     stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, rename: 99 },
+    // ───── JOB 經驗（第 2 版，2026-12-05 使用者定案）：帳號玩家由伺服器結算（run_settle／use_jobbook），訪客在本機照同一份算。
+    // 調整成長速度只改這裡，再重跑 gen-loot-sql.mjs 並執行 loot.sql（伺服器）＋更新網站（訪客與畫面上的數字）。
+    //   rate  全域倍率（擊殺、通關、勇者手記都乘它；例如 1.5 = 快 50%）
+    //   kill  每打倒一隻的經驗（一般怪／精英／王／終局王）　df 擊殺經驗的難度倍率（高難度怪多，每隻給少一點）
+    //   cap   每場最多計入的一般怪數量　mps 每秒最多計入幾隻一般怪（伺服器依實際經過的時間裁切，實測約 5–12 隻／秒）
+    //   clear 成功通關的額外獎勵（依難度；伺服器確認終局王真的倒下才給）　book 勇者手記一本的經驗
+    //   curve 升級需求 need(Lv) = a + b×(Lv−1) + c×(Lv−1)²（取整到 10）　max 一轉上限　xv 存檔裡經驗的版本
+    // 設計目標：單一職業 JOB 1→50 約 24 小時（JOB 10／20／30／40／50 ≈ 1／4／9／16／24 小時），模擬見 tools/job-sim.mjs。
+    job: {
+        rate: 1,
+        kill: { mob: 0.13, elite: 3, king: 30, lord: 60 },
+        df: [1, 0.85, 0.6],
+        cap: [5000, 7000, 10000],
+        mps: [9, 13, 18],
+        clear: [400, 600, 800],
+        book: 300,
+        curve: [60, 110, 0.75],
+        max: 50,
+        xv: 2
+    },
     bag: 48, box: 60 // 背包格數、暫存箱上限
 }
+MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）

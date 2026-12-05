@@ -1,4 +1,4 @@
-// JOB 經驗模擬：依 src/game.js 的 JOB_XP（改那邊的數值時，這裡的 P 也要一起改）與實測的通關資料，算出各難度通關收益、
+// JOB 經驗模擬：直接讀 src/loot.js 的 CFG.job（伺服器與用戶端共用的參數；rate 視為 1）與實測的通關資料，算出各難度通關收益、
 // 基準路線各階段的場次與時間、只打單一難度的時間、2000 人的蒙地卡羅，以及越級失敗的效率。
 //   node tools/job-sim.mjs
 // RUN 是無敵騎士／法師模擬實測的平均（一般怪數、精英數、王數、打倒終局王的秒數），換新副本或調整怪物數量後要重測。
@@ -8,7 +8,8 @@ const RUN = {
   crypt:  [{ mob: 4285, el: 4, king: 1, t: 819 }, { mob: 5883, el: 35, king: 1, t: 750 }, { mob: 8005, el: 55, king: 2, t: 775 }]
 }
 const BOOK = { goblin: [0.067, 0.110, 0.186], crypt: [0.068, 0.109, 0.122] }
-const P = { kill: { mob: 0.13, elite: 3, king: 30, lord: 60 }, df: [1, 0.85, 0.6], cap: [5000, 7000, 10000], clear: [400, 600, 800], curve: [60, 110, 0.75], over: 1.5 }
+import '../src/loot.js'
+const P = { ...globalThis.OL_LOOT.CFG.job, over: 1.5 } // over：每場進出城多花的分鐘數
 const need = (l) => { const [a, b, c] = P.curve; return Math.round((a + b * (l - 1) + c * (l - 1) ** 2) / 10) * 10 }
 const clr = (dg, d) => { const r = RUN[dg][d], k = (Math.min(r.mob, P.cap[d]) * P.kill.mob + r.el * P.kill.elite + r.king * P.kill.king + P.kill.lord) * P.df[d]; return { k, b: P.clear[d], book: BOOK[dg][d] * 300, tot: k + P.clear[d] + BOOK[dg][d] * 300, min: r.t / 60 + P.over } }
 console.log('== 通關收益'); for (const dg in RUN) for (let d = 0; d < 3; d++) { const c = clr(dg, d); console.log(dg, d, `擊殺 ${c.k.toFixed(0)} 通關 ${c.b} 手記 ${c.book.toFixed(0)} 合計 ${c.tot.toFixed(0)} 通關佔 ${(c.b / (c.k + c.b) * 100).toFixed(0)}% 每場 ${c.min.toFixed(1)} 分 每小時 ${(c.tot / c.min * 60).toFixed(0)}`) }
