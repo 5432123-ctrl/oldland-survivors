@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=31">
+<link rel="stylesheet" href="src/style.css?v=32">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -17,10 +17,11 @@
   <div id="hudrow">
     <div id="slots"></div>
     <div id="timer">00:00</div>
-    <div id="counters"><span id="watchers" title="正在觀看你戰鬥的人數"></span><span id="kills">☠ 0</span><span id="gold">◉ 0</span></div>
+    <div id="counters"><span id="watchers" title="正在觀看你戰鬥的人數"></span><span id="lootc" title="這場掉落的裝備"></span><span id="kills">☠ 0</span><span id="gold">◉ 0</span></div>
   </div>
   <div id="bossbar" class="hidden"><div id="bossname">哥布林王</div><div class="track"><div id="bossfill"></div></div></div>
   <div id="banner"></div>
+  <div id="endbar" class="hidden"><span id="endTxt"></span><button id="btnEndNow" class="btn">立即結算</button></div>
   <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
   <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
   <button id="btnDash">翻滾</button>
@@ -113,6 +114,7 @@
       <div class="wtitle"><span>道具背包</span><button class="wx" data-close="bag" title="關閉 (I)">✕</button></div>
       <div id="bagGrid"></div>
       <div class="wfoot"><span id="bagGold">◉ 0</span><span id="bagCount">0 / 30</span><button id="btnSort" class="btn">整理</button></div>
+      <div id="bagBox" class="whint hidden"></div>
       <div class="whint">點兩下道具即可裝備或使用</div>
     </div>
   </div>
@@ -179,6 +181,19 @@
   </div>
 </div>
 
+<!-- 戰地寶箱：花當局金幣開箱，三選一 BUFF -->
+<div id="chest" class="screen overlay hidden">
+  <div class="box wide">
+    <h2 id="chestTitle">戰地寶箱</h2>
+    <div id="chestBody"></div>
+  </div>
+</div>
+
+<!-- 討伐寶箱：外圈跑燈 -->
+<div id="wheel" class="screen overlay hidden">
+  <div id="wheelBox"><div id="wheelGrid"></div></div>
+</div>
+
 <div id="pause" class="screen overlay hidden">
   <div class="box">
     <h2>暫停</h2>
@@ -192,18 +207,20 @@
   <div class="box">
     <h2 id="overTitle">你倒下了</h2>
     <div id="overStats" class="stats"></div>
+    <div id="overLoot"></div>
     <button id="btnEndless" class="btn big hidden">繼續無盡模式</button>
     <button id="btnRetry" class="btn big">再戰一場</button>
     <button id="btnMenu" class="btn">返回城鎮</button>
   </div>
 </div>
 
-<script src="src/news.js?v=31"></script>
-<script src="src/head.js?v=31"></script>
-<script src="src/config.js?v=31"></script>
-<script src="src/account.js?v=31"></script>
-<script src="src/names.js?v=31"></script>
-<script src="src/net.js?v=31"></script>
-<script src="src/game.js?v=31"></script>
+<script src="src/news.js?v=32"></script>
+<script src="src/head.js?v=32"></script>
+<script src="src/config.js?v=32"></script>
+<script src="src/account.js?v=32"></script>
+<script src="src/names.js?v=32"></script>
+<script src="src/net.js?v=32"></script>
+<script src="src/loot.js?v=32"></script>
+<script src="src/game.js?v=32"></script>
 </body>
 </html>

@@ -130,11 +130,16 @@ declare
     p   public.profiles;
     s   public.saves;
     d   jsonb;
+    g   jsonb;
+    strict boolean;
+    force  boolean := coalesce(p_force, false);
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
     if not found then raise exception 'no profile' using errcode = '28000'; end if;
     if p.banned then return jsonb_build_object('ok', false, 'banned', true); end if;
+    -- 嚴格模式（見「副本掉落・討伐獎勵・結算」）：裝備、強化石、金幣不能由用戶端憑空增加
+    strict := coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false);
     if p_data is null or jsonb_typeof(p_data) <> 'object' then raise exception 'bad save' using errcode = '22023'; end if;
     if octet_length(p_data::text) > 131072 then raise exception 'save too large' using errcode = '22023'; end if;
     if jsonb_typeof(p_data -> 'gold') is distinct from 'number' or (p_data ->> 'gold')::numeric < 0 or (p_data ->> 'gold')::numeric > 1e12 then
@@ -148,11 +153,22 @@ begin
         insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d, '{}'::jsonb), 1);
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
-    if s.rev <> p_rev and not p_force then
+    if force and strict and p.force_used then force := false; end if; -- 「用這台裝置的進度覆蓋雲端」每個帳號只能用一次，之後照一般存檔檢查
+    if s.rev <> p_rev and not force then
         return jsonb_build_object('ok', false, 'conflict', true, 'rev', s.rev, 'data', s.data);
     end if;
     d := public._enh_clamp(d, s.data); -- 強化等級只能由 enhance_item 提高
-    if p_force then
+    if strict and not force then
+        g := public._save_guard(d, s.data);
+        if (g ->> 'fixed')::boolean then
+            d := g -> 'd';
+            insert into public.audit_log (actor, action, target, detail) values (uid, 'save_fix', uid, jsonb_build_object('rev', s.rev, 'reset', coalesce((g ->> 'reset')::boolean, false)));
+            update public.saves set data = d, rev = s.rev + 1, updated_at = now() where user_id = uid;
+            return jsonb_build_object('ok', true, 'rev', s.rev + 1, 'fixed', true, 'data', d);
+        end if;
+    end if;
+    if force then
+        update public.profiles set force_used = true where id = uid;
         perform public._backup_save(uid, 'overwrite');
     elsif not exists (select 1 from public.save_backups where user_id = uid and created_at > now() - interval '20 hours') then
         perform public._backup_save(uid, 'daily');
@@ -524,6 +540,482 @@ revoke execute on function public.is_gm(), public._backup_save(uuid, text), publ
 grant execute on function public.is_gm(), public.account_bootstrap(), public.save_put(jsonb, integer, boolean),
     public.claim_name(text), public.rename_with_item(text, integer), public.gm_rename(uuid, text),
     public.gm_list_players(text, integer, integer), public.gm_set_role(uuid, text), public.gm_set_banned(uuid, boolean) to authenticated;
+
+-- ───────────────────────── 副本掉落・討伐獎勵・結算 ─────────────────────────
+-- 帳號玩家的裝備掉落、強化石、討伐寶箱（轉盤）與金幣結算都由伺服器決定：
+--   run_start   出征時開一筆 run（記下副本、難度與開始時間）
+--   run_drop    擊殺菁英／王時由伺服器照掉落表擲骰，結果記在 run 裡（用戶端只負責演出）。
+--               伺服器用經過的時間擋灌水：菁英數量上限隨時間增加、王與終局王要過了出場時間才算。
+--   run_settle  結算：金幣（用戶端回報這場撿到的數量，伺服器以「時間 × 難度」的上限裁切）＋通關／首通獎勵＋
+--               run 裡記的戰利品，一次寫進雲端存檔。背包放不下的進暫存箱（box），再放不下折成金幣。
+--   run_claim   補領：上一場沒結算就離開（例如王倒下後直接關掉網頁），進城時把 run 裡的戰利品發下去。
+-- save_put 另外加上 _save_guard：嚴格模式的帳號，存檔裡的裝備／強化石不能比雲端多、金幣與有價道具的總值不能憑空增加，
+--   所以改用戶端或改存檔都變不出裝備與金幣。嚴格模式的對象由 game_config 的 loot_strict 決定：
+--   "tester" = 只有測試玩家與 GM（測試期間，一般玩家仍用舊的用戶端結算）；正式公開時改成 "all"。
+-- 擋不住的：改過的用戶端「打得比較輕鬆」（無敵、秒殺）——戰鬥本身仍在用戶端執行。
+-- 掉落表在 src/loot.js，改完執行 node tools/gen-loot-sql.mjs 產生 supabase/loot.sql，貼到 SQL Editor 執行即可更新。
+create table if not exists public.game_config (
+    k          text primary key,
+    v          jsonb not null,
+    updated_at timestamptz not null default now()
+);
+alter table public.game_config enable row level security;
+revoke all on public.game_config from anon, authenticated;
+insert into public.game_config (k, v) values ('loot_strict', '"tester"'::jsonb) on conflict (k) do nothing;
+
+alter table public.profiles add column if not exists force_used boolean not null default false; -- 已經用過一次「用這台裝置的進度覆蓋雲端」
+
+create table if not exists public.runs (
+    id         uuid primary key default gen_random_uuid(),
+    user_id    uuid not null references auth.users (id) on delete cascade,
+    dungeon    text not null,
+    diff       smallint not null,
+    cls        text,
+    started_at timestamptz not null default now(),
+    elites     integer not null default 0,
+    kings      integer not null default 0,
+    lords      integer not null default 0,
+    loot       jsonb not null default '[]'::jsonb,  -- [[道具, 數量, 是否轉盤獎勵], …]
+    stones     integer not null default 0,
+    wheel      smallint,                            -- 討伐寶箱停在第幾格
+    settled_at timestamptz
+);
+create index if not exists runs_user on public.runs (user_id, settled_at, started_at);
+alter table public.runs enable row level security;
+revoke all on public.runs from anon, authenticated;
+
+-- 首次通關獎勵：每個帳號每個副本・難度只發一次
+create table if not exists public.run_firsts (
+    user_id uuid not null references auth.users (id) on delete cascade,
+    dungeon text not null,
+    diff    smallint not null,
+    at      timestamptz not null default now(),
+    primary key (user_id, dungeon, diff)
+);
+alter table public.run_firsts enable row level security;
+revoke all on public.run_firsts from anon, authenticated;
+
+create or replace function public._cfg() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select v from public.game_config where k = 'loot'
+$$;
+
+-- 陣列第 i 個數值（超過長度取最後一個）
+create or replace function public._at(p_arr jsonb, p_i integer) returns numeric
+language sql immutable set search_path = '' as $$
+    select (p_arr ->> least(greatest(p_i, 0), jsonb_array_length(p_arr) - 1))::numeric
+$$;
+
+-- 存檔裡所有的道具實體（背包＋身上＋暫存箱）
+create or replace function public._inv(p_d jsonb) returns setof jsonb
+language sql immutable set search_path = '' as $$
+    select a.x from jsonb_array_elements(case when jsonb_typeof(p_d -> 'bag') = 'array' then p_d -> 'bag' else '[]'::jsonb end) a(x) where jsonb_typeof(a.x) = 'object' and a.x ? 'k'
+    union all
+    select b.x from jsonb_each(case when jsonb_typeof(p_d -> 'eq') = 'object' then p_d -> 'eq' else '{}'::jsonb end) b(kk, x) where jsonb_typeof(b.x) = 'object' and b.x ? 'k'
+    union all
+    select e.x from jsonb_array_elements(case when jsonb_typeof(p_d -> 'box') = 'array' then p_d -> 'box' else '[]'::jsonb end) e(x) where jsonb_typeof(e.x) = 'object' and e.x ? 'k'
+$$;
+
+-- 王國強化（舊系統）買過的總金額：第 n 級 40×n，每項最多 5 級
+create or replace function public._meta_refund(p_meta jsonb) returns numeric
+language sql immutable set search_path = '' as $$
+    select coalesce(sum(20 * l * (l + 1)), 0) from (
+        select least(greatest(case when jsonb_typeof(m.v) = 'number' then floor((m.v #>> '{}')::numeric) else 0 end, 0), 5) as l
+        from jsonb_each(case when jsonb_typeof(p_meta) = 'object' then p_meta else '{}'::jsonb end) m(k, v)
+    ) q
+$$;
+
+-- 依權重抽一個：p_pool = [[道具, 權重, …], …]（p_w = 權重在第幾個），權重再乘上該道具品質的倍率 p_qm[品質]。回傳抽中的索引（從 0 起算）
+create or replace function public._loot_pick(p_pool jsonb, p_w integer, p_qm jsonb, p_items jsonb) returns integer
+language plpgsql volatile set search_path = '' as $$
+declare
+    tot numeric := 0;
+    r   numeric;
+    e   jsonb;
+    i   bigint;
+    w   numeric;
+begin
+    for e in select t.x from jsonb_array_elements(p_pool) with ordinality t(x, i) order by t.i loop
+        tot := tot + (e ->> p_w)::numeric * coalesce((p_qm ->> coalesce((p_items -> (e ->> 0) ->> 'q')::integer, 0))::numeric, 1);
+    end loop;
+    r := random() * tot;
+    for e, i in select t.x, t.i from jsonb_array_elements(p_pool) with ordinality t(x, i) order by t.i loop
+        w := (e ->> p_w)::numeric * coalesce((p_qm ->> coalesce((p_items -> (e ->> 0) ->> 'q')::integer, 0))::numeric, 1);
+        r := r - w;
+        if r < 0 then return (i - 1)::integer; end if;
+    end loop;
+    return jsonb_array_length(p_pool) - 1;
+end $$;
+
+-- 把 p_n 個 p_k 放進存檔：先補滿堆疊、再放背包空格、放不下進暫存箱（box）、再放不下折成金幣。回傳 { d, boxed, sold }
+create or replace function public._bag_add(p_d jsonb, p_k text, p_n integer, p_cfg jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+    d     jsonb := p_d;
+    n     integer := greatest(coalesce(p_n, 0), 0);
+    stack integer := (p_cfg -> 'stack' ->> p_k)::integer;
+    bag_n integer := coalesce((p_cfg ->> 'bag')::integer, 48);
+    box_n integer := coalesce((p_cfg ->> 'box')::integer, 60);
+    u     integer := case when jsonb_typeof(d -> 'uid') = 'number' then floor((d ->> 'uid')::numeric)::integer else 0 end;
+    bag   jsonb := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
+    box   jsonb := case when jsonb_typeof(d -> 'box') = 'array' then d -> 'box' else '[]'::jsonb end;
+    v     jsonb;
+    i     integer;
+    have  integer;
+    a     integer;
+    boxed integer := 0;
+    sold  numeric := 0;
+    each  numeric := coalesce((p_cfg -> 'items' -> p_k ->> 'sell')::numeric, 0) + coalesce((p_cfg -> 'val' ->> p_k)::numeric, 0);
+begin
+    while jsonb_array_length(bag) < bag_n loop bag := bag || 'null'::jsonb; end loop;
+    if stack is not null then
+        for i in 0 .. jsonb_array_length(bag) - 1 loop
+            exit when n <= 0;
+            v := bag -> i;
+            continue when jsonb_typeof(v) <> 'object' or v ->> 'k' <> p_k;
+            have := case when jsonb_typeof(v -> 'n') = 'number' then (v ->> 'n')::integer else 1 end;
+            continue when have >= stack;
+            a := least(n, stack - have); n := n - a;
+            bag := jsonb_set(bag, array[i::text], v || jsonb_build_object('n', have + a));
+        end loop;
+    end if;
+    while n > 0 loop
+        select min(t.i - 1)::integer into i from jsonb_array_elements(bag) with ordinality t(x, i) where jsonb_typeof(t.x) = 'null';
+        exit when i is null;
+        u := u + 1; a := case when stack is null then 1 else least(n, stack) end; n := n - a;
+        bag := jsonb_set(bag, array[i::text], case when stack is null then jsonb_build_object('u', u, 'k', p_k) else jsonb_build_object('u', u, 'k', p_k, 'n', a) end);
+    end loop;
+    while n > 0 and jsonb_array_length(box) < box_n loop
+        u := u + 1; a := case when stack is null then 1 else least(n, stack) end; n := n - a; boxed := boxed + 1;
+        box := box || jsonb_build_array(case when stack is null then jsonb_build_object('u', u, 'k', p_k) else jsonb_build_object('u', u, 'k', p_k, 'n', a) end);
+    end loop;
+    if n > 0 then sold := each * n; end if;
+    d := d || jsonb_build_object('bag', bag, 'box', box, 'uid', u);
+    return jsonb_build_object('d', d, 'boxed', boxed, 'sold', sold);
+end $$;
+
+create or replace function public.run_start(p_dungeon text, p_diff integer, p_cls text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    c   jsonb := public._cfg();
+    dg  jsonb;
+    rid uuid;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    dg := c -> 'dg' -> p_dungeon;
+    if dg is null or p_diff is null or p_diff < 0 or p_diff >= jsonb_array_length(dg -> 'qi') then return jsonb_build_object('ok', false, 'reason', 'dungeon'); end if;
+    delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
+    insert into public.runs (user_id, dungeon, diff, cls) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12)) returning id into rid;
+    return jsonb_build_object('ok', true, 'run', rid);
+end $$;
+
+-- 內部：替某一場擲一次掉落並記錄。p_src = 怪物種類（菁英）／king／lord。
+create or replace function public._run_drop(p_uid uuid, p_run uuid, p_src text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    r     public.runs;
+    c     jsonb := public._cfg();
+    dg    jsonb;
+    qm    jsonb;
+    its   jsonb;
+    pool  jsonb;
+    b     jsonb;
+    el    numeric;
+    g     numeric;
+    res   jsonb := '[]'::jsonb;
+    add   jsonb := '[]'::jsonb;
+    k     text;
+    st    integer := 0;
+    wh    integer;
+    i     integer;
+begin
+    select * into r from public.runs where id = p_run and user_id = p_uid and settled_at is null for update;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    dg := c -> 'dg' -> r.dungeon; its := c -> 'items';
+    qm := c -> 'qm' -> (public._at(dg -> 'qi', r.diff))::integer;
+    g := public._at(dg -> 'gear', r.diff);
+    el := extract(epoch from now() - r.started_at);
+    if p_src = 'lord' then
+        if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel); end if; -- 同一場只擲一次
+        if el < 590 then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
+        b := dg -> 'lord';
+    elsif p_src = 'king' then
+        if r.kings >= 2 then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+        if el < 290 then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
+        b := dg -> 'king';
+    else
+        pool := dg -> 'mobs' -> p_src;
+        if pool is null then return jsonb_build_object('ok', false, 'reason', 'src'); end if;
+        if el < 60 or r.elites >= 4 + el * public._at(dg -> 'er', r.diff) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+    end if;
+    if b is not null then
+        pool := b -> 'pool';
+        for i in 1 .. (b ->> 'n')::integer loop res := res || to_jsonb(pool -> public._loot_pick(pool, 1, qm, its) ->> 0); end loop;
+        if random() < least(1, (b ->> 'x')::numeric * g) then res := res || to_jsonb(pool -> public._loot_pick(pool, 1, qm, its) ->> 0); end if;
+        st := public._at(dg -> 'sb', r.diff)::integer;
+    else
+        if random() < (dg ->> 'ep')::numeric * g then res := res || to_jsonb(pool -> public._loot_pick(pool, 1, qm, its) ->> 0); end if;
+        if random() < public._at(dg -> 'se', r.diff) then st := 1; end if;
+    end if;
+    for k in select jsonb_array_elements_text(res) loop add := add || jsonb_build_array(jsonb_build_array(k, 1, 0)); end loop;
+    if p_src = 'lord' then
+        wh := public._loot_pick(dg -> 'wheel', 2, qm, its);
+        add := add || jsonb_build_array(jsonb_build_array(dg -> 'wheel' -> wh ->> 0, (dg -> 'wheel' -> wh ->> 1)::integer, 1));
+    end if;
+    update public.runs set loot = loot || add, stones = stones + st, wheel = coalesce(wh, wheel),
+        elites = elites + case when b is null then 1 else 0 end,
+        kings = kings + case when p_src = 'king' then 1 else 0 end,
+        lords = lords + case when p_src = 'lord' then 1 else 0 end
+        where id = p_run;
+    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh);
+end $$;
+
+create or replace function public.run_drop(p_run uuid, p_src text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare uid uuid := auth.uid();
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    return public._run_drop(uid, p_run, coalesce(p_src, ''));
+end $$;
+
+-- 內部：把一場的獎勵寫進存檔 p_d 並把這場標成已結算。回傳 { d, sum }
+create or replace function public._run_finish(p_run uuid, p_d jsonb, p_gold integer, p_t integer, p_won boolean, p_first boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    r     public.runs;
+    c     jsonb := public._cfg();
+    dg    jsonb;
+    d     jsonb := p_d;
+    el    numeric;
+    tt    numeric;
+    cap   numeric;
+    g     numeric;
+    clr   numeric := 0;
+    fst   numeric := 0;
+    st    integer;
+    won   boolean;
+    isnew integer := 0;
+    res   jsonb;
+    e     jsonb;
+    boxed integer := 0;
+    sold  numeric := 0;
+    gold  numeric;
+begin
+    select * into r from public.runs where id = p_run for update;
+    dg := c -> 'dg' -> r.dungeon;
+    el := extract(epoch from now() - r.started_at);
+    tt := least(greatest(coalesce(p_t, 0), 0), 7200, el + 15);              -- 戰鬥時間不會比實際經過的時間長
+    cap := floor(public._at(dg -> 'coin', r.diff) * (100 + 2.0 * tt));      -- 這段時間最多撿得到的金幣
+    g := least(greatest(coalesce(p_gold, 0), 0), cap);
+    won := coalesce(p_won, false) and r.lords >= 1;
+    st := r.stones;
+    if won then
+        clr := public._at(dg -> 'clear', r.diff);
+        insert into public.run_firsts (user_id, dungeon, diff) values (r.user_id, r.dungeon, r.diff) on conflict do nothing;
+        get diagnostics isnew = row_count;
+        if isnew = 1 and coalesce(p_first, false) then fst := public._at(dg -> 'first', r.diff); st := st + (dg ->> 'sf')::integer; end if;
+        st := st + public._at(dg -> 'sc', r.diff)::integer;
+    end if;
+    for e in select t2.x from jsonb_array_elements(r.loot) with ordinality t2(x, i) order by t2.i loop
+        res := public._bag_add(d, e ->> 0, (e ->> 1)::integer, c);
+        d := res -> 'd'; boxed := boxed + (res ->> 'boxed')::integer; sold := sold + (res ->> 'sold')::numeric;
+    end loop;
+    if st > 0 then
+        res := public._bag_add(d, 'stone', st, c);
+        d := res -> 'd'; boxed := boxed + (res ->> 'boxed')::integer;
+    end if;
+    gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
+    d := d || jsonb_build_object('gold', gold + g + clr + fst + sold);
+    if jsonb_array_length(r.loot) > 0 or st > 0 then d := d || jsonb_build_object('bagNew', true); end if;
+    update public.runs set settled_at = now() where id = p_run;
+    if coalesce(p_gold, 0) > cap or exists (select 1 from jsonb_array_elements(r.loot) x(v) where coalesce((c -> 'items' -> (x.v ->> 0) ->> 'q')::integer, 0) >= 4) then
+        insert into public.audit_log (actor, action, target, detail) values (r.user_id, 'run_settle', r.user_id,
+            jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 't', tt, 'el', round(el), 'gold', p_gold, 'cap', cap, 'won', won, 'loot', r.loot));
+    end if;
+    return jsonb_build_object('d', d, 'sum', jsonb_build_object('gold', g, 'clear', clr, 'first', fst, 'stones', st, 'items', r.loot, 'boxed', boxed, 'sold', sold,
+        'cut', coalesce(p_gold, 0) > cap, 'won', won));
+end $$;
+
+-- 結算。p_rev 必須是用戶端目前的存檔版本（先把待上傳的進度送出再呼叫）。
+-- 回傳 { ok: true, rev, data, sum } 或 { ok: false, reason: banned | stale | norun | done }
+create or replace function public.run_settle(p_run uuid, p_rev integer, p_t integer, p_gold integer, p_kills integer, p_won boolean, p_hp50 boolean, p_king boolean, p_first boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    r   public.runs;
+    d   jsonb;
+    rv  integer;
+    res jsonb;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found then raise exception 'no profile' using errcode = '28000'; end if;
+    if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    select * into r from public.runs where id = p_run and user_id = uid for update;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    if r.settled_at is not null then return jsonb_build_object('ok', false, 'reason', 'done'); end if;
+    -- 通關了但終局王的掉落沒送到伺服器（當下斷線）：時間夠就在這裡補擲，討伐寶箱不會因此消失
+    if coalesce(p_won, false) and r.lords = 0 then perform public._run_drop(uid, p_run, 'lord'); end if;
+    res := public._run_finish(p_run, d, p_gold, p_t, p_won, p_first);
+    update public.saves set data = res -> 'd', rev = rv + 1, updated_at = now() where user_id = uid;
+    return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', res -> 'd', 'sum', res -> 'sum');
+end $$;
+
+-- 補領：把還沒結算的 run 裡記的戰利品發下去（不含金幣；終局王已經倒下的場次照發通關獎勵）。回傳 { ok, n, rev, data }
+create or replace function public.run_claim(p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    d   jsonb;
+    rv  integer;
+    r   public.runs;
+    res jsonb;
+    n   integer := 0;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    for r in select * from public.runs where user_id = uid and settled_at is null order by started_at loop
+        if jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 then
+            update public.runs set settled_at = now() where id = r.id;
+        else
+            res := public._run_finish(r.id, d, 0, 0, r.lords >= 1, true);
+            d := res -> 'd'; n := n + 1;
+        end if;
+    end loop;
+    if n = 0 then return jsonb_build_object('ok', true, 'n', 0); end if;
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    return jsonb_build_object('ok', true, 'n', n, 'rev', rv + 1, 'data', d);
+end $$;
+
+-- 測試補給（測試玩家／GM）：試煉之劍、試煉護手、強化石 ×300、◉ 50000
+create or replace function public.tester_supply(p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    c   jsonb := public._cfg();
+    d   jsonb;
+    rv  integer;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned or p.role not in ('tester', 'gm') then return jsonb_build_object('ok', false, 'reason', 'role'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    d := public._bag_add(d, 't_blade', 1, c) -> 'd';
+    d := public._bag_add(d, 't_guard', 1, c) -> 'd';
+    d := public._bag_add(d, 'stone', 300, c) -> 'd';
+    d := d || jsonb_build_object('gold', coalesce((d ->> 'gold')::numeric, 0) + 50000, 'bagNew', true);
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'tester_supply', uid, null);
+    return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', d);
+end $$;
+
+-- 存檔檢查：新存檔 p_new 和雲端的 p_old 比對，回傳 { d: 修正後的存檔, fixed: 有沒有改到 }
+--   1. 受管制的道具（裝備、強化石等：不是初心者裝備、也不是有標價的消耗品）數量不能比雲端多——多出來的拿掉。
+--   2. 金幣＋有價道具（金幣袋、更名卷軸、藥水、補給箱）＋裝備賣價的總值不能增加——多出來的從金幣扣；
+--      允許的增加只有：第一次領初心者補給箱、王國強化退費。扣到金幣不夠就整份退回雲端的版本。
+create or replace function public._save_guard(p_new jsonb, p_old jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    c      jsonb := public._cfg();
+    its    jsonb;
+    val    jsonb;
+    d      jsonb := p_new;
+    rem    jsonb := '{}'::jsonb;   -- 受管制道具還能放幾個（= 雲端的數量）
+    fixed  boolean := false;
+    v      jsonb;
+    k      text;
+    key    text;
+    i      integer;
+    n      integer;
+    have   integer;
+    box    jsonb := '[]'::jsonb;
+    v_old  numeric;
+    v_new  numeric;
+    allow  numeric := 0;
+    gold   numeric;
+    ex     numeric;
+begin
+    if c is null or jsonb_typeof(d) <> 'object' then return jsonb_build_object('d', d, 'fixed', false); end if;
+    its := c -> 'items'; val := c -> 'val';
+    for v in select t.x from public._inv(p_old) t(x) loop
+        k := v ->> 'k';
+        rem := rem || jsonb_build_object(k, coalesce((rem ->> k)::integer, 0) + greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1));
+    end loop;
+    if jsonb_typeof(d -> 'bag') = 'array' then
+        for i in 0 .. jsonb_array_length(d -> 'bag') - 1 loop
+            v := d -> 'bag' -> i;
+            continue when jsonb_typeof(v) <> 'object';
+            k := coalesce(v ->> 'k', '');
+            continue when (k like 'nb\_%' and k <> 'nb_box') or val ? k;
+            n := greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1);
+            have := coalesce((rem ->> k)::integer, 0);
+            if have >= n then rem := rem || jsonb_build_object(k, have - n);
+            elsif have > 0 then rem := rem || jsonb_build_object(k, 0); d := jsonb_set(d, array['bag', i::text, 'n'], to_jsonb(have)); fixed := true;
+            else d := jsonb_set(d, array['bag', i::text], 'null'::jsonb); fixed := true; end if;
+        end loop;
+    end if;
+    if jsonb_typeof(d -> 'eq') = 'object' then
+        for key, v in select t.kk, t.x from jsonb_each(d -> 'eq') t(kk, x) loop
+            continue when jsonb_typeof(v) <> 'object';
+            k := coalesce(v ->> 'k', '');
+            continue when (k like 'nb\_%' and k <> 'nb_box') or val ? k;
+            have := coalesce((rem ->> k)::integer, 0);
+            if have >= 1 then rem := rem || jsonb_build_object(k, have - 1);
+            else d := jsonb_set(d, array['eq', key], 'null'::jsonb); fixed := true; end if;
+        end loop;
+    end if;
+    if jsonb_typeof(d -> 'box') = 'array' then
+        for v in select t.x from jsonb_array_elements(d -> 'box') with ordinality t(x, i) order by t.i loop
+            if jsonb_typeof(v) <> 'object' then fixed := true; continue; end if;
+            k := coalesce(v ->> 'k', '');
+            if (k like 'nb\_%' and k <> 'nb_box') or val ? k then box := box || jsonb_build_array(v); continue; end if;
+            n := greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1);
+            have := coalesce((rem ->> k)::integer, 0);
+            if have >= n then rem := rem || jsonb_build_object(k, have - n); box := box || jsonb_build_array(v);
+            elsif have > 0 then rem := rem || jsonb_build_object(k, 0); box := box || jsonb_build_array(v || jsonb_build_object('n', have)); fixed := true;
+            else fixed := true; end if;
+        end loop;
+        d := jsonb_set(d, '{box}', box);
+    end if;
+    -- 總值
+    select coalesce(sum((coalesce((val ->> (t.x ->> 'k'))::numeric, 0) + coalesce((its -> (t.x ->> 'k') ->> 'sell')::numeric, 0))
+        * greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric) else 1 end, 1)), 0) into v_old from public._inv(p_old) t(x);
+    select coalesce(sum((coalesce((val ->> (t.x ->> 'k'))::numeric, 0) + coalesce((its -> (t.x ->> 'k') ->> 'sell')::numeric, 0))
+        * greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric) else 1 end, 1)), 0) into v_new from public._inv(d) t(x);
+    v_old := v_old + case when jsonb_typeof(p_old -> 'gold') = 'number' then (p_old ->> 'gold')::numeric else 0 end;
+    gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
+    v_new := v_new + gold;
+    if coalesce(p_old -> 'gift' ->> 'novice', '') in ('', '0', 'false', 'null') and coalesce(d -> 'gift' ->> 'novice', '') not in ('', '0', 'false', 'null') then
+        allow := allow + coalesce((val ->> 'nb_box')::numeric, 0);
+    end if;
+    allow := allow + greatest(0, public._meta_refund(p_old -> 'meta') - public._meta_refund(d -> 'meta'));
+    ex := v_new - v_old - allow;
+    if ex > 0 then
+        fixed := true;
+        if gold >= ex then d := jsonb_set(d, '{gold}', to_jsonb(gold - ex));
+        else return jsonb_build_object('d', p_old, 'fixed', true, 'reset', true); end if;
+    end if;
+    return jsonb_build_object('d', d, 'fixed', fixed);
+end $$;
+
+revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._bag_add(jsonb, text, integer, jsonb),
+    public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._meta_refund(jsonb),
+    public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
+    public.run_claim(integer), public.tester_supply(integer) from public, anon, authenticated;
+grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
+    public.run_claim(integer), public.tester_supply(integer) to authenticated;
 
 -- ───────────────────────── 第一位 GM ─────────────────────────
 -- 第一位 GM 沒有人可以替他授權，要在 SQL Editor 手動執行一次：

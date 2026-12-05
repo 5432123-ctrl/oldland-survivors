@@ -95,6 +95,22 @@ Google 登入＋雲端存檔，後台是 **OLDLAND Survivors 專用的 Supabase 
 
 安全性的界線：遊戲邏輯在用戶端執行，伺服器擋得住「改別人的資料、改自己的權限、塞爆資料庫」，擋不住「改自己的金幣」（和訪客模式改 localStorage 一樣）。之後要做有獎勵的排行榜或交易，再把結算搬到伺服器端（Edge Function）。
 
+## 裝備掉落與副本獎勵（測試中）
+
+`GEAR_PUBLIC = false`（`src/game.js`）：目前只有測試玩家／GM 與測試模式的瀏覽器看得到；一般玩家仍是舊的寶箱與結算。
+
+- **資料都在 `src/loot.js`**（`window.OL_LOOT`）：`GEAR` 53 件裝備（`g_*` 哥布林之夜、`c_*` 亡骨墓穴）、`MISC` 道具、`CFG` 掉落表。裝備 = 固定的基礎能力 `st`（隨強化成長）＋固定的附加能力 `ex`（不受強化影響）＋金／紅裝的特殊能力 `fx`（實作在 `game.js` 的 `GFX` 與 `gearProc`／`gearKill`／`gearHurt` 等）。沒有隨機詞條、沒有套裝。
+- **品質**：綠、藍、紫、紅、金（`q` 1–5）。低品質裝備的基礎值較低，但高強化後仍追得上高一階的白板；真正的差別在附加能力與特殊能力。
+- **掉落**：菁英依怪物種類有各自的掉落池（機率 `ep × gear[難度]`），王必掉、最終王必掉並另給討伐寶箱。難度用 `qi` 指到 `qm` 的品質權重列，難度越高高品質權重越高。
+- **戰地寶箱**（`BUFFS`、`openChest`）：用這一場撿到的金幣開，價格 `(15 + 10n + 2n²) × 難度金幣倍率`，三選一的戰地祝福只在這一場有效；可以放棄不開。
+- **討伐寶箱**（`openWheel`／`whGo`）：外圈 20 格跑燈，結果在擊殺當下就決定並記錄（帳號由伺服器擲骰），動畫只是演出；沒開就結算會自動播放或直接入帳。
+- **結算**：打倒最終王 60 秒後自動結算（`endTick`／`endRun`）。背包滿了進暫存箱 `save.box`，再滿折成金幣。
+- **伺服器（帳號玩家）**：`run_start` → `run_drop`（菁英／王／最終王，伺服器照 `game_config.loot` 擲骰並記在 `runs`）→ `run_settle`（金幣以時間與難度上限裁切、通關／首通獎勵、戰利品一次寫進存檔）；沒結算就離開，下次進城由 `run_claim` 補發。`save_put` 的 `_save_guard`（嚴格模式）不允許用戶端的存檔比雲端多出裝備、強化石或金幣總值。嚴格模式的對象看 `game_config.loot_strict`：`"tester"`（預設，只有測試玩家與 GM）／`"all"`（正式公開時）。
+- **伺服器還沒更新時**：用戶端收到「找不到函式」會自動改成本機結算（`LOOT_LOCAL`），訪客模式也是本機擲骰。
+- **改掉落表或新增裝備**：改 `src/loot.js` → `node tools/gen-loot-sql.mjs`（產生 `supabase/loot.sql`）→ 在 SQL Editor 執行 `supabase/loot.sql`。第一次部署要先執行 `supabase/schema.sql` 再執行 `supabase/loot.sql`。
+- **測試**：`npm install` 後 `node tools/test-loot.mjs`，在 PGlite（WebAssembly 版 PostgreSQL）裡跑正式的 `schema.sql`＋`loot.sql` 驗證掉落、結算、補領與存檔檢查。`node tools/pg-mock.mjs` 是同一套資料庫加上假的登入端點，可以讓瀏覽器連本機測整個帳號流程（用法在檔案開頭）。
+- **擋不住的**：戰鬥在用戶端執行，改過的用戶端可以「打得比較輕鬆」，但變不出裝備、強化石與金幣；伺服器只認實際經過的時間（王 5 分鐘、最終王 10 分鐘之後才算，菁英回報數量有上限）。第一次登入把訪客進度帶進帳號、以及「用這台裝置覆蓋雲端」（每個帳號一次）仍然信任用戶端的內容。
+
 ## 結構
 
 - `index.html`、`src/style.css`：畫面與 UI

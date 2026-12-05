@@ -1,0 +1,102 @@
+// 本機測試後台（真的 SQL）：用 PGlite（WebAssembly 版 PostgreSQL）在記憶體裡執行 supabase/schema.sql 與 supabase/loot.sql，
+// 再模擬 src/account.js 會用到的 Supabase 端點（Auth + RPC）。和 mock-supabase.mjs 的差別是這裡跑的是正式的資料庫函式，
+// 所以掉落、結算、存檔檢查、強化的行為和線上一致。資料不落地，重開就清空。
+//   npm install            （第一次，安裝 @electric-sql/pglite）
+//   node tools/pg-mock.mjs [port=54321]
+//   然後把 src/config.js 暫時改成 supabaseUrl: 'http://localhost:54321', supabaseKey: 'mock'（不要提交）
+// 「Google 登入」會直接以環境變數 MOCK_EMAIL 的信箱登入（預設 tester@example.com）。
+// 設定角色：/__role?email=tester@example.com&role=tester　執行 SQL（測試用）：POST /__sql { "q": "…" }　看資料：/__state
+import http from 'node:http'
+import fs from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+
+const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
+export async function boot() {
+    const db = new PGlite()
+    await db.exec(`
+        create role anon nologin; create role authenticated nologin; create role service_role nologin;
+        create schema auth;
+        create table auth.users (id uuid primary key default gen_random_uuid(), email text);
+        create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
+        grant usage on schema auth, public to anon, authenticated;
+        grant execute on function auth.uid() to anon, authenticated;
+    `)
+    await db.exec(read('../supabase/schema.sql'))
+    await db.exec(read('../supabase/loot.sql'))
+    const procs = new Map() // 函式名稱 → 是否回傳多筆
+    for (const r of (await db.query(`select proname, proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows) procs.set(r.proname, r.proretset)
+    // 以某個使用者的身分呼叫 RPC（uid = null 表示未登入）。回傳 { status, body }
+    async function rpc(uid, fn, args = {}) {
+        if (!/^[a-z_0-9]+$/.test(fn) || !procs.has(fn) || fn[0] === '_') return { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.' + fn } }
+        const keys = Object.keys(args).filter((k) => /^[a-z_0-9]+$/.test(k)), call = `public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`
+        const sql = procs.get(fn) ? `select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as r from ${call} t` : `select to_jsonb(${call}) as r`
+        try {
+            const out = await db.transaction(async (tx) => {
+                await tx.query(`select set_config('request.jwt.sub', $1, true)`, [uid || ''])
+                await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`)
+                return (await tx.query(sql, keys.map((k) => args[k]))).rows[0].r
+            })
+            return { status: 200, body: out }
+        } catch (e) {
+            const code = e.code || ''
+            if (code === '42883') return { status: 404, body: { code: 'PGRST202', message: e.message } }
+            return { status: code === '42501' ? 403 : code === '28000' ? 401 : 400, body: { code, message: e.message } }
+        }
+    }
+    const user = async (email) => {
+        const r = await db.query(`select id from auth.users where email = $1`, [email]); if (r.rows[0]) return r.rows[0].id
+        return (await db.query(`insert into auth.users (email) values ($1) returning id`, [email])).rows[0].id
+    }
+    return { db, rpc, user }
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
+    const port = Number(process.argv[2] || 54321), TTL = Number(process.env.MOCK_TTL || 3600)
+    const { db, rpc, user } = await boot()
+    const codes = new Map(), tokens = new Map(), refreshes = new Map(), emails = new Map()
+    const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
+    const issue = (uid) => { const a = rid(), r = rid(); tokens.set(a, { uid, exp: Date.now() + TTL * 1000 }); refreshes.set(r, uid); return { access_token: a, refresh_token: r, expires_in: TTL, expires_at: Math.floor(Date.now() / 1000) + TTL, user: { id: uid, email: emails.get(uid), user_metadata: { name: 'x' } } } }
+    let chain = Promise.resolve() // PGlite 一次只能跑一個交易
+    const serial = (f) => (chain = chain.then(f, f))
+    http.createServer(async (req, res) => {
+        const u = new URL(req.url, 'http://x'), send = (code, body, extra) => { res.writeHead(code, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Content-Type': 'application/json', ...extra }); res.end(body === undefined ? '' : JSON.stringify(body)) }
+        if (req.method === 'OPTIONS') return send(204)
+        let raw = ''; for await (const c of req) raw += c
+        let body = {}; try { body = raw ? JSON.parse(raw) : {} } catch (_) { }
+        const p = u.pathname
+        try {
+            if (p === '/auth/v1/authorize') {
+                const back = new URL(u.searchParams.get('redirect_to')), email = process.env.MOCK_EMAIL || 'tester@example.com'
+                const uid = await serial(() => user(email)); emails.set(uid, email)
+                const code = rid(); codes.set(code, uid); back.search = ''; back.searchParams.set('code', code)
+                return send(302, undefined, { Location: back.toString() })
+            }
+            if (p === '/auth/v1/token') {
+                const g = u.searchParams.get('grant_type')
+                if (g === 'pkce') { const uid = codes.get(body.auth_code); codes.delete(body.auth_code); if (!uid || !body.code_verifier) return send(400, { error_description: 'invalid flow state' }); return send(200, issue(uid)) }
+                if (g === 'refresh_token') { const uid = refreshes.get(body.refresh_token); refreshes.delete(body.refresh_token); if (!uid) return send(400, { error_description: 'Invalid Refresh Token' }); return send(200, issue(uid)) }
+                return send(400, { error_description: 'unsupported grant' })
+            }
+            if (p === '/auth/v1/logout') return send(204)
+            if (p.startsWith('/rest/v1/rpc/')) {
+                const auth = req.headers.authorization || '', t = tokens.get(auth.replace('Bearer ', ''))
+                if (auth && auth !== 'Bearer mock' && (!t || t.exp < Date.now())) return send(401, { message: 'JWT expired' })
+                const r = await serial(() => rpc(t ? t.uid : null, p.slice(13), body))
+                return send(r.status, r.body)
+            }
+            if (p === '/__role') { // 等同在 SQL Editor 手動設定角色
+                const email = u.searchParams.get('email'), role = u.searchParams.get('role') || 'gm'
+                const uid = await serial(() => user(email)); emails.set(uid, email)
+                await serial(() => db.query(`insert into public.profiles (id, role) values ($1, $2) on conflict (id) do update set role = excluded.role`, [uid, role]))
+                return send(200, { ok: true, id: uid, role })
+            }
+            if (p === '/__sql') return send(200, (await serial(() => db.query(body.q || u.searchParams.get('q')))).rows)
+            if (p === '/__state') return send(200, await serial(async () => ({
+                users: (await db.query(`select * from auth.users`)).rows, profiles: (await db.query(`select * from public.profiles`)).rows,
+                saves: (await db.query(`select user_id, rev, data from public.saves`)).rows, runs: (await db.query(`select * from public.runs order by started_at`)).rows,
+                audit: (await db.query(`select * from public.audit_log order by 1 desc limit 50`)).rows
+            })))
+            send(404, { message: 'not found' })
+        } catch (e) { send(500, { message: String(e && e.message || e) }) }
+    }).listen(port, () => console.log('pg mock supabase: http://localhost:' + port))
+}
