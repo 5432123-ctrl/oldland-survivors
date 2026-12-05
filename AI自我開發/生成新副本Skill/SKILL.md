@@ -85,15 +85,17 @@ description: OLDLAND Survivors 新副本美術的自主生成經驗庫。使用�
 - `mode="pixminimax"`、`keep_first_frame=false`（才會剛好是指定格數），帶 `subject_description`（一句名詞片語）。`animation_name` 用英文小寫。
 - 格數必須是 4 的倍數。目前用過：idle 8、walk 8、attack 8、hurt 4、death 8。
 - 費用：96px 的 4 或 8 格每方向 1 generation；一隻怪 5 動作 × 8 方向 = 40。
-- 輸出畫布會擴大：96 → **124×124**（留動作空間）。
-- **帳號同時最多 10 個 job**：一次送 8 方向會佔 8 格。分批送，剩下的方向用同一個 `animation_group_id` + 同一個 `animation_name` 補進同一組。
-- 每方向約 1 分鐘。用 `wait_for_jobs` 等，不要自己輪詢。
-- 檢查（免費、不用下載）：`pixelart_workbench join character:<id>:<方向>:<動作> ... --as rows`。
+- 輸出畫布會擴大，而且**同一隻角色不同方向的大小可能不同**：96 的角色會出現 124 / 128 / 132 混用，192 的角色是 256。排 sheet 時一定要以畫布中心對齊（腳本已處理）。
+- **帳號同時最多 10 個 job**：一次送 8 方向會佔 8 格。做法是「等到有 N 格空出來就補 N 個方向」：把一個動作拆成幾次送，剩下的方向用同一個 `animation_group_id` + 同一個 `animation_name` 補進同一組。四隻怪 160 個 job 這樣排大約 40 分鐘。
+- 每方向約 1 分鐘（偶爾單一方向會拖到 2–7 分鐘）。用 `wait_for_jobs` 等，不要自己輪詢。
+- **每個動作描述結尾都加 `Keeps facing the same direction the whole time.`**——加了之後背面方向轉頭的情況大幅減少（160 組只剩 4 組，全是 attack / hurt）。
+- **重做單一方向**：同一組再送同一方向會被略過、不會覆蓋。要先 `delete_animation(character_id, animation_group_id, direction=...)` 刪掉那個方向，再用同一組 id 補送。重做時把朝向寫死在描述開頭，例如 `seen from behind with its back and cape to the camera: ... never turns around.` 或 `facing up and to the right, away from the viewer: ... never turns to face the viewer.`
+- 檢查（免費、不用下載）：`pixelart_workbench join character:<id>:<方向>:<動作> ... --as rows`。整張不能超過 1024px，132 格的幀一張最多 7×7，大的怪改用下載後的預覽圖檢查。
 - 整理：下載 ZIP 解壓後
   ```
-  python -I scripts/build_anim_sheets.py <解壓後的 state 資料夾> <輸出資料夾> <怪名>
+  python -I scripts/build_anim_sheets.py <解壓後的 state 資料夾> <輸出資料夾> <怪名> [--trim]
   ```
-  產生每個動作的 8 方向預覽，以及遊戲格式 sprite sheet（列 = 動作×8+方向）。
+  產生每個動作的 8 方向預覽，以及遊戲格式 sprite sheet（列 = 動作×8+方向）。大型怪加 `--trim`，格子會依實際用到的範圍對稱裁小、中心錨點不變（巫妖王 256 → 228，sheet 從 2048×10240 變 1824×9120，像素零損失）。遊戲現有最大的 sheet 是 goblin-king 1152×7680；太高的圖在部分裝置可能載不進來，接進遊戲時要留意。
 - 動作描述的有效寫法（換成這隻怪的武器和特徵）：
   - idle：`idle stance, subtle breathing sway, <特徵> bobbing slightly, <武器> held low, loops back to start`
   - walk：`walking forward in place with <步伐風格> steps, legs alternating, arms swinging slightly, seamless walk cycle loop`
@@ -128,7 +130,7 @@ description: OLDLAND Survivors 新副本美術的自主生成經驗庫。使用�
 | `seamless.py in out [band=64] [scale=2] [--preview]` | 讓地面四邊無縫，印出接縫檢查數據；`--preview` 另存 `_2x2.png` |
 | `contact_sheet.py out.png img1 img2 ...` | 物件總覽圖（自動排兩列、底部對齊） |
 | `contact_sheet.py --chars out.png <怪物資料夾> ...` | 每隻怪一列 × 8 方向 |
-| `build_anim_sheets.py <state資料夾> <輸出資料夾> <怪名>` | 動作預覽 + 遊戲格式 sprite sheet |
+| `build_anim_sheets.py <state資料夾> <輸出資料夾> <怪名> [--trim]` | 動作預覽 + 遊戲格式 sprite sheet；幀以畫布中心置中（混合尺寸可用）；`--trim` 對稱裁小格子；缺方向會印 MISSING |
 
 腳本可以改進或新增；改了就更新這張表和〈經驗紀錄〉。
 
@@ -141,5 +143,14 @@ description: OLDLAND Survivors 新副本美術的自主生成經驗庫。使用�
 - 怪物：V3 一次開 5 隻沒問題。巫妖王描述「一把權杖」，結果拿了兩把法杖 → 之後武器要寫 ONE。
 - 動作（只做了骷髏兵）：一次送兩組 8 方向被拒（10 job 上限），改成分批。north-east 的 hurt 中間那格頭轉向鏡頭，其餘 39 組正常。hurt 4 格的幅度偏小。
 - 花費：地面 50、物件約 10、怪物 18、骷髏兵動作 40。
-- 尚未完成：其餘 4 隻怪物的動作；接進遊戲。
 - 之後改為預設自主生成，使用者想參與時才會主動提出。
+
+### 2026-12-05 亡骨墓穴：補完其餘 4 隻怪物動作（第一次自主模式）
+- 範圍：食屍鬼、亡靈術士、墓穴守衛、亡骨巫妖王，各 5 動作 × 8 方向 = 160 組，PixMiniMax。
+- 動作描述依怪物定位調整：食屍鬼用爪擊、亡靈術士用法杖施法（綠色魔法爆發）、墓穴守衛用雙手錘砸地、巫妖王用權杖放魂火；死亡分別是撲倒、法袍塌成一堆、跪倒後前傾、散成骨頭與王袍。
+- 每個描述都加了 `Keeps facing the same direction the whole time.`：160 組裡只有 4 組轉身（亡靈術士 north-east 的 attack 與 hurt、墓穴守衛 north 與 north-west 的 attack）。用「刪掉單一方向 + 把朝向寫死在描述開頭」重做，north 與亡靈術士 hurt 完全修好；守衛 north-west attack 砸地時身體仍偏轉約 45°（看不到臉）、亡靈術士 north-east attack 最後一格頭骨稍微轉向鏡頭，判斷為可接受的小瑕疵。
+- 發現：同一隻角色不同方向的動作畫布大小不一（124 / 128 / 132），原本的 `build_anim_sheets.py` 用左上對齊會讓角色在不同方向跳位 → 改成以中心對齊，並加 `--trim`。用骷髏兵驗證：改版後輸出跟已提交的 sheet 逐像素相同。
+- 巫妖王（192）的動作畫布是 256，原始 sheet 2048×10240、5 MB 等級；`--trim` 後 1824×9120。接進遊戲前要評估要不要拆成多張或縮小 `s`。
+- `pixelart_workbench join` 單張上限 1024px，6 列 132 格就超過；大量檢查改用下載後的預覽圖，並把「背面三個方向」單獨裁出來放大看最有效率。
+- 花費：動作 160 + 重做 4 = 164 generations；全程約 50 分鐘，主要在排隊。
+- 尚未完成：接進遊戲（`SPR`、`IMG`、`DUNGEONS`）。
