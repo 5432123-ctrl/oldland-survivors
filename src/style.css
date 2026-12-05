@@ -233,7 +233,7 @@ button { touch-action: manipulation; }
   #hud.watch #hpbox { left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } }
 
 /* ---------- 道具背包／角色裝備視窗（素材包/UI：win、slot、buttons） ---------- */
-.ico { display: block; width: 32px; height: 32px; background: url(../assets/items/gear.png) 0 0 / 1500% 100% no-repeat; image-rendering: pixelated; pointer-events: none; }
+.ico { display: block; width: 32px; height: 32px; background: url(../assets/items/gear.png?v=2) 0 0 / 1600% 100% no-repeat; image-rendering: pixelated; pointer-events: none; }
 #townSide { position: absolute; z-index: 4; right: 8px; top: 50px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
 .icobtn { position: relative; width: 50px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: #ffe2a0; display: flex; flex-direction: column; align-items: center; gap: 1px; transition: transform .1s, filter .1s; }
 .icobtn img { width: 48px; height: 48px; image-rendering: pixelated; filter: drop-shadow(0 2px 3px #000a); }
@@ -357,3 +357,7 @@ button { touch-action: manipulation; }
   .lgSpin { width: 34px; height: 34px; border-width: 4px; }
   #lgWho { font-size: 14px; } #lgWho .role { font-size: 11px; } #lgState { font-size: 12px; } .lgmini { font-size: 12px; padding: 4px 10px; } .lgmini i { width: 8px; height: 8px; } #lgVer { font-size: 11px; }
 }
+/* 更名卷軸視窗（共用登入畫面的提示樣式，但用固定字級） */
+#infoBody .lgTip { font-size: 13px; margin: 6px 0 2px; } #infoBody .lgRules { font-size: 12px; margin: 0 0 10px; }
+#infoBody > .field { width: 100%; box-sizing: border-box; margin-top: 8px; }
+.sitem > .ico { flex: none; }

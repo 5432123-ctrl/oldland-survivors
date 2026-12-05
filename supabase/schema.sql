@@ -196,16 +196,9 @@ begin
     if not found then raise exception 'no profile' using errcode = '28000'; end if;
     if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if p.name = n then return jsonb_build_object('ok', true, 'name', n); end if;
-    if p.role = 'gm' then
-        -- GM 不受命名規則限制（可用 GM 字樣、保留字、符號），也可以再改自己的名字；只擋空白、過長、控制字元，仍需全服唯一
-        if n = '' then return jsonb_build_object('ok', false, 'reason', 'empty'); end if;
-        if char_length(n) > 20 then return jsonb_build_object('ok', false, 'reason', 'long'); end if;
-        if n ~ '[[:cntrl:]]' then return jsonb_build_object('ok', false, 'reason', 'charset'); end if;
-    else
-        prob := public.name_problem(n);
-        if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
-        if p.name is not null then return jsonb_build_object('ok', false, 'reason', 'named'); end if;
-    end if;
+    if p.name is not null then return jsonb_build_object('ok', false, 'reason', 'named'); end if; -- 之後改名要用更名卷軸（rename_with_item）
+    prob := public.name_problem_for(n, p.role);
+    if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
     begin
         update public.profiles set name = n where id = uid;
     exception when unique_violation then
@@ -214,6 +207,55 @@ begin
     update public.saves set data = jsonb_set(data, '{name}', to_jsonb(n)) where user_id = uid;
     insert into public.audit_log (actor, action, target, detail) values (uid, 'claim_name', uid, jsonb_build_object('name', n));
     return jsonb_build_object('ok', true, 'name', n);
+end $$;
+
+-- 依角色檢查名稱：GM 不受命名規則限制（可用 GM 字樣、保留字、符號、空白），只擋空白名稱、超過 20 字、控制字元；其他人走 name_problem
+create or replace function public.name_problem_for(n text, p_role text) returns text
+language sql immutable set search_path = '' as $$
+    select case when p_role = 'gm' then
+        case when n = '' then 'empty' when char_length(n) > 20 then 'long' when n ~ '[[:cntrl:]]' then 'charset' end
+    else public.name_problem(n) end
+$$;
+
+-- 用更名卷軸改名：伺服器從雲端存檔扣掉一張卷軸並改名，一次完成。
+-- p_rev 必須是用戶端目前的存檔版本（用戶端先把待上傳的進度送出再呼叫），不一致回 stale。
+create or replace function public.rename_with_item(p_name text, p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid  uuid := auth.uid();
+    p    public.profiles;
+    n    text := normalize(btrim(coalesce(p_name, '')), NFKC);
+    prob text;
+    d    jsonb;
+    r    integer;
+    idx  integer;
+    cnt  integer;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid for update;
+    if not found then raise exception 'no profile' using errcode = '28000'; end if;
+    if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if p.name is null then return jsonb_build_object('ok', false, 'reason', 'unnamed'); end if;
+    if p.name = n then return jsonb_build_object('ok', false, 'reason', 'same'); end if;
+    prob := public.name_problem_for(n, p.role);
+    if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
+    select data, rev into d, r from public.saves where user_id = uid for update;
+    if not found or r <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', r); end if;
+    select e.i - 1 into idx from jsonb_array_elements(coalesce(d -> 'bag', '[]'::jsonb)) with ordinality as e(v, i)
+        where jsonb_typeof(e.v) = 'object' and e.v ->> 'k' = 'rename' order by e.i limit 1;
+    if idx is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+    begin
+        update public.profiles set name = n where id = uid;
+    exception when unique_violation then
+        return jsonb_build_object('ok', false, 'reason', 'taken');
+    end;
+    cnt := coalesce((d -> 'bag' -> idx ->> 'n')::integer, 1);
+    if cnt > 1 then d := jsonb_set(d, array['bag', idx::text, 'n'], to_jsonb(cnt - 1));
+    else d := jsonb_set(d, array['bag', idx::text], 'null'::jsonb); end if;
+    d := jsonb_set(d, '{name}', to_jsonb(n));
+    update public.saves set data = d, rev = r + 1, updated_at = now() where user_id = uid;
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'rename_item', uid, jsonb_build_object('from', p.name, 'to', n));
+    return jsonb_build_object('ok', true, 'name', n, 'rev', r + 1);
 end $$;
 
 -- ───────────────────────── GM API ─────────────────────────
@@ -286,10 +328,10 @@ end $$;
 
 -- 函式預設任何人都能執行：收回，只開給登入的使用者（內部函式不開）
 revoke execute on function public.is_gm(), public._backup_save(uuid, text), public.account_bootstrap(), public.save_put(jsonb, integer, boolean),
-    public.name_problem(text), public.claim_name(text), public.gm_rename(uuid, text),
+    public.name_problem(text), public.name_problem_for(text, text), public.claim_name(text), public.rename_with_item(text, integer), public.gm_rename(uuid, text),
     public.gm_list_players(text, integer, integer), public.gm_set_role(uuid, text), public.gm_set_banned(uuid, boolean) from public, anon;
 grant execute on function public.is_gm(), public.account_bootstrap(), public.save_put(jsonb, integer, boolean),
-    public.claim_name(text), public.gm_rename(uuid, text),
+    public.claim_name(text), public.rename_with_item(text, integer), public.gm_rename(uuid, text),
     public.gm_list_players(text, integer, integer), public.gm_set_role(uuid, text), public.gm_set_banned(uuid, boolean) to authenticated;
 
 -- ───────────────────────── 第一位 GM ─────────────────────────

@@ -61,7 +61,7 @@ const IMAGES = {
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
     windmill: 'props/oldland-central-windmill-274x274.png', mage: 'sprites/mage.png',
     kfire: 'sprites/knight-fire.png', kgiant: 'sprites/knight-giant.png', kgold: 'sprites/knight-gold.png', kspin: 'sprites/knight-spin.png',
-    gear: 'items/gear.png', hat_cap: 'hats/cap.png'
+    gear: 'items/gear.png?v=2', hat_cap: 'hats/cap.png'
 }
 // 法師／騎士特效（PixelLab VFX，來源見 ASSETS.md）：[幀寬, 幀高, 每列幀數, 總幀數, 錨點 x, 錨點 y]
 const FXD = {
@@ -255,11 +255,12 @@ const ITEMS = {
     nb_box: { name: '初心者補給箱', icon: 12, use: 'box', q: 1, desc: '討伐官巴洛克發給每位勇者的補給。打開可獲得整套初心者裝備（含騎士、法師的武器與衣服）、紅色藥水與金幣袋。',
         give: [['nb_head', 1], ['nb_armor', 1], ['nb_robe', 1], ['nb_belt', 1], ['nb_legs', 1], ['nb_foot', 1], ['nb_neck', 1], ['nb_sword', 1], ['nb_staff', 1], ['nb_hand', 1], ['nb_ring_r', 1], ['nb_ring_b', 1], ['potion', 3], ['purse', 1]] },
     potion: { name: '紅色藥水', icon: 13, use: 'potion', stack: 99, desc: '帶進副本的救命藥。生命低於 35% 時自動飲用，回復 30% 最大生命（每 20 秒最多一瓶）。' },
-    purse: { name: '金幣袋', icon: 14, use: 'gold', v: 200, stack: 99, desc: '沉甸甸的小錢袋。使用後獲得 200 金幣。' }
+    purse: { name: '金幣袋', icon: 14, use: 'gold', v: 200, stack: 99, desc: '沉甸甸的小錢袋。使用後獲得 200 金幣。' },
+    rename: { name: '更名卷軸', icon: 15, use: 'rename', q: 2, stack: 99, price: 300, desc: '王國書記官簽發的更名文書。使用後可以更改角色名稱（新名稱同樣要符合命名規則），使用後消失。可在莉娜的道具商店購買。' }
 }
 // 套裝效果：[需要件數, 能力]（只計算目前職業穿得上的裝備）
 const SETS = { novice: { name: '初心者套裝', tiers: [[3, { hp: 8 }], [6, { atk: 3 }], [10, { spd: 3, crit: 3 }]] } }
-const BAG_N = 30, GEAR_N = 15
+const BAG_N = 30, GEAR_N = 16
 // ── 頭部紙娃娃（頭飾外觀）
 // HATS：頭飾圖集，一張 8 格橫排（方向順序同角色：下、左下、左、左上、上、右上、右、右下），w 圖格大小，ax/ay 圖格上「對準頭頂中心」的那一點。
 // HEAD（src/head.js，由 tools/head_track.py 產生）：每張角色圖集每一幀的頭頂位置；角色怎麼動，頭飾就跟著貼在頭上。
@@ -1614,7 +1615,7 @@ const NPCS = [
     { id: 'hunt', img: 'npcHunt', name: '巴洛克', title: '副本討伐官', x: 1108, y: 706, hi: '有新的討伐委託。敢接嗎，勇者？', act: '⚔ 巴洛克：副本出征', fn: () => openExpedition() },
     { id: 'smith', img: 'npcSmith', name: '葛倫', title: '強化鐵匠', x: 1632, y: 308, hi: '帶金幣來，我替王國的軍備再淬一次火！', act: '⚒ 葛倫：王國強化', fn: () => { renderShop(); refreshMenu(); show('#shop', true) } },
     { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
-    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() }
+    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～今天只有更名卷軸喔！', act: '✉ 莉娜：道具商店', fn: () => openStore() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0 }))
 const POI = [
     { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 出征之門', act: '⚔ 出征之門：選擇副本', fn: () => openExpedition() },
@@ -1812,7 +1813,19 @@ function openNews() {
 function openStore() {
     openInfo('道具商店', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        add(body, 'p', 'quote', '莉娜：「歡迎光臨～啊，抱歉抱歉！商隊被哥布林堵在邊境，貨還沒到呢。等路通了再來光顧我吧！」')
+        add(body, 'p', 'quote', '莉娜：「歡迎光臨～商隊還被哥布林堵在邊境，現在只有王國書記官寄放的更名卷軸。其他的貨等路通了再來看看吧！」')
+        for (const k in ITEMS) { // 有標價的道具
+            const I = ITEMS[k]; if (!I.price) continue
+            const row = add(body, 'div', 'sitem'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I.icon)
+            const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `${I.desc.split('。')[0]}。持有 ${bagCount(k)}`)
+            const b = add(row, 'button', 'btn', '◉ ' + I.price); b.disabled = save.gold < I.price
+            b.onclick = () => {
+                if (save.gold < I.price) return
+                if (!giveItem(k)) { gearToast('背包已滿，無法購買。', true); return }
+                save.gold -= I.price; save.bagNew = true; persist(); initAudio(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07)
+                gearToast(`購買【${I.name}】，已放進背包。`); refreshMenu(); renderGear(); openStore()
+            }
+        }
         for (const [n, d] of [['回復藥水', '出征時隨身攜帶的補給'], ['磁力卷軸', '開場吸收四周的經驗寶石'], ['旅人護符', '來自商隊的稀有護身符']]) {
             const row = add(body, 'div', 'sitem soon'); const t = add(row, 'div', 'txt', n); add(t, 'small', '', d); add(row, 'span', 'pips', '尚未到貨')
         }
@@ -1945,6 +1958,7 @@ function gearAct(key) {
         save.gold += I.v; if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
         refreshMenu(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`獲得 ◉ ${I.v} 金幣。`)
     } else if (I.use === 'potion') return gearToast('紅色藥水不用手動喝：帶著出征，生命低於 35% 時會自動飲用。')
+    else if (I.use === 'rename') { hideTip(); openRename(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
 }
 function sortBag() {
@@ -2206,6 +2220,49 @@ function renderShop() {
         b.onclick = () => { if (save.gold < cost) return; save.gold -= cost; save.meta[k] = lv + 1; persist(); initAudio(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); renderShop(); refreshMenu() }
         row.appendChild(b); el.appendChild(row)
     }
+}
+// 使用更名卷軸改名。帳號：先把待上傳的進度送出，再由伺服器扣卷軸＋改名（確保名稱唯一、卷軸真的存在）；訪客：本機直接改。
+function openRename() {
+    if (!bagCount('rename')) return
+    const acct = !!ACCT.user, gm = acct && ACCT.role === 'gm', chk = gm ? OLNames.checkGM : OLNames.check
+    if (acct && !ACCT.ready) return gearToast('帳號還沒連上伺服器，連上後再使用。', true)
+    openInfo('更名卷軸', (body) => {
+        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
+        add(body, 'div', 'hint', `目前名稱：${save.name}`)
+        const inp = add(body, 'input', 'field'); inp.maxLength = gm ? 20 : 14; inp.placeholder = '輸入新的角色名稱'; inp.autocomplete = 'off'; inp.spellcheck = false
+        const tip = add(body, 'div', 'lgTip')
+        add(body, 'div', 'lgRules', (gm ? 'GM 帳號不受命名規則限制（最多 20 字）' : '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字') + (acct ? '，名稱全服唯一。' : '。') + '改名會消耗 1 張更名卷軸。')
+        const ok = add(body, 'button', 'btn big', '確定改名')
+        let busy = false
+        const upd = (msg) => {
+            const c = chk(inp.value), same = c.ok && c.name === save.name
+            tip.textContent = msg || (!inp.value ? '' : same ? NAME_WHY.same : c.ok ? '✓ 這個名稱可以使用' : c.msg)
+            tip.className = 'lgTip' + (msg || (inp.value && (!c.ok || same)) ? ' bad' : c.ok ? ' ok' : '')
+            ok.disabled = busy || !c.ok || same
+        }
+        inp.oninput = () => upd()
+        inp.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter' && !ok.disabled) ok.onclick() }
+        ok.onclick = async () => {
+            const c = chk(inp.value); if (!c.ok || c.name === save.name) return upd()
+            const old = save.name
+            if (!acct) { if (!takeItem('rename', 1)) return upd(NAME_WHY.noitem); save.name = c.name; persist() }
+            else {
+                busy = true; ok.textContent = '改名中…'; upd()
+                let r
+                try {
+                    for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await new Promise((f) => setTimeout(f, 200)) }
+                    r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('rename_with_item', { p_name: c.name, p_rev: ACCT.rev })
+                } catch (e) { console.warn('rename', e); r = { ok: false, reason: 'net' } }
+                busy = false; ok.textContent = '確定改名'
+                if (!r.ok) { upd(r.reason === 'taken' ? `「${c.name}」已經有人使用了，請換一個` : NAME_WHY[r.reason] || NAME_WHY.net); if (r.reason === 'stale') cloudPush(); return }
+                takeItem('rename', 1); save.name = r.name; ACCT.name = r.name; ACCT.rev = r.rev; persist(); putMeta()
+            }
+            show('#info', false); $('#nameIn').value = save.name
+            tone(523, 0.12, 'triangle', 0.09); tone(784, 0.25, 'triangle', 0.09, 0, 0.12)
+            gearToast(`角色名稱已從「${old}」改為「${save.name}」。`); renderGear(); NET.acc = Math.max(NET.acc, 0)
+        }
+        upd(); setTimeout(() => inp.focus(), 50)
+    })
 }
 // 舊標題畫面（帳號系統公開前，一般玩家看到的）：名字直接從輸入框拿
 function oldStart() { save.name = cleanText($('#nameIn').value, 12) || save.name || '勇者' + String(1000 + ((Math.random() * 9000) | 0)); $('#nameIn').value = save.name; persist(); enterTown(false) }
@@ -3087,7 +3144,7 @@ function askCarry(guest, cloud) {
 function acctDrop() { // 登出／登入失效：回到訪客存檔
     clearTimeout(ACCT.timer)
     Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
-    LG.boot = false; LG.rename = false; LG.draft = null; LG.msg = ''
+    LG.boot = false; LG.draft = null; LG.msg = ''
     if (state === 'watch') watchStop('')
     if (state !== 'menu') { toMenu(); acctNote('帳號已登出，已返回登入畫面。') }
     else if (!ACCT.leaving) acctNote('登入已失效，請重新登入。目前是訪客模式。')
@@ -3119,12 +3176,13 @@ let acctPreview = localStorage.getItem(ACCT_PREVIEW_KEY) === '1'
     }
 }
 // phase：choose 選擇登入方式／sync 連線中／error 連不上／banned 停權／create 建立角色／ready 角色卡
-const LG = { phase: '', guest: localStorage.getItem(GUEST_KEY) === '1', boot: !!(OLA && OLA.user), rename: false, cls: null, draft: null, msg: '', submit: null, hero: null }
+const LG = { phase: '', guest: localStorage.getItem(GUEST_KEY) === '1', boot: !!(OLA && OLA.user), cls: null, draft: null, msg: '', submit: null, hero: null }
 const newLogin = () => !!(window.OL_CONFIG || {}).accountsPublic || devTester || acctPreview || !!ACCT.user || LG.boot
 const NAME_WHY = {
     empty: '請輸入角色名稱', space: '名稱不能有空白', charset: '只能使用中文、英文字母與數字', short: '名稱太短：至少 2 個中文字或 4 個英數字',
     long: '名稱太長：最多 7 個中文字或 14 個英數字', digits: '名稱不能只有數字', gm: '名稱不能以 GM 開頭或結尾', reserved: '名稱包含系統保留字',
-    bad: '名稱包含不雅或不當的字詞', taken: '這個名稱已經有人使用了，請換一個', named: '這個帳號已經有角色名稱，改名請聯絡 GM', banned: '此帳號已被停權', net: '連不上伺服器，請稍後再試'
+    bad: '名稱包含不雅或不當的字詞', taken: '這個名稱已經有人使用了，請換一個', named: '這個帳號已經有角色名稱，改名請聯絡 GM', banned: '此帳號已被停權', net: '連不上伺服器，請稍後再試', same: '新名稱和現在的名稱一樣', noitem: '背包裡沒有【更名卷軸】',
+    stale: '進度還在同步，請稍等幾秒再試一次', unnamed: '請先建立角色名稱'
 }
 const acctBlocked = () => !!ACCT.user && (saveKey === SAVE_KEY || ACCT.banned)
 function lgPhase() {
@@ -3132,10 +3190,10 @@ function lgPhase() {
         if (LG.boot || ACCT.syncing || ACCT.claiming) return 'sync'
         if (ACCT.banned) return 'banned'
         if (!ACCT.ready) return ACCT.name && saveKey !== SAVE_KEY ? 'ready' : 'error' // 離線但這台有快取：先玩，連上再同步
-        return ACCT.name && !LG.rename ? 'ready' : 'create'
+        return ACCT.name ? 'ready' : 'create'
     }
     if (!LG.guest) return 'choose'
-    return LG.rename || !OLNames.check(save.name).ok ? 'create' : 'ready'
+    return !OLNames.check(save.name).ok ? 'create' : 'ready'
 }
 // 帳號設定角色名稱（伺服器檢查規則與唯一性）
 async function claimName(name) {
@@ -3196,14 +3254,14 @@ function lgBuild(ph) {
         btn(el, '', '登出', acctSignOut)
     } else if (ph === 'create') {
         const acct = !!ACCT.user, gm = acct && ACCT.role === 'gm', chk = gm ? OLNames.checkGM : OLNames.check
-        add(el, 'h2', 'lgTitle', LG.rename ? '更改名稱' : '建立角色')
+        add(el, 'h2', 'lgTitle', '建立角色')
         const inp = add(el, 'input', 'field'); inp.id = 'lgName'; inp.maxLength = gm ? 20 : 14; inp.placeholder = '輸入角色名稱'
         inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('enterkeyhint', 'done')
         inp.value = LG.draft != null ? LG.draft : save.name || ''
         const tip = add(el, 'div', 'lgTip')
-        add(el, 'div', 'lgRules', gm ? 'GM 帳號不受命名規則限制（最多 20 字），名稱仍需全服唯一，之後也可以再更改。' : '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字' + (acct ? '。名稱全服唯一，建立後無法自行更改。' : '。'))
+        add(el, 'div', 'lgRules', (gm ? 'GM 帳號不受命名規則限制（最多 20 字），名稱仍需全服唯一。' : '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字' + (acct ? '，名稱全服唯一。' : '。')) + '建立後要改名需使用【更名卷軸】。')
         let cls = LG.cls || save.cls
-        if (!LG.rename) {
+        {
             const row = add(el, 'div', 'lgCls')
             for (const k in CLASSES) {
                 const C = CLASSES[k], b = add(row, 'button', k === cls ? 'on' : ''); b.type = 'button'; b.style.setProperty('--c', C.c)
@@ -3212,7 +3270,7 @@ function lgBuild(ph) {
                 b.onclick = () => { cls = LG.cls = k; for (const x of row.children) x.classList.toggle('on', x === b); tone(660, 0.06, 'triangle', 0.05) }
             }
         }
-        const ok = btn(el, 'big', LG.rename ? '確定更改' : '建立角色', () => LG.submit())
+        const ok = btn(el, 'big', '建立角色', () => LG.submit())
         const upd = () => {
             const v = inp.value, c = chk(v)
             tip.textContent = LG.msg || (!v ? '' : c.ok ? '✓ 這個名稱可以使用' + (acct ? '（是否重複會在建立時確認）' : '') : c.msg)
@@ -3228,12 +3286,11 @@ function lgBuild(ph) {
                 if (!r.ok) { LG.msg = NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI(); return }
             } else save.name = c.name
             if (k !== save.cls) { save.cls = k; classGear(k) }
-            persist(); LG.rename = false; LG.draft = null; LG.cls = null; LG.msg = ''
+            persist(); LG.draft = null; LG.cls = null; LG.msg = ''
             tone(990, 0.2, 'triangle', 0.07); acctUI()
         }
         upd()
-        if (LG.rename) btn(el, '', '取消', () => { LG.rename = false; LG.draft = null; LG.msg = ''; acctUI() })
-        else if (acct) btn(el, '', '登出', acctSignOut)
+        if (acct) btn(el, '', '登出', acctSignOut)
         else btn(el, '', '返回', () => { LG.guest = false; localStorage.removeItem(GUEST_KEY); LG.draft = null; LG.msg = ''; acctUI() })
         if (!('ontouchstart' in window)) setTimeout(() => inp.focus(), 50)
     } else if (ph === 'ready') {
@@ -3245,11 +3302,10 @@ function lgBuild(ph) {
         const go = btn(el, 'big', loaded ? '進入遊戲' : '載入中…', lgEnter); go.id = 'lgGo'; go.disabled = !loaded
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
-            if (ACCT.ready && ACCT.role === 'gm') { btn(row, '', 'GM 管理', openGM); btn(row, '', '更改名稱', () => { LG.rename = true; LG.draft = save.name; acctUI() }) }
+            if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', openGM)
             btn(row, '', '登出', acctSignOut)
         } else {
             if (OLA) { const g = btn(row, 'google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>登入保存' }
-            btn(row, '', '更改名稱', () => { LG.rename = true; LG.draft = save.name; acctUI() })
             btn(row, '', '返回', () => { LG.guest = false; localStorage.removeItem(GUEST_KEY); acctUI() })
         }
     }
