@@ -6,6 +6,9 @@
 | --- | --- | --- |
 | `assets/sprites/*.png`（slime、scar-rabbit、goblin、goblin-archer、goblin-warrior、goblin-king） | `public/spritesheets/art/` | 使用者以 PixelLab 產生的角色動畫；PixelLab 使用條款，**公開發佈前請確認方案的商業 / 再散佈條件** |
 | `assets/sprites/mage.png` | `素材包/角色/Oldland_女法師.zip`（無帽版；各方向動畫幀置中合併成 104px 圖格，原檔 96／100／104px 混用，row = action × 8 + direction；每列幀數：idle 8、running 8、Attack 8、Hurt 9、Death 8、Roll 8）。舊的戴帽版來源為 `Oldland_法師.zip` | 使用者以 PixelLab 產生的法師角色；條款同上 |
+| `assets/sprites/archer.png` | `素材包/角色/弓手.zip`（v2，取代原本的 PixelLab 角色 `bebdae6b-…`；動作 Idle／Running／Pull the bowstring（攻擊）／Jerk backward（受傷）／Collapse forward（倒地）／Backflip（翻滾）） | 弓手。以 scratch 腳本 `build_hero.py` 把各幀「畫布中心對齊」合併成 112px 圖格，row = action × 8 + direction（idle、walk、attack、hurt、death、roll），各動作幀數見 `HERO2.ranger.nf` |
+| `assets/sprites/swordsman.png` | `素材包/角色/swordsman/`（PixelLab 角色 `f6e64839-…`，做法同弓手；roll 是「瞬步」的前衝突刺） | 武士（測試中的職業）。圖格與列的排法同 `archer.png` |
+| `assets/sprites/royal.png` | `素材包/角色/王族.zip`（PixelLab 角色 `95ba02cc-…`，96px 八方向：Idle 來自素材包；run／attack／hurt／death／roll 以 PixMiniMax 各 8 幀補齊） | 王族：GM 專屬的騎士造型（`save.skin = 'royal'`，見 `mySkin`／`sprOf`）。96px 圖格，排法同 `archer.png`；沒有騎士技能圖與頭飾錨點，技能與迴旋斬改播攻擊動作、不顯示頭飾 |
 | `assets/sprites/knight.png` | `素材包/角色/Oldland_騎士.zip`（各方向動畫幀合併成 112px 圖格，row = action × 8 + direction；action 依序為 idle、running、Attack、Hurt、Death、Roll） | 使用者以 PixelLab 產生的騎士角色；條款同上 |
 | `assets/sprites/knight-{fire,giant,gold,spin}.png` | `素材包/特效/騎士/{烈火斬,超巨斬,金身強化,迴旋斬}.zip`（角色連同特效的技能動畫；前三張每個方向一列、裁掉四周空白，迴旋斬只有正面、35 幀排成 7×5）。圖格大小與腳底錨點見 `src/game.js` 的 `KSK` | 使用者以 PixelLab 產生的騎士技能動畫；條款同上 |
 | `assets/fx/{bubble,islash}.png` | `素材包/特效/騎士/{保護罩,冰凍斬}.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上 |
@@ -16,13 +19,14 @@
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
 | `assets/ground/crypt-2.png` | `素材包/Map/陰森地牢骸骨泥地紋理.png`（原圖 1254px，未修改） | 使用者提供的亡骨墓穴地面（遊戲內地面與討伐委託橫幅都用這張），取代原本 PixelLab 產生的 `crypt-1.png` |
+| `assets/ground/hall-1.png` | `素材包/選角畫面/hall-ground-raw.png`（PixelLab create_image_pro 512px 石板地）→ `seamless.py … 64 2`（裁成四邊無縫、最近鄰放大 2 倍 = 896px） | 選角畫面／職業展示廳的訓練場地面（`DEMO_DG`，繪製時再縮 0.5 倍） |
 | `assets/props/crypt-*.png`（sarcophagus 騎士石棺、angel 哭泣天使像、pillar 斷裂石柱、coffin 骸骨木棺、crosses 傾倒墓十字群、tombstone 骷髏墓碑、bonepile 骷髏堆、brazier 冥火火盆、candles 骷髏燭台、urns 骨灰罐） | `素材包/Map/亡骨墓穴-物件-*.png`（未修改，僅改檔名） | 以 PixelLab `create_map_object` 產生的亡骨墓穴地圖物件；條款同上 |
 | `assets/sprites/crypt-{skeleton,ghoul,necromancer,guardian}.png`、`crypt-lich-{idle,walk,attack,hurt,death}.png` | `素材包/角色/亡骨墓穴怪物/Oldland_{骷髏兵,食屍鬼,亡靈術士,墓穴守衛,亡骨巫妖王}.zip`（V3 角色 + PixMiniMax 動作，以 `AI自我開發/生成新副本Skill/scripts/build_anim_sheets.py` 排版：各幀以畫布中心置中，row = action × 8 + direction，action 依序 idle、walk、attack、hurt、death；每列幀數 idle 8、walk 8、attack 8、hurt 4、death 8。圖格：skeleton 124、ghoul 126、necromancer 132、guardian 132、lich 228（`--trim` 由 256 對稱裁小）。巫妖王整張 1824×9120 超過手機 GPU 的 8192 貼圖上限，依動作拆成 5 張，每張列 = 方向） | 以 PixelLab 產生的亡骨墓穴怪物：骷髏兵、食屍鬼、亡靈術士、墓穴守衛、亡骨巫妖王；條款同上 |
 | `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
 | `assets/npc/{barok,lina,glen,rayne}.png` | `素材包/NPC/*.zip` 的 `Idle/rotations/`（8 個方向的 64px 站姿橫排成 512×64，順序同角色圖格：下、左下、左、左上、上、右上、右、右下） | 使用者以 PixelLab 產生的 NPC：巴洛克（副本討伐官）、莉娜（道具商人）、葛倫（強化鐵匠）、雷恩（公會會長）；條款同上 |
 | `assets/items/{coin,potion,scroll,chest}.png` | `素材包/物品/`（金幣、補品、磁力卷軸、寶箱；1254px 的三張裁邊後縮小，補品為原檔） | 使用者提供的物品圖，戰鬥中的掉落物 |
 | `assets/items/gear.png` | 以 PixelLab 產生的 32px 道具圖示（17 格橫排：皮帽、手套、皮靴、長褲、腰帶、皮甲、法袍、紅玉戒指、藍玉戒指、護符、長劍、木杖、補給箱、紅色藥水、金幣袋、更名卷軸、強化石；強化石是 PixelLab `create_image_pixflux` 32px，原圖另存 `素材包/強化石-icon32.png`），圖格編號見 `src/game.js` 的 `ITEMS[*].icon` | PixelLab 使用條款，同上 |
-| `assets/items/loot.png` | 以 PixelLab（pixflux 32px、透明背景）產生的副本掉落裝備與道具圖示，10 欄 × 6 列、每格 32px：第 0–25 格哥布林之夜裝備、26–52 格亡骨墓穴裝備、53 大金幣袋、54 勇者手記、55 討伐寶箱小圖示。格號對應 `src/loot.js` 每件道具的 `li`；原始單張圖在 `素材包/裝備圖示/`（不進版控） | 自行生成 |
+| `assets/items/loot.png` | 以 PixelLab（pixflux 32px、透明背景）產生的副本掉落裝備與道具圖示，10 欄 × 8 列、每格 32px：第 0–25 格哥布林之夜裝備、26–52 格亡骨墓穴裝備、53 大金幣袋、54 勇者手記、55 討伐寶箱小圖示、56–75 格白色基礎裝備（木製／皮革，原始單張圖在 `素材包/裝備圖示/white/`）。格號對應 `src/loot.js` 每件道具的 `li`；原始單張圖在 `素材包/裝備圖示/`（不進版控） | 自行生成 |
 | `assets/items/bchest.png` | 以 PixelLab 產生的討伐寶箱（64px，打倒最終王後掉在地上、轉盤中央也用這張） | 自行生成 |
 | `assets/hats/cap.png` | 以 PixelLab（Pro Flash 八方向物件）產生的初心者皮帽，8 個方向各 32px 橫排（下、左下、左、左上、上、右上、右、右下），再用 `tools/hat_clean.py` 挖空帽口內側 | PixelLab 使用條款，同上 |
 | `assets/ui/{win,slot,hp-bar,btn-bag,btn-equip}.png` | `素材包/UI/`（character-status、hotbar-slot、hp-bar、buttons/item、buttons/skill；只裁掉四周透明邊）：win 是背包／裝備視窗外框（九宮格）、slot 道具格、hp-bar 戰鬥 HP 條、btn-bag／btn-equip 城鎮按鈕 | 使用者提供的 OLDLAND UI 素材 |

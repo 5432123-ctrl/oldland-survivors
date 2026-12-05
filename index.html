@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=36">
+<link rel="stylesheet" href="src/style.css?v=41">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -82,6 +82,23 @@
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- 選角畫面／職業展示廳：背景是遊戲畫布上的實際戰鬥示範，內容由 game.js 的 crBuild／crPick 產生 -->
+<div id="create" class="hidden">
+  <div id="crFlash"></div>
+  <div class="crTop">
+    <div class="crTtl"><h1 id="crTitle">建立角色</h1><p id="crSub"></p></div>
+    <button id="crBack" class="btn">返回</button>
+  </div>
+  <div id="crList"></div>
+  <div id="crStage"></div>
+  <div id="crInfo"></div>
+  <div class="crBot">
+    <div id="crCap"></div>
+    <div id="crSkills"></div>
+    <div id="crForm"></div>
   </div>
 </div>
 
@@ -213,13 +230,13 @@
   </div>
 </div>
 
-<script src="src/news.js?v=36"></script>
-<script src="src/head.js?v=36"></script>
-<script src="src/config.js?v=36"></script>
-<script src="src/account.js?v=36"></script>
-<script src="src/names.js?v=36"></script>
-<script src="src/net.js?v=36"></script>
-<script src="src/loot.js?v=36"></script>
-<script src="src/game.js?v=36"></script>
+<script src="src/news.js?v=41"></script>
+<script src="src/head.js?v=41"></script>
+<script src="src/config.js?v=41"></script>
+<script src="src/account.js?v=41"></script>
+<script src="src/names.js?v=41"></script>
+<script src="src/net.js?v=41"></script>
+<script src="src/loot.js?v=41"></script>
+<script src="src/game.js?v=41"></script>
 </body>
 </html>

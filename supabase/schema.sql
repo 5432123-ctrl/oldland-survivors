@@ -580,6 +580,8 @@ create table if not exists public.runs (
     wheel      smallint,                            -- 討伐寶箱停在第幾格
     settled_at timestamptz
 );
+alter table public.runs add column if not exists spins smallint not null default 0; -- 討伐寶箱付費轉動了幾次（第 1 次免費不算）
+alter table public.runs add column if not exists board jsonb; -- 這一場的討伐寶箱盤面 [[道具, 數量, 機率%], …]（終局王倒下時產生，每場不同）
 create index if not exists runs_user on public.runs (user_id, settled_at, started_at);
 alter table public.runs enable row level security;
 revoke all on public.runs from anon, authenticated;
@@ -647,31 +649,85 @@ begin
     return jsonb_array_length(p_pool) - 1;
 end $$;
 
+-- 這個職業穿得上嗎（p_cls 空白 = 不限）：通用、自己職業的、或借穿的職業（game_config.loot 的 wear）。和 src/loot.js 的 wearOK 一樣
+create or replace function public._wear_ok(p_k text, p_cls text, p_cfg jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+    select coalesce(p_cls, '') = '' or (p_cfg -> 'items' -> p_k ->> 'c') is null
+        or (p_cfg -> 'items' -> p_k ->> 'c') = p_cls or (p_cfg -> 'items' -> p_k ->> 'c') = (p_cfg -> 'wear' ->> p_cls)
+$$;
+
 -- 擲一次裝備掉落：p_pq = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的機率是沒掉（回傳 null）。
--- 掉了就從掉落池 p_pool 抽同品質的一件；池裡沒有這個品質就從整個副本的裝備 p_all 裡同品質的平均抽（和 src/loot.js 的 rollGear 同一套演算法）
-create or replace function public._gear_pick(p_pool jsonb, p_all jsonb, p_pq jsonb, p_items jsonb) returns text
+-- 掉了就從掉落池 p_pool 抽同品質的一件；池裡沒有這個品質就從整個副本的裝備 p_all 裡同品質的平均抽；白裝只抽 p_cls 穿得上的（和 src/loot.js 的 rollGear 同一套演算法）
+drop function if exists public._gear_pick(jsonb, jsonb, jsonb, jsonb);
+create or replace function public._gear_pick(p_pool jsonb, p_all jsonb, p_pq jsonb, p_cfg jsonb, p_cls text) returns text
 language plpgsql volatile set search_path = '' as $$
 declare
-    q    integer := 0;
+    its  jsonb := p_cfg -> 'items';
+    q    integer := -1;
     r    numeric := random() * 100;
     p    numeric;
     i    integer;
     cand jsonb;
 begin
-    for i in 1 .. jsonb_array_length(p_pq) - 1 loop
+    for i in 0 .. jsonb_array_length(p_pq) - 1 loop
         p := coalesce((p_pq ->> i)::numeric, 0);
         if r < p then q := i; exit; end if;
         r := r - p;
     end loop;
-    if q = 0 then return null; end if;
+    if q < 0 then return null; end if;
     select jsonb_agg(t.x order by t.i) into cand from jsonb_array_elements(p_pool) with ordinality t(x, i)
-        where coalesce((p_items -> (t.x ->> 0) ->> 'q')::integer, 0) = q;
+        where coalesce((its -> (t.x ->> 0) ->> 'q')::integer, 0) = q and (q > 0 or public._wear_ok(t.x ->> 0, p_cls, p_cfg));
     if cand is null then
         select jsonb_agg(jsonb_build_array(t.x, 1) order by t.i) into cand from jsonb_array_elements_text(coalesce(p_all, '[]'::jsonb)) with ordinality t(x, i)
-            where coalesce((p_items -> t.x ->> 'q')::integer, 0) = q;
+            where coalesce((its -> t.x ->> 'q')::integer, 0) = q and (q > 0 or public._wear_ok(t.x, p_cls, p_cfg));
     end if;
     if cand is null then return null; end if;
     return cand -> public._loot_pick(cand, 1, '[]'::jsonb, '{}'::jsonb) ->> 0;
+end $$;
+
+-- 討伐寶箱：產生一個新的獎勵盤面（和 src/loot.js 的 makeBoard 同一套演算法）。回傳 [[道具, 數量, 機率%], …]，20 格、機率合計 100。
+--   每個品質放 最少～最多 格（隨機），每格機率固定；同品質盡量不重複；白裝只放 p_cls 穿得上的；品質 > qmax 整列跳過。
+--   剩下的格子放道具：先每種一格，其餘依權重補滿；道具格依權重平分剩下的機率。最後整個盤面打亂。
+create or replace function public._board_make(p_dg jsonb, p_diff integer, p_cls text, p_cfg jsonb) returns jsonb
+language plpgsql volatile set search_path = '' as $$
+declare
+    bd    jsonb := p_dg -> 'board' -> least(greatest(p_diff, 0), jsonb_array_length(p_dg -> 'board') - 1);
+    its   jsonb := p_cfg -> 'items';
+    qm    integer := coalesce((p_cfg ->> 'qmax')::integer, 5);
+    cells jsonb := '[]'::jsonb;
+    mis   jsonb := '[]'::jsonb;
+    g     jsonb;
+    cand  jsonb;
+    q     integer;
+    n     integer;
+    i     integer;
+    j     integer := 0;
+    used  numeric := 0;
+    tw    numeric := 0;
+    e     jsonb;
+begin
+    for g in select t.x from jsonb_array_elements(bd -> 'g') with ordinality t(x, i) order by t.i loop
+        q := (g ->> 0)::integer;
+        continue when q > qm;
+        select jsonb_agg(to_jsonb(t.x) order by random()) into cand from jsonb_array_elements_text(p_dg -> 'all') t(x)
+            where coalesce((its -> t.x ->> 'q')::integer, 0) = q and (q > 0 or public._wear_ok(t.x, p_cls, p_cfg));
+        continue when cand is null;
+        n := (g ->> 1)::integer + floor(random() * ((g ->> 2)::integer - (g ->> 1)::integer + 1))::integer;
+        for i in 0 .. n - 1 loop
+            cells := cells || jsonb_build_array(jsonb_build_array(cand ->> (i % jsonb_array_length(cand)), 1, (g ->> 3)::numeric));
+            used := used + (g ->> 3)::numeric;
+        end loop;
+    end loop;
+    while jsonb_array_length(cells) + jsonb_array_length(mis) < 20 loop
+        if j < jsonb_array_length(bd -> 'm') then e := bd -> 'm' -> j;
+        else e := bd -> 'm' -> public._loot_pick(bd -> 'm', 2, '[]'::jsonb, '{}'::jsonb); end if;
+        mis := mis || jsonb_build_array(e); tw := tw + (e ->> 2)::numeric; j := j + 1;
+    end loop;
+    for e in select t.x from jsonb_array_elements(mis) with ordinality t(x, i) order by t.i loop
+        cells := cells || jsonb_build_array(jsonb_build_array(e ->> 0, (e ->> 1)::integer, round((100 - used) * (e ->> 2)::numeric / tw, 4)));
+    end loop;
+    select jsonb_agg(t.x order by random()) into cells from jsonb_array_elements(cells) t(x);
+    return cells;
 end $$;
 
 -- 把 p_n 個 p_k 放進存檔：先補滿堆疊、再放背包空格、放不下進暫存箱（box）、再放不下折成金幣。回傳 { d, boxed, sold }
@@ -765,7 +821,7 @@ begin
     dg := c -> 'dg' -> r.dungeon; its := c -> 'items';
     el := extract(epoch from now() - r.started_at);
     if p_src = 'lord' then
-        if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel); end if; -- 同一場只擲一次
+        if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel, 'board', r.board); end if; -- 同一場只擲一次
         if el < 590 then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
         b := dg -> 'lord';
     elsif p_src = 'king' then
@@ -784,22 +840,22 @@ begin
     select jsonb_agg(t.x order by t.i) into pq from jsonb_array_elements(pq) with ordinality t(x, i)
         where t.i <= coalesce((c ->> 'qmax')::integer, 5) + 1;
     if b is not null then pool := b; end if;
-    k := public._gear_pick(pool, dg -> 'all', pq, its);
+    k := public._gear_pick(pool, dg -> 'all', pq, c, r.cls);
     if k is not null then res := res || to_jsonb(k); end if;
     if b is not null then st := public._at(dg -> 'sb', r.diff)::integer;
     elsif random() < public._at(dg -> 'se', r.diff) then st := 1; end if;
     for k in select jsonb_array_elements_text(res) loop add := add || jsonb_build_array(jsonb_build_array(k, 1, 0)); end loop;
     if p_src = 'lord' then
-        wl := dg -> 'wheel' -> least(r.diff, jsonb_array_length(dg -> 'wheel') - 1); -- 轉盤每個難度一套
+        wl := public._board_make(dg, r.diff, r.cls, c); -- 討伐寶箱：每場重新產生盤面，再依每格的機率抽一格
         wh := public._loot_pick(wl, 2, '[]'::jsonb, '{}'::jsonb);
         add := add || jsonb_build_array(jsonb_build_array(wl -> wh ->> 0, (wl -> wh ->> 1)::integer, 1));
     end if;
-    update public.runs set loot = loot || add, stones = stones + st, wheel = coalesce(wh, wheel),
+    update public.runs set loot = loot || add, stones = stones + st, wheel = coalesce(wh, wheel), board = coalesce(wl, board),
         elites = elites + case when b is null then 1 else 0 end,
         kings = kings + case when p_src = 'king' then 1 else 0 end,
         lords = lords + case when p_src = 'lord' then 1 else 0 end
         where id = p_run;
-    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh);
+    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh, 'board', wl);
 end $$;
 
 create or replace function public.run_drop(p_run uuid, p_src text) returns jsonb
@@ -923,6 +979,42 @@ begin
     if n = 0 then return jsonb_build_object('ok', true, 'n', 0); end if;
     update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
     return jsonb_build_object('ok', true, 'n', n, 'rev', rv + 1, 'data', d);
+end $$;
+
+-- 討伐寶箱再轉一次（花金幣）：用這一場固定的盤面（runs.board）、同樣的每格機率再抽一格，獎勵記進這場的戰利品（結算時發放）。
+-- 金幣從存檔扣（不是這場撿到的金幣），價格 = 副本設定的 spin[難度]；每場最多 respin 次。p_rev 必須是用戶端目前的存檔版本。
+-- 回傳 { ok: true, wheel, cost, rev, data } 或 { ok: false, reason: banned | stale | norun | noboard | limit | off | gold }
+create or replace function public.run_respin(p_run uuid, p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid  uuid := auth.uid();
+    c    jsonb := public._cfg();
+    r    public.runs;
+    d    jsonb;
+    rv   integer;
+    cost numeric;
+    gold numeric;
+    wh   integer;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    select * into r from public.runs where id = p_run and user_id = uid and settled_at is null for update;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    if r.lords < 1 or r.board is null or jsonb_typeof(r.board) <> 'array' or jsonb_array_length(r.board) = 0 then return jsonb_build_object('ok', false, 'reason', 'noboard'); end if;
+    if r.spins >= coalesce((c ->> 'respin')::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+    cost := public._at(c -> 'dg' -> r.dungeon -> 'spin', r.diff);
+    if cost is null or cost <= 0 then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
+    if gold < cost then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
+    wh := public._loot_pick(r.board, 2, '[]'::jsonb, '{}'::jsonb);
+    update public.runs set spins = spins + 1,
+        loot = loot || jsonb_build_array(jsonb_build_array(r.board -> wh ->> 0, (r.board -> wh ->> 1)::integer, 2))
+        where id = p_run;
+    d := jsonb_set(d, '{gold}', to_jsonb(gold - cost));
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    return jsonb_build_object('ok', true, 'wheel', wh, 'cost', cost, 'rev', rv + 1, 'data', d);
 end $$;
 
 -- 測試補給（測試玩家／GM）：試煉之劍、試煉護手、強化石 ×300、◉ 50000
@@ -1070,12 +1162,12 @@ begin
 end $$;
 
 revoke execute on function public._qlock() from public, anon, authenticated;
-revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb), public._bag_add(jsonb, text, integer, jsonb),
+revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._board_make(jsonb, integer, text, jsonb), public._bag_add(jsonb, text, integer, jsonb),
     public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._meta_refund(jsonb),
     public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
-    public.run_claim(integer), public.tester_supply(integer) from public, anon, authenticated;
+    public.run_claim(integer), public.run_respin(uuid, integer), public.tester_supply(integer) from public, anon, authenticated;
 grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
-    public.run_claim(integer), public.tester_supply(integer) to authenticated;
+    public.run_claim(integer), public.run_respin(uuid, integer), public.tester_supply(integer) to authenticated;
 
 -- 初心者裝備已經從遊戲移除（只留下補給箱）：把所有存檔裡的 nb_* 裝備清掉。可重複執行；動到的存檔會先備份一份。
 select public._backup_save(s.user_id, 'nb_gear') from public.saves s where s.data::text ~ '"k": ?"nb_(?!box")';
