@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=28">
+<link rel="stylesheet" href="src/style.css?v=29">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -155,6 +155,14 @@
   </div>
 </div>
 
+<!-- 裝備強化（鐵匠葛倫；內容由 game.js 的 renderForge 產生） -->
+<div id="forge" class="hidden">
+  <div id="forgeWin" class="win">
+    <div class="wtitle"><span>裝備強化</span><button id="btnForgeClose" class="wx" title="關閉 (Esc)">✕</button></div>
+    <div id="forgeBody"></div>
+  </div>
+</div>
+
 <div id="job" class="hidden">
   <div id="jobWin" class="win">
     <div class="wtitle"><span>職業技能</span><button id="btnJobClose" class="wx" title="關閉 (K)">✕</button></div>
@@ -190,12 +198,12 @@
   </div>
 </div>
 
-<script src="src/news.js?v=28"></script>
-<script src="src/head.js?v=28"></script>
-<script src="src/config.js?v=28"></script>
-<script src="src/account.js?v=28"></script>
-<script src="src/names.js?v=28"></script>
-<script src="src/net.js?v=28"></script>
-<script src="src/game.js?v=28"></script>
+<script src="src/news.js?v=29"></script>
+<script src="src/head.js?v=29"></script>
+<script src="src/config.js?v=29"></script>
+<script src="src/account.js?v=29"></script>
+<script src="src/names.js?v=29"></script>
+<script src="src/net.js?v=29"></script>
+<script src="src/game.js?v=29"></script>
 </body>
 </html>
