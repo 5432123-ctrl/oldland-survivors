@@ -652,3 +652,6 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .xgear { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 4px; } .xgear button { width: 26px; height: 26px; padding: 0; border: 1.5px solid #5a4a2a; border-radius: 3px; background: #17130d; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .xgear button .ico { width: 22px; height: 22px; } .xgear button.sel { filter: brightness(1.4); box-shadow: 0 0 6px #ffd766; }
 .xgear .q1 { border-color: #4f7a4b; } .xgear .q2 { border-color: #4a6a9a; } .xgear .q3 { border-color: #7a52a0; } .xgear .q4 { border-color: #a5463c; } .xgear .q5 { border-color: #c9a23a; }
+/* 討伐委託：副本戰利品的說明框 */
+#tip .tsrc { margin-top: 6px; padding-top: 5px; border-top: 1px solid #ffffff1a; font-size: 11.5px; color: #b9ad90; } #tip .tsrc b { display: block; color: #e3d6b4; font-size: 12px; margin-bottom: 1px; }
+.xgear .xnone { font-size: 11px; color: #7a705c; align-self: center; margin-left: 4px; }

@@ -647,23 +647,30 @@ begin
     return jsonb_array_length(p_pool) - 1;
 end $$;
 
--- 抽一件裝備：先依品質分布 p_qd（[白, 綠, 藍, 紫, 紅, 金] 的權重）抽品質，再從掉落池 p_pool 抽同品質的一件；
--- 池裡沒有這個品質就從整個副本的裝備 p_all 裡同品質的平均抽（和 src/loot.js 的 pickGear 同一套演算法）
-create or replace function public._gear_pick(p_pool jsonb, p_all jsonb, p_qd jsonb, p_items jsonb) returns text
+-- 擲一次裝備掉落：p_pq = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的機率是沒掉（回傳 null）。
+-- 掉了就從掉落池 p_pool 抽同品質的一件；池裡沒有這個品質就從整個副本的裝備 p_all 裡同品質的平均抽（和 src/loot.js 的 rollGear 同一套演算法）
+create or replace function public._gear_pick(p_pool jsonb, p_all jsonb, p_pq jsonb, p_items jsonb) returns text
 language plpgsql volatile set search_path = '' as $$
 declare
-    q    integer;
+    q    integer := 0;
+    r    numeric := random() * 100;
+    p    numeric;
+    i    integer;
     cand jsonb;
 begin
-    select coalesce(jsonb_agg(jsonb_build_array(t.i - 1, t.x) order by t.i), '[]'::jsonb) into cand from jsonb_array_elements(p_qd) with ordinality t(x, i);
-    q := (cand -> public._loot_pick(cand, 1, '[]'::jsonb, '{}'::jsonb) ->> 0)::integer;
+    for i in 1 .. jsonb_array_length(p_pq) - 1 loop
+        p := coalesce((p_pq ->> i)::numeric, 0);
+        if r < p then q := i; exit; end if;
+        r := r - p;
+    end loop;
+    if q = 0 then return null; end if;
     select jsonb_agg(t.x order by t.i) into cand from jsonb_array_elements(p_pool) with ordinality t(x, i)
         where coalesce((p_items -> (t.x ->> 0) ->> 'q')::integer, 0) = q;
     if cand is null then
         select jsonb_agg(jsonb_build_array(t.x, 1) order by t.i) into cand from jsonb_array_elements_text(coalesce(p_all, '[]'::jsonb)) with ordinality t(x, i)
             where coalesce((p_items -> t.x ->> 'q')::integer, 0) = q;
     end if;
-    if cand is null then cand := p_pool; end if;
+    if cand is null then return null; end if;
     return cand -> public._loot_pick(cand, 1, '[]'::jsonb, '{}'::jsonb) ->> 0;
 end $$;
 
@@ -727,7 +734,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     dg := c -> 'dg' -> p_dungeon;
-    if dg is null or p_diff is null or p_diff < 0 or p_diff >= jsonb_array_length(dg -> 'gear') then return jsonb_build_object('ok', false, 'reason', 'dungeon'); end if;
+    if dg is null or p_diff is null or p_diff < 0 or p_diff >= coalesce((dg ->> 'nd')::integer, 1) then return jsonb_build_object('ok', false, 'reason', 'dungeon'); end if;
     delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
     insert into public.runs (user_id, dungeon, diff, cls) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12)) returning id into rid;
     return jsonb_build_object('ok', true, 'run', rid);
@@ -740,13 +747,12 @@ declare
     r     public.runs;
     c     jsonb := public._cfg();
     dg    jsonb;
-    qd    jsonb;
+    pq    jsonb;
     wl    jsonb;
     its   jsonb;
     pool  jsonb;
     b     jsonb;
     el    numeric;
-    g     numeric;
     res   jsonb := '[]'::jsonb;
     add   jsonb := '[]'::jsonb;
     k     text;
@@ -757,7 +763,6 @@ begin
     select * into r from public.runs where id = p_run and user_id = p_uid and settled_at is null for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
     dg := c -> 'dg' -> r.dungeon; its := c -> 'items';
-    g := public._at(dg -> 'gear', r.diff);
     el := extract(epoch from now() - r.started_at);
     if p_src = 'lord' then
         if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel); end if; -- 同一場只擲一次
@@ -772,18 +777,13 @@ begin
         if pool is null then return jsonb_build_object('ok', false, 'reason', 'src'); end if;
         if el < 60 or r.elites >= 4 + el * public._at(dg -> 'er', r.diff) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
     end if;
-    -- 這個來源・難度的品質分布（qd 超過長度取最後一列）
-    qd := c -> 'qd' -> (case when b is null then 'elite' else p_src end);
-    qd := qd -> least(r.diff, jsonb_array_length(qd) - 1);
-    if b is not null then
-        pool := b -> 'pool';
-        for i in 1 .. (b ->> 'n')::integer loop res := res || to_jsonb(public._gear_pick(pool, dg -> 'all', qd, its)); end loop;
-        if random() < least(1, (b ->> 'x')::numeric * g) then res := res || to_jsonb(public._gear_pick(pool, dg -> 'all', qd, its)); end if;
-        st := public._at(dg -> 'sb', r.diff)::integer;
-    else
-        if random() < (dg ->> 'ep')::numeric * g then res := res || to_jsonb(public._gear_pick(pool, dg -> 'all', qd, its)); end if;
-        if random() < public._at(dg -> 'se', r.diff) then st := 1; end if;
-    end if;
+    -- 這個難度的掉落機率表（超過長度取最後一列）。精英、王、終局王各擲一次，不保證掉裝備
+    pq := c -> 'pq' -> least(r.diff, jsonb_array_length(c -> 'pq') - 1);
+    if b is not null then pool := b; end if;
+    k := public._gear_pick(pool, dg -> 'all', pq, its);
+    if k is not null then res := res || to_jsonb(k); end if;
+    if b is not null then st := public._at(dg -> 'sb', r.diff)::integer;
+    elsif random() < public._at(dg -> 'se', r.diff) then st := 1; end if;
     for k in select jsonb_array_elements_text(res) loop add := add || jsonb_build_array(jsonb_build_array(k, 1, 0)); end loop;
     if p_src = 'lord' then
         wl := dg -> 'wheel' -> least(r.diff, jsonb_array_length(dg -> 'wheel') - 1); -- 轉盤每個難度一套

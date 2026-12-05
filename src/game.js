@@ -2113,7 +2113,7 @@ function openWheel(auto) {
     let h = ''
     cells.forEach((c, i) => {
         const [cx, cy] = whCellPos(i), I = ITEMS[c[0]]
-        h += `<div class="wc q${I.q || 0}" data-i="${i}" style="grid-column:${cx + 1};grid-row:${cy + 1}" title="${I.name}${c[1] > 1 ? ' ×' + c[1] : ''}（${(odds[i] * 100).toFixed(1)}%）"><i class="ico" style="${icoPos(I)}"></i>${c[1] > 1 ? `<b>×${c[1]}</b>` : ''}</div>`
+        h += `<div class="wc q${I.q || 0}" data-i="${i}" style="grid-column:${cx + 1};grid-row:${cy + 1}" title="${I.name}${c[1] > 1 ? ' ×' + c[1] : ''}（${pctS(odds[i])}）"><i class="ico" style="${icoPos(I)}"></i>${c[1] > 1 ? `<b>×${c[1]}</b>` : ''}</div>`
     })
     h += `<div class="wmid"><img src="assets/items/bchest.png" alt=""><div class="wt">討伐寶箱</div><div class="wb">${G.df.names.lord}</div><div id="whRes" class="wres">跑燈停下的那一格，就是你的獎勵</div><button id="whBtn" class="btn big">開啟</button></div>`
     $('#wheelGrid').innerHTML = h; show('#wheel', true)
@@ -2520,20 +2520,15 @@ function openExpOld() {
 const EXP_PG = 5
 const EX = { dgi: 0, drop: '' }
 const expOpen = () => !$('#exped').classList.contains('hidden')
-// 掉落物：每個副本可以在 DUNGEONS 寫 drops 覆蓋。img：assets/items 的圖（IMG key）；gear：裝備（尚未開放，顯示空格）
-const DROPS = {
-    coin: { img: 'coin', name: '金幣', ds: '怪物隨機掉落；王與精英掉落大量金幣。帶回城鎮可以強化裝備與購買道具' },
-    potion: { img: 'potion', name: '補給藥水', ds: '撿到立刻回復 30% 生命。困難的掉落率只有普通的 30%，地獄只有 10%' },
-    scroll: { img: 'scroll', name: '吸收之卷', ds: '撿到立刻吸取畫面上所有的經驗寶石。困難的掉落率只有普通的 30%，地獄只有 10%' },
-    chest: { img: 'chest', name: '寶箱', ds: '擊敗王與精英掉落：金幣、回復 20% 生命，並多一次強化選擇', on: () => !gearOn() },
-    chest2: { img: 'chest', name: '戰地寶箱', ds: '擊敗王與精英掉落。花「這場撿到的金幣」開啟，三選一獲得只在當局有效的 BUFF；每開一次就更貴，不開則把金幣帶回城鎮', on: () => gearOn() },
-    bchest: { img: 'bchest', name: '討伐寶箱', ds: '擊敗終局王必掉。外圈跑燈停在哪一格就得到哪一格的獎勵（必得裝備或道具），擊敗終局王 60 秒後結算', on: () => gearOn() },
-    stone: { ico: 16, name: '強化石', ds: `精英有機率掉落、每隻王必掉（難度越高越多）；通關再得 普通 ${STONE_CLEAR[0]}／困難 ${STONE_CLEAR[1]}／地獄 ${STONE_CLEAR[2]} 顆，首次通關多 ${STONE_FIRST} 顆。用來在鐵匠葛倫那裡強化裝備`, on: () => enhOn() },
-    gear: { name: '裝備', ds: '裝備掉落即將開放（難度越高，掉落率越高）', on: () => !gearOn() }
+// 副本戰利品（討伐委託）：只列強化石與這個副本・難度實際拿得到的裝備；金幣、補給、寶箱等戰鬥中的物件不列（它們的掉落不受這裡影響）
+// 強化石在這個副本・難度的來源（顯示用）
+function stoneSrc(D, dfi) {
+    const F = diffsOf(D)[dfi], L = gearOn() && LCFG.dg[D.id], at = LOOT.at, d = Math.min(dfi, 2)
+    const se = L ? at(L.se, dfi) : STONE_ELITE[d], sb = L ? at(L.sb, dfi) : STONE_BOSS[d], sc = L ? at(L.sc, dfi) : STONE_CLEAR[d], sf = L ? L.sf : STONE_FIRST
+    return [`精英 ${Math.round(se * 100)}% 掉 1 顆`, `${F.names.king} ${sb} 顆`, `${F.names.lord} ${sb} 顆`, `通關 ${sc} 顆（首次通關再 +${sf}）`]
 }
-const DROP_DEF = ['coin', 'potion', 'scroll', 'chest', 'chest2', 'bchest', 'stone', 'gear']
 // 這個副本・難度會掉的裝備（依品質排序）與每件的掉落來源和機率（打倒一次拿到的機率；討伐寶箱 = 轉盤停在這一格的機率）
-const pctS = (p) => (p * 100).toFixed(p >= 0.1 ? 1 : 2) + '%'
+const pctS = (p) => { const v = p * 100; return +v.toFixed(v >= 1 ? 1 : v >= 0.1 ? 2 : v >= 0.01 ? 3 : 4) + '%' } // 金裝這種萬分之一等級的機率也要看得出來
 function dgGear(D, dfi) {
     const L = LCFG.dg[D.id]; if (!L) return []
     const F = diffsOf(D)[dfi], nmOf = (s) => s === 'wheel' ? '討伐寶箱' : F.names[s]
@@ -2602,7 +2597,7 @@ function openExp(dgi) {
     EX.dgi = clamp(dgi == null ? save.dgSel | 0 : dgi, 0, DUNGEONS.length - 1); EX.drop = ''
     initAudio(); hideTip(); show('#exped', true); fetchRecs(); renderExp(); layoutExp()
 }
-function closeExp() { show('#exped', false) }
+function closeExp() { show('#exped', false); show('#tip', false) }
 function layoutExp() {
     if (!expOpen()) return
     const w = $('#expWin'), port = W < 600 && H > W
@@ -2647,14 +2642,16 @@ function renderExp() {
             + (top ? `<div class="xtop"><span class="cl" style="color:${(CLASSES[top.c] || {}).c || '#e9dfc6'}">${esc((CLASSES[top.c] || {}).name || '')}</span><b>${esc(top.n)}</b><em>${fmtTime(top.t)}</em></div>` : `<div class="xtop none">${OLA ? '尚無紀錄——成為第一位勇者吧' : '尚無紀錄'}</div>`)
             + `<div class="xme"><span>我的最速</span><b>${rec.fast ? fmtTime(rec.fast) : '--:--'}</b><span>通關</span><b>${rec.clear} 次</b></div>`
             + (OLA && !ACCT.user && rec.fast ? '<div class="xnote">登入帳號後的通關紀錄才會列入排名</div>' : '') + '</div>'
-        const drops = (D.drops || DROP_DEF).filter((k) => !DROPS[k].on || DROPS[k].on())
-        h += '<div class="xdrop"><div class="jl-t"><b>掉落物</b></div><div class="xdi">'
-        for (const k of drops) { const o = DROPS[k], has = o.img || o.ico != null; h += `<button class="xdr${has ? '' : ' soon'}${EX.drop === k ? ' sel' : ''}" data-drop="${k}" title="${esc(o.name)}"><span>${o.img ? `<img src="assets/items/${o.img}.png" alt="">` : o.ico != null ? `<i class="ico" style="${icoPos(o.ico)};width:28px;height:28px"></i>` : '<i>？</i>'}</span></button>` }
-        const gl = gearOn() ? dgGear(D, dfi) : []
-        if (gl.length) h += '</div><div class="xgear">' + gl.map(([k]) => `<button class="q${ITEMS[k].q}${EX.drop === 'i:' + k ? ' sel' : ''}" data-drop="i:${k}" title="${esc(ITEMS[k].name)}"><i class="ico" style="${icoPos(ITEMS[k])}"></i></button>`).join('')
-        const o = DROPS[EX.drop], gi = EX.drop.startsWith('i:') && gl.find(([k]) => 'i:' + k === EX.drop)
+        // 副本戰利品：強化石＋這個難度拿得到的裝備（品質由低到高）。滑鼠移上去看詳細（expTip），觸控點一下在下方顯示
+        const gl = gearOn() ? dgGear(D, dfi) : [], stOn = enhOn()
+        h += '<div class="xdrop"><div class="jl-t"><b>副本戰利品</b></div><div class="xgear">'
+        if (stOn) h += `<button class="q1${EX.drop === 'stone' ? ' sel' : ''}" data-drop="stone" data-tip="stone"><i class="ico" style="${icoPos(16)}"></i></button>`
+        h += gl.map(([k]) => `<button class="q${ITEMS[k].q}${EX.drop === 'i:' + k ? ' sel' : ''}" data-drop="i:${k}" data-tip="${k}"><i class="ico" style="${icoPos(ITEMS[k])}"></i></button>`).join('')
+        if (!gl.length) h += '<span class="xnone">裝備掉落即將開放</span>'
+        const gi = EX.drop.startsWith('i:') && gl.find(([k]) => 'i:' + k === EX.drop)
         if (gi) { const I = ITEMS[gi[0]], st = itemParts({ k: gi[0] }); h += `</div><div class="xdd"><b style="color:${RARITY[I.q][1]}">${esc(I.name)}</b>${SLOT_NAME[I.slot]}${I.cls ? '・' + CLASSES[I.cls].name : ''}　${esc(stLines(st.b).concat(stLines(st.x)).join('、'))}${I.fx ? '　✦' + esc(GFX[I.fx][0] + '：' + GFX[I.fx][1]) : ''}<br><b>掉落</b>${esc(gi[1].join('、'))}</div></div></div>` }
-        else h += `</div><div class="xdd">${o ? `<b>${esc(o.name)}</b>${esc(o.ds)}` : `<b>通關獎勵</b>◉ ${F.clear}` + (rec.clear ? '' : `　<b>首次通關</b>◉ +${F.first}`)}</div></div></div>`
+        else if (EX.drop === 'stone' && stOn) h += `</div><div class="xdd"><b>強化石</b>${esc(stoneSrc(D, dfi).join('、'))}</div></div></div>`
+        else h += `</div><div class="xdd"><b>通關獎勵</b>◉ ${F.clear}` + (rec.clear ? '' : `　<b>首次通關</b>◉ +${F.first}`) + '</div></div></div>'
     } else h += `<div class="xinfo soon">${esc(D.lore || '副本籌備中，敬請期待')}</div>`
     // 出征技能（技能樹開放時）
     if (jobOn()) {
@@ -2668,7 +2665,7 @@ function renderExp() {
     if (!unl && D.need) req = `解鎖條件：通關〈${esc(DUNGEONS.find((x) => x.id === D.need).name)}〉`
     else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉`
     h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div>`
-    $('#expBody').innerHTML = h
+    show('#tip', false); $('#expBody').innerHTML = h
     drawBanner($('#expBody .xban canvas'), D, F, shut)
     for (const cv of document.querySelectorAll('#expBody [data-th]')) { const Dj = DUNGEONS[+cv.dataset.th], t = Dj.open ? mobThumb(Dj.lord, diffsOf(Dj)[0]) : null; const c = cv.getContext('2d'); if (t) { c.imageSmoothingEnabled = false; c.drawImage(t, 0, 0) } }
 }
@@ -2685,7 +2682,31 @@ function renderExp() {
         else if ((el = q('[data-go]')) && !el.disabled) { const D = DUNGEONS[EX.dgi]; save.dgSel = EX.dgi; persist(); startGame(EX.dgi, D.open ? dfOf(D, save.dfSel) : 0) }
         else if (e.target === box) closeExp()
     })
+    // 滑鼠移到戰利品圖示上：顯示能力與掉落來源（觸控裝置改用點一下，在下方顯示）
+    box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-tip]'); if (el && e.pointerType === 'mouse') expTip(el.dataset.tip, el) })
+    box.addEventListener('pointerout', (e) => { if (e.target.closest('[data-tip]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-tip]') === e.target.closest('[data-tip]'))) show('#tip', false) })
     $('#btnExpClose').onclick = closeExp
+}
+// 討伐委託的戰利品說明（和背包的說明框同一個 #tip）：基礎能力、固定附加能力、特殊能力、這個難度的掉落來源與機率
+function expTip(k, el) {
+    const D = DUNGEONS[EX.dgi], dfi = D.open ? dfOf(D, save.dfSel) : 0, tip = $('#tip'), I = ITEMS[k]; if (!I) return
+    if (tip.parentElement !== document.body) document.body.appendChild(tip) // #town 自成一層、蓋不過委託視窗：說明框搬到最外層
+    const q = RARITY[I.q || 0]
+    let h = `<div class="tn" style="color:${q[1]}">${I.name}</div>`
+    if (k === 'stone') h += `<div class="tt">強化材料・<span style="color:${q[1]}">${q[0]}</span></div><div class="td">${I.desc}</div><div class="tsrc"><b>掉落來源</b>${stoneSrc(D, dfi).map((s) => `<div>${s}</div>`).join('')}</div>`
+    else {
+        const g = dgGear(D, dfi).find(([x]) => x === k), { b, x } = itemParts({ k })
+        h += `<div class="tt">${SLOT_NAME[I.slot]}・${I.cls ? CLASSES[I.cls].name + '專用' : '全職業'}・<span style="color:${q[1]}">${q[0]}</span></div>`
+        h += stLines(b).map((l) => `<div class="ts">${l}<small>（基礎）</small></div>`).join('') + stLines(x).map((l) => `<div class="ts fix">${l}<small>（附加・不受強化影響）</small></div>`).join('')
+        if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
+        h += `<div class="tsrc"><b>掉落來源（${diffsOf(D)[dfi].name}・每次擊敗）</b>${g ? g[1].map((s) => `<div>${s}</div>`).join('') : '<div>這個難度不會掉落</div>'}</div>`
+    }
+    tip.innerHTML = h; tip.classList.remove('pin'); show('#tip', true)
+    const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight
+    let x = r.right + 8, y = r.top
+    if (x + tw > W - 4) x = r.left - tw - 8
+    if (x < 4) { x = clamp(r.left + r.width / 2 - tw / 2, 4, W - tw - 4); y = r.bottom + 6; if (y + th > H - 4) y = r.top - th - 6 }
+    tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(clamp(y, 4, Math.max(4, H - th - 4))) + 'px'
 }
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
 const NEWS = Array.isArray(window.OL_NEWS) ? window.OL_NEWS : []

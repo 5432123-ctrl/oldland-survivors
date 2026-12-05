@@ -76,22 +76,18 @@ const SELL = [0, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 2,
-    // 品質分布 qd[來源][難度] = [白, 綠, 藍, 紫, 紅, 金] 的權重：掉落時先抽品質，再從該來源的掉落池裡抽同品質的裝備
-    //（掉落池沒有這個品質時，從整個副本同品質的裝備裡平均抽一件）。權重 0 = 這個難度不會掉這個品質。
-    //   普通：綠～藍（以綠為主）　困難：綠～紫（以藍為主）　地獄：藍～金；紅、金只在地獄出現。討伐寶箱的轉盤每個難度各有一套格子，同樣遵守這個範圍。
-    qd: {
-        elite: [[0, 85, 15, 0, 0, 0], [0, 35, 55, 10, 0, 0], [0, 0, 70, 25, 4.5, 0.5]],
-        king: [[0, 60, 40, 0, 0, 0], [0, 15, 60, 25, 0, 0], [0, 0, 50, 38, 10, 2]],
-        lord: [[0, 35, 65, 0, 0, 0], [0, 5, 55, 40, 0, 0], [0, 0, 0, 70, 25, 5]]
-    },
+    v: 3,
+    // 裝備掉落：每打倒一隻精英、王或終局王，各擲一次。pq[難度] = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的就是沒掉裝備。
+    // 一次最多掉一件；抽中品質後，從這個來源的掉落池抽同品質的裝備（池裡沒有就從整個副本同品質的裝備平均抽）。一般怪物不掉裝備。
+    //   普通：綠 8%、藍 3%（89% 沒掉）　困難：綠 5%、藍 4%、紫 1%（90% 沒掉）　地獄：藍 5%、紫 2%、紅 0.5%、金 0.01%（92.49% 沒掉）
+    // 討伐寶箱（轉盤）必定有獎勵：裝備格的機率合計也照這張表，其餘是強化石、金幣袋、勇者手記。
+    pq: [[0, 8, 3, 0, 0, 0], [0, 5, 4, 1, 0, 0], [0, 0, 5, 2, 0.5, 0.01]],
     items: {}, // 下面自動填：k → { q, w 是否武器, sell 賣價 }；以及有金幣價值／可購買／免費的道具
     dg: {
         goblin: {
-            pre: 'g_', all: [], // all：這個副本的全部裝備（下面依 pre 自動填）
-            gear: [1, 1.4, 1.8], coin: [1, 2, 3], clear: [100, 200, 400], first: [300, 600, 1200],
+            pre: 'g_', all: [], nd: 3, // all：這個副本的全部裝備（下面依 pre 自動填）　nd：難度數
+            coin: [1, 2, 3], clear: [100, 200, 400], first: [300, 600, 1200],
             sc: [2, 3, 5], sf: 3, se: [0.25, 0.35, 0.45], sb: [1, 2, 3], // 強化石：通關、首通加碼、精英掉 1 顆的機率、每隻王幾顆
-            ep: 0.18, // 精英掉裝備的基礎機率（再乘 gear）
             er: [0.03, 0.12, 0.2], // 每秒最多可以回報幾隻精英（伺服器用來擋灌水）
             mobs: {
                 slime: W({ g_ring1: 100, g_belt1: 40, g_ring2: 20 }),
@@ -100,39 +96,38 @@ const CFG = {
                 archer: W({ g_hand1: 100, g_legs2: 40, g_neck2: 40, g_staff1: 40, g_staff2: 25, g_foot3: 10 }),
                 warrior: W({ g_sword1: 100, g_head1: 60, g_sword2: 40, g_body2k: 35, g_body2m: 35, g_sword3: 8, g_staff3: 8, g_belt3: 8 })
             },
-            // 王：必掉 n 件，另有 x（再乘 gear，最高 1）的機率多掉一件
-            king: { n: 1, x: 0.3, pool: W({ g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_neck2: 25, g_ring3: 16, g_sword3: 14, g_staff3: 14, g_belt3: 10, g_foot3: 10, g_head4: 5 }) },
-            lord: { n: 1, x: 0.5, pool: W({ g_sword3: 20, g_staff3: 20, g_ring3: 16, g_belt3: 14, g_foot3: 14, g_sword4: 6, g_staff4: 6, g_head4: 5, g_hand5: 1.2, g_neck5: 1.2, g_legs5: 1.2, g_ring5: 1.2 }) },
-            // 討伐寶箱的轉盤（每個難度一套）：[道具, 數量, 權重]，順序 = 外圈從左上角順時針
+            king: W({ g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_neck2: 25, g_ring3: 16, g_sword3: 14, g_staff3: 14, g_belt3: 10, g_foot3: 10, g_head4: 5 }),
+            lord: W({ g_sword3: 20, g_staff3: 20, g_ring3: 16, g_belt3: 14, g_foot3: 14, g_sword4: 6, g_staff4: 6, g_head4: 5, g_hand5: 1, g_neck5: 1, g_legs5: 1, g_ring5: 1 }),
+            // 討伐寶箱（每個難度一套，20 格）：gear = 裝備格（同品質平分該品質的機率），misc = [道具, 數量, 相對權重]（平分剩下的機率）
             wheel: [
-                [['stone', 2, 14], ['g_sword1', 1, 6], ['purse', 1, 10], ['g_ring2', 1, 3], ['g_sword2', 1, 2], ['jobbook', 1, 6], ['g_staff1', 1, 6], ['stone', 3, 9], ['g_head1', 1, 6], ['g_body2k', 1, 2],
-                    ['g_neck2', 1, 2], ['g_foot1', 1, 6], ['purse2', 1, 2], ['g_staff2', 1, 2], ['g_legs2', 1, 3], ['g_hand1', 1, 6], ['stone', 5, 4], ['g_belt1', 1, 6], ['g_body2m', 1, 2], ['g_ring1', 1, 6]],
-                [['stone', 3, 14], ['g_sword2', 1, 5], ['purse', 1, 8], ['g_ring3', 1, 2], ['g_sword1', 1, 3], ['jobbook', 1, 8], ['g_staff2', 1, 5], ['stone', 5, 9], ['g_sword3', 1, 1.5], ['g_body2k', 1, 4],
-                    ['g_neck2', 1, 5], ['g_belt3', 1, 2], ['purse2', 1, 4], ['g_staff3', 1, 1.5], ['g_legs2', 1, 4], ['g_foot3', 1, 2], ['stone', 8, 4], ['g_staff1', 1, 3], ['g_body2m', 1, 4], ['g_ring2', 1, 4]],
-                [['stone', 5, 12], ['g_sword3', 1, 3], ['purse2', 1, 8], ['g_ring3', 1, 3], ['g_hand5', 1, 0.8], ['jobbook', 1, 8], ['g_staff3', 1, 3], ['stone', 8, 8], ['g_sword4', 1, 1.6], ['g_neck2', 1, 5],
-                    ['g_neck5', 1, 0.8], ['g_belt3', 1, 3], ['jobbook', 2, 4], ['g_staff4', 1, 1.6], ['g_legs5', 1, 0.8], ['g_foot3', 1, 3], ['stone', 12, 4], ['g_head4', 1, 1.6], ['g_ring5', 1, 0.8], ['g_legs2', 1, 4]]
+                { gear: ['g_sword1', 'g_staff1', 'g_head1', 'g_foot1', 'g_hand1', 'g_belt1', 'g_ring1', 'g_sword2', 'g_staff2', 'g_body2k', 'g_body2m', 'g_neck2', 'g_legs2', 'g_ring2'],
+                    misc: [['stone', 2, 26], ['purse', 1, 18], ['jobbook', 1, 12], ['stone', 3, 16], ['purse2', 1, 4], ['stone', 5, 12]] },
+                { gear: ['g_sword1', 'g_staff1', 'g_head1', 'g_hand1', 'g_sword2', 'g_staff2', 'g_body2k', 'g_body2m', 'g_neck2', 'g_legs2', 'g_sword3', 'g_staff3', 'g_ring3', 'g_belt3', 'g_foot3'],
+                    misc: [['stone', 3, 30], ['purse', 1, 20], ['jobbook', 1, 15], ['stone', 5, 14], ['purse2', 1, 9]] },
+                { gear: ['g_sword2', 'g_staff2', 'g_neck2', 'g_sword3', 'g_staff3', 'g_ring3', 'g_belt3', 'g_sword4', 'g_staff4', 'g_head4', 'g_hand5', 'g_neck5', 'g_legs5', 'g_ring5'],
+                    misc: [['stone', 5, 28], ['purse2', 1, 14], ['jobbook', 1, 14], ['stone', 8, 18], ['jobbook', 2, 6], ['stone', 12, 14]] }
             ]
         },
         crypt: {
-            pre: 'c_', all: [],
-            gear: [1, 1.4, 1.8], coin: [1, 2, 3], clear: [150, 300, 600], first: [450, 900, 1800],
+            pre: 'c_', all: [], nd: 3,
+            coin: [1, 2, 3], clear: [150, 300, 600], first: [450, 900, 1800],
             sc: [3, 4, 6], sf: 3, se: [0.3, 0.4, 0.5], sb: [2, 3, 4],
-            ep: 0.2, er: [0.04, 0.12, 0.2],
+            er: [0.04, 0.12, 0.2],
             mobs: {
                 skel: W({ c_sword1: 100, c_ring1: 80, c_legs1: 60, c_head2: 30 }),
                 ghoul: W({ c_hand1: 100, c_belt1: 80, c_neck1: 50, c_foot3: 8 }),
                 necro: W({ c_staff1: 100, c_neck1: 60, c_staff2: 40, c_body2m: 30, c_neck2: 30, c_ring2: 30, c_staff3: 8 }),
                 cguard: W({ c_sword1: 80, c_legs1: 60, c_sword2: 40, c_body2k: 35, c_head2: 35, c_sword3: 8, c_head3: 6 })
             },
-            king: { n: 1, x: 0.3, pool: W({ c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_head2: 20, c_neck2: 20, c_ring2: 20, c_head3: 16, c_sword3: 12, c_staff3: 12, c_neck3: 10, c_foot3: 10, c_belt4: 5 }) },
-            lord: { n: 1, x: 0.5, pool: W({ c_sword3: 18, c_staff3: 18, c_neck3: 16, c_foot3: 14, c_head3: 12, c_sword4: 6, c_staff4: 6, c_belt4: 5, c_head5: 1.2, c_hand5: 1.2, c_ring5: 1.2, c_body5k: 1, c_body5m: 1 }) },
+            king: W({ c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_head2: 20, c_neck2: 20, c_ring2: 20, c_head3: 16, c_sword3: 12, c_staff3: 12, c_neck3: 10, c_foot3: 10, c_belt4: 5 }),
+            lord: W({ c_sword3: 18, c_staff3: 18, c_neck3: 16, c_foot3: 14, c_head3: 12, c_sword4: 6, c_staff4: 6, c_belt4: 5, c_head5: 1, c_hand5: 1, c_ring5: 1, c_body5k: 1, c_body5m: 1 }),
             wheel: [
-                [['stone', 3, 14], ['c_sword1', 1, 6], ['purse', 1, 10], ['c_head2', 1, 3], ['c_sword2', 1, 2], ['jobbook', 1, 6], ['c_staff1', 1, 6], ['stone', 4, 9], ['c_belt1', 1, 6], ['c_body2k', 1, 2],
-                    ['c_neck2', 1, 3], ['c_hand1', 1, 6], ['purse2', 1, 2], ['c_staff2', 1, 2], ['c_ring2', 1, 3], ['c_legs1', 1, 6], ['stone', 6, 4], ['c_neck1', 1, 6], ['c_body2m', 1, 2], ['c_ring1', 1, 6]],
-                [['stone', 4, 14], ['c_sword2', 1, 5], ['purse', 1, 8], ['c_head3', 1, 2], ['c_sword1', 1, 3], ['jobbook', 1, 8], ['c_staff2', 1, 5], ['stone', 6, 9], ['c_sword3', 1, 1.5], ['c_body2k', 1, 4],
-                    ['c_neck2', 1, 5], ['c_neck3', 1, 2], ['purse2', 1, 4], ['c_staff3', 1, 1.5], ['c_head2', 1, 4], ['c_foot3', 1, 2], ['stone', 10, 4], ['c_staff1', 1, 3], ['c_body2m', 1, 4], ['c_ring2', 1, 4]],
-                [['stone', 6, 12], ['c_sword3', 1, 3], ['purse2', 1, 8], ['c_head3', 1, 3], ['c_head5', 1, 0.8], ['jobbook', 1, 8], ['c_staff3', 1, 3], ['stone', 10, 8], ['c_sword4', 1, 1.6], ['c_neck2', 1, 5],
-                    ['c_hand5', 1, 0.8], ['c_neck3', 1, 3], ['jobbook', 2, 4], ['c_staff4', 1, 1.6], ['c_body5k', 1, 0.7], ['c_foot3', 1, 3], ['stone', 15, 4], ['c_belt4', 1, 1.6], ['c_body5m', 1, 0.7], ['c_ring5', 1, 0.8]]
+                { gear: ['c_sword1', 'c_staff1', 'c_belt1', 'c_hand1', 'c_legs1', 'c_ring1', 'c_neck1', 'c_sword2', 'c_staff2', 'c_body2k', 'c_body2m', 'c_neck2', 'c_ring2', 'c_head2'],
+                    misc: [['stone', 3, 26], ['purse', 1, 18], ['jobbook', 1, 12], ['stone', 4, 16], ['purse2', 1, 4], ['stone', 6, 12]] },
+                { gear: ['c_sword1', 'c_staff1', 'c_belt1', 'c_hand1', 'c_sword2', 'c_staff2', 'c_body2k', 'c_body2m', 'c_neck2', 'c_head2', 'c_sword3', 'c_staff3', 'c_head3', 'c_neck3', 'c_foot3'],
+                    misc: [['stone', 4, 30], ['purse', 1, 20], ['jobbook', 1, 15], ['stone', 6, 14], ['purse2', 1, 9]] },
+                { gear: ['c_sword2', 'c_staff2', 'c_neck2', 'c_sword3', 'c_staff3', 'c_head3', 'c_neck3', 'c_sword4', 'c_staff4', 'c_belt4', 'c_head5', 'c_hand5', 'c_ring5', 'c_body5k', 'c_body5m'],
+                    misc: [['stone', 6, 30], ['purse2', 1, 15], ['jobbook', 1, 15], ['stone', 10, 20], ['stone', 15, 14]] }
             ]
         }
     },
@@ -143,37 +138,40 @@ const CFG = {
 }
 for (const k in GEAR) { const I = GEAR[k]; CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: SELL[I.q] } }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
-for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre)) }
+// 展開轉盤：裝備格的權重 = 該品質的機率 ÷ 同品質格數；道具格平分剩下的機率；道具格平均穿插在裝備格之間。存成 [[道具, 數量, 機率%], …]
+for (const id in CFG.dg) {
+    const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre))
+    D.wheel = D.wheel.map((w, diff) => {
+        const pq = CFG.pq[diff], nq = [0, 0, 0, 0, 0, 0]; for (const k of w.gear) nq[GEAR[k].q]++
+        const gear = w.gear.map((k) => [k, 1, pq[GEAR[k].q] / nq[GEAR[k].q]]), left = 100 - gear.reduce((a, c) => a + c[2], 0), mt = w.misc.reduce((a, c) => a + c[2], 0)
+        const misc = w.misc.map(([k, n, x]) => [k, n, +(left * x / mt).toFixed(4)]), out = [], step = (gear.length + misc.length) / misc.length
+        for (let i = 0, g = 0, m = 0; i < gear.length + misc.length; i++) out.push(m < misc.length && i >= Math.round(m * step) ? misc[m++] : gear[g++])
+        return out.map((c) => [c[0], c[1], +(+c[2]).toFixed(5)])
+    })
+}
 
 // 擲骰（用戶端的訪客模式與本機測試用；伺服器的 run_drop 是同一套演算法的 SQL 版）
 const dgCfg = (id) => CFG.dg[id]
 const at = (a, i) => a[Math.min(Math.max(i, 0), a.length - 1)]
-const nDiff = (id) => (dgCfg(id) ? dgCfg(id).gear.length : 0) // 這個副本有幾個難度
+const nDiff = (id) => (dgCfg(id) ? dgCfg(id).nd : 0) // 這個副本有幾個難度
 function pickW(list, wOf, rnd) { let tot = 0; for (const e of list) tot += wOf(e); let r = rnd() * tot; for (const e of list) if ((r -= wOf(e)) < 0) return e; return list[list.length - 1] }
 const qOf = (k) => (CFG.items[k] && CFG.items[k].q) || 0
-const qdOf = (kind, diff) => at(CFG.qd[kind], diff)
-// 先依品質分布抽品質，再從掉落池抽同品質的一件（池裡沒有就從整個副本同品質的裝備平均抽）
-function pickGear(D, pool, kind, diff, rnd) {
-    const qd = qdOf(kind, diff), q = pickW(qd.map((w, i) => [i, w]), (e) => e[1], rnd)[0]
-    let cand = pool.filter((e) => qOf(e[0]) === q)
-    if (!cand.length) cand = D.all.filter((k) => qOf(k) === q).map((k) => [k, 1])
-    if (!cand.length) cand = pool
-    return pickW(cand, (e) => e[1], rnd)[0]
+// 同品質的候選：掉落池裡同品質的，池裡沒有就整個副本同品質的（權重 1）
+const candOf = (D, pool, q) => { const c = pool.filter((e) => qOf(e[0]) === q); return c.length ? c : D.all.filter((k) => qOf(k) === q).map((k) => [k, 1]) }
+// 擲一次：回傳掉到的裝備 key，沒掉回傳 null
+function rollGear(D, pool, diff, rnd) {
+    const pq = at(CFG.pq, diff); let r = rnd() * 100, q = 0
+    for (let i = 1; i < pq.length; i++) { if (r < pq[i]) { q = i; break } r -= pq[i] }
+    if (!q) return null
+    const cand = candOf(D, pool, q); return cand.length ? pickW(cand, (e) => e[1], rnd)[0] : null
 }
 // src：怪物種類（精英）、'king'、'lord'。回傳 { items: [k…], stones }
 function rollDrop(dg, diff, src, rnd = Math.random) {
     const D = dgCfg(dg), out = { items: [], stones: 0 }; if (!D) return out
-    const g = at(D.gear, diff)
-    if (src === 'king' || src === 'lord') {
-        const B = D[src]
-        for (let i = 0; i < B.n; i++) out.items.push(pickGear(D, B.pool, src, diff, rnd))
-        if (rnd() < Math.min(1, B.x * g)) out.items.push(pickGear(D, B.pool, src, diff, rnd))
-        out.stones = at(D.sb, diff)
-    } else {
-        const pool = D.mobs[src]; if (!pool) return out
-        if (rnd() < D.ep * g) out.items.push(pickGear(D, pool, 'elite', diff, rnd))
-        if (rnd() < at(D.se, diff)) out.stones = 1
-    }
+    const pool = src === 'king' || src === 'lord' ? D[src] : D.mobs[src]; if (!pool) return out
+    const k = rollGear(D, pool, diff, rnd); if (k) out.items.push(k)
+    if (src === 'king' || src === 'lord') out.stones = at(D.sb, diff)
+    else if (rnd() < at(D.se, diff)) out.stones = 1
     return out
 }
 // 討伐寶箱轉盤：這個難度的格子、停在第幾格、每一格的機率（顯示用）
@@ -182,18 +180,14 @@ function rollWheel(dg, diff, rnd = Math.random) { return pickW(wheelOf(dg, diff)
 function wheelOdds(dg, diff) { const ws = wheelOf(dg, diff).map((c) => c[2]), tot = ws.reduce((a, b) => a + b, 0); return ws.map((x) => x / tot) }
 // 某件裝備在這個副本・難度的掉落機率（顯示用）：[[來源, 機率], …]；src 'elite:<怪物>'／'king'／'lord'／'wheel'
 function gearOdds(dg, diff, k) {
-    const D = dgCfg(dg), out = [], q = qOf(k), g = at(D.gear, diff)
-    const pq = (pool, kind) => { // 抽一次抽中 k 的機率
-        const qd = qdOf(kind, diff), tq = qd.reduce((a, b) => a + b, 0); if (!qd[q]) return 0
-        let cand = pool.filter((e) => qOf(e[0]) === q); if (!cand.length) cand = D.all.filter((x) => qOf(x) === q).map((x) => [x, 1])
-        const e = cand.find((c) => c[0] === k); if (!e) return 0
-        return (qd[q] / tq) * (e[1] / cand.reduce((a, c) => a + c[1], 0))
-    }
-    for (const m in D.mobs) { const p = pq(D.mobs[m], 'elite') * D.ep * g; if (p > 0) out.push(['elite:' + m, p]) }
-    for (const b of ['king', 'lord']) { const B = D[b], p = pq(B.pool, b), x = Math.min(1, B.x * g); if (p > 0) out.push([b, 1 - (1 - p) ** B.n * (1 - x * p)]) }
+    const D = dgCfg(dg), out = [], q = qOf(k), pq = at(CFG.pq, diff)
+    const p1 = (pool) => { if (!pq[q]) return 0; const cand = candOf(D, pool, q), e = cand.find((c) => c[0] === k); return e ? (pq[q] / 100) * (e[1] / cand.reduce((a, c) => a + c[1], 0)) : 0 }
+    for (const m in D.mobs) { const p = p1(D.mobs[m]); if (p > 0) out.push(['elite:' + m, p]) }
+    for (const b of ['king', 'lord']) { const p = p1(D[b]); if (p > 0) out.push([b, p]) }
     const odds = wheelOdds(dg, diff); let w = 0; wheelOf(dg, diff).forEach((c, i) => { if (c[0] === k) w += odds[i] }); if (w > 0) out.push(['wheel', w])
     return out
 }
 // 這個難度掉得出來的品質（顯示用）：[最低, 最高]
-function qRange(diff) { const s = new Set(); for (const kind in CFG.qd) qdOf(kind, diff).forEach((w, i) => { if (w > 0) s.add(i) }); const a = [...s].sort(); return [a[0], a[a.length - 1]] }root.OL_LOOT = { GEAR, MISC, CFG, SELL, rollDrop, rollWheel, wheelOdds, wheelOf, gearOdds, qRange, nDiff, at }
+function qRange(diff) { const pq = at(CFG.pq, diff), a = pq.map((p, i) => (p > 0 ? i : -1)).filter((i) => i > 0); return [a[0], a[a.length - 1]] }
+root.OL_LOOT = { GEAR, MISC, CFG, SELL, rollDrop, rollWheel, wheelOdds, wheelOf, gearOdds, qRange, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)

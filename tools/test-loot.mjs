@@ -48,9 +48,9 @@ await age(run, 700)
 let okN = 0, lim = 0; for (let i = 0; i < 400; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: mob }); if (r.ok) okN++; else if (r.reason === 'limit') lim++ }
 const capE = 4 + 700 * L.at(C.dg.goblin.er, 0)
 ok(okN > 0 && lim > 0 && okN <= capE + 2, `菁英回報有上限（接受 ${okN}／400，上限約 ${capE.toFixed(1)}）`)
-okN = 0; for (let i = 0; i < 4; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: 'king' }); if (r.ok) { okN++; if (!(r.items.length >= C.dg.goblin.king.n && r.stones >= 0)) ok(false, '王的掉落內容', r) } }
+okN = 0; for (let i = 0; i < 4; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: 'king' }); if (r.ok) { okN++; if (!(r.items.length <= 1 && r.stones === L.at(C.dg.goblin.sb, 0))) ok(false, '王的掉落內容（最多一件，不保證）', r) } }
 ok(okN === 2, '王最多 2 隻', okN)
-r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length >= C.dg.goblin.lord.n && r.wheel >= 0 && r.wheel < L.wheelOf('goblin', 0).length, '終局王掉落＋轉盤', r)
+r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length <= 1 && r.wheel >= 0 && r.wheel < L.wheelOf('goblin', 0).length, '終局王掉落＋轉盤', r)
 const wheel = r.wheel
 r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length === 0 && r.wheel === wheel, '終局王重複回報不會再擲一次', r)
 const row = (await db.query(`select * from public.runs where id = $1`, [run])).rows[0]
@@ -95,7 +95,7 @@ ok(r.data.gold >= before.gold + L.at(C.dg.crypt.clear, 0), '補領含通關獎�
 r = await call(A, 'run_claim', { p_rev: rev }); ok(r.ok && r.n === 0, '沒有可補領的就不動存檔', r)
 
 // ── 背包滿了 ──
-let s = (await getSave(A)).data; s.bag = s.bag.map((o) => o || { u: 9000, k: 'rename', n: 99 }); s.box = []
+let s = (await getSave(A)).data; s.bag = s.bag.map((o) => (o && o.k === 'stone' ? { ...o, n: 99 } : o) || { u: 9000, k: 'rename', n: 99 }); s.box = [] // 強化石的堆疊也塞滿：結算的強化石一定得進暫存箱
 await db.query(`update public.saves set data = $2 where user_id = $1`, [A, s]) // 直接把背包塞滿（繞過存檔檢查）
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 2, p_cls: 'knight' }); run = r.run; await age(run, 700)
 await call(A, 'run_drop', { p_run: run, p_src: 'king' }); await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
@@ -160,6 +160,9 @@ for (const dg of Object.keys(C.dg)) {
         }
         if (bad) ok(false, `${dg} 難度 ${diff} 擲骰出錯`, bad)
         ok(!out.length, `${dg} 難度 ${diff} 掉落品質都在範圍內（王 ${q.slice(1).join('/')}、菁英 ${qe.slice(1).join('/')}）`, out)
+        // 實際掉落率：每次擊敗的掉落機率合計應接近該難度的表（普通 11%、困難 10%、地獄 7.51%）
+        const kills = 14 * (3 * Object.keys(D.mobs).length + 3), got = q.concat(qe).reduce((a, b) => a + b, 0), want = L.at(C.pq, diff).reduce((a, b) => a + b, 0) / 100
+        ok(Math.abs(got / kills - want) < 0.08, `${dg} 難度 ${diff} 每次擊敗掉裝機率 ${(got / kills * 100).toFixed(1)}%（表上 ${(want * 100).toFixed(2)}%）`)
         dist.push(q.slice(1).join('/'))
     }
 }
