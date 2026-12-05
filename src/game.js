@@ -765,7 +765,7 @@ function newGame(dgi = 0, dfi = 0) {
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
-        cls, C, hat: myHat(), gear, jn, pool: jb && jb.pool, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        cls, C, hat: myHat(), gear, jn, pool: jb && jb.pool, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd * (1 - 0.08 * ((cls === 'mage' ? jn.mp_blink : jn.kp_roll) || 0)), spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
@@ -963,7 +963,7 @@ function aoe(x, y, R, dmg, kb = 80, fn = null) {
 const inView = () => { const p = G.p; return G.enemies.filter((e) => e.hp > 0 && Math.abs(e.x - p.x) < 440 && Math.abs(e.y - p.y) < 300) }
 function overload() {
     const p = G.p; if (p.dead) return
-    G.ovN++; G.ovNeed = Math.round(Math.min(200, 40 + G.ovN * 25) * (J('mp_surge') ? 0.75 : 1)); G.ovT = G.ovDur; G.ovBolt = 0.3
+    G.ovN++; G.ovNeed = Math.round(OV_X * Math.min(200, 40 + G.ovN * 25) * (J('mp_surge') ? 0.75 : 1)); G.ovT = G.ovDur; G.ovBolt = 0.3
     banner('魔力過載'); G.shake = Math.max(G.shake, 8)
     sprFx('holy', p.x, p.y, 1.3, { s: 1.25, fol: 1 })
     aoe(p.x, p.y, 190 * G.st.area, 40 + p.lvl * 3, 300)
@@ -1117,6 +1117,8 @@ function mageWeapons(dt) {
 const spark = (e) => G.fx.push({ type: 'puff', x: e.x, y: e.y - 16 * e.scale, t: 0, life: 0.16, c: '#dff2ff' })
 const ignite = (e, d, t) => { e.burn = Math.max(e.burn, t); e.burnD = Math.max(e.burnD, d) }
 // 鬥氣：擊殺 +1、聖堂之劍每次斬中 +1、受傷 +3；集滿自動施放迴旋斬（迴旋期間不累積）
+// OV_X：迴旋斬與魔力過載的觸發門檻倍率（兩職業共用）
+const OV_X = 3
 function addFury(n) {
     if (G.cls !== 'knight' || G.ovT > 0 || G.fury || G.p.dead) return
     G.ovC += n * (1 + 0.06 * J('kp_fury')) * (G.p.gold > 0 && J('gold_x') ? 2 : 1) // 戰意／鬥神
@@ -1125,7 +1127,7 @@ function addFury(n) {
 // 迴旋斬：SPIN_DUR 秒內持續旋轉攻擊、把怪物吸到身邊（範圍跟著角色走），可自由移動；碰觸傷害 -60%（見 hurtPlayer）
 function whirl() {
     const p = G.p; G.fury = 0; G.ovC = 0; if (p.dead) return
-    G.ovN++; G.ovNeed = Math.min(120, 30 + G.ovN * 12); G.ovT = G.spinDur; G.ovBolt = 0.3; G.spinA = 0
+    G.ovN++; G.ovNeed = OV_X * Math.min(120, 30 + G.ovN * 12); G.ovT = G.spinDur; G.ovBolt = 0.3; G.spinA = 0
     G.spinR = 125 * G.st.area; G.spinPR = 300 * G.st.area * (J('kp_storm') ? 1.2 : 1); p.skT = 0
     banner('迴旋斬'); G.shake = Math.max(G.shake, 8)
     G.fx.push({ type: 'ring', x: p.x, y: p.y, R: G.spinPR, t: 0, life: 0.5, s: -1, g: 0, fol: 1 })
