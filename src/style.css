@@ -553,4 +553,10 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .fbuy .btn { min-width: 0; padding: 3px 10px; font-size: 12px; }
 #forgeWin.port { width: 340px; } #forgeWin.port .fmain { flex-direction: column; } #forgeWin.port .fl { align-self: center; }
 #forgeWin.port .fr { padding-left: 0; border-left: 0; padding-top: 6px; border-top: 1px solid #d9b45a55; }
-#forgeWin.port .fbuy { flex-wrap: wrap; } #forgeWin.port .fbuy .t { flex-basis: calc(100% - 40px); }
+#forgeWin.port .fbuy { flex-wrap: wrap; } #forgeWin.port .fbuy .t { flex-basis: calc(100% - 40px); }/* 裝備強化：安定值說明、不能強化的裝備變暗 */
+.slot.noenh .ico { filter: grayscale(.85) brightness(.6); }
+.fnote .nm { font-style: normal; color: #6a624f; }
+.fsafe { margin-top: 3px; font-size: 10.5px; color: #d9b45a; }
+.fup { flex-wrap: wrap; } .fup small { flex-basis: 100%; text-align: center; font-size: 11px; line-height: 1.3; font-family: inherit; font-weight: normal; color: #a99f88; }
+.fmax.no { color: #a99f88; }
+.fbuy .btn[data-nov] { white-space: nowrap; }

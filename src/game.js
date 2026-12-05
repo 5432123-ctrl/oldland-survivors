@@ -50,7 +50,7 @@ const IMG = {}
 const IMAGES = {
     knight: 'sprites/knight.png', slime: 'sprites/slime.png', rabbit: 'sprites/scar-rabbit.png', goblin: 'sprites/goblin.png',
     archer: 'sprites/goblin-archer.png', warrior: 'sprites/goblin-warrior.png', king: 'sprites/goblin-king.png',
-    grass: 'ground/grass-1.png', potion: 'items/potion.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    grass: 'ground/grass-1.png', potion: 'items/potion.png', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -259,7 +259,7 @@ const ITEMS = {
     potion: { name: '紅色藥水', icon: 13, use: 'potion', stack: 99, desc: '帶進副本的救命藥。生命低於 35% 時自動飲用，回復 30% 最大生命（每 20 秒最多一瓶）。' },
     purse: { name: '金幣袋', icon: 14, use: 'gold', v: 200, stack: 99, desc: '沉甸甸的小錢袋。使用後獲得 200 金幣。' },
     rename: { name: '更名卷軸', icon: 15, use: 'rename', q: 2, stack: 99, price: 300, desc: '王國書記官簽發的更名文書。使用後可以更改角色名稱（新名稱同樣要符合命名規則），使用後消失。可在莉娜的道具商店購買。' },
-    stone: { name: '強化石', icon: 16, use: 'mat', q: 1, stack: 99, desc: '蘊含魔力的礦石。帶到鐵匠葛倫那裡，連同金幣一起用來強化裝備。可在葛倫那裡購買，通關副本也會獲得。' }
+    stone: { name: '強化石', icon: 16, use: 'mat', q: 1, stack: 99, desc: '蘊含魔力的礦石。帶到鐵匠葛倫那裡，連同金幣一起用來強化裝備。商店買不到，只能從副本裡的精英、王與通關獎勵取得。' }
 }
 // 套裝效果：[需要件數, 能力]（只計算目前職業穿得上的裝備）
 const SETS = { novice: { name: '初心者套裝', tiers: [[3, { hp: 8 }], [6, { atk: 3 }], [10, { spd: 3, crit: 3 }]] } }
@@ -289,7 +289,7 @@ fixGear()
 const canWear = (I, cls) => !I.cls || I.cls === cls
 const fmtSt = (v) => +(+v).toFixed(2)
 // 道具實體的能力（含強化等級）
-function itemSt(o) { const I = ITEMS[o.k], f = 1 + (o.e || 0) * 0.1, r = {}; for (const k in I.st || {}) r[k] = fmtSt(I.st[k] * f); return r }
+function itemSt(o) { const I = ITEMS[o.k], f = 1 + (o.e ? enhPct(I, o.e) / 100 : 0), r = {}; for (const k in I.st || {}) r[k] = fmtSt(I.st[k] * f); return r }
 // 目前穿戴的裝備提供的總能力（職業不符的裝備不計）。回傳 { st, sets: { 套裝: 件數 } }
 function gearTotal(cls = clsOf(save.cls)) {
     const st = {}, sets = {}, add = (o) => { for (const k in o) st[k] = fmtSt((st[k] || 0) + o[k]) }
@@ -324,14 +324,23 @@ function takeItem(k, n = 1) {
     return n <= 0
 }
 // ── 裝備強化（取代王國強化；測試中，ENH_PUBLIC 打開前只有測試模式看得到）
-// 每級能力 +10%（itemSt），最高 +ENH_MAX。每次強化消耗金幣＋強化石；失敗時裝備消失。
+// 安定值：武器 +6、防具（武器以外）+5，強化到安定值為止一定成功；超過安定值後成功率逐級下降，失敗時裝備消失。最高 +ENH_MAX。
+// 能力：安定值內每級 +8%，超過安定值每級 +12%（武器 +6 = +48%、+10 = +96%、+15 = +156%）。
+// 每次強化消耗金幣＋強化石，等級越高越多（稀有度越高再 ×(1 + 稀有度×0.5)）。初心者裝備不能強化。
 const ENH_PUBLIC = false
 const enhOn = () => ENH_PUBLIC || isTester()
-const ENH_MAX = 10
-const ENH_RATE = [100, 100, 90, 80, 70, 60, 50, 40, 30, 20] // 從 +e 強化到 +(e+1) 的成功率（%）
-const STONE_PRICE = 60 // 葛倫賣的強化石單價
+const ENH_MAX = 15
+const ENH_OVER = [66, 55, 45, 38, 32, 26, 20, 15, 10, 6] // 超過安定值後第 1、2、3…次強化的成功率（%）
+const ENH_STEP = [8, 12] // 每級能力加成（%）：安定值內／超過安定值
+const ENH_GOLD = [40, 60, 90, 130, 180, 240, 320, 420, 550, 700, 900, 1150, 1450, 1800, 2200] // 從 +e 強化一級的金幣
+const ENH_STONE = [1, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 10, 12, 15] // 從 +e 強化一級的強化石
 const STONE_CLEAR = [2, 3, 5], STONE_FIRST = 3 // 通關獲得的強化石（依難度）＋首次通關加碼
-function enhCost(o) { const e = o.e || 0, q = ITEMS[o.k].q || 0; return { gold: Math.round((50 + e * 50) * (1 + q * 0.5)), stone: 1 + (e >> 1) } }
+const STONE_ELITE = [0.25, 0.35, 0.45], STONE_BOSS = [1, 2, 3] // 精英掉 1 顆的機率、每隻王掉幾顆（依難度）
+const enhSafe = (I) => (I.slot === 'weapon' ? 6 : 5)
+const enhOK = (I) => !!I.slot && I.set !== 'novice'
+const enhRate = (I, e) => (e < enhSafe(I) ? 100 : ENH_OVER[Math.min(e - enhSafe(I), ENH_OVER.length - 1)])
+const enhPct = (I, e) => { const s = enhSafe(I); e |= 0; return Math.min(e, s) * ENH_STEP[0] + Math.max(0, e - s) * ENH_STEP[1] }
+function enhCost(o) { const e = o.e || 0, m = 1 + (ITEMS[o.k].q || 0) * 0.5; return { gold: Math.round((ENH_GOLD[e] * m) / 10) * 10, stone: Math.ceil(ENH_STONE[e] * m) } }
 // 王國強化退費：裝備強化開放的存檔，把買過的王國強化金幣全數退回（一次），之後不再有王國強化加成
 function metaRefund() {
     if (!enhOn() || !save.meta) return 0
@@ -789,7 +798,7 @@ function newGame(dgi = 0, dfi = 0) {
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
-        cls, C, hat: myHat(), gear, jn, pool: jb && jb.pool, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        cls, C, hat: myHat(), gear, jn, pool: jb && jb.pool, potions: bagCount('potion'), potCd: 0, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd * (1 - 0.08 * ((cls === 'mage' ? jn.mp_blink : jn.kp_roll) || 0)), spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
@@ -927,6 +936,7 @@ function killEnemy(e) {
     if (e.d.boss || e.elite) {
         G.items.push({ type: 'chest', x: e.x, y: e.y, t: 0 })
         for (let i = 0; i < (e.d.boss ? 10 : 3); i++) G.items.push({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
+        if (G.enh) { const d = Math.min(G.dfi, 2), n = e.d.boss ? STONE_BOSS[d] : Math.random() < STONE_ELITE[d] ? 1 : 0; for (let i = 0; i < n; i++) G.items.push({ type: 'stone', x: e.x + rnd(-36, 36), y: e.y + rnd(-30, 30), t: 0 }) } // 強化石
     } else if (r < pp) G.items.push({ type: 'potion', x: e.x, y: e.y, t: 0 })
     else if (r < ps) G.items.push({ type: 'scroll', x: e.x, y: e.y, t: 0 })
     else if (r < ps + 0.042 * F.cdrop) G.items.push({ type: 'coin', x: e.x, y: e.y, t: 0, v: F.coin })
@@ -1763,6 +1773,7 @@ function updatePickups(dt) {
             if (it.type === 'coin') { const v = Math.ceil(it.v * G.st.greed); G.gold += v; tone(1250, 0.09, 'square', 0.04); tone(1660, 0.12, 'square', 0.04, 0, 0.06) }
             else if (it.type === 'potion') { const h = Math.round(p.maxHp * 0.3); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true); sprFx('heal', p.x, p.y, 0.9, { loop: 12, fol: 1, fade: 1 }); tone(520, 0.2, 'sine', 0.1, 400) }
             else if (it.type === 'scroll') { for (const g of G.gems) g.pull = true; banner('吸收之卷'); tone(400, 0.5, 'sine', 0.08, 900) }
+            else if (it.type === 'stone') { G.stones++; addNum(p.x, p.y - 60, '強化石 +1', '#a8e4ff', true); tone(1500, 0.08, 'triangle', 0.06); tone(2000, 0.14, 'triangle', 0.05, 0, 0.06) }
             else if (it.type === 'chest') { G.gold += Math.ceil(25 * G.df.coin * G.st.greed); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2); openLevelUp(true) }
         }
     }
@@ -2052,7 +2063,7 @@ const DROPS = {
     potion: { img: 'potion', name: '補給藥水', ds: '撿到立刻回復 30% 生命' },
     scroll: { img: 'scroll', name: '吸收之卷', ds: '撿到立刻吸取畫面上所有的經驗寶石' },
     chest: { img: 'chest', name: '寶箱', ds: '擊敗王與精英掉落：金幣、回復 20% 生命，並多一次強化選擇' },
-    stone: { ico: 16, name: '強化石', ds: `通關獲得：普通 ${STONE_CLEAR[0]}、困難 ${STONE_CLEAR[1]}、地獄 ${STONE_CLEAR[2]} 顆，首次通關再多 ${STONE_FIRST} 顆。帶到鐵匠葛倫那裡強化裝備`, on: () => enhOn() },
+    stone: { ico: 16, name: '強化石', ds: `精英有機率掉落、每隻王必掉（難度越高越多）；通關再得 普通 ${STONE_CLEAR[0]}／困難 ${STONE_CLEAR[1]}／地獄 ${STONE_CLEAR[2]} 顆，首次通關多 ${STONE_FIRST} 顆。用來在鐵匠葛倫那裡強化裝備`, on: () => enhOn() },
     gear: { name: '裝備', ds: '裝備掉落即將開放（難度越高，掉落率越高）' }
 }
 const DROP_DEF = ['coin', 'potion', 'scroll', 'chest', 'stone', 'gear']
@@ -2443,7 +2454,7 @@ function showTip(key, el, pin) {
         if (I.st) h += stLines(itemSt(o)).map((l) => `<div class="ts">${l}</div>`).join('')
         if (I.set) { const S = SETS[I.set], n = gearTotal(cls).sets[I.set] || 0; h += `<div class="tset"><u>${S.name}（已穿 ${n} 件）</u>` + S.tiers.map(([m, b]) => `<div class="${n >= m ? 'on' : ''}">${m} 件：${stLines(b).join('、')}</div>`).join('') + '</div>' }
         h += `<div class="td">${I.desc}</div>`
-        if (o.e) h += `<div class="ts enh">強化 +${o.e}：能力 +${o.e * 10}%</div>`
+        if (o.e) h += `<div class="ts enh">強化 +${o.e}：能力 +${enhPct(I, o.e)}%</div>`
         const act = worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'potion' || I.use === 'mat' ? '' : '使用'
         if (pin && act) h += `<button class="btn" data-act="${key}">${act}</button>`
         else if (act) h += `<div class="th">點兩下${act}</div>`
@@ -2701,7 +2712,8 @@ function startGame(dgi, dfi) {
 function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
-    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>` + jobRows()
+    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
+        + (G.enh && !G.ghost && (G.stGot || G.stones || G.stLost) ? `<div><span>強化石</span><b>+${(G.stGot | 0) + (G.stones | 0)}${G.stLost ? `（背包已滿，${G.stLost} 顆沒帶回來）` : ''}</b></div>` : '') + jobRows()
 }
 // JOB 經驗結算：存活時間（前 10 分鐘每分鐘 30、之後的無盡模式每分鐘 15，最多算到 20 分鐘）＋擊殺 ×0.08（上限 3000 隻）＋擊敗第一隻王 80＋通關 250，再乘難度倍率。
 // 同一場可能結算多次（通關後續玩無盡模式再倒下），所以只補發和上次的差額。
@@ -2718,6 +2730,12 @@ function jobRows() {
     return `<div class="jobrow"><span>JOB 經驗（${G.C.name}）</span><b>+${G.jobXp}</b></div><div class="jobrow"><span>JOB 等級</span><b>${up ? `Lv ${G.jobLv0} → Lv ${r.lv}　技能點 +${sp}` : 'Lv ' + r.lv}${r.lv >= JOB_MAX ? '（MAX）' : up ? '' : `　${Math.floor(r.xp)} / ${jobNeed(r.lv)}`}</b></div>`
         + (up && r.lv >= JOB_MAX ? '<div class="jobrow"><span>二轉資格</span><b>已取得</b></div>' : '')
 }
+// 把這場撿到的強化石放進背包（放不下的記在 stLost）
+function bankStones() {
+    if (!G.enh || G.ghost || !G.stones) return
+    const n = Math.min(G.stones, bagRoom('stone')); if (n) { giveItem('stone', n); save.bagNew = true }
+    G.stLost = (G.stLost | 0) + G.stones - n; G.stGot = (G.stGot | 0) + n; G.stones = 0; persist()
+}
 function bankRun() {
     const rec = dgRec(G.dg.id, G.dfi); rec.best = Math.max(rec.best, Math.floor(G.t)); G.mk.forEach((v, i) => { if (v) rec.m[i] = 1 })
     save.gold += G.gold; save.best = Math.max(save.best, Math.floor(G.t)); persist(); G.banked = (G.banked || 0) + G.gold; G.gold = 0
@@ -2725,7 +2743,7 @@ function bankRun() {
 function gameOver() {
     state = 'over'
     $('#overTitle').textContent = G.won ? '光榮戰死' : '你倒下了'
-    jobGain(); $('#overStats').innerHTML = statsHtml(); netRunReport(false); bankRun()
+    jobGain(); bankStones(); $('#overStats').innerHTML = statsHtml(); netRunReport(false); bankRun()
     show('#btnEndless', false); show('#over', true); playBgm('menu')
 }
 function victory() {
@@ -2738,12 +2756,12 @@ function victory() {
     const ct = Math.max(1, Math.floor(G.t)), fast = !rec.fast || ct < rec.fast; if (fast) rec.fast = ct // 最速通關（出征到討伐終局王的秒數）
     if (!G.ghost) submitClear(G.dg, G.dfi, ct)
     G.gold += F.clear + (first ? F.first : 0); jobGain()
-    // 強化石（裝備強化開放時）：依難度＋首次通關加碼，直接放進背包
-    const sn = enhOn() && !G.ghost ? STONE_CLEAR[Math.min(G.dfi, STONE_CLEAR.length - 1)] + (first ? STONE_FIRST : 0) : 0, sok = sn > 0 && bagRoom('stone') >= sn && giveItem('stone', sn)
-    if (sok) save.bagNew = true
+    // 強化石（裝備強化開放時）：通關獎勵依難度＋首次通關加碼，和這場撿到的一起放進背包
+    const sn = G.enh && !G.ghost ? STONE_CLEAR[Math.min(G.dfi, STONE_CLEAR.length - 1)] + (first ? STONE_FIRST : 0) : 0
+    G.stones += sn; bankStones()
     $('#overTitle').textContent = '黎明到來・勝利！'
-    $('#overStats').innerHTML = statsHtml() + `<div><span>通關時間</span><b>${fmtTime(ct)}${fast ? '（個人最速）' : ''}</b></div><div><span>通關獎勵</span><b>◉ +${F.clear}</b></div>`
-        + (sn ? `<div><span>強化石</span><b>+${sn}${sok ? '' : '（背包已滿，未能帶回）'}</b></div>` : '') + (first ? `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`
+    $('#overStats').innerHTML = statsHtml() + `<div><span>通關時間</span><b>${fmtTime(ct)}${fast ? '（個人最速）' : ''}</b></div><div><span>通關獎勵</span><b>◉ +${F.clear}${sn ? '・強化石 +' + sn : ''}</b></div>`
+        + (first ? `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`
         + (nf ? `<div><span>解鎖新難度</span><b style="color:${nf.c}">${nf.name}・${nf.theme}</b></div>` : '')
         + (!G.dfi && next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
     netRunReport(true); bankRun()
@@ -2772,7 +2790,7 @@ const forgeOpen = () => !$('#forge').classList.contains('hidden')
 const forgeList = () => [...GEAR_SLOTS.filter(([s]) => save.eq[s]).map(([s]) => 'e' + s), ...save.bag.map((o, i) => (o && ITEMS[o.k].slot ? 'b' + i : '')).filter(Boolean)]
 function openForge() {
     if (state !== 'town') return
-    const L = forgeList(); if (!instAt(FG.sel || 'x')) FG.sel = L[0] || ''
+    const L = forgeList(); if (!instAt(FG.sel || 'x')) FG.sel = L.find((k) => enhOK(ITEMS[instAt(k).k])) || L[0] || ''
     FG.arm = false; FG.res = null; FG.pg = Math.max(0, Math.floor(L.indexOf(FG.sel) / FG_PG))
     initAudio(); hideTip(); show('#forge', true); renderForge(); layoutForge()
 }
@@ -2787,42 +2805,43 @@ window.addEventListener('resize', layoutForge)
 function renderForge() {
     const L = forgeList(), np = Math.max(1, Math.ceil(L.length / FG_PG)); FG.pg = clamp(FG.pg, 0, np - 1)
     const stones = bagCount('stone'), esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
-    let h = `<p class="fq">葛倫：「${FG.res ? (FG.res.ok ? '好火候！這把傢伙更硬了。' : '……可惜了。強化就是這樣，火候一過頭什麼都留不住。') : '把裝備交給我。強化越高越難成功，失敗的話裝備會碎掉——想清楚再動手。'}」</p><div class="fmain"><div class="fl"><div class="jl-t"><b>選擇裝備</b><small>${L.length} 件</small></div><div class="fgrid">`
-    for (const key of L.slice(FG.pg * FG_PG, (FG.pg + 1) * FG_PG)) h += slotHtml(key, instAt(key)).replace('class="slot', `class="slot${FG.sel === key ? ' fsel' : ''}${key[0] === 'e' ? ' worn' : ''}`).replace('data-k=', 'data-f=')
+    let h = `<p class="fq">葛倫：「${FG.res ? (FG.res.ok ? '好火候！這把傢伙更硬了。' : '……可惜了。強化就是這樣，火候一過頭什麼都留不住。') : '安定值以內，我保證不會失手；超過了就看運氣——失敗的話裝備會碎掉，想清楚再動手。'}」</p><div class="fmain"><div class="fl"><div class="jl-t"><b>選擇裝備</b><small>${L.length} 件</small></div><div class="fgrid">`
+    for (const key of L.slice(FG.pg * FG_PG, (FG.pg + 1) * FG_PG)) h += slotHtml(key, instAt(key)).replace('class="slot', `class="slot${FG.sel === key ? ' fsel' : ''}${key[0] === 'e' ? ' worn' : ''}${enhOK(ITEMS[instAt(key).k]) ? '' : ' noenh'}`).replace('data-k=', 'data-f=')
     for (let j = L.slice(FG.pg * FG_PG).length; j < FG_PG; j++) h += '<div class="slot empty"></div>'
     h += '</div>' + (np > 1 ? `<div class="fpg"><button class="xnav" data-fpg="-1"${FG.pg ? '' : ' disabled'}>◀</button><span>${FG.pg + 1} / ${np}</span><button class="xnav" data-fpg="1"${FG.pg < np - 1 ? '' : ' disabled'}>▶</button></div>` : '')
-    h += '<div class="fnote"><i class="wm">E</i> 身上穿著的裝備</div></div><div class="fr">'
+    h += `<div class="fnote"><i class="wm">E</i> 身上穿著的裝備　<i class="nm">暗</i> 不能強化</div><div class="fsafe">安定值：武器 +${enhSafe({ slot: 'weapon' })}、防具 +${enhSafe({})}（以內一定成功）・上限 +${ENH_MAX}</div></div><div class="fr">`
     const o = instAt(FG.sel)
     if (!o) h += `<div class="fnone">${L.length ? '從左邊選一件裝備' : '你身上和背包裡都沒有裝備'}</div>`
     else {
-        const I = ITEMS[o.k], q = RARITY[I.q || 0], e = o.e || 0, max = e >= ENH_MAX
-        h += `<div class="fhd">${slotHtml('fhd', o).replace(' data-k="fhd"', '')}<div><b style="color:${q[1]}">${esc(instName(o))}</b><small>${SLOT_NAME[I.slot]}・${q[0]}${FG.sel[0] === 'e' ? '・裝備中' : ''}</small></div></div>`
-        if (max) h += '<div class="fmax">已經強化到最高的 +' + ENH_MAX + '</div>'
+        const I = ITEMS[o.k], q = RARITY[I.q || 0], e = o.e || 0, safe = enhSafe(I)
+        h += `<div class="fhd">${slotHtml('fhd', o).replace(' data-k="fhd"', '')}<div><b style="color:${q[1]}">${esc(instName(o))}</b><small>${SLOT_NAME[I.slot]}・${q[0]}${FG.sel[0] === 'e' ? '・裝備中' : ''}・安定值 +${safe}</small></div></div>`
+        if (!enhOK(I)) h += '<div class="fmax no">初心者裝備不能強化</div><div class="fwarn safe">弄丟了可以在下方免費重新領取</div>'
+        else if (e >= ENH_MAX) h += `<div class="fmax">已經強化到最高的 +${ENH_MAX}</div>`
         else {
-            const rate = ENH_RATE[e], c = enhCost(o), nx = itemSt({ ...o, e: e + 1 }), cur = itemSt(o)
-            h += `<div class="fup"><span>+${e}</span><i>➜</i><span class="n">+${e + 1}</span></div><div class="fst">`
+            const rate = enhRate(I, e), c = enhCost(o), nx = itemSt({ ...o, e: e + 1 }), cur = itemSt(o)
+            h += `<div class="fup"><span>+${e}</span><i>➜</i><span class="n">+${e + 1}</span><small>能力 +${enhPct(I, e)}% ➜ +${enhPct(I, e + 1)}%</small></div><div class="fst">`
             for (const k in cur) h += `<div><span>${GSTAT[k][0]}</span><b>${GSTAT[k][1](cur[k])}</b><i>➜</i><em>${GSTAT[k][1](nx[k])}</em></div>`
-            h += `</div><div class="frate" style="--rc:${rate >= 90 ? '#8fe08a' : rate >= 60 ? '#ffd766' : rate >= 40 ? '#ffb45a' : '#ff7a6a'}"><span>成功機率</span><b>${rate}%</b></div>`
+            h += `</div><div class="frate" style="--rc:${rate >= 100 ? '#8fe08a' : rate >= 50 ? '#ffd766' : rate >= 25 ? '#ffb45a' : '#ff7a6a'}"><span>成功機率</span><b>${rate}%</b></div>`
             const okG = save.gold >= c.gold, okS = stones >= c.stone
             h += `<div class="fcost"><span class="${okG ? '' : 'no'}">◉ ${c.gold}<small>（持有 ${save.gold}）</small></span><span class="${okS ? '' : 'no'}"><i class="ico" style="${icoPos(ITEMS.stone.icon)}"></i>× ${c.stone}<small>（持有 ${stones}）</small></span></div>`
-            h += rate < 100 ? `<div class="fwarn">⚠ 失敗時這件裝備會消失（${100 - rate}%）</div>` : '<div class="fwarn safe">這一級一定成功</div>'
+            h += rate < 100 ? `<div class="fwarn">⚠ 超過安定值：失敗（${100 - rate}%）時這件裝備會消失，金幣與強化石不退還</div>` : `<div class="fwarn safe">安定值以內（+${safe}）：一定成功</div>`
             h += `<button class="btn big${FG.arm ? ' arm' : ''}" data-enh="1"${okG && okS ? '' : ' disabled'}>${!okG ? '金幣不足' : !okS ? '強化石不足' : FG.arm ? '再按一次：確定強化' : `⚒ 強化到 +${e + 1}`}</button>`
         }
     }
     if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : 'bad'}">${esc(FG.res.txt)}</div>`
-    h += `</div></div><div class="fbuy"><i class="ico" style="${icoPos(ITEMS.stone.icon)}"></i><div class="t"><b>強化石</b><small>每顆 ◉ ${STONE_PRICE}・持有 ${stones}・通關副本也會獲得</small></div>`
-    for (const n of [1, 10]) h += `<button class="btn" data-buy="${n}"${save.gold >= STONE_PRICE * n ? '' : ' disabled'}>買 ${n} 顆　◉ ${STONE_PRICE * n}</button>`
-    h += '</div>'
+    const miss = noviceMissing()
+    h += `</div></div><div class="fbuy"><i class="ico" style="${icoPos(ITEMS.stone.icon)}"></i><div class="t"><b>強化石 持有 ${stones}</b><small>商店買不到：副本裡的精英、王會掉落，通關另有獎勵（難度越高越多）</small></div>`
+        + `<button class="btn" data-nov="1"${miss.length ? '' : ' disabled'} title="${miss.length ? '缺少：' + miss.map((k) => ITEMS[k].name).join('、') : '初心者裝備都在身上或背包裡'}">${miss.length ? `免費領取初心者裝備（${miss.length} 件）` : '初心者裝備齊全'}</button></div>`
     $('#forgeBody').innerHTML = h
 }
 function doEnhance() {
-    const o = instAt(FG.sel); if (!o || !ITEMS[o.k].slot) return
-    const e = o.e || 0; if (e >= ENH_MAX) return
-    const c = enhCost(o), rate = ENH_RATE[e]; if (save.gold < c.gold || bagCount('stone') < c.stone) return
+    const o = instAt(FG.sel); if (!o || !enhOK(ITEMS[o.k])) return
+    const I = ITEMS[o.k], e = o.e || 0; if (e >= ENH_MAX) return
+    const c = enhCost(o), rate = enhRate(I, e); if (save.gold < c.gold || bagCount('stone') < c.stone) return
     if (rate < 100 && !FG.arm) { FG.arm = true; tone(300, 0.08, 'square', 0.04); return renderForge() }
     FG.arm = false; save.gold -= c.gold; takeItem('stone', c.stone)
     const nm = instName(o)
-    if (Math.random() * 100 < rate) {
+    if (rate >= 100 || Math.random() * 100 < rate) {
         o.e = e + 1; FG.res = { ok: 1, txt: `強化成功！【${nm}】→【${instName(o)}】` }
         tone(880, 0.1, 'square', 0.05); tone(1320, 0.12, 'square', 0.05, 0, 0.08); tone(1760, 0.3, 'triangle', 0.07, 0, 0.16)
     } else {
@@ -2834,11 +2853,16 @@ function doEnhance() {
     persist(); refreshMenu(); renderGear(); if (FG.res.ok) GW.pop = o.u; renderForge(); GW.pop = ''; NET.acc = Math.max(NET.acc, 0)
     const r = $('#forgeBody .fres'); if (r) { r.classList.remove('pop'); void r.offsetWidth; r.classList.add('pop') }
 }
-function buyStone(n) {
-    const g = STONE_PRICE * n; if (save.gold < g) return
-    if (bagRoom('stone') < n) return gearToast('背包已滿，無法購買強化石。', true)
-    giveItem('stone', n); save.gold -= g; save.bagNew = true; FG.arm = false
-    persist(); refreshMenu(); renderGear(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); renderForge()
+// 初心者裝備：不能強化，但可以免費重新領取身上和背包裡都沒有的那幾件
+const NOVICE_GEAR = ITEMS.nb_box.give.map(([k]) => k).filter((k) => ITEMS[k].slot)
+const noviceMissing = () => NOVICE_GEAR.filter((k) => !save.bag.some((o) => o && o.k === k) && !GEAR_SLOTS.some(([s]) => save.eq[s] && save.eq[s].k === k))
+function reclaimNovice() {
+    const miss = noviceMissing(); if (!miss.length) return
+    if (bagFree() < miss.length) return gearToast(`背包空間不足，需要 ${miss.length} 格空位。`, true)
+    for (const k of miss) giveItem(k)
+    save.bagNew = true; persist(); renderGear(); renderForge()
+    tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(784, 0.25, 'triangle', 0.09, 0, 0.2)
+    gearToast(`葛倫替你補齊了初心者裝備：${miss.map((k) => ITEMS[k].name).join('、')}，已放進背包。`)
 }
 {
     const box = $('#forge')
@@ -2848,7 +2872,7 @@ function buyStone(n) {
         if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.arm = false; FG.res = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
         else if ((el = q('[data-fpg]'))) { FG.pg += +el.dataset.fpg; renderForge() }
         else if ((el = q('[data-enh]')) && !el.disabled) doEnhance()
-        else if ((el = q('[data-buy]')) && !el.disabled) buyStone(+el.dataset.buy)
+        else if ((el = q('[data-nov]')) && !el.disabled) reclaimNovice()
         else if (e.target === box) closeForge()
     })
     $('#btnForgeClose').onclick = closeForge
@@ -3324,7 +3348,7 @@ function watchOverlay(h) {
 // ───────────────────────── render ─────────────────────────
 const drawList = []
 const TG_COL = ['255,60,30', '90,190,255', '120,230,110']
-const ITEM_SZ = { coin: 24, potion: 34, scroll: 34, chest: 52 }
+const ITEM_SZ = { coin: 24, potion: 34, scroll: 34, chest: 52, stone: 30 }
 function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.fillStyle = G ? G.df.bg : '#2c5a12'; ctx.fillRect(0, 0, cv.width, cv.height)
@@ -3428,6 +3452,7 @@ function render() {
         const im = IMG[it.type], sz = ITEM_SZ[it.type] || 26
         if (it.type === 'chest') { ctx.fillStyle = 'rgba(255,220,100,' + (0.25 + Math.sin(it.t * 6) * 0.1) + ')'; ctx.beginPath(); ctx.arc(it.x, it.y - 12 + bob, 32, 0, TAU); ctx.fill() }
         else { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(it.x, it.y + 4, sz * 0.3, sz * 0.12, 0, 0, TAU); ctx.fill() }
+        ctx.imageSmoothingEnabled = it.type !== 'stone' // 強化石是 32px 像素圖，不平滑
         if (im) ctx.drawImage(im, it.x - sz / 2, it.y + 6 - sz + bob, sz, sz)
         else { ctx.fillStyle = '#ffd766'; ctx.beginPath(); ctx.arc(it.x, it.y - 8 + bob, 6, 0, TAU); ctx.fill() }
     }
