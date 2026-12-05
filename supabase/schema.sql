@@ -133,7 +133,7 @@ declare
     s   public.saves;
     d   jsonb;
     g   jsonb;
-    strict boolean;
+    is_strict boolean;
     force  boolean := coalesce(p_force, false);
     ep     integer;
     jg     jsonb;
@@ -149,7 +149,7 @@ begin
         return jsonb_build_object('ok', false, 'epoch', true, 'ep', ep);
     end if;
     -- 嚴格模式（見「副本掉落・討伐獎勵・結算」）：裝備、強化石、金幣不能由用戶端憑空增加
-    strict := coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false);
+    is_strict := coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false);
     if p_data is null or jsonb_typeof(p_data) <> 'object' then raise exception 'bad save' using errcode = '22023'; end if;
     if octet_length(p_data::text) > 131072 then raise exception 'save too large' using errcode = '22023'; end if;
     if jsonb_typeof(p_data -> 'gold') is distinct from 'number' or (p_data ->> 'gold')::numeric < 0 or (p_data ->> 'gold')::numeric > 1e12 then
@@ -160,7 +160,7 @@ begin
 
     select * into s from public.saves where user_id = uid for update;
     if not found then
-        if strict then -- 嚴格模式：第一份存檔一律是新角色（訪客存檔、改過的本機存檔都不能帶進帳號）
+        if is_strict then -- 嚴格模式：第一份存檔一律是新角色（訪客存檔、改過的本機存檔都不能帶進帳號）
             d := public._fresh_save(d);
             insert into public.saves (user_id, data, rev) values (uid, d, 1);
             return jsonb_build_object('ok', true, 'rev', 1, 'fresh', true, 'data', d);
@@ -168,12 +168,12 @@ begin
         insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d, '{}'::jsonb), 1);
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
-    if force and strict then force := false; end if; -- 嚴格模式不能「用這台裝置的進度覆蓋雲端」（會略過檢查）；照一般存檔處理（版本不符就回傳雲端的進度）
+    if force and is_strict then force := false; end if; -- 嚴格模式不能「用這台裝置的進度覆蓋雲端」（會略過檢查）；照一般存檔處理（版本不符就回傳雲端的進度）
     if s.rev <> p_rev and not force then
         return jsonb_build_object('ok', false, 'conflict', true, 'rev', s.rev, 'data', s.data);
     end if;
     d := public._enh_clamp(d, s.data); -- 強化等級只能由 enhance_item 提高
-    if strict and not force then
+    if is_strict and not force then
         g := public._save_guard(d, s.data);
         jg := public._job_guard(g -> 'd', s.data, public._cfg()); -- JOB 等級／經驗以雲端為準
         if (g ->> 'fixed')::boolean or (jg ->> 'fixed')::boolean then
