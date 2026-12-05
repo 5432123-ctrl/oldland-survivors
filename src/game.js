@@ -186,7 +186,7 @@ const MAXW = 6, MAXP = 5, SLOTS = 5
 // 職業：各有自己的武器池、起始武器、閃避方式與專屬機制
 const CLASSES = {
     knight: { name: '騎士', spr: 'knight', hp: 120, start: 'sword', dash: '翻滾', dashCd: 2.2, c: '#9cd0ff',
-        tag: '近戰・割草', lines: ['生命 120，以聖堂之劍近身斬擊', '翻滾：無敵閃避，冷卻 2.2 秒', '鬥氣：擊殺、斬中敵人與受傷都會累積，滿了就施放「迴旋斬」', '迴旋斬：5 秒內持續旋轉攻擊並把怪物吸到身邊，可自由移動，碰觸傷害 -60%，每次擊殺回復 0.5 生命', '技能：烈火斬、超巨斬、冰凍斬、金身強化、保護罩'] },
+        tag: '近戰・割草', lines: ['生命 120，以聖堂之劍近身斬擊', '翻滾：無敵閃避，冷卻 2.2 秒', '鬥氣：擊殺、斬中敵人與受傷都會累積，滿了就施放「迴旋斬」', '迴旋斬：5 秒內持續旋轉攻擊並把怪物吸到身邊，可自由移動，碰觸傷害 -60%', '技能：烈火斬、超巨斬、冰凍斬、金身強化、保護罩'] },
     mage: { name: '法師', spr: 'mage', hp: 80, start: 'orb', dash: '閃現', dashCd: 2.6, c: '#c79bff',
         tag: '遠程・爆發', lines: ['生命 80，以奧術飛彈遠距離轟炸', '閃現：瞬間傳送，落點引發奧術爆裂', '魔力護盾：每 12 秒抵擋一次傷害', '魔力過載：擊殺累積魔力，滿溢後 7 秒內冷卻 -40%、落雷不斷', '奧術精通：每升 1 級，傷害 +1.5%', '法術：飛彈、連鎖閃電、烈焰爆破、冰刺、毒霧、光束、黑洞'] }
 }
@@ -496,7 +496,7 @@ const JT = {
         pas: [
             ['kp_vit', '體', '鋼鐵體魄', 5, 1, 0, '最大生命 +{4}%'], ['kp_fury', '怒', '戰意', 5, 1, 0, '鬥氣累積速度 +{6}%'],
             ['kp_sword', '劍', '劍術精通', 3, 1, 1, '聖堂之劍傷害 +{8}%'], ['kp_roll', '滾', '戰鬥翻滾', 3, 1, 1, '翻滾冷卻 -{8}%'],
-            ['kp_storm', '嵐', '劍刃風暴', 1, 3, 2, '迴旋斬持續時間 +2 秒，吸怪範圍 +20%', 'kp_blood'], ['kp_blood', '血', '浴血', 1, 3, 2, '迴旋斬期間擊殺回復的生命加倍，碰觸傷害減免提高到 80%', 'kp_storm']
+            ['kp_storm', '嵐', '劍刃風暴', 1, 3, 2, '迴旋斬持續時間 +2 秒，吸怪範圍 +20%', 'kp_iron'], ['kp_iron', '鋼', '鋼鐵旋風', 1, 3, 2, '迴旋斬期間碰觸傷害減免提高到 80%，收招橫掃的傷害加倍', 'kp_storm']
         ]
     },
     mage: {
@@ -889,7 +889,7 @@ function killEnemy(e) {
     G.kills++
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     if (G.cls === 'mage') { if (G.ovT <= 0 && ++G.ovC >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } }
-    else { addFury(1); const p = G.p, h = (G.ovT > 0 ? (G.jn.kp_blood ? 1 : 0.5) : 0) + (G.goldHeal && p.gold > 0 ? 0.5 : 0); if (h && !p.dead) p.hp = Math.min(p.maxHp, p.hp + h) } // 迴旋斬／金身（滿級）期間擊殺回復生命
+    else { addFury(1); const p = G.p; if (G.goldHeal && p.gold > 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + 0.5) } // 金身（滿級）期間擊殺回復生命
     if (e.d.spr) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
     if (e.type === 'phyl') phylBroken(e)
     if (G.jn.kice_x && e.freeze > 0 && (G.shN | 0) < 6) { // 冰爆：凍結中的敵人死亡時碎裂（同時最多 6 個，避免連鎖爆炸拖慢畫面）
@@ -926,7 +926,7 @@ function hurtPlayer(dmg, kind = '') {
         aoe(p.x, p.y, 110, 8 + G.p.lvl, 320); tone(1500, 0.25, 'triangle', 0.09, -1100); tone(300, 0.2, 'sine', 0.08, 300)
         return
     }
-    if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= G.jn.kp_blood ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（浴血：-80%）
+    if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
     dmg = Math.max(1, Math.round(dmg - G.st.armor))
@@ -1173,7 +1173,7 @@ function updateKnight(dt) {
             G.ovT = 0
             G.fx.push({ type: 'slash', x: p.x, y: p.y - 22, a: 0, R: R * 1.5, arc: TAU, t: 0, life: 0.3 })
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 8, R: R * 1.6, t: 0, life: 0.4, s: 1, g: 0 })
-            aoe(p.x, p.y - 8, R * 1.5, dmg * 4, 360); G.shake = Math.max(G.shake, 9); sfx('heavy-slash', 1, 0)
+            aoe(p.x, p.y - 8, R * 1.5, dmg * (J('kp_iron') ? 8 : 4), 360); G.shake = Math.max(G.shake, 9); sfx('heavy-slash', 1, 0)
         }
     }
 }
@@ -1969,7 +1969,7 @@ function openExpedition() {
             const cls = clsOf(save.cls), r = jobRec(cls), jb = add(body, 'div', 'jbrief')
             const t = add(jb, 'div', 'txt'); add(t, 'b', '', `${CLASSES[cls].name}　JOB Lv ${r.lv}`).style.color = CLASSES[cls].c; add(t, 'small', '', `出征技能 ${r.load.length} / ${LOAD_N}（副本內升級時，只會出現帶去的技能）`)
             const ch = add(jb, 'div', 'chips'); for (const k of [CLASSES[cls].start, ...r.load]) { const c = add(ch, 'div', 'chip', WEAPONS[k].g); c.style.color = WEAPONS[k].c; c.title = WEAPONS[k].name }
-            add(jb, 'button', 'btn', '調整技能').onclick = () => openJob(cls)
+            add(jb, 'button', 'btn', '調整技能').onclick = () => openJob()
         }
         add(body, 'p', 'quote', '巴洛克：「挑一張委託吧。依序通關，才接得到下一張——難度越高，怪物越兇、賞金也越豐厚。活著回來，才算完成討伐。」')
         DUNGEONS.forEach((D, i) => {
@@ -2070,7 +2070,7 @@ function openGuild() {
                 const r = jobRec(k), jr = add(row, 'div', 'jobline')
                 add(jr, 'b', '', `JOB Lv ${r.lv}` + (r.lv >= JOB_MAX ? '・MAX' : '')); const bar = add(jr, 'span', 'jbar'); add(bar, 'i', '').style.width = (r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100) + '%'
                 if (jobFree(k) > 0) add(jr, 'em', '', `可用技能點 ${jobFree(k)}`)
-                const tb = add(jr, 'button', 'btn', '技能樹'); tb.onclick = () => openJob(k)
+                if (k === cur) add(jr, 'button', 'btn', '技能樹').onclick = () => openJob()
             }
             const b = add(row, 'button', 'btn', k === cur ? '目前職業' : '轉職'); b.disabled = k === cur
             b.onclick = () => { save.cls = k; classGear(k); persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); jobHud(); openGuild() }
@@ -2088,7 +2088,7 @@ function jobHud() {
 }
 function openJob(cls) {
     if (!jobOn() || (state !== 'town' && state !== 'menu')) return
-    JW.cls = JT[cls] ? cls : clsOf(save.cls); JW.sel = ''; JW.rs = 0
+    JW.cls = clsOf(save.cls); JW.sel = ''; JW.rs = 0 // 只看目前職業的技能樹（換職業到公會雷恩那裡轉職）
     initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); $('#job .box').scrollTop = 0
 }
 function closeJob() {
@@ -2102,16 +2102,13 @@ function jobNodeHtml(cls, id) {
         + (d.kind === 'sk' ? (n ? '' : '<i>🔒</i>') : `<i>${n}/${d.max}</i>`) + `<u>${d.name}</u></button>`
 }
 function renderJob() {
-    const cls = JW.cls, Tr = JT[cls], r = jobRec(cls), C = CLASSES[cls], free = jobSpAt(r.lv) - jobSpent(cls, r), cur = clsOf(save.cls) === cls
-    let h = '<div class="jtabs">'
-    for (const k in JT) { const q = jobRec(k); h += `<button class="jtab${k === cls ? ' on' : ''}" data-cls="${k}" style="--c:${CLASSES[k].c}">${CLASSES[k].name}<small>JOB Lv ${q.lv}${clsOf(save.cls) === k ? '・目前職業' : ''}</small></button>` }
-    h += '</div>'
-    h += `<div class="jsum"><div class="jlv"><b style="color:${C.c}">JOB Lv ${r.lv}</b><small>/ ${JOB_MAX}</small></div>`
+    const cls = JW.cls, Tr = JT[cls], r = jobRec(cls), C = CLASSES[cls], free = jobSpAt(r.lv) - jobSpent(cls, r)
+    let h = `<div class="jsum"><div class="jlv"><b style="color:${C.c}">${C.name}　JOB Lv ${r.lv}</b><small>/ ${JOB_MAX}</small></div>`
         + `<div class="jxp"><span class="jbar"><i style="width:${r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100}%"></i></span><small>${r.lv >= JOB_MAX ? '已達一轉上限' : `經驗 ${Math.floor(r.xp)} / ${jobNeed(r.lv)}　討伐副本可獲得 JOB 經驗`}</small></div>`
         + `<div class="jsp${free > 0 ? ' has' : ''}"><b>${free}</b><small>可用技能點</small></div></div>`
     h += `<div class="jadv${r.lv >= JOB_MAX ? ' ok' : ''}">${r.lv >= JOB_MAX ? '✦ 已取得二轉資格——二轉職業籌備中，屆時可直接繼承這棵技能樹的培養成果' : `JOB Lv ${JOB_MAX} 可取得二轉資格；二轉會繼承${C.name}的技能與配點`}</div>`
     // 出征配置
-    h += `<div class="jload"><div class="jl-t"><b>出征技能</b><small>${r.load.length} / ${LOAD_N}　副本內升級三選一時，只會出現帶去的技能${cur ? '' : `（轉職為${C.name}後生效）`}</small></div><div class="jl-s">`
+    h += `<div class="jload"><div class="jl-t"><b>出征技能</b><small>${r.load.length} / ${LOAD_N}　副本內升級三選一時，只會出現帶去的技能</small></div><div class="jl-s">`
     h += `<div class="jslot base" style="--c:${WEAPONS[C.start].c}" title="基礎攻擊"><span>${WEAPONS[C.start].g}</span><u>${WEAPONS[C.start].name}</u></div>`
     for (let i = 0; i < LOAD_N; i++) { const k = r.load[i]; h += k ? `<button class="jslot" data-un="${k}" style="--c:${WEAPONS[k].c}" title="點一下取消攜帶"><span>${WEAPONS[k].g}</span><u>${WEAPONS[k].name}</u></button>` : '<div class="jslot empty"><span>＋</span><u>空位</u></div>' }
     h += '</div></div>'
@@ -2164,8 +2161,7 @@ function renderJobTip() {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
         if (!q('[data-reset]') && JW.rs) { JW.rs = 0; renderJobTip() }
-        if ((el = q('.jtab'))) { JW.cls = el.dataset.cls; JW.sel = ''; tone(700, 0.06, 'triangle', 0.05); again() }
-        else if ((el = q('.jn'))) {
+        if ((el = q('.jn'))) {
             const id = el.dataset.id, now = performance.now()
             if (JW.lastId === id && now - JW.lastT < 420) { JW.lastId = ''; return learn(id) }
             JW.lastId = id; JW.lastT = now; JW.sel = id; tone(880, 0.05, 'sine', 0.04)
