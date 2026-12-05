@@ -11,7 +11,8 @@ import fs from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
-export async function boot() {
+// opts.sql：改用這些 SQL 建資料庫（升級測試用，例如舊版的 schema.sql）；之後可以用 db.exec 再套新版，再呼叫 refresh()
+export async function boot(opts = {}) {
     const db = new PGlite()
     await db.exec(`
         create role anon nologin; create role authenticated nologin; create role service_role nologin;
@@ -21,10 +22,10 @@ export async function boot() {
         grant usage on schema auth, public to anon, authenticated;
         grant execute on function auth.uid() to anon, authenticated;
     `)
-    await db.exec(read('../supabase/schema.sql'))
-    await db.exec(read('../supabase/loot.sql'))
+    for (const q of opts.sql || [read('../supabase/schema.sql'), read('../supabase/loot.sql')]) await db.exec(q)
     const procs = new Map() // 函式名稱 → 是否回傳多筆
-    for (const r of (await db.query(`select proname, proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows) procs.set(r.proname, r.proretset)
+    const refresh = async () => { procs.clear(); for (const r of (await db.query(`select proname, proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows) procs.set(r.proname, r.proretset) }
+    await refresh()
     // 以某個使用者的身分呼叫 RPC（uid = null 表示未登入）。回傳 { status, body }
     async function rpc(uid, fn, args = {}) {
         if (!/^[a-z_0-9]+$/.test(fn) || !procs.has(fn) || fn[0] === '_') return { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.' + fn } }
@@ -47,7 +48,7 @@ export async function boot() {
         const r = await db.query(`select id from auth.users where email = $1`, [email]); if (r.rows[0]) return r.rows[0].id
         return (await db.query(`insert into auth.users (email) values ($1) returning id`, [email])).rows[0].id
     }
-    return { db, rpc, user }
+    return { db, rpc, user, refresh }
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
