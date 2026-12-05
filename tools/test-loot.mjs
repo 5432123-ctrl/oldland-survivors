@@ -64,9 +64,9 @@ const cap = Math.floor(L.at(C.dg.goblin.coin, 0) * (100 + 2 * 600))
 ok(r.ok && r.sum.cut && r.sum.gold === cap, `灌水的金幣被裁成上限 ${cap}`, r.sum)
 ok(r.ok && r.sum.clear === L.at(C.dg.goblin.clear, 0) && r.sum.first === L.at(C.dg.goblin.first, 0), '通關＋首通獎勵', r.sum)
 ok(r.ok && r.data.gold === 100 + cap + r.sum.clear + r.sum.first + r.sum.sold, '金幣總額正確', [r.data.gold, r.sum])
-const itemsIn = row.loot.reduce((a, e) => a + e[1], 0), inSave = r.data.bag.concat(r.data.box).filter((o) => o && o.k !== 'stone').reduce((a, o) => a + (o.n || 1), 0)
+const itemsIn = row.loot.filter((e) => e[0] !== 'stone').reduce((a, e) => a + e[1], 0), wheelSt = row.loot.filter((e) => e[0] === 'stone').reduce((a, e) => a + e[1], 0), inSave = r.data.bag.concat(r.data.box).filter((o) => o && o.k !== 'stone').reduce((a, o) => a + (o.n || 1), 0)
 ok(r.sum.sold > 0 || inSave === itemsIn, `戰利品全數入帳（${inSave}／${itemsIn}，暫存箱 ${r.sum.boxed}）`)
-ok(count(r.data, 'stone') === r.sum.stones && r.sum.stones >= row.stones + L.at(C.dg.goblin.sc, 0), '強化石入帳', r.sum.stones)
+ok(count(r.data, 'stone') === r.sum.stones + wheelSt && r.sum.stones >= row.stones + L.at(C.dg.goblin.sc, 0), '強化石入帳', r.sum.stones)
 rev = r.rev
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 600, p_gold: 1, p_kills: 1, p_won: true, p_hp50: false, p_king: true, p_first: true }); ok(r.ok === false && r.reason === 'done', '同一場不能結算兩次', r)
 
@@ -95,8 +95,8 @@ ok(r.data.gold >= before.gold + L.at(C.dg.crypt.clear, 0), '補領含通關獎�
 r = await call(A, 'run_claim', { p_rev: rev }); ok(r.ok && r.n === 0, '沒有可補領的就不動存檔', r)
 
 // ── 背包滿了 ──
-let s = (await getSave(A)).data; s.bag = s.bag.map((o) => o || { u: 9000, k: 'nb_sword' }); s.box = []
-r = await call(A, 'save_put', { p_data: s, p_rev: rev }); ok(r.ok && !r.fixed, '塞滿初心者裝備（不受管制）', r); rev = r.rev
+let s = (await getSave(A)).data; s.bag = s.bag.map((o) => o || { u: 9000, k: 'rename', n: 99 }); s.box = []
+await db.query(`update public.saves set data = $2 where user_id = $1`, [A, s]) // 直接把背包塞滿（繞過存檔檢查）
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 2, p_cls: 'knight' }); run = r.run; await age(run, 700)
 await call(A, 'run_drop', { p_run: run, p_src: 'king' }); await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 620, p_gold: 100, p_kills: 9, p_won: true, p_hp50: false, p_king: true, p_first: true })
@@ -159,5 +159,13 @@ for (const dg of Object.keys(C.dg)) {
     }
     ok(true, `${dg} 各難度王掉落品質（綠/藍/紫/紅/金）：${dist.join('　')}`)
 }
+// ── 初心者裝備已移除：存檔帶著也會被拿掉；schema.sql 的清除語法會清掉舊存檔裡的 ──
+s = (await getSave(B)).data; t = JSON.parse(JSON.stringify(s)); t.bag[5] = { u: 4001, k: 'nb_sword' }; t.eq = { head: { u: 4002, k: 'nb_head' } }
+r = await call(B, 'save_put', { p_data: t, p_rev: (await getSave(B)).rev }); ok(r.ok && r.fixed && count(r.data, 'nb_sword') === 0 && count(r.data, 'nb_head') === 0, '初心者裝備不能再存進雲端', r.fixed)
+await db.query(`update public.saves set data = $2 where user_id = $1`, [B, { ...s, bag: s.bag.map((o, i) => i === 7 ? { u: 4003, k: 'nb_staff' } : i === 8 ? { u: 4004, k: 'nb_box' } : o), eq: { head: { u: 4002, k: 'nb_head' }, body: null }, box: [{ u: 4005, k: 'nb_robe' }] }])
+const mig = (await import('node:fs')).readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').match(/select public\._backup_save\(s\.user_id, 'nb_gear'\)[\s\S]*?nb_\(\?!box"\)';\r?\n\r?\n/)[0]
+const revB = (await getSave(B)).rev; await db.exec(mig); const mB = await getSave(B)
+ok(count(mB.data, 'nb_staff') === 0 && count(mB.data, 'nb_head') === 0 && count(mB.data, 'nb_robe') === 0 && count(mB.data, 'nb_box') === 1 && mB.rev === revB + 1 && mB.data.bag.length === C.bag, '清除語法：舊存檔的初心者裝備被清掉、補給箱與其他道具保留', mB.data)
+await db.exec(mig); ok((await getSave(B)).rev === revB + 1 && (await getSave(A)).rev === rev, '清除語法可重複執行，不動沒有初心者裝備的存檔')
 console.log(`\n${n - fails}／${n} 通過`)
 process.exit(fails ? 1 : 0)

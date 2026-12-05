@@ -263,20 +263,8 @@ const GFX = {
 //   消耗品：use 用途（box 開出 give 清單／gold 換成 v 金幣／potion 出征時自動飲用）、stack 可堆疊數量
 // 之後的副本掉寶：在這裡加道具，用 giveItem(key) 發給玩家即可；道具實體 { u, k, n, e } 的 e 是強化等級（每級能力 +10%，預留）。
 const ITEMS = {
-    nb_head: { name: '初心者皮帽', icon: 0, slot: 'head', hat: 'cap', st: { hp: 5 }, desc: '村裡皮匠縫的軟皮帽，擋不了刀，但擋得了風。' },
-    nb_hand: { name: '初心者手套', icon: 1, slot: 'hand', st: { atk: 2 }, desc: '握劍握杖都不容易滑手。' },
-    nb_foot: { name: '初心者皮靴', icon: 2, slot: 'foot', st: { spd: 3 }, desc: '鞋底釘過兩層皮，跑起來很踏實。' },
-    nb_legs: { name: '初心者長褲', icon: 3, slot: 'legs', st: { hp: 5 }, desc: '耐磨的粗布長褲，膝蓋補過一次。' },
-    nb_belt: { name: '初心者腰帶', icon: 4, slot: 'belt', st: { hp: 3, magnet: 10 }, desc: '掛滿小袋子的皮帶，撿東西特別順手。' },
-    nb_armor: { name: '初心者皮甲', icon: 5, slot: 'body', cls: 'knight', st: { hp: 10, def: 1 }, desc: '討伐隊發給新兵的硬皮甲。' },
-    nb_robe: { name: '初心者法袍', icon: 6, slot: 'body', cls: 'mage', st: { hp: 6, cdr: 3 }, desc: '公會學徒的藍袍，袖口繡著聚魔的符文。' },
-    nb_ring_r: { name: '初心者紅玉戒指', icon: 7, slot: 'ring', st: { atk: 2 }, desc: '嵌著一小顆紅玉，握拳時微微發燙。' },
-    nb_ring_b: { name: '初心者藍玉戒指', icon: 8, slot: 'ring', st: { hp: 4 }, desc: '嵌著一小顆藍玉，戴上後心跳平穩許多。' },
-    nb_neck: { name: '初心者護符', icon: 9, slot: 'neck', st: { regen: 0.1 }, desc: '教堂祝福過的綠石護符，傷口好得比較快。' },
-    nb_sword: { name: '初心者長劍', icon: 10, slot: 'weapon', cls: 'knight', st: { atk: 5 }, desc: '葛倫打的第一把制式鐵劍，樸素但可靠。' },
-    nb_staff: { name: '初心者木杖', icon: 11, slot: 'weapon', cls: 'mage', st: { atk: 4, area: 3 }, desc: '杖頭嵌著一小塊聚魔水晶的橡木杖。' },
-    nb_box: { name: '初心者補給箱', icon: 12, use: 'box', q: 1, desc: '討伐官巴洛克發給每位勇者的補給。打開可獲得整套初心者裝備（含騎士、法師的武器與衣服）、紅色藥水與金幣袋。',
-        give: [['nb_head', 1], ['nb_armor', 1], ['nb_robe', 1], ['nb_belt', 1], ['nb_legs', 1], ['nb_foot', 1], ['nb_neck', 1], ['nb_sword', 1], ['nb_staff', 1], ['nb_hand', 1], ['nb_ring_r', 1], ['nb_ring_b', 1], ['potion', 3], ['purse', 1]] },
+    nb_box: { name: '初心者補給箱', icon: 12, use: 'box', q: 1, desc: '討伐官巴洛克發給每位勇者的補給。打開可獲得 3 瓶紅色藥水與一袋金幣。',
+        give: [['potion', 3], ['purse', 1]] },
     potion: { name: '紅色藥水', icon: 13, use: 'potion', stack: 99, desc: '帶進副本的救命藥。生命低於 35% 時自動飲用，回復 30% 最大生命（每 20 秒最多一瓶）。' },
     purse: { name: '金幣袋', icon: 14, use: 'gold', v: 200, stack: 99, desc: '沉甸甸的小錢袋。使用後獲得 200 金幣。' },
     rename: { name: '更名卷軸', icon: 15, use: 'rename', q: 2, stack: 99, price: 300, desc: '王國書記官簽發的更名文書。使用後可以更改角色名稱（新名稱同樣要符合命名規則），使用後消失。可在莉娜的道具商店購買。' },
@@ -378,7 +366,7 @@ function takeItem(k, n = 1) {
 // 規則（使用者訂的固定數值，伺服器 supabase/schema.sql 的 enhance_item 用同一份表，改的時候兩邊一起改）：
 //   安定值：武器 +6、防具（武器以外）+5；超過安定值後強化失敗，裝備消失，金幣與強化石不退。上限 +15。
 //   成功率與消耗只看強化等級與武器／防具，不看稀有度。能力增幅以原始基礎能力為基準逐級加法累計（不複利），只作用在基礎能力。
-//   初心者裝備不能強化（可以在鐵匠那裡免費補領）。能強化的裝備要同時登記在伺服器的 enh_items 表。
+//   能強化的裝備要同時登記在伺服器的 enh_items 表。
 const ENH_PUBLIC = false
 const enhOn = () => ENH_PUBLIC || isTester()
 const ENH_MAX = 15
@@ -2959,7 +2947,7 @@ function gearAct(key) {
         save.bag[+key.slice(1)] = null; for (const [k, n] of I.give) giveItem(k, n)
         GW.eq = true
         tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(784, 0.25, 'triangle', 0.09, 0, 0.2)
-        gearToast(`打開【${I.name}】：獲得初心者裝備一套！點兩下裝備即可穿上。`)
+        gearToast(`打開【${I.name}】：獲得紅色藥水 ×3、金幣袋 ×1。`)
     } else if (I.use === 'gold') {
         save.gold += I.v; if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
         refreshMenu(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`獲得 ◉ ${I.v} 金幣。`)
@@ -3000,7 +2988,7 @@ function classGear(cls) {
 function giftCheck() {
     if (save.gift.novice || !giveItem('nb_box')) return
     save.gift.novice = 1; save.bagNew = true; persist()
-    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取整套初心者裝備。'), 0)
+    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取藥水與金幣袋。'), 0)
 }
 {
     const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot')
@@ -3329,7 +3317,7 @@ function renderForge() {
     if (!o) h += FG.lost ? fgHead(FG.lost, true) + `<div class="fmax bad">裝備已經碎裂消失了</div>` : `<div class="fnone">${L.length ? '從左邊選一件裝備' : '你身上和背包裡都沒有裝備'}</div>`
     else {
         h += fgHead(o)
-        if (!enhOK(I)) h += `<div class="fmax no">${I.set === 'novice' ? '初心者裝備不能強化' : '這件裝備不能強化'}</div>` + (I.set === 'novice' ? '<div class="fwarn safe">弄丟了可以在下方免費重新領取</div>' : '')
+        if (!enhOK(I)) h += `<div class="fmax no">這件裝備不能強化</div>`
         else {
             const s = enhSafe(I)
             h += `<div class="flv"><span>目前 <b>+${e}</b></span><span>安定值 <b>+${s}</b></span><span>${e < ENH_MAX ? `下一階 <b class="n">+${e + 1}</b>` : '<b class="n">已達上限</b>'}</span><em class="${risk ? 'rk' : 'sf'}">${e >= ENH_MAX ? '' : risk ? '⚠ 超過安定值' : '✔ 安定值內'}</em></div>` + fgTrack(I, e)
@@ -3351,10 +3339,8 @@ function renderForge() {
         }
     }
     if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
-    const miss = noviceMissing()
     h += `</div></div><div class="fbuy"><i class="ico" style="${icoPos(ITEMS.stone)}"></i><div class="t"><b>強化石 持有 ${stones}</b><small>商店買不到：副本裡的精英、王會掉落，通關另有獎勵（難度越高越多）</small></div>`
-        + (isTester() ? '<button class="btn tkit" data-kit="1" title="只有測試玩家看得到">🧪 測試補給</button>' : '')
-        + `<button class="btn" data-nov="1"${miss.length ? '' : ' disabled'} title="${miss.length ? '缺少：' + miss.map((k) => ITEMS[k].name).join('、') : '初心者裝備都在身上或背包裡'}">${miss.length ? `免費領取初心者裝備（${miss.length} 件）` : '初心者裝備齊全'}</button></div>`
+        + (isTester() ? '<button class="btn tkit" data-kit="1" title="只有測試玩家看得到">🧪 測試補給</button>' : '') + '</div>'
     if (FG.rules) h += fgRules(o && enhOK(I) ? I : null, e)
     $('#forgeBody').innerHTML = h; layoutForge()
 }
@@ -3412,17 +3398,6 @@ async function doEnhance() {
     const hd2 = $('#forgeBody .fhd'); if (hd2) hd2.classList.add(win ? 'fx-ok' : 'fx-bad')
     const r2 = $('#forgeBody .fres'); if (r2) r2.classList.add('pop')
 }
-// 初心者裝備：不能強化，但可以免費重新領取身上和背包裡都沒有的那幾件
-const NOVICE_GEAR = ITEMS.nb_box.give.map(([k]) => k).filter((k) => ITEMS[k].slot)
-const noviceMissing = () => NOVICE_GEAR.filter((k) => !save.bag.some((o) => o && o.k === k) && !GEAR_SLOTS.some(([s]) => save.eq[s] && save.eq[s].k === k))
-function reclaimNovice() {
-    const miss = noviceMissing(); if (!miss.length) return
-    if (bagFree() < miss.length) return gearToast(`背包空間不足，需要 ${miss.length} 格空位。`, true)
-    for (const k of miss) giveItem(k)
-    save.bagNew = true; persist(); renderGear(); renderForge()
-    tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(784, 0.25, 'triangle', 0.09, 0, 0.2)
-    gearToast(`葛倫替你補齊了初心者裝備：${miss.map((k) => ITEMS[k].name).join('、')}，已放進背包。`)
-}
 // 測試補給（只有測試玩家）：試煉之劍、試煉護手、強化石、金幣，用來體驗強化系統
 function testKit() {
     if (!isTester()) return
@@ -3453,7 +3428,6 @@ function testKit() {
         else if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.arm = false; FG.res = null; FG.lost = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
         else if ((el = q('[data-fpg]'))) { FG.pg += +el.dataset.fpg; renderForge() }
         else if ((el = q('[data-enh]')) && !el.disabled) doEnhance()
-        else if ((el = q('[data-nov]')) && !el.disabled) reclaimNovice()
         else if (q('[data-kit]')) testKit()
         else if (e.target === box) closeForge()
     })

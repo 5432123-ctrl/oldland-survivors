@@ -922,7 +922,7 @@ begin
 end $$;
 
 -- 存檔檢查：新存檔 p_new 和雲端的 p_old 比對，回傳 { d: 修正後的存檔, fixed: 有沒有改到 }
---   1. 受管制的道具（裝備、強化石等：不是初心者裝備、也不是有標價的消耗品）數量不能比雲端多——多出來的拿掉。
+--   1. 受管制的道具（裝備、強化石等：不是有標價的消耗品）數量不能比雲端多——多出來的拿掉。
 --   2. 金幣＋有價道具（金幣袋、更名卷軸、藥水、補給箱）＋裝備賣價的總值不能增加——多出來的從金幣扣；
 --      允許的增加只有：第一次領初心者補給箱、王國強化退費。扣到金幣不夠就整份退回雲端的版本。
 create or replace function public._save_guard(p_new jsonb, p_old jsonb) returns jsonb
@@ -958,7 +958,7 @@ begin
             v := d -> 'bag' -> i;
             continue when jsonb_typeof(v) <> 'object';
             k := coalesce(v ->> 'k', '');
-            continue when (k like 'nb\_%' and k <> 'nb_box') or val ? k;
+            continue when val ? k;
             n := greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1);
             have := coalesce((rem ->> k)::integer, 0);
             if have >= n then rem := rem || jsonb_build_object(k, have - n);
@@ -970,7 +970,7 @@ begin
         for key, v in select t.kk, t.x from jsonb_each(d -> 'eq') t(kk, x) loop
             continue when jsonb_typeof(v) <> 'object';
             k := coalesce(v ->> 'k', '');
-            continue when (k like 'nb\_%' and k <> 'nb_box') or val ? k;
+            continue when val ? k;
             have := coalesce((rem ->> k)::integer, 0);
             if have >= 1 then rem := rem || jsonb_build_object(k, have - 1);
             else d := jsonb_set(d, array['eq', key], 'null'::jsonb); fixed := true; end if;
@@ -980,7 +980,7 @@ begin
         for v in select t.x from jsonb_array_elements(d -> 'box') with ordinality t(x, i) order by t.i loop
             if jsonb_typeof(v) <> 'object' then fixed := true; continue; end if;
             k := coalesce(v ->> 'k', '');
-            if (k like 'nb\_%' and k <> 'nb_box') or val ? k then box := box || jsonb_build_array(v); continue; end if;
+            if val ? k then box := box || jsonb_build_array(v); continue; end if;
             n := greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1);
             have := coalesce((rem ->> k)::integer, 0);
             if have >= n then rem := rem || jsonb_build_object(k, have - n); box := box || jsonb_build_array(v);
@@ -1016,6 +1016,18 @@ revoke execute on function public._cfg(), public._at(jsonb, integer), public._lo
     public.run_claim(integer), public.tester_supply(integer) from public, anon, authenticated;
 grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
     public.run_claim(integer), public.tester_supply(integer) to authenticated;
+
+-- 初心者裝備已經從遊戲移除（只留下補給箱的藥水與金幣袋）：把所有存檔裡的 nb_* 裝備清掉。可重複執行；動到的存檔會先備份一份。
+select public._backup_save(s.user_id, 'nb_gear') from public.saves s where s.data::text ~ '"k": ?"nb_(?!box")';
+update public.saves s set rev = s.rev + 1, updated_at = now(), data = s.data || jsonb_build_object(
+    'bag', (select coalesce(jsonb_agg(case when jsonb_typeof(t.x) = 'object' and t.x ->> 'k' like 'nb\_%' and t.x ->> 'k' <> 'nb_box' then 'null'::jsonb else t.x end order by t.i), '[]'::jsonb)
+            from jsonb_array_elements(case when jsonb_typeof(s.data -> 'bag') = 'array' then s.data -> 'bag' else '[]'::jsonb end) with ordinality t(x, i)),
+    'eq', (select coalesce(jsonb_object_agg(t.kk, case when jsonb_typeof(t.x) = 'object' and t.x ->> 'k' like 'nb\_%' and t.x ->> 'k' <> 'nb_box' then 'null'::jsonb else t.x end), '{}'::jsonb)
+            from jsonb_each(case when jsonb_typeof(s.data -> 'eq') = 'object' then s.data -> 'eq' else '{}'::jsonb end) t(kk, x)),
+    'box', (select coalesce(jsonb_agg(t.x order by t.i), '[]'::jsonb)
+            from jsonb_array_elements(case when jsonb_typeof(s.data -> 'box') = 'array' then s.data -> 'box' else '[]'::jsonb end) with ordinality t(x, i)
+            where not (jsonb_typeof(t.x) = 'object' and t.x ->> 'k' like 'nb\_%' and t.x ->> 'k' <> 'nb_box')))
+    where s.data::text ~ '"k": ?"nb_(?!box")';
 
 -- ───────────────────────── 第一位 GM ─────────────────────────
 -- 第一位 GM 沒有人可以替他授權，要在 SQL Editor 手動執行一次：
