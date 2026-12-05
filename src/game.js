@@ -2089,8 +2089,17 @@ function jobHud() {
 function openJob(cls) {
     if (!jobOn() || (state !== 'town' && state !== 'menu')) return
     JW.cls = clsOf(save.cls); JW.sel = ''; JW.rs = 0 // 只看目前職業的技能樹（換職業到公會雷恩那裡轉職）
-    initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); $('#job .box').scrollTop = 0
+    initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); layoutJob(); $('#jobBody').scrollTop = 0
 }
+// 視窗大小：和背包／裝備一樣依螢幕縮放；直式手機改成三欄的窄版
+function layoutJob() {
+    if (!jobOpen()) return
+    const w = $('#jobWin'), port = W < 600 && H > W
+    w.classList.toggle('port', port); w.classList.toggle('flat', !port && H < 520); w.style.zoom = 1; w.style.setProperty('--z', 1)
+    const z = clamp((W - 8) / w.offsetWidth, 0.55, H < 520 ? 1 : H > 860 && W > 1100 ? 1.3 : 1.15)
+    w.style.zoom = z.toFixed(3); w.style.setProperty('--z', z.toFixed(3))
+}
+window.addEventListener('resize', layoutJob)
 function closeJob() {
     show('#job', false); jobHud()
     if (!$('#info').classList.contains('hidden')) { const t = $('#infoTitle').textContent; if (t === '討伐委託') openExpedition(); else if (t === '職業公會') openGuild() } // 回到原本的面板時更新內容
@@ -2151,7 +2160,7 @@ function renderJobTip() {
     el.innerHTML = h + '</div>'
 }
 {
-    const box = $('#job'), again = () => { const sc = $('#job .box').scrollTop; renderJob(); $('#job .box').scrollTop = sc }
+    const box = $('#job'), again = () => { const sc = $('#jobBody').scrollTop; renderJob(); $('#jobBody').scrollTop = sc }
     const learn = (id) => {
         if (!jobLearn(JW.cls, id)) { tone(200, 0.12, 'square', 0.04); return }
         const d = NODES[JW.cls][id]; tone(d.kind === 'x' ? 523 : 660, 0.1, 'triangle', 0.08); tone(d.kind === 'x' ? 1047 : 990, 0.22, 'triangle', 0.08, 0, 0.09); again()

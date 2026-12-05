@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=24">
+<link rel="stylesheet" href="src/style.css?v=25">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -147,15 +147,11 @@
 </div>
 
 <!-- 職業技能樹／出征配置（內容由 game.js 的 renderJob 產生） -->
-<div id="job" class="screen overlay hidden">
-  <div class="box jobbox">
-    <img class="jdragon" src="assets/ui/dragon-frame.png" alt="">
-    <h2>職業技能</h2>
+<div id="job" class="hidden">
+  <div id="jobWin" class="win">
+    <div class="wtitle"><span>職業技能</span><button id="btnJobClose" class="wx" title="關閉 (K)">✕</button></div>
     <div id="jobBody"></div>
-    <div class="jfoot">
-      <div id="jobTip"></div>
-      <button id="btnJobClose" class="btn">返回</button>
-    </div>
+    <div id="jobTip"></div>
   </div>
 </div>
 
@@ -186,12 +182,12 @@
   </div>
 </div>
 
-<script src="src/news.js?v=24"></script>
-<script src="src/head.js?v=24"></script>
-<script src="src/config.js?v=24"></script>
-<script src="src/account.js?v=24"></script>
-<script src="src/names.js?v=24"></script>
-<script src="src/net.js?v=24"></script>
-<script src="src/game.js?v=24"></script>
+<script src="src/news.js?v=25"></script>
+<script src="src/head.js?v=25"></script>
+<script src="src/config.js?v=25"></script>
+<script src="src/account.js?v=25"></script>
+<script src="src/names.js?v=25"></script>
+<script src="src/net.js?v=25"></script>
+<script src="src/game.js?v=25"></script>
 </body>
 </html>
