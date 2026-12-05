@@ -35,6 +35,12 @@ node server.mjs        # 或 npm start，然後開 http://localhost:5273
   - 洗點：每個職業第一次免費，之後 ◉ 100＋JOB 等級 ×20；出征配置隨時可改
   - JOB 50 取得二轉資格（二轉職業尚未開放）。二轉的做法寫在 `src/game.js` 的 job system 區段開頭：`CLASSES[二轉].base` 指向一轉，沿轉職路線繼承節點與攜帶的技能，不同體系互不相通
   - 公開流程：使用者確認後把 `JOB_PUBLIC` 改成 `true`、`index.html` 的裝備按鈕圖示改成 `btn-gear.png`，並把 `src/news.js`「待公開」的公告放回去
+- **討伐委託視窗（新版測試中，只有開通測試模式的玩家看得到；其他人仍是舊版）**：`openExpedition()` 依 `EXP_PUBLIC || isTester()` 決定開新版 `openExp()` 或舊版 `openExpOld()`
+  - 上方章節列（◀ ▶ 每頁 5 章，←／→ 或 A／D 切換），不用捲軸，關卡再多也收得下
+  - 每章一張首領橫幅：程式直接用副本的地面圖＋首領待機圖畫成（第一隻王在左、最終王在右；難度有配色時首領跟著換色；未解鎖是剪影），不需要另外做美術
+  - 難度分頁、最速通關（全服第一名的職業／名字／時間＋我的最速、通關次數）、掉落物欄位（預設 `DROP_DEF`，副本可用 `drops` 覆寫）、出征配置、出征按鈕。怪物清單、數值與挑戰都拿掉了
+  - 最速紀錄：只有登入帳號的通關會上傳（`submit_clear`，伺服器只留每人每副本每難度最快的一筆，60 秒～2 小時以外拒收），讀取用 `dungeon_records`（訪客也讀得到，一分鐘最多抓一次）。觀戰／幽靈不上傳
+  - 公開流程：使用者確認後把 `EXP_PUBLIC` 改成 `true`，並把 `src/news.js`「待公開」的公告放回去
 - 翻滾／閃現：空白鍵（騎士無敵翻滾 2.2 秒冷卻；法師瞬間傳送 2.6 秒冷卻）　暫停：Esc　靜音：M
 - 攻擊全自動。撿經驗寶石升級，三選一：法師 7 種法術、騎士 6 種劍技（各 6 級）＋ 8 種被動（各 5 級），最多各帶 5 種
 - 5:00 哥布林王、10:00 終焉・哥布林霸王——擊敗牠即勝利，可續玩無盡模式
@@ -60,7 +66,7 @@ Google 登入＋雲端存檔，後台是 **OLDLAND Survivors 專用的 Supabase 
 
 檔案：
 
-- `supabase/schema.sql`：整個後台的定義（資料表、RLS、函式），可重複執行。資料表都開了 RLS 且沒有寫入 policy，用戶端只能透過函式寫入：`account_bootstrap`（登入後取角色與存檔）、`save_put`（存檔，檢查停權／大小／版本，每天自動備份一次）、`claim_name`（設定角色名稱，一個帳號一次）、`rename_with_item`（用更名卷軸改名）、`gm_list_players`／`gm_set_role`／`gm_set_banned`／`gm_rename`（GM 專用，寫入 `audit_log`）。
+- `supabase/schema.sql`：整個後台的定義（資料表、RLS、函式），可重複執行。資料表都開了 RLS 且沒有寫入 policy，用戶端只能透過函式寫入：`account_bootstrap`（登入後取角色與存檔）、`save_put`（存檔，檢查停權／大小／版本，每天自動備份一次）、`claim_name`（設定角色名稱，一個帳號一次）、`rename_with_item`（用更名卷軸改名）、`gm_list_players`／`gm_set_role`／`gm_set_banned`／`gm_rename`（GM 專用，寫入 `audit_log`）、`submit_clear`／`dungeon_records`（討伐委託的最速通關紀錄，資料表 `clear_records`）。
 - `src/config.js`：Supabase 專案網址與 publishable key（公開值）。留空 = 沒有帳號系統。**service_role／secret key 不可以放進原始碼。**
 - `src/account.js`：登入連線層（OAuth PKCE、token 更新、RPC），沒有相依套件，對外只有 `window.OLAccount`。
 - `src/names.js`：角色名稱規則與不雅字詞／保留字清單（`window.OLNames`）。

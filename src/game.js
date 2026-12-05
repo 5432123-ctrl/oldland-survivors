@@ -1837,7 +1837,7 @@ const POI = [
     ...NPCS
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false, board: false, boardAcc: 0 }
-const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden')
+const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -1961,7 +1961,11 @@ function mobThumb(k, F) {
     return c
 }
 const xf = (v) => '×' + (+v.toFixed(2))
-function openExpedition() {
+// 討伐委託：測試玩家看到新版視窗（openExp），其他玩家照舊（openExpOld）。使用者確認後把 EXP_PUBLIC 改成 true。
+const EXP_PUBLIC = false
+const expNew = () => EXP_PUBLIC || isTester()
+function openExpedition() { if (expNew()) openExp(); else openExpOld() }
+function openExpOld() {
     const sc = $('#info').classList.contains('hidden') ? 0 : $('#info .box').scrollTop
     openInfo('討伐委託', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
@@ -2006,6 +2010,152 @@ function openExpedition() {
         })
     })
     $('#info .box').scrollTop = sc
+}
+// ───────────────────────── expedition window（討伐委託：新版） ─────────────────────────
+// 和背包／裝備／技能同一套美術（win 外框、slot 格子）。不捲動：上方的章節列切換副本（一頁 EXP_PG 章，◀ ▶ 換頁，←／→ 也可以），
+// 中間是該副本 BOSS 的橫幅（地圖地面＋第一隻王與終局王的立繪，依難度換色），下面是難度、最速通關紀錄、掉落物與出征。
+const EXP_PG = 5
+const EX = { dgi: 0, drop: '' }
+const expOpen = () => !$('#exped').classList.contains('hidden')
+// 掉落物：每個副本可以在 DUNGEONS 寫 drops 覆蓋。img：assets/items 的圖（IMG key）；gear：裝備（尚未開放，顯示空格）
+const DROPS = {
+    coin: { img: 'coin', name: '金幣', ds: '怪物隨機掉落；王與精英掉落大量金幣。帶回城鎮可以強化裝備與購買道具' },
+    potion: { img: 'potion', name: '補給藥水', ds: '撿到立刻回復 30% 生命' },
+    scroll: { img: 'scroll', name: '吸收之卷', ds: '撿到立刻吸取畫面上所有的經驗寶石' },
+    chest: { img: 'chest', name: '寶箱', ds: '擊敗王與精英掉落：金幣、回復 20% 生命，並多一次強化選擇' },
+    gear: { name: '裝備', ds: '裝備掉落即將開放（難度越高，掉落率越高）' }
+}
+const DROP_DEF = ['coin', 'potion', 'scroll', 'chest', 'gear']
+// 最速通關紀錄（伺服器）：{ 'goblin@0': { n 名稱, t 秒數, c 職業 } }。開委託視窗時最多每分鐘更新一次；沒有帳號後台時只顯示自己這台的紀錄。
+const REC = { t: 0, d: {}, busy: false }
+function fetchRecs(force) {
+    if (!OLA || REC.busy || (!force && performance.now() - REC.t < 60000 && REC.t)) return
+    REC.busy = true
+    OLA.rpc('dungeon_records', {}, { anon: true }).then((d) => { REC.d = d && typeof d === 'object' ? d : {} }).catch((e) => console.warn('records', e))
+        .finally(() => { REC.busy = false; REC.t = performance.now(); if (expOpen()) renderExp() })
+}
+function submitClear(D, dfi, secs) {
+    if (!OLA || !ACCT.user || !ACCT.ready || ACCT.banned) return
+    OLA.rpc('submit_clear', { p_dungeon: D.id, p_diff: dfi, p_secs: secs, p_cls: G.cls }).then(() => { REC.t = 0 }).catch((e) => console.warn('submit clear', e))
+}
+// BOSS 立繪：圖集第一格（待機・正面），難度有換色時和戰鬥中一樣只換膚色
+const bossArtCache = new Map()
+function bossArt(k, F) {
+    const sk = (ET[k] && ET[k].spr) || k, d = SPR[sk], im = d && (d.split ? IMG[sk + '_idle'] : IMG[sk]); if (!im) return null
+    const key = k + '|' + (F.tint ? F.id : ''); if (bossArtCache.has(key)) return bossArtCache.get(key)
+    const c = F.tint && SKIN[k] ? skinCanvas(im, 0, 0, d.cell, d.cell, SKIN[k], F.tint.skin) : (() => { const c = document.createElement('canvas'); c.width = c.height = d.cell; c.getContext('2d').drawImage(im, 0, 0, d.cell, d.cell, 0, 0, d.cell, d.cell); return c })()
+    // 實際有畫到的範圍（圖格四周是透明的）：橫幅依這個範圍縮放、腳底對齊
+    const px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data
+    let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+    const o = { c, d, bb: x1 > x0 ? [x0, y0, x1 + 1, y1 + 1] : [0, 0, c.width, c.height] }; bossArtCache.set(key, o); return o
+}
+function drawBanner(cv, D, F, shut) {
+    const c = cv.getContext('2d'), w = cv.width, h = cv.height, bg = IMG[D.ground]
+    c.imageSmoothingEnabled = false; c.fillStyle = '#0c0b10'; c.fillRect(0, 0, w, h)
+    if (bg) { const s = Math.max(w / bg.width, h / bg.height) * 1.6, bw = w / s, bh = h / s; c.drawImage(bg, (bg.width - bw) / 2, (bg.height - bh) / 2, bw, bh, 0, 0, w, h) }
+    if (F.tint) for (const [op, col, a] of F.tint.ground) { c.globalCompositeOperation = op; c.globalAlpha = a; c.fillStyle = col; c.fillRect(0, 0, w, h) }
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1
+    let g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#000000e0'); g.addColorStop(0.42, '#00000070'); g.addColorStop(1, '#00000020'); c.fillStyle = g; c.fillRect(0, 0, w, h)
+    g = c.createLinearGradient(0, h * 0.55, 0, h); g.addColorStop(0, '#0000'); g.addColorStop(1, '#000a'); c.fillStyle = g; c.fillRect(0, 0, w, h)
+    g = c.createRadialGradient(w * 0.7, h * 0.72, 10, w * 0.7, h * 0.72, h * 0.95); g.addColorStop(0, F.c + '55'); g.addColorStop(1, '#0000'); c.fillStyle = g; c.fillRect(0, 0, w, h)
+    // 第一隻王在左後方（小），終局王在右前方（大）；兩隻是同一張圖時只畫終局王
+    const list = D.king === D.lord ? [[D.lord, 0.72, 1]] : [[D.king, 0.56, 0.78], [D.lord, 0.79, 1]]
+    for (const [k, fx, sz] of list) {
+        const A = bossArt(k, F); if (!A) continue
+        const { c: im, bb } = A, bw = bb[2] - bb[0], bh = bb[3] - bb[1], sc = Math.min((h * 0.84 * sz) / bh, (w * 0.4 * sz) / bw), x = w * fx, y = h * (sz < 1 ? 0.88 : 0.97)
+        c.fillStyle = '#0009'; c.beginPath(); c.ellipse(x, y - 2, bw * sc * 0.42, 7 * sc, 0, 0, TAU); c.fill()
+        if (shut) { c.filter = 'brightness(0)'; c.globalAlpha = 0.85 }
+        c.drawImage(im, bb[0], bb[1], bw, bh, x - (bw * sc) / 2, y - bh * sc, bw * sc, bh * sc)
+        c.filter = 'none'; c.globalAlpha = 1
+    }
+}
+function openExp(dgi) {
+    if (state !== 'town') return
+    EX.dgi = clamp(dgi == null ? save.dgSel | 0 : dgi, 0, DUNGEONS.length - 1); EX.drop = ''
+    initAudio(); hideTip(); show('#exped', true); fetchRecs(); renderExp(); layoutExp()
+}
+function closeExp() { show('#exped', false) }
+function layoutExp() {
+    if (!expOpen()) return
+    const w = $('#expWin'), port = W < 600 && H > W
+    w.classList.toggle('port', port); w.classList.toggle('flat', !port && H < 560); w.style.zoom = 1
+    const z = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3)
+    w.style.zoom = z.toFixed(3)
+}
+window.addEventListener('resize', layoutExp)
+function expPick(i) {
+    if (i < 0 || i >= DUNGEONS.length || i === EX.dgi) return
+    EX.dgi = i; EX.drop = ''; save.dgSel = i; persist(); tone(620 + i * 40, 0.07, 'triangle', 0.05); renderExp()
+}
+function renderExp() {
+    const i = EX.dgi, D = DUNGEONS[i], diffs = diffsOf(D), dfi = D.open ? dfOf(D, save.dfSel) : 0, F = diffs[dfi]
+    const rec = dgRec(D.id, dfi), unl = dgUnlocked(i), dfUnl = dfUnlocked(i, dfi), can = unl && D.open && dfUnl, shut = !D.open
+    if (D.set && !setDone[D.set] && D.open) loadSet(D.set).then(() => { if (expOpen() && EX.dgi === i) renderExp() })
+    const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
+    // 章節列
+    const pg = Math.floor(i / EXP_PG), np = Math.ceil(DUNGEONS.length / EXP_PG)
+    let h = `<div class="xchap"><button class="xnav" data-nav="-1"${i > 0 ? '' : ' disabled'}>◀</button><div class="xslots">`
+    for (let j = pg * EXP_PG; j < Math.min(DUNGEONS.length, (pg + 1) * EXP_PG); j++) {
+        const Dj = DUNGEONS[j], ok = dgUnlocked(j) && Dj.open, done = dgRec(Dj.id).clear > 0
+        h += `<button class="xs${j === i ? ' on' : ''}${ok ? '' : ' lock'}" data-dg="${j}" title="${esc(Dj.chap + '　' + Dj.name)}"><span><canvas width="64" height="64" data-th="${j}"></canvas>${ok ? '' : '<i>' + (dgUnlocked(j) ? '？' : '🔒') + '</i>'}${done ? '<b>✔</b>' : ''}</span><u>${esc(Dj.chap.split('・')[0])}</u></button>`
+    }
+    h += `</div><button class="xnav" data-nav="1"${i < DUNGEONS.length - 1 ? '' : ' disabled'}>▶</button></div>`
+    if (np > 1) h += `<div class="xpg">${pg + 1} / ${np}</div>`
+    // 橫幅
+    const N = D.open ? F.names : {}, st = (D.test && D.open ? '🧪 測試中・' : '') + (rec.clear ? '已通關' : can ? '可出征' : unl && !D.open ? '即將開放' : '未解鎖')
+    h += `<div class="xban" style="--dc:${D.open ? F.c : '#8a6a2a'}"><canvas width="512" height="176"></canvas><div class="xbt"><small>${esc(D.chap)}</small><b>${esc(D.name)}</b>`
+        + (D.open ? `<em>${esc(F.name + '・' + F.theme)}</em>` : '') + `</div><span class="xst${rec.clear ? ' ok' : ''}">${st}</span>`
+        + `<div class="xboss">${D.open ? (D.king === D.lord ? '' : `<span>5:00　${esc(N.king)}</span>`) + `<span>${D.king === D.lord ? '5:00 ' + esc(N.king) + '・10:00 ' : '10:00　'}${esc(N.lord)}</span>` : '<span>？？？</span>'}</div></div>`
+    // 難度
+    if (D.open && diffs.length > 1) {
+        h += '<div class="xdf">'
+        diffs.forEach((f, j) => { h += `<button class="xd${j === dfi ? ' on' : ''}${dfUnlocked(i, j) ? '' : ' lock'}" data-df="${j}" style="--c:${f.c}">${dfUnlocked(i, j) ? '' : '🔒'}${esc(f.name)}${dgRec(D.id, j).clear ? '<i>✔</i>' : ''}</button>` })
+        h += '</div>'
+    }
+    // 紀錄＋掉落物
+    if (D.open) {
+        const top = REC.d[D.id + '@' + dfi]
+        h += '<div class="xinfo"><div class="xrec"><div class="jl-t"><b>最速通關</b></div>'
+            + (top ? `<div class="xtop"><span class="cl" style="color:${(CLASSES[top.c] || {}).c || '#e9dfc6'}">${esc((CLASSES[top.c] || {}).name || '')}</span><b>${esc(top.n)}</b><em>${fmtTime(top.t)}</em></div>` : `<div class="xtop none">${OLA ? '尚無紀錄——成為第一位勇者吧' : '尚無紀錄'}</div>`)
+            + `<div class="xme"><span>我的最速</span><b>${rec.fast ? fmtTime(rec.fast) : '--:--'}</b><span>通關</span><b>${rec.clear} 次</b></div>`
+            + (OLA && !ACCT.user && rec.fast ? '<div class="xnote">登入帳號後的通關紀錄才會列入排名</div>' : '') + '</div>'
+        const drops = D.drops || DROP_DEF
+        h += '<div class="xdrop"><div class="jl-t"><b>掉落物</b></div><div class="xdi">'
+        for (const k of drops) { const o = DROPS[k]; h += `<button class="xdr${o.img ? '' : ' soon'}${EX.drop === k ? ' sel' : ''}" data-drop="${k}" title="${esc(o.name)}"><span>${o.img ? `<img src="assets/items/${o.img}.png" alt="">` : '<i>？</i>'}</span></button>` }
+        const o = DROPS[EX.drop]
+        h += `</div><div class="xdd">${o ? `<b>${esc(o.name)}</b>${esc(o.ds)}` : `<b>通關獎勵</b>◉ ${F.clear}` + (rec.clear ? '' : `　<b>首次通關</b>◉ +${F.first}`)}</div></div></div>`
+    } else h += `<div class="xinfo soon">${esc(D.lore || '副本籌備中，敬請期待')}</div>`
+    // 出征技能（技能樹開放時）
+    if (jobOn()) {
+        const cls = clsOf(save.cls), r = jobRec(cls)
+        h += `<div class="xjob"><span class="t"><b style="color:${CLASSES[cls].c}">${CLASSES[cls].name}</b> JOB ${r.lv}</span><span class="ch">`
+        for (const k of [CLASSES[cls].start, ...r.load]) h += `<i style="color:${WEAPONS[k].c}" title="${WEAPONS[k].name}">${WEAPONS[k].g}</i>`
+        h += '</span><button class="btn" data-job="1">調整技能</button></div>'
+    }
+    // 條件與出征
+    let req = ''
+    if (!unl && D.need) req = `解鎖條件：通關〈${esc(DUNGEONS.find((x) => x.id === D.need).name)}〉`
+    else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉`
+    h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div>`
+    $('#expBody').innerHTML = h
+    drawBanner($('#expBody .xban canvas'), D, F, shut)
+    for (const cv of document.querySelectorAll('#expBody [data-th]')) { const Dj = DUNGEONS[+cv.dataset.th], t = Dj.open ? mobThumb(Dj.lord, diffsOf(Dj)[0]) : null; const c = cv.getContext('2d'); if (t) { c.imageSmoothingEnabled = false; c.drawImage(t, 0, 0) } }
+}
+{
+    const box = $('#exped')
+    box.addEventListener('click', (e) => {
+        const q = (sel) => e.target.closest(sel); let el
+        initAudio()
+        if ((el = q('[data-nav]'))) expPick(EX.dgi + +el.dataset.nav)
+        else if ((el = q('[data-dg]'))) expPick(+el.dataset.dg)
+        else if ((el = q('[data-df]'))) { const j = +el.dataset.df; if (j !== save.dfSel) { save.dfSel = j; persist(); tone(700 + j * 120, 0.08, 'triangle', 0.06); renderExp() } }
+        else if ((el = q('[data-drop]'))) { EX.drop = EX.drop === el.dataset.drop ? '' : el.dataset.drop; tone(880, 0.05, 'sine', 0.04); renderExp() }
+        else if (q('[data-job]')) openJob()
+        else if ((el = q('[data-go]')) && !el.disabled) { const D = DUNGEONS[EX.dgi]; save.dgSel = EX.dgi; persist(); startGame(EX.dgi, D.open ? dfOf(D, save.dfSel) : 0) }
+        else if (e.target === box) closeExp()
+    })
+    $('#btnExpClose').onclick = closeExp
 }
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
 const NEWS = Array.isArray(window.OL_NEWS) ? window.OL_NEWS : []
@@ -2101,7 +2251,7 @@ function layoutJob() {
 }
 window.addEventListener('resize', layoutJob)
 function closeJob() {
-    show('#job', false); jobHud()
+    show('#job', false); jobHud(); if (expOpen()) renderExp()
     if (!$('#info').classList.contains('hidden')) { const t = $('#infoTitle').textContent; if (t === '討伐委託') openExpedition(); else if (t === '職業公會') openGuild() } // 回到原本的面板時更新內容
 }
 function jobNodeHtml(cls, id) {
@@ -2369,7 +2519,7 @@ function enterTown(fromBattle) {
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null)
-    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#town', true)
+    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#town', true)
     playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud()
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -2509,12 +2659,12 @@ function startGame(dgi, dfi) {
         return
     }
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
-    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
+    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     playBgm('battle'); banner(G.df.intro)
 }
-function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>` + jobRows()
@@ -2551,9 +2701,11 @@ function victory() {
     // 副本通關：記錄印記；首次通關另有獎勵，並解鎖下一張委託
     const F = G.df, rec = dgRec(G.dg.id, G.dfi), first = !rec.clear, next = DUNGEONS[G.dgi + 1], nf = diffsOf(G.dg)[G.dfi + 1]
     rec.clear++; G.mk[1] = 1; if (G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1
+    const ct = Math.max(1, Math.floor(G.t)), fast = !rec.fast || ct < rec.fast; if (fast) rec.fast = ct // 最速通關（出征到討伐終局王的秒數）
+    if (!G.ghost) submitClear(G.dg, G.dfi, ct)
     G.gold += F.clear + (first ? F.first : 0); jobGain()
     $('#overTitle').textContent = '黎明到來・勝利！'
-    $('#overStats').innerHTML = statsHtml() + `<div><span>通關獎勵</span><b>◉ +${F.clear}</b></div>` + (first ? `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`
+    $('#overStats').innerHTML = statsHtml() + `<div><span>通關時間</span><b>${fmtTime(ct)}${fast ? '（個人最速）' : ''}</b></div><div><span>通關獎勵</span><b>◉ +${F.clear}</b></div>` + (first ? `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`
         + (nf ? `<div><span>解鎖新難度</span><b style="color:${nf.c}">${nf.name}・${nf.theme}</b></div>` : '')
         + (!G.dfi && next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
     netRunReport(true); bankRun()
@@ -2668,8 +2820,8 @@ window.addEventListener('keydown', (e) => {
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
     if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
     else if (state === 'town' && !e.repeat) {
-        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else { show('#shop', false); show('#info', false) } }
-        else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
+        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (expOpen()) closeExp(); else { show('#shop', false); show('#info', false) } }
+        else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (expOpen()) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') expPick(EX.dgi - 1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') expPick(EX.dgi + 1) } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
         else if (e.code === 'KeyK' && jobOn()) openJob()
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
         else if (e.code === 'KeyE' || e.code === 'Space') interact()
@@ -3398,7 +3550,7 @@ function useSave(key, data) {
     if (master) master.gain.value = save.mute ? 0 : 0.6
     for (const k in bgmEl) bgmEl[k].volume = save.mute ? 0 : (k === 'menu' ? 0.35 : 0.3)
     $('#btnTownMute').classList.toggle('off', save.mute); $('#btnMute').classList.toggle('off', save.mute)
-    if (state === 'town') { hideTip(); renderGear(); jobHud(); show('#job', false); NET.acc = 9 }
+    if (state === 'town') { hideTip(); renderGear(); jobHud(); show('#job', false); show('#exped', false); NET.acc = 9 }
 }
 cloudTouch = () => {
     if (!ACCT.user || saveKey === SAVE_KEY) return
@@ -3778,5 +3930,5 @@ requestAnimationFrame(frame)
 
 // debug / test hooks
 window.__game = { ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
-    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver }
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs }
 })()

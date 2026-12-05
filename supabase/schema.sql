@@ -326,6 +326,52 @@ begin
     return jsonb_build_object('ok', true, 'name', n);
 end $$;
 
+-- ───────────────────────── 最速通關紀錄 ─────────────────────────
+-- 每個帳號在每個副本・難度只留自己最快的一筆（秒數＝從出征到討伐終局王）。討伐委託視窗顯示每個副本・難度的第一名。
+-- 和其他資料一樣是用戶端回報，擋得住亂寫別人的紀錄與不合理的數值，擋不住改過的用戶端；之後要發獎勵再把結算搬到伺服器。
+create table if not exists public.clear_records (
+    dungeon text not null,
+    diff    smallint not null,
+    user_id uuid not null references auth.users (id) on delete cascade,
+    secs    integer not null,
+    cls     text,
+    at      timestamptz not null default now(),
+    primary key (dungeon, diff, user_id)
+);
+alter table public.clear_records enable row level security;
+revoke all on public.clear_records from anon, authenticated;
+
+create or replace function public.submit_clear(p_dungeon text, p_diff integer, p_secs integer, p_cls text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if p.id is null or p.banned then raise exception 'not allowed' using errcode = '42501'; end if;
+    if coalesce(p_dungeon, '') !~ '^[a-z0-9_]{1,24}$' or p_diff is null or p_diff not between 0 and 9 or p_secs is null or p_secs not between 60 and 7200 then
+        raise exception 'bad record' using errcode = '22023';
+    end if;
+    insert into public.clear_records as r (dungeon, diff, user_id, secs, cls) values (p_dungeon, p_diff, uid, p_secs, left(coalesce(p_cls, ''), 12))
+        on conflict (dungeon, diff, user_id) do update set secs = excluded.secs, cls = excluded.cls, at = now() where excluded.secs < r.secs;
+    return jsonb_build_object('ok', true);
+end $$;
+
+-- 每個副本・難度的第一名：{ "goblin@0": { n: 名稱, t: 秒數, c: 職業 }, … }。不用登入也能讀（訪客也看得到紀錄）。
+create or replace function public.dungeon_records() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce(jsonb_object_agg(k, v), '{}'::jsonb) from (
+        select distinct on (r.dungeon, r.diff) r.dungeon || '@' || r.diff as k, jsonb_build_object('n', p.name, 't', r.secs, 'c', r.cls) as v
+        from public.clear_records r join public.profiles p on p.id = r.user_id
+        where not p.banned and p.name is not null
+        order by r.dungeon, r.diff, r.secs, r.at
+    ) x;
+$$;
+revoke execute on function public.submit_clear(text, integer, integer, text), public.dungeon_records() from public, anon;
+grant execute on function public.submit_clear(text, integer, integer, text) to authenticated;
+grant execute on function public.dungeon_records() to anon, authenticated;
+
 -- 函式預設任何人都能執行：收回，只開給登入的使用者（內部函式不開）
 revoke execute on function public.is_gm(), public._backup_save(uuid, text), public.account_bootstrap(), public.save_put(jsonb, integer, boolean),
     public.name_problem(text), public.name_problem_for(text, text), public.claim_name(text), public.rename_with_item(text, integer), public.gm_rename(uuid, text),

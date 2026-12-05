@@ -84,11 +84,11 @@ const api = {
         if (t) try { await authPost('logout?scope=local', {}, t) } catch (_) { }
     },
 
-    // 呼叫資料庫函式。keepalive：頁面關閉時送出最後一次存檔用。
+    // 呼叫資料庫函式。keepalive：頁面關閉時送出最後一次存檔用。anon：沒登入時也呼叫（只帶 publishable key，例如讀取最速通關紀錄）
     async rpc(fn, args, opt) {
         for (let attempt = 0; ; attempt++) {
-            const t = await token()
-            const r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) })
+            const t = !session && opt && opt.anon ? '' : await token()
+            const r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, ...(t ? { Authorization: 'Bearer ' + t } : {}), 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) })
             if (r.status === 401 && !attempt) { await refresh(true); continue } // token 被伺服器判定過期：換一次再試
             let j = null; try { j = await r.json() } catch (_) { }
             if (!r.ok) { const e = new Error((j && (j.message || j.error)) || 'rpc ' + r.status); e.status = r.status; e.code = j && j.code; throw e }

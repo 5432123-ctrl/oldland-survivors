@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=25">
+<link rel="stylesheet" href="src/style.css?v=26">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -147,6 +147,14 @@
 </div>
 
 <!-- 職業技能樹／出征配置（內容由 game.js 的 renderJob 產生） -->
+<!-- 討伐委託（新版；內容由 game.js 的 renderExp 產生） -->
+<div id="exped" class="hidden">
+  <div id="expWin" class="win">
+    <div class="wtitle"><span>討伐委託</span><button id="btnExpClose" class="wx" title="關閉 (Esc)">✕</button></div>
+    <div id="expBody"></div>
+  </div>
+</div>
+
 <div id="job" class="hidden">
   <div id="jobWin" class="win">
     <div class="wtitle"><span>職業技能</span><button id="btnJobClose" class="wx" title="關閉 (K)">✕</button></div>
@@ -182,12 +190,12 @@
   </div>
 </div>
 
-<script src="src/news.js?v=25"></script>
-<script src="src/head.js?v=25"></script>
-<script src="src/config.js?v=25"></script>
-<script src="src/account.js?v=25"></script>
-<script src="src/names.js?v=25"></script>
-<script src="src/net.js?v=25"></script>
-<script src="src/game.js?v=25"></script>
+<script src="src/news.js?v=26"></script>
+<script src="src/head.js?v=26"></script>
+<script src="src/config.js?v=26"></script>
+<script src="src/account.js?v=26"></script>
+<script src="src/names.js?v=26"></script>
+<script src="src/net.js?v=26"></script>
+<script src="src/game.js?v=26"></script>
 </body>
 </html>
