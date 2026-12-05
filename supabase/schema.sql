@@ -145,12 +145,13 @@ begin
 
     select * into s from public.saves where user_id = uid for update;
     if not found then
-        insert into public.saves (user_id, data, rev) values (uid, d, 1);
+        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d, '{}'::jsonb), 1);
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
     if s.rev <> p_rev and not p_force then
         return jsonb_build_object('ok', false, 'conflict', true, 'rev', s.rev, 'data', s.data);
     end if;
+    d := public._enh_clamp(d, s.data); -- 強化等級只能由 enhance_item 提高
     if p_force then
         perform public._backup_save(uid, 'overwrite');
     elsif not exists (select 1 from public.save_backups where user_id = uid and created_at > now() - interval '20 hours') then
@@ -371,6 +372,150 @@ $$;
 revoke execute on function public.submit_clear(text, integer, integer, text), public.dungeon_records() from public, anon;
 grant execute on function public.submit_clear(text, integer, integer, text) to authenticated;
 grant execute on function public.dungeon_records() to anon, authenticated;
+
+-- ───────────────────────── 裝備強化 ─────────────────────────
+-- 帳號玩家的強化一律由伺服器擲骰：扣金幣、扣強化石、成功提高強化等級、失敗刪除裝備，一次寫進雲端存檔。
+-- save_put 會把用戶端送來的強化等級限制在「雲端存檔裡同一件裝備（同 u、同 k）原本的等級」以內，
+-- 所以改用戶端、改存檔都無法憑空提高強化等級，也無法把強化失敗的結果重骰。
+-- 數值和 src/game.js 的 ENH_* 表相同，改的時候兩邊一起改。
+
+-- 能強化的裝備：k = 道具 key（src/game.js 的 ITEMS），kind = weapon / armor。新增可強化的裝備時要加進來。
+create table if not exists public.enh_items (
+    k    text primary key,
+    kind text not null check (kind in ('weapon', 'armor'))
+);
+alter table public.enh_items enable row level security;
+revoke all on public.enh_items from anon, authenticated;
+insert into public.enh_items (k, kind) values ('t_blade', 'weapon'), ('t_guard', 'armor')
+    on conflict (k) do update set kind = excluded.kind;
+
+-- 新存檔 p_new 裡每件裝備的強化等級 e，不得超過舊存檔 p_old 裡同一件（u 與 k 都相同）的等級；找不到、或同一個 u 出現第二次，就歸零。
+create or replace function public._enh_clamp(p_new jsonb, p_old jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+    prev jsonb := '{}'::jsonb; -- u → { k, e }
+    seen jsonb := '{}'::jsonb;
+    v    jsonb;
+    o    jsonb;
+    i    integer;
+    key  text;
+    e    integer;
+    ok   integer;
+begin
+    if jsonb_typeof(p_new) <> 'object' then return p_new; end if;
+    for v in
+        select a.x from jsonb_array_elements(case when jsonb_typeof(p_old -> 'bag') = 'array' then p_old -> 'bag' else '[]'::jsonb end) a(x)
+        union all
+        select b.x from jsonb_each(case when jsonb_typeof(p_old -> 'eq') = 'object' then p_old -> 'eq' else '{}'::jsonb end) b(kk, x)
+    loop
+        if jsonb_typeof(v) = 'object' and jsonb_typeof(v -> 'e') = 'number' and v ? 'u' then
+            prev := prev || jsonb_build_object(v ->> 'u', jsonb_build_object('k', v -> 'k', 'e', v -> 'e'));
+        end if;
+    end loop;
+    if jsonb_typeof(p_new -> 'bag') = 'array' then
+        for i in 0 .. jsonb_array_length(p_new -> 'bag') - 1 loop
+            v := p_new -> 'bag' -> i;
+            continue when jsonb_typeof(v) <> 'object' or not v ? 'e';
+            e := case when jsonb_typeof(v -> 'e') = 'number' then greatest(0, least(15, floor((v ->> 'e')::numeric)::integer)) else 0 end;
+            o := prev -> (v ->> 'u');
+            ok := case when o is not null and o -> 'k' = v -> 'k' and not seen ? (v ->> 'u') then least(e, (o ->> 'e')::integer) else 0 end;
+            if v ? 'u' then seen := seen || jsonb_build_object(v ->> 'u', true); end if;
+            p_new := jsonb_set(p_new, array['bag', i::text], case when ok > 0 then jsonb_set(v, '{e}', to_jsonb(ok)) else v - 'e' end);
+        end loop;
+    end if;
+    if jsonb_typeof(p_new -> 'eq') = 'object' then
+        for key, v in select t.slot, t.x from jsonb_each(p_new -> 'eq') t(slot, x) loop
+            continue when jsonb_typeof(v) <> 'object' or not v ? 'e';
+            e := case when jsonb_typeof(v -> 'e') = 'number' then greatest(0, least(15, floor((v ->> 'e')::numeric)::integer)) else 0 end;
+            o := prev -> (v ->> 'u');
+            ok := case when o is not null and o -> 'k' = v -> 'k' and not seen ? (v ->> 'u') then least(e, (o ->> 'e')::integer) else 0 end;
+            if v ? 'u' then seen := seen || jsonb_build_object(v ->> 'u', true); end if;
+            p_new := jsonb_set(p_new, array['eq', key], case when ok > 0 then jsonb_set(v, '{e}', to_jsonb(ok)) else v - 'e' end);
+        end loop;
+    end if;
+    return p_new;
+end $$;
+
+-- 強化一件裝備。p_uid = 道具實體的 u，p_rev = 用戶端目前的存檔版本（用戶端先把待上傳的進度送出再呼叫），不一致回 stale。
+-- 回傳 { ok: true, success, e, rate, rev, data } 或 { ok: false, reason: banned | stale | noitem | cannot | max | gold | stone }
+create or replace function public.enhance_item(p_uid integer, p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    rate_w integer[] := array[100, 100, 100, 100, 100, 100, 70, 60, 50, 40, 30, 20, 10, 5, 1];
+    rate_a integer[] := array[100, 100, 100, 100, 100, 80, 70, 60, 50, 40, 30, 20, 10, 5, 1];
+    stones integer[] := array[1, 1, 2, 2, 3, 3, 5, 5, 10, 10, 20, 20, 40, 40, 80];
+    golds  integer[] := array[50, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000];
+    uid   uuid := auth.uid();
+    p     public.profiles;
+    d     jsonb;
+    r     integer;
+    path  text[];
+    v     jsonb;
+    w     jsonb;
+    kind  text;
+    e     integer;
+    rate  integer;
+    ng    integer;
+    ns    integer;
+    have  integer;
+    gold  numeric;
+    i     integer;
+    c     integer;
+    tk    integer;
+    win   boolean;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found then raise exception 'no profile' using errcode = '28000'; end if;
+    if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    select data, rev into d, r from public.saves where user_id = uid for update;
+    if not found or r <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', r); end if;
+    -- 找裝備：先找背包，再找身上
+    select array['bag', (x.idx - 1)::text], x.val into path, v
+        from jsonb_array_elements(case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end) with ordinality x(val, idx)
+        where jsonb_typeof(x.val) = 'object' and x.val ->> 'u' = p_uid::text limit 1;
+    if path is null then
+        select array['eq', x.slot], x.val into path, v
+            from jsonb_each(case when jsonb_typeof(d -> 'eq') = 'object' then d -> 'eq' else '{}'::jsonb end) x(slot, val)
+            where jsonb_typeof(x.val) = 'object' and x.val ->> 'u' = p_uid::text limit 1;
+    end if;
+    if path is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+    select ei.kind into kind from public.enh_items ei where ei.k = v ->> 'k';
+    if kind is null then return jsonb_build_object('ok', false, 'reason', 'cannot'); end if;
+    e := case when jsonb_typeof(v -> 'e') = 'number' then greatest(0, floor((v ->> 'e')::numeric)::integer) else 0 end;
+    if e >= 15 then return jsonb_build_object('ok', false, 'reason', 'max'); end if;
+    rate := case when kind = 'weapon' then rate_w[e + 1] else rate_a[e + 1] end;
+    ng := golds[e + 1]; ns := stones[e + 1];
+    gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
+    if gold < ng then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
+    select coalesce(sum(case when jsonb_typeof(sx.x -> 'n') = 'number' then (sx.x ->> 'n')::integer else 1 end), 0) into have
+        from jsonb_array_elements(d -> 'bag') sx(x) where jsonb_typeof(sx.x) = 'object' and sx.x ->> 'k' = 'stone';
+    if have < ns then return jsonb_build_object('ok', false, 'reason', 'stone'); end if;
+    -- 扣強化石（從背包前面的堆疊開始扣）與金幣
+    c := ns;
+    for i in 0 .. jsonb_array_length(d -> 'bag') - 1 loop
+        exit when c <= 0;
+        w := d -> 'bag' -> i;
+        continue when jsonb_typeof(w) <> 'object' or w ->> 'k' <> 'stone';
+        have := case when jsonb_typeof(w -> 'n') = 'number' then (w ->> 'n')::integer else 1 end;
+        tk := least(c, have); c := c - tk;
+        if have - tk <= 0 then d := jsonb_set(d, array['bag', i::text], 'null'::jsonb);
+        else d := jsonb_set(d, array['bag', i::text, 'n'], to_jsonb(have - tk)); end if;
+    end loop;
+    d := jsonb_set(d, '{gold}', to_jsonb(gold - ng));
+    -- 擲骰（安定值內成功率是 100，一定成功）
+    win := rate >= 100 or random() * 100 < rate;
+    if win then d := jsonb_set(d, path, jsonb_set(v, '{e}', to_jsonb(e + 1)));
+    else d := jsonb_set(d, path, 'null'::jsonb); end if;
+    update public.saves set data = d, rev = r + 1, updated_at = now() where user_id = uid;
+    if rate < 100 then
+        insert into public.audit_log (actor, action, target, detail)
+            values (uid, 'enhance', uid, jsonb_build_object('k', v ->> 'k', 'u', p_uid, 'from', e, 'rate', rate, 'success', win));
+    end if;
+    return jsonb_build_object('ok', true, 'success', win, 'e', case when win then e + 1 else e end, 'rate', rate, 'rev', r + 1, 'data', d);
+end $$;
+revoke execute on function public._enh_clamp(jsonb, jsonb), public.enhance_item(integer, integer) from public, anon;
+grant execute on function public.enhance_item(integer, integer) to authenticated;
 
 -- 函式預設任何人都能執行：收回，只開給登入的使用者（內部函式不開）
 revoke execute on function public.is_gm(), public._backup_save(uuid, text), public.account_bootstrap(), public.save_put(jsonb, integer, boolean),

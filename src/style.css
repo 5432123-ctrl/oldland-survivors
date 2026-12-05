@@ -559,4 +559,57 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .fsafe { margin-top: 3px; font-size: 10.5px; color: #d9b45a; }
 .fup { flex-wrap: wrap; } .fup small { flex-basis: 100%; text-align: center; font-size: 11px; line-height: 1.3; font-family: inherit; font-weight: normal; color: #a99f88; }
 .fmax.no { color: #a99f88; }
-.fbuy .btn[data-nov] { white-space: nowrap; }
+.fbuy .btn[data-nov] { white-space: nowrap; }/* 裝備強化 v3：風險／收益面板、強化軌、規則表、鍛造動畫 */
+#forgeWin { width: 600px; }
+.jl-t .fbtn { margin-left: auto; font: inherit; font-size: 11px; color: var(--gold); background: #14110d; border: 1px solid var(--gold2); border-radius: 3px; padding: 1px 7px; cursor: pointer; } .jl-t .fbtn:hover { filter: brightness(1.4); }
+.fr { position: relative; border-radius: 4px; padding: 6px 8px 6px 10px; border-left: 0; background: #00000024; box-shadow: inset 0 0 0 1px #d9b45a33; transition: box-shadow .2s, background .2s; }
+.fr.safe { box-shadow: inset 0 0 0 1px #8fe08a44; }
+.fr.risk { background: linear-gradient(#3a0d0a40, #1a050440); box-shadow: inset 0 0 0 1px #ff5a4a88, 0 0 12px -4px #ff5a4a; }
+.flv { display: flex; align-items: baseline; gap: 10px; font-size: 11.5px; color: #a99f88; } .flv b { color: #e3d6b4; font-size: 13px; } .flv b.n { color: #ffd766; }
+.flv em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: bold; padding: 0 6px; border-radius: 2px; } .flv em.sf { color: #8fe08a; background: #8fe08a18; } .flv em.rk { color: #ff7a6a; background: #ff5a4a22; animation: farm .7s infinite alternate; }
+.ftrack { display: flex; gap: 2px; margin: 1px 0 2px; }
+.ftrack i { flex: 1; height: 13px; border-radius: 2px; font: bold 8.5px/13px "Trebuchet MS", sans-serif; font-style: normal; text-align: center; color: #0009; }
+.ftrack i.sf { background: #d9b45a2e; } .ftrack i.rk { background: #ff5a4a24; }
+.ftrack i.sf.on { background: linear-gradient(#ffe9a0, #d9a43a); } .ftrack i.rk.on { background: linear-gradient(#ffb07a, #d9472e); }
+.ftrack i.edge { box-shadow: 2px 0 0 #8fe08a; } .ftrack i:not(.on) { color: #a99f88; }
+.ftrack i.nx { outline: 1px solid #ffd766; animation: fnx .8s infinite alternate; } @keyframes fnx { to { filter: brightness(1.8); } }
+.frate .rl { display: flex; align-items: baseline; gap: 6px; } .frate .rl span { color: #a99f88; font-size: 11.5px; letter-spacing: 1px; }
+.frate .rl b { font: bold 22px/1 "Trebuchet MS", sans-serif; margin-right: 8px; } .frate .rl b.ok { color: #8fe08a; text-shadow: 0 0 8px #8fe08a66; } .frate .rl b.bad { color: #ff6a5a; text-shadow: 0 0 8px #ff5a4a88; }
+.frate .rbar { height: 5px; margin-top: 3px; border-radius: 3px; background: #c8322a; overflow: hidden; } .frate .rbar i { display: block; height: 100%; background: linear-gradient(90deg, #5fbf5a, #8fe08a); }
+.fst { display: flex; flex-direction: column; gap: 1px; padding: 3px 6px; background: #0000002e; border-radius: 3px; }
+.fst > div:not(.fpct):not(.fx2) { display: grid; grid-template-columns: 1fr 58px 58px 56px; gap: 4px; align-items: baseline; font-size: 11.5px; }
+.fst .fh { font-size: 10px !important; color: #6a624f; } .fst .fh span:not(:first-child) { text-align: right; }
+.fst span { color: #a99f88; } .fst b, .fst em, .fst s { text-align: right; font-style: normal; text-decoration: none; }
+.fst b { color: #e3d6b4; font-weight: normal; } .fst em { color: #fff3cf; font-weight: bold; } .fst s { color: #8fe08a; font-weight: bold; }
+.fpct { font-size: 10.5px; color: #a99f88; padding-top: 2px; border-top: 1px dashed #ffffff14; } .fpct b { color: #ffd766; }
+.fx2 { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 11px; color: #7fb4ff; padding-top: 2px; border-top: 1px dashed #ffffff14; } .fx2 small { margin-left: auto; color: #6a624f; font-size: 10px; }
+.fr .fwarn { text-align: left; line-height: 1.4; } .fr.risk .fwarn { color: #ff9a7a; font-weight: bold; }
+.fmax.bad { color: #ff7a6a; }
+.fslot { position: relative; } .fslot .fx { position: absolute; inset: -6px; pointer-events: none; }
+.fhd.lost .slot .ico { filter: grayscale(1) brightness(.5); } .fhd.lost .fslot .fx { background: linear-gradient(135deg, transparent 46%, #ff5a4a 47%, #ff5a4a 50%, transparent 51%), linear-gradient(60deg, transparent 47%, #ff5a4a99 48%, transparent 50%); }
+.fhd.forging .fslot { animation: fshake .3s infinite; } .fhd.forging .fslot .fx { background: radial-gradient(circle, #ffd76699 0, transparent 60%); animation: fspark .3s infinite; }
+.fhd.forging .fslot::after { content: "⚒"; position: absolute; right: -16px; top: -14px; font-size: 22px; transform-origin: 80% 80%; animation: fhammer .3s infinite; text-shadow: 0 0 6px #ffb45a; }
+@keyframes fshake { 0%, 100% { transform: none; } 20% { transform: translate(-1px, 1px); } 60% { transform: translate(1px, -1px); } }
+@keyframes fspark { 0% { opacity: 0; transform: scale(.6); } 15% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4); } }
+@keyframes fhammer { 0% { transform: rotate(-35deg); } 55% { transform: rotate(18deg); } 100% { transform: rotate(-35deg); } }
+.fhd.fx-ok .fslot { animation: fokpop .6s; } .fhd.fx-ok .fslot .fx { animation: fglow .9s; } .fhd.fx-ok b { animation: fokpop .6s; }
+@keyframes fokpop { 0% { transform: scale(1.35); filter: brightness(2.2); } 100% { transform: none; } }
+@keyframes fglow { 0% { box-shadow: 0 0 0 0 #ffd766, 0 0 30px 10px #ffd766aa; } 100% { box-shadow: 0 0 0 14px #ffd76600, 0 0 0 0 #ffd76600; } }
+.fhd.fx-bad .fslot { animation: fbad .45s; } .fhd.fx-bad .fslot .fx { animation: fcrack .6s; }
+@keyframes fcrack { 0% { opacity: 0; transform: scale(1.6); } 100% { opacity: 1; transform: none; } }
+.fbuy .btn.tkit { color: #a8e4ff; }
+.ts.fix { color: #7fb4ff; } .ts.fix small { color: #6a624f; margin-left: 4px; font-size: 10px; }
+/* 規則表 */
+.frules { position: absolute; inset: 8px; z-index: 5; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; background: #14110df2; border: 1px solid var(--gold2); border-radius: 4px; box-shadow: 0 6px 20px #000c; animation: winpop .12s; }
+.frt { display: flex; align-items: center; justify-content: center; position: relative; } .frt b { color: var(--gold); letter-spacing: 3px; } .frt .wx { right: 0; top: 0; }
+.frules table { width: 100%; border-collapse: collapse; font-size: 11.5px; text-align: center; }
+.frules th { font-size: 10.5px; color: #a99f88; font-weight: normal; padding: 2px; border-bottom: 1px solid #d9b45a55; } .frules th small, .frules td small { color: #6a624f; font-size: 9.5px; }
+.frules td { padding: 1.5px 2px; color: #e3d6b4; border-bottom: 1px solid #ffffff0a; }
+.frules td.sf { color: #8fe08a; } .frules td.rk { color: #ff8a7a; } .frules td.me { font-weight: bold; text-shadow: 0 0 6px currentColor; }
+.frules tr.cur td { background: #ffd76618; } .frules tr.cur td:first-child { color: #ffd766; font-weight: bold; }
+.frn { font-size: 10.5px; line-height: 1.5; color: #a99f88; } .frn .sf { color: #8fe08a; } .frn .rk { color: #ff8a7a; }
+#forgeWin.port .frules { inset: 4px; padding: 6px; } #forgeWin.port .frules table { font-size: 10.5px; } #forgeWin.port .frules th { font-size: 9.5px; }
+#forgeWin.port .fst > div:not(.fpct):not(.fx2) { grid-template-columns: 1fr 52px 52px 50px; }
+.fst .fpct { display: block; } .fst .fx2 span { flex: none; color: #7fb4ff; }
+
+.flv { gap: 8px; } .flv span, .flv em { white-space: nowrap; }
