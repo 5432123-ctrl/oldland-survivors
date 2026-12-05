@@ -95,7 +95,7 @@ description: OLDLAND Survivors 新副本美術的自主生成經驗庫。使用�
   ```
   python -I scripts/build_anim_sheets.py <解壓後的 state 資料夾> <輸出資料夾> <怪名> [--trim]
   ```
-  產生每個動作的 8 方向預覽，以及遊戲格式 sprite sheet（列 = 動作×8+方向）。大型怪加 `--trim`，格子會依實際用到的範圍對稱裁小、中心錨點不變（巫妖王 256 → 228，sheet 從 2048×10240 變 1824×9120，像素零損失）。遊戲現有最大的 sheet 是 goblin-king 1152×7680；太高的圖在部分裝置可能載不進來，接進遊戲時要留意。
+  產生每個動作的 8 方向預覽，以及遊戲格式 sprite sheet（列 = 動作×8+方向）。大型怪加 `--trim`，格子會依實際用到的範圍對稱裁小、中心錨點不變（巫妖王 256 → 228，sheet 從 2048×10240 變 1824×9120，像素零損失）。**任何一邊超過 8192 就要拆**（手機 GPU 貼圖上限）：巫妖王 1824×9120 依動作拆成 5 張 `<名>-<動作>.png`，`SPR` 標 `split: true`，`drawSpr` 會改讀 `IMG['<key>_<動作>']`、列 = 方向。
 - 動作描述的有效寫法（換成這隻怪的武器和特徵）：
   - idle：`idle stance, subtle breathing sway, <特徵> bobbing slightly, <武器> held low, loops back to start`
   - walk：`walking forward in place with <步伐風格> steps, legs alternating, arms swinging slightly, seamless walk cycle loop`
@@ -122,6 +122,13 @@ description: OLDLAND Survivors 新副本美術的自主生成經驗庫。使用�
 - 地面：碎石板 + 泥土 + 散落骨頭（896 無縫）
 - 物件：騎士石棺、哭泣天使像、斷裂石柱、骸骨木棺、傾倒墓十字群、骷髏墓碑、骷髏堆、冥火火盆、骷髏燭台、骨灰罐
 - 怪物：骷髏兵（雜兵）、食屍鬼（快速）、亡靈術士（遠程）、墓穴守衛（坦克）、亡骨巫妖王（王，192）
+
+### 例：亡骨巫妖王（終局王的技能組，2026-12-05）
+- 做法：每招都是「起手 → 預警 → 判定」，判定一律照畫出來的範圍。顏色語言全遊戲統一：紅 = 受傷、藍 = 安全、綠 = 凋零（`tgAdd(x, y, R, life, c)`、`hazard(..., { c, spr })`）。
+- 招式：慢速扇形彈幕、成排依序爆開的骨刺、召喚（裂隙特效就是預警）、地面持續區域（緩速＋扣血）、鎖鏈拉人（翻滾掙脫）、貼身太久會瞬移。
+- 階段：血量門檻觸發，`hitEnemy` 會把血量卡在門檻，一次打不穿，每個階段一定會出現。60% 無敵儀式（打碎 3 個「魂匣」怪 → 破綻 5 秒，受傷 ×1.5），25% 全場大招（只有藍圈安全），第三階段冷卻縮短、招式變形。
+- 王在場時怪潮降到 35%（`director` 的 calm），預警才看得清楚，手機也比較順。
+- 新的王可以完全不同；可以重用的是 `lichAI` 的骨架：`cds` 個別冷卻 + `gcd` 招式間隔 + 不連放同一招 + `LICH_START`（預警）/`LICH_FIRE`（判定）兩段。
 
 ## 腳本（`scripts/`，只依賴 Pillow，用 `python -I` 執行）
 
@@ -153,4 +160,33 @@ description: OLDLAND Survivors 新副本美術的自主生成經驗庫。使用�
 - 巫妖王（192）的動作畫布是 256，原始 sheet 2048×10240、5 MB 等級；`--trim` 後 1824×9120。接進遊戲前要評估要不要拆成多張或縮小 `s`。
 - `pixelart_workbench join` 單張上限 1024px，6 列 132 格就超過；大量檢查改用下載後的預覽圖，並把「背面三個方向」單獨裁出來放大看最有效率。
 - 花費：動作 160 + 重做 4 = 164 generations；全程約 50 分鐘，主要在排隊。
-- 尚未完成：接進遊戲（`SPR`、`IMG`、`DUNGEONS`）。
+- 已接進遊戲：見下一段。
+
+### 2026-12-05 亡骨墓穴接進遊戲 + 亡骨巫妖王技能組（自主模式）
+- **接進遊戲的清單**：
+  - `ET` 加怪，注意觀戰封包的種類只有 4 bits，最多 16 種，目前用了 13。
+  - `SPR` 的錨點：`ax` = 格寬一半；`ay` = 所有 idle 幀最低的不透明像素再減 1–2。
+  - `DUNGEONS` 要填 `wave`、`events`、`diffs`、`mobs`、`ground`、`props`、`king`、`lord`、`elites`、`set`。
+  - `SET_IMAGES[set]` 只在進場或觀戰時下載。
+  - 地圖物件不是正方形時，表裡要帶 `h`，`base` 用 bbox 底邊除以圖高。
+- **縮放**：V3 怪約 86px 高，哥布林約 50px，所以一般怪 `s` 約 0.72–0.75、坦克 0.95、巫妖王（182px 高）1.05。
+- **8 幀動作**：render 的走路、攻擊、死亡幀數原本寫死 6 幀，已改成依 `nf` 換算。蓄力（`state='wind'`）播攻擊前半，出手（`recover`）播後半。
+- **VFX 用 `vfx_workbench`，不扣點數**：
+  - 流程：`start` → `add_part`（給 colour 5 色 ramp）→ 看圖 → `export`，下載 `https://api.pixellab.ai/mcp/pixel-tools/<image id>/<name>.png|json|gif`。
+  - JSON 有 anchor，sheet 是固定格寬、無間距，`FXD` 直接填 `[寬, 高, 每列, 總數, anchor x, anchor y]`。
+  - 好用的 part：`magic_orb`（彈道，朝 +x，畫的時候 rotate）、`earth_spike`（改骨白色就是骨刺）、`spawn_rift`（召喚）、`fire_blast` + `shockwave_ring`（爆炸）、`flame_ring`（魂火環 / 護罩）。
+  - 爆炸尾端的空白幀不用重做，遊戲裡用 `f1` 截掉就好。
+- **觀戰相容**：
+  - 新的 fx type 要加進 `FX_TYPES`；新的子彈種類加進 `SHOTK`。
+  - 預警圈帶 `c`（顏色），一個快照最多 48 個。
+  - 王的旗標（無敵 / 破綻）放在 `head.b[2]`。
+  - 驗證方法：
+    1. 把 `NET.c` 換成假的、能記下 `pub` 內容的物件，`SPEC.viewers` 一直塞一個觀眾，讓遊戲真的跑幾十秒，把快照存進 localStorage。
+    2. 開第二個分頁 `enterTown` → 假 `NET.c` + `NET.others` → `watchStart`。
+    3. 每 200ms 餵一個快照給 `specRecv`。
+- **平衡測試**：
+  - 用 `__game.step` 加自動選升級（`choose` 有 350ms 鎖，要 await），十分鐘大約 25 秒跑完。
+  - 一開始巫妖王 9500 血，貼身 24 秒就死，還跳過第二階段 → 改成 30000 + 階段門檻。
+  - 用「走向王、儀式時去打魂匣、末日時走進最近藍圈」的簡單機器人跑：約 130 秒，各階段都出現；不閃其他招式會吃到約 2 倍最大生命的傷害，但被回血抵銷 → 攻擊 22 → 26。
+- **注意**：在瀏覽器裡用 `javascript_tool` 跑多行時，行首是 `(` 的物件字面值會被接成上一行的函式呼叫，句尾要加分號，或先 `const out = {...}; out`。
+- **花費**：VFX 0 generations。巫妖王相關全部用已有素材，沒有新生成角色。
