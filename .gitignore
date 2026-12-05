@@ -1,3 +1,4 @@
-.claude/
+.claude/*
+!.claude/skills/
 node_modules/
 素材包/

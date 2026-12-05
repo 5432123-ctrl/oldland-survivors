@@ -52,9 +52,26 @@ const FXD = {
     portal: [89, 112, 4, 12, 44, 56], sigil: [120, 89, 4, 12, 60, 66], circle: [126, 126, 4, 12, 63, 63], heal: [74, 95, 4, 12, 37, 80],
     crystal: [66, 46, 6, 31, 34, 38], chain: [248, 40, 6, 32, 4, 26], laser: [294, 80, 6, 32, 40, 40], poison: [121, 66, 6, 31, 66, 61],
     shock: [152, 120, 6, 31, 71, 66], blast: [214, 202, 6, 32, 105, 160], hole: [208, 199, 6, 31, 104, 99], holy: [205, 202, 6, 30, 102, 186],
-    bubble: [89, 89, 3, 8, 44, 44], islash: [138, 98, 3, 8, 69, 44]
+    bubble: [89, 89, 3, 8, 44, 44], islash: [138, 98, 3, 8, 69, 44],
+    // 亡骨巫妖王（PixelLab VFX Creator）：魂彈、骨刺、亡者裂隙、死亡新星、魂火環
+    lsoul: [73, 33, 3, 8, 56, 16], lspike: [103, 65, 5, 18, 51, 47], lrise: [74, 93, 5, 22, 37, 76], lnova: [202, 126, 4, 10, 101, 63], lfire: [68, 50, 3, 8, 34, 35]
 }
 for (const k in FXD) IMAGES['fx_' + k] = 'fx/' + k + '.png'
+// 副本專屬素材：進那個副本（或觀戰）時才下載，沒去過的玩家不佔記憶體
+const SET_IMAGES = {
+    crypt: {
+        cskel: 'sprites/crypt-skeleton.png', cghoul: 'sprites/crypt-ghoul.png', cnecro: 'sprites/crypt-necromancer.png', cguard: 'sprites/crypt-guardian.png',
+        lich_idle: 'sprites/crypt-lich-idle.png', lich_walk: 'sprites/crypt-lich-walk.png', lich_attack: 'sprites/crypt-lich-attack.png', lich_hurt: 'sprites/crypt-lich-hurt.png', lich_death: 'sprites/crypt-lich-death.png',
+        cryptGround: 'ground/crypt-1.png', cp_sarc: 'props/crypt-sarcophagus-224x192.png', cp_angel: 'props/crypt-angel-176x240.png', cp_pillar: 'props/crypt-pillar-160x224.png',
+        cp_coffin: 'props/crypt-coffin-208x160.png', cp_cross: 'props/crypt-crosses-192x176.png', cp_tomb: 'props/crypt-tombstone-128x160.png', cp_bones: 'props/crypt-bonepile-160x128.png',
+        cp_brazier: 'props/crypt-brazier-128x176.png', cp_candles: 'props/crypt-candles-112x112.png', cp_urns: 'props/crypt-urns-144x128.png'
+    }
+}
+const setLoad = {}, setDone = {}
+function loadSet(id) {
+    if (!id || !SET_IMAGES[id]) return Promise.resolve()
+    return setLoad[id] || (setLoad[id] = loadList(SET_IMAGES[id]).then(() => { setDone[id] = true }))
+}
 // 在目前的座標系畫出特效的第 fr 幀，錨點落在 (0,0)
 function fxFrame(key, fr) {
     const d = FXD[key], im = IMG['fx_' + key]; if (!im) return
@@ -62,18 +79,24 @@ function fxFrame(key, fr) {
     ctx.drawImage(im, (fr % d[2]) * d[0], ((fr / d[2]) | 0) * d[1], d[0], d[1], -d[4], -d[5], d[0], d[1])
 }
 function drawFx(key, fr, x, y, sx = 1, sy = sx, rot = 0) { ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); ctx.scale(sx, sy); fxFrame(key, fr); ctx.restore() }
-function loadImages() {
-    return Promise.all(Object.entries(IMAGES).map(([k, p]) => new Promise((res) => {
+function loadList(list) {
+    return Promise.all(Object.entries(list).map(([k, p]) => new Promise((res) => {
         const i = new Image(); i.onload = () => { IMG[k] = i; res() }; i.onerror = () => { console.warn('missing image', p); res() }; i.src = 'assets/' + p
     })))
 }
+const loadImages = () => loadList(IMAGES)
 
 // Sheet layout (OLDLAND art spec): row = action * 8 + direction, frames left to right.
+const CRYPT_NF = { idle: 8, walk: 8, attack: 8, hurt: 4, death: 8 }
 const SPR = {
     knight: { cell: 112, ax: 56, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 8, roll: 8 } }, slime: { cell: 96, ax: 48, ay: 84, s: 1 }, rabbit: { cell: 96, ax: 48, ay: 84, s: 1 },
     goblin: { cell: 96, ax: 47, ay: 78, s: 1 }, archer: { cell: 96, ax: 46, ay: 75, s: 1 }, warrior: { cell: 96, ax: 46, ay: 75, s: 1.25 },
     king: { cell: 192, ax: 96, ay: 150, s: 1.5 },
-    mage: { cell: 104, ax: 51, ay: 86, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 8, roll: 8 } }
+    mage: { cell: 104, ax: 51, ay: 86, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 8, roll: 8 } },
+    // 亡骨墓穴（各幀以圖格中心置中；ay = 腳底）。巫妖王圖太大，依動作拆成 5 張（split：圖名 lich_<動作>，列 = 方向）
+    cskel: { cell: 124, ax: 62, ay: 104, s: 0.75, nf: CRYPT_NF }, cghoul: { cell: 126, ax: 63, ay: 106, s: 0.72, nf: CRYPT_NF },
+    cnecro: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF }, cguard: { cell: 132, ax: 66, ay: 110, s: 0.95, nf: CRYPT_NF },
+    lich: { cell: 228, ax: 114, ay: 205, s: 1.05, nf: CRYPT_NF, split: true }
 }
 const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40 }
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
@@ -81,9 +104,10 @@ const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
 const nfOf = (key, act) => (SPR[key].nf || NF)[act]
 const dirOf = (vx, vy) => (Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) + 14) % 8
 function drawSpr(key, act, dir, frame, x, y, scale = 1) {
-    const d = SPR[key], im = img(key); if (!im) return
+    const d = SPR[key]; if (!d) return
+    const im = d.split ? IMG[key + '_' + act] : img(key); if (!im) return
     const c = d.cell, s = d.s * scale
-    ctx.drawImage(im, frame * c, (ROW[act] + dir) * c, c, c, x - d.ax * s, y - d.ay * s, c * s, c * s)
+    ctx.drawImage(im, frame * c, ((d.split ? 0 : ROW[act]) + dir) * c, c, c, x - d.ax * s, y - d.ay * s, c * s, c * s)
 }
 
 // 騎士技能動畫（素材包/特效/騎士：角色連同特效一起畫好的整套動畫）：圖格寬高、每列幀數、腳底錨點、播放秒數、rows = 8 方向各一列（否則整張依序排）
@@ -279,7 +303,15 @@ const ET = {
     goblin: { spr: 'goblin', hp: 22, dmg: 6, spd: 58, xp: 3, r: 13 },
     archer: { spr: 'archer', hp: 16, dmg: 6, spd: 54, xp: 3, r: 13, ranged: true },
     warrior: { spr: 'warrior', hp: 95, dmg: 14, spd: 48, xp: 10, r: 17 },
-    king: { spr: 'king', hp: 2600, dmg: 22, spd: 74, xp: 150, r: 34, boss: true }
+    king: { spr: 'king', hp: 2600, dmg: 22, spd: 74, xp: 150, r: 34, boss: true },
+    // 亡骨墓穴（觀戰封包的怪物種類只有 4 bits：最多 16 種，新增時注意）
+    skel: { spr: 'cskel', hp: 12, dmg: 6, spd: 50, xp: 1, r: 13 },
+    ghoul: { spr: 'cghoul', hp: 10, dmg: 6, spd: 104, xp: 2, r: 13 },
+    necro: { spr: 'cnecro', hp: 22, dmg: 7, spd: 50, xp: 3, r: 13, ranged: true, shot: 'soul' },
+    cguard: { spr: 'cguard', hp: 120, dmg: 15, spd: 44, xp: 10, r: 18 },
+    warden: { spr: 'cguard', hp: 3000, dmg: 24, spd: 70, xp: 150, r: 34, boss: true, sc: 1.9, minion: ['skel', 'cguard'] },
+    lich: { spr: 'lich', hp: 30000, dmg: 26, spd: 46, xp: 300, r: 36, boss: true, ai: 'lich' },
+    phyl: { spr: '', hp: 1200, dmg: 0, spd: 0, xp: 8, r: 24, still: true }
 }
 function waveAt(t) {
     const m = t / 60
@@ -329,14 +361,53 @@ const EVENTS = [
     { t: 600, fn: () => { banner(nm('lord')); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
 
+// ───────────────────────── content: 亡骨墓穴 ─────────────────────────
+function cryptWave(t) {
+    const m = t / 60
+    if (m < 1) return { rate: 2.2, mix: [['skel', 1]] }
+    if (m < 2) return { rate: 3.0, mix: [['skel', 3], ['ghoul', 2]] }
+    if (m < 3) return { rate: 3.6, mix: [['skel', 3], ['ghoul', 2], ['necro', 1]] }
+    if (m < 4.5) return { rate: 4.6, mix: [['skel', 4], ['necro', 2], ['ghoul', 2]] }
+    if (m < 6) return { rate: 5.4, mix: [['skel', 4], ['necro', 2], ['cguard', 1], ['ghoul', 2]] }
+    if (m < 8) return { rate: 6.4, mix: [['skel', 3], ['necro', 2], ['cguard', 2], ['ghoul', 3]] }
+    return { rate: 7.4 + (m - 8) * 1.0, mix: [['skel', 3], ['necro', 2], ['cguard', 3], ['ghoul', 2]] }
+}
+const CRYPT_EVENTS = [
+    { t: 60, fn: () => { banner(nm('skel') + '甦醒'); ring('skel', N(26), 420) } },
+    { t: 150, fn: () => { banner('精英' + nm('cguard') + '出現'); spawnEnemy('cguard', { elite: true }) } },
+    { t: 210, fn: () => { banner(nm('ghoul') + '狂奔'); stampede('ghoul', N(32)) } },
+    { t: 300, fn: () => { banner(nm('king') + ' 甦醒'); spawnBoss(1) } },
+    { t: 390, fn: () => { banner(nm('necro') + '的包圍'); ring('necro', N(14), 460); ring('skel', N(24), 420) } },
+    { t: 450, fn: () => { banner('精英部隊'); spawnEnemy('cguard', { elite: true }); spawnEnemy('necro', { elite: true }); spawnEnemy('ghoul', { elite: true }) } },
+    { t: 540, fn: () => { banner('最後的亡者'); ring('skel', N(30), 440); stampede('ghoul', N(36)) } },
+    { t: 600, fn: () => { banner(nm('lord') + ' 降臨'); spawnBoss(2) } }
+]
+const CRYPT_DIFFS = [
+    { id: 'crypt', name: '普通', theme: '亡骨長眠', c: '#8fe8c4', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, elite: 0, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, clear: 150, first: 450,
+        intro: '踏入亡骨墓穴', lore: '霸王倒下之後，邊境墓地的封印鬆動了。亡骨巫妖王在墓穴深處喚醒死者——撐過十分鐘，在牠完成儀式前終結牠。',
+        feats: ['亡骨巫妖王會依血量分成三個階段，招式逐漸增加', '紅圈 = 會受傷的範圍；藍圈 = 安全區；綠霧 = 凋零（緩速＋持續傷害）',
+            '魂匣儀式：巫妖王無敵時，擊碎周圍三座魂匣就能打斷儀式、讓牠露出破綻', '冥魂鎖鏈：被鎖住時用翻滾／閃現掙脫，或往反方向走'],
+        names: { skel: '骷髏兵', ghoul: '食屍鬼', necro: '亡靈術士', cguard: '墓穴守衛', warden: '墓穴守衛長', lich: '亡骨巫妖王', phyl: '魂匣', king: '墓穴守衛長', lord: '亡骨巫妖王' },
+        bg: '#17161c', sky: '6,26,24', sky0: 0.16, amb: { c: '120,255,190', n: 24 }, tint: null }
+]
+// 地圖物件：w×h 原尺寸，base = 腳底在圖高的比例，r = 碰撞半徑
+const CRYPT_PROPS = [
+    { img: 'cp_sarc', w: 224, h: 192, base: 0.86, r: 58 }, { img: 'cp_angel', w: 176, h: 240, base: 0.93, r: 30 }, { img: 'cp_pillar', w: 160, h: 224, base: 0.91, r: 32 },
+    { img: 'cp_coffin', w: 208, h: 160, base: 0.84, r: 50 }, { img: 'cp_cross', w: 192, h: 176, base: 0.8, r: 44 }, { img: 'cp_tomb', w: 128, h: 160, base: 0.94, r: 28 },
+    { img: 'cp_bones', w: 160, h: 128, base: 0.78, r: 36 }, { img: 'cp_brazier', w: 128, h: 176, base: 0.87, r: 20 }, { img: 'cp_candles', w: 112, h: 112, base: 0.92, r: 16 },
+    { img: 'cp_urns', w: 144, h: 128, base: 0.8, r: 32 }, { img: 'cp_tomb', w: 128, h: 160, base: 0.94, r: 28 }, { img: 'cp_cross', w: 192, h: 176, base: 0.8, r: 44 }
+]
+
 // ───────────────────────── content: dungeons（副本） ─────────────────────────
 // 闖關順序 = 陣列順序。need：必須先通關（普通難度）的副本 id；open：false = 內容尚未開放（只預留位置）。
 // diffs：難度表，依序解鎖（通關前一個難度才能挑戰下一個）。每個難度各自記錄三枚討伐印記
 //（[0] 擊敗第一隻王、[1] 通關、[2] 以 50% 以上生命通關）、最佳時間與通關次數。
 const DUNGEONS = [
-    { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, wave: waveAt, events: EVENTS, diffs: GOBLIN_DIFFS },
-    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: false, need: 'goblin',
-        lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' }
+    // mobs：委託單上的怪物頭像（ET key）　king / lord：第一隻王與終局王　elites：無盡模式的精銳　set：進場前要下載的素材組（SET_IMAGES）
+    { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, wave: waveAt, events: EVENTS, diffs: GOBLIN_DIFFS,
+        mobs: MOBK, ground: 'grass', props: null, king: 'king', lord: 'king', elites: ['warrior', 'goblin', 'archer'] },
+    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: true, need: 'goblin', wave: cryptWave, events: CRYPT_EVENTS, diffs: CRYPT_DIFFS,
+        mobs: ['skel', 'ghoul', 'necro', 'cguard', 'warden', 'lich'], ground: 'cryptGround', props: CRYPT_PROPS, king: 'warden', lord: 'lich', elites: ['cguard', 'necro', 'ghoul'], set: 'crypt' }
 ]
 const diffsOf = (D) => D.diffs || GOBLIN_DIFFS.slice(0, 1)
 const dfOf = (D, v) => clamp(v | 0, 0, diffsOf(D).length - 1)
@@ -484,12 +555,15 @@ const PROP_TYPES = [
     { img: 'blossom', w: 224, base: 0.86, r: 18 }, { img: 'rocks', w: 336, base: 0.72, r: 70 }, { img: 'oak1', w: 168, base: 0.86, r: 16 }, { img: 'pine', w: 224, base: 0.86, r: 16 }
 ]
 const CHUNK = 560, chunkCache = new Map()
+let chunkSet = null // 目前快取的是哪個副本的物件表；換副本（或觀戰別人）時整個重算
 function chunkProps(cx, cy) {
+    const types = (G && G.dg && G.dg.props) || PROP_TYPES
+    if (types !== chunkSet) { chunkSet = types; chunkCache.clear() }
     const key = cx + ',' + cy; let a = chunkCache.get(key); if (a) return a
     a = []
     const n = hash(cx, cy, 1) < 0.45 ? 1 : hash(cx, cy, 1) < 0.6 ? 2 : 0
     for (let i = 0; i < n; i++) {
-        const t = PROP_TYPES[(hash(cx, cy, 10 + i) * PROP_TYPES.length) | 0]
+        const t = types[(hash(cx, cy, 10 + i) * types.length) | 0]
         const x = (cx + 0.15 + hash(cx, cy, 20 + i) * 0.7) * CHUNK, y = (cy + 0.15 + hash(cx, cy, 30 + i) * 0.7) * CHUNK
         if (Math.hypot(x, y) < 300) continue
         a.push({ k: 3, t, x, y })
@@ -513,7 +587,7 @@ function newGame(dgi = 0, dfi = 0) {
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
-        enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null,
+        enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
         shake: 0, lvlQueue: 0, dmgDealt: 0
     }
     // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
@@ -544,7 +618,7 @@ function spawnEnemy(type, o = {}) {
     const tm = d.boss ? 1 : 1 + (G.t / 60) * 0.3
     const e = {
         k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + G.t / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp,
-        dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: 1, elite: false, shootT: rnd(1, 2.5), atk: 0, fixed: null
+        dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: d.sc || 1, elite: false, shootT: rnd(1, 2.5), atk: 0, fixed: null
     }
     if (o.elite) { e.elite = true; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
     if (o.vel) e.fixed = { vx: o.vel[0], vy: o.vel[1], life: 9 }
@@ -560,24 +634,31 @@ function stampede(type, n) {
     }
 }
 function spawnBoss(tier) {
-    const e = spawnEnemy('king')
+    const D = G.dg, type = (tier === 2 ? D.lord : D.king) || 'king', e = spawnEnemy(type)
     e.tier = tier; e.state = 'chase'; e.slamCd = 3; e.stT = 0; e.summoned = false
-    if (tier === 2) { e.hp = e.maxHp = 9000 * G.df.hp; e.scale = 1.3; e.r *= 1.3; e.dmg *= 1.4; e.name = nm('lord') } else e.name = nm('king')
+    if (e.d.ai === 'lich') lichInit(e)
+    else if (tier === 2) { e.hp = e.maxHp = 9000 * G.df.hp; e.scale = 1.3; e.r *= 1.3; e.dmg *= 1.4 }
+    e.name = e.base = nm(tier === 2 ? 'lord' : 'king')
     G.boss = e
     $('#bossname').textContent = e.name; $('#bossbar').classList.remove('hidden')
     playBgm('boss'); sfx('monster-landing', 1)
 }
 // 預警圈 → 時間到爆炸（只傷玩家）。預警圈與爆炸特效都走既有的觀戰事件，觀眾端看得到
-function hazard(x, y, R, life, dmg) {
-    const tg = { x, y, R, t: 0, life }; G.telegraphs.push(tg); if (SPEC.on) SPEC.tg.push(tg)
+//   o.c 圈的顏色（0 紅：會受傷　1 藍：安全區　2 綠：凋零）　o.spr 爆炸改用的特效（FXD key）、o.ss 特效大小　o.quiet 不震不響（成排的骨刺用）
+function tgAdd(x, y, R, life, c = 0) { const tg = { x, y, R, t: 0, life, c }; G.telegraphs.push(tg); if (SPEC.on) SPEC.tg.push(tg); return tg }
+function hazard(x, y, R, life, dmg, o = {}) {
+    tgAdd(x, y, R, life, o.c || 0)
     G.pending.push({ t: life, fn: () => {
-        G.fx.push({ type: 'quake', x, y, R, t: 0, life: 0.4 }); sfx('monster-landing', 0.45, 0.12); G.shake = Math.max(G.shake, 5)
+        if (o.spr) sprFx(o.spr, x, y, o.sl || 0.6, { s: o.ss || 1 }); else G.fx.push({ type: 'quake', x, y, R, t: 0, life: 0.4 })
+        if (!o.quiet) { sfx('monster-landing', 0.45, 0.12); G.shake = Math.max(G.shake, 5) }
         const p = G.p; if (!p.dead && Math.hypot(p.x - x, (p.y - y) / 0.7) < R) hurtPlayer(dmg, 'slam')
     } })
 }
 function director(dt) {
-    const D = G.dg, F = G.df, w = D.wave(G.t), cap = Math.min(520, Math.min(380, 60 + G.t * 0.8) * F.n)
-    G.spawnAcc += w.rate * F.n * dt
+    // 巫妖王在場時怪潮變稀：招式的預警圈與魂匣才看得清楚，手機也比較不吃力
+    const calm = G.boss && G.boss.d.ai ? 0.35 : 1
+    const D = G.dg, F = G.df, w = D.wave(G.t), cap = Math.min(520, Math.min(380, 60 + G.t * 0.8) * F.n) * (calm < 1 ? 0.4 : 1)
+    G.spawnAcc += w.rate * F.n * dt * calm
     while (G.spawnAcc >= 1) {
         G.spawnAcc -= 1
         if (G.enemies.length >= cap) continue
@@ -592,7 +673,7 @@ function director(dt) {
         for (let i = 0; i < F.rainN; i++) { const a = rnd(0, TAU), d = i ? rnd(70, 250) : rnd(0, 30); hazard(G.p.x + Math.cos(a) * d, G.p.y + Math.sin(a) * d * 0.8, 76, 1.15 + i * 0.14, (10 + G.t / 60) * F.dmg) }
     }
     while (G.evIdx < D.events.length && G.t >= D.events[G.evIdx].t) D.events[G.evIdx++].fn()
-    if (G.endless && G.t >= G.eliteT) { G.eliteT += 45; banner('精銳來襲'); spawnEnemy(pick(['warrior', 'goblin', 'archer']), { elite: true }); if (G.eliteT % 180 < 45) spawnBoss(2) }
+    if (G.endless && G.t >= G.eliteT) { G.eliteT += 45; banner('精銳來襲'); spawnEnemy(pick(D.elites || ['warrior']), { elite: true }); if (G.eliteT % 180 < 45) spawnBoss(2) }
 }
 
 // ───────────────────────── combat ─────────────────────────
@@ -603,13 +684,16 @@ function addNum(x, y, txt, c = '#fff', big = false) {
 function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (e.hp <= 0) return
     const p = G.p
+    if (e.shield) { if ((e.immT = (e.immT || 0) - 1) <= 0) { e.immT = 8; addNum(e.x, e.y - 60, '免疫', '#8fd0ff') } return } // 巫妖王儀式中：無敵
+    if (e.vuln > 0) dmg *= 1.5 // 破綻：受到的傷害提高
     if (p.gold > 0) dmg *= 1 + G.goldB // 金身強化
     if (G.iceBrk && e.freeze > 0) dmg *= 1.25 // 冰封雙斬：凍結中的敵人更脆
     const crit = G.st.crit > 0 && Math.random() < G.st.crit // 暴擊（裝備）：傷害 ×1.5
     dmg = Math.max(1, Math.round(dmg * G.st.might * rnd(0.9, 1.1) * (crit ? 1.5 : 1)))
     e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg
+    if (e.ph && !e.ritual && !e.doom) { const fl = e.ph === 1 ? 0.6 : e.ph === 2 ? 0.25 : 0; if (e.hp < e.maxHp * fl) e.hp = e.maxHp * fl - 1 } // 巫妖王：一次打不穿階段門檻，每個階段都一定會出現
     addNum(e.x, e.y - 30 * e.scale, crit ? dmg + '!' : dmg, crit ? '#ffd04a' : col || (dmg >= 40 ? '#ffd04a' : '#fff'), crit || dmg >= 40)
-    if (!e.d.boss && kb) { const l = Math.hypot(kx, ky) || 1, f = e.elite ? 0.3 : 1; e.kx += (kx / l) * kb * f; e.ky += (ky / l) * kb * f }
+    if (!e.d.boss && !e.d.still && kb) { const l = Math.hypot(kx, ky) || 1, f = e.elite ? 0.3 : 1; e.kx += (kx / l) * kb * f; e.ky += (ky / l) * kb * f }
     sfx('hit', 0.35, 0.07)
     if (e.hp <= 0) killEnemy(e)
 }
@@ -618,7 +702,8 @@ function killEnemy(e) {
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     if (G.cls === 'mage') { if (G.ovT <= 0 && ++G.ovC >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } }
     else { addFury(1); const p = G.p, h = (G.ovT > 0 ? 0.5 : 0) + (G.goldHeal && p.gold > 0 ? 0.5 : 0); if (h && !p.dead) p.hp = Math.min(p.maxHp, p.hp + h) } // 迴旋斬／金身（滿級）期間擊殺回復生命
-    G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale })
+    if (e.d.spr) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
+    if (e.type === 'phyl') phylBroken(e)
     const v = Math.round(e.xp)
     G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 })
     if (G.gems.length > 450) { const g = G.gems.shift(); G.gems[(Math.random() * G.gems.length) | 0].v += g.v }
@@ -631,6 +716,7 @@ function killEnemy(e) {
     else if (r < ps + 0.042 * F.cdrop) G.items.push({ type: 'coin', x: e.x, y: e.y, t: 0, v: F.coin })
     if (e.d.boss) {
         sfx('monster-death', 1, 0); G.shake = 14
+        if (e.d.ai === 'lich') lichDeath(e)
         G.boss = null; $('#bossbar').classList.add('hidden')
         for (const o of G.enemies) if (o.d.boss && o !== e && o.hp > 0) { G.boss = o; $('#bossbar').classList.remove('hidden') }
         if (!G.boss) playBgm('battle')
@@ -1013,8 +1099,8 @@ function updateShots(dt) {
     }
     for (let i = G.eshots.length - 1; i >= 0; i--) {
         const s = G.eshots[i]; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt
-        const dx = p.x - s.x, dy = p.y - 22 - s.y
-        if (dx * dx + dy * dy < 16 * 16 && !p.dead) { if (p.dashT <= 0) { hurtPlayer(s.dmg, 'shot'); s.life = 0 } }
+        const dx = p.x - s.x, dy = p.y - 22 - s.y, hr = s.hr || 16
+        if (dx * dx + dy * dy < hr * hr && !p.dead) { if (p.dashT <= 0) { hurtPlayer(s.dmg, 'shot'); s.life = 0 } }
         if (s.life <= 0) G.eshots.splice(i, 1)
     }
 }
@@ -1024,6 +1110,7 @@ const grid = new Map()
 function updateEnemies(dt) {
     const p = G.p, far = viewR() + 420
     grid.clear()
+    if (G.fields.length) fieldsTick(dt)
     for (let i = G.enemies.length - 1; i >= 0; i--) {
         const e = G.enemies[i]
         if (e.hp <= 0) { G.enemies.splice(i, 1); continue }
@@ -1033,10 +1120,11 @@ function updateEnemies(dt) {
             if (e.burnAcc >= 0.5) { e.burnAcc -= 0.5; hitEnemy(e, e.burnD, 0, 0, 0, '#ff9a4a'); if (e.hp <= 0) { G.enemies.splice(i, 1); continue } }
         }
         let dx = p.x - e.x, dy = p.y - e.y; const d = Math.hypot(dx, dy) || 1
-        if (d > far && !e.d.boss) { if (e.fixed) { e.hp = 0; G.enemies.splice(i, 1); continue } const [nx, ny] = ringPos(viewR()); e.x = nx; e.y = ny; continue }
+        if (d > far && !e.d.boss && !e.d.still) { if (e.fixed) { e.hp = 0; G.enemies.splice(i, 1); continue } const [nx, ny] = ringPos(viewR()); e.x = nx; e.y = ny; continue }
         let mv = e.spd * (e.slow > 0 ? 0.45 : 1), vx = (dx / d) * mv, vy = (dy / d) * mv
         if (e.freeze > 0) { e.freeze -= dt; vx = vy = 0 }
         else if (e.fixed) { vx = e.fixed.vx; vy = e.fixed.vy; e.fixed.life -= dt; if (e.fixed.life <= 0) e.fixed = null }
+        else if (e.d.ai === 'lich') [vx, vy] = lichAI(e, dt, d, vx, vy)
         else if (e.d.boss) [vx, vy] = bossAI(e, dt, d, vx, vy)
         else if (e.d.ranged) {
             e.shootT -= dt; if (e.atk > 0) e.atk -= dt
@@ -1045,7 +1133,8 @@ function updateEnemies(dt) {
                 if (e.shootT <= 0 && !p.dead) {
                     e.shootT = (e.elite ? 1.1 : 2.4) / G.df.aspd; e.atk = 0.4
                     const a = Math.atan2(p.y - 22 - (e.y - 20), p.x - e.x)
-                    G.eshots.push({ x: e.x, y: e.y - 20, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, a, dmg: e.dmg * 1.3, life: 2.6 })
+                    if (e.d.shot === 'soul') G.eshots.push({ type: 'soul', x: e.x, y: e.y - 26, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, a, dmg: e.dmg * 1.3, life: 2.8, r: 6, hr: 15 })
+                    else G.eshots.push({ x: e.x, y: e.y - 20, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, a, dmg: e.dmg * 1.3, life: 2.6 })
                 }
             }
         }
@@ -1053,7 +1142,7 @@ function updateEnemies(dt) {
         e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt
         if (e.freeze <= 0 && (e.d.ranged ? true : (vx || vy))) e.dir = e.d.ranged && d < 300 ? dirOf(dx, dy) : dirOf(vx, vy)
         // contact
-        if (!p.dead && d < e.r + 13 && e.state !== 'wind') hurtPlayer(e.dmg, 'touch')
+        if (!p.dead && d < e.r + 13 && e.state !== 'wind' && e.dmg > 0) hurtPlayer(e.dmg, 'touch')
         const key = ((e.x / 36) | 0) * 100003 + ((e.y / 36) | 0)
         const cell = grid.get(key); if (cell) cell.push(e); else grid.set(key, [e])
     }
@@ -1062,7 +1151,7 @@ function updateEnemies(dt) {
         const n = cell.length; if (n < 2) continue
         for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
             const a = cell[i], b = cell[j]; let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 0.01, min = (a.r + b.r) * 0.9
-            if (d < min) { const push = (min - d) * 0.5 / d; dx *= push; dy *= push; if (!a.d.boss) { a.x -= dx; a.y -= dy } if (!b.d.boss) { b.x += dx; b.y += dy } }
+            if (d < min) { const push = (min - d) * 0.5 / d; dx *= push; dy *= push; if (!a.d.boss && !a.d.still) { a.x -= dx; a.y -= dy } if (!b.d.boss && !b.d.still) { b.x += dx; b.y += dy } }
         }
     }
 }
@@ -1071,7 +1160,8 @@ function bossAI(e, dt, d, vx, vy) {
     e.slamCd -= dt
     if (!e.summoned && e.hp < e.maxHp * 0.5) {
         e.summoned = true; banner('王的怒吼'); sfx('monster-landing', 1, 0); G.shake = 10
-        const n = N(e.tier === 2 ? 22 : 14); for (let i = 0; i < n; i++) { const a = (i / n) * TAU; spawnEnemy(e.tier === 2 ? 'warrior' : 'goblin', { at: [e.x + Math.cos(a) * 150, e.y + Math.sin(a) * 120] }) }
+        const n = N(e.tier === 2 ? 22 : 14), mt = (e.d.minion || ['goblin', 'warrior'])[e.tier === 2 ? 1 : 0]
+        for (let i = 0; i < n; i++) { const a = (i / n) * TAU; spawnEnemy(mt, { at: [e.x + Math.cos(a) * 150, e.y + Math.sin(a) * 120] }) }
     }
     if (e.state === 'chase') {
         if (e.slamCd <= 0 && d < 230) {
@@ -1102,6 +1192,226 @@ function bossAI(e, dt, d, vx, vy) {
     return [0, 0]
 }
 
+// ───────────────────────── 亡骨巫妖王（亡骨墓穴終局王） ─────────────────────────
+// 三個階段（依血量）。每一招都是「起手 → 預警 → 判定」：起手時巫妖王停下舉杖、收縮光環或地上的圈先出現，
+// 判定一律照著畫出來的範圍（紅 = 受傷、藍 = 安全、綠 = 凋零），所以看得懂就躲得掉。
+//   第一階段 100–60%：冥魂彈幕（扇形慢速魂彈）、骨刺突襲（1 列）、亡者召喚
+//   60%　魂匣儀式：無敵 14 秒，周圍升起 3 座魂匣。全擊碎 → 儀式中斷、破綻 5 秒（受傷 ×1.5、不行動）；
+//        失敗 → 死亡新星（最後 4 秒有大紅圈，跑出去也能躲）
+//   第二階段 60–25%：彈幕 7 發、骨刺 3 列、凋零瘴氣（緩速＋持續傷害）、冥魂鎖鏈（拉向巫妖王，翻滾／閃現掙脫，鎖鏈結束時牠腳下爆出骨刺環）
+//   25%　末日審判：3.6 秒後紅圈內全中，只有藍色光圈安全
+//   第三階段 <25%：節奏加快，彈幕交替成雙層環形、骨刺 5 列
+// 招式之間至少隔 gcd 秒（第三階段較短），同一招不連放；玩家貼身太久牠會瞬移拉開距離。
+const LICH = {
+    volley: { cd: [5.5, 4.6, 3.8], wind: 0.75 },
+    spikes: { cd: [7, 6, 5], wind: 0.6 },
+    raise: { cd: [16, 15, 13], wind: 0.9 },
+    wither: { cd: [0, 11, 9], wind: 0.7 },
+    chain: { cd: [0, 14, 11], wind: 0.6 }
+}
+const LICH_ORDER = ['chain', 'raise', 'wither', 'spikes', 'volley']
+const LICH_RITUAL = 14, LICH_DOOM = 3.6, NOVA_R = 400
+function lichInit(e) {
+    e.ph = 1; e.cds = { volley: 2.5, spikes: 4.5, raise: 7, wither: 3, chain: 5 }; e.gcd = 2; e.cast = null; e.last = ''
+    e.near = 0; e.blinkCd = 4; e.shield = false; e.vuln = 0; e.stun = 0; e.ritual = null; e.doom = null
+    sprFx('lrise', e.x, e.y, 1.5, { s: 2.2 }); G.shake = 10
+}
+function lichName(e, tag) {
+    e.name = e.base + (tag ? '・' + tag : '')
+    if (G.boss === e) $('#bossname').textContent = e.name
+}
+const PH_TAG = ['', '', '第二階段', '第三階段']
+function soulBolt(e, a, sp, dmgK = 0.7) {
+    const x = e.x + Math.cos(a) * 34, y = e.y - 96 + Math.sin(a) * 20
+    G.eshots.push({ type: 'soul', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, a, dmg: e.dmg * dmgK, life: 4.5, r: 10, hr: 19 })
+}
+function lichAI(e, dt, d, vx, vy) {
+    const p = G.p
+    if (e.vuln > 0) { e.vuln -= dt; if (e.vuln <= 0) lichName(e, PH_TAG[e.ph]) }
+    if (e.ritual) return ritualTick(e, dt)
+    if (e.doom) return doomTick(e, dt)
+    if (e.ph === 1 && e.hp < e.maxHp * 0.6) { lichRitual(e); return [0, 0] }
+    if (e.ph === 2 && e.hp < e.maxHp * 0.25) { lichDoom(e); return [0, 0] }
+    if (e.stun > 0) { e.stun -= dt; e.hurt = Math.max(e.hurt, 0.15); e.state = 'chase'; return [0, 0] }
+    for (const k in e.cds) e.cds[k] -= dt
+    e.gcd -= dt; e.blinkCd -= dt
+    if (e.cast) {
+        const c = e.cast; c.t += dt; e.stT = c.t
+        if (!c.done && c.t >= c.wind) { c.done = true; LICH_FIRE[c.k](e, c); e.state = 'recover'; e.stT = 0 }
+        if (c.done && c.t >= c.wind + 0.5) { e.cast = null; e.state = 'chase' }
+        return [0, 0]
+    }
+    // 貼身太久 → 瞬移拉開距離（牠是施法者）
+    e.near = d < 130 ? e.near + dt : Math.max(0, e.near - dt)
+    if (e.near > 1.8 && e.blinkCd <= 0) { lichBlink(e); return [0, 0] }
+    if (e.gcd <= 0 && !p.dead && d < 620) {
+        let k = null
+        for (const s of LICH_ORDER) if (LICH[s].cd[e.ph - 1] && e.cds[s] <= 0 && s !== e.last) { k = s; break }
+        if (k) { lichCast(e, k); return [0, 0] }
+    }
+    // 保持施法距離：太遠靠近、太近後退、中間繞著玩家走
+    if (d > 300) return [vx, vy]
+    if (d < 170) return [-vx * 0.8, -vy * 0.8]
+    const s = e.id % 2 ? 1 : -1; return [-vy * 0.55 * s, vx * 0.55 * s]
+}
+function lichCast(e, k) {
+    const p = G.p, P = e.ph, wind = LICH[k].wind * (P === 3 ? 0.85 : 1)
+    e.cast = { k, t: 0, wind, done: false }; e.state = 'wind'; e.stT = 0; e.windLen = wind
+    e.cds[k] = LICH[k].cd[P - 1]; e.gcd = wind + (P === 3 ? 1.0 : 1.4); e.last = k
+    e.dir = dirOf(p.x - e.x, p.y - e.y)
+    LICH_START[k](e, e.cast)
+}
+// 起手：預警在這裡就出現（骨刺、召喚、瘴氣的圈），判定在 LICH_FIRE 或預警圈到時
+const LICH_START = {
+    volley: (e, c) => { G.fx.push({ type: 'ring', x: e.x, y: e.y - 4, R: 95, s: -1, g: 2, t: 0, life: c.wind }); tone(300, c.wind, 'sawtooth', 0.04, 500) },
+    spikes: (e, c) => {
+        const p = G.p, L = [1, 3, 5][e.ph - 1], a0 = Math.atan2((p.y - e.y) / 0.8, p.x - e.x)
+        for (let l = 0; l < L; l++) {
+            const a = a0 + (l - (L - 1) / 2) * 0.42
+            for (let j = 0; j < 8; j++) {
+                const r = 70 + j * 56
+                hazard(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r * 0.8, 34, c.wind + 0.45 + j * 0.075, e.dmg * 0.9, { spr: 'lspike', ss: 0.78, sl: 0.9, quiet: j > 0 })
+            }
+        }
+        sfx('heavy-slash', 0.5, 0, 0.7)
+    },
+    raise: (e, c) => {
+        const p = G.p, n = [4, 5, 6][e.ph - 1], a0 = rnd(0, TAU)
+        for (let i = 0; i < n; i++) {
+            const a = a0 + (i / n) * TAU, r = rnd(150, 230), x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r * 0.75
+            sprFx('lrise', x, y, 1.5)
+            G.pending.push({ t: 1.05, fn: () => { if (G.boss) spawnEnemy(e.ph >= 2 && i % 2 ? 'ghoul' : 'skel', { at: [x, y] }) } })
+        }
+        tone(180, 0.9, 'sawtooth', 0.05, -80)
+    },
+    wither: (e, c) => {
+        const p = G.p, life = c.wind + 0.55, spots = [[p.x, p.y]]
+        if (e.ph === 3) { const a = rnd(0, TAU); spots.push([p.x + Math.cos(a) * 170, p.y + Math.sin(a) * 120]) }
+        for (const [x, y] of spots) {
+            tgAdd(x, y, 85, life, 2)
+            G.pending.push({ t: life, fn: () => { G.fx.push({ type: 'cloud', x, y, R: 85, t: 0, life: 4.5 }); tgAdd(x, y, 85, 4.5, 2); G.fields.push({ x, y, R: 85, life: 4.5, tick: 0, dmg: e.dmg * 0.28 }) } })
+        }
+        tone(140, 0.7, 'triangle', 0.06, 120)
+    },
+    chain: (e, c) => { const p = G.p; G.fx.push({ type: 'ring', x: p.x, y: p.y, R: 70, s: -1, g: 2, t: 0, life: c.wind }); tone(900, c.wind, 'square', 0.025, -600) }
+}
+const LICH_FIRE = {
+    volley: (e) => {
+        const p = G.p, P = e.ph, a0 = Math.atan2(p.y - 22 - (e.y - 96), p.x - e.x)
+        if (P === 3 && (e.vc = (e.vc || 0) + 1) % 2 === 0) { // 雙層環形：兩圈錯開半格，從縫隙鑽過去
+            for (let w = 0; w < 2; w++) G.pending.push({ t: w * 0.45, fn: () => { if (e.hp > 0) for (let i = 0; i < 14; i++) soulBolt(e, a0 + ((i + w * 0.5) / 14) * TAU, 140) } })
+        } else {
+            const n = [5, 7, 9][P - 1], spread = [0.9, 1.2, 1.45][P - 1], sp = [165, 178, 190][P - 1]
+            for (let i = 0; i < n; i++) soulBolt(e, a0 + (i / (n - 1) - 0.5) * spread, sp)
+        }
+        tone(520, 0.25, 'triangle', 0.07, -300)
+    },
+    spikes: () => {},
+    raise: () => {},
+    wither: () => {},
+    chain: (e) => {
+        const p = G.p; if (p.dead) return
+        if (p.dashT > 0) { addNum(p.x, p.y - 60, '閃避', '#8fd0ff', true); return }
+        G.tether = { e, t: 0, life: 2.4, pull: 90, fx: 0 }
+        hazard(e.x, e.y, 140, 2.4, e.dmg * 1.1, { spr: 'lnova', ss: 1.4, sl: 0.6 })
+        banner('冥魂鎖鏈：翻滾／閃現掙脫！'); tone(200, 0.4, 'sawtooth', 0.06, 200)
+    }
+}
+// 冥魂鎖鏈：每 0.45 秒補一段短命的鎖鏈特效（觀眾端最多晚 0.5 秒消失）
+function tetherTick(dt) {
+    const T2 = G.tether; T2.t += dt; T2.fx -= dt
+    if (T2.t >= T2.life || T2.e.hp <= 0 || G.p.dead) { G.tether = null; return }
+    if (T2.fx <= 0) { T2.fx = 0.45; G.fx.push({ type: 'tether', x: T2.e.x, y: T2.e.y, t: 0, life: 0.5 }) }
+}
+function tetherBreak(byDash) {
+    G.tether = null
+    for (const f of G.fx) if (f.type === 'tether') f.life = Math.min(f.life, f.t + 0.05)
+    if (byDash) { addNum(G.p.x, G.p.y - 60, '掙脫', '#8fd0ff', true); tone(1200, 0.12, 'square', 0.05, 600) }
+}
+function fieldsTick(dt) {
+    const p = G.p
+    for (let i = G.fields.length - 1; i >= 0; i--) {
+        const f = G.fields[i]; f.life -= dt; f.tick -= dt
+        if (!p.dead && Math.hypot(p.x - f.x, (p.y - f.y) / 0.7) < f.R) { p.slowT = 0.35; if (f.tick <= 0) { f.tick = 0.5; hurtPlayer(f.dmg, 'slam') } }
+        if (f.life <= 0) G.fields.splice(i, 1)
+    }
+}
+function lichBlink(e) {
+    const p = G.p, a = Math.atan2(e.y - p.y, e.x - p.x) + rnd(-0.9, 0.9)
+    sprFx('portal', e.x, e.y - 60, 0.5, { s: 1.4, loop: 14, fade: 1 })
+    e.x = p.x + Math.cos(a) * 270; e.y = p.y + Math.sin(a) * 200
+    sprFx('portal', e.x, e.y - 60, 0.6, { s: 1.4, loop: 14, fade: 1 })
+    e.near = 0; e.blinkCd = 7; e.gcd = Math.max(e.gcd, 0.6); tone(1400, 0.2, 'sine', 0.06, -900)
+}
+// ── 魂匣儀式（60%）
+function lichRitual(e) {
+    const p = G.p
+    e.ph = 2; e.ritual = { t: 0, n: 3, warned: false, bolt: 2.5 }; e.shield = true; e.cast = null; e.state = 'wind'; e.stT = 0; e.windLen = LICH_RITUAL
+    if (G.tether) tetherBreak(false)
+    lichName(e, '魂匣儀式'); banner('魂匣儀式：擊碎三座魂匣！'); G.shake = 10; sfx('monster-landing', 1, 0)
+    const a0 = Math.atan2(p.y - e.y, p.x - e.x) + Math.PI / 3
+    for (let i = 0; i < 3; i++) {
+        const a = a0 + (i / 3) * TAU, x = e.x + Math.cos(a) * 230, y = e.y + Math.sin(a) * 175
+        sprFx('lrise', x, y, 1.5, { s: 1.4 })
+        const ph = spawnEnemy('phyl', { at: [x, y] }); ph.hp = ph.maxHp = e.maxHp * 0.04 // 約 1200：一般火力 2–4 秒打碎一座
+    }
+}
+function ritualTick(e, dt) {
+    const r = e.ritual, p = G.p
+    r.t += dt; e.stT = r.t
+    if ((r.bolt -= dt) <= 0 && !p.dead) { r.bolt = 2.4; const a0 = Math.atan2(p.y - 22 - (e.y - 96), p.x - e.x); for (let i = -1; i <= 1; i++) soulBolt(e, a0 + i * 0.35, 150, 0.6) }
+    if (!r.warned && r.t >= LICH_RITUAL - 4) { r.warned = true; tgAdd(e.x, e.y, NOVA_R, 4, 0); banner('死亡新星即將爆發！擊碎魂匣或遠離紅圈') }
+    if (r.t >= LICH_RITUAL) {
+        sprFx('lnova', e.x, e.y, 0.7, { s: 4, f1: 7 }); G.shake = 14; sfx('monster-landing', 1, 0); tone(70, 0.8, 'sawtooth', 0.12, 120)
+        if (!p.dead && Math.hypot(p.x - e.x, (p.y - e.y) / 0.7) < NOVA_R) hurtPlayer(e.dmg * 1.8, 'slam')
+        for (const o of G.enemies) if (o.type === 'phyl' && o.hp > 0) { o.hp = 0; sprFx('lnova', o.x, o.y, 0.5, { s: 0.5, f1: 7 }) }
+        ritualEnd(e, false)
+    }
+    return [0, 0]
+}
+function phylBroken(ph) {
+    sprFx('lnova', ph.x, ph.y, 0.55, { s: 0.6, f1: 7 }); tone(1100, 0.3, 'triangle', 0.08, -700)
+    const e = G.enemies.find((o) => o.d.ai === 'lich' && o.ritual && o.hp > 0); if (!e) return
+    if (--e.ritual.n > 0) { banner(`魂匣碎裂（剩 ${e.ritual.n} 座）`); return }
+    for (const t of G.telegraphs) if (t.R === NOVA_R) t.life = t.t // 收掉新星的紅圈
+    ritualEnd(e, true)
+}
+function ritualEnd(e, ok) {
+    e.ritual = null; e.shield = false; e.state = 'chase'; e.gcd = ok ? 0 : 1.5
+    for (const k in e.cds) e.cds[k] = Math.max(e.cds[k], 1.5)
+    if (ok) { e.stun = 5; e.vuln = 5; lichName(e, '破綻'); banner('儀式中斷！巫妖王露出破綻'); sprFx('shock', e.x, e.y - 60, 0.5, { s: 1.6, f1: 12 }) }
+    else { lichName(e, PH_TAG[2]); banner(PH_TAG[2]) }
+}
+// ── 末日審判（25%）
+function lichDoom(e) {
+    const p = G.p
+    e.ph = 3; e.cast = null; e.state = 'wind'; e.stT = 0; e.windLen = LICH_DOOM
+    if (G.tether) tetherBreak(false)
+    const safe = [], a0 = rnd(0, TAU)
+    for (let i = 0; i < 3; i++) { const a = a0 + i * 2.1, r = rnd(120, 190), z = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.75, R: 64 }; safe.push(z); tgAdd(z.x, z.y, z.R, LICH_DOOM, 1) }
+    e.doom = { t: 0, x: p.x, y: p.y, safe }
+    tgAdd(p.x, p.y, NOVA_R, LICH_DOOM, 0)
+    lichName(e, '末日審判'); banner('末日審判：躲進藍色光圈！'); G.shake = 8; sfx('monster-landing', 1, 0); tone(110, LICH_DOOM, 'sawtooth', 0.05, 220)
+}
+function doomTick(e, dt) {
+    const z = e.doom, p = G.p
+    z.t += dt; e.stT = z.t
+    if (z.t >= LICH_DOOM) {
+        sprFx('lnova', z.x, z.y, 0.75, { s: 4, f1: 7 }); G.shake = 16; sfx('monster-landing', 1, 0); tone(60, 0.9, 'sawtooth', 0.14, 100)
+        const inSafe = z.safe.some((s) => Math.hypot(p.x - s.x, (p.y - s.y) / 0.7) < s.R)
+        if (!p.dead && !inSafe && Math.hypot(p.x - z.x, (p.y - z.y) / 0.7) < NOVA_R) hurtPlayer(e.dmg * 2.2, 'slam')
+        e.doom = null; e.state = 'chase'; e.gcd = 1.6; lichName(e, PH_TAG[3]); banner('第三階段：巫妖王陷入狂怒')
+        for (const k in e.cds) e.cds[k] = Math.min(e.cds[k], 3)
+    }
+    return [0, 0]
+}
+function lichDeath(e) {
+    if (G.tether && G.tether.e === e) tetherBreak(false)
+    for (const o of G.enemies) if (o.type === 'phyl' && o.hp > 0) { o.hp = 0; sprFx('lnova', o.x, o.y, 0.5, { s: 0.5, f1: 7 }) }
+    G.fields.length = 0
+    sprFx('lnova', e.x, e.y, 0.75, { s: 2.6, f1: 7 })
+}
+
 // ───────────────────────── player & pickups ─────────────────────────
 // 鍵盤 + 虛擬搖桿 → 移動向量（長度 0..1）。戰鬥與城鎮共用。
 function readMove() {
@@ -1117,9 +1427,12 @@ function updatePlayer(dt) {
     p.moving = l > 0.05
     if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my) }
     p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt; if (p.dashCd > 0) p.dashCd -= dt; if (p.skT > 0) p.skT -= dt
-    const sp = G.st.speed * (G.ovT > 0 ? 1.15 : 1) * (p.gold > 0 && G.goldSpd ? 1.15 : 1)
+    if (p.slowT > 0) p.slowT -= dt
+    const sp = G.st.speed * (G.ovT > 0 ? 1.15 : 1) * (p.gold > 0 && G.goldSpd ? 1.15 : 1) * (p.slowT > 0 ? 0.6 : 1)
     let vx = mx * sp, vy = my * sp
     if (p.dashT > 0) { p.dashT -= dt; if (G.cls !== 'mage') { vx = p.dvx * 430; vy = p.dvy * 430 } }
+    if (G.tether) tetherTick(dt) // 巫妖王的冥魂鎖鏈：把玩家往牠拉（翻滾／閃現可以掙脫）
+    if (G.tether) { const T2 = G.tether, dx = T2.e.x - p.x, dy = T2.e.y - p.y, d = Math.hypot(dx, dy) || 1; if (d > 60) { vx += (dx / d) * T2.pull; vy += (dy / d) * T2.pull } }
     p.x += vx * dt; p.y += vy * dt
     // tree / rock collision
     const cx = Math.floor(p.x / CHUNK), cy = Math.floor(p.y / CHUNK)
@@ -1140,6 +1453,7 @@ function updatePlayer(dt) {
 function dash() {
     const p = G && G.p; if (state !== 'play' || !p || p.dead || p.dashCd > 0) return
     p.dashT = 0.3; p.dashCd = G.C.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
+    if (G.tether) tetherBreak(true)
     if (G.cls === 'mage') { // 閃現：瞬間傳送，落點爆裂
         sprFx('portal', p.x, p.y - 34, 0.5, { s: 0.75, loop: 14, fade: 1 })
         p.x += p.dvx * 175; p.y += p.dvy * 175
@@ -1384,12 +1698,12 @@ function openBoard() {
 }
 // 怪物頭像：從圖集切出正面站姿，套上該難度的上色
 function mobThumb(k, F) {
-    const d = SPR[k], im = IMG[k], u = d.cell / 96; if (!im) return document.createElement('canvas')
-    // 先在原尺寸換膚色（和戰鬥中同一套運算），再縮成 64×64
-    const sx = d.ax - 32 * u, sy = d.ay - 54 * u, w = 64 * u
-    const src = F.tint ? skinCanvas(im, sx, sy, w, w, SKIN[k], F.tint.skin) : im
+    const sk = (ET[k] && ET[k].spr) || k, d = SPR[sk], im = d && (d.split ? IMG[sk + '_idle'] : IMG[sk]); if (!im) return document.createElement('canvas')
+    // 先在原尺寸換膚色（和戰鬥中同一套運算），再縮成 64×64。u：角色在圖格裡的大小（以 96px 圖格、s = 1 為準）
+    const u = (d.cell / 96) * (d.split || d.s < 1 ? 0.8 : 1), sx = d.ax - 32 * u, sy = d.ay - 54 * u, w = 64 * u
+    const src = F.tint && SKIN[k] ? skinCanvas(im, sx, sy, w, w, SKIN[k], F.tint.skin) : im
     const c = document.createElement('canvas'); c.width = c.height = 64
-    c.getContext('2d').drawImage(src, F.tint ? 0 : sx, F.tint ? 0 : sy, w, w, 0, 0, 64, 64)
+    c.getContext('2d').drawImage(src, src !== im ? 0 : sx, src !== im ? 0 : sy, w, w, 0, 0, 64, 64)
     return c
 }
 const xf = (v) => '×' + (+v.toFixed(2))
@@ -1415,7 +1729,8 @@ function openExpedition() {
             add(row, 'p', 'lore', D.open ? F.lore : D.lore)
             if (D.open) {
                 const mobs = add(row, 'div', 'mobs')
-                for (const k of MOBK) { const m = add(mobs, 'div', 'mob'); m.appendChild(mobThumb(k, F)); add(m, 'span', '', F.names[k]) }
+                if (D.set && !setDone[D.set]) { if (can) loadSet(D.set).then(() => { if (!$('#info').classList.contains('hidden') && $('#infoTitle').textContent === '討伐委託') openExpedition() }) }
+                for (const k of D.mobs || MOBK) { const m = add(mobs, 'div', 'mob'); m.appendChild(mobThumb(k, F)); add(m, 'span', '', F.names[k]) }
                 const mods = add(row, 'div', 'mods')
                 for (const [l, v] of [['怪物數量', F.n], ['怪物血量', F.hp], ['怪物攻擊', F.dmg], ['攻擊速度', F.aspd], ['移動速度', F.spd], ['金幣掉率', F.cdrop], ['金幣價值', F.coin]]) { const m = add(mods, 'span', v > 1 ? 'up' : '', l + ' '); add(m, 'b', '', xf(v)) }
                 if (F.gear > 1) { const m = add(mods, 'span', 'soon', '裝備掉落率 '); add(m, 'b', '', xf(F.gear)); m.title = '裝備系統開放後生效'; add(m, 'i', '', '（裝備系統開放後生效）') }
@@ -1793,6 +2108,13 @@ function refreshMenu() {
 function startGame(dgi, dfi) {
     if (!loaded) return
     if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
+    const D = DUNGEONS[dgi]
+    if (D && D.set && !setDone[D.set]) { // 副本素材還沒下載：先載完再出征（按鈕顯示進度，避免重複點）
+        if (startGame.wait) return
+        startGame.wait = true; banner('正在前往' + D.name + '…')
+        loadSet(D.set).then(() => { startGame.wait = false; if (state === 'town' || state === 'over' || state === 'menu') startGame(dgi, dfi) })
+        return
+    }
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
     show('#menu', false); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
@@ -1988,7 +2310,7 @@ function update(dt) {
         } else if (f.fol) { f.x = G.p.x; f.y = G.p.y }
         if (f.t >= f.life) G.fx.splice(i, 1)
     }
-    for (let i = G.corpses.length - 1; i >= 0; i--) { const c = G.corpses[i]; c.t += dt; if (c.t > 0.9) G.corpses.splice(i, 1) }
+    for (let i = G.corpses.length - 1; i >= 0; i--) { const c = G.corpses[i]; c.t += dt; if (c.t > (c.L || 0.9)) G.corpses.splice(i, 1) }
     for (let i = G.nums.length - 1; i >= 0; i--) { const n = G.nums[i]; n.t += dt; if (n.t > 0.7) G.nums.splice(i, 1) }
     for (let i = G.telegraphs.length - 1; i >= 0; i--) { const t = G.telegraphs[i]; t.t += dt; if (t.t >= t.life) G.telegraphs.splice(i, 1) }
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30)
@@ -2010,13 +2332,13 @@ function hudDraw(xpPct) {
 //   2. 每秒只送 5 次快照（暫停／升級畫面時 1 次；狀態切換的當下另外立刻補送一次），而且只送鏡頭附近的東西；觀眾端自己內插出流暢的移動。
 //   3. 怪物／寶石／子彈用二進位（每隻怪 9 bytes），一個快照通常 1–3 KB；打包只是一次線性掃描。
 // 快照格式：[u16 檔頭長度][檔頭 JSON][怪物 ×9B：id u16, dx i16, dy i16, b1, b2, hp][寶石 ×5B：dx, dy, 等級][子彈 ×10B：種類, dx, dy, vx, vy, r]
-//   b1 = 種類(3) | 方向(3)<<3 | 精英<<6 | 受擊<<7　　b2 = 動作(2：1 蓄力 2 收招 3 射擊) | 緩速<<2 | 霸王<<3 | 死亡<<4 | 凍結<<5
+//   b1 = 種類低 3 位 | 方向(3)<<3 | 精英<<6 | 受擊<<7　　b2 = 動作(2：1 蓄力 2 收招 3 射擊) | 緩速<<2 | 霸王<<3 | 死亡<<4 | 凍結<<5 | 燃燒<<6 | 種類第 4 位<<7
 // 特效、傷害數字、王的預警圈是「事件」：產生的當下記下來，跟著下一個快照送出，觀眾端從頭播放。
 const SPEC = { viewers: new Map(), on: false, acc: 0, st: -1, pick: null, fx: [], nums: [], dead: [], tg: [], buf: new Uint8Array(32768) }
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '' }
-const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot'], ITEMK = ['coin', 'potion', 'scroll', 'chest'], GEMV = [1, 5, 20]
+const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul'], ITEMK = ['coin', 'potion', 'scroll', 'chest'], GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
-const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring']
+const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether']
 const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed']
 const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1 }
 const tenc = new TextEncoder(), tdec = new TextDecoder()
@@ -2055,8 +2377,8 @@ function specSend(stc) {
         p: [p.dir, (p.moving ? 1 : 0) | (p.dead ? 2 : 0) | (p.gold > 0 ? 4 : 0) | (p.bub > 0 ? 8 : 0) | (p.shield ? 16 : 0) | (p.inv > 0 ? 32 : 0), Math.ceil(p.hp), p.maxHp, p.lvl, (p.xp / xpNeed(p.lvl)) * 100, clamp(p.dashCd / G.C.dashCd, 0, 1) * 100,
             p.atkDir, Math.max(0, p.atkT), Math.max(0, p.dashT), Math.max(0, G.ovT), (G.ovC / G.ovNeed) * 100, KSKK.indexOf(p.sk), Math.max(0, p.skT), p.skDir],
         w: G.weapons, ps: G.passives,
-        b: G.boss ? [G.boss.name, Math.round((G.boss.hp / G.boss.maxHp) * 1000)] : 0, sh: G.shake,
-        it: items, fx: SPEC.fx.splice(0, 40), nm: SPEC.nums.splice(0, 40), tg: SPEC.tg.splice(0, 8), n: [es.length + dead.length, gs.length, ss.length]
+        b: G.boss ? [G.boss.name, Math.round((G.boss.hp / G.boss.maxHp) * 1000), (G.boss.shield ? 1 : 0) | (G.boss.vuln > 0 ? 2 : 0)] : 0, sh: G.shake,
+        it: items, fx: SPEC.fx.splice(0, 40), nm: SPEC.nums.splice(0, 40), tg: SPEC.tg.splice(0, 48), n: [es.length + dead.length, gs.length, ss.length]
     }
     // 升級畫面：把三張選項也送過去，觀眾看得到對方正在選什麼；選完後送一次選了哪張
     if (stc === 1) head.lu = [G.luChest ? 1 : 0, choices.map((c) => [c.kind, c.k || '', c.lv || 0])]
@@ -2067,8 +2389,9 @@ function specSend(stc) {
     dv.setUint16(0, hb.length); u8.set(hb, 2)
     const putE = (e, isDead) => {
         dv.setUint16(o, e.id); dv.setInt16(o + 2, i16(e.x - px)); dv.setInt16(o + 4, i16(e.y - py))
-        u8[o + 6] = ETK.indexOf(e.type) | (e.dir << 3) | (e.elite ? 64 : 0) | (e.hurt > 0 ? 128 : 0)
-        u8[o + 7] = (e.state === 'wind' ? 1 : e.state === 'recover' ? 2 : e.atk > 0 ? 3 : 0) | (e.slow > 0 ? 4 : 0) | (e.tier === 2 ? 8 : 0) | (isDead ? 16 : 0) | (e.freeze > 0 ? 32 : 0) | (e.burn > 0 ? 64 : 0)
+        const ti = ETK.indexOf(e.type)
+        u8[o + 6] = (ti & 7) | (e.dir << 3) | (e.elite ? 64 : 0) | (e.hurt > 0 ? 128 : 0)
+        u8[o + 7] = (e.state === 'wind' ? 1 : e.state === 'recover' ? 2 : e.atk > 0 ? 3 : 0) | (e.slow > 0 ? 4 : 0) | (e.tier === 2 ? 8 : 0) | (isDead ? 16 : 0) | (e.freeze > 0 ? 32 : 0) | (e.burn > 0 ? 64 : 0) | (ti & 8 ? 128 : 0)
         u8[o + 8] = clamp(Math.round((e.hp / e.maxHp) * 255), 0, 255); o += 9
     }
     for (const e of es) putE(e, false)
@@ -2141,7 +2464,7 @@ function specRecv(u8) {
     if (G.cls !== cls || h.gt < G.t - 3) { G = ghostNew(cls); const wo = NET.others.get(WATCH.id); G.hat = (wo && wo.hat) || '' } // 對方重新開了一場
     const g = G, p = g.p, first = !g.got, hx = +h.x, hy = +h.y
     g.got = true; g.st = h.st | 0; g.t = +h.gt; g.dgi = DUNGEONS[h.dg | 0] ? h.dg | 0 : 0; g.dg = DUNGEONS[g.dgi]
-    g.dfi = dfOf(g.dg, h.df); g.df = diffsOf(g.dg)[g.dfi]; useTheme(g.df)
+    g.dfi = dfOf(g.dg, h.df); g.df = diffsOf(g.dg)[g.dfi]; useTheme(g.df); if (g.dg.set) loadSet(g.dg.set)
     // 內插長度用對方「遊戲時間」的間隔，不用實際收到的間隔：升級／暫停的停頓不算在內，
     // 恢復戰鬥後的第一個快照才不會被拉成慢動作（舊版用收到的間隔，停 1 秒就慢 3 倍再瞬間追上）
     const dgt = +h.gt - g.sgt; g.sgt = +h.gt
@@ -2167,25 +2490,25 @@ function specRecv(u8) {
         for (const k in h.ps || {}) if (PASSIVES[k]) g.passives[k] = clamp(h.ps[k] | 0, 1, MAXP)
         updateSlots()
     }
-    if (Array.isArray(h.b)) { const nm = cleanText(h.b[0], 20); if (!g.boss || g.boss.name !== nm) { $('#bossname').textContent = nm; show('#bossbar', true); playBgm('boss') } g.boss = { name: nm, hp: clamp(num(h.b[1]), 0, 1000), maxHp: 1000 } }
+    if (Array.isArray(h.b)) { const nm = cleanText(h.b[0], 20); if (!g.boss || g.boss.name !== nm) { $('#bossname').textContent = nm; show('#bossbar', true); playBgm('boss') } g.boss = { name: nm, hp: clamp(num(h.b[1]), 0, 1000), maxHp: 1000, sh: !!(h.b[2] & 1), vu: !!(h.b[2] & 2) } }
     else if (g.boss) { g.boss = null; show('#bossbar', false); playBgm('battle') }
     // 怪物：以 id 對應上一個快照，位置交給 updateWatch 內插
     const ne = Math.min(h.n[0] | 0, 400), ng = Math.min(h.n[1] | 0, 300), ns = Math.min(h.n[2] | 0, 120); let o = 2 + hl
     if (o + ne * 9 + ng * 5 + ns * 10 > u8.length) return
     const seq = ++g.seq
     for (let i = 0; i < ne; i++, o += 9) {
-        const id = dv.getUint16(o), x = hx + dv.getInt16(o + 2), y = hy + dv.getInt16(o + 4), b1 = u8[o + 6], b2 = u8[o + 7], type = ETK[b1 & 7]
+        const id = dv.getUint16(o), x = hx + dv.getInt16(o + 2), y = hy + dv.getInt16(o + 4), b1 = u8[o + 6], b2 = u8[o + 7], type = ETK[(b1 & 7) | (b2 & 128 ? 8 : 0)]
         if (!type) continue
-        const d = ET[type], elite = !!(b1 & 64), scale = elite ? 1.45 : b2 & 8 ? 1.3 : 1
+        const d = ET[type], elite = !!(b1 & 64), scale = (d.sc || 1) * (elite ? 1.45 : b2 & 8 && !d.ai ? 1.3 : 1)
         let e = g.emap.get(id)
         if (b2 & 16) { // 這隻剛被打倒：留下屍體動畫
-            g.emap.delete(id); if (g.corpses.length < 150) g.corpses.push({ k: 2, spr: d.spr, dir: (b1 >> 3) & 7, x: e ? e.x : x, y: e ? e.y : y, t: 0, scale })
+            g.emap.delete(id); if (g.corpses.length < 150 && d.spr) g.corpses.push({ k: 2, spr: d.spr, dir: (b1 >> 3) & 7, x: e ? e.x : x, y: e ? e.y : y, t: 0, scale, L: d.ai ? 2.2 : 0.9 })
             continue
         }
         if (!e || e.type !== type) { e = { k: 1, id, type, d, x, y, at: Math.random(), hurt: 0, slow: 0, freeze: 0, atk: 0, stT: 0, windLen: 1, state: undefined, maxHp: 255 }; g.emap.set(id, e) }
         else if (far(e.x, e.y, x, y, 240)) { e.x = x; e.y = y }
         e.sx = e.x; e.sy = e.y; e.tx = x; e.ty = y; e.seq = seq
-        e.dir = (b1 >> 3) & 7; e.elite = elite; e.scale = scale; e.r = d.r * (elite ? 1.4 : 1) * (b2 & 8 ? 1.3 : 1); e.hp = u8[o + 8]
+        e.dir = (b1 >> 3) & 7; e.elite = elite; e.scale = scale; e.r = d.r * (elite ? 1.4 : 1) * (b2 & 8 && !d.ai ? 1.3 : 1); e.hp = u8[o + 8]
         if (b1 & 128) e.hurt = 0.14
         const sc = b2 & 3, ns2 = sc === 1 ? 'wind' : sc === 2 ? 'recover' : undefined
         if (ns2 !== e.state) { e.state = ns2; e.stT = 0 }
@@ -2199,14 +2522,14 @@ function specRecv(u8) {
     g.shots.length = 0; g.eshots.length = 0
     for (let i = 0; i < ns; i++, o += 10) {
         const ty = SHOTK[u8[o]], x = hx + dv.getInt16(o + 1), y = hy + dv.getInt16(o + 3), vx = dv.getInt16(o + 5), vy = dv.getInt16(o + 7)
-        if (ty === 'eshot') g.eshots.push({ x, y, vx, vy, a: Math.atan2(vy, vx) }); else if (ty) g.shots.push({ type: ty, x, y, vx, vy, r: u8[o + 9] || 9, t: g.t })
+        if (ty === 'eshot' || ty === 'soul') g.eshots.push({ type: ty === 'soul' ? 'soul' : undefined, x, y, vx, vy, a: Math.atan2(vy, vx), r: u8[o + 9] }); else if (ty) g.shots.push({ type: ty, x, y, vx, vy, r: u8[o + 9] || 9, t: g.t })
     }
     g.items.length = 0
     if (Array.isArray(h.it)) for (const q of h.it.slice(0, 40)) { const ty = Array.isArray(q) && ITEMK[q[0]]; if (ty && isFinite(+q[1] + +q[2])) g.items.push({ type: ty, x: hx + +q[1], y: hy + +q[2], t: g.t + (+q[1]) * 0.013 }) }
     // 事件：特效、傷害數字、預警圈
     if (Array.isArray(h.fx)) for (const r of h.fx.slice(0, 40)) { const f = fxSafe(r); if (f && g.fx.length < 160) g.fx.push(f) }
     if (Array.isArray(h.nm)) for (const q of h.nm.slice(0, 40)) { if (Array.isArray(q) && isFinite(+q[0] + +q[1])) { if (g.nums.length > 90) g.nums.shift(); g.nums.push({ x: +q[0] + rnd(-8, 8), y: +q[1], txt: cleanText(q[2], 6), c: NUMC[q[3] | 0] || '#fff', t: 0, big: !!q[4] }) } }
-    if (Array.isArray(h.tg)) for (const q of h.tg.slice(0, 8)) { if (q && isFinite(+q.x + +q.y + +q.R + +q.life) && +q.life > 0 && +q.life < 5) g.telegraphs.push({ x: +q.x, y: +q.y, R: clamp(+q.R, 10, 400), t: 0, life: +q.life }) }
+    if (Array.isArray(h.tg)) for (const q of h.tg.slice(0, 48)) { if (q && isFinite(+q.x + +q.y + +q.R + +q.life) && +q.life > 0 && +q.life < 5 && g.telegraphs.length < 120) g.telegraphs.push({ x: +q.x, y: +q.y, R: clamp(+q.R, 10, 400), t: 0, life: +q.life, c: clamp(q.c | 0, 0, 2) }) }
 }
 function updateWatch(dt) {
     const now = performance.now()
@@ -2237,7 +2560,7 @@ function updateWatch(dt) {
     }
     for (const it of g.items) it.t += dt
     for (let i = g.fx.length - 1; i >= 0; i--) { const f = g.fx[i]; f.t += dt; if (f.fol) { f.x = p.x; f.y = p.y } if (f.t >= f.life) g.fx.splice(i, 1) }
-    for (let i = g.corpses.length - 1; i >= 0; i--) { const c = g.corpses[i]; c.t += dt; if (c.t > 0.9) g.corpses.splice(i, 1) }
+    for (let i = g.corpses.length - 1; i >= 0; i--) { const c = g.corpses[i]; c.t += dt; if (c.t > (c.L || 0.9)) g.corpses.splice(i, 1) }
     for (let i = g.nums.length - 1; i >= 0; i--) { const n = g.nums[i]; n.t += dt; if (n.t > 0.7) g.nums.splice(i, 1) }
     for (let i = g.telegraphs.length - 1; i >= 0; i--) { const t = g.telegraphs[i]; t.t += dt; if (t.t >= t.life) g.telegraphs.splice(i, 1) }
 }
@@ -2268,6 +2591,7 @@ function watchOverlay(h) {
 
 // ───────────────────────── render ─────────────────────────
 const drawList = []
+const TG_COL = ['255,60,30', '90,190,255', '120,230,110']
 const ITEM_SZ = { coin: 24, potion: 34, scroll: 34, chest: 52 }
 function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -2282,7 +2606,7 @@ function render() {
     ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z))
     // ground
     ctx.imageSmoothingEnabled = true
-    const gi = img('grass')
+    const gi = img(G.dg.ground || 'grass')
     if (gi) { const S = gi.width; for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(T / S) * S; gy < T + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
     if (F.decal) drawDecals(F.decal, L, T, vw, vh, G.t)
     ctx.imageSmoothingEnabled = false
@@ -2307,12 +2631,20 @@ function render() {
         const g = ctx.createRadialGradient(0, 0, 4, 0, 0, R); g.addColorStop(0, 'rgba(255,225,120,0.5)'); g.addColorStop(0.7, 'rgba(255,190,60,0.22)'); g.addColorStop(1, 'rgba(255,170,40,0)')
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.restore()
     }
+    // 預警圈：紅 = 會受傷（內圈長滿就爆）、藍 = 安全區（閃爍＋倒數環）、綠 = 凋零瘴氣
     for (const t of G.telegraphs) {
-        const k = t.t / t.life
+        const k = t.t / t.life, c = TG_COL[t.c | 0]
         ctx.save(); ctx.translate(t.x, t.y); ctx.scale(1, 0.7)
-        ctx.fillStyle = 'rgba(220,30,20,0.18)'; ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU); ctx.fill()
-        ctx.fillStyle = 'rgba(255,60,30,0.35)'; ctx.beginPath(); ctx.arc(0, 0, t.R * k, 0, TAU); ctx.fill()
-        ctx.strokeStyle = 'rgba(255,90,60,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU); ctx.stroke()
+        if (t.c === 1) {
+            const pl = 0.5 + 0.5 * Math.sin(G.t * 10)
+            ctx.fillStyle = `rgba(${c},${0.22 + pl * 0.16})`; ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU); ctx.fill()
+            ctx.strokeStyle = `rgba(${c},0.95)`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU); ctx.stroke()
+            ctx.strokeStyle = 'rgba(235,250,255,0.95)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, t.R + 7, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)); ctx.stroke()
+        } else {
+            ctx.fillStyle = `rgba(${c},0.16)`; ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU); ctx.fill()
+            ctx.fillStyle = `rgba(${c},0.32)`; ctx.beginPath(); ctx.arc(0, 0, t.R * (t.c === 2 && t.life > 3 ? 1 : k), 0, TAU); ctx.fill()
+            ctx.strokeStyle = `rgba(${c},0.9)`; ctx.lineWidth = t.R > 200 ? 5 : 3; ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU); ctx.stroke()
+        }
         ctx.restore()
     }
     for (const f of G.fx) {
@@ -2380,14 +2712,18 @@ function render() {
     for (const o of drawList) {
         if (o.k === 1) {
             const d = o.d
-            let act = 'walk', fr = Math.floor(o.at * (d.spr === 'rabbit' ? 12 : 8)) % 6
+            if (!d.spr) { drawPhyl(o); continue }
+            const na = SPR[d.spr].nf ? SPR[d.spr].nf.attack : 6, nw = nfOf(d.spr, 'walk'), half = na >> 1 // 8 幀的攻擊：前半蓄力、後半出手
+            let act = 'walk', fr = Math.floor(o.at * (d.spr === 'rabbit' ? 12 : 8) * nw / 6) % nw
             if (o.hurt > 0) { act = 'hurt'; fr = 1 }
-            else if (o.state === 'wind') { act = 'attack'; fr = Math.min(3, Math.floor((o.stT / o.windLen) * 4)) }
-            else if (o.state === 'recover') { act = 'attack'; fr = Math.min(5, 4 + Math.floor(o.stT / 0.25)) }
-            else if (o.atk > 0) { act = 'attack'; fr = Math.min(5, Math.floor((1 - o.atk / 0.4) * 6)) }
+            else if (o.state === 'wind') { act = 'attack'; fr = Math.min(half - 1, Math.floor((o.stT / o.windLen) * half)) }
+            else if (o.state === 'recover') { act = 'attack'; fr = Math.min(na - 1, half + Math.floor(o.stT / (0.5 / (na - half)))) }
+            else if (o.atk > 0) { act = 'attack'; fr = Math.min(na - 1, Math.floor((1 - o.atk / 0.4) * na)) }
             else if (o.freeze > 0) { act = 'idle'; fr = 0 }
+            if (d.ai) lichUnder(o)
             if (o.elite) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.6, o.r * 0.7, 0, 0, TAU); ctx.fill() }
             drawSpr(d.spr, act, o.dir, fr, o.x, o.y, o.scale)
+            if (d.ai) lichOver(o)
             if (o.burn > 0) { // 燃燒中
                 const fl = Math.sin(o.at * 22) * 2, hh = (22 + fl) * o.scale
                 ctx.globalCompositeOperation = 'lighter'
@@ -2403,13 +2739,14 @@ function render() {
                 ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText('精英・' + F.names[o.type], o.x, ty); ctx.fillStyle = '#ffb38a'; ctx.fillText('精英・' + F.names[o.type], o.x, ty)
             }
         } else if (o.k === 2) {
-            ctx.globalAlpha = o.t > 0.6 ? 1 - (o.t - 0.6) / 0.3 : 1
-            drawSpr(o.spr, 'death', o.dir, Math.min(5, Math.floor(o.t / 0.085)), o.x, o.y, o.scale); ctx.globalAlpha = 1
+            const nd = nfOf(o.spr, 'death'), L = o.L || 0.9
+            ctx.globalAlpha = o.t > L - 0.3 ? (L - o.t) / 0.3 : 1
+            drawSpr(o.spr, 'death', o.dir, Math.min(nd - 1, Math.floor(o.t / ((L - 0.4) / nd))), o.x, o.y, o.scale); ctx.globalAlpha = 1
         } else if (o.k === 3) {
             const im = img(o.t.img); if (!im) continue
-            const behind = p.y < o.y && p.y > o.y - o.t.w * 0.7 && Math.abs(p.x - o.x) < o.t.w * 0.35
+            const h = o.t.h || o.t.w, behind = p.y < o.y && p.y > o.y - h * 0.7 && Math.abs(p.x - o.x) < o.t.w * 0.35
             if (behind) ctx.globalAlpha = 0.45
-            ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - o.t.w / 2, o.y - o.t.w * o.t.base, o.t.w, o.t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
+            ctx.imageSmoothingEnabled = !o.t.h; ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
         } else drawPlayer(p)
     }
 
@@ -2458,6 +2795,10 @@ function render() {
         if (f.type === 'spr') { if (!f.g) drawSprFx(f) }
         else if (f.type === 'cloud') { ctx.globalAlpha = 0.88; drawFx('poison', k * 31, f.x, f.y + f.R * 0.3, f.R / 50); ctx.globalAlpha = 1 }
         else if (f.type === 'hole') drawFx('hole', f.t < f.dur ? (f.t < 0.5 ? f.t * 10 : 5 + ((f.t - 0.5) * 10) % 12) : 17 + (f.t - f.dur) * 14, f.x, f.y - 10, f.R / 96)
+        else if (f.type === 'tether') { // 冥魂鎖鏈：巫妖王的杖頭 → 玩家胸口
+            const ax = f.x, ay = f.y - 96, bx = p.x, by = p.y - 24, dd = Math.hypot(bx - ax, by - ay)
+            ctx.globalAlpha = Math.min(1, (f.life - f.t) * 8); drawFx('chain', 5 + ((G.t * 14) | 0) % 13, ax, ay, dd / 226, 1.3, Math.atan2(by - ay, bx - ax)); ctx.globalAlpha = 1
+        }
         else if (f.type === 'laser') drawFx('laser', 8 + k * 19, f.x, f.y, f.len / 248, clamp(f.wid / 13, 1, 2.6), f.a - 0.055)
         else if (f.type === 'chain') {
             for (let i = 1; i < f.pts.length; i++) {
@@ -2468,6 +2809,7 @@ function render() {
     }
     for (const s of G.shots) if (s.type === 'orb') drawFx('orb', s.t * 14 % 8, s.x, s.y, 0.95)
     for (const s of G.eshots) {
+        if (s.type === 'soul') { drawFx('lsoul', (G.t * 12) % 8, s.x, s.y, (s.r || 10) / 10, (s.r || 10) / 10, s.a); continue }
         ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a)
         ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(8, 0); ctx.stroke()
         ctx.strokeStyle = '#d8b07a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(8, 0); ctx.stroke()
@@ -2488,6 +2830,29 @@ function render() {
     if (night > 0.01) { ctx.fillStyle = `rgba(${F.sky},${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
     if (F.amb) drawAmbient(F.amb, G.t, p.x)
     if (state === 'play') drawJoy()
+}
+// 巫妖王的狀態：儀式中的無敵（腳下魂火環＋護罩）、破綻（金色閃框）。觀戰端從快照的王旗標讀
+const lichSh = (o) => (G.ghost ? !!(G.boss && G.boss.sh) : !!o.shield)
+const lichVu = (o) => (G.ghost ? !!(G.boss && G.boss.vu) : o.vuln > 0)
+function lichUnder(o) {
+    if (lichSh(o)) { ctx.globalAlpha = 0.9; drawFx('lfire', (G.t * 12) % 8, o.x, o.y + 6, 2.6, 2.2); ctx.globalAlpha = 1 }
+}
+function lichOver(o) {
+    if (lichSh(o)) { ctx.globalAlpha = 0.42 + Math.sin(G.t * 5) * 0.1; drawFx('bubble', (G.t * 10) % 8, o.x, o.y - 95, 2.5); ctx.globalAlpha = 1 }
+    if (lichVu(o)) {
+        ctx.font = `bold 15px ${FONT}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'
+        const y = o.y - 205 + Math.sin(G.t * 6) * 3; ctx.strokeText('破綻 ×1.5', o.x, y); ctx.fillStyle = '#ffd04a'; ctx.fillText('破綻 ×1.5', o.x, y)
+        ctx.strokeStyle = `rgba(255,210,80,${0.5 + 0.4 * Math.sin(G.t * 12)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(o.x, o.y, 54, 22, 0, 0, TAU); ctx.stroke()
+    }
+}
+// 魂匣：骨灰罐＋魂火，頭上血條（不是精靈圖，觀戰端也用同一個畫法）
+function drawPhyl(o) {
+    const im = IMG.cp_urns, b = Math.sin(G.t * 3 + o.id) * 2
+    ctx.globalAlpha = 0.95; drawFx('lfire', (G.t * 12 + o.id) % 8, o.x, o.y + 4, 1.25, 1.05); ctx.globalAlpha = 1
+    if (im) { ctx.imageSmoothingEnabled = false; ctx.drawImage(im, o.x - 43, o.y - 70 + b, 86, 77) }
+    if (o.hurt > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(160,255,200,0.35)'; ctx.beginPath(); ctx.ellipse(o.x, o.y - 32, 34, 34, 0, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over' }
+    const w = 54; ctx.fillStyle = '#000b'; ctx.fillRect(o.x - w / 2 - 1, o.y - 92, w + 2, 7); ctx.fillStyle = '#5affb0'; ctx.fillRect(o.x - w / 2, o.y - 91, w * clamp(o.hp / o.maxHp, 0, 1), 5)
+    ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(G.df.names.phyl || '魂匣', o.x, o.y - 97); ctx.fillStyle = '#b8ffd8'; ctx.fillText(G.df.names.phyl || '魂匣', o.x, o.y - 97)
 }
 function drawSprFx(f) {
     const k = f.t / f.life
