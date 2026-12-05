@@ -32,6 +32,8 @@
 | `assets/hats/cap.png` | 以 PixelLab（Pro Flash 八方向物件）產生的初心者皮帽，8 個方向各 32px 橫排（下、左下、左、左上、上、右上、右、右下），再用 `tools/hat_clean.py` 挖空帽口內側 | PixelLab 使用條款，同上 |
 | `assets/ui/{win,slot,hp-bar,btn-bag,btn-equip}.png` | `素材包/UI/`（character-status、hotbar-slot、hp-bar、buttons/item、buttons/skill；只裁掉四周透明邊）：win 是背包／裝備視窗外框（九宮格）、slot 道具格、hp-bar 戰鬥 HP 條、btn-bag／btn-equip 城鎮按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/ui/{btn-skill,btn-gear}.png` | `素材包/UI/`（buttons/skill、buttons/equip 裁掉透明邊）：btn-skill 是城鎮的「技能」按鈕（職業技能樹）、btn-gear 是技能樹開放後「裝備」按鈕改用的圖示（原本裝備按鈕借用的是 skill 圖示）。技能樹視窗沿用背包／裝備的 win 外框與 slot 格子 | 使用者提供的 OLDLAND UI 素材 |
+| `assets/ui/btn-mail.png` | `tools/gen-mail-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上信封與紅色封蠟（24×24）。城鎮的「郵件」按鈕 | 外框為使用者提供的 OLDLAND UI 素材，信封自行繪製 |
+| `assets/items/dia.png` | `tools/gen-dia-icon.py` 程式繪製的鑽石圖示（32×32），郵件附件與背包的鑽石數量使用 | 自行生成 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
 
 升級、拾取、落雷等其餘音效由 WebAudio 即時合成；劍氣、火海、旋風等其餘特效與經驗寶石由 Canvas 繪製。

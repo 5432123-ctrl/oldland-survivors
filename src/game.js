@@ -52,6 +52,8 @@ const save = Object.assign(saveDef(), (() => {
 let cloudTouch = null
 // 帳號狀態。user：登入的帳號　role：player / tester / gm（伺服器給的）　rev：手上的雲端存檔版本　dirty：有還沒上傳的變更　ready：已和伺服器對過
 const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
+// 郵件（v1.0.1）：list 信箱內容（null = 還沒載入）　sel 選中的信　view 直式手機顯示列表或內文　cnt 紅點用的數量　told 這次進城提示過了
+const MAIL = { list: null, sel: 0, view: 'list', busy: false, err: '', cnt: { unread: 0, unclaimed: 0 }, polled: 0, told: false }
 { const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m.rev | 0, dirty: !!m.dirty, role: m.role || 'player', name: m.name || null }) } else if (u) ACCT.user = u }
 const persist = () => { localStorage.setItem(saveKey, JSON.stringify(save)); if (cloudTouch) cloudTouch() }
 
@@ -585,6 +587,9 @@ const isTestDg = (D) => !!(D && D.test)
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
+// v1.0.1（郵件系統、公告視窗的 ✕ 關閉鈕）測試中：公開前只有測試玩家／GM 看得到。使用者確認後把 V101_PUBLIC 改成 true，並把 news.js「待公開」的 v1.0.1 公告放回去。
+const V101_PUBLIC = false
+const v101On = () => V101_PUBLIC || isTester()
 ;(async () => {
     const q = new URLSearchParams(location.search).get('tester'); if (q === null) return
     let ok = false
@@ -2958,7 +2963,7 @@ const POI = [
     ...NPCS
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false, board: false, boardAcc: 0 }
-const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden')
+const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -3041,7 +3046,7 @@ function townHud() {
     el.classList.toggle('off', !on)
 }
 function openInfo(title, build) {
-    $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; build(body); show('#info', true)
+    $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; build(body); show('#btnInfoX', v101On()); show('#info', true)
 }
 function openBoard() {
     const sc = $('#info .box').scrollTop
@@ -3551,7 +3556,7 @@ function renderGear() {
     $('#btnBag').classList.toggle('on', GW.bag); $('#btnEquip').classList.toggle('on', GW.eq); $('#btnBag').classList.toggle('unread', !!save.bagNew && !GW.bag)
     if (GW.bag) {
         $('#bagGrid').innerHTML = save.bag.map((o, i) => slotHtml('b' + i, o)).join('')
-        $('#bagGold').textContent = '◉ ' + save.gold; $('#bagCount').textContent = (BAG_N - bagFree()) + ' / ' + BAG_N
+        $('#bagGold').innerHTML = '◉ ' + (save.gold | 0).toLocaleString() + (save.dia > 0 ? `<span class="bdia" title="鑽石"><i></i>${(save.dia | 0).toLocaleString()}</span>` : ''); $('#bagCount').textContent = (BAG_N - bagFree()) + ' / ' + BAG_N
         const bx = $('#bagBox'); bx.textContent = save.box.length ? `📦 暫存箱 ${save.box.length} 件：背包有空位時自動領取（先賣掉或整理背包）` : ''; show('#bagBox', save.box.length > 0)
     }
     if (GW.eq) {
@@ -3745,9 +3750,9 @@ function enterTown(fromBattle) {
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null)
-    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#town', true)
+    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#town', true)
     const rf = metaRefund(); boxClaim()
-    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); setTimeout(runRecover, 1500)
+    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -4207,6 +4212,7 @@ newsDot()
 $('#btnAct').onclick = interact
 $('#btnSend').onclick = () => { sendChat(); $('#chatIn').blur() }
 $('#btnInfoClose').onclick = () => { T.board = false; show('#info', false) }
+$('#btnInfoX').onclick = () => { T.board = false; show('#info', false) } // 右上角固定的 ✕：捲到哪裡都能直接關閉
 $('#chatIn').addEventListener('focus', () => $('#chat').classList.add('open'))
 $('#chatIn').addEventListener('blur', () => { $('#chat').classList.remove('open'); const l = $('#chatLog'); l.scrollTop = l.scrollHeight })
 $('#nameIn').value = save.name
@@ -4246,12 +4252,13 @@ window.addEventListener('keydown', (e) => {
     if (state === 'wheel' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { const b = $('#whBtn'); if (b && !b.disabled) b.click() }
     if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
     else if (state === 'town' && !e.repeat) {
-        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (expOpen()) closeExp(); else if (forgeOpen()) closeForge(); else { show('#shop', false); show('#info', false) } }
-        else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (expOpen()) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') expPick(EX.dgi - 1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') expPick(EX.dgi + 1) } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
+        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (expOpen()) closeExp(); else if (forgeOpen()) closeForge(); else if (mailOpen()) closeMail(); else { show('#shop', false); show('#info', false) } }
+        else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (mailOpen()) { if (e.code === 'KeyL') closeMail() } else if (expOpen()) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') expPick(EX.dgi - 1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') expPick(EX.dgi + 1) } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
         else if (e.code === 'KeyK' && jobOn()) openJob()
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
         else if (e.code === 'KeyE' || e.code === 'Space') interact()
         else if (e.code === 'KeyN') openNews()
+        else if (e.code === 'KeyL' && mailOn()) openMail()
         else if (e.code === 'KeyI' || e.code === 'KeyB') toggleGear('bag')
         else if (e.code === 'KeyC') toggleGear('eq')
     }
@@ -5217,7 +5224,7 @@ async function acctSync(fresh) {
     } catch (e) {
         console.warn('account sync', e)
         if (OLA.user) { ACCT.err = '連不上帳號伺服器'; ACCT.timer = setTimeout(() => acctSync(false), 20000) } // 有快取就先玩，連上後補同步
-    } finally { ACCT.syncing = false; acctUI() }
+    } finally { ACCT.syncing = false; acctUI(); if (state === 'town') { mailHud(); mailPoll(true) } }
 }
 // 帳號已有進度、這台裝置的訪客進度也還沒轉移過：讓玩家選要留哪一份
 function askCarry(guest, cloud) {
@@ -5696,7 +5703,7 @@ function lgBuild(ph) {
         if (createOn()) btn(el, '', '✦ 職業展示廳', () => crOpen('switch'))
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
-            if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', openGM)
+            if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', () => openGM())
             btn(row, '', '登出', acctSignOut)
         } else {
             if (OLA) { const g = btn(row, 'google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>登入保存' }
@@ -5743,17 +5750,225 @@ function acctUI() {
     lgStatus()
 }
 function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause() }
-// GM 管理面板：查玩家、設定角色（一般／測試／GM）、停權。權限由伺服器檢查，這裡只是介面。
-function openGM() {
+// GM 管理面板：玩家（查玩家、設定角色、改名、停權）、寄送郵件、發送紀錄。權限由伺服器檢查，這裡只是介面。
+// GMS：面板開著期間的狀態（切換分頁、確認畫面時不會弄丟寫到一半的信）
+const GMS = { tab: 'players', q: '', to: null, all: false, sender: '', title: '', body: '', items: [], pick: 'gold', num: 1000, confirm: null, log: null, logEnd: false, sending: false }
+const mailEsc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
+// 附件：{ k, n }。k = 道具代碼，或 'gold' 金幣、'dia' 鑽石
+const MAIL_CUR = { gold: { name: '金幣', img: 'assets/items/coin.png', c: '#ffd766' }, dia: { name: '鑽石', img: 'assets/items/dia.png', c: '#a8e4ff' } }
+const mailItName = (k) => (MAIL_CUR[k] ? MAIL_CUR[k].name : ITEMS[k] ? ITEMS[k].name : k)
+const mailItCol = (k) => (MAIL_CUR[k] ? MAIL_CUR[k].c : ITEMS[k] ? RARITY[ITEMS[k].q || 0][1] : '#e9dfc6')
+const mailNum = (n) => (n >= 100000 ? +(n / 10000).toFixed(n >= 1000000 ? 0 : 1) + '萬' : String(n))
+const mailIco = (k) => (MAIL_CUR[k] ? `<i class="ico cur" style="background-image:url(${MAIL_CUR[k].img})"></i>` : ITEMS[k] ? `<i class="ico" style="${icoPos(ITEMS[k])}"></i>` : '<i class="ico"></i>')
+const mailSlot = (it, i, attr = 'mt') => `<button class="slot${ITEMS[it.k] && ITEMS[it.k].slot && ITEMS[it.k].q ? ' q' + ITEMS[it.k].q : ''}" data-${attr}="${i}" title="${mailEsc(mailItName(it.k))} ×${it.n}">${mailIco(it.k)}${it.n > 1 || MAIL_CUR[it.k] ? `<b>${mailNum(it.n)}</b>` : ''}</button>`
+const mailItTxt = (items) => (items || []).map((it) => (it.k === 'gold' ? '◉ ' + it.n.toLocaleString() : mailItName(it.k) + (it.n > 1 || MAIL_CUR[it.k] ? ' ×' + it.n.toLocaleString() : ''))).join('、')
+const mailTime = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) }
+const mailDay = (t) => { const d = new Date(t); if (isNaN(d)) return ''; const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : `${d.getMonth() + 1}/${d.getDate()}` }
+// 附件說明（和背包的說明框同一個 #tip）
+function mailTip(it, el) {
+    const tip = $('#tip'); if (tip.parentElement !== document.body) document.body.appendChild(tip)
+    let h
+    if (MAIL_CUR[it.k]) h = `<div class="tn" style="color:${MAIL_CUR[it.k].c}">${MAIL_CUR[it.k].name} ×${it.n.toLocaleString()}</div><div class="td">${it.k === 'gold' ? '領取後直接加進身上的金幣。' : '珍貴的寶石。領取後加進身上的鑽石，之後開放的功能會用到。'}</div>`
+    else {
+        const I = ITEMS[it.k]; if (!I) return
+        const q = RARITY[I.q || 0]
+        h = `<div class="tn" style="color:${q[1]}">${I.name}${it.n > 1 ? ' ×' + it.n : ''}</div><div class="tt">${I.slot ? SLOT_NAME[I.slot] + '・' + (I.cls ? CLASSES[I.cls].name + '專用' : '全職業') : '道具'}・<span style="color:${q[1]}">${q[0]}</span></div>`
+        if (I.st || I.ex) { const { b, x } = itemParts({ k: it.k }); h += stLines(b).map((l) => `<div class="ts">${l}</div>`).join('') + stLines(x).map((l) => `<div class="ts fix">${l}</div>`).join('') }
+        if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}</div>`
+        h += `<div class="td">${I.desc}</div>`
+    }
+    tip.innerHTML = h; tip.classList.remove('pin'); show('#tip', true)
+    const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight
+    let x = r.left + r.width / 2 - tw / 2, y = r.top - th - 6
+    if (y < 4) y = r.bottom + 6
+    tip.style.left = Math.round(clamp(x, 4, W - tw - 4)) + 'px'; tip.style.top = Math.round(clamp(y, 4, Math.max(4, H - th - 4))) + 'px'
+}
+
+// ───────────────────────── 郵件（玩家） ─────────────────────────
+// 只有登入帳號才有信箱（信件與附件存在伺服器）。紅點 = 有未讀的信或還沒領的附件。
+const mailOn = () => v101On() && !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && saveKey !== SAVE_KEY
+const mailOpen = () => !$('#mail').classList.contains('hidden')
+function mailHud() {
+    show('#btnMail', mailOn())
+    $('#btnMail').classList.toggle('unread', mailOn() && MAIL.cnt.unread + MAIL.cnt.unclaimed > 0)
+}
+// 向伺服器要紅點數量（進城時、每分鐘、領取／刪除之後）。force：不管上次問過多久
+async function mailPoll(force) {
+    if (!mailOn() || (!force && performance.now() - MAIL.polled < 50000)) return mailHud()
+    MAIL.polled = performance.now()
+    try {
+        const c = await OLA.rpc('mail_count'); MAIL.cnt = { unread: c.unread | 0, unclaimed: c.unclaimed | 0 }
+        if (state === 'town' && !MAIL.told && MAIL.cnt.unread + MAIL.cnt.unclaimed > 0) { MAIL.told = true; chatLine('sys', '', `📮 你有${MAIL.cnt.unread ? ` ${MAIL.cnt.unread} 封未讀郵件` : ''}${MAIL.cnt.unread && MAIL.cnt.unclaimed ? '、' : ''}${MAIL.cnt.unclaimed ? ` ${MAIL.cnt.unclaimed} 封郵件的附件還沒領取` : ''}——點右邊的「郵件」（L）查看。`) }
+    } catch (e) { if (!noFn(e)) console.warn('mail count', e) }
+    mailHud()
+}
+setInterval(() => { if (state === 'town' && !document.hidden) mailPoll() }, 60000)
+const mailCount = () => { const L = MAIL.list || []; MAIL.cnt = { unread: L.filter((m) => !m.read).length, unclaimed: L.filter((m) => !m.claimed && m.items.length).length }; mailHud() }
+async function mailLoad() {
+    MAIL.err = ''
+    try { MAIL.list = (await OLA.rpc('mail_list')).map((m) => ({ ...m, items: Array.isArray(m.items) ? m.items : [] })); mailCount() }
+    catch (e) { MAIL.err = noFn(e) ? '郵件系統還沒開放。' : '連不上伺服器，請稍後再試。'; if (!MAIL.list) MAIL.list = [] }
+    if (MAIL.sel && !MAIL.list.some((m) => m.id === MAIL.sel)) { MAIL.sel = 0; MAIL.view = 'list' }
+    renderMail()
+}
+function openMail() {
+    if (state !== 'town' || townBusy() || !mailOn()) return
+    MAIL.view = 'list'; MAIL.sel = 0
+    initAudio(); tone(880, 0.08, 'triangle', 0.05); hideTip(); show('#mail', true); renderMail(); layoutMail(); mailLoad()
+}
+function closeMail() { if (MAIL.busy) return; show('#mail', false); show('#tip', false) }
+function layoutMail() {
+    if (!mailOpen()) return
+    const w = $('#mailWin'), port = W < 620 && H > W
+    w.classList.toggle('port', port); w.style.zoom = 1
+    w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3)
+}
+window.addEventListener('resize', () => { if (mailOpen()) { const p = $('#mailWin').classList.contains('port'); layoutMail(); if (p !== $('#mailWin').classList.contains('port')) renderMail() } })
+function renderMail() {
+    if (!mailOpen()) return
+    const L = MAIL.list, w = $('#mailWin'), port = w.classList.contains('port'), m = L && L.find((x) => x.id === MAIL.sel)
+    // 左：信件列表
+    let lh = '<div class="mleft"><div class="ml">'
+    if (!L) lh += '<div class="mnone">載入中…</div>'
+    else if (MAIL.err && !L.length) lh += `<div class="mnone">${MAIL.err}</div>`
+    else if (!L.length) lh += '<div class="mnone">信箱是空的<small>營運的通知、補償與活動獎勵會寄到這裡</small></div>'
+    else for (const x of L) {
+        const att = x.items.length > 0
+        lh += `<button class="mrow${x.id === MAIL.sel ? ' on' : ''}${x.read ? '' : ' new'}${att && !x.claimed ? ' att' : ''}" data-m="${x.id}">`
+            + `<i class="menv${x.read ? ' rd' : ''}"></i><span class="mt"><b>${mailEsc(x.title)}</b><small>${mailEsc(x.sender)}・${mailDay(x.at)}</small></span>`
+            + (att ? `<span class="mclip${x.claimed ? ' got' : ''}">${x.claimed ? '已領' : mailIco(x.items[0].k)}</span>` : '') + '</button>'
+    }
+    lh += '</div>'
+    const nAtt = L ? L.filter((x) => !x.claimed && x.items.length).length : 0, nDel = L ? L.filter((x) => x.read && (x.claimed || !x.items.length)).length : 0
+    lh += `<div class="mfoot"><span>${L ? `共 ${L.length} 封` : ''}</span><button class="btn" data-all${nAtt && !MAIL.busy ? '' : ' disabled'}>全部領取${nAtt ? `（${nAtt}）` : ''}</button><button class="btn" data-clean${nDel && !MAIL.busy ? '' : ' disabled'}>刪除已讀</button></div>`
+    if (ACCT.role === 'gm') lh += '<div class="mgm"><button class="btn" data-gm>✉ GM 寄信／發送紀錄</button></div>'
+    lh += '</div>'
+    // 右：內文
+    let rh = '<div class="md">'
+    if (!m) rh += `<div class="mnone">${L && L.length ? '選擇一封信來閱讀' : ''}</div>`
+    else {
+        if (port) rh += '<button class="mback" data-back>‹ 返回列表</button>'
+        rh += `<div class="mhd"><b>${mailEsc(m.title)}</b></div>`
+        rh += `<div class="mmeta"><span>寄件人</span><b>${mailEsc(m.sender)}</b><span>收件人</span><b>${mailEsc(save.name || m.to || '')}</b><span>寄送時間</span><b>${mailTime(m.at)}</b></div>`
+        rh += `<div class="mtext">${m.body ? mailEsc(m.body) : '<i>（沒有內文）</i>'}</div>`
+        if (m.items.length) rh += `<div class="matt"><div class="mat-t">附件<small>${m.claimed ? `已於 ${mailTime(m.claimed_at)} 領取` : '點一下看說明'}</small></div><div class="mslots${m.claimed ? ' got' : ''}">${m.items.map((it, i) => mailSlot(it, i)).join('')}</div></div>`
+        rh += '<div class="mbtns">'
+        if (m.items.length && !m.claimed) rh += `<button class="btn big" data-claim${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '領取中…' : '領取附件'}</button>`
+        rh += `<button class="btn" data-del${MAIL.busy || (m.items.length && !m.claimed) ? ' disabled' : ''} title="${m.items.length && !m.claimed ? '附件領取之後才能刪除' : '刪除這封信'}">刪除</button></div>`
+        if (m.items.length && !m.claimed) rh += '<div class="mhint">背包空間不夠時不會領取，附件會一直保留在信裡；整理背包後再領即可。</div>'
+    }
+    rh += '</div>'
+    $('#mailBody').innerHTML = `<div class="mmain${port ? (MAIL.view === 'read' && m ? ' read' : ' list') : ''}">${lh}${rh}</div>`
+    const on = $('#mailBody .mrow.on'); if (on && !port) on.scrollIntoView({ block: 'nearest' })
+    layoutMail()
+}
+function mailPick(id) {
+    const m = MAIL.list && MAIL.list.find((x) => x.id === id); if (!m) return
+    MAIL.sel = id; MAIL.view = 'read'; show('#tip', false); tone(760, 0.05, 'triangle', 0.04)
+    if (!m.read) { m.read = true; mailCount(); OLA.rpc('mail_read', { p_id: id }).catch((e) => console.warn('mail read', e)) }
+    renderMail()
+}
+const MAIL_WHY = { banned: '帳號已被停權。', nosave: '請先建立角色再領取。', none: '這封信的附件已經領過了。', stale: '存檔正在同步，請稍後再試一次。' }
+// 領取：先把還沒上傳的進度送出去（伺服器要拿最新的存檔來放附件），再請伺服器放進背包
+async function mailClaim(ids) {
+    if (MAIL.busy || !ids.length) return
+    MAIL.busy = true; show('#tip', false); renderMail()
+    try {
+        let r
+        for (let tries = 0; tries < 2; tries++) {
+            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+            r = await OLA.rpc('mail_claim', { p_ids: ids, p_rev: ACCT.rev })
+            if (r.ok || r.reason !== 'stale') break
+            await acctSync(false) // 雲端的存檔比手上的新（例如在別的裝置玩過）：先同步再試一次
+        }
+        if (r.ok) {
+            ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu(); renderGear(); renderForge()
+            const got = new Set(r.got.map((g) => g.id)), now = new Date().toISOString()
+            for (const m of MAIL.list || []) if (got.has(m.id)) { m.claimed = true; m.read = true; m.claimed_at = now }
+            mailCount()
+            tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(988, 0.25, 'triangle', 0.09, 0, 0.2)
+            gearToast('📮 領取成功：' + mailItTxt(r.got.flatMap((g) => g.items)) + (r.got.some((g) => g.items.some((it) => !MAIL_CUR[it.k])) ? '（已放進背包）' : ''))
+            if (r.need > 0) setTimeout(() => gearToast(`還有郵件的附件放不下：背包還需要 ${r.need} 格空位，整理背包後再領取。`, true), 2700)
+        } else if (r.reason === 'room') { tone(220, 0.2, 'sawtooth', 0.05); gearToast(`背包空間不足：還需要 ${r.need} 格空位。整理或賣掉一些道具後再領取，附件會一直保留在信裡。`, true) }
+        else { gearToast(MAIL_WHY[r.reason] || '領取失敗，請稍後再試。', true); if (r.reason === 'none') mailLoad() }
+    } catch (e) { console.warn('mail claim', e); gearToast(noFn(e) ? '郵件系統還沒開放。' : '連不上伺服器，這次沒有領取（附件仍保留在信裡）。', true) }
+    finally { MAIL.busy = false; renderMail(); mailPoll(true) }
+}
+async function mailDelete(ids, ask) {
+    if (MAIL.busy || !ids.length || (ask && !confirm(ask))) return
+    MAIL.busy = true; renderMail()
+    try {
+        const r = await OLA.rpc('mail_delete', { p_ids: ids })
+        tone(420, 0.08, 'triangle', 0.05, -120)
+        if (r.n) gearToast(`已刪除 ${r.n} 封郵件。`)
+        if (r.kept) gearToast(`${r.kept} 封郵件的附件還沒領取，沒有刪除。`, true)
+        if (ids.includes(MAIL.sel)) { MAIL.sel = 0; MAIL.view = 'list' }
+    } catch (e) { console.warn('mail delete', e); gearToast('連不上伺服器，請稍後再試。', true) }
+    finally { MAIL.busy = false; await mailLoad() }
+}
+{
+    const box = $('#mail')
+    const tipOf = (el) => { const m = MAIL.list && MAIL.list.find((x) => x.id === MAIL.sel); if (m) mailTip(m.items[+el.dataset.mt], el) }
+    box.addEventListener('click', (e) => {
+        const q = (sel) => e.target.closest(sel); let el
+        initAudio()
+        if ((el = q('[data-m]'))) mailPick(+el.dataset.m)
+        else if ((el = q('[data-mt]'))) tipOf(el)
+        else if (q('[data-back]')) { MAIL.view = 'list'; show('#tip', false); renderMail() }
+        else if (q('[data-claim]')) mailClaim([MAIL.sel])
+        else if (q('[data-all]')) mailClaim((MAIL.list || []).filter((x) => !x.claimed && x.items.length).map((x) => x.id))
+        else if (q('[data-del]')) mailDelete([MAIL.sel], '刪除這封信？刪除後無法復原。')
+        else if (q('[data-clean]')) { const ids = (MAIL.list || []).filter((x) => x.read && (x.claimed || !x.items.length)).map((x) => x.id); mailDelete(ids, `刪除 ${ids.length} 封已讀的信？（附件還沒領的信不會被刪除）刪除後無法復原。`) }
+        else if (q('[data-gm]')) { closeMail(); openGM('mail') }
+        else if (e.target === box) closeMail()
+        else show('#tip', false)
+    })
+    box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-mt]'); if (el && e.pointerType === 'mouse') tipOf(el) })
+    box.addEventListener('pointerout', (e) => { if (e.target.closest('[data-mt]') && e.pointerType === 'mouse') show('#tip', false) })
+    $('#btnMailClose').onclick = closeMail
+    $('#btnMail').onclick = () => (mailOpen() ? closeMail() : openMail())
+}
+
+// ───────────────────────── GM 管理 ─────────────────────────
+// 附件下拉選單：貨幣、道具、裝備（依品質；還沒開放的品質不列）、測試用裝備
+function gmItemOptions() {
+    let h = '<optgroup label="貨幣"><option value="gold">◉ 金幣</option><option value="dia">◆ 鑽石</option></optgroup><optgroup label="道具">'
+    for (const k in ITEMS) { const I = ITEMS[k]; if (!I.slot && !I.test) h += `<option value="${k}">${I.name}</option>` }
+    h += '</optgroup>'
+    for (let q = 0; q <= LCFG.qmax; q++) {
+        const ks = Object.keys(ITEMS).filter((k) => ITEMS[k].slot && !ITEMS[k].test && (ITEMS[k].q || 0) === q && !qLocked(k)); if (!ks.length) continue
+        h += `<optgroup label="裝備・${RARITY[q][0]}">` + ks.map((k) => `<option value="${k}">${ITEMS[k].name}（${SLOT_NAME[ITEMS[k].slot]}${ITEMS[k].cls ? '・' + CLASSES[ITEMS[k].cls].name : ''}）</option>`).join('') + '</optgroup>'
+    }
+    h += '<optgroup label="測試用裝備">' + Object.keys(ITEMS).filter((k) => ITEMS[k].test).map((k) => `<option value="${k}">${ITEMS[k].name}</option>`).join('') + '</optgroup>'
+    return h
+}
+const gmMax = (k) => (k === 'gold' ? 100000000 : k === 'dia' ? 1000000 : ITEMS[k] && (ITEMS[k].stack || LCFG.stack[k]) ? 9999 : 20)
+function openGM(tab) {
     if (!ACCT.ready || ACCT.role !== 'gm') return
-    openInfo('GM 管理', (body) => {
-        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        const row = add(body, 'div', 'gmbar'), q = add(row, 'input', 'field'); q.placeholder = '搜尋名稱或信箱'; q.maxLength = 60
+    if (tab) GMS.tab = tab
+    if (GMS.tab !== 'players' && !v101On()) GMS.tab = 'players'
+    GMS.confirm = null
+    openInfo('GM 管理', (body) => gmBuild(body))
+    $('#info .box').scrollTop = 0
+}
+function gmBuild(body) {
+    body = body || $('#infoBody'); body.innerHTML = ''
+    const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+    const stop = (el) => { el.onkeydown = (e) => e.stopPropagation(); return el } // 在輸入框打字時不要觸發遊戲按鍵（Enter 關視窗、WASD…）
+    if (v101On()) {
+        const tabs = add(body, 'div', 'gmtabs')
+        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄']]) {
+            const b = add(tabs, 'button', 'gmtab' + (GMS.tab === k ? ' on' : ''), t)
+            b.onclick = () => { GMS.tab = k; GMS.confirm = null; gmBuild(); $('#info .box').scrollTop = 0 }
+        }
+    }
+    const day = (t) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
+    if (GMS.tab === 'players') {
+        const row = add(body, 'div', 'gmbar'), q = stop(add(row, 'input', 'field')); q.placeholder = '搜尋名稱或信箱'; q.maxLength = 60; q.value = GMS.q
         const go = add(row, 'button', 'btn', '搜尋'), list = add(body, 'div', 'gmlist')
-        const day = (t) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
         const load = async () => {
-            list.textContent = '載入中…'
-            let rows; try { rows = await OLA.rpc('gm_list_players', { p_search: q.value.trim(), p_limit: 50, p_offset: 0 }) } catch (e) { list.textContent = '載入失敗：' + e.message; return }
+            GMS.q = q.value.trim(); list.textContent = '載入中…'
+            let rows; try { rows = await OLA.rpc('gm_list_players', { p_search: GMS.q, p_limit: 50, p_offset: 0 }) } catch (e) { list.textContent = '載入失敗：' + e.message; return }
             list.textContent = ''; if (!rows.length) add(list, 'div', 'hint', '找不到玩家')
             for (const r of rows) {
                 const me = r.id === ACCT.user.id, d = add(list, 'div', 'gmrow' + (r.banned ? ' ban' : ''))
@@ -5762,6 +5977,7 @@ function openGM() {
                 const sel = add(d, 'select', 'field'); for (const k in ROLE_NAME) { const o = add(sel, 'option', '', ROLE_NAME[k]); o.value = k }
                 sel.value = r.role; sel.disabled = me
                 sel.onchange = async () => { try { await OLA.rpc('gm_set_role', { p_user: r.id, p_role: sel.value }); r.role = sel.value; acctNote(`已將 ${r.name || r.email} 設為${ROLE_NAME[r.role]}（對方重新整理後生效）`, 4000) } catch (e) { sel.value = r.role; acctNote('設定失敗：' + e.message) } }
+                if (v101On()) { const mb = add(d, 'button', 'btn', '寄信'); mb.onclick = () => { GMS.to = { id: r.id, name: r.name || '（尚未建立角色）', email: r.email || '' }; GMS.all = false; GMS.tab = 'mail'; gmBuild(); $('#info .box').scrollTop = 0 } }
                 const rn = add(d, 'button', 'btn', '改名')
                 rn.onclick = async () => {
                     const v = prompt(`把「${r.name || r.email}」改成：`, r.name || ''); if (v == null) return
@@ -5775,8 +5991,124 @@ function openGM() {
         go.onclick = load; q.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter') load() }
         add(body, 'div', 'hint', '測試玩家可以進入測試中的內容；GM 另外可以使用這個面板。')
         load()
+    } else if (GMS.tab === 'mail') gmCompose(body, add, stop)
+    else gmLog(body, add)
+}
+// 寄送郵件：收件對象 → 寄件人、標題、內容 → 附件 → 預覽確認 → 發送
+function gmCompose(body, add, stop) {
+    const wrap = add(body, 'div', 'gmmail')
+    if (GMS.confirm) return gmConfirm(wrap, add)
+    add(wrap, 'div', 'gml', '收件對象')
+    const seg = add(wrap, 'div', 'gmseg')
+    for (const [all, t] of [[false, '指定玩家'], [true, '全體玩家']]) { const b = add(seg, 'button', 'gmtab' + (GMS.all === all ? ' on' : ''), t); b.onclick = () => { GMS.all = all; gmBuild() } }
+    if (GMS.all) add(wrap, 'div', 'gmnote warn', '寄給目前所有帳號（包含離線玩家；寄出之後才註冊的帳號不會收到）。' + (V101_PUBLIC ? '' : '郵件功能公開前，一般玩家要等公開後才看得到信。'))
+    else if (GMS.to) {
+        const c = add(wrap, 'div', 'gmto'); add(c, 'b', '', GMS.to.name); add(c, 'span', '', GMS.to.email)
+        const x = add(c, 'button', 'btn', '更換'); x.onclick = () => { GMS.to = null; gmBuild() }
+    } else {
+        const row = add(wrap, 'div', 'gmbar'), q = stop(add(row, 'input', 'field')); q.placeholder = '搜尋收件人（名稱或信箱）'; q.maxLength = 60
+        const go = add(row, 'button', 'btn', '搜尋'), res = add(wrap, 'div', 'gmpick')
+        const find = async () => {
+            res.textContent = '搜尋中…'
+            let rows; try { rows = await OLA.rpc('gm_list_players', { p_search: q.value.trim(), p_limit: 8, p_offset: 0 }) } catch (e) { res.textContent = '搜尋失敗：' + e.message; return }
+            res.textContent = ''; if (!rows.length) add(res, 'div', 'hint', '找不到玩家')
+            for (const r of rows) { const b = add(res, 'button', 'gmpk'); add(b, 'b', '', r.name || '（尚未建立角色）'); add(b, 'span', '', r.email || ''); b.onclick = () => { GMS.to = { id: r.id, name: r.name || '（尚未建立角色）', email: r.email || '' }; gmBuild() } }
+        }
+        go.onclick = find; q.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter') find() }
+    }
+    const fld = (label, el, max, key) => {
+        const l = add(wrap, 'div', 'gml', label), cnt = add(l, 'small', ''); wrap.appendChild(el); stop(el)
+        el.maxLength = max; el.value = GMS[key]; const upd = () => { GMS[key] = el.value; cnt.textContent = `${Array.from(el.value).length} / ${max}` }; el.oninput = upd; upd()
+        return el
+    }
+    const snd = fld('寄件人', document.createElement('input'), 20, 'sender'); snd.className = 'field'; snd.placeholder = '奧蘭德營運團隊（空白 = 預設）'
+    const ttl = fld('標題', document.createElement('input'), 40, 'title'); ttl.className = 'field'; ttl.placeholder = '例如：維修補償、活動獎勵'
+    const ta = fld('內容', document.createElement('textarea'), 1000, 'body'); ta.className = 'field'; ta.rows = 5; ta.placeholder = '信件內容（可以換行）'
+    const al = add(wrap, 'div', 'gml', '附件'); add(al, 'small', '', `${GMS.items.length} / 10`)
+    const ar = add(wrap, 'div', 'gmadd')
+    const sel = add(ar, 'select', 'field'); sel.innerHTML = gmItemOptions(); sel.value = GMS.pick
+    const num = stop(add(ar, 'input', 'field')); num.type = 'number'; num.min = 1; num.inputMode = 'numeric'; num.value = GMS.num
+    const ab = add(ar, 'button', 'btn', '加入')
+    const hint = add(wrap, 'div', 'gmnote')
+    const upd = () => { GMS.pick = sel.value; num.max = gmMax(sel.value); hint.textContent = `一次最多 ${gmMax(sel.value).toLocaleString()}${MAIL_CUR[sel.value] ? '' : ITEMS[sel.value] && ITEMS[sel.value].slot ? ' 件（每件佔一格背包）' : ' 個'}` }
+    sel.onchange = () => { upd(); if (!MAIL_CUR[sel.value]) { num.value = 1; GMS.num = 1 } }; num.oninput = () => { GMS.num = num.value }; upd()
+    ab.onclick = () => {
+        const k = sel.value, n = Math.floor(+num.value)
+        if (!(n >= 1)) return acctNote('數量至少 1')
+        const cur = GMS.items.find((x) => x.k === k), tot = (cur ? cur.n : 0) + n
+        if (tot > gmMax(k)) return acctNote(`${mailItName(k)} 一封信最多 ${gmMax(k).toLocaleString()}`)
+        if (!cur && GMS.items.length >= 10) return acctNote('附件最多 10 種')
+        if (cur) cur.n = tot; else GMS.items.push({ k, n })
+        tone(760, 0.05, 'triangle', 0.04); gmBuild()
+    }
+    const list = add(wrap, 'div', 'gmatt')
+    if (!GMS.items.length) add(list, 'div', 'hint', '沒有附件（純通知信）')
+    GMS.items.forEach((it, i) => {
+        const r = add(list, 'div', 'gmit'); r.innerHTML = mailSlot(it, i, 'x') + `<span style="color:${mailItCol(it.k)}">${mailEsc(mailItName(it.k))}</span><b>×${it.n.toLocaleString()}</b>`
+        const x = add(r, 'button', 'btn', '移除'); x.onclick = () => { GMS.items.splice(i, 1); gmBuild() }
     })
-    $('#info .box').scrollTop = 0
+    const go = add(wrap, 'button', 'btn big', '預覽並確認'); go.disabled = GMS.sending
+    go.onclick = async () => {
+        if (!GMS.all && !GMS.to) return acctNote('請先選擇收件人')
+        if (!GMS.title.trim()) return acctNote('請輸入標題')
+        go.disabled = true
+        try { const sc = await OLA.rpc('gm_mail_scope', { p_target: GMS.all ? 'all' : 'one', p_user: GMS.all ? null : GMS.to.id }); GMS.confirm = { n: sc.n, name: sc.name, email: sc.email, ok: false }; gmBuild(); $('#info .box').scrollTop = 0 }
+        catch (e) { go.disabled = false; acctNote(noFn(e) ? '伺服器還沒有郵件功能（資料庫尚未更新）' : '查詢收件範圍失敗：' + e.message) }
+    }
+}
+function gmConfirm(wrap, add) {
+    const C = GMS.confirm
+    add(wrap, 'div', 'gmchk-t', '請確認寄送內容')
+    const box = add(wrap, 'div', 'gmchk' + (GMS.all ? ' all' : ''))
+    const line = (k, v, cls) => { const r = add(box, 'div', 'gmkv' + (cls ? ' ' + cls : '')); add(r, 'span', '', k); const b = add(r, 'b', ''); b.textContent = v; return b }
+    line('收件範圍', GMS.all ? `全體玩家：目前 ${C.n.toLocaleString()} 個帳號（含離線玩家）` : `指定玩家：${C.name || '（尚未建立角色）'}${C.email ? '（' + C.email + '）' : ''}`, GMS.all ? 'hot' : '')
+    line('寄件人', GMS.sender.trim() || '奧蘭德營運團隊')
+    line('標題', GMS.title.trim())
+    const bd = add(box, 'div', 'gmbody'); bd.textContent = GMS.body.trim() || '（沒有內文）'
+    const at = add(box, 'div', 'gmkv'); add(at, 'span', '', '附件')
+    const ab = add(at, 'div', 'gmatt2'); if (!GMS.items.length) add(ab, 'b', '', '無')
+    for (const [i, it] of GMS.items.entries()) { const r = add(ab, 'div', 'gmit'); r.innerHTML = mailSlot(it, i, 'x') + `<span style="color:${mailItCol(it.k)}">${mailEsc(mailItName(it.k))}</span><b>×${it.n.toLocaleString()}</b>` }
+    if (GMS.all && GMS.items.length) add(box, 'div', 'gmnote warn', `每位玩家各得一份；全體合計 ${GMS.items.map((it) => mailItName(it.k) + ' ×' + (it.n * C.n).toLocaleString()).join('、')}`)
+    add(box, 'div', 'gmnote', '寄出後無法收回或修改；玩家領取後道具直接進背包。')
+    const ck = add(wrap, 'label', 'gmck'), cb = add(ck, 'input', ''); cb.type = 'checkbox'; cb.checked = C.ok; add(ck, 'span', '', GMS.all ? `我已確認：寄給全體 ${C.n.toLocaleString()} 個帳號，附件內容正確` : '我已確認收件人與附件內容正確')
+    const row = add(wrap, 'div', 'gmbtns'), back = add(row, 'button', 'btn', '返回修改'), send = add(row, 'button', 'btn big', GMS.all ? '確認群發' : '確認發送')
+    send.disabled = !C.ok || GMS.sending; cb.onchange = () => { C.ok = cb.checked; send.disabled = !C.ok || GMS.sending }
+    back.onclick = () => { GMS.confirm = null; gmBuild() }
+    send.onclick = async () => {
+        if (GMS.sending || !C.ok) return
+        GMS.sending = true; send.disabled = true; send.textContent = '發送中…'
+        try {
+            const r = await OLA.rpc('gm_mail_send', { p_target: GMS.all ? 'all' : 'one', p_user: GMS.all ? null : GMS.to.id, p_sender: GMS.sender.trim(), p_title: GMS.title.trim(), p_body: GMS.body.trim(), p_items: GMS.items })
+            acctNote(`📮 已寄出「${GMS.title.trim()}」給 ${r.n.toLocaleString()} 位玩家`, 5000); tone(988, 0.2, 'triangle', 0.07)
+            Object.assign(GMS, { confirm: null, title: '', body: '', items: [], tab: 'log', log: null })
+            if (state === 'town') mailPoll(true)
+        } catch (e) { acctNote('寄送失敗：' + e.message, 8000) }
+        finally { GMS.sending = false; gmBuild(); $('#info .box').scrollTop = 0 }
+    }
+}
+// 發送紀錄：每一批的收件範圍、人數、已讀／已領取
+function gmLog(body, add) {
+    const list = add(body, 'div', 'gmlog')
+    const render = () => {
+        list.textContent = ''
+        if (!GMS.log) { add(list, 'div', 'hint', '載入中…'); return }
+        if (!GMS.log.length) add(list, 'div', 'hint', '還沒有寄過信')
+        for (const b of GMS.log) {
+            const d = add(list, 'details', 'gmlg'), sm = add(d, 'summary', '')
+            add(sm, 'span', 'dt', mailTime(b.at)); add(sm, 'b', '', b.title)
+            add(sm, 'span', 'to' + (b.target === 'all' ? ' all' : ''), b.target === 'all' ? `全體 ${b.n} 人` : (b.target_name || '玩家'))
+            const st = add(d, 'div', 'gmst'); st.textContent = `寄件人 ${b.sender}・由 ${b.gm} 寄出・已讀 ${b.read} / ${b.n}・已領取 ${b.items.length ? b.claimed + ' / ' + b.n : '（沒有附件）'}`
+            if (b.items.length) { const a = add(d, 'div', 'gmatt2'); for (const [i, it] of b.items.entries()) { const r = add(a, 'div', 'gmit'); r.innerHTML = mailSlot(it, i, 'x') + `<span style="color:${mailItCol(it.k)}">${mailEsc(mailItName(it.k))}</span><b>×${it.n.toLocaleString()}</b>` } }
+            const bd = add(d, 'div', 'gmbody'); bd.textContent = b.body || '（沒有內文）'
+        }
+        if (GMS.log.length && !GMS.logEnd) { const more = add(list, 'button', 'btn', '載入更多'); more.onclick = () => load(GMS.log.length) }
+    }
+    const load = async (off) => {
+        try { const r = await OLA.rpc('gm_mail_log', { p_limit: 30, p_offset: off }); GMS.log = (off ? GMS.log : []).concat(r); GMS.logEnd = r.length < 30 }
+        catch (e) { GMS.log = GMS.log || []; acctNote(noFn(e) ? '伺服器還沒有郵件功能（資料庫尚未更新）' : '載入失敗：' + e.message) }
+        if (list.isConnected) render()
+    }
+    render(); load(0)
 }
 if (OLA) {
     OLA.onChange((u) => { // 登出、登入失效，或在另一個分頁登入／登出
@@ -5819,5 +6151,5 @@ requestAnimationFrame(frame)
 
 // debug / test hooks
 window.__game = { openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
-    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

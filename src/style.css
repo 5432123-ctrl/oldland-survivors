@@ -741,3 +741,86 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 
 /* 結算畫面的 JOB 經驗列（伺服器結算回來後才填入） */
 .jobbox { display: contents; }
+/* ---------- v1.0.1：公告等資訊視窗右上角固定的 ✕（捲到哪裡都看得到） ---------- */
+.box .boxx { position: sticky; top: -12px; align-self: flex-end; flex: none; z-index: 3; width: 34px; height: 30px; margin: -10px -10px -42px 0; font-size: 16px; line-height: 1; box-shadow: 0 2px 6px #000c; }
+@media (pointer: coarse) { .box .boxx { width: 40px; height: 36px; margin-bottom: -48px; } }
+
+/* ---------- 郵件（#mail）：win 外框、slot 格子，和背包／裝備／強化同一套美術 ---------- */
+#mail { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #05050c66; }
+#mailWin { width: 600px; animation: winpop .14s backwards; }
+.mmain { display: flex; gap: 10px; height: 352px; text-align: left; font-size: 12px; }
+.mleft { flex: none; width: 236px; display: flex; flex-direction: column; min-height: 0; }
+.ml { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+.ml::-webkit-scrollbar, .mtext::-webkit-scrollbar { width: 6px; } .ml::-webkit-scrollbar-thumb, .mtext::-webkit-scrollbar-thumb { background: #d9b45a55; border-radius: 3px; }
+.mrow { flex: none; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; padding: 4px 6px; font: inherit; color: #cfc4a8; text-align: left; cursor: pointer; background: #00000030; border: 1px solid #d9b45a22; border-radius: 3px; }
+.mrow:hover { background: #d9b45a14; border-color: #d9b45a55; }
+.mrow.on { background: #d9b45a22; border-color: var(--gold); box-shadow: inset 0 0 8px #d9b45a33; }
+.menv { flex: none; width: 24px; height: 24px; background: url(../assets/ui/btn-mail.png) center / 100% 100% no-repeat; image-rendering: pixelated; position: relative; }
+.menv.rd { filter: grayscale(.85) brightness(.75); }
+.mrow.new .menv::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff4a3a; border: 1px solid #14110d; }
+.mrow .mt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.mrow .mt b { font-size: 13px; color: #a99f88; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow.new .mt b { color: #fff3cf; font-weight: bold; }
+.mrow .mt small { font-size: 10.5px; color: #8a8169; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mclip { flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 3px; background: #00000055; box-shadow: inset 0 0 0 1px #d9b45a66; }
+.mclip .ico { width: 22px; height: 22px; }
+.mrow.att .mclip { box-shadow: inset 0 0 0 1px var(--gold), 0 0 6px #ffd76655; animation: mclip 1.6s infinite; } @keyframes mclip { 50% { box-shadow: inset 0 0 0 1px var(--gold), 0 0 10px #ffd766aa; } }
+.mclip.got { width: auto; padding: 0 4px; font-size: 10px; color: #6a624f; box-shadow: none; background: none; }
+.mnone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #8a8169; text-align: center; padding: 14px; } .mnone small { font-size: 10.5px; color: #6a624f; }
+.mfoot { flex: none; display: flex; align-items: center; gap: 5px; margin-top: 6px; padding-top: 6px; border-top: 1px solid #d9b45a55; font-size: 11px; color: #a99f88; }
+.mfoot span { flex: 1; } .mfoot .btn { min-width: 0; padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+.mgm { flex: none; margin-top: 5px; } .mgm .btn { width: 100%; min-width: 0; padding: 3px 8px; font-size: 11.5px; background: linear-gradient(#5a4a14, #2a2008); }
+.md { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 6px 8px 6px 10px; border-radius: 4px; background: #00000024; box-shadow: inset 0 0 0 1px #d9b45a33; }
+.mback { align-self: flex-start; font: inherit; font-size: 13px; color: var(--gold); background: #14110d; border: 1px solid var(--gold2); border-radius: 3px; padding: 4px 12px; cursor: pointer; }
+.mhd b { display: block; font-size: 16px; color: #fff3cf; letter-spacing: 1px; line-height: 1.35; overflow-wrap: anywhere; }
+.mmeta { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; padding: 4px 6px; font-size: 11.5px; background: #0000002e; border-radius: 3px; }
+.mmeta span { color: #8a8169; } .mmeta b { color: #e3d6b4; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mtext { flex: 1; min-height: 50px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.65; color: #e9dfc6; padding: 2px 2px; }
+.mtext i { color: #6a624f; }
+.matt { flex: none; padding-top: 6px; border-top: 1px solid #d9b45a44; }
+.mat-t { font-size: 12px; font-weight: bold; color: var(--gold); letter-spacing: 2px; margin-bottom: 3px; } .mat-t small { margin-left: 8px; font-weight: normal; letter-spacing: 0; font-size: 10.5px; color: #8a8169; }
+.mslots { display: flex; flex-wrap: wrap; gap: 1px; } .mslots.got .slot { filter: grayscale(.7) brightness(.6); }
+.ico.cur { background-size: 78% 78% !important; background-position: center; background-repeat: no-repeat; image-rendering: pixelated; }
+.mbtns { flex: none; display: flex; gap: 6px; justify-content: flex-end; }
+.mbtns .btn { min-width: 0; padding: 5px 14px; font-size: 13px; } .mbtns .btn.big { flex: 1; font-size: 16px; padding: 6px 12px; }
+.mhint { flex: none; font-size: 10.5px; color: #8a8169; text-align: center; }
+/* 直式手機：列表和內文分開顯示（點信 → 內文，「返回列表」回來），按鈕放大好點 */
+#mailWin.port { width: 340px; }
+#mailWin.port .mmain { height: 470px; }
+#mailWin.port .mleft { width: 100%; } #mailWin.port .mmain.list .md { display: none; } #mailWin.port .mmain.read .mleft { display: none; }
+#mailWin.port .mrow { min-height: 50px; } #mailWin.port .mfoot .btn { padding: 6px 8px; font-size: 13px; }
+#mailWin.port .mbtns .btn { padding: 8px 14px; }
+.bdia { margin-left: 10px; color: #a8e4ff; white-space: nowrap; } .bdia i { display: inline-block; width: 14px; height: 14px; margin-right: 3px; vertical-align: -2px; background: url(../assets/items/dia.png) center / 100% 100% no-repeat; image-rendering: pixelated; }
+
+/* ---------- GM 管理：分頁、寄送郵件、發送紀錄 ---------- */
+#infoBody .gmtabs, #infoBody .gmseg { display: flex; gap: 6px; margin-bottom: 8px; }
+#infoBody .gmtab { flex: 1; font: inherit; font-size: 14px; font-weight: bold; color: #a99f88; cursor: pointer; padding: 6px 4px; background: #0c0b10; border: 2px solid #ffffff22; border-radius: 4px; }
+#infoBody .gmtab.on { color: var(--gold); border-color: var(--gold); background: #d9b45a14; }
+#infoBody .gmmail { display: flex; flex-direction: column; gap: 4px; text-align: left; }
+#infoBody .gml { margin-top: 6px; font-size: 13px; font-weight: bold; color: var(--gold); display: flex; justify-content: space-between; } #infoBody .gml small { font-weight: normal; color: #8a8169; }
+#infoBody .gmmail .field { width: 100%; font-size: 15px; padding: 6px 9px; text-align: left; }
+#infoBody .gmmail textarea.field { resize: vertical; min-height: 90px; font-family: inherit; line-height: 1.55; }
+#infoBody .gmnote { font-size: 12px; color: #8a8169; line-height: 1.5; } #infoBody .gmnote.warn { color: #ffb45a; }
+#infoBody .gmto { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--gold2); border-radius: 4px; background: #ffffff08; }
+#infoBody .gmto b { color: #fff3cf; } #infoBody .gmto span { flex: 1; font-size: 12px; color: #9bd8ff; overflow: hidden; text-overflow: ellipsis; } #infoBody .gmto .btn { min-width: 0; padding: 3px 10px; font-size: 13px; }
+#infoBody .gmpick { display: flex; flex-direction: column; gap: 3px; }
+#infoBody .gmpk { display: flex; gap: 8px; align-items: baseline; font: inherit; text-align: left; padding: 6px 8px; color: #cfc4a8; background: #ffffff08; border: 1px solid #ffffff18; border-radius: 3px; cursor: pointer; }
+#infoBody .gmpk:hover { border-color: var(--gold); } #infoBody .gmpk b { color: #fff3cf; } #infoBody .gmpk span { font-size: 12px; color: #9bd8ff; overflow: hidden; text-overflow: ellipsis; }
+#infoBody .gmadd { display: flex; gap: 6px; } #infoBody .gmadd select.field { flex: 1; min-width: 0; font-size: 14px; } #infoBody .gmadd input.field { width: 96px; flex: none; } #infoBody .gmadd .btn { flex: none; min-width: 0; padding: 4px 12px; }
+#infoBody .gmatt, #infoBody .gmatt2 { display: flex; flex-direction: column; gap: 2px; }
+#infoBody .gmit { display: flex; align-items: center; gap: 8px; } #infoBody .gmit .slot { cursor: default; } #infoBody .gmit span { flex: 1; } #infoBody .gmit b { color: #fff3cf; }
+#infoBody .gmit .btn { min-width: 0; padding: 2px 10px; font-size: 12px; }
+#infoBody .gmmail > .btn.big { margin-top: 10px; }
+#infoBody .gmchk-t { font-size: 17px; font-weight: bold; color: var(--gold); text-align: center; letter-spacing: 2px; }
+#infoBody .gmchk { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--gold2); border-radius: 4px; background: #ffffff08; }
+#infoBody .gmchk.all { border-color: #ff8a4a; box-shadow: 0 0 12px -4px #ff8a4a; }
+#infoBody .gmkv { display: flex; gap: 10px; align-items: flex-start; } #infoBody .gmkv > span { flex: none; width: 64px; color: #8a8169; font-size: 13px; } #infoBody .gmkv > b { color: #fff3cf; overflow-wrap: anywhere; } #infoBody .gmkv.hot > b { color: #ffb45a; }
+#infoBody .gmbody { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; color: #e9dfc6; padding: 6px 8px; background: #0000003a; border-radius: 3px; max-height: 200px; overflow-y: auto; }
+#infoBody .gmck { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; color: #fff3cf; cursor: pointer; } #infoBody .gmck input { width: 18px; height: 18px; flex: none; }
+#infoBody .gmbtns { display: flex; gap: 8px; margin-top: 6px; } #infoBody .gmbtns .btn { flex: 1; min-width: 0; }
+#infoBody .gmlog { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+#infoBody .gmlg { background: #ffffff08; border: 1px solid #ffffff18; border-radius: 4px; } #infoBody .gmlg[open] { border-color: var(--gold2); }
+#infoBody .gmlg summary { display: flex; align-items: baseline; gap: 8px; padding: 7px 9px; cursor: pointer; list-style: none; } #infoBody .gmlg summary::-webkit-details-marker { display: none; }
+#infoBody .gmlg .dt { flex: none; font-size: 11.5px; color: #8a8169; } #infoBody .gmlg summary b { flex: 1; color: #fff3cf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#infoBody .gmlg .to { flex: none; font-size: 12px; color: #9bd8ff; } #infoBody .gmlg .to.all { color: #ffb45a; }
+#infoBody .gmlg .gmst { padding: 0 9px 4px; font-size: 12px; color: #a99f88; } #infoBody .gmlg .gmatt2, #infoBody .gmlg .gmbody { margin: 0 9px 8px; }

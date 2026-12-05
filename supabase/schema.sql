@@ -135,6 +135,7 @@ declare
     g   jsonb;
     is_strict boolean;
     force  boolean := coalesce(p_force, false);
+    diafix boolean := false;
     ep     integer;
     jg     jsonb;
 begin
@@ -165,7 +166,7 @@ begin
             insert into public.saves (user_id, data, rev) values (uid, d, 1);
             return jsonb_build_object('ok', true, 'rev', 1, 'fresh', true, 'data', d);
         end if;
-        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d, '{}'::jsonb), 1);
+        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d - 'dia', '{}'::jsonb), 1); -- 鑽石只能由伺服器發放
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
     if force and is_strict then force := false; end if; -- 嚴格模式不能「用這台裝置的進度覆蓋雲端」（會略過檢查）；照一般存檔處理（版本不符就回傳雲端的進度）
@@ -173,10 +174,16 @@ begin
         return jsonb_build_object('ok', false, 'conflict', true, 'rev', s.rev, 'data', s.data);
     end if;
     d := public._enh_clamp(d, s.data); -- 強化等級只能由 enhance_item 提高
+    -- 鑽石只能由伺服器發放（郵件附件）：存檔上的鑽石不能比雲端多（不分嚴格模式，覆蓋雲端時也一樣）
+    if coalesce(case when jsonb_typeof(d -> 'dia') = 'number' then (d ->> 'dia')::numeric end, -1) not between 0 and
+       coalesce(case when jsonb_typeof(s.data -> 'dia') = 'number' then (s.data ->> 'dia')::numeric end, 0) then
+        diafix := (d ? 'dia') or (s.data ? 'dia');
+        d := case when s.data ? 'dia' then jsonb_set(d, '{dia}', s.data -> 'dia') else d - 'dia' end;
+    end if;
     if is_strict and not force then
         g := public._save_guard(d, s.data);
         jg := public._job_guard(g -> 'd', s.data, public._cfg()); -- JOB 等級／經驗以雲端為準
-        if (g ->> 'fixed')::boolean or (jg ->> 'fixed')::boolean then
+        if (g ->> 'fixed')::boolean or (jg ->> 'fixed')::boolean or diafix then
             d := case when coalesce((g ->> 'reset')::boolean, false) then g -> 'd' else jg -> 'd' end;
             insert into public.audit_log (actor, action, target, detail) values (uid, 'save_fix', uid, jsonb_build_object('rev', s.rev, 'reset', coalesce((g ->> 'reset')::boolean, false)));
             update public.saves set data = d, rev = s.rev + 1, updated_at = now() where user_id = uid;
@@ -190,6 +197,7 @@ begin
         perform public._backup_save(uid, 'daily');
     end if;
     update public.saves set data = d, rev = s.rev + 1, updated_at = now() where user_id = uid;
+    if diafix then return jsonb_build_object('ok', true, 'rev', s.rev + 1, 'fixed', true, 'data', d); end if;
     return jsonb_build_object('ok', true, 'rev', s.rev + 1);
 end $$;
 
@@ -1471,7 +1479,7 @@ declare
     n  integer;
     cnt jsonb := '{}'::jsonb;
 begin
-    foreach t in array array['profiles', 'saves', 'save_backups', 'runs', 'run_firsts', 'clear_records'] loop
+    foreach t in array array['profiles', 'saves', 'save_backups', 'runs', 'run_firsts', 'clear_records', 'mails'] loop
         execute format('insert into backup.season_snapshot (snap, ep, note, tbl, row) select $1, $2, $3, %L, to_jsonb(x) from public.%I x', t, t) using sn, ep, p_note;
         get diagnostics n = row_count;
         cnt := cnt || jsonb_build_object(t, n);
@@ -1493,6 +1501,7 @@ begin
         raise exception '確認字串不符：請輸入 RESET EPOCH %', ep using errcode = '22023';
     end if;
     bk := public._season_backup('season reset ' || ep || ' -> ' || (ep + 1));
+    delete from public.mails; -- 舊世代的郵件與附件不帶進新角色（發送紀錄 mail_batches 保留）
     delete from public.clear_records;
     delete from public.run_firsts;
     delete from public.runs;
@@ -1512,3 +1521,263 @@ revoke execute on function public._epoch(boolean), public._season_backup(text), 
 --   已經登入過遊戲：update public.profiles set role = 'gm' where id = (select id from auth.users where email = '你的 Google 信箱');
 --   還沒登入過：    insert into public.role_grants (email, role) values ('你的 Google 信箱', 'gm') on conflict (email) do update set role = excluded.role;
 -- 之後的 GM／測試玩家都可以在遊戲裡的「GM 管理」面板授權。
+
+-- ───────────────────────── 郵件（v1.0.1） ─────────────────────────
+-- 營運寄給玩家的信：補償、活動獎勵、營運通知。玩家只能收信（不能互寄、不能轉送道具），信件與附件都存在伺服器：
+--   * 寄信 = 在 mails 為每位收件人插一列，離線的玩家下次上線就看得到（「全體玩家」= 寄送當下已有帳號的所有玩家）。
+--   * 附件 items = [{ k, n }, …]：k 是道具代碼（和 src/loot.js／game.js 的 ITEMS 一樣），另外 'gold' = 金幣、'dia' = 鑽石。
+--   * 領取（mail_claim）在同一個交易裡鎖住存檔與信件：已領過的不能再領；背包放不下就整封不領（不會進暫存箱、不會折成金幣），
+--     玩家整理出空位再領即可，所以附件不會因為背包滿而消失。
+--   * 刪除只是隱藏（deleted_at），而且附件還沒領的信不能刪；發送紀錄（mail_batches）與營運紀錄（audit_log）永久保留。
+--   * 資料重置（_season_reset）會清掉所有郵件（先備份），發送紀錄保留。
+create table if not exists public.mail_batches (
+    id          bigint generated always as identity primary key,
+    sender_id   uuid,                       -- 寄件的 GM（null = 後台工具）
+    sender      text not null,              -- 顯示給玩家的寄件人
+    target      text not null check (target in ('one', 'all')),
+    target_user uuid,                       -- target = 'one' 時的收件人
+    target_name text,                       -- 寄送當下的收件人名稱（顯示用）
+    title       text not null,
+    body        text not null default '',
+    items       jsonb not null default '[]'::jsonb,
+    recipients  integer not null default 0,
+    created_at  timestamptz not null default now()
+);
+create table if not exists public.mails (
+    id         bigint generated always as identity primary key,
+    batch_id   bigint references public.mail_batches (id) on delete set null,
+    user_id    uuid not null references auth.users (id) on delete cascade,
+    to_name    text,                        -- 寄送當下的收件人名稱
+    sender     text not null,
+    title      text not null,
+    body       text not null default '',
+    items      jsonb not null default '[]'::jsonb,
+    created_at timestamptz not null default now(),
+    read_at    timestamptz,
+    claimed_at timestamptz,
+    deleted_at timestamptz
+);
+create index if not exists mails_user on public.mails (user_id, created_at desc) where deleted_at is null;
+create index if not exists mails_batch on public.mails (batch_id);
+alter table public.mail_batches enable row level security;
+alter table public.mails enable row level security;
+revoke all on public.mail_batches, public.mails from anon, authenticated;
+
+-- 附件整理與檢查：回傳整理過的 [{ k, n }, …]（同一種合併）；不合法就丟出例外。p_cfg = game_config.loot
+-- 可以寄的：金幣（1～100,000,000）、鑽石（1～1,000,000）、掉落表裡的道具與裝備、有金幣價值的道具（金幣袋、更名卷軸、補給箱…）。
+-- 不能寄：已移除的道具、還沒開放品質的裝備（金裝）。可堆疊的一次最多 9,999 個，不可堆疊的（裝備、補給箱）一次最多 20 件；最多 10 種附件。
+create or replace function public._mail_items(p_items jsonb, p_cfg jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare
+    out jsonb := '[]'::jsonb;
+    e   jsonb;
+    k   text;
+    n   numeric;
+    i   integer;
+    hit integer;
+begin
+    if p_items is null or jsonb_typeof(p_items) = 'null' then return out; end if;
+    if jsonb_typeof(p_items) <> 'array' then raise exception 'bad items' using errcode = '22023'; end if;
+    for e in select t.x from jsonb_array_elements(p_items) with ordinality t(x, i) order by t.i loop
+        if jsonb_typeof(e) <> 'object' or jsonb_typeof(e -> 'k') <> 'string' or jsonb_typeof(e -> 'n') <> 'number' then raise exception 'bad item' using errcode = '22023'; end if;
+        k := e ->> 'k'; n := (e ->> 'n')::numeric;
+        if n <> floor(n) or n < 1 then raise exception 'bad count: %', k using errcode = '22023'; end if;
+        if k = 'gold' then
+            if n > 100000000 then raise exception 'too much gold' using errcode = '22023'; end if;
+        elsif k = 'dia' then
+            if n > 1000000 then raise exception 'too many diamonds' using errcode = '22023'; end if;
+        else
+            if k = 'potion' or not ((p_cfg -> 'items') ? k or (p_cfg -> 'val') ? k or (p_cfg -> 'stack') ? k) then raise exception 'unknown item: %', k using errcode = '22023'; end if;
+            if coalesce((p_cfg -> 'items' -> k ->> 'q')::integer, 0) > coalesce((p_cfg ->> 'qmax')::integer, 5) and (p_cfg -> 'items' -> k ->> 'sell') is not null then
+                raise exception 'quality locked: %', k using errcode = '22023';
+            end if;
+            if n > (case when (p_cfg -> 'stack') ? k then 9999 else 20 end) then raise exception 'too many: %', k using errcode = '22023'; end if;
+        end if;
+        hit := null;
+        for i in 0 .. jsonb_array_length(out) - 1 loop if out -> i ->> 'k' = k then hit := i; end if; end loop;
+        if hit is null then out := out || jsonb_build_array(jsonb_build_object('k', k, 'n', n));
+        else out := jsonb_set(out, array[hit::text, 'n'], to_jsonb((out -> hit ->> 'n')::numeric + n)); end if;
+    end loop;
+    if jsonb_array_length(out) > 10 then raise exception 'too many attachments' using errcode = '22023'; end if;
+    return out;
+end $$;
+
+-- 把附件放進存檔 p_d。回傳 { ok, d } 或 { ok: false, need: 還要再空出幾格背包 }。背包放不下時不放任何東西（暫存箱、折金幣都不用）。
+create or replace function public._mail_give(p_d jsonb, p_items jsonb, p_cfg jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare
+    d    jsonb := p_d;
+    c    jsonb := p_cfg || jsonb_build_object('box', 100000); -- 試放：放不下的都進暫存箱，算出還差幾格
+    box0 integer := case when jsonb_typeof(p_d -> 'box') = 'array' then jsonb_array_length(p_d -> 'box') else 0 end;
+    e    jsonb;
+    res  jsonb;
+    need integer;
+begin
+    for e in select t.x from jsonb_array_elements(p_items) with ordinality t(x, i) order by t.i loop
+        if e ->> 'k' in ('gold', 'dia') then
+            d := jsonb_set(d, array[e ->> 'k'], to_jsonb(coalesce(case when jsonb_typeof(d -> (e ->> 'k')) = 'number' then (d ->> (e ->> 'k'))::numeric end, 0) + (e ->> 'n')::numeric));
+        else
+            res := public._bag_add(d, e ->> 'k', (e ->> 'n')::integer, c);
+            d := res -> 'd';
+        end if;
+    end loop;
+    need := case when jsonb_typeof(d -> 'box') = 'array' then jsonb_array_length(d -> 'box') else 0 end - box0;
+    if need > 0 then return jsonb_build_object('ok', false, 'need', need); end if;
+    if exists (select 1 from jsonb_array_elements(p_items) t(x) where t.x ->> 'k' not in ('gold', 'dia')) then d := d || jsonb_build_object('bagNew', true); end if;
+    return jsonb_build_object('ok', true, 'd', d);
+end $$;
+
+-- 信件給用戶端的樣子
+create or replace function public._mail_row(m public.mails) returns jsonb
+language sql immutable set search_path = '' as $$
+    select jsonb_build_object('id', m.id, 'sender', m.sender, 'to', m.to_name, 'title', m.title, 'body', m.body, 'items', m.items,
+        'at', m.created_at, 'read', m.read_at is not null, 'claimed', m.claimed_at is not null, 'claimed_at', m.claimed_at)
+$$;
+
+-- 紅點用：未讀幾封、附件沒領的有幾封
+create or replace function public.mail_count() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select jsonb_build_object('unread', count(*) filter (where read_at is null), 'unclaimed', count(*) filter (where claimed_at is null and jsonb_array_length(items) > 0))
+    from public.mails where user_id = auth.uid() and deleted_at is null
+$$;
+
+-- 信箱：最新的 100 封（沒刪除的）
+create or replace function public.mail_list() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce(jsonb_agg(public._mail_row(m) order by m.created_at desc, m.id desc), '[]'::jsonb) from (
+        select * from public.mails where user_id = auth.uid() and deleted_at is null order by created_at desc, id desc limit 100) m
+$$;
+
+create or replace function public.mail_read(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+    if auth.uid() is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    update public.mails set read_at = now() where id = p_id and user_id = auth.uid() and read_at is null and deleted_at is null;
+    return jsonb_build_object('ok', true);
+end $$;
+
+-- 領取附件。p_ids = 要領的信（「全部領取」就傳所有信的編號），p_rev = 用戶端目前的存檔版本。
+-- 依寄送時間由舊到新一封一封放；某一封放不下就跳過（整封不領），繼續試下一封。
+-- 回傳 { ok: true, got: [領到的信], need: 放不下的那幾封還差幾格（0 = 全部領完）, rev, data }
+--   或 { ok: false, reason: banned | stale | nosave | none | room, need }
+create or replace function public.mail_claim(p_ids bigint[], p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid  uuid := auth.uid();
+    c    jsonb := public._cfg();
+    d    jsonb;
+    rv   integer;
+    m    public.mails;
+    res  jsonb;
+    got  jsonb := '[]'::jsonb;
+    need integer := 0;
+    tried integer := 0;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update; -- 先鎖存檔、再鎖信（順序固定，不會互卡）
+    if not found then return jsonb_build_object('ok', false, 'reason', 'nosave'); end if;
+    if rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    for m in select * from public.mails where user_id = uid and id = any(coalesce(p_ids, '{}')) and deleted_at is null and claimed_at is null
+             and jsonb_array_length(items) > 0 order by created_at, id for update loop
+        tried := tried + 1;
+        res := public._mail_give(d, m.items, c);
+        if (res ->> 'ok')::boolean then
+            d := res -> 'd';
+            update public.mails set claimed_at = now(), read_at = coalesce(read_at, now()) where id = m.id;
+            got := got || jsonb_build_array(jsonb_build_object('id', m.id, 'items', m.items));
+        else
+            need := greatest(need, (res ->> 'need')::integer);
+        end if;
+    end loop;
+    if tried = 0 then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
+    if jsonb_array_length(got) = 0 then return jsonb_build_object('ok', false, 'reason', 'room', 'need', need); end if;
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'mail_claim', uid, jsonb_build_object('rev', rv + 1, 'mails', got));
+    return jsonb_build_object('ok', true, 'got', got, 'need', need, 'rev', rv + 1, 'data', d);
+end $$;
+
+-- 刪除（隱藏）信件。附件還沒領的不會被刪。回傳 { ok, n: 刪了幾封, kept: 因為附件沒領而保留的封數 }
+create or replace function public.mail_delete(p_ids bigint[]) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n integer; k integer;
+begin
+    if auth.uid() is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    update public.mails set deleted_at = now(), read_at = coalesce(read_at, now())
+        where user_id = auth.uid() and id = any(coalesce(p_ids, '{}')) and deleted_at is null and (claimed_at is not null or jsonb_array_length(items) = 0);
+    get diagnostics n = row_count;
+    select count(*) into k from public.mails where user_id = auth.uid() and id = any(coalesce(p_ids, '{}')) and deleted_at is null;
+    return jsonb_build_object('ok', true, 'n', n, 'kept', k);
+end $$;
+
+-- ── GM：寄信
+-- 收件範圍：'one' = 指定一位玩家（p_user），'all' = 目前所有帳號。回傳 { n: 收件人數, name }（寄信前的確認畫面用）
+create or replace function public.gm_mail_scope(p_target text, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare r record;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    if p_target = 'all' then return jsonb_build_object('n', (select count(*) from public.profiles)); end if;
+    if p_target <> 'one' then raise exception 'bad target' using errcode = '22023'; end if;
+    select p.id, coalesce(p.name, s.data ->> 'name') as name, u.email::text as email into r
+        from public.profiles p join auth.users u on u.id = p.id left join public.saves s on s.user_id = p.id where p.id = p_user;
+    if not found then raise exception 'no such player' using errcode = '22023'; end if;
+    return jsonb_build_object('n', 1, 'name', r.name, 'email', r.email);
+end $$;
+
+-- 寄信。回傳 { ok, batch, n }
+create or replace function public.gm_mail_send(p_target text, p_user uuid, p_sender text, p_title text, p_body text, p_items jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid   uuid := auth.uid();
+    its   jsonb;
+    snd   text := btrim(coalesce(p_sender, ''));
+    ttl   text := btrim(coalesce(p_title, ''));
+    bdy   text := btrim(coalesce(p_body, ''));
+    tname text;
+    b     bigint;
+    n     integer;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    if p_target not in ('one', 'all') then raise exception 'bad target' using errcode = '22023'; end if;
+    if snd = '' then snd := '奧蘭德營運團隊'; end if;
+    if char_length(snd) > 20 then raise exception 'sender too long' using errcode = '22023'; end if;
+    if char_length(ttl) not between 1 and 40 then raise exception 'bad title' using errcode = '22023'; end if;
+    if char_length(bdy) > 1000 then raise exception 'body too long' using errcode = '22023'; end if;
+    its := public._mail_items(p_items, public._cfg());
+    if p_target = 'one' then
+        select coalesce(p.name, s.data ->> 'name') into tname from public.profiles p left join public.saves s on s.user_id = p.id where p.id = p_user;
+        if not found then raise exception 'no such player' using errcode = '22023'; end if;
+    end if;
+    insert into public.mail_batches (sender_id, sender, target, target_user, target_name, title, body, items)
+        values (uid, snd, p_target, case when p_target = 'one' then p_user end, tname, ttl, bdy, its) returning id into b;
+    insert into public.mails (batch_id, user_id, to_name, sender, title, body, items)
+        select b, p.id, coalesce(p.name, s.data ->> 'name'), snd, ttl, bdy, its
+        from public.profiles p left join public.saves s on s.user_id = p.id
+        where p_target = 'all' or p.id = p_user;
+    get diagnostics n = row_count;
+    update public.mail_batches set recipients = n where id = b;
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'mail_send', case when p_target = 'one' then p_user end,
+        jsonb_build_object('batch', b, 'target', p_target, 'n', n, 'title', ttl, 'items', its));
+    return jsonb_build_object('ok', true, 'batch', b, 'n', n);
+end $$;
+
+-- 發送紀錄（新的在前）：每批的收件人數、已讀、已領取
+create or replace function public.gm_mail_log(p_limit integer default 30, p_offset integer default 0) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    return (select coalesce(jsonb_agg(x order by (x ->> 'id')::bigint desc), '[]'::jsonb) from (
+        select jsonb_build_object('id', b.id, 'at', b.created_at, 'sender', b.sender, 'target', b.target, 'target_name', b.target_name,
+            'title', b.title, 'body', b.body, 'items', b.items, 'n', b.recipients,
+            'gm', coalesce((select coalesce(p.name, u.email::text) from public.profiles p join auth.users u on u.id = p.id where p.id = b.sender_id), '後台工具'),
+            'read', (select count(*) from public.mails m where m.batch_id = b.id and m.read_at is not null),
+            'claimed', (select count(*) from public.mails m where m.batch_id = b.id and m.claimed_at is not null)) as x
+        from public.mail_batches b order by b.id desc limit least(greatest(p_limit, 1), 100) offset greatest(p_offset, 0)) q);
+end $$;
+
+revoke execute on function public._mail_items(jsonb, jsonb), public._mail_give(jsonb, jsonb, jsonb), public._mail_row(public.mails),
+    public.mail_count(), public.mail_list(), public.mail_read(bigint), public.mail_claim(bigint[], integer), public.mail_delete(bigint[]),
+    public.gm_mail_scope(text, uuid), public.gm_mail_send(text, uuid, text, text, text, jsonb), public.gm_mail_log(integer, integer) from public, anon, authenticated;
+grant execute on function public.mail_count(), public.mail_list(), public.mail_read(bigint), public.mail_claim(bigint[], integer), public.mail_delete(bigint[]),
+    public.gm_mail_scope(text, uuid), public.gm_mail_send(text, uuid, text, text, text, jsonb), public.gm_mail_log(integer, integer) to authenticated;
