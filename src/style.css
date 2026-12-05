@@ -361,3 +361,85 @@ button { touch-action: manipulation; }
 #infoBody .lgTip { font-size: 13px; margin: 6px 0 2px; } #infoBody .lgRules { font-size: 12px; margin: 0 0 10px; }
 #infoBody > .field { width: 100%; box-sizing: border-box; margin-top: 8px; }
 .sitem > .ico { flex: none; }
+
+/* ---------- 職業技能樹／出征配置（#job；素材包/UI：dragon-frame、hotbar-slot） ---------- */
+.jobbox { width: min(97vw, 860px); padding: 30px 18px 0; gap: 9px; position: relative; overflow-x: hidden; }
+.jobbox h2 { font-size: 24px; margin-top: 2px; }
+.jdragon { position: absolute; left: 50%; top: -2px; width: min(100%, 536px); transform: translateX(-50%); image-rendering: pixelated; pointer-events: none; opacity: .95; }
+#jobBody { width: 100%; display: flex; flex-direction: column; gap: 9px; text-align: left; }
+.jtabs { display: flex; gap: 6px; }
+.jtab { flex: 1; font: inherit; font-size: 17px; font-weight: bold; color: var(--c); cursor: pointer; padding: 5px 4px; background: #0c0b10; border: 2px solid #ffffff22; border-radius: 4px; opacity: .65; line-height: 1.25; }
+.jtab small { display: block; font-size: 11.5px; font-weight: normal; color: #a99f88; }
+.jtab.on { opacity: 1; border-color: var(--c); background: #ffffff10; box-shadow: 0 0 10px -2px var(--c); }
+.jsum { display: flex; align-items: center; gap: 12px; padding: 7px 10px; background: #ffffff08; border: 1px solid var(--gold2); border-radius: 4px; }
+.jlv b { font-size: 21px; white-space: nowrap; } .jlv small { margin-left: 4px; color: #a99f88; font-size: 12px; }
+.jxp { flex: 1; min-width: 0; } .jxp small { display: block; margin-top: 3px; font-size: 11.5px; color: #a99f88; }
+.jbar { display: block; height: 9px; border: 1px solid var(--gold2); border-radius: 5px; background: #000a; overflow: hidden; }
+.jbar i { display: block; height: 100%; background: linear-gradient(#ffe9a8, #d9b45a 55%, #a8782a); box-shadow: 0 0 6px #ffd766; }
+.jsp { text-align: center; padding: 0 6px; line-height: 1.15; } .jsp b { display: block; font-size: 24px; color: #8a8169; } .jsp small { font-size: 11px; color: #a99f88; white-space: nowrap; }
+.jsp.has b { color: #ffd766; text-shadow: 0 0 10px #ffb45a; animation: jglow 1.4s infinite; }
+@keyframes jglow { 50% { text-shadow: 0 0 16px #ffd766, 0 0 4px #fff; } }
+.jadv { font-size: 12px; color: #8a8169; text-align: center; } .jadv.ok { color: #ffd766; text-shadow: 0 0 8px #c2410c; font-weight: bold; }
+.jl-t { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .jl-t b { color: var(--gold); letter-spacing: 3px; font-size: 14px; } .jl-t small { font-size: 11.5px; color: #a99f88; }
+.jload, .jpas { padding: 7px 10px 8px; background: #d9b45a0e; border: 1px solid #d9b45a44; border-radius: 4px; }
+.jl-s { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+.jslot { position: relative; width: 62px; padding: 0 0 2px; border: 0; background: none; font: inherit; color: var(--c, #6a6252); cursor: default; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.jslot span { width: 46px; height: 47px; background: url(../assets/ui/slot.png) center / 100% 100% no-repeat; image-rendering: pixelated; display: flex; align-items: center; justify-content: center; font-size: 21px; font-weight: bold; text-shadow: 0 0 7px currentColor; }
+.jslot u { text-decoration: none; font-size: 10.5px; color: #cfc4a8; white-space: nowrap; max-width: 66px; overflow: hidden; text-overflow: ellipsis; }
+button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1.35); }
+.jslot.empty span { font-size: 16px; color: #5a5242; text-shadow: none; } .jslot.empty u { color: #6a6252; }
+.jslot.base::after { content: "基礎"; position: absolute; left: 4px; top: -3px; font-size: 9px; padding: 0 3px; border-radius: 3px; background: #14110d; border: 1px solid var(--gold2); color: var(--gold); }
+/* 樹 */
+.jtree { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.jcol { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 8px 2px 7px; background: linear-gradient(#ffffff0a, #ffffff03); border: 1px solid #ffffff16; border-radius: 4px; min-width: 0; }
+.jcol::before { content: ""; position: absolute; left: 50%; top: 30px; bottom: 44px; width: 2px; margin-left: -1px; background: linear-gradient(#d9b45a88, #d9b45a22); }
+.jpair { position: relative; display: flex; justify-content: center; gap: 4px; width: 100%; }
+.jpair::before { content: ""; position: absolute; left: 25%; right: 25%; top: 21px; height: 2px; background: #d9b45a55; }
+.jn { position: relative; z-index: 1; width: 58px; max-width: 100%; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--c); display: flex; flex-direction: column; align-items: center; gap: 2px; -webkit-tap-highlight-color: transparent; }
+.jn span { width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--gold2); background: radial-gradient(circle at 35% 30%, #3a3324, #110f0b); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; text-shadow: 0 0 6px currentColor; transition: transform .1s, box-shadow .1s; }
+.jn.k-sk span { width: 50px; height: 50px; font-size: 25px; border-radius: 9px; border-color: var(--gold); box-shadow: inset 0 0 0 1px #000, 0 0 8px -2px var(--c); }
+.jn.k-x span { border-radius: 8px; transform: rotate(45deg); width: 36px; height: 36px; margin: 5px 0; font-size: 0; }
+.jn.k-x span::after { content: "奧"; transform: rotate(-45deg); font-size: 18px; }
+.jn.k-p span { border-radius: 8px; }
+.jn i { position: absolute; top: 30px; left: 50%; margin-left: 6px; font-style: normal; font-size: 10px; line-height: 13px; padding: 0 3px; border-radius: 6px; background: #000d; color: #cfc4a8; border: 1px solid #ffffff22; white-space: nowrap; }
+.jn.k-sk i { top: 36px; border: 0; background: none; font-size: 13px; }
+.jn u { text-decoration: none; font-size: 10.5px; line-height: 1.2; color: #cfc4a8; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jn:hover span { filter: brightness(1.3); }
+.jn.st-lock span { filter: grayscale(1) brightness(.55); border-color: #4a4334; } .jn.st-lock u { color: #6a6252; }
+.jn.st-ex span { filter: grayscale(1) brightness(.4); border-color: #5a2a22; } .jn.st-ex u { color: #6a4a42; text-decoration: line-through; }
+.jn.st-can span { border-color: #ffe9a8; animation: jcan 1.5s infinite; }
+@keyframes jcan { 0%, 100% { box-shadow: 0 0 3px #d9b45a; } 50% { box-shadow: 0 0 12px #ffd766, 0 0 3px #fff; } }
+.jn.st-on span { border-color: var(--gold); }
+.jn.st-max span { border-color: #ffe9a8; background: radial-gradient(circle at 35% 30%, #6a5220, #2a1f0a); box-shadow: 0 0 9px -1px var(--c); } .jn.st-max i { color: #14110d; background: var(--gold); border-color: #ffe9a8; font-weight: bold; }
+.jn.st-on i, .jn.st-can i { color: #ffd766; }
+.jn.sel span { outline: 2px solid #fff; outline-offset: 2px; }
+.jn.carry::after { content: "出征"; position: absolute; left: 50%; margin-left: -29px; top: -5px; font-size: 9px; line-height: 13px; padding: 0 3px; border-radius: 3px; background: #7a2414; border: 1px solid #ffb45a; color: #ffe9a8; }
+.jn.pop span { animation: jpop .3s; } @keyframes jpop { from { transform: scale(1.45); filter: brightness(2.4); } }
+.jn.k-x.pop span { animation: jpopx .3s; } @keyframes jpopx { from { transform: rotate(45deg) scale(1.45); filter: brightness(2.4); } }
+.jp-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 5px; }
+.jtier { padding: 4px 2px 5px; border: 1px dashed #ffffff22; border-radius: 4px; text-align: center; min-width: 0; }
+.jtier > small { display: block; font-size: 10.5px; color: #a99f88; margin-bottom: 5px; } .jtier.lock > small { color: #6a6252; }
+.jtier > div { display: flex; justify-content: center; gap: 12px; } .jtier.pick > div { gap: 4px; } .jtier.pick > div::before { content: "或"; order: 1; align-self: center; font-size: 11px; color: #8a8169; margin-top: -14px; } .jtier.pick .jn:last-child { order: 2; }
+/* 說明列（黏在視窗底部） */
+.jfoot { position: sticky; bottom: 0; z-index: 3; width: calc(100% + 36px); margin: 0 -18px; padding: 8px 18px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; background: linear-gradient(#1b1712f2, #0e0c0a 30%); border-top: 1px solid var(--gold2); box-shadow: 0 -8px 14px #000a; }
+#jobTip { width: 100%; text-align: left; font-size: 13px; line-height: 1.55; color: #cfc4a8; min-height: 74px; }
+.jt-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .jt-h b { font-size: 16px; } .jt-h small { flex: 1; font-size: 11.5px; color: #a99f88; }
+.jt-d i { font-style: normal; font-size: 11px; color: #14110d; background: #a99f88; border-radius: 3px; padding: 0 4px; margin-right: 6px; } .jt-n { color: #8fe08a; } .jt-n i { background: #8fe08a; }
+.jt-x { color: #ffb45a; font-size: 12px; } .jt-w { color: #ff7a6a; font-size: 12.5px; }
+.jt-b { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; align-items: center; } .jt-b .btn { min-width: 0; flex: 1; padding: 6px 10px; font-size: 15px; letter-spacing: 1px; } .jt-max { color: var(--gold); font-weight: bold; }
+.jfoot .jreset { min-width: 0; padding: 2px 9px; font-size: 12px; align-self: center; }
+#btnJobClose { min-width: 140px; padding: 5px 20px; }
+/* 城鎮面板裡的 JOB 資訊 */
+#infoBody .jobline { flex-basis: 100%; display: flex; align-items: center; gap: 8px; } #infoBody .jobline b { color: var(--gold); white-space: nowrap; font-size: 13.5px; } #infoBody .jobline .jbar { flex: 1; }
+#infoBody .jobline em { font-style: normal; font-size: 12px; color: #ffb45a; white-space: nowrap; } #infoBody .cls .jobline .btn { width: auto; padding: 3px 12px; font-size: 13px; }
+#infoBody .jbrief { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px; text-align: left; background: #d9b45a0e; border: 1px solid #d9b45a55; border-radius: 4px; }
+#infoBody .jbrief .txt { flex: 1; min-width: 150px; line-height: 1.4; } #infoBody .jbrief .txt small { display: block; font-size: 11.5px; color: #a99f88; } #infoBody .jbrief .chips { display: flex; gap: 4px; }
+#infoBody .jbrief .btn { min-width: 0; padding: 4px 12px; font-size: 14px; }
+.stats .jobrow b { color: #c79bff; }
+@media (max-width: 700px) {
+  .jobbox { padding: 26px 8px 0; } .jfoot { width: calc(100% + 16px); margin: 0 -8px; padding: 7px 10px 10px; }
+  .jtree { grid-template-columns: repeat(3, 1fr); } .jp-g { grid-template-columns: 1fr 1fr; } .jtier.pick { grid-column: 1 / -1; }
+  .jsum { gap: 8px; padding: 6px 8px; } .jlv b { font-size: 18px; } #jobTip { font-size: 12.5px; min-height: 66px; }
+  .jl-s { gap: 3px; } .jslot { width: 56px; } .jslot u { max-width: 58px; }
+}
+@media (max-height: 520px) { .jobbox h2 { display: none; } .jadv { display: none; } #jobTip { min-height: 0; } .jfoot { flex-direction: row; align-items: flex-end; } #btnJobClose { min-width: 0; } }

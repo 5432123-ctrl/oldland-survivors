@@ -27,7 +27,7 @@ window.addEventListener('resize', resize); resize()
 const SAVE_KEY = 'oldland-survivors-v1'
 // 訪客的存檔放在 SAVE_KEY；登入帳號後 save 換成帳號的存檔（本機快取在 ACCT_KEY(uid)，正本在雲端，見檔案後段的 account 區段）。
 // save 這個物件本身不會換，切換時是把內容整個換掉，所以其他程式碼照舊直接讀寫 save、改完呼叫 persist()。
-const saveDef = () => ({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, uid: 0, gift: {}, bagNew: false, hatShow: true })
+const saveDef = () => ({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, uid: 0, gift: {}, bagNew: false, hatShow: true, job: {} })
 const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
 const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
 const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
@@ -204,6 +204,8 @@ const WEAPONS = {
     giant: { cls: 'knight', name: '超巨斬', g: '巨', c: '#ffd766', desc: ['巨劍劈出一道直線斬擊，貫穿路徑上所有敵人', '傷害 +15', '斬擊更長更寬', '冷卻 -20%', '傷害 +25', '裂地：沿線接連引爆三次地裂，對精英與王傷害 +50%'] },
     kice: { cls: 'knight', name: '冰凍斬', g: '冰', c: '#a8e4ff', desc: ['揮出寒冰劍氣，傷害並緩速前方敵人', '傷害 +6', '範圍 +25%', '命中的敵人凍結 0.8 秒', '傷害 +9，冷卻 -20%', '冰封雙斬：同時斬向背後，凍結 1.5 秒，凍結中的敵人受到的傷害 +25%'] },
     gold: { cls: 'knight', name: '金身強化', g: '金', c: '#ffe27a', desc: ['每 20 秒化為金身 8 秒，傷害 +30%', '金身傷害加成提高到 +40%', '金身持續 10 秒', '傷害加成 +50%，金身期間移動速度 +15%', '冷卻 -20%', '戰神降臨：傷害加成 +65%，啟動時金光震退敵人，金身期間每次擊殺回復 0.5 生命'] },
+    // job: true = 隨職業技能樹一起推出的技能；技能樹系統還沒對該玩家開放時（見 jobOn）不會出現在升級選項裡
+    judge: { cls: 'knight', job: true, name: '聖光審判', g: '聖', c: '#fff0a8', desc: ['召喚聖光轟擊視野內生命最高的敵人，造成範圍傷害', '傷害 +12', '聖光 +1（落在隨機敵人身上）', '範圍 +25%', '傷害 +16，冷卻 -15%', '神罰：聖光命中的敵人暈眩 1 秒，1 秒後原地再落下一道 50% 傷害的餘暉'] },
     guard: { cls: 'knight', name: '保護罩', g: '盾', c: '#8fd0ff', desc: ['每 12 秒展開保護罩 5 秒，受到的傷害 -30%', '減傷提高到 40%', '保護罩持續 7 秒', '減傷提高到 50%', '冷卻 -25%', '聖盾反震：減傷 60%，保護罩結束時爆出衝擊波並回復 8% 生命'] }
 }
 const PASSIVES = {
@@ -460,6 +462,144 @@ const dfUnlocked = (i, df) => dgUnlocked(i) && (df <= 0 || dgRec(DUNGEONS[i].id,
 // 玩家通關過的最高難度（0 = 還沒通關，1 普通，2 困難，3 地獄）：顯示在勇者榜上
 const topDf = () => { let t = 0; GOBLIN_DIFFS.forEach((_, j) => { if (dgRec('goblin', j).clear > 0) t = j + 1 }); return t }
 
+// ───────────────────────── job system（JOB 等級・技能樹・出征技能配置） ─────────────────────────
+// 每個職業各自有 JOB 等級、經驗與技能點（save.job[職業]），討伐副本取得 JOB 經驗（jobGain），升級拿技能點，到技能樹（openJob）配點。
+// 一轉職業統一「六招主動技能」（JT[職業].skills；不含基礎攻擊 CLASSES[*].start 與能量必殺技）。前三招一開始就會，後三招要 JOB 等級＋1 點技能點學習。
+// 每招的分支：學習 → 精通（5 級）→ 分歧 A／B（各 3 級，只能擇一）→ 奧義（3 點；需要精通滿級＋其中一條分歧滿級）。另有職業被動三層（第三層二選一）。
+// 滿級共 55 點、整棵樹要 88 點：點不滿，同職業會因配點與攜帶的技能走出不同流派。
+// 出征配置：從學會的技能裡挑最多 LOAD_N 招帶進副本；副本內照舊是升級三選一，只是技能選項來自帶去的這幾招。
+// 效果的實作散在戰鬥程式裡，一律用 J('<節點 id>') 讀「這場戰鬥」的節點等級（G.jn，出征時由 jobBuild 定下來）。
+// 二轉（尚未開放）：CLASSES[二轉].base = 一轉職業，JT[二轉] 只寫新增的技能與節點。jobLine() 會沿著 base 往回找，
+//   jobBuild() 把整條轉職路線的節點等級疊在一起、技能池也含一轉攜帶的技能——也就是二轉直接繼承一轉的培養成果；
+//   不同職業體系／不同二轉分支各自讀自己的 save.job[職業]，互不相通。一轉 JOB 滿 50 級即取得二轉資格（jobAdv）。
+// 公開前只有測試玩家看得到（jobOn）；使用者確認後把 JOB_PUBLIC 改成 true，並把 news.js「待公開」的公告放回去。
+const JOB_PUBLIC = false
+const jobOn = () => JOB_PUBLIC || isTester()
+const JOB_MAX = 50, LOAD_N = 4
+const JOB_SK_LV = [1, 1, 1, 3, 6, 10] // 六招技能各自的學習等級（前三招是起始技能）
+const JOB_DF = [1, 1.3, 1.6] // 難度的 JOB 經驗倍率（普通／困難／地獄）
+const jobNeed = (l) => Math.floor(50 + 25 * (l - 1) + 0.6 * (l - 1) ** 2) // 升到下一級需要的 JOB 經驗（1→50 共約 5.5 萬，普通難度通關一場約 750）
+const jobSpAt = (lv) => lv + Math.floor(lv / 10) // 累計技能點：每級 1 點（1 級就有 1 點），每 10 級多 1 點
+// br[技能] = { m: 精通說明, a / b: [圖示字, 名稱, 說明], x: [奧義名稱, 說明] }；說明裡的 {數字} 會乘上節點等級
+// pas = [id, 圖示字, 名稱, 最高等級, 每級點數, 層（0／1／2）, 說明, 互斥的節點]
+const JT = {
+    knight: {
+        skills: ['flame', 'kice', 'guard', 'giant', 'gold', 'judge'],
+        br: {
+            flame: { m: '烈火斬傷害 +{6}%', a: ['焚', '焚身', '燃燒傷害 +{25}%；燃燒中的敵人受到你的所有傷害 +{3}%'], b: ['爆', '爆炎', '烈火斬冷卻 -{7}%、範圍 +{8}%'], x: ['煉獄劍', '施放烈火斬後 3 秒內，聖堂之劍的每一斬都會點燃敵人'] },
+            kice: { m: '冰凍斬傷害 +{6}%', a: ['寒', '極寒', '冰凍斬額外凍結敵人 {0.3} 秒'], b: ['碎', '碎冰', '你對緩速或凍結中的敵人造成的所有傷害 +{4}%'], x: ['冰爆', '被凍結的敵人死亡時碎裂，對周圍敵人造成範圍傷害'] },
+            guard: { m: '保護罩冷卻 -{4}%', a: ['棘', '荊棘護盾', '保護罩期間受到攻擊時反震周圍敵人，造成 {8} ＋角色等級的傷害'], b: ['癒', '癒合護盾', '保護罩期間每秒回復 {0.5} 生命'], x: ['不屈', '每場戰鬥一次：受到致命傷害時保住性命，回復 30% 生命並立刻展開保護罩（這場戰鬥要已取得保護罩）'] },
+            giant: { m: '超巨斬傷害 +{6}%', a: ['決', '處決', '超巨斬對精英與王的傷害 +{15}%'], b: ['掃', '橫掃千軍', '斬擊寬度 +{15}%；一次命中 5 個以上敵人時，冷卻縮短 {10}%'], x: ['回天二連', '超巨斬之後朝反方向追加一斬，造成 60% 傷害'] },
+            gold: { m: '金身持續時間 +{0.6} 秒', a: ['狂', '狂戰', '金身期間所有技能冷卻 -{6}%'], b: ['壁', '黃金壁壘', '金身期間受到的傷害 -{8}%'], x: ['鬥神', '金身期間鬥氣累積速度加倍，更快施放迴旋斬'] },
+            judge: { m: '聖光審判傷害 +{6}%', a: ['裁', '制裁', '聖光對生命高於 50% 的敵人傷害 +{12}%'], b: ['恩', '聖恩', '聖光每命中一個敵人回復 {0.5} 生命（每道聖光最多回復 {3}）'], x: ['連審', '聖光擊殺敵人時，這次的冷卻立即縮短 50%'] }
+        },
+        pas: [
+            ['kp_vit', '體', '鋼鐵體魄', 5, 1, 0, '最大生命 +{4}%'], ['kp_fury', '怒', '戰意', 5, 1, 0, '鬥氣累積速度 +{6}%'],
+            ['kp_sword', '劍', '劍術精通', 3, 1, 1, '聖堂之劍傷害 +{8}%'], ['kp_roll', '滾', '戰鬥翻滾', 3, 1, 1, '翻滾冷卻 -{8}%'],
+            ['kp_storm', '嵐', '劍刃風暴', 1, 3, 2, '迴旋斬持續時間 +2 秒，吸怪範圍 +20%', 'kp_blood'], ['kp_blood', '血', '浴血', 1, 3, 2, '迴旋斬期間擊殺回復的生命加倍，碰觸傷害減免提高到 80%', 'kp_storm']
+        ]
+    },
+    mage: {
+        skills: ['chain', 'ice', 'meteor', 'poison', 'laser', 'hole'],
+        br: {
+            chain: { m: '連鎖閃電傷害 +{6}%', a: ['躍', '超導', '閃電跳躍次數 +{1}'], b: ['束', '集束', '閃電對第一個目標的傷害 +{20}%'], x: ['雷殛', '閃電的最後一個目標引來一道落雷，造成範圍傷害'] },
+            ice: { m: '冰晶地刺傷害 +{6}%', a: ['牢', '冰牢', '冰刺額外凍結敵人 {0.25} 秒'], b: ['河', '冰河', '冰刺 +{1} 根，命中範圍 +{8}%'], x: ['十字冰棘', '冰刺同時向左右兩側竄出'] },
+            meteor: { m: '烈焰爆破傷害 +{6}%', a: ['連', '連環引爆', '烈焰爆破冷卻 -{7}%'], b: ['巨', '巨焰', '爆破範圍 +{10}%'], x: ['餘燼', '爆破後原地留下 3 秒火海，持續點燃敵人'] },
+            poison: { m: '劇毒瘴氣傷害 +{6}%', a: ['烈', '烈性毒素', '毒霧傷害 +{20}%'], b: ['疫', '瘟疫', '毒霧持續時間 +{15}%、範圍 +{8}%'], x: ['腐蝕', '毒霧中的敵人受到你的所有傷害 +15%'] },
+            laser: { m: '毀滅光束傷害 +{6}%', a: ['聚', '聚焦', '光束對精英與王的傷害 +{15}%'], b: ['稜', '稜鏡', '光束寬度 +{20}%、長度 +{5}%'], x: ['灼熱射線', '被光束命中的敵人燃燒 3 秒'] },
+            hole: { m: '虛空黑洞傷害 +{6}%', a: ['引', '引力', '黑洞吸力 +{30}%、範圍 +{8}%'], b: ['湮', '湮滅', '黑洞每次撕裂的傷害 +{25}%'], x: ['奇點', '黑洞消散時必定大爆炸；技能滿級後爆炸傷害加倍'] }
+        },
+        pas: [
+            ['mp_cd', '湧', '魔力湧動', 5, 1, 0, '所有技能冷卻 -{2}%'], ['mp_shield', '盾', '護盾精通', 5, 1, 0, '魔力護盾的恢復時間 -{0.8} 秒'],
+            ['mp_orb', '彈', '飛彈精通', 3, 1, 1, '奧術飛彈傷害 +{8}%'], ['mp_blink', '閃', '相位閃現', 3, 1, 1, '閃現冷卻 -{8}%，落點爆裂傷害 +{25}%'],
+            ['mp_over', '恆', '恆久過載', 1, 3, 2, '魔力過載持續時間 +3 秒', 'mp_surge'], ['mp_surge', '洪', '魔力洪流', 1, 3, 2, '魔力過載所需擊殺數 -25%，過載落雷傷害 +50%', 'mp_over']
+        ]
+    }
+}
+// 展開成節點表 NODES[職業][id]。kind：sk 學習技能／m 精通／a、b 分歧／x 奧義／p 職業被動
+// req：前置節點 [[id, 等級]]　any：其中一個達成即可　lv：需要的 JOB 等級　pts：需要先在職業被動投入的點數　ex：互斥的節點
+const JOB_P_LV = [1, 15, 30], JOB_P_PTS = [0, 5, 10]
+const NODES = {}
+for (const cls in JT) {
+    const Tr = JT[cls], N = NODES[cls] = {}
+    Tr.skills.forEach((k, i) => {
+        const Wd = WEAPONS[k], B = Tr.br[k], c = Wd.c
+        N[k] = { id: k, col: k, kind: 'sk', g: Wd.g, c, name: Wd.name, max: 1, cost: i < 3 ? 0 : 1, lv: JOB_SK_LV[i], ds: Wd.desc[0], req: [] }
+        N[k + '_m'] = { id: k + '_m', col: k, kind: 'm', g: '精', c, name: Wd.name + '精通', max: 5, cost: 1, lv: 1, ds: B.m, req: [[k, 1]] }
+        for (const s of ['a', 'b']) N[k + '_' + s] = { id: k + '_' + s, col: k, kind: s, g: B[s][0], c, name: B[s][1], max: 3, cost: 1, lv: 10, ds: B[s][2], req: [[k + '_m', 2]], ex: k + '_' + (s === 'a' ? 'b' : 'a') }
+        N[k + '_x'] = { id: k + '_x', col: k, kind: 'x', g: '奧', c, name: B.x[0], max: 1, cost: 3, lv: 25, ds: B.x[1], req: [[k + '_m', 5]], any: [[k + '_a', 3], [k + '_b', 3]] }
+    })
+    for (const [id, g, name, max, cost, tier, ds, ex] of Tr.pas) N[id] = { id, col: 'pas', kind: 'p', tier, g, c: CLASSES[cls].c, name, max, cost, lv: JOB_P_LV[tier], pts: JOB_P_PTS[tier], ds, req: [], ex }
+}
+const nodeDs = (N, r) => N.ds.replace(/\{([\d.]+)\}/g, (_, v) => fmtSt(v * r))
+// 轉職路線：[一轉, 二轉, …]（目前只有一轉）
+const jobLine = (cls) => { const a = []; for (let k = cls; k && CLASSES[k]; k = CLASSES[k].base) a.unshift(k); return a }
+// 取得（並整理）某職業的 JOB 紀錄：{ lv 等級, xp 這一級累積的經驗, n { 節點: 等級 }, load [帶去副本的技能], rs 洗點次數 }
+function jobRec(cls) {
+    if (!save.job || typeof save.job !== 'object' || Array.isArray(save.job)) save.job = {}
+    let r = save.job[cls]
+    if (!r || typeof r !== 'object') r = save.job[cls] = { lv: 1, xp: 0, n: {}, load: null, rs: 0 }
+    const Tr = JT[cls], N = NODES[cls]
+    r.lv = clamp(r.lv | 0, 1, JOB_MAX); r.xp = r.lv >= JOB_MAX ? 0 : Math.max(0, +r.xp || 0); r.rs |= 0
+    if (!r.n || typeof r.n !== 'object') r.n = {}
+    for (const id in r.n) { if (!N[id] || !(r.n[id] > 0)) delete r.n[id]; else r.n[id] = Math.min(r.n[id] | 0, N[id].max) }
+    if (jobSpent(cls, r) > jobSpAt(r.lv)) r.n = {} // 點數對不上（資料異常或節點改版）：全部退回
+    for (const k of Tr.skills.slice(0, 3)) r.n[k] = 1
+    if (!Array.isArray(r.load)) r.load = Tr.skills.filter((k) => r.n[k]).slice(0, LOAD_N)
+    r.load = r.load.filter((k, i, a) => r.n[k] && Tr.skills.includes(k) && a.indexOf(k) === i).slice(0, LOAD_N)
+    return r
+}
+function jobSpent(cls, r) { let s = 0; for (const id in r.n) s += r.n[id] * NODES[cls][id].cost; return s }
+const jobFree = (cls) => { const r = jobRec(cls); return jobSpAt(r.lv) - jobSpent(cls, r) }
+function jobPas(cls, r) { let s = 0; for (const id in r.n) if (NODES[cls][id].kind === 'p') s += r.n[id] * NODES[cls][id].cost; return s }
+const jobAdv = (cls) => jobRec(cls).lv >= JOB_MAX // 二轉資格
+// 這個節點現在不能學的原因（'' = 可以學）
+function jobWhy(cls, id) {
+    const r = jobRec(cls), N = NODES[cls], d = N[id], nm = (q) => '「' + N[q].name + '」'
+    if ((r.n[id] || 0) >= d.max) return '已學滿'
+    if (d.ex && r.n[d.ex]) return `已選擇${nm(d.ex)}（兩者只能擇一，洗點後可重選）`
+    if (r.lv < d.lv) return `需要 JOB Lv ${d.lv}`
+    for (const [q, n] of d.req) if ((r.n[q] || 0) < n) return N[q].kind === 'sk' ? `需要先學會${nm(q)}` : `需要${nm(q)}達到 ${n} 級`
+    if (d.any && !d.any.some(([q, n]) => (r.n[q] || 0) >= n)) return '需要' + d.any.map(([q]) => nm(q)).join('或') + '學滿'
+    if (d.pts && jobPas(cls, r) < d.pts) return `需要先在職業被動投入 ${d.pts} 點（目前 ${jobPas(cls, r)} 點）`
+    if (jobSpAt(r.lv) - jobSpent(cls, r) < d.cost) return `技能點不足（需要 ${d.cost} 點）`
+    return ''
+}
+function jobLearn(cls, id) {
+    if (jobWhy(cls, id)) return false
+    const r = jobRec(cls); r.n[id] = (r.n[id] || 0) + 1
+    if (NODES[cls][id].kind === 'sk' && r.load.length < LOAD_N) r.load.push(id) // 新學會的技能，有空位就直接帶上
+    persist(); return true
+}
+// 洗點：退回全部技能點。每個職業第一次免費，之後收金幣（等級越高越貴）
+const jobResetCost = (cls) => { const r = jobRec(cls); return r.rs ? 100 + r.lv * 20 : 0 }
+function jobReset(cls) {
+    const r = jobRec(cls), cost = jobResetCost(cls)
+    if (save.gold < cost || jobSpent(cls, r) <= 0) return false
+    save.gold -= cost; r.rs++; r.n = {}; const old = r.load; r.load = null; jobRec(cls)
+    r.load = old.filter((k) => r.n[k]); jobRec(cls) // 還會的技能維持原本的配置
+    persist(); return true
+}
+function jobToggleLoad(cls, k) {
+    const r = jobRec(cls), i = r.load.indexOf(k)
+    if (i >= 0) r.load.splice(i, 1); else { if (!r.n[k] || r.load.length >= LOAD_N) return false; r.load.push(k) }
+    persist(); return true
+}
+// 出征時定下這場戰鬥的節點等級與技能池（沿轉職路線疊加：二轉繼承一轉）
+function jobBuild(cls) {
+    const n = {}, pool = []
+    for (const k of jobLine(cls)) { if (!JT[k]) continue; const r = jobRec(k); for (const id in r.n) n[id] = r.n[id]; for (const s of r.load) if (!pool.includes(s)) pool.push(s) }
+    return { n, pool }
+}
+function jobAddXp(cls, v) {
+    const r = jobRec(cls), lv0 = r.lv
+    if (r.lv < JOB_MAX) { r.xp += v; while (r.lv < JOB_MAX && r.xp >= jobNeed(r.lv)) { r.xp -= jobNeed(r.lv); r.lv++ } if (r.lv >= JOB_MAX) r.xp = 0 }
+    return { lv0, lv1: r.lv, sp: jobSpAt(r.lv) - jobSpAt(lv0) }
+}
+// 這場戰鬥的節點等級（沒開放、觀戰中都是 0）與精通倍率
+const J = (id) => (G && G.jn && G.jn[id]) || 0
+const jm = (k) => 1 + 0.06 * J(k + '_m')
+
 // ───────────────────────── difficulty theme（難度主題：重新上色） ─────────────────────────
 // 怪物只換膚色（skinCanvas，逐像素）；地面／樹石不另外準備圖，直接用 canvas 合成運算把原圖疊色（color / multiply / screen 在手機瀏覽器也都支援、由 GPU 處理），
 // 最後用原圖的透明度裁回來。出征時算一次，之後畫圖成本和原本一樣；一次只留一個主題在記憶體。
@@ -618,12 +758,15 @@ const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
 function newGame(dgi = 0, dfi = 0) {
-    const cls = clsOf(save.cls), C = CLASSES[cls], gear = gearTotal(cls).st, hp = Math.round(C.hp + metaLv('hp') * 10 + (gear.hp || 0))
+    const cls = clsOf(save.cls), C = CLASSES[cls], gear = gearTotal(cls).st
+    const jb = jobOn() ? jobBuild(cls) : null, jn = jb ? jb.n : {} // 技能樹：這場戰鬥的節點等級與帶來的技能
+    const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)))
     if (!dgCan(dgi)) dgi = 0
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
-        cls, C, hat: myHat(), gear, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: cls === 'mage' ? 40 : 30, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        cls, C, hat: myHat(), gear, jn, pool: jb && jb.pool, potions: bagCount('potion'), potCd: 0, ovT: 0, ovC: 0, ovNeed: cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        dashCd: C.dashCd * (1 - 0.08 * ((cls === 'mage' ? jn.mp_blink : jn.kp_roll) || 0)), spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
@@ -632,6 +775,7 @@ function newGame(dgi = 0, dfi = 0) {
     }
     // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
     G.fx.push = function (f) { if (SPEC.on && SPEC.fx.length < 80) SPEC.fx.push(f); return Array.prototype.push.call(this, f) }
+    if (jb) G.jobLv0 = jobRec(cls).lv
     calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
     useTheme(G.df); setAtmos(G.df)
 }
@@ -728,6 +872,10 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (e.vuln > 0) dmg *= 1.5 // 破綻：受到的傷害提高
     if (p.gold > 0) dmg *= 1 + G.goldB // 金身強化
     if (G.iceBrk && e.freeze > 0) dmg *= 1.25 // 冰封雙斬：凍結中的敵人更脆
+    const jn = G.jn // 技能樹的易傷類節點
+    if (jn.flame_a && e.burn > 0) dmg *= 1 + 0.03 * jn.flame_a
+    if (jn.kice_b && (e.freeze > 0 || e.slow > 0)) dmg *= 1 + 0.04 * jn.kice_b
+    if (e.corr > 0) dmg *= 1.15 // 腐蝕（劇毒瘴氣奧義）
     const crit = G.st.crit > 0 && Math.random() < G.st.crit // 暴擊（裝備）：傷害 ×1.5
     dmg = Math.max(1, Math.round(dmg * G.st.might * rnd(0.9, 1.1) * (crit ? 1.5 : 1)))
     e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg
@@ -741,9 +889,13 @@ function killEnemy(e) {
     G.kills++
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     if (G.cls === 'mage') { if (G.ovT <= 0 && ++G.ovC >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } }
-    else { addFury(1); const p = G.p, h = (G.ovT > 0 ? 0.5 : 0) + (G.goldHeal && p.gold > 0 ? 0.5 : 0); if (h && !p.dead) p.hp = Math.min(p.maxHp, p.hp + h) } // 迴旋斬／金身（滿級）期間擊殺回復生命
+    else { addFury(1); const p = G.p, h = (G.ovT > 0 ? (G.jn.kp_blood ? 1 : 0.5) : 0) + (G.goldHeal && p.gold > 0 ? 0.5 : 0); if (h && !p.dead) p.hp = Math.min(p.maxHp, p.hp + h) } // 迴旋斬／金身（滿級）期間擊殺回復生命
     if (e.d.spr) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
     if (e.type === 'phyl') phylBroken(e)
+    if (G.jn.kice_x && e.freeze > 0 && (G.shN | 0) < 6) { // 冰爆：凍結中的敵人死亡時碎裂（同時最多 6 個，避免連鎖爆炸拖慢畫面）
+        const x = e.x, y = e.y; G.shN = (G.shN | 0) + 1
+        G.pending.push({ t: 0.08, fn: () => { G.shN--; sprFx('crystal', x, y + 6, 0.7, { s: 1.9, f1: 30 }); G.fx.push({ type: 'ring', x, y: y - 8, R: 78 * G.st.area, t: 0, life: 0.3, s: 1, g: 2 }); aoe(x, y, 78 * G.st.area, 14 + G.p.lvl * 1.5, 120); tone(1700, 0.12, 'triangle', 0.04, -1000) } })
+    }
     const v = Math.round(e.xp)
     G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 })
     if (G.gems.length > 450) { const g = G.gems.shift(); G.gems[(Math.random() * G.gems.length) | 0].v += g.v }
@@ -769,14 +921,24 @@ function hurtPlayer(dmg, kind = '') {
     const p = G.p
     if (p.inv > 0 || p.dashT > 0 || p.dead) return
     if (p.shield) { // 魔力護盾：擋下這一擊並震開周圍敵人
-        p.shield = false; p.shCd = 12; p.inv = 0.9; G.shake = Math.max(G.shake, 4)
+        p.shield = false; p.shCd = 12 - 0.8 * J('mp_shield'); p.inv = 0.9; G.shake = Math.max(G.shake, 4)
         sprFx('shock', p.x, p.y - 28, 0.5, { s: 1.1, f1: 12 }); addNum(p.x, p.y - 60, '護盾', '#8fd0ff', true)
         aoe(p.x, p.y, 110, 8 + G.p.lvl, 320); tone(1500, 0.25, 'triangle', 0.09, -1100); tone(300, 0.2, 'sine', 0.08, 300)
         return
     }
-    if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= 0.4 // 迴旋斬：碰觸傷害 -60%
+    if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= G.jn.kp_blood ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（浴血：-80%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
+    if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
     dmg = Math.max(1, Math.round(dmg - G.st.armor))
+    if (p.bub > 0 && G.jn.guard_a) { // 荊棘護盾：反震
+        G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 100, t: 0, life: 0.3, s: 1, g: 2 }); aoe(p.x, p.y, 100 * G.st.area, 8 * G.jn.guard_a + p.lvl, 220)
+    }
+    if (dmg >= p.hp && G.jn.guard_x && G.weapons.guard && !G.undying) { // 不屈：每場一次，擋下致命傷
+        G.undying = 1; p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.3)); p.bub = Math.max(p.bub, 5); p.inv = 1.5; G.shake = Math.max(G.shake, 10)
+        banner('不屈'); addNum(p.x, p.y - 60, '不屈', '#ffd04a', true); sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 150 * G.st.area, 20 + p.lvl * 2, 340)
+        tone(300, 0.4, 'sine', 0.1, 600); tone(880, 0.5, 'triangle', 0.08, 440, 0.1)
+        return
+    }
     p.hp -= dmg; p.inv = 0.6 / G.df.aspd; G.shake = Math.max(G.shake, 6); addFury(3)
     addNum(p.x, p.y - 60, '-' + dmg, '#ff5a5a', true)
     sfx('hurt-man', 0.6, 0.1)
@@ -801,7 +963,7 @@ function aoe(x, y, R, dmg, kb = 80, fn = null) {
 const inView = () => { const p = G.p; return G.enemies.filter((e) => e.hp > 0 && Math.abs(e.x - p.x) < 440 && Math.abs(e.y - p.y) < 300) }
 function overload() {
     const p = G.p; if (p.dead) return
-    G.ovN++; G.ovNeed = Math.min(200, 40 + G.ovN * 25); G.ovT = 7; G.ovBolt = 0.3
+    G.ovN++; G.ovNeed = Math.round(Math.min(200, 40 + G.ovN * 25) * (J('mp_surge') ? 0.75 : 1)); G.ovT = G.ovDur; G.ovBolt = 0.3
     banner('魔力過載'); G.shake = Math.max(G.shake, 8)
     sprFx('holy', p.x, p.y, 1.3, { s: 1.25, fol: 1 })
     aoe(p.x, p.y, 190 * G.st.area, 40 + p.lvl * 3, 300)
@@ -817,20 +979,20 @@ function updateMage(dt) {
             const pool = inView()
             if (pool.length) {
                 const t = pick(pool), x = t.x, y = t.y
-                sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 56 * G.st.area, 16 + p.lvl * 1.5, 60)
+                sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 56 * G.st.area, (16 + p.lvl * 1.5) * (J('mp_surge') ? 1.5 : 1), 60)
                 tone(900, 0.07, 'square', 0.03, -700)
             }
         }
     }
 }
 function mageWeapons(dt) {
-    const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st, cdm = st.cd * (G.ovT > 0 ? 0.6 : 1)
+    const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st, cdm = st.cd * (G.ovT > 0 ? 0.6 : 1) * (1 - 0.02 * J('mp_cd'))
     const cast = (ang) => { p.atkT = 0.3; p.atkDir = dirOf(Math.cos(ang), Math.sin(ang)) }
     // 奧術飛彈
     let lv = Wp.orb
     if (lv && cd.orb <= 0) {
         cd.orb = 0.95 * (lv >= 6 ? 0.75 : 1) * cdm
-        const n = 1 + (lv >= 3) + (lv >= 5), dmg = 10 + (lv >= 2 ? 4 : 0) + (lv >= 4 ? 4 : 0) + (lv >= 6 ? 6 : 0), R = (lv >= 4 ? 54 : 42) * st.area
+        const n = 1 + (lv >= 3) + (lv >= 5), dmg = (10 + (lv >= 2 ? 4 : 0) + (lv >= 4 ? 4 : 0) + (lv >= 6 ? 6 : 0)) * (1 + 0.08 * J('mp_orb')), R = (lv >= 4 ? 54 : 42) * st.area
         const used = new Set()
         for (let i = 0; i < n; i++) {
             const tgt = nearestEnemy(p.x, p.y, 520, used); let a
@@ -847,16 +1009,17 @@ function mageWeapons(dt) {
         if (!cur) cd.chain = 0.3
         else {
             cd.chain = 2.1 * (lv >= 6 ? 0.7 : 1) * cdm
-            const jumps = 4 + (lv >= 3 ? 2 : 0) + (lv >= 5 ? 3 : 0), dmg = 15 + (lv >= 2 ? 5 : 0) + (lv >= 4 ? 6 : 0) + (lv >= 6 ? 8 : 0)
-            const used = new Set(), pts = [[p.x, p.y - 34]]
+            const jumps = 4 + (lv >= 3 ? 2 : 0) + (lv >= 5 ? 3 : 0) + J('chain_a'), dmg = (15 + (lv >= 2 ? 5 : 0) + (lv >= 4 ? 6 : 0) + (lv >= 6 ? 8 : 0)) * jm('chain')
+            const used = new Set(), pts = [[p.x, p.y - 34]]; let lx = 0, ly = 0
             for (let j = 0; j < jumps && cur; j++) {
                 const x = cur.x, y = cur.y
-                used.add(cur); pts.push([x, y - 16 * cur.scale])
+                used.add(cur); pts.push([x, y - 16 * cur.scale]); lx = x; ly = y
                 if (lv >= 4 && !cur.d.boss) cur.freeze = Math.max(cur.freeze, 0.45)
                 sprFx('shock', x, y - 16 * cur.scale, 0.3, { s: 0.55, f1: 8 })
-                hitEnemy(cur, dmg, 0, 0, 0)
+                hitEnemy(cur, j ? dmg : dmg * (1 + 0.2 * J('chain_b')), 0, 0, 0)
                 cur = nearestEnemy(x, y, 210, used)
             }
+            if (J('chain_x')) G.pending.push({ t: 0.12, fn: () => { sprFx('lightning', lx, ly, 0.4, { s: 1.6 }); aoe(lx, ly, 62 * st.area, dmg * 0.8, 60); tone(900, 0.07, 'square', 0.03, -700) } }) // 雷殛
             G.fx.push({ type: 'chain', pts, t: 0, life: 0.3 })
             tone(1100, 0.1, 'square', 0.04, -800); tone(180, 0.18, 'sawtooth', 0.05, -60)
         }
@@ -867,12 +1030,13 @@ function mageWeapons(dt) {
         const pool = inView()
         if (!pool.length) cd.meteor = 0.3
         else {
-            cd.meteor = 3.3 * (lv >= 6 ? 0.8 : 1) * cdm
-            const n = 1 + (lv >= 3) + (lv >= 5), dmg = 30 + (lv >= 2 ? 10 : 0) + (lv >= 6 ? 20 : 0), R = (lv >= 4 ? 100 : 80) * st.area
+            cd.meteor = 3.3 * (lv >= 6 ? 0.8 : 1) * cdm * (1 - 0.07 * J('meteor_a'))
+            const n = 1 + (lv >= 3) + (lv >= 5), dmg = (30 + (lv >= 2 ? 10 : 0) + (lv >= 6 ? 20 : 0)) * jm('meteor'), R = (lv >= 4 ? 100 : 80) * st.area * (1 + 0.1 * J('meteor_b')), emb = J('meteor_x')
             for (let i = 0; i < n; i++) {
                 const t = pick(pool), x = t.x + rnd(-12, 12), y = t.y + rnd(-8, 8)
                 sprFx('sigil', x, y, 0.7, { s: R / 58, loop: 12, g: 1 })
-                G.pending.push({ t: 0.65 + i * 0.12, fn: () => { sprFx('blast', x, y, 1.5, { s: R / 72, f1: 27 }); aoe(x, y, R, dmg, 150); G.shake = Math.max(G.shake, 4); tone(90, 0.35, 'sawtooth', 0.1, -50); sfx('monster-landing', 0.35, 0.15) } })
+                G.pending.push({ t: 0.65 + i * 0.12, fn: () => { sprFx('blast', x, y, 1.5, { s: R / 72, f1: 27 }); aoe(x, y, R, dmg, 150); G.shake = Math.max(G.shake, 4); tone(90, 0.35, 'sawtooth', 0.1, -50); sfx('monster-landing', 0.35, 0.15)
+                    if (emb) G.fx.push({ type: 'fire', x, y, R: R * 0.8, t: 0, life: 3, dmg: 4 + lv, burnD: 4 + lv, tick: 0.5 }) } }) // 餘燼：留下火海
             }
         }
     }
@@ -881,7 +1045,7 @@ function mageWeapons(dt) {
     if (lv && cd.ice <= 0) {
         cd.ice = 2.6 * cdm
         const tgt = nearestEnemy(p.x, p.y, 380), ang = tgt ? Math.atan2(tgt.y - p.y, tgt.x - p.x) : p.fa
-        const n = lv >= 3 ? 8 : 5, dmg = 12 + (lv >= 2 ? 5 : 0) + (lv >= 5 ? 7 : 0), frz = lv >= 6 ? 1 : 0, ox = p.x, oy = p.y
+        const n = (lv >= 3 ? 8 : 5) + J('ice_b'), dmg = (12 + (lv >= 2 ? 5 : 0) + (lv >= 5 ? 7 : 0)) * jm('ice'), frz = (lv >= 6 ? 1 : 0) + 0.25 * J('ice_a'), ox = p.x, oy = p.y, hr = 34 * st.area * (1 + 0.08 * J('ice_b'))
         const line = (a) => {
             const seen = new Set(), ca = Math.cos(a), sa = Math.sin(a)
             for (let i = 0; i < n; i++) {
@@ -891,12 +1055,13 @@ function mageWeapons(dt) {
                     for (const e of G.enemies) {
                         if (e.hp <= 0 || seen.has(e)) continue
                         const dx = e.x - x, dy = e.y - y
-                        if (dx * dx + dy * dy < (34 * st.area + e.r) ** 2) { seen.add(e); e.slow = Math.max(e.slow, 2.5); if (frz && !e.d.boss) e.freeze = Math.max(e.freeze, frz); hitEnemy(e, dmg, ca, sa, 70) }
+                        if (dx * dx + dy * dy < (hr + e.r) ** 2) { seen.add(e); e.slow = Math.max(e.slow, 2.5); if (frz && !e.d.boss) e.freeze = Math.max(e.freeze, frz); hitEnemy(e, dmg, ca, sa, 70) }
                     }
                 } })
             }
         }
         line(ang); if (lv >= 4) line(ang + Math.PI)
+        if (J('ice_x')) { line(ang + Math.PI / 2); line(ang - Math.PI / 2) } // 十字冰棘
         tone(1600, 0.25, 'triangle', 0.05, -900)
     }
     // 劇毒瘴氣
@@ -906,8 +1071,8 @@ function mageWeapons(dt) {
         if (!pool.length) cd.poison = 0.3
         else {
             cd.poison = 4.6 * cdm
-            const n = 1 + (lv >= 3) + (lv >= 6), dmg = 4 + (lv >= 2 ? 2 : 0) + (lv >= 5 ? 3 : 0), R = (lv >= 4 ? 92 : 72) * st.area
-            for (let i = 0; i < n; i++) { const t = pick(pool); G.fx.push({ type: 'cloud', x: t.x, y: t.y, R, dmg, slow: lv >= 6, t: 0, life: lv >= 4 ? 5.2 : 3.9, tick: 0.3 }) }
+            const pb = J('poison_b'), n = 1 + (lv >= 3) + (lv >= 6), dmg = (4 + (lv >= 2 ? 2 : 0) + (lv >= 5 ? 3 : 0)) * jm('poison') * (1 + 0.2 * J('poison_a')), R = (lv >= 4 ? 92 : 72) * st.area * (1 + 0.08 * pb)
+            for (let i = 0; i < n; i++) { const t = pick(pool); G.fx.push({ type: 'cloud', x: t.x, y: t.y, R, dmg, slow: lv >= 6, corr: !!J('poison_x'), t: 0, life: (lv >= 4 ? 5.2 : 3.9) * (1 + 0.15 * pb), tick: 0.3 }) }
             tone(160, 0.5, 'sine', 0.06, 60)
         }
     }
@@ -918,7 +1083,8 @@ function mageWeapons(dt) {
         if (!tgt) cd.laser = 0.3
         else {
             cd.laser = 3.6 * (lv >= 4 ? 0.8 : 1) * cdm
-            const dmg = 26 + (lv >= 2 ? 10 : 0) + (lv >= 5 ? 14 : 0), len = (lv >= 3 ? 410 : 320) * st.area, wid = (lv >= 3 ? 30 : 20) * st.area
+            const lb = J('laser_b'), la = 1 + 0.15 * J('laser_a'), lx = J('laser_x')
+            const dmg = (26 + (lv >= 2 ? 10 : 0) + (lv >= 5 ? 14 : 0)) * jm('laser'), len = (lv >= 3 ? 410 : 320) * st.area * (1 + 0.05 * lb), wid = (lv >= 3 ? 30 : 20) * st.area * (1 + 0.2 * lb)
             const x0 = p.x, y0 = p.y - 30, ang = Math.atan2(tgt.y - 14 - y0, tgt.x - x0)
             const fire = (a) => {
                 const ca = Math.cos(a), sa = Math.sin(a)
@@ -926,7 +1092,7 @@ function mageWeapons(dt) {
                 for (const e of G.enemies) {
                     if (e.hp <= 0) continue
                     const dx = e.x - x0, dy = e.y - 14 * e.scale - y0, al = dx * ca + dy * sa
-                    if (al > -e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) hitEnemy(e, dmg, ca, sa, 130)
+                    if (al > -e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) { if (lx) ignite(e, 5 + lv, 3); hitEnemy(e, e.elite || e.d.boss ? dmg * la : dmg, ca, sa, 130) }
                 }
             }
             fire(ang); if (lv >= 6) fire(ang + Math.PI)
@@ -940,8 +1106,9 @@ function mageWeapons(dt) {
         if (!pool.length) cd.hole = 0.3
         else {
             cd.hole = 9 * (lv >= 6 ? 0.7 : 1) * cdm
-            const t = pick(pool), R = (lv >= 3 ? 150 : 125) * st.area, dmg = 6 + (lv >= 2 ? 3 : 0) + (lv >= 5 ? 4 : 0), dur = lv >= 4 ? 3.4 : 2.4
-            G.fx.push({ type: 'hole', x: t.x, y: t.y, R, dmg, dur, t: 0, life: dur + 1, tick: 0.3, burst: lv >= 6, done: false })
+            const ha = J('hole_a'), hx = J('hole_x')
+            const t = pick(pool), R = (lv >= 3 ? 150 : 125) * st.area * (1 + 0.08 * ha), dmg = (6 + (lv >= 2 ? 3 : 0) + (lv >= 5 ? 4 : 0)) * jm('hole') * (1 + 0.25 * J('hole_b')), dur = lv >= 4 ? 3.4 : 2.4
+            G.fx.push({ type: 'hole', x: t.x, y: t.y, R, dmg, dur, t: 0, life: dur + 1, tick: 0.3, burst: lv >= 6 || hx ? (lv >= 6 && hx ? 2 : 1) : 0, pull: 1 + 0.3 * ha, done: false })
             tone(70, 1.2, 'sine', 0.12, 40)
         }
     }
@@ -952,20 +1119,20 @@ const ignite = (e, d, t) => { e.burn = Math.max(e.burn, t); e.burnD = Math.max(e
 // 鬥氣：擊殺 +1、聖堂之劍每次斬中 +1、受傷 +3；集滿自動施放迴旋斬（迴旋期間不累積）
 function addFury(n) {
     if (G.cls !== 'knight' || G.ovT > 0 || G.fury || G.p.dead) return
-    G.ovC += n
+    G.ovC += n * (1 + 0.06 * J('kp_fury')) * (G.p.gold > 0 && J('gold_x') ? 2 : 1) // 戰意／鬥神
     if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: whirl }) }
 }
 // 迴旋斬：SPIN_DUR 秒內持續旋轉攻擊、把怪物吸到身邊（範圍跟著角色走），可自由移動；碰觸傷害 -60%（見 hurtPlayer）
 function whirl() {
     const p = G.p; G.fury = 0; G.ovC = 0; if (p.dead) return
-    G.ovN++; G.ovNeed = Math.min(120, 30 + G.ovN * 12); G.ovT = SPIN_DUR; G.ovBolt = 0.3; G.spinA = 0
-    G.spinR = 125 * G.st.area; G.spinPR = 300 * G.st.area; p.skT = 0
+    G.ovN++; G.ovNeed = Math.min(120, 30 + G.ovN * 12); G.ovT = G.spinDur; G.ovBolt = 0.3; G.spinA = 0
+    G.spinR = 125 * G.st.area; G.spinPR = 300 * G.st.area * (J('kp_storm') ? 1.2 : 1); p.skT = 0
     banner('迴旋斬'); G.shake = Math.max(G.shake, 8)
     G.fx.push({ type: 'ring', x: p.x, y: p.y, R: G.spinPR, t: 0, life: 0.5, s: -1, g: 0, fol: 1 })
     sfx('heavy-slash', 0.9, 0); tone(140, 0.5, 'sawtooth', 0.08, 300)
 }
 function slash(ang, lv) {
-    const p = G.p, R = (lv >= 4 ? 128 : 102) * G.st.area, arc = lv >= 6 ? TAU : 2.5, dmg = 16 + (lv >= 2 ? 5 : 0) + (lv >= 5 ? 8 : 0)
+    const p = G.p, R = (lv >= 4 ? 128 : 102) * G.st.area, arc = lv >= 6 ? TAU : 2.5, dmg = (16 + (lv >= 2 ? 5 : 0) + (lv >= 5 ? 8 : 0)) * (1 + 0.08 * J('kp_sword')), hell = G.flameT > 0
     G.fx.push({ type: 'slash', x: p.x, y: p.y - 22, a: ang, R, arc, t: 0, life: 0.22 })
     let n = 0
     for (const e of G.enemies) {
@@ -973,6 +1140,7 @@ function slash(ang, lv) {
         const dx = e.x - p.x, dy = e.y - 14 - (p.y - 22), d = Math.hypot(dx, dy)
         if (d > R + e.r) continue
         if (arc < TAU && d > 26 && Math.abs(angDiff(Math.atan2(dy, dx), ang)) > arc / 2) continue
+        if (hell) ignite(e, G.flameBd, 3) // 煉獄劍
         hitEnemy(e, dmg, dx, dy, 190); if (n++ < 5) spark(e)
     }
     if (n) { addFury(1); if (n >= 3) G.shake = Math.max(G.shake, 2.5) }
@@ -980,8 +1148,10 @@ function slash(ang, lv) {
 function updateKnight(dt) {
     const p = G.p, st = G.st
     if (p.gold > 0) p.gold -= dt
+    if (G.flameT > 0) G.flameT -= dt
     if (p.bub > 0) {
         p.bub -= dt
+        if (G.jn.guard_b && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 0.5 * G.jn.guard_b * dt) // 癒合護盾
         if (p.bub <= 0 && G.weapons.guard >= 6) { // 聖盾反震
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 170 * st.area, t: 0, life: 0.4, s: 1, g: 2 }); sprFx('shock', p.x, p.y - 28, 0.45, { s: 1.3, f1: 12 })
             aoe(p.x, p.y, 170 * st.area, 30 + p.lvl * 2, 340)
@@ -1009,12 +1179,13 @@ function updateKnight(dt) {
 }
 function knightWeapons() {
     const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st
+    const cdm = st.cd * (p.gold > 0 ? 1 - 0.06 * J('gold_a') : 1) // 狂戰：金身期間冷卻更短
     // 播放技能動畫（迴旋斬期間不打斷旋轉）
     const anim = (key, ang) => { if (G.ovT > 0) return; p.sk = key; p.skT = KSK[key].dur; p.skDir = dirOf(Math.cos(ang), Math.sin(ang)) }
     // 聖堂之劍
     let lv = Wp.sword
     if (lv && cd.sword <= 0) {
-        cd.sword = 1.0 * (lv >= 6 ? 0.75 : 1) * st.cd
+        cd.sword = 1.0 * (lv >= 6 ? 0.75 : 1) * cdm
         const tgt = nearestEnemy(p.x, p.y, 150)
         const ang = tgt ? Math.atan2(tgt.y - p.y, tgt.x - p.x) : p.fa
         p.atkT = 0.3; p.atkDir = dirOf(Math.cos(ang), Math.sin(ang))
@@ -1024,14 +1195,15 @@ function knightWeapons() {
     // 烈火斬：重劍砸地，烈焰環＋點燃
     lv = Wp.flame
     if (lv && cd.flame <= 0) {
-        const R = (lv >= 4 ? 131 : 105) * st.area
+        const fb = J('flame_b'), R = (lv >= 4 ? 131 : 105) * st.area * (1 + 0.08 * fb)
         if (!nearestEnemy(p.x, p.y, R + 30)) cd.flame = 0.3
         else {
-            cd.flame = 3.8 * (lv >= 5 ? 0.85 : 1) * st.cd
-            const dmg = 20 + (lv >= 2 ? 8 : 0) + (lv >= 5 ? 10 : 0), bd = 4 + (lv >= 3 ? 3 : 0) + (lv >= 6 ? 3 : 0), bt = lv >= 3 ? 4 : 3
+            cd.flame = 3.8 * (lv >= 5 ? 0.85 : 1) * cdm * (1 - 0.07 * fb)
+            const dmg = (20 + (lv >= 2 ? 8 : 0) + (lv >= 5 ? 10 : 0)) * jm('flame'), bd = (4 + (lv >= 3 ? 3 : 0) + (lv >= 6 ? 3 : 0)) * (1 + 0.25 * J('flame_a')), bt = lv >= 3 ? 4 : 3
             anim('fire', p.fa)
             G.pending.push({ t: 0.2, fn: () => {
                 if (p.dead) return
+                if (J('flame_x')) { G.flameT = 3; G.flameBd = bd } // 煉獄劍：接下來 3 秒普攻附帶點燃
                 G.fx.push({ type: 'fire', x: p.x, y: p.y, R, t: 0, life: lv >= 6 ? 4 : 0.7, dmg: lv >= 6 ? bd : 0, burnD: bd, tick: 0.5 })
                 aoe(p.x, p.y, R, dmg, 140, (e) => ignite(e, bd, bt))
                 G.shake = Math.max(G.shake, 5); sfx('heavy-slash', 0.7, 0); tone(110, 0.4, 'sawtooth', 0.09, -50)
@@ -1044,25 +1216,30 @@ function knightWeapons() {
         const tgt = nearestEnemy(p.x, p.y, 280)
         if (!tgt) cd.giant = 0.3
         else {
-            cd.giant = 5.2 * (lv >= 4 ? 0.8 : 1) * st.cd
-            const big = lv >= 3 ? 1.25 : 1, len = 300 * big * st.area, wid = 46 * big * st.area, dmg = 45 + (lv >= 2 ? 15 : 0) + (lv >= 5 ? 25 : 0)
-            const ang = Math.atan2(tgt.y - p.y, tgt.x - p.x), ca = Math.cos(ang), sa = Math.sin(ang)
-            anim('giant', ang)
-            G.pending.push({ t: 0.3, fn: () => {
+            cd.giant = 5.2 * (lv >= 4 ? 0.8 : 1) * cdm
+            const gb = J('giant_b'), big = lv >= 3 ? 1.25 : 1, len = 300 * big * st.area, wid = 46 * big * st.area * (1 + 0.15 * gb), dmg = (45 + (lv >= 2 ? 15 : 0) + (lv >= 5 ? 25 : 0)) * jm('giant')
+            const ang = Math.atan2(tgt.y - p.y, tgt.x - p.x), tough = (lv >= 6 ? 1.5 : 1) * (1 + 0.15 * J('giant_a'))
+            // k：傷害倍率（1 = 本體；回天二連的追加斬是 0.6，而且不再觸發裂地）
+            const strike = (a, k) => {
                 if (p.dead) return
-                const x0 = p.x, y0 = p.y - 8
-                G.fx.push({ type: 'gslash', x: x0, y: y0, a: ang, len, wid, t: 0, life: 0.5 })
+                const ca = Math.cos(a), sa = Math.sin(a), x0 = p.x, y0 = p.y - 8; let hits = 0
+                G.fx.push({ type: 'gslash', x: x0, y: y0, a, len, wid, t: 0, life: 0.5 })
                 for (const e of G.enemies) {
                     if (e.hp <= 0) continue
                     const dx = e.x - x0, dy = e.y - y0, al = dx * ca + dy * sa
-                    if (al > -20 - e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) hitEnemy(e, dmg * (lv >= 6 && (e.elite || e.d.boss) ? 1.5 : 1), ca, sa, 240)
+                    if (al > -20 - e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) { hits++; hitEnemy(e, dmg * k * (e.elite || e.d.boss ? tough : 1), ca, sa, 240) }
                 }
-                G.shake = Math.max(G.shake, 8); sfx('heavy-slash', 1, 0); sfx('monster-landing', 0.5, 0.1)
+                G.shake = Math.max(G.shake, 8 * k); sfx('heavy-slash', k, 0); sfx('monster-landing', 0.5 * k, 0.1)
+                if (k < 1) return
+                if (gb && hits >= 5) cd.giant *= 1 - 0.1 * gb // 橫掃千軍
                 if (lv >= 6) for (let i = 0; i < 3; i++) { // 裂地：沿線三連爆
                     const d = len * (0.3 + i * 0.3), x = x0 + ca * d, y = y0 + sa * d
                     G.pending.push({ t: 0.12 + i * 0.13, fn: () => { sprFx('blast', x, y + 10, 1.1, { s: 0.95, f1: 27 }); aoe(x, y, 78 * st.area, dmg * 0.5, 120); G.shake = Math.max(G.shake, 5); tone(90, 0.3, 'sawtooth', 0.08, -40) } })
                 }
-            } })
+            }
+            anim('giant', ang)
+            G.pending.push({ t: 0.3, fn: () => strike(ang, 1) })
+            if (J('giant_x')) G.pending.push({ t: 0.72, fn: () => strike(ang + Math.PI, 0.6) }) // 回天二連
         }
     }
     // 冰凍斬：寒冰劍氣，緩速＋凍結
@@ -1072,8 +1249,8 @@ function knightWeapons() {
         const R = (lv >= 3 ? 170 : 136) * st.area, tgt = nearestEnemy(p.x, p.y, R + 20)
         if (!tgt) cd.kice = 0.3
         else {
-            cd.kice = 3 * (lv >= 5 ? 0.8 : 1) * st.cd
-            const dmg = 16 + (lv >= 2 ? 6 : 0) + (lv >= 5 ? 9 : 0), frz = lv >= 6 ? 1.5 : lv >= 4 ? 0.8 : 0, ang = Math.atan2(tgt.y - p.y, tgt.x - p.x)
+            cd.kice = 3 * (lv >= 5 ? 0.8 : 1) * cdm
+            const dmg = (16 + (lv >= 2 ? 6 : 0) + (lv >= 5 ? 9 : 0)) * jm('kice'), frz = (lv >= 6 ? 1.5 : lv >= 4 ? 0.8 : 0) + 0.3 * J('kice_a'), ang = Math.atan2(tgt.y - p.y, tgt.x - p.x)
             const cut = (a) => {
                 sprFx('islash', p.x + Math.cos(a) * R * 0.42, p.y - 20 + Math.sin(a) * R * 0.42, 0.5, { s: R / 78, a })
                 for (const e of G.enemies) {
@@ -1095,7 +1272,7 @@ function knightWeapons() {
     if (lv && cd.gold <= 0) {
         if (!nearestEnemy(p.x, p.y, 320)) cd.gold = 0.5
         else {
-            cd.gold = 20 * (lv >= 5 ? 0.8 : 1) * st.cd; p.gold = lv >= 3 ? 10 : 8
+            cd.gold = 20 * (lv >= 5 ? 0.8 : 1) * st.cd; p.gold = (lv >= 3 ? 10 : 8) + 0.6 * J('gold_m')
             anim('gold', p.fa); addNum(p.x, p.y - 72, '金身', '#ffd04a', true)
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 6, R: 120, t: 0, life: 0.45, s: 1, g: 1, fol: 1 })
             if (lv >= 6) { sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 150 * st.area, 30 + p.lvl * 2, 320); G.shake = Math.max(G.shake, 6) }
@@ -1107,8 +1284,41 @@ function knightWeapons() {
     if (lv) G.bubDR = lv >= 6 ? 0.6 : lv >= 4 ? 0.5 : lv >= 2 ? 0.4 : 0.3
     if (lv && cd.guard <= 0) {
         const dur = lv >= 3 ? 7 : 5
-        cd.guard = Math.max(dur + 2, 12 * (lv >= 5 ? 0.75 : 1) * st.cd); p.bub = dur
+        cd.guard = Math.max(dur + 2, 12 * (lv >= 5 ? 0.75 : 1) * cdm * (1 - 0.04 * J('guard_m'))); p.bub = dur
         G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 70, t: 0, life: 0.35, s: 1, g: 2, fol: 1 }); tone(700, 0.2, 'sine', 0.07, 500)
+    }
+    // 聖光審判：聖光轟擊視野內生命最高的敵人（第二道落在隨機敵人身上）
+    lv = Wp.judge
+    if (lv && cd.judge <= 0) {
+        const pool = inView()
+        if (!pool.length) cd.judge = 0.3
+        else {
+            cd.judge = 5.5 * (lv >= 5 ? 0.85 : 1) * cdm
+            const dmg = (34 + (lv >= 2 ? 12 : 0) + (lv >= 5 ? 16 : 0)) * jm('judge'), R = (lv >= 4 ? 88 : 70) * st.area, ja = 1 + 0.12 * J('judge_a'), jh = J('judge_b'), jx = J('judge_x')
+            let top = pool[0], cut = false; for (const e of pool) if (e.hp > top.hp) top = e
+            const bolt = (x, y, k) => {
+                if (p.dead) return
+                sprFx('holy', x, y + 8, 0.9, { s: R / 82 }); G.fx.push({ type: 'ring', x, y: y - 6, R, t: 0, life: 0.3, s: 1, g: 1 })
+                let hit = 0; const k0 = G.kills
+                for (const e of G.enemies) {
+                    if (e.hp <= 0) continue
+                    const dx = e.x - x, dy = e.y - y
+                    if (dx * dx + dy * dy >= (R + e.r) ** 2) continue
+                    hit++; if (lv >= 6 && !e.d.boss) e.freeze = Math.max(e.freeze, 1) // 神罰：暈眩
+                    hitEnemy(e, dmg * k * (e.hp > e.maxHp * 0.5 ? ja : 1), dx, dy, 70)
+                }
+                if (jh && hit) { const h = Math.min(hit * 0.5 * jh, 3 * jh); p.hp = Math.min(p.maxHp, p.hp + h) } // 聖恩
+                if (jx && !cut && G.kills > k0) { cut = true; cd.judge *= 0.5 } // 連審
+                G.shake = Math.max(G.shake, 4 * k); tone(1200, 0.3, 'sine', 0.06 * k, -700); tone(220, 0.25, 'triangle', 0.07 * k, 200)
+            }
+            for (let i = 0; i < 1 + (lv >= 3); i++) {
+                const t = i ? pick(pool) : top, x = t.x, y = t.y
+                G.fx.push({ type: 'ring', x, y: y - 6, R, t: 0, life: 0.3, s: -1, g: 1 })
+                G.pending.push({ t: 0.28 + i * 0.18, fn: () => bolt(x, y, 1) })
+                if (lv >= 6) G.pending.push({ t: 1.28 + i * 0.18, fn: () => bolt(x, y, 0.5) }) // 餘暉
+            }
+            p.atkT = 0.3; p.atkDir = dirOf(top.x - p.x, top.y - p.y)
+        }
     }
 }
 function updateWeapons(dt) {
@@ -1155,6 +1365,7 @@ function updateEnemies(dt) {
         const e = G.enemies[i]
         if (e.hp <= 0) { G.enemies.splice(i, 1); continue }
         e.at += dt; if (e.hurt > 0) e.hurt -= dt; if (e.slow > 0) e.slow -= dt
+        if (e.corr > 0) e.corr -= dt
         if (e.burn > 0) { // 燃燒：每 0.5 秒跳一次傷害
             e.burn -= dt; e.burnAcc += dt
             if (e.burnAcc >= 0.5) { e.burnAcc -= 0.5; hitEnemy(e, e.burnD, 0, 0, 0, '#ff9a4a'); if (e.hp <= 0) { G.enemies.splice(i, 1); continue } }
@@ -1492,12 +1703,12 @@ function updatePlayer(dt) {
 }
 function dash() {
     const p = G && G.p; if (state !== 'play' || !p || p.dead || p.dashCd > 0) return
-    p.dashT = 0.3; p.dashCd = G.C.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
+    p.dashT = 0.3; p.dashCd = G.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
     if (G.tether) tetherBreak(true)
     if (G.cls === 'mage') { // 閃現：瞬間傳送，落點爆裂
         sprFx('portal', p.x, p.y - 34, 0.5, { s: 0.75, loop: 14, fade: 1 })
         p.x += p.dvx * 175; p.y += p.dvy * 175
-        G.pending.push({ t: 0.13, fn: () => { aoe(p.x, p.y, 78 * G.st.area, 14 + p.lvl * 2, 240) } })
+        G.pending.push({ t: 0.13, fn: () => { aoe(p.x, p.y, 78 * G.st.area, (14 + p.lvl * 2) * (1 + 0.25 * J('mp_blink')), 240) } })
         tone(1400, 0.18, 'sine', 0.07, -900); tone(500, 0.2, 'triangle', 0.05, 700, 0.05)
         return
     }
@@ -1534,7 +1745,10 @@ function updatePickups(dt) {
 // ───────────────────────── level-up ─────────────────────────
 function rollChoices() {
     const c = [], nw = Object.keys(G.weapons).length, np = Object.keys(G.passives).length
-    for (const k in WEAPONS) { const lv = G.weapons[k] || 0; if (WEAPONS[k].cls !== G.cls || lv >= MAXW || (!lv && nw >= SLOTS)) continue; c.push({ kind: 'w', k, lv, w: lv ? 1.3 : (nw < 3 ? 2.2 : 1) }) }
+    for (const k in WEAPONS) {
+        const lv = G.weapons[k] || 0; if (WEAPONS[k].cls !== G.cls || lv >= MAXW || (!lv && nw >= SLOTS)) continue
+        if (G.pool ? !lv && !G.pool.includes(k) : WEAPONS[k].job) continue // 技能樹：只會抽到出征時帶來的技能
+        c.push({ kind: 'w', k, lv, w: lv ? 1.3 : (nw < 3 ? 2.2 : 1) }) }
     for (const k in PASSIVES) { const lv = G.passives[k] || 0; if (lv >= MAXP || (!lv && np >= SLOTS)) continue; c.push({ kind: 'p', k, lv, w: lv ? 1.1 : 1 }) }
     const out = []
     while (out.length < 3 && c.length) {
@@ -1623,7 +1837,7 @@ const POI = [
     ...NPCS
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false, board: false, boardAcc: 0 }
-const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden')
+const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -1751,6 +1965,12 @@ function openExpedition() {
     const sc = $('#info').classList.contains('hidden') ? 0 : $('#info .box').scrollTop
     openInfo('討伐委託', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+        if (jobOn()) { // 出征技能配置
+            const cls = clsOf(save.cls), r = jobRec(cls), jb = add(body, 'div', 'jbrief')
+            const t = add(jb, 'div', 'txt'); add(t, 'b', '', `${CLASSES[cls].name}　JOB Lv ${r.lv}`).style.color = CLASSES[cls].c; add(t, 'small', '', `出征技能 ${r.load.length} / ${LOAD_N}（副本內升級時，只會出現帶去的技能）`)
+            const ch = add(jb, 'div', 'chips'); for (const k of [CLASSES[cls].start, ...r.load]) { const c = add(ch, 'div', 'chip', WEAPONS[k].g); c.style.color = WEAPONS[k].c; c.title = WEAPONS[k].name }
+            add(jb, 'button', 'btn', '調整技能').onclick = () => openJob(cls)
+        }
         add(body, 'p', 'quote', '巴洛克：「挑一張委託吧。依序通關，才接得到下一張——難度越高，怪物越兇、賞金也越豐厚。活著回來，才算完成討伐。」')
         DUNGEONS.forEach((D, i) => {
             const diffs = diffsOf(D), dfi = D.open ? dfOf(D, save.dfSel) : 0, F = diffs[dfi]
@@ -1837,18 +2057,130 @@ function openGuild() {
     openInfo('職業公會', (body) => {
         const cur = clsOf(save.cls)
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        add(body, 'p', 'quote', '雷恩：「選擇你的道路吧，勇者。公會的大門永遠敞開，隨時可以回來轉職。」')
+        add(body, 'p', 'quote', jobOn() ? '雷恩：「選擇你的道路吧，勇者。各職業的 JOB 等級與技能點各自累積，隨時可以回來轉職——練到 JOB 50 級，就有資格挑戰更高階的職業。」' : '雷恩：「選擇你的道路吧，勇者。公會的大門永遠敞開，隨時可以回來轉職。」')
         for (const k in CLASSES) {
             const C = CLASSES[k], row = add(body, 'div', 'cls' + (k === cur ? ' on' : ''))
             const pic = add(row, 'canvas', 'pic'); pic.width = pic.height = 104
             const d = SPR[C.spr], im = IMG[C.spr]; if (im) { const c = pic.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(im, 0, 0, d.cell, d.cell, (104 - d.cell) / 2, (104 - d.cell) / 2, d.cell, d.cell) }
             const txt = add(row, 'div', 'txt')
             const nm = add(txt, 'div', 'nm', C.name); nm.style.color = C.c; add(nm, 'small', '', C.tag)
-            const ul = add(txt, 'ul', ''); for (const l of C.lines) add(ul, 'li', '', l)
+            const ul = add(txt, 'ul', ''), jo = jobOn() && JT[k]
+            for (const l of C.lines) add(ul, 'li', '', jo && /^(技能|法術)：/.test(l) ? '六招技能：' + JT[k].skills.map((s) => WEAPONS[s].name).join('、') : l)
+            if (jo) { // JOB 等級與技能樹入口
+                const r = jobRec(k), jr = add(row, 'div', 'jobline')
+                add(jr, 'b', '', `JOB Lv ${r.lv}` + (r.lv >= JOB_MAX ? '・MAX' : '')); const bar = add(jr, 'span', 'jbar'); add(bar, 'i', '').style.width = (r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100) + '%'
+                if (jobFree(k) > 0) add(jr, 'em', '', `可用技能點 ${jobFree(k)}`)
+                const tb = add(jr, 'button', 'btn', '技能樹'); tb.onclick = () => openJob(k)
+            }
             const b = add(row, 'button', 'btn', k === cur ? '目前職業' : '轉職'); b.disabled = k === cur
-            b.onclick = () => { save.cls = k; classGear(k); persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); openGuild() }
+            b.onclick = () => { save.cls = k; classGear(k); persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); jobHud(); openGuild() }
         }
     })
+}
+// ───────────────────────── job window（職業技能樹／出征配置） ─────────────────────────
+// 資料與規則在前面的 job system 區段；這裡只管畫面。點節點看說明，點兩下（或按說明列的按鈕）學習；已學會的技能可以切換「帶去出征」。
+const JW = { cls: 'knight', sel: '', lastId: '', lastT: 0, rs: 0 }
+const jobOpen = () => !$('#job').classList.contains('hidden')
+// 城鎮右側的「技能」按鈕：有沒用完的技能點時亮紅點。技能樹開放後，「裝備」按鈕改用素材包的 equip 圖示，原本的獅首圖示（素材包的 skill）還給技能按鈕。
+function jobHud() {
+    const on = jobOn(); show('#btnSkill', on); $('#btnEquip img').src = on ? 'assets/ui/btn-gear.png' : 'assets/ui/btn-equip.png'
+    if (on) $('#btnSkill').classList.toggle('unread', jobFree(clsOf(save.cls)) > 0)
+}
+function openJob(cls) {
+    if (!jobOn() || (state !== 'town' && state !== 'menu')) return
+    JW.cls = JT[cls] ? cls : clsOf(save.cls); JW.sel = ''; JW.rs = 0
+    initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); $('#job .box').scrollTop = 0
+}
+function closeJob() {
+    show('#job', false); jobHud()
+    if (!$('#info').classList.contains('hidden')) { const t = $('#infoTitle').textContent; if (t === '討伐委託') openExpedition(); else if (t === '職業公會') openGuild() } // 回到原本的面板時更新內容
+}
+function jobNodeHtml(cls, id) {
+    const r = jobRec(cls), d = NODES[cls][id], n = r.n[id] || 0, why = n >= d.max ? '' : jobWhy(cls, id)
+    const st = n >= d.max ? 'max' : d.ex && r.n[d.ex] ? 'ex' : !why ? 'can' : n ? 'on' : 'lock'
+    return `<button class="jn k-${d.kind} st-${st}${JW.sel === id ? ' sel' : ''}${d.kind === 'sk' && r.load.includes(id) ? ' carry' : ''}" data-id="${id}" style="--c:${d.c}"><span>${d.g}</span>`
+        + (d.kind === 'sk' ? (n ? '' : '<i>🔒</i>') : `<i>${n}/${d.max}</i>`) + `<u>${d.name}</u></button>`
+}
+function renderJob() {
+    const cls = JW.cls, Tr = JT[cls], r = jobRec(cls), C = CLASSES[cls], free = jobSpAt(r.lv) - jobSpent(cls, r), cur = clsOf(save.cls) === cls
+    let h = '<div class="jtabs">'
+    for (const k in JT) { const q = jobRec(k); h += `<button class="jtab${k === cls ? ' on' : ''}" data-cls="${k}" style="--c:${CLASSES[k].c}">${CLASSES[k].name}<small>JOB Lv ${q.lv}${clsOf(save.cls) === k ? '・目前職業' : ''}</small></button>` }
+    h += '</div>'
+    h += `<div class="jsum"><div class="jlv"><b style="color:${C.c}">JOB Lv ${r.lv}</b><small>/ ${JOB_MAX}</small></div>`
+        + `<div class="jxp"><span class="jbar"><i style="width:${r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100}%"></i></span><small>${r.lv >= JOB_MAX ? '已達一轉上限' : `經驗 ${Math.floor(r.xp)} / ${jobNeed(r.lv)}　討伐副本可獲得 JOB 經驗`}</small></div>`
+        + `<div class="jsp${free > 0 ? ' has' : ''}"><b>${free}</b><small>可用技能點</small></div></div>`
+    h += `<div class="jadv${r.lv >= JOB_MAX ? ' ok' : ''}">${r.lv >= JOB_MAX ? '✦ 已取得二轉資格——二轉職業籌備中，屆時可直接繼承這棵技能樹的培養成果' : `JOB Lv ${JOB_MAX} 可取得二轉資格；二轉會繼承${C.name}的技能與配點`}</div>`
+    // 出征配置
+    h += `<div class="jload"><div class="jl-t"><b>出征技能</b><small>${r.load.length} / ${LOAD_N}　副本內升級三選一時，只會出現帶去的技能${cur ? '' : `（轉職為${C.name}後生效）`}</small></div><div class="jl-s">`
+    h += `<div class="jslot base" style="--c:${WEAPONS[C.start].c}" title="基礎攻擊"><span>${WEAPONS[C.start].g}</span><u>${WEAPONS[C.start].name}</u></div>`
+    for (let i = 0; i < LOAD_N; i++) { const k = r.load[i]; h += k ? `<button class="jslot" data-un="${k}" style="--c:${WEAPONS[k].c}" title="點一下取消攜帶"><span>${WEAPONS[k].g}</span><u>${WEAPONS[k].name}</u></button>` : '<div class="jslot empty"><span>＋</span><u>空位</u></div>' }
+    h += '</div></div>'
+    // 六招技能的分支
+    h += '<div class="jtree">'
+    for (const k of Tr.skills) h += `<div class="jcol">${jobNodeHtml(cls, k)}${jobNodeHtml(cls, k + '_m')}<div class="jpair">${jobNodeHtml(cls, k + '_a')}${jobNodeHtml(cls, k + '_b')}</div>${jobNodeHtml(cls, k + '_x')}</div>`
+    h += '</div>'
+    // 職業被動
+    const pp = jobPas(cls, r)
+    h += `<div class="jpas"><div class="jl-t"><b>職業被動</b><small>已投入 ${pp} 點</small></div><div class="jp-g">`
+    for (let t = 0; t < 3; t++) {
+        const ok = r.lv >= JOB_P_LV[t] && pp >= JOB_P_PTS[t]
+        h += `<div class="jtier${ok ? '' : ' lock'}${t === 2 ? ' pick' : ''}"><small>${['第一層', `第二層・JOB Lv ${JOB_P_LV[1]}・投入 ${JOB_P_PTS[1]} 點`, `第三層・JOB Lv ${JOB_P_LV[2]}・投入 ${JOB_P_PTS[2]} 點・二選一`][t]}</small><div>`
+        for (const [id, , , , , tier] of Tr.pas) if (tier === t) h += jobNodeHtml(cls, id)
+        h += '</div></div>'
+    }
+    h += '</div></div>'
+    $('#jobBody').innerHTML = h
+    renderJobTip()
+}
+function renderJobTip() {
+    const cls = JW.cls, r = jobRec(cls), el = $('#jobTip'), id = JW.sel, d = id && NODES[cls][id]
+    const spent = jobSpent(cls, r), cost = jobResetCost(cls)
+    const reset = `<button class="btn jreset" data-reset="1"${spent > 0 && save.gold >= cost ? '' : ' disabled'}>${JW.rs ? '再按一次確認洗點' : '洗點' + (cost ? ' ◉ ' + cost : '（首次免費）')}</button>`
+    if (!d) { el.innerHTML = `<div class="jt-h"><b>點選節點查看說明</b>${reset}</div><div class="jt-d">點兩下節點可以直接學習。每招技能：精通 → 分歧（二選一）→ 奧義；技能點有限，點不滿整棵樹——挑出你的流派。洗點會退回這個職業的全部技能點。</div>`; return }
+    const n = r.n[id] || 0, why = n >= d.max ? '' : jobWhy(cls, id), kind = { sk: '主動技能', m: '精通', a: '分歧', b: '分歧', x: '奧義', p: '職業被動' }[d.kind]
+    let h = `<div class="jt-h"><b style="color:${d.c}">${d.name}</b><small>${kind}${d.kind === 'sk' ? '' : `・${n} / ${d.max} 級`}・${d.cost ? `每級 ${d.cost} 點` : '起始技能'}</small>${reset}</div><div class="jt-d">`
+    if (d.kind === 'sk') {
+        h += `<div>${d.ds}</div><div class="jt-n">副本內最高 ${MAXW} 級：${WEAPONS[id].desc.slice(1).join('／')}</div>`
+    } else if (d.max > 1) {
+        if (n) h += `<div><i>目前</i>${nodeDs(d, n)}</div>`
+        if (n < d.max) h += `<div class="jt-n"><i>下一級</i>${nodeDs(d, n + 1)}</div>`
+    } else h += `<div>${nodeDs(d, 1)}</div>`
+    if (d.ex) h += `<div class="jt-x">與「${NODES[cls][d.ex].name}」只能擇一</div>`
+    if (why && n < d.max) h += `<div class="jt-w">${why}</div>`
+    h += '</div><div class="jt-b">'
+    if (n < d.max) h += `<button class="btn big" data-learn="${id}"${why ? ' disabled' : ''}>${d.kind === 'sk' ? '學習技能' : n ? '升級' : '學習'}${d.cost ? `（${d.cost} 點）` : ''}</button>`
+    else if (d.kind !== 'sk') h += '<span class="jt-max">已學滿</span>'
+    if (d.kind === 'sk' && n) { const on = r.load.includes(id); h += `<button class="btn${on ? '' : ' big'}" data-load="${id}"${!on && r.load.length >= LOAD_N ? ' disabled' : ''}>${on ? '取消攜帶' : r.load.length >= LOAD_N ? `出征技能已滿（${LOAD_N} 招）` : '帶去出征'}</button>` }
+    el.innerHTML = h + '</div>'
+}
+{
+    const box = $('#job'), again = () => { const sc = $('#job .box').scrollTop; renderJob(); $('#job .box').scrollTop = sc }
+    const learn = (id) => {
+        if (!jobLearn(JW.cls, id)) { tone(200, 0.12, 'square', 0.04); return }
+        const d = NODES[JW.cls][id]; tone(d.kind === 'x' ? 523 : 660, 0.1, 'triangle', 0.08); tone(d.kind === 'x' ? 1047 : 990, 0.22, 'triangle', 0.08, 0, 0.09); again()
+        const el = box.querySelector(`.jn[data-id="${id}"]`); if (el) el.classList.add('pop')
+    }
+    box.addEventListener('click', (e) => {
+        const q = (sel) => e.target.closest(sel); let el
+        initAudio()
+        if (!q('[data-reset]') && JW.rs) { JW.rs = 0; renderJobTip() }
+        if ((el = q('.jtab'))) { JW.cls = el.dataset.cls; JW.sel = ''; tone(700, 0.06, 'triangle', 0.05); again() }
+        else if ((el = q('.jn'))) {
+            const id = el.dataset.id, now = performance.now()
+            if (JW.lastId === id && now - JW.lastT < 420) { JW.lastId = ''; return learn(id) }
+            JW.lastId = id; JW.lastT = now; JW.sel = id; tone(880, 0.05, 'sine', 0.04)
+            for (const x of box.querySelectorAll('.jn.sel')) x.classList.remove('sel'); el.classList.add('sel'); renderJobTip()
+        }
+        else if ((el = q('[data-learn]'))) learn(el.dataset.learn)
+        else if ((el = q('[data-load]')) || (el = q('[data-un]'))) { if (jobToggleLoad(JW.cls, el.dataset.load || el.dataset.un)) { tone(620, 0.08, 'triangle', 0.07); again() } }
+        else if ((el = q('[data-reset]'))) {
+            if (!JW.rs) { JW.rs = 1; renderJobTip(); return }
+            JW.rs = 0; if (jobReset(JW.cls)) { tone(420, 0.2, 'triangle', 0.08, -200); refreshMenu(); gearToast(`已洗點：${CLASSES[JW.cls].name}的技能點全部退回。`) } again()
+        }
+        else if (e.target === box) closeJob() // 點視窗外面關閉
+    })
+    $('#btnJobClose').onclick = closeJob
+    $('#btnSkill').onclick = () => (jobOpen() ? closeJob() : !townBusy() && openJob())
 }
 // ───────────────────────── bag & equipment windows（道具背包／角色裝備） ─────────────────────────
 // 兩個視窗各自開關、不擋住城鎮操作（開著也能走動聊天）。格子的 key：'b<編號>' = 背包格、'e<欄位>' = 裝備欄。
@@ -2032,8 +2364,9 @@ function enterTown(fromBattle) {
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null)
-    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#town', true)
-    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear()
+    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#town', true)
+    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud()
+    if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；到告示板的勇者榜可以觀看其他勇者的戰鬥。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
 }
@@ -2176,10 +2509,25 @@ function startGame(dgi, dfi) {
     SPEC.viewers.clear(); SPEC.on = false
     playBgm('battle'); banner(G.df.intro)
 }
-function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
-    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
+    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>` + jobRows()
+}
+// JOB 經驗結算：存活時間（前 10 分鐘每分鐘 30、之後的無盡模式每分鐘 15，最多算到 20 分鐘）＋擊殺 ×0.08（上限 3000 隻）＋擊敗第一隻王 80＋通關 250，再乘難度倍率。
+// 同一場可能結算多次（通關後續玩無盡模式再倒下），所以只補發和上次的差額。
+function jobGain() {
+    if (!jobOn() || !G || G.ghost || !G.jn) return
+    const t = Math.min(G.t, 1200)
+    const tot = Math.floor((Math.min(t, 600) * 0.5 + Math.max(0, t - 600) * 0.25 + Math.min(G.kills, 3000) * 0.08 + (G.mk[0] ? 80 : 0) + (G.won ? 250 : 0)) * (JOB_DF[G.dfi] || 1))
+    const v = tot - (G.jobXp || 0); if (v <= 0) return
+    G.jobXp = tot; jobAddXp(G.cls, v); persist()
+}
+function jobRows() {
+    if (!G.jobXp || !jobOn()) return ''
+    const r = jobRec(G.cls), up = r.lv > G.jobLv0, sp = jobSpAt(r.lv) - jobSpAt(G.jobLv0)
+    return `<div class="jobrow"><span>JOB 經驗（${G.C.name}）</span><b>+${G.jobXp}</b></div><div class="jobrow"><span>JOB 等級</span><b>${up ? `Lv ${G.jobLv0} → Lv ${r.lv}　技能點 +${sp}` : 'Lv ' + r.lv}${r.lv >= JOB_MAX ? '（MAX）' : up ? '' : `　${Math.floor(r.xp)} / ${jobNeed(r.lv)}`}</b></div>`
+        + (up && r.lv >= JOB_MAX ? '<div class="jobrow"><span>二轉資格</span><b>已取得</b></div>' : '')
 }
 function bankRun() {
     const rec = dgRec(G.dg.id, G.dfi); rec.best = Math.max(rec.best, Math.floor(G.t)); G.mk.forEach((v, i) => { if (v) rec.m[i] = 1 })
@@ -2188,7 +2536,7 @@ function bankRun() {
 function gameOver() {
     state = 'over'
     $('#overTitle').textContent = G.won ? '光榮戰死' : '你倒下了'
-    $('#overStats').innerHTML = statsHtml(); netRunReport(false); bankRun()
+    jobGain(); $('#overStats').innerHTML = statsHtml(); netRunReport(false); bankRun()
     show('#btnEndless', false); show('#over', true); playBgm('menu')
 }
 function victory() {
@@ -2198,7 +2546,7 @@ function victory() {
     // 副本通關：記錄印記；首次通關另有獎勵，並解鎖下一張委託
     const F = G.df, rec = dgRec(G.dg.id, G.dfi), first = !rec.clear, next = DUNGEONS[G.dgi + 1], nf = diffsOf(G.dg)[G.dfi + 1]
     rec.clear++; G.mk[1] = 1; if (G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1
-    G.gold += F.clear + (first ? F.first : 0)
+    G.gold += F.clear + (first ? F.first : 0); jobGain()
     $('#overTitle').textContent = '黎明到來・勝利！'
     $('#overStats').innerHTML = statsHtml() + `<div><span>通關獎勵</span><b>◉ +${F.clear}</b></div>` + (first ? `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`
         + (nf ? `<div><span>解鎖新難度</span><b style="color:${nf.c}">${nf.name}・${nf.theme}</b></div>` : '')
@@ -2271,7 +2619,7 @@ $('#btnStart').onclick = oldStart
 $('#btnRetry').onclick = () => startGame()
 $('#btnWatchExit').onclick = () => { if (performance.now() - WATCH.t0 > 500) watchStop('') }
 $('#btnMenu').onclick = () => enterTown(true)
-$('#btnQuit').onclick = () => { bankRun(); enterTown(true) }
+$('#btnQuit').onclick = () => { jobGain(); bankRun(); enterTown(true) }
 $('#btnTownExit').onclick = toMenu
 $('#btnTownMute').onclick = () => setMute(!save.mute)
 $('#btnNews').onclick = openNews
@@ -2315,8 +2663,9 @@ window.addEventListener('keydown', (e) => {
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
     if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
     else if (state === 'town' && !e.repeat) {
-        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } show('#shop', false); show('#info', false) }
-        else if (townBusy()) { if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
+        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else { show('#shop', false); show('#info', false) } }
+        else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
+        else if (e.code === 'KeyK' && jobOn()) openJob()
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
         else if (e.code === 'KeyE' || e.code === 'Space') interact()
         else if (e.code === 'KeyN') openNews()
@@ -2394,18 +2743,18 @@ function update(dt) {
         }
         else if (f.type === 'cloud') {
             f.tick -= dt
-            if (f.tick <= 0 && f.t < f.life * 0.82) { f.tick = 0.5; aoe(f.x, f.y, f.R, f.dmg, 0, f.slow ? (e) => { e.slow = Math.max(e.slow, 1) } : null) }
+            if (f.tick <= 0 && f.t < f.life * 0.82) { f.tick = 0.5; aoe(f.x, f.y, f.R, f.dmg, 0, f.slow || f.corr ? (e) => { if (f.slow) e.slow = Math.max(e.slow, 1); if (f.corr) e.corr = 1.2 } : null) }
         } else if (f.type === 'hole') {
             if (f.t < f.dur) {
                 for (const e of G.enemies) {
                     if (e.hp <= 0 || e.d.boss) continue
                     const dx = f.x - e.x, dy = f.y - e.y, d = Math.hypot(dx, dy)
-                    if (d < f.R + e.r && d > 10) { const v = (e.elite ? 50 : 150) * dt; e.x += (dx / d) * v; e.y += (dy / d) * v }
+                    if (d < f.R + e.r && d > 10) { const v = (e.elite ? 50 : 150) * (f.pull || 1) * dt; e.x += (dx / d) * v; e.y += (dy / d) * v }
                 }
                 f.tick -= dt; if (f.tick <= 0) { f.tick = 0.4; aoe(f.x, f.y, f.R * 0.8, f.dmg, 0) }
             } else if (!f.done) {
                 f.done = true
-                if (f.burst) { aoe(f.x, f.y, f.R, f.dmg * 6, 260); G.shake = Math.max(G.shake, 7); tone(60, 0.5, 'sawtooth', 0.12, 200) }
+                if (f.burst) { aoe(f.x, f.y, f.R, f.dmg * 6 * f.burst, 260); G.shake = Math.max(G.shake, 7); tone(60, 0.5, 'sawtooth', 0.12, 200) }
             }
         } else if (f.fol) { f.x = G.p.x; f.y = G.p.y }
         if (f.t >= f.life) G.fx.splice(i, 1)
@@ -2440,7 +2789,7 @@ const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul'],
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
 const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether']
 const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed']
-const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1 }
+const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1, corr: 1, pull: 1 }
 const tenc = new TextEncoder(), tdec = new TextDecoder()
 const specJson = (k, v) => (FX_DROP[k] ? undefined : k === 't' ? 0 : typeof v === 'number' ? Math.round(v * 100) / 100 : v)
 const i16 = (v) => clamp(Math.round(v), -32768, 32767)
@@ -2474,7 +2823,7 @@ function specSend(stc) {
     for (const it of G.items) { const dx = it.x - px, dy = it.y - py; if (Math.abs(dx) < RX && Math.abs(dy) < RY && items.length < 40) items.push([ITEMK.indexOf(it.type), Math.round(dx), Math.round(dy)]) }
     const head = {
         v: 1, st: stc, gt: G.t, x: px, y: py, c: G.cls === 'mage' ? 1 : 0, dg: G.dgi, df: G.dfi, k: G.kills, g: G.gold,
-        p: [p.dir, (p.moving ? 1 : 0) | (p.dead ? 2 : 0) | (p.gold > 0 ? 4 : 0) | (p.bub > 0 ? 8 : 0) | (p.shield ? 16 : 0) | (p.inv > 0 ? 32 : 0), Math.ceil(p.hp), p.maxHp, p.lvl, (p.xp / xpNeed(p.lvl)) * 100, clamp(p.dashCd / G.C.dashCd, 0, 1) * 100,
+        p: [p.dir, (p.moving ? 1 : 0) | (p.dead ? 2 : 0) | (p.gold > 0 ? 4 : 0) | (p.bub > 0 ? 8 : 0) | (p.shield ? 16 : 0) | (p.inv > 0 ? 32 : 0), Math.ceil(p.hp), p.maxHp, p.lvl, (p.xp / xpNeed(p.lvl)) * 100, clamp(p.dashCd / G.dashCd, 0, 1) * 100,
             p.atkDir, Math.max(0, p.atkT), Math.max(0, p.dashT), Math.max(0, G.ovT), (G.ovC / G.ovNeed) * 100, KSKK.indexOf(p.sk), Math.max(0, p.skT), p.skDir],
         w: G.weapons, ps: G.passives,
         b: G.boss ? [G.boss.name, Math.round((G.boss.hp / G.boss.maxHp) * 1000), (G.boss.shield ? 1 : 0) | (G.boss.vuln > 0 ? 2 : 0)] : 0, sh: G.shake,
@@ -2506,7 +2855,7 @@ function specSend(stc) {
 // ── 觀看端
 function ghostNew(cls) {
     return {
-        ghost: true, got: false, st: 0, cls, C: CLASSES[cls], dgi: 0, dg: DUNGEONS[0], t: 0, kills: 0, gold: 0, ovT: 0, ovC: 0, ovNeed: 100, xpPct: 0, wkey: '', seq: 0, emap: new Map(), spinA: 0, sgt: 0, lukey: '', dfi: 0, df: DUNGEONS[0].diffs[0],
+        ghost: true, got: false, st: 0, cls, C: CLASSES[cls], jn: {}, dgi: 0, dg: DUNGEONS[0], t: 0, kills: 0, gold: 0, ovT: 0, ovC: 0, ovNeed: 100, xpPct: 0, wkey: '', seq: 0, emap: new Map(), spinA: 0, sgt: 0, lukey: '', dfi: 0, df: DUNGEONS[0].diffs[0],
         p: { k: 0, x: 0, y: 0, sx: 0, sy: 0, tx: 0, ty: 0, hp: 1, maxHp: 1, dir: 0, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dead: 0, lvl: 1, shield: false, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: {}, passives: {}, enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], boss: null, shake: 0
     }
@@ -2991,7 +3340,7 @@ function drawPlayer(p) {
     let act = '', dir = p.dir, fr = 0, ks = null, kc = 0, kr = 0
     if (p.dead) { act = 'death'; fr = seq(act, p.dead / 0.9) }
     else if (kn && G.ovT > 0) { // 迴旋斬：起手 7 幀 → 旋轉循環（第 7–28 幀）→ 收招 5 幀
-        const el = SPIN_DUR - G.ovT, i = el < 0.3 ? Math.floor(el / 0.3 * 7) : G.ovT < 0.25 ? 30 + Math.min(4, Math.floor((0.25 - G.ovT) / 0.25 * 5)) : 7 + Math.floor((el - 0.3) * 22) % 22
+        const el = (G.spinDur || SPIN_DUR) - G.ovT, i = el < 0.3 ? Math.floor(el / 0.3 * 7) : G.ovT < 0.25 ? 30 + Math.min(4, Math.floor((0.25 - G.ovT) / 0.25 * 5)) : 7 + Math.floor((el - 0.3) * 22) % 22
         ks = KSK.spin; kc = clamp(i, 0, 34) % 7; kr = (clamp(i, 0, 34) / 7) | 0
     }
     else if (p.dashT > 0) { act = 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
@@ -3017,7 +3366,7 @@ function drawPlayer(p) {
         // 魔力過載（法師）／鬥氣（騎士）量表
         const mg = G.cls === 'mage'
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y + 11, w + 2, 4)
-        ctx.fillStyle = G.ovT > 0 ? (mg ? '#ffe27a' : '#8fe9ff') : (mg ? '#b46aff' : '#ff9a4a'); ctx.fillRect(x, y + 12, w * clamp(G.ovT > 0 ? G.ovT / (mg ? 7 : SPIN_DUR) : G.ovC / G.ovNeed, 0, 1), 2)
+        ctx.fillStyle = G.ovT > 0 ? (mg ? '#ffe27a' : '#8fe9ff') : (mg ? '#b46aff' : '#ff9a4a'); ctx.fillRect(x, y + 12, w * clamp(G.ovT > 0 ? G.ovT / (mg ? G.ovDur || 7 : G.spinDur || SPIN_DUR) : G.ovC / G.ovNeed, 0, 1), 2)
     }
 }
 
@@ -3044,7 +3393,7 @@ function useSave(key, data) {
     if (master) master.gain.value = save.mute ? 0 : 0.6
     for (const k in bgmEl) bgmEl[k].volume = save.mute ? 0 : (k === 'menu' ? 0.35 : 0.3)
     $('#btnTownMute').classList.toggle('off', save.mute); $('#btnMute').classList.toggle('off', save.mute)
-    if (state === 'town') { hideTip(); renderGear(); NET.acc = 9 }
+    if (state === 'town') { hideTip(); renderGear(); jobHud(); show('#job', false); NET.acc = 9 }
 }
 cloudTouch = () => {
     if (!ACCT.user || saveKey === SAVE_KEY) return
@@ -3423,5 +3772,6 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver }
 })()
