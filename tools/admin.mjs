@@ -6,6 +6,7 @@
 //   stats                          玩家數、各角色人數、最近 24 小時上線人數
 //   list [關鍵字]                  列出玩家（信箱或角色名稱）
 //   role <信箱> <player|tester|gm> 設定角色（第一位 GM 就用這個）
+//   grant <信箱> <player|tester|gm> 預先授權：對方還沒登入過，第一次登入時自動成為這個角色
 //   ban <信箱> <on|off>            停權／解除
 //   save-get <信箱> [檔案]         讀出存檔（不給檔案就印出來）
 //   save-put <信箱> <檔案>         覆蓋存檔（先自動備份）
@@ -53,6 +54,11 @@ const CMD = {
         const r = await db('POST', 'profiles?on_conflict=id', { id: u.id, role: b }, 'resolution=merge-duplicates,return=representation')
         await log('set_role', u.id, { to: b }); console.log('OK', a, '→', r[0].role)
     },
+    async grant() {
+        if (!['player', 'tester', 'gm'].includes(b)) throw new Error('角色只能是 player / tester / gm')
+        await db('POST', 'role_grants?on_conflict=email', { email: String(a).toLowerCase(), role: b }, 'resolution=merge-duplicates')
+        await log('grant_role', null, { email: String(a).toLowerCase(), to: b }); console.log('OK', a, '第一次登入時會成為', b)
+    },
     async ban() {
         const u = await byEmail(a), on = b === 'on'
         await db('PATCH', `profiles?id=eq.${u.id}`, { banned: on }); await log('set_banned', u.id, { banned: on }); console.log('OK', a, on ? '已停權' : '已解除停權')
@@ -76,5 +82,5 @@ const CMD = {
         await log('restore', u.id, { backup: bk.id }); console.log('OK 已還原備份', bk.id)
     }
 }
-if (!CMD[cmd]) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(4, 14).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0) }
+if (!CMD[cmd]) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(4, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0) }
 CMD[cmd]().catch((e) => { console.error(e.message); process.exit(1) })

@@ -49,6 +49,14 @@ create table if not exists public.audit_log (
     at     timestamptz not null default now()
 );
 
+-- 預先授權：對方還沒登入過也能先指定角色，第一次登入時自動套用（只在建立 profile 的那一刻套用一次）
+create table if not exists public.role_grants (
+    email      text primary key,
+    role       text not null check (role in ('player', 'tester', 'gm')),
+    created_at timestamptz not null default now()
+);
+
+alter table public.role_grants  enable row level security;
 alter table public.profiles     enable row level security;
 alter table public.saves        enable row level security;
 alter table public.save_backups enable row level security;
@@ -70,7 +78,7 @@ create policy backups_read on public.save_backups for select to authenticated us
 drop policy if exists audit_read on public.audit_log;
 create policy audit_read on public.audit_log for select to authenticated using (public.is_gm());
 
-revoke all on public.profiles, public.saves, public.save_backups, public.audit_log from anon, authenticated;
+revoke all on public.profiles, public.saves, public.save_backups, public.audit_log, public.role_grants from anon, authenticated; -- role_grants 沒有 policy 也沒有 grant：只有後台工具讀寫
 grant select on public.profiles, public.saves, public.save_backups, public.audit_log to authenticated;
 
 create or replace function public._backup_save(p_user uuid, p_reason text) returns void
@@ -92,7 +100,9 @@ declare
     s   public.saves;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
-    insert into public.profiles (id) values (uid) on conflict (id) do nothing;
+    insert into public.profiles (id, role)
+        select uid, coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid), 'player')
+        on conflict (id) do nothing;
     update public.profiles set last_seen = now() where id = uid returning * into p;
     select * into s from public.saves where user_id = uid;
     return jsonb_build_object('role', p.role, 'banned', p.banned, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at);
@@ -188,6 +198,7 @@ grant execute on function public.is_gm(), public.account_bootstrap(), public.sav
     public.gm_list_players(text, integer, integer), public.gm_set_role(uuid, text), public.gm_set_banned(uuid, boolean) to authenticated;
 
 -- ───────────────────────── 第一位 GM ─────────────────────────
--- 第一位 GM 沒有人可以替他授權，要在 SQL Editor 手動執行一次（對方必須先用 Google 登入過遊戲）：
---   update public.profiles set role = 'gm' where id = (select id from auth.users where email = '你的 Google 信箱');
+-- 第一位 GM 沒有人可以替他授權，要在 SQL Editor 手動執行一次：
+--   已經登入過遊戲：update public.profiles set role = 'gm' where id = (select id from auth.users where email = '你的 Google 信箱');
+--   還沒登入過：    insert into public.role_grants (email, role) values ('你的 Google 信箱', 'gm') on conflict (email) do update set role = excluded.role;
 -- 之後的 GM／測試玩家都可以在遊戲裡的「GM 管理」面板授權。

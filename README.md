@@ -62,7 +62,7 @@ Google 登入＋雲端存檔，後台是 **OLDLAND Survivors 專用的 Supabase 
 2. Google Cloud Console 建立 OAuth 用戶端（Web），已授權的重新導向 URI 填 `https://<專案>.supabase.co/auth/v1/callback`；把 Client ID／Secret 填進 Supabase 的 Authentication → Providers → Google。
 3. Supabase 的 Authentication → URL Configuration：Site URL 填遊戲網址，Redirect URLs 加上遊戲網址與 `http://localhost:5273/`。
 4. 把專案網址與 publishable key 填進 `src/config.js`。
-5. 自己先用 Google 登入一次遊戲，再執行 `node tools/admin.mjs role <你的信箱> gm` 成為第一位 GM。
+5. 執行 `node tools/admin.mjs grant <你的信箱> gm`（還沒登入過，第一次登入時自動成為 GM）或 `role <你的信箱> gm`（已登入過）。
 
 安全性的界線：遊戲邏輯在用戶端執行，伺服器擋得住「改別人的資料、改自己的權限、塞爆資料庫」，擋不住「改自己的金幣」（和訪客模式改 localStorage 一樣）。之後要做有獎勵的排行榜或交易，再把結算搬到伺服器端（Edge Function）。
 
