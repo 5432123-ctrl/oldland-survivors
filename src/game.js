@@ -259,22 +259,22 @@ const GFX = {
     sshield: ['守眠之魂', '每 25 秒獲得一層魂盾，抵擋一次傷害']
 }
 // 道具表。icon：assets/items/gear.png 的第幾格（32px）。
-//   裝備：slot 欄位、cls 職業限定（不寫 = 通用）、set 套裝、st 能力、q 稀有度（預設 0）
+//   裝備：slot 欄位、cls 職業限定（不寫 = 通用）、st 能力、q 稀有度（預設 0）
 //   消耗品：use 用途（box 開出 give 清單／gold 換成 v 金幣／potion 出征時自動飲用）、stack 可堆疊數量
 // 之後的副本掉寶：在這裡加道具，用 giveItem(key) 發給玩家即可；道具實體 { u, k, n, e } 的 e 是強化等級（每級能力 +10%，預留）。
 const ITEMS = {
-    nb_head: { name: '初心者皮帽', icon: 0, slot: 'head', hat: 'cap', set: 'novice', st: { hp: 5 }, desc: '村裡皮匠縫的軟皮帽，擋不了刀，但擋得了風。' },
-    nb_hand: { name: '初心者手套', icon: 1, slot: 'hand', set: 'novice', st: { atk: 2 }, desc: '握劍握杖都不容易滑手。' },
-    nb_foot: { name: '初心者皮靴', icon: 2, slot: 'foot', set: 'novice', st: { spd: 3 }, desc: '鞋底釘過兩層皮，跑起來很踏實。' },
-    nb_legs: { name: '初心者長褲', icon: 3, slot: 'legs', set: 'novice', st: { hp: 5 }, desc: '耐磨的粗布長褲，膝蓋補過一次。' },
-    nb_belt: { name: '初心者腰帶', icon: 4, slot: 'belt', set: 'novice', st: { hp: 3, magnet: 10 }, desc: '掛滿小袋子的皮帶，撿東西特別順手。' },
-    nb_armor: { name: '初心者皮甲', icon: 5, slot: 'body', cls: 'knight', set: 'novice', st: { hp: 10, def: 1 }, desc: '討伐隊發給新兵的硬皮甲。' },
-    nb_robe: { name: '初心者法袍', icon: 6, slot: 'body', cls: 'mage', set: 'novice', st: { hp: 6, cdr: 3 }, desc: '公會學徒的藍袍，袖口繡著聚魔的符文。' },
-    nb_ring_r: { name: '初心者紅玉戒指', icon: 7, slot: 'ring', set: 'novice', st: { atk: 2 }, desc: '嵌著一小顆紅玉，握拳時微微發燙。' },
-    nb_ring_b: { name: '初心者藍玉戒指', icon: 8, slot: 'ring', set: 'novice', st: { hp: 4 }, desc: '嵌著一小顆藍玉，戴上後心跳平穩許多。' },
-    nb_neck: { name: '初心者護符', icon: 9, slot: 'neck', set: 'novice', st: { regen: 0.1 }, desc: '教堂祝福過的綠石護符，傷口好得比較快。' },
-    nb_sword: { name: '初心者長劍', icon: 10, slot: 'weapon', cls: 'knight', set: 'novice', st: { atk: 5 }, desc: '葛倫打的第一把制式鐵劍，樸素但可靠。' },
-    nb_staff: { name: '初心者木杖', icon: 11, slot: 'weapon', cls: 'mage', set: 'novice', st: { atk: 4, area: 3 }, desc: '杖頭嵌著一小塊聚魔水晶的橡木杖。' },
+    nb_head: { name: '初心者皮帽', icon: 0, slot: 'head', hat: 'cap', st: { hp: 5 }, desc: '村裡皮匠縫的軟皮帽，擋不了刀，但擋得了風。' },
+    nb_hand: { name: '初心者手套', icon: 1, slot: 'hand', st: { atk: 2 }, desc: '握劍握杖都不容易滑手。' },
+    nb_foot: { name: '初心者皮靴', icon: 2, slot: 'foot', st: { spd: 3 }, desc: '鞋底釘過兩層皮，跑起來很踏實。' },
+    nb_legs: { name: '初心者長褲', icon: 3, slot: 'legs', st: { hp: 5 }, desc: '耐磨的粗布長褲，膝蓋補過一次。' },
+    nb_belt: { name: '初心者腰帶', icon: 4, slot: 'belt', st: { hp: 3, magnet: 10 }, desc: '掛滿小袋子的皮帶，撿東西特別順手。' },
+    nb_armor: { name: '初心者皮甲', icon: 5, slot: 'body', cls: 'knight', st: { hp: 10, def: 1 }, desc: '討伐隊發給新兵的硬皮甲。' },
+    nb_robe: { name: '初心者法袍', icon: 6, slot: 'body', cls: 'mage', st: { hp: 6, cdr: 3 }, desc: '公會學徒的藍袍，袖口繡著聚魔的符文。' },
+    nb_ring_r: { name: '初心者紅玉戒指', icon: 7, slot: 'ring', st: { atk: 2 }, desc: '嵌著一小顆紅玉，握拳時微微發燙。' },
+    nb_ring_b: { name: '初心者藍玉戒指', icon: 8, slot: 'ring', st: { hp: 4 }, desc: '嵌著一小顆藍玉，戴上後心跳平穩許多。' },
+    nb_neck: { name: '初心者護符', icon: 9, slot: 'neck', st: { regen: 0.1 }, desc: '教堂祝福過的綠石護符，傷口好得比較快。' },
+    nb_sword: { name: '初心者長劍', icon: 10, slot: 'weapon', cls: 'knight', st: { atk: 5 }, desc: '葛倫打的第一把制式鐵劍，樸素但可靠。' },
+    nb_staff: { name: '初心者木杖', icon: 11, slot: 'weapon', cls: 'mage', st: { atk: 4, area: 3 }, desc: '杖頭嵌著一小塊聚魔水晶的橡木杖。' },
     nb_box: { name: '初心者補給箱', icon: 12, use: 'box', q: 1, desc: '討伐官巴洛克發給每位勇者的補給。打開可獲得整套初心者裝備（含騎士、法師的武器與衣服）、紅色藥水與金幣袋。',
         give: [['nb_head', 1], ['nb_armor', 1], ['nb_robe', 1], ['nb_belt', 1], ['nb_legs', 1], ['nb_foot', 1], ['nb_neck', 1], ['nb_sword', 1], ['nb_staff', 1], ['nb_hand', 1], ['nb_ring_r', 1], ['nb_ring_b', 1], ['potion', 3], ['purse', 1]] },
     potion: { name: '紅色藥水', icon: 13, use: 'potion', stack: 99, desc: '帶進副本的救命藥。生命低於 35% 時自動飲用，回復 30% 最大生命（每 20 秒最多一瓶）。' },
@@ -285,8 +285,6 @@ const ITEMS = {
     t_guard: { name: '試煉護手', icon: 1, slot: 'hand', q: 2, test: true, st: { hp: 40, def: 2 }, ex: { spd: 3 }, desc: '鐵匠葛倫打來試火候的護手。測試用裝備。' },
     stone: { name: '強化石', icon: 16, use: 'mat', q: 1, stack: 99, desc: '蘊含魔力的礦石。帶到鐵匠葛倫那裡，連同金幣一起用來強化裝備。商店買不到，只能從副本裡的精英、王與通關獎勵取得。' }
 }
-// 套裝效果：[需要件數, 能力]（只計算目前職業穿得上的裝備）
-const SETS = { novice: { name: '初心者套裝', tiers: [[3, { hp: 8 }], [6, { atk: 3 }], [10, { spd: 3, crit: 3 }]] } }
 // ── 副本裝備與掉落（測試中，GEAR_PUBLIC 打開前只有測試模式看得到）：資料在 src/loot.js，這裡併進 ITEMS
 // 開放時：菁英與王直接掉落裝備、戰鬥寶箱改成花當局金幣開箱（三選一 BUFF）、終局王掉落討伐寶箱（轉盤）、擊敗終局王 60 秒後結算。
 // 帳號玩家的掉落、轉盤與結算由伺服器擲骰（supabase/schema.sql 的 run_start／run_drop／run_settle），訪客在本機擲骰。
@@ -329,12 +327,11 @@ function itemParts(o) {
     return { b, x }
 }
 function itemSt(o) { const { b, x } = itemParts(o), r = { ...b }; for (const k in x) r[k] = fmtSt((r[k] || 0) + x[k]); return r }
-// 目前穿戴的裝備提供的總能力（職業不符的裝備不計）。回傳 { st, sets: { 套裝: 件數 } }
+// 目前穿戴的裝備提供的總能力（職業不符的裝備不計）。回傳 { st, fx }
 function gearTotal(cls = clsOf(save.cls)) {
-    const st = {}, sets = {}, fx = {}, add = (o) => { for (const k in o) st[k] = fmtSt((st[k] || 0) + o[k]) }
-    for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k], t = I.set; if (t) sets[t] = (sets[t] || 0) + 1; if (I.fx) fx[I.fx] = 1 }
-    for (const k in sets) for (const [n, b] of SETS[k].tiers) if (sets[k] >= n) add(b)
-    return { st, sets, fx }
+    const st = {}, fx = {}, add = (o) => { for (const k in o) st[k] = fmtSt((st[k] || 0) + o[k]) }
+    for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k]; if (I.fx) fx[I.fx] = 1 }
+    return { st, fx }
 }
 // 暫存箱 → 背包：背包有空位時自動領取（進城、整理、賣出之後都會呼叫）
 function boxClaim() {
@@ -2872,14 +2869,13 @@ function slotHtml(key, o, ghost) {
 }
 // 角色數值（職業基礎＋王國強化＋裝備）；綠字是裝備提供的部分
 function charStatsHtml(cls) {
-    const C = CLASSES[cls], { st: g, sets } = gearTotal(cls), v = (k) => g[k] || 0
+    const C = CLASSES[cls], { st: g } = gearTotal(cls), v = (k) => g[k] || 0
     const row = (n, t, gv) => `<div><span>${n}</span><b>${t}${gv ? `<em>(${gv})</em>` : ''}</b></div>`
     let h = row('最大生命', Math.round(C.hp + metaLv('hp') * 10 + v('hp')), v('hp') ? '+' + v('hp') : '')
         + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('atk')) + '%', v('atk') ? '+' + v('atk') + '%' : '')
         + row('防禦', v('def')) + row('移動速度', '+' + fmtSt(metaLv('speed') * 3 + v('spd')) + '%', v('spd') ? '+' + v('spd') + '%' : '')
         + row('技能冷卻', '-' + v('cdr') + '%') + row('攻擊範圍', '+' + v('area') + '%')
         + row('生命回復', v('regen') + '／秒') + row('拾取範圍', '+' + v('magnet') + '%') + row('暴擊率', v('crit') + '%')
-    for (const k in sets) { const S = SETS[k]; h += `<div class="set"><u>${S.name}（${sets[k]} 件）</u>` + S.tiers.map(([n, b]) => `<s class="${sets[k] >= n ? 'on' : ''}">${n} 件：${stLines(b).join('、')}</s>`).join('') + '</div>' }
     return h
 }
 function renderGear() {
@@ -2931,7 +2927,6 @@ function showTip(key, el, pin) {
             + `<div class="tt">${I.slot ? SLOT_NAME[I.slot] + '・' + (I.cls ? CLASSES[I.cls].name + '專用' : '全職業') : '消耗品'}・<span style="color:${q[1]}">${q[0]}</span></div>`
         if (I.cls && I.cls !== cls) h += `<div class="tbad">目前職業（${CLASSES[cls].name}）無法使用${worn ? '，能力不會生效' : ''}</div>`
         if (I.st || I.ex) { const { b, x } = itemParts(o); h += stLines(b).map((l) => `<div class="ts">${l}</div>`).join('') + stLines(x).map((l) => `<div class="ts fix">${l}${enhOK(I) ? '<small>（附加・不受強化影響）</small>' : ''}</div>`).join('') }
-        if (I.set) { const S = SETS[I.set], n = gearTotal(cls).sets[I.set] || 0; h += `<div class="tset"><u>${S.name}（已穿 ${n} 件）</u>` + S.tiers.map(([m, b]) => `<div class="${n >= m ? 'on' : ''}">${m} 件：${stLines(b).join('、')}</div>`).join('') + '</div>' }
         if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
         h += `<div class="td">${I.desc}</div>`
         if (o.e) h += `<div class="ts enh">強化 +${o.e}：基礎能力 +${enhPct(I, o.e)}%</div>`
@@ -3372,7 +3367,7 @@ function fgRules(I, e) {
         h += `<tr class="${i === nx ? 'cur' : ''}"><td>+${i + 1}</td><td class="${rw < 100 ? 'rk' : 'sf'}${i === nx && wk ? ' me' : ''}">${rw}%</td><td class="${ra < 100 ? 'rk' : 'sf'}${i === nx && I && !wk ? ' me' : ''}">${ra}%</td><td>${ENH_STONE[i]}</td><td>${ENH_GOLD[i].toLocaleString()}</td>`
             + `<td>+${ENH_INC_W[i]}%<small>（${enhPct(W, i + 1)}%）</small></td><td>+${ENH_INC_A[i]}%<small>（${enhPct(A, i + 1)}%）</small></td></tr>`
     }
-    return h + `</tbody></table><div class="frn"><span class="sf">■</span> 安定值內：一定成功　<span class="rk">■</span> 超過安定值：失敗時裝備消失，金幣與強化石不退還<br>增幅只作用在基礎能力（攻擊、防禦、生命），以原始數值為基準逐級加法累計；固定附加能力與套裝效果不受強化影響。成功率與消耗不因裝備品質而不同。</div></div>`
+    return h + `</tbody></table><div class="frn"><span class="sf">■</span> 安定值內：一定成功　<span class="rk">■</span> 超過安定值：失敗時裝備消失，金幣與強化石不退還<br>增幅只作用在基礎能力（攻擊、防禦、生命），以原始數值為基準逐級加法累計；固定附加能力與特殊能力不受強化影響。成功率與消耗不因裝備品質而不同。</div></div>`
 }
 const fgWait = (ms) => new Promise((f) => setTimeout(f, ms))
 async function doEnhance() {
@@ -4707,6 +4702,6 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()
