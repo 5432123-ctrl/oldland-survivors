@@ -202,6 +202,7 @@ button { touch-action: manipulation; }
 #infoBody .mods { display: flex; flex-wrap: wrap; gap: 4px; }
 #infoBody .mods span { font-size: 12px; padding: 1px 7px; border-radius: 10px; background: #ffffff0c; border: 1px solid #ffffff1c; color: #a99f88; white-space: nowrap; }
 #infoBody .mods span.up { color: #e3d6b4; border-color: var(--dc); } #infoBody .mods span.up b { color: var(--dc); }
+#infoBody .mods span.dn { color: #ff9a8a; border-color: #ff6a5a66; } #infoBody .mods span.dn b { color: #ff8a7a; }
 #infoBody .mods span.soon { border-style: dashed; opacity: .75; } #infoBody .mods span.soon i { font-style: normal; font-size: 11px; }
 #infoBody .dg .feats { list-style: none; font-size: 12.5px; line-height: 1.6; color: var(--dc); }
 #infoBody .rank .badge { font-style: normal; font-size: 11px; font-weight: bold; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; }
@@ -224,11 +225,7 @@ button { touch-action: manipulation; }
 @keyframes hplow { 50% { filter: brightness(1.45); } }
 #hptext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: bold 15px/1 "Trebuchet MS", "Microsoft JhengHei", sans-serif; color: #fff; letter-spacing: 1px;
   text-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 2px 3px #000; white-space: nowrap; }
-#potchip { position: relative; width: 38px; height: 38px; flex: none; background: url(../assets/ui/slot.png) center / 100% 100% no-repeat; image-rendering: pixelated; display: flex; align-items: center; justify-content: center; }
-#potchip .ico { width: 28px; height: 28px; background-position: 81.25% 0; }
-#potchip b { position: absolute; right: 1px; bottom: 0; font: bold 12px/1 "Trebuchet MS", sans-serif; color: #fff; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
-#potchip.cd .ico { filter: grayscale(1) brightness(.6); }
-#hud.watch #hpbox { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); } #hud.watch #potchip { display: none; }
+#hud.watch #hpbox { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
 @media (pointer: coarse) { #hpbox { left: 12px; transform: none; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); } #hpbar { width: min(240px, calc(100vw - 190px)); } #hptext { font-size: 13px; }
   #hud.watch #hpbox { left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } }
 
@@ -475,6 +472,7 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .xdf { display: flex; gap: 4px; }
 .xd { flex: 1; font: inherit; font-size: 13px; font-weight: bold; color: var(--c); cursor: pointer; padding: 4px; background: #0c0b10; border: 1px solid #ffffff22; border-radius: 3px; opacity: .6; position: relative; }
 .xd i { font-style: normal; margin-left: 3px; color: #8fe08a; font-size: 11px; }
+.xmods { font-size: 11px; color: #a99f88; text-align: center; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .xmods b { color: #e9dfc6; }
 .xd.on { opacity: 1; border-color: var(--c); background: #ffffff0c; box-shadow: 0 0 8px -2px var(--c); } .xd.lock { opacity: .4; }
 /* 紀錄與掉落物 */
 .xinfo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 6px; border-top: 1px solid #d9b45a55; }

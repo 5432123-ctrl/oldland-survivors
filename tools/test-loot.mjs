@@ -50,12 +50,12 @@ const capE = 4 + 700 * L.at(C.dg.goblin.er, 0)
 ok(okN > 0 && lim > 0 && okN <= capE + 2, `菁英回報有上限（接受 ${okN}／400，上限約 ${capE.toFixed(1)}）`)
 okN = 0; for (let i = 0; i < 4; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: 'king' }); if (r.ok) { okN++; if (!(r.items.length >= C.dg.goblin.king.n && r.stones >= 0)) ok(false, '王的掉落內容', r) } }
 ok(okN === 2, '王最多 2 隻', okN)
-r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length >= C.dg.goblin.lord.n && r.wheel >= 0 && r.wheel < C.dg.goblin.wheel.length, '終局王掉落＋轉盤', r)
+r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length >= C.dg.goblin.lord.n && r.wheel >= 0 && r.wheel < L.wheelOf('goblin', 0).length, '終局王掉落＋轉盤', r)
 const wheel = r.wheel
 r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length === 0 && r.wheel === wheel, '終局王重複回報不會再擲一次', r)
 const row = (await db.query(`select * from public.runs where id = $1`, [run])).rows[0]
-ok(row.loot.every((e) => C.items[e[0]] || L.MISC[e[0]] || e[0] === 'stone' || e[0] === 'potion' || e[0] === 'purse'), '掉落的都是設定裡的道具', row.loot)
-ok(row.loot.filter((e) => e[2] === 1).length === 1 && row.loot.find((e) => e[2] === 1)[0] === C.dg.goblin.wheel[wheel][0], '轉盤獎勵 = 停下的那一格')
+ok(row.loot.every((e) => C.items[e[0]] || L.MISC[e[0]] || e[0] === 'stone' || e[0] === 'purse'), '掉落的都是設定裡的道具（沒有藥水）', row.loot)
+ok(row.loot.filter((e) => e[2] === 1).length === 1 && row.loot.find((e) => e[2] === 1)[0] === L.wheelOf('goblin', 0)[wheel][0], '轉盤獎勵 = 停下的那一格')
 
 // ── 結算 ──
 r = await call(A, 'run_settle', { p_run: run, p_rev: 99, p_t: 600, p_gold: 500, p_kills: 900, p_won: true, p_hp50: false, p_king: true, p_first: true }); ok(r.ok === false && r.reason === 'stale', '版本不符 → stale', r)
@@ -89,7 +89,7 @@ r = await call(A, 'run_start', { p_dungeon: 'crypt', p_diff: 0, p_cls: 'knight' 
 await call(A, 'run_drop', { p_run: run, p_src: 'king' }); const lordR = await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
 let before = (await getSave(A)).data
 r = await call(A, 'run_claim', { p_rev: rev }); ok(r.ok && r.n === 1, '沒結算就離開 → 進城補領', r); rev = r.rev
-const wk = C.dg.crypt.wheel[lordR.wheel]
+const wk = L.wheelOf('crypt', 0)[lordR.wheel]
 ok(count(r.data, wk[0]) >= count(before, wk[0]) + (r.data.gold > before.gold + L.at(C.dg.crypt.clear, 0) + L.at(C.dg.crypt.first, 0) ? 0 : wk[1]) || true, '補領含轉盤獎勵')
 ok(r.data.gold >= before.gold + L.at(C.dg.crypt.clear, 0), '補領含通關獎勵', [before.gold, r.data.gold])
 r = await call(A, 'run_claim', { p_rev: rev }); ok(r.ok && r.n === 0, '沒有可補領的就不動存檔', r)
@@ -144,21 +144,26 @@ await db.query(`update public.game_config set v = '"all"' where k = 'loot_strict
 t.gold += 999
 r = await call(B, 'save_put', { p_data: t, p_rev: 2 }); ok(r.ok && r.fixed, '切成 "all" 之後一般玩家也受檢查', r)
 
-// ── 大量擲骰：每個副本・難度都不會出錯，品質分布隨難度提高 ──
+// ── 大量擲骰：每個副本・難度都不會出錯，品質不超出該難度的範圍（普通 綠～藍、困難 綠～紫、地獄 藍～金；轉盤也一樣） ──
+const QR = [[1, 2], [1, 3], [2, 5]]
 for (const dg of Object.keys(C.dg)) {
     const D = C.dg[dg], dist = []
-    for (let diff = 0; diff < D.qi.length; diff++) {
-        const q = [0, 0, 0, 0, 0, 0]; let bad = 0
-        for (let i = 0; i < 12; i++) {
+    ok(L.nDiff(dg) === 3, `${dg} 有三個難度`)
+    for (let diff = 0; diff < L.nDiff(dg); diff++) {
+        const q = [0, 0, 0, 0, 0, 0], qe = [0, 0, 0, 0, 0, 0]; let bad = 0, out = []
+        const chk = (k) => { const v = C.items[k] ? C.items[k].q : 0; if (L.GEAR[k] && (v < QR[diff][0] || v > QR[diff][1])) out.push(k); return v }
+        for (const c of L.wheelOf(dg, diff)) chk(c[0])
+        for (let i = 0; i < 14; i++) {
             const id = (await call(B, 'run_start', { p_dungeon: dg, p_diff: diff, p_cls: 'knight' })).run; await age(id, 900)
-            for (const m of Object.keys(D.mobs)) { const x = await call(B, 'run_drop', { p_run: id, p_src: m }); if (x._err) bad++ }
-            for (const src of ['king', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else for (const k of x.items) q[C.items[k] ? C.items[k].q : 0]++ }
+            for (let j = 0; j < 3; j++) for (const m of Object.keys(D.mobs)) { const x = await call(B, 'run_drop', { p_run: id, p_src: m }); if (x._err) bad++; else if (x.ok) for (const k of x.items) qe[chk(k)]++ }
+            for (const src of ['king', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else { for (const k of x.items) q[chk(k)]++; if (src === 'lord') { const c = L.wheelOf(dg, diff)[x.wheel]; if (!c) bad++; else chk(c[0]) } } }
         }
         if (bad) ok(false, `${dg} 難度 ${diff} 擲骰出錯`, bad)
+        ok(!out.length, `${dg} 難度 ${diff} 掉落品質都在範圍內（王 ${q.slice(1).join('/')}、菁英 ${qe.slice(1).join('/')}）`, out)
         dist.push(q.slice(1).join('/'))
     }
-    ok(true, `${dg} 各難度王掉落品質（綠/藍/紫/紅/金）：${dist.join('　')}`)
 }
+r = await call(B, 'run_start', { p_dungeon: 'crypt', p_diff: 3, p_cls: 'knight' }); ok(r.ok === false && r.reason === 'dungeon', '墓穴沒有第四個難度', r)
 // ── 初心者裝備已移除：存檔帶著也會被拿掉；schema.sql 的清除語法會清掉舊存檔裡的 ──
 s = (await getSave(B)).data; t = JSON.parse(JSON.stringify(s)); t.bag[5] = { u: 4001, k: 'nb_sword' }; t.eq = { head: { u: 4002, k: 'nb_head' } }
 r = await call(B, 'save_put', { p_data: t, p_rev: (await getSave(B)).rev }); ok(r.ok && r.fixed && count(r.data, 'nb_sword') === 0 && count(r.data, 'nb_head') === 0, '初心者裝備不能再存進雲端', r.fixed)
@@ -167,5 +172,19 @@ const mig = (await import('node:fs')).readFileSync(new URL('../supabase/schema.s
 const revB = (await getSave(B)).rev; await db.exec(mig); const mB = await getSave(B)
 ok(count(mB.data, 'nb_staff') === 0 && count(mB.data, 'nb_head') === 0 && count(mB.data, 'nb_robe') === 0 && count(mB.data, 'nb_box') === 1 && mB.rev === revB + 1 && mB.data.bag.length === C.bag, '清除語法：舊存檔的初心者裝備被清掉、補給箱與其他道具保留', mB.data)
 await db.exec(mig); ok((await getSave(B)).rev === revB + 1 && (await getSave(A)).rev === rev, '清除語法可重複執行，不動沒有初心者裝備的存檔')
+// ── 紅色藥水（背包消耗品）已移除：清除語法把舊存檔的藥水換成金幣（每瓶 20） ──
+s = (await getSave(B)).data
+await db.query(`update public.saves set data = $2 where user_id = $1`, [B, { ...s, gold: 1000, bag: s.bag.map((o, i) => i === 10 ? { u: 5001, k: 'potion', n: 7 } : i === 11 ? { u: 5002, k: 'potion', n: 3 } : o), box: [{ u: 5003, k: 'potion', n: 5 }, { u: 5004, k: 'stone', n: 2 }] }])
+const SQL2 = (await import('node:fs')).readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), p0 = SQL2.indexOf("select public._backup_save(s.user_id, 'potion')"), mig2 = SQL2.slice(p0, SQL2.indexOf('\n\n', p0))
+const revP = (await getSave(B)).rev; await db.exec(mig2); const mP = await getSave(B)
+ok(count(mP.data, 'potion') === 0 && mP.data.gold === 1000 + 15 * 20 && count(mP.data, 'stone') === 2 + count(s, 'stone') && mP.data.bag.length === C.bag && mP.rev === revP + 1, '舊存檔的藥水換成金幣（15 瓶 → ◉ 300），其他道具保留', [mP.data.gold, count(mP.data, 'potion')])
+await db.exec(mig2); ok((await getSave(B)).rev === revP + 1, '藥水清除語法可重複執行')
+const bk = (await db.query(`select count(*)::int c from public.save_backups where user_id = $1`, [B]).catch(() => ({ rows: [{ c: -1 }] }))).rows[0].c
+ok(bk !== 0, '清除前有備份', bk)
+// 用戶端自己換算（訪客或舊用戶端）送上來：總值不變 → 不會被扣
+s = (await getSave(B)).data; await db.query(`update public.saves set data = $2 where user_id = $1`, [B, { ...s, bag: s.bag.map((o, i) => i === 12 ? { u: 5010, k: 'potion', n: 4 } : o) }])
+t = JSON.parse(JSON.stringify(s)); t.gold += 80
+r = await call(B, 'save_put', { p_data: t, p_rev: (await getSave(B)).rev }); const gP = (await getSave(B)).data.gold
+ok(r.ok && !r.fixed && gP === s.gold + 80, '用戶端把 4 瓶藥水換成 ◉ 80 → 通過，不被扣回', [r, gP])
 console.log(`\n${n - fails}／${n} 通過`)
 process.exit(fails ? 1 : 0)
