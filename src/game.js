@@ -319,7 +319,7 @@ const ITEMS = {
 // 帳號玩家的掉落、轉盤與結算由伺服器擲骰（supabase/schema.sql 的 run_start／run_drop／run_settle），訪客在本機擲骰。
 const LOOT = window.OL_LOOT, LCFG = LOOT.CFG
 Object.assign(ITEMS, LOOT.GEAR, LOOT.MISC)
-const GEAR_PUBLIC = false
+const GEAR_PUBLIC = true
 const gearOn = () => GEAR_PUBLIC || isTester()
 const BAG_N = LCFG.bag, GEAR_N = 17, BOX_N = LCFG.box
 const sellOf = (k) => (ITEMS[k] && ITEMS[k].slot && LCFG.items[k] && LCFG.items[k].sell) || 0 // 裝備賣給商人的價格（0 = 不能賣）
@@ -421,7 +421,7 @@ function takeItem(k, n = 1) {
 //   安定值：武器 +6、防具（武器以外）+5；超過安定值後強化失敗，裝備消失，金幣與強化石不退。上限 +15。
 //   成功率與消耗只看強化等級與武器／防具，不看稀有度。能力增幅以原始基礎能力為基準逐級加法累計（不複利），只作用在基礎能力。
 //   能強化的裝備要同時登記在伺服器的 enh_items 表。
-const ENH_PUBLIC = false
+const ENH_PUBLIC = true
 const enhOn = () => ENH_PUBLIC || isTester()
 const ENH_MAX = 15
 const ENH_BASE = ['atk', 'def', 'hp'] // 會隨強化成長的基礎能力
@@ -572,7 +572,7 @@ const DUNGEONS = [
     // mobs：委託單上的怪物頭像（ET key）　king / lord：第一隻王與終局王　elites：無盡模式的精銳　set：進場前要下載的素材組（SET_IMAGES）
     { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, wave: waveAt, events: EVENTS, diffs: GOBLIN_DIFFS,
         mobs: MOBK, ground: 'grass', props: null, king: 'king', lord: 'king', elites: ['warrior', 'goblin', 'archer'] },
-    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: false, test: true, need: 'goblin', wave: cryptWave, events: CRYPT_EVENTS, diffs: CRYPT_DIFFS,
+    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: true, need: 'goblin', wave: cryptWave, events: CRYPT_EVENTS, diffs: CRYPT_DIFFS,
         mobs: ['skel', 'ghoul', 'necro', 'cguard', 'warden', 'lich'], ground: 'cryptGround', props: CRYPT_PROPS, king: 'warden', lord: 'lich', elites: ['cguard', 'necro', 'ghoul'], set: 'crypt',
         lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' }
 ]
@@ -598,7 +598,7 @@ applyTester()
     document.body.appendChild(t); setTimeout(() => t.remove(), 4000)
 })()
 // 難度調整（怪物更多更強、補給變少）測試中：一般玩家仍用各難度的 old 數值。使用者確認後把 DIFF_PUBLIC 改成 true（之後可以把 old 刪掉）
-const DIFF_PUBLIC = false
+const DIFF_PUBLIC = true
 const diffNew = () => DIFF_PUBLIC || isTester()
 const oldDiffs = new WeakMap()
 function diffsOf(D) {
@@ -627,7 +627,7 @@ const topDf = () => { let t = 0; GOBLIN_DIFFS.forEach((_, j) => { if (dgRec('gob
 //   jobBuild() 把整條轉職路線的節點等級疊在一起、技能池也含一轉攜帶的技能——也就是二轉直接繼承一轉的培養成果；
 //   不同職業體系／不同二轉分支各自讀自己的 save.job[職業]，互不相通。一轉 JOB 滿 50 級即取得二轉資格（jobAdv）。
 // 公開前只有測試玩家看得到（jobOn）；使用者確認後把 JOB_PUBLIC 改成 true，並把 news.js「待公開」的公告放回去。
-const JOB_PUBLIC = false
+const JOB_PUBLIC = true
 const jobOn = () => JOB_PUBLIC || isTester()
 const JOB_MAX = LCFG.job.max, LOAD_N = 4
 const JOB_SK_LV = [1, 1, 1, 3, 6, 10] // 六招技能各自的學習等級（前三招是起始技能）
@@ -2920,7 +2920,7 @@ const NPCS = [
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0 }))
 // 趣味 NPC「強悍哥 文老爸」（測試中，只有測試玩家看得到）：在中央廣場南側的草地上閒晃，停下來時隨機喊一句。沒有互動功能。
 // 圖：npc/wen.png，96px 一格；列 = 8 方向（同 dirOf），欄 0–7 站姿、8–15 走路
-const WEN_PUBLIC = false
+const WEN_PUBLIC = true
 const wenOn = () => WEN_PUBLIC || isTester()
 const WEN_LINES = ['文老爸就是這麼強悍NO！', '各位觀眾～來迎聖臨！', '你當我塑膠做的喔？']
 const WEN_BOX = [600, 640, 1450, 1000] // 閒晃範圍（x0, y0, x1, y1）：廣場南邊的空地
@@ -3083,7 +3083,7 @@ function mobThumb(k, F) {
 }
 const xf = (v) => '×' + (+v.toFixed(2))
 // 討伐委託：測試玩家看到新版視窗（openExp），其他玩家照舊（openExpOld）。使用者確認後把 EXP_PUBLIC 改成 true。
-const EXP_PUBLIC = false
+const EXP_PUBLIC = true
 const expNew = () => EXP_PUBLIC || isTester()
 function openExpedition() { if (expNew()) openExp(); else openExpOld() }
 function openExpOld() {
@@ -3695,7 +3695,7 @@ function classGear(cls) {
 function giftCheck() {
     if (save.gift.novice || !giveItem('nb_box')) return
     save.gift.novice = 1; save.bagNew = true; persist()
-    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取藥水與金幣袋。'), 0)
+    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取金幣袋。'), 0)
 }
 {
     const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot')
@@ -5297,7 +5297,7 @@ const NAME_WHY = {
 // 公開前只有測試玩家看得到（createOn）；一般玩家仍是登入大廳裡的舊版建立角色面板。
 // 弓手／武士是測試中的職業（CLASSES[k].test）：公開前一般玩家在建立角色、職業公會都看不到（classOn）。
 // 使用者確認後：把 CREATE_PUBLIC、CLASS_PUBLIC 改成 true，並把 news.js「待公開」的公告放回去。
-const CREATE_PUBLIC = false, CLASS_PUBLIC = false
+const CREATE_PUBLIC = true, CLASS_PUBLIC = true
 const createOn = () => CREATE_PUBLIC || isTester()
 const classOn = (k) => !!CLASSES[k] && (!CLASSES[k].test || CLASS_PUBLIC || isTester())
 // 職業介紹：en 英文職稱、role 定位、desc 一段話、st 五項能力（1–5：攻擊、生存、射程、機動、範圍）、diff 上手難度（1–3）、
@@ -5621,7 +5621,7 @@ function lgBuild(ph) {
         add(el, 'p', 'lgSub', '選擇進入奧蘭德的方式')
         if (OLA) { const g = btn(el, 'big google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
         btn(el, OLA ? '' : 'big', '以訪客身分遊玩', () => { LG.guest = true; localStorage.setItem(GUEST_KEY, '1'); acctUI() })
-        add(el, 'p', 'lgNote', OLA ? '登入後角色與進度保存在雲端，換手機或電腦都能接著玩。訪客進度只存在這台裝置，之後登入可以一併轉移到帳號。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        add(el, 'p', 'lgNote', OLA ? '登入後角色與進度保存在雲端，換手機或電腦都能接著玩。訪客進度只存在這台裝置，無法轉移到帳號。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
     } else if (ph === 'sync') {
         add(el, 'h2', 'lgTitle', '連線中')
         add(el, 'div', 'lgSpin')

@@ -6,8 +6,8 @@
 window.OL_CONFIG = {
     supabaseUrl: 'https://odnhsczwyzajolgubmgg.supabase.co',
     supabaseKey: 'sb_publishable_1JHk3BQxq09rIn_TOEjMMw_pkrHYN9X',
-    accountsPublic: false,
+    accountsPublic: true,
     // epoch：資料世代（封測換版重置用）。和伺服器 game_config.epoch 一致；執行 supabase/reset-season.sql 重置之後改成新的世代。
     //   這台裝置上世代不同的訪客存檔與帳號快取會被封存（留在 localStorage 的 …-ep<舊世代>，遊戲不再讀取），不能轉移成新角色。
-    epoch: 1
+    epoch: 2
 }

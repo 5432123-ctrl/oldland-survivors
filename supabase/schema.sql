@@ -397,7 +397,7 @@ language sql stable security definer set search_path = '' as $$
     select coalesce(jsonb_object_agg(k, v), '{}'::jsonb) from (
         select distinct on (r.dungeon, r.diff) r.dungeon || '@' || r.diff as k, jsonb_build_object('n', p.name, 't', r.secs, 'c', r.cls) as v
         from public.clear_records r join public.profiles p on p.id = r.user_id
-        where not p.banned and p.name is not null
+        where not p.banned and p.name is not null and p.role = 'player' -- 最速通關榜只列一般玩家（測試玩家／GM 是內部帳號，不上榜）
         order by r.dungeon, r.diff, r.secs, r.at
     ) x;
 $$;
