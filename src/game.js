@@ -79,7 +79,7 @@ const SET_IMAGES = {
     crypt: {
         cskel: 'sprites/crypt-skeleton.png', cghoul: 'sprites/crypt-ghoul.png', cnecro: 'sprites/crypt-necromancer.png', cguard: 'sprites/crypt-guardian.png',
         lich_idle: 'sprites/crypt-lich-idle.png', lich_walk: 'sprites/crypt-lich-walk.png', lich_attack: 'sprites/crypt-lich-attack.png', lich_hurt: 'sprites/crypt-lich-hurt.png', lich_death: 'sprites/crypt-lich-death.png',
-        cryptGround: 'ground/crypt-1.png', cp_sarc: 'props/crypt-sarcophagus-224x192.png', cp_angel: 'props/crypt-angel-176x240.png', cp_pillar: 'props/crypt-pillar-160x224.png',
+        cryptGround: 'ground/crypt-2.png', cp_sarc: 'props/crypt-sarcophagus-224x192.png', cp_angel: 'props/crypt-angel-176x240.png', cp_pillar: 'props/crypt-pillar-160x224.png',
         cp_coffin: 'props/crypt-coffin-208x160.png', cp_cross: 'props/crypt-crosses-192x176.png', cp_tomb: 'props/crypt-tombstone-128x160.png', cp_bones: 'props/crypt-bonepile-160x128.png',
         cp_brazier: 'props/crypt-brazier-128x176.png', cp_candles: 'props/crypt-candles-112x112.png', cp_urns: 'props/crypt-urns-144x128.png'
     }

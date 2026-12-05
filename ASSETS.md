@@ -15,7 +15,7 @@
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
-| `assets/ground/crypt-1.png` | `素材包/Map/亡骨墓穴-地面-原圖512.png`（PixelLab `create_image_pro` 512px，經 `AI自我開發/生成新副本Skill/scripts/seamless.py` 處理成四邊無縫，最近鄰放大成 896px） | 以 PixelLab 產生的亡骨墓穴地面；PixelLab 使用條款，同上 |
+| `assets/ground/crypt-2.png` | `素材包/Map/陰森地牢骸骨泥地紋理.png`（原圖 1254px，未修改） | 使用者提供的亡骨墓穴地面（遊戲內地面與討伐委託橫幅都用這張），取代原本 PixelLab 產生的 `crypt-1.png` |
 | `assets/props/crypt-*.png`（sarcophagus 騎士石棺、angel 哭泣天使像、pillar 斷裂石柱、coffin 骸骨木棺、crosses 傾倒墓十字群、tombstone 骷髏墓碑、bonepile 骷髏堆、brazier 冥火火盆、candles 骷髏燭台、urns 骨灰罐） | `素材包/Map/亡骨墓穴-物件-*.png`（未修改，僅改檔名） | 以 PixelLab `create_map_object` 產生的亡骨墓穴地圖物件；條款同上 |
 | `assets/sprites/crypt-{skeleton,ghoul,necromancer,guardian}.png`、`crypt-lich-{idle,walk,attack,hurt,death}.png` | `素材包/角色/亡骨墓穴怪物/Oldland_{骷髏兵,食屍鬼,亡靈術士,墓穴守衛,亡骨巫妖王}.zip`（V3 角色 + PixMiniMax 動作，以 `AI自我開發/生成新副本Skill/scripts/build_anim_sheets.py` 排版：各幀以畫布中心置中，row = action × 8 + direction，action 依序 idle、walk、attack、hurt、death；每列幀數 idle 8、walk 8、attack 8、hurt 4、death 8。圖格：skeleton 124、ghoul 126、necromancer 132、guardian 132、lich 228（`--trim` 由 256 對稱裁小）。巫妖王整張 1824×9120 超過手機 GPU 的 8192 貼圖上限，依動作拆成 5 張，每張列 = 方向） | 以 PixelLab 產生的亡骨墓穴怪物：骷髏兵、食屍鬼、亡靈術士、墓穴守衛、亡骨巫妖王；條款同上 |
 | `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
