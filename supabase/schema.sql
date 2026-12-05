@@ -56,6 +56,19 @@ create table if not exists public.role_grants (
     created_at timestamptz not null default now()
 );
 
+-- 角色名稱：帳號的角色名稱全服唯一（不分大小寫），由 claim_name 設定，存檔裡的 name 一律以這裡為準
+alter table public.profiles add column if not exists name text;
+create unique index if not exists profiles_name_key on public.profiles (lower(name));
+
+-- 名稱字詞清單（和 src/names.js 的 BAD / RESERVED 同一份）
+create table if not exists public.banned_words (
+    word text primary key,
+    kind text not null check (kind in ('bad', 'reserved'))
+);
+insert into public.banned_words (word, kind) values ('幹你', 'bad'), ('幹妳', 'bad'), ('幹您', 'bad'), ('幹拎', 'bad'), ('幹林', 'bad'), ('干你', 'bad'), ('操你', 'bad'), ('操妳', 'bad'), ('肏', 'bad'), ('屌', 'bad'), ('屄', 'bad'), ('雞巴', 'bad'), ('鸡巴', 'bad'), ('機巴', 'bad'), ('机巴', 'bad'), ('雞掰', 'bad'), ('機掰', 'bad'), ('鸡掰', 'bad'), ('雞歪', 'bad'), ('機歪', 'bad'), ('懶趴', 'bad'), ('懒趴', 'bad'), ('卵葩', 'bad'), ('懶覺', 'bad'), ('婊', 'bad'), ('賤人', 'bad'), ('贱人', 'bad'), ('賤貨', 'bad'), ('贱货', 'bad'), ('妓女', 'bad'), ('去死', 'bad'), ('他媽', 'bad'), ('他妈', 'bad'), ('你媽', 'bad'), ('你妈', 'bad'), ('妳媽', 'bad'), ('媽的', 'bad'), ('妈的', 'bad'), ('馬的', 'bad'), ('白癡', 'bad'), ('白痴', 'bad'), ('智障', 'bad'), ('腦殘', 'bad'), ('脑残', 'bad'), ('王八', 'bad'), ('混蛋', 'bad'), ('狗娘', 'bad'), ('傻逼', 'bad'), ('傻屄', 'bad'), ('傻比', 'bad'), ('煞筆', 'bad'), ('傻b', 'bad'), ('三小', 'bad'), ('靠北', 'bad'), ('靠杯', 'bad'), ('靠腰', 'bad'), ('靠夭', 'bad'), ('淫', 'bad'), ('色情', 'bad'), ('陰莖', 'bad'), ('阴茎', 'bad'), ('陰道', 'bad'), ('阴道', 'bad'), ('強姦', 'bad'), ('强奸', 'bad'), ('強暴', 'bad'), ('强暴', 'bad'), ('做愛', 'bad'), ('做爱', 'bad'), ('性交', 'bad'), ('自慰', 'bad'), ('口交', 'bad'), ('肛交', 'bad'), ('屁眼', 'bad'), ('吸毒', 'bad'), ('毒品', 'bad'), ('納粹', 'bad'), ('纳粹', 'bad'), ('希特勒', 'bad'), ('fuck', 'bad'), ('fuk', 'bad'), ('shit', 'bad'), ('bitch', 'bad'), ('cunt', 'bad'), ('asshole', 'bad'), ('bastard', 'bad'), ('whore', 'bad'), ('slut', 'bad'), ('pussy', 'bad'), ('penis', 'bad'), ('vagina', 'bad'), ('porn', 'bad'), ('rape', 'bad'), ('nigger', 'bad'), ('nigga', 'bad'), ('faggot', 'bad'), ('retard', 'bad'), ('nazi', 'bad'), ('hitler', 'bad'), ('motherf', 'bad'), ('wtf', 'bad'), ('stfu', 'bad'), ('管理員', 'reserved'), ('管理员', 'reserved'), ('管理者', 'reserved'), ('官方', 'reserved'), ('客服', 'reserved'), ('系統', 'reserved'), ('系统', 'reserved'), ('營運', 'reserved'), ('运营', 'reserved'), ('公告', 'reserved'), ('測試員', 'reserved'), ('测试员', 'reserved'), ('奧蘭德', 'reserved'), ('巴洛克', 'reserved'), ('葛倫', 'reserved'), ('雷恩', 'reserved'), ('莉娜', 'reserved'), ('admin', 'reserved'), ('system', 'reserved'), ('moderator', 'reserved'), ('official', 'reserved'), ('oldland', 'reserved'), ('support', 'reserved')
+    on conflict (word) do update set kind = excluded.kind;
+
+alter table public.banned_words enable row level security;
 alter table public.role_grants  enable row level security;
 alter table public.profiles     enable row level security;
 alter table public.saves        enable row level security;
@@ -78,7 +91,7 @@ create policy backups_read on public.save_backups for select to authenticated us
 drop policy if exists audit_read on public.audit_log;
 create policy audit_read on public.audit_log for select to authenticated using (public.is_gm());
 
-revoke all on public.profiles, public.saves, public.save_backups, public.audit_log, public.role_grants from anon, authenticated; -- role_grants 沒有 policy 也沒有 grant：只有後台工具讀寫
+revoke all on public.profiles, public.saves, public.save_backups, public.audit_log, public.role_grants, public.banned_words from anon, authenticated; -- role_grants 沒有 policy 也沒有 grant：只有後台工具讀寫
 grant select on public.profiles, public.saves, public.save_backups, public.audit_log to authenticated;
 
 create or replace function public._backup_save(p_user uuid, p_reason text) returns void
@@ -105,7 +118,7 @@ begin
         on conflict (id) do nothing;
     update public.profiles set last_seen = now() where id = uid returning * into p;
     select * into s from public.saves where user_id = uid;
-    return jsonb_build_object('role', p.role, 'banned', p.banned, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at);
+    return jsonb_build_object('role', p.role, 'banned', p.banned, 'name', p.name, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at);
 end $$;
 
 -- 寫入存檔。p_rev 是用戶端手上的版本：和伺服器一致才寫入（rev + 1），不一致回傳 conflict 與伺服器上的版本。
@@ -128,6 +141,7 @@ begin
         raise exception 'bad save' using errcode = '22023';
     end if;
     d := p_data - 'tester' - 'role' - 'migrated';   -- 權限只看 profiles.role
+    if p.name is not null then d := jsonb_set(d, '{name}', to_jsonb(p.name)); end if; -- 名稱只能透過 claim_name 改
 
     select * into s from public.saves where user_id = uid for update;
     if not found then
@@ -146,6 +160,57 @@ begin
     return jsonb_build_object('ok', true, 'rev', s.rev + 1);
 end $$;
 
+-- ───────────────────────── 角色名稱 ─────────────────────────
+-- 回傳名稱的問題代碼，null = 可以使用。規則和 src/names.js 的 check() 相同。
+create or replace function public.name_problem(p_name text) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    n  text := normalize(btrim(coalesce(p_name, '')), NFKC);
+    lo text := lower(n);
+    w  integer;
+begin
+    if n = '' then return 'empty'; end if;
+    if n ~ '\s' then return 'space'; end if;
+    if n !~ '^[A-Za-z0-9\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+$' then return 'charset'; end if;
+    w := length(n) + length(regexp_replace(n, '[^\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]', '', 'g'));
+    if w < 4 then return 'short'; end if;
+    if w > 14 then return 'long'; end if;
+    if n ~ '^[0-9]+$' then return 'digits'; end if;
+    if lo ~ '^gm' or lo ~ 'gm$' then return 'gm'; end if;
+    if exists (select 1 from public.banned_words b where b.kind = 'reserved' and position(b.word in lo) > 0) then return 'reserved'; end if;
+    if exists (select 1 from public.banned_words b where b.kind = 'bad' and (position(b.word in lo) > 0 or position(b.word in translate(lo, '0134578', 'oieastb')) > 0)) then return 'bad'; end if;
+    return null;
+end $$;
+
+-- 設定自己的角色名稱（只能設定一次；之後改名要找 GM）。回傳 { ok, name } 或 { ok: false, reason: 問題代碼 | taken | named | banned }
+create or replace function public.claim_name(p_name text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid  uuid := auth.uid();
+    p    public.profiles;
+    n    text := normalize(btrim(coalesce(p_name, '')), NFKC);
+    prob text;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid for update;
+    if not found then raise exception 'no profile' using errcode = '28000'; end if;
+    if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    prob := public.name_problem(n);
+    if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
+    if p.name is not null then
+        if p.name = n then return jsonb_build_object('ok', true, 'name', n); end if;
+        return jsonb_build_object('ok', false, 'reason', 'named');
+    end if;
+    begin
+        update public.profiles set name = n where id = uid;
+    exception when unique_violation then
+        return jsonb_build_object('ok', false, 'reason', 'taken');
+    end;
+    update public.saves set data = jsonb_set(data, '{name}', to_jsonb(n)) where user_id = uid;
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'claim_name', uid, jsonb_build_object('name', n));
+    return jsonb_build_object('ok', true, 'name', n);
+end $$;
+
 -- ───────────────────────── GM API ─────────────────────────
 create or replace function public.gm_list_players(p_search text default '', p_limit integer default 50, p_offset integer default 0)
 returns table (id uuid, email text, role text, banned boolean, name text, gold numeric, wins numeric, best numeric, rev integer, updated_at timestamptz, last_seen timestamptz, created_at timestamptz)
@@ -153,7 +218,7 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     return query
-        select p.id, u.email::text, p.role, p.banned, s.data ->> 'name',
+        select p.id, u.email::text, p.role, p.banned, coalesce(p.name, s.data ->> 'name'),
                (s.data ->> 'gold')::numeric, (s.data ->> 'wins')::numeric, (s.data ->> 'best')::numeric,
                s.rev, s.updated_at, p.last_seen, p.created_at
         from public.profiles p
@@ -161,7 +226,7 @@ begin
         left join public.saves s on s.user_id = p.id
         where coalesce(p_search, '') = ''
            or u.email ilike '%' || p_search || '%'
-           or (s.data ->> 'name') ilike '%' || p_search || '%'
+           or coalesce(p.name, s.data ->> 'name') ilike '%' || p_search || '%'
         order by (p.role = 'gm') desc, (p.role = 'tester') desc, p.last_seen desc
         limit least(greatest(p_limit, 1), 200) offset greatest(p_offset, 0);
 end $$;
@@ -191,10 +256,35 @@ begin
     return jsonb_build_object('ok', true, 'banned', coalesce(p_banned, false));
 end $$;
 
+-- GM 改名（處理不當名稱用）。同樣檢查名稱規則與唯一性；對方下次存檔或重新整理後生效。
+create or replace function public.gm_rename(p_user uuid, p_name text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    n    text := normalize(btrim(coalesce(p_name, '')), NFKC);
+    old  text;
+    prob text;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    prob := public.name_problem(n);
+    if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
+    select name into old from public.profiles where id = p_user for update;
+    if not found then raise exception 'no such player' using errcode = '22023'; end if;
+    begin
+        update public.profiles set name = n where id = p_user;
+    exception when unique_violation then
+        return jsonb_build_object('ok', false, 'reason', 'taken');
+    end;
+    update public.saves set data = jsonb_set(data, '{name}', to_jsonb(n)), rev = rev + 1, updated_at = now() where user_id = p_user;
+    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'rename', p_user, jsonb_build_object('from', old, 'to', n));
+    return jsonb_build_object('ok', true, 'name', n);
+end $$;
+
 -- 函式預設任何人都能執行：收回，只開給登入的使用者（內部函式不開）
 revoke execute on function public.is_gm(), public._backup_save(uuid, text), public.account_bootstrap(), public.save_put(jsonb, integer, boolean),
+    public.name_problem(text), public.claim_name(text), public.gm_rename(uuid, text),
     public.gm_list_players(text, integer, integer), public.gm_set_role(uuid, text), public.gm_set_banned(uuid, boolean) from public, anon;
 grant execute on function public.is_gm(), public.account_bootstrap(), public.save_put(jsonb, integer, boolean),
+    public.claim_name(text), public.gm_rename(uuid, text),
     public.gm_list_players(text, integer, integer), public.gm_set_role(uuid, text), public.gm_set_banned(uuid, boolean) to authenticated;
 
 -- ───────────────────────── 第一位 GM ─────────────────────────

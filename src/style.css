@@ -290,12 +290,6 @@ button { touch-action: manipulation; }
 @media (max-width: 620px) { #townSide { top: 46px; right: 6px; } .icobtn { width: 44px; } .icobtn img { width: 42px; height: 42px; } }
 
 /* ---------- 帳號 ---------- */
-#acct { display: flex; flex-direction: column; align-items: center; gap: .45cqw; width: 100%; font-size: 1.02cqw; color: #a99f88; }
-#acctInfo.ok { color: #9be08a; } #acctInfo.bad { color: #ff9a7a; }
-#acctBtns { display: flex; gap: .5cqw; flex-wrap: wrap; justify-content: center; }
-.stage #acct .btn { min-width: 0; font-size: 1.05cqw; padding: .3cqw 1cqw; }
-#btnLogin b { display: inline-block; width: 1.4em; height: 1.4em; line-height: 1.4em; margin-right: .3em; border-radius: 50%; background: #fff; color: #4285f4; font-family: Arial, sans-serif; }
-@media (max-aspect-ratio: 13/10) { #acct { font-size: 13px; gap: 6px; } #acctBtns { gap: 6px; } .stage #acct .btn { font-size: 14px; padding: 5px 14px; } }
 .acctnote { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 99; max-width: min(92vw, 520px); padding: 9px 16px; border-radius: 8px; background: #000d; border: 1px solid var(--gold2); color: #ffe9a8; font-size: 14px; line-height: 1.5; text-align: center; pointer-events: none; }
 .acctnote + .acctnote { top: 74px; }
 #infoBody .acctpick .txt small { display: block; color: #cfc4a8; }
@@ -306,3 +300,60 @@ button { touch-action: manipulation; }
 #infoBody .gmrow .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
 #infoBody .gmrow .txt b { color: #fff3cf; } #infoBody .gmrow .txt span { font-size: 12px; color: #9bd8ff; overflow: hidden; text-overflow: ellipsis; } #infoBody .gmrow .txt small { font-size: 11px; color: #a99f88; }
 #infoBody .gmrow select.field { flex: none; font-size: 13px; padding: 4px 4px; } #infoBody .gmrow .btn { flex: none; min-width: 0; padding: 4px 8px; font-size: 13px; }
+
+/* ---------- 登入大廳 ---------- */
+/* 影片 1920×1080，兩個金框的內緣：上框 x 1305–1845、y 215–688；下框 y 730–938（換影片要重量） */
+#login { background: #05060a; }
+.lstage { position: relative; aspect-ratio: 16 / 9; width: min(100vw, calc(100vh * 16 / 9)); container-type: inline-size; overflow: hidden; }
+#loginVid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.lpanel { position: absolute; left: 67.97%; width: 28.13%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.2cqw 1.8cqw; text-align: center; color: #e9dfc6; }
+.lp1 { top: 19.9%; height: 43.8%; }
+.lp2 { top: 67.6%; height: 19.3%; padding: .8cqw 1.6cqw; }
+#lgMain, #lgFoot { width: 100%; display: flex; flex-direction: column; align-items: center; gap: .75cqw; }
+#lgMain { animation: lgIn .35s ease-out; }
+@keyframes lgIn { from { opacity: 0; transform: translateY(.4cqw); } }
+.lgTitle { font-size: 2cqw; color: var(--gold); letter-spacing: .35cqw; text-shadow: 0 0 1cqw #c2410c99, 0 2px 3px #000; }
+.lgSub { font-size: 1.05cqw; color: #cfc4a8; margin-top: -.3cqw; }
+.lgNote { font-size: .88cqw; line-height: 1.65; color: #a99f88; }
+.lstage .btn { width: 100%; min-width: 0; font-size: 1.2cqw; padding: .55cqw 1cqw; }
+.lstage .btn.big { font-size: 1.45cqw; padding: .75cqw 1cqw; letter-spacing: .2cqw; }
+.lstage .btn.google { background: linear-gradient(#2a2f3a, #14171d); }
+.lstage .btn.google b { display: inline-block; width: 1.45em; height: 1.45em; line-height: 1.45em; margin-right: .5em; border-radius: 50%; background: #fff; color: #4285f4; font-family: Arial, sans-serif; }
+.lgRow { display: flex; gap: .5cqw; width: 100%; } .lgRow .btn { flex: 1; font-size: 1cqw; padding: .4cqw .5cqw; }
+.lstage .field { width: 100%; text-align: center; font-size: max(16px, 1.35cqw); padding: .5cqw .8cqw; }
+.lgTip { min-height: 1.3em; font-size: .95cqw; color: #a99f88; } .lgTip.ok { color: #9be08a; } .lgTip.bad { color: #ff9a7a; }
+.lgRules { font-size: .8cqw; line-height: 1.55; color: #8a8169; margin-top: -.4cqw; }
+.lgCls { display: flex; gap: .6cqw; width: 100%; }
+.lgCls button { flex: 1; display: flex; align-items: center; gap: .4cqw; padding: .3cqw .5cqw; font: inherit; color: #e9dfc6; cursor: pointer; background: #0c0b10cc; border: 2px solid #ffffff22; border-radius: 4px; text-align: left; }
+.lgCls button.on { border-color: var(--c); box-shadow: 0 0 .8cqw -.2cqw var(--c); background: #ffffff0d; }
+.lgCls canvas { width: 3.6cqw; height: 3.6cqw; image-rendering: pixelated; flex: none; }
+.lgCls b { display: block; font-size: 1.1cqw; color: var(--c); } .lgCls small { font-size: .78cqw; color: #a99f88; }
+.lgCard { display: flex; flex-direction: column; align-items: center; gap: .15cqw; }
+.lgCard canvas { width: 8.5cqw; height: 8.5cqw; image-rendering: pixelated; filter: drop-shadow(0 .3cqw .4cqw #000c); }
+.lgCard .nm { font-size: 1.9cqw; font-weight: bold; color: #fff3cf; letter-spacing: .1cqw; text-shadow: 0 2px 3px #000; }
+.lgCard .cl { font-size: 1.05cqw; font-weight: bold; }
+.lgCard .tag { font-size: .85cqw; color: #a99f88; }
+.lgSpin { width: 3cqw; height: 3cqw; border: .3cqw solid #ffffff22; border-top-color: var(--gold); border-radius: 50%; animation: lgSpin 1s linear infinite; }
+@keyframes lgSpin { to { transform: rotate(360deg); } }
+#lgFoot { gap: .45cqw; }
+#lgWho { font-size: 1.15cqw; color: #fff3cf; } #lgWho .role { margin-left: .4em; font-size: .85cqw; padding: 0 .4em; border: 1px solid currentColor; border-radius: 3px; color: #ffd766; }
+#lgState { font-size: .9cqw; color: #a99f88; } #lgState.ok { color: #9be08a; } #lgState.bad { color: #ff9a7a; }
+.lgBar { display: flex; align-items: center; gap: .5cqw; width: 100%; margin-top: .2cqw; }
+.lgmini { position: relative; font: inherit; font-size: .9cqw; color: #e9dfc6; cursor: pointer; padding: .25cqw .7cqw; background: #0c0b10cc; border: 1px solid var(--gold2); border-radius: 4px; }
+.lgmini:hover { filter: brightness(1.3); } .lgmini.off { opacity: .5; text-decoration: line-through; }
+.lgmini i { display: none; position: absolute; top: -.25cqw; right: -.25cqw; width: .6cqw; height: .6cqw; border-radius: 50%; background: #e0352b; } .lgmini.unread i { display: block; }
+#lgVer { margin-left: auto; font-size: .8cqw; color: #8a8169; }
+/* 直式或窄螢幕：影片鋪滿，兩個面板改成置中堆疊的實心面板 */
+@media (max-aspect-ratio: 13/10) {
+  .lstage { width: 100vw; height: 100vh; aspect-ratio: auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; padding: 16px 0 max(16px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  #loginVid { position: fixed; object-position: 24% center; }
+  .lpanel { position: relative; left: auto; top: auto; width: min(92vw, 400px); height: auto; padding: 16px; background: #0c0b10e8; border: 2px solid var(--gold2); border-radius: 6px; }
+  #lgMain, #lgFoot { gap: 10px; }
+  .lgTitle { font-size: 22px; letter-spacing: 4px; } .lgSub, .lgTip { font-size: 13px; } .lgNote, .lgRules { font-size: 12px; }
+  .lstage .btn { font-size: 16px; padding: 8px 12px; } .lstage .btn.big { font-size: 19px; padding: 10px 12px; } .lgRow .btn { font-size: 14px; padding: 6px 8px; }
+  .lstage .field { font-size: 17px; padding: 8px 10px; }
+  .lgCls { gap: 8px; } .lgCls canvas { width: 44px; height: 44px; } .lgCls b { font-size: 15px; } .lgCls small { font-size: 11px; } .lgCls button { gap: 6px; padding: 4px 6px; }
+  .lgCard canvas { width: 104px; height: 104px; } .lgCard .nm { font-size: 22px; } .lgCard .cl { font-size: 14px; } .lgCard .tag { font-size: 12px; }
+  .lgSpin { width: 34px; height: 34px; border-width: 4px; }
+  #lgWho { font-size: 14px; } #lgWho .role { font-size: 11px; } #lgState { font-size: 12px; } .lgmini { font-size: 12px; padding: 4px 10px; } .lgmini i { width: 8px; height: 8px; } #lgVer { font-size: 11px; }
+}

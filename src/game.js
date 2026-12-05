@@ -41,8 +41,8 @@ let saveKey = SAVE_KEY
 const save = Object.assign(saveDef(), readJSON(saveKey) || {})
 let cloudTouch = null
 // 帳號狀態。user：登入的帳號　role：player / tester / gm（伺服器給的）　rev：手上的雲端存檔版本　dirty：有還沒上傳的變更　ready：已和伺服器對過
-const ACCT = { user: null, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
-{ const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m.rev | 0, dirty: !!m.dirty, role: m.role || 'player' }) } else if (u) ACCT.user = u }
+const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
+{ const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m.rev | 0, dirty: !!m.dirty, role: m.role || 'player', name: m.name || null }) } else if (u) ACCT.user = u }
 const persist = () => { localStorage.setItem(saveKey, JSON.stringify(save)); if (cloudTouch) cloudTouch() }
 
 // ───────────────────────── assets ─────────────────────────
@@ -175,7 +175,7 @@ function playBgm(key) {
     el.volume = save.mute ? 0 : (key === 'menu' ? 0.35 : 0.3); el.currentTime = 0; el.play().catch(() => {})
 }
 function setMute(m) {
-    save.mute = m; persist()
+    save.mute = m; persist(); const lm = $('#lgMute'); if (lm) lm.classList.toggle('off', m)
     if (master) master.gain.value = m ? 0 : 0.6
     for (const k in bgmEl) bgmEl[k].volume = m ? 0 : (k === 'menu' ? 0.35 : 0.3)
     $('#btnMute').classList.toggle('off', m); $('#btnTownMute').classList.toggle('off', m)
@@ -1789,9 +1789,9 @@ function openExpedition() {
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
 const NEWS = Array.isArray(window.OL_NEWS) ? window.OL_NEWS : []
 const newsUnread = () => !!NEWS[0] && save.news !== NEWS[0].v
-function newsDot() { $('#btnNews').classList.toggle('unread', newsUnread()) }
+function newsDot() { $('#btnNews').classList.toggle('unread', newsUnread()); $('#lgNews').classList.toggle('unread', newsUnread()) }
 function openNews() {
-    if (state !== 'town' || townBusy()) return
+    if ((state !== 'town' && state !== 'menu') || townBusy()) return
     initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
     const unread = newsUnread()
     openInfo('遊戲公告', (body) => {
@@ -2009,14 +2009,15 @@ function hpHud() {
 function interact() { if (state === 'town' && T.near && !townBusy()) { initAudio(); tone(880, 0.1, 'sine', 0.06, 300); T.near.fn() } }
 function enterTown(fromBattle) {
     if (!loaded || acctBlocked()) return
+    if (!fromBattle && newLogin() && lgPhase() !== 'ready') return
     initAudio()
-    save.name = cleanText($('#nameIn').value, 12) || save.name || '勇者' + String(1000 + ((Math.random() * 9000) | 0)); $('#nameIn').value = save.name; persist()
+    if (!save.name) { save.name = '勇者' + String(1000 + ((Math.random() * 9000) | 0)); persist() }
     const p = T.p
     if (fromBattle) { p.x = 425 + rnd(-50, 50); p.y = 1160 + rnd(-15, 15); p.dir = 4; p.fa = -Math.PI / 2 }
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null)
-    show('#menu', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#town', true)
+    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#town', true)
     playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear()
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；到告示板的勇者榜可以觀看其他勇者的戰鬥。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
@@ -2155,12 +2156,12 @@ function startGame(dgi, dfi) {
         return
     }
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
-    show('#menu', false); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
+    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     playBgm('battle'); banner(G.df.intro)
 }
-function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); show('#menu', true); show('#town', false); show('#shop', false); show('#info', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
@@ -2206,7 +2207,9 @@ function renderShop() {
         row.appendChild(b); el.appendChild(row)
     }
 }
-$('#btnStart').onclick = () => enterTown(false)
+// 舊標題畫面（帳號系統公開前，一般玩家看到的）：名字直接從輸入框拿
+function oldStart() { save.name = cleanText($('#nameIn').value, 12) || save.name || '勇者' + String(1000 + ((Math.random() * 9000) | 0)); $('#nameIn').value = save.name; persist(); enterTown(false) }
+$('#btnStart').onclick = oldStart
 $('#btnRetry').onclick = () => startGame()
 $('#btnWatchExit').onclick = () => { if (performance.now() - WATCH.t0 > 500) watchStop('') }
 $('#btnMenu').onclick = () => enterTown(true)
@@ -2242,7 +2245,7 @@ window.addEventListener('keydown', (e) => {
         if (e.code === 'Enter' || e.code === 'NumpadEnter') {
             if (e.isComposing || e.keyCode === 229) return
             e.preventDefault()
-            if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else enterTown(false)
+            if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else if (e.target.id === 'lgName') { if (LG.submit) LG.submit() } else if (e.target.id === 'nameIn') oldStart()
         } else if (e.code === 'Escape') e.target.blur()
         return
     }
@@ -2252,7 +2255,7 @@ window.addEventListener('keydown', (e) => {
     if (state === 'watch' && (e.code === 'Escape' || e.code === 'KeyE')) { watchStop(''); return }
     if (e.code === 'KeyM') setMute(!save.mute)
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
-    if (e.code === 'Enter' && state === 'menu') enterTown(false)
+    if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
     else if (state === 'town' && !e.repeat) {
         if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } show('#shop', false); show('#info', false) }
         else if (townBusy()) { if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
@@ -2967,7 +2970,7 @@ const hasProgress = (s) => !!(s && (s.gold > 0 || s.wins > 0 || s.best > 0 || (s
 const saveSum = (s) => `${cleanText(s.name, 12) || '未命名'}　◉ ${s.gold | 0}　討伐 ×${s.wins | 0}　最佳 ${s.best ? fmtTime(s.best) : '--:--'}`
 const ROLE_NAME = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
 const maskMail = (m) => String(m || '').replace(/^(.{2})[^@]*(@.*)$/, '$1***$2')
-const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role })) }
+const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role, name: ACCT.name })) }
 function acctNote(text, ms) {
     const t = document.createElement('div'); t.className = 'acctnote'; t.textContent = text
     document.body.appendChild(t); setTimeout(() => t.remove(), ms || 6000)
@@ -3016,12 +3019,12 @@ async function cloudPush(keepalive) {
 async function acctSync(fresh) {
     const u = OLA && OLA.user; if (!u || ACCT.syncing) return
     const key = ACCT_KEY(u.id)
-    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m0.rev | 0, dirty: !!m0.dirty, role: m0.role || 'player', banned: false }) }
+    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m0.rev | 0, dirty: !!m0.dirty, role: m0.role || 'player', name: m0.name || null, banned: false }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
         const r = await OLA.rpc('account_bootstrap')
         if (!OLA.user || OLA.user.id !== u.id) return
-        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned
+        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned; ACCT.name = r.name || null
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
         const cache = readJSON(key), guest = readJSON(SAVE_KEY), m = { rev: ACCT.rev, dirty: ACCT.dirty && !!cache }
         if (!r.data) { // 雲端還沒有存檔：把這台裝置的進度帶進帳號（沒有進度就開新角色）
@@ -3043,8 +3046,12 @@ async function acctSync(fresh) {
             ACCT.rev = r.rev; ACCT.dirty = false
             if (fresh && hasProgress(guest) && !guest.migrated) askCarry(guest, r.data)
         }
-        ACCT.ready = true; putMeta(); applyTester()
+        ACCT.ready = true
+        if (ACCT.name && save.name !== ACCT.name) { save.name = ACCT.name; localStorage.setItem(saveKey, JSON.stringify(save)); ACCT.dirty = true }
+        putMeta(); applyTester()
         if (ACCT.dirty) ACCT.timer = setTimeout(cloudPush, 500)
+        // 還沒有帳號角色名稱：原本的名字合規就自動沿用，否則進入「建立角色」
+        if (!ACCT.name && !ACCT.banned && OLNames.check(save.name).ok) { ACCT.claiming = true; setTimeout(autoClaim, 0) }
     } catch (e) {
         console.warn('account sync', e)
         if (OLA.user) { ACCT.err = '連不上帳號伺服器'; ACCT.timer = setTimeout(() => acctSync(false), 20000) } // 有快取就先玩，連上後補同步
@@ -3079,9 +3086,10 @@ function askCarry(guest, cloud) {
 }
 function acctDrop() { // 登出／登入失效：回到訪客存檔
     clearTimeout(ACCT.timer)
-    Object.assign(ACCT, { user: null, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
+    Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
+    LG.boot = false; LG.rename = false; LG.draft = null; LG.msg = ''
     if (state === 'watch') watchStop('')
-    if (state !== 'menu') { toMenu(); acctNote('帳號已登出，已返回標題。') }
+    if (state !== 'menu') { toMenu(); acctNote('帳號已登出，已返回登入畫面。') }
     else if (!ACCT.leaving) acctNote('登入已失效，請重新登入。目前是訪客模式。')
     ACCT.leaving = false; show('#info', false)
     useSave(SAVE_KEY, readJSON(SAVE_KEY)); acctUI()
@@ -3089,16 +3097,18 @@ function acctDrop() { // 登出／登入失效：回到訪客存檔
 async function acctSignOut() {
     if (state !== 'menu' || !ACCT.user) return
     const uid = ACCT.user.id
-    if (ACCT.dirty && ACCT.ready) { $('#acctInfo').textContent = '正在保存進度…'; await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)); if (ACCT.dirty) await cloudPush() }
+    if (ACCT.dirty && ACCT.ready) { $('#lgState').textContent = '正在保存進度…'; await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)); if (ACCT.dirty) await cloudPush() }
     if (ACCT.dirty && !confirm('還有進度沒同步到雲端（目前連不上伺服器）。\n現在登出的話，這些進度會留在這台裝置，下次在這裡登入時再補上傳。\n確定要登出嗎？')) { acctUI(); return }
     const synced = !ACCT.dirty
-    ACCT.leaving = true
+    ACCT.leaving = true; LG.guest = false; localStorage.removeItem(GUEST_KEY)
     await OLA.signOut() // → onChange → acctDrop
     if (synced) { localStorage.removeItem(ACCT_KEY(uid)); localStorage.removeItem(ACCT_KEY(uid) + '-meta') } // 共用電腦上不留別人的存檔
 }
-// 帳號測試入口：網址加 ?login 開一次，這台瀏覽器就會顯示登入按鈕（?login=off 關閉）。
-// 不需要測試碼：登入按鈕本身不給任何權限，Google 登入在測試期間也只有測試名單上的帳號能用。
-const ACCT_PREVIEW_KEY = 'oldland-survivors-acct-preview'
+// ───────────────────────── 登入大廳（新版標題畫面） ─────────────────────────
+// 帳號測試入口：網址加 ?login 開一次，這台瀏覽器就會改用新的登入大廳（?login=off 關閉）。
+// 不需要測試碼：登入本身不給任何權限，Google 登入在測試期間也只有測試名單上的帳號能用。
+// 公開前（accountsPublic: false）只有測試模式／?login 的瀏覽器看得到新畫面，其他人仍是舊標題畫面。
+const ACCT_PREVIEW_KEY = 'oldland-survivors-acct-preview', GUEST_KEY = 'oldland-survivors-guest'
 let acctPreview = localStorage.getItem(ACCT_PREVIEW_KEY) === '1'
 {
     const q = new URLSearchParams(location.search)
@@ -3108,23 +3118,180 @@ let acctPreview = localStorage.getItem(ACCT_PREVIEW_KEY) === '1'
         q.delete('login'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''))
     }
 }
-const acctBlocked = () => !!ACCT.user && (saveKey === SAVE_KEY || ACCT.banned)
-function acctUI() {
-    const box = $('#acct'); if (!box) return
-    const vis = !!OLA && (!!(window.OL_CONFIG || {}).accountsPublic || devTester || acctPreview || !!ACCT.user)
-    show('#acct', vis); if (!vis) { $('#btnStart').disabled = false; $('#btnStart').textContent = '進入城鎮'; return }
-    const u = ACCT.user, info = $('#acctInfo')
-    show('#btnLogin', !u); show('#btnLogout', !!u); show('#btnGM', !!u && ACCT.ready && ACCT.role === 'gm'); show('#btnAcctRetry', !!u && !ACCT.ready && !ACCT.syncing)
-    info.className = ''
-    if (!u) info.textContent = '訪客模式：進度只存在這台裝置'
-    else {
-        const st = ACCT.banned ? '此帳號已被停權' : ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '（進度先存在這台裝置）') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '已保存到雲端'
-        info.textContent = `☁ ${maskMail(u.email)}${ACCT.ready && ACCT.role !== 'player' ? '［' + ROLE_NAME[ACCT.role] + '］' : ''}・${st}`
-        info.className = ACCT.banned || (!ACCT.ready && !ACCT.syncing) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
-    }
-    const blk = acctBlocked()
-    $('#btnStart').disabled = blk; $('#btnStart').textContent = !blk ? '進入城鎮' : ACCT.banned ? '帳號已停權' : ACCT.syncing ? '同步帳號中…' : '無法連線'
+// phase：choose 選擇登入方式／sync 連線中／error 連不上／banned 停權／create 建立角色／ready 角色卡
+const LG = { phase: '', guest: localStorage.getItem(GUEST_KEY) === '1', boot: !!(OLA && OLA.user), rename: false, cls: null, draft: null, msg: '', submit: null, hero: null }
+const newLogin = () => !!(window.OL_CONFIG || {}).accountsPublic || devTester || acctPreview || !!ACCT.user || LG.boot
+const NAME_WHY = {
+    empty: '請輸入角色名稱', space: '名稱不能有空白', charset: '只能使用中文、英文字母與數字', short: '名稱太短：至少 2 個中文字或 4 個英數字',
+    long: '名稱太長：最多 7 個中文字或 14 個英數字', digits: '名稱不能只有數字', gm: '名稱不能以 GM 開頭或結尾', reserved: '名稱包含系統保留字',
+    bad: '名稱包含不雅或不當的字詞', taken: '這個名稱已經有人使用了，請換一個', named: '這個帳號已經有角色名稱，改名請聯絡 GM', banned: '此帳號已被停權', net: '連不上伺服器，請稍後再試'
 }
+const acctBlocked = () => !!ACCT.user && (saveKey === SAVE_KEY || ACCT.banned)
+function lgPhase() {
+    if (ACCT.user || LG.boot) {
+        if (LG.boot || ACCT.syncing || ACCT.claiming) return 'sync'
+        if (ACCT.banned) return 'banned'
+        if (!ACCT.ready) return ACCT.name && saveKey !== SAVE_KEY ? 'ready' : 'error' // 離線但這台有快取：先玩，連上再同步
+        return ACCT.name ? 'ready' : 'create'
+    }
+    if (!LG.guest) return 'choose'
+    return LG.rename || !OLNames.check(save.name).ok ? 'create' : 'ready'
+}
+// 帳號設定角色名稱（伺服器檢查規則與唯一性）
+async function claimName(name) {
+    const uid = ACCT.user && ACCT.user.id; if (!uid) return { ok: false, reason: 'net' }
+    ACCT.claiming = true; acctUI()
+    try {
+        const r = await OLA.rpc('claim_name', { p_name: name })
+        if (ACCT.user && ACCT.user.id === uid && r.ok) { ACCT.name = r.name; if (save.name !== r.name) { save.name = r.name; persist() } putMeta() }
+        return r
+    } catch (e) { console.warn('claim name', e); return { ok: false, reason: 'net' } }
+    finally { ACCT.claiming = false; acctUI() }
+}
+// 既有玩家第一次登入：沿用原本的名字（合規又沒被用走就直接設定，不用多一步）
+async function autoClaim() {
+    const n = save.name, r = await claimName(n)
+    if (!r.ok) { LG.draft = n; LG.msg = r.reason === 'taken' ? `「${n}」已經有人使用了，請換一個名稱` : NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI() }
+}
+function lgEnter() {
+    if (!loaded || lgPhase() !== 'ready' || acctBlocked()) return
+    if (!save.name) { save.name = '勇者' + String(1000 + ((Math.random() * 9000) | 0)); persist() }
+    initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
+    enterTown(false)
+}
+function lgGoogle() {
+    if (!OLA) return
+    if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面。', 9000); return }
+    const b = $('#lgGoogle'); if (b) b.disabled = true
+    OLA.signIn().catch((e) => { if (b) b.disabled = false; acctNote('無法前往登入：' + e.message) })
+}
+function lgClsPic(cv, k) {
+    const C = CLASSES[k], d = SPR[C.spr], im = IMG[C.spr]; if (!im) return
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height)
+    c.drawImage(im, 0, 0, d.cell, d.cell, (cv.width - d.cell) / 2, (cv.height - d.cell) / 2, d.cell, d.cell)
+}
+function lgBuild(ph) {
+    const el = $('#lgMain'); el.innerHTML = ''; LG.hero = null; LG.submit = null
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''
+    const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
+    const btn = (par, cls, txt, fn) => { const b = add(par, 'button', 'btn' + (cls ? ' ' + cls : ''), txt); b.onclick = () => { initAudio(); tone(760, 0.06, 'triangle', 0.05); fn() }; return b }
+    if (ph === 'choose') {
+        add(el, 'h2', 'lgTitle', '登入')
+        add(el, 'p', 'lgSub', '選擇進入奧蘭德的方式')
+        if (OLA) { const g = btn(el, 'big google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
+        btn(el, OLA ? '' : 'big', '以訪客身分遊玩', () => { LG.guest = true; localStorage.setItem(GUEST_KEY, '1'); acctUI() })
+        add(el, 'p', 'lgNote', OLA ? '登入後角色與進度保存在雲端，換手機或電腦都能接著玩。訪客進度只存在這台裝置，之後登入可以一併轉移到帳號。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+    } else if (ph === 'sync') {
+        add(el, 'h2', 'lgTitle', '連線中')
+        add(el, 'div', 'lgSpin')
+        add(el, 'p', 'lgSub', ACCT.claiming ? '正在建立角色…' : '正在同步你的帳號與角色資料…')
+    } else if (ph === 'error') {
+        add(el, 'h2', 'lgTitle', '無法連線')
+        add(el, 'p', 'lgSub', (ACCT.err || '連不上帳號伺服器') + '，請確認網路後再試一次。')
+        btn(el, 'big', '重新連線', () => { clearTimeout(ACCT.timer); acctSync(false) })
+        btn(el, '', '登出', acctSignOut)
+    } else if (ph === 'banned') {
+        add(el, 'h2', 'lgTitle', '帳號已停權')
+        add(el, 'p', 'lgSub', '這個帳號目前無法進入遊戲。如有疑問，請聯絡營運團隊。')
+        btn(el, '', '登出', acctSignOut)
+    } else if (ph === 'create') {
+        const acct = !!ACCT.user
+        add(el, 'h2', 'lgTitle', LG.rename ? '更改名稱' : '建立角色')
+        const inp = add(el, 'input', 'field'); inp.id = 'lgName'; inp.maxLength = 14; inp.placeholder = '輸入角色名稱'
+        inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('enterkeyhint', 'done')
+        inp.value = LG.draft != null ? LG.draft : save.name || ''
+        const tip = add(el, 'div', 'lgTip')
+        add(el, 'div', 'lgRules', '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字' + (acct ? '。名稱全服唯一，建立後無法自行更改。' : '。'))
+        let cls = LG.cls || save.cls
+        if (!LG.rename) {
+            const row = add(el, 'div', 'lgCls')
+            for (const k in CLASSES) {
+                const C = CLASSES[k], b = add(row, 'button', k === cls ? 'on' : ''); b.type = 'button'; b.style.setProperty('--c', C.c)
+                const cv = add(b, 'canvas'); cv.width = cv.height = 112; lgClsPic(cv, k)
+                const t = add(b, 'span'); add(t, 'b', '', C.name); add(t, 'small', '', C.tag)
+                b.onclick = () => { cls = LG.cls = k; for (const x of row.children) x.classList.toggle('on', x === b); tone(660, 0.06, 'triangle', 0.05) }
+            }
+        }
+        const ok = btn(el, 'big', LG.rename ? '確定更改' : '建立角色', () => LG.submit())
+        const upd = () => {
+            const v = inp.value, c = OLNames.check(v)
+            tip.textContent = LG.msg || (!v ? '' : c.ok ? '✓ 這個名稱可以使用' + (acct ? '（是否重複會在建立時確認）' : '') : c.msg)
+            tip.className = 'lgTip' + (LG.msg || (v && !c.ok) ? ' bad' : c.ok ? ' ok' : '')
+            ok.disabled = !c.ok
+        }
+        inp.oninput = () => { LG.msg = ''; LG.draft = inp.value; upd() }
+        LG.submit = async () => {
+            const c = OLNames.check(inp.value); if (!c.ok) { upd(); return }
+            const k = LG.cls || save.cls
+            if (acct) {
+                LG.draft = inp.value; const r = await claimName(c.name)
+                if (!r.ok) { LG.msg = NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI(); return }
+            } else save.name = c.name
+            if (k !== save.cls) { save.cls = k; classGear(k) }
+            persist(); LG.rename = false; LG.draft = null; LG.cls = null; LG.msg = ''
+            tone(990, 0.2, 'triangle', 0.07); acctUI()
+        }
+        upd()
+        if (LG.rename) btn(el, '', '取消', () => { LG.rename = false; LG.draft = null; LG.msg = ''; acctUI() })
+        else if (acct) btn(el, '', '登出', acctSignOut)
+        else btn(el, '', '返回', () => { LG.guest = false; localStorage.removeItem(GUEST_KEY); LG.draft = null; LG.msg = ''; acctUI() })
+        if (!('ontouchstart' in window)) setTimeout(() => inp.focus(), 50)
+    } else if (ph === 'ready') {
+        const C = CLASSES[clsOf(save.cls)], card = add(el, 'div', 'lgCard')
+        const cv = add(card, 'canvas'); cv.width = cv.height = 112; LG.hero = cv
+        add(card, 'div', 'nm', save.name)
+        const cl = add(card, 'div', 'cl', C.name); cl.style.color = C.c
+        add(card, 'div', 'tag', ACCT.user ? '☁ 帳號角色・進度保存在雲端' : '訪客角色・進度只存在這台裝置')
+        const go = btn(el, 'big', loaded ? '進入遊戲' : '載入中…', lgEnter); go.id = 'lgGo'; go.disabled = !loaded
+        const row = add(el, 'div', 'lgRow')
+        if (ACCT.user) {
+            if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', openGM)
+            btn(row, '', '登出', acctSignOut)
+        } else {
+            if (OLA) { const g = btn(row, 'google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>登入保存' }
+            btn(row, '', '更改名稱', () => { LG.rename = true; LG.draft = save.name; acctUI() })
+            btn(row, '', '返回', () => { LG.guest = false; localStorage.removeItem(GUEST_KEY); acctUI() })
+        }
+    }
+}
+// 角色卡上的待機動畫（登入大廳開著時由主迴圈呼叫）
+function lgDrawHero(now) {
+    const cv = LG.hero; if (!cv) return
+    const spr = CLASSES[clsOf(save.cls)].spr, d = SPR[spr], im = IMG[spr], c = cv.getContext('2d')
+    c.clearRect(0, 0, 112, 112); if (!im) return
+    c.imageSmoothingEnabled = false
+    const n = nfOf(spr, 'idle'), fr = Math.floor(now / 1000 * n * 1.25) % n
+    c.drawImage(im, fr * d.cell, 0, d.cell, d.cell, 56 - d.ax, 84 - d.ay, d.cell, d.cell)
+    const hat = myHat(); if (hat) drawHat(c, hat, spr, 0, fr, 56 - d.ax, 84 - d.ay, 0)
+}
+function lgStatus() {
+    const u = ACCT.user, who = $('#lgWho'), st = $('#lgState')
+    who.textContent = u ? '☁ ' + maskMail(u.email) : LG.guest ? '訪客模式' : '尚未登入'
+    if (u && ACCT.ready && ACCT.role !== 'player') { const r = document.createElement('span'); r.className = 'role'; r.textContent = ROLE_NAME[ACCT.role]; who.appendChild(r) }
+    let t = '', cls = ''
+    if (u) {
+        t = ACCT.banned ? '此帳號已被停權' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
+        cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
+    } else t = LG.guest ? '進度只保存在這台裝置' : OLA ? '可使用 Google 帳號或訪客身分進入' : '訪客遊玩'
+    if (!loaded) t += '・正在載入遊戲資源…'
+    st.textContent = t; st.className = cls
+    const go = $('#lgGo'); if (go) { go.disabled = !loaded; go.textContent = loaded ? '進入遊戲' : '載入中…' }
+    $('#lgMute').classList.toggle('off', !!save.mute)
+    $('#lgNews').classList.toggle('unread', newsUnread())
+}
+// 依登入狀態切換標題畫面（新登入大廳／舊標題）並更新內容。存檔、同步、登入狀態一有變化就會被呼叫，所以只有階段改變時才重建面板（不會洗掉輸入中的名字）。
+function acctUI() {
+    const nl = newLogin()
+    if (state === 'menu') {
+        show('#menu', !nl); show('#login', nl)
+        const v = $('#loginVid'); if (nl && v.paused) v.play().catch(() => { }); else if (!nl && !v.paused) v.pause()
+    }
+    if (!nl) return
+    const ph = lgPhase()
+    if (ph !== LG.phase) { LG.phase = ph; lgBuild(ph) }
+    lgStatus()
+}
+function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause() }
 // GM 管理面板：查玩家、設定角色（一般／測試／GM）、停權。權限由伺服器檢查，這裡只是介面。
 function openGM() {
     if (!ACCT.ready || ACCT.role !== 'gm') return
@@ -3144,6 +3311,12 @@ function openGM() {
                 const sel = add(d, 'select', 'field'); for (const k in ROLE_NAME) { const o = add(sel, 'option', '', ROLE_NAME[k]); o.value = k }
                 sel.value = r.role; sel.disabled = me
                 sel.onchange = async () => { try { await OLA.rpc('gm_set_role', { p_user: r.id, p_role: sel.value }); r.role = sel.value; acctNote(`已將 ${r.name || r.email} 設為${ROLE_NAME[r.role]}（對方重新整理後生效）`, 4000) } catch (e) { sel.value = r.role; acctNote('設定失敗：' + e.message) } }
+                const rn = add(d, 'button', 'btn', '改名')
+                rn.onclick = async () => {
+                    const v = prompt(`把「${r.name || r.email}」改成：`, r.name || ''); if (v == null) return
+                    const c = OLNames.check(v); if (!c.ok) { acctNote(c.msg); return }
+                    try { const x = await OLA.rpc('gm_rename', { p_user: r.id, p_name: c.name }); if (!x.ok) { acctNote(NAME_WHY[x.reason] || '改名失敗'); return } acctNote(`已改名為「${x.name}」`, 4000); load() } catch (e) { acctNote('改名失敗：' + e.message) }
+                }
                 const b = add(d, 'button', 'btn', r.banned ? '解除停權' : '停權'); b.disabled = me
                 b.onclick = async () => { if (!r.banned && !confirm(`確定停權 ${r.name || r.email}？\n停權後對方無法進入遊戲，進度會保留。`)) return; try { await OLA.rpc('gm_set_banned', { p_user: r.id, p_banned: !r.banned }); load() } catch (e) { acctNote('設定失敗：' + e.message) } }
             }
@@ -3155,10 +3328,6 @@ function openGM() {
     $('#info .box').scrollTop = 0
 }
 if (OLA) {
-    $('#btnLogin').onclick = () => { if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面。', 9000); return } $('#btnLogin').disabled = true; OLA.signIn().catch((e) => { $('#btnLogin').disabled = false; acctNote('無法前往登入：' + e.message) }) }
-    $('#btnLogout').onclick = acctSignOut
-    $('#btnGM').onclick = openGM
-    $('#btnAcctRetry').onclick = () => { clearTimeout(ACCT.timer); acctSync(false) }
     OLA.onChange((u) => { // 登出、登入失效，或在另一個分頁登入／登出
         if (!u) { if (ACCT.user) acctDrop() }
         else if (!ACCT.user || ACCT.user.id !== u.id) { if (ACCT.user) acctDrop(); if (state !== 'menu') toMenu(); acctSync(false) }
@@ -3167,8 +3336,15 @@ if (OLA) {
     const flush = () => { if (ACCT.dirty && ACCT.ready) cloudPush(true) }
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (ACCT.user && !ACCT.dirty && !ACCT.busy && (state === 'menu' || state === 'town') && performance.now() - (ACCT.pulled || 0) > 30000) { ACCT.pulled = performance.now(); acctSync(false) } })
     window.addEventListener('pagehide', flush)
-    OLA.init().then((r) => { if (r.error) acctNote('登入沒有完成：' + r.error, 8000); if (OLA.user) acctSync(!!r.signedIn); else { if (ACCT.user) acctDrop(); acctUI() } })
+    OLA.init().then((r) => {
+        LG.boot = false
+        if (r.error) acctNote('登入沒有完成：' + r.error, 8000)
+        if (OLA.user) acctSync(!!r.signedIn); else { if (ACCT.user) acctDrop(); acctUI() }
+    })
 }
+$('#lgNews').onclick = openNews
+$('#lgMute').onclick = () => { initAudio(); setMute(!save.mute); acctUI() }
+$('#lgVer').textContent = NEWS.length ? 'v' + NEWS[0].v : ''
 acctUI()
 
 // ───────────────────────── main loop ─────────────────────────
@@ -3180,11 +3356,12 @@ function frame(now) {
     else if (state === 'watch') { try { updateWatch(dt) } catch (e) { console.warn('watch', e); watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
     netTick(dt); specTick(dt)
     if (state === 'town') renderTown()
+    else if (state === 'menu' && LG.hero) lgDrawHero(now)
     else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
     else if (state !== 'menu') render()
     requestAnimationFrame(frame)
 }
-loadImages().then(() => { loaded = true; $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu() })
+loadImages().then(() => { loaded = true; $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu(); LG.phase = ''; acctUI() }) // 重建面板：職業頭像要等圖片載完
 refreshMenu()
 requestAnimationFrame(frame)
 

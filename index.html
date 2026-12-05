@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=18">
+<link rel="stylesheet" href="src/style.css?v=19">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -54,21 +54,33 @@
       <input id="nameIn" class="field" maxlength="12" placeholder="勇者之名" autocomplete="off" spellcheck="false" enterkeyhint="go">
       <div class="records"><span id="best">最佳紀錄 --:--</span><span id="bank">◉ 0</span></div>
       <button id="btnStart" class="btn big">進入城鎮</button>
-      <div id="acct" class="hidden">
-        <span id="acctInfo"></span>
-        <div id="acctBtns">
-          <button id="btnLogin" class="btn"><b>G</b> 使用 Google 登入</button>
-          <button id="btnAcctRetry" class="btn hidden">重試</button>
-          <button id="btnGM" class="btn hidden">GM 管理</button>
-          <button id="btnLogout" class="btn hidden">登出</button>
-        </div>
-      </div>
     </div>
     <div class="panel p2">
       <div class="help"><b>移動</b> WASD／方向鍵／拖曳畫面</div>
       <div class="help"><b>翻滾／閃現</b> 空白鍵　<b>出征</b> 找討伐官巴洛克</div>
       <div class="help"><b>攻擊</b> 全自動　<b>聊天</b> Enter　<b>互動</b> E</div>
       <div id="loading">載入中…</div>
+    </div>
+  </div>
+</div>
+
+<!-- 登入大廳（新版標題畫面）：影片背景，介面放在影片裡的兩個金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
+<div id="login" class="screen hidden">
+  <div class="lstage">
+    <video id="loginVid" muted loop playsinline preload="auto" poster="assets/ui/login-bg.jpg" disablepictureinpicture>
+      <source src="assets/ui/login-bg.mp4" type="video/mp4">
+    </video>
+    <div class="lpanel lp1"><div id="lgMain"></div></div>
+    <div class="lpanel lp2">
+      <div id="lgFoot">
+        <div id="lgWho"></div>
+        <div id="lgState"></div>
+        <div class="lgBar">
+          <button id="lgNews" class="lgmini" title="遊戲公告">📜 公告<i></i></button>
+          <button id="lgMute" class="lgmini" title="音效開關 (M)">♪ 音效</button>
+          <span id="lgVer"></span>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -160,11 +172,12 @@
   </div>
 </div>
 
-<script src="src/news.js?v=18"></script>
-<script src="src/head.js?v=18"></script>
-<script src="src/config.js?v=18"></script>
-<script src="src/account.js?v=18"></script>
-<script src="src/net.js?v=18"></script>
-<script src="src/game.js?v=18"></script>
+<script src="src/news.js?v=19"></script>
+<script src="src/head.js?v=19"></script>
+<script src="src/config.js?v=19"></script>
+<script src="src/account.js?v=19"></script>
+<script src="src/names.js?v=19"></script>
+<script src="src/net.js?v=19"></script>
+<script src="src/game.js?v=19"></script>
 </body>
 </html>

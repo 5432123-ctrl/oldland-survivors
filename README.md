@@ -41,7 +41,9 @@ node server.mjs        # 或 npm start，然後開 http://localhost:5273
 Google 登入＋雲端存檔，後台是 **OLDLAND Survivors 專用的 Supabase 專案**（和自由人主站是不同專案：資料庫、登入、金鑰都各自獨立，互不影響）。
 
 - **訪客模式照舊**：不登入就和以前一樣，存檔在這台瀏覽器的 localStorage。
-- **登入**：標題畫面的「使用 Google 登入」。登入後存檔的正本在雲端，這台裝置只留快取；每次存檔後幾秒內自動上傳，離開頁面時也會送出。離線時先存在本機，連上後補傳。
+- **登入大廳**：帳號系統開著時，標題畫面換成 MMORPG 式的登入大廳（背景是 `assets/ui/login-bg.mp4` 循環影片，面板對齊影片裡的兩個金框）：選擇「Google 登入」或「訪客」→ 沒有角色名稱時「建立角色」（名稱＋職業）→ 角色卡「進入遊戲」。底下一列顯示帳號、同步狀態、公告、音效、版本。
+- **角色名稱**：2–7 個中文字或 4–14 個英數字，只能用中文、英文、數字，不能只有數字、不能以 GM 開頭或結尾，不能含不雅字詞（含 0→o、1→i 這類替代字）與系統保留字（官方、管理員、NPC 名字…）。用戶端 `src/names.js` 即時提示，伺服器的 `name_problem` 用同一套規則再檢查。帳號角色名稱全服唯一、建立後玩家不能自己改（GM 面板的「改名」可以）；既有玩家第一次登入時原本的名字合規又沒被用走就直接沿用。訪客名稱不必唯一，可在角色卡自行更改。改字詞清單時 `names.js` 與 `schema.sql` 的 `banned_words` 要一起改。
+- **登入**：登入大廳的「使用 Google 帳號登入」。登入後存檔的正本在雲端，這台裝置只留快取；每次存檔後幾秒內自動上傳，離開頁面時也會送出。離線時先存在本機，連上後補傳。
 - **進度轉移**：第一次登入時，帳號還沒有存檔就自動把這台裝置的訪客進度帶進帳號；帳號已有存檔而這台裝置也有訪客進度，會跳出視窗讓玩家選一份（覆蓋前伺服器會先備份）。訪客存檔不會被刪除，只會記上「已轉移」。
 - **多裝置**：存檔有版本號（rev）。別的裝置先寫入時，這台的上傳會被拒絕並改用雲端的版本（同一個帳號不要兩台同時玩）。回到分頁時會自動檢查有沒有更新。
 - **角色**：`player`（一般）／`tester`（測試玩家，可進入 `test: true` 的內容）／`gm`（另外可開標題畫面的「GM 管理」：查玩家、設定角色、停權）。角色只存在資料庫的 `profiles.role`，由伺服器決定，玩家改不到。原本的 `?tester=<測試碼>` 仍然有效（改成記在這台瀏覽器，不跟著存檔走）。
@@ -49,12 +51,13 @@ Google 登入＋雲端存檔，後台是 **OLDLAND Survivors 專用的 Supabase 
 
 檔案：
 
-- `supabase/schema.sql`：整個後台的定義（資料表、RLS、函式），可重複執行。資料表都開了 RLS 且沒有寫入 policy，用戶端只能透過函式寫入：`account_bootstrap`（登入後取角色與存檔）、`save_put`（存檔，檢查停權／大小／版本，每天自動備份一次）、`gm_list_players`／`gm_set_role`／`gm_set_banned`（GM 專用，寫入 `audit_log`）。
+- `supabase/schema.sql`：整個後台的定義（資料表、RLS、函式），可重複執行。資料表都開了 RLS 且沒有寫入 policy，用戶端只能透過函式寫入：`account_bootstrap`（登入後取角色與存檔）、`save_put`（存檔，檢查停權／大小／版本，每天自動備份一次）、`claim_name`（設定角色名稱，一個帳號一次）、`gm_list_players`／`gm_set_role`／`gm_set_banned`／`gm_rename`（GM 專用，寫入 `audit_log`）。
 - `src/config.js`：Supabase 專案網址與 publishable key（公開值）。留空 = 沒有帳號系統。**service_role／secret key 不可以放進原始碼。**
 - `src/account.js`：登入連線層（OAuth PKCE、token 更新、RPC），沒有相依套件，對外只有 `window.OLAccount`。
-- `src/game.js` 的 `account` 區段：雲端同步、進度轉移、帳號列與 GM 面板。其他程式碼照舊讀寫 `save`、改完呼叫 `persist()` 即可，不用管存到哪裡。
+- `src/names.js`：角色名稱規則與不雅字詞／保留字清單（`window.OLNames`）。
+- `src/game.js` 的 `account` 區段：雲端同步、進度轉移、登入大廳（`lgPhase`／`lgBuild`）與 GM 面板。其他程式碼照舊讀寫 `save`、改完呼叫 `persist()` 即可，不用管存到哪裡。
 - `tools/admin.mjs`：營運工具（需要 `.env.local` 裡的 service key，已在 `.gitignore`）。`node tools/admin.mjs` 看指令：統計、列玩家、設定角色、停權、讀寫存檔、列出／還原備份。AI 維護時用這個。
-- `tools/mock-supabase.mjs`：本機假後台，不碰正式資料就能測登入與同步流程（用法寫在檔案開頭）。
+- `tools/mock-supabase.mjs`：本機假後台，不碰正式資料就能測登入與同步流程（用法寫在檔案開頭；`/__name?email=&name=` 可以先佔用一個名字，測「名稱已被使用」）。
 
 建立後台（只需要做一次）：
 
