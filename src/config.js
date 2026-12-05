@@ -4,7 +4,7 @@
 //   兩個都留空 = 沒有帳號系統，遊戲照舊只有訪客模式。
 // accountsPublic：false 時只有測試模式的瀏覽器看得到登入按鈕（已登入的人不受影響）；使用者確認後才改成 true 並發公告。
 window.OL_CONFIG = {
-    supabaseUrl: '',
-    supabaseKey: '',
+    supabaseUrl: 'https://odnhsczwyzajolgubmgg.supabase.co',
+    supabaseKey: 'sb_publishable_1JHk3BQxq09rIn_TOEjMMw_pkrHYN9X',
     accountsPublic: false
 }
