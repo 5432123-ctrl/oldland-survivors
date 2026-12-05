@@ -47,7 +47,7 @@ let saveKey = SAVE_KEY
 { const u = OLA && OLA.user, c = u && readJSON(ACCT_KEY(u.id)); if (c && epOf(c) >= EPOCH) saveKey = ACCT_KEY(u.id) }
 const save = Object.assign(saveDef(), (() => {
     const d = readJSON(saveKey); if (!d || saveKey !== SAVE_KEY || epOf(d) === EPOCH) return d || {}
-    epArchive(SAVE_KEY, d); return { mute: d.mute } // 舊世代的訪客存檔：封存，重新開始（只留音效設定）
+    epArchive(SAVE_KEY, d); return { mute: d.mute, set: d.set } // 舊世代的訪客存檔：封存，重新開始（只留音效設定）
 })())
 let cloudTouch = null
 // 帳號狀態。user：登入的帳號　role：player / tester / gm（伺服器給的）　rev：手上的雲端存檔版本　dirty：有還沒上傳的變更　ready：已和伺服器對過
@@ -167,7 +167,7 @@ function initAudio() {
     if (ac) return
     try {
         ac = new (window.AudioContext || window.webkitAudioContext)()
-        master = ac.createGain(); master.gain.value = save.mute ? 0 : 0.6; master.connect(ac.destination)
+        master = ac.createGain(); master.gain.value = sfxVol(); master.connect(ac.destination)
         for (const n of SFX) fetch(`assets/audio/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf[n] = buf }).catch(() => {})
     } catch (e) { ac = null }
 }
@@ -192,12 +192,19 @@ function playBgm(key) {
     bgmNow = key; if (!key) return
     let el = bgmEl[key]
     if (!el) { el = bgmEl[key] = new Audio(`assets/audio/${BGM[key]}.mp3`); el.loop = true }
-    el.volume = save.mute ? 0 : (key === 'menu' ? 0.35 : 0.3); el.currentTime = 0; el.play().catch(() => {})
+    el.volume = bgmVol(key); el.currentTime = 0; el.play().catch(() => {})
 }
+// 玩家設定（v1.0.1）：save.set = { bgm: 背景音樂 0–100, sfx: 遊戲音效 0–100, dm: 顯示戰鬥彈幕 }。存在存檔裡：訪客存本機，登入後跟著帳號同步
+function setOf() {
+    const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false }
+}
+const sfxVol = () => (save.mute ? 0 : 0.6 * setOf().sfx / 100)
+const bgmVol = (k) => (save.mute ? 0 : (k === 'menu' ? 0.35 : 0.3) * setOf().bgm / 100)
+function applyVol() { if (master) master.gain.value = sfxVol(); for (const k in bgmEl) bgmEl[k].volume = bgmVol(k) }
 function setMute(m) {
     save.mute = m; persist(); const lm = $('#lgMute'); if (lm) lm.classList.toggle('off', m)
-    if (master) master.gain.value = m ? 0 : 0.6
-    for (const k in bgmEl) bgmEl[k].volume = m ? 0 : (k === 'menu' ? 0.35 : 0.3)
+    applyVol()
     $('#btnMute').classList.toggle('off', m); $('#btnTownMute').classList.toggle('off', m)
 }
 
@@ -2365,6 +2372,8 @@ function gainXp(v) {
     const p = G.p; p.xp += v * G.st.xp
     while (p.xp >= xpNeed(p.lvl)) { p.xp -= xpNeed(p.lvl); p.lvl++; G.lvlQueue++ }
 }
+// 討伐完成（終局王倒下）後自動吸到身上的東西：可以帶回城鎮的戰利品（藥水、卷軸這類當場用的不算）
+const VAC = { coin: 1, gear: 1, stone: 1 }
 function updatePickups(dt) {
     const p = G.p, mr = G.st.magnet
     for (let i = G.gems.length - 1; i >= 0; i--) {
@@ -2378,7 +2387,8 @@ function updatePickups(dt) {
     for (let i = G.items.length - 1; i >= 0; i--) {
         const it = G.items[i]; it.t += dt
         const dx = p.x - it.x, dy = p.y - 14 - it.y, d = Math.hypot(dx, dy) || 1
-        if ((it.type === 'coin' && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
+        if (G.vac && VAC[it.type]) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
+        else if ((it.type === 'coin' && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
         if (it.wait && d > 80) it.wait = false // 選了「不開」的寶箱：走開再回來才會再問
         if (G.gearOn && (it.type === 'chest' || it.type === 'bchest')) { // 碰到時打開：戰地寶箱三選一 BUFF、討伐寶箱開獎勵盤面
             if (d < 30 && !p.dead && !it.wait && it.t > 0.5 && state === 'play') { if (it.type === 'chest') openChest(it); else openWheel(false) }
@@ -2604,6 +2614,7 @@ function winStart(e) {
     for (const o of G.enemies) if (o !== e && o.hp > 0) { o.hp = 0; if (o.d.spr) G.corpses.push({ k: 2, spr: o.d.spr, dir: o.dir, x: o.x, y: o.y, t: 0, scale: o.scale, L: 0.9 }) }
     G.items.push({ type: 'bchest', x: e.x, y: e.y + 10, t: 0 })
     G.mk[1] = 1; if (G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1
+    G.pending.push({ t: 0.9, fn: () => { G.vac = true } }) // 討伐完成：地上還沒撿的金幣、裝備、強化石全部自動吸過來（之後才掉的也一樣）
     G.clearT = Math.max(1, Math.floor(G.t))
     G.pending.push({ t: 1.6, fn: () => banner('討伐成功！打開討伐寶箱') })
     show('#endbar', true)
@@ -2623,18 +2634,29 @@ function endRun() {
 // ── 討伐寶箱：小瑪莉式的外圈跑燈。每場的盤面都不一樣（R.board，終局王倒下時由伺服器產生），獎勵也早就決定好了（R.wheel），這裡只負責演出。
 // 每一格下方標示這一格的實際機率，中間列出這個盤面各品質／道具的合計機率。
 // 第 1 次免費；第 2 次花金幣（LCFG.respin 次、價格 = 副本的 spin[難度]，伺服器 run_respin 扣款並擲骰），同一個盤面、同樣的機率、各次獨立。
-// 第 3 次（鑽石轉動，LCFG.reroll）預留，目前不開放。WH.k = 目前是第幾次轉動
-const WH = { on: false, pos: 0, timer: 0, auto: false, stop: -1, left: 0, done: false, k: 1, tok: 0 }
-const spinCost = () => { const c = LCFG.dg[G.dg.id]; return (c && c.spin && LOOT.at(c.spin, G.dfi)) | 0 }
-const spinLeft = () => (LCFG.respin | 0) - (G.run.spins | 0) > 0 && spinCost() > 0
-const WH_WHY = { gold: '金幣不足。', stale: '存檔正在同步，請再按一次。', limit: '這一場已經不能再轉了。', noboard: '找不到這一場的盤面，請稍後再試。', norun: '這一場已經結算了。', off: '目前不開放再轉一次。', banned: '帳號已被停權。', net: '連線中斷，金幣沒有扣除，請再試一次。' }
+// 第 2 次可以用金幣或鑽石、第 3 次只能用鑽石（v1.0.1，LCFG.dia；伺服器 run_respin 扣款並擲骰）。每次的獎勵都會累積，結算時一起發放。
+// WH.k = 目前是第幾次轉動；WH.got = 這一場轉到的獎勵
+const WH = { on: false, pos: 0, timer: 0, auto: false, stop: -1, left: 0, done: false, k: 1, tok: 0, got: [] }
+const diaOn = () => !!LCFG.dia && (LCFG.dia.on === 'all' || (LCFG.dia.on === 'tester' && isTester()))
+const spinMax = () => (diaOn() ? Math.max(LCFG.dia.n | 0, LCFG.respin | 0) : LCFG.respin | 0) // 付費轉動的上限（第 1 次免費不算）
+// 第 i 次付費轉動（0 = 第 2 次）的價格；0 = 這種付款方式不能用
+function spinCost(pay, i) {
+    const c = LCFG.dg[G.dg.id]; if (!c) return 0
+    if (i == null) i = G.run.spins | 0
+    if (pay === 'dia') return diaOn() && c.spind && c.spind[i] ? LOOT.at(c.spind[i], G.dfi) | 0 : 0
+    return i < (LCFG.respin | 0) && c.spin ? LOOT.at(c.spin, G.dfi) | 0 : 0
+}
+const spinLeft = () => Math.max(0, spinMax() - (G.run.spins | 0)) // 還能付費轉動幾次
+const canSpin = () => spinLeft() > 0 && (spinCost('gold') > 0 || spinCost('dia') > 0)
+const WH_WHY = { gold: '金幣不足。', dia: '鑽石不足。', stale: '存檔正在同步，請再按一次。', limit: '這一場已經不能再轉了。', noboard: '找不到這一場的盤面，請稍後再試。', norun: '這一場已經結算了。', off: '目前不開放這種轉動方式。', banned: '帳號已被停權。', net: '連線中斷，沒有扣款，請再試一次。' }
 const WH_N = LOOT.BOARD_N, WH_SIDE = 6
+const DIA_IMG = '<img class="dic" src="assets/items/dia.png" alt="鑽石">'
 function whCellPos(i) { const s = WH_SIDE - 1; return i <= s ? [i, 0] : i <= 2 * s ? [s, i - s] : i <= 3 * s ? [3 * s - i, s] : [0, 4 * s - i] } // 從左上角順時針
 const whPct = (p) => +(+p).toFixed(+p >= 10 ? 1 : 2) + '%'
 function openWheel(auto) {
     if (state !== 'play' || G.wheelDone || WH.on) return
     const R = G.run
-    state = 'wheel'; Object.assign(WH, { on: true, pos: 0, auto: !!auto, stop: -1, left: -1, done: false, wait: 0, n: 0, drawn: false, k: 1 })
+    state = 'wheel'; Object.assign(WH, { on: true, pos: 0, auto: !!auto, stop: -1, left: -1, done: false, wait: 0, n: 0, drawn: false, k: 1, got: [] })
     const i0 = G.items.findIndex((it) => it.type === 'bchest'); if (i0 >= 0) G.items.splice(i0, 1)
     $('#wheelGrid').innerHTML = `<div class="wmid"><img src="assets/items/bchest.png" alt=""><div class="wt">討伐寶箱</div><div class="wb">${G.df.names.lord}</div><div id="whRes" class="wres">正在產生這一場的獎勵盤面…</div><button id="whBtn" class="btn big" disabled>開啟</button></div>`
     show('#wheel', true)
@@ -2657,22 +2679,27 @@ function whDraw() {
     const mis = Object.entries(S.misc).map(([k, p]) => { const [id, n] = k.split('×'); return `<span>${fgEsc(ITEMS[id].name)}${n ? '×' + n : ''} ${whPct(p)}</span>` })
     h += `<div class="wmid"><img src="assets/items/bchest.png" alt=""><div class="wt">討伐寶箱</div><div class="wb">${G.df.names.lord}・這一場的盤面</div>`
         + `<div class="wodds">${sum.join('')}${mis.join('')}</div>`
-        + `<div id="whRes" class="wres">每格下方是每次轉動的取得機率</div><div class="wbtns"><button id="whBtn" class="btn big">${WH.n ? '轉動中…' : '免費開啟'}</button><button id="whPay" class="btn big wpay hidden"></button></div>`
-        + `<small class="wfree">${whNote()}</small></div>`
+        + `<div id="whRes" class="wres">每格下方是每次轉動的取得機率</div><div id="whGot" class="wgot"></div>`
+        + `<div class="wbtns"><button id="whBtn" class="btn big">${WH.n ? '轉動中…' : '免費開啟'}</button><button id="whEnd" class="btn big wend hidden">領取並結算</button></div>`
+        + `<div id="whPays" class="wbtns wpays hidden"></div>`
+        + `<small id="whNote" class="wfree">${whNote()}</small></div>`
     $('#wheelGrid').innerHTML = h
     const b = $('#whBtn'); b.onclick = whGo; if (WH.n) b.disabled = true
+    $('#whEnd').onclick = whEnd
     whLight()
 }
-// 轉動規則說明（盤面下方）：第 1 次免費、第 2 次的金幣價格、第 3 次鑽石轉動預留
+// 轉動規則與狀態（盤面下方）：價格、剩餘次數、持有的金幣與鑽石
 function whNote() {
-    const c = spinCost(), n = LCFG.respin | 0
-    return '第 1 次免費' + (c && n ? `・第 2 次 ◉ ${c.toLocaleString()}` : '') + '・同一盤面、機率不變、各次獨立' + (LCFG.reroll ? '' : '・第 3 次（鑽石）尚未開放')
+    const max = spinMax() + 1, c2 = spinCost('gold', 0), d2 = spinCost('dia', 0), d3 = spinCost('dia', 1)
+    const rule = '第 1 次免費' + (c2 || d2 ? `・第 2 次 ${[c2 ? '◉ ' + c2.toLocaleString() : '', d2 ? DIA_IMG + ' ' + d2 : ''].filter(Boolean).join(' 或 ')}` : '') + (d3 ? `・第 3 次 ${DIA_IMG} ${d3}` : '')
+    const left = max - (WH.k - (WH.k === 1 && !WH.n && !WH.done ? 1 : 0))
+    return `${rule}<br>同一盤面、機率不變、各次獨立・剩餘 <b>${left}</b> / ${max} 次・持有 ◉ ${(save.gold | 0).toLocaleString()}${diaOn() ? `　${DIA_IMG} ${(save.dia | 0).toLocaleString()}` : ''}`
 }
 function whLight() { for (const el of document.querySelectorAll('#wheelGrid .wc')) el.classList.toggle('on', +el.dataset.i === WH.pos) }
 function whGo() {
     if (!WH.on || WH.n || !G.run.board) return
     const b = $('#whBtn'); b.textContent = '轉動中…'; b.disabled = true; $('#whRes').textContent = '　'
-    WH.n = 1; whStep()
+    WH.n = 1; const nt = $('#whNote'); if (nt) nt.innerHTML = whNote(); whStep()
 }
 function whStep() {
     if (!WH.on) return
@@ -2681,7 +2708,7 @@ function whStep() {
         if ((WH.wait += 1) > 260) return whClose(true) // 等不到伺服器（約 15 秒）：先收起來，獎勵在結算時由伺服器補發
         WH.timer = setTimeout(whStep, 60); return
     }
-    const tgt = WH.k === 2 ? R.wheel2 : R.wheel
+    const tgt = WH.k > 1 ? R.wheelP : R.wheel
     if (WH.stop < 0 && tgt != null && WH.n > 14) { WH.stop = tgt; WH.left = WH_N * 2 + (((WH.stop - WH.pos) % WH_N) + WH_N) % WH_N }
     if (WH.left === 0) return whStopAt()
     WH.pos = (WH.pos + 1) % WH_N; WH.n++; if (WH.left > 0) WH.left--
@@ -2694,49 +2721,68 @@ function whStopAt() {
     WH.done = true; G.wheelDone = true
     if (WH.k === 1) { if (!G.prizeIn) { G.prizeIn = 1; G.loot.push([c[0], c[1], 1]) } } // 討伐寶箱獎勵（伺服器那邊在王倒下時就記好了）
     else G.loot.push([c[0], c[1], 2]) // 付費轉動的獎勵（伺服器在 run_respin 時記好了）
+    WH.got.push([c[0], c[1]]); const md = document.querySelector('#wheelGrid .wmid'); if (md) md.classList.add('spun')
     for (const e of document.querySelectorAll('#wheelGrid .wc.win')) e.classList.remove('win')
     const el = document.querySelector(`#wheelGrid .wc[data-i="${WH.stop}"]`); if (el) el.classList.add('win')
-    $('#whRes').innerHTML = `${WH.k === 2 ? '第 2 次・' : ''}獲得　<b style="color:${RARITY[q][1]}">${I.name}${c[1] > 1 ? ' ×' + c[1] : ''}</b>　<small>（機率 ${whPct(c[2])}）</small>`
-    const b = $('#whBtn'); b.disabled = false; b.textContent = '收下'; b.onclick = () => whClose(false)
+    $('#whRes').innerHTML = `第 ${WH.k} 次・獲得 <b style="color:${RARITY[q][1]}">${I.name}${c[1] > 1 ? ' ×' + c[1] : ''}</b> <small>（機率 ${whPct(c[2])}）</small>`
+    whGotHtml()
+    const b = $('#whBtn'); b.disabled = false; b.textContent = canSpin() ? '收下，回到戰場' : '收下'; b.onclick = () => whClose(false)
+    show('#whEnd', true)
     whPayBtn()
     const hi = q >= 3
     tone(523, 0.14, 'triangle', 0.1); tone(659, 0.14, 'triangle', 0.1, 0, 0.1); tone(784, 0.14, 'triangle', 0.1, 0, 0.2); tone(1047, hi ? 0.2 : 0.5, 'triangle', 0.1, 0, 0.3)
     if (hi) { tone(1319, 0.2, 'triangle', 0.1, 0, 0.45); tone(1568, 0.7, 'triangle', 0.1, 0, 0.6); sfx('monster-landing', 0.5, 0) }
-    if (WH.auto) { const tok = ++WH.tok; setTimeout(() => { if (WH.on && WH.done && WH.tok === tok) whClose(false) }, spinLeft() ? 8000 : 2600) } // 時間到自動開：可以再轉時多留一點時間
+    if (WH.auto) { const tok = ++WH.tok; setTimeout(() => { if (WH.on && WH.done && WH.tok === tok) whClose(false) }, canSpin() ? 12000 : 2600) } // 時間到自動開：可以再轉時多留一點時間
 }
-// 「再轉一次」按鈕：還有次數才顯示；金幣不夠時停用並標示持有金幣
+// 這一場轉盤累積的獎勵
+function whGotHtml() {
+    const el = $('#whGot'); if (!el) return
+    el.innerHTML = WH.got.length > 1 ? '累積獎勵　' + WH.got.map(([k, n]) => { const I = ITEMS[k]; return `<span style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}${n > 1 ? '×' + n : ''}</span>` }).join('、') : ''
+}
+// 「再轉一次」按鈕：還有次數才顯示；第 2 次有金幣與鑽石兩顆，第 3 次只有鑽石。持有不夠時停用
 function whPayBtn(busy) {
-    const b = $('#whPay'); if (!b) return
-    const ok = spinLeft(); b.classList.toggle('hidden', !ok); if (!ok) return
-    const c = spinCost(), have = save.gold | 0
-    b.innerHTML = busy ? '扣款中…' : `再轉一次　◉ ${c.toLocaleString()}<small>持有 ◉ ${have.toLocaleString()}</small>`
-    b.disabled = !!busy || have < c; b.onclick = whPay
+    const box = $('#whPays'); if (!box) return
+    const n = $('#whNote'); if (n) n.innerHTML = whNote()
+    const ok = canSpin(); box.classList.toggle('hidden', !ok); if (!ok) { box.innerHTML = ''; return }
+    const i = G.run.spins | 0, k = i + 2, g = spinCost('gold', i), dm = spinCost('dia', i)
+    let h = ''
+    if (g) h += `<button class="btn big wpay" data-pay="gold"${busy || (save.gold | 0) < g ? ' disabled' : ''}><span>${busy === 'gold' ? '扣款中…' : `再轉・◉ ${g.toLocaleString()}`}</span><small>持有 ◉ ${(save.gold | 0).toLocaleString()}</small></button>`
+    if (dm) h += `<button class="btn big wpay wdia" data-pay="dia"${busy || (save.dia | 0) < dm ? ' disabled' : ''}><span>${busy === 'dia' ? '扣款中…' : `再轉・${DIA_IMG} ${dm}`}</span><small>持有 ${DIA_IMG} ${(save.dia | 0).toLocaleString()}</small></button>`
+    box.innerHTML = `<div class="wpk">第 ${k} 次轉動${g && dm ? '（金幣或鑽石）' : dm ? '（只能用鑽石）' : ''}</div>` + h
+    for (const el of box.querySelectorAll('[data-pay]')) el.onclick = () => whPay(el.dataset.pay)
 }
-async function whPay() {
+async function whPay(pay) {
     const R = G.run
-    if (!WH.on || !WH.done || !spinLeft() || WH.paying) return
-    const c = spinCost(); if ((save.gold | 0) < c) return
-    WH.paying = true; WH.tok++; whPayBtn(true); $('#whBtn').disabled = true
+    if (!WH.on || !WH.done || !canSpin() || WH.paying) return
+    const c = spinCost(pay); if (!c || (save[pay] | 0) < c) return
+    WH.paying = true; WH.tok++; whPayBtn(pay); $('#whBtn').disabled = true; $('#whEnd').disabled = true
     let r, err = ''
     if (R.srv) {
         try {
             if (!R.id || !ACCT.ready) r = { ok: false, reason: 'net' }
             else {
                 for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出
-                r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('run_respin', { p_run: R.id, p_rev: ACCT.rev })
+                r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('run_respin', { p_run: R.id, p_rev: ACCT.rev, p_pay: pay })
             }
         } catch (x) { console.warn('respin', x); r = { ok: false, reason: noFn(x) ? 'off' : 'net' } }
-        if (r && r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); R.wheel2 = r.wheel | 0 }
-        else { err = WH_WHY[r && r.reason] || WH_WHY.net; if (r && r.reason === 'stale') cloudPush(); if (r && r.reason === 'limit') R.spins = LCFG.respin | 0 }
-    } else { save.gold -= c; persist(); R.wheel2 = LOOT.rollBoard(R.board) } // 訪客：本機扣款、本機擲骰
+        if (r && r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); R.wheelP = r.wheel | 0; if (r.spins) R.spins = (r.spins | 0) - 1 }
+        else { err = WH_WHY[r && r.reason] || WH_WHY.net; if (r && r.reason === 'stale') cloudPush(); if (r && r.reason === 'limit') R.spins = spinMax() }
+    } else { save[pay] = (save[pay] | 0) - c; persist(); R.wheelP = LOOT.rollBoard(R.board) } // 訪客：本機扣款、本機擲骰
     WH.paying = false
     if (!WH.on) return
+    $('#whEnd').disabled = false
     if (err) { $('#whRes').innerHTML = `<span class="wbad">${err}</span>`; $('#whBtn').disabled = false; whPayBtn(); return }
     R.spins = (R.spins | 0) + 1
     tone(988, 0.08, 'square', 0.05); tone(1319, 0.12, 'square', 0.05, 0, 0.07)
-    Object.assign(WH, { k: 2, stop: -1, left: -1, done: false, n: 1 })
-    const b = $('#whBtn'); b.textContent = '轉動中…'; b.disabled = true; $('#whPay').classList.add('hidden'); $('#whRes').textContent = '　'
+    Object.assign(WH, { k: WH.k + 1, stop: -1, left: -1, done: false, n: 1 })
+    const b = $('#whBtn'); b.textContent = '轉動中…'; b.disabled = true; show('#whEnd', false); $('#whPays').classList.add('hidden'); $('#whRes').textContent = '　'
+    const n = $('#whNote'); if (n) n.innerHTML = whNote()
     whStep()
+}
+// 領取並結算：收下這場轉到的所有獎勵，直接結算（結算畫面可以返回城鎮）
+function whEnd() {
+    if (!WH.on || !WH.done || WH.paying) return
+    whClose(false); if (state === 'play' && !G.over) endRun()
 }
 function whClose(lost) {
     if (!WH.on) return
@@ -3005,6 +3051,7 @@ function netMsg(sub, bytes) {
         if (m.e === 'run') { const t = fmtTime(Math.max(0, +m.t | 0)), D = DUNGEONS[m.d | 0] || DUNGEONS[0], f = dfOf(D, m.f), dn = D.name + (f ? '・' + diffsOf(D)[f].name : ''); chatLine('sys', '', m.w ? `🏆 ${name} 通關了〈${dn}〉！（${t}）` : `⚔ ${name} 在〈${dn}〉撐了 ${t}`); return }
         const text = cleanText(m.m, 60); if (!text) return
         chatLine('', name, text)
+        if (dmHere()) dmPush(name, text, false)
         const o = NET.others.get(id); if (o) { o.say = text; o.sayT = 5.5 }
     }
 }
@@ -3032,13 +3079,96 @@ function chatLine(cls, name, text) {
     log.scrollTop = log.scrollHeight
 }
 let chatT = 0
-function sendChat() {
-    const inp = $('#chatIn'), text = cleanText(inp.value, 60); if (!text) return
-    const now = performance.now(); if (now - chatT < 700) return; chatT = now
+function sendChat(inp) {
+    inp = inp || $('#chatIn'); const text = cleanText(inp.value, 60); if (!text) return false
+    const now = performance.now(); if (now - chatT < 700) return false; chatT = now
     inp.value = ''
     chatLine('me', save.name, text); T.p.say = text; T.p.sayT = 5.5
-    if (!NET.c || !NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, m: text }))) chatLine('warn', '', '（目前離線，其他人看不到這則訊息）')
+    const sent = !!NET.c && NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, m: text }))
+    if (!sent) chatLine('warn', '', '（目前離線，其他人看不到這則訊息）')
+    if (dmHere()) dmPush(save.name, sent ? text : text + '（離線，未送出）', true)
+    return true
 }
+
+// ── 戰鬥彈幕（v1.0.1）：副本戰鬥中（以及觀戰時），全服聊天的訊息以橫向彈幕從右往左飄過。
+//    聊天訊息一樣記進城鎮的聊天紀錄，回到城鎮就看得到；設定裡可以關掉彈幕（不影響聊天本身）。
+const BATTLE_ST = { play: 1, levelup: 1, pause: 1, chest: 1, wheel: 1 }
+const dmHere = () => v101On() && setOf().dm && (state === 'watch' || (!!G && !!BATTLE_ST[state]))
+const DM = { lanes: [], n: 0 }
+function dmPush(name, text, me) {
+    const box = $('#danmu'); if (!box || box.childElementCount > 40) return
+    const el = document.createElement('div'); el.className = 'dm' + (me ? ' me' : '')
+    const b = document.createElement('b'); b.textContent = name; el.appendChild(b); el.appendChild(document.createTextNode(text))
+    box.appendChild(el)
+    const W = window.innerWidth, H = window.innerHeight, w = el.offsetWidth, lh = el.offsetHeight + 6
+    const top = Math.max(W < 720 ? 156 : 110, H * 0.17), nl = clamp(Math.floor((H * 0.42) / lh), 3, 8), now = performance.now(), sp = clamp(W / 7, 90, 190) // 每秒幾 px：約 7～9 秒飄過畫面
+    let li = -1, best = Infinity
+    for (let i = 0; i < nl; i++) { const f = DM.lanes[i] || 0; if (f <= now) { li = i; break } if (f < best) { best = f; li = i } }
+    DM.lanes[li] = now + ((w + 40) / sp) * 1000
+    el.style.top = top + li * lh + 'px'
+    const dur = ((W + w) / sp) * 1000
+    const a = el.animate([{ transform: `translateX(${W}px)` }, { transform: `translateX(${-w - 10}px)` }], { duration: dur, easing: 'linear' })
+    a.onfinish = () => el.remove(); a.oncancel = () => el.remove()
+}
+function dmClear() { const box = $('#danmu'); if (box) box.innerHTML = ''; DM.lanes.length = 0 }
+function dmApply() { if (!dmHere()) dmClear() }
+
+// ── 戰鬥中聊天：打開輸入框時暫停戰鬥（和暫停選單一樣，遊戲時間、倒數、怪物全部停住，不影響排行榜與獎勵），送出或關閉後恢復
+const BC = { on: false, paused: false }
+const bchatOk = () => v101On() && (state === 'watch' || (!!G && !!BATTLE_ST[state] && !G.over))
+function openBattleChat() {
+    if (BC.on || !bchatOk()) return
+    BC.on = true; BC.paused = false
+    if (state === 'play') { state = 'pause'; BC.paused = true; for (const k in keys) keys[k] = false; joyStop() }
+    $('#bchat .bctag').textContent = BC.paused ? '⏸ 聊天中・戰鬥暫停' : state === 'watch' ? '💬 聊天（觀戰中）' : '💬 聊天'
+    show('#bchat', true); const i = $('#bchatIn'); i.value = ''; setTimeout(() => i.focus(), 30)
+}
+function closeBattleChat() {
+    if (!BC.on) return
+    BC.on = false; show('#bchat', false); const i = $('#bchatIn'); i.blur()
+    if (BC.paused && state === 'pause' && $('#pause').classList.contains('hidden') && !setOpen()) state = 'play'
+    BC.paused = false
+}
+function bchatSend() { const i = $('#bchatIn'); if (!i.value.trim()) return closeBattleChat(); if (sendChat(i)) closeBattleChat() }
+
+// ── 設定（v1.0.1）：背景音樂、遊戲音效音量（0～100%，拖曳時即時生效）、是否顯示戰鬥彈幕。自動保存在存檔（訪客本機、帳號雲端）
+const SETW = { paused: false }
+const setOpen = () => !$('#settings').classList.contains('hidden')
+function v101Hud() {
+    const on = v101On()
+    show('#btnTownSet', on); $('#townTop').classList.toggle('v101', on)
+    show('#btnSet', on); show('#btnChat', on && state !== 'watch')
+}
+// 離開戰鬥／觀戰：收起戰鬥聊天與彈幕（設定視窗也一併關閉）
+function v101Leave() { BC.on = false; BC.paused = false; show('#bchat', false); dmClear(); SETW.paused = false; show('#settings', false) }
+function openSet() {
+    if (!v101On() || setOpen()) return
+    SETW.paused = false
+    if (state === 'play') { state = 'pause'; SETW.paused = true; for (const k in keys) keys[k] = false; joyStop() }
+    renderSet(); show('#settings', true)
+}
+function closeSet() {
+    if (!setOpen()) return
+    show('#settings', false); persist()
+    if (SETW.paused && state === 'pause' && $('#pause').classList.contains('hidden') && !BC.on) state = 'play'
+    SETW.paused = false
+}
+function setPut(k, v) { const c = setOf(); c[k] = v; save.set = c; applyVol(); if (k === 'dm') dmApply() }
+function renderSet() {
+    const c = setOf(), body = $('#setBody')
+    const sl = (k, name) => `<label class="setrow"><span class="sl">${name}</span><span class="sv" data-v="${k}">${c[k]}%</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"></label>`
+    body.innerHTML = sl('bgm', '🎵 背景音樂音量') + sl('sfx', '🔊 遊戲音效音量')
+        + `<label class="setchk"><input type="checkbox" data-k="dm"${c.dm ? ' checked' : ''}><span>顯示戰鬥彈幕<small>戰鬥中其他玩家的聊天訊息會從畫面上飄過；關閉後一樣可以聊天，回到城鎮也看得到完整的聊天紀錄</small></span></label>`
+        + `<div class="sethint">${save.mute ? '目前是靜音狀態（♪ 按鈕或 M 鍵切換）・' : ''}設定會自動保存${ACCT.user ? '，並跟著帳號同步' : '在這台裝置'}</div>`
+        + '<button class="btn" data-close>完成</button>'
+    for (const r of body.querySelectorAll('input[type=range]')) {
+        r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
+        r.onchange = () => { persist(); if (r.dataset.k === 'sfx') { initAudio(); tone(880, 0.09, 'triangle', 0.12); tone(1320, 0.12, 'triangle', 0.1, 0, 0.07) } }
+    }
+    body.querySelector('[data-k=dm]').onchange = (e) => { setPut('dm', e.target.checked); persist() }
+    body.querySelector('[data-close]').onclick = closeSet
+}
+
 function townHud() {
     const el = $('#townNet'), on = NET.c && NET.c.online
     let n = 1; for (const o of NET.others.values()) if (o.name !== undefined) n++
@@ -3752,7 +3882,7 @@ function enterTown(fromBattle) {
     state = 'town'; setAtmos(null)
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#town', true)
     const rf = metaRefund(); boxClaim()
-    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); setTimeout(runRecover, 1500)
+    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -3898,12 +4028,12 @@ function startGame(dgi, dfi) {
         return
     }
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
-    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false)
+    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false); v101Leave(); v101Hud()
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     playBgm('battle'); banner(G.df.intro)
 }
-function toMenu() { if (state === 'create') { show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { v101Leave(); if (state === 'create') { show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
@@ -3974,6 +4104,8 @@ function victory() {
     tone(523, 0.2, 'triangle', 0.12); tone(659, 0.2, 'triangle', 0.12, 0, 0.18); tone(784, 0.2, 'triangle', 0.12, 0, 0.36); tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
 }
 function togglePause() {
+    if (setOpen()) return closeSet()
+    if (BC.on) closeBattleChat()
     if (state === 'play') { state = 'pause'; $('#pauseStats').innerHTML = statsHtml(); show('#pause', true) }
     else if (state === 'pause') { state = 'play'; show('#pause', false) }
 }
@@ -4225,6 +4357,13 @@ if (window.visualViewport) {
 }
 $('#btnResume').onclick = togglePause
 $('#btnPause').onclick = togglePause
+$('#btnSet').onclick = () => { if (setOpen()) closeSet(); else openSet() }
+$('#btnTownSet').onclick = () => openSet()
+$('#btnSetClose').onclick = closeSet
+$('#settings').addEventListener('pointerdown', (e) => { if (e.target.id === 'settings') closeSet() })
+$('#btnChat').onclick = () => { if (BC.on) closeBattleChat(); else openBattleChat() }
+$('#bchatSend').onclick = bchatSend
+$('#bchatX').onclick = closeBattleChat
 $('#btnMute').onclick = () => setMute(!save.mute)
 $('#btnShopClose').onclick = () => show('#shop', false)
 $('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over', false); playBgm('battle'); banner('無盡模式') }
@@ -4237,11 +4376,14 @@ window.addEventListener('keydown', (e) => {
         if (e.code === 'Enter' || e.code === 'NumpadEnter') {
             if (e.isComposing || e.keyCode === 229) return
             e.preventDefault()
-            if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else if (e.target.id === 'lgName') { if (LG.submit) LG.submit() } else if (e.target.id === 'crName') { if (CR.submit) CR.submit() } else if (e.target.id === 'nameIn') oldStart()
-        } else if (e.code === 'Escape') e.target.blur()
+            if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else if (e.target.id === 'bchatIn') bchatSend(); else if (e.target.id === 'lgName') { if (LG.submit) LG.submit() } else if (e.target.id === 'crName') { if (CR.submit) CR.submit() } else if (e.target.id === 'nameIn') oldStart()
+        } else if (e.code === 'Escape') { if (e.target.id === 'bchatIn') closeBattleChat(); else e.target.blur() }
         return
     }
     if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); return }
+    if (setOpen()) { if (e.code === 'Escape' || e.code === 'KeyO') closeSet(); else if (e.code === 'KeyM') setMute(!save.mute); return } // 設定視窗開著：只處理關閉與靜音
+    if (e.code === 'KeyO' && !e.repeat && v101On() && (state === 'town' ? !townBusy() : state === 'watch' || (!!G && !!BATTLE_ST[state]))) { openSet(); return }
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && (state === 'play' || state === 'watch' || (state === 'pause' && !$('#pause').classList.contains('hidden'))) && bchatOk()) { e.preventDefault(); openBattleChat(); return }
     keys[e.code] = true
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
@@ -4461,7 +4603,7 @@ function watchStart(o) {
     G = ghostNew(clsAt(o.cls)); G.hat = o.hat || ''; G.spr = sprOf(G.cls, o.skin)
     NET.c.sub('s/' + o.id)
     state = 'watch'; T.board = false; joyStop()
-    show('#info', false); show('#shop', false); show('#forge', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch')
+    show('#info', false); show('#shop', false); show('#forge', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch'); v101Leave(); v101Hud()
     $('#slots').innerHTML = ''; $('#watchers').textContent = ''; $('#btnDash').textContent = G.C.dash
     show('#watchLu', false); useTheme(G.df); setAtmos(G.df)
     playBgm('battle'); watchLabel()
@@ -4472,7 +4614,7 @@ function watchStop(msg) {
     WATCH.id = ''; G = null; state = 'town'; T.near = null
     $('#hud').classList.remove('watch'); show('#hud', false); show('#watchBar', false); show('#watchLu', false); setAtmos(null); show('#bossbar', false); show('#btnAct', false); show('#town', true)
     $('#banner').classList.remove('show')
-    playBgm('menu'); townHud()
+    playBgm('menu'); townHud(); v101Leave(); v101Hud()
     if (msg) chatLine('sys', '', msg)
 }
 function watchLabel() {
@@ -5142,8 +5284,7 @@ function useSave(key, data) {
     Object.assign(save, saveDef(), data || {}); delete save.tester; if (key !== SAVE_KEY) delete save.migrated // migrated：訪客存檔上的「已轉移到帳號」記號
     fixGear(); localStorage.setItem(saveKey, JSON.stringify(save))
     $('#nameIn').value = save.name; refreshMenu(); applyTester(); newsDot()
-    if (master) master.gain.value = save.mute ? 0 : 0.6
-    for (const k in bgmEl) bgmEl[k].volume = save.mute ? 0 : (k === 'menu' ? 0.35 : 0.3)
+    applyVol(); dmApply()
     $('#btnTownMute').classList.toggle('off', save.mute); $('#btnMute').classList.toggle('off', save.mute)
     if (state === 'town') { hideTip(); renderGear(); jobHud(); show('#job', false); show('#exped', false); NET.acc = 9 }
 }
@@ -5200,7 +5341,7 @@ async function acctSync(fresh) {
             const carry = ACCT.strict ? null : cache && hasProgress(cache) ? cache : hasProgress(guest) && !guest.migrated ? guest : null
             const moved = carry === guest && !!carry
             if (moved) { guest.migrated = u.id; localStorage.setItem(SAVE_KEY, JSON.stringify(guest)) }
-            useSave(key, Object.assign({}, carry || { name: (guest && guest.name) || (stale ? '' : save.name), mute: save.mute, news: save.news }, { ep: ACCT.ep }))
+            useSave(key, Object.assign({}, carry || { name: (guest && guest.name) || (stale ? '' : save.name), mute: save.mute, news: save.news, set: save.set }, { ep: ACCT.ep }))
             const p = await OLA.rpc('save_put', { p_data: save, p_rev: 0 })
             if (p.banned) ACCT.banned = true
             else if (!p.ok) { useSave(key, p.data); ACCT.rev = p.rev } // 剛好另一台裝置先建了存檔
@@ -5224,7 +5365,7 @@ async function acctSync(fresh) {
     } catch (e) {
         console.warn('account sync', e)
         if (OLA.user) { ACCT.err = '連不上帳號伺服器'; ACCT.timer = setTimeout(() => acctSync(false), 20000) } // 有快取就先玩，連上後補同步
-    } finally { ACCT.syncing = false; acctUI(); if (state === 'town') { mailHud(); mailPoll(true) } }
+    } finally { ACCT.syncing = false; acctUI(); v101Hud(); if (state === 'town') { mailHud(); mailPoll(true) } }
 }
 // 帳號已有進度、這台裝置的訪客進度也還沒轉移過：讓玩家選要留哪一份
 function askCarry(guest, cloud) {
@@ -6151,5 +6292,5 @@ requestAnimationFrame(frame)
 
 // debug / test hooks
 window.__game = { openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
-    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=45">
+<link rel="stylesheet" href="src/style.css?v=46">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -24,9 +24,24 @@
   <div id="endbar" class="hidden"><span id="endTxt"></span><button id="btnEndNow" class="btn">立即結算</button></div>
   <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
   <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
+  <button id="btnSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
+  <button id="btnChat" class="hudbtn hidden" title="聊天（Enter；聊天時遊戲暫停）" aria-label="聊天">💬</button>
   <button id="btnDash">翻滾</button>
   <div id="hpbox">
     <div id="hpbar"><div id="hpfill"></div><span id="hptext">HP</span></div>
+  </div>
+</div>
+
+<!-- 戰鬥彈幕：其他玩家的聊天訊息從右往左飄過（game.js 的 dmPush） -->
+<div id="danmu" aria-hidden="true"></div>
+
+<!-- 戰鬥中聊天：打開時遊戲暫停，送出或關閉後恢復 -->
+<div id="bchat" class="hidden">
+  <span class="bctag">⏸ 聊天中・遊戲暫停</span>
+  <div class="bcrow">
+    <input id="bchatIn" class="field" maxlength="60" placeholder="輸入訊息，Enter 送出" autocomplete="off" spellcheck="false" enterkeyhint="send">
+    <button id="bchatSend" class="btn">送出</button>
+    <button id="bchatX" class="btn" title="關閉並繼續戰鬥 (Esc)">繼續</button>
   </div>
 </div>
 
@@ -108,6 +123,7 @@
     <div id="townName">奧蘭德・中央村<small id="townNet">連線中…</small></div>
     <button id="btnNews" class="hudbtn" title="遊戲公告／改版紀錄 (N)">📜 公告<i></i></button>
     <button id="btnTownMute" class="hudbtn" title="靜音 (M)">♪</button>
+    <button id="btnTownSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
     <button id="btnTownExit" class="hudbtn" title="返回標題">⌂</button>
   </div>
   <div id="townSide">
@@ -191,6 +207,14 @@
   </div>
 </div>
 
+<!-- 設定（內容由 game.js 的 renderSet 產生） -->
+<div id="settings" class="hidden">
+  <div id="setWin" class="win">
+    <div class="wtitle"><span>設定</span><button id="btnSetClose" class="wx" title="關閉 (O／Esc)">✕</button></div>
+    <div id="setBody"></div>
+  </div>
+</div>
+
 <div id="job" class="hidden">
   <div id="jobWin" class="win">
     <div class="wtitle"><span>職業技能</span><button id="btnJobClose" class="wx" title="關閉 (K)">✕</button></div>
@@ -240,13 +264,13 @@
   </div>
 </div>
 
-<script src="src/news.js?v=45"></script>
-<script src="src/head.js?v=45"></script>
-<script src="src/config.js?v=45"></script>
-<script src="src/account.js?v=45"></script>
-<script src="src/names.js?v=45"></script>
-<script src="src/net.js?v=45"></script>
-<script src="src/loot.js?v=45"></script>
-<script src="src/game.js?v=45"></script>
+<script src="src/news.js?v=46"></script>
+<script src="src/head.js?v=46"></script>
+<script src="src/config.js?v=46"></script>
+<script src="src/account.js?v=46"></script>
+<script src="src/names.js?v=46"></script>
+<script src="src/net.js?v=46"></script>
+<script src="src/loot.js?v=46"></script>
+<script src="src/game.js?v=46"></script>
 </body>
 </html>

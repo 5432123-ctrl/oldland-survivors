@@ -90,7 +90,7 @@ r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 600, p_gold: 1, p
     const w2 = r.wheel, rw = (await db.query(`select * from public.runs where id = $1`, [rr])).rows[0]
     ok(JSON.stringify(rw.board) === JSON.stringify(lb.board), '再轉用的是同一個盤面')
     ok(rw.loot.filter((e) => e[2] === 2).length === 1 && rw.loot.find((e) => e[2] === 2)[0] === rw.board[w2][0] && rw.loot.filter((e) => e[2] === 1).length === 1, '第 2 次獎勵 = 盤面那一格，第 1 次獎勵還在', rw.loot)
-    r = await call(A, 'run_respin', { p_run: rr, p_rev: rev }); ok(r.ok === false && r.reason === 'limit', `每場最多再轉 ${C.respin} 次`, r)
+    r = await call(A, 'run_respin', { p_run: rr, p_rev: rev }); ok(r.ok === false && (r.reason === 'limit' || r.reason === 'off'), `金幣每場最多再轉 ${C.respin} 次（第 3 次只能用鑽石，見 test-spin.mjs）`, r)
     ok((await getSave(A)).data.gold === keep.gold - cost, '超過次數不扣款')
     r = await call(A, 'run_settle', { p_run: rr, p_rev: rev, p_t: 660, p_gold: 0, p_kills: 900, p_won: true, p_hp50: false, p_king: true, p_first: false })
     ok(r.ok && r.sum.items.filter((e) => e[2] === 2).length === 1, '結算含第 2 次轉動的獎勵', r.sum); rev = r.rev

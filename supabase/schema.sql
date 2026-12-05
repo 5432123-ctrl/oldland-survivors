@@ -1017,40 +1017,63 @@ begin
     return jsonb_build_object('ok', true, 'n', n, 'rev', rv + 1, 'data', d);
 end $$;
 
--- 討伐寶箱再轉一次（花金幣）：用這一場固定的盤面（runs.board）、同樣的每格機率再抽一格，獎勵記進這場的戰利品（結算時發放）。
--- 金幣從存檔扣（不是這場撿到的金幣），價格 = 副本設定的 spin[難度]；每場最多 respin 次。p_rev 必須是用戶端目前的存檔版本。
--- 回傳 { ok: true, wheel, cost, rev, data } 或 { ok: false, reason: banned | stale | norun | noboard | limit | off | gold }
-create or replace function public.run_respin(p_run uuid, p_rev integer) returns jsonb
+-- 討伐寶箱再轉一次：用這一場固定的盤面（runs.board）、同樣的每格機率再抽一格，獎勵記進這場的戰利品（結算時發放）。
+-- 第 1 次免費（王倒下時已擲好）；之後的付費轉動依序是第 2 次、第 3 次（runs.spins = 已付費轉動幾次）。
+--   p_pay = 'gold'：只有第 2 次可以用，價格 = 副本的 spin[難度]，從存檔的金幣扣（不是這場撿到的金幣）。
+--   p_pay = 'dia'：鑽石轉動，第 2 次 spind[0][難度]、第 3 次 spind[1][難度]，從存檔的鑽石扣。
+-- 鑽石轉動由設定 dia = { on: 'tester' | 'all', n: 付費轉動上限 } 控制：on = 'tester' 時只有測試玩家／GM 能用；沒開放時維持舊規則（只有 respin 次金幣轉動）。
+-- 存檔與這一場都先鎖住，扣款、擲骰、記錄在同一個交易裡完成；p_rev 必須是用戶端目前的存檔版本，重送同一個請求會回 stale，不會重複扣款。
+-- 回傳 { ok: true, wheel, cost, pay, spins, rev, data } 或 { ok: false, reason: banned | stale | norun | noboard | limit | off | gold | dia }
+drop function if exists public.run_respin(uuid, integer);
+create or replace function public.run_respin(p_run uuid, p_rev integer, p_pay text default 'gold') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid  uuid := auth.uid();
     c    jsonb := public._cfg();
+    p    public.profiles;
     r    public.runs;
     d    jsonb;
     rv   integer;
     cost numeric;
-    gold numeric;
+    have numeric;
     wh   integer;
+    don  boolean;
+    lim  integer;
+    pay  text := coalesce(p_pay, 'gold');
+    fld  text;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
-    if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if pay not in ('gold', 'dia') then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     select * into r from public.runs where id = p_run and user_id = uid and settled_at is null for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
     if r.lords < 1 or r.board is null or jsonb_typeof(r.board) <> 'array' or jsonb_array_length(r.board) = 0 then return jsonb_build_object('ok', false, 'reason', 'noboard'); end if;
-    if r.spins >= coalesce((c ->> 'respin')::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
-    cost := public._at(c -> 'dg' -> r.dungeon -> 'spin', r.diff);
+    don := coalesce((c -> 'dia' ->> 'on') = 'all' or ((c -> 'dia' ->> 'on') = 'tester' and p.role in ('tester', 'gm')), false); -- 沒有設定 = 不開放
+    lim := case when don then greatest(coalesce((c -> 'dia' ->> 'n')::integer, 0), coalesce((c ->> 'respin')::integer, 0)) else coalesce((c ->> 'respin')::integer, 0) end;
+    if r.spins >= lim then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+    if pay = 'gold' then
+        if r.spins >= coalesce((c ->> 'respin')::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'off'); end if; -- 金幣只能付第 2 次
+        cost := public._at(c -> 'dg' -> r.dungeon -> 'spin', r.diff); fld := 'gold';
+    else
+        if not don then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+        cost := public._at(c -> 'dg' -> r.dungeon -> 'spind' -> r.spins, r.diff); fld := 'dia';
+    end if;
     if cost is null or cost <= 0 then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-    gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
-    if gold < cost then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
+    have := case when jsonb_typeof(d -> fld) = 'number' then (d ->> fld)::numeric else 0 end;
+    if have < cost then return jsonb_build_object('ok', false, 'reason', fld); end if;
     wh := public._loot_pick(r.board, 2, '[]'::jsonb, '{}'::jsonb);
     update public.runs set spins = spins + 1,
         loot = loot || jsonb_build_array(jsonb_build_array(r.board -> wh ->> 0, (r.board -> wh ->> 1)::integer, 2))
         where id = p_run;
-    d := jsonb_set(d, '{gold}', to_jsonb(gold - cost));
+    d := jsonb_set(d, array[fld], to_jsonb(have - cost));
     update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
-    return jsonb_build_object('ok', true, 'wheel', wh, 'cost', cost, 'rev', rv + 1, 'data', d);
+    if pay = 'dia' then
+        insert into public.audit_log (actor, action, target, detail) values (uid, 'dia_spin', uid, jsonb_build_object('run', p_run, 'cost', cost, 'spin', r.spins + 2, 'left', have - cost));
+    end if;
+    return jsonb_build_object('ok', true, 'wheel', wh, 'cost', cost, 'pay', pay, 'spins', r.spins + 1, 'rev', rv + 1, 'data', d);
 end $$;
 
 -- 測試補給（測試玩家／GM）：試煉之劍、試煉護手、強化石 ×300、◉ 50000
@@ -1201,9 +1224,9 @@ revoke execute on function public._qlock() from public, anon, authenticated;
 revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._board_make(jsonb, integer, text, jsonb), public._bag_add(jsonb, text, integer, jsonb),
     public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._meta_refund(jsonb),
     public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
-    public.run_claim(integer), public.run_respin(uuid, integer), public.tester_supply(integer) from public, anon, authenticated;
+    public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) from public, anon, authenticated;
 grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
-    public.run_claim(integer), public.run_respin(uuid, integer), public.tester_supply(integer) to authenticated;
+    public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) to authenticated;
 
 -- ───────────────────────── JOB 經驗（伺服器結算） ─────────────────────────
 -- 帳號玩家（嚴格模式，見 loot_strict）的 JOB 等級與經驗只由伺服器寫入：
@@ -1398,7 +1421,7 @@ end $$;
 create or replace function public._fresh_save(p_d jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
     select coalesce((select jsonb_object_agg(t.k, t.x) from jsonb_each(p_d) t(k, x)
-        where t.k in ('name', 'cls', 'mute', 'news', 'hatShow', 'ep', 'dgSel', 'dfSel')), '{}'::jsonb) || jsonb_build_object('gold', 0)
+        where t.k in ('name', 'cls', 'mute', 'set', 'news', 'hatShow', 'ep', 'dgSel', 'dfSel')), '{}'::jsonb) || jsonb_build_object('gold', 0)
 $$;
 
 revoke execute on function public._job_need(jsonb, integer), public._job_sp(integer), public._job_lvxp(jsonb, jsonb), public._job_add(jsonb, text, integer, jsonb),
