@@ -3096,10 +3096,22 @@ async function acctSignOut() {
     await OLA.signOut() // → onChange → acctDrop
     if (synced) { localStorage.removeItem(ACCT_KEY(uid)); localStorage.removeItem(ACCT_KEY(uid) + '-meta') } // 共用電腦上不留別人的存檔
 }
+// 帳號測試入口：網址加 ?login 開一次，這台瀏覽器就會顯示登入按鈕（?login=off 關閉）。
+// 不需要測試碼：登入按鈕本身不給任何權限，Google 登入在測試期間也只有測試名單上的帳號能用。
+const ACCT_PREVIEW_KEY = 'oldland-survivors-acct-preview'
+let acctPreview = localStorage.getItem(ACCT_PREVIEW_KEY) === '1'
+{
+    const q = new URLSearchParams(location.search)
+    if (q.has('login')) {
+        acctPreview = q.get('login') !== 'off'
+        if (acctPreview) localStorage.setItem(ACCT_PREVIEW_KEY, '1'); else localStorage.removeItem(ACCT_PREVIEW_KEY)
+        q.delete('login'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''))
+    }
+}
 const acctBlocked = () => !!ACCT.user && (saveKey === SAVE_KEY || ACCT.banned)
 function acctUI() {
     const box = $('#acct'); if (!box) return
-    const vis = !!OLA && (!!(window.OL_CONFIG || {}).accountsPublic || devTester || !!ACCT.user)
+    const vis = !!OLA && (!!(window.OL_CONFIG || {}).accountsPublic || devTester || acctPreview || !!ACCT.user)
     show('#acct', vis); if (!vis) { $('#btnStart').disabled = false; $('#btnStart').textContent = '進入城鎮'; return }
     const u = ACCT.user, info = $('#acctInfo')
     show('#btnLogin', !u); show('#btnLogout', !!u); show('#btnGM', !!u && ACCT.ready && ACCT.role === 'gm'); show('#btnAcctRetry', !!u && !ACCT.ready && !ACCT.syncing)
