@@ -621,8 +621,27 @@ const JOB_PUBLIC = false
 const jobOn = () => JOB_PUBLIC || isTester()
 const JOB_MAX = 50, LOAD_N = 4
 const JOB_SK_LV = [1, 1, 1, 3, 6, 10] // 六招技能各自的學習等級（前三招是起始技能）
-const JOB_DF = [1, 1.3, 1.6] // 難度的 JOB 經驗倍率（普通／困難／地獄）
-const jobNeed = (l) => Math.floor(50 + 25 * (l - 1) + 0.6 * (l - 1) ** 2) // 升到下一級需要的 JOB 經驗（1→50 共約 5.5 萬，普通難度通關一場約 750）
+// ── JOB 經驗（第 2 版，2026-12-05）：只靠擊殺與通關，不再按存活時間給。調整成長速度只要改這裡：
+//   rate  全域倍率（擊殺、通關、勇者手記都乘它；正式營運想加快／放慢就改這個，例如 1.5 = 快 50%）
+//   kill  每打倒一隻的經驗（一般怪／精英／王／終局王）　df 擊殺經驗的難度倍率（高難度怪物多，每隻給少一點）
+//   cap   每場最多計入的一般怪數量（拖在終局王前面刷怪不會一直加）　clear 成功通關的額外獎勵（依難度）
+//   curve 升級需求 need(Lv) = a + b×(Lv−1) + c×(Lv−1)²（取整到 10）
+// 設計目標（使用者訂，封閉測試）：單一職業 JOB 1→50 約 24 小時，累積 JOB 10 ≈ 1 小時、20 ≈ 4、30 ≈ 9、40 ≈ 16、50 ≈ 24。
+//   基準路線：JOB 1–15 打普通、15–35 打困難、35–50 打地獄，兩個副本輪流，每場含進出城約多 1.5 分鐘。
+//   一場完整通關（哥布林／墓穴）：普通 ≈ 1,015／1,080、困難 ≈ 1,360／1,450、地獄 ≈ 1,720／1,630（含勇者手記期望值）；
+//   通關獎勵約佔 40%（普通）～ 50%（地獄）。越級打到一半倒下只拿擊殺經驗，每小時效率低於低一級的正常通關。
+//   計算與模擬見 README 的「JOB 經驗」。
+const JOB_XP = {
+    rate: 1,
+    kill: { mob: 0.13, elite: 3, king: 30, lord: 60 },
+    df: [1, 0.85, 0.6],
+    cap: [5000, 7000, 10000],
+    clear: [400, 600, 800],
+    curve: [60, 110, 0.75]
+}
+const JOB_XV = 2 // 存檔裡 JOB 經驗的版本：舊版（1）的「這一級的進度」換算成同樣的百分比
+const jobNeed = (l) => { const [a, b, c] = JOB_XP.curve; return Math.round((a + b * (l - 1) + c * (l - 1) ** 2) / 10) * 10 } // 升到下一級需要的 JOB 經驗（1→50 共約 16.6 萬）
+const jobNeedV1 = (l) => Math.floor(50 + 25 * (l - 1) + 0.6 * (l - 1) ** 2) // 第 1 版的曲線（只用來換算舊存檔）
 const jobSpAt = (lv) => lv + Math.floor(lv / 10) // 累計技能點：每級 1 點（1 級就有 1 點），每 10 級多 1 點
 // br[技能] = { m: 精通說明, a / b: [圖示字, 名稱, 說明], x: [奧義名稱, 說明] }；說明裡的 {數字} 會乘上節點等級
 // pas = [id, 圖示字, 名稱, 最高等級, 每級點數, 層（0／1／2）, 說明, 互斥的節點]
@@ -714,9 +733,10 @@ const jobLine = (cls) => { const a = []; for (let k = cls; k && CLASSES[k]; k = 
 function jobRec(cls) {
     if (!save.job || typeof save.job !== 'object' || Array.isArray(save.job)) save.job = {}
     let r = save.job[cls]
-    if (!r || typeof r !== 'object') r = save.job[cls] = { lv: 1, xp: 0, n: {}, load: null, rs: 0 }
+    if (!r || typeof r !== 'object') r = save.job[cls] = { lv: 1, xp: 0, n: {}, load: null, rs: 0, xv: JOB_XV }
     const Tr = JT[cls], N = NODES[cls]
     r.lv = clamp(r.lv | 0, 1, JOB_MAX); r.xp = r.lv >= JOB_MAX ? 0 : Math.max(0, +r.xp || 0); r.rs |= 0
+    if (r.xv !== JOB_XV) { r.xp = Math.min(jobNeed(r.lv) - 1, Math.floor(r.xp / jobNeedV1(r.lv) * jobNeed(r.lv))) || 0; if (r.lv >= JOB_MAX) r.xp = 0; r.xv = JOB_XV } // 舊存檔：等級不變、這一級的進度保留同樣比例
     if (!r.n || typeof r.n !== 'object') r.n = {}
     for (const id in r.n) { if (!N[id] || !(r.n[id] > 0)) delete r.n[id]; else r.n[id] = Math.min(r.n[id] | 0, N[id].max) }
     if (jobSpent(cls, r) > jobSpAt(r.lv)) r.n = {} // 點數對不上（資料異常或節點改版）：全部退回
@@ -944,7 +964,7 @@ function newGame(dgi = 0, dfi = 0) {
         cls, C, hat: myHat(), gear, gfx: gt.fx, gearOn: gearOn(), buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
         cls, C, spr: sprOf(cls, mySkin()), hat: myHat(), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - (gear.dash || 0) / 100), spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
-        t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
+        t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
@@ -1080,6 +1100,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
 }
 function killEnemy(e) {
     G.kills++
+    if (G.jkc) G.jkc[e.d.boss ? (e.tier === 2 ? 'lord' : 'king') : e.elite ? 'elite' : 'mob']++ // JOB 經驗用：依種類記擊殺數
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     gearKill(e)
     if (G.cls === 'mage') { if (G.ovT <= 0 && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } }
@@ -3387,7 +3408,7 @@ function jobNodeHtml(cls, id) {
 function renderJob() {
     const cls = JW.cls, Tr = JT[cls], r = jobRec(cls), C = CLASSES[cls], free = jobSpAt(r.lv) - jobSpent(cls, r)
     let h = `<div class="jsum"><div class="jlv"><b style="color:${C.c}">${C.name}　JOB Lv ${r.lv}</b><small>/ ${JOB_MAX}</small></div>`
-        + `<div class="jxp"><span class="jbar"><i style="width:${r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100}%"></i></span><small>${r.lv >= JOB_MAX ? '已達一轉上限' : `經驗 ${Math.floor(r.xp)} / ${jobNeed(r.lv)}　討伐副本可獲得 JOB 經驗`}</small></div>`
+        + `<div class="jxp"><span class="jbar"><i style="width:${r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100}%"></i></span><small>${r.lv >= JOB_MAX ? '已達一轉上限' : `經驗 ${Math.floor(r.xp)} / ${jobNeed(r.lv)}　打倒怪物與成功通關可獲得 JOB 經驗`}</small></div>`
         + `<div class="jsp${free > 0 ? ' has' : ''}"><b>${free}</b><small>可用技能點</small></div></div>`
     h += `<div class="jadv${r.lv >= JOB_MAX ? ' ok' : ''}">${r.lv >= JOB_MAX ? '✦ 已取得二轉資格——二轉職業籌備中，屆時可直接繼承這棵技能樹的培養成果' : `JOB Lv ${JOB_MAX} 可取得二轉資格；二轉會繼承${C.name}的技能與配點`}</div>`
     // 出征配置
@@ -3577,9 +3598,9 @@ function gearAct(key) {
     else if (I.use === 'jobxp') {
         if (!jobOn()) return gearToast('職業技能樹尚未開放，先留著吧。', true)
         const r = jobRec(cls); if (r.lv >= JOB_MAX) return gearToast(`${CLASSES[cls].name}的 JOB 等級已滿。換個職業再用吧。`, true)
-        const l0 = r.lv; jobAddXp(cls, I.v); if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
+        const l0 = r.lv, bx = Math.round(I.v * JOB_XP.rate); jobAddXp(cls, bx); if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
         tone(659, 0.12, 'triangle', 0.08); tone(988, 0.2, 'triangle', 0.07, 0, 0.1); jobHud()
-        gearToast(`讀完【${I.name}】：${CLASSES[cls].name} JOB 經驗 +${I.v}` + (jobRec(cls).lv > l0 ? `，升到 Lv ${jobRec(cls).lv}！` : '。'))
+        gearToast(`讀完【${I.name}】：${CLASSES[cls].name} JOB 經驗 +${bx}` + (jobRec(cls).lv > l0 ? `，升到 Lv ${jobRec(cls).lv}！` : '。'))
     }
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
@@ -3812,12 +3833,16 @@ function statsHtml() {
     return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
         + (G.enh && !G.gearOn && !G.ghost && (G.stGot || G.stones || G.stLost) ? `<div><span>強化石</span><b>+${(G.stGot | 0) + (G.stones | 0)}${G.stLost ? `（背包已滿，${G.stLost} 顆沒帶回來）` : ''}</b></div>` : '') + jobRows()
 }
-// JOB 經驗結算：存活時間（前 10 分鐘每分鐘 30、之後的無盡模式每分鐘 15，最多算到 20 分鐘）＋擊殺 ×0.08（上限 3000 隻）＋擊敗第一隻王 80＋通關 250，再乘難度倍率。
-// 同一場可能結算多次（通關後續玩無盡模式再倒下），所以只補發和上次的差額。
+// JOB 經驗結算（設定在 JOB_XP）：擊殺經驗（一般怪最多算 cap 隻，乘難度倍率）＋成功通關的獎勵，再乘全域倍率。
+// 倒下或撤退時已經打倒的怪照算，只是沒有通關獎勵。同一場可能結算多次（通關後續玩再倒下），所以只補發和上次的差額。
+const jobKillXp = () => {
+    const c = G.jkc, K = JOB_XP.kill, d = clamp(G.dfi | 0, 0, JOB_XP.df.length - 1)
+    return (Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d]
+}
 function jobGain() {
-    if (!jobOn() || !G || G.ghost || !G.jn) return
-    const t = Math.min(G.t, 1200)
-    const tot = Math.floor((Math.min(t, 600) * 0.5 + Math.max(0, t - 600) * 0.25 + Math.min(G.kills, 3000) * 0.08 + (G.mk[0] ? 80 : 0) + (G.won ? 250 : 0)) * (JOB_DF[G.dfi] || 1))
+    if (!jobOn() || !G || G.ghost || !G.jn || !G.jkc) return
+    const d = clamp(G.dfi | 0, 0, JOB_XP.clear.length - 1)
+    const tot = Math.floor((jobKillXp() + (G.won ? JOB_XP.clear[d] : 0)) * JOB_XP.rate)
     const v = tot - (G.jobXp || 0); if (v <= 0) return
     G.jobXp = tot; jobAddXp(G.cls, v); persist()
 }
