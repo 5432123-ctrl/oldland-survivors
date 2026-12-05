@@ -76,12 +76,17 @@ const SELL = [0, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 3,
-    // 裝備掉落：每打倒一隻精英、王或終局王，各擲一次。pq[難度] = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的就是沒掉裝備。
+    v: 4,
+    // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
+    // 重新開放金裝：把 qmax 改成 5、在 pe／pq 的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
+    qmax: 4,
+    // 裝備掉落：每打倒一隻精英、王或終局王，各擲一次。表[難度] = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的就是沒掉裝備。
     // 一次最多掉一件；抽中品質後，從這個來源的掉落池抽同品質的裝備（池裡沒有就從整個副本同品質的裝備平均抽）。一般怪物不掉裝備。
-    //   普通：綠 8%、藍 3%（89% 沒掉）　困難：綠 5%、藍 4%、紫 1%（90% 沒掉）　地獄：藍 5%、紫 2%、紅 0.5%、金 0.01%（92.49% 沒掉）
-    // 討伐寶箱（轉盤）必定有獎勵：裝備格的機率合計也照這張表，其餘是強化石、金幣袋、勇者手記。
-    pq: [[0, 8, 3, 0, 0, 0], [0, 5, 4, 1, 0, 0], [0, 0, 5, 2, 0.5, 0.01]],
+    // pe：精英　普通 綠 2.4%、藍 0.9%（96.7% 沒掉）　困難 綠 1.5%、藍 1.2%、紫 0.3%（97%）　地獄 藍 1.5%、紫 0.6%、紅 0.15%（97.75%）
+    pe: [[0, 2.4, 0.9, 0, 0, 0], [0, 1.5, 1.2, 0.3, 0, 0], [0, 0, 1.5, 0.6, 0.15, 0]],
+    // pq：王、終局王、討伐寶箱　普通 綠 8%、藍 3%（89%）　困難 綠 5%、藍 4%、紫 1%（90%）　地獄 藍 5%、紫 2%、紅 0.5%（92.5%）
+    // 討伐寶箱（轉盤）必定有獎勵：裝備格的機率合計照 pq，其餘是強化石、金幣袋、勇者手記。
+    pq: [[0, 8, 3, 0, 0, 0], [0, 5, 4, 1, 0, 0], [0, 0, 5, 2, 0.5, 0]],
     items: {}, // 下面自動填：k → { q, w 是否武器, sell 賣價 }；以及有金幣價值／可購買／免費的道具
     dg: {
         goblin: {
@@ -138,13 +143,17 @@ const CFG = {
 }
 for (const k in GEAR) { const I = GEAR[k]; CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: SELL[I.q] } }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
-// 展開轉盤：裝備格的權重 = 該品質的機率 ÷ 同品質格數；道具格平分剩下的機率；道具格平均穿插在裝備格之間。存成 [[道具, 數量, 機率%], …]
+// 展開轉盤（固定 WHEEL_N 格）：還沒開放的品質（> qmax）的裝備格拿掉；裝備格的權重 = 該品質的機率 ÷ 同品質格數；
+// 道具格平分剩下的機率（格子不夠就把道具輪流重複補滿，重複的格子平分該道具的權重）；道具格平均穿插在裝備格之間。存成 [[道具, 數量, 機率%], …]
+const WHEEL_N = 20
 for (const id in CFG.dg) {
     const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre))
     D.wheel = D.wheel.map((w, diff) => {
-        const pq = CFG.pq[diff], nq = [0, 0, 0, 0, 0, 0]; for (const k of w.gear) nq[GEAR[k].q]++
-        const gear = w.gear.map((k) => [k, 1, pq[GEAR[k].q] / nq[GEAR[k].q]]), left = 100 - gear.reduce((a, c) => a + c[2], 0), mt = w.misc.reduce((a, c) => a + c[2], 0)
-        const misc = w.misc.map(([k, n, x]) => [k, n, +(left * x / mt).toFixed(4)]), out = [], step = (gear.length + misc.length) / misc.length
+        const pq = CFG.pq[diff], nq = [0, 0, 0, 0, 0, 0], gk = w.gear.filter((k) => GEAR[k].q <= CFG.qmax); for (const k of gk) nq[GEAR[k].q]++
+        const gear = gk.map((k) => [k, 1, pq[GEAR[k].q] / nq[GEAR[k].q]]), left = 100 - gear.reduce((a, c) => a + c[2], 0), mt = w.misc.reduce((a, c) => a + c[2], 0)
+        const nm = Math.max(w.misc.length, WHEEL_N - gear.length), cp = w.misc.map((_, j) => Math.floor(nm / w.misc.length) + (j < nm % w.misc.length ? 1 : 0))
+        const misc = [], out = []; for (let j = 0; misc.length < nm; j++) { const [k, n, x] = w.misc[j % w.misc.length]; misc.push([k, n, +(left * x / mt / cp[j % w.misc.length]).toFixed(4)]) }
+        const step = (gear.length + misc.length) / misc.length
         for (let i = 0, g = 0, m = 0; i < gear.length + misc.length; i++) out.push(m < misc.length && i >= Math.round(m * step) ? misc[m++] : gear[g++])
         return out.map((c) => [c[0], c[1], +(+c[2]).toFixed(5)])
     })
@@ -158,9 +167,12 @@ function pickW(list, wOf, rnd) { let tot = 0; for (const e of list) tot += wOf(e
 const qOf = (k) => (CFG.items[k] && CFG.items[k].q) || 0
 // 同品質的候選：掉落池裡同品質的，池裡沒有就整個副本同品質的（權重 1）
 const candOf = (D, pool, q) => { const c = pool.filter((e) => qOf(e[0]) === q); return c.length ? c : D.all.filter((k) => qOf(k) === q).map((k) => [k, 1]) }
+// 這個來源・難度的機率表：精英用 pe，王・終局王・轉盤用 pq；還沒開放的品質一律 0（機率不轉給其他品質，直接算沒掉）
+const boss = (src) => src === 'king' || src === 'lord' || src === 'wheel'
+const tblOf = (src, diff) => at(boss(src) ? CFG.pq : CFG.pe, diff).map((p, q) => (q > CFG.qmax ? 0 : p))
 // 擲一次：回傳掉到的裝備 key，沒掉回傳 null
-function rollGear(D, pool, diff, rnd) {
-    const pq = at(CFG.pq, diff); let r = rnd() * 100, q = 0
+function rollGear(D, pool, diff, rnd, src) {
+    const pq = tblOf(src, diff); let r = rnd() * 100, q = 0
     for (let i = 1; i < pq.length; i++) { if (r < pq[i]) { q = i; break } r -= pq[i] }
     if (!q) return null
     const cand = candOf(D, pool, q); return cand.length ? pickW(cand, (e) => e[1], rnd)[0] : null
@@ -169,7 +181,7 @@ function rollGear(D, pool, diff, rnd) {
 function rollDrop(dg, diff, src, rnd = Math.random) {
     const D = dgCfg(dg), out = { items: [], stones: 0 }; if (!D) return out
     const pool = src === 'king' || src === 'lord' ? D[src] : D.mobs[src]; if (!pool) return out
-    const k = rollGear(D, pool, diff, rnd); if (k) out.items.push(k)
+    const k = rollGear(D, pool, diff, rnd, src); if (k) out.items.push(k)
     if (src === 'king' || src === 'lord') out.stones = at(D.sb, diff)
     else if (rnd() < at(D.se, diff)) out.stones = 1
     return out
@@ -180,14 +192,14 @@ function rollWheel(dg, diff, rnd = Math.random) { return pickW(wheelOf(dg, diff)
 function wheelOdds(dg, diff) { const ws = wheelOf(dg, diff).map((c) => c[2]), tot = ws.reduce((a, b) => a + b, 0); return ws.map((x) => x / tot) }
 // 某件裝備在這個副本・難度的掉落機率（顯示用）：[[來源, 機率], …]；src 'elite:<怪物>'／'king'／'lord'／'wheel'
 function gearOdds(dg, diff, k) {
-    const D = dgCfg(dg), out = [], q = qOf(k), pq = at(CFG.pq, diff)
-    const p1 = (pool) => { if (!pq[q]) return 0; const cand = candOf(D, pool, q), e = cand.find((c) => c[0] === k); return e ? (pq[q] / 100) * (e[1] / cand.reduce((a, c) => a + c[1], 0)) : 0 }
-    for (const m in D.mobs) { const p = p1(D.mobs[m]); if (p > 0) out.push(['elite:' + m, p]) }
-    for (const b of ['king', 'lord']) { const p = p1(D[b]); if (p > 0) out.push([b, p]) }
+    const D = dgCfg(dg), out = [], q = qOf(k)
+    const p1 = (pool, src) => { const pq = tblOf(src, diff); if (!pq[q]) return 0; const cand = candOf(D, pool, q), e = cand.find((c) => c[0] === k); return e ? (pq[q] / 100) * (e[1] / cand.reduce((a, c) => a + c[1], 0)) : 0 }
+    for (const m in D.mobs) { const p = p1(D.mobs[m], m); if (p > 0) out.push(['elite:' + m, p]) }
+    for (const b of ['king', 'lord']) { const p = p1(D[b], b); if (p > 0) out.push([b, p]) }
     const odds = wheelOdds(dg, diff); let w = 0; wheelOf(dg, diff).forEach((c, i) => { if (c[0] === k) w += odds[i] }); if (w > 0) out.push(['wheel', w])
     return out
 }
 // 這個難度掉得出來的品質（顯示用）：[最低, 最高]
-function qRange(diff) { const pq = at(CFG.pq, diff), a = pq.map((p, i) => (p > 0 ? i : -1)).filter((i) => i > 0); return [a[0], a[a.length - 1]] }
-root.OL_LOOT = { GEAR, MISC, CFG, SELL, rollDrop, rollWheel, wheelOdds, wheelOf, gearOdds, qRange, nDiff, at }
+function qRange(diff) { const e = tblOf('elite', diff), b = tblOf('king', diff), a = b.map((p, i) => (p > 0 || e[i] > 0 ? i : -1)).filter((i) => i > 0); return [a[0], a[a.length - 1]] }
+root.OL_LOOT = { GEAR, MISC, CFG, SELL, WHEEL_N, rollDrop, rollWheel, wheelOdds, wheelOf, gearOdds, qRange, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)

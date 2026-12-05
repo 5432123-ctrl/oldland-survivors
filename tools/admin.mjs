@@ -10,6 +10,7 @@
 //   ban <信箱> <on|off>            停權／解除
 //   save-get <信箱> [檔案]         讀出存檔（不給檔案就印出來）
 //   save-put <信箱> <檔案>         覆蓋存檔（先自動備份）
+//   q-check                        （唯讀）找出存檔裡還沒開放品質的裝備（目前是金裝）
 //   backups <信箱>                 列出備份
 //   restore <信箱> <備份編號>      還原備份（目前的存檔會先再備份一次）
 // 所有寫入都會記到 audit_log（actor 為空 = 由這個工具執行）。
@@ -74,6 +75,14 @@ const CMD = {
         await db('POST', 'saves?on_conflict=user_id', { user_id: u.id, data, rev: (old ? old.rev : 0) + 1, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates')
         await log('save_put', u.id, { rev: (old ? old.rev : 0) + 1 }); console.log('OK 已覆蓋存檔（對方線上的話，下一次存檔會自動同步成這一份）')
     },
+    // 唯讀：找出存檔裡目前還沒開放品質的裝備（src/loot.js 的 CFG.qmax 以上，例如金裝），列出在哪個帳號、哪一格
+    async 'q-check'() {
+        globalThis.window = globalThis; await import('../src/loot.js'); const L = globalThis.OL_LOOT, qmax = L.CFG.qmax
+        const users = await allUsers(), saves = await db('GET', 'saves?select=user_id,data'), rows = []
+        const walk = (v, p, uid) => { if (!v || typeof v !== 'object') return; if (typeof v.k === 'string' && L.GEAR[v.k] && L.GEAR[v.k].q > qmax) rows.push({ email: (users.find((u) => u.id === uid) || {}).email, name: '', where: p, item: L.GEAR[v.k].name, k: v.k }); for (const [k, x] of Object.entries(v)) if (k !== 'k') walk(x, p ? p + '.' + k : k, uid) }
+        for (const s of saves) { const n = rows.length; walk(s.data, '', s.user_id); for (let i = n; i < rows.length; i++) rows[i].name = s.data && s.data.name }
+        console.log(`開放到品質 ${qmax}；檢查 ${saves.length} 份存檔，找到 ${rows.length} 件超出的裝備`); if (rows.length) console.table(rows)
+    },
     async backups() { const u = await byEmail(a); console.table(await db('GET', `save_backups?user_id=eq.${u.id}&select=id,rev,reason,created_at,gold:data->>gold,name:data->>name&order=created_at.desc`)) },
     async restore() {
         const u = await byEmail(a), [bk] = await db('GET', `save_backups?id=eq.${Number(b)}&user_id=eq.${u.id}`); if (!bk) throw new Error('找不到這份備份')
@@ -82,5 +91,5 @@ const CMD = {
         await log('restore', u.id, { backup: bk.id }); console.log('OK 已還原備份', bk.id)
     }
 }
-if (!CMD[cmd]) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(4, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0) }
+if (!CMD[cmd]) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(4, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0) }
 CMD[cmd]().catch((e) => { console.error(e.message); process.exit(1) })

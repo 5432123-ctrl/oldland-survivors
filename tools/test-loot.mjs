@@ -105,13 +105,15 @@ ok(r.ok && r.sum.boxed > 0 && r.data.box.length === r.sum.boxed, `背包滿了 �
 // ── 存檔檢查（嚴格模式：測試玩家） ──
 s = (await getSave(A)).data
 const gold0 = s.gold, gk = Object.keys(L.GEAR).find((k) => L.GEAR[k].q === 5)
-let t = JSON.parse(JSON.stringify(s)); t.bag[0] = { u: 99999, k: gk }
+// 新道具一律放空格（背包滿了就放暫存箱）：蓋掉原本的道具的話，總值可能剛好抵銷或多扣
+const put = (d, o) => { const i = d.bag.indexOf(null); if (i >= 0) d.bag[i] = o; else d.box.push(o) }
+let t = JSON.parse(JSON.stringify(s)); put(t, { u: 99999, k: gk })
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && count(r.data, gk) === count(s, gk), '憑空多一件金裝 → 被拿掉', r.fixed); rev = r.rev
 t = JSON.parse(JSON.stringify(s)); t.gold += 100000
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && r.data.gold === gold0, '憑空多金幣 → 被扣回', [r.fixed, r.data && r.data.gold, gold0]); rev = r.rev
 t = JSON.parse(JSON.stringify(s)); t.box.push({ u: 88888, k: 'stone', n: 50 })
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && count(r.data, 'stone') === count(s, 'stone'), '憑空多強化石 → 被拿掉', r.fixed); rev = r.rev
-t = JSON.parse(JSON.stringify(s)); t.bag[1] = { u: 77777, k: 'purse2', n: 50 }
+t = JSON.parse(JSON.stringify(s)); put(t, { u: 77777, k: 'purse2', n: 50 })
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed, '憑空多大金幣袋 → 從金幣扣回或退回', r.fixed); rev = r.rev
 s = (await getSave(A)).data
 // 合法操作：賣掉暫存箱裡的一件裝備
@@ -123,7 +125,7 @@ if (bj >= 0) { const o = t.box.splice(bj, 1)[0]; t.eq[L.GEAR[o.k].slot] = o }
 if (t.gold >= 300) { t.gold -= 300; t.bag[2] = { u: 5555, k: 'rename', n: 1 } }
 t.gift = { novice: 1 }; t.bag[3] = { u: 5556, k: 'nb_box' }
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '穿裝備／買更名卷軸／領補給箱 → 通過', r); rev = r.rev; s = t
-t = JSON.parse(JSON.stringify(s)); t.bag[4] = { u: 5557, k: 'nb_box' }
+t = JSON.parse(JSON.stringify(s)); put(t, { u: 5557, k: 'nb_box' })
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed, '補給箱領第二次 → 擋下', r.fixed); rev = r.rev
 // 強化等級仍由 enhance_item 管
 s = (await getSave(A)).data
@@ -144,8 +146,10 @@ await db.query(`update public.game_config set v = '"all"' where k = 'loot_strict
 t.gold += 999
 r = await call(B, 'save_put', { p_data: t, p_rev: 2 }); ok(r.ok && r.fixed, '切成 "all" 之後一般玩家也受檢查', r)
 
-// ── 大量擲骰：每個副本・難度都不會出錯，品質不超出該難度的範圍（普通 綠～藍、困難 綠～紫、地獄 藍～金；轉盤也一樣） ──
-const QR = [[1, 2], [1, 3], [2, 5]]
+// ── 大量擲骰：每個副本・難度都不會出錯，品質不超出該難度的範圍（普通 綠～藍、困難 綠～紫、地獄 藍～紅；金裝暫時封鎖；轉盤也一樣） ──
+const QR = [[1, 2], [1, 3], [2, 4]]
+ok(C.qmax === 4, '目前開放到紅裝（qmax = 4）')
+for (const dg of Object.keys(C.dg)) for (let diff = 0; diff < 3; diff++) ok(L.wheelOf(dg, diff).length === L.WHEEL_N && !L.wheelOf(dg, diff).some((c) => L.GEAR[c[0]] && L.GEAR[c[0]].q > C.qmax), `${dg} 難度 ${diff} 討伐寶箱 ${L.WHEEL_N} 格、沒有金裝`)
 for (const dg of Object.keys(C.dg)) {
     const D = C.dg[dg], dist = []
     ok(L.nDiff(dg) === 3, `${dg} 有三個難度`)
@@ -160,9 +164,11 @@ for (const dg of Object.keys(C.dg)) {
         }
         if (bad) ok(false, `${dg} 難度 ${diff} 擲骰出錯`, bad)
         ok(!out.length, `${dg} 難度 ${diff} 掉落品質都在範圍內（王 ${q.slice(1).join('/')}、菁英 ${qe.slice(1).join('/')}）`, out)
-        // 實際掉落率：每次擊敗的掉落機率合計應接近該難度的表（普通 11%、困難 10%、地獄 7.51%）
-        const kills = 14 * (3 * Object.keys(D.mobs).length + 3), got = q.concat(qe).reduce((a, b) => a + b, 0), want = L.at(C.pq, diff).reduce((a, b) => a + b, 0) / 100
-        ok(Math.abs(got / kills - want) < 0.08, `${dg} 難度 ${diff} 每次擊敗掉裝機率 ${(got / kills * 100).toFixed(1)}%（表上 ${(want * 100).toFixed(2)}%）`)
+        // 實際掉落率：精英照 pe（普通 3.3%、困難 3%、地獄 2.25%），王・終局王照 pq（普通 11%、困難 10%、地獄 7.5%）
+        const ek = 14 * 3 * Object.keys(D.mobs).length, bk = 14 * 3, sum = (a) => a.reduce((x, y) => x + y, 0)
+        const we = sum(L.tblOf('elite', diff)) / 100, wb = sum(L.tblOf('king', diff)) / 100
+        ok(Math.abs(sum(qe) / ek - we) < 0.05, `${dg} 難度 ${diff} 精英每次掉裝 ${(sum(qe) / ek * 100).toFixed(1)}%（表上 ${(we * 100).toFixed(2)}%）`)
+        ok(Math.abs(sum(q) / bk - wb) < 0.2, `${dg} 難度 ${diff} 王每次掉裝 ${(sum(q) / bk * 100).toFixed(1)}%（表上 ${(wb * 100).toFixed(2)}%）`)
         dist.push(q.slice(1).join('/'))
     }
 }
@@ -189,5 +195,33 @@ s = (await getSave(B)).data; await db.query(`update public.saves set data = $2 w
 t = JSON.parse(JSON.stringify(s)); t.gold += 80
 r = await call(B, 'save_put', { p_data: t, p_rev: (await getSave(B)).rev }); const gP = (await getSave(B)).data.gold
 ok(r.ok && !r.fixed && gP === s.gold + 80, '用戶端把 4 瓶藥水換成 ◉ 80 → 通過，不被扣回', [r, gP])
+// ── 精確的機率：伺服器的 _gear_pick 直接擲 40000 次，每個品質都要接近表（精英 pe、王 pq；樣本小的實戰擲骰只做粗略檢查） ──
+for (const [nm, tb] of [['精英', 'elite'], ['王', 'king']]) for (let diff = 0; diff < 3; diff++) {
+    const pq = L.tblOf(tb, diff), N = 40000
+    const rows = (await db.query(`select k, count(*)::int c from (select public._gear_pick($1::jsonb, $2::jsonb, $3::jsonb, $4::jsonb) k from generate_series(1, ${N})) z group by k`, [JSON.stringify(C.dg.crypt.king), JSON.stringify(C.dg.crypt.all), JSON.stringify(pq.slice(0, C.qmax + 1)), JSON.stringify(C.items)])).rows
+    const got = [0, 0, 0, 0, 0, 0]; for (const x of rows) if (x.k) got[C.items[x.k].q] += x.c
+    const bad = pq.map((p, q) => Math.abs(got[q] / N * 100 - p) > Math.max(0.12, p * 0.12) ? q : -1).filter((q) => q >= 0)
+    ok(!bad.length && !got[5], `${nm} 難度 ${diff} 各品質 ${got.slice(1).map((x) => +(x / N * 100).toFixed(2)).join('/')}%（表上 ${pq.slice(1).join('/')}%）`, bad)
+}
+// ── 金裝封鎖：就算表上給金裝機率，qmax = 4 時伺服器也擲不出金裝（機率不轉給其他品質）；改成 qmax = 5 就重新開放 ──
+const cfg0 = (await db.query(`select v from public.game_config where k = 'loot'`)).rows[0].v
+const setCfg = (o) => db.query(`update public.game_config set v = $1 where k = 'loot'`, [JSON.stringify(o)])
+const tGold = (qm) => ({ ...cfg0, qmax: qm, pq: cfg0.pq.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row), pe: cfg0.pe.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row) })
+const hellDrops = async () => { const id = (await call(B, 'run_start', { p_dungeon: 'crypt', p_diff: 2, p_cls: 'knight' })).run; await age(id, 900); const out = []; for (const src of ['skel', 'ghoul', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); out.push(...(x.items || [])) } return out }
+await setCfg(tGold(4)); let hd = await hellDrops(); ok(hd.length === 0, '金裝機率 100% 但 qmax = 4 → 一件都不掉（不轉給其他品質）', hd)
+await setCfg(tGold(5)); hd = await hellDrops(); ok(hd.length === 4 && hd.every((k) => L.GEAR[k].q === 5), '改成 qmax = 5 → 金裝重新開放', hd)
+await setCfg(cfg0)
+// ── 存檔裡的金裝：_qlock 換成賣價（金裝 800），從背包、裝備欄、暫存箱拿掉；可重複執行、會先備份 ──
+s = (await getSave(B)).data
+const g5 = Object.keys(L.GEAR).filter((k) => L.GEAR[k].q === 5), g4 = Object.keys(L.GEAR).find((k) => L.GEAR[k].q === 4)
+await db.query(`update public.saves set data = $2 where user_id = $1`, [B, { ...s, gold: 1000, bag: s.bag.map((o, i) => i === 13 ? { u: 6001, k: g5[0], e: 3 } : i === 14 ? { u: 6002, k: g4 } : o), eq: { ...s.eq, [L.GEAR[g5[1]].slot]: { u: 6003, k: g5[1] } }, box: [{ u: 6004, k: g5[2] }, { u: 6005, k: 'stone', n: 1 }] }])
+const revQ = (await getSave(B)).rev, bk0 = (await db.query(`select count(*)::int c from public.save_backups where user_id = $1 and reason = 'qlock'`, [B])).rows[0].c
+let nq = (await db.query(`select public._qlock() n`)).rows[0].n; const mQ = await getSave(B)
+ok(nq === 1 && g5.every((k) => count(mQ.data, k) === 0) && count(mQ.data, g4) === 1 && count(mQ.data, 'stone') >= 1 && mQ.data.gold === 1000 + 3 * C.items[g5[0]].sell && mQ.data.bag.length === C.bag && mQ.rev === revQ + 1, `存檔裡的 3 件金裝換成 ◉ ${3 * C.items[g5[0]].sell}，紅裝與其他道具保留`, [nq, mQ.data.gold])
+nq = (await db.query(`select public._qlock() n`)).rows[0].n; ok(nq === 0 && (await getSave(B)).rev === revQ + 1, '_qlock 可重複執行')
+ok((await db.query(`select count(*)::int c from public.save_backups where user_id = $1 and reason = 'qlock'`, [B])).rows[0].c === bk0 + 1, '金裝清除前有備份')
+denied = false
+try { await db.transaction(async (tx) => { await tx.exec('set local role authenticated'); await tx.query(`select public._qlock()`) }) } catch (e) { denied = /permission denied/.test(e.message) }
+ok(denied, '登入的使用者不能呼叫 _qlock')
 console.log(`\n${n - fails}／${n} 通過`)
 process.exit(fails ? 1 : 0)

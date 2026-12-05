@@ -295,9 +295,14 @@ function myHat() { const o = save.eq.head, I = o && ITEMS[o.k], cls = clsOf(save
 const POTION_GOLD = 20
 const potN = (a) => (Array.isArray(a) ? a : []).reduce((n, o) => n + (o && typeof o === 'object' && o.k === 'potion' ? Math.max(1, o.n | 0) : 0), 0)
 // 存檔整理：背包固定 BAG_N 格（null = 空格），裝備欄位齊全；不認得的道具（例如回到舊版本）直接丟掉
-const okInst = (o) => (o && typeof o === 'object' && ITEMS[o.k] ? o : null)
+const okInst = (o) => (o && typeof o === 'object' && ITEMS[o.k] && !qLocked(o.k) ? o : null)
+// 還沒開放的品質（LOOT.CFG.qmax 以上，目前是金裝）：存檔裡有的話換成賣給商人的價格（和伺服器的 _qlock 一樣）
+const qLocked = (k) => !!(LCFG.items[k] && ITEMS[k] && ITEMS[k].slot && LCFG.items[k].q > LCFG.qmax)
+const qlN = () => [...(Array.isArray(save.bag) ? save.bag : []), ...Object.values(save.eq && typeof save.eq === 'object' ? save.eq : {}), ...(Array.isArray(save.box) ? save.box : [])]
+    .reduce((g, o) => g + (o && typeof o === 'object' && qLocked(o.k) ? LCFG.items[o.k].sell || 0 : 0), 0)
 function fixGear() {
     const pn = potN(save.bag) + potN(save.box); if (pn) save.gold = (save.gold || 0) + pn * POTION_GOLD
+    const qg = qlN(); if (qg) save.gold = (save.gold || 0) + qg
     const b = Array.isArray(save.bag) ? save.bag.map(okInst) : []; while (b.length < BAG_N) b.push(null)
     save.bag = b.slice(0, BAG_N)
     const e = save.eq && typeof save.eq === 'object' ? save.eq : {}; save.eq = {}

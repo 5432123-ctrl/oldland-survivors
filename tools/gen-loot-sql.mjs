@@ -13,6 +13,8 @@ insert into public.game_config (k, v) values ('loot', ${q(JSON.stringify(L.CFG))
 insert into public.enh_items (k, kind) values
     ${gear.join(',\n    ')}
     on conflict (k) do update set kind = excluded.kind;
+-- 存檔裡還沒開放品質的裝備（qmax 以上，目前是金裝）換成金幣（見 schema.sql 的 _qlock）
+select public._qlock() as qlock_saves;
 `
 fs.writeFileSync(new URL('../supabase/loot.sql', import.meta.url), sql)
 console.log('supabase/loot.sql：' + Object.keys(L.GEAR).length + ' 件裝備，' + Object.keys(L.CFG.dg).length + ' 個副本，' + sql.length + ' bytes')

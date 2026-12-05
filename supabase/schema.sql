@@ -777,8 +777,12 @@ begin
         if pool is null then return jsonb_build_object('ok', false, 'reason', 'src'); end if;
         if el < 60 or r.elites >= 4 + el * public._at(dg -> 'er', r.diff) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
     end if;
-    -- 這個難度的掉落機率表（超過長度取最後一列）。精英、王、終局王各擲一次，不保證掉裝備
-    pq := c -> 'pq' -> least(r.diff, jsonb_array_length(c -> 'pq') - 1);
+    -- 這個難度的掉落機率表（超過長度取最後一列）：精英用 pe，王・終局王用 pq。各擲一次，不保證掉裝備
+    pq := coalesce(case when b is null then c -> 'pe' end, c -> 'pq');
+    pq := pq -> least(r.diff, jsonb_array_length(pq) - 1);
+    -- 還沒開放的品質（> qmax，例如金裝）直接截掉：機率不轉給其他品質，算沒掉
+    select jsonb_agg(t.x order by t.i) into pq from jsonb_array_elements(pq) with ordinality t(x, i)
+        where t.i <= coalesce((c ->> 'qmax')::integer, 5) + 1;
     if b is not null then pool := b; end if;
     k := public._gear_pick(pool, dg -> 'all', pq, its);
     if k is not null then res := res || to_jsonb(k); end if;
@@ -1034,6 +1038,38 @@ begin
     return jsonb_build_object('d', d, 'fixed', fixed);
 end $$;
 
+-- 還沒開放的品質（game_config.loot 的 qmax 以上，目前是金裝）不能留在存檔裡：每件換成賣給商人的價格（金裝 800 金幣），從背包、裝備欄、暫存箱拿掉。
+-- loot.sql 每次執行完都會呼叫一次；可重複執行，動到的存檔會先備份（reason 'qlock'）。重新開放金裝（qmax = 5）之後就不會再動到任何存檔。回傳處理了幾份存檔。
+create or replace function public._qlock() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+    c   jsonb := public._cfg();
+    qm  integer := coalesce((c ->> 'qmax')::integer, 5);
+    n   integer := 0;
+    s   record;
+begin
+    if c is null then return 0; end if;
+    for s in select sv.user_id, sv.data from public.saves sv
+        where exists (select 1 from public._inv(sv.data) t(x) where coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm) for update loop
+        perform public._backup_save(s.user_id, 'qlock');
+        update public.saves sv set rev = sv.rev + 1, updated_at = now(), data = sv.data || jsonb_build_object(
+            'gold', (case when jsonb_typeof(sv.data -> 'gold') = 'number' then (sv.data ->> 'gold')::numeric else 0 end) + (
+                select coalesce(sum(coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'sell')::numeric, 0)), 0) from public._inv(sv.data) t(x)
+                where coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm),
+            'bag', (select coalesce(jsonb_agg(case when jsonb_typeof(t.x) = 'object' and coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm then 'null'::jsonb else t.x end order by t.i), '[]'::jsonb)
+                    from jsonb_array_elements(case when jsonb_typeof(sv.data -> 'bag') = 'array' then sv.data -> 'bag' else '[]'::jsonb end) with ordinality t(x, i)),
+            'eq', (select coalesce(jsonb_object_agg(t.kk, case when jsonb_typeof(t.x) = 'object' and coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm then 'null'::jsonb else t.x end), '{}'::jsonb)
+                    from jsonb_each(case when jsonb_typeof(sv.data -> 'eq') = 'object' then sv.data -> 'eq' else '{}'::jsonb end) t(kk, x)),
+            'box', (select coalesce(jsonb_agg(t.x order by t.i), '[]'::jsonb)
+                    from jsonb_array_elements(case when jsonb_typeof(sv.data -> 'box') = 'array' then sv.data -> 'box' else '[]'::jsonb end) with ordinality t(x, i)
+                    where not (jsonb_typeof(t.x) = 'object' and coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm)))
+            where sv.user_id = s.user_id;
+        n := n + 1;
+    end loop;
+    return n;
+end $$;
+
+revoke execute on function public._qlock() from public, anon, authenticated;
 revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb), public._bag_add(jsonb, text, integer, jsonb),
     public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._meta_refund(jsonb),
     public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
