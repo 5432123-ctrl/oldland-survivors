@@ -1615,7 +1615,7 @@ const NPCS = [
     { id: 'hunt', img: 'npcHunt', name: '巴洛克', title: '副本討伐官', x: 1108, y: 706, hi: '有新的討伐委託。敢接嗎，勇者？', act: '⚔ 巴洛克：副本出征', fn: () => openExpedition() },
     { id: 'smith', img: 'npcSmith', name: '葛倫', title: '強化鐵匠', x: 1632, y: 308, hi: '帶金幣來，我替王國的軍備再淬一次火！', act: '⚒ 葛倫：王國強化', fn: () => { renderShop(); refreshMenu(); show('#shop', true) } },
     { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
-    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～今天只有更名卷軸喔！', act: '✉ 莉娜：道具商店', fn: () => openStore() }
+    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0 }))
 const POI = [
     { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 出征之門', act: '⚔ 出征之門：選擇副本', fn: () => openExpedition() },
@@ -1813,9 +1813,10 @@ function openNews() {
 function openStore() {
     openInfo('道具商店', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        add(body, 'p', 'quote', '莉娜：「歡迎光臨～商隊還被哥布林堵在邊境，現在只有王國書記官寄放的更名卷軸。其他的貨等路通了再來看看吧！」')
+        const sell = newLogin() // 更名卷軸屬於帳號系統：公開前只有新登入大廳（測試）的瀏覽器看得到
+        add(body, 'p', 'quote', sell ? '莉娜：「歡迎光臨～商隊還被哥布林堵在邊境，現在只有王國書記官寄放的更名卷軸。其他的貨等路通了再來看看吧！」' : '莉娜：「歡迎光臨～啊，抱歉抱歉！商隊被哥布林堵在邊境，貨還沒到呢。等路通了再來光顧我吧！」')
         for (const k in ITEMS) { // 有標價的道具
-            const I = ITEMS[k]; if (!I.price) continue
+            const I = ITEMS[k]; if (!I.price || !sell) continue
             const row = add(body, 'div', 'sitem'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I.icon)
             const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `${I.desc.split('。')[0]}。持有 ${bagCount(k)}`)
             const b = add(row, 'button', 'btn', '◉ ' + I.price); b.disabled = save.gold < I.price
