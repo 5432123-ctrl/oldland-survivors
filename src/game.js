@@ -25,8 +25,25 @@ window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'oldland-survivors-v1'
-const save = Object.assign({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, uid: 0, gift: {}, bagNew: false, hatShow: true }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'))
-const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save))
+// 訪客的存檔放在 SAVE_KEY；登入帳號後 save 換成帳號的存檔（本機快取在 ACCT_KEY(uid)，正本在雲端，見檔案後段的 account 區段）。
+// save 這個物件本身不會換，切換時是把內容整個換掉，所以其他程式碼照舊直接讀寫 save、改完呼叫 persist()。
+const saveDef = () => ({ gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, uid: 0, gift: {}, bagNew: false, hatShow: true })
+const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
+const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
+const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
+// 測試模式是「這台瀏覽器」的設定，不跟著存檔走（舊版記在訪客存檔的 tester 欄位，這裡搬出來）
+const TESTER_KEY = 'oldland-survivors-tester'
+{ const g = readJSON(SAVE_KEY); if (g && g.tester) { localStorage.setItem(TESTER_KEY, '1'); delete g.tester; localStorage.setItem(SAVE_KEY, JSON.stringify(g)) } }
+let devTester = localStorage.getItem(TESTER_KEY) === '1'
+let saveKey = SAVE_KEY
+// 已登入而且這台裝置有帳號的快取：一開頁就直接用帳號存檔，不要先閃一下訪客的資料
+{ const u = OLA && OLA.user; if (u && readJSON(ACCT_KEY(u.id))) saveKey = ACCT_KEY(u.id) }
+const save = Object.assign(saveDef(), readJSON(saveKey) || {})
+let cloudTouch = null
+// 帳號狀態。user：登入的帳號　role：player / tester / gm（伺服器給的）　rev：手上的雲端存檔版本　dirty：有還沒上傳的變更　ready：已和伺服器對過
+const ACCT = { user: null, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
+{ const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m.rev | 0, dirty: !!m.dirty, role: m.role || 'player' }) } else if (u) ACCT.user = u }
+const persist = () => { localStorage.setItem(saveKey, JSON.stringify(save)); if (cloudTouch) cloudTouch() }
 
 // ───────────────────────── assets ─────────────────────────
 const IMG = {}
@@ -415,14 +432,17 @@ const DUNGEONS = [
 // 原始碼裡只放測試碼的 SHA-256，看原始碼也得不到測試碼。使用者測完說可以，才把 open 改成 true、拿掉 test 並發公告。
 const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475d563e'
 const isTestDg = (D) => !!(D && D.test)
-function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = !!save.tester }
+// 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
+const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
+function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
 ;(async () => {
     const q = new URLSearchParams(location.search).get('tester'); if (q === null) return
     let ok = false
-    if (q === 'off') save.tester = false
-    else try { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)); ok = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('') === TESTER_HASH; if (ok) save.tester = true } catch (e) { console.warn('tester', e) }
-    persist(); applyTester()
+    if (q === 'off') devTester = false
+    else try { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)); ok = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('') === TESTER_HASH; if (ok) devTester = true } catch (e) { console.warn('tester', e) }
+    if (devTester) localStorage.setItem(TESTER_KEY, '1'); else localStorage.removeItem(TESTER_KEY)
+    applyTester(); setTimeout(acctUI, 0)
     history.replaceState(null, '', location.pathname) // 測試碼不要留在網址列
     const t = document.createElement('div'); t.textContent = q === 'off' ? '已關閉測試模式' : ok ? '🧪 已開通測試模式：可以進入測試中的副本' : '測試碼不正確'
     t.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:99;padding:8px 16px;border-radius:8px;background:#000c;color:#ffe9a8;font:bold 14px sans-serif;pointer-events:none'
@@ -433,7 +453,7 @@ const dfOf = (D, v) => clamp(v | 0, 0, diffsOf(D).length - 1)
 const marksOf = (F) => ['擊敗' + F.names.king, '討伐' + F.names.lord, '以 50% 以上的生命通關']
 // 存檔：普通難度沿用舊的 key（副本 id），其他難度是 id@難度編號
 const dgRec = (id, df = 0) => { const k = df ? id + '@' + df : id; return save.dg[k] || (save.dg[k] = { m: [0, 0, 0], best: 0, clear: 0 }) }
-const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || (D.test && save.tester) || dgRec(D.need).clear > 0) } // 測試帳號不用先通關前一章
+const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || (D.test && isTester()) || dgRec(D.need).clear > 0) } // 測試帳號不用先通關前一章
 const dgCan = (i) => dgUnlocked(i) && DUNGEONS[i].open
 const dfUnlocked = (i, df) => dgUnlocked(i) && (df <= 0 || dgRec(DUNGEONS[i].id, df - 1).clear > 0)
 // 玩家通關過的最高難度（0 = 還沒通關，1 普通，2 困難，3 地獄）：顯示在勇者榜上
@@ -1988,7 +2008,7 @@ function hpHud() {
 
 function interact() { if (state === 'town' && T.near && !townBusy()) { initAudio(); tone(880, 0.1, 'sine', 0.06, 300); T.near.fn() } }
 function enterTown(fromBattle) {
-    if (!loaded) return
+    if (!loaded || acctBlocked()) return
     initAudio()
     save.name = cleanText($('#nameIn').value, 12) || save.name || '勇者' + String(1000 + ((Math.random() * 9000) | 0)); $('#nameIn').value = save.name; persist()
     const p = T.p
@@ -2940,6 +2960,205 @@ function drawPlayer(p) {
     }
 }
 
+// ───────────────────────── account（帳號／雲端存檔） ─────────────────────────
+// 登入後存檔的正本在雲端（supabase/schema.sql），這台裝置只留快取；每次 persist() 之後幾秒內自動上傳。
+// rev 是樂觀鎖：上傳時帶著手上的版本，別的裝置先寫過就會衝突，這時以雲端為準（同一個帳號請不要兩台裝置同時玩）。
+const hasProgress = (s) => !!(s && (s.gold > 0 || s.wins > 0 || s.best > 0 || (s.meta && Object.keys(s.meta).length) || (s.dg && Object.keys(s.dg).length) || (s.gift && s.gift.novice) || (Array.isArray(s.bag) && s.bag.some(Boolean))))
+const saveSum = (s) => `${cleanText(s.name, 12) || '未命名'}　◉ ${s.gold | 0}　討伐 ×${s.wins | 0}　最佳 ${s.best ? fmtTime(s.best) : '--:--'}`
+const ROLE_NAME = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
+const maskMail = (m) => String(m || '').replace(/^(.{2})[^@]*(@.*)$/, '$1***$2')
+const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role })) }
+function acctNote(text, ms) {
+    const t = document.createElement('div'); t.className = 'acctnote'; t.textContent = text
+    document.body.appendChild(t); setTimeout(() => t.remove(), ms || 6000)
+    if (state === 'town') chatLine('sys', '', text)
+}
+// 把 save 的內容整個換成另一份存檔（訪客 ↔ 帳號、或雲端有更新的版本）
+function useSave(key, data) {
+    saveKey = key
+    for (const k in save) delete save[k]
+    Object.assign(save, saveDef(), data || {}); delete save.tester; if (key !== SAVE_KEY) delete save.migrated // migrated：訪客存檔上的「已轉移到帳號」記號
+    fixGear(); localStorage.setItem(saveKey, JSON.stringify(save))
+    $('#nameIn').value = save.name; refreshMenu(); applyTester(); newsDot()
+    if (master) master.gain.value = save.mute ? 0 : 0.6
+    for (const k in bgmEl) bgmEl[k].volume = save.mute ? 0 : (k === 'menu' ? 0.35 : 0.3)
+    $('#btnTownMute').classList.toggle('off', save.mute); $('#btnMute').classList.toggle('off', save.mute)
+    if (state === 'town') { hideTip(); renderGear(); NET.acc = 9 }
+}
+cloudTouch = () => {
+    if (!ACCT.user || saveKey === SAVE_KEY) return
+    ACCT.dirty = true; ACCT.seq++; putMeta()
+    if (ACCT.ready) { clearTimeout(ACCT.timer); ACCT.timer = setTimeout(cloudPush, 2500) }
+    acctUI()
+}
+async function cloudPush(keepalive) {
+    clearTimeout(ACCT.timer)
+    if (!ACCT.ready || !ACCT.dirty || ACCT.banned || !ACCT.user) return
+    if (ACCT.busy) { ACCT.again = true; return }
+    ACCT.busy = true; ACCT.again = false
+    const seq = ACCT.seq, uid = ACCT.user.id
+    try {
+        const r = await OLA.rpc('save_put', { p_data: save, p_rev: ACCT.rev }, { keepalive: keepalive === true })
+        if (!ACCT.user || ACCT.user.id !== uid) return
+        ACCT.err = ''; ACCT.fails = 0
+        if (r.ok) { ACCT.rev = r.rev; if (ACCT.seq === seq) ACCT.dirty = false }
+        else if (r.conflict) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。') }
+        else if (r.banned) { ACCT.banned = true; ACCT.dirty = false }
+        putMeta()
+    } catch (e) { console.warn('cloud save', e); ACCT.err = '離線'; ACCT.fails++ }
+    finally {
+        ACCT.busy = false
+        if (ACCT.user && ACCT.dirty && ACCT.ready) ACCT.timer = setTimeout(cloudPush, ACCT.err ? Math.min(60000, 4000 * 2 ** Math.min(ACCT.fails, 4)) : ACCT.again ? 300 : 2500)
+        acctUI()
+    }
+}
+// 登入後（或開頁時已登入）向伺服器要角色與雲端存檔，決定這台裝置要用哪一份。fresh：這次載入剛完成登入。
+async function acctSync(fresh) {
+    const u = OLA && OLA.user; if (!u || ACCT.syncing) return
+    const key = ACCT_KEY(u.id)
+    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m0.rev | 0, dirty: !!m0.dirty, role: m0.role || 'player', banned: false }) }
+    ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
+    try {
+        const r = await OLA.rpc('account_bootstrap')
+        if (!OLA.user || OLA.user.id !== u.id) return
+        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned
+        // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
+        const cache = readJSON(key), guest = readJSON(SAVE_KEY), m = { rev: ACCT.rev, dirty: ACCT.dirty && !!cache }
+        if (!r.data) { // 雲端還沒有存檔：把這台裝置的進度帶進帳號（沒有進度就開新角色）
+            const carry = cache && hasProgress(cache) ? cache : hasProgress(guest) && !guest.migrated ? guest : null
+            const moved = carry === guest && !!carry
+            if (moved) { guest.migrated = u.id; localStorage.setItem(SAVE_KEY, JSON.stringify(guest)) }
+            useSave(key, carry || { name: (guest && guest.name) || save.name, mute: save.mute, news: save.news })
+            const p = await OLA.rpc('save_put', { p_data: save, p_rev: 0 })
+            if (p.banned) ACCT.banned = true
+            else if (!p.ok) { useSave(key, p.data); ACCT.rev = p.rev } // 剛好另一台裝置先建了存檔
+            else { ACCT.rev = p.rev; if (moved) acctNote('✅ 已把這台裝置的遊戲進度轉移到你的帳號，之後換裝置登入也能繼續玩。', 9000) }
+            ACCT.dirty = false
+        } else if (cache && m.dirty && (m.rev | 0) === r.rev) { // 這台裝置有還沒上傳的進度，而且雲端沒被別人動過：繼續用本機的並補上傳
+            if (saveKey !== key) useSave(key, cache)
+            ACCT.rev = r.rev; ACCT.dirty = true
+        } else {
+            if (cache && m.dirty) acctNote('☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。')
+            if (saveKey !== key || m.dirty || (m.rev | 0) !== r.rev) useSave(key, r.data)
+            ACCT.rev = r.rev; ACCT.dirty = false
+            if (fresh && hasProgress(guest) && !guest.migrated) askCarry(guest, r.data)
+        }
+        ACCT.ready = true; putMeta(); applyTester()
+        if (ACCT.dirty) ACCT.timer = setTimeout(cloudPush, 500)
+    } catch (e) {
+        console.warn('account sync', e)
+        if (OLA.user) { ACCT.err = '連不上帳號伺服器'; ACCT.timer = setTimeout(() => acctSync(false), 20000) } // 有快取就先玩，連上後補同步
+    } finally { ACCT.syncing = false; acctUI() }
+}
+// 帳號已有進度、這台裝置的訪客進度也還沒轉移過：讓玩家選要留哪一份
+function askCarry(guest, cloud) {
+    const uid = ACCT.user.id
+    openInfo('選擇遊戲進度', (body) => {
+        const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; body.appendChild(e); return e }
+        add('div', 'hint', '這個帳號已經有遊戲進度，這台裝置上也有訪客進度。請選擇帳號要使用哪一份：')
+        const mk = (title, s, label, fn) => {
+            const d = add('div', 'sitem acctpick'); d.innerHTML = '<div class="txt"></div>'
+            const t = d.firstChild; t.textContent = title; const sm = document.createElement('small'); sm.textContent = saveSum(s); t.appendChild(sm)
+            const b = document.createElement('button'); b.className = 'btn'; b.textContent = label; b.onclick = fn; d.appendChild(b)
+        }
+        mk('☁ 帳號上的進度', cloud, '使用這份', () => { guest.migrated = 'kept:' + uid; localStorage.setItem(SAVE_KEY, JSON.stringify(guest)); show('#info', false) })
+        mk('💻 這台裝置的訪客進度', guest, '改用這份', async () => {
+            if (!confirm('確定用這台裝置的進度覆蓋帳號上的進度嗎？\n帳號原本的進度會被取代。')) return
+            if (!ACCT.user || ACCT.user.id !== uid) return
+            try {
+                const d = Object.assign({}, guest); delete d.tester; delete d.migrated
+                const p = await OLA.rpc('save_put', { p_data: Object.assign(saveDef(), d), p_rev: ACCT.rev, p_force: true })
+                if (!p.ok) throw new Error('rejected')
+                guest.migrated = uid; localStorage.setItem(SAVE_KEY, JSON.stringify(guest))
+                ACCT.rev = p.rev; ACCT.dirty = false; useSave(ACCT_KEY(uid), d); putMeta(); acctUI()
+                show('#info', false); acctNote('✅ 已改用這台裝置的進度，並保存到你的帳號。')
+            } catch (e) { console.warn(e); acctNote('覆蓋失敗，請稍後再試。帳號上的進度沒有變動。') }
+        })
+        add('div', 'hint', '直接按「返回」＝先使用帳號上的進度，下次登入會再問一次。')
+    })
+}
+function acctDrop() { // 登出／登入失效：回到訪客存檔
+    clearTimeout(ACCT.timer)
+    Object.assign(ACCT, { user: null, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
+    if (state === 'watch') watchStop('')
+    if (state !== 'menu') { toMenu(); acctNote('帳號已登出，已返回標題。') }
+    else if (!ACCT.leaving) acctNote('登入已失效，請重新登入。目前是訪客模式。')
+    ACCT.leaving = false; show('#info', false)
+    useSave(SAVE_KEY, readJSON(SAVE_KEY)); acctUI()
+}
+async function acctSignOut() {
+    if (state !== 'menu' || !ACCT.user) return
+    const uid = ACCT.user.id
+    if (ACCT.dirty && ACCT.ready) { $('#acctInfo').textContent = '正在保存進度…'; await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)); if (ACCT.dirty) await cloudPush() }
+    if (ACCT.dirty && !confirm('還有進度沒同步到雲端（目前連不上伺服器）。\n現在登出的話，這些進度會留在這台裝置，下次在這裡登入時再補上傳。\n確定要登出嗎？')) { acctUI(); return }
+    const synced = !ACCT.dirty
+    ACCT.leaving = true
+    await OLA.signOut() // → onChange → acctDrop
+    if (synced) { localStorage.removeItem(ACCT_KEY(uid)); localStorage.removeItem(ACCT_KEY(uid) + '-meta') } // 共用電腦上不留別人的存檔
+}
+const acctBlocked = () => !!ACCT.user && (saveKey === SAVE_KEY || ACCT.banned)
+function acctUI() {
+    const box = $('#acct'); if (!box) return
+    const vis = !!OLA && (!!(window.OL_CONFIG || {}).accountsPublic || devTester || !!ACCT.user)
+    show('#acct', vis); if (!vis) { $('#btnStart').disabled = false; $('#btnStart').textContent = '進入城鎮'; return }
+    const u = ACCT.user, info = $('#acctInfo')
+    show('#btnLogin', !u); show('#btnLogout', !!u); show('#btnGM', !!u && ACCT.ready && ACCT.role === 'gm'); show('#btnAcctRetry', !!u && !ACCT.ready && !ACCT.syncing)
+    info.className = ''
+    if (!u) info.textContent = '訪客模式：進度只存在這台裝置'
+    else {
+        const st = ACCT.banned ? '此帳號已被停權' : ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '（進度先存在這台裝置）') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '已保存到雲端'
+        info.textContent = `☁ ${maskMail(u.email)}${ACCT.ready && ACCT.role !== 'player' ? '［' + ROLE_NAME[ACCT.role] + '］' : ''}・${st}`
+        info.className = ACCT.banned || (!ACCT.ready && !ACCT.syncing) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
+    }
+    const blk = acctBlocked()
+    $('#btnStart').disabled = blk; $('#btnStart').textContent = !blk ? '進入城鎮' : ACCT.banned ? '帳號已停權' : ACCT.syncing ? '同步帳號中…' : '無法連線'
+}
+// GM 管理面板：查玩家、設定角色（一般／測試／GM）、停權。權限由伺服器檢查，這裡只是介面。
+function openGM() {
+    if (!ACCT.ready || ACCT.role !== 'gm') return
+    openInfo('GM 管理', (body) => {
+        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+        const row = add(body, 'div', 'gmbar'), q = add(row, 'input', 'field'); q.placeholder = '搜尋名稱或信箱'; q.maxLength = 60
+        const go = add(row, 'button', 'btn', '搜尋'), list = add(body, 'div', 'gmlist')
+        const day = (t) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
+        const load = async () => {
+            list.textContent = '載入中…'
+            let rows; try { rows = await OLA.rpc('gm_list_players', { p_search: q.value.trim(), p_limit: 50, p_offset: 0 }) } catch (e) { list.textContent = '載入失敗：' + e.message; return }
+            list.textContent = ''; if (!rows.length) add(list, 'div', 'hint', '找不到玩家')
+            for (const r of rows) {
+                const me = r.id === ACCT.user.id, d = add(list, 'div', 'gmrow' + (r.banned ? ' ban' : ''))
+                const t = add(d, 'div', 'txt'); add(t, 'b', '', (r.name || '（尚未建立角色）') + (me ? '（你）' : '')); add(t, 'span', '', r.email || '')
+                add(t, 'small', '', `◉ ${r.gold == null ? 0 : r.gold}　討伐 ×${r.wins || 0}　最後上線 ${day(r.last_seen)}　存檔 ${day(r.updated_at)}`)
+                const sel = add(d, 'select', 'field'); for (const k in ROLE_NAME) { const o = add(sel, 'option', '', ROLE_NAME[k]); o.value = k }
+                sel.value = r.role; sel.disabled = me
+                sel.onchange = async () => { try { await OLA.rpc('gm_set_role', { p_user: r.id, p_role: sel.value }); r.role = sel.value; acctNote(`已將 ${r.name || r.email} 設為${ROLE_NAME[r.role]}（對方重新整理後生效）`, 4000) } catch (e) { sel.value = r.role; acctNote('設定失敗：' + e.message) } }
+                const b = add(d, 'button', 'btn', r.banned ? '解除停權' : '停權'); b.disabled = me
+                b.onclick = async () => { if (!r.banned && !confirm(`確定停權 ${r.name || r.email}？\n停權後對方無法進入遊戲，進度會保留。`)) return; try { await OLA.rpc('gm_set_banned', { p_user: r.id, p_banned: !r.banned }); load() } catch (e) { acctNote('設定失敗：' + e.message) } }
+            }
+        }
+        go.onclick = load; q.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter') load() }
+        add(body, 'div', 'hint', '測試玩家可以進入測試中的內容；GM 另外可以使用這個面板。')
+        load()
+    })
+    $('#info .box').scrollTop = 0
+}
+if (OLA) {
+    $('#btnLogin').onclick = () => { if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面。', 9000); return } $('#btnLogin').disabled = true; OLA.signIn().catch((e) => { $('#btnLogin').disabled = false; acctNote('無法前往登入：' + e.message) }) }
+    $('#btnLogout').onclick = acctSignOut
+    $('#btnGM').onclick = openGM
+    $('#btnAcctRetry').onclick = () => { clearTimeout(ACCT.timer); acctSync(false) }
+    OLA.onChange((u) => { // 登出、登入失效，或在另一個分頁登入／登出
+        if (!u) { if (ACCT.user) acctDrop() }
+        else if (!ACCT.user || ACCT.user.id !== u.id) { if (ACCT.user) acctDrop(); if (state !== 'menu') toMenu(); acctSync(false) }
+    })
+    // 離開頁面前把還沒上傳的進度送出去；回到頁面時看看別的裝置有沒有更新
+    const flush = () => { if (ACCT.dirty && ACCT.ready) cloudPush(true) }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (ACCT.user && !ACCT.dirty && !ACCT.busy && (state === 'menu' || state === 'town') && performance.now() - (ACCT.pulled || 0) > 30000) { ACCT.pulled = performance.now(); acctSync(false) } })
+    window.addEventListener('pagehide', flush)
+    OLA.init().then((r) => { if (r.error) acctNote('登入沒有完成：' + r.error, 8000); if (OLA.user) acctSync(!!r.signedIn); else { if (ACCT.user) acctDrop(); acctUI() } })
+}
+acctUI()
+
 // ───────────────────────── main loop ─────────────────────────
 let last = performance.now()
 function frame(now) {
@@ -2958,5 +3177,5 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { HATS, HEAD, myHat, ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
+window.__game = { ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, SETS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose }
 })()

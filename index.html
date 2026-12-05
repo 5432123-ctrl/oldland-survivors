@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=16">
+<link rel="stylesheet" href="src/style.css?v=17">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -54,6 +54,15 @@
       <input id="nameIn" class="field" maxlength="12" placeholder="勇者之名" autocomplete="off" spellcheck="false" enterkeyhint="go">
       <div class="records"><span id="best">最佳紀錄 --:--</span><span id="bank">◉ 0</span></div>
       <button id="btnStart" class="btn big">進入城鎮</button>
+      <div id="acct" class="hidden">
+        <span id="acctInfo"></span>
+        <div id="acctBtns">
+          <button id="btnLogin" class="btn"><b>G</b> 使用 Google 登入</button>
+          <button id="btnAcctRetry" class="btn hidden">重試</button>
+          <button id="btnGM" class="btn hidden">GM 管理</button>
+          <button id="btnLogout" class="btn hidden">登出</button>
+        </div>
+      </div>
     </div>
     <div class="panel p2">
       <div class="help"><b>移動</b> WASD／方向鍵／拖曳畫面</div>
@@ -151,9 +160,11 @@
   </div>
 </div>
 
-<script src="src/news.js?v=16"></script>
-<script src="src/head.js?v=16"></script>
-<script src="src/net.js?v=16"></script>
-<script src="src/game.js?v=16"></script>
+<script src="src/news.js?v=17"></script>
+<script src="src/head.js?v=17"></script>
+<script src="src/config.js?v=17"></script>
+<script src="src/account.js?v=17"></script>
+<script src="src/net.js?v=17"></script>
+<script src="src/game.js?v=17"></script>
 </body>
 </html>
