@@ -124,7 +124,7 @@ const CFG = {
     // reroll：舊欄位，保留為 null。
     respin: 1,
     reroll: null,
-    dia: { on: 'tester', n: 2 },
+    dia: { on: 'all', n: 2 },
     items: {}, // 下面自動填：k → { q, w 是否武器, sell 賣價 }；以及有金幣價值／可購買／免費的道具
     dg: {
         goblin: {

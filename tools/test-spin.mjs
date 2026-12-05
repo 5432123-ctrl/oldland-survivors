@@ -1,7 +1,7 @@
 // 討伐寶箱（小瑪莉）第 2／3 次轉動的自動測試（v1.0.1）：在 PGlite 裡跑正式的 schema.sql + loot.sql。
 //   node tools/test-spin.mjs
 // 驗證：第 2 次可用金幣或鑽石、第 3 次只能用鑽石、價格依難度、每場最多 3 次、餘額不足不扣款、
-//       重送同一個請求不會重複扣款、獎勵累積到結算、鑽石轉動只開放給測試玩家（dia.on = 'tester'），一般玩家維持舊規則。
+//       重送同一個請求不會重複扣款、獎勵累積到結算、dia.on 開關：'tester' 時只開放測試玩家、一般玩家維持舊規則；'all' 時所有玩家都能用。
 import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const L = globalThis.OL_LOOT, C = L.CFG
@@ -31,9 +31,12 @@ await db.query(`update public.saves set data = $2 where user_id = $1`, [P, JSON.
 
 ok(JSON.stringify(C.dg.goblin.spin) === '[1000,5000,10000]' && JSON.stringify(C.dg.crypt.spin) === '[1000,5000,10000]', '第 2 次金幣價格：1000／5000／10000（兩個副本相同）')
 ok(JSON.stringify(C.dg.goblin.spind) === '[[5,25,50],[10,50,100]]' && JSON.stringify(C.dg.crypt.spind) === '[[5,25,50],[10,50,100]]', '鑽石價格：第 2 次 5／25／50、第 3 次 10／50／100')
-ok(C.dia && C.dia.on === 'tester' && C.dia.n === 2, '鑽石轉動目前只開放測試玩家，付費轉動最多 2 次（總共 3 次）')
+ok(C.dia && C.dia.on === 'all' && C.dia.n === 2, '鑽石轉動已對所有玩家開放，付費轉動最多 2 次（總共 3 次）')
 
-// ── 一般玩家：維持舊規則（只能用金幣再轉 1 次），舊版用戶端（不帶 p_pay）照樣可以用
+// 下面先模擬「只開放測試玩家」的設定，確認開關正確；最後一段再測 'all'
+await setDia({ on: 'tester', n: 2 })
+
+// ── dia.on = 'tester' 時，一般玩家：維持舊規則（只能用金幣再轉 1 次），舊版用戶端（不帶 p_pay）照樣可以用
 {
     const run = await lordRun(P, 0); await setWallet(P, 5000, 500); let rev = (await getSave(P)).rev
     let r = await call(P, 'run_respin', { p_run: run, p_rev: rev, p_pay: 'dia' }); ok(r.ok === false && r.reason === 'off', '一般玩家：鑽石轉動尚未開放', r)

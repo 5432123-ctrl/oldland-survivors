@@ -595,7 +595,7 @@ const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || A
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
 // v1.0.1（郵件系統、公告視窗的 ✕ 關閉鈕）測試中：公開前只有測試玩家／GM 看得到。使用者確認後把 V101_PUBLIC 改成 true，並把 news.js「待公開」的 v1.0.1 公告放回去。
-const V101_PUBLIC = false
+const V101_PUBLIC = true
 const v101On = () => V101_PUBLIC || isTester()
 ;(async () => {
     const q = new URLSearchParams(location.search).get('tester'); if (q === null) return
