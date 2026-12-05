@@ -1652,7 +1652,7 @@ function netMsg(sub, bytes) {
         }
         const wasHere = o.name !== undefined
         o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] ? 1 : 0
-        o.name = cleanText(a[5], 12) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.sv = a[10] === 1; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.hat = typeof a[14] === 'string' && HATS[a[14]] ? a[14] : ''; o.seen = performance.now()
+        o.name = cleanText(a[5], 20) || '勇者'; o.best = Math.max(0, +a[6] | 0); o.wins = Math.max(0, +a[7] | 0); o.t = Math.max(0, +a[8] | 0); o.cls = a[9] === 1 ? 1 : 0; o.sv = a[10] === 1; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.hat = typeof a[14] === 'string' && HATS[a[14]] ? a[14] : ''; o.seen = performance.now()
         if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
     } else if (sub === 'c') {
         let m; try { m = JSON.parse(txt) } catch (_) { return }
@@ -1660,7 +1660,7 @@ function netMsg(sub, bytes) {
         // 每位玩家 10 秒內最多 5 則，擋洗頻
         const now = performance.now(), id = String(m.i).slice(0, 16), f = (NET.flood.get(id) || []).filter((t) => now - t < 10000)
         if (f.length >= 5) return; f.push(now); NET.flood.set(id, f); if (NET.flood.size > 300) NET.flood.clear()
-        const name = cleanText(m.n, 12) || '勇者'
+        const name = cleanText(m.n, 20) || '勇者'
         if (m.e === 'run') { const t = fmtTime(Math.max(0, +m.t | 0)), D = DUNGEONS[m.d | 0] || DUNGEONS[0], f = dfOf(D, m.f), dn = D.name + (f ? '・' + diffsOf(D)[f].name : ''); chatLine('sys', '', m.w ? `🏆 ${name} 通關了〈${dn}〉！（${t}）` : `⚔ ${name} 在〈${dn}〉撐了 ${t}`); return }
         const text = cleanText(m.m, 60); if (!text) return
         chatLine('', name, text)
@@ -2967,7 +2967,7 @@ function drawPlayer(p) {
 // 登入後存檔的正本在雲端（supabase/schema.sql），這台裝置只留快取；每次 persist() 之後幾秒內自動上傳。
 // rev 是樂觀鎖：上傳時帶著手上的版本，別的裝置先寫過就會衝突，這時以雲端為準（同一個帳號請不要兩台裝置同時玩）。
 const hasProgress = (s) => !!(s && (s.gold > 0 || s.wins > 0 || s.best > 0 || (s.meta && Object.keys(s.meta).length) || (s.dg && Object.keys(s.dg).length) || (s.gift && s.gift.novice) || (Array.isArray(s.bag) && s.bag.some(Boolean))))
-const saveSum = (s) => `${cleanText(s.name, 12) || '未命名'}　◉ ${s.gold | 0}　討伐 ×${s.wins | 0}　最佳 ${s.best ? fmtTime(s.best) : '--:--'}`
+const saveSum = (s) => `${cleanText(s.name, 20) || '未命名'}　◉ ${s.gold | 0}　討伐 ×${s.wins | 0}　最佳 ${s.best ? fmtTime(s.best) : '--:--'}`
 const ROLE_NAME = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
 const maskMail = (m) => String(m || '').replace(/^(.{2})[^@]*(@.*)$/, '$1***$2')
 const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role, name: ACCT.name })) }
@@ -3132,7 +3132,7 @@ function lgPhase() {
         if (LG.boot || ACCT.syncing || ACCT.claiming) return 'sync'
         if (ACCT.banned) return 'banned'
         if (!ACCT.ready) return ACCT.name && saveKey !== SAVE_KEY ? 'ready' : 'error' // 離線但這台有快取：先玩，連上再同步
-        return ACCT.name ? 'ready' : 'create'
+        return ACCT.name && !LG.rename ? 'ready' : 'create'
     }
     if (!LG.guest) return 'choose'
     return LG.rename || !OLNames.check(save.name).ok ? 'create' : 'ready'
@@ -3195,13 +3195,13 @@ function lgBuild(ph) {
         add(el, 'p', 'lgSub', '這個帳號目前無法進入遊戲。如有疑問，請聯絡營運團隊。')
         btn(el, '', '登出', acctSignOut)
     } else if (ph === 'create') {
-        const acct = !!ACCT.user
+        const acct = !!ACCT.user, gm = acct && ACCT.role === 'gm', chk = gm ? OLNames.checkGM : OLNames.check
         add(el, 'h2', 'lgTitle', LG.rename ? '更改名稱' : '建立角色')
-        const inp = add(el, 'input', 'field'); inp.id = 'lgName'; inp.maxLength = 14; inp.placeholder = '輸入角色名稱'
+        const inp = add(el, 'input', 'field'); inp.id = 'lgName'; inp.maxLength = gm ? 20 : 14; inp.placeholder = '輸入角色名稱'
         inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('enterkeyhint', 'done')
         inp.value = LG.draft != null ? LG.draft : save.name || ''
         const tip = add(el, 'div', 'lgTip')
-        add(el, 'div', 'lgRules', '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字' + (acct ? '。名稱全服唯一，建立後無法自行更改。' : '。'))
+        add(el, 'div', 'lgRules', gm ? 'GM 帳號不受命名規則限制（最多 20 字），名稱仍需全服唯一，之後也可以再更改。' : '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字' + (acct ? '。名稱全服唯一，建立後無法自行更改。' : '。'))
         let cls = LG.cls || save.cls
         if (!LG.rename) {
             const row = add(el, 'div', 'lgCls')
@@ -3214,14 +3214,14 @@ function lgBuild(ph) {
         }
         const ok = btn(el, 'big', LG.rename ? '確定更改' : '建立角色', () => LG.submit())
         const upd = () => {
-            const v = inp.value, c = OLNames.check(v)
+            const v = inp.value, c = chk(v)
             tip.textContent = LG.msg || (!v ? '' : c.ok ? '✓ 這個名稱可以使用' + (acct ? '（是否重複會在建立時確認）' : '') : c.msg)
             tip.className = 'lgTip' + (LG.msg || (v && !c.ok) ? ' bad' : c.ok ? ' ok' : '')
             ok.disabled = !c.ok
         }
         inp.oninput = () => { LG.msg = ''; LG.draft = inp.value; upd() }
         LG.submit = async () => {
-            const c = OLNames.check(inp.value); if (!c.ok) { upd(); return }
+            const c = chk(inp.value); if (!c.ok) { upd(); return }
             const k = LG.cls || save.cls
             if (acct) {
                 LG.draft = inp.value; const r = await claimName(c.name)
@@ -3245,7 +3245,7 @@ function lgBuild(ph) {
         const go = btn(el, 'big', loaded ? '進入遊戲' : '載入中…', lgEnter); go.id = 'lgGo'; go.disabled = !loaded
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
-            if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', openGM)
+            if (ACCT.ready && ACCT.role === 'gm') { btn(row, '', 'GM 管理', openGM); btn(row, '', '更改名稱', () => { LG.rename = true; LG.draft = save.name; acctUI() }) }
             btn(row, '', '登出', acctSignOut)
         } else {
             if (OLA) { const g = btn(row, 'google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>登入保存' }

@@ -195,11 +195,16 @@ begin
     select * into p from public.profiles where id = uid for update;
     if not found then raise exception 'no profile' using errcode = '28000'; end if;
     if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
-    prob := public.name_problem(n);
-    if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
-    if p.name is not null then
-        if p.name = n then return jsonb_build_object('ok', true, 'name', n); end if;
-        return jsonb_build_object('ok', false, 'reason', 'named');
+    if p.name = n then return jsonb_build_object('ok', true, 'name', n); end if;
+    if p.role = 'gm' then
+        -- GM 不受命名規則限制（可用 GM 字樣、保留字、符號），也可以再改自己的名字；只擋空白、過長、控制字元，仍需全服唯一
+        if n = '' then return jsonb_build_object('ok', false, 'reason', 'empty'); end if;
+        if char_length(n) > 20 then return jsonb_build_object('ok', false, 'reason', 'long'); end if;
+        if n ~ '[[:cntrl:]]' then return jsonb_build_object('ok', false, 'reason', 'charset'); end if;
+    else
+        prob := public.name_problem(n);
+        if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
+        if p.name is not null then return jsonb_build_object('ok', false, 'reason', 'named'); end if;
     end if;
     begin
         update public.profiles set name = n where id = uid;
