@@ -406,15 +406,34 @@ const DUNGEONS = [
     // mobs：委託單上的怪物頭像（ET key）　king / lord：第一隻王與終局王　elites：無盡模式的精銳　set：進場前要下載的素材組（SET_IMAGES）
     { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, wave: waveAt, events: EVENTS, diffs: GOBLIN_DIFFS,
         mobs: MOBK, ground: 'grass', props: null, king: 'king', lord: 'king', elites: ['warrior', 'goblin', 'archer'] },
-    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: true, need: 'goblin', wave: cryptWave, events: CRYPT_EVENTS, diffs: CRYPT_DIFFS,
-        mobs: ['skel', 'ghoul', 'necro', 'cguard', 'warden', 'lich'], ground: 'cryptGround', props: CRYPT_PROPS, king: 'warden', lord: 'lich', elites: ['cguard', 'necro', 'ghoul'], set: 'crypt' }
+    { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: false, test: true, need: 'goblin', wave: cryptWave, events: CRYPT_EVENTS, diffs: CRYPT_DIFFS,
+        mobs: ['skel', 'ghoul', 'necro', 'cguard', 'warden', 'lich'], ground: 'cryptGround', props: CRYPT_PROPS, king: 'warden', lord: 'lich', elites: ['cguard', 'necro', 'ghoul'], set: 'crypt',
+        lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' }
 ]
+// ── 測試中的內容（test: true）：只有開通過測試的瀏覽器能進入，其他玩家看到的是「即將開放」。
+// 開通：網址加上 ?tester=<測試碼> 開一次（記在這台瀏覽器的存檔）；關閉：?tester=off。
+// 原始碼裡只放測試碼的 SHA-256，看原始碼也得不到測試碼。使用者測完說可以，才把 open 改成 true、拿掉 test 並發公告。
+const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475d563e'
+const isTestDg = (D) => !!(D && D.test)
+function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = !!save.tester }
+applyTester()
+;(async () => {
+    const q = new URLSearchParams(location.search).get('tester'); if (q === null) return
+    let ok = false
+    if (q === 'off') save.tester = false
+    else try { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)); ok = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('') === TESTER_HASH; if (ok) save.tester = true } catch (e) { console.warn('tester', e) }
+    persist(); applyTester()
+    history.replaceState(null, '', location.pathname) // 測試碼不要留在網址列
+    const t = document.createElement('div'); t.textContent = q === 'off' ? '已關閉測試模式' : ok ? '🧪 已開通測試模式：可以進入測試中的副本' : '測試碼不正確'
+    t.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:99;padding:8px 16px;border-radius:8px;background:#000c;color:#ffe9a8;font:bold 14px sans-serif;pointer-events:none'
+    document.body.appendChild(t); setTimeout(() => t.remove(), 4000)
+})()
 const diffsOf = (D) => D.diffs || GOBLIN_DIFFS.slice(0, 1)
 const dfOf = (D, v) => clamp(v | 0, 0, diffsOf(D).length - 1)
 const marksOf = (F) => ['擊敗' + F.names.king, '討伐' + F.names.lord, '以 50% 以上的生命通關']
 // 存檔：普通難度沿用舊的 key（副本 id），其他難度是 id@難度編號
 const dgRec = (id, df = 0) => { const k = df ? id + '@' + df : id; return save.dg[k] || (save.dg[k] = { m: [0, 0, 0], best: 0, clear: 0 }) }
-const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || dgRec(D.need).clear > 0) }
+const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || (D.test && save.tester) || dgRec(D.need).clear > 0) } // 測試帳號不用先通關前一章
 const dgCan = (i) => dgUnlocked(i) && DUNGEONS[i].open
 const dfUnlocked = (i, df) => dgUnlocked(i) && (df <= 0 || dgRec(DUNGEONS[i].id, df - 1).clear > 0)
 // 玩家通關過的最高難度（0 = 還沒通關，1 普通，2 困難，3 地獄）：顯示在勇者榜上
@@ -1635,11 +1654,11 @@ function netTick(dt) {
     if (!NET.c.online || (state !== 'town' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over')) return
     NET.acc += dt
     const inTown = state === 'town' || state === 'watch', p = T.p // 觀戰的人仍算在城鎮裡
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0, 1, inTown || !G ? 0 : G.dgi, inTown || !G ? 0 : G.dfi, topDf(), myHat()])
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, save.best, save.wins, inTown || !G ? 0 : Math.floor(G.t), save.cls === 'mage' ? 1 : 0, 1, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), myHat()]) // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
-function netRunReport(won) { if (NET.c) NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, e: 'run', t: Math.floor(G.t), w: won ? 1 : 0, d: G.dgi, f: G.dfi })) }
+function netRunReport(won) { if (NET.c && !isTestDg(G.dg)) NET.c.pub('c', JSON.stringify({ i: NET.id, n: save.name, e: 'run', t: Math.floor(G.t), w: won ? 1 : 0, d: G.dgi, f: G.dfi })) }
 window.addEventListener('pagehide', () => { if (NET.c) { NET.c.close(); NET.c = null } })
 
 // ── 聊天
@@ -1717,7 +1736,7 @@ function openExpedition() {
             const rec = dgRec(D.id, dfi), unl = dgUnlocked(i), dfUnl = dfUnlocked(i, dfi), can = unl && D.open && dfUnl
             const row = add(body, 'div', 'dg' + (can ? '' : ' lock')); row.style.setProperty('--dc', D.open ? F.c : '#8a6a2a')
             const hd = add(row, 'div', 'hd'); add(hd, 'span', 'chap', D.chap); add(hd, 'span', 'nm', D.name)
-            add(hd, 'span', 'st' + (rec.clear ? ' ok' : ''), rec.clear ? '已通關' : can ? '可出征' : unl && !D.open ? '即將開放' : '🔒 未解鎖')
+            add(hd, 'span', 'st' + (rec.clear ? ' ok' : ''), (D.test && D.open ? '🧪 測試中・' : '') + (rec.clear ? '已通關' : can ? '可出征' : unl && !D.open ? '即將開放' : '🔒 未解鎖'))
             if (D.open && diffs.length > 1) {
                 const tabs = add(row, 'div', 'dftabs')
                 diffs.forEach((f, j) => {
@@ -2347,7 +2366,7 @@ const i16 = (v) => clamp(Math.round(v), -32768, 32767)
 
 // ── 傳送端（戰鬥中的玩家）
 function specTick(dt) {
-    const live = G && !G.ghost && NET.c && NET.c.online && (state === 'play' || state === 'levelup' || state === 'pause' || state === 'over')
+    const live = G && !G.ghost && !isTestDg(G.dg) && NET.c && NET.c.online && (state === 'play' || state === 'levelup' || state === 'pause' || state === 'over')
     if (!live) { SPEC.on = false; return }
     const now = performance.now()
     for (const [id, t] of SPEC.viewers) if (now - t > 6000) SPEC.viewers.delete(id)
