@@ -14,6 +14,9 @@
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
+| `assets/ground/crypt-1.png` | `素材包/Map/亡骨墓穴-地面-原圖512.png`（PixelLab `create_image_pro` 512px，經 `AI自我開發/生成新副本Skill/scripts/seamless.py` 處理成四邊無縫，最近鄰放大成 896px） | 以 PixelLab 產生的亡骨墓穴地面（尚未接進遊戲）；PixelLab 使用條款，同上 |
+| `assets/props/crypt-*.png`（sarcophagus 騎士石棺、angel 哭泣天使像、pillar 斷裂石柱、coffin 骸骨木棺、crosses 傾倒墓十字群、tombstone 骷髏墓碑、bonepile 骷髏堆、brazier 冥火火盆、candles 骷髏燭台、urns 骨灰罐） | `素材包/Map/亡骨墓穴-物件-*.png`（未修改，僅改檔名） | 以 PixelLab `create_map_object` 產生的亡骨墓穴地圖物件（尚未接進遊戲）；條款同上 |
+| `assets/sprites/crypt-skeleton.png` | `素材包/角色/亡骨墓穴怪物/Oldland_骷髏兵.zip`（V3 角色 + PixMiniMax 動作；124px 圖格，row = action × 8 + direction，action 依序 idle、walk、attack、hurt、death；每列幀數 idle 8、walk 8、attack 8、hurt 4、death 8） | 以 PixelLab 產生的亡骨墓穴骷髏兵（尚未接進遊戲）；條款同上。其餘四隻怪物只有站姿，留在 `素材包/` |
 | `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
 | `assets/npc/{barok,lina,glen,rayne}.png` | `素材包/NPC/*.zip` 的 `Idle/rotations/`（8 個方向的 64px 站姿橫排成 512×64，順序同角色圖格：下、左下、左、左上、上、右上、右、右下） | 使用者以 PixelLab 產生的 NPC：巴洛克（副本討伐官）、莉娜（道具商人）、葛倫（強化鐵匠）、雷恩（公會會長）；條款同上 |
 | `assets/items/{coin,potion,scroll,chest}.png` | `素材包/物品/`（金幣、補品、磁力卷軸、寶箱；1254px 的三張裁邊後縮小，補品為原檔） | 使用者提供的物品圖，戰鬥中的掉落物 |
