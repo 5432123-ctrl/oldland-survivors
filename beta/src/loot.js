@@ -234,7 +234,7 @@ const CFG = {
     //   wh       倉庫格數（同一個帳號的所有職業共用；可堆疊的道具每格一疊）
     //   shop.buy 商店販售的裝備與價格（下面依 SHOP_PRICE 自動填）：只賣白色基礎裝備。綠色以上只能在副本取得。
     //   shop.sell 班洛的收購價（SELL2，下面自動填）。shop_sell 用這份；公開前 items[k].sell 仍是舊價（SELL）。
-    town: { on: 'tester' },
+    town: { on: 'all' }, // v1.0.3 正式公開（2026-12-06）
     wh: 96,
     shop: { buy: {}, sell: {} }
 }
