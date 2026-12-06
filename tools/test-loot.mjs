@@ -47,10 +47,9 @@ r = await call(A, 'run_drop', { p_run: run, p_src: 'dragon' }); ok(r.ok === fals
 r = await call(B, 'run_drop', { p_run: run, p_src: mob }); ok(r.ok === false && r.reason === 'norun', '別人的場次', r)
 await age(run, 700)
 let okN = 0, lim = 0; for (let i = 0; i < 400; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: mob }); if (r.ok) okN++; else if (r.reason === 'limit') lim++ }
-const capE = 4 + 700 * L.at(C.dg.goblin.er, 0)
-ok(okN > 0 && lim > 0 && okN <= capE + 2, `菁英回報有上限（接受 ${okN}／400，上限約 ${capE.toFixed(1)}）`)
+ok(okN === 4 && lim === 396, `普通：菁英回報上限 = 固定精英 4 隻（接受 ${okN}／400）`)
 okN = 0; for (let i = 0; i < 4; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: 'king' }); if (r.ok) { okN++; if (!(r.items.length <= 1 && r.stones === L.at(C.dg.goblin.sb, 0))) ok(false, '王的掉落內容（最多一件，不保證）', r) } }
-ok(okN === 2, '王最多 2 隻', okN)
+ok(okN === 1, '普通：一般王只判定 1 次', okN)
 r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length <= 1 && r.wheel >= 0 && r.wheel < L.BOARD_N && r.board.length === L.BOARD_N, '終局王掉落＋討伐寶箱盤面', r)
 const wheel = r.wheel, row0 = r
 r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length === 0 && r.wheel === wheel && JSON.stringify(r.board) === JSON.stringify(row0.board), '終局王重複回報不會再擲一次（盤面也一樣）', r)
@@ -188,19 +187,19 @@ for (const dg of Object.keys(C.dg)) {
     const D = C.dg[dg], dist = []
     ok(L.nDiff(dg) === 3, `${dg} 有三個難度`)
     for (let diff = 0; diff < L.nDiff(dg); diff++) {
-        const q = [0, 0, 0, 0, 0, 0], qe = [0, 0, 0, 0, 0, 0]; let bad = 0, out = []
+        const q = [0, 0, 0, 0, 0, 0], qe = [0, 0, 0, 0, 0, 0], KN = L.at(D.kmax, diff); let bad = 0, out = [], ek = 0
         const chk = (k) => { const v = C.items[k] ? C.items[k].q : 0; if (L.GEAR[k] && (v < QR[diff][0] || v > QR[diff][1] || (v === 0 && !L.wearOK(k, 'mage')))) out.push(k); return v }
         for (let i = 0; i < 14; i++) {
             const id = (await call(G, 'run_start', { p_dungeon: dg, p_diff: diff, p_cls: 'mage' })).run; await age(id, 900)
-            for (let j = 0; j < 3; j++) for (const m of Object.keys(D.mobs)) { const x = await call(G, 'run_drop', { p_run: id, p_src: m }); if (x._err) bad++; else if (x.ok) for (const k of x.items) qe[chk(k)]++ }
-            for (const src of ['king', 'king', 'lord']) { const x = await call(G, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else { for (const k of x.items) q[chk(k)]++; if (src === 'lord') { const c = x.board && x.board[x.wheel]; if (!c) bad++; else for (const b of x.board) chk(b[0]) } } }
+            for (let j = 0; j < 3; j++) for (const m of Object.keys(D.mobs)) { const x = await call(G, 'run_drop', { p_run: id, p_src: m }); if (x._err) bad++; else if (x.ok) { ek++; for (const k of x.items) qe[chk(k)]++ } } // 超過出怪規則的精英回報會被拒（limit），只統計被接受的
+            for (const src of [...Array(KN).fill('king'), 'lord']) { const x = await call(G, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else { for (const k of x.items) q[chk(k)]++; if (src === 'lord') { const c = x.board && x.board[x.wheel]; if (!c) bad++; else for (const b of x.board) chk(b[0]) } } }
         }
         if (bad) ok(false, `${dg} 難度 ${diff} 擲骰出錯`, bad)
         ok(!out.length, `${dg} 難度 ${diff} 掉落品質都在範圍內（王 ${q.join('/')}、菁英 ${qe.join('/')}）`, out)
         // 實際掉落率：精英照 pe，王照 pk、終局王照 pl（GM 用 loot_beta）
-        const ek = 14 * 3 * Object.keys(D.mobs).length, bk = 14 * 3, sum = (a) => a.reduce((x, y) => x + y, 0)
-        const we = sum(L.tblOf('elite', diff)) / 100, wb = (2 * sum(L.tblOf('king', diff)) + sum(L.tblOf('lord', diff))) / 300 // 王 ×2 + 終局王 ×1
-        ok(Math.abs(sum(qe) / ek - we) < 0.05, `${dg} 難度 ${diff} 精英每次掉裝 ${(sum(qe) / ek * 100).toFixed(1)}%（表上 ${(we * 100).toFixed(2)}%）`)
+        const bk = 14 * (KN + 1), sum = (a) => a.reduce((x, y) => x + y, 0)
+        const we = sum(L.tblOf('elite', diff)) / 100, wb = (KN * sum(L.tblOf('king', diff)) + sum(L.tblOf('lord', diff))) / 100 / (KN + 1) // 王 ×kmax + 終局王 ×1
+        ok(ek > 0 && Math.abs(sum(qe) / ek - we) < Math.max(0.05, 4 * Math.sqrt(we * (1 - we) / ek)), `${dg} 難度 ${diff} 精英每次掉裝 ${(sum(qe) / ek * 100).toFixed(1)}%（表上 ${(we * 100).toFixed(2)}%）`)
         ok(Math.abs(sum(q) / bk - wb) < 0.2, `${dg} 難度 ${diff} 王每次掉裝 ${(sum(q) / bk * 100).toFixed(1)}%（表上 ${(wb * 100).toFixed(2)}%）`)
         dist.push(q.slice(1).join('/'))
     }

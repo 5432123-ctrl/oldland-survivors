@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 // v1.0.3 掉落來源重新分配（菁英／王／終局王／討伐寶箱）的自動測試：在 PGlite 裡跑正式的 schema.sql＋loot.sql（一般玩家）＋loot-beta.sql（測試玩家／GM）。
 //   node tools/test-pools.mjs
 // 驗證：設定隔離（一般玩家仍用 loot、測試玩家／GM 用 loot_beta）、各來源的品質範圍、王專屬裝備不會從精英掉出（伺服器與用戶端）、
@@ -21,7 +22,17 @@ await db.query(`update public.profiles set role = 'tester' where id in ($1, $2)`
 await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 
 // ── 用戶端設定（src/loot.js）
-ok(C.v === 9 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 9：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
+ok(C.v === 10 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 10：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
+{ // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]；小瑪莉是每次轉動各品質所有格子的合計
+    const SPEC = { pe: [[10, 1, 0, 0, 0], [2, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.2, 0], [0, 0, 2, 0.5, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.5, 0], [0, 0, 5, 1, 0.2]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
+    const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9)
+    for (const t of ['pe', 'pk', 'pl']) ok(SPEC[t].every((row, d) => eq(row, C[t][d].slice(0, 5)) && !C[t][d][5]), `${t} 和指定的機率表完全相同`, C[t])
+    for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
+        const tot = [0, 0, 0, 0, 0]; for (const [q, a, b, p] of C.dg[dg].board[d].g) if (q <= C.qmax) { if (a !== b) tot[0] = NaN; tot[q] += a * p }
+        let exact = 0; for (let i = 0; i < 300; i++) { const s = L.boardSum(L.makeBoard(dg, d, 'knight')).gear; if (eq(s.slice(0, 5), SPEC.wheel[d]) && !s[5]) exact++ }
+        ok(eq(tot, SPEC.wheel[d]) && exact === 300, `${dg} 難度 ${d}：小瑪莉每次轉動的各品質合計固定為 ${SPEC.wheel[d].join('/')}%（300 個盤面都相同）`, { tot, exact })
+    }
+}
 for (const src of ['elite', 'king', 'lord']) for (let d = 0; d < 3; d++) {
     const t = L.tblOf(src, d), got = t.map((p, i) => (p > 0 ? i : -1)).filter((i) => i >= 0)
     ok(JSON.stringify(got) === JSON.stringify(RANGE[src][d]), `${src} 難度 ${d} 的品質範圍 = ${RANGE[src][d].join('、')}`, got)
@@ -50,7 +61,7 @@ for (const dg of ['goblin', 'crypt']) {
 {
     const cp = await cfgOf(P), ct = await cfgOf(T), cg = await cfgOf(GM), cn = await cfgOf(null)
     ok(cp.v === 8 && !cp.pk && !cp.lock, '一般玩家：伺服器仍用正式設定 loot（版本 8，沒有 pk／lock）', cp.v)
-    ok(ct.v === 9 && cg.v === 9, '測試玩家與 GM：用測試設定 loot_beta（版本 9）', [ct.v, cg.v])
+    ok(ct.v === C.v && cg.v === C.v, `測試玩家與 GM：用測試設定 loot_beta（版本 ${C.v}）`, [ct.v, cg.v])
     ok(cn.v === 8, '後台作業（沒有登入者）用正式設定 loot', cn.v)
 }
 
@@ -70,6 +81,7 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
         for (const k of x.items) { cnt[src][q(k)]++; if (src === 'elite' && L.bossOnly(dg, k)) leak++ }
         if (src === 'lord') { for (const [k] of x.board) if (L.GEAR[k] && (!D.wheel.includes(k) || !RANGE.lord[d].includes(q(k)))) wheelBad++; await db.query(`update public.runs set lords = 0, wheel = null, board = null where id = $1`, [id]) }
         if (src === 'king') await db.query(`update public.runs set kings = 0 where id = $1`, [id])
+        if (src === 'elite') await db.query(`update public.runs set elites = 0 where id = $1`, [id]) // 統計機率用：重設精英次數上限
     }
     const inRange = ['elite', 'king', 'lord'].every((s) => cnt[s].every((v, Q) => !v || RANGE[s][d].includes(Q)))
     ok(!err && !leak && inRange && !wheelBad, `伺服器 ${dg} 難度 ${d}：品質都在範圍內、精英沒有掉出王專屬、討伐寶箱只放王的裝備`, { err, leak, wheelBad, cnt })
@@ -94,6 +106,48 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
     ok(got === 0, '池裡沒有的品質不補抽：史萊姆池沒有藍裝時 100% 藍裝也掉不出東西', got)
     ok(slimeOK === 20, '對照：池裡有藍裝的精英照常掉（而且是精英的藍色飾品）', slimeOK)
     await db.query(`update public.game_config set v = $1 where k = 'loot_beta'`, [JSON.stringify(save)])
+}
+
+// ── 判定次數上限：一般王（普通・困難 1 次、地獄 2 次且第二隻在終局）；精英依出怪規則
+{
+    // loot.js 的出怪模型必須和 game.js 一致
+    const G = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8').replace(/\r/g, '')
+    const fnSrc = (name) => { const a = G.indexOf(`function ${name}(t) {`), b = G.indexOf('\n}\n', a); return new Function(`${G.slice(a, b + 2)}; return ${name}`)() }
+    const evElites = (name) => { const a = G.indexOf(`const ${name} = [`), b = G.indexOf('\n]\n', a), out = []; for (const line of G.slice(a, b).split('\n')) { const m = line.match(/\{ t: (\d+),/), n = (line.match(/elite: true/g) || []).length; if (m && n) out.push([+m[1], n]) } return out }
+    const dfs = (name) => { const a = G.indexOf(`const ${name} = [`), b = G.indexOf('\n]\n', a); return [...G.slice(a, b).matchAll(/\n    \{ id: '\w+',[^\n]*? n: ([\d.]+),[^\n]*? elite: ([\d.]+),/g)].map((m) => [+m[1], +m[2]]) }
+    const model = (D, t) => { let r = 0; for (let i = 0; i < D.ew.length; i++) if (t >= D.ew[i][0]) r = D.ew[i][1] + (i === D.ew.length - 1 ? (t - D.ew[i][0]) * D.ewg : 0); return r }
+    for (const [dg, wf, ev, df] of [['goblin', 'waveAt', 'EVENTS', 'GOBLIN_DIFFS'], ['crypt', 'cryptWave', 'CRYPT_EVENTS', 'CRYPT_DIFFS']]) {
+        const D = C.dg[dg], w = fnSrc(wf); let bad = 0
+        for (let t = 0; t < 1500; t += 0.5) if (Math.abs(w(t).rate - model(D, t)) > 1e-9) bad++
+        const E = evElites(ev), F = dfs(df)
+        ok(!bad && JSON.stringify(E) === JSON.stringify(D.ef) && F.length === 3 && F.every(([n, e], i) => n === D.en[i] && e === D.ep[i]), `${dg}：loot.js 的出怪模型（ew／ef／en／ep）和 game.js 一致`, { bad, E, F })
+    }
+    const capOf = async (dg, d, el) => +(await db.query(`select public._elite_cap($1::jsonb, $2, $3) c`, [JSON.stringify(C.dg[dg]), d, el])).rows[0].c
+    ok(await capOf('goblin', 0, 140) === 1 && await capOf('goblin', 0, 200) === 1 && await capOf('goblin', 0, 700) === 4 && await capOf('goblin', 0, 5000) === 4, '普通（沒有隨機精英）：精英判定上限 = 固定精英數（2:15 前 1 隻、7:15 前 1 隻、之後 4 隻）')
+    // 正常遊玩模擬：每次生怪 ep 機率變精英（不計同場上限），2,000 場裡沒有一場超過伺服器上限
+    for (const dg of ['goblin', 'crypt']) for (const d of [1, 2]) {
+        const D = C.dg[dg]; let over = 0, mx = 0; const cap = {}
+        for (const T of [300, 665, 900]) cap[T] = await capOf(dg, d, T)
+        for (let k = 0; k < 2000; k++) for (const T of [300, 665, 900]) {
+            let n = D.ef.filter(([t]) => t <= T).reduce((a, e) => a + e[1], 0), acc = 0
+            for (let t = 0; t < T; t += 0.1) { acc += model(D, t) * D.en[d] * 0.1; while (acc >= 1) { acc -= 1; if (t > 90 && Math.random() < D.ep[d]) n++ } }
+            if (n > cap[T]) over++; if (T === 665) mx = Math.max(mx, n)
+        }
+        ok(!over, `${dg} 難度 ${d}：正常遊玩模擬 2,000 場（5:00／11:05／15:00）都在上限內（11:05 最多 ${mx} 隻，上限 ${cap[665]}）`, over)
+    }
+    // 偽造：普通第 5 隻精英、普通／困難第 2 隻王、地獄第 2 隻王太早、地獄第 3 隻王
+    const fresh = async (dg, d, secs) => { const r = await call(GM, 'run_start', { p_dungeon: dg, p_diff: d, p_cls: 'knight' }); await db.query(`update public.runs set started_at = now() - ($2 || ' seconds')::interval where id = $1`, [r.run, String(secs)]); return r.run }
+    let id = await fresh('goblin', 0, 700), res = []
+    for (let i = 0; i < 6; i++) res.push((await call(GM, 'run_drop', { p_run: id, p_src: 'warrior' })).ok)
+    ok(JSON.stringify(res) === '[true,true,true,true,false,false]', '普通：第 5 隻起的精英判定被拒（limit）', res)
+    id = await fresh('goblin', 0, 160); res = []; for (let i = 0; i < 2; i++) res.push((await call(GM, 'run_drop', { p_run: id, p_src: 'warrior' })).ok)
+    ok(JSON.stringify(res) === '[true,false]', '普通 2:40：只出現過 1 隻固定精英，第 2 次被拒', res)
+    for (const d of [0, 1]) { id = await fresh('crypt', d, 700); const a = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }), b = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }); ok(a.ok && b.reason === 'limit', `${['普通', '困難'][d]}：一般王只判定 1 次，第 2 次被拒`, [a.ok, b.reason]) }
+    id = await fresh('goblin', 2, 400); let a = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }), b = await call(GM, 'run_drop', { p_run: id, p_src: 'king' })
+    ok(a.ok && b.reason === 'early', '地獄：第 2 隻王要到終局（10:00）才能判定', [a.ok, b.reason])
+    await db.query(`update public.runs set started_at = now() - interval '650 seconds' where id = $1`, [id])
+    b = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }); const c = await call(GM, 'run_drop', { p_run: id, p_src: 'king' })
+    ok(b.ok && c.reason === 'limit', '地獄終局：第 2 隻王可以判定，第 3 次被拒', [b.ok, c.reason])
 }
 
 // ── 伺服器端解鎖

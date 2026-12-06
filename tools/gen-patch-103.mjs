@@ -26,6 +26,7 @@ revoke execute on function public._firsts_backfill() from public, anon, authenti
 ${fn('_cfg')}
 ${fn('_gear_pick')}
 ${fn('_board_make')}
+${fn('_elite_cap')}
 ${fn('_run_drop')}
 ${fn('run_start')}
 ${town}

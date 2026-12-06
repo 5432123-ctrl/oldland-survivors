@@ -865,6 +865,47 @@ begin
 end $$;
 
 -- 內部：替某一場擲一次掉落並記錄。p_src = 怪物種類（菁英）／king／lord。
+-- 一場最多可以有幾次精英掉落判定（v1.0.3）：依副本的出怪規則（dg.ef 固定精英、dg.ew 怪潮速度、dg.en／ep 難度的數量倍率與精英機率）
+-- 算出「到經過 p_el 秒為止」正常遊玩最多可能出現的精英數。隨機精英近似卜瓦松分布（右尾較長），取 期望值 + 5 個標準差 + 10 的寬鬆上限（超過的機率低於千萬分之一），正常玩家不會碰到；
+-- 實際經過時間一定 ≥ 遊戲內時間（暫停、升級選擇時遊戲時間不走），另外多給 15 秒網路延遲。沒有 ef 的舊設定照舊用 er（每秒幾隻）。
+create or replace function public._elite_cap(p_dg jsonb, p_diff integer, p_el numeric) returns numeric
+language plpgsql immutable set search_path = '' as $$
+declare
+    te  numeric := greatest(coalesce(p_el, 0), 0) + 15;
+    fx  numeric := 0;
+    lam numeric := 0;
+    ep  numeric;
+    e   jsonb;
+    n   integer;
+    i   integer;
+    a   numeric;
+    b   numeric;
+    r   numeric;
+begin
+    if not (p_dg ? 'ef') then return 4 + p_el * public._at(p_dg -> 'er', p_diff); end if;
+    for e in select jsonb_array_elements(p_dg -> 'ef') loop
+        if te >= (e ->> 0)::numeric then fx := fx + (e ->> 1)::numeric; end if;
+    end loop;
+    ep := coalesce(public._at(p_dg -> 'ep', p_diff), 0);
+    if ep > 0 and te > 90 then
+        n := jsonb_array_length(p_dg -> 'ew');
+        for i in 0 .. n - 1 loop
+            a := greatest((p_dg -> 'ew' -> i ->> 0)::numeric, 90);
+            b := case when i < n - 1 then (p_dg -> 'ew' -> (i + 1) ->> 0)::numeric else te end;
+            b := least(b, te); r := (p_dg -> 'ew' -> i ->> 1)::numeric;
+            if b > a then
+                lam := lam + r * (b - a);
+                if i = n - 1 then -- 最後一段每秒再加 ewg
+                    lam := lam + coalesce((p_dg ->> 'ewg')::numeric, 0) * ((b - (p_dg -> 'ew' -> i ->> 0)::numeric) ^ 2 - (a - (p_dg -> 'ew' -> i ->> 0)::numeric) ^ 2) / 2;
+                end if;
+            end if;
+        end loop;
+        lam := lam * coalesce(public._at(p_dg -> 'en', p_diff), 1) * ep;
+        return fx + floor(lam + 5 * sqrt(lam) + 10);
+    end if;
+    return fx;
+end $$;
+
 create or replace function public._run_drop(p_uid uuid, p_run uuid, p_src text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -893,13 +934,14 @@ begin
         if el < 590 then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
         b := dg -> 'lord';
     elsif p_src = 'king' then
-        if r.kings >= 2 then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
-        if el < 290 then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
+        -- 一般王：kmax[難度] 次（普通・困難 1 次，地獄 2 次；沒有 kmax 的舊設定 2 次）。第二隻在終局（10:00）才出現
+        if r.kings >= coalesce(public._at(dg -> 'kmax', r.diff)::integer, 2) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+        if el < 290 or (r.kings >= 1 and dg ? 'kmax' and el < 590) then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
         b := dg -> 'king';
     else
         pool := dg -> 'mobs' -> p_src;
         if pool is null then return jsonb_build_object('ok', false, 'reason', 'src'); end if;
-        if el < 60 or r.elites >= 4 + el * public._at(dg -> 'er', r.diff) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+        if el < 60 or r.elites >= public._elite_cap(dg, r.diff, el) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if; -- 依出怪規則驗證精英數
     end if;
     -- 這個難度的掉落機率表（超過長度取最後一列）：精英用 pe，王・終局王用 pq。各擲一次，不保證掉裝備
     pq := case when b is null then coalesce(c -> 'pe', c -> 'pq') when p_src = 'king' then coalesce(c -> 'pk', c -> 'pq') else coalesce(c -> 'pl', c -> 'pq') end; -- 精英 pe、王 pk、終局王 pl（舊設定：王與終局王共用 pq）
