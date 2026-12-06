@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<base href="../">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>OLDLAND Survivors 奧蘭德：倖存者（v1.0.2 測試版）</title>
+<link rel="stylesheet" href="beta/src/style.css?v=48">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="dusk"></div>
+<div id="hitflash"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="xpbar"><div id="xpfill"></div><span id="lvl">Lv 1</span></div>
+  <div id="hudrow">
+    <div id="slots"></div>
+    <div id="timer">00:00</div>
+    <div id="counters"><span id="watchers" title="正在觀看你戰鬥的人數"></span><span id="lootc" title="這場掉落的裝備"></span><span id="kills">☠ 0</span><span id="gold">◉ 0</span></div>
+  </div>
+  <div id="bossbar" class="hidden"><div id="bossname">哥布林王</div><div class="track"><div id="bossfill"></div></div></div>
+  <div id="banner"></div>
+  <div id="endbar" class="hidden"><span id="endTxt"></span><button id="btnEndNow" class="btn">立即結算</button></div>
+  <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
+  <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
+  <button id="btnSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
+  <button id="btnChat" class="hudbtn hidden" title="聊天（Enter；聊天時遊戲暫停）" aria-label="聊天">💬</button>
+  <button id="btnDash">翻滾</button>
+  <div id="hpbox">
+    <div id="hpbar"><div id="hpfill"></div><span id="hptext">HP</span></div>
+  </div>
+</div>
+
+<!-- 戰鬥彈幕：其他玩家的聊天訊息從右往左飄過（game.js 的 dmPush） -->
+<div id="danmu" aria-hidden="true"></div>
+<!-- 效能資訊（設定裡打開）：FPS 與目前畫質 -->
+<div id="perf" class="hidden" aria-hidden="true"></div>
+
+<!-- 戰鬥中聊天：打開時遊戲暫停，送出或關閉後恢復 -->
+<div id="bchat" class="hidden">
+  <span class="bctag">⏸ 聊天中・遊戲暫停</span>
+  <div class="bcrow">
+    <input id="bchatIn" class="field" maxlength="60" placeholder="輸入訊息，Enter 送出" autocomplete="off" spellcheck="false" enterkeyhint="send">
+    <button id="bchatSend" class="btn">送出</button>
+    <button id="bchatX" class="btn" title="關閉並繼續戰鬥 (Esc)">繼續</button>
+  </div>
+</div>
+
+<!-- 觀戰 -->
+<div id="watchBar" class="hidden">
+  <span id="watchInfo"></span>
+  <button id="btnWatchExit" class="btn">退出觀戰（Esc）</button>
+</div>
+
+<div id="watchLu" class="hidden">
+  <div class="box wide">
+    <h2 id="wluTitle"></h2>
+    <div id="wluCards"></div>
+    <div id="wluHint" class="hint"></div>
+  </div>
+</div>
+
+<!-- Title -->
+<div id="menu" class="screen hidden">
+  <div class="stage">
+    <div class="subtitle">SURVIVORS<small>奧蘭德：倖存者</small></div>
+    <div class="panel p1">
+      <h2>哥布林之夜</h2>
+      <p class="lore">哥布林王的大軍越過了奧蘭德的邊境。<br>到中央村集結，與其他勇者一同出征。</p>
+      <input id="nameIn" class="field" maxlength="12" placeholder="勇者之名" autocomplete="off" spellcheck="false" enterkeyhint="go">
+      <div class="records"><span id="best">最佳紀錄 --:--</span><span id="bank">◉ 0</span></div>
+      <button id="btnStart" class="btn big">進入城鎮</button>
+    </div>
+    <div class="panel p2">
+      <div class="help"><b>移動</b> WASD／方向鍵／拖曳畫面</div>
+      <div class="help"><b>翻滾／閃現</b> 空白鍵　<b>出征</b> 找討伐官巴洛克</div>
+      <div class="help"><b>攻擊</b> 全自動　<b>聊天</b> Enter　<b>互動</b> E</div>
+      <div id="loading">載入中…</div>
+    </div>
+  </div>
+</div>
+
+<!-- 登入大廳（新版標題畫面）：影片背景，介面放在影片裡的兩個金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
+<div id="login" class="screen hidden">
+  <div class="lstage">
+    <video id="loginVid" muted loop playsinline preload="none" poster="assets/ui/login-bg.jpg" disablepictureinpicture></video>
+    <div class="lpanel lp1"><div id="lgMain"></div></div>
+    <div class="lpanel lp2">
+      <div id="lgFoot">
+        <div id="lgWho"></div>
+        <div id="lgState"></div>
+        <div class="lgBar">
+          <button id="lgNews" class="lgmini" title="遊戲公告">📜 公告<i></i></button>
+          <button id="lgMute" class="lgmini" title="音效開關 (M)">♪ 音效</button>
+          <span id="lgVer"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 選角畫面／職業展示廳：背景是遊戲畫布上的實際戰鬥示範，內容由 game.js 的 crBuild／crPick 產生 -->
+<div id="create" class="hidden">
+  <div id="crFlash"></div>
+  <div class="crTop">
+    <div class="crTtl"><h1 id="crTitle">建立角色</h1><p id="crSub"></p></div>
+    <button id="crBack" class="btn">返回</button>
+  </div>
+  <div id="crList"></div>
+  <div id="crStage"></div>
+  <div id="crInfo"></div>
+  <div class="crBot">
+    <div id="crCap"></div>
+    <div id="crSkills"></div>
+    <div id="crForm"></div>
+  </div>
+</div>
+
+<!-- Town lobby -->
+<div id="town" class="hidden">
+  <div id="townTop">
+    <div id="townName">奧蘭德・中央村<small id="townNet">連線中…</small></div>
+    <button id="btnNews" class="hudbtn" title="遊戲公告／改版紀錄 (N)">📜 公告<i></i></button>
+    <button id="btnTownMute" class="hudbtn" title="靜音 (M)">♪</button>
+    <button id="btnTownSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
+    <button id="btnTownExit" class="hudbtn" title="返回標題">⌂</button>
+  </div>
+  <div id="townSide">
+    <button id="btnBag" class="icobtn" title="道具背包 (I)"><img src="assets/ui/btn-bag.png" alt=""><span>背包</span><i></i></button>
+    <button id="btnEquip" class="icobtn" title="角色裝備 (C)"><img src="assets/ui/btn-equip.png" alt=""><span>裝備</span></button>
+    <button id="btnSkill" class="icobtn hidden" title="職業技能樹 (K)"><img src="assets/ui/btn-skill.png" alt=""><span>技能</span><i></i></button>
+    <button id="btnMail" class="icobtn hidden" title="郵件 (L)"><img src="assets/ui/btn-mail.png" alt=""><span>郵件</span><i></i></button>
+  </div>
+  <div id="gearWrap">
+    <div id="equipWin" class="win hidden">
+      <div class="wtitle"><span>角色裝備</span><button class="wx" data-close="eq" title="關閉 (C)">✕</button></div>
+      <div class="doll">
+        <div id="eqL" class="eqcol"></div>
+        <div class="hero"><canvas id="eqHero" width="112" height="112"></canvas><div id="eqName"></div><div id="eqCls"></div><button id="btnHat" class="btn" title="切換頭部裝備的外觀顯示（能力不受影響）"></button></div>
+        <div id="eqR" class="eqcol"></div>
+      </div>
+      <div id="eqStats"></div>
+      <div class="whint">點兩下已穿戴的裝備即可卸下</div>
+    </div>
+    <div id="bagWin" class="win hidden">
+      <div class="wtitle"><span>道具背包</span><button class="wx" data-close="bag" title="關閉 (I)">✕</button></div>
+      <div id="bagGrid"></div>
+      <div class="wfoot"><span id="bagGold">◉ 0</span><span id="bagCount">0 / 30</span><button id="btnSort" class="btn">整理</button></div>
+      <div id="bagBox" class="whint hidden"></div>
+      <div class="whint">點兩下道具即可裝備或使用</div>
+    </div>
+  </div>
+  <div id="tip" class="hidden"></div>
+  <div id="gtoast"></div>
+  <button id="btnAct" class="btn big hidden"></button>
+  <div id="chat">
+    <div id="chatLog"></div>
+    <div id="chatRow">
+      <input id="chatIn" class="field" maxlength="60" placeholder="按 Enter 聊天（公開頻道）" autocomplete="off" spellcheck="false" enterkeyhint="send">
+      <button id="btnSend" class="btn">送出</button>
+    </div>
+  </div>
+</div>
+
+<div id="info" class="screen overlay hidden">
+  <div class="box">
+    <button id="btnInfoX" class="wx boxx hidden" title="關閉 (Esc)" aria-label="關閉">✕</button>
+    <h2 id="infoTitle"></h2>
+    <div id="infoBody"></div>
+    <button id="btnInfoClose" class="btn">返回</button>
+  </div>
+</div>
+
+<div id="shop" class="screen overlay hidden">
+  <div class="box">
+    <h2>王國強化</h2>
+    <p class="quote">葛倫：「金幣放下，剩下的交給我的鐵鎚。淬過火的軍備，會跟著你一輩子。」</p>
+    <div class="records"><span>永久加成，以金幣購買</span><span id="bank2">◉ 0</span></div>
+    <div id="shoplist"></div>
+    <button id="btnShopClose" class="btn">返回</button>
+  </div>
+</div>
+
+<!-- 職業技能樹／出征配置（內容由 game.js 的 renderJob 產生） -->
+<!-- 討伐委託（新版；內容由 game.js 的 renderExp 產生） -->
+<div id="exped" class="hidden">
+  <div id="expWin" class="win">
+    <div class="wtitle"><span>討伐委託</span><button id="btnExpClose" class="wx" title="關閉 (Esc)">✕</button></div>
+    <div id="expBody"></div>
+  </div>
+</div>
+
+<!-- 裝備強化（鐵匠葛倫；內容由 game.js 的 renderForge 產生） -->
+<div id="forge" class="hidden">
+  <div id="forgeWin" class="win">
+    <div class="wtitle"><span>裝備強化</span><button id="btnForgeClose" class="wx" title="關閉 (Esc)">✕</button></div>
+    <div id="forgeBody"></div>
+  </div>
+</div>
+
+<!-- 郵件（內容由 game.js 的 renderMail 產生） -->
+<div id="mail" class="hidden">
+  <div id="mailWin" class="win">
+    <div class="wtitle"><span>郵件</span><button id="btnMailClose" class="wx" title="關閉 (L／Esc)">✕</button></div>
+    <div id="mailBody"></div>
+  </div>
+</div>
+
+<!-- 設定（內容由 game.js 的 renderSet 產生） -->
+<div id="settings" class="hidden">
+  <div id="setWin" class="win">
+    <div class="wtitle"><span>設定</span><button id="btnSetClose" class="wx" title="關閉 (O／Esc)">✕</button></div>
+    <div id="setBody"></div>
+  </div>
+</div>
+
+<div id="job" class="hidden">
+  <div id="jobWin" class="win">
+    <div class="wtitle"><span>職業技能</span><button id="btnJobClose" class="wx" title="關閉 (K)">✕</button></div>
+    <div id="jobBody"></div>
+    <div id="jobTip"></div>
+  </div>
+</div>
+
+<div id="levelup" class="screen overlay hidden">
+  <div class="box wide">
+    <h2 id="luTitle">升級！</h2>
+    <div id="cards"></div>
+    <div class="hint">點選或按 1 / 2 / 3</div>
+  </div>
+</div>
+
+<!-- 戰地寶箱：花當局金幣開箱，三選一 BUFF -->
+<div id="chest" class="screen overlay hidden">
+  <div class="box wide">
+    <h2 id="chestTitle">戰地寶箱</h2>
+    <div id="chestBody"></div>
+  </div>
+</div>
+
+<!-- 討伐寶箱：外圈跑燈 -->
+<div id="wheel" class="screen overlay hidden">
+  <div id="wheelBox"><div id="wheelGrid"></div></div>
+</div>
+
+<div id="pause" class="screen overlay hidden">
+  <div class="box">
+    <h2>暫停</h2>
+    <div id="pauseStats" class="stats"></div>
+    <button id="btnResume" class="btn big">繼續</button>
+    <button id="btnQuit" class="btn">放棄並返回城鎮</button>
+  </div>
+</div>
+
+<div id="over" class="screen overlay hidden">
+  <div class="box">
+    <h2 id="overTitle">你倒下了</h2>
+    <div id="overStats" class="stats"></div>
+    <div id="overLoot"></div>
+    <button id="btnEndless" class="btn big hidden">繼續無盡模式</button>
+    <button id="btnRetry" class="btn big">再戰一場</button>
+    <button id="btnMenu" class="btn">返回城鎮</button>
+  </div>
+</div>
+
+<script src="beta/src/news.js?v=48"></script>
+<script src="beta/src/head.js?v=48"></script>
+<script src="beta/src/atlas.js?v=48"></script>
+<script src="beta/src/config.js?v=48"></script>
+<script src="beta/src/account.js?v=48"></script>
+<script src="beta/src/names.js?v=48"></script>
+<script src="beta/src/net.js?v=48"></script>
+<script src="beta/src/loot.js?v=48"></script>
+<script src="beta/src/game.js?v=48"></script>
+</body>
+</html>
