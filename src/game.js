@@ -2716,7 +2716,7 @@ function runBegin() {
 }
 function runEnsure(R) {
     if (R.id || !R.srv) return Promise.resolve()
-    return OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls }).then((r) => { if (r && r.ok) R.id = r.run; else if (r && r.reason === 'locked' && !R.locked) { R.locked = true; acctNote('伺服器還沒有你通關前一個難度（或前一章）的紀錄：這場不會有戰利品，請先通關解鎖', 8000) } }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
+    return OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls }).then((r) => { if (r && r.ok) R.id = r.run; else if (r && r.reason === 'locked' && !R.locked) { R.locked = true; acctNote('伺服器還沒有你通關前一個難度（或前一章）的紀錄：這場不會有戰利品，請先通關解鎖', 8000) } else if (r && (r.reason === 'rslock' || r.reason === 'restart') && !R.locked) { R.locked = R.rs = true; acctNote('📢 伺服器即將重啟，已暫停出征：這場不會有戰利品，請等重啟完成後再出發。', 8000) } }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
 }
 function lootDrop(e) {
     const R = G.run; if (!R) return
@@ -2987,7 +2987,7 @@ function settle(won) {
         if (R.id && !e.reason) { const q = readJSON(PEND_KEY()) || {}; q.list = (Array.isArray(q.list) ? q.list : []).concat([args]).slice(-8); localStorage.setItem(PEND_KEY(), JSON.stringify(q)) }
         if (e.reason || R.id) ckClear(ckid) // 已排進補結算佇列（或被伺服器拒絕）：檢查點不用再留
         g.jobSet = true; const jb = document.querySelector('#overStats .jobbox'); if (jb && jobOn()) jb.innerHTML = e.reason ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>連線後自動發放</b></div>'
-        el.innerHTML = lootHtml(known, e.reason === 'locked' ? '這個難度在伺服器上還沒解鎖：這場沒有戰利品' : e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
+        el.innerHTML = lootHtml(known, e.reason === 'locked' ? (R.rs ? '伺服器重啟前已暫停出征：這場沒有戰利品' : '這個難度在伺服器上還沒解鎖：這場沒有戰利品') : e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
     }).finally(() => { SETTLE.busy = false; if (G === g) btns(true) })
 }
 // 伺服器結算回來的 JOB 經驗（sum.job = { cls, xp, lv0, lv1 }）顯示在結算畫面
@@ -3237,10 +3237,11 @@ const NET = { c: null, id: Math.random().toString(36).slice(2, 10), others: new 
 function netStart() {
     if (NET.c || !window.OLNet) return
     NET.since = performance.now(); NET.last = ''
-    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/town1', id: NET.id, subs: ['p/#', 'c', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
+    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/town1', id: NET.id, subs: ['p/#', 'c', 'rs', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {
+    if (sub === 'rs') { rsPoll(); return } // GM 排定／取消了全服重啟：向伺服器再查一次（內容以伺服器為準）
     if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
     const txt = tdec.decode(bytes)
     if (sub.startsWith('w/')) { if (sub.slice(2) === NET.id && txt && txt.length <= 16 && (SPEC.viewers.has(txt) || SPEC.viewers.size < 12)) SPEC.viewers.set(txt, performance.now()); return }
@@ -4276,6 +4277,7 @@ function refreshMenu() {
 }
 function startGame(dgi, dfi) {
     if (!loaded) return
+    if (rsLocked()) return rsDeny() // 全服重啟前的最後一段時間不開新副本
     if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
     const D = DUNGEONS[dgi], hg = heroG(sprOf(clsOf(save.cls), mySkin()))
     if (D && ((D.set && !setDone[D.set]) || (hg && !PG[hg]))) { // 副本素材還沒下載完：先載完再出征（顯示進度，避免重複點）；網路斷掉會自動重試，最後還是失敗就不進場
@@ -6494,7 +6496,8 @@ function acctUI() {
 function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause() }
 // GM 管理面板：玩家（查玩家、設定角色、改名、停權）、寄送郵件、發送紀錄。權限由伺服器檢查，這裡只是介面。
 // GMS：面板開著期間的狀態（切換分頁、確認畫面時不會弄丟寫到一半的信）
-const GMS = { tab: 'players', q: '', to: null, all: false, sender: '', title: '', body: '', items: [], pick: 'gold', num: 1000, confirm: null, log: null, logEnd: false, sending: false }
+const GMS = { tab: 'players', q: '', to: null, all: false, sender: '', title: '', body: '', items: [], pick: 'gold', num: 1000, confirm: null, log: null, logEnd: false, sending: false,
+    rs: null, rsErr: '', rsTimer: 0, rsConfirm: null, rsVer: {}, rsF: { ch: 'beta', min: 15, reason: '', msg: '', needV: true } } // rs*：全服重啟分頁
 const mailEsc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
 // 附件：{ k, n }。k = 道具代碼，或 'gold' 金幣、'dia' 鑽石
 const MAIL_CUR = { gold: { name: '金幣', img: 'assets/items/coin.png', c: '#ffd766' }, dia: { name: '鑽石', img: 'assets/items/dia.png', c: '#a8e4ff' } }
@@ -6689,7 +6692,7 @@ function openGM(tab) {
     if (!ACCT.ready || ACCT.role !== 'gm') return
     if (tab) GMS.tab = tab
     if (GMS.tab !== 'players' && !v101On()) GMS.tab = 'players'
-    GMS.confirm = null
+    GMS.confirm = null; GMS.rsConfirm = null; if (GMS.tab === 'restart') GMS.rs = null
     openInfo('GM 管理', (body) => gmBuild(body))
     $('#info .box').scrollTop = 0
 }
@@ -6699,9 +6702,9 @@ function gmBuild(body) {
     const stop = (el) => { el.onkeydown = (e) => e.stopPropagation(); return el } // 在輸入框打字時不要觸發遊戲按鍵（Enter 關視窗、WASD…）
     if (v101On()) {
         const tabs = add(body, 'div', 'gmtabs')
-        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄']]) {
+        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟']]) {
             const b = add(tabs, 'button', 'gmtab' + (GMS.tab === k ? ' on' : ''), t)
-            b.onclick = () => { GMS.tab = k; GMS.confirm = null; gmBuild(); $('#info .box').scrollTop = 0 }
+            b.onclick = () => { GMS.tab = k; GMS.confirm = null; GMS.rsConfirm = null; if (k === 'restart') GMS.rs = null; gmBuild(); $('#info .box').scrollTop = 0 }
         }
     }
     const day = (t) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
@@ -6734,6 +6737,7 @@ function gmBuild(body) {
         add(body, 'div', 'hint', '測試玩家可以進入測試中的內容；GM 另外可以使用這個面板。')
         load()
     } else if (GMS.tab === 'mail') gmCompose(body, add, stop)
+    else if (GMS.tab === 'restart') gmRestart(body, add, stop)
     else gmLog(body, add)
 }
 // 寄送郵件：收件對象 → 寄件人、標題、內容 → 附件 → 預覽確認 → 發送
@@ -6872,6 +6876,334 @@ $('#lgMute').onclick = () => { initAudio(); setMute(!save.mute); acctUI() }
 $('#lgVer').textContent = BETA ? 'v' + BUILD + ' 測試版' : NEWS.length ? 'v' + NEWS[0].v : ''
 acctUI()
 
+// ───────────────────────── 全服重啟（GM 排定；狀態由伺服器管理） ─────────────────────────
+// GM 在「GM 管理 → 全服重啟」排定幾分鐘後重啟（supabase/schema.sql「全服重啟」）。狀態只存在伺服器：
+//   用戶端開頁、每 45 秒（最後 5 分鐘每 15 秒）、回到前景、恢復連線時呼叫 restart_state；GM 排定／取消時另外透過大廳連線送一個「去問伺服器」的訊號
+//   （只是提醒大家立刻再查一次，內容一律以伺服器為準；沒收到的人最慢 45 秒後也會查到）。倒數用伺服器時間校正，不受這台裝置的時鐘影響。
+//   頻道：正式站 'prod'、測試站（/beta/）'beta'，互不影響。
+// 倒數期間：上方一直顯示倒數條（不擋操作）；公告視窗可以關（戰鬥中縮成小卡片、不暫停），點倒數條可以再看；剩 lock 秒（預設 12 分鐘）起暫停出征。
+// 歸零（rsFire）：停止操作 → 戰鬥中的場次照「撤退」結算（已打倒終局王的照通關結算），走原本的結算／檢查點／補結算機制（同一場伺服器只結算一次）
+//   → 把還沒上傳的存檔送出 → 清掉遊戲頁的快取並用新的網址重新載入（繞過 Service Worker 與 CDN 的舊快取）→ 回到登入畫面（登入狀態保留在這台裝置）。
+// 重新載入後版本仍然低於伺服器要求（rsOutdated）：擋住操作，等新版上線後自動再載入一次。伺服器同時會擋掉舊版的出征、交易與強化（_rs_stale）。
+const CLIENT_V = (() => { const s = document.querySelector('script[src*="game.js?v="]'); return s ? parseInt(new URL(s.src).searchParams.get('v'), 10) || 0 : 0 })()
+const RS_KEY = 'oldland-survivors-rs'
+const RS_MARKS = [1800, 900, 600, 300, 180, 60, 30, 10] // 倒數提醒（秒）
+const RS = { ch: BETA ? 'beta' : 'prod', gen: null, minV: 0, lock: 720, next: null, skew: 0, busy: false, again: false, last: 0, fails: 0, timer: 0, firing: false, wait: false, pass: false, off: false, marks: {}, full: 0, miniT: 0, sec: -1 }
+if (/[?&]rs=/.test(location.search)) history.replaceState(null, '', location.pathname) // 重啟後重新載入用的網址參數不用留著
+const rsOn = () => !!OLA && !RS.off
+const rsLeft = () => (RS.next ? (RS.next.at - Date.now() - RS.skew) / 1000 : Infinity)
+const rsLocked = () => rsOn() && !!RS.next && rsLeft() <= RS.lock // 剩下的時間不夠打完一場：暫停出征
+const rsInBattle = () => !!G && !G.demo && (!!BATTLE_ST[state] || state === 'watch')
+const rsFmt = (s) => { s = Math.max(0, Math.ceil(s)); const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0; return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') }
+const rsSpan = (t) => (t >= 60 ? Math.round(t / 60) + ' 分鐘' : t + ' 秒')
+const rsClock = (ms) => new Date(ms).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+const rsNext = (x) => (x && typeof x.at === 'number' ? { id: x.id, at: x.at, reason: cleanText(x.reason, 80), msg: String(x.msg || '').slice(0, 500).trim() } : null)
+const rsAsk = () => OLA.rpc('restart_state', { p_ch: RS.ch }, { pub: true })
+async function rsPoll() {
+    clearTimeout(RS.timer)
+    if (!rsOn() || RS.firing) return
+    if (RS.busy) { RS.again = true; return }
+    const gap = 3000 - (performance.now() - RS.last) // 最快 3 秒查一次（大廳訊號任何人都能送，不能讓它變成洗請求的工具）
+    if (RS.last && gap > 0) { RS.timer = setTimeout(rsPoll, gap); return }
+    RS.busy = true; RS.again = false; RS.last = performance.now()
+    let r = null
+    try { const t0 = Date.now(); r = await rsAsk(); if (r && typeof r.now === 'number') RS.skew = r.now - (t0 + Date.now()) / 2; RS.fails = 0 }
+    catch (e) { if (noFn(e)) { RS.off = true; RS.next = null } else RS.fails++ } // 伺服器還沒有這個功能（資料庫尚未更新）：先不啟用，之後再問
+    RS.busy = false
+    if (RS.firing) return
+    if (r && typeof r.gen === 'number') { RS.off = false; rsApply(r) } else rsTick()
+    if (!RS.firing) RS.timer = setTimeout(() => { RS.off = false; rsPoll() }, RS.off ? 600000 : RS.again ? 300 : RS.fails ? Math.min(60000, 5000 * RS.fails) : rsLeft() < 330 ? 15000 : 45000)
+}
+function rsApply(r) {
+    RS.lock = (r.lock | 0) || 720; RS.minV = r.min_v | 0
+    if (RS.gen === null) { // 這次開頁第一次問到：記下開頁時的世代，之後每個請求都帶著（伺服器用它分辨重啟後有沒有重新載入）
+        RS.gen = r.gen; OLA.client = `${RS.ch}.${CLIENT_V}.${RS.gen}`
+        let back = false; try { back = !!sessionStorage.getItem(RS_KEY) } catch (_) { }
+        if (RS.minV > CLIENT_V) rsOutdated()
+        else if (back) { try { sessionStorage.removeItem(RS_KEY); sessionStorage.removeItem(RS_KEY + '-n') } catch (_) { } setTimeout(() => acctNote('✅ 伺服器重啟完成，已載入最新版本。', 7000), 800) }
+    } else if (r.gen > RS.gen) return rsFire(true) // 重啟已經執行了（這台裝置剛從背景／休眠／斷線回來）
+    else if (RS.wait && RS.minV <= CLIENT_V) rsUnwait()
+    const old = RS.next, n = rsNext(r.next)
+    RS.next = n
+    if (n && (!old || old.id !== n.id)) rsAnnounce(!!old)
+    else if (n && old) n.told = old.told
+    else if (!n && old) rsCancelled()
+    RS.sec = -1; rsTick()
+}
+// 新的重啟公告（changed：原本的倒數被改時間）
+function rsAnnounce(changed) {
+    const n = RS.next; RS.full = 0
+    const txt = `📢 伺服器將在 ${rsSpan(Math.max(1, Math.round(rsLeft())))}後重啟${changed ? '（時間已更新）' : ''}：${n.reason}`
+    if (state === 'town') chatLine('warn', '', txt)
+    if (rsInBattle() && state !== 'watch') banner('伺服器重啟公告')
+    tone(660, 0.18, 'triangle', 0.07); tone(880, 0.25, 'triangle', 0.07, 0, 0.2)
+    rsCard(true)
+}
+function rsCard(auto) {
+    const n = RS.next; if (!n || RS.firing || !loaded) return
+    const mini = rsInBattle(), c = $('#rsCard')
+    $('#rsReason').textContent = n.reason; $('#rsMsg').textContent = n.msg
+    $('#rsAt').textContent = `預定 ${rsClock(n.at - RS.skew)} 重啟`
+    $('#rsTips').innerHTML = [`重啟前 ${Math.round(RS.lock / 60)} 分鐘起暫停出征（剩餘時間不夠完成一場討伐）`, '戰鬥中：倒數結束時自動結算，已取得的戰利品與經驗都會保留；還沒討伐終局王就沒有通關獎勵', '倒數結束後遊戲會自動存檔並重新載入最新版本，不用自己登出', '重啟完成後回到登入畫面，帳號維持登入狀態'].map((t) => `<li>${t}</li>`).join('')
+    c.classList.toggle('mini', mini); show('#rsCard', true); RS.sec = -1; n.told = true
+    if (!mini) RS.full = n.id
+    clearTimeout(RS.miniT); if (mini) RS.miniT = setTimeout(() => { if (c.classList.contains('mini')) show('#rsCard', false) }, auto ? 9000 : 15000)
+    rsTick()
+}
+function rsCardHide() { clearTimeout(RS.miniT); show('#rsCard', false) }
+function rsCancelled() {
+    rsBarShow(false); rsCardHide()
+    const txt = '✅ 伺服器重啟已取消，可以照常遊玩。'
+    if (rsInBattle() && state !== 'watch') { banner('重啟已取消'); chatLine('sys', '', txt) } else acctNote(txt, 6000)
+}
+function rsRemind(t) {
+    const txt = `伺服器將在 ${rsSpan(t)}後重啟`
+    if (rsInBattle() && state !== 'watch') banner(t <= 60 ? `${txt}・戰利品會自動結算` : txt)
+    else acctNote(`📢 ${txt}${t <= 60 ? '，屆時會自動存檔並重新載入。' : rsLocked() ? '（已暫停出征）' : '。'}`, 5000)
+    tone(660, 0.15, 'triangle', 0.06)
+}
+function rsDeny() { acctNote(`📢 伺服器將在 ${rsFmt(rsLeft())} 後重啟，剩餘時間不夠完成一場討伐，已暫停出征。重啟完成後就能再出發。`, 6000) }
+// 每 0.5 秒：更新倒數、到點提醒、歸零
+function rsTick() {
+    if (!rsOn() || RS.firing) return
+    const n = RS.next, bar = $('#rsBar')
+    if (!n) { if (!bar.classList.contains('hidden')) rsBarShow(false); return }
+    const left = rsLeft()
+    if (left <= 0) return rsFire(false)
+    const battle = rsInBattle(), town = state === 'town' && !townBusy() // 城鎮：放在上方按鈕列底下；開著視窗時移到最上面，不蓋住視窗標題
+    if (bar.classList.contains('battle') !== battle) { bar.classList.toggle('battle', battle); document.body.classList.toggle('rsbattle', battle) }
+    if (bar.classList.contains('town') !== town) { bar.classList.toggle('town', town); document.body.classList.toggle('rstown', town) }
+    const boss = battle && !$('#bossbar').classList.contains('hidden'); if (bar.classList.contains('boss') !== boss) bar.classList.toggle('boss', boss)
+    if (loaded && RS.full !== n.id && !battle && (state === 'menu' || state === 'town' || state === 'over') && $('#rsCard').classList.contains('hidden')) rsCard(true) // 還沒看過完整公告（剛開頁，或戰鬥中只看到小卡片）：補看一次
+    const s = Math.ceil(left); if (s === RS.sec) return; RS.sec = s
+    const txt = rsFmt(left); $('#rsBarT').textContent = txt; $('#rsCardT').textContent = txt
+    bar.classList.toggle('lock', left <= RS.lock); bar.classList.toggle('hot', left <= 60); $('#rsCard').classList.toggle('hot', left <= 60); rsBarShow(true)
+    const M = RS.marks[n.id] || (RS.marks[n.id] = { init: false })
+    if (!M.init) { M.init = true; for (const t of RS_MARKS) if (left <= t + 5) M[t] = 1; if (left <= RS.lock + 5) M.lock = 1 } // 剛收到公告：已經過的門檻不補播（公告本身就是提醒）
+    let hit = 0; for (const t of RS_MARKS) if (left <= t && !M[t]) { M[t] = 1; hit = t }
+    if (hit) rsRemind(hit)
+    if (left <= RS.lock && !M.lock) { M.lock = 1; if (!battle) acctNote(`⚔ 距離伺服器重啟不到 ${Math.round(RS.lock / 60)} 分鐘，已暫停出征。`, 6000) }
+}
+function rsBarShow(on) { show('#rsBar', on); document.body.classList.toggle('rsbar', on) } // body.rsbar：其他提示訊息往下讓位（style.css）
+function rsBlock(title, step, note) { $('#rsBlockT').textContent = title; $('#rsStep').textContent = step; $('#rsNote').textContent = note || ''; show('#rsBlock', true) }
+// 歸零。known = 伺服器已經確認重啟執行過了（不用再確認）
+async function rsFire(known) {
+    if (RS.firing || !rsOn()) return
+    RS.firing = true; clearTimeout(RS.timer)
+    const held = state === 'play'; if (held) state = 'pause' // 向伺服器確認的這一兩秒先停住戰鬥
+    for (const k in keys) keys[k] = false; joyStop()
+    rsCardHide(); rsBarShow(false); show('#rsReload', false); show('#rsGM', false)
+    rsBlock('伺服器重啟中', '正在確認伺服器狀態…')
+    // 以伺服器為準：最後一刻被取消或改時間就不重啟；連不上伺服器則照這台裝置的倒數處理
+    let back = null
+    for (let i = 0; i < 6 && !known; i++) {
+        let r = null
+        try { const t0 = Date.now(); r = await Promise.race([rsAsk(), wait(5000).then(() => null)]); if (r && typeof r.now === 'number') RS.skew = r.now - (t0 + Date.now()) / 2 } catch (_) { }
+        if (!r || typeof r.gen !== 'number' || r.gen > RS.gen) break
+        const n = rsNext(r.next); if (!n) { back = r; break }
+        const left = (n.at - Date.now() - RS.skew) / 1000; if (n.id !== (RS.next && RS.next.id) || left > 3) { back = r; break }
+        await wait(Math.max(300, left * 1000 + 300))
+    }
+    if (back) { // 不重啟了：恢復原狀
+        RS.firing = false; show('#rsBlock', false)
+        if (held && state === 'pause' && $('#pause').classList.contains('hidden') && !BC.on && !setOpen()) state = 'play'
+        rsApply(back); RS.timer = setTimeout(rsPoll, 15000); return
+    }
+    try {
+        v101Leave(); hideTip()
+        if (state === 'watch') watchStop('')
+        if (G && !G.ghost && !G.demo && BATTLE_ST[state] && !G.over) {
+            $('#rsStep').textContent = '正在結算這場戰鬥…'; $('#rsNote').textContent = '已取得的戰利品與經驗都會保留'
+            show('#levelup', false); show('#chest', false); show('#pause', false)
+            if (WH.on) { clearTimeout(WH.timer); WH.on = false; show('#wheel', false) }
+            ckSave(true); state = 'play'
+            if (G.won) victory(); else { G.quit = true; gameOver() } // 已經打倒終局王：通關獎勵是達成的，照通關結算；否則照撤退結算（沒有通關獎勵）
+        }
+        for (let i = 0; i < 80 && SETTLE.busy; i++) await wait(250) // 等結算回覆；等不到也沒關係：檢查點與補結算佇列會在重新載入後補上
+        $('#rsStep').textContent = '正在保存資料…'; $('#rsNote').textContent = ''
+        for (let i = 0; i < 40 && ACCT.user && ACCT.ready && !ACCT.banned && (ACCT.dirty || ACCT.busy || TOWNQ.busy); i++) { if (ACCT.dirty && !ACCT.busy) cloudPush(); await wait(250) }
+    } catch (e) { errLog(e, 'restart') }
+    $('#rsStep').textContent = '正在載入最新版本…'; $('#rsNote').textContent = ACCT.user && ACCT.dirty ? '有部分進度還沒同步到雲端（目前連不上伺服器），已保存在這台裝置，重新載入後會自動補上傳。' : ''
+    await rsReload(false)
+}
+// 重新載入最新版本：清掉 Service Worker 快取的遊戲頁、請它檢查更新，再用帶參數的新網址載入（不會拿到瀏覽器或 CDN 快取的舊頁面）。
+// hard：連 Service Worker 一起註銷（上一次重新載入後仍是舊版時用）
+async function rsReload(hard) {
+    try { sessionStorage.setItem(RS_KEY, String(Date.now())) } catch (_) { }
+    try {
+        await Promise.race([(async () => {
+            if (window.caches) { const c = await caches.open('ol-page'); await c.delete(new URL('index.html', location.origin + location.pathname.replace(/[^/]*$/, '')).href) }
+            if (SW_ON) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await (hard ? reg.unregister() : reg.update()) }
+        })(), wait(4000)])
+    } catch (e) { console.warn('rs reload', e) }
+    location.replace(location.pathname + '?rs=' + Date.now().toString(36))
+}
+// 線上目前部署的版本（index.html 裡 game.js 的 ?v=）。不經過任何快取
+async function rsDeployed(ch) {
+    try { const r = await fetch((ch === 'beta' ? 'beta/' : '') + 'index.html?rs=' + Date.now().toString(36), { cache: 'no-store' }); if (!r.ok) return 0; const m = (await r.text()).match(/game\.js\?v=(\d+)/); return m ? +m[1] : 0 } catch (_) { return 0 }
+}
+// 這一頁的版本比伺服器要求的舊（重啟後拿到的還是舊快取，或新版還在發布）：擋住操作，等到新版上線就自動重新載入
+async function rsOutdated() {
+    if (RS.wait) return
+    RS.wait = true; RS.pass = false
+    let tried = 0; try { tried = +sessionStorage.getItem(RS_KEY + '-n') || 0 } catch (_) { }
+    $('#rsReload').onclick = () => rsReload(true)
+    $('#rsGM').onclick = () => { RS.pass = true; show('#rsBlock', false); if (state === 'menu') openGM('restart') }
+    for (let i = 0; RS.wait; i++) {
+        if (!RS.pass) { if (!i) rsBlock('遊戲已更新', '正在取得最新版本…'); show('#rsReload', i > 0); show('#rsGM', ACCT.role === 'gm') }
+        const v = await rsDeployed(RS.ch)
+        if (!RS.wait) return
+        if (v >= RS.minV && tried < 3) { try { sessionStorage.setItem(RS_KEY + '-n', String(tried + 1)) } catch (_) { } return rsReload(tried > 0) }
+        $('#rsStep').textContent = v >= RS.minV ? '這台裝置還在使用舊版的快取' : '新版本正在發布中…'
+        $('#rsNote').textContent = v >= RS.minV ? '請按「重新整理」；如果還是一樣，請關閉分頁後重新開啟遊戲。' : `伺服器要求版本 ${RS.minV}，目前線上是 ${v || '?'}（這一頁是 ${CLIENT_V}）。發布完成後會自動重新載入，請稍候。`
+        await wait(15000)
+    }
+}
+function rsUnwait() { RS.wait = false; show('#rsBlock', false) }
+// GM 排定／取消之後：透過大廳連線請所有人立刻向伺服器再查一次（不在城鎮時臨時連一下）
+function rsPing() {
+    try {
+        if (NET.c && NET.c.online) { NET.c.pub('rs', '1'); return }
+        if (!window.OLNet) return
+        const c = window.OLNet.create({ base: 'oldland-survivors/v1/town1', id: 'g' + NET.id, subs: ['rs'], onMsg() { }, onStatus: (s) => { if (s === 'online') { c.pub('rs', '1'); setTimeout(() => c.close(), 1000) } } })
+        setTimeout(() => c.close(), 12000)
+    } catch (e) { console.warn('rs ping', e) }
+}
+function rsInit() {
+    if (!OLA) return
+    OLA.onRestart = () => { RS.last = 0; rsPoll() }
+    $('#rsBar').onclick = () => { if ($('#rsCard').classList.contains('hidden')) rsCard(false); else rsCardHide() }
+    $('#rsOk').onclick = rsCardHide; $('#rsX').onclick = rsCardHide
+    $('#rsCard').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) rsCardHide() })
+    // 遮罩或公告視窗開著的時候，按鍵不要傳到遊戲
+    window.addEventListener('keydown', (e) => {
+        if (!$('#rsBlock').classList.contains('hidden')) { e.stopImmediatePropagation(); return }
+        const c = $('#rsCard'); if (c.classList.contains('hidden') || c.classList.contains('mini')) return
+        e.stopImmediatePropagation(); if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); rsCardHide() }
+    }, true)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { rsTick(); rsPoll() } })
+    window.addEventListener('pageshow', (e) => { if (e.persisted) rsPoll() })
+    window.addEventListener('online', () => rsPoll())
+    setInterval(rsTick, 500)
+    rsPoll()
+}
+
+// ── GM：全服重啟分頁（排定、倒數、取消、紀錄）
+const RS_CH = { beta: 'Beta 測試站', prod: '正式站' }
+async function gmRsLoad() {
+    try { const r = await OLA.rpc('gm_restart_list'); r.skew = r.now - Date.now(); GMS.rs = r; GMS.rsErr = '' }
+    catch (e) { GMS.rs = null; GMS.rsErr = noFn(e) ? '伺服器還沒有全服重啟功能（資料庫尚未更新）' : '載入失敗：' + e.message }
+    if (GMS.tab === 'restart' && !$('#info').classList.contains('hidden') && $('#infoBody .gmtabs')) gmBuild()
+}
+function gmRestart(body, add, stop) {
+    const wrap = add(body, 'div', 'gmmail'), F = GMS.rsF, L = GMS.rs
+    clearInterval(GMS.rsTimer)
+    if (!L) { add(wrap, 'div', GMS.rsErr ? 'gmnote warn' : 'hint', GMS.rsErr || '載入中…'); if (GMS.rsErr) { const b = add(wrap, 'button', 'btn', '重試'); b.onclick = () => { GMS.rsErr = ''; gmBuild() } } else gmRsLoad(); return }
+    if (GMS.rsConfirm) return gmRsConfirm(wrap, add)
+    const left = (r) => (r.at - Date.now() - L.skew) / 1000, waits = L.rows.filter((r) => r.st === 'wait' && left(r) > 0)
+    const day = (t) => new Date(t - L.skew).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    // 目前的倒數
+    add(wrap, 'div', 'gml', '目前的重啟倒數')
+    if (!waits.length) add(wrap, 'div', 'gmnote', '目前沒有排定的重啟。')
+    const cds = []
+    for (const r of waits) {
+        const c = add(wrap, 'div', 'rsnow'), hd = add(c, 'div', 'hd'); add(hd, 'span', '', RS_CH[r.ch]); add(hd, 'b', '', r.reason)
+        const cd = add(c, 'div', 'cd'); cds.push([cd, r])
+        if (r.msg) { const m = add(c, 'div', 'gmbody'); m.textContent = r.msg }
+        add(c, 'div', 'gmnote', `由 ${r.by} 在 ${day(r.set)} 排定${r.min_v ? `・重啟後要求版本 ${r.min_v}` : '・不限版本'}`)
+        const x = add(c, 'button', 'btn', '取消這次重啟')
+        x.onclick = async () => {
+            if (!confirm(`確定取消「${RS_CH[r.ch]}」的重啟倒數嗎？\n所有玩家會收到「重啟已取消」的通知。`)) return
+            x.disabled = true
+            try { const k = await OLA.rpc('gm_restart_cancel', { p_id: r.id }); acctNote(k.ok ? `已取消 ${RS_CH[r.ch]} 的重啟` : '這次重啟已經執行或已被取消', 5000) } catch (e) { acctNote('取消失敗：' + e.message, 6000) }
+            rsPing(); RS.last = 0; rsPoll(); GMS.rs = null; gmBuild()
+        }
+    }
+    const tick = () => {
+        if (!wrap.isConnected) return clearInterval(GMS.rsTimer)
+        for (const [el, r] of cds) { const s = left(r); if (s <= 0) { clearInterval(GMS.rsTimer); GMS.rs = null; setTimeout(() => { if (wrap.isConnected) gmBuild() }, 1500); return } el.innerHTML = `${rsFmt(s)}<small>預定 ${day(r.at)} 重啟${s <= L.lock ? '・已暫停出征' : ''}</small>` }
+    }
+    tick(); if (cds.length) GMS.rsTimer = setInterval(tick, 500)
+    // 排定新的重啟
+    add(wrap, 'div', 'gml', '排定重啟・範圍')
+    const seg = add(wrap, 'div', 'gmseg')
+    if (!L.prod && F.ch !== 'beta') F.ch = 'beta'
+    for (const [k, t] of [['beta', 'Beta 測試站'], ['prod', '正式站'], ['all', '兩者都重啟']]) { const b = add(seg, 'button', 'gmtab' + (F.ch === k ? ' on' : ''), t); b.disabled = k !== 'beta' && !L.prod; b.onclick = () => { F.ch = k; gmBuild() } }
+    const chs = F.ch === 'all' ? ['beta', 'prod'] : [F.ch]
+    if (!L.prod) add(wrap, 'div', 'gmnote', '正式站的重啟要等正式版也有這個功能之後才開放（目前只影響 Beta 測試站的玩家）。')
+    if (waits.some((r) => chs.includes(r.ch))) add(wrap, 'div', 'gmnote warn', '這個範圍已經有排定的重啟：送出後會取代原本的倒數。')
+    add(wrap, 'div', 'gml', '幾分鐘後重啟')
+    const row = add(wrap, 'div', 'rschips'), note = add(wrap, 'div', 'gmnote')
+    const num = stop(add(row, 'input', 'field')); num.type = 'number'; num.min = 1; num.max = 1440; num.inputMode = 'numeric'; num.value = F.min; add(row, 'span', '', '分鐘')
+    const tell = () => {
+        const m = F.min | 0, okm = m >= 1 && m <= 1440
+        note.className = 'gmnote' + (!okm || m * 60 <= L.lock ? ' warn' : '')
+        note.textContent = !okm ? '請輸入 1～1440 分鐘。' : `預定 ${rsClock(Date.now() + m * 60000)} 重啟。` + (m * 60 <= L.lock ? `少於 ${Math.round(L.lock / 60)} 分鐘：公告一發出就暫停出征，正在戰鬥的玩家會在歸零時中斷結算（保留戰利品與經驗，沒有通關獎勵）。` : `重啟前 ${Math.round(L.lock / 60)} 分鐘起暫停出征，在那之前出征的玩家來得及打完。`)
+        for (const b of row.querySelectorAll('.gmtab')) b.classList.toggle('on', +b.dataset.m === m)
+    }
+    for (const m of [5, 10, 15, 30, 60]) { const b = add(row, 'button', 'gmtab', String(m)); b.dataset.m = m; b.onclick = () => { F.min = m; num.value = m; tell() } }
+    num.oninput = () => { F.min = Math.floor(+num.value) || 0; tell() }; tell()
+    add(wrap, 'div', 'gml', '重啟原因').insertAdjacentHTML('beforeend', '<small>玩家看得到・最多 80 字</small>')
+    const rs = stop(add(wrap, 'input', 'field')); rs.maxLength = 80; rs.placeholder = '例如：v1.0.4 版本更新'; rs.value = F.reason; rs.oninput = () => { F.reason = rs.value }
+    const pre = add(wrap, 'div', 'rschips'); for (const t of ['版本更新', '例行維護', '緊急修正']) { const b = add(pre, 'button', 'gmtab', t); b.onclick = () => { F.reason = t; rs.value = t } }
+    add(wrap, 'div', 'gml', '公告內容').insertAdjacentHTML('beforeend', '<small>選填・最多 500 字</small>')
+    const ms = stop(add(wrap, 'textarea', 'field')); ms.maxLength = 500; ms.rows = 4; ms.placeholder = '給玩家的說明，例如更新內容、預計多久完成。'; ms.value = F.msg; ms.oninput = () => { F.msg = ms.value }
+    const ck = add(wrap, 'label', 'gmck'), cb = add(ck, 'input', ''); cb.type = 'checkbox'; cb.checked = F.needV; add(ck, 'span', '', '重啟後要求玩家使用線上最新版本'); cb.onchange = () => { F.needV = cb.checked }
+    const vn = add(wrap, 'div', 'gmnote', '正在讀取線上版本…')
+    const vshow = () => { vn.textContent = chs.map((c) => `${RS_CH[c]}目前線上版本 ${GMS.rsVer[c] || '讀取中…'}`).join('、') + '。勾選後，沒有載入到這個版本的用戶端不能出征、交易與強化（請先完成部署，再排定重啟）。' }
+    vshow(); for (const c of chs) rsDeployed(c).then((v) => { GMS.rsVer[c] = v || 0; if (vn.isConnected) vshow() })
+    const go = add(wrap, 'button', 'btn big', '預覽並確認')
+    go.onclick = async () => {
+        const m = F.min | 0; if (!(m >= 1 && m <= 1440)) return acctNote('請輸入 1～1440 分鐘')
+        if (!F.reason.trim()) return acctNote('請輸入重啟原因')
+        go.disabled = true
+        const ver = {}; for (const c of chs) ver[c] = F.needV ? (GMS.rsVer[c] = await rsDeployed(c)) : 0
+        if (F.needV && chs.some((c) => !ver[c])) { go.disabled = false; return acctNote('讀不到線上版本，請稍後再試（或取消勾選版本要求）', 6000) }
+        GMS.rsConfirm = { chs, ver, ok: false }; gmBuild(); $('#info .box').scrollTop = 0
+    }
+    // 紀錄
+    add(wrap, 'div', 'gml', '操作紀錄')
+    const ST = { wait: '等待中', done: '已執行', cancel: '已取消' }, list = add(wrap, 'div', 'gmlog')
+    if (!L.rows.length) add(list, 'div', 'hint', '還沒有排定過重啟')
+    for (const r of L.rows) {
+        const st = r.st === 'wait' && left(r) <= 0 ? 'done' : r.st, d = add(list, 'details', 'gmlg'), sm = add(d, 'summary', '')
+        add(sm, 'span', 'dt', day(r.at)); add(sm, 'b', '', r.reason); add(sm, 'span', 'to' + (r.ch === 'prod' ? ' all' : ''), RS_CH[r.ch]); add(sm, 'span', 'st ' + st, ST[st])
+        add(d, 'div', 'gmst', `由 ${r.by} 在 ${day(r.set)} 排定・預定 ${day(r.at)} 重啟・${r.min_v ? '要求版本 ' + r.min_v : '不限版本'}` + (r.st === 'cancel' ? `・${day(r.cat)} ${r.why === 'replaced' ? '被新的排程取代' : '由 ' + (r.cby || 'GM') + ' 取消'}` : ''))
+        const bd = add(d, 'div', 'gmbody'); bd.textContent = r.msg || '（沒有公告內容）'
+    }
+}
+function gmRsConfirm(wrap, add) {
+    const C = GMS.rsConfirm, F = GMS.rsF, L = GMS.rs, m = F.min | 0
+    add(wrap, 'div', 'gmchk-t', '請確認重啟內容')
+    const box = add(wrap, 'div', 'gmchk all')
+    const line = (k, v, cls) => { const r = add(box, 'div', 'gmkv' + (cls ? ' ' + cls : '')); add(r, 'span', '', k); const b = add(r, 'b', ''); b.textContent = v }
+    line('重啟範圍', C.chs.map((c) => RS_CH[c]).join('＋') + '的所有在線玩家', 'hot')
+    line('倒數時間', `${m} 分鐘（預定 ${rsClock(Date.now() + m * 60000)} 重啟）`)
+    line('重啟原因', F.reason.trim())
+    line('版本要求', F.needV ? C.chs.map((c) => `${RS_CH[c]} ${C.ver[c]}`).join('、') : '不限版本')
+    const bd = add(box, 'div', 'gmbody'); bd.textContent = F.msg.trim() || '（沒有公告內容）'
+    add(box, 'div', 'gmnote warn', (m * 60 <= L.lock ? '送出後立刻暫停出征；' : `重啟前 ${Math.round(L.lock / 60)} 分鐘起暫停出征；`) + '歸零時所有玩家停止操作、自動存檔並重新載入，戰鬥中的場次中斷結算（保留戰利品與經驗，不發未達成的通關獎勵）。')
+    add(box, 'div', 'gmnote', '倒數由伺服器管理，送出後可以關閉這個頁面；歸零前隨時可以回來取消。')
+    const ck = add(wrap, 'label', 'gmck'), cb = add(ck, 'input', ''); cb.type = 'checkbox'; cb.checked = C.ok; add(ck, 'span', '', `我已確認：${m} 分鐘後重啟 ${C.chs.map((c) => RS_CH[c]).join(' 與 ')}`)
+    const row = add(wrap, 'div', 'gmbtns'), back = add(row, 'button', 'btn', '返回修改'), send = add(row, 'button', 'btn big', '確認排定')
+    send.disabled = !C.ok; cb.onchange = () => { C.ok = cb.checked; send.disabled = !C.ok || GMS.sending }
+    back.onclick = () => { GMS.rsConfirm = null; gmBuild() }
+    send.onclick = async () => {
+        if (GMS.sending || !C.ok) return
+        GMS.sending = true; send.disabled = true; send.textContent = '送出中…'
+        const WHY = { bad: '內容不符合規則（時間 1～1440 分鐘、原因 80 字內、公告 500 字內）', prod_off: '正式站的重啟尚未開放' }
+        let done = 0
+        try {
+            for (const c of C.chs) {
+                const r = await OLA.rpc('gm_restart_set', { p_ch: c, p_minutes: m, p_reason: F.reason.trim(), p_msg: F.msg.trim(), p_min_v: C.ver[c] | 0 })
+                if (r.ok) done++; else acctNote(`${RS_CH[c]}排定失敗：${WHY[r.reason] || r.reason}`, 8000)
+            }
+            if (done) { acctNote(`📢 已排定 ${m} 分鐘後重啟（${C.chs.map((c) => RS_CH[c]).join('、')}）`, 6000); tone(988, 0.2, 'triangle', 0.07); Object.assign(F, { reason: '', msg: '' }) }
+        } catch (e) { acctNote('排定失敗：' + (noFn(e) ? '伺服器還沒有全服重啟功能（資料庫尚未更新）' : e.message), 8000) }
+        finally { GMS.sending = false; GMS.rsConfirm = null; GMS.rs = null; rsPing(); RS.last = 0; rsPoll(); gmBuild(); $('#info .box').scrollTop = 0 }
+    }
+}
+
 // ───────────────────────── 畫質自動調整 ─────────────────────────
 function qlApply(lvl) { if (lvl === QL.lvl && QL.mode) return; QL.lvl = lvl; QL.lite = lvl >= 2; resize(); if (G && state !== 'town') { ctx.setTransform(1, 0, 0, 1, 0, 0) } }
 function qlReset() { const m = setOf().q; QL.mode = m; QL.acc = QL.n = QL.bad = QL.good = 0; QL.lvl = -1; qlApply(m === 'fast' ? 2 : 0) }
@@ -6954,9 +7286,10 @@ function swPrune() {
 }
 bootLoad()
 refreshMenu()
+rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()
