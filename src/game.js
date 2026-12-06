@@ -5950,7 +5950,9 @@ async function acctSync(fresh) {
             const carry = ACCT.strict ? null : cache && hasProgress(cache) ? cache : hasProgress(guest) && !guest.migrated ? guest : null
             const moved = carry === guest && !!carry
             if (moved) { guest.migrated = u.id; localStorage.setItem(SAVE_KEY, JSON.stringify(guest)) }
-            useSave(key, Object.assign({}, carry || { name: (guest && guest.name) || (stale ? '' : save.name), mute: save.mute, news: save.news, set: save.set }, { ep: ACCT.ep }))
+            // 這個瀏覽器有可以移植的舊版訪客進度時，新帳號不先沿用舊名稱：否則會自動登記成這個帳號的名稱，之後移植到別的帳號時名稱就被自己占走了
+            const lgName = !carry && guest && legacyHas(guest) && !guest.migrated
+            useSave(key, Object.assign({}, carry || { name: lgName ? '' : (guest && guest.name) || (stale ? '' : save.name), mute: save.mute, news: save.news, set: save.set }, { ep: ACCT.ep }))
             const p = await OLA.rpc('save_put', { p_data: save, p_rev: 0 })
             if (p.banned) ACCT.banned = true
             else if (!p.ok) { useSave(key, p.data); ACCT.rev = p.rev } // 剛好另一台裝置先建了存檔
@@ -6237,7 +6239,7 @@ function crOpen(mode) {
     if (!loaded || crOpenNow()) return
     CR.mode = mode; CR.back = state === 'town' ? 'town' : 'menu'
     const want = mode === 'create' ? LG.cls || save.cls : save.cls
-    CR.cls = classOn(want) ? want : 'knight'; CR.auto = true; CR.max = false; CR.msg = ''; CR.busy = false
+    CR.cls = classOn(want) ? want : 'knight'; CR.auto = true; CR.max = false; CR.msg = mode === 'create' ? LG.msg || '' : ''; CR.busy = false
     hideTitle(); hideTip(); joyStop(); for (const k in keys) keys[k] = false
     show('#town', false); show('#info', false); show('#hud', false); show('#btnAct', false)
     state = 'create'; setAtmos(null); useTheme(DEMO_DF); need(['img:demoGround', 'set:goblin'], true)
@@ -6458,7 +6460,7 @@ async function claimName(name) {
 // 既有玩家第一次登入：沿用原本的名字（合規又沒被用走就直接設定，不用多一步）
 async function autoClaim() {
     const n = save.name, r = await claimName(n)
-    if (!r.ok) { LG.draft = n; LG.msg = r.reason === 'taken' ? `「${n}」已經有人使用了，請換一個名稱` : NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI() }
+    if (!r.ok) { LG.draft = n; LG.msg = r.reason === 'taken' ? (hasProgress(save) ? `原本的名稱「${n}」已經被其他帳號使用，請取一個新名稱` : `「${n}」已經有人使用了，請換一個名稱`) : NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI() }
 }
 function lgEnter() {
     if (!loaded || lgPhase() !== 'ready' || acctBlocked()) return
@@ -6506,13 +6508,16 @@ function lgBuild(ph) {
         btn(el, '', '登出', acctSignOut)
     } else if (ph === 'create') {
         if (createOn()) { // 新版：全螢幕的選角畫面（見 crOpen）。第一次進到這個階段時自動開啟；按返回會回到這張面板
-            add(el, 'h2', 'lgTitle', '建立角色')
-            add(el, 'p', 'lgSub', '為你的勇者命名，選擇踏上旅途的第一個職業')
-            const go = btn(el, 'big', loaded ? '開始建立角色' : '載入中…', () => crOpen('create')); go.disabled = !loaded
+            // 帳號已經有進度、只是還沒有名稱（例如移植進來的舊角色，原本的名稱被別的帳號用了）：說清楚角色都在，只要取名
+            const hp = !!ACCT.user && hasProgress(save)
+            add(el, 'h2', 'lgTitle', hp ? '為角色取名' : '建立角色')
+            add(el, 'p', 'lgSub', hp ? '你的角色與進度都已經保存在帳號裡，只要取一個名稱就能繼續遊戲。' : '為你的勇者命名，選擇踏上旅途的第一個職業')
+            if (hp) { add(el, 'p', 'lgNote', `${CLASSES[clsOf(save.cls)].name}　${saveSum(save)}`); if (LG.msg) add(el, 'p', 'lgNote old', LG.msg) }
+            const go = btn(el, 'big', !loaded ? '載入中…' : hp ? '取名並繼續' : '開始建立角色', () => crOpen('create')); go.disabled = !loaded
             const lgc = legacyShow(); if (lgc) { const lp = ACCT.legacy && ACCT.legacy.state === 'pending'; btn(el, '', lp ? '📦 舊版進度移植：審核中' : '📦 移植舊版訪客進度', legacyOpen); add(el, 'p', 'lgNote', lp ? 'GM 核准後舊角色會直接出現在這裡；也可以先建立新角色遊玩，進度不會被覆蓋。' : '有舊版訪客進度的話，可以先送出移植申請，不必建立新角色。') }
             if (ACCT.user) btn(el, '', '登出', acctSignOut)
             else btn(el, '', '返回', () => { LG.guest = false; localStorage.removeItem(GUEST_KEY); LG.draft = null; LG.msg = ''; acctUI() })
-            if (loaded && !LG.crAuto && !lgc && state === 'menu') { LG.crAuto = true; setTimeout(() => { if (state === 'menu' && lgPhase() === 'create' && createOn()) crOpen('create') }, 0) }
+            if (loaded && !LG.crAuto && !lgc && !hp && state === 'menu') { LG.crAuto = true; setTimeout(() => { if (state === 'menu' && lgPhase() === 'create' && createOn()) crOpen('create') }, 0) }
             return
         }
         const acct = !!ACCT.user, gm = acct && ACCT.role === 'gm', chk = gm ? OLNames.checkGM : OLNames.check

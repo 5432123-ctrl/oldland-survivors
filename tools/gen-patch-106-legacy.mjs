@@ -1,11 +1,12 @@
 // 產生 v1.0.6「舊版訪客進度移植（玩家申請、GM 審核）」的資料庫更新檔，並在 PGlite 演練：
 // 「線上目前的版本（預設 aefecac＝已套用的 v1.0.6）＋更新檔（執行兩次）」和「整份新版 schema.sql」的函式、權限、資料表、索引、設定必須完全相同；
 // 既有存檔、帳號、設定、郵件、履歷一個位元組都不變；更新後照常開遊戲、出征、結算；移植申請可以送出、GM 看得到。
-//   node tools/gen-patch-106-legacy.mjs [舊版 commit=aefecac]  →  supabase/patch-v1.0.6-legacy.sql
+//   node tools/gen-patch-106-legacy.mjs [舊版 commit=aefecac] [輸出檔=supabase/patch-v1.0.6-legacy.sql]
+//   v1.0.6b（名稱衝突提示）：node tools/gen-patch-106-legacy.mjs 4cd4ed7 supabase/patch-v1.0.6b-legacy-name.sql
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import { boot } from './pg-mock.mjs'
-const root = new URL('..', import.meta.url), ref = process.argv[2] || 'aefecac'
+const root = new URL('..', import.meta.url), ref = process.argv[2] || 'aefecac', out = process.argv[3] || 'supabase/patch-v1.0.6-legacy.sql'
 const read = (f) => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
 const show = (f) => execSync(`git show ${ref}:${f}`, { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n')
 const has = (f) => fs.existsSync(new URL(f, root)), S = read('supabase/schema.sql'), O = show('supabase/schema.sql'), L = read('supabase/loot.sql'), LB = has('supabase/loot-beta.sql') ? read('supabase/loot-beta.sql') : ''
@@ -31,7 +32,7 @@ ${table}
 ${changed.map((x) => x.text).join('\n')}
 ${grants}commit;
 `
-fs.writeFileSync(new URL('supabase/patch-v1.0.6-legacy.sql', root), patch)
+fs.writeFileSync(new URL(out, root), patch)
 // 演練
 const sig = async (db) => [...(await db.query(`select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' k, pg_get_functiondef(p.oid) || coalesce(p.proacl::text, '') v from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' order by 1`)).rows,
     ...(await db.query(`select 'cfg:' || k k, v::text v from public.game_config order by k`)).rows,

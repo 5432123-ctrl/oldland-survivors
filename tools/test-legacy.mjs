@@ -129,6 +129,20 @@ let cid
     r = await call(R, 'legacy_submit', { p_data: { ep: 2, name: '可疑', gold: 9999999, wins: 1, dia: 50, bag: [] } }); ok(r.ok, '被拒絕後可以重新申請（例如補上正確的瀏覽器資料）', r)
 }
 
+// ── 舊名稱已被別的帳號用掉（正式服申請 #1 的情況：玩家先用 Google 登入時自動登記了舊名稱，再用訪客帳號申請移植）
+{
+    const Z = await user('same@example.com'); await call(Z, 'account_bootstrap', {}); let r = await call(Z, 'claim_name', { p_name: '同名勇者' }); ok(r.ok, '另一個帳號先登記了舊名稱', r)
+    const W = await anon(); await call(W, 'account_bootstrap', {})
+    r = await call(W, 'legacy_submit', { p_data: { ep: 2, name: '同名勇者', cls: 'knight', gold: 300, wins: 2, bag: bagOf([{ u: 1, k: 'g_sword1', e: 3 }]), eq: {} } }); const cw = r.id
+    const g = await call(GM, 'gm_legacy_get', { p_id: cw }); ok(g.name_owner && g.name_owner.id === Z && g.name_owner.name === '同名勇者', 'GM 審核時看得到舊名稱已被哪個帳號使用', g.name_owner)
+    const g0 = await call(GM, 'gm_legacy_get', { p_id: cid }); ok(g0.name_owner === null, '名稱沒有衝突時不顯示', g0.name_owner)
+    r = await call(GM, 'gm_legacy_decide', { p_id: cw, p_ok: true, p_mode: 'replace' }); ok(r.ok && r.name === null, '照樣可以核准；名稱沿用不了', r)
+    const pz = await q1('select name from public.profiles where id = $1', [Z]), pw = await q1('select name from public.profiles where id = $1', [W]), d = (await getSave(W)).data
+    ok(pz.name === '同名勇者' && pw.name === null && d.gold === 300 && d.wins === 2 && inv(d).some((x) => x.k === 'g_sword1' && x.e === 3), '另一個帳號的名稱不動；角色與資產完整移入，玩家登入後只需要重新取名', [pz, pw, d.gold])
+    r = await call(W, 'claim_name', { p_name: '新名字' }); const d2 = (await getSave(W)).data
+    ok(r.ok && d2.gold === 300 && inv(d2).length === inv(d).length, '重新取名後角色與資產不變', r)
+}
+
 // ── 權限
 {
     for (const fn of ['_legacy_fp(jsonb)', '_legacy_review(jsonb)', '_legacy_build(jsonb, jsonb, text, integer)', '_legacy_blank(jsonb)', '_legacy_base(uuid, jsonb)']) {

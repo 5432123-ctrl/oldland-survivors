@@ -279,6 +279,7 @@ function render(body, tab, X) {
             kv(ol, '討伐', `${fmt(s.wins)} 次・最佳 ${s.best ? Math.floor(s.best / 60) + ':' + String(Math.floor(s.best % 60)).padStart(2, '0') : '—'}`); kv(ol, 'JOB', jobTxt(s.job))
             kv(ol, '通關紀錄', Object.keys(s.clears || {}).map((k) => `${dgName(k.includes('@') ? k : k + '@0')} ×${s.clears[k]}`).join('、') || '—')
             kv(ol, '裝備', X.rarity.slice(0, 6).map((r, i) => (s.gear && s.gear[i] ? `${r[0]} ${s.gear[i]}` : '')).filter(Boolean).join('・') || '—'); kv(ol, '強化石', fmt(s.stone))
+            if (c.name_owner) add(box, 'div', 'gmnote gmsev3', `⚠ 舊名稱「${c.name_owner.name}」已經被另一個帳號使用（${c.name_owner.guest ? '訪客帳號' : 'Google 帳號'}，最後上線 ${day(c.name_owner.last)}）。核准後角色和資產會正常移入，但名稱沿用不了，玩家登入時要重新取一個名稱。那個帳號常常是同一位玩家先用 Google 登入時自動建立的，請先和玩家確認。`)
             add(box, 'div', 'gml', '異常提示（只是提示，請 GM 判斷）')
             if (!c.review.flags.length) add(box, 'div', 'gmnote', '沒有發現異常。')
             for (const f of c.review.flags) { const d = add(box, 'div', 'gmnote ' + sevc(f.sev)); d.textContent = `【${SEV[f.sev]}】${f.d}${f.n != null ? '（' + fmt(f.n) + '）' : ''}` }

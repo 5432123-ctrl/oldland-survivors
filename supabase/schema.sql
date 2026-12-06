@@ -3563,6 +3563,8 @@ begin
         'target', jsonb_build_object('id', c.user_id, 'name', pf.name, 'role', pf.role, 'banned', pf.banned, 'guest', public._is_guest(c.user_id), 'email', (select u.email from auth.users u where u.id = c.user_id),
             'last', pf.last_seen, 'rev', sv.rev, 'blank', bl, 'gold', coalesce((sv.data ->> 'gold')::numeric, 0), 'dia', coalesce((sv.data ->> 'dia')::numeric, 0),
             'wins', coalesce((sv.data ->> 'wins')::numeric, 0), 'items', (select count(*) from public._inv_all(coalesce(sv.data, '{}'::jsonb)))),
+        -- 舊名稱已被其他帳號使用（核准後名稱沿用不了，玩家要重新取名；那個帳號常常是同一位玩家先用 Google 登入建立的）
+        'name_owner', (select jsonb_build_object('id', q.id, 'name', q.name, 'guest', public._is_guest(q.id), 'last', q.last_seen) from public.profiles q where lower(q.name) = lower(c.name) and q.id <> c.user_id),
         'similar', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'state', o.state, 'name', o.name, 'acct', (select q.name from public.profiles q where q.id = o.user_id)))
             from public.legacy_claims o where o.id <> c.id and o.state <> 'rejected' and (lower(o.name) = lower(c.name)
                 or (select count(*) from public._inv_loc(o.data) a join public._inv_loc(c.data) z on a.x ->> 'k' = z.x ->> 'k' and a.x ->> 'u' = z.x ->> 'u') >= 3)), '[]'::jsonb),
