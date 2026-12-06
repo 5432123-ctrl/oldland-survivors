@@ -58,6 +58,9 @@ create table if not exists public.role_grants (
 
 -- 角色名稱：帳號的角色名稱全服唯一（不分大小寫），由 claim_name 設定，存檔裡的 name 一律以這裡為準
 alter table public.profiles add column if not exists name text;
+-- 訪客（Supabase 匿名帳號）：登入方式之一，不是玩家階級——遊戲規則、資產、經濟與 Google 玩家完全相同。
+-- guest 只是記下「上次看到時是不是訪客」，用來統計新訪客與綁定 Google 的次數；判斷一律看 auth.users.is_anonymous（public._is_guest）
+alter table public.profiles add column if not exists guest boolean;
 create unique index if not exists profiles_name_key on public.profiles (lower(name));
 
 -- 名稱字詞清單（和 src/names.js 的 BAD / RESERVED 同一份）
@@ -105,20 +108,43 @@ end $$;
 
 -- ───────────────────────── player API ─────────────────────────
 -- 登入後呼叫一次：建立 profile（第一次）、更新最後上線時間，回傳角色與雲端存檔。
+-- 這個帳號目前是不是訪客（匿名帳號）。只給「帳號管理」用（綁定提醒、GM 標示、統計），不可以拿來做遊戲規則的分支（見 AI自我開發/共通開發準則Skill）
+create or replace function public._is_guest(p_uid uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select u.is_anonymous from auth.users u where u.id = p_uid), false)
+$$;
+revoke all on function public._is_guest(uuid) from public, anon, authenticated;
+
 create or replace function public.account_bootstrap() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid();
     p   public.profiles;
     s   public.saves;
+    gst boolean := public._is_guest(uid);
+    nw  integer;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
-    insert into public.profiles (id, role)
-        select uid, coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid), 'player')
+    insert into public.profiles (id, role, guest)
+        select uid, coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid), 'player'), gst
         on conflict (id) do nothing;
-    update public.profiles set last_seen = now() where id = uid returning * into p;
+    get diagnostics nw = row_count;
+    select * into p from public.profiles where id = uid for update;
+    -- 帳號數監控（防止匿名帳號被大量建立）：每日新帳號（依登入方式）與訪客綁定 Google 的次數，只在狀態改變時寫一次
+    if nw > 0 then perform public._econ(uid, jsonb_build_object(case when gst then 'acct_new|guest' else 'acct_new|google' end, 1));
+    elsif p.guest is distinct from gst then
+        if p.guest and not gst then
+            perform public._econ(uid, jsonb_build_object('acct_link|google', 1));
+            insert into public.audit_log (actor, action, target, detail) values (uid, 'link_google', uid, '{}'::jsonb);
+            -- 綁定的 Google 信箱在角色名單（role_grants）上：和用 Google 直接登入的人一樣套用
+            if p.role = 'player' then
+                update public.profiles set role = coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid), 'player') where id = uid;
+            end if;
+        end if;
+    end if;
+    update public.profiles set last_seen = now(), guest = gst where id = uid returning * into p;
     select * into s from public.saves where user_id = uid;
-    return jsonb_build_object('role', p.role, 'banned', p.banned, 'name', p.name, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at, 'epoch', public._epoch(false),
+    return jsonb_build_object('role', p.role, 'banned', p.banned, 'name', p.name, 'guest', gst, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at, 'epoch', public._epoch(false),
         -- strict：這個帳號是否在嚴格模式（掉落、金幣、JOB 由伺服器結算；用戶端據此不提供「轉移訪客進度」）
         'strict', coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false),
         -- firsts：伺服器記錄的通關（'副本@難度'），用戶端據此判斷能不能出征下一個難度（設定 lock = true 時）
@@ -2754,7 +2780,7 @@ begin
     select * into pf from public.profiles where id = p_user;
     if not found then raise exception 'no such player' using errcode = '22023'; end if;
     select * into sv from public.saves where user_id = p_user;
-    return jsonb_build_object('id', pf.id, 'name', coalesce(pf.name, sv.data ->> 'name'), 'role', pf.role, 'banned', pf.banned, 'created', pf.created_at, 'seen', pf.last_seen,
+    return jsonb_build_object('id', pf.id, 'name', coalesce(pf.name, sv.data ->> 'name'), 'role', pf.role, 'banned', pf.banned, 'guest', public._is_guest(p_user), 'created', pf.created_at, 'seen', pf.last_seen,
         'rev', sv.rev, 'upd', sv.updated_at, 'gold', coalesce(sv.data -> 'gold', '0'::jsonb), 'dia', coalesce(sv.data -> 'dia', '0'::jsonb), 'wins', sv.data -> 'wins',
         'job', (select jsonb_object_agg(jb.k, public._job_lvxp(jb.v, c -> 'job')) from jsonb_each(case when jsonb_typeof(sv.data -> 'job') = 'object' then sv.data -> 'job' else '{}'::jsonb end) jb(k, v)),
         'firsts', coalesce((select jsonb_agg(f.dungeon || '@' || f.diff order by f.dungeon, f.diff) from public.run_firsts f where f.user_id = p_user), '[]'::jsonb),
