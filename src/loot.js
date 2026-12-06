@@ -12,87 +12,91 @@
 // li：assets/items/loot.png 的圖格（10 欄 × 32px）　from：掉落來源（顯示用）
 const GEAR = {
     // ───── 哥布林之夜：掠奪與野性（攻擊、暴擊、移速、金幣）
-    g_sword1: { name: '粗鐵闊劍', li: 0, slot: 'weapon', cls: 'knight', q: 1, st: { atk: 14 }, desc: '哥布林戰士從商隊搶來的闊劍，刃口滿是缺角，但夠重。' },
-    g_staff1: { name: '獸骨法杖', li: 1, slot: 'weapon', cls: 'mage', q: 1, st: { atk: 12 }, ex: { area: 4 }, desc: '杖頭綁著小獸的頭骨，哥布林薩滿學徒的入門法器。' },
-    g_head1: { name: '哥布林皮盔', li: 2, slot: 'head', q: 1, st: { hp: 16, def: 1 }, desc: '釘了幾顆鐵釘的硬皮盔，尺寸意外地合人類的頭。' },
-    g_foot1: { name: '疤兔毛靴', li: 3, slot: 'foot', q: 1, st: { hp: 10 }, ex: { spd: 5 }, desc: '用疤兔的毛皮滾邊，穿上後腳步輕得像在草上跳。' },
+    g_sword1: { name: '粗鐵闊劍', li: 0, slot: 'weapon', cls: 'knight', q: 1, st: { atk: 12 }, desc: '哥布林戰士從商隊搶來的闊劍，刃口滿是缺角，但夠重。' },
+    g_staff1: { name: '獸骨法杖', li: 1, slot: 'weapon', cls: 'mage', q: 1, st: { atk: 11 }, ex: { area: 4 }, desc: '杖頭綁著小獸的頭骨，哥布林薩滿學徒的入門法器。' },
+    g_head1: { name: '哥布林皮盔', li: 2, slot: 'head', q: 1, st: { hp: 16, def: 1.5 }, desc: '釘了幾顆鐵釘的硬皮盔，尺寸意外地合人類的頭。' },
+    g_foot1: { name: '疤兔毛靴', li: 3, slot: 'foot', q: 1, st: { hp: 10, def: 1 }, ex: { spd: 5 }, desc: '用疤兔的毛皮滾邊，穿上後腳步輕得像在草上跳。' },
     g_ring1: { name: '史萊姆膠戒', li: 4, slot: 'ring', q: 1, st: { hp: 12 }, ex: { regen: 0.15 }, desc: '凝固的史萊姆核做成的戒面，傷口沾到會慢慢癒合。' },
-    g_hand1: { name: '獵手護腕', li: 5, slot: 'hand', q: 1, st: { atk: 5 }, ex: { crit: 3 }, desc: '哥布林弓手的護腕，手腕穩了，下手自然準。' },
-    g_belt1: { name: '掠奪者腰帶', li: 6, slot: 'belt', q: 1, st: { hp: 12 }, ex: { gold: 12 }, desc: '掛滿錢袋的腰帶，金幣好像會自己跳進來。' },
-    g_sword2: { name: '血牙戰刃', li: 7, slot: 'weapon', cls: 'knight', q: 2, st: { atk: 17 }, ex: { crit: 5 }, desc: '鋸齒狀的彎刃，砍中要害時撕得特別深。' },
-    g_staff2: { name: '薩滿圖騰杖', li: 8, slot: 'weapon', cls: 'mage', q: 2, st: { atk: 15 }, ex: { cdr: 5 }, desc: '刻著鬼臉的圖騰杖，羽毛隨咒語節奏顫動。' },
-    g_body2k: { name: '戰士鎖甲', li: 9, slot: 'body', cls: 'knight', q: 2, st: { hp: 32, def: 2 }, desc: '哥布林戰士隊長的鎖子甲，環扣粗糙卻扎實。' },
-    g_body2m: { name: '薩滿獸皮袍', li: 10, slot: 'body', cls: 'mage', q: 2, st: { hp: 22, def: 1 }, ex: { cdr: 4 }, desc: '毛領獸皮袍，內襯縫滿助咒的獸牙。' },
-    g_legs2: { name: '獵手皮褲', li: 11, slot: 'legs', q: 2, st: { hp: 18 }, ex: { spd: 4 }, desc: '便於追獵的軟皮長褲。' },
-    g_neck2: { name: '狼牙項鍊', li: 12, slot: 'neck', q: 2, st: { atk: 6 }, ex: { critd: 15 }, desc: '一串邊境野狼的獠牙，戴著它的人下手特別狠。' },
+    g_hand1: { name: '獵手護腕', li: 5, slot: 'hand', q: 1, st: { atk: 3 }, ex: { crit: 3 }, desc: '哥布林弓手的護腕，手腕穩了，下手自然準。' },
+    g_belt1: { name: '掠奪者腰帶', li: 6, slot: 'belt', q: 1, st: { hp: 12 }, ex: { gold: 12, regen: 0.08 }, desc: '掛滿錢袋的腰帶，金幣好像會自己跳進來。' },
+    g_sword2: { name: '血牙戰刃', li: 7, slot: 'weapon', cls: 'knight', q: 2, st: { atk: 22 }, ex: { crit: 5 }, desc: '鋸齒狀的彎刃，砍中要害時撕得特別深。' },
+    g_staff2: { name: '薩滿圖騰杖', li: 8, slot: 'weapon', cls: 'mage', q: 2, st: { atk: 21 }, ex: { cdr: 5 }, desc: '刻著鬼臉的圖騰杖，羽毛隨咒語節奏顫動。' },
+    g_body2k: { name: '戰士鎖甲', li: 9, slot: 'body', cls: 'knight', q: 2, st: { hp: 32, def: 4 }, ex: { regen: 0.1 }, desc: '哥布林戰士隊長的鎖子甲，環扣粗糙卻扎實。' },
+    g_body2m: { name: '薩滿獸皮袍', li: 10, slot: 'body', cls: 'mage', q: 2, st: { hp: 22, def: 3 }, ex: { cdr: 4 }, desc: '毛領獸皮袍，內襯縫滿助咒的獸牙。' },
+    g_legs2: { name: '獵手皮褲', li: 11, slot: 'legs', q: 2, st: { hp: 18, def: 2.5 }, ex: { spd: 4 }, desc: '便於追獵的軟皮長褲。' },
+    g_neck2: { name: '狼牙項鍊', li: 12, slot: 'neck', q: 2, st: {}, ex: { dmg: 5, critd: 15 }, desc: '一串邊境野狼的獠牙，戴著它的人下手特別狠。' },
     g_ring2: { name: '幸運兔腳戒', li: 13, slot: 'ring', q: 2, st: { hp: 8 }, ex: { xp: 6, magnet: 20 }, desc: '繫著疤兔後腳的戒指，據說能帶來好運。' },
-    g_sword3: { name: '狂戰士裂顱斧', li: 14, slot: 'weapon', cls: 'knight', q: 3, st: { atk: 20 }, ex: { boss: 12, sk_giant: 15 }, desc: '血月狂戰士的重斧，專為劈開大傢伙的腦袋而生。' },
-    g_staff3: { name: '烈焰圖騰杖', li: 15, slot: 'weapon', cls: 'mage', q: 3, st: { atk: 18 }, ex: { sk_meteor: 15, burn: 12 }, desc: '杖頭的火焰從不熄滅，薩滿祭司用它點燃整片草原。' },
-    g_ring3: { name: '哥布林王的指環', li: 16, slot: 'ring', q: 3, st: { atk: 8 }, ex: { gold: 15, boss: 8 }, desc: '哥布林王從手指上被拔下來的金戒，還留著牠的貪婪。' },
-    g_belt3: { name: '戰吼腰帶', li: 17, slot: 'belt', q: 3, st: { hp: 24 }, ex: { fury: 15 }, desc: '獸角扣環的戰腰帶，繫上後胸口像有戰鼓在敲。' },
-    g_foot3: { name: '疾風綁腿', li: 18, slot: 'foot', q: 3, st: { hp: 14 }, ex: { spd: 7, dash: 10 }, desc: '綁著風羽的輕綁腿，翻身閃躲快上一拍。' },
-    g_sword4: { name: '霸王裂地劍', li: 19, slot: 'weapon', cls: 'knight', q: 4, st: { atk: 24 }, ex: { area: 10, sk_flame: 20 }, desc: '終焉・哥布林霸王的巨劍，劍身裂縫裡還流著熔岩般的怒火。' },
-    g_staff4: { name: '血月祭司杖', li: 20, slot: 'weapon', cls: 'mage', q: 4, st: { atk: 22 }, ex: { cdr: 6, sk_chain: 20 }, desc: '杖頭的血色彎月會呼應雷雲，祭司用它召來血月。' },
-    g_head4: { name: '哥布林王冠', li: 21, slot: 'head', q: 4, st: { hp: 30, def: 2 }, ex: { gold: 20, xp: 8 }, desc: '粗金打成、插著獠牙的王冠——王倒下之後，它就是你的了。' },
-    g_hand5: { name: '霸王護手', li: 22, slot: 'hand', q: 5, st: { atk: 10 }, ex: { crit: 6 }, fx: 'king', desc: '霸王揮劍時戴的尖刺護手。斬下強敵的那一刻，它會燒起來。' },
-    g_neck5: { name: '血月獠牙', li: 23, slot: 'neck', q: 5, st: { atk: 9 }, ex: { critd: 25 }, fx: 'rage', desc: '嵌在黃金裡的赤紅獠牙，主人流的血越多，它越亢奮。' },
-    g_legs5: { name: '霸王脛甲', li: 24, slot: 'legs', q: 5, st: { hp: 36, def: 2 }, ex: { spd: 5 }, fx: 'stomp', desc: '鑲金的重脛甲，落地的每一步都讓大地發顫。' },
-    g_ring5: { name: '霸王印戒', li: 25, slot: 'ring', q: 5, st: { atk: 8, hp: 15 }, fx: 'bolt', desc: '號令哥布林大軍的印戒，雷黃色的寶石裡困著一場風暴。' },
+    g_sword3: { name: '狂戰士裂顱斧', li: 14, slot: 'weapon', cls: 'knight', q: 3, st: { atk: 37 }, ex: { boss: 12, sk_giant: 15 }, desc: '血月狂戰士的重斧，專為劈開大傢伙的腦袋而生。' },
+    g_staff3: { name: '烈焰圖騰杖', li: 15, slot: 'weapon', cls: 'mage', q: 3, st: { atk: 36 }, ex: { sk_meteor: 15, burn: 12 }, desc: '杖頭的火焰從不熄滅，薩滿祭司用它點燃整片草原。' },
+    g_ring3: { name: '哥布林王的指環', li: 16, slot: 'ring', q: 3, st: {}, ex: { dmg: 8, gold: 15, boss: 8 }, desc: '哥布林王從手指上被拔下來的金戒，還留著牠的貪婪。' },
+    g_belt3: { name: '戰吼腰帶', li: 17, slot: 'belt', q: 3, st: { hp: 24 }, ex: { fury: 15, regen: 0.15 }, desc: '獸角扣環的戰腰帶，繫上後胸口像有戰鼓在敲。' },
+    g_foot3: { name: '疾風綁腿', li: 18, slot: 'foot', q: 3, st: { hp: 14, def: 1.5 }, ex: { spd: 7, dash: 10 }, desc: '綁著風羽的輕綁腿，翻身閃躲快上一拍。' },
+    g_sword4: { name: '霸王裂地劍', li: 19, slot: 'weapon', cls: 'knight', q: 4, st: { atk: 58 }, ex: { area: 10, sk_flame: 20 }, desc: '終焉・哥布林霸王的巨劍，劍身裂縫裡還流著熔岩般的怒火。' },
+    g_staff4: { name: '血月祭司杖', li: 20, slot: 'weapon', cls: 'mage', q: 4, st: { atk: 57 }, ex: { cdr: 6, sk_chain: 20 }, desc: '杖頭的血色彎月會呼應雷雲，祭司用它召來血月。' },
+    g_head4: { name: '哥布林王冠', li: 21, slot: 'head', q: 4, st: { hp: 30, def: 4 }, ex: { gold: 20, xp: 8 }, desc: '粗金打成、插著獠牙的王冠——王倒下之後，它就是你的了。' },
+    g_hand5: { name: '霸王護手', li: 22, slot: 'hand', q: 5, st: { atk: 6 }, ex: { crit: 6 }, fx: 'king', desc: '霸王揮劍時戴的尖刺護手。斬下強敵的那一刻，它會燒起來。' },
+    g_neck5: { name: '血月獠牙', li: 23, slot: 'neck', q: 5, st: {}, ex: { dmg: 10, critd: 25 }, fx: 'rage', desc: '嵌在黃金裡的赤紅獠牙，主人流的血越多，它越亢奮。' },
+    g_legs5: { name: '霸王脛甲', li: 24, slot: 'legs', q: 5, st: { hp: 36, def: 5 }, ex: { spd: 5 }, fx: 'stomp', desc: '鑲金的重脛甲，落地的每一步都讓大地發顫。' },
+    g_ring5: { name: '霸王印戒', li: 25, slot: 'ring', q: 5, st: { hp: 10 }, ex: { dmg: 10, crit: 4 }, fx: 'bolt', desc: '號令哥布林大軍的印戒，雷黃色的寶石裡困著一場風暴。' },
     // ───── 亡骨墓穴：不死與詛咒（生命、防禦、冷卻、冰凍、反傷）
-    c_sword1: { name: '鏽蝕骨刃', li: 26, slot: 'weapon', cls: 'knight', q: 1, st: { atk: 15 }, desc: '磨尖的大腿骨配上生鏽的護手，骷髏兵的制式武器。' },
-    c_staff1: { name: '朽骨法杖', li: 27, slot: 'weapon', cls: 'mage', q: 1, st: { atk: 13 }, ex: { area: 4 }, desc: '朽木杖身接著一截指骨，仍殘留著亡靈術的餘溫。' },
-    c_belt1: { name: '裹屍布腰帶', li: 28, slot: 'belt', q: 1, st: { hp: 16 }, ex: { regen: 0.1 }, desc: '從古老裹屍布撕下的布條，纏在腰上竟有些安心。' },
-    c_hand1: { name: '食屍鬼爪套', li: 29, slot: 'hand', q: 1, st: { atk: 5 }, ex: { lifek: 0.1 }, desc: '食屍鬼的利爪做成的手套，嚐到血就會長回力氣。' },
-    c_legs1: { name: '墓土護脛', li: 30, slot: 'legs', q: 1, st: { hp: 18, def: 1 }, desc: '沾滿墓土的鐵護脛，沉，但擋得住啃咬。' },
-    c_ring1: { name: '白骨指環', li: 31, slot: 'ring', q: 1, st: { hp: 6, def: 1 }, desc: '整塊白骨磨成的素戒，冰涼而堅硬。' },
-    c_neck1: { name: '殘燭護符', li: 32, slot: 'neck', q: 1, st: { hp: 12 }, ex: { magnet: 15 }, desc: '一小截不滅的殘燭，替你照出黑暗裡散落的東西。' },
-    c_sword2: { name: '守衛重劍', li: 33, slot: 'weapon', cls: 'knight', q: 2, st: { atk: 18 }, ex: { boss: 8 }, desc: '墓穴守衛守了千年的重劍，專斬闖入的強者。' },
-    c_staff2: { name: '亡靈術士之杖', li: 34, slot: 'weapon', cls: 'mage', q: 2, st: { atk: 16 }, ex: { sk_poison: 15 }, desc: '杖頭骷髏的眼窩冒著綠光，瘴氣聞之而來。' },
-    c_body2k: { name: '墓穴守衛胸甲', li: 35, slot: 'body', cls: 'knight', q: 2, st: { hp: 36, def: 3 }, desc: '厚重的殉葬鐵甲，上頭的鏽比鐵還硬。' },
-    c_body2m: { name: '亡靈術士長袍', li: 36, slot: 'body', cls: 'mage', q: 2, st: { hp: 24, def: 1 }, ex: { area: 6 }, desc: '暗紫長袍，下襬繡著擴張咒域的符文。' },
+    c_sword1: { name: '鏽蝕骨刃', li: 26, slot: 'weapon', cls: 'knight', q: 1, st: { atk: 13 }, desc: '磨尖的大腿骨配上生鏽的護手，骷髏兵的制式武器。' },
+    c_staff1: { name: '朽骨法杖', li: 27, slot: 'weapon', cls: 'mage', q: 1, st: { atk: 12 }, ex: { area: 4 }, desc: '朽木杖身接著一截指骨，仍殘留著亡靈術的餘溫。' },
+    c_belt1: { name: '裹屍布腰帶', li: 28, slot: 'belt', q: 1, st: { hp: 16 }, ex: { regen: 0.12 }, desc: '從古老裹屍布撕下的布條，纏在腰上竟有些安心。' },
+    c_hand1: { name: '食屍鬼爪套', li: 29, slot: 'hand', q: 1, st: { atk: 3 }, ex: { lifek: 0.1, cdr: 2 }, desc: '食屍鬼的利爪做成的手套，嚐到血就會長回力氣。' },
+    c_legs1: { name: '墓土護脛', li: 30, slot: 'legs', q: 1, st: { hp: 18, def: 1.5 }, desc: '沾滿墓土的鐵護脛，沉，但擋得住啃咬。' },
+    c_ring1: { name: '白骨指環', li: 31, slot: 'ring', q: 1, st: { hp: 6 }, ex: { crit: 2 }, desc: '整塊白骨磨成的素戒，冰涼而堅硬。' },
+    c_neck1: { name: '殘燭護符', li: 32, slot: 'neck', q: 1, st: { hp: 12 }, ex: { magnet: 15, cdr: 2 }, desc: '一小截不滅的殘燭，替你照出黑暗裡散落的東西。' },
+    c_sword2: { name: '守衛重劍', li: 33, slot: 'weapon', cls: 'knight', q: 2, st: { atk: 23 }, ex: { boss: 8 }, desc: '墓穴守衛守了千年的重劍，專斬闖入的強者。' },
+    c_staff2: { name: '亡靈術士之杖', li: 34, slot: 'weapon', cls: 'mage', q: 2, st: { atk: 22 }, ex: { sk_poison: 15 }, desc: '杖頭骷髏的眼窩冒著綠光，瘴氣聞之而來。' },
+    c_body2k: { name: '墓穴守衛胸甲', li: 35, slot: 'body', cls: 'knight', q: 2, st: { hp: 36, def: 4.5 }, desc: '厚重的殉葬鐵甲，上頭的鏽比鐵還硬。' },
+    c_body2m: { name: '亡靈術士長袍', li: 36, slot: 'body', cls: 'mage', q: 2, st: { hp: 24, def: 3 }, ex: { area: 6 }, desc: '暗紫長袍，下襬繡著擴張咒域的符文。' },
     c_neck2: { name: '冥燈護符', li: 37, slot: 'neck', q: 2, st: { hp: 16 }, ex: { cdr: 5 }, desc: '一盞小小的冥燈，照著它念咒特別順口。' },
-    c_ring2: { name: '縛魂戒', li: 38, slot: 'ring', q: 2, st: { atk: 5 }, ex: { chill: 12 }, desc: '纏著細鎖鏈的黑戒，被凍住的靈魂逃不出它的手心。' },
-    c_head2: { name: '骷髏兵頭盔', li: 39, slot: 'head', q: 2, st: { hp: 22, def: 2 }, ex: { thorn: 3 }, desc: '帶刺的鐵盔，撞上來的東西會先痛。' },
-    c_sword3: { name: '霜寒處刑劍', li: 40, slot: 'weapon', cls: 'knight', q: 3, st: { atk: 21 }, ex: { sk_kice: 15, chill: 12 }, desc: '結著千年寒霜的處刑大劍，凍住的脖子最好砍。' },
-    c_staff3: { name: '冥魂法典杖', li: 41, slot: 'weapon', cls: 'mage', q: 3, st: { atk: 19 }, ex: { sk_hole: 15, sk_laser: 15 }, desc: '杖頭懸著一本自己翻頁的禁書，紫色魂火為它照明。' },
-    c_head3: { name: '守衛長塔盔', li: 42, slot: 'head', q: 3, st: { hp: 30, def: 3 }, ex: { thorn: 6 }, desc: '墓穴守衛長的高塔盔，敲上去的東西都會被震回去。' },
-    c_neck3: { name: '魂匣碎片', li: 43, slot: 'neck', q: 3, st: { atk: 8 }, ex: { fury: 12, cdr: 3 }, desc: '擊碎魂匣時留下的晶片，裡頭的魂力還在翻湧。' },
-    c_foot3: { name: '幽魂步履', li: 44, slot: 'foot', q: 3, st: { hp: 14 }, ex: { spd: 5, dash: 12 }, desc: '半透明的靴子，穿上後連自己的腳步聲都聽不見。' },
-    c_sword4: { name: '亡骨王劍', li: 45, slot: 'weapon', cls: 'knight', q: 4, st: { atk: 25 }, ex: { critd: 20 }, fx: 'corpse', desc: '以脊骨鑄成的王者之劍，死在它之下的亡骸會再炸開一次。' },
-    c_staff4: { name: '巫妖王的冥魂杖', li: 46, slot: 'weapon', cls: 'mage', q: 4, st: { atk: 23 }, ex: { cdr: 8 }, fx: 'bone', desc: '骷髏手掌托著一團冥魂火，巫妖王用它號令萬骨。' },
-    c_belt4: { name: '守衛長鎖鏈腰帶', li: 47, slot: 'belt', q: 4, st: { hp: 40, def: 2 }, fx: 'nova', desc: '骷髏扣環的重鎖鏈，受到衝擊時會噴出墓穴的寒氣。' },
-    c_head5: { name: '巫妖王冠', li: 48, slot: 'head', q: 5, st: { hp: 34, def: 2 }, ex: { cdr: 6 }, fx: 'soul', desc: '黃金與白骨交纏的王冠，每一個倒下的敵人都會成為它的祭品。' },
-    c_hand5: { name: '冥魂法手', li: 49, slot: 'hand', q: 5, st: { atk: 10 }, ex: { area: 8 }, fx: 'curse', desc: '燃著冥火的手套，被它碰過的敵人會從內側開始腐朽。' },
-    c_body5k: { name: '亡骨君王鎧', li: 50, slot: 'body', cls: 'knight', q: 5, st: { hp: 48, def: 4 }, fx: 'undying', desc: '白骨與黃金鑄成的王鎧，穿著它的人，死神也得多敲一次門。' },
-    c_body5m: { name: '亡骨君王袍', li: 51, slot: 'body', cls: 'mage', q: 5, st: { hp: 34, def: 2 }, ex: { cdr: 5 }, fx: 'undying', desc: '黑金王袍，織進了巫妖王一半的不死之力。' },
-    c_ring5: { name: '永眠之戒', li: 52, slot: 'ring', q: 5, st: { hp: 20, def: 1 }, ex: { regen: 0.3 }, fx: 'sshield', desc: '戒面是一隻闔上的眼。它睡著的時候，會有魂魄替你擋刀。' },
+    c_ring2: { name: '縛魂戒', li: 38, slot: 'ring', q: 2, st: {}, ex: { dmg: 5, chill: 12 }, desc: '纏著細鎖鏈的黑戒，被凍住的靈魂逃不出它的手心。' },
+    c_head2: { name: '骷髏兵頭盔', li: 39, slot: 'head', q: 2, st: { hp: 22, def: 2.5 }, ex: { thorn: 3 }, desc: '帶刺的鐵盔，撞上來的東西會先痛。' },
+    c_sword3: { name: '霜寒處刑劍', li: 40, slot: 'weapon', cls: 'knight', q: 3, st: { atk: 37 }, ex: { sk_kice: 15, chill: 12 }, desc: '結著千年寒霜的處刑大劍，凍住的脖子最好砍。' },
+    c_staff3: { name: '冥魂法典杖', li: 41, slot: 'weapon', cls: 'mage', q: 3, st: { atk: 36 }, ex: { sk_hole: 15, sk_laser: 15 }, desc: '杖頭懸著一本自己翻頁的禁書，紫色魂火為它照明。' },
+    c_head3: { name: '守衛長塔盔', li: 42, slot: 'head', q: 3, st: { hp: 30, def: 3.5 }, ex: { thorn: 6 }, desc: '墓穴守衛長的高塔盔，敲上去的東西都會被震回去。' },
+    c_neck3: { name: '魂匣碎片', li: 43, slot: 'neck', q: 3, st: {}, ex: { dmg: 6, fury: 12, cdr: 4 }, desc: '擊碎魂匣時留下的晶片，裡頭的魂力還在翻湧。' },
+    c_foot3: { name: '幽魂步履', li: 44, slot: 'foot', q: 3, st: { hp: 14, def: 1.5 }, ex: { spd: 5, dash: 12 }, desc: '半透明的靴子，穿上後連自己的腳步聲都聽不見。' },
+    c_sword4: { name: '亡骨王劍', li: 45, slot: 'weapon', cls: 'knight', q: 4, st: { atk: 59 }, ex: { critd: 20 }, fx: 'corpse', desc: '以脊骨鑄成的王者之劍，死在它之下的亡骸會再炸開一次。' },
+    c_staff4: { name: '巫妖王的冥魂杖', li: 46, slot: 'weapon', cls: 'mage', q: 4, st: { atk: 58 }, ex: { cdr: 8 }, fx: 'bone', desc: '骷髏手掌托著一團冥魂火，巫妖王用它號令萬骨。' },
+    c_belt4: { name: '守衛長鎖鏈腰帶', li: 47, slot: 'belt', q: 4, st: { hp: 40 }, ex: { regen: 0.2 }, fx: 'nova', desc: '骷髏扣環的重鎖鏈，受到衝擊時會噴出墓穴的寒氣。' },
+    c_head5: { name: '巫妖王冠', li: 48, slot: 'head', q: 5, st: { hp: 34, def: 5 }, ex: { cdr: 6 }, fx: 'soul', desc: '黃金與白骨交纏的王冠，每一個倒下的敵人都會成為它的祭品。' },
+    c_hand5: { name: '冥魂法手', li: 49, slot: 'hand', q: 5, st: { atk: 6 }, ex: { cdr: 6, area: 8 }, fx: 'curse', desc: '燃著冥火的手套，被它碰過的敵人會從內側開始腐朽。' },
+    c_body5k: { name: '亡骨君王鎧', li: 50, slot: 'body', cls: 'knight', q: 5, st: { hp: 48, def: 9 }, ex: { dr: 8 }, fx: 'undying', desc: '白骨與黃金鑄成的王鎧，穿著它的人，死神也得多敲一次門。' },
+    c_body5m: { name: '亡骨君王袍', li: 51, slot: 'body', cls: 'mage', q: 5, st: { hp: 34, def: 7 }, ex: { cdr: 5, dr: 5 }, fx: 'undying', desc: '黑金王袍，織進了巫妖王一半的不死之力。' },
+    c_ring5: { name: '永眠之戒', li: 52, slot: 'ring', q: 5, st: { hp: 20 }, ex: { dr: 4, regen: 0.3 }, fx: 'sshield', desc: '戒面是一隻闔上的眼。它睡著的時候，會有魂魄替你擋刀。' },
     // ───── 白色基礎裝備（每個副本都會掉）：木製（1 階）→ 皮革（2 階）。只有基礎能力，可以強化。
     // 武器四個職業各一把；防具（頭、衣服、手、褲子、腳、腰帶）全職業通用。掉落時只會掉目前職業穿得上的（見 wearOK）。
-    w_sword1: { name: '木劍', li: 56, slot: 'weapon', cls: 'knight', q: 0, st: { atk: 7 }, desc: '新兵訓練場用的橡木劍。打不死人，但能讓哥布林痛得跳腳。' },
-    w_sword2: { name: '皮柄鐵劍', li: 57, slot: 'weapon', cls: 'knight', q: 0, st: { atk: 10 }, desc: '村裡鐵匠的普通鐵劍，握柄纏著防滑的牛皮。' },
-    w_staff1: { name: '木杖', li: 58, slot: 'weapon', cls: 'mage', q: 0, st: { atk: 6 }, desc: '一根削得筆直的樹枝。魔力的流向勉強算得上順暢。' },
-    w_staff2: { name: '皮纏法杖', li: 59, slot: 'weapon', cls: 'mage', q: 0, st: { atk: 9 }, desc: '杖身纏著皮繩、頂端嵌了顆灰石，見習法師的標準配備。' },
-    w_bow1: { name: '木弓', li: 60, slot: 'weapon', cls: 'archer', q: 0, st: { atk: 6 }, desc: '用一整根白蠟木彎成的短弓，射兔子剛好。' },
-    w_bow2: { name: '皮握獵弓', li: 61, slot: 'weapon', cls: 'archer', q: 0, st: { atk: 9 }, desc: '握把纏著皮革的獵弓，拉得滿、放得穩。' },
-    w_blade1: { name: '木刀', li: 62, slot: 'weapon', cls: 'swordsman', q: 0, st: { atk: 7 }, desc: '武士入門時每天揮一千次的木刀，刀身被手汗磨得發亮。' },
-    w_blade2: { name: '皮柄彎刀', li: 63, slot: 'weapon', cls: 'swordsman', q: 0, st: { atk: 10 }, desc: '刀鞘與刀柄都包著皮革的輕彎刀，出鞘不帶聲響。' },
-    w_head1: { name: '木片盔', li: 64, slot: 'head', q: 0, st: { hp: 8 }, desc: '幾片木板用麻繩綁成的頭盔，至少擋得住落石。' },
+    w_sword1: { name: '木劍', li: 56, slot: 'weapon', cls: 'knight', q: 0, st: { atk: 4 }, desc: '新兵訓練場用的橡木劍。打不死人，但能讓哥布林痛得跳腳。' },
+    w_sword2: { name: '皮柄鐵劍', li: 57, slot: 'weapon', cls: 'knight', q: 0, st: { atk: 6 }, desc: '村裡鐵匠的普通鐵劍，握柄纏著防滑的牛皮。' },
+    w_staff1: { name: '木杖', li: 58, slot: 'weapon', cls: 'mage', q: 0, st: { atk: 4 }, desc: '一根削得筆直的樹枝。魔力的流向勉強算得上順暢。' },
+    w_staff2: { name: '皮纏法杖', li: 59, slot: 'weapon', cls: 'mage', q: 0, st: { atk: 6 }, desc: '杖身纏著皮繩、頂端嵌了顆灰石，見習法師的標準配備。' },
+    w_bow1: { name: '木弓', li: 60, slot: 'weapon', cls: 'archer', q: 0, st: { atk: 4 }, desc: '用一整根白蠟木彎成的短弓，射兔子剛好。' },
+    w_bow2: { name: '皮握獵弓', li: 61, slot: 'weapon', cls: 'archer', q: 0, st: { atk: 6 }, desc: '握把纏著皮革的獵弓，拉得滿、放得穩。' },
+    w_blade1: { name: '木刀', li: 62, slot: 'weapon', cls: 'swordsman', q: 0, st: { atk: 4 }, desc: '武士入門時每天揮一千次的木刀，刀身被手汗磨得發亮。' },
+    w_blade2: { name: '皮柄彎刀', li: 63, slot: 'weapon', cls: 'swordsman', q: 0, st: { atk: 6 }, desc: '刀鞘與刀柄都包著皮革的輕彎刀，出鞘不帶聲響。' },
+    w_head1: { name: '木片盔', li: 64, slot: 'head', q: 0, st: { hp: 8, def: 0.5 }, desc: '幾片木板用麻繩綁成的頭盔，至少擋得住落石。' },
     w_head2: { name: '皮帽', li: 65, slot: 'head', q: 0, st: { hp: 10, def: 1 }, hat: 'cap', desc: '縫線紮實的旅人皮帽，戴上去頗有冒險者的樣子。' },
     w_body1: { name: '木片甲', li: 66, slot: 'body', q: 0, st: { hp: 12, def: 1 }, desc: '布衣外頭綁上一排木片，聊勝於無的胸甲。' },
-    w_body2: { name: '皮甲', li: 67, slot: 'body', q: 0, st: { hp: 18, def: 1 }, desc: '硝製過的牛皮甲，輕便又耐刮，冒險者的第一件護甲。' },
-    w_hand1: { name: '木護腕', li: 68, slot: 'hand', q: 0, st: { atk: 2 }, desc: '綁在前臂的木片護腕，揮劍時手腕不容易扭到。' },
-    w_hand2: { name: '皮手套', li: 69, slot: 'hand', q: 0, st: { atk: 3 }, desc: '貼手的皮手套，握得住武器，就打得出力氣。' },
-    w_legs1: { name: '木護膝褲', li: 70, slot: 'legs', q: 0, st: { hp: 8 }, desc: '膝蓋綁了木片的布褲，跪下來撿金幣也不痛。' },
-    w_legs2: { name: '皮褲', li: 71, slot: 'legs', q: 0, st: { hp: 12 }, desc: '結實的皮長褲，草叢裡的荊棘刺不穿。' },
-    w_foot1: { name: '木屐', li: 72, slot: 'foot', q: 0, st: { hp: 6 }, desc: '喀啦喀啦響的木頭鞋。走路很吵，但很耐穿。' },
-    w_foot2: { name: '皮靴', li: 73, slot: 'foot', q: 0, st: { hp: 9 }, desc: '軟底皮靴，長途跋涉也不磨腳。' },
-    w_belt1: { name: '麻繩腰帶', li: 74, slot: 'belt', q: 0, st: { hp: 6 }, desc: '麻繩配上木頭扣環，能掛一個水壺。' },
-    w_belt2: { name: '皮腰帶', li: 75, slot: 'belt', q: 0, st: { hp: 10 }, desc: '鐵扣皮腰帶，掛得了錢袋，也掛得了短刀。' }
+    w_body2: { name: '皮甲', li: 67, slot: 'body', q: 0, st: { hp: 18, def: 1.5 }, desc: '硝製過的牛皮甲，輕便又耐刮，冒險者的第一件護甲。' },
+    w_hand1: { name: '木護腕', li: 68, slot: 'hand', q: 0, st: { atk: 1 }, desc: '綁在前臂的木片護腕，揮劍時手腕不容易扭到。' },
+    w_hand2: { name: '皮手套', li: 69, slot: 'hand', q: 0, st: { atk: 2 }, ex: { cdr: 2 }, desc: '貼手的皮手套，握得住武器，就打得出力氣。' },
+    w_legs1: { name: '木護膝褲', li: 70, slot: 'legs', q: 0, st: { hp: 8, def: 0.5 }, desc: '膝蓋綁了木片的布褲，跪下來撿金幣也不痛。' },
+    w_legs2: { name: '皮褲', li: 71, slot: 'legs', q: 0, st: { hp: 12, def: 1 }, desc: '結實的皮長褲，草叢裡的荊棘刺不穿。' },
+    w_foot1: { name: '木屐', li: 72, slot: 'foot', q: 0, st: { hp: 6, def: 0.5 }, ex: { spd: 2 }, desc: '喀啦喀啦響的木頭鞋。走路很吵，但很耐穿。' },
+    w_foot2: { name: '皮靴', li: 73, slot: 'foot', q: 0, st: { hp: 9, def: 0.5 }, ex: { spd: 3 }, desc: '軟底皮靴，長途跋涉也不磨腳。' },
+    w_belt1: { name: '麻繩腰帶', li: 74, slot: 'belt', q: 0, st: { hp: 6 }, ex: { regen: 0.05 }, desc: '麻繩配上木頭扣環，能掛一個水壺。' },
+    w_belt2: { name: '皮腰帶', li: 75, slot: 'belt', q: 0, st: { hp: 10 }, ex: { regen: 0.08 }, desc: '鐵扣皮腰帶，掛得了錢袋，也掛得了短刀。' }
 }
 // 新道具
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
-    jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' }
+    jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' },
+    // 治癒藥水（莉娜的道具商店販售）：帶在背包裡出征，戰鬥中依「設定 → 自動喝水」自動使用。恢復量與價格在 CFG.pot
+    pot_r: { name: '紅色治癒藥水', li: 76, use: 'potion', q: 0, stack: 999, desc: '最常見的治癒藥水，一口恢復少量生命。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
+    pot_o: { name: '橙色治癒藥水', li: 77, use: 'potion', q: 1, stack: 999, desc: '濃縮過的治癒藥水，恢復量是紅色的兩倍，價格也更高。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
+    pot_w: { name: '白色治癒藥水', li: 78, use: 'potion', q: 2, stack: 999, desc: '高純度的治癒藥水，危急時一口就能拉回大量生命，但每一點生命的代價最高。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' }
 }
 const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格（v1.0.2 以前；v1.0.3 公開後由 SELL2 取代）
 // v1.0.3 裝備商人班洛的收購價（2026-12 使用者指定）：白 50（皮製白裝 200）、綠 1200、藍 3200、紫 8800、紅 22000、金 100000。
@@ -102,7 +106,7 @@ const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 10,
+    v: 14,
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
@@ -141,7 +145,9 @@ const CFG = {
     dg: {
         goblin: {
             pre: 'g_', all: [], nd: 3, // all：這個副本的全部裝備（下面依 pre 自動填）　nd：難度數
-            coin: [1, 2, 3], clear: [100, 200, 400], first: [300, 600, 1200],
+            // coin：伺服器結算時「這一場最多撿得到多少金幣」的倍率（上限 = coin × (100 + 2 × 戰鬥秒數)，見 schema.sql _run_finish）。
+            //   2026-12-06 起一般怪的金幣每枚 2～8／4～16／8～32（game.js 難度表的 cv），上限倍率改成每枚的最大值（地獄機器人 15 分鐘實測約為上限的 55%）
+            coin: [8, 16, 32], clear: [100, 200, 400], first: [300, 600, 1200],
             spin: [1000, 5000, 10000], // 討伐寶箱第 2 次轉動的金幣價格（各難度；所有副本統一）
             spind: [[5, 25, 50], [10, 50, 100]], // 鑽石轉動價格：[第 2 次, 第 3 次][難度]
             sc: [2, 3, 5], sf: 3, se: [0.25, 0.35, 0.45], sb: [1, 2, 3], // 強化石：通關、首通加碼、精英掉 1 顆的機率、每隻王幾顆
@@ -149,7 +155,7 @@ const CFG = {
             //   kmax：每個難度一般王最多判定幾次（地獄終局多一隻）　ef：固定出現的精英 [秒, 隻數]（EVENTS 的 elite: true）
             //   ew：怪潮生怪速度 [起始秒, 每秒隻數]，最後一段之後每秒再加 ewg（waveAt）　en／ep：各難度的怪物數量倍率與每隻變精英的機率（GOBLIN_DIFFS 的 n／elite，90 秒起）
             kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.0], [60, 3.0], [120, 3.4], [180, 4.6], [270, 5.4], [360, 6.5], [480, 7.5]], ewg: 1 / 60,
-            en: [1, 1.5, 2], ep: [0, 0.005, 0.008],
+            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], ee: 600, // ee：隨機精英只在 90～ee 秒出現（終局王戰不再多出精英）。整場約 普通 4／困難 12／地獄 20 隻
             // 精英：怪物主題的綠裝＋三件藍色飾品（獵手皮褲、狼牙項鍊、幸運兔腳戒）。權重只在同品質之間比較
             mobs: {
                 slime: W({ g_ring1: 100, g_belt1: 40, g_ring2: 30, g_neck2: 10, g_legs2: 10 }),
@@ -176,11 +182,11 @@ const CFG = {
         },
         crypt: {
             pre: 'c_', all: [], nd: 3, need: 'goblin', // need：要先通關（普通）哪個副本才能出征（伺服器 run_start 檢查）
-            coin: [1, 2, 3], clear: [150, 300, 600], first: [450, 900, 1800],
+            coin: [8, 16, 32], clear: [150, 300, 600], first: [450, 900, 1800],
             spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
             sc: [3, 4, 6], sf: 3, se: [0.3, 0.4, 0.5], sb: [2, 3, 4],
             kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.2], [60, 3.0], [120, 3.6], [180, 4.6], [270, 5.4], [360, 6.4], [480, 7.4]], ewg: 1 / 60,
-            en: [1, 1.5, 2], ep: [0, 0.005, 0.008],
+            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], ee: 600,
             // 精英：怪物主題的綠裝＋三件藍色飾品（冥燈護符、縛魂戒、骷髏兵頭盔）
             mobs: {
                 skel: W({ c_sword1: 100, c_ring1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 }),
@@ -207,7 +213,17 @@ const CFG = {
     },
     // 存檔檢查（save_put）用的金幣價值：val = 這個道具值多少金幣（使用／購買時等值轉換）
     val: { purse: 200, purse2: 1000, rename: 300, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）
-    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, rename: 99 },
+    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
+    // ───── 治癒藥水（2026-12 使用者指定的初步數值）：固定恢復量（不看最大生命），三種共用 cd 秒的使用冷卻。
+    //   heal 每瓶恢復的生命　buy 商店價格（莉娜；伺服器 shop_buy 批量購買，一次最多 max 瓶）
+    //   藥水是「受管制的道具」（不在 val 裡）：只能由 shop_buy 增加，save_put 不能憑空變多。
+    //   消耗：戰鬥中用戶端只在本機扣數量、不送請求；結算（run_settle 的 p_pots）時伺服器從背包一次扣掉並記進經濟統計。
+    //   list 的順序 = 恢復量由低到高（自動喝水同時符合多種時，優先用恢復量高的）。
+    // drop：精英掉落的治癒藥水（和裝備、寶箱各自獨立；伺服器 _run_drop 擲骰）。[[藥水, 機率, 瓶數], …]，剩下的機率不掉（紅 35%、橙 20%、白 5%、不掉 40%）。
+    //   撿到才放進這場的藥水庫存（自動喝水會用），沒喝完的結算時放進背包；沒撿到的不算
+    pot: { cd: 1, max: 999, list: ['pot_r', 'pot_o', 'pot_w'], heal: { pot_r: 5, pot_o: 10, pot_w: 20 }, buy: { pot_r: 20, pot_o: 60, pot_w: 180 },
+        drop: [['pot_r', 0.35, 3], ['pot_o', 0.2, 2], ['pot_w', 0.05, 1]],
+        gift: 200 }, // gift：初心者禮包附送的紅色治癒藥水（和補給箱同一次領取，伺服器 _save_guard 只在第一次領的那次存檔放行）
     // ───── JOB 經驗（第 2 版，2026-12-05 使用者定案）：帳號玩家由伺服器結算（run_settle／use_jobbook），訪客在本機照同一份算。
     // 調整成長速度只改這裡，再重跑 gen-loot-sql.mjs 並執行 loot.sql（伺服器）＋更新網站（訪客與畫面上的數字）。
     //   rate  全域倍率（擊殺、通關、勇者手記都乘它；例如 1.5 = 快 50%）
@@ -246,7 +262,7 @@ const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], leg
 for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
-Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
+Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
 // 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽
@@ -278,13 +294,19 @@ function rollGear(D, pool, diff, rnd, src, cls) {
     if (q < 0) return null
     const cand = candOf(D, pool, q, cls); return cand.length ? pickW(cand, (e) => e[1], rnd)[0] : null
 }
+// 精英掉落的治癒藥水（CFG.pot.drop）：回傳 [藥水, 瓶數] 或 null
+function rollPot(rnd = Math.random) {
+    let r = rnd()
+    for (const [k, p, n] of (CFG.pot && CFG.pot.drop) || []) { if (r < p) return [k, n]; r -= p }
+    return null
+}
 // src：怪物種類（精英）、'king'、'lord'。cls：這場的職業（白裝只掉穿得上的）。回傳 { items: [k…], stones }
 function rollDrop(dg, diff, src, rnd = Math.random, cls = '') {
     const D = dgCfg(dg), out = { items: [], stones: 0 }; if (!D) return out
     const pool = boss(src) ? D[src] : D.mobs[src]; if (!pool) return out
     const k = rollGear(D, pool, diff, rnd, src, cls); if (k) out.items.push(k)
     if (boss(src)) out.stones = at(D.sb, diff)
-    else if (rnd() < at(D.se, diff)) out.stones = 1
+    else { if (rnd() < at(D.se, diff)) out.stones = 1; const pt = rollPot(rnd); if (pt) out.pot = pt }
     return out
 }
 // ── 討伐寶箱：產生一個新的獎勵盤面。回傳 [[道具, 數量, 機率%], …]（BOARD_N 格，順時針；機率合計 100）
@@ -326,5 +348,5 @@ function gearOdds(dg, diff, k, cls = '') {
 function qRange(diff, src) { const T = (src ? [src] : ['elite', 'king', 'lord']).map((s) => tblOf(s, diff)), a = T[0].map((_, i) => (T.some((t) => t[i] > 0) ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
 // 王專屬：只在王／終局王的掉落池、不在任何精英池裡的有色裝備（討伐委託標★）
 function bossOnly(dg, k) { const D = dgCfg(dg); return !!D && qOf(k) > 0 && D.wheel.includes(k) && !Object.values(D.mobs).some((p) => p.some((e) => e[0] === k)) }
-root.OL_LOOT = { GEAR, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
+root.OL_LOOT = { GEAR, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)

@@ -14,6 +14,7 @@
 | `assets/fx/{bubble,islash}.png` | `素材包/特效/騎士/{保護罩,冰凍斬}.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上 |
 | `assets/fx/*.png`（orb、explosion、lightning、shield、portal、sigil、circle、heal、crystal、chain、laser、poison、shock、blast、hole、holy） | `素材包/特效/法師/*.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上。圖格資料見 `src/game.js` 的 `FXD` |
 | `assets/fx/{lsoul,lspike,lrise,lnova,lfire}.png` | `素材包/特效/巫妖王/lich-{soul-bolt,bone-spikes,raise-dead-rift,death-nova,soul-fire-ring}.png`（未修改，僅改檔名；同資料夾有 GIF 與 JSON） | 以 PixelLab VFX Creator（`vfx_workbench`）製作的亡骨巫妖王特效：冥魂彈、骨刺、亡者裂隙、死亡新星、魂火環；圖格資料見 `src/game.js` 的 `FXD`；條款同上 |
+| `assets/fx/{potr,poto,potw}.png` | `素材包/特效/藥水/{閃紅水,閃澄水,閃白水}.zip` 裡的 `whole.png`（未修改，僅改檔名） | 治癒藥水的喝水特效（紅／橙／白），使用者提供（PixelLab VFX Creator 匯出的 Impact burst）：每格 41×42、5 格（每列 3 格）、10 fps 約 0.5 秒，錨點 20,23；遊戲裡以 2 倍整數放大、跟著角色畫在身體中央。2026-12-06 取代先前自製的治癒閃光。 |
 | `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
@@ -26,9 +27,10 @@
 | `assets/npc/{barok,lina,glen,rayne}.png` | `素材包/NPC/*.zip` 的 `Idle/rotations/`（8 個方向的 64px 站姿橫排成 512×64，順序同角色圖格：下、左下、左、左上、上、右上、右、右下） | 使用者以 PixelLab 產生的 NPC：巴洛克（副本討伐官）、莉娜（道具商人）、葛倫（強化鐵匠）、雷恩（公會會長）；條款同上 |
 | `assets/npc/wen.png` | `素材包/NPC/文老爸.zip` 的 `Idle/animations/{Idle,Walking}/`（96px 一格，1536×768：8 列 = 8 個方向，順序同上；欄 0–7 站姿動畫、8–15 走路動畫） | 使用者以 PixelLab 產生的趣味 NPC：強悍哥 文老爸（村莊閒晃，測試中）；條款同上 |
 | `assets/npc/{banlo,tiger}.png` | `素材包/NPC/{笑面班洛,酷酷虎}.zip` 的 `Idle/animations/<待機動畫>/<方向>/frame_*.png`，由 `tools/npc_sheet.py` 去掉透明邊後排成一張（列 = 8 個方向，順序同上；欄 = 8 幀待機動畫。班洛 92×91 一格、酷酷虎 72×79 一格），並打包進 `assets/v2/img/npc/` | 使用者以 PixelLab 產生的 NPC：班洛（裝備商人）、酷酷虎（倉庫管理員），v1.0.3；條款同上 |
-| `assets/items/{coin,potion,scroll,chest}.png` | `素材包/物品/`（金幣、補品、磁力卷軸、寶箱；1254px 的三張裁邊後縮小，補品為原檔） | 使用者提供的物品圖，戰鬥中的掉落物 |
+| `assets/items/potion.png` | `素材包/物品/`（補品，原檔） | 使用者提供的物品圖 |
+| `assets/items/{coin,scroll,chest}.png` | 以 PixelLab 產生（金幣 32px、吸收之卷 48px、戰地寶箱 64px，裁邊後置中），風格對齊 `items/loot.png` 背包物品：中世紀暗色寫實像素、黑色外框 | 自行生成，戰鬥中的掉落物；金幣圖也用在信件附件 |
 | `assets/items/gear.png` | 以 PixelLab 產生的 32px 道具圖示（17 格橫排：皮帽、手套、皮靴、長褲、腰帶、皮甲、法袍、紅玉戒指、藍玉戒指、護符、長劍、木杖、補給箱、紅色藥水、金幣袋、更名卷軸、強化石；強化石是 PixelLab `create_image_pixflux` 32px，原圖另存 `素材包/強化石-icon32.png`），圖格編號見 `src/game.js` 的 `ITEMS[*].icon` | PixelLab 使用條款，同上 |
-| `assets/items/loot.png` | 以 PixelLab（pixflux 32px、透明背景）產生的副本掉落裝備與道具圖示，10 欄 × 8 列、每格 32px：第 0–25 格哥布林之夜裝備、26–52 格亡骨墓穴裝備、53 大金幣袋、54 勇者手記、55 討伐寶箱小圖示、56–75 格白色基礎裝備（木製／皮革，原始單張圖在 `素材包/裝備圖示/white/`）。格號對應 `src/loot.js` 每件道具的 `li`；原始單張圖在 `素材包/裝備圖示/`（不進版控） | 自行生成 |
+| `assets/items/loot.png` | 以 PixelLab（pixflux 32px、透明背景）產生的副本掉落裝備與道具圖示，10 欄 × 8 列、每格 32px：第 0–25 格哥布林之夜裝備、26–52 格亡骨墓穴裝備、53 大金幣袋、54 勇者手記、55 討伐寶箱小圖示、56–75 格白色基礎裝備（木製／皮革，原始單張圖在 `素材包/裝備圖示/white/`）。格號對應 `src/loot.js` 每件道具的 `li`；原始單張圖在 `素材包/裝備圖示/`（不進版控） | 自行生成 | 第 76–78 格是治癒藥水（紅／橙／白；紅色由 PixelLab pixflux 產生，橙、白以同一瓶身換色，原檔在 `素材包/物品/{紅色,橙色,白色}治癒藥水.png`）。
 | `assets/items/bchest.png` | 以 PixelLab 產生的討伐寶箱（64px，打倒最終王後掉在地上、轉盤中央也用這張） | 自行生成 |
 | `assets/hats/cap.png` | 以 PixelLab（Pro Flash 八方向物件）產生的初心者皮帽，8 個方向各 32px 橫排（下、左下、左、左上、上、右上、右、右下），再用 `tools/hat_clean.py` 挖空帽口內側 | PixelLab 使用條款，同上 |
 | `assets/ui/{win,slot,hp-bar,btn-bag,btn-equip}.png` | `素材包/UI/`（character-status、hotbar-slot、hp-bar、buttons/item、buttons/skill；只裁掉四周透明邊）：win 是背包／裝備視窗外框（九宮格）、slot 道具格、hp-bar 戰鬥 HP 條、btn-bag／btn-equip 城鎮按鈕 | 使用者提供的 OLDLAND UI 素材 |
