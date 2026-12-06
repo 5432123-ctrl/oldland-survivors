@@ -1011,6 +1011,3 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 .setbind .btn.google { grid-column: 1 / -1; justify-self: start; }
 .btn.google b { display: inline-block; width: 1.45em; height: 1.45em; line-height: 1.45em; margin-right: .5em; border-radius: 50%; background: #fff; color: #4285f4; font-family: Arial, sans-serif; text-align: center; }
 .lgNote.old { color: #c9a86a; border-top: 1px dashed #4a4030; padding-top: .5em; }
-/* 舊版訪客進度移植（v1.0.6） */
-#infoBody .hint.bad { color: #ff9a7a; }
-#infoBody .gmx .gmsev1 { color: #cfc4a8; } #infoBody .gmx .gmsev2 { color: #ffc266; } #infoBody .gmx .gmsev3 { color: #ff7a6a; font-weight: bold; }
