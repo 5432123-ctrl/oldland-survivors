@@ -1004,3 +1004,10 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 #infoBody .gmx .gmpk b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #infoBody .gmx .gmpk span { flex: none; }
 #infoBody .gmx .rschips > span.gmnote { align-self: center; }
 #infoBody .gmx .gmbtns .btn { padding: 6px 4px; font-size: 13px; }
+
+/* v1.0.6 訪客帳號：設定裡的綁定 Google、登入畫面的舊本機進度說明 */
+.setbind { border-top: 1px solid #3a3326; padding-top: 10px; }
+.setbind .sethint { grid-column: 1 / -1; margin: 0; }
+.setbind .btn.google { grid-column: 1 / -1; justify-self: start; }
+.btn.google b { display: inline-block; width: 1.45em; height: 1.45em; line-height: 1.45em; margin-right: .5em; border-radius: 50%; background: #fff; color: #4285f4; font-family: Arial, sans-serif; text-align: center; }
+.lgNote.old { color: #c9a86a; border-top: 1px dashed #4a4030; padding-top: .5em; }

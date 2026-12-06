@@ -710,7 +710,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.0.5'
+const BUILD = '1.0.6'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3381,6 +3381,7 @@ function renderSet() {
         + `<div class="sethint qhint">${{ auto: '依手機的實際效能自動調整畫面解析度；怪物很多、畫面不順時會先降低解析度，必要時精簡非必要的特效。', high: '永遠使用最高解析度與完整特效（較耗電，較舊的手機在怪物很多時可能會卡頓）。', fast: '降低畫面解析度並精簡非必要的特效（環境粒子、箭雨數量、同時顯示的傷害數字），換取更穩定的流暢度。怪物、攻擊範圍與預警圈不受影響。' }[c.q]}</div>`
         + `<label class="setchk"><input type="checkbox" data-k="fps"${c.fps ? ' checked' : ''}><span>顯示效能資訊<small>在畫面左下角顯示每秒幀數（FPS）與目前的畫質等級</small></span></label>`
         + `<div class="sethint">${save.mute ? '目前是靜音狀態（♪ 按鈕或 M 鍵切換）・' : ''}設定會自動保存${ACCT.user ? '，並跟著帳號同步' : '在這台裝置'}</div>`
+        + (acctGuest() ? `<div class="setrow setbind"><span class="sl">👤 訪客帳號</span><span class="sethint">進度保存在伺服器，和 Google 玩家完全相同。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>` : '')
         + '<button class="btn" data-close>完成</button>'
     for (const r of body.querySelectorAll('input[type=range]')) {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
@@ -3390,6 +3391,7 @@ function renderSet() {
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
     for (const b of body.querySelectorAll('[data-q]')) b.onclick = () => { setPut('q', b.dataset.q); persist(); renderSet() }
     body.querySelector('[data-close]').onclick = closeSet
+    const bd = body.querySelector('[data-bind]'); if (bd) bd.onclick = () => acctLink(bd)
 }
 
 function townHud() {
@@ -4139,6 +4141,7 @@ function enterTown(fromBattle) {
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
     if (SEASON.wiped && !SEASON.told) { SEASON.told = true; setTimeout(() => chatLine('sys', '', '📜 封測新版：所有角色資料已重新開始。這台裝置上的舊進度已封存，無法轉移到新角色。'), 0) }
+    if (fromBattle) setTimeout(bindTip, 2500) // 訪客：溫和提醒綁定 Google（最多每 7 天一次）
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；到告示板的勇者榜可以觀看其他勇者的戰鬥。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
 }
 function updateTown(dt) {
@@ -5997,6 +6000,63 @@ function askCarry(guest, cloud) {
         add('div', 'hint', '直接按「返回」＝先使用帳號上的進度，下次登入會再問一次。')
     })
 }
+// ── 訪客帳號（v1.0.6）：Supabase 匿名帳號，和 Google 玩家同一套伺服器規則。以下只處理「帳號管理」：綁定 Google、提醒、登出警告、綁定衝突。
+// 不可以拿 acctGuest() 去改變任何遊戲規則或權益（AI自我開發/共通開發準則Skill）。
+const acctGuest = () => !!(ACCT.user && ACCT.user.anon)
+const BINDTIP_KEY = 'oldland-survivors-bindtip'
+// 綁定 Google：先把進度存到伺服器，再轉到 Google。回來後 OLA.init() 回報 linked／linkConflict
+async function acctLink(b) {
+    if (!OLA || !acctGuest()) return
+    if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面再綁定（訪客進度在同一個瀏覽器才找得到）。', 10000); return }
+    if (state !== 'town' && state !== 'menu') { acctNote('請回到城鎮或登入畫面再綁定。'); return }
+    if (b) b.disabled = true
+    if (ACCT.dirty && ACCT.ready) { await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)) }
+    if (ACCT.dirty) { if (b) b.disabled = false; acctNote('進度還沒存到伺服器（連線不穩），請稍後再綁定。'); return }
+    localStorage.setItem(BINDTIP_KEY, String(Date.now()))
+    OLA.linkGoogle().catch((e) => { if (b) b.disabled = false; acctNote('無法前往綁定：' + e.message) })
+}
+// 溫和的綁定提醒：有進度之後，進城時最多每 7 天跳一次小提示（不擋畫面）
+function bindTip() {
+    if (!acctGuest() || !ACCT.ready || !hasProgress(save) || !((save.wins | 0) > 0)) return
+    const last = +localStorage.getItem(BINDTIP_KEY) || 0; if (Date.now() - last < 7 * 864e5) return
+    localStorage.setItem(BINDTIP_KEY, String(Date.now()))
+    acctNote('💾 你目前使用訪客帳號，進度保存在伺服器。到「設定」綁定 Google，換手機或清除瀏覽器資料也找得回來。', 9000)
+}
+// 綁定時這個 Google 帳號已經有自己的遊戲帳號：兩份不合併，讓玩家選
+function linkConflict() {
+    openInfo('這個 Google 帳號已經有角色', (body) => {
+        const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; body.appendChild(e); return e }
+        add('div', 'hint', '你選的 Google 帳號已經有 OLDLAND 的角色，兩份進度不能合併。訪客帳號的進度沒有任何改變。')
+        const d = add('div', 'sitem acctpick'); d.innerHTML = '<div class="txt"></div>'; const t = d.firstChild; t.textContent = '👤 目前的訪客進度'
+        const sm = document.createElement('small'); sm.textContent = saveSum(save); t.appendChild(sm)
+        const k = document.createElement('button'); k.className = 'btn'; k.textContent = '繼續使用'; k.onclick = () => show('#info', false); d.appendChild(k)
+        add('div', 'hint', '想保留訪客進度：改用另一個還沒玩過 OLDLAND 的 Google 帳號綁定。')
+        const g = add('button', 'btn', '改用那個 Google 帳號的角色'); g.onclick = () => {
+            if (!confirm('改用那個 Google 帳號登入？\n\n訪客帳號會保留在這台裝置，之後可以在登入畫面按「回到訪客進度」切回來；兩份進度都不會被刪除。\n但訪客帳號仍然沒有綁定：清除瀏覽器資料或換裝置就找不回來。')) return
+            show('#info', false); acctSwitchGoogle()
+        }
+    })
+}
+async function acctSwitchGoogle() {
+    if (!OLA) return
+    if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面。', 9000); return }
+    if (acctGuest()) {
+        if (ACCT.dirty && ACCT.ready) { await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)) }
+        OLA.parkGuest({ name: ACCT.name || save.name || '' })
+    }
+    OLA.signIn().catch((e) => acctNote('無法前往登入：' + e.message))
+}
+// 以訪客身分開始（伺服器匿名帳號；這台裝置有暫放的訪客就回到那個帳號）
+async function lgGuest(b) {
+    if (!OLA) { LG.guest = true; localStorage.setItem(GUEST_KEY, '1'); acctUI(); return } // 沒有帳號伺服器（離線版）：本機遊玩
+    if (b) b.disabled = true
+    LG.boot = true; acctUI()
+    try { await OLA.signInGuest() } // → onChange → acctSync
+    catch (e) {
+        console.warn('guest', e)
+        acctNote(e.status === 429 ? '目前從這個網路建立訪客帳號的次數太多，請稍後再試，或使用 Google 帳號登入。' : '連不上伺服器，請確認網路後再試一次。', 9000)
+    } finally { LG.boot = false; acctUI() }
+}
 function acctDrop() { // 登出／登入失效：回到訪客存檔
     clearTimeout(ACCT.timer)
     Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
@@ -6012,9 +6072,10 @@ async function acctSignOut() {
     const uid = ACCT.user.id
     if (ACCT.dirty && ACCT.ready) { $('#lgState').textContent = '正在保存進度…'; await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)); if (ACCT.dirty) await cloudPush() }
     if (ACCT.dirty && !confirm('還有進度沒同步到雲端（目前連不上伺服器）。\n現在登出的話，這些進度會留在這台裝置，下次在這裡登入時再補上傳。\n確定要登出嗎？')) { acctUI(); return }
+    if (acctGuest() && !confirm('你目前使用訪客帳號（還沒有綁定 Google）。\n\n登出後可以在這台裝置的登入畫面按「回到訪客進度」回來；但如果清除瀏覽器資料或換裝置，就再也找不回這個角色。\n\n建議先到「設定」綁定 Google。確定要登出嗎？')) { acctUI(); return }
     const synced = !ACCT.dirty
     ACCT.leaving = true; LG.guest = false; localStorage.removeItem(GUEST_KEY)
-    await OLA.signOut() // → onChange → acctDrop
+    await OLA.signOut({ name: ACCT.name || save.name || '' }) // → onChange → acctDrop（訪客：帳號收起來，不作廢）
     if (synced) { localStorage.removeItem(ACCT_KEY(uid)); localStorage.removeItem(ACCT_KEY(uid) + '-meta') } // 共用電腦上不留別人的存檔
 }
 // ───────────────────────── 登入大廳（新版標題畫面） ─────────────────────────
@@ -6325,7 +6386,7 @@ function lgPhase() {
         if (!ACCT.ready) return ACCT.name && saveKey !== SAVE_KEY ? 'ready' : 'error' // 離線但這台有快取：先玩，連上再同步
         return ACCT.name ? 'ready' : 'create'
     }
-    if (!LG.guest) return 'choose'
+    if (!LG.guest || OLA) return 'choose' // 有帳號伺服器：訪客也是伺服器帳號，本機訪客模式只在沒有帳號伺服器（離線版）時使用
     return !OLNames.check(save.name).ok ? 'create' : 'ready'
 }
 // 帳號設定角色名稱（伺服器檢查規則與唯一性）
@@ -6370,8 +6431,11 @@ function lgBuild(ph) {
         add(el, 'h2', 'lgTitle', '登入')
         add(el, 'p', 'lgSub', '選擇進入奧蘭德的方式')
         if (OLA) { const g = btn(el, 'big google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
-        btn(el, OLA ? '' : 'big', '以訪客身分遊玩', () => { LG.guest = true; localStorage.setItem(GUEST_KEY, '1'); acctUI() })
-        add(el, 'p', 'lgNote', OLA ? '登入後角色與進度保存在雲端，換手機或電腦都能接著玩。訪客進度只存在這台裝置，無法轉移到帳號。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        const pk = OLA && OLA.parked
+        const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => lgGuest(gb))
+        add(el, 'p', 'lgNote', OLA ? '兩種方式的角色與進度都保存在伺服器，遊戲內容完全相同。訪客不用註冊，之後可以隨時綁定 Google；綁定後換手機或電腦也能接著玩。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        const old = OLA && readJSON(SAVE_KEY)
+        if (old && hasProgress(old) && !old.migrated) add(el, 'p', 'lgNote old', `這台裝置有舊版的本機訪客進度（${cleanText(old.name, 14) || '未命名'}）。舊版訪客在本機結算、伺服器無法驗證，所以不能轉入新的帳號；資料仍保留在這台裝置，需要協助請聯絡 GM。`)
     } else if (ph === 'sync') {
         add(el, 'h2', 'lgTitle', '連線中')
         add(el, 'div', 'lgSpin')
@@ -6441,12 +6505,17 @@ function lgBuild(ph) {
         const cv = add(card, 'canvas'); cv.width = cv.height = 112; LG.hero = cv
         add(card, 'div', 'nm', save.name)
         const cl = add(card, 'div', 'cl', mySkin() ? '王族' : C.name); cl.style.color = mySkin() ? '#ffd76a' : C.c
-        add(card, 'div', 'tag', ACCT.user ? '☁ 帳號角色・進度保存在雲端' : '訪客角色・進度只存在這台裝置')
+        add(card, 'div', 'tag', acctGuest() ? '👤 訪客帳號・進度保存在伺服器' : ACCT.user ? '☁ 帳號角色・進度保存在雲端' : '訪客角色・進度只存在這台裝置')
         const go = btn(el, 'big', loaded ? '進入遊戲' : '載入中…', lgEnter); go.id = 'lgGo'; go.disabled = !loaded
         if (createOn()) btn(el, '', '✦ 職業展示廳', () => crOpen('switch'))
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
             if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', () => openGM())
+            if (acctGuest() && ACCT.ready) { const g = btn(row, 'google', '', () => acctLink(g)); g.innerHTML = '<b>G</b>綁定 Google' }
+            const pk = OLA.parked; if (!acctGuest() && pk && pk.id !== ACCT.user.id) btn(row, '', '回到訪客進度', async () => { // 綁定衝突後改用 Google 帳號查看：可以切回訪客
+                if (!confirm('切換回訪客帳號' + (pk.name ? '「' + pk.name + '」' : '') + '？\n目前這個 Google 帳號的進度會保留，之後用 Google 登入就能回來。')) return
+                await acctSignOut(); try { if (!(await OLA.resumeGuest())) acctNote('這個訪客帳號的登入已經失效，無法切回。') } catch (e) { acctNote('連不上伺服器，請稍後再試。') }
+            })
             btn(row, '', '登出', acctSignOut)
         } else {
             if (OLA) { const g = btn(row, 'google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>登入保存' }
@@ -6466,13 +6535,13 @@ function lgDrawHero(now) {
 }
 function lgStatus() {
     const u = ACCT.user, who = $('#lgWho'), st = $('#lgState')
-    who.textContent = u ? '☁ ' + maskMail(u.email) : LG.guest ? '訪客模式' : '尚未登入'
+    who.textContent = u ? (u.anon ? '👤 訪客帳號' : '☁ ' + maskMail(u.email)) : LG.guest && !OLA ? '訪客模式' : '尚未登入'
     if (u && ACCT.ready && ACCT.role !== 'player') { const r = document.createElement('span'); r.className = 'role'; r.textContent = ROLE_NAME[ACCT.role]; who.appendChild(r) }
     let t = '', cls = ''
     if (u) {
         t = ACCT.banned ? '此帳號已被停權' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
         cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
-    } else t = LG.guest ? '進度只保存在這台裝置' : OLA ? '可使用 Google 帳號或訪客身分進入' : '訪客遊玩'
+    } else t = LG.guest && !OLA ? '進度只保存在這台裝置' : OLA ? '可使用 Google 帳號或訪客身分進入' : '訪客遊玩'
     if (!loaded) t += ldText('・正在載入遊戲資源')
     st.textContent = t; st.className = cls
     const go = $('#lgGo'); if (go) { go.disabled = !loaded; go.textContent = loaded ? '進入遊戲' : '載入中…' }
@@ -6717,7 +6786,7 @@ function gmBuild(body) {
             list.textContent = ''; if (!rows.length) add(list, 'div', 'hint', '找不到玩家')
             for (const r of rows) {
                 const me = r.id === ACCT.user.id, d = add(list, 'div', 'gmrow' + (r.banned ? ' ban' : ''))
-                const t = add(d, 'div', 'txt'); add(t, 'b', '', (r.name || '（尚未建立角色）') + (me ? '（你）' : '')); add(t, 'span', '', r.email || '')
+                const t = add(d, 'div', 'txt'); add(t, 'b', '', (r.name || '（尚未建立角色）') + (me ? '（你）' : '')); add(t, 'span', '', r.email || '訪客（未綁定 Google）')
                 add(t, 'small', '', `◉ ${r.gold == null ? 0 : r.gold}　討伐 ×${r.wins || 0}　最後上線 ${day(r.last_seen)}　存檔 ${day(r.updated_at)}`)
                 const sel = add(d, 'select', 'field'); for (const k in ROLE_NAME) { const o = add(sel, 'option', '', ROLE_NAME[k]); o.value = k }
                 sel.value = r.role; sel.disabled = me
@@ -6778,7 +6847,7 @@ function gmCompose(body, add, stop) {
             res.textContent = '搜尋中…'
             let rows; try { rows = await OLA.rpc('gm_list_players', { p_search: q.value.trim(), p_limit: 8, p_offset: 0 }) } catch (e) { res.textContent = '搜尋失敗：' + e.message; return }
             res.textContent = ''; if (!rows.length) add(res, 'div', 'hint', '找不到玩家')
-            for (const r of rows) { const b = add(res, 'button', 'gmpk'); add(b, 'b', '', r.name || '（尚未建立角色）'); add(b, 'span', '', r.email || ''); b.onclick = () => { GMS.to = { id: r.id, name: r.name || '（尚未建立角色）', email: r.email || '' }; gmBuild() } }
+            for (const r of rows) { const b = add(res, 'button', 'gmpk'); add(b, 'b', '', r.name || '（尚未建立角色）'); add(b, 'span', '', r.email || '訪客'); b.onclick = () => { GMS.to = { id: r.id, name: r.name || '（尚未建立角色）', email: r.email || '' }; gmBuild() } }
         }
         go.onclick = find; q.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter') find() }
     }
@@ -6888,6 +6957,8 @@ if (OLA) {
     OLA.init().then((r) => {
         LG.boot = false
         if (r.error) acctNote('登入沒有完成：' + r.error, 8000)
+        if (r.linked) acctNote('✅ 已綁定 Google 帳號。角色與進度都在，之後換手機或電腦用 Google 登入就能繼續玩。', 9000)
+        if (r.linkConflict) setTimeout(linkConflict, 300)
         if (OLA.user) acctSync(!!r.signedIn); else { if (ACCT.user) acctDrop(); acctUI() }
     })
 }
