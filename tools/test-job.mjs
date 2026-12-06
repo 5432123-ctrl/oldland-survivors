@@ -151,6 +151,7 @@ r = await call(B, 'use_jobbook', { p_cls: 'knight', p_rev: 1 }); ok(r.ok === fal
 r = await call(null, 'use_jobbook', { p_cls: 'knight', p_rev: 1 }); ok(r._err, '未登入不能用', r)
 
 // ── 滿級：經驗停在 0，再打也不會超過 ──
+await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0), ($1, 'goblin', 1) on conflict do nothing`, [A]) // 地獄要先通關困難（v1.0.3 lock）
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 2, p_cls: 'knight' }); run = r.run; await age(run, 300)
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 300, p_gold: 0, p_kills: 3000, p_won: false, p_hp50: false, p_king: false, p_first: false })
 ok(r.ok && r.data.job.knight.lv === J.max && r.data.job.knight.xp === 0 && r.sum.job.xp === 0, 'JOB 50 之後經驗不再累積', r.sum.job); rev = r.rev

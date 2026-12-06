@@ -7,6 +7,8 @@ import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const L = globalThis.OL_LOOT, C = L.CFG
 const { db, rpc, user } = await boot({ beta: true })
+// 正式公開後（v1.0.3 起）沒有 loot-beta.sql：大家都用 loot（新設定）；測試期間才有 loot_beta 和隔離
+const BETA = fs.existsSync(new URL('../supabase/loot-beta.sql', import.meta.url)), KEY = BETA ? 'loot_beta' : 'loot'
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
 const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
@@ -60,9 +62,11 @@ for (const dg of ['goblin', 'crypt']) {
 // ── 設定隔離
 {
     const cp = await cfgOf(P), ct = await cfgOf(T), cg = await cfgOf(GM), cn = await cfgOf(null)
-    ok(cp.v === 8 && !cp.pk && !cp.lock, '一般玩家：伺服器仍用正式設定 loot（版本 8，沒有 pk／lock）', cp.v)
-    ok(ct.v === C.v && cg.v === C.v, `測試玩家與 GM：用測試設定 loot_beta（版本 ${C.v}）`, [ct.v, cg.v])
-    ok(cn.v === 8, '後台作業（沒有登入者）用正式設定 loot', cn.v)
+    if (BETA) {
+        ok(cp.v === 8 && !cp.pk && !cp.lock, '一般玩家：伺服器仍用正式設定 loot（版本 8，沒有 pk／lock）', cp.v)
+        ok(ct.v === C.v && cg.v === C.v, `測試玩家與 GM：用測試設定 loot_beta（版本 ${C.v}）`, [ct.v, cg.v])
+        ok(cn.v === 8, '後台作業（沒有登入者）用正式設定 loot', cn.v)
+    } else ok([cp, ct, cg, cn].every((c) => c.v === C.v && c.pk && c.lock), `已公開：一般玩家、測試玩家、GM、後台都用 loot（版本 ${C.v}）`, [cp.v, ct.v, cg.v, cn.v])
 }
 
 // ── 伺服器擲骰：品質範圍、王專屬不從精英掉出、機率
@@ -91,21 +95,22 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
         ok(Math.abs(got - N * p) <= 4 * sd + 2, `伺服器 ${dg} 難度 ${d} ${src}：掉率 ${(got / N * 100).toFixed(2)}%（設定 ${(p * 100).toFixed(2)}%）`)
     }
 }
-{ // 一般玩家：仍是舊表（王會掉白裝），證明正式設定沒被動到
-    const id = await newRun(P, 'goblin', 0); let white = 0
-    for (let i = 0; i < 300; i++) { const x = await call(P, 'run_drop', { p_run: id, p_src: 'king' }); if (x.ok) for (const k of x.items) if (q(k) === 0) white++; await db.query(`update public.runs set kings = 0 where id = $1`, [id]) }
-    ok(white > 40, `一般玩家打王仍照舊表掉白裝（${white}／300，舊表 30%）`)
+{ // 測試期間：一般玩家仍是舊表（王會掉白裝），證明正式設定沒被動到；公開後：一般玩家也是新表（王不掉白裝）
+    const id = await newRun(P, 'goblin', 0); let white = 0, any = 0
+    for (let i = 0; i < 300; i++) { const x = await call(P, 'run_drop', { p_run: id, p_src: 'king' }); if (x.ok) for (const k of x.items) { any++; if (q(k) === 0) white++ } await db.query(`update public.runs set kings = 0 where id = $1`, [id]) }
+    if (BETA) ok(white > 40, `一般玩家打王仍照舊表掉白裝（${white}／300，舊表 30%）`)
+    else ok(white === 0 && any > 0, `已公開：一般玩家打王照新表（${any}／300 件，白裝 ${white}）`)
 }
 { // nofb：把測試設定的精英藍裝機率調成 100%、拿掉史萊姆池裡的藍裝 → 不掉，而不是從整個副本補抽
-    const save = (await db.query(`select v from public.game_config where k = 'loot_beta'`)).rows[0].v
+    const save = (await db.query(`select v from public.game_config where k = '${KEY}'`)).rows[0].v
     const v = JSON.parse(JSON.stringify(save)); v.pe = [[0, 0, 100, 0, 0, 0], [0, 0, 100, 0, 0, 0], [0, 0, 100, 0, 0, 0]]; v.dg.goblin.mobs.slime = v.dg.goblin.mobs.slime.filter((e) => q(e[0]) !== 2)
-    await db.query(`update public.game_config set v = $1 where k = 'loot_beta'`, [JSON.stringify(v)])
+    await db.query(`update public.game_config set v = $1 where k = '${KEY}'`, [JSON.stringify(v)])
     const id = await newRun(T, 'goblin', 2); let got = 0, slimeOK = 0
     for (let i = 0; i < 60; i++) { const x = await call(T, 'run_drop', { p_run: id, p_src: 'slime' }); if (x.ok) got += x.items.length }
     for (let i = 0; i < 20; i++) { const x = await call(T, 'run_drop', { p_run: id, p_src: 'archer' }); if (x.ok && x.items.length === 1 && q(x.items[0]) === 2 && !L.bossOnly('goblin', x.items[0])) slimeOK++ }
     ok(got === 0, '池裡沒有的品質不補抽：史萊姆池沒有藍裝時 100% 藍裝也掉不出東西', got)
     ok(slimeOK === 20, '對照：池裡有藍裝的精英照常掉（而且是精英的藍色飾品）', slimeOK)
-    await db.query(`update public.game_config set v = $1 where k = 'loot_beta'`, [JSON.stringify(save)])
+    await db.query(`update public.game_config set v = $1 where k = '${KEY}'`, [JSON.stringify(save)])
 }
 
 // ── 判定次數上限：一般王（普通・困難 1 次、地獄 2 次且第二隻在終局）；精英依出怪規則
@@ -153,7 +158,8 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
 // ── 伺服器端解鎖
 {
     const st = async (u, dg, d) => (await call(u, 'run_start', { p_dungeon: dg, p_diff: d, p_cls: 'knight' }))
-    ok((await st(P, 'goblin', 2)).ok, '一般玩家（正式設定沒有 lock）：行為和現在一樣，不受影響')
+    if (BETA) ok((await st(P, 'goblin', 2)).ok, '一般玩家（正式設定沒有 lock）：行為和現在一樣，不受影響')
+    else ok((await st(P, 'goblin', 2)).reason === 'locked', '已公開：一般玩家也要先通關困難才能出征地獄')
     ok((await st(T2, 'goblin', 0)).ok, '沒有任何通關紀錄：可以出征哥布林之夜・普通')
     ok((await st(T2, 'goblin', 1)).reason === 'locked' && (await st(T2, 'goblin', 2)).reason === 'locked', '沒通關普通：不能直接出征困難或地獄（伺服器回 locked）')
     ok((await st(T2, 'crypt', 0)).reason === 'locked', '沒通關哥布林之夜：不能出征亡骨墓穴')

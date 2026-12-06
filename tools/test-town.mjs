@@ -24,7 +24,7 @@ for (const u of [T, P]) { await call(u, 'account_bootstrap', {}); await call(u, 
 await db.query(`update public.profiles set role = 'tester' where id = $1`, [T])
 
 // ── 設定
-ok(C.town && C.town.on === 'tester', '公開前：town.on = tester（只有測試玩家／GM）')
+ok(C.town && C.town.on === 'all', 'v1.0.3 已公開：town.on = all（所有玩家）')
 ok(C.wh === 96, '倉庫 96 格')
 {
     const buy = C.shop.buy, ks = Object.keys(buy)
@@ -32,12 +32,13 @@ ok(C.wh === 96, '倉庫 96 格')
     ok(['knight', 'mage', 'archer', 'swordsman'].every((c) => ks.filter((k) => L.GEAR[k].cls === c).length === 2), '四個職業各有兩把武器')
     ok(ks.every((k) => buy[k] > C.shop.sell[k]), '買價高於收購價（買進再賣出一定虧）', ks.map((k) => [k, buy[k], C.shop.sell[k]]))
     ok(Object.keys(L.GEAR).filter((k) => L.GEAR[k].q > 0).every((k) => !(k in buy)), '綠色以上的裝備都不在商店裡')
-    ok(JSON.stringify(L.SELL) === '[5,20,50,120,300,800]' && Object.keys(L.GEAR).every((k) => C.items[k].sell === L.SELL[L.GEAR[k].q]), '公開前：背包滿自動賣出與存檔檢查仍用舊價（5／20／50／120／300／800）')
+    ok(Object.keys(L.GEAR).every((k) => C.items[k].sell === C.shop.sell[k]), '已公開：背包滿自動賣出與存檔檢查也用班洛的收購價')
     const sp = C.shop.sell, want = { w_sword1: 50, w_belt1: 50, w_sword2: 200, w_belt2: 200, g_sword1: 1200, g_sword2: 3200, c_staff3: 8800, g_head4: 22000, g_ring5: 100000 }
     ok(Object.entries(want).every(([k, v]) => sp[k] === v) && Object.keys(L.GEAR).every((k) => sp[k] > 0), '班洛收購價：白 50、皮製白 200、綠 1200、藍 3200、紫 8800、紅 22000、金 100000', want)
 }
 
-// ── 開放對象
+// ── 開放對象（先切回 tester 模式測隔離，最後再測公開）
+await setTown('tester')
 {
     await setSave(P, mkSave({ gold: 5000, uid: 1, bag: bagOf([{ u: 1, k: 'g_sword1' }]) })); const rev = (await getSave(P)).rev
     let r = await call(P, 'wh_move', { p_dir: 'in', p_uids: [1], p_rev: rev }); ok(r.ok === false && r.reason === 'off', 'tester 模式：一般玩家不能用倉庫', r)
@@ -146,7 +147,7 @@ ok(C.wh === 96, '倉庫 96 格')
 {
     await setSave(T, mkSave({ gold: 10, uid: 5, wh: [{ u: 1, k: 'g_ring5' }, { u: 2, k: 'g_ring1' }], bag: bagOf([{ u: 3, k: 'c_ring5' }]) }))
     const r = (await db.query(`select public._qlock() as n`)).rows[0], s = await getSave(T)
-    ok(r.n === 1 && s.data.gold === 10 + 800 + 800 && s.data.wh.length === 1 && s.data.wh[0].k === 'g_ring1' && s.data.bag[0] === null, '倉庫與背包裡的金裝各換成 800 金幣', s.data)
+    ok(r.n === 1 && s.data.gold === 10 + C.items.g_ring5.sell + C.items.c_ring5.sell && s.data.wh.length === 1 && s.data.wh[0].k === 'g_ring1' && s.data.bag[0] === null, `倉庫與背包裡的金裝各換成賣價（${C.items.g_ring5.sell} 金幣）`, s.data)
 }
 
 // ── 公開（town.on = all）：一般玩家可以用；新帳號的第一份存檔不能自帶倉庫

@@ -81,7 +81,7 @@ let runA, runB, runW
     await skip(640) // 兩場都打了 10 分 40 秒
     r = await call(T, 'run_drop', { p_run: runW, p_src: 'lord' }, 'beta.55.0'); ok(r.ok && r.board, '測試玩家在重啟前打倒終局王（伺服器有紀錄）', r)
     r = await call(P, 'run_drop', { p_run: runA, p_src: 'warrior' }, 'beta.55.0'); ok(r.ok, '重啟前的精英掉落照常判定', r)
-    await db.query(`update public.runs set loot = '[["g_head1",1,0]]'::jsonb, stones = 3, elites = 5 where id = $1`, [runA])
+    await db.query(`update public.runs set loot = '[["g_head1",1,0]]'::jsonb, stones = 3, elites = 1 where id = $1`, [runA])
     r = await call(GM, 'gm_restart_set', { p_ch: 'beta', p_minutes: 13, p_reason: '例行維護', p_msg: '維護公告', p_min_v: 56 }); rid = r.id
     r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'beta.55.0'); ok(r.ok, '剩 13 分鐘（多於一場討伐）：還能出征', r); runB = r.run
     await skip(90) // 剩 11 分 30 秒

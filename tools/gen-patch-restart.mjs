@@ -7,7 +7,7 @@ import { boot } from './pg-mock.mjs'
 const root = new URL('..', import.meta.url), ref = process.argv[2] || 'HEAD'
 const read = (f) => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
 const show = (f) => execSync(`git show ${ref}:${f}`, { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n')
-const S = read('supabase/schema.sql'), L = read('supabase/loot.sql'), LB = read('supabase/loot-beta.sql')
+const has = (f) => fs.existsSync(new URL(f, root)), S = read('supabase/schema.sql'), L = read('supabase/loot.sql'), LB = has('supabase/loot-beta.sql') ? read('supabase/loot-beta.sql') : '' // loot-beta.sql 只在測試期間存在
 const fn = (name) => { const a = S.indexOf(`create or replace function public.${name}(`); if (a < 0) throw new Error('找不到 ' + name); const b = S.indexOf('\nend $$;', a); if (b < 0) throw new Error('找不到結尾 ' + name); return S.slice(a, b + 8) + '\n' }
 // 加上「重啟後的舊版用戶端不能執行」檢查的函式（內容其餘不變）
 const GATED = ['rename_with_item', 'enhance_item', 'run_start', 'run_drop', 'run_settle', 'run_respin', 'tester_supply', 'use_jobbook', 'mail_claim', 'wh_move', 'shop_buy', 'shop_sell']
