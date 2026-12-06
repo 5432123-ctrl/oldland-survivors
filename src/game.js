@@ -3181,7 +3181,7 @@ const NPCS = [
     { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
-    { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 92, fh: 91, ax: 46, ay: 87, nf: 8, s: 0.776, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
+    { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 84, fh: 97, ax: 42, ay: 89, nf: 8, s: 0.75, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
     { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 792, y: 706, // 和巴洛克（1108, 706）以出生點 x = 950 左右對稱
       fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
@@ -4168,7 +4168,7 @@ function updateTown(dt) {
     if (T.board) { if ($('#info').classList.contains('hidden')) T.board = false; else if ((T.boardAcc += dt) > 1.5) openBoard() }
 }
 const NPC_S = 1.12 // NPC 圖是 64px，站姿約 60px 高；放大一點和 96px 圖格的玩家角色等高
-// 所有城鎮 NPC 的頭頂都在腳底上方約 66px，和玩家（騎士 67、法師 60）一樣高：64px 的 NPC 59×1.12；班洛 85×0.776；酷酷虎 73×0.904；文老爸 69×WEN_S
+// 所有城鎮 NPC 的頭頂都在腳底上方約 66px，和玩家（騎士 67、法師 60）一樣高：64px 的 NPC 59×1.12；班洛 88×0.75；酷酷虎 73×0.904；文老爸 69×WEN_S
 const WEN_S = 0.957
 const FONT = '"Noto Serif TC", "Microsoft JhengHei", "PingFang TC", sans-serif'
 function tagText(txt, x, y, color, size = 13) {
