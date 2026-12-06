@@ -106,7 +106,8 @@ function render(body, tab, X) {
         const shot = async (box, id, i) => {
             const ph = add(box, 'span', 'gmshot', '載入中…')
             try { const r = await rpc('bug_shot', { p_id: id, p_idx: i }); ph.textContent = ''; if (!r) { ph.textContent = '（沒有這張圖）'; return }
-                const u = `data:${r.mime};base64,${r.data}`, a2 = add(ph, 'a', ''); a2.href = u; a2.target = '_blank'; a2.rel = 'noopener'; const im = add(a2, 'img', ''); im.src = u; im.alt = '截圖 ' + (i + 1)
+                const u = `data:${r.mime};base64,${r.data}`, a2 = add(ph, 'button', ''); a2.type = 'button'; a2.title = '點一下看大圖'; const im = add(a2, 'img', ''); im.src = u; im.alt = '截圖 ' + (i + 1)
+                a2.onclick = () => { if (window.OL_imgView) window.OL_imgView(u, `#${id} 截圖 ${i + 1}`) } // 遊戲內預覽（data: 網址不能在新分頁開）
             } catch (e) { ph.textContent = errMsg(e) }
         }
         const load = async () => {
