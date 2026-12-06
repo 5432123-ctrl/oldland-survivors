@@ -94,6 +94,49 @@ function render(body, tab, X) {
     }
 
     // ───────────────────────── 異常：記錄與人工判讀。不會自動回收或停權
+    // ───────────────────────── BUG 回報（v1.1.1）：查看玩家回報與截圖、標記狀態、回覆；獎勵用「寄送郵件」分頁照一般流程寄（不自動發放）
+    if (tab === 'bugs') {
+        const BST = { open: '待處理', ack: '已確認', fixed: '已修正', dup: '重複回報', invalid: '無效回報', all: '全部' }
+        const STC = { open: 'wait', ack: 'wait', fixed: 'done', dup: 'canc', invalid: 'canc' }
+        add(wrap, 'div', 'gmnote', '玩家從信箱的「BUG 回報」送來的問題。回覆會顯示在玩家的回報裡（玩家信箱會出現紅點）。獎勵請按「寄信／發獎勵」，用一般的 GM 郵件附上道具寄出——系統不會自動發放。每個帳號 24 小時最多 3 筆、7 天內同標題擋下；「7 天內回報數」偏多的帳號請留意洗獎勵。')
+        const seg = add(wrap, 'div', 'gmseg'); S.bs = S.bs || 'open'
+        const cnt = add(wrap, 'div', 'gmnote', '')
+        for (const k of ['open', 'ack', 'fixed', 'dup', 'invalid', 'all']) { const b = add(seg, 'button', 'gmtab' + (S.bs === k ? ' on' : ''), BST[k]); b.onclick = () => go('bugs', { bs: k }) }
+        const list = add(wrap, 'div', 'gmlog'); list.textContent = '載入中…'
+        const shot = async (box, id, i) => {
+            const ph = add(box, 'span', 'gmshot', '載入中…')
+            try { const r = await rpc('bug_shot', { p_id: id, p_idx: i }); ph.textContent = ''; if (!r) { ph.textContent = '（沒有這張圖）'; return }
+                const u = `data:${r.mime};base64,${r.data}`, a2 = add(ph, 'button', ''); a2.type = 'button'; a2.title = '點一下看大圖'; const im = add(a2, 'img', ''); im.src = u; im.alt = '截圖 ' + (i + 1)
+                a2.onclick = () => { if (window.OL_imgView) window.OL_imgView(u, `#${id} 截圖 ${i + 1}`) } // 遊戲內預覽（data: 網址不能在新分頁開）
+            } catch (e) { ph.textContent = errMsg(e) }
+        }
+        const load = async () => {
+            let r; try { r = await rpc('gm_bug_list', { p_state: S.bs, p_limit: 100, p_offset: 0 }) } catch (e) { list.textContent = errMsg(e); return }
+            if (!list.isConnected) return
+            const c = r.counts || {}; cnt.textContent = ['open', 'ack', 'fixed', 'dup', 'invalid'].map((k) => `${BST[k]} ${c[k] || 0}`).join('・')
+            list.textContent = ''; if (!r.rows.length) add(list, 'div', 'hint', '沒有回報')
+            for (const f of r.rows) {
+                const d = add(list, 'details', 'gmlg'), sm = add(d, 'summary', '')
+                add(sm, 'span', 'dt', day(f.at)); add(sm, 'span', 'st ' + (STC[f.state] || 'wait'), BST[f.state] || f.state); add(sm, 'b', '', `#${f.id} ${f.title}`)
+                add(sm, 'span', 'to', (f.name || '（未命名）') + (f.shots ? `・📷${f.shots}` : ''))
+                const inf = f.info || {}
+                add(d, 'div', 'gmst', `${role(f.role)}・7 天內回報 ${f.n7} 筆・${[inf.v, inf.cls, inf.scene, inf.dev].filter(Boolean).join('・')}`)
+                const bd = add(d, 'div', 'gmbody'); bd.textContent = f.body
+                if (f.shots) { const sb = add(d, 'div', 'gmshots gmpad'); let loaded = false; d.addEventListener('toggle', () => { if (d.open && !loaded) { loaded = true; for (let i = 0; i < f.shots; i++) shot(sb, f.id, i) } }) }
+                const rrow = add(d, 'div', 'gmpad'), rp = stop(add(rrow, 'textarea', 'field')); rp.rows = 3; rp.maxLength = 1000; rp.placeholder = '回覆玩家（選填，玩家會在自己的回報裡看到）'; rp.value = f.reply || ''; rp.style.width = '100%'
+                if (f.replied_at) add(rrow, 'small', 'gmnote', '上次回覆：' + day(f.replied_at))
+                const brow = add(d, 'div', 'gmbtns gmpad'), sel = add(brow, 'select', 'field')
+                for (const k of ['open', 'ack', 'fixed', 'dup', 'invalid']) { const o = add(sel, 'option', '', BST[k]); o.value = k }
+                sel.value = f.state
+                const sv = add(brow, 'button', 'btn', '儲存狀態與回覆')
+                sv.onclick = async () => { sv.disabled = true; try { const x = await rpc('gm_bug_set', { p_id: f.id, p_state: sel.value, p_reply: rp.value }); if (!x.ok) { note('更新失敗'); sv.disabled = false; return } note(`#${f.id} 已更新`, 3000); load() } catch (e) { note(errMsg(e)); sv.disabled = false } }
+                const mb = add(brow, 'button', 'btn', '寄信／發獎勵')
+                mb.onclick = () => X.mail({ id: f.user, name: f.name || '（未命名）', email: '' }, `BUG 回報 #${f.id} 感謝獎勵`, `感謝你回報「${f.title}」。\n${rp.value ? rp.value + '\n' : ''}這是給你的感謝獎勵，請在附件領取。`)
+                const ab = add(brow, 'button', 'btn', '看資產'); ab.onclick = () => go('assets', { user: { id: f.user, name: f.name } })
+            }
+        }
+        load(); return
+    }
     if (tab === 'flags') {
         add(wrap, 'div', 'gmnote', '這裡只記錄「需要人看一眼」的狀況。統計上的異常不代表作弊——運氣好也會出現在這裡；系統不會因此自動回收資產或停權。')
         const seg = add(wrap, 'div', 'gmseg'); S.fs = S.fs || 'open'

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=71">
+<link rel="stylesheet" href="src/style.css?v=74">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -38,14 +38,14 @@
 <!-- 效能資訊（設定裡打開）：FPS 與目前畫質 -->
 <div id="perf" class="hidden" aria-hidden="true"></div>
 
-<!-- 戰鬥中聊天：打開時遊戲暫停，送出或關閉後恢復 -->
+<!-- 戰鬥中聊天：打開時單人戰鬥暫停；送出只送訊息，按「回到戰鬥」才關閉並恢復 -->
 <div id="bchat" class="hidden">
   <span class="bctag">⏸ 聊天中・遊戲暫停</span>
-  <div class="bcrow">
+  <form class="bcrow" id="bchatForm" action="javascript:void 0" autocomplete="off">
     <input id="bchatIn" class="field" maxlength="60" placeholder="輸入訊息，Enter 送出" autocomplete="off" spellcheck="false" enterkeyhint="send">
-    <button id="bchatSend" class="btn">送出</button>
-    <button id="bchatX" class="btn" title="關閉並繼續戰鬥 (Esc)">繼續</button>
-  </div>
+    <button id="bchatSend" class="btn" type="button">送出</button>
+    <button id="bchatX" class="btn" type="button" title="關閉聊天並恢復戰鬥">回到戰鬥</button>
+  </form>
 </div>
 
 <!-- 觀戰 -->
@@ -302,14 +302,14 @@
   </div>
 </div>
 
-<script src="src/news.js?v=71"></script>
-<script src="src/head.js?v=71"></script>
-<script src="src/atlas.js?v=71"></script>
-<script src="src/config.js?v=71"></script>
-<script src="src/account.js?v=71"></script>
-<script src="src/names.js?v=71"></script>
-<script src="src/net.js?v=71"></script>
-<script src="src/loot.js?v=71"></script>
-<script src="src/game.js?v=71"></script>
+<script src="src/news.js?v=74"></script>
+<script src="src/head.js?v=74"></script>
+<script src="src/atlas.js?v=74"></script>
+<script src="src/config.js?v=74"></script>
+<script src="src/account.js?v=74"></script>
+<script src="src/names.js?v=74"></script>
+<script src="src/net.js?v=74"></script>
+<script src="src/loot.js?v=74"></script>
+<script src="src/game.js?v=74"></script>
 </body>
 </html>

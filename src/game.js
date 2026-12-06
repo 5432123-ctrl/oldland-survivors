@@ -55,6 +55,8 @@ let cloudTouch = null
 // 帳號狀態。user：登入的帳號　role：player / tester / gm（伺服器給的）　rev：手上的雲端存檔版本　dirty：有還沒上傳的變更　ready：已和伺服器對過
 const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, firsts: null, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
 // 郵件（v1.0.1）：list 信箱內容（null = 還沒載入）　sel 選中的信　view 直式手機顯示列表或內文　cnt 紅點用的數量　told 這次進城提示過了
+// BUG 回報（v1.1.1，信箱的第二個分頁；程式在「BUG 回報」區段）
+const BUG = { list: null, view: 'list', sel: 0, busy: false, err: '', title: '', body: '', shots: [], unseen: 0, last: null, img: {} }
 const MAIL = { list: null, sel: 0, view: 'list', busy: false, err: '', cnt: { unread: 0, unclaimed: 0 }, polled: 0, told: false }
 { const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m.rev | 0, dirty: !!m.dirty, role: m.role || 'player', name: m.name || null }) } else if (u) ACCT.user = u }
 const persist = () => { localStorage.setItem(saveKey, JSON.stringify(save)); if (cloudTouch) cloudTouch() }
@@ -71,7 +73,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 // 原始素材路徑 → 實際下載的網址（有轉換版就用轉換版）
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
-    grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=3', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=4', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -480,6 +482,8 @@ const okInst = (o) => (o && typeof o === 'object' && ITEMS[o.k] && !qLocked(o.k)
 const qLocked = (k) => !!(LCFG.items[k] && ITEMS[k] && ITEMS[k].slot && LCFG.items[k].q > LCFG.qmax)
 const qlN = () => [...(Array.isArray(save.bag) ? save.bag : []), ...Object.values(save.eq && typeof save.eq === 'object' ? save.eq : {}), ...(Array.isArray(save.box) ? save.box : []), ...(Array.isArray(save.wh) ? save.wh : [])]
     .reduce((g, o) => g + (o && typeof o === 'object' && qLocked(o.k) ? LCFG.items[o.k].sell || 0 : 0), 0)
+// wear：還沒有專屬防具的職業，借穿另一個職業的（v1.1.1 起只限武器以外：弓手不能拿法杖、武士不能拿騎士劍）。伺服器 _wear_ok 同一套規則
+const canWear = (I, cls) => !I.cls || I.cls === cls || (I.slot !== 'weapon' && I.cls === (CLASSES[cls] || {}).wear)
 function fixGear() {
     const pn = potN(save.bag) + potN(save.box); if (pn) save.gold = (save.gold || 0) + pn * POTION_GOLD
     const qg = qlN(); if (qg) save.gold = (save.gold || 0) + qg
@@ -491,9 +495,9 @@ function fixGear() {
     save.box = (Array.isArray(save.box) ? save.box.map(okInst).filter(Boolean) : []).slice(0, BOX_N) // 暫存箱：背包放不下的戰利品
     save.wh = (Array.isArray(save.wh) ? save.wh.map(okInst).filter(Boolean) : []).slice(0, LCFG.wh || 96) // 倉庫（v1.0.3）：緊密排列；帳號玩家的以伺服器為準（只能由 wh_move 存取）
     save.uid |= 0
+    eqLegal()
 }
 fixGear()
-const canWear = (I, cls) => !I.cls || I.cls === cls || I.cls === (CLASSES[cls] || {}).wear // wear：還沒有專屬裝備的職業，借穿另一個職業的
 const fmtSt = (v) => +(+v).toFixed(2)
 // 道具實體的能力：b = 基礎能力（ENH_BASE 裡的攻擊、防禦、生命，會隨強化成長，以原始數值為基準加法累計），x = 固定附加能力（ex，以及 st 裡不屬於基礎能力的項目；不受強化影響）
 function itemParts(o) {
@@ -719,7 +723,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.1.0'
+const BUILD = '1.1.1'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -1096,12 +1100,34 @@ function chunkProps(cx, cy) {
     chunkCache.set(key, a); return a
 }
 
+// v1.1.1 掉落物不卡在障礙物裡：玩家被樹、岩石、棺木等擋在橢圓（和移動碰撞同一個公式：y 方向 ×1.6、半徑 r + 10）外面，
+// 掉在橢圓裡的東西撿不到。掉落的那一刻檢查附近 3×3 區塊的物件（每塊最多 2 個），在裡面就沿著中心往外推到邊緣外一點。
+// 只在怪物死亡、掉寶時算一次（不是每幀），不改機率、數量，也不靠加大拾取範圍。推出去之後若又落進相鄰的物件，再推一次（最多 3 次）。
+const DROP_PAD = 16 // 推到碰撞邊緣外多少（玩家站在邊緣時，撿取半徑一定碰得到）
+function dropFree(o) {
+    if (!o || !isFinite(o.x) || !isFinite(o.y)) return o
+    for (let it = 0; it < 3; it++) {
+        let moved = false
+        const cx = Math.floor(o.x / CHUNK), cy = Math.floor(o.y / CHUNK)
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of chunkProps(cx + a, cy + b)) {
+            const dx = o.x - q.x, dy = (o.y - q.y) * 1.6, d = Math.hypot(dx, dy), min = q.t.r + 10 + DROP_PAD
+            if (d >= min) continue
+            const ux = d > 0.01 ? dx / d : 0, uy = d > 0.01 ? dy / d : 1 // 剛好在中心：往下（畫面前方）推
+            o.x = q.x + ux * min; o.y = q.y + (uy * min) / 1.6; moved = true
+        }
+        if (!moved) break
+    }
+    return o
+}
+const dropAdd = (o) => G.items.push(dropFree(o))
+
 // ───────────────────────── game state ─────────────────────────
 let G = null, state = 'menu', loaded = false
 const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
 function newGame(dgi = 0, dfi = 0) {
+    BUG.last = { dgi, dfi, at: Date.now() } // BUG 回報自動附上「最近的副本」
     const cls = clsOf(save.cls), C = CLASSES[cls], gt = gearTotal(cls), gear = gt.st
     const jb = jobOn() ? jobBuild(cls) : null, jn = jb ? jb.n : {} // 技能樹：這場戰鬥的節點等級與帶來的技能
     const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)))
@@ -1276,19 +1302,19 @@ function killEnemy(e) {
         G.pending.push({ t: 0.08, fn: () => { G.shN--; sprFx('crystal', x, y + 6, 0.7, { s: 1.9, f1: 30 }); G.fx.push({ type: 'ring', x, y: y - 8, R: 78 * G.st.area, t: 0, life: 0.3, s: 1, g: 2 }); aoe(x, y, 78 * G.st.area, 14 + G.p.pl * 1.5, 120); tone(1700, 0.12, 'triangle', 0.04, -1000) } })
     }
     const v = Math.round(e.xp)
-    G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 }); const S = G.stat; if (S) S.xpD += v // S：本場統計（菁英、寶箱、卷軸、拾取效率），結算畫面與測試工具用
+    G.gems.push(dropFree({ x: e.x, y: e.y, v, pull: false, s: 0 })); const S = G.stat; if (S) S.xpD += v // S：本場統計（菁英、寶箱、卷軸、拾取效率），結算畫面與測試工具用
     if (G.gems.length > 450) { const g = G.gems.shift(); G.gems[(Math.random() * G.gems.length) | 0].v += g.v }
     const r = Math.random(), F = G.df, ps = 0.0002 * (F.sup ?? 1) // 吸收之卷：稀有道具，每場約 1 張（高難度怪多，sup 把每隻的機率調低，整場產量和普通差不多）。戰場上不掉立即補血道具，回復靠治癒藥水
     if (e.d.boss || e.elite) {
         const lordWin = G.gearOn && e.d.boss && e.tier === 2 && !G.won // 終局王：掉討伐寶箱（轉盤），不掉一般寶箱
         if (S && e.elite) S.ek++
-        if (!lordWin && (e.d.boss || Math.random() < (F.ech ?? 1))) { G.items.push({ type: 'chest', x: e.x, y: e.y, t: 0 }); if (S) S.ch++ } // 戰地寶箱：王必掉；精英依難度的機率（ech）掉
-        for (let i = 0; i < (e.d.boss ? 10 : 3); i++) G.items.push({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
+        if (!lordWin && (e.d.boss || Math.random() < (F.ech ?? 1))) { dropAdd({ type: 'chest', x: e.x, y: e.y, t: 0 }); if (S) S.ch++ } // 戰地寶箱：王必掉；精英依難度的機率（ech）掉
+        for (let i = 0; i < (e.d.boss ? 10 : 3); i++) dropAdd({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
         if (S) S.cD += (e.d.boss ? 10 : 3) * 5 * F.coin
         if (G.gearOn) lootDrop(e) // 裝備與強化石：伺服器（帳號）或本機（訪客）擲骰
-        else if (G.enh) { const d = Math.min(G.dfi, 2), n = e.d.boss ? STONE_BOSS[d] : Math.random() < STONE_ELITE[d] ? 1 : 0; for (let i = 0; i < n; i++) G.items.push({ type: 'stone', x: e.x + rnd(-36, 36), y: e.y + rnd(-30, 30), t: 0 }) } // 強化石
-    } else if (r < ps) { G.items.push({ type: 'scroll', x: e.x, y: e.y, t: 0 }); if (S) S.scD++ }
-    else if (r < ps + 0.042 * F.cdrop) { const cv = F.cv || [1, 1], cv1 = cv[0] + ((Math.random() * (cv[1] - cv[0] + 1)) | 0); G.items.push({ type: 'coin', x: e.x, y: e.y, t: 0, v: cv1, n: 1 }); if (S) S.cD += cv1 } // 每枚價值隨機（掉落數量與頻率不變）
+        else if (G.enh) { const d = Math.min(G.dfi, 2), n = e.d.boss ? STONE_BOSS[d] : Math.random() < STONE_ELITE[d] ? 1 : 0; for (let i = 0; i < n; i++) dropAdd({ type: 'stone', x: e.x + rnd(-36, 36), y: e.y + rnd(-30, 30), t: 0 }) } // 強化石
+    } else if (r < ps) { dropAdd({ type: 'scroll', x: e.x, y: e.y, t: 0 }); if (S) S.scD++ }
+    else if (r < ps + 0.042 * F.cdrop) { const cv = F.cv || [1, 1], cv1 = cv[0] + ((Math.random() * (cv[1] - cv[0] + 1)) | 0); dropAdd({ type: 'coin', x: e.x, y: e.y, t: 0, v: cv1, n: 1 }); if (S) S.cD += cv1 } // 每枚價值隨機（掉落數量與頻率不變）
     if (e.d.boss) {
         sfx('monster-death', 1, 0); G.shake = 14
         if (e.d.ai === 'lich') lichDeath(e)
@@ -2790,9 +2816,9 @@ function lootDrop(e) {
     if (first) R.lordDone = true
     const land = (r) => {
         if (G.run !== R || !r) return
-        for (const k of r.items || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) G.items.push({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }) }
+        for (const k of r.items || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) dropAdd({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }) }
         const n = r.stones | 0; G.stones += n
-        if (!G.over) for (let i = 0; i < n; i++) G.items.push({ type: 'stone', x: x + rnd(-36, 36), y: y + rnd(-30, 30), t: 0 })
+        if (!G.over) for (let i = 0; i < n; i++) dropAdd({ type: 'stone', x: x + rnd(-36, 36), y: y + rnd(-30, 30), t: 0 })
         if (r.pot) potDrop(r.pot, x, y)
         boardSet(R, r)
     }
@@ -2812,7 +2838,7 @@ const END_SECS = 60
 function winStart(e) {
     G.endT = END_SECS; G.eshots.length = 0; G.telegraphs.length = 0; G.tether = null; G.fields.length = 0
     for (const o of G.enemies) if (o !== e && o.hp > 0) { o.hp = 0; if (o.d.spr) G.corpses.push({ k: 2, spr: o.d.spr, dir: o.dir, x: o.x, y: o.y, t: 0, scale: o.scale, L: 0.9 }) }
-    G.items.push({ type: 'bchest', x: e.x, y: e.y + 10, t: 0 })
+    dropAdd({ type: 'bchest', x: e.x, y: e.y + 10, t: 0 })
     G.mk[1] = 1; if (G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1
     G.pending.push({ t: 0.9, fn: () => { G.vac = true } }) // 討伐完成：地上還沒撿的金幣、裝備、強化石全部自動吸過來（之後才掉的也一樣）
     G.clearT = Math.max(1, Math.floor(G.t))
@@ -3416,7 +3442,8 @@ function closeBattleChat() {
     if (BC.paused && state === 'pause' && $('#pause').classList.contains('hidden') && !setOpen()) state = 'play'
     BC.paused = false
 }
-function bchatSend() { const i = $('#bchatIn'); if (!i.value.trim()) return closeBattleChat(); if (sendChat(i)) closeBattleChat() }
+// 送出只送訊息：清空輸入欄、聊天介面和暫停都留著，可以接著打下一句。只有按「回到戰鬥」才關閉聊天、恢復戰鬥（v1.1.1 實測回饋）
+function bchatSend() { const i = $('#bchatIn'); if (i.value.trim()) sendChat(i); if (BC.on && document.activeElement !== i) i.focus() }
 
 // ── 設定（v1.0.1）：背景音樂、遊戲音效音量（0～100%，拖曳時即時生效）、是否顯示戰鬥彈幕。自動保存在存檔（訪客本機、帳號雲端）
 const SETW = { paused: false }
@@ -3843,7 +3870,7 @@ function openGuild() {
                 if (k === cur) add(jr, 'button', 'btn', '技能樹').onclick = () => openJob()
             }
             const on = k === cur && !mySkin(), b = add(row, 'button', 'btn', on ? '目前職業' : '轉職'); b.disabled = on
-            b.onclick = () => { save.cls = k; save.skin = ''; classGear(k); persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); jobHud(); openGuild() }
+            b.onclick = () => { if (!setClass(k)) return; save.skin = ''; persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); jobHud(); openGuild() }
         }
         if (isGM()) { // GM 專屬造型：王族（能力與騎士相同，只換外觀；仍可隨時轉成其他職業測試）
             const on = !!mySkin(), row = add(body, 'div', 'cls' + (on ? ' on' : ''))
@@ -3852,7 +3879,7 @@ function openGuild() {
             const txt = add(row, 'div', 'txt'), nm = add(txt, 'div', 'nm', '王族'); nm.style.color = '#ffd76a'; add(nm, 'small', '', 'GM 專屬造型')
             add(add(txt, 'ul', ''), 'li', '', '騎士的能力與技能，換上王族外觀。只有 GM 帳號看得到這個選項。')
             const b = add(row, 'button', 'btn', on ? '目前造型' : '換上'); b.disabled = on
-            b.onclick = () => { if (cur !== 'knight') { save.cls = 'knight'; classGear('knight') } save.skin = 'royal'; persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', '你換上了【王族】造型。'); jobHud(); openGuild() }
+            b.onclick = () => { if (!setClass('knight')) return; save.skin = 'royal'; persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', '你換上了【王族】造型。'); jobHud(); openGuild() }
         }
     })
 }
@@ -3973,11 +4000,12 @@ const GW = { bag: false, eq: false, sel: '', lastK: '', lastT: 0, pop: '' }
 const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : key[0] === 'w' ? save.wh[+key.slice(1)] : save.eq[key.slice(1)]) || null // 'w<編號>' = 倉庫格（v1.0.3）
 const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
-const LOOT_ROWS = 8
-const lootUrl = () => aurl('items/loot.png?v=3') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
+const LOOT_ROWS = 10
+const lootUrl = () => aurl('items/loot.png?v=4') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
 const icoPos = (i) => (i && typeof i === 'object' ? (i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
-function gearToast(txt, warn) { const t = $('#gtoast'); t.textContent = txt; t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
+function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
+    t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
 function slotHtml(key, o, ghost) {
     const bad = o && ITEMS[o.k].cls && ITEMS[o.k].cls !== clsOf(save.cls)
     return `<button class="slot${bad ? ' bad' : ''}${GW.sel === key ? ' sel' : ''}${o && GW.pop === o.u ? ' pop' : ''}${o && ITEMS[o.k].slot && ITEMS[o.k].q ? ' q' + ITEMS[o.k].q : ''}" data-k="${key}">`
@@ -4142,18 +4170,54 @@ async function sellItem(key) {
     save.bag[+key.slice(1)] = null; save.gold += gp; boxClaim(); persist(); hideTip(); renderGear(); refreshMenu()
     tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${gp.toLocaleString()}。`)
 }
+// v1.1.1 堆疊合併：同一種可堆疊的道具（ITEMS[k].stack）合併成最少的格數，每格最多 stack 個（超過上限的拆成多格）；
+// 總數不變，沿用原本實體的編號 u（由前往後），多出來的格子清掉。裝備、不可堆疊的道具原樣保留。伺服器 wh_move('tidy') 是同一套規則
+function stackMerge(list) {
+    const tot = {}, us = {}, out = []
+    for (const o of list) { if (!o) continue; const I = ITEMS[o.k]; if (!I || !I.stack) continue; tot[o.k] = (tot[o.k] || 0) + instN(o); (us[o.k] = us[o.k] || []).push(o.u) }
+    for (const o of list) {
+        if (!o) continue; const I = ITEMS[o.k]
+        if (!I || !I.stack) { out.push(o); continue }
+        if (!(o.k in tot)) continue // 這種已經合併過了
+        let n = tot[o.k]; delete tot[o.k]; const u = us[o.k].sort((a, b) => a - b)
+        for (let i = 0; n > 0; i++) { const a = Math.min(n, I.stack); out.push({ ...o, u: i < u.length ? u[i] : ++save.uid, n: a }); n -= a }
+    }
+    return out
+}
 function sortBag() {
     const ord = (o) => { const I = ITEMS[o.k], s = GEAR_SLOTS.findIndex(([k]) => k.startsWith(I.slot || '~')); return (I.slot ? s : 50) * 1000 + (I.li != null ? 100 + I.li : I.icon) }
-    const a = save.bag.filter(Boolean).sort((x, y) => ord(x) - ord(y) || x.u - y.u); while (a.length < BAG_N) a.push(null)
+    const a = stackMerge(save.bag).sort((x, y) => ord(x) - ord(y) || x.u - y.u); while (a.length < BAG_N) a.push(null)
     save.bag = a; boxClaim(); persist(); hideTip(); renderGear(); tone(700, 0.06, 'triangle', 0.05)
 }
-// 轉職：新職業穿不上的裝備，自動換成背包裡同欄位的該職業裝備；沒有就收回背包（背包滿了才留在身上，但能力不生效）
+// 轉職：新職業穿不上的裝備，自動換成背包裡同欄位、新職業穿得上的裝備；沒有就收回背包。
+// v1.1.1：先在副本上演練，背包空間不夠把全部不合法的裝備收回時，什麼都不動並回傳還缺幾格（不轉職、不留下不合法的裝備、不讓裝備消失）
 function classGear(cls) {
+    const bag = save.bag.slice(), eq = { ...save.eq }; let need = 0
+    for (const [s] of GEAR_SLOTS) {
+        const o = eq[s]; if (!o || canWear(ITEMS[o.k], cls)) continue
+        const j = bag.findIndex((x) => x && ITEMS[x.k].slot === ITEMS[o.k].slot && canWear(ITEMS[x.k], cls))
+        if (j >= 0) { eq[s] = bag[j]; bag[j] = o } else { const f = bag.indexOf(null); if (f >= 0) { bag[f] = o; eq[s] = null } else need++ }
+    }
+    if (need) return need
+    save.bag = bag; save.eq = eq; return 0
+}
+// 轉職（所有轉職入口都走這裡）：成功回傳 true；背包放不下要卸下的裝備時不轉職，提示玩家先整理背包
+function setClass(k) {
+    if (k === save.cls) return true
+    const need = classGear(k)
+    if (need) { gearToast(`背包空間不足：轉職為${CLASSES[k].name}需要卸下 ${need} 件無法穿戴的裝備，請先空出 ${need} 格背包。`, true); return false }
+    save.cls = k; return true
+}
+// 讀檔時的保險：身上有目前職業穿不上的裝備（舊版留下的、或別的裝置改了職業）就收回背包，背包滿了放暫存箱（不會消失）
+function eqLegal() {
+    const cls = clsOf(save.cls); let n = 0
     for (const [s] of GEAR_SLOTS) {
         const o = save.eq[s]; if (!o || canWear(ITEMS[o.k], cls)) continue
-        const j = save.bag.findIndex((x) => x && ITEMS[x.k].slot === ITEMS[o.k].slot && (ITEMS[x.k].cls === cls || ITEMS[x.k].cls === CLASSES[cls].wear))
-        if (j >= 0) { save.eq[s] = save.bag[j]; save.bag[j] = o } else { const f = save.bag.indexOf(null); if (f >= 0) { save.bag[f] = o; save.eq[s] = null } }
+        const f = save.bag.indexOf(null)
+        if (f >= 0) save.bag[f] = o; else if (save.box.length < BOX_N) save.box.push(o); else continue
+        save.eq[s] = null; n++
     }
+    return n
 }
 // 初心者補給箱：每個存檔領一次（既有玩家進城時也會收到）
 function giftCheck() {
@@ -4210,7 +4274,7 @@ const potArg = (a) => { const u = potUsed(), g2 = potGot(); if (u) a.p_pots = u;
 // 本機結算（伺服器沒有 run_* 函式時的備援）：撿到的先抵用掉的，多的放進背包、不夠的從背包扣
 function potTakeLocal(u, got) { for (const k of POT.list) { const n = ((u && u[k]) | 0) - ((got && got[k]) | 0); if (n > 0) takeItem(k, Math.min(n, bagCount(k))); else if (n < 0) lootStore(k, -n) } }
 // 菁英掉落的藥水（伺服器擲骰的結果，或本機備援）：掉在地上，撿到才算
-function potDrop(pt, x, y) { if (!G.pot || G.over || !Array.isArray(pt) || !ITEMS[pt[0]] || !(pt[1] > 0)) return; G.items.push({ type: 'potion', k: pt[0], n: pt[1] | 0, x: x + rnd(-30, 30), y: y + rnd(-24, 24), t: 0 }); if (G.stat) G.stat.pd[pt[0]] = (G.stat.pd[pt[0]] | 0) + (pt[1] | 0) }
+function potDrop(pt, x, y) { if (!G.pot || G.over || !Array.isArray(pt) || !ITEMS[pt[0]] || !(pt[1] > 0)) return; dropAdd({ type: 'potion', k: pt[0], n: pt[1] | 0, x: x + rnd(-30, 30), y: y + rnd(-24, 24), t: 0 }); if (G.stat) G.stat.pd[pt[0]] = (G.stat.pd[pt[0]] | 0) + (pt[1] | 0) }
 function potPick(it) {
     const P = G.pot, k = it.k; if (!P || !ITEMS[k] || !(P.have[k] >= 0)) return
     const n = it.n | 0; P.have[k] += n; P.got[k] += n; if (G.stat) G.stat.pp[k] = (G.stat.pp[k] | 0) + n
@@ -4772,6 +4836,7 @@ async function townRpc(fn, args) {
 const instN = (o) => (ITEMS[o.k].stack ? Math.max(1, o.n | 0) : 1)
 // ── 本機版（訪客）：和伺服器的 wh_move／shop_buy／shop_sell 同一套規則
 function whLocal(dir, uids) {
+    if (dir === 'tidy') { save.wh = stackMerge(save.wh); persist(); return { ok: true, moved: 0 } }
     let moved = 0, full = false
     for (const u of uids) {
         const from = dir === 'in' ? save.bag : save.wh, i = from.findIndex((o) => o && o.u === u); if (i < 0) continue
@@ -4819,6 +4884,7 @@ const DEPOT_SAY = {
     whFull: ['滿了滿了，再塞我就得把自己的菸草搬出去了。', '放不下了。先拿走幾件吧——我可以幫你挑，免費。'],
     bagFull: ['你背包塞不下了。東西先留我這，我不會趁機挑的。', '背包滿成這樣還想拿？先清一清吧，我等你。我哪也不去。'],
     busy: ['（酷酷虎叼著菸斗，慢條斯理地翻著帳本……）'],
+    tidy: ['整理好了，同樣的東西都疊在一起。數量？一個都沒少，我發誓。', '排得整整齊齊。你看，我也是有優點的。'],
     err: ['等等，帳本還沒寫完……再試一次。', '咦？剛剛那筆不算。不是我的問題，真的。']
 }
 const DP = { pg: 0, say: '', lastK: '', lastT: 0 }
@@ -4840,12 +4906,22 @@ function renderDepot() {
     const used = save.wh.length, bagUsed = BAG_N - bagFree()
     let h = `<p class="fq">酷酷虎：「${fgEsc(TOWNQ.busy ? DEPOT_SAY.busy[0] : DP.say)}」</p><div class="dmain"><div class="dcol"><div class="jl-t"><b>倉庫</b><small class="${used >= DEPOT_N ? 'no' : ''}">${used} / ${DEPOT_N}・全職業共用</small><span class="dtabs">`
     for (let i = 0; i < np; i++) h += `<button class="fbtn${DP.pg === i ? ' on' : ''}" data-wpg="${i}">第 ${i + 1} 頁</button>`
-    h += '</span></div><div class="dgrid">'
+    h += '<button class="fbtn" data-wsort="1">整理</button></span></div><div class="dgrid">'
     for (let i = DP.pg * DEPOT_PG; i < (DP.pg + 1) * DEPOT_PG; i++) h += i < DEPOT_N ? slotHtml('w' + i, save.wh[i] || null).replace(' bad', '') : '<div class="slot empty"></div>'
     h += `</div></div><div class="dcol"><div class="jl-t"><b>背包</b><small class="${bagUsed >= BAG_N ? 'no' : ''}">${bagUsed} / ${BAG_N}</small><span class="dtabs"><button class="fbtn" data-dsort="1">整理</button></span></div><div class="dgrid">`
     h += save.bag.map((o, i) => slotHtml('b' + i, o)).join('')
     h += `</div></div></div><div class="dfoot"><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span><span>點一下看說明，<b>點兩下</b>直接存入／取出。穿在身上的裝備要先卸下才能存。${forgeAcct() ? '' : '<br>訪客的倉庫只存在這台裝置；登入帳號後倉庫會跟著帳號走。'}</span></div>`
     $('#depotBody').innerHTML = h; $('#depotWin').classList.toggle('busy', TOWNQ.busy); layoutTownWin('#depotWin', 640)
+}
+// 整理倉庫（v1.1.1）：伺服器合併同種可堆疊道具並排序（wh_move 'tidy'）；道具總數不變
+async function depotTidy() {
+    if (TOWNQ.busy || !depotOpen() || !save.wh.length) return
+    hideTip(); TOWNQ.busy = true; renderDepot()
+    const r = await whDo('tidy', [0])
+    TOWNQ.busy = false
+    if (r.ok) { DP.pg = 0; tone(700, 0.06, 'triangle', 0.05); sayPick(DP, DEPOT_SAY.tidy) }
+    else { sayPick(DP, DEPOT_SAY.err); tone(240, 0.12, 'square', 0.05, -60); gearToast(TOWN_WHY[r.reason] || TOWN_WHY.net, true) }
+    renderDepot()
 }
 // 存入（背包格 'b…'）或取出（倉庫格 'w…'）
 async function depotMove(key) {
@@ -4875,6 +4951,7 @@ async function depotMove(key) {
         if (TOWNQ.busy) return
         if ((el = q('[data-wpg]'))) { DP.pg = +el.dataset.wpg; hideTip(); tone(700, 0.05, 'triangle', 0.04); return renderDepot() }
         if (q('[data-dsort]')) { sortBag(); return renderDepot() }
+        if (q('[data-wsort]')) { depotTidy(); return }
         if ((el = slotOf(e))) {
             el.blur(); const key = el.dataset.k, now = performance.now()
             if (!instAt(key)) return hideTip()
@@ -5107,9 +5184,16 @@ $('#btnSet').onclick = () => { if (setOpen()) closeSet(); else openSet() }
 $('#btnTownSet').onclick = () => openSet()
 $('#btnSetClose').onclick = closeSet
 $('#settings').addEventListener('pointerdown', (e) => { if (e.target.id === 'settings') closeSet() })
-$('#btnChat').onclick = () => { if (BC.on) closeBattleChat(); else openBattleChat() }
+$('#btnChat').onclick = () => { if (BC.on) $('#bchatIn').focus(); else openBattleChat() } // 聊天開著時再按：回到輸入欄（不恢復戰鬥）
 $('#bchatSend').onclick = bchatSend
 $('#bchatX').onclick = closeBattleChat
+// v1.1.1 戰鬥聊天的操作：
+//   手機鍵盤的「送出」：Android 的輸入法（Gboard 等）按鍵時 keyCode 一律是 229，keydown 判斷不了 Enter，改由表單送出事件處理
+//   （只有一個輸入框的表單，按 Enter／送出就會觸發；選字中的 Enter 不會觸發）。電腦上的 Enter 在 keydown 已經處理並擋掉預設動作，不會送兩次。
+//   點按鈕時不讓輸入框失去焦點（不然手機鍵盤會先收起、畫面跳動）。
+//   收起鍵盤、輸入框失去焦點、選字、點聊天介面其他地方都不會恢復戰鬥：只有「回到戰鬥」按鈕會（v1.1.1 實測回饋）。
+$('#bchatForm').addEventListener('submit', (e) => { e.preventDefault(); bchatSend() })
+for (const id of ['#bchatSend', '#bchatX']) $(id).addEventListener('pointerdown', (e) => e.preventDefault())
 $('#btnMute').onclick = () => setMute(!save.mute)
 $('#btnShopClose').onclick = () => show('#shop', false)
 $('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over', false); playBgm('battle'); banner('無盡模式') }
@@ -5123,15 +5207,17 @@ window.addEventListener('keydown', (e) => {
             if (e.isComposing || e.keyCode === 229) return
             e.preventDefault()
             if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else if (e.target.id === 'bchatIn') bchatSend(); else if (e.target.id === 'lgName') { if (LG.submit) LG.submit() } else if (e.target.id === 'crName') { if (CR.submit) CR.submit() } else if (e.target.id === 'nameIn') oldStart()
-        } else if (e.code === 'Escape') { if (e.target.id === 'bchatIn') closeBattleChat(); else e.target.blur() }
+        } else if (e.code === 'Escape') e.target.blur() // 戰鬥聊天的輸入框也只是收起輸入，不會恢復戰鬥
         return
     }
     if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); return }
     if (setOpen()) { if (e.code === 'Escape' || e.code === 'KeyO') closeSet(); else if (e.code === 'KeyM') setMute(!save.mute); return } // 設定視窗開著：只處理關閉與靜音
     if (e.code === 'KeyO' && !e.repeat && v101On() && (state === 'town' ? !townBusy() : state === 'watch' || (!!G && !!BATTLE_ST[state]))) { openSet(); return }
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && BC.on) { e.preventDefault(); $('#bchatIn').focus(); return } // 聊天開著但輸入欄收起了：Enter 回到輸入欄
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && (state === 'play' || state === 'watch' || (state === 'pause' && !$('#pause').classList.contains('hidden'))) && bchatOk()) { e.preventDefault(); openBattleChat(); return }
     keys[e.code] = true
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
+    if (BC.on && (e.code === 'Escape' || e.code === 'KeyP')) return // 戰鬥聊天開著：Esc／P 不關聊天、不切換暫停（只有「回到戰鬥」會）
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
     if (state === 'watch' && (e.code === 'Escape' || e.code === 'KeyE')) { watchStop(''); return }
     if (e.code === 'KeyM') setMute(!save.mute)
@@ -6402,7 +6488,7 @@ function crForm() {
                 const r = await claimName(c.name); CR.busy = false
                 if (!r.ok) { CR.msg = NAME_WHY[r.reason] || NAME_WHY.net; if (crOpenNow()) upd(); return }
             } else save.name = c.name
-            if (k !== save.cls) { save.cls = k; classGear(k) }
+            if (!setClass(k)) return
             persist(); LG.draft = null; LG.cls = null; LG.msg = ''
             tone(660, 0.12, 'triangle', 0.08); tone(990, 0.3, 'triangle', 0.08, 0, 0.1)
             crClose(); lgEnter()
@@ -6415,7 +6501,7 @@ function crForm() {
         const who = add(row, 'div', 'crWho'); add(who, 'b', '', save.name || '勇者'); add(who, 'span', '', '目前職業：' + CLASSES[cur].name)
         const ok = add(row, 'button', 'btn big', same ? '目前職業' : `轉職為${C.name}`); ok.disabled = same; ok.style.setProperty('--c', C.c)
         ok.onclick = () => {
-            const k = CR.cls; initAudio(); save.cls = k; classGear(k); persist(); NET.acc = 9
+            const k = CR.cls; initAudio(); if (!setClass(k)) return; persist(); NET.acc = 9
             tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1)
             if (CR.back === 'town') chatLine('sys', '', `你轉職為【${CLASSES[k].name}】。`)
             crBuild(); crMark()
@@ -6650,7 +6736,7 @@ function lgBuild(ph) {
                 LG.draft = inp.value; const r = await claimName(c.name)
                 if (!r.ok) { LG.msg = NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI(); return }
             } else save.name = c.name
-            if (k !== save.cls) { save.cls = k; classGear(k) }
+            if (!setClass(k)) return
             persist(); LG.draft = null; LG.cls = null; LG.msg = ''
             tone(990, 0.2, 'triangle', 0.07); acctUI()
         }
@@ -6758,7 +6844,7 @@ const mailOn = () => v101On() && !!OLA && !!ACCT.user && ACCT.ready && !ACCT.ban
 const mailOpen = () => !$('#mail').classList.contains('hidden')
 function mailHud() {
     show('#btnMail', mailOn())
-    $('#btnMail').classList.toggle('unread', mailOn() && MAIL.cnt.unread + MAIL.cnt.unclaimed > 0)
+    $('#btnMail').classList.toggle('unread', mailOn() && MAIL.cnt.unread + MAIL.cnt.unclaimed + BUG.unseen > 0)
 }
 // 向伺服器要紅點數量（進城時、每分鐘、領取／刪除之後）。force：不管上次問過多久
 async function mailPoll(force) {
@@ -6766,6 +6852,7 @@ async function mailPoll(force) {
     MAIL.polled = performance.now()
     try {
         const c = await OLA.rpc('mail_count'); MAIL.cnt = { unread: c.unread | 0, unclaimed: c.unclaimed | 0 }
+        if (force) BUG.unseen = (await OLA.rpc('bug_unseen').catch(() => 0)) | 0 // BUG 回報的新回覆：只在進城、領取後這類「強制」更新時問一次，不加進每分鐘的輪詢
         if (state === 'town' && !MAIL.told && MAIL.cnt.unread + MAIL.cnt.unclaimed > 0) { MAIL.told = true; chatLine('sys', '', `📮 你有${MAIL.cnt.unread ? ` ${MAIL.cnt.unread} 封未讀郵件` : ''}${MAIL.cnt.unread && MAIL.cnt.unclaimed ? '、' : ''}${MAIL.cnt.unclaimed ? ` ${MAIL.cnt.unclaimed} 封郵件的附件還沒領取` : ''}——點右邊的「郵件」（L）查看。`) }
     } catch (e) { if (!noFn(e)) console.warn('mail count', e) }
     mailHud()
@@ -6781,7 +6868,7 @@ async function mailLoad() {
 }
 function openMail() {
     if (state !== 'town' || townBusy() || !mailOn()) return
-    MAIL.view = 'list'; MAIL.sel = 0
+    MAIL.view = 'list'; MAIL.sel = 0; MAIL.tab = 'mail'
     initAudio(); tone(880, 0.08, 'triangle', 0.05); hideTip(); show('#mail', true); renderMail(); layoutMail(); mailLoad()
 }
 function closeMail() { if (MAIL.busy) return; show('#mail', false); show('#tip', false) }
@@ -6792,8 +6879,11 @@ function layoutMail() {
     w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3)
 }
 window.addEventListener('resize', () => { if (mailOpen()) { const p = $('#mailWin').classList.contains('port'); layoutMail(); if (p !== $('#mailWin').classList.contains('port')) renderMail() } })
+// 信箱上方的分頁：郵件／BUG 回報（v1.1.1）
+const mailTabs = () => `<div class="mtabs"><button class="mtab${MAIL.tab !== 'bug' ? ' on' : ''}" data-mtab="mail">📮 郵件</button><button class="mtab${MAIL.tab === 'bug' ? ' on' : ''}${BUG.unseen ? ' new' : ''}" data-mtab="bug">🐞 BUG 回報</button></div>`
 function renderMail() {
     if (!mailOpen()) return
+    if (MAIL.tab === 'bug') return bugRender()
     const L = MAIL.list, w = $('#mailWin'), port = w.classList.contains('port'), m = L && L.find((x) => x.id === MAIL.sel)
     // 左：信件列表
     let lh = '<div class="mleft"><div class="ml">'
@@ -6826,7 +6916,7 @@ function renderMail() {
         if (m.items.length && !m.claimed) rh += '<div class="mhint">背包空間不夠時不會領取，附件會一直保留在信裡；整理背包後再領即可。</div>'
     }
     rh += '</div>'
-    $('#mailBody').innerHTML = `<div class="mmain${port ? (MAIL.view === 'read' && m ? ' read' : ' list') : ''}">${lh}${rh}</div>`
+    $('#mailBody').innerHTML = mailTabs() + `<div class="mmain${port ? (MAIL.view === 'read' && m ? ' read' : ' list') : ''}">${lh}${rh}</div>`
     const on = $('#mailBody .mrow.on'); if (on && !port) on.scrollIntoView({ block: 'nearest' })
     layoutMail()
 }
@@ -6880,6 +6970,8 @@ async function mailDelete(ids, ask) {
     box.addEventListener('click', (e) => {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
+        if ((el = q('[data-mtab]'))) { MAIL.tab = el.dataset.mtab; show('#tip', false); tone(700, 0.05, 'triangle', 0.04); if (MAIL.tab === 'bug') { BUG.view = BUG.view || 'list'; bugLoad() } renderMail(); return }
+        if (MAIL.tab === 'bug') { bugClick(e, q); return }
         if ((el = q('[data-m]'))) mailPick(+el.dataset.m)
         else if ((el = q('[data-mt]'))) tipOf(el)
         else if (q('[data-back]')) { MAIL.view = 'list'; show('#tip', false); renderMail() }
@@ -6894,7 +6986,188 @@ async function mailDelete(ids, ask) {
     box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-mt]'); if (el && e.pointerType === 'mouse') tipOf(el) })
     box.addEventListener('pointerout', (e) => { if (e.target.closest('[data-mt]') && e.pointerType === 'mouse') show('#tip', false) })
     $('#btnMailClose').onclick = closeMail
+    // 在回報表單裡打字時不要觸發遊戲按鍵（WASD、L 關信箱…）
+    box.addEventListener('keydown', (e) => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.stopPropagation() })
+    box.addEventListener('input', (e) => { if (e.target.id === 'bugT') BUG.title = e.target.value; else if (e.target.id === 'bugB') BUG.body = e.target.value })
+    box.addEventListener('change', (e) => { if (e.target.id === 'bugF') { bugAddShots([...e.target.files]); e.target.value = '' } })
     $('#btnMail').onclick = () => (mailOpen() ? closeMail() : openMail())
+}
+
+// ───────────────────────── BUG 回報（v1.1.1） ─────────────────────────
+// 信箱裡的第二個分頁。玩家填標題、說明、（選填）最多 2 張截圖送給營運；可以看到自己送過的回報、處理狀態與 GM 的回覆。
+// 伺服器：bug_submit／bug_mine／bug_shot／bug_unseen（supabase/schema.sql 最後一段）。截圖先在這裡縮小壓縮（最長邊 1280px、WebP，不支援就 JPEG，每張 ≤ 280 KB）。
+// 自動附帶：版本、職業、場景（城鎮＋最近的副本）、裝置類型（手機／電腦、系統、瀏覽器、畫面大小）。不收集其他個人資訊。
+const BUG_ST = { open: ['待處理', '#e8c878'], ack: ['已確認', '#7fb4ff'], fixed: ['已修正', '#8fe08a'], dup: ['重複回報', '#a99f88'], invalid: ['無效回報', '#8a8169'] }
+const BUG_WHY = { banned: '帳號已被停權。', title: '標題需要 2～40 個字。', body: '問題說明需要 5～1000 個字。', shot: '截圖格式不正確或檔案太大，請換一張再試。',
+    many: '24 小時內最多送出 3 筆回報，請明天再來，或把問題補充在之前的回報裡。', open: '你還有 5 筆回報正在等待處理，處理之後才能再送出新的回報。', dup: '7 天內已經送出過相同標題的回報。' }
+const BUG_HINT = '發現遊戲問題嗎？歡迎提供詳細說明及截圖。經確認的有效 BUG 回報，將依問題的重要程度給予獎勵。'
+function bugInfo() {
+    const ua = navigator.userAgent, ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1, mob = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || ipad
+    const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) || ipad ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '其他'
+    const br = / Line\//.test(ua) ? 'LINE' : /FBAN|FBAV|Instagram/.test(ua) ? 'App 內建' : /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '其他'
+    const L = BUG.last, d = L && DUNGEONS[L.dgi], df = d && d.diffs && d.diffs[L.dfi]
+    const ago = L ? Math.max(1, Math.round((Date.now() - L.at) / 60000)) : 0
+    return {
+        v: `${BUILD}${BETA ? ' Beta' : ''}（v${CLIENT_V}）`,
+        cls: CLASSES[clsOf(save.cls)].name + (jobOn() ? ` JOB ${jobRec(clsOf(save.cls)).lv}` : ''),
+        scene: (state === 'town' ? '城鎮' : state) + (d ? `；最近的副本：${d.name}${df ? '・' + df.name : ''}（${ago} 分鐘前）` : ''),
+        dev: `${mob ? '手機／平板' : '電腦'}・${os}・${br}・${innerWidth}×${innerHeight}`
+    }
+}
+async function bugLoad() {
+    BUG.err = ''
+    try { BUG.list = await OLA.rpc('bug_mine'); BUG.unseen = 0; mailHud() }
+    catch (e) { BUG.err = noFn(e) ? 'BUG 回報功能還沒開放。' : '連不上伺服器，請稍後再試。'; if (!BUG.list) BUG.list = [] }
+    renderMail()
+}
+const bugEsc = (t) => mailEsc(t)
+// 壓縮一張圖：最長邊 1280px 起，WebP（不支援就 JPEG）品質 0.8 起，超過 280 KB 就降品質、再縮小
+async function bugShrink(file) {
+    if (!file || !/^image\//.test(file.type)) throw new Error('type')
+    if (file.size > 25e6) throw new Error('big')
+    const img = await new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im) }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('decode')) }; im.src = u })
+    let max = 1280, q = 0.8
+    for (let t = 0; t < 8; t++) {
+        const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight, 1)), w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc))
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const cx = c.getContext('2d'); cx.fillStyle = '#000'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h)
+        let b = await new Promise((r) => c.toBlob(r, 'image/webp', q))
+        if (!b || b.type !== 'image/webp') b = await new Promise((r) => c.toBlob(r, 'image/jpeg', q))
+        if (b && b.size <= 280 * 1024) {
+            const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(b) })
+            return { mime: b.type, data, bytes: b.size, url: URL.createObjectURL(b), w, h }
+        }
+        if (q > 0.5) q -= 0.15; else max = Math.round(max * 0.75)
+    }
+    throw new Error('big')
+}
+async function bugAddShots(files) {
+    if (BUG.busy) return
+    const room = 2 - BUG.shots.length
+    if (room <= 0) return gearToast('最多附加 2 張截圖。', true)
+    if (files.length > room) gearToast(`最多附加 2 張截圖，只加入前 ${room} 張。`, true)
+    BUG.busy = 'img'; renderMail()
+    for (const f of files.slice(0, room)) {
+        try { BUG.shots.push(await bugShrink(f)) } catch (e) { gearToast(e.message === 'type' ? '只能附加圖片檔。' : '這張圖片無法讀取或太大，請換一張。', true) }
+    }
+    BUG.busy = false; renderMail()
+}
+async function bugSubmit() {
+    if (BUG.busy) return
+    const t = BUG.title.trim().replace(/\s+/g, ' '), b = BUG.body.trim()
+    if (t.length < 2 || t.length > 40) return gearToast(BUG_WHY.title, true)
+    if (b.length < 5) return gearToast(BUG_WHY.body, true)
+    BUG.busy = 'send'; renderMail()
+    try {
+        const r = await OLA.rpc('bug_submit', { p_title: t, p_body: b, p_info: bugInfo(), p_shots: BUG.shots.map((x) => ({ mime: x.mime, data: x.data })) })
+        if (r.ok) {
+            for (const x of BUG.shots) URL.revokeObjectURL(x.url)
+            BUG.title = ''; BUG.body = ''; BUG.shots = []; BUG.view = 'read'; BUG.sel = r.id
+            tone(660, 0.1, 'triangle', 0.07); tone(990, 0.2, 'triangle', 0.07, 0, 0.1); gearToast('🐞 回報已送出，謝謝你！處理結果會顯示在這裡。')
+            BUG.busy = false; await bugLoad(); return
+        }
+        gearToast(BUG_WHY[r.reason] || '送出失敗，請稍後再試。', true)
+    } catch (e) { console.warn('bug submit', e); gearToast(noFn(e) ? 'BUG 回報功能還沒開放。' : '連不上伺服器，這次沒有送出（內容還在，稍後再按一次送出）。', true) }
+    BUG.busy = false; renderMail()
+}
+// 看自己回報的截圖（按需下載，只拿一次）
+async function bugShotLoad(id, i) {
+    const key = id + ':' + i; if (BUG.img[key]) return
+    BUG.img[key] = 'load'
+    try { const r = await OLA.rpc('bug_shot', { p_id: id, p_idx: i }); BUG.img[key] = r && r.data ? `data:${r.mime};base64,${r.data}` : 'err' } catch (e) { BUG.img[key] = 'err' }
+    renderMail()
+}
+function bugRender() {
+    const w = $('#mailWin'), port = w.classList.contains('port'), L = BUG.list, m = BUG.view === 'read' && L && L.find((x) => x.id === BUG.sel)
+    let lh = '<div class="mleft"><div class="ml">'
+    if (!L) lh += '<div class="mnone">載入中…</div>'
+    else if (BUG.err && !L.length) lh += `<div class="mnone">${BUG.err}</div>`
+    else if (!L.length) lh += '<div class="mnone">還沒有送出過回報<small>遇到問題時，按下面的「回報問題」告訴我們</small></div>'
+    else for (const x of L) {
+        const st = BUG_ST[x.state] || BUG_ST.open
+        lh += `<button class="mrow${m && x.id === m.id ? ' on' : ''}${x.new ? ' new' : ''}" data-bug="${x.id}"><span class="bst" style="color:${st[1]}">${st[0]}</span>`
+            + `<span class="mt"><b>${bugEsc(x.title)}</b><small>#${x.id}・${mailDay(x.at)}${x.reply ? '・有回覆' : ''}</small></span></button>`
+    }
+    lh += `</div><div class="mfoot"><span>${L ? `共 ${L.length} 筆` : ''}</span><button class="btn" data-bnew${BUG.busy ? ' disabled' : ''}>＋ 回報問題</button></div></div>`
+    let rh = '<div class="md">'
+    if (port) rh += '<button class="mback" data-bback>‹ 返回列表</button>'
+    if (BUG.view === 'new') {
+        const inf = bugInfo()
+        rh += `<div class="bhint">${BUG_HINT}</div>`
+        rh += `<label class="bl">標題<small>2～40 字</small></label><input id="bugT" class="field" maxlength="40" placeholder="例如：轉職後武器不見了" value="${bugEsc(BUG.title)}" autocomplete="off" enterkeyhint="next">`
+        rh += `<label class="bl">問題說明<small>發生了什麼、在哪裡、做了什麼之後發生、能不能重現</small></label><textarea id="bugB" class="field" maxlength="1000" rows="5" placeholder="請盡量描述詳細，例如：在亡骨墓穴困難，打倒王之後裝備掉在棺材裡撿不到。">${bugEsc(BUG.body)}</textarea>`
+        rh += '<label class="bl">截圖<small>選填，最多 2 張，送出前會自動壓縮</small></label><div class="bshots">'
+        BUG.shots.forEach((x, i) => { rh += `<span class="bshot"><img src="${x.url}" alt=""><button class="bx" data-bdel="${i}" title="移除">✕</button><small>${Math.round(x.bytes / 1024)} KB</small></span>` })
+        if (BUG.shots.length < 2) rh += `<label class="bshot add${BUG.busy ? ' dis' : ''}">${BUG.busy === 'img' ? '處理中…' : '＋ 加入截圖'}<input id="bugF" type="file" accept="image/*" multiple hidden${BUG.busy ? ' disabled' : ''}></label>`
+        rh += `</div><div class="binfo">會自動附上：版本 ${bugEsc(inf.v)}・${bugEsc(inf.cls)}・${bugEsc(inf.scene)}・${bugEsc(inf.dev)}。不會收集其他個人資訊。</div>`
+        rh += `<div class="mbtns"><button class="btn big" data-bsend${BUG.busy ? ' disabled' : ''}>${BUG.busy === 'send' ? '送出中…' : '送出回報'}</button></div>`
+    } else if (m) {
+        const st = BUG_ST[m.state] || BUG_ST.open
+        rh += `<div class="mhd"><b>${bugEsc(m.title)}</b></div>`
+        rh += `<div class="mmeta"><span>編號</span><b>#${m.id}</b><span>狀態</span><b style="color:${st[1]}">${st[0]}</b><span>回報時間</span><b>${mailTime(m.at)}</b></div>`
+        rh += `<div class="mtext">${bugEsc(m.body)}`
+        if (m.shots) {
+            rh += '<div class="bshots">'
+            for (let i = 0; i < m.shots; i++) { const u = BUG.img[m.id + ':' + i]; if (!u) bugShotLoad(m.id, i); rh += u && u.startsWith('data:') ? `<button type="button" class="bshot" data-bimg="${m.id}:${i}" title="點一下看大圖"><img src="${u}" alt=""></button>` : `<span class="bshot">${u === 'err' ? '讀取失敗' : '載入中…'}</span>` }
+            rh += '</div>'
+        }
+        const inf = m.info || {}
+        rh += `<div class="binfo">${['v', 'cls', 'scene', 'dev'].filter((k) => inf[k]).map((k) => bugEsc(inf[k])).join('・')}</div></div>`
+        if (m.reply) rh += `<div class="breply"><div class="mat-t">GM 回覆<small>${mailTime(m.replied_at)}</small></div><div>${bugEsc(m.reply)}</div></div>`
+        else rh += '<div class="mhint">營運團隊確認後會在這裡回覆；有效的回報會依重要程度用郵件寄送獎勵。</div>'
+    } else rh += `<div class="mnone">${BUG_HINT}<small>按左下角的「回報問題」開始填寫</small></div>`
+    rh += '</div>'
+    $('#mailBody').innerHTML = mailTabs() + `<div class="mmain bug${port ? (BUG.view !== 'list' ? ' read' : ' list') : ''}">${lh}${rh}</div>`
+    layoutMail()
+}
+// ── 圖片預覽（v1.1.1：BUG 回報截圖，玩家與 GM 共用）──
+// 原本縮圖是 <a href="data:…" target="_blank">：瀏覽器禁止在新分頁開 data: 網址（點了沒反應），手機與安裝版也開不了新分頁。
+// 改成遊戲內的預覽層：顯示伺服器存的完整圖片（縮圖只是同一張圖縮小顯示），保持比例；滾輪／雙指縮放、拖曳平移、點兩下切換、＋／－按鈕、✕ 或 Esc 關閉。
+// 圖片仍是透過 bug_shot（本人或 GM 才拿得到）讀進來的 data:，不建立任何公開網址。
+const IV = { el: null, img: null, s: 1, x: 0, y: 0, fit: 1, pts: new Map(), pinch: null, moved: 0, lastTap: 0 }
+function ivApply() { const I = IV; I.img.style.transform = `translate(-50%, -50%) translate(${I.x}px, ${I.y}px) scale(${I.s})`; I.el.querySelector('.ivPct').textContent = Math.round(I.s * 100) + '%' }
+function ivZoom(ns, px = 0, py = 0) { // px, py：相對畫面中心，以這一點為中心縮放
+    const I = IV, lo = Math.min(I.fit, 1) * 0.5, hi = Math.max(I.fit * 6, 4); ns = Math.max(lo, Math.min(hi, ns))
+    I.x = px - (px - I.x) * (ns / I.s); I.y = py - (py - I.y) * (ns / I.s); I.s = ns; if (ns <= I.fit + 1e-6) { I.x = 0; I.y = 0 } ivApply()
+}
+function ivFit() { const I = IV, st = I.el.querySelector('.ivStage').getBoundingClientRect(), w = I.img.naturalWidth || 1, h = I.img.naturalHeight || 1; I.fit = Math.min(st.width / w, st.height / h, 2); I.s = I.fit; I.x = I.y = 0; ivApply() }
+function ivClose() { if (!IV.el || IV.el.classList.contains('hidden')) return; IV.el.classList.add('hidden'); IV.img.removeAttribute('src'); IV.pts.clear() }
+function imgView(src, title) {
+    if (!IV.el) {
+        const el = document.createElement('div'); el.id = 'imgView'; el.className = 'hidden'
+        el.innerHTML = '<div class="ivBar"><span class="ivT"></span><button type="button" class="btn" data-iv="out" title="縮小">－</button><span class="ivPct"></span><button type="button" class="btn" data-iv="in" title="放大">＋</button><button type="button" class="btn" data-iv="fit" title="符合畫面">符合畫面</button><button type="button" class="btn ivX" data-iv="x" title="關閉 (Esc)">✕ 關閉</button></div><div class="ivStage"><img alt="" draggable="false"></div><div class="ivHint">滾輪或雙指縮放・拖曳移動・點兩下放大／還原</div>'
+        document.body.appendChild(el); IV.el = el; IV.img = el.querySelector('img')
+        const stage = el.querySelector('.ivStage'), rel = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2] }
+        el.addEventListener('click', (e) => { const b = e.target.closest('[data-iv]'); if (!b) return; const k = b.dataset.iv; if (k === 'x') ivClose(); else if (k === 'fit') ivFit(); else ivZoom(IV.s * (k === 'in' ? 1.4 : 1 / 1.4)) })
+        stage.addEventListener('wheel', (e) => { e.preventDefault(); const [px, py] = rel(e); ivZoom(IV.s * Math.exp(-e.deltaY * 0.0015), px, py) }, { passive: false })
+        stage.addEventListener('pointerdown', (e) => { stage.setPointerCapture(e.pointerId); IV.pts.set(e.pointerId, [e.clientX, e.clientY]); IV.moved = 0; if (IV.pts.size === 2) { const [a, b] = [...IV.pts.values()]; IV.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: IV.s } } })
+        stage.addEventListener('pointermove', (e) => {
+            const p = IV.pts.get(e.pointerId); if (!p) return
+            if (IV.pts.size >= 2 && IV.pinch) { IV.pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...IV.pts.values()], r = stage.getBoundingClientRect(); IV.moved += 10; ivZoom(IV.pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / (IV.pinch.d || 1), (a[0] + b[0]) / 2 - r.left - r.width / 2, (a[1] + b[1]) / 2 - r.top - r.height / 2); return }
+            const dx = e.clientX - p[0], dy = e.clientY - p[1]; IV.pts.set(e.pointerId, [e.clientX, e.clientY]); IV.moved += Math.abs(dx) + Math.abs(dy); IV.x += dx; IV.y += dy; ivApply()
+        })
+        const up = (e) => {
+            if (!IV.pts.delete(e.pointerId)) return; if (IV.pts.size < 2) IV.pinch = null
+            if (IV.pts.size || IV.moved > 8) return
+            const now = performance.now(); if (now - IV.lastTap < 320) { IV.lastTap = 0; const [px, py] = rel(e); if (IV.s > IV.fit * 1.05) ivFit(); else ivZoom(Math.max(1, IV.fit * 2.5), px, py) } else IV.lastTap = now
+        }
+        stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up)
+        // 預覽開著時：Esc 關閉、＋／－ 縮放，其他按鍵不傳給遊戲
+        window.addEventListener('keydown', (e) => { if (IV.el.classList.contains('hidden')) return; e.stopImmediatePropagation(); if (e.code === 'Escape') { e.preventDefault(); ivClose() } else if (e.key === '+' || e.key === '=') ivZoom(IV.s * 1.4); else if (e.key === '-') ivZoom(IV.s / 1.4) }, true)
+        window.addEventListener('resize', () => { if (!IV.el.classList.contains('hidden')) ivFit() })
+    }
+    IV.el.querySelector('.ivT').textContent = title || ''
+    IV.el.classList.remove('hidden'); IV.img.onload = ivFit; IV.img.src = src; if (IV.img.complete && IV.img.naturalWidth) ivFit()
+}
+window.OL_imgView = imgView // GM 管理（src/gm-assets.js）也用同一個預覽
+function bugClick(e, q) {
+    let el
+    if ((el = q('[data-bug]'))) { BUG.sel = +el.dataset.bug; BUG.view = 'read'; tone(760, 0.05, 'triangle', 0.04); renderMail() }
+    else if (q('[data-bnew]')) { BUG.view = 'new'; renderMail(); setTimeout(() => { const t = $('#bugT'); if (t && !touchMode) t.focus() }, 30) }
+    else if (q('[data-bback]')) { BUG.view = 'list'; renderMail() }
+    else if ((el = q('[data-bimg]'))) { const u = BUG.img[el.dataset.bimg]; if (u && u.startsWith('data:')) imgView(u, '截圖') }
+    else if ((el = q('[data-bdel]'))) { const x = BUG.shots.splice(+el.dataset.bdel, 1)[0]; if (x) URL.revokeObjectURL(x.url); renderMail() }
+    else if (q('[data-bsend]')) bugSubmit()
+    else if (e.target === $('#mail')) closeMail()
 }
 
 // ───────────────────────── GM 管理 ─────────────────────────
@@ -6925,7 +7198,7 @@ function gmBuild(body) {
     const stop = (el) => { el.onkeydown = (e) => e.stopPropagation(); return el } // 在輸入框打字時不要觸發遊戲按鍵（Enter 關視窗、WASD…）
     if (v101On()) {
         const tabs = add(body, 'div', 'gmtabs')
-        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟'], ['assets', '資產'], ['flags', '異常'], ['recall', '回收'], ['econ', '經濟']]) {
+        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟'], ['assets', '資產'], ['flags', '異常'], ['recall', '回收'], ['econ', '經濟'], ['bugs', 'BUG 回報']]) {
             const b = add(tabs, 'button', 'gmtab' + (GMS.tab === k ? ' on' : ''), t)
             b.onclick = () => { GMS.tab = k; GMS.confirm = null; GMS.rsConfirm = null; if (k === 'restart') GMS.rs = null; gmBuild(); $('#info .box').scrollTop = 0 }
         }
@@ -6966,7 +7239,7 @@ function gmBuild(body) {
     else gmLog(body, add)
 }
 // 資產／異常／回收／經濟（v1.0.5）：畫面程式在 src/gm-assets.js，GM 第一次點開這幾個分頁時才下載——一般玩家不會載入，也不會多發請求
-const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1 }
+const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1 }
 let gmxP = null
 const gmxLoad = () => gmxP || (gmxP = new Promise((res, rej) => {
     const sc = document.createElement('script'); sc.src = GMX_SRC
@@ -6980,7 +7253,8 @@ function gmxShow(body, add, stop) {
         hold.remove()
         M.render(body, tab, { add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id,
             dungeons: DUNGEONS.map((d) => ({ id: d.id, name: d.name, diffs: (d.diffs || []).map((x) => x.name) })),
-            go: (t, top) => { const bx = $('#info .box'), y = bx.scrollTop, ch = GMS.tab !== t; GMS.tab = t; gmBuild(); bx.scrollTop = ch || top ? 0 : y } })
+            go: (t, top) => { const bx = $('#info .box'), y = bx.scrollTop, ch = GMS.tab !== t; GMS.tab = t; gmBuild(); bx.scrollTop = ch || top ? 0 : y },
+            mail: (to, title, body) => { GMS.to = to; GMS.all = false; GMS.title = title; GMS.body = body; GMS.tab = 'mail'; GMS.confirm = null; gmBuild(); $('#info .box').scrollTop = 0 } }) // BUG 回報 → 寄信（獎勵用一般郵件附件）
     }).catch(() => { if (hold.isConnected) hold.textContent = '載入失敗，請檢查網路後再點一次分頁。' })
 }
 // 寄送郵件：收件對象 → 寄件人、標題、內容 → 附件 → 預覽確認 → 發送
@@ -7535,6 +7809,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { calcStats, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { calcStats, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()
