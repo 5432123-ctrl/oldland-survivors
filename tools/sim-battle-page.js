@@ -53,11 +53,21 @@
         else if (gd < 1e9) a = Math.atan2(gy, gx)
         else a = st.a + 0.15
         a += (Math.random() * 2 - 1) * S.noise
-        st.a = a; st.near = near
+        st.a = a; st.near = near; st.pick = near > 110 && gd < 1e9 // 正在去撿東西（統計撿東西時受到的傷害）
         if (Math.random() < 0.02) st.side = -st.side
     }
-    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30 } = {}) {
-        const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save
+    // 升級選卡：mag = 'force' 有磁石（拾取範圍）就拿、'avoid' 絕不拿、其他 = 照第一張（等同隨機）
+    function pickCard(mag) {
+        const cs = g.choices || [], isM = (c) => c && c.kind === 'p' && c.k === 'magnet'
+        if (mag === 'force') { const i = cs.findIndex(isM); if (i >= 0) return i }
+        if (mag === 'avoid' && isM(cs[0])) { const i = cs.findIndex((c) => !isM(c)); if (i >= 0) return i }
+        return 0
+    }
+    // 固定亂數種子：同一個 seed 的兩場（有磁石／沒磁石）在第一次選卡不同之前完全相同，之後才各自分歧
+    const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15 } = {}) {
+        const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
+        save.cls = cls
         // 解鎖難度（只在本機測試帳號）
         save.dg = save.dg || {}; for (const d of g.DUNGEONS) { save.dg[d.id] = save.dg[d.id] || {}; for (let j = 0; j < 3; j++) { const r = (save.dg[d.id][j] = save.dg[d.id][j] || { clear: 0, best: 0, m: [0, 0, 0] }); r.clear = Math.max(1, r.clear | 0); if (g.ACCT && g.ACCT.firsts) g.ACCT.firsts.add(d.id + '@' + j) } }
         if (g.state !== 'town') g.enterTown()
@@ -66,32 +76,47 @@
         if (g.state !== 'play') throw new Error('副本沒有開始')
         const G = g.G, p = G.p
         if (G.dfi !== df || G.dg.id !== D.id) { G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); throw new Error('副本或難度沒有解鎖') }
-        G.gear = { ...GR }; p.maxHp = p.hp = Math.round(120 + (GR.hp || 0)); g.setState('play')
-        if (G.pot) for (const k in G.pot.have) G.pot.have[k] = pots ? 1e6 : 0
+        G.gear = { ...GR }; p.maxHp = p.hp = Math.round(G.C.hp + (GR.hp || 0)); g.setState('play')
+        // 本機模擬後台（tools/pg-mock.mjs）：伺服器用「實際經過的時間」驗證掉落（精英數上限、終局王 590 秒），模擬是加速跑的，
+        //   所以把這一場的開始時間往前調，讓伺服器的掉落（裝備、強化石、藥水）照常擲骰。只在本機後台有效
+        const SQL = (q) => fetch(window.OL_CONFIG.supabaseUrl + '/__sql', { method: 'POST', body: JSON.stringify({ q }) })
+        if (/localhost/.test((window.OL_CONFIG || {}).supabaseUrl || '')) { for (let i = 0; i < 60 && G.run && G.run.srv && !G.run.id; i++) await sleep(100); if (G.run && G.run.id) await SQL(`update public.runs set started_at = now() - interval '2 hours' where id = '${G.run.id}'`) }
+        if (G.pot) for (const k in G.pot.have) G.pot.have[k] = potN ? potN[k] | 0 : pots ? 1e6 : 0 // potN：只帶這些藥水（有限）；否則無限（只算需要喝多少）
+        const have0 = G.pot ? { ...G.pot.have } : {}
+        const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9; performance.now = () => (fake += 1000) // 跳過選卡的防誤觸延遲
         const st = { t: 0, a: 0, side: 1, near: 1e9 }, joy = g.joy
-        let taken = 0, hits = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0
+        let taken = 0, hits = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
-                if (g.state === 'levelup') { g.choose(0); if (g.state === 'levelup') g.setState('play') }
+                if (g.state === 'levelup') { g.choose(pickCard(mag)); if (g.state === 'levelup') g.setState('play') }
                 else if (g.state === 'chest') { g.chestPick(0); if (g.state === 'chest') g.setState('play') }
                 else if (g.state !== 'play') g.setState('play')
                 steer(G, S, st, dt)
                 joy.on = true; joy.ox = joy.oy = 0; joy.x = Math.cos(st.a) * 60; joy.y = Math.sin(st.a) * 60
                 if (S.dash && st.near < 46 && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
                 const used0 = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
-                g.update(dt)
-                if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++ } else if (p.hp > lastHp) healed += p.hp - lastHp
+                const f0 = now0.call(performance); g.update(dt); if (now0.call(performance) - f0 > 16) slow++ // 一幀模擬超過 16ms（桌機上；手機約慢 3～5 倍）
+                if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++; if (st.pick) pickDmg += lastHp - p.hp } else if (p.hp > lastHp) healed += p.hp - lastHp
                 lastHp = p.hp; minHp = Math.min(minHp, p.hp / p.maxHp); if (p.hp < p.maxHp * 0.3) lowT += dt
-                if (++steps % 20000 === 0) await tick()
+                if (++steps % 30 === 0) await sleep(pace) // 每一遊戲秒讓出 pace 毫秒：伺服器擲骰（run_drop）的結果才來得及在戰鬥中落地（掉落的藥水要撿得到）
                 void used0
             }
-        } finally { performance.now = now0; joy.on = false }
+        } finally { performance.now = now0; joy.on = false; Math.random = rnd0; save.cls = cls0 }
+        if (G.run && G.run.q) await Promise.race([G.run.q.catch(() => { }), sleep(3000)]) // 等最後幾筆伺服器擲骰回來（裝備、強化石）
         const F = G.df, u = G.pot ? { ...G.pot.used } : {}, P = window.OL_LOOT.CFG.pot
         const potGold = Object.keys(u).reduce((s, k) => s + u[k] * P.buy[k], 0), potHp = Object.keys(u).reduce((s, k) => s + u[k] * P.heal[k], 0)
         const gold = Math.floor(G.gold), clear = G.won ? F.clear : 0
         const row = { dg: D.id, df: F.name, gear, skill, min: +(G.t / 60).toFixed(1), won: !!G.won, dead: !!p.dead, lvl: p.lvl, kills: G.kills, maxHp: Math.round(p.maxHp), dmg: Math.round(taken), hits, dmgMin: +(taken / (G.t / 60)).toFixed(1),
             r: u.pot_r | 0, o: u.pot_o | 0, w: u.pot_w | 0, potHp, potGold, gold, clear, net: gold + clear - potGold, pct: gold + clear ? +(potGold / (gold + clear) * 100).toFixed(0) : 0, minHp: +minHp.toFixed(2), lowSec: Math.round(lowT) }
+        const T = G.stat || {}, pd = T.pd || {}, pp = T.pp || {}
+        Object.assign(row, { end: g.state + (G.over ? '/over' : '') + (G.endless ? '/endless' : '') + (G.run && G.run.lordDone ? '/lord' : ''), cls, mag: mag || '-', seed, magLv: (G.passives && G.passives.magnet) | 0, magR: Math.round(G.st.magnet || 0),
+            elites: T.el | 0, eKill: T.ek | 0, chests: T.ch | 0, bq: (T.bq || []).join('/'), scD: T.scD | 0, scP: T.scP | 0,
+            xpEff: T.xpD ? +(T.xpP / T.xpD * 100).toFixed(0) : 0, goldEff: T.cD ? +(T.cP / T.cD * 100).toFixed(0) : 0, goldDrop: T.cD | 0,
+            pDrop: ['pot_r', 'pot_o', 'pot_w'].map((k) => pd[k] | 0).join('/'), pGot: ['pot_r', 'pot_o', 'pot_w'].map((k) => pp[k] | 0).join('/'),
+            pLeft: potN && G.pot ? ['pot_r', 'pot_o', 'pot_w'].map((k) => (G.pot.have[k] - G.pot.used[k]) | 0).join('/') : '', pickDmg: Math.round(pickDmg), slowF: slow, // pLeft：帶出去的＋撿到的－喝掉的
+            perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0 })
+        void have0
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(300)
@@ -107,7 +132,7 @@
         list = list || []
         if (!list.length) for (const dg of [0, 1]) for (const df of [0, 1, 2]) for (const [gear, skill] of [['white', 'poor'], ['white', 'avg'], ['mid', 'avg'], ['mid', 'good'], ['high', 'avg'], ['high', 'good']]) list.push({ dg, df, gear, skill })
         const out = (window.__sim = window.__sim || [])
-        for (const c of list) { try { oldAI(c.old); const r = await simRun(c); r.old = !!c.old; r.pots = c.pots !== false; out.push(r) } catch (e) { out.push({ ...c, err: String(e) }) } window.__simN = out.length }
+        for (const c of list) { try { oldAI(c.old); const r = await simRun(c); r.old = !!c.old; r.pots = c.pots !== false; out.push(r) } catch (e) { out.push({ ...c, err: String(e) }) } window.__simN = out.length; try { localStorage.setItem('__simRows', JSON.stringify(out)) } catch (_) { } } // 每場存一份：分頁當掉也不會整批遺失
         oldAI(false); window.__simDone = true
         return out
     }

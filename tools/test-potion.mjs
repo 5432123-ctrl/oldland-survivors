@@ -137,6 +137,64 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     const wu = r.data.wh.find((o) => o.k === 'pot_r').u
     r = await call(T, 'wh_move', { p_dir: 'out', p_uids: [wu], p_rev: r.rev }); ok(r.ok && cnt(r.data, 'pot_r') === 300, '從倉庫取出')
 }
+// ── 菁英掉落的治癒藥水（伺服器擲骰；撿到才算；撿到的先抵用掉的）
+{
+    const D = PT.drop
+    ok(JSON.stringify(D) === '[["pot_r",0.35,3],["pot_o",0.2,2],["pot_w",0.05,1]]', '掉落表：紅 35%×3、橙 20%×2、白 5%×1、不掉 40%', D)
+    const cntK = { pot_r: 0, pot_o: 0, pot_w: 0, none: 0 }, bad = []; let N = 0, sumOk = true
+    for (let i = 0; i < 100; i++) {
+        const run = await startRun(T); await age(run, 700); const got = { pot_r: 0, pot_o: 0, pot_w: 0 }
+        for (let j = 0; j < 4; j++) {
+            const r = await call(T, 'run_drop', { p_run: run, p_src: 'warrior' }); if (!r.ok) { bad.push(r); continue }
+            N++; if (r.pot) { cntK[r.pot[0]]++; got[r.pot[0]] += r.pot[1]; if (r.pot[1] !== { pot_r: 3, pot_o: 2, pot_w: 1 }[r.pot[0]]) bad.push(r.pot) } else cntK.none++
+        }
+        const pd = (await db.query(`select pdrop from public.runs where id = $1`, [run])).rows[0].pdrop || {}
+        if (['pot_r', 'pot_o', 'pot_w'].some((k) => (pd[k] | 0) !== got[k])) sumOk = false
+        await db.query(`update public.runs set settled_at = now() where id = $1`, [run])
+    }
+    const f = (k) => cntK[k] / N
+    ok(N === 400 && !bad.length, '精英掉落 400 次都成功，瓶數照表（紅 3、橙 2、白 1）', { N, bad: bad.slice(0, 3) })
+    ok(Math.abs(f('pot_r') - 0.35) < 0.07 && Math.abs(f('pot_o') - 0.2) < 0.06 && Math.abs(f('pot_w') - 0.05) < 0.035 && Math.abs(f('none') - 0.4) < 0.07, `機率接近設定（紅 ${(f('pot_r') * 100).toFixed(0)}%、橙 ${(f('pot_o') * 100).toFixed(0)}%、白 ${(f('pot_w') * 100).toFixed(0)}%、不掉 ${(f('none') * 100).toFixed(0)}%）`, cntK)
+    ok(sumOk, '伺服器把每次擲出的藥水累計在 runs.pdrop')
+    let run = await startRun(T); await age(run, 700)
+    let r = await call(T, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.pot == null, '王／終局王不掉藥水（只有精英）', r)
+    // 正式設定（一般玩家）沒有 pot.drop：不掉藥水
+    await setSave(P, mkSave({})); const pr = await startRun(P); await age(pr, 700)
+    let any = false; for (let j = 0; j < 4; j++) { r = await call(P, 'run_drop', { p_run: pr, p_src: 'warrior' }); if (r.pot) any = true }
+    ok(!any, '正式設定（一般玩家）還沒有藥水掉落')
+    const setDrop = (id, pd) => db.query(`update public.runs set pdrop = $2 where id = $1`, [id, JSON.stringify(pd)])
+    for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
+        // 撿到比用掉多：多的放進背包；回報超過伺服器擲出的只算到擲出的量；沒掉過的不算
+        await setSave(uid, mkSave({ gold: 0, uid: 9, bag: bagOf([{ u: 1, k: 'pot_r', n: 10 }]) }))
+        run = await startRun(uid); await age(run, 320); await setDrop(run, { pot_r: 6, pot_o: 2 })
+        r = await settle(uid, run, { p_pots: { pot_r: 2 }, p_pgot: { pot_r: 9, pot_o: 2, pot_w: 5 } })
+        ok(r.ok && cnt(r.data, 'pot_r') === 14 && cnt(r.data, 'pot_o') === 2 && cnt(r.data, 'pot_w') === 0 && r.sum.potgold === 0, `${who}：撿到紅 6（回報 9 只算 6）、喝 2 → 背包紅 +4、橙 +2；沒掉過的白水回報不算`, r.sum)
+        ok(r.sum.pgot.pot_r === 6 && r.sum.pgot.pot_o === 2 && r.sum.pkeep.pot_r === 4 && !Object.keys(r.sum.pots).length, `${who}：結算摘要列出撿到與帶回的藥水`, r.sum)
+        const dup = await settle(uid, run, { p_pots: { pot_r: 2 }, p_pgot: { pot_r: 6, pot_o: 2 } })
+        ok(dup.ok === false && cnt((await getSave(uid)).data, 'pot_r') === 14, `${who}：重複結算不會再給一次`, dup)
+        // 用掉比撿到多：差額從背包扣，只有差額算金幣成本
+        run = await startRun(uid); await age(run, 320); await setDrop(run, { pot_r: 3 })
+        r = await settle(uid, run, { p_pots: { pot_r: 10 }, p_pgot: { pot_r: 3 } })
+        ok(r.ok && cnt(r.data, 'pot_r') === 7 && r.sum.pots.pot_r === 7 && r.sum.potgold === 7 * 20, `${who}：撿到 3、喝 10 → 背包扣 7（藥水成本只算 7 瓶）`, r.sum)
+        // 掉了但沒撿（沒回報）：不給
+        run = await startRun(uid); await age(run, 320); await setDrop(run, { pot_r: 3, pot_w: 1 })
+        r = await settle(uid, run, {}); ok(r.ok && cnt(r.data, 'pot_r') === 7 && cnt(r.data, 'pot_w') === 0, `${who}：掉了但沒撿到的藥水不會帶回`, r.sum)
+    }
+    // 途中回報撿到的（掉落請求順便帶）＋關掉網頁 → 補領照給，且只給一次；不能替別人回報
+    await setSave(T, mkSave({ gold: 0, uid: 9, bag: bagOf([]) }))
+    run = await startRun(T); await age(run, 320); await setDrop(run, { pot_o: 4 })
+    await call(T, 'run_drop', { p_run: run, p_src: 'warrior', p_pgot: { pot_o: 4 }, p_pots: { pot_o: 1 } })
+    await call(T, 'run_drop', { p_run: run, p_src: 'warrior', p_pgot: { pot_o: 1 } })
+    ok((await db.query(`select pgot from public.runs where id = $1`, [run])).rows[0].pgot.pot_o === 4, '途中回報撿到的數量只會變多')
+    const other = await startRun(G); await call(G, 'run_drop', { p_run: run, p_src: 'warrior', p_pgot: { pot_o: 99 } })
+    ok((await db.query(`select pgot from public.runs where id = $1`, [run])).rows[0].pgot.pot_o === 4 && (await db.query(`select pgot from public.runs where id = $1`, [other])).rows[0].pgot === null, '不能替別人的場次回報撿到的藥水')
+    await db.query(`update public.runs set settled_at = now() where user_id = $1 and id <> $2 and settled_at is null`, [T, run])
+    r = await call(T, 'run_claim', { p_rev: (await getSave(T)).rev })
+    const pd2 = (await db.query(`select pdrop from public.runs where id = $1`, [run])).rows[0].pdrop.pot_o
+    ok(r.ok && r.n === 1 && cnt(r.data, 'pot_o') === Math.min(4, pd2) - 1, `沒結算就離開：補領時照途中回報（撿到 4、喝 1）帶回 ${Math.min(4, pd2) - 1} 瓶`, r)
+    r = await call(T, 'run_claim', { p_rev: (await getSave(T)).rev }); ok(r.ok && r.n === 0, '再補領一次不會重複給')
+    ok(await econ('pot_got:pot_r', 'goblin@0') >= 12, '經濟統計：各副本・難度撿到的藥水（pot_got）')
+}
 // ── 經濟統計
 {
     const buyR = await econ('pot_buy:pot_r'), goldOut = await econ('gold_out:potion'), useR = await econ('pot_use:pot_r', 'goblin@0'), pg = await econ('pot_gold', 'goblin@0')

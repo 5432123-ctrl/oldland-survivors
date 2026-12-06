@@ -25,7 +25,7 @@ await db.query(`update public.profiles set role = 'tester' where id in ($1, $2)`
 await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 
 // ── 用戶端設定（src/loot.js）
-ok(C.v === 12 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 12：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
+ok(C.v === 13 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 12：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
 { // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]；小瑪莉是每次轉動各品質所有格子的合計
     const SPEC = { pe: [[10, 1, 0, 0, 0], [2, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.2, 0], [0, 0, 2, 0.5, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.5, 0], [0, 0, 5, 1, 0.2]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
     const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9)
@@ -113,6 +113,7 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
     await db.query(`update public.game_config set v = $1 where k = '${KEY}'`, [JSON.stringify(v)])
     const id = await newRun(T, 'goblin', 2); let got = 0, slimeOK = 0
     for (let i = 0; i < 60; i++) { const x = await call(T, 'run_drop', { p_run: id, p_src: 'slime' }); if (x.ok) got += x.items.length }
+    await db.query(`update public.runs set elites = 0 where id = $1`, [id]) // 精英判定次數上限（隨機精英只到 10:00）：前面 60 次已經用掉大半
     for (let i = 0; i < 20; i++) { const x = await call(T, 'run_drop', { p_run: id, p_src: 'archer' }); if (x.ok && x.items.length === 1 && q(x.items[0]) === 2 && !L.bossOnly('goblin', x.items[0])) slimeOK++ }
     ok(got === 0, '池裡沒有的品質不補抽：史萊姆池沒有藍裝時 100% 藍裝也掉不出東西', got)
     ok(slimeOK === 20, '對照：池裡有藍裝的精英照常掉（而且是精英的藍色飾品）', slimeOK)
@@ -141,11 +142,12 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
         for (const T of [300, 665, 900]) cap[T] = await capOf(dg, d, T)
         for (let k = 0; k < 2000; k++) for (const T of [300, 665, 900]) {
             let n = D.ef.filter(([t]) => t <= T).reduce((a, e) => a + e[1], 0), acc = 0
-            for (let t = 0; t < T; t += 0.1) { acc += model(D, t) * D.en[d] * 0.1; while (acc >= 1) { acc -= 1; if (t > 90 && Math.random() < D.ep[d]) n++ } }
+            for (let t = 0; t < T; t += 0.1) { acc += model(D, t) * D.en[d] * 0.1; while (acc >= 1) { acc -= 1; if (t > 90 && t < (D.ee ?? 1e9) && Math.random() < D.ep[d]) n++ } }
             if (n > cap[T]) over++; if (T === 665) mx = Math.max(mx, n)
         }
         ok(!over, `${dg} 難度 ${d}：正常遊玩模擬 2,000 場（5:00／11:05／15:00）都在上限內（11:05 最多 ${mx} 隻，上限 ${cap[665]}）`, over)
     }
+    ok(await capOf('goblin', 2, 665) === await capOf('goblin', 2, 3600), '隨機精英只到 10:00（dg.ee）：之後拖多久上限都不再增加')
     // 偽造：普通第 5 隻精英、普通／困難第 2 隻王、地獄第 2 隻王太早、地獄第 3 隻王
     const fresh = async (dg, d, secs) => { const r = await call(GM, 'run_start', { p_dungeon: dg, p_diff: d, p_cls: 'knight' }); await db.query(`update public.runs set started_at = now() - ($2 || ' seconds')::interval where id = $1`, [r.run, String(secs)]); return r.run }
     let id = await fresh('goblin', 0, 700), res = []

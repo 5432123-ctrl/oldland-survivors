@@ -620,21 +620,21 @@ function waveAt(t) {
 //   tint.skin：怪物膚色（見 skinCanvas）　tint.ground / prop：[合成模式, 顏色, 透明度] 依序疊在原圖上（見 useTheme）　bg 地面底色　sky 夜色 rgb　sky0 起始夜色濃度　amb 飄散粒子　decal 地面裝飾
 const MOBK = ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king']
 const GOBLIN_DIFFS = [
-    { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 100, first: 300,
+    { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 100, first: 300,
         intro: '守住奧蘭德', lore: '哥布林王的大軍越過了奧蘭德的邊境。撐過十分鐘的長夜，討伐終焉・哥布林霸王。', feats: [],
         names: { slime: '史萊姆', rabbit: '疤兔', goblin: '哥布林', archer: '哥布林弓手', warrior: '哥布林戰士', king: '哥布林王', lord: '終焉・哥布林霸王' },
         bg: '#2c5a12', sky: '14,10,60', sky0: 0, tint: null },
-    { id: 'hard', name: '困難', theme: '血月之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.005, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.3, clear: 200, first: 600,
+    { id: 'hard', name: '困難', theme: '血月之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 200, first: 600,
         old: { n: 1.25, hp: 1.5, dmg: 1.35, elite: 0.004, sup: 1, feats: ['精英怪會混在怪群中出現，擊敗必掉寶箱', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'] }, // 公開前一般玩家用的舊數值（DIFF_PUBLIC）
         intro: '血月升起', lore: '血月升上邊境的夜空，草原枯成一片暗紅。沐浴月光的哥布林陷入狂暴——數量更多、更耐打，下手也更重。',
-        feats: ['精英怪會混在怪群中出現，擊敗必掉寶箱', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短', '吸收之卷只剩普通的 30%'],
+        feats: ['精英怪會混在怪群中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'],
         names: { slime: '血沼史萊姆', rabbit: '狂牙疤兔', goblin: '血月哥布林', archer: '血月獵手', warrior: '血月狂戰士', king: '血月哥布林王', lord: '終焉・血月霸王' },
         bg: '#3a1410', sky: '90,6,14', sky0: 0.16, amb: { c: '255,90,50', n: 30 }, decal: 'blood',
         tint: { skin: { h: 356, s: 1.25, l: 0.92, gs: 0.42 }, ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
-    { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.008, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.1, clear: 400, first: 1200,
+    { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.25, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 400, first: 1200,
         old: { n: 1.5, hp: 2.2, dmg: 1.8, elite: 0.007, sup: 1, feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'] },
         intro: '墜入煉獄', lore: '大地裂開，冥炎自深淵湧出，邊境化為焦土。被冥炎吞噬的哥布林早已不是活物——這是只留給最強勇者的委託。',
-        feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨', '吸收之卷只剩普通的 10%'],
+        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'],
         names: { slime: '冥炎史萊姆', rabbit: '燼焰魔兔', goblin: '深淵哥布林', archer: '深淵咒弓手', warrior: '深淵劊子手', king: '深淵魔王', lord: '終焉・深淵霸王' },
         bg: '#120a1c', sky: '34,0,60', sky0: 0.22, amb: { c: '200,110,255', n: 46 }, decal: 'rift',
         tint: { skin: { h: 272, s: 1.1, l: 0.95, gs: 0.36 }, ground: [['color', '#3a2458', 0.92], ['multiply', '#6a6080', 1]], prop: [['color', '#2a1840', 0.9], ['multiply', '#7a7090', 1]] } }
@@ -674,21 +674,21 @@ const CRYPT_EVENTS = [
     { t: 600, fn: () => { banner(nm('lord') + ' 降臨'); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
 const CRYPT_DIFFS = [
-    { id: 'crypt', name: '普通', theme: '亡骨長眠', c: '#8fe8c4', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 150, first: 450,
+    { id: 'crypt', name: '普通', theme: '亡骨長眠', c: '#8fe8c4', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 150, first: 450,
         intro: '踏入亡骨墓穴', lore: '霸王倒下之後，邊境墓地的封印鬆動了。亡骨巫妖王在墓穴深處喚醒死者——撐過十分鐘，在牠完成儀式前終結牠。',
         feats: ['亡骨巫妖王會依血量分成三個階段，招式逐漸增加', '紅圈 = 會受傷的範圍；藍圈 = 安全區；綠霧 = 凋零（緩速＋持續傷害）',
             '魂匣儀式：巫妖王無敵時，擊碎周圍三座魂匣就能打斷儀式、讓牠露出破綻', '冥魂鎖鏈：被鎖住時用翻滾／閃現掙脫，或往反方向走'],
         names: { skel: '骷髏兵', ghoul: '食屍鬼', necro: '亡靈術士', cguard: '墓穴守衛', warden: '墓穴守衛長', lich: '亡骨巫妖王', phyl: '魂匣', king: '墓穴守衛長', lord: '亡骨巫妖王' },
         bg: '#17161c', sky: '6,26,24', sky0: 0.16, amb: { c: '120,255,190', n: 24 }, tint: null },
     // 困難／地獄：墓穴的怪物圖沒有可以換色的膚色範圍，外觀維持原樣，只換名稱、夜色與飄散粒子
-    { id: 'crypt_hard', name: '困難', theme: '冥火之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.005, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.3, clear: 300, first: 900,
+    { id: 'crypt_hard', name: '困難', theme: '冥火之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 300, first: 900,
         intro: '冥火燃起', lore: '墓穴深處燃起幽紅的冥火，亡者在火光中變得更加兇暴——數量更多、更耐打，下手也更重。',
-        feats: ['精英怪會混在亡者中出現', '墓頂崩落：不時砸在你腳邊，看到紅圈就走位', '守衛長的重擊冷卻更短', '吸收之卷只剩普通的 30%'],
+        feats: ['精英怪會混在亡者中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '墓頂崩落：不時砸在你腳邊，看到紅圈就走位', '守衛長的重擊冷卻更短'],
         names: { skel: '冥火骷髏兵', ghoul: '嗜血食屍鬼', necro: '冥火術士', cguard: '冥火守衛', warden: '冥火守衛長', lich: '冥火巫妖王', phyl: '魂匣', king: '冥火守衛長', lord: '冥火巫妖王' },
         bg: '#1c1416', sky: '70,8,24', sky0: 0.2, amb: { c: '255,110,70', n: 30 }, tint: null },
-    { id: 'crypt_hell', name: '地獄', theme: '永夜冥府', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.008, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.1, clear: 600, first: 1800,
+    { id: 'crypt_hell', name: '地獄', theme: '永夜冥府', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.25, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 600, first: 1800,
         intro: '墜入冥府', lore: '巫妖王的儀式撕開了冥府的大門，墓穴沉入永夜。從門後爬出的亡者不知疲倦——這是只留給最強勇者的委託。',
-        feats: ['精英怪大量出現', '墓頂成片崩落，逼你不停走位', '守衛長的重擊會引發四道餘震', '終局：守衛長與巫妖王同時降臨', '吸收之卷只剩普通的 10%'],
+        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '墓頂成片崩落，逼你不停走位', '守衛長的重擊會引發四道餘震', '終局：守衛長與巫妖王同時降臨'],
         names: { skel: '永夜骷髏兵', ghoul: '永夜食屍鬼', necro: '永夜死靈師', cguard: '永夜守衛', warden: '永夜守衛長', lich: '永夜巫妖王', phyl: '魂匣', king: '永夜守衛長', lord: '永夜巫妖王' },
         bg: '#120c1a', sky: '34,0,60', sky0: 0.24, amb: { c: '200,110,255', n: 46 }, tint: null }
 ]
@@ -1112,7 +1112,7 @@ function newGame(dgi = 0, dfi = 0) {
         cls, C, hat: myHat(), gear, gfx: gt.fx, gearOn: gearOn(), buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
         cls, C, spr: sprOf(cls, mySkin()), hat: myHat(), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - (gear.dash || 0) / 100), spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
-        t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
+        t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, stat: { el: 0, ek: 0, ch: 0, bq: [0, 0, 0], scD: 0, scP: 0, xpD: 0, xpP: 0, cD: 0, cP: 0, pd: {}, pp: {} }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
@@ -1158,7 +1158,7 @@ function spawnEnemy(type, o = {}) {
         k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + G.t / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp,
         dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: d.sc || 1, elite: false, shootT: rnd(1, 2.5), atk: 0, fixed: null, lg: 0, lgT: 0, lgCd: rnd(0.8, 3.2), side: Math.random() < 0.5 ? -1 : 1
     }
-    if (o.elite) { e.elite = true; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
+    if (o.elite) { e.elite = true; if (G.stat) G.stat.el++; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
     if (o.vel) e.fixed = { vx: o.vel[0], vy: o.vel[1], life: 9 }
     e.maxHp = e.hp
     G.enemies.push(e); return e
@@ -1203,7 +1203,7 @@ function director(dt) {
         let tot = 0; for (const m of w.mix) tot += m[1]
         let r = Math.random() * tot, type = w.mix[0][0]
         for (const m of w.mix) { if ((r -= m[1]) < 0) { type = m[0]; break } }
-        spawnEnemy(type, F.elite && G.t > 90 && Math.random() < F.elite ? { elite: true } : undefined)
+        spawnEnemy(type, F.elite && G.t > 90 && G.t < 600 && Math.random() < F.elite ? { elite: true } : undefined) // 隨機精英只在 1:30～10:00（終局王戰打多久都不會多出精英；伺服器 _elite_cap 用同一個區間 dg.ee）
     }
     // 高難度：隕火不時砸在玩家附近（第一顆一定瞄準腳下），逼玩家走位
     if (F.rain && G.t > 45 && (G.hazT -= dt) <= 0) {
@@ -1262,17 +1262,19 @@ function killEnemy(e) {
         G.pending.push({ t: 0.08, fn: () => { G.shN--; sprFx('crystal', x, y + 6, 0.7, { s: 1.9, f1: 30 }); G.fx.push({ type: 'ring', x, y: y - 8, R: 78 * G.st.area, t: 0, life: 0.3, s: 1, g: 2 }); aoe(x, y, 78 * G.st.area, 14 + G.p.lvl * 1.5, 120); tone(1700, 0.12, 'triangle', 0.04, -1000) } })
     }
     const v = Math.round(e.xp)
-    G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 })
+    G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 }); const S = G.stat; if (S) S.xpD += v // S：本場統計（菁英、寶箱、卷軸、拾取效率），結算畫面與測試工具用
     if (G.gems.length > 450) { const g = G.gems.shift(); G.gems[(Math.random() * G.gems.length) | 0].v += g.v }
-    const r = Math.random(), F = G.df, ps = 0.003 * (F.sup ?? 1) // 吸收之卷：難度越高越少（sup）。戰場上不再掉落補血道具，回復靠出征前買的治癒藥水
+    const r = Math.random(), F = G.df, ps = 0.0002 * (F.sup ?? 1) // 吸收之卷：稀有道具，每場約 1 張（高難度怪多，sup 把每隻的機率調低，整場產量和普通差不多）。戰場上不掉立即補血道具，回復靠治癒藥水
     if (e.d.boss || e.elite) {
         const lordWin = G.gearOn && e.d.boss && e.tier === 2 && !G.won // 終局王：掉討伐寶箱（轉盤），不掉一般寶箱
-        if (!lordWin) G.items.push({ type: 'chest', x: e.x, y: e.y, t: 0 })
+        if (S && e.elite) S.ek++
+        if (!lordWin && (e.d.boss || Math.random() < (F.ech ?? 1))) { G.items.push({ type: 'chest', x: e.x, y: e.y, t: 0 }); if (S) S.ch++ } // 戰地寶箱：王必掉；精英依難度的機率（ech）掉
         for (let i = 0; i < (e.d.boss ? 10 : 3); i++) G.items.push({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
+        if (S) S.cD += (e.d.boss ? 10 : 3) * 5 * F.coin
         if (G.gearOn) lootDrop(e) // 裝備與強化石：伺服器（帳號）或本機（訪客）擲骰
         else if (G.enh) { const d = Math.min(G.dfi, 2), n = e.d.boss ? STONE_BOSS[d] : Math.random() < STONE_ELITE[d] ? 1 : 0; for (let i = 0; i < n; i++) G.items.push({ type: 'stone', x: e.x + rnd(-36, 36), y: e.y + rnd(-30, 30), t: 0 }) } // 強化石
-    } else if (r < ps) G.items.push({ type: 'scroll', x: e.x, y: e.y, t: 0 })
-    else if (r < ps + 0.042 * F.cdrop) { const cv = F.cv || [1, 1]; G.items.push({ type: 'coin', x: e.x, y: e.y, t: 0, v: cv[0] + ((Math.random() * (cv[1] - cv[0] + 1)) | 0), n: 1 }) } // 每枚價值隨機（掉落數量與頻率不變）
+    } else if (r < ps) { G.items.push({ type: 'scroll', x: e.x, y: e.y, t: 0 }); if (S) S.scD++ }
+    else if (r < ps + 0.042 * F.cdrop) { const cv = F.cv || [1, 1], cv1 = cv[0] + ((Math.random() * (cv[1] - cv[0] + 1)) | 0); G.items.push({ type: 'coin', x: e.x, y: e.y, t: 0, v: cv1, n: 1 }); if (S) S.cD += cv1 } // 每枚價值隨機（掉落數量與頻率不變）
     if (e.d.boss) {
         sfx('monster-death', 1, 0); G.shake = 14
         if (e.d.ai === 'lich') lichDeath(e)
@@ -2554,7 +2556,7 @@ function gainXp(v) {
     while (p.xp >= xpNeed(p.lvl)) { p.xp -= xpNeed(p.lvl); p.lvl++; G.lvlQueue++ }
 }
 // 討伐完成（終局王倒下）後自動吸到身上的東西：可以帶回城鎮的戰利品（卷軸這類當場用的不算）
-const VAC = { coin: 1, gear: 1, stone: 1 }
+const VAC = { coin: 1, gear: 1, stone: 1, potion: 1 }
 function updatePickups(dt) {
     const p = G.p, mr = G.st.magnet
     for (let i = G.gems.length - 1; i >= 0; i--) {
@@ -2562,14 +2564,15 @@ function updatePickups(dt) {
         if (!g.pull && d < mr) g.pull = true
         if (g.pull) {
             g.s = Math.min(g.s + dt * 1400, 760); g.x += (dx / d) * g.s * dt; g.y += (dy / d) * g.s * dt
-            if (d < 18) { G.gems.splice(i, 1); gainXp(g.v); gemSound() }
+            if (d < 18) { G.gems.splice(i, 1); gainXp(g.v); gemSound(); if (G.stat) G.stat.xpP += g.v }
         }
     }
     for (let i = G.items.length - 1; i >= 0; i--) {
         const it = G.items[i]; it.t += dt
         const dx = p.x - it.x, dy = p.y - 14 - it.y, d = Math.hypot(dx, dy) || 1
-        if (G.vac && VAC[it.type]) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
-        else if ((it.type === 'coin' && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
+        if (it.pull && it.type === 'chest' && d < 30) it.pull = false // 吸收之卷吸過來的寶箱：到身邊就停（碰到就打開；選了「不開」的不會一直黏著）
+        if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
+        else if (((it.type === 'coin' || it.type === 'potion') && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
         if (it.wait && d > 80) it.wait = false // 選了「不開」的寶箱：走開再回來才會再問
         if (G.gearOn && (it.type === 'chest' || it.type === 'bchest')) { // 碰到時打開：戰地寶箱三選一 BUFF、討伐寶箱開獎勵盤面
             if (d < 30 && !p.dead && !it.wait && it.t > 0.5 && state === 'play') { if (it.type === 'chest') openChest(it); else openWheel(false) }
@@ -2577,9 +2580,11 @@ function updatePickups(dt) {
         }
         if (d < 26 && !p.dead) {
             G.items.splice(i, 1)
+            if (G.stat) { if (it.type === 'coin') G.stat.cP += it.v; else if (it.type === 'scroll') G.stat.scP++ }
             if (it.type === 'coin') { const v = Math.ceil(it.v * G.st.greed); G.gold += v; if (it.n) addNum(p.x, p.y - 50, '+' + v, '#ffd04a'); tone(1250, 0.09, 'square', 0.04); tone(1660, 0.12, 'square', 0.04, 0, 0.06) }
-            else if (it.type === 'scroll') { for (const g of G.gems) g.pull = true; banner('吸收之卷'); tone(400, 0.5, 'sine', 0.08, 900) }
+            else if (it.type === 'scroll') { for (const g of G.gems) g.pull = true; for (const o of G.items) if (o.type !== 'bchest') o.pull = true; banner('吸收之卷'); tone(400, 0.5, 'sine', 0.08, 900) }
             else if (it.type === 'gear') { const I = ITEMS[it.k], q = I.q || 0; addNum(p.x, p.y - 64, I.name, RARITY[q][1], true); tone(880 + q * 110, 0.1, 'triangle', 0.07); tone(1320 + q * 160, 0.16, 'triangle', 0.06, 0, 0.07); if (q >= 4) tone(1760 + q * 100, 0.4, 'sine', 0.07, 0, 0.16) }
+            else if (it.type === 'potion') potPick(it)
             else if (it.type === 'stone') { if (!G.gearOn) G.stones++; addNum(p.x, p.y - 60, '強化石 +1', '#a8e4ff', true); tone(1500, 0.08, 'triangle', 0.06); tone(2000, 0.14, 'triangle', 0.05, 0, 0.06) }
             else if (it.type === 'chest') { G.gold += Math.ceil(25 * G.df.coin * G.st.greed); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2); openLevelUp(true) }
         }
@@ -2649,7 +2654,7 @@ function chestPick(i) {
     const ch = choices[i], p = G.p
     if (SPEC.on) SPEC.pick = [ch.kind, ch.k || '', ch.lv || 0]
     if (ch.kind === 'b') {
-        G.buffs[ch.k] = ch.lv + 1
+        G.buffs[ch.k] = ch.lv + 1; if (G.stat) G.stat.bq[BUFFS[ch.k].r]++
         if (ch.k === 'b_hp') { p.maxHp += 25; p.hp = Math.min(p.maxHp, p.hp + 25 + p.maxHp * 0.4) }
     } else if (ch.kind === 'heal') p.hp = Math.min(p.maxHp, p.hp + 40)
     else G.gold += 30
@@ -2774,6 +2779,7 @@ function lootDrop(e) {
         for (const k of r.items || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) G.items.push({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }) }
         const n = r.stones | 0; G.stones += n
         if (!G.over) for (let i = 0; i < n; i++) G.items.push({ type: 'stone', x: x + rnd(-36, 36), y: y + rnd(-30, 30), t: 0 })
+        if (r.pot) potDrop(r.pot, x, y)
         boardSet(R, r)
     }
     const local = () => { const r = LOOT.rollDrop(R.dg, R.df, src, Math.random, G.cls); if (first) { r.board = LOOT.makeBoard(R.dg, R.df, G.cls); r.wheel = LOOT.rollBoard(r.board) } land(r) }
@@ -2981,11 +2987,11 @@ function lootHtml(list, note) {
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
-function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear }, u = potUsed(); if (u) a.p_pots = u; return a } // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
+function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear }; return potArg(a) } // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
 // 本機結算（訪客，或伺服器還沒有 run_* 函式）：把戰利品放進背包／暫存箱，放不下的折成金幣
 function settleLocal() {
     let sold = 0, boxed = 0
-    potTakeLocal(potUsed())
+    potTakeLocal(potUsed(), potGot())
     if (G.run && G.run.prize && !G.prizeIn) { G.prizeIn = 1; G.loot.push([G.run.prize[0], G.run.prize[1], 1]) } // 沒來得及開的討伐寶箱：獎勵照給
     const put = (k, n) => { const f0 = bagFree(), b0 = save.box.length; if (!lootStore(k, n)) sold += (LCFG.items[k] && LCFG.items[k].sell | 0) * n + (ITEMS[k].use === 'gold' ? ITEMS[k].v * n : 0); else if (save.box.length > b0) boxed += save.box.length - b0 }
     for (const [k, n] of G.loot) put(k, n)
@@ -3059,7 +3065,7 @@ function ckSave(force) {
     const R = G.run || {}, loc = !R.srv
     const ck = { v: 1, id: G.ckId, at: Date.now(), dg: G.dg.id, df: G.dfi, cls: G.cls, t: Math.floor(G.t), gold: Math.max(0, Math.floor(G.gold)), kills: G.kills | 0, jkc: G.jkc, mk: G.mk,
         won: !!G.won && !G.ckSeg, first: !!G.won && !G.ckSeg && !dgRec(G.dg.id, G.dfi).clear, gearOn: !!G.gearOn, enh: !!G.enh, srv: !!R.srv, run: R.id || null,
-        loot: loc ? G.loot.slice() : [], prize: loc && R.prize && !G.prizeIn ? R.prize : null, stones: loc ? G.stones | 0 : 0, jobXp: G.jobXp | 0, pots: potUsed() }
+        loot: loc ? G.loot.slice() : [], prize: loc && R.prize && !G.prizeIn ? R.prize : null, stones: loc ? G.stones | 0 : 0, jobXp: G.jobXp | 0, pots: potUsed(), pgot: potGot() }
     try { localStorage.setItem(CK_KEY(), JSON.stringify(ck)) } catch (_) { }
 }
 // 結算開始：先記下最後一份檢查點；本機結算的場次同時在存檔標記「已入帳」，結算途中任何一次存檔都帶著這個標記，
@@ -3078,7 +3084,7 @@ function ckRecords(ck) {
 }
 // 訪客：照正常結算的規則補發（金幣、戰利品、強化石、JOB 經驗；已討伐終局王的話含通關獎勵）
 function ckApplyLocal(ck) {
-    ckRecords(ck); potTakeLocal(ck.pots)
+    ckRecords(ck); potTakeLocal(ck.pots, ck.pgot)
     let gold = ck.gold, stones = ck.stones | 0, sold = 0, n = 0
     const items = (ck.loot || []).slice(); if (ck.prize) items.push([ck.prize[0], ck.prize[1], 1])
     const D = DUNGEONS.find((d) => d.id === ck.dg), F = D && diffsOf(D)[ck.df]
@@ -3111,7 +3117,7 @@ async function ckRecover(srvOk) {
     if (!srvOk) return // 帳號還沒和伺服器同步好：下次再補
     ckRecords(ck); persist()
     try {
-        const r = await settleSrv(ck.won, { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}) })
+        const r = await settleSrv(ck.won, { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}), ...(ck.pgot ? { p_pgot: ck.pgot } : {}) })
         localStorage.removeItem(k)
         if (r.ok) { const s2 = r.sum || {}, gg = (s2.gold | 0) + (s2.clear | 0) + (s2.first | 0), ni = (s2.items || []).length; if (gg || ni) acctNote(`🛡 上一場中斷的戰鬥已補結算：◉ +${gg.toLocaleString()}${ni ? `、戰利品 ${ni} 件` : ''}`, 8000); refreshMenu(); if (state === 'town') renderGear() }
     } catch (e) { if (e.reason) localStorage.removeItem(k); else throw e } // 伺服器拒絕（停權等）就放棄；連不上下次再試
@@ -4176,13 +4182,24 @@ function heroPreview() {
 function potInit() {
     G.pot = null; PH.key = ''
     if (!G.gearOn || G.ghost || G.demo) { potHud(); return }
-    const have = {}, used = {}; for (const k of POT.list) { have[k] = bagCount(k); used[k] = 0 }
-    G.pot = { have, used, cd: 0, set: setOf().pot }
+    const have = {}, used = {}, got = {}; for (const k of POT.list) { have[k] = bagCount(k); used[k] = 0; got[k] = 0 }
+    G.pot = { have, used, got, cd: 0, set: setOf().pot } // got：這場從精英身上撿到的（已加進 have）
     potHud()
 }
 function potUsed() { const P = G && G.pot; if (!P) return null; let o = null; for (const k of POT.list) if (P.used[k] > 0) (o = o || {})[k] = P.used[k]; return o }
-const potArg = (a) => { const u = potUsed(); if (u) a.p_pots = u; return a }
-function potTakeLocal(u) { if (u) for (const k of POT.list) if (u[k] > 0) takeItem(k, Math.min(u[k] | 0, bagCount(k))) } // 本機結算（伺服器沒有 run_* 函式時的備援）
+function potGot() { const P = G && G.pot; if (!P || !P.got) return null; let o = null; for (const k of POT.list) if (P.got[k] > 0) (o = o || {})[k] = P.got[k]; return o }
+// 掉落請求順便回報：用掉的（p_pots）與撿到的（p_pgot）。伺服器只承認它自己擲出來的數量以內
+const potArg = (a) => { const u = potUsed(), g2 = potGot(); if (u) a.p_pots = u; if (g2) a.p_pgot = g2; return a }
+// 本機結算（伺服器沒有 run_* 函式時的備援）：撿到的先抵用掉的，多的放進背包、不夠的從背包扣
+function potTakeLocal(u, got) { for (const k of POT.list) { const n = ((u && u[k]) | 0) - ((got && got[k]) | 0); if (n > 0) takeItem(k, Math.min(n, bagCount(k))); else if (n < 0) lootStore(k, -n) } }
+// 菁英掉落的藥水（伺服器擲骰的結果，或本機備援）：掉在地上，撿到才算
+function potDrop(pt, x, y) { if (!G.pot || G.over || !Array.isArray(pt) || !ITEMS[pt[0]] || !(pt[1] > 0)) return; G.items.push({ type: 'potion', k: pt[0], n: pt[1] | 0, x: x + rnd(-30, 30), y: y + rnd(-24, 24), t: 0 }); if (G.stat) G.stat.pd[pt[0]] = (G.stat.pd[pt[0]] | 0) + (pt[1] | 0) }
+function potPick(it) {
+    const P = G.pot, k = it.k; if (!P || !ITEMS[k] || !(P.have[k] >= 0)) return
+    const n = it.n | 0; P.have[k] += n; P.got[k] += n; if (G.stat) G.stat.pp[k] = (G.stat.pp[k] | 0) + n
+    addNum(G.p.x, G.p.y - 60, ITEMS[k].name.slice(0, 2) + '藥水 +' + n, POT_FX[k][1], true); tone(POT_FX[k][2] * 1.5, 0.08, 'triangle', 0.05); tone(POT_FX[k][2] * 2, 0.12, 'triangle', 0.04, 0, 0.06)
+    potHud()
+}
 function potTick(dt) {
     const P = G.pot, p = G.p
     if (P.cd > 0) { P.cd -= dt; if (P.cd <= 0) potHud(); else return }
@@ -4211,9 +4228,9 @@ function potHud() {
 }
 // 結算畫面：這場喝掉的藥水與折合的金幣
 function potStat() {
-    const u = potUsed(); if (!u) return ''
-    let g = 0; const t = POT.list.filter((k) => u[k]).map((k) => { g += u[k] * POT.buy[k]; return ITEMS[k].name.slice(0, 2) + ' ×' + u[k] }).join('、')
-    return `<div><span>消耗藥水</span><b>${t}（約 ◉ ${g.toLocaleString()}）</b></div>`
+    const u = potUsed(), gt = potGot(); if (!u && !gt) return ''
+    const row = (o, lb) => { if (!o) return ''; let g = 0; const t = POT.list.filter((k) => o[k]).map((k) => { g += o[k] * POT.buy[k]; return ITEMS[k].name.slice(0, 2) + ' ×' + o[k] }).join('、'); return `<div><span>${lb}</span><b>${t}（約 ◉ ${g.toLocaleString()}）</b></div>` }
+    return row(u, '消耗藥水') + row(gt, '撿到藥水')
 }
 // 設定視窗的「自動喝水」區塊
 function potSetHtml(c) {
@@ -5233,7 +5250,7 @@ function hudDraw(xpPct) {
 // 特效、傷害數字、王的預警圈是「事件」：產生的當下記下來，跟著下一個快照送出，觀眾端從頭播放。
 const SPEC = { viewers: new Map(), on: false, acc: 0, st: -1, pick: null, fx: [], nums: [], dead: [], tg: [], buf: new Uint8Array(32768) }
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '' }
-const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade'], ITEMK = ['coin', 'potion', 'scroll', 'chest'] /* 'potion' 已停用，保留位置讓封包編號不變 */, GEMV = [1, 5, 20]
+const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade'], ITEMK = ['coin', 'potion', 'scroll', 'chest'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
 const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether', 'rain', 'aim', 'snipe', 'cut', 'xslash', 'iai', 'dline', 'ghost', 'frostz', 'rift']
 const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed']
@@ -5649,6 +5666,16 @@ function render() {
             ctx.imageSmoothingEnabled = false
             if (IMG.loot && I.li != null) ctx.drawImage(IMG.loot, (I.li % 10) * 32, Math.floor(I.li / 10) * 32, 32, 32, it.x - 17, gy - 17, 34, 34)
             else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(it.x, gy, 8, 0, TAU); ctx.fill() }
+            continue
+        }
+        if (it.type === 'potion') { // 菁英掉落的治癒藥水：藥水顏色的小光暈＋背包圖示（觀戰時沒有種類，畫紅色）
+            const I = ITEMS[it.k] || ITEMS.pot_r, col = (POT_FX[it.k] || POT_FX.pot_r)[1], gy = it.y - 12 + bob
+            ctx.fillStyle = col + '44'; ctx.beginPath(); ctx.ellipse(it.x, it.y + 3, 13 + Math.sin(it.t * 5) * 2, 5, 0, 0, TAU); ctx.fill()
+            ctx.imageSmoothingEnabled = false
+            if (IMG.loot && I.li != null) ctx.drawImage(IMG.loot, (I.li % 10) * 32, Math.floor(I.li / 10) * 32, 32, 32, it.x - 14, gy - 14, 28, 28)
+            else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(it.x, gy, 7, 0, TAU); ctx.fill() }
+            if (it.n > 1) { ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 3; ctx.strokeStyle = '#000a'; ctx.strokeText('×' + it.n, it.x + 13, gy + 13); ctx.fillStyle = '#fff'; ctx.fillText('×' + it.n, it.x + 13, gy + 13) }
+            ctx.imageSmoothingEnabled = true
             continue
         }
         if (it.type === 'bchest') { // 討伐寶箱：金色光環
@@ -7491,6 +7518,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

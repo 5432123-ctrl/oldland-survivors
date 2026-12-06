@@ -650,6 +650,8 @@ create table if not exists public.runs (
 alter table public.runs add column if not exists spins smallint not null default 0; -- 討伐寶箱付費轉動了幾次（第 1 次免費不算）
 alter table public.runs add column if not exists board jsonb; -- 這一場的討伐寶箱盤面 [[道具, 數量, 機率%], …]（終局王倒下時產生，每場不同）
 alter table public.runs add column if not exists pots jsonb; -- 治癒藥水：這一場到目前為止回報用掉的數量 { 藥水: 瓶數 }（run_drop 順便帶上來；結算時和 run_settle 回報的取較大值）
+alter table public.runs add column if not exists pdrop jsonb; -- 精英掉落的治癒藥水：伺服器擲出來的 { 藥水: 瓶數 }（_run_drop 寫入，用戶端改不了）
+alter table public.runs add column if not exists pgot jsonb;  -- 用戶端回報撿到的 { 藥水: 瓶數 }（只會變多；結算時最多承認到 pdrop）
 create index if not exists runs_user on public.runs (user_id, settled_at, started_at);
 alter table public.runs enable row level security;
 revoke all on public.runs from anon, authenticated;
@@ -945,10 +947,12 @@ end $$;
 -- 一場最多可以有幾次精英掉落判定（v1.0.3）：依副本的出怪規則（dg.ef 固定精英、dg.ew 怪潮速度、dg.en／ep 難度的數量倍率與精英機率）
 -- 算出「到經過 p_el 秒為止」正常遊玩最多可能出現的精英數。隨機精英近似卜瓦松分布（右尾較長），取 期望值 + 5 個標準差 + 10 的寬鬆上限（超過的機率低於千萬分之一），正常玩家不會碰到；
 -- 實際經過時間一定 ≥ 遊戲內時間（暫停、升級選擇時遊戲時間不走），另外多給 15 秒網路延遲。沒有 ef 的舊設定照舊用 er（每秒幾隻）。
+-- dg.ee（選填）：隨機精英只在 90～ee 秒出現（用戶端同一個規則），之後不再增加上限。
 create or replace function public._elite_cap(p_dg jsonb, p_diff integer, p_el numeric) returns numeric
 language plpgsql immutable set search_path = '' as $$
 declare
     te  numeric := greatest(coalesce(p_el, 0), 0) + 15;
+    tr  numeric;               -- 隨機精英的結束時間：dg.ee（沒有就是 te）
     fx  numeric := 0;
     lam numeric := 0;
     ep  numeric;
@@ -964,12 +968,13 @@ begin
         if te >= (e ->> 0)::numeric then fx := fx + (e ->> 1)::numeric; end if;
     end loop;
     ep := coalesce(public._at(p_dg -> 'ep', p_diff), 0);
-    if ep > 0 and te > 90 then
+    tr := least(te, coalesce((p_dg ->> 'ee')::numeric, te));
+    if ep > 0 and tr > 90 then
         n := jsonb_array_length(p_dg -> 'ew');
         for i in 0 .. n - 1 loop
             a := greatest((p_dg -> 'ew' -> i ->> 0)::numeric, 90);
-            b := case when i < n - 1 then (p_dg -> 'ew' -> (i + 1) ->> 0)::numeric else te end;
-            b := least(b, te); r := (p_dg -> 'ew' -> i ->> 1)::numeric;
+            b := case when i < n - 1 then (p_dg -> 'ew' -> (i + 1) ->> 0)::numeric else tr end;
+            b := least(b, tr); r := (p_dg -> 'ew' -> i ->> 1)::numeric;
             if b > a then
                 lam := lam + r * (b - a);
                 if i = n - 1 then -- 最後一段每秒再加 ewg
@@ -1001,6 +1006,9 @@ declare
     st    integer := 0;
     wh    integer;
     i     integer;
+    pt    jsonb := null; -- 精英掉落的治癒藥水 [藥水, 瓶數]
+    pr    numeric;
+    pe    jsonb;
 begin
     select * into r from public.runs where id = p_run and user_id = p_uid and settled_at is null for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
@@ -1032,23 +1040,34 @@ begin
     if b is not null then st := public._at(dg -> 'sb', r.diff)::integer;
     elsif random() < public._at(dg -> 'se', r.diff) then st := 1; end if;
     for k in select jsonb_array_elements_text(res) loop add := add || jsonb_build_array(jsonb_build_array(k, 1, 0)); end loop;
+    -- 精英：治癒藥水另外擲一次（設定 pot.drop = [[藥水, 機率, 瓶數], …]，剩下的機率不掉），和裝備、強化石互不影響
+    if b is null and jsonb_typeof(c -> 'pot' -> 'drop') = 'array' then
+        pr := random();
+        for pe in select jsonb_array_elements(c -> 'pot' -> 'drop') loop
+            if pr < (pe ->> 1)::numeric then pt := jsonb_build_array(pe ->> 0, (pe ->> 2)::integer); exit; end if;
+            pr := pr - (pe ->> 1)::numeric;
+        end loop;
+    end if;
     if p_src = 'lord' then
         wl := public._board_make(dg, r.diff, r.cls, c); -- 討伐寶箱：每場重新產生盤面，再依每格的機率抽一格
         wh := public._loot_pick(wl, 2, '[]'::jsonb, '{}'::jsonb);
         add := add || jsonb_build_array(jsonb_build_array(wl -> wh ->> 0, (wl -> wh ->> 1)::integer, 1));
     end if;
     update public.runs set loot = loot || add, stones = stones + st, wheel = coalesce(wh, wheel), board = coalesce(wl, board),
+        pdrop = case when pt is null then pdrop else coalesce(pdrop, '{}'::jsonb) || jsonb_build_object(pt ->> 0, coalesce((pdrop ->> (pt ->> 0))::integer, 0) + (pt ->> 1)::integer) end,
         elites = elites + case when b is null then 1 else 0 end,
         kings = kings + case when p_src = 'king' then 1 else 0 end,
         lords = lords + case when p_src = 'lord' then 1 else 0 end
         where id = p_run;
-    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh, 'board', wl);
+    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh, 'board', wl, 'pot', pt);
 end $$;
 
 -- p_pots（治癒藥水，選填）：這一場到目前為止用掉的藥水 { 藥水: 瓶數 }。戰鬥中不為喝水另外送請求，只在既有的掉落請求順便回報，
 --   記在 runs.pots（只會變多）；這一場最後沒有正常結算（關掉網頁、換裝置）時，補領（run_claim）照這份紀錄扣藥水。
+-- p_pgot（選填）：這一場到目前為止撿到的精英掉落藥水 { 藥水: 瓶數 }，記在 runs.pgot（只會變多；結算時最多承認到伺服器擲出的 runs.pdrop）
 drop function if exists public.run_drop(uuid, text);
-create or replace function public.run_drop(p_run uuid, p_src text, p_pots jsonb default null) returns jsonb
+drop function if exists public.run_drop(uuid, text, jsonb);
+create or replace function public.run_drop(p_run uuid, p_src text, p_pots jsonb default null, p_pgot jsonb default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid();
@@ -1059,6 +1078,9 @@ begin
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端（見「全服重啟」）
     if p_pots is not null and jsonb_typeof(p_pots) = 'object' then
         update public.runs set pots = public._pots_max(pots, p_pots, public._cfg()) where id = p_run and user_id = uid and settled_at is null;
+    end if;
+    if p_pgot is not null and jsonb_typeof(p_pgot) = 'object' then
+        update public.runs set pgot = public._pots_max(pgot, p_pgot, public._cfg()) where id = p_run and user_id = uid and settled_at is null;
     end if;
     res := public._run_drop(uid, p_run, coalesce(p_src, ''));
     -- 資產監控（v1.0.5）：掉落判定被伺服器拒絕（次數超過出怪規則、時間還沒到）記一筆異常；正常遊玩不會發生，不影響這次回傳的結果
@@ -1071,10 +1093,13 @@ end $$;
 -- 內部：把一場的獎勵寫進存檔 p_d 並把這場標成已結算。回傳 { d, sum }
 drop function if exists public._run_finish(uuid, jsonb, integer, integer, boolean, boolean);
 drop function if exists public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer);
+drop function if exists public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer, jsonb);
 -- p_kills = 用戶端回報的總擊殺數（JOB 經驗用：扣掉伺服器記錄的精英／王／終局王就是一般怪，會再裁切）
 -- p_pots = 用戶端回報這一場用掉的治癒藥水 { 藥水: 瓶數 }（和 run_drop 途中回報的 runs.pots 逐項取較大值）：從背包扣掉，最多扣到背包裡有的數量。
 --   陣亡、撤退、通關都走這裡，同一場只會結算一次（settled_at），所以不會重複扣，也不會因為重新整理而復原。
-create or replace function public._run_finish(p_run uuid, p_d jsonb, p_gold integer, p_t integer, p_won boolean, p_first boolean, p_kills integer, p_pots jsonb default null) returns jsonb
+-- p_pgot = 用戶端回報撿到的精英掉落藥水（和 runs.pgot 取較大值，每種最多承認到伺服器擲出的 runs.pdrop）。
+--   撿到的先抵這場用掉的：用掉比撿到多 → 差額從背包扣；撿到比用掉多 → 差額放進背包（沒撿到的不算）
+create or replace function public._run_finish(p_run uuid, p_d jsonb, p_gold integer, p_t integer, p_won boolean, p_first boolean, p_kills integer, p_pots jsonb default null, p_pgot jsonb default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     r     public.runs;
@@ -1106,14 +1131,28 @@ declare
     pn    integer;
     psum  jsonb := '{}'::jsonb; -- 實際扣掉的 { 藥水: 瓶數 }
     pecon jsonb := '{}'::jsonb;
-    pgold numeric := 0;         -- 用掉的藥水值多少金幣（商店價）
+    pgold numeric := 0;         -- 從背包扣掉的藥水值多少金幣（商店價）
+    pg    jsonb;                -- 治癒藥水：這場撿到的（已裁到 pdrop 以內）
+    gn    integer;
+    pgsum jsonb := '{}'::jsonb; -- 承認撿到的 { 藥水: 瓶數 }
+    pkeep jsonb := '{}'::jsonb; -- 撿到沒喝完、放進背包的 { 藥水: 瓶數 }
 begin
     select * into r from public.runs where id = p_run for update;
     dg := c -> 'dg' -> r.dungeon;
     dim := '|' || r.dungeon || '@' || r.diff;
     -- 治癒藥水：先扣掉這一場用掉的（之後戰利品才放進背包）
     pu := public._pots_max(r.pots, p_pots, c);
+    pg := public._pots_max(r.pgot, p_pgot, c);
     for pk, pn in select t.key, (t.value #>> '{}')::integer from jsonb_each(pu) t order by t.key loop
+        gn := least(coalesce((pg ->> pk)::integer, 0), case when jsonb_typeof(r.pdrop -> pk) = 'number' then (r.pdrop ->> pk)::integer else 0 end);
+        if gn > 0 then pgsum := pgsum || jsonb_build_object(pk, gn); pecon := pecon || jsonb_build_object('pot_got:' || pk || dim, gn); end if;
+        if gn > pn then -- 撿到的比用掉的多：多的放進背包
+            res := public._bag_add(d, pk, gn - pn, c);
+            d := res -> 'd'; boxed := boxed + (res ->> 'boxed')::integer; sold := sold + (res ->> 'sold')::numeric;
+            pkeep := pkeep || jsonb_build_object(pk, gn - pn);
+            continue;
+        end if;
+        pn := pn - gn;
         continue when pn <= 0;
         res := public._bag_take(d, pk, pn);
         d := res -> 'd'; pn := (res ->> 'n')::integer;
@@ -1151,7 +1190,7 @@ begin
     end if;
     gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
     d := d || jsonb_build_object('gold', gold + g + clr + fst + sold);
-    if jsonb_array_length(r.loot) > 0 or st > 0 then d := d || jsonb_build_object('bagNew', true); end if;
+    if jsonb_array_length(r.loot) > 0 or st > 0 or pkeep <> '{}'::jsonb then d := d || jsonb_build_object('bagNew', true); end if;
     -- JOB 經驗（見「JOB 經驗（伺服器結算）」）：通關與否以伺服器記錄的終局王為準（won）
     jx := public._job_run(r, coalesce(p_kills, 0) - r.elites - r.kings - r.lords, tt, won, c);
     if jx > 0 then
@@ -1178,14 +1217,16 @@ begin
             jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 't', tt, 'el', round(el), 'gold', p_gold, 'cap', cap, 'won', won, 'loot', r.loot));
     end if;
     return jsonb_build_object('d', d, 'sum', jsonb_build_object('gold', g, 'clear', clr, 'first', fst, 'stones', st, 'items', r.loot, 'boxed', boxed, 'sold', sold,
-        'cut', coalesce(p_gold, 0) > cap, 'won', won, 'job', jsum, 'pots', psum, 'potgold', pgold));
+        'cut', coalesce(p_gold, 0) > cap, 'won', won, 'job', jsum, 'pots', psum, 'potgold', pgold, 'pgot', pgsum, 'pkeep', pkeep));
 end $$;
 
 -- 結算。p_rev 必須是用戶端目前的存檔版本（先把待上傳的進度送出再呼叫）。
 -- 回傳 { ok: true, rev, data, sum } 或 { ok: false, reason: banned | stale | norun | done }
 -- p_pots（選填）：這一場用掉的治癒藥水 { 藥水: 瓶數 }，由 _run_finish 從背包扣掉（舊版用戶端不帶這個參數）
+-- p_pgot（選填）：這一場撿到的精英掉落藥水 { 藥水: 瓶數 }（見 _run_finish）
 drop function if exists public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean);
-create or replace function public.run_settle(p_run uuid, p_rev integer, p_t integer, p_gold integer, p_kills integer, p_won boolean, p_hp50 boolean, p_king boolean, p_first boolean, p_pots jsonb default null) returns jsonb
+drop function if exists public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb);
+create or replace function public.run_settle(p_run uuid, p_rev integer, p_t integer, p_gold integer, p_kills integer, p_won boolean, p_hp50 boolean, p_king boolean, p_first boolean, p_pots jsonb default null, p_pgot jsonb default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid();
@@ -1213,7 +1254,7 @@ begin
     -- 終局王沒有在重啟前倒下（伺服器沒有紀錄）就不算通關——不補擲終局王掉落、不發通關獎勵
     if won and r.lords = 0 and public._rs_stale() then won := false; end if;
     if won and r.lords = 0 then perform public._run_drop(uid, p_run, 'lord'); end if;
-    res := public._run_finish(p_run, d, p_gold, p_t, won, p_first, p_kills, p_pots);
+    res := public._run_finish(p_run, d, p_gold, p_t, won, p_first, p_kills, p_pots, p_pgot);
     update public.saves set data = res -> 'd', rev = rv + 1, updated_at = now() where user_id = uid;
     return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', res -> 'd', 'sum', res -> 'sum');
 end $$;
@@ -1234,10 +1275,10 @@ begin
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     for r in select * from public.runs where user_id = uid and settled_at is null order by started_at loop
-        if jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 and r.elites = 0 and r.kings = 0 and r.pots is null then
+        if jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 and r.elites = 0 and r.kings = 0 and r.pots is null and r.pgot is null then
             update public.runs set settled_at = now() where id = r.id;
         else
-            res := public._run_finish(r.id, d, 0, 0, r.lords >= 1, true, 0, null); -- 補領：一般怪的擊殺數不明，只算精英／王／終局王與通關；途中回報過的藥水消耗（runs.pots）照扣
+            res := public._run_finish(r.id, d, 0, 0, r.lords >= 1, true, 0, null, null); -- 補領：一般怪的擊殺數不明，只算精英／王／終局王與通關；途中回報過的藥水消耗（runs.pots）與撿到的藥水（runs.pgot）照算
             d := res -> 'd'; n := n + 1;
         end if;
     end loop;
@@ -1463,10 +1504,10 @@ end $$;
 
 revoke execute on function public._qlock() from public, anon, authenticated;
 revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._board_make(jsonb, integer, text, jsonb), public._bag_add(jsonb, text, integer, jsonb), public._bag_take(jsonb, text, integer), public._pots_max(jsonb, jsonb, jsonb),
-    public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer, jsonb), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._inv_all(jsonb), public._meta_refund(jsonb),
-    public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb),
+    public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer, jsonb, jsonb), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._inv_all(jsonb), public._meta_refund(jsonb),
+    public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb),
     public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) from public, anon, authenticated;
-grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb),
+grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb),
     public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) to authenticated;
 
 -- ───────────────────────── JOB 經驗（伺服器結算） ─────────────────────────

@@ -106,7 +106,7 @@ const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 12,
+    v: 13,
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
@@ -155,7 +155,7 @@ const CFG = {
             //   kmax：每個難度一般王最多判定幾次（地獄終局多一隻）　ef：固定出現的精英 [秒, 隻數]（EVENTS 的 elite: true）
             //   ew：怪潮生怪速度 [起始秒, 每秒隻數]，最後一段之後每秒再加 ewg（waveAt）　en／ep：各難度的怪物數量倍率與每隻變精英的機率（GOBLIN_DIFFS 的 n／elite，90 秒起）
             kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.0], [60, 3.0], [120, 3.4], [180, 4.6], [270, 5.4], [360, 6.5], [480, 7.5]], ewg: 1 / 60,
-            en: [1, 1.5, 2], ep: [0, 0.005, 0.008],
+            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], ee: 600, // ee：隨機精英只在 90～ee 秒出現（終局王戰不再多出精英）。整場約 普通 4／困難 12／地獄 20 隻
             // 精英：怪物主題的綠裝＋三件藍色飾品（獵手皮褲、狼牙項鍊、幸運兔腳戒）。權重只在同品質之間比較
             mobs: {
                 slime: W({ g_ring1: 100, g_belt1: 40, g_ring2: 30, g_neck2: 10, g_legs2: 10 }),
@@ -186,7 +186,7 @@ const CFG = {
             spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
             sc: [3, 4, 6], sf: 3, se: [0.3, 0.4, 0.5], sb: [2, 3, 4],
             kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.2], [60, 3.0], [120, 3.6], [180, 4.6], [270, 5.4], [360, 6.4], [480, 7.4]], ewg: 1 / 60,
-            en: [1, 1.5, 2], ep: [0, 0.005, 0.008],
+            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], ee: 600,
             // 精英：怪物主題的綠裝＋三件藍色飾品（冥燈護符、縛魂戒、骷髏兵頭盔）
             mobs: {
                 skel: W({ c_sword1: 100, c_ring1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 }),
@@ -219,7 +219,10 @@ const CFG = {
     //   藥水是「受管制的道具」（不在 val 裡）：只能由 shop_buy 增加，save_put 不能憑空變多。
     //   消耗：戰鬥中用戶端只在本機扣數量、不送請求；結算（run_settle 的 p_pots）時伺服器從背包一次扣掉並記進經濟統計。
     //   list 的順序 = 恢復量由低到高（自動喝水同時符合多種時，優先用恢復量高的）。
-    pot: { cd: 1, max: 999, list: ['pot_r', 'pot_o', 'pot_w'], heal: { pot_r: 5, pot_o: 10, pot_w: 20 }, buy: { pot_r: 20, pot_o: 60, pot_w: 180 } },
+    // drop：精英掉落的治癒藥水（和裝備、寶箱各自獨立；伺服器 _run_drop 擲骰）。[[藥水, 機率, 瓶數], …]，剩下的機率不掉（紅 35%、橙 20%、白 5%、不掉 40%）。
+    //   撿到才放進這場的藥水庫存（自動喝水會用），沒喝完的結算時放進背包；沒撿到的不算
+    pot: { cd: 1, max: 999, list: ['pot_r', 'pot_o', 'pot_w'], heal: { pot_r: 5, pot_o: 10, pot_w: 20 }, buy: { pot_r: 20, pot_o: 60, pot_w: 180 },
+        drop: [['pot_r', 0.35, 3], ['pot_o', 0.2, 2], ['pot_w', 0.05, 1]] },
     // ───── JOB 經驗（第 2 版，2026-12-05 使用者定案）：帳號玩家由伺服器結算（run_settle／use_jobbook），訪客在本機照同一份算。
     // 調整成長速度只改這裡，再重跑 gen-loot-sql.mjs 並執行 loot.sql（伺服器）＋更新網站（訪客與畫面上的數字）。
     //   rate  全域倍率（擊殺、通關、勇者手記都乘它；例如 1.5 = 快 50%）
@@ -290,13 +293,19 @@ function rollGear(D, pool, diff, rnd, src, cls) {
     if (q < 0) return null
     const cand = candOf(D, pool, q, cls); return cand.length ? pickW(cand, (e) => e[1], rnd)[0] : null
 }
+// 精英掉落的治癒藥水（CFG.pot.drop）：回傳 [藥水, 瓶數] 或 null
+function rollPot(rnd = Math.random) {
+    let r = rnd()
+    for (const [k, p, n] of (CFG.pot && CFG.pot.drop) || []) { if (r < p) return [k, n]; r -= p }
+    return null
+}
 // src：怪物種類（精英）、'king'、'lord'。cls：這場的職業（白裝只掉穿得上的）。回傳 { items: [k…], stones }
 function rollDrop(dg, diff, src, rnd = Math.random, cls = '') {
     const D = dgCfg(dg), out = { items: [], stones: 0 }; if (!D) return out
     const pool = boss(src) ? D[src] : D.mobs[src]; if (!pool) return out
     const k = rollGear(D, pool, diff, rnd, src, cls); if (k) out.items.push(k)
     if (boss(src)) out.stones = at(D.sb, diff)
-    else if (rnd() < at(D.se, diff)) out.stones = 1
+    else { if (rnd() < at(D.se, diff)) out.stones = 1; const pt = rollPot(rnd); if (pt) out.pot = pt }
     return out
 }
 // ── 討伐寶箱：產生一個新的獎勵盤面。回傳 [[道具, 數量, 機率%], …]（BOARD_N 格，順時針；機率合計 100）
@@ -338,5 +347,5 @@ function gearOdds(dg, diff, k, cls = '') {
 function qRange(diff, src) { const T = (src ? [src] : ['elite', 'king', 'lord']).map((s) => tblOf(s, diff)), a = T[0].map((_, i) => (T.some((t) => t[i] > 0) ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
 // 王專屬：只在王／終局王的掉落池、不在任何精英池裡的有色裝備（討伐委託標★）
 function bossOnly(dg, k) { const D = dgCfg(dg); return !!D && qOf(k) > 0 && D.wheel.includes(k) && !Object.values(D.mobs).some((p) => p.some((e) => e[0] === k)) }
-root.OL_LOOT = { GEAR, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
+root.OL_LOOT = { GEAR, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)
