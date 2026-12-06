@@ -1,6 +1,7 @@
 // 產生 v1.0.3 的資料庫更新檔（只含 schema.sql 有變更的部分＋loot.sql＋loot-beta.sql），並在 PGlite 演練：
 // 「正式站目前的版本（預設 main）＋更新檔」和「整份新版 schema.sql＋loot.sql＋loot-beta.sql」的函式、權限、設定必須完全相同；既有存檔一個位元組都不變。
 //   node tools/gen-patch-103.mjs [舊版 commit=main]  →  supabase/patch-v1.0.3.sql
+// 只用在測試期間（2026-12-06 已執行過）。v1.0.3 正式公開後沒有 loot-beta.sql，這支不再使用：公開只要執行 supabase/loot.sql。
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import { boot } from './pg-mock.mjs'
@@ -8,7 +9,7 @@ const root = new URL('..', import.meta.url), ref = process.argv[2] || 'main'
 const read = (f) => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
 const show = (f) => execSync(`git show ${ref}:${f}`, { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n')
 const S = read('supabase/schema.sql'), L = read('supabase/loot.sql'), LB = read('supabase/loot-beta.sql')
-if (!/'loot_beta'/.test(LB) || /'loot_beta'/.test(L)) throw new Error('loot.sql 必須是正式設定、loot-beta.sql 必須是測試設定（node tools/gen-loot-sql.mjs --beta）')
+if (!/'loot_beta'/.test(LB) || /'loot_beta'/.test(L)) throw new Error('loot.sql 必須是正式設定、loot-beta.sql 必須是測試設定（node tools/gen-loot-sql.mjs --beta）；v1.0.3 已公開，不需要再產生這個更新檔')
 const fn = (name) => { const a = S.indexOf(`create or replace function public.${name}(`); if (a < 0) throw new Error('找不到 ' + name); const b = S.indexOf('\nend $$;', a); const b2 = S.indexOf('$$;', a); const e = (b >= 0 && b <= S.indexOf('\ncreate or replace function', a + 10) || S.indexOf('\ncreate or replace function', a + 10) < 0 ? b + 8 : b2 + 3); return S.slice(a, e) + '\n' }
 const town = S.slice(S.indexOf('-- ───────────────────────── 倉庫・裝備商店（v1.0.3）'))
 const patch = `-- OLDLAND Survivors v1.0.3 資料庫更新（倉庫、裝備商店、新掉落池）。由 tools/gen-patch-103.mjs 產生，請勿手動修改。

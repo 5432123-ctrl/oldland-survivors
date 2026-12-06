@@ -1,6 +1,12 @@
 # v1.0.3 上線流程（城鎮功能擴充：倉庫、裝備商店；新掉落池）
 
-## 現況：測試版（2026-12-06）
+## 現況：已正式公開（2026-12-06）
+
+- 用戶端：`V103_PUBLIC = true`、`loot.js` 的 `town.on = 'all'`；公告在 `src/news.js` 第一則（掉落只寫「已重新調整」，不列細節）。
+- 資料庫：先前已執行 `supabase/patch-v1.0.3.sql`（函式），公開時再執行 `supabase/loot.sql`（v10 寫進 `'loot'`、刪掉 `'loot_beta'`），所有玩家都用新掉落表、解鎖檢查與班洛的收購價。
+- `supabase/loot-beta.sql` 已移除；之後要再做測試設定才用 `node tools/gen-loot-sql.mjs --beta` 產生。
+
+以下是測試期間的紀錄：
 
 - 開發分支：`v1.0.3`。正式版 `main` 根目錄仍是 v1.0.2，一般玩家看不到任何改變。
 - 測試版網址：<https://5432123-ctrl.github.io/oldland-survivors/beta/>（`node tools/beta.mjs <main 的工作目錄>` 產生；只有測試玩家／GM 能進城）。

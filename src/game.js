@@ -717,9 +717,8 @@ applyTester()
 // v1.0.1（郵件系統、公告視窗的 ✕ 關閉鈕）測試中：公開前只有測試玩家／GM 看得到。使用者確認後把 V101_PUBLIC 改成 true，並把 news.js「待公開」的 v1.0.1 公告放回去。
 const V101_PUBLIC = true
 const v101On = () => V101_PUBLIC || isTester()
-// v1.0.3（倉庫管理員 酷酷虎、裝備商人 班洛）測試中：公開前只有測試玩家／GM 看得到這兩個 NPC。使用者確認後把 V103_PUBLIC 改成 true、
-// src/loot.js 的 town.on 改成 'all'（重跑 gen-loot-sql.mjs 並執行 loot.sql），並把 news.js「待公開」的 v1.0.3 公告放回去。
-const V103_PUBLIC = false
+// v1.0.3（倉庫管理員 酷酷虎、裝備商人 班洛）：2026-12-06 正式公開，所有玩家都看得到這兩個 NPC。
+const V103_PUBLIC = true
 const v103On = () => V103_PUBLIC || isTester()
 ;(async () => {
     const q = new URLSearchParams(location.search).get('tester'); if (q === null) return

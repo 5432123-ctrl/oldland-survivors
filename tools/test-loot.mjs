@@ -251,10 +251,12 @@ for (let diff = 0; diff < 3; diff++) {
 // ── 金裝封鎖：就算表上給金裝機率，qmax = 4 時伺服器也擲不出金裝（機率不轉給其他品質）；改成 qmax = 5 就重新開放 ──
 const cfg0 = (await db.query(`select v from public.game_config where k = 'loot'`)).rows[0].v
 const setCfg = (o) => db.query(`update public.game_config set v = $1 where k = 'loot'`, [JSON.stringify(o)])
-const tGold = (qm) => ({ ...cfg0, qmax: qm, pq: cfg0.pq.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row), pe: cfg0.pe.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row) })
+const g100 = (t) => t && t.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row)
+const tGold = (qm) => ({ ...cfg0, qmax: qm, pq: g100(cfg0.pq), pe: g100(cfg0.pe), pk: g100(cfg0.pk), pl: g100(cfg0.pl) })
+await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0), ($1, 'crypt', 1) on conflict do nothing`, [B]) // 地獄墓穴要先解鎖（lock）
 const hellDrops = async () => { const id = (await call(B, 'run_start', { p_dungeon: 'crypt', p_diff: 2, p_cls: 'knight' })).run; await age(id, 900); const out = []; for (const src of ['skel', 'ghoul', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); out.push(...(x.items || [])) } return out }
 await setCfg(tGold(4)); let hd = await hellDrops(); ok(hd.length === 0, '金裝機率 100% 但 qmax = 4 → 一件都不掉（不轉給其他品質）', hd)
-await setCfg(tGold(5)); hd = await hellDrops(); ok(hd.length === 4 && hd.every((k) => L.GEAR[k].q === 5), '改成 qmax = 5 → 金裝重新開放', hd)
+await setCfg(tGold(5)); hd = await hellDrops(); ok(hd.length === (cfg0.nofb ? 1 : 4) && hd.every((k) => L.GEAR[k].q === 5), '改成 qmax = 5 → 金裝重新開放' + (cfg0.nofb ? '（只在終局王的池裡）' : ''), hd)
 await setCfg(cfg0)
 // ── 存檔裡的金裝：_qlock 換成賣價（金裝 800），從背包、裝備欄、暫存箱拿掉；可重複執行、會先備份 ──
 s = (await getSave(B)).data
