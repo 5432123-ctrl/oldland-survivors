@@ -1038,3 +1038,26 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 .setbind .btn.google { grid-column: 1 / -1; justify-self: start; }
 .btn.google b { display: inline-block; width: 1.45em; height: 1.45em; line-height: 1.45em; margin-right: .5em; border-radius: 50%; background: #fff; color: #4285f4; font-family: Arial, sans-serif; text-align: center; }
 .lgNote.old { color: #c9a86a; border-top: 1px dashed #4a4030; padding-top: .5em; }
+/* 信箱分頁與 BUG 回報（v1.1.1） */
+.mtabs { display: flex; gap: 4px; margin: -2px 0 6px; }
+.mtab { flex: none; padding: 4px 12px; font: inherit; font-size: 12.5px; color: #a99f88; cursor: pointer; background: #00000030; border: 1px solid #d9b45a44; border-radius: 4px; position: relative; }
+.mtab.on { color: #fff3cf; background: #d9b45a22; border-color: var(--gold); }
+.mtab.new::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: #ff4a3a; border: 1px solid #14110d; }
+.mmain.bug .md { overflow-y: auto; overscroll-behavior: contain; gap: 5px; }
+.bst { flex: none; width: 52px; font-size: 10.5px; text-align: center; padding: 2px 0; border-radius: 3px; background: #00000055; box-shadow: inset 0 0 0 1px #d9b45a44; }
+.mrow.new .bst { box-shadow: inset 0 0 0 1px #ff4a3a; }
+.bhint { padding: 6px 8px; font-size: 11.5px; line-height: 1.5; color: #ffe8a8; background: #d9b45a1a; border-left: 3px solid var(--gold); border-radius: 3px; }
+.bl { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; font-size: 12px; color: #e8dcb8; } .bl small { font-size: 10.5px; color: #8a8169; }
+.mmain.bug .field { width: 100%; box-sizing: border-box; font-size: 13px; }
+.mmain.bug textarea.field { resize: vertical; min-height: 84px; line-height: 1.45; font-family: inherit; }
+.bshots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.bshot { position: relative; width: 104px; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; color: #a99f88; background: #00000055; border: 1px dashed #d9b45a66; border-radius: 4px; overflow: hidden; }
+.bshot img { width: 100%; height: 100%; object-fit: cover; }
+.bshot small { position: absolute; left: 2px; bottom: 1px; font-size: 9.5px; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.bshot .bx { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; font-size: 11px; color: #fff; background: #000a; border: 1px solid #fff6; border-radius: 50%; cursor: pointer; }
+.bshot.add { cursor: pointer; color: #e8c878; } .bshot.add.dis { opacity: .5; cursor: default; }
+.binfo { font-size: 10.5px; line-height: 1.45; color: #8a8169; margin-top: 4px; }
+.breply { padding: 6px 8px; font-size: 12px; line-height: 1.5; color: #e8f4ff; white-space: pre-wrap; background: #7fb4ff18; border-left: 3px solid #7fb4ff; border-radius: 3px; }
+#mailWin.port .mmain.bug.read .mleft { display: none; } #mailWin.port .mmain.bug.list .md { display: none; }
+#infoBody .gmshots { display: flex; flex-wrap: wrap; gap: 8px; } #infoBody .gmshot { display: inline-flex; align-items: center; justify-content: center; min-width: 120px; min-height: 60px; font-size: 12px; color: #a99f88; background: #0000003a; border-radius: 3px; }
+#infoBody .gmshot img { display: block; max-width: 320px; max-height: 220px; border-radius: 3px; }

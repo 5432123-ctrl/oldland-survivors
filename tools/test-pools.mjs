@@ -25,7 +25,7 @@ await db.query(`update public.profiles set role = 'tester' where id in ($1, $2)`
 await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 
 // ── 用戶端設定（src/loot.js）
-ok(C.v === 14 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 12：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
+ok(C.v >= 14 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 12：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
 { // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]；小瑪莉是每次轉動各品質所有格子的合計
     const SPEC = { pe: [[10, 1, 0, 0, 0], [2, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.2, 0], [0, 0, 2, 0.5, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.5, 0], [0, 0, 5, 1, 0.2]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
     const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9)

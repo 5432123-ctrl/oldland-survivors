@@ -66,6 +66,23 @@ const GEAR = {
     c_body5k: { name: '亡骨君王鎧', li: 50, slot: 'body', cls: 'knight', q: 5, st: { hp: 48, def: 9 }, ex: { dr: 8 }, fx: 'undying', desc: '白骨與黃金鑄成的王鎧，穿著它的人，死神也得多敲一次門。' },
     c_body5m: { name: '亡骨君王袍', li: 51, slot: 'body', cls: 'mage', q: 5, st: { hp: 34, def: 7 }, ex: { cdr: 5, dr: 5 }, fx: 'undying', desc: '黑金王袍，織進了巫妖王一半的不死之力。' },
     c_ring5: { name: '永眠之戒', li: 52, slot: 'ring', q: 5, st: { hp: 20 }, ex: { dr: 4, regen: 0.3 }, fx: 'sshield', desc: '戒面是一隻闔上的眼。它睡著的時候，會有魂魄替你擋刀。' },
+    // ───── v1.1.1 弓手與武士的副本武器（和騎士劍、法師杖同一套品質與攻擊力曲線：弓比照法杖、刀比照騎士劍；附加能力對應自己的技能）
+    g_bow1: { name: '哥布林短弓', li: 79, slot: 'weapon', cls: 'archer', q: 1, st: { atk: 11 }, ex: { crit: 3 }, desc: '哥布林弓手用彎木和獸筋綁成的短弓，拉起來嘎吱作響，倒也射得準。' },
+    g_bow2: { name: '血牙獵弓', li: 80, slot: 'weapon', cls: 'archer', q: 2, st: { atk: 21 }, ex: { crit: 5 }, desc: '弓臂兩端嵌著染血的獠牙，箭還沒離弦，獵物就先怕了。' },
+    g_bow3: { name: '狂嵐獸角弓', li: 81, slot: 'weapon', cls: 'archer', q: 3, st: { atk: 36 }, ex: { boss: 12, sk_snipe: 15 }, desc: '用兩支巨獸彎角接成的反曲弓，專門射穿大傢伙的眼睛。' },
+    g_bow4: { name: '血月長弓', li: 82, slot: 'weapon', cls: 'archer', q: 4, st: { atk: 57 }, ex: { cdr: 6, sk_rain: 20 }, desc: '霸王親衛的長弓，握把裡的血月寶石一亮，天上就下起箭雨。' },
+    g_blade1: { name: '缺口彎刀', li: 83, slot: 'weapon', cls: 'swordsman', q: 1, st: { atk: 12 }, desc: '哥布林搶來又砍缺了的彎刀，刀柄纏著髒皮繩，揮起來倒很順手。' },
+    g_blade2: { name: '血牙彎刀', li: 84, slot: 'weapon', cls: 'swordsman', q: 2, st: { atk: 22 }, ex: { critd: 15 }, desc: '刃口是一排鋸齒獠牙，劃開的傷口特別難癒合。' },
+    g_blade3: { name: '狂嵐太刀', li: 85, slot: 'weapon', cls: 'swordsman', q: 3, st: { atk: 37 }, ex: { boss: 12, sk_iai: 15 }, desc: '刀身刻著旋風紋的長太刀，出鞘的一瞬間連風都會被斬斷。' },
+    g_blade4: { name: '霸王斬月刀', li: 86, slot: 'weapon', cls: 'swordsman', q: 4, st: { atk: 58 }, ex: { area: 10, sk_sever: 20 }, desc: '新月形的巨刃，裂縫裡流著霸王的怒火，一刀能把夜空斬成兩半。' },
+    c_bow1: { name: '朽骨弓', li: 87, slot: 'weapon', cls: 'archer', q: 1, st: { atk: 12 }, ex: { crit: 3 }, desc: '用發黃的腿骨和朽木拼成的弓，射出去的箭帶著墓土的味道。' },
+    c_bow2: { name: '亡靈獵弓', li: 88, slot: 'weapon', cls: 'archer', q: 2, st: { atk: 22 }, ex: { sk_bomb: 15 }, desc: '握把上嵌著一顆小頭骨，弓弦在黑暗中泛著幽綠的光。' },
+    c_bow3: { name: '霜魂弓', li: 89, slot: 'weapon', cls: 'archer', q: 3, st: { atk: 36 }, ex: { sk_frost: 15, chill: 12 }, desc: '千年寒霜凝成的長弓，被它射中的靈魂會先凍住，再碎掉。' },
+    c_bow4: { name: '骨翼王弓', li: 90, slot: 'weapon', cls: 'archer', q: 4, st: { atk: 58 }, ex: { cdr: 8 }, fx: 'bone', desc: '巫妖王以骨翼製成的王弓，冥魂火化成的弓弦會自己射出骨矛。' },
+    c_blade1: { name: '鏽蝕彎刀', li: 91, slot: 'weapon', cls: 'swordsman', q: 1, st: { atk: 13 }, desc: '骨柄配上鏽透的刀身，墓穴裡的骷髏劍客用它守了好幾百年。' },
+    c_blade2: { name: '守墓人之刀', li: 92, slot: 'weapon', cls: 'swordsman', q: 2, st: { atk: 23 }, ex: { boss: 8 }, desc: '黑鐵打成的長刀，刀柄末端是一顆小骷髏，專斬闖進墓穴的強者。' },
+    c_blade3: { name: '冥火太刀', li: 93, slot: 'weapon', cls: 'swordsman', q: 3, st: { atk: 37 }, ex: { sk_wave: 15, sk_thrust: 15 }, desc: '黑色刀身纏著紫色冥火，揮出的劍氣會在空中燒出一道裂痕。' },
+    c_blade4: { name: '亡骨王刀', li: 94, slot: 'weapon', cls: 'swordsman', q: 4, st: { atk: 59 }, ex: { critd: 20 }, fx: 'corpse', desc: '以脊骨與黃金鑄成的王刀，死在它之下的亡骸會再炸開一次。' },
     // ───── 白色基礎裝備（每個副本都會掉）：木製（1 階）→ 皮革（2 階）。只有基礎能力，可以強化。
     // 武器四個職業各一把；防具（頭、衣服、手、褲子、腳、腰帶）全職業通用。掉落時只會掉目前職業穿得上的（見 wearOK）。
     w_sword1: { name: '木劍', li: 56, slot: 'weapon', cls: 'knight', q: 0, st: { atk: 4 }, desc: '新兵訓練場用的橡木劍。打不死人，但能讓哥布林痛得跳腳。' },
@@ -106,7 +123,7 @@ const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 14,
+    v: 15, // v15（v1.1.1，測試中 loot_beta）：弓手與武士的副本武器加進掉落池；各來源的品質機率（pe／pk／pl）不變
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
@@ -160,16 +177,16 @@ const CFG = {
             mobs: {
                 slime: W({ g_ring1: 100, g_belt1: 40, g_ring2: 30, g_neck2: 10, g_legs2: 10 }),
                 rabbit: W({ g_foot1: 100, g_ring2: 40, g_legs2: 20, g_neck2: 10 }),
-                goblin: W({ g_head1: 100, g_belt1: 80, g_sword1: 50, g_staff1: 50, g_legs2: 30, g_ring2: 10, g_neck2: 10 }),
-                archer: W({ g_hand1: 100, g_staff1: 40, g_neck2: 40, g_legs2: 30, g_ring2: 10 }),
-                warrior: W({ g_sword1: 100, g_head1: 60, g_neck2: 20, g_legs2: 20, g_ring2: 10 })
+                goblin: W({ g_head1: 100, g_belt1: 80, g_sword1: 50, g_staff1: 50, g_bow1: 50, g_blade1: 50, g_legs2: 30, g_ring2: 10, g_neck2: 10 }),
+                archer: W({ g_hand1: 100, g_staff1: 40, g_bow1: 40, g_neck2: 40, g_legs2: 30, g_ring2: 10 }),
+                warrior: W({ g_sword1: 100, g_blade1: 100, g_head1: 60, g_neck2: 20, g_legs2: 20, g_ring2: 10 })
             },
             // 哥布林王：綠裝（共用）＋王專屬的藍色武器與衣服＋王專屬紫裝（指環、戰吼腰帶、疾風綁腿）
-            king: W({ g_sword1: 20, g_staff1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
-                g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_ring3: 30, g_belt3: 25, g_foot3: 25 }),
+            king: W({ g_sword1: 20, g_staff1: 20, g_bow1: 20, g_blade1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
+                g_sword2: 30, g_staff2: 30, g_bow2: 30, g_blade2: 30, g_body2k: 25, g_body2m: 25, g_ring3: 30, g_belt3: 25, g_foot3: 25 }),
             // 終局霸王：綠裝（共用）＋王專屬藍裝＋紫色武器＋紅裝（金裝封鎖中，保留在池裡等重新開放）
-            lord: W({ g_sword1: 20, g_staff1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
-                g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_sword3: 50, g_staff3: 50, g_sword4: 35, g_staff4: 35, g_head4: 30,
+            lord: W({ g_sword1: 20, g_staff1: 20, g_bow1: 20, g_blade1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
+                g_sword2: 30, g_staff2: 30, g_bow2: 30, g_blade2: 30, g_body2k: 25, g_body2m: 25, g_sword3: 50, g_staff3: 50, g_bow3: 50, g_blade3: 50, g_sword4: 35, g_staff4: 35, g_bow4: 35, g_blade4: 35, g_head4: 30,
                 g_hand5: 1, g_neck5: 1, g_legs5: 1, g_ring5: 1 }),
             board: [
                 { g: [[1, 2, 2, 1.5], [2, 1, 1, 0.5]],
@@ -189,17 +206,17 @@ const CFG = {
             en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], ee: 600,
             // 精英：怪物主題的綠裝＋三件藍色飾品（冥燈護符、縛魂戒、骷髏兵頭盔）
             mobs: {
-                skel: W({ c_sword1: 100, c_ring1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 }),
+                skel: W({ c_sword1: 100, c_blade1: 100, c_ring1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 }),
                 ghoul: W({ c_hand1: 100, c_belt1: 80, c_neck1: 50, c_neck2: 20, c_ring2: 20, c_head2: 20 }),
-                necro: W({ c_staff1: 100, c_neck1: 60, c_neck2: 40, c_ring2: 40, c_head2: 10 }),
-                cguard: W({ c_sword1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 })
+                necro: W({ c_staff1: 100, c_bow1: 100, c_neck1: 60, c_neck2: 40, c_ring2: 40, c_head2: 10 }),
+                cguard: W({ c_sword1: 80, c_blade1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 })
             },
             // 墓穴守衛長：綠裝（共用）＋王專屬藍裝＋王專屬紫裝（守衛長塔盔、幽魂步履）
-            king: W({ c_sword1: 20, c_staff1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
-                c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_head3: 35, c_foot3: 30 }),
+            king: W({ c_sword1: 20, c_staff1: 20, c_bow1: 20, c_blade1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
+                c_sword2: 30, c_staff2: 30, c_bow2: 30, c_blade2: 30, c_body2k: 25, c_body2m: 25, c_head3: 35, c_foot3: 30 }),
             // 亡骨巫妖王：綠裝（共用）＋王專屬藍裝＋紫色武器與魂匣碎片＋紅裝（金裝封鎖中）
-            lord: W({ c_sword1: 20, c_staff1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
-                c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_sword3: 35, c_staff3: 35, c_neck3: 30, c_sword4: 35, c_staff4: 35, c_belt4: 30,
+            lord: W({ c_sword1: 20, c_staff1: 20, c_bow1: 20, c_blade1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
+                c_sword2: 30, c_staff2: 30, c_bow2: 30, c_blade2: 30, c_body2k: 25, c_body2m: 25, c_sword3: 35, c_staff3: 35, c_bow3: 35, c_blade3: 35, c_neck3: 30, c_sword4: 35, c_staff4: 35, c_bow4: 35, c_blade4: 35, c_belt4: 30,
                 c_head5: 1, c_hand5: 1, c_ring5: 1, c_body5k: 1, c_body5m: 1 }),
             board: [
                 { g: [[1, 2, 2, 1.5], [2, 1, 1, 0.5]],
@@ -276,7 +293,8 @@ const nDiff = (id) => (dgCfg(id) ? dgCfg(id).nd : 0) // 這個副本有幾個難
 function pickW(list, wOf, rnd) { let tot = 0; for (const e of list) tot += wOf(e); let r = rnd() * tot; for (const e of list) if ((r -= wOf(e)) < 0) return e; return list[list.length - 1] }
 const qOf = (k) => (CFG.items[k] && CFG.items[k].q) || 0
 // 這個職業穿得上嗎（cls 空白 = 不限）：通用、自己職業的、或借穿的職業（CFG.wear）
-const wearOK = (k, cls) => { const c = CFG.items[k] && CFG.items[k].c; return !cls || !c || c === cls || c === CFG.wear[cls] }
+// v1.1.1：借穿只限武器以外（弓手不能拿法杖、武士不能拿騎士劍）；伺服器 _wear_ok 同一套規則
+const wearOK = (k, cls) => { const I = CFG.items[k], c = I && I.c; return !cls || !c || c === cls || (!I.w && c === CFG.wear[cls]) }
 // 同品質的候選：白裝從整個副本的白裝裡抽（只留這個職業穿得上的，權重 1）；有色裝備只從這個來源的掉落池抽。
 // CFG.nofb（v1.0.3 起）：池裡沒有這個品質就不掉——不再從整個副本補抽，王專屬裝備不會從精英身上掉出來。舊設定（沒有 nofb）維持舊行為
 const candOf = (D, pool, q, cls) => {
