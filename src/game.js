@@ -335,9 +335,9 @@ const MAXW = 6, MAXP = 5, SLOTS = 5
 // 職業：各有自己的武器池、起始武器、閃避方式與專屬機制
 const CLASSES = {
     knight: { name: '騎士', spr: 'knight', hp: 120, start: 'sword', dash: '翻滾', dashCd: 2.2, c: '#9cd0ff',
-        tag: '近戰・割草', lines: ['生命 120，以聖堂之劍近身斬擊', '翻滾：無敵閃避，冷卻 2.2 秒', '鬥氣：擊殺、斬中敵人與受傷都會累積，滿了就施放「迴旋斬」', '迴旋斬：5 秒內持續旋轉攻擊並把怪物吸到身邊，可自由移動，碰觸傷害 -60%', '技能：烈火斬、超巨斬、冰凍斬、金身強化、保護罩'] },
+        tag: '近戰・割草', lines: ['生命 120，以聖堂之劍近身斬擊；鋼鐵意志：受到的傷害 -15%', '翻滾：無敵閃避，冷卻 2.2 秒', '鬥氣：擊殺、斬中敵人與受傷都會累積，滿了就施放「迴旋斬」', '迴旋斬：5 秒內持續旋轉攻擊並把怪物吸到身邊，可自由移動，碰觸傷害 -60%', '技能：烈火斬、超巨斬、冰凍斬、金身強化、保護罩'] },
     mage: { name: '法師', spr: 'mage', hp: 80, start: 'orb', dash: '閃現', dashCd: 2.6, c: '#c79bff',
-        tag: '遠程・爆發', lines: ['生命 80，以奧術飛彈遠距離轟炸', '閃現：瞬間傳送，落點引發奧術爆裂', '魔力護盾：每 12 秒抵擋一次傷害', '魔力過載：擊殺累積魔力，滿溢後 7 秒內冷卻 -40%、落雷不斷', '奧術精通：每升 1 級，傷害 +1.5%', '法術：飛彈、連鎖閃電、烈焰爆破、冰刺、毒霧、光束、黑洞'] },
+        tag: '遠程・爆發', lines: ['生命 80，以奧術飛彈遠距離轟炸', '閃現：瞬間傳送，落點引發奧術爆裂', '魔力護盾：每 12 秒抵擋一次傷害；奧術屏障：受到的傷害 -10%', '魔力過載：擊殺累積魔力，滿溢後 7 秒內冷卻 -40%、落雷不斷', '奧術精通：JOB 每 1 級，傷害 +1%（永久）', '法術：飛彈、連鎖閃電、烈焰爆破、冰刺、毒霧、光束、黑洞'] },
     // test: true = 測試中的職業（見 classOn）；wear：沒有自己的職業限定裝備時，可以穿戴哪個職業的（弓、輕甲等專屬裝備之後再加）
     archer: { name: '弓手', spr: 'ranger', hp: 90, start: 'bow', dash: '翻滾', dashCd: 1.8, c: '#9be36a', test: true, wear: 'mage',
         tag: '遠程・機動', lines: ['生命 90，以獵風長弓遠距離射出貫穿箭', '翻滾：無敵閃避，冷卻 1.8 秒；翻滾後 2 秒內長弓射速 +50%', '專注：命中與擊殺都會累積，滿了就施放「箭雨風暴」', '箭雨風暴：5 秒內朝視野內的敵人連續速射，移動速度 +15%', '技能：多重箭、箭雨、爆裂箭、貫穿狙擊、寒霜箭、旋風箭'] },
@@ -389,7 +389,7 @@ const PASSIVES = {
     heart: { name: '勇氣護符', g: '命', c: '#ff7a9a', desc: '最大生命 +20，並回復 20' },
     magnet: { name: '磁石', g: '磁', c: '#ffb86a', desc: '拾取範圍 +35%' },
     regen: { name: '生命之泉', g: '癒', c: '#7dffb0', desc: '每秒回復 0.4 生命' },
-    armor: { name: '鐵壁胸甲', g: '甲', c: '#c0c8d8', desc: '受到的傷害 -1' }
+    armor: { name: '鐵壁胸甲', g: '甲', c: '#c0c8d8', desc: '防禦 +0.6' }
 }
 const META = {
     might: { name: '王國軍備', desc: '傷害 +5%', max: 5 }, hp: { name: '堅韌體魄', desc: '最大生命 +10', max: 5 },
@@ -406,7 +406,7 @@ const SLOT_GHOST = { head: 0, hand: 1, foot: 2, legs: 3, belt: 4, body: 5, ring1
 // 裝備能力：[名稱, 顯示格式]。實際套用在 calcStats／newGame。
 const pct = (v) => '+' + v + '%'
 const GSTAT = {
-    hp: ['最大生命', (v) => '+' + v], atk: ['傷害', pct], def: ['防禦', (v) => '+' + v], spd: ['移動速度', pct], cdr: ['技能冷卻', (v) => '-' + v + '%'],
+    hp: ['最大生命', (v) => '+' + v], atk: ['攻擊力', (v) => '+' + v], def: ['防禦', (v) => '+' + v], dmg: ['傷害', pct], dr: ['傷害減免', pct], spd: ['移動速度', pct], cdr: ['技能冷卻', (v) => '-' + v + '%'],
     area: ['攻擊範圍', pct], regen: ['生命回復', (v) => '+' + v + '／秒'], magnet: ['拾取範圍', pct], crit: ['暴擊率', pct],
     // 副本裝備的固定附加能力
     critd: ['暴擊傷害', pct], boss: ['對精英與王的傷害', pct], burn: ['對燃燒中敵人的傷害', pct], chill: ['對凍結／緩速敵人的傷害', pct],
@@ -564,8 +564,8 @@ const ENH_RATE_W = [100, 100, 100, 100, 100, 100, 70, 60, 50, 40, 30, 20, 10, 5,
 const ENH_RATE_A = [100, 100, 100, 100, 100, 80, 70, 60, 50, 40, 30, 20, 10, 5, 1] // 防具成功率（%）
 const ENH_STONE = [1, 1, 2, 2, 3, 3, 5, 5, 10, 10, 20, 20, 40, 40, 80] // 強化石
 const ENH_GOLD = [50, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000] // 金幣
-const ENH_INC_W = [5, 5, 5, 5, 5, 5, 10, 10, 15, 15, 20, 20, 25, 30, 40] // 武器每級增幅（%）
-const ENH_INC_A = [5, 5, 5, 5, 5, 10, 10, 10, 15, 15, 20, 20, 25, 30, 40] // 防具每級增幅（%）
+const ENH_INC_W = [3, 3, 4, 5, 5, 5, 10, 10, 10, 15, 15, 15, 15, 15, 20] // 武器每級增幅（%）：+3 110%、+6 125%、+7 135%、+8 145%、+9 155%、+10 170%、+12 200%、+15 250%
+const ENH_INC_A = [4, 4, 4, 4, 4, 8, 8, 10, 10, 14, 15, 15, 15, 15, 20] // 防具每級增幅（%）：+5 120%、+7 136%、+10 170%、+15 250%
 const STONE_CLEAR = [2, 3, 5], STONE_FIRST = 3 // 通關獲得的強化石（依難度）＋首次通關加碼
 const STONE_ELITE = [0.25, 0.35, 0.45], STONE_BOSS = [1, 2, 3] // 精英掉 1 顆的機率、每隻王掉幾顆（依難度）
 const enhWeapon = (I) => I.slot === 'weapon'
@@ -1113,7 +1113,7 @@ function newGame(dgi = 0, dfi = 0) {
         cls, C, spr: sprOf(cls, mySkin()), hat: myHat(), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - (gear.dash || 0) / 100), spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, stat: { el: 0, ek: 0, ch: 0, bq: [0, 0, 0], scD: 0, scP: 0, xpD: 0, xpP: 0, cD: 0, cP: 0, pd: {}, pp: {} }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
-        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, px: 0, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
+        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
         shake: 0, lvlQueue: 0, dmgDealt: 0
@@ -1131,13 +1131,23 @@ function newGame(dgi = 0, dfi = 0) {
 function calcStats() {
     const P = G.passives, s = G.st, g = G.gear || {} // g：出征時穿戴的裝備能力（見 gearTotal）
     const B = G.buffs || {} // 戰地寶箱的 BUFF（只在當局有效）
-    s.might = 1 + (P.might || 0) * 0.1 + metaLv('might') * 0.05 + (G.cls === 'mage' ? (G.p.pl - 1) * 0.015 : 0) + (g.atk || 0) / 100 + (B.b_might || 0) * 0.12
+    // 傷害＝技能倍率（各技能原本的數字）×（攻擊力 ÷ ATK_REF）× 永久增益 × 戰場增益 × 暴擊與條件加成
+    //   攻擊力＝職業基礎 CLS_ATK＋武器與手套的固定攻擊力（含強化）。永久增益與戰場增益分開相乘：BUFF 疊得再多，裝備之間的差距比例都不變
+    s.atk = CLS_ATK + (g.atk || 0)
+    s.perm = 1 + (g.dmg || 0) / 100 + metaLv('might') * 0.05 + (G.cls === 'mage' ? 0.01 * (G.jobLv0 || 0) : 0) // 永久：飾品的傷害 %、法師奧術精通（每 JOB 等級 +1%）
+    s.battle = 1 + (P.might || 0) * 0.1 + (B.b_might || 0) * 0.12 // 戰場：力量手套卡、戰神祝福
+    s.might = (s.atk / ATK_REF) * s.perm * s.battle
+    let wl = 0; for (const k in G.weapons) wl += G.weapons[k] | 0
+    G.p.pl = 1 + 2 * wl // 技能強度：大招、迴旋斬、閃現、BUFF 觸發的成長只看「實際選了幾級技能」，不再隨經驗自動成長
     s.cd = Math.pow(0.93, (P.haste || 0) + (B.b_haste || 0)) * (1 - (g.cdr || 0) / 100)
     s.area = 1 + (P.area || 0) * 0.1 + (g.area || 0) / 100 + (B.b_area || 0) * 0.1
     s.speed = 150 * (1 + (P.boots || 0) * 0.08 + metaLv('speed') * 0.03 + (g.spd || 0) / 100 + (B.b_speed || 0) * 0.08)
     s.magnet = 62 * (1 + (P.magnet || 0) * 0.35 + (g.magnet || 0) / 100)
     s.regen = (P.regen || 0) * 0.4 + (g.regen || 0)
-    s.armor = (P.armor || 0) + (g.def || 0) + (B.b_def || 0) * 2
+    // 混合防禦：固定防禦（防具與強化為主，戰場卡片與 BUFF 合計最多 +7）先扣，百分比減傷（職業、裝備特殊能力，上限 50%）先乘；
+    //   每一擊至少保留 15%（見 hurtPlayer），不會完全免傷
+    s.armor = (g.def || 0) + (P.armor || 0) * 0.6 + (B.b_def || 0)
+    s.dr = Math.min(0.5, (g.dr || 0) / 100 + (CLS_DR[G.cls] || 0))
     s.crit = (g.crit || 0) / 100 + (B.b_crit || 0) * 0.06 + (G.cls === 'swordsman' ? 0.1 : 0) + 0.02 * J('ap_eye') // 武士天生暴擊 10%；弓手的鷹眼
     s.critd = 1.5 + (g.critd || 0) / 100 + (B.b_crit || 0) * 0.15 + 0.06 * J('sp_edge')
     s.xp = (1 + metaLv('xp') * 0.06) * (1 + (g.xp || 0) / 100 + (B.b_xp || 0) * 0.12)
@@ -1149,7 +1159,8 @@ function calcStats() {
 // 單場戰鬥的升級需求：Lv8 以前和舊版一樣快（先建立基本流派），之後逐漸變陡，每次升級更有價值。
 //   以通關時的總經驗估計（普通約 1.7 萬、困難約 3.2 萬、地獄約 3.8 萬）：普通約 Lv30、困難約 Lv36、地獄約 Lv38～40（舊版是 Lv53／69／74）
 const xpNeed = (l) => Math.floor(5 + (l - 1) * 4 + Math.pow(l - 1, 1.6) + 9.5 * Math.pow(Math.max(0, l - 8), 1.65))
-const xpOld = (l) => Math.floor(5 + (l - 1) * 4 + Math.pow(l - 1, 1.6)) // 舊的升級曲線：只用來算技能與 BUFF 的傷害成長（p.pl）
+const CLS_ATK = 18, ATK_REF = 18 // 職業基礎攻擊力、傷害基準（沒有武器時傷害倍率 1.0）
+const CLS_DR = { knight: 0.15, mage: 0.1, archer: 0.05, swordsman: 0.05 } // 職業天生的百分比減傷（騎士最耐打；法師靠奧術屏障補足低生命）
 
 // ───────────────────────── spawning ─────────────────────────
 function ringPos(dist) { const a = rnd(0, TAU); return [G.p.x + Math.cos(a) * dist, G.p.y + Math.sin(a) * dist * 0.75] }
@@ -1306,7 +1317,7 @@ function hurtPlayer(dmg, kind = '') {
     if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
-    dmg = Math.max(1, Math.round(dmg - G.st.armor))
+    const raw = dmg * (1 - (G.st.dr || 0)); dmg = Math.max(1, Math.round(Math.max(raw * 0.15, raw - G.st.armor))) // 混合防禦（見 calcStats）
     if (p.bub > 0 && G.jn.guard_a) { // 荊棘護盾：反震
         G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 100, t: 0, life: 0.3, s: 1, g: 2 }); aoe(p.x, p.y, 100 * G.st.area, 8 * G.jn.guard_a + p.pl, 220)
     }
@@ -2557,7 +2568,6 @@ function dash() {
 function gainXp(v) {
     const p = G.p, a = v * G.st.xp; p.xp += a
     while (p.xp >= xpNeed(p.lvl)) { p.xp -= xpNeed(p.lvl); p.lvl++; G.lvlQueue++ }
-    p.px += a; while (p.px >= xpOld(p.pl)) { p.px -= xpOld(p.pl); p.pl++ } // p.pl：技能與 BUFF 傷害用的「強度等級」＝同樣經驗在舊曲線的等級（升級次數變少，但傷害成長和以前一樣）
 }
 // 討伐完成（終局王倒下）後自動吸到身上的東西：可以帶回城鎮的戰利品（卷軸這類當場用的不算）
 const VAC = { coin: 1, gear: 1, stone: 1, potion: 1 }
@@ -2610,7 +2620,7 @@ const BUFFS = {
     b_haste: { name: '迅捷禱言', g: '迅', c: '#c8a8ff', r: 0, max: 5, ds: '技能冷卻 -7%' },
     b_area: { name: '巨人之握', g: '巨', c: '#8fd0ff', r: 0, max: 5, ds: '攻擊範圍 +10%' },
     b_hp: { name: '生命湧泉', g: '泉', c: '#ff7a9a', r: 0, max: 5, ds: '最大生命 +25，並回復 40% 生命' },
-    b_def: { name: '鐵皮藥劑', g: '鐵', c: '#c0c8d8', r: 0, max: 4, ds: '防禦 +2' },
+    b_def: { name: '鐵皮藥劑', g: '鐵', c: '#c0c8d8', r: 0, max: 4, ds: '防禦 +1' },
     b_speed: { name: '風行', g: '風', c: '#a8ffb0', r: 0, max: 4, ds: '移動速度 +8%' },
     b_crit: { name: '鷹眼', g: '鷹', c: '#ffd04a', r: 0, max: 5, ds: '暴擊率 +6%、暴擊傷害 +15%' },
     b_greed: { name: '貪婪之手', g: '貪', c: '#ffd766', r: 0, max: 4, ds: '金幣獲得 +25%' },
@@ -3978,8 +3988,10 @@ function charStatsHtml(cls) {
     const C = CLASSES[cls], { st: g } = gearTotal(cls), v = (k) => g[k] || 0
     const row = (n, t, gv) => `<div><span>${n}</span><b>${t}${gv ? `<em>(${gv})</em>` : ''}</b></div>`
     let h = row('最大生命', Math.round(C.hp + metaLv('hp') * 10 + v('hp')), v('hp') ? '+' + v('hp') : '')
-        + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('atk')) + '%', v('atk') ? '+' + v('atk') + '%' : '')
-        + row('防禦', v('def')) + row('移動速度', '+' + fmtSt(metaLv('speed') * 3 + v('spd')) + '%', v('spd') ? '+' + v('spd') + '%' : '')
+        + row('攻擊力', fmtSt(CLS_ATK + v('atk')), v('atk') ? '+' + v('atk') : '')
+        + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('dmg') + (cls === 'mage' && jobOn() ? jobRec(cls).lv : 0)) + '%', v('dmg') ? '+' + v('dmg') + '%' : '')
+        + row('防禦', fmtSt(v('def'))) + row('傷害減免', fmtSt(Math.min(50, (CLS_DR[cls] || 0) * 100 + v('dr'))) + '%', v('dr') ? '+' + v('dr') + '%' : '')
+        + row('移動速度', '+' + fmtSt(metaLv('speed') * 3 + v('spd')) + '%', v('spd') ? '+' + v('spd') + '%' : '')
         + row('技能冷卻', '-' + v('cdr') + '%') + row('攻擊範圍', '+' + v('area') + '%')
         + row('生命回復', v('regen') + '／秒') + row('拾取範圍', '+' + v('magnet') + '%') + row('暴擊率', v('crit') + '%')
     return h
@@ -6301,7 +6313,7 @@ function demoGame(cls) {
         jn: {}, pool: null, enh: false, stones: 0, ovT: 0, ovC: 0, ovNeed: 1e9, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd, spinDur: SPIN_DUR, ovDur: 7,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 1e9,
-        p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, px: 0, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
+        p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: {}, passives: {}, cd: {}, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
         shake: 0, lvlQueue: 0, dmgDealt: 0
@@ -7523,6 +7535,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { calcStats, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

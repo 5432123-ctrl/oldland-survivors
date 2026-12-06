@@ -10,12 +10,13 @@
     // 讓出執行緒／等待：用 MessageChannel，不用 setTimeout（分頁在背景時 setTimeout 會被瀏覽器節流到每秒甚至每分鐘一次）
     const tick = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0) })
     const sleep = async (ms) => { const t = Date.now() + ms; while (Date.now() < t) await tick() }
-    // 裝備組合（騎士）：對照 src/loot.js 的裝備能力大致加總
+    // 裝備組合：tools/power-calc.mjs 用 src/loot.js 實際裝備算出的套裝能力（騎士；法師的數字相近）。atk 是固定攻擊力（v70 起）
     const GEAR = {
-        none: {},                                        // 新手：沒有裝備
-        white: { atk: 13, hp: 59, def: 2 },              // 一身白裝
-        mid: { atk: 30, hp: 105, def: 5, regen: 0.15 },  // 綠／藍裝為主
-        high: { atk: 62, hp: 210, def: 10, regen: 0.4, spd: 6 } // 紫／橙裝＋強化
+        none: {},                                                                                         // 新手：沒有裝備
+        white: { atk: 5, hp: 40, def: 2.5, spd: 2, regen: 0.05 },                                         // 一身白裝 +0
+        blue5: { atk: 30, crit: 8, hp: 122, def: 12, regen: 0.18, spd: 9, dmg: 10, critd: 15, magnet: 20 }, // 藍裝 +5
+        purple7: { atk: 54, boss: 20, hp: 171, def: 15.6, regen: 0.25, spd: 11, dash: 10, fury: 27, crit: 3, dmg: 14, cdr: 4, magnet: 20 }, // 紫裝 +7
+        red10: { atk: 104, area: 10, hp: 241, def: 20.4, regen: 0.3, spd: 11, dash: 10, crit: 3, dmg: 14, fury: 12, cdr: 4, boss: 8, magnet: 20 } // 紅裝 +10
     }
     // 操作水準：see 注意多遠內的敵人、plan 幾秒重新判斷一次方向、noise 方向誤差（弧度）、dash 會不會翻滾、shot 會不會閃投射物
     const SKILL = {
@@ -65,7 +66,7 @@
     }
     // 固定亂數種子：同一個 seed 的兩場（有磁石／沒磁石）在第一次選卡不同之前完全相同，之後才各自分歧
     const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15 } = {}) {
+    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0 } = {}) {
         const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
         save.cls = cls
         // 解鎖難度（只在本機測試帳號）
@@ -76,7 +77,9 @@
         if (g.state !== 'play') throw new Error('副本沒有開始')
         const G = g.G, p = G.p
         if (G.dfi !== df || G.dg.id !== D.id) { G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); throw new Error('副本或難度沒有解鎖') }
-        G.gear = { ...GR }; p.maxHp = p.hp = Math.round(G.C.hp + (GR.hp || 0)); g.setState('play')
+        // job：模擬 JOB 等級（0 = 照帳號實際的技能樹）。15 ≈ 各技能精通 3、生命 +12%；30 ≈ 精通 5、生命 +20%、主武器精通 3
+        if (job) { const m = job >= 30 ? 5 : 3, J0 = {}; for (const k in g.WEAPONS || {}) J0[k + '_m'] = m; const pre = { knight: 'kp', mage: 'mp', archer: 'ap', swordsman: 'sp' }[cls]; J0[pre + '_vit'] = job >= 30 ? 5 : 3; if (job >= 30) J0[{ knight: 'kp_sword', mage: 'mp_orb', archer: 'ap_bow', swordsman: 'sp_blade' }[cls]] = 3; G.jn = J0; G.jobLv0 = job }
+        G.gear = { ...GR }; p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0)))); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); g.setState('play')
         // 本機模擬後台（tools/pg-mock.mjs）：伺服器用「實際經過的時間」驗證掉落（精英數上限、終局王 590 秒），模擬是加速跑的，
         //   所以把這一場的開始時間往前調，讓伺服器的掉落（裝備、強化石、藥水）照常擲骰。只在本機後台有效
         const SQL = (q) => fetch(window.OL_CONFIG.supabaseUrl + '/__sql', { method: 'POST', body: JSON.stringify({ q }) })
@@ -86,7 +89,7 @@
         const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9; performance.now = () => (fake += 1000) // 跳過選卡的防誤觸延遲
         const st = { t: 0, a: 0, side: 1, near: 1e9 }, joy = g.joy
-        let taken = 0, hits = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
+        let taken = 0, hits = 0, maxHit = 0, maxHitT = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
                 if (g.state === 'levelup') { g.choose(pickCard(mag)); if (g.state === 'levelup') g.setState('play') }
@@ -97,7 +100,7 @@
                 if (S.dash && st.near < 46 && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
                 const used0 = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
                 const f0 = now0.call(performance); g.update(dt); if (now0.call(performance) - f0 > 16) slow++ // 一幀模擬超過 16ms（桌機上；手機約慢 3～5 倍）
-                if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++; if (st.pick) pickDmg += lastHp - p.hp } else if (p.hp > lastHp) healed += p.hp - lastHp
+                if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++; if (lastHp - p.hp > maxHit) { maxHit = lastHp - p.hp; maxHitT = G.t } if (st.pick) pickDmg += lastHp - p.hp } else if (p.hp > lastHp) healed += p.hp - lastHp
                 lastHp = p.hp; minHp = Math.min(minHp, p.hp / p.maxHp); if (p.hp < p.maxHp * 0.3) lowT += dt
                 if (++steps % 30 === 0) await sleep(pace) // 每一遊戲秒讓出 pace 毫秒：伺服器擲骰（run_drop）的結果才來得及在戰鬥中落地（掉落的藥水要撿得到）
                 void used0
@@ -107,7 +110,7 @@
         const F = G.df, u = G.pot ? { ...G.pot.used } : {}, P = window.OL_LOOT.CFG.pot
         const potGold = Object.keys(u).reduce((s, k) => s + u[k] * P.buy[k], 0), potHp = Object.keys(u).reduce((s, k) => s + u[k] * P.heal[k], 0)
         const gold = Math.floor(G.gold), clear = G.won ? F.clear : 0
-        const row = { dg: D.id, df: F.name, gear, skill, min: +(G.t / 60).toFixed(1), won: !!G.won, dead: !!p.dead, lvl: p.lvl, kills: G.kills, maxHp: Math.round(p.maxHp), dmg: Math.round(taken), hits, dmgMin: +(taken / (G.t / 60)).toFixed(1),
+        const row = { maxHit: Math.round(maxHit), maxHitT: Math.round(maxHitT), dg: D.id, df: F.name, gear, job, skill, might: +(G.st.might || 0).toFixed(2), pl: p.pl, min: +(G.t / 60).toFixed(1), won: !!G.won, dead: !!p.dead, lvl: p.lvl, kills: G.kills, maxHp: Math.round(p.maxHp), dmg: Math.round(taken), hits, dmgMin: +(taken / (G.t / 60)).toFixed(1),
             r: u.pot_r | 0, o: u.pot_o | 0, w: u.pot_w | 0, potHp, potGold, gold, clear, net: gold + clear - potGold, pct: gold + clear ? +(potGold / (gold + clear) * 100).toFixed(0) : 0, minHp: +minHp.toFixed(2), lowSec: Math.round(lowT) }
         const T = G.stat || {}, pd = T.pd || {}, pp = T.pp || {}
         Object.assign(row, { end: g.state + (G.over ? '/over' : '') + (G.endless ? '/endless' : '') + (G.run && G.run.lordDone ? '/lord' : ''), cls, mag: mag || '-', seed, magLv: (G.passives && G.passives.magnet) | 0, magR: Math.round(G.st.magnet || 0),
@@ -130,7 +133,7 @@
     }
     async function simMatrix(list) {
         list = list || []
-        if (!list.length) for (const dg of [0, 1]) for (const df of [0, 1, 2]) for (const [gear, skill] of [['white', 'poor'], ['white', 'avg'], ['mid', 'avg'], ['mid', 'good'], ['high', 'avg'], ['high', 'good']]) list.push({ dg, df, gear, skill })
+        if (!list.length) for (const dg of [0, 1]) for (const df of [0, 1, 2]) for (const [gear, skill] of [['white', 'poor'], ['white', 'avg'], ['blue5', 'avg'], ['purple7', 'avg'], ['red10', 'avg']]) list.push({ dg, df, gear, skill })
         const out = (window.__sim = window.__sim || [])
         for (const c of list) { try { oldAI(c.old); const r = await simRun(c); r.old = !!c.old; r.pots = c.pots !== false; out.push(r) } catch (e) { out.push({ ...c, err: String(e) }) } window.__simN = out.length; try { localStorage.setItem('__simRows', JSON.stringify(out)) } catch (_) { } } // 每場存一份：分頁當掉也不會整批遺失
         oldAI(false); window.__simDone = true
