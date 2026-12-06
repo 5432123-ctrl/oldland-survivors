@@ -120,7 +120,9 @@ begin
     select * into s from public.saves where user_id = uid;
     return jsonb_build_object('role', p.role, 'banned', p.banned, 'name', p.name, 'rev', coalesce(s.rev, 0), 'data', s.data, 'updated_at', s.updated_at, 'epoch', public._epoch(false),
         -- strict：這個帳號是否在嚴格模式（掉落、金幣、JOB 由伺服器結算；用戶端據此不提供「轉移訪客進度」）
-        'strict', coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false));
+        'strict', coalesce((select case gc.v #>> '{}' when 'all' then true when 'tester' then p.role in ('tester', 'gm') else false end from public.game_config gc where gc.k = 'loot_strict'), false),
+        -- firsts：伺服器記錄的通關（'副本@難度'），用戶端據此判斷能不能出征下一個難度（設定 lock = true 時）
+        'firsts', coalesce((select jsonb_agg(f.dungeon || '@' || f.diff order by f.dungeon, f.diff) from public.run_firsts f where f.user_id = uid), '[]'::jsonb));
 end $$;
 
 -- 寫入存檔。p_rev 是用戶端手上的版本：和伺服器一致才寫入（rev + 1），不一致回傳 conflict 與伺服器上的版本。
@@ -623,9 +625,30 @@ create table if not exists public.run_firsts (
 alter table public.run_firsts enable row level security;
 revoke all on public.run_firsts from anon, authenticated;
 
+-- 把存檔裡已有的通關紀錄補進 run_firsts（v1.0.3 起，掉落設定 lock = true 時出征困難／地獄與下一章要看 run_firsts）。
+-- 只補「存檔裡 clear > 0、run_firsts 還沒有」的，不動存檔、不發首次通關獎勵（用戶端看到已通關就不會再要首次獎勵）。可重複執行；回傳補了幾筆。
+-- 執行時機：更新檔（測試期間）與正式公開時各一次——讓既有角色原本的解鎖進度完整保留。
+create or replace function public._firsts_backfill() returns integer
+language sql security definer set search_path = '' as $$
+    with x as (
+        insert into public.run_firsts (user_id, dungeon, diff)
+        select s.user_id, split_part(e.key, '@', 1), coalesce(nullif(split_part(e.key, '@', 2), ''), '0')::smallint
+        from public.saves s, jsonb_each(case when jsonb_typeof(s.data -> 'dg') = 'object' then s.data -> 'dg' else '{}'::jsonb end) e
+        where jsonb_typeof(e.value) = 'object' and coalesce(e.value ->> 'clear', '') ~ '^[0-9]*[1-9][0-9]*(\.[0-9]+)?$'
+          and e.key ~ '^[a-z_]+(@[0-9])?$'
+        on conflict do nothing returning 1)
+    select count(*)::integer from x
+$$;
+revoke execute on function public._firsts_backfill() from public, anon, authenticated;
+
+-- 掉落、轉盤、結算、倉庫與商店的設定。v1.0.3：測試玩家／GM 用 'loot_beta'（測試中的設定，由 gen-loot-sql.mjs --beta 寫入），
+-- 一般玩家與後台作業（沒有登入者，例如 _qlock）用 'loot'。沒有 loot_beta 時所有人都用 loot。
 create or replace function public._cfg() returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select v from public.game_config where k = 'loot'
+    select coalesce(
+        (select b.v from public.game_config b where b.k = 'loot_beta'
+            and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm'))),
+        (select g.v from public.game_config g where g.k = 'loot'))
 $$;
 
 -- 陣列第 i 個數值（超過長度取最後一個）
@@ -712,6 +735,8 @@ begin
     if q < 0 then return null; end if;
     select jsonb_agg(t.x order by t.i) into cand from jsonb_array_elements(p_pool) with ordinality t(x, i)
         where coalesce((its -> (t.x ->> 0) ->> 'q')::integer, 0) = q and (q > 0 or public._wear_ok(t.x ->> 0, p_cls, p_cfg));
+    -- nofb（v1.0.3 起）：有色裝備只從這個來源的掉落池抽，池裡沒有就不掉（王專屬裝備不會從精英身上掉出來）；白裝仍從整個副本的白裝抽
+    if cand is null and q > 0 and coalesce((p_cfg ->> 'nofb')::boolean, false) then return null; end if;
     if cand is null then
         select jsonb_agg(jsonb_build_array(t.x, 1) order by t.i) into cand from jsonb_array_elements_text(coalesce(p_all, '[]'::jsonb)) with ordinality t(x, i)
             where coalesce((its -> t.x ->> 'q')::integer, 0) = q and (q > 0 or public._wear_ok(t.x, p_cls, p_cfg));
@@ -744,7 +769,8 @@ begin
     for g in select t.x from jsonb_array_elements(bd -> 'g') with ordinality t(x, i) order by t.i loop
         q := (g ->> 0)::integer;
         continue when q > qm;
-        select jsonb_agg(to_jsonb(t.x) order by random()) into cand from jsonb_array_elements_text(p_dg -> 'all') t(x)
+        -- 有色裝備格只放王／終局王掉落池裡的裝備（dg.wheel，v1.0.3 起）；沒有 wheel 的舊設定用整個副本
+        select jsonb_agg(to_jsonb(t.x) order by random()) into cand from jsonb_array_elements_text(case when q > 0 and p_dg ? 'wheel' then p_dg -> 'wheel' else p_dg -> 'all' end) t(x)
             where coalesce((its -> t.x ->> 'q')::integer, 0) = q and (q > 0 or public._wear_ok(t.x, p_cls, p_cfg));
         continue when cand is null;
         n := (g ->> 1)::integer + floor(random() * ((g ->> 2)::integer - (g ->> 1)::integer + 1))::integer;
@@ -826,6 +852,13 @@ begin
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     dg := c -> 'dg' -> p_dungeon;
     if dg is null or p_diff is null or p_diff < 0 or p_diff >= coalesce((dg ->> 'nd')::integer, 1) then return jsonb_build_object('ok', false, 'reason', 'dungeon'); end if;
+    -- 解鎖檢查（設定 lock = true 時；GM 不受限）：困難以上要有前一個難度的通關紀錄，有 need 的副本要先通關那個副本的普通難度
+    if coalesce((c ->> 'lock')::boolean, false) and p.role <> 'gm' then
+        if (p_diff > 0 and not exists (select 1 from public.run_firsts f where f.user_id = uid and f.dungeon = p_dungeon and f.diff = p_diff - 1))
+           or (dg ? 'need' and not exists (select 1 from public.run_firsts f where f.user_id = uid and f.dungeon = dg ->> 'need' and f.diff = 0)) then
+            return jsonb_build_object('ok', false, 'reason', 'locked');
+        end if;
+    end if;
     delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
     insert into public.runs (user_id, dungeon, diff, cls) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12)) returning id into rid;
     return jsonb_build_object('ok', true, 'run', rid);
@@ -869,7 +902,7 @@ begin
         if el < 60 or r.elites >= 4 + el * public._at(dg -> 'er', r.diff) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
     end if;
     -- 這個難度的掉落機率表（超過長度取最後一列）：精英用 pe，王・終局王用 pq。各擲一次，不保證掉裝備
-    pq := coalesce(case when b is null then c -> 'pe' end, c -> 'pq');
+    pq := case when b is null then coalesce(c -> 'pe', c -> 'pq') when p_src = 'king' then coalesce(c -> 'pk', c -> 'pq') else coalesce(c -> 'pl', c -> 'pq') end; -- 精英 pe、王 pk、終局王 pl（舊設定：王與終局王共用 pq）
     pq := pq -> least(r.diff, jsonb_array_length(pq) - 1);
     -- 還沒開放的品質（> qmax，例如金裝）直接截掉：機率不轉給其他品質，算沒掉
     select jsonb_agg(t.x order by t.i) into pq from jsonb_array_elements(pq) with ordinality t(x, i)

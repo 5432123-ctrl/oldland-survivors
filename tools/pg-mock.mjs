@@ -22,7 +22,9 @@ export async function boot(opts = {}) {
         grant usage on schema auth, public to anon, authenticated;
         grant execute on function auth.uid() to anon, authenticated;
     `)
-    for (const q of opts.sql || [read('../supabase/schema.sql'), read('../supabase/loot.sql')]) await db.exec(q)
+    // 預設：schema.sql＋loot.sql（一般玩家的設定）。opts.beta：再加上 loot-beta.sql（測試玩家／GM 的設定；本機後台與 test-pools 用）
+    const beta = opts.beta && fs.existsSync(new URL('../supabase/loot-beta.sql', import.meta.url)) ? [read('../supabase/loot-beta.sql')] : []
+    for (const q of opts.sql || [read('../supabase/schema.sql'), read('../supabase/loot.sql'), ...beta]) await db.exec(q)
     const procs = new Map() // 函式名稱 → 是否回傳多筆
     const refresh = async () => { procs.clear(); for (const r of (await db.query(`select proname, proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows) procs.set(r.proname, r.proretset) }
     await refresh()
@@ -53,7 +55,7 @@ export async function boot(opts = {}) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
     const port = Number(process.argv[2] || 54321), TTL = Number(process.env.MOCK_TTL || 3600)
-    const { db, rpc, user } = await boot()
+    const { db, rpc, user } = await boot({ beta: process.env.MOCK_BETA !== '0' }) // 本機後台預設載入測試設定（MOCK_BETA=0 關掉）
     const codes = new Map(), tokens = new Map(), refreshes = new Map(), emails = new Map()
     const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
     const issue = (uid) => { const a = rid(), r = rid(); tokens.set(a, { uid, exp: Date.now() + TTL * 1000 }); refreshes.set(r, uid); return { access_token: a, refresh_token: r, expires_in: TTL, expires_at: Math.floor(Date.now() / 1000) + TTL, user: { id: uid, email: emails.get(uid), user_metadata: { name: 'x' } } } }

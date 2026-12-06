@@ -1,5 +1,7 @@
 // 把 src/loot.js 的掉落設定（CFG）寫成 supabase/loot.sql，給伺服器的 run_* 函式與存檔檢查使用。
-//   node tools/gen-loot-sql.mjs
+//   node tools/gen-loot-sql.mjs            → supabase/loot.sql（game_config 'loot'：一般玩家用的正式設定）
+//   node tools/gen-loot-sql.mjs --beta     → supabase/loot-beta.sql（game_config 'loot_beta'：只有測試玩家／GM 用，見 schema.sql 的 _cfg）
+//   測試期間只產生並執行 --beta；使用者確認公開時才產生 loot.sql（同時刪掉 loot_beta），一般玩家才會換到新的設定。
 // 改了掉落表、新增裝備或調整賣價之後重跑一次，再把 supabase/loot.sql 貼到 Supabase 的 SQL Editor 執行（要先執行過 schema.sql）。
 import fs from 'node:fs'
 import '../src/loot.js'
@@ -29,15 +31,16 @@ function jobNodes() {
 }
 L.CFG.job.nodes = jobNodes()
 const gear = Object.keys(L.GEAR).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
-const sql = `-- 由 tools/gen-loot-sql.mjs 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）
--- 內容：掉落表、轉盤、結算與存檔檢查用的設定（game_config.loot），以及可以強化的裝備清單（enh_items）。
-insert into public.game_config (k, v) values ('loot', ${q(JSON.stringify(L.CFG))}::jsonb)
+const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot', OUT = BETA ? 'loot-beta.sql' : 'loot.sql'
+const sql = `-- 由 tools/gen-loot-sql.mjs${BETA ? ' --beta' : ''} 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）
+-- 內容：掉落表、轉盤、結算與存檔檢查用的設定（game_config.${KEY}${BETA ? '：只有測試玩家／GM 使用，一般玩家仍用 loot' : ''}），以及可以強化的裝備清單（enh_items）。
+insert into public.game_config (k, v) values ('${KEY}', ${q(JSON.stringify(L.CFG))}::jsonb)
     on conflict (k) do update set v = excluded.v, updated_at = now();
-insert into public.enh_items (k, kind) values
+${BETA ? '' : "delete from public.game_config where k = 'loot_beta'; -- 正式公開：測試設定併入正式設定\n"}insert into public.enh_items (k, kind) values
     ${gear.join(',\n    ')}
     on conflict (k) do update set kind = excluded.kind;
 -- 存檔裡還沒開放品質的裝備（qmax 以上，目前是金裝）換成金幣（見 schema.sql 的 _qlock）
 select public._qlock() as qlock_saves;
 `
-fs.writeFileSync(new URL('../supabase/loot.sql', import.meta.url), sql)
-console.log('supabase/loot.sql：' + Object.keys(L.GEAR).length + ' 件裝備，' + Object.keys(L.CFG.job.nodes).join('/') + ' 技能樹，' + Object.keys(L.CFG.dg).length + ' 個副本，' + sql.length + ' bytes')
+fs.writeFileSync(new URL('../supabase/' + OUT, import.meta.url), sql)
+console.log('supabase/' + OUT + '：' + Object.keys(L.GEAR).length + ' 件裝備，' + Object.keys(L.CFG.job.nodes).join('/') + ' 技能樹，' + Object.keys(L.CFG.dg).length + ' 個副本，' + sql.length + ' bytes')
