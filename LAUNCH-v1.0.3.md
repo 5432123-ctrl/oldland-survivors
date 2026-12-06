@@ -69,5 +69,5 @@
 1. `src/game.js`：`V103_PUBLIC = true`。
 2. `src/loot.js`：`town: { on: 'all' }` → `node tools/gen-loot-sql.mjs` → 在正式資料庫執行 `supabase/loot.sql`（只更新 `game_config`；收購價與背包滿自動賣出的價格同時改成新價）。
 3. `src/news.js`：把「待公開：v1.0.3」那一筆放到 `OL_NEWS` 最前面並填上日期。
-4. `index.html` 的 `?v=50` → `?v=51`。
+4. `index.html` 的 `?v=51` → `?v=52`（測試版每次更新也要加一，否則測試玩家的 Service Worker 會用舊檔）。
 5. `v1.0.3` 合併回 `main` 並推送；再跑一次 `node tools/beta.mjs <main 的工作目錄>` 讓 `beta/` 和正式版一致。
