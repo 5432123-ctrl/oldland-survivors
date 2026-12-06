@@ -45,7 +45,7 @@ button { touch-action: manipulation; }
 /* ---------- screens ---------- */
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 #menu { background: #05060a; }
-.stage { position: relative; aspect-ratio: 1671 / 941; width: min(100vw, calc(100vh * 1671 / 941)); background: url(../assets/ui/oldland-login-bg.png) center / 100% 100% no-repeat; container-type: inline-size; }
+.stage { position: relative; aspect-ratio: 1671 / 941; width: min(100vw, calc(100vh * 1671 / 941)); background: url(../assets/ui/oldland-login-bg.png) center / 100% 100% no-repeat; background-image: image-set(url(../assets/v2/img/ui/oldland-login-bg.47c33f1d.webp) type('image/webp'), url(../assets/ui/oldland-login-bg.png) type('image/png')); container-type: inline-size; }
 .subtitle { position: absolute; left: 14%; top: 20.6%; width: 31%; text-align: center; font-size: 3.2cqw; font-weight: bold; letter-spacing: .5cqw; color: #f3d48a;
   text-shadow: 0 0 1.2cqw #c2410c, 0 .2cqw .3cqw #000; background: linear-gradient(90deg, transparent, #0b0a10e0 15%, #0b0a10e0 85%, transparent); padding: .4cqw 0 .6cqw; top: 16.4%; }
 .subtitle small { display: block; font-size: 1.5cqw; letter-spacing: .6cqw; color: #e9dfc6; margin-top: .1cqw; }
@@ -882,3 +882,10 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .wmid { justify-content: safe center; }
 @media (max-width: 560px), (max-height: 560px) { .wmid.spun .wodds, .wmid.spun .wt { display: none; } .wmid.spun { gap: 3px; } .wmid .wpays .wpay small { font-size: 9.5px; } }
 @media (max-width: 560px) { .wmid .wpays .wpay { font-size: 11.5px; padding: 3px 4px; letter-spacing: 0; } }
+
+/* v1.0.2：畫質設定、效能資訊 */
+.setq .seg { display: flex; gap: 6px; margin-left: auto; }
+.setq .seg button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid #8a6a32; background: #2a2016; color: #e9dfc6; cursor: pointer; }
+.setq .seg button.on { background: #7a4a14; border-color: #ffd766; color: #ffe9a8; font-weight: bold; }
+.qhint { margin-top: -4px; text-align: left; }
+#perf { position: fixed; left: 8px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 7; pointer-events: none; font: bold 12px/1.3 system-ui, sans-serif; color: #b8ffcf; background: #0009; padding: 2px 7px; border-radius: 6px; }
