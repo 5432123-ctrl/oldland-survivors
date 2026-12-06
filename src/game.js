@@ -1113,7 +1113,7 @@ function newGame(dgi = 0, dfi = 0) {
         cls, C, spr: sprOf(cls, mySkin()), hat: myHat(), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - (gear.dash || 0) / 100), spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, stat: { el: 0, ek: 0, ch: 0, bq: [0, 0, 0], scD: 0, scP: 0, xpD: 0, xpP: 0, cD: 0, cP: 0, pd: {}, pp: {} }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
-        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
+        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, px: 0, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, passives: {}, cd: { [C.start]: 0.4 }, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
         shake: 0, lvlQueue: 0, dmgDealt: 0
@@ -1131,7 +1131,7 @@ function newGame(dgi = 0, dfi = 0) {
 function calcStats() {
     const P = G.passives, s = G.st, g = G.gear || {} // g：出征時穿戴的裝備能力（見 gearTotal）
     const B = G.buffs || {} // 戰地寶箱的 BUFF（只在當局有效）
-    s.might = 1 + (P.might || 0) * 0.1 + metaLv('might') * 0.05 + (G.cls === 'mage' ? (G.p.lvl - 1) * 0.015 : 0) + (g.atk || 0) / 100 + (B.b_might || 0) * 0.12
+    s.might = 1 + (P.might || 0) * 0.1 + metaLv('might') * 0.05 + (G.cls === 'mage' ? (G.p.pl - 1) * 0.015 : 0) + (g.atk || 0) / 100 + (B.b_might || 0) * 0.12
     s.cd = Math.pow(0.93, (P.haste || 0) + (B.b_haste || 0)) * (1 - (g.cdr || 0) / 100)
     s.area = 1 + (P.area || 0) * 0.1 + (g.area || 0) / 100 + (B.b_area || 0) * 0.1
     s.speed = 150 * (1 + (P.boots || 0) * 0.08 + metaLv('speed') * 0.03 + (g.spd || 0) / 100 + (B.b_speed || 0) * 0.08)
@@ -1146,7 +1146,10 @@ function calcStats() {
     s.burn = 1 + (g.burn || 0) / 100; s.chill = 1 + (g.chill || 0) / 100 // 對燃燒中／凍結・緩速的敵人
     s.thorn = g.thorn || 0; s.lifek = (g.lifek || 0) + (B.b_leech || 0) * 0.15; s.fury = 1 + (g.fury || 0) / 100
 }
-const xpNeed = (l) => Math.floor(5 + (l - 1) * 4 + Math.pow(l - 1, 1.6))
+// 單場戰鬥的升級需求：Lv8 以前和舊版一樣快（先建立基本流派），之後逐漸變陡，每次升級更有價值。
+//   以通關時的總經驗估計（普通約 1.7 萬、困難約 3.2 萬、地獄約 3.8 萬）：普通約 Lv30、困難約 Lv36、地獄約 Lv38～40（舊版是 Lv53／69／74）
+const xpNeed = (l) => Math.floor(5 + (l - 1) * 4 + Math.pow(l - 1, 1.6) + 9.5 * Math.pow(Math.max(0, l - 8), 1.65))
+const xpOld = (l) => Math.floor(5 + (l - 1) * 4 + Math.pow(l - 1, 1.6)) // 舊的升級曲線：只用來算技能與 BUFF 的傷害成長（p.pl）
 
 // ───────────────────────── spawning ─────────────────────────
 function ringPos(dist) { const a = rnd(0, TAU); return [G.p.x + Math.cos(a) * dist, G.p.y + Math.sin(a) * dist * 0.75] }
@@ -1259,7 +1262,7 @@ function killEnemy(e) {
     if (e.type === 'phyl') phylBroken(e)
     if (G.jn.kice_x && e.freeze > 0 && (G.shN | 0) < 6) { // 冰爆：凍結中的敵人死亡時碎裂（同時最多 6 個，避免連鎖爆炸拖慢畫面）
         const x = e.x, y = e.y; G.shN = (G.shN | 0) + 1
-        G.pending.push({ t: 0.08, fn: () => { G.shN--; sprFx('crystal', x, y + 6, 0.7, { s: 1.9, f1: 30 }); G.fx.push({ type: 'ring', x, y: y - 8, R: 78 * G.st.area, t: 0, life: 0.3, s: 1, g: 2 }); aoe(x, y, 78 * G.st.area, 14 + G.p.lvl * 1.5, 120); tone(1700, 0.12, 'triangle', 0.04, -1000) } })
+        G.pending.push({ t: 0.08, fn: () => { G.shN--; sprFx('crystal', x, y + 6, 0.7, { s: 1.9, f1: 30 }); G.fx.push({ type: 'ring', x, y: y - 8, R: 78 * G.st.area, t: 0, life: 0.3, s: 1, g: 2 }); aoe(x, y, 78 * G.st.area, 14 + G.p.pl * 1.5, 120); tone(1700, 0.12, 'triangle', 0.04, -1000) } })
     }
     const v = Math.round(e.xp)
     G.gems.push({ x: e.x, y: e.y, v, pull: false, s: 0 }); const S = G.stat; if (S) S.xpD += v // S：本場統計（菁英、寶箱、卷軸、拾取效率），結算畫面與測試工具用
@@ -1295,7 +1298,7 @@ function hurtPlayer(dmg, kind = '') {
     if (p.shield) { // 魔力護盾：擋下這一擊並震開周圍敵人
         p.shield = false; p.shCd = 12 - 0.8 * J('mp_shield'); p.inv = 0.9; G.shake = Math.max(G.shake, 4)
         sprFx('shock', p.x, p.y - 28, 0.5, { s: 1.1, f1: 12 }); addNum(p.x, p.y - 60, '護盾', '#8fd0ff', true)
-        aoe(p.x, p.y, 110, 8 + G.p.lvl, 320); tone(1500, 0.25, 'triangle', 0.09, -1100); tone(300, 0.2, 'sine', 0.08, 300)
+        aoe(p.x, p.y, 110, 8 + G.p.pl, 320); tone(1500, 0.25, 'triangle', 0.09, -1100); tone(300, 0.2, 'sine', 0.08, 300)
         return
     }
     if (G.demo) return // 選角畫面的示範：不會受傷
@@ -1305,11 +1308,11 @@ function hurtPlayer(dmg, kind = '') {
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
     dmg = Math.max(1, Math.round(dmg - G.st.armor))
     if (p.bub > 0 && G.jn.guard_a) { // 荊棘護盾：反震
-        G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 100, t: 0, life: 0.3, s: 1, g: 2 }); aoe(p.x, p.y, 100 * G.st.area, 8 * G.jn.guard_a + p.lvl, 220)
+        G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 100, t: 0, life: 0.3, s: 1, g: 2 }); aoe(p.x, p.y, 100 * G.st.area, 8 * G.jn.guard_a + p.pl, 220)
     }
     if (dmg >= p.hp && G.jn.guard_x && G.weapons.guard && !G.undying) { // 不屈：每場一次，擋下致命傷
         G.undying = 1; p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.3)); p.bub = Math.max(p.bub, 5); p.inv = 1.5; G.shake = Math.max(G.shake, 10)
-        banner('不屈'); addNum(p.x, p.y - 60, '不屈', '#ffd04a', true); sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 150 * G.st.area, 20 + p.lvl * 2, 340)
+        banner('不屈'); addNum(p.x, p.y - 60, '不屈', '#ffd04a', true); sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 150 * G.st.area, 20 + p.pl * 2, 340)
         tone(300, 0.4, 'sine', 0.1, 600); tone(880, 0.5, 'triangle', 0.08, 440, 0.1)
         return
     }
@@ -1342,7 +1345,7 @@ function overload() {
     G.ovN++; G.ovNeed = Math.round(OV_X * Math.min(200, 40 + G.ovN * 25) * (J('mp_surge') ? 0.75 : 1)); G.ovT = G.ovDur; G.ovBolt = 0.3
     banner('魔力過載'); G.shake = Math.max(G.shake, 8)
     sprFx('holy', p.x, p.y, 1.3, { s: 1.25, fol: 1 })
-    aoe(p.x, p.y, 190 * G.st.area, 40 + p.lvl * 3, 300)
+    aoe(p.x, p.y, 190 * G.st.area, 40 + p.pl * 3, 300)
     tone(220, 0.5, 'sawtooth', 0.08, 660); tone(880, 0.6, 'sine', 0.09, 880, 0.1)
 }
 function updateMage(dt) {
@@ -1355,7 +1358,7 @@ function updateMage(dt) {
             const pool = inView()
             if (pool.length) {
                 const t = pick(pool), x = t.x, y = t.y
-                sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 56 * G.st.area, (16 + p.lvl * 1.5) * (J('mp_surge') ? 1.5 : 1), 60)
+                sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 56 * G.st.area, (16 + p.pl * 1.5) * (J('mp_surge') ? 1.5 : 1), 60)
                 tone(900, 0.07, 'square', 0.03, -700)
             }
         }
@@ -1532,13 +1535,13 @@ function updateKnight(dt) {
         if (G.jn.guard_b && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 0.5 * G.jn.guard_b * dt) // 癒合護盾
         if (p.bub <= 0 && G.weapons.guard >= 6) { // 聖盾反震
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 170 * st.area, t: 0, life: 0.4, s: 1, g: 2 }); sprFx('shock', p.x, p.y - 28, 0.45, { s: 1.3, f1: 12 })
-            aoe(p.x, p.y, 170 * st.area, 30 + p.lvl * 2, 340)
+            aoe(p.x, p.y, 170 * st.area, 30 + p.pl * 2, 340)
             const h = Math.round(p.maxHp * 0.08); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true)
             G.shake = Math.max(G.shake, 5); tone(300, 0.25, 'sine', 0.09, 500)
         }
     }
     if (G.ovT > 0) {
-        const R = G.spinR, PR = G.spinPR, dmg = 7 + p.lvl * 0.7 + (G.weapons.sword || 1) * 1.5
+        const R = G.spinR, PR = G.spinPR, dmg = 7 + p.pl * 0.7 + (G.weapons.sword || 1) * 1.5
         G.ovT -= dt; G.ovBolt -= dt; G.spinA += dt * 13
         // 吸怪：範圍內的怪物被拉向角色（精英較慢、王不受影響）
         for (const e of G.enemies) {
@@ -1653,7 +1656,7 @@ function knightWeapons() {
             cd.gold = 20 * (lv >= 5 ? 0.8 : 1) * st.cd; p.gold = (lv >= 3 ? 10 : 8) + 0.6 * J('gold_m')
             anim('gold', p.fa); addNum(p.x, p.y - 72, '金身', '#ffd04a', true)
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 6, R: 120, t: 0, life: 0.45, s: 1, g: 1, fol: 1 })
-            if (lv >= 6) { sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 150 * st.area, 30 + p.lvl * 2, 320); G.shake = Math.max(G.shake, 6) }
+            if (lv >= 6) { sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 150 * st.area, 30 + p.pl * 2, 320); G.shake = Math.max(G.shake, 6) }
             tone(440, 0.3, 'triangle', 0.08, 440); tone(880, 0.4, 'sine', 0.07, 440, 0.12)
         }
     }
@@ -1739,7 +1742,7 @@ function updateArcher(dt) {
     const p = G.p
     if (G.quickT > 0) G.quickT -= dt
     if (G.ovT > 0) {
-        const dead = J('ap_dead'), dmg = (8 + p.lvl * 0.7 + (G.weapons.bow || 1) * 1.4) * (dead ? 1.4 : 1)
+        const dead = J('ap_dead'), dmg = (8 + p.pl * 0.7 + (G.weapons.bow || 1) * 1.4) * (dead ? 1.4 : 1)
         G.ovT -= dt; G.ovBolt -= dt
         while (G.ovBolt <= 0) {
             G.ovBolt += 0.085
@@ -1948,7 +1951,7 @@ function updateSwordsman(dt) {
         }
     }
     if (G.ovT > 0) {
-        const fin = J('sp_final'), dmg = 6 + p.lvl * 0.6 + (G.weapons.blade || 1) * 1.2
+        const fin = J('sp_final'), dmg = 6 + p.pl * 0.6 + (G.weapons.blade || 1) * 1.2
         G.ovT -= dt; G.ovBolt -= dt
         while (G.ovBolt <= 0 && G.ovT > 0) {
             G.ovBolt += 0.07
@@ -1971,7 +1974,7 @@ function updateSwordsman(dt) {
 // 見切：擋下這一擊並反擊（由 hurtPlayer 呼叫）
 function parryCounter() {
     const p = G.p, lv = G.weapons.parry || 1, st = G.st
-    const R = (lv >= 4 ? 150 : 115) * st.area, dmg = ((30 + (lv >= 2 ? 15 : 0) + (lv >= 5 ? 20 : 0)) + p.lvl * 1.5) * (1 + 0.2 * J('parry_a')) * (1 + ((G.gear && G.gear.sk_parry) || 0) / 100)
+    const R = (lv >= 4 ? 150 : 115) * st.area, dmg = ((30 + (lv >= 2 ? 15 : 0) + (lv >= 5 ? 20 : 0)) + p.pl * 1.5) * (1 + 0.2 * J('parry_a')) * (1 + ((G.gear && G.gear.sk_parry) || 0) / 100)
     G.parryN--; p.inv = Math.max(p.inv, 0.8); if (G.parryN <= 0) G.cd.parry = G.parryCd
     G.fx.push({ type: 'iai', x: p.x, y: p.y - 20, R, a: rnd(-0.4, 0.4), t: 0, life: 0.3 }); G.fx.push({ type: 'ring', x: p.x, y: p.y - 8, R, t: 0, life: 0.3, s: 1, g: 0 })
     aoe(p.x, p.y, R, dmg, 260, lv >= 4 ? (e) => { if (!e.d.boss) e.freeze = Math.max(e.freeze, 1) } : null)
@@ -2537,7 +2540,7 @@ function dash() {
     gearDash(p)
     if (G.cls === 'archer') G.quickT = 2 // 翻滾後長弓射速提高
     if (G.cls === 'swordsman') { // 瞬步：斬擊突進路徑上的敵人
-        const a = p.fa, x = p.x, y = p.y, dmg = (12 + p.lvl * 2) * (1 + 0.25 * J('sp_step'))
+        const a = p.fa, x = p.x, y = p.y, dmg = (12 + p.pl * 2) * (1 + 0.25 * J('sp_step'))
         G.fx.push({ type: 'dline', x, y, a, len: 150, wid: 30, g: p.dir, s: 1, t: 0, life: 0.3 })
         G.pending.push({ t: 0.08, fn: () => { for (const e of lineHits(x, y - 22, a, 170, 34)) hitEnemy(e, dmg, Math.cos(a), Math.sin(a), 120) } })
         sfx('sword-fight', 0.5, 0, 1.4); return
@@ -2545,15 +2548,16 @@ function dash() {
     if (G.cls === 'mage') { // 閃現：瞬間傳送，落點爆裂
         sprFx('portal', p.x, p.y - 34, 0.5, { s: 0.75, loop: 14, fade: 1 })
         p.x += p.dvx * 175; p.y += p.dvy * 175
-        G.pending.push({ t: 0.13, fn: () => { aoe(p.x, p.y, 78 * G.st.area, (14 + p.lvl * 2) * (1 + 0.25 * J('mp_blink')), 240) } })
+        G.pending.push({ t: 0.13, fn: () => { aoe(p.x, p.y, 78 * G.st.area, (14 + p.pl * 2) * (1 + 0.25 * J('mp_blink')), 240) } })
         tone(1400, 0.18, 'sine', 0.07, -900); tone(500, 0.2, 'triangle', 0.05, 700, 0.05)
         return
     }
     sfx('roll', 0.6, 0)
 }
 function gainXp(v) {
-    const p = G.p; p.xp += v * G.st.xp
+    const p = G.p, a = v * G.st.xp; p.xp += a
     while (p.xp >= xpNeed(p.lvl)) { p.xp -= xpNeed(p.lvl); p.lvl++; G.lvlQueue++ }
+    p.px += a; while (p.px >= xpOld(p.pl)) { p.px -= xpOld(p.pl); p.pl++ } // p.pl：技能與 BUFF 傷害用的「強度等級」＝同樣經驗在舊曲線的等級（升級次數變少，但傷害成長和以前一樣）
 }
 // 討伐完成（終局王倒下）後自動吸到身上的東西：可以帶回城鎮的戰利品（卷軸這類當場用的不算）
 const VAC = { coin: 1, gear: 1, stone: 1, potion: 1 }
@@ -2665,7 +2669,7 @@ function chestPick(i) {
 
 // 每一幀：BUFF 與裝備特殊能力的計時效果，以及當下的傷害倍率 G.dmgX
 function buffTick(dt) {
-    const p = G.p, B = G.buffs, X = G.bx, lvl = p.lvl, area = G.st.area, hpR = p.hp / p.maxHp
+    const p = G.p, B = G.buffs, X = G.bx, lvl = p.pl, area = G.st.area, hpR = p.hp / p.maxHp
     let x = 1
     if (G.gfx.rage && hpR < 0.5) x *= 1.2
     if (G.kingT > 0) { G.kingT -= dt; x *= 1.3 }
@@ -2702,7 +2706,7 @@ function gearProc(e) {
     if (G.gfx.curse && Math.random() < 0.1) e.corr = Math.max(e.corr || 0, 4)
     if (G.gfx.bolt && G.t - G.bx.gbolt > 0.4 && Math.random() < 0.08) {
         G.bx.gbolt = G.t; const x = e.x, y = e.y
-        G.pending.push({ t: 0, fn: () => { G.inProc = 1; sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 60 * G.st.area, 18 + G.p.lvl * 2, 60); G.inProc = 0; tone(900, 0.07, 'square', 0.03, -700) } })
+        G.pending.push({ t: 0, fn: () => { G.inProc = 1; sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 60 * G.st.area, 18 + G.p.pl * 2, 60); G.inProc = 0; tone(900, 0.07, 'square', 0.03, -700) } })
     }
 }
 // 擊殺時：吸血、噬魂、霸王之怒、屍爆
@@ -2714,7 +2718,7 @@ function gearKill(e) {
     const ch = BF('b_bomb') * 0.08 + (G.gfx.corpse ? 0.12 : 0)
     if (ch && (G.bombN | 0) < 5 && Math.random() < ch) {
         const x = e.x, y = e.y; G.bombN = (G.bombN | 0) + 1
-        G.pending.push({ t: 0.1, fn: () => { G.bombN--; sprFx('explosion', x, y - 8, 0.45, { s: 2.2 }); aoe(x, y, 72 * G.st.area, 16 + G.p.lvl * 2.5, 150); tone(160, 0.14, 'triangle', 0.05, -80) } })
+        G.pending.push({ t: 0.1, fn: () => { G.bombN--; sprFx('explosion', x, y - 8, 0.45, { s: 2.2 }); aoe(x, y, 72 * G.st.area, 16 + G.p.pl * 2.5, 150); tone(160, 0.14, 'triangle', 0.05, -80) } })
     }
 }
 // 擋下這一擊的護盾類效果（回傳 true = 這次不受傷）
@@ -2727,7 +2731,7 @@ function gearBlock(p) {
 }
 // 受傷時：荊棘反震、墓穴寒氣
 function gearHurt(p, kind) {
-    const th = G.st.thorn * 4 + BF('b_thorn') * (16 + p.lvl * 2)
+    const th = G.st.thorn * 4 + BF('b_thorn') * (16 + p.pl * 2)
     if (th && kind === 'touch' && G.t - G.bx.thorn > 0.3) { G.bx.thorn = G.t; G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 92, t: 0, life: 0.25, s: 1, g: 2 }); aoe(p.x, p.y, 92 * G.st.area, th, 240) }
     if (G.gfx.nova && G.t - G.bx.nova > 8) {
         G.bx.nova = G.t; const R = 150 * G.st.area
@@ -2740,7 +2744,7 @@ function gearHurt(p, kind) {
 function gearCheat(p) {
     const burst = (txt) => {
         p.inv = 2; G.shake = Math.max(G.shake, 10); banner(txt); addNum(p.x, p.y - 60, txt, '#ffd04a', true)
-        sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 170 * G.st.area, 24 + p.lvl * 2, 380)
+        sprFx('holy', p.x, p.y, 1.0, { s: 0.9, fol: 1 }); aoe(p.x, p.y, 170 * G.st.area, 24 + p.pl * 2, 380)
         tone(300, 0.4, 'sine', 0.1, 600); tone(880, 0.5, 'triangle', 0.08, 440, 0.1)
     }
     if (G.gfx.undying && !G.gUndy) { G.gUndy = 1; p.hp = Math.max(1, Math.round(p.maxHp * 0.35)); burst('君王不死'); return true }
@@ -2754,7 +2758,7 @@ function gearDash(p) {
         for (const e of G.enemies) if (e.hp > 0 && !e.d.boss && Math.hypot(e.x - p.x, e.y - p.y) < R + e.r) e.freeze = Math.max(e.freeze, 0.8 + 0.4 * n)
         tone(1700, 0.12, 'triangle', 0.04, -1000)
     }
-    if (G.gfx.stomp) G.pending.push({ t: G.cls === 'mage' ? 0.14 : 0.3, fn: () => { if (p.dead) return; G.fx.push({ type: 'quake', x: p.x, y: p.y, R: 105 * G.st.area, t: 0, life: 0.4 }); aoe(p.x, p.y, 105 * G.st.area, 18 + p.lvl * 2.2, 340); G.shake = Math.max(G.shake, 5); sfx('monster-landing', 0.4, 0.1) } })
+    if (G.gfx.stomp) G.pending.push({ t: G.cls === 'mage' ? 0.14 : 0.3, fn: () => { if (p.dead) return; G.fx.push({ type: 'quake', x: p.x, y: p.y, R: 105 * G.st.area, t: 0, life: 0.4 }); aoe(p.x, p.y, 105 * G.st.area, 18 + p.pl * 2.2, 340); G.shake = Math.max(G.shake, 5); sfx('monster-landing', 0.4, 0.1) } })
 }
 
 // ── 掉落
@@ -4142,8 +4146,9 @@ function classGear(cls) {
 // 初心者補給箱：每個存檔領一次（既有玩家進城時也會收到）
 function giftCheck() {
     if (save.gift.novice || !giveItem('nb_box')) return
+    const pg = (POT && POT.gift) | 0; if (pg) giveItem('pot_r', pg) // 初心者禮包附送紅色治癒藥水（伺服器只在第一次領的那次存檔放行）
     save.gift.novice = 1; save.bagNew = true; persist()
-    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取金幣袋。'), 0)
+    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】' + (pg ? `和 ${pg} 瓶【紅色治癒藥水】` : '') + '！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取金幣袋。'), 0)
 }
 {
     const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot')
@@ -5546,7 +5551,7 @@ const numCtx = document.createElement('canvas').getContext('2d')
 let arrowGrad = null // 箭矢尾巴的漸層（在箭矢自己的座標系裡，每種箭只建一次）
 const drawList = []
 const TG_COL = ['255,60,30', '90,190,255', '120,230,110']
-const ITEM_SZ = { coin: 24, scroll: 34, chest: 52, stone: 30, gear: 34, bchest: 72 }
+const ITEM_SZ = { coin: 24, scroll: 40, chest: 52, stone: 30, gear: 34, bchest: 72 }
 function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.fillStyle = G ? G.df.bg : '#2c5a12'; ctx.fillRect(0, 0, cv.width, cv.height)
@@ -6296,7 +6301,7 @@ function demoGame(cls) {
         jn: {}, pool: null, enh: false, stones: 0, ovT: 0, ovC: 0, ovNeed: 1e9, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd, spinDur: SPIN_DUR, ovDur: 7,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 1e9,
-        p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
+        p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, px: 0, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: {}, passives: {}, cd: {}, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
         shake: 0, lvlQueue: 0, dmgDealt: 0

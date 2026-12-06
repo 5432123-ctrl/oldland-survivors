@@ -1383,6 +1383,8 @@ end $$;
 --   1. 受管制的道具（裝備、強化石等：不是有標價的消耗品）數量不能比雲端多——多出來的拿掉。
 --   2. 金幣＋有價道具（金幣袋、更名卷軸、補給箱，以及已移除的舊藥水）＋裝備賣價的總值不能增加——多出來的從金幣扣；
 --      允許的增加只有：第一次領初心者補給箱、王國強化退費。扣到金幣不夠就整份退回雲端的版本。
+--   3. 初心者禮包（gift.novice）：第一次領的那次存檔，另外允許多 pot.gift 瓶紅色治癒藥水（設定有藥水時）；
+--      領過之後這個標記不能被用戶端清掉（清掉再領就能重複拿）。
 create or replace function public._save_guard(p_new jsonb, p_old jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -1404,13 +1406,23 @@ declare
     allow  numeric := 0;
     gold   numeric;
     ex     numeric;
+    nov0   boolean := coalesce(p_old -> 'gift' ->> 'novice', '') not in ('', '0', 'false', 'null'); -- 雲端：已經領過初心者禮包
+    nov1   boolean;
 begin
     if c is null or jsonb_typeof(d) <> 'object' then return jsonb_build_object('d', d, 'fixed', false); end if;
     its := c -> 'items'; val := c -> 'val';
+    if nov0 and coalesce(d -> 'gift' ->> 'novice', '') in ('', '0', 'false', 'null') then -- 領過的標記不能清掉
+        d := d || jsonb_build_object('gift', case when jsonb_typeof(d -> 'gift') = 'object' then d -> 'gift' else '{}'::jsonb end || jsonb_build_object('novice', p_old -> 'gift' -> 'novice'));
+        fixed := true;
+    end if;
+    nov1 := not nov0 and coalesce(d -> 'gift' ->> 'novice', '') not in ('', '0', 'false', 'null'); -- 這次存檔才領
     for v in select t.x from public._inv(p_old) t(x) loop
         k := v ->> 'k';
         rem := rem || jsonb_build_object(k, coalesce((rem ->> k)::integer, 0) + greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1));
     end loop;
+    if nov1 and jsonb_typeof(c -> 'pot' -> 'gift') = 'number' then -- 初心者禮包的紅水
+        rem := rem || jsonb_build_object('pot_r', coalesce((rem ->> 'pot_r')::integer, 0) + least(greatest((c -> 'pot' ->> 'gift')::integer, 0), 999));
+    end if;
     if jsonb_typeof(d -> 'bag') = 'array' then
         for i in 0 .. jsonb_array_length(d -> 'bag') - 1 loop
             v := d -> 'bag' -> i;
@@ -1455,7 +1467,7 @@ begin
     v_old := v_old + case when jsonb_typeof(p_old -> 'gold') = 'number' then (p_old ->> 'gold')::numeric else 0 end;
     gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
     v_new := v_new + gold;
-    if coalesce(p_old -> 'gift' ->> 'novice', '') in ('', '0', 'false', 'null') and coalesce(d -> 'gift' ->> 'novice', '') not in ('', '0', 'false', 'null') then
+    if nov1 then
         allow := allow + coalesce((val ->> 'nb_box')::numeric, 0);
     end if;
     allow := allow + greatest(0, public._meta_refund(p_old -> 'meta') - public._meta_refund(d -> 'meta'));
