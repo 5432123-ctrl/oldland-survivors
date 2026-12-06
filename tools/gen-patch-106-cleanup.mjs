@@ -1,12 +1,12 @@
-// 產生 v1.0.7「舊版訪客移植系統退役」的資料庫更新檔，並在 PGlite 演練：
+// 產生 v1.0.6 最終版「舊版訪客移植系統退役」的資料庫更新檔，並在 PGlite 演練：
 // 「線上目前的版本（預設 4cd4ed7＝已套用的 v1.0.6 移植）＋更新檔（執行兩次）」和「整份新版 schema.sql」的函式、權限、資料表、索引、設定必須完全相同；
 // 既有存檔、帳號、設定、郵件、資產履歷一個位元組都不變；每筆移植申請都完整封存到 audit_log（legacy_archive）；更新後照常開遊戲、出征、結算。
-// 必須在正式服換成 v1.0.7 用戶端（不再呼叫移植函式）之後才執行。
-//   node tools/gen-patch-107.mjs [舊版 commit=4cd4ed7] [輸出檔=supabase/patch-v1.0.7.sql]
+// 必須在正式服換成 v1.0.6 最終版用戶端（不再呼叫移植函式）之後才執行。
+//   node tools/gen-patch-106-cleanup.mjs [舊版 commit=4cd4ed7] [輸出檔=supabase/patch-v1.0.6-cleanup.sql]
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import { boot } from './pg-mock.mjs'
-const root = new URL('..', import.meta.url), ref = process.argv[2] || '4cd4ed7', out = process.argv[3] || 'supabase/patch-v1.0.7.sql'
+const root = new URL('..', import.meta.url), ref = process.argv[2] || '4cd4ed7', out = process.argv[3] || 'supabase/patch-v1.0.6-cleanup.sql'
 const read = (f) => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
 const show = (f) => execSync(`git show ${ref}:${f}`, { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n')
 const has = (f) => fs.existsSync(new URL(f, root)), S = read('supabase/schema.sql'), O = show('supabase/schema.sql'), L = read('supabase/loot.sql'), LB = has('supabase/loot-beta.sql') ? read('supabase/loot-beta.sql') : ''
@@ -21,8 +21,8 @@ const DROP = { _legacy_fp: 'jsonb', _legacy_review: 'jsonb', _legacy_blank: 'jso
     legacy_submit: 'jsonb', gm_legacy_list: 'text', gm_legacy_get: 'bigint', gm_legacy_decide: 'bigint, boolean, text, text' }
 const gone = [...oldF.keys()].filter((k) => !newF.has(k)).sort(), want = Object.keys(DROP).sort()
 if (gone.join() !== want.join()) throw new Error('要移除的函式和預期不同：' + gone.join('、'))
-const patch = `-- OLDLAND Survivors 資料庫更新：v1.0.7 舊版訪客移植系統退役。由 tools/gen-patch-107.mjs 產生，請勿手動修改。
--- 必須在正式服換成 v1.0.7 用戶端之後，才在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行一次（可重複執行）。
+const patch = `-- OLDLAND Survivors 資料庫更新：v1.0.6 最終版——舊版訪客移植系統退役。由 tools/gen-patch-106-cleanup.mjs 產生，請勿手動修改。
+-- 必須在正式服換成 v1.0.6 最終版用戶端之後，才在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行一次（可重複執行）。
 --   1. 把 legacy_claims 每一筆申請（含舊存檔原文、審核摘要、核准前存檔與結果）完整封存到 audit_log（action = legacy_archive）。
 --   2. 移除移植函式：${want.join('、')}，以及 legacy_claims 資料表。
 --   3. account_bootstrap 不再回傳移植申請狀態。
@@ -74,7 +74,7 @@ r = await A.rpc(u, 'run_settle', { p_run: run, p_rev: sv.rev, p_t: 660, p_gold: 
 const live = r.status === 200 && r.body.ok === true
 const gb = (await A.rpc(g, 'account_bootstrap', {})).status === 200
 const same = !diff.length
-console.log(`patch-v1.0.7.sql ${(patch.length / 1024).toFixed(1)} KB；移除 ${want.length} 個函式與 legacy_claims；變更的函式：${changed.map((x) => x.name).join('、')}`)
+console.log(`patch-v1.0.6-cleanup.sql ${(patch.length / 1024).toFixed(1)} KB；移除 ${want.length} 個函式與 legacy_claims；變更的函式：${changed.map((x) => x.name).join('、')}`)
 console.log(`${ref}＋更新檔（執行兩次） vs 整份新版：${same ? '完全相同 ✓' : '不同 ✗'}；存檔／設定／帳號／郵件／資產履歷${kept ? '沒有變動 ✓' : '被改動 ✗'}；申請封存 ${arch.length}/${claims.length}${archived ? ' ✓' : ' ✗'}；開遊戲${boot1 && gb ? ' ✓' : ' ✗'}；出征結算${live ? ' ✓' : ' ✗ ' + JSON.stringify(r.body)}；演練前送出申請${sub ? ' ✓' : ' ✗'}`)
 if (!same) { console.log('不同的項目：', diff.join('、')); const k = diff[0], x = ma.get(k) || '', y = mb.get(k) || ''; let i = 0; while (x[i] === y[i]) i++; console.log(k, JSON.stringify(x.slice(Math.max(0, i - 60), i + 120)), JSON.stringify(y.slice(Math.max(0, i - 60), i + 120))) }
 process.exit(same && kept && archived && live && boot1 && gb && sub ? 0 : 1)

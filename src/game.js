@@ -29,7 +29,7 @@ function resize() {
 window.addEventListener('resize', resize); resize()
 
 // ───────────────────────── save ─────────────────────────
-// 登入前的暫存（只有音效、畫面設定，沒有遊戲進度）。舊版本機訪客的存檔（oldland-survivors-v1）從 v1.0.7 起不再讀取、不再支援。
+// 登入前的暫存（只有音效、畫面設定，沒有遊戲進度）。舊版本機訪客的存檔（oldland-survivors-v1）從 v1.0.6 起不再讀取、不再支援。
 const SAVE_KEY = 'oldland-survivors-local'
 // 資料世代（封測換版重置）：存檔上的 ep 和目前世代不同 = 重置前的舊資料，不讀取、不上傳、不能轉移成新角色。
 // 訪客看 src/config.js 的 epoch；帳號看伺服器（account_bootstrap 回傳的 epoch，save_put 也會拒收舊世代的存檔）。
@@ -707,7 +707,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.0.7'
+const BUILD = '1.0.6'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -6351,7 +6351,7 @@ function lgPhase() {
         if (!ACCT.ready) return ACCT.name && saveKey !== SAVE_KEY ? 'ready' : 'error' // 離線但這台有快取：先玩，連上再同步
         return ACCT.name ? 'ready' : 'create'
     }
-    return 'choose' // 訪客也是伺服器帳號（v1.0.7 起沒有本機訪客模式）
+    return 'choose' // 訪客也是伺服器帳號（v1.0.6 起沒有本機訪客模式）
 }
 // 帳號設定角色名稱（伺服器檢查規則與唯一性）
 async function claimName(name) {

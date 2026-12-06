@@ -1,5 +1,5 @@
--- OLDLAND Survivors 資料庫更新：v1.0.7 舊版訪客移植系統退役。由 tools/gen-patch-107.mjs 產生，請勿手動修改。
--- 必須在正式服換成 v1.0.7 用戶端之後，才在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行一次（可重複執行）。
+-- OLDLAND Survivors 資料庫更新：v1.0.6 最終版——舊版訪客移植系統退役。由 tools/gen-patch-106-cleanup.mjs 產生，請勿手動修改。
+-- 必須在正式服換成 v1.0.6 最終版用戶端之後，才在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行一次（可重複執行）。
 --   1. 把 legacy_claims 每一筆申請（含舊存檔原文、審核摘要、核准前存檔與結果）完整封存到 audit_log（action = legacy_archive）。
 --   2. 移除移植函式：_legacy_base、_legacy_blank、_legacy_build、_legacy_fp、_legacy_review、_legacy_slot_ok、gm_legacy_decide、gm_legacy_get、gm_legacy_list、legacy_submit，以及 legacy_claims 資料表。
 --   3. account_bootstrap 不再回傳移植申請狀態。
