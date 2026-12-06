@@ -1,0 +1,38 @@
+// 把目前的工作版本做成「測試版」放到另一個資料夾（通常是 main 分支的工作目錄）的 beta/ 底下：
+//   node tools/beta.mjs <目標資料夾>
+// 正式版（根目錄）完全不動；測試版的頁面用 <base href="../"> 共用根目錄的素材（assets/、assets/v2/），
+// 只有 index.html、src/、sw.js 複製一份到 beta/。素材包 assets/v2/ 會一起複製到目標的根目錄（正式版用不到，不影響正式版）。
+// 公開正式版時：把開發分支合併回 main，刪掉 beta/ 就好。
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const dst = path.resolve(process.argv[2] || '')
+if (!process.argv[2] || !fs.existsSync(path.join(dst, 'index.html'))) { console.error('用法：node tools/beta.mjs <正式版工作目錄>'); process.exit(1) }
+const beta = path.join(dst, 'beta')
+
+fs.rmSync(beta, { recursive: true, force: true })
+fs.mkdirSync(path.join(beta, 'src'), { recursive: true })
+
+// index.html：<base href="../"> 讓相對路徑都指到根目錄；程式與樣式改指 beta/src/
+let html = fs.readFileSync(path.join(src, 'index.html'), 'utf8')
+if (!html.includes('<head>')) throw new Error('index.html 沒有 <head>')
+html = html.replace('<head>', '<head>\n<base href="../">').replace(/(href|src)="src\//g, '$1="beta/src/')
+html = html.replace(/<title>([^<]*)<\/title>/, '<title>$1（v1.0.2 測試版）</title>')
+fs.writeFileSync(path.join(beta, 'index.html'), html)
+
+// src/：樣式表裡的 url(../assets/…) 多一層
+for (const f of fs.readdirSync(path.join(src, 'src'))) {
+    let s = fs.readFileSync(path.join(src, 'src', f))
+    if (f.endsWith('.css')) s = Buffer.from(s.toString('utf8').replace(/url\(\.\.\/assets\//g, 'url(../../assets/'))
+    fs.writeFileSync(path.join(beta, 'src', f), s)
+}
+fs.copyFileSync(path.join(src, 'sw.js'), path.join(beta, 'sw.js'))
+
+// 素材包（檔名帶雜湊，新舊版可以並存）
+const v2 = path.join(src, 'assets', 'v2'), out = path.join(dst, 'assets', 'v2')
+if (path.relative(v2, out)) { fs.rmSync(out, { recursive: true, force: true }); fs.cpSync(v2, out, { recursive: true }) } // 目標就是自己（本機測試）時不用複製
+
+const size = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0)
+console.log(`beta/ ${(size(beta) / 1024).toFixed(0)} KB, assets/v2 ${(size(out) / 1048576).toFixed(1)} MB → ${dst}`)

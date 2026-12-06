@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=47">
+<link rel="stylesheet" href="src/style.css?v=48">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -34,6 +34,8 @@
 
 <!-- 戰鬥彈幕：其他玩家的聊天訊息從右往左飄過（game.js 的 dmPush） -->
 <div id="danmu" aria-hidden="true"></div>
+<!-- 效能資訊（設定裡打開）：FPS 與目前畫質 -->
+<div id="perf" class="hidden" aria-hidden="true"></div>
 
 <!-- 戰鬥中聊天：打開時遊戲暫停，送出或關閉後恢復 -->
 <div id="bchat" class="hidden">
@@ -60,7 +62,7 @@
 </div>
 
 <!-- Title -->
-<div id="menu" class="screen">
+<div id="menu" class="screen hidden">
   <div class="stage">
     <div class="subtitle">SURVIVORS<small>奧蘭德：倖存者</small></div>
     <div class="panel p1">
@@ -82,9 +84,7 @@
 <!-- 登入大廳（新版標題畫面）：影片背景，介面放在影片裡的兩個金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
 <div id="login" class="screen hidden">
   <div class="lstage">
-    <video id="loginVid" muted loop playsinline preload="auto" poster="assets/ui/login-bg.jpg" disablepictureinpicture>
-      <source src="assets/ui/login-bg.mp4" type="video/mp4">
-    </video>
+    <video id="loginVid" muted loop playsinline preload="none" poster="assets/ui/login-bg.jpg" disablepictureinpicture></video>
     <div class="lpanel lp1"><div id="lgMain"></div></div>
     <div class="lpanel lp2">
       <div id="lgFoot">
@@ -264,13 +264,14 @@
   </div>
 </div>
 
-<script src="src/news.js?v=47"></script>
-<script src="src/head.js?v=47"></script>
-<script src="src/config.js?v=47"></script>
-<script src="src/account.js?v=47"></script>
-<script src="src/names.js?v=47"></script>
-<script src="src/net.js?v=47"></script>
-<script src="src/loot.js?v=47"></script>
-<script src="src/game.js?v=47"></script>
+<script src="src/news.js?v=48"></script>
+<script src="src/head.js?v=48"></script>
+<script src="src/atlas.js?v=48"></script>
+<script src="src/config.js?v=48"></script>
+<script src="src/account.js?v=48"></script>
+<script src="src/names.js?v=48"></script>
+<script src="src/net.js?v=48"></script>
+<script src="src/loot.js?v=48"></script>
+<script src="src/game.js?v=48"></script>
 </body>
 </html>
