@@ -56,7 +56,7 @@ async function swr(req) {
 
 self.addEventListener('fetch', (e) => {
     const req = e.request
-    if (req.method !== 'GET' || req.headers.has('range')) return
+    if (req.method !== 'GET' || req.headers.has('range') || req.cache === 'no-store') return // no-store：查詢線上最新版本（全服重啟），不經過快取
     const u = new URL(req.url)
     if (u.origin !== location.origin) return
     const r = rel(u); if (r === null) return
