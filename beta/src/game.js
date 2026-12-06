@@ -446,7 +446,9 @@ Object.assign(ITEMS, LOOT.GEAR, LOOT.MISC)
 const GEAR_PUBLIC = true
 const gearOn = () => GEAR_PUBLIC || isTester()
 const BAG_N = LCFG.bag, GEAR_N = 17, BOX_N = LCFG.box
-const sellOf = (k) => (ITEMS[k] && ITEMS[k].slot && LCFG.items[k] && LCFG.items[k].sell) || 0 // 裝備賣給商人的價格（0 = 不能賣）
+// 裝備賣給商人的價格（0 = 不能賣）。v1.0.3 開放的玩家用班洛的收購價（loot 的 shop.sell）
+const sellBase = (k) => (ITEMS[k] && ITEMS[k].slot && LCFG.items[k] && LCFG.items[k].sell) || 0 // 存檔檢查用的價值（公開前是舊價）
+const sellOf = (k) => { const b = sellBase(k); return b && v103On() && LCFG.shop && LCFG.shop.sell && LCFG.shop.sell[k] || b }
 // ── 頭部紙娃娃（頭飾外觀）
 // HATS：頭飾圖集，一張 8 格橫排（方向順序同角色：下、左下、左、左上、上、右上、右、右下），w 圖格大小，ax/ay 圖格上「對準頭頂中心」的那一點。
 // HEAD（src/head.js，由 tools/head_track.py 產生）：每張角色圖集每一幀的頭頂位置；角色怎麼動，頭飾就跟著貼在頭上。
@@ -3176,7 +3178,8 @@ const NPCS = [
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
     { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 92, fh: 91, ax: 46, ay: 87, nf: 8, s: 0.88, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
-    { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 566, y: 1120, fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 1, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
+    { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 792, y: 706, // 和巴洛克（1108, 706）以出生點 x = 950 左右對稱
+      fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 1, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
 const npcOn = (n) => !n.on || n.on()
 const npcTop = (n) => (n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
@@ -3954,8 +3957,8 @@ function showTip(key, el, pin, ctx) {
         const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' ? '' : '使用'
         const sp = !ctx && !worn && gearOn() ? sellOf(o.k) : 0
         if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button></div>` : `<div class="th">點兩下${act}</div>`
-        else if (pin && (act || sp)) h += '<div class="tbtn">' + (act ? `<button class="btn" data-act="${key}">${act}</button>` : '') + (sp ? `<button class="btn sell" data-sell="${key}">賣出 ◉ ${sp}</button>` : '') + '</div>'
-        else if (act) h += `<div class="th">點兩下${act}${sp ? `　賣價 ◉ ${sp}` : ''}</div>`
+        else if (pin && (act || sp)) h += '<div class="tbtn">' + (act ? `<button class="btn" data-act="${key}">${act}</button>` : '') + (sp ? `<button class="btn sell" data-sell="${key}">賣出 ◉ ${sp.toLocaleString()}</button>` : '') + '</div>'
+        else if (act) h += `<div class="th">點兩下${act}${sp ? `　賣價 ◉ ${sp.toLocaleString()}` : ''}</div>`
     }
     tip.innerHTML = h; tip.classList.toggle('pin', !!pin); show('#tip', true)
     const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight
@@ -4030,17 +4033,18 @@ async function useJobBook(cls) {
 async function sellItem(key) {
     const o = instAt(key), sp = o && key[0] === 'b' ? sellOf(o.k) : 0; if (!sp || TOWNQ.busy) return
     const I = ITEMS[o.k]
-    if (((I.q || 0) >= 3 || o.e) && !confirm(`確定要賣掉【${instName(o)}】嗎？\n賣出後無法復原，可獲得 ◉ ${sp}。`)) return
+    if (((I.q || 0) >= 3 || o.e) && !confirm(`確定要賣掉【${instName(o)}】嗎？\n賣出後無法復原，可獲得 ◉ ${sp.toLocaleString()}。`)) return
     if (forgeAcct() && v103On()) {
         TOWNQ.busy = true; hideTip()
         const r = await townRpc('shop_sell', { p_uids: [o.u] })
         TOWNQ.busy = false
-        if (r.ok) { boxClaim(); renderGear(); refreshMenu(); coinSfx(); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${r.gold | 0}。`); return }
+        if (r.ok) { boxClaim(); renderGear(); refreshMenu(); coinSfx(); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${(r.gold | 0).toLocaleString()}。`); return }
         if (r.reason !== 'old' && r.reason !== 'off') { gearToast(r.reason === 'noitem' ? TOWN_WHY.noitem : TOWN_WHY[r.reason] || TOWN_WHY.net, true); return }
         if (instAt(key) !== o) return
     }
-    save.bag[+key.slice(1)] = null; save.gold += sp; boxClaim(); persist(); hideTip(); renderGear(); refreshMenu()
-    tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${sp}。`)
+    const gp = forgeAcct() ? sellBase(o.k) : sp // 伺服器還沒開放時走一般存檔：只能拿伺服器認得的價格
+    save.bag[+key.slice(1)] = null; save.gold += gp; boxClaim(); persist(); hideTip(); renderGear(); refreshMenu()
+    tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${gp.toLocaleString()}。`)
 }
 function sortBag() {
     const ord = (o) => { const I = ITEMS[o.k], s = GEAR_SLOTS.findIndex(([k]) => k.startsWith(I.slot || '~')); return (I.slot ? s : 50) * 1000 + (I.li != null ? 100 + I.li : I.icon) }
@@ -4750,9 +4754,9 @@ function renderGShop() {
         h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !sellOf(o.k) ? ' noenh' : ''}${o && GS.pick.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-gs=')).join('')
         h += '</div><div class="gquick"><span>快速選取</span>' + [0, 1, 2].map((q) => `<button class="fbtn" data-gq="${q}"${cnt[q] ? '' : ' disabled'} style="color:${RARITY[q][1]}">全部${RARITY[q][0]}（${cnt[q]}）</button>`).join('') + `<button class="fbtn" data-gq="x"${P.length ? '' : ' disabled'}>清除</button></div><div class="fnote">變暗的道具班洛不收。穿在身上、放在倉庫的裝備不會出現在這裡。</div></div><div class="fr${risky.length ? ' risk' : ''}">`
         const lo = save.bag.find((o) => o && o.u === GS.last && GS.pick.includes(o.u)) || P[P.length - 1]
-        if (!P.length) h += `<div class="fnone">從左邊點選要賣的裝備<br><small>收購價：白 ◉${LOOT.SELL[0]}　綠 ◉${LOOT.SELL[1]}　藍 ◉${LOOT.SELL[2]}　紫 ◉${LOOT.SELL[3]}　紅 ◉${LOOT.SELL[4]}<br>強化不影響收購價</small></div>`
+        if (!P.length) h += `<div class="fnone">從左邊點選要賣的裝備<br><small>收購價：白 ◉${LOOT.SELL2[0]}（皮製 ◉${LOOT.SELL2_LEATHER}）　綠 ◉${LOOT.SELL2[1].toLocaleString()}　藍 ◉${LOOT.SELL2[2].toLocaleString()}<br>紫 ◉${LOOT.SELL2[3].toLocaleString()}　紅 ◉${LOOT.SELL2[4].toLocaleString()}<br>強化不影響收購價</small></div>`
         else {
-            h += gsDetail(lo, `<div class="fcost"><span>這件收購價 ◉ ${sellOf(lo.k)}</span></div>`)
+            h += gsDetail(lo, `<div class="fcost"><span>這件收購價 ◉ ${sellOf(lo.k).toLocaleString()}</span></div>`)
             h += `<div class="gsum"><span>已選 <b>${P.length}</b> 件</span><span>合計 <b>◉ ${total.toLocaleString()}</b></span></div>`
             if (risky.length) h += `<div class="fwarn">其中 ${risky.length} 件是紫色以上或強化過的裝備（${risky.slice(0, 3).map((o) => fgEsc(instName(o))).join('、')}${risky.length > 3 ? '…' : ''}）。賣出後無法復原。</div>`
             h += `<button class="btn big${GS.arm ? ' arm' : ''}" data-gdo="sell"${TOWNQ.busy ? ' disabled' : ''}>${TOWNQ.busy ? '交易中…' : GS.arm ? '⚠ 再按一次確認賣出' : `賣出 ${P.length} 件　◉ ${total.toLocaleString()}`}</button>`

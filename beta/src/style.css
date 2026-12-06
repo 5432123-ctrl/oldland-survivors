@@ -935,3 +935,4 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 @media (pointer: coarse) { .fbtn { padding: 4px 10px; font-size: 12px; } .jl-t .dtabs .fbtn { padding: 4px 10px; } .gtab { padding: 6px 18px 5px; } }
 
 #gshopWin.port .gquick .fbtn { padding: 3px 6px; font-size: 11px; }
+#gshopWin .btn.big[data-gdo] { white-space: nowrap; letter-spacing: 1px; padding-left: 8px; padding-right: 8px; }
