@@ -1,7 +1,7 @@
 // 把目前的工作版本做成「測試版」放到另一個資料夾（通常是 main 分支的工作目錄）的 beta/ 底下：
 //   node tools/beta.mjs <目標資料夾>
 // 正式版（根目錄）完全不動；測試版的頁面用 <base href="../"> 共用根目錄的素材（assets/、assets/v2/），
-// 只有 index.html、src/、sw.js 複製一份到 beta/。素材包 assets/v2/ 會一起複製到目標的根目錄（正式版用不到，不影響正式版）。
+// 只有 index.html、src/、sw.js 複製一份到 beta/。素材包 assets/v2/ 會一起複製到目標的根目錄（只新增檔案，不動正式版正在用的檔案）。
 // 公開正式版時：把開發分支合併回 main，刪掉 beta/ 就好。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -33,7 +33,9 @@ fs.copyFileSync(path.join(src, 'sw.js'), path.join(beta, 'sw.js'))
 
 // 素材包（檔名帶雜湊，新舊版可以並存）
 const v2 = path.join(src, 'assets', 'v2'), out = path.join(dst, 'assets', 'v2')
-if (path.relative(v2, out)) { fs.rmSync(out, { recursive: true, force: true }); fs.cpSync(v2, out, { recursive: true }) } // 目標就是自己（本機測試）時不用複製
+// 只新增、不刪除：正式版（根目錄的 src/atlas.js）還在用舊雜湊的檔案，測試版換了圖（新雜湊）時兩邊的檔案必須同時存在；
+// 公開正式版、合併回 main 之後再跑一次 tools/pack_assets.py 清掉沒人用的舊檔。
+if (path.relative(v2, out)) fs.cpSync(v2, out, { recursive: true }) // 目標就是自己（本機測試）時不用複製
 
 const size = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0)
 console.log(`beta/ ${(size(beta) / 1024).toFixed(0)} KB, assets/v2 ${(size(out) / 1048576).toFixed(1)} MB → ${dst}`)

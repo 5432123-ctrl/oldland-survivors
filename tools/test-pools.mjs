@@ -9,6 +9,7 @@ const L = globalThis.OL_LOOT, C = L.CFG
 const { db, rpc, user } = await boot({ beta: true })
 // 正式公開後（v1.0.3 起）沒有 loot-beta.sql：大家都用 loot（新設定）；測試期間才有 loot_beta 和隔離
 const BETA = fs.existsSync(new URL('../supabase/loot-beta.sql', import.meta.url)), KEY = BETA ? 'loot_beta' : 'loot'
+let OLDPUB = false
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
 const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
@@ -24,7 +25,7 @@ await db.query(`update public.profiles set role = 'tester' where id in ($1, $2)`
 await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 
 // ── 用戶端設定（src/loot.js）
-ok(C.v === 10 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 10：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
+ok(C.v === 11 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 11：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
 { // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]；小瑪莉是每次轉動各品質所有格子的合計
     const SPEC = { pe: [[10, 1, 0, 0, 0], [2, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.2, 0], [0, 0, 2, 0.5, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.5, 0], [0, 0, 5, 1, 0.2]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
     const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9)
@@ -62,10 +63,15 @@ for (const dg of ['goblin', 'crypt']) {
 // ── 設定隔離
 {
     const cp = await cfgOf(P), ct = await cfgOf(T), cg = await cfgOf(GM), cn = await cfgOf(null)
-    if (BETA) {
+    // OLDPUB：v1.0.3 測試期間（正式設定還是第 8 版的舊表）。之後的測試期間（例如治癒藥水）正式設定已經是新表，只有藥水設定在 loot_beta
+    OLDPUB = BETA && cp.v < 9
+    if (OLDPUB) {
         ok(cp.v === 8 && !cp.pk && !cp.lock, '一般玩家：伺服器仍用正式設定 loot（版本 8，沒有 pk／lock）', cp.v)
         ok(ct.v === C.v && cg.v === C.v, `測試玩家與 GM：用測試設定 loot_beta（版本 ${C.v}）`, [ct.v, cg.v])
         ok(cn.v === 8, '後台作業（沒有登入者）用正式設定 loot', cn.v)
+    } else if (BETA) {
+        ok(cp.v < C.v && cp.pk && cp.lock && cn.v === cp.v, `測試期間：一般玩家與後台作業用正式設定 loot（版本 ${cp.v}）`, [cp.v, cn.v])
+        ok(ct.v === C.v && cg.v === C.v, `測試玩家與 GM：用測試設定 loot_beta（版本 ${C.v}）`, [ct.v, cg.v])
     } else ok([cp, ct, cg, cn].every((c) => c.v === C.v && c.pk && c.lock), `已公開：一般玩家、測試玩家、GM、後台都用 loot（版本 ${C.v}）`, [cp.v, ct.v, cg.v, cn.v])
 }
 
@@ -98,7 +104,7 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
 { // 測試期間：一般玩家仍是舊表（王會掉白裝），證明正式設定沒被動到；公開後：一般玩家也是新表（王不掉白裝）
     const id = await newRun(P, 'goblin', 0); let white = 0, any = 0
     for (let i = 0; i < 300; i++) { const x = await call(P, 'run_drop', { p_run: id, p_src: 'king' }); if (x.ok) for (const k of x.items) { any++; if (q(k) === 0) white++ } await db.query(`update public.runs set kings = 0 where id = $1`, [id]) }
-    if (BETA) ok(white > 40, `一般玩家打王仍照舊表掉白裝（${white}／300，舊表 30%）`)
+    if (OLDPUB) ok(white > 40, `一般玩家打王仍照舊表掉白裝（${white}／300，舊表 30%）`)
     else ok(white === 0 && any > 0, `已公開：一般玩家打王照新表（${any}／300 件，白裝 ${white}）`)
 }
 { // nofb：把測試設定的精英藍裝機率調成 100%、拿掉史萊姆池裡的藍裝 → 不掉，而不是從整個副本補抽
@@ -158,7 +164,7 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
 // ── 伺服器端解鎖
 {
     const st = async (u, dg, d) => (await call(u, 'run_start', { p_dungeon: dg, p_diff: d, p_cls: 'knight' }))
-    if (BETA) ok((await st(P, 'goblin', 2)).ok, '一般玩家（正式設定沒有 lock）：行為和現在一樣，不受影響')
+    if (OLDPUB) ok((await st(P, 'goblin', 2)).ok, '一般玩家（正式設定沒有 lock）：行為和現在一樣，不受影響')
     else ok((await st(P, 'goblin', 2)).reason === 'locked', '已公開：一般玩家也要先通關困難才能出征地獄')
     ok((await st(T2, 'goblin', 0)).ok, '沒有任何通關紀錄：可以出征哥布林之夜・普通')
     ok((await st(T2, 'goblin', 1)).reason === 'locked' && (await st(T2, 'goblin', 2)).reason === 'locked', '沒通關普通：不能直接出征困難或地獄（伺服器回 locked）')

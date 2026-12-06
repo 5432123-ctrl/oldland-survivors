@@ -229,6 +229,33 @@ button { touch-action: manipulation; }
 @media (pointer: coarse) { #hpbox { left: 12px; transform: none; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); } #hpbar { width: min(240px, calc(100vw - 190px)); } #hptext { font-size: 13px; }
   #hud.watch #hpbox { left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } }
 
+/* ---------- 治癒藥水：戰鬥 HUD 的數量與冷卻、設定的自動喝水、商店的數量選擇 ---------- */
+#potbox { position: relative; display: flex; gap: 6px; padding: 2px 6px 4px; border-radius: 6px; background: #0b0a10b8; border: 1px solid #d9b45a55; }
+#potbox .pc { display: flex; align-items: center; gap: 1px; } #potbox .pc .ico { width: 32px; height: 32px; zoom: .69; }
+#potbox .pc b { min-width: 16px; font: bold 13px/1 "Trebuchet MS", "Microsoft JhengHei", sans-serif; color: #fff; text-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; font-variant-numeric: tabular-nums; }
+#potbox .pc.out { opacity: .38; } #potbox .pc.out b { color: #ff9a8a; } #potbox .pc.off .ico { filter: grayscale(1); }
+#potbox::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 1px; height: 2px; border-radius: 1px; background: #ffe08a; transform-origin: left; transform: scaleX(0); }
+#potbox.cd.run::after { animation: potcd var(--cd, 1s) linear; }
+@keyframes potcd { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (pointer: coarse) { #hpbox { flex-direction: column-reverse; align-items: flex-start; gap: 4px; } #potbox { gap: 4px; padding: 1px 5px 3px; } #potbox .pc b { font-size: 12px; }
+  #hud.watch #hpbox { align-items: center; } }
+.potset { display: grid; gap: 6px; padding: 8px; border: 1px solid #d9b45a33; border-radius: 4px; background: #00000030; }
+.potset .pt { color: #e9dfc6; } .potset .pt small, .potset .pon small { display: block; color: #a99f88; font-size: 11.5px; line-height: 1.4; }
+.potset .prow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; }
+.potset .prow.off input[type=range], .potset .prow.off .sv { opacity: .4; }
+.potset .pon { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; } .potset .pon input { width: 20px; height: 20px; accent-color: #d9b45a; flex: none; }
+.potset .pon .ico { flex: none; }
+.potset .sv { min-width: 44px; text-align: right; color: var(--gold); font-weight: bold; font-variant-numeric: tabular-nums; }
+.potset input[type=range] { grid-column: 1 / -1; width: 100%; height: 30px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
+.potset input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; border: 1px solid var(--gold2); background: linear-gradient(90deg, #d9b45a var(--p, 100%), #0c0b10 var(--p, 100%)); }
+.potset input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; border: 1px solid var(--gold2); background: linear-gradient(90deg, #d9b45a var(--p, 100%), #0c0b10 var(--p, 100%)); }
+.potset input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; border: 2px solid #fff3cf; background: radial-gradient(circle at 40% 35%, #ffe9a8, #b8862a); box-shadow: 0 1px 4px #000; }
+.potset input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff3cf; background: radial-gradient(circle at 40% 35%, #ffe9a8, #b8862a); box-shadow: 0 1px 4px #000; }
+.sitem.pbuy { flex-wrap: wrap; } .sitem.pbuy .txt { min-width: 130px; }
+.sitem .qty { display: flex; align-items: center; gap: 3px; } .sitem .qty .qn { min-width: 44px; text-align: center; color: var(--gold); font-weight: bold; font-variant-numeric: tabular-nums; }
+.sitem .qty .qb { min-width: 34px; height: 30px; padding: 0 4px; border: 1px solid var(--gold2); border-radius: 4px; background: #1a1620; color: #e9dfc6; font: inherit; font-size: 13px; cursor: pointer; }
+.sitem .qty .qb:active { transform: translateY(1px); }
+
 /* ---------- 道具背包／角色裝備視窗（素材包/UI：win、slot、buttons） ---------- */
 .ico { display: block; width: 32px; height: 32px; background: url(../assets/items/gear.png?v=3) 0 0 / 1700% 100% no-repeat; image-rendering: pixelated; pointer-events: none; }
 #townSide { position: absolute; z-index: 4; right: 8px; top: 50px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }

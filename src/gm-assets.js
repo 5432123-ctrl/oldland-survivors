@@ -253,7 +253,7 @@ function render(body, tab, X) {
             const by = (pre) => { const o = {}; for (const r of rows) if (r[3].startsWith(pre)) o[r[3].slice(pre.length)] = (o[r[3].slice(pre.length)] || 0) + +r[5]; return o }
             const days = [...new Set(rows.map((r) => r[0]))].sort().reverse(), dsum = (d, pre) => rows.reduce((s, r) => s + (r[0] === d && r[3].startsWith(pre) ? +r[5] : 0), 0)
             if (!rows.length) { add(box, 'div', 'hint', '這個範圍還沒有紀錄（v1.0.5 上線之後才開始統計）'); return }
-            const GI = { pickup: '副本拾取', clear: '通關／首通獎勵', autosell: '背包滿自動販售', shop_sell: '賣給商人', mail: '郵件', client: '其他（用戶端回報，已受上限限制）' }, GO = { enhance: '強化', shop_buy: '商店購買', client: '其他（商店、洗點等）' }
+            const GI = { pickup: '副本拾取', clear: '通關／首通獎勵', autosell: '背包滿自動販售', shop_sell: '賣給商人', mail: '郵件', client: '其他（用戶端回報，已受上限限制）' }, GO = { enhance: '強化', shop_buy: '商店購買', potion: '治癒藥水', client: '其他（商店、洗點等）' }
             add(box, 'div', 'gml', '金幣流向（期間合計）'); const gi = by('gold_in:'), go2 = by('gold_out:')
             table(box, ['產出', '金幣', '消耗', '金幣'], Array.from({ length: Math.max(Object.keys(gi).length, Object.keys(go2).length, 1) }, (_, i) => { const a = Object.keys(gi)[i], b = Object.keys(go2)[i]; return [a ? GI[a] || a : '', a ? gi[a] : '', b ? GO[b] || b : '', b ? go2[b] : ''] }))
             add(box, 'div', 'gml', '每日'); table(box, ['日期', '場次', '通關', '金幣產出', '金幣消耗', '鑽石（郵件）', '強化石產出'], days.map((d) => [d.slice(5), dsum(d, 'runs'), dsum(d, 'clears'), dsum(d, 'gold_in:'), dsum(d, 'gold_out:'), dsum(d, 'dia_in:'), dsum(d, 'stone_in')]))
@@ -264,6 +264,17 @@ function render(body, tab, X) {
             add(box, 'div', 'gml', '強化'); table(box, ['品質', '成功', '失敗（銷毀）'], X.rarity.slice(0, 5).map((r, i) => [r[0], sum('enh_ok', 'q' + i), sum('enh_fail', 'q' + i)]).filter((r) => r[1] || r[2]))
             add(box, 'div', 'gmnote', `強化花費：◉ ${fmt(sum('gold_out:enhance'))}、強化石 ${fmt(sum('stone_out:enhance'))}`)
             add(box, 'div', 'gml', '裝備商人'); add(box, 'div', 'gmnote', `收購 ${fmt(sum('shop_sell_n'))} 件，付出 ◉ ${fmt(sum('gold_in:shop_sell'))}；玩家購買花費 ◉ ${fmt(sum('gold_out:shop_buy'))}`)
+            { // 治癒藥水：購買（瓶數、花費）與各副本難度實際喝掉的量（pot_gold = 喝掉的藥水折合金幣）
+                const pb = by('pot_buy:'), pu = by('pot_use:'), pk = Object.keys({ ...pb, ...pu }), runs = sum('runs'), pg = sum('pot_gold'), pick = sum('gold_in:pickup') + sum('gold_in:clear')
+                add(box, 'div', 'gml', '治癒藥水')
+                if (!pk.length) add(box, 'div', 'gmnote', '這個範圍還沒有藥水的購買或消耗紀錄')
+                else {
+                    add(box, 'div', 'gmnote', `購買花費 ◉ ${fmt(sum('gold_out:potion'))}；${pk.map((k) => `${iname(k)}　買 ${fmt(pb[k] || 0)}・喝 ${fmt(pu[k] || 0)}`).join('；')}`)
+                    add(box, 'div', 'gmnote', `喝掉的藥水折合 ◉ ${fmt(pg)}${runs ? `（平均每場 ◉ ${(pg / runs).toFixed(1)}）` : ''}${pick ? `，佔副本金幣產出（拾取＋通關）的 ${(pg / pick * 100).toFixed(1)}%` : ''}`)
+                    const pd = [...new Set(rows.filter((r) => r[3] === 'pot_gold').map((r) => r[4]))].sort()
+                    if (pd.length) table(box, ['副本', '場次', '藥水花費', '每場', '拾取金幣／場', '藥水佔比'], pd.map((dm) => { const n = sum('runs', dm), g = sum('pot_gold', dm), gi2 = sum('gold_in:pickup', dm); return [dgName(dm), n, g, n ? (g / n).toFixed(1) : '—', n ? (gi2 / n).toFixed(0) : '—', gi2 ? (g / gi2 * 100).toFixed(1) + '%' : '—'] }))
+                }
+            }
             add(box, 'div', 'gml', '轉盤（小瑪莉）'); const wo = by('wheel_out:')
             add(box, 'div', 'gmnote', `付費轉動 ${fmt(sum('spins'))} 次，收入 ◉ ${fmt(sum('wheel_in:gold'))}、鑽石 ${fmt(sum('wheel_in:dia'))}；支出 ${Object.keys(wo).map((k) => iname(k) + ' ×' + fmt(wo[k])).join('、') || '—'}`)
             add(box, 'div', 'gml', '異常與回收'); const fc = E.flags || {}

@@ -92,7 +92,11 @@ const GEAR = {
 // 新道具
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
-    jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' }
+    jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' },
+    // 治癒藥水（莉娜的道具商店販售）：帶在背包裡出征，戰鬥中依「設定 → 自動喝水」自動使用。恢復量與價格在 CFG.pot
+    pot_r: { name: '紅色治癒藥水', li: 76, use: 'potion', q: 0, stack: 999, desc: '最常見的治癒藥水，一口恢復少量生命。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
+    pot_o: { name: '橙色治癒藥水', li: 77, use: 'potion', q: 1, stack: 999, desc: '濃縮過的治癒藥水，恢復量是紅色的兩倍，價格也更高。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
+    pot_w: { name: '白色治癒藥水', li: 78, use: 'potion', q: 2, stack: 999, desc: '高純度的治癒藥水，危急時一口就能拉回大量生命，但每一點生命的代價最高。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' }
 }
 const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格（v1.0.2 以前；v1.0.3 公開後由 SELL2 取代）
 // v1.0.3 裝備商人班洛的收購價（2026-12 使用者指定）：白 50（皮製白裝 200）、綠 1200、藍 3200、紫 8800、紅 22000、金 100000。
@@ -102,7 +106,7 @@ const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 10,
+    v: 11,
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
@@ -207,7 +211,13 @@ const CFG = {
     },
     // 存檔檢查（save_put）用的金幣價值：val = 這個道具值多少金幣（使用／購買時等值轉換）
     val: { purse: 200, purse2: 1000, rename: 300, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）
-    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, rename: 99 },
+    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
+    // ───── 治癒藥水（2026-12 使用者指定的初步數值）：固定恢復量（不看最大生命），三種共用 cd 秒的使用冷卻。
+    //   heal 每瓶恢復的生命　buy 商店價格（莉娜；伺服器 shop_buy 批量購買，一次最多 max 瓶）
+    //   藥水是「受管制的道具」（不在 val 裡）：只能由 shop_buy 增加，save_put 不能憑空變多。
+    //   消耗：戰鬥中用戶端只在本機扣數量、不送請求；結算（run_settle 的 p_pots）時伺服器從背包一次扣掉並記進經濟統計。
+    //   list 的順序 = 恢復量由低到高（自動喝水同時符合多種時，優先用恢復量高的）。
+    pot: { cd: 1, max: 999, list: ['pot_r', 'pot_o', 'pot_w'], heal: { pot_r: 5, pot_o: 10, pot_w: 20 }, buy: { pot_r: 20, pot_o: 60, pot_w: 180 } },
     // ───── JOB 經驗（第 2 版，2026-12-05 使用者定案）：帳號玩家由伺服器結算（run_settle／use_jobbook），訪客在本機照同一份算。
     // 調整成長速度只改這裡，再重跑 gen-loot-sql.mjs 並執行 loot.sql（伺服器）＋更新網站（訪客與畫面上的數字）。
     //   rate  全域倍率（擊殺、通關、勇者手記都乘它；例如 1.5 = 快 50%）
@@ -246,7 +256,7 @@ const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], leg
 for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
-Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
+Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
 // 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽
