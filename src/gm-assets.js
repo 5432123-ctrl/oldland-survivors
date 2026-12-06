@@ -1,4 +1,4 @@
-// OLDLAND Survivors — GM 面板的「資產／異常／回收／經濟」分頁（v1.0.5）與「舊訪客移植」分頁（v1.0.6）。
+// OLDLAND Survivors — GM 面板的「資產／異常／回收／經濟」分頁（v1.0.5）。
 // 只有 GM 點開這幾個分頁時才由 game.js 動態載入：一般玩家不會下載這個檔案，也不會多發任何請求。
 // 所有資料都來自伺服器的 gm_* 函式（伺服器逐一驗證 GM 身分）；這裡只負責顯示與送出操作。
 // window.OL_GMX.render(body, tab, ctx)　ctx：{ add, stop, rpc, note, rebuild, top, st, items, rarity, roles, dungeons, me }
@@ -236,88 +236,6 @@ function render(body, tab, X) {
         load(); return
     }
 
-    // ───────────────────────── 舊訪客移植（v1.0.6）：舊版本機訪客存檔的移植申請 → GM 審核 → 核准／拒絕
-    if (tab === 'legacy') {
-        const LST = { pending: '待審核', approved: '已核准', rejected: '已拒絕', all: '全部' }, MODE = { replace: '以舊角色為主', merge: '加進目前的帳號' }
-        const LWHY = { gone: '找不到這筆申請。', state: '這筆申請已經處理過了。', mode: '請選擇移植方式。', noacct: '目標帳號已不存在。', banned: '目標帳號已被停權。', done: '這個帳號已經移植過一份舊進度。',
-            dup: '同一份舊存檔已經移植到其他帳號。', progress: '目標帳號已經有新版進度，只能用「加進目前的帳號」。', over: '倉庫與暫存箱放不下所有道具，請玩家先整理倉庫。' }
-        const CLS = { knight: '騎士', mage: '法師', archer: '弓手', swordsman: '武士' }
-        const sevc = (s) => (s >= 3 ? 'gmsev3' : s === 2 ? 'gmsev2' : s === 1 ? 'gmsev1' : '')
-        const sumTxt = (s) => s ? `${CLS[s.cls] || s.cls || '—'}・◉ ${fmt(s.gold)}${+s.dia ? '・鑽石 ' + fmt(s.dia) : ''}・討伐 ${fmt(s.wins)}・道具 ${fmt(s.items)} 件` : '—'
-        const jobTxt = (j) => Object.keys(j || {}).map((k) => `${CLS[k] || k} Lv${j[k]}`).join('、') || '—'
-        const acctTxt = (r) => (r.acct || '（尚未建立角色）') + '・' + (r.guest ? '訪客帳號' : r.email || 'Google')
-        if (!S.lid) {
-            S.ls = S.ls || 'pending'
-            add(wrap, 'div', 'gmnote', '舊版的訪客只把進度存在玩家自己的瀏覽器，伺服器沒有任何紀錄。玩家用原本的瀏覽器開新版、登入後送出的舊存檔會出現在這裡；GM 審核、核准之後才會寫進玩家的帳號。')
-            const seg = add(wrap, 'div', 'rschips'); for (const k of ['pending', 'approved', 'rejected', 'all']) { const b = add(seg, 'button', 'gmtab' + (S.ls === k ? ' on' : ''), LST[k]); b.onclick = () => go('legacy', { ls: k }) }
-            const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
-            rpc('gm_legacy_list', { p_state: S.ls }).then((rows) => {
-                if (!box.isConnected) return
-                box.textContent = ''; if (!rows.length) { add(box, 'div', 'hint', S.ls === 'pending' ? '目前沒有待審核的申請。' : '沒有紀錄。'); return }
-                table(box, ['', '#', '舊角色', '目標帳號', '異常', '狀態', '時間', '舊存檔內容'], rows.map((r) => {
-                    const f = document.createElement('span'); f.textContent = r.flags ? `${r.flags} 項` : '無'; f.className = sevc(r.sev)
-                    const b = document.createElement('button'); b.className = 'btn'; b.textContent = '查看'; b.onclick = () => go('legacy', { lid: r.id })
-                    return [b, '#' + r.id, r.name || '（未命名）', acctTxt(r), f, LST[r.state], day(r.done || r.at), sumTxt(r.sum)]
-                }))
-            }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
-            return
-        }
-        const bk = add(wrap, 'button', 'btn', '← 回申請清單'); bk.onclick = () => go('legacy', { lid: null })
-        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
-        const load = () => rpc('gm_legacy_get', { p_id: S.lid }).then((c) => {
-            if (!box.isConnected) return
-            box.textContent = ''; if (!c.ok) { box.textContent = LWHY[c.reason] || '找不到這筆申請'; return }
-            const s = c.review.sum, T = c.target
-            const hd = add(box, 'div', 'gmchk' + (c.state === 'pending' ? ' all' : '')); add(hd, 'div', 'gmchk-t', `申請 #${c.id}　${LST[c.state]}`)
-            kv(hd, '送出時間', day(c.at) + (c.env ? `（${c.env === 'beta' ? 'Beta' : '正式站'}）` : ''))
-            if (c.done) kv(hd, '處理時間', day(c.done) + (c.mode ? '・' + MODE[c.mode] : '')); if (c.note) kv(hd, 'GM 說明', c.note)
-            const tg = add(box, 'div', 'gmchk'); add(tg, 'div', 'gmchk-t', '目標帳號（移植到這裡）')
-            kv(tg, '角色', (T.name || '（尚未建立角色）') + '・' + role(T.role) + (T.banned ? '・停權中' : '')); kv(tg, '登入方式', T.guest ? '訪客帳號（未綁定 Google）' : 'Google ' + (T.email || ''))
-            kv(tg, '最後上線', day(T.last)); kv(tg, '目前進度', `◉ ${fmt(T.gold)}・鑽石 ${fmt(T.dia)}・討伐 ${fmt(T.wins)}・道具 ${fmt(T.items)} 件${T.blank ? '（還沒有進度）' : ''}`)
-            const ol = add(box, 'div', 'gmchk'); add(ol, 'div', 'gmchk-t', '舊存檔（玩家瀏覽器送來的資料，未經伺服器驗證）')
-            kv(ol, '角色名稱', s.name || '（未命名）', 'hot'); kv(ol, '職業', CLS[s.cls] || s.cls || '—'); kv(ol, '金幣／鑽石', `◉ ${fmt(s.gold)}・鑽石 ${fmt(s.dia)}${+s.meta ? `（另有舊王國強化 ◉ ${fmt(s.meta)}，照規則換成金幣）` : ''}`)
-            kv(ol, '討伐', `${fmt(s.wins)} 次・最佳 ${s.best ? Math.floor(s.best / 60) + ':' + String(Math.floor(s.best % 60)).padStart(2, '0') : '—'}`); kv(ol, 'JOB', jobTxt(s.job))
-            kv(ol, '通關紀錄', Object.keys(s.clears || {}).map((k) => `${dgName(k.includes('@') ? k : k + '@0')} ×${s.clears[k]}`).join('、') || '—')
-            kv(ol, '裝備', X.rarity.slice(0, 6).map((r, i) => (s.gear && s.gear[i] ? `${r[0]} ${s.gear[i]}` : '')).filter(Boolean).join('・') || '—'); kv(ol, '強化石', fmt(s.stone))
-            if (c.name_owner) add(box, 'div', 'gmnote gmsev3', `⚠ 舊名稱「${c.name_owner.name}」已經被另一個帳號使用（${c.name_owner.guest ? '訪客帳號' : 'Google 帳號'}，最後上線 ${day(c.name_owner.last)}）。核准後角色和資產會正常移入，但名稱沿用不了，玩家登入時要重新取一個名稱。那個帳號常常是同一位玩家先用 Google 登入時自動建立的，請先和玩家確認。`)
-            add(box, 'div', 'gml', '異常提示（只是提示，請 GM 判斷）')
-            if (!c.review.flags.length) add(box, 'div', 'gmnote', '沒有發現異常。')
-            for (const f of c.review.flags) { const d = add(box, 'div', 'gmnote ' + sevc(f.sev)); d.textContent = `【${SEV[f.sev]}】${f.d}${f.n != null ? '（' + fmt(f.n) + '）' : ''}` }
-            if (c.similar.length) { add(box, 'div', 'gml', '相似的其他申請（同名稱或有 3 件以上相同的道具）'); for (const o of c.similar) add(box, 'div', 'gmnote gmsev2', `#${o.id} ${o.name || ''} → ${o.acct || '（尚未建立角色）'}（${LST[o.state]}）`) }
-            add(box, 'div', 'gml', '舊存檔道具明細')
-            table(box, ['位置', '道具', '品質', '備註'], c.review.items.map((it) => {
-                const sp = document.createElement('span'); gear(sp, it)
-                const nt = !it.ok ? '不明道具：不會移入' : it.gear && (it.e > 15 || it.e < 0) ? '強化等級會裁切到 0～15' : ''
-                return [LOC[it.loc] || it.loc, sp, it.q == null ? '—' : (X.rarity[it.q] || [it.q])[0], nt]
-            }))
-            if (c.state === 'pending') {
-                add(box, 'div', 'gml', '移植預覽（核准前不會改動任何資料）')
-                const P = c.preview, row = (m) => { const p = P[m]; return [MODE[m], p.ok ? '可以' : (m === 'replace' && !T.blank ? '不行：帳號已有進度' : `不行：放不下 ${p.over} 件`), CLS[p.cls] || p.cls || '—', '◉ ' + fmt(p.gold) + (p.dia ? '・鑽石 ' + fmt(p.dia) : ''), fmt(p.wins), jobTxt(p.job), `穿戴 ${p.eq}・背包 ${p.bag}・暫存箱 ${p.box}・倉庫 ${p.wh}`, fmt(p.clears), p.dropped.length ? p.dropped.length + ' 件不移入' : '—'] }
-                table(box, ['方式', '可否', '職業', '金幣／鑽石', '討伐', 'JOB', '道具位置', '通關副本', '不移入'], ['replace', 'merge'].map(row))
-                add(box, 'div', 'gmnote', '以舊角色為主：舊角色的職業、穿戴、背包、倉庫照原樣，帳號原本的東西放進暫存箱（只適用還沒有進度的帳號）。加進目前的帳號：帳號原本的東西不動，舊角色的道具放進倉庫（滿了放暫存箱）。兩種方式都是金幣、鑽石相加，JOB 取較高者、通關紀錄取較好者，不會減少帳號原有的任何東西；核准前會先備份帳號的存檔。')
-                add(box, 'div', 'gmnote', '移入的裝備在資產履歷記成「舊版訪客資料移植」，和其他裝備一樣適用回收政策（例如全服紫裝回收），不會另外補償。建議請玩家在核准時停留在登入畫面，核准後重新開啟遊戲。')
-                let mode = P.replace.ok ? 'replace' : P.merge.ok ? 'merge' : ''
-                const seg = add(box, 'div', 'rschips'), mb = {}
-                for (const m of ['replace', 'merge']) { const b = mb[m] = add(seg, 'button', 'gmtab' + (mode === m ? ' on' : ''), MODE[m]); b.disabled = !P[m].ok; b.onclick = () => { mode = m; for (const k in mb) mb[k].classList.toggle('on', k === m) } }
-                const ni = stop(add(box, 'input', 'field')); ni.placeholder = 'GM 說明（拒絕時必填，會顯示給玩家）'; ni.maxLength = 300
-                const br = add(box, 'div', 'gmbtns'), ap = add(br, 'button', 'btn big', '核准移植'), rj = add(br, 'button', 'btn', '拒絕')
-                ap.disabled = !mode
-                const act = async (args, msg) => { ap.disabled = rj.disabled = true; try { const r = await rpc('gm_legacy_decide', args); if (!r.ok) { ap.disabled = rj.disabled = false; return note(LWHY[r.reason] || '操作失敗：' + r.reason, 7000) } note(msg(r), 7000); load() } catch (e) { ap.disabled = rj.disabled = false; note(errMsg(e)) } }
-                ap.onclick = () => { if (!mode) return; if (!confirm(`把舊角色「${s.name || '未命名'}」移植到「${T.name || '（尚未建立角色）'}」？\n方式：${MODE[mode]}\n\n會先備份帳號目前的存檔，再寫入。同一份舊存檔之後不能再移植。`)) return
-                    act({ p_id: c.id, p_ok: true, p_mode: mode, p_note: ni.value.trim() }, (r) => `已移植：${r.moved} 件道具${r.dropped.length ? `（${r.dropped.length} 件不明道具未移入）` : ''}${r.name ? '，角色名稱「' + r.name + '」' : '，舊名稱已被使用或不合規：請玩家重新命名'}`) }
-                rj.onclick = () => { if (!ni.value.trim()) return note('拒絕時請填寫說明（會顯示給玩家）'); if (confirm('拒絕這筆申請？玩家之後可以重新申請。')) act({ p_id: c.id, p_ok: false, p_note: ni.value.trim() }, () => '已拒絕') }
-            } else if (c.state === 'approved' && c.result) {
-                const R = c.result, rs = add(box, 'div', 'gmchk'); add(rs, 'div', 'gmchk-t', '移植結果')
-                kv(rs, '方式', MODE[c.mode]); kv(rs, '角色名稱', R.name || '（沿用失敗，玩家需重新命名）'); kv(rs, '移入', `◉ ${fmt(R.gold)}・鑽石 ${fmt(R.dia)}・道具 ${fmt(R.moved.filter((x) => x.from !== 'target').length)} 件`)
-                if (R.dropped.length) kv(rs, '未移入', R.dropped.map((x) => x.k).join('、'))
-                kv(rs, '存檔版本', `${R.rev - 1} → ${R.rev}（核准前的存檔已備份）`)
-                const a = add(rs, 'button', 'btn', '查看這個帳號的資產'); a.onclick = () => go('assets', { user: { id: T.id, name: T.name || '（尚未建立角色）' } })
-            }
-        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
-        load(); return
-    }
-
-    // ───────────────────────── 經濟：持有量（快照）＋每日彙總
     if (tab === 'econ') {
         S.days = S.days || 7; S.env = S.env || ''; S.role = S.role || 'player'
         const seg = add(wrap, 'div', 'rschips')
