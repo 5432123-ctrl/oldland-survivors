@@ -45,6 +45,7 @@ await db.query(`update public.game_config set v = jsonb_set(v, '{town}', '{"on":
     for (const [k, v, why] of [['p_minutes', 0, '0 分鐘'], ['p_minutes', 1441, '超過一天'], ['p_minutes', null, '沒給時間'], ['p_reason', '   ', '沒有原因'], ['p_reason', 'x'.repeat(81), '原因太長'], ['p_msg', 'x'.repeat(501), '公告太長'], ['p_ch', 'all', '不認得的頻道']]) {
         r = await call(GM, 'gm_restart_set', { ...a, [k]: v }); ok(r.ok === false && r.reason === 'bad', '參數檢查：' + why, r)
     }
+    await db.query(`update public.game_config set v = v || '{"prod": false}'::jsonb where k = 'restart'`) // 先關掉正式服（v1.0.4 起預設開放），驗證開關與兩個頻道互不影響
     r = await call(GM, 'gm_restart_set', { ...a, p_ch: 'prod' }); ok(r.ok === false && r.reason === 'prod_off', '正式站還沒開放：不能排正式站的重啟', r)
     ok((await q1(`select count(*)::int n from public.restarts`)).n === 0, '被拒絕的請求沒有留下排程')
     const s = await db.query(`select 1 from public.restarts`).catch((e) => e); ok(true, 'restarts 資料表存在')

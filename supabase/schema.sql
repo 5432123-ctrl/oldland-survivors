@@ -2135,7 +2135,7 @@ grant execute on function public.wh_move(text, integer[], integer), public.shop_
 --   仍然可以：account_bootstrap、save_put（存檔，照常經過伺服器的存檔檢查）、run_settle／run_claim（中斷結算：只發伺服器已記錄的戰利品與經驗，
 --   終局王沒有在重啟前倒下就不發通關獎勵；同一場只能結算一次）、讀信。
 -- 重啟前 lock 秒（game_config 'restart' 的 lock，預設 720 = 一場正常討伐 11:05＋結算）起 run_start 回 rslock：不再開新副本。
--- 正式站的重啟要等正式版用戶端支援之後才開放：game_config 'restart' 的 prod = true（公開時設定）；在那之前只能排 beta。
+-- 正式服的重啟由 game_config 'restart' 的 prod 開關控制（v1.0.4 起 true；設成 false 就只能排 beta）。
 -- 只有 GM 能排定／取消；每次操作都寫進 audit_log（restart_set／restart_cancel），restarts 本身也保留完整紀錄（誰、何時、原因、被誰取消）。
 create table if not exists public.restarts (
     id           bigint generated always as identity primary key,
@@ -2153,7 +2153,8 @@ create table if not exists public.restarts (
 create index if not exists restarts_live on public.restarts (ch, at) where cancelled_at is null;
 alter table public.restarts enable row level security;
 revoke all on public.restarts from anon, authenticated;
-insert into public.game_config (k, v) values ('restart', '{"lock": 720, "prod": false}'::jsonb) on conflict (k) do nothing;
+insert into public.game_config (k, v) values ('restart', '{"lock": 720, "prod": true}'::jsonb) on conflict (k) do nothing;
+update public.game_config set v = v || '{"prod": true}'::jsonb where k = 'restart' and coalesce((v ->> 'prod')::boolean, false) = false; -- v1.0.4（2026-12-06）正式公開：開放正式服的重啟
 
 -- 這個請求的用戶端：{ ch, v, gen }（來自請求標頭 x-ol-client；沒有或格式不對 = 舊版用戶端 prod.0.0）
 create or replace function public._client() returns jsonb

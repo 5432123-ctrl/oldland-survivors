@@ -710,7 +710,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.0.3'
+const BUILD = '1.0.4'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -7088,7 +7088,7 @@ function rsInit() {
 }
 
 // ── GM：全服重啟分頁（排定、倒數、取消、紀錄）
-const RS_CH = { beta: 'Beta 測試站', prod: '正式站' }
+const RS_CH = { beta: 'Beta 測試服', prod: '正式服' }
 async function gmRsLoad() {
     try { const r = await OLA.rpc('gm_restart_list'); r.skew = r.now - Date.now(); GMS.rs = r; GMS.rsErr = '' }
     catch (e) { GMS.rs = null; GMS.rsErr = noFn(e) ? '伺服器還沒有全服重啟功能（資料庫尚未更新）' : '載入失敗：' + e.message }
@@ -7127,9 +7127,9 @@ function gmRestart(body, add, stop) {
     add(wrap, 'div', 'gml', '排定重啟・範圍')
     const seg = add(wrap, 'div', 'gmseg')
     if (!L.prod && F.ch !== 'beta') F.ch = 'beta'
-    for (const [k, t] of [['beta', 'Beta 測試站'], ['prod', '正式站'], ['all', '兩者都重啟']]) { const b = add(seg, 'button', 'gmtab' + (F.ch === k ? ' on' : ''), t); b.disabled = k !== 'beta' && !L.prod; b.onclick = () => { F.ch = k; gmBuild() } }
+    for (const [k, t] of [['prod', '正式服'], ['beta', 'Beta 測試服'], ['all', '正式服與 Beta 同時重啟']]) { const b = add(seg, 'button', 'gmtab' + (F.ch === k ? ' on' : ''), t); b.disabled = k !== 'beta' && !L.prod; b.onclick = () => { F.ch = k; gmBuild() } }
     const chs = F.ch === 'all' ? ['beta', 'prod'] : [F.ch]
-    if (!L.prod) add(wrap, 'div', 'gmnote', '正式站的重啟要等正式版也有這個功能之後才開放（目前只影響 Beta 測試站的玩家）。')
+    if (!L.prod) add(wrap, 'div', 'gmnote', '伺服器尚未開放正式服的重啟（game_config restart.prod）：目前只能重啟 Beta 測試服。')
     if (waits.some((r) => chs.includes(r.ch))) add(wrap, 'div', 'gmnote warn', '這個範圍已經有排定的重啟：送出後會取代原本的倒數。')
     add(wrap, 'div', 'gml', '幾分鐘後重啟')
     const row = add(wrap, 'div', 'rschips'), note = add(wrap, 'div', 'gmnote')
@@ -7190,7 +7190,7 @@ function gmRsConfirm(wrap, add) {
     send.onclick = async () => {
         if (GMS.sending || !C.ok) return
         GMS.sending = true; send.disabled = true; send.textContent = '送出中…'
-        const WHY = { bad: '內容不符合規則（時間 1～1440 分鐘、原因 80 字內、公告 500 字內）', prod_off: '正式站的重啟尚未開放' }
+        const WHY = { bad: '內容不符合規則（時間 1～1440 分鐘、原因 80 字內、公告 500 字內）', prod_off: '正式服的重啟尚未開放' }
         let done = 0
         try {
             for (const c of C.chs) {
