@@ -3382,6 +3382,7 @@ function renderSet() {
         + `<label class="setchk"><input type="checkbox" data-k="fps"${c.fps ? ' checked' : ''}><span>顯示效能資訊<small>在畫面左下角顯示每秒幀數（FPS）與目前的畫質等級</small></span></label>`
         + `<div class="sethint">${save.mute ? '目前是靜音狀態（♪ 按鈕或 M 鍵切換）・' : ''}設定會自動保存${ACCT.user ? '，並跟著帳號同步' : '在這台裝置'}</div>`
         + (acctGuest() ? `<div class="setrow setbind"><span class="sl">👤 訪客帳號</span><span class="sethint">進度保存在伺服器，和 Google 玩家完全相同。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>` : '')
+        + (legacyShow() ? `<div class="setrow setbind"><span class="sl">📦 舊版訪客進度</span><span class="sethint">${ACCT.legacy && ACCT.legacy.state === 'pending' ? '已送出移植申請，正在等 GM 審核。' : '這個瀏覽器有舊版的訪客進度，可以申請移植到目前的帳號。'}</span><button class="btn" data-legacy>查看</button></div>` : '')
         + '<button class="btn" data-close>完成</button>'
     for (const r of body.querySelectorAll('input[type=range]')) {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
@@ -3392,6 +3393,7 @@ function renderSet() {
     for (const b of body.querySelectorAll('[data-q]')) b.onclick = () => { setPut('q', b.dataset.q); persist(); renderSet() }
     body.querySelector('[data-close]').onclick = closeSet
     const bd = body.querySelector('[data-bind]'); if (bd) bd.onclick = () => acctLink(bd)
+    const lb = body.querySelector('[data-legacy]'); if (lb) lb.onclick = () => { closeSet(); legacyOpen() }
 }
 
 function townHud() {
@@ -5935,6 +5937,7 @@ async function acctSync(fresh) {
         const r = await OLA.rpc('account_bootstrap')
         if (!OLA.user || OLA.user.id !== u.id) return
         ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null
+        ACCT.legacy = r.legacy || null // 舊版訪客進度的移植申請（最近一筆）：{ id, state, note, at }
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
         let cache = readJSON(key), guest = readJSON(SAVE_KEY)
         // 舊世代（重置前）的帳號快取：封存不用；舊世代的訪客存檔：不能轉移到帳號
@@ -5964,7 +5967,7 @@ async function acctSync(fresh) {
         }
         ACCT.ready = true
         if (ACCT.name && save.name !== ACCT.name) { save.name = ACCT.name; localStorage.setItem(saveKey, JSON.stringify(save)); ACCT.dirty = true }
-        putMeta(); applyTester()
+        putMeta(); applyTester(); legacyCheck()
         if (ACCT.dirty) ACCT.timer = setTimeout(cloudPush, 500)
         // 還沒有帳號角色名稱：原本的名字合規就自動沿用，否則進入「建立角色」
         if (!ACCT.name && !ACCT.banned && OLNames.check(save.name).ok) { ACCT.claiming = true; setTimeout(autoClaim, 0) }
@@ -6045,6 +6048,58 @@ async function acctSwitchGoogle() {
         OLA.parkGuest({ name: ACCT.name || save.name || '' })
     }
     OLA.signIn().catch((e) => acctNote('無法前往登入：' + e.message))
+}
+// ── 舊版訪客進度移植（v1.0.6）：舊版訪客的進度只存在這個瀏覽器（SAVE_KEY）。玩家登入新版帳號（訪客或 Google）後送出申請，
+// GM 在「GM 管理 → 舊訪客移植」審核、核准後由伺服器寫進帳號（supabase/schema.sql「舊版訪客進度移植」）。這裡只負責偵測與送出，不在本機改任何資產。
+// 只有開啟這個視窗、按下送出時才會發請求；申請狀態跟著開遊戲的 account_bootstrap 一起回來。
+const LEGACY_KEY = 'oldland-survivors-legacy' // 這個瀏覽器送出過的申請：{ id, at }
+const legacyHas = (d) => !!d && ((d.wins | 0) > 0 || (d.gold | 0) > 0 || [...(Array.isArray(d.bag) ? d.bag : []), ...Object.values(d.eq && typeof d.eq === 'object' ? d.eq : {}), ...(Array.isArray(d.box) ? d.box : []), ...(Array.isArray(d.wh) ? d.wh : [])].some((x) => x && x.k))
+// 這個瀏覽器裡還沒移植的舊版訪客存檔（目前世代、有進度）；資料重置前的舊世代存檔不算（重置時所有玩家都重新開始）
+const legacyLocal = () => { if (!OLA) return null; const d = readJSON(SAVE_KEY); return d && epOf(d) === (ACCT.ep || EPOCH) && !d.migrated && legacyHas(d) ? d : null }
+const legacyShow = () => !!(ACCT.user && ACCT.ready && (legacyLocal() || (ACCT.legacy && ACCT.legacy.state === 'pending')))
+// 申請核准了：這個瀏覽器的舊存檔標成已移植（不刪除），提示一次
+function legacyCheck() {
+    const L = ACCT.legacy; if (!L || L.state !== 'approved') return
+    const d = readJSON(SAVE_KEY), m = readJSON(LEGACY_KEY)
+    if (d && !d.migrated && m && m.id === L.id) {
+        d.migrated = 'legacy:' + L.id; localStorage.setItem(SAVE_KEY, JSON.stringify(d))
+        setTimeout(() => acctNote('✅ 舊版訪客進度已經移植到這個帳號，可以接著用原本的角色遊玩。', 10000), 600)
+    }
+}
+const LEGACY_WHY = { epoch: '這份是資料重置前的舊進度：封測重置時所有玩家都重新開始了，所以無法移植。', empty: '這份舊進度沒有可以移植的內容。', pending: '你已經送出一份申請，正在等 GM 審核。',
+    done: '這個帳號已經移植過一份舊進度了。', dup: '這份舊進度已經申請過（可能是用另一個帳號送出的）。如有疑問，請在聊天室聯絡 GM。', limit: '申請次數太多，請在聊天室聯絡 GM。', banned: '此帳號已被停權。' }
+function legacyOpen() {
+    if (!OLA || !ACCT.user) return
+    openInfo('移植舊版進度', (body) => {
+        const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; body.appendChild(e); return e }
+        const L = ACCT.legacy, loc = legacyLocal()
+        if (L && L.state === 'pending') {
+            add('div', 'hint', `已送出申請（編號 #${L.id}），正在等 GM 審核。核准後角色與進度會直接放進這個帳號，不需要再做任何事；審核期間可以照常遊玩，新拿到的東西不會被覆蓋。`)
+            const b = add('button', 'btn', '重新檢查審核狀態'); b.onclick = () => { show('#info', false); acctSync(false) }
+            return
+        }
+        if (!loc) { add('div', 'hint', L && L.state === 'approved' ? '舊版訪客進度已經移植完成。' : '這個瀏覽器裡沒有可以移植的舊版訪客進度。舊進度只存在當初遊玩的那個瀏覽器，請用那台裝置、那個瀏覽器開啟遊戲。'); return }
+        if (L && L.state === 'rejected') add('div', 'hint bad', '上一次的申請沒有通過' + (L.note ? '：' + L.note : '。') + ' 有疑問可以在聊天室聯絡 GM，或修正後重新申請。')
+        add('div', 'hint', '這個瀏覽器裡有舊版的訪客進度。舊版訪客的進度只存在這個瀏覽器，送出申請後由 GM 確認，核准後會移到你現在登入的帳號：')
+        const d = add('div', 'sitem acctpick'); d.innerHTML = '<div class="txt"></div>'; const t = d.firstChild; t.textContent = '💻 舊版訪客進度'
+        const n = legacyHas(loc) ? [...(loc.bag || []), ...Object.values(loc.eq || {}), ...(loc.box || []), ...(loc.wh || [])].filter((x) => x && x.k).length : 0
+        const jb = loc.job && typeof loc.job === 'object' ? Object.keys(loc.job).filter((k) => CLASSES[k] && loc.job[k] && loc.job[k].lv > 1).map((k) => CLASSES[k].name + ' Lv' + (loc.job[k].lv | 0)).join('、') : ''
+        const sm = document.createElement('small'); sm.textContent = saveSum(loc) + `　道具 ${n} 件` + (jb ? '　' + jb : ''); t.appendChild(sm)
+        add('div', 'hint', '會移過去的：角色名稱、職業、各職業的 JOB 等級、金幣、穿戴中的裝備與強化等級、背包、倉庫與其他道具、副本通關與解鎖紀錄。')
+        add('div', 'hint', '這個帳號已經有新版的進度也沒關係：原本的東西不會被覆蓋或減少，舊角色的道具會放進倉庫。同一份舊進度只能移植到一個帳號。' + (acctGuest() ? '建議移植完成後到「設定」綁定 Google，換裝置也找得回來。' : ''))
+        const b = add('button', 'btn', '送出移植申請')
+        b.onclick = async () => {
+            if (!confirm(`把這份舊版訪客進度（${cleanText(loc.name, 14) || '未命名'}）申請移植到目前登入的帳號？\n送出後由 GM 審核，核准前不會改動任何東西。`)) return
+            b.disabled = true
+            try {
+                const r = await OLA.rpc('legacy_submit', { p_data: loc })
+                if (!r.ok) { b.disabled = false; if (r.reason === 'pending' || r.reason === 'done') { acctNote(LEGACY_WHY[r.reason], 8000); show('#info', false); acctSync(false) } else acctNote(LEGACY_WHY[r.reason] || '申請失敗：' + r.reason, 9000); return }
+                ACCT.legacy = { id: r.id, state: 'pending', at: new Date().toISOString() }; localStorage.setItem(LEGACY_KEY, JSON.stringify({ id: r.id, at: Date.now() }))
+                show('#info', false); LG.phase = ''; acctUI(); if (state === 'town' && setOpen()) renderSet()
+                acctNote(`📦 已送出移植申請（編號 #${r.id}），GM 確認後就會移到這個帳號。`, 9000)
+            } catch (e) { b.disabled = false; acctNote(noFn(e) ? '伺服器還沒有開放移植申請，請稍後再試。' : '連不上伺服器，請稍後再試。', 8000) }
+        }
+    })
 }
 // 以訪客身分開始（伺服器匿名帳號；這台裝置有暫放的訪客就回到那個帳號）
 async function lgGuest(b) {
@@ -6435,7 +6490,7 @@ function lgBuild(ph) {
         const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => lgGuest(gb))
         add(el, 'p', 'lgNote', OLA ? '兩種方式的角色與進度都保存在伺服器，遊戲內容完全相同。訪客不用註冊，之後可以隨時綁定 Google；綁定後換手機或電腦也能接著玩。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
         const old = OLA && readJSON(SAVE_KEY)
-        if (old && hasProgress(old) && !old.migrated) add(el, 'p', 'lgNote old', `這台裝置有舊版的本機訪客進度（${cleanText(old.name, 14) || '未命名'}）。舊版訪客在本機結算、伺服器無法驗證，所以不能轉入新的帳號；資料仍保留在這台裝置，需要協助請聯絡 GM。`)
+        if (old && epOf(old) === EPOCH && legacyHas(old) && !old.migrated) add(el, 'p', 'lgNote old', `📦 這個瀏覽器有舊版的訪客進度（${cleanText(old.name, 14) || '未命名'}）。先用訪客身分或 Google 登入，再按「移植舊版訪客進度」送出申請，GM 確認後就能接著用原本的角色。`)
     } else if (ph === 'sync') {
         add(el, 'h2', 'lgTitle', '連線中')
         add(el, 'div', 'lgSpin')
@@ -6454,9 +6509,10 @@ function lgBuild(ph) {
             add(el, 'h2', 'lgTitle', '建立角色')
             add(el, 'p', 'lgSub', '為你的勇者命名，選擇踏上旅途的第一個職業')
             const go = btn(el, 'big', loaded ? '開始建立角色' : '載入中…', () => crOpen('create')); go.disabled = !loaded
+            const lgc = legacyShow(); if (lgc) { const lp = ACCT.legacy && ACCT.legacy.state === 'pending'; btn(el, '', lp ? '📦 舊版進度移植：審核中' : '📦 移植舊版訪客進度', legacyOpen); add(el, 'p', 'lgNote', lp ? 'GM 核准後舊角色會直接出現在這裡；也可以先建立新角色遊玩，進度不會被覆蓋。' : '有舊版訪客進度的話，可以先送出移植申請，不必建立新角色。') }
             if (ACCT.user) btn(el, '', '登出', acctSignOut)
             else btn(el, '', '返回', () => { LG.guest = false; localStorage.removeItem(GUEST_KEY); LG.draft = null; LG.msg = ''; acctUI() })
-            if (loaded && !LG.crAuto && state === 'menu') { LG.crAuto = true; setTimeout(() => { if (state === 'menu' && lgPhase() === 'create' && createOn()) crOpen('create') }, 0) }
+            if (loaded && !LG.crAuto && !lgc && state === 'menu') { LG.crAuto = true; setTimeout(() => { if (state === 'menu' && lgPhase() === 'create' && createOn()) crOpen('create') }, 0) }
             return
         }
         const acct = !!ACCT.user, gm = acct && ACCT.role === 'gm', chk = gm ? OLNames.checkGM : OLNames.check
@@ -6508,6 +6564,7 @@ function lgBuild(ph) {
         add(card, 'div', 'tag', acctGuest() ? '👤 訪客帳號・進度保存在伺服器' : ACCT.user ? '☁ 帳號角色・進度保存在雲端' : '訪客角色・進度只存在這台裝置')
         const go = btn(el, 'big', loaded ? '進入遊戲' : '載入中…', lgEnter); go.id = 'lgGo'; go.disabled = !loaded
         if (createOn()) btn(el, '', '✦ 職業展示廳', () => crOpen('switch'))
+        if (legacyShow()) btn(el, '', ACCT.legacy && ACCT.legacy.state === 'pending' ? '📦 舊版進度移植：審核中' : '📦 移植舊版訪客進度', legacyOpen)
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
             if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', () => openGM())
@@ -6771,7 +6828,7 @@ function gmBuild(body) {
     const stop = (el) => { el.onkeydown = (e) => e.stopPropagation(); return el } // 在輸入框打字時不要觸發遊戲按鍵（Enter 關視窗、WASD…）
     if (v101On()) {
         const tabs = add(body, 'div', 'gmtabs')
-        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟'], ['assets', '資產'], ['flags', '異常'], ['recall', '回收'], ['econ', '經濟']]) {
+        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟'], ['assets', '資產'], ['flags', '異常'], ['recall', '回收'], ['econ', '經濟'], ['legacy', '舊訪客移植']]) {
             const b = add(tabs, 'button', 'gmtab' + (GMS.tab === k ? ' on' : ''), t)
             b.onclick = () => { GMS.tab = k; GMS.confirm = null; GMS.rsConfirm = null; if (k === 'restart') GMS.rs = null; gmBuild(); $('#info .box').scrollTop = 0 }
         }
@@ -6812,7 +6869,7 @@ function gmBuild(body) {
     else gmLog(body, add)
 }
 // 資產／異常／回收／經濟（v1.0.5）：畫面程式在 src/gm-assets.js，GM 第一次點開這幾個分頁時才下載——一般玩家不會載入，也不會多發請求
-const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1 }
+const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1, legacy: 1 }
 let gmxP = null
 const gmxLoad = () => gmxP || (gmxP = new Promise((res, rej) => {
     const sc = document.createElement('script'); sc.src = GMX_SRC
