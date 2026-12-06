@@ -3181,9 +3181,9 @@ const NPCS = [
     { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
-    { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 92, fh: 91, ax: 46, ay: 87, nf: 8, s: 0.88, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
+    { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 92, fh: 91, ax: 46, ay: 87, nf: 8, s: 0.776, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
     { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 792, y: 706, // 和巴洛克（1108, 706）以出生點 x = 950 左右對稱
-      fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 1, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
+      fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
 const npcOn = (n) => !n.on || n.on()
 const npcTop = (n) => (n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
@@ -4168,6 +4168,8 @@ function updateTown(dt) {
     if (T.board) { if ($('#info').classList.contains('hidden')) T.board = false; else if ((T.boardAcc += dt) > 1.5) openBoard() }
 }
 const NPC_S = 1.12 // NPC 圖是 64px，站姿約 60px 高；放大一點和 96px 圖格的玩家角色等高
+// 所有城鎮 NPC 的頭頂都在腳底上方約 66px，和玩家（騎士 67、法師 60）一樣高：64px 的 NPC 59×1.12；班洛 85×0.776；酷酷虎 73×0.904；文老爸 69×WEN_S
+const WEN_S = 0.957
 const FONT = '"Noto Serif TC", "Microsoft JhengHei", "PingFang TC", sans-serif'
 function tagText(txt, x, y, color, size = 13) {
     ctx.font = `bold ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'
@@ -4229,7 +4231,7 @@ function renderTown() {
             else if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
         } else if (o.k === 6) {
             const im = IMG[o.img], fr = Math.floor(o.at * (o.walk ? 10 : 6)) % 8
-            if (im) ctx.drawImage(im, (o.walk ? 8 + fr : fr) * 96, o.dir * 96, 96, 96, Math.round(o.x - 48), Math.round(o.y - 82), 96, 96)
+            if (im) ctx.drawImage(im, (o.walk ? 8 + fr : fr) * 96, o.dir * 96, 96, 96, Math.round(o.x - 48 * WEN_S), Math.round(o.y - 82 * WEN_S), 96 * WEN_S, 96 * WEN_S)
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
             drawHero(o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin), walk, o.dir, o.at, o.x, o.y, o.k === 0 ? myHat() : o.hat)
@@ -4251,7 +4253,7 @@ function renderTown() {
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
     for (const n of wenOn() ? [...NPCS, WEN] : NPCS) {
         if (!npcOn(n)) continue
-        const x = sx(n.x), y = sy(n.y - (n.k === 6 ? 72 : npcTop(n))) - 6
+        const x = sx(n.x), y = sy(n.y - (n.k === 6 ? 69 : npcTop(n))) - 6
         if (x < -90 || x > W + 90 || y < -10 || y > H + 60) continue
         tagText(n.name, x, y, '#ffe2a0', 14)
         ctx.font = `bold 11px ${FONT}`; const w = ctx.measureText(n.title).width + 14
@@ -4260,7 +4262,7 @@ function renderTown() {
         ctx.fillStyle = '#f3d48a'; ctx.fillText(n.title, x, y - 21.5)
         if (T.near === n && !townBusy()) bubble(n.lines ? n.say : n.hi, x, y - 40)
     }
-    for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 72) - 46 : sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
+    for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 69) - 46 : sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
     drawJoy()
 }
 
