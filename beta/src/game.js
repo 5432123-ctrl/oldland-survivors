@@ -56,7 +56,7 @@ const save = Object.assign(saveDef(), (() => {
 })())
 let cloudTouch = null
 // 帳號狀態。user：登入的帳號　role：player / tester / gm（伺服器給的）　rev：手上的雲端存檔版本　dirty：有還沒上傳的變更　ready：已和伺服器對過
-const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
+const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, firsts: null, dirty: false, ready: false, syncing: false, busy: false, again: false, seq: 0, fails: 0, err: '', timer: null }
 // 郵件（v1.0.1）：list 信箱內容（null = 還沒載入）　sel 選中的信　view 直式手機顯示列表或內文　cnt 紅點用的數量　told 這次進城提示過了
 const MAIL = { list: null, sel: 0, view: 'list', busy: false, err: '', cnt: { unread: 0, unclaimed: 0 }, polled: 0, told: false }
 { const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m.rev | 0, dirty: !!m.dirty, role: m.role || 'player', name: m.name || null }) } else if (u) ACCT.user = u }
@@ -746,9 +746,12 @@ const dfOf = (D, v) => clamp(v | 0, 0, diffsOf(D).length - 1)
 const marksOf = (F) => ['擊敗' + F.names.king, '討伐' + F.names.lord, '以 50% 以上的生命通關']
 // 存檔：普通難度沿用舊的 key（副本 id），其他難度是 id@難度編號
 const dgRec = (id, df = 0) => { const k = df ? id + '@' + df : id; return save.dg[k] || (save.dg[k] = { m: [0, 0, 0], best: 0, clear: 0 }) }
-const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || (D.test && isTester()) || dgRec(D.need).clear > 0) } // 測試帳號不用先通關前一章
+// 伺服器的解鎖檢查（掉落設定 lock = true；GM 不受限）：帳號由伺服器結算時，解鎖看伺服器記錄的通關（account_bootstrap 的 firsts），不看本機紀錄
+const srvLock = () => !!LCFG.lock && !!ACCT.firsts && ACCT.role !== 'gm' && lootSrv()
+const cleared = (id, df) => srvLock() ? ACCT.firsts.has(id + '@' + df) : dgRec(id, df).clear > 0
+const dgUnlocked = (i) => { const D = DUNGEONS[i]; return !!D && (!D.need || (D.test && isTester()) || cleared(D.need, 0)) } // 測試帳號不用先通關前一章（測試中的副本）
 const dgCan = (i) => dgUnlocked(i) && DUNGEONS[i].open
-const dfUnlocked = (i, df) => dgUnlocked(i) && (df <= 0 || dgRec(DUNGEONS[i].id, df - 1).clear > 0)
+const dfUnlocked = (i, df) => dgUnlocked(i) && (df <= 0 || cleared(DUNGEONS[i].id, df - 1))
 // 玩家通關過的最高難度（0 = 還沒通關，1 普通，2 困難，3 地獄）：顯示在勇者榜上
 const topDf = () => { let t = 0; GOBLIN_DIFFS.forEach((_, j) => { if (dgRec('goblin', j).clear > 0) t = j + 1 }); return t }
 
@@ -2713,7 +2716,7 @@ function runBegin() {
 }
 function runEnsure(R) {
     if (R.id || !R.srv) return Promise.resolve()
-    return OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls }).then((r) => { if (r && r.ok) R.id = r.run }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
+    return OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls }).then((r) => { if (r && r.ok) R.id = r.run; else if (r && r.reason === 'locked' && !R.locked) { R.locked = true; acctNote('伺服器還沒有你通關前一個難度（或前一章）的紀錄：這場不會有戰利品，請先通關解鎖', 8000) } }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
 }
 function lootDrop(e) {
     const R = G.run; if (!R) return
@@ -2968,8 +2971,9 @@ function settle(won) {
     const known = G.loot.slice(); G.loot = []
     el.innerHTML = lootHtml(known, '☁ 結算中…'); btns(false); SETTLE.busy = true
     const args = settleArgs(won), g = G, ckid = G.ckId
-    R.q.then(() => runEnsure(R)).then(() => { if (!R.id) throw new Error('offline'); args.p_run = R.id; return settleSrv(won, args) }).then((r) => {
+    R.q.then(() => runEnsure(R)).then(() => { if (!R.id) throw R.locked ? Object.assign(new Error('locked'), { reason: 'locked' }) : new Error('offline'); args.p_run = R.id; return settleSrv(won, args) }).then((r) => {
         ckClear(ckid)
+        if (won && r.ok && ACCT.firsts) ACCT.firsts.add(R.dg + '@' + R.df) // 伺服器記下了這次通關：下一個難度立刻解鎖
         if (G !== g) return
         const s = r.sum || {}, list = (s.items || []).map((x) => [x[0], x[1] | 0, x[2] | 0]).filter((x) => ITEMS[x[0]])
         g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
@@ -2983,7 +2987,7 @@ function settle(won) {
         if (R.id && !e.reason) { const q = readJSON(PEND_KEY()) || {}; q.list = (Array.isArray(q.list) ? q.list : []).concat([args]).slice(-8); localStorage.setItem(PEND_KEY(), JSON.stringify(q)) }
         if (e.reason || R.id) ckClear(ckid) // 已排進補結算佇列（或被伺服器拒絕）：檢查點不用再留
         g.jobSet = true; const jb = document.querySelector('#overStats .jobbox'); if (jb && jobOn()) jb.innerHTML = e.reason ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>連線後自動發放</b></div>'
-        el.innerHTML = lootHtml(known, e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
+        el.innerHTML = lootHtml(known, e.reason === 'locked' ? '這個難度在伺服器上還沒解鎖：這場沒有戰利品' : e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
     }).finally(() => { SETTLE.busy = false; if (G === g) btns(true) })
 }
 // 伺服器結算回來的 JOB 經驗（sum.job = { cls, xp, lv0, lv1 }）顯示在結算畫面
@@ -3502,24 +3506,32 @@ function stoneSrc(D, dfi) {
 }
 // 這個副本・難度會掉的裝備（依品質排序）與每件的掉落來源和機率（打倒一次拿到的機率；討伐寶箱 = 轉盤停在這一格的機率）
 const pctS = (p) => { const v = p * 100; return +v.toFixed(v >= 1 ? 1 : v >= 0.1 ? 2 : v >= 0.01 ? 3 : 4) + '%' } // 金裝這種萬分之一等級的機率也要看得出來
+// 回傳 [裝備, 來源說明（一行一個來源）, 來源代號集合 e=精英 k=王 l=終局王 w=討伐寶箱]；精英逐一列出是哪一種、各自的機率（方便查「想要的裝備去打誰」）
+const GSRC = [['', '全部'], ['e', '精英'], ['k', '王'], ['l', '終局王'], ['w', '討伐寶箱']]
 function dgGear(D, dfi) {
     const L = LCFG.dg[D.id]; if (!L) return []
-    const F = diffsOf(D)[dfi], nmOf = (s) => s === 'wheel' ? '討伐寶箱（平均）' : F.names[s]
-    const out = []
+    const F = diffsOf(D)[dfi], out = []
     for (const k of L.all) {
         if (!ITEMS[k]) continue
         const o = LOOT.gearOdds(D.id, dfi, k, clsOf(save.cls)); if (!o.length) continue
-        const el = o.filter(([s]) => s.startsWith('elite:')), lo = Math.min(...el.map((e) => e[1])), hi = Math.max(...el.map((e) => e[1]))
-        const src = el.length <= 2 ? el.map(([s, p]) => '精英' + F.names[s.slice(6)] + ' ' + pctS(p)) : [`各種精英 ${pctS(lo)}${hi > lo * 1.05 ? '～' + pctS(hi) : ''}`] // 三種以上的精英都會掉：合成一筆，避免太長
-        for (const [s, p] of o) if (!s.startsWith('elite:')) src.push(nmOf(s) + ' ' + pctS(p))
-        out.push([k, src])
+        const el = o.filter(([s]) => s.startsWith('elite:')), src = [], tag = new Set()
+        if (el.length) { tag.add('e'); src.push('精英　' + el.map(([s, p]) => F.names[s.slice(6)] + ' ' + pctS(p)).join('・')) }
+        for (const [s, p] of o) {
+            if (s === 'king') { tag.add('k'); src.push(`王〈${F.names.king}〉 ${pctS(p)}`) }
+            else if (s === 'lord') { tag.add('l'); src.push(`終局王〈${F.names.lord}〉 ${pctS(p)}`) }
+            else if (s === 'wheel') { tag.add('w'); src.push(`討伐寶箱 ${pctS(p)}（平均每次）`) }
+        }
+        out.push([k, src, tag])
     }
     return out.sort((a, b) => (ITEMS[a[0]].q - ITEMS[b[0]].q) || (ITEMS[a[0]].li - ITEMS[b[0]].li))
 }
+// 各來源在這個難度的品質範圍（例：白～綠）
+const qSpan = (dfi, src) => { const r = LOOT.qRange(dfi, src), c = (q) => `<b style="color:${RARITY[q][1]};margin:0">${RARITY[q][0].slice(0, 1)}</b>`; return r[0] == null ? '－' : r[0] === r[1] ? c(r[0]) : c(r[0]) + '～' + c(r[1]) }
+const GSRC_INFO = { e: '每隻精英擲一次，掉基礎裝備（白裝只掉你的職業穿得上的）與強化石', k: '第一隻王，掉較稀有的裝備與王專屬裝備（★）', l: '副本最後的王，掉這個副本最高價值的裝備', w: '打倒終局王後轉一次，裝備格只有王與終局王的裝備' }
 // 難度摘要（委託視窗用）：怪物強度、補給、裝備品質範圍
 function dfMods(F, dfi) {
     const qr = LOOT.qRange(dfi), qn = (q) => `<b style="color:${RARITY[q][1]}">${RARITY[q][0].slice(0, 1)}</b>`
-    return `怪物數量 <b>${xf(F.n)}</b>・血量 <b>${xf(F.hp)}</b>・攻擊 <b>${xf(F.dmg)}</b>・補給 <b>${Math.round((F.sup ?? 1) * 100)}%</b>` + (gearOn() ? `・裝備 ${qn(qr[0])}～${qn(qr[1])}` : '')
+    return `怪物數量 <b>${xf(F.n)}</b>・血量 <b>${xf(F.hp)}</b>・攻擊 <b>${xf(F.dmg)}</b>・補給 <b>${Math.round((F.sup ?? 1) * 100)}%</b>` + (gearOn() ? `・裝備 ${qn(qr[0])}～${qn(qr[1])}` : '') // 各來源的範圍在下方「副本戰利品」切換來源時顯示
 }
 // 最速通關紀錄（伺服器）：{ 'goblin@0': { n 名稱, t 秒數, c 職業 } }。開委託視窗時最多每分鐘更新一次；沒有帳號後台時只顯示自己這台的紀錄。
 const REC = { t: 0, d: {}, busy: false }
@@ -3617,15 +3629,20 @@ function renderExp() {
             + `<div class="xme"><span>我的最速</span><b>${rec.fast ? fmtTime(rec.fast) : '--:--'}</b><span>通關</span><b>${rec.clear} 次</b></div>`
             + (OLA && !ACCT.user && rec.fast ? '<div class="xnote">登入帳號後的通關紀錄才會列入排名</div>' : '') + '</div>'
         // 副本戰利品：強化石＋這個難度拿得到的裝備（品質由低到高）。滑鼠移上去看詳細（expTip），觸控點一下在下方顯示
-        const gl = gearOn() ? dgGear(D, dfi) : [], stOn = enhOn()
-        h += '<div class="xdrop"><div class="jl-t"><b>副本戰利品</b></div><div class="xgear">'
+        // 來源切換（全部／精英／王／終局王／討伐寶箱）：只列出那個來源會掉的裝備；★ = 王專屬（精英不會掉）
+        const sc = gearOn() ? EX.src || '' : '', gall = gearOn() ? dgGear(D, dfi) : [], gl = sc ? gall.filter((g) => g[2].has(sc)) : gall, stOn = enhOn() && (sc === '' || sc === 'e' || sc === 'k' || sc === 'l')
+        h += '<div class="xdrop"><div class="jl-t"><b>副本戰利品</b></div>'
+        if (gall.length) h += '<div class="xsrc">' + GSRC.map(([c, n]) => `<button class="fbtn${sc === c ? ' on' : ''}" data-src="${c}">${n}</button>`).join('') + '</div>'
+        h += '<div class="xgear">'
         if (stOn) h += `<button class="q1${EX.drop === 'stone' ? ' sel' : ''}" data-drop="stone" data-tip="stone"><i class="ico" style="${icoPos(16)}"></i></button>`
-        h += gl.map(([k]) => `<button class="q${ITEMS[k].q}${EX.drop === 'i:' + k ? ' sel' : ''}" data-drop="i:${k}" data-tip="${k}"><i class="ico" style="${icoPos(ITEMS[k])}"></i></button>`).join('')
-        if (!gl.length) h += '<span class="xnone">裝備掉落即將開放</span>'
-        const gi = EX.drop.startsWith('i:') && gl.find(([k]) => 'i:' + k === EX.drop)
-        if (gi) { const I = ITEMS[gi[0]], st = itemParts({ k: gi[0] }); h += `</div><div class="xdd"><b style="color:${RARITY[I.q][1]}">${esc(I.name)}</b>${SLOT_NAME[I.slot]}${I.cls ? '・' + CLASSES[I.cls].name : ''}　${esc(stLines(st.b).concat(stLines(st.x)).join('、'))}${I.fx ? '　✦' + esc(GFX[I.fx][0] + '：' + GFX[I.fx][1]) : ''}<br><b>掉落</b>${esc(gi[1].join('、'))}</div></div></div>` }
+        h += gl.map(([k]) => `<button class="q${ITEMS[k].q}${EX.drop === 'i:' + k ? ' sel' : ''}${LOOT.bossOnly(D.id, k) ? ' bo' : ''}" data-drop="i:${k}" data-tip="${k}"><i class="ico" style="${icoPos(ITEMS[k])}"></i></button>`).join('')
+        if (!gall.length) h += '<span class="xnone">裝備掉落即將開放</span>'
+        else if (!gl.length) h += '<span class="xnone">這個難度沒有</span>'
+        const gi = EX.drop.startsWith('i:') && gall.find(([k]) => 'i:' + k === EX.drop)
+        if (gi) { const I = ITEMS[gi[0]], st = itemParts({ k: gi[0] }); h += `</div><div class="xdd"><b style="color:${RARITY[I.q][1]}">${esc(I.name)}</b>${LOOT.bossOnly(D.id, gi[0]) ? '<em class="xbo">★王專屬</em>' : ''}${SLOT_NAME[I.slot]}${I.cls ? '・' + CLASSES[I.cls].name : ''}　${esc(stLines(st.b).concat(stLines(st.x)).join('、'))}${I.fx ? '　✦' + esc(GFX[I.fx][0] + '：' + GFX[I.fx][1]) : ''}${gi[1].map((x) => '<br>' + esc(x)).join('')}</div></div></div>` }
         else if (EX.drop === 'stone' && stOn) h += `</div><div class="xdd"><b>強化石</b>${esc(stoneSrc(D, dfi).join('、'))}</div></div></div>`
-        else h += `</div><div class="xdd"><b>通關獎勵</b>◉ ${F.clear}` + (rec.clear ? '' : `　<b>首次通關</b>◉ +${F.first}`) + '</div></div></div>'
+        else if (sc) h += `</div><div class="xdd"><b>${GSRC.find((x) => x[0] === sc)[1]}${sc === 'k' ? '〈' + esc(F.names.king) + '〉' : sc === 'l' ? '〈' + esc(F.names.lord) + '〉' : ''}</b>品質 ${qSpan(dfi, sc === 'e' ? 'elite' : sc === 'k' ? 'king' : 'lord')}<br>${GSRC_INFO[sc]}</div></div></div>`
+        else h += `</div><div class="xdd"><b>通關獎勵</b>◉ ${F.clear}` + (rec.clear ? '' : `　<b>首次通關</b>◉ +${F.first}`) + (gall.length ? `<br>精英 ${qSpan(dfi, 'elite')}・王 ${qSpan(dfi, 'king')}・終局王 ${qSpan(dfi, 'lord')}　<small>點上方來源或裝備看掉落</small>` : '') + '</div></div></div>'
     } else h += `<div class="xinfo soon">${esc(D.lore || '副本籌備中，敬請期待')}</div>`
     // 出征技能（技能樹開放時）
     if (jobOn()) {
@@ -3637,7 +3654,7 @@ function renderExp() {
     // 條件與出征
     let req = ''
     if (!unl && D.need) req = `解鎖條件：通關〈${esc(DUNGEONS.find((x) => x.id === D.need).name)}〉`
-    else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉`
+    else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉` + (srvLock() && dgRec(D.id, dfi - 1).clear > 0 ? '<br><small>帳號的通關以伺服器紀錄為準：請用這個帳號再通關一次</small>' : '')
     h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div>`
     show('#tip', false); $('#expBody').innerHTML = h
     drawBanner($('#expBody .xban canvas'), D, F, shut)
@@ -3651,6 +3668,7 @@ function renderExp() {
         if ((el = q('[data-nav]'))) expPick(EX.dgi + +el.dataset.nav)
         else if ((el = q('[data-dg]'))) expPick(+el.dataset.dg)
         else if ((el = q('[data-df]'))) { const j = +el.dataset.df; if (j !== save.dfSel) { save.dfSel = j; persist(); tone(700 + j * 120, 0.08, 'triangle', 0.06); renderExp() } }
+        else if ((el = q('[data-src]'))) { EX.src = el.dataset.src; EX.drop = ''; tone(820, 0.05, 'sine', 0.04); renderExp() }
         else if ((el = q('[data-drop]'))) { EX.drop = EX.drop === el.dataset.drop ? '' : el.dataset.drop; tone(880, 0.05, 'sine', 0.04); renderExp() }
         else if (q('[data-job]')) openJob()
         else if ((el = q('[data-go]')) && !el.disabled) { const D = DUNGEONS[EX.dgi]; save.dgSel = EX.dgi; persist(); startGame(EX.dgi, D.open ? dfOf(D, save.dfSel) : 0) }
@@ -3673,7 +3691,7 @@ function expTip(k, el) {
         h += `<div class="tt">${SLOT_NAME[I.slot]}・${I.cls ? CLASSES[I.cls].name + '專用' : '全職業'}・<span style="color:${q[1]}">${q[0]}</span></div>`
         h += stLines(b).map((l) => `<div class="ts">${l}<small>（基礎）</small></div>`).join('') + stLines(x).map((l) => `<div class="ts fix">${l}<small>（附加・不受強化影響）</small></div>`).join('')
         if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
-        h += `<div class="tsrc"><b>掉落來源（${diffsOf(D)[dfi].name}・每次擊敗）</b>${g ? g[1].map((s) => `<div>${s}</div>`).join('') : '<div>這個難度不會掉落</div>'}</div>`
+        h += `<div class="tsrc"><b>掉落來源（${diffsOf(D)[dfi].name}・每次擊敗）${LOOT.bossOnly(D.id, k) ? '<span class="xbo">★王專屬</span>' : ''}</b>${g ? g[1].map((s) => `<div>${s.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])}</div>`).join('') : '<div>這個難度不會掉落</div>'}</div>`
     }
     tip.innerHTML = h; tip.classList.remove('pin'); show('#tip', true)
     const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight
@@ -5905,12 +5923,12 @@ async function cloudPush(keepalive) {
 async function acctSync(fresh) {
     const u = OLA && OLA.user; if (!u || ACCT.syncing) return
     const key = ACCT_KEY(u.id)
-    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m0.rev | 0, dirty: !!m0.dirty, role: m0.role || 'player', name: m0.name || null, banned: false }) }
+    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; Object.assign(ACCT, { user: u, firsts: null, rev: m0.rev | 0, dirty: !!m0.dirty, role: m0.role || 'player', name: m0.name || null, banned: false }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
         const r = await OLA.rpc('account_bootstrap')
         if (!OLA.user || OLA.user.id !== u.id) return
-        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict
+        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
         let cache = readJSON(key), guest = readJSON(SAVE_KEY)
         // 舊世代（重置前）的帳號快取：封存不用；舊世代的訪客存檔：不能轉移到帳號
