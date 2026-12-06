@@ -4,7 +4,9 @@
 //   npm install            （第一次，安裝 @electric-sql/pglite）
 //   node tools/pg-mock.mjs [port=54321]
 //   然後把 src/config.js 暫時改成 supabaseUrl: 'http://localhost:54321', supabaseKey: 'mock'（不要提交）
-// 「Google 登入」會直接以環境變數 MOCK_EMAIL 的信箱登入（預設 tester@example.com）。
+// 「Google 登入」會直接以環境變數 MOCK_EMAIL 的信箱登入（預設 tester@example.com）；GET /__email?email=… 可以在執行中換信箱（測試綁定衝突）。
+// 「以訪客身分遊玩」＝匿名帳號（POST /auth/v1/signup）；綁定 Google（/auth/v1/user/identities/authorize）會把同一個帳號加上上面的信箱，
+// 信箱已經屬於別的帳號時，和 Supabase 一樣帶 error_code=identity_already_exists 轉回遊戲。
 // 設定角色：/__role?email=tester@example.com&role=tester　執行 SQL（測試用）：POST /__sql { "q": "…" }　看資料：/__state
 import http from 'node:http'
 import fs from 'node:fs'
@@ -17,7 +19,7 @@ export async function boot(opts = {}) {
     await db.exec(`
         create role anon nologin; create role authenticated nologin; create role service_role nologin;
         create schema auth;
-        create table auth.users (id uuid primary key default gen_random_uuid(), email text);
+        create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false);
         create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
         grant usage on schema auth, public to anon, authenticated;
         grant execute on function auth.uid() to anon, authenticated;
@@ -50,15 +52,23 @@ export async function boot(opts = {}) {
         const r = await db.query(`select id from auth.users where email = $1`, [email]); if (r.rows[0]) return r.rows[0].id
         return (await db.query(`insert into auth.users (email) values ($1) returning id`, [email])).rows[0].id
     }
-    return { db, rpc, user, refresh }
+    // 匿名帳號（訪客）；link：把匿名帳號綁上 Google 信箱（同一個 id，is_anonymous 變 false）。信箱已被別人用 → 回傳 false
+    const anon = async () => (await db.query(`insert into auth.users (email, is_anonymous) values ('', true) returning id`)).rows[0].id
+    const link = async (uid, email) => {
+        if ((await db.query(`select 1 from auth.users where lower(email) = lower($1) and id <> $2`, [email, uid])).rows.length) return false
+        await db.query(`update auth.users set email = $1, is_anonymous = false where id = $2`, [email, uid]); return true
+    }
+    return { db, rpc, user, refresh, anon, link }
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
     const port = Number(process.argv[2] || 54321), TTL = Number(process.env.MOCK_TTL || 3600)
-    const { db, rpc, user } = await boot({ beta: process.env.MOCK_BETA !== '0' }) // 本機後台預設載入測試設定（MOCK_BETA=0 關掉）
+    const { db, rpc, user, anon, link } = await boot({ beta: process.env.MOCK_BETA !== '0' }) // 本機後台預設載入測試設定（MOCK_BETA=0 關掉）
     const codes = new Map(), tokens = new Map(), refreshes = new Map(), emails = new Map()
     const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
-    const issue = (uid) => { const a = rid(), r = rid(); tokens.set(a, { uid, exp: Date.now() + TTL * 1000 }); refreshes.set(r, uid); return { access_token: a, refresh_token: r, expires_in: TTL, expires_at: Math.floor(Date.now() / 1000) + TTL, user: { id: uid, email: emails.get(uid), user_metadata: { name: 'x' } } } }
+    let mockEmail = process.env.MOCK_EMAIL || 'tester@example.com'
+    const issue = (uid) => { const a = rid(), r = rid(); tokens.set(a, { uid, exp: Date.now() + TTL * 1000 }); refreshes.set(r, uid); const em = emails.get(uid) || ''; return { access_token: a, refresh_token: r, expires_in: TTL, expires_at: Math.floor(Date.now() / 1000) + TTL, user: { id: uid, email: em, is_anonymous: !em, user_metadata: em ? { name: 'x' } : {} } } }
+    const bearer = (req) => { const t = tokens.get((req.headers.authorization || '').replace('Bearer ', '')); return t && t.exp >= Date.now() ? t.uid : null }
     let chain = Promise.resolve() // PGlite 一次只能跑一個交易
     const serial = (f) => (chain = chain.then(f, f))
     http.createServer(async (req, res) => {
@@ -68,8 +78,27 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
         let body = {}; try { body = raw ? JSON.parse(raw) : {} } catch (_) { }
         const p = u.pathname
         try {
+            if (p === '/auth/v1/signup') { // 匿名註冊
+                if (body.email || body.phone) return send(400, { error_description: 'mock: only anonymous sign-up' })
+                const uid = await serial(() => anon()); return send(200, issue(uid))
+            }
+            if (p === '/auth/v1/user/identities/authorize') { // 綁定：要帶目前（匿名）帳號的 token
+                const uid = bearer(req); if (!uid) return send(401, { message: 'JWT expired' })
+                const a = new URL('http://localhost:' + port + '/auth/v1/authorize'); a.searchParams.set('redirect_to', u.searchParams.get('redirect_to')); a.searchParams.set('link_uid', uid)
+                return u.searchParams.get('skip_http_redirect') === 'true' ? send(200, { url: a.toString() }) : send(302, undefined, { Location: a.toString() })
+            }
+            if (p === '/__email') { mockEmail = u.searchParams.get('email') || mockEmail; return send(200, { email: mockEmail }) }
+            if (p === '/auth/v1/authorize' && u.searchParams.get('link_uid')) {
+                const back = new URL(u.searchParams.get('redirect_to')), uid = u.searchParams.get('link_uid'); back.search = ''
+                if (!(await serial(() => link(uid, mockEmail)))) {
+                    back.searchParams.set('error', 'server_error'); back.searchParams.set('error_code', 'identity_already_exists'); back.searchParams.set('error_description', 'Identity is already linked to another user')
+                    return send(302, undefined, { Location: back.toString() })
+                }
+                emails.set(uid, mockEmail); const code = rid(); codes.set(code, uid); back.searchParams.set('code', code)
+                return send(302, undefined, { Location: back.toString() })
+            }
             if (p === '/auth/v1/authorize') {
-                const back = new URL(u.searchParams.get('redirect_to')), email = process.env.MOCK_EMAIL || 'tester@example.com'
+                const back = new URL(u.searchParams.get('redirect_to')), email = mockEmail
                 const uid = await serial(() => user(email)); emails.set(uid, email)
                 const code = rid(); codes.set(code, uid); back.search = ''; back.searchParams.set('code', code)
                 return send(302, undefined, { Location: back.toString() })
