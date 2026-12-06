@@ -3,7 +3,7 @@
 import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const L = globalThis.OL_LOOT, C = L.CFG
-const { db, rpc, user } = await boot()
+const { db, rpc, user } = await boot({ beta: true }) // 測試設定（loot_beta）也載入：一般玩家 B 用正式的 loot，GM 用 loot_beta
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 400)) } else console.log('✓ ' + msg) }
 const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
@@ -47,10 +47,9 @@ r = await call(A, 'run_drop', { p_run: run, p_src: 'dragon' }); ok(r.ok === fals
 r = await call(B, 'run_drop', { p_run: run, p_src: mob }); ok(r.ok === false && r.reason === 'norun', '別人的場次', r)
 await age(run, 700)
 let okN = 0, lim = 0; for (let i = 0; i < 400; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: mob }); if (r.ok) okN++; else if (r.reason === 'limit') lim++ }
-const capE = 4 + 700 * L.at(C.dg.goblin.er, 0)
-ok(okN > 0 && lim > 0 && okN <= capE + 2, `菁英回報有上限（接受 ${okN}／400，上限約 ${capE.toFixed(1)}）`)
+ok(okN === 4 && lim === 396, `普通：菁英回報上限 = 固定精英 4 隻（接受 ${okN}／400）`)
 okN = 0; for (let i = 0; i < 4; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: 'king' }); if (r.ok) { okN++; if (!(r.items.length <= 1 && r.stones === L.at(C.dg.goblin.sb, 0))) ok(false, '王的掉落內容（最多一件，不保證）', r) } }
-ok(okN === 2, '王最多 2 隻', okN)
+ok(okN === 1, '普通：一般王只判定 1 次', okN)
 r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length <= 1 && r.wheel >= 0 && r.wheel < L.BOARD_N && r.board.length === L.BOARD_N, '終局王掉落＋討伐寶箱盤面', r)
 const wheel = r.wheel, row0 = r
 r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length === 0 && r.wheel === wheel && JSON.stringify(r.board) === JSON.stringify(row0.board), '終局王重複回報不會再擲一次（盤面也一樣）', r)
@@ -130,6 +129,7 @@ r = await call(A, 'run_claim', { p_rev: rev }); ok(r.ok && r.n === 0, '沒有可
 // ── 背包滿了 ──
 let s = (await getSave(A)).data; s.bag = s.bag.map((o) => (o && o.k === 'stone' ? { ...o, n: 99 } : o) || { u: 9000, k: 'rename', n: 99 }); s.box = [] // 強化石的堆疊也塞滿：結算的強化石一定得進暫存箱
 await db.query(`update public.saves set data = $2 where user_id = $1`, [A, s]) // 直接把背包塞滿（繞過存檔檢查）
+await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 1) on conflict do nothing`, [A]) // 地獄要先通關困難（測試玩家的 loot_beta 有 lock）
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 2, p_cls: 'knight' }); run = r.run; await age(run, 700)
 await call(A, 'run_drop', { p_run: run, p_src: 'king' }); await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 620, p_gold: 100, p_kills: 9, p_won: true, p_hp50: false, p_king: true, p_first: true })
@@ -180,25 +180,26 @@ t.gold += 999
 r = await call(B, 'save_put', { p_data: t, p_rev: 2 }); ok(r.ok && r.fixed, '切成 "all" 之後一般玩家也受檢查', r)
 
 // ── 大量擲骰：每個副本・難度都不會出錯，品質不超出該難度的範圍（普通 綠～藍、困難 綠～紫、地獄 藍～紅；金裝暫時封鎖；轉盤也一樣） ──
+const G = await user('g@example.com'); await call(G, 'account_bootstrap', {}); await db.query(`update public.profiles set role = 'gm' where id = $1`, [G]) // GM：用 loot_beta（新掉落池），不受解鎖限制
 const QR = [[0, 2], [0, 3], [2, 4]]
 ok(C.qmax === 4, '目前開放到紅裝（qmax = 4）')
 for (const dg of Object.keys(C.dg)) {
     const D = C.dg[dg], dist = []
     ok(L.nDiff(dg) === 3, `${dg} 有三個難度`)
     for (let diff = 0; diff < L.nDiff(dg); diff++) {
-        const q = [0, 0, 0, 0, 0, 0], qe = [0, 0, 0, 0, 0, 0]; let bad = 0, out = []
+        const q = [0, 0, 0, 0, 0, 0], qe = [0, 0, 0, 0, 0, 0], KN = L.at(D.kmax, diff); let bad = 0, out = [], ek = 0
         const chk = (k) => { const v = C.items[k] ? C.items[k].q : 0; if (L.GEAR[k] && (v < QR[diff][0] || v > QR[diff][1] || (v === 0 && !L.wearOK(k, 'mage')))) out.push(k); return v }
         for (let i = 0; i < 14; i++) {
-            const id = (await call(B, 'run_start', { p_dungeon: dg, p_diff: diff, p_cls: 'mage' })).run; await age(id, 900)
-            for (let j = 0; j < 3; j++) for (const m of Object.keys(D.mobs)) { const x = await call(B, 'run_drop', { p_run: id, p_src: m }); if (x._err) bad++; else if (x.ok) for (const k of x.items) qe[chk(k)]++ }
-            for (const src of ['king', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else { for (const k of x.items) q[chk(k)]++; if (src === 'lord') { const c = x.board && x.board[x.wheel]; if (!c) bad++; else for (const b of x.board) chk(b[0]) } } }
+            const id = (await call(G, 'run_start', { p_dungeon: dg, p_diff: diff, p_cls: 'mage' })).run; await age(id, 900)
+            for (let j = 0; j < 3; j++) for (const m of Object.keys(D.mobs)) { const x = await call(G, 'run_drop', { p_run: id, p_src: m }); if (x._err) bad++; else if (x.ok) { ek++; for (const k of x.items) qe[chk(k)]++ } } // 超過出怪規則的精英回報會被拒（limit），只統計被接受的
+            for (const src of [...Array(KN).fill('king'), 'lord']) { const x = await call(G, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else { for (const k of x.items) q[chk(k)]++; if (src === 'lord') { const c = x.board && x.board[x.wheel]; if (!c) bad++; else for (const b of x.board) chk(b[0]) } } }
         }
         if (bad) ok(false, `${dg} 難度 ${diff} 擲骰出錯`, bad)
         ok(!out.length, `${dg} 難度 ${diff} 掉落品質都在範圍內（王 ${q.join('/')}、菁英 ${qe.join('/')}）`, out)
-        // 實際掉落率：精英照 pe（普通 3.3%、困難 3%、地獄 2.25%），王・終局王照 pq（普通 11%、困難 10%、地獄 7.5%）
-        const ek = 14 * 3 * Object.keys(D.mobs).length, bk = 14 * 3, sum = (a) => a.reduce((x, y) => x + y, 0)
-        const we = sum(L.tblOf('elite', diff)) / 100, wb = sum(L.tblOf('king', diff)) / 100
-        ok(Math.abs(sum(qe) / ek - we) < 0.05, `${dg} 難度 ${diff} 精英每次掉裝 ${(sum(qe) / ek * 100).toFixed(1)}%（表上 ${(we * 100).toFixed(2)}%）`)
+        // 實際掉落率：精英照 pe，王照 pk、終局王照 pl（GM 用 loot_beta）
+        const bk = 14 * (KN + 1), sum = (a) => a.reduce((x, y) => x + y, 0)
+        const we = sum(L.tblOf('elite', diff)) / 100, wb = (KN * sum(L.tblOf('king', diff)) + sum(L.tblOf('lord', diff))) / 100 / (KN + 1) // 王 ×kmax + 終局王 ×1
+        ok(ek > 0 && Math.abs(sum(qe) / ek - we) < Math.max(0.05, 4 * Math.sqrt(we * (1 - we) / ek)), `${dg} 難度 ${diff} 精英每次掉裝 ${(sum(qe) / ek * 100).toFixed(1)}%（表上 ${(we * 100).toFixed(2)}%）`)
         ok(Math.abs(sum(q) / bk - wb) < 0.2, `${dg} 難度 ${diff} 王每次掉裝 ${(sum(q) / bk * 100).toFixed(1)}%（表上 ${(wb * 100).toFixed(2)}%）`)
         dist.push(q.slice(1).join('/'))
     }
@@ -235,13 +236,14 @@ for (const [nm, tb] of [['精英', 'elite'], ['王', 'king']]) for (let diff = 0
     ok(!bad.length && !got[5] && !wrong, `${nm} 難度 ${diff} 各品質 ${got.map((x) => +(x / N * 100).toFixed(2)).join('/')}%（表上 ${pq.join('/')}%），白裝都是弓手穿得上的`, [bad, wrong])
 }
 // ── 討伐寶箱盤面：伺服器的 _board_make 產生 3000 個盤面，每個都是 20 格、機率合計 100、品質在難度範圍內、白裝都穿得上；
-//    平均每個品質的機率接近 pq（盤面之間會不同）；用戶端的 makeBoard 也一樣
+//    平均每個品質的機率接近盤面設定（盤面之間會不同）；用戶端的 makeBoard 也一樣
 for (let diff = 0; diff < 3; diff++) {
     const N = 3000, rows = (await db.query(`select public._board_make($1::jsonb, ${diff}, 'swordsman', $2::jsonb) b from generate_series(1, ${N})`, [JSON.stringify(C.dg.goblin), JSON.stringify(C)])).rows
     const avg = [0, 0, 0, 0, 0, 0], shapes = new Set(); let bad = 0
     const check = (b) => { if (b.length !== L.BOARD_N || Math.abs(b.reduce((a, c) => a + +c[2], 0) - 100) > 0.01) return 1; for (const [k] of b) if (L.GEAR[k] && (L.GEAR[k].q < QR[diff][0] || L.GEAR[k].q > QR[diff][1] || L.GEAR[k].q > C.qmax || (L.GEAR[k].q === 0 && !L.wearOK(k, 'swordsman')))) return 1; return 0 }
     for (const { b } of rows) { bad += check(b); shapes.add(b.map((c) => c[0]).join()); for (const [k, , p] of b) if (L.GEAR[k]) avg[L.GEAR[k].q] += +p / N }
-    const pq = L.tblOf('king', diff), off = pq.map((p, q) => Math.abs(avg[q] - p) > Math.max(0.15, p * 0.08) ? q : -1).filter((q) => q >= 0)
+    const pq = [0, 0, 0, 0, 0, 0]; for (const [q, a, b, p] of C.dg.goblin.board[diff].g) if (q <= C.qmax) pq[q] = (a + b) / 2 * p // 盤面設定：每格 p%、格數 a～b
+    const off = pq.map((p, q) => Math.abs(avg[q] - p) > Math.max(0.15, p * 0.08) ? q : -1).filter((q) => q >= 0)
     ok(!bad && shapes.size > N * 0.95 && !off.length, `伺服器盤面 難度 ${diff}：${N} 個都合規、${shapes.size} 種不同，平均各品質 ${avg.map((x) => +x.toFixed(2)).join('/')}%（pq ${pq.join('/')}%）`, [bad, off])
     let badJ = 0; const avgJ = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < N; i++) { const b = L.makeBoard('goblin', diff, 'swordsman'); badJ += check(b); for (const [k, , p] of b) if (L.GEAR[k]) avgJ[L.GEAR[k].q] += p / N }
     ok(!badJ && avgJ.every((x, q) => Math.abs(x - avg[q]) < Math.max(0.2, avg[q] * 0.08)), `用戶端盤面 難度 ${diff} 和伺服器一致（${avgJ.map((x) => +x.toFixed(2)).join('/')}%）`, badJ)
@@ -249,10 +251,12 @@ for (let diff = 0; diff < 3; diff++) {
 // ── 金裝封鎖：就算表上給金裝機率，qmax = 4 時伺服器也擲不出金裝（機率不轉給其他品質）；改成 qmax = 5 就重新開放 ──
 const cfg0 = (await db.query(`select v from public.game_config where k = 'loot'`)).rows[0].v
 const setCfg = (o) => db.query(`update public.game_config set v = $1 where k = 'loot'`, [JSON.stringify(o)])
-const tGold = (qm) => ({ ...cfg0, qmax: qm, pq: cfg0.pq.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row), pe: cfg0.pe.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row) })
+const g100 = (t) => t && t.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row)
+const tGold = (qm) => ({ ...cfg0, qmax: qm, pq: g100(cfg0.pq), pe: g100(cfg0.pe), pk: g100(cfg0.pk), pl: g100(cfg0.pl) })
+await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0), ($1, 'crypt', 1) on conflict do nothing`, [B]) // 地獄墓穴要先解鎖（lock）
 const hellDrops = async () => { const id = (await call(B, 'run_start', { p_dungeon: 'crypt', p_diff: 2, p_cls: 'knight' })).run; await age(id, 900); const out = []; for (const src of ['skel', 'ghoul', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); out.push(...(x.items || [])) } return out }
 await setCfg(tGold(4)); let hd = await hellDrops(); ok(hd.length === 0, '金裝機率 100% 但 qmax = 4 → 一件都不掉（不轉給其他品質）', hd)
-await setCfg(tGold(5)); hd = await hellDrops(); ok(hd.length === 4 && hd.every((k) => L.GEAR[k].q === 5), '改成 qmax = 5 → 金裝重新開放', hd)
+await setCfg(tGold(5)); hd = await hellDrops(); ok(hd.length === (cfg0.nofb ? 1 : 4) && hd.every((k) => L.GEAR[k].q === 5), '改成 qmax = 5 → 金裝重新開放' + (cfg0.nofb ? '（只在終局王的池裡）' : ''), hd)
 await setCfg(cfg0)
 // ── 存檔裡的金裝：_qlock 換成賣價（金裝 800），從背包、裝備欄、暫存箱拿掉；可重複執行、會先備份 ──
 s = (await getSave(B)).data

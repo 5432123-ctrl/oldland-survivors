@@ -664,6 +664,13 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 /* 討伐委託：副本戰利品的說明框 */
 #tip .tsrc { margin-top: 6px; padding-top: 5px; border-top: 1px solid #ffffff1a; font-size: 11.5px; color: #b9ad90; } #tip .tsrc b { display: block; color: #e3d6b4; font-size: 12px; margin-bottom: 1px; }
 .xgear .xnone { font-size: 11px; color: #7a705c; align-self: center; margin-left: 4px; }
+/* 副本戰利品：來源切換（精英／王／終局王／討伐寶箱）與王專屬標記 ★ */
+.xsrc { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; } .xsrc .fbtn { font: inherit; font-size: 11px; color: #a99f88; background: #14110d; border: 1px solid #5a4a2a; border-radius: 3px; padding: 1px 6px; cursor: pointer; }
+.xsrc .fbtn.on { color: #1a1408; background: var(--gold); border-color: var(--gold); font-weight: bold; } .xsrc .fbtn:hover { filter: brightness(1.3); }
+.xgear button { position: relative; } .xgear button.bo::after { content: "★"; position: absolute; right: -3px; top: -5px; font-size: 10px; line-height: 1; color: #ffd766; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; }
+.xbo { font-style: normal; font-size: 10.5px; color: #ffd766; margin-right: 5px; } #tip .tsrc .xbo { margin-left: 6px; font-weight: normal; }
+.xdd small { color: #7a705c; font-size: 10.5px; }
+@media (pointer: coarse) { .xsrc .fbtn { padding: 3px 8px; font-size: 12px; } }
 
 /* ───────── 選角畫面／職業展示廳（#create）：畫布上是實際的戰鬥示範，面板圍在四周；.nar = 窄螢幕（手機直向）版面，由 crFit 切換 ───────── */
 #create { position: fixed; inset: 0; z-index: 20; display: grid; grid-template: "top top top" auto "list stage info" minmax(0, 1fr) "bot bot bot" auto / auto minmax(0, 1fr) auto; gap: 10px 14px;
@@ -889,3 +896,50 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .setq .seg button.on { background: #7a4a14; border-color: #ffd766; color: #ffe9a8; font-weight: bold; }
 .qhint { margin-top: -4px; text-align: left; }
 #perf { position: fixed; left: 8px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 7; pointer-events: none; font: bold 12px/1.3 system-ui, sans-serif; color: #b8ffcf; background: #0009; padding: 2px 7px; border-radius: 6px; }
+/* ── 倉庫・裝備商店（v1.0.3）：沿用背包／鐵匠的外框（.win）、格子（.slot）、右側面板（.fr）與按鈕 */
+#depot, #gshop { position: fixed; inset: 0; z-index: 10; pointer-events: auto; display: flex; align-items: center; justify-content: center; background: #05050c66; }
+#depotWin { width: 798px; } #gshopWin { width: 660px; }
+#depotBody, #gshopBody { display: flex; flex-direction: column; gap: 7px; text-align: left; font-size: 12px; }
+#depotWin.busy .dgrid, #gshopWin.busy .fmain { pointer-events: none; opacity: .72; }
+#depotBody .fq, #gshopBody .fq { min-height: 17px; font-size: 12.5px; color: #e3d6b4; }
+.fbtn { font: inherit; font-size: 11px; color: var(--gold); background: #14110d; border: 1px solid var(--gold2); border-radius: 3px; padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+.fbtn:hover:not(:disabled) { filter: brightness(1.4); } .fbtn:disabled { opacity: .35; cursor: default; }
+.fbtn.on { color: #ffe2a0; background: linear-gradient(#7a2414, #3a0e08); border-color: var(--gold); }
+.fbtn i { font-style: normal; font-size: 7px; color: #8fe08a; vertical-align: 3px; margin-left: 2px; }
+.jl-t .dtabs { margin-left: auto; display: flex; gap: 4px; } .jl-t .dtabs .fbtn { margin-left: 0; padding: 2px 8px; }
+.jl-t small.no { color: #ff7a6a; }
+.dmain { display: flex; gap: 16px; justify-content: center; }
+.dcol { flex: none; }
+.dgrid { display: grid; grid-template-columns: repeat(8, 44px); gap: 1px; margin-top: 4px; }
+.dfoot { display: flex; align-items: center; gap: 14px; padding-top: 6px; border-top: 1px solid #d9b45a55; font-size: 10.5px; line-height: 1.5; color: #8a8169; } .dfoot b { color: #e3d6b4; }
+.dgold { flex: none; font-size: 14px; font-weight: bold; color: #ffd766; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+#depotWin.port { width: 414px; } #depotWin.port .dmain { flex-direction: column; align-items: center; gap: 6px; }
+.gtabs { display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid #d9b45a88; }
+.gtab { font: inherit; font-size: 13px; letter-spacing: 2px; color: #a99f88; background: #14110d; border: 1px solid var(--gold2); border-bottom: 0; border-radius: 4px 4px 0 0; padding: 4px 16px 3px; cursor: pointer; }
+.gtab:hover { filter: brightness(1.3); } .gtab.on { color: #ffe2a0; background: linear-gradient(#7a2414, #3a0e08); border-color: var(--gold); }
+.gtabs .dgold { margin-left: auto; padding-bottom: 3px; }
+.ggrid { display: grid; grid-template-columns: repeat(5, 56px); gap: 4px; margin-top: 5px; }
+.gcell { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 0 3px; background: #00000030; border: 1px solid #d9b45a33; border-radius: 4px; cursor: pointer; color: #ffd766; }
+.gcell .slot { pointer-events: none; } .gcell em { font: bold 11px/1.2 "Trebuchet MS", sans-serif; font-style: normal; text-shadow: 0 1px 1px #000; }
+.gcell:hover { filter: brightness(1.25); } .gcell.on { border-color: var(--gold); background: #d9b45a26; box-shadow: 0 0 6px #ffd76688; } .gcell.poor em { color: #ff7a6a; }
+#gshopWin .fl { width: 296px; } #gshopWin .fl.wide { width: auto; } #gshopWin .fr { min-height: 318px; }
+#gshopWin .fnone { flex-direction: column; text-align: center; line-height: 1.8; } #gshopWin .fnone small { font-size: 10.5px; color: #6a624f; }
+.gprev { display: flex; align-items: center; gap: 10px; }
+.gbig { position: relative; flex: none; width: 76px; height: 78px; display: flex; align-items: center; justify-content: center; background: url(../assets/ui/slot.png) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.gbig .ico { width: 56px; height: 56px; } .gbig .en { position: absolute; left: 8px; top: 7px; font: bold 13px/1 "Trebuchet MS", sans-serif; font-style: normal; color: #ffd766; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+.gprev b { display: block; font-size: 15px; letter-spacing: 1px; } .gprev small { display: block; font-size: 10.5px; color: #a99f88; line-height: 1.5; } .gprev .ok { color: #8fe08a; } .gprev .no { color: #ff7a6a; }
+.gst { display: flex; flex-wrap: wrap; gap: 1px 12px; font-size: 13px; color: #8fe08a; } .gst .fix { color: #a8e4ff; }
+.gcmp { display: flex; flex-wrap: wrap; gap: 1px 10px; padding: 3px 7px; font-size: 11.5px; color: #a99f88; background: #00000038; border-radius: 3px; }
+.gcmp small { flex-basis: 100%; font-size: 10.5px; color: #8a8169; } .gcmp .ok, .gcmp.ok { color: #8fe08a; } .gcmp .no, .gcmp.no { color: #ff7a6a; }
+.gdesc { flex: 1; font-size: 11.5px; line-height: 1.5; color: #b9ad90; }
+.fcost .gback { color: #8a8169 !important; font-size: 11px; }
+.gsum { display: flex; justify-content: space-between; align-items: baseline; padding-top: 4px; border-top: 1px solid #d9b45a33; font-size: 13px; color: #e3d6b4; } .gsum b { color: #ffd766; font-size: 15px; }
+.gquick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; font-size: 10.5px; color: #8a8169; }
+.slot.pick { filter: brightness(1.3) drop-shadow(0 0 4px #ffd766); z-index: 1; }
+.slot.pick::before { content: "✔"; position: absolute; right: 3px; top: 2px; z-index: 2; font: bold 13px/1 sans-serif; color: #ffd766; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
+#gshopWin.port { width: 414px; } #gshopWin.port .fmain { flex-direction: column; } #gshopWin.port .fl { width: auto; align-self: center; }
+#gshopWin.port .fr { min-height: 0; } #gshopWin.port .ggrid { grid-template-columns: repeat(7, 50px); gap: 2px; } #gshopWin.port .gdesc { flex: none; }
+@media (pointer: coarse) { .fbtn { padding: 4px 10px; font-size: 12px; } .jl-t .dtabs .fbtn { padding: 4px 10px; } .gtab { padding: 6px 18px 5px; } }
+
+#gshopWin.port .gquick .fbtn { padding: 3px 6px; font-size: 11px; }
+#gshopWin .btn.big[data-gdo] { white-space: nowrap; letter-spacing: 1px; padding-left: 8px; padding-right: 8px; }

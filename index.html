@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=49">
+<link rel="stylesheet" href="src/style.css?v=56">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -151,6 +151,19 @@
       <div class="whint">點兩下道具即可裝備或使用</div>
     </div>
   </div>
+  <!-- 倉庫（倉庫管理員 酷酷虎）、裝備商店（裝備商人 班洛）：v1.0.3，內容由 game.js 的 renderDepot／renderGShop 產生 -->
+  <div id="depot" class="hidden">
+    <div id="depotWin" class="win">
+      <div class="wtitle"><span>倉庫</span><button id="btnDepotClose" class="wx" title="關閉 (Esc)">✕</button></div>
+      <div id="depotBody"></div>
+    </div>
+  </div>
+  <div id="gshop" class="hidden">
+    <div id="gshopWin" class="win">
+      <div class="wtitle"><span>裝備商店</span><button id="btnGShopClose" class="wx" title="關閉 (Esc)">✕</button></div>
+      <div id="gshopBody"></div>
+    </div>
+  </div>
   <div id="tip" class="hidden"></div>
   <div id="gtoast"></div>
   <button id="btnAct" class="btn big hidden"></button>
@@ -264,14 +277,14 @@
   </div>
 </div>
 
-<script src="src/news.js?v=49"></script>
-<script src="src/head.js?v=49"></script>
-<script src="src/atlas.js?v=49"></script>
-<script src="src/config.js?v=49"></script>
-<script src="src/account.js?v=49"></script>
-<script src="src/names.js?v=49"></script>
-<script src="src/net.js?v=49"></script>
-<script src="src/loot.js?v=49"></script>
-<script src="src/game.js?v=49"></script>
+<script src="src/news.js?v=56"></script>
+<script src="src/head.js?v=56"></script>
+<script src="src/atlas.js?v=56"></script>
+<script src="src/config.js?v=56"></script>
+<script src="src/account.js?v=56"></script>
+<script src="src/names.js?v=56"></script>
+<script src="src/net.js?v=56"></script>
+<script src="src/loot.js?v=56"></script>
+<script src="src/game.js?v=56"></script>
 </body>
 </html>

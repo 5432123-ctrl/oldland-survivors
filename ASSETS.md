@@ -25,6 +25,7 @@
 | `assets/ui/oldland-login-bg.png` 等 | `public/ui/login/`、`public/ui/oldland-v1/` | 使用者製作的 OLDLAND UI 圖 |
 | `assets/npc/{barok,lina,glen,rayne}.png` | `素材包/NPC/*.zip` 的 `Idle/rotations/`（8 個方向的 64px 站姿橫排成 512×64，順序同角色圖格：下、左下、左、左上、上、右上、右、右下） | 使用者以 PixelLab 產生的 NPC：巴洛克（副本討伐官）、莉娜（道具商人）、葛倫（強化鐵匠）、雷恩（公會會長）；條款同上 |
 | `assets/npc/wen.png` | `素材包/NPC/文老爸.zip` 的 `Idle/animations/{Idle,Walking}/`（96px 一格，1536×768：8 列 = 8 個方向，順序同上；欄 0–7 站姿動畫、8–15 走路動畫） | 使用者以 PixelLab 產生的趣味 NPC：強悍哥 文老爸（村莊閒晃，測試中）；條款同上 |
+| `assets/npc/{banlo,tiger}.png` | `素材包/NPC/{笑面班洛,酷酷虎}.zip` 的 `Idle/animations/<待機動畫>/<方向>/frame_*.png`，由 `tools/npc_sheet.py` 去掉透明邊後排成一張（列 = 8 個方向，順序同上；欄 = 8 幀待機動畫。班洛 92×91 一格、酷酷虎 72×79 一格），並打包進 `assets/v2/img/npc/` | 使用者以 PixelLab 產生的 NPC：班洛（裝備商人）、酷酷虎（倉庫管理員），v1.0.3；條款同上 |
 | `assets/items/{coin,potion,scroll,chest}.png` | `素材包/物品/`（金幣、補品、磁力卷軸、寶箱；1254px 的三張裁邊後縮小，補品為原檔） | 使用者提供的物品圖，戰鬥中的掉落物 |
 | `assets/items/gear.png` | 以 PixelLab 產生的 32px 道具圖示（17 格橫排：皮帽、手套、皮靴、長褲、腰帶、皮甲、法袍、紅玉戒指、藍玉戒指、護符、長劍、木杖、補給箱、紅色藥水、金幣袋、更名卷軸、強化石；強化石是 PixelLab `create_image_pixflux` 32px，原圖另存 `素材包/強化石-icon32.png`），圖格編號見 `src/game.js` 的 `ITEMS[*].icon` | PixelLab 使用條款，同上 |
 | `assets/items/loot.png` | 以 PixelLab（pixflux 32px、透明背景）產生的副本掉落裝備與道具圖示，10 欄 × 8 列、每格 32px：第 0–25 格哥布林之夜裝備、26–52 格亡骨墓穴裝備、53 大金幣袋、54 勇者手記、55 討伐寶箱小圖示、56–75 格白色基礎裝備（木製／皮革，原始單張圖在 `素材包/裝備圖示/white/`）。格號對應 `src/loot.js` 每件道具的 `li`；原始單張圖在 `素材包/裝備圖示/`（不進版控） | 自行生成 |

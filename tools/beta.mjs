@@ -19,7 +19,8 @@ fs.mkdirSync(path.join(beta, 'src'), { recursive: true })
 let html = fs.readFileSync(path.join(src, 'index.html'), 'utf8')
 if (!html.includes('<head>')) throw new Error('index.html 沒有 <head>')
 html = html.replace('<head>', '<head>\n<base href="../">').replace(/(href|src)="src\//g, '$1="beta/src/')
-html = html.replace(/<title>([^<]*)<\/title>/, '<title>$1（v1.0.2 測試版）</title>')
+const build = (fs.readFileSync(path.join(src, 'src', 'game.js'), 'utf8').match(/const BUILD = '([^']+)'/) || [])[1] || '?' // 測試版的版本號跟著 game.js 的 BUILD
+html = html.replace(/<title>([^<]*)<\/title>/, `<title>$1（v${build} 測試版）</title>`)
 fs.writeFileSync(path.join(beta, 'index.html'), html)
 
 // src/：樣式表裡的 url(../assets/…) 多一層

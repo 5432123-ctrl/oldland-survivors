@@ -94,27 +94,39 @@ const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
     jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' }
 }
-const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格
+const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格（v1.0.2 以前；v1.0.3 公開後由 SELL2 取代）
+// v1.0.3 裝備商人班洛的收購價（2026-12 使用者指定）：白 50（皮製白裝 200）、綠 1200、藍 3200、紫 8800、紅 22000、金 100000。
+//   公開前只在 shop_sell（測試玩家）使用；town.on = 'all' 之後 items[k].sell 也改用這份（背包滿自動賣出、存檔檢查的總值都跟著換）。
+const SELL2 = [50, 1200, 3200, 8800, 22000, 100000], SELL2_LEATHER = 200
+const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL2[I.q])
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 6,
+    v: 10,
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
-    // 重新開放金裝：把 qmax 改成 5、在 pe／pq 的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
+    // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
-    // 裝備掉落：每打倒一隻精英、王或終局王，各擲一次。表[難度] = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的就是沒掉裝備。
-    // 一次最多掉一件；抽中品質後，從這個來源的掉落池抽同品質的裝備（池裡沒有就從整個副本同品質的裝備平均抽）。一般怪物不掉裝備。
-    // 白裝（基礎裝備）不在掉落池裡：從全部白裝裡只抽「這場的職業穿得上的」（wearOK）。白裝給新手：普通 30%、困難 15%，地獄不掉。
-    // pe：精英　普通 白 30%、綠 2.4%、藍 0.9%　困難 白 15%、綠 1.5%、藍 1.2%、紫 0.3%　地獄 藍 1.5%、紫 0.6%、紅 0.15%
-    pe: [[30, 2.4, 0.9, 0, 0, 0], [15, 1.5, 1.2, 0.3, 0, 0], [0, 0, 1.5, 0.6, 0.15, 0]],
-    // pq：王、終局王　普通 白 30%、綠 8%、藍 3%　困難 白 15%、綠 5%、藍 4%、紫 1%　地獄 藍 5%、紫 2%、紅 0.5%
-    pq: [[30, 8, 3, 0, 0, 0], [15, 5, 4, 1, 0, 0], [0, 0, 5, 2, 0.5, 0]],
+    // ───── 裝備掉落（v1.0.3，2026-12-06 使用者定案；同日第二版全面調降機率，掉落池與來源不變）：三種來源各有自己的品質範圍與掉落池
+    //   精英：基礎裝備（白、綠）＋少數藍色飾品，和強化石。　王（5:00 的第一隻王；地獄終局時另一隻也算）：較稀有的裝備與王專屬裝備。
+    //   終局王：副本最高價值的裝備＋討伐寶箱（小瑪莉）。
+    // 每打倒一隻擲一次，一次最多一件。表[難度] = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的就是沒掉裝備。
+    // 抽中品質後只從「這個來源的掉落池」抽同品質的裝備（nofb：池裡沒有這個品質就不掉，不會從整個副本補抽——王專屬裝備不會從精英身上掉出來）。
+    // 白裝（基礎裝備）不在掉落池裡：從全部白裝裡只抽「這場的職業穿得上的」（wearOK）。有色裝備不分職業。一般怪物不掉裝備。
+    //   品質範圍　普通：精英 白綠、王 綠藍、終局王 綠藍　困難：精英 白綠藍、王 綠藍紫、終局王 藍紫　地獄：精英 藍、王 藍紫、終局王 藍紫紅
+    // 完整通關每場有色裝備期望（小瑪莉轉 1 次）約 普通 0.17、困難 0.20、地獄 0.21 件（每小時約 0.9／1.0／1.1 件）；精英與王的判定次數由伺服器依出怪規則驗證（kmax、ef、ew）。
+    pe: [[10, 1, 0, 0, 0, 0], [2, 0.3, 0.05, 0, 0, 0], [0, 0, 0.1, 0, 0, 0]], // 精英
+    pk: [[0, 3, 0.5, 0, 0, 0], [0, 2, 1, 0.2, 0, 0], [0, 0, 2, 0.5, 0, 0]], // 王
+    pl: [[0, 5, 1, 0, 0, 0], [0, 0, 3, 0.5, 0, 0], [0, 0, 5, 1, 0.2, 0]], // 終局王
+    nofb: true,
+    // lock：伺服器 run_start 檢查副本與難度的解鎖（要有前一個難度／前一章的通關紀錄 run_firsts；GM 不受限）。用戶端也照伺服器的紀錄判斷能不能出征
+    lock: true,
     // 沒有自己職業限定裝備（衣服）的職業，可以借穿哪個職業的（和 game.js 的 CLASSES[k].wear 一致）
     wear: { archer: 'mage', swordsman: 'knight' },
     // 討伐寶箱（終局王）：每次打倒終局王，伺服器都重新產生一個 BOARD_N 格的獎勵盤面（makeBoard），跑燈停在哪一格就拿哪一格。
     // board[難度] = { g: [[品質, 最少格, 最多格, 每格機率%], …], m: [[道具, 數量, 權重], …] }
-    //   g：每個品質這次放幾格（在最少～最多之間隨機），每一格的機率固定——放得越多格，這個盤面拿到該品質的機率就越高。
-    //      平均下來和 pq 差不多（例：普通綠裝 1～3 格 × 4% ≈ 8%）。品質 > qmax 的列整列跳過（金裝封鎖中）。
+    //   g：每個品質放幾格（在最少～最多之間隨機）與每一格的機率。v1.0.3 起格數固定（最少 = 最多），每次轉動各品質的合計機率固定：
+    //      普通 綠 3%、藍 0.5%；困難 藍 2%、紫 0.3%；地獄 藍 3%、紫 0.5%、紅 0.1%（使用者指定的是「各品質所有格子的合計」）。
+    //      品質範圍和該難度的終局王相同；裝備格只放王與終局王掉落池裡的裝備（dg.wheel，下面自動填）。品質 > qmax 的列整列跳過（金裝封鎖中）。
     //   m：剩下的格子全部是道具，先每種放一格，其餘依權重隨機補滿（同一種道具可以佔好幾格）；道具格平分剩下的機率（依權重）。
     // 轉動次數：第 1 次免費；之後最多再轉 respin 次，每次花副本的 spin[難度] 金幣（從身上的金幣扣，不是這場撿到的）。
     //   每次轉動都用同一個盤面（王倒下時產生、固定不變），每格機率相同、各次獨立（同一格可以再中一次）。
@@ -133,45 +145,62 @@ const CFG = {
             spin: [1000, 5000, 10000], // 討伐寶箱第 2 次轉動的金幣價格（各難度；所有副本統一）
             spind: [[5, 25, 50], [10, 50, 100]], // 鑽石轉動價格：[第 2 次, 第 3 次][難度]
             sc: [2, 3, 5], sf: 3, se: [0.25, 0.35, 0.45], sb: [1, 2, 3], // 強化石：通關、首通加碼、精英掉 1 顆的機率、每隻王幾顆
-            er: [0.03, 0.12, 0.2], // 每秒最多可以回報幾隻精英（伺服器用來擋灌水）
+            // 伺服器驗證掉落判定次數（_elite_cap、_run_drop），必須和 src/game.js 的出怪規則一致（tools/test-pools.mjs 會比對）：
+            //   kmax：每個難度一般王最多判定幾次（地獄終局多一隻）　ef：固定出現的精英 [秒, 隻數]（EVENTS 的 elite: true）
+            //   ew：怪潮生怪速度 [起始秒, 每秒隻數]，最後一段之後每秒再加 ewg（waveAt）　en／ep：各難度的怪物數量倍率與每隻變精英的機率（GOBLIN_DIFFS 的 n／elite，90 秒起）
+            kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.0], [60, 3.0], [120, 3.4], [180, 4.6], [270, 5.4], [360, 6.5], [480, 7.5]], ewg: 1 / 60,
+            en: [1, 1.5, 2], ep: [0, 0.005, 0.008],
+            // 精英：怪物主題的綠裝＋三件藍色飾品（獵手皮褲、狼牙項鍊、幸運兔腳戒）。權重只在同品質之間比較
             mobs: {
-                slime: W({ g_ring1: 100, g_belt1: 40, g_ring2: 20 }),
-                rabbit: W({ g_foot1: 100, g_ring2: 40, g_foot3: 10 }),
-                goblin: W({ g_head1: 100, g_belt1: 80, g_sword1: 50, g_staff1: 50, g_legs2: 30, g_belt3: 8 }),
-                archer: W({ g_hand1: 100, g_legs2: 40, g_neck2: 40, g_staff1: 40, g_staff2: 25, g_foot3: 10 }),
-                warrior: W({ g_sword1: 100, g_head1: 60, g_sword2: 40, g_body2k: 35, g_body2m: 35, g_sword3: 8, g_staff3: 8, g_belt3: 8 })
+                slime: W({ g_ring1: 100, g_belt1: 40, g_ring2: 30, g_neck2: 10, g_legs2: 10 }),
+                rabbit: W({ g_foot1: 100, g_ring2: 40, g_legs2: 20, g_neck2: 10 }),
+                goblin: W({ g_head1: 100, g_belt1: 80, g_sword1: 50, g_staff1: 50, g_legs2: 30, g_ring2: 10, g_neck2: 10 }),
+                archer: W({ g_hand1: 100, g_staff1: 40, g_neck2: 40, g_legs2: 30, g_ring2: 10 }),
+                warrior: W({ g_sword1: 100, g_head1: 60, g_neck2: 20, g_legs2: 20, g_ring2: 10 })
             },
-            king: W({ g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_neck2: 25, g_ring3: 16, g_sword3: 14, g_staff3: 14, g_belt3: 10, g_foot3: 10, g_head4: 5 }),
-            lord: W({ g_sword3: 20, g_staff3: 20, g_ring3: 16, g_belt3: 14, g_foot3: 14, g_sword4: 6, g_staff4: 6, g_head4: 5, g_hand5: 1, g_neck5: 1, g_legs5: 1, g_ring5: 1 }),
+            // 哥布林王：綠裝（共用）＋王專屬的藍色武器與衣服＋王專屬紫裝（指環、戰吼腰帶、疾風綁腿）
+            king: W({ g_sword1: 20, g_staff1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
+                g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_ring3: 30, g_belt3: 25, g_foot3: 25 }),
+            // 終局霸王：綠裝（共用）＋王專屬藍裝＋紫色武器＋紅裝（金裝封鎖中，保留在池裡等重新開放）
+            lord: W({ g_sword1: 20, g_staff1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
+                g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_sword3: 50, g_staff3: 50, g_sword4: 35, g_staff4: 35, g_head4: 30,
+                g_hand5: 1, g_neck5: 1, g_legs5: 1, g_ring5: 1 }),
             board: [
-                { g: [[0, 4, 6, 6], [1, 1, 3, 4], [2, 0, 2, 3]],
+                { g: [[1, 2, 2, 1.5], [2, 1, 1, 0.5]],
                     m: [['stone', 2, 26], ['purse', 1, 18], ['jobbook', 1, 12], ['stone', 3, 16], ['purse2', 1, 4], ['stone', 5, 12]] },
-                { g: [[0, 2, 4, 5], [1, 1, 3, 2.5], [2, 1, 3, 2], [3, 0, 2, 1]],
+                { g: [[2, 2, 2, 1], [3, 1, 1, 0.3]],
                     m: [['stone', 3, 30], ['purse', 1, 20], ['jobbook', 1, 15], ['stone', 5, 14], ['purse2', 1, 9]] },
-                { g: [[2, 1, 3, 2.5], [3, 1, 3, 1], [4, 0, 2, 0.5], [5, 0, 1, 0.3]],
+                { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.5], [4, 1, 1, 0.1], [5, 0, 1, 0.3]],
                     m: [['stone', 5, 28], ['purse2', 1, 14], ['jobbook', 1, 14], ['stone', 8, 18], ['jobbook', 2, 6], ['stone', 12, 14]] }
             ]
         },
         crypt: {
-            pre: 'c_', all: [], nd: 3,
+            pre: 'c_', all: [], nd: 3, need: 'goblin', // need：要先通關（普通）哪個副本才能出征（伺服器 run_start 檢查）
             coin: [1, 2, 3], clear: [150, 300, 600], first: [450, 900, 1800],
             spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
             sc: [3, 4, 6], sf: 3, se: [0.3, 0.4, 0.5], sb: [2, 3, 4],
-            er: [0.04, 0.12, 0.2],
+            kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.2], [60, 3.0], [120, 3.6], [180, 4.6], [270, 5.4], [360, 6.4], [480, 7.4]], ewg: 1 / 60,
+            en: [1, 1.5, 2], ep: [0, 0.005, 0.008],
+            // 精英：怪物主題的綠裝＋三件藍色飾品（冥燈護符、縛魂戒、骷髏兵頭盔）
             mobs: {
-                skel: W({ c_sword1: 100, c_ring1: 80, c_legs1: 60, c_head2: 30 }),
-                ghoul: W({ c_hand1: 100, c_belt1: 80, c_neck1: 50, c_foot3: 8 }),
-                necro: W({ c_staff1: 100, c_neck1: 60, c_staff2: 40, c_body2m: 30, c_neck2: 30, c_ring2: 30, c_staff3: 8 }),
-                cguard: W({ c_sword1: 80, c_legs1: 60, c_sword2: 40, c_body2k: 35, c_head2: 35, c_sword3: 8, c_head3: 6 })
+                skel: W({ c_sword1: 100, c_ring1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 }),
+                ghoul: W({ c_hand1: 100, c_belt1: 80, c_neck1: 50, c_neck2: 20, c_ring2: 20, c_head2: 20 }),
+                necro: W({ c_staff1: 100, c_neck1: 60, c_neck2: 40, c_ring2: 40, c_head2: 10 }),
+                cguard: W({ c_sword1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 })
             },
-            king: W({ c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_head2: 20, c_neck2: 20, c_ring2: 20, c_head3: 16, c_sword3: 12, c_staff3: 12, c_neck3: 10, c_foot3: 10, c_belt4: 5 }),
-            lord: W({ c_sword3: 18, c_staff3: 18, c_neck3: 16, c_foot3: 14, c_head3: 12, c_sword4: 6, c_staff4: 6, c_belt4: 5, c_head5: 1, c_hand5: 1, c_ring5: 1, c_body5k: 1, c_body5m: 1 }),
+            // 墓穴守衛長：綠裝（共用）＋王專屬藍裝＋王專屬紫裝（守衛長塔盔、幽魂步履）
+            king: W({ c_sword1: 20, c_staff1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
+                c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_head3: 35, c_foot3: 30 }),
+            // 亡骨巫妖王：綠裝（共用）＋王專屬藍裝＋紫色武器與魂匣碎片＋紅裝（金裝封鎖中）
+            lord: W({ c_sword1: 20, c_staff1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
+                c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_sword3: 35, c_staff3: 35, c_neck3: 30, c_sword4: 35, c_staff4: 35, c_belt4: 30,
+                c_head5: 1, c_hand5: 1, c_ring5: 1, c_body5k: 1, c_body5m: 1 }),
             board: [
-                { g: [[0, 4, 6, 6], [1, 1, 3, 4], [2, 0, 2, 3]],
+                { g: [[1, 2, 2, 1.5], [2, 1, 1, 0.5]],
                     m: [['stone', 3, 26], ['purse', 1, 18], ['jobbook', 1, 12], ['stone', 4, 16], ['purse2', 1, 4], ['stone', 6, 12]] },
-                { g: [[0, 2, 4, 5], [1, 1, 3, 2.5], [2, 1, 3, 2], [3, 0, 2, 1]],
+                { g: [[2, 2, 2, 1], [3, 1, 1, 0.3]],
                     m: [['stone', 4, 30], ['purse', 1, 20], ['jobbook', 1, 15], ['stone', 6, 14], ['purse2', 1, 9]] },
-                { g: [[2, 1, 3, 2.5], [3, 1, 3, 1], [4, 0, 2, 0.5], [5, 0, 1, 0.3]],
+                { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.5], [4, 1, 1, 0.1], [5, 0, 1, 0.3]],
                     m: [['stone', 6, 30], ['purse2', 1, 15], ['jobbook', 1, 15], ['stone', 10, 20], ['stone', 15, 14]] }
             ]
         }
@@ -199,13 +228,29 @@ const CFG = {
         max: 50,
         xv: 2
     },
-    bag: 48, box: 60 // 背包格數、暫存箱上限
+    bag: 48, box: 60, // 背包格數、暫存箱上限
+    // ───── 城鎮的倉庫與裝備商店（v1.0.3）。帳號玩家由伺服器處理（wh_move／shop_buy／shop_sell），訪客在本機照同一份規則。
+    //   town.on  開放對象：'tester' = 只有測試玩家／GM，'all' = 所有玩家（公開時改這裡並重跑 gen-loot-sql.mjs、執行 loot.sql）
+    //   wh       倉庫格數（同一個帳號的所有職業共用；可堆疊的道具每格一疊）
+    //   shop.buy 商店販售的裝備與價格（下面依 SHOP_PRICE 自動填）：只賣白色基礎裝備。綠色以上只能在副本取得。
+    //   shop.sell 班洛的收購價（SELL2，下面自動填）。shop_sell 用這份；公開前 items[k].sell 仍是舊價（SELL）。
+    town: { on: 'all' }, // v1.0.3 正式公開（2026-12-06）
+    wh: 96,
+    shop: { buy: {}, sell: {} }
 }
+// 商店售價：[木製（1 階）, 皮革（2 階）]。依 2026-12 的金幣產出訂的：普通難度一場大約撿 300～600 金幣＋通關 100～150，
+// 強化到安定值一件約 750～1050 金幣、討伐寶箱第 2 轉 1000 起。木製一整套（武器＋6 件防具）710、皮革一整套 2840——
+// 新角色靠補給箱的 200 金幣就能先買武器，打兩三場湊齊木製；皮革要多打幾場，而這幾場裡精英與王本來就有 30% 會掉白裝，
+// 所以商店是「補齊缺的部位、替別的職業買把武器」，不是比打副本更快的來源。賣回商店只有 50／200 金幣（SELL2），買進再賣出一定虧。
+const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], legs: [100, 400], hand: [80, 320], foot: [80, 320], belt: [80, 320] }
+for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
-for (const k in GEAR) { const I = GEAR[k]; CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
+for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
+// 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽
+for (const id in CFG.dg) { const D = CFG.dg[id]; D.wheel = [...new Set([...D.king, ...D.lord].map((e) => e[0]))].filter((k) => GEAR[k] && GEAR[k].q > 0) }
 
 // 擲骰（用戶端的訪客模式與本機測試用；伺服器的 _gear_pick／_board_make 是同一套演算法的 SQL 版）
 const BOARD_N = 20 // 討伐寶箱的格數（外圈 6×6）
@@ -216,14 +261,16 @@ function pickW(list, wOf, rnd) { let tot = 0; for (const e of list) tot += wOf(e
 const qOf = (k) => (CFG.items[k] && CFG.items[k].q) || 0
 // 這個職業穿得上嗎（cls 空白 = 不限）：通用、自己職業的、或借穿的職業（CFG.wear）
 const wearOK = (k, cls) => { const c = CFG.items[k] && CFG.items[k].c; return !cls || !c || c === cls || c === CFG.wear[cls] }
-// 同品質的候選：掉落池裡同品質的，池裡沒有就整個副本同品質的（權重 1）。白裝只留這個職業穿得上的
+// 同品質的候選：白裝從整個副本的白裝裡抽（只留這個職業穿得上的，權重 1）；有色裝備只從這個來源的掉落池抽。
+// CFG.nofb（v1.0.3 起）：池裡沒有這個品質就不掉——不再從整個副本補抽，王專屬裝備不會從精英身上掉出來。舊設定（沒有 nofb）維持舊行為
 const candOf = (D, pool, q, cls) => {
     const ok = (k) => qOf(k) === q && (q > 0 || wearOK(k, cls))
-    const c = pool.filter((e) => ok(e[0])); return c.length ? c : D.all.filter(ok).map((k) => [k, 1])
+    if (q === 0 && CFG.nofb) return D.all.filter(ok).map((k) => [k, 1])
+    const c = pool.filter((e) => ok(e[0])); return c.length || CFG.nofb ? c : D.all.filter(ok).map((k) => [k, 1])
 }
-// 這個來源・難度的機率表：精英用 pe，王・終局王用 pq；還沒開放的品質一律 0（機率不轉給其他品質，直接算沒掉）
+// 這個來源・難度的機率表：精英 pe、王 pk、終局王 pl（舊設定只有 pq：王與終局王共用）；還沒開放的品質一律 0（機率不轉給其他品質，直接算沒掉）
 const boss = (src) => src === 'king' || src === 'lord'
-const tblOf = (src, diff) => at(boss(src) ? CFG.pq : CFG.pe, diff).map((p, q) => (q > CFG.qmax ? 0 : p))
+const tblOf = (src, diff) => at(src === 'king' ? CFG.pk || CFG.pq : src === 'lord' ? CFG.pl || CFG.pq : CFG.pe, diff).map((p, q) => (q > CFG.qmax ? 0 : p))
 // 擲一次：回傳掉到的裝備 key，沒掉回傳 null
 function rollGear(D, pool, diff, rnd, src, cls) {
     const pq = tblOf(src, diff); let r = rnd() * 100, q = -1
@@ -246,7 +293,7 @@ function makeBoard(dg, diff, cls = '', rnd = Math.random) {
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
     for (const [q, mn, mx, pct] of B.g) {
         if (q > CFG.qmax) continue
-        const cand = shuffle(D.all.filter((k) => qOf(k) === q && (q > 0 || wearOK(k, cls)))); if (!cand.length) continue
+        const cand = shuffle((q > 0 && D.wheel ? D.wheel : D.all).filter((k) => qOf(k) === q && (q > 0 || wearOK(k, cls)))); if (!cand.length) continue
         const n = mn + Math.floor(rnd() * (mx - mn + 1))
         for (let i = 0; i < n; i++) cells.push([cand[i % cand.length], 1, pct]) // 同一件盡量不重複
     }
@@ -271,10 +318,13 @@ function gearOdds(dg, diff, k, cls = '') {
     for (const m in D.mobs) { const p = p1(D.mobs[m], m); if (p > 0) out.push(['elite:' + m, p]) }
     for (const b of ['king', 'lord']) { const p = p1(D[b], b); if (p > 0) out.push([b, p]) }
     const g = q <= CFG.qmax && at(D.board, diff).g.find((e) => e[0] === q)
-    if (g) { const nk = D.all.filter((x) => qOf(x) === q && (q > 0 || wearOK(x, cls))).length; out.push(['wheel', ((g[1] + g[2]) / 2) * g[3] / 100 / nk]) }
+    const wl = q > 0 && D.wheel ? D.wheel : D.all
+    if (g && wl.includes(k)) { const nk = wl.filter((x) => qOf(x) === q && (q > 0 || wearOK(x, cls))).length; out.push(['wheel', ((g[1] + g[2]) / 2) * g[3] / 100 / nk]) }
     return out
 }
 // 這個難度掉得出來的品質（顯示用）：[最低, 最高]
-function qRange(diff) { const e = tblOf('elite', diff), b = tblOf('king', diff), a = b.map((p, i) => (p > 0 || e[i] > 0 ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
-root.OL_LOOT = { GEAR, MISC, CFG, SELL, BOARD_N, rollDrop, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, tblOf, nDiff, at }
+function qRange(diff, src) { const T = (src ? [src] : ['elite', 'king', 'lord']).map((s) => tblOf(s, diff)), a = T[0].map((_, i) => (T.some((t) => t[i] > 0) ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
+// 王專屬：只在王／終局王的掉落池、不在任何精英池裡的有色裝備（討伐委託標★）
+function bossOnly(dg, k) { const D = dgCfg(dg); return !!D && qOf(k) > 0 && D.wheel.includes(k) && !Object.values(D.mobs).some((p) => p.some((e) => e[0] === k)) }
+root.OL_LOOT = { GEAR, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)
