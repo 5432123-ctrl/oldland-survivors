@@ -3442,7 +3442,8 @@ function closeBattleChat() {
     if (BC.paused && state === 'pause' && $('#pause').classList.contains('hidden') && !setOpen()) state = 'play'
     BC.paused = false
 }
-function bchatSend() { const i = $('#bchatIn'); if (!i.value.trim()) return closeBattleChat(); if (sendChat(i)) closeBattleChat() }
+// 送出只送訊息：清空輸入欄、聊天介面和暫停都留著，可以接著打下一句。只有按「回到戰鬥」才關閉聊天、恢復戰鬥（v1.1.1 實測回饋）
+function bchatSend() { const i = $('#bchatIn'); if (i.value.trim()) sendChat(i); if (BC.on && document.activeElement !== i) i.focus() }
 
 // ── 設定（v1.0.1）：背景音樂、遊戲音效音量（0～100%，拖曳時即時生效）、是否顯示戰鬥彈幕。自動保存在存檔（訪客本機、帳號雲端）
 const SETW = { paused: false }
@@ -5183,16 +5184,16 @@ $('#btnSet').onclick = () => { if (setOpen()) closeSet(); else openSet() }
 $('#btnTownSet').onclick = () => openSet()
 $('#btnSetClose').onclick = closeSet
 $('#settings').addEventListener('pointerdown', (e) => { if (e.target.id === 'settings') closeSet() })
-$('#btnChat').onclick = () => { if (BC.on) closeBattleChat(); else openBattleChat() }
+$('#btnChat').onclick = () => { if (BC.on) $('#bchatIn').focus(); else openBattleChat() } // 聊天開著時再按：回到輸入欄（不恢復戰鬥）
 $('#bchatSend').onclick = bchatSend
 $('#bchatX').onclick = closeBattleChat
 // v1.1.1 戰鬥聊天的操作：
 //   手機鍵盤的「送出」：Android 的輸入法（Gboard 等）按鍵時 keyCode 一律是 229，keydown 判斷不了 Enter，改由表單送出事件處理
 //   （只有一個輸入框的表單，按 Enter／送出就會觸發；選字中的 Enter 不會觸發）。電腦上的 Enter 在 keydown 已經處理並擋掉預設動作，不會送兩次。
-//   點按鈕時不讓輸入框失去焦點（不然手機鍵盤會先收起、畫面跳動）；輸入框失去焦點（收起鍵盤、點畫面其他地方）＝取消，直接回到戰鬥。
+//   點按鈕時不讓輸入框失去焦點（不然手機鍵盤會先收起、畫面跳動）。
+//   收起鍵盤、輸入框失去焦點、選字、點聊天介面其他地方都不會恢復戰鬥：只有「回到戰鬥」按鈕會（v1.1.1 實測回饋）。
 $('#bchatForm').addEventListener('submit', (e) => { e.preventDefault(); bchatSend() })
 for (const id of ['#bchatSend', '#bchatX']) $(id).addEventListener('pointerdown', (e) => e.preventDefault())
-$('#bchatIn').addEventListener('blur', () => setTimeout(() => { if (BC.on && document.hasFocus() && document.activeElement !== $('#bchatIn')) closeBattleChat() }, 120)) // 切到別的視窗不算取消（回來時聊天框還在）
 $('#btnMute').onclick = () => setMute(!save.mute)
 $('#btnShopClose').onclick = () => show('#shop', false)
 $('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over', false); playBgm('battle'); banner('無盡模式') }
@@ -5206,15 +5207,17 @@ window.addEventListener('keydown', (e) => {
             if (e.isComposing || e.keyCode === 229) return
             e.preventDefault()
             if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else if (e.target.id === 'bchatIn') bchatSend(); else if (e.target.id === 'lgName') { if (LG.submit) LG.submit() } else if (e.target.id === 'crName') { if (CR.submit) CR.submit() } else if (e.target.id === 'nameIn') oldStart()
-        } else if (e.code === 'Escape') { if (e.target.id === 'bchatIn') closeBattleChat(); else e.target.blur() }
+        } else if (e.code === 'Escape') e.target.blur() // 戰鬥聊天的輸入框也只是收起輸入，不會恢復戰鬥
         return
     }
     if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); return }
     if (setOpen()) { if (e.code === 'Escape' || e.code === 'KeyO') closeSet(); else if (e.code === 'KeyM') setMute(!save.mute); return } // 設定視窗開著：只處理關閉與靜音
     if (e.code === 'KeyO' && !e.repeat && v101On() && (state === 'town' ? !townBusy() : state === 'watch' || (!!G && !!BATTLE_ST[state]))) { openSet(); return }
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && BC.on) { e.preventDefault(); $('#bchatIn').focus(); return } // 聊天開著但輸入欄收起了：Enter 回到輸入欄
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && (state === 'play' || state === 'watch' || (state === 'pause' && !$('#pause').classList.contains('hidden'))) && bchatOk()) { e.preventDefault(); openBattleChat(); return }
     keys[e.code] = true
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
+    if (BC.on && (e.code === 'Escape' || e.code === 'KeyP')) return // 戰鬥聊天開著：Esc／P 不關聊天、不切換暫停（只有「回到戰鬥」會）
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
     if (state === 'watch' && (e.code === 'Escape' || e.code === 'KeyE')) { watchStop(''); return }
     if (e.code === 'KeyM') setMute(!save.mute)
@@ -7104,7 +7107,7 @@ function bugRender() {
         rh += `<div class="mtext">${bugEsc(m.body)}`
         if (m.shots) {
             rh += '<div class="bshots">'
-            for (let i = 0; i < m.shots; i++) { const u = BUG.img[m.id + ':' + i]; if (!u) bugShotLoad(m.id, i); rh += u && u.startsWith('data:') ? `<a class="bshot" href="${u}" target="_blank" rel="noopener"><img src="${u}" alt=""></a>` : `<span class="bshot">${u === 'err' ? '讀取失敗' : '載入中…'}</span>` }
+            for (let i = 0; i < m.shots; i++) { const u = BUG.img[m.id + ':' + i]; if (!u) bugShotLoad(m.id, i); rh += u && u.startsWith('data:') ? `<button type="button" class="bshot" data-bimg="${m.id}:${i}" title="點一下看大圖"><img src="${u}" alt=""></button>` : `<span class="bshot">${u === 'err' ? '讀取失敗' : '載入中…'}</span>` }
             rh += '</div>'
         }
         const inf = m.info || {}
@@ -7116,11 +7119,52 @@ function bugRender() {
     $('#mailBody').innerHTML = mailTabs() + `<div class="mmain bug${port ? (BUG.view !== 'list' ? ' read' : ' list') : ''}">${lh}${rh}</div>`
     layoutMail()
 }
+// ── 圖片預覽（v1.1.1：BUG 回報截圖，玩家與 GM 共用）──
+// 原本縮圖是 <a href="data:…" target="_blank">：瀏覽器禁止在新分頁開 data: 網址（點了沒反應），手機與安裝版也開不了新分頁。
+// 改成遊戲內的預覽層：顯示伺服器存的完整圖片（縮圖只是同一張圖縮小顯示），保持比例；滾輪／雙指縮放、拖曳平移、點兩下切換、＋／－按鈕、✕ 或 Esc 關閉。
+// 圖片仍是透過 bug_shot（本人或 GM 才拿得到）讀進來的 data:，不建立任何公開網址。
+const IV = { el: null, img: null, s: 1, x: 0, y: 0, fit: 1, pts: new Map(), pinch: null, moved: 0, lastTap: 0 }
+function ivApply() { const I = IV; I.img.style.transform = `translate(-50%, -50%) translate(${I.x}px, ${I.y}px) scale(${I.s})`; I.el.querySelector('.ivPct').textContent = Math.round(I.s * 100) + '%' }
+function ivZoom(ns, px = 0, py = 0) { // px, py：相對畫面中心，以這一點為中心縮放
+    const I = IV, lo = Math.min(I.fit, 1) * 0.5, hi = Math.max(I.fit * 6, 4); ns = Math.max(lo, Math.min(hi, ns))
+    I.x = px - (px - I.x) * (ns / I.s); I.y = py - (py - I.y) * (ns / I.s); I.s = ns; if (ns <= I.fit + 1e-6) { I.x = 0; I.y = 0 } ivApply()
+}
+function ivFit() { const I = IV, st = I.el.querySelector('.ivStage').getBoundingClientRect(), w = I.img.naturalWidth || 1, h = I.img.naturalHeight || 1; I.fit = Math.min(st.width / w, st.height / h, 2); I.s = I.fit; I.x = I.y = 0; ivApply() }
+function ivClose() { if (!IV.el || IV.el.classList.contains('hidden')) return; IV.el.classList.add('hidden'); IV.img.removeAttribute('src'); IV.pts.clear() }
+function imgView(src, title) {
+    if (!IV.el) {
+        const el = document.createElement('div'); el.id = 'imgView'; el.className = 'hidden'
+        el.innerHTML = '<div class="ivBar"><span class="ivT"></span><button type="button" class="btn" data-iv="out" title="縮小">－</button><span class="ivPct"></span><button type="button" class="btn" data-iv="in" title="放大">＋</button><button type="button" class="btn" data-iv="fit" title="符合畫面">符合畫面</button><button type="button" class="btn ivX" data-iv="x" title="關閉 (Esc)">✕ 關閉</button></div><div class="ivStage"><img alt="" draggable="false"></div><div class="ivHint">滾輪或雙指縮放・拖曳移動・點兩下放大／還原</div>'
+        document.body.appendChild(el); IV.el = el; IV.img = el.querySelector('img')
+        const stage = el.querySelector('.ivStage'), rel = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2] }
+        el.addEventListener('click', (e) => { const b = e.target.closest('[data-iv]'); if (!b) return; const k = b.dataset.iv; if (k === 'x') ivClose(); else if (k === 'fit') ivFit(); else ivZoom(IV.s * (k === 'in' ? 1.4 : 1 / 1.4)) })
+        stage.addEventListener('wheel', (e) => { e.preventDefault(); const [px, py] = rel(e); ivZoom(IV.s * Math.exp(-e.deltaY * 0.0015), px, py) }, { passive: false })
+        stage.addEventListener('pointerdown', (e) => { stage.setPointerCapture(e.pointerId); IV.pts.set(e.pointerId, [e.clientX, e.clientY]); IV.moved = 0; if (IV.pts.size === 2) { const [a, b] = [...IV.pts.values()]; IV.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: IV.s } } })
+        stage.addEventListener('pointermove', (e) => {
+            const p = IV.pts.get(e.pointerId); if (!p) return
+            if (IV.pts.size >= 2 && IV.pinch) { IV.pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...IV.pts.values()], r = stage.getBoundingClientRect(); IV.moved += 10; ivZoom(IV.pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / (IV.pinch.d || 1), (a[0] + b[0]) / 2 - r.left - r.width / 2, (a[1] + b[1]) / 2 - r.top - r.height / 2); return }
+            const dx = e.clientX - p[0], dy = e.clientY - p[1]; IV.pts.set(e.pointerId, [e.clientX, e.clientY]); IV.moved += Math.abs(dx) + Math.abs(dy); IV.x += dx; IV.y += dy; ivApply()
+        })
+        const up = (e) => {
+            if (!IV.pts.delete(e.pointerId)) return; if (IV.pts.size < 2) IV.pinch = null
+            if (IV.pts.size || IV.moved > 8) return
+            const now = performance.now(); if (now - IV.lastTap < 320) { IV.lastTap = 0; const [px, py] = rel(e); if (IV.s > IV.fit * 1.05) ivFit(); else ivZoom(Math.max(1, IV.fit * 2.5), px, py) } else IV.lastTap = now
+        }
+        stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up)
+        // 預覽開著時：Esc 關閉、＋／－ 縮放，其他按鍵不傳給遊戲
+        window.addEventListener('keydown', (e) => { if (IV.el.classList.contains('hidden')) return; e.stopImmediatePropagation(); if (e.code === 'Escape') { e.preventDefault(); ivClose() } else if (e.key === '+' || e.key === '=') ivZoom(IV.s * 1.4); else if (e.key === '-') ivZoom(IV.s / 1.4) }, true)
+        window.addEventListener('resize', () => { if (!IV.el.classList.contains('hidden')) ivFit() })
+    }
+    IV.el.querySelector('.ivT').textContent = title || ''
+    IV.el.classList.remove('hidden'); IV.img.onload = ivFit; IV.img.src = src; if (IV.img.complete && IV.img.naturalWidth) ivFit()
+}
+window.OL_imgView = imgView // GM 管理（src/gm-assets.js）也用同一個預覽
 function bugClick(e, q) {
     let el
     if ((el = q('[data-bug]'))) { BUG.sel = +el.dataset.bug; BUG.view = 'read'; tone(760, 0.05, 'triangle', 0.04); renderMail() }
     else if (q('[data-bnew]')) { BUG.view = 'new'; renderMail(); setTimeout(() => { const t = $('#bugT'); if (t && !touchMode) t.focus() }, 30) }
     else if (q('[data-bback]')) { BUG.view = 'list'; renderMail() }
+    else if ((el = q('[data-bimg]'))) { const u = BUG.img[el.dataset.bimg]; if (u && u.startsWith('data:')) imgView(u, '截圖') }
     else if ((el = q('[data-bdel]'))) { const x = BUG.shots.splice(+el.dataset.bdel, 1)[0]; if (x) URL.revokeObjectURL(x.url); renderMail() }
     else if (q('[data-bsend]')) bugSubmit()
     else if (e.target === $('#mail')) closeMail()
