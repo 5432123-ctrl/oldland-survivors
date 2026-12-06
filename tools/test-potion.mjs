@@ -61,10 +61,10 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     r = await call(T, 'shop_buy', { p_k: 'pot_r', p_n: 9, p_rev: s.rev }); ok(r.ok && cnt(r.data, 'pot_r') === 999 && r.data.box.length === 0, '買 9 瓶剛好補滿堆疊（不進暫存箱）', r)
     r = await call(T, 'shop_buy', { p_k: 'pot_o', p_n: 1, p_rev: r.rev }); ok(r.ok === false && r.reason === 'full', '沒有空格：不能買別種藥水', r)
 }
-// 一般玩家（測試期間用正式設定 loot，還沒有藥水）
+// 一般玩家（v1.1.0 公開後：正式設定 loot 也有藥水）
 {
     await setSave(P, mkSave({ gold: 5000 })); const s = await getSave(P)
-    const r = await call(P, 'shop_buy', { p_k: 'pot_r', p_n: 5, p_rev: s.rev }); ok(r.ok === false && r.reason === 'noitem', '公開前：一般玩家（正式設定）買不到藥水', r)
+    const r = await call(P, 'shop_buy', { p_k: 'pot_r', p_n: 5, p_rev: s.rev }); ok(r.ok && cnt(r.data, 'pot_r') === 5, '公開後：一般玩家（正式設定）買得到藥水', r)
 }
 // ── save_put 變不出藥水（嚴格模式）
 {
@@ -158,10 +158,10 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     ok(sumOk, '伺服器把每次擲出的藥水累計在 runs.pdrop')
     let run = await startRun(T); await age(run, 700)
     let r = await call(T, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.pot == null, '王／終局王不掉藥水（只有精英）', r)
-    // 正式設定（一般玩家）沒有 pot.drop：不掉藥水
+    // 正式設定（一般玩家）公開後也有 pot.drop：精英會掉藥水
     await setSave(P, mkSave({})); const pr = await startRun(P); await age(pr, 700)
-    let any = false; for (let j = 0; j < 4; j++) { r = await call(P, 'run_drop', { p_run: pr, p_src: 'warrior' }); if (r.pot) any = true }
-    ok(!any, '正式設定（一般玩家）還沒有藥水掉落')
+    let any = false; for (let j = 0; j < 12; j++) { r = await call(P, 'run_drop', { p_run: pr, p_src: 'warrior' }); if (r.pot) any = true }
+    ok(any, '公開後：正式設定（一般玩家）的精英也會掉藥水')
     const setDrop = (id, pd) => db.query(`update public.runs set pdrop = $2 where id = $1`, [id, JSON.stringify(pd)])
     for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
         // 撿到比用掉多：多的放進背包；回報超過伺服器擲出的只算到擲出的量；沒掉過的不算
@@ -216,12 +216,12 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     ok(cnt(s.data, 'pot_r') === 200, '第一次領時多報（999 瓶）：只給 200', cnt(s.data, 'pot_r'))
     const Q = await user('public@example.com'); await call(Q, 'account_bootstrap', {}); await call(Q, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(Q)
     await call(Q, 'save_put', { p_data: gifted(200), p_rev: s.rev }); s = await getSave(Q)
-    ok(cnt(s.data, 'pot_r') === 0 && cnt(s.data, 'nb_box') === 1, '正式設定（還沒有藥水的一般玩家）：只有補給箱，不給紅水', cnt(s.data, 'pot_r'))
+    ok(cnt(s.data, 'pot_r') === 200 && cnt(s.data, 'nb_box') === 1, '公開後：一般玩家（正式設定）第一次領禮包也有 200 瓶紅水', cnt(s.data, 'pot_r'))
 }
 // ── 經濟統計
 {
     const buyR = await econ('pot_buy:pot_r'), goldOut = await econ('gold_out:potion'), useR = await econ('pot_use:pot_r', 'goblin@0'), pg = await econ('pot_gold', 'goblin@0')
-    ok(buyR === 30 + 30 + 999 + 500 + 9 && goldOut > 0, `經濟統計：藥水購買量（紅 ${buyR} 瓶）與金幣支出（◉ ${goldOut}）`)
+    ok(buyR === 30 + 30 + 999 + 500 + 9 + 5 && goldOut > 0, `經濟統計：藥水購買量（紅 ${buyR} 瓶）與金幣支出（◉ ${goldOut}）`)
     ok(useR > 0 && pg > 0, `經濟統計：各副本・難度的藥水消耗量（goblin@0 紅 ${useR} 瓶，等值 ◉ ${pg}）`)
 }
 console.log(fails ? `\n✗ ${fails} / ${n} 失敗` : `\n✓ 全部 ${n} 項通過`)

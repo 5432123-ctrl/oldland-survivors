@@ -70,7 +70,7 @@ for (const dg of ['goblin', 'crypt']) {
         ok(ct.v === C.v && cg.v === C.v, `測試玩家與 GM：用測試設定 loot_beta（版本 ${C.v}）`, [ct.v, cg.v])
         ok(cn.v === 8, '後台作業（沒有登入者）用正式設定 loot', cn.v)
     } else if (BETA) {
-        ok(cp.v < C.v && cp.pk && cp.lock && cn.v === cp.v, `測試期間：一般玩家與後台作業用正式設定 loot（版本 ${cp.v}）`, [cp.v, cn.v])
+        ok(cp.v <= C.v && cp.pk && cp.lock && cn.v === cp.v, `一般玩家與後台作業用正式設定 loot（版本 ${cp.v}；公開後和測試設定同版）`, [cp.v, cn.v])
         ok(ct.v === C.v && cg.v === C.v, `測試玩家與 GM：用測試設定 loot_beta（版本 ${C.v}）`, [ct.v, cg.v])
     } else ok([cp, ct, cg, cn].every((c) => c.v === C.v && c.pk && c.lock), `已公開：一般玩家、測試玩家、GM、後台都用 loot（版本 ${C.v}）`, [cp.v, ct.v, cg.v, cn.v])
 }
