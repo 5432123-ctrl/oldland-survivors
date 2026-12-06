@@ -1,4 +1,4 @@
-// v1.1.1 的伺服器自動測試：在 PGlite 裡跑 schema.sql + loot.sql（正式設定 v14）+ loot-beta.sql（測試設定 v15）。
+// v1.1.1 的伺服器自動測試：在 PGlite 裡跑 schema.sql + loot.sql + loot-beta.sql（v1.1.1 公開後兩者都是 v15）。
 //   node tools/test-v111.mjs
 // 驗證：
 //   1. 職業與裝備：借穿只限武器以外（_wear_ok）、存檔裡穿著不合法的裝備會被搬回背包／暫存箱（_eq_fix，道具總數不變）、白裝掉落不會給弓手法杖
@@ -34,9 +34,9 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
 {
     const nw = Object.keys(L.GEAR).filter((k) => /^[gc]_(bow|blade)\d$/.test(k))
     ok(nw.length === 16, '弓手與武士各 8 把副本武器（2 副本 × 綠藍紫紅）', nw)
-    ok(prod.v === 14 && beta.v === 15, '正式設定維持 v14，測試設定是 v15', [prod.v, beta.v])
+    ok(prod.v === 15 && beta.v === 15, '正式設定與測試設定都是 v15（v1.1.1 已公開）', [prod.v, beta.v])
     ok(['pe', 'pk', 'pl', 'qmax', 'nofb'].every((k) => JSON.stringify(prod[k]) === JSON.stringify(beta[k])), '各來源的品質機率（pe／pk／pl）、品質上限、不補抽規則和正式設定完全一樣')
-    ok(nw.every((k) => !prod.items[k] && beta.items[k] && beta.items[k].w === 1), '新武器只在測試設定裡（正式玩家的掉落池不變）')
+    ok(nw.every((k) => prod.items[k] && prod.items[k].w === 1 && beta.items[k]), '新武器在正式設定裡（v1.1.1 公開）')
     const ek = (await db.query(`select k from public.enh_items`)).rows.map((r) => r.k)
     ok(nw.every((k) => ek.includes(k)), '新武器都登記在 enh_items（可以強化）')
     for (const dg of ['goblin', 'crypt']) {
@@ -98,12 +98,16 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
 
 // ── 2. 測試中的新道具不會被舊版用戶端丟掉
 {
+    // 公開後弓已經在正式設定裡；暫時從正式設定拿掉，模擬「只在測試設定裡的新道具」
+    const pv = JSON.parse(JSON.stringify(prod)); for (const k of ['g_bow2', 'g_bow3']) delete pv.items[k]
+    await db.query(`update public.game_config set v = $1::jsonb where k = 'loot'`, [JSON.stringify(pv)])
     let d = mkSave({ cls: 'archer', uid: 9, bag: bagOf([{ u: 1, k: 'g_bow2', e: 2 }, { u: 2, k: 'w_head1' }]), eq: { weapon: { u: 3, k: 'g_bow3' } } })
     await setSave(T, d); let s = await getSave(T)
     const old = JSON.parse(JSON.stringify(s.data)); old.bag[0] = null; old.eq.weapon = null // 舊版用戶端不認得弓：丟掉
     let r = await call(T, 'save_put', { p_data: old, p_rev: s.rev }); s = await getSave(T)
     const all = [...s.data.bag, ...s.data.box, ...Object.values(s.data.eq)].filter(Boolean)
     ok(r.ok && all.some((o) => o.u === 1 && o.k === 'g_bow2' && o.e === 2) && all.some((o) => o.u === 3 && o.k === 'g_bow3'), '舊版用戶端丟掉的測試中道具，伺服器放回暫存箱（強化等級、編號都保留）', s.data.box)
+    await db.query(`update public.game_config set v = $1::jsonb where k = 'loot'`, [JSON.stringify(prod)])
     // 一般道具照常可以從存檔拿掉（例如舊流程的本機販售），不會被誤擋
     const sell = JSON.parse(JSON.stringify(s.data)); sell.bag[1] = null; sell.gold = 50
     r = await call(T, 'save_put', { p_data: sell, p_rev: s.rev }); s = await getSave(T)
