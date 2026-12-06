@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=56">
+<link rel="stylesheet" href="src/style.css?v=58">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -277,14 +277,38 @@
   </div>
 </div>
 
-<script src="src/news.js?v=56"></script>
-<script src="src/head.js?v=56"></script>
-<script src="src/atlas.js?v=56"></script>
-<script src="src/config.js?v=56"></script>
-<script src="src/account.js?v=56"></script>
-<script src="src/names.js?v=56"></script>
-<script src="src/net.js?v=56"></script>
-<script src="src/loot.js?v=56"></script>
-<script src="src/game.js?v=56"></script>
+<!-- 全服重啟（GM 排定，伺服器管理；game.js 的 rs*）：上方倒數條、公告視窗、歸零後的遮罩 -->
+<button id="rsBar" class="hidden" title="伺服器重啟倒數（點一下看公告）"><i>⟳</i><span>伺服器重啟</span><b id="rsBarT">--:--</b></button>
+<div id="rsCard" class="hidden">
+  <div class="box">
+    <button id="rsX" class="wx" title="關閉" aria-label="關閉">✕</button>
+    <h2>伺服器重啟公告</h2>
+    <div id="rsReason"></div>
+    <div id="rsCount"><small>距離重啟還有</small><b id="rsCardT">--:--</b><small id="rsAt"></small></div>
+    <div id="rsMsg"></div>
+    <ul id="rsTips"></ul>
+    <button id="rsOk" class="btn big">我知道了</button>
+  </div>
+</div>
+<div id="rsBlock" class="hidden">
+  <div class="box">
+    <h2 id="rsBlockT">伺服器重啟中</h2>
+    <div class="rsSpin"></div>
+    <div id="rsStep"></div>
+    <div id="rsNote" class="hint"></div>
+    <button id="rsReload" class="btn hidden">重新整理</button>
+    <button id="rsGM" class="btn hidden">GM 管理</button>
+  </div>
+</div>
+
+<script src="src/news.js?v=58"></script>
+<script src="src/head.js?v=58"></script>
+<script src="src/atlas.js?v=58"></script>
+<script src="src/config.js?v=58"></script>
+<script src="src/account.js?v=58"></script>
+<script src="src/names.js?v=58"></script>
+<script src="src/net.js?v=58"></script>
+<script src="src/loot.js?v=58"></script>
+<script src="src/game.js?v=58"></script>
 </body>
 </html>
