@@ -14,7 +14,7 @@
 | `assets/fx/{bubble,islash}.png` | `素材包/特效/騎士/{保護罩,冰凍斬}.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上 |
 | `assets/fx/*.png`（orb、explosion、lightning、shield、portal、sigil、circle、heal、crystal、chain、laser、poison、shock、blast、hole、holy） | `素材包/特效/法師/*.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上。圖格資料見 `src/game.js` 的 `FXD` |
 | `assets/fx/{lsoul,lspike,lrise,lnova,lfire}.png` | `素材包/特效/巫妖王/lich-{soul-bolt,bone-spikes,raise-dead-rift,death-nova,soul-fire-ring}.png`（未修改，僅改檔名；同資料夾有 GIF 與 JSON） | 以 PixelLab VFX Creator（`vfx_workbench`）製作的亡骨巫妖王特效：冥魂彈、骨刺、亡者裂隙、死亡新星、魂火環；圖格資料見 `src/game.js` 的 `FXD`；條款同上 |
-| `assets/fx/{potr,poto,potw}.png` | `素材包/特效/藥水/治癒閃光-{red,orange,white}.png`（未修改，僅改檔名） | 治癒藥水的治癒閃光（紅／橙／白），2026-12-06 第二版：以 PixelLab VFX 工作台自製並匯出（My effects：OLDLAND heal flash red／orange／white v2）：80×104、5 格（每列 3 格）、18 fps 約 0.28 秒，錨點 40,58；瞬間最亮、覆蓋角色身體後快速消散。遊戲內另把角色本身短暫染成藥水色（heroBlit）。 |
+| `assets/fx/{potr,poto,potw}.png` | `素材包/特效/藥水/{閃紅水,閃澄水,閃白水}.zip` 裡的 `whole.png`（未修改，僅改檔名） | 治癒藥水的喝水特效（紅／橙／白），使用者提供（PixelLab VFX Creator 匯出的 Impact burst）：每格 41×42、5 格（每列 3 格）、10 fps 約 0.5 秒，錨點 20,23；遊戲裡以 2 倍整數放大、跟著角色畫在身體中央。2026-12-06 取代先前自製的治癒閃光。 |
 | `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
