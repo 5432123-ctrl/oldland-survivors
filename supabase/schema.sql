@@ -1824,7 +1824,7 @@ grant execute on function public.mail_count(), public.mail_list(), public.mail_r
 --   wh_move    背包 ⇄ 倉庫。倉庫是存檔裡的 wh 陣列（緊密排列，沒有空格），同一個帳號的所有職業共用，最多 game_config.loot 的 wh 格。
 --              可堆疊的道具會先補滿對面現有的堆疊；放不下的部分留在原處（不會消失、不會折成金幣）。身上穿著的裝備要先卸下才能存。
 --   shop_buy   用金幣買一件商店販售的裝備（loot 的 shop.buy：道具 → 價格，只有白色基礎裝備），直接放進背包空格；背包滿了不能買。
---   shop_sell  把背包裡的裝備賣掉，每件得到 loot 的 items[k].sell（和原本的賣價相同）。強化過或紫色以上的會留營運紀錄。
+--   shop_sell  把背包裡的裝備賣掉，每件得到 loot 的 shop.sell[k]（班洛的收購價；沒有列的照 items[k].sell）。強化過或紫色以上的會留營運紀錄。
 -- 防複製／重複交易：每個函式都先鎖住存檔那一列，而且 p_rev 必須等於目前的存檔版本（成功後版本 +1）——
 --   同一個請求重送、兩台裝置同時操作，第二個都會拿到 stale，不會重複扣款或複製道具。
 -- 道具是「搬移」不是「複製再刪除」：同一個交易裡從來源拿掉、放進目的地，任何一步失敗整個交易復原。
@@ -2011,7 +2011,8 @@ begin
         select (t.i - 1)::integer, t.x into idx, v from jsonb_array_elements(bag) with ordinality t(x, i)
             where jsonb_typeof(t.x) = 'object' and t.x ->> 'u' = u::text order by t.i limit 1;
         continue when idx is null;
-        price := coalesce((c -> 'items' -> (v ->> 'k') ->> 'sell')::numeric, 0);
+        price := case when coalesce((c -> 'items' -> (v ->> 'k') ->> 'sell')::numeric, 0) > 0 -- 本來就能賣的裝備，才用班洛的收購價（shop.sell）
+            then coalesce((c -> 'shop' -> 'sell' ->> (v ->> 'k'))::numeric, (c -> 'items' -> (v ->> 'k') ->> 'sell')::numeric) else 0 end;
         continue when price <= 0;
         bag := jsonb_set(bag, array[idx::text], 'null'::jsonb);
         total := total + price; n := n + 1;

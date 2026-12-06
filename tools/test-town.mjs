@@ -30,9 +30,11 @@ ok(C.wh === 96, '倉庫 96 格')
     const buy = C.shop.buy, ks = Object.keys(buy)
     ok(ks.length === 20 && ks.every((k) => L.GEAR[k] && L.GEAR[k].q === 0), '商店只賣白色基礎裝備（20 件）', ks)
     ok(['knight', 'mage', 'archer', 'swordsman'].every((c) => ks.filter((k) => L.GEAR[k].cls === c).length === 2), '四個職業各有兩把武器')
-    ok(ks.every((k) => buy[k] >= 10 * C.items[k].sell), '買價遠高於賣價（沒有價差可賺）')
+    ok(ks.every((k) => buy[k] > C.shop.sell[k]), '買價高於收購價（買進再賣出一定虧）', ks.map((k) => [k, buy[k], C.shop.sell[k]]))
     ok(Object.keys(L.GEAR).filter((k) => L.GEAR[k].q > 0).every((k) => !(k in buy)), '綠色以上的裝備都不在商店裡')
-    ok(JSON.stringify(L.SELL) === '[5,20,50,120,300,800]', '收購價沒有變動：5／20／50／120／300／800')
+    ok(JSON.stringify(L.SELL) === '[5,20,50,120,300,800]' && Object.keys(L.GEAR).every((k) => C.items[k].sell === L.SELL[L.GEAR[k].q]), '公開前：背包滿自動賣出與存檔檢查仍用舊價（5／20／50／120／300／800）')
+    const sp = C.shop.sell, want = { w_sword1: 50, w_belt1: 50, w_sword2: 200, w_belt2: 200, g_sword1: 1200, g_sword2: 3200, c_staff3: 8800, g_head4: 22000, g_ring5: 100000 }
+    ok(Object.entries(want).every(([k, v]) => sp[k] === v) && Object.keys(L.GEAR).every((k) => sp[k] > 0), '班洛收購價：白 50、皮製白 200、綠 1200、藍 3200、紫 8800、紅 22000、金 100000', want)
 }
 
 // ── 開放對象
@@ -127,15 +129,15 @@ ok(C.wh === 96, '倉庫 96 格')
     await setSave(T, mkSave({ gold: 100, uid: 20, bag: bagOf(items), eq: { ring1: { u: 8, k: 'g_ring3' } }, wh: [{ u: 9, k: 'c_sword4' }], box: [{ u: 10, k: 'g_belt1' }] }))
     let s = await getSave(T), rev = s.rev
     const logs0 = (await db.query(`select count(*)::int n from public.audit_log where action = 'shop_sell'`)).rows[0].n
-    let r = await call(T, 'shop_sell', { p_uids: [1], p_rev: rev }); ok(r.ok && r.n === 1 && r.gold === 5 && r.data.gold === 105 && r.data.bag[0] === null, '賣木劍：+5', r); rev = r.rev
+    let r = await call(T, 'shop_sell', { p_uids: [1], p_rev: rev }); ok(r.ok && r.n === 1 && r.gold === 50 && r.data.gold === 150 && r.data.bag[0] === null, '賣木劍：+50', r); rev = r.rev
     let r2 = await call(T, 'shop_sell', { p_uids: [1], p_rev: rev - 1 }); ok(r2.ok === false && r2.reason === 'stale', '重送同一個賣出請求 → stale', r2)
     r2 = await call(T, 'shop_sell', { p_uids: [1], p_rev: rev }); ok(r2.ok === false && r2.reason === 'noitem', '同一件不能賣第二次', r2)
     r = await call(T, 'shop_sell', { p_uids: [5, 6, 7, 8, 9, 10, 999], p_rev: rev }); ok(r.ok === false && r.reason === 'noitem', '強化石、金幣袋、試煉裝備、身上的、倉庫裡的、暫存箱裡的都不能賣', r)
-    s = await getSave(T); ok(s.rev === rev && s.data.gold === 105, '賣不掉時金幣沒變')
+    s = await getSave(T); ok(s.rev === rev && s.data.gold === 150, '賣不掉時金幣沒變')
     r = await call(T, 'shop_sell', { p_uids: [2, 3, 4, 5, 2], p_rev: rev })
-    ok(r.ok && r.n === 3 && r.gold === 20 + 120 + 300 && r.data.gold === 545 && r.data.bag.filter(Boolean).length === 3, '一次賣綠＋紫＋紅（同一件列兩次只算一次、強化石跳過）：+440', r); rev = r.rev
+    ok(r.ok && r.n === 3 && r.gold === 1200 + 8800 + 22000 && r.data.gold === 32150 && r.data.bag.filter(Boolean).length === 3, '一次賣綠＋紫＋紅（同一件列兩次只算一次、強化石跳過）：+32,000', r); rev = r.rev
     const lg = (await db.query(`select detail from public.audit_log where action = 'shop_sell' order by id desc`)).rows
-    ok(lg.length === logs0 + 1 && lg[0].detail.items.length === 3 && lg[0].detail.gold === 440, '強化過與紫色以上的賣出有營運紀錄（白裝沒有）', lg[0])
+    ok(lg.length === logs0 + 1 && lg[0].detail.items.length === 3 && lg[0].detail.gold === 32000, '強化過與紫色以上的賣出有營運紀錄（白裝沒有）', lg[0])
     ok(r.data.eq.ring1.k === 'g_ring3' && r.data.wh[0].k === 'c_sword4' && r.data.box[0].k === 'g_belt1', '身上、倉庫、暫存箱的東西都還在')
     r2 = await call(T, 'save_put', { p_data: r.data, p_rev: rev }); ok(r2.ok && !r2.fixed, '賣完照常存檔', r2)
 }
@@ -153,7 +155,7 @@ ok(C.wh === 96, '倉庫 96 格')
     await setSave(P, mkSave({ gold: 300, uid: 1, bag: bagOf([{ u: 1, k: 'g_sword1' }]) })); let rev = (await getSave(P)).rev
     let r = await call(P, 'wh_move', { p_dir: 'in', p_uids: [1], p_rev: rev }); ok(r.ok && r.data.wh.length === 1, '公開後：一般玩家可以用倉庫', r); rev = r.rev
     r = await call(P, 'shop_buy', { p_k: 'w_staff1', p_rev: rev }); ok(r.ok && r.data.gold === 150, '公開後：一般玩家可以買', r); rev = r.rev
-    r = await call(P, 'shop_sell', { p_uids: [r.u], p_rev: rev }); ok(r.ok && r.data.gold === 155, '公開後：一般玩家可以賣', r)
+    r = await call(P, 'shop_sell', { p_uids: [r.u], p_rev: rev }); ok(r.ok && r.data.gold === 200, '公開後：一般玩家可以賣（+50）', r)
     const N = await user('new@example.com'); await call(N, 'account_bootstrap', {})
     r = await call(N, 'save_put', { p_data: mkSave({ gold: 99999, wh: [{ u: 1, k: 'c_sword4' }] }), p_rev: 0 }); const s = await getSave(N)
     ok(r.ok && !s.data.wh && s.data.gold === 0, '新帳號的第一份存檔：不收倉庫內容', s.data)

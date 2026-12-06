@@ -94,11 +94,15 @@ const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
     jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' }
 }
-const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格
+const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格（v1.0.2 以前；v1.0.3 公開後由 SELL2 取代）
+// v1.0.3 裝備商人班洛的收購價（2026-12 使用者指定）：白 50（皮製白裝 200）、綠 1200、藍 3200、紫 8800、紅 22000、金 100000。
+//   公開前只在 shop_sell（測試玩家）使用；town.on = 'all' 之後 items[k].sell 也改用這份（背包滿自動賣出、存檔檢查的總值都跟著換）。
+const SELL2 = [50, 1200, 3200, 8800, 22000, 100000], SELL2_LEATHER = 200
+const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL2[I.q])
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 7,
+    v: 8,
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pe／pq 的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
@@ -204,19 +208,19 @@ const CFG = {
     //   town.on  開放對象：'tester' = 只有測試玩家／GM，'all' = 所有玩家（公開時改這裡並重跑 gen-loot-sql.mjs、執行 loot.sql）
     //   wh       倉庫格數（同一個帳號的所有職業共用；可堆疊的道具每格一疊）
     //   shop.buy 商店販售的裝備與價格（下面依 SHOP_PRICE 自動填）：只賣白色基礎裝備。綠色以上只能在副本取得。
-    //            收購價就是 items[k].sell（SELL），和原本從背包賣出的價格相同。
+    //   shop.sell 班洛的收購價（SELL2，下面自動填）。shop_sell 用這份；公開前 items[k].sell 仍是舊價（SELL）。
     town: { on: 'tester' },
     wh: 96,
-    shop: { buy: {} }
+    shop: { buy: {}, sell: {} }
 }
 // 商店售價：[木製（1 階）, 皮革（2 階）]。依 2026-12 的金幣產出訂的：普通難度一場大約撿 300～600 金幣＋通關 100～150，
 // 強化到安定值一件約 750～1050 金幣、討伐寶箱第 2 轉 1000 起。木製一整套（武器＋6 件防具）710、皮革一整套 2840——
 // 新角色靠補給箱的 200 金幣就能先買武器，打兩三場湊齊木製；皮革要多打幾場，而這幾場裡精英與王本來就有 30% 會掉白裝，
-// 所以商店是「補齊缺的部位、替別的職業買把武器」，不是比打副本更快的來源。賣回商店只有 5 金幣（SELL[0]），沒有價差可賺。
+// 所以商店是「補齊缺的部位、替別的職業買把武器」，不是比打副本更快的來源。賣回商店只有 50／200 金幣（SELL2），買進再賣出一定虧。
 const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], legs: [100, 400], hand: [80, 320], foot: [80, 320], belt: [80, 320] }
 for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
-for (const k in GEAR) { const I = GEAR[k]; CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
+for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
@@ -290,5 +294,5 @@ function gearOdds(dg, diff, k, cls = '') {
 }
 // 這個難度掉得出來的品質（顯示用）：[最低, 最高]
 function qRange(diff) { const e = tblOf('elite', diff), b = tblOf('king', diff), a = b.map((p, i) => (p > 0 || e[i] > 0 ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
-root.OL_LOOT = { GEAR, MISC, CFG, SELL, BOARD_N, rollDrop, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, tblOf, nDiff, at }
+root.OL_LOOT = { GEAR, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)
