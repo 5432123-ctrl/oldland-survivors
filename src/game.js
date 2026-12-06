@@ -39,7 +39,7 @@ const SEASON = { wiped: false } // 這次開頁是否封存了舊世代的本機
 function epArchive(key, d) { try { const k = key + '-ep' + epOf(d); if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(d)) } catch (_) { } localStorage.removeItem(key); SEASON.wiped = true }
 // 訪客的存檔放在 SAVE_KEY；登入帳號後 save 換成帳號的存檔（本機快取在 ACCT_KEY(uid)，正本在雲端，見檔案後段的 account 區段）。
 // save 這個物件本身不會換，切換時是把內容整個換掉，所以其他程式碼照舊直接讀寫 save、改完呼叫 persist()。
-const saveDef = () => ({ ep: EPOCH, gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], uid: 0, gift: {}, bagNew: false, hatShow: true, job: {} })
+const saveDef = () => ({ ep: EPOCH, gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], wh: [], uid: 0, gift: {}, bagNew: false, hatShow: true, job: {} })
 const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
 const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
 const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
@@ -75,7 +75,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
     grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=2', bchest: 'items/bchest.png?v=1', potion: 'items/potion.png', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
-    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png',
+    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
@@ -469,7 +469,7 @@ const potN = (a) => (Array.isArray(a) ? a : []).reduce((n, o) => n + (o && typeo
 const okInst = (o) => (o && typeof o === 'object' && ITEMS[o.k] && !qLocked(o.k) ? o : null)
 // 還沒開放的品質（LOOT.CFG.qmax 以上，目前是金裝）：存檔裡有的話換成賣給商人的價格（和伺服器的 _qlock 一樣）
 const qLocked = (k) => !!(LCFG.items[k] && ITEMS[k] && ITEMS[k].slot && LCFG.items[k].q > LCFG.qmax)
-const qlN = () => [...(Array.isArray(save.bag) ? save.bag : []), ...Object.values(save.eq && typeof save.eq === 'object' ? save.eq : {}), ...(Array.isArray(save.box) ? save.box : [])]
+const qlN = () => [...(Array.isArray(save.bag) ? save.bag : []), ...Object.values(save.eq && typeof save.eq === 'object' ? save.eq : {}), ...(Array.isArray(save.box) ? save.box : []), ...(Array.isArray(save.wh) ? save.wh : [])]
     .reduce((g, o) => g + (o && typeof o === 'object' && qLocked(o.k) ? LCFG.items[o.k].sell || 0 : 0), 0)
 function fixGear() {
     const pn = potN(save.bag) + potN(save.box); if (pn) save.gold = (save.gold || 0) + pn * POTION_GOLD
@@ -480,6 +480,7 @@ function fixGear() {
     for (const [s] of GEAR_SLOTS) { const o = okInst(e[s]); save.eq[s] = o && (ITEMS[o.k].slot === s || (ITEMS[o.k].slot === 'ring' && s.startsWith('ring'))) ? o : null }
     if (!save.gift || typeof save.gift !== 'object') save.gift = {}
     save.box = (Array.isArray(save.box) ? save.box.map(okInst).filter(Boolean) : []).slice(0, BOX_N) // 暫存箱：背包放不下的戰利品
+    save.wh = (Array.isArray(save.wh) ? save.wh.map(okInst).filter(Boolean) : []).slice(0, LCFG.wh || 96) // 倉庫（v1.0.3）：緊密排列；帳號玩家的以伺服器為準（只能由 wh_move 存取）
     save.uid |= 0
 }
 fixGear()
@@ -707,13 +708,17 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.0.2'
+const BUILD = '1.0.3'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
 // v1.0.1（郵件系統、公告視窗的 ✕ 關閉鈕）測試中：公開前只有測試玩家／GM 看得到。使用者確認後把 V101_PUBLIC 改成 true，並把 news.js「待公開」的 v1.0.1 公告放回去。
 const V101_PUBLIC = true
 const v101On = () => V101_PUBLIC || isTester()
+// v1.0.3（倉庫管理員 酷酷虎、裝備商人 班洛）測試中：公開前只有測試玩家／GM 看得到這兩個 NPC。使用者確認後把 V103_PUBLIC 改成 true、
+// src/loot.js 的 town.on 改成 'all'（重跑 gen-loot-sql.mjs 並執行 loot.sql），並把 news.js「待公開」的 v1.0.3 公告放回去。
+const V103_PUBLIC = false
+const v103On = () => V103_PUBLIC || isTester()
 ;(async () => {
     const q = new URLSearchParams(location.search).get('tester'); if (q === null) return
     let ok = false
@@ -3167,8 +3172,14 @@ const NPCS = [
         get act() { return enhOn() ? '⚒ 葛倫：裝備強化' : '⚒ 葛倫：王國強化' },
         fn: () => { if (enhOn()) return openForge(); renderShop(); refreshMenu(); show('#shop', true) } },
     { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
-    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() }
-].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0 }))
+    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
+    // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
+    // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
+    { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 92, fh: 91, ax: 46, ay: 87, nf: 8, s: 0.88, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
+    { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 566, y: 1120, fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 1, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
+].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
+const npcOn = (n) => !n.on || n.on()
+const npcTop = (n) => (n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
 // 趣味 NPC「強悍哥 文老爸」（測試中，只有測試玩家看得到）：在中央廣場南側的草地上閒晃，停下來時隨機喊一句。沒有互動功能。
 // 圖：npc/wen.png，96px 一格；列 = 8 方向（同 dirOf），欄 0–7 站姿、8–15 走路
 const WEN_PUBLIC = true
@@ -3209,7 +3220,7 @@ const POI = [
     ...NPCS
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false, board: false, boardAcc: 0 }
-const townBusy = () => !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden')
+const townBusy = () => !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -3863,7 +3874,7 @@ function renderJobTip() {
 // 兩個視窗各自開關、不擋住城鎮操作（開著也能走動聊天）。格子的 key：'b<編號>' = 背包格、'e<欄位>' = 裝備欄。
 // 操作：點一下選取並顯示說明（附「裝備／使用／卸下」按鈕，手機用），點兩下直接裝備／使用／卸下；滑鼠移過去只顯示說明。
 const GW = { bag: false, eq: false, sel: '', lastK: '', lastT: 0, pop: '' }
-const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : save.eq[key.slice(1)]) || null
+const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : key[0] === 'w' ? save.wh[+key.slice(1)] : save.eq[key.slice(1)]) || null // 'w<編號>' = 倉庫格（v1.0.3）
 const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
 const LOOT_ROWS = 8
@@ -3926,7 +3937,8 @@ function toggleGear(which, on) {
     hideTip(); renderGear()
 }
 function hideTip() { GW.sel = ''; show('#tip', false); $('#tip').classList.remove('pin'); for (const e of document.querySelectorAll('.slot.sel')) e.classList.remove('sel') }
-function showTip(key, el, pin) {
+// ctx：'depot' = 倉庫視窗（按鈕是存入／取出，不顯示賣出）
+function showTip(key, el, pin, ctx) {
     const o = instAt(key), tip = $('#tip'), cls = clsOf(save.cls)
     let h = ''
     if (!o) { if (key[0] !== 'e') return hideTip(); h = `<div class="tn">${SLOT_NAME[key.slice(1).replace(/\d/, '')]}</div><div class="td">尚未裝備。到道具背包點兩下裝備即可穿上。</div>` }
@@ -3939,9 +3951,10 @@ function showTip(key, el, pin) {
         if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
         h += `<div class="td">${I.desc}</div>`
         if (o.e) h += `<div class="ts enh">強化 +${o.e}：基礎能力 +${enhPct(I, o.e)}%</div>`
-        const act = worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' ? '' : '使用'
-        const sp = !worn && gearOn() ? sellOf(o.k) : 0
-        if (pin && (act || sp)) h += '<div class="tbtn">' + (act ? `<button class="btn" data-act="${key}">${act}</button>` : '') + (sp ? `<button class="btn sell" data-sell="${key}">賣出 ◉ ${sp}</button>` : '') + '</div>'
+        const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' ? '' : '使用'
+        const sp = !ctx && !worn && gearOn() ? sellOf(o.k) : 0
+        if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button></div>` : `<div class="th">點兩下${act}</div>`
+        else if (pin && (act || sp)) h += '<div class="tbtn">' + (act ? `<button class="btn" data-act="${key}">${act}</button>` : '') + (sp ? `<button class="btn sell" data-sell="${key}">賣出 ◉ ${sp}</button>` : '') + '</div>'
         else if (act) h += `<div class="th">點兩下${act}${sp ? `　賣價 ◉ ${sp}` : ''}</div>`
     }
     tip.innerHTML = h; tip.classList.toggle('pin', !!pin); show('#tip', true)
@@ -4013,10 +4026,19 @@ async function useJobBook(cls) {
     gearToast(BOOK_WHY[r.reason] || BOOK_WHY.net, true)
 }
 // 把背包裡的裝備賣給商人（金幣等值入帳；帳號存檔由伺服器核對「少一件裝備、多的金幣不超過賣價」）
-function sellItem(key) {
-    const o = instAt(key), sp = o && key[0] === 'b' ? sellOf(o.k) : 0; if (!sp) return
+// v1.0.3 起，帳號玩家的賣出改由伺服器執行（shop_sell：伺服器拿掉裝備、加金幣）；伺服器還沒更新或還沒開放時照舊在本機處理。
+async function sellItem(key) {
+    const o = instAt(key), sp = o && key[0] === 'b' ? sellOf(o.k) : 0; if (!sp || TOWNQ.busy) return
     const I = ITEMS[o.k]
     if (((I.q || 0) >= 3 || o.e) && !confirm(`確定要賣掉【${instName(o)}】嗎？\n賣出後無法復原，可獲得 ◉ ${sp}。`)) return
+    if (forgeAcct() && v103On()) {
+        TOWNQ.busy = true; hideTip()
+        const r = await townRpc('shop_sell', { p_uids: [o.u] })
+        TOWNQ.busy = false
+        if (r.ok) { boxClaim(); renderGear(); refreshMenu(); coinSfx(); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${r.gold | 0}。`); return }
+        if (r.reason !== 'old' && r.reason !== 'off') { gearToast(r.reason === 'noitem' ? TOWN_WHY.noitem : TOWN_WHY[r.reason] || TOWN_WHY.net, true); return }
+        if (instAt(key) !== o) return
+    }
     save.bag[+key.slice(1)] = null; save.gold += sp; boxClaim(); persist(); hideTip(); renderGear(); refreshMenu()
     tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${sp}。`)
 }
@@ -4053,7 +4075,7 @@ function giftCheck() {
     })
     wrap.addEventListener('pointerover', (e) => { const el = slotOf(e); if (!el || e.pointerType !== 'mouse' || el.dataset.k === GW.sel) return; hideTip(); showTip(el.dataset.k, el, false) })
     wrap.addEventListener('pointerout', (e) => { if (slotOf(e) && e.pointerType === 'mouse' && !GW.sel) show('#tip', false) })
-    $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'), s2 = e.target.closest('[data-sell]'); if (b) gearAct(b.dataset.act); else if (s2) sellItem(s2.dataset.sell) })
+    $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'), s2 = e.target.closest('[data-sell]'); const w2 = e.target.closest('[data-wh]'); if (b) gearAct(b.dataset.act); else if (s2) sellItem(s2.dataset.sell); else if (w2) depotMove(w2.dataset.wh) })
     document.addEventListener('pointerdown', (e) => { if (GW.sel && !e.target.closest('.slot, #tip')) hideTip() })
     $('#btnHat').onclick = () => { save.hatShow = save.hatShow === false; persist(); initAudio(); tone(save.hatShow ? 760 : 520, 0.07, 'triangle', 0.05); renderGear(); NET.acc = 9 }
     $('#btnBag').onclick = () => toggleGear('bag'); $('#btnEquip').onclick = () => toggleGear('eq'); $('#btnSort').onclick = sortBag
@@ -4088,7 +4110,7 @@ function enterTown(fromBattle) {
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null); themeFree() // 換色後的怪物圖只在戰鬥中用：回城就放掉
-    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#town', true)
+    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#town', true)
     const rf = metaRefund(); boxClaim()
     playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
@@ -4107,7 +4129,7 @@ function updateTown(dt) {
     for (const o of TOWN_OBJ) if (o.t.r) push(o.x, o.y, o.t.r)
     for (const a of ARCH_POSTS) push(a[0], a[1], 10)
     if (wenOn()) { updateWen(dt); push(WEN.x, WEN.y, 6) }
-    for (const n of NPCS) { push(n.x, n.y, 6); n.dir = Math.hypot(p.x - n.x, p.y - n.y) < 210 ? dirOf(p.x - n.x, p.y - n.y) : 0 }
+    for (const n of NPCS) { if (!npcOn(n)) continue; push(n.x, n.y, 6); n.dir = Math.hypot(p.x - n.x, p.y - n.y) < 210 ? dirOf(p.x - n.x, p.y - n.y) : 0 }
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
     for (const o of NET.others.values()) {
         o.at += dt; if (o.sayT > 0) o.sayT -= dt
@@ -4116,8 +4138,8 @@ function updateTown(dt) {
         o.walk = o.moving || d2 > 16
     }
     let near = null, bd = 1e9
-    for (const q of POI) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < q.r && d < bd) { bd = d; near = q } }
-    if (near !== T.near) { T.near = near; const b = $('#btnAct'); if (near) b.textContent = near.act; show('#btnAct', !!near) }
+    for (const q of POI) { if (!npcOn(q)) continue; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < q.r && d < bd) { bd = d; near = q } }
+    if (near !== T.near) { T.near = near; if (near && near.lines) sayPick(near, near.lines()); const b = $('#btnAct'); if (near) b.textContent = near.act; show('#btnAct', !!near) }
     T.hudAcc += dt; if (T.hudAcc > 0.5) { T.hudAcc = 0; townHud() }
     if (GW.eq) heroPreview()
     // 勇者榜開著的時候即時更新（誰在戰鬥、打了多久）
@@ -4133,7 +4155,7 @@ function rrect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRec
 function bubble(txt, x, y) {
     ctx.font = `13px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
     const lines = []; let cur = ''
-    for (const ch of txt) { if (ctx.measureText(cur + ch).width > 170 && cur) { lines.push(cur); cur = ch } else cur += ch }
+    for (const ch of txt) { if (ctx.measureText(cur + ch).width > 170 && cur && !'…，。！？、～）」'.includes(ch)) { lines.push(cur); cur = ch } else cur += ch }
     if (cur) lines.push(cur)
     let w = 0; for (const s of lines) w = Math.max(w, ctx.measureText(s).width)
     const bw = w + 16, bh = lines.length * 17 + 8, bx = clamp(x - bw / 2, 4, W - bw - 4), by = Math.max(4, y - bh)
@@ -4167,7 +4189,7 @@ function renderTown() {
     // y-sorted
     drawList.length = 0
     for (const o of TOWN_OBJ) { if (o.x < L - 160 || o.x > L + vw + 160 || o.y < Tp - 120 || o.y > Tp + vh + 280) continue; drawList.push(o) }
-    for (const n of NPCS) drawList.push(n)
+    for (const n of NPCS) if (npcOn(n)) drawList.push(n)
     if (wenOn()) drawList.push(WEN)
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
@@ -4180,7 +4202,9 @@ function renderTown() {
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
         } else if (o.k === 5) {
-            const im = IMG[o.img]; if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
+            const im = IMG[o.img]
+            if (im && o.fw) ctx.drawImage(im, (Math.floor(p.at * 7) % o.nf) * o.fw, o.dir * o.fh, o.fw, o.fh, Math.round(o.x - o.s * o.ax), Math.round(o.y - o.s * o.ay), o.s * o.fw, o.s * o.fh)
+            else if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
         } else if (o.k === 6) {
             const im = IMG[o.img], fr = Math.floor(o.at * (o.walk ? 10 : 6)) % 8
             if (im) ctx.drawImage(im, (o.walk ? 8 + fr : fr) * 96, o.dir * 96, 96, 96, Math.round(o.x - 48), Math.round(o.y - 82), 96, 96)
@@ -4204,14 +4228,15 @@ function renderTown() {
     for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
     for (const n of wenOn() ? [...NPCS, WEN] : NPCS) {
-        const x = sx(n.x), y = sy(n.y - (n.k === 6 ? 72 : NPC_S * 60)) - 6
+        if (!npcOn(n)) continue
+        const x = sx(n.x), y = sy(n.y - (n.k === 6 ? 72 : npcTop(n))) - 6
         if (x < -90 || x > W + 90 || y < -10 || y > H + 60) continue
         tagText(n.name, x, y, '#ffe2a0', 14)
         ctx.font = `bold 11px ${FONT}`; const w = ctx.measureText(n.title).width + 14
         ctx.fillStyle = T.near === n ? 'rgba(122,36,20,0.95)' : 'rgba(20,17,13,0.85)'; rrect(x - w / 2, y - 34, w, 17, 4); ctx.fill()
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1; ctx.stroke()
         ctx.fillStyle = '#f3d48a'; ctx.fillText(n.title, x, y - 21.5)
-        if (T.near === n && !townBusy()) bubble(n.hi, x, y - 40)
+        if (T.near === n && !townBusy()) bubble(n.lines ? n.say : n.hi, x, y - 40)
     }
     for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 72) - 46 : sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
     drawJoy()
@@ -4243,12 +4268,12 @@ function startGame(dgi, dfi) {
     for (const id in DSETS) if (id !== D.set && id !== 'goblin') drop(['set:' + id])
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
-    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false); v101Leave(); v101Hud()
+    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false); v101Leave(); v101Hud()
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     playBgm('battle'); banner(G.df.intro)
 }
-function toMenu() { v101Leave(); if (state === 'create') { show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
@@ -4506,6 +4531,296 @@ function testKit() {
     })
     $('#btnForgeClose').onclick = closeForge
 }
+// ───────────────────────── 倉庫・裝備商店（v1.0.3） ─────────────────────────
+// 城鎮的兩個 NPC：倉庫管理員 酷酷虎（openDepot）與裝備商人 班洛（openGShop）。
+// 帳號玩家：存取、買賣、金幣異動全部由伺服器執行（supabase/schema.sql 的 wh_move／shop_buy／shop_sell），用戶端只送「要搬哪幾件／買哪一件／賣哪幾件」，
+//   再套用伺服器回傳的存檔——所以改用戶端變不出道具，重送同一個請求也不會重複交易。訪客的存檔本來就在自己的瀏覽器裡，照同一份規則在本機處理。
+// 倉庫是存檔裡的 save.wh（緊密排列的陣列，最多 DEPOT_N 件／疊），整個帳號共用：四個職業用的是同一份存檔，換職業看到的是同一個倉庫。
+// 價格在 src/loot.js 的 CFG.shop.buy（買）與 CFG.items[k].sell（賣）；伺服器用的是同一份（loot.sql）。
+// 對白：每次靠近、開視窗、存入、取出、購買、賣出都從符合人物性格的句子裡隨機挑一句，顯示在視窗最上面那一行（和鐵匠葛倫一樣），不擋操作。
+const DEPOT_N = LCFG.wh || 96, DEPOT_PG = 48
+const SHOP_BUY = (LCFG.shop && LCFG.shop.buy) || {}
+const TOWN_WHY = { banned: '帳號已被停權。', off: '這項服務還沒有開放。', old: '伺服器還在更新，這項服務暫時不能使用，請稍後再試。', bad: '操作有誤，請再試一次。', stale: '存檔正在同步，請再試一次。',
+    net: '連不上伺服器，這次沒有成功（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再試。', noitem: '找不到這件道具（可能在其他裝置被移動過）。', gold: '金幣不足。' }
+const TOWNQ = { busy: false }
+// 不重複上一句的隨機挑選
+const sayPick = (o, list) => { let s = pick(list); if (list.length > 1) while (s === o.say) s = pick(list); o.say = s; return s }
+// 帳號玩家：先把待上傳的進度送出，再請伺服器執行。成功時直接換成伺服器回傳的存檔。
+async function townRpc(fn, args) {
+    if (!OLA || !ACCT.ready) return { ok: false, reason: 'offline' }
+    if (ACCT.banned) return { ok: false, reason: 'banned' }
+    try {
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        if (ACCT.dirty || ACCT.busy) return { ok: false, reason: 'stale' }
+        const r = await OLA.rpc(fn, { ...args, p_rev: ACCT.rev })
+        if (r && r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); return r }
+        if (r && r.reason === 'stale') { cloudTouch(); cloudPush() } // 雲端有更新的版本（例如另一台裝置）：送一次存檔，伺服器會回傳最新進度
+        return r || { ok: false, reason: 'net' }
+    } catch (x) { console.warn(fn, x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
+}
+const instN = (o) => (ITEMS[o.k].stack ? Math.max(1, o.n | 0) : 1)
+// ── 本機版（訪客）：和伺服器的 wh_move／shop_buy／shop_sell 同一套規則
+function whLocal(dir, uids) {
+    let moved = 0, full = false
+    for (const u of uids) {
+        const from = dir === 'in' ? save.bag : save.wh, i = from.findIndex((o) => o && o.u === u); if (i < 0) continue
+        const o = from[i], I = ITEMS[o.k]; let n = instN(o); const n0 = n
+        if (dir === 'in') {
+            if (I.stack) for (const w of save.wh) { if (n <= 0) break; if (w.k !== o.k || instN(w) >= I.stack) continue; const a = Math.min(n, I.stack - instN(w)); w.n = instN(w) + a; n -= a }
+            if (n > 0 && save.wh.length < DEPOT_N) { save.wh.push(I.stack ? { ...o, n } : o); n = 0 }
+        } else {
+            if (I.stack) for (const w of save.bag) { if (n <= 0) break; if (!w || w.k !== o.k || instN(w) >= I.stack) continue; const a = Math.min(n, I.stack - instN(w)); w.n = instN(w) + a; n -= a }
+            if (n > 0) { const j = save.bag.indexOf(null); if (j >= 0) { save.bag[j] = I.stack ? { ...o, n } : o; n = 0 } }
+        }
+        if (n > 0) full = true
+        if (n === n0) continue
+        if (n > 0) o.n = n; else if (dir === 'in') save.bag[i] = null; else save.wh.splice(i, 1)
+        moved++
+    }
+    if (!moved) return { ok: false, reason: full ? 'full' : 'noitem' }
+    persist(); return { ok: true, moved, full }
+}
+function buyLocal(k) {
+    const price = SHOP_BUY[k]; if (!price || !ITEMS[k]) return { ok: false, reason: 'noitem' }
+    if (save.gold < price) return { ok: false, reason: 'gold' }
+    const i = save.bag.indexOf(null); if (i < 0) return { ok: false, reason: 'full' }
+    save.bag[i] = { u: ++save.uid, k }; save.gold -= price; persist()
+    return { ok: true, u: save.uid, price }
+}
+function sellLocal(uids) {
+    let n = 0, gold = 0
+    for (const u of uids) { const i = save.bag.findIndex((o) => o && o.u === u); if (i < 0) continue; const sp = sellOf(save.bag[i].k); if (!sp) continue; save.bag[i] = null; gold += sp; n++ }
+    if (!n) return { ok: false, reason: 'noitem' }
+    save.gold += gold; persist(); return { ok: true, n, gold }
+}
+const whDo = (dir, uids) => (forgeAcct() ? townRpc('wh_move', { p_dir: dir, p_uids: uids }) : Promise.resolve(whLocal(dir, uids)))
+const buyDo = (k) => (forgeAcct() ? townRpc('shop_buy', { p_k: k }) : Promise.resolve(buyLocal(k)))
+const sellDo = (uids) => (forgeAcct() ? townRpc('shop_sell', { p_uids: uids }) : Promise.resolve(sellLocal(uids)))
+const coinSfx = () => { tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07) }
+
+// ── 倉庫管理員 酷酷虎：看似可靠，卻總讓人有點不放心
+const DEPOT_SAY = {
+    hi: ['放心，我從不偷客人的東西……至少沒被抓到過。', '東西交給我，比放在你身上安全。大概。', '要存還是要取？少了不關我的事——開玩笑的。', '倉庫很大，我的記性……也還行。', '四個職業的家當都能放我這。別擔心，我分得出來。應該。'],
+    open: ['放心，我從不偷客人的東西……至少沒被抓到過。', '來啦？你的東西都在。我剛剛才數過……上禮拜。', '慢慢看。帳本在這，字是醜了點，數量是對的。', '存還是取？我的爪子很乾淨，你看。'],
+    empty: ['倉庫空空的。不是我拿走的，是你本來就沒存。', '什麼都沒有？對，本來就什麼都沒有。別那樣看我。'],
+    in: ['收到了。我會好好保管……這個值多少錢來著？', '好，放最裡面那格。應該不會忘記是哪一格。', '存好了。別那樣看我，我爪子很乾淨。', '放心放心，帳本我有寫。大部分都有寫。', '嗯，好東西。我是說——我會顧好它。', '收下了。丟不掉的，這裡只有我進得來……所以更該放心，對吧？'],
+    out: ['你確定當初存的是這個？', '一件都沒少吧？那就好……那就好。', '喏，完好如初。那道刮痕本來就有的。', '拿去。我一直幫你顧著，連碰都沒碰——很少碰。', '這麼快就要拿走？我才剛跟它混熟。', '點清楚再走。出了這個門，少了我可不認。'],
+    whFull: ['滿了滿了，再塞我就得把自己的菸草搬出去了。', '放不下了。先拿走幾件吧——我可以幫你挑，免費。'],
+    bagFull: ['你背包塞不下了。東西先留我這，我不會趁機挑的。', '背包滿成這樣還想拿？先清一清吧，我等你。我哪也不去。'],
+    busy: ['（酷酷虎叼著菸斗，慢條斯理地翻著帳本……）'],
+    err: ['等等，帳本還沒寫完……再試一次。', '咦？剛剛那筆不算。不是我的問題，真的。']
+}
+const DP = { pg: 0, say: '', lastK: '', lastT: 0 }
+const depotOpen = () => !$('#depot').classList.contains('hidden')
+function openDepot() {
+    if (state !== 'town' || !v103On()) return
+    DP.pg = 0; sayPick(DP, save.wh.length ? DEPOT_SAY.open : DEPOT_SAY.empty)
+    initAudio(); hideTip(); show('#depot', true); renderDepot()
+}
+function closeDepot() { if (TOWNQ.busy) return; hideTip(); show('#depot', false); renderGear() }
+function layoutTownWin(id, portW) {
+    const w = $(id), port = W < portW && H > W
+    w.classList.toggle('port', port); w.style.zoom = 1
+    w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3)
+}
+function renderDepot() {
+    if (!depotOpen()) return
+    const np = Math.ceil(DEPOT_N / DEPOT_PG); DP.pg = clamp(DP.pg, 0, np - 1)
+    const used = save.wh.length, bagUsed = BAG_N - bagFree()
+    let h = `<p class="fq">酷酷虎：「${fgEsc(TOWNQ.busy ? DEPOT_SAY.busy[0] : DP.say)}」</p><div class="dmain"><div class="dcol"><div class="jl-t"><b>倉庫</b><small class="${used >= DEPOT_N ? 'no' : ''}">${used} / ${DEPOT_N}・全職業共用</small><span class="dtabs">`
+    for (let i = 0; i < np; i++) h += `<button class="fbtn${DP.pg === i ? ' on' : ''}" data-wpg="${i}">第 ${i + 1} 頁</button>`
+    h += '</span></div><div class="dgrid">'
+    for (let i = DP.pg * DEPOT_PG; i < (DP.pg + 1) * DEPOT_PG; i++) h += i < DEPOT_N ? slotHtml('w' + i, save.wh[i] || null).replace(' bad', '') : '<div class="slot empty"></div>'
+    h += `</div></div><div class="dcol"><div class="jl-t"><b>背包</b><small class="${bagUsed >= BAG_N ? 'no' : ''}">${bagUsed} / ${BAG_N}</small><span class="dtabs"><button class="fbtn" data-dsort="1">整理</button></span></div><div class="dgrid">`
+    h += save.bag.map((o, i) => slotHtml('b' + i, o)).join('')
+    h += `</div></div></div><div class="dfoot"><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span><span>點一下看說明，<b>點兩下</b>直接存入／取出。穿在身上的裝備要先卸下才能存。${forgeAcct() ? '' : '<br>訪客的倉庫只存在這台裝置；登入帳號後倉庫會跟著帳號走。'}</span></div>`
+    $('#depotBody').innerHTML = h; $('#depotWin').classList.toggle('busy', TOWNQ.busy); layoutTownWin('#depotWin', 640)
+}
+// 存入（背包格 'b…'）或取出（倉庫格 'w…'）
+async function depotMove(key) {
+    const o = instAt(key); if (!o || TOWNQ.busy || !depotOpen()) return
+    const dir = key[0] === 'w' ? 'out' : 'in', nm = instName(o) + (instN(o) > 1 ? ' ×' + instN(o) : '')
+    hideTip(); TOWNQ.busy = true; renderDepot()
+    const r = await whDo(dir, [o.u])
+    TOWNQ.busy = false
+    if (r.ok) {
+        sayPick(DP, r.full ? (dir === 'in' ? DEPOT_SAY.whFull : DEPOT_SAY.bagFull) : DEPOT_SAY[dir])
+        tone(dir === 'in' ? 520 : 700, 0.07, 'triangle', 0.07); tone(dir === 'in' ? 390 : 930, 0.12, 'triangle', 0.06, 0, 0.06)
+        const to = dir === 'in' ? save.wh.findIndex((x) => x.u === o.u) : -1; if (to >= 0) DP.pg = Math.floor(to / DEPOT_PG)
+        GW.pop = o.u
+        chatLine('sys', '', dir === 'in' ? `【${nm}】已存入倉庫${r.full ? '（倉庫放不下的部分留在背包）' : ''}。` : `從倉庫取出【${nm}】${r.full ? '（背包放不下的部分留在倉庫）' : ''}。`)
+    } else {
+        sayPick(DP, r.reason === 'full' ? (dir === 'in' ? DEPOT_SAY.whFull : DEPOT_SAY.bagFull) : DEPOT_SAY.err)
+        tone(240, 0.12, 'square', 0.05, -60)
+        gearToast(r.reason === 'full' ? (dir === 'in' ? '倉庫已滿，無法存入。' : '背包已滿，無法取出。') : TOWN_WHY[r.reason] || TOWN_WHY.net, true)
+    }
+    renderDepot(); GW.pop = ''
+}
+{
+    const box = $('#depot'), slotOf = (e) => e.target.closest && e.target.closest('.slot[data-k]')
+    box.addEventListener('click', (e) => {
+        const q = (sel) => e.target.closest(sel); let el
+        initAudio()
+        if (TOWNQ.busy) return
+        if ((el = q('[data-wpg]'))) { DP.pg = +el.dataset.wpg; hideTip(); tone(700, 0.05, 'triangle', 0.04); return renderDepot() }
+        if (q('[data-dsort]')) { sortBag(); return renderDepot() }
+        if ((el = slotOf(e))) {
+            el.blur(); const key = el.dataset.k, now = performance.now()
+            if (!instAt(key)) return hideTip()
+            if (DP.lastK === key && now - DP.lastT < 420) { DP.lastK = ''; return depotMove(key) }
+            DP.lastK = key; DP.lastT = now
+            for (const x of box.querySelectorAll('.slot.sel')) x.classList.remove('sel')
+            GW.sel = key; el.classList.add('sel'); showTip(key, el, true, 'depot'); return
+        }
+        if (e.target === box) closeDepot()
+    })
+    box.addEventListener('pointerover', (e) => { const el = slotOf(e); if (!el || e.pointerType !== 'mouse' || el.dataset.k === GW.sel || TOWNQ.busy || !instAt(el.dataset.k)) return; hideTip(); showTip(el.dataset.k, el, false, 'depot') })
+    box.addEventListener('pointerout', (e) => { if (slotOf(e) && e.pointerType === 'mouse' && !GW.sel) show('#tip', false) })
+    $('#btnDepotClose').onclick = closeDepot
+    window.addEventListener('resize', () => { if (depotOpen()) { hideTip(); layoutTownWin('#depotWin', 640) } })
+}
+
+// ── 裝備商人 班洛：精明、油嘴滑舌的生意人
+const GSHOP_SAY = {
+    hi: ['你可以不買，不過下次受傷可別怪裝備太差。', '放心，我做生意最公道了……對老客人來說。', '這件護甲很適合你，真的，我一眼就看出來你很需要。', '哎呀貴客！我剛好留了幾件好貨——每個客人來我都這麼說。', '看看不用錢。摸一下……目前也還不用。'],
+    open: ['你可以不買，不過下次受傷可別怪裝備太差。', '放心，我做生意最公道了……對老客人來說。', '今天全場不二價。昨天也是，明天也是。', '歡迎歡迎！買的賣的我都歡迎，只逛不買的……也歡迎啦。'],
+    look: ['這件護甲很適合你，真的，我一眼就看出來你很需要。', '好眼光！這件只剩最後一件——倉庫裡還有幾箱就是了。', '這件嘛，上一位客人穿著它活著回來了。大概。', '喜歡就帶走，猶豫的時間都夠哥布林砍你兩刀了。', '童叟無欺，貨真價實。價錢？價錢反映的是我的誠意。'],
+    lookOther: ['這件你現在的職業用不上。不過買回去擺著看也行，我不介意。', '替別的職業先準備？有遠見！我最欣賞有遠見又有金幣的客人。'],
+    buy: ['成交！穿上它，哥布林看了都得先猶豫三秒。', '好眼光！這件我本來打算自己留著的——每一件都是。', '銀貨兩訖，概不退換。祝你活著回來再光顧。', '金幣收到，手感真好……我是說，裝備手感真好。', '明智的選擇。命只有一條，金幣再賺就有。'],
+    noGold: ['金幣不夠？沒關係，夢想是免費的。', '賒帳？上一個跟我賒帳的客人，還在亡骨墓穴裡沒回來。', '差一點點而已。去副本繞一圈，我在這等你——裝備也等你。'],
+    bagFull: ['你背包都滿成這樣了，不如先賣我幾件？我吃點虧收下。', '背包滿了我也塞不進去。切到「販售」，我幫你清一清。'],
+    sellOpen: ['有東西要賣？拿出來瞧瞧。我出價最有誠意了——跟我自己比的話。', '什麼都收，價錢好談。當然，是我說了算的那種好談。', '不要的裝備別丟，丟了多可惜。賣給我，我替你可惜。'],
+    pick: ['喔？這件……嗯……普通、普通。我勉強收。', '讓我看看……嘖，有刮痕。算了，交個朋友。', '這種貨色我倉庫裡堆到天花板了。不過看在你的面子上。', '行，我收。別跟別人說我出這麼高的價。'],
+    pickGood: ['這、這件你真的要賣？……咳，我是說，也就普通貨色，快決定吧。', '等等，讓我再看一眼——沒事沒事，不值什麼錢，我幫你處理掉。', '嘖嘖，這件賣相不太好啊。（他的眼睛在發光）'],
+    sell: ['成交！這價錢我可是虧本在收……大概吧。', '金幣拿好。下次有好貨記得先拿來給我，別人出價沒我有誠意。', '好說好說。這些我轉手……我是說，我會好好珍惜。', '跟你做生意真愉快。對我來說特別愉快。'],
+    sellNone: ['這個我不收。我是商人，不是回收場。', '這東西連我都賣不掉，你自己留著當紀念吧。'],
+    busy: ['（班洛飛快地撥著算盤，嘴角越翹越高……）'],
+    err: ['哎呀，算盤卡住了。再來一次，這次不算你錢。', '等等等等，帳對不上……不是我動的手腳，再試一次。']
+}
+const GS = { tab: 'buy', cls: '', sel: '', pick: [], last: 0, arm: false, say: '' }
+const gshopOpen = () => !$('#gshop').classList.contains('hidden')
+const shopList = (cls) => Object.keys(SHOP_BUY).filter((k) => ITEMS[k] && (!ITEMS[k].cls || ITEMS[k].cls === cls)).sort((a, b) => (ITEMS[a].cls ? 0 : 1) - (ITEMS[b].cls ? 0 : 1) || ITEMS[a].li - ITEMS[b].li)
+const wearNames = (I) => (I.cls ? Object.keys(CLASSES).filter((c) => canWear(I, c)).map((c) => CLASSES[c].name).join('、') : '全職業')
+function openGShop() {
+    if (state !== 'town' || !v103On()) return
+    Object.assign(GS, { tab: 'buy', cls: clsOf(save.cls), pick: [], last: 0, arm: false })
+    GS.sel = shopList(GS.cls)[0] || ''; sayPick(GS, GSHOP_SAY.open)
+    initAudio(); hideTip(); show('#gshop', true); renderGShop()
+}
+function closeGShop() { if (TOWNQ.busy) return; show('#gshop', false); renderGear() }
+// 和身上同欄位的裝備比較（基礎能力）：[能力, 這件, 身上, 差]
+function gsCompare(o) {
+    const I = ITEMS[o.k], slot = I.slot === 'ring' ? 'ring1' : I.slot, cur = save.eq[slot], a = itemSt(o), b = cur ? itemSt(cur) : {}, rows = []
+    for (const k of Object.keys({ ...a, ...b })) { if (!gstat(k)) continue; rows.push([k, a[k] || 0, b[k] || 0, fmtSt((a[k] || 0) - (b[k] || 0))]) }
+    return { cur, rows }
+}
+function gsDetail(o, priceHtml) {
+    const I = ITEMS[o.k], q = RARITY[I.q || 0], cls = clsOf(save.cls), { b, x } = itemParts(o), { cur, rows } = gsCompare(o)
+    let h = `<div class="gprev"><div class="gbig q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}</div><div><b style="color:${q[1]}">${fgEsc(instName(o))}</b><small>${SLOT_NAME[I.slot]}・<span style="color:${q[1]}">${q[0]}</span></small><small>適用職業：<span class="${canWear(I, cls) ? 'ok' : 'no'}">${wearNames(I)}</span></small></div></div>`
+    h += '<div class="gst">' + stLines(b).map((l) => `<span>${l}</span>`).join('') + stLines(x).map((l) => `<span class="fix">${l}</span>`).join('') + (I.fx && GFX[I.fx] ? `<span class="fix">✦ ${GFX[I.fx][0]}</span>` : '') + '</div>'
+    if (!canWear(I, cls)) h += `<div class="gcmp no">目前職業（${CLASSES[cls].name}）無法穿戴</div>`
+    else if (!o.shop) h += ''
+    else if (!cur) h += `<div class="gcmp ok">這個欄位目前沒有裝備，穿上就是全部賺到</div>`
+    else h += `<div class="gcmp"><small>和身上的【${fgEsc(instName(cur))}】比較</small>` + rows.map(([k, , , d]) => `<span class="${d > 0 ? 'ok' : d < 0 ? 'no' : ''}">${gstat(k)[0]} ${d > 0 ? '▲' : d < 0 ? '▼' : '＝'} ${Math.abs(d) || ''}</span>`).join('') + '</div>'
+    h += `<div class="gdesc">${fgEsc(I.desc)}</div>` + priceHtml
+    return h
+}
+function renderGShop() {
+    if (!gshopOpen()) return
+    const buy = GS.tab === 'buy', cls = clsOf(save.cls)
+    let h = `<p class="fq">班洛：「${fgEsc(TOWNQ.busy ? GSHOP_SAY.busy[0] : GS.say)}」</p><div class="gtabs"><button class="gtab${buy ? ' on' : ''}" data-gtab="buy">購買裝備</button><button class="gtab${buy ? '' : ' on'}" data-gtab="sell">販售裝備</button><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span></div><div class="fmain">`
+    if (buy) {
+        const L = shopList(GS.cls); if (!L.includes(GS.sel)) GS.sel = L[0] || ''
+        h += '<div class="fl"><div class="jl-t"><b>職業</b><span class="dtabs">' + Object.keys(CLASSES).map((c) => `<button class="fbtn${GS.cls === c ? ' on' : ''}" data-gcls="${c}">${CLASSES[c].name}${c === cls ? '<i>●</i>' : ''}</button>`).join('') + '</span></div><div class="ggrid">'
+        for (const k of L) h += `<button class="gcell${GS.sel === k ? ' on' : ''}${save.gold < SHOP_BUY[k] ? ' poor' : ''}" data-gbuy="${k}"><span class="slot"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span><em>◉ ${SHOP_BUY[k]}</em></button>`
+        h += `</div><div class="fnote">武器依職業不同；防具（頭、衣、手、褲、鞋、腰帶）全職業通用。<br>班洛只賣白色基礎裝備——綠色以上的裝備要到副本向精英、王與討伐寶箱討。</div></div><div class="fr">`
+        const k = GS.sel
+        if (!k) h += '<div class="fnone">今天沒有貨</div>'
+        else {
+            const price = SHOP_BUY[k], okG = save.gold >= price, okB = bagFree() > 0
+            h += gsDetail({ k, shop: 1 }, `<div class="fcost"><span class="${okG ? '' : 'no'}">售價 ◉ ${price.toLocaleString()}<small>（持有 ${(save.gold | 0).toLocaleString()}）</small></span><span class="gback">賣回 ◉ ${sellOf(k)}</span></div>`
+                + `<button class="btn big" data-gdo="buy"${okG && okB && !TOWNQ.busy ? '' : ' disabled'}>${TOWNQ.busy ? '交易中…' : !okG ? '金幣不足' : !okB ? '背包已滿' : '購買　◉ ' + price.toLocaleString()}</button>`)
+        }
+        h += '</div>'
+    } else {
+        GS.pick = GS.pick.filter((u) => save.bag.some((o) => o && o.u === u && sellOf(o.k)))
+        const P = GS.pick.map((u) => save.bag.find((o) => o && o.u === u)), total = P.reduce((a, o) => a + sellOf(o.k), 0), risky = P.filter((o) => (ITEMS[o.k].q || 0) >= 3 || o.e)
+        const cnt = [0, 1, 2].map((q) => save.bag.filter((o) => o && sellOf(o.k) && !o.e && (ITEMS[o.k].q || 0) === q).length) // 快速選取不含強化過的
+        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要賣的裝備（可複選）</small></div><div class="dgrid">`
+        h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !sellOf(o.k) ? ' noenh' : ''}${o && GS.pick.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-gs=')).join('')
+        h += '</div><div class="gquick"><span>快速選取</span>' + [0, 1, 2].map((q) => `<button class="fbtn" data-gq="${q}"${cnt[q] ? '' : ' disabled'} style="color:${RARITY[q][1]}">全部${RARITY[q][0]}（${cnt[q]}）</button>`).join('') + `<button class="fbtn" data-gq="x"${P.length ? '' : ' disabled'}>清除</button></div><div class="fnote">變暗的道具班洛不收。穿在身上、放在倉庫的裝備不會出現在這裡。</div></div><div class="fr${risky.length ? ' risk' : ''}">`
+        const lo = save.bag.find((o) => o && o.u === GS.last && GS.pick.includes(o.u)) || P[P.length - 1]
+        if (!P.length) h += `<div class="fnone">從左邊點選要賣的裝備<br><small>收購價：白 ◉${LOOT.SELL[0]}　綠 ◉${LOOT.SELL[1]}　藍 ◉${LOOT.SELL[2]}　紫 ◉${LOOT.SELL[3]}　紅 ◉${LOOT.SELL[4]}<br>強化不影響收購價</small></div>`
+        else {
+            h += gsDetail(lo, `<div class="fcost"><span>這件收購價 ◉ ${sellOf(lo.k)}</span></div>`)
+            h += `<div class="gsum"><span>已選 <b>${P.length}</b> 件</span><span>合計 <b>◉ ${total.toLocaleString()}</b></span></div>`
+            if (risky.length) h += `<div class="fwarn">其中 ${risky.length} 件是紫色以上或強化過的裝備（${risky.slice(0, 3).map((o) => fgEsc(instName(o))).join('、')}${risky.length > 3 ? '…' : ''}）。賣出後無法復原。</div>`
+            h += `<button class="btn big${GS.arm ? ' arm' : ''}" data-gdo="sell"${TOWNQ.busy ? ' disabled' : ''}>${TOWNQ.busy ? '交易中…' : GS.arm ? '⚠ 再按一次確認賣出' : `賣出 ${P.length} 件　◉ ${total.toLocaleString()}`}</button>`
+        }
+        h += '</div>'
+    }
+    h += '</div>'
+    $('#gshopBody').innerHTML = h; $('#gshopWin').classList.toggle('busy', TOWNQ.busy); layoutTownWin('#gshopWin', 620)
+}
+async function gshopBuy() {
+    const k = GS.sel, I = ITEMS[k]; if (!I || TOWNQ.busy || !SHOP_BUY[k]) return
+    if (save.gold < SHOP_BUY[k]) { sayPick(GS, GSHOP_SAY.noGold); return renderGShop() }
+    if (bagFree() < 1) { sayPick(GS, GSHOP_SAY.bagFull); return renderGShop() }
+    TOWNQ.busy = true; renderGShop()
+    const r = await buyDo(k)
+    TOWNQ.busy = false
+    if (r.ok) {
+        sayPick(GS, GSHOP_SAY.buy); coinSfx(); refreshMenu()
+        gearToast(`購買【${I.name}】，花費 ◉ ${(r.price | 0).toLocaleString()}，已放進背包。`)
+    } else {
+        sayPick(GS, r.reason === 'gold' ? GSHOP_SAY.noGold : r.reason === 'full' ? GSHOP_SAY.bagFull : GSHOP_SAY.err); tone(240, 0.12, 'square', 0.05, -60)
+        gearToast(r.reason === 'full' ? '背包已滿，無法購買。' : r.reason === 'noitem' ? '班洛沒有賣這件裝備。' : TOWN_WHY[r.reason] || TOWN_WHY.net, true)
+    }
+    renderGShop(); renderGear()
+}
+async function gshopSell() {
+    const P = GS.pick.map((u) => save.bag.find((o) => o && o.u === u)).filter(Boolean); if (!P.length || TOWNQ.busy) return
+    if (P.some((o) => (ITEMS[o.k].q || 0) >= 3 || o.e) && !GS.arm) { GS.arm = true; tone(300, 0.08, 'square', 0.04); return renderGShop() }
+    GS.arm = false; TOWNQ.busy = true; renderGShop()
+    const r = await sellDo(P.map((o) => o.u))
+    TOWNQ.busy = false
+    if (r.ok) {
+        GS.pick = []; boxClaim(); sayPick(GS, GSHOP_SAY.sell); coinSfx(); refreshMenu()
+        gearToast(`賣出 ${r.n} 件裝備，獲得 ◉ ${(r.gold | 0).toLocaleString()}。`)
+    } else {
+        sayPick(GS, r.reason === 'noitem' ? GSHOP_SAY.sellNone : GSHOP_SAY.err); tone(240, 0.12, 'square', 0.05, -60)
+        gearToast(r.reason === 'noitem' ? '這些道具班洛不收。' : TOWN_WHY[r.reason] || TOWN_WHY.net, true)
+    }
+    renderGShop(); renderGear()
+}
+{
+    const box = $('#gshop')
+    box.addEventListener('click', (e) => {
+        const q = (sel) => e.target.closest(sel); let el
+        initAudio()
+        if (TOWNQ.busy) return
+        if ((el = q('[data-gtab]'))) { if (GS.tab !== el.dataset.gtab) { GS.tab = el.dataset.gtab; GS.arm = false; sayPick(GS, GS.tab === 'buy' ? GSHOP_SAY.open : GSHOP_SAY.sellOpen); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
+        else if ((el = q('[data-gcls]'))) { GS.cls = el.dataset.gcls; GS.sel = shopList(GS.cls)[0] || ''; sayPick(GS, GS.cls === clsOf(save.cls) ? GSHOP_SAY.look : GSHOP_SAY.lookOther); tone(700, 0.05, 'triangle', 0.04); renderGShop() }
+        else if ((el = q('[data-gbuy]'))) { if (GS.sel !== el.dataset.gbuy) { GS.sel = el.dataset.gbuy; sayPick(GS, canWear(ITEMS[GS.sel], clsOf(save.cls)) ? GSHOP_SAY.look : GSHOP_SAY.lookOther); tone(760, 0.05, 'triangle', 0.04); renderGShop() } }
+        else if ((el = q('[data-gs]'))) {
+            const o = instAt(el.dataset.gs); if (!o) return
+            if (!sellOf(o.k)) { sayPick(GS, GSHOP_SAY.sellNone); tone(240, 0.08, 'square', 0.04, -40); return renderGShop() }
+            const i = GS.pick.indexOf(o.u); GS.arm = false
+            if (i >= 0) GS.pick.splice(i, 1); else { GS.pick.push(o.u); GS.last = o.u; sayPick(GS, (ITEMS[o.k].q || 0) >= 3 || o.e ? GSHOP_SAY.pickGood : GSHOP_SAY.pick) }
+            tone(i >= 0 ? 520 : 760, 0.05, 'triangle', 0.04); renderGShop()
+        }
+        else if ((el = q('[data-gq]')) && !el.disabled) {
+            GS.arm = false
+            if (el.dataset.gq === 'x') GS.pick = []
+            else { const qq = +el.dataset.gq; for (const o of save.bag) if (o && sellOf(o.k) && (ITEMS[o.k].q || 0) === qq && !o.e && !GS.pick.includes(o.u)) { GS.pick.push(o.u); GS.last = o.u } sayPick(GS, GSHOP_SAY.pick) }
+            tone(700, 0.05, 'triangle', 0.04); renderGShop()
+        }
+        else if ((el = q('[data-gdo]')) && !el.disabled) { if (el.dataset.gdo === 'buy') gshopBuy(); else gshopSell() }
+        else if (e.target === box) closeGShop()
+    })
+    $('#btnGShopClose').onclick = closeGShop
+    window.addEventListener('resize', () => { if (gshopOpen()) layoutTownWin('#gshopWin', 620) })
+}
 // 使用更名卷軸改名。帳號：先把待上傳的進度送出，再由伺服器扣卷軸＋改名（確保名稱唯一、卷軸真的存在）；訪客：本機直接改。
 function openRename() {
     if (!bagCount('rename')) return
@@ -4614,7 +4929,7 @@ window.addEventListener('keydown', (e) => {
     if (state === 'wheel' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { const b = $('#whBtn'); if (b && !b.disabled) b.click() }
     if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
     else if (state === 'town' && !e.repeat) {
-        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (expOpen()) closeExp(); else if (forgeOpen()) closeForge(); else if (mailOpen()) closeMail(); else { show('#shop', false); show('#info', false) } }
+        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (expOpen()) closeExp(); else if (forgeOpen()) closeForge(); else if (depotOpen()) closeDepot(); else if (gshopOpen()) closeGShop(); else if (mailOpen()) closeMail(); else { show('#shop', false); show('#info', false) } }
         else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (mailOpen()) { if (e.code === 'KeyL') closeMail() } else if (expOpen()) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') expPick(EX.dgi - 1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') expPick(EX.dgi + 1) } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
         else if (e.code === 'KeyK' && jobOn()) openJob()
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
@@ -4823,7 +5138,7 @@ function watchStart(o) {
     G = ghostNew(clsAt(o.cls)); G.hat = o.hat || ''; G.spr = sprOf(G.cls, o.skin)
     NET.c.sub('s/' + o.id)
     state = 'watch'; T.board = false; joyStop()
-    show('#info', false); show('#shop', false); show('#forge', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch'); v101Leave(); v101Hud()
+    show('#info', false); show('#shop', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch'); v101Leave(); v101Hud()
     $('#slots').innerHTML = ''; $('#watchers').textContent = ''; $('#btnDash').textContent = G.C.dash
     show('#watchLu', false); useTheme(G.df); setAtmos(G.df)
     playBgm('battle'); watchLabel()
@@ -5549,7 +5864,7 @@ function useSave(key, data) {
     $('#nameIn').value = save.name; refreshMenu(); applyTester(); newsDot()
     applyVol(); dmApply()
     $('#btnTownMute').classList.toggle('off', save.mute); $('#btnMute').classList.toggle('off', save.mute)
-    if (state === 'town') { hideTip(); renderGear(); jobHud(); show('#job', false); show('#exped', false); NET.acc = 9 }
+    if (state === 'town') { hideTip(); renderGear(); jobHud(); show('#job', false); show('#exped', false); NET.acc = 9; if (depotOpen()) renderDepot(); if (gshopOpen()) renderGShop() }
 }
 cloudTouch = () => {
     if (!ACCT.user || saveKey === SAVE_KEY) return
@@ -6618,6 +6933,6 @@ refreshMenu()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

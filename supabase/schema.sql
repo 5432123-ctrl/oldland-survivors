@@ -166,7 +166,7 @@ begin
             insert into public.saves (user_id, data, rev) values (uid, d, 1);
             return jsonb_build_object('ok', true, 'rev', 1, 'fresh', true, 'data', d);
         end if;
-        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d - 'dia', '{}'::jsonb), 1); -- 鑽石只能由伺服器發放
+        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d - 'dia' - 'wh', '{}'::jsonb), 1); -- 鑽石只能由伺服器發放；倉庫只能由 wh_move 存取
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
     if force and is_strict then force := false; end if; -- 嚴格模式不能「用這台裝置的進度覆蓋雲端」（會略過檢查）；照一般存檔處理（版本不符就回傳雲端的進度）
@@ -174,6 +174,8 @@ begin
         return jsonb_build_object('ok', false, 'conflict', true, 'rev', s.rev, 'data', s.data);
     end if;
     d := public._enh_clamp(d, s.data); -- 強化等級只能由 enhance_item 提高
+    -- 倉庫（v1.0.3）只能由 wh_move 存取：存檔上的倉庫一律以雲端為準（不分嚴格模式，覆蓋雲端時也一樣），用戶端送來的內容不採用
+    d := case when s.data ? 'wh' then jsonb_set(d, '{wh}', s.data -> 'wh') else d - 'wh' end;
     -- 鑽石只能由伺服器發放（郵件附件）：存檔上的鑽石不能比雲端多（不分嚴格模式，覆蓋雲端時也一樣）
     if coalesce(case when jsonb_typeof(d -> 'dia') = 'number' then (d ->> 'dia')::numeric end, -1) not between 0 and
        coalesce(case when jsonb_typeof(s.data -> 'dia') = 'number' then (s.data ->> 'dia')::numeric end, 0) then
@@ -640,6 +642,15 @@ language sql immutable set search_path = '' as $$
     select b.x from jsonb_each(case when jsonb_typeof(p_d -> 'eq') = 'object' then p_d -> 'eq' else '{}'::jsonb end) b(kk, x) where jsonb_typeof(b.x) = 'object' and b.x ? 'k'
     union all
     select e.x from jsonb_array_elements(case when jsonb_typeof(p_d -> 'box') = 'array' then p_d -> 'box' else '[]'::jsonb end) e(x) where jsonb_typeof(e.x) = 'object' and e.x ? 'k'
+$$;
+
+-- 存檔裡所有的道具實體，連倉庫（wh，v1.0.3）一起。倉庫只能由 wh_move 存取（save_put 一律沿用雲端的倉庫），
+-- 所以存檔檢查（_save_guard）比對的 _inv 不含倉庫；需要掃過「帳號擁有的全部道具」的地方（_qlock）用這個。
+create or replace function public._inv_all(p_d jsonb) returns setof jsonb
+language sql immutable set search_path = '' as $$
+    select t.x from public._inv(p_d) t(x)
+    union all
+    select w.x from jsonb_array_elements(case when jsonb_typeof(p_d -> 'wh') = 'array' then p_d -> 'wh' else '[]'::jsonb end) w(x) where jsonb_typeof(w.x) = 'object' and w.x ? 'k'
 $$;
 
 -- 王國強化（舊系統）買過的總金額：第 n 級 40×n，每項最多 5 級
@@ -1201,11 +1212,11 @@ declare
 begin
     if c is null then return 0; end if;
     for s in select sv.user_id, sv.data from public.saves sv
-        where exists (select 1 from public._inv(sv.data) t(x) where coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm) for update loop
+        where exists (select 1 from public._inv_all(sv.data) t(x) where coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm) for update loop
         perform public._backup_save(s.user_id, 'qlock');
         update public.saves sv set rev = sv.rev + 1, updated_at = now(), data = sv.data || jsonb_build_object(
             'gold', (case when jsonb_typeof(sv.data -> 'gold') = 'number' then (sv.data ->> 'gold')::numeric else 0 end) + (
-                select coalesce(sum(coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'sell')::numeric, 0)), 0) from public._inv(sv.data) t(x)
+                select coalesce(sum(coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'sell')::numeric, 0)), 0) from public._inv_all(sv.data) t(x)
                 where coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm),
             'bag', (select coalesce(jsonb_agg(case when jsonb_typeof(t.x) = 'object' and coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm then 'null'::jsonb else t.x end order by t.i), '[]'::jsonb)
                     from jsonb_array_elements(case when jsonb_typeof(sv.data -> 'bag') = 'array' then sv.data -> 'bag' else '[]'::jsonb end) with ordinality t(x, i)),
@@ -1213,6 +1224,9 @@ begin
                     from jsonb_each(case when jsonb_typeof(sv.data -> 'eq') = 'object' then sv.data -> 'eq' else '{}'::jsonb end) t(kk, x)),
             'box', (select coalesce(jsonb_agg(t.x order by t.i), '[]'::jsonb)
                     from jsonb_array_elements(case when jsonb_typeof(sv.data -> 'box') = 'array' then sv.data -> 'box' else '[]'::jsonb end) with ordinality t(x, i)
+                    where not (jsonb_typeof(t.x) = 'object' and coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm)),
+            'wh', (select coalesce(jsonb_agg(t.x order by t.i), '[]'::jsonb)
+                    from jsonb_array_elements(case when jsonb_typeof(sv.data -> 'wh') = 'array' then sv.data -> 'wh' else '[]'::jsonb end) with ordinality t(x, i)
                     where not (jsonb_typeof(t.x) = 'object' and coalesce((c -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0) > qm)))
             where sv.user_id = s.user_id;
         n := n + 1;
@@ -1222,7 +1236,7 @@ end $$;
 
 revoke execute on function public._qlock() from public, anon, authenticated;
 revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._board_make(jsonb, integer, text, jsonb), public._bag_add(jsonb, text, integer, jsonb),
-    public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._meta_refund(jsonb),
+    public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._inv_all(jsonb), public._meta_refund(jsonb),
     public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
     public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) from public, anon, authenticated;
 grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean),
@@ -1804,3 +1818,214 @@ revoke execute on function public._mail_items(jsonb, jsonb), public._mail_give(j
     public.gm_mail_scope(text, uuid), public.gm_mail_send(text, uuid, text, text, text, jsonb), public.gm_mail_log(integer, integer) from public, anon, authenticated;
 grant execute on function public.mail_count(), public.mail_list(), public.mail_read(bigint), public.mail_claim(bigint[], integer), public.mail_delete(bigint[]),
     public.gm_mail_scope(text, uuid), public.gm_mail_send(text, uuid, text, text, text, jsonb), public.gm_mail_log(integer, integer) to authenticated;
+
+-- ───────────────────────── 倉庫・裝備商店（v1.0.3） ─────────────────────────
+-- 城鎮的兩個 NPC：倉庫管理員（酷酷虎）與裝備商人（班洛）。倉庫存取、買賣裝備與金幣異動全部在這裡完成：
+--   wh_move    背包 ⇄ 倉庫。倉庫是存檔裡的 wh 陣列（緊密排列，沒有空格），同一個帳號的所有職業共用，最多 game_config.loot 的 wh 格。
+--              可堆疊的道具會先補滿對面現有的堆疊；放不下的部分留在原處（不會消失、不會折成金幣）。身上穿著的裝備要先卸下才能存。
+--   shop_buy   用金幣買一件商店販售的裝備（loot 的 shop.buy：道具 → 價格，只有白色基礎裝備），直接放進背包空格；背包滿了不能買。
+--   shop_sell  把背包裡的裝備賣掉，每件得到 loot 的 items[k].sell（和原本的賣價相同）。強化過或紫色以上的會留營運紀錄。
+-- 防複製／重複交易：每個函式都先鎖住存檔那一列，而且 p_rev 必須等於目前的存檔版本（成功後版本 +1）——
+--   同一個請求重送、兩台裝置同時操作，第二個都會拿到 stale，不會重複扣款或複製道具。
+-- 道具是「搬移」不是「複製再刪除」：同一個交易裡從來源拿掉、放進目的地，任何一步失敗整個交易復原。
+-- save_put 不採用用戶端送來的 wh（見 save_put），所以改用戶端或改存檔都動不到倉庫。
+-- 開放對象：loot 的 town.on = 'tester'（只有測試玩家／GM）或 'all'（所有玩家）；沒有設定 = 不開放。
+
+create or replace function public._town_on(p_role text, p_cfg jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+    select coalesce((p_cfg -> 'town' ->> 'on') = 'all' or ((p_cfg -> 'town' ->> 'on') = 'tester' and p_role in ('tester', 'gm')), false)
+$$;
+
+-- p_dir：'in' 背包 → 倉庫、'out' 倉庫 → 背包。p_uids：要搬的道具實體（u），依序處理，一次最多 200 個。
+-- 回傳 { ok: true, moved: 搬了幾件, full: 有東西因為對面滿了沒搬（或只搬了一部分）, rev, data }
+--   或 { ok: false, reason: banned | off | bad | stale | noitem | full }
+create or replace function public.wh_move(p_dir text, p_uids integer[], p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid   uuid := auth.uid();
+    c     jsonb := public._cfg();
+    p     public.profiles;
+    d     jsonb;
+    rv    integer;
+    cap   integer := coalesce((c ->> 'wh')::integer, 96);
+    bag_n integer := coalesce((c ->> 'bag')::integer, 48);
+    bag   jsonb;
+    wh    jsonb;
+    u     integer;
+    v     jsonb;
+    w     jsonb;
+    k     text;
+    stack integer;
+    n     integer;
+    n0    integer;
+    have  integer;
+    a     integer;
+    i     integer;
+    idx   integer;
+    moved integer := 0;
+    is_full boolean := false;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not public._town_on(p.role, c) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if p_dir is null or p_dir not in ('in', 'out') or coalesce(array_length(p_uids, 1), 0) not between 1 and 200 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    bag := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
+    while jsonb_array_length(bag) < bag_n loop bag := bag || 'null'::jsonb; end loop;
+    select coalesce(jsonb_agg(t.x order by t.i), '[]'::jsonb) into wh
+        from jsonb_array_elements(case when jsonb_typeof(d -> 'wh') = 'array' then d -> 'wh' else '[]'::jsonb end) with ordinality t(x, i)
+        where jsonb_typeof(t.x) = 'object' and t.x ? 'k';
+    foreach u in array p_uids loop
+        continue when u is null;
+        if p_dir = 'in' then
+            select (t.i - 1)::integer, t.x into idx, v from jsonb_array_elements(bag) with ordinality t(x, i)
+                where jsonb_typeof(t.x) = 'object' and t.x ? 'k' and t.x ->> 'u' = u::text order by t.i limit 1;
+            continue when idx is null;
+            k := v ->> 'k'; stack := (c -> 'stack' ->> k)::integer;
+            n := case when stack is null then 1 else greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1) end;
+            n0 := n;
+            if stack is not null then -- 先補滿倉庫裡現有的堆疊
+                for i in 0 .. jsonb_array_length(wh) - 1 loop
+                    exit when n <= 0;
+                    w := wh -> i;
+                    continue when w ->> 'k' <> k;
+                    have := greatest(case when jsonb_typeof(w -> 'n') = 'number' then floor((w ->> 'n')::numeric)::integer else 1 end, 1);
+                    continue when have >= stack;
+                    a := least(n, stack - have); n := n - a;
+                    wh := jsonb_set(wh, array[i::text], w || jsonb_build_object('n', have + a));
+                end loop;
+            end if;
+            if n > 0 and jsonb_array_length(wh) < cap then
+                wh := wh || jsonb_build_array(case when stack is null then v else v || jsonb_build_object('n', n) end); n := 0;
+            end if;
+            if n > 0 then is_full := true; end if;
+            continue when n = n0;
+            bag := jsonb_set(bag, array[idx::text], case when n > 0 then v || jsonb_build_object('n', n) else 'null'::jsonb end);
+            moved := moved + 1;
+        else
+            select (t.i - 1)::integer, t.x into idx, v from jsonb_array_elements(wh) with ordinality t(x, i)
+                where t.x ->> 'u' = u::text order by t.i limit 1;
+            continue when idx is null;
+            k := v ->> 'k'; stack := (c -> 'stack' ->> k)::integer;
+            n := case when stack is null then 1 else greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1) end;
+            n0 := n;
+            if stack is not null then -- 先補滿背包裡現有的堆疊
+                for i in 0 .. jsonb_array_length(bag) - 1 loop
+                    exit when n <= 0;
+                    w := bag -> i;
+                    continue when jsonb_typeof(w) <> 'object' or w ->> 'k' <> k;
+                    have := greatest(case when jsonb_typeof(w -> 'n') = 'number' then floor((w ->> 'n')::numeric)::integer else 1 end, 1);
+                    continue when have >= stack;
+                    a := least(n, stack - have); n := n - a;
+                    bag := jsonb_set(bag, array[i::text], w || jsonb_build_object('n', have + a));
+                end loop;
+            end if;
+            if n > 0 then
+                select min(t.i - 1)::integer into i from jsonb_array_elements(bag) with ordinality t(x, i) where jsonb_typeof(t.x) = 'null';
+                if i is not null then
+                    bag := jsonb_set(bag, array[i::text], case when stack is null then v else v || jsonb_build_object('n', n) end); n := 0;
+                end if;
+            end if;
+            if n > 0 then is_full := true; end if;
+            continue when n = n0;
+            if n > 0 then wh := jsonb_set(wh, array[idx::text], v || jsonb_build_object('n', n));
+            else wh := wh - idx; end if;
+            moved := moved + 1;
+        end if;
+    end loop;
+    if moved = 0 then return jsonb_build_object('ok', false, 'reason', case when is_full then 'full' else 'noitem' end); end if;
+    d := d || jsonb_build_object('bag', bag, 'wh', wh);
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    return jsonb_build_object('ok', true, 'moved', moved, 'full', is_full, 'rev', rv + 1, 'data', d);
+end $$;
+
+-- 買一件商店的裝備。回傳 { ok: true, u: 新道具的實體編號, price, rev, data } 或 { ok: false, reason: banned | off | stale | noitem | gold | full }
+create or replace function public.shop_buy(p_k text, p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid   uuid := auth.uid();
+    c     jsonb := public._cfg();
+    p     public.profiles;
+    d     jsonb;
+    rv    integer;
+    bag_n integer := coalesce((c ->> 'bag')::integer, 48);
+    bag   jsonb;
+    price numeric;
+    gold  numeric;
+    i     integer;
+    u     integer;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not public._town_on(p.role, c) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    price := case when p_k is not null and jsonb_typeof(c -> 'shop' -> 'buy' -> p_k) = 'number' then (c -> 'shop' -> 'buy' ->> p_k)::numeric end;
+    if price is null or price <= 0 or not (c -> 'items') ? p_k then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+    gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
+    if gold < price then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
+    bag := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
+    while jsonb_array_length(bag) < bag_n loop bag := bag || 'null'::jsonb; end loop;
+    select min(t.i - 1)::integer into i from jsonb_array_elements(bag) with ordinality t(x, i) where jsonb_typeof(t.x) = 'null';
+    if i is null then return jsonb_build_object('ok', false, 'reason', 'full'); end if;
+    u := (case when jsonb_typeof(d -> 'uid') = 'number' then floor((d ->> 'uid')::numeric)::integer else 0 end) + 1;
+    bag := jsonb_set(bag, array[i::text], jsonb_build_object('u', u, 'k', p_k));
+    d := d || jsonb_build_object('bag', bag, 'uid', u, 'gold', gold - price);
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    return jsonb_build_object('ok', true, 'u', u, 'price', price, 'rev', rv + 1, 'data', d);
+end $$;
+
+-- 賣掉背包裡的裝備（p_uids：道具實體的 u，一次最多 100 件；不能賣的、找不到的會跳過）。
+-- 回傳 { ok: true, n: 賣了幾件, gold: 得到的金幣, rev, data } 或 { ok: false, reason: banned | off | bad | stale | noitem }
+create or replace function public.shop_sell(p_uids integer[], p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid   uuid := auth.uid();
+    c     jsonb := public._cfg();
+    p     public.profiles;
+    d     jsonb;
+    rv    integer;
+    bag   jsonb;
+    u     integer;
+    v     jsonb;
+    idx   integer;
+    price numeric;
+    total numeric := 0;
+    n     integer := 0;
+    note  jsonb := '[]'::jsonb;
+    gold  numeric;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not public._town_on(p.role, c) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if coalesce(array_length(p_uids, 1), 0) not between 1 and 100 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    bag := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
+    foreach u in array p_uids loop
+        continue when u is null;
+        select (t.i - 1)::integer, t.x into idx, v from jsonb_array_elements(bag) with ordinality t(x, i)
+            where jsonb_typeof(t.x) = 'object' and t.x ->> 'u' = u::text order by t.i limit 1;
+        continue when idx is null;
+        price := coalesce((c -> 'items' -> (v ->> 'k') ->> 'sell')::numeric, 0);
+        continue when price <= 0;
+        bag := jsonb_set(bag, array[idx::text], 'null'::jsonb);
+        total := total + price; n := n + 1;
+        if coalesce((c -> 'items' -> (v ->> 'k') ->> 'q')::integer, 0) >= 3 or v ? 'e' then note := note || jsonb_build_array(v); end if;
+    end loop;
+    if n = 0 then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+    gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
+    d := d || jsonb_build_object('bag', bag, 'gold', gold + total);
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    if jsonb_array_length(note) > 0 then
+        insert into public.audit_log (actor, action, target, detail) values (uid, 'shop_sell', uid, jsonb_build_object('rev', rv + 1, 'gold', total, 'items', note));
+    end if;
+    return jsonb_build_object('ok', true, 'n', n, 'gold', total, 'rev', rv + 1, 'data', d);
+end $$;
+
+revoke execute on function public._town_on(text, jsonb), public.wh_move(text, integer[], integer), public.shop_buy(text, integer), public.shop_sell(integer[], integer) from public, anon, authenticated;
+grant execute on function public.wh_move(text, integer[], integer), public.shop_buy(text, integer), public.shop_sell(integer[], integer) to authenticated;

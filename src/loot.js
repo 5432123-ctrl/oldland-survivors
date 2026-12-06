@@ -98,7 +98,7 @@ const SELL = [5, 20, 50, 120, 300, 800] // 各品質裝備賣給商人的價格
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 6,
+    v: 7,
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pe／pq 的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
@@ -199,8 +199,22 @@ const CFG = {
         max: 50,
         xv: 2
     },
-    bag: 48, box: 60 // 背包格數、暫存箱上限
+    bag: 48, box: 60, // 背包格數、暫存箱上限
+    // ───── 城鎮的倉庫與裝備商店（v1.0.3）。帳號玩家由伺服器處理（wh_move／shop_buy／shop_sell），訪客在本機照同一份規則。
+    //   town.on  開放對象：'tester' = 只有測試玩家／GM，'all' = 所有玩家（公開時改這裡並重跑 gen-loot-sql.mjs、執行 loot.sql）
+    //   wh       倉庫格數（同一個帳號的所有職業共用；可堆疊的道具每格一疊）
+    //   shop.buy 商店販售的裝備與價格（下面依 SHOP_PRICE 自動填）：只賣白色基礎裝備。綠色以上只能在副本取得。
+    //            收購價就是 items[k].sell（SELL），和原本從背包賣出的價格相同。
+    town: { on: 'tester' },
+    wh: 96,
+    shop: { buy: {} }
 }
+// 商店售價：[木製（1 階）, 皮革（2 階）]。依 2026-12 的金幣產出訂的：普通難度一場大約撿 300～600 金幣＋通關 100～150，
+// 強化到安定值一件約 750～1050 金幣、討伐寶箱第 2 轉 1000 起。木製一整套（武器＋6 件防具）710、皮革一整套 2840——
+// 新角色靠補給箱的 200 金幣就能先買武器，打兩三場湊齊木製；皮革要多打幾場，而這幾場裡精英與王本來就有 30% 會掉白裝，
+// 所以商店是「補齊缺的部位、替別的職業買把武器」，不是比打副本更快的來源。賣回商店只有 5 金幣（SELL[0]），沒有價差可賺。
+const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], legs: [100, 400], hand: [80, 320], foot: [80, 320], belt: [80, 320] }
+for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 } })
