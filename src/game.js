@@ -82,7 +82,7 @@ const IMAGES = {
     church: 'props/oldland-central-church-265x265.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
     house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
-    windmill: 'props/oldland-central-windmill-274x274.png',
+    windmill: 'props/oldland-central-windmill-body-274x274.png', // v1.4.2：扇葉拿掉、改由程式轉動（原圖 oldland-central-windmill-274x274.png 留給正式版）
     gear: 'items/gear.png?v=3', hat_cap: 'hats/cap.png',
     // 亡骨墓穴（進那個副本或觀戰時才下載）
     cryptGround: 'ground/crypt-2.png', cp_sarc: 'props/crypt-sarcophagus-224x192.png', cp_angel: 'props/crypt-angel-176x240.png', cp_pillar: 'props/crypt-pillar-160x224.png',
@@ -734,7 +734,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.4.1'
+const BUILD = '1.4.2'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -4995,6 +4995,175 @@ function mirrorGlow(o) {
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34); g.addColorStop(0, 'rgba(170,225,255,0.9)'); g.addColorStop(1, 'rgba(90,160,255,0)')
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy, 26, 36, 0, 0, TAU); ctx.fill(); ctx.restore()
 }
+// 噴水池的水流（純裝飾、只在用戶端）：保留原圖，只在圖上的水柱、水盆畫程式化的流動。
+// 低成本原則：沒有新圖、沒有額外畫布；物件池在載入時一次建好（不會因進出副本累積）；
+// 狀態每秒只更新 15 次（像素風的低幀動畫），畫面外、副本中、背景分頁（rAF 停止）都不更新也不畫。
+// 座標是噴水池原圖（236×236）上的像素位置，取自圖上的藍色水柱。
+const FTN = {
+    on: true, hz: 15, acc: 0, last: 0, t: 0, ticks: 0,
+    // 水柱（原圖座標）：起點、控制點、終點；up = 上層（噴口 → 上盆），下層 = 上盆邊緣 → 下方水池
+    jets: [[112, 40, 103, 44, 103, 63], [117, 40, 119, 50, 119, 70], [117, 40, 127, 44, 128, 63],
+        [90, 75, 87, 84, 90, 100], [99, 80, 98, 90, 101, 99], [127, 81, 130, 90, 128, 100], [137, 75, 141, 84, 139, 100]],
+    land: [[103, 64, 0], [119, 70, 0], [128, 64, 0], [90, 101, 1], [101, 100, 1], [128, 101, 1], [139, 100, 1]], // 水花落點（1 = 下方大水池，會起漣漪）
+    drops: Array.from({ length: 28 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, fy: 0, a: 0 })), // 水滴／水花（固定 28 顆）
+    rings: Array.from({ length: 6 }, () => ({ x: 0, y: 0, r: 0, a: 0 })), // 漣漪
+    glint: Array.from({ length: 4 }, (_, i) => ({ x: 0, y: 0, w: 0, ph: i * 1.7 })), // 水面反光
+    dash: [2, 4], none: []
+}
+for (const g of FTN.glint) ftnGlint(g)
+function ftnSpawn(x, y, vx, vy, fy) {
+    for (const d of FTN.drops) if (d.a <= 0) { d.x = x; d.y = y; d.vx = vx; d.vy = vy; d.fy = fy; d.a = 1; return }
+}
+function ftnGlint(g) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 0.82; g.x = 115 + Math.cos(a) * 40 * r; g.y = 107 + Math.sin(a) * 8 * r; g.w = 2 + (Math.random() * 4 | 0) }
+function ftnStep(h) {
+    const F = FTN, lite = QL.lvl >= 2; F.t += h; F.ticks++
+    // 噴口頂端：持續往上冒、往兩側落進上盆的小水滴
+    if (Math.random() < (lite ? 0.45 : 0.9)) ftnSpawn(114 + rnd(-1, 2), 38, rnd(-16, 16), rnd(-34, -18), 62)
+    // 落點的水花：小小地往上濺，落回水面就消失
+    for (const L of F.land) if (Math.random() < (lite ? 0.12 : 0.26)) ftnSpawn(L[0] + rnd(-2, 2), L[1] - 1, rnd(-10, 10), rnd(-26, -12), L[1])
+    // 下方水池的漣漪：在落點附近輪流擴散
+    if (Math.random() < 0.3) for (const r of F.rings) if (r.a <= 0) { const L = F.land[3 + (Math.random() * 4 | 0)]; r.x = L[0] + rnd(-2, 2); r.y = L[1] + 3; r.r = 1.5; r.a = 1; break }
+    for (const d of F.drops) {
+        if (d.a <= 0) continue
+        d.vy += 150 * h; d.x += d.vx * h; d.y += d.vy * h
+        if (d.vy > 0 && d.y >= d.fy) d.a = 0
+    }
+    for (const r of F.rings) if (r.a > 0) { r.r += 9 * h; r.a -= 0.75 * h }
+    for (const g of F.glint) { g.ph += h * 1.6; if (g.ph > TAU) { g.ph -= TAU; ftnGlint(g) } }
+}
+// 畫在噴水池原圖的上面（y 排序裡緊接在噴水池之後，前後遮擋和原圖一致）
+function fountainFx(o) {
+    const F = FTN; if (!F.on) return
+    const now = performance.now() / 1000, gap = now - F.last; F.last = now
+    if (gap > 0.5) F.acc = 0; else F.acc += gap // 剛回到畫面（副本回來、背景回來、走回廣場）：不補算錯過的時間
+    let n = 0, h = 1 / F.hz; while (F.acc >= h && n < 2) { F.acc -= h; n++; ftnStep(h) }
+    if (F.acc > h) F.acc = 0
+    const ox = o.x - o.t.ax, oy = o.y - o.t.ay, t = F.ticks
+    ctx.save(); ctx.translate(ox, oy)
+    // 水柱：沿著原圖的水柱畫往下流動的亮紋（虛線位移 = 水往下流）
+    ctx.lineCap = 'round'; ctx.setLineDash(F.dash); ctx.strokeStyle = '#eefbff'; ctx.lineWidth = 1.3
+    for (let i = 0; i < F.jets.length; i++) {
+        const j = F.jets[i]; ctx.lineDashOffset = -(t * (i < 3 ? 0.9 : 1.2) + i * 2.3); ctx.globalAlpha = i < 3 ? 0.55 : 0.7
+        ctx.beginPath(); ctx.moveTo(j[0], j[1]); ctx.quadraticCurveTo(j[2], j[3], j[4], j[5]); ctx.stroke()
+    }
+    ctx.setLineDash(F.none)
+    // 漣漪：壓扁的橢圓，越擴越淡
+    ctx.strokeStyle = '#d9f4ff'; ctx.lineWidth = 0.9
+    for (const r of F.rings) {
+        if (r.a <= 0) continue
+        ctx.globalAlpha = r.a * 0.6; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.32, 0, 0, TAU); ctx.stroke()
+    }
+    // 水面反光：短短的亮線緩慢明滅
+    ctx.fillStyle = '#ffffff'
+    for (const g of F.glint) { const a = Math.sin(g.ph * 0.5); if (a <= 0.05) continue; ctx.globalAlpha = a * 0.55; ctx.fillRect(Math.round(g.x), Math.round(g.y), g.w, 1) }
+    // 水滴與水花：整數像素的小方塊
+    ctx.fillStyle = '#f4fdff'; ctx.globalAlpha = 0.9
+    for (const d of F.drops) if (d.a > 0) ctx.fillRect(Math.round(d.x), Math.round(d.y), 1.5, 1.5)
+    ctx.restore()
+}
+// ── 場景生命感（城鎮與副本的環境小動畫）：同噴水池的低資源原則，而且多半是「無狀態」的——
+//    位置只由時間與編號算出來（不建立物件、沒有物件池），只在那個物件真的被畫出來時才算，所以畫面外、別的場景、背景分頁都是零成本。
+//    時間每秒只前進 15 格（像素風的低幀動畫）；城鎮用真實時間，副本用戰鬥時間（暫停時一起停）。
+const SCN = {
+    on: true, hz: 15, grad: {}, night: 0,
+    sway: new Set(['oak1', 'oak2', 'pine', 'pinegrove', 'grove1', 'grove2', 'blossom']), // 會隨風輕擺的樹（岩石、建築不動）
+    // 煙囪（原圖座標：煙囪口中心 x、頂端 y）
+    smoke: { house1: [[72, 15]], house2: [[81, 16]], house3: [[128, 16]], shop: [[142, 29]], hall: [[112, 53], [195, 61]] },
+    // 風車：新的原圖（拿掉扇葉的風車本體＋左上角一片扇葉的樣板，見 tools/windmill_body.py）
+    mill: { hx: 129, hy: 104, sail: [2, 2, 26, 64], body: [56, 40, 222, 250], gap: 26 },
+    // 城鎮的蝴蝶：在花叢、花樹附近繞
+    fly: [[470, 440, '#fff3d6'], [1262, 540, '#ffd75a'], [640, 975, '#f7b0cf'], [1752, 1060, '#fff3d6'], [612, 470, '#ffd75a'], [1060, 1120, '#f7b0cf'], [300, 1000, '#fff3d6']],
+    // 墓穴：火盆的火焰中心、骷髏燭台的燭芯（原圖座標）
+    brazier: [64, 62], wicks: [[36, 9], [44, 11], [54, 7], [65, 14], [72, 8], [81, 13], [86, 25], [27, 21], [53, 23], [38, 29], [74, 30], [62, 38]]
+}
+const scnNow = () => Math.floor(performance.now() / 1000 * SCN.hz) / SCN.hz
+const scnQ = (t) => Math.floor(t * SCN.hz) / SCN.hz
+// 柔光：每種顏色只建立一次半徑 1 的放射漸層（最多 3～4 種），用縮放畫成各種大小，不在每幀建立漸層
+function scnGlow(x, y, rx, ry, c, a) {
+    let g = SCN.grad[c]
+    if (!g) { g = SCN.grad[c] = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${c},0.9)`); g.addColorStop(0.45, `rgba(${c},0.35)`); g.addColorStop(1, `rgba(${c},0)`) }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(x, y); ctx.scale(rx, ry)
+    ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, TAU); ctx.fill()
+    ctx.restore()
+}
+// 樹：以樹根為軸，用斜切（skew）讓樹冠左右輕擺 1～2px；和原本一樣只畫一次 drawImage
+function scnTree(im, x, y, ax, ay, w, h, t) {
+    const k = Math.sin(t * 1.25 + x * 0.013 + y * 0.007) * 0.0075 + Math.sin(t * 2.9 + x * 0.05) * 0.0025
+    ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, k, 1, 0, 0); ctx.drawImage(im, -ax, -ay, w, h); ctx.restore()
+}
+// 煙囪的炊煙：每根 6 團，往上飄、往右偏、漸大漸淡
+function scnSmoke(list, ox, oy, t) {
+    ctx.fillStyle = '#e9e4da'
+    for (let c = 0; c < list.length; c++) {
+        const cx = ox + list[c][0], cy = oy + list[c][1]
+        for (let i = 0; i < 6; i++) {
+            const ph = (t * 0.16 + i / 6 + c * 0.37 + ox * 0.001) % 1, s = 4 + ph * 8
+            ctx.globalAlpha = 0.62 * (1 - ph) * Math.min(1, ph * 8)
+            ctx.fillRect(Math.round(cx + ph * 14 + Math.sin(t * 1.3 + i * 2.1) * 1.5 - s / 2), Math.round(cy - 2 - ph * 40 - s / 2), s, s)
+        }
+    }
+    ctx.globalAlpha = 1
+}
+// 風車：本體＋4 片扇葉繞軸心慢慢轉（扇葉是同一張圖左上角的樣板，轉 4 次畫）
+function scnMill(im, o, t) {
+    const M = SCN.mill, ox = o.x - o.t.ax, oy = o.y - o.t.ay, b = M.body, s = M.sail
+    ctx.drawImage(im, b[0], b[1], b[2] - b[0], b[3] - b[1], ox + b[0], oy + b[1], b[2] - b[0], b[3] - b[1])
+    ctx.save(); ctx.translate(ox + M.hx, oy + M.hy); ctx.scale(0.94, 0.86) // 微微側向、略為壓扁，和原圖的透視一致
+    const a0 = t * 0.55
+    for (let i = 0; i < 4; i++) {
+        ctx.save(); ctx.rotate(a0 + i * Math.PI / 2)
+        ctx.fillStyle = '#5a3418'; ctx.fillRect(-1.5, -M.gap - s[3] + 4, 3, s[3] + M.gap - 4) // 木桿
+        ctx.drawImage(im, s[0], s[1], s[2], s[3], -s[2] / 2, -M.gap - s[3], s[2], s[3])
+        ctx.restore()
+    }
+    ctx.fillStyle = '#6a3a1c'; ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, TAU); ctx.fill() // 軸心
+    ctx.fillStyle = '#c9805a'; ctx.beginPath(); ctx.arc(-1, -1, 2.6, 0, TAU); ctx.fill()
+    ctx.restore()
+}
+// 蝴蝶：繞著花叢飛，2 幀拍翅（城鎮，畫在所有物件之上）
+function scnFlies(L, Tp, vw, vh, t) {
+    const n = QL.lvl >= 2 ? 4 : SCN.fly.length
+    for (let i = 0; i < n; i++) {
+        const f = SCN.fly[i], x = f[0] + Math.sin(t * 0.31 + i * 1.9) * 46 + Math.sin(t * 1.07 + i) * 12, y = f[1] - 26 + Math.cos(t * 0.23 + i * 1.3) * 22 + Math.sin(t * 2.3 + i) * 5
+        if (x < L - 10 || x > L + vw + 10 || y < Tp - 10 || y > Tp + vh + 10) continue
+        const up = ((t * SCN.hz + i) | 0) % 2, w = up ? 1.5 : 3.5
+        ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(Math.round(x) - 1, Math.round(y) + 26, 2, 1) // 地上的小影子
+        ctx.fillStyle = f[2]; ctx.fillRect(Math.round(x - w), Math.round(y) - (up ? 1 : 0), w * 2 + 1, up ? 3 : 2)
+        ctx.fillStyle = '#3a2a1a'; ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3)
+    }
+}
+// 副本的地圖物件動畫（畫完物件原圖之後呼叫；o.t 是物件種類）
+function scnProp(o, F, t) {
+    const ty = o.t.img, h = o.t.h || o.t.w, ox = o.x - o.t.w / 2, oy = o.y - h * o.t.base, lite = QL.lvl >= 2
+    if (ty === 'cp_brazier') { // 冥火火盆：火光明滅＋往上飄的火星
+        const c = (F.amb && F.amb.c) || '120,255,190', fl = 0.75 + Math.sin(t * 7.3 + o.x) * 0.15 + Math.sin(t * 13.1) * 0.1
+        scnGlow(ox + SCN.brazier[0], oy + SCN.brazier[1], 62 * fl, 54 * fl, c, 0.55 * fl)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgb(${c})`
+        for (let i = 0, n = lite ? 3 : 6; i < n; i++) {
+            const ph = (t * 0.7 + i / n + o.y * 0.003) % 1
+            ctx.globalAlpha = 0.95 * (1 - ph * ph); ctx.fillRect(Math.round(ox + 64 + (hash(i, 5, 3) - 0.5) * 30 + Math.sin(t * 3 + i * 2) * 3 * ph), Math.round(oy + 34 - ph * 52), 2, 2)
+        }
+        ctx.restore()
+    } else if (ty === 'cp_candles') { // 骷髏燭台：每根蠟燭各自閃爍
+        const c = (F.amb && F.amb.c) || '120,255,190'
+        scnGlow(ox + 56, oy + 22, 46, 32, c, 0.4 + Math.sin(t * 5.1 + o.x) * 0.08)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#f2ffd8'
+        for (let i = 0; i < SCN.wicks.length; i++) {
+            const w = SCN.wicks[i], a = 0.45 + 0.55 * Math.abs(Math.sin(t * (6 + (i % 4)) + i * 1.7))
+            ctx.globalAlpha = a; ctx.fillRect(ox + w[0] - 1, oy + w[1] - 2, 2, 3)
+        }
+        ctx.restore()
+    } else if (!F.tint && SCN.night > 0 && G.dg && G.dg.id === 'goblin' && SCN.sway.has(ty)) { // 邊境之夜（普通）的螢火蟲：天黑之後在樹冠周圍飄
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#d8ff8a'
+        for (let i = 0, n = lite ? 1 : 3; i < n; i++) {
+            const s = hash(o.x | 0, o.y | 0, 40 + i), b = Math.sin(t * (1.6 + s) + s * 9)
+            if (b < 0.1) continue
+            ctx.globalAlpha = b * 0.9 * SCN.night
+            ctx.fillRect(Math.round(o.x + Math.sin(t * 0.5 + s * 7) * o.t.w * 0.38), Math.round(o.y - h * 0.32 + Math.cos(t * 0.37 + s * 5) * h * 0.22), 2, 2)
+        }
+        ctx.restore()
+    }
+}
 function renderTown() {
     const p = T.p, z = ZOOM * DPR, vw = W / ZOOM, vh = H / ZOOM
     const camX = vw >= TW ? TW / 2 : clamp(p.x, vw / 2, TW - vw / 2), camY = vh >= TH ? TH / 2 : clamp(p.y - 30, vh / 2, TH - vh / 2), L = camX - vw / 2, Tp = camY - vh / 2
@@ -5019,14 +5188,22 @@ function renderTown() {
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
     drawList.sort((a, b) => a.y - b.y)
+    const st = scnNow()
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
     for (const o of drawList) if (o.k !== 3) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
     for (const o of drawList) {
         if (o.k === 3) {
             const im = IMG[o.img], t = o.t; if (!im) continue
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
-            ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
+            ctx.imageSmoothingEnabled = true
+            if (o.img === 'windmill') scnMill(im, o, SCN.on ? st : 0) // 風車圖本身沒有扇葉（扇葉樣板在圖的左上角），一定要用 scnMill 畫
+            else if (!SCN.on) ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w)
+            else if (SCN.sway.has(o.img)) scnTree(im, o.x, o.y, t.ax, t.ay, t.w, t.h || t.w, st)
+            else ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w)
+            ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
             if (o.img === 'mirror') mirrorGlow(o)
+            else if (o.img === 'fountain') fountainFx(o)
+            else if (SCN.on && SCN.smoke[o.img]) scnSmoke(SCN.smoke[o.img], o.x - t.ax, o.y - t.ay, st)
         } else if (o.k === 5) {
             const im = IMG[o.img]
             if (im && o.fw) ctx.drawImage(im, (Math.floor(p.at * 7) % o.nf) * o.fw, o.dir * o.fh, o.fw, o.fh, Math.round(o.x - o.s * o.ax), Math.round(o.y - o.s * o.ay), o.s * o.fw, o.s * o.fh)
@@ -5039,6 +5216,7 @@ function renderTown() {
             drawHero(o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin), walk, o.dir, o.at, o.x, o.y, o.k === 0 ? myHat() : o.hat)
         }
     }
+    if (SCN.on) scnFlies(L, Tp, vw, vh, st)
     // 螢幕座標的文字：互動點標籤、名字、對話泡泡
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
@@ -6390,6 +6568,8 @@ function render() {
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
     p.k = 0; drawList.push(p)
     drawList.sort((a, b) => a.y - b.y)
+    const sct = scnQ(G.t || 0) // 場景動畫用戰鬥時間：暫停、升級選卡時一起停
+    SCN.night = Math.min(1, Math.max(0, (Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0)) - 0.1) / 0.2)) // 夜色（同下面的 dusk）：螢火蟲跟著天色變暗才出現
     for (const o of drawList) {
         if (o.k === 1) {
             const d = o.d
@@ -6429,7 +6609,10 @@ function render() {
             const im = img(o.t.img); if (!im) continue
             const h = o.t.h || o.t.w, behind = p.y < o.y && p.y > o.y - h * 0.7 && Math.abs(p.x - o.x) < o.t.w * 0.35
             if (behind) ctx.globalAlpha = 0.45
-            ctx.imageSmoothingEnabled = !o.t.h; ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
+            ctx.imageSmoothingEnabled = !o.t.h
+            if (SCN.on && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h)
+            ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
+            if (SCN.on) scnProp(o, F, sct)
         } else drawPlayer(p)
     }
 
@@ -8578,6 +8761,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

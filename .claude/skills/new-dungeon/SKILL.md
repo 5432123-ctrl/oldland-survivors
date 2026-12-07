@@ -1,6 +1,6 @@
 ---
 name: new-dungeon
-description: 生成新副本 — OLDLAND Survivors 新副本美術（地面、地圖物件、怪物、怪物動作）的自主生成經驗庫，用 PixelLab。使用者說「生成新副本」「做一個新地圖／新副本」或給出副本主題時使用。
+description: 生成新副本 — OLDLAND Survivors 新副本美術（地面、地圖物件、怪物、怪物動作、場景生命感的環境動畫）的自主生成經驗庫，用 PixelLab。使用者說「生成新副本」「做一個新地圖／新副本」或給出副本主題時使用。
 ---
 
 這是入口。完整內容在專案的 `AI自我開發/生成新副本Skill/SKILL.md`（有進版本管理）：
