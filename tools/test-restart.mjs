@@ -83,7 +83,7 @@ let runA, runB, runW
     r = await call(T, 'run_drop', { p_run: runW, p_src: 'lord' }, 'beta.55.0'); ok(r.ok && r.board, '測試玩家在重啟前打倒終局王（伺服器有紀錄）', r)
     r = await call(P, 'run_drop', { p_run: runA, p_src: 'warrior' }, 'beta.55.0'); ok(r.ok, '重啟前的精英掉落照常判定', r)
     await db.query(`update public.runs set loot = '[["g_head1",1,0]]'::jsonb, stones = 3, elites = 1 where id = $1`, [runA])
-    r = await call(GM, 'gm_restart_set', { p_ch: 'beta', p_minutes: 13, p_reason: '例行維護', p_msg: '維護公告', p_min_v: 56 }); rid = r.id
+    r = await call(GM, 'gm_restart_set', { p_ch: 'beta', p_minutes: 13, p_reason: '例行維護', p_msg: '維護公告', p_min_v: 56, p_lock: 12 }); rid = r.id
     r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'beta.55.0'); ok(r.ok, '剩 13 分鐘（多於一場討伐）：還能出征', r); runB = r.run
     await skip(90) // 剩 11 分 30 秒
     r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'beta.55.0')
@@ -163,12 +163,63 @@ let runA, runB, runW
     r = await call(P, 'shop_buy', { p_k: 'w_sword1', p_rev: sv.rev }, `beta.50.${id2}`); ok(r.ok, '重新載入後就能繼續（這次不限版本）', r)
     await db.query(`update public.game_config set v = v || '{"prod": true, "lock": 300}'::jsonb where k = 'restart'`)
     r = await call(GM, 'gm_restart_set', { p_ch: 'prod', p_minutes: 4, p_reason: '正式站更新', p_msg: '', p_min_v: 60 }); ok(r.ok, '正式站開放後：可以排正式站的重啟', r)
-    s = await call(null, 'restart_state', { p_ch: 'prod' }); ok(s.next && s.lock === 300, '正式站玩家看得到倒數；lock 秒數可調', s)
+    s = await call(null, 'restart_state', { p_ch: 'prod' }); ok(s.next && s.lock === 240 && s.next.lock === 240, '正式站玩家看得到倒數；舊版 GM 介面（沒給停止入場）倒數 4 分鐘 → 整段停止入場', s)
     r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); ok(r.ok === false && r.reason === 'rslock', '正式站（含舊版用戶端）在重啟前暫停出征', r)
     r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, `beta.50.${id2}`); ok(r.ok, 'beta 不受正式站重啟影響', r)
     await skip(250)
     r = await call(P, 'shop_buy', { p_k: 'w_sword1', p_rev: (await getSave(P)).rev }); ok(r.ok === false && r.reason === 'restart', '正式站歸零後：沒有版本標頭的舊版用戶端被擋', r)
     r = await call(P, 'save_put', { p_data: (await getSave(P)).data, p_rev: (await getSave(P)).rev }); ok(r.ok, '…但仍可存檔', r)
     const l = await call(GM, 'gm_restart_list', {}); ok(l.gen.prod.gen > 0 && l.gen.beta.gen === id2 && l.rows.filter((x) => x.st === 'done').length === 3, 'GM 紀錄：已執行的重啟標成 done', l.gen)
+}
+// ── v1.2.1：重啟倒數與停止入場分開設定（GM 每次排定時決定）
+{
+    const ch = 'beta', st = () => call(null, 'restart_state', { p_ch: ch })
+    const cl = async (v = 81) => `beta.${v}.${(await st()).gen}`
+    const set = (min, lock, o = {}) => call(GM, 'gm_restart_set', { p_ch: ch, p_minutes: min, p_reason: '版本更新', p_msg: '', p_min_v: 0, p_lock: lock, ...o })
+    const start = async (c) => call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, c || await cl())
+    // 用戶端的判定（src/game.js rsLocked）：剩餘秒數 <= restart_state 給的 lock；和伺服器的 run_start 必須一致
+    const agree = async (msg) => { const s = await st(), left = s.next ? (s.next.at - s.now) / 1000 : Infinity, cLock = !!s.next && left <= s.lock, r = await start()
+        ok(cLock === (r.ok === false && r.reason === 'rslock') && (s.next ? s.lock === s.next.lock : true), msg + `（剩 ${Math.round(left)} 秒、停止入場 ${s.lock} 秒：用戶端${cLock ? '擋' : '放行'}、伺服器${r.ok ? '放行' : r.reason}）`, { s, r }) }
+    // 不合法的設定
+    for (const [m, l, why] of [[10, 11, '停止入場比倒數長'], [10, -1, '停止入場是負的'], [1, 2, '緊急 1 分鐘但停止入場 2 分鐘'], [0, 0, '倒數 0 分鐘']]) { const r = await set(m, l); ok(r.ok === false && r.reason === 'bad', '不合法：' + why, r) }
+    // 10 分鐘後重啟、提前 5 分鐘停止入場
+    let r = await set(10, 5); ok(r.ok && r.lock === 300, '10 分鐘後重啟、提前 5 分鐘停止入場', r); let id = r.id
+    let s = await st(); ok(s.next && s.next.id === id && s.lock === 300 && s.next.lock === 300, '玩家端拿到同一個停止入場時間（300 秒）', s)
+    await agree('剩 10 分鐘：可以出征')
+    await skip(290); await agree('剩 5 分 10 秒：仍可出征')
+    await skip(20); await agree('剩 4 分 50 秒：停止入場')
+    const l = await call(GM, 'gm_restart_list', {}); ok(l.rows[0].id === id && l.rows[0].lock === 300, 'GM 紀錄顯示這次的停止入場時間', l.rows[0])
+    // 取消 → 立刻恢復入場
+    r = await call(GM, 'gm_restart_cancel', { p_id: id }); ok(r.ok, '取消這次重啟', r)
+    s = await st(); ok(s.next === null, '取消後玩家端沒有倒數', s); await agree('取消後立刻恢復出征')
+    // 20 分鐘後重啟、提前 20 分鐘停止入場 = 立刻停止
+    r = await set(20, 20); ok(r.ok && r.lock === 1200, '20 分鐘後重啟、提前 20 分鐘停止入場', r)
+    await agree('一排定就停止入場')
+    // 10 分鐘後重啟、提前 0 分鐘 = 倒數期間不限制（取代上一筆）
+    r = await set(10, 0); ok(r.ok && r.lock === 0, '10 分鐘後重啟、不提前停止入場（取代原本的排程）', r); id = r.id
+    await agree('停止入場 0：倒數一開始可以出征')
+    const before = await cl(), run0 = (await start(before)).run; ok(!!run0, '倒數期間開了一場')
+    await skip(595); await agree('停止入場 0：剩 5 秒仍可出征')
+    await db.query(`update public.runs set loot = '[["g_head1",1,0]]'::jsonb, stones = 2, elites = 1 where id = $1`, [run0])
+    await skip(10)
+    s = await st(); ok(s.gen === id && s.next === null, '歸零：重啟執行，世代換新', s)
+    r = await start(before); ok(r.ok === false && r.reason === 'restart', '停止入場 0 也一樣：沒重新載入的舊頁面不能在重啟後開新副本', r)
+    r = await call(P, 'run_drop', { p_run: run0, p_src: 'warrior' }, before); ok(r.ok === false && r.reason === 'restart', '沒重新載入的舊頁面不能再判定掉落', r)
+    let sv = await getSave(P); const stones0 = sv.data.bag.filter((o) => o && o.k === 'stone').reduce((a, o) => a + (o.n || 1), 0)
+    r = await call(P, 'run_settle', { p_run: run0, p_rev: sv.rev, p_t: 600, p_gold: 50, p_kills: 100, p_won: true, p_hp50: true, p_king: true, p_first: true }, before)
+    const stones1 = r.ok ? r.data.bag.filter((o) => o && o.k === 'stone').reduce((a, o) => a + (o.n || 1), 0) : -1
+    ok(r.ok && r.sum.won === false && r.sum.clear === 0 && stones1 === stones0 + 2, '倒數中被重啟打斷的場次：保留已取得的戰利品，不發未達成的通關獎勵', { sum: r.sum, stones0, stones1 })
+    r = await call(P, 'run_settle', { p_run: run0, p_rev: r.rev, p_t: 600, p_gold: 50, p_kills: 100, p_won: false, p_hp50: false, p_king: false, p_first: false }, await cl()); ok(r.ok === false && r.reason === 'done', '同一場不能重複結算', r)
+    await agree('重新載入後恢復出征')
+    // 緊急維護：1 分鐘後重啟、提前 1 分鐘停止入場，並要求新版本
+    r = await set(1, 1, { p_min_v: 82 }); ok(r.ok && r.lock === 60, '緊急：1 分鐘後重啟、提前 1 分鐘停止入場、要求版本 82', r); id = r.id
+    await agree('緊急維護：立刻停止入場')
+    await skip(61)
+    r = await start(`beta.81.${id}`); ok(r.ok === false && r.reason === 'restart', '重新載入但仍是舊版本（81 < 82）：被擋', r)
+    r = await start(`beta.82.${id}`); ok(r.ok, '載入新版本（82）後恢復出征', r)
+    // 沒給停止入場（v1.2.0 的 GM 介面）：預設 5 分鐘
+    r = await call(GM, 'gm_restart_set', { p_ch: ch, p_minutes: 30, p_reason: '舊介面', p_msg: '', p_min_v: 0 }); ok(r.ok && r.lock === 300, '舊版 GM 介面（5 個參數）：停止入場預設 5 分鐘', r)
+    r = await call(GM, 'gm_restart_cancel', { p_id: r.id }); ok(r.ok, '清掉')
+    const au = (await db.query(`select detail from public.audit_log where action = 'restart_set' order by id desc limit 1`)).rows[0]; ok(au && au.detail.lock_min === 5, '操作紀錄記下停止入場分鐘數', au)
 }
 console.log(`\n${n - fails}/${n} passed`); process.exit(fails ? 1 : 0)

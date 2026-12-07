@@ -2487,7 +2487,9 @@ grant execute on function public.wh_move(text, integer[], integer), public.shop_
 --   → 出征、掉落判定、轉盤、強化、買賣、倉庫、領信、手記、改名一律回 { ok: false, reason: 'restart' }。
 --   仍然可以：account_bootstrap、save_put（存檔，照常經過伺服器的存檔檢查）、run_settle／run_claim（中斷結算：只發伺服器已記錄的戰利品與經驗，
 --   終局王沒有在重啟前倒下就不發通關獎勵；同一場只能結算一次）、讀信。
--- 重啟前 lock 秒（game_config 'restart' 的 lock，預設 720 = 一場正常討伐 11:05＋結算）起 run_start 回 rslock：不再開新副本。
+-- 停止入場（v1.2.1 起由 GM 每次排定時設定）：重啟前 lock_s 秒起 run_start 回 rslock，不再開新副本。0 = 倒數期間不提前限制（歸零時仍然強制重新載入，
+--   舊世代／舊版本的用戶端照樣被 _rs_stale 擋下）；不能比重啟倒數長。lock_s 是 null 的舊紀錄才用 game_config 'restart' 的 lock（預設 720）。
+--   涉及不相容的伺服器規則、掉落表或資料庫設定時，停止入場要至少涵蓋一場討伐，並在鎖定期間套用伺服器變更（見 LAUNCH 紀錄的發布流程）。
 -- 正式服的重啟由 game_config 'restart' 的 prod 開關控制（v1.0.4 起 true；設成 false 就只能排 beta）。
 -- 只有 GM 能排定／取消；每次操作都寫進 audit_log（restart_set／restart_cancel），restarts 本身也保留完整紀錄（誰、何時、原因、被誰取消）。
 create table if not exists public.restarts (
@@ -2503,6 +2505,7 @@ create table if not exists public.restarts (
     cancelled_by uuid,
     cancel_why   text                            -- 'gm' 手動取消、'replaced' 被新的排程取代
 );
+alter table public.restarts add column if not exists lock_s integer; -- v1.2.1：重啟前幾秒停止副本入場（GM 每次設定；null = 舊紀錄，用 game_config 'restart' 的 lock）
 create index if not exists restarts_live on public.restarts (ch, at) where cancelled_at is null;
 alter table public.restarts enable row level security;
 revoke all on public.restarts from anon, authenticated;
@@ -2548,11 +2551,12 @@ create or replace function public._rs_lock() returns bigint
 language sql stable security definer set search_path = '' as $$
     select floor(extract(epoch from min(r.at)) * 1000)::bigint from public.restarts r
     where r.ch = public._client() ->> 'ch' and r.cancelled_at is null and r.at > now()
-      and r.at <= now() + make_interval(secs => coalesce((select (gc.v ->> 'lock')::numeric from public.game_config gc where gc.k = 'restart'), 720)::double precision)
+      and r.at <= now() + make_interval(secs => coalesce(r.lock_s, (select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720)::double precision)
 $$;
 
 -- 用戶端查詢重啟狀態（不用登入也能查：訪客同樣要看到公告與倒數）。
--- 回傳 { now, gen, min_v, lock, next: { id, at, set, reason, msg } | null }（時間都是伺服器時間的毫秒；用戶端用 now 校正自己的時鐘）
+-- 回傳 { now, gen, min_v, lock, next: { id, at, set, reason, msg, lock } | null }（時間都是伺服器時間的毫秒；用戶端用 now 校正自己的時鐘）
+--   lock：下一次重啟的停止入場秒數（和 _rs_lock 同一個值）；沒有排程時是預設值。
 create or replace function public.restart_state(p_ch text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -2562,14 +2566,17 @@ declare
 begin
     select * into r from public.restarts x where x.ch = c0 and x.cancelled_at is null and x.at > now() order by x.at limit 1;
     return jsonb_build_object('now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint, 'gen', g -> 'gen', 'min_v', g -> 'min_v',
-        'lock', coalesce((select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720),
+        'lock', coalesce(r.lock_s, (select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720),
         'next', case when r.id is null then null else jsonb_build_object('id', r.id, 'at', floor(extract(epoch from r.at) * 1000)::bigint,
-            'set', floor(extract(epoch from r.created_at) * 1000)::bigint, 'reason', r.reason, 'msg', r.msg) end);
+            'set', floor(extract(epoch from r.created_at) * 1000)::bigint, 'reason', r.reason, 'msg', r.msg,
+            'lock', coalesce(r.lock_s, (select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720)) end);
 end $$;
 
--- GM：排定重啟。p_ch = 'beta' | 'prod'；p_minutes = 幾分鐘後（1～1440）；p_min_v = 重啟後要求的最低用戶端版本（0 = 不限）。
--- 同一個頻道原本等待中的重啟會被取代。回傳 { ok: true, id, at } 或 { ok: false, reason: bad | prod_off }
-create or replace function public.gm_restart_set(p_ch text, p_minutes integer, p_reason text, p_msg text, p_min_v integer default 0) returns jsonb
+-- GM：排定重啟。p_ch = 'beta' | 'prod'；p_minutes = 幾分鐘後（1～1440）；p_min_v = 重啟後要求的最低用戶端版本（0 = 不限）；
+--   p_lock = 重啟前幾分鐘停止副本入場（0～p_minutes；0 = 不提前限制；沒給 = 5 或整段倒數，v1.2.1 之前的 GM 介面）。
+-- 同一個頻道原本等待中的重啟會被取代。回傳 { ok: true, id, at, lock } 或 { ok: false, reason: bad | prod_off }
+drop function if exists public.gm_restart_set(text, integer, text, text, integer); -- v1.2.1：多了 p_lock（舊的 5 個參數呼叫照樣對應到新函式）
+create or replace function public.gm_restart_set(p_ch text, p_minutes integer, p_reason text, p_msg text, p_min_v integer default 0, p_lock integer default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid();
@@ -2577,13 +2584,14 @@ declare
     rs  text := btrim(coalesce(p_reason, ''));
     ms  text := btrim(coalesce(p_msg, ''));
     mv  integer := greatest(coalesce(p_min_v, 0), 0);
+    lk  integer := coalesce(p_lock, least(5, p_minutes)); -- 沒給 = 5 分鐘（倒數比 5 分鐘短就是整段倒數）
     t   timestamptz;
     rid bigint;
     old bigint[];
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     if p_ch is null or p_ch not in ('prod', 'beta') or p_minutes is null or p_minutes < 1 or p_minutes > 1440
-       or rs = '' or char_length(rs) > 80 or char_length(ms) > 500 or mv > 999999 then
+       or rs = '' or char_length(rs) > 80 or char_length(ms) > 500 or mv > 999999 or lk < 0 or lk > p_minutes then
         return jsonb_build_object('ok', false, 'reason', 'bad');
     end if;
     select v into cfg from public.game_config where k = 'restart' for update; -- 排程一次一個：同時按下的兩個 GM 依序處理
@@ -2592,10 +2600,10 @@ begin
         where ch = p_ch and cancelled_at is null and at > now() returning id)
     select array_agg(id) into old from x;
     t := now() + make_interval(mins => p_minutes);
-    insert into public.restarts (ch, at, reason, msg, min_v, created_by) values (p_ch, t, rs, ms, mv, uid) returning id into rid;
+    insert into public.restarts (ch, at, reason, msg, min_v, lock_s, created_by) values (p_ch, t, rs, ms, mv, lk * 60, uid) returning id into rid;
     insert into public.audit_log (actor, action, detail) values (uid, 'restart_set',
-        jsonb_build_object('id', rid, 'ch', p_ch, 'minutes', p_minutes, 'at', t, 'reason', rs, 'msg', ms, 'min_v', mv, 'replaced', coalesce(to_jsonb(old), '[]'::jsonb)));
-    return jsonb_build_object('ok', true, 'id', rid, 'at', floor(extract(epoch from t) * 1000)::bigint);
+        jsonb_build_object('id', rid, 'ch', p_ch, 'minutes', p_minutes, 'lock_min', lk, 'at', t, 'reason', rs, 'msg', ms, 'min_v', mv, 'replaced', coalesce(to_jsonb(old), '[]'::jsonb)));
+    return jsonb_build_object('ok', true, 'id', rid, 'at', floor(extract(epoch from t) * 1000)::bigint, 'lock', lk * 60);
 end $$;
 
 -- GM：取消還沒執行的重啟。回傳 { ok: true } 或 { ok: false, reason: gone }（已經執行、已經取消或不存在）
@@ -2615,7 +2623,7 @@ begin
 end $$;
 
 -- GM：重啟排程與操作紀錄（新的在前，最多 40 筆）。
--- 回傳 { now, lock, prod: 正式站是否開放, gen: { prod, beta }, rows: [{ id, ch, at, set, reason, msg, min_v, by, st: wait | done | cancel, cat, cby, why }] }
+-- 回傳 { now, lock, prod: 正式站是否開放, gen: { prod, beta }, rows: [{ id, ch, at, set, reason, msg, min_v, lock, by, st: wait | done | cancel, cat, cby, why }] }（rows.lock：停止入場秒數）
 create or replace function public.gm_restart_list() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare cfg jsonb;
@@ -2628,16 +2636,16 @@ begin
         'rows', coalesce((select jsonb_agg(t.j order by t.id desc) from (
             select r.id, jsonb_build_object('id', r.id, 'ch', r.ch, 'at', floor(extract(epoch from r.at) * 1000)::bigint,
                 'set', floor(extract(epoch from r.created_at) * 1000)::bigint, 'reason', r.reason, 'msg', r.msg, 'min_v', r.min_v,
-                'by', coalesce(p1.name, 'GM'), 'st', case when r.cancelled_at is not null then 'cancel' when r.at <= now() then 'done' else 'wait' end,
+                'lock', coalesce(r.lock_s, (cfg ->> 'lock')::integer, 720), 'by', coalesce(p1.name, 'GM'), 'st', case when r.cancelled_at is not null then 'cancel' when r.at <= now() then 'done' else 'wait' end,
                 'cat', floor(extract(epoch from r.cancelled_at) * 1000)::bigint, 'cby', p2.name, 'why', r.cancel_why) j
             from public.restarts r left join public.profiles p1 on p1.id = r.created_by left join public.profiles p2 on p2.id = r.cancelled_by
             order by r.id desc limit 40) t), '[]'::jsonb));
 end $$;
 
 revoke execute on function public._client(), public._rs_now(text), public._rs_stale(), public._rs_lock(), public.restart_state(text),
-    public.gm_restart_set(text, integer, text, text, integer), public.gm_restart_cancel(bigint), public.gm_restart_list() from public, anon, authenticated;
+    public.gm_restart_set(text, integer, text, text, integer, integer), public.gm_restart_cancel(bigint), public.gm_restart_list() from public, anon, authenticated;
 grant execute on function public.restart_state(text) to anon, authenticated;
-grant execute on function public.gm_restart_set(text, integer, text, text, integer), public.gm_restart_cancel(bigint), public.gm_restart_list() to authenticated;
+grant execute on function public.gm_restart_set(text, integer, text, text, integer, integer), public.gm_restart_cancel(bigint), public.gm_restart_list() to authenticated;
 
 -- ───────────────────────── 資產監控・回收・經濟統計（v1.0.5） ─────────────────────────
 -- 目的：正式營運前把「誰有什麼、從哪裡來、去了哪裡」記在伺服器，GM 可以查詢、偵測異常、回收與補償。
