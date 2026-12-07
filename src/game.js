@@ -82,6 +82,7 @@ const IMAGES = {
     church: 'props/oldland-central-church-265x265.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
     house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
+    lamps: 'props/oldland-town-lamps-160x144.png', // 村莊路燈（日夜循環，Beta）：鐵製＋木柱吊燈兩款
     windmill: 'props/oldland-central-windmill-body-274x274.png', // v1.4.2：扇葉拿掉、改由程式轉動（原圖 oldland-central-windmill-274x274.png 留給正式版）
     gear: 'items/gear.png?v=3', hat_cap: 'hats/cap.png',
     // 亡骨墓穴（進那個副本或觀戰時才下載）
@@ -3522,7 +3523,10 @@ const TPROP = {
     well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, mirror: { w: 144, h: 176, ax: 72, ay: 152, r: 24 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
     oak1: { w: 168, ax: 84, ay: 144, r: 16, fade: 1 }, oak2: { w: 186, ax: 93, ay: 159, r: 16, fade: 1 }, pine: { w: 224, ax: 112, ay: 214, r: 16, fade: 1 },
     pinegrove: { w: 224, ax: 112, ay: 204, r: 34, fade: 1 }, grove1: { w: 224, ax: 112, ay: 198, r: 34, fade: 1 }, grove2: { w: 281, ax: 140.5, ay: 249, r: 44, fade: 1 },
-    blossom: { w: 224, ax: 112, ay: 198, r: 18, fade: 1 }
+    blossom: { w: 224, ax: 112, ay: 198, r: 18, fade: 1 },
+    // 路燈（日夜循環，Beta）：兩款放在同一張 160×144 的圖（左 80 = 鐵製、右 80 = 木柱吊燈），以 0.8 倍畫；fx/fy 是燈罩中心離腳底的位移，gw/gh 是燈罩玻璃的半寬高
+    lampI: { src: 'lamps', sx: 0, sw: 80, sh: 144, w: 64, h: 115.2, ax: 31.2, ay: 104, r: 10, lamp: 0, fx: 0, fy: -80.8, gw: 3, gh: 5 },
+    lampW: { src: 'lamps', sx: 80, sw: 80, sh: 144, w: 64, h: 115.2, ax: 29.6, ay: 100.8, r: 10, lamp: 1, fx: 16, fy: -59.2, gw: 3, gh: 4 }
 }
 // 千里魔鏡（v1.4.1）：告示板左側的出征情報／觀戰物件
 const MIRROR_X = 900, MIRROR_Y = 418
@@ -3534,6 +3538,13 @@ const TOWN_OBJ = [
     ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
     ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['oak2', 1380, 560], ['blossom', 470, 400], ['oak1', 900, 980], ['oak2', 380, 620], ['blossom', 640, 960]
 ].map(([img, x, y]) => ({ k: 3, img, t: TPROP[img], x, y }))
+// 路燈（日夜循環，Beta）：廣場四角是鐵製路燈，往外的村道是木柱吊燈
+const TOWN_LAMPS = [
+    ['lampI', 832, 522], ['lampI', 1068, 522], ['lampI', 832, 676], ['lampI', 1068, 676],
+    ['lampW', 548, 300], ['lampW', 1140, 250], ['lampW', 1450, 280], ['lampW', 1470, 600], ['lampW', 1440, 820],
+    ['lampW', 960, 1112], ['lampW', 475, 840], ['lampW', 250, 660], ['lampW', 330, 1150], ['lampW', 1300, 1125], ['lampW', 1255, 742]
+]
+TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img], x, y, li }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
 // 互動點：走近後按 E／空白鍵／畫面上的按鈕
 // 城鎮 NPC（素材：素材包/NPC，8 方向站姿橫排成一張 512×64）。走近會轉身面向玩家並打招呼。
@@ -5122,7 +5133,7 @@ function scnMill(im, o, t) {
 }
 // 蝴蝶：繞著花叢飛，2 幀拍翅（城鎮，畫在所有物件之上）
 function scnFlies(L, Tp, vw, vh, t) {
-    const n = QL.lvl >= 2 ? 4 : SCN.fly.length
+    const n = Math.ceil((QL.lvl >= 2 ? 4 : SCN.fly.length) * (DN.on ? DN.day : 1)) // 黃昏起一隻一隻飛走，清晨再回來
     for (let i = 0; i < n; i++) {
         const f = SCN.fly[i], x = f[0] + Math.sin(t * 0.31 + i * 1.9) * 46 + Math.sin(t * 1.07 + i) * 12, y = f[1] - 26 + Math.cos(t * 0.23 + i * 1.3) * 22 + Math.sin(t * 2.3 + i) * 5
         if (x < L - 10 || x > L + vw + 10 || y < Tp - 10 || y > Tp + vh + 10) continue
@@ -5164,6 +5175,211 @@ function scnProp(o, F, t) {
         ctx.restore()
     }
 }
+// ── 村莊日夜循環（Beta）：所有玩家共用同一個時間基準（伺服器時間 = 本機時間 + 重啟查詢順便量到的 RS.skew），在用戶端算出現在的天色，
+//    不發任何額外請求、不同步光影。一輪 20 分鐘：白天 9 分、黃昏 2 分、夜晚 7 分、清晨 2 分，各階段之間連續漸變。
+//    做法（低成本）：
+//    - 天色：一張很小的光照圖（畫面的 1/4 解析度，全場只有一張）先塗上天色，再把燈火、窗戶、人物附近「挖亮」，最後以 multiply 一次蓋上整個畫面；白天不畫。
+//    - 燈火、窗戶：疊加（lighter）的小光暈＋1～2 px 的火芯，共用 scnGlow 的漸層快取，不為每盞燈建立快取。
+//    - 雲影：一張 256×96 的程式產生雲影樣板（兩種形狀），每朵雲縮放畫一次；位置只由共用時間算出（每個人看到同一片雲）。
+//    - 全部只在 renderTown 裡畫：離開村莊（副本、觀戰）就完全不運算。
+const DN = {
+    on: true, cyc: 1200, sk: null, last: 0, t: 0, n: 0, day: 1, mul: [255, 255, 255], fix: null, fast: 1, lm: null, lx: null, cloud: null, grad: {},
+    // 天色關鍵影格：[一輪中的秒數, 夜色 0～1, multiply 顏色 r, g, b]（0 = 白天開始；540 黃昏開始；660 入夜；1080 清晨開始）
+    key: [[0, 0, 255, 255, 255], [540, 0, 255, 255, 255], [575, 0.12, 255, 228, 186], [610, 0.35, 236, 170, 140], [638, 0.7, 138, 116, 164], [660, 1, 74, 88, 148],
+        [870, 1, 64, 78, 138], [1080, 1, 74, 88, 148], [1112, 0.72, 120, 120, 172], [1150, 0.38, 222, 178, 186], [1182, 0.1, 255, 230, 214], [1200, 0, 255, 255, 255]],
+    phase: [[0, '白天'], [540, '黃昏'], [660, '夜晚'], [1080, '清晨']],
+    // 路燈：[x, y, 0 = 鐵製（廣場）／1 = 木柱吊燈（村道）]
+    lamps: [],
+    // 窗戶（原圖座標）：[中心 x, 中心 y, 半寬, 半高]；house2 是 house3 的左右鏡像
+    win: {
+        house1: [[130, 80, 3, 5], [45, 116, 2, 5], [71, 122, 3, 5], [105, 130, 3, 4], [153, 115, 2, 5]],
+        house3: [[64, 87, 3, 5], [37, 131, 2, 4], [89, 143, 3, 4], [130, 137, 2, 6], [158, 130, 2, 5]],
+        shop: [[75, 79, 2, 3], [147, 92, 2, 3], [143, 132, 7, 6], [97, 140, 2, 4]],
+        hall: [[76, 109, 3, 3], [174, 118, 3, 3], [70, 147, 3, 3], [90, 147, 3, 3], [140, 148, 3, 3], [170, 158, 3, 3], [72, 177, 3, 4], [163, 182, 4, 4], [200, 148, 2, 4], [202, 180, 2, 4]],
+        church: [[105, 128, 3, 6], [133, 127, 3, 6], [105, 165, 3, 5], [67, 200, 3, 5], [148, 211, 3, 5], [182, 210, 3, 5], [193, 205, 3, 5]]
+    },
+    hallLamp: [[81, 180], [146, 186]] // 公會大廳門口的兩盞壁燈
+}
+DN.win.house2 = DN.win.house3.map(([x, y, a, b]) => [210 - x, y, a, b])
+{ // 測試用（只在 Beta）：?tod=day|dusk|night|dawn|秒數 固定時段；?tod=fast 讓一輪變成 2 分鐘。畫面右下角會出現可以點的切換鈕
+    const q = /[?&]tod=([\w.]+)/.exec(location.search)
+    if (q && (BETA || location.hostname === 'localhost')) { const v = q[1], m = { day: 300, dusk: 600, night: 860, dawn: 1130 }; if (v === 'fast') DN.fast = 10; else DN.fix = m[v] !== undefined ? m[v] : (+v || 0) % 1200; DN.test = true }
+}
+const dnSmooth = (a) => a * a * (3 - 2 * a)
+// 現在是一輪中的第幾秒（伺服器時間；時鐘校正用平滑的方式套上，避免剛開頁量到時差時天色突然跳）
+function dnClock() {
+    const now = performance.now(), dt = DN.last ? Math.min(1, (now - DN.last) / 1000) : 1; DN.last = now
+    const sk = typeof RS !== 'undefined' ? RS.skew : 0
+    if (DN.sk === null) DN.sk = sk; else { const d = sk - DN.sk; DN.sk += Math.abs(d) < 30000 * dt ? d : Math.sign(d) * 30000 * dt }
+    if (DN.fix !== null) return DN.fix
+    return (((Date.now() + DN.sk) / 1000 * DN.fast) % DN.cyc + DN.cyc) % DN.cyc
+}
+function dnUpdate() {
+    const t = DN.t = dnClock(), K = DN.key
+    let i = 0; while (i < K.length - 2 && K[i + 1][0] <= t) i++
+    const a = K[i], b = K[i + 1], f = dnSmooth(Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))))
+    DN.n = a[1] + (b[1] - a[1]) * f
+    for (let c = 0; c < 3; c++) DN.mul[c] = Math.round(a[c + 2] + (b[c + 2] - a[c + 2]) * f)
+    DN.day = 1 - Math.min(1, DN.n / 0.45) // 白天感（蝴蝶、雲影、鳥影跟著它淡出）
+}
+// 每盞燈／每扇窗各自的點燈時間：天色暗到 th 才慢慢亮起（像有人一盞一盞點燈），天亮時反過來
+const dnLit = (th) => Math.min(1, Math.max(0, (DN.n - th) / 0.14))
+// 雲影樣板：程式產生，兩種形狀（左右各 128×96），只在第一次用到時建立一次
+function dnCloudTex() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96
+    const g = c.getContext('2d')
+    for (let s = 0; s < 2; s++) {
+        for (let i = 0; i < 9; i++) {
+            const x = s * 128 + 64 + (hash(i, s, 71) - 0.5) * 70, y = 48 + (hash(i, s, 72) - 0.5) * 34, r = 18 + hash(i, s, 73) * 22
+            const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(18,30,52,0.55)'); gr.addColorStop(0.6, 'rgba(18,30,52,0.32)'); gr.addColorStop(1, 'rgba(18,30,52,0)')
+            g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill()
+        }
+    }
+    return c
+}
+// 雲影（白天）：畫進光照圖（g，1/4 解析度），和天色一起用一次 multiply 蓋上畫面；位置只由共用時間算出，雲往東南慢慢飄，每朵大小也緩慢變化。回傳畫了幾朵
+function dnClouds(g, L, Tp, vw, vh, T) {
+    const a = DN.day * 0.85; if (a <= 0.02) return 0
+    const tex = DN.cloud || (DN.cloud = dnCloudTex()), n = QL.lvl >= 2 ? 4 : 7, span = TW + 1400
+    let cnt = 0; g.imageSmoothingEnabled = true
+    for (let i = 0; i < n; i++) {
+        const s = hash(i, 3, 90), sp = 9 + s * 6, w = (300 + hash(i, 4, 90) * 260) * (1 + Math.sin(T * 0.013 + i * 2.3) * 0.12), h = w * (0.52 + hash(i, 5, 90) * 0.18)
+        const x = ((T * sp + i * span / n + s * 400) % span) - 700, y = -120 + (i + 0.5) / n * (TH + 240) + (x + 700) * 0.18 - 160 + Math.sin(T * 0.02 + i) * 30
+        if (x + w / 2 < L || x - w / 2 > L + vw || y + h / 2 < Tp || y - h / 2 > Tp + vh) continue
+        g.globalAlpha = a * (0.6 + hash(i, 6, 90) * 0.4); cnt++
+        const k = i & 1
+        if (i & 2) { g.save(); g.translate(x, y); g.scale(-1, 1); g.drawImage(tex, k * 128, 0, 128, 96, -w / 2, -h / 2, w, h); g.restore() }
+        else g.drawImage(tex, k * 128, 0, 128, 96, x - w / 2, y - h / 2, w, h)
+    }
+    return cnt
+}
+// 鳥影（白天）：每 70 秒一群 5 隻斜斜飛過村莊上空（地上看到的是小小的影子），畫在主畫面
+function dnBirds(L, Tp, vw, vh, T) {
+    const a = DN.day * 0.85; if (a <= 0.02) return
+    const P = 70, k = Math.floor(T / P), ph = (T - k * P) / 28
+    if (ph < 1) {
+        const ang = hash(k, 1, 91) * TAU, dx = Math.cos(ang), dy = Math.sin(ang) * 0.6, cx = TW / 2 + (hash(k, 2, 91) - 0.5) * 600, cy = TH / 2 + (hash(k, 3, 91) - 0.5) * 400
+        const R = 1300, bx = cx + dx * R * (ph * 2 - 1), by = cy + dy * R * (ph * 2 - 1)
+        ctx.save(); ctx.globalAlpha = a * 0.5; ctx.fillStyle = '#122236'
+        for (let j = 0; j < 5; j++) {
+            const side = j === 0 ? 0 : (j & 1 ? 1 : -1) * Math.ceil(j / 2), x = bx - dx * Math.abs(side) * 22 - dy * side * 20, y = by - dy * Math.abs(side) * 22 + dx * side * 20
+            if (x < L - 20 || x > L + vw + 20 || y < Tp - 20 || y > Tp + vh + 20) continue
+            const up = ((T * 6 + j * 1.7) | 0) % 2
+            ctx.fillRect(Math.round(x) - (up ? 3 : 5), Math.round(y), up ? 6 : 10, 2); ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 4)
+        }
+        ctx.restore()
+    }
+}
+// 光照圖上的一個光（世界座標，c = 'r,g,b'，a = 強度）：每種顏色只建立一次漸層，縮放使用
+function dnLight(g, x, y, r, c, a) {
+    let gr = DN.grad[c]
+    if (!gr) { gr = DN.grad[c] = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${c},1)`); gr.addColorStop(0.5, `rgba(${c},0.55)`); gr.addColorStop(1, `rgba(${c},0)`) }
+    g.save(); g.translate(x, y); g.scale(r, r * 0.72); g.globalAlpha = a; g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore()
+}
+// 天色＋燈光：畫完所有物件之後呼叫（還在世界座標的 transform 裡）
+function dnNight(L, Tp, vw, vh, list, st) {
+    const n = DN.n, lite = QL.lvl >= 2
+    const [mr, mg, mb] = DN.mul
+    const T = (Date.now() + DN.sk) / 1000, dark = mr < 253 || mg < 253 || mb < 253
+    if (dark || DN.day > 0.02) { // 白天沒有雲影在畫面裡時不蓋
+    // 1) 光照圖：1/4 解析度，塗天色、畫雲影，再把光源附近挖亮（lighter 疊加），最後 multiply 一次蓋上整個畫面
+    const q = lite ? 6 : 4, lw = Math.ceil(W / q), lh = Math.ceil(H / q)
+    let c = DN.lm
+    if (!c) { c = DN.lm = document.createElement('canvas'); DN.lx = c.getContext('2d'); DN.grad = {} }
+    if (c.width !== lw || c.height !== lh) { c.width = lw; c.height = lh; DN.grad = {} }
+    const g = DN.lx, s = ZOOM / q
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1
+    g.fillStyle = `rgb(${mr},${mg},${mb})`; g.fillRect(0, 0, lw, lh)
+    g.setTransform(s, 0, 0, s, -L * s, -Tp * s)
+    const nc = dnClouds(g, L, Tp, vw, vh, T)
+    if (dark) {
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1
+    const lv = Math.min(1, n * 1.4), lampC = '210,150,72', winC = '170,118,60', softC = '96,92,80'
+    for (const o of list) {
+        if (o.k === 3) {
+            const t = o.t
+            if (t.lamp !== undefined) { const l = dnLit(0.3 + hash(o.li, 1, 77) * 0.22); if (l > 0) { const fl = 0.95 + Math.sin(st * 9.3 + o.li * 2.1) * 0.05; dnLight(g, o.x + t.fx * 0.6, o.y - 10, 112 * fl, lampC, 0.95 * l); dnLight(g, o.x + t.fx, o.y + t.fy, 46, lampC, 0.8 * l) } }
+            else if (DN.win[o.img]) { const W0 = DN.win[o.img], ox = o.x - t.ax, oy = o.y - t.ay; for (let j = 0; j < W0.length; j += 2) dnLight(g, ox + W0[j][0], oy + W0[j][1] + 14, 46, winC, 0.55 * dnLit(0.3)) }
+            else if (o.img === 'fountain') dnLight(g, o.x, o.y - 40, 120, softC, 0.35 * lv) // 噴水池的水面反光，讓廣場中心不會太暗
+            else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70, 90, '120,130,190', 0.6 * lv)
+        } else dnLight(g, o.x, o.y - 26, o.k === 0 ? 90 : 70, softC, (o.k === 0 ? 0.85 : 0.6) * lv) // 人物附近保持看得清楚
+    }
+    const gate = POI[0]; dnLight(g, gate.x, gate.y - 12, 120, '200,120,60', 0.8 * lv) // 出征拱門的傳送光
+    }
+    // 2) 蓋上畫面
+    if (dark || nc) {
+    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.imageSmoothingEnabled = true
+    ctx.drawImage(c, 0, 0, lw * q, lh * q)
+    ctx.restore()
+    }
+    }
+    dnBirds(L, Tp, vw, vh, T)
+    // 3) 燈火與窗戶的疊加光（畫在夜色之上，所以夜裡看得到亮著的燈罩與窗格）
+    if (n > 0.2) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'
+        for (const o of list) {
+            if (o.k !== 3) continue
+            const t = o.t
+            if (t.lamp !== undefined) {
+                const i = o.li, l = dnLit(0.3 + hash(i, 1, 77) * 0.22); if (l <= 0) continue
+                const fx = o.x + t.fx, fy = o.y + t.fy, fl = 0.9 + Math.sin(st * 9.3 + i * 2.1) * 0.06 + Math.sin(st * 23.7 + i) * 0.04
+                scnGlow(fx, fy, 34 * fl, 30 * fl, '255,196,110', 0.5 * l * fl)
+                ctx.globalAlpha = l * fl; ctx.fillStyle = '#ffe9b0'; ctx.fillRect(Math.round(fx - t.gw), Math.round(fy - t.gh), t.gw * 2, t.gh * 2)
+                ctx.globalAlpha = l; ctx.fillStyle = '#fff8e0'; ctx.fillRect(Math.round(fx) - 1, Math.round(fy - 1 + Math.sin(st * 11 + i) * 0.6), 2, 3)
+                if (!lite && l > 0.5) { // 繞著燈飛的小飛蛾
+                    ctx.fillStyle = '#f6e2c0'
+                    for (let j = 0; j < 2; j++) { const ph = st * (2.1 + j * 0.7) + i * 3 + j * 2.6; ctx.globalAlpha = 0.8 * l; ctx.fillRect(Math.round(fx + Math.cos(ph) * (9 + j * 4)), Math.round(fy + Math.sin(ph * 1.3) * (7 + j * 3)), 1, 1) }
+                }
+                continue
+            }
+            const W0 = DN.win[o.img]; if (!W0) continue
+            const ox = o.x - t.ax, oy = o.y - t.ay, warm = o.img === 'church' ? '255,214,150' : '255,186,96'
+            for (let j = 0; j < W0.length; j++) {
+                const w = W0[j], s = hash(o.x | 0, j, 78)
+                let l = dnLit(0.25 + s * 0.3)
+                if (s > 0.6 && DN.t > 900 + s * 150 && DN.t < 1080) l *= 0.15 // 深夜有些人家熄燈睡了
+                if (l <= 0.02) continue
+                const fl = 0.92 + Math.sin(st * (3 + s * 4) + j) * 0.05
+                ctx.globalAlpha = 0.42 * l * fl; ctx.fillStyle = `rgb(${warm})`; ctx.fillRect(ox + w[0] - w[2], oy + w[1] - w[3], w[2] * 2, w[3] * 2)
+                scnGlow(ox + w[0], oy + w[1], w[2] * 3.2 + 5, w[3] * 2.2 + 5, warm, 0.32 * l * fl)
+            }
+            if (o.img === 'hall') for (let j = 0; j < 2; j++) {
+                const l = dnLit(0.28 + j * 0.08), w = DN.hallLamp[j]; if (l <= 0) continue
+                scnGlow(ox + w[0], oy + w[1], 22, 20, '255,196,110', 0.55 * l * (0.92 + Math.sin(st * 8 + j * 3) * 0.06))
+            }
+        }
+        // 樹叢裡的螢火蟲
+        if (n > 0.55) {
+            ctx.fillStyle = '#d8ff8a'
+            for (const o of list) {
+                if (o.k !== 3 || !SCN.sway.has(o.img)) continue
+                const h = o.t.h || o.t.w
+                for (let i = 0, m = lite ? 1 : 3; i < m; i++) {
+                    const s = hash(o.x | 0, o.y | 0, 40 + i), b = Math.sin(st * (1.6 + s) + s * 9); if (b < 0.1) continue
+                    ctx.globalAlpha = b * 0.9 * Math.min(1, (n - 0.55) / 0.3)
+                    ctx.fillRect(Math.round(o.x + Math.sin(st * 0.5 + s * 7) * o.t.w * 0.4), Math.round(o.y - h * 0.25 + Math.cos(st * 0.37 + s * 5) * h * 0.3), 2, 2)
+                }
+            }
+        }
+        ctx.restore()
+    }
+}
+// 測試用的時段切換鈕（只有 Beta 網址帶 ?tod= 時才出現）
+function dnTestUI() {
+    let b = $('#dnTest')
+    if (!b) {
+        b = document.createElement('button'); b.id = 'dnTest'
+        b.style.cssText = 'position:fixed;left:8px;top:64px;z-index:50;padding:6px 10px;border-radius:6px;border:1px solid #d9b45a;background:rgba(20,17,13,.85);color:#ffe2a0;font:bold 13px sans-serif;cursor:pointer'
+        const seq = [['白天', 300, 1], ['黃昏', 590, 1], ['夜晚', 860, 1], ['清晨', 1120, 1], ['快轉×10', null, 10], ['真實時間', null, 1]]
+        b.onclick = () => { DN.ti = ((DN.ti ?? -1) + 1) % seq.length; const s = seq[DN.ti]; DN.fix = s[1]; DN.fast = s[2] }
+        document.body.appendChild(b)
+    }
+    if (state !== 'town') { b.style.display = 'none'; return }
+    b.style.display = ''
+    let p = DN.phase[0][1]; for (const [s, nm] of DN.phase) if (DN.t >= s) p = nm
+    const m = Math.floor(DN.t / 60), s = Math.floor(DN.t % 60), txt = `🕒 ${p} ${m}:${String(s).padStart(2, '0')}${DN.fast > 1 ? ' ×' + DN.fast : DN.fix !== null ? ' 固定' : ''}（點一下切換）`
+    if (b.textContent !== txt) b.textContent = txt
+}
 function renderTown() {
     const p = T.p, z = ZOOM * DPR, vw = W / ZOOM, vh = H / ZOOM
     const camX = vw >= TW ? TW / 2 : clamp(p.x, vw / 2, TW - vw / 2), camY = vh >= TH ? TH / 2 : clamp(p.y - 30, vh / 2, TH - vh / 2), L = camX - vw / 2, Tp = camY - vh / 2
@@ -5193,10 +5409,11 @@ function renderTown() {
     for (const o of drawList) if (o.k !== 3) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
     for (const o of drawList) {
         if (o.k === 3) {
-            const im = IMG[o.img], t = o.t; if (!im) continue
+            const t = o.t, im = IMG[t.src || o.img]; if (!im) continue
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = true
-            if (o.img === 'windmill') scnMill(im, o, SCN.on ? st : 0) // 風車圖本身沒有扇葉（扇葉樣板在圖的左上角），一定要用 scnMill 畫
+            if (t.sx !== undefined) ctx.drawImage(im, t.sx, 0, t.sw, t.sh, o.x - t.ax, o.y - t.ay, t.w, t.h)
+            else if (o.img === 'windmill') scnMill(im, o, SCN.on ? st : 0) // 風車圖本身沒有扇葉（扇葉樣板在圖的左上角），一定要用 scnMill 畫
             else if (!SCN.on) ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w)
             else if (SCN.sway.has(o.img)) scnTree(im, o.x, o.y, t.ax, t.ay, t.w, t.h || t.w, st)
             else ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w)
@@ -5216,7 +5433,10 @@ function renderTown() {
             drawHero(o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin), walk, o.dir, o.at, o.x, o.y, o.k === 0 ? myHat() : o.hat)
         }
     }
-    if (SCN.on) scnFlies(L, Tp, vw, vh, st)
+    if (DN.on) dnUpdate()
+    if (SCN.on && DN.day > 0) scnFlies(L, Tp, vw, vh, st)
+    if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
+    if (DN.test) dnTestUI()
     // 螢幕座標的文字：互動點標籤、名字、對話泡泡
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
@@ -8724,6 +8944,7 @@ function frame(now) {
         else if (state === 'town') updateTown(dt)
         else if (state === 'watch') { try { updateWatch(dt) } catch (e) { console.warn('watch', e); watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
         { const nd = Math.min(1, raw / 1000); netTick(nd); specTick(nd) } // 連線用真實經過時間：手機掉幀（dt 被夾在 0.05）時心跳與快照節奏才不會變慢
+        if (DN.test && state !== 'town') dnTestUI() // 測試鈕：離開村莊就收起來
         if (state === 'town') renderTown()
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
@@ -8761,6 +8982,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

@@ -18,6 +18,7 @@
 | `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
 | `assets/props/oldland-central-windmill-body-274x274.png` | 由上一列的 `oldland-central-windmill-274x274.png` 改作：`tools/windmill_body.py` 拿掉四片扇葉，被扇葉蓋住的屋頂與塔身用 PixelLab `inpaint_image_pro_flash` 補畫（3 次，18 generations），左上角放一片轉正的原圖扇葉當樣板 | 場景生命感（Beta）：城鎮風車改由程式轉動扇葉；條款同 PixelLab |
+| `assets/props/oldland-town-lamps-160x144.png` | PixelLab `create_map_object`（basic，high top-down、high detail、detailed shading）生成的兩款路燈合成一張：左 80×144 鐵製路燈（id 3c2efb7f）、右 80×144 木柱吊燈（id b663e2ca）；同批第三款（已點亮的燈罩，不適合白天）未採用 | 村莊日夜循環（Beta）：廣場 4 盞鐵燈、村道 10 盞木燈，以 0.8 倍繪製；燈火、光暈由程式繪製；條款同 PixelLab |
 | `assets/props/oldland-central-mirror-144x176.png` | `素材包/Map/中央村-物件-千里魔鏡-144x176.png` | v1.4.1 以 PixelLab（create_map_object）生成的「千里魔鏡」（出征情報・觀戰的城鎮地標），勇者榜告示板左邊 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
