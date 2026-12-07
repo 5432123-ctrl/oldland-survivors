@@ -61,6 +61,7 @@ function render(body, tab, X) {
             kv(sum, '金幣', '◉ ' + fmt(a.gold)); kv(sum, '鑽石', fmt(a.dia)); kv(sum, '強化石', fmt(cnt('stone'))); kv(sum, '勇者手記', fmt(cnt('jobbook')))
             kv(sum, 'JOB', Object.keys(a.job || {}).map((k) => `${k} Lv.${a.job[k].lv}（累計 ${fmt(a.job[k].xp)}）`).join('、') || '—')
             kv(sum, '討伐', `×${fmt(a.wins)}　首通 ${a.firsts.length} 關`)
+            kv(sum, '回溯沙漏', `持有 ${fmt(cnt('jobreset'))}` + ((a.resets || []).length ? '　使用紀錄：' + a.resets.map((x) => `${day(x.at)} 累計 ${fmt(x.d.total)} 經驗 → 手記 ×${fmt(x.d.books)}（${Object.keys(x.d.before || {}).map((k) => k + ' Lv.' + x.d.before[k].lv).join('、')}）#${String(x.d.tx).slice(0, 8)}`).join('；') : '　尚未使用'))
             const gears = a.items.filter((x) => x.gear), others = a.items.filter((x) => !x.gear)
             add(box, 'div', 'gml', `裝備（${gears.length} 件）`)
             const list = add(box, 'div', 'gmlog')

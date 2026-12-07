@@ -110,6 +110,8 @@ const GEAR = {
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
     jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' },
+    // v1.4.0 回溯沙漏：全職業 JOB 重置（伺服器 use_jobreset），累積的 JOB 經驗換成勇者手記。只由 GM 信件發放
+    jobreset: { name: '回溯沙漏', li: 95, use: 'jobreset', q: 3, stack: 99, desc: '王國大書庫的時之賢者留下的沙漏。倒轉之後，所有職業的修行都會回到起點，一路累積的歷練化為一本本勇者手記，讓你重新選擇要走的路。只能在城鎮使用。' },
     // 治癒藥水（莉娜的道具商店販售）：帶在背包裡出征，戰鬥中依「設定 → 自動喝水」自動使用。恢復量與價格在 CFG.pot
     pot_r: { name: '紅色治癒藥水', li: 76, use: 'potion', q: 0, stack: 999, desc: '最常見的治癒藥水，一口恢復少量生命。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
     pot_o: { name: '橙色治癒藥水', li: 77, use: 'potion', q: 1, stack: 999, desc: '濃縮過的治癒藥水，恢復量是紅色的兩倍，價格也更高。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
@@ -239,7 +241,7 @@ const CFG = {
     },
     // 存檔檢查（save_put）用的金幣價值：val = 這個道具值多少金幣（使用／購買時等值轉換）
     val: { purse: 200, purse2: 1000, rename: 300, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）
-    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
+    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, jobreset: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
     // ───── 治癒藥水（2026-12 使用者指定的初步數值）：固定恢復量（不看最大生命），三種共用 cd 秒的使用冷卻。
     //   heal 每瓶恢復的生命　buy 商店價格（莉娜；伺服器 shop_buy 批量購買，一次最多 max 瓶）
     //   藥水是「受管制的道具」（不在 val 裡）：只能由 shop_buy 增加，save_put 不能憑空變多。
@@ -288,7 +290,7 @@ const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], leg
 for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
-Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
+Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, jobreset: { q: 3 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
 // 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽
