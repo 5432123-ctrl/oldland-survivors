@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<!-- 觀戰多客戶端測試（v1.4.1）：同一個分頁裡並排兩個遊戲（不同 port = 不同帳號），兩邊同時在跑，才能測真的即時觀戰與互動彈幕。
+     本機：node server.mjs 5273、node server.mjs 5274、node tools/pg-mock.mjs 54331，再開 http://localhost:5273/tools/spec-harness.html -->
+<html><head><meta charset="utf-8"><title>spec harness</title>
+<style>html,body{margin:0;height:100%;background:#111}body{display:flex;gap:4px}iframe{flex:1;border:0;height:100%}</style></head>
+<body><iframe id="a" src="http://localhost:5273/?bridge=1" allow="autoplay"></iframe><iframe id="b" src="http://localhost:5274/?bridge=1" allow="autoplay"></iframe>
+<script>
+// run('a' | 'b', '程式碼') → Promise（在那個遊戲視窗裡執行，回傳結果）
+let seq = 0; const wait = new Map()
+addEventListener('message', (e) => { if (e.data && e.data.br === 2 && wait.has(e.data.id)) { wait.get(e.data.id)(e.data.r); wait.delete(e.data.id) } })
+window.run = (w, code) => new Promise((ok) => { const id = ++seq; wait.set(id, ok); const f = document.getElementById(w); f.contentWindow.postMessage({ br: 1, id, code }, new URL(f.src).origin); setTimeout(() => { if (wait.has(id)) { wait.delete(id); ok('timeout') } }, 15000) })
+</script></body></html>
