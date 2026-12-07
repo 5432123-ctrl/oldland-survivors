@@ -66,6 +66,23 @@ const GEAR = {
     c_body5k: { name: '亡骨君王鎧', li: 50, slot: 'body', cls: 'knight', q: 5, st: { hp: 48, def: 9 }, ex: { dr: 8 }, fx: 'undying', desc: '白骨與黃金鑄成的王鎧，穿著它的人，死神也得多敲一次門。' },
     c_body5m: { name: '亡骨君王袍', li: 51, slot: 'body', cls: 'mage', q: 5, st: { hp: 34, def: 7 }, ex: { cdr: 5, dr: 5 }, fx: 'undying', desc: '黑金王袍，織進了巫妖王一半的不死之力。' },
     c_ring5: { name: '永眠之戒', li: 52, slot: 'ring', q: 5, st: { hp: 20 }, ex: { dr: 4, regen: 0.3 }, fx: 'sshield', desc: '戒面是一隻闔上的眼。它睡著的時候，會有魂魄替你擋刀。' },
+    // ───── v1.1.1 弓手與武士的副本武器（和騎士劍、法師杖同一套品質與攻擊力曲線：弓比照法杖、刀比照騎士劍；附加能力對應自己的技能）
+    g_bow1: { name: '哥布林短弓', li: 79, slot: 'weapon', cls: 'archer', q: 1, st: { atk: 11 }, ex: { crit: 3 }, desc: '哥布林弓手用彎木和獸筋綁成的短弓，拉起來嘎吱作響，倒也射得準。' },
+    g_bow2: { name: '血牙獵弓', li: 80, slot: 'weapon', cls: 'archer', q: 2, st: { atk: 21 }, ex: { crit: 5 }, desc: '弓臂兩端嵌著染血的獠牙，箭還沒離弦，獵物就先怕了。' },
+    g_bow3: { name: '狂嵐獸角弓', li: 81, slot: 'weapon', cls: 'archer', q: 3, st: { atk: 36 }, ex: { boss: 12, sk_snipe: 15 }, desc: '用兩支巨獸彎角接成的反曲弓，專門射穿大傢伙的眼睛。' },
+    g_bow4: { name: '血月長弓', li: 82, slot: 'weapon', cls: 'archer', q: 4, st: { atk: 57 }, ex: { cdr: 6, sk_rain: 20 }, desc: '霸王親衛的長弓，握把裡的血月寶石一亮，天上就下起箭雨。' },
+    g_blade1: { name: '缺口彎刀', li: 83, slot: 'weapon', cls: 'swordsman', q: 1, st: { atk: 12 }, desc: '哥布林搶來又砍缺了的彎刀，刀柄纏著髒皮繩，揮起來倒很順手。' },
+    g_blade2: { name: '血牙彎刀', li: 84, slot: 'weapon', cls: 'swordsman', q: 2, st: { atk: 22 }, ex: { critd: 15 }, desc: '刃口是一排鋸齒獠牙，劃開的傷口特別難癒合。' },
+    g_blade3: { name: '狂嵐太刀', li: 85, slot: 'weapon', cls: 'swordsman', q: 3, st: { atk: 37 }, ex: { boss: 12, sk_iai: 15 }, desc: '刀身刻著旋風紋的長太刀，出鞘的一瞬間連風都會被斬斷。' },
+    g_blade4: { name: '霸王斬月刀', li: 86, slot: 'weapon', cls: 'swordsman', q: 4, st: { atk: 58 }, ex: { area: 10, sk_sever: 20 }, desc: '新月形的巨刃，裂縫裡流著霸王的怒火，一刀能把夜空斬成兩半。' },
+    c_bow1: { name: '朽骨弓', li: 87, slot: 'weapon', cls: 'archer', q: 1, st: { atk: 12 }, ex: { crit: 3 }, desc: '用發黃的腿骨和朽木拼成的弓，射出去的箭帶著墓土的味道。' },
+    c_bow2: { name: '亡靈獵弓', li: 88, slot: 'weapon', cls: 'archer', q: 2, st: { atk: 22 }, ex: { sk_bomb: 15 }, desc: '握把上嵌著一顆小頭骨，弓弦在黑暗中泛著幽綠的光。' },
+    c_bow3: { name: '霜魂弓', li: 89, slot: 'weapon', cls: 'archer', q: 3, st: { atk: 36 }, ex: { sk_frost: 15, chill: 12 }, desc: '千年寒霜凝成的長弓，被它射中的靈魂會先凍住，再碎掉。' },
+    c_bow4: { name: '骨翼王弓', li: 90, slot: 'weapon', cls: 'archer', q: 4, st: { atk: 58 }, ex: { cdr: 8 }, fx: 'bone', desc: '巫妖王以骨翼製成的王弓，冥魂火化成的弓弦會自己射出骨矛。' },
+    c_blade1: { name: '鏽蝕彎刀', li: 91, slot: 'weapon', cls: 'swordsman', q: 1, st: { atk: 13 }, desc: '骨柄配上鏽透的刀身，墓穴裡的骷髏劍客用它守了好幾百年。' },
+    c_blade2: { name: '守墓人之刀', li: 92, slot: 'weapon', cls: 'swordsman', q: 2, st: { atk: 23 }, ex: { boss: 8 }, desc: '黑鐵打成的長刀，刀柄末端是一顆小骷髏，專斬闖進墓穴的強者。' },
+    c_blade3: { name: '冥火太刀', li: 93, slot: 'weapon', cls: 'swordsman', q: 3, st: { atk: 37 }, ex: { sk_wave: 15, sk_thrust: 15 }, desc: '黑色刀身纏著紫色冥火，揮出的劍氣會在空中燒出一道裂痕。' },
+    c_blade4: { name: '亡骨王刀', li: 94, slot: 'weapon', cls: 'swordsman', q: 4, st: { atk: 59 }, ex: { critd: 20 }, fx: 'corpse', desc: '以脊骨與黃金鑄成的王刀，死在它之下的亡骸會再炸開一次。' },
     // ───── 白色基礎裝備（每個副本都會掉）：木製（1 階）→ 皮革（2 階）。只有基礎能力，可以強化。
     // 武器四個職業各一把；防具（頭、衣服、手、褲子、腳、腰帶）全職業通用。掉落時只會掉目前職業穿得上的（見 wearOK）。
     w_sword1: { name: '木劍', li: 56, slot: 'weapon', cls: 'knight', q: 0, st: { atk: 4 }, desc: '新兵訓練場用的橡木劍。打不死人，但能讓哥布林痛得跳腳。' },
@@ -93,6 +110,8 @@ const GEAR = {
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
     jobbook: { name: '勇者手記', li: 54, use: 'jobxp', v: 300, q: 2, stack: 99, desc: '前人留下的討伐筆記。使用後，目前的職業獲得 JOB 經驗。' },
+    // v1.4.0 回溯沙漏：全職業 JOB 重置（伺服器 use_jobreset），累積的 JOB 經驗換成勇者手記。只由 GM 信件發放
+    jobreset: { name: '回溯沙漏', li: 95, use: 'jobreset', q: 3, stack: 99, desc: '王國大書庫的時之賢者留下的沙漏。倒轉之後，所有職業的修行都會回到起點，一路累積的歷練化為一本本勇者手記，讓你重新選擇要走的路。只能在城鎮使用。' },
     // 治癒藥水（莉娜的道具商店販售）：帶在背包裡出征，戰鬥中依「設定 → 自動喝水」自動使用。恢復量與價格在 CFG.pot
     pot_r: { name: '紅色治癒藥水', li: 76, use: 'potion', q: 0, stack: 999, desc: '最常見的治癒藥水，一口恢復少量生命。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
     pot_o: { name: '橙色治癒藥水', li: 77, use: 'potion', q: 1, stack: 999, desc: '濃縮過的治癒藥水，恢復量是紅色的兩倍，價格也更高。放在背包裡出征，戰鬥中會依照「設定」裡的自動喝水條件自動使用。' },
@@ -106,12 +125,12 @@ const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 14,
+    v: 18, // v18（v1.2.0，2026-12-07 公開）：強化石第二次下修（王不再掉強化石，sc／se 降低）。v17（Beta，2026-12-07）：JOB 難度與章節收益（job.kill.mob、job.clear、dg.jm）、強化石產量下修（sc／se／sb）。v16（Beta，副本節奏加速）：終局王 6:00、出怪模型壓縮（dg.kt／lt／es／ee／ef／ew）。v15（v1.1.1，2026-12-07 公開）：弓手與武士的副本武器加進掉落池
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
     // ───── 裝備掉落（v1.0.3，2026-12-06 使用者定案；同日第二版全面調降機率，掉落池與來源不變）：三種來源各有自己的品質範圍與掉落池
-    //   精英：基礎裝備（白、綠）＋少數藍色飾品，和強化石。　王（5:00 的第一隻王；地獄終局時另一隻也算）：較稀有的裝備與王專屬裝備。
+    //   精英：基礎裝備（白、綠）＋少數藍色飾品，和強化石。　王（第一隻王：正式 v15 在 5:00、v16 在 3:00；地獄終局時另一隻也算）：較稀有的裝備與王專屬裝備。
     //   終局王：副本最高價值的裝備＋討伐寶箱（小瑪莉）。
     // 每打倒一隻擲一次，一次最多一件。表[難度] = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的就是沒掉裝備。
     // 抽中品質後只從「這個來源的掉落池」抽同品質的裝備（nofb：池裡沒有這個品質就不掉，不會從整個副本補抽——王專屬裝備不會從精英身上掉出來）。
@@ -119,8 +138,11 @@ const CFG = {
     //   品質範圍　普通：精英 白綠、王 綠藍、終局王 綠藍　困難：精英 白綠藍、王 綠藍紫、終局王 藍紫　地獄：精英 藍、王 藍紫、終局王 藍紫紅
     // 完整通關每場有色裝備期望（小瑪莉轉 1 次）約 普通 0.17、困難 0.20、地獄 0.21 件（每小時約 0.9／1.0／1.1 件）；精英與王的判定次數由伺服器依出怪規則驗證（kmax、ef、ew）。
     pe: [[10, 1, 0, 0, 0, 0], [2, 0.3, 0.05, 0, 0, 0], [0, 0, 0.1, 0, 0, 0]], // 精英
-    pk: [[0, 3, 0.5, 0, 0, 0], [0, 2, 1, 0.2, 0, 0], [0, 0, 2, 0.5, 0, 0]], // 王
-    pl: [[0, 5, 1, 0, 0, 0], [0, 0, 3, 0.5, 0, 0], [0, 0, 5, 1, 0.2, 0]], // 終局王
+    // v16（Beta，副本節奏加速 2026-12-07）：一場變短、每小時場數變多（機器人估計 困難 ×1.6、地獄 ×1.2～1.3，真人預估 ×1.6～1.7），
+    //   紫、紅的「每小時」產量會跟著場數變多。只調王與終局王的紫、紅（v15：王 困難紫 0.2／地獄紫 0.5；終局王 困難紫 0.5／地獄紫 1、紅 0.2），
+    //   每次通關（含小瑪莉 1.16 轉）的紫約 ×0.7、紅約 ×0.68；討伐寶箱（小瑪莉）的機率是使用者指定，不動。白、綠、藍與精英不變（低階資源允許隨場數適度增加）。
+    pk: [[0, 3, 0.5, 0, 0, 0], [0, 2, 1, 0.1, 0, 0], [0, 0, 2, 0.3, 0, 0]], // 王
+    pl: [[0, 5, 1, 0, 0, 0], [0, 0, 3, 0.3, 0, 0], [0, 0, 5, 0.6, 0.1, 0]], // 終局王
     nofb: true,
     // lock：伺服器 run_start 檢查副本與難度的解鎖（要有前一個難度／前一章的通關紀錄 run_firsts；GM 不受限）。用戶端也照伺服器的紀錄判斷能不能出征
     lock: true,
@@ -150,26 +172,31 @@ const CFG = {
             coin: [8, 16, 32], clear: [100, 200, 400], first: [300, 600, 1200],
             spin: [1000, 5000, 10000], // 討伐寶箱第 2 次轉動的金幣價格（各難度；所有副本統一）
             spind: [[5, 25, 50], [10, 50, 100]], // 鑽石轉動價格：[第 2 次, 第 3 次][難度]
-            sc: [2, 3, 5], sf: 3, se: [0.25, 0.35, 0.45], sb: [1, 2, 3], // 強化石：通關、首通加碼、精英掉 1 顆的機率、每隻王幾顆
+            // 強化石：通關、首通加碼、精英掉 1 顆的機率、每隻王幾顆。
+            //   v17 第一次下修（v16：sc [2, 3, 5]、se [0.25, 0.35, 0.45]、sb [1, 2, 3]）；v18 第二次（v17：sc [2, 2, 3]、se [0.2, 0.25, 0.3]、sb [1, 1, 1]）：
+            //   真人 13.6 小時取得 873、用掉 435、同期有色裝備只有 12 件；高階強化受裝備數量限制，強化石不會被大量消耗。
+            //   目標（符合門檻的機體）每小時 普通 20～25、困難 30～40、地獄 50～60：小瑪莉（不動）已佔 12／14／40 顆，所以王不再掉強化石、通關與精英降低。
+            sc: [1, 2, 2], sf: 3, se: [0.2, 0.15, 0.06], sb: [0, 0, 0],
             // 伺服器驗證掉落判定次數（_elite_cap、_run_drop），必須和 src/game.js 的出怪規則一致（tools/test-pools.mjs 會比對）：
             //   kmax：每個難度一般王最多判定幾次（地獄終局多一隻）　ef：固定出現的精英 [秒, 隻數]（EVENTS 的 elite: true）
             //   ew：怪潮生怪速度 [起始秒, 每秒隻數]，最後一段之後每秒再加 ewg（waveAt）　en／ep：各難度的怪物數量倍率與每隻變精英的機率（GOBLIN_DIFFS 的 n／elite，90 秒起）
-            kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.0], [60, 3.0], [120, 3.4], [180, 4.6], [270, 5.4], [360, 6.5], [480, 7.5]], ewg: 1 / 60,
-            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], ee: 600, // ee：隨機精英只在 90～ee 秒出現（終局王戰不再多出精英）。整場約 普通 4／困難 12／地獄 20 隻
+            // v16（2026-12-07 副本節奏加速）：終局王 10:00 → 6:00（lt），一般王 5:00 → 3:00（kt）；舊設定沒有 kt／lt／es 時伺服器照舊用 300／600／90 秒
+            kmax: [1, 1, 2], kt: 180, lt: 360, ef: [[90, 1], [270, 3]], ew: [[0, 2.0], [36, 3.0], [72, 3.4], [108, 4.6], [162, 5.4], [216, 6.5], [288, 7.5], [330, 8.5]], ewg: 0,
+            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], es: 54, ee: 360, // es～ee：隨機精英只在 0:54～6:00 出現（終局王戰不再多出精英）。整場約 普通 4／困難 9／地獄 14 隻
             // 精英：怪物主題的綠裝＋三件藍色飾品（獵手皮褲、狼牙項鍊、幸運兔腳戒）。權重只在同品質之間比較
             mobs: {
                 slime: W({ g_ring1: 100, g_belt1: 40, g_ring2: 30, g_neck2: 10, g_legs2: 10 }),
                 rabbit: W({ g_foot1: 100, g_ring2: 40, g_legs2: 20, g_neck2: 10 }),
-                goblin: W({ g_head1: 100, g_belt1: 80, g_sword1: 50, g_staff1: 50, g_legs2: 30, g_ring2: 10, g_neck2: 10 }),
-                archer: W({ g_hand1: 100, g_staff1: 40, g_neck2: 40, g_legs2: 30, g_ring2: 10 }),
-                warrior: W({ g_sword1: 100, g_head1: 60, g_neck2: 20, g_legs2: 20, g_ring2: 10 })
+                goblin: W({ g_head1: 100, g_belt1: 80, g_sword1: 50, g_staff1: 50, g_bow1: 50, g_blade1: 50, g_legs2: 30, g_ring2: 10, g_neck2: 10 }),
+                archer: W({ g_hand1: 100, g_staff1: 40, g_bow1: 40, g_neck2: 40, g_legs2: 30, g_ring2: 10 }),
+                warrior: W({ g_sword1: 100, g_blade1: 100, g_head1: 60, g_neck2: 20, g_legs2: 20, g_ring2: 10 })
             },
             // 哥布林王：綠裝（共用）＋王專屬的藍色武器與衣服＋王專屬紫裝（指環、戰吼腰帶、疾風綁腿）
-            king: W({ g_sword1: 20, g_staff1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
-                g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_ring3: 30, g_belt3: 25, g_foot3: 25 }),
+            king: W({ g_sword1: 20, g_staff1: 20, g_bow1: 20, g_blade1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
+                g_sword2: 30, g_staff2: 30, g_bow2: 30, g_blade2: 30, g_body2k: 25, g_body2m: 25, g_ring3: 30, g_belt3: 25, g_foot3: 25 }),
             // 終局霸王：綠裝（共用）＋王專屬藍裝＋紫色武器＋紅裝（金裝封鎖中，保留在池裡等重新開放）
-            lord: W({ g_sword1: 20, g_staff1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
-                g_sword2: 30, g_staff2: 30, g_body2k: 25, g_body2m: 25, g_sword3: 50, g_staff3: 50, g_sword4: 35, g_staff4: 35, g_head4: 30,
+            lord: W({ g_sword1: 20, g_staff1: 20, g_bow1: 20, g_blade1: 20, g_head1: 15, g_hand1: 15, g_belt1: 15, g_foot1: 10, g_ring1: 10,
+                g_sword2: 30, g_staff2: 30, g_bow2: 30, g_blade2: 30, g_body2k: 25, g_body2m: 25, g_sword3: 50, g_staff3: 50, g_bow3: 50, g_blade3: 50, g_sword4: 35, g_staff4: 35, g_bow4: 35, g_blade4: 35, g_head4: 30,
                 g_hand5: 1, g_neck5: 1, g_legs5: 1, g_ring5: 1 }),
             board: [
                 { g: [[1, 2, 2, 1.5], [2, 1, 1, 0.5]],
@@ -184,22 +211,23 @@ const CFG = {
             pre: 'c_', all: [], nd: 3, need: 'goblin', // need：要先通關（普通）哪個副本才能出征（伺服器 run_start 檢查）
             coin: [8, 16, 32], clear: [150, 300, 600], first: [450, 900, 1800],
             spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
-            sc: [3, 4, 6], sf: 3, se: [0.3, 0.4, 0.5], sb: [2, 3, 4],
-            kmax: [1, 1, 2], ef: [[150, 1], [450, 3]], ew: [[0, 2.2], [60, 3.0], [120, 3.6], [180, 4.6], [270, 5.4], [360, 6.4], [480, 7.4]], ewg: 1 / 60,
-            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], ee: 600,
+            sc: [1, 3, 3], sf: 3, se: [0.2, 0.15, 0.06], sb: [0, 0, 0], // v18（v17：sc [2, 3, 4]、se [0.2, 0.3, 0.35]、sb [1, 1, 2]；v16：sc [3, 4, 6]、se [0.3, 0.4, 0.5]、sb [2, 3, 4]）：困難、地獄通關比哥布林多 1 顆（章節微幅加成）
+            jm: 1.1, // 章節 JOB 倍率（第二章 1.1；每多一章 +0.1，不複利；沒有設定 = 1）：整場的 JOB（擊殺＋通關）都乘它
+            kmax: [1, 1, 2], kt: 180, lt: 360, ef: [[90, 1], [270, 3]], ew: [[0, 2.2], [36, 3.0], [72, 3.6], [108, 4.6], [162, 5.4], [216, 6.4], [288, 7.4], [330, 8.4]], ewg: 0,
+            en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], es: 54, ee: 360,
             // 精英：怪物主題的綠裝＋三件藍色飾品（冥燈護符、縛魂戒、骷髏兵頭盔）
             mobs: {
-                skel: W({ c_sword1: 100, c_ring1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 }),
+                skel: W({ c_sword1: 100, c_blade1: 100, c_ring1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 }),
                 ghoul: W({ c_hand1: 100, c_belt1: 80, c_neck1: 50, c_neck2: 20, c_ring2: 20, c_head2: 20 }),
-                necro: W({ c_staff1: 100, c_neck1: 60, c_neck2: 40, c_ring2: 40, c_head2: 10 }),
-                cguard: W({ c_sword1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 })
+                necro: W({ c_staff1: 100, c_bow1: 100, c_neck1: 60, c_neck2: 40, c_ring2: 40, c_head2: 10 }),
+                cguard: W({ c_sword1: 80, c_blade1: 80, c_legs1: 60, c_head2: 40, c_ring2: 10, c_neck2: 10 })
             },
             // 墓穴守衛長：綠裝（共用）＋王專屬藍裝＋王專屬紫裝（守衛長塔盔、幽魂步履）
-            king: W({ c_sword1: 20, c_staff1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
-                c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_head3: 35, c_foot3: 30 }),
+            king: W({ c_sword1: 20, c_staff1: 20, c_bow1: 20, c_blade1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
+                c_sword2: 30, c_staff2: 30, c_bow2: 30, c_blade2: 30, c_body2k: 25, c_body2m: 25, c_head3: 35, c_foot3: 30 }),
             // 亡骨巫妖王：綠裝（共用）＋王專屬藍裝＋紫色武器與魂匣碎片＋紅裝（金裝封鎖中）
-            lord: W({ c_sword1: 20, c_staff1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
-                c_sword2: 30, c_staff2: 30, c_body2k: 25, c_body2m: 25, c_sword3: 35, c_staff3: 35, c_neck3: 30, c_sword4: 35, c_staff4: 35, c_belt4: 30,
+            lord: W({ c_sword1: 20, c_staff1: 20, c_bow1: 20, c_blade1: 20, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10,
+                c_sword2: 30, c_staff2: 30, c_bow2: 30, c_blade2: 30, c_body2k: 25, c_body2m: 25, c_sword3: 35, c_staff3: 35, c_bow3: 35, c_blade3: 35, c_neck3: 30, c_sword4: 35, c_staff4: 35, c_bow4: 35, c_blade4: 35, c_belt4: 30,
                 c_head5: 1, c_hand5: 1, c_ring5: 1, c_body5k: 1, c_body5m: 1 }),
             board: [
                 { g: [[1, 2, 2, 1.5], [2, 1, 1, 0.5]],
@@ -213,7 +241,7 @@ const CFG = {
     },
     // 存檔檢查（save_put）用的金幣價值：val = 這個道具值多少金幣（使用／購買時等值轉換）
     val: { purse: 200, purse2: 1000, rename: 300, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）
-    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
+    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, jobreset: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
     // ───── 治癒藥水（2026-12 使用者指定的初步數值）：固定恢復量（不看最大生命），三種共用 cd 秒的使用冷卻。
     //   heal 每瓶恢復的生命　buy 商店價格（莉娜；伺服器 shop_buy 批量購買，一次最多 max 瓶）
     //   藥水是「受管制的道具」（不在 val 裡）：只能由 shop_buy 增加，save_put 不能憑空變多。
@@ -234,11 +262,11 @@ const CFG = {
     // 設計目標：單一職業 JOB 1→50 約 24 小時（JOB 10／20／30／40／50 ≈ 1／4／9／16／24 小時），模擬見 tools/job-sim.mjs。
     job: {
         rate: 1,
-        kill: { mob: 0.13, elite: 3, king: 30, lord: 60 },
+        kill: { mob: 0.08, elite: 3, king: 30, lord: 60 }, // v17：一般怪 0.13 → 0.08（難度差距改由通關獎勵建立，拖王刷怪的收益變少）
         df: [1, 0.85, 0.6],
         cap: [5000, 7000, 10000],
         mps: [9, 13, 18],
-        clear: [400, 600, 800],
+        clear: [300, 600, 850], // v17（v16：400／600／800）：同一套高階裝備 普通：困難：地獄 每小時 ≈ 100：150：200%，JOB 1→50 逐步養成約 23 小時
         book: 300,
         curve: [60, 110, 0.75],
         max: 50,
@@ -262,7 +290,7 @@ const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], leg
 for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
-Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
+Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, jobreset: { q: 3 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
 // 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽
@@ -276,7 +304,8 @@ const nDiff = (id) => (dgCfg(id) ? dgCfg(id).nd : 0) // 這個副本有幾個難
 function pickW(list, wOf, rnd) { let tot = 0; for (const e of list) tot += wOf(e); let r = rnd() * tot; for (const e of list) if ((r -= wOf(e)) < 0) return e; return list[list.length - 1] }
 const qOf = (k) => (CFG.items[k] && CFG.items[k].q) || 0
 // 這個職業穿得上嗎（cls 空白 = 不限）：通用、自己職業的、或借穿的職業（CFG.wear）
-const wearOK = (k, cls) => { const c = CFG.items[k] && CFG.items[k].c; return !cls || !c || c === cls || c === CFG.wear[cls] }
+// v1.1.1：借穿只限武器以外（弓手不能拿法杖、武士不能拿騎士劍）；伺服器 _wear_ok 同一套規則
+const wearOK = (k, cls) => { const I = CFG.items[k], c = I && I.c; return !cls || !c || c === cls || (!I.w && c === CFG.wear[cls]) }
 // 同品質的候選：白裝從整個副本的白裝裡抽（只留這個職業穿得上的，權重 1）；有色裝備只從這個來源的掉落池抽。
 // CFG.nofb（v1.0.3 起）：池裡沒有這個品質就不掉——不再從整個副本補抽，王專屬裝備不會從精英身上掉出來。舊設定（沒有 nofb）維持舊行為
 const candOf = (D, pool, q, cls) => {
