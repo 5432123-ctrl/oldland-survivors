@@ -5239,8 +5239,8 @@ function dnCloudTex() {
 }
 // 雲影（白天）：畫進光照圖（g，1/4 解析度），和天色一起用一次 multiply 蓋上畫面；位置只由共用時間算出，雲往東南慢慢飄，每朵大小也緩慢變化。回傳畫了幾朵
 function dnClouds(g, L, Tp, vw, vh, T) {
-    const a = DN.day * 0.85; if (a <= 0.02) return 0
-    const tex = DN.cloud || (DN.cloud = dnCloudTex()), n = QL.lvl >= 2 ? 4 : 7, span = TW + 1400
+    const a = DN.day * 0.5; if (a <= 0.02) return 0 // 雲影要淡、要稀疏（使用者回饋）：濃度約原本的 6 成、全村同時 4 朵
+    const tex = DN.cloud || (DN.cloud = dnCloudTex()), n = QL.lvl >= 2 ? 3 : 4, span = TW + 1400
     let cnt = 0; g.imageSmoothingEnabled = true
     for (let i = 0; i < n; i++) {
         const s = hash(i, 3, 90), sp = 9 + s * 6, w = (300 + hash(i, 4, 90) * 260) * (1 + Math.sin(T * 0.013 + i * 2.3) * 0.12), h = w * (0.52 + hash(i, 5, 90) * 0.18)
