@@ -17,6 +17,7 @@
 | `assets/fx/{potr,poto,potw}.png` | `素材包/特效/藥水/{閃紅水,閃澄水,閃白水}.zip` 裡的 `whole.png`（未修改，僅改檔名） | 治癒藥水的喝水特效（紅／橙／白），使用者提供（PixelLab VFX Creator 匯出的 Impact burst）：每格 41×42、5 格（每列 3 格）、10 fps 約 0.5 秒，錨點 20,23；遊戲裡以 2 倍整數放大、跟著角色畫在身體中央。2026-12-06 取代先前自製的治癒閃光。 |
 | `assets/props/oldland-central-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊物件（AI 生成後處理） |
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
+| `assets/props/oldland-central-windmill-body-274x274.png` | 由上一列的 `oldland-central-windmill-274x274.png` 改作：`tools/windmill_body.py` 拿掉四片扇葉，被扇葉蓋住的屋頂與塔身用 PixelLab `inpaint_image_pro_flash` 補畫（3 次，18 generations），左上角放一片轉正的原圖扇葉當樣板 | 場景生命感（Beta）：城鎮風車改由程式轉動扇葉；條款同 PixelLab |
 | `assets/props/oldland-central-mirror-144x176.png` | `素材包/Map/中央村-物件-千里魔鏡-144x176.png` | v1.4.1 以 PixelLab（create_map_object）生成的「千里魔鏡」（出征情報・觀戰的城鎮地標），勇者榜告示板左邊 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
