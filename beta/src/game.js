@@ -229,8 +229,9 @@ function drawFx(key, fr, x, y, sx = 1, sy = sx, rot = 0) { ctx.save(); ctx.trans
 
 // Sheet layout (OLDLAND art spec): row = action * 8 + direction, frames left to right.
 const CRYPT_NF = { idle: 8, walk: 8, attack: 8, hurt: 4, death: 8 }
-const HERO_NF = { idle: 8, walk: 8, attack: 8, hurt: 1, death: 8, roll: 8 }
-const HERO2 = { ranger: { cell: 112, ax: 56, ay: 84, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 9, roll: 10 } }, blader: { cell: 126, ax: 63, ay: 103, s: 1, nf: HERO_NF } }
+// 武士（素材包 武士.zip，tools/pixellab_sheet.py 排成 192px 圖格）：沒有受傷動作（空白列）；runatk = 跑步攻擊（移動中出手，和站立攻擊是不同的素材）
+const HERO_NF = { idle: 8, walk: 8, attack: 8, hurt: 1, death: 8, roll: 8, runatk: 9 }
+const HERO2 = { ranger: { cell: 112, ax: 56, ay: 84, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 9, roll: 10 } }, blader: { cell: 192, ax: 96, ay: 136, s: 1, nf: HERO_NF } }
 const ROYAL_SPR = { cell: 96, ax: 48, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 8, death: 8, roll: 8 } }
 const SPR = {
     knight: { cell: 112, ax: 56, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 8, roll: 8 } }, slime: { cell: 96, ax: 48, ay: 84, s: 1 }, rabbit: { cell: 96, ax: 48, ay: 84, s: 1 },
@@ -246,7 +247,7 @@ const SPR = {
     cnecro: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF }, cguard: { cell: 132, ax: 66, ay: 110, s: 0.95, nf: CRYPT_NF },
     lich: { cell: 228, ax: 114, ay: 205, s: 1.05, nf: CRYPT_NF, split: true }
 }
-const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40 }
+const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40, runatk: 48 }
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
 // directions: down, down-left, left, up-left, up, up-right, right, down-right
 const nfOf = (key, act) => (SPR[key].nf || NF)[act]
@@ -7058,7 +7059,7 @@ function drawPlayer(p) {
     else if (p.dashT > 0) { act = 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
     else if (rk && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { act = 'attack'; dir = p.skDir & 7; fr = seq(act, 1 - p.skT / KSK[p.sk].dur) }
     else if (kn && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { ks = KSK[p.sk]; kc = clamp(Math.floor((1 - p.skT / ks.dur) * ks.n), 0, ks.n - 1); kr = p.skDir & 7 }
-    else if (p.atkT > 0) { act = 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) }
+    else if (p.atkT > 0) { act = p.moving && nfOf(spr, 'runatk') ? 'runatk' : 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) } // 有跑步攻擊圖的角色：移動中出手播跑步攻擊（觀戰端也用 p.moving）
     const ivT = Math.max(p.inv, p.god || 0); if (ivT > 0 && !p.dead && !p.shield && Math.floor(ivT * 20) % 2) ctx.globalAlpha = 0.45
     if (G.cls === 'swordsman' && G.ovT > 0 && !p.dead) ctx.globalAlpha = 0.35 + 0.3 * Math.abs(Math.sin(G.t * 40)) // 千刃亂舞：本體化為殘影
     if (ks) { heroCell(ks.img, kr * ATL[ks.img].cols + kc, p.x - ks.ax, p.y - ks.ay, gold); if (G.hat) drawHat(ctx, G.hat, ks.img, kr, kc, p.x - ks.ax, p.y - ks.ay, dir, gold) }
