@@ -157,7 +157,7 @@ function ldItems(name) {
     const pg = (g) => {
         if (PG[g] || !PAGES[g]) return
         const list = PAGES[g], got = new Array(list.length)
-        list.forEach((p, i) => out.push({ url: 'assets/v2/' + (WEBP ? p[0] : p[1]), put: (im) => { got[i] = im; if (got.filter(Boolean).length === list.length) { PG[g] = got; ldGot(g) } } }))
+        list.forEach((p, i) => out.push({ url: 'assets/v2/' + (WEBP ? p[0] : p[1]), put: (im) => { got[i] = im; if (got.filter(Boolean).length === list.length) PG[g] = got } }))
     }
     if (name === 'core') { for (const k in IMAGES) if (k !== 'demoGround' && !CRYPT_IMG.includes(k)) img(k) }
     else if (name.startsWith('img:')) img(name.slice(4))
@@ -183,7 +183,6 @@ const ldText = (t) => t + (LD.total ? `（${Math.min(LD.done, LD.total)} / ${LD.
 const wanted = new Set()
 function want(g) { if (wanted.has(g) || PG[g]) return; wanted.add(g); need([g], true).then((ok) => { wanted.delete(g); if (!ok) setTimeout(() => wanted.delete(g), 10000) }) }
 const atlOk = (k) => { const a = ATL[k]; return !!(a && PG[a.g]) }
-function ldGot(g) { if (THEME && (g.startsWith('goblin') || g === 'crypt')) themeKey = '' } // 換色主題算的時候怪物圖還沒到：下次重算
 // 釋放素材組（換副本、出征時用不到的其他職業）：拿掉參照，瀏覽器就能回收解碼後的記憶體
 function drop(names) {
     for (const name of names) {
@@ -199,11 +198,11 @@ function loadSet(id) {
     if (setDone[id]) return Promise.resolve(true)
     return setLoad[id] || (setLoad[id] = need(['set:' + id]).then((ok) => { delete setLoad[id]; if (ok) setDone[id] = true; return ok }))
 }
-// 從圖集畫一格到 c：idx = 原圖的第幾格（列 × 每列格數 + 欄），(dx, dy) = 原本圖格左上角的位置，s = 縮放。raw = 不套難度換色
-function blit(c, k, idx, dx, dy, s = 1, raw) {
+// 從圖集畫一格到 c：idx = 原圖的第幾格（列 × 每列格數 + 欄），(dx, dy) = 原本圖格左上角的位置，s = 縮放（所有難度共用原始怪物圖）
+function blit(c, k, idx, dx, dy, s = 1) {
     const a = ATL[k]; if (!a) return false
-    const T = !raw && THEME && THEME[k], part = T && T.f, f = part && T.ok ? T.f : a.f, j = idx * 7, p = f[j]; if (p === undefined || p < 0) return true
-    const pages = part ? (T.ok ? T.pg : PG[a.g]) : T || PG[a.g], im = pages && pages[p]
+    const f = a.f, j = idx * 7, p = f[j]; if (p === undefined || p < 0) return true
+    const pages = PG[a.g], im = pages && pages[p]
     if (!im) { want(a.g); return false }
     const w = f[j + 3], h = f[j + 4]
     c.drawImage(im, f[j + 1], f[j + 2], w, h, dx + f[j + 5] * s, dy + f[j + 6] * s, w * s, h * s)
@@ -217,7 +216,7 @@ function cellCanvas(k, idx) {
 // 介面上的小角色圖：圖集還沒下載就等下載完再畫
 function picDraw(cv, k, idx, dx, dy) {
     const a = ATL[k]; if (!a) return
-    const go = () => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); blit(c, k, idx, dx, dy, 1, true) }
+    const go = () => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); blit(c, k, idx, dx, dy, 1) }
     if (atlOk(k)) go(); else need([a.g], true).then((ok) => { if (ok && cv.isConnected) go() })
 }
 const heroG = (spr) => (ATL[spr] ? ATL[spr].g : null)
@@ -627,7 +626,7 @@ function waveAt(t) {
 //   基準：hp／dmg 以同副本普通為 1 倍的最終倍率（困難 2／1.6、地獄 4／2.5），不是在別的倍率上再乘
 //   elite 一般怪變成精英的機率　rain / rainN 每幾秒落下幾顆隕火　boss 王的重擊冷卻倍率　after 重擊後的餘震數　twin 終局雙王
 //   clear / first 通關獎勵／首次通關獎勵（金幣）
-//   tint.skin：怪物膚色（見 skinCanvas）　tint.ground / prop：[合成模式, 顏色, 透明度] 依序疊在原圖上（見 useTheme）　bg 地面底色　sky 夜色 rgb　sky0 起始夜色濃度　amb 飄散粒子　decal 地面裝飾
+//   tint.ground / prop：[合成模式, 顏色, 透明度] 依序疊在原圖上（見 useTheme）　bg 地面底色　sky 夜色 rgb　sky0 起始夜色濃度　amb 飄散粒子　decal 地面裝飾
 const MOBK = ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king']
 const GOBLIN_DIFFS = [
     { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 100, first: 300,
@@ -640,14 +639,14 @@ const GOBLIN_DIFFS = [
         feats: ['精英怪會混在怪群中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'],
         names: { slime: '血沼史萊姆', rabbit: '狂牙疤兔', goblin: '血月哥布林', archer: '血月獵手', warrior: '血月狂戰士', king: '血月哥布林王', lord: '終焉・血月霸王' },
         bg: '#3a1410', sky: '90,6,14', sky0: 0.16, amb: { c: '255,90,50', n: 30 }, decal: 'blood',
-        tint: { skin: { h: 356, s: 1.25, l: 0.92, gs: 0.42 }, ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
+        tint: { ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
     { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 400, first: 1200,
         old: { n: 1.5, hp: 2.2, dmg: 1.8, elite: 0.007, sup: 1, feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'] },
         intro: '墜入煉獄', lore: '大地裂開，冥炎自深淵湧出，邊境化為焦土。被冥炎吞噬的哥布林早已不是活物——這是只留給最強勇者的委託。',
         feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'],
         names: { slime: '冥炎史萊姆', rabbit: '燼焰魔兔', goblin: '深淵哥布林', archer: '深淵咒弓手', warrior: '深淵劊子手', king: '深淵魔王', lord: '終焉・深淵霸王' },
         bg: '#120a1c', sky: '34,0,60', sky0: 0.22, amb: { c: '200,110,255', n: 46 }, decal: 'rift',
-        tint: { skin: { h: 272, s: 1.1, l: 0.95, gs: 0.36 }, ground: [['color', '#3a2458', 0.92], ['multiply', '#6a6080', 1]], prop: [['color', '#2a1840', 0.9], ['multiply', '#7a7090', 1]] } }
+        tint: { ground: [['color', '#3a2458', 0.92], ['multiply', '#6a6080', 1]], prop: [['color', '#2a1840', 0.9], ['multiply', '#7a7090', 1]] } }
 ]
 const nm = (k) => G.df.names[k]
 const N = (n) => Math.round(n * G.df.n)
@@ -690,21 +689,19 @@ const CRYPT_DIFFS = [
             '魂匣儀式：巫妖王無敵時，擊碎周圍三座魂匣就能打斷儀式，牠會虛弱 5 秒、受到的傷害提高', '死亡漩渦：盡快走出紫色漩渦；被吸住時用翻滾／閃現脫離，別留在中心'],
         names: { skel: '骷髏兵', ghoul: '食屍鬼', necro: '亡靈術士', cguard: '墓穴守衛', warden: '墓穴守衛長', lich: '亡骨巫妖王', phyl: '魂匣', king: '墓穴守衛長', lord: '亡骨巫妖王' },
         bg: '#17161c', sky: '6,26,24', sky0: 0.16, amb: { c: '120,255,190', n: 24 }, tint: null },
-    // 困難／地獄：怪物只換「靈魂火・眼睛」「骨頭」「腐肉」（tint.parts，見 CSKIN／partsJob），地面與地圖物件疊色；環境威脅是亡魂爆發（CRYPT_ENV）
+    // 困難／地獄：地面與地圖物件疊色、夜色與地面裝飾不同（怪物所有難度共用原始圖）；環境威脅是亡魂爆發（CRYPT_ENV）
     { id: 'crypt_hard', name: '困難', theme: '冥火之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 300, first: 900,
         intro: '冥火燃起', lore: '墓穴深處燃起幽冷的冥火，死靈的詛咒爬滿石地，亡者在火光中變得更加兇暴——數量更多、更耐打，下手也更重。',
         feats: ['精英怪會混在亡者中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '亡魂爆發：地上浮現亡靈法陣，紅色填滿時亡魂從地底衝出，看到就走開或翻滾', '守衛長的重擊冷卻更短'],
         names: { skel: '冥火骷髏兵', ghoul: '嗜血食屍鬼', necro: '冥火術士', cguard: '冥火守衛', warden: '冥火守衛長', lich: '冥火巫妖王', phyl: '魂匣', king: '冥火守衛長', lord: '冥火巫妖王' },
         bg: '#16141f', sky: '24,16,70', sky0: 0.2, amb: { c: '160,170,255', n: 30 }, decal: 'vrune',
-        tint: { parts: { soul: { h: 205, s: 1.05, l: 1.04 }, bone: { h: 250, sa: 0.15, l: 0.9 }, flesh: { h: 232, sa: 0.2, l: 0.88 } },
-            ground: [['color', '#2c2a58', 0.4], ['multiply', '#a2a0bc', 1]], prop: [['color', '#2a2852', 0.28], ['multiply', '#b0aec8', 1]] } },
+        tint: { ground: [['color', '#2c2a58', 0.4], ['multiply', '#a2a0bc', 1]], prop: [['color', '#2a2852', 0.28], ['multiply', '#b0aec8', 1]] } },
     { id: 'crypt_hell', name: '地獄', theme: '永夜冥府', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 600, first: 1800,
         intro: '墜入冥府', lore: '巫妖王的儀式撕開了冥府的大門，墓穴沉入永夜。從門後爬出的亡者不知疲倦——這是只留給最強勇者的委託。',
         feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '血咒法陣：亡魂爆發一次出現四座，會包圍你，從縫隙走出去或翻滾', '守衛長的重擊會引發四道餘震', '終局：守衛長與巫妖王同時降臨'],
         names: { skel: '永夜骷髏兵', ghoul: '永夜食屍鬼', necro: '永夜死靈師', cguard: '永夜守衛', warden: '永夜守衛長', lich: '永夜巫妖王', phyl: '魂匣', king: '永夜守衛長', lord: '永夜巫妖王' },
         bg: '#1a0c12', sky: '60,0,18', sky0: 0.24, amb: { c: '255,70,80', n: 46 }, decal: 'brune',
-        tint: { parts: { soul: { h: 357, s: 1.15, l: 0.95 }, bone: { h: 26, sa: 0.3, l: 0.76, bl: 0.66, bh: 356 }, flesh: { h: 350, sa: 0.42, l: 0.74, dl: 0.5, dh: 290 } },
-            ground: [['color', '#3a0c1e', 0.42], ['multiply', '#8a7078', 1]], prop: [['color', '#360a18', 0.3], ['multiply', '#a08890', 1]] } }
+        tint: { ground: [['color', '#3a0c1e', 0.42], ['multiply', '#8a7078', 1]], prop: [['color', '#360a18', 0.3], ['multiply', '#a08890', 1]] } }
 ]
 // 亡骨墓穴的環境威脅「亡魂爆發」：地上浮現亡靈法陣（預警），填滿時亡魂從地底衝出（地圖環境傷害 'env'，不吃一般受擊保護）。
 // 頻率與數量沿用第一章隕火的 rain／rainN（困難 24 秒 2 座、地獄 13 秒 4 座），傷害公式也一樣；差別在形狀：
@@ -737,7 +734,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.2.1'
+const BUILD = '1.3.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -958,8 +955,8 @@ const J = (id) => (G && G.jn && G.jn[id]) || 0
 const jm = (k) => (1 + 0.06 * J(k + '_m')) * (1 + ((G.gear && G.gear['sk_' + k]) || 0) / 100) // 技能精通 × 裝備的指定技能加成（sk_<技能>）
 
 // ───────────────────────── difficulty theme（難度主題：重新上色） ─────────────────────────
-// 怪物只換膚色（skinCanvas，逐像素）；地面／樹石不另外準備圖，直接用 canvas 合成運算把原圖疊色（color / multiply / screen 在手機瀏覽器也都支援、由 GPU 處理），
-// 最後用原圖的透明度裁回來。出征時算一次，之後畫圖成本和原本一樣；一次只留一個主題在記憶體。
+// 難度的視覺差異只靠場地：地面／地圖物件不另外準備圖，直接用 canvas 合成運算把原圖疊色（color / multiply / screen 在手機瀏覽器也都支援、由 GPU 處理），
+// 最後用原圖的透明度裁回來。出征時算一次，一次只留一個主題在記憶體。怪物所有難度共用原始圖（v1.3.0 起不再依難度換色：記憶體成本高、價值低）。
 let THEME = null, themeKey = '', atmosKey = ''
 function tintCanvas(src, sx, sy, w, h, ops, dw = w, dh = h) {
     const c = document.createElement('canvas'); c.width = dw; c.height = dh
@@ -968,63 +965,10 @@ function tintCanvas(src, sx, sy, w, h, ops, dw = w, dh = h) {
     x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(src, sx, sy, w, h, 0, 0, dw, dh)
     return c
 }
-// 怪物只換「皮膚／生物本體」的顏色：逐像素判斷色相，落在該怪物膚色範圍內的才轉成難度的變異色，
-// 武器、盔甲、衣服、披風、胡蘿蔔等其他顏色原封不動。明暗保留原圖，所以陰影與細節都還在。
-//   hue：膚色色相範圍 [lo, hi]（度），邊緣 6 度漸變　gray：灰色毛皮也算皮膚（疤兔）　minS：飽和度低於這個就不算（避免吃到灰色金屬）
-const SKIN = {
-    slime: { lo: 72, hi: 195, minS: 0.1 },
-    rabbit: { lo: 28, hi: 52, minS: 0, gray: true },
-    goblin: { lo: 42, hi: 105, minS: 0.16 }, archer: { lo: 42, hi: 105, minS: 0.16 },
-    warrior: { lo: 42, hi: 105, minS: 0.16 }, king: { lo: 42, hi: 105, minS: 0.16 }
-}
-function rgb2hsl(r, g, b) {
-    r /= 255; g /= 255; b /= 255
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn
-    if (!d) return [0, 0, l]
-    const s = d / (1 - Math.abs(2 * l - 1))
-    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
-    h *= 60; if (h < 0) h += 360
-    return [h, s, l]
-}
-function hsl2rgb(h, s, l) {
-    const c = (1 - Math.abs(2 * l - 1)) * s, hp = ((h % 360) + 360) % 360 / 60, x = c * (1 - Math.abs(hp % 2 - 1)), m = l - c / 2
-    const [r, g, b] = hp < 1 ? [c, x, 0] : hp < 2 ? [x, c, 0] : hp < 3 ? [0, c, x] : hp < 4 ? [0, x, c] : hp < 5 ? [x, 0, c] : [c, 0, x]
-    return [(r + m) * 255, (g + m) * 255, (b + m) * 255]
-}
-// sk：難度的膚色設定 { h 目標色相, s 飽和度倍率, l 明度倍率, gs 灰毛上色的飽和度 }
-function skinCanvas(src, sx, sy, w, h, rule, sk, dw = w, dh = h) {
-    const c = document.createElement('canvas'); c.width = dw; c.height = dh
-    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, sx, sy, w, h, 0, 0, dw, dh)
-    const id = x.getImageData(0, 0, dw, dh), px = new Uint32Array(id.data.buffer), memo = new Map()
-    const mid = (rule.lo + rule.hi) / 2
-    for (let i = 0; i < px.length; i++) {
-        const v = px[i]
-        if ((v >>> 24) < 8) continue
-        let o = memo.get(v)
-        if (o === undefined) {
-            const r = v & 255, g = (v >>> 8) & 255, b = (v >>> 16) & 255
-            const [hu, s, l] = rgb2hsl(r, g, b)
-            const inH = Math.min(1, Math.max(0, Math.min(hu - rule.lo, rule.hi - hu) / 6 + 0.5))
-            let wgt = inH * Math.min(1, Math.max(0, (s - rule.minS) / 0.08))
-            let nh = sk.h + (hu - mid) * 0.35, ns = Math.min(1, s * sk.s)
-            if (rule.gray && s < 0.22) { wgt = 1; nh = sk.h; ns = sk.gs * (1 - Math.abs(2 * l - 1) * 0.6) }
-            if (wgt <= 0) o = v
-            else {
-                const [nr, ng, nb] = hsl2rgb(nh, ns, Math.min(1, l * sk.l))
-                const mix = (a, bb) => Math.round(a + (bb - a) * wgt)
-                o = ((v >>> 24) << 24 | mix(b, nb) << 16 | mix(g, ng) << 8 | mix(r, nr)) >>> 0
-            }
-            memo.set(v, o)
-        }
-        px[i] = o
-    }
-    x.putImageData(id, 0, 0)
-    return c
-}
-// 釋放換色後的畫布（iOS Safari 的畫布記憶體有總量上限，寬高設成 0 才會馬上還回去）
+// 釋放疊色後的畫布（iOS Safari 的畫布記憶體有總量上限，寬高設成 0 才會馬上還回去）
 function themeFree() {
-    if (THEME) for (const k in THEME) for (const c of [].concat(THEME[k] && THEME[k].pg ? THEME[k].pg : THEME[k])) if (c && c.getContext) { c.width = c.height = 0 }
-    THEME = null; themeKey = ''; THEME_JOBS.length = 0
+    if (THEME) for (const k in THEME) { const c = THEME[k]; if (c && c.getContext) c.width = c.height = 0 }
+    THEME = null; themeKey = ''
 }
 function useTheme(F, D = G && G.dg) {
     const key = F && F.tint ? F.id : ''
@@ -1033,87 +977,10 @@ function useTheme(F, D = G && G.dg) {
     if (!key) return
     const t = {}, all = (im, ops) => tintCanvas(im, 0, 0, im.width, im.height, ops), gk = (D && D.ground) || 'grass'
     try {
-        if (F.tint.skin) for (const k of MOBK) if (atlOk(k)) t[k] = PG[ATL[k].g].map((pg) => skinCanvas(pg, 0, 0, pg.width, pg.height, SKIN[k], F.tint.skin)) // 只換這隻怪自己的圖頁
-        if (F.tint.parts) for (const k in ATL) { const rk = k.startsWith('lich_') ? 'lich' : k; if (CSKIN[rk] && atlOk(k)) t[k] = partsJob(k, CSKIN[rk], F.tint.parts) } // 墓穴：局部換色，分批做（見 partsJob）
         if (IMG[gk]) t[gk] = all(IMG[gk], F.tint.ground)
         for (const p of (D && D.props) || PROP_TYPES) if (IMG[p.img] && !t[p.img]) t[p.img] = all(IMG[p.img], F.tint.prop)
     } catch (e) { console.warn('theme', e) }
     THEME = t
-}
-// ── 墓穴怪物的局部換色 ──
-// 墓穴的怪物全部擠在同一組大圖頁（4 張 2048²），不能像哥布林一樣整頁複製（記憶體會多 60MB 以上）。
-// 改成每隻怪只把自己用到的格子重新排進較小的畫布，逐像素只換「靈魂火・眼睛」「骨頭」「腐肉」這些部位，
-// 武器、盔甲、法袍、披風原封不動、明暗保留原圖。分批做：每幀最多 3ms（開場幾秒內完成，還沒完成的怪先畫原色），
-// 做完之後畫圖成本和原本一樣，一次只留一個主題在記憶體。
-//   部位：lo～hi 色相（度，邊緣 6 度漸變）、s0～s1 飽和度、l0～l1 明度
-const CSKIN = {
-    cskel: [['soul', 90, 205, 0.33, 1, 0.33, 1], ['bone', 20, 70, 0.02, 0.42, 0.45, 1]],
-    cghoul: [['flesh', 48, 122, 0.07, 0.55, 0.18, 0.93]],
-    cnecro: [['soul', 88, 172, 0.3, 1, 0.3, 1], ['bone', 20, 70, 0.02, 0.4, 0.5, 1]],
-    cguard: [['soul', 88, 168, 0.3, 1, 0.28, 1]],
-    lich: [['soul', 85, 178, 0.3, 1, 0.3, 1], ['bone', 20, 70, 0.02, 0.4, 0.45, 1]]
-}
-const THEME_JOBS = []
-function partsJob(k, rule, sk) {
-    const a = ATL[k], f = a.f, n = f.length / 7, f2 = f.slice(), pg = [], W = 2048, pad = 1
-    let x = 0, y = 0, rowH = 0, cur = null
-    const page = () => { cur = { w: W, h: 0, list: [] }; pg.push(cur); x = 0; y = 0; rowH = 0 }
-    page()
-    const order = []; for (let i = 0; i < n; i++) if (f[i * 7] >= 0) order.push(i * 7)
-    order.sort((u, v) => f[v + 4] - f[u + 4]) // 由高到矮排成一列一列：同一列的格子高度接近，幾乎不浪費
-    for (const j of order) {
-        const w = f[j + 3], h = f[j + 4]
-        if (x + w > W) { x = 0; y += rowH + pad; rowH = 0 }
-        if (y + h > W) page()
-        f2[j] = pg.length - 1; f2[j + 1] = x; f2[j + 2] = y; cur.list.push(j); cur.h = Math.max(cur.h, y + h)
-        x += w + pad; rowH = Math.max(rowH, h)
-    }
-    const T = { pg: [], f: f2, ok: false }
-    THEME_JOBS.push({ T, k, a, rule, sk, plan: pg, pi: 0, row: -1, memo: new Map() })
-    return T
-}
-function themeWork(ms) {
-    const t0 = performance.now()
-    while (THEME_JOBS.length && performance.now() - t0 < ms) {
-        const J = THEME_JOBS[0], P = J.plan[J.pi], src = PG[J.a.g]
-        if (!src) { THEME_JOBS.shift(); continue }
-        if (J.row < 0) { // 先把格子搬進新的畫布
-            const c = document.createElement('canvas'); c.width = P.w; c.height = Math.max(1, P.h); const x = c.getContext('2d', { willReadFrequently: true })
-            for (const j of P.list) x.drawImage(src[J.a.f[j]], J.a.f[j + 1], J.a.f[j + 2], J.a.f[j + 3], J.a.f[j + 4], J.T.f[j + 1], J.T.f[j + 2], J.a.f[j + 3], J.a.f[j + 4])
-            J.T.pg[J.pi] = c; J.cx = x; J.row = 0; continue
-        }
-        const band = Math.min(24, P.h - J.row), id = J.cx.getImageData(0, J.row, P.w, band), px = new Uint32Array(id.data.buffer)
-        for (let i = 0; i < px.length; i++) { const v = px[i]; if ((v >>> 24) < 8) continue; let o = J.memo.get(v); if (o === undefined) { o = partsPx(v, J.rule, J.sk); J.memo.set(v, o) } px[i] = o }
-        J.cx.putImageData(id, 0, J.row); J.row += band
-        if (J.row >= P.h) { J.pi++; J.row = -1; if (J.pi >= J.plan.length) { J.T.ok = true; THEME_JOBS.shift() } }
-    }
-}
-// 單張小圖（委託單頭像、BOSS 橫幅）一次換完
-function partsCanvas(src, sx, sy, w, h, rule, sk) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h
-    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, sx, sy, w, h, 0, 0, w, h)
-    const id = x.getImageData(0, 0, w, h), px = new Uint32Array(id.data.buffer), memo = new Map()
-    for (let i = 0; i < px.length; i++) { const v = px[i]; if ((v >>> 24) < 8) continue; let o = memo.get(v); if (o === undefined) { o = partsPx(v, rule, sk); memo.set(v, o) } px[i] = o }
-    x.putImageData(id, 0, 0); return c
-}
-const soft = (v, lo, hi, e) => Math.min(1, Math.max(0, Math.min(v - lo, hi - v) / e + 0.5))
-// sk：難度的部位設定 { soul: { h, s, l }, bone: { h, sa, l, bl 血漬門檻, bh 血漬色相 }, flesh: { h, sa, l, dl 暗部門檻, dh 暗部色相 } }
-function partsPx(v, rule, sk) {
-    const r = v & 255, g = (v >>> 8) & 255, b = (v >>> 16) & 255, [hu, s, l] = rgb2hsl(r, g, b)
-    for (const [part, lo, hi, s0, s1, l0, l1] of rule) {
-        const T = sk[part]; if (!T) continue
-        const w = soft(hu, lo, hi, 6) * soft(s, s0, s1, 0.05) * soft(l, l0, l1, 0.06); if (w <= 0) continue
-        let nh, ns, nl = Math.min(1, l * T.l)
-        if (part === 'soul') { nh = T.h + (hu - (lo + hi) / 2) * 0.25; ns = Math.min(1, s * T.s) }
-        else { // 骨頭、腐肉：原本幾乎沒有彩度，直接給目標色相與彩度（越亮越淡），明暗照舊
-            nh = T.h; ns = Math.min(1, T.sa * (0.55 + s * 1.2))
-            const dk = part === 'bone' ? T.bl : T.dl
-            if (dk) { const m = Math.min(1, Math.max(0, (dk - l) / 0.12)); nh = nh + ((part === 'bone' ? T.bh : T.dh) - nh) * m; ns = ns + (0.5 - ns) * m * 0.8 } // 地獄：骨頭的暗部染成血漬、腐肉的暗部轉成紫黑
-        }
-        const [nr, ng, nb] = hsl2rgb(((nh % 360) + 360) % 360, ns, nl), mix = (x, y) => Math.round(x + (y - x) * w)
-        return ((v >>> 24) << 24 | mix(b, nb) << 16 | mix(g, ng) << 8 | mix(r, nr)) >>> 0
-    }
-    return v
 }
 const img = (k) => (THEME && THEME[k]) || IMG[k]
 // 畫面四周的暈影顏色（CSS），只在戰鬥／觀戰時套用
@@ -3839,14 +3706,13 @@ function openBoard() {
     })
     $('#info .box').scrollTop = sc
 }
-// 怪物頭像：從圖集切出正面站姿，套上該難度的上色
+// 怪物頭像：從圖集切出正面站姿（所有難度共用原始圖）
 function mobThumb(k, F) {
     const sk = (ET[k] && ET[k].spr) || k, d = SPR[sk], im = d && cellCanvas(d.split ? sk + '_idle' : sk, 0); if (!im) return document.createElement('canvas')
-    // 先在原尺寸換膚色（和戰鬥中同一套運算），再縮成 64×64。u：角色在圖格裡的大小（以 96px 圖格、s = 1 為準）
+    // 縮成 64×64。u：角色在圖格裡的大小（以 96px 圖格、s = 1 為準）
     const u = (d.cell / 96) * (d.split || d.s < 1 ? 0.8 : 1), sx = d.ax - 32 * u, sy = d.ay - 54 * u, w = 64 * u
-    const src = F.tint && F.tint.skin && SKIN[k] ? skinCanvas(im, sx, sy, w, w, SKIN[k], F.tint.skin) : F.tint && F.tint.parts && CSKIN[sk] ? partsCanvas(im, sx, sy, w, w, CSKIN[sk], F.tint.parts) : im
     const c = document.createElement('canvas'); c.width = c.height = 64
-    c.getContext('2d').drawImage(src, src !== im ? 0 : sx, src !== im ? 0 : sy, w, w, 0, 0, 64, 64)
+    c.getContext('2d').drawImage(im, sx, sy, w, w, 0, 0, 64, 64)
     return c
 }
 const xf = (v) => '×' + (+v.toFixed(2))
@@ -3960,9 +3826,9 @@ function submitClear(D, dfi, secs) {
 const bossArtCache = new Map()
 function bossArt(k, F) {
     const sk = (ET[k] && ET[k].spr) || k, d = SPR[sk], ak = d && (d.split ? sk + '_idle' : sk); if (!ak || !atlOk(ak)) return null
-    const key = k + '|' + (F.tint ? F.id : ''); if (bossArtCache.has(key)) return bossArtCache.get(key)
+    const key = k; if (bossArtCache.has(key)) return bossArtCache.get(key)
     const im = cellCanvas(ak, 0)
-    const c = F.tint && F.tint.skin && SKIN[k] ? skinCanvas(im, 0, 0, d.cell, d.cell, SKIN[k], F.tint.skin) : F.tint && F.tint.parts && CSKIN[sk] ? partsCanvas(im, 0, 0, d.cell, d.cell, CSKIN[sk], F.tint.parts) : (() => { const c = document.createElement('canvas'); c.width = c.height = d.cell; c.getContext('2d').drawImage(im, 0, 0, d.cell, d.cell, 0, 0, d.cell, d.cell); return c })()
+    const c = (() => { const c = document.createElement('canvas'); c.width = c.height = d.cell; c.getContext('2d').drawImage(im, 0, 0, d.cell, d.cell, 0, 0, d.cell, d.cell); return c })()
     // 實際有畫到的範圍（圖格四周是透明的）：橫幅依這個範圍縮放、腳底對齊
     const px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data
     let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0
@@ -6342,6 +6208,8 @@ function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     const night = Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0))
     if (night > 0.01) { ctx.fillStyle = `rgba(${F.sky},${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
+    // 預警的輪廓與「填滿進度」疊在怪物與夜色上面：怪群再密、夜色再深都看得到危險範圍、方向與爆發時機
+    if (G.telegraphs.length) { ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z)); drawTgEdges(); ctx.setTransform(1, 0, 0, 1, 0, 0) }
     if (F.amb) drawAmbient(F.amb, G.t, p.x)
     if (state === 'play') drawJoy()
 }
@@ -6423,6 +6291,38 @@ function drawSoulBurst(f, k) {
         ctx.fillStyle = `rgba(${c1},${0.75 * a})`; ctx.beginPath(); ctx.ellipse(ox, oy - up, w * (1 - k * 0.5), w * 2.2, 0, 0, TAU); ctx.fill()
         ctx.fillStyle = `rgba(${c2},${0.85 * a})`; ctx.beginPath(); ctx.ellipse(ox, oy - up - w * 0.4, w * 0.4, w * 1.1, 0, 0, TAU); ctx.fill()
         if (i < 3) { ctx.fillStyle = `rgba(0,0,0,${0.5 * a})`; ctx.fillRect(ox - w * 0.35, oy - up - w * 0.6, w * 0.25, w * 0.3); ctx.fillRect(ox + w * 0.1, oy - up - w * 0.6, w * 0.25, w * 0.3) } // 三個亡魂的眼窩
+    }
+    ctx.restore()
+}
+// 繪製層級：地圖 → 預警填色（drawTgShape／預警圈，畫在怪物底下）→ 玩家與怪物 → 預警輪廓（這裡）→ 介面。
+// 只畫線不畫填色（不蓋住怪物）：外緣一道暗邊＋亮邊、目前填滿到哪裡的進度線，爆發前 0.22 秒整圈閃白。每個預警幾筆線，成本很低。
+function drawTgEdges() {
+    if (!G.telegraphs.length) return
+    ctx.save(); ctx.lineJoin = 'round'
+    for (const t of G.telegraphs) {
+        const k = clamp(t.t / t.life, 0, 1), c = TG_COL[t.c | 0], end = t.life - t.t < 0.22, al = end ? 1 : 0.85
+        const edge = (path, w) => { path(); ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = w + 3; ctx.stroke(); ctx.strokeStyle = end ? 'rgba(255,245,240,1)' : `rgba(${c},${al})`; ctx.lineWidth = w; ctx.stroke() }
+        const prog = (path) => { path(); ctx.strokeStyle = `rgba(255,236,220,${0.45 + 0.4 * k})`; ctx.lineWidth = 2.5; ctx.stroke() }
+        ctx.save(); ctx.translate(t.x, t.y)
+        if (t.k === 2) { // 直線衝鋒：外框＋往前推進的線
+            ctx.rotate(t.a); const L = Math.min(1, k * 1.35) * t.len
+            edge(() => { ctx.beginPath(); ctx.rect(0, -t.w, t.len, t.w * 2) }, 3.5)
+            if (L > 4) prog(() => { ctx.beginPath(); ctx.moveTo(L, -t.w); ctx.lineTo(L, t.w) })
+        } else {
+            ctx.scale(1, 0.7)
+            if (t.k === 1) { // 扇形橫掃
+                const wedge = (r) => () => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, t.a - t.w, t.a + t.w); ctx.closePath() }
+                edge(wedge(t.R), 2.5); if (k > 0.05) prog(() => { ctx.beginPath(); ctx.arc(0, 0, t.R * k, t.a - t.w, t.a + t.w) })
+            } else if (t.k === 3) { // 死亡漩渦：外圈＋中心爆發範圍
+                const core = t.len || 100, kb = t.t >= (t.pt || 0) ? (t.t - t.pt) / Math.max(0.1, t.life - t.pt) : 0
+                edge(() => { ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU) }, 4); edge(() => { ctx.beginPath(); ctx.arc(0, 0, core, 0, TAU) }, 3.5)
+                if (kb > 0.05) prog(() => { ctx.beginPath(); ctx.arc(0, 0, core * kb, 0, TAU) })
+            } else { // 圓形：隕火、亡靈法陣、跳躍落點、骨刺、新星、安全區（藍）、凋零（綠）
+                edge(() => { ctx.beginPath(); ctx.arc(0, 0, t.R, 0, TAU) }, t.R > 200 ? 4.5 : 3.5)
+                if (t.c !== 1 && !(t.c === 2 && t.life > 3) && k > 0.05) prog(() => { ctx.beginPath(); ctx.arc(0, 0, t.R * k, 0, TAU) })
+            }
+        }
+        ctx.restore()
     }
     ctx.restore()
 }
@@ -8230,7 +8130,6 @@ function frame(now) {
     try {
         if (++QL.chk >= 30) { QL.chk = 0; if (setOf().q !== QL.mode) qlReset(); perfHud() }
         if ((state === 'play' || state === 'watch') && !document.hidden) qlTick(raw)
-        if (THEME_JOBS.length && state !== 'menu') themeWork(3) // 墓穴怪物的局部換色（分批）
         if (state === 'play') { update(dt); ckTick(dt) }
         else if (state === 'create') crTick(dt, now)
         else if (state === 'town') updateTown(dt)
@@ -8273,6 +8172,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, themeWork, THEME_JOBS, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()
