@@ -4,8 +4,8 @@
 <base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>OLDLAND Survivors 奧蘭德：倖存者（v1.4.0 測試版）</title>
-<link rel="stylesheet" href="beta/src/style.css?v=87">
+<title>OLDLAND Survivors 奧蘭德：倖存者（v1.4.1 測試版）</title>
+<link rel="stylesheet" href="beta/src/style.css?v=88">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -36,6 +36,8 @@
 
 <!-- 戰鬥彈幕：其他玩家的聊天訊息從右往左飄過（game.js 的 dmPush） -->
 <div id="danmu" aria-hidden="true"></div>
+<!-- 世界廣播（v1.4.1）：稀有掉寶與 +8 以上強化。不擋操作（pointer-events: none） -->
+<div id="wbc" class="hidden" aria-live="polite"></div>
 <!-- 效能資訊（設定裡打開）：FPS 與目前畫質 -->
 <div id="perf" class="hidden" aria-hidden="true"></div>
 
@@ -52,6 +54,7 @@
 <!-- 觀戰 -->
 <div id="watchBar" class="hidden">
   <span id="watchInfo"></span>
+  <span class="wcheer"><button class="btn cheer up" data-cheer="1" title="讚賞（隨機一句，5 秒一次）">👍 讚賞<small></small></button><button class="btn cheer dn" data-cheer="2" title="吐槽（隨機一句，5 秒一次）">👎 吐槽<small></small></button></span>
   <button id="btnWatchExit" class="btn">退出觀戰（Esc）</button>
 </div>
 
@@ -303,14 +306,14 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=87"></script>
-<script src="beta/src/head.js?v=87"></script>
-<script src="beta/src/atlas.js?v=87"></script>
-<script src="beta/src/config.js?v=87"></script>
-<script src="beta/src/account.js?v=87"></script>
-<script src="beta/src/names.js?v=87"></script>
-<script src="beta/src/net.js?v=87"></script>
-<script src="beta/src/loot.js?v=87"></script>
-<script src="beta/src/game.js?v=87"></script>
+<script src="beta/src/news.js?v=88"></script>
+<script src="beta/src/head.js?v=88"></script>
+<script src="beta/src/atlas.js?v=88"></script>
+<script src="beta/src/config.js?v=88"></script>
+<script src="beta/src/account.js?v=88"></script>
+<script src="beta/src/names.js?v=88"></script>
+<script src="beta/src/net.js?v=88"></script>
+<script src="beta/src/loot.js?v=88"></script>
+<script src="beta/src/game.js?v=88"></script>
 </body>
 </html>
