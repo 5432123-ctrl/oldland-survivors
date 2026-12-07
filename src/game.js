@@ -230,15 +230,17 @@ function drawFx(key, fr, x, y, sx = 1, sy = sx, rot = 0) { ctx.save(); ctx.trans
 
 // Sheet layout (OLDLAND art spec): row = action * 8 + direction, frames left to right.
 const CRYPT_NF = { idle: 8, walk: 8, attack: 8, hurt: 4, death: 8 }
-const HERO_NF = { idle: 8, walk: 8, attack: 8, hurt: 1, death: 8, roll: 8 }
-const HERO2 = { ranger: { cell: 112, ax: 56, ay: 84, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 9, roll: 10 } }, blader: { cell: 126, ax: 63, ay: 103, s: 1, nf: HERO_NF } }
+// 玩家職業（v1.4.5，使用者提供的 PixelLab 素材，tools/pixellab_sheet.py 排版：每幀以圖格中心置中，ax = 圖格中心、ay = 中心 + 28 → 腳尖落在錨點下方約 4 px）
+// 每個職業都有 runatk = 跑步攻擊（移動中出手，和站立攻擊是不同的素材）；roll = 翻滾／閃現／瞬步
+const HERO_NF = { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 9, runatk: 9 }
+const HERO2 = { ranger: { cell: 144, ax: 72, ay: 100, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 9, roll: 10, runatk: 9 } }, blader: { cell: 128, ax: 64, ay: 94, s: 1, nf: HERO_NF } } // 武士的腳比其他職業低約 2 px：ay = 中心 + 30
 const ROYAL_SPR = { cell: 96, ax: 48, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 8, death: 8, roll: 8 } }
 const SPR = {
-    knight: { cell: 112, ax: 56, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 8, roll: 8 } }, slime: { cell: 96, ax: 48, ay: 84, s: 1 }, rabbit: { cell: 96, ax: 48, ay: 84, s: 1 },
+    knight: { cell: 192, ax: 96, ay: 124, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 8, roll: 8, runatk: 9 } }, slime: { cell: 96, ax: 48, ay: 84, s: 1 }, rabbit: { cell: 96, ax: 48, ay: 84, s: 1 },
     goblin: { cell: 96, ax: 47, ay: 78, s: 1 }, archer: { cell: 96, ax: 46, ay: 75, s: 1 }, warrior: { cell: 96, ax: 46, ay: 75, s: 1.25 },
     king: { cell: 192, ax: 96, ay: 150, s: 1.5 },
-    mage: { cell: 104, ax: 51, ay: 86, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 8, roll: 8 } },
-    // 弓手（素材包 弓手.zip）／武士（PixelLab V3 + PixMiniMax）：各幀以圖格中心置中；武士沒有受傷動作，那 8 列是空的
+    mage: { cell: 136, ax: 68, ay: 96, s: 1, nf: HERO_NF }, // roll = 閃現
+    // 弓手（素材包 弓手.zip）／武士（素材包 武士.zip，v1.4.5 新造型）
     ranger: HERO2.ranger, blader: HERO2.blader,
     // 王族：GM 專屬的騎士造型（素材包 王族.zip + PixelLab PixMiniMax）
     royal: ROYAL_SPR,
@@ -247,7 +249,7 @@ const SPR = {
     cnecro: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF }, cguard: { cell: 132, ax: 66, ay: 110, s: 0.95, nf: CRYPT_NF },
     lich: { cell: 228, ax: 114, ay: 205, s: 1.05, nf: CRYPT_NF, split: true }
 }
-const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40 }
+const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40, runatk: 48 }
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
 // directions: down, down-left, left, up-left, up, up-right, right, down-right
 const nfOf = (key, act) => (SPR[key].nf || NF)[act]
@@ -725,7 +727,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.4.4'
+const BUILD = '1.4.5'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -7231,7 +7233,7 @@ function drawPlayer(p) {
     else if (p.dashT > 0) { act = 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
     else if (rk && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { act = 'attack'; dir = p.skDir & 7; fr = seq(act, 1 - p.skT / KSK[p.sk].dur) }
     else if (kn && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { ks = KSK[p.sk]; kc = clamp(Math.floor((1 - p.skT / ks.dur) * ks.n), 0, ks.n - 1); kr = p.skDir & 7 }
-    else if (p.atkT > 0) { act = 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) }
+    else if (p.atkT > 0) { act = p.moving && nfOf(spr, 'runatk') ? 'runatk' : 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) } // 移動中出手播跑步攻擊、靜止播站立攻擊（觀戰端也用 p.moving）；中途停步或起跑換成另一組的同一進度
     const ivT = Math.max(p.inv, p.god || 0); if (ivT > 0 && !p.dead && !p.shield && Math.floor(ivT * 20) % 2) ctx.globalAlpha = 0.45
     if (G.cls === 'swordsman' && G.ovT > 0 && !p.dead) ctx.globalAlpha = 0.35 + 0.3 * Math.abs(Math.sin(G.t * 40)) // 千刃亂舞：本體化為殘影
     if (ks) { heroCell(ks.img, kr * ATL[ks.img].cols + kc, p.x - ks.ax, p.y - ks.ay, gold) }
@@ -7477,7 +7479,7 @@ const CINFO = {
         pts: [['最硬的身板', '生命最高，還有保護罩減傷與金身強化，容錯空間最大'], ['近身大範圍', '斬擊、烈焰、冰封都是繞著自己展開，怪越多打得越痛快'], ['越戰越勇', '擊殺、命中、受傷都會累積鬥氣，適合第一次玩的勇者']],
         ult: { name: '迴旋斬', g: '旋', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：5 秒內持續旋轉斬擊，並把四周的敵人吸到身邊；期間可以自由移動，碰觸傷害 -60%。' },
         dash: '無敵翻滾，穿過怪群脫離包圍。冷卻 2.2 秒。' },
-    mage: { en: 'MAGE', role: '遠程法術砲台', desc: '操縱元素的奧術師。身體脆弱，但每一道法術都是成片的轟炸；用閃現與護盾保住自己，再把整個畫面炸乾淨。', st: [5, 2, 4, 3, 5], diff: 2,
+    mage: { en: 'MAGE', role: '遠程法術砲台', desc: '頭戴紫金法帽、手持星晶法杖的奧術師。身體脆弱，但每一道法術都是成片的轟炸；用閃現與護盾保住自己，再把整個畫面炸乾淨。', st: [5, 2, 4, 3, 5], diff: 2,
         pts: [['最強的清場火力', '閃電連鎖、火焰爆破、黑洞，範圍與傷害都是四職之冠'], ['元素控場', '冰刺緩速與凍結、毒霧封路，讓敵人走不到你面前'], ['越升級越強', '每升 1 級傷害 +1.5%，魔力護盾每 12 秒擋下一次傷害']],
         ult: { name: '魔力過載', g: '溢', gauge: '魔力', txt: '擊殺累積魔力，滿溢後自動爆發：震開周圍敵人，7 秒內所有法術冷卻 -40%，並不斷召喚落雷。' },
         dash: '瞬間傳送一段距離，落點引發奧術爆裂。冷卻 2.6 秒。' },
@@ -7485,7 +7487,7 @@ const CINFO = {
         pts: [['獵殺強敵', '狙擊、爆裂箭與箭雨風暴會自動鎖定王與精英，不會被擋路的小怪吸走'], ['風箏專家', '翻滾冷卻只要 1.8 秒，翻滾後 2 秒內射速 +50%'], ['專注與精通', '專注越高暴擊率越高；JOB 每 1 級傷害 +0.6%、攻擊速度 +0.4%']],
         ult: { name: '箭雨風暴', g: '嵐', gauge: '專注', txt: '所有箭術的命中與擊殺都會累積專注（專注越高暴擊率越高，最多 +12%），集滿後自動施放：5 秒內連續速射，三分之一的箭鎖定王與精英；期間暴擊率 +20%，移動速度 +15%。' },
         dash: '無敵翻滾，冷卻只要 1.8 秒；翻滾後 2 秒內長弓射速 +50%。' },
-    swordsman: { en: 'SAMURAI', role: '近戰高速連擊', desc: '獨行的浪人武士。出手最快、暴擊最高，以瞬步在怪群裡穿梭，拔刀、見切、連斬一氣呵成——以攻代守，刀光越密，他越危險。', st: [5, 3, 1, 5, 3], diff: 3,
+    swordsman: { en: 'SAMURAI', role: '近戰高速連擊', desc: '束起高馬尾、圍著赤紅圍巾的獨行浪人。出手最快、暴擊最高，以瞬步在怪群裡穿梭，拔刀、見切、連斬一氣呵成——以攻代守，刀光越密，他越危險。', st: [5, 3, 1, 5, 3], diff: 3,
         pts: [['出手最快', '疾風劍一次兩刀，天生暴擊率 10%；瞬步後的第一刀是傷害 +80% 的「拔刀」'], ['見切反擊', '「見切」專門架開王的重擊與重傷害，立刻反擊並大量累積劍意，不會被小怪耗掉'], ['抓住破綻', '對虛弱或暈眩中的敵人傷害 +25%；JOB 每 1 級傷害與攻擊速度各 +0.5%']],
         ult: { name: '千刃亂舞', g: '亂', gauge: '劍意', txt: '刀術命中、見切反擊與擊殺都會累積劍意（劍意越高出手越快，最多 +15%），集滿後自動施放：3.5 秒內化為殘影連斬，一半的刀鎖定王與精英，最後以十字斬收招；期間碰觸傷害 -60%、移動速度 +15%。' },
         dash: '無敵突進，並斬擊路徑上的所有敵人；瞬步後的第一刀是「拔刀」。冷卻 1.9 秒。' }

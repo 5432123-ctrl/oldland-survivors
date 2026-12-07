@@ -5,11 +5,11 @@
 | 這裡的路徑 | OLDLAND 來源 | 來源 / 授權（依 OLDLAND 記錄） |
 | --- | --- | --- |
 | `assets/sprites/*.png`（slime、scar-rabbit、goblin、goblin-archer、goblin-warrior、goblin-king） | `public/spritesheets/art/` | 使用者以 PixelLab 產生的角色動畫；PixelLab 使用條款，**公開發佈前請確認方案的商業 / 再散佈條件** |
-| `assets/sprites/mage.png` | `素材包/角色/Oldland_女法師.zip`（無帽版；各方向動畫幀置中合併成 104px 圖格，原檔 96／100／104px 混用，row = action × 8 + direction；每列幀數：idle 8、running 8、Attack 8、Hurt 9、Death 8、Roll 8）。舊的戴帽版來源為 `Oldland_法師.zip` | 使用者以 PixelLab 產生的法師角色；條款同上 |
-| `assets/sprites/archer.png` | `素材包/角色/弓手.zip`（v2，取代原本的 PixelLab 角色 `bebdae6b-…`；動作 Idle／Running／Pull the bowstring（攻擊）／Jerk backward（受傷）／Collapse forward（倒地）／Backflip（翻滾）） | 弓手。以 scratch 腳本 `build_hero.py` 把各幀「畫布中心對齊」合併成 112px 圖格，row = action × 8 + direction（idle、walk、attack、hurt、death、roll），各動作幀數見 `HERO2.ranger.nf` |
-| `assets/sprites/swordsman.png` | `素材包/角色/swordsman/`（PixelLab 角色 `f6e64839-…`，做法同弓手；roll 是「瞬步」的前衝突刺） | 武士（測試中的職業）。圖格與列的排法同 `archer.png` |
+| `assets/sprites/mage.png` | `素材包/角色/法師.zip`（v1.4.5 新造型，戴法帽的完整定裝；`tools/pixellab_sheet.py` 每幀以畫布中心置中排成 136px 圖格，row = action × 8 + direction：Idle、Running、Stand_Attack、Hurt、Death、Flash_in_a_burst…（閃現，roll 列）、Running_Attack（runatk 列）） | 使用者以 PixelLab 產生的法師角色；條款同上 |
+| `assets/sprites/archer.png` | `素材包/角色/弓手.zip`（v1.4.5 起加上 Running_Attack；其他動作和之前逐像素相同。`tools/pixellab_sheet.py` 排成 144px 圖格：Idle、Running、Stand_Attack、Hurt、Death、Roll、Running_Attack） | 使用者以 PixelLab 產生的弓手角色；條款同上 |
+| `assets/sprites/swordsman.png` | `素材包/角色/武士.zip`（v1.4.5 新造型；`tools/pixellab_sheet.py` 排成 128px 圖格：Idle、Running、Stand_Attack、Hurt、Death、Dash（瞬步，roll 列）、Running_Attack） | 使用者以 PixelLab 產生的武士角色；條款同上 |
 | `assets/sprites/royal.png` | `素材包/角色/王族.zip`（PixelLab 角色 `95ba02cc-…`，96px 八方向：Idle 來自素材包；run／attack／hurt／death／roll 以 PixMiniMax 各 8 幀補齊） | 王族：GM 專屬的騎士造型（`save.skin = 'royal'`，見 `mySkin`／`sprOf`）。96px 圖格，排法同 `archer.png`；沒有騎士技能圖與頭飾錨點，技能與迴旋斬改播攻擊動作、不顯示頭飾 |
-| `assets/sprites/knight.png` | `素材包/角色/Oldland_騎士.zip`（各方向動畫幀合併成 112px 圖格，row = action × 8 + direction；action 依序為 idle、running、Attack、Hurt、Death、Roll） | 使用者以 PixelLab 產生的騎士角色；條款同上 |
+| `assets/sprites/knight.png` | `素材包/角色/騎士.zip`（v1.4.5 起加上 Running_Attack；其他動作和之前逐像素相同。`tools/pixellab_sheet.py` 每幀以畫布中心置中排成 192px 圖格：idle、running、Stand_Attack、Hurt、Death、Roll、Running_Attack） | 使用者以 PixelLab 產生的騎士角色；條款同上 |
 | `assets/sprites/knight-{fire,giant,gold,spin}.png` | `素材包/特效/騎士/{烈火斬,超巨斬,金身強化,迴旋斬}.zip`（角色連同特效的技能動畫；前三張每個方向一列、裁掉四周空白，迴旋斬只有正面、35 幀排成 7×5）。圖格大小與腳底錨點見 `src/game.js` 的 `KSK` | 使用者以 PixelLab 產生的騎士技能動畫；條款同上 |
 | `assets/fx/{bubble,islash}.png` | `素材包/特效/騎士/{保護罩,冰凍斬}.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上 |
 | `assets/fx/*.png`（orb、explosion、lightning、shield、portal、sigil、circle、heal、crystal、chain、laser、poison、shock、blast、hole、holy） | `素材包/特效/法師/*.zip` 內的 `whole.png`（未修改，僅改檔名） | 使用者以 PixelLab VFX Creator 製作的特效；條款同上。圖格資料見 `src/game.js` 的 `FXD` |
