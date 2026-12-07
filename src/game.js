@@ -82,7 +82,7 @@ const IMAGES = {
     church: 'props/oldland-central-church-265x265.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
     house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
-    windmill: 'props/oldland-central-windmill-body-274x274.png', // v1.4.x：扇葉拿掉、改由程式轉動（原圖 oldland-central-windmill-274x274.png 留給正式版）
+    windmill: 'props/oldland-central-windmill-body-274x274.png', // v1.4.2：扇葉拿掉、改由程式轉動（原圖 oldland-central-windmill-274x274.png 留給正式版）
     gear: 'items/gear.png?v=3', hat_cap: 'hats/cap.png',
     // 亡骨墓穴（進那個副本或觀戰時才下載）
     cryptGround: 'ground/crypt-2.png', cp_sarc: 'props/crypt-sarcophagus-224x192.png', cp_angel: 'props/crypt-angel-176x240.png', cp_pillar: 'props/crypt-pillar-160x224.png',
@@ -734,7 +734,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.4.1'
+const BUILD = '1.4.2'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
