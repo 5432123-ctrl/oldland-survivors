@@ -641,7 +641,7 @@ const GOBLIN_DIFFS = [
         names: { slime: '血沼史萊姆', rabbit: '狂牙疤兔', goblin: '血月哥布林', archer: '血月獵手', warrior: '血月狂戰士', king: '血月哥布林王', lord: '終焉・血月霸王' },
         bg: '#3a1410', sky: '90,6,14', sky0: 0.16, amb: { c: '255,90,50', n: 30 }, decal: 'blood',
         tint: { skin: { h: 356, s: 1.25, l: 0.92, gs: 0.42 }, ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
-    { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.25, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 400, first: 1200,
+    { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 400, first: 1200,
         old: { n: 1.5, hp: 2.2, dmg: 1.8, elite: 0.007, sup: 1, feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'] },
         intro: '墜入煉獄', lore: '大地裂開，冥炎自深淵湧出，邊境化為焦土。被冥炎吞噬的哥布林早已不是活物——這是只留給最強勇者的委託。',
         feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'],
@@ -653,11 +653,11 @@ const nm = (k) => G.df.names[k]
 const N = (n) => Math.round(n * G.df.n)
 const EVENTS = [
     { t: 36, fn: () => { banner(nm('slime') + '潮來襲'); ring('slime', N(26), 420) } },
-    { t: 90, fn: () => { banner('精英' + nm('warrior') + '出現'); spawnEnemy('warrior', { elite: true }) } },
+    { t: 90, fn: () => { banner('精英' + nm('warrior') + '出現'); spawnEnemy('warrior', { elite: true, ev: true }) } },
     { t: 125, fn: () => { banner(nm('rabbit') + '狂奔'); stampede('rabbit', N(34)) } },
     { t: 180, fn: () => { banner(nm('king') + ' 降臨'); spawnBoss(1) } },
     { t: 235, fn: () => { banner(nm('goblin') + '包圍網'); ring('goblin', N(34), 440) } },
-    { t: 270, fn: () => { banner('精英部隊'); spawnEnemy('warrior', { elite: true }); spawnEnemy('archer', { elite: true }); spawnEnemy('goblin', { elite: true }) } },
+    { t: 270, fn: () => { banner('精英部隊'); spawnEnemy('warrior', { elite: true, ev: true }); spawnEnemy('archer', { elite: true, ev: true }); spawnEnemy('goblin', { elite: true, ev: true }) } },
     { t: 325, fn: () => { banner('最後的浪潮'); ring('goblin', N(30), 440); stampede('rabbit', N(40)) } },
     { t: 360, fn: () => { banner(nm('lord')); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
@@ -675,11 +675,11 @@ function cryptWave(t) {
 }
 const CRYPT_EVENTS = [
     { t: 36, fn: () => { banner(nm('skel') + '甦醒'); ring('skel', N(26), 420) } },
-    { t: 90, fn: () => { banner('精英' + nm('cguard') + '出現'); spawnEnemy('cguard', { elite: true }) } },
+    { t: 90, fn: () => { banner('精英' + nm('cguard') + '出現'); spawnEnemy('cguard', { elite: true, ev: true }) } },
     { t: 125, fn: () => { banner(nm('ghoul') + '狂奔'); stampede('ghoul', N(32)) } },
     { t: 180, fn: () => { banner(nm('king') + ' 甦醒'); spawnBoss(1) } },
     { t: 235, fn: () => { banner(nm('necro') + '的包圍'); ring('necro', N(14), 460); ring('skel', N(24), 420) } },
-    { t: 270, fn: () => { banner('精英部隊'); spawnEnemy('cguard', { elite: true }); spawnEnemy('necro', { elite: true }); spawnEnemy('ghoul', { elite: true }) } },
+    { t: 270, fn: () => { banner('精英部隊'); spawnEnemy('cguard', { elite: true, ev: true }); spawnEnemy('necro', { elite: true, ev: true }); spawnEnemy('ghoul', { elite: true, ev: true }) } },
     { t: 325, fn: () => { banner('最後的亡者'); ring('skel', N(30), 440); stampede('ghoul', N(36)) } },
     { t: 360, fn: () => { banner(nm('lord') + ' 降臨'); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
@@ -696,7 +696,7 @@ const CRYPT_DIFFS = [
         feats: ['精英怪會混在亡者中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '墓頂崩落：不時砸在你腳邊，看到紅圈就走位', '守衛長的重擊冷卻更短'],
         names: { skel: '冥火骷髏兵', ghoul: '嗜血食屍鬼', necro: '冥火術士', cguard: '冥火守衛', warden: '冥火守衛長', lich: '冥火巫妖王', phyl: '魂匣', king: '冥火守衛長', lord: '冥火巫妖王' },
         bg: '#1c1416', sky: '70,8,24', sky0: 0.2, amb: { c: '255,110,70', n: 30 }, tint: null },
-    { id: 'crypt_hell', name: '地獄', theme: '永夜冥府', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.25, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 600, first: 1800,
+    { id: 'crypt_hell', name: '地獄', theme: '永夜冥府', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 600, first: 1800,
         intro: '墜入冥府', lore: '巫妖王的儀式撕開了冥府的大門，墓穴沉入永夜。從門後爬出的亡者不知疲倦——這是只留給最強勇者的委託。',
         feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '墓頂成片崩落，逼你不停走位', '守衛長的重擊會引發四道餘震', '終局：守衛長與巫妖王同時降臨'],
         names: { skel: '永夜骷髏兵', ghoul: '永夜食屍鬼', necro: '永夜死靈師', cguard: '永夜守衛', warden: '永夜守衛長', lich: '永夜巫妖王', phyl: '魂匣', king: '永夜守衛長', lord: '永夜巫妖王' },
@@ -1207,7 +1207,7 @@ function spawnEnemy(type, o = {}) {
         k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + T0 / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp,
         dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: d.sc || 1, elite: false, shootT: rnd(1, 2.5), atk: 0, fixed: null, lg: 0, lgT: 0, lgCd: rnd(0.8, 3.2), side: Math.random() < 0.5 ? -1 : 1
     }
-    if (o.elite) { e.elite = true; if (G.stat) G.stat.el++; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
+    if (o.elite) { e.elite = true; e.ev = !!o.ev; if (G.stat) G.stat.el++; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
     if (o.vel) e.fixed = { vx: o.vel[0], vy: o.vel[1], life: 9 }
     e.maxHp = e.hp
     G.enemies.push(e); return e
@@ -1317,7 +1317,7 @@ function killEnemy(e) {
     if (e.d.boss || e.elite) {
         const lordWin = G.gearOn && e.d.boss && e.tier === 2 && !G.won // 終局王：掉討伐寶箱（轉盤），不掉一般寶箱
         if (S && e.elite) S.ek++
-        if (!lordWin && (e.d.boss || Math.random() < (F.ech ?? 1))) { dropAdd({ type: 'chest', x: e.x, y: e.y, t: 0 }); if (S) S.ch++ } // 戰地寶箱：王必掉；精英依難度的機率（ech）掉
+        if (!lordWin && (e.d.boss || e.ev || Math.random() < (F.ech ?? 1))) { dropAdd({ type: 'chest', x: e.x, y: e.y, t: 0 }); if (S) S.ch++ } // 戰地寶箱（只在這場有效的 BUFF，不是資產，伺服器不經手）：王與固定事件的精英（1:30、4:30 精英部隊，ev）必掉；混在怪群的隨機精英依難度的機率（ech）掉
         for (let i = 0; i < (e.d.boss ? 10 : 3); i++) dropAdd({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
         if (S) S.cD += (e.d.boss ? 10 : 3) * 5 * F.coin
         if (G.gearOn) lootDrop(e) // 裝備與強化石：伺服器（帳號）或本機（訪客）擲骰
