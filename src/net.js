@@ -74,6 +74,8 @@ function create(opts) {
     const api = {
         status: 'offline',
         get online() { return ready },
+        // 還在瀏覽器裡排隊、沒送出去的位元組（網路塞住時會變大）：觀戰快照用它判斷要不要丟掉過期的畫面
+        get buffered() { return ws ? ws.bufferedAmount : 0 },
         // data：字串或 Uint8Array（二進位）
         pub(sub, data) {
             if (!ready || !ws || ws.readyState !== 1) return false
