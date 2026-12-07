@@ -49,7 +49,7 @@
         }
         if (mech !== 'B') for (const t of G.telegraphs) {
             const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1
-            if (t.k) {
+            if (t.k && t.k !== 4) { // k 4（亡魂爆發的法陣）是圓形，照一般紅圈躲
                 if (mech !== 'A') continue
                 if (t.k === 1) { let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.hypot(dx, dy / 0.7) < t.R + 30 && Math.abs(da) < t.w + 0.35) { const s = da >= 0 ? 1 : -1; ax += (-dy / d) * 500 * s + (dx / d) * 250; ay += (dx / d) * 500 * s + (dy / d) * 250 } } // 扇形：往側面繞出去
                 else if (t.k === 2) { const ux = Math.cos(t.a), uy = Math.sin(t.a), al = dx * ux + dy * uy, pe = dx * uy - dy * ux; if (al > -30 && al < t.len + 30 && Math.abs(pe) < t.w + 40) { const s = pe >= 0 ? 1 : -1; ax += uy * 700 * s; ay += -ux * 700 * s } } // 直線：往垂直方向離開
@@ -192,6 +192,7 @@
             pLeft: potN && G.pot ? ['pot_r', 'pot_o', 'pot_w'].map((k) => (G.pot.have[k] - G.pot.used[k]) | 0).join('/') : '', pickDmg: Math.round(pickDmg), slowF: slow, // pLeft：帶出去的＋撿到的－喝掉的
             tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0 })
         void have0
+        Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
         Object.assign(row, { mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
