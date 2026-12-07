@@ -214,9 +214,9 @@ function cellCanvas(k, idx) {
     const c = document.createElement('canvas'); c.width = a.cw; c.height = a.ch; blit(c.getContext('2d'), k, idx, 0, 0, 1, true); return c
 }
 // 介面上的小角色圖：圖集還沒下載就等下載完再畫
-function picDraw(cv, k, idx, dx, dy) {
+function picDraw(cv, k, idx, dx, dy, s = 1) {
     const a = ATL[k]; if (!a) return
-    const go = () => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); blit(c, k, idx, dx, dy, 1) }
+    const go = () => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); blit(c, k, idx, dx, dy, s) }
     if (atlOk(k)) go(); else need([a.g], true).then((ok) => { if (ok && cv.isConnected) go() })
 }
 const heroG = (spr) => (ATL[spr] ? ATL[spr].g : null)
@@ -231,7 +231,7 @@ function drawFx(key, fr, x, y, sx = 1, sy = sx, rot = 0) { ctx.save(); ctx.trans
 const CRYPT_NF = { idle: 8, walk: 8, attack: 8, hurt: 4, death: 8 }
 // 武士（素材包 武士.zip，tools/pixellab_sheet.py 排成 192px 圖格）：沒有受傷動作（空白列）；runatk = 跑步攻擊（移動中出手，和站立攻擊是不同的素材）
 const HERO_NF = { idle: 8, walk: 8, attack: 8, hurt: 1, death: 8, roll: 8, runatk: 9 }
-const HERO2 = { ranger: { cell: 112, ax: 56, ay: 84, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 9, roll: 10 } }, blader: { cell: 192, ax: 96, ay: 136, s: 1, nf: HERO_NF } }
+const HERO2 = { ranger: { cell: 112, ax: 56, ay: 84, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 9, death: 9, roll: 10 } }, blader: { cell: 192, ax: 96, ay: 134, s: 0.76, nf: HERO_NF } } // 武士原圖的人物比其他職業高（頭頂到腳底 81 px；騎士 64、弓手 59、法師 56）：所有畫法統一縮成 0.76（≈ 62 px，和騎士、弓手同高）；ay 134：腳尖和其他職業一樣落在錨點下方約 4 px
 const ROYAL_SPR = { cell: 96, ax: 48, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 8, hurt: 8, death: 8, roll: 8 } }
 const SPR = {
     knight: { cell: 112, ax: 56, ay: 80, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 8, roll: 8 } }, slime: { cell: 96, ax: 48, ay: 84, s: 1 }, rabbit: { cell: 96, ax: 48, ay: 84, s: 1 },
@@ -4334,7 +4334,7 @@ function openGuild() {
             if (!classOn(k) && k !== cur) continue
             const C = CLASSES[k], row = add(body, 'div', 'cls' + (k === cur && !mySkin() ? ' on' : ''))
             const pic = add(row, 'canvas', 'pic'); pic.width = pic.height = 104
-            const d = SPR[C.spr]; if (ATL[C.spr]) picDraw(pic, C.spr, 0, (104 - ATL[C.spr].cw) / 2, (104 - ATL[C.spr].ch) / 2)
+            const d = SPR[C.spr], ps = d.s; if (ATL[C.spr]) picDraw(pic, C.spr, 0, (104 - ATL[C.spr].cw * ps) / 2, (104 - ATL[C.spr].ch * ps) / 2, ps)
             const txt = add(row, 'div', 'txt')
             const nm = add(txt, 'div', 'nm', C.name); nm.style.color = C.c; add(nm, 'small', '', C.tag)
             const ul = add(txt, 'ul', ''), jo = jobOn() && JT[k]
@@ -4797,7 +4797,7 @@ function heroPreview() {
     c.clearRect(0, 0, 112, 112); if (!atlOk(spr)) { want(heroG(spr)); return }
     c.imageSmoothingEnabled = false
     const fr = Math.floor(T.p.at * n * 1.25) % n
-    blit(c, spr, fr, 56 - d.ax, 84 - d.ay)
+    blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s)
     const hat = myHat(); if (hat) drawHat(c, hat, spr, 0, fr, 56 - d.ax, 84 - d.ay, 0)
 }
 // 戰鬥 HUD 的 HP 條：每一幀核對，數值有變才動 DOM（受傷、回血、最大生命改變都即時反映；觀戰時顯示對方的）
@@ -7024,8 +7024,8 @@ function heroBlit(im, sx, sy, w, h, dx, dy, gold) {
     const a = ctx.globalAlpha; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * gold * 0.6; ctx.drawImage(TMP, 0, 0, w, h, dx, dy, w, h); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a
 }
 // 同 heroBlit，但來源是圖集的一格（idx），(dx, dy) = 原本圖格的左上角
-function heroCell(k, idx, dx, dy, gold) {
-    if (!gold) { blit(ctx, k, idx, dx, dy); return }
+function heroCell(k, idx, dx, dy, gold, s = 1) {
+    if (!gold) { blit(ctx, k, idx, dx, dy, s); return } // 金身只有騎士（s = 1）
     const a = ATL[k]; if (!a) return
     const f = a.f, j = idx * 7, p = f[j]; if (p === undefined || p < 0) return
     const im = PG[a.g] && PG[a.g][p]; if (!im) { want(a.g); return }
@@ -7065,7 +7065,7 @@ function drawPlayer(p) {
     if (ks) { heroCell(ks.img, kr * ATL[ks.img].cols + kc, p.x - ks.ax, p.y - ks.ay, gold); if (G.hat) drawHat(ctx, G.hat, ks.img, kr, kc, p.x - ks.ax, p.y - ks.ay, dir, gold) }
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
-        const d = SPR[spr]; heroCell(spr, sprIdx(spr, act, dir, fr), p.x - d.ax, p.y - d.ay, gold)
+        const d = SPR[spr]; heroCell(spr, sprIdx(spr, act, dir, fr), p.x - d.ax * d.s, p.y - d.ay * d.s, gold, d.s) // d.s：職業之間的人物比例（武士 0.76）
         if (G.hat) drawHat(ctx, G.hat, spr, ROW[act] + dir, fr, p.x - d.ax, p.y - d.ay, dir, gold)
     }
     ctx.globalAlpha = 1
@@ -7560,7 +7560,7 @@ function crTick(dt, now) {
         if (cv._f === fr && cv._on === on) continue
         cv._f = fr; cv._on = on
         c.clearRect(0, 0, 96, 96); c.imageSmoothingEnabled = false
-        blit(c, spr, fr, 48 - sd.ax, 74 - sd.ay)
+        blit(c, spr, fr, 48 - sd.ax * sd.s, 74 - sd.ay * sd.s, sd.s)
     }
 }
 $('#crBack').onclick = crBack
@@ -7604,8 +7604,8 @@ function lgGoogle() {
     OLA.signIn().catch((e) => { if (b) b.disabled = false; acctNote('無法前往登入：' + e.message) })
 }
 function lgClsPic(cv, k) {
-    const C = CLASSES[k], a = ATL[C.spr]; if (!a) return
-    picDraw(cv, C.spr, 0, (cv.width - a.cw) / 2, (cv.height - a.ch) / 2)
+    const C = CLASSES[k], a = ATL[C.spr], ps = SPR[C.spr].s; if (!a) return
+    picDraw(cv, C.spr, 0, (cv.width - a.cw * ps) / 2, (cv.height - a.ch * ps) / 2, ps)
 }
 function lgBuild(ph) {
     const el = $('#lgMain'); el.innerHTML = ''; LG.hero = null; LG.submit = null
@@ -7709,7 +7709,7 @@ function lgDrawHero(now) {
     c.clearRect(0, 0, 112, 112); if (!atlOk(spr)) { want(heroG(spr)); return }
     c.imageSmoothingEnabled = false
     const n = nfOf(spr, 'idle'), fr = Math.floor(now / 1000 * n * 1.25) % n
-    blit(c, spr, fr, 56 - d.ax, 84 - d.ay)
+    blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s)
     const hat = myHat(); if (hat) drawHat(c, hat, spr, 0, fr, 56 - d.ax, 84 - d.ay, 0)
 }
 function lgStatus() {
