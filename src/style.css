@@ -190,6 +190,8 @@ button { touch-action: manipulation; }
 /* ---------- 難度 ---------- */
 #dusk.hard { background: radial-gradient(ellipse at center, transparent 40%, rgba(70, 0, 8, .62) 100%); }
 #dusk.hell { background: radial-gradient(ellipse at center, transparent 36%, rgba(22, 0, 44, .74) 100%); }
+#dusk.crypt_hard { background: radial-gradient(ellipse at center, transparent 40%, rgba(14, 10, 52, .66) 100%); }
+#dusk.crypt_hell { background: radial-gradient(ellipse at center, transparent 34%, rgba(46, 0, 12, .76) 100%); }
 #infoBody .dg { border-color: var(--dc, var(--gold2)); }
 #infoBody .dftabs { display: flex; gap: 6px; }
 #infoBody .dftab { flex: 1; font: inherit; font-size: 15px; font-weight: bold; color: var(--c); cursor: pointer; padding: 6px 4px; background: #0c0b10; border: 2px solid #ffffff22; border-radius: 4px; opacity: .7; white-space: nowrap; }

@@ -24,8 +24,14 @@
         avg: { see: 190, plan: 0.3, noise: 0.45, dash: true, shot: 0.4, lunge: 1.5 },
         poor: { see: 140, plan: 0.55, noise: 0.8, dash: false, shot: 0, lunge: 1 }
     }
-    function steer(G, S, st, dt) {
+    // mech：BOSS 機制的應對方式（BOSS 戰對照測試用）。
+    //   'A' 主動應對：看得懂扇形／直線／漩渦預警並走開、被漩渦吸住會翻滾、末日審判走進藍圈、儀式時優先打魂匣、王虛弱時貼上去打、引哥布林霸王的衝鋒撞障礙物
+    //   'B' 無視機制：不躲任何預警、不翻滾、不打魂匣、不利用障礙物；被漩渦吸住只會反方向走
+    //   ''  原本的機器人：只會躲圓形預警
+    function steer(G, S, st, dt, mech) {
         const p = G.p
+        st.dash = false
+        if (mech) { const o = mechSteer(G, st, mech); if (o) { st.t = 0; return } }
         if ((st.t -= dt) > 0) return
         st.t = S.plan
         let ax = 0, ay = 0, near = 1e9
@@ -41,13 +47,25 @@
             const sv = Math.hypot(s.vx, s.vy) || 1, c = (dx * s.vx + dy * s.vy) / (d * sv); if (c < 0.85) continue
             ax += (-s.vy / sv) * 60 * S.shot * st.side; ay += (s.vx / sv) * 60 * S.shot * st.side
         }
-        for (const t of G.telegraphs) { const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1; if (d < t.R + 30) { ax += (dx / d) * 400; ay += (dy / d) * 400 } }
+        if (mech !== 'B') for (const t of G.telegraphs) {
+            const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1
+            if (t.k && t.k !== 4) { // k 4（亡魂爆發的法陣）是圓形，照一般紅圈躲
+                if (mech !== 'A') continue
+                if (t.k === 1) { let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.hypot(dx, dy / 0.7) < t.R + 30 && Math.abs(da) < t.w + 0.35) { const s = da >= 0 ? 1 : -1; ax += (-dy / d) * 500 * s + (dx / d) * 250; ay += (dx / d) * 500 * s + (dy / d) * 250 } } // 扇形：往側面繞出去
+                else if (t.k === 2) { const ux = Math.cos(t.a), uy = Math.sin(t.a), al = dx * ux + dy * uy, pe = dx * uy - dy * ux; if (al > -30 && al < t.len + 30 && Math.abs(pe) < t.w + 40) { const s = pe >= 0 ? 1 : -1; ax += uy * 700 * s; ay += -ux * 700 * s } } // 直線：往垂直方向離開
+                continue
+            }
+            if (t.c === 1) continue // 藍圈是安全區，不用躲
+            if (d < t.R + 30) { ax += (dx / d) * 400; ay += (dy / d) * 400 }
+        }
         // 沒有威脅時去撿經驗寶石與金幣
         let gx = 0, gy = 0, gd = 1e9
         if (near > 110) {
             for (const q of G.gems) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < gd) { gd = d; gx = q.x - p.x; gy = q.y - p.y } }
             for (const q of G.items) { const d = Math.hypot(q.x - p.x, q.y - p.y) * 0.6; if (d < gd) { gd = d; gx = q.x - p.x; gy = q.y - p.y } }
         }
+        // BOSS 戰對照（mech A／B 都一樣）：身邊沒有威脅時走向終局王持續輸出，不去撿東西（原本的機器人不會追王，會高估王戰時間）
+        if (mech && near > 110 && G.boss && G.boss.tier === 2 && G.boss.hp > 0) { const bx = G.boss.x - p.x, by = G.boss.y - p.y, bd = Math.hypot(bx, by); if (bd > 95) { gd = bd; gx = bx; gy = by } else gd = 1e9 }
         const al = Math.hypot(ax, ay)
         let a
         if (al > 6) { a = Math.atan2(ay, ax) + st.side * 0.5; if (gd < 1e9) { const ga = Math.atan2(gy, gx), k = Math.min(0.5, 30 / al); a = Math.atan2(Math.sin(a) * (1 - k) + Math.sin(ga) * k, Math.cos(a) * (1 - k) + Math.cos(ga) * k) } }
@@ -56,6 +74,44 @@
         a += (Math.random() * 2 - 1) * S.noise
         st.a = a; st.near = near; st.pick = near > 110 && gd < 1e9 // 正在去撿東西（統計撿東西時受到的傷害）
         if (Math.random() < 0.02) st.side = -st.side
+    }
+    // BOSS 機制的專門動作：回傳 true = 這一幀的方向已經決定（st.a），不走一般的走位
+    function mechSteer(G, st, mech) {
+        const p = G.p, b = G.boss, V = G.vortex, VX = g.VORTEX
+        const go = (x, y) => { st.a = Math.atan2(y - p.y, x - p.x); st.near = 1e9; st.pick = false; return true }
+        if (V) { // 死亡漩渦
+            const dx = p.x - V.x, dy = p.y - V.y, de = Math.hypot(dx, dy / 0.7)
+            if (de < VX.R + 25) {
+                if (mech === 'B') { if (V.t < V.wind) return false; st.a = Math.atan2(dy, dx || 1); return true } // 被拉了才反方向走
+                st.a = Math.atan2(dy, dx || 1); if (V.t >= V.wind && de < VX.R * 0.8 && p.dashCd <= 0 && p.dashT <= 0) st.dash = true // 提前離開；被吸住就翻滾
+                return true
+            }
+        }
+        if (mech !== 'A' || !b || b.hp <= 0) return false
+        if (b.doom) { let z = null, zd = 1e9; for (const s of b.doom.safe) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z && zd > 12) return go(z.x, z.y); if (z) { st.a += 0; st.hold = true; return true } }
+        for (const t of G.telegraphs) { // 自己站在會受傷的預警裡：先交給一般的閃避（不為了打魂匣或引衝鋒而硬吃一招）；衝鋒的直線預警由下面判斷要不要躲在障礙物後面
+            if (t.c === 1 || t.k === 3 || t.k === 2) continue
+            const dx = p.x - t.x, dy = p.y - t.y
+            if (t.k === 1) { let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.hypot(dx, dy / 0.7) < t.R + 30 && Math.abs(da) < t.w + 0.35) return false }
+            else if (Math.hypot(dx, dy) < t.R + 30) return false
+        }
+        if (b.ritual) { let z = null, zd = 1e9; for (const e of G.enemies) if (e.type === 'phyl' && e.hp > 0) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < zd) { zd = d; z = e } } if (z && zd > 70) return go(z.x, z.y); return false } // 優先打魂匣
+        if (b.vuln > 0 && b.stun > 0) { const d = Math.hypot(b.x - p.x, b.y - p.y); if (d > 85) return go(b.x, b.y); return false } // 虛弱：貼上去全力輸出
+        if (b.lord) { // 引衝鋒撞障礙物
+            const props = []; const cx = Math.floor(b.x / g.CHUNK), cy = Math.floor(b.y / g.CHUNK)
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of g.chunkProps(cx + i, cy + j)) props.push(o)
+            const a = b.act
+            if (a && a.k === 'charge' && a.st < 2) { // 路徑上（我前面）有障礙物 → 站著等牠撞；沒有 → 交給一般的閃避
+                const dp = (p.x - b.x) * a.ux + (p.y - b.y) * a.uy
+                for (const o of props) { const al = (o.x - b.x) * a.ux + (o.y - b.y) * a.uy, pe = Math.abs((o.x - b.x) * a.uy - (o.y - b.y) * a.ux * 1.0); if (al > 40 && al < dp - 20 && pe < o.t.r + 22) { st.hold = true; return true } }
+                return false
+            }
+            if (!a && b.hp < b.maxHp * 0.7 && b.cds.charge < 2.5 && !(b.stun > 0)) { // 衝鋒快好了：站到障礙物後面
+                let best = null, bd = 1e9; for (const o of props) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d > 120 && d < 420 && d < bd) { bd = d; best = o } }
+                if (best) { const ux = (best.x - b.x) / bd, uy = (best.y - b.y) / bd, tx = best.x + ux * (best.t.r + 95), ty = best.y + uy * (best.t.r + 95) / 1.3; if (Math.hypot(tx - p.x, ty - p.y) > 14) return go(tx, ty); st.hold = true; return true }
+            }
+        }
+        return false
     }
     // 升級選卡：mag = 'force' 有磁石（拾取範圍）就拿、'avoid' 絕不拿、其他 = 照第一張（等同隨機）
     function pickCard(mag) {
@@ -66,7 +122,7 @@
     }
     // 固定亂數種子：同一個 seed 的兩場（有磁石／沒磁石）在第一次選卡不同之前完全相同，之後才各自分歧
     const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0 } = {}) {
+    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '' } = {}) {
         const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
         save.cls = cls
         // 解鎖難度（只在本機測試帳號）
@@ -92,6 +148,7 @@
         let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
         const MARK = [3, 6, 9, 12, 15, 20], tl = {} // 各時間點（分）：戰鬥等級／累積經驗／技能強度 pl／傷害倍率 might／擊殺數／金幣／精英／寶箱
         const cumXp = () => { let s = p.xp; for (let l = 1; l < p.lvl; l++) s += g.xpNeed(l); return Math.round(s) }
+        const bs = { on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
         let taken = 0, hits = 0, maxHit = 0, maxHitT = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
@@ -100,11 +157,21 @@
                 else if (g.state !== 'play') g.setState('play')
                 for (const m of MARK) if (!tl[m] && G.t >= m * 60) tl[m] = [p.lvl, cumXp(), p.pl, +(G.st.might || 0).toFixed(2), G.kills, Math.floor(G.gold), (G.stat && G.stat.el) | 0, (G.stat && G.stat.ch) | 0]
                 if (!tBoss && G.boss && G.boss.tier === 2) { tBoss = G.t; lvBoss = p.lvl; kBoss = G.kills; xpBoss = cumXp() }
-                steer(G, S, st, dt)
-                joy.on = true; joy.ox = joy.oy = 0; joy.x = Math.cos(st.a) * 60; joy.y = Math.sin(st.a) * 60
-                if (S.dash && st.near < 46 && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
+                st.hold = false; steer(G, S, st, dt, mech)
+                joy.on = !st.hold; joy.ox = joy.oy = 0; joy.x = Math.cos(st.a) * 60; joy.y = Math.sin(st.a) * 60
+                // BOSS 戰統計（終局王登場後）
+                const B = G.boss && G.boss.tier === 2 ? G.boss : null
+                if (B) {
+                    if (!bs.on) { bs.on = true; bs.pot0 = G.pot ? Object.keys(G.pot.used).reduce((s2, k) => s2 + G.pot.used[k] * window.OL_LOOT.CFG.pot.buy[k], 0) : 0; bs.hp = B.hp; bs.max = Math.round(B.maxHp) }
+                    if (B.vuln > 0 && B.stun > 0) { bs.weakSec += dt; bs.weakDmg += Math.max(0, bs.hp - B.hp); if (!bs.wk) { bs.wk = true; bs.weakN++ } } else bs.wk = false
+                    bs.hp = B.hp
+                    if (G.vortex && !bs.vx) { bs.vx = G.vortex; bs.vort++ }
+                    if (bs.vx && !G.vortex) { const v = bs.vx; if (v.t >= v.life - 0.05 && Math.hypot(p.x - v.x, (p.y - v.y) / 0.7) < g.VORTEX.core) bs.vortHit++; bs.vx = null }
+                }
+                if ((mech !== 'B' && S.dash && st.near < 46 || st.dash) && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
                 const used0 = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
                 const f0 = now0.call(performance); g.update(dt); if (now0.call(performance) - f0 > 16) slow++ // 一幀模擬超過 16ms（桌機上；手機約慢 3～5 倍）
+                if (p.hp < lastHp - 0.01 && bs.on) { bs.taken += lastHp - p.hp; if (lastHp - p.hp >= p.maxHp * 0.12) bs.big++ }
                 if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++; if (lastHp - p.hp > maxHit) { maxHit = lastHp - p.hp; maxHitT = G.t } if (st.pick) pickDmg += lastHp - p.hp } else if (p.hp > lastHp) healed += p.hp - lastHp
                 lastHp = p.hp; minHp = Math.min(minHp, p.hp / p.maxHp); if (p.hp < p.maxHp * 0.3) lowT += dt
                 if (++steps % 30 === 0) await sleep(pace) // 每一遊戲秒讓出 pace 毫秒：伺服器擲骰（run_drop）的結果才來得及在戰鬥中落地（掉落的藥水要撿得到）
@@ -125,6 +192,8 @@
             pLeft: potN && G.pot ? ['pot_r', 'pot_o', 'pot_w'].map((k) => (G.pot.have[k] - G.pot.used[k]) | 0).join('/') : '', pickDmg: Math.round(pickDmg), slowF: slow, // pLeft：帶出去的＋撿到的－喝掉的
             tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0 })
         void have0
+        Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
+        Object.assign(row, { mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(300)
