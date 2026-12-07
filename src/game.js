@@ -73,7 +73,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 // 原始素材路徑 → 實際下載的網址（有轉換版就用轉換版）
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
-    grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=4', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=5', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -734,7 +734,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.3.0'
+const BUILD = '1.4.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -4083,7 +4083,7 @@ function openNews() {
             const d = add(body, 'details', 'news'); d.open = i === 0
             const sm = add(d, 'summary', '')
             add(sm, 'span', 'ver', 'v' + n.v); add(sm, 'span', 'nm', n.title); if (i === 0 && unread) add(sm, 'span', 'tagnew', 'NEW'); add(sm, 'span', 'dt', n.date)
-            const ul = add(d, 'ul', ''); for (const it of n.items || []) add(ul, 'li', '', it)
+            const ul = add(d, 'ul', ''); for (const it of n.items || []) { if (String(it).startsWith('## ')) add(ul, 'li', 'sec', it.slice(3)); else add(ul, 'li', '', it) }
         })
         add(body, 'div', 'hint', '點版本標題可以展開／收合')
     })
@@ -4269,7 +4269,7 @@ const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : key[0] === '
 const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
 const LOOT_ROWS = 10
-const lootUrl = () => aurl('items/loot.png?v=4') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
+const lootUrl = () => aurl('items/loot.png?v=5') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
 const icoPos = (i) => (i && typeof i === 'object' ? (i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
@@ -4388,6 +4388,7 @@ function gearAct(key) {
         bookLocal(cls, key)
     }
     else if (I.use === 'rename') { hideTip(); openRename(); return }
+    else if (I.use === 'jobreset') { hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
 }
 // 本機使用勇者手記（訪客；或伺服器還沒有 use_jobbook 時）
@@ -4419,6 +4420,74 @@ async function useJobBook(cls) {
     if (r.reason === 'old') { const i = save.bag.findIndex((x) => x && x.k === 'jobbook'); if (i >= 0) bookLocal(cls, 'b' + i); return } // 伺服器還沒更新（沒有 use_jobbook）：照舊在本機使用
     if (r.reason === 'stale') cloudPush()
     gearToast(BOOK_WHY[r.reason] || BOOK_WHY.net, true)
+}
+// v1.4.0 回溯沙漏：全職業 JOB 重置。確認視窗的數字一律來自伺服器（jobreset_preview），按下確認時把同一份預覽的存檔版本與返還數量送給 use_jobreset，
+//   伺服器在同一個交易裡扣沙漏、發手記、重置 JOB；資料在確認期間變了（版本或返還數量不同）就重新取得預覽，請玩家再確認一次。
+const RESET_WHY = {
+    banned: '帳號已被停權。', restart: '遊戲已更新，請重新整理頁面後再使用。', off: '這個道具目前無法使用。', old: '這個道具目前無法使用。', nosave: '找不到雲端存檔，請重新登入後再試。',
+    noitem: '背包裡找不到回溯沙漏（可能在其他裝置用掉了）。', nojob: '所有職業都還沒有累積任何 JOB 經驗，沙漏沒有用掉。',
+    room: '背包與暫存箱放不下返還的勇者手記，請先整理背包。沙漏沒有用掉。', busy: '還有一場戰鬥正在進行或等待結算，結算完成後再使用。', net: '連不上伺服器，沙漏沒有用掉，請再試一次。'
+}
+const JR = { busy: false }
+async function jrPreview() {
+    for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出，預覽才是最新的
+    if (ACCT.dirty) return { ok: false, reason: 'net' }
+    try { return await OLA.rpc('jobreset_preview', {}) } catch (x) { console.warn('jobreset_preview', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
+}
+async function openJobReset(note) {
+    if (state !== 'town') return gearToast('回溯沙漏只能在城鎮使用。', true)
+    if (!forgeAcct() || !ACCT.ready) return gearToast('帳號還沒連上伺服器，連上後再使用。', true)
+    if (JR.busy) return
+    JR.busy = true; const pv = await jrPreview(); JR.busy = false
+    if (!pv.ok) return gearToast(RESET_WHY[pv.reason] || RESET_WHY.net, true)
+    if (state !== 'town') return
+    openInfo('回溯沙漏', (body) => {
+        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
+        const fmt = (n) => (+n || 0).toLocaleString(), ord = ['knight', 'mage', 'archer', 'swordsman'], ks = Object.keys(pv.cls || {}).sort((a, b) => ord.indexOf(a) - ord.indexOf(b))
+        const box = add(body, 'div', 'jrbox')
+        if (note) add(box, 'div', 'jrwarn', note)
+        const hd = add(box, 'div', 'jrhead'); add(hd, 'span', 'jrico').style.cssText = icoPos(ITEMS.jobreset)
+        add(hd, 'div', 'jrintro', '倒轉沙漏後，所有職業的 JOB 都會回到 Lv 1，一路累積的 JOB 經驗化為勇者手記。之後可以把手記用在任何想培養的職業上。')
+        const tb = add(box, 'table', 'jrtab'), tr0 = add(add(tb, 'thead'), 'tr'); for (const t of ['職業', '目前 JOB', '累積經驗']) add(tr0, 'th', '', t)
+        const tbd = add(tb, 'tbody')
+        for (const k of ks) { const r = pv.cls[k], tr = add(tbd, 'tr'); add(tr, 'td', '', CLASSES[k] ? CLASSES[k].name : k); add(tr, 'td', '', 'Lv ' + r.lv); add(tr, 'td', '', fmt(r.cum)) }
+        const tf = add(add(tb, 'tfoot'), 'tr'); add(tf, 'td', '', '合計'); add(tf, 'td', '', ''); add(tf, 'td', '', fmt(pv.total))
+        const got = add(box, 'div', 'jrgot'); got.innerHTML = `返還 <span class="jrbk" style="${icoPos(ITEMS.jobbook)}"></span> 勇者手記 <b>${fmt(pv.books)}</b> 本`
+        add(box, 'div', 'jrrule', `計算方式：四個職業的累積經驗先加總，再除以每本手記的 ${fmt(pv.book)} 經驗，四捨五入一次（${fmt(pv.total)} ÷ ${fmt(pv.book)} ≈ ${(pv.total / pv.book).toFixed(2)} → ${fmt(pv.books)} 本）。`)
+        const ul = add(box, 'ul', 'jrlist')
+        for (const t of ['騎士、法師、弓手、武士全部回到 JOB Lv 1，累積經驗歸零。', '技能樹的配點與攜帶技能全部重置，只保留 Lv 1 的三招基礎技能；技能點依 JOB 1 重新計算。',
+            '依 JOB 等級成長的能力（奧術、狩獵、武道精通等）立即回到 JOB 1 的數值。',
+            '裝備、強化、金幣、鑽石、藥水、強化石、背包與倉庫的道具、原本持有的勇者手記、信件與通關紀錄都不受影響。',
+            '使用後消耗 1 個回溯沙漏，重置無法復原。']) add(ul, 'li', '', t)
+        if (pv.total > 0 && pv.books === 0) add(box, 'div', 'jrwarn', `⚠ 累積經驗不到 ${fmt(Math.ceil(pv.book / 2))}，這次不會返還任何勇者手記，但所有職業仍會重置為 JOB 1。`)
+        const why = pv.total <= 0 ? RESET_WHY.nojob : pv.have < 1 ? RESET_WHY.noitem : pv.busy ? RESET_WHY.busy : !pv.room ? RESET_WHY.room : ''
+        if (why) add(box, 'div', 'jrwarn', why)
+        const tip = add(box, 'div', 'lgTip bad')
+        const bar = add(box, 'div', 'jrbtns'), no = add(bar, 'button', 'btn', '取消'), ok = add(bar, 'button', 'btn big jrgo', '確認重置')
+        ok.disabled = !!why; no.onclick = () => show('#info', false)
+        ok.onclick = async () => {
+            if (JR.busy || ok.disabled) return
+            JR.busy = true; ok.disabled = true; ok.textContent = '回溯中…'; tip.textContent = ''
+            let r
+            try { r = await OLA.rpc('use_jobreset', { p_rev: pv.rev, p_books: pv.books }) } catch (x) { console.warn('use_jobreset', x); r = { ok: false, reason: noFn(x) ? 'old' : 'net' } }
+            JR.busy = false
+            if (r.ok) {
+                ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); show('#info', false); renderGear(); jobHud(); refreshMenu(); NET.acc = Math.max(NET.acc, 0)
+                jrFx(r.books | 0); gearToast(`時光回溯完成：所有職業回到 JOB 1，獲得勇者手記 ×${fmt(r.books)}` + (r.boxed ? `（背包放不下的 ${r.boxed} 格放進了暫存箱）` : '') + '。')
+                return
+            }
+            if (r.reason === 'stale' || r.reason === 'changed') { show('#info', false); openJobReset('⚠ 你的資料在確認期間有變動，以下是最新的返還數量，請重新確認。'); return }
+            ok.textContent = '確認重置'; ok.disabled = r.reason === 'noitem' || r.reason === 'nojob'
+            tip.textContent = RESET_WHY[r.reason] || RESET_WHY.net
+        }
+    })
+}
+// 使用時的效果：沙漏在畫面中央翻轉、紫色光環擴散，手記從沙漏飛散
+function jrFx(books) {
+    const fx = document.createElement('div'); fx.className = 'jrfx'
+    fx.innerHTML = `<div class="jrglow"></div><span class="jrhg" style="${icoPos(ITEMS.jobreset)}"></span>` + Array.from({ length: Math.min(8, Math.max(2, books)) }, (_, i) => `<span class="jrfly" style="${icoPos(ITEMS.jobbook)};--a:${i * 45 + 20}deg;--d:${(i * 0.06).toFixed(2)}s"></span>`).join('') + `<div class="jrtxt">時光回溯<small>勇者手記 ×${books.toLocaleString()}</small></div>`
+    $('#town').appendChild(fx); setTimeout(() => fx.remove(), 2600)
+    tone(392, 0.5, 'sine', 0.06, 400); tone(587, 0.4, 'triangle', 0.05, -200, 0.25); tone(784, 0.6, 'triangle', 0.05, 0, 0.55); tone(1175, 0.5, 'sine', 0.04, 0, 0.75)
 }
 // 把背包裡的裝備賣給商人（金幣等值入帳；帳號存檔由伺服器核對「少一件裝備、多的金幣不超過賣價」）
 // v1.0.3 起，帳號玩家的賣出改由伺服器執行（shop_sell：伺服器拿掉裝備、加金幣）；伺服器還沒更新或還沒開放時照舊在本機處理。
@@ -5727,13 +5796,14 @@ function watchLabel() {
     if (txt !== WATCH.lbl) { WATCH.lbl = txt; $('#watchInfo').textContent = txt }
 }
 // 網路來的資料一律當成不可信：只取白名單欄位、確認是有限數字，畫的時候才不會出錯
+const PUFF_C = ['#fff4c8', '#dff2ff', 'rgba(196,176,140,0.55)', 'rgba(200,180,140,0.6)', '#3a2c50']
 function fxSafe(r) {
     if (!r || typeof r !== 'object' || !FX_TYPES.includes(r.type)) return null
     const f = { type: r.type, t: 0 }
     for (const k of FX_NUM) if (r[k] !== undefined) { const v = +r[k]; if (!isFinite(v)) return null; f[k] = v }
     if (!(f.life > 0) || f.life > 12 || !isFinite(f.x + f.y)) return null
     if (f.type === 'spr') { if (!FXD[r.key]) return null; f.key = r.key; if (f.s === undefined) f.s = 1; if (f.f0 === undefined) f.f0 = 0; if (f.f1 === undefined) f.f1 = FXD[r.key][3] - 1 }
-    else if (f.type === 'puff') f.c = '#ffb04a'
+    else if (f.type === 'puff') f.c = PUFF_C.includes(r.c) ? r.c : '#ffb04a' // 只收遊戲裡固定使用的顏色（刀刃火花、塵土、暗煙），其他一律橘色
     else if (f.type === 'chain') {
         if (!Array.isArray(r.pts)) return null
         f.pts = r.pts.slice(0, 16).filter((q) => Array.isArray(q) && isFinite(+q[0] + +q[1])).map((q) => [+q[0], +q[1]]); if (f.pts.length < 2) return null
