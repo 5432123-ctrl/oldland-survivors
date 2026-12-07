@@ -3528,11 +3528,10 @@ const TOWN_OBJ = [
     ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
     ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['oak2', 1380, 560], ['blossom', 470, 400], ['oak1', 900, 980], ['oak2', 380, 620], ['blossom', 640, 960]
 ].map(([img, x, y]) => ({ k: 3, img, t: TPROP[img], x, y }))
-// 路燈（日夜循環，Beta）：廣場四角是鐵製路燈，往外的村道是木柱吊燈
+// 路燈（日夜循環）：廣場上方兩盞鐵製路燈，往外的村道路口各一盞木柱吊燈；數量少、照得遠（使用者回饋：路燈太多）
 const TOWN_LAMPS = [
-    ['lampI', 832, 522], ['lampI', 1068, 522], ['lampI', 832, 676], ['lampI', 1068, 676],
-    ['lampW', 548, 300], ['lampW', 1140, 250], ['lampW', 1450, 280], ['lampW', 1470, 600], ['lampW', 1440, 820],
-    ['lampW', 960, 1112], ['lampW', 475, 840], ['lampW', 250, 660], ['lampW', 330, 1150], ['lampW', 1300, 1125], ['lampW', 1255, 742]
+    ['lampI', 832, 522], ['lampI', 1068, 522],
+    ['lampW', 548, 300], ['lampW', 1450, 280], ['lampW', 250, 660], ['lampW', 1440, 820], ['lampW', 330, 1150], ['lampW', 960, 1112]
 ]
 TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img], x, y, li }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
@@ -5277,7 +5276,7 @@ function dnNight(L, Tp, vw, vh, list, st) {
     for (const o of list) {
         if (o.k === 3) {
             const t = o.t
-            if (t.lamp !== undefined) { const l = dnLit(0.3 + hash(o.li, 1, 77) * 0.22); if (l > 0) { const fl = 0.95 + Math.sin(st * 9.3 + o.li * 2.1) * 0.05; dnLight(g, o.x + t.fx * 0.6, o.y - 10, 112 * fl, lampC, 0.95 * l); dnLight(g, o.x + t.fx, o.y + t.fy, 46, lampC, 0.8 * l) } }
+            if (t.lamp !== undefined) { const l = dnLit(0.3 + hash(o.li, 1, 77) * 0.22); if (l > 0) { const fl = 0.95 + Math.sin(st * 9.3 + o.li * 2.1) * 0.05; const cx = o.x + t.fx * 0.6, cy = o.y - 10; dnLight(g, cx, cy, 210 * fl, lampC, 0.5 * l); dnLight(g, cx, cy, 120 * fl, lampC, 0.6 * l); dnLight(g, cx, cy, 55, lampC, 0.55 * l); dnLight(g, o.x + t.fx, o.y + t.fy, 50, lampC, 0.8 * l) } } // 光圈照得遠、越靠近燈越亮（三層疊加）
             else if (DN.win[o.img]) { const W0 = DN.win[o.img], ox = o.x - t.ax, oy = o.y - t.ay; for (let j = 0; j < W0.length; j += 2) dnLight(g, ox + W0[j][0], oy + W0[j][1] + 14, 46, winC, 0.55 * dnLit(0.3)) }
             else if (o.img === 'fountain') dnLight(g, o.x, o.y - 40, 120, softC, 0.35 * lv) // 噴水池的水面反光，讓廣場中心不會太暗
             else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70, 90, '120,130,190', 0.6 * lv)
@@ -5302,7 +5301,7 @@ function dnNight(L, Tp, vw, vh, list, st) {
             if (t.lamp !== undefined) {
                 const i = o.li, l = dnLit(0.3 + hash(i, 1, 77) * 0.22); if (l <= 0) continue
                 const fx = o.x + t.fx, fy = o.y + t.fy, fl = 0.9 + Math.sin(st * 9.3 + i * 2.1) * 0.06 + Math.sin(st * 23.7 + i) * 0.04
-                scnGlow(fx, fy, 34 * fl, 30 * fl, '255,196,110', 0.5 * l * fl)
+                scnGlow(fx, fy, 44 * fl, 38 * fl, '255,196,110', 0.55 * l * fl)
                 ctx.globalAlpha = l * fl; ctx.fillStyle = '#ffe9b0'; ctx.fillRect(Math.round(fx - t.gw), Math.round(fy - t.gh), t.gw * 2, t.gh * 2)
                 ctx.globalAlpha = l; ctx.fillStyle = '#fff8e0'; ctx.fillRect(Math.round(fx) - 1, Math.round(fy - 1 + Math.sin(st * 11 + i) * 0.6), 2, 3)
                 if (!lite && l > 0.5) { // 繞著燈飛的小飛蛾
