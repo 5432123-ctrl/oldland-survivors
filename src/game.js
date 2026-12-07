@@ -4995,6 +4995,72 @@ function mirrorGlow(o) {
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34); g.addColorStop(0, 'rgba(170,225,255,0.9)'); g.addColorStop(1, 'rgba(90,160,255,0)')
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy, 26, 36, 0, 0, TAU); ctx.fill(); ctx.restore()
 }
+// 噴水池的水流（純裝飾、只在用戶端）：保留原圖，只在圖上的水柱、水盆畫程式化的流動。
+// 低成本原則：沒有新圖、沒有額外畫布；物件池在載入時一次建好（不會因進出副本累積）；
+// 狀態每秒只更新 15 次（像素風的低幀動畫），畫面外、副本中、背景分頁（rAF 停止）都不更新也不畫。
+// 座標是噴水池原圖（236×236）上的像素位置，取自圖上的藍色水柱。
+const FTN = {
+    on: true, hz: 15, acc: 0, last: 0, t: 0, ticks: 0,
+    // 水柱（原圖座標）：起點、控制點、終點；up = 上層（噴口 → 上盆），下層 = 上盆邊緣 → 下方水池
+    jets: [[112, 40, 103, 44, 103, 63], [117, 40, 119, 50, 119, 70], [117, 40, 127, 44, 128, 63],
+        [90, 75, 87, 84, 90, 100], [99, 80, 98, 90, 101, 99], [127, 81, 130, 90, 128, 100], [137, 75, 141, 84, 139, 100]],
+    land: [[103, 64, 0], [119, 70, 0], [128, 64, 0], [90, 101, 1], [101, 100, 1], [128, 101, 1], [139, 100, 1]], // 水花落點（1 = 下方大水池，會起漣漪）
+    drops: Array.from({ length: 28 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, fy: 0, a: 0 })), // 水滴／水花（固定 28 顆）
+    rings: Array.from({ length: 6 }, () => ({ x: 0, y: 0, r: 0, a: 0 })), // 漣漪
+    glint: Array.from({ length: 4 }, (_, i) => ({ x: 0, y: 0, w: 0, ph: i * 1.7 })), // 水面反光
+    dash: [2, 4], none: []
+}
+for (const g of FTN.glint) ftnGlint(g)
+function ftnSpawn(x, y, vx, vy, fy) {
+    for (const d of FTN.drops) if (d.a <= 0) { d.x = x; d.y = y; d.vx = vx; d.vy = vy; d.fy = fy; d.a = 1; return }
+}
+function ftnGlint(g) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 0.82; g.x = 115 + Math.cos(a) * 40 * r; g.y = 107 + Math.sin(a) * 8 * r; g.w = 2 + (Math.random() * 4 | 0) }
+function ftnStep(h) {
+    const F = FTN, lite = QL.lvl >= 2; F.t += h; F.ticks++
+    // 噴口頂端：持續往上冒、往兩側落進上盆的小水滴
+    if (Math.random() < (lite ? 0.45 : 0.9)) ftnSpawn(114 + rnd(-1, 2), 38, rnd(-16, 16), rnd(-34, -18), 62)
+    // 落點的水花：小小地往上濺，落回水面就消失
+    for (const L of F.land) if (Math.random() < (lite ? 0.12 : 0.26)) ftnSpawn(L[0] + rnd(-2, 2), L[1] - 1, rnd(-10, 10), rnd(-26, -12), L[1])
+    // 下方水池的漣漪：在落點附近輪流擴散
+    if (Math.random() < 0.3) for (const r of F.rings) if (r.a <= 0) { const L = F.land[3 + (Math.random() * 4 | 0)]; r.x = L[0] + rnd(-2, 2); r.y = L[1] + 3; r.r = 1.5; r.a = 1; break }
+    for (const d of F.drops) {
+        if (d.a <= 0) continue
+        d.vy += 150 * h; d.x += d.vx * h; d.y += d.vy * h
+        if (d.vy > 0 && d.y >= d.fy) d.a = 0
+    }
+    for (const r of F.rings) if (r.a > 0) { r.r += 9 * h; r.a -= 0.75 * h }
+    for (const g of F.glint) { g.ph += h * 1.6; if (g.ph > TAU) { g.ph -= TAU; ftnGlint(g) } }
+}
+// 畫在噴水池原圖的上面（y 排序裡緊接在噴水池之後，前後遮擋和原圖一致）
+function fountainFx(o) {
+    const F = FTN; if (!F.on) return
+    const now = performance.now() / 1000, gap = now - F.last; F.last = now
+    if (gap > 0.5) F.acc = 0; else F.acc += gap // 剛回到畫面（副本回來、背景回來、走回廣場）：不補算錯過的時間
+    let n = 0, h = 1 / F.hz; while (F.acc >= h && n < 2) { F.acc -= h; n++; ftnStep(h) }
+    if (F.acc > h) F.acc = 0
+    const ox = o.x - o.t.ax, oy = o.y - o.t.ay, t = F.ticks
+    ctx.save(); ctx.translate(ox, oy)
+    // 水柱：沿著原圖的水柱畫往下流動的亮紋（虛線位移 = 水往下流）
+    ctx.lineCap = 'round'; ctx.setLineDash(F.dash); ctx.strokeStyle = '#eefbff'; ctx.lineWidth = 1.3
+    for (let i = 0; i < F.jets.length; i++) {
+        const j = F.jets[i]; ctx.lineDashOffset = -(t * (i < 3 ? 0.9 : 1.2) + i * 2.3); ctx.globalAlpha = i < 3 ? 0.55 : 0.7
+        ctx.beginPath(); ctx.moveTo(j[0], j[1]); ctx.quadraticCurveTo(j[2], j[3], j[4], j[5]); ctx.stroke()
+    }
+    ctx.setLineDash(F.none)
+    // 漣漪：壓扁的橢圓，越擴越淡
+    ctx.strokeStyle = '#d9f4ff'; ctx.lineWidth = 0.9
+    for (const r of F.rings) {
+        if (r.a <= 0) continue
+        ctx.globalAlpha = r.a * 0.6; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.32, 0, 0, TAU); ctx.stroke()
+    }
+    // 水面反光：短短的亮線緩慢明滅
+    ctx.fillStyle = '#ffffff'
+    for (const g of F.glint) { const a = Math.sin(g.ph * 0.5); if (a <= 0.05) continue; ctx.globalAlpha = a * 0.55; ctx.fillRect(Math.round(g.x), Math.round(g.y), g.w, 1) }
+    // 水滴與水花：整數像素的小方塊
+    ctx.fillStyle = '#f4fdff'; ctx.globalAlpha = 0.9
+    for (const d of F.drops) if (d.a > 0) ctx.fillRect(Math.round(d.x), Math.round(d.y), 1.5, 1.5)
+    ctx.restore()
+}
 function renderTown() {
     const p = T.p, z = ZOOM * DPR, vw = W / ZOOM, vh = H / ZOOM
     const camX = vw >= TW ? TW / 2 : clamp(p.x, vw / 2, TW - vw / 2), camY = vh >= TH ? TH / 2 : clamp(p.y - 30, vh / 2, TH - vh / 2), L = camX - vw / 2, Tp = camY - vh / 2
@@ -5027,6 +5093,7 @@ function renderTown() {
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = true; ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
             if (o.img === 'mirror') mirrorGlow(o)
+            else if (o.img === 'fountain') fountainFx(o)
         } else if (o.k === 5) {
             const im = IMG[o.img]
             if (im && o.fw) ctx.drawImage(im, (Math.floor(p.at * 7) % o.nf) * o.fw, o.dir * o.fh, o.fw, o.fh, Math.round(o.x - o.s * o.ax), Math.round(o.y - o.s * o.ay), o.s * o.fw, o.s * o.fh)
@@ -8578,6 +8645,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { FTN, fountainFx, ftnStep, renderTown, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()
