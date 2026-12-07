@@ -3612,7 +3612,7 @@ const expOpen = () => !$('#exped').classList.contains('hidden')
 function stoneSrc(D, dfi) {
     const F = diffsOf(D)[dfi], L = gearOn() && LCFG.dg[D.id], at = LOOT.at, d = Math.min(dfi, 2)
     const se = L ? at(L.se, dfi) : STONE_ELITE[d], sb = L ? at(L.sb, dfi) : STONE_BOSS[d], sc = L ? at(L.sc, dfi) : STONE_CLEAR[d], sf = L ? L.sf : STONE_FIRST
-    return [`精英 ${Math.round(se * 100)}% 掉 1 顆`, `${F.names.king} ${sb} 顆`, `${F.names.lord} ${sb} 顆`, `通關 ${sc} 顆（首次通關再 +${sf}）`]
+    return [`精英 ${Math.round(se * 100)}% 掉 1 顆`, ...(sb ? [`${F.names.king} ${sb} 顆`, `${F.names.lord} ${sb} 顆`] : []), `通關 ${sc} 顆（首次通關再 +${sf}）`] // v18 起王不掉強化石（sb 0）就不列
 }
 // 這個副本・難度會掉的裝備（依品質排序）與每件的掉落來源和機率（打倒一次拿到的機率；討伐寶箱 = 轉盤停在這一格的機率）
 const pctS = (p) => { const v = p * 100; return +v.toFixed(v >= 1 ? 1 : v >= 0.1 ? 2 : v >= 0.01 ? 3 : 4) + '%' } // 金裝這種萬分之一等級的機率也要看得出來
