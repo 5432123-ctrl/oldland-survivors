@@ -57,6 +57,9 @@ drop table if exists public.job_rank_meta;
 delete from public.game_config where k = 'spec';
 commit;
 `
+// Supabase 的 API 角色開著 pg_safeupdate：沒有 where 的 delete／update 會失敗（PGlite 沒有這個限制，所以這裡另外檢查）
+const unsafe = patch.split('\n').filter((l) => /^\s*(delete from|update) public\.\w+(\s+set\s[^;]*)?;/i.test(l) && !/\bwhere\b/i.test(l))
+if (unsafe.length) throw new Error('沒有 where 的 delete／update（正式資料庫會拒絕）：\n' + unsafe.join('\n'))
 fs.writeFileSync(new URL('supabase/patch-v1.4.1.sql', root), patch)
 fs.writeFileSync(new URL('supabase/patch-v1.4.1-rollback.sql', root), rollback)
 

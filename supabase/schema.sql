@@ -3902,7 +3902,7 @@ declare
     c jsonb := (select g.v from public.game_config g where g.k = 'loot');
     n integer;
 begin
-    delete from public.job_rank;
+    delete from public.job_rank where true; -- Supabase 的 pg_safeupdate 不接受沒有 where 的 delete
     with s as (
         select sv.user_id, coalesce(p.name, sv.data ->> 'name', '勇者') as name, public._job_sum(sv.data, c) as js
         from public.saves sv join public.profiles p on p.id = sv.user_id
