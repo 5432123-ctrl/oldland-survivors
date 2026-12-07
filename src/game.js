@@ -735,7 +735,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.4.2'
+const BUILD = '1.4.3'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -5187,7 +5187,6 @@ const DN = {
     // 天色關鍵影格：[一輪中的秒數, 夜色 0～1, multiply 顏色 r, g, b]（0 = 白天開始；540 黃昏開始；660 入夜；1080 清晨開始）
     key: [[0, 0, 255, 255, 255], [540, 0, 255, 255, 255], [575, 0.12, 255, 228, 186], [610, 0.35, 236, 170, 140], [638, 0.7, 138, 116, 164], [660, 1, 74, 88, 148],
         [870, 1, 64, 78, 138], [1080, 1, 74, 88, 148], [1112, 0.72, 120, 120, 172], [1150, 0.38, 222, 178, 186], [1182, 0.1, 255, 230, 214], [1200, 0, 255, 255, 255]],
-    phase: [[0, '白天'], [540, '黃昏'], [660, '夜晚'], [1080, '清晨']],
     // 路燈：[x, y, 0 = 鐵製（廣場）／1 = 木柱吊燈（村道）]
     lamps: [],
     // 窗戶（原圖座標）：[中心 x, 中心 y, 半寬, 半高]；house2 是 house3 的左右鏡像
@@ -5201,10 +5200,6 @@ const DN = {
     hallLamp: [[81, 180], [146, 186]] // 公會大廳門口的兩盞壁燈
 }
 DN.win.house2 = DN.win.house3.map(([x, y, a, b]) => [210 - x, y, a, b])
-{ // 測試用（只在 Beta）：?tod=day|dusk|night|dawn|秒數 固定時段；?tod=fast 讓一輪變成 2 分鐘。畫面右下角會出現可以點的切換鈕
-    const q = /[?&]tod=([\w.]+)/.exec(location.search)
-    if (q && (BETA || location.hostname === 'localhost')) { const v = q[1], m = { day: 300, dusk: 600, night: 860, dawn: 1130 }; if (v === 'fast') DN.fast = 10; else DN.fix = m[v] !== undefined ? m[v] : (+v || 0) % 1200; DN.test = true }
-}
 const dnSmooth = (a) => a * a * (3 - 2 * a)
 // 現在是一輪中的第幾秒（伺服器時間；時鐘校正用平滑的方式套上，避免剛開頁量到時差時天色突然跳）
 function dnClock() {
@@ -5364,22 +5359,6 @@ function dnNight(L, Tp, vw, vh, list, st) {
         ctx.restore()
     }
 }
-// 測試用的時段切換鈕（只有 Beta 網址帶 ?tod= 時才出現）
-function dnTestUI() {
-    let b = $('#dnTest')
-    if (!b) {
-        b = document.createElement('button'); b.id = 'dnTest'
-        b.style.cssText = 'position:fixed;left:8px;top:64px;z-index:50;padding:6px 10px;border-radius:6px;border:1px solid #d9b45a;background:rgba(20,17,13,.85);color:#ffe2a0;font:bold 13px sans-serif;cursor:pointer'
-        const seq = [['白天', 300, 1], ['黃昏', 590, 1], ['夜晚', 860, 1], ['清晨', 1120, 1], ['快轉×10', null, 10], ['真實時間', null, 1]]
-        b.onclick = () => { DN.ti = ((DN.ti ?? -1) + 1) % seq.length; const s = seq[DN.ti]; DN.fix = s[1]; DN.fast = s[2] }
-        document.body.appendChild(b)
-    }
-    if (state !== 'town') { b.style.display = 'none'; return }
-    b.style.display = ''
-    let p = DN.phase[0][1]; for (const [s, nm] of DN.phase) if (DN.t >= s) p = nm
-    const m = Math.floor(DN.t / 60), s = Math.floor(DN.t % 60), txt = `🕒 ${p} ${m}:${String(s).padStart(2, '0')}${DN.fast > 1 ? ' ×' + DN.fast : DN.fix !== null ? ' 固定' : ''}（點一下切換）`
-    if (b.textContent !== txt) b.textContent = txt
-}
 function renderTown() {
     const p = T.p, z = ZOOM * DPR, vw = W / ZOOM, vh = H / ZOOM
     const camX = vw >= TW ? TW / 2 : clamp(p.x, vw / 2, TW - vw / 2), camY = vh >= TH ? TH / 2 : clamp(p.y - 30, vh / 2, TH - vh / 2), L = camX - vw / 2, Tp = camY - vh / 2
@@ -5436,7 +5415,6 @@ function renderTown() {
     if (DN.on) dnUpdate()
     if (SCN.on && DN.day > 0) scnFlies(L, Tp, vw, vh, st)
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
-    if (DN.test) dnTestUI()
     // 螢幕座標的文字：互動點標籤、名字、對話泡泡
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
@@ -8944,7 +8922,6 @@ function frame(now) {
         else if (state === 'town') updateTown(dt)
         else if (state === 'watch') { try { updateWatch(dt) } catch (e) { console.warn('watch', e); watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
         { const nd = Math.min(1, raw / 1000); netTick(nd); specTick(nd) } // 連線用真實經過時間：手機掉幀（dt 被夾在 0.05）時心跳與快照節奏才不會變慢
-        if (DN.test && state !== 'town') dnTestUI() // 測試鈕：離開村莊就收起來
         if (state === 'town') renderTown()
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
