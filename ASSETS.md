@@ -35,7 +35,6 @@
 | `assets/items/gear.png` | 以 PixelLab 產生的 32px 道具圖示（17 格橫排：皮帽、手套、皮靴、長褲、腰帶、皮甲、法袍、紅玉戒指、藍玉戒指、護符、長劍、木杖、補給箱、紅色藥水、金幣袋、更名卷軸、強化石；強化石是 PixelLab `create_image_pixflux` 32px，原圖另存 `素材包/強化石-icon32.png`），圖格編號見 `src/game.js` 的 `ITEMS[*].icon` | PixelLab 使用條款，同上 |
 | `assets/items/loot.png` | 以 PixelLab（pixflux 32px、透明背景）產生的副本掉落裝備與道具圖示，10 欄 × 8 列、每格 32px：第 0–25 格哥布林之夜裝備、26–52 格亡骨墓穴裝備、53 大金幣袋、54 勇者手記、55 討伐寶箱小圖示、56–75 格白色基礎裝備（木製／皮革，原始單張圖在 `素材包/裝備圖示/white/`）。格號對應 `src/loot.js` 每件道具的 `li`；原始單張圖在 `素材包/裝備圖示/`（不進版控） | 自行生成 | 第 76–78 格是治癒藥水（紅／橙／白；紅色由 PixelLab pixflux 產生，橙、白以同一瓶身換色，原檔在 `素材包/物品/{紅色,橙色,白色}治癒藥水.png`）。
 | `assets/items/bchest.png` | 以 PixelLab 產生的討伐寶箱（64px，打倒最終王後掉在地上、轉盤中央也用這張） | 自行生成 |
-| `assets/hats/cap.png` | 以 PixelLab（Pro Flash 八方向物件）產生的初心者皮帽，8 個方向各 32px 橫排（下、左下、左、左上、上、右上、右、右下），再用 `tools/hat_clean.py` 挖空帽口內側 | PixelLab 使用條款，同上 |
 | `assets/ui/{win,slot,hp-bar,btn-bag,btn-equip}.png` | `素材包/UI/`（character-status、hotbar-slot、hp-bar、buttons/item、buttons/skill；只裁掉四周透明邊）：win 是背包／裝備視窗外框（九宮格）、slot 道具格、hp-bar 戰鬥 HP 條、btn-bag／btn-equip 城鎮按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/ui/{btn-skill,btn-gear}.png` | `素材包/UI/`（buttons/skill、buttons/equip 裁掉透明邊）：btn-skill 是城鎮的「技能」按鈕（職業技能樹）、btn-gear 是技能樹開放後「裝備」按鈕改用的圖示（原本裝備按鈕借用的是 skill 圖示）。技能樹視窗沿用背包／裝備的 win 外框與 slot 格子 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/ui/btn-mail.png` | `tools/gen-mail-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上信封與紅色封蠟（24×24）。城鎮的「郵件」按鈕 | 外框為使用者提供的 OLDLAND UI 素材，信封自行繪製 |

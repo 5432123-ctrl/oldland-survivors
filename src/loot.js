@@ -94,7 +94,7 @@ const GEAR = {
     w_blade1: { name: '木刀', li: 62, slot: 'weapon', cls: 'swordsman', q: 0, st: { atk: 4 }, desc: '武士入門時每天揮一千次的木刀，刀身被手汗磨得發亮。' },
     w_blade2: { name: '皮柄彎刀', li: 63, slot: 'weapon', cls: 'swordsman', q: 0, st: { atk: 6 }, desc: '刀鞘與刀柄都包著皮革的輕彎刀，出鞘不帶聲響。' },
     w_head1: { name: '木片盔', li: 64, slot: 'head', q: 0, st: { hp: 8, def: 0.5 }, desc: '幾片木板用麻繩綁成的頭盔，至少擋得住落石。' },
-    w_head2: { name: '皮帽', li: 65, slot: 'head', q: 0, st: { hp: 10, def: 1 }, hat: 'cap', desc: '縫線紮實的旅人皮帽，戴上去頗有冒險者的樣子。' },
+    w_head2: { name: '皮帽', li: 65, slot: 'head', q: 0, st: { hp: 10, def: 1 }, desc: '縫線紮實的旅人皮帽，戴上去頗有冒險者的樣子。' },
     w_body1: { name: '木片甲', li: 66, slot: 'body', q: 0, st: { hp: 12, def: 1 }, desc: '布衣外頭綁上一排木片，聊勝於無的胸甲。' },
     w_body2: { name: '皮甲', li: 67, slot: 'body', q: 0, st: { hp: 18, def: 1.5 }, desc: '硝製過的牛皮甲，輕便又耐刮，冒險者的第一件護甲。' },
     w_hand1: { name: '木護腕', li: 68, slot: 'hand', q: 0, st: { atk: 1 }, desc: '綁在前臂的木片護腕，揮劍時手腕不容易扭到。' },
