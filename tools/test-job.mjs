@@ -1,4 +1,4 @@
-// JOB 經驗伺服器結算的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql。
+// JOB 經驗伺服器結算的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql（v1.2.0 起正式與測試設定都是 v18）。
 //   node tools/test-job.mjs
 // 驗證：伺服器公式和用戶端（game.js 的 jobNeed／jobGain）一致、通關由伺服器判定、灌報擊殺數有上限、
 //       存檔改不了 JOB 等級／經驗／技能點、勇者手記由伺服器扣與加、新帳號不能帶進本機進度。
@@ -57,10 +57,11 @@ ok(r.data.job.knight.lv === w2.lv && r.data.job.knight.xp === w2.xp && r.sum.job
 rev = r.rev; let jk = r.data.job.knight
 
 // ── 沒打倒終局王卻回報通關：沒有通關獎勵 ──
-r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); run = r.run; await age(run, 400)
-r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 400, p_gold: 0, p_kills: 1000, p_won: true, p_hp50: false, p_king: false, p_first: false })
-want = runXp(0, Math.min(1000, 400 * J.mps[0]), 0, 0, 0, false)
-ok(r.ok && r.sum.won === false && r.sum.job.xp === want, `謊報通關（終局王沒倒、才 400 秒）→ 只有擊殺經驗 ${want}，沒有通關獎勵`, r.sum)
+const EARLY = (((await db.query(`select (v -> 'dg' -> 'goblin' ->> 'lt')::int lt from public.game_config where k = 'loot'`)).rows[0].lt) || 600) - 60 // 終局王出現前（v1.2.0 起 6:00）
+r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); run = r.run; await age(run, EARLY)
+r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: EARLY, p_gold: 0, p_kills: 1000, p_won: true, p_hp50: false, p_king: false, p_first: false })
+want = runXp(0, Math.min(1000, EARLY * J.mps[0]), 0, 0, 0, false)
+ok(r.ok && r.sum.won === false && r.sum.job.xp === want, `謊報通關（終局王沒倒、才 ${EARLY} 秒）→ 只有擊殺經驗 ${want}，沒有通關獎勵`, r.sum)
 rev = r.rev
 
 // ── 灌報擊殺數：每秒最多 mps 隻、每場最多 cap 隻 ──
@@ -183,7 +184,7 @@ for (const [dg, d] of [['goblin', 0], ['goblin', 2], ['crypt', 1], ['crypt', 2]]
 }
 const g0 = await jr('goblin', 1, 3000, 8, 1, 1, true, 'loot_beta'), c0 = await jr('crypt', 1, 3000, 8, 1, 1, true, 'loot_beta')
 ok(Math.abs(c0 / g0 - 1.1) < 0.01, `同樣的戰果，亡骨墓穴是哥布林之夜的 1.1 倍（${g0} → ${c0}）`)
-ok(await jr('crypt', 1, 3000, 8, 1, 1, true, 'loot') === await jr('goblin', 1, 3000, 8, 1, 1, true, 'loot'), '正式設定沒有 jm：兩個副本一樣（正式服不變）')
+{ const g1 = await jr('goblin', 1, 3000, 8, 1, 1, true, 'loot'), c1 = await jr('crypt', 1, 3000, 8, 1, 1, true, 'loot'); ok(g1 === g0 && c1 === c0, `正式設定和測試設定一樣（v1.2.0 公開後）：墓穴 ${c1} = 哥布林 ${g1} × 1.1`) }
 
 console.log(`\n${n - fails}／${n} 通過`)
 process.exit(fails ? 1 : 0)

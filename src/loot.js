@@ -123,7 +123,7 @@ const sell2Of = (k, I) => (I.q === 0 && /^w_.+2$/.test(k) ? SELL2_LEATHER : SELL
 const W = (o) => Object.entries(o) // { key: 權重 } → [[key, 權重]]
 // ───── 伺服器也會用到的設定（純資料，會原封不動存成 JSON）
 const CFG = {
-    v: 18, // v18（Beta，2026-12-07）：強化石第二次下修（王不再掉強化石，sc／se 降低）。v17（Beta，2026-12-07）：JOB 難度與章節收益（job.kill.mob、job.clear、dg.jm）、強化石產量下修（sc／se／sb）。v16（Beta，副本節奏加速）：終局王 6:00、出怪模型壓縮（dg.kt／lt／es／ee／ef／ew）。v15（v1.1.1，2026-12-07 公開）：弓手與武士的副本武器加進掉落池
+    v: 18, // v18（v1.2.0，2026-12-07 公開）：強化石第二次下修（王不再掉強化石，sc／se 降低）。v17（Beta，2026-12-07）：JOB 難度與章節收益（job.kill.mob、job.clear、dg.jm）、強化石產量下修（sc／se／sb）。v16（Beta，副本節奏加速）：終局王 6:00、出怪模型壓縮（dg.kt／lt／es／ee／ef／ew）。v15（v1.1.1，2026-12-07 公開）：弓手與武士的副本武器加進掉落池
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,

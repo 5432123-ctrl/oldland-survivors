@@ -34,7 +34,7 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
 {
     const nw = Object.keys(L.GEAR).filter((k) => /^[gc]_(bow|blade)\d$/.test(k))
     ok(nw.length === 16, '弓手與武士各 8 把副本武器（2 副本 × 綠藍紫紅）', nw)
-    ok(prod.v === 15 && beta.v >= 15, '正式設定 v15（v1.1.1 已公開），測試設定 v15 以上', [prod.v, beta.v])
+    ok(prod.v >= 15 && beta.v === prod.v, '正式設定與測試設定同一版（v1.1.1 起；v1.2.0 公開後都是 v18）', [prod.v, beta.v])
     ok(['pe', 'qmax', 'nofb'].every((k) => JSON.stringify(prod[k]) === JSON.stringify(beta[k])), '精英的品質機率（pe）、品質上限、不補抽規則和正式設定完全一樣（王與終局王的 pk／pl 在 v16 依每小時產量校準）')
     ok(nw.every((k) => prod.items[k] && prod.items[k].w === 1 && beta.items[k]), '新武器在正式設定裡（v1.1.1 公開）')
     const ek = (await db.query(`select k from public.enh_items`)).rows.map((r) => r.k)
