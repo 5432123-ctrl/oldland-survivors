@@ -3,9 +3,11 @@
 // 驗證：伺服器公式和用戶端（game.js 的 jobNeed／jobGain）一致、通關由伺服器判定、灌報擊殺數有上限、
 //       存檔改不了 JOB 等級／經驗／技能點、勇者手記由伺服器扣與加、新帳號不能帶進本機進度。
 import { boot } from './pg-mock.mjs'
+import fs from 'node:fs'
 import '../src/loot.js'
-const J = globalThis.OL_LOOT.CFG.job
 const { db, rpc, user } = await boot()
+// 伺服器用的是正式設定（loot.sql）；src/loot.js 可能已經是較新的測試設定（loot_beta），所以對照公式用資料庫裡的正式 job
+const J = (await db.query(`select v -> 'job' as j from public.game_config where k = 'loot'`)).rows[0].j
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 500)) } else console.log('✓ ' + msg) }
 const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
@@ -168,6 +170,20 @@ t = clone((await getSave(B)).data); t.job.knight.lv = 30
 r = await call(B, 'save_put', { p_data: t, p_rev: (await getSave(B)).rev }); ok(r.ok && r.fixed && r.data.job.knight.lv === 7, '切成 "all"：一般玩家也不能改 JOB 等級', r.data && r.data.job)
 r = await call(B, 'account_bootstrap', {}); ok(r.strict === true, '切成 "all"：account_bootstrap 回報嚴格模式')
 r = await call(B, 'save_put', { p_data: t, p_rev: 0, p_force: true }); ok(r.ok === false && r.conflict, '嚴格模式不能用「這台裝置的進度覆蓋雲端」', r)
+
+// ── 測試設定（loot_beta，src/loot.js）：難度收益與章節倍率 dg.jm ──
+await db.exec(fs.readFileSync(new URL('../supabase/loot-beta.sql', import.meta.url), 'utf8'))
+const LB = globalThis.OL_LOOT.CFG, JB = LB.job
+const jr = async (dg, d, mobs, el, k, l, won, key) => (await one(`select public._job_run(jsonb_populate_record(null::public.runs, $1::jsonb), $2, 600, $3, (select v from public.game_config where k = $4)) x`,
+    [JSON.stringify({ dungeon: dg, diff: d, elites: el, kings: k, lords: l }), mobs, won, key])).x
+const wantB = (dg, d, mobs, el, k, l, won) => Math.floor(((Math.min(mobs, JB.cap[d]) * JB.kill.mob + el * JB.kill.elite + k * JB.kill.king + l * JB.kill.lord) * JB.df[d] + (won ? JB.clear[d] : 0)) * JB.rate * ((LB.dg[dg] && LB.dg[dg].jm) || 1))
+for (const [dg, d] of [['goblin', 0], ['goblin', 2], ['crypt', 1], ['crypt', 2]]) {
+    const x = await jr(dg, d, 3000, 8, d === 2 ? 2 : 1, 1, true, 'loot_beta'), w = wantB(dg, d, 3000, 8, d === 2 ? 2 : 1, 1, true)
+    ok(x === w, `測試設定 ${dg}@${d}：伺服器 ${x} = 用戶端公式 ${w}（含章節倍率 ${(LB.dg[dg] && LB.dg[dg].jm) || 1}）`)
+}
+const g0 = await jr('goblin', 1, 3000, 8, 1, 1, true, 'loot_beta'), c0 = await jr('crypt', 1, 3000, 8, 1, 1, true, 'loot_beta')
+ok(Math.abs(c0 / g0 - 1.1) < 0.01, `同樣的戰果，亡骨墓穴是哥布林之夜的 1.1 倍（${g0} → ${c0}）`)
+ok(await jr('crypt', 1, 3000, 8, 1, 1, true, 'loot') === await jr('goblin', 1, 3000, 8, 1, 1, true, 'loot'), '正式設定沒有 jm：兩個副本一樣（正式服不變）')
 
 console.log(`\n${n - fails}／${n} 通過`)
 process.exit(fails ? 1 : 0)

@@ -1675,7 +1675,9 @@ begin
     m := least(greatest(coalesce(p_mobs, 0), 0), public._at(j -> 'cap', p_r.diff), floor(greatest(coalesce(p_t, 0), 0) * public._at(j -> 'mps', p_r.diff)));
     kx := (m * (k ->> 'mob')::numeric + p_r.elites * (k ->> 'elite')::numeric + p_r.kings * (k ->> 'king')::numeric + p_r.lords * (k ->> 'lord')::numeric)
         * public._at(j -> 'df', p_r.diff);
-    return floor((kx + case when p_won then public._at(j -> 'clear', p_r.diff) else 0 end) * coalesce((j ->> 'rate')::numeric, 1))::integer;
+    -- 章節倍率 dg.jm（v17 起；沒有設定 = 1，正式設定不受影響）
+    return floor((kx + case when p_won then public._at(j -> 'clear', p_r.diff) else 0 end) * coalesce((j ->> 'rate')::numeric, 1)
+        * coalesce((p_cfg -> 'dg' -> p_r.dungeon ->> 'jm')::numeric, 1))::integer;
 end $$;
 
 -- 內部（save_put 用）：用戶端送來的 JOB 資料只能改技能樹配點與攜帶技能；等級、經驗以雲端為準。回傳 { d, fixed }

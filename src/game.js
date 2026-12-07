@@ -3147,7 +3147,7 @@ function ckApplyLocal(ck) {
     if (stones) { if (ck.gearOn) put('stone', stones); else if (ck.enh) { const a = Math.min(stones, bagRoom('stone')); if (a) giveItem('stone', a); n += a } }
     if (jobOn() && JT[ck.cls] && ck.jkc) {
         const c = ck.jkc, K = JOB_XP.kill, d = clamp(ck.df | 0, 0, JOB_XP.df.length - 1), dc = clamp(ck.df | 0, 0, JOB_XP.clear.length - 1)
-        const tot = Math.floor(((Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d] + (ck.won ? JOB_XP.clear[dc] : 0)) * JOB_XP.rate)
+        const tot = Math.floor(((Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d] + (ck.won ? JOB_XP.clear[dc] : 0)) * JOB_XP.rate * jobJm(ck.dg))
         const v = tot - (ck.jobXp | 0); if (v > 0) jobAddXp(ck.cls, v)
     }
     save.gold += gold + sold; if (n) save.bagNew = true
@@ -4569,11 +4569,12 @@ const jobKillXp = () => {
     const c = G.jkc, K = JOB_XP.kill, d = clamp(G.dfi | 0, 0, JOB_XP.df.length - 1)
     return (Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d]
 }
+const jobJm = (id) => (LCFG.dg && LCFG.dg[id] && LCFG.dg[id].jm) || 1 // 章節 JOB 倍率（伺服器 _job_run 同樣乘 dg.jm）
 const jobSrv = () => !!(G && G.gearOn && G.run && G.run.srv && !G.jobLocal) // 這場的 JOB 經驗由伺服器結算（run_settle 回傳 sum.job）
 function jobGain() {
     if (!jobOn() || !G || G.ghost || !G.jn || !G.jkc || jobSrv()) return
     const d = clamp(G.dfi | 0, 0, JOB_XP.clear.length - 1)
-    const tot = Math.floor((jobKillXp() + (G.won ? JOB_XP.clear[d] : 0)) * JOB_XP.rate)
+    const tot = Math.floor((jobKillXp() + (G.won ? JOB_XP.clear[d] : 0)) * JOB_XP.rate * jobJm(G.dg && G.dg.id))
     const v = tot - (G.jobXp || 0); if (v <= 0) return
     G.jobXp = tot; jobAddXp(G.cls, v); persist()
 }
