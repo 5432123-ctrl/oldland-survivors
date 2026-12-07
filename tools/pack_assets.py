@@ -19,8 +19,8 @@ PAD = 1
 
 # 圖集：key → (原檔, 圖格寬, 圖格高, 每列格數)。每列格數 None = 圖寬 / 圖格寬
 SHEETS = {
-    'knight': ('sprites/knight.png', 112, 112), 'mage': ('sprites/mage.png', 104, 104), 'ranger': ('sprites/archer.png', 112, 112),
-    'blader': ('sprites/swordsman.png', 192, 192), 'royal': ('sprites/royal.png', 96, 96),
+    'knight': ('sprites/knight.png', 192, 192), 'mage': ('sprites/mage.png', 136, 136), 'ranger': ('sprites/archer.png', 144, 144),
+    'blader': ('sprites/swordsman.png', 128, 128), 'royal': ('sprites/royal.png', 96, 96),
     'kfire': ('sprites/knight-fire.png', 212, 194), 'kgiant': ('sprites/knight-giant.png', 232, 212), 'kgold': ('sprites/knight-gold.png', 112, 112), 'kspin': ('sprites/knight-spin.png', 148, 128),
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
