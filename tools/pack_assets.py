@@ -1,5 +1,6 @@
 # v1.0.2 素材轉換：把原始素材（assets/ 底下的 PNG／MP3）轉成手機用的版本，輸出到 assets/v2/，並產生 src/atlas.js。
 #   python tools/pack_assets.py
+#   python tools/pack_assets.py --only hero_blader   只重做指定的圖頁組（換單一角色的圖時用；其他圖、音樂、影片不重新編碼，src/atlas.js 只換那一組）
 # 1. 動畫圖集（角色、怪物、騎士技能、特效）：原圖是固定大小的圖格，大部分是透明的。逐格裁掉透明邊（留 1px 透明邊，
 #    縮放平滑取樣時和原圖一樣），內容相同的格子只存一份，重新排進最大 2048×2048 的圖頁，存成無損 WebP（另存 PNG 給不支援 WebP 的瀏覽器）。
 #    每一格的位置寫進 src/atlas.js：OL_ATLAS[圖集] = { cw, ch, cols, p: [圖頁…], f: [圖頁, sx, sy, w, h, ox, oy] × 格數 }（圖頁 -1 = 空白格）。
@@ -19,7 +20,7 @@ PAD = 1
 # 圖集：key → (原檔, 圖格寬, 圖格高, 每列格數)。每列格數 None = 圖寬 / 圖格寬
 SHEETS = {
     'knight': ('sprites/knight.png', 112, 112), 'mage': ('sprites/mage.png', 104, 104), 'ranger': ('sprites/archer.png', 112, 112),
-    'blader': ('sprites/swordsman.png', 126, 126), 'royal': ('sprites/royal.png', 96, 96),
+    'blader': ('sprites/swordsman.png', 192, 192), 'royal': ('sprites/royal.png', 96, 96),
     'kfire': ('sprites/knight-fire.png', 212, 194), 'kgiant': ('sprites/knight-giant.png', 232, 212), 'kgold': ('sprites/knight-gold.png', 112, 112), 'kspin': ('sprites/knight-spin.png', 148, 128),
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
@@ -126,6 +127,29 @@ def build_group(gname, keys):
     dst_px = sum(w * h for _, _, w, h in names)
     return atl, names, src_px, dst_px
 
+def only(names):
+    """只重做指定的圖頁組：讀現有的 src/atlas.js，換掉那幾組的圖集與圖頁，刪掉那幾組的舊圖頁檔"""
+    path = os.path.join(ROOT, 'src', 'atlas.js'); lines = open(path, encoding='utf-8').read().split('\n')
+    val = lambda pre: json.loads(next(l for l in lines if l.startswith(pre))[len(pre):])
+    atlas, groups, files = val('window.OL_ATLAS = '), val('window.OL_PAGES = '), val('window.OL_FILES = ')
+    for g in names:
+        keys = GROUPS[g]
+        if any(k in SOLO for k in keys): sys.exit(f'{g} 有獨立圖頁的圖集，請整份重跑')
+        old = {n for p in groups.get(g, []) for n in p[:2]}
+        atl, pages, sp, dp = build_group(g, keys)
+        atlas.update(atl); groups[g] = pages
+        for n in old - {n for p in pages for n in p[:2]}: os.remove(os.path.join(OUT, n))
+        print(f'{g:18s} 原圖 {sp * 4 / 1e6:6.1f} MB → 圖頁 {dp * 4 / 1e6:5.1f} MB（{len(pages)} 頁）', pages)
+    write_js(atlas, groups, files)
+
+def write_js(atlas, groups, files):
+    js = ('// 由 tools/pack_assets.py 產生，請勿手改。\n'
+          '// OL_ATLAS[圖集] = { cw, ch, cols, g: 圖頁組, f: [圖頁, sx, sy, w, h, ox, oy] × 格數 }；OL_PAGES[圖頁組] = [[webp, png, 寬, 高], …]；OL_FILES[原檔] = 轉換後的檔案（assets/v2/ 底下）\n'
+          'window.OL_ATLAS = ' + json.dumps(atlas, separators=(',', ':')) + '\n'
+          'window.OL_PAGES = ' + json.dumps(groups, separators=(',', ':')) + '\n'
+          'window.OL_FILES = ' + json.dumps(files, separators=(',', ':'), ensure_ascii=False) + '\n')
+    open(os.path.join(ROOT, 'src', 'atlas.js'), 'w', encoding='utf-8').write(js)
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     report, atlas, groups = [], {}, {}
@@ -174,4 +198,5 @@ def main():
     print('\n'.join(report))
 
 if __name__ == '__main__':
-    main()
+    if '--only' in sys.argv: only(sys.argv[sys.argv.index('--only') + 1:])
+    else: main()
