@@ -70,7 +70,7 @@
         const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
         save.cls = cls
         // 解鎖難度（只在本機測試帳號）
-        save.dg = save.dg || {}; for (const d of g.DUNGEONS) { save.dg[d.id] = save.dg[d.id] || {}; for (let j = 0; j < 3; j++) { const r = (save.dg[d.id][j] = save.dg[d.id][j] || { clear: 0, best: 0, m: [0, 0, 0] }); r.clear = Math.max(1, r.clear | 0); if (g.ACCT && g.ACCT.firsts) g.ACCT.firsts.add(d.id + '@' + j) } }
+        save.dg = save.dg || {}; for (const d of g.DUNGEONS) for (let j = 0; j < 3; j++) { const k = j ? d.id + '@' + j : d.id, r = (save.dg[k] = save.dg[k] || { clear: 0, best: 0, m: [0, 0, 0] }); r.clear = Math.max(1, r.clear | 0); if (g.ACCT && g.ACCT.firsts) g.ACCT.firsts.add(d.id + '@' + j) } // 紀錄的鍵：普通 = id，其他難度 = id@難度（dgRec）
         if (g.state !== 'town') g.enterTown()
         g.start(dg, df)
         for (let i = 0; i < 200 && g.state !== 'play'; i++) await sleep(100) // 等副本素材
@@ -89,12 +89,17 @@
         const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9; performance.now = () => (fake += 1000) // 跳過選卡的防誤觸延遲
         const st = { t: 0, a: 0, side: 1, near: 1e9 }, joy = g.joy
+        let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
+        const MARK = [3, 6, 9, 12, 15, 20], tl = {} // 各時間點（分）：戰鬥等級／累積經驗／技能強度 pl／傷害倍率 might／擊殺數／金幣／精英／寶箱
+        const cumXp = () => { let s = p.xp; for (let l = 1; l < p.lvl; l++) s += g.xpNeed(l); return Math.round(s) }
         let taken = 0, hits = 0, maxHit = 0, maxHitT = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
                 if (g.state === 'levelup') { g.choose(pickCard(mag)); if (g.state === 'levelup') g.setState('play') }
                 else if (g.state === 'chest') { g.chestPick(0); if (g.state === 'chest') g.setState('play') }
                 else if (g.state !== 'play') g.setState('play')
+                for (const m of MARK) if (!tl[m] && G.t >= m * 60) tl[m] = [p.lvl, cumXp(), p.pl, +(G.st.might || 0).toFixed(2), G.kills, Math.floor(G.gold), (G.stat && G.stat.el) | 0, (G.stat && G.stat.ch) | 0]
+                if (!tBoss && G.boss && G.boss.tier === 2) { tBoss = G.t; lvBoss = p.lvl; kBoss = G.kills; xpBoss = cumXp() }
                 steer(G, S, st, dt)
                 joy.on = true; joy.ox = joy.oy = 0; joy.x = Math.cos(st.a) * 60; joy.y = Math.sin(st.a) * 60
                 if (S.dash && st.near < 46 && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
@@ -110,7 +115,7 @@
         const F = G.df, u = G.pot ? { ...G.pot.used } : {}, P = window.OL_LOOT.CFG.pot
         const potGold = Object.keys(u).reduce((s, k) => s + u[k] * P.buy[k], 0), potHp = Object.keys(u).reduce((s, k) => s + u[k] * P.heal[k], 0)
         const gold = Math.floor(G.gold), clear = G.won ? F.clear : 0
-        const row = { maxHit: Math.round(maxHit), maxHitT: Math.round(maxHitT), dg: D.id, df: F.name, gear, job, skill, might: +(G.st.might || 0).toFixed(2), pl: p.pl, min: +(G.t / 60).toFixed(1), won: !!G.won, dead: !!p.dead, lvl: p.lvl, kills: G.kills, maxHp: Math.round(p.maxHp), dmg: Math.round(taken), hits, dmgMin: +(taken / (G.t / 60)).toFixed(1),
+        const row = { maxHit: Math.round(maxHit), maxHitT: Math.round(maxHitT), dg: D.id, df: F.name, gear, job, skill, might: +(G.st.might || 0).toFixed(2), pl: p.pl, min: +(G.t / 60).toFixed(1), tBoss: +(tBoss / 60).toFixed(1), lvBoss, kBoss, xpBoss, xpEnd: cumXp(), won: !!G.won, dead: !!p.dead, lvl: p.lvl, kills: G.kills, maxHp: Math.round(p.maxHp), dmg: Math.round(taken), hits, dmgMin: +(taken / (G.t / 60)).toFixed(1),
             r: u.pot_r | 0, o: u.pot_o | 0, w: u.pot_w | 0, potHp, potGold, gold, clear, net: gold + clear - potGold, pct: gold + clear ? +(potGold / (gold + clear) * 100).toFixed(0) : 0, minHp: +minHp.toFixed(2), lowSec: Math.round(lowT) }
         const T = G.stat || {}, pd = T.pd || {}, pp = T.pp || {}
         Object.assign(row, { end: g.state + (G.over ? '/over' : '') + (G.endless ? '/endless' : '') + (G.run && G.run.lordDone ? '/lord' : ''), cls, mag: mag || '-', seed, magLv: (G.passives && G.passives.magnet) | 0, magR: Math.round(G.st.magnet || 0),
@@ -118,7 +123,7 @@
             xpEff: T.xpD ? +(T.xpP / T.xpD * 100).toFixed(0) : 0, goldEff: T.cD ? +(T.cP / T.cD * 100).toFixed(0) : 0, goldDrop: T.cD | 0,
             pDrop: ['pot_r', 'pot_o', 'pot_w'].map((k) => pd[k] | 0).join('/'), pGot: ['pot_r', 'pot_o', 'pot_w'].map((k) => pp[k] | 0).join('/'),
             pLeft: potN && G.pot ? ['pot_r', 'pot_o', 'pot_w'].map((k) => (G.pot.have[k] - G.pot.used[k]) | 0).join('/') : '', pickDmg: Math.round(pickDmg), slowF: slow, // pLeft：帶出去的＋撿到的－喝掉的
-            perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0 })
+            tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0 })
         void have0
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }

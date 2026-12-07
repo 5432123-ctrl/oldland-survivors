@@ -604,15 +604,21 @@ const ET = {
     lich: { spr: 'lich', hp: 30000, dmg: 26, spd: 46, xp: 300, r: 36, boss: true, ai: 'lich' },
     phyl: { spr: '', hp: 1200, dmg: 0, spd: 0, xp: 8, r: 24, still: true }
 }
+// 副本節奏（v1.1.1 Beta 2026-12-07）：終局王從 10:00 提前到 6:00（LORD_T）。終局王出現前的怪潮、事件、怪物成長都照舊版的順序壓縮成 0.6 倍時間；
+//   每秒的出怪量和舊版同一階段相同（不是加倍出怪），所以一場的怪物總數、精英數與掉落跟著變少，每小時的產量才不會因為場次變多而暴增。
+//   終局王出現後怪潮不再變大（舊版會一直加速，拖越久撿越多），只維持最後的速度；戰場怪物的血量與攻擊照舊版的時間軸繼續成長（ph）。
+//   伺服器的出怪模型（src/loot.js 的 ef／ew／ewg／es／ee／kt／lt）必須和這裡一致：tools/test-pools.mjs 會比對。
+const LORD_T = 360, KING_T = 180, PACE_K = LORD_T / 600, ELITE_T0 = 54
+const ph = (t) => (t <= LORD_T ? t / PACE_K : 600 + (t - LORD_T)) // 換算成舊版時間軸（怪物血量／攻擊成長、夜色、隕火傷害）
 function waveAt(t) {
-    const m = t / 60
-    if (m < 1) return { rate: 2.0, mix: [['slime', 1]] }
-    if (m < 2) return { rate: 3.0, mix: [['slime', 3], ['rabbit', 2]] }
-    if (m < 3) return { rate: 3.4, mix: [['slime', 2], ['rabbit', 2], ['goblin', 3]] }
-    if (m < 4.5) return { rate: 4.6, mix: [['goblin', 4], ['archer', 1], ['rabbit', 2]] }
-    if (m < 6) return { rate: 5.4, mix: [['goblin', 4], ['archer', 2], ['warrior', 1], ['slime', 2]] }
-    if (m < 8) return { rate: 6.5, mix: [['goblin', 3], ['archer', 2], ['warrior', 2], ['rabbit', 3]] }
-    return { rate: 7.5 + (m - 8) * 1.0, mix: [['goblin', 3], ['archer', 2], ['warrior', 3], ['rabbit', 2]] }
+    if (t < 36) return { rate: 2.0, mix: [['slime', 1]] }
+    if (t < 72) return { rate: 3.0, mix: [['slime', 3], ['rabbit', 2]] }
+    if (t < 108) return { rate: 3.4, mix: [['slime', 2], ['rabbit', 2], ['goblin', 3]] }
+    if (t < 162) return { rate: 4.6, mix: [['goblin', 4], ['archer', 1], ['rabbit', 2]] }
+    if (t < 216) return { rate: 5.4, mix: [['goblin', 4], ['archer', 2], ['warrior', 1], ['slime', 2]] }
+    if (t < 288) return { rate: 6.5, mix: [['goblin', 3], ['archer', 2], ['warrior', 2], ['rabbit', 3]] }
+    if (t < 330) return { rate: 7.5, mix: [['goblin', 3], ['archer', 2], ['warrior', 3], ['rabbit', 2]] }
+    return { rate: 8.5, mix: [['goblin', 3], ['archer', 2], ['warrior', 3], ['rabbit', 2]] }
 }
 // ───────────────────────── content: difficulty（難度） ─────────────────────────
 // 每個難度是一份完整的「主題」：怪物名稱、重新上色（tint）、地圖氛圍，加上數值倍率與專屬機制。
@@ -625,7 +631,7 @@ function waveAt(t) {
 const MOBK = ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king']
 const GOBLIN_DIFFS = [
     { id: 'normal', name: '普通', theme: '邊境之夜', c: '#9be08a', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 100, first: 300,
-        intro: '守住奧蘭德', lore: '哥布林王的大軍越過了奧蘭德的邊境。撐過十分鐘的長夜，討伐終焉・哥布林霸王。', feats: [],
+        intro: '守住奧蘭德', lore: '哥布林王的大軍越過了奧蘭德的邊境。撐過六分鐘的長夜，討伐終焉・哥布林霸王。', feats: [],
         names: { slime: '史萊姆', rabbit: '疤兔', goblin: '哥布林', archer: '哥布林弓手', warrior: '哥布林戰士', king: '哥布林王', lord: '終焉・哥布林霸王' },
         bg: '#2c5a12', sky: '14,10,60', sky0: 0, tint: null },
     { id: 'hard', name: '困難', theme: '血月之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 200, first: 600,
@@ -646,40 +652,40 @@ const GOBLIN_DIFFS = [
 const nm = (k) => G.df.names[k]
 const N = (n) => Math.round(n * G.df.n)
 const EVENTS = [
-    { t: 60, fn: () => { banner(nm('slime') + '潮來襲'); ring('slime', N(26), 420) } },
-    { t: 150, fn: () => { banner('精英' + nm('warrior') + '出現'); spawnEnemy('warrior', { elite: true }) } },
-    { t: 210, fn: () => { banner(nm('rabbit') + '狂奔'); stampede('rabbit', N(34)) } },
-    { t: 300, fn: () => { banner(nm('king') + ' 降臨'); spawnBoss(1) } },
-    { t: 390, fn: () => { banner(nm('goblin') + '包圍網'); ring('goblin', N(34), 440) } },
-    { t: 450, fn: () => { banner('精英部隊'); spawnEnemy('warrior', { elite: true }); spawnEnemy('archer', { elite: true }); spawnEnemy('goblin', { elite: true }) } },
-    { t: 540, fn: () => { banner('最後的浪潮'); ring('goblin', N(30), 440); stampede('rabbit', N(40)) } },
-    { t: 600, fn: () => { banner(nm('lord')); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
+    { t: 36, fn: () => { banner(nm('slime') + '潮來襲'); ring('slime', N(26), 420) } },
+    { t: 90, fn: () => { banner('精英' + nm('warrior') + '出現'); spawnEnemy('warrior', { elite: true }) } },
+    { t: 125, fn: () => { banner(nm('rabbit') + '狂奔'); stampede('rabbit', N(34)) } },
+    { t: 180, fn: () => { banner(nm('king') + ' 降臨'); spawnBoss(1) } },
+    { t: 235, fn: () => { banner(nm('goblin') + '包圍網'); ring('goblin', N(34), 440) } },
+    { t: 270, fn: () => { banner('精英部隊'); spawnEnemy('warrior', { elite: true }); spawnEnemy('archer', { elite: true }); spawnEnemy('goblin', { elite: true }) } },
+    { t: 325, fn: () => { banner('最後的浪潮'); ring('goblin', N(30), 440); stampede('rabbit', N(40)) } },
+    { t: 360, fn: () => { banner(nm('lord')); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
 
 // ───────────────────────── content: 亡骨墓穴 ─────────────────────────
 function cryptWave(t) {
-    const m = t / 60
-    if (m < 1) return { rate: 2.2, mix: [['skel', 1]] }
-    if (m < 2) return { rate: 3.0, mix: [['skel', 3], ['ghoul', 2]] }
-    if (m < 3) return { rate: 3.6, mix: [['skel', 3], ['ghoul', 2], ['necro', 1]] }
-    if (m < 4.5) return { rate: 4.6, mix: [['skel', 4], ['necro', 2], ['ghoul', 2]] }
-    if (m < 6) return { rate: 5.4, mix: [['skel', 4], ['necro', 2], ['cguard', 1], ['ghoul', 2]] }
-    if (m < 8) return { rate: 6.4, mix: [['skel', 3], ['necro', 2], ['cguard', 2], ['ghoul', 3]] }
-    return { rate: 7.4 + (m - 8) * 1.0, mix: [['skel', 3], ['necro', 2], ['cguard', 3], ['ghoul', 2]] }
+    if (t < 36) return { rate: 2.2, mix: [['skel', 1]] }
+    if (t < 72) return { rate: 3.0, mix: [['skel', 3], ['ghoul', 2]] }
+    if (t < 108) return { rate: 3.6, mix: [['skel', 3], ['ghoul', 2], ['necro', 1]] }
+    if (t < 162) return { rate: 4.6, mix: [['skel', 4], ['necro', 2], ['ghoul', 2]] }
+    if (t < 216) return { rate: 5.4, mix: [['skel', 4], ['necro', 2], ['cguard', 1], ['ghoul', 2]] }
+    if (t < 288) return { rate: 6.4, mix: [['skel', 3], ['necro', 2], ['cguard', 2], ['ghoul', 3]] }
+    if (t < 330) return { rate: 7.4, mix: [['skel', 3], ['necro', 2], ['cguard', 3], ['ghoul', 2]] }
+    return { rate: 8.4, mix: [['skel', 3], ['necro', 2], ['cguard', 3], ['ghoul', 2]] }
 }
 const CRYPT_EVENTS = [
-    { t: 60, fn: () => { banner(nm('skel') + '甦醒'); ring('skel', N(26), 420) } },
-    { t: 150, fn: () => { banner('精英' + nm('cguard') + '出現'); spawnEnemy('cguard', { elite: true }) } },
-    { t: 210, fn: () => { banner(nm('ghoul') + '狂奔'); stampede('ghoul', N(32)) } },
-    { t: 300, fn: () => { banner(nm('king') + ' 甦醒'); spawnBoss(1) } },
-    { t: 390, fn: () => { banner(nm('necro') + '的包圍'); ring('necro', N(14), 460); ring('skel', N(24), 420) } },
-    { t: 450, fn: () => { banner('精英部隊'); spawnEnemy('cguard', { elite: true }); spawnEnemy('necro', { elite: true }); spawnEnemy('ghoul', { elite: true }) } },
-    { t: 540, fn: () => { banner('最後的亡者'); ring('skel', N(30), 440); stampede('ghoul', N(36)) } },
-    { t: 600, fn: () => { banner(nm('lord') + ' 降臨'); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
+    { t: 36, fn: () => { banner(nm('skel') + '甦醒'); ring('skel', N(26), 420) } },
+    { t: 90, fn: () => { banner('精英' + nm('cguard') + '出現'); spawnEnemy('cguard', { elite: true }) } },
+    { t: 125, fn: () => { banner(nm('ghoul') + '狂奔'); stampede('ghoul', N(32)) } },
+    { t: 180, fn: () => { banner(nm('king') + ' 甦醒'); spawnBoss(1) } },
+    { t: 235, fn: () => { banner(nm('necro') + '的包圍'); ring('necro', N(14), 460); ring('skel', N(24), 420) } },
+    { t: 270, fn: () => { banner('精英部隊'); spawnEnemy('cguard', { elite: true }); spawnEnemy('necro', { elite: true }); spawnEnemy('ghoul', { elite: true }) } },
+    { t: 325, fn: () => { banner('最後的亡者'); ring('skel', N(30), 440); stampede('ghoul', N(36)) } },
+    { t: 360, fn: () => { banner(nm('lord') + ' 降臨'); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
 const CRYPT_DIFFS = [
     { id: 'crypt', name: '普通', theme: '亡骨長眠', c: '#8fe8c4', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 150, first: 450,
-        intro: '踏入亡骨墓穴', lore: '霸王倒下之後，邊境墓地的封印鬆動了。亡骨巫妖王在墓穴深處喚醒死者——撐過十分鐘，在牠完成儀式前終結牠。',
+        intro: '踏入亡骨墓穴', lore: '霸王倒下之後，邊境墓地的封印鬆動了。亡骨巫妖王在墓穴深處喚醒死者——撐過六分鐘，在牠完成儀式前終結牠。',
         feats: ['亡骨巫妖王會依血量分成三個階段，招式逐漸增加', '紅圈 = 會受傷的範圍；藍圈 = 安全區；綠霧 = 凋零（緩速＋持續傷害）',
             '魂匣儀式：巫妖王無敵時，擊碎周圍三座魂匣就能打斷儀式、讓牠露出破綻', '冥魂鎖鏈：被鎖住時用翻滾／閃現掙脫，或往反方向走'],
         names: { skel: '骷髏兵', ghoul: '食屍鬼', necro: '亡靈術士', cguard: '墓穴守衛', warden: '墓穴守衛長', lich: '亡骨巫妖王', phyl: '魂匣', king: '墓穴守衛長', lord: '亡骨巫妖王' },
@@ -723,7 +729,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.1.1'
+const BUILD = '1.2.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -1182,9 +1188,12 @@ function calcStats() {
     s.burn = 1 + (g.burn || 0) / 100; s.chill = 1 + (g.chill || 0) / 100 // 對燃燒中／凍結・緩速的敵人
     s.thorn = g.thorn || 0; s.lifek = (g.lifek || 0) + (B.b_leech || 0) * 0.15; s.fury = 1 + (g.fury || 0) / 100
 }
-// 單場戰鬥的升級需求：Lv8 以前和舊版一樣快（先建立基本流派），之後逐漸變陡，每次升級更有價值。
-//   以通關時的總經驗估計（普通約 1.7 萬、困難約 3.2 萬、地獄約 3.8 萬）：普通約 Lv30、困難約 Lv36、地獄約 Lv38～40（舊版是 Lv53／69／74）
-const xpNeed = (l) => Math.floor(5 + (l - 1) * 4 + Math.pow(l - 1, 1.6) + 9.5 * Math.pow(Math.max(0, l - 8), 1.65))
+// 單場戰鬥的升級需求（2026-12-07 第二次調整，Beta）：一條平滑的二次曲線 need(Lv) = 5 + 0.55×(Lv−1)²。
+//   戰場成長要跟上 6 分鐘的副本節奏（機器人、符合門檻的騎士）：3 分鐘小王時 普通約 Lv19、困難約 Lv22、地獄約 Lv23～24；
+//   6 分鐘終局王登場時 普通約 Lv30～32、困難約 Lv36～38、地獄約 Lv39～44，技能組合已大致成形；之後每級需求逐漸變多（Lv40 約 840、Lv50 約 1300），
+//   王戰期間持續打怪每分鐘仍能升 1～3 級——裝備不足的玩家可以靠延長戰鬥累積技能與 BUFF 逆轉。沒有等級上限、不看裝備給經驗加成。
+//   累積經驗：Lv20 約 1.2 千、Lv30 約 4.4 千、Lv40 約 1.06 萬、Lv50 約 2.1 萬（第一次 Beta 是 Lv30 9.4 千、Lv40 1.8 萬；v1.1.0 是 Lv30 1.6 萬、Lv40 4.2 萬）。
+const xpNeed = (l) => Math.floor(5 + 0.55 * (l - 1) * (l - 1))
 const CLS_ATK = 18, ATK_REF = 18 // 職業基礎攻擊力、傷害基準（沒有武器時傷害倍率 1.0）
 const CLS_DR = { knight: 0.15, mage: 0.1, archer: 0.05, swordsman: 0.05 } // 職業天生的百分比減傷（騎士最耐打；法師靠奧術屏障補足低生命）
 
@@ -1193,9 +1202,9 @@ function ringPos(dist) { const a = rnd(0, TAU); return [G.p.x + Math.cos(a) * di
 const viewR = () => Math.hypot(W, H) / ZOOM / 2 + 60
 function spawnEnemy(type, o = {}) {
     const d = ET[type], [x, y] = o.at || ringPos(viewR()), F = G.df
-    const tm = d.boss ? 1 : 1 + (G.t / 60) * 0.3
+    const T0 = ph(G.t), tm = d.boss ? 1 : 1 + (T0 / 60) * 0.3
     const e = {
-        k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + G.t / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp,
+        k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + T0 / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp,
         dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: d.sc || 1, elite: false, shootT: rnd(1, 2.5), atk: 0, fixed: null, lg: 0, lgT: 0, lgCd: rnd(0.8, 3.2), side: Math.random() < 0.5 ? -1 : 1
     }
     if (o.elite) { e.elite = true; if (G.stat) G.stat.el++; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
@@ -1235,7 +1244,7 @@ function hazard(x, y, R, life, dmg, o = {}) {
 function director(dt) {
     // 巫妖王在場時怪潮變稀：招式的預警圈與魂匣才看得清楚，手機也比較不吃力
     const calm = G.boss && G.boss.d.ai ? 0.35 : 1
-    const D = G.dg, F = G.df, w = D.wave(G.t), cap = Math.min(520, Math.min(380, 60 + G.t * 0.8) * F.n) * (calm < 1 ? 0.4 : 1)
+    const D = G.dg, F = G.df, w = D.wave(G.t), cap = Math.min(520, Math.min(380, 60 + ph(G.t) * 0.8) * F.n) * (calm < 1 ? 0.4 : 1)
     G.spawnAcc += w.rate * F.n * dt * calm
     while (G.spawnAcc >= 1) {
         G.spawnAcc -= 1
@@ -1243,12 +1252,12 @@ function director(dt) {
         let tot = 0; for (const m of w.mix) tot += m[1]
         let r = Math.random() * tot, type = w.mix[0][0]
         for (const m of w.mix) { if ((r -= m[1]) < 0) { type = m[0]; break } }
-        spawnEnemy(type, F.elite && G.t > 90 && G.t < 600 && Math.random() < F.elite ? { elite: true } : undefined) // 隨機精英只在 1:30～10:00（終局王戰打多久都不會多出精英；伺服器 _elite_cap 用同一個區間 dg.ee）
+        spawnEnemy(type, F.elite && G.t > ELITE_T0 && G.t < LORD_T && Math.random() < F.elite ? { elite: true } : undefined) // 隨機精英只在 0:54～6:00（終局王戰打多久都不會多出精英；伺服器 _elite_cap 用同一個區間 dg.es～dg.ee）
     }
     // 高難度：隕火不時砸在玩家附近（第一顆一定瞄準腳下），逼玩家走位
     if (F.rain && G.t > 45 && (G.hazT -= dt) <= 0) {
         G.hazT = F.rain * rnd(0.8, 1.2)
-        for (let i = 0; i < F.rainN; i++) { const a = rnd(0, TAU), d = i ? rnd(70, 250) : rnd(0, 30); hazard(G.p.x + Math.cos(a) * d, G.p.y + Math.sin(a) * d * 0.8, 76, 1.15 + i * 0.14, (10 + G.t / 60) * F.dmg) }
+        for (let i = 0; i < F.rainN; i++) { const a = rnd(0, TAU), d = i ? rnd(70, 250) : rnd(0, 30); hazard(G.p.x + Math.cos(a) * d, G.p.y + Math.sin(a) * d * 0.8, 76, 1.15 + i * 0.14, (10 + ph(G.t) / 60) * F.dmg) }
     }
     while (G.evIdx < D.events.length && G.t >= D.events[G.evIdx].t) D.events[G.evIdx++].fn()
     if (G.endless && G.t >= G.eliteT) { G.eliteT += 45; banner('精銳來襲'); spawnEnemy(pick(D.elites || ['warrior']), { elite: true }); if (G.eliteT % 180 < 45) spawnBoss(2) }
@@ -3138,7 +3147,7 @@ function ckApplyLocal(ck) {
     if (stones) { if (ck.gearOn) put('stone', stones); else if (ck.enh) { const a = Math.min(stones, bagRoom('stone')); if (a) giveItem('stone', a); n += a } }
     if (jobOn() && JT[ck.cls] && ck.jkc) {
         const c = ck.jkc, K = JOB_XP.kill, d = clamp(ck.df | 0, 0, JOB_XP.df.length - 1), dc = clamp(ck.df | 0, 0, JOB_XP.clear.length - 1)
-        const tot = Math.floor(((Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d] + (ck.won ? JOB_XP.clear[dc] : 0)) * JOB_XP.rate)
+        const tot = Math.floor(((Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d] + (ck.won ? JOB_XP.clear[dc] : 0)) * JOB_XP.rate * jobJm(ck.dg))
         const v = tot - (ck.jobXp | 0); if (v > 0) jobAddXp(ck.cls, v)
     }
     save.gold += gold + sold; if (n) save.bagNew = true
@@ -3603,7 +3612,7 @@ const expOpen = () => !$('#exped').classList.contains('hidden')
 function stoneSrc(D, dfi) {
     const F = diffsOf(D)[dfi], L = gearOn() && LCFG.dg[D.id], at = LOOT.at, d = Math.min(dfi, 2)
     const se = L ? at(L.se, dfi) : STONE_ELITE[d], sb = L ? at(L.sb, dfi) : STONE_BOSS[d], sc = L ? at(L.sc, dfi) : STONE_CLEAR[d], sf = L ? L.sf : STONE_FIRST
-    return [`精英 ${Math.round(se * 100)}% 掉 1 顆`, `${F.names.king} ${sb} 顆`, `${F.names.lord} ${sb} 顆`, `通關 ${sc} 顆（首次通關再 +${sf}）`]
+    return [`精英 ${Math.round(se * 100)}% 掉 1 顆`, ...(sb ? [`${F.names.king} ${sb} 顆`, `${F.names.lord} ${sb} 顆`] : []), `通關 ${sc} 顆（首次通關再 +${sf}）`] // v18 起王不掉強化石（sb 0）就不列
 }
 // 這個副本・難度會掉的裝備（依品質排序）與每件的掉落來源和機率（打倒一次拿到的機率；討伐寶箱 = 轉盤停在這一格的機率）
 const pctS = (p) => { const v = p * 100; return +v.toFixed(v >= 1 ? 1 : v >= 0.1 ? 2 : v >= 0.01 ? 3 : 4) + '%' } // 金裝這種萬分之一等級的機率也要看得出來
@@ -3715,7 +3724,7 @@ function renderExp() {
     const N = D.open ? F.names : {}, st = (D.test && D.open ? '🧪 測試中・' : '') + (rec.clear ? '已通關' : can ? '可出征' : unl && !D.open ? '即將開放' : '未解鎖')
     h += `<div class="xban" style="--dc:${D.open ? F.c : '#8a6a2a'}"><canvas width="512" height="176"></canvas><div class="xbt"><small>${esc(D.chap)}</small><b>${esc(D.name)}</b>`
         + (D.open ? `<em>${esc(F.name + '・' + F.theme)}</em>` : '') + `</div><span class="xst${rec.clear ? ' ok' : ''}">${st}</span>`
-        + `<div class="xboss">${D.open ? (D.king === D.lord ? '' : `<span>5:00　${esc(N.king)}</span>`) + `<span>${D.king === D.lord ? '5:00 ' + esc(N.king) + '・10:00 ' : '10:00　'}${esc(N.lord)}</span>` : '<span>？？？</span>'}</div></div>`
+        + `<div class="xboss">${D.open ? (D.king === D.lord ? '' : `<span>${fmtTime(KING_T)}　${esc(N.king)}</span>`) + `<span>${D.king === D.lord ? fmtTime(KING_T) + ' ' + esc(N.king) + '・' + fmtTime(LORD_T) + ' ' : fmtTime(LORD_T) + '　'}${esc(N.lord)}</span>` : '<span>？？？</span>'}</div></div>`
     // 難度
     if (D.open && diffs.length > 1) {
         h += '<div class="xdf">'
@@ -4560,11 +4569,12 @@ const jobKillXp = () => {
     const c = G.jkc, K = JOB_XP.kill, d = clamp(G.dfi | 0, 0, JOB_XP.df.length - 1)
     return (Math.min(c.mob, JOB_XP.cap[d]) * K.mob + c.elite * K.elite + c.king * K.king + c.lord * K.lord) * JOB_XP.df[d]
 }
+const jobJm = (id) => (LCFG.dg && LCFG.dg[id] && LCFG.dg[id].jm) || 1 // 章節 JOB 倍率（伺服器 _job_run 同樣乘 dg.jm）
 const jobSrv = () => !!(G && G.gearOn && G.run && G.run.srv && !G.jobLocal) // 這場的 JOB 經驗由伺服器結算（run_settle 回傳 sum.job）
 function jobGain() {
     if (!jobOn() || !G || G.ghost || !G.jn || !G.jkc || jobSrv()) return
     const d = clamp(G.dfi | 0, 0, JOB_XP.clear.length - 1)
-    const tot = Math.floor((jobKillXp() + (G.won ? JOB_XP.clear[d] : 0)) * JOB_XP.rate)
+    const tot = Math.floor((jobKillXp() + (G.won ? JOB_XP.clear[d] : 0)) * JOB_XP.rate * jobJm(G.dg && G.dg.id))
     const v = tot - (G.jobXp || 0); if (v <= 0) return
     G.jobXp = tot; jobAddXp(G.cls, v); persist()
 }
@@ -6025,7 +6035,7 @@ function render() {
     ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false
     // dusk: the night deepens as the run goes on
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    const night = Math.min(0.42, F.sky0 + (G.t / 600) * (0.42 - F.sky0))
+    const night = Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0))
     if (night > 0.01) { ctx.fillStyle = `rgba(${F.sky},${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
     if (F.amb) drawAmbient(F.amb, G.t, p.x)
     if (state === 'play') drawJoy()
@@ -7809,6 +7819,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { calcStats, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, HATS, HEAD, myHat, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, REC, fetchRecs, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
 })()

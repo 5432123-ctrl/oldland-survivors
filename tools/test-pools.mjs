@@ -27,7 +27,8 @@ await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 // ── 用戶端設定（src/loot.js）
 ok(C.v >= 14 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 12：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
 { // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]；小瑪莉是每次轉動各品質所有格子的合計
-    const SPEC = { pe: [[10, 1, 0, 0, 0], [2, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.2, 0], [0, 0, 2, 0.5, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.5, 0], [0, 0, 5, 1, 0.2]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
+  // v16（Beta，副本節奏加速）：王與終局王的紫、紅依每小時產量校準（王 困難紫 0.2→0.1、地獄紫 0.5→0.3；終局王 困難紫 0.5→0.3、地獄紫 1→0.6、紅 0.2→0.1），等使用者確認
+    const SPEC = { pe: [[10, 1, 0, 0, 0], [2, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.1, 0], [0, 0, 2, 0.3, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.3, 0], [0, 0, 5, 0.6, 0.1]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
     const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9)
     for (const t of ['pe', 'pk', 'pl']) ok(SPEC[t].every((row, d) => eq(row, C[t][d].slice(0, 5)) && !C[t][d][5]), `${t} 和指定的機率表完全相同`, C[t])
     for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
@@ -142,12 +143,12 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
         for (const T of [300, 665, 900]) cap[T] = await capOf(dg, d, T)
         for (let k = 0; k < 2000; k++) for (const T of [300, 665, 900]) {
             let n = D.ef.filter(([t]) => t <= T).reduce((a, e) => a + e[1], 0), acc = 0
-            for (let t = 0; t < T; t += 0.1) { acc += model(D, t) * D.en[d] * 0.1; while (acc >= 1) { acc -= 1; if (t > 90 && t < (D.ee ?? 1e9) && Math.random() < D.ep[d]) n++ } }
+            for (let t = 0; t < T; t += 0.1) { acc += model(D, t) * D.en[d] * 0.1; while (acc >= 1) { acc -= 1; if (t > (D.es ?? 90) && t < (D.ee ?? 1e9) && Math.random() < D.ep[d]) n++ } }
             if (n > cap[T]) over++; if (T === 665) mx = Math.max(mx, n)
         }
         ok(!over, `${dg} 難度 ${d}：正常遊玩模擬 2,000 場（5:00／11:05／15:00）都在上限內（11:05 最多 ${mx} 隻，上限 ${cap[665]}）`, over)
     }
-    ok(await capOf('goblin', 2, 665) === await capOf('goblin', 2, 3600), '隨機精英只到 10:00（dg.ee）：之後拖多久上限都不再增加')
+    ok(await capOf('goblin', 2, (C.dg.goblin.lt || 600) + 65) === await capOf('goblin', 2, 3600), '隨機精英只到終局王出現（dg.ee）：之後拖多久上限都不再增加')
     // 偽造：普通第 5 隻精英、普通／困難第 2 隻王、地獄第 2 隻王太早、地獄第 3 隻王
     const fresh = async (dg, d, secs) => { const r = await call(GM, 'run_start', { p_dungeon: dg, p_diff: d, p_cls: 'knight' }); await db.query(`update public.runs set started_at = now() - ($2 || ' seconds')::interval where id = $1`, [r.run, String(secs)]); return r.run }
     let id = await fresh('goblin', 0, 700), res = []
@@ -156,9 +157,10 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
     id = await fresh('goblin', 0, 160); res = []; for (let i = 0; i < 2; i++) res.push((await call(GM, 'run_drop', { p_run: id, p_src: 'warrior' })).ok)
     ok(JSON.stringify(res) === '[true,false]', '普通 2:40：只出現過 1 隻固定精英，第 2 次被拒', res)
     for (const d of [0, 1]) { id = await fresh('crypt', d, 700); const a = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }), b = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }); ok(a.ok && b.reason === 'limit', `${['普通', '困難'][d]}：一般王只判定 1 次，第 2 次被拒`, [a.ok, b.reason]) }
-    id = await fresh('goblin', 2, 400); let a = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }), b = await call(GM, 'run_drop', { p_run: id, p_src: 'king' })
-    ok(a.ok && b.reason === 'early', '地獄：第 2 隻王要到終局（10:00）才能判定', [a.ok, b.reason])
-    await db.query(`update public.runs set started_at = now() - interval '650 seconds' where id = $1`, [id])
+    const KT = C.dg.goblin.kt || 300, LT = C.dg.goblin.lt || 600 // 一般王／終局王出現的秒數（v16 起 3:00／6:00）
+    id = await fresh('goblin', 2, (KT + LT) / 2); let a = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }), b = await call(GM, 'run_drop', { p_run: id, p_src: 'king' })
+    ok(a.ok && b.reason === 'early', '地獄：第 2 隻王要到終局（終局王出現）才能判定', [a.ok, b.reason])
+    await db.query(`update public.runs set started_at = now() - ($2 || ' seconds')::interval where id = $1`, [id, String(LT + 50)])
     b = await call(GM, 'run_drop', { p_run: id, p_src: 'king' }); const c = await call(GM, 'run_drop', { p_run: id, p_src: 'king' })
     ok(b.ok && c.reason === 'limit', '地獄終局：第 2 隻王可以判定，第 3 次被拒', [b.ok, c.reason])
 }
