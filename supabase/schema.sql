@@ -1014,12 +1014,13 @@ end $$;
 -- 一場最多可以有幾次精英掉落判定（v1.0.3）：依副本的出怪規則（dg.ef 固定精英、dg.ew 怪潮速度、dg.en／ep 難度的數量倍率與精英機率）
 -- 算出「到經過 p_el 秒為止」正常遊玩最多可能出現的精英數。隨機精英近似卜瓦松分布（右尾較長），取 期望值 + 5 個標準差 + 10 的寬鬆上限（超過的機率低於千萬分之一），正常玩家不會碰到；
 -- 實際經過時間一定 ≥ 遊戲內時間（暫停、升級選擇時遊戲時間不走），另外多給 15 秒網路延遲。沒有 ef 的舊設定照舊用 er（每秒幾隻）。
--- dg.ee（選填）：隨機精英只在 90～ee 秒出現（用戶端同一個規則），之後不再增加上限。
+-- dg.es／dg.ee（選填）：隨機精英只在 es（預設 90）～ee 秒出現（用戶端同一個規則），之後不再增加上限。
 create or replace function public._elite_cap(p_dg jsonb, p_diff integer, p_el numeric) returns numeric
 language plpgsql immutable set search_path = '' as $$
 declare
     te  numeric := greatest(coalesce(p_el, 0), 0) + 15;
     tr  numeric;               -- 隨機精英的結束時間：dg.ee（沒有就是 te）
+    ts  numeric;               -- 隨機精英的開始時間：dg.es（沒有就是 90）
     fx  numeric := 0;
     lam numeric := 0;
     ep  numeric;
@@ -1036,10 +1037,11 @@ begin
     end loop;
     ep := coalesce(public._at(p_dg -> 'ep', p_diff), 0);
     tr := least(te, coalesce((p_dg ->> 'ee')::numeric, te));
-    if ep > 0 and tr > 90 then
+    ts := coalesce((p_dg ->> 'es')::numeric, 90); -- dg.es：隨機精英開始出現的秒數（v16 起 54；舊設定 90）
+    if ep > 0 and tr > ts then
         n := jsonb_array_length(p_dg -> 'ew');
         for i in 0 .. n - 1 loop
-            a := greatest((p_dg -> 'ew' -> i ->> 0)::numeric, 90);
+            a := greatest((p_dg -> 'ew' -> i ->> 0)::numeric, ts);
             b := case when i < n - 1 then (p_dg -> 'ew' -> (i + 1) ->> 0)::numeric else tr end;
             b := least(b, tr); r := (p_dg -> 'ew' -> i ->> 1)::numeric;
             if b > a then
@@ -1083,12 +1085,12 @@ begin
     el := extract(epoch from now() - r.started_at);
     if p_src = 'lord' then
         if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel, 'board', r.board); end if; -- 同一場只擲一次
-        if el < 590 then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
+        if el < coalesce((dg ->> 'lt')::numeric, 600) - 10 then return jsonb_build_object('ok', false, 'reason', 'early'); end if; -- dg.lt：終局王出現的秒數（v16 起 360；舊設定 600）
         b := dg -> 'lord';
     elsif p_src = 'king' then
         -- 一般王：kmax[難度] 次（普通・困難 1 次，地獄 2 次；沒有 kmax 的舊設定 2 次）。第二隻在終局（10:00）才出現
         if r.kings >= coalesce(public._at(dg -> 'kmax', r.diff)::integer, 2) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
-        if el < 290 or (r.kings >= 1 and dg ? 'kmax' and el < 590) then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
+        if el < coalesce((dg ->> 'kt')::numeric, 300) - 10 or (r.kings >= 1 and dg ? 'kmax' and el < coalesce((dg ->> 'lt')::numeric, 600) - 10) then return jsonb_build_object('ok', false, 'reason', 'early'); end if; -- dg.kt：一般王出現的秒數
         b := dg -> 'king';
     else
         pool := dg -> 'mobs' -> p_src;
@@ -2941,7 +2943,7 @@ begin
             left join (select ml.user_id, sum((me.x ->> 'n')::numeric) as d from public.mails ml cross join lateral jsonb_array_elements(ml.items) me(x) where ml.claimed_at is not null and me.x ->> 'k' = 'dia' group by 1) md on md.user_id = s.user_id
             where jsonb_typeof(s.data -> 'dia') = 'number' and (s.data ->> 'dia')::numeric > coalesce(md.d, 0)
         union all -- 通關時間比終局王出場還早
-        select cr.user_id, 'fast_clear', 2, cr.dungeon || '@' || cr.diff, jsonb_build_object('dg', cr.dungeon, 'diff', cr.diff, 'secs', cr.secs, 'at', cr.at) from public.clear_records cr where cr.secs < 600
+        select cr.user_id, 'fast_clear', 2, cr.dungeon || '@' || cr.diff, jsonb_build_object('dg', cr.dungeon, 'diff', cr.diff, 'secs', cr.secs, 'at', cr.at) from public.clear_records cr where cr.secs < coalesce((c -> 'dg' -> cr.dungeon ->> 'lt')::numeric, 600) -- 終局王出現的秒數（掉落設定 dg.lt）
         union all -- JOB 經驗超過帳號存在時間內可能取得的上限（每小時 2 萬）
         select s.user_id, 'job_fast', 2, t.cls, jsonb_build_object('cls', t.cls, 'lv', t.lv, 'hours', round((extract(epoch from now() - p.created_at) / 3600)::numeric, 1)) from public.saves s
             join public.profiles p on p.id = s.user_id
