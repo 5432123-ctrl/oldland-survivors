@@ -11,11 +11,11 @@ const GROUPS = [
     ['events', '事件', [['events', '營運事件'], ['legend', '傳奇事件'], ['flags', '資產異常']]],
     ['players', '玩家', [['profile', '玩家檔案'], ['players', '角色與停權'], ['assets', '資產明細']]],
     ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄']]],
-    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['recall', '資產回收']]],
+    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '變身'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
 ]
-const MINE = { home: 1, events: 1, legend: 1, profile: 1, ops: 1, history: 1 }
+const MINE = { home: 1, events: 1, legend: 1, tf: 1, profile: 1, ops: 1, history: 1 }
 const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
 const FEAT = { dungeon: '新副本入場', market: '玩家市場', enhance: '強化', mail: '信件領取', shop: '商店買賣' }
@@ -198,6 +198,69 @@ function render(body, tab, X) {
             for (const m of P.gm_mails) add(box, 'div', 'gmnote', `${day(m.at)}「${m.title}」${(m.items || []).map((x) => iname(x.k) + ' ×' + fmt(x.n)).join('、') || '（沒有附件）'}　${m.claimed ? '已領' : '未領'}`)
             add(box, 'div', 'gml', `營運對這個帳號的操作（${P.audit.length}）`)
             if (P.audit.length) table(box, ['時間', '動作', '操作者', '內容'], P.audit.map((a) => [day(a.at), a.action, a.actor, JSON.stringify(a.detail || {}).slice(0, 160)]))
+        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        return
+    }
+
+    // ───────────────────────── 變身：變身卡的產出、使用、合成、收藏與卷軸回收（gm_tf_stats）。打開或按「重新整理」時才查一次，不輪詢。
+    //   發卡與補償沿用「寄送郵件」（附件選變身卡或變身卷軸，照常留下發送紀錄）；這裡只有統計、查詢與站別開關
+    if (tab === 'tf') {
+        const F = S.tf = S.tf || { days: 7 }, QN = (q) => (X.rarity && X.rarity[q] ? X.rarity[q][0] : 'Q' + q), EV = { drop: '副本掉落', use: '使用（解鎖）', fuse: '合成', buy: '購買卷軸', run: '出征消耗卷軸', kit: 'Beta 測試補給' }
+        const MODE = { off: '關閉', tester: '只開放測試玩家與 GM', all: '所有玩家' }
+        add(wrap, 'div', 'gmnote', '一般變身（變身卡・合成・收藏）的營運數據。所有變身卡都由伺服器產生：副本掉落、合成結果、GM 郵件（附件）與 Beta 測試補給。發卡或補償請用「客服 → 寄送郵件」；玩家已解鎖的變身不是道具，不能交易也不會被回收。')
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        rpc('gm_tf_stats', { p_days: F.days }).then((R) => {
+            if (!box.isConnected) return; box.textContent = ''
+            const hd = add(box, 'div', 'rschips'); for (const d of [1, 7, 30]) { const b = add(hd, 'button', 'gmtab' + (F.days === d ? ' on' : ''), d === 1 ? '近 1 天' : `近 ${d} 天`); b.onclick = () => { F.days = d; go('tf') } }
+            const rf = add(hd, 'button', 'gmtab', '重新整理'); rf.onclick = () => go('tf')
+            // 開關
+            const sw = card(box, '功能開關（伺服器強制；關閉時卡片不掉落、不能使用、合成、購買卷軸或帶變身出征，已取得的卡片與解鎖都保留）')
+            if (!R.pub) add(sw, 'div', 'gmnote warn', '正式設定（loot）還沒有變身卡的內容：即使把正式站打開，正式站也不會掉落或使用變身卡。要公開必須先套用含變身卡的正式設定（上線步驟）。')
+            for (const site of ['prod', 'beta']) {
+                const cur = (R.on && R.on[site]) || 'off', row = add(sw, 'div', 'rschips'); add(row, 'span', '', SITE[site] + '：')
+                for (const m of ['off', 'tester', 'all']) { const b = add(row, 'button', 'gmtab' + (cur === m ? ' on' : ''), MODE[m]); b.onclick = () => { if (cur === m) return; if (!confirm(`把${SITE[site]}的變身系統改成「${MODE[m]}」？` + (site === 'prod' && m !== 'off' ? '\n\n這會影響正式站玩家，請確認已經通過驗收。' : ''))) return; rpc('gm_tf_set', { p_site: site, p_mode: m }).then((x) => { note(x && x.ok ? '已更新' : '更新失敗', 3000); go('tf') }).catch((e) => note(errMsg(e), 5000)) } }
+            }
+            // 產出與消耗
+            const lg = card(box, `近 ${R.days} 天的產出與消耗（依站別、帳號身分）`)
+            if (!R.log.length) add(lg, 'div', 'hint', '這段期間沒有紀錄')
+            else table(lg, ['站別', '事件', '品質', '身分', '次數', '張數', '金幣回收', '升階次數'], R.log.map((x) => [SITE[x.env] || x.env, EV[x.ev] || x.ev, x.q == null ? '—' : QN(x.q), role(x.role), +x.c, +x.n, +x.gold || '', x.ev === 'fuse' ? `${x.up}（${(100 * x.up / Math.max(1, x.c)).toFixed(1)}%）` : '']))
+            const sink = R.log.filter((x) => x.role === 'player').reduce((a, x) => a + (+x.gold || 0), 0)
+            kv(lg, '一般玩家的金幣回收（卷軸＋合成手續費）', '◉ ' + fmt(sink))
+            const cf = R.cfg || {}; if (cf.fuse) kv(lg, '目前設定', `卷軸 ◉ ${cf.price}／張；合成 ${cf.fuse.n} 張，升階機率 ${cf.fuse.up.map((p) => (p * 100).toFixed(0) + '%').join('／')}，手續費 ◉ ${cf.fuse.fee.join('／')}`)
+            // 合成結果分布
+            const fz = card(box, '合成結果分布（投入的品質 → 得到的卡片）')
+            if (!R.fuse.length) add(fz, 'div', 'hint', '這段期間沒有合成')
+            else table(fz, ['站別', '投入品質', '得到', '次數'], R.fuse.map((x) => [SITE[x.env] || x.env, QN(x.q), iname(x.res), +x.c]))
+            // 收藏
+            const ow = card(box, `收藏（解鎖過至少一個變身的帳號：${fmt(R.users)}）`)
+            kv(ow, '各品質至少解鎖一個的帳號數', [0, 1, 2, 3, 4].map((q) => `${QN(q)} ${fmt(R.tier[q] || 0)}`).join('　'))
+            kv(ow, '完成的收藏組合數 → 帳號數', Object.keys(R.sets).sort((a, b) => a - b).map((n) => `${n} 組：${fmt(R.sets[n])}`).join('　') || '—')
+            const forms = X.tf && X.tf.forms ? Object.keys(X.tf.forms) : Object.keys(R.own)
+            table(ow, ['變身', '品質', '已解鎖帳號', '全服未使用的卡片', '近期帶出征次數'], forms.map((f) => [iname('tc_' + f).replace('變身卡：', ''), X.tf && X.tf.forms[f] ? QN(X.tf.forms[f].q) : '', +(R.own[f] || 0), +(R.held['tc_' + f] || 0), +(R.forms[f] || 0)]))
+            if (X.tf && X.tf.sets) table(ow, ['收藏組合', '永久能力', '完成的帳號'], Object.keys(X.tf.sets).map((id) => [X.tf.sets[id].name, JSON.stringify(X.tf.sets[id].b).replace(/[{}"]/g, ''), +(R.setn[id] || 0)]))
+            kv(ow, '全服持有的變身卷軸', fmt(R.held[(R.cfg && R.cfg.scroll) || 'tfscroll'] || 0) + ' 張')
+            // 使用率
+            const us = card(box, '變身使用率（近 3 天內開始的場次）')
+            if (!R.runs.length) add(us, 'div', 'hint', '沒有場次'); else table(us, ['站別', '全部場次', '帶變身出征', '使用率'], R.runs.map((x) => [SITE[x.env] || x.env, +x.all, +x.tf, (100 * x.tf / Math.max(1, x.all)).toFixed(1) + '%']))
+            // 市場
+            const st = card(box, '擺攤市場上的變身卡')
+            if (!R.stall.length) add(st, 'div', 'hint', '目前沒有上架或成交紀錄'); else table(st, ['站別', '卡片', '狀態', '件數', '最低價', '最高價'], R.stall.map((x) => [SITE[x.env] || x.env, iname(x.k), { on: '販售中', sold: '已售出', back: '已退回' }[x.st] || x.st, +x.c, +x.min, +x.max]))
+            // 持有最多、異常
+            const tp = card(box, '持有最多的帳號（已解鎖＋未使用的卡片）')
+            if (!R.top.length) add(tp, 'div', 'hint', '還沒有人取得變身卡'); else table(tp, ['玩家', '身分', '已解鎖', '未使用的卡片'], R.top.map((x) => [link(x.name, () => { F.user = { id: x.uid, name: x.name }; go('tf') }), role(x.role), +x.un, +x.cards]))
+            const wn = card(box, '異常取得（單日掉落 60 張以上，或單日合成 200 次以上）', R.warn.length ? 'bad' : '')
+            if (!R.warn.length) add(wn, 'div', 'hint', '沒有異常'); else table(wn, ['玩家', '身分', '日期', '事件', '數量'], R.warn.map((x) => [link(x.name, () => { F.user = { id: x.uid, name: x.name }; go('tf') }), role(x.role), x.day, EV[x.ev] || x.ev, +x.n]))
+            // 單一玩家追蹤
+            if (F.user) {
+                const uc = card(box, `玩家追蹤：${F.user.name}`); const ub = add(uc, 'div', 'gmx'); ub.textContent = '載入中…'
+                const bt = add(uc, 'div', 'gmbtns'); const b1 = add(bt, 'button', 'btn', '開啟玩家檔案'); b1.onclick = () => openUser(F.user.id, F.user.name); const b2 = add(bt, 'button', 'btn', '關閉'); b2.onclick = () => { F.user = null; go('tf') }
+                rpc('gm_tf_user', { p_user: F.user.id }).then((U) => {
+                    if (!ub.isConnected) return; ub.textContent = ''
+                    kv(ub, '已解鎖', U.un.map((u) => iname('tc_' + u.form).replace('變身卡：', '') + `（${day(u.at)}・${SITE[u.env] || u.env}）`).join('、') || '—')
+                    kv(ub, '持有的卡片與卷軸', Object.keys(U.held).map((k) => `${iname(k)} ×${U.held[k]}`).join('、') || '—')
+                    if (U.log.length) table(ub, ['時間', '站別', '事件', '道具', '張數', '結果', '金幣', '來源'], U.log.map((l) => [day(l.at), SITE[l.env] || l.env, EV[l.ev] || l.ev, l.k ? iname(l.k) : l.q != null ? QN(l.q) : '', +l.n, l.res ? iname(l.res) + (l.up ? '（升階）' : '') : '', +l.gold || '', l.ref ? JSON.stringify(l.ref).replace(/[{}"]/g, '').slice(0, 80) : '']))
+                }).catch((e) => { if (ub.isConnected) ub.textContent = errMsg(e) })
+            }
         }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
         return
     }
