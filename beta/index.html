@@ -5,12 +5,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者（v1.6.0 測試版）</title>
-<link rel="stylesheet" href="beta/src/style.css?v=115">
+<link rel="stylesheet" href="beta/src/style.css?v=116">
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="dusk"></div>
 <div id="hitflash"></div>
+<div id="tfflash"></div>
 
 <!-- HUD -->
 <div id="hud" class="hidden">
@@ -22,6 +23,8 @@
   </div>
   <div id="bossbar" class="hidden"><div id="bossname">哥布林王</div><div class="track"><div id="bossfill"></div></div></div>
   <div id="banner"></div>
+  <!-- 變身：名稱與剩餘時間（自己與觀戰共用；沒有變身時隱藏） -->
+  <div id="tfbar" class="hidden"><span id="tfname"></span><div class="track"><div id="tffill"></div></div></div>
   <div id="endbar" class="hidden"><span id="endTxt"></span><button id="btnEndNow" class="btn">立即結算</button></div>
   <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
   <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
@@ -277,6 +280,7 @@
     <div id="pauseStats" class="stats"></div>
     <button id="btnResume" class="btn big">繼續</button>
     <button id="btnQuit" class="btn">放棄並返回城鎮</button>
+    <button id="btnTfTest" class="btn hidden" title="只有 GM、只在 Beta 站：這一場改成不計獎勵的測試場次">🧪 GM 測試：死亡騎士變身（本場不計獎勵）</button>
   </div>
 </div>
 
@@ -323,6 +327,6 @@
 <script src="beta/src/net.js?v=115"></script>
 <script src="beta/src/loot.js?v=115"></script>
 <script src="beta/src/quest.js?v=115"></script>
-<script src="beta/src/game.js?v=115"></script>
+<script src="beta/src/game.js?v=116"></script>
 </body>
 </html>
