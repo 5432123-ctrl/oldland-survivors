@@ -20,7 +20,7 @@ PAD = 1
 # 圖集：key → (原檔, 圖格寬, 圖格高, 每列格數)。每列格數 None = 圖寬 / 圖格寬
 SHEETS = {
     'knight': ('sprites/knight.png', 192, 192), 'mage': ('sprites/mage.png', 136, 136), 'ranger': ('sprites/archer.png', 144, 144),
-    'blader': ('sprites/swordsman.png', 128, 128), 'royal': ('sprites/royal.png', 96, 96),
+    'blader': ('sprites/swordsman.png', 128, 128), 'royal': ('sprites/royal.png', 96, 96), 'dknight': ('sprites/deathknight.png', 128, 128),
     'kfire': ('sprites/knight-fire.png', 212, 194), 'kgiant': ('sprites/knight-giant.png', 232, 212), 'kgold': ('sprites/knight-gold.png', 112, 112), 'kspin': ('sprites/knight-spin.png', 148, 128),
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
@@ -39,7 +39,7 @@ FXD = {
 for k, (w, h, cols, n) in FXD.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', w, h, cols, n)
 # 圖集分組：同一組排在同一批圖頁（一起載入、一起釋放）
 GROUPS = {
-    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'],
+    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'],
     'goblin': ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'],
     'crypt': ['cskel', 'cghoul', 'cnecro', 'cguard', 'lich_idle', 'lich_walk', 'lich_attack', 'lich_hurt', 'lich_death'],
     'fx': ['fx_' + k for k in FXD],
