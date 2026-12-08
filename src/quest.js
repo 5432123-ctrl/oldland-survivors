@@ -15,7 +15,7 @@
 window.OL_QUEST = (X) => {
     const { Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText } = X
     const QV = 1
-    const QUEST_PUBLIC = false // 正式公開時改成 true，並把伺服器 game_config 'quest' 的 on.prod 改成 "all"
+    const QUEST_PUBLIC = true // v1.6.0 正式公開：正式站所有新帳號（伺服器 game_config 'quest' 的 on.prod = all、since.prod = 開放時間）；Beta 站仍只有測試玩家領得到獎勵
     const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
     const qOn = () => (QUEST_PUBLIC || BETA || LOCAL) && forgeAcct()
     const now = () => Math.floor(Date.now() / 1000)
