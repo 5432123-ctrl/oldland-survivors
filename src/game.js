@@ -249,7 +249,7 @@ const SPR = {
     // 王族：GM 專屬的騎士造型（素材包 王族.zip + PixelLab PixMiniMax）
     royal: ROYAL_SPR,
     // 死亡騎士：變身造型（素材包 死亡騎士.zip，使用者提供；按需載入，不在開場預載）。128px 圖格、每幀置中；腳底約在中心下方 30 px
-    dknight: { cell: 128, ax: 64, ay: 90, s: 1.12, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 6, runatk: 9 } }, // s 1.12：傳奇變身比一般職業略大（站姿約 72px，騎士約 68px）；只放大繪製，腳底基準線、血條與碰撞判定不變
+    dknight: { cell: 128, ax: 64, ay: 90, s: 1.5, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 6, runatk: 9 } }, // s 1.5：不算頭上的火焰與武器，原圖從腳底到頭骨頂約 49px（騎士、弓手約 65px），放大後約 73px，比一般職業高一成多；只放大繪製，腳底基準線、血條與碰撞判定不變
     // 亡骨墓穴（各幀以圖格中心置中；ay = 腳底）。巫妖王圖太大，依動作拆成 5 張（split：圖名 lich_<動作>，列 = 方向）
     cskel: { cell: 124, ax: 62, ay: 104, s: 0.75, nf: CRYPT_NF }, cghoul: { cell: 126, ax: 63, ay: 106, s: 0.72, nf: CRYPT_NF },
     cnecro: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF }, cguard: { cell: 132, ax: 66, ay: 110, s: 0.95, nf: CRYPT_NF },
@@ -3132,13 +3132,13 @@ function tfHud() {
 }
 // 氣流與光點：無狀態（由時間算出位置），不建立物件；精簡特效時減量
 function tfAura(p, tf) {
-    const t = G.t, c = tf.F.c, n = QL.lite ? 3 : 7
+    const t = G.t, c = tf.F.c, n = QL.lite ? 3 : 7, z = Math.max(1, ((SPR[tf.spr] || {}).s || 1) / 1.12) // z：光環跟著變身造型的繪製倍率放大
     ctx.save(); ctx.globalCompositeOperation = 'lighter'
-    ctx.fillStyle = c[0]; ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 7); ctx.beginPath(); ctx.ellipse(p.x, p.y - 2, 40, 15, 0, 0, TAU); ctx.fill()
+    ctx.fillStyle = c[0]; ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 7); ctx.beginPath(); ctx.ellipse(p.x, p.y - 2, 40 * z, 15 * z, 0, 0, TAU); ctx.fill()
     for (let i = 0; i < n; i++) {
         const k = (t * 0.9 + i / n) % 1, a = i * 2.4 + t * 1.3
         ctx.globalAlpha = (1 - k) * 0.7; ctx.fillStyle = i & 1 ? c[1] : c[0]
-        ctx.fillRect(Math.round(p.x + Math.cos(a) * (26 - 10 * k)) - 1, Math.round(p.y - 4 - k * 78) - 2, 3, 5)
+        ctx.fillRect(Math.round(p.x + Math.cos(a) * (26 - 10 * k) * z) - 1, Math.round(p.y - 4 - k * 78 * z) - 2, 3, 5)
     }
     ctx.restore()
 }
