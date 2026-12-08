@@ -248,6 +248,8 @@ const SPR = {
     ranger: HERO2.ranger, blader: HERO2.blader,
     // 王族：GM 專屬的騎士造型（素材包 王族.zip + PixelLab PixMiniMax）
     royal: ROYAL_SPR,
+    // 死亡騎士：變身造型（素材包 死亡騎士.zip，使用者提供；按需載入，不在開場預載）。128px 圖格、每幀置中；腳底約在中心下方 30 px
+    dknight: { cell: 128, ax: 64, ay: 90, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 6, runatk: 9 } },
     // 亡骨墓穴（各幀以圖格中心置中；ay = 腳底）。巫妖王圖太大，依動作拆成 5 張（split：圖名 lich_<動作>，列 = 方向）
     cskel: { cell: 124, ax: 62, ay: 104, s: 0.75, nf: CRYPT_NF }, cghoul: { cell: 126, ax: 63, ay: 106, s: 0.72, nf: CRYPT_NF },
     cnecro: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF }, cguard: { cell: 132, ax: 66, ay: 110, s: 0.95, nf: CRYPT_NF },
@@ -3078,9 +3080,9 @@ function gearDash(p) {
 //   secs 持續秒數（戰鬥時間）　aspd 普攻（起始武器）出手頻率倍率　haste 其他攻擊技能冷卻流逝倍率　anim 攻擊動畫播放倍率
 //   dmg 傷害倍率（乘在「當下倍率」G.dmgX）　spd 移動速度倍率　dr 受到的傷害減免　heal 變身瞬間至少回復到最大生命的幾成　c [主色, 輔色]
 // 變身不改金幣倍率、掉落率、JOB 經驗與任何永久資產；副本結束（G 重新建立）就完全消失。
-// 死亡騎士的正式美術由使用者提供；提供之前用既有的職業素材頂替（騎士圖集；玩家本身是騎士時用武士圖集），只為了驗證流程。
+// 死亡騎士的美術由使用者提供（素材包 死亡騎士.zip → 圖集 dknight）。之後的變身若還沒有正式素材，可以用 alt（玩家本身就是 spr 那個職業時改用的造型）與 tmp: true 暫代。
 const FORMS = {
-    dk: { name: '死亡騎士', spr: 'knight', alt: 'blader', tmp: true, secs: 90, aspd: 2.5, haste: 1.5, anim: 1.8, dmg: 1.6, spd: 1.2, dr: 0.4, heal: 0.6, c: ['#b06aff', '#7df0ff'] }
+    dk: { name: '死亡騎士', spr: 'dknight', secs: 90, aspd: 2.5, haste: 1.5, anim: 1.8, dmg: 1.6, spd: 1.2, dr: 0.4, heal: 0.6, c: ['#b06aff', '#7df0ff'] }
 }
 const FORMK = ['dk']
 const TF_HOLD = { guard: 1, gold: 1, parry: 1 } // 防禦／自我強化型技能的冷卻不加速（避免保護罩、金身、見切串成長時間減傷）
@@ -9495,7 +9497,7 @@ requestAnimationFrame(frame)
 
 // debug / test hooks
 window.__game = { Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
-    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES }
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 })()
