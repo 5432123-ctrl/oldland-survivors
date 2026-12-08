@@ -733,7 +733,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.6.0'
+const BUILD = '1.7.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3082,7 +3082,7 @@ function gearDash(p) {
 // 變身不改金幣倍率、掉落率、JOB 經驗與任何永久資產；副本結束（G 重新建立）就完全消失。
 // 死亡騎士的美術由使用者提供（素材包 死亡騎士.zip → 圖集 dknight）。之後的變身若還沒有正式素材，可以用 alt（玩家本身就是 spr 那個職業時改用的造型）與 tmp: true 暫代。
 const FORMS = {
-    dk: { name: '死亡騎士', spr: 'dknight', secs: 90, aspd: 2.5, haste: 1.5, anim: 1.8, dmg: 1.6, spd: 1.2, dr: 0.4, heal: 0.6, c: ['#b06aff', '#7df0ff'] }
+    dk: { name: '死亡騎士', spr: 'dknight', secs: 90, aspd: 2.5, haste: 1.5, anim: 1.8, dmg: 1.6, spd: 1.2, dr: 0.4, heal: 0.6, c: ['#ff7a2a', '#ffc24a'] } // c：氣流與光點、廣播裡名稱的顏色（死亡騎士的橘紅餘燼）
 }
 const FORMK = ['dk']
 const TF_HOLD = { guard: 1, gold: 1, parry: 1 } // 防禦／自我強化型技能的冷卻不加速（避免保護罩、金身、見切串成長時間減傷）
@@ -3127,7 +3127,7 @@ const TFH = { txt: '' }
 function tfHud() {
     const tf = G && G.tf, el = $('#tfbar'); if (!el) return
     const txt = tf ? tf.F.name + '　' + fmtTime(Math.max(0, Math.ceil(tf.t))) : ''
-    if (txt !== TFH.txt) { TFH.txt = txt; el.classList.toggle('hidden', !tf); if (tf) { $('#tfname').textContent = '⚡ ' + txt; el.classList.toggle('low', tf.t <= 10) } }
+    if (txt !== TFH.txt) { TFH.txt = txt; el.classList.toggle('hidden', !tf); $('#banner').classList.toggle('tfon', !!tf); if (tf) { $('#tfname').textContent = '⚡ ' + txt; el.classList.toggle('low', tf.t <= 10) } }
     if (tf) $('#tffill').style.width = clamp((tf.t / tf.dur) * 100, 0, 100) + '%'
 }
 // 氣流與光點：無狀態（由時間算出位置），不建立物件；精簡特效時減量
@@ -3148,11 +3148,11 @@ function tfAura(p, tf) {
 //    關掉自動喝藥、壓低生命、反覆進出副本、重新登入都只是讓「這一場本來就有資格」時比較容易用掉它。
 //    觸發的當下向伺服器登記一次（awaken_claim，不等回覆、不擋戰鬥），全服廣播由伺服器寫入；用戶端自己發不出廣播。
 //    伺服器無法確認「真的瀕死」（戰鬥在用戶端執行）：它只保證資格、次數、時間下限與廣播的真實性。
-const AW = { off: false, live: new Map(), liveT: -1e9, busy: false }
+const AW = { off: false, noroll: false, live: new Map(), liveT: -1e9, busy: false } // noroll：這一站沒開自然覺醒（只停擲骰）；off：伺服器沒有這組函式
 function awRoll(R) {
-    if (AW.off || !R.id || !R.srv || isTestDg(G.dg)) return
+    if (AW.off || AW.noroll || !R.id || !R.srv || isTestDg(G.dg)) return
     OLA.rpc('awaken_roll', { p_run: R.id }).then((r) => {
-        if (!r || !r.ok) { if (r && (r.reason === 'off' || r.reason === 'role')) AW.off = true; return } // 沒開放：這次開頁不再問
+        if (!r || !r.ok) { if (r && (r.reason === 'off' || r.reason === 'role')) AW.noroll = true; return } // 沒開放：這次開頁不再問
         const a = r.aw; if (!a || !FORMS[a.f] || G.run !== R) return
         R.aw = { form: a.f, min: clamp(a.min | 0, 0, 600) }; tfLoad(tfSpr(FORMS[a.f], G.cls)) // 這一場有資格：素材先在背景載好，觸發時不卡頓
     }).catch((e) => { if (noFn(e)) AW.off = true })
@@ -3172,7 +3172,13 @@ function awTry() {
 //    沒收到提示的由下一次 run_drop 的回傳順便帶 lg 記號。提示誰都能發，但事件只以伺服器為準：偽造的提示只會讀到「沒有事件」。
 const LGE = { off: false, busy: false, t: -1e9, again: 0 }
 function lgHint(pre) { const R = G && G.run; if (R && R.id && typeof pre === 'string' && pre.length === 8 && R.id.slice(0, 8) === pre) lgTake() }
-function lgPing(run) { if (NET.c && typeof run === 'string') NET.c.pub('b', 'L' + run.slice(0, 8)) }
+function lgPing(run) {
+    if (typeof run !== 'string' || !window.OLNet) return
+    const m = 'L' + run.slice(0, 8); if (NET.c && NET.c.pub('b', m)) return
+    // 大廳連線不在（或剛好斷線）：開一條只發這一則就關掉的連線（和全服重啟的通知同一種做法）
+    const c = window.OLNet.create({ base: 'oldland-survivors/v1/' + (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'dev' : 'town1'), id: 'g' + NET.id, subs: ['rs'], onMsg() { }, onStatus: (s) => { if (s === 'online') { c.pub('b', m); setTimeout(() => c.close(), 1000) } } })
+    setTimeout(() => c.close(), 12000)
+}
 function lgTake() {
     const R = G && G.run; if (LGE.off || !R || !R.id || !R.srv || R.void || G.demo || G.over || !OLA) return
     const now = performance.now()
@@ -3893,10 +3899,10 @@ const BC_SRC = { mob: '擊敗精英怪', king: '擊敗首領', lord: '擊敗終�
 // 一則廣播 → [圖示, 類別, 片段…]（片段：字串，或 [道具名, 顏色]）
 function bcParts(x) {
     const d = x.d || {}
-    if (x.kind === 'aw') { // 絕境覺醒：勇者【名字】於〈副本〉的生死絕境中，獲得了【死亡騎士】的力量！
+    if (x.kind === 'aw') { // 傳奇變身。m = now：受到召喚（立即）；其他（fate 或自然覺醒）：生死絕境。事件來源（GM 指定或自然覺醒）不寫在廣播裡，只在伺服器紀錄
         const F = FORMS[d.f]; if (!F) return null
-        const D0 = DUNGEONS.find((g) => g.id === d.dg)
-        return ['⚡', 'aw', '勇者', [cleanText(d.n, 20) || '勇者', '#fff'], ' 於', D0 ? D0.name : '遠方', '的生死絕境中，獲得了', [F.name, F.c[0]], '的力量！']
+        const D0 = DUNGEONS.find((g) => g.id === d.dg), who = [cleanText(d.n, 20) || '勇者', '#fff'], at = D0 ? `〈${D0.name}〉` : '遠方'
+        return d.m === 'now' ? ['⚡', 'aw', '勇者', who, '於', at, '受到神秘力量的召喚，化身為', [F.name, F.c[0]], '！'] : ['⚡', 'aw', '勇者', who, '於', at, '的生死絕境中，覺醒了', [F.name, F.c[0]], '的力量！']
     }
     const I = ITEMS[d.k]; if (!I) return null
     const q = clamp(d.q | 0, 0, RARITY.length - 1), it = [I.name, RARITY[q][1]], name = cleanText(d.n, 20) || '勇者'
@@ -6579,7 +6585,7 @@ $('#btnWatchLg').onclick = () => {
     if (!confirm(`對「${name}」立即觸發傳奇事件：${FORMS.dk.name} ${FORMS.dk.secs} 秒，發送全服廣播。\n這一場的掉落與結算照常。確定嗎？\n（要調整秒數、改成「下次絕境」或取消，請到 營運管理 → 事件 → 傳奇事件）`)) return
     OLA.rpc('gm_legend_set', { p_run: run, p_form: 'dk', p_secs: FORMS.dk.secs, p_mode: 'now', p_bc: true }).then((r) => {
         if (r && r.ok) { lgPing(run); acctNote(`已對「${name}」觸發傳奇事件`, 5000) }
-        else acctNote('沒有觸發：' + ({ off: '這一站尚未開放 GM 傳奇事件', norun: '這一場已經結束', dup: '這一場已經有一個傳奇事件（一場最多一次）', used: '這位玩家這一場已經覺醒過', banned: '這個帳號停權中' }[r && r.reason] || '伺服器沒有回應'), 7000)
+        else acctNote('沒有觸發：' + ({ off: '這一站尚未開放 GM 傳奇事件', norun: '這一場已經結束', old: '這位玩家的遊戲還沒更新到支援傳奇事件的版本', dup: '這一場已經有一個傳奇事件（一場最多一次）', used: '這位玩家這一場已經覺醒過', banned: '這個帳號停權中' }[r && r.reason] || '伺服器沒有回應'), 7000)
     }).catch((e) => acctNote(noFn(e) ? '伺服器還沒有這項功能' : '沒有觸發：網路或權限問題', 6000))
 }
 $('#btnWatchExit').onclick = () => { if (performance.now() - WATCH.t0 > 500) watchStop('') }

@@ -206,11 +206,10 @@ function render(body, tab, X) {
     // ───────────────────────── 傳奇事件：GM 指定正在副本裡的玩家獲得傳奇變身（營運活動；玩家的場次與收益完全照常）。打開或按「重新整理」時才查一次，不輪詢
     if (tab === 'legend') {
         const F = S.lg = S.lg || { form: 'dk', secs: 90, mode: 'now', bc: true }
-        const forms = X.forms || [['dk', '死亡騎士']], cname = (k) => (X.classes && X.classes[k]) || k
-        const LR = { off: '這一站尚未開放 GM 傳奇事件', norun: '這一場已經結束，或不是這一站的場次', dup: '這一場已經有一個傳奇事件（一場最多一次）', used: '這位玩家這一場已經自然覺醒過（一場最多一次）', banned: '這個帳號停權中', form: '沒有這個變身角色', mode: '觸發方式不正確', none: '這個事件已經觸發、取消或不存在' }
+        const forms = X.forms || [['dk', '死亡騎士']], cname = (k) => (X.classes && X.classes[k]) || { knight: '騎士', mage: '法師', archer: '弓手', swordsman: '武士' }[k] || k
+        const LR = { off: '這一站尚未開放 GM 傳奇事件', norun: '這一場已經結束，或不是這一站的場次', old: '這位玩家的遊戲還沒更新到支援傳奇事件的版本（重新載入遊戲後開始的場次才能指定）', dup: '這一場已經有一個傳奇事件（一場最多一次）', used: '這位玩家這一場已經自然覺醒過（一場最多一次）', banned: '這個帳號停權中', form: '沒有這個變身角色', mode: '觸發方式不正確', none: '這個事件已經觸發、取消或不存在' }
         const MD = { now: '立即觸發', fate: '下次絕境時觸發' }, ST = { pending: '等待觸發', fired: '已觸發', cancelled: '已取消', expired: '已失效（場次結束前沒有觸發）' }
         const ping = (run) => { if (X.lgPing) X.lgPing(run) }
-        const late = X.lgPing ? '' : '（獨立管理入口沒有即時通知：玩家會在下一次擊倒菁英或 BOSS 時收到。要立刻生效請從遊戲內的營運管理操作。）'
         add(wrap, 'div', 'gmnote', '營運活動工具：指定一位正在副本裡的玩家（任何帳號，不必是測試帳號）突然獲得傳奇變身。玩家不需要確認或重新整理。這一場照常結算：掉落、金幣、強化石、JOB 經驗、寶箱、通關與紀錄都不受影響，也不會變成測試場次。一場最多一次，不能疊加或延長；每次指定與取消都留在操作紀錄，並和自然覺醒分開統計。')
         const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
         rpc('gm_legend_list', {}).then((L) => {
@@ -237,18 +236,18 @@ function render(body, tab, X) {
             const set = (r) => {
                 if (!confirm(`對「${r.name}」${MD[F.mode]}：${(forms.find((f) => f[0] === F.form) || [0, F.form])[1]} ${F.secs} 秒，${F.bc ? '發送' : '不發送'}全服廣播。\n這一場的掉落與結算照常。確定嗎？`)) return
                 rpc('gm_legend_set', { p_run: r.run, p_form: F.form, p_secs: F.secs, p_mode: F.mode, p_bc: F.bc }).then((x) => {
-                    if (x && x.ok) { ping(r.run); note(`已指定「${r.name}」：${MD[F.mode]}。${late}`, late ? 9000 : 5000) } else note('沒有指定：' + (LR[x && x.reason] || (x && x.reason) || '伺服器沒有回應'), 7000)
+                    if (x && x.ok) { ping(r.run); note(`已指定「${r.name}」：${MD[F.mode]}`, 5000) } else note('沒有指定：' + (LR[x && x.reason] || (x && x.reason) || '伺服器沒有回應'), 7000)
                     go('legend')
                 }).catch((e) => note(errMsg(e), 7000))
             }
             if (!(L.runs || []).length) add(rc, 'div', 'hint', '這一站目前沒有玩家在副本裡（只列 40 分鐘內開始、還沒結算的場次）')
             else table(rc, ['玩家', '傳奇事件', '職業', 'JOB', '副本', '已進行'], L.runs.map((r) => {
                 const [st, md] = String(r.ev || '').split(':')
-                const act = r.ev ? document.createTextNode(ST[st] + (st === 'pending' ? '・' + MD[md] : '')) : on ? link('⚡ 指定', () => set(r)) : document.createTextNode('—')
+                const act = r.ev ? document.createTextNode(ST[st] + (st === 'pending' ? '・' + MD[md] : '')) : r.old ? document.createTextNode('遊戲尚未更新') : on ? link('⚡ 指定', () => set(r)) : document.createTextNode('—')
                 return [link(r.name + (r.role !== 'player' ? `（${role(r.role)}）` : ''), () => openUser(r.uid, r.name)), act, cname(r.cls), 'Lv ' + r.jl, dgName(r.dg + '@' + r.df), dur(r.s) + ' ' + (r.s % 60) + ' 秒']
             }))
             const rb = add(rc, 'div', 'gmbtns'); const rf = add(rb, 'button', 'btn', '重新整理'); rf.onclick = () => go('legend')
-            add(rc, 'div', 'gmnote', '「已進行」是場次開始到現在的真實時間（含暫停與選升級）。名單不會自動更新，指定前請按「重新整理」。')
+            add(rc, 'div', 'gmnote', '「已進行」是場次開始到現在的真實時間（含暫停與選升級）。名單不會自動更新，指定前請按「重新整理」。「遊戲尚未更新」：這位玩家還在用不支援傳奇事件的舊版畫面，等他重新載入遊戲後開始的場次才能指定。')
             // 事件狀態
             const ec = card(box, '最近的事件（30 筆）')
             if (!(L.events || []).length) add(ec, 'div', 'hint', '還沒有事件')
