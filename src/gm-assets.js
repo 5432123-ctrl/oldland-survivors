@@ -4,12 +4,13 @@
 // window.OL_GMX.render(body, tab, ctx)　ctx：{ add, stop, rpc, note, rebuild, top, st, items, rarity, roles, dungeons, me }
 (() => {
 'use strict'
-const SRC = { drop: '怪物掉落', wheel: '免費轉盤', spin: '付費轉盤', mail: '系統郵件', buy: '商店購買', supply: '測試補給', legacy: '舊版資產（來源未記錄）', return: '回收返還', migrate: '舊版訪客資料移植', pending: '尚未入帳' }
-const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還' }
+const SRC = { drop: '怪物掉落', wheel: '免費轉盤', spin: '付費轉盤', mail: '系統郵件', buy: '商店購買', stall_buy: '擺攤購入', supply: '測試補給', legacy: '舊版資產（來源未記錄）', return: '回收返還', migrate: '舊版訪客資料移植', pending: '尚未入帳' }
+const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）' }
 const LOC = { eq: '穿戴中', bag: '背包', box: '暫存箱', wh: '倉庫', mail: '未領郵件', run: '未結算場次' }
 const KIND = { dup_uid: '裝備識別碼重複', uid_ahead: '識別碼超過帳號計數', unknown_item: '不明道具', locked_q: '持有尚未開放的品質', enh_bad: '強化等級不合理', stack_bad: '堆疊數量不合理', no_origin: '裝備沒有取得紀錄',
     gear_count: '高品質裝備偏多', wh_over: '倉庫超過容量', gold_high: '金幣持有偏高', dia_mismatch: '鑽石與取得紀錄不符', fast_clear: '通關時間過短', job_fast: 'JOB 經驗成長過快', lucky: '掉寶運氣偏高',
-    gold_cap: '結算金幣超過上限（已裁切）', kills_cap: '結算擊殺數超過上限（已裁切）', drop_reject: '掉落判定被伺服器拒絕', dup_settle: '重複結算（已擋下）', save_fix: '存檔多出道具（已移除）' }
+    gold_cap: '結算金幣超過上限（已裁切）', kills_cap: '結算擊殺數超過上限（已裁切）', drop_reject: '掉落判定被伺服器拒絕', dup_settle: '重複結算（已擋下）', save_fix: '存檔多出道具（已移除）',
+    stall_price: '擺攤高價成交', stall_cheap: '擺攤低價轉讓高價值裝備', stall_pair: '同一對買賣家當日多次成交' }
 const SEV = ['', '低', '中', '高'], FST = { open: '待處理', watch: '觀察中', ok: '確認正常', all: '全部' }
 const CST = { draft: '草稿', frozen: '已凍結', done: '已回收', void: '已作廢' }, IST = { listed: '列入', frozen: '凍結中', recalled: '已回收', missing: '執行時已不在', returned: '已返還', void: '已作廢' }
 const WHY = { bad: '欄位沒有填完整。', none: '沒有符合條件的裝備。', overlap: '其中有裝備已經在另一個進行中的案件裡。', gate: '目前只開放對測試帳號執行；一般玩家的案件要等營運確認補償標準後才會開放。', state: '案件目前的狀態不能做這個操作。',
@@ -77,9 +78,14 @@ function render(body, tab, X) {
                 const hist = add(d, 'div', 'gmbody'); hist.textContent = '展開後載入流通紀錄…'
                 d.ontoggle = async () => {
                     if (!d.open || d._ld) return; d._ld = 1
-                    try { const h = await rpc('gm_asset_log', { p_user: S.user.id, p_u: it.u }); hist.textContent = h.map((x) => `${day(x.at)}　${EV[x.ev] || x.ev}${x.e ? ' +' + x.e : ''}${x.ref && x.ref.gold ? '　◉ ' + fmt(x.ref.gold) : ''}${x.ref && x.ref.case ? '　案件 #' + x.ref.case : ''}${x.env ? '　' + x.env : ''}`).join('\n') || '沒有紀錄' }
+                    try { const h = await rpc('gm_asset_log', { p_user: S.user.id, p_u: it.u }); hist.textContent = h.map((x) => `${x.hop ? '〔前 ' + x.hop + ' 手：' + (x.wn || '?') + '〕' : ''}${day(x.at)}　${EV[x.ev] || x.ev}${x.e ? ' +' + x.e : ''}${x.ref && x.ref.gold ? '　◉ ' + fmt(x.ref.gold) : ''}${x.ref && x.ref.price ? '　◉ ' + fmt(x.ref.price) : ''}${x.ref && x.ref.stall ? '　攤位 #' + x.ref.stall : ''}${x.ref && x.ref.case ? '　案件 #' + x.ref.case : ''}${x.env ? '　' + x.env : ''}`).join('\n') || '沒有紀錄' }
                     catch (e) { hist.textContent = errMsg(e) }
                 }
+            }
+            if ((a.stall || []).length) {
+                add(box, 'div', 'gml', `擺攤保管中（${a.stall.length} 件，不在背包也不在倉庫）`)
+                table(box, ['裝備', '識別碼', '售價', '攤位', '站', '上架'], a.stall.map((x) => [gear(document.createElement('span'), x), '#' + x.u, '◉ ' + fmt(x.price), '#' + x.stall, x.env, day(x.at)]))
+                const sb = add(box, 'button', 'btn', '看這位玩家的擺攤紀錄'); sb.onclick = () => go('stalls', { suser: S.user })
             }
             if (others.length) { add(box, 'div', 'gml', '道具'); add(box, 'div', 'gmnote', others.map((x) => `${iname(x.k)} ×${fmt(x.n)}（${LOC[x.loc] || x.loc}）`).join('、')) }
             if (a.mails.length) { add(box, 'div', 'gml', `未領郵件（${a.mails.length} 封）`); for (const m of a.mails) add(box, 'div', 'gmnote', `${day(m.at)}「${m.title}」：${m.items.map((x) => iname(x.k) + ' ×' + fmt(x.n)).join('、')}`) }
@@ -165,6 +171,43 @@ function render(body, tab, X) {
             }
         }
         scan.onclick = async () => { scan.disabled = true; scan.textContent = '掃描中…'; try { const r = await rpc('gm_scan', {}); note(`掃描完成：${r.found} 筆需要留意`, 4000) } catch (e) { note(errMsg(e)) } scan.disabled = false; scan.textContent = '立即掃描'; load() }
+        load(); return
+    }
+
+    // ───────────────────────── 擺攤：營業中的攤位、每一筆上架／成交／返還（買賣雙方、商品、價格、時間、所得信件）
+    if (tab === 'stalls') {
+        const STT = { on: '販售中', sold: '已成交', back: '已返還' }, CW = { owner: '攤主收攤', expire: '到期', sold: '售完', gm: '營運收攤' }
+        add(wrap, 'div', 'gmnote', '擺攤的商品由伺服器保管，成交時扣款、給裝備、寄所得都在同一筆交易裡完成。這裡列出每一筆上架與成交；單價偏高或低價轉讓高價值裝備會標「留意」（同時出現在「異常」分頁），不會自動封鎖。')
+        const bar = add(wrap, 'div', 'gmbar')
+        for (const [k, t] of [['all', '全部'], ['beta', '測試站'], ['prod', '正式站']]) { const b = add(bar, 'button', 'btn' + ((S.senv || 'all') === k ? ' on' : ''), t); b.onclick = () => go('stalls', { senv: k }) }
+        if (S.suser) { add(bar, 'span', 'to', '只看：' + S.suser.name); const c = add(bar, 'button', 'btn', '看全部玩家'); c.onclick = () => go('stalls', { suser: null }) }
+        else { const pk = add(wrap, 'details', 'gmlg'); add(pk, 'summary', '', '只看某位玩家（賣家或買家）'); picker(pk, (u) => go('stalls', { suser: u })) }
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        const load = () => rpc('gm_stalls', { p_user: S.suser ? S.suser.id : null, p_env: S.senv || 'all', p_limit: 120, p_offset: 0 }).then((r) => {
+            if (!box.isConnected) return
+            box.textContent = ''; const c = r.cfg || {}, sm = r.sum || {}
+            const chk = add(box, 'div', 'gmchk')
+            kv(chk, '開放', ({ off: '關閉', tester: '只有測試玩家', all: '所有玩家' })[c.on] || String(c.on)); kv(chk, '開放的站', (c.env || []).join('、') || '全部')
+            kv(chk, '規則', `租金 ◉ ${fmt(c.rent)}・手續費 ${c.fee}%・${c.hours} 小時・最多 ${c.max} 件`); kv(chk, '近 7 天成交', `${fmt(sm.n)} 件・◉ ${fmt(sm.gold)}（手續費 ◉ ${fmt(sm.fee)}）・最高單價 ◉ ${fmt(sm.max)}`)
+            add(box, 'div', 'gml', `營業中的攤位（${r.open.length}）`)
+            if (!r.open.length) add(box, 'div', 'hint', '目前沒有營業中的攤位')
+            else table(box, ['#', '站', '店名', '攤主', '位置', '剩', '開張', '到期', ''], r.open.map((t) => {
+                const who = add(document.createElement('span'), 'button', 'gmpk', t.owner || '?'); who.onclick = () => go('assets', { user: { id: t.user, name: t.owner || '?' } })
+                const cl = add(document.createElement('span'), 'button', 'btn', '收攤'); cl.onclick = async () => {
+                    const why = prompt(`由營運收掉攤位 #${t.id}「${t.name}」？未售出的商品會寄回給攤主。\n請填原因：`); if (!why) return
+                    try { const x = await rpc('gm_stall_close', { p_id: t.id, p_note: why }); note(x.ok ? `已收攤，寄回 ${x.n} 件` : '這個攤位已經收掉了', 4000); load() } catch (e) { note(errMsg(e)) }
+                }
+                return [t.id, t.env, t.name, who, t.x + ', ' + t.y, t.left, day(t.at), day(t.exp) + (t.late ? '（已過期，待收）' : ''), cl]
+            }))
+            add(box, 'div', 'gml', `上架與成交紀錄（最近 ${r.rows.length} 筆）`)
+            if (!r.rows.length) add(box, 'div', 'hint', '沒有紀錄')
+            else table(box, ['時間', '站', '狀態', '商品', '售價', '手續費', '賣家（原識別碼）', '買家（新識別碼）', '所得／返還信', ''], r.rows.map((x) => {
+                const se = add(document.createElement('span'), 'button', 'gmpk', (x.sn || '?') + ' #' + x.u); se.onclick = () => go('assets', { user: { id: x.seller, name: x.sn || '?' } })
+                let bu = '—'; if (x.buyer) { bu = add(document.createElement('span'), 'button', 'gmpk', (x.bn || '?') + ' #' + x.bu); bu.onclick = () => go('assets', { user: { id: x.buyer, name: x.bn || '?' } }) }
+                const fl = document.createElement('span'); if (x.flag) add(fl, 'span', 'st wait', '留意')
+                return [day(x.sold || x.at), x.env, STT[x.st] + (x.st === 'back' && x.why ? '（' + (CW[x.why] || x.why) + '）' : ''), gear(document.createElement('span'), x), '◉ ' + fmt(x.price), x.fee == null ? '—' : '◉ ' + fmt(x.fee) + ' → 實得 ◉ ' + fmt(x.net), se, bu, x.mail ? '#' + x.mail + (x.claimed ? ' 已領' : ' 未領') : '—', fl]
+            }))
+        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
         load(); return
     }
 

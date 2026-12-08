@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=106">
+<link rel="stylesheet" href="src/style.css?v=107">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -135,6 +135,7 @@
     <button id="btnEquip" class="icobtn" title="角色裝備 (C)"><img src="assets/ui/btn-equip.png" alt=""><span>裝備</span></button>
     <button id="btnSkill" class="icobtn hidden" title="職業技能樹 (K)"><img src="assets/ui/btn-skill.png" alt=""><span>技能</span><i></i></button>
     <button id="btnMail" class="icobtn hidden" title="郵件 (L)"><img src="assets/ui/btn-mail.png" alt=""><span>郵件</span><i></i></button>
+    <button id="btnStall" class="icobtn hidden" title="擺攤：在村裡的空地開一個攤位"><img src="assets/ui/btn-stall.png" alt=""><span>擺攤</span></button>
   </div>
   <div id="gearWrap">
     <div id="equipWin" class="win hidden">
@@ -168,6 +169,13 @@
       <div id="gshopBody"></div>
     </div>
   </div>
+  <div id="stall" class="hidden">
+    <div id="stallWin" class="win">
+      <div class="wtitle"><span id="stallTitle">攤位</span><button id="btnStallClose" class="wx" title="關閉 (Esc)">✕</button></div>
+      <div id="stallBody"></div>
+    </div>
+  </div>
+  <div id="stallBar" class="hidden"><span id="stallBarTxt"></span><span class="sbtns"><button id="btnStallHere" class="btn big"></button><button id="btnStallBack" class="btn">返回</button></span></div>
   <div id="tip" class="hidden"></div>
   <div id="gtoast"></div>
   <button id="btnAct" class="btn big hidden"></button>
@@ -305,13 +313,13 @@
   </div>
 </div>
 
-<script src="src/news.js?v=106"></script>
-<script src="src/atlas.js?v=106"></script>
-<script src="src/config.js?v=106"></script>
-<script src="src/account.js?v=106"></script>
-<script src="src/names.js?v=106"></script>
-<script src="src/net.js?v=106"></script>
-<script src="src/loot.js?v=106"></script>
-<script src="src/game.js?v=106"></script>
+<script src="src/news.js?v=107"></script>
+<script src="src/atlas.js?v=107"></script>
+<script src="src/config.js?v=107"></script>
+<script src="src/account.js?v=107"></script>
+<script src="src/names.js?v=107"></script>
+<script src="src/net.js?v=107"></script>
+<script src="src/loot.js?v=107"></script>
+<script src="src/game.js?v=107"></script>
 </body>
 </html>
