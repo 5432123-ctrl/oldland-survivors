@@ -32,11 +32,9 @@ const seed = () => setSave(A, mkSave({ gold: 2000, uid: 300, bag: bagOf([{ u: 20
 // ── 1. 開放對象與環境隔離
 await seed()
 let r = await call(P, 'stall_list', { p_cfg: true })
-ok(r.ok && r.on === false && !r.cfg, '一般玩家（測試期間）：擺攤沒有開放', r)
-r = await call(A, 'stall_list', { p_cfg: true }, PROD)
-ok(r.on === false, '測試玩家從正式站連線：沒有開放（只開 Beta）', r)
-r = await open(A, [{ u: 202, price: 100 }], { cl: PROD })
-ok(r.reason === 'off', '正式站不能開張', r)
+ok(r.ok && r.on === false && !r.cfg, '一般玩家在 Beta 站：沒有開放（v1.5.0 起 Beta 市集仍只給測試玩家）', r)
+r = await call(P, 'stall_list', { p_cfg: true }, PROD)
+ok(r.on === true && r.cfg && r.cfg.rent === 500, '一般玩家在正式站：開放（v1.5.0 正式開放）', r)
 r = await call(A, 'stall_list', { p_cfg: true })
 ok(r.on && r.cfg && r.cfg.rent === 500 && r.cfg.fee === 5 && r.cfg.max === 8 && r.cfg.hours === 24 && Array.isArray(r.cfg.no) && !('hi_min' in r.cfg), 'Beta 測試玩家：開放，附營運參數與可擺攤範圍（不含監控門檻）', r.cfg && Object.keys(r.cfg))
 
@@ -110,7 +108,7 @@ const [I1, I2, I3] = r.items.map((x) => x.id)
 // ── 5. 購買
 r = await buy(A, I2, 1500); ok(r.reason === 'own', '不能買自己的商品', r)
 r = await buy(B, I2, 1400); ok(r.reason === 'price' && r.price === 1500, '確認畫面的價格和伺服器不同：不成交', r)
-r = await buy(B, I2, 1500, { cl: PROD }); ok(r.reason === 'off', '正式站買不到 Beta 攤位的商品', r)
+r = await buy(B, I2, 1500, { cl: PROD }); ok(!r.ok && r.reason === 'gone', '正式站買不到 Beta 攤位的商品（攤位只在開張的站存在）', r)
 await setSave(B, mkSave({ gold: 1499, uid: 50 }))
 r = await buy(B, I2, 1500); ok(r.reason === 'gold' && (await getSave(B)).data.gold === 1499, '金幣不足：不成交、不扣款', r)
 await setSave(B, mkSave({ gold: 100000, uid: 50, bag: Array(C.bag).fill(0).map((_, i) => ({ u: i + 1, k: W })) }))
