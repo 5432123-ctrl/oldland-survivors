@@ -291,6 +291,46 @@ for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, jobreset: { q: 3 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
+// ───── 一般變身・變身卡・合成・收藏（2026-12-09，Beta）。伺服器函式在 schema.sql 的「變身卡・合成・收藏」；開關在 game_config 'tf'（正式站預設 off）。
+//   forms    可以收藏的變身：q 品質（0 白 1 綠 2 藍 3 紫 4 紅）、dg 出身副本。變身卡 = 道具 tc_<變身>（可堆疊、可擺攤）；使用一張 → 帳號永久解鎖（tf_unlocks）。
+//            死亡騎士（dk）是傳奇事件專屬，不在這裡，也不會從卡片或合成取得。
+//   scroll   變身卷軸（出征時選了變身才消耗 1 張，由 tf_run_start 和開場在同一個交易裡扣除）；price 商店價（金幣回收）。
+//   drop     變身卡掉落（和裝備、強化石、藥水各自獨立擲骰，不佔用也不降低原本的機率；一般小怪不會向伺服器回報，所以小怪的卡片由牠們的精英掉落）：
+//            e 精英掉自己那一種卡的基礎機率[難度] × qm[卡片品質]；k 一般王掉王卡[難度]、km 一般王另外掉一張隨機小怪卡[難度]；
+//            l 終局王掉終局王卡[難度]、lk 終局王掉王卡[難度]、lm 終局王另外掉一張隨機小怪卡[難度]。
+//   fuse     合成：n 張同品質的卡 → 1 張卡；up[品質] 升到下一品質的機率（否則同品質隨機一張）、fee[品質] 手續費（金幣回收）。紅卡不能合成。
+//   sets     收藏組合：f 需要解鎖的變身、b 永久能力（hp 生命、atk 攻擊、def 防禦、aspd 攻速、spd 移動速度、crit 爆擊率；比例類用小數）。每組只算一次。
+//   cap      收藏能力的總上限（之後新增副本與組合也不會超過）：收藏是橫向的長期目標，不取代裝備與職業養成。
+const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4 }
+const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王' }
+const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt' }
+CFG.tf = {
+    scroll: 'tfscroll', price: 100, max: 99,
+    forms: {},
+    drop: { e: [0.08, 0.09, 0.10], qm: [1, 0.6, 0.25, 0.1, 0.05], k: [0.015, 0.025, 0.035], km: [0.15, 0.20, 0.25], l: [0.004, 0.008, 0.015], lk: [0.02, 0.03, 0.04], lm: [0.25, 0.30, 0.35] },
+    fuse: { n: 4, up: [0.40, 0.35, 0.30, 0.25], fee: [100, 300, 1000, 3000] },
+    sets: {
+        forest: { name: '森林的住民', f: ['slime', 'rabbit', 'goblin'], b: { hp: 10 } },
+        legion: { name: '哥布林軍團', f: ['goblin', 'archer', 'warrior', 'gking'], b: { atk: 2 } },
+        crypt: { name: '亡骨墓穴', f: ['skel', 'ghoul', 'necro', 'cguard'], b: { def: 2 } },
+        undead: { name: '不死族', f: ['skel', 'ghoul', 'necro', 'lich'], b: { crit: 0.01 } },
+        elite: { name: '百戰精英', f: ['warrior', 'necro', 'cguard'], b: { aspd: 0.02 } },
+        novice: { name: '初心收藏家', f: ['slime', 'rabbit', 'skel'], b: { spd: 0.02 } },
+        hunter: { name: '遠征獵人', f: ['rabbit', 'archer', 'ghoul', 'cguard'], b: { hp: 10 } },
+        boss: { name: '王者的證明', f: ['gking', 'warden', 'glord', 'lich'], b: { atk: 3, hp: 20 } }
+    },
+    cap: { hp: 100, atk: 12, def: 8, aspd: 0.08, spd: 0.06, crit: 0.05 }
+}
+for (const f in TFQ) {
+    CFG.tf.forms[f] = { q: TFQ[f], dg: TFD[f] }
+    MISC['tc_' + f] = { name: '變身卡：' + TFN[f], tc: f, ti: Object.keys(TFQ).indexOf(f), use: 'tfcard', q: TFQ[f], stack: 99, desc: '封印著「' + TFN[f] + '」姿態的卡片。交給變身導師使用後，這個帳號永久解鎖這個變身；還沒使用的卡片可以合成，也可以在市集擺攤交易。' }
+    CFG.items['tc_' + f] = { q: TFQ[f], tc: f }; CFG.stack['tc_' + f] = 99
+}
+MISC.tfscroll = { name: '變身卷軸', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇已解鎖的變身時消耗 1 張，效果持續整場副本。可以向封魂師莫迪恩購買。' }
+CFG.items.tfscroll = { q: 1 }; CFG.stack.tfscroll = 99
+// 各副本的變身卡來源：mobs 精英種類 → 卡片、king 一般王、lord 終局王
+CFG.dg.goblin.tc = { mobs: { slime: 'tc_slime', rabbit: 'tc_rabbit', goblin: 'tc_goblin', archer: 'tc_archer', warrior: 'tc_warrior' }, king: 'tc_gking', lord: 'tc_glord' }
+CFG.dg.crypt.tc = { mobs: { skel: 'tc_skel', ghoul: 'tc_ghoul', necro: 'tc_necro', cguard: 'tc_cguard' }, king: 'tc_warden', lord: 'tc_lich' }
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
 // 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽

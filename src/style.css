@@ -1307,3 +1307,38 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #infoBody .mirrow.legend .mirl { grid-row: 2; } #infoBody .mirrow.legend .mirl.s { grid-row: 3; } #infoBody .mirrow.legend .btn.watch { grid-row: 2 / span 2; }
 @media (max-width: 620px), (max-height: 480px) { #tfbar { top: 78px; font-size: 12px; width: min(200px, 44vw); } }
 @media (max-height: 480px) { #banner.tfon { top: 37%; } } /* 手機橫向：變身倒數條在的時候，波次橫幅往下讓開 */
+
+/* ── 一般變身・圖鑑・合成・收藏（封魂師的視窗沿用 #info；出征畫面的變身列 .xtf） ── */
+.tfw { text-align: left; font-size: 12.5px; line-height: 1.5; }
+.tfw .fbtn, .xtf .tfc { font: inherit; cursor: pointer; }
+.tfw .fbtn { font-size: 12px; color: #cfc4a8; background: #14110d; border: 1px solid #5a4a2a; border-radius: 3px; padding: 3px 10px; }
+.tfw .fbtn.on { color: #1a1408; background: var(--gold); border-color: var(--gold); font-weight: bold; } .tfw .fbtn:hover { filter: brightness(1.3); } .tfw .fbtn:disabled { opacity: .5; cursor: default; }
+.tftabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; } .tfmy { margin-left: auto; font-size: 11.5px; color: #ffd766; }
+.tfgrid { display: flex; flex-wrap: wrap; gap: 3px; align-content: flex-start; min-height: 50px; } .tfgrid .fnone { min-height: 50px; }
+.tfc { position: relative; padding: 2px; background: #0d0b08; border: 1px solid #3a3020; border-radius: 4px; line-height: 0; cursor: pointer; }
+.tfc .slot { pointer-events: none; display: block; } .tfc.lock .slot { filter: grayscale(1) brightness(.7); } .tfc.on { border-color: var(--gold); box-shadow: 0 0 6px #ffd76688; } .tfc:hover { filter: brightness(1.2); }
+.tfc b, .tfset .tt em, .tfc em, .tfc u { position: absolute; font: bold 10px/1 "Trebuchet MS", sans-serif; font-style: normal; text-decoration: none; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
+.tfc b { left: 3px; top: 3px; color: #8fe08a; } .tfc em { right: 3px; bottom: 3px; color: #fff; } .tfc u { left: 0; right: 0; bottom: -1px; padding: 2px 0; text-align: center; color: #1a1408; background: var(--gold); border-radius: 0 0 3px 3px; text-shadow: none; font-size: 9px; }
+.tfc i.no { display: flex; align-items: center; justify-content: center; width: 44px; height: 45px; font: bold 18px/1 sans-serif; font-style: normal; color: #8a8169; }
+.tfbook { display: flex; gap: 10px; } .tfbook .tfgrid { flex: 0 0 262px; } .tfdet { flex: 1; display: flex; gap: 8px; min-width: 0; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.tfpv { position: relative; flex: 0 0 150px; height: 130px; background: radial-gradient(ellipse at 50% 85%, #3a3020 0, #14110d 70%); border-radius: 4px; } .tfpv canvas { width: 150px; height: 130px; image-rendering: pixelated; } .tfpv .fbtn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
+.tfinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .tfinfo > b { font-size: 16px; } .tfinfo > small { font-size: 11px; }
+.tfab { display: flex; flex-wrap: wrap; gap: 3px 6px; margin: 2px 0; } .tfab span { padding: 1px 6px; color: #9be08a; background: #0d0b08; border: 1px solid #2f4a2a; border-radius: 3px; font-size: 11.5px; }
+.tfsrc { font-size: 11.5px; color: #cfc4a8; } .tfsrc span { display: inline-block; min-width: 66px; color: #8a8169; }
+.tfbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; } .tfbtn > span { color: #ffd766; } .tfbtn .btn { padding: 5px 12px; font-size: 13px; min-width: 0; } .tfinfo .tfbtn { margin-top: auto; }
+.tffq { display: flex; gap: 4px; margin-bottom: 6px; } .tffq .fbtn.on { color: #1a1408 !important; }
+.tfodds { margin-bottom: 6px; padding: 5px 8px; background: #ffffff08; border-radius: 4px; }
+.tfres { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; } .tfres.up { border-color: var(--gold); box-shadow: 0 0 8px #ffd76666; } .tfres .slot { cursor: default; }
+.tfsum { margin-bottom: 6px; padding: 5px 8px; color: #9be08a; background: #ffffff08; border-radius: 4px; } .tfsum b { margin-right: 8px; color: #ffd766; }
+.tfsets { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.tfset { padding: 5px 7px; background: #ffffff06; border: 1px solid #3a3020; border-radius: 4px; } .tfset.ok { border-color: #4a7a3a; background: #2f4a2a22; }
+.tfset .tt { display: flex; align-items: baseline; gap: 6px; } .tfset .tt b { color: #fff3cf; } .tfset .tt em { position: static; margin-left: auto; color: #a99f88; font-size: 11px; } .tfset.ok .tt em { color: #8fe08a; }
+.tfset .ff { display: flex; gap: 1px; margin: 2px 0; } .tfset .ff span { line-height: 0; } .tfset .ff .slot { cursor: default; transform-origin: 0 0; } .tfset .ff .lock .slot { filter: grayscale(1) brightness(.7); } .tfset .bb { font-size: 11.5px; color: #9be08a; }
+.tfshop { display: flex; gap: 10px; align-items: center; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; } .tfshop .slot { cursor: default; flex: none; } .tfshop b { color: #fff3cf; font-size: 15px; } .tfshop small { display: block; color: #a99f88; } .tfshop em { font-style: normal; color: #ffd766; }
+.tfkit { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 8px; border-top: 1px dashed #5a4a2a; } .tfkit small { color: #8a8169; }
+.xtf { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 4px 6px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.xtf .t { margin-right: 4px; font-size: 12px; color: #ffd766; } .xtf small { flex: 1 1 150px; margin-left: 6px; font-size: 11px; line-height: 1.4; color: #a99f88; } .xtf small b { color: #fff3cf; } .xtf small.no { color: #ff9a7a; }
+.xtf .tfc .slot, .xtf .tfc i.no { width: 34px; height: 35px; } .xtf .tfc i.no { font-size: 15px; }
+@media (max-height: 430px) { .tfw { zoom: .78; } .tfsets { gap: 3px; grid-template-columns: 1fr 1fr 1fr; } #info .box:has(.tfw) { width: min(98vw, 700px); padding: 6px 12px; gap: 3px; max-height: 99vh; } #info .box:has(.tfw) h2 { font-size: 15px; } #info .box:has(.tfw) #btnInfoClose { display: none; } .tftabs { padding-right: 44px; } }
+@media (max-width: 620px) { .tfbook { flex-direction: column; } .tfbook .tfgrid { flex: none; } .tfsets { grid-template-columns: 1fr; } }
+#info .box:has(.tfw) { width: min(96vw, 660px); padding: 12px 16px; gap: 6px; } #info .box:has(.tfw) h2 { margin: 0; font-size: 19px; } #info .box:has(.tfw) #infoBody { line-height: 1.5; }

@@ -41,7 +41,10 @@ for k, (w, h, cols, n) in FXD.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', 
 GROUPS = {
     'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'],
     'goblin': ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'],
-    'crypt': ['cskel', 'cghoul', 'cnecro', 'cguard', 'lich_idle', 'lich_walk', 'lich_attack', 'lich_hurt', 'lich_death'],
+    # 亡骨墓穴：每隻怪物各自一組（2026-12-09）。一般變身只需要載入自己那一隻（巫妖王變身只要 crypt_lich：待機、走路、攻擊；受傷與死亡在 crypt_lich2），
+    # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止
+    'crypt_skel': ['cskel'], 'crypt_ghoul': ['cghoul'], 'crypt_necro': ['cnecro'], 'crypt_guard': ['cguard'],
+    'crypt_lich': ['lich_idle', 'lich_walk', 'lich_attack'], 'crypt_lich2': ['lich_hurt', 'lich_death'],
     'fx': ['fx_' + k for k in FXD],
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）

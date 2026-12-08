@@ -76,7 +76,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 // 原始素材路徑 → 實際下載的網址（有轉換版就用轉換版）
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
-    grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=5', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    tfc: 'items/tfcards.png?v=1', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=5', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -109,7 +109,7 @@ const FXD = {
 const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.startsWith('cp_'))
 const DSETS = {
     goblin: { img: [], pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin'))] },
-    crypt: { img: CRYPT_IMG, pg: ['fx', 'crypt'] }
+    crypt: { img: CRYPT_IMG, pg: ['fx', 'crypt_skel', 'crypt_ghoul', 'crypt_necro', 'crypt_guard', 'crypt_lich', 'crypt_lich2'] } // 墓穴怪物每隻一組圖頁：當作變身或 NPC 使用時只載入那一隻
 }
 const LD = { p: new Map(), done: 0, total: 0, busy: 0, fails: 0, note: '' } // p：網址 → 下載中的 Promise
 const wait = (ms) => new Promise((f) => setTimeout(f, ms))
@@ -224,7 +224,8 @@ function picDraw(cv, k, idx, dx, dy, s = 1) {
     const go = () => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); blit(c, k, idx, dx, dy, s) }
     if (atlOk(k)) go(); else need([a.g], true).then((ok) => { if (ok && cv.isConnected) go() })
 }
-const heroG = (spr) => (ATL[spr] ? ATL[spr].g : null)
+const heroG = (spr) => { const a = ATL[spr] || ATL[spr + '_idle']; return a ? a.g : null } // 拆成多張的造型（split）以站立那一張為準
+const sprOk = (spr) => atlOk(SPR[spr] && SPR[spr].split ? spr + '_idle' : spr)
 // 在目前的座標系畫出特效的第 fr 幀，錨點落在 (0,0)
 function fxFrame(key, fr) {
     const d = FXD[key]
@@ -509,6 +510,7 @@ function itemSt(o) { const { b, x } = itemParts(o), r = { ...b }; for (const k i
 function gearTotal(cls = clsOf(save.cls)) {
     const st = {}, fx = {}, add = (o) => { for (const k in o) st[k] = fmtSt((st[k] || 0) + o[k]) }
     for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k]; if (I.fx) fx[I.fx] = 1 }
+    { const tb = tfBonus(), ta = {}; if (tb.hp) ta.hp = tb.hp; if (tb.atk) ta.atk = tb.atk; if (tb.def) ta.def = tb.def; if (tb.crit) ta.crit = tb.crit * 100; if (tb.spd) ta.spd = tb.spd * 100; add(ta) } // 變身收藏的永久能力（攻擊速度在 calcStats）
     return { st, fx }
 }
 // 暫存箱 → 背包：背包有空位時自動領取（進城、整理、賣出之後都會呼叫）
@@ -1122,17 +1124,18 @@ function newGame(dgi = 0, dfi = 0) {
 function calcStats() {
     const P = G.passives, s = G.st, g = G.gear || {} // g：出征時穿戴的裝備能力（見 gearTotal）
     const B = G.buffs || {} // 戰地寶箱的 BUFF（只在當局有效）
+    const nfF = !G.tf && G.nf ? G.nf.F : null // 一般變身的爆擊與技能冷卻（傳奇變身期間不算；攻速、傷害、移動、減傷在各自的掛點用 afOf）
     // 傷害＝技能倍率（各技能原本的數字）×（攻擊力 ÷ ATK_REF）× 永久增益 × 戰場增益 × 暴擊與條件加成
     //   攻擊力＝職業基礎 CLS_ATK＋武器與手套的固定攻擊力（含強化）。永久增益與戰場增益分開相乘：BUFF 疊得再多，裝備之間的差距比例都不變
     s.atk = CLS_ATK + (g.atk || 0)
     const jmx = JOB_MASTERY[G.cls], jl = G.jobLv0 || 0 // 職業精通：隨 JOB 等級自動成長（不佔技能點）
     s.perm = 1 + (g.dmg || 0) / 100 + metaLv('might') * 0.05 + (jmx ? jmx[0] * jl : 0) // 永久：飾品的傷害 %、職業精通的傷害（法師奧術精通每級 +1%、弓手狩獵精通 +0.6%、武士武道精通 +0.5%）
-    s.aspd = 1 + (jmx ? jmx[1] * jl : 0) // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
+    s.aspd = 1 + (jmx ? jmx[1] * jl : 0) + (G.ghost ? 0 : tfBonus().aspd) // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
     s.battle = 1 + (P.might || 0) * 0.1 + (B.b_might || 0) * 0.12 // 戰場：力量手套卡、戰神祝福
     s.might = (s.atk / ATK_REF) * s.perm * s.battle
     let wl = 0; for (const k in G.weapons) wl += G.weapons[k] | 0
     G.p.pl = 1 + 2 * wl // 技能強度：大招、迴旋斬、閃現、BUFF 觸發的成長只看「實際選了幾級技能」，不再隨經驗自動成長
-    s.cd = Math.pow(0.93, (P.haste || 0) + (B.b_haste || 0)) * (1 - (g.cdr || 0) / 100)
+    s.cd = Math.pow(0.93, (P.haste || 0) + (B.b_haste || 0)) * (1 - (g.cdr || 0) / 100) * (nfF ? 1 - nfF.cdr : 1)
     s.area = 1 + (P.area || 0) * 0.1 + (g.area || 0) / 100 + (B.b_area || 0) * 0.1
     s.speed = 150 * (1 + (P.boots || 0) * 0.08 + metaLv('speed') * 0.03 + (g.spd || 0) / 100 + (B.b_speed || 0) * 0.08)
     s.magnet = 62 * (1 + (P.magnet || 0) * 0.35 + (g.magnet || 0) / 100)
@@ -1141,7 +1144,7 @@ function calcStats() {
     //   每一擊至少保留 15%（見 hurtPlayer），不會完全免傷
     s.armor = (g.def || 0) + (P.armor || 0) * 0.6 + (B.b_def || 0)
     s.dr = Math.min(0.5, (g.dr || 0) / 100 + (CLS_DR[G.cls] || 0))
-    s.crit = (g.crit || 0) / 100 + (B.b_crit || 0) * 0.06 + (G.cls === 'swordsman' ? 0.1 : 0) + 0.02 * J('ap_eye') // 武士天生暴擊 10%；弓手的鷹眼
+    s.crit = (g.crit || 0) / 100 + (B.b_crit || 0) * 0.06 + (G.cls === 'swordsman' ? 0.1 : 0) + 0.02 * J('ap_eye') + (nfF ? nfF.crit : 0) // 武士天生暴擊 10%；弓手的鷹眼
     s.critd = 1.5 + (g.critd || 0) / 100 + (B.b_crit || 0) * 0.15 + 0.06 * J('sp_edge')
     s.xp = (1 + metaLv('xp') * 0.06) * (1 + (g.xp || 0) / 100 + (B.b_xp || 0) * 0.12)
     s.greed = (1 + metaLv('greed') * 0.15) * (1 + (g.gold || 0) / 100) // 戰地寶箱不再有「貪婪之手」：單場隨機能力不直接改變永久金幣產出（裝備的金幣 % 是永久養成，照舊）
@@ -1343,7 +1346,7 @@ function hurtPlayer(dmg, kind = '') {
     if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
-    if (G.tf) dmg *= 1 - G.tf.F.dr // 變身
+    if (G.tf || G.nf) dmg *= 1 - afOf(G).F.dr // 變身
     const raw = dmg * (1 - (G.st.dr || 0)); dmg = Math.max(1, Math.round(Math.max(raw * 0.15, raw - G.st.armor))) // 混合防禦（見 calcStats）
     if (p.bub > 0 && G.jn.guard_a) { // 荊棘護盾：反震
         G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 100, t: 0, life: 0.3, s: 1, g: 2 }); aoe(p.x, p.y, 100 * G.st.area, 8 * G.jn.guard_a + p.pl, 220)
@@ -2240,7 +2243,7 @@ function swordsmanWeapons() {
     }
 }
 function updateWeapons(dt) {
-    const Wp = G.weapons, cd = G.cd, tf = G.tf, st0 = G.C.start
+    const Wp = G.weapons, cd = G.cd, tf = afOf(G), st0 = G.C.start
     if (!tf) { for (const k in Wp) if (cd[k] !== undefined) cd[k] -= dt }
     else { const m0 = tfMul(tf.F.aspd), m1 = tfMul(tf.F.haste); for (const k in Wp) if (cd[k] !== undefined) cd[k] -= dt * (TF_HOLD[k] ? 1 : k === st0 ? m0 : m1) } // 變身：攻擊速度＝冷卻走得比較快（各職業的技能程式不必知道變身）
     const c0 = cd[st0]
@@ -2819,9 +2822,9 @@ function updatePlayer(dt) {
     const [mx, my, l] = readMove()
     p.moving = l > 0.05
     if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my) }
-    p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.god > 0) p.god -= dt; if (p.binv > 0) p.binv -= dt; if (p.einv > 0) p.einv -= dt; if (p.atkT > 0) p.atkT -= dt * (G.tf ? G.tf.F.anim : 1); if (p.dashCd > 0) p.dashCd -= dt; if (p.skT > 0) p.skT -= dt
+    p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.god > 0) p.god -= dt; if (p.binv > 0) p.binv -= dt; if (p.einv > 0) p.einv -= dt; if (p.atkT > 0) p.atkT -= dt * (G.tf || G.nf ? afOf(G).F.anim : 1); if (p.dashCd > 0) p.dashCd -= dt; if (p.skT > 0) p.skT -= dt
     if (p.slowT > 0) p.slowT -= dt
-    const sp = G.st.speed * (G.tf ? G.tf.F.spd : 1) * (G.ovT > 0 ? 1.15 : 1) * (p.gold > 0 && G.goldSpd ? 1.15 : 1) * (p.slowT > 0 ? 0.6 : 1)
+    const sp = G.st.speed * (G.tf || G.nf ? afOf(G).F.spd : 1) * (G.ovT > 0 ? 1.15 : 1) * (p.gold > 0 && G.goldSpd ? 1.15 : 1) * (p.slowT > 0 ? 0.6 : 1)
     let vx = mx * sp, vy = my * sp
     if (p.dashT > 0) { p.dashT -= dt; if (G.cls !== 'mage') { vx = p.dvx * 430; vy = p.dvy * 430 } }
     if (p.pullRes > 0) p.pullRes -= dt
@@ -2983,7 +2986,7 @@ function buffTick(dt) {
     if (G.kingT > 0) { G.kingT -= dt; x *= 1.3 }
     if (G.soulN) x *= 1 + Math.min(25, Math.floor(G.soulN / 40)) / 100
     if (B.b_berserk) x *= 1 + 0.4 * B.b_berserk * clamp(1 - hpR, 0, 1)
-    if (G.tf) x *= G.tf.F.dmg // 變身
+    if (G.tf || G.nf) x *= afOf(G).F.dmg // 變身
     G.dmgX = x
     if (B.b_bolt && (X.bolt -= dt) <= 0) {
         const pool = inView(); X.bolt = pool.length ? 3.5 : 0.4
@@ -3095,7 +3098,7 @@ function tfFree(spr) { const g = heroG(spr); if (g && G && g !== heroG(G.spr || 
 function tfStart(k, why, secs) {
     const F = FORMS[k], p = G.p; if (!F || G.tf || p.dead || G.ghost || G.demo) return false
     const spr = tfSpr(F, G.cls), dur = secs > 0 ? secs : F.secs; tfLoad(spr) // secs：GM 傳奇事件指定的持續時間（伺服器限制 30～180 秒）
-    G.tf = { k, F, t: dur, dur, spr, why, warn: false }; G.tfUsed = 1; G.tfN = (G.tfN | 0) + 1
+    G.tf = { k, F, t: dur, dur, spr, why, warn: false }; G.tfUsed = 1; G.tfN = (G.tfN | 0) + 1; nfHp(false) // 一般變身的生命加成先拿掉（能力只算一個）
     p.hp = Math.max(p.hp, Math.round(p.maxHp * F.heal)); p.god = Math.max(p.god, 2.5); p.slowT = 0
     for (const w in G.cd) if (!TF_HOLD[w]) G.cd[w] = Math.min(G.cd[w], 0.15) // 攻擊技能立刻就緒
     calcStats()
@@ -3111,7 +3114,7 @@ function tfStart(k, why, secs) {
 }
 function tfEnd(quiet) {
     const tf = G && G.tf; if (!tf) return
-    G.tf = null
+    G.tf = null; nfHp(true) // 回到一般變身（不重複扣卷軸）
     if (!G.ghost) { calcStats(); NET.acc = 9 }
     if (!quiet) { const p = G.p; G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 120, t: 0, life: 0.4, s: 1, g: 2 }); if (!G.ghost) { addNum(p.x, p.y - 76, '變身結束', '#cfc4a8', true); tone(440, 0.5, 'sine', 0.07, -300) } }
     tfFree(tf.spr); tfHud()
@@ -3132,7 +3135,7 @@ function tfHud() {
 }
 // 氣流與光點：無狀態（由時間算出位置），不建立物件；精簡特效時減量
 function tfAura(p, tf) {
-    const t = G.t, c = tf.F.c, n = QL.lite ? 3 : 7, z = Math.max(1, ((SPR[tf.spr] || {}).s || 1) / 1.12) // z：光環跟著變身造型的繪製倍率放大
+    const t = G.t, c = tf.F.c, n = QL.lite ? 3 : 7, z = tf.z || Math.max(1, ((SPR[tf.spr] || {}).s || 1) / 1.12) // z：光環跟著變身造型的繪製倍率放大
     ctx.save(); ctx.globalCompositeOperation = 'lighter'
     ctx.fillStyle = c[0]; ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 7); ctx.beginPath(); ctx.ellipse(p.x, p.y - 2, 40 * z, 15 * z, 0, 0, TAU); ctx.fill()
     for (let i = 0; i < n; i++) {
@@ -3141,6 +3144,208 @@ function tfAura(p, tf) {
         ctx.fillRect(Math.round(p.x + Math.cos(a) * (26 - 10 * k) * z) - 1, Math.round(p.y - 4 - k * 78 * z) - 2, 3, 5)
     }
     ctx.restore()
+}
+
+// ───────────────────────── 一般變身・變身卡・合成・收藏（2026-12-09，Beta） ─────────────────────────
+// 怪物的姿態可以收藏成「一般變身」：沿用上面的共用變身機制（同一組掛點、同一份怪物圖集，不另外複製圖片、不改戰鬥）。
+//   * 一般變身（FORMS 裡 perm: true）：出征前選一個已解鎖的變身、消耗 1 張變身卷軸，效果持續整場副本（G.nf）。職業、JOB、技能、裝備、戰場成長全部照舊，
+//     不使用怪物的技能，也不改碰撞。主要能力是攻擊速度（普攻出手頻率），再加一項各自的特色（傷害、移動、減傷、生命、爆擊、技能冷卻）。
+//   * 傳奇變身（死亡騎士，G.tf）觸發時暫時取代一般變身：能力只算其中一個（afOf = G.tf || G.nf），結束後回到一般變身，不重複扣卷軸。
+//   * 怪物圖集沒有翻滾與跑步攻擊：翻滾改播走路、移動中出手播站立攻擊（mon: true）。sc = 換算成玩家體型的繪製倍率（BOSS 縮小、小怪放大；腳底錨點不變）。
+//   * 變身卡、解鎖、卷軸、合成、收藏都由伺服器管帳（schema.sql「變身卡・合成・收藏」）；這裡只負責顯示、選擇與套用能力。設定在 LOOT.CFG.tf。
+//   * 素材：只載入自己這一隻的圖頁組（哥布林系本來就常駐；墓穴系每隻一組），圖鑑只用卡片小圖（items/tfcards.png），預覽動作時才載入那一隻、換下一隻就放掉。
+// 新增一個變身：loot.js 的 TFQ／TFN／TFD 加一筆（＋副本的 tc 來源）、這裡的 FORMS 加一筆並把鍵加到 FORMK 最後面、重跑 tools/gen-tfcard-icons.py。
+const NFORM = (name, spr, sc, o) => Object.assign({ name, spr, sc, perm: true, mon: true, secs: 0, haste: 1, dmg: 1, spd: 1, dr: 0, heal: 0, hp: 1, crit: 0, cdr: 0 }, o, { anim: Math.min(o.aspd, 1.25) })
+Object.assign(FORMS, {
+    slime: NFORM('史萊姆', 'slime', 1.3, { aspd: 1.06, hp: 1.08 }),
+    rabbit: NFORM('疤兔', 'rabbit', 1.25, { aspd: 1.06, spd: 1.05 }),
+    skel: NFORM('骷髏兵', 'cskel', 0.75, { aspd: 1.06, dr: 0.03 }),
+    goblin: NFORM('哥布林', 'goblin', 1.2, { aspd: 1.09, dmg: 1.04 }),
+    archer: NFORM('哥布林弓手', 'archer', 1.15, { aspd: 1.09, crit: 0.03 }),
+    ghoul: NFORM('食屍鬼', 'cghoul', 0.72, { aspd: 1.09, hp: 1.12 }),
+    warrior: NFORM('哥布林戰士', 'warrior', 1.2, { aspd: 1.12, dmg: 1.07 }),
+    necro: NFORM('亡靈術士', 'cnecro', 0.76, { aspd: 1.12, cdr: 0.05 }),
+    cguard: NFORM('墓穴守衛', 'cguard', 0.8, { aspd: 1.12, dr: 0.06 }),
+    gking: NFORM('哥布林王', 'king', 1, { aspd: 1.16, dmg: 1.08, hp: 1.1, c: ['#b46aff', '#e6c8ff'] }),
+    warden: NFORM('墓穴守衛長', 'cguard', 0.88, { aspd: 1.16, dr: 0.08, hp: 1.12, c: ['#7a9cff', '#cfe0ff'] }),
+    glord: NFORM('哥布林霸王', 'king', 1.08, { aspd: 1.2, dmg: 1.12, crit: 0.05, c: ['#ff5a3a', '#ffb07a'] }),
+    lich: NFORM('亡骨巫妖王', 'lich', 0.44, { aspd: 1.2, dmg: 1.1, cdr: 0.08, c: ['#5affb4', '#c8ffe6'] })
+})
+FORMK.push('slime', 'rabbit', 'skel', 'goblin', 'archer', 'ghoul', 'warrior', 'necro', 'cguard', 'gking', 'warden', 'glord', 'lich')
+const afOf = (g) => g.tf || g.nf // 目前生效的變身：傳奇優先，沒有才是一般變身
+const TFC = (LOOT.CFG && LOOT.CFG.tf) || null
+const TFS = { key: null, on: false, off: false, got: false, kit: false, un: new Set(), busy: false, pre: null, tab: 'book', sel: '', fq: 0, fuse: {}, last: null, pv: '', pvT: 0 }
+const TF_WHY = { off: '變身系統目前沒有開放。', bad: '這個操作無法完成，請重新整理後再試。', have: '這個變身已經解鎖了。這張卡片可以拿去合成，或在市集擺攤。', noitem: '背包裡沒有足夠的卡片。', gold: '金幣不夠。', full: '背包放不下了，請先整理背包。',
+    top: '紅色卡片已經是目前最高的品質，不能再合成。', tflock: '這個變身還沒有解鎖。', noscroll: '沒有變身卷軸了，可以向封魂師莫迪恩購買。', stale: '存檔正在同步，請再試一次。', net: '網路不穩，請再試一次。', offline: '網路不穩，進度還沒同步完成，請稍後再試。',
+    cooldown: '測試補給每小時可以領一次。', role: '只有測試帳號可以領取。', prod: '測試補給只在 Beta 站發放。', restart: '伺服器即將重啟，請稍後再試。', ops: '這項功能暫時維護中。', banned: '這個帳號目前無法使用這項功能。',
+    locked: '這個難度還沒有解鎖。', dungeon: '這個副本目前無法出征。', rslock: '伺服器即將重啟，已暫停出征。' }
+const tfPickGet = () => { try { return localStorage.getItem('ol_tf_pick') || '' } catch (_) { return '' } }
+const tfPickSet = (k) => { try { localStorage.setItem('ol_tf_pick', k || '') } catch (_) { } }
+const tfHas = (k) => TFS.on && TFS.un.has(k) && !!FORMS[k] && !!FORMS[k].perm
+const tfScrolls = () => (TFC ? bagCount(TFC.scroll) : 0)
+const tfWant = (D) => { const k = tfPickGet(); return TFC && k && tfHas(k) && tfScrolls() > 0 && lootSrv() && !isTestDg(D) ? k : '' }
+const tfPct = (v) => +(v * 100).toFixed(1)
+const tfLines = (F) => { const a = [`攻擊速度 +${tfPct(F.aspd - 1)}%`]; if (F.dmg > 1) a.push(`傷害 +${tfPct(F.dmg - 1)}%`); if (F.spd > 1) a.push(`移動速度 +${tfPct(F.spd - 1)}%`); if (F.dr) a.push(`受到的傷害 -${tfPct(F.dr)}%`); if (F.hp > 1) a.push(`最大生命 +${tfPct(F.hp - 1)}%`); if (F.crit) a.push(`爆擊率 +${tfPct(F.crit)}%`); if (F.cdr) a.push(`技能冷卻 -${tfPct(F.cdr)}%`); return a }
+const TF_BN = { hp: ['最大生命', 0], atk: ['攻擊力', 0], def: ['防禦', 0], aspd: ['攻擊速度', 1], spd: ['移動速度', 1], crit: ['爆擊率', 1] }
+const tfBText = (b) => Object.keys(TF_BN).filter((k) => b[k]).map((k) => `${TF_BN[k][0]} +${TF_BN[k][1] ? tfPct(b[k]) + '%' : b[k]}`).join('、')
+// 收藏組合的永久能力：由已解鎖的變身算出（每組只算一次），總量不超過設定的上限。不必處於變身狀態就生效
+function tfBonus() {
+    const b = { hp: 0, atk: 0, def: 0, aspd: 0, spd: 0, crit: 0 }; if (!TFC || !TFS.on) return b
+    for (const id in TFC.sets) { const S = TFC.sets[id]; if (S.f.every((f) => TFS.un.has(f))) for (const k in S.b) b[k] += S.b[k] }
+    for (const k in b) if (TFC.cap[k] != null) b[k] = Math.min(b[k], TFC.cap[k])
+    return b
+}
+// 進城時向伺服器讀一次（開關、已解鎖的變身）；之後只在變身視窗裡的操作後更新。伺服器沒有這組函式（還沒更新）就整個關閉
+function tfSync(force) {
+    if (!TFC || TFS.off || (TFS.got && !force) || !OLA || !forgeAcct()) return Promise.resolve()
+    TFS.got = true
+    return OLA.rpc('tf_state').then((r) => { TFS.on = !!(r && r.ok && r.on); TFS.kit = !!(r && r.kit); TFS.un = new Set((r && r.un) || []); if (expOpen()) renderExp(); if (state === 'town') renderGear() })
+        .catch((e) => { if (noFn(e)) TFS.off = true; else TFS.got = false })
+}
+// 會改到存檔的請求：先把待上傳的進度送出，帶目前的存檔版本；成功就換上伺服器回傳的存檔
+async function tfCall(fn, args) {
+    try {
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        if (ACCT.dirty) return { ok: false, reason: 'offline' }
+        const r = await OLA.rpc(fn, Object.assign({}, args, { p_rev: ACCT.rev }))
+        if (r && r.ok && r.data) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() }
+        return r || { ok: false, reason: 'net' }
+    } catch (e) { console.warn(fn, e); return { ok: false, reason: noFn(e) ? 'off' : 'net' } }
+}
+// 帶變身出征：伺服器在同一個交易裡開場並扣 1 張卷軸。同一次出征用同一個識別碼重送，伺服器只會開一場、只扣一張
+async function tfEnter(D, dfi, k) {
+    // 上一次同樣的出征沒有收到回應（可能伺服器其實已經開場扣卷軸）：2 分鐘內沿用同一個識別碼，伺服器會回傳同一場
+    const id = D.id + '|' + dfi + '|' + k, old = TFS.key && TFS.key.id === id && Date.now() - TFS.key.at < 120000 ? TFS.key.key : ''
+    const key = old || ((window.crypto && crypto.randomUUID && crypto.randomUUID()) || 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 48)
+    TFS.key = { id, key, at: Date.now() }
+    let r = null
+    for (let a = 0; a < 3; a++) {
+        r = await tfCall('tf_run_start', { p_dungeon: D.id, p_diff: dfi, p_cls: clsOf(save.cls), p_form: k, p_key: key })
+        if (r.ok || !['net', 'offline', 'stale'].includes(r.reason)) { TFS.key = null; return r }
+        if (r.reason === 'stale' && r.rev != null) { ACCT.rev = r.rev | 0; ACCT.dirty = true }
+        await fgWait(900)
+    }
+    return r
+}
+// 這一場開始：套上一般變身（runBegin 呼叫，伺服器已經開好場）
+function nfBegin(k) {
+    const F = FORMS[k]; if (!F || !F.perm || !G || G.ghost) return
+    G.nf = { k, F, spr: F.spr, hpx: Math.round(G.p.maxHp * (F.hp - 1)), hpOn: false }
+    nfHp(true); G.p.hp = G.p.maxHp; calcStats(); tfLoad(F.spr)
+}
+// 一般變身的最大生命加成：傳奇變身期間拿掉、結束後加回來（不補血）
+function nfHp(on) {
+    const nf = G && G.nf, p = G && G.p; if (!nf || G.ghost || !nf.hpx || nf.hpOn === on) return
+    nf.hpOn = on; p.maxHp += on ? nf.hpx : -nf.hpx; p.hp = Math.min(p.hp, p.maxHp)
+}
+// 用完之後放掉只為了這個變身載入的圖頁（哥布林系常駐不放；正在這個副本裡用的、城鎮 NPC 用的不放）
+function nfDrop(g) {
+    const nf = g && g.nf; if (!nf) return
+    const gp = heroG(nf.spr); if (!gp || !gp.startsWith('crypt') || gp === 'crypt_necro' || setDone.crypt || setLoad.crypt) return // 墓穴副本的素材整組還在用：不拆
+    drop([gp])
+}
+async function tfUseCard(k) {
+    const I = ITEMS[k]; if (!I || !I.tc || TFS.busy) return
+    if (!TFS.on) return gearToast(TF_WHY.off, true)
+    if (TFS.un.has(I.tc)) return gearToast(TF_WHY.have, true)
+    TFS.busy = true; const r = await tfCall('tf_use', { p_k: k }); TFS.busy = false
+    if (r.ok) { TFS.un = new Set(r.un || []); tone(660, 0.18, 'triangle', 0.08, 520); tone(990, 0.3, 'sine', 0.06, 300, 0.12); gearToast(`已解鎖變身「${FORMS[I.tc].name}」！出征前可以在討伐委託選擇它。`); renderGear(); if (tfOpen()) tfRender(); return true }
+    gearToast(TF_WHY[r.reason] || TF_WHY.net, true); if (r.reason === 'have') tfSync(true)
+}
+// ── 封魂師的視窗（圖鑑／合成／收藏／卷軸）：沿用共用的說明視窗（#info）
+const tfOpen = () => !$('#info').classList.contains('hidden') && !!$('#infoBody .tfw')
+const tfIco = (I, cls) => `<span class="slot q${I.q || 0}${cls || ''}"><i class="ico" style="${icoPos(I)}"></i></span>`
+const tfSrc = (k) => {
+    const dg = TFC.forms[k].dg, t = (LOOT.CFG.dg[dg] || {}).tc || {}, D = DUNGEONS.find((x) => x.id === dg), c = 'tc_' + k
+    const where = Object.values(t.mobs || {}).includes(c) ? `精英「${FORMS[k].name}」，首領與終局王也有機會掉落` : t.king === c ? '首領，終局王也有機會掉落' : t.lord === c ? '終局王' : '—'
+    return `〈${D ? D.name : dg}〉${where}`
+}
+function openTf(tab) {
+    if (!TFC || !TFS.on) return gearToast(TF_WHY.off, true)
+    if (tab) TFS.tab = tab
+    openInfo('封魂師 莫迪恩', (b) => tfRender(b)); tfSync(true).then(() => { if (tfOpen()) tfRender() })
+}
+function tfPvStop() { clearInterval(TFS.pvT); TFS.pvT = 0; const k = TFS.pv; TFS.pv = ''; if (k && state === 'town') nfDrop({ nf: { spr: FORMS[k].spr } }) }
+function tfPvGo(k) {
+    tfPvStop(); const F = FORMS[k], cv = $('#infoBody .tfpv canvas'); if (!F || !cv) return
+    TFS.pv = k; tfLoad(F.spr); const c = cv.getContext('2d'), d = SPR[F.spr], t0 = performance.now()
+    TFS.pvT = setInterval(() => {
+        if (!cv.isConnected) return tfPvStop()
+        const t = (performance.now() - t0) / 1000, ph = Math.floor(t / 2.4) % 3, act = ['idle', 'walk', 'attack'][ph], n = nfOf(F.spr, act), fr = Math.floor(t * (act === 'idle' ? n * 1.25 : 10)) % n, dir = Math.floor(t / 7.2) % 8
+        const ak = d.split ? F.spr + '_' + act : F.spr; c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height)
+        if (!sprOk(F.spr)) { c.fillStyle = '#cfc4a8'; c.font = '12px sans-serif'; c.textAlign = 'center'; c.fillText('載入中…', cv.width / 2, cv.height / 2); return }
+        const s = F.sc * 1.6; blit(c, ak, sprIdx(F.spr, act, dir, fr), cv.width / 2 - d.ax * s, cv.height - 22 - d.ay * s, s)
+    }, 90)
+}
+function tfRender(body) {
+    body = body || $('#infoBody'); if (!body || !TFC) return
+    const keys = Object.keys(TFC.forms), sc = tfScrolls(), pick = tfPickGet(), cb = tfBonus()
+    if (!TFS.sel || !TFC.forms[TFS.sel]) TFS.sel = keys[0]
+    let h = '<div class="tfw"><div class="tftabs">' + [['book', '圖鑑'], ['fuse', '合成'], ['sets', '收藏'], ['shop', '變身卷軸']].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}">${n}</button>`).join('')
+        + `<span class="tfmy">◉ ${save.gold.toLocaleString()}　卷軸 ×${sc}　已解鎖 ${keys.filter((k) => TFS.un.has(k)).length} / ${keys.length}</span></div>`
+    if (TFS.tab === 'book') {
+        const k = TFS.sel, F = FORMS[k], I = ITEMS['tc_' + k], q = RARITY[I.q], has = TFS.un.has(k), n = bagCount('tc_' + k)
+        h += '<div class="tfbook"><div class="tfgrid">' + keys.map((f) => { const J = ITEMS['tc_' + f], m = bagCount('tc_' + f); return `<button class="tfc${f === k ? ' on' : ''}${TFS.un.has(f) ? '' : ' lock'}" data-tff="${f}">${tfIco(J)}${TFS.un.has(f) ? '<b>✔</b>' : ''}${m ? `<em>×${m}</em>` : ''}${pick === f && TFS.un.has(f) ? '<u>出征</u>' : ''}</button>` }).join('') + '</div>'
+        h += `<div class="tfdet"><div class="tfpv"><canvas width="150" height="130"></canvas>${TFS.pv === k ? '' : `<button class="fbtn" data-tfa="pv">▶ 預覽動作</button>`}</div><div class="tfinfo"><b style="color:${q[1]}">${fgEsc(F.name)}</b><small style="color:${q[1]}">${q[0]}・${has ? '已解鎖' : '未解鎖'}</small>`
+            + `<div class="tfab">${tfLines(F).map((l) => `<span>${l}</span>`).join('')}</div><div class="tfsrc"><span>變身卡來源</span>${fgEsc(tfSrc(k))}</div><div class="tfsrc"><span>持有卡片</span>${n} 張${has && n ? '（已解鎖，可拿去合成或擺攤）' : ''}</div><div class="tfbtn">`
+            + (has ? `<button class="btn" data-tfa="pick">${pick === k ? '✔ 出征時變身（點此取消）' : '設為出征變身'}</button>` : `<button class="btn" data-tfa="use"${n ? '' : ' disabled'}>${n ? '使用卡片・永久解鎖' : '需要 1 張變身卡'}</button>`) + '</div></div></div></div>'
+        h += '<div class="fnote">使用 1 張變身卡就能永久解鎖，所有職業共用，不會因為轉職、陣亡或合成而消失。出征時選擇變身會消耗 1 張變身卷軸，效果持續整場副本；職業、技能與裝備都照常。</div>'
+    } else if (TFS.tab === 'fuse') {
+        const N = TFC.fuse.n, q = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), own = keys.filter((f) => TFC.forms[f].q === q && bagCount('tc_' + f) > 0), sel = TFS.fuse, tot = Object.values(sel).reduce((a, b) => a + b, 0), up = TFC.fuse.up[q], fee = TFC.fuse.fee[q]
+        h += '<div class="tffq">' + TFC.fuse.up.map((_, i) => `<button class="fbtn${i === q ? ' on' : ''}" data-tfq="${i}" style="color:${RARITY[i][1]}">${RARITY[i][0]}</button>`).join('') + '</div>'
+        h += `<div class="tfodds">${N} 張 <b style="color:${RARITY[q][1]}">${RARITY[q][0]}</b> 變身卡 → 隨機 1 張：<b style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${tfPct(up)}%</b>・<b style="color:${RARITY[q][1]}">${RARITY[q][0]} ${tfPct(1 - up)}%</b>　手續費 ◉ ${fee.toLocaleString()}</div>`
+        h += '<div class="tfgrid">' + (own.length ? own.map((f) => { const m = bagCount('tc_' + f), s = sel[f] || 0; return `<button class="tfc${s ? ' on' : ''}" data-tfp="${f}">${tfIco(ITEMS['tc_' + f])}<em>×${m}</em>${s ? `<u>放入 ${s}</u>` : ''}${TFS.un.has(f) ? '<b>✔</b>' : ''}</button>` }).join('') : `<span class="fnone">背包裡沒有${RARITY[q][0]}的變身卡</span>`) + '</div>'
+        h += `<div class="tfbtn"><span>已放入 ${tot} / ${N}</span><button class="fbtn" data-tfa="auto">自動放入</button><button class="fbtn" data-tfa="clr">清空</button><button class="btn" data-tfa="fuse"${tot === N && save.gold >= fee && !TFS.busy ? '' : ' disabled'}>合成</button></div>`
+        if (TFS.last) { const J = ITEMS[TFS.last.got]; h += `<div class="tfres${TFS.last.up ? ' up' : ''}">${tfIco(J)}<span>${TFS.last.up ? '✦ 品質提升！' : ''}得到 <b style="color:${RARITY[J.q][1]}">${fgEsc(J.name)}</b></span></div>` }
+        h += '<div class="fnote">點卡片放入 1 張（標 ✔ 的是已經解鎖的變身，多的卡片適合拿來合成）。只會消耗背包裡還沒使用的卡片，不會動到已解鎖的變身。結果是同品質或高一階的隨機一張，可能是已經擁有的。紅色卡片不能合成。</div>'
+    } else if (TFS.tab === 'sets') {
+        h += `<div class="tfsum"><b>目前累積的永久能力</b>${tfBText(cb) || '還沒有完成任何收藏'}</div><div class="tfsets">`
+        for (const id in TFC.sets) { const S = TFC.sets[id], done = S.f.every((f) => TFS.un.has(f)); h += `<div class="tfset${done ? ' ok' : ''}"><div class="tt"><b>${fgEsc(S.name)}</b><em>${done ? '✔ 已完成' : S.f.filter((f) => TFS.un.has(f)).length + ' / ' + S.f.length}</em></div><div class="ff">${S.f.map((f) => `<span class="${TFS.un.has(f) ? '' : 'lock'}" title="${fgEsc(FORMS[f].name)}">${tfIco(ITEMS['tc_' + f])}</span>`).join('')}</div><div class="bb">${tfBText(S.b)}</div></div>` }
+        h += '</div><div class="fnote">收藏以「已解鎖的變身」計算，完成後的能力永久有效、所有職業共用，不需要處於變身狀態。同一個變身可以同時算進多個組合；每個組合只計算一次。</div>'
+    } else {
+        const pr = TFC.price
+        h += `<div class="tfshop">${tfIco(ITEMS[TFC.scroll])}<div><b>變身卷軸</b><small>出征前選擇已解鎖的變身時消耗 1 張，效果持續整場副本。沒有選擇變身就不會消耗。</small><em>每張 ◉ ${pr}　持有 ${sc} 張</em></div></div><div class="tfbtn">`
+            + [1, 5, 10].map((n) => `<button class="btn" data-tfb="${n}"${save.gold >= pr * n && !TFS.busy ? '' : ' disabled'}>買 ${n} 張　◉ ${pr * n}</button>`).join('') + '</div>'
+        if (TFS.kit) h += `<div class="tfkit"><button class="fbtn" data-tfa="kit"${TFS.busy ? ' disabled' : ''}>🧪 領取 Beta 測試補給</button><small>測試用：每種變身卡數張＋20 張卷軸，每小時一次（只在 Beta 站）</small></div>`
+    }
+    h += '</div>'; body.innerHTML = h
+    if (TFS.pv && TFS.tab === 'book' && TFS.pv === TFS.sel) { const k = TFS.pv; TFS.pv = ''; clearInterval(TFS.pvT); tfPvGo(k) } else if (TFS.pv) tfPvStop()
+    body.firstChild.addEventListener('click', tfClick)
+}
+async function tfClick(e) {
+    const q = (s) => e.target.closest(s); let el; initAudio()
+    if ((el = q('[data-tft]'))) { TFS.tab = el.dataset.tft; TFS.last = null; tone(760, 0.05, 'triangle', 0.04); return tfRender() }
+    if ((el = q('[data-tff]'))) { TFS.sel = el.dataset.tff; tone(820, 0.05, 'sine', 0.04); return tfRender() }
+    if ((el = q('[data-tfq]'))) { TFS.fq = +el.dataset.tfq; TFS.fuse = {}; TFS.last = null; return tfRender() }
+    if ((el = q('[data-tfp]'))) {
+        const f = el.dataset.tfp, tot = Object.values(TFS.fuse).reduce((a, b) => a + b, 0), have = bagCount('tc_' + f), cur = TFS.fuse[f] || 0
+        if (tot >= TFC.fuse.n || cur >= have) delete TFS.fuse[f]; else TFS.fuse[f] = cur + 1
+        tone(700, 0.04, 'triangle', 0.04); return tfRender()
+    }
+    if ((el = q('[data-tfb]'))) { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_buy', { p_n: +el.dataset.tfb }); TFS.busy = false; if (r.ok) coinSfx(); else gearToast(TF_WHY[r.reason] || TF_WHY.net, true); return tfOpen() && tfRender() }
+    if (!(el = q('[data-tfa]')) || el.disabled) return
+    const a = el.dataset.tfa
+    if (a === 'pv') { tfPvGo(TFS.sel); el.remove() }
+    else if (a === 'pick') { tfPickSet(tfPickGet() === TFS.sel ? '' : TFS.sel); tone(880, 0.08, 'triangle', 0.05); tfRender() }
+    else if (a === 'use') await tfUseCard('tc_' + TFS.sel)
+    else if (a === 'clr') { TFS.fuse = {}; tfRender() }
+    else if (a === 'auto') { // 先放已解鎖變身的多餘卡片，再放張數最多的
+        const q0 = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), list = Object.keys(TFC.forms).filter((f) => TFC.forms[f].q === q0).map((f) => [f, bagCount('tc_' + f)]).filter((x) => x[1] > 0).sort((x, y) => (TFS.un.has(y[0]) ? 1 : 0) - (TFS.un.has(x[0]) ? 1 : 0) || y[1] - x[1])
+        let left = TFC.fuse.n; TFS.fuse = {}
+        for (const [f, n] of list) { const keep = TFS.un.has(f) ? 0 : 1, t = Math.min(left, Math.max(0, n - keep)); if (t > 0) { TFS.fuse[f] = t; left -= t } }
+        for (const [f, n] of list) { if (left <= 0) break; const t = Math.min(left, n - (TFS.fuse[f] || 0)); if (t > 0) { TFS.fuse[f] = (TFS.fuse[f] || 0) + t; left -= t } }
+        tfRender()
+    }
+    else if (a === 'fuse') {
+        if (TFS.busy) return; TFS.busy = true; tfRender()
+        const cards = {}; for (const f in TFS.fuse) cards['tc_' + f] = TFS.fuse[f]
+        const r = await tfCall('tf_fuse', { p_cards: cards }); TFS.busy = false
+        if (r.ok) { TFS.last = { got: r.got, up: !!r.up }; if (r.bc) bcSend(r.bc); for (const f in TFS.fuse) if (bagCount('tc_' + f) < TFS.fuse[f]) delete TFS.fuse[f]; if (Object.keys(TFS.fuse).some((f) => bagCount('tc_' + f) < TFS.fuse[f]) || Object.values(TFS.fuse).reduce((x, y) => x + y, 0) !== TFC.fuse.n) TFS.fuse = {}
+            if (r.up) { tone(660, 0.2, 'triangle', 0.08, 660); tone(1320, 0.4, 'sine', 0.06, 400, 0.15) } else tone(520, 0.12, 'triangle', 0.06, 120) }
+        else gearToast(TF_WHY[r.reason] || TF_WHY.net, true)
+        if (tfOpen()) tfRender()
+    }
+    else if (a === 'kit') { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_kit', {}); TFS.busy = false; gearToast(r.ok ? '測試補給已放進背包。' : TF_WHY[r.reason] || TF_WHY.net, !r.ok); if (tfOpen()) tfRender() }
 }
 
 // ── 絕境覺醒：副本中真正要倒下的那一擊，極低機率化身傳奇變身。
@@ -3241,6 +3446,8 @@ const lootSrv = () => !!OLA && forgeAcct() && ACCT.ready && !ACCT.banned && !LOO
 const noFn = (e) => !!e && (e.status === 404 || e.code === 'PGRST202' || e.code === '42883')
 function runBegin() {
     const R = (G.run = { srv: lootSrv(), id: null, sk: '', q: Promise.resolve(), wheel: null, dg: G.dg.id, df: G.dfi })
+    const pre = TFS.pre; TFS.pre = null // 帶變身出征：伺服器已經開好這一場並扣了卷軸（startGame → tfEnter）
+    if (pre && R.srv && pre.dg === R.dg && pre.df === R.df && pre.run) { R.id = pre.run; R.sk = typeof pre.sk === 'string' && /^[0-9a-f]{64}$/.test(pre.sk) ? pre.sk : ''; R.tf = pre.k; nfBegin(pre.k); awRoll(R) }
     SPEC.viewers.clear(); SPEC.cheers = 0; SPEC.cs.length = 0; SPK.clear() // 新的一場：觀眾要重新取得這一場的觀戰資格
     if (R.srv) R.q = runEnsure(R)
 }
@@ -3258,6 +3465,7 @@ function lootDrop(e) {
         const n = r.stones | 0; G.stones += n
         if (!G.over) for (let i = 0; i < n; i++) dropAdd({ type: 'stone', x: x + rnd(-36, 36), y: y + rnd(-30, 30), t: 0 })
         if (r.pot) potDrop(r.pot, x, y)
+        for (const k of r.tc || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) { dropAdd({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }); banner('✦ ' + ITEMS[k].name); tone(880, 0.25, 'sine', 0.07, 440); tone(1320, 0.35, 'sine', 0.05, 300, 0.12) } } // 變身卡：和裝備一樣掉在地上、結算時進背包
         if (r.bc) bcSend(r.bc) // 藍色以上：世界廣播
         boardSet(R, r)
     }
@@ -3732,6 +3940,8 @@ const NPCS = [
         get act() { return enhOn() ? '⚒ 葛倫：裝備強化' : '⚒ 葛倫：王國強化' },
         fn: () => { if (enhOn()) return openForge(); renderShop(); refreshMenu(); show('#shop', true) } },
     { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
+    // 封魂師：變身圖鑑、合成、收藏與變身卷軸。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
+    { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '封魂師', x: 1206, y: 690, s: 0.72, on: () => TFS.on, hi: '魔物的魂魄，也能成為你的力量。想看看你收集了多少嗎？', act: '☯ 莫迪恩：變身圖鑑', fn: () => openTf() },
     { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
@@ -3740,7 +3950,7 @@ const NPCS = [
       fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
 const npcOn = (n) => !n.on || n.on()
-const npcTop = (n) => (n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
+const npcTop = (n) => (n.spr ? n.s * 98 : n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
 // 趣味 NPC「強悍哥 文老爸」（測試中，只有測試玩家看得到）：在中央廣場南側的草地上閒晃，停下來時隨機喊一句。沒有互動功能。
 // 圖：npc/wen.png，96px 一格；列 = 8 方向（同 dirOf），欄 0–7 站姿、8–15 走路
 const WEN_PUBLIC = true
@@ -3906,6 +4116,7 @@ function bcParts(x) {
     }
     const I = ITEMS[d.k]; if (!I) return null
     const q = clamp(d.q | 0, 0, RARITY.length - 1), it = [I.name, RARITY[q][1]], name = cleanText(d.n, 20) || '勇者'
+    if (x.kind === 'tf' && d.src === 'fuse') return ['✦', 'drop', name, ' 在封魂師的儀式中合成出了 ', it, '！']
     if (x.kind === 'enh') {
         const to = clamp(d.to | 0, 1, 99)
         if (d.ok) return ['⚒', 'ok', name, ' 將 ', it, ` 強化至 +${to}，成功了！`]
@@ -4395,6 +4606,11 @@ function renderExp() {
     let req = ''
     if (!unl && D.need) req = `解鎖條件：通關〈${esc(DUNGEONS.find((x) => x.id === D.need).name)}〉`
     else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉` + (srvLock() && dgRec(D.id, dfi - 1).clear > 0 ? '<br><small>帳號的通關以伺服器紀錄為準：請用這個帳號再通關一次</small>' : '')
+    if (TFS.on && can && !isTestDg(D)) { // 變身：選一個已解鎖的變身，出征時消耗 1 張卷軸
+        const un = Object.keys(TFC.forms).filter((k) => TFS.un.has(k)), pk = tfPickGet(), cur = un.includes(pk) ? pk : '', sc = tfScrolls()
+        h += '<div class="xtf"><span class="t">變身</span>' + (un.length ? `<button class="tfc${cur ? '' : ' on'}" data-tf="" title="不變身"><i class="no">✕</i></button>` + un.map((k) => `<button class="tfc${cur === k ? ' on' : ''}" data-tf="${k}" title="${esc(FORMS[k].name)}">${tfIco(ITEMS['tc_' + k])}</button>`).join('') : '<small>還沒有解鎖任何變身。精英與首領會掉落變身卡，到封魂師莫迪恩那裡查看圖鑑。</small>')
+            + (un.length ? `<small class="${cur && !sc ? 'no' : ''}">${cur ? `<b>${esc(FORMS[cur].name)}</b>：${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征時消耗 1 張變身卷軸（持有 ${sc} 張）` : '沒有變身卷軸，這次不會變身（可向封魂師莫迪恩購買）'}` : '不變身出征（不消耗卷軸）'}</small>` : '') + '</div>'
+    }
     h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div>`
     show('#tip', false); $('#expBody').innerHTML = h
     drawBanner($('#expBody .xban canvas'), D, F, shut)
@@ -4411,6 +4627,7 @@ function renderExp() {
         else if ((el = q('[data-src]'))) { EX.src = el.dataset.src; EX.drop = ''; tone(820, 0.05, 'sine', 0.04); renderExp() }
         else if ((el = q('[data-drop]'))) { EX.drop = EX.drop === el.dataset.drop ? '' : el.dataset.drop; tone(880, 0.05, 'sine', 0.04); renderExp() }
         else if (q('[data-job]')) openJob()
+        else if ((el = q('[data-tf]'))) { tfPickSet(el.dataset.tf); tone(820, 0.05, 'sine', 0.04); renderExp() }
         else if ((el = q('[data-go]')) && !el.disabled) { const D = DUNGEONS[EX.dgi]; save.dgSel = EX.dgi; persist(); startGame(EX.dgi, D.open ? dfOf(D, save.dfSel) : 0) }
         else if (e.target === box) closeExp()
     })
@@ -4611,7 +4828,7 @@ const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
 const LOOT_ROWS = 10
 const lootUrl = () => aurl('items/loot.png?v=5') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
-const icoPos = (i) => (i && typeof i === 'object' ? (i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
+const icoPos = (i) => (i && typeof i === 'object' ? (i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=1')});background-size:700% 200%;background-position:${((i.ti % 7) / 6) * 100}% ${Math.floor(i.ti / 7) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
     t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
@@ -4683,7 +4900,7 @@ function showTip(key, el, pin, ctx) {
         if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
         h += `<div class="td">${I.desc}</div>`
         if (o.e) h += `<div class="ts enh">強化 +${o.e}：基礎能力 +${enhPct(I, o.e)}%</div>`
-        const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' ? '' : '使用'
+        const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' || I.use === 'tfscroll' ? '' : I.use === 'tfcard' ? (TFS.un.has(I.tc) ? '' : '使用・解鎖變身') : '使用'
         // v1.4.6：背包不再直接賣出；裝備只能到裝備商人班洛那裡賣（這裡只顯示收購價供參考）
         const sp = !ctx && !worn && gearOn() ? sellOf(o.k) : 0, spH = sp ? `<div class="th">班洛收購價 ◉ ${sp.toLocaleString()}</div>` : ''
         if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button></div>` : `<div class="th">點兩下${act}</div>`
@@ -4727,6 +4944,8 @@ function gearAct(key) {
         if (forgeAcct()) { hideTip(); useJobBook(cls); return } // 帳號：由伺服器扣手記、加經驗（use_jobbook）
         bookLocal(cls, key)
     }
+    else if (I.use === 'tfcard') { hideTip(); tfUseCard(o.k); return }
+    else if (I.use === 'tfscroll') return gearToast('變身卷軸會在出征時自動使用：在討伐委託選好變身再出征，就會消耗 1 張。')
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     else if (I.use === 'jobreset') { hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
@@ -4845,7 +5064,7 @@ function stackMerge(list) {
     return out
 }
 function sortBag() {
-    const ord = (o) => { const I = ITEMS[o.k], s = GEAR_SLOTS.findIndex(([k]) => k.startsWith(I.slot || '~')); return (I.slot ? s : 50) * 1000 + (I.li != null ? 100 + I.li : I.icon) }
+    const ord = (o) => { const I = ITEMS[o.k], s = GEAR_SLOTS.findIndex(([k]) => k.startsWith(I.slot || '~')); return (I.slot ? s : 50) * 1000 + (I.li != null ? 100 + I.li : I.ti != null ? 300 + I.ti : I.icon) }
     const a = stackMerge(save.bag).sort((x, y) => ord(x) - ord(y) || x.u - y.u); while (a.length < BAG_N) a.push(null)
     save.bag = a; boxClaim(); persist(); hideTip(); renderGear(); tone(700, 0.06, 'triangle', 0.05)
 }
@@ -5040,6 +5259,7 @@ function enterTown(fromBattle) {
     state = 'town'; setAtmos(null); themeFree() // 換色後的怪物圖只在戰鬥中用：回城就放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
+    tfSync(); if (TFS.pv) tfPvStop(); if (G && G.nf) nfDrop(G) // 回城：放掉只為了這一場的變身載入的圖頁
     playBgm('menu'); netStart(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
@@ -5531,7 +5751,8 @@ function renderTown() {
             else if (SCN.on && SCN.smoke[o.img]) scnSmoke(SCN.smoke[o.img], o.x - t.ax, o.y - t.ay, st)
         } else if (o.k === 5) {
             const im = IMG[o.img]
-            if (im && o.fw) ctx.drawImage(im, (Math.floor(p.at * 7) % o.nf) * o.fw, o.dir * o.fh, o.fw, o.fh, Math.round(o.x - o.s * o.ax), Math.round(o.y - o.s * o.ay), o.s * o.fw, o.s * o.fh)
+            if (o.spr) { const d = SPR[o.spr]; if (sprOk(o.spr)) blit(ctx, o.spr, sprIdx(o.spr, 'idle', o.dir, Math.floor(p.at * 7) % nfOf(o.spr, 'idle')), Math.round(o.x - d.ax * o.s), Math.round(o.y - d.ay * o.s), o.s); else tfLoad(o.spr) }
+            else if (im && o.fw) ctx.drawImage(im, (Math.floor(p.at * 7) % o.nf) * o.fw, o.dir * o.fh, o.fw, o.fh, Math.round(o.x - o.s * o.ax), Math.round(o.y - o.s * o.ay), o.s * o.fw, o.s * o.fh)
             else if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
         } else if (o.k === 7) stallDraw(o)
         else if (o.k === 6) {
@@ -5591,18 +5812,35 @@ function startGame(dgi, dfi) {
     if (rsLocked()) return rsDeny() // 全服重啟前的最後一段時間不開新副本
     if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
     const D = DUNGEONS[dgi], hg = heroG(sprOf(clsOf(save.cls), mySkin()))
-    if (D && ((D.set && !setDone[D.set]) || (hg && !PG[hg]))) { // 副本素材還沒下載完：先載完再出征（顯示進度，避免重複點）；網路斷掉會自動重試，最後還是失敗就不進場
+    // 一般變身：出征前選好的變身（有卷軸才算）。pre = 伺服器已經開好場、扣了卷軸，等著進場
+    const pre = D && TFS.pre && TFS.pre.dg === D.id && Date.now() - TFS.pre.at < 60000 ? TFS.pre : (TFS.pre = null)
+    const nfk = pre ? pre.k : D && dgCan(dgi) && (state === 'town' || state === 'over') ? tfWant(D) : '', ng = nfk ? heroG(FORMS[nfk].spr) : null
+    if (D && ((D.set && !setDone[D.set]) || (hg && !PG[hg]) || (ng && !PG[ng] && !startGame.ngTried))) { // 副本素材還沒下載完：先載完再出征（顯示進度，避免重複點）；網路斷掉會自動重試，最後還是失敗就不進場
         if (startGame.wait) return
         startGame.wait = D; banner(ldText('正在前往' + D.name))
-        Promise.all([loadSet(D.set), hg ? need([hg]) : true]).then(([a, b]) => {
-            startGame.wait = false
+        Promise.all([loadSet(D.set), hg ? need([hg]) : true, ng ? need([ng]) : true]).then(([a, b]) => {
+            startGame.wait = false; startGame.ngTried = true // 變身的圖頁沒載到不擋出征（進場後會在背景補載）
             if (a && b) { if (state === 'town' || state === 'over' || state === 'menu') startGame(dgi, dfi) }
             else banner('網路不穩，副本素材沒有下載完成。請確認連線後再出征一次')
         })
         return
     }
+    startGame.ngTried = false
+    if (nfk && !pre) { // 先向伺服器開場並扣 1 張卷軸（同一個交易）；失敗就不進場、也不會扣卷軸
+        if (TFS.busy) return
+        let rdf = dfOf(D, dfi | 0); while (rdf > 0 && !dfUnlocked(dgi, rdf)) rdf--
+        TFS.busy = true; banner('正在施展變身：' + FORMS[nfk].name + '…')
+        tfEnter(D, rdf, nfk).then((r) => {
+            TFS.busy = false
+            if (r && r.ok && r.run) { TFS.pre = { k: nfk, dg: D.id, df: rdf, run: r.run, sk: r.sk, at: Date.now() }; if (state === 'town' || state === 'over') startGame(dgi, dfi) }
+            else { const why = (r && r.reason) || 'net'; banner(TF_WHY[why] || TF_WHY.net); acctNote((TF_WHY[why] || TF_WHY.net) + '　這次沒有出征，也沒有消耗變身卷軸。', 6000); if (why === 'off' || why === 'tflock') tfSync(true); if (expOpen()) renderExp() }
+        })
+        return
+    }
     // 用不到的素材先放掉：別的副本、別的職業（城鎮裡看到別人時會再背景下載）
+    const ngP = ng && PG[ng]
     for (const id in DSETS) if (id !== D.set && id !== 'goblin') drop(['set:' + id])
+    if (ngP && !PG[ng]) PG[ng] = ngP // 這一場的變身圖頁留著
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
     hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false); v101Leave(); v101Hud()
@@ -6196,7 +6434,8 @@ const stallOn = () => (BETA ? isTester() : STALL_PUBLIC) && !!OLA && ACCT.ready 
 const stallOpen = () => !$('#stall').classList.contains('hidden')
 const stallNow = () => Date.now() + STALL.skew
 const stallLeft = (exp) => { const s = Math.max(0, exp - stallNow() / 1000); return s >= 3600 ? `${Math.floor(s / 3600)} 小時 ${Math.floor((s % 3600) / 60)} 分` : s >= 60 ? `${Math.floor(s / 60)} 分鐘` : '不到 1 分鐘' }
-const stallCan = (o) => !!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax)
+const stallCard = (o) => !!o && !!ITEMS[o.k] && !!ITEMS[o.k].tc && TFS.on // 還沒使用的變身卡
+const stallCan = (o) => stallCard(o) || (!!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
 const stallHud = () => { const b = $('#btnStall'); b.classList.toggle('hidden', !STALL.on); b.classList.toggle('on', !!STALL.mine); b.lastElementChild.textContent = STALL.mine ? '我的攤' : '擺攤' }
 function stallSet(rows) {
     const old = STALL.map, m = new Map(), list = []
@@ -6368,7 +6607,7 @@ function openStallSetup() {
     if (!STALL.name) STALL.name = Array.from((save.name || '勇者') + '的攤位').slice(0, STALL.cfg.name_max || 12).join('')
     hideTip(); show('#stall', true); renderStall()
 }
-const stallPicks = () => (STALL.pick = STALL.pick.filter((x) => save.bag.some((o) => o && o.u === x.u && stallCan(o))))
+const stallPicks = () => { const seen = {}; return (STALL.pick = STALL.pick.filter((x) => { const o = save.bag.find((b) => b && b.u === x.u && stallCan(b)); if (!o) return false; seen[x.u] = (seen[x.u] | 0) + 1; return seen[x.u] <= (stallCard(o) ? o.n || 1 : 1) })) }
 const stallPriceOk = (v) => Number.isInteger(v) && v >= (STALL.cfg.pmin || 1) && v <= (STALL.cfg.pmax || 99999999)
 function stallSetupSum() {
     const c = STALL.cfg, P = STALL.pick, name = cleanText(STALL.name, 40), nl = Array.from(name).length
@@ -6387,16 +6626,16 @@ function renderStall() {
     if (STALL.mode === 'setup') {
         title = '擺攤準備'; const P = stallPicks(), max = c.max || 8
         h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，買到的人付的金幣會用信件寄給你。」</p><div class="fmain">`
-        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的裝備（最多 ${max} 件）</small></div><div class="dgrid">`
+        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的${TFS.on ? '裝備或變身卡' : '裝備'}（最多 ${max} 件）</small></div><div class="dgrid">`
         h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb=')).join('')
-        h += `</div><div class="fnote">只有裝備能擺攤（強化過的也可以）；強化石、藥水、卷軸等道具不能上架。<br>上架的裝備會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
+        h += `</div><div class="fnote">${TFS.on ? '裝備（強化過的也可以）和還沒使用的變身卡能擺攤；<br>變身卡一格一張，再點一次同一疊可以多放一張。<br>' : '只有裝備能擺攤（強化過的也可以）；'}強化石、藥水、卷軸等道具不能上架。<br>上架的裝備會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
         h += `<div class="srow"><span>店名</span><input id="stallName" class="field" maxlength="${c.name_max || 12}" value="${fgEsc(STALL.name)}" placeholder="${c.name_min || 2}–${c.name_max || 12} 個字" autocomplete="off" spellcheck="false"></div>`
         h += '<div class="srow"><span>布棚</span><span class="stints">' + STALL_TINT.slice(0, c.tints || 6).map((col, i) => `<button class="stint${STALL.tint === i ? ' on' : ''}" data-stint="${i}" style="background:repeating-linear-gradient(115deg,${col} 0 5px,${STALL_CREAM[i]} 5px 10px)" title="${STALL_TINT_N[i]}布棚"></button>`).join('') + '</span></div>'
         h += `<div class="jl-t"><b>商品</b><small class="${P.length >= max ? 'no' : ''}">${P.length} / ${max}</small></div><div class="slist">`
         if (!P.length) h += '<div class="fnone">從左邊的背包選裝備</div>'
-        for (const x of P) {
+        for (const [xi, x] of P.entries()) {
             const o = save.bag.find((b) => b && b.u === x.u), I = ITEMS[o.k], q = RARITY[I.q || 0]
-            h += `<div class="sitem"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(o))}</b><label>◉<input class="field sprice" data-sp="${x.u}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="售價" autocomplete="off"></label><button class="fbtn" data-sx="${x.u}" title="取消上架">✕</button></div>`
+            h += `<div class="sitem"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(o))}</b><label>◉<input class="field sprice" data-sp="${xi}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="售價" autocomplete="off"></label><button class="fbtn" data-sx="${xi}" title="取消上架">✕</button></div>`
         }
         h += `</div><div id="stallSum">${stallSumHtml()}</div></div></div>`
     } else {
@@ -6492,15 +6731,16 @@ async function stallPlaceGo() {
         if (STALL.busy) return
         if ((el = q('[data-sb]'))) {
             const o = instAt(el.dataset.sb); if (!o) return
-            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast('這件道具不能擺攤販售（只有裝備可以）。', true) }
-            const i = STALL.pick.findIndex((x) => x.u === o.u)
-            if (i >= 0) STALL.pick.splice(i, 1)
+            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(TFS.on ? '這件道具不能擺攤販售（只有裝備和變身卡可以）。' : '這件道具不能擺攤販售（只有裝備可以）。', true) }
+            const cn = stallCard(o) ? STALL.pick.filter((x) => x.u === o.u).length : 0, more = cn > 0 && cn < (o.n || 1) && STALL.pick.length < (STALL.cfg.max || 8) // 同一疊變身卡：再點一次多放一張，放滿了再點就全部取消
+            const i = more ? -1 : STALL.pick.findIndex((x) => x.u === o.u)
+            if (i >= 0) STALL.pick = STALL.pick.filter((x) => x.u !== o.u)
             else if (STALL.pick.length >= (STALL.cfg.max || 8)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(`一個攤位最多放 ${STALL.cfg.max || 8} 件商品。`, true) }
             else STALL.pick.push({ u: o.u, price: 0 })
             tone(i >= 0 ? 520 : 760, 0.05, 'triangle', 0.04); renderStall()
-            if (i < 0 && !hasTouch) { const inp = box.querySelector(`[data-sp="${o.u}"]`); if (inp) inp.focus() }
+            if (i < 0 && !hasTouch) { const inp = box.querySelector(`[data-sp="${STALL.pick.length - 1}"]`); if (inp) inp.focus() }
         }
-        else if ((el = q('[data-sx]'))) { STALL.pick = STALL.pick.filter((x) => x.u !== +el.dataset.sx); tone(520, 0.05, 'triangle', 0.04); renderStall() }
+        else if ((el = q('[data-sx]'))) { STALL.pick.splice(+el.dataset.sx, 1); tone(520, 0.05, 'triangle', 0.04); renderStall() }
         else if ((el = q('[data-stint]'))) { STALL.tint = +el.dataset.stint; tone(700, 0.05, 'triangle', 0.04); for (const b of box.querySelectorAll('.stint')) b.classList.toggle('on', b === el) }
         else if ((el = q('[data-sv]'))) { if (STALL.sel !== +el.dataset.sv) { STALL.sel = +el.dataset.sv; STALL.arm = 0; tone(760, 0.05, 'triangle', 0.04); renderStall() } }
         else if ((el = q('[data-sdo]')) && !el.disabled) {
@@ -6520,7 +6760,7 @@ async function stallPlaceGo() {
     box.addEventListener('input', (e) => {
         const el = e.target
         if (el.id === 'stallName') STALL.name = el.value
-        else if (el.dataset.sp) { const v = el.value.replace(/[^\d]/g, '').slice(0, 8); if (v !== el.value) el.value = v; const x = STALL.pick.find((y) => y.u === +el.dataset.sp); if (x) x.price = v ? +v : 0 }
+        else if (el.dataset.sp) { const v = el.value.replace(/[^\d]/g, '').slice(0, 8); if (v !== el.value) el.value = v; const x = STALL.pick[+el.dataset.sp]; if (x) x.price = v ? +v : 0 }
         else return
         const s = $('#stallSum'); if (s) s.innerHTML = stallSumHtml()
     })
@@ -6850,7 +7090,7 @@ function specSend(stc) {
     // 互動彈幕（v1.4.1）：已驗證的讚賞／吐槽跟著下一個快照轉給其他觀眾（不另外觸發快照）；nc = 這位玩家關閉了互動彈幕
     if (SPEC.cs.length) head.cs = SPEC.cs.splice(0, 6)
     if (!setOf().cheer) head.nc = 1
-    if (G.tf) head.tf = [FORMK.indexOf(G.tf.k), Math.ceil(G.tf.t)] // 變身中：種類、剩餘秒數（沒有變身時不佔任何位元組）
+    if (G.tf) head.tf = [FORMK.indexOf(G.tf.k), Math.ceil(G.tf.t)]; else if (G.nf) head.tf = [FORMK.indexOf(G.nf.k), 0] // 一般變身：只有種類。 變身中：種類、剩餘秒數（沒有變身時不佔任何位元組）
     // 升級畫面：把三張選項也送過去，觀眾看得到對方正在選什麼；選完後送一次選了哪張
     if (stc === 1) head.lu = [G.luChest ? 1 : 0, choices.map((c) => [c.kind, c.k || '', c.lv || 0])]
     if (SPEC.pick) { head.pk = SPEC.pick; SPEC.pick = null }
@@ -6967,7 +7207,8 @@ function specRecv(u8) {
     if (a[12] >= 0 && ski && skT > 0) { if (p.sk !== ski || skT > p.skT + 0.2) { p.sk = ski; p.skT = skT } p.skDir = (a[14] | 0) & 7 } else p.skT = 0
     { // 變身：外觀、名稱與剩餘時間（素材在這時才背景下載；結束後釋放）
         const fk = Array.isArray(h.tf) ? FORMK[h.tf[0] | 0] : ''
-        if (fk) { if (!g.tf || g.tf.k !== fk) { const F = FORMS[fk]; g.tf = { k: fk, F, spr: tfSpr(F, g.cls), t: 0, dur: F.secs, warn: true }; tfLoad(g.tf.spr); if (!first) banner(`${WATCH.name} 化身為 ${F.name}！`) } g.tf.t = clamp(num(h.tf[1]), 0, 900); if (g.tf.t > g.tf.dur) g.tf.dur = g.tf.t }
+        if (fk && FORMS[fk].perm) { if (g.tf) tfEnd(); if (!g.nf || g.nf.k !== fk) { const F = FORMS[fk]; g.nf = { k: fk, F, spr: F.spr, z: 1 }; tfLoad(F.spr) } }
+        else if (fk) { if (!g.tf || g.tf.k !== fk) { const F = FORMS[fk]; g.tf = { k: fk, F, spr: tfSpr(F, g.cls), t: 0, dur: F.secs, warn: true }; tfLoad(g.tf.spr); if (!first) banner(`${WATCH.name} 化身為 ${F.name}！`) } g.tf.t = clamp(num(h.tf[1]), 0, 900); if (g.tf.t > g.tf.dur) g.tf.dur = g.tf.t }
         else if (g.tf) tfEnd()
     }
     g.kills = Math.max(0, h.k | 0); g.gold = Math.max(0, h.g | 0); g.shake = Math.max(g.shake, clamp(num(h.sh), 0, 14))
@@ -7039,7 +7280,7 @@ function updateWatch(dt) {
     if (g.st === 1 || g.st === 2) return // 對方停在升級／暫停畫面：時間、動畫、子彈跟著靜止
     // 下一個快照遲到（網路抖動）：先把時間和子彈停住，不要自己往前衝、等快照到了再被拉回來
     const late = now - WATCH.last > (WATCH.iv + 0.35) * 1000
-    p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt * (g.tf ? g.tf.F.anim : 1); if (p.dashT > 0) p.dashT -= dt; if (p.skT > 0) p.skT -= dt; if (p.dead) p.dead += dt
+    p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt * (g.tf || g.nf ? afOf(g).F.anim : 1); if (p.dashT > 0) p.dashT -= dt; if (p.skT > 0) p.skT -= dt; if (p.dead) p.dead += dt
     if (g.tf && g.st === 0 && !late && g.tf.t > 0) g.tf.t -= dt
     if (g.st === 0 && !late) g.t += dt
     if (g.ovT > 0) g.ovT -= dt
@@ -7244,7 +7485,8 @@ function render() {
             ctx.fillStyle = lg; ctx.fillRect(it.x - 3 - q, it.y - bh, 6 + q * 2, bh)
             ctx.fillStyle = col + '55'; ctx.beginPath(); ctx.ellipse(it.x, it.y + 3, 17 + Math.sin(it.t * 5) * 2, 7, 0, 0, TAU); ctx.fill()
             ctx.imageSmoothingEnabled = false
-            if (IMG.loot && I.li != null) ctx.drawImage(IMG.loot, (I.li % 10) * 32, Math.floor(I.li / 10) * 32, 32, 32, it.x - 17, gy - 17, 34, 34)
+            if (IMG.tfc && I.ti != null) ctx.drawImage(IMG.tfc, (I.ti % 7) * 32, Math.floor(I.ti / 7) * 32, 32, 32, it.x - 17, gy - 17, 34, 34)
+            else if (IMG.loot && I.li != null) ctx.drawImage(IMG.loot, (I.li % 10) * 32, Math.floor(I.li / 10) * 32, 32, 32, it.x - 17, gy - 17, 34, 34)
             else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(it.x, gy, 8, 0, TAU); ctx.fill() }
             continue
         }
@@ -7751,10 +7993,11 @@ function drawBuffFx(p) {
 const OV_COL = { knight: ['#ff9a4a', '#8fe9ff'], mage: ['#b46aff', '#ffe27a'], archer: ['#9be36a', '#f0ffc0'], swordsman: ['#ff6a5a', '#ffe6dc'] }
 function drawPlayer(p) {
     drawBuffFx(p)
-    const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf)
+    const tf = G.tf && !p.dead ? G.tf : null, nf = !G.tf && G.nf && sprOk(G.nf.spr) ? G.nf : null; if (tf) tfAura(p, tf); else if (nf && nf.F.c && !p.dead) tfAura(p, nf)
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
-    const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.cls === 'knight', rk = kn && spr !== 'knight', seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
-    const gold = kn && p.gold > 0 && !p.dead ? 0.42 + Math.sin(G.t * 9) * 0.1 : 0
+    const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : nf ? nf.spr : G.spr || G.C.spr, mon = !!nf && spr === nf.spr, kn = G.cls === 'knight', rk = kn && spr !== 'knight', seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
+    // mon：一般變身（怪物圖集：沒有翻滾與跑步攻擊，翻滾改播走路）
+    const gold = kn && !mon && p.gold > 0 && !p.dead ? 0.42 + Math.sin(G.t * 9) * 0.1 : 0
     let act = '', dir = p.dir, fr = 0, ks = null, kc = 0, kr = 0
     if (p.dead) { act = 'death'; fr = seq(act, p.dead / 0.9) }
     else if (rk && G.ovT > 0) { act = 'attack'; dir = Math.floor(G.t * 16) & 7; fr = Math.floor(G.t * 20) % nfOf(spr, act) } // 王族造型沒有騎士的技能圖：迴旋斬改成邊轉邊揮劍
@@ -7762,7 +8005,7 @@ function drawPlayer(p) {
         const el = (G.spinDur || SPIN_DUR) - G.ovT, i = el < 0.3 ? Math.floor(el / 0.3 * 7) : G.ovT < 0.25 ? 30 + Math.min(4, Math.floor((0.25 - G.ovT) / 0.25 * 5)) : 7 + Math.floor((el - 0.3) * 22) % 22
         ks = KSK.spin; kc = clamp(i, 0, 34) % 7; kr = (clamp(i, 0, 34) / 7) | 0
     }
-    else if (p.dashT > 0) { act = 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
+    else if (p.dashT > 0) { act = mon ? 'walk' : 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
     else if (rk && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { act = 'attack'; dir = p.skDir & 7; fr = seq(act, 1 - p.skT / KSK[p.sk].dur) }
     else if (kn && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { ks = KSK[p.sk]; kc = clamp(Math.floor((1 - p.skT / ks.dur) * ks.n), 0, ks.n - 1); kr = p.skDir & 7 }
     else if (p.atkT > 0) { act = p.moving && nfOf(spr, 'runatk') ? 'runatk' : 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) } // 移動中出手播跑步攻擊、靜止播站立攻擊（觀戰端也用 p.moving）；中途停步或起跑換成另一組的同一進度
@@ -7772,7 +8015,7 @@ function drawPlayer(p) {
     if (ks) { heroCell(ks.img, kr * ATL[ks.img].cols + kc, p.x - ks.ax, p.y - ks.ay, gold) }
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
-        const d = SPR[spr]; heroCell(spr, sprIdx(spr, act, dir, fr), p.x - d.ax * d.s, p.y - d.ay * d.s, gold, d.s) // d.s：職業之間的人物比例（目前四職業都是 1）
+        const d = SPR[spr], sc = mon ? nf.F.sc : d.s; heroCell(d.split ? spr + '_' + act : spr, sprIdx(spr, act, dir, fr), p.x - d.ax * sc, p.y - d.ay * sc, gold, sc) // 一般變身用換算成玩家體型的倍率（sc）；腳底錨點不變 // d.s：職業之間的人物比例（目前四職業都是 1）
     }
     ctx.globalAlpha = 1
     if (p.bub > 0 && !p.dead) { ctx.globalAlpha = p.bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(G.t * 14)) : 0.9; drawFx('bubble', G.t * 10 % 8, p.x, p.y - 30, 1.2); ctx.globalAlpha = 1 }
@@ -8953,7 +9196,7 @@ function gmoShow(body, add, stop) {
     Promise.all([gmoLoad(), GMX_TABS[tab] ? gmxLoad() : null]).then(([M]) => {
         if (!hold.isConnected || GMS.tab !== tab) return
         hold.remove()
-        M.shell(body, { tab, host: 'game', legacy: { players: (b) => gmPlayers(b, add, stop), mail: (b) => gmCompose(b, add, stop), log: (b) => gmLog(b, add), restart: (b) => gmRestart(b, add, stop) }, add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id, lgPing, classes: Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, c.name])), forms: FORMK.map((k) => [k, FORMS[k].name]),
+        M.shell(body, { tab, host: 'game', legacy: { players: (b) => gmPlayers(b, add, stop), mail: (b) => gmCompose(b, add, stop), log: (b) => gmLog(b, add), restart: (b) => gmRestart(b, add, stop) }, add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id, lgPing, classes: Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, c.name])), tf: TFC, forms: FORMK.filter((k) => !FORMS[k].perm).map((k) => [k, FORMS[k].name]),
             // GM 供應攤：GM 目前在村裡的位置（腳底換算成攤位腳底，和玩家選位相同）、客戶端的位置預檢、布棚名稱
             stall: { pos: () => (state === 'town' && T.p ? [Math.round(T.p.x), Math.round(T.p.y) + 58] : null), spot: (x, y) => (STALL.cfg ? STALL_SPOT[stallSpot(x, y)] || '' : '（進城並打開擺攤後才能預檢位置）'), tints: STALL_TINT_N, stack: (k) => ITEMS[k] && ITEMS[k].stack },
             dungeons: DUNGEONS.map((d) => ({ id: d.id, name: d.name, diffs: (d.diffs || []).map((x) => x.name) })),
@@ -9541,7 +9784,7 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { TFS, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, tfUseCard, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }

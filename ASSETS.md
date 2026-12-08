@@ -41,6 +41,7 @@
 | `assets/ui/{btn-skill,btn-gear}.png` | `素材包/UI/`（buttons/skill、buttons/equip 裁掉透明邊）：btn-skill 是城鎮的「技能」按鈕（職業技能樹）、btn-gear 是技能樹開放後「裝備」按鈕改用的圖示（原本裝備按鈕借用的是 skill 圖示）。技能樹視窗沿用背包／裝備的 win 外框與 slot 格子 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/ui/btn-mail.png` | `tools/gen-mail-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上信封與紅色封蠟（24×24）。城鎮的「郵件」按鈕 | 外框為使用者提供的 OLDLAND UI 素材，信封自行繪製 |
 | `assets/ui/btn-stall.png` | `tools/gen-stall-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上紅白條紋布棚的小攤位（24×24，637 bytes）。城鎮的「擺攤」按鈕（Beta） | 外框為使用者提供的 OLDLAND UI 素材，攤位自行繪製 |
+| `assets/items/tfcards.png` | `tools/gen-tfcard-icons.py`：變身卡與變身卷軸的道具圖示（7 欄 × 2 列、每格 32px；格序 = `src/loot.js` 的 `TFQ`，第 13 格是卷軸）。卡片 = 程式畫的品質色卡框＋既有怪物圖（`assets/sprites/`）正面站姿第一幀的縮圖；卷軸 = `items/scroll.png` 換成紫色調。沒有新生成的角色圖；一般變身的角色動畫直接共用怪物圖集。 |
 | `assets/ui/btn-set.png` | `素材包/UI/buttons/setting.png`（齒輪按鈕，裁掉透明邊、縮成 24×24）。城鎮與戰鬥中的「設定」按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/items/dia.png` | `tools/gen-dia-icon.py` 程式繪製的鑽石圖示（32×32），郵件附件與背包的鑽石數量使用 | 自行生成 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
