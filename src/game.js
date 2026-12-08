@@ -3287,6 +3287,13 @@ function lootHtml(list, note) {
     const sorted = list.slice().sort((a, b) => (b[2] | 0) - (a[2] | 0) || (ITEMS[b[0]].q || 0) - (ITEMS[a[0]].q || 0))
     return `<div class="lootbox"><div class="lt">戰利品${note ? `<small>${note}</small>` : ''}</div><div class="lg">` + sorted.map(([k, n, w]) => { const I = ITEMS[k]; return `<div class="li q${I.q || 0}${w ? ' wh' : ''}" title="${I.name}"><i class="ico" style="${icoPos(I)}"></i>${n > 1 ? `<b>×${n}</b>` : ''}<span style="color:${RARITY[I.q || 0][1]}">${w ? '🎁 ' : ''}${I.name}</span></div>` }).join('') + '</div></div>'
 }
+// v1.4.6：背包放不下、寄到信箱的戰利品（結算畫面）
+function lootMailHtml(items) {
+    MAIL.told = false // 回城後再提醒一次信箱
+    const m = new Map(); for (const it of items) if (ITEMS[it.k]) m.set(it.k, (m.get(it.k) || 0) + (it.n | 0 || 1))
+    return `<div class="lootmail"><b>📮 背包空間不足，部分戰利品已寄至信箱，請於 48 小時內領取。</b><small>逾期未領取的附件將會消失。</small><div class="lmi">`
+        + [...m].map(([k, n]) => { const I = ITEMS[k]; return `<span style="color:${RARITY[I.q || 0][1]}">${I.name}${n > 1 ? ' ×' + n : ''}</span>` }).join('') + '</div></div>'
+}
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
@@ -3335,6 +3342,7 @@ function settle(won) {
         const s = r.sum || {}, list = (s.items || []).map((x) => [x[0], x[1] | 0, x[2] | 0]).filter((x) => ITEMS[x[0]])
         g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
+            + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '')
             + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}</div>`
         refreshMenu()
     }).catch((e) => {
@@ -3433,12 +3441,12 @@ async function runRecover() {
     try {
         await ckRecover(true)
         const q = readJSON(PEND_KEY()), list = (q && Array.isArray(q.list) && q.list) || []
-        let got = 0
-        for (const a of list) { try { const r = await settleSrv(a.p_won, a); if (r.ok) got += ((r.sum || {}).items || []).length + 1 } catch (e) { if (!e.reason && e.message !== 'stale') throw e } }
+        let got = 0, mailed = 0
+        for (const a of list) { try { const r = await settleSrv(a.p_won, a); if (r.ok) { got += ((r.sum || {}).items || []).length + 1; if (r.sum && r.sum.mail) mailed++ } } catch (e) { if (!e.reason && e.message !== 'stale') throw e } }
         localStorage.removeItem(PEND_KEY())
         for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
-        if (!ACCT.dirty) { const r = await OLA.rpc('run_claim', { p_rev: ACCT.rev }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n } }
-        if (got) { acctNote('🎁 上一場戰鬥的戰利品已發放到背包。', 7000); refreshMenu(); if (state === 'town') renderGear() }
+        if (!ACCT.dirty) { const r = await OLA.rpc('run_claim', { p_rev: ACCT.rev }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n; mailed += r.mailed | 0 } }
+        if (got) { acctNote(mailed ? '🎁 上一場戰鬥的戰利品已發放；背包放不下的已寄至信箱，請於 48 小時內領取。' : '🎁 上一場戰鬥的戰利品已發放到背包。', 9000); refreshMenu(); if (state === 'town') { renderGear(); if (mailed) mailPoll(true) } }
     } catch (e) { if (noFn(e)) LOOT_LOCAL = true; else console.warn('run recover', e) }
     finally { SETTLE.busy = false }
 }
@@ -7882,6 +7890,11 @@ const mailSlot = (it, i, attr = 'mt') => `<button class="slot${ITEMS[it.k] && IT
 const mailItTxt = (items) => (items || []).map((it) => (it.k === 'gold' ? '◉ ' + it.n.toLocaleString() : mailItName(it.k) + (it.n > 1 || MAIL_CUR[it.k] ? ' ×' + it.n.toLocaleString() : ''))).join('、')
 const mailTime = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) }
 const mailDay = (t) => { const d = new Date(t); if (isNaN(d)) return ''; const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : `${d.getMonth() + 1}/${d.getDate()}` }
+// v1.4.6 戰利品寄存信：寄出後 48 小時內領取（伺服器時間 = 本機時間 + RS.skew）；逾期的附件由伺服器清除
+const mailLeft = (m) => (m && m.exp ? new Date(m.exp) - (Date.now() + RS.skew) : Infinity)
+const mailLive = (m) => !m.expired_at && mailLeft(m) > 0
+const mailLeftTxt = (ms) => { const h = Math.floor(ms / 3600e3), mi = Math.floor((ms % 3600e3) / 60e3); return h ? `${h} 小時 ${mi} 分` : `${Math.max(1, mi)} 分鐘` }
+const mailCan = (m) => !m.claimed && m.items.length > 0 && mailLive(m) // 有附件可以領
 // 附件說明（和背包的說明框同一個 #tip）
 function mailTip(it, el) {
     const tip = $('#tip'); if (tip.parentElement !== document.body) document.body.appendChild(tip)
@@ -7922,7 +7935,7 @@ async function mailPoll(force) {
     mailHud()
 }
 setInterval(() => { if (state === 'town' && !document.hidden) mailPoll() }, 60000)
-const mailCount = () => { const L = MAIL.list || []; MAIL.cnt = { unread: L.filter((m) => !m.read).length, unclaimed: L.filter((m) => !m.claimed && m.items.length).length }; mailHud() }
+const mailCount = () => { const L = MAIL.list || []; MAIL.cnt = { unread: L.filter((m) => !m.read).length, unclaimed: L.filter(mailCan).length }; mailHud() }
 async function mailLoad() {
     MAIL.err = ''
     try { MAIL.list = (await OLA.rpc('mail_list')).map((m) => ({ ...m, items: Array.isArray(m.items) ? m.items : [] })); mailCount() }
@@ -7955,13 +7968,13 @@ function renderMail() {
     else if (MAIL.err && !L.length) lh += `<div class="mnone">${MAIL.err}</div>`
     else if (!L.length) lh += '<div class="mnone">信箱是空的<small>營運的通知、補償與活動獎勵會寄到這裡</small></div>'
     else for (const x of L) {
-        const att = x.items.length > 0
-        lh += `<button class="mrow${x.id === MAIL.sel ? ' on' : ''}${x.read ? '' : ' new'}${att && !x.claimed ? ' att' : ''}" data-m="${x.id}">`
-            + `<i class="menv${x.read ? ' rd' : ''}"></i><span class="mt"><b>${mailEsc(x.title)}</b><small>${mailEsc(x.sender)}・${mailDay(x.at)}</small></span>`
-            + (att ? `<span class="mclip${x.claimed ? ' got' : ''}">${x.claimed ? '已領' : mailIco(x.items[0].k)}</span>` : '') + '</button>'
+        const att = x.items.length > 0, lost = x.kind === 'loot' && !mailLive(x) && !x.claimed, can = mailCan(x), lf = mailLeft(x)
+        lh += `<button class="mrow${x.id === MAIL.sel ? ' on' : ''}${x.read ? '' : ' new'}${can ? ' att' : ''}${lost ? ' lost' : ''}" data-m="${x.id}">`
+            + `<i class="menv${x.read ? ' rd' : ''}"></i><span class="mt"><b>${mailEsc(x.title)}</b><small>${mailEsc(x.sender)}・${mailDay(x.at)}${can && lf < Infinity ? `<em class="mexp${lf < 6 * 3600e3 ? ' hot' : ''}">⏳ ${lf >= 3600e3 ? Math.floor(lf / 3600e3) + ' 小時' : Math.max(1, Math.floor(lf / 60e3)) + ' 分'}</em>` : ''}</small></span>`
+            + (lost ? '<span class="mclip got">已失效</span>' : att ? `<span class="mclip${x.claimed ? ' got' : ''}">${x.claimed ? '已領' : mailIco(x.items[0].k)}</span>` : '') + '</button>'
     }
     lh += '</div>'
-    const nAtt = L ? L.filter((x) => !x.claimed && x.items.length).length : 0, nDel = L ? L.filter((x) => x.read && (x.claimed || !x.items.length)).length : 0
+    const nAtt = L ? L.filter(mailCan).length : 0, nDel = L ? L.filter((x) => x.read && (x.claimed || !x.items.length)).length : 0
     lh += `<div class="mfoot"><span>${L ? `共 ${L.length} 封` : ''}</span><button class="btn" data-all${nAtt && !MAIL.busy ? '' : ' disabled'}>全部領取${nAtt ? `（${nAtt}）` : ''}</button><button class="btn" data-clean${nDel && !MAIL.busy ? '' : ' disabled'}>刪除已讀</button></div>`
     if (ACCT.role === 'gm') lh += '<div class="mgm"><button class="btn" data-gm>✉ GM 寄信／發送紀錄</button></div>'
     lh += '</div>'
@@ -7971,13 +7984,18 @@ function renderMail() {
     else {
         if (port) rh += '<button class="mback" data-back>‹ 返回列表</button>'
         rh += `<div class="mhd"><b>${mailEsc(m.title)}</b></div>`
-        rh += `<div class="mmeta"><span>寄件人</span><b>${mailEsc(m.sender)}</b><span>收件人</span><b>${mailEsc(save.name || m.to || '')}</b><span>寄送時間</span><b>${mailTime(m.at)}</b></div>`
+        const live = mailLive(m), lf = mailLeft(m), lost = (m.lost && m.lost.length ? m.lost : !live && !m.claimed ? m.items : [])
+        rh += `<div class="mmeta"><span>寄件人</span><b>${mailEsc(m.sender)}</b><span>收件人</span><b>${mailEsc(save.name || m.to || '')}</b><span>寄送時間</span><b>${mailTime(m.at)}</b>`
+            + (m.exp ? `<span>領取期限</span><b class="${m.claimed ? '' : live ? (lf < 6 * 3600e3 ? 'mexp hot' : 'mexp') : 'mexp dead'}">${mailTime(m.exp)}${m.claimed ? '' : live ? `（剩 ${mailLeftTxt(lf)}）` : '（已逾期）'}</b>` : '') + '</div>'
         rh += `<div class="mtext">${m.body ? mailEsc(m.body) : '<i>（沒有內文）</i>'}</div>`
-        if (m.items.length) rh += `<div class="matt"><div class="mat-t">附件<small>${m.claimed ? `已於 ${mailTime(m.claimed_at)} 領取` : '點一下看說明'}</small></div><div class="mslots${m.claimed ? ' got' : ''}">${m.items.map((it, i) => mailSlot(it, i)).join('')}</div></div>`
+        if (m.items.length && live) rh += `<div class="matt"><div class="mat-t">附件<small>${m.claimed ? `已於 ${mailTime(m.claimed_at)} 領取` : '點一下看說明'}</small></div><div class="mslots${m.claimed ? ' got' : ''}">${m.items.map((it, i) => mailSlot(it, i)).join('')}</div></div>`
+        else if (lost.length) rh += `<div class="matt lost"><div class="mat-t">附件<small>已於 ${mailTime(m.exp || m.expired_at)} 逾期，由驛站清除</small></div><div class="mslots got">${lost.map((it, i) => mailSlot(it, i, 'ml')).join('')}</div></div>`
         rh += '<div class="mbtns">'
-        if (m.items.length && !m.claimed) rh += `<button class="btn big" data-claim${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '領取中…' : '領取附件'}</button>`
-        rh += `<button class="btn" data-del${MAIL.busy || (m.items.length && !m.claimed) ? ' disabled' : ''} title="${m.items.length && !m.claimed ? '附件領取之後才能刪除' : '刪除這封信'}">刪除</button></div>`
-        if (m.items.length && !m.claimed) rh += '<div class="mhint">背包空間不夠時不會領取，附件會一直保留在信裡；整理背包後再領即可。</div>'
+        if (mailCan(m)) rh += `<button class="btn big" data-claim${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '領取中…' : '領取附件'}</button>`
+        const keep = mailCan(m)
+        rh += `<button class="btn" data-del${MAIL.busy || keep ? ' disabled' : ''} title="${keep ? '附件領取之後才能刪除' : '刪除這封信'}">刪除</button></div>`
+        if (mailCan(m)) rh += m.kind === 'loot' ? '<div class="mhint warn">背包放不下時，放得下的先領，其餘附件繼續留在信裡（期限不變）。<b>逾期未領取的附件將會消失。</b></div>'
+            : '<div class="mhint">背包空間不夠時不會領取，附件會一直保留在信裡；整理背包後再領即可。</div>'
     }
     rh += '</div>'
     $('#mailBody').innerHTML = mailTabs() + `<div class="mmain${port ? (MAIL.view === 'read' && m ? ' read' : ' list') : ''}">${lh}${rh}</div>`
@@ -8005,13 +8023,18 @@ async function mailClaim(ids) {
         }
         if (r.ok) {
             ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu(); renderGear(); renderForge()
-            const got = new Set(r.got.map((g) => g.id)), now = new Date().toISOString()
-            for (const m of MAIL.list || []) if (got.has(m.id)) { m.claimed = true; m.read = true; m.claimed_at = now }
+            const got = new Map(r.got.map((g) => [g.id, g])), now = new Date().toISOString()
+            for (const m of MAIL.list || []) {
+                const g = got.get(m.id); if (!g) continue
+                m.read = true
+                if (Array.isArray(g.left) && g.left.length) m.items = g.left // 寄存信：放不下的附件留在信裡
+                else { m.claimed = true; m.claimed_at = now; if (Array.isArray(g.left)) m.items = g.items }
+            }
             mailCount()
             tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(988, 0.25, 'triangle', 0.09, 0, 0.2)
             gearToast('📮 領取成功：' + mailItTxt(r.got.flatMap((g) => g.items)) + (r.got.some((g) => g.items.some((it) => !MAIL_CUR[it.k])) ? '（已放進背包）' : ''))
-            if (r.need > 0) setTimeout(() => gearToast(`還有郵件的附件放不下：背包還需要 ${r.need} 格空位，整理背包後再領取。`, true), 2700)
-        } else if (r.reason === 'room') { tone(220, 0.2, 'sawtooth', 0.05); gearToast(`背包空間不足：還需要 ${r.need} 格空位。整理或賣掉一些道具後再領取，附件會一直保留在信裡。`, true) }
+            if (r.need > 0) setTimeout(() => gearToast(`背包空間不足：還需要 ${r.need} 格空位，放不下的附件仍保留在信裡，整理背包後再領取。`, true), 2700)
+        } else if (r.reason === 'room') { tone(220, 0.2, 'sawtooth', 0.05); gearToast(`背包空間不足：還需要 ${r.need} 格空位。整理背包、存進倉庫或賣給商人後再領取，附件仍保留在信裡。`, true) }
         else { gearToast(MAIL_WHY[r.reason] || '領取失敗，請稍後再試。', true); if (r.reason === 'none') mailLoad() }
     } catch (e) { console.warn('mail claim', e); gearToast(noFn(e) ? '郵件系統還沒開放。' : '連不上伺服器，這次沒有領取（附件仍保留在信裡）。', true) }
     finally { MAIL.busy = false; renderMail(); mailPoll(true) }
@@ -8030,25 +8053,25 @@ async function mailDelete(ids, ask) {
 }
 {
     const box = $('#mail')
-    const tipOf = (el) => { const m = MAIL.list && MAIL.list.find((x) => x.id === MAIL.sel); if (m) mailTip(m.items[+el.dataset.mt], el) }
+    const tipOf = (el) => { const m = MAIL.list && MAIL.list.find((x) => x.id === MAIL.sel); if (!m) return; const it = el.dataset.ml != null ? (m.lost && m.lost.length ? m.lost : m.items)[+el.dataset.ml] : m.items[+el.dataset.mt]; if (it) mailTip(it, el) }
     box.addEventListener('click', (e) => {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
         if ((el = q('[data-mtab]'))) { MAIL.tab = el.dataset.mtab; show('#tip', false); tone(700, 0.05, 'triangle', 0.04); if (MAIL.tab === 'bug') { BUG.view = BUG.view || 'list'; bugLoad() } renderMail(); return }
         if (MAIL.tab === 'bug') { bugClick(e, q); return }
         if ((el = q('[data-m]'))) mailPick(+el.dataset.m)
-        else if ((el = q('[data-mt]'))) tipOf(el)
+        else if ((el = q('[data-mt],[data-ml]'))) tipOf(el)
         else if (q('[data-back]')) { MAIL.view = 'list'; show('#tip', false); renderMail() }
         else if (q('[data-claim]')) mailClaim([MAIL.sel])
-        else if (q('[data-all]')) mailClaim((MAIL.list || []).filter((x) => !x.claimed && x.items.length).map((x) => x.id))
+        else if (q('[data-all]')) mailClaim((MAIL.list || []).filter(mailCan).map((x) => x.id))
         else if (q('[data-del]')) mailDelete([MAIL.sel], '刪除這封信？刪除後無法復原。')
         else if (q('[data-clean]')) { const ids = (MAIL.list || []).filter((x) => x.read && (x.claimed || !x.items.length)).map((x) => x.id); mailDelete(ids, `刪除 ${ids.length} 封已讀的信？（附件還沒領的信不會被刪除）刪除後無法復原。`) }
         else if (q('[data-gm]')) { closeMail(); openGM('mail') }
         else if (e.target === box) closeMail()
         else show('#tip', false)
     })
-    box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-mt]'); if (el && e.pointerType === 'mouse') tipOf(el) })
-    box.addEventListener('pointerout', (e) => { if (e.target.closest('[data-mt]') && e.pointerType === 'mouse') show('#tip', false) })
+    box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-mt],[data-ml]'); if (el && e.pointerType === 'mouse') tipOf(el) })
+    box.addEventListener('pointerout', (e) => { if (e.target.closest('[data-mt],[data-ml]') && e.pointerType === 'mouse') show('#tip', false) })
     $('#btnMailClose').onclick = closeMail
     // 在回報表單裡打字時不要觸發遊戲按鍵（WASD、L 關信箱…）
     box.addEventListener('keydown', (e) => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.stopPropagation() })

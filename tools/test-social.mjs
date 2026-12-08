@@ -88,7 +88,7 @@ const full = Array(48).fill(0).map((_, i) => ({ u: 5000 + i, k: 'g_sword1' })), 
 await setSave(B, mkSave({ name: '小美', bag: full, box: fullBox, uid: 7000 }))
 const wr2 = await wheelRun(B, blue), sv2 = await getSave(B)
 const st3 = await call(B, 'run_settle', { p_run: wr2, p_rev: sv2.rev, p_t: 600, p_gold: 0, p_kills: 10, p_won: true, p_hp50: false, p_king: false, p_first: false })
-ok(st3.ok && st3.sum.sold > 0 && !(await bcs()).some((r) => r.ukey.startsWith('w:' + wr2)), '背包與暫存箱都滿、折成金幣的獎勵不公告（只公告實際入帳的裝備）', st3.sum)
+ok(st3.ok && !st3.sum.sold && st3.sum.mail && (await bcs()).filter((r) => r.ukey.startsWith('w:' + wr2)).length === 1, 'v1.4.6：背包滿了寄到信箱的小瑪莉紫裝照常公告一次（取得當下）', st3.sum)
 // 補領（run_claim）一樣會公告
 await setSave(B, mkSave({ name: '小美' }))
 const wr3 = await wheelRun(B, blue), sv3 = await getSave(B)

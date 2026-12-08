@@ -133,7 +133,7 @@ await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 2, p_cls: 'knight' }); run = r.run; await age(run, 700)
 await call(A, 'run_drop', { p_run: run, p_src: 'king' }); await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 620, p_gold: 100, p_kills: 9, p_won: true, p_hp50: false, p_king: true, p_first: true })
-ok(r.ok && r.sum.boxed > 0 && r.data.box.length === r.sum.boxed, `背包滿了 → 進暫存箱（${r.sum.boxed}）`, r.sum); rev = r.rev
+ok(r.ok && !r.sum.boxed && !r.sum.sold && r.data.box.length === 0 && r.sum.mail && r.sum.mail.items.some((x) => x.k === 'stone'), `背包滿了 → 寄到信箱（v1.4.6：不進暫存箱、不折成金幣）`, r.sum); rev = r.rev
 
 // ── 存檔檢查（嚴格模式：測試玩家） ──
 s = (await getSave(A)).data
