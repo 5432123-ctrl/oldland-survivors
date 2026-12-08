@@ -1,11 +1,15 @@
 -- OLDLAND Survivors：今日營運檢查（唯讀）。只有 SELECT；第一行把交易設成唯讀，任何寫入都會被資料庫拒絕。
 -- 用法見 AI自我開發/營運管理Skill/SKILL.md（「執行今日營運檢查」）：在專用 Supabase 專案 odnhsczwyzajolgubmgg 的 SQL Editor 執行，結果是一格 JSON。
--- 需要營運管理中心的更新檔（patch-ops.sql）已套用（ops_events、config_log、play_day、stalls.sink）。
+-- 需要營運管理中心的更新檔（patch-ops.sql）已套用（ops_events、config_log、play_day、stalls.sink），以及任務系統的更新檔（patch-quest.sql：quest_log）。
 -- 不呼叫任何會寫資料的函式（gm_scan、gm_upkeep、gm_econ_snap 都不呼叫）；asset_flags 只讀「上次掃描」留下的結果，要重新掃描請 GM 在營運管理按「唯讀檢查」。
 -- 金幣口徑：public._econ_kind（產出 faucet／回收 sink／玩家間轉移 xfer／GM 發放 gm／測試補給 test），和經濟健康檢查相同。
 set transaction read only;
 with d as (select (now() at time zone 'Asia/Taipei')::date as d0),
-pr as (select p.id, p.role, p.banned, p.name from public.profiles p)
+pr as (select p.id, p.role, p.banned, p.name from public.profiles p),
+-- 新手引導：最近 14 天建立的帳號（不含 GM）。q = 存檔裡的任務進度（src/quest.js 的 save.q）；t = 各里程碑的時間（秒）；back = 建立帳號的隔天之後還有遊玩紀錄
+nb as (select p.id, p.role, p.created_at, p.last_seen, s.data -> 'q' as q, coalesce(s.data -> 'q' -> 't', '{}'::jsonb) as t,
+        exists (select 1 from public.play_day pd where pd.user_id = p.id and pd.day > (p.created_at at time zone 'Asia/Taipei')::date) as back
+    from public.profiles p left join public.saves s on s.user_id = p.id where p.created_at > now() - interval '14 days' and p.role <> 'gm')
 select jsonb_build_object(
     'at', now(),
     -- 1. 伺服器狀態：營運模式（正式服／Beta）、排程中的重啟
@@ -56,11 +60,38 @@ select jsonb_build_object(
     'accounts', (select jsonb_build_object('total', count(*), 'new24', count(*) filter (where pp.created_at > now() - interval '24 hours'),
         'seen24', count(*) filter (where pp.last_seen > now() - interval '24 hours'), 'banned', count(*) filter (where pp.banned),
         'roles', (select jsonb_object_agg(z.role, z.n) from (select role, count(*) as n from public.profiles group by 1) z)) from public.profiles pp),
+    -- 13. 新手引導「冒險者的第一步」（任務系統開放的站別才有資料；Beta 測試期間只有測試玩家）：最近 14 天的新帳號走到哪一步。
+    --     steps：走到各里程碑的帳號數（town 第一次進城開始引導 → nb1 和巴洛克談過 → eq 穿上裝備 → nb2 出征前準備完成 → run 第一次出征 → end 第一次結算
+    --            → nb3 回報 → nb4 見過雷恩並開過技能樹 → enh 第一次強化 → done 完成）；skip 跳過；re 重新體驗
+    --     at：還沒完成也沒跳過的人停在哪個任務（[人數, 其中超過 24 小時沒上線]）；secs：從進城到各里程碑的中位秒數
+    --     d1：建立滿一天的帳號裡，隔天之後有回來玩的人數（依引導結果分：done 完成／skip 跳過／mid 中途／none 沒有引導資料）
+    'newbie', (select jsonb_build_object(
+        'accounts', count(*), 'by_role', (select jsonb_object_agg(z.role, z.n) from (select role, count(*) as n from nb group by 1) z),
+        'guided', count(*) filter (where nb.q is not null and nb.q ->> 'old' is null),
+        'steps', jsonb_build_object('town', count(*) filter (where nb.t ? 's'), 'nb1', count(*) filter (where nb.t ? 'nb1'), 'eq', count(*) filter (where nb.t ? 'eq'), 'nb2', count(*) filter (where nb.t ? 'nb2'),
+            'run', count(*) filter (where nb.t ? 'run'), 'end', count(*) filter (where nb.t ? 'end'), 'nb3', count(*) filter (where nb.t ? 'nb3'), 'nb4', count(*) filter (where nb.t ? 'nb4'),
+            'enh', count(*) filter (where nb.t ? 'enh'), 'done', count(*) filter (where nb.t ? 'done')),
+        'skip', count(*) filter (where nb.t ? 'skip'), 're', count(*) filter (where nb.t ? 're'),
+        'at', (select jsonb_object_agg(z.s, jsonb_build_array(z.n, z.idle)) from (select x.q ->> 's' as s, count(*) as n, count(*) filter (where x.last_seen < now() - interval '24 hours') as idle
+            from nb x where x.q is not null and x.q ->> 'old' is null and x.q ->> 'done' is null and x.q ->> 's' is not null group by 1) z),
+        'secs', jsonb_build_object(
+            'to_nb1', percentile_cont(0.5) within group (order by (nb.t ->> 'nb1')::numeric - (nb.t ->> 's')::numeric) filter (where nb.t ? 'nb1' and nb.t ? 's' and not nb.t ? 're'),
+            'to_run', percentile_cont(0.5) within group (order by (nb.t ->> 'run')::numeric - (nb.t ->> 's')::numeric) filter (where nb.t ? 'run' and nb.t ? 's' and not nb.t ? 're'),
+            'to_end', percentile_cont(0.5) within group (order by (nb.t ->> 'end')::numeric - (nb.t ->> 's')::numeric) filter (where nb.t ? 'end' and nb.t ? 's' and not nb.t ? 're'),
+            'to_done', percentile_cont(0.5) within group (order by (nb.t ->> 'done')::numeric - (nb.t ->> 's')::numeric) filter (where nb.t ? 'done' and nb.t ? 's' and not nb.t ? 're')),
+        'd1', jsonb_build_object('base', count(*) filter (where nb.created_at < now() - interval '1 day'), 'back', count(*) filter (where nb.back and nb.created_at < now() - interval '1 day'),
+            'done', jsonb_build_array(count(*) filter (where nb.created_at < now() - interval '1 day' and nb.t ? 'done'), count(*) filter (where nb.back and nb.created_at < now() - interval '1 day' and nb.t ? 'done')),
+            'skip', jsonb_build_array(count(*) filter (where nb.created_at < now() - interval '1 day' and nb.t ? 'skip' and not nb.t ? 'done'), count(*) filter (where nb.back and nb.created_at < now() - interval '1 day' and nb.t ? 'skip' and not nb.t ? 'done')),
+            'mid', jsonb_build_array(count(*) filter (where nb.created_at < now() - interval '1 day' and nb.t ? 's' and not nb.t ? 'done' and not nb.t ? 'skip'), count(*) filter (where nb.back and nb.created_at < now() - interval '1 day' and nb.t ? 's' and not nb.t ? 'done' and not nb.t ? 'skip')),
+            'none', jsonb_build_array(count(*) filter (where nb.created_at < now() - interval '1 day' and not nb.t ? 's'), count(*) filter (where nb.back and nb.created_at < now() - interval '1 day' and not nb.t ? 's')))
+        ) from nb),
+    -- 任務獎勵的實際領取（伺服器紀錄 quest_log；站別|任務 → 人數）。nb3 = 打完第一場並回報、nb5 = 完成基礎教學（之後邀請碼的「有效遊玩」也看這張表）
+    'newbie_claims', (select jsonb_object_agg(z.kk, z.n) from (select ql.env || '|' || ql.q as kk, count(*) as n from public.quest_log ql where ql.at > now() - interval '14 days' group by 1) z),
     -- 12. 資料量（評估成本與保留期限）
     'sizes', (select jsonb_object_agg(z.t, z.n) from (
         select 'asset_log' as t, count(*) as n from public.asset_log union all select 'audit_log', count(*) from public.audit_log
         union all select 'econ_daily', count(*) from public.econ_daily union all select 'play_day', count(*) from public.play_day
         union all select 'ops_events', count(*) from public.ops_events union all select 'config_log', count(*) from public.config_log
-        union all select 'runs', count(*) from public.runs union all select 'mails', count(*) from public.mails) z),
+        union all select 'quest_log', count(*) from public.quest_log union all select 'runs', count(*) from public.runs union all select 'mails', count(*) from public.mails) z),
     'db_bytes', pg_database_size(current_database())
 )::text as report;

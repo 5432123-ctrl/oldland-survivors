@@ -40,7 +40,10 @@ const SEASON = { wiped: false } // 這次開頁是否封存了舊世代的本機
 function epArchive(key, d) { try { const k = key + '-ep' + epOf(d); if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(d)) } catch (_) { } localStorage.removeItem(key); SEASON.wiped = true }
 // 登入前 save 是 SAVE_KEY 的暫存；登入帳號後 save 換成帳號的存檔（本機快取在 ACCT_KEY(uid)，正本在雲端，見檔案後段的 account 區段）。
 // save 這個物件本身不會換，切換時是把內容整個換掉，所以其他程式碼照舊直接讀寫 save、改完呼叫 persist()。
-const saveDef = () => ({ ep: EPOCH, gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], wh: [], uid: 0, gift: {}, bagNew: false, job: {} })
+const saveDef = () => ({ ep: EPOCH, gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], wh: [], uid: 0, gift: {}, bagNew: false, job: {}, q: null })
+// 任務系統（新手冒險引導，src/quest.js）的掛點：game.js 只在少數時機呼叫 Q.emit／Q.talk／Q.draw…，quest.js 載入後換成真正的實作。
+// quest.js 沒載到（或任務系統沒開放）時這些都是空函式，遊戲照常運作。dlg：任務對白開著（城鎮暫停移動與互動）
+const Q = { dlg: false, emit() { }, talk() { return false }, hold() { return false }, act() { return '' }, draw() { }, key() { }, setHtml() { return '' }, setBind() { } }
 const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
 const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
 const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
@@ -1192,7 +1195,7 @@ function spawnBoss(tier) {
 // 預警圈 → 時間到爆炸（只傷玩家）。預警圈與爆炸特效都走既有的觀戰事件，觀眾端看得到
 //   o.c 圈的顏色（0 紅：會受傷　1 藍：安全區　2 綠：凋零）　o.spr 爆炸改用的特效（FXD key）、o.ss 特效大小　o.quiet 不震不響（成排的骨刺用）
 //   o：形狀（k 1 扇形：a 方向、w 半角　k 2 直線：a 方向、len 長度、w 半寬　k 3 漩渦：len 中心爆發半徑、pt 開始牽引的時間）；不給就是圓
-function tgAdd(x, y, R, life, c = 0, o = null) { const tg = { x, y, R, t: 0, life, c }; if (o) Object.assign(tg, o); G.telegraphs.push(tg); if (SPEC.on && SPEC.tg.length < 80) SPEC.tg.push(tg); return tg }
+function tgAdd(x, y, R, life, c = 0, o = null) { const tg = { x, y, R, t: 0, life, c }; if (o) Object.assign(tg, o); G.telegraphs.push(tg); Q.emit('telegraph', tg); if (SPEC.on && SPEC.tg.length < 80) SPEC.tg.push(tg); return tg }
 function hazard(x, y, R, life, dmg, o = {}) {
     tgAdd(x, y, R, life, o.c || 0, o.tg || null)
     G.pending.push({ t: life, fn: () => {
@@ -1333,6 +1336,7 @@ function hurtPlayer(dmg, kind = '') {
         return
     }
     if (G.demo) return // 選角畫面的示範：不會受傷
+    Q.emit('hurt')
     if (kind === 'touch' && G.cls === 'swordsman' && G.ovT > 0) dmg *= 0.4 // 千刃亂舞：碰觸傷害 -60%
     if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
@@ -2947,7 +2951,7 @@ function openChest(it) {
     $('#chestTitle').textContent = '戰地寶箱・選擇一項祝福'
     const el = $('#chestBody'); el.innerHTML = '<div id="chestCards" class="cards3"></div><div class="hint">點選或按 1 / 2 / 3　（BUFF 只在這場戰鬥有效）</div>'
     choices.forEach((ch, j) => { const card = cardEl(ch, j); card.onclick = () => chestPick(j); el.firstChild.appendChild(card) })
-    show('#chest', true); chooseLock = performance.now() + 350
+    show('#chest', true); chooseLock = performance.now() + 350; Q.emit('chest')
     tone(523, 0.12, 'triangle', 0.1); tone(659, 0.12, 'triangle', 0.1, 0, 0.09); tone(784, 0.12, 'triangle', 0.1, 0, 0.18); tone(1047, 0.3, 'triangle', 0.1, 0, 0.27)
 }
 function chestAct() { } // 舊版（花金幣開箱）的按鈕，已不使用
@@ -3345,7 +3349,7 @@ function settle(won) {
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
             + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '')
             + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}</div>`
-        refreshMenu()
+        refreshMenu(); Q.emit('settled', s)
     }).catch((e) => {
         console.warn('settle', e)
         if (G !== g) return
@@ -3489,7 +3493,7 @@ function openLevelUp(chest = false) {
     $('#luTitle').textContent = chest ? '寶箱！' : `升級！ Lv ${G.p.lvl}`
     const el = $('#cards'); el.innerHTML = ''
     choices.forEach((ch, i) => { const card = cardEl(ch, i); card.onclick = () => choose(i); el.appendChild(card) })
-    $('#levelup').classList.remove('hidden')
+    $('#levelup').classList.remove('hidden'); Q.emit('levelup')
     tone(523, 0.12, 'triangle', 0.1); tone(659, 0.12, 'triangle', 0.1, 0, 0.09); tone(784, 0.12, 'triangle', 0.1, 0, 0.18); tone(1047, 0.3, 'triangle', 0.1, 0, 0.27)
 }
 let chooseLock = 0
@@ -3608,7 +3612,7 @@ const POI = [
     ...NPCS
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false }
-const townBusy = () => !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden')
+const townBusy = () => Q.dlg || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -3808,7 +3812,7 @@ function rkRender() {
 const MIR = { on: false, acc: 0 }
 function openMirror() {
     MIR.on = true; MIR.acc = performance.now()
-    openInfo('千里魔鏡', () => { }); mirRender()
+    openInfo('千里魔鏡', () => { }); mirRender(); Q.emit('open:mirror')
 }
 function mirList() {
     const now = performance.now(), out = []
@@ -4007,8 +4011,9 @@ function renderSet() {
         + `<label class="setchk"><input type="checkbox" data-k="fps"${c.fps ? ' checked' : ''}><span>顯示效能資訊<small>在畫面左下角顯示每秒幀數（FPS）與目前的畫質等級</small></span></label>`
         + `<div class="sethint">${save.mute ? '目前是靜音狀態（♪ 按鈕或 M 鍵切換）・' : ''}設定會自動保存${ACCT.user ? '，並跟著帳號同步' : '在這台裝置'}</div>`
         + (acctGuest() ? `<div class="setrow setbind"><span class="sl">👤 訪客帳號</span><span class="sethint">進度保存在伺服器，和 Google 玩家完全相同。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>` : '')
+        + Q.setHtml()
         + '<button class="btn" data-close>完成</button>'
-    potSetBind(body)
+    potSetBind(body); Q.setBind(body)
     for (const r of body.querySelectorAll('input[type=range][data-k]')) {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
         r.onchange = () => { persist(); if (r.dataset.k === 'sfx') { initAudio(); tone(880, 0.09, 'triangle', 0.12); tone(1320, 0.12, 'triangle', 0.1, 0, 0.07) } }
@@ -4118,7 +4123,7 @@ function drawBanner(cv, D, F, shut) {
 function openExp(dgi) {
     if (state !== 'town') return
     EX.dgi = clamp(dgi == null ? save.dgSel | 0 : dgi, 0, DUNGEONS.length - 1); EX.drop = ''
-    initAudio(); hideTip(); show('#exped', true); fastLoad(); renderExp(); layoutExp()
+    initAudio(); hideTip(); show('#exped', true); fastLoad(); renderExp(); layoutExp(); Q.emit('open:exp')
 }
 // 副本競速紀錄（v1.4.6）：伺服器的 dg_fast_get（既有的合法通關紀錄，見 supabase/schema.sql）。打開討伐委託時才讀，5 分鐘內重開沿用；
 // 讀不到（離線、伺服器還沒更新）就顯示「暫時無法讀取」，不影響出征。戰鬥中不會讀。
@@ -4316,7 +4321,7 @@ function jobHud() {
 function openJob(cls) {
     if (!jobOn() || (state !== 'town' && state !== 'menu')) return
     JW.cls = clsOf(save.cls); JW.sel = ''; JW.rs = 0 // 只看目前職業的技能樹（換職業到公會雷恩那裡轉職）
-    initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); layoutJob(); $('#jobBody').scrollTop = 0
+    initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); layoutJob(); $('#jobBody').scrollTop = 0; Q.emit('open:job')
 }
 // 視窗大小：和背包／裝備一樣依螢幕縮放；直式手機改成三欄的窄版
 function layoutJob() {
@@ -4478,6 +4483,7 @@ function toggleGear(which, on) {
     if (state !== 'town') return
     GW[which] = on == null ? !GW[which] : on
     if (which === 'bag' && GW.bag && save.bagNew) { save.bagNew = false; persist() }
+    if (GW[which]) Q.emit('open:' + which)
     initAudio(); tone(GW[which] ? 760 : 520, 0.07, 'triangle', 0.05)
     hideTip(); renderGear()
 }
@@ -4543,6 +4549,7 @@ function gearAct(key) {
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     else if (I.use === 'jobreset') { hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
+    Q.emit(key[0] === 'e' ? 'unequip' : I.slot ? 'equip' : 'use:' + I.use)
 }
 // 本機使用勇者手記（訪客；或伺服器還沒有 use_jobbook 時）
 function bookLocal(cls, key) {
@@ -4838,7 +4845,7 @@ function hpHud() {
     const low = w < 300 && w > 0; if (low !== HPH.low) { HPH.low = low; $('#hpbar').classList.toggle('low', low) }
 }
 
-function interact() { if (state === 'town' && T.near && !townBusy()) { initAudio(); tone(880, 0.1, 'sine', 0.06, 300); T.near.fn() } }
+function interact() { if (state === 'town' && T.near && !townBusy()) { initAudio(); tone(880, 0.1, 'sine', 0.06, 300); if (!Q.talk(T.near)) T.near.fn() } }
 function enterTown(fromBattle) {
     if (!loaded || acctBlocked()) return
     if (!fromBattle && newLogin() && lgPhase() !== 'ready') return
@@ -4852,13 +4859,14 @@ function enterTown(fromBattle) {
     state = 'town'; setAtmos(null); themeFree() // 換色後的怪物圖只在戰鬥中用：回城就放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
-    playBgm('menu'); netStart(); townHud(); gmHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
+    playBgm('menu'); netStart(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
     if (SEASON.wiped && !SEASON.told) { SEASON.told = true; setTimeout(() => chatLine('sys', '', '📜 封測新版：所有角色資料已重新開始。這台裝置上的舊進度已封存，無法轉移到新角色。'), 0) }
     if (fromBattle) setTimeout(bindTip, 2500) // 訪客：溫和提醒綁定 Google（最多每 7 天一次）
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；告示板的勇者榜是 JOB 排行榜，旁邊的千里魔鏡可以觀看正在出征的勇者。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
+    Q.emit('town', fromBattle)
 }
 function updateTown(dt) {
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
@@ -4882,7 +4890,7 @@ function updateTown(dt) {
     let near = null, bd = 1e9
     for (const q of POI) { if (!npcOn(q)) continue; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < q.r && d < bd) { bd = d; near = q } }
     if (STALL.place) near = null; else if (sNear && (!near || near.k !== 5)) near = sNear // NPC 優先；選位中不觸發其他互動
-    if (near !== T.near) { T.near = near; if (near && near.lines) sayPick(near, near.lines()); const b = $('#btnAct'); if (near) b.textContent = near.act; show('#btnAct', !!near) }
+    if (near !== T.near) { T.near = near; if (near && near.lines) sayPick(near, near.lines()); const b = $('#btnAct'); if (near) b.textContent = Q.act(near) || near.act; show('#btnAct', !!near) }
     T.hudAcc += dt; if (T.hudAcc > 0.5) { T.hudAcc = 0; townHud() }
     if (GW.eq) heroPreview()
     mirTick(dt) // 千里魔鏡開著的時候每秒更新出征名單（只用大廳的狀態，不另外連線）
@@ -5385,6 +5393,7 @@ function renderTown() {
         if (T.near === n && !townBusy()) bubble(n.lines ? n.say : n.hi, x, y - 40)
     }
     for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 69) - 46 : sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
+    Q.draw(sx, sy)
     drawJoy()
 }
 
@@ -5418,7 +5427,7 @@ function startGame(dgi, dfi) {
     hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false); v101Leave(); v101Hud()
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
-    playBgm('battle'); banner(G.df.intro); rsEnterNote()
+    playBgm('battle'); banner(G.df.intro); rsEnterNote(); Q.emit('run:start')
 }
 function toMenu() { v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
@@ -5469,7 +5478,7 @@ function gameOver() {
     $('#overTitle').textContent = G.quit ? '撤退' : G.won ? '光榮戰死' : '你倒下了'
     show('#pause', false); show('#chest', false); show('#levelup', false)
     jobGain(); if (!G.gearOn) bankStones(); $('#overStats').innerHTML = statsHtml(); netRunReport(false); if (G.gearOn && !G.ghost) settle(false); bankRun()
-    show('#btnEndless', false); show('#over', true); playBgm('menu')
+    show('#btnEndless', false); show('#over', true); playBgm('menu'); Q.emit('run:end', false)
 }
 function victory() {
     if (state !== 'play' && state !== 'levelup') return
@@ -5494,7 +5503,7 @@ function victory() {
         + (nf ? `<div><span>解鎖新難度</span><b style="color:${nf.c}">${nf.name}・${nf.theme}</b></div>` : '')
         + (!G.dfi && next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
     netRunReport(true); if (G.gearOn && !G.ghost) settle(true); bankRun()
-    show('#btnEndless', !G.gearOn); show('#over', true) // 掉落系統：擊敗終局王 60 秒後結算，沒有無盡模式
+    show('#btnEndless', !G.gearOn); show('#over', true); Q.emit('run:end', true) // 掉落系統：擊敗終局王 60 秒後結算，沒有無盡模式
     tone(523, 0.2, 'triangle', 0.12); tone(659, 0.2, 'triangle', 0.12, 0, 0.18); tone(784, 0.2, 'triangle', 0.12, 0, 0.36); tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
 }
 function togglePause() {
@@ -5528,7 +5537,7 @@ function openForge() {
     Object.assign(FG, { arm: false, res: null, lost: null, rules: false, pg: Math.max(0, Math.floor(L.indexOf(FG.sel) / FG_PG)) })
     initAudio(); hideTip(); show('#forge', true); renderForge(); layoutForge()
 }
-function closeForge() { if (!FG.busy) show('#forge', false) }
+function closeForge() { if (!FG.busy) { show('#forge', false); Q.emit('close:forge') } }
 function layoutForge() {
     if (!forgeOpen()) return
     const w = $('#forgeWin'), port = W < 600 && H > W
@@ -5635,7 +5644,7 @@ async function doEnhance() {
     if (bcid) setTimeout(() => bcSend(bcid), 400) // +8 以上：結果揭曉之後才廣播
     if (err) { FG.res = { ok: 0, txt: err }; refreshMenu(); renderGear(); renderForge(); return }
     if (win) {
-        FG.res = { ok: 1, txt: `強化成功！【${nm}】→【${instName(instAt(key))}】` }
+        FG.res = { ok: 1, txt: `強化成功！【${nm}】→【${instName(instAt(key))}】` }; Q.emit('enh')
         tone(880, 0.1, 'square', 0.05); tone(1320, 0.12, 'square', 0.05, 0, 0.08); tone(1760, 0.3, 'triangle', 0.07, 0, 0.16)
     } else {
         FG.res = { ok: 0, txt: `強化失敗……【${nm}】在火光中碎裂消失了。` }; FG.sel = ''; FG.lost = lost
@@ -5767,7 +5776,7 @@ const depotOpen = () => !$('#depot').classList.contains('hidden')
 function openDepot() {
     if (state !== 'town' || !v103On()) return
     DP.pg = 0; sayPick(DP, save.wh.length ? DEPOT_SAY.open : DEPOT_SAY.empty)
-    initAudio(); hideTip(); show('#depot', true); renderDepot()
+    initAudio(); hideTip(); show('#depot', true); renderDepot(); Q.emit('open:depot')
 }
 function closeDepot() { if (TOWNQ.busy) return; hideTip(); show('#depot', false); renderGear() }
 function layoutTownWin(id, portW) {
@@ -6166,7 +6175,7 @@ async function stallLoad(id) {
 function openStall(id) {
     if (state !== 'town' || !STALL.on || STALL.busy) return
     Object.assign(STALL, { mode: 'view', v: null, vid: id, sel: 0, arm: 0 })
-    hideTip(); show('#stall', true); renderStall(); stallLoad(id)
+    hideTip(); show('#stall', true); renderStall(); stallLoad(id); Q.emit('open:stall')
 }
 function openStallSetup() {
     if (state !== 'town' || !STALL.on || STALL.busy || STALL.place) return
@@ -6443,6 +6452,7 @@ window.addEventListener('keydown', (e) => {
         } else if (e.code === 'Escape') e.target.blur() // 戰鬥聊天的輸入框也只是收起輸入，不會恢復戰鬥
         return
     }
+    if (Q.dlg) { Q.key(e); return }
     if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); return }
     if (setOpen()) { if (e.code === 'Escape' || e.code === 'KeyO') closeSet(); else if (e.code === 'KeyM') setMute(!save.mute); return } // 設定視窗開著：只處理關閉與靜音
     if (e.code === 'KeyO' && !e.repeat && v101On() && (state === 'town' ? !townBusy() : state === 'watch' || (!!G && !!BATTLE_ST[state]))) { openSet(); return }
@@ -8338,7 +8348,7 @@ async function mailLoad() {
 function openMail() {
     if (state !== 'town' || townBusy() || !mailOn()) return
     MAIL.view = 'list'; MAIL.sel = 0; MAIL.tab = 'mail'
-    initAudio(); tone(880, 0.08, 'triangle', 0.05); hideTip(); show('#mail', true); renderMail(); layoutMail(); mailLoad()
+    initAudio(); tone(880, 0.08, 'triangle', 0.05); hideTip(); show('#mail', true); renderMail(); layoutMail(); mailLoad(); Q.emit('open:mail')
 }
 function closeMail() { if (MAIL.busy) return; show('#mail', false); show('#tip', false) }
 function layoutMail() {
@@ -9325,6 +9335,8 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR } }
+// 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
+if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 })()
