@@ -1227,3 +1227,10 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .gmsrow label small { font-size: 11px; color: #c9b88e; }
 .gmsrow input { width: 100%; min-width: 0; }
 .gmsrow input:disabled { opacity: 0.35; }
+/* 營運管理中心（2026-12-08）：分區導覽（第一層）＋分頁（第二層）。手機上自動換行 */
+#infoBody .gmnav { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; } #infoBody .gmnav .gmtab { flex: 1 0 12%; white-space: nowrap; }
+#infoBody .gmsub { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #ffffff18; } #infoBody .gmsub .gmtab { flex: none; padding: 3px 12px; font-size: 13px; }
+#infoBody .gmchk .gmkv b .gmpk { display: inline; padding: 0 4px; margin-left: 6px; font-size: 12px; }
+@media (max-width: 640px) { #infoBody .gmnav .gmtab { flex: 1 0 22%; font-size: 13px; } }
+#infoBody .gmx .gmchk > .gmkv > span { width: 8.5em; } @media (max-width: 480px) { #infoBody .gmx .gmchk > .gmkv > span { width: 6.5em; } }
+#btnTownGM { right: 114px; width: auto; padding: 0 10px; font: inherit; font-size: 14px; white-space: nowrap; } #townTop.v101 #btnTownGM { right: 194px; } /* 營運管理（只有 GM 看得到），在公告左邊 */

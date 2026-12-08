@@ -1,0 +1,323 @@
+// OLDLAND Survivors — 營運管理中心（2026-12-08，GM 營運管理優化）
+// 只有 GM 打開「營運管理」時才由 game.js（或獨立管理入口 gm.html）動態載入：一般玩家不會下載這個檔案，也不會多發任何請求。
+// 所有資料都來自伺服器的 gm_* 函式（伺服器逐一驗證 GM 身分）；這裡只負責顯示與送出操作。畫面關著時不查詢任何東西。
+// window.OL_GMO.shell(body, X)：分區導覽＋內容。X：{ add, stop, rpc, note, st, items, rarity, roles, me, dungeons, go(t, top), mail(to, title, body)?, legacy: { 分頁: (body) => … }, host: 'game' | 'web' }
+// 分頁的實作：本檔（總覽、營運事件、玩家檔案、營運狀態與緊急、紀錄）／gm-assets.js（資產、異常、市場、回收、經濟、BUG）／遊戲內（角色與停權、寄送郵件、發送紀錄、全服重啟）
+(() => {
+'use strict'
+// 分區 → 分頁。舊分頁的代碼不變（GMS.tab 沿用），只是重新分組
+const GROUPS = [
+    ['home', '總覽', [['home', '營運總覽']]],
+    ['events', '事件', [['events', '營運事件'], ['flags', '資產異常']]],
+    ['players', '玩家', [['profile', '玩家檔案'], ['players', '角色與停權'], ['assets', '資產明細']]],
+    ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄']]],
+    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['recall', '資產回收']]],
+    ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
+    ['history', '紀錄', [['history', '操作與設定紀錄']]]
+]
+const MINE = { home: 1, events: 1, profile: 1, ops: 1, history: 1 }
+const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
+const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
+const FEAT = { dungeon: '新副本入場', market: '玩家市場', enhance: '強化', mail: '信件領取', shop: '商店買賣' }
+const OC = { win: '通關', dead: '陣亡', retreat: '撤退', restart: '重啟中斷', end: '結束（舊版用戶端未回報方式）', claim: '斷線後補領', emg: '緊急維護前開始', void: '空場（沒有戰利品）', '（未記錄）': '（2026-12-08 之前，未記錄）' }
+const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註' }
+const NT = { none: '不通知', digest: '納入摘要', decide: '需要決策', urgent: '緊急' }, NS = { none: '—', pending: '等待送出（尚未串接通道）', sent: '已送達', failed: '送出失敗' }
+const EST = { open: '待處理', watch: '觀察中', closed: '已結案', all: '全部' }
+const SITE = { prod: '正式站', beta: 'Beta', all: '兩站' }
+const fmt = (n) => (+n || 0).toLocaleString()
+const day = (t) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
+const dur = (s) => { s = +s || 0; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} 小時 ${m} 分` : `${m} 分` }
+const noFn = (e) => /PGRST202|could not find the function|404/i.test(String((e && (e.code || '')) + ' ' + (e && e.message)))
+const errMsg = (e) => (noFn(e) ? '伺服器還沒有這項功能（資料庫尚未套用營運管理中心更新）' : '載入失敗：' + (e && e.message))
+
+function shell(body, X) {
+    const { add } = X, S = X.st
+    const tab = X.tab, g = groupOf(tab)
+    const nav = add(body, 'div', 'gmnav')
+    for (const [gk, gt, subs] of GROUPS) { const b = add(nav, 'button', 'gmtab' + (g[0] === gk ? ' on' : ''), gt); b.onclick = () => X.go(subs[0][0], true) }
+    if (g[2].length > 1) { const sub = add(body, 'div', 'gmsub'); for (const [k, t] of g[2]) { const b = add(sub, 'button', 'gmtab' + (tab === k ? ' on' : ''), t); b.onclick = () => X.go(k, true) } }
+    if (MINE[tab]) return render(body, tab, X)
+    if (GMX[tab]) { if (window.OL_GMX) return window.OL_GMX.render(body, tab, X); return void add(body, 'div', 'hint', '載入中…') }
+    if (X.legacy && X.legacy[tab]) return X.legacy[tab](body)
+    add(body, 'div', 'gmnote warn', '這個分頁只在遊戲內的「營運管理」提供（需要遊戲畫面的郵件附件、版本與重啟狀態）。獨立管理入口可以查看玩家、事件、經濟、市場、BUG、緊急狀態與紀錄。')
+    void S
+}
+
+function render(body, tab, X) {
+    const { add, stop, rpc, note } = X, S = X.st
+    const role = (r) => (X.roles && X.roles[r]) || r
+    const iname = (k) => (X.items[k] ? X.items[k].name : k === 'gold' ? '金幣' : k === 'dia' ? '鑽石' : k)
+    const dgName = (s) => { const [id, d] = String(s).split('@'), g = (X.dungeons || []).find((x) => x.id === id); return g ? g.name + (d != null ? '・' + (g.diffs[+d] || d) : '') : s }
+    const table = (par, head, rows) => {
+        const w = add(par, 'div', 'gmtw'), t = add(w, 'table', 'gmtbl'), hr = add(add(t, 'thead'), 'tr'); for (const h of head) add(hr, 'th', '', h)
+        const tb = add(t, 'tbody'); for (const r of rows) { const tr = add(tb, 'tr'); for (const c of r) { const td = add(tr, 'td'); if (c instanceof Node) td.appendChild(c); else td.textContent = c == null ? '' : typeof c === 'number' ? fmt(c) : c } }
+        return t
+    }
+    const kv = (par, k, v, cls) => { const r = add(par, 'div', 'gmkv' + (cls ? ' ' + cls : '')); add(r, 'span', '', k); const b = add(r, 'b', ''); if (v instanceof Node) b.appendChild(v); else b.textContent = v; return b }
+    const card = (par, title, cls) => { const c = add(par, 'div', 'gmchk' + (cls ? ' ' + cls : '')); if (title) add(c, 'div', 'gmchk-t', title); return c }
+    const link = (txt, fn) => { const b = document.createElement('button'); b.className = 'gmpk'; b.textContent = txt; b.onclick = fn; return b }
+    const go = (t, patch) => { Object.assign(S, patch || {}); X.go(t, true) }
+    const openUser = (id, name) => go('profile', { pu: { id, name: name || '（未命名）' } })
+    const wrap = add(body, 'div', 'gmx')
+    const opsTxt = (o) => !o ? '—' : o.mode === 'emergency' ? `全服緊急維護（${day(o.since)} 起）` : (o.pause || []).length ? '局部暫停：' + o.pause.map((p) => FEAT[p] || (p.startsWith('dg:') ? '副本 ' + dgName(p.slice(3)) : p)).join('、') : '正常營運'
+
+    // ───────────────────────── 營運總覽：打開時只查一次（不寫任何資料、不刪任何紀錄）
+    if (tab === 'home') {
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        const bar = add(wrap, 'div', 'gmbtns gmpad')
+        const rf = add(bar, 'button', 'btn', '重新整理'); rf.onclick = () => go('home')
+        const ck = add(bar, 'button', 'btn', '唯讀檢查異常'); ck.title = '只查，不記錄'; ck.onclick = () => go('flags', { fs: 'open' })
+        const up = add(bar, 'button', 'btn', '例行整理'); up.title = '清掉逾期寄存信的附件、到期攤位收攤（玩家打開信箱／市場時也會順便做）'
+        up.onclick = async () => { if (!confirm('執行例行整理？\n・逾期（超過 48 小時）的寄存信附件清除\n・到期的攤位收攤（未售出的寄回攤主）\n不會刪除任何履歷或異常紀錄。')) return; up.disabled = true; try { const r = await rpc('gm_upkeep', { p_prune: false }); note(`整理完成：逾期附件 ${r.expired || 0}、到期攤位 ${r.stalls || 0}`, 5000) } catch (e) { note(errMsg(e)) } up.disabled = false }
+        const pr = add(bar, 'button', 'btn', '保留期限清理'); pr.title = '刪除超過保留期限的低價值履歷（白綠裝履歷、已確認正常的低風險異常、400 天前的每日遊玩摘要、一年前已結案的一般事件）'
+        pr.onclick = async () => { if (prompt('保留期限清理會「刪除」超過保留期限的低價值紀錄（藍裝以上、回收與返還、重大事件永久保留）。\n確定請輸入：清理') !== '清理') return; pr.disabled = true; try { const r = await rpc('gm_upkeep', { p_prune: true }); note('清理完成：' + JSON.stringify(r.pruned || {}), 6000) } catch (e) { note(errMsg(e)) } pr.disabled = false }
+        rpc('gm_overview', {}).then((O) => {
+            if (!box.isConnected) return
+            box.textContent = ''
+            const ops = O.ops || {}, emg = ops.prod && ops.prod.mode === 'emergency'
+            const st = card(box, '遊戲狀態', emg ? 'all' : '')
+            kv(st, '正式站', opsTxt(ops.prod), emg ? 'hot' : ''); kv(st, 'Beta', opsTxt(ops.beta))
+            if ((O.restart || []).length) kv(st, '排定的重啟', O.restart.map((r) => `${SITE[r.ch] || r.ch} ${day(r.at)}`).join('、'), 'hot')
+            kv(st, '資料庫', `${fmt(O.db_mb)} MB`)
+            const P = O.players || {}, R = O.runs || {}, SV = O.saves || {}
+            const ac = card(box, '活躍（伺服器紀錄，非估計）')
+            kv(ac, '帳號', `${fmt(P.total)}（一般玩家 ${fmt(P.player)}・訪客登入 ${fmt(P.guest)}・停權 ${fmt(P.banned)}）`)
+            kv(ac, '登入過的帳號', `1 小時 ${fmt(P.login_1h)}・24 小時 ${fmt(P.login_24h)}・7 天 ${fmt(P.login_7d)}`)
+            kv(ac, '新帳號', `24 小時 ${fmt(P.new_24h)}・7 天 ${fmt(P.new_7d)}`)
+            kv(ac, '最近 15 分鐘有存檔', `${fmt(SV.save_15m)} 個帳號（24 小時 ${fmt(SV.save_24h)}）`)
+            kv(ac, '出征', `進行中 ${fmt(R.live)}・1 小時開場 ${fmt(R.start_1h)}・24 小時開場 ${fmt(R.start_24h)}`)
+            kv(ac, '未回來結算', `${fmt(R.stuck)} 場（開場超過 2 小時仍未結算：通常是關掉遊戲或斷線，戰利品下次登入補領，3 天後清除）`)
+            const oc = R.oc_24h || {}; kv(ac, '24 小時結束方式', Object.keys(oc).map((k) => `${OC[k] || k} ${fmt(oc[k])}`).join('・') || '—')
+            add(ac, 'div', 'gmnote', '定義：「登入過」= 帳號最後一次向伺服器報到的時間（last_seen）；「有存檔」= 存檔在這段時間內被更新。兩者都不是即時在線人數——遊戲沒有即時連線，所以這裡不顯示「在線人數」。')
+            const ec = card(box, '經濟（正式站、一般玩家、最近 3 天；口徑同經濟健康檢查）')
+            if (!(O.econ || []).length) add(ec, 'div', 'hint', '沒有紀錄')
+            else table(ec, ['日期', '場次', '產出', '回收', '淨增', '玩家間交易', 'GM 發放', 'GM 供應回收'], O.econ.map((z) => [String(z.day).slice(5), z.runs, z.faucet, z.sink, (+z.faucet || 0) - (+z.sink || 0), z.trade, z.gm, z.gm_supply]))
+            if (O.hold) add(ec, 'div', 'gmnote', `持有量快照 ${day(O.hold.at)}：一般玩家 ${fmt(O.hold.n)} 人，金幣合計 ◉ ${fmt(O.hold.gold)}（快照不會在打開頁面時更新；到「經濟」分頁按「更新持有量快照」）`)
+            const M = O.market || {}, mo = M.open || {}
+            const mk = card(box, '市場（正式站）')
+            kv(mk, '營業中', `玩家攤位 ${fmt(mo['prod:player'])}・GM 供應攤 ${fmt(mo['prod:gm'])}・已轉供應的 GM 攤位 ${fmt(mo['prod:sink'])}（Beta：${fmt((mo['beta:player'] || 0) + (mo['beta:gm'] || 0) + (mo['beta:sink'] || 0))}）`)
+            kv(mk, '24 小時成交', `玩家攤位 ${fmt(M.sold_24h && M.sold_24h.n)} 件・◉ ${fmt(M.sold_24h && M.sold_24h.gold)}；GM 供應 ${fmt(M.gm_24h && M.gm_24h.n)} 件・回收 ◉ ${fmt(M.gm_24h && M.gm_24h.gold)}`)
+            const todo = card(box, '待處理')
+            const B = O.bugs || {}, F = O.flags || {}, E = O.events || {}, fo = F.open || {}
+            kv(todo, 'BUG 回報', `${fmt(B.open)} 筆待處理`).appendChild(link(' 前往', () => go('bugs', { bs: 'open' })))
+            for (const b of B.rows || []) add(todo, 'div', 'gmnote', `#${b.id} ${b.title}（${b.name || '?'}・${day(b.at)}）`)
+            kv(todo, '資產異常', `待處理 高 ${fmt(fo[3])}・中 ${fmt(fo[2])}・低 ${fmt(fo[1])}；觀察中 ${fmt(F.watch)}`).appendChild(link(' 前往', () => go('flags', { fs: 'open' })))
+            kv(todo, '營運事件', `未結案 ${fmt(E.open)}；通知未送出 ${fmt(E.unsent)}（外部通知通道尚未串接：未送出 ≠ 經營者已知道）`).appendChild(link(' 前往', () => go('events', { es: 'open' })))
+            const dec = (E.rows || []).filter((e) => e.notify === 'decide' || e.notify === 'urgent')
+            if (dec.length) { add(todo, 'div', 'gml', '需要經營者決策／緊急'); for (const e of dec) add(todo, 'div', 'gmnote warn', `[${EK[e.kind] || e.kind}] ${e.title}（${day(e.at)}）`) }
+            kv(todo, '上次記錄異常', O.scan && O.scan.at ? `${day(O.scan.at)}（${fmt(O.scan.n)} 筆）` : '尚未執行'); kv(todo, '上次例行整理', O.upkeep ? day(O.upkeep) : '尚未執行')
+        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        return
+    }
+
+    // ───────────────────────── 營運事件：遊戲整體的營運（緊急維護、暫停、經濟調控、設定變更、事故、決策）。重複發生的同一件事只有一列（累計次數）
+    if (tab === 'events') {
+        S.es = S.es || 'open'; S.eo = S.eo || 0
+        add(wrap, 'div', 'gmnote', '這裡是「整個遊戲」的營運事件；個別玩家的資產與行為在「資產異常」。結案前請寫處理備註；不要為了清空數字直接結案。')
+        const seg = add(wrap, 'div', 'gmseg'); for (const k of ['open', 'watch', 'closed', 'all']) { const b = add(seg, 'button', 'gmtab' + (S.es === k ? ' on' : ''), EST[k]); b.onclick = () => go('events', { es: k, eo: 0 }) }
+        const list = add(wrap, 'div', 'gmlog'); list.textContent = '載入中…'
+        const pg = add(wrap, 'div', 'gmbtns gmpad')
+        rpc('gm_events', { p_state: S.es, p_limit: 30, p_offset: S.eo }).then((rows) => {
+            if (!list.isConnected) return
+            list.textContent = ''; if (!rows.length) add(list, 'div', 'hint', '沒有事件')
+            for (const e of rows) {
+                const d = add(list, 'details', 'gmlg'), sm = add(d, 'summary', '')
+                add(sm, 'span', 'st ' + (e.sev >= 3 ? 'canc' : e.sev === 2 ? 'wait' : 'done'), ['', '一般', '注意', '重大', '緊急'][e.sev] || e.sev)
+                add(sm, 'b', '', `[${EK[e.kind] || e.kind}] ${e.title}${e.n > 1 ? ' ×' + e.n : ''}`); add(sm, 'span', 'to', `${SITE[e.site] || e.site}・${day(e.last_at)}`)
+                add(d, 'div', 'gmst', `#${e.id}・首次 ${day(e.at)}・最近 ${day(e.last_at)}・${EST[e.state]}・建立：${e.by}（${e.actor_kind}）・通知 ${NT[e.notify] || e.notify}／${NS[e.nstate] || e.nstate}${e.ntries ? `（嘗試 ${e.ntries} 次${e.nerr ? '：' + e.nerr : ''}）` : ''}${e.hby ? `・處理：${e.hby} ${day(e.handled_at)}` : ''}`)
+                const ev = add(d, 'div', 'gmbody'); ev.textContent = e.detail ? JSON.stringify(e.detail, null, 1) : '（沒有附加資料）'
+                const nr = add(d, 'div', 'gmbar gmpad'), ni = stop(add(nr, 'input', 'field')); ni.placeholder = '處理備註（結案時必填）'; ni.maxLength = 500; ni.value = e.note || ''
+                const br = add(d, 'div', 'gmbtns gmpad')
+                for (const [st, t] of [['watch', '觀察'], ['closed', '結案'], ['open', '重新打開']]) {
+                    if (st === e.state) continue
+                    const b = add(br, 'button', 'btn', t); b.onclick = async () => {
+                        if (st === 'closed' && ni.value.trim().length < 2) return note('結案前請寫處理備註')
+                        try { const x = await rpc('gm_event_set', { p_id: e.id, p_state: st, p_note: ni.value }); if (!x.ok) return note('更新失敗'); go('events') } catch (er) { note(errMsg(er)) }
+                    }
+                }
+            }
+            if (S.eo > 0) { const b = add(pg, 'button', 'btn', '← 上一頁'); b.onclick = () => go('events', { eo: Math.max(0, S.eo - 30) }) }
+            if (rows.length === 30) { const b = add(pg, 'button', 'btn', '下一頁 →'); b.onclick = () => go('events', { eo: S.eo + 30 }) }
+        }).catch((e) => { if (list.isConnected) list.textContent = errMsg(e) })
+        // 手動記一筆事件（經濟調控、事故、待決策、備註）
+        const ad = add(wrap, 'details', 'gmlg'); add(ad, 'summary', '', '記錄一筆營運事件（經濟調控、事故、待決策、備註）')
+        const F = S.ef = Object.assign({ kind: 'econ_control', sev: 1, title: '', detail: '', notify: 'none' }, S.ef || {})
+        const fm = add(ad, 'div', 'gmmail')
+        const ks = add(fm, 'select', 'field'); for (const k of ['econ_control', 'incident', 'decision', 'note']) { const o = add(ks, 'option', '', EK[k]); o.value = k } ks.value = F.kind; ks.onchange = () => { F.kind = ks.value }
+        const ss = add(fm, 'select', 'field'); for (const [v, t] of [[1, '一般'], [2, '注意'], [3, '重大']]) { const o = add(ss, 'option', '', t); o.value = v } ss.value = F.sev; ss.onchange = () => { F.sev = +ss.value }
+        const ns = add(fm, 'select', 'field'); for (const k of ['none', 'digest', 'decide', 'urgent']) { const o = add(ns, 'option', '', '通知：' + NT[k]); o.value = k } ns.value = F.notify; ns.onchange = () => { F.notify = ns.value }
+        const ti = stop(add(fm, 'input', 'field')); ti.placeholder = '標題（2–120 字）'; ti.maxLength = 120; ti.value = F.title; ti.oninput = () => { F.title = ti.value }
+        const de = stop(add(fm, 'textarea', 'field')); de.rows = 3; de.placeholder = '內容、授權來源、預期影響（選填）'; de.maxLength = 2000; de.value = F.detail; de.oninput = () => { F.detail = de.value }
+        const sb = add(fm, 'button', 'btn', '記錄'); sb.onclick = async () => {
+            if (F.title.trim().length < 2) return note('請填標題'); sb.disabled = true
+            try { const x = await rpc('gm_event_add', { p_kind: F.kind, p_sev: F.sev, p_title: F.title.trim(), p_detail: F.detail.trim() ? { text: F.detail.trim() } : null, p_notify: F.notify, p_dkey: null }); if (!x.ok) { sb.disabled = false; return note('記錄失敗：' + x.reason) } S.ef = null; note(`已記錄事件 #${x.id}`, 3000); go('events') } catch (e) { sb.disabled = false; note(errMsg(e)) }
+        }
+        add(fm, 'div', 'gmnote', '通知等級只是標記：目前沒有串接任何外部通知通道，「等待送出」代表還沒有人被通知。')
+        return
+    }
+
+    // ───────────────────────── 玩家檔案：一個玩家的帳號、近期場次、每日遊玩、交易、BUG、GM 信件、被操作紀錄
+    if (tab === 'profile') {
+        const pick = () => {
+            add(wrap, 'div', 'gmnote', '搜尋玩家名稱或信箱（訪客登入的帳號沒有信箱）。')
+            const row = add(wrap, 'div', 'gmbar'), q = stop(add(row, 'input', 'field')); q.placeholder = '名稱或信箱'; q.maxLength = 60; q.value = S.pq || ''
+            const b = add(row, 'button', 'btn', '搜尋'), res = add(wrap, 'div', 'gmpick')
+            const find = async () => {
+                S.pq = q.value.trim(); res.textContent = '搜尋中…'
+                let rows; try { rows = await rpc('gm_list_players', { p_search: S.pq, p_limit: 20, p_offset: 0 }) } catch (e) { res.textContent = errMsg(e); return }
+                res.textContent = ''; if (!rows.length) add(res, 'div', 'hint', '找不到玩家')
+                for (const r of rows) { const p = add(res, 'button', 'gmpk'); add(p, 'b', '', r.name || '（尚未建立角色）'); add(p, 'span', '', `${r.email || '訪客登入'}　${role(r.role)}${r.banned ? '・停權中' : ''}　最後上線 ${day(r.last_seen)}`); p.onclick = () => openUser(r.id, r.name) }
+            }
+            b.onclick = find; q.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter') find() }
+            if (S.pq) find()
+        }
+        if (!S.pu) return pick()
+        const head = add(wrap, 'div', 'gmto'); add(head, 'b', '', S.pu.name); const em = add(head, 'span', '', ''); const ch = add(head, 'button', 'btn', '換玩家'); ch.onclick = () => go('profile', { pu: null })
+        const acts = add(wrap, 'div', 'gmbtns gmpad')
+        add(acts, 'button', 'btn', '資產明細').onclick = () => go('assets', { user: S.pu })
+        add(acts, 'button', 'btn', '市場紀錄').onclick = () => go('stalls', { suser: S.pu })
+        if (X.mail) add(acts, 'button', 'btn', '寄信').onclick = () => X.mail({ id: S.pu.id, name: S.pu.name, email: '' }, '', '')
+        if (X.legacy && X.legacy.players) add(acts, 'button', 'btn', '角色／改名／停權').onclick = () => go('players', { plq: S.pu.name })
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        rpc('gm_player', { p_user: S.pu.id }).then((P) => {
+            if (!box.isConnected) return
+            box.textContent = ''; em.textContent = P.email || '訪客登入（未綁定 Google）'
+            add(box, 'div', 'gml', '每日遊玩摘要（2026-12-08 起記錄；之前的日子沒有資料，不回填）')
+            if (!P.days.length) add(box, 'div', 'hint', '沒有紀錄')
+            else table(box, ['日期', '站', '場次', '通關', '遊玩時間', '金幣', '擊殺', '結束方式', '職業', '副本'], P.days.map((d) => [String(d.day).slice(5), d.env, d.runs, d.wins, dur(d.play_s), d.gold, d.kills,
+                Object.keys(d.oc || {}).map((k) => (OC[k] || k) + ' ' + d.oc[k]).join('、'), Object.keys(d.cls || {}).map((k) => k + ' ' + d.cls[k]).join('、'), Object.keys(d.dg || {}).map((k) => dgName(k) + ' ' + d.dg[k][0]).join('、')]))
+            add(box, 'div', 'gml', '最近 20 場')
+            if (!P.runs.length) add(box, 'div', 'hint', '沒有紀錄')
+            else table(box, ['開始', '副本', '職業', '結算', '結束方式', '遊玩', '精英／王', '未領戰利品'], P.runs.map((r) => [day(r.at), dgName(r.dg + '@' + r.diff), r.cls || '—', r.settled_at ? day(r.settled_at) : (Date.now() - new Date(r.at) > 72e5 ? '未回來結算' : '進行中'), OC[r.outcome] || r.outcome || '—', r.play_s != null ? dur(r.play_s) : '—', `${r.elites}／${r.lords}`, r.settled_at ? '—' : r.loot]))
+            add(box, 'div', 'gml', `市場交易（最近 ${P.trades.length} 筆）`)
+            if (!P.trades.length) add(box, 'div', 'hint', '沒有紀錄')
+            else table(box, ['時間', '方向', '狀態', '站', '商品', '價格', '實得', '對方'], P.trades.map((t) => [day(t.at), ({ sell: '賣出', buy: '買入', buy_gm: '向 GM 供應購買' })[t.side] || t.side, t.state, t.env, iname(t.k) + (t.e ? ' +' + t.e : '') + ' #' + t.u, '◉ ' + fmt(t.price), t.net == null ? '—' : '◉ ' + fmt(t.net), t.other || '—']))
+            add(box, 'div', 'gml', `BUG 回報（${P.bugs.length}）`)
+            for (const b of P.bugs) add(box, 'div', 'gmnote', `#${b.id} ${b.title}（${b.state}・${day(b.at)}）${b.reply ? '　已回覆' : ''}`)
+            add(box, 'div', 'gml', `GM 寄給這位玩家的信（${P.gm_mails.length}）`)
+            for (const m of P.gm_mails) add(box, 'div', 'gmnote', `${day(m.at)}「${m.title}」${(m.items || []).map((x) => iname(x.k) + ' ×' + fmt(x.n)).join('、') || '（沒有附件）'}　${m.claimed ? '已領' : '未領'}`)
+            add(box, 'div', 'gml', `營運對這個帳號的操作（${P.audit.length}）`)
+            if (P.audit.length) table(box, ['時間', '動作', '操作者', '內容'], P.audit.map((a) => [day(a.at), a.action, a.actor, JSON.stringify(a.detail || {}).slice(0, 160)]))
+        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        return
+    }
+
+    // ───────────────────────── 營運狀態與緊急處置：正常／局部暫停／（全服重啟在旁邊的分頁）／全服緊急維護。由伺服器強制執行
+    if (tab === 'ops') {
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        rpc('gm_ops_get', {}).then((G) => {
+            if (!box.isConnected) return
+            box.textContent = ''
+            const O = G.ops || {}
+            const cur = card(box, '目前狀態')
+            for (const s of ['prod', 'beta']) { const o = O[s] || {}; kv(cur, SITE[s], opsTxt(o) + (o.at ? `（${day(o.at)}・${o.reason || ''}）` : ''), o.mode === 'emergency' ? 'hot' : '') }
+            kv(cur, '未結算場次', `${fmt(G.runs && G.runs.live)} 場進行中（2 小時內開始）・共 ${fmt(G.runs && G.runs.open)} 場未結算`)
+            add(cur, 'div', 'gmnote', '四種狀態：① 正常營運 ② 局部暫停（只停指定功能，其他照常）③ 維護／全服重啟（旁邊的「全服重啟」分頁：預告、停止入場、重新載入）④ 全服緊急維護（除了 GM 管理以外，所有遊戲操作由伺服器拒絕，舊版用戶端、快取與直接呼叫 API 都擋得住）。暫停與緊急只擋「新的操作」，已經開始的交易會先完成；切換時伺服器會等進行中的交易完成。')
+            // 設定表單
+            const F = S.of = S.of || { site: 'beta', pause: null, msg: '', reason: '' }
+            const site = F.site, so = O[site === 'all' ? 'prod' : site] || {}
+            if (F.pause == null || F._site !== site) { F.pause = [...(so.pause || [])]; F.msg = so.msg || ''; F._site = site }
+            const fm = card(box, '設定')
+            const sr = add(fm, 'div', 'rschips'); add(sr, 'span', 'gmnote', '套用到：')
+            for (const k of ['beta', 'prod', 'all']) { const b = add(sr, 'button', 'gmtab' + (site === k ? ' on' : ''), SITE[k]); b.onclick = () => { F.site = k; F.pause = null; go('ops') } }
+            if (site !== 'beta') add(fm, 'div', 'gmnote warn', '正式站的設定會套用到所有玩家（正式站與 Beta 共用資料庫；正式站的暫停與緊急也會擋 Beta 的請求）。測試請選 Beta。')
+            add(fm, 'div', 'gml', '暫停的功能（只擋新的操作；已在副本裡的玩家照常結算）')
+            const fc = add(fm, 'div', 'rschips')
+            const chip = (k, t) => { const on = F.pause.includes(k), b = add(fc, 'button', 'gmtab' + (on ? ' on' : ''), t); b.onclick = () => { const i = F.pause.indexOf(k); if (i < 0) F.pause.push(k); else F.pause.splice(i, 1); go('ops') } }
+            for (const k of G.feats || Object.keys(FEAT)) chip(k, FEAT[k] || k)
+            const dd = add(fm, 'details', 'gmlg'); add(dd, 'summary', '', '指定副本暫停入場' + (F.pause.some((p) => p.startsWith('dg:')) ? '（已選 ' + F.pause.filter((p) => p.startsWith('dg:')).length + '）' : ''))
+            const dc = add(dd, 'div', 'rschips'); for (const g of G.dgs || []) { const k = 'dg:' + g, on = F.pause.includes(k), b = add(dc, 'button', 'gmtab' + (on ? ' on' : ''), dgName(g)); b.onclick = () => { const i = F.pause.indexOf(k); if (i < 0) F.pause.push(k); else F.pause.splice(i, 1); go('ops') } }
+            const mi = stop(add(fm, 'input', 'field')); mi.placeholder = '給玩家看的說明（選填，300 字內；例如「市場維修中，預計 30 分鐘」）'; mi.maxLength = 300; mi.value = F.msg; mi.oninput = () => { F.msg = mi.value }
+            const ri = stop(add(fm, 'input', 'field')); ri.placeholder = '原因（必填，只有營運看得到；留在事件與設定變更紀錄）'; ri.maxLength = 200; ri.value = F.reason; ri.oninput = () => { F.reason = ri.value }
+            mi.style.width = ri.style.width = '100%'
+            const br = add(fm, 'div', 'gmbtns gmpad')
+            const apply = async (mode, check) => {
+                if (F.reason.trim().length < 2) return note('請填原因')
+                try {
+                    const r = await rpc('gm_ops_set', { p_site: site, p_mode: mode, p_pause: F.pause, p_msg: F.msg, p_reason: F.reason.trim(), p_check: check || null })
+                    if (!r.ok) return note(({ check: '解除緊急維護前，四項確認都要勾選。', reason: '原因要 2–200 字。', pause: '暫停的功能不對：' + (r.k || ''), bad: '欄位不對。' })[r.reason] || r.reason, 6000)
+                    note(`已套用（事件 #${r.event}）${r.safety ? `；目前仍有 ${r.safety} 筆高風險系統安全項目，請到「資產異常」確認` : ''}`, 6000); S.of = { site, pause: null, msg: '', reason: '' }; go('ops')
+                } catch (e) { note(errMsg(e)) }
+            }
+            const inEmg = (site === 'all' ? ['prod', 'beta'] : [site]).some((s) => O[s] && O[s].mode === 'emergency')
+            if (!inEmg) {
+                const ap = add(br, 'button', 'btn', F.pause.length ? `套用暫停（${F.pause.length} 項）` : '恢復全部功能（正常營運）')
+                ap.onclick = () => { if (site !== 'beta' && prompt(`這會套用到「${SITE[site]}」的所有玩家。確定請輸入：${SITE[site]}`) !== SITE[site]) return; apply('normal') }
+                const em = add(br, 'button', 'btn big', '全服緊急維護')
+                em.onclick = () => {
+                    const word = '緊急維護'
+                    if (prompt(`全服緊急維護（${SITE[site]}）：\n・所有玩家的存檔、出征、掉落、結算、強化、信件、商店、倉庫、市場都會被伺服器拒絕\n・舊版用戶端與直接呼叫 API 一樣擋得住\n・玩家畫面會顯示你填的說明\n・解除需要勾選四項確認，解除由經營者決定\n確定請輸入：${word}`) !== word) return
+                    apply('emergency')
+                }
+            } else {
+                add(fm, 'div', 'gml', '解除全服緊急維護前的確認（解除由經營者決定）')
+                const C = S.oc = S.oc || { cause: false, consistency: false, versions: false, settle: false }
+                for (const [k, t] of [['cause', '問題原因已排除，或受影響的功能保持暫停'], ['consistency', '已完成資產一致性檢查（資產異常的唯讀檢查、受影響玩家的資產）'], ['versions', '受影響的用戶端版本已處理（需要的話排定全服重啟）'], ['settle', '待處理的結算有安全的處理方式（緊急維護前開始的場次只承認伺服器紀錄）']]) {
+                    const l = add(fm, 'label', 'gmck'), cb = add(l, 'input', ''); cb.type = 'checkbox'; cb.checked = !!C[k]; cb.onchange = () => { C[k] = cb.checked }; add(l, 'span', '', t)
+                }
+                fm.appendChild(br) // 按鈕放在確認清單之後
+                const rs = add(br, 'button', 'btn big', '解除緊急維護')
+                rs.onclick = () => { if (!Object.values(C).every(Boolean)) return note('四項確認都要勾選'); if (prompt(`解除「${SITE[site]}」的全服緊急維護？${F.pause.length ? `\n解除後仍暫停：${F.pause.map((p) => FEAT[p] || p).join('、')}` : ''}\n確定請輸入：解除`) !== '解除') return; S.oc = null; if (!F.pause.length) F.msg = ''; apply('normal', C) }
+            }
+            add(box, 'div', 'gml', '最近的切換紀錄')
+            if (!(G.events || []).length) add(box, 'div', 'hint', '沒有紀錄')
+            else table(box, ['時間', '站', '事件', '內容', '操作者'], G.events.map((e) => [day(e.at), SITE[e.site] || e.site, EK[e.kind] || e.kind, e.title, e.by]))
+        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        return
+    }
+
+    // ───────────────────────── 紀錄：GM 操作紀錄、設定變更（修改前後）、可調整的監控門檻
+    if (tab === 'history') {
+        S.hv = S.hv || 'audit'; S.ho = S.ho || 0
+        const seg = add(wrap, 'div', 'gmseg'); for (const [k, t] of [['audit', '操作紀錄'], ['cfg', '設定變更'], ['rules', '監控門檻']]) { const b = add(seg, 'button', 'gmtab' + (S.hv === k ? ' on' : ''), t); b.onclick = () => go('history', { hv: k, ho: 0 }) }
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        const pager = (n, lim) => { const pg = add(wrap, 'div', 'gmbtns gmpad'); if (S.ho > 0) add(pg, 'button', 'btn', '← 上一頁').onclick = () => go('history', { ho: Math.max(0, S.ho - lim) }); if (n === lim) add(pg, 'button', 'btn', '下一頁 →').onclick = () => go('history', { ho: S.ho + lim }) }
+        if (S.hv === 'audit') {
+            rpc('gm_audit', { p_action: S.ha || null, p_user: null, p_limit: 50, p_offset: S.ho }).then((A) => {
+                if (!box.isConnected) return
+                box.textContent = ''
+                const sel = add(box, 'select', 'field'); add(sel, 'option', '', '所有動作').value = ''
+                for (const k of Object.keys(A.actions || {}).sort()) { const o = add(sel, 'option', '', `${k}（${A.actions[k]}）`); o.value = k }
+                sel.value = S.ha || ''; sel.onchange = () => go('history', { ha: sel.value, ho: 0 })
+                table(box, ['時間', '動作', '操作者', '對象', '內容'], A.rows.map((a) => [day(a.at), a.action, (a.actor_name || '?') + (a.actor_role ? '（' + role(a.actor_role) + '）' : ''), a.target ? link(a.target_name || '（未命名）', () => openUser(a.target, a.target_name)) : '—', JSON.stringify(a.detail || {}).slice(0, 200)]))
+                pager(A.rows.length, 50)
+            }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        } else if (S.hv === 'cfg') {
+            rpc('gm_cfg_log', { p_k: S.hk || null, p_limit: 30, p_offset: S.ho }).then((rows) => {
+                if (!box.isConnected) return
+                box.textContent = ''
+                add(box, 'div', 'gmnote', '2026-12-08 起，所有遊戲設定（掉寶、商店、市場、監控門檻、營運狀態…）的修改都會自動記錄修改前後、時間、操作者與原因；直接用 SQL 修改的會標成「tool」。之前的修改沒有紀錄。')
+                const sel = add(box, 'select', 'field'); for (const [v, t] of [['', '所有設定'], ['loot', '掉寶與經濟（loot）'], ['stall', '市場'], ['assets', '資產監控'], ['ops', '營運狀態'], ['jobreset', '回溯沙漏']]) { const o = add(sel, 'option', '', t); o.value = v }
+                sel.value = S.hk || ''; sel.onchange = () => go('history', { hk: sel.value, ho: 0 })
+                if (!rows.length) add(box, 'div', 'hint', '沒有紀錄')
+                for (const l of rows) {
+                    const d = add(box, 'details', 'gmlg'), sm = add(d, 'summary', ''); add(sm, 'span', 'dt', day(l.at)); add(sm, 'b', '', l.k); add(sm, 'span', 'to', `${l.by}${l.site ? '・' + l.site : ''}${l.reason ? '・' + l.reason : ''}`)
+                    const df = l.diff || {}; const t = add(d, 'div', 'gmbody')
+                    t.textContent = Object.keys(df).length ? Object.keys(df).map((k) => `${k}：${JSON.stringify(df[k].old)} → ${JSON.stringify(df[k].new)}`).join('\n') : JSON.stringify(l.raw || {}).slice(0, 600)
+                }
+                pager(rows.length, 30)
+            }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        } else {
+            rpc('gm_ops_get', {}).then((G) => {
+                if (!box.isConnected) return
+                box.textContent = ''
+                const R = G.rules || {}
+                add(box, 'div', 'gmnote', '監控門檻決定「什麼情況需要人看一眼」，不會自動處分任何人。每次調整都會記錄修改前後、版本、原因與操作者，可以在「設定變更」查到並用同一個表單改回來。不能透過這裡修改掉寶、價格、手續費等經濟數值，也不能放寬系統安全規則（重複識別碼、重複結算、超賣、負資產、越權）——那些由伺服器固定執行。樣本太少時請先觀察，不要急著調整。')
+                const RD = { assets: [['lucky', '24 小時內取得紫裝以上的件數（掉寶運氣偏高）'], ['q3_hi', '持有紫裝件數偏多'], ['q4_hi', '持有紅裝件數偏多'], ['gold_hi', '持有金幣偏高'], ['keep_days', '白綠裝履歷保留天數（最少 30）']], stall: [['hi_min', '擺攤高價成交的最低金額'], ['hi_x', '高價成交：超過商人收購價幾倍']] }
+                for (const k of ['assets', 'stall']) {
+                    const c = card(box, k === 'assets' ? `資產監控（第 ${(R.assets && R.assets.rule_ver) || 1} 版）` : '市場監控'), V = R[k] || {}, P = (S.rp = S.rp || {})[k] = (S.rp[k] || {})
+                    for (const [f, t] of RD[k]) { const r = add(c, 'label', 'gmkv'); add(r, 'span', '', t); const b = add(r, 'b', ''); add(b, 'span', '', `目前 ${V[f] == null ? '—' : fmt(V[f])}　→　`); const e = stop(add(b, 'input', 'field')); e.type = 'number'; e.style.width = '120px'; e.value = P[f] == null ? '' : P[f]; e.oninput = () => { if (e.value === '') delete P[f]; else P[f] = +e.value } }
+                    const ri = stop(add(c, 'input', 'field')); ri.placeholder = '調整原因（5–500 字：依據、樣本數、預期效果）'; ri.maxLength = 500; ri.style.width = '100%'
+                    const sb = add(c, 'button', 'btn', '套用調整'); sb.onclick = async () => {
+                        if (!Object.keys(P).length) return note('沒有要調整的欄位'); if (ri.value.trim().length < 5) return note('原因至少 5 個字')
+                        try { const x = await rpc('gm_rule_set', { p_k: k, p_patch: P, p_reason: ri.value.trim() }); if (!x.ok) return note(({ field: '這個欄位不能調整或數值不合理：' + (x.k || ''), reason: '原因要 5–500 字', bad: '欄位不對' })[x.reason] || x.reason, 5000); S.rp[k] = {}; note('已調整，修改前後已記錄', 4000); go('history') } catch (e) { note(errMsg(e)) }
+                    }
+                }
+            }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        }
+        return
+    }
+    void iname
+}
+window.OL_GMO = { shell, render, GROUPS, MINE, GMX }
+})()
