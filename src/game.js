@@ -727,7 +727,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.4.5'
+const BUILD = '1.4.6'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3287,6 +3287,13 @@ function lootHtml(list, note) {
     const sorted = list.slice().sort((a, b) => (b[2] | 0) - (a[2] | 0) || (ITEMS[b[0]].q || 0) - (ITEMS[a[0]].q || 0))
     return `<div class="lootbox"><div class="lt">戰利品${note ? `<small>${note}</small>` : ''}</div><div class="lg">` + sorted.map(([k, n, w]) => { const I = ITEMS[k]; return `<div class="li q${I.q || 0}${w ? ' wh' : ''}" title="${I.name}"><i class="ico" style="${icoPos(I)}"></i>${n > 1 ? `<b>×${n}</b>` : ''}<span style="color:${RARITY[I.q || 0][1]}">${w ? '🎁 ' : ''}${I.name}</span></div>` }).join('') + '</div></div>'
 }
+// v1.4.6：背包放不下、寄到信箱的戰利品（結算畫面）
+function lootMailHtml(items) {
+    MAIL.told = false // 回城後再提醒一次信箱
+    const m = new Map(); for (const it of items) if (ITEMS[it.k]) m.set(it.k, (m.get(it.k) || 0) + (it.n | 0 || 1))
+    return `<div class="lootmail"><b>📮 背包空間不足，部分戰利品已寄至信箱，請於 48 小時內領取。</b><small>逾期未領取的附件將會消失。</small><div class="lmi">`
+        + [...m].map(([k, n]) => { const I = ITEMS[k]; return `<span style="color:${RARITY[I.q || 0][1]}">${I.name}${n > 1 ? ' ×' + n : ''}</span>` }).join('') + '</div></div>'
+}
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
@@ -3335,6 +3342,7 @@ function settle(won) {
         const s = r.sum || {}, list = (s.items || []).map((x) => [x[0], x[1] | 0, x[2] | 0]).filter((x) => ITEMS[x[0]])
         g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
+            + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '')
             + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}</div>`
         refreshMenu()
     }).catch((e) => {
@@ -3433,12 +3441,12 @@ async function runRecover() {
     try {
         await ckRecover(true)
         const q = readJSON(PEND_KEY()), list = (q && Array.isArray(q.list) && q.list) || []
-        let got = 0
-        for (const a of list) { try { const r = await settleSrv(a.p_won, a); if (r.ok) got += ((r.sum || {}).items || []).length + 1 } catch (e) { if (!e.reason && e.message !== 'stale') throw e } }
+        let got = 0, mailed = 0
+        for (const a of list) { try { const r = await settleSrv(a.p_won, a); if (r.ok) { got += ((r.sum || {}).items || []).length + 1; if (r.sum && r.sum.mail) mailed++ } } catch (e) { if (!e.reason && e.message !== 'stale') throw e } }
         localStorage.removeItem(PEND_KEY())
         for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
-        if (!ACCT.dirty) { const r = await OLA.rpc('run_claim', { p_rev: ACCT.rev }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n } }
-        if (got) { acctNote('🎁 上一場戰鬥的戰利品已發放到背包。', 7000); refreshMenu(); if (state === 'town') renderGear() }
+        if (!ACCT.dirty) { const r = await OLA.rpc('run_claim', { p_rev: ACCT.rev }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n; mailed += r.mailed | 0 } }
+        if (got) { acctNote(mailed ? '🎁 上一場戰鬥的戰利品已發放；背包放不下的已寄至信箱，請於 48 小時內領取。' : '🎁 上一場戰鬥的戰利品已發放到背包。', 9000); refreshMenu(); if (state === 'town') { renderGear(); if (mailed) mailPoll(true) } }
     } catch (e) { if (noFn(e)) LOOT_LOCAL = true; else console.warn('run recover', e) }
     finally { SETTLE.busy = false }
 }
@@ -3507,12 +3515,15 @@ function updateSlots() {
 // ───────────────────────── town lobby（中央村大廳） ─────────────────────────
 // 地面是 OLDLAND 中央村的環形小徑圖（1448×1086，放大 1.25 倍）；建築是 OLDLAND 的 central props。
 const TW = 1810, TH = 1357
+// 千里魔鏡（v1.4.1）：告示板左側的出征情報／觀戰物件。v1.4.6 等比縮成 0.575 倍，可見高度（原圖 148 px → 85 px）和勇者榜告示板（85 px）切齊：
+// 兩者的上緣與底部（石座前緣／石腳）落在同一條線上；鏡面發光、夜間照明、互動範圍跟著 MIRROR_S 一起縮
+const MIRROR_X = 900, MIRROR_Y = 432, MIRROR_S = 0.575
 // w：圖寬（正方形），ax/ay：圖上的落地點（取自 OLDLAND props-central），r：阻擋半徑（0 = 可穿過），fade：玩家走到後面時半透明
 const TPROP = {
     fountain: { w: 236, ax: 118, ay: 129, r: 96 }, hall: { w: 274, ax: 137, ay: 174, r: 92, fade: 1 }, church: { w: 266, ax: 133, ay: 212, r: 76, fade: 1 },
     windmill: { w: 274, ax: 137, ay: 205, r: 56, fade: 1 }, shop: { w: 210, ax: 105, ay: 138, r: 72, fade: 1 }, house1: { w: 187, ax: 93.5, ay: 127, r: 62, fade: 1 },
     house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
-    well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, mirror: { w: 144, h: 176, ax: 72, ay: 152, r: 24 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
+    well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, mirror: { w: 144 * MIRROR_S, h: 176 * MIRROR_S, ax: 72 * MIRROR_S, ay: 152 * MIRROR_S, r: 16 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
     oak1: { w: 168, ax: 84, ay: 144, r: 16, fade: 1 }, oak2: { w: 186, ax: 93, ay: 159, r: 16, fade: 1 }, pine: { w: 224, ax: 112, ay: 214, r: 16, fade: 1 },
     pinegrove: { w: 224, ax: 112, ay: 204, r: 34, fade: 1 }, grove1: { w: 224, ax: 112, ay: 198, r: 34, fade: 1 }, grove2: { w: 281, ax: 140.5, ay: 249, r: 44, fade: 1 },
     blossom: { w: 224, ax: 112, ay: 198, r: 18, fade: 1 },
@@ -3520,8 +3531,6 @@ const TPROP = {
     lampI: { src: 'lamps', sx: 0, sw: 80, sh: 144, w: 64, h: 115.2, ax: 31.2, ay: 104, r: 10, lamp: 0, fx: 0, fy: -80.8, gw: 3, gh: 5 },
     lampW: { src: 'lamps', sx: 80, sw: 80, sh: 144, w: 64, h: 115.2, ax: 29.6, ay: 100.8, r: 10, lamp: 1, fx: 16, fy: -59.2, gw: 3, gh: 4 }
 }
-// 千里魔鏡（v1.4.1）：告示板左側的出征情報／觀戰物件
-const MIRROR_X = 900, MIRROR_Y = 418
 const TOWN_OBJ = [
     ['fountain', 950, 592], ['hall', 262, 190], ['shop', 1690, 215], ['board', 1060, 415], ['mirror', MIRROR_X, MIRROR_Y], ['arch', 425, 1215],
     ['church', 170, 900], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
@@ -3592,7 +3601,7 @@ function updateWen(dt) {
 const POI = [
     { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 出征之門', act: '⚔ 出征之門：選擇副本', fn: () => openExpedition() },
     { id: 'board', x: 1060, y: 432, r: 70, lx: 1060, ly: 318, tag: '勇者榜', act: '🏆 勇者榜：JOB 排行', fn: () => openBoard() },
-    { id: 'mirror', x: MIRROR_X, y: MIRROR_Y + 14, r: 66, lx: MIRROR_X, ly: MIRROR_Y - 150, tag: '千里魔鏡', act: '👁 千里魔鏡：出征情報・觀戰', fn: () => openMirror() },
+    { id: 'mirror', x: MIRROR_X, y: MIRROR_Y + 4, r: 62, lx: MIRROR_X, ly: MIRROR_Y - 100, tag: '千里魔鏡', act: '👁 千里魔鏡：出征情報・觀戰', fn: () => openMirror() },
     ...NPCS
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false }
@@ -4025,59 +4034,7 @@ function mobThumb(k, F) {
     c.getContext('2d').drawImage(im, sx, sy, w, w, 0, 0, 64, 64)
     return c
 }
-const xf = (v) => '×' + (+v.toFixed(2))
-// 討伐委託：測試玩家看到新版視窗（openExp），其他玩家照舊（openExpOld）。使用者確認後把 EXP_PUBLIC 改成 true。
-const EXP_PUBLIC = true
-const expNew = () => EXP_PUBLIC || isTester()
-function openExpedition() { if (expNew()) openExp(); else openExpOld() }
-function openExpOld() {
-    const sc = $('#info').classList.contains('hidden') ? 0 : $('#info .box').scrollTop
-    openInfo('討伐委託', (body) => {
-        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        if (jobOn()) { // 出征技能配置
-            const cls = clsOf(save.cls), r = jobRec(cls), jb = add(body, 'div', 'jbrief')
-            const t = add(jb, 'div', 'txt'); add(t, 'b', '', `${CLASSES[cls].name}　JOB Lv ${r.lv}`).style.color = CLASSES[cls].c; add(t, 'small', '', `出征技能 ${r.load.length} / ${LOAD_N}（副本內升級時，只會出現帶去的技能）`)
-            const ch = add(jb, 'div', 'chips'); for (const k of [CLASSES[cls].start, ...r.load]) { const c = add(ch, 'div', 'chip', WEAPONS[k].g); c.style.color = WEAPONS[k].c; c.title = WEAPONS[k].name }
-            add(jb, 'button', 'btn', '調整技能').onclick = () => openJob()
-        }
-        add(body, 'p', 'quote', '巴洛克：「挑一張委託吧。依序通關，才接得到下一張——難度越高，怪物越兇、賞金也越豐厚。活著回來，才算完成討伐。」')
-        DUNGEONS.forEach((D, i) => {
-            const diffs = diffsOf(D), dfi = D.open ? dfOf(D, save.dfSel) : 0, F = diffs[dfi]
-            const rec = dgRec(D.id, dfi), unl = dgUnlocked(i), dfUnl = dfUnlocked(i, dfi), can = unl && D.open && dfUnl
-            const row = add(body, 'div', 'dg' + (can ? '' : ' lock')); row.style.setProperty('--dc', D.open ? F.c : '#8a6a2a')
-            const hd = add(row, 'div', 'hd'); add(hd, 'span', 'chap', D.chap); add(hd, 'span', 'nm', D.name)
-            add(hd, 'span', 'st' + (rec.clear ? ' ok' : ''), (D.test && D.open ? '🧪 測試中・' : '') + (rec.clear ? '已通關' : can ? '可出征' : unl && !D.open ? '即將開放' : '🔒 未解鎖'))
-            if (D.open && diffs.length > 1) {
-                const tabs = add(row, 'div', 'dftabs')
-                diffs.forEach((f, j) => {
-                    const b = add(tabs, 'button', 'dftab' + (j === dfi ? ' on' : ''), (dfUnlocked(i, j) ? '' : '🔒 ') + f.name + (dgRec(D.id, j).clear ? ' ✔' : '')); b.style.setProperty('--c', f.c)
-                    b.onclick = () => { save.dfSel = j; persist(); initAudio(); tone(700 + j * 120, 0.08, 'triangle', 0.06); openExpedition() }
-                })
-                const th = add(row, 'div', 'thm', `${F.name}・${F.theme}`); th.style.color = F.c
-            }
-            add(row, 'p', 'lore', D.open ? F.lore : D.lore)
-            if (D.open) {
-                const mobs = add(row, 'div', 'mobs')
-                if (D.set && !setDone[D.set]) { if (can) loadSet(D.set).then(() => { if (!$('#info').classList.contains('hidden') && $('#infoTitle').textContent === '討伐委託') openExpedition() }) }
-                for (const k of D.mobs || MOBK) { const m = add(mobs, 'div', 'mob'); m.appendChild(mobThumb(k, F)); add(m, 'span', '', F.names[k]) }
-                const mods = add(row, 'div', 'mods')
-                for (const [l, v] of [['怪物數量', F.n], ['怪物血量', F.hp], ['怪物攻擊', F.dmg], ['攻擊速度', F.aspd], ['移動速度', F.spd], ['金幣掉率', F.cdrop], ['吸收之卷', F.sup ?? 1]]) { const m = add(mods, 'span', v > 1 ? 'up' : v < 1 ? 'dn' : '', l + ' '); add(m, 'b', '', xf(v)) }
-                if (F.cv) { const m = add(mods, 'span', F.cv[0] > 2 ? 'up' : '', '每枚金幣 '); add(m, 'b', '', F.cv[0] + '～' + F.cv[1]) }
-                if (gearOn()) { const qr = LOOT.qRange(dfi), m = add(mods, 'span', 'up', '裝備品質 '); add(m, 'b', '', RARITY[qr[0]][0].slice(0, 1) + '～' + RARITY[qr[1]][0].slice(0, 1)) }
-                else if (F.gear > 1) { const m = add(mods, 'span', 'soon', '裝備掉落率 '); add(m, 'b', '', xf(F.gear)); m.title = '裝備系統開放後生效'; add(m, 'i', '', '（裝備系統開放後生效）') }
-                if (F.feats.length) { const ul = add(row, 'ul', 'feats'); for (const f of F.feats) add(ul, 'li', '', '◆ ' + f) }
-                const ul = add(row, 'ul', 'marks')
-                marksOf(F).forEach((m, j) => { add(ul, 'li', rec.m[j] ? 'on' : '', (rec.m[j] ? '★ ' : '☆ ') + m) })
-                add(row, 'div', 'rec', `最佳 ${rec.best ? fmtTime(rec.best) : '--:--'}　通關 ×${rec.clear}　通關獎勵 ◉ ${F.clear}` + (rec.clear ? '' : `　首次通關 ◉ +${F.first}`))
-                if (dfi > 0) add(row, 'div', 'rec' + (dfUnl ? ' ok' : ''), (dfUnl ? '✔ 已達成：' : '解鎖條件：') + `以「${diffs[dfi - 1].name}」難度通關〈${D.name}〉`)
-            }
-            if (D.need) { const Nd = DUNGEONS.find((x) => x.id === D.need); add(row, 'div', 'rec' + (unl ? ' ok' : ''), (unl ? '✔ 已達成：' : '解鎖條件：') + `通關〈${Nd.name}〉` + (unl && !D.open ? '　・　副本籌備中，敬請期待' : '')) }
-            const b = add(row, 'button', 'btn' + (can ? ' big' : ''), can ? `⚔ 出征${diffs.length > 1 ? '（' + F.name + '）' : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'); b.disabled = !can
-            b.onclick = () => { save.dgSel = i; persist(); startGame(i, dfi) }
-        })
-    })
-    $('#info .box').scrollTop = sc
-}
+function openExpedition() { openExp() } // v1.4.6：舊版清單式討伐委託（openExpOld，會列出怪物倍率）已移除
 // ───────────────────────── expedition window（討伐委託：新版） ─────────────────────────
 // 和背包／裝備／技能同一套美術（win 外框、slot 格子）。不捲動：上方的章節列切換副本（一頁 EXP_PG 章，◀ ▶ 換頁，←／→ 也可以），
 // 中間是該副本 BOSS 的橫幅（地圖地面＋第一隻王與終局王的立繪，依難度換色），下面是難度、最速通關紀錄、掉落物與出征。
@@ -4115,14 +4072,10 @@ function dgGear(D, dfi) {
 // 各來源在這個難度的品質範圍（例：白～綠）
 const qSpan = (dfi, src) => { const r = LOOT.qRange(dfi, src), c = (q) => `<b style="color:${RARITY[q][1]};margin:0">${RARITY[q][0].slice(0, 1)}</b>`; return r[0] == null ? '－' : r[0] === r[1] ? c(r[0]) : c(r[0]) + '～' + c(r[1]) }
 const GSRC_INFO = { e: '每隻精英擲一次，掉基礎裝備（白裝只掉你的職業穿得上的）與強化石', k: '第一隻王，掉較稀有的裝備與王專屬裝備（★）', l: '副本最後的王，掉這個副本最高價值的裝備', w: '打倒終局王後轉一次，裝備格只有王與終局王的裝備' }
-// 難度摘要（委託視窗用）：怪物強度、補給、裝備品質範圍
-function dfMods(F, dfi) {
-    const qr = LOOT.qRange(dfi), qn = (q) => `<b style="color:${RARITY[q][1]}">${RARITY[q][0].slice(0, 1)}</b>`
-    return `怪物數量 <b>${xf(F.n)}</b>・血量 <b>${xf(F.hp)}</b>・攻擊 <b>${xf(F.dmg)}</b>・吸收之卷 <b>${Math.round((F.sup ?? 1) * 100)}%</b>` + (gearOn() ? `・裝備 ${qn(qr[0])}～${qn(qr[1])}` : '') // 各來源的範圍在下方「副本戰利品」切換來源時顯示
-}
-// 通關秒數回報（submit_clear）：v1.4.1 起不再公開成最速通關榜，只留給伺服器的資產監控檢查異常快速通關
+// 通關秒數回報（submit_clear）：寫進伺服器的 clear_records；資產監控用它檢查異常快速通關，v1.4.6 起討伐委託的競速紀錄也讀它（dg_fast_get，只採計合法紀錄）
 function submitClear(D, dfi, secs) {
     if (!OLA || !ACCT.user || !ACCT.ready || ACCT.banned) return
+    FAST.t = -1e9 // 下次打開討伐委託時重新讀競速紀錄
     OLA.rpc('submit_clear', { p_dungeon: D.id, p_diff: dfi, p_secs: secs, p_cls: G.cls }).catch((e) => console.warn('submit clear', e))
 }
 // BOSS 立繪：圖集第一格（待機・正面），難度有換色時和戰鬥中一樣只換膚色
@@ -4161,7 +4114,17 @@ function drawBanner(cv, D, F, shut) {
 function openExp(dgi) {
     if (state !== 'town') return
     EX.dgi = clamp(dgi == null ? save.dgSel | 0 : dgi, 0, DUNGEONS.length - 1); EX.drop = ''
-    initAudio(); hideTip(); show('#exped', true); renderExp(); layoutExp()
+    initAudio(); hideTip(); show('#exped', true); fastLoad(); renderExp(); layoutExp()
+}
+// 副本競速紀錄（v1.4.6）：伺服器的 dg_fast_get（既有的合法通關紀錄，見 supabase/schema.sql）。打開討伐委託時才讀，5 分鐘內重開沿用；
+// 讀不到（離線、伺服器還沒更新）就顯示「暫時無法讀取」，不影響出征。戰鬥中不會讀。
+const FAST = { d: null, t: -1e9, busy: false, err: false }
+function fastLoad() {
+    if (FAST.busy || performance.now() - FAST.t < 300000 || !OLA || !ACCT.user) { if (!OLA || !ACCT.user) FAST.err = true; return }
+    FAST.busy = true
+    OLA.rpc('dg_fast_get', {}).then((r) => { if (r && r.top) { FAST.d = r; FAST.err = false; FAST.t = performance.now() } else FAST.err = true })
+        .catch(() => { FAST.err = true; FAST.t = performance.now() - 240000 }) // 失敗：1 分鐘後再試
+        .finally(() => { FAST.busy = false; if (expOpen()) renderExp() })
 }
 function closeExp() { show('#exped', false); show('#tip', false) }
 function layoutExp() {
@@ -4195,17 +4158,26 @@ function renderExp() {
     h += `<div class="xban" style="--dc:${D.open ? F.c : '#8a6a2a'}"><canvas width="512" height="176"></canvas><div class="xbt"><small>${esc(D.chap)}</small><b>${esc(D.name)}</b>`
         + (D.open ? `<em>${esc(F.name + '・' + F.theme)}</em>` : '') + `</div><span class="xst${rec.clear ? ' ok' : ''}">${st}</span>`
         + `<div class="xboss">${D.open ? (D.king === D.lord ? '' : `<span>${fmtTime(KING_T)}　${esc(N.king)}</span>`) + `<span>${D.king === D.lord ? fmtTime(KING_T) + ' ' + esc(N.king) + '・' + fmtTime(LORD_T) + ' ' : fmtTime(LORD_T) + '　'}${esc(N.lord)}</span>` : '<span>？？？</span>'}</div></div>`
-    // 難度
+    // 背景介紹（這個難度的故事）
+    if (D.open && F.lore) h += `<div class="xlore">${esc(F.lore)}</div>`
+    // 難度（v1.4.6）：每個難度一張大按鈕，直接看得到裝備品質、首次通關與鎖定狀態；不再顯示怪物倍率等內部數值
     if (D.open && diffs.length > 1) {
         h += '<div class="xdf">'
-        diffs.forEach((f, j) => { h += `<button class="xd${j === dfi ? ' on' : ''}${dfUnlocked(i, j) ? '' : ' lock'}" data-df="${j}" style="--c:${f.c}">${dfUnlocked(i, j) ? '' : '🔒'}${esc(f.name)}${dgRec(D.id, j).clear ? '<i>✔</i>' : ''}</button>` })
-        h += `</div><div class="xmods">${dfMods(F, dfi)}</div>`
+        diffs.forEach((f, j) => {
+            const ok = dfUnlocked(i, j), qr = LOOT.qRange(j), dn = dgRec(D.id, j).clear
+            h += `<button class="xd${j === dfi ? ' on' : ''}${ok ? '' : ' lock'}" data-df="${j}" style="--c:${f.c}"><b>${ok ? '' : '🔒 '}${esc(f.name)}</b>`
+                + (gearOn() && qr[0] != null ? `<small>裝備 ${qSpan(j, '')}</small>` : '') + `<i>${dn ? '✔ 已通關' : ok ? '未通關' : '未解鎖'}</i></button>`
+        })
+        h += '</div>'
     }
-    // 紀錄＋掉落物
+    // 競速紀錄（v1.4.6）：這個副本・難度的全服最快與自己的最快（各副本・難度獨立）；首次通關獎勵
     if (D.open) {
-        // v1.4.1：全服最速通關榜隨舊勇者榜退場，只留自己的紀錄
-        h += '<div class="xinfo"><div class="xrec"><div class="jl-t"><b>我的紀錄</b></div>'
-            + `<div class="xme"><span>最速通關</span><b>${rec.fast ? fmtTime(rec.fast) : '--:--'}</b><span>通關</span><b>${rec.clear} 次</b></div></div>`
+        const fk = D.id + '@' + dfi, top = FAST.d && FAST.d.top && FAST.d.top[fk], mine = rec.fast || (FAST.d && FAST.d.me && FAST.d.me[fk]) || 0
+        h += '<div class="xrun">'
+            + `<div class="xr top"><span>🏆 全服最速</span>${top ? `<em>${fmtTime(top.s)}</em><b style="color:${(CLASSES[top.c] || {}).c || '#e3d6b4'}">${esc(top.n)}</b>` : `<em class="no">--:--</em><b class="no">${FAST.err ? '暫時無法讀取' : FAST.d ? '尚無人通關' : '讀取中…'}</b>`}</div>`
+            + `<div class="xr"><span>我的最速</span><em>${mine ? fmtTime(mine) : '--:--'}</em><b class="no">通關 ${rec.clear} 次</b></div>`
+            + `<div class="xr${rec.clear ? ' ok' : ''}"><span>首次通關</span>${rec.clear ? '<em class="ok">✔ 已達成</em>' : `<em>◉ +${F.first}</em>`}<b class="no">通關獎勵 ◉ ${F.clear}</b></div></div>`
+        h += '<div class="xinfo">'
         // 副本戰利品：強化石＋這個難度拿得到的裝備（品質由低到高）。滑鼠移上去看詳細（expTip），觸控點一下在下方顯示
         // 來源切換（全部／精英／王／終局王／討伐寶箱）：只列出那個來源會掉的裝備；★ = 王專屬（精英不會掉）
         const sc = gearOn() ? EX.src || '' : '', gall = gearOn() ? dgGear(D, dfi) : [], gl = sc ? gall.filter((g) => g[2].has(sc)) : gall, stOn = enhOn() && (sc === '' || sc === 'e' || sc === 'k' || sc === 'l')
@@ -4220,7 +4192,7 @@ function renderExp() {
         if (gi) { const I = ITEMS[gi[0]], st = itemParts({ k: gi[0] }); h += `</div><div class="xdd"><b style="color:${RARITY[I.q][1]}">${esc(I.name)}</b>${LOOT.bossOnly(D.id, gi[0]) ? '<em class="xbo">★王專屬</em>' : ''}${SLOT_NAME[I.slot]}${I.cls ? '・' + CLASSES[I.cls].name : ''}　${esc(stLines(st.b).concat(stLines(st.x)).join('、'))}${I.fx ? '　✦' + esc(GFX[I.fx][0] + '：' + GFX[I.fx][1]) : ''}${gi[1].map((x) => '<br>' + esc(x)).join('')}</div></div></div>` }
         else if (EX.drop === 'stone' && stOn) h += `</div><div class="xdd"><b>強化石</b>${esc(stoneSrc(D, dfi).join('、'))}</div></div></div>`
         else if (sc) h += `</div><div class="xdd"><b>${GSRC.find((x) => x[0] === sc)[1]}${sc === 'k' ? '〈' + esc(F.names.king) + '〉' : sc === 'l' ? '〈' + esc(F.names.lord) + '〉' : ''}</b>品質 ${qSpan(dfi, sc === 'e' ? 'elite' : sc === 'k' ? 'king' : 'lord')}<br>${GSRC_INFO[sc]}</div></div></div>`
-        else h += `</div><div class="xdd"><b>通關獎勵</b>◉ ${F.clear}` + (rec.clear ? '' : `　<b>首次通關</b>◉ +${F.first}`) + (gall.length ? `<br>精英 ${qSpan(dfi, 'elite')}・王 ${qSpan(dfi, 'king')}・終局王 ${qSpan(dfi, 'lord')}　<small>點上方來源或裝備看掉落</small>` : '') + '</div></div></div>'
+        else h += `</div><div class="xdd">` + (gall.length ? `<b>裝備品質</b>精英 ${qSpan(dfi, 'elite')}・王 ${qSpan(dfi, 'king')}・終局王 ${qSpan(dfi, 'lord')}<br><small>點上方來源或裝備看掉落</small>` : '') + '</div></div></div>'
     } else h += `<div class="xinfo soon">${esc(D.lore || '副本籌備中，敬請期待')}</div>`
     // 出征技能（技能樹開放時）
     if (jobOn()) {
@@ -4325,41 +4297,9 @@ function openStore() {
         add(body, 'div', 'hint', '治癒藥水放在背包裡帶出征，戰鬥中依「設定 → 自動喝水」自動使用；沒喝完的全部留著。')
     })
 }
-function openGuild() {
-    openInfo('職業公會', (body) => {
-        const cur = clsOf(save.cls)
-        const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        add(body, 'p', 'quote', jobOn() ? '雷恩：「選擇你的道路吧，勇者。各職業的 JOB 等級與技能點各自累積，隨時可以回來轉職——練到 JOB 50 級，就有資格挑戰更高階的職業。」' : '雷恩：「選擇你的道路吧，勇者。公會的大門永遠敞開，隨時可以回來轉職。」')
-        if (createOn()) { const b = add(body, 'button', 'btn', '✦ 進入職業展示廳（看各職業的技能實演）'); b.style.alignSelf = 'center'; b.onclick = () => { initAudio(); tone(760, 0.06, 'triangle', 0.05); crOpen('switch') } }
-        for (const k in CLASSES) {
-            if (!classOn(k) && k !== cur) continue
-            const C = CLASSES[k], row = add(body, 'div', 'cls' + (k === cur && !mySkin() ? ' on' : ''))
-            const pic = add(row, 'canvas', 'pic'); pic.width = pic.height = 104
-            const d = SPR[C.spr]; if (ATL[C.spr]) picDraw(pic, C.spr, 0, (104 - ATL[C.spr].cw) / 2, (104 - ATL[C.spr].ch) / 2)
-            const txt = add(row, 'div', 'txt')
-            const nm = add(txt, 'div', 'nm', C.name); nm.style.color = C.c; add(nm, 'small', '', C.tag)
-            const ul = add(txt, 'ul', ''), jo = jobOn() && JT[k]
-            for (const l of C.lines) add(ul, 'li', '', jo && /^(技能|法術)：/.test(l) ? '六招技能：' + JT[k].skills.map((s) => WEAPONS[s].name).join('、') : l)
-            if (jo) { // JOB 等級與技能樹入口
-                const r = jobRec(k), jr = add(row, 'div', 'jobline')
-                add(jr, 'b', '', `JOB Lv ${r.lv}` + (r.lv >= JOB_MAX ? '・MAX' : '')); const bar = add(jr, 'span', 'jbar'); add(bar, 'i', '').style.width = (r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100) + '%'
-                if (jobFree(k) > 0) add(jr, 'em', '', `可用技能點 ${jobFree(k)}`)
-                if (k === cur) add(jr, 'button', 'btn', '技能樹').onclick = () => openJob()
-            }
-            const on = k === cur && !mySkin(), b = add(row, 'button', 'btn', on ? '目前職業' : '轉職'); b.disabled = on
-            b.onclick = () => { if (!setClass(k)) return; save.skin = ''; persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', `你轉職為【${C.name}】。`); jobHud(); openGuild() }
-        }
-        if (isGM()) { // GM 專屬造型：王族（能力與騎士相同，只換外觀；仍可隨時轉成其他職業測試）
-            const on = !!mySkin(), row = add(body, 'div', 'cls' + (on ? ' on' : ''))
-            const pic = add(row, 'canvas', 'pic'); pic.width = pic.height = 104
-            picDraw(pic, 'royal', 0, (104 - ATL.royal.cw) / 2, (104 - ATL.royal.ch) / 2)
-            const txt = add(row, 'div', 'txt'), nm = add(txt, 'div', 'nm', '王族'); nm.style.color = '#ffd76a'; add(nm, 'small', '', 'GM 專屬造型')
-            add(add(txt, 'ul', ''), 'li', '', '騎士的能力與技能，換上王族外觀。只有 GM 帳號看得到這個選項。')
-            const b = add(row, 'button', 'btn', on ? '目前造型' : '換上'); b.disabled = on
-            b.onclick = () => { if (!setClass('knight')) return; save.skin = 'royal'; persist(); hideTip(); renderGear(); NET.acc = 9; tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1); chatLine('sys', '', '你換上了【王族】造型。'); jobHud(); openGuild() }
-        }
-    })
-}
+// 職業公會（v1.4.6）：直接開共用的職業預覽（職業展示廳的 guild 模式）——四個職業共用同一個預覽舞台，用職業按鈕切換，不用往下捲；
+// 預覽別的職業不會轉職，轉職要在預覽舞台下方按兩次確認（見 crForm）
+function openGuild() { initAudio(); tone(760, 0.06, 'triangle', 0.05); crOpen('guild') }
 // ───────────────────────── job window（職業技能樹／出征配置） ─────────────────────────
 // 資料與規則在前面的 job system 區段；這裡只管畫面。點節點看說明，點兩下（或按說明列的按鈕）學習；已學會的技能可以切換「帶去出征」。
 const JW = { cls: 'knight', sel: '', lastId: '', lastT: 0, rs: 0 }
@@ -4385,7 +4325,8 @@ function layoutJob() {
 window.addEventListener('resize', layoutJob)
 function closeJob() {
     show('#job', false); jobHud(); if (expOpen()) renderExp()
-    if (!$('#info').classList.contains('hidden')) { const t = $('#infoTitle').textContent; if (t === '討伐委託') openExpedition(); else if (t === '職業公會') openGuild() } // 回到原本的面板時更新內容
+    if (!$('#info').classList.contains('hidden')) { const t = $('#infoTitle').textContent; if (t === '討伐委託') openExpedition(); } // 回到原本的面板時更新內容
+    if (JW.guild) { JW.guild = false; if (state === 'town') openGuild() } // 從職業公會打開的技能樹：關掉後回到公會
 }
 function jobNodeHtml(cls, id) {
     const r = jobRec(cls), d = NODES[cls][id], n = r.n[id] || 0, why = n >= d.max ? '' : jobWhy(cls, id)
@@ -4482,7 +4423,7 @@ const LOOT_ROWS = 10
 const lootUrl = () => aurl('items/loot.png?v=5') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
 const icoPos = (i) => (i && typeof i === 'object' ? (i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
-function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
+function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
     t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
 function slotHtml(key, o, ghost) {
     const bad = o && ITEMS[o.k].cls && ITEMS[o.k].cls !== clsOf(save.cls)
@@ -4552,10 +4493,12 @@ function showTip(key, el, pin, ctx) {
         h += `<div class="td">${I.desc}</div>`
         if (o.e) h += `<div class="ts enh">強化 +${o.e}：基礎能力 +${enhPct(I, o.e)}%</div>`
         const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' ? '' : '使用'
-        const sp = !ctx && !worn && gearOn() ? sellOf(o.k) : 0
+        // v1.4.6：背包不再直接賣出；裝備只能到裝備商人班洛那裡賣（這裡只顯示收購價供參考）
+        const sp = !ctx && !worn && gearOn() ? sellOf(o.k) : 0, spH = sp ? `<div class="th">班洛收購價 ◉ ${sp.toLocaleString()}</div>` : ''
         if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button></div>` : `<div class="th">點兩下${act}</div>`
-        else if (pin && (act || sp)) h += '<div class="tbtn">' + (act ? `<button class="btn" data-act="${key}">${act}</button>` : '') + (sp ? `<button class="btn sell" data-sell="${key}">賣出 ◉ ${sp.toLocaleString()}</button>` : '') + '</div>'
-        else if (act) h += `<div class="th">點兩下${act}${sp ? `　賣價 ◉ ${sp.toLocaleString()}` : ''}</div>`
+        else if (pin && act) h += `<div class="tbtn"><button class="btn" data-act="${key}">${act}</button></div>` + spH
+        else if (act) h += `<div class="th">點兩下${act}${sp ? `　班洛收購價 ◉ ${sp.toLocaleString()}` : ''}</div>`
+        else h += spH
     }
     tip.innerHTML = h; tip.classList.toggle('pin', !!pin); show('#tip', true)
     const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight
@@ -4695,24 +4638,6 @@ function jrFx(books) {
     $('#town').appendChild(fx); setTimeout(() => fx.remove(), 2600)
     tone(392, 0.5, 'sine', 0.06, 400); tone(587, 0.4, 'triangle', 0.05, -200, 0.25); tone(784, 0.6, 'triangle', 0.05, 0, 0.55); tone(1175, 0.5, 'sine', 0.04, 0, 0.75)
 }
-// 把背包裡的裝備賣給商人（金幣等值入帳；帳號存檔由伺服器核對「少一件裝備、多的金幣不超過賣價」）
-// v1.0.3 起，帳號玩家的賣出改由伺服器執行（shop_sell：伺服器拿掉裝備、加金幣）；伺服器還沒更新或還沒開放時照舊在本機處理。
-async function sellItem(key) {
-    const o = instAt(key), sp = o && key[0] === 'b' ? sellOf(o.k) : 0; if (!sp || TOWNQ.busy) return
-    const I = ITEMS[o.k]
-    if (((I.q || 0) >= 3 || o.e) && !confirm(`確定要賣掉【${instName(o)}】嗎？\n賣出後無法復原，可獲得 ◉ ${sp.toLocaleString()}。`)) return
-    if (forgeAcct() && v103On()) {
-        TOWNQ.busy = true; hideTip()
-        const r = await townRpc('shop_sell', { p_uids: [o.u] })
-        TOWNQ.busy = false
-        if (r.ok) { boxClaim(); renderGear(); refreshMenu(); coinSfx(); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${(r.gold | 0).toLocaleString()}。`); return }
-        if (r.reason !== 'old' && r.reason !== 'off') { gearToast(r.reason === 'noitem' ? TOWN_WHY.noitem : TOWN_WHY[r.reason] || TOWN_WHY.net, true); return }
-        if (instAt(key) !== o) return
-    }
-    const gp = forgeAcct() ? sellBase(o.k) : sp // 伺服器還沒開放時走一般存檔：只能拿伺服器認得的價格
-    save.bag[+key.slice(1)] = null; save.gold += gp; boxClaim(); persist(); hideTip(); renderGear(); refreshMenu()
-    tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`賣出【${instName(o)}】，獲得 ◉ ${gp.toLocaleString()}。`)
-}
 // v1.1.1 堆疊合併：同一種可堆疊的道具（ITEMS[k].stack）合併成最少的格數，每格最多 stack 個（超過上限的拆成多格）；
 // 總數不變，沿用原本實體的編號 u（由前往後），多出來的格子清掉。裝備、不可堆疊的道具原樣保留。伺服器 wh_move('tidy') 是同一套規則
 function stackMerge(list) {
@@ -4783,7 +4708,7 @@ function giftCheck() {
     })
     wrap.addEventListener('pointerover', (e) => { const el = slotOf(e); if (!el || e.pointerType !== 'mouse' || el.dataset.k === GW.sel) return; hideTip(); showTip(el.dataset.k, el, false) })
     wrap.addEventListener('pointerout', (e) => { if (slotOf(e) && e.pointerType === 'mouse' && !GW.sel) show('#tip', false) })
-    $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'), s2 = e.target.closest('[data-sell]'); const w2 = e.target.closest('[data-wh]'); if (b) gearAct(b.dataset.act); else if (s2) sellItem(s2.dataset.sell); else if (w2) depotMove(w2.dataset.wh) })
+    $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); const w2 = e.target.closest('[data-wh]'); if (b) gearAct(b.dataset.act); else if (w2) depotMove(w2.dataset.wh) })
     document.addEventListener('pointerdown', (e) => { if (GW.sel && !e.target.closest('.slot, #tip')) hideTip() })
     $('#btnBag').onclick = () => toggleGear('bag'); $('#btnEquip').onclick = () => toggleGear('eq'); $('#btnSort').onclick = sortBag
 }
@@ -4872,7 +4797,7 @@ function potSetBind(body) {
         rg.onchange = () => persist()
     }
 }
-// 莉娜的道具商店：治癒藥水（可一次買多瓶）。購買由伺服器結算（shop_buy）
+// 莉娜的道具商店：治癒藥水（可一次買多瓶；v1.4.6 加 +100，上限仍是 POT.max）。購買由伺服器結算（shop_buy）
 const POT_BUY = { busy: false, n: {} }
 function potStore(body, add) {
     if (!gearOn()) return
@@ -4884,7 +4809,7 @@ function potStore(body, add) {
         const sync = () => { const n = cur(); num.textContent = '×' + n; b.textContent = '◉ ' + (n * price).toLocaleString(); b.disabled = POT_BUY.busy || save.gold < n * price }
         for (const d of [-10, -1]) { const m = add(qty, 'button', 'qb', String(d)); m.onclick = () => { POT_BUY.n[k] = clamp(cur() + d, 1, POT.max); sync() } }
         const num = add(qty, 'span', 'qn')
-        for (const d of [1, 10]) { const m = add(qty, 'button', 'qb', '+' + d); m.onclick = () => { POT_BUY.n[k] = clamp(cur() + d, 1, POT.max); sync() } }
+        for (const d of [1, 10, 100]) { const m = add(qty, 'button', 'qb' + (d === 100 ? ' q100' : ''), '+' + d); m.onclick = () => { POT_BUY.n[k] = clamp(cur() + d, 1, POT.max); sync() } }
         row.appendChild(b); sync()
         b.onclick = async () => {
             const n = cur(); if (POT_BUY.busy || save.gold < n * price) return
@@ -4986,10 +4911,10 @@ function drawJoy() {
 // 千里魔鏡的鏡面微光：有勇者在出征（可以觀看）時亮一些
 function mirrorGlow(o) {
     let n = 0; for (const q of NET.others.values()) if (q.st && q.sv) n++
-    const t = performance.now() / 1000, a = (n ? 0.32 : 0.14) + Math.sin(t * (n ? 2.6 : 1.4)) * (n ? 0.12 : 0.05), cx = o.x, cy = o.y - 100
+    const t = performance.now() / 1000, a = (n ? 0.32 : 0.14) + Math.sin(t * (n ? 2.6 : 1.4)) * (n ? 0.12 : 0.05), cx = o.x, cy = o.y - 102 * MIRROR_S, S = MIRROR_S
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, a)
-    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34); g.addColorStop(0, 'rgba(170,225,255,0.9)'); g.addColorStop(1, 'rgba(90,160,255,0)')
-    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy, 26, 36, 0, 0, TAU); ctx.fill(); ctx.restore()
+    const g = ctx.createRadialGradient(cx, cy, 2 * S, cx, cy, 34 * S); g.addColorStop(0, 'rgba(170,225,255,0.9)'); g.addColorStop(1, 'rgba(90,160,255,0)')
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy, 26 * S, 36 * S, 0, 0, TAU); ctx.fill(); ctx.restore()
 }
 // 噴水池的水流（純裝飾、只在用戶端）：保留原圖，只在圖上的水柱、水盆畫程式化的流動。
 // 低成本原則：沒有新圖、沒有額外畫布；物件池在載入時一次建好（不會因進出副本累積）；
@@ -5281,7 +5206,7 @@ function dnNight(L, Tp, vw, vh, list, st) {
             if (t.lamp !== undefined) { const l = dnLit(0.3 + hash(o.li, 1, 77) * 0.22); if (l > 0) { const fl = 0.95 + Math.sin(st * 9.3 + o.li * 2.1) * 0.05; const cx = o.x + t.fx * 0.6, cy = o.y - 10; dnLight(g, cx, cy, 210 * fl, lampC, 0.5 * l); dnLight(g, cx, cy, 120 * fl, lampC, 0.6 * l); dnLight(g, cx, cy, 55, lampC, 0.55 * l); dnLight(g, o.x + t.fx, o.y + t.fy, 50, lampC, 0.8 * l) } } // 光圈照得遠、越靠近燈越亮（三層疊加）
             else if (DN.win[o.img]) { const W0 = DN.win[o.img], ox = o.x - t.ax, oy = o.y - t.ay; for (let j = 0; j < W0.length; j += 2) dnLight(g, ox + W0[j][0], oy + W0[j][1] + 14, 46, winC, 0.55 * dnLit(0.3)) }
             else if (o.img === 'fountain') dnLight(g, o.x, o.y - 40, 120, softC, 0.35 * lv) // 噴水池的水面反光，讓廣場中心不會太暗
-            else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70, 90, '120,130,190', 0.6 * lv)
+            else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70 * MIRROR_S, 90 * MIRROR_S, '120,130,190', 0.6 * lv)
         } else dnLight(g, o.x, o.y - 26, o.k === 0 ? 90 : 70, softC, (o.k === 0 ? 0.85 : 0.6) * lv) // 人物附近保持看得清楚
     }
     const gate = POI[0]; dnLight(g, gate.x, gate.y - 12, 120, '200,120,60', 0.8 * lv) // 出征拱門的傳送光
@@ -7500,7 +7425,7 @@ const DEMO_DF = Object.assign({}, GOBLIN_DIFFS[0], { id: 'demo', bg: '#0b0a10', 
 const CR_COMBO = { guard: 1, gold: 1, parry: 1 }
 // 單體／直線重擊：多放幾隻血厚的敵人
 const CR_HEAVY = { giant: 1, judge: 1, snipe: 1, iai: 1, sever: 1, laser: 1, thrust: 1 }
-const CR = { mode: '', back: 'menu', cls: 'knight', slots: [], slot: 0, max: false, auto: true, autoT: 0, spT: 0, spA: 0, ultT: 0, dashT: 0, homeT: 0, msg: '', busy: false, pics: [], narrow: false }
+const CR = { mode: '', guild: false, arm: '', back: 'menu', cls: 'knight', slots: [], slot: 0, max: false, auto: true, autoT: 0, spT: 0, spA: 0, ultT: 0, dashT: 0, homeT: 0, msg: '', busy: false, pics: [], narrow: false }
 const crOpenNow = () => state === 'create'
 
 function demoGame(cls) {
@@ -7540,6 +7465,7 @@ window.addEventListener('resize', () => { if (crOpenNow()) crFit() })
 
 function crOpen(mode) {
     if (!loaded || crOpenNow()) return
+    CR.guild = mode === 'guild'; CR.arm = ''; if (CR.guild) mode = 'switch' // 職業公會＝轉職模式＋公會的標題與 JOB 資訊
     CR.mode = mode; CR.back = state === 'town' ? 'town' : 'menu'
     const want = mode === 'create' ? LG.cls || save.cls : save.cls
     CR.cls = classOn(want) ? want : 'knight'; CR.auto = true; CR.max = false; CR.msg = ''; CR.busy = false
@@ -7548,9 +7474,17 @@ function crOpen(mode) {
     state = 'create'; setAtmos(null); useTheme(DEMO_DF); need(['img:demoGround', 'set:goblin'], true)
     show('#create', true); crBuild(); crPick(CR.cls, true)
 }
+// 預覽素材（v1.4.6）：同一時間只留「自己目前的職業」與「正在預覽的職業」的角色圖頁；切換預覽、關閉時用既有的 drop 釋放其他職業的圖頁
+// （和出征時釋放其他職業同一套）。職業按鈕上的小頭像畫一次就存成 96×96 的小圖（CR_THUMB，每張約 36 KB），之後不必為了頭像留整張圖集。
+const CR_THUMB = {}
+function crKeep() {
+    const keep = new Set([heroG(mySpr()), crOpenNow() && CR.cls ? heroG(CLASSES[CR.cls].spr) : null])
+    for (const k in CLASSES) { const g = heroG(CLASSES[k].spr); if (g && !keep.has(g) && PG[g] && (!crOpenNow() || CR_THUMB[k])) drop([g]) }
+}
 function crClose() {
     if (!crOpenNow()) return
-    show('#create', false); G = null; CR.pics = []; resize()
+    show('#create', false); G = null; CR.pics = []; CR.arm = ''; resize(); state = '' // 先離開展示廳，crKeep 才會把正在預覽的職業也釋放
+    crKeep()
     if (CR.back === 'town') { state = 'town'; show('#town', true); townHud(); renderGear(); jobHud(); NET.acc = 9 }
     else { state = 'menu'; LG.phase = ''; acctUI() }
 }
@@ -7558,13 +7492,13 @@ function crBack() { if (CR.busy) return; tone(520, 0.08, 'triangle', 0.05); crCl
 
 function crBuild() {
     const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
-    $('#crTitle').textContent = CR.mode === 'create' ? '建立角色' : '職業展示廳'
-    $('#crSub').textContent = CR.mode === 'create' ? '為你的勇者命名，並選擇踏上旅途的第一個職業' : '點選職業與招式，看看每一條道路的戰鬥方式'
+    $('#crTitle').textContent = CR.mode === 'create' ? '建立角色' : CR.guild ? '職業公會' : '職業展示廳'
+    $('#crSub').textContent = CR.mode === 'create' ? '為你的勇者命名，並選擇踏上旅途的第一個職業' : CR.guild ? '雷恩：「選擇你的道路吧，勇者。各職業的 JOB 等級與技能點各自累積，隨時可以回來轉職。」' : '點選職業與招式，看看每一條道路的戰鬥方式'
     const list = $('#crList'); list.innerHTML = ''; CR.pics = []
     for (const k in CLASSES) {
         if (!classOn(k)) continue
         const C = CLASSES[k], b = add(list, 'button', 'crCard'); b.type = 'button'; b.dataset.k = k; b.style.setProperty('--c', C.c)
-        const cv = add(b, 'canvas'); cv.width = cv.height = 96; CR.pics.push([cv, k])
+        const cv = add(b, 'canvas'); cv.width = cv.height = 96; CR.pics.push([cv, k]); if (CR_THUMB[k]) cv.getContext('2d').drawImage(CR_THUMB[k], 0, 0)
         const t = add(b, 'span', 'tx'); add(t, 'b', '', C.name); add(t, 'small', '', C.tag)
         if (CR.mode === 'switch' && jobOn()) add(t, 'i', '', 'JOB Lv ' + jobRec(k).lv)
         if (CR.mode === 'switch' && k === clsOf(save.cls)) add(b, 'em', '', '目前')
@@ -7608,17 +7542,38 @@ function crForm() {
         ok.onclick = () => CR.submit()
         CR.upd = upd; upd()
     } else {
-        const cur = clsOf(save.cls), same = cur === CR.cls
+        const cur = clsOf(save.cls), same = cur === CR.cls && !mySkin(), arm = !same && CR.arm === CR.cls
+        // 預覽中職業的 JOB 等級（各職業分開累積）；目前職業可以直接打開技能樹
+        if (jobOn() && JT[CR.cls]) {
+            const r = jobRec(CR.cls), jr = add(el, 'div', 'crJob'), fr = jobFree(CR.cls)
+            add(jr, 'b', '', `${C.name}　JOB Lv ${r.lv}` + (r.lv >= JOB_MAX ? '・MAX' : '')).style.color = C.c
+            const bar = add(jr, 'span', 'jbar'); add(bar, 'i', '').style.width = (r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100) + '%'
+            if (fr > 0) add(jr, 'em', '', `可用技能點 ${fr}`)
+            if (CR.cls === cur && CR.back === 'town') { const tb = add(jr, 'button', 'btn', '技能樹'); tb.type = 'button'; tb.onclick = () => { const g = CR.guild; crClose(); openJob(); JW.guild = g } }
+        }
         const row = add(el, 'div', 'crRow')
-        const who = add(row, 'div', 'crWho'); add(who, 'b', '', save.name || '勇者'); add(who, 'span', '', '目前職業：' + CLASSES[cur].name)
-        const ok = add(row, 'button', 'btn big', same ? '目前職業' : `轉職為${C.name}`); ok.disabled = same; ok.style.setProperty('--c', C.c)
+        const who = add(row, 'div', 'crWho'); add(who, 'b', '', save.name || '勇者'); add(who, 'span', '', '目前職業：' + (mySkin() ? '王族（騎士）' : CLASSES[cur].name))
+        // 轉職要明確確認：第一次按只是「準備轉職」，再按一次才真的轉；切換預覽或 6 秒沒按就取消
+        const ok = add(row, 'button', 'btn big' + (arm ? ' arm' : ''), same ? '目前職業' : arm ? `確認轉職為${C.name}` : `轉職為${C.name}`); ok.disabled = same; ok.style.setProperty('--c', C.c)
         ok.onclick = () => {
-            const k = CR.cls; initAudio(); if (!setClass(k)) return; persist(); NET.acc = 9
+            const k = CR.cls; initAudio()
+            if (CR.arm !== k) { CR.arm = k; tone(520, 0.08, 'triangle', 0.05); crForm(); clearTimeout(CR.armT); CR.armT = setTimeout(() => { if (CR.arm === k) { CR.arm = ''; if (crOpenNow() && CR.mode === 'switch') crForm() } }, 6000); return }
+            CR.arm = ''; clearTimeout(CR.armT)
+            if (!setClass(k)) return crForm()
+            save.skin = ''; persist(); NET.acc = 9; renderGear(); jobHud()
             tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1)
             if (CR.back === 'town') chatLine('sys', '', `你轉職為【${CLASSES[k].name}】。`)
-            crBuild(); crMark()
+            crBuild(); crMark(); crKeep()
         }
-        add(el, 'div', 'crRules', '轉職不需要任何費用，各職業的 JOB 等級與技能點分開累積，隨時可以換回來。')
+        if (arm) {
+            const cx = add(row, 'button', 'btn crNo', '取消'); cx.type = 'button'
+            cx.onclick = () => { CR.arm = ''; clearTimeout(CR.armT); tone(440, 0.06, 'triangle', 0.04); crForm() }
+        }
+        if (isGM() && CR.guild) { // GM 專屬造型：王族（能力與騎士相同，只換外觀）
+            const gb = add(row, 'button', 'btn crNo', mySkin() ? '王族中' : '王族造型'); gb.type = 'button'; gb.disabled = !!mySkin()
+            gb.onclick = () => { if (!setClass('knight')) return; save.skin = 'royal'; persist(); NET.acc = 9; renderGear(); jobHud(); chatLine('sys', '', '你換上了【王族】造型。'); crBuild(); crMark(); crKeep() }
+        }
+        add(el, 'div', 'crRules' + (arm ? ' warn' : ''), arm ? `預覽不會改變職業。確定要轉職為${C.name}嗎？再按一次「確認轉職」。` : '點上方的職業只是預覽，不會轉職。轉職不需要任何費用，各職業的 JOB 等級與技能點分開累積，隨時可以換回來。')
         CR.submit = null; CR.upd = null
     }
 }
@@ -7629,7 +7584,8 @@ function crMark() {
 function crPick(k, first) {
     const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
     const C = CLASSES[k], I = CINFO[k]
-    CR.cls = k; CR.slots = crSlots(k); CR.auto = true
+    CR.cls = k; CR.slots = crSlots(k); CR.auto = true; CR.arm = ''; clearTimeout(CR.armT)
+    crKeep() // 上一個預覽的職業圖頁用不到了就釋放
     if (CR.mode === 'create') LG.cls = k
     $('#create').style.setProperty('--c', C.c)
     // 右側：職業介紹
@@ -7642,6 +7598,7 @@ function crPick(k, first) {
     const more = add(el, 'div', 'crMore')
     add(more, 'h4', '', '職業特色')
     const ul = add(more, 'ul', 'crPts'); for (const [a, b] of I.pts) { const li = add(ul, 'li', ''); add(li, 'b', '', a); add(li, 'span', '', b) }
+    if (CR.guild && C.lines) { add(more, 'h4', '', '職業能力'); const ul2 = add(more, 'ul', 'crLines'); for (const l of C.lines) add(ul2, 'li', '', jobOn() && JT[k] && /^(技能|法術)：/.test(l) ? '六招技能：' + JT[k].skills.map((s) => WEAPONS[s].name).join('、') : l) }
     add(more, 'div', 'crMeta', `生命 ${C.hp}　｜　閃避「${C.dash}」冷卻 ${C.dashCd} 秒　｜　${I.ult.gauge}集滿施放「${I.ult.name}」`)
     const tg = add(el, 'button', 'crFold', '職業特色 ▾'); tg.type = 'button'; tg.onclick = () => { const on = el.classList.toggle('open'); tg.textContent = on ? '收起 ▴' : '職業特色 ▾'; requestAnimationFrame(crFit) }
     el.classList.remove('open'); el.scrollTop = 0
@@ -7727,9 +7684,13 @@ function crTick(dt, now) {
     if (CR.auto) { CR.autoT += dt; const L = S.ult ? 11 : 7.5; if (CR.prog) CR.prog.style.width = Math.min(100, CR.autoT / L * 100) + '%'; if (CR.autoT >= L) crPlay((CR.slot + 1) % CR.slots.length) }
     else if (CR.prog && CR.prog.style.width !== '0%') CR.prog.style.width = '0%'
     // 職業卡上的頭像：選中的那個會動
+    // 沒選中的職業用快取的小頭像（CR_THUMB），不用為了頭像留住整張圖集；快取第一次建好後就釋放那張圖集（crKeep）
     for (const [cv, k] of CR.pics) {
-        const spr = CLASSES[k].spr, sd = SPR[spr], c = cv.getContext('2d'); if (!atlOk(spr)) { want(heroG(spr)); continue }
-        const on = k === CR.cls, n = nfOf(spr, 'idle'), fr = on ? Math.floor(now / 1000 * n * 1.25) % n : 0
+        const spr = CLASSES[k].spr, sd = SPR[spr], c = cv.getContext('2d'), on = k === CR.cls
+        if (!on && CR_THUMB[k]) { if (cv._on !== false || cv._f !== -1) { cv._on = false; cv._f = -1; c.clearRect(0, 0, 96, 96); c.drawImage(CR_THUMB[k], 0, 0) } continue }
+        if (!atlOk(spr)) { want(heroG(spr)); continue }
+        const n = nfOf(spr, 'idle'), fr = on ? Math.floor(now / 1000 * n * 1.25) % n : 0
+        if (!CR_THUMB[k]) { const t = document.createElement('canvas'); t.width = t.height = 96; const tc = t.getContext('2d'); tc.imageSmoothingEnabled = false; blit(tc, spr, 0, 48 - sd.ax, 74 - sd.ay); CR_THUMB[k] = t; if (!on) { crKeep(); cv._f = null; continue } }
         if (cv._f === fr && cv._on === on) continue
         cv._f = fr; cv._on = on
         c.clearRect(0, 0, 96, 96); c.imageSmoothingEnabled = false
@@ -7929,6 +7890,11 @@ const mailSlot = (it, i, attr = 'mt') => `<button class="slot${ITEMS[it.k] && IT
 const mailItTxt = (items) => (items || []).map((it) => (it.k === 'gold' ? '◉ ' + it.n.toLocaleString() : mailItName(it.k) + (it.n > 1 || MAIL_CUR[it.k] ? ' ×' + it.n.toLocaleString() : ''))).join('、')
 const mailTime = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) }
 const mailDay = (t) => { const d = new Date(t); if (isNaN(d)) return ''; const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : `${d.getMonth() + 1}/${d.getDate()}` }
+// v1.4.6 戰利品寄存信：寄出後 48 小時內領取（伺服器時間 = 本機時間 + RS.skew）；逾期的附件由伺服器清除
+const mailLeft = (m) => (m && m.exp ? new Date(m.exp) - (Date.now() + RS.skew) : Infinity)
+const mailLive = (m) => !m.expired_at && mailLeft(m) > 0
+const mailLeftTxt = (ms) => { const h = Math.floor(ms / 3600e3), mi = Math.floor((ms % 3600e3) / 60e3); return h ? `${h} 小時 ${mi} 分` : `${Math.max(1, mi)} 分鐘` }
+const mailCan = (m) => !m.claimed && m.items.length > 0 && mailLive(m) // 有附件可以領
 // 附件說明（和背包的說明框同一個 #tip）
 function mailTip(it, el) {
     const tip = $('#tip'); if (tip.parentElement !== document.body) document.body.appendChild(tip)
@@ -7969,7 +7935,7 @@ async function mailPoll(force) {
     mailHud()
 }
 setInterval(() => { if (state === 'town' && !document.hidden) mailPoll() }, 60000)
-const mailCount = () => { const L = MAIL.list || []; MAIL.cnt = { unread: L.filter((m) => !m.read).length, unclaimed: L.filter((m) => !m.claimed && m.items.length).length }; mailHud() }
+const mailCount = () => { const L = MAIL.list || []; MAIL.cnt = { unread: L.filter((m) => !m.read).length, unclaimed: L.filter(mailCan).length }; mailHud() }
 async function mailLoad() {
     MAIL.err = ''
     try { MAIL.list = (await OLA.rpc('mail_list')).map((m) => ({ ...m, items: Array.isArray(m.items) ? m.items : [] })); mailCount() }
@@ -8002,13 +7968,13 @@ function renderMail() {
     else if (MAIL.err && !L.length) lh += `<div class="mnone">${MAIL.err}</div>`
     else if (!L.length) lh += '<div class="mnone">信箱是空的<small>營運的通知、補償與活動獎勵會寄到這裡</small></div>'
     else for (const x of L) {
-        const att = x.items.length > 0
-        lh += `<button class="mrow${x.id === MAIL.sel ? ' on' : ''}${x.read ? '' : ' new'}${att && !x.claimed ? ' att' : ''}" data-m="${x.id}">`
-            + `<i class="menv${x.read ? ' rd' : ''}"></i><span class="mt"><b>${mailEsc(x.title)}</b><small>${mailEsc(x.sender)}・${mailDay(x.at)}</small></span>`
-            + (att ? `<span class="mclip${x.claimed ? ' got' : ''}">${x.claimed ? '已領' : mailIco(x.items[0].k)}</span>` : '') + '</button>'
+        const att = x.items.length > 0, lost = x.kind === 'loot' && !mailLive(x) && !x.claimed, can = mailCan(x), lf = mailLeft(x)
+        lh += `<button class="mrow${x.id === MAIL.sel ? ' on' : ''}${x.read ? '' : ' new'}${can ? ' att' : ''}${lost ? ' lost' : ''}" data-m="${x.id}">`
+            + `<i class="menv${x.read ? ' rd' : ''}"></i><span class="mt"><b>${mailEsc(x.title)}</b><small>${mailEsc(x.sender)}・${mailDay(x.at)}${can && lf < Infinity ? `<em class="mexp${lf < 6 * 3600e3 ? ' hot' : ''}">⏳ ${lf >= 3600e3 ? Math.floor(lf / 3600e3) + ' 小時' : Math.max(1, Math.floor(lf / 60e3)) + ' 分'}</em>` : ''}</small></span>`
+            + (lost ? '<span class="mclip got">已失效</span>' : att ? `<span class="mclip${x.claimed ? ' got' : ''}">${x.claimed ? '已領' : mailIco(x.items[0].k)}</span>` : '') + '</button>'
     }
     lh += '</div>'
-    const nAtt = L ? L.filter((x) => !x.claimed && x.items.length).length : 0, nDel = L ? L.filter((x) => x.read && (x.claimed || !x.items.length)).length : 0
+    const nAtt = L ? L.filter(mailCan).length : 0, nDel = L ? L.filter((x) => x.read && (x.claimed || !x.items.length)).length : 0
     lh += `<div class="mfoot"><span>${L ? `共 ${L.length} 封` : ''}</span><button class="btn" data-all${nAtt && !MAIL.busy ? '' : ' disabled'}>全部領取${nAtt ? `（${nAtt}）` : ''}</button><button class="btn" data-clean${nDel && !MAIL.busy ? '' : ' disabled'}>刪除已讀</button></div>`
     if (ACCT.role === 'gm') lh += '<div class="mgm"><button class="btn" data-gm>✉ GM 寄信／發送紀錄</button></div>'
     lh += '</div>'
@@ -8018,13 +7984,18 @@ function renderMail() {
     else {
         if (port) rh += '<button class="mback" data-back>‹ 返回列表</button>'
         rh += `<div class="mhd"><b>${mailEsc(m.title)}</b></div>`
-        rh += `<div class="mmeta"><span>寄件人</span><b>${mailEsc(m.sender)}</b><span>收件人</span><b>${mailEsc(save.name || m.to || '')}</b><span>寄送時間</span><b>${mailTime(m.at)}</b></div>`
+        const live = mailLive(m), lf = mailLeft(m), lost = (m.lost && m.lost.length ? m.lost : !live && !m.claimed ? m.items : [])
+        rh += `<div class="mmeta"><span>寄件人</span><b>${mailEsc(m.sender)}</b><span>收件人</span><b>${mailEsc(save.name || m.to || '')}</b><span>寄送時間</span><b>${mailTime(m.at)}</b>`
+            + (m.exp ? `<span>領取期限</span><b class="${m.claimed ? '' : live ? (lf < 6 * 3600e3 ? 'mexp hot' : 'mexp') : 'mexp dead'}">${mailTime(m.exp)}${m.claimed ? '' : live ? `（剩 ${mailLeftTxt(lf)}）` : '（已逾期）'}</b>` : '') + '</div>'
         rh += `<div class="mtext">${m.body ? mailEsc(m.body) : '<i>（沒有內文）</i>'}</div>`
-        if (m.items.length) rh += `<div class="matt"><div class="mat-t">附件<small>${m.claimed ? `已於 ${mailTime(m.claimed_at)} 領取` : '點一下看說明'}</small></div><div class="mslots${m.claimed ? ' got' : ''}">${m.items.map((it, i) => mailSlot(it, i)).join('')}</div></div>`
+        if (m.items.length && live) rh += `<div class="matt"><div class="mat-t">附件<small>${m.claimed ? `已於 ${mailTime(m.claimed_at)} 領取` : '點一下看說明'}</small></div><div class="mslots${m.claimed ? ' got' : ''}">${m.items.map((it, i) => mailSlot(it, i)).join('')}</div></div>`
+        else if (lost.length) rh += `<div class="matt lost"><div class="mat-t">附件<small>已於 ${mailTime(m.exp || m.expired_at)} 逾期，由驛站清除</small></div><div class="mslots got">${lost.map((it, i) => mailSlot(it, i, 'ml')).join('')}</div></div>`
         rh += '<div class="mbtns">'
-        if (m.items.length && !m.claimed) rh += `<button class="btn big" data-claim${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '領取中…' : '領取附件'}</button>`
-        rh += `<button class="btn" data-del${MAIL.busy || (m.items.length && !m.claimed) ? ' disabled' : ''} title="${m.items.length && !m.claimed ? '附件領取之後才能刪除' : '刪除這封信'}">刪除</button></div>`
-        if (m.items.length && !m.claimed) rh += '<div class="mhint">背包空間不夠時不會領取，附件會一直保留在信裡；整理背包後再領即可。</div>'
+        if (mailCan(m)) rh += `<button class="btn big" data-claim${MAIL.busy ? ' disabled' : ''}>${MAIL.busy ? '領取中…' : '領取附件'}</button>`
+        const keep = mailCan(m)
+        rh += `<button class="btn" data-del${MAIL.busy || keep ? ' disabled' : ''} title="${keep ? '附件領取之後才能刪除' : '刪除這封信'}">刪除</button></div>`
+        if (mailCan(m)) rh += m.kind === 'loot' ? '<div class="mhint warn">背包放不下時，放得下的先領，其餘附件繼續留在信裡（期限不變）。<b>逾期未領取的附件將會消失。</b></div>'
+            : '<div class="mhint">背包空間不夠時不會領取，附件會一直保留在信裡；整理背包後再領即可。</div>'
     }
     rh += '</div>'
     $('#mailBody').innerHTML = mailTabs() + `<div class="mmain${port ? (MAIL.view === 'read' && m ? ' read' : ' list') : ''}">${lh}${rh}</div>`
@@ -8052,13 +8023,18 @@ async function mailClaim(ids) {
         }
         if (r.ok) {
             ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu(); renderGear(); renderForge()
-            const got = new Set(r.got.map((g) => g.id)), now = new Date().toISOString()
-            for (const m of MAIL.list || []) if (got.has(m.id)) { m.claimed = true; m.read = true; m.claimed_at = now }
+            const got = new Map(r.got.map((g) => [g.id, g])), now = new Date().toISOString()
+            for (const m of MAIL.list || []) {
+                const g = got.get(m.id); if (!g) continue
+                m.read = true
+                if (Array.isArray(g.left) && g.left.length) m.items = g.left // 寄存信：放不下的附件留在信裡
+                else { m.claimed = true; m.claimed_at = now; if (Array.isArray(g.left)) m.items = g.items }
+            }
             mailCount()
             tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(988, 0.25, 'triangle', 0.09, 0, 0.2)
             gearToast('📮 領取成功：' + mailItTxt(r.got.flatMap((g) => g.items)) + (r.got.some((g) => g.items.some((it) => !MAIL_CUR[it.k])) ? '（已放進背包）' : ''))
-            if (r.need > 0) setTimeout(() => gearToast(`還有郵件的附件放不下：背包還需要 ${r.need} 格空位，整理背包後再領取。`, true), 2700)
-        } else if (r.reason === 'room') { tone(220, 0.2, 'sawtooth', 0.05); gearToast(`背包空間不足：還需要 ${r.need} 格空位。整理或賣掉一些道具後再領取，附件會一直保留在信裡。`, true) }
+            if (r.need > 0) setTimeout(() => gearToast(`背包空間不足：還需要 ${r.need} 格空位，放不下的附件仍保留在信裡，整理背包後再領取。`, true), 2700)
+        } else if (r.reason === 'room') { tone(220, 0.2, 'sawtooth', 0.05); gearToast(`背包空間不足：還需要 ${r.need} 格空位。整理背包、存進倉庫或賣給商人後再領取，附件仍保留在信裡。`, true) }
         else { gearToast(MAIL_WHY[r.reason] || '領取失敗，請稍後再試。', true); if (r.reason === 'none') mailLoad() }
     } catch (e) { console.warn('mail claim', e); gearToast(noFn(e) ? '郵件系統還沒開放。' : '連不上伺服器，這次沒有領取（附件仍保留在信裡）。', true) }
     finally { MAIL.busy = false; renderMail(); mailPoll(true) }
@@ -8077,25 +8053,25 @@ async function mailDelete(ids, ask) {
 }
 {
     const box = $('#mail')
-    const tipOf = (el) => { const m = MAIL.list && MAIL.list.find((x) => x.id === MAIL.sel); if (m) mailTip(m.items[+el.dataset.mt], el) }
+    const tipOf = (el) => { const m = MAIL.list && MAIL.list.find((x) => x.id === MAIL.sel); if (!m) return; const it = el.dataset.ml != null ? (m.lost && m.lost.length ? m.lost : m.items)[+el.dataset.ml] : m.items[+el.dataset.mt]; if (it) mailTip(it, el) }
     box.addEventListener('click', (e) => {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
         if ((el = q('[data-mtab]'))) { MAIL.tab = el.dataset.mtab; show('#tip', false); tone(700, 0.05, 'triangle', 0.04); if (MAIL.tab === 'bug') { BUG.view = BUG.view || 'list'; bugLoad() } renderMail(); return }
         if (MAIL.tab === 'bug') { bugClick(e, q); return }
         if ((el = q('[data-m]'))) mailPick(+el.dataset.m)
-        else if ((el = q('[data-mt]'))) tipOf(el)
+        else if ((el = q('[data-mt],[data-ml]'))) tipOf(el)
         else if (q('[data-back]')) { MAIL.view = 'list'; show('#tip', false); renderMail() }
         else if (q('[data-claim]')) mailClaim([MAIL.sel])
-        else if (q('[data-all]')) mailClaim((MAIL.list || []).filter((x) => !x.claimed && x.items.length).map((x) => x.id))
+        else if (q('[data-all]')) mailClaim((MAIL.list || []).filter(mailCan).map((x) => x.id))
         else if (q('[data-del]')) mailDelete([MAIL.sel], '刪除這封信？刪除後無法復原。')
         else if (q('[data-clean]')) { const ids = (MAIL.list || []).filter((x) => x.read && (x.claimed || !x.items.length)).map((x) => x.id); mailDelete(ids, `刪除 ${ids.length} 封已讀的信？（附件還沒領的信不會被刪除）刪除後無法復原。`) }
         else if (q('[data-gm]')) { closeMail(); openGM('mail') }
         else if (e.target === box) closeMail()
         else show('#tip', false)
     })
-    box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-mt]'); if (el && e.pointerType === 'mouse') tipOf(el) })
-    box.addEventListener('pointerout', (e) => { if (e.target.closest('[data-mt]') && e.pointerType === 'mouse') show('#tip', false) })
+    box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-mt],[data-ml]'); if (el && e.pointerType === 'mouse') tipOf(el) })
+    box.addEventListener('pointerout', (e) => { if (e.target.closest('[data-mt],[data-ml]') && e.pointerType === 'mouse') show('#tip', false) })
     $('#btnMailClose').onclick = closeMail
     // 在回報表單裡打字時不要觸發遊戲按鍵（WASD、L 關信箱…）
     box.addEventListener('keydown', (e) => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.stopPropagation() })
@@ -8935,5 +8911,5 @@ requestAnimationFrame(frame)
 
 // debug / test hooks
 window.__game = { DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
-    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, sellItem, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL } }
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR } }
 })()
