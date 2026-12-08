@@ -1218,3 +1218,12 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .mrow.lost { opacity: 0.65; }
 .matt.lost .mslots { filter: grayscale(1); opacity: 0.5; }
 .mhint.warn { color: #c9a77a; } .mhint.warn b { color: #ff8a5a; font-weight: normal; }
+/* GM 供應攤的商品列（第二版）：第一行選道具，第二行四個數字欄位 */
+.gmsrow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 4px 6px; align-items: end; padding: 6px 0; border-bottom: 1px solid rgba(217, 180, 90, 0.18); }
+.gmsrow > select { grid-column: 1 / 5; grid-row: 1; width: 100%; }
+.gmsrow > button { grid-column: 5; grid-row: 1; width: auto; min-width: 0; padding: 4px 10px; }
+.gmsrow label { grid-row: 2; }
+.gmsrow label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gmsrow label small { font-size: 11px; color: #c9b88e; }
+.gmsrow input { width: 100%; min-width: 0; }
+.gmsrow input:disabled { opacity: 0.35; }

@@ -17,7 +17,7 @@ const [W, G1, G2, G3, G4] = [0, 1, 2, 3, 4].map(gear)
 const bagOf = (items, size = C.bag) => { const b = Array(size).fill(null); items.forEach((o, i) => { b[i] = o }); return b }
 const mails = async (u) => (await db.query(`select * from public.mails where user_id = $1 order by id`, [u])).rows
 const alog = async (u, ev) => (await db.query(`select ev, k, u, e, ref, env from public.asset_log where user_id = $1 and ev = $2 order by id`, [u, ev])).rows
-const open = async (u, items, o = {}) => { const s = await getSave(u); return call(u, 'stall_open', { p_name: o.name ?? '測試小舖', p_x: o.x ?? 1000, p_y: o.y ?? 900, p_tint: o.tint ?? 1, p_items: items, p_rev: o.rev ?? s.rev }, o.cl) }
+const open = async (u, items, o = {}) => { const s = await getSave(u); return call(u, 'stall_open', { p_name: o.name ?? '測試小舖', p_x: o.x ?? 1104, p_y: o.y ?? 872, p_tint: o.tint ?? 1, p_items: items, p_rev: o.rev ?? s.rev }, o.cl) }
 const buy = async (u, item, price, o = {}) => { const s = await getSave(u); return call(u, 'stall_buy', { p_item: item, p_price: price, p_rev: o.rev ?? s.rev }, o.cl) }
 const claim = async (u, ids) => { const s = await getSave(u); return call(u, 'mail_claim', { p_ids: ids, p_rev: s.rev }) }
 const has = (d, u) => [...(d.bag || []), ...Object.values(d.eq || {}), ...(d.box || []), ...(d.wh || [])].find((o) => o && o.u === u)
@@ -86,7 +86,7 @@ ok(!has(sa.data, 201) && !has(sa.data, 202) && !has(sa.data, 205) && has(sa.data
 let its = (await db.query(`select * from public.stall_items where stall_id = $1 order by id`, [SID])).rows
 ok(its.length === 3 && its[0].k === G3 && its[0].u === 201 && its[0].e === 7 && its[0].q === 3 && +its[0].price === 50000 && its.every((x) => x.state === 'on' && x.seller === A && x.env === 'beta'), '伺服器保管：道具代碼、原始實體編號、強化等級、品質、售價都保留', its[0])
 ok((await alog(A, 'stall_on')).length === 3, '履歷：上架 3 筆（stall_on）')
-r = await open(A, [{ u: 203, price: 10 }], { x: 1300, y: 1000 }); ok(r.reason === 'have', '每人只能有一個營業中的攤位', r)
+r = await open(A, [{ u: 203, price: 10 }], { x: 1592, y: 1000 }); ok(r.reason === 'have', '每人只能有一個營業中的攤位', r)
 // 重送「開張」：存檔版本已經前進 → stale，不會再扣一次租金或複製商品
 r = await open(A, [{ u: 201, price: 50000 }], { rev: sa.rev - 1 }); ok(r.reason === 'stale' && (await getSave(A)).data.gold === 1500, '重送開張請求：stale，不重複扣款', r)
 // 偽造存檔：把上架的商品放回背包再存檔 → 伺服器擋下（嚴格模式）

@@ -182,6 +182,58 @@ function render(body, tab, X) {
         for (const [k, t] of [['all', '全部'], ['beta', '測試站'], ['prod', '正式站']]) { const b = add(bar, 'button', 'btn' + ((S.senv || 'all') === k ? ' on' : ''), t); b.onclick = () => go('stalls', { senv: k }) }
         if (S.suser) { add(bar, 'span', 'to', '只看：' + S.suser.name); const c = add(bar, 'button', 'btn', '看全部玩家'); c.onclick = () => go('stalls', { suser: null }) }
         else { const pk = add(wrap, 'details', 'gmlg'); add(pk, 'summary', '', '只看某位玩家（賣家或買家）'); picker(pk, (u) => go('stalls', { suser: u })) }
+        // GM 供應攤（第二版）：用管理權限建立販售庫存，成交金幣 100% 由系統回收。販售什麼、多少、價格由營運決定，這裡不預設任何商品
+        const GW = { off: '擺攤沒有在這個站開放。', name: '店名長度不對或有不能用的符號。', name_bad: '店名或攤主名稱含保留字。', owner: '攤主名稱不能和任何玩家的角色名稱相同（2–12 字）。', hours: '營業時數不對。',
+            bad: '商品欄位不對（數量、庫存或強化等級）。', item: '這個道具不能販售：', price: '價格超出範圍。', spot: '這個位置不能擺攤：', near: '離別的攤位太近了。' }
+        const gs = add(wrap, 'details', 'gmlg'); if (S.gfo) gs.open = true; gs.ontoggle = () => { S.gfo = gs.open }
+        add(gs, 'summary', '', '建立 GM 供應攤（金幣全額回收）')
+        add(gs, 'div', 'gmnote', '供應攤的庫存由伺服器直接建立（不經過你的背包）；外觀、位置規則、購買介面都和玩家攤位相同，玩家看不到 GM 身分。成交金幣 100% 由系統回收：不進任何人的資產、不寄所得信、沒有租金與手續費。沒賣完的庫存在收攤或到期時作廢。只在開放擺攤的站（目前是測試站）建立。')
+        const F = S.gf = Object.assign({ name: '', owner: '旅行商人', hours: 24, x: '', y: '', tint: 0, rows: [{ k: '', e: 0, n: 1, price: '', qty: 1 }] }, S.gf || {})
+        const fi = (par, label, key, ph, type, w) => { const r = add(par, 'label', 'gmkv'); add(r, 'span', '', label); const e = stop(add(r, 'input', 'field')); e.type = type || 'text'; e.placeholder = ph || ''; e.value = F[key]; if (w) e.style.width = w; e.oninput = () => { F[key] = e.value; chk() }; return e }
+        const fg = add(gs, 'div', 'gmchk')
+        fi(fg, '店名', 'name', '2–12 個字'); fi(fg, '攤主顯示名稱', 'owner', '不能和玩家同名'); fi(fg, '營業時數', 'hours', '0.1–720', 'number')
+        const pr = add(fg, 'div', 'gmkv'); add(pr, 'span', '', '位置（攤位腳底）'); const pb = add(pr, 'b', '')
+        const ix = stop(add(pb, 'input', 'field')); ix.type = 'number'; ix.style.width = '80px'; ix.value = F.x; ix.oninput = () => { F.x = ix.value; chk() }
+        const iy = stop(add(pb, 'input', 'field')); iy.type = 'number'; iy.style.width = '80px'; iy.value = F.y; iy.oninput = () => { F.y = iy.value; chk() }
+        const me = add(pb, 'button', 'btn', '用我在村裡的位置'); me.onclick = () => { const q = X.stall && X.stall.pos(); if (!q) return note('先回到村莊再按（攤位會擺在你腳下前方）', 4000); [F.x, F.y] = q; ix.value = q[0]; iy.value = q[1]; chk() }
+        const sp = add(pb, 'span', 'hint', '')
+        const tr = add(fg, 'div', 'gmkv'); add(tr, 'span', '', '布棚'); const ts = stop(add(add(tr, 'b', ''), 'select', 'field'))
+        ;((X.stall && X.stall.tints) || ['1', '2', '3', '4', '5', '6']).forEach((n, i) => { const o = add(ts, 'option', '', n); o.value = i }); ts.value = F.tint; ts.onchange = () => { F.tint = +ts.value }
+        add(gs, 'div', 'gml', '商品（每一列：道具、強化等級或每次數量、單價、庫存＝可以賣幾次）')
+        const rl = add(gs, 'div', 'gmx'), keys = Object.keys(X.items).filter((k) => k !== 'gold' && k !== 'dia' && X.items[k].name).sort((a, b) => (!!X.items[a].slot - !!X.items[b].slot) || (X.items[a].q || 0) - (X.items[b].q || 0))
+        const isStack = (k) => !!(X.stall && X.stall.stack(k))
+        const rows = () => {
+            rl.textContent = ''
+            F.rows.forEach((r, i) => {
+                const ln = add(rl, 'div', 'gmsrow'), ks = stop(add(ln, 'select', 'field'))
+                add(ks, 'option', '', '選擇道具').value = ''
+                for (const k of keys) { const o = add(ks, 'option', '', `${X.items[k].slot ? (X.rarity[X.items[k].q || 0] || X.rarity[0])[0] + '｜' : '道具｜'}${X.items[k].name}`); o.value = k }
+                ks.value = r.k; ks.onchange = () => { r.k = ks.value; if (isStack(r.k)) r.e = 0; else r.n = 1; rows(); chk() }
+                const num = (key, ph, w, dis) => { const lb = add(ln, 'label', ''); add(lb, 'small', '', ph); const e = stop(add(lb, 'input', 'field')); e.type = 'number'; e.min = 0; e.value = r[key]; e.disabled = !!dis; e.oninput = () => { r[key] = e.value; chk() }; return e }
+                num('e', '強化 +', '64px', !r.k || isStack(r.k)); num('n', '每次幾個', '80px', !r.k || !isStack(r.k)); num('price', '單價 ◉', '110px'); num('qty', '庫存', '80px')
+                const rm = add(ln, 'button', 'btn', '✕'); rm.onclick = () => { F.rows.splice(i, 1); if (!F.rows.length) F.rows.push({ k: '', e: 0, n: 1, price: '', qty: 1 }); rows(); chk() }
+            })
+            const ad = add(rl, 'button', 'btn', '＋ 加一列'); ad.onclick = () => { F.rows.push({ k: '', e: 0, n: 1, price: '', qty: 1 }); rows(); chk() }
+        }
+        const sumEl = add(gs, 'div', 'gmnote', ''), go2 = add(gs, 'button', 'btn big', '')
+        const items = () => F.rows.filter((r) => r.k).map((r) => ({ k: r.k, e: +r.e || 0, n: +r.n || 1, price: +r.price, qty: +r.qty }))
+        function chk() {
+            const it = items(), x = Math.round(+F.x), y = Math.round(+F.y)
+            sp.textContent = F.x !== '' && F.y !== '' && X.stall ? X.stall.spot(x, y) : ''
+            const tot = it.reduce((a, r) => a + (r.price > 0 && r.qty > 0 ? r.price * r.qty : 0), 0)
+            sumEl.textContent = it.length ? `共 ${it.length} 項；全部賣完最多回收 ◉ ${fmt(tot)}（金幣離開經濟，不給任何人）。` : '還沒有商品'
+            go2.disabled = !it.length || F.x === '' || F.y === '' || !F.name; go2.textContent = S.gfa ? '⚠ 再按一次確認建立' : '建立供應攤'
+        }
+        go2.onclick = async () => {
+            if (!S.gfa) { S.gfa = true; chk(); return }
+            S.gfa = false; go2.disabled = true
+            try {
+                const r = await rpc('gm_stall_open', { p_name: F.name, p_owner: F.owner, p_x: Math.round(+F.x), p_y: Math.round(+F.y), p_tint: F.tint | 0, p_hours: +F.hours, p_items: items() })
+                if (r.ok) { note(`供應攤 #${r.stall} 已開張`, 4000); S.gf = null; go('stalls') }
+                else { note((GW[r.reason] || r.reason) + (r.k ? r.k : '') + (r.why ? r.why : ''), 6000); chk() }
+            } catch (e) { note(errMsg(e)); chk() }
+        }
+        rows(); chk()
         const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
         const load = () => rpc('gm_stalls', { p_user: S.suser ? S.suser.id : null, p_env: S.senv || 'all', p_limit: 120, p_offset: 0 }).then((r) => {
             if (!box.isConnected) return
@@ -189,15 +241,23 @@ function render(body, tab, X) {
             const chk = add(box, 'div', 'gmchk')
             kv(chk, '開放', ({ off: '關閉', tester: '只有測試玩家', all: '所有玩家' })[c.on] || String(c.on)); kv(chk, '開放的站', (c.env || []).join('、') || '全部')
             kv(chk, '規則', `租金 ◉ ${fmt(c.rent)}・手續費 ${c.fee}%・${c.hours} 小時・最多 ${c.max} 件`); kv(chk, '近 7 天成交', `${fmt(sm.n)} 件・◉ ${fmt(sm.gold)}（手續費 ◉ ${fmt(sm.fee)}）・最高單價 ◉ ${fmt(sm.max)}`)
+            kv(chk, '間距', `左右 ${c.gx || '—'}・上下 ${c.gy || '—'}（腳底到腳底）`); kv(chk, '近 7 天 GM 供應攤', `${fmt(sm.gm_n)} 筆・回收 ◉ ${fmt(sm.gm_gold)}（全額離開經濟，和玩家成交分開記錄）`)
             add(box, 'div', 'gml', `營業中的攤位（${r.open.length}）`)
             if (!r.open.length) add(box, 'div', 'hint', '目前沒有營業中的攤位')
             else table(box, ['#', '站', '店名', '攤主', '位置', '剩', '開張', '到期', ''], r.open.map((t) => {
                 const who = add(document.createElement('span'), 'button', 'gmpk', t.owner || '?'); who.onclick = () => go('assets', { user: { id: t.user, name: t.owner || '?' } })
                 const cl = add(document.createElement('span'), 'button', 'btn', '收攤'); cl.onclick = async () => {
-                    const why = prompt(`由營運收掉攤位 #${t.id}「${t.name}」？未售出的商品會寄回給攤主。\n請填原因：`); if (!why) return
-                    try { const x = await rpc('gm_stall_close', { p_id: t.id, p_note: why }); note(x.ok ? `已收攤，寄回 ${x.n} 件` : '這個攤位已經收掉了', 4000); load() } catch (e) { note(errMsg(e)) }
+                    const why = prompt(t.kind === 'gm' ? `收掉 GM 供應攤 #${t.id}「${t.name}」？剩下的庫存會作廢（不給任何人）。\n請填原因：` : `由營運收掉攤位 #${t.id}「${t.name}」？未售出的商品會寄回給攤主。\n請填原因：`); if (!why) return
+                    try { const x = await rpc('gm_stall_close', { p_id: t.id, p_note: why }); note(x.ok ? (t.kind === 'gm' ? '已收攤，剩下的庫存已作廢' : `已收攤，寄回 ${x.n} 件`) : '這個攤位已經收掉了', 4000); load() } catch (e) { note(errMsg(e)) }
                 }
+                if (t.kind === 'gm') { who.textContent = `${t.owner}（GM 供應：${t.by || '?'}）`; who.onclick = null }
                 return [t.id, t.env, t.name, who, t.x + ', ' + t.y, t.left, day(t.at), day(t.exp) + (t.late ? '（已過期，待收）' : ''), cl]
+            }))
+            add(box, 'div', 'gml', `GM 供應攤成交（最近 ${(r.sales || []).length} 筆；金幣全額回收）`)
+            if (!(r.sales || []).length) add(box, 'div', 'hint', '沒有紀錄')
+            else table(box, ['時間', '站', '攤位', '商品', '價格（回收）', '買家（新識別碼）'], r.sales.map((z) => {
+                const bu = add(document.createElement('span'), 'button', 'gmpk', (z.bn || '?') + (z.bu ? ' #' + z.bu : '')); bu.onclick = () => go('assets', { user: { id: z.buyer, name: z.bn || '?' } })
+                return [day(z.at), z.env, '#' + z.stall, gear(document.createElement('span'), z), '◉ ' + fmt(z.price), bu]
             }))
             add(box, 'div', 'gml', `上架與成交紀錄（最近 ${r.rows.length} 筆）`)
             if (!r.rows.length) add(box, 'div', 'hint', '沒有紀錄')
@@ -205,6 +265,7 @@ function render(body, tab, X) {
                 const se = add(document.createElement('span'), 'button', 'gmpk', (x.sn || '?') + ' #' + x.u); se.onclick = () => go('assets', { user: { id: x.seller, name: x.sn || '?' } })
                 let bu = '—'; if (x.buyer) { bu = add(document.createElement('span'), 'button', 'gmpk', (x.bn || '?') + ' #' + x.bu); bu.onclick = () => go('assets', { user: { id: x.buyer, name: x.bn || '?' } }) }
                 const fl = document.createElement('span'); if (x.flag) add(fl, 'span', 'st wait', '留意')
+                if (x.qty != null) { se.textContent = x.sn || '?'; se.onclick = null; return [day(x.sold || x.at), x.env, (x.st === 'back' ? '已作廢' : x.st === 'sold' ? '售完' : '販售中') + `（已賣 ${x.sold_n}・剩 ${x.qty}）`, gear(document.createElement('span'), x), '◉ ' + fmt(x.price) + ' / 次', 'GM 供應（全額回收）', se, '—', '—', fl] }
                 return [day(x.sold || x.at), x.env, STT[x.st] + (x.st === 'back' && x.why ? '（' + (CW[x.why] || x.why) + '）' : ''), gear(document.createElement('span'), x), '◉ ' + fmt(x.price), x.fee == null ? '—' : '◉ ' + fmt(x.fee) + ' → 實得 ◉ ' + fmt(x.net), se, bu, x.mail ? '#' + x.mail + (x.claimed ? ' 已領' : ' 未領') : '—', fl]
             }))
         }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
