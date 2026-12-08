@@ -22,6 +22,13 @@ html = html.replace('<head>', '<head>\n<base href="../">').replace(/(href|src)="
 const build = (fs.readFileSync(path.join(src, 'src', 'game.js'), 'utf8').match(/const BUILD = '([^']+)'/) || [])[1] || '?' // 測試版的版本號跟著 game.js 的 BUILD
 html = html.replace(/<title>([^<]*)<\/title>/, `<title>$1（v${build} 測試版）</title>`)
 fs.writeFileSync(path.join(beta, 'index.html'), html)
+// gm.html（營運管理的獨立入口，不載入遊戲本體）：同樣用 <base href="../">，程式指到 beta/src/，「回到遊戲」指回測試版
+if (fs.existsSync(path.join(src, 'gm.html'))) {
+    let g = fs.readFileSync(path.join(src, 'gm.html'), 'utf8')
+    g = g.replace('<head>', '<head>\n<base href="../">').replace(/(href|src)="src\//g, '$1="beta/src/').replace('href="./"', 'href="beta/"').replace(/load\('src\//g, "load('beta/src/")
+    g = g.replace(/<title>([^<]*)<\/title>/, '<title>$1（測試版）</title>')
+    fs.writeFileSync(path.join(beta, 'gm.html'), g)
+}
 
 // src/：樣式表裡的 url(../assets/…) 多一層
 for (const f of fs.readdirSync(path.join(src, 'src'))) {

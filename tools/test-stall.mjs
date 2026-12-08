@@ -108,7 +108,7 @@ const [I1, I2, I3] = r.items.map((x) => x.id)
 // ── 5. 購買
 r = await buy(A, I2, 1500); ok(r.reason === 'own', '不能買自己的商品', r)
 r = await buy(B, I2, 1400); ok(r.reason === 'price' && r.price === 1500, '確認畫面的價格和伺服器不同：不成交', r)
-r = await buy(B, I2, 1500, { cl: PROD }); ok(!r.ok && r.reason === 'gone', '正式站買不到 Beta 攤位的商品（攤位只在開張的站存在）', r)
+r = await buy(B, I2, 1500, { cl: PROD }); ok(!r.ok && (r.reason === 'gone' || r.reason === 'staff'), '正式站買不到 Beta 攤位的商品（測試帳號在正式站本來就不能交易：staff）', r)
 await setSave(B, mkSave({ gold: 1499, uid: 50 }))
 r = await buy(B, I2, 1500); ok(r.reason === 'gold' && (await getSave(B)).data.gold === 1499, '金幣不足：不成交、不扣款', r)
 await setSave(B, mkSave({ gold: 100000, uid: 50, bag: Array(C.bag).fill(0).map((_, i) => ({ u: i + 1, k: W })) }))

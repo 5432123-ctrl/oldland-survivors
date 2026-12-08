@@ -128,12 +128,14 @@ ok(r.n === 1, '已失效的寄存信可以刪除', r)
 const st0 = await mails(A); await call(A, 'mail_list', {})
 ok(JSON.stringify(st0) === JSON.stringify(await mails(A)), '重新整理（再讀一次列表）不會重設期限', null)
 
-// 9. GM 掃描順便清除所有玩家逾期的寄存信
+// 9. GM 例行整理（gm_upkeep；2026-12-08 起和異常掃描分開）清除所有玩家逾期的寄存信
 await setSave(B, mkSave({ bag: fullBag(), uid: 100 }))
 await settle(B, await mkRun(B, [[G3, 1, 0]]))
 await db.query(`update public.mails set expires_at = now() - interval '1 minute' where user_id = $1`, [B])
 r = await call(GM, 'gm_scan', {})
-ok(r.ok && r.expired === 1 && (await mails(B))[0].expired_at, 'GM 掃描：清除離線玩家逾期的附件', r)
+ok(r.ok && !(await mails(B))[0].expired_at, 'GM 異常掃描不再順便清除信件（掃描、整理、清理分開）', r)
+r = await call(GM, 'gm_upkeep', {})
+ok(r.ok && r.expired === 1 && (await mails(B))[0].expired_at, 'GM 例行整理：清除離線玩家逾期的附件', r)
 
 // 10. 一般 GM 信件不受影響：沒有期限、背包不夠整封不領
 r = await call(GM, 'gm_mail_send', { p_target: 'one', p_user: A, p_sender: '', p_title: '補償', p_body: '', p_items: [{ k: G2, n: 2 }, { k: 'gold', n: 10 }] })
