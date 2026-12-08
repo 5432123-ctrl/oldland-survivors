@@ -1294,15 +1294,16 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 @media (max-height: 460px) { .qstrip { padding: 3px 8px; font-size: 12.5px; line-height: 1.4; } }
 
 /* ── 變身（死亡騎士・絕境覺醒）：全畫面閃光、HUD 的名稱與剩餘時間、全服廣播與千里魔鏡的標記 ── */
-#tfflash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 3; background: radial-gradient(ellipse at center, rgba(235, 215, 255, .85) 0%, rgba(120, 50, 200, .55) 45%, rgba(20, 0, 40, .75) 100%); }
-#tfbar { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); width: min(260px, 56vw); text-align: center; pointer-events: none; font-size: 14px; font-weight: bold; color: #e9d6ff; text-shadow: 0 1px 2px #000, 0 0 8px #7a3cff; }
-#tfbar .track { height: 5px; margin-top: 2px; background: #0d0f18cc; border: 1px solid #b06aff88; border-radius: 3px; overflow: hidden; }
-#tffill { height: 100%; width: 100%; background: linear-gradient(90deg, #7a3cff, #7df0ff); }
-#tfbar.low { color: #ffd2c8; } #tfbar.low #tffill { background: linear-gradient(90deg, #ff5a5a, #ffb86a); }
-#wbc.aw { border-color: #b06affcc; background: linear-gradient(90deg, #0000, #1c0a33f2 12%, #1c0a33f2 88%, #0000); color: #f0e4ff; font-weight: bold; text-shadow: 0 0 8px #7a3cff; }
-#chatLog .bc.aw { color: #dcc4ff; }
+#tfflash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 3; background: radial-gradient(ellipse at center, rgba(255, 236, 200, .85) 0%, rgba(230, 90, 20, .55) 45%, rgba(40, 6, 0, .75) 100%); }
+#tfbar { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); width: min(260px, 56vw); text-align: center; pointer-events: none; font-size: 14px; font-weight: bold; color: #ffe6cc; text-shadow: 0 1px 2px #000, 0 0 8px #ff5a1a; }
+#tfbar .track { height: 5px; margin-top: 2px; background: #0d0f18cc; border: 1px solid #ff8a3a88; border-radius: 3px; overflow: hidden; }
+#tffill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff5a1a, #ffd04a); }
+#tfbar.low { color: #ffd2c8; } #tfbar.low #tffill { background: linear-gradient(90deg, #c8281e, #ff6a4a); }
+#wbc.aw { border-color: #ff8a3acc; background: linear-gradient(90deg, #0000, #2a0f04f2 12%, #2a0f04f2 88%, #0000); color: #ffeeda; font-weight: bold; text-shadow: 0 0 8px #ff5a1a; }
+#chatLog .bc.aw { color: #ffc89a; }
 #chatLog .bc .bcgo { margin-left: 6px; padding: 1px 7px; font: inherit; font-size: 12px; color: #cfe6ff; background: #1f4a7a; border: 1px solid #5c8fc4; border-radius: 4px; cursor: pointer; }
-#infoBody .mirrow.legend { background: linear-gradient(90deg, #7a3cff26, #0000); border-bottom-color: #b06aff66; }
-#infoBody .mirrow.legend .mirtf { grid-column: 1 / -1; grid-row: 1; font-size: 13px; font-weight: bold; color: #dcc4ff; text-shadow: 0 0 6px #7a3cff; }
+#infoBody .mirrow.legend { background: linear-gradient(90deg, #ff6a2a26, #0000); border-bottom-color: #ff8a3a66; }
+#infoBody .mirrow.legend .mirtf { grid-column: 1 / -1; grid-row: 1; font-size: 13px; font-weight: bold; color: #ffc89a; text-shadow: 0 0 6px #ff5a1a; }
 #infoBody .mirrow.legend .mirl { grid-row: 2; } #infoBody .mirrow.legend .mirl.s { grid-row: 3; } #infoBody .mirrow.legend .btn.watch { grid-row: 2 / span 2; }
 @media (max-width: 620px), (max-height: 480px) { #tfbar { top: 78px; font-size: 12px; width: min(200px, 44vw); } }
+@media (max-height: 480px) { #banner.tfon { top: 37%; } } /* 手機橫向：變身倒數條在的時候，波次橫幅往下讓開 */

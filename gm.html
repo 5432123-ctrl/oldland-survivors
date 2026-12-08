@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>OLDLAND 營運管理（獨立入口）</title>
-<link rel="stylesheet" href="src/style.css?v=118">
+<link rel="stylesheet" href="src/style.css?v=119">
 <style>
 /* 獨立管理入口：不載入遊戲（game.js）。遊戲用戶端壞掉、或全服緊急維護時，GM 仍然可以從這裡查看與處置。 */
 html, body { position: static; height: auto; min-height: 100%; overflow: auto; background: #0d0b10; color: #cfc4a8; }
@@ -22,9 +22,9 @@ body { margin: 0; font-family: system-ui, "Noto Sans TC", sans-serif; }
 <div id="gmTop"><h1>OLDLAND 營運管理</h1><span class="who" id="gmWho">連線中…</span><a class="btn" id="gmGame" href="./">回到遊戲</a><button class="btn hidden" id="gmOut">登出</button></div>
 <div id="gmMain"><div id="gmGate">載入中…</div><div id="infoBody" class="hidden"></div></div>
 <div id="gmNote" class="hidden"></div>
-<script src="src/config.js?v=118"></script>
-<script src="src/account.js?v=118"></script>
-<script src="src/loot.js?v=118"></script>
+<script src="src/config.js?v=119"></script>
+<script src="src/account.js?v=119"></script>
+<script src="src/loot.js?v=119"></script>
 <script>
 // 獨立管理入口：只載入帳號連線（account.js）、道具名稱（loot.js）與管理畫面（gm-ops.js、gm-assets.js）。不載入遊戲本體。
 // 權限完全由伺服器判斷（每個 gm_* 函式都檢查 GM 身分）；不是 GM 的帳號在這裡什麼都查不到。
@@ -44,12 +44,24 @@ const note = (t, ms) => { const n = $('#gmNote'); n.textContent = t; n.classList
 const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
 const stop = (el) => el
 const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src + '?v=' + V; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s) })
+// 傳奇事件的即時通知：和遊戲內同一個大廳中繼。只有 GM 按下指定或取消的那一刻才載入連線程式、連上、發一則只有場次前 8 碼的提示就關掉——
+// 這一頁平常沒有任何長駐連線。提示誰都能發，事件只以伺服器為準；沒送到的由 run_drop 的 lg 記號備援。
+let netLoad = null
+function lgPing(run) {
+    if (typeof run !== 'string') return
+    netLoad = netLoad || load('src/net.js')
+    netLoad.then(() => {
+        const m = 'L' + run.slice(0, 8), dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+        const c = window.OLNet.create({ base: 'oldland-survivors/v1/' + (dev ? 'dev' : 'town1'), id: 'gm' + Math.random().toString(36).slice(2, 10), subs: ['rs'], onMsg() { }, onStatus: (s) => { if (s === 'online') { c.pub('b', m); setTimeout(() => c.close(), 1000) } } })
+        setTimeout(() => c.close(), 12000)
+    }).catch(() => { netLoad = null })
+}
 const ST = { ax: {}, tab: 'home' }
 // 分頁存在網址的 #，重新整理後停在同一頁
 const h0 = location.hash.slice(1); if (/^[a-z]+$/.test(h0)) ST.tab = h0
 function build() {
     const body = $('#infoBody'); body.innerHTML = ''
-    const X = { tab: ST.tab, host: 'web', add, stop, rpc: OLA.rpc, note, st: ST.ax, items: ITEMS, rarity: RARITY, roles: ROLE, me: OLA.user && OLA.user.id, dungeons: DUNGEONS,
+    const X = { tab: ST.tab, host: 'web', add, stop, rpc: OLA.rpc, note, st: ST.ax, items: ITEMS, rarity: RARITY, roles: ROLE, me: OLA.user && OLA.user.id, dungeons: DUNGEONS, lgPing,
         stall: { pos: () => null, spot: () => '（獨立入口不能預檢位置，請到遊戲內建立）', tints: ['1', '2', '3', '4', '5', '6'], stack: (k) => !!(ITEMS[k] && !ITEMS[k].slot) },
         go: (t, top) => { const y = window.scrollY; ST.tab = t; history.replaceState(null, '', '#' + t); build(); window.scrollTo(0, top ? 0 : y) } }
     window.OL_GMO.shell(body, X)

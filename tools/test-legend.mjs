@@ -5,7 +5,7 @@ import { boot } from './pg-mock.mjs'
 const { db, rpc, user } = await boot()
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 700)) } else console.log('✓ ' + msg) }
-const BETA = 'beta.118.1', PROD = 'prod.118.1'
+const BETA = 'beta.119.1', PROD = 'prod.119.1'
 const raw = (u, fn, a = {}, ch = BETA) => rpc(u, fn, a, ch)
 const call = async (u, fn, a = {}, ch = BETA) => (await rpc(u, fn, a, ch)).body
 const cfg = (o) => db.query(`update public.game_config set v = v || $1::jsonb where k = 'awaken'`, [JSON.stringify(o)])
@@ -74,7 +74,7 @@ r = await call(P, 'legend_take', { p_run: run })
 ok(r.ok && r.ev && r.ev.f === 'dk' && r.ev.secs === 180 && r.ev.mode === 'now' && (await ev(run))[0].seen_at, '玩家讀到自己的事件 { f, secs, mode }，並記下送達時間', r)
 await age(run, 60); r = await call(P, 'legend_fire', { p_run: run, p_t: 9999 })
 e = (await ev(run))[0]; let b = await bcs('beta')
-ok(r.ok && r.bc && e.status === 'fired' && e.t <= 66 && b.length === 1 && b[0].data.n === 'pp' && b[0].data.r === run && b[0].data.s === 180 && b[0].data.f === 'dk', '觸發：登記一次並寫入一則廣播（名字、副本、變身、秒數、場次）', [r, b[0] && b[0].data])
+ok(r.ok && r.bc && e.status === 'fired' && e.t <= 66 && b.length === 1 && b[0].data.n === 'pp' && b[0].data.r === run && b[0].data.s === 180 && b[0].data.f === 'dk' && b[0].data.m === 'now', '觸發：登記一次並寫入一則廣播（名字、副本、變身、秒數、場次、觸發情境 now）', [r, b[0] && b[0].data])
 r = await call(P, 'legend_fire', { p_run: run, p_t: 70 }); ok(!r.ok && r.reason === 'none' && (await bcs('beta')).length === 1, '再觸發一次：拒絕，不重複廣播', r)
 r = await call(P, 'legend_take', { p_run: run }); ok(r.ok && r.ev === null, '觸發後讀不到待觸發事件（不會重複變身）', r)
 r = (await set(G, run)).body; ok(!r.ok && r.reason === 'dup', '觸發過的場次不能再指定（不能延長）', r)
@@ -136,13 +136,22 @@ const grun = await start(G); r = await call(G, 'awaken_test', { p_run: grun })
 ok(r.ok && (await row(grun)).is_test === true, 'GM 自用測試場次照舊（is_test）', r)
 r = (await set(G, grun)).body; ok(!r.ok && r.reason === 'norun', '測試場次不能當成傳奇事件的目標', r)
 
+// 舊版用戶端（還不認得傳奇事件）：清單標示 old、不能指定；v1.7.0 的用戶端可以
+const O = await mk('old@x', 'player'), orun = (await call(O, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'beta.115.1')).run
+r = await call(G, 'gm_legend_list'); const ol = r.runs.find((x) => x.run === orun)
+ok(ol && ol.old === true && r.runs.filter((x) => x.run !== orun).every((x) => x.old === false) && (await row(orun)).cv === 115, '清單：舊版用戶端的場次標示 old（場次記錄了用戶端版本）', ol)
+r = (await set(G, orun)).body; ok(!r.ok && r.reason === 'old' && (await ev(orun)).length === 0, '舊版用戶端的場次不能被指定（不對它發事件）', r)
+// fate 模式的廣播帶 m = fate
+const frun = await start(C); r = (await set(G, frun, { p_mode: 'fate' })).body; await call(C, 'legend_fire', { p_run: frun, p_t: 3 })
+b = await bcs('beta'); ok(r.ok && b[b.length - 1].data.r === frun && b[b.length - 1].data.m === 'fate', '下一次絕境觸發的廣播帶 m = fate', b[b.length - 1].data)
+
 // 封鎖中的帳號
 const brun = await start(Q); await db.query(`update public.profiles set banned = true where id = $1`, [Q])
 r = (await set(G, brun)).body; ok(!r.ok && r.reason === 'banned', '封鎖中的帳號不能被指定', r)
 
 // 履歷
 r = (await db.query(`select action, count(*)::int c from public.audit_log where action like 'legend_%' group by 1 order by 1`)).rows
-ok(r.length === 2 && r[0].action === 'legend_cancel' && r[0].c === 1 && r[1].action === 'legend_set' && r[1].c === 4, '操作履歷：4 次指定、1 次取消（被拒的不算）', r)
+ok(r.length === 2 && r[0].action === 'legend_cancel' && r[0].c === 1 && r[1].action === 'legend_set' && r[1].c === 5, '操作履歷：5 次指定、1 次取消（被拒的不算）', r)
 r = (await db.query(`select count(*)::int c from public.awaken_log where claimed_at is not null and run in (select run from public.legend_events)`)).rows[0]
 ok(r.c === 0, '指定事件不寫進自然覺醒的紀錄（兩者分開統計）')
 
