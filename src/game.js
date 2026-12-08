@@ -82,6 +82,7 @@ const IMAGES = {
     church: 'props/oldland-central-church-265x265.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
     house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
+    pstall: 'props/player-stall2-6x112x108.png', // 玩家擺攤：所有攤位共用這一張，6 種條紋布棚橫排（第二版）
     lamps: 'props/oldland-town-lamps-160x144.png', // 村莊路燈（日夜循環，Beta）：鐵製＋木柱吊燈兩款
     windmill: 'props/oldland-central-windmill-body-274x274.png', // v1.4.2：扇葉拿掉、改由程式轉動（原圖 oldland-central-windmill-274x274.png 留給正式版）
     gear: 'items/gear.png?v=3',
@@ -215,9 +216,9 @@ function cellCanvas(k, idx) {
     const c = document.createElement('canvas'); c.width = a.cw; c.height = a.ch; blit(c.getContext('2d'), k, idx, 0, 0, 1, true); return c
 }
 // 介面上的小角色圖：圖集還沒下載就等下載完再畫
-function picDraw(cv, k, idx, dx, dy) {
+function picDraw(cv, k, idx, dx, dy, s = 1) {
     const a = ATL[k]; if (!a) return
-    const go = () => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); blit(c, k, idx, dx, dy, 1) }
+    const go = () => { const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height); blit(c, k, idx, dx, dy, s) }
     if (atlOk(k)) go(); else need([a.g], true).then((ok) => { if (ok && cv.isConnected) go() })
 }
 const heroG = (spr) => (ATL[spr] ? ATL[spr].g : null)
@@ -727,7 +728,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.4.6'
+const BUILD = '1.5.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3534,15 +3535,17 @@ const TPROP = {
 const TOWN_OBJ = [
     ['fountain', 950, 592], ['hall', 262, 190], ['shop', 1690, 215], ['board', 1060, 415], ['mirror', MIRROR_X, MIRROR_Y], ['arch', 425, 1215],
     ['church', 170, 900], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
-    ['house3', 700, 175], ['house1', 1240, 175], ['house2', 1050, 1080], ['house1', 1440, 1110], ['house3', 810, 1205],
+    ['house3', 700, 175], ['house1', 1240, 175],
     ['pine', 480, 110], ['grove1', 930, 120], ['pinegrove', 1460, 130], ['pinegrove', 70, 420], ['oak1', 60, 700], ['grove1', 80, 1200], ['pine', 240, 1310],
     ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
-    ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['oak2', 1380, 560], ['blossom', 470, 400], ['oak1', 900, 980], ['oak2', 380, 620], ['blossom', 640, 960]
+    ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['blossom', 470, 400], ['oak2', 1060, 1240], ['blossom', 640, 960]
+    // 擺攤第二版之後（Beta）：拿掉南邊三棟沒有功能的裝飾房屋（1050,1080／1440,1110／810,1205）與旁邊的一盞路燈，
+    // 疏開廣場東側（1380,560）、南草地（900,980）的樹，西草地中央的橡樹（380,620）移到南緣（1060,1240），留出可以擺攤、逛街的草地
 ].map(([img, x, y]) => ({ k: 3, img, t: TPROP[img], x, y }))
 // 路燈（日夜循環）：廣場上方兩盞鐵製路燈，往外的村道路口各一盞木柱吊燈；數量少、照得遠（使用者回饋：路燈太多）
 const TOWN_LAMPS = [
     ['lampI', 832, 522], ['lampI', 1068, 522],
-    ['lampW', 548, 300], ['lampW', 1450, 280], ['lampW', 250, 660], ['lampW', 1440, 820], ['lampW', 330, 1150], ['lampW', 960, 1112]
+    ['lampW', 548, 300], ['lampW', 1450, 280], ['lampW', 250, 660], ['lampW', 1440, 820], ['lampW', 330, 1150]
 ]
 TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img], x, y, li }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
@@ -3605,7 +3608,7 @@ const POI = [
     ...NPCS
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false }
-const townBusy = () => !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden')
+const townBusy = () => !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden')
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -3617,10 +3620,11 @@ function netStart() {
     NET.since = performance.now(); NET.last = ''
     // 本機開發（localhost）用獨立的頻道，測試不會出現在正式服的城鎮裡
     const town = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'dev' : 'town1'
-    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
+    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {
+    if (sub === 'k') { stallHint(); return } // 擺攤：有攤位開張／成交／收攤（只是提示，內容以伺服器為準）
     if (sub === 'rs') { rsPoll(); return } // GM 排定／取消了全服重啟：向伺服器再查一次（內容以伺服器為準）
     if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
     const txt = tdec.decode(bytes)
@@ -4718,7 +4722,7 @@ function heroPreview() {
     c.clearRect(0, 0, 112, 112); if (!atlOk(spr)) { want(heroG(spr)); return }
     c.imageSmoothingEnabled = false
     const fr = Math.floor(T.p.at * n * 1.25) % n
-    blit(c, spr, fr, 56 - d.ax, 84 - d.ay)
+    blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s)
 }
 // 戰鬥 HUD 的 HP 條：每一幀核對，數值有變才動 DOM（受傷、回血、最大生命改變都即時反映；觀戰時顯示對方的）
 // ───────────────────────── 治癒藥水（自動喝水） ─────────────────────────
@@ -4846,9 +4850,9 @@ function enterTown(fromBattle) {
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null); themeFree() // 換色後的怪物圖只在戰鬥中用：回城就放掉
-    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#town', true)
+    hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
-    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
+    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -4867,6 +4871,7 @@ function updateTown(dt) {
     for (const a of ARCH_POSTS) push(a[0], a[1], 10)
     if (wenOn()) { updateWen(dt); push(WEN.x, WEN.y, 6) }
     for (const n of NPCS) { if (!npcOn(n)) continue; push(n.x, n.y, 6); n.dir = Math.hypot(p.x - n.x, p.y - n.y) < 210 ? dirOf(p.x - n.x, p.y - n.y) : 0 }
+    const sNear = stallTick(p, push) // 擺攤：攤位的碰撞、選位預覽；回傳走近的攤位
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
     for (const o of NET.others.values()) {
         o.at += dt; if (o.sayT > 0) o.sayT -= dt
@@ -4876,6 +4881,7 @@ function updateTown(dt) {
     }
     let near = null, bd = 1e9
     for (const q of POI) { if (!npcOn(q)) continue; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d < q.r && d < bd) { bd = d; near = q } }
+    if (STALL.place) near = null; else if (sNear && (!near || near.k !== 5)) near = sNear // NPC 優先；選位中不觸發其他互動
     if (near !== T.near) { T.near = near; if (near && near.lines) sayPick(near, near.lines()); const b = $('#btnAct'); if (near) b.textContent = near.act; show('#btnAct', !!near) }
     T.hudAcc += dt; if (T.hudAcc > 0.5) { T.hudAcc = 0; townHud() }
     if (GW.eq) heroPreview()
@@ -4993,7 +4999,7 @@ const SCN = {
     // 風車：新的原圖（拿掉扇葉的風車本體＋左上角一片扇葉的樣板，見 tools/windmill_body.py）
     mill: { hx: 129, hy: 104, sail: [2, 2, 26, 64], body: [56, 40, 222, 250], gap: 26 },
     // 城鎮的蝴蝶：在花叢、花樹附近繞
-    fly: [[470, 440, '#fff3d6'], [1262, 540, '#ffd75a'], [640, 975, '#f7b0cf'], [1752, 1060, '#fff3d6'], [612, 470, '#ffd75a'], [1060, 1120, '#f7b0cf'], [300, 1000, '#fff3d6']],
+    fly: [[470, 440, '#fff3d6'], [1262, 540, '#ffd75a'], [640, 975, '#f7b0cf'], [1752, 1060, '#fff3d6'], [612, 470, '#ffd75a'], [1070, 1150, '#f7b0cf'], [300, 1000, '#fff3d6']],
     // 墓穴：火盆的火焰中心、骷髏燭台的燭芯（原圖座標）
     brazier: [64, 62], wicks: [[36, 9], [44, 11], [54, 7], [65, 14], [72, 8], [81, 13], [86, 25], [27, 21], [53, 23], [38, 29], [74, 30], [62, 38]]
 }
@@ -5097,6 +5103,7 @@ const DN = {
     // 天色關鍵影格：[一輪中的秒數, 夜色 0～1, multiply 顏色 r, g, b]（0 = 白天開始；540 黃昏開始；660 入夜；1080 清晨開始）
     key: [[0, 0, 255, 255, 255], [540, 0, 255, 255, 255], [575, 0.12, 255, 228, 186], [610, 0.35, 236, 170, 140], [638, 0.7, 138, 116, 164], [660, 1, 74, 88, 148],
         [870, 1, 64, 78, 138], [1080, 1, 74, 88, 148], [1112, 0.72, 120, 120, 172], [1150, 0.38, 222, 178, 186], [1182, 0.1, 255, 230, 214], [1200, 0, 255, 255, 255]],
+    phase: [[0, '白天'], [540, '黃昏'], [660, '夜晚'], [1080, '清晨']],
     // 路燈：[x, y, 0 = 鐵製（廣場）／1 = 木柱吊燈（村道）]
     lamps: [],
     // 窗戶（原圖座標）：[中心 x, 中心 y, 半寬, 半高]；house2 是 house3 的左右鏡像
@@ -5110,6 +5117,10 @@ const DN = {
     hallLamp: [[81, 180], [146, 186]] // 公會大廳門口的兩盞壁燈
 }
 DN.win.house2 = DN.win.house3.map(([x, y, a, b]) => [210 - x, y, a, b])
+{ // 測試用（只在 Beta）：?tod=day|dusk|night|dawn|秒數 固定時段；?tod=fast 讓一輪變成 2 分鐘。畫面右下角會出現可以點的切換鈕
+    const q = /[?&]tod=([\w.]+)/.exec(location.search)
+    if (q && (BETA || location.hostname === 'localhost')) { const v = q[1], m = { day: 300, dusk: 600, night: 860, dawn: 1130 }; if (v === 'fast') DN.fast = 10; else DN.fix = m[v] !== undefined ? m[v] : (+v || 0) % 1200; DN.test = true }
+}
 const dnSmooth = (a) => a * a * (3 - 2 * a)
 // 現在是一輪中的第幾秒（伺服器時間；時鐘校正用平滑的方式套上，避免剛開頁量到時差時天色突然跳）
 function dnClock() {
@@ -5269,6 +5280,22 @@ function dnNight(L, Tp, vw, vh, list, st) {
         ctx.restore()
     }
 }
+// 測試用的時段切換鈕（只有 Beta 網址帶 ?tod= 時才出現）
+function dnTestUI() {
+    let b = $('#dnTest')
+    if (!b) {
+        b = document.createElement('button'); b.id = 'dnTest'
+        b.style.cssText = 'position:fixed;left:8px;top:64px;z-index:50;padding:6px 10px;border-radius:6px;border:1px solid #d9b45a;background:rgba(20,17,13,.85);color:#ffe2a0;font:bold 13px sans-serif;cursor:pointer'
+        const seq = [['白天', 300, 1], ['黃昏', 590, 1], ['夜晚', 860, 1], ['清晨', 1120, 1], ['快轉×10', null, 10], ['真實時間', null, 1]]
+        b.onclick = () => { DN.ti = ((DN.ti ?? -1) + 1) % seq.length; const s = seq[DN.ti]; DN.fix = s[1]; DN.fast = s[2] }
+        document.body.appendChild(b)
+    }
+    if (state !== 'town') { b.style.display = 'none'; return }
+    b.style.display = ''
+    let p = DN.phase[0][1]; for (const [s, nm] of DN.phase) if (DN.t >= s) p = nm
+    const m = Math.floor(DN.t / 60), s = Math.floor(DN.t % 60), txt = `🕒 ${p} ${m}:${String(s).padStart(2, '0')}${DN.fast > 1 ? ' ×' + DN.fast : DN.fix !== null ? ' 固定' : ''}（點一下切換）`
+    if (b.textContent !== txt) b.textContent = txt
+}
 function renderTown() {
     const p = T.p, z = ZOOM * DPR, vw = W / ZOOM, vh = H / ZOOM
     const camX = vw >= TW ? TW / 2 : clamp(p.x, vw / 2, TW - vw / 2), camY = vh >= TH ? TH / 2 : clamp(p.y - 30, vh / 2, TH - vh / 2), L = camX - vw / 2, Tp = camY - vh / 2
@@ -5290,12 +5317,15 @@ function renderTown() {
     for (const o of TOWN_OBJ) { if (o.x < L - 160 || o.x > L + vw + 160 || o.y < Tp - 120 || o.y > Tp + vh + 280) continue; drawList.push(o) }
     for (const n of NPCS) if (npcOn(n)) drawList.push(n)
     if (wenOn()) drawList.push(WEN)
+    T.cl = L; T.ct = Tp
+    if (STALL.on) for (const o of STALL.rows) { if (o.x < L - 56 || o.x > L + vw + 56 || o.y < Tp - 20 || o.y > Tp + vh + 110) continue; drawList.push(o) } // 擺攤：只畫看得到的
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
     drawList.sort((a, b) => a.y - b.y)
     const st = scnNow()
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
-    for (const o of drawList) if (o.k !== 3) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
+    for (const o of drawList) if (o.k !== 3 && o.k !== 7) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
+    if (STALL.place) stallGhost()
     for (const o of drawList) {
         if (o.k === 3) {
             const t = o.t, im = IMG[t.src || o.img]; if (!im) continue
@@ -5314,7 +5344,8 @@ function renderTown() {
             const im = IMG[o.img]
             if (im && o.fw) ctx.drawImage(im, (Math.floor(p.at * 7) % o.nf) * o.fw, o.dir * o.fh, o.fw, o.fh, Math.round(o.x - o.s * o.ax), Math.round(o.y - o.s * o.ay), o.s * o.fw, o.s * o.fh)
             else if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
-        } else if (o.k === 6) {
+        } else if (o.k === 7) stallDraw(o)
+        else if (o.k === 6) {
             const im = IMG[o.img], fr = Math.floor(o.at * (o.walk ? 10 : 6)) % 8
             if (im) ctx.drawImage(im, (o.walk ? 8 + fr : fr) * 96, o.dir * 96, 96, 96, Math.round(o.x - 48 * WEN_S), Math.round(o.y - 82 * WEN_S), 96 * WEN_S, 96 * WEN_S)
         } else {
@@ -5325,6 +5356,7 @@ function renderTown() {
     if (DN.on) dnUpdate()
     if (SCN.on && DN.day > 0) scnFlies(L, Tp, vw, vh, st)
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
+    if (DN.test) dnTestUI()
     // 螢幕座標的文字：互動點標籤、名字、對話泡泡
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
@@ -5337,7 +5369,9 @@ function renderTown() {
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
     }
-    for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
+    if (STALL.on) stallTags(drawList, sx, sy)
+    for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
+    if (STALL.on) stallTags(drawList, sx, sy, true)
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
     for (const n of wenOn() ? [...NPCS, WEN] : NPCS) {
         if (!npcOn(n)) continue
@@ -5950,6 +5984,361 @@ async function gshopSell() {
     $('#btnGShopClose').onclick = closeGShop
     window.addEventListener('resize', () => { if (gshopOpen()) layoutTownWin('#gshopWin', 620) })
 }
+// ───────────────────────── 玩家擺攤（v1.5.0 正式開放） ─────────────────────────
+// 攤位是「靜態代理攤位」：有交易功能的城鎮物件，不是玩家角色。所有攤位共用一張圖（assets/props/player-stall2-6x112x108.png，6 種條紋布棚橫排），
+// 用來源矩形挑顏色，不為個別攤位另外產生圖或 Canvas。扣款、保管、成交、返還全部由伺服器結算（stall_*）。
+// 省資源的作法：進城只拿基本資料（stall_list：位置、店名、顏色）；商品在點開攤位時才讀（stall_view）；每分鐘輪詢一次、只在城鎮且分頁在前景時；
+// 有人開張／成交／收攤時用大廳的 k 頻道丟一個提示（沒有內容），其他人延後 1–4 秒各自重抓一次。出征、觀戰、標題畫面完全不查詢也不繪製。
+const STALL_PUBLIC = true // v1.5.0 正式開放：正式站所有玩家（訪客與 Google 登入相同）；Beta 站仍只給測試玩家（伺服器的 game_config 'stall' 依站別決定，用戶端只是不顯示）
+const STALL_S = 1, STALL_CW = 112, STALL_CH = 108, STALL_AY = 92, STALL_R = 40 // 顯示倍率、圖格、腳底（圖格內 y）、碰撞半徑
+const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, polled: 0, skew: 0, loading: false, hint: 0, dx: 0, dy: 0,
+    mode: '', v: null, vid: 0, sel: 0, arm: 0, busy: false, say: '', pin: 0, tap: 0,
+    pick: [], name: '', tint: 0, last: 0, place: false, why: 'x', gx: 0, gy: 0 }
+// 第二版布棚：參考道具商人莉娜的橘白條紋攤，六種低彩度的條紋布（木頭顏色都一樣）。STALL_TINT 是布棚的主色（選色按鈕用），STALL_CREAM 是條紋的淺色
+const STALL_TINT = ['#ce6e34', '#a04634', '#80583c', '#546a44', '#586a7e', '#aa8042'], STALL_TINT_N = ['橘白', '磚紅米白', '暖棕米白', '暗綠米白', '灰藍米白', '黃褐亞麻'], STALL_CREAM = ['#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#dccca8']
+const STALL_WHY = { off: '擺攤還沒有開放。', have: '你已經有一個營業中的攤位了。', name: '店名長度不對。', name_bad: '這個店名不能使用，換一個吧。', near: '離別的攤位太近了，換一塊空地。', spot: '這裡不能擺攤，換一塊空地。',
+    price: '價格不對，請重新確認。', cannot: '這件道具不能擺攤販售。', frozen: '有一件裝備正由營運團隊處理中，暫時不能上架。', gone: '這個攤位已經不在了。', closed: '這個攤位已經收攤了。', sold: '慢了一步，這件商品剛剛被買走了。',
+    own: '不能購買自己攤位上的商品。', full: '背包已滿，沒有購買（金幣沒有扣）。先整理背包再來。', gold: '金幣不足。', restart: '伺服器即將重啟，暫時不能交易。', none: '你目前沒有營業中的攤位。' }
+const stallOn = () => (BETA ? isTester() : STALL_PUBLIC) && !!OLA && ACCT.ready && !ACCT.banned
+const stallOpen = () => !$('#stall').classList.contains('hidden')
+const stallNow = () => Date.now() + STALL.skew
+const stallLeft = (exp) => { const s = Math.max(0, exp - stallNow() / 1000); return s >= 3600 ? `${Math.floor(s / 3600)} 小時 ${Math.floor((s % 3600) / 60)} 分` : s >= 60 ? `${Math.floor(s / 60)} 分鐘` : '不到 1 分鐘' }
+const stallCan = (o) => !!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax)
+const stallHud = () => { const b = $('#btnStall'); b.classList.toggle('hidden', !STALL.on); b.classList.toggle('on', !!STALL.mine); b.lastElementChild.textContent = STALL.mine ? '我的攤' : '擺攤' }
+function stallSet(rows) {
+    const old = STALL.map, m = new Map(), list = []
+    for (const a of rows) {
+        let o = old.get(a[0])
+        if (!o || o.name !== a[4] || o.mine !== !!a[5]) o = { k: 7, id: a[0], r: 80, tw: 0 }
+        o.x = a[1]; o.y = a[2]; o.tint = a[3]; o.name = a[4]; o.mine = !!a[5]; o.exp = a[6]; o.n = a[7]
+        o.label = (o.mine ? '★ ' : '') + o.name; o.act = o.mine ? '🏪 我的攤位：查看銷售' : '🛒 逛攤位：' + o.name; o.fn = () => openStall(o.id)
+        m.set(o.id, o); list.push(o)
+    }
+    STALL.map = m; STALL.rows = list; STALL.mine = list.find((o) => o.mine) || null
+    if (T.near && T.near.k === 7 && m.get(T.near.id) !== T.near) { T.near = null; show('#btnAct', false) }
+}
+async function stallPoll(force) {
+    if (state !== 'town' || !stallOn()) return
+    const t = performance.now(); if (STALL.loading || (!force && t - STALL.polled < 55000)) return
+    STALL.polled = t; STALL.loading = true
+    try {
+        const r = await OLA.rpc('stall_list', { p_cfg: !STALL.cfg })
+        if (r && r.cfg) STALL.cfg = r.cfg
+        STALL.on = !!(r && r.on && STALL.cfg); if (r && r.now) STALL.skew = r.now - Date.now()
+        stallSet(STALL.on ? r.rows || [] : [])
+    } catch (e) { if (!noFn(e)) console.warn('stall list', e) }
+    STALL.loading = false; stallHud()
+    if (STALL.place) STALL.why = 'x'
+}
+setInterval(() => { if (state === 'town' && !document.hidden) stallPoll() }, 60000)
+// 大廳提示：有攤位變動。延後一點再抓（很多人同時在村裡時錯開），而且 20 秒內最多抓一次
+function stallHint() { if (!STALL.on || STALL.hint || state !== 'town') return; STALL.hint = setTimeout(() => { STALL.hint = 0; if (performance.now() - STALL.polled > 20000) stallPoll(true); else STALL.polled = Math.min(STALL.polled, performance.now() - 40000) }, 1000 + Math.random() * 3000) }
+const stallTell = () => { if (NET.c) NET.c.pub('k', '1') }
+// @stall-rule-begin（tools/stall-spot.mjs 會取出這一段，在測試裡和伺服器的 _stall_spot 逐點比對）
+// 位置規則（和伺服器的 _stall_spot 同一套）：null = 可以；area 超出範圍／blocked 出生點、出征之門／view 攤位的底部占地 fp 碰到固定設施的保護範圍
+// （建築本體與門口、樹幹、燈座、NPC 的互動空間、勇者榜與千里魔鏡的正面…；布棚、樹冠之間的自然遮擋不算）／road 底部占地踩到村道或廣場
+// fp：攤位的底部占地（geo 3 起）；舊設定沒有 fp 時用整個外觀 sv
+function stallRule(x, y, c) {
+    const a = c.area
+    if (a && (x < a[0] || y < a[1] || x > a[2] || y > a[3])) return 'area'
+    for (const n of c.no || []) if (Math.hypot(x - n[0], (y - n[1]) * 1.6) < n[2]) return 'blocked'
+    const v = c.fp || c.sv || [52, 114, 52, 14]
+    for (const b of c.box || []) if (x - v[0] < b[2] && x + v[2] > b[0] && y - v[1] < b[3] && y + v[3] > b[1]) return 'view'
+    for (const n of c.ell || []) { const ex = (x - n[0]) / n[2], ey = (y - n[1]) / n[3]; if (ex * ex + ey * ey < 1) return 'road' }
+    const pts = c.road_pts || [[0, 0]], g = c.rg
+    if (g && g.b) {
+        if (!g.bits) { g.bits = new Uint8Array(g.b.length >> 1); for (let i = 0; i < g.bits.length; i++) g.bits[i] = parseInt(g.b.substr(i * 2, 2), 16) }
+        for (const q of pts) { const cx = Math.floor((x + q[0]) / g.c), cy = Math.floor((y + q[1]) / g.c); if (cx >= 0 && cy >= 0 && cx < g.w && cy < g.h) { const i = cy * g.w + cx; if ((g.bits[i >> 3] >> (i & 7)) & 1) return 'road' } }
+    }
+    const w = c.road_w || 66
+    for (const q of pts) { const px = x + q[0], py = y + q[1]
+        for (const ln of c.road || []) for (let i = 0; i + 1 < ln.length; i++) {
+            const ax = ln[i][0], ay = ln[i][1], bx = ln[i + 1][0], by = ln[i + 1][1], l2 = (bx - ax) ** 2 + (by - ay) ** 2, t = l2 ? Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / l2)) : 0
+            if (Math.hypot(px - (ax + t * (bx - ax)), py - (ay + t * (by - ay))) < w) return 'road'
+        } }
+    return null
+}
+// @stall-rule-end
+// 這個位置能不能擺攤（位置規則＋攤位之間左右 gx、上下 gy 的間距；伺服器會再驗一次）：'' = 可以
+function stallSpot(x, y) {
+    const c = STALL.cfg, why = stallRule(x, y, c); if (why) return why
+    const gx = c.gx || 176, gy = c.gy || 156
+    for (const o of STALL.rows) if (Math.abs(o.x - x) < gx && Math.abs(o.y - y) < gy) return 'near'
+    return ''
+}
+const STALL_SPOT = { '': '✔ 這塊空地可以擺攤', area: '✘ 這裡超出可以擺攤的範圍', blocked: '✘ 不能擋住出生點與出征之門', view: '✘ 太靠近建築、門口、村民或設施了', road: '✘ 攤位不能壓到村道與廣場', near: '✘ 離別的攤位太近了' }
+// 每幀（只在城鎮）：碰撞、選位預覽。回傳走近的攤位（給互動提示用）
+function stallTick(p, push) {
+    if (!STALL.on) return null
+    let near = null, bd = 1e9, keep = null
+    for (const o of STALL.rows) {
+        const dx = p.x - o.x; if (dx > 130 || dx < -130) continue
+        const dy = p.y - o.y; if (dy > 130 || dy < -130) continue
+        push(o.x, o.y, STALL_R)
+        const d = Math.hypot(p.x - o.x, p.y - o.y); if (d < o.r && d < bd) { bd = d; near = o }
+        if (o.id === STALL.pin && d < o.r + 40) keep = o
+    }
+    // 選取不會因為小幅移動就跳到別的攤位：已經選定（點過或走近）的攤位，在離開它的範圍之前都保持選取。
+    // 從遠處點選的攤位（STALL.tap）在 8 秒內保持標示，走到它旁邊就直接選中；這段時間不自動改選路過的其他攤位
+    if (keep) near = keep
+    else if (!STALL.place && STALL.tap && performance.now() < STALL.tap && STALL.map.has(STALL.pin)) return null
+    STALL.tap = 0; STALL.pin = near ? near.id : 0
+    if (STALL.place) {
+        if (townBusy()) { stallPlaceEnd(); return null }
+        const gx = Math.round(p.x), gy = Math.round(p.y) + 58
+        if (gx !== STALL.gx || gy !== STALL.gy || STALL.why === 'x') {
+            STALL.gx = gx; STALL.gy = gy; const why = stallSpot(gx, gy)
+            if (why !== STALL.why) { STALL.why = why; stallBar() }
+        }
+        return null
+    }
+    return near
+}
+function stallBar() {
+    const ok = STALL.why === '', c = STALL.cfg
+    $('#stallBarTxt').textContent = STALL.busy ? '正在向市集登記…' : STALL_SPOT[STALL.why] || '走到想擺攤的空地'
+    $('#stallBarTxt').className = ok ? 'ok' : 'no'
+    const b = $('#btnStallHere'); b.disabled = !ok || STALL.busy; b.textContent = `在這裡開張（租金 ◉ ${(c.rent | 0).toLocaleString()}）`
+    $('#btnStallBack').disabled = STALL.busy
+}
+function stallPlaceEnd(back) { STALL.place = false; show('#stallBar', false); if (back) { STALL.mode = 'setup'; show('#stall', true); renderStall() } }
+// 畫一個攤位（世界座標；renderTown 的 y 排序清單裡呼叫）
+function stallDraw(o, alpha) {
+    const im = IMG.pstall; if (!im) return
+    ctx.imageSmoothingEnabled = true; if (alpha) ctx.globalAlpha = alpha
+    ctx.drawImage(im, o.tint * STALL_CW, 0, STALL_CW, STALL_CH, Math.round(o.x - STALL_CW / 2 * STALL_S), Math.round(o.y - STALL_AY * STALL_S), STALL_CW * STALL_S, STALL_CH * STALL_S)
+    ctx.imageSmoothingEnabled = false; if (alpha) ctx.globalAlpha = 1
+}
+// 選位預覽（只在選位時出現）：腳下的攤位範圍（左右 gx、上下 gy 的一半；別的攤位不能進來，玩家可以走過）＋半透明的攤位
+function stallGhost() {
+    const ok = STALL.why === '', c = STALL.cfg, hw = (c.gx || 176) / 2, hh = (c.gy || 156) / 2
+    ctx.fillStyle = ok ? 'rgba(120,230,120,0.2)' : 'rgba(255,90,70,0.24)'; ctx.strokeStyle = ok ? 'rgba(170,255,160,0.85)' : 'rgba(255,130,110,0.85)'; ctx.lineWidth = 2
+    ctx.setLineDash([8, 6]); rrect(STALL.gx - hw, STALL.gy - hh * 0.4 - 10, hw * 2, hh * 0.8, 10); ctx.fill(); ctx.stroke(); ctx.setLineDash([])
+    stallDraw({ x: STALL.gx, y: STALL.gy, tint: STALL.tint }, ok ? 0.8 : 0.45)
+}
+// 店名牌（螢幕座標，在所有攤位之後才畫，不會被後面攤位的布棚蓋住）：和 NPC 的稱號牌同一種樣式（深色底、金色細框、統一高度）。
+// 寬度有上限（太長的店名用「…」收尾）；文字寬度只在店名或縮放改變時量一次，之後每幀不再計算。選取中的攤位：底色轉為暖紅、框線變亮（不閃爍、不發光）
+const STALL_TAG_H = 19
+function stallTags(list, sx, sy, top) {
+    ctx.font = `bold 12px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+    const max = Math.max(84, Math.min(160, ((STALL.cfg && STALL.cfg.gx) || 176) * ZOOM - 12))
+    for (const o of list) {
+        if (o.k !== 7) continue
+        const hot = T.near === o || (STALL.tap > 0 && STALL.pin === o.id); if (hot !== !!top) continue // 選取中的店名牌最後才畫（在玩家名字之上）
+        if (!o.tw || o.tz !== max) {
+            let s = o.label; o.tz = max
+            if (ctx.measureText(s).width + 14 > max) { const a = Array.from(s); while (a.length > 2 && ctx.measureText(a.join('') + '…').width + 14 > max) a.pop(); s = a.join('') + '…' }
+            o.tl = s; o.tw = Math.ceil(ctx.measureText(s).width) + 14
+        }
+        const x = sx(o.x), y = sy(o.y - STALL_AY * STALL_S) - 8, w = o.tw
+        ctx.fillStyle = hot ? 'rgba(122,36,20,0.95)' : 'rgba(20,17,13,0.85)'; rrect(x - w / 2, y - STALL_TAG_H, w, STALL_TAG_H, 4); ctx.fill()
+        ctx.strokeStyle = hot ? '#ffe2a0' : '#d9b45a'; ctx.lineWidth = hot ? 1.5 : 1; ctx.stroke()
+        ctx.fillStyle = o.mine ? '#ffe07a' : '#f3d48a'; ctx.fillText(o.tl, x, y - 5)
+    }
+}
+// 直接點／按攤位：要走到攤位旁邊才打得開
+cv.addEventListener('pointerdown', (e) => { STALL.dx = e.clientX; STALL.dy = e.clientY }, true)
+cv.addEventListener('click', (e) => {
+    if (state !== 'town' || !STALL.on || STALL.place || townBusy() || Math.hypot(e.clientX - STALL.dx, e.clientY - STALL.dy) > 12) return
+    const r = cv.getBoundingClientRect(), wx = T.cl + (e.clientX - r.left) / ZOOM, wy = T.ct + (e.clientY - r.top) / ZOOM, p = T.p
+    // 點擊範圍＝攤位的整個外觀（含布棚）＋上方的店名牌；重疊時選前面（y 大）的
+    let hit = null; const v = (STALL.cfg && STALL.cfg.sv) || [52, 112, 52, 14], top = (STALL_TAG_H + 10) / ZOOM
+    for (const o of STALL.rows) if (wx > o.x - v[0] && wx < o.x + v[2] && wy > o.y - v[1] - top && wy < o.y + v[3] + 4 && (!hit || o.y > hit.y)) hit = o
+    if (!hit) return
+    initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
+    if (Math.hypot(p.x - hit.x, p.y - hit.y) > hit.r + 30) { STALL.pin = hit.id; STALL.tap = performance.now() + 8000; gearToast(hit.mine ? '走到自己的攤位旁邊，才能查看銷售與收攤。' : `走近「${hit.name}」才能看攤位上的商品。`, true); return }
+    STALL.pin = hit.id; STALL.tap = 0; openStall(hit.id)
+})
+
+// ── 視窗：逛攤位／我的攤位／擺攤準備 ──
+function closeStall() { if (STALL.busy) return; show('#stall', false); STALL.mode = ''; STALL.arm = 0; hideTip(); renderGear() }
+async function stallLoad(id) {
+    try {
+        const r = await OLA.rpc('stall_view', { p_id: id })
+        if (STALL.vid !== id || STALL.mode !== 'view') return
+        if (!r || !r.ok) { show('#stall', false); STALL.mode = ''; gearToast(STALL_WHY[(r && r.reason) || ''] || TOWN_WHY.net, true); stallPoll(true); return }
+        STALL.skew = r.now - Date.now(); STALL.v = r
+        const on = r.items.filter((it) => it.st === 'on'); if (!on.some((it) => it.id === STALL.sel)) STALL.sel = on.length ? on[0].id : r.items.length ? r.items[0].id : 0
+        renderStall()
+    } catch (e) { console.warn('stall view', e); if (STALL.vid === id && STALL.mode === 'view' && !STALL.v) { show('#stall', false); STALL.mode = ''; gearToast(noFn(e) ? TOWN_WHY.old : TOWN_WHY.net, true) } }
+}
+function openStall(id) {
+    if (state !== 'town' || !STALL.on || STALL.busy) return
+    Object.assign(STALL, { mode: 'view', v: null, vid: id, sel: 0, arm: 0 })
+    hideTip(); show('#stall', true); renderStall(); stallLoad(id)
+}
+function openStallSetup() {
+    if (state !== 'town' || !STALL.on || STALL.busy || STALL.place) return
+    initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
+    if (STALL.mine) return openStall(STALL.mine.id)
+    STALL.mode = 'setup'; STALL.arm = 0
+    if (!STALL.name) STALL.name = Array.from((save.name || '勇者') + '的攤位').slice(0, STALL.cfg.name_max || 12).join('')
+    hideTip(); show('#stall', true); renderStall()
+}
+const stallPicks = () => (STALL.pick = STALL.pick.filter((x) => save.bag.some((o) => o && o.u === x.u && stallCan(o))))
+const stallPriceOk = (v) => Number.isInteger(v) && v >= (STALL.cfg.pmin || 1) && v <= (STALL.cfg.pmax || 99999999)
+function stallSetupSum() {
+    const c = STALL.cfg, P = STALL.pick, name = cleanText(STALL.name, 40), nl = Array.from(name).length
+    const total = P.reduce((a, x) => a + (stallPriceOk(x.price) ? x.price : 0), 0), fee = P.reduce((a, x) => a + (stallPriceOk(x.price) ? Math.floor(x.price * c.fee / 100) : 0), 0)
+    const why = !P.length ? '先從背包選要賣的裝備' : nl < (c.name_min || 2) || nl > (c.name_max || 12) ? `店名要 ${c.name_min || 2}–${c.name_max || 12} 個字` : P.some((x) => !stallPriceOk(x.price)) ? '每件商品都要訂價' : (save.gold | 0) < c.rent ? `金幣不足（租金 ◉ ${c.rent.toLocaleString()}）` : ''
+    return { total, fee, why }
+}
+function stallSumHtml() {
+    const c = STALL.cfg, s = stallSetupSum()
+    return `<div class="gsum"><span>全部賣出可得</span><span><b>◉ ${(s.total - s.fee).toLocaleString()}</b></span></div><div class="fnote">售價合計 ◉ ${s.total.toLocaleString()}，成交時扣 ${c.fee}% 手續費（◉ ${s.fee.toLocaleString()}）。<br>開張租金 ◉ ${c.rent.toLocaleString()}（持有 ◉ ${(save.gold | 0).toLocaleString()}），營業 ${c.hours} 小時，租金不退還。</div>`
+        + `<button class="btn big" data-sdo="place"${s.why ? ' disabled' : ''}>${s.why || '下一步：選擇擺攤位置'}</button>`
+}
+function renderStall() {
+    if (!stallOpen()) return
+    const c = STALL.cfg; let h = '', title = '攤位'
+    if (STALL.mode === 'setup') {
+        title = '擺攤準備'; const P = stallPicks(), max = c.max || 8
+        h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，買到的人付的金幣會用信件寄給你。」</p><div class="fmain">`
+        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的裝備（最多 ${max} 件）</small></div><div class="dgrid">`
+        h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb=')).join('')
+        h += `</div><div class="fnote">只有裝備能擺攤（強化過的也可以）；強化石、藥水、卷軸等道具不能上架。<br>上架的裝備會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
+        h += `<div class="srow"><span>店名</span><input id="stallName" class="field" maxlength="${c.name_max || 12}" value="${fgEsc(STALL.name)}" placeholder="${c.name_min || 2}–${c.name_max || 12} 個字" autocomplete="off" spellcheck="false"></div>`
+        h += '<div class="srow"><span>布棚</span><span class="stints">' + STALL_TINT.slice(0, c.tints || 6).map((col, i) => `<button class="stint${STALL.tint === i ? ' on' : ''}" data-stint="${i}" style="background:repeating-linear-gradient(115deg,${col} 0 5px,${STALL_CREAM[i]} 5px 10px)" title="${STALL_TINT_N[i]}布棚"></button>`).join('') + '</span></div>'
+        h += `<div class="jl-t"><b>商品</b><small class="${P.length >= max ? 'no' : ''}">${P.length} / ${max}</small></div><div class="slist">`
+        if (!P.length) h += '<div class="fnone">從左邊的背包選裝備</div>'
+        for (const x of P) {
+            const o = save.bag.find((b) => b && b.u === x.u), I = ITEMS[o.k], q = RARITY[I.q || 0]
+            h += `<div class="sitem"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(o))}</b><label>◉<input class="field sprice" data-sp="${x.u}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="售價" autocomplete="off"></label><button class="fbtn" data-sx="${x.u}" title="取消上架">✕</button></div>`
+        }
+        h += `</div><div id="stallSum">${stallSumHtml()}</div></div></div>`
+    } else {
+        const v = STALL.v
+        if (!v) h += '<div class="fnone" style="min-height:220px">正在看攤位上的商品…</div>'
+        else if (v.mine) {
+            title = `我的攤位「${v.name}」`
+            const on = v.items.filter((it) => it.st === 'on'), sold = v.items.filter((it) => it.st === 'sold'), net = sold.reduce((a, it) => a + (+it.net || 0), 0)
+            const me = STALL.map.get(v.id), near = me && Math.hypot(T.p.x - me.x, T.p.y - me.y) < me.r + 30
+            h += `<p class="fq">營業中・剩餘 <b class="sleft">${stallLeft(v.exp)}</b>　｜　販售中 ${on.length} 件・已賣出 ${sold.length} 件・已入帳 <b class="sgold">◉ ${net.toLocaleString()}</b></p><div class="fmain"><div class="fl"><div class="jl-t"><b>商品</b><small>成交所得已寄到信箱</small></div><div class="slist tall">`
+            for (const it of v.items) {
+                const I = ITEMS[it.k]; if (!I) continue
+                const q = RARITY[I.q || 0]
+                h += `<button class="sitem${STALL.sel === it.id ? ' on' : ''}${it.st === 'on' ? '' : ' done'}" data-sv="${it.id}"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${it.e ? `<em class="en">+${it.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(it))}</b><em>${it.st === 'on' ? '◉ ' + (+it.price).toLocaleString() : it.st === 'sold' ? '已賣出' : '已返還'}</em></button>`
+            }
+            h += '</div></div><div class="fr">'
+            const it = v.items.find((x) => x.id === STALL.sel && ITEMS[x.k])
+            if (it) h += gsDetail({ k: it.k, e: it.e }, `<div class="fcost"><span>售價 ◉ ${(+it.price).toLocaleString()}</span><span class="gback">${it.st === 'sold' ? `已賣出・實收 ◉ ${(+it.net).toLocaleString()}` : it.st === 'on' ? `賣出實收 ◉ ${(+it.price - Math.floor(+it.price * v.fee / 100)).toLocaleString()}` : '已返還'}</span></div>`)
+            else h += '<div class="fnone">攤位上沒有商品</div>'
+            h += `<div class="fnote">手續費 ${v.fee}%，成交時從售價扣除；沒賣掉的商品會在收攤或到期時用信件寄回，沒有領取期限。</div>`
+            h += `<button class="btn big${STALL.arm === -1 ? ' arm' : ''}" data-sdo="close"${STALL.busy || !near ? ' disabled' : ''}>${STALL.busy ? '收攤中…' : !near ? '走到攤位旁邊才能收攤' : STALL.arm === -1 ? `⚠ 再按一次確認收攤${on.length ? `（寄回 ${on.length} 件）` : ''}` : '收攤'}</button></div></div>`
+        } else {
+            title = `「${v.name}」`
+            const on = v.items.filter((it) => it.st === 'on' && ITEMS[it.k])
+            h += `<p class="fq">攤主：<b>${fgEsc(v.owner || '旅人')}</b>　｜　營業剩餘 ${stallLeft(v.exp)}</p><div class="gtabs"><span class="stab">販售中 ${on.length} 件</span><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span></div><div class="fmain"><div class="fl"><div class="ggrid">`
+            for (const it of on) h += `<button class="gcell${STALL.sel === it.id ? ' on' : ''}${save.gold < it.price ? ' poor' : ''}" data-sv="${it.id}"><span class="slot q${ITEMS[it.k].q || 0}"><i class="ico" style="${icoPos(ITEMS[it.k])}"></i>${it.e ? `<em class="en">+${it.e}</em>` : ''}${(it.n || 1) > 1 ? `<b>${it.n}</b>` : ''}</span><em>◉ ${(+it.price).toLocaleString()}</em></button>`
+            h += `</div><div class="fnote">攤位上的商品由市集保管，買下後直接放進你的背包。<br>價格是攤主自己訂的，買之前看清楚品質、強化等級與能力。</div></div><div class="fr">`
+            const it = on.find((x) => x.id === STALL.sel)
+            if (!it) h += '<div class="fnone">這個攤位的商品都賣完了</div>'
+            else {
+                // 一次買到幾個（可堆疊的道具）與剩餘數量：只有攤位設定了才顯示
+                const nn = it.n || 1, I = ITEMS[it.k], okG = save.gold >= it.price, okB = bagFree() > 0 || (!!I.stack && save.bag.some((o) => o && o.k === it.k && (o.n || 1) + nn <= I.stack)), nm = fgEsc(instName(it)) + (nn > 1 ? ` ×${nn}` : '')
+                // 裝備用裝備的詳細資料（能力、比較）；道具只顯示圖示、名稱與說明
+                h += (I.slot ? gsDetail({ k: it.k, e: it.e, shop: 1 }, '') : `<div class="gprev"><div class="gbig q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i></div><div><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</b><small>道具・可堆疊（每格最多 ${I.stack}）</small></div></div><div class="gdesc">${fgEsc(I.desc || '')}</div>`) + (`<div class="fcost"><span class="${okG ? '' : 'no'}">售價 ◉ ${(+it.price).toLocaleString()}${nn > 1 ? `（${nn} 個）` : ''}<small>（持有 ${(save.gold | 0).toLocaleString()}）</small></span>${it.qty != null ? `<span class="gback">剩 ${it.qty} 份</span>` : ''}</div>`)
+                if (STALL.arm === it.id && okG && okB) h += `<div class="sconf"><div>確定用 <b>◉ ${(+it.price).toLocaleString()}</b> 買下<br><b style="color:${RARITY[ITEMS[it.k].q || 0][1]}">【${nm}】</b>？</div><div class="sbtns"><button class="btn big" data-sdo="buy"${STALL.busy ? ' disabled' : ''}>${STALL.busy ? '交易中…' : '確認購買'}</button><button class="btn" data-sdo="no"${STALL.busy ? ' disabled' : ''}>取消</button></div></div>`
+                else h += `<button class="btn big" data-sdo="arm"${okG && okB && !STALL.busy ? '' : ' disabled'}>${!okG ? '金幣不足' : !okB ? '背包已滿' : '購買　◉ ' + (+it.price).toLocaleString()}</button>`
+            }
+            h += '</div></div>'
+        }
+    }
+    $('#stallTitle').textContent = title; $('#stallBody').innerHTML = h; $('#stallWin').classList.toggle('busy', STALL.busy); layoutTownWin('#stallWin', 700)
+}
+async function stallBuy() {
+    const v = STALL.v, it = v && v.items.find((x) => x.id === STALL.sel && x.st === 'on'); if (!it || STALL.busy || TOWNQ.busy) return
+    STALL.busy = TOWNQ.busy = true; renderStall()
+    const r = await townRpc('stall_buy', { p_item: it.id, p_price: it.price })
+    STALL.busy = TOWNQ.busy = false; STALL.arm = 0
+    if (r.ok) {
+        coinSfx(); refreshMenu(); if (r.left > 0) it.qty = r.left; else { it.st = 'sold'; STALL.sel = 0 }
+        gearToast(`買下【${instName({ k: r.k, e: r.e })}】${(r.n || 1) > 1 ? ` ×${r.n}` : ''}，花費 ◉ ${(+r.price).toLocaleString()}，已放進背包。`)
+        stallTell(); stallPoll(true)
+    } else {
+        tone(240, 0.12, 'square', 0.05, -60)
+        gearToast(r.reason === 'price' ? '攤主剛改過這件商品，請重新確認。' : STALL_WHY[r.reason] || TOWN_WHY[r.reason] || TOWN_WHY.net, true)
+        if (r.reason === 'closed' || r.reason === 'gone') { show('#stall', false); STALL.mode = ''; stallPoll(true); renderGear(); return }
+    }
+    renderStall(); renderGear(); if (STALL.mode === 'view') stallLoad(v.id)
+}
+async function stallShut() {
+    if (STALL.busy || !STALL.v || !STALL.v.mine) return
+    STALL.busy = true; renderStall(); let r
+    try { r = await OLA.rpc('stall_close') } catch (e) { console.warn('stall close', e); r = { ok: false, reason: 'net' } }
+    STALL.busy = false; STALL.arm = 0
+    if (r && r.ok) {
+        tone(420, 0.1, 'triangle', 0.06, -120); show('#stall', false); STALL.mode = ''
+        gearToast(r.n ? `已經收攤，沒賣掉的 ${r.n} 件商品寄到信箱了（沒有領取期限）。` : '已經收攤。')
+        stallTell(); stallPoll(true); mailPoll(true); renderGear()
+    } else { gearToast(STALL_WHY[(r && r.reason) || ''] || TOWN_WHY[(r && r.reason) || 'net'] || TOWN_WHY.net, true); if (r && r.reason === 'none') { show('#stall', false); STALL.mode = ''; stallPoll(true) } else renderStall() }
+}
+async function stallPlaceGo() {
+    if (STALL.busy || TOWNQ.busy || !STALL.place || STALL.why !== '') return
+    const P = stallPicks(); if (!P.length) return stallPlaceEnd(true)
+    STALL.busy = TOWNQ.busy = true; stallBar()
+    const r = await townRpc('stall_open', { p_name: cleanText(STALL.name, 40), p_x: STALL.gx, p_y: STALL.gy, p_tint: STALL.tint, p_items: P.map((x) => ({ u: x.u, price: x.price })) })
+    STALL.busy = TOWNQ.busy = false
+    if (r.ok) {
+        STALL.pick = []; stallPlaceEnd(); coinSfx(); refreshMenu(); renderGear()
+        gearToast(`攤位開張了！營業 ${STALL.cfg.hours} 小時，成交所得會用信件寄給你。`)
+        chatLine('sys', '', `🏪 你的攤位「${cleanText(STALL.name, 40)}」開張了。離開、出征或下線都會繼續營業；走到攤位旁邊可以查看銷售或收攤。`)
+        stallTell(); await stallPoll(true)
+    } else {
+        tone(240, 0.12, 'square', 0.05, -60)
+        gearToast(r.reason === 'spot' ? (STALL_SPOT[r.why] || STALL_WHY.spot).replace('✘ ', '') : STALL_WHY[r.reason] || TOWN_WHY[r.reason] || TOWN_WHY.net, true)
+        if (r.reason === 'near' || r.reason === 'have') stallPoll(true)
+        if (['name', 'name_bad', 'price', 'cannot', 'frozen', 'noitem', 'gold', 'have'].includes(r.reason)) stallPlaceEnd(r.reason !== 'have'); else { STALL.why = 'x'; stallBar() }
+    }
+}
+{
+    const box = $('#stall')
+    box.addEventListener('click', (e) => {
+        const q = (sel) => e.target.closest(sel); let el
+        initAudio()
+        if (STALL.busy) return
+        if ((el = q('[data-sb]'))) {
+            const o = instAt(el.dataset.sb); if (!o) return
+            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast('這件道具不能擺攤販售（只有裝備可以）。', true) }
+            const i = STALL.pick.findIndex((x) => x.u === o.u)
+            if (i >= 0) STALL.pick.splice(i, 1)
+            else if (STALL.pick.length >= (STALL.cfg.max || 8)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(`一個攤位最多放 ${STALL.cfg.max || 8} 件商品。`, true) }
+            else STALL.pick.push({ u: o.u, price: 0 })
+            tone(i >= 0 ? 520 : 760, 0.05, 'triangle', 0.04); renderStall()
+            if (i < 0 && !hasTouch) { const inp = box.querySelector(`[data-sp="${o.u}"]`); if (inp) inp.focus() }
+        }
+        else if ((el = q('[data-sx]'))) { STALL.pick = STALL.pick.filter((x) => x.u !== +el.dataset.sx); tone(520, 0.05, 'triangle', 0.04); renderStall() }
+        else if ((el = q('[data-stint]'))) { STALL.tint = +el.dataset.stint; tone(700, 0.05, 'triangle', 0.04); for (const b of box.querySelectorAll('.stint')) b.classList.toggle('on', b === el) }
+        else if ((el = q('[data-sv]'))) { if (STALL.sel !== +el.dataset.sv) { STALL.sel = +el.dataset.sv; STALL.arm = 0; tone(760, 0.05, 'triangle', 0.04); renderStall() } }
+        else if ((el = q('[data-sdo]')) && !el.disabled) {
+            const a = el.dataset.sdo
+            if (a === 'arm') { STALL.arm = STALL.sel; tone(700, 0.06, 'triangle', 0.05); renderStall() }
+            else if (a === 'no') { STALL.arm = 0; renderStall() }
+            else if (a === 'buy') stallBuy()
+            else if (a === 'close') { if (STALL.arm === -1) stallShut(); else { STALL.arm = -1; tone(300, 0.08, 'square', 0.04); renderStall() } }
+            else if (a === 'place') {
+                if (stallSetupSum().why) return
+                show('#stall', false); STALL.mode = ''; STALL.place = true; STALL.why = 'x'; show('#stallBar', true); stallBar()
+                gearToast('走到想擺攤的空地——攤位會擺在你的正前方。綠色表示可以開張。')
+            }
+        }
+        else if (e.target === box) closeStall()
+    })
+    box.addEventListener('input', (e) => {
+        const el = e.target
+        if (el.id === 'stallName') STALL.name = el.value
+        else if (el.dataset.sp) { const v = el.value.replace(/[^\d]/g, '').slice(0, 8); if (v !== el.value) el.value = v; const x = STALL.pick.find((y) => y.u === +el.dataset.sp); if (x) x.price = v ? +v : 0 }
+        else return
+        const s = $('#stallSum'); if (s) s.innerHTML = stallSumHtml()
+    })
+    box.addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') { e.stopPropagation(); if (e.code === 'Enter' || e.code === 'NumpadEnter') e.target.blur(); else if (e.code === 'Escape') { e.target.blur(); closeStall() } } })
+    box.addEventListener('keyup', (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation() })
+    $('#btnStallClose').onclick = closeStall
+    $('#btnStall').onclick = openStallSetup
+    $('#btnStallHere').onclick = stallPlaceGo
+    $('#btnStallBack').onclick = () => { if (!STALL.busy) stallPlaceEnd(true) }
+    window.addEventListener('resize', () => { if (stallOpen()) layoutTownWin('#stallWin', 700) })
+}
 // 使用更名卷軸改名。帳號：先把待上傳的進度送出，再由伺服器扣卷軸＋改名（確保名稱唯一、卷軸真的存在）；訪客：本機直接改。
 function openRename() {
     if (!bagCount('rename')) return
@@ -6068,7 +6457,8 @@ window.addEventListener('keydown', (e) => {
     if (state === 'wheel' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { const b = $('#whBtn'); if (b && !b.disabled) b.click() }
     if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
     else if (state === 'town' && !e.repeat) {
-        if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (expOpen()) closeExp(); else if (forgeOpen()) closeForge(); else if (depotOpen()) closeDepot(); else if (gshopOpen()) closeGShop(); else if (mailOpen()) closeMail(); else { show('#shop', false); show('#info', false) } }
+        if (e.code === 'Escape' && STALL.place) { if (!STALL.busy) stallPlaceEnd(true) }
+        else if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (expOpen()) closeExp(); else if (forgeOpen()) closeForge(); else if (depotOpen()) closeDepot(); else if (gshopOpen()) closeGShop(); else if (stallOpen()) closeStall(); else if (mailOpen()) closeMail(); else { show('#shop', false); show('#info', false) } }
         else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (mailOpen()) { if (e.code === 'KeyL') closeMail() } else if (expOpen()) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') expPick(EX.dgi - 1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') expPick(EX.dgi + 1) } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
         else if (e.code === 'KeyK' && jobOn()) openJob()
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
@@ -7123,8 +7513,8 @@ function heroBlit(im, sx, sy, w, h, dx, dy, gold) {
     const a = ctx.globalAlpha; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * gold * 0.6; ctx.drawImage(TMP, 0, 0, w, h, dx, dy, w, h); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a
 }
 // 同 heroBlit，但來源是圖集的一格（idx），(dx, dy) = 原本圖格的左上角
-function heroCell(k, idx, dx, dy, gold) {
-    if (!gold) { blit(ctx, k, idx, dx, dy); return }
+function heroCell(k, idx, dx, dy, gold, s = 1) {
+    if (!gold) { blit(ctx, k, idx, dx, dy, s); return } // 金身只有騎士（s = 1）
     const a = ATL[k]; if (!a) return
     const f = a.f, j = idx * 7, p = f[j]; if (p === undefined || p < 0) return
     const im = PG[a.g] && PG[a.g][p]; if (!im) { want(a.g); return }
@@ -7164,7 +7554,7 @@ function drawPlayer(p) {
     if (ks) { heroCell(ks.img, kr * ATL[ks.img].cols + kc, p.x - ks.ax, p.y - ks.ay, gold) }
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
-        const d = SPR[spr]; heroCell(spr, sprIdx(spr, act, dir, fr), p.x - d.ax, p.y - d.ay, gold)
+        const d = SPR[spr]; heroCell(spr, sprIdx(spr, act, dir, fr), p.x - d.ax * d.s, p.y - d.ay * d.s, gold, d.s) // d.s：職業之間的人物比例（目前四職業都是 1）
     }
     ctx.globalAlpha = 1
     if (p.bub > 0 && !p.dead) { ctx.globalAlpha = p.bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(G.t * 14)) : 0.9; drawFx('bubble', G.t * 10 % 8, p.x, p.y - 30, 1.2); ctx.globalAlpha = 1 }
@@ -7694,7 +8084,7 @@ function crTick(dt, now) {
         if (cv._f === fr && cv._on === on) continue
         cv._f = fr; cv._on = on
         c.clearRect(0, 0, 96, 96); c.imageSmoothingEnabled = false
-        blit(c, spr, fr, 48 - sd.ax, 74 - sd.ay)
+        blit(c, spr, fr, 48 - sd.ax * sd.s, 74 - sd.ay * sd.s, sd.s)
     }
 }
 $('#crBack').onclick = crBack
@@ -7738,8 +8128,8 @@ function lgGoogle() {
     OLA.signIn().catch((e) => { if (b) b.disabled = false; acctNote('無法前往登入：' + e.message) })
 }
 function lgClsPic(cv, k) {
-    const C = CLASSES[k], a = ATL[C.spr]; if (!a) return
-    picDraw(cv, C.spr, 0, (cv.width - a.cw) / 2, (cv.height - a.ch) / 2)
+    const C = CLASSES[k], a = ATL[C.spr], ps = SPR[C.spr].s; if (!a) return
+    picDraw(cv, C.spr, 0, (cv.width - a.cw * ps) / 2, (cv.height - a.ch * ps) / 2, ps)
 }
 function lgBuild(ph) {
     const el = $('#lgMain'); el.innerHTML = ''; LG.hero = null; LG.submit = null
@@ -7843,7 +8233,7 @@ function lgDrawHero(now) {
     c.clearRect(0, 0, 112, 112); if (!atlOk(spr)) { want(heroG(spr)); return }
     c.imageSmoothingEnabled = false
     const n = nfOf(spr, 'idle'), fr = Math.floor(now / 1000 * n * 1.25) % n
-    blit(c, spr, fr, 56 - d.ax, 84 - d.ay)
+    blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s)
 }
 function lgStatus() {
     const u = ACCT.user, who = $('#lgWho'), st = $('#lgState')
@@ -7987,7 +8377,7 @@ function renderMail() {
         const live = mailLive(m), lf = mailLeft(m), lost = (m.lost && m.lost.length ? m.lost : !live && !m.claimed ? m.items : [])
         rh += `<div class="mmeta"><span>寄件人</span><b>${mailEsc(m.sender)}</b><span>收件人</span><b>${mailEsc(save.name || m.to || '')}</b><span>寄送時間</span><b>${mailTime(m.at)}</b>`
             + (m.exp ? `<span>領取期限</span><b class="${m.claimed ? '' : live ? (lf < 6 * 3600e3 ? 'mexp hot' : 'mexp') : 'mexp dead'}">${mailTime(m.exp)}${m.claimed ? '' : live ? `（剩 ${mailLeftTxt(lf)}）` : '（已逾期）'}</b>` : '') + '</div>'
-        rh += `<div class="mtext">${m.body ? mailEsc(m.body) : '<i>（沒有內文）</i>'}</div>`
+        rh += `<div class="mtext">${m.body ? mailEsc(m.body).replace(/\{\{item:([\w-]+):(\d+)\}\}/g, (_, k, e) => (ITEMS[k] ? mailEsc(instName({ k, e: +e })) : '裝備')) : '<i>（沒有內文）</i>'}</div>`
         if (m.items.length && live) rh += `<div class="matt"><div class="mat-t">附件<small>${m.claimed ? `已於 ${mailTime(m.claimed_at)} 領取` : '點一下看說明'}</small></div><div class="mslots${m.claimed ? ' got' : ''}">${m.items.map((it, i) => mailSlot(it, i)).join('')}</div></div>`
         else if (lost.length) rh += `<div class="matt lost"><div class="mat-t">附件<small>已於 ${mailTime(m.exp || m.expired_at)} 逾期，由驛站清除</small></div><div class="mslots got">${lost.map((it, i) => mailSlot(it, i, 'ml')).join('')}</div></div>`
         rh += '<div class="mbtns">'
@@ -7995,6 +8385,7 @@ function renderMail() {
         const keep = mailCan(m)
         rh += `<button class="btn" data-del${MAIL.busy || keep ? ' disabled' : ''} title="${keep ? '附件領取之後才能刪除' : '刪除這封信'}">刪除</button></div>`
         if (mailCan(m)) rh += m.kind === 'loot' ? '<div class="mhint warn">背包放不下時，放得下的先領，其餘附件繼續留在信裡（期限不變）。<b>逾期未領取的附件將會消失。</b></div>'
+            : m.kind === 'stall' ? '<div class="mhint">這是你在市集的資產，沒有領取期限。背包放不下時，放得下的先領，其餘繼續留在信裡。</div>'
             : '<div class="mhint">背包空間不夠時不會領取，附件會一直保留在信裡；整理背包後再領即可。</div>'
     }
     rh += '</div>'
@@ -8285,7 +8676,7 @@ function gmBuild(body) {
     const stop = (el) => { el.onkeydown = (e) => e.stopPropagation(); return el } // 在輸入框打字時不要觸發遊戲按鍵（Enter 關視窗、WASD…）
     if (v101On()) {
         const tabs = add(body, 'div', 'gmtabs')
-        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟'], ['assets', '資產'], ['flags', '異常'], ['recall', '回收'], ['econ', '經濟'], ['bugs', 'BUG 回報']]) {
+        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟'], ['assets', '資產'], ['flags', '異常'], ['recall', '回收'], ['econ', '經濟'], ['stalls', '擺攤'], ['bugs', 'BUG 回報']]) {
             const b = add(tabs, 'button', 'gmtab' + (GMS.tab === k ? ' on' : ''), t)
             b.onclick = () => { GMS.tab = k; GMS.confirm = null; GMS.rsConfirm = null; if (k === 'restart') GMS.rs = null; gmBuild(); $('#info .box').scrollTop = 0 }
         }
@@ -8326,7 +8717,7 @@ function gmBuild(body) {
     else gmLog(body, add)
 }
 // 資產／異常／回收／經濟（v1.0.5）：畫面程式在 src/gm-assets.js，GM 第一次點開這幾個分頁時才下載——一般玩家不會載入，也不會多發請求
-const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1 }
+const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
 let gmxP = null
 const gmxLoad = () => gmxP || (gmxP = new Promise((res, rej) => {
     const sc = document.createElement('script'); sc.src = GMX_SRC
@@ -8339,6 +8730,8 @@ function gmxShow(body, add, stop) {
         if (!hold.isConnected || GMS.tab !== tab) return
         hold.remove()
         M.render(body, tab, { add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id,
+            // GM 供應攤：GM 目前在村裡的位置（腳底換算成攤位腳底，和玩家選位相同）、客戶端的位置預檢、布棚名稱
+            stall: { pos: () => (state === 'town' && T.p ? [Math.round(T.p.x), Math.round(T.p.y) + 58] : null), spot: (x, y) => (STALL.cfg ? STALL_SPOT[stallSpot(x, y)] || '' : '（進城並打開擺攤後才能預檢位置）'), tints: STALL_TINT_N, stack: (k) => ITEMS[k] && ITEMS[k].stack },
             dungeons: DUNGEONS.map((d) => ({ id: d.id, name: d.name, diffs: (d.diffs || []).map((x) => x.name) })),
             go: (t, top) => { const bx = $('#info .box'), y = bx.scrollTop, ch = GMS.tab !== t; GMS.tab = t; gmBuild(); bx.scrollTop = ch || top ? 0 : y },
             mail: (to, title, body) => { GMS.to = to; GMS.all = false; GMS.title = title; GMS.body = body; GMS.tab = 'mail'; GMS.confirm = null; gmBuild(); $('#info .box').scrollTop = 0 } }) // BUG 回報 → 寄信（獎勵用一般郵件附件）
@@ -8873,6 +9266,7 @@ function frame(now) {
         else if (state === 'town') updateTown(dt)
         else if (state === 'watch') { try { updateWatch(dt) } catch (e) { console.warn('watch', e); watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
         { const nd = Math.min(1, raw / 1000); netTick(nd); specTick(nd) } // 連線用真實經過時間：手機掉幀（dt 被夾在 0.05）時心跳與快照節奏才不會變慢
+        if (DN.test && state !== 'town') dnTestUI() // 測試鈕：離開村莊就收起來
         if (state === 'town') renderTown()
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
@@ -8910,6 +9304,6 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR } }
 })()

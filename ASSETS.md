@@ -19,6 +19,7 @@
 | `assets/props/oldland-central-{arch,board,church,fountain,hall,house*,shop,stall,well,windmill}-*.png` | `public/props/` | 使用者製作的 OLDLAND 中央村莊建築（AI 生成後處理），城鎮大廳使用 |
 | `assets/props/oldland-central-windmill-body-274x274.png` | 由上一列的 `oldland-central-windmill-274x274.png` 改作：`tools/windmill_body.py` 拿掉四片扇葉，被扇葉蓋住的屋頂與塔身用 PixelLab `inpaint_image_pro_flash` 補畫（3 次，18 generations），左上角放一片轉正的原圖扇葉當樣板 | 場景生命感（Beta）：城鎮風車改由程式轉動扇葉；條款同 PixelLab |
 | `assets/props/oldland-town-lamps-160x144.png` | PixelLab `create_map_object`（basic，high top-down、high detail、detailed shading）生成的兩款路燈合成一張：左 80×144 鐵製路燈（id 3c2efb7f）、右 80×144 木柱吊燈（id b663e2ca）；同批第三款（已點亮的燈罩，不適合白天）未採用 | 村莊日夜循環（Beta）：廣場 4 盞鐵燈、村道 10 盞木燈，以 0.8 倍繪製；燈火、光暈由程式繪製；條款同 PixelLab |
+| `assets/props/player-stall2-6x112x108.png` | PixelLab `create_map_object`（basic，high top-down）生成的中世紀木製小攤位（id 1e3aefde，原圖在 `素材包/擺攤/stall-b.png`；同批另外兩款 stall-a／stall-c 未採用）。第二版由 `tools/stall_sheet.py` 依道具商人莉娜的橘白條紋攤重新上色：布棚改成斜條紋布（橘白、磚紅米白、暖棕米白、暗綠米白、灰藍米白、黃褐亞麻，低彩度），木頭統一調成暖色木材；橫排成一張 672×108（每格 112×108，14.7 KB）。第一版（藍紅綠紫金青單色布棚）的 `player-stall-6x112x108.png` 停用 | 玩家擺攤（Beta）：全村所有攤位共用這一張圖，用來源矩形挑布棚；靜態、沒有動畫與方向；條款同 PixelLab |
 | `assets/props/oldland-central-mirror-144x176.png` | `素材包/Map/中央村-物件-千里魔鏡-144x176.png` | v1.4.1 以 PixelLab（create_map_object）生成的「千里魔鏡」（出征情報・觀戰的城鎮地標），勇者榜告示板左邊 |
 | `assets/town/ground.jpg` | `art-src/tilesets/central-village-assets/像素草地圓環小徑地圖.png`（轉成 JPEG） | 使用者以 AI 生成的環形小徑地面，城鎮大廳的地圖 |
 | `assets/ground/grass-1.png` | `art-src/tilesets/central-village-assets/繁花綠草無盡草地-1.png` | 使用者以 AI 生成的草地 |
@@ -38,6 +39,7 @@
 | `assets/ui/{win,slot,hp-bar,btn-bag,btn-equip}.png` | `素材包/UI/`（character-status、hotbar-slot、hp-bar、buttons/item、buttons/skill；只裁掉四周透明邊）：win 是背包／裝備視窗外框（九宮格）、slot 道具格、hp-bar 戰鬥 HP 條、btn-bag／btn-equip 城鎮按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/ui/{btn-skill,btn-gear}.png` | `素材包/UI/`（buttons/skill、buttons/equip 裁掉透明邊）：btn-skill 是城鎮的「技能」按鈕（職業技能樹）、btn-gear 是技能樹開放後「裝備」按鈕改用的圖示（原本裝備按鈕借用的是 skill 圖示）。技能樹視窗沿用背包／裝備的 win 外框與 slot 格子 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/ui/btn-mail.png` | `tools/gen-mail-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上信封與紅色封蠟（24×24）。城鎮的「郵件」按鈕 | 外框為使用者提供的 OLDLAND UI 素材，信封自行繪製 |
+| `assets/ui/btn-stall.png` | `tools/gen-stall-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上紅白條紋布棚的小攤位（24×24，637 bytes）。城鎮的「擺攤」按鈕（Beta） | 外框為使用者提供的 OLDLAND UI 素材，攤位自行繪製 |
 | `assets/ui/btn-set.png` | `素材包/UI/buttons/setting.png`（齒輪按鈕，裁掉透明邊、縮成 24×24）。城鎮與戰鬥中的「設定」按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/items/dia.png` | `tools/gen-dia-icon.py` 程式繪製的鑽石圖示（32×32），郵件附件與背包的鑽石數量使用 | 自行生成 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
