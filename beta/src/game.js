@@ -3535,15 +3535,17 @@ const TPROP = {
 const TOWN_OBJ = [
     ['fountain', 950, 592], ['hall', 262, 190], ['shop', 1690, 215], ['board', 1060, 415], ['mirror', MIRROR_X, MIRROR_Y], ['arch', 425, 1215],
     ['church', 170, 900], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
-    ['house3', 700, 175], ['house1', 1240, 175], ['house2', 1050, 1080], ['house1', 1440, 1110], ['house3', 810, 1205],
+    ['house3', 700, 175], ['house1', 1240, 175],
     ['pine', 480, 110], ['grove1', 930, 120], ['pinegrove', 1460, 130], ['pinegrove', 70, 420], ['oak1', 60, 700], ['grove1', 80, 1200], ['pine', 240, 1310],
     ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
-    ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['oak2', 1380, 560], ['blossom', 470, 400], ['oak1', 900, 980], ['oak2', 380, 620], ['blossom', 640, 960]
+    ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['blossom', 470, 400], ['oak2', 1060, 1240], ['blossom', 640, 960]
+    // 擺攤第二版之後（Beta）：拿掉南邊三棟沒有功能的裝飾房屋（1050,1080／1440,1110／810,1205）與旁邊的一盞路燈，
+    // 疏開廣場東側（1380,560）、南草地（900,980）的樹，西草地中央的橡樹（380,620）移到南緣（1060,1240），留出可以擺攤、逛街的草地
 ].map(([img, x, y]) => ({ k: 3, img, t: TPROP[img], x, y }))
 // 路燈（日夜循環）：廣場上方兩盞鐵製路燈，往外的村道路口各一盞木柱吊燈；數量少、照得遠（使用者回饋：路燈太多）
 const TOWN_LAMPS = [
     ['lampI', 832, 522], ['lampI', 1068, 522],
-    ['lampW', 548, 300], ['lampW', 1450, 280], ['lampW', 250, 660], ['lampW', 1440, 820], ['lampW', 330, 1150], ['lampW', 960, 1112]
+    ['lampW', 548, 300], ['lampW', 1450, 280], ['lampW', 250, 660], ['lampW', 1440, 820], ['lampW', 330, 1150]
 ]
 TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img], x, y, li }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
@@ -4997,7 +4999,7 @@ const SCN = {
     // 風車：新的原圖（拿掉扇葉的風車本體＋左上角一片扇葉的樣板，見 tools/windmill_body.py）
     mill: { hx: 129, hy: 104, sail: [2, 2, 26, 64], body: [56, 40, 222, 250], gap: 26 },
     // 城鎮的蝴蝶：在花叢、花樹附近繞
-    fly: [[470, 440, '#fff3d6'], [1262, 540, '#ffd75a'], [640, 975, '#f7b0cf'], [1752, 1060, '#fff3d6'], [612, 470, '#ffd75a'], [1060, 1120, '#f7b0cf'], [300, 1000, '#fff3d6']],
+    fly: [[470, 440, '#fff3d6'], [1262, 540, '#ffd75a'], [640, 975, '#f7b0cf'], [1752, 1060, '#fff3d6'], [612, 470, '#ffd75a'], [1070, 1150, '#f7b0cf'], [300, 1000, '#fff3d6']],
     // 墓穴：火盆的火焰中心、骷髏燭台的燭芯（原圖座標）
     brazier: [64, 62], wicks: [[36, 9], [44, 11], [54, 7], [65, 14], [72, 8], [81, 13], [86, 25], [27, 21], [53, 23], [38, 29], [74, 30], [62, 38]]
 }
@@ -6033,12 +6035,14 @@ setInterval(() => { if (state === 'town' && !document.hidden) stallPoll() }, 600
 function stallHint() { if (!STALL.on || STALL.hint || state !== 'town') return; STALL.hint = setTimeout(() => { STALL.hint = 0; if (performance.now() - STALL.polled > 20000) stallPoll(true); else STALL.polled = Math.min(STALL.polled, performance.now() - 40000) }, 1000 + Math.random() * 3000) }
 const stallTell = () => { if (NET.c) NET.c.pub('k', '1') }
 // @stall-rule-begin（tools/stall-spot.mjs 會取出這一段，在測試裡和伺服器的 _stall_spot 逐點比對）
-// 位置規則（和伺服器的 _stall_spot 同一套）：null = 可以；area 超出範圍／blocked 出生點、出征之門／view 攤位的外觀會和固定設施（建築、樹、NPC、路燈…）重疊／road 在村道或廣場上
+// 位置規則（和伺服器的 _stall_spot 同一套）：null = 可以；area 超出範圍／blocked 出生點、出征之門／view 攤位的底部占地 fp 碰到固定設施的保護範圍
+// （建築本體與門口、樹幹、燈座、NPC 的互動空間、勇者榜與千里魔鏡的正面…；布棚、樹冠之間的自然遮擋不算）／road 底部占地踩到村道或廣場
+// fp：攤位的底部占地（geo 3 起）；舊設定沒有 fp 時用整個外觀 sv
 function stallRule(x, y, c) {
     const a = c.area
     if (a && (x < a[0] || y < a[1] || x > a[2] || y > a[3])) return 'area'
     for (const n of c.no || []) if (Math.hypot(x - n[0], (y - n[1]) * 1.6) < n[2]) return 'blocked'
-    const v = c.sv || [52, 114, 52, 14]
+    const v = c.fp || c.sv || [52, 114, 52, 14]
     for (const b of c.box || []) if (x - v[0] < b[2] && x + v[2] > b[0] && y - v[1] < b[3] && y + v[3] > b[1]) return 'view'
     for (const n of c.ell || []) { const ex = (x - n[0]) / n[2], ey = (y - n[1]) / n[3]; if (ex * ex + ey * ey < 1) return 'road' }
     const pts = c.road_pts || [[0, 0]], g = c.rg
@@ -6062,7 +6066,7 @@ function stallSpot(x, y) {
     for (const o of STALL.rows) if (Math.abs(o.x - x) < gx && Math.abs(o.y - y) < gy) return 'near'
     return ''
 }
-const STALL_SPOT = { '': '✔ 這塊空地可以擺攤', area: '✘ 這裡超出可以擺攤的範圍', blocked: '✘ 不能擋住出生點與出征之門', view: '✘ 會擋住建築、樹木、村民或設施', road: '✘ 不能擋住村道與廣場', near: '✘ 離別的攤位太近了' }
+const STALL_SPOT = { '': '✔ 這塊空地可以擺攤', area: '✘ 這裡超出可以擺攤的範圍', blocked: '✘ 不能擋住出生點與出征之門', view: '✘ 太靠近建築、門口、村民或設施了', road: '✘ 攤位不能壓到村道與廣場', near: '✘ 離別的攤位太近了' }
 // 每幀（只在城鎮）：碰撞、選位預覽。回傳走近的攤位（給互動提示用）
 function stallTick(p, push) {
     if (!STALL.on) return null
