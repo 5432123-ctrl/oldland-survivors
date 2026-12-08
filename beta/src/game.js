@@ -249,7 +249,7 @@ const SPR = {
     // 王族：GM 專屬的騎士造型（素材包 王族.zip + PixelLab PixMiniMax）
     royal: ROYAL_SPR,
     // 死亡騎士：變身造型（素材包 死亡騎士.zip，使用者提供；按需載入，不在開場預載）。128px 圖格、每幀置中；腳底約在中心下方 30 px
-    dknight: { cell: 128, ax: 64, ay: 90, s: 1, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 6, runatk: 9 } },
+    dknight: { cell: 128, ax: 64, ay: 90, s: 1.12, nf: { idle: 8, walk: 8, attack: 9, hurt: 9, death: 9, roll: 6, runatk: 9 } }, // s 1.12：傳奇變身比一般職業略大（站姿約 72px，騎士約 68px）；只放大繪製，腳底基準線、血條與碰撞判定不變
     // 亡骨墓穴（各幀以圖格中心置中；ay = 腳底）。巫妖王圖太大，依動作拆成 5 張（split：圖名 lich_<動作>，列 = 方向）
     cskel: { cell: 124, ax: 62, ay: 104, s: 0.75, nf: CRYPT_NF }, cghoul: { cell: 126, ax: 63, ay: 106, s: 0.72, nf: CRYPT_NF },
     cnecro: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF }, cguard: { cell: 132, ax: 66, ay: 110, s: 0.95, nf: CRYPT_NF },
@@ -1356,7 +1356,7 @@ function hurtPlayer(dmg, kind = '') {
     }
     gearHurt(p, kind)
     if (dmg >= p.hp && gearCheat(p)) return // 君王不死（裝備）／不死鳥之羽（BUFF）
-    if (dmg >= p.hp && awTry()) return // 絕境覺醒：其他保命手段都用完、這一擊真的會倒下時才輪到它
+    if (dmg >= p.hp && (lgGo(true) || awTry())) return // GM 指定的「下一次絕境」優先； 絕境覺醒：其他保命手段都用完、這一擊真的會倒下時才輪到它
     p.hp -= dmg
     if (G.stat && (kind === 'slam' || kind === 'env' || kind === 'dot')) { const S = G.stat; S[kind + 'N'] = (S[kind + 'N'] | 0) + 1; S[kind + 'D'] = (S[kind + 'D'] | 0) + dmg } // 開發統計（模擬用；不上傳）
     if (kind === 'slam') { p.binv = DMG_GUARD.boss; p.inv = Math.max(p.inv, 0.6 / G.df.aspd) } // 重擊後短暫不吃小怪的碰撞（大傷害可以蓋過小傷害，反過來不行）
@@ -3092,10 +3092,10 @@ const tfMul = (v) => clamp(+v || 1, 1, TF_MAX)
 // 變身素材按需載入：只有確定會用到（這場有覺醒資格、GM 測試、觀看變身中的玩家）才下載與解碼，結束後釋放
 function tfLoad(spr) { const g = heroG(spr); if (g && !PG[g]) need([g], true) }
 function tfFree(spr) { const g = heroG(spr); if (g && G && g !== heroG(G.spr || G.C.spr) && !(state === 'town')) drop([g]) }
-function tfStart(k, why) {
+function tfStart(k, why, secs) {
     const F = FORMS[k], p = G.p; if (!F || G.tf || p.dead || G.ghost || G.demo) return false
-    const spr = tfSpr(F, G.cls); tfLoad(spr)
-    G.tf = { k, F, t: F.secs, dur: F.secs, spr, why, warn: false }; G.tfUsed = 1; G.tfN = (G.tfN | 0) + 1
+    const spr = tfSpr(F, G.cls), dur = secs > 0 ? secs : F.secs; tfLoad(spr) // secs：GM 傳奇事件指定的持續時間（伺服器限制 30～180 秒）
+    G.tf = { k, F, t: dur, dur, spr, why, warn: false }; G.tfUsed = 1; G.tfN = (G.tfN | 0) + 1
     p.hp = Math.max(p.hp, Math.round(p.maxHp * F.heal)); p.god = Math.max(p.god, 2.5); p.slowT = 0
     for (const w in G.cd) if (!TF_HOLD[w]) G.cd[w] = Math.min(G.cd[w], 0.15) // 攻擊技能立刻就緒
     calcStats()
@@ -3104,7 +3104,7 @@ function tfStart(k, why) {
     sprFx('lnova', p.x, p.y - 10, 0.7, { s: 2.2 }); sprFx('shock', p.x, p.y - 28, 0.5, { s: 1.6, f1: 12 })
     G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 260, t: 0, life: 0.45, s: 1, g: 2 }); G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 420, t: 0, life: 0.7, s: 1, g: 2 })
     aoe(p.x, p.y, 240 * G.st.area, 40 + p.pl * 3, 520)
-    addNum(p.x, p.y - 76, F.name, '#ffd04a', true); banner(why === 'test' ? '【GM 測試】' + F.name : '絕境覺醒・' + F.name)
+    addNum(p.x, p.y - 76, F.name, '#ffd04a', true); banner(why === 'test' ? '【GM 測試】' + F.name : (why === 'legend' ? '傳奇降臨・' : '絕境覺醒・') + F.name)
     tone(55, 1.1, 'sawtooth', 0.16, 30); tone(110, 0.9, 'square', 0.07, -50, 0.05); tone(220, 0.5, 'triangle', 0.1, 660, 0.25); tone(880, 0.7, 'sine', 0.08, 880, 0.55); sfx('heavy-slash', 0.9, 0, 0.7)
     const fl = $('#tfflash'); if (fl) { fl.style.transition = 'none'; fl.style.opacity = 1; requestAnimationFrame(() => { fl.style.transition = 'opacity .9s'; fl.style.opacity = 0 }) }
     NET.acc = 9; tfHud(); return true
@@ -3163,6 +3163,35 @@ function awTry() {
     R.aw = null
     if (!tfStart(a.form, 'fate')) return false
     const t = Math.floor(G.t), go = (n) => OLA.rpc('awaken_claim', { p_run: R.id, p_t: t }).then((r) => { if (r && r.ok && r.bc) bcSend(r.bc) }).catch((e) => { if (n && !noFn(e)) setTimeout(() => go(n - 1), 4000) })
+    go(2)
+    return true
+}
+// ── GM 傳奇事件：營運活動。GM 指定一位正在副本裡的玩家（任何帳號）突然獲得傳奇變身：now = 立刻；fate = 這一場下一次真的要倒下時。
+//    玩家什麼都不用按。這一場完全照常（掉落、金幣、JOB 經驗、寶箱、通關與紀錄都照原本的規則結算），一場最多一次、秒數由伺服器決定。
+//    送達不輪詢：GM 指定（或取消）後在大廳中繼發一個只有場次前 8 碼的提示（主題 b、開頭 L），對上的玩家才向伺服器讀一次（legend_take）；
+//    沒收到提示的由下一次 run_drop 的回傳順便帶 lg 記號。提示誰都能發，但事件只以伺服器為準：偽造的提示只會讀到「沒有事件」。
+const LGE = { off: false, busy: false, t: -1e9, again: 0 }
+function lgHint(pre) { const R = G && G.run; if (R && R.id && typeof pre === 'string' && pre.length === 8 && R.id.slice(0, 8) === pre) lgTake() }
+function lgPing(run) { if (NET.c && typeof run === 'string') NET.c.pub('b', 'L' + run.slice(0, 8)) }
+function lgTake() {
+    const R = G && G.run; if (LGE.off || !R || !R.id || !R.srv || R.void || G.demo || G.over || !OLA) return
+    const now = performance.now()
+    if (LGE.busy || now - LGE.t < 3000) { if (!LGE.again) LGE.again = setTimeout(() => { LGE.again = 0; lgTake() }, 3200); return } // 連續的提示（或有人亂發）：3 秒內最多問一次，最後補問一次
+    LGE.busy = true; LGE.t = now
+    OLA.rpc('legend_take', { p_run: R.id }).then((r) => {
+        if (!G || G.run !== R || !r || !r.ok) return
+        const e = r.ev
+        if (!e || !FORMS[e.f]) { R.lg = null; return } // 沒有（或被取消了）
+        R.lg = { form: e.f, secs: clamp(e.secs | 0, 30, 180), mode: e.mode === 'fate' ? 'fate' : 'now' }; tfLoad(tfSpr(FORMS[e.f], G.cls))
+    }).catch((e) => { if (noFn(e)) LGE.off = true }).finally(() => { LGE.busy = false })
+}
+// 變身並向伺服器登記一次（不等回覆、不擋戰鬥）。now 模式由每幀檢查呼叫（素材載好、人還活著就變），fate 模式由致命一擊呼叫
+function lgGo(fate) {
+    const R = G.run, a = R && R.lg
+    if (!a || (a.mode === 'fate') !== !!fate || G.tfUsed || G.tf || G.demo || G.ghost || G.over || G.endT > 0 || R.void || G.p.dead) return false
+    if (!tfStart(a.form, fate ? 'fate' : 'legend', a.secs)) return false
+    R.lg = null
+    const t = Math.floor(G.t), go = (n) => OLA.rpc('legend_fire', { p_run: R.id, p_t: t }).then((r) => { if (r && r.ok && r.bc) bcSend(r.bc) }).catch((e) => { if (n && !noFn(e)) setTimeout(() => go(n - 1), 4000) })
     go(2)
     return true
 }
@@ -3229,7 +3258,7 @@ function lootDrop(e) {
     const local = () => { const r = LOOT.rollDrop(R.dg, R.df, src, Math.random, G.cls); if (first) { r.board = LOOT.makeBoard(R.dg, R.df, G.cls); r.wheel = LOOT.rollBoard(r.board) } land(r) }
     if (!R.srv) return local()
     R.q = R.q.then(() => runEnsure(R)).then(() => (R.srv ? (R.id ? OLA.rpc('run_drop', potArg({ p_run: R.id, p_src: src })) : null) : (local(), null)))
-        .then((r) => { if (r && r.ok) land(r) }).catch((err) => { if (noFn(err)) { LOOT_LOCAL = true; R.srv = false; local() } else console.warn('run_drop', err) })
+        .then((r) => { if (r && r.ok) { land(r); if (r.lg && !R.lg) lgTake() } }).catch((err) => { if (noFn(err)) { LOOT_LOCAL = true; R.srv = false; local() } else console.warn('run_drop', err) })
 }
 // 討伐寶箱的盤面與結果（伺服器在終局王倒下時產生並擲好；訪客在本機）。盤面一到，開著的寶箱視窗就畫出來
 function boardSet(R, r) {
@@ -3767,7 +3796,7 @@ function netMsg(sub, bytes) {
     if (sub === 'rs') { rsPoll(); return } // GM 排定／取消了全服重啟：向伺服器再查一次（內容以伺服器為準）
     if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
     const txt = tdec.decode(bytes)
-    if (sub === 'b') { if (txt.length <= 16) bcHint(txt); return } // 世界廣播的提示（只有編號）
+    if (sub === 'b') { if (txt.length <= 16) { if (txt[0] === 'L') lgHint(txt.slice(1)); else bcHint(txt) } return } // 世界廣播的提示（只有編號）
     if (sub.startsWith('w/')) { if (sub.slice(2) === NET.id && txt) specIn(txt).catch(() => { }); return } // 觀眾的報到／互動彈幕（要驗證簽名）
     if (sub.startsWith('p/')) {
         const id = sub.slice(2); if (id === NET.id || id.length > 16) return
@@ -6544,6 +6573,15 @@ function openRename() {
 function oldStart() { save.name = cleanText($('#nameIn').value, 12) || save.name || '勇者' + String(1000 + ((Math.random() * 9000) | 0)); $('#nameIn').value = save.name; persist(); enterTown(false) }
 $('#btnStart').onclick = oldStart
 $('#btnRetry').onclick = () => startGame()
+// GM 觀戰時的傳奇事件入口：和營運管理的「傳奇事件」分頁走同一個伺服器函式（立即觸發、死亡騎士 90 秒、發廣播）；要改設定或取消到分頁裡操作
+$('#btnWatchLg').onclick = () => {
+    const run = WATCH.rid, name = WATCH.name; if (!isGM() || !run || state !== 'watch') return
+    if (!confirm(`對「${name}」立即觸發傳奇事件：${FORMS.dk.name} ${FORMS.dk.secs} 秒，發送全服廣播。\n這一場的掉落與結算照常。確定嗎？\n（要調整秒數、改成「下次絕境」或取消，請到 營運管理 → 事件 → 傳奇事件）`)) return
+    OLA.rpc('gm_legend_set', { p_run: run, p_form: 'dk', p_secs: FORMS.dk.secs, p_mode: 'now', p_bc: true }).then((r) => {
+        if (r && r.ok) { lgPing(run); acctNote(`已對「${name}」觸發傳奇事件`, 5000) }
+        else acctNote('沒有觸發：' + ({ off: '這一站尚未開放 GM 傳奇事件', norun: '這一場已經結束', dup: '這一場已經有一個傳奇事件（一場最多一次）', used: '這位玩家這一場已經覺醒過', banned: '這個帳號停權中' }[r && r.reason] || '伺服器沒有回應'), 7000)
+    }).catch((e) => acctNote(noFn(e) ? '伺服器還沒有這項功能' : '沒有觸發：網路或權限問題', 6000))
+}
 $('#btnWatchExit').onclick = () => { if (performance.now() - WATCH.t0 > 500) watchStop('') }
 for (const b of document.querySelectorAll('#watchBar [data-cheer]')) b.onclick = () => cheerSend(+b.dataset.cheer)
 $('#btnMenu').onclick = () => enterTown(true)
@@ -6691,7 +6729,7 @@ function update(dt) {
     G.t += dt
     updatePlayer(dt)
     if (G.pot) potTick(dt)
-    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo) director(dt); if (G.tf) tfTick(dt); updateWeapons(dt); if (G.gearOn) buffTick(dt) }
+    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); updateWeapons(dt); if (G.gearOn) buffTick(dt) }
     endTick(dt)
     updateEnemies(dt); updateShots(dt); updatePickups(dt)
     for (let i = G.pending.length - 1; i >= 0; i--) { const q = G.pending[i]; q.t -= dt; if (q.t <= 0) { G.pending.splice(i, 1); q.fn() } }
@@ -6851,6 +6889,7 @@ function watchStart(o, auth) {
     show('#info', false); show('#shop', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch'); v101Leave(); v101Hud()
     $('#slots').innerHTML = ''; $('#watchers').textContent = ''; $('#btnDash').textContent = G.C.dash
     show('#watchLu', false); useTheme(G.df); setAtmos(G.df)
+    show('#btnWatchLg', isGM())
     playBgm('battle'); watchLabel()
 }
 function watchStop(msg) {
@@ -6922,7 +6961,7 @@ function specRecv(u8) {
     if (a[12] >= 0 && ski && skT > 0) { if (p.sk !== ski || skT > p.skT + 0.2) { p.sk = ski; p.skT = skT } p.skDir = (a[14] | 0) & 7 } else p.skT = 0
     { // 變身：外觀、名稱與剩餘時間（素材在這時才背景下載；結束後釋放）
         const fk = Array.isArray(h.tf) ? FORMK[h.tf[0] | 0] : ''
-        if (fk) { if (!g.tf || g.tf.k !== fk) { const F = FORMS[fk]; g.tf = { k: fk, F, spr: tfSpr(F, g.cls), t: 0, dur: F.secs, warn: true }; tfLoad(g.tf.spr); if (!first) banner(`${WATCH.name} 化身為 ${F.name}！`) } g.tf.t = clamp(num(h.tf[1]), 0, 900) }
+        if (fk) { if (!g.tf || g.tf.k !== fk) { const F = FORMS[fk]; g.tf = { k: fk, F, spr: tfSpr(F, g.cls), t: 0, dur: F.secs, warn: true }; tfLoad(g.tf.spr); if (!first) banner(`${WATCH.name} 化身為 ${F.name}！`) } g.tf.t = clamp(num(h.tf[1]), 0, 900); if (g.tf.t > g.tf.dur) g.tf.dur = g.tf.t }
         else if (g.tf) tfEnd()
     }
     g.kills = Math.max(0, h.k | 0); g.gold = Math.max(0, h.g | 0); g.shake = Math.max(g.shake, clamp(num(h.sh), 0, 14))
@@ -8908,7 +8947,7 @@ function gmoShow(body, add, stop) {
     Promise.all([gmoLoad(), GMX_TABS[tab] ? gmxLoad() : null]).then(([M]) => {
         if (!hold.isConnected || GMS.tab !== tab) return
         hold.remove()
-        M.shell(body, { tab, host: 'game', legacy: { players: (b) => gmPlayers(b, add, stop), mail: (b) => gmCompose(b, add, stop), log: (b) => gmLog(b, add), restart: (b) => gmRestart(b, add, stop) }, add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id,
+        M.shell(body, { tab, host: 'game', legacy: { players: (b) => gmPlayers(b, add, stop), mail: (b) => gmCompose(b, add, stop), log: (b) => gmLog(b, add), restart: (b) => gmRestart(b, add, stop) }, add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id, lgPing, classes: Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, c.name])), forms: FORMK.map((k) => [k, FORMS[k].name]),
             // GM 供應攤：GM 目前在村裡的位置（腳底換算成攤位腳底，和玩家選位相同）、客戶端的位置預檢、布棚名稱
             stall: { pos: () => (state === 'town' && T.p ? [Math.round(T.p.x), Math.round(T.p.y) + 58] : null), spot: (x, y) => (STALL.cfg ? STALL_SPOT[stallSpot(x, y)] || '' : '（進城並打開擺攤後才能預檢位置）'), tints: STALL_TINT_N, stack: (k) => ITEMS[k] && ITEMS[k].stack },
             dungeons: DUNGEONS.map((d) => ({ id: d.id, name: d.name, diffs: (d.diffs || []).map((x) => x.name) })),
@@ -9496,7 +9535,7 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
