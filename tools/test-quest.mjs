@@ -90,7 +90,10 @@ ok((await rpc(null, 'quest_claim', { p_q: 'nb1', p_rev: 1 }, BETA)).status !== 2
 // 正式公開：把 prod 改成 all 之後一般玩家就能領
 await db.query(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'quest'`)
 r = await claim(P, 'nb1', PROD)
-ok(r.ok && r.got[0][0] === 'w_sword1', '設定 on.prod = all 之後，正式站的一般玩家可以領', r)
+ok(!r.ok && r.reason === 'old', '正式站只開 on 沒設 since：一律不發（預設安全）', r)
+await db.query(`update public.game_config set v = jsonb_set(v, '{since,prod}', to_jsonb(now() - interval '1 hour')) where k = 'quest'`)
+r = await claim(P, 'nb1', PROD)
+ok(r.ok && r.got[0][0] === 'w_sword1', '設定 on.prod = all 與 since.prod 之後，開放後建立的一般玩家可以領', r)
 ok((await db.query(`select env from public.quest_log where user_id = $1`, [P.u])).rows[0].env === 'prod', '正式站的紀錄標 prod')
 // 全服緊急維護：拒絕
 await db.query(`insert into public.game_config (k, v) values ('ops', '{"prod":{"mode":"emergency"}}') on conflict (k) do update set v = excluded.v`)
@@ -118,4 +121,37 @@ ok(!r.ok && r.reason === 'ops', '全服緊急維護中不發獎勵', r)
     ok(nb && nb.at && nb.at.nb2 && nb.at.nb2[0] === 1 && +nb.secs.to_run === 100 && +nb.secs.to_done === 660, '新手漏斗：停留的任務與中位耗時', nb && [nb.at, nb.secs])
     ok(rep && rep.newbie_claims && rep.newbie_claims['beta|nb1'] === 3 && rep.newbie_claims['prod|nb1'] === 1 && rep.newbie_claims['beta|nb5'] === 1, '任務獎勵領取統計（站別|任務）', rep && rep.newbie_claims)
 }
-console.log(`\n${n - fails}/${n} 通過`); process.exit(fails ? 1 : 0)
+// ── 新手教學是一次性的（第二版）──
+await db.query(`delete from public.game_config where k = 'ops'`)
+{
+    // 既有玩家（帳號在開放之前就存在）：不補發，直接呼叫也一樣
+    const O = await mk('old@x', 'tester'); await db.query(`update public.profiles set created_at = '2026-12-01' where id = $1`, [O.u]); await ran(O.u, 300)
+    const o0 = JSON.stringify((await sv(O.u)).data)
+    r = await claim(O, 'nb1'); ok(!r.ok && r.reason === 'old', '既有玩家直接呼叫 quest_claim：不補發', r)
+    r = await claim(O, 'nb3'); ok(!r.ok && r.reason === 'old' && JSON.stringify((await sv(O.u)).data) === o0, '既有玩家的存檔與資產沒有變動', r)
+    // 新玩家：領過之後，換職業、清掉進度（舊版用戶端的重新體驗）、重複呼叫都領不到第二次
+    const N = await anon(); await rpc(N, 'account_bootstrap', {}, BETA); await db.query(`update public.profiles set role = 'tester' where id = $1`, [N])
+    await rpc(N, 'save_put', { p_data: { gold: 0, cls: 'knight', bag: Array(48).fill(null), eq: {}, ep: 1 }, p_rev: 0 }, BETA)
+    const NA = { u: N }
+    r = await claim(NA, 'nb1'); ok(r.ok && r.got[0][0] === 'w_sword1', '新訪客帳號領到 nb1', r.got)
+    let s1 = await sv(N)
+    let pr = (await rpc(N, 'save_put', { p_data: { ...s1.data, cls: 'mage', q: { v: 1, s: 'nb1', g: {}, t: { s: 1, re: 2 }, tip: {}, re: 1 } }, p_rev: s1.rev }, BETA)).body
+    ok(pr.ok, '舊版用戶端把進度重置成「重新體驗」並換職業（存檔照收）', pr)
+    r = await claim(NA, 'nb1'); ok(!r.ok && r.reason === 'done', '換職業＋重置進度後再領 nb1：領不到', r)
+    const many = await Promise.all([1, 2, 3, 4].map(() => claim(NA, 'nb1'))); ok(many.every((x) => !x.ok), '連續重複呼叫：全部拒絕', many.map((x) => x.reason))
+    ok(cnt((await sv(N)).data, 'w_sword1') === 1 && cnt((await sv(N)).data, 'w_staff1') === 0, '武器還是只有一把（沒有因為換職業多拿法杖）')
+    // 訪客綁定 Google：帳號編號不變，紀錄跟著走
+    await db.query(`update auth.users set email = 'bound@x', is_anonymous = false where id = $1`, [N]).catch(async () => { await db.query(`update auth.users set email = 'bound@x' where id = $1`, [N]) })
+    r = await claim(NA, 'nb1'); ok(!r.ok && r.reason === 'done', '訪客綁定 Google 之後：領不到第二次', r)
+    // 主動跳過：永久紀錄，之後不能再領任何新手獎勵
+    await ran(N, 300)
+    r = (await rpc(N, 'quest_skip', {}, BETA)).body; ok(r.ok, 'quest_skip 記下跳過', r)
+    r = (await rpc(N, 'quest_skip', {}, BETA)).body; ok(r.ok && +(await db.query(`select count(*) n from public.quest_log where user_id = $1 and q = 'skip'`, [N])).rows[0].n === 1, 'quest_skip 可重複呼叫，紀錄只有一筆', r)
+    const g0 = (await sv(N)).data.gold
+    r = await claim(NA, 'nb3'); ok(!r.ok && r.reason === 'done' && (await sv(N)).data.gold === g0, '跳過之後再領 nb3（條件都符合）：拒絕，金幣沒變', r)
+    r = await claim(NA, 'nb4'); ok(!r.ok && r.reason === 'done', '跳過之後再領 nb4：拒絕', r)
+    ok((await rpc(null, 'quest_skip', {}, BETA)).status !== 200, '未登入不能呼叫 quest_skip')
+    r = (await rpc(P.u, 'quest_skip', {}, BETA)).body; ok(!r.ok && r.reason === 'off', '沒開放的對象呼叫 quest_skip：不留紀錄', r)
+}
+console.log(`
+${n - fails}/${n} 通過`); process.exit(fails ? 1 : 0)

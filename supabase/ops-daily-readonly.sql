@@ -62,7 +62,7 @@ select jsonb_build_object(
         'roles', (select jsonb_object_agg(z.role, z.n) from (select role, count(*) as n from public.profiles group by 1) z)) from public.profiles pp),
     -- 13. 新手引導「冒險者的第一步」（任務系統開放的站別才有資料；Beta 測試期間只有測試玩家）：最近 14 天的新帳號走到哪一步。
     --     steps：走到各里程碑的帳號數（town 第一次進城開始引導 → nb1 和巴洛克談過 → eq 穿上裝備 → nb2 出征前準備完成 → run 第一次出征 → end 第一次結算
-    --            → nb3 回報 → nb4 見過雷恩並開過技能樹 → enh 第一次強化 → done 完成）；skip 跳過；re 重新體驗
+    --            → nb3 回報 → nb4 見過雷恩並開過技能樹 → enh 第一次強化 → done 完成）；skip 跳過（新手教學是一次性的，沒有重新體驗）
     --     at：還沒完成也沒跳過的人停在哪個任務（[人數, 其中超過 24 小時沒上線]）；secs：從進城到各里程碑的中位秒數
     --     d1：建立滿一天的帳號裡，隔天之後有回來玩的人數（依引導結果分：done 完成／skip 跳過／mid 中途／none 沒有引導資料）
     'newbie', (select jsonb_build_object(
@@ -71,7 +71,7 @@ select jsonb_build_object(
         'steps', jsonb_build_object('town', count(*) filter (where nb.t ? 's'), 'nb1', count(*) filter (where nb.t ? 'nb1'), 'eq', count(*) filter (where nb.t ? 'eq'), 'nb2', count(*) filter (where nb.t ? 'nb2'),
             'run', count(*) filter (where nb.t ? 'run'), 'end', count(*) filter (where nb.t ? 'end'), 'nb3', count(*) filter (where nb.t ? 'nb3'), 'nb4', count(*) filter (where nb.t ? 'nb4'),
             'enh', count(*) filter (where nb.t ? 'enh'), 'done', count(*) filter (where nb.t ? 'done')),
-        'skip', count(*) filter (where nb.t ? 'skip'), 're', count(*) filter (where nb.t ? 're'),
+        'skip', count(*) filter (where nb.t ? 'skip'),
         'at', (select jsonb_object_agg(z.s, jsonb_build_array(z.n, z.idle)) from (select x.q ->> 's' as s, count(*) as n, count(*) filter (where x.last_seen < now() - interval '24 hours') as idle
             from nb x where x.q is not null and x.q ->> 'old' is null and x.q ->> 'done' is null and x.q ->> 's' is not null group by 1) z),
         'secs', jsonb_build_object(

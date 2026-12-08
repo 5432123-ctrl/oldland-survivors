@@ -70,5 +70,6 @@ begin
 end $$;
 
 drop function if exists public.quest_claim(text, integer);
+drop function if exists public.quest_skip();
 drop function if exists public._quest_on(text, jsonb);
 commit;

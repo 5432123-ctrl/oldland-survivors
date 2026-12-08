@@ -15,13 +15,14 @@ const fns = (src) => { const m = new Map(), re = /^create or replace function pu
     return m }
 const oldF = fns(O), newF = fns(S)
 const changed = [...newF.keys()].filter((k) => oldF.has(k) && oldF.get(k) !== newF.get(k)), added = [...newF.keys()].filter((k) => !oldF.has(k)), removed = [...oldF.keys()].filter((k) => !newF.has(k))
-if (changed.slice().sort().join() !== '_recall_match,gm_assets' || added.slice().sort().join() !== '_quest_on,quest_claim' || removed.length) throw new Error(`函式變動和預期不同：新增 ${added} 變更 ${changed} 刪除 ${removed}`)
+if (changed.slice().sort().join() !== '_recall_match,gm_assets' || added.slice().sort().join() !== '_quest_on,quest_claim,quest_skip' || removed.length) throw new Error(`函式變動和預期不同：新增 ${added} 變更 ${changed} 刪除 ${removed}`)
 const at = S.indexOf('-- ───────────────────────── 任務（新手冒險引導')
 if (at < 0 || !O.startsWith(S.slice(0, 2000)) ) throw new Error('找不到任務段落')
 const sec = S.slice(at).trimEnd()
 const patch = `-- OLDLAND Survivors 資料庫更新：任務（新手冒險引導）。由 tools/gen-patch-quest.mjs 產生，請勿手動修改。
 -- 在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行一次（可重複執行）。
--- 新增 quest_log 資料表、game_config 'quest'（正式站 off、Beta 只開放測試玩家）、quest_claim（一次性任務獎勵）；
+-- 新增 quest_log 資料表、game_config 'quest'（正式站 off、Beta 只開放測試玩家）、quest_claim（一次性任務獎勵）、quest_skip（跳過的永久紀錄）；
+-- 第二版（2026-12-08）：新手教學改為一次性——既有帳號不補發（since）、跳過後不能再領。已經套用過第一版的資料庫直接再執行這一份。
 -- _recall_match／gm_assets 的資產來源清單加入 quest。不改任何存檔、信件或既有設定；正式站玩家在經營者開放前完全不受影響。
 -- 回退：執行 supabase/patch-quest-rollback.sql。
 begin;
@@ -36,6 +37,7 @@ begin;
 ${changed.map((k) => oldF.get(k)).join('\n\n')}
 
 drop function if exists public.quest_claim(text, integer);
+drop function if exists public.quest_skip();
 drop function if exists public._quest_on(text, jsonb);
 commit;
 `

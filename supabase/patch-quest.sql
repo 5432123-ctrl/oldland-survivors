@@ -1,6 +1,7 @@
 -- OLDLAND Survivors 資料庫更新：任務（新手冒險引導）。由 tools/gen-patch-quest.mjs 產生，請勿手動修改。
 -- 在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行一次（可重複執行）。
--- 新增 quest_log 資料表、game_config 'quest'（正式站 off、Beta 只開放測試玩家）、quest_claim（一次性任務獎勵）；
+-- 新增 quest_log 資料表、game_config 'quest'（正式站 off、Beta 只開放測試玩家）、quest_claim（一次性任務獎勵）、quest_skip（跳過的永久紀錄）；
+-- 第二版（2026-12-08）：新手教學改為一次性——既有帳號不補發（since）、跳過後不能再領。已經套用過第一版的資料庫直接再執行這一份。
 -- _recall_match／gm_assets 的資產來源清單加入 quest。不改任何存檔、信件或既有設定；正式站玩家在經營者開放前完全不受影響。
 -- 回退：執行 supabase/patch-quest-rollback.sql。
 begin;
@@ -74,9 +75,12 @@ end $$;
 
 -- ───────────────────────── 任務（新手冒險引導「冒險者的第一步」） ─────────────────────────
 -- 任務的流程、對白與教學進度都在用戶端（src/quest.js；進度記在存檔的 q 欄位，跟著帳號走，換裝置、訪客綁定 Google 都還在）。
--- 伺服器只管「一次性獎勵」：quest_claim 驗證條件、發放、記下 quest_log，每個帳號每個任務只發一次（主鍵擋重複；重新體驗教學領不到第二次）。
+-- 伺服器只管「一次性獎勵」：quest_claim 驗證條件、發放、記下 quest_log，每個帳號每個任務只發一次（主鍵擋重複）。
+-- 新手教學是一次性的：沒有重新體驗。quest_log 是永久紀錄（領過的獎勵、主動跳過 q = 'skip'），換職業、綁定 Google、換裝置、清快取、重新登入、重複呼叫都領不到第二次；
+-- 跳過之後不能再領任何任務獎勵；功能開放之前就存在的帳號（since）不補發。
 --   設定 game_config 'quest'：
 --     on   開放對象，依站別 {"prod": "off", "beta": "tester"}（正式公開時把 prod 改成 "all"）
+--     since 各站開放的時間 {"beta": "…"}：帳號建立時間早於它的是既有玩家，不補發（reason old）。沒有設定的站別一律不發——正式公開時要同時寫入 since.prod。
 --     q    { 任務代號: { pre 前置任務（要先領過）, need 伺服器驗證的條件（run 有一場已結算且打了 secs 秒以上的副本／enh 身上或背包有強化 +1 以上的裝備）,
 --                        gold 金幣, give [[道具, 數量], …]（"@weapon" = 目前職業的白色基礎武器，見 wp） } }
 --     wp   各職業的基礎武器
@@ -93,8 +97,9 @@ create table if not exists public.quest_log (
 create index if not exists quest_log_at on public.quest_log (at);
 alter table public.quest_log enable row level security;
 revoke all on public.quest_log from anon, authenticated;
-insert into public.game_config (k, v) values ('quest', '{"on":{"prod":"off","beta":"tester"},"wp":{"knight":"w_sword1","mage":"w_staff1","archer":"w_bow1","swordsman":"w_blade1"},"q":{"nb1":{"give":[["@weapon",1]]},"nb3":{"pre":"nb1","need":"run","secs":20,"gold":300,"give":[["stone",3]]},"nb4":{"pre":"nb3","give":[["jobbook",1]]},"nb5":{"pre":"nb4","need":"enh","gold":500,"give":[["stone",2]]}}}'::jsonb)
+insert into public.game_config (k, v) values ('quest', '{"on":{"prod":"off","beta":"tester"},"since":{"beta":"2026-12-08T10:47:00+00:00"},"wp":{"knight":"w_sword1","mage":"w_staff1","archer":"w_bow1","swordsman":"w_blade1"},"q":{"nb1":{"give":[["@weapon",1]]},"nb3":{"pre":"nb1","need":"run","secs":20,"gold":300,"give":[["stone",3]]},"nb4":{"pre":"nb3","give":[["jobbook",1]]},"nb5":{"pre":"nb4","need":"enh","gold":500,"give":[["stone",2]]}}}'::jsonb)
     on conflict (k) do nothing;
+update public.game_config set v = v || '{"since":{"beta":"2026-12-08T10:47:00+00:00"}}'::jsonb where k = 'quest' and not v ? 'since'; -- 第一版（有重新體驗）已經建立的設定補上 since
 
 -- 這個請求能不能領任務獎勵（角色＋來自哪個站）
 create or replace function public._quest_on(p_role text, p_q jsonb) returns boolean
@@ -104,7 +109,7 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- 領取任務獎勵。p_rev = 用戶端手上的存檔版本（先把待上傳的進度送出再呼叫）。
--- 回傳 { ok: true, rev, data, gold, got: [[道具, 數量], …] } 或 { ok: false, reason: banned | restart | ops | off | noquest | stale | done | pre | need | full }
+-- 回傳 { ok: true, rev, data, gold, got: [[道具, 數量], …] } 或 { ok: false, reason: banned | restart | ops | off | old | noquest | stale | done | pre | need | full }
 create or replace function public.quest_claim(p_q text, p_rev integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -130,11 +135,13 @@ begin
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
     if public._ops_gate(null, null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
     if c is null or not public._quest_on(p.role, qc) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    -- 功能開放之前就存在的帳號是既有玩家：不補發新手獎勵（since 沒設定的站別一律不發）
+    if p.created_at < coalesce((qc -> 'since' ->> (public._client() ->> 'ch'))::timestamptz, 'infinity'::timestamptz) then return jsonb_build_object('ok', false, 'reason', 'old'); end if;
     qd := qc -> 'q' -> p_q;
     if p_q is null or jsonb_typeof(qd) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'noquest'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
-    if exists (select 1 from public.quest_log l where l.user_id = uid and l.q = p_q) then return jsonb_build_object('ok', false, 'reason', 'done'); end if;
+    if exists (select 1 from public.quest_log l where l.user_id = uid and l.q in (p_q, 'skip')) then return jsonb_build_object('ok', false, 'reason', 'done'); end if; -- 領過了，或已經主動跳過教學（永久結束）
     if qd ? 'pre' and not exists (select 1 from public.quest_log l where l.user_id = uid and l.q = qd ->> 'pre') then return jsonb_build_object('ok', false, 'reason', 'pre'); end if;
     -- 伺服器驗證的條件：run = 真的打過一場（場次紀錄只留幾天，所以每日遊玩摘要也算）；enh = 目前擁有強化過的裝備
     if qd ->> 'need' = 'run' and not exists (select 1 from public.runs r where r.user_id = uid and r.settled_at is not null
@@ -170,6 +177,22 @@ begin
     return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', d, 'gold', gold, 'got', got);
 end $$;
 
-revoke execute on function public._quest_on(text, jsonb), public.quest_claim(text, integer) from public, anon, authenticated;
-grant execute on function public.quest_claim(text, integer) to authenticated;
+-- 主動跳過新手教學：留下永久紀錄，之後不能再領任何新手任務獎勵（已經領到的留著）。不動存檔；可重複呼叫。
+create or replace function public.quest_skip() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    qc  jsonb := coalesce((select gc.v from public.game_config gc where gc.k = 'quest'), '{}'::jsonb);
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not public._quest_on(p.role, qc) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    insert into public.quest_log (user_id, q, env) values (uid, 'skip', public._client() ->> 'ch') on conflict (user_id, q) do nothing;
+    return jsonb_build_object('ok', true);
+end $$;
+
+revoke execute on function public._quest_on(text, jsonb), public.quest_claim(text, integer), public.quest_skip() from public, anon, authenticated;
+grant execute on function public.quest_claim(text, integer), public.quest_skip() to authenticated;
 commit;

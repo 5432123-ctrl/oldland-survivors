@@ -9,11 +9,11 @@
 //   TIPS    一次性的進階提示：第一次遇到某個情境才出現一次，之後不再出現。
 //   BATTLE  戰鬥中的情境提示（第一次出征才有）：不暫停、不擋操作；升級／寶箱／結算的說明放在原本就會暫停的畫面裡。
 // 進度記在存檔 save.q（跟著帳號走：換裝置、訪客綁定 Google、切換職業都還在），隨一般的存檔上傳，不另外送請求；戰鬥中不存檔也不連線。
-//   save.q = { v 版本, s 目前的任務, g { 目標: 1 }, t { 里程碑: 時間（秒） }, tip { 提示: 1 }, done 完成或結束, skip 跳過, old 更新前就在玩的玩家, re 重新體驗, fold 收合 }
+//   save.q = { v 版本, s 目前的任務, g { 目標: 1 }, t { 里程碑: 時間（秒） }, tip { 提示: 1 }, done 完成或結束（永久：沒有重新體驗）, skip 跳過, sk 伺服器已記下跳過, old 更新前就在玩的玩家, fold 收合 }
 // 一次性獎勵由伺服器發（quest_claim，每個帳號每個任務只發一次）；這裡只負責流程與畫面。
 // game.js 是一個封閉的函式，這裡用到的東西由它在最後呼叫 window.OL_QUEST(X) 時交進來（X.state／X.G／X.W／X.H 是會變的值，每次現讀）。
 window.OL_QUEST = (X) => {
-    const { Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText } = X
+    const { Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText } = X
     const QV = 1
     const QUEST_PUBLIC = false // 正式公開時改成 true，並把伺服器 game_config 'quest' 的 on.prod 改成 "all"
     const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
@@ -107,11 +107,13 @@ window.OL_QUEST = (X) => {
         if (!qOn()) return null
         let q = save.q
         if (!q || typeof q !== 'object' || q.v !== QV) {
-            // 更新前就在玩的玩家（領過初心者禮包＝進過城）：不打擾，直接視為完成；想看可以到「設定」重新體驗
+            // 更新前就在玩的玩家（領過初心者禮包＝進過城）：不打擾，直接視為完成（新手教學是一次性的，不補發任務獎勵）
             const old = !!(save.gift && save.gift.novice) || save.best > 0 || save.wins > 0
             q = save.q = old ? { v: QV, old: 1, done: 1 } : { v: QV, s: 'nb1', g: {}, t: { s: now() }, tip: {} }
             persist()
         }
+        if (q.re) { delete q.re; if (!q.done) { q.done = 1; persist() } } // 第一版 Beta 的「重新體驗」已移除：進行到一半的重看直接結束
+        if (q.skip && !q.sk) skipSync(q)
         return q
     }
     const act = () => { const q = qOn() ? save.q : null; return q && q.v === QV && !q.done && QUESTS[q.s] ? q : null }
@@ -126,7 +128,7 @@ window.OL_QUEST = (X) => {
             stamp(q, q.s); const fin = q.s
             if (d.next) { q.s = d.next; q.g = {} } else { q.done = 1; stamp(q, 'done') }
             flash(d.next ? `任務完成：${d.name}` : `「${LINE}」完成！`, !d.next)
-            if (!d.next) { setTimeout(() => chatLine('sys', '', `📜 「${LINE}」完成！接下來自由冒險：挑戰更高的難度、收集更好的裝備、把 JOB 等級練上去。之後想再看一次，可以到「設定」重新體驗新手指引。`), 600); break }
+            if (!d.next) { setTimeout(() => chatLine('sys', '', `📜 「${LINE}」完成！接下來自由冒險：挑戰更高的難度、收集更好的裝備、把 JOB 等級練上去。`), 600); break }
             if (fin === 'nb2') setTimeout(() => chatLine('sys', '', '📜 治癒藥水放在背包裡帶出征就會自動使用（「設定 → 自動喝水」可以調整時機）。準備好了就找巴洛克出征。'), 400)
         }
         if (X.state !== 'play' && X.state !== 'levelup' && X.state !== 'chest') persist() // 戰鬥中不存檔（不連線），回城或結算時一起存
@@ -181,7 +183,7 @@ window.OL_QUEST = (X) => {
             if (busy) h += '<div class="qt-go">領取獎勵中…</div>'
             else if (target) h += `<div class="qt-go">➜ ${esc(target.name)}・${WHERE[target.id] || ''}</div>`
             if (d.rw) h += `<div class="qt-rw">獎勵：${esc(d.rw)}</div>`
-            h += skipArm ? '<div class="qt-ask">跳過新手指引？之後可以到「設定」重新體驗。<span><button type="button" data-skip="1">跳過</button><button type="button" data-skip="0">繼續指引</button></span></div>' : '<button type="button" class="qt-skip" data-skip="ask">跳過指引</button>'
+            h += skipArm ? '<div class="qt-ask">跳過新手指引？跳過後不能再開啟，也領不到剩下的任務獎勵。<span><button type="button" data-skip="1">跳過</button><button type="button" data-skip="0">繼續指引</button></span></div>' : '<button type="button" class="qt-skip" data-skip="ask">跳過指引</button>'
             h += '</div>'
         }
         track.innerHTML = h; track.classList.toggle('fold', fold); track.classList.remove('hidden'); trackR = track.getBoundingClientRect()
@@ -203,14 +205,12 @@ window.OL_QUEST = (X) => {
         const q = save.q; if (!q) return
         q.skip = 1; q.done = 1; stamp(q, 'skip'); skipArm = false; closeDlg()
         giftCheck(); persist(); refresh()
-        gearToast('已跳過新手指引。之後可以到「設定」重新體驗。')
+        skipSync(q)
+        gearToast('已跳過新手指引。')
     }
-    function replay() {
-        const t = (save.q && save.q.t) || {}
-        save.q = { v: QV, s: 'nb1', g: {}, t: Object.assign({}, t, { re: now() }), tip: (save.q && save.q.tip) || {}, re: 1, old: save.q && save.q.old ? 1 : 0 }
-        persist(); refresh()
-        gearToast('新手指引重新開始：去找討伐官巴洛克。已經領過的任務獎勵不會再發一次。')
-    }
+    // 跳過是永久的：伺服器留下紀錄（之後不能再領新手任務獎勵）；沒送到的話下次進城再送
+    let skTried = false
+    function skipSync(q) { if (!rawRpc || skTried || X.state !== 'town') return; skTried = true; Promise.resolve(rawRpc('quest_skip', {})).then((r) => { if (r && r.ok && save.q === q) { q.sk = 1; persist() } }).catch(() => {}) }
 
     // 對白框
     const D = { on: false, npc: null, lines: [], i: 0, after: null, g: null }
@@ -390,13 +390,13 @@ window.OL_QUEST = (X) => {
         ctx.fillStyle = '#ffd766'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#14110d'; ctx.stroke(); ctx.restore()
         tagText(n.name, ax - Math.cos(a) * 30, ay - Math.sin(a) * 30 + 5, '#ffe9a8', 13)
     }
-    // 設定視窗：重新體驗／跳過
+    // 設定視窗：進行中才有「跳過指引」；完成或跳過後永久結束，不顯示任何項目
     Q.setHtml = () => {
         if (!qOn() || X.state !== 'town' || !save.q) return ''
-        const q = act()
-        return `<div class="setrow setbind setquest"><span class="sl">📜 新手指引</span><span class="sethint">${q ? `進行中：「${LINE}」。可以隨時跳過，之後再回來重新體驗。` : `「${LINE}」${save.q.skip ? '已跳過' : save.q.old ? '（更新前就開始冒險的勇者不會被強制引導）' : '已完成'}。重新體驗不會重複發放已經領過的獎勵。`}</span><button type="button" class="btn" data-quest="${q ? 'skip' : 're'}">${q ? '跳過指引' : '重新體驗'}</button></div>`
+        if (!act()) return ''
+        return `<div class="setrow setbind setquest"><span class="sl">📜 新手指引</span><span class="sethint">進行中：「${LINE}」。跳過後不能再開啟，也領不到剩下的任務獎勵。</span><button type="button" class="btn" data-quest="skip">跳過指引</button></div>`
     }
-    Q.setBind = (body) => { const b = body.querySelector('[data-quest]'); if (b) b.onclick = () => { const re = b.dataset.quest === 're'; closeSet(); if (re) replay(); else skip() } }
-    Q._ = { QUESTS, TIPS, act, cur, refresh, replay, skip, B } // 測試用
+    Q.setBind = (body) => { const b = body.querySelector('[data-quest]'); if (b) b.onclick = () => { closeSet(); skip() } }
+    Q._ = { QUESTS, TIPS, act, cur, refresh, skip, B } // 測試用
     if (X.state === 'town') emit('town')
 }
