@@ -30,7 +30,7 @@ await db.query(`update public.profiles set name = '路人甲' where id = $1`, [P
 
 // ── 1. 位置規則：伺服器與客戶端（src/game.js 的 stallSpot 用同一套 JS 規則）在整個村莊逐點一致
 const spot = (await import('./stall-spot.mjs')).stallSpot
-const pts = []; for (let y = 0; y <= 1440; y += 16) for (let x = 0; x <= 1920; x += 16) pts.push([x, y])
+const pts = []; for (let y = 0; y <= 1357; y += 8) for (let x = 0; x <= 1810; x += 8) pts.push([x, y]) // 整個村莊（1810×1357），每 8 px 一點
 const srv = (await db.query(`select t.x, t.y, public._stall_spot(t.x, t.y, $1::jsonb) as r from jsonb_to_recordset($2::jsonb) t(x int, y int)`, [JSON.stringify(cfg), JSON.stringify(pts.map(([x, y]) => ({ x, y })))])).rows
 const diff = srv.filter((o) => (o.r ?? null) !== (spot(o.x, o.y, cfg) ?? null))
 ok(diff.length === 0, `客戶端預覽與伺服器的可擺位置逐點一致（${srv.length} 點，可擺 ${srv.filter((o) => !o.r).length} 點）`, diff.slice(0, 5))
@@ -39,8 +39,12 @@ ok(await why(950, 700) !== null, '噴水池與廣場：不能擺')
 ok(await why(1060, 470) !== null && await why(900, 470) !== null, '勇者榜、千里魔鏡前：不能擺')
 ok(await why(632, 600) !== null && await why(1108, 790) !== null && await why(792, 790) !== null, 'NPC 與他們面前的空間：不能擺')
 ok(await why(700, 620) !== null, '莉娜的攤位旁：不能擺')
-ok(await why(560, 980) === 'view', '樹的可視範圍（攤位會蓋住樹或被樹蓋住）→ view')
-ok(await why(1450, 780) !== null && await why(1440, 860) !== null, '路燈：不能擺')
+ok(await why(640, 980) === 'view', '樹幹與根部：不能擺 → view')
+ok(await why(1060, 1180) === null, '樹冠下方的自然遮擋：可以擺（只保護樹幹）')
+ok(await why(1440, 830) === 'view' && await why(1440, 860) === null, '路燈：只保護燈座，燈座旁邊可以擺')
+ok(await why(170, 960) === 'view' && await why(700, 240) === 'view', '建築的門口通道：不能擺')
+ok(await why(1050, 1080) === null && await why(1440, 1110) === null && await why(810, 1205) === null, '拿掉的裝飾房屋原址：可以擺')
+ok(await why(950, 840) !== null, '出生點正下方：攤位的布棚不能蓋住剛進村的玩家')
 ok(await why(1250, 700) === 'road' && await why(1600, 830) === 'road' && await why(450, 1000) === 'road', '村道上（從地面圖算出的石板路）→ road')
 ok(await why(425, 1200) !== null && await why(950, 760) !== null, '出征之門與出生點：不能擺')
 ok(await why(1104, 872) === null && await why(1592, 1000) === null && await why(232, 1072) === null, '空草地：可以擺')
