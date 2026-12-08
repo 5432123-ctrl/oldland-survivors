@@ -6,7 +6,7 @@ const L = globalThis.OL_LOOT, C = L.CFG
 const { db, rpc, user } = await boot({ beta: true }) // 測試設定（loot_beta）也載入：一般玩家 B 用正式的 loot，GM 用 loot_beta
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 400)) } else console.log('✓ ' + msg) }
-const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
+const call = async (uid, fn, args, cl) => { const r = await rpc(uid, fn, args, cl); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
 const mkSave = (o = {}) => ({ gold: 100, bag: Array(C.bag).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {}, ...o })
 const age = (run, secs) => db.query(`update public.runs set started_at = now() - ($2 || ' seconds')::interval where id = $1`, [run, String(secs)])
 const getSave = async (uid) => (await db.query(`select data, rev from public.saves where user_id = $1`, [uid])).rows[0]
@@ -162,10 +162,12 @@ t = JSON.parse(JSON.stringify(s)); put(t, { u: 5557, k: 'nb_box' })
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed, '補給箱領第二次 → 擋下', r.fixed); rev = r.rev
 // 強化等級仍由 enhance_item 管
 s = (await getSave(A)).data
-r = await call(A, 'tester_supply', { p_rev: rev }); ok(r.ok && count(r.data, 'stone') >= 300 && r.data.gold >= s.gold + 50000, '測試補給', r.reason); rev = r.rev
+r = await call(A, 'tester_supply', { p_rev: rev }); ok(r.ok === false && r.reason === 'prod', '正式站（或沒帶站別的請求）不能領測試補給', r)
+r = await call(A, 'tester_supply', { p_rev: rev }, 'beta.111.0'); ok(r.ok && count(r.data, 'stone') >= 300 && r.data.gold >= s.gold + 50000, '測試補給（Beta）', r.reason); rev = r.rev
+ok((await call(A, 'tester_supply', { p_rev: rev }, 'beta.111.0')).reason === 'cooldown', '測試補給 20 小時內只能領一次')
 s = r.data; const eqO = Object.values(s.eq).find((o) => o && L.GEAR[o.k])
 if (eqO) { r = await call(A, 'enhance_item', { p_uid: eqO.u, p_rev: rev }); ok(r.ok && r.success && r.e === 1, '掉落的裝備可以強化', r); rev = r.rev } else ok(true, '（身上沒有掉落裝備，略過強化）')
-r = await call(B, 'tester_supply', { p_rev: 1 }); ok(r.ok === false && r.reason === 'role', '一般玩家不能領測試補給', r)
+r = await call(B, 'tester_supply', { p_rev: 1 }, 'beta.111.0'); ok(r.ok === false && r.reason === 'role', '一般玩家不能領測試補給', r)
 // 覆蓋雲端只能一次
 s = (await getSave(A)).data; t = JSON.parse(JSON.stringify(s)); t.gold += 7
 r = await call(A, 'save_put', { p_data: t, p_rev: 0, p_force: true }); ok(r.ok === false && r.conflict && r.data.gold === s.gold, '嚴格模式不能強制覆蓋雲端（版本不符 → 回傳雲端的進度）', r)

@@ -137,6 +137,7 @@ const api = {
     client: '',
     // 伺服器回 { ok: false, reason: 'restart' | 'rslock' } 時通知遊戲端（立刻重新查詢重啟狀態）
     onRestart: null,
+    onOps: null,
     // 呼叫資料庫函式。keepalive：頁面關閉時送出最後一次存檔用。anon：沒登入時也呼叫（只帶 publishable key，例如讀取最速通關紀錄）
     // pub：公開資料，一律不帶登入憑證（不會因為換 token 失敗而查不到，例如重啟狀態）
     async rpc(fn, args, opt) {
@@ -147,6 +148,7 @@ const api = {
             let j = null; try { j = await r.json() } catch (_) { }
             if (!r.ok) { const e = new Error((j && (j.message || j.error)) || 'rpc ' + r.status); e.status = r.status; e.code = j && j.code; throw e }
             if (j && j.ok === false && (j.reason === 'restart' || j.reason === 'rslock') && api.onRestart) try { api.onRestart(j) } catch (_) { }
+            if (j && j.ok === false && j.reason === 'ops' && api.onOps) try { api.onOps(j) } catch (_) { } // 功能暫停／緊急維護：遊戲端提示原因並立刻重新查詢營運狀態
             return j
         }
     }

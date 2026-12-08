@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>OLDLAND 營運管理（獨立入口）</title>
+<link rel="stylesheet" href="src/style.css?v=112">
+<style>
+/* 獨立管理入口：不載入遊戲（game.js）。遊戲用戶端壞掉、或全服緊急維護時，GM 仍然可以從這裡查看與處置。 */
+html, body { position: static; height: auto; min-height: 100%; overflow: auto; background: #0d0b10; color: #cfc4a8; }
+body { margin: 0; font-family: system-ui, "Noto Sans TC", sans-serif; }
+#gmTop { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #ffffff1a; background: #14110d; }
+#gmTop h1 { margin: 0; font-size: 17px; color: var(--gold); letter-spacing: 1px; } #gmTop .who { flex: 1; font-size: 13px; color: #a99f88; }
+#gmTop .btn { min-width: 0; padding: 4px 12px; font-size: 13px; }
+#gmMain { max-width: 1100px; margin: 0 auto; padding: 12px 12px 60px; } #infoBody { text-align: left; }
+#gmNote { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 90vw; padding: 8px 14px; font-size: 14px; color: #fff3cf; background: #1d1810f2; border: 1px solid var(--gold); border-radius: 6px; z-index: 9; }
+#gmGate { max-width: 560px; margin: 40px auto; padding: 18px; line-height: 1.7; background: #ffffff08; border: 1px solid #ffffff1a; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div id="gmTop"><h1>OLDLAND 營運管理</h1><span class="who" id="gmWho">連線中…</span><a class="btn" id="gmGame" href="./">回到遊戲</a><button class="btn hidden" id="gmOut">登出</button></div>
+<div id="gmMain"><div id="gmGate">載入中…</div><div id="infoBody" class="hidden"></div></div>
+<div id="gmNote" class="hidden"></div>
+<script src="src/config.js?v=112"></script>
+<script src="src/account.js?v=112"></script>
+<script src="src/loot.js?v=112"></script>
+<script>
+// 獨立管理入口：只載入帳號連線（account.js）、道具名稱（loot.js）與管理畫面（gm-ops.js、gm-assets.js）。不載入遊戲本體。
+// 權限完全由伺服器判斷（每個 gm_* 函式都檢查 GM 身分）；不是 GM 的帳號在這裡什麼都查不到。
+// 和遊戲內的「營運管理」用同一份畫面程式與同一組伺服器函式；遊戲內才有的分頁（寄送郵件、發送紀錄、角色與停權、全服重啟）這裡會提示到遊戲內操作。
+(() => {
+'use strict'
+const $ = (s) => document.querySelector(s), OLA = window.OLAccount
+const V = (document.querySelector('script[src*="account.js?v="]').src.match(/v=(\d+)/) || [])[1] || '0'
+const BETA = /\/beta\//.test(location.pathname)
+const ROLE = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
+const RARITY = [['白色', '#e9dfc6'], ['綠色', '#8fe08a'], ['藍色', '#7fb4ff'], ['紫色', '#c98aff'], ['紅色', '#ff6a5a'], ['金色', '#ffcf4a']]
+const L = window.OL_LOOT || {}
+const ITEMS = Object.assign({ nb_box: { name: '初心者補給箱', q: 1 }, purse: { name: '金幣袋' }, rename: { name: '更名卷軸', q: 2 }, t_blade: { name: '試煉之劍', slot: 'weapon', q: 2, test: true }, t_guard: { name: '試煉護手', slot: 'hand', q: 2, test: true }, stone: { name: '強化石' } }, L.GEAR || {}, L.MISC || {})
+const DUNGEONS = [{ id: 'goblin', name: '哥布林之夜', diffs: ['普通', '困難', '地獄'] }, { id: 'crypt', name: '亡骨墓穴', diffs: ['普通', '困難', '地獄'] }]
+let noteT = 0
+const note = (t, ms) => { const n = $('#gmNote'); n.textContent = t; n.classList.remove('hidden'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.add('hidden'), ms || 3500) }
+const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
+const stop = (el) => el
+const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src + '?v=' + V; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s) })
+const ST = { ax: {}, tab: 'home' }
+// 分頁存在網址的 #，重新整理後停在同一頁
+const h0 = location.hash.slice(1); if (/^[a-z]+$/.test(h0)) ST.tab = h0
+function build() {
+    const body = $('#infoBody'); body.innerHTML = ''
+    const X = { tab: ST.tab, host: 'web', add, stop, rpc: OLA.rpc, note, st: ST.ax, items: ITEMS, rarity: RARITY, roles: ROLE, me: OLA.user && OLA.user.id, dungeons: DUNGEONS,
+        stall: { pos: () => null, spot: () => '（獨立入口不能預檢位置，請到遊戲內建立）', tints: ['1', '2', '3', '4', '5', '6'], stack: (k) => !!(ITEMS[k] && !ITEMS[k].slot) },
+        go: (t, top) => { const y = window.scrollY; ST.tab = t; history.replaceState(null, '', '#' + t); build(); window.scrollTo(0, top ? 0 : y) } }
+    window.OL_GMO.shell(body, X)
+}
+async function start() {
+    OLA.client = (BETA ? 'beta' : 'prod') + '.' + V + '.0'
+    const r = await OLA.init()
+    const u = OLA.user
+    $('#gmOut').classList.toggle('hidden', !u); $('#gmOut').onclick = async () => { await OLA.signOut(); location.reload() }
+    if (r && r.error) note('登入沒有完成：' + r.error, 6000)
+    if (!u || u.anon) {
+        $('#gmWho').textContent = u ? '訪客登入（不是 GM）' : '尚未登入'
+        const g = $('#gmGate'); g.innerHTML = ''
+        add(g, 'p', '', '這是 GM 專用的營運管理入口，請用 GM 的 Google 帳號登入。')
+        add(g, 'p', 'hint', '如果登入後回到了遊戲首頁，在同一個瀏覽器重新打開這一頁即可（登入狀態會保留）。')
+        add(g, 'button', 'btn', '用 Google 登入').onclick = () => OLA.signIn()
+        return
+    }
+    $('#gmWho').textContent = (u.email || '') + (BETA ? '　｜　Beta' : '　｜　正式站')
+    try { await OLA.rpc('gm_ops_get', {}) } catch (e) {
+        const g = $('#gmGate'); g.textContent = e.status === 403 ? '這個帳號不是 GM，沒有營運管理權限。' : '連不上伺服器：' + e.message; return
+    }
+    try { await load('src/gm-ops.js'); await load('src/gm-assets.js') } catch (e) { $('#gmGate').textContent = '管理畫面載入失敗，請重新整理。'; return }
+    $('#gmGate').classList.add('hidden'); $('#infoBody').classList.remove('hidden')
+    build()
+}
+start().catch((e) => { $('#gmGate').textContent = '啟動失敗：' + e.message })
+})()
+</script>
+</body>
+</html>

@@ -728,7 +728,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.5.0'
+const BUILD = '1.5.1'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3298,7 +3298,7 @@ function lootMailHtml(items) {
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
-function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear }; return potArg(a) } // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
+function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear, p_end: won ? 'win' : RS.firing ? 'restart' : G.quit ? 'retreat' : 'dead' }; return potArg(a) } // p_end：結束方式（2026-12-08 起記錄，營運統計用；不影響結算內容） // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
 // 本機結算（訪客，或伺服器還沒有 run_* 函式）：把戰利品放進背包／暫存箱，放不下的折成金幣
 function settleLocal() {
     let sold = 0, boxed = 0
@@ -4852,7 +4852,7 @@ function enterTown(fromBattle) {
     state = 'town'; setAtmos(null); themeFree() // 換色後的怪物圖只在戰鬥中用：回城就放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
-    playBgm('menu'); netStart(); townHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
+    playBgm('menu'); netStart(); townHud(); gmHud(); giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -5587,7 +5587,7 @@ function renderForge() {
     }
     if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
     h += `</div></div><div class="fbuy"><i class="ico" style="${icoPos(ITEMS.stone)}"></i><div class="t"><b>強化石 持有 ${stones}</b><small>商店買不到：副本裡的精英、王會掉落，通關另有獎勵（難度越高越多）</small></div>`
-        + (isTester() ? '<button class="btn tkit" data-kit="1" title="只有測試玩家看得到">🧪 測試補給</button>' : '') + '</div>'
+        + (isTester() && BETA ? '<button class="btn tkit" data-kit="1" title="只有 Beta 的測試玩家看得到（20 小時一次）">🧪 測試補給</button>' : '') + '</div>'
     if (FG.rules) h += fgRules(o && enhOK(I) ? I : null, e)
     $('#forgeBody').innerHTML = h; layoutForge()
 }
@@ -5655,7 +5655,7 @@ function testKit() {
             try {
                 for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
                 const r = await OLA.rpc('tester_supply', { p_rev: ACCT.rev })
-                if (!r.ok) return gearToast(r.reason === 'stale' ? '存檔同步中，請再按一次。' : '只有測試玩家可以領取。', true)
+                if (!r.ok) return gearToast(({ stale: '存檔同步中，請再按一次。', prod: '測試補給只在 Beta 測試站發放。', cooldown: '測試補給 20 小時只能領一次。', ops: '伺服器維護中，暫時不能領取。' })[r.reason] || '只有測試玩家可以領取。', true)
                 ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu(); renderGear(); renderForge(); tone(784, 0.2, 'triangle', 0.08)
                 gearToast('🧪 測試補給：試煉之劍、試煉護手、強化石 ×300、◉ 50000 已放進背包。')
             } catch (e) { if (noFn(e)) { LOOT_LOCAL = true; testKit() } else gearToast('連不上伺服器，請稍後再試。', true) }
@@ -5998,7 +5998,8 @@ const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, poll
 const STALL_TINT = ['#ce6e34', '#a04634', '#80583c', '#546a44', '#586a7e', '#aa8042'], STALL_TINT_N = ['橘白', '磚紅米白', '暖棕米白', '暗綠米白', '灰藍米白', '黃褐亞麻'], STALL_CREAM = ['#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#dccca8']
 const STALL_WHY = { off: '擺攤還沒有開放。', have: '你已經有一個營業中的攤位了。', name: '店名長度不對。', name_bad: '這個店名不能使用，換一個吧。', near: '離別的攤位太近了，換一塊空地。', spot: '這裡不能擺攤，換一塊空地。',
     price: '價格不對，請重新確認。', cannot: '這件道具不能擺攤販售。', frozen: '有一件裝備正由營運團隊處理中，暫時不能上架。', gone: '這個攤位已經不在了。', closed: '這個攤位已經收攤了。', sold: '慢了一步，這件商品剛剛被買走了。',
-    own: '不能購買自己攤位上的商品。', full: '背包已滿，沒有購買（金幣沒有扣）。先整理背包再來。', gold: '金幣不足。', restart: '伺服器即將重啟，暫時不能交易。', none: '你目前沒有營業中的攤位。' }
+    own: '不能購買自己攤位上的商品。', full: '背包已滿，沒有購買（金幣沒有扣）。先整理背包再來。', gold: '金幣不足。', restart: '伺服器即將重啟，暫時不能交易。', none: '你目前沒有營業中的攤位。',
+    ops: '市場暫停中，請稍後再來。', staff: '營運與測試帳號不能在正式站的玩家市場開攤或購買。' }
 const stallOn = () => (BETA ? isTester() : STALL_PUBLIC) && !!OLA && ACCT.ready && !ACCT.banned
 const stallOpen = () => !$('#stall').classList.contains('hidden')
 const stallNow = () => Date.now() + STALL.skew
@@ -6394,6 +6395,7 @@ $('#btnEndNow').onclick = () => endRun()
 $('#btnTownExit').onclick = toMenu
 $('#btnTownMute').onclick = () => setMute(!save.mute)
 $('#btnNews').onclick = openNews
+$('#btnTownGM').onclick = () => openGM() // 營運管理：只有 GM 看得到（gmHud）；畫面程式在 GM 第一次打開時才下載
 newsDot()
 $('#btnAct').onclick = interact
 $('#btnSend').onclick = () => { sendChat(); $('#chatIn').blur() }
@@ -8216,7 +8218,7 @@ function lgBuild(ph) {
         if (createOn()) btn(el, '', '✦ 職業展示廳', () => crOpen('switch'))
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
-            if (ACCT.ready && ACCT.role === 'gm') btn(row, '', 'GM 管理', () => openGM())
+            if (ACCT.ready && ACCT.role === 'gm') btn(row, '', '營運管理', () => openGM())
             if (acctGuest() && ACCT.ready) { const g = btn(row, 'google', '', () => acctLink(g)); g.innerHTML = '<b>G</b>綁定 Google' }
             const pk = OLA.parked; if (!acctGuest() && pk && pk.id !== ACCT.user.id) btn(row, '', '回到訪客進度', async () => { // 綁定衝突後改用 Google 帳號查看：可以切回訪客
                 if (!confirm('切換回訪客帳號' + (pk.name ? '「' + pk.name + '」' : '') + '？\n目前這個 Google 帳號的進度會保留，之後用 Google 登入就能回來。')) return
@@ -8267,7 +8269,7 @@ function hideTitle() { show('#menu', false); show('#login', false); const v = $(
 // GM 管理面板：玩家（查玩家、設定角色、改名、停權）、寄送郵件、發送紀錄。權限由伺服器檢查，這裡只是介面。
 // GMS：面板開著期間的狀態（切換分頁、確認畫面時不會弄丟寫到一半的信）
 const GMX_SRC = ((document.currentScript && document.currentScript.src) || 'src/game.js').replace(/game.js/, 'gm-assets.js') // 和 game.js 同一個目錄、同一個 ?v=
-const GMS = { ax: {}, tab: 'players', q: '', to: null, all: false, sender: '', title: '', body: '', items: [], pick: 'gold', num: 1000, confirm: null, log: null, logEnd: false, sending: false,
+const GMS = { ax: {}, tab: 'home', q: '', to: null, all: false, sender: '', title: '', body: '', items: [], pick: 'gold', num: 1000, confirm: null, log: null, logEnd: false, sending: false,
     rs: null, rsErr: '', rsTimer: 0, rsConfirm: null, rsVer: {}, rsF: { ch: 'beta', min: 10, lock: 5, reason: '', msg: '', needV: true } } // rs*：全服重啟分頁
 const mailEsc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
 // 附件：{ k, n }。k = 道具代碼，或 'gold' 金幣、'dia' 鑽石
@@ -8658,31 +8660,31 @@ function gmItemOptions() {
         const ks = Object.keys(ITEMS).filter((k) => ITEMS[k].slot && !ITEMS[k].test && (ITEMS[k].q || 0) === q && !qLocked(k)); if (!ks.length) continue
         h += `<optgroup label="裝備・${RARITY[q][0]}">` + ks.map((k) => `<option value="${k}">${ITEMS[k].name}（${SLOT_NAME[ITEMS[k].slot]}${ITEMS[k].cls ? '・' + CLASSES[ITEMS[k].cls].name : ''}）</option>`).join('') + '</optgroup>'
     }
-    h += '<optgroup label="測試用裝備">' + Object.keys(ITEMS).filter((k) => ITEMS[k].test).map((k) => `<option value="${k}">${ITEMS[k].name}</option>`).join('') + '</optgroup>'
+    if (BETA) h += '<optgroup label="測試用裝備（只在 Beta）">' + Object.keys(ITEMS).filter((k) => ITEMS[k].test).map((k) => `<option value="${k}">${ITEMS[k].name}</option>`).join('') + '</optgroup>'
     return h
 }
 const gmMax = (k) => (k === 'gold' ? 100000000 : k === 'dia' ? 1000000 : ITEMS[k] && (ITEMS[k].stack || LCFG.stack[k]) ? 9999 : 20)
+const gmHud = () => show('#btnTownGM', !!(ACCT.ready && ACCT.role === 'gm' && v101On()))
 function openGM(tab) {
     if (!ACCT.ready || ACCT.role !== 'gm') return
     if (tab) GMS.tab = tab
     if (GMS.tab !== 'players' && !v101On()) GMS.tab = 'players'
     GMS.confirm = null; GMS.rsConfirm = null; if (GMS.tab === 'restart') GMS.rs = null
-    openInfo('GM 管理', (body) => gmBuild(body))
+    openInfo('營運管理', (body) => gmBuild(body))
     $('#info .box').scrollTop = 0
 }
 function gmBuild(body) {
     body = body || $('#infoBody'); body.innerHTML = ''
     const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
     const stop = (el) => { el.onkeydown = (e) => e.stopPropagation(); return el } // 在輸入框打字時不要觸發遊戲按鍵（Enter 關視窗、WASD…）
-    if (v101On()) {
-        const tabs = add(body, 'div', 'gmtabs')
-        for (const [k, t] of [['players', '玩家'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['restart', '全服重啟'], ['assets', '資產'], ['flags', '異常'], ['recall', '回收'], ['econ', '經濟'], ['stalls', '擺攤'], ['bugs', 'BUG 回報']]) {
-            const b = add(tabs, 'button', 'gmtab' + (GMS.tab === k ? ' on' : ''), t)
-            b.onclick = () => { GMS.tab = k; GMS.confirm = null; GMS.rsConfirm = null; if (k === 'restart') GMS.rs = null; gmBuild(); $('#info .box').scrollTop = 0 }
-        }
-    }
+    if (v101On()) return gmoShow(body, add, stop)
+    gmPlayers(body, add, stop)
+}
+// 角色與停權（遊戲內分頁）：查玩家、設定角色、改名、停權
+function gmPlayers(body, add, stop) {
+    if (GMS.ax.plq) { GMS.q = GMS.ax.plq; GMS.ax.plq = null }
     const day = (t) => (t ? new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
-    if (GMS.tab === 'players') {
+    {
         const row = add(body, 'div', 'gmbar'), q = stop(add(row, 'input', 'field')); q.placeholder = '搜尋名稱或信箱'; q.maxLength = 60; q.value = GMS.q
         const go = add(row, 'button', 'btn', '搜尋'), list = add(body, 'div', 'gmlist')
         const load = async () => {
@@ -8695,8 +8697,10 @@ function gmBuild(body) {
                 add(t, 'small', '', `◉ ${r.gold == null ? 0 : r.gold}　討伐 ×${r.wins || 0}　最後上線 ${day(r.last_seen)}　存檔 ${day(r.updated_at)}`)
                 const sel = add(d, 'select', 'field'); for (const k in ROLE_NAME) { const o = add(sel, 'option', '', ROLE_NAME[k]); o.value = k }
                 sel.value = r.role; sel.disabled = me
-                sel.onchange = async () => { try { await OLA.rpc('gm_set_role', { p_user: r.id, p_role: sel.value }); r.role = sel.value; acctNote(`已將 ${r.name || r.email} 設為${ROLE_NAME[r.role]}（對方重新整理後生效）`, 4000) } catch (e) { sel.value = r.role; acctNote('設定失敗：' + e.message) } }
+                sel.onchange = async () => { if (!confirm(`把「${r.name || r.email || '這個帳號'}」從${ROLE_NAME[r.role]}改成${ROLE_NAME[sel.value]}？
+${sel.value === 'gm' ? 'GM 可以使用營運管理的所有功能。' : sel.value === 'tester' ? '測試玩家可以進入測試中的內容；在正式站不能使用玩家市場。' : ''}`)) { sel.value = r.role; return } try { await OLA.rpc('gm_set_role', { p_user: r.id, p_role: sel.value }); r.role = sel.value; acctNote(`已將 ${r.name || r.email} 設為${ROLE_NAME[r.role]}（對方重新整理後生效）`, 4000) } catch (e) { sel.value = r.role; acctNote('設定失敗：' + e.message) } }
                 if (v101On()) { const mb = add(d, 'button', 'btn', '寄信'); mb.onclick = () => { GMS.to = { id: r.id, name: r.name || '（尚未建立角色）', email: r.email || '' }; GMS.all = false; GMS.tab = 'mail'; gmBuild(); $('#info .box').scrollTop = 0 } }
+                if (v101On()) { const pf = add(d, 'button', 'btn', '檔案'); pf.onclick = () => { GMS.ax.pu = { id: r.id, name: r.name || '（尚未建立角色）' }; GMS.tab = 'profile'; gmBuild(); $('#info .box').scrollTop = 0 } }
                 if (v101On()) { const ab = add(d, 'button', 'btn', '資產'); ab.onclick = () => { GMS.ax.user = { id: r.id, name: r.name || '（尚未建立角色）' }; GMS.tab = 'assets'; gmBuild(); $('#info .box').scrollTop = 0 } }
                 const rn = add(d, 'button', 'btn', '改名')
                 rn.onclick = async () => {
@@ -8711,10 +8715,7 @@ function gmBuild(body) {
         go.onclick = load; q.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter') load() }
         add(body, 'div', 'hint', '測試玩家可以進入測試中的內容；GM 另外可以使用這個面板。')
         load()
-    } else if (GMS.tab === 'mail') gmCompose(body, add, stop)
-    else if (GMS.tab === 'restart') gmRestart(body, add, stop)
-    else if (GMX_TABS[GMS.tab]) gmxShow(body, add, stop)
-    else gmLog(body, add)
+    }
 }
 // 資產／異常／回收／經濟（v1.0.5）：畫面程式在 src/gm-assets.js，GM 第一次點開這幾個分頁時才下載——一般玩家不會載入，也不會多發請求
 const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
@@ -8724,12 +8725,19 @@ const gmxLoad = () => gmxP || (gmxP = new Promise((res, rej) => {
     sc.onload = () => (window.OL_GMX ? res(window.OL_GMX) : rej(new Error('empty'))); sc.onerror = () => { gmxP = null; sc.remove(); rej(new Error('load')) }
     document.head.appendChild(sc)
 }))
-function gmxShow(body, add, stop) {
+const GMO_SRC = GMX_SRC.replace(/gm-assets.js/, 'gm-ops.js')
+let gmoP = null
+const gmoLoad = () => gmoP || (gmoP = new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = GMO_SRC
+    sc.onload = () => (window.OL_GMO ? res(window.OL_GMO) : rej(new Error('empty'))); sc.onerror = () => { gmoP = null; sc.remove(); rej(new Error('load')) }
+    document.head.appendChild(sc)
+}))
+function gmoShow(body, add, stop) {
     const tab = GMS.tab, hold = add(body, 'div', 'hint', '載入中…')
-    gmxLoad().then((M) => {
+    Promise.all([gmoLoad(), GMX_TABS[tab] ? gmxLoad() : null]).then(([M]) => {
         if (!hold.isConnected || GMS.tab !== tab) return
         hold.remove()
-        M.render(body, tab, { add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id,
+        M.shell(body, { tab, host: 'game', legacy: { players: (b) => gmPlayers(b, add, stop), mail: (b) => gmCompose(b, add, stop), log: (b) => gmLog(b, add), restart: (b) => gmRestart(b, add, stop) }, add, stop, rpc: OLA.rpc, note: acctNote, st: GMS.ax, items: ITEMS, rarity: RARITY, roles: ROLE_NAME, me: ACCT.user.id,
             // GM 供應攤：GM 目前在村裡的位置（腳底換算成攤位腳底，和玩家選位相同）、客戶端的位置預檢、布棚名稱
             stall: { pos: () => (state === 'town' && T.p ? [Math.round(T.p.x), Math.round(T.p.y) + 58] : null), spot: (x, y) => (STALL.cfg ? STALL_SPOT[stallSpot(x, y)] || '' : '（進城並打開擺攤後才能預檢位置）'), tints: STALL_TINT_N, stack: (k) => ITEMS[k] && ITEMS[k].stack },
             dungeons: DUNGEONS.map((d) => ({ id: d.id, name: d.name, diffs: (d.diffs || []).map((x) => x.name) })),
@@ -8911,9 +8919,21 @@ async function rsPoll() {
     RS.busy = false
     if (RS.firing) return
     if (r && typeof r.gen === 'number') { RS.off = false; rsApply(r) } else rsTick()
-    if (!RS.firing) RS.timer = setTimeout(() => { RS.off = false; rsPoll() }, RS.off ? 600000 : RS.again ? 300 : RS.fails ? Math.min(60000, 5000 * RS.fails) : rsLeft() < 330 ? 15000 : 45000)
+    if (!RS.firing) RS.timer = setTimeout(() => { RS.off = false; rsPoll() }, RS.off ? 600000 : RS.again ? 300 : RS.fails ? Math.min(60000, 5000 * RS.fails) : rsLeft() < 330 || OPS.mode === 'emergency' ? 15000 : 45000)
+}
+// 營運狀態（伺服器強制執行：全服緊急維護、局部功能暫停）。這裡只負責讓玩家知道發生什麼事；被擋的操作伺服器會回 reason 'ops'
+const OPS = { mode: 'normal', pause: [], msg: '' }
+const OPS_FEAT = { dungeon: '出征', market: '玩家市場', enhance: '強化', mail: '信件領取', shop: '商店' }
+const opsWhy = () => OPS.mode === 'emergency' ? '伺服器緊急維護中，暫時無法進行遊戲操作。' : (OPS.pause.length ? '暫停中：' + OPS.pause.map((p) => OPS_FEAT[p] || (String(p).startsWith('dg:') ? '部分副本入場' : p)).join('、') + '。' : '這項功能暫停中。') + (OPS.msg ? OPS.msg : '請稍後再試。')
+function opsApply(o) {
+    if (!o || typeof o !== 'object') return
+    const was = OPS.mode
+    OPS.mode = o.mode === 'emergency' ? 'emergency' : 'normal'; OPS.pause = Array.isArray(o.pause) ? o.pause.map(String) : []; OPS.msg = String(o.msg || '').slice(0, 300).trim()
+    if (OPS.mode === 'emergency' && !RS.firing && !RS.wait && !RS.pass) { rsBlock('伺服器緊急維護中', OPS.msg || '營運團隊正在處理問題，暫時無法進行遊戲操作。', '你的進度保存在伺服器。維護結束後這個畫面會自動關閉。'); show('#rsReload', false); show('#rsGM', ACCT.role === 'gm') }
+    else if (OPS.mode !== 'emergency' && was === 'emergency') { if (!RS.firing && !RS.wait) show('#rsBlock', false); RS.pass = false; acctNote('✅ 緊急維護已結束，可以繼續遊戲。', 6000) }
 }
 function rsApply(r) {
+    opsApply(r.ops)
     const lk = r.next && typeof r.next.lock === 'number' ? r.next.lock : r.lock; RS.lock = typeof lk === 'number' && lk >= 0 ? lk : 720; RS.minV = r.min_v | 0 // 停止入場秒數：這次重啟的設定（0 也是有效值）
     if (RS.gen === null) { // 這次開頁第一次問到：記下開頁時的世代，之後每個請求都帶著（伺服器用它分辨重啟後有沒有重新載入）
         RS.gen = r.gen; OLA.client = `${RS.ch}.${CLIENT_V}.${RS.gen}`
@@ -9050,7 +9070,7 @@ async function rsOutdated() {
     RS.wait = true; RS.pass = false
     let tried = 0; try { tried = +sessionStorage.getItem(RS_KEY + '-n') || 0 } catch (_) { }
     $('#rsReload').onclick = () => rsReload(true)
-    $('#rsGM').onclick = () => { RS.pass = true; show('#rsBlock', false); if (state === 'menu') openGM('restart') }
+    $('#rsGM').onclick = () => { RS.pass = true; show('#rsBlock', false); if (state === 'menu' || state === 'town') openGM(OPS.mode === 'emergency' ? 'ops' : 'restart') }
     for (let i = 0; RS.wait; i++) {
         if (!RS.pass) { if (!i) rsBlock('遊戲已更新', '正在取得最新版本…'); show('#rsReload', i > 0); show('#rsGM', ACCT.role === 'gm') }
         const v = await rsDeployed(RS.ch)
@@ -9074,6 +9094,7 @@ function rsPing() {
 function rsInit() {
     if (!OLA) return
     OLA.onRestart = () => { RS.last = 0; rsPoll() }
+    OLA.onOps = () => { RS.last = 0; rsPoll(); setTimeout(() => acctNote('⛔ ' + opsWhy(), 6000), 60) } // 晚一點顯示：蓋過各功能自己的失敗訊息
     $('#rsBar').onclick = () => { if ($('#rsCard').classList.contains('hidden')) rsCard(false); else rsCardHide() }
     $('#rsOk').onclick = rsCardHide; $('#rsX').onclick = rsCardHide
     $('#rsCard').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) rsCardHide() })

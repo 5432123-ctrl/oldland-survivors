@@ -151,11 +151,13 @@ let runId
     ok(sw.src === 'mail' && sw.at && a.items.some((x) => x.loc === 'wh' && x.k === 'c_head3') && a.items.some((x) => x.k === 'stone' && x.n > 30) && a.dia === 30, '玩家資產：涵蓋倉庫、道具數量、鑽石；郵件取得的裝備有來源與時間', sw)
     ok(a.log.length > 5 && a.flags.length >= 3 && a.job !== undefined, '玩家資產：最近履歷與異常紀錄')
     const h = await call(GM, 'gm_asset_log', { p_user: P, p_u: 6 }); ok(h.length === 2 && h[0].ev === 'legacy' && h[1].ev === 'enh_ok', '單件裝備的流通紀錄（舊版資產 → 強化）', h)
+    ok(!(await call(GM, 'gm_econ', { p_days: 7 })).snaps.length && !(await q1(`select count(*)::int c from public.econ_snap`)).c, '打開經濟頁不寫快照（2026-12-08 起查詢與記錄分開）')
+    await call(GM, 'gm_econ_snap', {})
     const e = await call(GM, 'gm_econ', { p_days: 7 })
     ok(e.hold.player.n === 2 && e.hold.player.gold === (await getSave(P)).data.gold + 2000000 && e.hold.tester.gear[3] === 3 && e.hold.gm.n === 1 && e.hold.player.dia === 107, '全服經濟：金幣、鑽石、各品質裝備持有量依角色分開（player／tester／gm）', e.hold)
     ok(e.daily.length > 10 && e.daily.every((x) => x.length === 6) && e.exec === 'tester' && e.snaps.length === 1, '全服經濟：每日彙總、持有量快照', e.daily[0])
-    const c0 = (await q1(`select at from public.econ_snap`)).at; await call(GM, 'gm_econ', { p_days: 7 })
-    ok(String((await q1(`select at from public.econ_snap`)).at) === String(c0), '10 分鐘內重複查詢用同一份快照（不重掃所有存檔）')
+    const c0 = (await q1(`select at from public.econ_snap`)).at; await call(GM, 'gm_econ_snap', {})
+    ok(String((await q1(`select at from public.econ_snap`)).at) === String(c0), '10 分鐘內重複更新快照用同一份（不重掃所有存檔）')
 }
 
 // ── 回收：預覽、補償計算、建立、門檻
@@ -301,7 +303,9 @@ let caseP, caseT
 {
     await db.query(`update public.asset_log set at = now() - interval '200 days'`)
     const before = await qa(`select q, ev, count(*) c from public.asset_log group by 1, 2`)
-    const r = await call(GM, 'gm_scan', {})
+    const r0 = await call(GM, 'gm_scan', {})
+    ok(r0.pruned === 0 && (await qa(`select 1 from public.asset_log`)).length === before.reduce((a, x) => a + x.c, 0), '異常掃描不刪任何履歷（掃描與清理分開）', r0)
+    const r = await call(GM, 'gm_upkeep', { p_prune: true }); r.pruned = r.pruned.asset_log
     const left = await qa(`select coalesce(q, 0) q, ev from public.asset_log`)
     ok(r.pruned > 0 && left.every((x) => x.q >= 2 || ['recall', 'return'].includes(x.ev)) && left.some((x) => x.ev === 'recall') && left.some((x) => x.q === 3 && x.ev === 'legacy'), '保留期限：過期的白／綠裝履歷清掉，藍裝以上與回收／返還紀錄永久保留', [r, before.length, left.length])
 }

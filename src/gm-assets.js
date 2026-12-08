@@ -138,7 +138,7 @@ function render(body, tab, X) {
                 const sv = add(brow, 'button', 'btn', '儲存狀態與回覆')
                 sv.onclick = async () => { sv.disabled = true; try { const x = await rpc('gm_bug_set', { p_id: f.id, p_state: sel.value, p_reply: rp.value }); if (!x.ok) { note('更新失敗'); sv.disabled = false; return } note(`#${f.id} 已更新`, 3000); load() } catch (e) { note(errMsg(e)); sv.disabled = false } }
                 const mb = add(brow, 'button', 'btn', '寄信／發獎勵')
-                mb.onclick = () => X.mail({ id: f.user, name: f.name || '（未命名）', email: '' }, `BUG 回報 #${f.id} 感謝獎勵`, `感謝你回報「${f.title}」。\n${rp.value ? rp.value + '\n' : ''}這是給你的感謝獎勵，請在附件領取。`)
+                mb.onclick = () => !X.mail ? note('寄信／發獎勵請到遊戲內的「營運管理 → 客服 → 寄送郵件」', 5000) : X.mail({ id: f.user, name: f.name || '（未命名）', email: '' }, `BUG 回報 #${f.id} 感謝獎勵`, `感謝你回報「${f.title}」。\n${rp.value ? rp.value + '\n' : ''}這是給你的感謝獎勵，請在附件領取。`)
                 const ab = add(brow, 'button', 'btn', '看資產'); ab.onclick = () => go('assets', { user: { id: f.user, name: f.name } })
             }
         }
@@ -148,7 +148,9 @@ function render(body, tab, X) {
         add(wrap, 'div', 'gmnote', '這裡只記錄「需要人看一眼」的狀況。統計上的異常不代表作弊——運氣好也會出現在這裡；系統不會因此自動回收資產或停權。')
         const seg = add(wrap, 'div', 'gmseg'); S.fs = S.fs || 'open'
         for (const k of ['open', 'watch', 'ok', 'all']) { const b = add(seg, 'button', 'gmtab' + (S.fs === k ? ' on' : ''), FST[k]); b.onclick = () => go('flags', { fs: k }) }
-        const bar = add(wrap, 'div', 'gmbar'), info = add(bar, 'div', 'gmnote', ''), scan = add(bar, 'button', 'btn', '立即掃描'); info.style.flex = '1'
+        const bar = add(wrap, 'div', 'gmbar'), info = add(bar, 'div', 'gmnote', ''), chkb = add(bar, 'button', 'btn', '唯讀檢查'), scan = add(bar, 'button', 'btn', '記錄到清單'); info.style.flex = '1'
+        chkb.title = '只查目前符合條件的項目，不寫任何資料'; scan.title = '把目前符合條件的項目記錄成異常（不刪任何履歷，也不處分任何人）'
+        const cres = add(wrap, 'div', 'gmx')
         const list = add(wrap, 'div', 'gmlog'); list.textContent = '載入中…'
         const load = async () => {
             let r; try { r = await rpc('gm_flags', { p_state: S.fs, p_limit: 100, p_offset: 0 }) } catch (e) { list.textContent = errMsg(e); return }
@@ -170,7 +172,12 @@ function render(body, tab, X) {
                 const ab = add(brow, 'button', 'btn', '看資產'); ab.onclick = () => go('assets', { user: { id: f.user, name: f.name } })
             }
         }
-        scan.onclick = async () => { scan.disabled = true; scan.textContent = '掃描中…'; try { const r = await rpc('gm_scan', {}); note(`掃描完成：${r.found} 筆需要留意`, 4000) } catch (e) { note(errMsg(e)) } scan.disabled = false; scan.textContent = '立即掃描'; load() }
+        chkb.onclick = async () => { chkb.disabled = true; cres.textContent = '檢查中…'
+            try { const r = await rpc('gm_check', {}); cres.textContent = ''; const ks = Object.keys(r.kinds || {})
+                add(cres, 'div', 'gmnote', ks.length ? `目前符合條件（未記錄）：${ks.map((k) => `${KIND[k] || k} ${r.kinds[k].n}${r.kinds[k].new ? `（新 ${r.kinds[k].new}）` : ''}`).join('、')}` : '目前沒有符合條件的項目')
+                if ((r.rows || []).length) table(cres, ['程度', '類型', '玩家', '狀態'], r.rows.slice(0, 50).map((x) => [SEV[x.sev], KIND[x.kind] || x.kind, x.name || '—', x.new ? '尚未記錄' : FST[x.state] || x.state]))
+            } catch (e) { cres.textContent = errMsg(e) } chkb.disabled = false }
+        scan.onclick = async () => { scan.disabled = true; scan.textContent = '記錄中…'; try { const r = await rpc('gm_scan', {}); note(`已記錄：${r.found} 筆需要留意（沒有刪除任何資料）`, 4000) } catch (e) { note(errMsg(e)) } scan.disabled = false; scan.textContent = '記錄到清單'; load() }
         load(); return
     }
 
@@ -187,7 +194,7 @@ function render(body, tab, X) {
             bad: '商品欄位不對（數量、庫存或強化等級）。', item: '這個道具不能販售：', price: '價格超出範圍。', spot: '這個位置不能擺攤：', near: '離別的攤位太近了。' }
         const gs = add(wrap, 'details', 'gmlg'); if (S.gfo) gs.open = true; gs.ontoggle = () => { S.gfo = gs.open }
         add(gs, 'summary', '', '建立 GM 供應攤（金幣全額回收）')
-        add(gs, 'div', 'gmnote', '供應攤的庫存由伺服器直接建立（不經過你的背包）；外觀、位置規則、購買介面都和玩家攤位相同，玩家看不到 GM 身分。成交金幣 100% 由系統回收：不進任何人的資產、不寄所得信、沒有租金與手續費。沒賣完的庫存在收攤或到期時作廢。只在開放擺攤的站（目前是測試站）建立。')
+        add(gs, 'div', 'gmnote', '供應攤的庫存由伺服器直接建立（不經過你的背包）；外觀、位置規則、購買介面都和玩家攤位相同，玩家看不到 GM 身分。成交金幣 100% 由系統回收：不進任何人的資產、不寄所得信、沒有租金與手續費。沒賣完的庫存在收攤或到期時作廢。在開放擺攤的站建立（正式站與 Beta 各自依開放設定）。GM 的寶物供應屬於經營者授權的經濟調控：建立前請確認已取得授權，原因會留在營運紀錄。')
         const F = S.gf = Object.assign({ name: '', owner: '旅行商人', hours: 24, x: '', y: '', tint: 0, rows: [{ k: '', e: 0, n: 1, price: '', qty: 1 }] }, S.gf || {})
         const fi = (par, label, key, ph, type, w) => { const r = add(par, 'label', 'gmkv'); add(r, 'span', '', label); const e = stop(add(r, 'input', 'field')); e.type = type || 'text'; e.placeholder = ph || ''; e.value = F[key]; if (w) e.style.width = w; e.oninput = () => { F[key] = e.value; chk() }; return e }
         const fg = add(gs, 'div', 'gmchk')
@@ -239,7 +246,9 @@ function render(body, tab, X) {
             if (!box.isConnected) return
             box.textContent = ''; const c = r.cfg || {}, sm = r.sum || {}
             const chk = add(box, 'div', 'gmchk')
-            kv(chk, '開放', ({ off: '關閉', tester: '只有測試玩家', all: '所有玩家' })[c.on] || String(c.on)); kv(chk, '開放的站', (c.env || []).join('、') || '全部')
+            const ON = { off: '關閉', tester: '只有測試玩家', all: '所有玩家' }, ENV = { prod: '正式站', beta: 'Beta' }
+            kv(chk, '開放', c.on && typeof c.on === 'object' ? Object.keys(c.on).map((k) => `${ENV[k] || k}：${ON[c.on[k]] || c.on[k]}`).join('、') : ON[c.on] || String(c.on == null ? '—' : c.on)); kv(chk, '開放的站', (c.env || []).map((k) => ENV[k] || k).join('、') || '全部')
+            kv(chk, 'GM／測試帳號', c.staff ? '正式站也可以開一般攤位與購買（經營者開放）' : '正式站不能開一般攤位、不能買玩家的商品（測試資源不流進玩家市場）；GM 的寶物供應走供應攤')
             kv(chk, '規則', `租金 ◉ ${fmt(c.rent)}・手續費 ${c.fee}%・${c.hours} 小時・最多 ${c.max} 件`); kv(chk, '近 7 天成交', `${fmt(sm.n)} 件・◉ ${fmt(sm.gold)}（手續費 ◉ ${fmt(sm.fee)}）・最高單價 ◉ ${fmt(sm.max)}`)
             kv(chk, '間距', `左右 ${c.gx || '—'}・上下 ${c.gy || '—'}（腳底到腳底）`); kv(chk, '近 7 天 GM 供應攤', `${fmt(sm.gm_n)} 筆・回收 ◉ ${fmt(sm.gm_gold)}（全額離開經濟，和玩家成交分開記錄）`)
             add(box, 'div', 'gml', `營業中的攤位（${r.open.length}）`)
@@ -251,7 +260,15 @@ function render(body, tab, X) {
                     try { const x = await rpc('gm_stall_close', { p_id: t.id, p_note: why }); note(x.ok ? (t.kind === 'gm' ? '已收攤，剩下的庫存已作廢' : `已收攤，寄回 ${x.n} 件`) : '這個攤位已經收掉了', 4000); load() } catch (e) { note(errMsg(e)) }
                 }
                 if (t.kind === 'gm') { who.textContent = `${t.owner}（GM 供應：${t.by || '?'}）`; who.onclick = null }
-                return [t.id, t.env, t.name, who, t.x + ', ' + t.y, t.left, day(t.at), day(t.exp) + (t.late ? '（已過期，待收）' : ''), cl]
+                const act = document.createElement('span'); act.appendChild(cl)
+                if (t.sink) add(act, 'span', 'st done', '供應攤（全額回收）')
+                else if (t.kind === 'player' && t.role === 'gm') { // 經營者授權的 GM 一般攤位（例如 #9）→ 轉成 GM 供應攤：商品、識別碼、價格、歷史都不變，之後的成交金幣全額回收
+                    const cv = add(act, 'button', 'btn', '轉成供應攤'); cv.onclick = async () => {
+                        const why = prompt(`把 GM 的一般攤位 #${t.id}「${t.name}」轉成 GM 供應攤？\n・商品、識別碼、價格、上架時間都不變；已完成的交易不撤銷\n・之後的成交金幣 100% 回收（不寄所得信給 GM）\n・尚未領取的成交所得信會一併作廢（視為回收）\n這是經營者授權的經濟調控，請填授權與原因：`); if (!why) return
+                        try { const x = await rpc('gm_stall_sink', { p_id: t.id, p_reason: why }); note(x.ok ? `#${t.id} 已轉成供應攤${x.mails ? `，作廢 ${x.mails} 封未領所得信（◉ ${fmt(x.mail_gold)}）` : ''}` : ({ reason: '原因要 2–200 字', done: '已經轉換過了', owner: '只能轉換 GM 帳號的一般攤位', gone: '攤位已經收掉了' })[x.reason] || x.reason, 5000); load() } catch (e) { note(errMsg(e)) }
+                    }
+                }
+                return [t.id, t.env, t.name, who, t.x + ', ' + t.y, t.left, day(t.at), day(t.exp) + (t.late ? '（已過期，待收）' : ''), act]
             }))
             add(box, 'div', 'gml', `GM 供應攤成交（最近 ${(r.sales || []).length} 筆；金幣全額回收）`)
             if (!(r.sales || []).length) add(box, 'div', 'hint', '沒有紀錄')
@@ -395,15 +412,25 @@ function render(body, tab, X) {
             box.textContent = ''
             add(box, 'div', 'gml', '目前持有量'); const H = E.hold || {}, rs = ['player', 'tester', 'gm'].filter((r) => H[r])
             table(box, ['身分', '帳號', '金幣', '鑽石', '強化石', '手記', ...X.rarity.slice(0, 5).map((r) => r[0].replace('色', '') + '裝')], rs.map((r) => [role(r), H[r].n, H[r].gold, H[r].dia, H[r].stone, H[r].jobbook, ...H[r].gear.slice(0, 5).map((n, i) => `${fmt(n)}（${H[r].owners[i]} 人）`)]))
-            add(box, 'div', 'gmnote', `快照時間 ${day(E.hold_at)}（10 分鐘內重複查看不會重新計算）。未領郵件 ${E.pending.mails} 封：◉ ${fmt(E.pending.gold)}、鑽石 ${fmt(E.pending.dia)}。括號是持有該品質的人數。`)
+            { const sb = add(box, 'button', 'btn', '更新持有量快照'); sb.title = '重新計算所有存檔的持有量（10 分鐘內重複按會沿用同一份）'; sb.onclick = async () => { sb.disabled = true; try { await rpc('gm_econ_snap', {}); go('econ', { ec: null }) } catch (e) { note(errMsg(e)); sb.disabled = false } } }
+            add(box, 'div', 'gmnote', `快照時間 ${E.hold_at ? day(E.hold_at) : '尚未建立'}（打開這一頁不會重新計算；要最新的數字請按「更新持有量快照」）。未領郵件 ${E.pending.mails} 封：◉ ${fmt(E.pending.gold)}、鑽石 ${fmt(E.pending.dia)}。括號是持有該品質的人數。`)
             const rows = E.daily.filter((r) => (!S.env || r[1] === S.env) && (!S.role || r[2] === S.role))
             const sum = (m, dim) => rows.reduce((s, r) => s + (r[3] === m && (dim == null || r[4] === dim) ? +r[5] : 0), 0)
             const by = (pre) => { const o = {}; for (const r of rows) if (r[3].startsWith(pre)) o[r[3].slice(pre.length)] = (o[r[3].slice(pre.length)] || 0) + +r[5]; return o }
             const days = [...new Set(rows.map((r) => r[0]))].sort().reverse(), dsum = (d, pre) => rows.reduce((s, r) => s + (r[0] === d && r[3].startsWith(pre) ? +r[5] : 0), 0)
             if (!rows.length) { add(box, 'div', 'hint', '這個範圍還沒有紀錄（v1.0.5 上線之後才開始統計）'); return }
             const GI = { pickup: '副本拾取', clear: '通關／首通獎勵', autosell: '背包滿自動販售', shop_sell: '賣給商人', mail: '郵件', client: '其他（用戶端回報，已受上限限制）' }, GO = { enhance: '強化', shop_buy: '商店購買', potion: '治癒藥水', client: '其他（商店、洗點等）' }
-            add(box, 'div', 'gml', '金幣流向（期間合計）'); const gi = by('gold_in:'), go2 = by('gold_out:')
-            table(box, ['產出', '金幣', '消耗', '金幣'], Array.from({ length: Math.max(Object.keys(gi).length, Object.keys(go2).length, 1) }, (_, i) => { const a = Object.keys(gi)[i], b = Object.keys(go2)[i]; return [a ? GI[a] || a : '', a ? gi[a] : '', b ? GO[b] || b : '', b ? go2[b] : ''] }))
+            Object.assign(GI, { stall: '擺攤成交所得（玩家間轉移）', supply: '測試補給', gm_stall: 'GM 供應攤' }); Object.assign(GO, { stall_buy: '擺攤購買（玩家間轉移）', gm_stall: 'GM 供應攤購買（全額回收）', jobreset: '回溯沙漏' })
+            // 統一口徑（伺服器 _econ_kind；經濟健康檢查用同一份）：faucet 產出、sink 回收、xfer 玩家間轉移（不算產出也不算回收）、gm GM 發放、test 測試資源
+            const KN = { faucet: '產出（系統給玩家）', sink: '回收（離開經濟）', xfer: '玩家間轉移（不算產出／回收）', gm: 'GM 發放（郵件，另計）', test: '測試資源（另計）', other: '其他' }, kd = E.kinds || {}
+            const kindOf = (m) => kd[m] || (m === 'stall_fee' || m === 'wheel_in:gold' ? 'sink' : m.startsWith('gold_in:') ? 'faucet' : m.startsWith('gold_out:') ? 'sink' : 'other')
+            const gl = {}; for (const r of rows) if (r[3].startsWith('gold_in:') || r[3].startsWith('gold_out:') || r[3] === 'stall_fee' || r[3] === 'wheel_in:gold') { const kk = kindOf(r[3]); (gl[kk] = gl[kk] || {})[r[3]] = (gl[kk][r[3]] || 0) + +r[5] }
+            const lab = (m) => m === 'stall_fee' ? '擺攤租金與手續費' : m === 'wheel_in:gold' ? '付費轉盤' : m.startsWith('gold_in:') ? GI[m.slice(8)] || m.slice(8) : GO[m.slice(9)] || m.slice(9)
+            const tot = (kk) => Object.values(gl[kk] || {}).reduce((a, b) => a + b, 0)
+            add(box, 'div', 'gml', `金幣流向（期間合計）　產出 ◉ ${fmt(tot('faucet'))}・回收 ◉ ${fmt(tot('sink'))}・淨增 ◉ ${fmt(tot('faucet') - tot('sink'))}`)
+            table(box, ['口徑', '項目', '金幣'], ['faucet', 'sink', 'xfer', 'gm', 'test', 'other'].flatMap((kk) => Object.keys(gl[kk] || {}).sort((a, b) => gl[kk][b] - gl[kk][a]).map((m, i) => [i ? '' : KN[kk], lab(m), gl[kk][m]])))
+            add(box, 'div', 'gmnote', '玩家間轉移（擺攤成交）只是金幣換手，不算產出也不算回收；租金、手續費與 GM 供應攤成交算回收；GM 郵件發放與測試補給分開列，不混進遊戲產出。')
+            const gi = by('gold_in:'), go2 = by('gold_out:'); void gi; void go2
             add(box, 'div', 'gml', '每日'); table(box, ['日期', '場次', '通關', '金幣產出', '金幣消耗', '鑽石（郵件）', '強化石產出'], days.map((d) => [d.slice(5), dsum(d, 'runs'), dsum(d, 'clears'), dsum(d, 'gold_in:'), dsum(d, 'gold_out:'), dsum(d, 'dia_in:'), dsum(d, 'stone_in')]))
             add(box, 'div', 'gml', '各副本難度的實際掉寶（怪物掉落＋轉盤）')
             const dims = [...new Set(rows.filter((r) => r[3] === 'runs').map((r) => r[4]))].sort()
