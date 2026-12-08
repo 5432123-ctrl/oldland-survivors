@@ -1007,7 +1007,7 @@ begin
         end if;
     end if;
     delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
-    insert into public.runs (user_id, dungeon, diff, cls) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12)) returning id into rid;
+    insert into public.runs (user_id, dungeon, diff, cls, env, cv) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12), coalesce(public._client() ->> 'ch', 'prod'), coalesce((public._client() ->> 'v')::integer, 0)) returning id into rid; -- env：這一場從哪一站開始（GM 傳奇事件只列出自己這一站的場次）
     return jsonb_build_object('ok', true, 'run', rid, 'sk', public._spec_rs(rid)); -- sk：這一場的觀戰密鑰（v1.4.1，見「觀戰金鑰」）
 end $$;
 
@@ -1155,6 +1155,7 @@ begin
     if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端（見「全服重啟」）
     if public._ops_gate(null, null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 營運狀態：全服緊急維護或這項功能暫停中（見「營運管理中心」）
+    if exists (select 1 from public.runs where id = p_run and user_id = uid and is_test) then return jsonb_build_object('ok', false, 'reason', 'void'); end if; -- GM 的變身測試場次：不擲掉落（見「變身・絕境覺醒」）
     if p_pots is not null and jsonb_typeof(p_pots) = 'object' then
         update public.runs set pots = public._pots_max(pots, p_pots, public._cfg()) where id = p_run and user_id = uid and settled_at is null;
     end if;
@@ -1166,6 +1167,8 @@ begin
     if res ->> 'reason' in ('limit', 'early') then
         perform public._flag(uid, 'drop_reject', 2, public._today(), jsonb_build_object('run', p_run, 'src', left(coalesce(p_src, ''), 16), 'reason', res ->> 'reason'));
     end if;
+    -- GM 傳奇事件：這一場有等待觸發的事件時順便帶一個記號（沒收到中繼提示的用戶端靠它；不增加請求）
+    if jsonb_typeof(res) = 'object' and exists (select 1 from public.legend_events e where e.run = p_run and e.user_id = uid and e.status = 'pending') then res := res || jsonb_build_object('lg', true); end if;
     return res;
 end $$;
 
@@ -1408,6 +1411,10 @@ begin
         perform public._flag(uid, 'dup_settle', 1, public._today(), jsonb_build_object('run', p_run)); -- 資產監控（v1.0.5）：同一場重複要求結算（多半是網路重送；已擋下）
         return jsonb_build_object('ok', false, 'reason', 'done');
     end if;
+    if r.is_test then -- GM 的變身測試場次：直接結案，不發戰利品、金幣、經驗，不記遊玩摘要（見「變身・絕境覺醒」）
+        update public.runs set settled_at = now(), outcome = 'void' where id = p_run;
+        return jsonb_build_object('ok', false, 'reason', 'void');
+    end if;
     oc := case when won then 'win' when p_end in ('dead', 'retreat', 'restart') then p_end else 'end' end; -- 結束方式（2026-12-08 起；舊版用戶端不帶 = end）
     -- 通關了但終局王的掉落沒送到伺服器（當下斷線）：時間夠就在這裡補擲，討伐寶箱不會因此消失
     -- 全服重啟後才送來的結算（還沒重新載入的分頁、斷線後補結算）：已記錄的戰利品、金幣與經驗照常發放；
@@ -1442,7 +1449,7 @@ begin
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     for r in select * from public.runs where user_id = uid and settled_at is null order by started_at loop
-        if jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 and r.elites = 0 and r.kings = 0 and r.pots is null and r.pgot is null then
+        if r.is_test or jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 and r.elites = 0 and r.kings = 0 and r.pots is null and r.pgot is null then
             update public.runs set settled_at = now(), outcome = coalesce(outcome, 'void') where id = r.id; -- 沒有任何紀錄就結束的場次（開場就斷線）
         else
             res := public._run_finish(r.id, d, 0, 0, r.lords >= 1, true, 0, null, null);
@@ -5633,3 +5640,360 @@ end $$;
 
 revoke execute on function public._quest_on(text, jsonb), public.quest_claim(text, integer), public.quest_skip() from public, anon, authenticated;
 grant execute on function public.quest_claim(text, integer), public.quest_skip() to authenticated;
+
+
+-- ───────────────────────── 變身・絕境覺醒（2026-12-08） ─────────────────────────
+-- 戰鬥在用戶端進行，所以伺服器不宣稱「確認玩家真的瀕死」——這一段保證的是伺服器真的管得到的事：
+--   * 資格：這一場有沒有覺醒的資格由 awaken_roll 在出征時決定（機率、每個帳號多久才擲一次、個人冷卻、每日全服上限都在這裡），
+--     玩家在戰場上做什麼（關自動喝藥、壓低生命、反覆受傷）都不會提高機率；反覆進場／撤退／重登也只有每 gap 秒一次的擲骰。
+--   * 廣播：全服廣播只在 awaken_claim 寫入（world_bc），一場最多一則（ukey 唯一）；沒有資格的場次、已結算的場次、開場後真實時間還沒到 min 秒的請求一律拒絕。
+--     用戶端自己發不出廣播，也偽造不了別人的覺醒。
+--   * 收益：變身不改掉落（次數與時間上限照 _run_drop）、金幣（結算上限照 _run_finish）、JOB 經驗的任何規則。
+--   * GM 測試（awaken_test）：只有 GM、只在 Beta 站；這一場標成測試場次（runs.is_test）並清空已記錄的戰利品，之後 run_drop／run_settle／run_claim 都不發任何東西。
+-- 管不到的事（如實記錄）：改過的用戶端可以提早知道這一場有資格、可以在沒有瀕死時觸發、可以在自己的畫面上假裝變身——和既有的用戶端戰鬥作弊同一層級；
+--   它拿不到更多掉落與金幣（上限同上），也得不到伺服器的廣播與千里魔鏡的傳奇標記（那兩樣只認這裡的紀錄）。
+-- 設定 game_config 'awaken'：on = 各站開放對象（off｜tester｜all）、p = 每次擲骰的機率、gap = 同一帳號兩次擲骰的最短間隔秒、cd = 覺醒後的個人冷卻秒、
+--   min = 開場後幾秒內不會觸發、day = 每站每天（台灣時間）最多幾次覺醒、need = 帳號至少要有幾場已結算的場次（擋大量新帳號洗機率）、form = 變身、secs = 持續秒數（顯示與核對用）。
+alter table public.runs add column if not exists is_test boolean not null default false; -- GM 的變身測試場次：不擲掉落、不結算、不補領
+create table if not exists public.awaken_state (
+    user_id   uuid primary key references auth.users (id) on delete cascade,
+    rolled_at timestamptz,   -- 上一次擲骰
+    last_at   timestamptz    -- 上一次真的覺醒
+);
+create table if not exists public.awaken_log (
+    run        uuid primary key,
+    user_id    uuid not null,
+    env        text not null,
+    kind       text not null,          -- fate 絕境覺醒｜test GM 測試
+    form       text not null,
+    granted_at timestamptz not null default now(),
+    claimed_at timestamptz,            -- 觸發（廣播）的時間；null = 有資格但還沒觸發
+    t          integer                 -- 用戶端回報的戰鬥秒數（只是紀錄）
+);
+create index if not exists awaken_log_claimed on public.awaken_log (claimed_at);
+alter table public.awaken_state enable row level security;
+alter table public.awaken_log enable row level security;
+revoke all on public.awaken_state, public.awaken_log from anon, authenticated;
+insert into public.game_config (k, v) values ('awaken', '{"on":{"prod":"off","beta":"tester"},"p":0.01,"gap":600,"cd":604800,"min":40,"day":5,"need":3,"form":"dk","secs":90}'::jsonb) on conflict (k) do nothing;
+
+create or replace function public._aw_cfg() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select gc.v from public.game_config gc where gc.k = 'awaken'), '{}'::jsonb)
+$$;
+create or replace function public._aw_on(p_role text, p_c jsonb) returns boolean
+language sql stable set search_path = '' as $$
+    with c as (select coalesce(case when jsonb_typeof(p_c -> 'on') = 'object' then p_c -> 'on' ->> (public._client() ->> 'ch') else p_c ->> 'on' end, 'off') as o)
+    select coalesce(c.o = 'all' or (c.o = 'tester' and p_role in ('tester', 'gm')), false) from c
+$$;
+-- 這一站今天（台灣時間）已經有幾次覺醒
+create or replace function public._aw_today(p_env text) returns integer
+language sql stable security definer set search_path = '' as $$
+    select count(*)::integer from public.awaken_log l
+    where l.kind = 'fate' and l.env = p_env and l.claimed_at is not null and (l.claimed_at at time zone 'Asia/Taipei')::date = (now() at time zone 'Asia/Taipei')::date
+$$;
+
+-- 出征後呼叫一次：這一場有沒有覺醒的資格。回傳 { ok: true, aw: { f 變身, min 秒 } | null } 或 { ok: false, reason: banned | off | norun }
+create or replace function public.awaken_roll(p_run uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    c   jsonb := public._aw_cfg();
+    env text := coalesce(public._client() ->> 'ch', 'prod');
+    r   public.runs;
+    s   public.awaken_state;
+    l   public.awaken_log;
+    f   text := coalesce(nullif(c ->> 'form', ''), 'dk');
+    mn  integer := greatest(coalesce((c ->> 'min')::integer, 40), 0);
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not public._aw_on(p.role, c) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    select * into r from public.runs where id = p_run and user_id = uid;
+    if not found or r.settled_at is not null or r.is_test then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    select * into l from public.awaken_log where run = p_run;
+    if found then -- 同一場重問（網路重送）：回同樣的答案，不重擲
+        return jsonb_build_object('ok', true, 'aw', case when l.kind = 'fate' and l.claimed_at is null then jsonb_build_object('f', l.form, 'min', mn) end);
+    end if;
+    if r.started_at < now() - interval '2 minutes' then return jsonb_build_object('ok', true, 'aw', null); end if; -- 只在開場時擲
+    insert into public.awaken_state (user_id) values (uid) on conflict (user_id) do nothing;
+    select * into s from public.awaken_state where user_id = uid for update;
+    if s.rolled_at is not null and s.rolled_at > now() - make_interval(secs => greatest(coalesce((c ->> 'gap')::integer, 600), 0)) then return jsonb_build_object('ok', true, 'aw', null); end if;
+    update public.awaken_state set rolled_at = now() where user_id = uid;
+    if s.last_at is not null and s.last_at > now() - make_interval(secs => greatest(coalesce((c ->> 'cd')::integer, 604800), 0)) then return jsonb_build_object('ok', true, 'aw', null); end if;
+    if (select count(*) from public.runs x where x.user_id = uid and x.settled_at is not null and not x.is_test and coalesce(x.play_s, 0) >= 60) < coalesce((c ->> 'need')::integer, 3) then return jsonb_build_object('ok', true, 'aw', null); end if;
+    if public._aw_today(env) >= coalesce((c ->> 'day')::integer, 5) then return jsonb_build_object('ok', true, 'aw', null); end if;
+    if random() >= least(greatest(coalesce((c ->> 'p')::numeric, 0), 0), 1) then return jsonb_build_object('ok', true, 'aw', null); end if;
+    insert into public.awaken_log (run, user_id, env, kind, form) values (p_run, uid, env, 'fate', f);
+    return jsonb_build_object('ok', true, 'aw', jsonb_build_object('f', f, 'min', mn));
+end $$;
+
+-- 觸發的當下登記並寫全服廣播。回傳 { ok: true, bc: 廣播編號 | null } 或 { ok: false, reason: banned | off | none | late | early | cap }
+create or replace function public.awaken_claim(p_run uuid, p_t integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    c   jsonb := public._aw_cfg();
+    env text := coalesce(public._client() ->> 'ch', 'prod');
+    r   public.runs;
+    l   public.awaken_log;
+    el  integer;
+    bc  bigint;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not public._aw_on(p.role, c) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    select * into l from public.awaken_log where run = p_run and user_id = uid and kind = 'fate' for update;
+    if not found then
+        perform public._flag(uid, 'aw_forge', 2, public._today(), jsonb_build_object('run', p_run)); -- 沒有資格的場次要求登記覺醒：正常的用戶端不會發生
+        return jsonb_build_object('ok', false, 'reason', 'none');
+    end if;
+    if l.claimed_at is not null then return jsonb_build_object('ok', true, 'bc', null); end if; -- 重送：不重複廣播
+    if exists (select 1 from public.legend_events e where e.run = p_run and e.status = 'fired') then return jsonb_build_object('ok', false, 'reason', 'used'); end if; -- 這一場已經有 GM 指定的傳奇變身：一場最多一次
+    select * into r from public.runs where id = p_run and user_id = uid;
+    if not found or r.settled_at is not null or r.is_test then return jsonb_build_object('ok', false, 'reason', 'late'); end if;
+    el := floor(extract(epoch from now() - r.started_at))::integer;
+    if el < greatest(coalesce((c ->> 'min')::integer, 40), 0) - 2 then return jsonb_build_object('ok', false, 'reason', 'early'); end if;
+    if public._aw_today(env) >= coalesce((c ->> 'day')::integer, 5) then return jsonb_build_object('ok', false, 'reason', 'cap'); end if;
+    update public.awaken_log set claimed_at = now(), t = least(greatest(coalesce(p_t, 0), 0), el + 5) where run = p_run;
+    update public.awaken_state set last_at = now() where user_id = uid;
+    -- 正式站只有一般玩家上廣播（GM 與測試帳號不上）；Beta 站的測試玩家與 GM 也上（Beta 的廣播只有 Beta 看得到）
+    if p.role = 'player' or env = 'beta' then
+        begin
+            insert into public.world_bc (env, kind, ukey, user_id, data)
+                values (env, 'aw', 'aw:' || p_run::text, uid, jsonb_build_object('n', coalesce(p.name, '勇者'), 'dg', r.dungeon, 'df', r.diff, 'f', l.form, 's', coalesce((c ->> 'secs')::integer, 90), 'r', p_run::text))
+                on conflict (ukey) do nothing returning id into bc;
+        exception when others then bc := null;
+        end;
+    end if;
+    return jsonb_build_object('ok', true, 'bc', bc);
+end $$;
+
+-- GM 測試：只有 GM、只在 Beta 站。把進行中的這一場標成測試場次並清空已記錄的戰利品（之後不擲掉落、不結算、不補領），再回傳要測試的變身。
+-- 回傳 { ok: true, f, bc } 或 { ok: false, reason: role | env | norun }
+create or replace function public.awaken_test(p_run uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    c   jsonb := public._aw_cfg();
+    r   public.runs;
+    f   text := coalesce(nullif(c ->> 'form', ''), 'dk');
+    nm  text;
+    bc  bigint;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if not public.is_gm() then return jsonb_build_object('ok', false, 'reason', 'role'); end if;
+    if coalesce(public._client() ->> 'ch', 'prod') <> 'beta' then return jsonb_build_object('ok', false, 'reason', 'env'); end if;
+    select * into r from public.runs where id = p_run and user_id = uid for update;
+    if not found or r.settled_at is not null then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    update public.runs set is_test = true, loot = '[]'::jsonb, stones = 0, elites = 0, kings = 0, lords = 0, wheel = null, board = null, spins = 0, pots = null, pdrop = null, pgot = null where id = p_run;
+    insert into public.awaken_log (run, user_id, env, kind, form, claimed_at) values (p_run, uid, 'beta', 'test', f, now())
+        on conflict (run) do update set kind = 'test', claimed_at = now();
+    if not r.is_test then
+        insert into public.audit_log (actor, action, target, detail) values (uid, 'awaken_test', uid, jsonb_build_object('run', p_run, 'form', f, 'dungeon', r.dungeon, 'diff', r.diff));
+    end if;
+    select name into nm from public.profiles where id = uid;
+    begin
+        insert into public.world_bc (env, kind, ukey, user_id, data)
+            values ('beta', 'aw', 'aw:' || p_run::text, uid, jsonb_build_object('n', coalesce(nm, '勇者'), 'dg', r.dungeon, 'df', r.diff, 'f', f, 's', coalesce((c ->> 'secs')::integer, 90), 'r', p_run::text))
+            on conflict (ukey) do nothing returning id into bc;
+    exception when others then bc := null;
+    end;
+    return jsonb_build_object('ok', true, 'f', f, 'bc', bc);
+end $$;
+
+-- 千里魔鏡核對用：這一站目前還在變身時間內（觸發後 secs＋45 秒內、場次還沒結算）的場次。回傳 { rows: [{ r 場次, f 變身, left 秒 }] }
+create or replace function public.awaken_live() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select jsonb_build_object('rows', coalesce((select jsonb_agg(jsonb_build_object('r', x.run::text, 'f', x.form, 'left', x.lf)) from (
+        select l.run, l.form, (coalesce((public._aw_cfg() ->> 'secs')::integer, 90) + 45 - floor(extract(epoch from now() - l.claimed_at)))::integer as lf
+        from public.awaken_log l join public.runs r on r.id = l.run
+        where auth.uid() is not null and l.env = coalesce(public._client() ->> 'ch', 'prod') and r.settled_at is null
+          and l.claimed_at > now() - make_interval(secs => coalesce((public._aw_cfg() ->> 'secs')::integer, 90) + 45)
+        order by l.claimed_at desc limit 20) x), '[]'::jsonb))
+$$;
+
+revoke execute on function public._aw_cfg(), public._aw_on(text, jsonb), public._aw_today(text), public.awaken_roll(uuid), public.awaken_claim(uuid, integer), public.awaken_test(uuid), public.awaken_live() from public, anon, authenticated;
+grant execute on function public.awaken_roll(uuid), public.awaken_claim(uuid, integer), public.awaken_test(uuid), public.awaken_live() to authenticated;
+
+
+-- ───────────────────────── GM 傳奇事件（2026-12-08） ─────────────────────────
+-- 正式的營運活動工具：GM 指定一位正在副本裡的玩家（任何帳號：Google、訪客、測試玩家都可以，不必是測試帳號）突然獲得傳奇變身。
+--   * 兩種方式：now = 立刻變身；fate = 這一場下一次符合絕境條件（真的要倒下的那一擊）時變身。指定只在那一場有效，場次結束就失效。
+--   * 玩家的場次完全照常：不改 runs 的任何欄位，掉落、金幣、強化石、JOB 經驗、討伐寶箱、通關與首次通關獎勵、戰績全部照原本的規則結算，
+--     變身前已經拿到的戰利品也原樣保留。變身讓戰鬥變快而間接增加的收益是經營者允許的活動效果（掉落次數與金幣仍受原本的伺服器上限約束）。
+--   * 不受自然覺醒的機率、個人冷卻與每日上限限制；但一場最多一次傳奇變身：同一場已經有（未取消的）指定、或已經自然覺醒過，就不能再指定；
+--     指定事件觸發過的場次，自然覺醒也不會再登記。持續時間 30～180 秒，由伺服器限制，不能延長或疊加。
+--   * 權限：gm_legend_* 只有 GM（is_gm）能呼叫，而且這一站要開放（game_config 'awaken' 的 gm：{ 站別: on | off }，正式站預設 off）。
+--     玩家端只有兩個函式：legend_take（讀自己這一場的待觸發事件）與 legend_fire（變身的當下登記），都只認自己的場次、伺服器上已有的待觸發事件。
+--   * 送達：不輪詢、不另開連線。GM 指定後在既有的大廳中繼發一個只有場次前 8 碼的提示，對上的玩家才呼叫 legend_take；
+--     沒收到提示的（斷線、訊號差）由下一次 run_drop 的回傳順便帶上 lg 記號。提示可以被任何人偽造，但內容只以伺服器為準，偽造不出事件。
+--   * 紀錄：legend_events 一列一個事件（操作者、目標、場次、方式、秒數、是否廣播、建立／送達／觸發／取消時間），和自然覺醒（awaken_log）分開；
+--     指定與取消另寫 audit_log。分析收益時用 legend_events.run 對 runs（outcome、play_s、loot）即可。
+alter table public.runs add column if not exists env text; -- 這一場是從哪一站開始的（run_start 寫入；舊場次是 null）
+alter table public.runs add column if not exists cv integer; -- 這一場開始時用戶端的快取版本（index.html 的 ?v=；run_start 寫入）。還沒更新、不認得傳奇事件的舊版用戶端不能被指定（game_config 'awaken' 的 gm_v）
+create table if not exists public.legend_events (
+    id           bigint generated always as identity primary key,
+    run          uuid not null,
+    user_id      uuid not null,          -- 目標玩家
+    actor        uuid not null,          -- 指定的 GM
+    env          text not null,
+    form         text not null,
+    secs         integer not null,
+    mode         text not null,          -- now 立刻｜fate 下一次絕境
+    bc           boolean not null default true,
+    status       text not null default 'pending', -- pending 等待觸發｜fired 已觸發｜cancelled 已取消（場次結束還沒觸發的 pending 在畫面上顯示為「已失效」）
+    dungeon      text,
+    diff         smallint,
+    created_at   timestamptz not null default now(),
+    seen_at      timestamptz,            -- 玩家的用戶端讀到的時間
+    fired_at     timestamptz,
+    cancelled_at timestamptz,
+    t            integer                 -- 觸發時用戶端回報的戰鬥秒數（只是紀錄）
+);
+create unique index if not exists legend_events_run on public.legend_events (run) where status <> 'cancelled';
+create index if not exists legend_events_at on public.legend_events (created_at);
+alter table public.legend_events enable row level security;
+revoke all on public.legend_events from anon, authenticated;
+update public.game_config set v = v || '{"gm":{"prod":"off","beta":"on"}}'::jsonb where k = 'awaken' and not (v ? 'gm');
+-- gm_v：能被指定的最低用戶端版本（v1.7.0 = 119）。正式站的 gm 開關由 supabase/patch-v1.7.0-open.sql 開啟（2026-12-08，v1.7.0），這裡的預設值仍是 off
+update public.game_config set v = v || '{"gm_v":119}'::jsonb where k = 'awaken' and not (v ? 'gm_v');
+
+create or replace function public._lg_on() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce(public._aw_cfg() -> 'gm' ->> coalesce(public._client() ->> 'ch', 'prod'), 'off') = 'on'
+$$;
+
+-- GM：正在出征的玩家（這一站、40 分鐘內開始、還沒結算；每位玩家只列最新的一場）與最近的事件。
+-- 回傳 { on, env, runs: [{ run, uid, name, role, cls, jl, dg, df, s 已進行秒數, ev 這一場的事件狀態, old 用戶端還沒更新（不能指定） }], events: [{ id, run, name, by, mode, secs, bc, st, at, fired, dg, df, t, form }] }
+create or replace function public.gm_legend_list() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    ch  text := coalesce(public._client() ->> 'ch', 'prod');
+    c   jsonb := public._cfg();
+    mv  integer := coalesce((public._aw_cfg() ->> 'gm_v')::integer, 0);
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    return jsonb_build_object('on', public._lg_on(), 'env', ch,
+        'runs', coalesce((select jsonb_agg(jsonb_build_object('run', x.id, 'uid', x.user_id, 'name', coalesce(x.name, '（未命名）'), 'role', x.role, 'cls', x.cls,
+                'jl', coalesce((public._job_lvxp(case when jsonb_typeof(x.data -> 'job') = 'object' then x.data -> 'job' -> x.cls end, c -> 'job') ->> 'lv')::integer, 1),
+                'dg', x.dungeon, 'df', x.diff, 's', floor(extract(epoch from now() - x.started_at))::integer, 'ev', x.ev, 'old', coalesce(x.cv, 0) < mv) order by x.started_at desc)
+            from (select distinct on (r.user_id) r.id, r.user_id, r.cls, r.dungeon, r.diff, r.started_at, r.settled_at, r.is_test, r.cv, p.name, p.role, s.data,
+                         (select e.status || ':' || e.mode from public.legend_events e where e.run = r.id and e.status <> 'cancelled') as ev
+                  from public.runs r join public.profiles p on p.id = r.user_id left join public.saves s on s.user_id = r.user_id
+                  where r.env = ch and r.started_at > now() - interval '40 minutes' and not p.banned
+                  order by r.user_id, r.started_at desc) x
+            where x.settled_at is null and not x.is_test), '[]'::jsonb),
+        'events', coalesce((select jsonb_agg(jsonb_build_object('id', y.id, 'run', y.run, 'name', coalesce(y.name, '（未命名）'), 'by', coalesce(y.byname, 'GM'), 'mode', y.mode, 'secs', y.secs, 'bc', y.bc,
+                'st', y.st, 'at', y.created_at, 'fired', y.fired_at, 'dg', y.dungeon, 'df', y.diff, 't', y.t, 'form', y.form) order by y.id desc)
+            from (select e.*, p.name, a.name as byname, case when e.status = 'pending' and r.settled_at is not null then 'expired' when e.status = 'pending' and r.id is null then 'expired' else e.status end as st
+                  from public.legend_events e left join public.profiles p on p.id = e.user_id left join public.profiles a on a.id = e.actor left join public.runs r on r.id = e.run
+                  where e.env = ch order by e.id desc limit 30) y), '[]'::jsonb));
+end $$;
+
+-- GM：指定一場。回傳 { ok: true, id } 或 { ok: false, reason: off | norun | old | form | mode | dup | used | banned }
+create or replace function public.gm_legend_set(p_run uuid, p_form text, p_secs integer, p_mode text, p_bc boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    env text := coalesce(public._client() ->> 'ch', 'prod');
+    r   public.runs;
+    sc  integer := least(greatest(coalesce(p_secs, 90), 30), 180);
+    i   bigint;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    if not public._lg_on() then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if coalesce(p_form, '') <> 'dk' then return jsonb_build_object('ok', false, 'reason', 'form'); end if;
+    if coalesce(p_mode, '') not in ('now', 'fate') then return jsonb_build_object('ok', false, 'reason', 'mode'); end if;
+    select * into r from public.runs where id = p_run for update;
+    if not found or r.settled_at is not null or r.is_test or r.env is distinct from env then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    if coalesce(r.cv, 0) < coalesce((public._aw_cfg() ->> 'gm_v')::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'old'); end if; -- 舊版用戶端不認得傳奇事件：不對它發事件
+    if exists (select 1 from public.profiles where id = r.user_id and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if exists (select 1 from public.awaken_log l where l.run = p_run and l.claimed_at is not null) then return jsonb_build_object('ok', false, 'reason', 'used'); end if;
+    if exists (select 1 from public.legend_events e where e.run = p_run and e.status <> 'cancelled') then return jsonb_build_object('ok', false, 'reason', 'dup'); end if;
+    insert into public.legend_events (run, user_id, actor, env, form, secs, mode, bc, dungeon, diff)
+        values (p_run, r.user_id, uid, env, p_form, sc, p_mode, coalesce(p_bc, true), r.dungeon, r.diff) returning id into i;
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'legend_set', r.user_id, jsonb_build_object('id', i, 'run', p_run, 'form', p_form, 'secs', sc, 'mode', p_mode, 'bc', coalesce(p_bc, true), 'env', env));
+    return jsonb_build_object('ok', true, 'id', i);
+end $$;
+
+-- GM：取消還沒觸發的指定。回傳 { ok } 或 { ok: false, reason: none }
+create or replace function public.gm_legend_cancel(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    e   public.legend_events;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    update public.legend_events set status = 'cancelled', cancelled_at = now() where id = p_id and status = 'pending' returning * into e;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'legend_cancel', e.user_id, jsonb_build_object('id', e.id, 'run', e.run));
+    return jsonb_build_object('ok', true);
+end $$;
+
+-- 玩家：讀自己這一場還在等待觸發的事件（收到中繼提示或 run_drop 的 lg 記號時才呼叫）。回傳 { ok: true, ev: { f, secs, mode } | null }
+create or replace function public.legend_take(p_run uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    e   public.legend_events;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if not public._lg_on() then return jsonb_build_object('ok', true, 'ev', null); end if;
+    select * into e from public.legend_events where run = p_run and user_id = uid and status = 'pending' and env = coalesce(public._client() ->> 'ch', 'prod');
+    if not found or not exists (select 1 from public.runs r where r.id = p_run and r.user_id = uid and r.settled_at is null and not r.is_test) then return jsonb_build_object('ok', true, 'ev', null); end if;
+    if e.seen_at is null then update public.legend_events set seen_at = now() where id = e.id; end if;
+    return jsonb_build_object('ok', true, 'ev', jsonb_build_object('f', e.form, 'secs', e.secs, 'mode', e.mode));
+end $$;
+
+-- 玩家：變身的當下登記（並依指定寫全服廣播）。回傳 { ok: true, bc } 或 { ok: false, reason: none | late | used }
+create or replace function public.legend_fire(p_run uuid, p_t integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    r   public.runs;
+    e   public.legend_events;
+    bc  bigint;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into e from public.legend_events where run = p_run and user_id = uid and status = 'pending' for update;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
+    select * into r from public.runs where id = p_run and user_id = uid;
+    if not found or r.settled_at is not null or r.is_test then return jsonb_build_object('ok', false, 'reason', 'late'); end if;
+    if exists (select 1 from public.awaken_log l where l.run = p_run and l.claimed_at is not null) then return jsonb_build_object('ok', false, 'reason', 'used'); end if;
+    update public.legend_events set status = 'fired', fired_at = now(), t = least(greatest(coalesce(p_t, 0), 0), floor(extract(epoch from now() - r.started_at))::integer + 5) where id = e.id;
+    select * into p from public.profiles where id = uid;
+    -- 廣播：GM 指定要廣播才發。正式站只有一般玩家上廣播（GM 與測試帳號不上），Beta 都上
+    if e.bc and (p.role = 'player' or e.env = 'beta') then
+        begin
+            insert into public.world_bc (env, kind, ukey, user_id, data)
+                values (e.env, 'aw', 'aw:' || p_run::text, uid, jsonb_build_object('n', coalesce(p.name, '勇者'), 'dg', r.dungeon, 'df', r.diff, 'f', e.form, 's', e.secs, 'r', p_run::text, 'm', e.mode)) -- m：觸發情境（now 受到召喚｜fate 絕境），只決定廣播文字；事件來源留在 legend_events 與 audit_log，不寫進廣播
+                on conflict (ukey) do nothing returning id into bc;
+        exception when others then bc := null;
+        end;
+    end if;
+    return jsonb_build_object('ok', true, 'bc', bc);
+end $$;
+
+-- 千里魔鏡核對用（取代上面的版本）：自然覺醒＋GM 指定事件，還在變身時間內、場次還沒結算的場次
+create or replace function public.awaken_live() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select jsonb_build_object('rows', coalesce((select jsonb_agg(jsonb_build_object('r', x.run::text, 'f', x.form, 'left', x.lf)) from (
+        select l.run, l.form, (z.secs + 45 - floor(extract(epoch from now() - l.claimed_at)))::integer as lf, l.claimed_at as at
+        from public.awaken_log l join public.runs r on r.id = l.run, (select coalesce((public._aw_cfg() ->> 'secs')::integer, 90) as secs) z
+        where auth.uid() is not null and l.env = coalesce(public._client() ->> 'ch', 'prod') and r.settled_at is null
+          and l.claimed_at > now() - make_interval(secs => z.secs + 45)
+        union all
+        select e.run, e.form, (e.secs + 45 - floor(extract(epoch from now() - e.fired_at)))::integer, e.fired_at
+        from public.legend_events e join public.runs r on r.id = e.run
+        where auth.uid() is not null and e.env = coalesce(public._client() ->> 'ch', 'prod') and r.settled_at is null and e.status = 'fired'
+          and e.fired_at > now() - make_interval(secs => e.secs + 45)
+        order by 4 desc limit 20) x), '[]'::jsonb))
+$$;
+
+revoke execute on function public._lg_on(), public.gm_legend_list(), public.gm_legend_set(uuid, text, integer, text, boolean), public.gm_legend_cancel(bigint), public.legend_take(uuid), public.legend_fire(uuid, integer), public.awaken_live() from public, anon, authenticated;
+grant execute on function public.gm_legend_list(), public.gm_legend_set(uuid, text, integer, text, boolean), public.gm_legend_cancel(bigint), public.legend_take(uuid), public.legend_fire(uuid, integer), public.awaken_live() to authenticated;
