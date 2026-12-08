@@ -1001,6 +1001,39 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 #gshopWin.port .gquick .fbtn { padding: 3px 6px; font-size: 11px; }
 #gshopWin .btn.big[data-gdo] { white-space: nowrap; letter-spacing: 1px; padding-left: 8px; padding-right: 8px; }
 
+/* ---------- 玩家擺攤（Beta）：逛攤位／我的攤位／擺攤準備（沿用裝備商店的版面）、選位列 ---------- */
+#stall { position: fixed; inset: 0; z-index: 10; pointer-events: auto; display: flex; align-items: center; justify-content: center; background: #05050c66; }
+#stallWin { width: 744px; } #stallBody { display: flex; flex-direction: column; gap: 7px; text-align: left; font-size: 12px; }
+#stallWin.busy .fmain { pointer-events: none; opacity: .72; }
+#stallBody .fq { min-height: 17px; font-size: 12.5px; line-height: 1.5; color: #e3d6b4; } #stallBody .fq b { color: #ffe2a0; } #stallBody .fq .sgold { color: #ffd766; }
+#stallWin .fl { width: 296px; } #stallWin .fl.wide { width: auto; } #stallWin .fr { min-height: 318px; }
+#stallWin .fnone { flex-direction: column; text-align: center; line-height: 1.8; }
+#stallWin .btn.big[data-sdo] { white-space: nowrap; letter-spacing: 1px; padding-left: 8px; padding-right: 8px; }
+#stallWin .gcell .slot, .sitem .slot { position: relative; } .gcell .slot .en { position: absolute; }
+#stallWin .fcost span:only-child { color: #ffd766; }
+.stab { font-size: 12px; color: #a99f88; padding-bottom: 4px; letter-spacing: 1px; }
+.srow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a99f88; } .srow > span:first-child { flex: none; width: 30px; }
+.srow .field { flex: 1; font-size: 14px; padding: 4px 8px; }
+.stints { display: flex; gap: 6px; } .stint { width: 26px; height: 22px; border-radius: 4px 4px 2px 2px; border: 2px solid #14110d; box-shadow: 0 0 0 1px #d9b45a55; cursor: pointer; padding: 0; }
+.stint.on { box-shadow: 0 0 0 2px #ffd766, 0 0 8px #ffd766aa; }
+.slist { display: flex; flex-direction: column; gap: 2px; min-height: 96px; max-height: 208px; overflow-y: auto; padding-right: 2px; } .slist.tall { max-height: 330px; margin-top: 4px; }
+.slist .fnone { min-height: 90px; }
+.sitem { font: inherit; display: flex; align-items: center; gap: 6px; padding: 1px 4px 1px 1px; background: #00000030; border: 1px solid #d9b45a33; border-radius: 4px; color: inherit; text-align: left; }
+button.sitem { cursor: pointer; } button.sitem:hover { filter: brightness(1.2); } .sitem.on { border-color: var(--gold); background: #d9b45a26; } .sitem.done { opacity: .62; }
+.sitem .slot { flex: none; zoom: .72; pointer-events: none; } .sitem b { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sitem em { flex: none; font: bold 12px/1.2 "Trebuchet MS", sans-serif; font-style: normal; color: #ffd766; } .sitem.done em { color: #8fe08a; }
+.sitem label { flex: none; display: flex; align-items: center; gap: 3px; color: #ffd766; font-weight: bold; } .sitem .sprice { width: 78px; font-size: 14px; padding: 3px 6px; text-align: right; }
+.sconf { padding: 6px 8px; border: 1px solid var(--gold); border-radius: 4px; background: #7a241433; font-size: 13px; line-height: 1.6; color: #e3d6b4; text-align: center; } .sconf b { color: #ffd766; }
+.sbtns { display: flex; gap: 6px; justify-content: center; margin-top: 5px; } .sconf .btn.big { flex: 1; }
+#stallWin.port { width: 414px; } #stallWin.port .fmain { flex-direction: column; } #stallWin.port .fl { width: auto; align-self: center; }
+#stallWin.port .fr { min-height: 0; } #stallWin.port .ggrid { grid-template-columns: repeat(7, 50px); gap: 2px; } #stallWin.port .gdesc { flex: none; } #stallWin.port .slist.tall { max-height: 190px; align-self: stretch; }
+#stallWin.port .fl:not(.wide) { align-self: stretch; }
+#stallBar { pointer-events: auto; position: absolute; z-index: 5; left: 50%; bottom: calc(74px + var(--kb, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 12px; max-width: 96vw;
+    background: #14110dee; border: 1px solid var(--gold2); border-radius: 6px; box-shadow: 0 3px 10px #000a; }
+#stallBarTxt { font-size: 13.5px; font-weight: bold; text-shadow: 0 1px 2px #000; } #stallBarTxt.ok { color: #8fe08a; } #stallBarTxt.no { color: #ff9a7a; }
+#stallSum .btn.big { width: 100%; }
+#stallBar .sbtns { margin: 0; } #stallBar .btn.big { min-width: 0; padding: 6px 12px; font-size: 15px; white-space: nowrap; }
+
 /* ---------- 全服重啟（GM 排定）：上方倒數條、公告視窗、歸零後的遮罩 ---------- */
 #rsBar { position: fixed; left: 50%; top: calc(4px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 7px; padding: 3px 12px 3px 9px; font: inherit; font-size: 13px; line-height: 1.3; white-space: nowrap; color: #ffe9a8; background: #14110dee; border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 2px 8px #000a; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
 #rsBar i { font-style: normal; color: var(--gold); font-size: 14px; } #rsBar b { min-width: 44px; text-align: right; font-size: 15px; letter-spacing: 1px; color: #fff3cf; font-variant-numeric: tabular-nums; }
