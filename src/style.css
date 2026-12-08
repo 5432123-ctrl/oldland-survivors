@@ -1176,3 +1176,12 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .dm.cheer.up { border: 1px solid #8fe08a88; background: #0f2a0a80; } .dm.cheer.up b { color: #b9f5a8; }
 .dm.cheer.dn { border: 1px solid #ffa07a88; background: #2a120a80; } .dm.cheer.dn b { color: #ffc49a; }
 @media (max-width: 640px) { #watchers .wtx { display: none; } } /* 窄螢幕只顯示「👁 N」，不擠掉計時 */
+
+/* v1.4.6 戰利品寄存信：結算提醒、信件期限 */
+.lootmail { width: 100%; margin-top: 6px; padding: 6px 8px; border: 1px solid #d9b45a88; border-radius: 6px; background: #2a1f0ccc; text-align: left; }
+.lootmail b { display: block; font-size: 13px; color: #ffd766; } .lootmail small { display: block; font-size: 11px; color: #e08a6a; margin-top: 1px; }
+.lootmail .lmi { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 12.5px; }
+.mexp { color: #d9b45a; font-style: normal; } .mrow .mt small .mexp { margin-left: 6px; } .mexp.hot { color: #ff8a5a; font-weight: bold; } .mexp.dead { color: #8a6a6a; }
+.mrow.lost { opacity: 0.65; }
+.matt.lost .mslots { filter: grayscale(1); opacity: 0.5; }
+.mhint.warn { color: #c9a77a; } .mhint.warn b { color: #ff8a5a; font-weight: normal; }
