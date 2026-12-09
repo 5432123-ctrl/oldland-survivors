@@ -96,10 +96,16 @@ select jsonb_build_object(
             from public.bless_log x where x.src = 'save' and x.at > now() - interval '24 hours' and coalesce(x.role, 'player') = 'player' group by 1) z where z.bs >= 300 or z.sh >= 3000))
         from public.bless_log l where l.src = 'save' and l.at > now() - interval '24 hours' and coalesce(l.role, 'player') = 'player'),
     -- 12. 資料量（評估成本與保留期限）
+    -- v1.11.0 營運觀察（2026-12-09 起）：24 小時內正式站一般玩家的場次摘要是否正常寫入——結算數 vs run_obs 列數、新版（cv >= 136）帶摘要的比例、舊版場次還剩多少
+    'obs_24h', (select jsonb_build_object(
+        'settled', (select count(*) from public.runs r join public.profiles p on p.id = r.user_id where p.role = 'player' and coalesce(r.env, 'prod') = 'prod' and r.settled_at > now() - interval '24 hours' and not r.is_test),
+        'rows', count(*), 'v11', count(*) filter (where o.cv >= 136), 'v11_c', count(*) filter (where o.cv >= 136 and o.c is not null), 'old', count(*) filter (where o.cv < 136),
+        'oc', (select jsonb_object_agg(coalesce(x.outcome, '?'), x.n) from (select outcome, count(*) n from public.run_obs where at > now() - interval '24 hours' and env = 'prod' and role = 'player' group by 1) x))
+        from public.run_obs o where o.at > now() - interval '24 hours' and o.env = 'prod' and o.role = 'player'),
     'sizes', (select jsonb_object_agg(z.t, z.n) from (
         select 'asset_log' as t, count(*) as n from public.asset_log union all select 'audit_log', count(*) from public.audit_log
         union all select 'econ_daily', count(*) from public.econ_daily union all select 'play_day', count(*) from public.play_day
         union all select 'ops_events', count(*) from public.ops_events union all select 'config_log', count(*) from public.config_log
-        union all select 'quest_log', count(*) from public.quest_log union all select 'bless_log', count(*) from public.bless_log union all select 'runs', count(*) from public.runs union all select 'mails', count(*) from public.mails) z),
+        union all select 'quest_log', count(*) from public.quest_log union all select 'bless_log', count(*) from public.bless_log union all select 'runs', count(*) from public.runs union all select 'mails', count(*) from public.mails union all select 'run_obs', count(*) from public.run_obs) z),
     'db_bytes', pg_database_size(current_database())
 )::text as report;
