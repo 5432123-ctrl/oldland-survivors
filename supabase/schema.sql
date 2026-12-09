@@ -1080,7 +1080,6 @@ declare
     pr    numeric;
     pe    jsonb;
     bc    bigint;
-    tcs   jsonb := '[]'::jsonb; -- 變身卡
 begin
     select * into r from public.runs where id = p_run and user_id = p_uid and settled_at is null for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
@@ -1125,10 +1124,6 @@ begin
         wh := public._loot_pick(wl, 2, '[]'::jsonb, '{}'::jsonb);
         add := add || jsonb_build_array(jsonb_build_array(wl -> wh ->> 0, (wl -> wh ->> 1)::integer, 1));
     end if;
-    -- 魂魄（見「招魂・魂魄・融合・收藏」）：和上面的裝備、強化石、藥水各自獨立擲骰，不佔用也不降低它們的機率。
-    -- 記在這一場的戰利品裡，結算時和裝備一起放進背包（放不下的同樣寄到信箱）。功能沒開放的站別／帳號回傳空陣列
-    tcs := public._tf_drop(p_uid, r, c, dg, p_src, jsonb_array_length(r.loot) + jsonb_array_length(add));
-    for k in select jsonb_array_elements_text(tcs) loop add := add || jsonb_build_array(jsonb_build_array(k, 1, 0)); end loop;
     update public.runs set loot = loot || add, stones = stones + st, wheel = coalesce(wh, wheel), board = coalesce(wl, board),
         pdrop = case when pt is null then pdrop else coalesce(pdrop, '{}'::jsonb) || jsonb_build_object(pt ->> 0, coalesce((pdrop ->> (pt ->> 0))::integer, 0) + (pt ->> 1)::integer) end,
         elites = elites + case when b is null then 1 else 0 end,
@@ -1142,11 +1137,7 @@ begin
                 jsonb_build_object('k', res ->> i, 'q', (its -> (res ->> i) ->> 'q')::integer, 'src', case when p_src in ('king', 'lord') then p_src else 'mob' end, 'dg', r.dungeon, 'df', r.diff)), bc);
         end if;
     end loop;
-    if jsonb_array_length(tcs) > 0 then -- 紫色以上的變身卡也有世界廣播（_tf_drop 寫入）：回傳最新的編號讓用戶端通知其他人
-        select greatest(coalesce(bc, 0), coalesce(max(w.id), 0)) into bc from public.world_bc w where w.user_id = p_uid and w.kind = 'tf' and w.ukey like 'tc:' || p_run || ':%';
-        if bc = 0 then bc := null; end if;
-    end if;
-    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh, 'board', wl, 'pot', pt, 'bc', bc, 'tc', tcs);
+    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh, 'board', wl, 'pot', pt, 'bc', bc, 'tc', '[]'::jsonb); -- tc：副本不再掉魂魄（2026-12-09 移除），欄位留給還沒更新的用戶端
 end $$;
 
 -- p_pots（治癒藥水，選填）：這一場到目前為止用掉的藥水 { 藥水: 瓶數 }。戰鬥中不為喝水另外送請求，只在既有的掉落請求順便回報，
@@ -1285,7 +1276,6 @@ declare
     malog jsonb := '[]'::jsonb; -- 寄到信箱的裝備履歷（寄出後補上信件編號）
     mres  jsonb := null;
     eu    jsonb;
-    souls jsonb := '[]'::jsonb; -- 招魂系統：這一場入庫的魂魄 [{ f, new }]
 begin
     select * into r from public.runs where id = p_run for update;
     dg := c -> 'dg' -> r.dungeon;
@@ -1324,15 +1314,11 @@ begin
         if isnew = 1 and coalesce(p_first, false) then fst := public._at(dg -> 'first', r.diff); st := st + (dg ->> 'sf')::integer; end if;
         st := st + public._at(dg -> 'sc', r.diff)::integer;
     end if;
+    -- 副本不再產出魂魄（2026-12-09 移除狩獵魂魄）：更新當下還在進行的場次如果已經記了 tc_<魂魄>，這裡直接丟掉——不進背包、不寄信、不入庫
+    if exists (select 1 from jsonb_array_elements(r.loot) t(x) where (t.x ->> 0) like 'tc\_%') then
+        r.loot := coalesce((select jsonb_agg(t.x order by t.i) from jsonb_array_elements(r.loot) with ordinality t(x, i) where (t.x ->> 0) not like 'tc\_%'), '[]'::jsonb);
+    end if;
     for e, ei in select t2.x, t2.i from jsonb_array_elements(r.loot) with ordinality t2(x, i) order by t2.i loop
-        -- 魂魄（見「招魂・魂魄・融合・收藏」）：不是背包道具，不進背包也不進寄存信——直接入庫（第一次取得永久收服，重複的進魂魄庫）。同一場只結算一次（settled_at），不會重複入庫
-        if (c -> 'items' -> (e ->> 0)) ? 'tc' then
-            for si in 1 .. greatest(coalesce((e ->> 1)::integer, 1), 1) loop
-                souls := souls || jsonb_build_array(jsonb_build_object('f', c -> 'items' -> (e ->> 0) ->> 'tc',
-                    'new', public._soul_give(r.user_id, c -> 'items' -> (e ->> 0) ->> 'tc', 'bank', jsonb_build_object('run', r.id, 'dg', r.dungeon, 'df', r.diff))));
-            end loop;
-            continue;
-        end if;
         -- v1.4.6：放進背包，放不下的寄到信箱（不進暫存箱、不自動出售）
         res := public._loot_put(d, e ->> 0, (e ->> 1)::integer, c, mi);
         d := res -> 'd'; mi := res -> 'mi';
@@ -1391,7 +1377,7 @@ begin
     end if;
     return jsonb_build_object('d', d, 'sum', jsonb_build_object('gold', g, 'clear', clr, 'first', fst, 'stones', st, 'items', r.loot, 'boxed', boxed, 'sold', sold,
         'cut', coalesce(p_gold, 0) > cap, 'won', won, 'secs', round(tt), 'mobs', mobs, 'job', jsum, 'pots', psum, 'potgold', pgold, 'pgot', pgsum, 'pkeep', pkeep, 'bc', bc,
-        'mail', case when mres is null then null else mres || jsonb_build_object('items', mi) end, 'souls', souls));
+        'mail', case when mres is null then null else mres || jsonb_build_object('items', mi) end));
 end $$;
 
 -- 結算。p_rev 必須是用戶端目前的存檔版本（先把待上傳的進度送出再呼叫）。
@@ -6020,7 +6006,10 @@ grant execute on function public.gm_legend_list(), public.gm_legend_set(uuid, te
 -- ───────────────────────── 招魂・魂魄・融合・收藏（2026-12-09；前身：變身卡・合成・收藏，內部命名 tf_／tc_／tfscroll 沿用） ─────────────────────────
 -- 怪物的魂魄可以收服。設定在掉落設定的 tf（src/loot.js 的 CFG.tf；測試期間只在 loot_beta），開關在 game_config 'tf'。
 --   * 魂魄不是背包道具：第一次取得 → 帳號永久收服（tf_unlocks，計入圖鑑與收藏）；重複取得 → 魂魄庫（soul_bank，只用來融合）。不占背包與倉庫、不能擺攤、不能寄信。
---     所有產出都由伺服器決定並直接入庫（_soul_give）：招魂（soul_summon）、融合（soul_fuse）、副本掉落（_tf_drop 記在 runs.loot 的 tc_<魂魄>，結算時 _run_finish 入庫）、Beta 測試補給（tf_kit）。
+--     所有產出都由伺服器決定並直接入庫（_soul_give）：招魂（soul_summon）、融合（soul_fuse）、GM 營運活動發放（gm_soul_give）、Beta 測試補給（tf_kit）。
+--     **怪物、精英、BOSS、討伐寶箱與通關獎勵都不產出魂魄**（2026-12-09 完整移除狩獵魂魄；新增怪物可以加進招魂池，但不代表牠會掉魂魄）。
+--   * 站別隔離：收服（tf_unlocks）與魂魄庫（soul_bank）依站別（env = prod｜beta，_soul_env）分開記——在 Beta 取得的魂魄、用它們融合出來的魂魄、因此完成的收藏，
+--     在正式站一律不存在；正式站取得的也不會出現在 Beta。Beta 與正式站共用帳號與存檔，所以測試資產靠這個欄位隔離（測試鑽石另放 soul_tdia）。
 --   * 招魂（soul_summon）：普通＝金幣、高級＝鑽石（單次／十次）；價格、貨幣與各品質機率在 tf.sum。扣款、擲骰、入庫、紀錄在同一個交易裡。
 --   * 融合（soul_fuse）：魂魄庫裡同品質 n 個 → 1 個（升階機率 fuse.up[品質]，否則同品質隨機一個）；已永久收服的不會被消耗。
 --   * 重複請求：招魂與融合都帶用戶端產生的識別碼（soul_ops 唯一鍵）——同一個識別碼重送、另一個分頁重送只回傳原本的結果，不再扣款、不再抽；
@@ -6028,7 +6017,7 @@ grant execute on function public.gm_legend_list(), public.gm_legend_set(uuid, te
 --   * 出征（tf_run_start）：選了魂魄入體才呼叫。檢查收服、扣 1 張招魂幡、開場（run_start）在同一個交易裡——開場被拒絕就不扣；
 --     p_key（用戶端每次出征產生一次）讓斷線重送、重複點擊都對應到同一場，不會扣第二張，也不會多開一場。
 --   * 收藏組合的永久能力由收服紀錄算出（設定 tf.sets，每組只算一次，總量受 tf.cap 限制），不另外發放任何道具，所以沒有「重複領取」。
---   * 開關 game_config 'tf'：on = 各站開放對象（off｜tester｜all）。正式站預設 off：不掉魂魄、不能招魂／融合／購買招魂幡／魂魄入體出征。
+--   * 開關 game_config 'tf'：on = 各站開放對象（off｜tester｜all）。正式站預設 off：不能招魂／融合／購買招魂幡／魂魄入體出征。
 --   * Beta 期間的變身卡（背包道具）由 _soul_migrate 一次性轉進魂魄庫（見函式說明）。
 -- 管不到的事（如實記錄）：戰鬥在用戶端進行，魂魄的能力加成由用戶端套用——和既有的用戶端戰鬥同一層級；伺服器保證的是魂魄、收服、招魂幡、金幣與鑽石的帳。
 alter table public.runs add column if not exists tf text;  -- 這一場入體的魂魄（tf_run_start 寫入）
@@ -6038,10 +6027,10 @@ create table if not exists public.tf_unlocks (
     user_id uuid not null references auth.users (id) on delete cascade,
     form    text not null,
     at      timestamptz not null default now(),
-    env     text,
-    primary key (user_id, form)
+    env     text not null default 'prod', -- 在哪一站收服的（prod｜beta）；兩站各算各的
+    primary key (user_id, form, env)
 );
--- 魂魄與招魂幡的流水（GM 統計與追蹤用）：ev = drop 副本掉落（擲出的當下）｜bank 結算入庫｜sum 招魂｜fuse 融合｜buy 買招魂幡｜run 魂魄入體出征｜kit Beta 測試補給｜mig 變身卡轉換｜use 舊版使用卡片
+-- 魂魄與招魂幡的流水（GM 統計與追蹤用）：ev = sum 招魂｜fuse 融合｜gm GM 營運活動發放｜drop／bank 舊版的副本掉落與結算入庫（2026-12-09 起不再產生）｜buy 買招魂幡｜run 魂魄入體出征｜kit Beta 測試補給｜mig 變身卡轉換｜use 舊版使用卡片
 create table if not exists public.tf_log (
     id      bigint generated always as identity primary key,
     at      timestamptz not null default now(),
@@ -6066,8 +6055,29 @@ create table if not exists public.soul_bank (
     user_id uuid not null references auth.users (id) on delete cascade,
     form    text not null,
     n       integer not null default 0 check (n >= 0),
-    primary key (user_id, form)
+    env     text not null default 'prod', -- 站別（prod｜beta）
+    primary key (user_id, form, env)
 );
+-- 站別隔離（2026-12-09）：舊版的主鍵是 (user_id, form)、不分站別。到這一版為止魂魄只在 Beta 開放過，所以現有的收服與魂魄庫全部算 Beta 的。
+-- 只在主鍵還沒有 env 的資料庫執行一次（之後重跑不會再動資料）。
+do $$
+begin
+    if not exists (select 1 from pg_catalog.pg_constraint k join pg_catalog.pg_attribute a on a.attrelid = k.conrelid and a.attnum = any (k.conkey)
+                   where k.conrelid = 'public.tf_unlocks'::regclass and k.contype = 'p' and a.attname = 'env') then
+        update public.tf_unlocks set env = 'beta' where env is distinct from 'beta';
+        alter table public.tf_unlocks alter column env set default 'prod', alter column env set not null;
+        alter table public.tf_unlocks drop constraint tf_unlocks_pkey;
+        alter table public.tf_unlocks add primary key (user_id, form, env);
+    end if;
+    if not exists (select 1 from pg_catalog.pg_constraint k join pg_catalog.pg_attribute a on a.attrelid = k.conrelid and a.attnum = any (k.conkey)
+                   where k.conrelid = 'public.soul_bank'::regclass and k.contype = 'p' and a.attname = 'env') then
+        alter table public.soul_bank add column if not exists env text;
+        update public.soul_bank set env = 'beta' where env is distinct from 'beta';
+        alter table public.soul_bank alter column env set default 'prod', alter column env set not null;
+        alter table public.soul_bank drop constraint soul_bank_pkey;
+        alter table public.soul_bank add primary key (user_id, form, env);
+    end if;
+end $$;
 -- 招魂與融合的紀錄（每次操作一筆；key = 用戶端的識別碼，重送只回傳這一筆的結果）。kind = n 普通招魂｜h 高級招魂｜f 融合
 create table if not exists public.soul_ops (
     id      bigint generated always as identity primary key,
@@ -6100,6 +6110,9 @@ insert into public.game_config (k, v) values ('tf', '{"on":{"prod":"off","beta":
 -- 舊版（變身卡）的函式：使用卡片與卡片合成已經由收服與魂魄融合取代
 drop function if exists public.tf_use(text, integer);
 drop function if exists public.tf_fuse(jsonb, integer);
+-- 狩獵魂魄（副本掉落）已移除
+drop function if exists public._tf_drop(uuid, public.runs, jsonb, jsonb, text, integer);
+drop function if exists public._tf_mob(jsonb, jsonb);
 
 -- 這個角色在目前這一站能不能用變身卡系統（掉落設定裡要有 tf；開關照 game_config 'tf' 的 on）
 create or replace function public._tf_on(p_role text) returns boolean
@@ -6137,65 +6150,30 @@ begin
     end;
 end $$;
 
--- 從這個副本的小怪卡裡依品質權重（drop.qm）抽一張
-create or replace function public._tf_mob(p_cfg jsonb, p_dg jsonb) returns text
-language sql volatile set search_path = '' as $$
-    select e.value #>> '{}' from jsonb_each(p_dg -> 'tc' -> 'mobs') e
-    where coalesce(public._at(p_cfg -> 'tf' -> 'drop' -> 'qm', coalesce((p_cfg -> 'items' -> (e.value #>> '{}') ->> 'q')::integer, 0)), 0) > 0
-    order by -ln(1 - random()) / public._at(p_cfg -> 'tf' -> 'drop' -> 'qm', coalesce((p_cfg -> 'items' -> (e.value #>> '{}') ->> 'q')::integer, 0)) limit 1
+-- 魂魄資產的站別：prod｜beta（用戶端標頭 x-ol-client 的頻道；沒有標頭 = prod）。收服與魂魄庫的所有讀寫都只看這一站。
+-- ol.soul_env：只有伺服器內部的一次性轉換（_soul_migrate）在自己的交易裡指定，用戶端沒有任何途徑能設定它
+create or replace function public._soul_env() returns text
+language sql stable set search_path = '' as $$
+    select coalesce(nullif(current_setting('ol.soul_env', true), ''), case when (public._client() ->> 'ch') = 'beta' then 'beta' else 'prod' end)
 $$;
 
--- 內部：替一次掉落判定擲變身卡（_run_drop 呼叫，那裡已經驗過次數與時間）。回傳掉到的卡片陣列（沒開放或沒掉 = []）。p_at = 這批卡片在 runs.loot 裡的起始位置（廣播的唯一鍵用）
-create or replace function public._tf_drop(p_uid uuid, p_r public.runs, p_cfg jsonb, p_dg jsonb, p_src text, p_at integer) returns jsonb
-language plpgsql security definer set search_path = '' as $$
-declare
-    t   jsonb := p_cfg -> 'tf' -> 'drop';
-    tc  jsonb := p_dg -> 'tc';
-    out jsonb := '[]'::jsonb;
-    k   text;
-    q   integer;
-    i   integer := 0;
-begin
-    if jsonb_typeof(t) is distinct from 'object' or jsonb_typeof(tc) is distinct from 'object' then return out; end if;
-    if not public._tf_on((select p.role from public.profiles p where p.id = p_uid)) then return out; end if;
-    if p_src = 'lord' then
-        if tc ? 'lord' and random() < coalesce(public._at(t -> 'l', p_r.diff), 0) then out := out || to_jsonb(tc ->> 'lord'); end if;
-        if tc ? 'king' and random() < coalesce(public._at(t -> 'lk', p_r.diff), 0) then out := out || to_jsonb(tc ->> 'king'); end if;
-        if random() < coalesce(public._at(t -> 'lm', p_r.diff), 0) then k := public._tf_mob(p_cfg, p_dg); if k is not null then out := out || to_jsonb(k); end if; end if;
-    elsif p_src = 'king' then
-        if tc ? 'king' and random() < coalesce(public._at(t -> 'k', p_r.diff), 0) then out := out || to_jsonb(tc ->> 'king'); end if;
-        if random() < coalesce(public._at(t -> 'km', p_r.diff), 0) then k := public._tf_mob(p_cfg, p_dg); if k is not null then out := out || to_jsonb(k); end if; end if;
-    else
-        k := tc -> 'mobs' ->> p_src;
-        if k is not null and random() < coalesce(public._at(t -> 'e', p_r.diff), 0) * coalesce(public._at(t -> 'qm', coalesce((p_cfg -> 'items' -> k ->> 'q')::integer, 0)), 0) then out := out || to_jsonb(k); end if;
-    end if;
-    for k in select jsonb_array_elements_text(out) loop
-        q := coalesce((p_cfg -> 'items' -> k ->> 'q')::integer, 0);
-        perform public._tf_log(p_uid, 'drop', k, q, 1, null, null, 0, jsonb_build_object('run', p_r.id, 'dg', p_r.dungeon, 'df', p_r.diff, 'src', case when p_src in ('king', 'lord') then p_src else 'mob' end));
-        if q >= 3 then -- 紫色以上的卡片：世界廣播
-            perform public._tf_bc(p_uid, 'tc:' || p_r.id || ':' || (p_at + i), jsonb_build_object('k', k, 'q', q, 'src', case when p_src in ('king', 'lord') then p_src else 'mob' end, 'dg', p_r.dungeon, 'df', p_r.diff));
-        end if;
-        i := i + 1;
-    end loop;
-    return out;
-end $$;
-
--- 魂魄入庫：第一次取得 → 永久收服（tf_unlocks），回傳 true；已經收服 → 魂魄庫 +1，回傳 false。
+-- 魂魄入庫（記在目前這一站，_soul_env）：第一次取得 → 永久收服（tf_unlocks），回傳 true；已經收服 → 魂魄庫 +1，回傳 false。
 -- p_ev 有值時順手寫一筆流水（k = tc_<魂魄>）。呼叫的地方都已經鎖住這個帳號的存檔，所以同一個帳號不會並行入庫。
 create or replace function public._soul_give(p_uid uuid, p_form text, p_ev text, p_ref jsonb) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
     nw integer;
+    ev text := public._soul_env();
 begin
-    insert into public.tf_unlocks (user_id, form, env) values (p_uid, p_form, coalesce(public._client() ->> 'ch', 'prod')) on conflict (user_id, form) do nothing;
+    insert into public.tf_unlocks (user_id, form, env) values (p_uid, p_form, ev) on conflict (user_id, form, env) do nothing;
     get diagnostics nw = row_count;
     if nw = 0 then
-        insert into public.soul_bank as b (user_id, form, n) values (p_uid, p_form, 1) on conflict (user_id, form) do update set n = b.n + 1;
+        insert into public.soul_bank as b (user_id, form, env, n) values (p_uid, p_form, ev, 1) on conflict (user_id, form, env) do update set n = b.n + 1;
     end if;
     if p_ev is not null then
         begin
             insert into public.tf_log (user_id, env, role, ev, k, q, n, isnew, ref)
-                values (p_uid, coalesce(public._client() ->> 'ch', 'prod'), (select p.role from public.profiles p where p.id = p_uid), p_ev, 'tc_' || p_form,
+                values (p_uid, ev, (select p.role from public.profiles p where p.id = p_uid), p_ev, 'tc_' || p_form,
                         (public._cfg() -> 'tf' -> 'forms' -> p_form ->> 'q')::smallint, 1, nw = 1, p_ref);
         exception when others then null;
         end;
@@ -6203,14 +6181,14 @@ begin
     return nw = 1;
 end $$;
 
--- 這個帳號的魂魄庫 { 魂魄: 數量 }（只列還有的）與已收服清單
+-- 這個帳號在目前這一站的魂魄庫 { 魂魄: 數量 }（只列還有的）與已收服清單
 create or replace function public._soul_bank(p_uid uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select coalesce((select jsonb_object_agg(b.form, b.n) from public.soul_bank b where b.user_id = p_uid and b.n > 0), '{}'::jsonb)
+    select coalesce((select jsonb_object_agg(b.form, b.n) from public.soul_bank b where b.user_id = p_uid and b.env = public._soul_env() and b.n > 0), '{}'::jsonb)
 $$;
 create or replace function public._soul_un(p_uid uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select coalesce((select jsonb_agg(u.form order by u.at, u.form) from public.tf_unlocks u where u.user_id = p_uid), '[]'::jsonb)
+    select coalesce((select jsonb_agg(u.form order by u.at, u.form) from public.tf_unlocks u where u.user_id = p_uid and u.env = public._soul_env()), '[]'::jsonb)
 $$;
 
 -- 這個帳號現在能用的測試鑽石：只有 Beta 站的測試玩家與 GM 才有（其他情況一律 0）
@@ -6279,7 +6257,7 @@ begin
     -- 同一個識別碼已經招過：回傳原本的結果（不看存檔版本——那一次已經讓版本前進了）
     select * into op from public.soul_ops o where o.user_id = uid and o.key = p_key;
     if found then
-        if op.kind <> p_kind or op.n <> p_n then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+        if op.kind <> p_kind or op.n <> p_n or coalesce(op.env, 'prod') <> public._soul_env() then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
         return jsonb_build_object('ok', true, 'dup', true, 'kind', op.kind, 'n', op.n, 'res', op.res, 'cur', op.cur, 'cost', op.cost, 'rev', rv, 'data', d,
             'un', public._soul_un(uid), 'bank', public._soul_bank(uid), 'tdia', public._soul_tdia(uid));
     end if;
@@ -6365,7 +6343,7 @@ begin
     if not found then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     select * into op from public.soul_ops o where o.user_id = uid and o.key = p_key;
     if found then
-        if op.kind <> 'f' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+        if op.kind <> 'f' or coalesce(op.env, 'prod') <> public._soul_env() then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
         return (op.res - 'use') || jsonb_build_object('ok', true, 'dup', true, 'fee', op.cost, 'rev', rv, 'data', d, 'un', public._soul_un(uid), 'bank', public._soul_bank(uid));
     end if;
     for e in select t.key as k, t.value as v from jsonb_each(p_souls) t order by t.key loop
@@ -6380,10 +6358,10 @@ begin
     gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
     if gold < fee then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
     -- 先確認魂魄庫裡每一種都夠，再一起扣（不夠就什麼都不動）
-    if exists (select 1 from jsonb_each(p_souls) t where coalesce((select b.n from public.soul_bank b where b.user_id = uid and b.form = t.key), 0) < (t.value #>> '{}')::integer) then
+    if exists (select 1 from jsonb_each(p_souls) t where coalesce((select b.n from public.soul_bank b where b.user_id = uid and b.form = t.key and b.env = public._soul_env()), 0) < (t.value #>> '{}')::integer) then
         return jsonb_build_object('ok', false, 'reason', 'noitem');
     end if;
-    update public.soul_bank b set n = b.n - (p_souls ->> b.form)::integer where b.user_id = uid and p_souls ? b.form;
+    update public.soul_bank b set n = b.n - (p_souls ->> b.form)::integer where b.user_id = uid and b.env = public._soul_env() and p_souls ? b.form;
     up := random() < coalesce(public._at(fz -> 'up', q), 0);
     q2 := q + case when up then 1 else 0 end;
     select t.key into got from jsonb_each(c -> 'tf' -> 'forms') t where (t.value ->> 'q')::integer = q2 order by random() limit 1;
@@ -6425,7 +6403,7 @@ begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
     if not found or p.banned or not public._tf_on(p.role) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-    select * into op from public.soul_ops o where o.user_id = uid and o.key = p_key;
+    select * into op from public.soul_ops o where o.user_id = uid and o.key = p_key and coalesce(o.env, 'prod') = public._soul_env(); -- 只查這一站的紀錄
     if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
     select s.data, s.rev into d, rv from public.saves s where s.user_id = uid; -- 目前的存檔（當時已經扣過款）：用戶端直接換上
     if op.kind = 'f' then
@@ -6501,7 +6479,7 @@ begin
         return jsonb_build_object('ok', true, 'run', r.id, 'sk', public._spec_rs(r.id), 'tf', r.tf, 'dup', true, 'rev', rv, 'data', d);
     end if;
     if rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
-    if not exists (select 1 from public.tf_unlocks u where u.user_id = uid and u.form = p_form) then return jsonb_build_object('ok', false, 'reason', 'tflock'); end if;
+    if not exists (select 1 from public.tf_unlocks u where u.user_id = uid and u.form = p_form and u.env = public._soul_env()) then return jsonb_build_object('ok', false, 'reason', 'tflock'); end if;
     res := public._bag_take(d, k, 1);
     if (res ->> 'n')::integer < 1 then return jsonb_build_object('ok', false, 'reason', 'noscroll'); end if;
     rs := public.run_start(p_dungeon, p_diff, p_cls);
@@ -6517,7 +6495,7 @@ end $$;
 -- Beta 測試補給：只有測試玩家與 GM、只在 Beta 站、每個帳號 1 小時一次。每種魂魄各幾個（依品質 5／5／4／2／1，直接入庫：第一個收服、其餘進魂魄庫）
 -- ＋招魂幡 20 張＋測試鑽石 3,000（補到 3,000 為止，不累積；只能在 Beta 站的高級招魂使用）。
 -- 測試鑽石不寫進存檔（Beta 與正式站共用存檔），放在 soul_tdia：正式站的任何功能（鑽石轉盤、未來的鑽石用途）都讀不到，也不能轉成存檔裡的鑽石。
--- 測試取得的魂魄不能交易、不是道具；正式站的招魂開關是關的。正式公開前要決定測試帳號的魂魄怎麼處理（tf_log.ev = 'kit'、soul_ops.cur = 'tdia' 可以分辨來源）。
+-- 測試補給的魂魄記在 Beta 這一站（_soul_env = beta）：正式站看不到、不能用，也不算進正式站的收藏。
 create or replace function public.tf_kit(p_rev integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -6554,20 +6532,21 @@ begin
 end $$;
 
 -- GM：招魂系統的營運統計（最近 p_days 天，1～90）。只讀。
---   on 各站開關、pub 正式設定裡有沒有魂魄、cfg 目前 GM 看到的設定（招魂價格與機率、融合機率與手續費、招魂幡價格、掉落）、
+--   on 各站開關、pub 正式設定裡有沒有魂魄、cfg 目前 GM 看到的設定（招魂價格與機率、融合機率與手續費、招魂幡價格）、
 --   log 流水彙總（站別×角色×事件×品質：次數、個數、新收服、金幣、升階次數）、sum 招魂產出（站別×角色×普通／高級×品質：個數、新收服）、
 --   spend 招魂花費（站別×角色×普通／高級：操作次數、招魂次數、金幣、鑽石）、fuse 融合結果分布、
---   own 各魂魄的收服人數、tier 各品質的收藏人數、sets 完成 N 組的人數分布、setn 各組完成人數、held 全服魂魄庫存量（tc_<魂魄>）與招魂幡存量、
---   runs 出征次數與魂魄入體的比例、forms 各魂魄的入體次數、top 持有最多的帳號、warn 異常（單日掉落、融合、招魂次數特別多的帳號）
+--   own 各魂魄的收服人數、tier 各品質的收藏人數、users、sets 完成 N 組的人數分布、setn 各組完成人數、held 魂魄庫存量（tc_<魂魄>）、top 持有最多的帳號——這幾項只算「目前這一站」（env）的魂魄資產；held 另含全服招魂幡存量、
+--   runs 出征次數與魂魄入體的比例、forms 各魂魄的入體次數、top 持有最多的帳號、warn 異常（單日融合、招魂次數特別多的帳號；舊版的副本掉落紀錄仍會列出）
 create or replace function public.gm_tf_stats(p_days integer default 7) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
     c    jsonb := public._cfg();
     days integer := least(greatest(coalesce(p_days, 7), 1), 90);
     t0   timestamptz := now() - make_interval(days => least(greatest(coalesce(p_days, 7), 1), 90));
+    ev   text := public._soul_env();
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
-    return jsonb_build_object('days', days, 'env', coalesce(public._client() ->> 'ch', 'prod'),
+    return jsonb_build_object('days', days, 'env', ev,
         'on', coalesce((select gc.v -> 'on' from public.game_config gc where gc.k = 'tf'), '{}'::jsonb),
         'pub', coalesce(jsonb_typeof((select g.v -> 'tf' from public.game_config g where g.k = 'loot')) = 'object', false),
         'cfg', coalesce(c -> 'tf', '{}'::jsonb) - 'forms' - 'sets',
@@ -6584,16 +6563,16 @@ begin
                   from public.soul_ops o where o.at >= t0 group by 1, 2, 3) x), '[]'::jsonb),
         'fuse', coalesce((select jsonb_agg(jsonb_build_object('env', x.env, 'q', x.q, 'res', x.res, 'c', x.c) order by x.env, x.q, x.res)
             from (select l.env, l.q, l.res, count(*) as c from public.tf_log l where l.ev = 'fuse' and l.at >= t0 group by 1, 2, 3) x), '[]'::jsonb),
-        'own', coalesce((select jsonb_object_agg(x.form, x.c) from (select u.form, count(*) as c from public.tf_unlocks u group by 1) x), '{}'::jsonb),
+        'own', coalesce((select jsonb_object_agg(x.form, x.c) from (select u.form, count(*) as c from public.tf_unlocks u where u.env = ev group by 1) x), '{}'::jsonb),
         'tier', coalesce((select jsonb_object_agg(x.q, x.c) from (select (c -> 'tf' -> 'forms' -> u.form ->> 'q') as q, count(distinct u.user_id) as c from public.tf_unlocks u
-            where (c -> 'tf' -> 'forms') ? u.form group by 1) x), '{}'::jsonb),
-        'users', (select count(distinct u.user_id) from public.tf_unlocks u),
+            where u.env = ev and (c -> 'tf' -> 'forms') ? u.form group by 1) x), '{}'::jsonb),
+        'users', (select count(distinct u.user_id) from public.tf_unlocks u where u.env = ev),
         'sets', coalesce((select jsonb_object_agg(y.n, y.c) from (select x.n, count(*) as c from (
                 select z.user_id, (select count(*) from jsonb_each(c -> 'tf' -> 'sets') s where (s.value -> 'f') <@ z.fs) as n
-                from (select u.user_id, jsonb_agg(u.form) as fs from public.tf_unlocks u group by u.user_id) z) x group by 1) y), '{}'::jsonb),
-        'setn', coalesce((select jsonb_object_agg(s.key, (select count(*) from (select u.user_id, jsonb_agg(u.form) as fs from public.tf_unlocks u group by u.user_id) z where (s.value -> 'f') <@ z.fs))
+                from (select u.user_id, jsonb_agg(u.form) as fs from public.tf_unlocks u where u.env = ev group by u.user_id) z) x group by 1) y), '{}'::jsonb),
+        'setn', coalesce((select jsonb_object_agg(s.key, (select count(*) from (select u.user_id, jsonb_agg(u.form) as fs from public.tf_unlocks u where u.env = ev group by u.user_id) z where (s.value -> 'f') <@ z.fs))
             from jsonb_each(c -> 'tf' -> 'sets') s), '{}'::jsonb),
-        'held', coalesce((select jsonb_object_agg('tc_' || x.form, x.n) from (select b.form, sum(b.n) as n from public.soul_bank b where b.n > 0 group by 1) x), '{}'::jsonb)
+        'held', coalesce((select jsonb_object_agg('tc_' || x.form, x.n) from (select b.form, sum(b.n) as n from public.soul_bank b where b.env = ev and b.n > 0 group by 1) x), '{}'::jsonb)
             || coalesce((select jsonb_object_agg(x.k, x.n) from (select t.x ->> 'k' as k, sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric) else 1 end, 1)) as n
                 from public.saves sv, public._inv_all(sv.data) t(x) where t.x ->> 'k' = (c -> 'tf' ->> 'scroll') group by 1) x), '{}'::jsonb),
         'runs', coalesce((select jsonb_agg(jsonb_build_object('env', x.env, 'all', x.a, 'tf', x.t) order by x.env)
@@ -6602,15 +6581,15 @@ begin
         'top', coalesce((select jsonb_agg(jsonb_build_object('uid', y.user_id, 'name', y.name, 'role', y.role, 'un', y.un, 'cards', y.cards) order by y.un + y.cards desc)
             from (select x.user_id, coalesce(pp.name, '（未命名）') as name, pp.role, x.un, x.cards
                   from (select z.user_id, sum(z.un) as un, sum(z.cards) as cards from (
-                            select u.user_id, count(*) as un, 0::bigint as cards from public.tf_unlocks u group by 1
-                            union all select b.user_id, 0, sum(b.n) from public.soul_bank b where b.n > 0 group by 1) z group by 1) x
+                            select u.user_id, count(*) as un, 0::bigint as cards from public.tf_unlocks u where u.env = ev group by 1
+                            union all select b.user_id, 0, sum(b.n) from public.soul_bank b where b.env = ev and b.n > 0 group by 1) z group by 1) x
                   join public.profiles pp on pp.id = x.user_id order by x.un + x.cards desc limit 15) y), '[]'::jsonb),
         'warn', coalesce((select jsonb_agg(jsonb_build_object('uid', x.user_id, 'name', coalesce(pp.name, '（未命名）'), 'role', pp.role, 'day', x.day, 'ev', x.ev, 'n', x.n) order by x.n desc)
             from (select l.user_id, (l.at at time zone 'Asia/Taipei')::date as day, l.ev, sum(l.n) as n from public.tf_log l where l.at >= t0 and l.ev in ('drop', 'fuse', 'sum') group by 1, 2, 3
                   having (l.ev = 'drop' and sum(l.n) >= 20) or (l.ev = 'fuse' and count(*) >= 200) or (l.ev = 'sum' and count(*) >= 1000)) x join public.profiles pp on pp.id = x.user_id), '[]'::jsonb));
 end $$;
 
--- GM：某位玩家的魂魄資產。{ un: [{ form, at, env }], bank: { 魂魄: 數量 }, held: { 招魂幡: 張數 }, log: 最近 60 筆流水, ops: 最近 30 次招魂／融合 }
+-- GM：某位玩家的魂魄資產（兩站都列，各自標示）。{ un: [{ form, at, env }], bank: { prod: { 魂魄: 數量 }, beta: { … } }, held: { 招魂幡: 張數 }, log: 最近 60 筆流水, ops: 最近 30 次招魂／融合 }
 create or replace function public.gm_tf_user(p_user uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare c jsonb := public._cfg();
@@ -6618,7 +6597,9 @@ begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     return jsonb_build_object(
         'un', coalesce((select jsonb_agg(jsonb_build_object('form', u.form, 'at', u.at, 'env', u.env) order by u.at) from public.tf_unlocks u where u.user_id = p_user), '[]'::jsonb),
-        'bank', public._soul_bank(p_user),
+        'bank', jsonb_build_object(
+            'prod', coalesce((select jsonb_object_agg(b.form, b.n) from public.soul_bank b where b.user_id = p_user and b.env = 'prod' and b.n > 0), '{}'::jsonb),
+            'beta', coalesce((select jsonb_object_agg(b.form, b.n) from public.soul_bank b where b.user_id = p_user and b.env = 'beta' and b.n > 0), '{}'::jsonb)),
         'held', coalesce((select jsonb_object_agg(x.k, x.n) from (select t.x ->> 'k' as k, sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric) else 1 end, 1)) as n
             from public.saves sv, public._inv_all(sv.data) t(x) where sv.user_id = p_user and t.x ->> 'k' = (c -> 'tf' ->> 'scroll') group by 1) x), '{}'::jsonb),
         'log', coalesce((select jsonb_agg(jsonb_build_object('at', x.at, 'env', x.env, 'ev', x.ev, 'k', x.k, 'q', x.q, 'n', x.n, 'res', x.res, 'up', x.up, 'new', x.isnew, 'gold', x.gold, 'ref', x.ref) order by x.id desc)
@@ -6650,6 +6631,7 @@ declare
     users integer := 0;
     total integer := 0;
 begin
+    perform set_config('ol.soul_env', 'beta', true); -- 變身卡只在 Beta 存在過：轉出來的魂魄記在 Beta（只影響這個交易）
     for rec in
         select s.user_id as uid from public.saves s where exists (select 1 from public._inv_all(s.data) t(x) where t.x ->> 'k' like 'tc\_%')
         union select ml.user_id from public.mails ml where ml.claimed_at is null and ml.deleted_at is null and (ml.expires_at is null or ml.expires_at > now())
@@ -6715,7 +6697,32 @@ begin
         exception when others then null;
         end;
     end loop;
+    perform set_config('ol.soul_env', '', true);
     return jsonb_build_object('users', users, 'souls', total);
+end $$;
+
+-- GM 營運活動發放魂魄：發到「目前這一站」（GM 操作的那一站）的資產——第一個永久收服、其餘進魂魄庫（_soul_give，流水 ev = 'gm'）。
+-- 一次 1～20 個、原因必填，寫操作履歷。魂魄不能用信件寄送，這是 GM 唯一的發放途徑。
+-- 回傳 { ok: true, form, n, new: 這次是不是新收服, env } 或 { ok: false, reason: bad | nouser }
+create or replace function public.gm_soul_give(p_user uuid, p_form text, p_n integer, p_reason text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    c   jsonb := public._cfg();
+    nw  boolean := false;
+    rsn text := btrim(coalesce(p_reason, ''));
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    if p_user is null or p_form is null or not coalesce((c -> 'tf' -> 'forms') ? p_form, false) or p_n is null or p_n < 1 or p_n > 20 or char_length(rsn) < 2 or char_length(rsn) > 200 then
+        return jsonb_build_object('ok', false, 'reason', 'bad');
+    end if;
+    perform 1 from public.saves sv where sv.user_id = p_user for update; -- 和招魂、融合用同一把鎖，不會和玩家自己的操作並行
+    if not found then return jsonb_build_object('ok', false, 'reason', 'nouser'); end if;
+    for i in 1 .. p_n loop
+        if public._soul_give(p_user, p_form, 'gm', jsonb_build_object('by', auth.uid(), 'reason', rsn)) then nw := true; end if;
+    end loop;
+    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'gm_soul_give', p_user,
+        jsonb_build_object('form', p_form, 'n', p_n, 'new', nw, 'env', public._soul_env(), 'reason', rsn));
+    return jsonb_build_object('ok', true, 'form', p_form, 'n', p_n, 'new', nw, 'env', public._soul_env());
 end $$;
 
 -- GM：切換某一站的開放對象（off｜tester｜all），寫操作履歷。正式站要運作還需要把掉落設定公開（loot.sql），見 gm_tf_stats 的 pub
@@ -6735,11 +6742,11 @@ begin
     return jsonb_build_object('ok', true, 'on', v1 -> 'on');
 end $$;
 
-revoke execute on function public._tf_on(text), public._tf_log(uuid, text, text, integer, integer, text, boolean, numeric, jsonb), public._tf_bc(uuid, text, jsonb), public._tf_mob(jsonb, jsonb),
-    public._tf_drop(uuid, public.runs, jsonb, jsonb, text, integer), public._soul_give(uuid, text, text, jsonb), public._soul_bank(uuid), public._soul_un(uuid), public._soul_tdia(uuid), public._soul_migrate(),
+revoke execute on function public._tf_on(text), public._tf_log(uuid, text, text, integer, integer, text, boolean, numeric, jsonb), public._tf_bc(uuid, text, jsonb), public._soul_env(),
+    public._soul_give(uuid, text, text, jsonb), public._soul_bank(uuid), public._soul_un(uuid), public._soul_tdia(uuid), public._soul_migrate(),
     public.tf_state(), public.soul_summon(text, integer, integer, text), public.soul_fuse(jsonb, integer, text), public.soul_op(text), public.tf_buy(integer, integer),
-    public.tf_run_start(text, integer, text, text, integer, text), public.tf_kit(integer), public.gm_tf_stats(integer), public.gm_tf_user(uuid), public.gm_tf_set(text, text) from public, anon, authenticated;
+    public.tf_run_start(text, integer, text, text, integer, text), public.tf_kit(integer), public.gm_tf_stats(integer), public.gm_tf_user(uuid), public.gm_tf_set(text, text), public.gm_soul_give(uuid, text, integer, text) from public, anon, authenticated;
 grant execute on function public.tf_state(), public.soul_summon(text, integer, integer, text), public.soul_fuse(jsonb, integer, text), public.soul_op(text), public.tf_buy(integer, integer),
-    public.tf_run_start(text, integer, text, text, integer, text), public.tf_kit(integer), public.gm_tf_stats(integer), public.gm_tf_user(uuid), public.gm_tf_set(text, text) to authenticated;
+    public.tf_run_start(text, integer, text, text, integer, text), public.tf_kit(integer), public.gm_tf_stats(integer), public.gm_tf_user(uuid), public.gm_tf_set(text, text), public.gm_soul_give(uuid, text, integer, text) to authenticated;
 -- 一次性資產轉換：把 Beta 期間的變身卡（背包／倉庫／暫存箱／信件／攤位）轉進魂魄庫。沒有東西可轉時什麼都不做（可重複執行）
 select public._soul_migrate() as soul_migrate;
