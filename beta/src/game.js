@@ -4217,6 +4217,7 @@ function voidOver(won) {
     $('#overTitle').textContent = G.run && G.run.trial ? '試穿演練結束' : G.run && G.run.sg ? (won ? '演習通關' : '演習結束') : 'GM 測試場次結束'
     $('#overStats').innerHTML = `<div><span>副本</span><b>${G.dg.name}・${G.df.name}</b></div><div><span>時間</span><b>${fmtTime(G.t)}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>變身次數</span><b>${G.tfN | 0}</b></div>` + sgPanel()
     $('#overLoot').innerHTML = '<div class="hint">' + (G.run && G.run.trial ? `🧪 高強化試穿 +${AWT.e} 的演練場次` : G.run && G.run.sg ? '🧪 v1.11.0 技能隨機成長 Beta 演習' : '這是 GM 的變身測試場次') + '：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。' + (won ? '' : '') + '</div>'
+        + (won && G.run && G.run.board && WH.got.length ? '<div class="hint">討伐寶箱演習結果（未發放）：' + WH.got.map(([k, n]) => { const I = ITEMS[k]; return I ? `<span style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}${n > 1 ? ' ×' + n : ''}</span>` : '' }).filter(Boolean).join('、') + '</div>' : '')
     G.gold = 0; show('#btnEndless', false); show('#over', true); playBgm('menu')
 }
 // 千里魔鏡的傳奇變身標記只認伺服器的紀錄：平常由全服廣播帶進來（bcShow），沒看到廣播的人在打開魔鏡、而且名單裡有人自稱變身中時才查一次
@@ -4299,7 +4300,7 @@ function endRun() {
 // WH.k = 目前是第幾次轉動；WH.got = 這一場轉到的獎勵
 const WH = { on: false, pos: 0, timer: 0, auto: false, stop: -1, left: 0, done: false, k: 1, tok: 0, got: [] }
 const diaOn = () => !!LCFG.dia && (LCFG.dia.on === 'all' || (LCFG.dia.on === 'tester' && isTester()))
-const spinMax = () => (diaOn() ? Math.max(LCFG.dia.n | 0, LCFG.respin | 0) : LCFG.respin | 0) // 付費轉動的上限（第 1 次免費不算）
+const spinMax = () => (G && G.run && G.run.void ? 0 : diaOn() ?Math.max(LCFG.dia.n | 0, LCFG.respin | 0) : LCFG.respin | 0) // 付費轉動的上限（第 1 次免費不算）
 // 第 i 次付費轉動（0 = 第 2 次）的價格；0 = 這種付款方式不能用
 function spinCost(pay, i) {
     const c = LCFG.dg[G.dg.id]; if (!c) return 0
@@ -4322,6 +4323,8 @@ function openWheel(auto) {
     $('#wheelGrid').innerHTML = `<div class="wmid"><img src="assets/items/bchest.png" alt=""><div class="wt">討伐寶箱</div><div class="wb">${G.df.names.lord}</div><div id="whRes" class="wres">正在產生這一場的獎勵盤面…</div><button id="whBtn" class="btn big" disabled>開啟</button></div>`
     show('#wheel', true)
     tone(392, 0.2, 'triangle', 0.09); tone(523, 0.2, 'triangle', 0.09, 0, 0.15); tone(659, 0.3, 'triangle', 0.09, 0, 0.3)
+    // 演習場次（Beta 演習、試穿、GM 測試）不擲掉落，終局王倒下時沒有盤面：在本機產生一份只供演出的盤面與結果，不發放任何東西（voidOver 不結算 G.loot）
+    if (!R.board && R.void) { const b = LOOT.makeBoard(R.dg, R.df, G.cls), w = LOOT.rollBoard(b); if (b && b[w]) { R.board = b; R.wheel = w; R.prize = [b[w][0], b[w][1]] } }
     if (R.board) whDraw()
     // 伺服器還沒回覆盤面（連線慢或中斷）：再問一次（伺服器對同一場的終局王只會擲一次，盤面也不會變）
     else if (R.srv) R.q = R.q.then(() => runEnsure(R)).then(() => (R.id ? OLA.rpc('run_drop', potArg({ p_run: R.id, p_src: 'lord' })) : null)).then((r) => { if (r && r.ok) boardSet(R, r) }).catch((e) => console.warn('wheel', e))
@@ -4338,10 +4341,10 @@ function whDraw() {
     })
     const sum = S.gear.map((p, q) => (p > 0 ? `<span style="color:${RARITY[q][1]}">${RARITY[q][0].slice(0, 1)}裝 ${whPct(p)}</span>` : '')).filter(Boolean)
     const mis = Object.entries(S.misc).map(([k, p]) => { const [id, n] = k.split('×'); return `<span>${fgEsc(ITEMS[id].name)}${n ? '×' + n : ''} ${whPct(p)}</span>` })
-    h += `<div class="wmid"><img src="assets/items/bchest.png" alt=""><div class="wt">討伐寶箱</div><div class="wb">${G.df.names.lord}・這一場的盤面</div>`
+    h += `<div class="wmid"><img src="assets/items/bchest.png" alt=""><div class="wt">討伐寶箱</div><div class="wb">${G.df.names.lord}・${R.void ? '演習盤面（不發放）' : '這一場的盤面'}</div>`
         + `<div class="wodds">${sum.join('')}${mis.join('')}</div>`
         + `<div id="whRes" class="wres">每格下方是每次轉動的取得機率</div><div id="whGot" class="wgot"></div>`
-        + `<div class="wbtns"><button id="whBtn" class="btn big">${WH.n ? '轉動中…' : '免費開啟'}</button><button id="whEnd" class="btn big wend hidden">領取並結算</button></div>`
+        + `<div class="wbtns"><button id="whBtn" class="btn big">${WH.n ? '轉動中…' : '免費開啟'}</button><button id="whEnd" class="btn big wend hidden">${R.void ? '前往結算' : '領取並結算'}</button></div>`
         + `<div id="whPays" class="wbtns wpays hidden"></div>`
         + `<small id="whNote" class="wfree">${whNote()}</small></div>`
     $('#wheelGrid').innerHTML = h
@@ -4351,6 +4354,7 @@ function whDraw() {
 }
 // 轉動規則與狀態（盤面下方）：價格、剩餘次數、持有的金幣與鑽石
 function whNote() {
+    if (G.run && G.run.void) return '演習盤面：在本機產生，只示範免費開啟一次<br>轉到的獎勵不會發放，也不能花金幣或鑽石再轉'
     const max = spinMax() + 1, c2 = spinCost('gold', 0), d2 = spinCost('dia', 0), d3 = spinCost('dia', 1)
     const rule = '第 1 次免費' + (c2 || d2 ? `・第 2 次 ${[c2 ? '◉ ' + c2.toLocaleString() : '', d2 ? DIA_IMG + ' ' + d2 : ''].filter(Boolean).join(' 或 ')}` : '') + (d3 ? `・第 3 次 ${DIA_IMG} ${d3}` : '')
     const left = max - (WH.k - (WH.k === 1 && !WH.n && !WH.done ? 1 : 0))
@@ -4414,7 +4418,7 @@ function whPayBtn(busy) {
 }
 async function whPay(pay) {
     const R = G.run
-    if (!WH.on || !WH.done || !canSpin() || WH.paying) return
+    if (!WH.on || !WH.done || !canSpin() || WH.paying || R.void) return // 演習場次不能付費再轉（不扣真實金幣或鑽石）
     const c = spinCost(pay); if (!c || (save[pay] | 0) < c) return
     WH.paying = true; WH.tok++; whPayBtn(pay); $('#whBtn').disabled = true; $('#whEnd').disabled = true
     let r, err = ''
