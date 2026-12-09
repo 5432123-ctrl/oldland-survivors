@@ -144,7 +144,7 @@ description: 定期檢查 OLDLAND Survivors 正式服的實際經濟狀況（活
 
 - 之後的報告把「GM 傳奇事件」當成一個獨立的觀察段：期間內 `legend_events` 的次數（依 status、mode）、被指定玩家的分布、被指定場次（`legend_events.run` 對 `runs`）的結果、時長、金幣與掉落，和同副本同難度的一般場次並列比較；自然覺醒（`awaken_log`，目前正式站關閉）分開列。
 - 變身只提高戰鬥效率，不直接改掉寶率、金幣倍率或 JOB 經驗倍率；因此而增加的收益是經營者允許的活動效果，報告只呈現數字與趨勢，不把它當成異常，也不設固定門檻。長期集中在少數玩家、或產出明顯偏離時，列為觀察項回報經營者。
-- **招魂系統（2026-12-09 起 Beta；正式站開放後才納入正式報告）**：資料在 `soul_ops`（每次招魂／融合一筆：種類 n／h／f、貨幣 gold／dia／tdia、花費、結果、站別與帳號身分）、`tf_log`（sum／fuse／buy／run／kit／mig／gm；drop／bank 是已移除的副本掉落，只剩歷史紀錄）、`tf_unlocks`、`soul_bank`、`runs.tf`，營運中心「經濟與市場 → 招魂」（`gm_tf_stats`）已彙總；每日彙總 `_econ` 有 `gold_out:soul_sum`、`dia_out:soul_sum`、`gold_out:tfscroll`、`gold_out:tf_fuse`、`soul_sum|n／h`、`soul_got|q<品質>`、`tf_fuse|q<品質>`、`tf_run`。報告加一段：招魂的金幣回收量與鑽石消耗、各品質產出 vs 設定機率、融合實際晉升率 vs 設定值、GM 營運發放量（`ev = 'gm'`）、收藏完成分布、帶魂魄出征的比例、鑽石的來源與存量（高級招魂只收鑽石，鑽石來源一變動就要重看）。測試鑽石（`tdia`）、Beta 測試補給（`ev = 'kit'`）與測試帳號的紀錄要排除，不算進經濟數字。魂魄的收服與庫存依站別分開（`tf_unlocks.env`／`soul_bank.env`），正式報告只看 `env = 'prod'`。
+- **招魂系統（2026-12-09 起 Beta；正式站開放後才納入正式報告）**：資料在 `soul_ops`（每次招魂／融合一筆：種類 n／h／f、貨幣 gold／dia／tdia、花費、結果、站別與帳號身分）、`tf_log`（sum／fuse／buy／run／kit／mig／gm；drop／bank 是已移除的副本掉落，只剩歷史紀錄）、`tf_unlocks`、`soul_bank`、`runs.tf`，營運中心「經濟與市場 → 招魂」（`gm_tf_stats`）已彙總；每日彙總 `_econ` 有 `gold_out:soul_sum`、`dia_out:soul_sum`、`gold_out:tfscroll`、`gold_out:tf_fuse`、`soul_sum|n／h`、`soul_got|q<品質>`、`tf_fuse|q<品質>`、`tf_run`。報告加一段：招魂的金幣回收量與鑽石消耗、各品質產出 vs 設定機率、融合實際晉升率 vs 設定值、GM 營運發放量（`ev = 'gm'`）、收藏完成分布、帶魂魄出征的比例、鑽石的來源與存量（高級招魂只收鑽石，鑽石來源一變動就要重看）。測試金幣與測試鑽石（`soul_ops.cur` = `tgold`／`tdia`、每日彙總 `tgold_out:*`／`tdia_out:*`）、Beta 測試補給（`ev = 'kit'`）與測試帳號的紀錄要排除，不算進經濟數字。魂魄的收服與庫存依站別分開（`tf_unlocks.env`／`soul_bank.env`），正式報告只看 `env = 'prod'`。
 - 同一版一起發布：戰場寶箱移除「貪婪之手」、升級卡移除「王國賞金」（都是單場金幣加成）——比較 v1.7.0 前後的金幣產出時要把這兩項的移除算進去。
 
 ## 六、報告格式（`<日期>.md`）
@@ -188,3 +188,4 @@ description: 定期檢查 OLDLAND Survivors 正式服的實際經濟狀況（活
 - 2026-12-09（一般變身・合成・收藏 Beta）：〈五〉新增一般變身的資料來源與報告段落（正式站開放後才納入；Beta 測試補給與測試帳號排除）。
 - 2026-12-09（招魂系統重製 Beta）：〈五〉的一般變身段落改成招魂系統（`soul_ops`、新的每日彙總鍵、鑽石來源與存量；測試鑽石排除）。
 - 2026-12-09（招魂祭壇體驗優化 Beta）：副本不再掉落魂魄；魂魄資產依站別分開；新增 GM 發放流水。
+- 2026-12-09（招魂測試資產隔離 Beta）：Beta 的招魂花費改記測試貨幣（`tgold`／`tdia`），報告排除。
