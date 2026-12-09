@@ -1326,6 +1326,9 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .tfab { display: flex; flex-wrap: wrap; gap: 3px 6px; margin: 2px 0; } .tfab span { padding: 1px 6px; color: #9be08a; background: #0d0b08; border: 1px solid #2f4a2a; border-radius: 3px; font-size: 11.5px; }
 .tfsrc { font-size: 11.5px; color: #cfc4a8; } .tfsrc span { display: inline-block; min-width: 66px; color: #8a8169; }
 .tfbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; } .tfbtn > span { color: #ffd766; } .tfbtn .btn { padding: 5px 12px; font-size: 13px; min-width: 0; } .tfinfo .tfbtn { margin-top: auto; }
+.tfqf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 6px; font-size: 12px; } .tfqf > span { color: #cfc4a8; } .tfqf label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; } .tfqf small { flex-basis: 100%; color: #9a8f78; }
+.tfres.fx { animation: tfresIn .45s ease-out; } .tfres .nw { color: #ffd766; }
+@keyframes tfresIn { 0% { transform: scale(.94); box-shadow: 0 0 18px #ffe8a8aa; } 100% { transform: none; } }
 .tffq { display: flex; gap: 4px; margin-bottom: 6px; } .tffq .fbtn.on { color: #1a1408 !important; }
 .tfodds { margin-bottom: 6px; padding: 5px 8px; background: #ffffff08; border-radius: 4px; }
 .tfres { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; } .tfres.up { border-color: var(--gold); box-shadow: 0 0 8px #ffd76666; } .tfres .slot { cursor: default; }
