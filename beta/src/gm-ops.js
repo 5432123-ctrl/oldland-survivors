@@ -202,21 +202,22 @@ function render(body, tab, X) {
         return
     }
 
-    // ───────────────────────── 招魂：魂魄的產出（副本、招魂、融合）、收服、魂魄庫、招魂幡回收、金幣回收與鑽石消耗（gm_tf_stats）。打開或按「重新整理」時才查一次，不輪詢。
-    //   魂魄不是道具：不能寄信、不能擺攤；這裡只有統計、查詢與站別開關。招魂幡的補償沿用「寄送郵件」
+    // ───────────────────────── 招魂：魂魄的產出（招魂、融合、GM 營運發放）、收服、魂魄庫、招魂幡回收、金幣回收與鑽石消耗（gm_tf_stats）。打開或按「重新整理」時才查一次，不輪詢。
+    //   魂魄不是道具：不能寄信、不能擺攤；怪物與副本都不產出魂魄。魂魄資產依站別分開（Beta 取得的在正式站不存在）：收藏、庫存、持有排行只算 GM 目前所在的這一站。
+    //   營運活動發放魂魄用玩家追蹤裡的「發放魂魄」（gm_soul_give，發到目前這一站）；招魂幡的補償沿用「寄送郵件」
     if (tab === 'tf') {
         const F = S.tf = S.tf || { days: 7 }, QN = (q) => (X.rarity && X.rarity[q] ? X.rarity[q][0] : 'Q' + q), SN = (f) => iname('tc_' + f).replace('魂魄：', '')
-        const EV = { drop: '副本掉落', bank: '副本結算入庫', sum: '招魂', fuse: '融合', buy: '購買招魂幡', run: '出征消耗招魂幡', kit: 'Beta 測試補給', mig: '變身卡轉換', use: '使用（舊版）' }
+        const EV = { drop: '副本掉落（舊版，已移除）', bank: '副本結算入庫（舊版，已移除）', gm: 'GM 營運發放', sum: '招魂', fuse: '融合', buy: '購買招魂幡', run: '出征消耗招魂幡', kit: 'Beta 測試補給', mig: '變身卡轉換', use: '使用（舊版）' }
         const KIND = { n: '普通招魂', h: '高級招魂', f: '融合' }, MODE = { off: '關閉', tester: '只開放測試玩家與 GM', all: '所有玩家' }
-        add(wrap, 'div', 'gmnote', '招魂系統（魂魄・融合・收藏）的營運數據。所有魂魄都由伺服器產生：副本掉落、招魂祭壇（普通招魂用金幣、高級招魂用鑽石）、融合結果與 Beta 測試補給。魂魄第一次取得就永久收服，重複的進魂魄庫當融合材料；魂魄不是道具，不能交易、寄信或擺攤。招魂幡的補償請用「客服 → 寄送郵件」。')
+        add(wrap, 'div', 'gmnote', '招魂系統（魂魄・融合・收藏）的營運數據。所有魂魄都由伺服器產生：招魂祭壇（普通招魂用金幣、高級招魂用鑽石）、融合結果、GM 營運活動發放與 Beta 測試補給；怪物、BOSS 與副本獎勵都不產出魂魄。魂魄第一次取得就永久收服，重複的進魂魄庫當融合材料；魂魄不是道具，不能交易、寄信或擺攤。魂魄資產依站別分開：在 Beta 取得的魂魄與收藏在正式站不存在，反過來也一樣。招魂幡的補償請用「客服 → 寄送郵件」。')
         const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
         rpc('gm_tf_stats', { p_days: F.days }).then((R) => {
             if (!box.isConnected) return; box.textContent = ''
             const hd = add(box, 'div', 'rschips'); for (const d of [1, 7, 30]) { const b = add(hd, 'button', 'gmtab' + (F.days === d ? ' on' : ''), d === 1 ? '近 1 天' : `近 ${d} 天`); b.onclick = () => { F.days = d; go('tf') } }
             const rf = add(hd, 'button', 'gmtab', '重新整理'); rf.onclick = () => go('tf')
             // 開關
-            const sw = card(box, '功能開關（伺服器強制；關閉時魂魄不掉落，不能招魂、融合、購買招魂幡或讓魂魄入體出征，已收服的魂魄與魂魄庫都保留）')
-            if (!R.pub) add(sw, 'div', 'gmnote warn', '正式設定（loot）還沒有招魂系統的內容：即使把正式站打開，正式站也不會掉落魂魄、不能招魂。要公開必須先套用含招魂系統的正式設定（上線步驟）。')
+            const sw = card(box, '功能開關（伺服器強制；關閉時不能招魂、融合、購買招魂幡或讓魂魄入體出征，已收服的魂魄與魂魄庫都保留）')
+            if (!R.pub) add(sw, 'div', 'gmnote warn', '正式設定（loot）還沒有招魂系統的內容：即使把正式站打開，正式站也不能招魂。要公開必須先套用含招魂系統的正式設定（上線步驟）。')
             for (const site of ['prod', 'beta']) {
                 const cur = (R.on && R.on[site]) || 'off', row = add(sw, 'div', 'rschips'); add(row, 'span', '', SITE[site] + '：')
                 for (const m of ['off', 'tester', 'all']) { const b = add(row, 'button', 'gmtab' + (cur === m ? ' on' : ''), MODE[m]); b.onclick = () => { if (cur === m) return; if (!confirm(`把${SITE[site]}的招魂系統改成「${MODE[m]}」？` + (site === 'prod' && m !== 'off' ? '\n\n這會影響正式站玩家，請確認已經通過驗收。' : ''))) return; rpc('gm_tf_set', { p_site: site, p_mode: m }).then((x) => { note(x && x.ok ? '已更新' : '更新失敗', 3000); go('tf') }).catch((e) => note(errMsg(e), 5000)) } }
@@ -250,20 +251,20 @@ function render(body, tab, X) {
             if (!R.fuse.length) add(fz, 'div', 'hint', '這段期間沒有融合')
             else table(fz, ['站別', '投入品質', '得到', '次數'], R.fuse.map((x) => [SITE[x.env] || x.env, QN(x.q), iname(x.res), +x.c]))
             // 收藏
-            const ow = card(box, `收藏（收服過至少一個魂魄的帳號：${fmt(R.users)}）`)
+            const ow = card(box, `${SITE[R.env] || R.env}的收藏（收服過至少一個魂魄的帳號：${fmt(R.users)}；另一站的魂魄資產要到那一站的 GM 後台看）`)
             kv(ow, '各品質至少收服一個的帳號數', [0, 1, 2, 3, 4].map((q) => `${QN(q)} ${fmt(R.tier[q] || 0)}`).join('　'))
             kv(ow, '完成的收藏組合數 → 帳號數', Object.keys(R.sets).sort((a, b) => a - b).map((n) => `${n} 組：${fmt(R.sets[n])}`).join('　') || '—')
             const forms = X.tf && X.tf.forms ? Object.keys(X.tf.forms) : Object.keys(R.own)
-            table(ow, ['魂魄', '品質', '已收服帳號', '全服魂魄庫存量', '近期入體出征次數'], forms.map((f) => [SN(f), X.tf && X.tf.forms[f] ? QN(X.tf.forms[f].q) : '', +(R.own[f] || 0), +(R.held['tc_' + f] || 0), +(R.forms[f] || 0)]))
+            table(ow, ['魂魄', '品質', '已收服帳號', '這一站的魂魄庫存量', '近期入體出征次數'], forms.map((f) => [SN(f), X.tf && X.tf.forms[f] ? QN(X.tf.forms[f].q) : '', +(R.own[f] || 0), +(R.held['tc_' + f] || 0), +(R.forms[f] || 0)]))
             if (X.tf && X.tf.sets) table(ow, ['收藏組合', '永久能力', '完成的帳號'], Object.keys(X.tf.sets).map((id) => [X.tf.sets[id].name, JSON.stringify(X.tf.sets[id].b).replace(/[{}"]/g, ''), +(R.setn[id] || 0)]))
             kv(ow, '全服持有的招魂幡', fmt(R.held[(R.cfg && R.cfg.scroll) || 'tfscroll'] || 0) + ' 張')
             // 使用率
             const us = card(box, '魂魄入體使用率（近 3 天內開始的場次）')
             if (!R.runs.length) add(us, 'div', 'hint', '沒有場次'); else table(us, ['站別', '全部場次', '魂魄入體出征', '使用率'], R.runs.map((x) => [SITE[x.env] || x.env, +x.all, +x.tf, (100 * x.tf / Math.max(1, x.all)).toFixed(1) + '%']))
             // 持有最多、異常
-            const tp = card(box, '持有最多的帳號（已收服＋魂魄庫）')
+            const tp = card(box, `${SITE[R.env] || R.env}持有最多的帳號（已收服＋魂魄庫）`)
             if (!R.top.length) add(tp, 'div', 'hint', '還沒有人取得魂魄'); else table(tp, ['玩家', '身分', '已收服', '魂魄庫'], R.top.map((x) => [link(x.name, () => { F.user = { id: x.uid, name: x.name }; go('tf') }), role(x.role), +x.un, +x.cards]))
-            const wn = card(box, '異常取得（單日副本掉落 20 個以上、單日融合 200 次以上，或單日招魂 1,000 次以上）', R.warn.length ? 'bad' : '')
+            const wn = card(box, '異常取得（單日融合 200 次以上，或單日招魂 1,000 次以上）', R.warn.length ? 'bad' : '')
             if (!R.warn.length) add(wn, 'div', 'hint', '沒有異常'); else table(wn, ['玩家', '身分', '日期', '事件', '數量'], R.warn.map((x) => [link(x.name, () => { F.user = { id: x.uid, name: x.name }; go('tf') }), role(x.role), x.day, EV[x.ev] || x.ev, +x.n]))
             // 單一玩家追蹤
             if (F.user) {
@@ -272,12 +273,30 @@ function render(body, tab, X) {
                 rpc('gm_tf_user', { p_user: F.user.id }).then((U) => {
                     if (!ub.isConnected) return; ub.textContent = ''
                     kv(ub, '已收服', U.un.map((u) => SN(u.form) + `（${day(u.at)}・${SITE[u.env] || u.env}）`).join('、') || '—')
-                    kv(ub, '魂魄庫', Object.keys(U.bank || {}).map((f) => `${SN(f)} ×${U.bank[f]}`).join('、') || '—')
+                    for (const site of ['prod', 'beta']) { const bk = (U.bank && U.bank[site]) || {}; kv(ub, `魂魄庫（${SITE[site]}）`, Object.keys(bk).map((f) => `${SN(f)} ×${bk[f]}`).join('、') || '—') }
                     kv(ub, '持有的招魂幡', Object.keys(U.held).map((k) => `${iname(k)} ×${U.held[k]}`).join('、') || '—')
                     if ((U.ops || []).length) table(ub, ['時間', '站別', '種類', '次數', '花費', '結果'], U.ops.map((o) => [day(o.at), SITE[o.env] || o.env, KIND[o.kind] || o.kind, +o.n, (o.cur === 'dia' ? '◆ ' : '◉ ') + fmt(+o.cost || 0),
                         o.kind === 'f' ? SN(o.res.got) + (o.res.up ? '（升階）' : '') + (o.res.new ? '（新收服）' : '') : (Array.isArray(o.res) ? o.res : []).map((x) => SN(x.f) + (x.new ? '★' : '')).join('、')]))
                     if (U.log.length) table(ub, ['時間', '站別', '事件', '魂魄／道具', '數量', '結果', '金幣', '來源'], U.log.map((l) => [day(l.at), SITE[l.env] || l.env, EV[l.ev] || l.ev, l.k ? (X.items && X.items[l.k] ? iname(l.k) : SN(l.k)) + (l.new ? '（新收服）' : '') : l.q != null ? QN(l.q) : '', +l.n, l.res ? iname(l.res) + (l.up ? '（升階）' : '') : '', +l.gold || '', l.ref ? JSON.stringify(l.ref).replace(/[{}"]/g, '').slice(0, 80) : '']))
                 }).catch((e) => { if (ub.isConnected) ub.textContent = errMsg(e) })
+                // 營運活動發放魂魄：發到 GM 目前所在的這一站（第一個永久收服，其餘進魂魄庫）。伺服器檢查權限、數量（1～20）與原因，寫操作履歷
+                const gf = add(uc, 'div', 'rschips'), gforms = X.tf && X.tf.forms ? Object.keys(X.tf.forms) : Object.keys(R.own)
+                add(gf, 'span', '', `發放魂魄（${SITE[R.env] || R.env}）：`)
+                const gs = add(gf, 'select', ''); for (const f of gforms) { const o = add(gs, 'option', '', SN(f) + (X.tf && X.tf.forms[f] ? `（${QN(X.tf.forms[f].q)}）` : '')); o.value = f }
+                const gn = add(gf, 'input', ''); gn.type = 'number'; gn.min = 1; gn.max = 20; gn.value = 1; gn.style.width = '4em'
+                const gr = add(gf, 'input', ''); gr.type = 'text'; gr.maxLength = 200; gr.placeholder = '原因（必填，會寫進操作履歷）'; gr.style.minWidth = '16em'
+                const gb = add(gf, 'button', 'btn', '發放'); gb.onclick = () => {
+                    const f = gs.value, n = Math.floor(+gn.value), why = gr.value.trim()
+                    if (!f || !(n >= 1 && n <= 20)) return note('數量要在 1～20 之間', 4000)
+                    if (why.length < 2) return note('請填寫發放原因', 4000)
+                    if (!confirm(`在${SITE[R.env] || R.env}發放「${SN(f)}」×${n} 給 ${F.user.name}？
+
+原因：${why}
+
+魂魄會直接入庫（第一個永久收服，其餘進魂魄庫），發出後不能收回。`)) return
+                    gb.disabled = true
+                    rpc('gm_soul_give', { p_user: F.user.id, p_form: f, p_n: n, p_reason: why }).then((x) => { note(x && x.ok ? `已發放 ${SN(f)} ×${n}` + (x.new ? '（新收服）' : '') : '發放失敗：' + ((x && x.reason) === 'nouser' ? '這個帳號還沒有存檔' : '資料不正確'), 5000); go('tf') }).catch((e) => { gb.disabled = false; note(errMsg(e), 5000) })
+                }
             }
         }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
         return
