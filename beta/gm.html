@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>OLDLAND 營運管理（獨立入口）（測試版）</title>
-<link rel="stylesheet" href="beta/src/style.css?v=127">
+<link rel="stylesheet" href="beta/src/style.css?v=128">
 <style>
 /* 獨立管理入口：不載入遊戲（game.js）。遊戲用戶端壞掉、或全服緊急維護時，GM 仍然可以從這裡查看與處置。 */
 html, body { position: static; height: auto; min-height: 100%; overflow: auto; background: #0d0b10; color: #cfc4a8; }
@@ -23,9 +23,9 @@ body { margin: 0; font-family: system-ui, "Noto Sans TC", sans-serif; }
 <div id="gmTop"><h1>OLDLAND 營運管理</h1><span class="who" id="gmWho">連線中…</span><a class="btn" id="gmGame" href="beta/">回到遊戲</a><button class="btn hidden" id="gmOut">登出</button></div>
 <div id="gmMain"><div id="gmGate">載入中…</div><div id="infoBody" class="hidden"></div></div>
 <div id="gmNote" class="hidden"></div>
-<script src="beta/src/config.js?v=127"></script>
-<script src="beta/src/account.js?v=127"></script>
-<script src="beta/src/loot.js?v=127"></script>
+<script src="beta/src/config.js?v=128"></script>
+<script src="beta/src/account.js?v=128"></script>
+<script src="beta/src/loot.js?v=128"></script>
 <script>
 // 獨立管理入口：只載入帳號連線（account.js）、道具名稱（loot.js）與管理畫面（gm-ops.js、gm-assets.js）。不載入遊戲本體。
 // 權限完全由伺服器判斷（每個 gm_* 函式都檢查 GM 身分）；不是 GM 的帳號在這裡什麼都查不到。
