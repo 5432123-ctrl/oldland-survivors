@@ -76,7 +76,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 // 原始素材路徑 → 實際下載的網址（有轉換版就用轉換版）
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
-    tfc: 'items/tfcards.png?v=2', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=5', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    tfc: 'items/tfcards.png?v=2', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=6', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -3212,14 +3212,24 @@ const SOUL_ROW = { slime: 0, rabbit: 1, skel: 2, goblin: 3, archer: 4, ghoul: 5,
 const SOUL_H = [39, 47, 76, 52, 56, 76, 61, 76, 76, 75, 76]
 const SOUL_QC = ['#dfe6ee', '#6ee07a', '#5aa8ff', '#c070ff', '#ff5038'] // 各品質的魂火
 const SOUL = { img: null, ok: false, altar: null, aok: false, sfx: false, glow: [] }
+// 村莊的長時間跟隨光（v1.9.0，只調綠色）：#6ee07a 用 lighter 疊在草地上會變成刺眼的螢光綠（綠色的亮度佔比最高，夜裡再乘上夜間加亮就幾乎頂滿）。
+//   村莊裡綠色魂魄改用較暗、飽和度較低的魂火色 c 與向外慢慢淡出的柔和光暈（soft），並壓低光暈 ga、呼吸起伏 br、發亮層 bl、魂火粒子 pa、夜間加亮 nb、白天底色 day。
+//   白天與夜晚都還看得出是綠色（色相不變，只降亮度與飽和度）；戰場、祭壇、其他品質一律不變。
+const SOUL_TOWN = { 1: { c: '#64c072', pc: '#8cd496', ga: 0.85, br: 0.05, bl: 0.3, pa: 0.95, nb: 0.12, day: 0.26 } }
 const soulQ = (k) => (TFC && TFC.forms[k] ? TFC.forms[k].q : 0)
 function soulLoad() { if (SOUL.img) return; const im = SOUL.img = new Image(); im.onload = () => { SOUL.ok = true }; im.onerror = () => { SOUL.img = null }; im.src = aurl('items/souls.png?v=1') }
 function altarLoad() { soulLoad(); if (SOUL.altar) return; const im = SOUL.altar = new Image(); im.onload = () => { SOUL.aok = true }; im.onerror = () => { SOUL.altar = null }; im.src = aurl('ui/altar.png?v=1') }
 function soulSfxLoad() { if (SOUL.sfx || !ac) return; SOUL.sfx = true; for (let i = 0; i < 5; i++) fetch(`assets/audio/soul-${i}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf['soul-' + i] = buf }).catch(() => {}) }
 // 魂火光暈：每種品質一張 48×48 的放射漸層，建立一次、縮放著畫（不在每幀建立漸層）
-function soulGlow(c, q, x, y, rx, ry, a, op) {
-    let g = SOUL.glow[q]
-    if (!g) { g = SOUL.glow[q] = document.createElement('canvas'); g.width = g.height = 48; const x2 = g.getContext('2d'), gr = x2.createRadialGradient(24, 24, 0, 24, 24, 24); gr.addColorStop(0, SOUL_QC[q]); gr.addColorStop(0.45, SOUL_QC[q] + '66'); gr.addColorStop(1, SOUL_QC[q] + '00'); x2.fillStyle = gr; x2.fillRect(0, 0, 48, 48) }
+function soulGlow(c, q, x, y, rx, ry, a, op, tn) {
+    const gk = tn ? 's' + q : q
+    let g = SOUL.glow[gk]
+    if (!g) {
+        g = SOUL.glow[gk] = document.createElement('canvas'); g.width = g.height = 48; const x2 = g.getContext('2d'), gr = x2.createRadialGradient(24, 24, 0, 24, 24, 24)
+        if (tn) { gr.addColorStop(0, tn.c + 'cc'); gr.addColorStop(0.28, tn.c + '80'); gr.addColorStop(0.6, tn.c + '2e'); gr.addColorStop(1, tn.c + '00') } // 柔和版：中心不頂滿、往外平順淡出
+        else { gr.addColorStop(0, SOUL_QC[q]); gr.addColorStop(0.45, SOUL_QC[q] + '66'); gr.addColorStop(1, SOUL_QC[q] + '00') }
+        x2.fillStyle = gr; x2.fillRect(0, 0, 48, 48)
+    }
     const o = c.globalAlpha, m = c.globalCompositeOperation, s = c.imageSmoothingEnabled; c.globalAlpha = a; c.globalCompositeOperation = op || 'lighter'; c.imageSmoothingEnabled = true
     c.drawImage(g, x - rx, y - ry, rx * 2, ry * 2); c.globalAlpha = o; c.globalCompositeOperation = m; c.imageSmoothingEnabled = s
 }
@@ -3235,17 +3245,18 @@ function soulBlit(c, k, fr, x, y, z, a, flip, fade) {
 }
 // 靈體：魂火光暈＋半透明的待機圖＋往上飄的魂火。位置與粒子都由時間算出（無狀態），不建立任何物件；lite（精簡特效）時不畫光暈、粒子減量
 // md：0 全部（戰場、祭壇）；1 只畫本體（村莊：跟著 y 排序）；2 只畫自發光（村莊：畫在夜色之後，不被天色壓暗）。gs：光暈放大倍率
-function soulFig(c, k, x, y, t, s, a, flip, lite, md, gs) {
+function soulFig(c, k, x, y, t, s, a, flip, lite, md, gs, tn) {
     const F = FORMS[k], q = soulQ(k), h = F.gh * s, z = h / SOUL_H[SOUL_ROW[k]], fy = y + Math.sin(t * 2.1) * 3 * s, G2 = gs || 1
     if (md === 1) { soulBlit(c, k, Math.floor(t * 5), x, fy, z, a, flip, true); return }
-    if (!lite) soulGlow(c, q, x, fy - h * 0.5, h * 0.7 * G2, h * 0.8 * G2, Math.min(1, a * (0.85 + 0.15 * Math.sin(t * 5))))
-    else if (md === 2) soulGlow(c, q, x, fy - h * 0.45, h * 0.5 * G2, h * 0.55 * G2, a * 0.7) // 精簡：只留一層小光暈（一次貼圖），品質顏色仍看得出來
+    // tn：村莊的柔和設定（SOUL_TOWN，目前只有綠色）；沒有 tn 時和 v1.8.0 完全相同
+    if (!lite) soulGlow(c, q, x, fy - h * 0.5, h * 0.7 * G2, h * 0.8 * G2, tn ? a * tn.ga * (1 - tn.br + tn.br * Math.sin(t * 5)) : Math.min(1, a * (0.85 + 0.15 * Math.sin(t * 5))), undefined, tn)
+    else if (md === 2) soulGlow(c, q, x, fy - h * 0.45, h * 0.5 * G2, h * 0.55 * G2, a * 0.7 * (tn ? tn.ga : 1), undefined, tn) // 精簡：只留一層小光暈（一次貼圖），品質顏色仍看得出來
     if (!md) soulBlit(c, k, Math.floor(t * 5), x, fy, z, a, flip, true)
-    if (!lite || md === 2) { const m0 = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; soulBlit(c, k, Math.floor(t * 5), x, fy, z, a * 0.4, flip, true); c.globalCompositeOperation = m0 } // 再疊一層發亮：在草地、石地上都看得出是靈體
-    const n = lite ? 2 : 3 + q, o = c.globalAlpha, m = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; c.fillStyle = SOUL_QC[q]
+    if (!lite || md === 2) { const m0 = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; soulBlit(c, k, Math.floor(t * 5), x, fy, z, a * (tn ? tn.bl : 0.4), flip, true); c.globalCompositeOperation = m0 } // 再疊一層發亮：在草地、石地上都看得出是靈體
+    const n = lite ? 2 : 3 + q, o = c.globalAlpha, m = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; c.fillStyle = tn ? tn.pc : SOUL_QC[q]
     for (let i = 0; i < n; i++) {
         const u = (t * 0.7 + i / n) % 1, ang = i * 2.4 + t * 1.1
-        c.globalAlpha = a * (1 - u) * 1.3; c.fillRect(Math.round(x + Math.cos(ang) * h * 0.34 * (1 - u * 0.4)) - 1, Math.round(fy - h * 0.08 - u * h * 1.05) - 1, 2, q > 2 ? 4 : 3)
+        c.globalAlpha = Math.min(1, a * (1 - u) * (tn ? tn.pa : 1.3)); c.fillRect(Math.round(x + Math.cos(ang) * h * 0.34 * (1 - u * 0.4)) - 1, Math.round(fy - h * 0.08 - u * h * 1.05) - 1, 2, q > 2 ? 4 : 3)
     }
     c.globalAlpha = o; c.globalCompositeOperation = m
 }
@@ -3316,12 +3327,15 @@ function townSoulDraw(g) {
     const t0 = performance.now() / 1000 + (g.own ? 0 : (g.o.at || 0)), lite = g.lv > 0, t = lite && !g.own ? Math.floor(t0 * 8) / 8 : t0
     g.tt = t; g.a = g.own ? 0.75 : 0.65
     const q = soulQ(g.f), hh = FORMS[g.f].gh * 0.78, fy = g.y + Math.sin(t * 2.1) * 3 * 0.78
-    if (DN.day > 0.05) soulGlow(ctx, q, g.x, fy - hh * 0.5, hh * 0.62, hh * 0.72, (lite ? 0.22 : 0.3) * DN.day, 'source-over')
+    const tn = SOUL_TOWN[q]
+    if (DN.day > 0.05) soulGlow(ctx, q, g.x, fy - hh * 0.5, hh * 0.62, hh * 0.72, (tn ? tn.day * (lite ? 0.75 : 1) : lite ? 0.22 : 0.3) * DN.day, 'source-over', tn)
     soulFig(ctx, g.f, g.x, g.y, t, 0.78, g.a, g.sd < 0, lite, 1); VSE.push(g); VS.draws++
 }
 function townSoulEmit() {
-    const b = 1 + 0.25 * DN.n // 夜裡稍微再亮一點：環境暗、魂魄更顯眼
-    for (const g of VSE) soulFig(ctx, g.f, g.x, g.y, g.tt, 0.78, Math.min(1, g.a * b), g.sd < 0, g.lv > 0, 2, 1 / 0.78)
+    for (const g of VSE) { // 夜裡稍微再亮一點：環境暗、魂魄更顯眼（綠色只加一點點，見 SOUL_TOWN）
+        const tn = SOUL_TOWN[soulQ(g.f)], b = 1 + (tn ? tn.nb : 0.25) * DN.n
+        soulFig(ctx, g.f, g.x, g.y, g.tt, 0.78, Math.min(1, g.a * b), g.sd < 0, g.lv > 0, 2, 1 / 0.78, tn)
+    }
     VSE.length = 0
 }
 const TFS = { key: null, on: false, off: false, got: false, kit: false, un: new Set(), bank: {}, tdia: 0, tw: null, vt: {}, busy: false, pre: null, tab: 'sum', sel: '', fq: 0, fuse: {}, last: null, odds: false, pvT: 0 }
@@ -5215,7 +5229,7 @@ const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : key[0] === '
 const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
 const LOOT_ROWS = 10
-const lootUrl = () => aurl('items/loot.png?v=5') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
+const lootUrl = () => aurl('items/loot.png?v=6') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
 const icoPos = (i) => (i && typeof i === 'object' ? (i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=2')});background-size:700% 200%;background-position:${((i.ti % 7) / 6) * 100}% ${Math.floor(i.ti / 7) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
@@ -5324,7 +5338,7 @@ function gearAct(key) {
     } else if (I.use === 'gold') {
         save.gold += I.v; if ((o.n || 1) > 1) o.n--; else save.bag[+key.slice(1)] = null
         refreshMenu(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07); gearToast(`獲得 ◉ ${I.v} 金幣。`)
-    } else if (I.use === 'mat') return gearToast('強化石要帶到鐵匠葛倫那裡，連同金幣一起用來強化裝備。')
+    } else if (I.use === 'mat') return gearToast(o.k === 'shard' ? '破碎精華要帶到鐵匠葛倫那裡，和強化石、金幣一起合成祝福強化石。' : o.k === 'bstone' ? '祝福強化石要帶到鐵匠葛倫那裡，在強化時切換成「祝福強化」使用。' : '強化石要帶到鐵匠葛倫那裡，連同金幣一起用來強化裝備。')
     else if (I.use === 'potion') return gearToast('治癒藥水會在戰鬥中自動使用：放在背包裡帶出征，到「設定 → 自動喝水」調整每種藥水的使用時機。')
     else if (I.use === 'jobxp') {
         if (!jobOn()) return gearToast('職業技能樹尚未開放，先留著吧。', true)
@@ -6371,17 +6385,39 @@ function renderShop() {
 }
 // ── 裝備強化視窗（鐵匠葛倫）：左邊選裝備（身上的＋背包裡的），右邊是這次強化的風險與收益；「強化規則」可以查 +1～+15 的完整表
 // 帳號玩家的強化由伺服器擲骰（enhance_item），用戶端只播動畫、套用伺服器回傳的存檔；訪客的存檔本來就在自己的瀏覽器裡，在本機擲骰。
-const FG = { sel: '', pg: 0, arm: false, res: null, busy: false, lost: null, rules: false }
+const FG = { sel: '', pg: 0, arm: false, res: null, busy: false, lost: null, rules: false, mode: 'n', tab: 'enh', src: 'mine', cn: 1 }
 const FG_PG = 18 // 每頁幾件裝備（6 × 3）
 const forgeOpen = () => !$('#forge').classList.contains('hidden')
-const forgeList = () => [...GEAR_SLOTS.filter(([s]) => save.eq[s]).map(([s]) => 'e' + s), ...save.bag.map((o, i) => (o && ITEMS[o.k].slot ? 'b' + i : '')).filter(Boolean)]
+// v1.9.0 破碎精華・祝福強化石：BL = 伺服器的 bless_state（real：自己的裝備可以用、test：Beta 測試工坊、cfg：精華表與合成配方、tw：測試錢包）。
+//   FG.src = 'mine' 自己的裝備（存檔）｜'test' 🧪 測試工坊（只用測試錢包裡的測試裝備與測試材料，存檔完全不動）；FG.mode = 'n' 一般｜'b' 祝福；FG.tab = 'enh' 強化｜'craft' 合成
+let BL = { real: false, test: false }
+const fgTest = () => FG.src === 'test' && BL.test && BL.tw
+const fgBless = () => (fgTest() ? true : FG.src === 'mine' && BL.real) // 這個來源能不能用精華與祝福強化
+const forgeList = () => fgTest() ? BL.tw.tg.map((o) => 't' + o.u) : [...GEAR_SLOTS.filter(([s]) => save.eq[s]).map(([s]) => 'e' + s), ...save.bag.map((o, i) => (o && ITEMS[o.k].slot ? 'b' + i : '')).filter(Boolean)]
+const fgAt = (key) => (key && key[0] === 't' ? (BL.tw && BL.tw.tg.find((o) => 't' + o.u === key)) || null : instAt(key || 'x'))
+// 持有量：自己的（背包）或測試錢包
+const fgHave = (k) => (fgTest() ? ({ stone: BL.tw.st, shard: BL.tw.sh, bstone: BL.tw.bs, gold: BL.tw.gold })[k] || 0 : k === 'gold' ? save.gold : bagCount(k))
+const fgShards = (I, e) => { const c = BL.cfg && BL.cfg.sh; return c ? (c.base[I.q || 0] || 0) * (c.lv[Math.min(e, 14)] || 0) : 0 }
+async function blLoad() {
+    if (!forgeAcct() || !ACCT.ready) { BL = { real: false, test: false }; return }
+    try { const r = await OLA.rpc('bless_state', {}); BL = r && r.ok ? r : { real: false, test: false } } catch (_) { BL = { real: false, test: false } }
+    if (!BL.test && FG.src === 'test') FG.src = 'mine'
+    if (!fgBless()) { FG.mode = 'n'; FG.tab = 'enh' }
+}
 const forgeAcct = () => !!ACCT.user && saveKey !== SAVE_KEY // 這份存檔在雲端：強化要問伺服器
-const FG_WHY = { frozen: '這件裝備正由營運團隊處理中，暫時不能強化。', banned: '帳號已被停權。', stale: '存檔正在同步，請稍後再試一次。', noitem: '找不到這件裝備（可能在其他裝置被移動過），請重新選擇。', cannot: '這件裝備不能強化。', max: '已經強化到最高了。', gold: '金幣不足。', stone: '強化石不足。', net: '連不上伺服器，這次沒有強化（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再強化。' }
+const FG_WHY = { frozen: '這件裝備正由營運團隊處理中，暫時不能強化。', banned: '帳號已被停權。', stale: '存檔正在同步，請稍後再試一次。', noitem: '找不到這件裝備（可能在其他裝置被移動過），請重新選擇。', cannot: '這件裝備不能強化。', max: '已經強化到最高了。', gold: '金幣不足。', stone: '強化石不足。', net: '連不上伺服器，這次沒有強化（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再強化。',
+    bstone: '祝福強化石不足。', shard: '破碎精華不足。', safe: '安定值內一定成功，不需要祝福強化石。', room: '背包放不下這次可能留下的破碎精華，先空出位置再強化（這次沒有扣任何東西）。', off: '這項功能目前沒有開放。', bad: '操作有誤，請再試一次。', ops: '伺服器維護中，暫時不能使用。', restart: '伺服器已經更新，請重新整理頁面。' }
 function openForge() {
     if (state !== 'town') return
-    const L = forgeList(); if (!instAt(FG.sel || 'x')) FG.sel = L.find((k) => enhOK(ITEMS[instAt(k).k])) || L[0] || ''
-    Object.assign(FG, { arm: false, res: null, lost: null, rules: false, pg: Math.max(0, Math.floor(L.indexOf(FG.sel) / FG_PG)) })
+    FG.mode = 'n'; FG.tab = 'enh' // 每次打開都從一般強化開始（不主動推銷祝福強化）
+    fgPick()
+    Object.assign(FG, { arm: false, res: null, lost: null, rules: false })
     initAudio(); hideTip(); show('#forge', true); renderForge(); layoutForge()
+    blLoad().then(() => { if (forgeOpen() && !FG.busy) { fgPick(); renderForge() } })
+}
+function fgPick() {
+    const L = forgeList(); if (!fgAt(FG.sel)) FG.sel = L.find((k) => enhOK(ITEMS[fgAt(k).k])) || L[0] || ''
+    FG.pg = Math.max(0, Math.floor(L.indexOf(FG.sel) / FG_PG))
 }
 function closeForge() { if (!FG.busy) { show('#forge', false); Q.emit('close:forge') } }
 function layoutForge() {
@@ -6403,20 +6439,30 @@ function fgTrack(I, e) {
 function fgHead(o, lost) {
     const I = ITEMS[o.k], q = RARITY[I.q || 0]
     return `<div class="fhd${lost ? ' lost' : ''}"><div class="fslot">${slotHtml('fhd', o).replace(' data-k="fhd"', '')}<span class="fx"></span></div><div><b style="color:${lost ? '#8a8169' : q[1]}">${fgEsc(instName(o))}</b>`
-        + `<small>${SLOT_NAME[I.slot]}・${q[0]}${lost ? '・已碎裂消失' : FG.sel[0] === 'e' ? '・裝備中' : ''}</small></div></div>`
+        + `<small>${SLOT_NAME[I.slot]}・${q[0]}${lost ? '・已碎裂消失' : FG.sel[0] === 'e' ? '・裝備中' : FG.sel[0] === 't' ? '・🧪 測試裝備' : ''}</small></div></div>`
 }
 function renderForge() {
+    const TS = fgTest(), BLS = fgBless()
+    let top = ''
+    if (BLS || BL.test) {
+        top = '<div class="ftabs">'
+        if (BLS) top += `<button class="ftab${FG.tab === 'enh' ? ' on' : ''}" data-ftab="enh">⚒ 強化</button><button class="ftab${FG.tab === 'craft' ? ' on' : ''}" data-ftab="craft"><i class="ico" style="${icoPos(ITEMS.bstone)}"></i>合成祝福強化石</button>`
+        if (BL.test) top += `<span class="fsrc"><button class="ftab${FG.src === 'mine' ? ' on' : ''}" data-fsrc="mine">我的裝備</button><button class="ftab tst${TS ? ' on' : ''}" data-fsrc="test">🧪 測試工坊</button></span>`
+        top += '</div>' + (TS ? '<div class="ftnote">🧪 測試工坊：這裡的裝備、強化石、破碎精華、祝福強化石與金幣都是 Beta 測試資產，和你的存檔完全分開，不會進入背包、倉庫、信件或攤位。</div>' : '')
+    }
+    if (BLS && FG.tab === 'craft') { $('#forgeBody').innerHTML = top + fgCraftHtml() + fgHoldHtml(); layoutForge(); return }
     const L = forgeList(), np = Math.max(1, Math.ceil(L.length / FG_PG)); FG.pg = clamp(FG.pg, 0, np - 1)
-    const stones = bagCount('stone'), o = instAt(FG.sel), I = o && ITEMS[o.k], e = o ? o.e || 0 : 0
-    const risk = !!(o && enhOK(I) && e < ENH_MAX && enhRate(I, e) < 100)
-    const say = FG.busy ? '（葛倫掄起鐵鎚，火花四濺……）' : FG.res ? (FG.res.ok ? '好火候！這傢伙更硬了。' : '……可惜了。超過安定值就是這樣，火候一過頭什麼都留不住。') : risk ? '這一錘已經超過安定值了。成了，威力大增；砸了，什麼都不剩。你想清楚。' : '安定值以內，我保證不會失手。'
-    let h = `<p class="fq">葛倫：「${say}」</p><div class="fmain"><div class="fl"><div class="jl-t"><b>選擇裝備</b><small>${L.length} 件</small><button class="fbtn" data-rules="1">📜 強化規則</button></div><div class="fgrid">`
-    for (const key of L.slice(FG.pg * FG_PG, (FG.pg + 1) * FG_PG)) h += slotHtml(key, instAt(key)).replace('class="slot', `class="slot${FG.sel === key ? ' fsel' : ''}${key[0] === 'e' ? ' worn' : ''}${enhOK(ITEMS[instAt(key).k]) ? '' : ' noenh'}`).replace('data-k=', 'data-f=')
+    const o = fgAt(FG.sel), I = o && ITEMS[o.k], e = o ? o.e || 0 : 0
+    const risk = !!(o && enhOK(I) && e < ENH_MAX && enhRate(I, e) < 100), bm = BLS && FG.mode === 'b' && risk
+    const say = FG.busy ? '（葛倫掄起鐵鎚，火花四濺……）' : FG.res ? (FG.res.ok ? '好火候！這傢伙更硬了。' : FG.res.kept ? '……沒成。祝福符文護住了它，裝備還是好好的。' : '……可惜了。超過安定值就是這樣，火候一過頭什麼都留不住。')
+        : bm ? '祝福過的石頭不會讓這一錘更容易成功，只是失手時，裝備還留得住。' : risk ? '這一錘已經超過安定值了。成了，威力大增；砸了，什麼都不剩。你想清楚。' : '安定值以內，我保證不會失手。'
+    let h = top + `<p class="fq">葛倫：「${say}」</p><div class="fmain"><div class="fl"><div class="jl-t"><b>${TS ? '🧪 測試裝備' : '選擇裝備'}</b><small>${L.length} 件</small><button class="fbtn" data-rules="1">📜 強化規則</button></div><div class="fgrid">`
+    for (const key of L.slice(FG.pg * FG_PG, (FG.pg + 1) * FG_PG)) h += slotHtml(key, fgAt(key)).replace('class="slot', `class="slot${FG.sel === key ? ' fsel' : ''}${key[0] === 'e' ? ' worn' : ''}${enhOK(ITEMS[fgAt(key).k]) ? '' : ' noenh'}`).replace('data-k=', 'data-f=')
     for (let j = L.slice(FG.pg * FG_PG).length; j < FG_PG; j++) h += '<div class="slot empty"></div>'
     h += '</div>' + (np > 1 ? `<div class="fpg"><button class="xnav" data-fpg="-1"${FG.pg ? '' : ' disabled'}>◀</button><span>${FG.pg + 1} / ${np}</span><button class="xnav" data-fpg="1"${FG.pg < np - 1 ? '' : ' disabled'}>▶</button></div>` : '')
     h += `<div class="fnote"><i class="wm">E</i> 身上穿著的裝備　<i class="nm">暗</i> 不能強化</div><div class="fsafe">安定值：武器 +6、防具 +5（以內一定成功）・上限 +${ENH_MAX}</div></div>`
-    h += `<div class="fr${risk ? ' risk' : o && enhOK(I) && e < ENH_MAX ? ' safe' : ''}">`
-    if (!o) h += FG.lost ? fgHead(FG.lost, true) + `<div class="fmax bad">裝備已經碎裂消失了</div>` : `<div class="fnone">${L.length ? '從左邊選一件裝備' : '你身上和背包裡都沒有裝備'}</div>`
+    h += `<div class="fr${bm ? ' bless' : risk ? ' risk' : o && enhOK(I) && e < ENH_MAX ? ' safe' : ''}">`
+    if (!o) h += FG.lost ? fgHead(FG.lost, true) + `<div class="fmax bad">裝備已經碎裂消失了</div>` : `<div class="fnone">${L.length ? '從左邊選一件裝備' : TS ? '測試工坊裡沒有測試裝備，按下方的「測試工坊補給」領取' : '你身上和背包裡都沒有裝備'}</div>`
     else {
         h += fgHead(o)
         if (!enhOK(I)) h += `<div class="fmax no">這件裝備不能強化</div>`
@@ -6427,24 +6473,75 @@ function renderForge() {
             if (e >= ENH_MAX) h += `<div class="fmax">已經強化到最高的 +${ENH_MAX}（基礎能力 +${enhPct(I, e)}%）</div>`
             else {
                 const rate = enhRate(I, e), c = enhCost(o), nb = itemParts({ ...o, e: e + 1 }).b, p0 = enhPct(I, e), p1 = enhPct(I, e + 1)
-                h += `<div class="frate"><div class="rl"><span>成功機率</span><b class="ok">${rate}%</b>${rate < 100 ? `<span>裝備消失</span><b class="bad">${100 - rate}%</b>` : ''}</div><div class="rbar"><i style="width:${rate}%"></i></div></div>`
+                if (BLS) h += `<div class="fmode"><button class="${FG.mode === 'n' || !risk ? 'on' : ''}" data-fmode="n">一般強化</button><button class="b${bm ? ' on' : ''}" data-fmode="b"${risk ? '' : ' disabled'}><i class="ico" style="${icoPos(ITEMS.bstone)}"></i>祝福強化</button>${risk ? '' : '<small>安定值內一定成功，不需要祝福強化石</small>'}</div>`
+                h += `<div class="frate"><div class="rl"><span>成功機率</span><b class="ok">${rate}%</b>${rate < 100 ? (bm ? `<span>失敗（裝備保留）</span><b class="kp">${100 - rate}%</b>` : `<span>裝備消失</span><b class="bad">${100 - rate}%</b>`) : ''}</div><div class="rbar"><i style="width:${rate}%"></i></div></div>`
                 h += `<div class="fst"><div class="fh"><span>基礎能力</span><span>目前</span><span>強化後</span><span>增加</span></div>`
                 for (const k in b) h += `<div><span>${GSTAT[k][0]}</span><b>${fgNum(b[k])}</b><em>${fgNum(nb[k])}</em><s>+${fgNum(nb[k] - b[k])}</s></div>`
                 h += `<div class="fpct">基礎能力增幅 +${p0}% ➜ <b>+${p1}%</b>（這次 +${p1 - p0}%，以原始數值為基準）</div>`
                 if (Object.keys(x).length) h += '<div class="fx2">' + stLines(x).map((l) => `<span>${l}</span>`).join('') + '<small>附加能力・不受強化影響</small></div>'
                 h += '</div>'
-                const okG = save.gold >= c.gold, okS = stones >= c.stone
-                h += `<div class="fcost"><span class="${okG ? '' : 'no'}">◉ ${c.gold.toLocaleString()}<small>（持有 ${save.gold.toLocaleString()}）</small></span><span class="${okS ? '' : 'no'}"><i class="ico" style="${icoPos(ITEMS.stone)}"></i>× ${c.stone}<small>（持有 ${stones}）</small></span></div>`
-                h += risk ? `<div class="fwarn">失敗後果：【${fgEsc(instName(o))}】碎裂消失，消耗的 ◉ ${c.gold.toLocaleString()} 與強化石 ×${c.stone} 不退還。</div>` : '<div class="fwarn safe">安定值內：這一階一定成功，不會失敗。</div>'
-                h += `<button class="btn big${FG.arm ? ' arm' : ''}" data-enh="1"${okG && okS && !FG.busy ? '' : ' disabled'}>${FG.busy ? '⚒ 鍛造中…' : !okG ? '金幣不足' : !okS ? '強化石不足' : FG.arm ? `⚠ 再按一次確認（${100 - rate}% 會消失）` : `⚒ 強化到 +${e + 1}`}</button>`
+                const mat = bm ? 'bstone' : 'stone', haveG = fgHave('gold'), haveS = fgHave(mat), okG = haveG >= c.gold, okS = haveS >= c.stone, sh = BLS && risk ? fgShards(I, e) : 0
+                h += `<div class="fcost"><span class="${okG ? '' : 'no'}">◉ ${c.gold.toLocaleString()}<small>（持有 ${haveG.toLocaleString()}）</small></span><span class="${okS ? '' : 'no'}${bm ? ' bs' : ''}"><i class="ico" style="${icoPos(ITEMS[mat])}"></i>${ITEMS[mat].name} × ${c.stone}<small>（持有 ${haveS.toLocaleString()}）</small></span></div>`
+                h += bm ? `<div class="fwarn kp">失敗時：【${fgEsc(instName(o))}】不會碎裂，等級維持 +${e}；但祝福強化石 ×${c.stone} 與 ◉ ${c.gold.toLocaleString()} 照樣消耗，不退還、不產生破碎精華。</div>`
+                    : risk ? `<div class="fwarn">失敗後果：【${fgEsc(instName(o))}】碎裂消失，消耗的 ◉ ${c.gold.toLocaleString()} 與強化石 ×${c.stone} 不退還。${sh ? `<br>碎裂時留下 <i class="ico sm" style="${icoPos(ITEMS.shard)}"></i>破碎精華 ×${sh}（遠低於裝備與強化的價值）。` : ''}</div>` : '<div class="fwarn safe">安定值內：這一階一定成功，不會失敗。</div>'
+                h += `<button class="btn big${FG.arm ? ' arm' : ''}${bm ? ' bless' : ''}" data-enh="1"${okG && okS && !FG.busy ? '' : ' disabled'}>${FG.busy ? '⚒ 鍛造中…' : !okG ? '金幣不足' : !okS ? ITEMS[mat].name + '不足' : FG.arm ? `⚠ 再按一次確認（${100 - rate}% 會消失）` : bm ? `✦ 祝福強化到 +${e + 1}` : `⚒ 強化到 +${e + 1}`}</button>`
             }
         }
     }
-    if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
-    h += `</div></div><div class="fbuy"><i class="ico" style="${icoPos(ITEMS.stone)}"></i><div class="t"><b>強化石 持有 ${stones}</b><small>商店買不到：副本裡的精英、王會掉落，通關另有獎勵（難度越高越多）</small></div>`
-        + (isTester() && BETA ? '<button class="btn tkit" data-kit="1" title="只有 Beta 的測試玩家看得到（20 小時一次）">🧪 測試補給</button>' : '') + '</div>'
+    if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : FG.res.kept ? 'kp' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
+    h += '</div></div>' + fgHoldHtml()
     if (FG.rules) h += fgRules(o && enhOK(I) ? I : null, e)
     $('#forgeBody').innerHTML = h; layoutForge()
+}
+// 下方的持有列：強化石（開放時加上破碎精華與祝福強化石）＋測試補給
+function fgHoldHtml() {
+    const TS = fgTest(), BLS = fgBless(), it = (k) => `<span class="fh1"><i class="ico" style="${icoPos(ITEMS[k])}"></i>${ITEMS[k].name} <b>${fgHave(k).toLocaleString()}</b></span>`
+    return `<div class="fbuy">${BLS ? `<div class="t fhold">${it('stone')}${it('shard')}${it('bstone')}${TS ? `<span class="fh1">◉ 測試金幣 <b>${fgHave('gold').toLocaleString()}</b></span>` : ''}</div>`
+        : `<i class="ico" style="${icoPos(ITEMS.stone)}"></i><div class="t"><b>強化石 持有 ${fgHave('stone')}</b><small>商店買不到：副本裡的精英、王會掉落，通關另有獎勵（難度越高越多）</small></div>`}`
+        + (TS ? `<button class="btn tkit" data-bkit="1"${BL.kit === false ? ' disabled' : ''} title="Beta 測試帳號・每小時一次">🧪 測試工坊補給</button>` : isTester() && BETA ? '<button class="btn tkit" data-kit="1" title="只有 Beta 的測試玩家看得到（20 小時一次）">🧪 測試補給</button>' : '') + '</div>'
+}
+// 合成祝福強化石（強化石＋破碎精華＋金幣，100% 成功）
+function fgCraftHtml() {
+    const R = BL.cfg.craft, mx = Math.max(0, Math.min(R.max, Math.floor(fgHave('stone') / R.st), Math.floor(fgHave('shard') / R.sh), Math.floor(fgHave('gold') / R.g)))
+    const n = (FG.cn = clamp(FG.cn | 0 || 1, 1, R.max))
+    const row = (k, nm, per) => { const need = per * n, have = fgHave(k)
+        return `<div class="fcr${have >= need ? '' : ' no'}">${k === 'gold' ? '<i class="gd">◉</i>' : `<i class="ico" style="${icoPos(ITEMS[k])}"></i>`}<span>${nm}</span><em>每顆 ${per.toLocaleString()}</em><b>需要 ${need.toLocaleString()}</b><small>持有 ${have.toLocaleString()}</small></div>` }
+    let h = `<p class="fq">葛倫：「把碎掉的精華和強化石一起回爐，刻上祝福符文。這一步不會失手——但它也不會讓下一錘更容易成功，只是失手時保得住裝備。」</p><div class="fcraft">`
+    h += `<div class="fcr-hd"><i class="ico big" style="${icoPos(ITEMS.bstone)}"></i><div><b>祝福強化石</b><small>合成 100% 成功・祝福強化失敗時裝備不碎裂、不降級（材料照扣）・成功率與一般強化相同</small></div></div>`
+    h += row('stone', '強化石', R.st) + row('shard', '破碎精華', R.sh) + row('gold', fgTest() ? '測試金幣' : '金幣', R.g)
+    h += `<div class="fcn"><span>合成數量</span><button class="xnav" data-cn="-10">−10</button><button class="xnav" data-cn="-1">−1</button><b>${n}</b><button class="xnav" data-cn="1">+1</button><button class="xnav" data-cn="10">+10</button><button class="fbtn" data-cn="max"${mx ? '' : ' disabled'}>最多 ${mx}</button></div>`
+    h += `<button class="btn big bless" data-craft="1"${n <= mx && !FG.busy ? '' : ' disabled'}>${FG.busy ? '⚒ 淬鍊中…' : n <= mx ? `✦ 合成 ${n} 顆祝福強化石` : '材料不足'}</button>`
+    if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
+    return h + '<div class="fsafe">破碎精華只會在一般強化失敗、裝備碎裂時留下（品質越高、碎裂前等級越高越多）。也可以在玩家攤位買賣。</div></div>'
+}
+async function doCraft() {
+    if (FG.busy || !fgBless()) return
+    const R = BL.cfg.craft, n = FG.cn
+    if (fgHave('stone') < R.st * n || fgHave('shard') < R.sh * n || fgHave('gold') < R.g * n) return
+    FG.busy = true; FG.res = null; renderForge()
+    let r
+    try {
+        if (fgTest()) r = await OLA.rpc('bless_t_craft', { p_n: n, p_rev: BL.tw.rev })
+        else {
+            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+            r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('bless_craft', { p_n: n, p_rev: ACCT.rev })
+        }
+    } catch (x) { console.warn('bless_craft', x); r = { ok: false, reason: 'net' } }
+    await fgWait(450); FG.busy = false
+    if (r.tw) BL.tw = r.tw
+    if (r.ok) {
+        if (r.data) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() }
+        FG.res = { ok: 1, txt: `合成完成：祝福強化石 ×${n}${fgTest() ? '（測試）' : ''}` }; FG.cn = 1
+        tone(660, 0.1, 'triangle', 0.06); tone(990, 0.16, 'triangle', 0.06, 0, 0.1); tone(1320, 0.3, 'sine', 0.05, 0, 0.2)
+    } else { FG.res = { ok: 0, txt: FG_WHY[r.reason] || FG_WHY.net }; if (r.reason === 'stale' && !fgTest()) cloudPush() }
+    chatLine(r.ok ? 'sys' : 'warn', '', FG.res.txt); refreshMenu(); renderGear(); renderForge()
+}
+async function blKit() {
+    if (!fgTest() || FG.busy) return
+    let r; try { r = await OLA.rpc('bless_kit', {}) } catch (_) { r = { ok: false, reason: 'net' } }
+    if (!r.ok) return gearToast(({ cooldown: '測試工坊補給每小時只能領一次。', prod: '測試工坊只在 Beta 測試站開放。', off: '測試工坊目前沒有開放。' })[r.reason] || '連不上伺服器，請稍後再試。', true)
+    BL.tw = r.tw; BL.kit = false; fgPick(); renderForge(); tone(784, 0.2, 'triangle', 0.08)
+    gearToast('🧪 測試工坊補給：測試強化石、破碎精華、祝福強化石、測試金幣與各品質測試裝備已放進測試工坊（不會進入你的背包）。')
 }
 // +1～+15 完整規則表（選取的裝備那一類的下一階會標出來）
 function fgRules(I, e) {
@@ -6455,28 +6552,42 @@ function fgRules(I, e) {
         h += `<tr class="${i === nx ? 'cur' : ''}"><td>+${i + 1}</td><td class="${rw < 100 ? 'rk' : 'sf'}${i === nx && wk ? ' me' : ''}">${rw}%</td><td class="${ra < 100 ? 'rk' : 'sf'}${i === nx && I && !wk ? ' me' : ''}">${ra}%</td><td>${ENH_STONE[i]}</td><td>${ENH_GOLD[i].toLocaleString()}</td>`
             + `<td>+${ENH_INC_W[i]}%<small>（${enhPct(W, i + 1)}%）</small></td><td>+${ENH_INC_A[i]}%<small>（${enhPct(A, i + 1)}%）</small></td></tr>`
     }
-    return h + `</tbody></table><div class="frn"><span class="sf">■</span> 安定值內：一定成功　<span class="rk">■</span> 超過安定值：失敗時裝備消失，金幣與強化石不退還<br>增幅只作用在基礎能力（攻擊、防禦、生命），以原始數值為基準逐級加法累計；固定附加能力與特殊能力不受強化影響。成功率與消耗不因裝備品質而不同。</div></div>`
+    h += `</tbody></table><div class="frn"><span class="sf">■</span> 安定值內：一定成功　<span class="rk">■</span> 超過安定值：失敗時裝備消失，金幣與強化石不退還<br>增幅只作用在基礎能力（攻擊、防禦、生命），以原始數值為基準逐級加法累計；固定附加能力與特殊能力不受強化影響。成功率與消耗不因裝備品質而不同。</div>`
+    if (fgBless() && BL.cfg) { // v1.9.0：祝福強化與破碎精華
+        const S = BL.cfg.sh, R = BL.cfg.craft, lv = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        h += `<div class="frt sub"><b>祝福強化與破碎精華</b></div><div class="frn">祝福強化：成功率、需要的數量與金幣都和一般強化相同，改用祝福強化石；失敗時裝備不碎裂、不降級，但祝福強化石與金幣照樣消耗。安定值內不能使用。<br>`
+            + `祝福強化石：在這裡用 強化石 ×${R.st}＋破碎精華 ×${R.sh}＋◉ ${R.g} 合成 1 顆（100% 成功）。破碎精華只在一般強化失敗、裝備碎裂時留下：</div>`
+            + `<table class="fsh"><thead><tr><th>碎裂前</th>${lv.map((i) => `<th>+${i}</th>`).join('')}</tr></thead><tbody>`
+            + [0, 1, 2, 3, 4].map((q) => `<tr><td style="color:${RARITY[q][1]}">${RARITY[q][0]}</td>${lv.map((i) => `<td>${S.base[q] * S.lv[i]}</td>`).join('')}</tr>`).join('') + '</tbody></table>'
+    }
+    return h + '</div>'
 }
 const fgWait = (ms) => new Promise((f) => setTimeout(f, ms))
 async function doEnhance() {
     if (FG.busy) return
-    const key = FG.sel, o = instAt(key); if (!o || !enhOK(ITEMS[o.k])) return
+    const key = FG.sel, o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return
     const I = ITEMS[o.k], e = o.e || 0; if (e >= ENH_MAX) return
-    const c = enhCost(o), rate = enhRate(I, e); if (save.gold < c.gold || bagCount('stone') < c.stone) return
-    if (rate < 100 && !FG.arm) { FG.arm = true; tone(300, 0.08, 'square', 0.04); return renderForge() }
+    const c = enhCost(o), rate = enhRate(I, e), TS = fgTest(), bm = fgBless() && FG.mode === 'b' && rate < 100, mode = bm ? 'b' : 'n'
+    if (fgHave('gold') < c.gold || fgHave(bm ? 'bstone' : 'stone') < c.stone) return
+    if (rate < 100 && !bm && !FG.arm) { FG.arm = true; tone(300, 0.08, 'square', 0.04); return renderForge() }
     if (forgeAcct() && !ACCT.ready) { FG.arm = false; FG.res = { ok: 0, txt: FG_WHY.offline }; return renderForge() }
     const nm = instName(o), lost = { ...o }, t0 = performance.now()
     FG.arm = false; FG.busy = true; FG.res = null; FG.lost = null; renderForge()
     const hd = $('#forgeBody .fhd'); if (hd) hd.classList.add('forging')
     for (let i = 0; i < 3; i++) setTimeout(() => { tone(180 + i * 40, 0.09, 'square', 0.07, -60); tone(2400, 0.05, 'triangle', 0.03, -900) }, i * 300)
-    let win = false, err = '', bcid = 0
-    if (forgeAcct()) {
+    let win = false, err = '', bcid = 0, sh = 0
+    if (TS) { // 🧪 測試工坊：只動測試錢包
+        let r
+        try { r = await OLA.rpc('bless_t_enh', { p_u: o.u, p_rev: BL.tw.rev, p_mode: mode }) } catch (x) { console.warn('bless_t_enh', x); r = { ok: false, reason: 'net' } }
+        if (r.tw) BL.tw = r.tw
+        if (r.ok) { win = !!r.success; sh = r.sh | 0 } else err = FG_WHY[r.reason] || FG_WHY.net
+    } else if (forgeAcct()) {
         let r
         try {
             for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出
-            r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('enhance_item', { p_uid: o.u, p_rev: ACCT.rev })
+            r = ACCT.dirty ? { ok: false, reason: 'stale' } : BL.real ? await OLA.rpc('enhance_bless', { p_uid: o.u, p_rev: ACCT.rev, p_mode: mode }) : await OLA.rpc('enhance_item', { p_uid: o.u, p_rev: ACCT.rev })
         } catch (x) { console.warn('enhance', x); r = { ok: false, reason: 'net' } }
-        if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); win = !!r.success; bcid = r.bc | 0 }
+        if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); win = !!r.success; bcid = r.bc | 0; sh = r.sh | 0 }
         else { err = FG_WHY[r.reason] || FG_WHY.net; if (r.reason === 'stale') cloudPush() }
     } else {
         save.gold -= c.gold; takeItem('stone', c.stone)
@@ -6490,15 +6601,18 @@ async function doEnhance() {
     if (bcid) setTimeout(() => bcSend(bcid), 400) // +8 以上：結果揭曉之後才廣播
     if (err) { FG.res = { ok: 0, txt: err }; refreshMenu(); renderGear(); renderForge(); return }
     if (win) {
-        FG.res = { ok: 1, txt: `強化成功！【${nm}】→【${instName(instAt(key))}】` }; Q.emit('enh')
+        FG.res = { ok: 1, txt: `${bm ? '祝福' : ''}強化成功！【${nm}】→【${instName(fgAt(key))}】${TS ? '（測試）' : ''}` }; Q.emit('enh')
         tone(880, 0.1, 'square', 0.05); tone(1320, 0.12, 'square', 0.05, 0, 0.08); tone(1760, 0.3, 'triangle', 0.07, 0, 0.16)
+    } else if (bm) {
+        FG.res = { ok: 0, kept: 1, txt: `祝福強化失敗……【${nm}】完好無缺，仍是 +${e}（祝福強化石與金幣已消耗）。` }
+        tone(330, 0.2, 'triangle', 0.06, -80); tone(660, 0.35, 'sine', 0.04, 0, 0.12)
     } else {
-        FG.res = { ok: 0, txt: `強化失敗……【${nm}】在火光中碎裂消失了。` }; FG.sel = ''; FG.lost = lost
+        FG.res = { ok: 0, txt: `強化失敗……【${nm}】在火光中碎裂消失了。${sh ? `留下破碎精華 ×${sh}。` : ''}` }; FG.sel = ''; FG.lost = lost
         tone(220, 0.35, 'sawtooth', 0.08, -150); tone(110, 0.5, 'square', 0.05, -60, 0.1); tone(1400, 0.2, 'triangle', 0.04, -1100, 0.05)
     }
     chatLine(win ? 'sys' : 'warn', '', FG.res.txt)
     refreshMenu(); renderGear(); renderForge(); NET.acc = Math.max(NET.acc, 0)
-    const hd2 = $('#forgeBody .fhd'); if (hd2) hd2.classList.add(win ? 'fx-ok' : 'fx-bad')
+    const hd2 = $('#forgeBody .fhd'); if (hd2) hd2.classList.add(win ? 'fx-ok' : bm ? 'fx-kp' : 'fx-bad')
     const r2 = $('#forgeBody .fres'); if (r2) r2.classList.add('pop')
 }
 // 測試補給（只有測試玩家）：試煉之劍、試煉護手、強化石、金幣，用來體驗強化系統
@@ -6530,7 +6644,13 @@ function testKit() {
         else if (FG.busy) return
         else if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.arm = false; FG.res = null; FG.lost = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
         else if ((el = q('[data-fpg]'))) { FG.pg += +el.dataset.fpg; renderForge() }
+        else if ((el = q('[data-ftab]'))) { FG.tab = el.dataset.ftab; FG.res = null; FG.arm = false; tone(700, 0.05, 'triangle', 0.04); renderForge() }
+        else if ((el = q('[data-fsrc]'))) { if (FG.src !== el.dataset.fsrc) { FG.src = el.dataset.fsrc; FG.sel = ''; FG.res = null; FG.lost = null; FG.arm = false; FG.mode = 'n'; fgPick(); tone(700, 0.05, 'triangle', 0.04); renderForge() } }
+        else if ((el = q('[data-fmode]')) && !el.disabled) { FG.mode = el.dataset.fmode; FG.arm = false; FG.res = null; tone(820, 0.05, 'triangle', 0.04); renderForge() }
+        else if ((el = q('[data-cn]')) && !el.disabled) { const R = BL.cfg.craft; FG.cn = el.dataset.cn === 'max' ? Math.max(1, Math.min(R.max, Math.floor(fgHave('stone') / R.st), Math.floor(fgHave('shard') / R.sh), Math.floor(fgHave('gold') / R.g))) : FG.cn + +el.dataset.cn; FG.res = null; renderForge() }
+        else if ((el = q('[data-craft]')) && !el.disabled) doCraft()
         else if ((el = q('[data-enh]')) && !el.disabled) doEnhance()
+        else if (q('[data-bkit]')) blKit()
         else if (q('[data-kit]')) testKit()
         else if (e.target === box) closeForge()
     })
@@ -6860,7 +6980,9 @@ const stallOpen = () => !$('#stall').classList.contains('hidden')
 const stallNow = () => Date.now() + STALL.skew
 const stallLeft = (exp) => { const s = Math.max(0, exp - stallNow() / 1000); return s >= 3600 ? `${Math.floor(s / 3600)} 小時 ${Math.floor((s % 3600) / 60)} 分` : s >= 60 ? `${Math.floor(s / 60)} 分鐘` : '不到 1 分鐘' }
 const stallCard = () => false // 魂魄不是道具，不能擺攤（2026-12-09 招魂系統）
-const stallCan = (o) => stallCard(o) || (!!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
+// v1.9.0：破碎精華、祝福強化石可以整包上架（玩家資產開放時）：一筆 = { u: 選的那一疊, k, n: 數量, price: 整包售價 }，伺服器從背包前面的堆疊開始扣
+const stallStk = (o) => !!o && (o.k === 'shard' || o.k === 'bstone') && BL.real
+const stallCan = (o) => stallCard(o) || stallStk(o) || (!!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
 const stallHud = () => { const b = $('#btnStall'); b.classList.toggle('hidden', !STALL.on); b.classList.toggle('on', !!STALL.mine); b.lastElementChild.textContent = STALL.mine ? '我的攤' : '擺攤' }
 function stallSet(rows) {
     const old = STALL.map, m = new Map(), list = []
@@ -7029,15 +7151,17 @@ function openStallSetup() {
     initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
     if (STALL.mine) return openStall(STALL.mine.id)
     STALL.mode = 'setup'; STALL.arm = 0
+    if (forgeAcct() && LCFG.bless) blLoad().then(() => { if (STALL.mode === 'setup') renderStall() }) // 破碎精華、祝福強化石能不能整包上架
     if (!STALL.name) STALL.name = Array.from((save.name || '勇者') + '的攤位').slice(0, STALL.cfg.name_max || 12).join('')
     hideTip(); show('#stall', true); renderStall()
 }
-const stallPicks = () => { const seen = {}; return (STALL.pick = STALL.pick.filter((x) => { const o = save.bag.find((b) => b && b.u === x.u && stallCan(b)); if (!o) return false; seen[x.u] = (seen[x.u] | 0) + 1; return seen[x.u] <= (stallCard(o) ? o.n || 1 : 1) })) }
+const stallPicks = () => { const seen = {}; return (STALL.pick = STALL.pick.filter((x) => { const o = save.bag.find((b) => b && b.u === x.u && stallCan(b)); if (!o) return false; if (x.k) x.k = o.k; seen[x.u] = (seen[x.u] | 0) + 1; return seen[x.u] <= (stallCard(o) ? o.n || 1 : 1) })) }
+const stallStkOk = () => { const t = {}; for (const x of STALL.pick) if (x.k) { if (!(x.n >= 1)) return false; t[x.k] = (t[x.k] | 0) + x.n }; return Object.keys(t).every((k) => t[k] <= bagCount(k)) }
 const stallPriceOk = (v) => Number.isInteger(v) && v >= (STALL.cfg.pmin || 1) && v <= (STALL.cfg.pmax || 99999999)
 function stallSetupSum() {
     const c = STALL.cfg, P = STALL.pick, name = cleanText(STALL.name, 40), nl = Array.from(name).length
     const total = P.reduce((a, x) => a + (stallPriceOk(x.price) ? x.price : 0), 0), fee = P.reduce((a, x) => a + (stallPriceOk(x.price) ? Math.floor(x.price * c.fee / 100) : 0), 0)
-    const why = !P.length ? '先從背包選要賣的裝備' : nl < (c.name_min || 2) || nl > (c.name_max || 12) ? `店名要 ${c.name_min || 2}–${c.name_max || 12} 個字` : P.some((x) => !stallPriceOk(x.price)) ? '每件商品都要訂價' : (save.gold | 0) < c.rent ? `金幣不足（租金 ◉ ${c.rent.toLocaleString()}）` : ''
+    const why = !P.length ? '先從背包選要賣的裝備' : nl < (c.name_min || 2) || nl > (c.name_max || 12) ? `店名要 ${c.name_min || 2}–${c.name_max || 12} 個字` : P.some((x) => !stallPriceOk(x.price)) ? '每件商品都要訂價' : !stallStkOk() ? '上架數量超過背包裡的數量' : (save.gold | 0) < c.rent ? `金幣不足（租金 ◉ ${c.rent.toLocaleString()}）` : ''
     return { total, fee, why }
 }
 function stallSumHtml() {
@@ -7053,14 +7177,14 @@ function renderStall() {
         h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，買到的人付的金幣會用信件寄給你。」</p><div class="fmain">`
         h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的裝備（最多 ${max} 件）</small></div><div class="dgrid">`
         h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb=')).join('')
-        h += `</div><div class="fnote">只有裝備能擺攤（強化過的也可以）；強化石、藥水、卷軸等道具不能上架。<br>上架的裝備會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
+        h += `</div><div class="fnote">只有裝備能擺攤（強化過的也可以）${BL.real ? '；破碎精華與祝福強化石可以整包上架（自己訂數量與整包售價）' : ''}；強化石、藥水、卷軸等道具不能上架。<br>上架的裝備會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
         h += `<div class="srow"><span>店名</span><input id="stallName" class="field" maxlength="${c.name_max || 12}" value="${fgEsc(STALL.name)}" placeholder="${c.name_min || 2}–${c.name_max || 12} 個字" autocomplete="off" spellcheck="false"></div>`
         h += '<div class="srow"><span>布棚</span><span class="stints">' + STALL_TINT.slice(0, c.tints || 6).map((col, i) => `<button class="stint${STALL.tint === i ? ' on' : ''}" data-stint="${i}" style="background:repeating-linear-gradient(115deg,${col} 0 5px,${STALL_CREAM[i]} 5px 10px)" title="${STALL_TINT_N[i]}布棚"></button>`).join('') + '</span></div>'
         h += `<div class="jl-t"><b>商品</b><small class="${P.length >= max ? 'no' : ''}">${P.length} / ${max}</small></div><div class="slist">`
         if (!P.length) h += '<div class="fnone">從左邊的背包選裝備</div>'
         for (const [xi, x] of P.entries()) {
             const o = save.bag.find((b) => b && b.u === x.u), I = ITEMS[o.k], q = RARITY[I.q || 0]
-            h += `<div class="sitem"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(o))}</b><label>◉<input class="field sprice" data-sp="${xi}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="售價" autocomplete="off"></label><button class="fbtn" data-sx="${xi}" title="取消上架">✕</button></div>`
+            h += `<div class="sitem"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(o))}</b>${x.k ? `<label>×<input class="field sqty" data-sn="${xi}" inputmode="numeric" maxlength="4" value="${x.n || ''}" placeholder="數量" autocomplete="off"></label>` : ''}<label>◉<input class="field sprice" data-sp="${xi}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="${x.k ? '整包售價' : '售價'}" autocomplete="off"></label><button class="fbtn" data-sx="${xi}" title="取消上架">✕</button></div>`
         }
         h += `</div><div id="stallSum">${stallSumHtml()}</div></div></div>`
     } else {
@@ -7074,7 +7198,7 @@ function renderStall() {
             for (const it of v.items) {
                 const I = ITEMS[it.k]; if (!I) continue
                 const q = RARITY[I.q || 0]
-                h += `<button class="sitem${STALL.sel === it.id ? ' on' : ''}${it.st === 'on' ? '' : ' done'}" data-sv="${it.id}"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${it.e ? `<em class="en">+${it.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(it))}</b><em>${it.st === 'on' ? '◉ ' + (+it.price).toLocaleString() : it.st === 'sold' ? '已賣出' : '已返還'}</em></button>`
+                h += `<button class="sitem${STALL.sel === it.id ? ' on' : ''}${it.st === 'on' ? '' : ' done'}" data-sv="${it.id}"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${it.e ? `<em class="en">+${it.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(it))}${(it.n || 1) > 1 ? ' ×' + it.n : ''}</b><em>${it.st === 'on' ? '◉ ' + (+it.price).toLocaleString() : it.st === 'sold' ? '已賣出' : '已返還'}</em></button>`
             }
             h += '</div></div><div class="fr">'
             const it = v.items.find((x) => x.id === STALL.sel && ITEMS[x.k])
@@ -7134,7 +7258,7 @@ async function stallPlaceGo() {
     if (STALL.busy || TOWNQ.busy || !STALL.place || STALL.why !== '') return
     const P = stallPicks(); if (!P.length) return stallPlaceEnd(true)
     STALL.busy = TOWNQ.busy = true; stallBar()
-    const r = await townRpc('stall_open', { p_name: cleanText(STALL.name, 40), p_x: STALL.gx, p_y: STALL.gy, p_tint: STALL.tint, p_items: P.map((x) => ({ u: x.u, price: x.price })) })
+    const r = await townRpc('stall_open', { p_name: cleanText(STALL.name, 40), p_x: STALL.gx, p_y: STALL.gy, p_tint: STALL.tint, p_items: P.map((x) => (x.k ? { k: x.k, n: x.n, price: x.price } : { u: x.u, price: x.price })) })
     STALL.busy = TOWNQ.busy = false
     if (r.ok) {
         STALL.pick = []; stallPlaceEnd(); coinSfx(); refreshMenu(); renderGear()
@@ -7156,12 +7280,12 @@ async function stallPlaceGo() {
         if (STALL.busy) return
         if ((el = q('[data-sb]'))) {
             const o = instAt(el.dataset.sb); if (!o) return
-            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast('這件道具不能擺攤販售（只有裝備可以）。', true) }
+            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(BL.real ? '這件道具不能擺攤販售（裝備、破碎精華與祝福強化石可以）。' : '這件道具不能擺攤販售（只有裝備可以）。', true) }
             const cn = stallCard(o) ? STALL.pick.filter((x) => x.u === o.u).length : 0, more = cn > 0 && cn < (o.n || 1) && STALL.pick.length < (STALL.cfg.max || 8) // 同一疊變身卡：再點一次多放一張，放滿了再點就全部取消
             const i = more ? -1 : STALL.pick.findIndex((x) => x.u === o.u)
             if (i >= 0) STALL.pick = STALL.pick.filter((x) => x.u !== o.u)
             else if (STALL.pick.length >= (STALL.cfg.max || 8)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(`一個攤位最多放 ${STALL.cfg.max || 8} 件商品。`, true) }
-            else STALL.pick.push({ u: o.u, price: 0 })
+            else STALL.pick.push(stallStk(o) ? { u: o.u, k: o.k, n: Math.min(o.n || 1, bagCount(o.k)), price: 0 } : { u: o.u, price: 0 })
             tone(i >= 0 ? 520 : 760, 0.05, 'triangle', 0.04); renderStall()
             if (i < 0 && !hasTouch) { const inp = box.querySelector(`[data-sp="${STALL.pick.length - 1}"]`); if (inp) inp.focus() }
         }
@@ -7186,6 +7310,7 @@ async function stallPlaceGo() {
         const el = e.target
         if (el.id === 'stallName') STALL.name = el.value
         else if (el.dataset.sp) { const v = el.value.replace(/[^\d]/g, '').slice(0, 8); if (v !== el.value) el.value = v; const x = STALL.pick[+el.dataset.sp]; if (x) x.price = v ? +v : 0 }
+        else if (el.dataset.sn) { const v = el.value.replace(/[^\d]/g, '').slice(0, 4); if (v !== el.value) el.value = v; const x = STALL.pick[+el.dataset.sn]; if (x) x.n = v ? +v : 0 }
         else return
         const s = $('#stallSum'); if (s) s.innerHTML = stallSumHtml()
     })
