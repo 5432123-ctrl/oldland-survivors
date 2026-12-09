@@ -1292,3 +1292,138 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 /* 建立角色（窄版）：手機橫向時畫面高度不夠，名稱欄與「啟程」按鈕會被擠到畫面外——允許整頁上下捲動（放得下時不受影響） */
 #create.nar { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 @media (max-height: 460px) { .qstrip { padding: 3px 8px; font-size: 12.5px; line-height: 1.4; } }
+
+/* ── 變身（死亡騎士・絕境覺醒）：全畫面閃光、HUD 的名稱與剩餘時間、全服廣播與千里魔鏡的標記 ── */
+#tfflash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 3; background: radial-gradient(ellipse at center, rgba(255, 236, 200, .85) 0%, rgba(230, 90, 20, .55) 45%, rgba(40, 6, 0, .75) 100%); }
+#tfbar { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); width: min(260px, 56vw); text-align: center; pointer-events: none; font-size: 14px; font-weight: bold; color: #ffe6cc; text-shadow: 0 1px 2px #000, 0 0 8px #ff5a1a; }
+#tfbar .track { height: 5px; margin-top: 2px; background: #0d0f18cc; border: 1px solid #ff8a3a88; border-radius: 3px; overflow: hidden; }
+#tffill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff5a1a, #ffd04a); }
+#tfbar.low { color: #ffd2c8; } #tfbar.low #tffill { background: linear-gradient(90deg, #c8281e, #ff6a4a); }
+#wbc.aw { border-color: #ff8a3acc; background: linear-gradient(90deg, #0000, #2a0f04f2 12%, #2a0f04f2 88%, #0000); color: #ffeeda; font-weight: bold; text-shadow: 0 0 8px #ff5a1a; }
+#chatLog .bc.aw { color: #ffc89a; }
+#chatLog .bc .bcgo { margin-left: 6px; padding: 1px 7px; font: inherit; font-size: 12px; color: #cfe6ff; background: #1f4a7a; border: 1px solid #5c8fc4; border-radius: 4px; cursor: pointer; }
+#infoBody .mirrow.legend { background: linear-gradient(90deg, #ff6a2a26, #0000); border-bottom-color: #ff8a3a66; }
+#infoBody .mirrow.legend .mirtf { grid-column: 1 / -1; grid-row: 1; font-size: 13px; font-weight: bold; color: #ffc89a; text-shadow: 0 0 6px #ff5a1a; }
+#infoBody .mirrow.legend .mirl { grid-row: 2; } #infoBody .mirrow.legend .mirl.s { grid-row: 3; } #infoBody .mirrow.legend .btn.watch { grid-row: 2 / span 2; }
+@media (max-width: 620px), (max-height: 480px) { #tfbar { top: 78px; font-size: 12px; width: min(200px, 44vw); } }
+@media (max-height: 480px) { #banner.tfon { top: 37%; } } /* 手機橫向：變身倒數條在的時候，波次橫幅往下讓開 */
+
+/* ── 一般變身・圖鑑・合成・收藏（封魂師的視窗沿用 #info；出征畫面的變身列 .xtf） ── */
+.tfw { text-align: left; font-size: 12.5px; line-height: 1.5; }
+.tfw .fbtn, .xtf .tfc { font: inherit; cursor: pointer; }
+.tfw .fbtn { font-size: 12px; color: #cfc4a8; background: #14110d; border: 1px solid #5a4a2a; border-radius: 3px; padding: 3px 10px; }
+.tfw .fbtn.on { color: #1a1408; background: var(--gold); border-color: var(--gold); font-weight: bold; } .tfw .fbtn:hover { filter: brightness(1.3); } .tfw .fbtn:disabled { opacity: .5; cursor: default; }
+.tftabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; } .tfmy { margin-left: auto; font-size: 11.5px; color: #ffd766; }
+.tfgrid { display: flex; flex-wrap: wrap; gap: 3px; align-content: flex-start; min-height: 50px; } .tfgrid .fnone { min-height: 50px; }
+.tfc { position: relative; padding: 2px; background: #0d0b08; border: 1px solid #3a3020; border-radius: 4px; line-height: 0; cursor: pointer; }
+.tfc .slot { pointer-events: none; display: block; } .tfc.lock .slot { filter: grayscale(1) brightness(.7); } .tfc.on { border-color: var(--gold); box-shadow: 0 0 6px #ffd76688; } .tfc:hover { filter: brightness(1.2); }
+.tfc b, .tfset .tt em, .tfc em, .tfc u { position: absolute; font: bold 10px/1 "Trebuchet MS", sans-serif; font-style: normal; text-decoration: none; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
+.tfc b { left: 3px; top: 3px; color: #8fe08a; } .tfc em { right: 3px; bottom: 3px; color: #fff; } .tfc u { left: 0; right: 0; bottom: -1px; padding: 2px 0; text-align: center; color: #1a1408; background: var(--gold); border-radius: 0 0 3px 3px; text-shadow: none; font-size: 9px; }
+.tfc i.no { display: flex; align-items: center; justify-content: center; width: 44px; height: 45px; font: bold 18px/1 sans-serif; font-style: normal; color: #8a8169; }
+.tfbook { display: flex; gap: 10px; } .tfbook .tfgrid { flex: 0 0 262px; } .tfdet { flex: 1; display: flex; gap: 8px; min-width: 0; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.tfpv { position: relative; flex: 0 0 150px; height: 130px; background: radial-gradient(ellipse at 50% 85%, #3a3020 0, #14110d 70%); border-radius: 4px; } .tfpv canvas { width: 150px; height: 130px; image-rendering: pixelated; } .tfpv .fbtn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
+.tfinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .tfinfo > b { font-size: 16px; } .tfinfo > small { font-size: 11px; }
+.tfab { display: flex; flex-wrap: wrap; gap: 3px 6px; margin: 2px 0; } .tfab span { padding: 1px 6px; color: #9be08a; background: #0d0b08; border: 1px solid #2f4a2a; border-radius: 3px; font-size: 11.5px; }
+.tfsrc { font-size: 11.5px; color: #cfc4a8; } .tfsrc span { display: inline-block; min-width: 66px; color: #8a8169; }
+.tfbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; } .tfbtn > span { color: #ffd766; } .tfbtn .btn { padding: 5px 12px; font-size: 13px; min-width: 0; } .tfinfo .tfbtn { margin-top: auto; }
+.tfqf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 6px; font-size: 12px; } .tfqf > span { color: #cfc4a8; } .tfqf label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; } .tfqf small { flex-basis: 100%; color: #9a8f78; }
+.tfres.fx { animation: tfresIn .45s ease-out; } .tfres .nw { color: #ffd766; }
+@keyframes tfresIn { 0% { transform: scale(.94); box-shadow: 0 0 18px #ffe8a8aa; } 100% { transform: none; } }
+.tffq { display: flex; gap: 4px; margin-bottom: 6px; } .tffq .fbtn.on { color: #1a1408 !important; }
+.tfodds { margin-bottom: 6px; padding: 5px 8px; background: #ffffff08; border-radius: 4px; }
+.tfres { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; } .tfres.up { border-color: var(--gold); box-shadow: 0 0 8px #ffd76666; } .tfres .slot { cursor: default; }
+.tfsum { margin-bottom: 6px; padding: 5px 8px; color: #9be08a; background: #ffffff08; border-radius: 4px; } .tfsum b { margin-right: 8px; color: #ffd766; }
+.tfsets { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.tfset { padding: 5px 7px; background: #ffffff06; border: 1px solid #3a3020; border-radius: 4px; } .tfset.ok { border-color: #4a7a3a; background: #2f4a2a22; }
+.tfset .tt { display: flex; align-items: baseline; gap: 6px; } .tfset .tt b { color: #fff3cf; } .tfset .tt em { position: static; margin-left: auto; color: #a99f88; font-size: 11px; } .tfset.ok .tt em { color: #8fe08a; }
+.tfset .ff { display: flex; gap: 1px; margin: 2px 0; } .tfset .ff span { line-height: 0; } .tfset .ff .slot { cursor: default; transform-origin: 0 0; } .tfset .ff .lock .slot { filter: grayscale(1) brightness(.7); } .tfset .bb { font-size: 11.5px; color: #9be08a; }
+.tfshop { display: flex; gap: 10px; align-items: center; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; } .tfshop .slot { cursor: default; flex: none; } .tfshop b { color: #fff3cf; font-size: 15px; } .tfshop small { display: block; color: #a99f88; } .tfshop em { font-style: normal; color: #ffd766; }
+.tfkit { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 8px; border-top: 1px dashed #5a4a2a; } .tfkit small { color: #8a8169; }
+.xtf { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 4px 6px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.xtf .t { margin-right: 4px; font-size: 12px; color: #ffd766; } .xtf small { flex: 1 1 150px; margin-left: 6px; font-size: 11px; line-height: 1.4; color: #a99f88; } .xtf small b { color: #fff3cf; } .xtf small.no { color: #ff9a7a; }
+.xtf .tfc .slot, .xtf .tfc i.no { width: 34px; height: 35px; } .xtf .tfc i.no { font-size: 15px; }
+@media (max-height: 430px) { .tfw { zoom: .78; } .tfsets { gap: 3px; grid-template-columns: 1fr 1fr 1fr; } #info .box:has(.tfw) { width: min(98vw, 700px); padding: 6px 12px; gap: 3px; max-height: 99vh; } #info .box:has(.tfw) h2 { font-size: 15px; } #info .box:has(.tfw) #btnInfoClose { display: none; } .tftabs { padding-right: 44px; } }
+@media (max-width: 620px) { .tfbook { flex-direction: column; } .tfbook .tfgrid { flex: none; } .tfsets { grid-template-columns: 1fr; } }
+#info .box:has(.tfw) { width: min(96vw, 1240px); padding: 12px 16px; gap: 6px; } #info .box:has(.tfw) h2 { margin: 0; font-size: 19px; } #info .box:has(.tfw) #infoBody { line-height: 1.5; }
+/* ── 招魂祭壇（招魂師視窗的「招魂」分頁；2026-12-09） ── */
+.tfmy .bdia { margin-left: 8px; }
+.sgw { display: flex; gap: 12px; align-items: stretch; height: clamp(300px, calc(94dvh - 152px), 720px); }
+.sgalt { position: relative; flex: 1 1 auto; min-width: 0; background: #07060b; border: 1px solid #3a3020; border-radius: 4px; overflow: hidden; }
+.sgalt canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+
+.sgside { flex: 0 0 340px; min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.sgopt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.sgopt > div { flex: 1 1 100%; } .sgopt b { display: block; font-size: 15px; color: #fff3cf; } .sgopt small { color: #a99f88; font-size: 11.5px; }
+.sgopt.hi { border-color: #6a4a9a; background: linear-gradient(180deg, #c070ff14, #ffffff06); } .sgopt.hi b { color: #e6c8ff; }
+.sgopt .btn { flex: 1; min-width: 0; padding: 6px 8px; font-size: 14px; line-height: 1.25; } .sgopt .btn small { display: block; font-size: 12px; color: #ffe9a8; font-weight: normal; }
+.sgopt .btn .bdia { margin: 0; } .sgopt .btn:disabled { opacity: .5; }
+.sgnote { font-size: 11.5px; color: #a99f88; padding: 0 2px; }
+.sgres { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.sgres.t1 { border-color: #5aa8ff; box-shadow: 0 0 10px #5aa8ff55 inset; } .sgres.t2 { border-color: #c070ff; box-shadow: 0 0 14px #c070ff77 inset; }
+.sgres.t3 { border-color: #ff5038; box-shadow: 0 0 22px #ff5038aa inset, 0 0 12px #ff503866; background: linear-gradient(180deg, #ff503822, #ffffff06); }
+.sglegend { text-align: center; font-size: 20px; font-weight: bold; letter-spacing: 6px; color: #ffd0a0; text-shadow: 0 0 8px #ff5038, 0 0 18px #ff5038, 0 1px 0 #000; animation: sglg 1.2s ease-in-out infinite alternate; }
+@keyframes sglg { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+.sghead { color: #ffd766; font-weight: bold; } .sghead small { margin-left: 8px; color: #a99f88; font-weight: normal; }
+.sggrid { display: flex; flex-wrap: wrap; gap: 3px; } .sggrid.n10 { display: grid; grid-template-columns: repeat(5, max-content); }
+.sgc { animation: sgin .3s both; animation-delay: calc(var(--d) * 70ms); } @keyframes sgin { from { opacity: 0; transform: translateY(8px) scale(.7); } to { opacity: 1; transform: none; } }
+.sgc.q2 { box-shadow: 0 0 6px #5aa8ffaa; } .sgc.q3 { box-shadow: 0 0 8px #c070ff; } .sgc.q4 { box-shadow: 0 0 10px #ff5038; }
+.sgc b.nw { left: 2px; top: 2px; color: #ffe27a; font-size: 9px; } .sgc em { color: #a99f88; font-size: 9px; }
+.sgdet b { font-size: 16px; } .sgdet small { display: block; font-size: 11px; }
+.sgres .tfbtn { margin-top: auto; }
+.sgodds { margin-top: 8px; padding: 6px 8px; background: #0d0b08; border: 1px solid #3a3020; border-radius: 4px; font-size: 11.5px; }
+.sgodds > b { display: block; margin: 6px 0 3px; color: #ffd766; } .sgodds > b:first-child { margin-top: 0; } .sgodds > small { display: block; margin-top: 3px; color: #8a8169; }
+.sgodds table { width: 100%; border-collapse: collapse; } .sgodds th, .sgodds td { padding: 2px 5px; border-bottom: 1px solid #2a2418; text-align: center; white-space: nowrap; } .sgodds th { color: #8a8169; font-weight: normal; }
+.sgodds td.l { text-align: left; white-space: normal; color: #cfc4a8; } .sgodds td small { margin-left: 5px; color: #8a8169; }
+@media (max-width: 620px) { .sgw { flex-direction: column; height: auto; } .sgalt { flex: none; height: min(78vw, 46dvh); } .sgside { flex: none; width: 100%; overflow: visible; } }
+@media (max-height: 430px) {
+  #info .box:has(.tfw) { width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); max-height: 100dvh; padding: 4px 10px; gap: 2px; }
+  #info .box:has(.tfw) > h2 { display: none; } #info .box:has(.tfw) > .boxx { position: absolute; top: calc(50% - 50dvh + 4px); right: calc(6px + env(safe-area-inset-right, 0px)); margin: 0; }
+  .sgw { height: calc((100dvh - 46px) / .78); gap: 8px; } .sgside { flex-basis: 300px; gap: 5px; } .sglegend { font-size: 16px; }
+}
+/* ── 祭壇演出模式：開始招魂／融合後，整個視窗換成接近全畫面的祭壇（只留儀式狀態與「略過」），演出結束才出現完整結果 ── */
+#info .box:has(.sgst) { position: fixed; inset: 0; width: auto; max-width: none; height: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: #07060b; box-shadow: none; overflow: hidden; }
+#info .box:has(.sgst) > h2, #info .box:has(.sgst) > #btnInfoClose, #info .box:has(.sgst) > .boxx { display: none !important; }
+#info .box:has(.sgst) #infoBody { position: absolute; inset: 0; width: auto; }
+.sgst { position: absolute; inset: 0; } .sgst .sgalt { position: absolute; inset: 0; border: 0; border-radius: 0; }
+.sgstat { position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); text-align: center; font-size: 15px; letter-spacing: 3px; color: #cfd8e6; text-shadow: 0 0 8px #000, 0 1px 0 #000; pointer-events: none; animation: sgstat 1.6s ease-in-out infinite alternate; }
+@keyframes sgstat { from { opacity: .55; } to { opacity: 1; } }
+.sgskip { position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); padding: 7px 16px !important; font-size: 13px !important; background: #000a !important; }
+.sgst .sgres { position: absolute; right: calc(16px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); flex: none; width: min(380px, 40%); max-height: calc(100% - 24px); overflow-y: auto; padding: 14px; gap: 9px; background: #0d0b12e8; font-size: 13.5px; animation: sgpn .35s ease-out both; }
+@keyframes sgpn { from { opacity: 0; transform: translate(24px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+.sgst .sgres .sghead { font-size: 15px; } .sgst .sgdet b { font-size: 24px; letter-spacing: 2px; text-shadow: 0 0 10px currentColor; } .sgst .sgdet small { font-size: 13px; }
+.sgst .sgres .tfab span { font-size: 13px; } .sgst .sgres .tfbtn .btn { flex: 1; padding: 9px 12px; font-size: 15px; }
+.sgst .sggrid { zoom: 1.32; gap: 4px; } @media (min-width: 900px) and (min-height: 600px) { .sgopt b { font-size: 17px; } .sgopt small { font-size: 12.5px; } .sgopt .btn { padding: 9px 8px; font-size: 16px; } .sgopt .btn small { font-size: 13px; } .sgnote { font-size: 12.5px; } }
+.sgnew { display: block; margin: 3px 0; color: #a99f88; } .sgnew.nw { color: #ffe27a; font-weight: bold; }
+.sgup { padding: 5px 8px; text-align: center; color: #a99f88; background: #ffffff08; border: 1px solid #3a3020; border-radius: 4px; }
+.sgup.up { color: #ffe27a; font-size: 16px; font-weight: bold; letter-spacing: 2px; border-color: var(--gold); box-shadow: 0 0 10px #ffd76655; text-shadow: 0 0 8px #ffb400; }
+@media (max-aspect-ratio: 1/1) { .sgst .sgres { left: 8px; right: 8px; top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 48%; transform: none; animation: none; } }
+.tfmy .tdia { color: #7fd6ff; font-size: 12px; border: 1px dashed #3f6d85; border-radius: 4px; padding: 0 5px }
+/* v1.9.0 破碎精華・祝福強化石：強化／合成分頁、一般／祝福切換、測試工坊、持有列 */
+.ftabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 4px; }
+.ftab { display: inline-flex; align-items: center; gap: 3px; font: inherit; font-size: 12px; color: #a99f88; background: #14110d; border: 1px solid #d9b45a44; border-radius: 3px; padding: 2px 9px; cursor: pointer; }
+.ftab .ico { width: 16px; height: 16px; } .ftab:hover { filter: brightness(1.3); }
+.ftab.on { color: #ffd766; border-color: var(--gold); background: #2a2210; box-shadow: inset 0 -2px 0 #ffd766; }
+.fsrc { margin-left: auto; display: inline-flex; gap: 4px; } .ftab.tst.on { color: #a8e4ff; border-color: #7fb4ff; background: #0f1a24; box-shadow: inset 0 -2px 0 #7fb4ff; }
+.ftnote { font-size: 10.5px; color: #a8e4ff; background: #7fb4ff14; border: 1px dashed #7fb4ff55; border-radius: 3px; padding: 2px 6px; margin-bottom: 3px; }
+.fmode { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.fmode button { display: inline-flex; align-items: center; gap: 3px; font: inherit; font-size: 12px; color: #a99f88; background: #14110d; border: 1px solid #d9b45a44; border-radius: 3px; padding: 2px 10px; cursor: pointer; }
+.fmode button .ico { width: 16px; height: 16px; } .fmode button:disabled { opacity: .45; cursor: default; }
+.fmode button.on { color: #ffd766; border-color: var(--gold); background: #2a2210; } .fmode button.b.on { color: #ffe7a8; border-color: #e8c46a; background: linear-gradient(#3a2e12, #221a0a); box-shadow: 0 0 6px #e8c46a55; }
+.fmode small { font-size: 10px; color: #8a8169; }
+.fr.bless { background: linear-gradient(#2e250c40, #16120640); box-shadow: inset 0 0 0 1px #e8c46a99, 0 0 10px -4px #e8c46a; }
+.frate .rl b.kp, .fres.kp { color: #e8c46a; } .fres.kp { background: #e8c46a14; }
+.fr.bless .fwarn.kp { color: #f0d999; font-weight: bold; } .fwarn .ico.sm, .fh1 .ico, .fcr .ico { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; }
+.fcost .bs { color: #ffe7a8 !important; }
+.fr .btn.big.bless, .fcraft .btn.big.bless { filter: sepia(.35) brightness(1.08); }
+.fhd.fx-kp .fslot .fx { animation: fglow .9s; filter: hue-rotate(-10deg); }
+.fhold { flex-direction: row !important; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: #a99f88; } .fh1 b { color: #e3d6b4; }
+.fcraft { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 4px; background: #00000024; box-shadow: inset 0 0 0 1px #e8c46a66; margin-bottom: 6px; }
+.fcr-hd { display: flex; align-items: center; gap: 8px; } .fcr-hd .ico.big { width: 40px; height: 40px; } .fcr-hd b { display: block; color: #ffe7a8; font-size: 15px; letter-spacing: 1px; } .fcr-hd small { font-size: 10.5px; color: #a99f88; }
+.fcr { display: grid; grid-template-columns: 18px 1fr 80px 90px 100px; gap: 6px; align-items: center; font-size: 12px; color: #e3d6b4; padding: 1px 4px; border-bottom: 1px solid #ffffff0a; }
+.fcr em { font-style: normal; color: #8a8169; font-size: 11px; } .fcr b { color: #ffd766; text-align: right; } .fcr small { color: #8a8169; text-align: right; } .fcr.no b, .fcr.no small { color: #ff7a6a; } .fcr .gd { font-style: normal; color: #ffd766; text-align: center; }
+.fcn { display: flex; align-items: center; gap: 4px; justify-content: center; font-size: 12px; color: #a99f88; } .fcn b { min-width: 34px; text-align: center; color: #ffe7a8; font-size: 16px; } .fcn .xnav { height: 22px; min-width: 30px; }
+.fcn .fbtn { font: inherit; font-size: 11px; color: var(--gold); background: #14110d; border: 1px solid var(--gold2); border-radius: 3px; padding: 1px 7px; cursor: pointer; } .fcn .fbtn:disabled { opacity: .5; }
+.frt.sub { margin-top: 4px; } table.fsh td, table.fsh th { padding: 1px 2px; }
+#forgeWin.port .fcr { grid-template-columns: 18px 1fr 70px 80px; } #forgeWin.port .fcr em { display: none; } #forgeWin.port .fsrc { margin-left: 0; }
+.frules { overflow: auto; }
+.sitem .sqty { width: 52px; font-size: 14px; padding: 3px 6px; text-align: right; }

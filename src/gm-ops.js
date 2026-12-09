@@ -11,11 +11,11 @@ const GROUPS = [
     ['events', '事件', [['events', '營運事件'], ['legend', '傳奇事件'], ['flags', '資產異常']]],
     ['players', '玩家', [['profile', '玩家檔案'], ['players', '角色與停權'], ['assets', '資產明細']]],
     ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄']]],
-    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '招魂'], ['recall', '資產回收']]],
+    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
 ]
-const MINE = { home: 1, events: 1, legend: 1, tf: 1, profile: 1, ops: 1, history: 1 }
+const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1 }
 const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
 const FEAT = { dungeon: '新副本入場', market: '玩家市場', enhance: '強化', mail: '信件領取', shop: '商店買賣' }
@@ -198,6 +198,65 @@ function render(body, tab, X) {
             for (const m of P.gm_mails) add(box, 'div', 'gmnote', `${day(m.at)}「${m.title}」${(m.items || []).map((x) => iname(x.k) + ' ×' + fmt(x.n)).join('、') || '（沒有附件）'}　${m.claimed ? '已領' : '未領'}`)
             add(box, 'div', 'gml', `營運對這個帳號的操作（${P.audit.length}）`)
             if (P.audit.length) table(box, ['時間', '動作', '操作者', '內容'], P.audit.map((a) => [day(a.at), a.action, a.actor, JSON.stringify(a.detail || {}).slice(0, 160)]))
+        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        return
+    }
+
+    // ───────────────────────── 祝福強化（v1.9.0）：破碎精華的產出（一般強化失敗爆裝）、祝福強化石的合成與消耗、強化石供需、市場與 Beta 測試工坊（gm_bless_stats）。打開或按「重新整理」時才查一次。
+    //   正式站統計只算玩家自己的資產（src = save）；Beta 測試工坊的測試材料與測試裝備另列，不算進正式經濟
+    if (tab === 'bless') {
+        const F = S.bless = S.bless || { days: 7 }, QN = (q) => (X.rarity && X.rarity[q] ? X.rarity[q][0] : 'Q' + q), MODE = { off: '關閉', tester: '只開放測試玩家與 GM', all: '所有玩家' }, MD = { n: '一般', b: '祝福' }
+        add(wrap, 'div', 'gmnote', '破碎精華只在「一般強化失敗、裝備真的碎掉」時產生（數量 = 品質基數 × 碎掉前等級係數，不是全額補償）；販售、丟棄、祝福強化失敗都不產生。祝福強化石在鐵匠用強化石＋破碎精華＋金幣合成（100% 成功）；用它強化的成功率、每次石數與金幣都和一般強化相同，失敗不碎、不掉級，但材料照扣、不退還。兩種道具都能疊加、放倉庫、擺攤、GM 寄信，NPC 不收購、怪物不掉落。')
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        rpc('gm_bless_stats', { p_days: F.days }).then((R) => {
+            if (!box.isConnected) return; box.textContent = ''
+            const hd = add(box, 'div', 'rschips'); for (const d of [1, 7, 30]) { const b = add(hd, 'button', 'gmtab' + (F.days === d ? ' on' : ''), d === 1 ? '近 1 天' : `近 ${d} 天`); b.onclick = () => { F.days = d; go('bless') } }
+            const rf = add(hd, 'button', 'gmtab', '重新整理'); rf.onclick = () => go('bless')
+            const sw = card(box, '功能開關（伺服器強制）。正式站 = 玩家自己的存檔資產（兩站共用存檔，兩站都看這個開關）；Beta = Beta 測試工坊（只用測試材料與測試裝備）')
+            if (!R.pub) add(sw, 'div', 'gmnote warn', '正式設定（loot）還沒有祝福強化的內容：即使把正式站打開，正式站玩家也不能使用。要公開必須先套用含祝福強化的正式設定（上線步驟）。')
+            for (const site of ['prod', 'beta']) {
+                const cur = (R.on && R.on[site]) || 'off', row = add(sw, 'div', 'rschips'); add(row, 'span', '', SITE[site] + '：')
+                for (const m of ['off', 'tester', 'all']) { const b = add(row, 'button', 'gmtab' + (cur === m ? ' on' : ''), MODE[m]); b.onclick = () => { if (cur === m) return; if (!confirm(`把${SITE[site]}的祝福強化改成「${MODE[m]}」？` + (site === 'prod' && m !== 'off' ? '\n\n這會影響正式站玩家的真實資產，請確認已經通過驗收。' : ''))) return; rpc('gm_bless_set', { p_site: site, p_mode: m }).then((x) => { note(x && x.ok ? '已更新' : '更新失敗', 3000); go('bless') }).catch((e) => note(errMsg(e), 5000)) } }
+            }
+            const cf = R.cfg || {}
+            if (cf.sh) kv(sw, '破碎精華公式', `品質基數 ${cf.sh.base.map((n, q) => QN(q) + ' ' + n).join('、')}；等級係數（碎掉前 +1…+15）${cf.sh.lv.join('／')}`)
+            if (cf.craft) kv(sw, '合成配方', `強化石 ×${cf.craft.st} ＋ 破碎精華 ×${cf.craft.sh} ＋ ◉ ${fmt(cf.craft.g)} → 祝福強化石 ×1（一次最多 ${cf.craft.max} 個）`)
+            // 爆裝與精華產出
+            const br = card(box, `近 ${R.days} 天的一般強化爆裝與破碎精華產出（玩家資產）`)
+            if (!R.broke.length) add(br, 'div', 'hint', '這段期間沒有爆裝')
+            else table(br, ['站別', '身分', '品質', '爆裝件數', '產生精華'], R.broke.map((x) => [SITE[x.env] || x.env, role(x.role), QN(x.q), +x.c, fmt(+x.sh)]))
+            // 強化（一般／祝福）
+            const en = card(box, `近 ${R.days} 天的強化（v1.9.0 新流程紀錄；一般 = 會碎、祝福 = 不碎不掉級）`)
+            if (!R.enh.length) add(en, 'div', 'hint', '這段期間沒有紀錄')
+            else table(en, ['站別', '身分', '模式', '品質', '成功', '失敗', '強化石', '祝福強化石', '金幣'], R.enh.map((x) => [SITE[x.env] || x.env, role(x.role), MD[x.mode] || x.mode, QN(x.q), +x.ok, +x.fail, fmt(+x.st || 0), fmt(+x.bs || 0), '◉ ' + fmt(+x.gold || 0)]))
+            // 合成
+            const cr = card(box, `近 ${R.days} 天的祝福強化石合成`)
+            if (!R.craft.length) add(cr, 'div', 'hint', '這段期間沒有合成')
+            else table(cr, ['站別', '身分', '合成次數', '產出祝福強化石', '消耗精華', '消耗強化石', '金幣回收'], R.craft.map((x) => [SITE[x.env] || x.env, role(x.role), +x.ops, fmt(+x.n), fmt(+x.sh), fmt(+x.st), '◉ ' + fmt(+x.gold)]))
+            // 每日供需（一般玩家）
+            const dy = card(box, '每日供需（一般玩家；強化石產出 vs 強化與合成消耗、精華與祝福強化石的進出）')
+            if (!R.daily.length) add(dy, 'div', 'hint', '沒有資料')
+            else {
+                const M = ['stone_in', 'stone_out:enhance', 'stone_out:craft', 'shard_in', 'shard_out:craft', 'bstone_in:craft', 'bstone_out:enhance', 'enh_fail', 'benh_ok', 'benh_fail'], g = {}
+                for (const x of R.daily) { const k = x.day + '|' + x.env, o = g[k] = g[k] || { day: x.day, env: x.env }; o[x.m] = (o[x.m] || 0) + +x.v }
+                table(dy, ['日期', '站別', '強化石產出', '強化消耗', '合成消耗', '精華產出', '精華消耗', '祝福石產出', '祝福石消耗', '一般失敗', '祝福成功', '祝福失敗'], Object.values(g).map((o) => [o.day, SITE[o.env] || o.env].concat(M.map((m) => fmt(o[m] || 0)))))
+            }
+            // 存量
+            const hl = card(box, '全服存量（一般玩家；背包＋裝備＋倉庫；另列未領信件與攤位上架中）')
+            const H = R.held || {}
+            kv(hl, '強化石', fmt(+H.stone || 0))
+            kv(hl, '破碎精華', `${fmt(+H.shard || 0)}（${fmt(+H.users_shard || 0)} 人持有）　信件 ${fmt(+(R.held_mail.shard || 0))}　攤位 ${fmt(+(R.held_stall.shard || 0))}`)
+            kv(hl, '祝福強化石', `${fmt(+H.bstone || 0)}（${fmt(+H.users_bstone || 0)} 人持有）　信件 ${fmt(+(R.held_mail.bstone || 0))}　攤位 ${fmt(+(R.held_stall.bstone || 0))}`)
+            kv(hl, '+8 以上的裝備', Object.keys(R.hi).sort((a, b) => a - b).map((e) => `+${e}：${R.hi[e]}`).join('　') || '—')
+            if (R.top.length) table(hl, ['持有最多的玩家', '破碎精華', '祝福強化石'], R.top.map((x) => [link(x.name, () => openUser(x.user, x.name)), fmt(+x.shard), fmt(+x.bstone)]))
+            // 市場
+            const mk = card(box, `近 ${R.days} 天的擺攤成交（破碎精華、祝福強化石；單價 = 總價 ÷ 數量）`)
+            if (!R.market.length) add(mk, 'div', 'hint', '這段期間沒有成交')
+            else table(mk, ['站別', '道具', '成交筆數', '數量', '總金額', '平均單價', '賣家', '買家', '最大賣家佔比'], R.market.map((x) => [SITE[x.env] || x.env, iname(x.k), +x.c, fmt(+x.n), '◉ ' + fmt(+x.gold), '◉ ' + fmt(+x.unit), +x.sellers, +x.buyers, (+x.top_seller || 0) + '%']))
+            // Beta 測試工坊
+            const ts = card(box, `近 ${R.days} 天的 Beta 測試工坊（測試材料與測試裝備，只存在測試錢包，不進存檔與市場）`)
+            if (!R.test.length) add(ts, 'div', 'hint', '這段期間沒有測試紀錄')
+            else table(ts, ['事件', '模式', '次數', '成功', '爆裝', '精華', '祝福強化石', '測試帳號'], R.test.map((x) => [({ enh: '強化', craft: '合成', kit: '測試補給' })[x.ev] || x.ev, MD[x.mode] || x.mode || '—', +x.c, +x.ok, +x.broke, fmt(+x.sh || 0), fmt(+x.bs || 0), +x.users]))
         }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
         return
     }
