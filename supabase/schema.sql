@@ -1391,7 +1391,8 @@ end $$;
 drop function if exists public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean);
 drop function if exists public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb);
 drop function if exists public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb); -- 2026-12-08：多了 p_end（舊版用戶端的呼叫照樣對應到新函式）
-create or replace function public.run_settle(p_run uuid, p_rev integer, p_t integer, p_gold integer, p_kills integer, p_won boolean, p_hp50 boolean, p_king boolean, p_first boolean, p_pots jsonb default null, p_pgot jsonb default null, p_end text default null) returns jsonb
+drop function if exists public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb, text); -- 2026-12-09（v1.11.0）：多了 p_sg（營運觀察摘要；舊版用戶端不帶）
+create or replace function public.run_settle(p_run uuid, p_rev integer, p_t integer, p_gold integer, p_kills integer, p_won boolean, p_hp50 boolean, p_king boolean, p_first boolean, p_pots jsonb default null, p_pgot jsonb default null, p_end text default null, p_sg jsonb default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid();
@@ -1436,6 +1437,7 @@ begin
     res := public._run_finish(p_run, d, g, p_t, won, p_first, kl, p_pots, p_pgot);
     update public.saves set data = res -> 'd', rev = rv + 1, updated_at = now() where user_id = uid;
     perform public._play_note(uid, r, oc, coalesce((res -> 'sum' ->> 'secs')::integer, 0), res -> 'sum');
+    perform public._run_obs(uid, p_run, p_sg, res -> 'sum'); -- v1.11.0 營運觀察：逐場摘要（寫入失敗不影響結算）
     return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', res -> 'd', 'sum', res -> 'sum');
 end $$;
 
@@ -1462,6 +1464,7 @@ begin
         else
             res := public._run_finish(r.id, d, 0, 0, r.lords >= 1, true, 0, null, null);
             perform public._play_note(uid, r, 'claim', 0, res -> 'sum'); -- 補領：一般怪的擊殺數不明，只算精英／王／終局王與通關；途中回報過的藥水消耗（runs.pots）與撿到的藥水（runs.pgot）照算
+            perform public._run_obs(uid, r.id, null, res -> 'sum');
             d := res -> 'd'; n := n + 1;
             if jsonb_typeof(res -> 'sum' -> 'mail') = 'object' then ml := ml + 1; end if;
         end if;
@@ -1707,9 +1710,9 @@ end $$;
 revoke execute on function public._qlock() from public, anon, authenticated;
 revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._keep_new(jsonb, jsonb), public._eq_fix(jsonb, jsonb), public._board_make(jsonb, integer, text, jsonb), public._bag_add(jsonb, text, integer, jsonb), public._bag_take(jsonb, text, integer), public._pots_max(jsonb, jsonb, jsonb),
     public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer, jsonb, jsonb), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._inv_all(jsonb), public._meta_refund(jsonb),
-    public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb, text),
+    public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb, text, jsonb),
     public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) from public, anon, authenticated;
-grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb, text),
+grant execute on function public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb, text, jsonb),
     public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) to authenticated;
 
 -- ───────────────────────── JOB 經驗（伺服器結算） ─────────────────────────
@@ -7418,3 +7421,65 @@ end $$;
 revoke execute on function public._awk_on(text), public._awk_code(jsonb, integer), public._awk_tok(text, text, integer, date),
     public.awk_state(), public.awk_show_ok(jsonb), public.awk_test_set(integer) from public, anon, authenticated;
 grant execute on function public.awk_state(), public.awk_show_ok(jsonb), public.awk_test_set(integer) to authenticated;
+
+-- ───────────────────────── v1.11.0 營運觀察：逐場戰鬥摘要（2026-12-09） ─────────────────────────
+-- 每一場結算（run_settle）或補領（run_claim）寫一列，用來比較 v1.11.0 技能隨機成長前後的戰鬥與經濟。
+--   伺服器可信欄位：從 runs 與結算結果複製（副本、難度、職業、站別、出征時的快取版本 cv、結束方式、時長、精英／王／終局王、金幣、強化石、戰利品、藥水、JOB）。
+--   c：用戶端回報的分析摘要（run_settle 的 p_sg：裝備品質與強化、JOB、帶的技能、各技能最終等級與成長、卡片品質與成長方向的出現／選擇次數、寶箱 BUFF、首領戰時間與傷害）。
+--      只做統計參考，不拿來發放任何資產，也不參與結算；格式不對或超過 8 KB 就不存。
+--   一場只會有一列（主鍵 run；同一場只能結算一次）；寫入失敗不影響結算。保留 120 天（寫入時偶爾清掉更舊的）。
+--   分析時排除：env <> 'prod'、role <> 'player'；GM 的變身測試場次（runs.is_test）在 run_settle 就結束了，不會進來；Beta 演習沒有伺服器場次。
+create table if not exists public.run_obs (
+    run        uuid primary key,
+    user_id    uuid not null,
+    at         timestamptz not null default now(),
+    env        text,
+    role       text,
+    cv         integer,
+    dungeon    text,
+    diff       smallint,
+    cls        text,
+    tf         text,
+    started_at timestamptz,
+    outcome    text,
+    play_s     integer,
+    elites     integer,
+    kings      integer,
+    lords      integer,
+    gold       numeric,
+    clear      numeric,
+    stones     integer,
+    loot       jsonb,
+    pots       jsonb,
+    potgold    numeric,
+    jobxp      numeric,
+    job_lv     integer,
+    c          jsonb
+);
+create index if not exists run_obs_at on public.run_obs (at);
+alter table public.run_obs enable row level security;
+revoke all on public.run_obs from anon, authenticated;
+
+create or replace function public._run_obs(p_uid uuid, p_run uuid, p_c jsonb, p_sum jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+    r public.runs;
+    c jsonb := null;
+begin
+    begin
+        select * into r from public.runs where id = p_run;
+        if not found then return; end if;
+        if jsonb_typeof(p_c) = 'object' and octet_length(p_c::text) <= 8000 then c := p_c; end if;
+        insert into public.run_obs (run, user_id, env, role, cv, dungeon, diff, cls, tf, started_at, outcome, play_s, elites, kings, lords,
+                                    gold, clear, stones, loot, pots, potgold, jobxp, job_lv, c)
+            values (r.id, p_uid, r.env, (select pp.role from public.profiles pp where pp.id = p_uid), r.cv, r.dungeon, r.diff, r.cls, r.tf, r.started_at, r.outcome, r.play_s,
+                    r.elites, r.kings, r.lords,
+                    nullif(p_sum ->> 'gold', '')::numeric, coalesce(nullif(p_sum ->> 'clear', '')::numeric, 0) + coalesce(nullif(p_sum ->> 'first', '')::numeric, 0),
+                    nullif(p_sum ->> 'stones', '')::integer, r.loot, p_sum -> 'pots', nullif(p_sum ->> 'potgold', '')::numeric,
+                    nullif(p_sum -> 'job' ->> 'xp', '')::numeric, nullif(p_sum -> 'job' ->> 'lv1', '')::integer, c)
+            on conflict (run) do nothing;
+        if random() < 0.02 then delete from public.run_obs where at < now() - interval '120 days'; end if;
+    exception when others then null;
+    end;
+end $$;
+revoke execute on function public._run_obs(uuid, uuid, jsonb, jsonb) from public, anon, authenticated;
