@@ -438,7 +438,7 @@ const SG_CD = 0.14 // 任何技能兩次施放之間的最短間隔（秒）
 const SG_PL = 1.5 // 每一級技能讓大招、閃現、BUFF 觸發的強度基數 +1.5（Lv10 × 5 招 = 76；舊版 Lv6 × 5 招 = 61）
 const SG_DW = 1.3 // 抽成長方向時，「傷害」這一條的權重（其他方向都是 1）：傷害是所有流派都用得到的底，稍微常見一點
 // 戰場歷練：每選一張成長卡，角色的基本能力也跟著成長（補回被移除的生命／回復／移動類共通被動卡的一部分；選卡畫面與成長面板都有寫）
-const SG_HP = 4, SG_REGEN = 0.05, SG_SPD = 0.5, SG_DMG = 2 // 每張卡：最大生命 +4（並回復 4）、每秒回復 +0.05、移動速度 +0.5%、所有職業技能的傷害 +2%（只乘在技能上，不影響必殺技與寶箱 BUFF）
+const SG_HP = 2, SG_REGEN = 0.03, SG_SPD = 0.5, SG_DMG = 0 // v1.11.0 第二版：生命 4→2、回復 0.05→0.03（滿 49 張約 +98 生命、+1.5／秒，和舊版生命／回復卡滿級相當，不再兩者兼得還蓋過裝備）； 每張卡：最大生命 +4（並回復 4）、每秒回復 +0.05、移動速度 +0.5%。SG_DMG：技能傷害 %／張（v1.11.0 第二版起為 0：和逐招的傷害成長補的是同一個缺口，見經濟設計 Skill）
 const sgVet = () => { let n = -1; for (const k in G.weapons) n += G.weapons[k] | 0; return Math.max(0, n) } // 這一場已經成長了幾次
 const SG_MAG = 1.45 // 拾取範圍的基礎倍率（補回被移除的磁石卡的一部分）
 const SG_PUBLIC = false // v1.11.0 技能隨機成長：Beta 測試期間，Beta 站的每一場出征都是演習（不開伺服器場次、不掉寶、不結算），不會產生可帶回正式環境的收益
@@ -481,13 +481,13 @@ const SG = {
     sever: { l: [sgD, sgC(), sgA('斷空範圍'), sgE], sig: ['次元裂隙', '斷空斬留下裂隙 2 秒，持續撕裂範圍內的敵人'], gx: ['斷界', '斬殺生命低於 25% 的一般敵人；對生命低於 25% 的精英與王傷害 +50%'] }
 }
 // 各招「傷害」成長線的幅度倍率（× _D，上限也跟著乘）。舊版各招從 Lv1 到滿級的成長幅度差很多（聖堂之劍約 2.4 倍、箭雨約 11 倍），
-//   這裡逐招用木樁實測校準：Lv10 隨機成長的平均輸出 × 戰場歷練 ≈ 舊版滿級（Lv6）＋舊被動卡的水準。調整單一技能的強度時改這張表
-const SG_DCAP = 120 // 傷害成長線的上限＝120% × 該招倍率（大約是隨機成長平均值的 1.6 倍）：只選傷害很快就會封頂，之後得往範圍、冷卻、段數與質變發展
+//   這裡逐招用木樁實測校準（v1.11.0 第二版）：30～40 張卡時，隨機選卡 ≈ 舊版同卡數的 0.75～1 倍、合理選卡 ≈ 1～1.3 倍（單體）；不再另乘戰場歷練。調整單一技能的強度時改這張表
+const SG_DCAP = 90 // 傷害成長線的上限＝90% × 該招倍率（v1.11.0 第二版由 120 降低；大約是隨機成長平均值的 1.2 倍）：只選傷害很快就會封頂，之後得往範圍、冷卻、段數與質變發展
 const SG_X = {
-    sword: 0.85, flame: 0.85, giant: 0.9, kice: 1.5, judge: 2,
-    orb: 2.5, chain: 2.2, meteor: 3, ice: 0.7, poison: 3, laser: 0.7, hole: 3,
-    bow: 3, multi: 2.1, rain: 3, bomb: 0.7, snipe: 0.8, frost: 2.4, gale: 1,
-    blade: 1.5, wave: 2.2, thrust: 1.4, iai: 0.6, dance: 2.6, sever: 1
+    sword: 0.9, flame: 1.3, giant: 0.8, kice: 1.8, judge: 2,
+    orb: 1.8, chain: 1.8, meteor: 2.1, ice: 0.7, poison: 2.1, laser: 0.7, hole: 2.1,
+    bow: 2.1, multi: 1.8, rain: 2.2, bomb: 0.9, snipe: 0.7, frost: 1.9, gale: 1,
+    blade: 1.8, wave: 2.6, thrust: 1.6, iai: 0.75, dance: 3, sever: 1.15
 }
 for (const k in SG_X) { const S = SG[k], i = S ? S.l.findIndex((L) => L[0] === 'd') : -1; if (i >= 0) S.l[i] = ['d', '傷害', _D.map((v) => Math.round(v * SG_X[k])), Math.round(SG_DCAP * SG_X[k]), 'p'] }
 const sgNum = (v) => String(+(+v).toFixed(2))
@@ -4698,7 +4698,7 @@ function sgPanel() {
         const lv = G.weapons[k], g = gwOf(k), sm = sgSummary(k)
         h += `<div class="sgr"><div class="chip" style="color:${d.c}">${d.g}<i>${lv}</i></div><div class="sgt"><div class="sgn">${d.name}<em>Lv ${lv}${lv >= MAXW ? '・滿級' : ''}</em><span class="sgd">${g.log.map((x) => `<u class="q${x[1] | 0}${x[0] === 'sig' || x[0] === 'gx' ? ' m' : ''}"></u>`).join('')}</span></div><div class="sgs">${sm.length ? sm.map((s) => (s[0] === '【' ? `<b>${s}</b>` : s)).join('、') : '尚未成長'}</div></div></div>`
     }
-    if (vn) h += `<div class="sgv">戰場歷練（已成長 ${vn} 次）：最大生命 +${vn * SG_HP}、生命回復 +${sgNum(vn * SG_REGEN)}／秒、移動速度 +${sgNum(vn * SG_SPD)}%、技能傷害 +${sgNum(vn * SG_DMG)}%</div>`
+    if (vn) h += `<div class="sgv">戰場歷練（已成長 ${vn} 次）：最大生命 +${vn * SG_HP}、生命回復 +${sgNum(vn * SG_REGEN)}／秒、移動速度 +${sgNum(vn * SG_SPD)}%${SG_DMG ? `、技能傷害 +${sgNum(vn * SG_DMG)}%` : ''}</div>`
     return h + '</div>'
 }
 // 技能樹提示用：這招技能在副本裡可能抽到的成長方向
