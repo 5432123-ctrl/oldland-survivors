@@ -132,5 +132,31 @@ for (let round = 0; round < 3; round++) {
     ok(g0 - (await goldSum()) === 2100, `[第 ${round + 1} 輪] 金幣總量剛好少 2100（3×700，全額回收、沒成交的人沒有扣款）`)
     await clean()
 }
+// ── 5. v1.9.0 整包道具（破碎精華、祝福強化石）：兩人同時買同一包、購買與收攤同時（需要 bless 已開放：loot 含 bless 設定、game_config bless.on.prod = all）
+if ((await q(`select coalesce((select v -> 'on' ->> 'prod' from public.game_config where k = 'bless'), '') || '/' || (select (v ? 'bless')::text from public.game_config where k = 'loot')`)) === 'all/true') {
+    const sh = (d, k) => [...(d.bag || []), ...(d.box || [])].reduce((a, o) => a + (o && o.k === k ? o.n || 1 : 0), 0)
+    for (let round = 0; round < 4; round++) {
+        const sel = await user('tester', '賣家', mkSave({ gold: 1000, uid: 300, bag: bagOf([{ u: 201, k: 'shard', n: 120 }, { u: 202, k: 'bstone', n: 10 }]) }))
+        const b1 = await user('tester', '買家甲', mkSave({ gold: 50000, uid: 400 })), b2 = await user('tester', '買家乙', mkSave({ gold: 50000, uid: 500 }))
+        const op = await open(sel, [{ k: 'shard', n: 100, price: 5000 }, { k: 'bstone', n: 10, price: 20000 }], X, Y)
+        if (!op.ok) { ok(false, '整包上架', op); break }
+        const v = await rpc(b1, 'stall_view', { p_id: op.stall }), pk = v.items && v.items.find((o) => o.k === 'shard'), bk = v.items && v.items.find((o) => o.k === 'bstone')
+        const [r1, r2] = await Promise.all([b1, b2].map((u) => rev(u)))
+        const rs = round < 2 ? await Promise.all([buy(b1, pk.id, 5000, 2, r1), wait(400).then(() => buy(b2, pk.id, 5000, 0, r2))]) : await Promise.all([buy(b1, pk.id, 5000, 0, r1), buy(b2, pk.id, 5000, 0, r2)])
+        const s1 = await save(b1), s2 = await save(b2), tag = round < 2 ? '重疊' : '亂序'
+        ok(rs.filter((r) => r.ok).length === 1 && !deadlocks(rs) && sh(s1.data, 'shard') + sh(s2.data, 'shard') === 100 && s1.data.gold + s2.data.gold === 95000, `[${tag} ${round + 1}] 精華整包兩人同時買：只成交一次、只有一人拿到 100 個、只扣一次`, rs)
+        // 祝福石整包：購買與收攤同時（偶數輪先買、奇數輪先收攤）
+        const rb = await rev(b1), hold = round < 2 ? 2 : 0
+        const rs2 = round % 2
+            ? await Promise.all([wait(hold ? 400 : 0).then(() => buy(b1, bk.id, 20000, 0, rb)), rpc(sel, 'stall_close', {}, hold)])
+            : await Promise.all([buy(b1, bk.id, 20000, hold, rb), wait(hold ? 400 : 0).then(() => rpc(sel, 'stall_close', {}, 0))])
+        const sb = await save(b1), ret = await qj(`select items from public.mails where user_id = ${lit(sel)} and kind = 'stall'`)
+        const back = ret.flatMap((m) => (Array.isArray(m.items) ? m.items : [])).filter((o) => o.k === 'bstone').reduce((a, o) => a + (o.n || 1), 0)
+        const ss = await save(sel)
+        ok((rs2[1].ok || (rs2[0].ok && rs2[1].reason === 'none')) && !deadlocks(rs2) && sh(sb.data, 'bstone') + back === 10 && sh(ss.data, 'shard') === 20, `[${tag} ${round + 1}] 祝福石整包購買與收攤同時（${rs2[0].ok ? '成交' : rs2[0].reason}）：10 顆只在買家或返還信其中一處`, { close: rs2[1], back, got: sh(sb.data, 'bstone'), sel: sh(ss.data, 'shard') })
+        await clean()
+    }
+} else console.log('（略過整包道具並發：這個資料庫還沒開放祝福強化）')
+
 console.log(`\n${n - fails}/${n} 通過${fails ? `，${fails} 失敗` : ''}`)
 process.exit(fails ? 1 : 0)

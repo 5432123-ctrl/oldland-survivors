@@ -104,7 +104,7 @@ lines.push('', tbl(['排名', '玩家', 'JOB', '金幣', ''], gs.slice(0, 10).ma
 const SRC = [['副本拾取', 'gold_in:pickup'], ['通關＋首通獎勵', 'gold_in:clear'], ['出售裝備（班洛）', 'gold_in:shop_sell'], ['用戶端使用道具（金幣袋＝小瑪莉獎勵）', 'gold_in:client']]
 const GMT = [['GM 發放（信件／補償）', 'gold_in:mail'], ['測試補給', 'gold_in:supply']]
 const XFR = [['市集購買（買方付出）', 'gold_out:stall_buy'], ['市集賣方實收（領信時入帳）', 'gold_in:stall']]
-const SNK = [['藥水購買', 'gold_out:potion'], ['強化', 'gold_out:enhance'], ['小瑪莉付費轉動（金幣）', 'wheel_in:gold'], ['商店購買裝備／道具', 'gold_out:shop_buy'], ['擺攤租金', 'gold_out:stall_rent'], ['市集手續費', 'stall_fee'], ['GM 供應攤（全額回收）', 'gold_out:gm_stall'], ['其他（用戶端扣除）', 'gold_out:client']]
+const SNK = [['藥水購買', 'gold_out:potion'], ['強化', 'gold_out:enhance'], ['小瑪莉付費轉動（金幣）', 'wheel_in:gold'], ['商店購買裝備／道具', 'gold_out:shop_buy'], ['擺攤租金', 'gold_out:stall_rent'], ['市集手續費', 'stall_fee'], ['GM 供應攤（全額回收）', 'gold_out:gm_stall'], ['祝福強化石合成（v1.9.0）', 'gold_out:bless_craft'], ['其他（用戶端扣除）', 'gold_out:client']]
 const flow = (list, day) => list.map(([n, m]) => [n, eSum(m, null, day)])
 lines.push('', '金幣產出與回收（經濟紀錄，台灣日期；玩家間成交、GM 發放、測試補給不算在產出／回收合計，另列在表格下方）：', '')
 const fhead = ['項目', ...days, '合計']
@@ -217,6 +217,15 @@ lines.push(tbl(['分組', '人數', 'JOB 最高（中位數）', '金幣中位�
 lines.push('', tbl(['玩家', '帳號', '建立後（天）', 'JOB（各職業）', '通關', '金幣', '裝備 白/綠/藍/紫/紅', '最近 3 天 場次／小時／藥水'], played.sort((a, b) => b.wins - a.wins).map((p) => [p.name, p.guest ? '訪客' : 'Google', r1((AT - p.created) / 86400),
     Object.entries(p.job).filter(([, v]) => v > 1).map(([c, v]) => (CLS[c] || c) + v).join(' ') || '1', p.wins, r0(p.gold), p.gearq.slice(0, 5).join('/'), `${p.r3[0]}／${r1(p.r3[1] / 3600)}／${r0(p.r3[3])}`])))
 
+// ───── 八之二、破碎精華・祝福強化石（v1.9.0；只算一般玩家的真實資產，Beta 測試工坊不在這裡）
+if (J.bless) {
+    const B = J.bless
+    h('## 八之二、破碎精華・祝福強化石')
+    lines.push(`開關：${JSON.stringify(B.on || {})}｜存量：精華 ${r0(J.stack_total?.shard?.[0] || 0)}（${J.stack_total?.shard?.[1] || 0} 人）、祝福強化石 ${r0(J.stack_total?.bstone?.[0] || 0)}（${J.stack_total?.bstone?.[1] || 0} 人）｜累計合成：${B.craft ? `${B.craft[0]} 次、${r0(B.craft[1])} 顆（精華 ${r0(B.craft[2])}、強化石 ${r0(B.craft[3])}、金幣 ${r0(B.craft[4])}）` : '0'}｜Beta 測試工坊紀錄 ${B.test || 0} 筆（不算進正式經濟）`)
+    lines.push('', '爆裝（一般強化失敗）與產生的精華：', '', tbl(['品質', '碎掉前', '件數', '精華'], Object.entries(B.broke || {}).sort().map(([k, v]) => { const [q, e] = k.split('|'); return [QN[+q] || q, e, v[0], r0(v[1])] })))
+    lines.push('', '強化（v1.9.0 流程）：', '', tbl(['模式', '結果', '次數', '強化石', '祝福強化石', '金幣'], Object.entries(B.enh || {}).sort().map(([k, v]) => { const [m, ok] = k.split('|'); return [m === 'b' ? '祝福' : '一般', ok === 'true' ? '成功' : '失敗', v[0], r0(v[1]), r0(v[2]), r0(v[3])] })))
+}
+
 // ───── 九、異常與資料品質
 h('## 九、異常與資料品質')
 lines.push(tbl(['種類', '風險', '狀態', '次數', '玩家', '最後'], (J.flags || []).map((f) => [f[0], f[1], f[2], f[3], f[4], f[7]])))
@@ -236,7 +245,7 @@ const row = {
     gold_stock: gT, gold_median: Math.round(pct(golds, 0.5)), gold_p90: Math.round(pct(golds, 0.9)), gold_top10_share: r2(sum(gs.slice(0, top10p)) / gT),
     gold_in: tot(SRC), gold_out: tot(SNK), gold_recovery: r2(tot(SNK) / tot(SRC)), gold_in_per_h: Math.round((eSum('gold_in:pickup') + eSum('gold_in:clear')) / (eSum('secs') / 3600)),
     pot_gold_share: r2(sum(dims.map((d) => dS('pot_gold', d))) / sum(dims.map((d) => dS('gold_in:pickup', d) + dS('gold_in:clear', d)))),
-    stone_in: eSum('stone_in') + eSum('wheel_out:stone'), stone_out: eSum('stone_out:enhance'), stone_stock: J.stack_total?.stone?.[0] || 0,
+    stone_in: eSum('stone_in') + eSum('wheel_out:stone'), stone_out: eSum('stone_out:enhance') + eSum('stone_out:craft'), stone_craft: eSum('stone_out:craft'), shard_in: ePrefix('shard_in'), shard_stock: J.stack_total?.shard?.[0] || 0, bstone_stock: J.stack_total?.bstone?.[0] || 0, bstone_made: eSum('bstone_in:craft'), bstone_used: eSum('bstone_out:enhance'), stone_stock: J.stack_total?.stone?.[0] || 0,
     gear_q2_made: sum(NORMAL.map((ev) => ag(ev, 2))), gear_q3_made: sum(NORMAL.map((ev) => ag(ev, 3))), gear_q4_made: sum(NORMAL.map((ev) => ag(ev, 4))),
     gear_q2_exist: exist[2], gear_q3_exist: exist[3], gear_q4_exist: exist[4], enh_tries: eAt, enh_hi7: hiE(7),
     job_max: Math.max(...played.map((p) => p.jobMax)), job_median: pct(played.map((p) => p.jobMax), 0.5), jobxp_per_h: Math.round(eSum('jobxp') / (eSum('secs') / 3600)),

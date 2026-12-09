@@ -154,5 +154,14 @@ select jsonb_build_object(
     'market_open', (select jsonb_agg(jsonb_build_array(st.id, coalesce(p.role, '?'), st.name, st.left_n, coalesce((to_jsonb(st) ->> 'sink')::boolean, false) or st.kind = 'gm', st.opened_at::date, st.expires_at)) from public.stalls st
         left join public.profiles p on p.id = st.user_id where st.env = 'prod' and st.closed_at is null),
     'recalls', (select jsonb_agg(jsonb_build_array(r.id, r.state, left(r.title, 30), r.sum)) from public.recall_cases r),
+    -- v1.9.0 破碎精華・祝福強化石（一般玩家的真實資產；src = 'test' 是 Beta 測試工坊，只計筆數）。存量看 stack_total 的 shard／bstone
+    'bless', (select jsonb_build_object(
+        'on', (select g.v -> 'on' from public.game_config g where g.k = 'bless'),
+        'broke', (select jsonb_object_agg(z.kk, jsonb_build_array(z.c, z.sh)) from (select l.q || '|+' || l.e as kk, count(*) as c, sum(l.sh) as sh from public.bless_log l
+            where l.src = 'save' and l.ev = 'enh' and l.broke and coalesce(l.role, 'player') = 'player' group by 1) z),
+        'enh', (select jsonb_object_agg(z.kk, jsonb_build_array(z.c, z.st, z.bs, z.gold)) from (select l.mode || '|' || l.ok as kk, count(*) as c, sum(l.st) as st, -sum(l.bs) as bs, sum(l.gold) as gold
+            from public.bless_log l where l.src = 'save' and l.ev = 'enh' and coalesce(l.role, 'player') = 'player' group by 1) z),
+        'craft', (select jsonb_build_array(count(*), sum(l.bs), -sum(l.sh), sum(l.st), sum(l.gold)) from public.bless_log l where l.src = 'save' and l.ev = 'craft' and coalesce(l.role, 'player') = 'player'),
+        'test', (select count(*) from public.bless_log l where l.src = 'test'))),
     'audit_actions', (select jsonb_object_agg(z.action, z.n) from (select x.action, count(*) as n from public.audit_log x group by 1) z)
 )::text as report;

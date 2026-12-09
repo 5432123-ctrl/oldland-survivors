@@ -147,6 +147,12 @@ description: 定期檢查 OLDLAND Survivors 正式服的實際經濟狀況（活
 - **招魂系統（2026-12-09 起 Beta；正式站開放後才納入正式報告）**：資料在 `soul_ops`（每次招魂／融合一筆：種類 n／h／f、貨幣 gold／dia／tdia、花費、結果、站別與帳號身分）、`tf_log`（sum／fuse／buy／run／kit／mig／gm；drop／bank 是已移除的副本掉落，只剩歷史紀錄）、`tf_unlocks`、`soul_bank`、`runs.tf`，營運中心「經濟與市場 → 招魂」（`gm_tf_stats`）已彙總；每日彙總 `_econ` 有 `gold_out:soul_sum`、`dia_out:soul_sum`、`gold_out:tfscroll`、`gold_out:tf_fuse`、`soul_sum|n／h`、`soul_got|q<品質>`、`tf_fuse|q<品質>`、`tf_run`。報告加一段：招魂的金幣回收量與鑽石消耗、各品質產出 vs 設定機率、融合實際晉升率 vs 設定值、GM 營運發放量（`ev = 'gm'`）、收藏完成分布、帶魂魄出征的比例、鑽石的來源與存量（高級招魂只收鑽石，鑽石來源一變動就要重看）。測試金幣與測試鑽石（`soul_ops.cur` = `tgold`／`tdia`、每日彙總 `tgold_out:*`／`tdia_out:*`）、Beta 測試補給（`ev = 'kit'`）與測試帳號的紀錄要排除，不算進經濟數字。魂魄的收服與庫存依站別分開（`tf_unlocks.env`／`soul_bank.env`），正式報告只看 `env = 'prod'`。
 - 同一版一起發布：戰場寶箱移除「貪婪之手」、升級卡移除「王國賞金」（都是單場金幣加成）——比較 v1.7.0 前後的金幣產出時要把這兩項的移除算進去。
 
+### v1.9.0 破碎精華・祝福強化石（2026-12-09 起 Beta；正式站開放後才納入正式評估）
+
+- 資料：`bless_log`（每次一般／祝福強化與合成一筆；`src = 'save'` 是玩家真實資產、`src = 'test'` 是 Beta 測試工坊，後者只計筆數、不算進正式經濟）；`econ_daily` 的 `shard_in|q`、`shard_out:craft`、`bstone_in:craft`、`bstone_out:enhance`、`stone_out:craft`、`gold_out:bless_craft`、`benh_ok|q`／`benh_fail|q`。唯讀 SQL 的 `bless` 欄位與報告〈八之二〉已經接好；`history.csv` 新增 `stone_craft`、`shard_in`、`shard_stock`、`bstone_stock`、`bstone_made`、`bstone_used`。強化石消耗（`stone_out`）從此包含合成用掉的部分。
+- 每次固定看：① 強化石產出 vs（強化＋合成）消耗——v1.9.0 的目的是消化過剩的強化石（基準：開放前每日只消耗約 30%）；② 爆裝件數與精華產出是否和失敗次數、品質分布一致（精華只能從爆裝來）；③ 精華與祝福強化石的存量集中度；④ 市集成交單價對照合成成本（強化石 5＋精華 10＋金幣 500）——長期明顯低於合成成本或精華單價高到「買裝備來碎」有賺，都要提出；⑤ 祝福強化的使用率與成功率（應和一般強化相同）。
+- 正式站開放的時間要記在〈切換紀錄〉，下次報告分開放前後比較。
+
 ## 六、報告格式（`<日期>.md`）
 
 開頭表：檢查時間、正式服版本、生效設定版本、資料期間、樣本、方法、與上次比較、本次動作（唯讀）。接著依序：
@@ -180,6 +186,7 @@ description: 定期檢查 OLDLAND Survivors 正式服的實際經濟狀況（活
 
 ## 九、修訂紀錄
 
+- 2026-12-09（v1.9.0 破碎精華與祝福強化石 Beta）：〈五〉新增 v1.9.0 觀察段；唯讀 SQL 新增 `bless`、econ-report 新增〈八之二〉與 history 欄位、金幣回收加入 `gold_out:bless_craft`。
 - 2026-12-08（營運管理中心）：口徑和伺服器 `_econ_kind` 統一：產出合計不含 GM 發放與測試補給（另列），回收加入擺攤租金、手續費、GM 供應攤；SQL 新增 `market`（依賣方>買方身分、一般／轉供應／供應攤）與 `market_open`，報告新增市集成交表，`history.csv` 新增 `gold_gm`、`gold_test`、`gold_xfer`、`gold_mkt_sink`、`def`。今日營運檢查另有 `AI自我開發/營運管理Skill/`（每天、精簡），這份仍每 3 天做深入分析。
 - 2026-12-08（v1.5.0 玩家市集正式發布）：〈五〉新增切換紀錄：交易開放時間 06:42:58 UTC、版本、開放前基準（2026-12-08 報告）、Beta 測試攤不算正式經濟。本次沒有新增統計功能（使用者指示）；擺攤查詢仍在開放後第一次檢查時補上。
 - 2026-12-08（擺攤第二版）：〈四〉加入擺攤的資料來源與指標（玩家成交是流通、租金與手續費才是消耗；GM 供應攤 `stall_sales`、`gold_out:gm_stall` 是全額回收、釋出的道具算營運產出），新增「GM 供應與回收」的分析方法。SQL 與報告腳本還沒有加對應查詢——擺攤正式開放後第一次檢查時補上。

@@ -87,11 +87,19 @@ select jsonb_build_object(
         ) from nb),
     -- 任務獎勵的實際領取（伺服器紀錄 quest_log；站別|任務 → 人數）。nb3 = 打完第一場並回報、nb5 = 完成基礎教學（之後邀請碼的「有效遊玩」也看這張表）
     'newbie_claims', (select jsonb_object_agg(z.kk, z.n) from (select ql.env || '|' || ql.q as kk, count(*) as n from public.quest_log ql where ql.at > now() - interval '14 days' group by 1) z),
+    -- 14. 祝福強化（v1.9.0）：24 小時內一般玩家的爆裝、精華產出、合成、祝福強化；開關狀態與單人異常（單日合成 ≥ 300 顆或精華進帳 ≥ 3,000）
+    'bless_24h', (select jsonb_build_object('on', (select g.v -> 'on' from public.game_config g where g.k = 'bless'),
+        'broke', count(*) filter (where l.ev = 'enh' and l.broke), 'shard_in', coalesce(sum(l.sh) filter (where l.ev = 'enh'), 0),
+        'craft', coalesce(sum(l.bs) filter (where l.ev = 'craft'), 0), 'b_ok', count(*) filter (where l.ev = 'enh' and l.mode = 'b' and l.ok), 'b_fail', count(*) filter (where l.ev = 'enh' and l.mode = 'b' and not l.ok),
+        'test', (select count(*) from public.bless_log t where t.src = 'test' and t.at > now() - interval '24 hours'),
+        'warn', (select jsonb_agg(jsonb_build_array(left(z.user_id::text, 8), z.bs, z.sh)) from (select x.user_id, coalesce(sum(x.bs) filter (where x.ev = 'craft'), 0) as bs, coalesce(sum(x.sh) filter (where x.ev = 'enh'), 0) as sh
+            from public.bless_log x where x.src = 'save' and x.at > now() - interval '24 hours' and coalesce(x.role, 'player') = 'player' group by 1) z where z.bs >= 300 or z.sh >= 3000))
+        from public.bless_log l where l.src = 'save' and l.at > now() - interval '24 hours' and coalesce(l.role, 'player') = 'player'),
     -- 12. 資料量（評估成本與保留期限）
     'sizes', (select jsonb_object_agg(z.t, z.n) from (
         select 'asset_log' as t, count(*) as n from public.asset_log union all select 'audit_log', count(*) from public.audit_log
         union all select 'econ_daily', count(*) from public.econ_daily union all select 'play_day', count(*) from public.play_day
         union all select 'ops_events', count(*) from public.ops_events union all select 'config_log', count(*) from public.config_log
-        union all select 'quest_log', count(*) from public.quest_log union all select 'runs', count(*) from public.runs union all select 'mails', count(*) from public.mails) z),
+        union all select 'quest_log', count(*) from public.quest_log union all select 'bless_log', count(*) from public.bless_log union all select 'runs', count(*) from public.runs union all select 'mails', count(*) from public.mails) z),
     'db_bytes', pg_database_size(current_database())
 )::text as report;

@@ -331,6 +331,16 @@ for (const f in TFQ) {
 }
 MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。可以向招魂師莫迪恩購買。' }
 CFG.items.tfscroll = { q: 1 }; CFG.stack.tfscroll = 99
+// ───── 破碎精華・祝福強化石（v1.9.0，Beta）。伺服器函式在 schema.sql 的「破碎精華・祝福強化石」；開關在 game_config 'bless'（正式站預設 off）。
+//   sh      破碎精華：一般強化失敗、裝備真的破碎時才產生，數量 = base[品質] × lv[破碎前的強化等級]（白綠藍紫紅；金裝尚未開放 = 0）。
+//           回收永遠補不回裝備與強化成本；出售、丟棄、祝福強化失敗都不產生；沒有分解。
+//   craft   合成祝福強化石（鐵匠，100% 成功）：強化石 st ＋ 破碎精華 sh ＋ 金幣 g → 1 顆；max 一次最多幾顆。
+//   祝福強化：成功率、每次的石頭數量（換成祝福強化石）與金幣都和一般強化相同；失敗不破碎、不降級，材料照扣；安定區不能用。
+//   兩種道具：可堆疊、可放倉庫、GM 信件、玩家攤位整包販售；不能賣給 NPC（沒有 sell），任何怪物／寶箱／通關都不掉落。
+CFG.bless = { sh: { base: [2, 3, 5, 8, 12], lv: [0, 0, 0, 0, 0, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20] }, craft: { st: 5, sh: 10, g: 500, max: 99 } }
+MISC.shard = { name: '破碎精華', li: 96, use: 'mat', q: 2, stack: 999, desc: '強化失敗、裝備碎裂時留下的魔力結晶碎片。裝備品質越高、碎裂前的強化等級越高，留下的精華越多。帶到鐵匠葛倫那裡，和強化石、金幣一起合成祝福強化石。不能賣給商人，可以在玩家攤位交易。' }
+MISC.bstone = { name: '祝福強化石', li: 97, use: 'mat', q: 3, stack: 99, desc: '以破碎精華與強化石淬鍊、刻上祝福符文的強化石。用來進行「祝福強化」：成功率、需要的數量與金幣都和一般強化相同，失敗時裝備不會碎裂、也不會降級，但祝福強化石與金幣照樣消耗。安定區內不需要使用。不能賣給商人，可以在玩家攤位交易。' }
+CFG.items.shard = { q: 2 }; CFG.items.bstone = { q: 3 }; CFG.stack.shard = 999; CFG.stack.bstone = 99
 // 各副本的魂魄來源：mobs 精英種類 → 卡片、king 一般王、lord 終局王
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
