@@ -165,6 +165,17 @@ def only(names):
         print(f'{g:18s} 原圖 {sp * 4 / 1e6:6.1f} MB → 圖頁 {dp * 4 / 1e6:5.1f} MB（{len(pages)} 頁）', pages)
     write_js(atlas, groups, files)
 
+def only_file(rels):
+    """只轉換指定的小圖（props／npc／items／ui 底下的 png），更新 OL_FILES 的那幾筆；舊檔不刪（線上舊版用戶端可能還在用）"""
+    path = os.path.join(ROOT, 'src', 'atlas.js'); lines = open(path, encoding='utf-8').read().split('\n')
+    val = lambda pre: json.loads(next(l for l in lines if l.startswith(pre))[len(pre):])
+    atlas, groups, files = val('window.OL_ATLAS = '), val('window.OL_PAGES = '), val('window.OL_FILES = ')
+    for rel in rels:
+        im = Image.open(os.path.join(SRC, rel)).convert('RGBA')
+        files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(im, 'WEBP', lossless=True, quality=100, method=6, exact=True), 'webp')
+        print(rel, os.path.getsize(os.path.join(SRC, rel)), '→', files[rel], os.path.getsize(os.path.join(OUT, files[rel])))
+    write_js(atlas, groups, files)
+
 def write_js(atlas, groups, files):
     js = ('// 由 tools/pack_assets.py 產生，請勿手改。\n'
           '// OL_ATLAS[圖集] = { cw, ch, cols, g: 圖頁組, f: [圖頁, sx, sy, w, h, ox, oy] × 格數 }；OL_PAGES[圖頁組] = [[webp, png, 寬, 高], …]；OL_FILES[原檔] = 轉換後的檔案（assets/v2/ 底下）\n'
@@ -218,5 +229,6 @@ def main():
 
 if __name__ == '__main__':
     if '--only' in sys.argv: only(sys.argv[sys.argv.index('--only') + 1:])
+    elif '--file' in sys.argv: only_file(sys.argv[sys.argv.index('--file') + 1:])
     elif '--bgm' in sys.argv: only_bgm(sys.argv[sys.argv.index('--bgm') + 1:])
     else: main()
