@@ -441,7 +441,7 @@ const SG_DW = 1.3 // 抽成長方向時，「傷害」這一條的權重（其�
 const SG_HP = 2, SG_REGEN = 0.03, SG_SPD = 0.5, SG_DMG = 0 // v1.11.0 第二版：生命 4→2、回復 0.05→0.03（滿 49 張約 +98 生命、+1.5／秒，和舊版生命／回復卡滿級相當，不再兩者兼得還蓋過裝備）； 每張卡：最大生命 +4（並回復 4）、每秒回復 +0.05、移動速度 +0.5%。SG_DMG：技能傷害 %／張（v1.11.0 第二版起為 0：和逐招的傷害成長補的是同一個缺口，見經濟設計 Skill）
 const sgVet = () => { let n = -1; for (const k in G.weapons) n += G.weapons[k] | 0; return Math.max(0, n) } // 這一場已經成長了幾次
 const SG_MAG = 1.45 // 拾取範圍的基礎倍率（補回被移除的磁石卡的一部分）
-const SG_PUBLIC = false // v1.11.0 技能隨機成長：Beta 測試期間，Beta 站的每一場出征都是演習（不開伺服器場次、不掉寶、不結算），不會產生可帶回正式環境的收益
+const SG_PUBLIC = true // v1.11.0 技能隨機成長：2026-12-09 正式發布（false = Beta 站的每一場出征都是演習：不開伺服器場次、不掉寶、不結算）
 const sgDrill = () => !SG_PUBLIC && BETA
 const _D = [15, 22, 32, 45, 64], _C = [5, 7, 10, 14, 19], _A = [8, 12, 17, 24, 33], _T = [10, 15, 22, 32, 45], _E = [12, 18, 26, 38, 55], _N = [0, 0, 1, 1, 2]
 const sgD = ['d', '傷害', _D, 300, 'p'], sgE = ['e', '對精英與王的傷害', _E, 150, 'p']
@@ -535,6 +535,25 @@ function sgApply(ch) {
     else if (ch.li === 'gx') { g.gx = 1; if (S.l[0][0] === 'd') g.d += 20 }
     else { const L = S.l[ch.li]; if (!L) return; g[L[0]] = +Math.min(L[3], g[L[0]] + ch.v).toFixed(2) }
     g.log.push([ch.li, ch.q, ch.v])
+}
+// v1.11.0 營運觀察（2026-12-09）：這一場的選卡與戰力摘要，只在本機累積，結算時跟著 run_settle 一次送出（p_sg）。
+//   戰鬥中不送任何請求；只是分析用的用戶端回報，伺服器不拿它發放任何資產（掉落、金幣、經驗照舊只看伺服器自己的紀錄）。
+//   of／pk：五種品質「出現／被選」的卡數；od／pd：成長方向（d c a n j t s e p m h sig gx new）出現／被選的次數
+const sgoKey = (ch) => (!ch.lv ? 'new' : typeof ch.li === 'number' ? ((SG[ch.k] && SG[ch.k].l[ch.li]) || ['?'])[0] : String(ch.li))
+function sgoNew() {
+    const eq = {}, aw = G.aw
+    for (const [s] of GEAR_SLOTS) { const o = save.eq[s], I = o && ITEMS[o.k]; if (I && canWear(I, G.cls)) eq[s] = [I.q | 0, effE(o) | 0] }
+    return { v: 1, n: 0, of: [0, 0, 0, 0, 0], pk: [0, 0, 0, 0, 0], od: {}, pd: {}, eq, atk: Math.round(G.gear.atk || 0), hp0: Math.round(G.p.maxHp), aw: aw ? Math.round((aw.ba || 0) + (aw.dmg || 0)) : 0, job: G.jobLv0 | 0, nf: G.nf ? G.nf.k : '', pool: (G.pool || []).slice(0, 8) }
+}
+function sgoOffer(list) { const o = G.sgo; if (!o) return; for (const ch of list) { o.of[ch.q | 0]++; const k = sgoKey(ch); o.od[k] = (o.od[k] | 0) + 1 } }
+function sgoPick(ch) { const o = G.sgo; if (!o) return; o.n++; o.pk[ch.q | 0]++; const k = sgoKey(ch); o.pd[k] = (o.pd[k] | 0) + 1 }
+// 結算時送出的摘要（約 1～2 KB）：技能最終等級與累積成長、寶箱 BUFF、變身、首領戰
+function sgoOut() {
+    const o = G.sgo; if (!o) return null
+    const w = {}; for (const k in G.weapons) { const g = gwOf(k), r = [G.weapons[k] | 0]; for (const a of ['d', 'c', 'a', 'n', 'j', 't', 's', 'e', 'p', 'm', 'h']) r.push(+(+g[a] || 0).toFixed(2)); r.push(g.sig ? 1 : 0, g.gx ? 1 : 0); w[k] = r }
+    const bf = {}; for (const k in G.buffs) if (G.buffs[k] > 0) bf[k] = G.buffs[k]
+    return { v: 1, b: BUILD, sg: SG_PUBLIC ? 1 : 0, cls: G.cls, job: o.job, eq: o.eq, atk: o.atk, hp0: o.hp0, aw: o.aw, nf: G.nf ? G.nf.k : o.nf, pool: o.pool, w, n: o.n, of: o.of, pk: o.pk, od: o.od, pd: o.pd, bf,
+        lv: G.p.lvl | 0, t: Math.floor(G.t), kills: G.kills | 0, dmg: Math.round(G.dmgDealt), hp: Math.round(G.p.maxHp), tf: G.tfN | 0, b0: o.b0 || null, b1: o.b1 || null, rev: G.revUsed ? 1 : 0 }
 }
 // 卡片文字：{ title 成長名稱, val 這次的數值, sub 補充（累計／說明） }
 function sgText(ch) {
@@ -1361,6 +1380,7 @@ function newGame(dgi = 0, dfi = 0) {
     // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
     G.fx.push = function (f) { if (SPEC.on && SPEC.fx.length < 80) SPEC.fx.push(f); return Array.prototype.push.call(this, f) }
     if (jb) G.jobLv0 = jobRec(cls).lv
+    G.sgo = sgoNew()
     G.ckId = ckNew(); CK.acc = 0
     calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
     useTheme(G.df); setAtmos(G.df)
@@ -1439,6 +1459,7 @@ function stampede(type, n) {
 function spawnBoss(tier) {
     const D = G.dg, type = (tier === 2 ? D.lord : D.king) || 'king', e = spawnEnemy(type)
     e.tier = tier; e.state = 'chase'; e.slamCd = 3; e.stT = 0; e.summoned = false
+    if (tier === 2 && G.sgo && !G.sgo.b0) G.sgo.b0 = [Math.floor(G.t), Math.round(G.dmgDealt), G.p.lvl] // 營運觀察：終局王登場的時間、累積傷害、戰場等級
     if (e.d.ai === 'lich') lichInit(e)
     else if (tier === 2) { e.hp = e.maxHp = LORD_HP * G.df.hp; e.scale = 1.3; e.r *= 1.3; e.dmg *= 1.4; if (type === 'king') lordInit(e) }
     e.name = e.base = nm(tier === 2 ? 'lord' : 'king')
@@ -1561,6 +1582,7 @@ function killEnemy(e) {
         sfx('monster-death', 1, 0); G.shake = 14
         if (e.d.ai === 'lich') lichDeath(e)
         if (e.lord) for (const t of G.telegraphs) if (t.own === e.id) t.life = t.t
+        if (e.tier === 2 && G.sgo && G.sgo.b0 && !G.sgo.b1) G.sgo.b1 = [Math.floor(G.t), Math.round(G.dmgDealt)]
         if (G.gearOn && e.tier === 2 && !G.won) { G.won = true; winStart(e) } // 清場、討伐寶箱、60 秒後結算
         G.boss = null; $('#bossbar').classList.add('hidden')
         for (const o of G.enemies) if (o.d.boss && o !== e && o.hp > 0) { G.boss = o; $('#bossbar').classList.remove('hidden') }
@@ -4473,7 +4495,7 @@ function lootMailHtml(items) {
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
-function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear, p_end: won ? 'win' : RS.firing ? 'restart' : G.quit ? 'retreat' : 'dead' }; return potArg(a) } // p_end：結束方式（2026-12-08 起記錄，營運統計用；不影響結算內容） // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
+function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear, p_end: won ? 'win' : RS.firing ? 'restart' : G.quit ? 'retreat' : 'dead' }; try { const o = sgoOut(); if (o) a.p_sg = o } catch (_) { } return potArg(a) } // p_end：結束方式（2026-12-08 起記錄，營運統計用；不影響結算內容） // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
 // 本機結算（訪客，或伺服器還沒有 run_* 函式）：把戰利品放進背包／暫存箱，放不下的折成金幣
 function settleLocal() {
     let sold = 0, boxed = 0
@@ -4490,7 +4512,8 @@ async function settleSrv(won, args) {
     for (let k = 0; k < 4; k++) {
         for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出
         if (ACCT.dirty) throw new Error('offline')
-        const r = await OLA.rpc('run_settle', { ...args, p_rev: ACCT.rev })
+        let r
+        try { r = await OLA.rpc('run_settle', { ...args, p_rev: ACCT.rev }) } catch (e) { if (!args.p_sg || !noFn(e)) throw e; delete args.p_sg; r = await OLA.rpc('run_settle', { ...args, p_rev: ACCT.rev }) } // 伺服器還不認得 p_sg（營運觀察摘要）：不帶摘要照常結算
         if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); if (r.sum && r.sum.bc) bcSend(r.sum.bc); return r }
         if (r.reason === 'done') return r
         if (r.reason !== 'stale') throw Object.assign(new Error(r.reason || 'rejected'), { reason: r.reason })
@@ -4668,7 +4691,7 @@ function cardEl(ch, i) {
 function openLevelUp(chest = false) {
     const list = rollChoices()
     if (!list.length) { G.lvlQueue = 0; G.sgMax = 1; return } // 沒有任何技能可以成長：不開畫面，等級照常累積
-    state = 'levelup'; choices = list; G.luChest = chest
+    state = 'levelup'; choices = list; G.luChest = chest; sgoOffer(list)
     const top = Math.max(...list.map((c) => c.q | 0))
     $('#luTitle').textContent = chest ? '寶箱！' : `升級！ Lv ${G.p.lvl}`
     const el = $('#cards'); el.innerHTML = ''
@@ -4684,7 +4707,7 @@ function choose(i) {
     if (ch.kind !== 'w' || !SG[ch.k]) return
     if (SPEC.on) SPEC.pick = ['w', ch.k, ch.lv, ch.q, ch.li, ch.v]
     G.weapons[ch.k] = Math.min(MAXW, ch.lv + 1); if (!ch.lv) G.cd[ch.k] = 0.2
-    sgApply(ch); p.maxHp += SG_HP; p.hp = Math.min(p.maxHp, p.hp + SG_HP)
+    sgoPick(ch); sgApply(ch); p.maxHp += SG_HP; p.hp = Math.min(p.maxHp, p.hp + SG_HP)
     calcStats(); updateSlots()
     $('#levelup').classList.add('hidden'); state = 'play'; p.god = Math.max(p.god, 0.6)
     tone(880, 0.15, 'sine', 0.08, 400); if (ch.q >= 3) tone(1320, 0.35, 'triangle', 0.07, 0, 0.08)
