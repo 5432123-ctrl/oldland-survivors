@@ -222,6 +222,31 @@ r = await call(T, 'bless_t_enh', { p_u: 1, p_rev: tw.rev, p_mode: 'n' }); ok(!r.
   ok(!/tg[^a-z_][^;]*saves|saves[^;]*\btg\b/.test(fns), '沒有任何函式把測試裝備（tg）寫進存檔') }
 { const l = (await db.query(`select count(*)::int c from public.bless_log where src = 'test'`)).rows[0]; ok(l.c >= 4, '測試工坊寫 bless_log（src = test），和真實資產分開統計', l) }
 
+// ── 6b. 正式開放後的舊版用戶端相容（v1.8.0 用戶端不認得精華／祝福石，載入時會丟掉）
+await setOn('all')
+{
+    let rev = await setSave(P, mkSave({ gold: 500000, uid: 900, bag: bagOf([{ u: 1, k: W[2], e: 9 }, { u: 2, k: 'stone', n: 99 }, { u: 3, k: 'shard', n: 37 }, { u: 4, k: 'bstone', n: 5 }]) }))
+    // 舊版用戶端存檔：精華與祝福石不見了（其他道具照舊）
+    const s0 = (await sv(P)).data, d1 = { ...s0, bag: s0.bag.map((o) => (o && (o.k === 'shard' || o.k === 'bstone') ? null : o)) }
+    r = await call(P, 'save_put', { p_data: d1, p_rev: rev }); ok(r.ok && r.fixed && cnt(r.data, 'shard') === 37 && cnt(r.data, 'bstone') === 5, '舊版用戶端存檔弄丟精華／祝福石：伺服器放回去', r)
+    rev = r.rev
+    // 背包與暫存箱全滿：放不下的寄一封不會過期的信
+    const full = { ...r.data, bag: bagOf(Array.from({ length: C.bag }, (_, i) => ({ u: 1000 + i, k: 'stone', n: 1 }))), box: Array.from({ length: C.box || 60 }, (_, i) => ({ u: 2000 + i, k: 'stone', n: 1 })) }
+    await setSave(P, { ...r.data, bag: bagOf([{ u: 1, k: W[2], e: 9 }, { u: 3, k: 'shard', n: 37 }, ...Array.from({ length: C.bag - 2 }, (_, i) => ({ u: 1000 + i, k: 'stone', n: 1 }))]), box: full.box }); rev = (await sv(P)).rev
+    const s1 = (await sv(P)).data, d2 = { ...s1, bag: s1.bag.map((o) => (o && o.k === 'shard' ? { u: 3999, k: 'stone', n: 1 } : o)) }
+    r = await call(P, 'save_put', { p_data: d2, p_rev: rev })
+    const m = (await db.query(`select items, expires_at from public.mails where user_id = $1 and sender = '鐵匠葛倫' order by id desc limit 1`, [P])).rows[0]
+    ok(r.ok && cnt(r.data, 'shard') === 0 && m && m.items[0].k === 'shard' && m.items[0].n === 37 && !m.expires_at, '背包與暫存箱都滿：精華寄信保管（不過期）', [r.ok, m])
+    // 舊版用戶端的一般強化（enhance_item）：照新規則，爆裝留下精華
+    let got = null
+    for (let i = 0; i < 40 && !got; i++) {
+        rev = await setSave(P, mkSave({ gold: 500000, uid: 900, bag: bagOf([{ u: 1, k: W[2], e: 12 }, { u: 2, k: 'stone', n: 99 }]) }))
+        r = await call(P, 'enhance_item', { p_uid: 1, p_rev: rev }); if (r.ok && !r.success && r.sh > 0) got = r
+    }
+    ok(got && got.sh === SH(2, 12) && cnt(got.data, 'shard') === got.sh, '開放後舊版 enhance_item：爆裝也留下精華', got && [got.sh, SH(2, 12)])
+}
+await setOn('off')
+
 // ── 7. GM 統計與開關
 r = await call(G, 'gm_bless_stats', { p_days: 7 }, BETA)
 ok(r && r.on && Array.isArray(r.broke) && r.broke.length > 0 && Array.isArray(r.enh) && r.enh.some((x) => x.mode === 'b') && Array.isArray(r.craft) && r.held && 'shard' in r.held && Array.isArray(r.market) && r.market.length > 0 && Array.isArray(r.test) && r.test.length > 0,

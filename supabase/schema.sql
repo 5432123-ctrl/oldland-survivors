@@ -215,6 +215,9 @@ begin
     end if;
     -- v1.1.1：身上不能留著目前職業穿不上的裝備（舊版用戶端轉職時背包滿了會留在身上）。只搬到背包／暫存箱（道具總數不變），回傳修正後的存檔讓用戶端同步
     d := public._keep_new(d, s.data);
+    -- v1.9.0：破碎精華與祝福強化石只能由伺服器減少（強化、合成、擺攤、倉庫）。存檔上少了就放回去（舊版用戶端不認得這兩種道具，載入時會丟掉）
+    jg := public._bl_keep(uid, d, s.data);
+    if (jg ->> 'fixed')::boolean then d := jg -> 'd'; eqfix := true; end if;
     ef := public._eq_fix(d, public._cfg());
     if (ef ->> 'n')::integer > 0 then d := ef -> 'd'; eqfix := true; end if;
     if is_strict and not force then
@@ -543,6 +546,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found then raise exception 'no profile' using errcode = '28000'; end if;
     if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if public._bl_real(p.role) then return public.enhance_bless(p_uid, p_rev, 'n'); end if; -- v1.9.0：祝福強化開放後，舊版用戶端的一般強化也照新規則（爆裝留下破碎精華）
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端（見「全服重啟」）
     if public._ops_gate('enhance', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 營運狀態：全服緊急維護或這項功能暫停中（見「營運管理中心」）
     select data, rev into d, r from public.saves where user_id = uid for update;
@@ -6907,6 +6911,34 @@ language sql stable security definer set search_path = '' as $$
     select coalesce((public._client() ->> 'ch') = 'beta' and p_role in ('tester', 'gm') and jsonb_typeof(public._cfg() -> 'bless') = 'object', false) and coalesce((
         select (g.v -> 'on' ->> 'beta') in ('all', 'tester') from public.game_config g where g.k = 'bless'), false)
 $$;
+-- 存檔上的破碎精華／祝福強化石不能比雲端少（只有伺服器函式能減少）：少了就放回背包；背包與暫存箱都滿了就寄一封不會過期的信。回傳 { d, fixed }
+create or replace function public._bl_keep(p_uid uuid, p_new jsonb, p_old jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    c     jsonb := public._cfg();
+    d     jsonb := p_new;
+    k     text;
+    n0    integer;
+    n1    integer;
+    r     jsonb;
+    fixed boolean := false;
+begin
+    if jsonb_typeof(p_old) <> 'object' or jsonb_typeof(d) <> 'object' then return jsonb_build_object('d', d, 'fixed', false); end if;
+    foreach k in array array['shard', 'bstone'] loop
+        select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n0 from public._inv(p_old) t(x) where t.x ->> 'k' = k;
+        continue when n0 = 0;
+        select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n1 from public._inv(d) t(x) where t.x ->> 'k' = k;
+        continue when n1 >= n0;
+        r := public._bag_add(d, k, n0 - n1, coalesce(c, '{}'::jsonb) || jsonb_build_object('stack', coalesce(c -> 'stack', '{}'::jsonb) || jsonb_build_object(k, case k when 'shard' then 999 else 99 end)));
+        d := r -> 'd'; fixed := true;
+        if coalesce((r ->> 'left')::integer, 0) > 0 then
+            insert into public.mails (user_id, to_name, sender, title, body, items)
+            values (p_uid, d ->> 'name', '鐵匠葛倫', '代為保管的強化材料', '背包放不下的強化材料先替你保管在這裡，記得領取。', jsonb_build_array(jsonb_build_object('k', k, 'n', (r ->> 'left')::integer)));
+        end if;
+    end loop;
+    return jsonb_build_object('d', d, 'fixed', fixed);
+end $$;
+
 -- 背包裡（只算背包，不算暫存箱）有幾個 p_k
 create or replace function public._bl_bag(p_d jsonb, p_k text) returns integer
 language sql immutable set search_path = '' as $$
@@ -7285,7 +7317,7 @@ begin
     return jsonb_build_object('ok', true, 'on', v1 -> 'on');
 end $$;
 
-revoke execute on function public._bl_cost(text, integer), public._bl_shards(jsonb, integer, integer), public._bl_real(text), public._bl_test(text), public._bl_bag(jsonb, text),
+revoke execute on function public._bl_cost(text, integer), public._bl_shards(jsonb, integer, integer), public._bl_real(text), public._bl_test(text), public._bl_bag(jsonb, text), public._bl_keep(uuid, jsonb, jsonb),
     public._bl_log(uuid, text, text, text, text, integer, integer, integer, boolean, boolean, integer, integer, integer, numeric, integer), public._bl_tw(uuid),
     public.bless_state(), public.enhance_bless(integer, integer, text), public.bless_craft(integer, integer), public.bless_kit(), public.bless_t_enh(integer, integer, text),
     public.bless_t_craft(integer, integer), public.gm_bless_stats(integer), public.gm_bless_set(text, text) from public, anon, authenticated;
