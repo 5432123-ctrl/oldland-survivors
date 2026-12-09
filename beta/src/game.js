@@ -82,7 +82,7 @@ const IMAGES = {
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
     townGround: 'town/ground.jpg', arch: 'props/oldland-central-arch-235x235.png', board: 'props/oldland-central-board-154x154.png', mirror: 'props/oldland-central-mirror-144x176.png',
-    church: 'props/oldland-central-church-265x265.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
+    shrine: 'props/oldland-soul-shrine-216x216.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
     house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
     pstall: 'props/player-stall2-6x112x108.png', // 玩家擺攤：所有攤位共用這一張，6 種條紋布棚橫排（第二版）
@@ -767,7 +767,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.7.0'
+const BUILD = '1.8.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3217,10 +3217,10 @@ function soulLoad() { if (SOUL.img) return; const im = SOUL.img = new Image(); i
 function altarLoad() { soulLoad(); if (SOUL.altar) return; const im = SOUL.altar = new Image(); im.onload = () => { SOUL.aok = true }; im.onerror = () => { SOUL.altar = null }; im.src = aurl('ui/altar.png?v=1') }
 function soulSfxLoad() { if (SOUL.sfx || !ac) return; SOUL.sfx = true; for (let i = 0; i < 5; i++) fetch(`assets/audio/soul-${i}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf['soul-' + i] = buf }).catch(() => {}) }
 // 魂火光暈：每種品質一張 48×48 的放射漸層，建立一次、縮放著畫（不在每幀建立漸層）
-function soulGlow(c, q, x, y, rx, ry, a) {
+function soulGlow(c, q, x, y, rx, ry, a, op) {
     let g = SOUL.glow[q]
     if (!g) { g = SOUL.glow[q] = document.createElement('canvas'); g.width = g.height = 48; const x2 = g.getContext('2d'), gr = x2.createRadialGradient(24, 24, 0, 24, 24, 24); gr.addColorStop(0, SOUL_QC[q]); gr.addColorStop(0.45, SOUL_QC[q] + '66'); gr.addColorStop(1, SOUL_QC[q] + '00'); x2.fillStyle = gr; x2.fillRect(0, 0, 48, 48) }
-    const o = c.globalAlpha, m = c.globalCompositeOperation, s = c.imageSmoothingEnabled; c.globalAlpha = a; c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true
+    const o = c.globalAlpha, m = c.globalCompositeOperation, s = c.imageSmoothingEnabled; c.globalAlpha = a; c.globalCompositeOperation = op || 'lighter'; c.imageSmoothingEnabled = true
     c.drawImage(g, x - rx, y - ry, rx * 2, ry * 2); c.globalAlpha = o; c.globalCompositeOperation = m; c.imageSmoothingEnabled = s
 }
 // 畫一幀魂魄：腳底中心在 (x, y)。fade：下半身往下漸漸變淡（靈體沒有腳）
@@ -3234,11 +3234,14 @@ function soulBlit(c, k, fr, x, y, z, a, flip, fade) {
     c.restore(); c.globalAlpha = o
 }
 // 靈體：魂火光暈＋半透明的待機圖＋往上飄的魂火。位置與粒子都由時間算出（無狀態），不建立任何物件；lite（精簡特效）時不畫光暈、粒子減量
-function soulFig(c, k, x, y, t, s, a, flip, lite) {
-    const F = FORMS[k], q = soulQ(k), h = F.gh * s, z = h / SOUL_H[SOUL_ROW[k]], fy = y + Math.sin(t * 2.1) * 3 * s
-    if (!lite) soulGlow(c, q, x, fy - h * 0.5, h * 0.7, h * 0.8, Math.min(1, a * (0.85 + 0.15 * Math.sin(t * 5))))
-    soulBlit(c, k, Math.floor(t * 5), x, fy, z, a, flip, true)
-    if (!lite) { const m0 = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; soulBlit(c, k, Math.floor(t * 5), x, fy, z, a * 0.4, flip, true); c.globalCompositeOperation = m0 } // 再疊一層發亮：在草地、石地上都看得出是靈體
+// md：0 全部（戰場、祭壇）；1 只畫本體（村莊：跟著 y 排序）；2 只畫自發光（村莊：畫在夜色之後，不被天色壓暗）。gs：光暈放大倍率
+function soulFig(c, k, x, y, t, s, a, flip, lite, md, gs) {
+    const F = FORMS[k], q = soulQ(k), h = F.gh * s, z = h / SOUL_H[SOUL_ROW[k]], fy = y + Math.sin(t * 2.1) * 3 * s, G2 = gs || 1
+    if (md === 1) { soulBlit(c, k, Math.floor(t * 5), x, fy, z, a, flip, true); return }
+    if (!lite) soulGlow(c, q, x, fy - h * 0.5, h * 0.7 * G2, h * 0.8 * G2, Math.min(1, a * (0.85 + 0.15 * Math.sin(t * 5))))
+    else if (md === 2) soulGlow(c, q, x, fy - h * 0.45, h * 0.5 * G2, h * 0.55 * G2, a * 0.7) // 精簡：只留一層小光暈（一次貼圖），品質顏色仍看得出來
+    if (!md) soulBlit(c, k, Math.floor(t * 5), x, fy, z, a, flip, true)
+    if (!lite || md === 2) { const m0 = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; soulBlit(c, k, Math.floor(t * 5), x, fy, z, a * 0.4, flip, true); c.globalCompositeOperation = m0 } // 再疊一層發亮：在草地、石地上都看得出是靈體
     const n = lite ? 2 : 3 + q, o = c.globalAlpha, m = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; c.fillStyle = SOUL_QC[q]
     for (let i = 0; i < n; i++) {
         const u = (t * 0.7 + i / n) % 1, ang = i * 2.4 + t * 1.1
@@ -3306,9 +3309,20 @@ function townSouls(list, L, Tp, vw, vh) {
     if (vis.length > full) vis.sort((a, b) => Math.abs(a.x - p.x) + Math.abs(a.y - p.y) - Math.abs(b.x - p.x) - Math.abs(b.y - p.y))
     vis.forEach((o, i) => { const g = townSoulPos(o, o.soF, now); g.lv = i < full ? 0 : 1; list.push(g) })
 }
+// 村莊的靈體分兩段畫：本體跟著 y 排序（前後遮擋正確），自發光（光暈、發亮層、魂火）在天色之後另外畫，夜色只壓暗地面與建築、不壓暗魂魄本身的光。
+// 光暈以戰場的大小為準（村莊本體縮成 0.78，光暈放回 1 倍）；白天在亮草地上 lighter 疊不出顏色，所以本體底下再墊一層淡淡的品質底色
+const VSE = []
 function townSoulDraw(g) {
-    const t = performance.now() / 1000 + (g.own ? 0 : (g.o.at || 0)), lite = g.lv > 0
-    soulFig(ctx, g.f, g.x, g.y, lite && !g.own ? Math.floor(t * 8) / 8 : t, 0.78, g.own ? 0.75 : 0.65, g.sd < 0, lite); VS.draws++
+    const t0 = performance.now() / 1000 + (g.own ? 0 : (g.o.at || 0)), lite = g.lv > 0, t = lite && !g.own ? Math.floor(t0 * 8) / 8 : t0
+    g.tt = t; g.a = g.own ? 0.75 : 0.65
+    const q = soulQ(g.f), hh = FORMS[g.f].gh * 0.78, fy = g.y + Math.sin(t * 2.1) * 3 * 0.78
+    if (DN.day > 0.05) soulGlow(ctx, q, g.x, fy - hh * 0.5, hh * 0.62, hh * 0.72, (lite ? 0.22 : 0.3) * DN.day, 'source-over')
+    soulFig(ctx, g.f, g.x, g.y, t, 0.78, g.a, g.sd < 0, lite, 1); VSE.push(g); VS.draws++
+}
+function townSoulEmit() {
+    const b = 1 + 0.25 * DN.n // 夜裡稍微再亮一點：環境暗、魂魄更顯眼
+    for (const g of VSE) soulFig(ctx, g.f, g.x, g.y, g.tt, 0.78, Math.min(1, g.a * b), g.sd < 0, g.lv > 0, 2, 1 / 0.78)
+    VSE.length = 0
 }
 const TFS = { key: null, on: false, off: false, got: false, kit: false, un: new Set(), bank: {}, tdia: 0, tw: null, vt: {}, busy: false, pre: null, tab: 'sum', sel: '', fq: 0, fuse: {}, last: null, odds: false, pvT: 0 }
 const TF_WHY = { off: '招魂系統目前沒有開放。', bad: '這個操作無法完成，請重新整理後再試。', noitem: '魂魄庫裡沒有足夠的重複魂魄。', gold: '金幣不夠。', dia: '鑽石不夠。', full: '背包放不下了，請先整理背包。',
@@ -4271,7 +4285,9 @@ const TW = 1810, TH = 1357
 const MIRROR_X = 900, MIRROR_Y = 432, MIRROR_S = 0.575
 // w：圖寬（正方形），ax/ay：圖上的落地點（取自 OLDLAND props-central），r：阻擋半徑（0 = 可穿過），fade：玩家走到後面時半透明
 const TPROP = {
-    fountain: { w: 236, ax: 118, ay: 129, r: 96 }, hall: { w: 274, ax: 137, ay: 174, r: 92, fade: 1 }, church: { w: 266, ax: 133, ay: 212, r: 76, fade: 1 },
+    fountain: { w: 236, ax: 118, ay: 129, r: 96 }, hall: { w: 274, ax: 137, ay: 174, r: 92, fade: 1 },
+    // 招魂祭壇（v1.8.0，取代原本的教堂）：圓形石造台座，腳底點取台座中心，阻擋範圍和台座外牆一致
+    shrine: { w: 216, ax: 108, ay: 127, r: 84, fade: 1 },
     windmill: { w: 274, ax: 137, ay: 205, r: 56, fade: 1 }, shop: { w: 210, ax: 105, ay: 138, r: 72, fade: 1 }, house1: { w: 187, ax: 93.5, ay: 127, r: 62, fade: 1 },
     house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
     well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, mirror: { w: 144 * MIRROR_S, h: 176 * MIRROR_S, ax: 72 * MIRROR_S, ay: 152 * MIRROR_S, r: 16 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
@@ -4284,7 +4300,7 @@ const TPROP = {
 }
 const TOWN_OBJ = [
     ['fountain', 950, 592], ['hall', 262, 190], ['shop', 1690, 215], ['board', 1060, 415], ['mirror', MIRROR_X, MIRROR_Y], ['arch', 425, 1215],
-    ['church', 170, 900], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
+    ['shrine', 170, 890], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
     ['house3', 700, 175], ['house1', 1240, 175],
     ['pine', 480, 110], ['grove1', 930, 120], ['pinegrove', 1460, 130], ['pinegrove', 70, 420], ['oak1', 60, 700], ['grove1', 80, 1200], ['pine', 240, 1310],
     ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
@@ -4309,7 +4325,8 @@ const NPCS = [
         fn: () => { if (enhOn()) return openForge(); renderShop(); refreshMenu(); show('#shop', true) } },
     { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
     // 招魂師：招魂祭壇、魂魄、融合、收藏與招魂幡。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
-    { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 1206, y: 690, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
+    // v1.8.0：搬到村莊西側的招魂祭壇（原教堂的位置），站在台階右前方
+    { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 238, y: 962, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
     { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
@@ -5890,8 +5907,7 @@ const DN = {
         house1: [[130, 80, 3, 5], [45, 116, 2, 5], [71, 122, 3, 5], [105, 130, 3, 4], [153, 115, 2, 5]],
         house3: [[64, 87, 3, 5], [37, 131, 2, 4], [89, 143, 3, 4], [130, 137, 2, 6], [158, 130, 2, 5]],
         shop: [[75, 79, 2, 3], [147, 92, 2, 3], [143, 132, 7, 6], [97, 140, 2, 4]],
-        hall: [[76, 109, 3, 3], [174, 118, 3, 3], [70, 147, 3, 3], [90, 147, 3, 3], [140, 148, 3, 3], [170, 158, 3, 3], [72, 177, 3, 4], [163, 182, 4, 4], [200, 148, 2, 4], [202, 180, 2, 4]],
-        church: [[105, 128, 3, 6], [133, 127, 3, 6], [105, 165, 3, 5], [67, 200, 3, 5], [148, 211, 3, 5], [182, 210, 3, 5], [193, 205, 3, 5]]
+        hall: [[76, 109, 3, 3], [174, 118, 3, 3], [70, 147, 3, 3], [90, 147, 3, 3], [140, 148, 3, 3], [170, 158, 3, 3], [72, 177, 3, 4], [163, 182, 4, 4], [200, 148, 2, 4], [202, 180, 2, 4]]
     },
     hallLamp: [[81, 180], [146, 186]] // 公會大廳門口的兩盞壁燈
 }
@@ -5971,6 +5987,39 @@ function dnLight(g, x, y, r, c, a) {
     if (!gr) { gr = DN.grad[c] = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, `rgba(${c},1)`); gr.addColorStop(0.5, `rgba(${c},0.55)`); gr.addColorStop(1, `rgba(${c},0)`) }
     g.save(); g.translate(x, y); g.scale(r, r * 0.72); g.globalAlpha = a; g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore()
 }
+// 招魂祭壇的冥火（v1.8.0）：四個火盆的冷色火焰、石碑骷髏的眼睛、台座上的法陣與幾顆飄浮的魂火。
+// 靜態石造建築是一張圖，會動的部分全部用程式畫（無狀態：只由時間與編號算出），只有祭壇在畫面內時才畫；畫在夜色之後，所以夜裡是自發光。
+// 白天只有微弱的火光；黃昏起隨天色（dnLit）慢慢變亮，清晨反過來。光照圖只加 1 個大範圍＋4 個火盆的光，魂火粒子不當光源
+const SHRINE = {
+    o: null,
+    fire: [[-44, -55], [44, -55], [-44, 1], [44, 1]], // 火焰中心（相對腳底點，世界座標）
+    eye: [0, -83], ring: [0, -12, 70, 40]
+}
+function shrineFx(o, st) {
+    const l = DN.on ? dnLit(0.22) : 0, lite = QL.lvl >= 2, base = 0.16 + 0.84 * l
+    for (let i = 0; i < 4; i++) {
+        const [fx, fy] = SHRINE.fire[i], x = o.x + fx, y = o.y + fy, fl = 0.86 + Math.sin(st * 8.3 + i * 1.9) * 0.08 + Math.sin(st * 19.1 + i * 3) * 0.06
+        scnGlow(x, y - 2, 15 * fl, 20 * fl, '96,236,214', 0.5 * base * fl)
+        if (l > 0.05) scnGlow(x, y + 4, 34, 24, '70,150,190', 0.3 * l)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#9ff7e6'
+        for (let j = 0, m = lite ? 1 : 3; j < m; j++) { // 往上飄的火星
+            const u = (st * 0.9 + j / m + i * 0.37) % 1
+            ctx.globalAlpha = base * (1 - u) * 0.9; ctx.fillRect(Math.round(x + Math.sin(st * 3 + j * 2.2 + i) * 3), Math.round(y - 6 - u * 22), 1, 2)
+        }
+        ctx.restore()
+    }
+    const ex = o.x + SHRINE.eye[0], ey = o.y + SHRINE.eye[1]
+    scnGlow(ex, ey, 9, 5, '120,255,226', (0.25 + 0.55 * l) * (0.85 + Math.sin(st * 2.3) * 0.15))
+    if (l <= 0.05) return
+    const [rx, ry, rw, rh] = SHRINE.ring // 台座上的法陣：夜裡淡淡亮起、緩慢呼吸
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22 * l * (0.75 + Math.sin(st * 1.4) * 0.25); ctx.strokeStyle = '#6fe0d0'; ctx.lineWidth = 1.5
+    ctx.beginPath(); ctx.ellipse(o.x + rx, o.y + ry, rw, rh, 0, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.ellipse(o.x + rx, o.y + ry, rw * 0.55, rh * 0.55, 0, 0, TAU); ctx.stroke()
+    ctx.restore()
+    for (let i = 0, m = lite ? 2 : 5; i < m; i++) { // 繞著祭壇飄浮的魂火（不是光源）
+        const s = hash(i, 7, 93), a = st * (0.35 + s * 0.25) + i * 1.3, x = o.x + Math.cos(a) * (50 + s * 30), y = o.y - 30 + Math.sin(a) * (22 + s * 12) - Math.sin(st * 1.7 + i) * 10
+        scnGlow(x, y, 6, 6, i & 1 ? '150,140,255' : '110,240,220', 0.55 * l * (0.7 + 0.3 * Math.sin(st * 3 + i)))
+    }
+}
 // 天色＋燈光：畫完所有物件之後呼叫（還在世界座標的 transform 裡）
 function dnNight(L, Tp, vw, vh, list, st) {
     const n = DN.n, lite = QL.lvl >= 2
@@ -5995,6 +6044,7 @@ function dnNight(L, Tp, vw, vh, list, st) {
             const t = o.t
             if (t.lamp !== undefined) { const l = dnLit(0.3 + hash(o.li, 1, 77) * 0.22); if (l > 0) { const fl = 0.95 + Math.sin(st * 9.3 + o.li * 2.1) * 0.05; const cx = o.x + t.fx * 0.6, cy = o.y - 10; dnLight(g, cx, cy, 210 * fl, lampC, 0.5 * l); dnLight(g, cx, cy, 120 * fl, lampC, 0.6 * l); dnLight(g, cx, cy, 55, lampC, 0.55 * l); dnLight(g, o.x + t.fx, o.y + t.fy, 50, lampC, 0.8 * l) } } // 光圈照得遠、越靠近燈越亮（三層疊加）
             else if (DN.win[o.img]) { const W0 = DN.win[o.img], ox = o.x - t.ax, oy = o.y - t.ay; for (let j = 0; j < W0.length; j += 2) dnLight(g, ox + W0[j][0], oy + W0[j][1] + 14, 46, winC, 0.55 * dnLit(0.3)) }
+            else if (o.img === 'shrine') { const l = dnLit(0.22); if (l > 0) { dnLight(g, o.x, o.y - 20, 150, '60,104,150', 0.5 * l); for (const f of SHRINE.fire) dnLight(g, o.x + f[0], o.y + f[1] + 10, 64, '70,176,184', 0.55 * l) } } // 冥火：冷色、範圍只在祭壇附近
             else if (o.img === 'fountain') dnLight(g, o.x, o.y - 40, 120, softC, 0.35 * lv) // 噴水池的水面反光，讓廣場中心不會太暗
             else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70 * MIRROR_S, 90 * MIRROR_S, '120,130,190', 0.6 * lv)
         } else if (o.k !== 8) dnLight(g, o.x, o.y - 26, o.k === 0 ? 90 : 70, softC, (o.k === 0 ? 0.85 : 0.6) * lv) // 人物附近保持看得清楚
@@ -6028,7 +6078,7 @@ function dnNight(L, Tp, vw, vh, list, st) {
                 continue
             }
             const W0 = DN.win[o.img]; if (!W0) continue
-            const ox = o.x - t.ax, oy = o.y - t.ay, warm = o.img === 'church' ? '255,214,150' : '255,186,96'
+            const ox = o.x - t.ax, oy = o.y - t.ay, warm = '255,186,96'
             for (let j = 0; j < W0.length; j++) {
                 const w = W0[j], s = hash(o.x | 0, j, 78)
                 let l = dnLit(0.25 + s * 0.3)
@@ -6118,6 +6168,7 @@ function renderTown() {
             else ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w)
             ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
             if (o.img === 'mirror') mirrorGlow(o)
+            else if (o.img === 'shrine') SHRINE.o = o
             else if (o.img === 'fountain') fountainFx(o)
             else if (SCN.on && SCN.smoke[o.img]) scnSmoke(SCN.smoke[o.img], o.x - t.ax, o.y - t.ay, st)
         } else if (o.k === 5) {
@@ -6138,6 +6189,8 @@ function renderTown() {
     if (DN.on) dnUpdate()
     if (SCN.on && DN.day > 0) scnFlies(L, Tp, vw, vh, st)
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
+    if (SHRINE.o) { shrineFx(SHRINE.o, st); SHRINE.o = null }
+    if (VSE.length) townSoulEmit()
     if (DN.test) dnTestUI()
     // 螢幕座標的文字：互動點標籤、名字、對話泡泡
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
