@@ -1175,6 +1175,11 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #wbc i { font-style: normal; margin-right: 6px; }
 #wbc .it { font-weight: bold; }
 #wbc.ok { border-color: #ffd766aa; background: linear-gradient(90deg, #0000, #2a1d04ee 12%, #2a1d04ee 88%, #0000); }
+#wbc.awk1 { border-color: #9fd8ffaa; background: linear-gradient(90deg, #0000, #08182aee 12%, #08182aee 88%, #0000); color: #e6f4ff; }
+#wbc.awk2 { border-color: #c6a0ffcc; background: linear-gradient(90deg, #0000, #1a0c2cf2 12%, #1a0c2cf2 88%, #0000); color: #f2e8ff; text-shadow: 0 0 6px #9a6aff; }
+#wbc.awk3 { border-color: #ffd766; border-width: 2px; background: linear-gradient(90deg, #0000, #2c1d02f5 10%, #3a2604f5 50%, #2c1d02f5 90%, #0000); color: #fff6d8; font-weight: bold; font-size: clamp(14px, 2.2vw, 18px); text-shadow: 0 0 10px #ffb020; animation: awk3 2.4s ease-in-out infinite; }
+@keyframes awk3 { 0%, 100% { box-shadow: 0 0 10px #ffc94022; } 50% { box-shadow: 0 0 22px #ffc94066; } }
+#chatLog .bc.awk1 { color: #bfe6ff; } #chatLog .bc.awk2 { color: #dcc6ff; } #chatLog .bc.awk3 { color: #ffe08a; font-weight: bold; }
 #wbc.fail { border-color: #ff6a5a88; background: linear-gradient(90deg, #0000, #2a0b08ee 12%, #2a0b08ee 88%, #0000); color: #ffd2c8; }
 #chatLog .bc { color: #ffe9b0; } #chatLog .bc.fail { color: #ffc4b8; } #chatLog .bc .it { font-weight: bold; color: inherit; margin: 0; }
 #chatLog .bc b.it { margin-right: 0; }
@@ -1427,3 +1432,15 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #forgeWin.port .fcr { grid-template-columns: 18px 1fr 70px 80px; } #forgeWin.port .fcr em { display: none; } #forgeWin.port .fsrc { margin-left: 0; }
 .frules { overflow: auto; }
 .sitem .sqty { width: 52px; font-size: 14px; padding: 3px 6px; text-align: right; }
+
+/* ── v1.10.0 高階強化覺醒（Beta）：裝備說明的三個門檻、角色能力欄的覺醒總和與試穿 ── */
+.taw { margin-top: 6px; padding-top: 5px; border-top: 1px solid #ffd76633; font-size: 11.5px; line-height: 1.45; }
+.taw .awh, #eqStats .awh { color: #ffd766; font-weight: bold; font-size: 12px; margin-bottom: 2px; } .awh small { color: #c9a8ff; font-weight: normal; margin-left: 4px; }
+.awr { color: #7d7563; margin: 2px 0; } .awr b { display: block; font-size: 11.5px; color: #8f866f; } .awr span { display: block; }
+.awr.on { color: #e9dcbc; } .awr.on b { color: #9fe0ff; }
+.taw small { display: block; margin-top: 3px; color: #8a8169; font-size: 10.5px; } #tip .ts.enh small { color: #c9a8ff; margin-left: 4px; font-size: 10.5px; }
+#eqStats .eqaw { grid-column: 1 / -1; margin-top: 4px; padding-top: 4px; border-top: 1px dashed #d9b45a44; display: block; white-space: normal; }
+#eqStats .eqaw div { display: block; white-space: normal; } #eqStats .eqaw small { display: block; color: #8a8169; font-size: 10.5px; line-height: 1.4; }
+#eqStats .eqaw .awl { display: flex; flex-wrap: wrap; gap: 0 10px; } #eqStats .awl span { color: #bfe6ff; } #eqStats .awl span.cap { color: #ffb07a; }
+#eqStats .awlg { color: #ffe08a; font-size: 11px; line-height: 1.4; margin-top: 2px; }
+#eqStats .awt { margin-top: 4px; color: #c9a8ff; font-size: 11px; } #eqStats .awt button { margin: 2px 3px 2px 0; padding: 1px 7px; font-size: 11px; white-space: nowrap; width: auto; min-width: 0; } #eqStats .awt button.on { border-color: #c9a8ff; color: #fff; background: #3a2a5a; }
