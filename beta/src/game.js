@@ -617,7 +617,7 @@ const enhCost = (o) => ({ gold: ENH_GOLD[o.e || 0], stone: ENH_STONE[o.e || 0] }
 //   品質係數 AW_Q：同一階的覺醒能力 × 品質係數（白 0.6 … 紅 1.15），高品質高強化仍有優勢；傳奇效果的傷害另外隨攻擊力（品質與強化）成長。
 //   多件疊加：每一種能力都有覺醒總和上限 AW_CAP；防具的傳奇（+15）同一組只觸發一個效果，多件只縮短冷卻或增加層數。
 //   額外攻擊（共鳴追擊、傳奇效果）只由普攻出手觸發，不由命中觸發，所以不會互相連鎖；傳奇效果每秒最多一次。
-const AW_PUBLIC = false // 正式公開時改成 true（目前只有 Beta 站的測試帳號）
+const AW_PUBLIC = true // v1.10.0 正式公開（2026-12-09）；改回 false 並執行 release-1100-rollback.sql 可以關閉
 const awOn = () => AW_PUBLIC || (BETA && isTester())
 const AW_Q = [0.6, 0.75, 0.9, 1, 1.15, 1.25] // 白、綠、藍、紫、紅、金
 const AW_T1 = { 10: 1, 11: 1.25, 12: 1.4, 13: 1.6, 14: 1.8, 15: 2 } // 第一次覺醒能力隨強化等級的成長
@@ -856,7 +856,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.9.0'
+const BUILD = '1.10.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
