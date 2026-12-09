@@ -76,7 +76,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 // 原始素材路徑 → 實際下載的網址（有轉換版就用轉換版）
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
-    tfc: 'items/tfcards.png?v=1', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=5', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    tfc: 'items/tfcards.png?v=2', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=5', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -1124,7 +1124,7 @@ function newGame(dgi = 0, dfi = 0) {
 function calcStats() {
     const P = G.passives, s = G.st, g = G.gear || {} // g：出征時穿戴的裝備能力（見 gearTotal）
     const B = G.buffs || {} // 戰地寶箱的 BUFF（只在當局有效）
-    const nfF = !G.tf && G.nf ? G.nf.F : null // 一般變身的爆擊與技能冷卻（傳奇變身期間不算；攻速、傷害、移動、減傷在各自的掛點用 afOf）
+    const nfF = !G.tf && G.nf ? G.nf.F : null // 入體魂魄的爆擊與技能冷卻（傳奇變身期間不算；攻速、傷害、移動、減傷在各自的掛點用 afOf）
     // 傷害＝技能倍率（各技能原本的數字）×（攻擊力 ÷ ATK_REF）× 永久增益 × 戰場增益 × 暴擊與條件加成
     //   攻擊力＝職業基礎 CLS_ATK＋武器與手套的固定攻擊力（含強化）。永久增益與戰場增益分開相乘：BUFF 疊得再多，裝備之間的差距比例都不變
     s.atk = CLS_ATK + (g.atk || 0)
@@ -3098,7 +3098,7 @@ function tfFree(spr) { const g = heroG(spr); if (g && G && g !== heroG(G.spr || 
 function tfStart(k, why, secs) {
     const F = FORMS[k], p = G.p; if (!F || G.tf || p.dead || G.ghost || G.demo) return false
     const spr = tfSpr(F, G.cls), dur = secs > 0 ? secs : F.secs; tfLoad(spr) // secs：GM 傳奇事件指定的持續時間（伺服器限制 30～180 秒）
-    G.tf = { k, F, t: dur, dur, spr, why, warn: false }; G.tfUsed = 1; G.tfN = (G.tfN | 0) + 1; nfHp(false) // 一般變身的生命加成先拿掉（能力只算一個）
+    G.tf = { k, F, t: dur, dur, spr, why, warn: false }; G.tfUsed = 1; G.tfN = (G.tfN | 0) + 1; nfHp(false) // 入體魂魄的生命加成先拿掉（能力只算一個；靈體在傳奇變身期間隱藏）
     p.hp = Math.max(p.hp, Math.round(p.maxHp * F.heal)); p.god = Math.max(p.god, 2.5); p.slowT = 0
     for (const w in G.cd) if (!TF_HOLD[w]) G.cd[w] = Math.min(G.cd[w], 0.15) // 攻擊技能立刻就緒
     calcStats()
@@ -3114,7 +3114,7 @@ function tfStart(k, why, secs) {
 }
 function tfEnd(quiet) {
     const tf = G && G.tf; if (!tf) return
-    G.tf = null; nfHp(true) // 回到一般變身（不重複扣卷軸）
+    G.tf = null; nfHp(true) // 回到原本的職業外觀與入體的魂魄（不重複扣招魂幡）
     if (!G.ghost) { calcStats(); NET.acc = 9 }
     if (!quiet) { const p = G.p; G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 120, t: 0, life: 0.4, s: 1, g: 2 }); if (!G.ghost) { addNum(p.x, p.y - 76, '變身結束', '#cfc4a8', true); tone(440, 0.5, 'sine', 0.07, -300) } }
     tfFree(tf.spr); tfHud()
@@ -3146,60 +3146,112 @@ function tfAura(p, tf) {
     ctx.restore()
 }
 
-// ───────────────────────── 一般變身・變身卡・合成・收藏（2026-12-09，Beta） ─────────────────────────
-// 怪物的姿態可以收藏成「一般變身」：沿用上面的共用變身機制（同一組掛點、同一份怪物圖集，不另外複製圖片、不改戰鬥）。
-//   * 一般變身（FORMS 裡 perm: true）：出征前選一個已解鎖的變身、消耗 1 張變身卷軸，效果持續整場副本（G.nf）。職業、JOB、技能、裝備、戰場成長全部照舊，
-//     不使用怪物的技能，也不改碰撞。主要能力是攻擊速度（普攻出手頻率），再加一項各自的特色（傷害、移動、減傷、生命、爆擊、技能冷卻）。
-//   * 傳奇變身（死亡騎士，G.tf）觸發時暫時取代一般變身：能力只算其中一個（afOf = G.tf || G.nf），結束後回到一般變身，不重複扣卷軸。
-//   * 怪物圖集沒有翻滾與跑步攻擊：翻滾改播走路、移動中出手播站立攻擊（mon: true）。sc = 換算成玩家體型的繪製倍率（BOSS 縮小、小怪放大；腳底錨點不變）。
-//   * 變身卡、解鎖、卷軸、合成、收藏都由伺服器管帳（schema.sql「變身卡・合成・收藏」）；這裡只負責顯示、選擇與套用能力。設定在 LOOT.CFG.tf。
-//   * 素材：只載入自己這一隻的圖頁組（哥布林系本來就常駐；墓穴系每隻一組），圖鑑只用卡片小圖（items/tfcards.png），預覽動作時才載入那一隻、換下一隻就放掉。
-// 新增一個變身：loot.js 的 TFQ／TFN／TFD 加一筆（＋副本的 tc 來源）、這裡的 FORMS 加一筆並把鍵加到 FORMK 最後面、重跑 tools/gen-tfcard-icons.py。
-const NFORM = (name, spr, sc, o) => Object.assign({ name, spr, sc, perm: true, mon: true, secs: 0, haste: 1, dmg: 1, spd: 1, dr: 0, heal: 0, hp: 1, crit: 0, cdr: 0 }, o, { anim: Math.min(o.aspd, 1.25) })
+// ───────────────────────── 招魂・魂魄入體・魂魄融合・魂魄收藏（2026-12-09，Beta；原「一般變身」重製） ─────────────────────────
+// 魂魄 = 怪物的靈體。出征前選一個已收服的魂魄「入體」、消耗 1 張招魂幡，效果持續整場副本（G.nf）。
+//   * 魂魄不替換玩家外觀：玩家保留職業的外觀、武器與全部動作；魂魄以半透明靈體飄在身邊（soulFollow），只是畫面效果——
+//     沒有實體、碰撞、生命、仇恨、AI、攻擊與擊殺判定；能力直接套在玩家身上（afOf 的共用掛點：攻速、傷害、移動、減傷、生命、爆擊、冷卻）。
+//   * 真正改變外觀的只有傳奇變身（死亡騎士，G.tf）：觸發時隱藏靈體、能力只算傳奇的（afOf = G.tf || G.nf），結束後靈體與能力回來，不重複扣招魂幡。
+//   * 帳：永久收服（tf_unlocks）、重複魂魄庫（soul_bank）、招魂、融合、招魂幡全部由伺服器結算（schema.sql「招魂」）；這裡只顯示、選擇與套用能力。設定在 LOOT.CFG.tf。
+//     魂魄不是背包道具：tc_<魂魄> 只剩戰利品清單的顯示用途，不會進背包、倉庫、信箱或攤位。
+//   * 素材：一張待機小圖集 items/souls.png（320×880；打開招魂師、帶魂魄出征或觀看帶魂魄的玩家時才載入）。不為了魂魄載入整隻怪物的走路／攻擊／受擊／死亡圖頁。
+// 新增魂魄：loot.js 的 TFQ／TFN／TFD（＋副本 tc 來源）、這裡的 FORMS（鍵加到 FORMK 最後）與 SOUL_ROW，重跑 tools/gen-soul-art.py。
+// gh：靈體畫出來的高度（px；玩家約 62）。能力數值和 v121 的一般變身相同（這次沒有調整）。
+const NFORM = (name, gh, o) => Object.assign({ name, gh, perm: true, secs: 0, haste: 1, dmg: 1, spd: 1, dr: 0, heal: 0, hp: 1, crit: 0, cdr: 0 }, o, { anim: Math.min(o.aspd, 1.25) })
 Object.assign(FORMS, {
-    slime: NFORM('史萊姆', 'slime', 1.3, { aspd: 1.06, hp: 1.08 }),
-    rabbit: NFORM('疤兔', 'rabbit', 1.25, { aspd: 1.06, spd: 1.05 }),
-    skel: NFORM('骷髏兵', 'cskel', 0.75, { aspd: 1.06, dr: 0.03 }),
-    goblin: NFORM('哥布林', 'goblin', 1.2, { aspd: 1.09, dmg: 1.04 }),
-    archer: NFORM('哥布林弓手', 'archer', 1.15, { aspd: 1.09, crit: 0.03 }),
-    ghoul: NFORM('食屍鬼', 'cghoul', 0.72, { aspd: 1.09, hp: 1.12 }),
-    warrior: NFORM('哥布林戰士', 'warrior', 1.2, { aspd: 1.12, dmg: 1.07 }),
-    necro: NFORM('亡靈術士', 'cnecro', 0.76, { aspd: 1.12, cdr: 0.05 }),
-    cguard: NFORM('墓穴守衛', 'cguard', 0.8, { aspd: 1.12, dr: 0.06 }),
-    gking: NFORM('哥布林王', 'king', 1, { aspd: 1.16, dmg: 1.08, hp: 1.1, c: ['#b46aff', '#e6c8ff'] }),
-    warden: NFORM('墓穴守衛長', 'cguard', 0.88, { aspd: 1.16, dr: 0.08, hp: 1.12, c: ['#7a9cff', '#cfe0ff'] }),
-    glord: NFORM('哥布林霸王', 'king', 1.08, { aspd: 1.2, dmg: 1.12, crit: 0.05, c: ['#ff5a3a', '#ffb07a'] }),
-    lich: NFORM('亡骨巫妖王', 'lich', 0.44, { aspd: 1.2, dmg: 1.1, cdr: 0.08, c: ['#5affb4', '#c8ffe6'] })
+    slime: NFORM('史萊姆', 40, { aspd: 1.06, hp: 1.08 }),
+    rabbit: NFORM('疤兔', 44, { aspd: 1.06, spd: 1.05 }),
+    skel: NFORM('骷髏兵', 58, { aspd: 1.06, dr: 0.03 }),
+    goblin: NFORM('哥布林', 50, { aspd: 1.09, dmg: 1.04 }),
+    archer: NFORM('哥布林弓手', 52, { aspd: 1.09, crit: 0.03 }),
+    ghoul: NFORM('食屍鬼', 58, { aspd: 1.09, hp: 1.12 }),
+    warrior: NFORM('哥布林戰士', 58, { aspd: 1.12, dmg: 1.07 }),
+    necro: NFORM('亡靈術士', 62, { aspd: 1.12, cdr: 0.05 }),
+    cguard: NFORM('墓穴守衛', 64, { aspd: 1.12, dr: 0.06 }),
+    gking: NFORM('哥布林王', 74, { aspd: 1.16, dmg: 1.08, hp: 1.1 }),
+    warden: NFORM('墓穴守衛長', 72, { aspd: 1.16, dr: 0.08, hp: 1.12 }),
+    glord: NFORM('哥布林霸王', 82, { aspd: 1.2, dmg: 1.12, crit: 0.05 }),
+    lich: NFORM('亡骨巫妖王', 84, { aspd: 1.2, dmg: 1.1, cdr: 0.08 })
 })
 FORMK.push('slime', 'rabbit', 'skel', 'goblin', 'archer', 'ghoul', 'warrior', 'necro', 'cguard', 'gking', 'warden', 'glord', 'lich')
-const afOf = (g) => g.tf || g.nf // 目前生效的變身：傳奇優先，沒有才是一般變身
+const afOf = (g) => g.tf || g.nf // 目前生效的能力：傳奇變身優先，沒有才是入體的魂魄
 const TFC = (LOOT.CFG && LOOT.CFG.tf) || null
-const TFS = { key: null, on: false, off: false, got: false, kit: false, un: new Set(), busy: false, pre: null, tab: 'book', sel: '', fq: 0, fuse: {}, last: null, pv: '', pvT: 0 }
-const TF_WHY = { off: '變身系統目前沒有開放。', bad: '這個操作無法完成，請重新整理後再試。', have: '這個變身已經解鎖了。這張卡片可以拿去合成，或在市集擺攤。', noitem: '背包裡沒有足夠的卡片。', gold: '金幣不夠。', full: '背包放不下了，請先整理背包。',
-    top: '紅色卡片已經是目前最高的品質，不能再合成。', tflock: '這個變身還沒有解鎖。', noscroll: '沒有變身卷軸了，可以向封魂師莫迪恩購買。', stale: '存檔正在同步，請再試一次。', net: '網路不穩，請再試一次。', offline: '網路不穩，進度還沒同步完成，請稍後再試。',
+// 待機小圖集 items/souls.png：80px 圖格、每列 4 幀（左下方向，朝右時水平翻轉）。列序與高度由 tools/gen-soul-art.py 產生
+const SOUL_ROW = { slime: 0, rabbit: 1, skel: 2, goblin: 3, archer: 4, ghoul: 5, warrior: 6, necro: 7, cguard: 8, gking: 9, warden: 8, glord: 9, lich: 10 }
+const SOUL_H = [39, 47, 76, 52, 56, 76, 61, 76, 76, 75, 76]
+const SOUL_QC = ['#dfe6ee', '#6ee07a', '#5aa8ff', '#c070ff', '#ff5038'] // 各品質的魂火
+const SOUL = { img: null, ok: false, altar: null, aok: false, sfx: false, glow: [] }
+const soulQ = (k) => (TFC && TFC.forms[k] ? TFC.forms[k].q : 0)
+function soulLoad() { if (SOUL.img) return; const im = SOUL.img = new Image(); im.onload = () => { SOUL.ok = true }; im.onerror = () => { SOUL.img = null }; im.src = aurl('items/souls.png?v=1') }
+function altarLoad() { soulLoad(); if (SOUL.altar) return; const im = SOUL.altar = new Image(); im.onload = () => { SOUL.aok = true }; im.onerror = () => { SOUL.altar = null }; im.src = aurl('ui/altar.png?v=1') }
+function soulSfxLoad() { if (SOUL.sfx || !ac) return; SOUL.sfx = true; for (let i = 0; i < 5; i++) fetch(`assets/audio/soul-${i}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf['soul-' + i] = buf }).catch(() => {}) }
+// 魂火光暈：每種品質一張 48×48 的放射漸層，建立一次、縮放著畫（不在每幀建立漸層）
+function soulGlow(c, q, x, y, rx, ry, a) {
+    let g = SOUL.glow[q]
+    if (!g) { g = SOUL.glow[q] = document.createElement('canvas'); g.width = g.height = 48; const x2 = g.getContext('2d'), gr = x2.createRadialGradient(24, 24, 0, 24, 24, 24); gr.addColorStop(0, SOUL_QC[q]); gr.addColorStop(0.45, SOUL_QC[q] + '66'); gr.addColorStop(1, SOUL_QC[q] + '00'); x2.fillStyle = gr; x2.fillRect(0, 0, 48, 48) }
+    const o = c.globalAlpha, m = c.globalCompositeOperation, s = c.imageSmoothingEnabled; c.globalAlpha = a; c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true
+    c.drawImage(g, x - rx, y - ry, rx * 2, ry * 2); c.globalAlpha = o; c.globalCompositeOperation = m; c.imageSmoothingEnabled = s
+}
+// 畫一幀魂魄：腳底中心在 (x, y)。fade：下半身往下漸漸變淡（靈體沒有腳）
+const SOUL_BAND = [[0, 52, 1], [52, 9, 0.62], [61, 9, 0.34], [70, 10, 0.14]]
+function soulBlit(c, k, fr, x, y, z, a, flip, fade) {
+    const r = SOUL_ROW[k]; if (!SOUL.ok || r == null) return
+    const sx = (fr & 3) * 80, w = 80 * z, o = c.globalAlpha
+    c.save(); c.translate(Math.round(x), Math.round(y - 78 * z)); if (flip) c.scale(-1, 1)
+    if (!fade) { c.globalAlpha = a; c.drawImage(SOUL.img, sx, r * 80, 80, 80, -w / 2, 0, w, w) }
+    else for (const [by, bh, ba] of SOUL_BAND) { c.globalAlpha = a * ba; c.drawImage(SOUL.img, sx, r * 80 + by, 80, bh, -w / 2, by * z, w, bh * z) }
+    c.restore(); c.globalAlpha = o
+}
+// 靈體：魂火光暈＋半透明的待機圖＋往上飄的魂火。位置與粒子都由時間算出（無狀態），不建立任何物件；lite（精簡特效）時不畫光暈、粒子減量
+function soulFig(c, k, x, y, t, s, a, flip, lite) {
+    const F = FORMS[k], q = soulQ(k), h = F.gh * s, z = h / SOUL_H[SOUL_ROW[k]], fy = y + Math.sin(t * 2.1) * 3 * s
+    if (!lite) soulGlow(c, q, x, fy - h * 0.5, h * 0.7, h * 0.8, Math.min(1, a * (0.85 + 0.15 * Math.sin(t * 5))))
+    soulBlit(c, k, Math.floor(t * 5), x, fy, z, a, flip, true)
+    if (!lite) { const m0 = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; soulBlit(c, k, Math.floor(t * 5), x, fy, z, a * 0.4, flip, true); c.globalCompositeOperation = m0 } // 再疊一層發亮：在草地、石地上都看得出是靈體
+    const n = lite ? 2 : 3 + q, o = c.globalAlpha, m = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; c.fillStyle = SOUL_QC[q]
+    for (let i = 0; i < n; i++) {
+        const u = (t * 0.7 + i / n) % 1, ang = i * 2.4 + t * 1.1
+        c.globalAlpha = a * (1 - u) * 1.3; c.fillRect(Math.round(x + Math.cos(ang) * h * 0.34 * (1 - u * 0.4)) - 1, Math.round(fy - h * 0.08 - u * h * 1.05) - 1, 2, q > 2 ? 4 : 3)
+    }
+    c.globalAlpha = o; c.globalCompositeOperation = m
+}
+// 戰場上的附身靈體：飄在玩家面向的斜後方，慢一拍跟上（畫的時候才算，沒有獨立的更新迴圈）。傳奇變身期間與倒下後不畫
+function soulFollow(p, nf) {
+    if (!SOUL.ok) return soulLoad()
+    if (p.dir >= 1 && p.dir <= 3) nf.sd = 1; else if (p.dir >= 5) nf.sd = -1; else if (!nf.sd) nf.sd = 1 // 面向左：靈體在右後方；面向右：左後方；正上正下：留在原本那一側
+    const tx = p.x + nf.sd * 28, ty = p.y - 16, dt = clamp(G.t - (nf.lt == null ? G.t : nf.lt), 0, 0.1); nf.lt = G.t
+    if (nf.x == null || Math.abs(nf.x - tx) > 220 || Math.abs(nf.y - ty) > 220) { nf.x = tx; nf.y = ty }
+    const k = 1 - Math.exp(-dt * 7); nf.x += (tx - nf.x) * k; nf.y += (ty - nf.y) * k
+    soulFig(ctx, nf.k, nf.x, nf.y, G.t + 1.7, 1, QL.lite ? 0.6 : 0.7, nf.sd < 0, QL.lite)
+}
+const TFS = { key: null, on: false, off: false, got: false, kit: false, un: new Set(), bank: {}, tdia: 0, busy: false, pre: null, tab: 'sum', sel: '', fq: 0, fuse: {}, last: null, odds: false, pvT: 0 }
+const TF_WHY = { off: '招魂系統目前沒有開放。', bad: '這個操作無法完成，請重新整理後再試。', noitem: '魂魄庫裡沒有足夠的重複魂魄。', gold: '金幣不夠。', dia: '鑽石不夠。', full: '背包放不下了，請先整理背包。',
+    top: '紅色魂魄已經是目前最高的品質，不能再融合。', tflock: '這個魂魄還沒有收服。', noscroll: '沒有招魂幡了，可以向招魂師莫迪恩購買。', stale: '存檔正在同步，請再試一次。', net: '網路不穩，請再試一次。', offline: '網路不穩，進度還沒同步完成，請稍後再試。',
     cooldown: '測試補給每小時可以領一次。', role: '只有測試帳號可以領取。', prod: '測試補給只在 Beta 站發放。', restart: '伺服器即將重啟，請稍後再試。', ops: '這項功能暫時維護中。', banned: '這個帳號目前無法使用這項功能。',
-    locked: '這個難度還沒有解鎖。', dungeon: '這個副本目前無法出征。', rslock: '伺服器即將重啟，已暫停出征。' }
+    locked: '這個難度還沒有解鎖。', dungeon: '這個副本目前無法出征。', rslock: '伺服器即將重啟，已暫停出征。', pend: '上一次的儀式還沒有收到伺服器的回應。重新打開招魂師會自動查詢結果，不會重複扣除。' }
 const tfPickGet = () => { try { return localStorage.getItem('ol_tf_pick') || '' } catch (_) { return '' } }
 const tfPickSet = (k) => { try { localStorage.setItem('ol_tf_pick', k || '') } catch (_) { } }
 const tfHas = (k) => TFS.on && TFS.un.has(k) && !!FORMS[k] && !!FORMS[k].perm
 const tfScrolls = () => (TFC ? bagCount(TFC.scroll) : 0)
+const bankN = (f) => Math.max(0, TFS.bank[f] | 0) // 重複持有（可融合）的數量
 const tfWant = (D) => { const k = tfPickGet(); return TFC && k && tfHas(k) && tfScrolls() > 0 && lootSrv() && !isTestDg(D) ? k : '' }
 const tfPct = (v) => +(v * 100).toFixed(1)
+const soulP = (v) => +(+v).toFixed(4) + '%' // 機率（已經是百分比的數字）：最多 4 位小數
 const tfLines = (F) => { const a = [`攻擊速度 +${tfPct(F.aspd - 1)}%`]; if (F.dmg > 1) a.push(`傷害 +${tfPct(F.dmg - 1)}%`); if (F.spd > 1) a.push(`移動速度 +${tfPct(F.spd - 1)}%`); if (F.dr) a.push(`受到的傷害 -${tfPct(F.dr)}%`); if (F.hp > 1) a.push(`最大生命 +${tfPct(F.hp - 1)}%`); if (F.crit) a.push(`爆擊率 +${tfPct(F.crit)}%`); if (F.cdr) a.push(`技能冷卻 -${tfPct(F.cdr)}%`); return a }
 const TF_BN = { hp: ['最大生命', 0], atk: ['攻擊力', 0], def: ['防禦', 0], aspd: ['攻擊速度', 1], spd: ['移動速度', 1], crit: ['爆擊率', 1] }
 const tfBText = (b) => Object.keys(TF_BN).filter((k) => b[k]).map((k) => `${TF_BN[k][0]} +${TF_BN[k][1] ? tfPct(b[k]) + '%' : b[k]}`).join('、')
-// 收藏組合的永久能力：由已解鎖的變身算出（每組只算一次），總量不超過設定的上限。不必處於變身狀態就生效
+// 魂魄收藏的永久能力：由已收服的魂魄算出（每組只算一次），總量不超過設定的上限。不必魂魄入體就生效，傳奇變身期間也照常
 function tfBonus() {
     const b = { hp: 0, atk: 0, def: 0, aspd: 0, spd: 0, crit: 0 }; if (!TFC || !TFS.on) return b
     for (const id in TFC.sets) { const S = TFC.sets[id]; if (S.f.every((f) => TFS.un.has(f))) for (const k in S.b) b[k] += S.b[k] }
     for (const k in b) if (TFC.cap[k] != null) b[k] = Math.min(b[k], TFC.cap[k])
     return b
 }
-// 進城時向伺服器讀一次（開關、已解鎖的變身）；之後只在變身視窗裡的操作後更新。伺服器沒有這組函式（還沒更新）就整個關閉
+const soulApply = (r) => { if (r && Array.isArray(r.un)) TFS.un = new Set(r.un); if (r && r.bank && typeof r.bank === 'object') TFS.bank = r.bank; if (r && typeof r.tdia === 'number') TFS.tdia = r.tdia }
+// 進城時向伺服器讀一次（開關、已收服的魂魄、魂魄庫）；之後只在招魂師視窗裡的操作後更新。伺服器沒有這組函式（還沒更新）就整個關閉
 function tfSync(force) {
     if (!TFC || TFS.off || (TFS.got && !force) || !OLA || !forgeAcct()) return Promise.resolve()
     TFS.got = true
-    return OLA.rpc('tf_state').then((r) => { TFS.on = !!(r && r.ok && r.on); TFS.kit = !!(r && r.kit); TFS.un = new Set((r && r.un) || []); if (expOpen()) renderExp(); if (state === 'town') renderGear() })
+    return OLA.rpc('tf_state').then((r) => { TFS.on = !!(r && r.ok && r.on); TFS.kit = !!(r && r.kit); TFS.un = new Set((r && r.un) || []); TFS.bank = (r && r.bank) || {}; TFS.tdia = +(r && r.tdia) || 0; if (expOpen()) renderExp(); if (state === 'town') renderGear() })
         .catch((e) => { if (noFn(e)) TFS.off = true; else TFS.got = false })
 }
 // 會改到存檔的請求：先把待上傳的進度送出，帶目前的存檔版本；成功就換上伺服器回傳的存檔
@@ -3212,11 +3264,43 @@ async function tfCall(fn, args) {
         return r || { ok: false, reason: 'net' }
     } catch (e) { console.warn(fn, e); return { ok: false, reason: noFn(e) ? 'off' : 'net' } }
 }
-// 帶變身出征：伺服器在同一個交易裡開場並扣 1 張卷軸。同一次出征用同一個識別碼重送，伺服器只會開一場、只扣一張
+const tfNewKey = () => ((window.crypto && crypto.randomUUID && crypto.randomUUID()) || 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 48)
+// 招魂與融合：每一次操作帶一個識別碼。伺服器記下這個識別碼的結果——同一個識別碼再送一次（斷線重送）只會拿回同一個結果，不會再扣款、再抽一次。
+// 沒有收到回應時識別碼留在這台裝置（ol_soul_op）；下次打開招魂師用 soul_op 向伺服器「查」這一次有沒有完成（只查不抽）。
+const soulPend = () => { try { const o = JSON.parse(localStorage.getItem('ol_soul_op') || 'null'); return o && o.key && ACCT.user && o.uid === ACCT.user.id ? o : null } catch (_) { return null } }
+const soulPendSet = (o) => { try { if (o) localStorage.setItem('ol_soul_op', JSON.stringify(o)); else localStorage.removeItem('ol_soul_op') } catch (_) { } }
+async function soulCall(fn, args) {
+    if (soulPend()) { const ok = await soulRecover(); if (ok !== false) return { ok: false, reason: ok ? 'shown' : 'pend' } } // 上一次的結果還沒確認：先查，不開始新的一次
+    const key = tfNewKey(); soulPendSet({ key, fn, uid: ACCT.user && ACCT.user.id, at: Date.now() })
+    let r = null
+    for (let a = 0; a < 3; a++) {
+        r = await tfCall(fn, Object.assign({ p_key: key }, args))
+        if (r.ok || !['net', 'offline'].includes(r.reason)) { soulPendSet(null); soulApply(r); if (r.reason === 'stale') cloudPush(); return r } // 伺服器明確回覆（成功或拒絕）：這個識別碼結束
+        await fgWait(900)
+    }
+    if (r && r.reason === 'offline') soulPendSet(null) // 請求根本沒有送出去
+    return r
+}
+// 查回上一次沒有收到回應的招魂／融合。回傳 true = 伺服器已完成（結果顯示出來）、false = 伺服器沒有執行過（可以重新開始）、null = 還是連不上
+async function soulRecover() {
+    const o = soulPend(); if (!o) return false
+    let r = null
+    try { r = await OLA.rpc('soul_op', { p_key: o.key }) } catch (e) { return noFn(e) ? (soulPendSet(null), false) : null }
+    if (!r) return null
+    soulPendSet(null)
+    if (!r.ok) return false
+    if (r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() }
+    soulApply(r)
+    if (r.kind === 'f') { TFS.tab = 'fuse'; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, back: true } }
+    else { TFS.tab = 'sum'; ALT.res = (r.res || []).filter((x) => x && FORMS[x.f]); ALT.kind = r.kind; ALT.back = true; ALT.pick = 0; ALT.ph = 'done'; ALT.tier = soulTier(ALT.res); ALT.q = soulTop(ALT.res); ALT.t0 = performance.now() / 1000 - 9 }
+    gearToast('已向伺服器查回上一次儀式的結果（沒有重複扣除）。'); if (tfOpen()) tfRender()
+    return true
+}
+// 帶魂魄出征：伺服器在同一個交易裡開場並扣 1 張招魂幡。同一次出征用同一個識別碼重送，伺服器只會開一場、只扣一張
 async function tfEnter(D, dfi, k) {
-    // 上一次同樣的出征沒有收到回應（可能伺服器其實已經開場扣卷軸）：2 分鐘內沿用同一個識別碼，伺服器會回傳同一場
+    // 上一次同樣的出征沒有收到回應（可能伺服器其實已經開場扣了招魂幡）：2 分鐘內沿用同一個識別碼，伺服器會回傳同一場
     const id = D.id + '|' + dfi + '|' + k, old = TFS.key && TFS.key.id === id && Date.now() - TFS.key.at < 120000 ? TFS.key.key : ''
-    const key = old || ((window.crypto && crypto.randomUUID && crypto.randomUUID()) || 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 48)
+    const key = old || tfNewKey()
     TFS.key = { id, key, at: Date.now() }
     let r = null
     for (let a = 0; a < 3; a++) {
@@ -3227,127 +3311,251 @@ async function tfEnter(D, dfi, k) {
     }
     return r
 }
-// 這一場開始：套上一般變身（runBegin 呼叫，伺服器已經開好場）
+// 這一場開始：魂魄入體（runBegin 呼叫，伺服器已經開好場）
 function nfBegin(k) {
     const F = FORMS[k]; if (!F || !F.perm || !G || G.ghost) return
-    G.nf = { k, F, spr: F.spr, hpx: Math.round(G.p.maxHp * (F.hp - 1)), hpOn: false }
-    nfHp(true); G.p.hp = G.p.maxHp; calcStats(); tfLoad(F.spr)
+    G.nf = { k, F, hpx: Math.round(G.p.maxHp * (F.hp - 1)), hpOn: false }
+    nfHp(true); G.p.hp = G.p.maxHp; calcStats(); soulLoad()
 }
-// 一般變身的最大生命加成：傳奇變身期間拿掉、結束後加回來（不補血）
+// 魂魄的最大生命加成：傳奇變身期間拿掉、結束後加回來（不補血）
 function nfHp(on) {
     const nf = G && G.nf, p = G && G.p; if (!nf || G.ghost || !nf.hpx || nf.hpOn === on) return
     nf.hpOn = on; p.maxHp += on ? nf.hpx : -nf.hpx; p.hp = Math.min(p.hp, p.maxHp)
 }
-// 用完之後放掉只為了這個變身載入的圖頁（哥布林系常駐不放；正在這個副本裡用的、城鎮 NPC 用的不放）
-function nfDrop(g) {
-    const nf = g && g.nf; if (!nf) return
-    const gp = heroG(nf.spr); if (!gp || !gp.startsWith('crypt') || gp === 'crypt_necro' || setDone.crypt || setLoad.crypt) return // 墓穴副本的素材整組還在用：不拆
-    drop([gp])
-}
-async function tfUseCard(k) {
-    const I = ITEMS[k]; if (!I || !I.tc || TFS.busy) return
-    if (!TFS.on) return gearToast(TF_WHY.off, true)
-    if (TFS.un.has(I.tc)) return gearToast(TF_WHY.have, true)
-    TFS.busy = true; const r = await tfCall('tf_use', { p_k: k }); TFS.busy = false
-    if (r.ok) { TFS.un = new Set(r.un || []); tone(660, 0.18, 'triangle', 0.08, 520); tone(990, 0.3, 'sine', 0.06, 300, 0.12); gearToast(`已解鎖變身「${FORMS[I.tc].name}」！出征前可以在討伐委託選擇它。`); renderGear(); if (tfOpen()) tfRender(); return true }
-    gearToast(TF_WHY[r.reason] || TF_WHY.net, true); if (r.reason === 'have') tfSync(true)
-}
-// ── 封魂師的視窗（圖鑑／合成／收藏／卷軸）：沿用共用的說明視窗（#info）
+// ── 招魂師的視窗（招魂／魂魄／融合／收藏／招魂幡）：沿用共用的說明視窗（#info）
 const tfOpen = () => !$('#info').classList.contains('hidden') && !!$('#infoBody .tfw')
 const tfIco = (I, cls) => `<span class="slot q${I.q || 0}${cls || ''}"><i class="ico" style="${icoPos(I)}"></i></span>`
-const tfSrc = (k) => {
-    const dg = TFC.forms[k].dg, t = (LOOT.CFG.dg[dg] || {}).tc || {}, D = DUNGEONS.find((x) => x.id === dg), c = 'tc_' + k
-    const where = Object.values(t.mobs || {}).includes(c) ? `精英「${FORMS[k].name}」，首領與終局王也有機會掉落` : t.king === c ? '首領，終局王也有機會掉落' : t.lord === c ? '終局王' : '—'
+const soulIco = (f, cls) => tfIco(ITEMS['tc_' + f], cls)
+const DFN3 = ['普通', '困難', '地獄']
+// 這個魂魄在副本裡的來源與機率（公開）
+function tfSrc(k) {
+    const dg = TFC.forms[k].dg, t = (LOOT.CFG.dg[dg] || {}).tc || {}, D = DUNGEONS.find((x) => x.id === dg), c = 'tc_' + k, d = TFC.drop, q = TFC.forms[k].q, pc = (a, m = 1) => a.map((v) => soulP(v * m * 100)).join('／')
+    const where = Object.values(t.mobs || {}).includes(c) ? `精英「${FORMS[k].name}」${pc(d.e, d.qm[q] || 0)}` : t.king === c ? `首領 ${pc(d.k)}、終局王 ${pc(d.lk)}` : t.lord === c ? `終局王 ${pc(d.l)}` : '—'
     return `〈${D ? D.name : dg}〉${where}`
 }
 function openTf(tab) {
     if (!TFC || !TFS.on) return gearToast(TF_WHY.off, true)
     if (tab) TFS.tab = tab
-    openInfo('封魂師 莫迪恩', (b) => tfRender(b)); tfSync(true).then(() => { if (tfOpen()) tfRender() })
+    initAudio(); soulSfxLoad(); altarLoad()
+    if (ALT.ph === 'done' && !ALT.keep) ALT.ph = 'idle'
+    openInfo('招魂師・莫迪恩', (b) => tfRender(b)); tfSync(true).then(() => { if (tfOpen()) tfRender(); if (soulPend() && !TFS.busy) soulRecover() })
 }
-function tfPvStop() { clearInterval(TFS.pvT); TFS.pvT = 0; const k = TFS.pv; TFS.pv = ''; if (k && state === 'town') nfDrop({ nf: { spr: FORMS[k].spr } }) }
-function tfPvGo(k) {
-    tfPvStop(); const F = FORMS[k], cv = $('#infoBody .tfpv canvas'); if (!F || !cv) return
-    TFS.pv = k; tfLoad(F.spr); const c = cv.getContext('2d'), d = SPR[F.spr], t0 = performance.now()
-    TFS.pvT = setInterval(() => {
+function tfPvStop() { clearInterval(TFS.pvT); TFS.pvT = 0 }
+// 魂魄預覽：直接畫小圖集的待機靈體（不載入怪物圖頁）
+function tfPvGo() {
+    tfPvStop(); const cv = $('#infoBody .tfpv canvas'); if (!cv) return
+    const c = cv.getContext('2d'); soulLoad()
+    const draw = () => {
         if (!cv.isConnected) return tfPvStop()
-        const t = (performance.now() - t0) / 1000, ph = Math.floor(t / 2.4) % 3, act = ['idle', 'walk', 'attack'][ph], n = nfOf(F.spr, act), fr = Math.floor(t * (act === 'idle' ? n * 1.25 : 10)) % n, dir = Math.floor(t / 7.2) % 8
-        const ak = d.split ? F.spr + '_' + act : F.spr; c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height)
-        if (!sprOk(F.spr)) { c.fillStyle = '#cfc4a8'; c.font = '12px sans-serif'; c.textAlign = 'center'; c.fillText('載入中…', cv.width / 2, cv.height / 2); return }
-        const s = F.sc * 1.6; blit(c, ak, sprIdx(F.spr, act, dir, fr), cv.width / 2 - d.ax * s, cv.height - 22 - d.ay * s, s)
-    }, 90)
+        const k = TFS.sel; c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height)
+        if (!SOUL.ok) { c.fillStyle = '#cfc4a8'; c.font = '12px sans-serif'; c.textAlign = 'center'; c.fillText('載入中…', cv.width / 2, cv.height / 2); return }
+        soulFig(c, k, cv.width / 2, cv.height - 16, performance.now() / 1000, 1.25, TFS.un.has(k) ? 0.9 : 0.35, false, false)
+    }
+    draw(); TFS.pvT = setInterval(draw, 80)
+}
+// 公開的機率表：招魂（各品質與每一種魂魄）、融合、副本掉落
+function soulOddsHtml() {
+    const S = TFC.sum, keys = Object.keys(TFC.forms), cnt = [0, 1, 2, 3, 4].map((q) => keys.filter((f) => TFC.forms[f].q === q).length), d = TFC.drop
+    const names = (q) => keys.filter((f) => TFC.forms[f].q === q).map((f) => FORMS[f].name).join('、')
+    let h = '<div class="sgodds"><b>招魂機率</b><table><tr><th>品質</th><th>普通招魂</th><th>高級招魂</th><th>魂魄（同品質機率均分）</th></tr>'
+    for (let q = 0; q < 5; q++) {
+        const a = S.n.p[q] || 0, b = S.h.p[q] || 0
+        h += `<tr><td style="color:${RARITY[q][1]}">${RARITY[q][0]}</td><td>${a ? soulP(a) + `<small>每種 ${soulP(a / cnt[q])}</small>` : '—'}</td><td>${b ? soulP(b) + `<small>每種 ${soulP(b / cnt[q])}</small>` : '—'}</td><td class="l">${names(q)}</td></tr>`
+    }
+    h += '</table><small>十連招魂＝連續 10 次高級招魂，每一次的機率都相同、各自獨立，沒有保底。死亡騎士不在任何招魂池裡。</small>'
+    h += `<b>魂魄融合</b><table><tr><th>材料（${TFC.fuse.n} 個同品質）</th><th>晉升機率</th><th>沒有晉升</th><th>費用</th></tr>`
+    TFC.fuse.up.forEach((u, q) => { h += `<tr><td style="color:${RARITY[q][1]}">${RARITY[q][0]}</td><td style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(u * 100)}</td><td>${RARITY[q][0]} ${soulP((1 - u) * 100)}</td><td>◉ ${TFC.fuse.fee[q].toLocaleString()}</td></tr>` })
+    h += '</table><small>結果是該品質裡隨機一種魂魄（機率均分）。紅色魂魄不能再融合。</small>'
+    h += '<b>副本掉落（普通／困難／地獄）</b><table><tr><th>來源</th><th>魂魄</th><th>機率</th></tr>'
+    const p3 = (a, m = 1) => a.map((v) => soulP(v * m * 100)).join('／')
+    for (let q = 0; q < 3; q++) h += `<tr><td>精英</td><td style="color:${RARITY[q][1]}">牠自己的魂魄（${RARITY[q][0]}）</td><td>${p3(d.e, d.qm[q])}</td></tr>`
+    h += `<tr><td>首領</td><td style="color:${RARITY[3][1]}">首領的魂魄（紫色）</td><td>${p3(d.k)}</td></tr><tr><td>首領</td><td>另一個隨機的精英魂魄</td><td>${p3(d.km)}</td></tr>`
+    h += `<tr><td>終局王</td><td style="color:${RARITY[4][1]}">終局王的魂魄（紅色）</td><td>${p3(d.l)}</td></tr><tr><td>終局王</td><td style="color:${RARITY[3][1]}">首領的魂魄（紫色）</td><td>${p3(d.lk)}</td></tr><tr><td>終局王</td><td>另一個隨機的精英魂魄</td><td>${p3(d.lm)}</td></tr>`
+    h += `</table><small>隨機的精英魂魄依品質加權（白 ${d.qm[0]}：綠 ${d.qm[1]}：藍 ${d.qm[2]}）。副本取得的魂魄在結算時直接送進魂魄庫，不占背包。</small></div>`
+    return h
+}
+// ── 招魂祭壇：一張祭壇圖（ui/altar.png）＋程式畫的魂火、符文、光柱與震動。動畫只是把伺服器已經決定的結果演出來：
+//    等待伺服器時一律是中性的蒼白魂火（不預告、不暗示），結果回來才依「實際取得的最高品質」換色與分級；可以隨時略過。
+const ALT = { cv: null, raf: 0, ph: 'idle', t0: 0, tier: 0, q: 0, res: null, kind: 'n', pick: 0, skip: false, last: 0, back: false, keep: false }
+const ALT_DUR = [1.1, 1.8, 2.9, 4.2] // 白綠／藍／紫／紅 的演出秒數
+const ALT_R = [140, 77], ALT_B = [140, 177] // 圓環（魂魄現身的位置）與魂盆的中心
+const soulTop = (res) => (res || []).reduce((m, x) => Math.max(m, soulQ(x.f)), 0)
+const soulTier = (res) => Math.max(0, soulTop(res) - 1)
+function altarDraw(c, t) {
+    const W = 280, H = 264, ph = ALT.ph, e = t - ALT.t0, tier = ALT.tier, lit = ph === 'reveal' || ph === 'done', q = lit ? ALT.q : 0, col = lit ? SOUL_QC[q] : '#cfd8e6'
+    const dark = lit && tier === 3 && ph === 'reveal' && e < 0.7 // 紅：先暗下來
+    const k = ph === 'reveal' ? clamp(e / ALT_DUR[tier], 0, 1) : 1
+    let pw = ph === 'idle' ? 0.22 : ph === 'charge' ? 0.3 + 0.4 * clamp(e / 1.2, 0, 1) : ph === 'reveal' ? (dark ? 0.1 : 0.7 + 0.3 * Math.sin(Math.min(1, k * 2) * Math.PI / 2)) : 0.55 + 0.15 * tier
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.imageSmoothingEnabled = false
+    c.fillStyle = '#0b0a10'; c.fillRect(0, 0, W, H)
+    soulGlow(c, lit ? q : 0, 140, 150, 170, 150, lit ? 0.16 + 0.1 * tier : 0.08) // 石室裡的微光
+    const sh = ph === 'reveal' && tier >= 2 && !dark ? (tier === 3 ? 5 : 3) * Math.max(0, 1 - (e - (tier === 3 ? 0.7 : 0.5)) / (tier === 3 ? 2 : 1.3)) : 0
+    c.translate(Math.round(Math.sin(t * 61) * sh), Math.round(Math.cos(t * 53) * sh))
+    if (SOUL.aok) c.drawImage(SOUL.altar, 12, 5)
+    c.globalCompositeOperation = 'lighter'
+    // 符文：圓環外圈 12 個、前板 5 個。亮幾個由階段與品質決定（藍：依序亮起；紫：全亮；紅：全亮並燃燒）
+    const nR = ph === 'idle' ? 0 : ph === 'charge' ? 12 : tier === 0 ? 4 : tier === 1 ? Math.floor(clamp(e / 0.8, 0, 1) * 12) : 12
+    c.fillStyle = col
+    for (let i = 0; i < 12; i++) {
+        const on = ph === 'charge' ? true : i < nR || (lit && ph === 'done' && (tier >= 1 || i < 4)), a = Math.PI * (1.08 + (i / 11) * 0.84), rx = ALT_R[0] + Math.cos(a) * 43, ry = ALT_R[1] + Math.sin(a) * 43
+        c.globalAlpha = on ? (ph === 'charge' ? 0.25 + 0.2 * Math.sin(t * 6 + i) : 0.75 + 0.25 * Math.sin(t * 9 + i * 1.7)) : 0.06 + 0.05 * Math.sin(t * 1.3 + i)
+        c.fillRect(Math.round(rx) - 1, Math.round(ry) - 2, 3, 5); if (on && tier >= 2 && lit) soulGlow(c, q, rx, ry, 9, 9, 0.5)
+    }
+    if (lit && tier >= 2) for (let i = 0; i < 5; i++) { c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 8 + i * 2); c.fillRect(104 + i * 17, 205 + (i & 1) * 3, 4, 6); soulGlow(c, q, 106 + i * 17, 208, 8, 8, 0.4) }
+    if (lit && tier === 3 && !dark) { soulGlow(c, 4, 76, 64, 16, 16, 0.9); soulGlow(c, 4, 198, 64, 16, 16, 0.9); c.globalAlpha = 1; c.fillStyle = '#ffd0a0'; c.fillRect(72, 62, 3, 3); c.fillRect(78, 62, 3, 3); c.fillRect(194, 62, 3, 3); c.fillRect(200, 62, 3, 3); c.fillStyle = col } // 骷髏的眼窩燃起
+    // 魂盆的火：幾層壓扁的光暈，高度跟著強度
+    const fh = 16 + pw * (ph === 'reveal' && tier >= 2 ? 120 : 46), qi = lit ? q : 0
+    for (let i = 0; i < 4; i++) { const w = 30 - i * 5 + Math.sin(t * 11 + i * 2) * 3, hh = fh * (0.45 + i * 0.2) * (0.9 + 0.1 * Math.sin(t * 13 + i)); soulGlow(c, qi, ALT_B[0] + Math.sin(t * 7 + i) * 2, ALT_B[1] - hh * 0.42, w, hh * 0.6, 0.35 + pw * 0.4) }
+    // 往上飄的火星（無狀態）
+    const nS = ph === 'idle' ? 5 : ph === 'charge' ? 12 : 10 + tier * 8
+    c.fillStyle = col
+    for (let i = 0; i < nS; i++) {
+        const u = (t * (0.35 + (i % 5) * 0.07) + i * 0.137) % 1, sp = ph === 'charge' ? 1 - u * 0.75 : 1 + u * (0.4 + tier * 0.5), x = ALT_B[0] + Math.sin(i * 2.4 + t * (ph === 'charge' ? 3 : 0.8)) * 26 * sp, y = ALT_B[1] - 6 - u * (ph === 'charge' ? 96 : 110 + tier * 30)
+        c.globalAlpha = (1 - u) * (0.5 + pw * 0.5); c.fillRect(Math.round(x), Math.round(y), 2, 2 + (i & 1))
+    }
+    if (ph === 'charge') soulGlow(c, 0, ALT_R[0], ALT_R[1], 20 + 8 * Math.sin(t * 5), 20 + 8 * Math.sin(t * 5), 0.35 + 0.25 * clamp(e / 1.2, 0, 1)) // 圓環裡凝聚中的魂光（中性色）
+    if (lit && !dark) {
+        const at = [0.3, 0.75, 1.25, 1.6][tier], a = ph === 'done' ? 1 : clamp((e - at) / 0.5, 0, 1) // 魂魄現身的時刻
+        if (tier >= 2) { c.globalAlpha = (ph === 'done' ? 0.3 : 0.75 * Math.sin(clamp(k * 1.2, 0, 1) * Math.PI)) * (0.8 + 0.2 * Math.sin(t * 17)); c.fillStyle = col; c.fillRect(ALT_B[0] - (tier === 3 ? 26 : 16), 0, tier === 3 ? 52 : 32, ALT_B[1]); soulGlow(c, q, ALT_B[0], 90, tier === 3 ? 90 : 60, 130, 0.5 * (ph === 'done' ? 0.5 : 1)) } // 光柱
+        if (tier >= 1) { // 光芒：從圓環放射、慢慢旋轉
+            const n = tier === 1 ? 8 : tier === 2 ? 12 : 16, L = (tier === 1 ? 70 : tier === 2 ? 110 : 190) * (ph === 'done' ? 0.8 : clamp((e - at + 0.15) / 0.35, 0, 1)), ra = (ph === 'done' ? (tier === 3 ? 0.3 : 0.14) : 0.5 * (1 - 0.6 * k))
+            c.fillStyle = col
+            for (let i = 0; i < n; i++) { const ang = (i / n) * TAU + t * (tier === 3 ? 0.5 : 0.25), w = 0.05 + (i & 1) * 0.03; c.globalAlpha = ra; c.beginPath(); c.moveTo(ALT_R[0], ALT_R[1]); c.lineTo(ALT_R[0] + Math.cos(ang - w) * L, ALT_R[1] + Math.sin(ang - w) * L); c.lineTo(ALT_R[0] + Math.cos(ang + w) * L, ALT_R[1] + Math.sin(ang + w) * L); c.fill() }
+        }
+        soulGlow(c, q, ALT_R[0], ALT_R[1], 34 + tier * 8, 34 + tier * 8, 0.55 * a)
+        const top = ALT.res && ALT.res[ALT.pick] ? ALT.res[ALT.pick].f : null
+        if (top && a > 0) { c.globalCompositeOperation = 'source-over'; soulFig(c, top, ALT_R[0], ALT_R[1] + 34 - (1 - a) * 46, t, Math.min(1.1, 58 / FORMS[top].gh) * (0.6 + 0.4 * a), a * 0.95, false, false); c.globalCompositeOperation = 'lighter' }
+        if (ph === 'reveal') { const f0 = e - at + 0.1; if (f0 > 0 && f0 < 0.45) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = (1 - f0 / 0.45) * (0.25 + tier * 0.2); c.fillStyle = tier ? col : '#ffffff'; c.fillRect(0, 0, W, H) } } // 現身瞬間的閃光
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'
+    if (dark) { c.globalAlpha = 0.72 * Math.sin(clamp(e / 0.7, 0, 1) * Math.PI * 0.5); c.fillStyle = '#000'; c.fillRect(0, 0, W, H) }
+    if (lit && tier === 3 && !dark) { c.globalAlpha = 0.16 + 0.06 * Math.sin(t * 6); c.strokeStyle = SOUL_QC[4]; c.lineWidth = 6; c.strokeRect(3, 3, W - 6, H - 6) }
+    c.globalAlpha = 1
+}
+function altarTick() {
+    const cv = ALT.cv; if (!cv || !cv.isConnected) { ALT.raf = 0; ALT.cv = null; return }
+    ALT.raf = requestAnimationFrame(altarTick)
+    const now = performance.now(); if ((ALT.ph === 'idle' || ALT.ph === 'done') && now - ALT.last < 60) return; ALT.last = now // 待機時每秒約 16 格
+    const t = now / 1000
+    if (ALT.ph === 'reveal' && (ALT.skip || t - ALT.t0 >= ALT_DUR[ALT.tier])) { ALT.ph = 'done'; ALT.skip = false; ALT.t0 = t; tfRender() }
+    altarDraw(cv.getContext('2d'), t)
+}
+function altarMount() { const cv = $('#infoBody .sgalt canvas'); ALT.cv = cv; if (cv && !ALT.raf) ALT.raf = requestAnimationFrame(altarTick) }
+// 結果演出開始（伺服器的結果已經在 res 裡）
+function altarReveal(res, kind) {
+    ALT.res = res; ALT.kind = kind; ALT.back = false; ALT.q = soulTop(res); ALT.tier = soulTier(res); ALT.pick = Math.max(0, res.findIndex((x) => soulQ(x.f) === ALT.q))
+    ALT.t0 = performance.now() / 1000; ALT.ph = ALT.skip ? 'done' : 'reveal'; ALT.skip = false
+    sfx('soul-' + (ALT.tier + 1), 0.9, 0); if (!sfxBuf['soul-' + (ALT.tier + 1)]) { tone(440 + ALT.tier * 110, 0.3, 'triangle', 0.07, 300); if (ALT.tier >= 2) tone(110, 0.9, 'sawtooth', 0.08, 60) }
+    tfRender()
+}
+async function soulSummon(kind, n) {
+    if (TFS.busy || ALT.ph === 'charge' || ALT.ph === 'reveal') return
+    const S = TFC.sum[kind], cost = n === 10 ? S.n10 : S.cost, have = S.cur === 'dia' ? save.dia | 0 : save.gold | 0
+    const test = S.cur === 'dia' && TFS.tdia >= cost // Beta 測試鑽石夠付就只用測試鑽石（伺服器的規則相同；實際用哪一種以伺服器為準）
+    if (!test && have < cost) return gearToast(TF_WHY[S.cur === 'dia' ? 'dia' : 'gold'], true)
+    if (S.cur === 'dia' && !confirm(`${n === 10 ? '十連招魂' : '高級招魂'}：消耗 ${cost.toLocaleString()} ${test ? '測試鑽石' : '鑽石'}。確定要舉行儀式嗎？`)) return
+    TFS.busy = true; ALT.ph = 'charge'; ALT.t0 = performance.now() / 1000; ALT.skip = false; ALT.res = null; sfx('soul-0', 0.8, 0); tfRender()
+    const t0 = performance.now(), r = await soulCall('soul_summon', { p_kind: kind, p_n: n })
+    const res = r && r.ok ? (r.res || []).filter((x) => x && FORMS[x.f]) : null
+    if (res && res.length && !ALT.skip) await fgWait(Math.max(0, 1100 - (performance.now() - t0))) // 儀式至少進行一小段時間（可以略過）
+    TFS.busy = false
+    if (res && res.length) { if (r.bc) bcSend(r.bc); return altarReveal(res, kind) }
+    if (r && r.reason === 'shown') return // 查回了上一次的結果，這一次沒有開始
+    ALT.ph = 'idle'; gearToast(TF_WHY[(r && r.reason) || 'net'] || TF_WHY.net, true); if (tfOpen()) tfRender()
 }
 function tfRender(body) {
     body = body || $('#infoBody'); if (!body || !TFC) return
-    const keys = Object.keys(TFC.forms), sc = tfScrolls(), pick = tfPickGet(), cb = tfBonus()
+    const keys = Object.keys(TFC.forms), sc = tfScrolls(), pick = tfPickGet(), cb = tfBonus(), busyA = TFS.busy || ALT.ph === 'charge' || ALT.ph === 'reveal'
     if (!TFS.sel || !TFC.forms[TFS.sel]) TFS.sel = keys[0]
-    let h = '<div class="tfw"><div class="tftabs">' + [['book', '圖鑑'], ['fuse', '合成'], ['sets', '收藏'], ['shop', '變身卷軸']].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}">${n}</button>`).join('')
-        + `<span class="tfmy">◉ ${save.gold.toLocaleString()}　卷軸 ×${sc}　已解鎖 ${keys.filter((k) => TFS.un.has(k)).length} / ${keys.length}</span></div>`
-    if (TFS.tab === 'book') {
-        const k = TFS.sel, F = FORMS[k], I = ITEMS['tc_' + k], q = RARITY[I.q], has = TFS.un.has(k), n = bagCount('tc_' + k)
-        h += '<div class="tfbook"><div class="tfgrid">' + keys.map((f) => { const J = ITEMS['tc_' + f], m = bagCount('tc_' + f); return `<button class="tfc${f === k ? ' on' : ''}${TFS.un.has(f) ? '' : ' lock'}" data-tff="${f}">${tfIco(J)}${TFS.un.has(f) ? '<b>✔</b>' : ''}${m ? `<em>×${m}</em>` : ''}${pick === f && TFS.un.has(f) ? '<u>出征</u>' : ''}</button>` }).join('') + '</div>'
-        h += `<div class="tfdet"><div class="tfpv"><canvas width="150" height="130"></canvas>${TFS.pv === k ? '' : `<button class="fbtn" data-tfa="pv">▶ 預覽動作</button>`}</div><div class="tfinfo"><b style="color:${q[1]}">${fgEsc(F.name)}</b><small style="color:${q[1]}">${q[0]}・${has ? '已解鎖' : '未解鎖'}</small>`
-            + `<div class="tfab">${tfLines(F).map((l) => `<span>${l}</span>`).join('')}</div><div class="tfsrc"><span>變身卡來源</span>${fgEsc(tfSrc(k))}</div><div class="tfsrc"><span>持有卡片</span>${n} 張${has && n ? '（已解鎖，可拿去合成或擺攤）' : ''}</div><div class="tfbtn">`
-            + (has ? `<button class="btn" data-tfa="pick">${pick === k ? '✔ 出征時變身（點此取消）' : '設為出征變身'}</button>` : `<button class="btn" data-tfa="use"${n ? '' : ' disabled'}>${n ? '使用卡片・永久解鎖' : '需要 1 張變身卡'}</button>`) + '</div></div></div></div>'
-        h += '<div class="fnote">使用 1 張變身卡就能永久解鎖，所有職業共用，不會因為轉職、陣亡或合成而消失。出征時選擇變身會消耗 1 張變身卷軸，效果持續整場副本；職業、技能與裝備都照常。</div>'
+    if (!['sum', 'souls', 'fuse', 'sets', 'shop'].includes(TFS.tab)) TFS.tab = 'sum'
+    let h = '<div class="tfw"><div class="tftabs">' + [['sum', '招魂'], ['souls', '魂魄'], ['fuse', '融合'], ['sets', '收藏'], ['shop', '招魂幡']].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}"${busyA ? ' disabled' : ''}>${n}</button>`).join('')
+        + `<span class="tfmy">◉ ${(save.gold | 0).toLocaleString()}<span class="bdia"><i></i>${(save.dia | 0).toLocaleString()}</span>${TFS.tdia > 0 ? `　<span class="tdia" title="Beta 測試鑽石：只能在 Beta 的高級招魂使用，足夠時優先使用">測試鑽石 ${TFS.tdia.toLocaleString()}</span>` : ''}　招魂幡 ×${sc}　已收服 ${keys.filter((k) => TFS.un.has(k)).length} / ${keys.length}</span></div>`
+    if (TFS.tab === 'sum') {
+        const S = TFC.sum, ph = ALT.ph, res = ALT.res || []
+        h += `<div class="sgw"><div class="sgalt"><canvas width="280" height="264"></canvas>${ph === 'charge' || ph === 'reveal' ? '<button class="fbtn sgskip" data-tfa="skip">略過 ▶▶</button>' : ''}</div><div class="sgside">`
+        if (ph === 'done' && res.length) {
+            const cur = res[clamp(ALT.pick, 0, res.length - 1)], F = FORMS[cur.f], q = soulQ(cur.f), nn = res.filter((x) => x.new).length
+            h += `<div class="sgres t${ALT.tier}">${ALT.tier === 3 ? '<div class="sglegend">傳說魂魄降臨</div>' : ''}<div class="sghead">${ALT.back ? '上一次儀式的結果' : ALT.kind === 'h' ? (res.length > 1 ? '十連招魂的結果' : '高級招魂的結果') : '普通招魂的結果'}${res.length > 1 ? `<small>新收服 ${nn}・重複 ${res.length - nn}</small>` : ''}</div>`
+                + `<div class="sggrid n${res.length}">` + res.map((x, i) => `<button class="tfc sgc q${soulQ(x.f)}${i === ALT.pick ? ' on' : ''}" data-sgi="${i}" style="--d:${i}">${soulIco(x.f)}${x.new ? '<b class="nw">NEW</b>' : '<em>重複</em>'}</button>`).join('') + '</div>'
+                + `<div class="sgdet"><b style="color:${RARITY[q][1]}">${fgEsc(F.name)}</b><small style="color:${RARITY[q][1]}">${RARITY[q][0]}魂魄・${cur.new ? '新收服（已記入圖鑑與收藏）' : '重複（已存入魂魄庫，可用來融合）'}</small><div class="tfab">${tfLines(F).map((l) => `<span>${l}</span>`).join('')}</div></div>`
+                + '<div class="tfbtn"><button class="btn" data-tfa="again">返回祭壇</button></div></div>'
+        } else {
+            const dis = busyA ? ' disabled' : ''
+            h += `<div class="sgopt"><div><b>普通招魂</b><small>以金幣呼喚遊蕩的魂魄。<span style="color:${RARITY[0][1]}">白</span>・<span style="color:${RARITY[1][1]}">綠</span>・<span style="color:${RARITY[2][1]}">藍</span></small></div><button class="btn" data-sg="n1"${dis}>招魂<small>◉ ${S.n.cost.toLocaleString()}</small></button></div>`
+                + `<div class="sgopt hi"><div><b>高級招魂</b><small>以鑽石為祭，深淵裡的強大魂魄也會回應。<span style="color:${RARITY[0][1]}">白</span>～<span style="color:${RARITY[4][1]}">紅</span></small></div><button class="btn" data-sg="h1"${dis}>招魂<small><span class="bdia"><i></i></span>${S.h.cost.toLocaleString()}</small></button><button class="btn" data-sg="h10"${dis}>十連招魂<small><span class="bdia"><i></i></span>${S.h.n10.toLocaleString()}</small></button></div>`
+                + `<div class="sgnote">${ph === 'charge' ? '儀式進行中……魂魄正在回應召喚。' : '招來的魂魄：第一次取得會自動永久收服；已經收服過的存進魂魄庫，可以拿來融合。'}</div>`
+                + `<div class="tfbtn"><button class="fbtn" data-tfa="odds">📜 ${TFS.odds ? '收起機率' : '機率公開'}</button></div>`
+        }
+        h += '</div></div>' + (TFS.odds && ph !== 'done' ? soulOddsHtml() : '')
+    } else if (TFS.tab === 'souls') {
+        const k = TFS.sel, F = FORMS[k], I = ITEMS['tc_' + k], q = RARITY[I.q], has = TFS.un.has(k), n = bankN(k)
+        h += '<div class="tfbook"><div class="tfgrid">' + keys.map((f) => { const m = bankN(f); return `<button class="tfc${f === k ? ' on' : ''}${TFS.un.has(f) ? '' : ' lock'}" data-tff="${f}">${soulIco(f)}${TFS.un.has(f) ? '<b>✔</b>' : ''}${m ? `<em>×${m}</em>` : ''}${pick === f && TFS.un.has(f) ? '<u>入體</u>' : ''}</button>` }).join('') + '</div>'
+        h += `<div class="tfdet"><div class="tfpv"><canvas width="150" height="130"></canvas></div><div class="tfinfo"><b style="color:${q[1]}">${fgEsc(F.name)}</b><small style="color:${q[1]}">${q[0]}魂魄・${has ? '已收服' : '未收服'}</small>`
+            + `<div class="tfab">${tfLines(F).map((l) => `<span>${l}</span>`).join('')}</div><div class="tfsrc"><span>副本來源</span>${fgEsc(tfSrc(k))}</div><div class="tfsrc"><span>重複持有</span>${n} 個${n ? '（可融合）' : ''}</div><div class="tfbtn">`
+            + (has ? `<button class="btn" data-tfa="pick">${pick === k ? '✔ 出征時入體（點此取消）' : '設為出征魂魄'}</button>` : '<button class="btn" disabled>尚未收服</button>') + '</div></div></div></div>'
+        h += '<div class="fnote">第一次取得的魂魄自動永久收服，所有職業共用，不會因為轉職、陣亡或融合而消失；再次取得的存進魂魄庫（標 ×N），只用來融合。魂魄不占背包與倉庫。出征時選擇魂魄入體會消耗 1 張招魂幡：魂魄化為靈體跟在身邊，能力直接加在你身上，職業外觀、技能與裝備都照常。</div>'
     } else if (TFS.tab === 'fuse') {
-        const N = TFC.fuse.n, q = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), own = keys.filter((f) => TFC.forms[f].q === q && bagCount('tc_' + f) > 0), sel = TFS.fuse, tot = Object.values(sel).reduce((a, b) => a + b, 0), up = TFC.fuse.up[q], fee = TFC.fuse.fee[q]
+        const N = TFC.fuse.n, q = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), own = keys.filter((f) => TFC.forms[f].q === q && bankN(f) > 0), sel = TFS.fuse, tot = Object.values(sel).reduce((a, b) => a + b, 0), up = TFC.fuse.up[q], fee = TFC.fuse.fee[q]
         h += '<div class="tffq">' + TFC.fuse.up.map((_, i) => `<button class="fbtn${i === q ? ' on' : ''}" data-tfq="${i}" style="color:${RARITY[i][1]}">${RARITY[i][0]}</button>`).join('') + '</div>'
-        h += `<div class="tfodds">${N} 張 <b style="color:${RARITY[q][1]}">${RARITY[q][0]}</b> 變身卡 → 隨機 1 張：<b style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${tfPct(up)}%</b>・<b style="color:${RARITY[q][1]}">${RARITY[q][0]} ${tfPct(1 - up)}%</b>　手續費 ◉ ${fee.toLocaleString()}</div>`
-        h += '<div class="tfgrid">' + (own.length ? own.map((f) => { const m = bagCount('tc_' + f), s = sel[f] || 0; return `<button class="tfc${s ? ' on' : ''}" data-tfp="${f}">${tfIco(ITEMS['tc_' + f])}<em>×${m}</em>${s ? `<u>放入 ${s}</u>` : ''}${TFS.un.has(f) ? '<b>✔</b>' : ''}</button>` }).join('') : `<span class="fnone">背包裡沒有${RARITY[q][0]}的變身卡</span>`) + '</div>'
-        h += `<div class="tfbtn"><span>已放入 ${tot} / ${N}</span><button class="fbtn" data-tfa="auto">自動放入</button><button class="fbtn" data-tfa="clr">清空</button><button class="btn" data-tfa="fuse"${tot === N && save.gold >= fee && !TFS.busy ? '' : ' disabled'}>合成</button></div>`
-        if (TFS.last) { const J = ITEMS[TFS.last.got]; h += `<div class="tfres${TFS.last.up ? ' up' : ''}">${tfIco(J)}<span>${TFS.last.up ? '✦ 品質提升！' : ''}得到 <b style="color:${RARITY[J.q][1]}">${fgEsc(J.name)}</b></span></div>` }
-        h += '<div class="fnote">點卡片放入 1 張（標 ✔ 的是已經解鎖的變身，多的卡片適合拿來合成）。只會消耗背包裡還沒使用的卡片，不會動到已解鎖的變身。結果是同品質或高一階的隨機一張，可能是已經擁有的。紅色卡片不能合成。</div>'
+        h += `<div class="tfodds">${N} 個 <b style="color:${RARITY[q][1]}">${RARITY[q][0]}</b> 魂魄 → 隨機 1 個：<b style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(up * 100)}</b>・<b style="color:${RARITY[q][1]}">${RARITY[q][0]} ${soulP((1 - up) * 100)}</b>　費用 ◉ ${fee.toLocaleString()}</div>`
+        h += '<div class="tfgrid">' + (own.length ? own.map((f) => { const m = bankN(f), s = sel[f] || 0; return `<button class="tfc${s ? ' on' : ''}" data-tfp="${f}">${soulIco(f)}<em>×${m}</em>${s ? `<u>放入 ${s}</u>` : ''}</button>` }).join('') : `<span class="fnone">魂魄庫裡沒有重複的${RARITY[q][0]}魂魄</span>`) + '</div>'
+        h += `<div class="tfbtn"><span>已放入 ${tot} / ${N}</span><button class="fbtn" data-tfa="auto">自動放入</button><button class="fbtn" data-tfa="clr">清空</button><button class="btn" data-tfa="fuse"${tot === N && save.gold >= fee && !TFS.busy ? '' : ' disabled'}>魂魄融合</button></div>`
+        if (TFS.last && ITEMS['tc_' + TFS.last.got]) { const J = ITEMS['tc_' + TFS.last.got]; h += `<div class="tfres${TFS.last.up ? ' up' : ''}">${tfIco(J)}<span>${TFS.last.back ? '（上一次的結果）' : ''}${TFS.last.up ? '✦ 品質晉升！' : ''}得到 <b style="color:${RARITY[J.q][1]}">${fgEsc(FORMS[TFS.last.got].name)}</b>・${TFS.last.isNew ? '新收服' : '重複，已存入魂魄庫'}</span></div>` }
+        h += '<div class="fnote">材料只會用魂魄庫裡「重複持有」的魂魄，已經永久收服的那一個不會被消耗。結果是同品質或高一階的隨機一個魂魄（第一次得到就自動收服）。紅色魂魄不能再融合。</div>'
     } else if (TFS.tab === 'sets') {
         h += `<div class="tfsum"><b>目前累積的永久能力</b>${tfBText(cb) || '還沒有完成任何收藏'}</div><div class="tfsets">`
-        for (const id in TFC.sets) { const S = TFC.sets[id], done = S.f.every((f) => TFS.un.has(f)); h += `<div class="tfset${done ? ' ok' : ''}"><div class="tt"><b>${fgEsc(S.name)}</b><em>${done ? '✔ 已完成' : S.f.filter((f) => TFS.un.has(f)).length + ' / ' + S.f.length}</em></div><div class="ff">${S.f.map((f) => `<span class="${TFS.un.has(f) ? '' : 'lock'}" title="${fgEsc(FORMS[f].name)}">${tfIco(ITEMS['tc_' + f])}</span>`).join('')}</div><div class="bb">${tfBText(S.b)}</div></div>` }
-        h += '</div><div class="fnote">收藏以「已解鎖的變身」計算，完成後的能力永久有效、所有職業共用，不需要處於變身狀態。同一個變身可以同時算進多個組合；每個組合只計算一次。</div>'
+        for (const id in TFC.sets) { const S = TFC.sets[id], done = S.f.every((f) => TFS.un.has(f)); h += `<div class="tfset${done ? ' ok' : ''}"><div class="tt"><b>${fgEsc(S.name)}</b><em>${done ? '✔ 已完成' : S.f.filter((f) => TFS.un.has(f)).length + ' / ' + S.f.length}</em></div><div class="ff">${S.f.map((f) => `<span class="${TFS.un.has(f) ? '' : 'lock'}" title="${fgEsc(FORMS[f].name)}">${soulIco(f)}</span>`).join('')}</div><div class="bb">${tfBText(S.b)}</div></div>` }
+        h += '</div><div class="fnote">收藏以「已收服的魂魄」計算，完成後的能力永久有效、所有職業共用，不需要魂魄入體。同一個魂魄可以同時算進多個組合；每個組合只計算一次。</div>'
     } else {
         const pr = TFC.price
-        h += `<div class="tfshop">${tfIco(ITEMS[TFC.scroll])}<div><b>變身卷軸</b><small>出征前選擇已解鎖的變身時消耗 1 張，效果持續整場副本。沒有選擇變身就不會消耗。</small><em>每張 ◉ ${pr}　持有 ${sc} 張</em></div></div><div class="tfbtn">`
+        h += `<div class="tfshop">${tfIco(ITEMS[TFC.scroll])}<div><b>招魂幡</b><small>出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。沒有選擇魂魄就不會消耗。</small><em>每張 ◉ ${pr}　持有 ${sc} 張</em></div></div><div class="tfbtn">`
             + [1, 5, 10].map((n) => `<button class="btn" data-tfb="${n}"${save.gold >= pr * n && !TFS.busy ? '' : ' disabled'}>買 ${n} 張　◉ ${pr * n}</button>`).join('') + '</div>'
-        if (TFS.kit) h += `<div class="tfkit"><button class="fbtn" data-tfa="kit"${TFS.busy ? ' disabled' : ''}>🧪 領取 Beta 測試補給</button><small>測試用：每種變身卡數張＋20 張卷軸，每小時一次（只在 Beta 站）</small></div>`
+        if (TFS.kit) h += `<div class="tfkit"><button class="fbtn" data-tfa="kit"${TFS.busy ? ' disabled' : ''}>🧪 領取 Beta 測試補給</button><small>測試用：各種魂魄數個、招魂幡與測試鑽石，每小時一次（只在 Beta 站，只有測試帳號）</small></div>`
     }
     h += '</div>'; body.innerHTML = h
-    if (TFS.pv && TFS.tab === 'book' && TFS.pv === TFS.sel) { const k = TFS.pv; TFS.pv = ''; clearInterval(TFS.pvT); tfPvGo(k) } else if (TFS.pv) tfPvStop()
+    tfPvStop(); if (TFS.tab === 'souls') tfPvGo()
+    if (TFS.tab === 'sum') altarMount()
     body.firstChild.addEventListener('click', tfClick)
 }
 async function tfClick(e) {
-    const q = (s) => e.target.closest(s); let el; initAudio()
-    if ((el = q('[data-tft]'))) { TFS.tab = el.dataset.tft; TFS.last = null; tone(760, 0.05, 'triangle', 0.04); return tfRender() }
+    const q = (s) => e.target.closest(s); let el; initAudio(); soulSfxLoad()
+    if ((el = q('[data-tft]'))) { if (el.disabled) return; TFS.tab = el.dataset.tft; TFS.last = null; if (ALT.ph === 'done') ALT.ph = 'idle'; tone(760, 0.05, 'triangle', 0.04); return tfRender() }
     if ((el = q('[data-tff]'))) { TFS.sel = el.dataset.tff; tone(820, 0.05, 'sine', 0.04); return tfRender() }
     if ((el = q('[data-tfq]'))) { TFS.fq = +el.dataset.tfq; TFS.fuse = {}; TFS.last = null; return tfRender() }
+    if ((el = q('[data-sgi]'))) { ALT.pick = +el.dataset.sgi | 0; tone(820, 0.05, 'sine', 0.04); return tfRender() }
+    if ((el = q('[data-sg]'))) { if (el.disabled) return; const v = el.dataset.sg; return soulSummon(v[0], +v.slice(1)) }
     if ((el = q('[data-tfp]'))) {
-        const f = el.dataset.tfp, tot = Object.values(TFS.fuse).reduce((a, b) => a + b, 0), have = bagCount('tc_' + f), cur = TFS.fuse[f] || 0
+        const f = el.dataset.tfp, tot = Object.values(TFS.fuse).reduce((a, b) => a + b, 0), have = bankN(f), cur = TFS.fuse[f] || 0
         if (tot >= TFC.fuse.n || cur >= have) delete TFS.fuse[f]; else TFS.fuse[f] = cur + 1
         tone(700, 0.04, 'triangle', 0.04); return tfRender()
     }
     if ((el = q('[data-tfb]'))) { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_buy', { p_n: +el.dataset.tfb }); TFS.busy = false; if (r.ok) coinSfx(); else gearToast(TF_WHY[r.reason] || TF_WHY.net, true); return tfOpen() && tfRender() }
     if (!(el = q('[data-tfa]')) || el.disabled) return
     const a = el.dataset.tfa
-    if (a === 'pv') { tfPvGo(TFS.sel); el.remove() }
+    if (a === 'skip') { ALT.skip = true; el.disabled = true } // 略過只跳過演出；結果是伺服器已經決定（或正在決定）的那一個
+    else if (a === 'again') { ALT.ph = 'idle'; ALT.back = false; tfRender() }
+    else if (a === 'odds') { TFS.odds = !TFS.odds; tfRender() }
     else if (a === 'pick') { tfPickSet(tfPickGet() === TFS.sel ? '' : TFS.sel); tone(880, 0.08, 'triangle', 0.05); tfRender() }
-    else if (a === 'use') await tfUseCard('tc_' + TFS.sel)
     else if (a === 'clr') { TFS.fuse = {}; tfRender() }
-    else if (a === 'auto') { // 先放已解鎖變身的多餘卡片，再放張數最多的
-        const q0 = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), list = Object.keys(TFC.forms).filter((f) => TFC.forms[f].q === q0).map((f) => [f, bagCount('tc_' + f)]).filter((x) => x[1] > 0).sort((x, y) => (TFS.un.has(y[0]) ? 1 : 0) - (TFS.un.has(x[0]) ? 1 : 0) || y[1] - x[1])
+    else if (a === 'auto') { // 從持有最多的開始放
+        const q0 = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), list = Object.keys(TFC.forms).filter((f) => TFC.forms[f].q === q0).map((f) => [f, bankN(f)]).filter((x) => x[1] > 0).sort((x, y) => y[1] - x[1])
         let left = TFC.fuse.n; TFS.fuse = {}
-        for (const [f, n] of list) { const keep = TFS.un.has(f) ? 0 : 1, t = Math.min(left, Math.max(0, n - keep)); if (t > 0) { TFS.fuse[f] = t; left -= t } }
-        for (const [f, n] of list) { if (left <= 0) break; const t = Math.min(left, n - (TFS.fuse[f] || 0)); if (t > 0) { TFS.fuse[f] = (TFS.fuse[f] || 0) + t; left -= t } }
+        for (const [f, n] of list) { if (left <= 0) break; const t = Math.min(left, n); TFS.fuse[f] = t; left -= t }
         tfRender()
     }
     else if (a === 'fuse') {
         if (TFS.busy) return; TFS.busy = true; tfRender()
-        const cards = {}; for (const f in TFS.fuse) cards['tc_' + f] = TFS.fuse[f]
-        const r = await tfCall('tf_fuse', { p_cards: cards }); TFS.busy = false
-        if (r.ok) { TFS.last = { got: r.got, up: !!r.up }; if (r.bc) bcSend(r.bc); for (const f in TFS.fuse) if (bagCount('tc_' + f) < TFS.fuse[f]) delete TFS.fuse[f]; if (Object.keys(TFS.fuse).some((f) => bagCount('tc_' + f) < TFS.fuse[f]) || Object.values(TFS.fuse).reduce((x, y) => x + y, 0) !== TFC.fuse.n) TFS.fuse = {}
-            if (r.up) { tone(660, 0.2, 'triangle', 0.08, 660); tone(1320, 0.4, 'sine', 0.06, 400, 0.15) } else tone(520, 0.12, 'triangle', 0.06, 120) }
-        else gearToast(TF_WHY[r.reason] || TF_WHY.net, true)
+        const r = await soulCall('soul_fuse', { p_souls: Object.assign({}, TFS.fuse) }); TFS.busy = false
+        if (r.ok && FORMS[r.got]) {
+            TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new }; if (r.bc) bcSend(r.bc)
+            for (const f in TFS.fuse) if (bankN(f) < TFS.fuse[f]) { TFS.fuse = {}; break }
+            const gq = soulQ(r.got); if (r.up) { sfx('soul-' + Math.min(4, Math.max(1, gq)), 0.8, 0); tone(660, 0.2, 'triangle', 0.08, 660); tone(1320, 0.4, 'sine', 0.06, 400, 0.15) } else tone(520, 0.12, 'triangle', 0.06, 120)
+        }
+        else if (r.reason !== 'shown') gearToast(TF_WHY[r.reason] || TF_WHY.net, true)
         if (tfOpen()) tfRender()
     }
-    else if (a === 'kit') { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_kit', {}); TFS.busy = false; gearToast(r.ok ? '測試補給已放進背包。' : TF_WHY[r.reason] || TF_WHY.net, !r.ok); if (tfOpen()) tfRender() }
+    else if (a === 'kit') { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_kit', {}); TFS.busy = false; soulApply(r); gearToast(r.ok ? '測試補給已送達：魂魄在魂魄庫、招魂幡在背包。' : TF_WHY[r.reason] || TF_WHY.net, !r.ok); if (tfOpen()) tfRender() }
 }
-
 // ── 絕境覺醒：副本中真正要倒下的那一擊，極低機率化身傳奇變身。
 //    資格由伺服器在出征時決定（awaken_roll：機率、每個帳號的擲骰間隔、個人冷卻、每日全服上限都在伺服器），玩家在戰場上做什麼都不會提高機率：
 //    關掉自動喝藥、壓低生命、反覆進出副本、重新登入都只是讓「這一場本來就有資格」時比較容易用掉它。
@@ -3465,7 +3673,7 @@ function lootDrop(e) {
         const n = r.stones | 0; G.stones += n
         if (!G.over) for (let i = 0; i < n; i++) dropAdd({ type: 'stone', x: x + rnd(-36, 36), y: y + rnd(-30, 30), t: 0 })
         if (r.pot) potDrop(r.pot, x, y)
-        for (const k of r.tc || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) { dropAdd({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }); banner('✦ ' + ITEMS[k].name); tone(880, 0.25, 'sine', 0.07, 440); tone(1320, 0.35, 'sine', 0.05, 300, 0.12) } } // 變身卡：和裝備一樣掉在地上、結算時進背包
+        for (const k of r.tc || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) { dropAdd({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }); banner('✦ ' + ITEMS[k].name); tone(880, 0.25, 'sine', 0.07, 440); tone(1320, 0.35, 'sine', 0.05, 300, 0.12) } } // 魂魄：和裝備一樣掉在地上；結算時由伺服器直接送進魂魄庫（不占背包）
         if (r.bc) bcSend(r.bc) // 藍色以上：世界廣播
         boardSet(R, r)
     }
@@ -3678,6 +3886,13 @@ function lootMailHtml(items) {
     return `<div class="lootmail"><b>📮 背包空間不足，部分戰利品已寄至信箱，請於 48 小時內領取。</b><small>逾期未領取的附件將會消失。</small><div class="lmi">`
         + [...m].map(([k, n]) => { const I = ITEMS[k]; return `<span style="color:${RARITY[I.q || 0][1]}">${I.name}${n > 1 ? ' ×' + n : ''}</span>` }).join('') + '</div></div>'
 }
+// 這一場帶回的魂魄（結算畫面）：伺服器已經直接送進魂魄庫，不占背包
+function soulLootHtml(list) {
+    list = (Array.isArray(list) ? list : []).filter((x) => x && FORMS[x.f]); if (!list.length) return ''
+    TFS.got = false // 回城時重新讀一次收服與魂魄庫
+    return '<div class="lootmail soul"><b>☯ 帶回的魂魄已送到招魂師莫迪恩的魂魄庫（不占背包）。</b><div class="lmi">'
+        + list.map((x) => `<span style="color:${RARITY[soulQ(x.f)][1]}">${FORMS[x.f].name}${x.new ? '（新收服）' : '（重複）'}</span>`).join('') + '</div></div>'
+}
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
@@ -3726,7 +3941,7 @@ function settle(won) {
         const s = r.sum || {}, list = (s.items || []).map((x) => [x[0], x[1] | 0, x[2] | 0]).filter((x) => ITEMS[x[0]])
         g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
-            + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '')
+            + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '') + soulLootHtml(s.souls || r.souls)
             + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}</div>`
         refreshMenu(); Q.emit('settled', s)
     }).catch((e) => {
@@ -3940,8 +4155,8 @@ const NPCS = [
         get act() { return enhOn() ? '⚒ 葛倫：裝備強化' : '⚒ 葛倫：王國強化' },
         fn: () => { if (enhOn()) return openForge(); renderShop(); refreshMenu(); show('#shop', true) } },
     { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
-    // 封魂師：變身圖鑑、合成、收藏與變身卷軸。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
-    { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '封魂師', x: 1206, y: 690, s: 0.72, on: () => TFS.on, hi: '魔物的魂魄，也能成為你的力量。想看看你收集了多少嗎？', act: '☯ 莫迪恩：變身圖鑑', fn: () => openTf() },
+    // 招魂師：招魂祭壇、魂魄、融合、收藏與招魂幡。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
+    { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 1206, y: 690, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
     { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
@@ -4116,7 +4331,9 @@ function bcParts(x) {
     }
     const I = ITEMS[d.k]; if (!I) return null
     const q = clamp(d.q | 0, 0, RARITY.length - 1), it = [I.name, RARITY[q][1]], name = cleanText(d.n, 20) || '勇者'
-    if (x.kind === 'tf' && d.src === 'fuse') return ['✦', 'drop', name, ' 在封魂師的儀式中合成出了 ', it, '！']
+    if (x.kind === 'tf' && q >= 4) return ['☠', 'aw', '傳說降臨！', [name, '#fff'], d.src === 'fuse' ? ' 在魂魄融合中喚醒了 ' : d.src === 'sum' ? ' 在招魂祭壇招來了 ' : ' 於討伐中奪得了 ', it, '！'] // 紅色魂魄：全服傳說廣播
+    if (x.kind === 'tf' && d.src === 'fuse') return ['✦', 'drop', name, ' 在招魂師的儀式中融合出了 ', it, '！']
+    if (x.kind === 'tf' && d.src === 'sum') return ['✦', 'drop', name, ' 在招魂祭壇招來了 ', it, '！']
     if (x.kind === 'enh') {
         const to = clamp(d.to | 0, 1, 99)
         if (d.ok) return ['⚒', 'ok', name, ' 將 ', it, ` 強化至 +${to}，成功了！`]
@@ -4606,10 +4823,10 @@ function renderExp() {
     let req = ''
     if (!unl && D.need) req = `解鎖條件：通關〈${esc(DUNGEONS.find((x) => x.id === D.need).name)}〉`
     else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉` + (srvLock() && dgRec(D.id, dfi - 1).clear > 0 ? '<br><small>帳號的通關以伺服器紀錄為準：請用這個帳號再通關一次</small>' : '')
-    if (TFS.on && can && !isTestDg(D)) { // 變身：選一個已解鎖的變身，出征時消耗 1 張卷軸
+    if (TFS.on && can && !isTestDg(D)) { // 魂魄入體：選一個已收服的魂魄，出征時消耗 1 張招魂幡
         const un = Object.keys(TFC.forms).filter((k) => TFS.un.has(k)), pk = tfPickGet(), cur = un.includes(pk) ? pk : '', sc = tfScrolls()
-        h += '<div class="xtf"><span class="t">變身</span>' + (un.length ? `<button class="tfc${cur ? '' : ' on'}" data-tf="" title="不變身"><i class="no">✕</i></button>` + un.map((k) => `<button class="tfc${cur === k ? ' on' : ''}" data-tf="${k}" title="${esc(FORMS[k].name)}">${tfIco(ITEMS['tc_' + k])}</button>`).join('') : '<small>還沒有解鎖任何變身。精英與首領會掉落變身卡，到封魂師莫迪恩那裡查看圖鑑。</small>')
-            + (un.length ? `<small class="${cur && !sc ? 'no' : ''}">${cur ? `<b>${esc(FORMS[cur].name)}</b>：${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征時消耗 1 張變身卷軸（持有 ${sc} 張）` : '沒有變身卷軸，這次不會變身（可向封魂師莫迪恩購買）'}` : '不變身出征（不消耗卷軸）'}</small>` : '') + '</div>'
+        h += '<div class="xtf"><span class="t">魂魄</span>' + (un.length ? `<button class="tfc${cur ? '' : ' on'}" data-tf="" title="不帶魂魄"><i class="no">✕</i></button>` + un.map((k) => `<button class="tfc${cur === k ? ' on' : ''}" data-tf="${k}" title="${esc(FORMS[k].name)}">${tfIco(ITEMS['tc_' + k])}</button>`).join('') : '<small>還沒有收服任何魂魄。到招魂師莫迪恩的祭壇招魂，精英與首領也有機會留下魂魄。</small>')
+            + (un.length ? `<small class="${cur && !sc ? 'no' : ''}">${cur ? `<b>${esc(FORMS[cur].name)}</b>：${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征時消耗 1 張招魂幡（持有 ${sc} 張）` : '沒有招魂幡，這次不會魂魄入體（可向招魂師莫迪恩購買）'}` : '不帶魂魄出征（不消耗招魂幡）'}</small>` : '') + '</div>'
     }
     h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div>`
     show('#tip', false); $('#expBody').innerHTML = h
@@ -4828,7 +5045,7 @@ const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
 const LOOT_ROWS = 10
 const lootUrl = () => aurl('items/loot.png?v=5') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
-const icoPos = (i) => (i && typeof i === 'object' ? (i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=1')});background-size:700% 200%;background-position:${((i.ti % 7) / 6) * 100}% ${Math.floor(i.ti / 7) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
+const icoPos = (i) => (i && typeof i === 'object' ? (i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=2')});background-size:700% 200%;background-position:${((i.ti % 7) / 6) * 100}% ${Math.floor(i.ti / 7) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
     t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
@@ -4944,8 +5161,7 @@ function gearAct(key) {
         if (forgeAcct()) { hideTip(); useJobBook(cls); return } // 帳號：由伺服器扣手記、加經驗（use_jobbook）
         bookLocal(cls, key)
     }
-    else if (I.use === 'tfcard') { hideTip(); tfUseCard(o.k); return }
-    else if (I.use === 'tfscroll') return gearToast('變身卷軸會在出征時自動使用：在討伐委託選好變身再出征，就會消耗 1 張。')
+    else if (I.use === 'tfscroll') return gearToast('招魂幡會在出征時自動使用：在討伐委託選好魂魄再出征，就會消耗 1 張。')
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     else if (I.use === 'jobreset') { hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
@@ -5259,7 +5475,7 @@ function enterTown(fromBattle) {
     state = 'town'; setAtmos(null); themeFree() // 換色後的怪物圖只在戰鬥中用：回城就放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
-    tfSync(); if (TFS.pv) tfPvStop(); if (G && G.nf) nfDrop(G) // 回城：放掉只為了這一場的變身載入的圖頁
+    tfSync(); tfPvStop()
     playBgm('menu'); netStart(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
@@ -5812,9 +6028,9 @@ function startGame(dgi, dfi) {
     if (rsLocked()) return rsDeny() // 全服重啟前的最後一段時間不開新副本
     if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
     const D = DUNGEONS[dgi], hg = heroG(sprOf(clsOf(save.cls), mySkin()))
-    // 一般變身：出征前選好的變身（有卷軸才算）。pre = 伺服器已經開好場、扣了卷軸，等著進場
+    // 魂魄入體：出征前選好的魂魄（有招魂幡才算）。pre = 伺服器已經開好場、扣了招魂幡，等著進場
     const pre = D && TFS.pre && TFS.pre.dg === D.id && Date.now() - TFS.pre.at < 60000 ? TFS.pre : (TFS.pre = null)
-    const nfk = pre ? pre.k : D && dgCan(dgi) && (state === 'town' || state === 'over') ? tfWant(D) : '', ng = nfk ? heroG(FORMS[nfk].spr) : null
+    const nfk = pre ? pre.k : D && dgCan(dgi) && (state === 'town' || state === 'over') ? tfWant(D) : '', ng = null // 魂魄只用待機小圖集，不必先載怪物圖頁
     if (D && ((D.set && !setDone[D.set]) || (hg && !PG[hg]) || (ng && !PG[ng] && !startGame.ngTried))) { // 副本素材還沒下載完：先載完再出征（顯示進度，避免重複點）；網路斷掉會自動重試，最後還是失敗就不進場
         if (startGame.wait) return
         startGame.wait = D; banner(ldText('正在前往' + D.name))
@@ -5829,11 +6045,11 @@ function startGame(dgi, dfi) {
     if (nfk && !pre) { // 先向伺服器開場並扣 1 張卷軸（同一個交易）；失敗就不進場、也不會扣卷軸
         if (TFS.busy) return
         let rdf = dfOf(D, dfi | 0); while (rdf > 0 && !dfUnlocked(dgi, rdf)) rdf--
-        TFS.busy = true; banner('正在施展變身：' + FORMS[nfk].name + '…')
+        TFS.busy = true; banner('魂魄入體：' + FORMS[nfk].name + '…')
         tfEnter(D, rdf, nfk).then((r) => {
             TFS.busy = false
             if (r && r.ok && r.run) { TFS.pre = { k: nfk, dg: D.id, df: rdf, run: r.run, sk: r.sk, at: Date.now() }; if (state === 'town' || state === 'over') startGame(dgi, dfi) }
-            else { const why = (r && r.reason) || 'net'; banner(TF_WHY[why] || TF_WHY.net); acctNote((TF_WHY[why] || TF_WHY.net) + '　這次沒有出征，也沒有消耗變身卷軸。', 6000); if (why === 'off' || why === 'tflock') tfSync(true); if (expOpen()) renderExp() }
+            else { const why = (r && r.reason) || 'net'; banner(TF_WHY[why] || TF_WHY.net); acctNote((TF_WHY[why] || TF_WHY.net) + '　這次沒有出征，也沒有消耗招魂幡。', 6000); if (why === 'off' || why === 'tflock') tfSync(true); if (expOpen()) renderExp() }
         })
         return
     }
@@ -6434,7 +6650,7 @@ const stallOn = () => (BETA ? isTester() : STALL_PUBLIC) && !!OLA && ACCT.ready 
 const stallOpen = () => !$('#stall').classList.contains('hidden')
 const stallNow = () => Date.now() + STALL.skew
 const stallLeft = (exp) => { const s = Math.max(0, exp - stallNow() / 1000); return s >= 3600 ? `${Math.floor(s / 3600)} 小時 ${Math.floor((s % 3600) / 60)} 分` : s >= 60 ? `${Math.floor(s / 60)} 分鐘` : '不到 1 分鐘' }
-const stallCard = (o) => !!o && !!ITEMS[o.k] && !!ITEMS[o.k].tc && TFS.on // 還沒使用的變身卡
+const stallCard = () => false // 魂魄不是道具，不能擺攤（2026-12-09 招魂系統）
 const stallCan = (o) => stallCard(o) || (!!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
 const stallHud = () => { const b = $('#btnStall'); b.classList.toggle('hidden', !STALL.on); b.classList.toggle('on', !!STALL.mine); b.lastElementChild.textContent = STALL.mine ? '我的攤' : '擺攤' }
 function stallSet(rows) {
@@ -6626,9 +6842,9 @@ function renderStall() {
     if (STALL.mode === 'setup') {
         title = '擺攤準備'; const P = stallPicks(), max = c.max || 8
         h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，買到的人付的金幣會用信件寄給你。」</p><div class="fmain">`
-        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的${TFS.on ? '裝備或變身卡' : '裝備'}（最多 ${max} 件）</small></div><div class="dgrid">`
+        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的裝備（最多 ${max} 件）</small></div><div class="dgrid">`
         h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb=')).join('')
-        h += `</div><div class="fnote">${TFS.on ? '裝備（強化過的也可以）和還沒使用的變身卡能擺攤；<br>變身卡一格一張，再點一次同一疊可以多放一張。<br>' : '只有裝備能擺攤（強化過的也可以）；'}強化石、藥水、卷軸等道具不能上架。<br>上架的裝備會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
+        h += `</div><div class="fnote">只有裝備能擺攤（強化過的也可以）；強化石、藥水、卷軸等道具不能上架。<br>上架的裝備會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
         h += `<div class="srow"><span>店名</span><input id="stallName" class="field" maxlength="${c.name_max || 12}" value="${fgEsc(STALL.name)}" placeholder="${c.name_min || 2}–${c.name_max || 12} 個字" autocomplete="off" spellcheck="false"></div>`
         h += '<div class="srow"><span>布棚</span><span class="stints">' + STALL_TINT.slice(0, c.tints || 6).map((col, i) => `<button class="stint${STALL.tint === i ? ' on' : ''}" data-stint="${i}" style="background:repeating-linear-gradient(115deg,${col} 0 5px,${STALL_CREAM[i]} 5px 10px)" title="${STALL_TINT_N[i]}布棚"></button>`).join('') + '</span></div>'
         h += `<div class="jl-t"><b>商品</b><small class="${P.length >= max ? 'no' : ''}">${P.length} / ${max}</small></div><div class="slist">`
@@ -6731,7 +6947,7 @@ async function stallPlaceGo() {
         if (STALL.busy) return
         if ((el = q('[data-sb]'))) {
             const o = instAt(el.dataset.sb); if (!o) return
-            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(TFS.on ? '這件道具不能擺攤販售（只有裝備和變身卡可以）。' : '這件道具不能擺攤販售（只有裝備可以）。', true) }
+            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast('這件道具不能擺攤販售（只有裝備可以）。', true) }
             const cn = stallCard(o) ? STALL.pick.filter((x) => x.u === o.u).length : 0, more = cn > 0 && cn < (o.n || 1) && STALL.pick.length < (STALL.cfg.max || 8) // 同一疊變身卡：再點一次多放一張，放滿了再點就全部取消
             const i = more ? -1 : STALL.pick.findIndex((x) => x.u === o.u)
             if (i >= 0) STALL.pick = STALL.pick.filter((x) => x.u !== o.u)
@@ -7090,7 +7306,7 @@ function specSend(stc) {
     // 互動彈幕（v1.4.1）：已驗證的讚賞／吐槽跟著下一個快照轉給其他觀眾（不另外觸發快照）；nc = 這位玩家關閉了互動彈幕
     if (SPEC.cs.length) head.cs = SPEC.cs.splice(0, 6)
     if (!setOf().cheer) head.nc = 1
-    if (G.tf) head.tf = [FORMK.indexOf(G.tf.k), Math.ceil(G.tf.t)]; else if (G.nf) head.tf = [FORMK.indexOf(G.nf.k), 0] // 一般變身：只有種類。 變身中：種類、剩餘秒數（沒有變身時不佔任何位元組）
+    if (G.tf) head.tf = [FORMK.indexOf(G.tf.k), Math.ceil(G.tf.t)]; else if (G.nf) head.tf = [FORMK.indexOf(G.nf.k), 0] // 入體的魂魄：只有種類。 變身中：種類、剩餘秒數（沒有變身時不佔任何位元組）
     // 升級畫面：把三張選項也送過去，觀眾看得到對方正在選什麼；選完後送一次選了哪張
     if (stc === 1) head.lu = [G.luChest ? 1 : 0, choices.map((c) => [c.kind, c.k || '', c.lv || 0])]
     if (SPEC.pick) { head.pk = SPEC.pick; SPEC.pick = null }
@@ -7207,7 +7423,7 @@ function specRecv(u8) {
     if (a[12] >= 0 && ski && skT > 0) { if (p.sk !== ski || skT > p.skT + 0.2) { p.sk = ski; p.skT = skT } p.skDir = (a[14] | 0) & 7 } else p.skT = 0
     { // 變身：外觀、名稱與剩餘時間（素材在這時才背景下載；結束後釋放）
         const fk = Array.isArray(h.tf) ? FORMK[h.tf[0] | 0] : ''
-        if (fk && FORMS[fk].perm) { if (g.tf) tfEnd(); if (!g.nf || g.nf.k !== fk) { const F = FORMS[fk]; g.nf = { k: fk, F, spr: F.spr, z: 1 }; tfLoad(F.spr) } }
+        if (fk && FORMS[fk].perm) { if (g.tf) tfEnd(); if (!g.nf || g.nf.k !== fk) { g.nf = { k: fk, F: FORMS[fk] }; soulLoad() } } // 入體的魂魄：觀戰端同樣畫職業本身＋身邊的靈體
         else if (fk) { if (!g.tf || g.tf.k !== fk) { const F = FORMS[fk]; g.tf = { k: fk, F, spr: tfSpr(F, g.cls), t: 0, dur: F.secs, warn: true }; tfLoad(g.tf.spr); if (!first) banner(`${WATCH.name} 化身為 ${F.name}！`) } g.tf.t = clamp(num(h.tf[1]), 0, 900); if (g.tf.t > g.tf.dur) g.tf.dur = g.tf.t }
         else if (g.tf) tfEnd()
     }
@@ -7993,11 +8209,10 @@ function drawBuffFx(p) {
 const OV_COL = { knight: ['#ff9a4a', '#8fe9ff'], mage: ['#b46aff', '#ffe27a'], archer: ['#9be36a', '#f0ffc0'], swordsman: ['#ff6a5a', '#ffe6dc'] }
 function drawPlayer(p) {
     drawBuffFx(p)
-    const tf = G.tf && !p.dead ? G.tf : null, nf = !G.tf && G.nf && sprOk(G.nf.spr) ? G.nf : null; if (tf) tfAura(p, tf); else if (nf && nf.F.c && !p.dead) tfAura(p, nf)
+    const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
-    const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : nf ? nf.spr : G.spr || G.C.spr, mon = !!nf && spr === nf.spr, kn = G.cls === 'knight', rk = kn && spr !== 'knight', seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
-    // mon：一般變身（怪物圖集：沒有翻滾與跑步攻擊，翻滾改播走路）
-    const gold = kn && !mon && p.gold > 0 && !p.dead ? 0.42 + Math.sin(G.t * 9) * 0.1 : 0
+    const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.cls === 'knight', rk = kn && spr !== 'knight', seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
+    const gold = kn && p.gold > 0 && !p.dead ? 0.42 + Math.sin(G.t * 9) * 0.1 : 0
     let act = '', dir = p.dir, fr = 0, ks = null, kc = 0, kr = 0
     if (p.dead) { act = 'death'; fr = seq(act, p.dead / 0.9) }
     else if (rk && G.ovT > 0) { act = 'attack'; dir = Math.floor(G.t * 16) & 7; fr = Math.floor(G.t * 20) % nfOf(spr, act) } // 王族造型沒有騎士的技能圖：迴旋斬改成邊轉邊揮劍
@@ -8005,7 +8220,7 @@ function drawPlayer(p) {
         const el = (G.spinDur || SPIN_DUR) - G.ovT, i = el < 0.3 ? Math.floor(el / 0.3 * 7) : G.ovT < 0.25 ? 30 + Math.min(4, Math.floor((0.25 - G.ovT) / 0.25 * 5)) : 7 + Math.floor((el - 0.3) * 22) % 22
         ks = KSK.spin; kc = clamp(i, 0, 34) % 7; kr = (clamp(i, 0, 34) / 7) | 0
     }
-    else if (p.dashT > 0) { act = mon ? 'walk' : 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
+    else if (p.dashT > 0) { act = 'roll'; fr = seq(act, 1 - p.dashT / 0.3) }
     else if (rk && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { act = 'attack'; dir = p.skDir & 7; fr = seq(act, 1 - p.skT / KSK[p.sk].dur) }
     else if (kn && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { ks = KSK[p.sk]; kc = clamp(Math.floor((1 - p.skT / ks.dur) * ks.n), 0, ks.n - 1); kr = p.skDir & 7 }
     else if (p.atkT > 0) { act = p.moving && nfOf(spr, 'runatk') ? 'runatk' : 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) } // 移動中出手播跑步攻擊、靜止播站立攻擊（觀戰端也用 p.moving）；中途停步或起跑換成另一組的同一進度
@@ -8015,7 +8230,7 @@ function drawPlayer(p) {
     if (ks) { heroCell(ks.img, kr * ATL[ks.img].cols + kc, p.x - ks.ax, p.y - ks.ay, gold) }
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
-        const d = SPR[spr], sc = mon ? nf.F.sc : d.s; heroCell(d.split ? spr + '_' + act : spr, sprIdx(spr, act, dir, fr), p.x - d.ax * sc, p.y - d.ay * sc, gold, sc) // 一般變身用換算成玩家體型的倍率（sc）；腳底錨點不變 // d.s：職業之間的人物比例（目前四職業都是 1）
+        const d = SPR[spr], sc = d.s; heroCell(d.split ? spr + '_' + act : spr, sprIdx(spr, act, dir, fr), p.x - d.ax * sc, p.y - d.ay * sc, gold, sc) // d.s：職業之間的人物比例（目前四職業都是 1）
     }
     ctx.globalAlpha = 1
     if (p.bub > 0 && !p.dead) { ctx.globalAlpha = p.bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(G.t * 14)) : 0.9; drawFx('bubble', G.t * 10 % 8, p.x, p.y - 30, 1.2); ctx.globalAlpha = 1 }
@@ -9784,7 +9999,7 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { TFS, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, tfUseCard, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { TFS, ALT, SOUL, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }

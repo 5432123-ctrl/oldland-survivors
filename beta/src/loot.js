@@ -291,24 +291,30 @@ for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, jobreset: { q: 3 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
-// ───── 一般變身・變身卡・合成・收藏（2026-12-09，Beta）。伺服器函式在 schema.sql 的「變身卡・合成・收藏」；開關在 game_config 'tf'（正式站預設 off）。
-//   forms    可以收藏的變身：q 品質（0 白 1 綠 2 藍 3 紫 4 紅）、dg 出身副本。變身卡 = 道具 tc_<變身>（可堆疊、可擺攤）；使用一張 → 帳號永久解鎖（tf_unlocks）。
-//            死亡騎士（dk）是傳奇事件專屬，不在這裡，也不會從卡片或合成取得。
-//   scroll   變身卷軸（出征時選了變身才消耗 1 張，由 tf_run_start 和開場在同一個交易裡扣除）；price 商店價（金幣回收）。
-//   drop     變身卡掉落（和裝備、強化石、藥水各自獨立擲骰，不佔用也不降低原本的機率；一般小怪不會向伺服器回報，所以小怪的卡片由牠們的精英掉落）：
-//            e 精英掉自己那一種卡的基礎機率[難度] × qm[卡片品質]；k 一般王掉王卡[難度]、km 一般王另外掉一張隨機小怪卡[難度]；
-//            l 終局王掉終局王卡[難度]、lk 終局王掉王卡[難度]、lm 終局王另外掉一張隨機小怪卡[難度]。
-//   fuse     合成：n 張同品質的卡 → 1 張卡；up[品質] 升到下一品質的機率（否則同品質隨機一張）、fee[品質] 手續費（金幣回收）。紅卡不能合成。
-//   sets     收藏組合：f 需要解鎖的變身、b 永久能力（hp 生命、atk 攻擊、def 防禦、aspd 攻速、spd 移動速度、crit 爆擊率；比例類用小數）。每組只算一次。
+// ───── 招魂・魂魄・融合・收藏（2026-12-09，Beta；前身是「一般變身・變身卡・合成・收藏」，內部鍵名 tf／tc_／tfscroll 沿用）。伺服器函式在 schema.sql 的「招魂・魂魄・融合・收藏」；開關在 game_config 'tf'（正式站預設 off）。
+//   forms    可以收服的魂魄：q 品質（0 白 1 綠 2 藍 3 紫 4 紅）、dg 出身副本。第一次取得 → 帳號永久收服（tf_unlocks，計入圖鑑與收藏）；重複取得 → 魂魄庫（soul_bank，融合的材料）。
+//            魂魄不是背包道具：不占背包與倉庫、不能擺攤。tc_<魂魄> 只是「戰利品顯示用的虛擬道具」（副本掉落記在 runs.loot，結算時直接入庫）。
+//            死亡騎士（dk）是傳奇事件專屬，不在這裡，也不會從招魂、融合或掉落取得。
+//   scroll   招魂幡（出征時選了魂魄入體才消耗 1 張，由 tf_run_start 和開場在同一個交易裡扣除）；price 商店價（金幣回收）。
+//   sum      招魂（伺服器 soul_summon）：n 普通招魂、h 高級招魂。cur 貨幣（gold 金幣／dia 鑽石）、cost 單次價格、n10 十次價格（沒有就不能十次）、
+//            p[品質] 各品質的機率（%），同品質的魂魄機率均分。價格、貨幣與品質範圍由使用者指定（2026-12-09），不可自行更改；機率是初版，全部公開。
+//   drop     副本掉落（和裝備、強化石、藥水各自獨立擲骰，不佔用也不降低原本的機率；一般小怪不會向伺服器回報，所以小怪的魂魄由牠們的精英掉落）：
+//            e 精英掉自己那一種魂魄的基礎機率[難度] × qm[品質]；k 一般王掉王的魂魄[難度]、km 一般王另外掉一個隨機小怪魂魄[難度]；
+//            l 終局王掉終局王魂魄[難度]、lk 終局王掉王的魂魄[難度]、lm 終局王另外掉一個隨機小怪魂魄[難度]。
+//            2026-12-09 招魂重製：一個白色魂魄在普通招魂值約 1 萬金幣，原本的掉落（精英 8～10%）每小時會掉出好幾萬金幣等值的魂魄，
+//            大幅下修成「打寶偶爾有驚喜」的供給量（tools/sim-soul.mjs 有每場、每小時的期望值）。
+//   fuse     融合：n 個同品質的魂魄（只用魂魄庫裡重複的，已永久收服的不會被消耗）→ 1 個魂魄；up[品質] 升到下一品質的機率（否則同品質隨機一個）、fee[品質] 手續費（金幣回收）。紅色不能再融合。
+//   sets     收藏組合：f 需要收服的魂魄、b 永久能力（hp 生命、atk 攻擊、def 防禦、aspd 攻速、spd 移動速度、crit 爆擊率；比例類用小數）。每組只算一次。
 //   cap      收藏能力的總上限（之後新增副本與組合也不會超過）：收藏是橫向的長期目標，不取代裝備與職業養成。
 const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4 }
 const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王' }
 const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt' }
 CFG.tf = {
     scroll: 'tfscroll', price: 100, max: 99,
+    sum: { n: { cur: 'gold', cost: 10000, p: [85, 14.5, 0.5] }, h: { cur: 'dia', cost: 100, n10: 1000, p: [65, 29, 5.7, 0.29, 0.01] } },
     forms: {},
-    drop: { e: [0.08, 0.09, 0.10], qm: [1, 0.6, 0.25, 0.1, 0.05], k: [0.015, 0.025, 0.035], km: [0.15, 0.20, 0.25], l: [0.004, 0.008, 0.015], lk: [0.02, 0.03, 0.04], lm: [0.25, 0.30, 0.35] },
-    fuse: { n: 4, up: [0.40, 0.35, 0.30, 0.25], fee: [100, 300, 1000, 3000] },
+    drop: { e: [0.006, 0.008, 0.010], qm: [1, 0.5, 0.15, 0.1, 0.05], k: [0.0003, 0.0006, 0.001], km: [0.02, 0.03, 0.04], l: [0.00002, 0.00005, 0.0001], lk: [0.0005, 0.001, 0.0015], lm: [0.03, 0.04, 0.05] },
+    fuse: { n: 4, up: [0.20, 0.10, 0.05, 0.03], fee: [100, 300, 1000, 3000] },
     sets: {
         forest: { name: '森林的住民', f: ['slime', 'rabbit', 'goblin'], b: { hp: 10 } },
         legion: { name: '哥布林軍團', f: ['goblin', 'archer', 'warrior', 'gking'], b: { atk: 2 } },
@@ -323,12 +329,12 @@ CFG.tf = {
 }
 for (const f in TFQ) {
     CFG.tf.forms[f] = { q: TFQ[f], dg: TFD[f] }
-    MISC['tc_' + f] = { name: '變身卡：' + TFN[f], tc: f, ti: Object.keys(TFQ).indexOf(f), use: 'tfcard', q: TFQ[f], stack: 99, desc: '封印著「' + TFN[f] + '」姿態的卡片。交給變身導師使用後，這個帳號永久解鎖這個變身；還沒使用的卡片可以合成，也可以在市集擺攤交易。' }
+    MISC['tc_' + f] = { name: '魂魄：' + TFN[f], tc: f, ti: Object.keys(TFQ).indexOf(f), use: 'tfcard', q: TFQ[f], stack: 99, desc: '「' + TFN[f] + '」的魂魄。魂魄不占背包：第一次取得會由招魂師莫迪恩永久收服，重複取得的存進魂魄庫，可以拿來融合。' }
     CFG.items['tc_' + f] = { q: TFQ[f], tc: f }; CFG.stack['tc_' + f] = 99
 }
-MISC.tfscroll = { name: '變身卷軸', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇已解鎖的變身時消耗 1 張，效果持續整場副本。可以向封魂師莫迪恩購買。' }
+MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。可以向招魂師莫迪恩購買。' }
 CFG.items.tfscroll = { q: 1 }; CFG.stack.tfscroll = 99
-// 各副本的變身卡來源：mobs 精英種類 → 卡片、king 一般王、lord 終局王
+// 各副本的魂魄來源：mobs 精英種類 → 卡片、king 一般王、lord 終局王
 CFG.dg.goblin.tc = { mobs: { slime: 'tc_slime', rabbit: 'tc_rabbit', goblin: 'tc_goblin', archer: 'tc_archer', warrior: 'tc_warrior' }, king: 'tc_gking', lord: 'tc_glord' }
 CFG.dg.crypt.tc = { mobs: { skel: 'tc_skel', ghoul: 'tc_ghoul', necro: 'tc_necro', cguard: 'tc_cguard' }, king: 'tc_warden', lord: 'tc_lich' }
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
