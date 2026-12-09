@@ -97,6 +97,43 @@ button { touch-action: manipulation; }
 .card .ds { font-size: 13px; line-height: 1.55; color: #cfc4a8; }
 .card .key { margin-top: auto; font-size: 11px; color: #776d58; border: 1px solid #4a4334; border-radius: 3px; padding: 0 6px; }
 @media (max-width: 620px) { #cards, #wluCards { flex-direction: column; } .card { min-height: 0; flex-direction: row; text-align: left; padding: 10px; } .card .key { display: none; } .card .txt { flex: 1; } }
+/* v1.11.0 技能隨機成長卡：白 普通／綠 優良／紫 稀有／紅 史詩／金 傳奇。品質用外框、頂端的品質牌、圖示光暈與底色一起區分（不只靠顏色：史詩有雙線框與角飾，傳奇多一層流光） */
+.card.sg { --q: #cfc6ad; --qg: #cfc6ad33; position: relative; padding-top: 30px; min-height: 250px; border-color: var(--q); background: linear-gradient(#262117, #13100b); overflow: hidden; }
+.card.sg.q1 { --q: #7fd67a; --qg: #7fd67a44; background: linear-gradient(#1e2a1b, #0f140d); }
+.card.sg.q2 { --q: #c08aff; --qg: #c08aff55; background: linear-gradient(#281d38, #120d1a); }
+.card.sg.q3 { --q: #ff6a5a; --qg: #ff5a4a77; background: linear-gradient(#3a1815, #170a09); box-shadow: inset 0 0 0 3px #170a09, inset 0 0 0 4px #ff6a5a88, 0 0 16px #ff4a3a55; }
+.card.sg.q4 { --q: #ffcf4a; --qg: #ffcf4a99; background: linear-gradient(#3d3010, #1a1406); box-shadow: inset 0 0 0 3px #1a1406, inset 0 0 0 4px #ffcf4aaa, 0 0 22px #ffb83a88; }
+.card.sg:hover { border-color: #fff; box-shadow: 0 0 20px var(--qg); }
+.card.sg .ql { position: absolute; top: 0; left: 50%; transform: translateX(-50%); min-width: 76px; padding: 2px 12px 3px; font-size: 12px; font-weight: bold; letter-spacing: 4px; text-indent: 4px; color: #14100a; background: var(--q); border-radius: 0 0 6px 6px; }
+.card.sg .chip { border-color: var(--q); box-shadow: 0 0 12px var(--qg); }
+.card.sg .tag { color: #b9c7d6; } .card.sg .tag b { color: #fff; font-size: 14px; } .card.sg .tag.new { color: #ffb45a; }
+.card.sg .gt { margin-top: 6px; font-size: 13px; color: var(--q); letter-spacing: 1px; }
+.card.sg .gv { font-size: 19px; font-weight: bold; color: #fff; text-shadow: 0 0 10px var(--qg), 0 1px 2px #000; line-height: 1.3; }
+.card.sg.mut .gv { font-size: 13.5px; font-weight: normal; line-height: 1.5; color: #ffeede; }
+.card.sg .gs { font-size: 12px; color: #a99f88; line-height: 1.45; }
+.card.sg .ds { margin-top: 4px; padding-top: 5px; border-top: 1px solid #ffffff1a; font-size: 12px; color: #a99f88; }
+.card.sg.q3::before, .card.sg.q4::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, #ffffff2e 50%, transparent 65%); transform: translateX(-120%); animation: sgSweep .7s .18s ease-out 1 forwards; }
+.card.sg.q4::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 0%, #ffe08a2e, transparent 62%); animation: sgGlow 1.6s ease-in-out infinite alternate; }
+.card.sg.q3, .card.sg.q4 { animation: sgRise .42s backwards; }
+@keyframes sgSweep { to { transform: translateX(120%); } }
+@keyframes sgGlow { from { opacity: .45; } to { opacity: 1; } }
+@keyframes sgRise { 0% { transform: translateY(18px) scale(.86); opacity: 0; filter: brightness(2.2); } 60% { transform: translateY(-3px) scale(1.03); opacity: 1; filter: brightness(1.5); } 100% { filter: none; } }
+@media (max-width: 620px) { .card.sg { min-height: 0; padding: 22px 10px 9px; } .card.sg .ql { left: 0; transform: none; border-radius: 0 0 6px 0; min-width: 0; padding: 1px 8px 2px; font-size: 11px; letter-spacing: 2px; text-indent: 0; } .card.sg .chip { width: 44px; height: 44px; font-size: 24px; } .card.sg .nm { font-size: 16px; display: inline; } .card.sg .tag { display: inline; margin-left: 6px; } .card.sg .gt { margin-top: 2px; font-size: 12px; } .card.sg .gv { font-size: 16px; } .card.sg.mut .gv { font-size: 12.5px; } .card.sg .ds { display: none; } }
+@media (prefers-reduced-motion: reduce) { .card.sg, .card.sg::before, .card.sg::after { animation: none; } }
+/* HUD 技能圖示：滿級、已質變、已傳奇變異 */
+.chip.mx i { background: #ffd766; color: #1a1406; } .chip.sig { border-color: #ff6a5a; } .chip.gx { border-color: #ffcf4a; box-shadow: 0 0 8px #ffcf4a99; }
+/* 技能成長面板（暫停、結算、演習結束） */
+.stats .sgp { display: block; border-bottom: 0; margin-top: 8px; text-align: left; line-height: 1.45; }
+.stats .sgp .sgh { display: block; border-bottom: 1px solid var(--gold2); color: var(--gold); font-size: 13px; letter-spacing: 3px; padding-bottom: 2px; margin-bottom: 4px; }
+.stats .sgp .sgr { display: flex; justify-content: flex-start; align-items: flex-start; gap: 10px; padding: 5px 0; }
+.stats .sgp .sgr .chip { margin-top: 2px; }
+.stats .sgp .sgt { display: block; border: 0; flex: 1; min-width: 0; }
+.stats .sgp .sgn { display: flex; justify-content: flex-start; align-items: center; gap: 8px; border: 0; font-size: 14px; color: #fff3cf; flex-wrap: wrap; }
+.stats .sgp .sgn em { font-style: normal; font-size: 12px; color: #8fd0ff; }
+.stats .sgp .sgd { display: inline-flex; gap: 2px; }
+.stats .sgp .sgd u { width: 7px; height: 9px; border-radius: 1px; background: #cfc6ad; text-decoration: none; display: block; }
+.stats .sgp .sgd u.q1 { background: #7fd67a; } .stats .sgp .sgd u.q2 { background: #c08aff; } .stats .sgp .sgd u.q3 { background: #ff6a5a; } .stats .sgp .sgd u.q4 { background: #ffcf4a; box-shadow: 0 0 4px #ffcf4a; } .stats .sgp .sgd u.m { height: 12px; border-radius: 50% 50% 1px 1px; }
+.stats .sgp .sgs { display: block; border: 0; font-size: 12px; color: #b5ab93; } .stats .sgp .sgs b { color: #ffb0a0; font-weight: normal; }
 
 #shoplist { width: 100%; display: flex; flex-direction: column; gap: 8px; }
 .sitem { display: flex; align-items: center; gap: 10px; padding: 8px; background: #ffffff08; border: 1px solid #ffffff18; border-radius: 4px; text-align: left; }
@@ -1444,3 +1481,6 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #eqStats .eqaw .awl { display: flex; flex-wrap: wrap; gap: 0 10px; } #eqStats .awl span { color: #bfe6ff; } #eqStats .awl span.cap { color: #ffb07a; }
 #eqStats .awlg { color: #ffe08a; font-size: 11px; line-height: 1.4; margin-top: 2px; }
 #eqStats .awt { margin-top: 4px; color: #c9a8ff; font-size: 11px; } #eqStats .awt button { margin: 2px 3px 2px 0; padding: 1px 7px; font-size: 11px; white-space: nowrap; width: auto; min-width: 0; } #eqStats .awt button.on { border-color: #c9a8ff; color: #fff; background: #3a2a5a; }
+.stats .sgp .sgv { display: block; border: 0; margin-top: 4px; padding-top: 5px; border-top: 1px solid #ffffff14; font-size: 12px; color: #9fd8a6; }
+/* v1.11.0：手機橫式（畫面很矮）時升級畫面收掉下方說明與多餘留白，三張卡不必捲動 */
+@media (max-height: 430px) { #levelup .hint { display: none; } #levelup .box { padding: 10px 14px; gap: 6px; } #levelup h2 { font-size: 20px; margin: 0; } }
