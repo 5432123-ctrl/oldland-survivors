@@ -3194,6 +3194,7 @@ function gearCheat(p) {
 // ── 高階強化覺醒的戰鬥效果（v1.10.0）。只由普攻出手（awBasic）、受傷（awHurt／awWall）與每幀（buffTick）觸發
 //   共鳴追擊與傳奇效果的命中不會再觸發任何裝備特效（G.inProc），也不會再觸發共鳴或傳奇：額外攻擊不會產生額外攻擊
 function awBasic(tgt, ang, R) {
+    if (G.awD && !G.demo) awAtkFx(tgt, ang) // 出手瞬間的武器光爆發（純視覺）
     const A = G.aw, p = G.p; if (!A || p.dead || G.demo) return
     if (A.echo && tgt && tgt.hp > 0 && G.t - (G.awEchoT ?? -9) >= 0.5 && Math.random() < A.echo / 100) { G.awEchoT = G.t; const x = tgt.x, y = tgt.y; G.pending.push({ t: 0.12, fn: () => awEcho(x, y) }) }
     if (A.lg && (G.awN = (G.awN | 0) + 1) >= AW_W[A.lg].lgN && G.t - (G.awLgT ?? -9) >= 1) { G.awN = 0; G.awLgT = G.t; G.pending.push({ t: 0.06, fn: () => awLegend(ang, R) }) }
@@ -6441,8 +6442,9 @@ function renderTown() {
             if (im) ctx.drawImage(im, (o.walk ? 8 + fr : fr) * 96, o.dir * 96, 96, 96, Math.round(o.x - 48 * WEN_S), Math.round(o.y - 82 * WEN_S), 96 * WEN_S, 96 * WEN_S)
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
-            awTownDraw(o, awFast)
-            drawHero(o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin), walk, o.dir, o.at, o.x, o.y)
+            const hs = o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin)
+            drawHero(hs, walk, o.dir, o.at, o.x, o.y)
+            awTownDraw(o, awFast, hs, walk)
         }
     }
     if (DN.on) dnUpdate()
@@ -8439,6 +8441,7 @@ function render() {
             ctx.fillStyle = '#fff'; ctx.fillRect(d * 0.3, -1, d * 0.7, 2); ctx.restore(); ctx.globalAlpha = 1
         }
     }
+    if (G.awD && G.awX && G.awX.length) awAtkDraw(G.p) // 高階強化覺醒：出手瞬間的刀光／劍氣（畫在一般特效之上）
     ctx.globalCompositeOperation = 'source-over'
     // 弓手／武士：不用加亮混色的特效
     for (const f of G.fx) {
@@ -8788,55 +8791,193 @@ function drawBuffFx(p) {
 }
 // 能量條的顏色：[累積中, 必殺技施放中]
 const OV_COL = { knight: ['#ff9a4a', '#8fe9ff'], mage: ['#b46aff', '#ffe27a'], archer: ['#9be36a', '#f0ffc0'], swordsman: ['#ff6a5a', '#ffe6dc'] }
-// ── 高階強化覺醒的外觀（程序繪製，不碰角色美術）：腳下的光，不追蹤武器位置（各方向、各動作的武器位置不固定，飄移的武器光反而難看）
-//   多件高強化只合成一個效果（取最高階段、同階段取最高品質）。+10 淡淡的地面光暈；+12 再加緩慢旋轉的符文環與兩顆環繞光點；+15 再加柔和的光柱與上升光粒。
-//   亮度刻意壓低、沒有閃爍：村莊裡長時間看著也不刺眼。夜裡在天色之後再補一層微光（和魂魄一樣不被夜色壓暗）。
-//   流暢模式：只畫自己、只有地面光暈；別人的光效完全不處理（不核對、不計算、不畫）。
+// ── 高階強化覺醒的外觀（v1.10.0 Beta 第二版）：光效附著在武器本體上，以 overlay 疊在角色圖之上（加法疊色），不修改角色美術
+//   AWK_WP：四職業圖集逐格的武器位置（握柄 x,y → 尖端 x,y，圖格內座標，十六進位），由本機量測工具從角色圖逐格量出後寫死；
+//   騎士／弓手：待機、行走、受傷；武士：同上（以刀身的顏色找直線）；法師：待機、行走、受傷、施法、翻滾、跑步施法（以法杖寶珠為準）。
+//   沒有量到的格子用同一列最近的格子代替；攻擊、翻滾、技能動畫、變身、其他造型沒有資料 → 武器光淡出，改由攻擊瞬間的刀光／殘影表現。
+//   階段：+10 武器微光與刃上低頻流光、攻擊短拖尾；+12 更亮、刃上符文流動、拖尾更明顯、命中小火花；+15 神兵：各職業的能量（騎士金光／法師秘雷／弓手雷芒／武士冥焰）、
+//   大型斬擊殘影或劍氣、持續逸散粒子。平時只保留附著光與低頻流動，出手時才爆發。腳下光環與身體光暈已移除。
+//   村莊：低干擾（亮度約六成、粒子很少）；別人：簡化版（只有武器光與核心線、不流動、不發粒子）；流暢模式：只畫自己。
 const AW_COL = ['225,232,240', '150,230,150', '130,185,255', '200,150,255', '255,140,110', '255,215,120']
-const AWE = []
-function awAura(x, y, lv, q, t, lite, own) {
-    const c = AW_COL[q] || AW_COL[0], k = lv >= 15 ? 3 : lv >= 12 ? 2 : 1, br = own ? 0.9 : 0.8
-    ctx.save(); ctx.translate(x, y)
-    // 地面光暈（所有階段）：慢慢呼吸（週期 4 秒，幅度很小）
-    const R = 26 + k * 6, a0 = (0.16 + k * 0.05) * br * (1 + 0.12 * Math.sin(t * 1.6))
-    ctx.save(); ctx.scale(1, 0.42)
-    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, R); g.addColorStop(0, `rgba(${c},${a0})`); g.addColorStop(0.65, `rgba(${c},${a0 * 0.45})`); g.addColorStop(1, `rgba(${c},0)`)
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill()
-    if (k >= 2 && !lite) { // 符文環：細虛線，慢慢轉
-        ctx.strokeStyle = `rgba(${c},${0.32 * br})`; ctx.lineWidth = 1.6; ctx.setLineDash([5, 7]); ctx.lineDashOffset = -t * 9
-        ctx.beginPath(); ctx.arc(0, 0, R * 0.82, 0, TAU); ctx.stroke(); ctx.setLineDash([])
-        if (k >= 3) { ctx.strokeStyle = `rgba(${c},${0.22 * br})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, R * 1.05, 0, TAU); ctx.stroke() }
-    }
-    ctx.restore()
-    if (k >= 2 && !lite) { // 兩顆環繞的光點（+15 四顆）
-        const n = k >= 3 ? 4 : 2
-        for (let i = 0; i < n; i++) {
-            const a = t * 1.3 + (i / n) * TAU, px = Math.cos(a) * R * 0.82, py = Math.sin(a) * R * 0.82 * 0.42 - 6 - Math.sin(t * 2 + i) * 3, back = Math.sin(a) < 0
-            ctx.fillStyle = `rgba(${c},${(back ? 0.35 : 0.65) * br})`; ctx.beginPath(); ctx.arc(px, py, back ? 1.6 : 2.2, 0, TAU); ctx.fill()
-        }
-    }
-    if (k >= 3 && !lite) { // 傳奇：柔和光柱（角色身後、很淡）與上升光粒
-        const lg = ctx.createLinearGradient(0, 0, 0, -96); lg.addColorStop(0, `rgba(${c},${0.24 * br})`); lg.addColorStop(1, `rgba(${c},0)`)
-        ctx.fillStyle = lg; ctx.beginPath(); ctx.ellipse(0, -44, 16 + Math.sin(t * 1.2) * 1.5, 52, 0, 0, TAU); ctx.fill()
-        for (let i = 0; i < 8; i++) {
-            const u = (t * 0.35 + i / 8) % 1, px = Math.sin(i * 2.4 + t * 0.7) * (10 + i * 2.2), py = -6 - u * 78
-            ctx.fillStyle = `rgba(${c},${0.7 * (1 - u) * br})`; ctx.fillRect(px - 1, py - 1, 2, 2)
-        }
-    }
-    ctx.restore()
+const AW_EL = { knight: '255,214,110', mage: '186,140,255', archer: '140,225,255', swordsman: '235,70,120' } // +15 神兵的職業能量色
+const AWK_WP = {
+    knight: '16b47823b16b47823b16b47823b16b46823a16b46823a16b46823a16b46823a16b47823b25549473d15449463d15349453d15249443d15249443d15349453d15449463d15549473d26359864616359864616359864616258854516258844416258844416258854516359864625b5e824b15b5e824b15b5e824b15b5d824a15b5c824915b5c824915b5d824a15b5d824a26a503a4916a503a4916a4f3a4816a4e3a4716a4e3a4716a4e3a4716a4f3a4816a503a49266563e4b166563e4b166563e4b166553e4a166543e49166543e49166553e4a166553e4a26957394616957394616957394616a563a4516b563b4416b563b4416a563a451695739462674a783d1684a793d1694a7a3d16a4a7b3d16a4a7b3d1694a7a3d1684a793d1674a783d26b46823a16b44823816c44833816c45833916c46833a16c44833816b44823816b4482382504a423e15147433b15247443b15149433d14f4a413e14d473f3b14c483e3c14d4a3f3e25e587f4215d567e4015c567d4015d587e4215e587f4215f56804015e567f4015f5880422565e7d4b1585e7d4815a5b7d4115c5a7c3c15c5c7c3e15a5d7c431585c7d461555c7c4a26c4d3c4616c4b3c4416a4b3a4416a4e3a471684d38461694b394416a4b3a4416b4e3b4726b56434b16a56434916953434216853453d16854443f16956444316a54434716c54444a26e57404127055423f16f57414116e57404126e55403f16d573f4126c4b7d3e16b487c3b16a487b3b16b4a7c3d16d4b7e3e16f48803b17049813c16f4b803e~22.6b47823b16b47823b168477f3b167477e3b168477f3b16b47823b16b47823b16b47823b16b47823b15549473d15749493d15c4a503c15e49503d15848493d3534a453e15549473d1635986461655988461685a8b471695a8c471695a8c471665a894716159844616259854616359864615b5e824b15b5e824b15d5d834815f5d834515f5d834515d5d834815a5e814b15b5e824b15b5e824b16a503a4916a503a4916a503a4916a503a491684f38481674e374716950394916a503a4916a503a49166563e4b166563e4b165553d48163553c46163553c46165553d48167563f4b166563e4b166563e4b16957394616757374616458344716358334716358334716658364716b573b4616a573a461695739461674a783d1654a763d15f4a6f3c15e4a6f3d16449763d3694b7a3e1674a783d',
+    mage: '12f5c2b3912f5c2b3912f5c2b391305c2c391305c2c391305c2c391305c2c3912f5c2b392305c2a391305c2a391305c2b381315c2b391325c2c391315c2b391315c2b391305c2a392395c34381395c34381395c34381395c34381395c34381395c34381395c34381395c3438234572e36134572e36134572e36134572e36134572e36134572e36134572e36134572e36255505a33155505a33155505a33155505a3315451593415451593415451593415451593424f5c593614f5c593614f5c593614f5c593614f5c593614f5c593614f5c593614f5c593624d5c533814d5c533814d5c533814d5c533814d5c533814d5c533814d5c533814d5c53382565c5d391565c5d391565c5c381555c5c391545c5b391555c5c391555c5c391565c5d39232572e3413455303213a56373313f593c3613f5a3c3713b573734135543131132532e3022e5a283712c58263512d57273412f5929361315a2b37132582d34133572e33132582c35234592f341345a2f35134582f34133562e32133582e34132592d34134582f34134572f33233522c31135562f351385832361395933371375b313a1365430321324e2c2d1324d2c2c2504b552e1524b572e1544d59301554e5a311554e5a311534a582d15147562a14f48542b250575b3114e5b583514b5d563614a5e553714c60563a14d595732151535b2d151525c2c2525958341525a5835152585834153565932153585934154595a341525858341525758332585a5f3715a586135159576034157595e361555a5c37154585a34153575933154585b3522f5c2b3912c59283612a57263412a5626336305c2a3982f5d29391395c3438934572e36139573235631542b33132542c33155505a3344f43542645d57623a14f5c593614a5c5535652595c33151595b3314d5c53389565c5d398575d5e3912f5c2b3913e5b3a3813e5b3b3813e5b3a3713e5b3a3713e5b3a381385b35381335c2f3812f5c2b391305c2b391305c2b3913b59353613a59353613a59353613a5935361385a32371335b2e381305c2b391395c34381395c34381395c34381395c34381365d31391355e303a1355e303a1375d32391395c3438134572e36134572e361355f2f3e238563235136563035134572e36134572e36134572e36155505a33155505a3314e4f533214b4f503214a4d4f3014a4d4f3014c4e5131155505a33155505a3314f5c59361425a4c3413d5b473413f5b493513f5b4a3413f5b4a351465b503514f5c5a3614f5c593614d5c533824a5b50371485a4e361485a4e361485a4e3614a5b503714c5c523814d5c53381565c5d391565c5d391495950351485a4e36148594f36148594e3614b5952361525b59381565c5d39~21.2f5c2b3912f5c2b3912f5c2b3912f5c2b3952f5c2b391305c2a391305c2a395305c2a391305c2a391305c2a391395c34381395c34381395c34386395c3438134572e36234572e36134572e36655505a33155505a33755515a3414f5c593624f5c593614f5c593664d5c533814d5c533814d5c533864d5c53381565c5d391565c5d395565c5d391565c5d391565c5d39132572e341345330305275c2338132562e33132572e3412e5a2837135572f3472e5a2837134592f3422560203b52963243f134592f34133522c31136542f331385732365354f2e2e133522d311504b552e64c4c512f24f4a542d150575b3114d59583314b5c553654e54592e150575b311525958341545a5a351636769426585d5e391585a5f371515758347585a5f37',
+    ranger: '1263b34561263b34561263a34551263a34551263934541263934541263a34551263a34553263c34551263c34551263c34551263b34541263b34541263b34541263b34541263c34553283b35531283a35521283a35521293936511293936511293936511283a35521283a35523283b34551283b34551283b34551283a34541283934531283934531283a34541283b3455d673b5a541673b5a541673b5a541673a5a53167395a52167395a521673a5a531673b5a543673b57521673a57511673a57511663956501663956501663956501673a57511673a57513673b5a511673b5a511673b5a511673a5a501673a5a501673a5a501673a5a501673b5a5132b2d385512d293652933313b55a32293848a332c2d48132292c45132272c43132292c451332c2d481342a2e46134282e441342b2e47d66315f4c165325e4d163315c4c161305a4b16032594d162335b4e164315d4c1662f5f4a3643c53521653e54541683c5752168375b50169375d502683b58521663a555036831604916832604a166305e481652d5d451642f5c47164315c49166305e481682f6047~2b.263b34561263b34566293632531263b34562263c34556283834521263c34551263c34552283b355352c35384e12a3837501293936511283b35532283b345522c39385312c38385212c38385212c38385212b3937531293a35541283b3455c673b5a542633956521633856511633856511633856511643957521663a59531673b5a542673b575256335544d16538554f1663956501673b57522673b5a51664375a4e1673b5a511673b5a51',
+    blader: '12c541b6412c541b6412c541b6412c531b6312c531b6312c531b6312c541b6412c541b64248562d63148562d63148562d63148552d62147552c62147542c61147542c61147552c6223d56225f13d56225f13d56225f13e55235e13e55235e13e55235e13e55235e13d56225f23052185b13052185b13052185b13152195b132521a5b132521a5b13152195b13052185b25254615d15254615d15254615d15253615c15252615b15252615b15253615c15254615d25254665b15254665b15254665b15154655b15054645b15054645b15154655b15254665b241565c5f141565c5f141565c5f140555b5e140555b5e140555b5e140555b5e141565c5f23756516313756516313756516313755516213855526213854526113854526113855526223c52505413550455812b45335512c422c5412a4c2f5d1314e3d5d13b4a4e501404b554a23f4e204e1474c2d5514a4c345814a4d375714a4e2d5813b4f1f4c13d4d1d413325022581324d1e5612d49194f12844164412a461a3e12a4a184c12f4b1b521314e1f54227431a36129441e2d2283d202b12c491c3612f491c41137491e4512f4a1a3f2534e62571524c62591544c62571514c615465847633415941602d1583e5c26156425e2b15349633614c4a634214f4a61441504a644024d505d5814d4f61551524a664d15744694415744673c1554a684a1504b645214e4d60552404e5f4e1354a52541344c4b5a1324746571354e525814a4f604c14b4b62401484c623e~22.2c541b64220502565120502364122502365123551f6612c541b6412c541b6412c541b64148562d6315252416815452486615256496615552446815651436814b583565148562d63148562d6313d56225f13d56225f14a512c4e14c4e304e14b512e4e140532c5014653285813e55235e13d56225f13052185b1334f1a48134501b49134501b4912c501b4b131501a4e130501a5313151185713052185b15254615d1524664461524864481524a654a1524a654a1524e645115151655815254615d15254615d15254665b14e4f654714b4e644814b50644914b51644a14e4f654e14f52655215153665715254665b141565c5f141565c5f13e51534e13c50504d13651514d13652525213a555757140555b5e141565c5f137565163129513f6712d5536651244a396712d553665129513f67134544666137565163137565163'
 }
-function awEmit() { // 夜裡補一層微光（加法疊色、很淡）
+const AWK_W = {}
+const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6] } // 有量測資料的動作列（ROW / 8）
+function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
+    if (AWK_W[key] !== undefined) return AWK_W[key]
+    const s = AWK_WP[key], a = ATL[key]; if (!s || !a) return (AWK_W[key] = null)
+    const n = a.cols * 56, w = new Int16Array(n * 4).fill(-1); let i = 0, idx = -1
+    while (i < s.length) {
+        let d; if (s[i] === '~') { const j = s.indexOf('.', i); d = parseInt(s.slice(i + 1, j), 36); i = j + 1 } else d = parseInt(s[i++], 36)
+        idx += d; for (let k = 0; k < 4; k++, i += 2) if (idx < n) w[idx * 4 + k] = parseInt(s.slice(i, i + 2), 16)
+    }
+    const has = (j) => w[j * 4] >= 0
+    for (const r8 of AWK_ROWS[key]) for (let dir = 0; dir < 8; dir++) {
+        const row = r8 * 8 + dir, b = row * a.cols, nf = a.cols, src = []
+        for (let f = 0; f < nf; f++) if (has(b + f)) src.push(f)
+        if (!src.length && r8 !== 2 && r8 < 5 && has(dir * a.cols)) src.push(-1) // 整列沒量到：用待機第一格
+        if (!src.length) continue
+        for (let f = 0; f < nf; f++) {
+            if (has(b + f)) continue
+            let best = src[0], bd = 99; for (const g of src) { const dd = g < 0 ? 50 : Math.min(Math.abs(g - f), nf - Math.abs(g - f)); if (dd < bd) { bd = dd; best = g } }
+            const from = best < 0 ? dir * a.cols : b + best; for (let k = 0; k < 4; k++) w[(b + f) * 4 + k] = w[from * 4 + k]
+        }
+    }
+    return (AWK_W[key] = w)
+}
+const AWE = [] // 村莊夜裡要補畫的武器光（天色之後）
+// 武器本體發光：把這一格角色圖畫到暫存畫布，只留下武器線段附近（膠囊形）的像素，整片染成光色，再用加法疊回角色身上（握柄 15% 以內不染，避免染到手）
+function awTint(key, idx, ox, oy, s, sg, c, al, k) {
+    const a = ATL[key]; if (!a || al <= 0.01) return
+    const f = a.f, j = idx * 7, p = f[j]; if (p === undefined || p < 0) return
+    const im = PG[a.g] && PG[a.g][p]; if (!im) return
+    const L = Math.hypot(sg[2] - sg[0], sg[3] - sg[1]) || 1, ux = (sg[2] - sg[0]) / L, uy = (sg[3] - sg[1]) / L
+    tctx.save(); tctx.globalCompositeOperation = 'source-over'; tctx.globalAlpha = 1; tctx.clearRect(0, 0, a.cw, a.ch)
+    tctx.drawImage(im, f[j + 1], f[j + 2], f[j + 3], f[j + 4], f[j + 5], f[j + 6], f[j + 3], f[j + 4])
+    tctx.globalCompositeOperation = 'destination-in'; tctx.lineCap = 'round'; tctx.strokeStyle = '#fff'; tctx.lineWidth = k >= 3 ? 7 : 6
+    tctx.beginPath(); tctx.moveTo(sg[0] + ux * L * 0.15, sg[1] + uy * L * 0.15); tctx.lineTo(sg[2] + ux * 2, sg[3] + uy * 2); tctx.stroke()
+    tctx.globalCompositeOperation = 'source-atop'; tctx.fillStyle = 'rgb(' + c + ')'; tctx.fillRect(0, 0, a.cw, a.ch); tctx.restore()
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, al); ctx.drawImage(TMP, 0, 0, a.cw, a.ch, ox, oy, a.cw * s, a.ch * s); ctx.globalAlpha = ga
+}
+const awTier = (lv) => lv >= 15 ? 3 : lv >= 12 ? 2 : 1
+// 畫武器光。st：這個角色的狀態（淡入淡出、粒子），key／idx：圖集與格子（沒有資料就給 null），ox,oy：圖格左上角，s：縮放
+// mode：0 = 自己（戰鬥）、1 = 自己（村莊）、2 = 別人（村莊，簡化）
+function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
+    const w = key ? awkW(key) : null, j = idx * 4, k = awTier(lv)
+    const now = t, dt = Math.min(0.1, Math.max(0, now - (st.awT || now))); st.awT = now
+    const cur = !!(w && idx >= 0 && w[j] >= 0)
+    if (cur) { st.awS = [w[j], w[j + 1], w[j + 2], w[j + 3]]; st.awF = Math.min(1, (st.awF || 0) + dt * 6) }
+    else st.awF = Math.max(0, (st.awF || 0) - dt * 7)
+    const f = st.awF || 0, sg = st.awS; if (!sg || f <= 0.01) { if (st.awP) st.awP.length = 0; return }
+    const hx = ox + sg[0] * s, hy = oy + sg[1] * s, tx = ox + sg[2] * s, ty = oy + sg[3] * s, L = Math.hypot(tx - hx, ty - hy) || 1, ux = (tx - hx) / L, uy = (ty - hy) / L
+    const c = k >= 3 ? AW_EL[cls] || AW_COL[q] || AW_COL[0] : AW_COL[q] || AW_COL[0], A = f * (mode === 1 ? 0.62 : mode === 2 ? 0.5 : 1) * (k === 1 ? 0.6 : k === 2 ? 0.85 : 1)
+    const sx = hx + ux * L * 0.12, sy = hy + uy * L * 0.12, ex = tx + ux * 1.5, ey = ty + uy * 1.5
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
+    const line = (x0, y0, x1, y1, lw, col) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
+    const br = k >= 3 ? 0.9 + 0.1 * Math.sin(t * 3.1) : 1 // +15 的光有很慢的脈動
+    if (cur) awTint(key, idx, ox, oy, s, sg, c, f * (mode === 1 ? 0.62 : mode === 2 ? 0.5 : 1) * (k === 1 ? 0.4 : k === 2 ? 0.65 : 0.92) * br, k) // 武器本體發光：只把武器的像素染上光色疊上去
+    if (k >= 3) line(sx, sy, ex, ey, 16 * s, `rgba(${c},${0.1 * A * br})`) // +15：再外一圈淡光，遠看就是一把發光的神兵
+    line(sx, sy, ex, ey, (k === 1 ? 5 : k === 2 ? 8 : 11) * s, `rgba(${c},${(k === 1 ? 0.16 : 0.22) * A * br})`) // 外層光暈：貼著武器
+    line(sx, sy, ex, ey, (k === 1 ? 2.6 : k === 2 ? 3.6 : 5) * s, `rgba(${c},${(k === 1 ? 0.3 : 0.42) * A * br})`)
+    line(hx + ux * L * 0.3, hy + uy * L * 0.3, tx, ty, (k >= 3 ? 1.5 : 1.1) * s, `rgba(255,255,255,${(k === 1 ? 0.25 : k === 2 ? 0.42 : 0.55) * A})`) // 刃上的亮線
+    if (mode !== 2) {
+        // 低頻流光：一小段亮光沿武器從握柄流向尖端（+10 每 2.6 秒一次、+12 每 1.8 秒、+15 每 1.3 秒）
+        const per = k === 1 ? 2.6 : k === 2 ? 1.8 : 1.3, u = ((t + (st.awO || 0)) % per) / per * 1.7 - 0.25
+        if (u > 0 && u < 1.05) {
+            const u0 = Math.max(0.1, u - 0.18), u1 = Math.min(1, u + 0.06), aa = Math.sin(Math.min(1, u) * Math.PI) * A
+            line(hx + ux * L * u0, hy + uy * L * u0, hx + ux * L * u1, hy + uy * L * u1, (k >= 3 ? 3.2 : 2.4) * s, `rgba(255,255,255,${0.5 * aa})`)
+            line(hx + ux * L * u0, hy + uy * L * u0, hx + ux * L * u1, hy + uy * L * u1, (k >= 3 ? 7 : 5) * s, `rgba(${c},${0.3 * aa})`)
+        }
+        if (k >= 2) { // 符文：三個小菱形沿刃緩緩流動
+            const nx = -uy, ny = ux; ctx.fillStyle = `rgba(${c},${0.75 * A})`
+            for (let i = 0; i < 3; i++) {
+                const v = 0.25 + ((i / 3 + t * 0.18) % 1) * 0.72, sd = (i & 1 ? 1 : -1) * 2.2 * s, px = hx + ux * L * v + nx * sd, py = hy + uy * L * v + ny * sd, r = 1.5 * s * (0.7 + 0.3 * Math.sin(t * 2 + i * 2))
+                ctx.beginPath(); ctx.moveTo(px, py - r * 1.4); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r * 1.4); ctx.lineTo(px - r, py); ctx.fill()
+            }
+        }
+    }
+    // 尖端的星芒（+12 小、+15 大）
+    if (k >= 2) {
+        const r = (k >= 3 ? 5.5 : 3) * s * (0.8 + 0.2 * Math.sin(t * 2.3)), a2 = (k >= 3 ? 0.7 : 0.45) * A
+        line(tx - r, ty, tx + r, ty, 1.2 * s, `rgba(255,255,255,${a2})`); line(tx, ty - r, tx, ty + r, 1.2 * s, `rgba(255,255,255,${a2})`)
+        ctx.fillStyle = `rgba(${c},${0.35 * A})`; ctx.beginPath(); ctx.arc(tx, ty, r * 0.7, 0, TAU); ctx.fill()
+    }
+    // +15 神兵：職業能量與逸散粒子（別人不畫）
+    if (k >= 3 && mode !== 2) {
+        if (cls === 'swordsman') { // 冥焰：刃上竄起的小火舌
+            ctx.fillStyle = `rgba(${c},${0.42 * A})`
+            for (let i = 0; i < 4; i++) {
+                const v = 0.3 + ((i * 0.23 + t * 0.9) % 1) * 0.7, px = hx + ux * L * v, py = hy + uy * L * v, h = (4 + 3 * Math.sin(t * 9 + i * 1.7)) * s
+                ctx.beginPath(); ctx.moveTo(px - 1.6 * s, py); ctx.quadraticCurveTo(px + Math.sin(t * 7 + i) * 2 * s, py - h * 0.6, px + Math.sin(t * 5 + i) * 1.5 * s, py - h); ctx.quadraticCurveTo(px + 0.5 * s, py - h * 0.4, px + 1.6 * s, py); ctx.fill()
+            }
+        } else if (cls === 'mage' || cls === 'archer') { // 秘雷／雷芒：每 0.45 秒一道沿武器的細電弧，亮 0.12 秒
+            const ph = (t + (st.awO || 0)) % 0.45
+            if (ph < 0.12) {
+                const nx = -uy, ny = ux, sd = Math.floor((t + (st.awO || 0)) / 0.45) * 7.3; ctx.strokeStyle = `rgba(255,255,255,${0.7 * A})`; ctx.lineWidth = 1 * s; ctx.beginPath()
+                for (let i = 0; i <= 6; i++) { const v = 0.1 + i / 6 * 0.95, o = i === 0 || i === 6 ? 0 : Math.sin(sd + i * 2.7) * 3.5 * s; const px = hx + ux * L * v + nx * o, py = hy + uy * L * v + ny * o; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py) }
+                ctx.stroke()
+            }
+        } else { // 金光：刃上閃爍的光點
+            ctx.fillStyle = `rgba(255,248,220,${0.8 * A})`
+            for (let i = 0; i < 3; i++) { const ph = (t * 1.6 + i * 0.37) % 1; if (ph > 0.35) continue; const v = 0.3 + ((i * 0.31 + Math.floor(t * 1.6 + i * 0.37) * 0.17) % 1) * 0.7, r = (1 - ph / 0.35) * 1.8 * s; ctx.fillRect(hx + ux * L * v - r, hy + uy * L * v - r, r * 2, r * 2) }
+        }
+        // 逸散粒子：從武器上隨機一點飄出、往上散開（自己戰鬥每秒約 14 顆、村莊約 4 顆；最多 16 顆）
+        const P = st.awP || (st.awP = []), rate = mode === 1 ? 4 : QL.lite ? 7 : 14
+        st.awE = (st.awE || 0) + dt * rate
+        while (st.awE >= 1) { st.awE -= 1; if (P.length >= 16) break; const v = 0.2 + Math.random() * 0.8, side = Math.random() < 0.5 ? -1 : 1; P.push({ x: hx + ux * L * v, y: hy + uy * L * v, vx: -uy * side * (6 + Math.random() * 10), vy: -14 - Math.random() * 14 + ux * side * 4, t: 0, life: 0.6 + Math.random() * 0.5 }) }
+        for (let i = P.length - 1; i >= 0; i--) {
+            const o = P[i]; o.t += dt; if (o.t >= o.life) { P.splice(i, 1); continue }
+            o.x += o.vx * dt; o.y += o.vy * dt; const a = (1 - o.t / o.life) * A, r = 1.4 * s
+            ctx.fillStyle = `rgba(${c},${0.8 * a})`; ctx.fillRect(o.x - r, o.y - r, r * 2, r * 2)
+        }
+    } else if (st.awP) st.awP.length = 0
+    ctx.restore()
+    if (mode === 1 || mode === 2) AWE.push({ hx, hy, tx, ty, lv, q, cls, f: A })
+}
+function awEmit() { // 村莊夜裡：天色之後再補一層武器光（加法疊色），武器光不被夜色壓暗
     if (DN.n > 0.05) {
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
         for (const e of AWE) {
-            const c = AW_COL[e.q] || AW_COL[0], k = e.lv >= 15 ? 3 : e.lv >= 12 ? 2 : 1, R = 30 + k * 8
-            ctx.save(); ctx.translate(e.x, e.y); ctx.scale(1, 0.36)
-            const g = ctx.createRadialGradient(0, 0, 2, 0, 0, R); g.addColorStop(0, `rgba(${c},${0.08 * k * DN.n})`); g.addColorStop(1, `rgba(${c},0)`)
-            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.restore()
+            const k = awTier(e.lv), c = k >= 3 ? AW_EL[e.cls] || AW_COL[e.q] : AW_COL[e.q] || AW_COL[0]
+            ctx.strokeStyle = `rgba(${c},${0.22 * e.f * DN.n})`; ctx.lineWidth = k >= 3 ? 7 : 5; ctx.beginPath(); ctx.moveTo(e.hx, e.hy); ctx.lineTo(e.tx, e.ty); ctx.stroke()
         }
         ctx.restore()
     }
     AWE.length = 0
+}
+// 攻擊瞬間的爆發（只有自己、只在戰鬥）：+10 短拖尾；+12 較明顯的拖尾 ＋ 命中小火花；+15 大型斬擊殘影／劍氣（近戰）、法杖光爆（法師）、雷芒箭痕（弓手）
+//   純視覺、不影響判定；最多同時 24 個，精簡特效時減半
+function awAtkFx(tgt, ang) {
+    const D = G.awD, p = G.p; if (!D || p.dead) return
+    const k = awTier(D.lv), X = G.awX || (G.awX = []), cap = QL.lite ? 12 : 24
+    if (X.length >= cap) X.splice(0, X.length - cap + 3)
+    X.push({ k, a: ang, t0: G.t, life: k === 1 ? 0.16 : k === 2 ? 0.22 : 0.34, c: k >= 3 ? AW_EL[G.cls] || AW_COL[D.q] : AW_COL[D.q] || AW_COL[0], cls: G.cls })
+    if (k >= 2 && tgt && tgt.hp !== undefined) X.push({ spark: 1, x: tgt.x, y: tgt.y - 14, k, t0: G.t + 0.04, life: 0.24, c: X[X.length - 1].c, sd: Math.random() * 9 })
+}
+function awAtkDraw(p) {
+    const X = G.awX; if (!X || !X.length) return
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
+    for (let i = X.length - 1; i >= 0; i--) {
+        const e = X[i], age = G.t - e.t0; if (age < 0) continue; if (age >= e.life) { X.splice(i, 1); continue }
+        const u = age / e.life, fade = 1 - u
+        if (e.spark) { // 命中火花：5～7 道短光芒向外射
+            const n = e.k >= 3 ? 7 : 5; ctx.strokeStyle = `rgba(${e.c},${0.85 * fade})`; ctx.lineWidth = 1.4; ctx.beginPath()
+            for (let j = 0; j < n; j++) { const a = e.sd + j / n * TAU, r0 = 3 + u * 10, r1 = r0 + 5 * fade + 2; ctx.moveTo(e.x + Math.cos(a) * r0, e.y + Math.sin(a) * r0); ctx.lineTo(e.x + Math.cos(a) * r1, e.y + Math.sin(a) * r1) }
+            ctx.stroke(); continue
+        }
+        const cx = p.x, cy = p.y - 24, a = e.a, k = e.k
+        if (e.cls === 'mage') { // 法杖光爆：寶珠位置附近的光環
+            const R = (k === 1 ? 14 : k === 2 ? 22 : 36) * (0.4 + u), ox = cx + Math.cos(a) * 14, oy = cy - 18 + Math.sin(a) * 8
+            ctx.strokeStyle = `rgba(${e.c},${0.75 * fade})`; ctx.lineWidth = k >= 3 ? 4 : k === 2 ? 3 : 2; ctx.beginPath(); ctx.arc(ox, oy, R, 0, TAU); ctx.stroke()
+            if (k >= 3) { ctx.strokeStyle = `rgba(255,255,255,${0.7 * fade})`; ctx.lineWidth = 1.2; ctx.beginPath(); for (let j = 0; j < 6; j++) { const b = a + j / 6 * TAU + u; ctx.moveTo(ox + Math.cos(b) * R * 0.5, oy + Math.sin(b) * R * 0.5); ctx.lineTo(ox + Math.cos(b) * R * 1.25, oy + Math.sin(b) * R * 1.25) } ctx.stroke() }
+            continue
+        }
+        if (e.cls === 'archer') { // 雷芒箭痕：沿出手方向的一道光痕（+15 兩道並行）
+            const len = (k === 1 ? 50 : k === 2 ? 84 : 140) * (0.5 + u * 0.8), x0 = cx + Math.cos(a) * 10, y0 = cy + Math.sin(a) * 10
+            const lw = k === 1 ? 2.5 : k === 2 ? 4 : 5
+            for (const o of k >= 3 ? [-3, 3] : [0]) { const nx = -Math.sin(a) * o, ny = Math.cos(a) * o; ctx.strokeStyle = `rgba(${e.c},${0.75 * fade})`; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0 + nx, y0 + ny); ctx.lineTo(x0 + nx + Math.cos(a) * len, y0 + ny + Math.sin(a) * len); ctx.stroke() }
+            ctx.strokeStyle = `rgba(255,255,255,${0.6 * fade})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + Math.cos(a) * len, y0 + Math.sin(a) * len); ctx.stroke()
+            continue
+        }
+        // 近戰（騎士、武士）：刀光弧。+10 窄短；+12 較寬；+15 大弧 ＋ 兩層殘影 ＋ 向外飛的劍氣
+        const R = k === 1 ? 58 : k === 2 ? 66 : 78, half = (k === 1 ? 0.55 : k === 2 ? 0.85 : 1.25) * (0.6 + u * 0.4), sweep = a - half + u * half * 2
+        const arc = (r, lw, al, a0, a1) => { ctx.strokeStyle = al; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1); ctx.stroke() }
+        arc(R, k === 1 ? 4 : k === 2 ? 6 : 9, `rgba(${e.c},${(k === 1 ? 0.5 : 0.7) * fade})`, a - half, sweep)
+        arc(R, k >= 3 ? 2.2 : 1.6, `rgba(255,255,255,${0.85 * fade})`, Math.max(a - half, sweep - 0.6), sweep)
+        if (k >= 3) {
+            arc(R - 12, 5, `rgba(${e.c},${0.4 * fade})`, a - half * 0.9, sweep - 0.12)
+            arc(R + 11, 4, `rgba(${e.c},${0.3 * fade})`, a - half * 0.8, sweep - 0.24)
+            const d = 40 + u * 150, qx = cx + Math.cos(a) * d, qy = cy + Math.sin(a) * d // 劍氣：一道向外飛的新月
+            ctx.strokeStyle = `rgba(${e.c},${0.6 * fade})`; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(qx - Math.cos(a) * 20, qy - Math.sin(a) * 20, 28, a - 0.95, a + 0.95); ctx.stroke()
+            ctx.strokeStyle = `rgba(255,255,255,${0.6 * fade})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(qx - Math.cos(a) * 20, qy - Math.sin(a) * 20, 28, a - 0.75, a + 0.75); ctx.stroke()
+        }
+    }
+    ctx.restore()
 }
 // 村莊：自己的光效用本機計算（換裝立即反映）；別人的光效要通過伺服器的展示憑證核對（和魂魄同一套：只核對畫面內的人、結果快取）
 const AWV = { ok: new Map(), q: new Map(), busy: false, t: 0, back: 0, own: null, ownT: 0 }
@@ -8862,18 +9003,19 @@ async function awShowFlush() {
     list.forEach((k, i) => AWV.ok.set(k, r[i] === true))
     for (const o of NET.others.values()) if (o.awK && o.awV === undefined && AWV.ok.has(o.awK)) o.awV = AWV.ok.get(o.awK)
 }
-// 村莊每一幀：角色畫之前先畫腳下的光（o 是玩家自己或別人）
-function awTownDraw(o, fast) {
+// 村莊每一幀：角色畫完之後疊上武器光（o 是玩家自己或別人；spr／walk 和 drawHero 用的一樣）
+function awTownDraw(o, fast, spr, walk) {
     let d = null
     if (o.k === 0) d = awMine()
     else if (!fast) { const c = awOkOf(o); if (c) d = { lv: Math.floor(c / 10), q: c % 10 } }
-    if (!d) return
-    const t = performance.now() / 1000 + (o.k === 0 ? 0 : o.at || 0), lite = fast || QL.lite
-    awAura(o.x, o.y, d.lv, d.q, t, lite, o.k === 0); if (!lite) AWE.push({ x: o.x, y: o.y, lv: d.lv, q: d.q })
+    if (!d) { o.awF = 0; return }
+    const sd = SPR[spr]; if (!sd) return
+    const act = walk ? 'walk' : 'idle', n = nfOf(spr, act), fr = Math.floor(o.at * (walk ? 10 * n / 6 : n * 1.25)) % n, ok = AWK_WP[spr] && !sd.split && ATL[spr]
+    if (o.awO === undefined) o.awO = Math.random() * 3 // 每個人的流光節奏錯開
+    awWpn(o, ok ? spr : null, ok ? sprIdx(spr, act, o.dir, fr) : -1, o.x - sd.ax * sd.s, o.y - sd.ay * sd.s, sd.s, d.lv, d.q, o.k === 0 ? clsOf(save.cls) : clsAt(o.cls), performance.now() / 1000, o.k === 0 ? 1 : 2)
 }
 function drawPlayer(p) {
     drawBuffFx(p)
-    if (G.awD && !p.dead) awAura(p.x, p.y, G.awD.lv, G.awD.q, G.t, setOf().q === 'fast' || QL.lite, true) // 高階強化覺醒的腳下光效
     const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
     const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.cls === 'knight', rk = kn && spr !== 'knight', seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
@@ -8896,7 +9038,9 @@ function drawPlayer(p) {
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
         const d = SPR[spr], sc = d.s; heroCell(d.split ? spr + '_' + act : spr, sprIdx(spr, act, dir, fr), p.x - d.ax * sc, p.y - d.ay * sc, gold, sc) // d.s：職業之間的人物比例（目前四職業都是 1）
+        if (G.awD && !p.dead) awWpn(p, AWK_WP[spr] && !d.split ? spr : null, act === 'idle' || act === 'walk' || act === 'hurt' || (spr === 'mage' && act !== 'death') ? sprIdx(spr, act, dir, fr) : -1, p.x - d.ax * sc, p.y - d.ay * sc, sc, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 高階強化覺醒：附著在武器上的光
     }
+    if (G.awD && !p.dead && ks) awWpn(p, null, -1, 0, 0, 1, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 技能動畫：武器光淡出
     ctx.globalAlpha = 1
     if (p.bub > 0 && !p.dead) { ctx.globalAlpha = p.bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(G.t * 14)) : 0.9; drawFx('bubble', G.t * 10 % 8, p.x, p.y - 30, 1.2); ctx.globalAlpha = 1 }
     if (G.parryN > 0 && !p.dead) { // 見切架式：身邊的一圈刀光
