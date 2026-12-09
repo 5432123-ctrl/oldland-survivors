@@ -269,6 +269,9 @@ button { touch-action: manipulation; }
 #hud.watch #hpbox { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
 @media (pointer: coarse) { #hpbox { left: 12px; transform: none; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); } #hpbar { width: min(240px, calc(100vw - 190px)); } #hptext { font-size: 13px; }
   #hud.watch #hpbox { left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } }
+/* v1.11.1：觀戰時被觀戰者的生命／藥水列一律放在觀戰列上方（窄螢幕的觀戰列會換成兩、三行，原本的固定高度會被蓋住）；--wbh 由 watchBarH() 量出 */
+#hud.watch #hpbox { bottom: calc(var(--wbh, 70px) + env(safe-area-inset-bottom, 0px)); }
+.kbo #bchat.w #bcLog { max-height: 2.9em; } /* 手機鍵盤彈出時：訊息列只留兩行，少擋一點觀戰畫面 */
 
 /* ---------- 治癒藥水：戰鬥 HUD 的數量與冷卻、設定的自動喝水、商店的數量選擇 ---------- */
 #potbox { position: relative; display: flex; gap: 6px; padding: 2px 6px 4px; border-radius: 6px; background: #0b0a10b8; border: 1px solid #d9b45a55; }
@@ -343,7 +346,7 @@ button { touch-action: manipulation; }
 #gearWrap.flat #eqStats { margin-top: 0; padding-top: 0; border-top: 0; grid-template-columns: 1fr; align-content: start; line-height: 1.5; }
 #tip { position: fixed; z-index: 30; width: 216px; padding: 9px 11px; pointer-events: none; text-align: left; font-size: 12.5px; line-height: 1.55; color: #cfc4a8;
   background: linear-gradient(#1b1712f5, #0e0c0af5); border: 2px solid var(--gold2); border-radius: 5px; box-shadow: 0 0 0 1px #000, 0 4px 14px #000c; }
-#tip.pin { pointer-events: auto; border-color: var(--gold); }
+#tip.pin { pointer-events: auto; border-color: var(--gold); max-height: calc(100vh - 8px); max-height: calc(100dvh - 8px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; } /* v1.11.1：高階裝備的覺醒說明很長時，點開的說明在框內捲動，不超出手機畫面 */
 #tip .tn { font-size: 15px; font-weight: bold; } #tip .tt { font-size: 11.5px; color: #a99f88; margin-bottom: 3px; }
 #tip .ts { color: #8fe08a; } #tip .tbad { color: #ff7a6a; } #tip .td { color: #b9ad90; margin-top: 4px; font-size: 12px; } #tip .th { margin-top: 4px; font-size: 11px; color: #8a8169; }
 #tip .btn { display: block; width: 100%; min-width: 0; margin-top: 7px; padding: 6px 8px; font-size: 14px; background: linear-gradient(#7a2414, #3a0e08); }
@@ -594,8 +597,9 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .slot .en { position: absolute; left: 4px; top: 3px; font: bold 10.5px/1 "Trebuchet MS", sans-serif; font-style: normal; color: #ffd766; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
 #tip .ts.enh { color: #ffd766; }
 #forge { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #05050c66; }
-#forgeWin { width: 560px; animation: winpop .14s backwards; }
-#forgeBody { display: flex; flex-direction: column; gap: 7px; text-align: left; font-size: 12px; }
+#forgeWin { width: 560px; animation: winpop .14s backwards; --z: 1; display: flex; flex-direction: column; max-height: calc((100vh - 10px) / var(--z)); max-height: calc((100dvh - 10px) / var(--z)); }
+#forgeWin > .wtitle { flex: none; }
+#forgeBody { display: flex; flex-direction: column; gap: 7px; text-align: left; font-size: 12px; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .fq { margin: 0; font-size: 11.5px; line-height: 1.5; color: #b9ad90; font-style: italic; }
 .fmain { display: flex; gap: 10px; }
 .fl { flex: none; }
@@ -959,6 +963,14 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .bcrow { display: flex; gap: 6px; }
 .bcrow .field { flex: 1; min-width: 0; height: 40px; }
 .bcrow .btn { min-width: 0; padding: 4px 12px; font-size: 14px; }
+/* v1.11.1 戰鬥／觀戰聊天：最近幾則訊息（世界聊天室同一份紀錄的副本），可以捲動，不擋住輸入列 */
+#bcLog { max-height: 5.6em; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; font-size: 13px; line-height: 1.4; color: #e9dfc6; user-select: text; -webkit-user-select: text; }
+#bcLog:empty { display: none; }
+#bcLog > div { overflow-wrap: anywhere; } #bcLog b { color: #ffd766; margin-right: 6px; } #bcLog .me b { color: #9be08a; } #bcLog .sys { color: #b9ad90; } #bcLog .warn { color: #ff9a7a; } #bcLog .bc { color: #ffe9b0; }
+/* 觀戰中：聊天列放在觀戰列上方（讚賞／吐槽照樣按得到）；鍵盤彈出時跟著鍵盤往上。矮螢幕（手機橫放）靠左、變窄、只留兩行，不蓋住畫面中央的角色 */
+#bchat.w { bottom: calc(max(var(--wbh, 64px), var(--kb, 0px)) + 10px + env(safe-area-inset-bottom, 0px)); width: min(480px, 96vw); }
+@media (max-height: 460px) { #bchat.w { left: 8px; transform: none; width: min(360px, 48vw); padding: 6px 8px; gap: 3px; } #bchat.w #bcLog { max-height: 2.9em; font-size: 12px; } #bchat.w .bcrow .field { height: 34px; } #bchat.w .bcrow .btn { padding: 3px 8px; font-size: 13px; } }
+#watchBar .btn.wchat { background: linear-gradient(#1f4a7a, #0c2240); }
 .wmid .dic, .dic { width: 1.05em; height: 1.05em; vertical-align: -0.15em; image-rendering: pixelated; }
 .wmid .wfree { color: #cfc4a8; line-height: 1.45; } .wmid .wfree b { color: #ffd766; }
 .wgot { font-size: 11.5px; color: #cfc4a8; line-height: 1.35; } .wgot:empty { display: none; }
@@ -1484,3 +1496,16 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .stats .sgp .sgv { display: block; border: 0; margin-top: 4px; padding-top: 5px; border-top: 1px solid #ffffff14; font-size: 12px; color: #9fd8a6; }
 /* v1.11.0：手機橫式（畫面很矮）時升級畫面收掉下方說明與多餘留白，三張卡不必捲動 */
 @media (max-height: 430px) { #levelup .hint { display: none; } #levelup .box { padding: 10px 14px; gap: 6px; } #levelup h2 { font-size: 20px; margin: 0; } }
+
+/* v1.11.1 鐵匠：覺醒能力入口（一列）與獨立面板 */
+.fawe { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 8px; width: 100%; margin-top: 2px; padding: 5px 8px; font: inherit; font-size: 12px; text-align: left; color: #e9dcbc; background: linear-gradient(#2a2216, #1a150e); border: 1px solid #d9b45a66; border-radius: 4px; cursor: pointer; }
+.fawe:hover { border-color: var(--gold); } .fawe b { color: #ffd766; white-space: nowrap; } .fawe small { color: #b9ad90; font-size: 11px; min-width: 0; } .fawe em { font-style: normal; color: #9fe0ff; white-space: nowrap; }
+.fawe .pips { display: flex; gap: 3px; } .fawe .pips i { font-style: normal; font-size: 10.5px; padding: 0 4px; border-radius: 3px; color: #6a624f; border: 1px solid #4a4232; } .fawe .pips i.on { color: #0e1a22; background: #9fe0ff; border-color: #9fe0ff; font-weight: bold; }
+.fawe small { grid-column: 1 / -1; grid-row: 2; display: block; }
+.fawp .fawb { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; font-size: 12.5px; }
+.fawp .fawb .taw { margin-top: 0; padding-top: 0; border-top: 0; font-size: 12.5px; } .fawp .fawb .awh { display: none; }
+.fawp .fawb .awr { margin: 0 0 6px; padding: 5px 8px; border-left: 3px solid #4a4232; background: #ffffff06; border-radius: 3px; } .fawp .fawb .awr.on { border-left-color: #9fe0ff; background: #9fe0ff12; }
+.fawp > .btn { flex: none; align-self: center; min-width: 0; padding: 5px 18px; font-size: 14px; }
+.awr b em { font-style: normal; font-weight: normal; font-size: 10.5px; margin-left: 6px; color: #6a624f; } .awr.on b em { color: #8fe08a; }
+@media (max-height: 460px) { .fawp .fawb, .fawp .fawb .taw { font-size: 16px; } .fawp .fawb .awr b { font-size: 15.5px; } .fawp .fawb .taw small { font-size: 13.5px; } .fawp .frt b { font-size: 15px; } } /* 手機橫放：鐵匠視窗會縮小，面板字放大到縮放後仍約 10px */
+#tip.pin .tbtn { position: sticky; bottom: -9px; z-index: 1; margin: 2px -11px -9px; padding: 0 11px 9px; background: linear-gradient(#0e0c0a00, #0e0c0af8 9px); } /* v1.11.1：說明在框內捲動時，裝備／卸下按鈕固定在底部，不被長篇覺醒說明擠出畫面 */

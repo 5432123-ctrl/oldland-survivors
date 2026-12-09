@@ -290,6 +290,7 @@ function initAudio() {
     try {
         ac = new (window.AudioContext || window.webkitAudioContext)()
         master = ac.createGain(); master.gain.value = sfxVol(); master.connect(ac.destination)
+        for (const k in bgmEl) bgmWire(k) // 先建好的背景音樂（音訊環境還沒建立前開始播的）也接進來
         for (const n of SFX) fetch(`assets/audio/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf[n] = buf }).catch(() => {})
     } catch (e) { ac = null }
 }
@@ -312,7 +313,40 @@ let bgmWant = null // 素材還在下載：音樂等載完再開始（弱網路�
 // 背景音樂：每一首只有一個 <audio>（串流播放，不整首解碼進記憶體）。fade = 交叉淡入淡出（招魂師介面用）：舊的淡出後暫停（保留播放位置），
 // 新的從原本的位置淡入；不帶 fade 的切換（出征、首領、結算）照舊立刻換歌、從頭播。BGF.m[首] = 目前的淡入倍率，BGF.d = 結果音效時暫時壓低的倍率
 const BGF = { m: {}, d: 1, dT: 0, t: 0, rel: 0 }
-function bgmApply() { for (const k in bgmEl) bgmEl[k].volume = clamp(bgmVol(k) * (BGF.m[k] == null ? 1 : BGF.m[k]) * (k === bgmNow ? BGF.d : 1), 0, 1) }
+// v1.11.1 手機音量修正：iOS Safari 的 <audio>.volume 是唯讀的（永遠 1），所以背景音樂的音量拖桿、靜音在 iPhone／iPad 上完全沒作用。
+// 改成每一首 <audio> 接進 Web Audio（MediaElementSource → 增益節點），音量一律由增益節點控制；不支援時退回 el.volume。
+// el.muted 另外跟著「音量是否為 0」：iOS 上 muted 有效，就算 Web Audio 接不上，靜音也一定生效。
+const bgmNode = {}
+function bgmWire(k) {
+    const el = bgmEl[k]; if (!ac || !el || bgmNode[k] !== undefined) return
+    try { const s = ac.createMediaElementSource(el), g = ac.createGain(); s.connect(g); g.connect(ac.destination); bgmNode[k] = g; el.volume = 1 } catch (e) { bgmNode[k] = null }
+}
+function bgmApply() {
+    for (const k in bgmEl) {
+        const el = bgmEl[k], v = clamp(bgmVol(k) * (BGF.m[k] == null ? 1 : BGF.m[k]) * (k === bgmNow ? BGF.d : 1), 0, 1), n = bgmNode[k]
+        if (n) n.gain.value = v; else el.volume = v
+        const m = v <= 0.0001; if (el.muted !== m) el.muted = m
+    }
+}
+// 手機瀏覽器的音訊限制：觸控的 pointerdown 不算「使用者手勢」（只有 touchend／click／keydown 算），在那裡建立的 AudioContext 會一直停在 suspended，
+// 遊戲音效完全沒聲音；切到背景再回來（iOS 會變成 interrupted）、來電之後也一樣。每次真正的使用者手勢都檢查一次：音訊環境沒在跑就恢復、該播的音樂被暫停了就接著播。
+const AUD = { hid: false }
+function audioWake() {
+    if (document.hidden) return
+    initAudio()
+    if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => { })
+    const el = bgmNow && bgmEl[bgmNow]; if (el && el.paused) el.play().catch(() => { })
+}
+for (const t of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(t, audioWake, { capture: true, passive: true })
+// 切到背景：觸控裝置（手機、平板）把音樂暫停、音訊環境暫停（Android 不會在背景繼續播、iOS 回來時不會卡在 interrupted）；回到前景立刻接著播（失敗的話，下一次觸控時再接）。
+// 桌機照舊（切分頁時音樂繼續播）。音量、靜音都存在設定裡，沒有被改動，回來時照原本的設定。
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        if (!('ontouchstart' in window)) return
+        AUD.hid = true; if (ac && ac.state === 'running') ac.suspend().catch(() => { })
+        for (const k in bgmEl) if (!bgmEl[k].paused) bgmEl[k].pause()
+    } else if (AUD.hid || (ac && ac.state !== 'running')) { AUD.hid = false; audioWake() }
+})
 function bgmFadeTick() {
     const now = performance.now(), dt = Math.min(0.2, (now - (BGF.lt || now)) / 1000); BGF.lt = now; let busy = false
     for (const k in bgmEl) {
@@ -328,7 +362,7 @@ function bgmFadeGo() { if (!BGF.t) { BGF.lt = performance.now(); BGF.t = setInte
 function bgmDuck(sec) { if (!bgmNow) return; BGF.d = 0.35; BGF.dT = performance.now() + sec * 1000; bgmApply(); bgmFadeGo() }
 // 情境音樂用完後：淡出、暫停 90 秒都沒再用到就釋放（清掉來源，瀏覽器丟掉解碼緩衝；再打開時從快取讀，不重新下載）
 function bgmRelease(k) {
-    clearTimeout(BGF.rel); BGF.rel = setTimeout(() => { const el = bgmEl[k]; if (!el || bgmNow === k) return; el.pause(); el.removeAttribute('src'); el.load(); delete bgmEl[k]; delete BGF.m[k] }, 90000)
+    clearTimeout(BGF.rel); BGF.rel = setTimeout(() => { const el = bgmEl[k]; if (!el || bgmNow === k) return; el.pause(); el.removeAttribute('src'); el.load(); if (bgmNode[k]) bgmNode[k].disconnect(); delete bgmNode[k]; delete bgmEl[k]; delete BGF.m[k] }, 90000)
 }
 function playBgm(key, fade) {
     if (!loaded && key) { bgmWant = key; return }
@@ -339,9 +373,9 @@ function playBgm(key, fade) {
     if (prev === 'soul') bgmRelease('soul')
     if (!key) { bgmApply(); return }
     let el = bgmEl[key]
-    if (!el) { el = bgmEl[key] = new Audio(aurl(`audio/${BGM[key]}.mp3`)); el.loop = true; el.preload = 'auto'; if (fade) BGF.m[key] = 0 }
+    if (!el) { el = bgmEl[key] = new Audio(aurl(`audio/${BGM[key]}.mp3`)); el.loop = true; el.preload = 'auto'; el.setAttribute('playsinline', ''); bgmWire(key); if (fade) BGF.m[key] = 0 }
     if (!fade) el.currentTime = 0; else if (BGF.m[key] == null) BGF.m[key] = 0
-    bgmApply(); el.play().catch(() => {})
+    bgmApply(); if (!document.hidden) el.play().catch(() => {})
     if (fade) bgmFadeGo()
 }
 // 招魂師介面開著 → 招魂音樂；關掉（任何方式：✕、Esc、離開村莊…）→ 淡回村莊音樂。每 15 幀檢查一次，快速開關也只是在同兩個 <audio> 之間淡入淡出
@@ -1000,7 +1034,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.11.0'
+const BUILD = '1.11.1'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -4914,7 +4948,11 @@ function chatLine(cls, name, text) {
     d.appendChild(document.createTextNode(text)); log.appendChild(d)
     while (log.children.length > 40) log.firstChild.remove()
     log.scrollTop = log.scrollHeight
+    if (!$('#bchat').classList.contains('hidden')) bcLogAdd(d) // 戰鬥／觀戰聊天開著（不用 BC：chatLine 可能在 BC 宣告之前就被呼叫）
 }
+// 戰鬥／觀戰聊天的訊息列（v1.11.1）：世界聊天室同一份紀錄的副本（最近 12 則），不另外收訊息、不另外連線
+function bcLogAdd(d) { const l = $('#bcLog'), stick = l.scrollTop + l.clientHeight >= l.scrollHeight - 4; l.appendChild(d.cloneNode(true)); while (l.children.length > 12) l.firstChild.remove(); if (stick) l.scrollTop = l.scrollHeight }
+function bcLogFill() { const l = $('#bcLog'); l.innerHTML = ''; for (const d of [...$('#chatLog').children].slice(-6)) l.appendChild(d.cloneNode(true)); l.scrollTop = l.scrollHeight }
 let chatT = 0
 function sendChat(inp) {
     inp = inp || $('#chatIn'); const text = cleanText(inp.value, 60); if (!text) return false
@@ -5127,6 +5165,7 @@ async function specIn(txt) {
     if (!okSig || !G || G.run !== R) return
     const now = performance.now(), v = SPEC.viewers.get(m.u) || { at: 0, t: 0, n: m.n, ct: -1e9 }
     if (m.t <= v.t) return
+    if (!SPEC.viewers.has(m.u)) SPEC.ptAt = 0 // 新觀眾：下一個快照就補送藥水數量
     v.at = now; v.t = m.t; v.n = m.n; SPEC.viewers.set(m.u, v)
     if (!cheer) return
     // 互動彈幕：每位觀眾 5 秒一則（伺服器端也就是這裡再擋一次）、這一場最多 300 則
@@ -5206,8 +5245,11 @@ function openBattleChat() {
     if (BC.on || !bchatOk()) return
     BC.on = true; BC.paused = false
     if (state === 'play') { state = 'pause'; BC.paused = true; for (const k in keys) keys[k] = false; joyStop() }
-    $('#bchat .bctag').textContent = BC.paused ? '⏸ 聊天中・戰鬥暫停' : state === 'watch' ? '💬 聊天（觀戰中）' : '💬 聊天'
-    show('#bchat', true); const i = $('#bchatIn'); i.value = ''; setTimeout(() => i.focus(), 30)
+    $('#bchat .bctag').textContent = BC.paused ? '⏸ 聊天中・戰鬥暫停' : state === 'watch' ? '💬 世界聊天（觀戰繼續）' : '💬 聊天'
+    // 觀戰中（v1.11.1）：聊天列放在觀戰列上方、按鈕是「收起」（觀戰不會暫停，也沒有「回到戰鬥」）
+    const w = state === 'watch'; $('#bchat').classList.toggle('w', w); $('#bchatX').textContent = w ? '收起' : '回到戰鬥'; $('#bchatX').title = w ? '收起聊天（繼續觀戰）' : '關閉聊天並恢復戰鬥'
+    if (w) watchBarH()
+    show('#bchat', true); bcLogFill(); const i = $('#bchatIn'); i.value = ''; setTimeout(() => i.focus(), 30)
 }
 function closeBattleChat() {
     if (!BC.on) return
@@ -5698,7 +5740,7 @@ function slotHtml(key, o, ghost) {
 function awTipHtml(o, cls, real) {
     const I = ITEMS[o.k]; if (!awOn() || !I || !I.slot || !enhOK(I)) return ''
     const e = real ? o.e || 0 : effE(o), wc = I.cls || cls, W = AW_W[wc], q = AW_Q[I.q || 0]
-    const tier = (lv, nm, lines) => `<div class="awr${e >= lv ? ' on' : ''}"><b>+${lv} ${nm}</b>${lines}</div>`
+    const tier = (lv, nm, lines) => `<div class="awr${e >= lv ? ' on' : ''}"><b>+${lv} ${nm}<em>${e >= lv ? '✔ 已覺醒' : '🔒 未解鎖'}</em></b>${lines}</div>`
     const vals = (at, keys) => awItem(o, cls, Math.max(at, e >= at ? e : at)).out.filter(([k]) => keys.includes(k)).map(([k, v]) => awFmt(k, v)).join('、')
     let h = `<div class="taw"><div class="awh">✦ 高階強化覺醒${awTrial() && !real ? '<small>（🧪 試穿 +' + AWT.e + '）</small>' : ''}</div>`
     if (I.slot === 'weapon' && W) {
@@ -6911,7 +6953,7 @@ function renderShop() {
 }
 // ── 裝備強化視窗（鐵匠葛倫）：左邊選裝備（身上的＋背包裡的），右邊是這次強化的風險與收益；「強化規則」可以查 +1～+15 的完整表
 // 帳號玩家的強化由伺服器擲骰（enhance_item），用戶端只播動畫、套用伺服器回傳的存檔；訪客的存檔本來就在自己的瀏覽器裡，在本機擲骰。
-const FG = { sel: '', pg: 0, arm: false, res: null, busy: false, lost: null, rules: false, mode: 'n', tab: 'enh', src: 'mine', cn: 1 }
+const FG = { sel: '', pg: 0, arm: false, res: null, busy: false, lost: null, rules: false, awp: false, mode: 'n', tab: 'enh', src: 'mine', cn: 1 }
 const FG_PG = 18 // 每頁幾件裝備（6 × 3）
 const forgeOpen = () => !$('#forge').classList.contains('hidden')
 // v1.9.0 破碎精華・祝福強化石：BL = 伺服器的 bless_state（real：自己的裝備可以用、test：Beta 測試工坊、cfg：精華表與合成配方、tw：測試錢包）。
@@ -6937,7 +6979,7 @@ function openForge() {
     if (state !== 'town') return
     FG.mode = 'n'; FG.tab = 'enh' // 每次打開都從一般強化開始（不主動推銷祝福強化）
     fgPick()
-    Object.assign(FG, { arm: false, res: null, lost: null, rules: false })
+    Object.assign(FG, { arm: false, res: null, lost: null, rules: false, awp: false })
     initAudio(); hideTip(); show('#forge', true); renderForge(); layoutForge()
     blLoad().then(() => { if (forgeOpen() && !FG.busy) { fgPick(); renderForge() } })
 }
@@ -6949,8 +6991,10 @@ function closeForge() { if (!FG.busy) { show('#forge', false); Q.emit('close:for
 function layoutForge() {
     if (!forgeOpen()) return
     const w = $('#forgeWin'), port = W < 600 && H > W
-    w.classList.toggle('port', port); w.style.zoom = 1
-    w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3)
+    w.classList.toggle('port', port); w.style.zoom = 1; w.style.setProperty('--z', 0.01) // 先量自然大小（--z 很小 = 不限高）
+    const z = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.62, 1.3)
+    // v1.11.1：縮到下限還放不下（很矮的手機橫放）時，視窗高度限制在畫面內、內容在視窗裡捲動——標題列的 ✕ 永遠在畫面上
+    w.style.zoom = z.toFixed(3); w.style.setProperty('--z', z.toFixed(3))
 }
 window.addEventListener('resize', layoutForge)
 const fgEsc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
@@ -7015,10 +7059,20 @@ function renderForge() {
         }
     }
     if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : FG.res.kept ? 'kp' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
-    if (o && enhOK(I)) h += awTipHtml(o, clsOf(save.cls), true) // 高階強化覺醒：目前、下一個門檻與每一階的內容（照實際強化等級）
+    // 高階強化覺醒（v1.11.1 重新設計）：主畫面只放一列「覺醒能力」入口（+10／+12／+15 哪幾階已覺醒、下一個門檻），
+    // 點了才在獨立面板列出每一階的完整能力——長篇說明不再把視窗撐高、把強化按鈕與關閉按鈕擠出手機畫面
+    const awH = o && enhOK(I) ? awTipHtml(o, clsOf(save.cls), true) : ''
+    if (awH) h += fgAwEntry(e)
     h += '</div></div>' + fgHoldHtml()
     if (FG.rules) h += fgRules(o && enhOK(I) ? I : null, e)
+    else if (FG.awp && awH) h += `<div class="frules fawp"><div class="frt"><b>✦ 覺醒能力・<span style="color:${RARITY[I.q || 0][1]}">${fgEsc(instName(o))}</span></b><button class="wx" data-awp="0" title="關閉">✕</button></div><div class="fawb">${awH}</div><button class="btn" data-awp="0">返回強化</button></div>`
     $('#forgeBody').innerHTML = h; layoutForge()
+}
+// 覺醒能力入口（一列）：三個門檻的點亮狀態＋目前進度
+function fgAwEntry(e) {
+    const n = [10, 12, 15].filter((l) => e >= l).length, nx = AW_NEXT(e)
+    return `<button type="button" class="fawe" data-awp="1"><b>✦ 覺醒能力</b><span class="pips">${[10, 12, 15].map((l) => `<i class="${e >= l ? 'on' : ''}">+${l}</i>`).join('')}</span>`
+        + `<small>${n ? `已覺醒 ${n}／3` : '尚未覺醒'}${nx ? `・下一個 +${nx}` : '・已達傳奇覺醒'}</small><em>查看 ▸</em></button>`
 }
 // 下方的持有列：強化石（開放時加上破碎精華與祝福強化石）＋測試補給
 function fgHoldHtml() {
@@ -7167,9 +7221,10 @@ function testKit() {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
         if ((el = q('[data-rules]'))) { FG.rules = el.dataset.rules === '1'; tone(700, 0.05, 'triangle', 0.04); renderForge() }
-        else if (FG.rules && q('.frules')) return
+        else if ((el = q('[data-awp]'))) { FG.awp = el.dataset.awp === '1'; tone(700, 0.05, 'triangle', 0.04); renderForge(); if (FG.awp) { const b = $('#forgeBody .fawb'); if (b) b.scrollTop = 0 } }
+        else if ((FG.rules || FG.awp) && q('.frules')) return
         else if (FG.busy) return
-        else if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.arm = false; FG.res = null; FG.lost = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
+        else if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.awp = false; FG.arm = false; FG.res = null; FG.lost = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
         else if ((el = q('[data-fpg]'))) { FG.pg += +el.dataset.fpg; renderForge() }
         else if ((el = q('[data-ftab]'))) { FG.tab = el.dataset.ftab; FG.res = null; FG.arm = false; tone(700, 0.05, 'triangle', 0.04); renderForge() }
         else if ((el = q('[data-fsrc]'))) { if (FG.src !== el.dataset.fsrc) { FG.src = el.dataset.fsrc; FG.sel = ''; FG.res = null; FG.lost = null; FG.arm = false; FG.mode = 'n'; fgPick(); tone(700, 0.05, 'triangle', 0.04); renderForge() } }
@@ -7927,7 +7982,7 @@ if ('ontouchstart' in window) $('#chatIn').placeholder = '點此聊天（公開�
 $('#btnTownMute').classList.toggle('off', save.mute)
 // 手機鍵盤彈出時，把聊天列頂到鍵盤上方
 if (window.visualViewport) {
-    const vv = window.visualViewport, kb = () => document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px')
+    const vv = window.visualViewport, kb = () => { const k = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); document.documentElement.style.setProperty('--kb', k + 'px'); document.documentElement.classList.toggle('kbo', k > 80) }
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb)
 }
 $('#btnResume').onclick = togglePause
@@ -7937,6 +7992,8 @@ $('#btnTownSet').onclick = () => openSet()
 $('#btnSetClose').onclick = closeSet
 $('#settings').addEventListener('pointerdown', (e) => { if (e.target.id === 'settings') closeSet() })
 $('#btnChat').onclick = () => { if (BC.on) $('#bchatIn').focus(); else openBattleChat() } // 聊天開著時再按：回到輸入欄（不恢復戰鬥）
+$('#btnWChat').onclick = () => { if (BC.on) closeBattleChat(); else openBattleChat() } // 觀戰列的聊天按鈕（v1.11.1）：開／收聊天，觀戰不中斷
+$('#btnWChat').addEventListener('pointerdown', (e) => { if (BC.on) e.preventDefault() }) // 聊天開著時按：不讓輸入框先失焦（手機鍵盤不會先收起再跳動）
 $('#bchatSend').onclick = bchatSend
 $('#bchatX').onclick = closeBattleChat
 // v1.1.1 戰鬥聊天的操作：
@@ -8133,7 +8190,7 @@ function specTick(dt) {
     const now = performance.now()
     for (const [id, v] of SPEC.viewers) if (now - v.at > 6000) SPEC.viewers.delete(id)
     const on = SPEC.viewers.size > 0
-    if (on !== SPEC.on) { SPEC.on = on; SPEC.fx.length = SPEC.nums.length = SPEC.dead.length = SPEC.tg.length = 0; SPEC.acc = 9; SPEC.st = -1; SPEC.pick = null }
+    if (on !== SPEC.on) { SPEC.on = on; SPEC.ptAt = 0; SPEC.fx.length = SPEC.nums.length = SPEC.dead.length = SPEC.tg.length = 0; SPEC.acc = 9; SPEC.st = -1; SPEC.pick = null }
     if (!on) return
     // 狀態一變（開始選升級／選完／暫停／倒下）就立刻補送一個快照，不等下一個週期：
     // 否則觀眾要晚最多 1 秒才知道對方停下來了，期間畫面會自己亂跑再被拉回來（看起來就是卡頓）
@@ -8168,6 +8225,11 @@ function specSend(stc) {
     if (SPEC.cs.length) head.cs = SPEC.cs.splice(0, 6)
     if (!setOf().cheer) head.nc = 1
     if (G.awD && AWT.on && AWT.code && AWT.tok && performance.now() - (SPEC.awAt || 0) > 1000) { SPEC.awAt = performance.now(); head.aw = [AWT.code, AWT.tok] } // 高強化光效（v1.10.0）：只送階級＋品質的代碼與村莊同一張展示憑證（約每秒一次，約 30 位元組）；光效、粒子、武器位置都由觀戰端自己算
+    // 治癒藥水（v1.11.1）：[各種藥水剩餘數量（POT.list 的順序）…, 自動喝水啟用的位元]。只在數量或啟用狀態改變時送，另外每 3 秒補送一次給剛加入的觀眾（約 20 位元組）
+    if (G.pot) {
+        const P = G.pot, a = POT.list.map((k) => Math.max(0, P.have[k] - P.used[k])), key = a.join(',') + '|' + POT.list.reduce((b, k, i) => b | (P.set[k][0] ? 1 << i : 0), 0), now = performance.now()
+        if (key !== SPEC.ptK || now - (SPEC.ptAt || 0) > 3000) { SPEC.ptK = key; SPEC.ptAt = now; head.pt = [...a, POT.list.reduce((b, k, i) => b | (P.set[k][0] ? 1 << i : 0), 0)] }
+    }
     if (G.tf) head.tf = [FORMK.indexOf(G.tf.k), Math.ceil(G.tf.t)]; else if (G.nf) head.tf = [FORMK.indexOf(G.nf.k), 0] // 入體的魂魄：只有種類。 變身中：種類、剩餘秒數（沒有變身時不佔任何位元組）
     // 升級畫面：把三張選項也送過去，觀眾看得到對方正在選什麼；選完後送一次選了哪張
     if (stc === 1) head.lu = [G.luChest ? 1 : 0, choices.map((c) => [c.kind, c.k || '', c.lv || 0, c.q | 0, c.li, c.v || 0])]
@@ -8211,16 +8273,19 @@ function watchStart(o, auth) {
     NET.c.sub('s/' + o.id)
     state = 'watch'; MIR.on = false; joyStop()
     show('#info', false); show('#shop', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch'); v101Leave(); v101Hud()
-    $('#slots').innerHTML = ''; $('#watchers').textContent = ''; $('#btnDash').textContent = G.C.dash
+    $('#slots').innerHTML = ''; $('#watchers').textContent = ''; $('#lootc').textContent = ''; $('#btnDash').textContent = G.C.dash
+    potHud(); hpHud(); tfHud() // v1.11.1：觀戰 HUD 一律從被觀戰者的狀態重畫（藥水欄原本會留著觀看者自己上一場的數字）
     show('#watchLu', false); useTheme(G.df); setAtmos(G.df)
-    show('#btnWatchLg', isGM())
+    show('#btnWatchLg', isGM()); show('#btnWChat', v101On())
     playBgm('battle'); watchLabel()
 }
+// 觀戰列的實際高度（窄螢幕會換行）：生命／藥水列與觀戰聊天都放在它上方。只有變了才寫 CSS 變數
+function watchBarH() { const h = $('#watchBar').offsetHeight + 20; if (h > 20 && h !== WATCH.wbh) { WATCH.wbh = h; document.documentElement.style.setProperty('--wbh', h + 'px') } }
 function watchStop(msg) {
     if (state !== 'watch') return
     if (NET.c) NET.c.unsub('s/' + WATCH.id)
     if (G && G.tf) tfEnd(true)
-    WATCH.id = ''; WATCH.key = null; G = null; state = 'town'; T.near = null; tfHud()
+    WATCH.id = ''; WATCH.key = null; G = null; state = 'town'; T.near = null; tfHud(); potHud()
     $('#hud').classList.remove('watch'); show('#hud', false); show('#watchBar', false); show('#watchLu', false); setAtmos(null); show('#bossbar', false); show('#btnAct', false); show('#town', true)
     $('#banner').classList.remove('show')
     playBgm('menu'); townHud(); v101Leave(); v101Hud()
@@ -8255,7 +8320,7 @@ function specRecv(u8) {
     const h = JSON.parse(tdec.decode(u8.subarray(2, 2 + hl)))
     if (!h || h.v !== 1 || !Array.isArray(h.p) || !Array.isArray(h.n) || !isFinite(+h.x + +h.y + +h.gt)) return
     const num = (v, d = 0) => (isFinite(+v) ? +v : d), now = performance.now(), cls = clsAt(h.c)
-    if (G.cls !== cls || h.gt < G.t - 3) { G = ghostNew(cls); const wo = NET.others.get(WATCH.id); G.spr = sprOf(cls, wo && wo.skin) } // 對方重新開了一場
+    if (G.cls !== cls || h.gt < G.t - 3) { G = ghostNew(cls); const wo = NET.others.get(WATCH.id); G.spr = sprOf(cls, wo && wo.skin); potHud() } // 對方重新開了一場（藥水欄等新的數量送到才顯示）
     const g = G, p = g.p, first = !g.got, hx = +h.x, hy = +h.y
     g.got = true; g.st = h.st | 0; g.t = +h.gt; g.dgi = DUNGEONS[h.dg | 0] ? h.dg | 0 : 0; g.dg = DUNGEONS[g.dgi]
     g.dfi = dfOf(g.dg, h.df); g.df = diffsOf(g.dg)[g.dfi]; useTheme(g.df); if (g.dg.set) loadSet(g.dg.set)
@@ -8266,6 +8331,12 @@ function specRecv(u8) {
     watchOverlay(h)
     // 互動彈幕（v1.4.1）：被觀看的玩家驗證過、轉過來的讚賞／吐槽（自己送的已經顯示過）
     const nc = !!h.nc; if (nc !== WATCH.nc) { WATCH.nc = nc; cheerBtns() }
+    // 被觀戰者的治癒藥水（v1.11.1）：只顯示對方送來的數量；舊版用戶端不送 → 藥水欄維持隱藏，絕不拿觀看者自己的背包代替。純顯示，沒有任何操作
+    if (Array.isArray(h.pt) && h.pt.length === POT.list.length + 1) {
+        const have = {}, used = {}, set = {}, m = h.pt[POT.list.length] | 0
+        POT.list.forEach((k, i) => { have[k] = clamp(h.pt[i] | 0, 0, 99999); used[k] = 0; set[k] = [(m >> i) & 1, 0] })
+        g.pot = { have, used, set, cd: 0, ghost: true }; potHud()
+    }
     if (Array.isArray(h.aw) && /^1[025][0-5]$/.test(String(h.aw[0] | 0)) && typeof h.aw[1] === 'string' && /^[0-9a-f]{16}$/.test(h.aw[1])) awSeen(WATCH.awo || (WATCH.awo = { name: WATCH.name }), h.aw[0] | 0, h.aw[1]) // 高強化光效：和村莊一樣向伺服器核對展示憑證（結果快取，每人只核對一次）
     { const c = WATCH.awo && setOf().q !== 'fast' ? awOkOf(WATCH.awo) : 0; g.awD = c ? { lv: Math.floor(c / 10), q: c % 10 } : null } // 流暢模式只畫自己，觀戰畫面不畫
     if (Array.isArray(h.cs)) for (const q of h.cs.slice(0, 6)) {
@@ -8343,7 +8414,7 @@ function specRecv(u8) {
 function updateWatch(dt) {
     const now = performance.now()
     if (now - WATCH.ping >= 2000) { WATCH.ping = now; specPing().catch(() => { }) } // 真實時間每 2 秒報到一次（觀眾掉幀也不會被當成離開）
-    if ((WATCH.cbt = (WATCH.cbt || 0) + dt) > 0.25) { WATCH.cbt = 0; cheerBtns() }
+    if ((WATCH.cbt = (WATCH.cbt || 0) + dt) > 0.25) { WATCH.cbt = 0; cheerBtns(); watchBarH() }
     const o = NET.others.get(WATCH.id), g = G, p = g.p
     if (!o) return watchStop(`${WATCH.name} 已離線，觀戰結束。`)
     if (!o.st && now - WATCH.t0 > 3000) return watchStop(`${WATCH.name} 已返回城鎮，觀戰結束。`)
@@ -9049,23 +9120,27 @@ function drawHero(spr, walk, dir, at, x, y) {
 // 畫玩家的一格圖；金身期間先在暫存畫布疊一層金色再畫（gold = 金色濃度，0 = 原色）
 const TMP = document.createElement('canvas'); TMP.width = TMP.height = 256
 const tctx = TMP.getContext('2d')
-function heroBlit(im, sx, sy, w, h, dx, dy, gold) {
+function heroBlit(im, sx, sy, w, h, dx, dy, gold, s = 1) {
     if (!im) return
-    if (!gold) { ctx.drawImage(im, sx, sy, w, h, dx, dy, w, h); return }
+    const dw = w * s, dh = h * s // s：造型的繪製倍率（v1.11.1：死亡騎士 1.5 倍；暫存畫布仍用原尺寸染色，貼上時才放大）
+    if (!gold) { ctx.drawImage(im, sx, sy, w, h, dx, dy, dw, dh); return }
     tctx.globalCompositeOperation = 'source-over'; tctx.clearRect(0, 0, w, h); tctx.drawImage(im, sx, sy, w, h, 0, 0, w, h)
     tctx.globalCompositeOperation = 'color'; tctx.fillStyle = '#ffbe2e'; tctx.globalAlpha = 0.9; tctx.fillRect(0, 0, w, h); tctx.globalAlpha = 1 // 換成金色、保留明暗
     tctx.globalCompositeOperation = 'destination-in'; tctx.drawImage(im, sx, sy, w, h, 0, 0, w, h)
-    ctx.drawImage(TMP, 0, 0, w, h, dx, dy, w, h)
-    const a = ctx.globalAlpha; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * gold * 0.6; ctx.drawImage(TMP, 0, 0, w, h, dx, dy, w, h); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a
+    ctx.drawImage(TMP, 0, 0, w, h, dx, dy, dw, dh)
+    const a = ctx.globalAlpha; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * gold * 0.6; ctx.drawImage(TMP, 0, 0, w, h, dx, dy, dw, dh); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a
 }
 // 同 heroBlit，但來源是圖集的一格（idx），(dx, dy) = 原本圖格的左上角
 function heroCell(k, idx, dx, dy, gold, s = 1) {
-    if (!gold) { blit(ctx, k, idx, dx, dy, s); return } // 金身只有騎士（s = 1）
+    if (!gold) { blit(ctx, k, idx, dx, dy, s); return } // 金身：騎士本身 s = 1；v1.11.1 起變身成死亡騎士（s = 1.5）時也照倍率畫，不再縮小、偏到左上
     const a = ATL[k]; if (!a) return
     const f = a.f, j = idx * 7, p = f[j]; if (p === undefined || p < 0) return
     const im = PG[a.g] && PG[a.g][p]; if (!im) { want(a.g); return }
-    heroBlit(im, f[j + 1], f[j + 2], f[j + 3], f[j + 4], dx + f[j + 5], dy + f[j + 6], gold)
+    heroBlit(im, f[j + 1], f[j + 2], f[j + 3], f[j + 4], dx + f[j + 5] * s, dy + f[j + 6] * s, gold, s)
 }
+// 附著在角色身上的特效（保護罩、聖盾／魂盾、見切刀光、魔力護盾）的大小與高度倍率：跟著目前畫出來的造型走（和 tfAura 的 z 同一個算法）。
+// 一般職業 = 1；死亡騎士（繪製 1.5 倍，連頭上火焰約高 85 px，騎士約 62 px）≈ 1.34。變身素材還沒載好、畫的仍是原職業時也是 1
+const bodyZ = () => { const tf = G && G.tf; if (!tf || !atlOk(tf.spr)) return 1; return Math.max(1, ((SPR[tf.spr] || {}).s || 1) / 1.12) }
 // 守護靈（BUFF）與聖盾／魂盾的顯示
 function drawBuffFx(p) {
     if (!G.buffs || p.dead) return
@@ -9075,7 +9150,7 @@ function drawBuffFx(p) {
         const g = ctx.createRadialGradient(x, y, 1, x, y, 15); g.addColorStop(0, '#eafff6'); g.addColorStop(0.4, '#8fe8c4cc'); g.addColorStop(1, '#8fe8c400')
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 15, 0, TAU); ctx.fill()
     }
-    if (G.ward || G.sward) { ctx.strokeStyle = G.ward ? `rgba(255,240,168,${0.5 + Math.sin(G.t * 5) * 0.2})` : `rgba(143,232,196,${0.5 + Math.sin(G.t * 5) * 0.2})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(p.x, p.y - 28, 30, 38, 0, 0, TAU); ctx.stroke() }
+    if (G.ward || G.sward) { const z = bodyZ(); ctx.strokeStyle = G.ward ? `rgba(255,240,168,${0.5 + Math.sin(G.t * 5) * 0.2})` : `rgba(143,232,196,${0.5 + Math.sin(G.t * 5) * 0.2})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(p.x, p.y - 28 * z, 30 * z, 38 * z, 0, 0, TAU); ctx.stroke() }
     if (G.kingT > 0) { ctx.fillStyle = `rgba(255,150,40,${0.16 + Math.sin(G.t * 9) * 0.06})`; ctx.beginPath(); ctx.ellipse(p.x, p.y - 4, 34, 13, 0, 0, TAU); ctx.fill() }
 }
 // 能量條的顏色：[累積中, 必殺技施放中]
@@ -9334,12 +9409,13 @@ function drawPlayer(p) {
     }
     if (G.awD && !p.dead && ks) awWpn(p, null, -1, 0, 0, 1, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 技能動畫：武器光淡出
     ctx.globalAlpha = 1
-    if (p.bub > 0 && !p.dead) { ctx.globalAlpha = p.bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(G.t * 14)) : 0.9; drawFx('bubble', G.t * 10 % 8, p.x, p.y - 30, 1.2); ctx.globalAlpha = 1 }
+    const bz = bodyZ() // v1.11.1：變身後（死亡騎士）附著特效跟著造型放大、往上移，包住整個角色
+    if (p.bub > 0 && !p.dead) { ctx.globalAlpha = p.bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(G.t * 14)) : 0.9; drawFx('bubble', G.t * 10 % 8, p.x, p.y - 30 * bz, 1.2 * bz); ctx.globalAlpha = 1 }
     if (G.parryN > 0 && !p.dead) { // 見切架式：身邊的一圈刀光
         ctx.strokeStyle = `rgba(143,233,255,${0.55 + Math.sin(G.t * 6) * 0.25})`; ctx.lineWidth = 2
-        for (let i = 0; i < G.parryN; i++) { ctx.beginPath(); ctx.ellipse(p.x, p.y - 26, 26 + i * 6, 34 + i * 6, 0, G.t * 3 + i * 2, G.t * 3 + i * 2 + 2.2); ctx.stroke() }
+        for (let i = 0; i < G.parryN; i++) { ctx.beginPath(); ctx.ellipse(p.x, p.y - 26 * bz, (26 + i * 6) * bz, (34 + i * 6) * bz, 0, G.t * 3 + i * 2, G.t * 3 + i * 2 + 2.2); ctx.stroke() }
     }
-    if (p.shield && !p.dead) { ctx.globalAlpha = 0.7; drawFx('shield', G.t * 12 % 16, p.x, p.y - 6, 1.45); ctx.globalAlpha = 1 }
+    if (p.shield && !p.dead) { ctx.globalAlpha = 0.7; drawFx('shield', G.t * 12 % 16, p.x, p.y - 6 * bz, 1.45 * bz); ctx.globalAlpha = 1 }
     if (!p.dead) {
         const w = 46, x = p.x - w / 2, y = p.y + 9
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y - 1, w + 2, 7)
@@ -11101,7 +11177,7 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }

@@ -4,8 +4,8 @@
 <base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>OLDLAND Survivors 奧蘭德：倖存者（v1.11.0 測試版）</title>
-<link rel="stylesheet" href="beta/src/style.css?v=136">
+<title>OLDLAND Survivors 奧蘭德：倖存者（v1.11.1 測試版）</title>
+<link rel="stylesheet" href="beta/src/style.css?v=137">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -47,6 +47,7 @@
 <!-- 戰鬥中聊天：打開時單人戰鬥暫停；送出只送訊息，按「回到戰鬥」才關閉並恢復 -->
 <div id="bchat" class="hidden">
   <span class="bctag">⏸ 聊天中・遊戲暫停</span>
+  <div id="bcLog" aria-live="polite"></div>
   <form class="bcrow" id="bchatForm" action="javascript:void 0" autocomplete="off">
     <input id="bchatIn" class="field" maxlength="60" placeholder="輸入訊息，Enter 送出" autocomplete="off" spellcheck="false" enterkeyhint="send">
     <button id="bchatSend" class="btn" type="button">送出</button>
@@ -57,7 +58,7 @@
 <!-- 觀戰 -->
 <div id="watchBar" class="hidden">
   <span id="watchInfo"></span>
-  <span class="wcheer"><button class="btn cheer up" data-cheer="1" title="讚賞（隨機一句，5 秒一次）">👍 讚賞<small></small></button><button class="btn cheer dn" data-cheer="2" title="吐槽（隨機一句，5 秒一次）">👎 吐槽<small></small></button></span>
+  <span class="wcheer"><button id="btnWChat" class="btn wchat hidden" title="聊天（Enter）：一邊看一邊聊，不會中斷觀戰">💬 聊天</button><button class="btn cheer up" data-cheer="1" title="讚賞（隨機一句，5 秒一次）">👍 讚賞<small></small></button><button class="btn cheer dn" data-cheer="2" title="吐槽（隨機一句，5 秒一次）">👎 吐槽<small></small></button></span>
   <button id="btnWatchLg" class="btn hidden" title="GM：對這位玩家立即觸發傳奇事件（和營運管理的「傳奇事件」是同一套機制）">⚡ 傳奇事件</button>
   <button id="btnWatchExit" class="btn">退出觀戰（Esc）</button>
 </div>
@@ -320,14 +321,14 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=136"></script>
-<script src="beta/src/atlas.js?v=136"></script>
-<script src="beta/src/config.js?v=136"></script>
-<script src="beta/src/account.js?v=136"></script>
-<script src="beta/src/names.js?v=136"></script>
-<script src="beta/src/net.js?v=136"></script>
-<script src="beta/src/loot.js?v=136"></script>
-<script src="beta/src/quest.js?v=136"></script>
-<script src="beta/src/game.js?v=136"></script>
+<script src="beta/src/news.js?v=137"></script>
+<script src="beta/src/atlas.js?v=137"></script>
+<script src="beta/src/config.js?v=137"></script>
+<script src="beta/src/account.js?v=137"></script>
+<script src="beta/src/names.js?v=137"></script>
+<script src="beta/src/net.js?v=137"></script>
+<script src="beta/src/loot.js?v=137"></script>
+<script src="beta/src/quest.js?v=137"></script>
+<script src="beta/src/game.js?v=137"></script>
 </body>
 </html>
