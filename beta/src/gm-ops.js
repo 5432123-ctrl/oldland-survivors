@@ -226,11 +226,11 @@ function render(body, tab, X) {
             const cf = R.cfg || {}, SP = R.spend || [], SM = R.sum || []
             const sp = card(box, `近 ${R.days} 天的招魂與融合（依站別、帳號身分）`)
             if (!SP.length) add(sp, 'div', 'hint', '這段期間沒有人招魂或融合')
-            else table(sp, ['站別', '身分', '種類', '操作次數', '招魂次數／投入魂魄', '金幣回收', '鑽石消耗'], SP.map((x) => [SITE[x.env] || x.env, role(x.role), KIND[x.kind] || x.kind, +x.ops, +x.pulls, +x.gold ? '◉ ' + fmt(+x.gold) : '', (+x.dia ? '◆ ' + fmt(+x.dia) : '') + (+x.tdia ? '　測試 ◆ ' + fmt(+x.tdia) : '')]))
-            const tot = (f) => SP.filter(f).reduce((a, x) => ({ gold: a.gold + (+x.gold || 0), dia: a.dia + (+x.dia || 0), tdia: a.tdia + (+x.tdia || 0), pulls: a.pulls + (x.kind === 'f' ? 0 : +x.pulls || 0) }), { gold: 0, dia: 0, tdia: 0, pulls: 0 })
+            else table(sp, ['站別', '身分', '種類', '操作次數', '招魂次數／投入魂魄', '金幣回收', '鑽石消耗'], SP.map((x) => [SITE[x.env] || x.env, role(x.role), KIND[x.kind] || x.kind, +x.ops, +x.pulls, (+x.gold ? '◉ ' + fmt(+x.gold) : '') + (+x.tgold ? '　測試 ◉ ' + fmt(+x.tgold) : ''), (+x.dia ? '◆ ' + fmt(+x.dia) : '') + (+x.tdia ? '　測試 ◆ ' + fmt(+x.tdia) : '')]))
+            const tot = (f) => SP.filter(f).reduce((a, x) => ({ gold: a.gold + (+x.gold || 0), dia: a.dia + (+x.dia || 0), tdia: a.tdia + (+x.tdia || 0), tgold: a.tgold + (+x.tgold || 0), pulls: a.pulls + (x.kind === 'f' ? 0 : +x.pulls || 0) }), { gold: 0, dia: 0, tdia: 0, tgold: 0, pulls: 0 })
             const pp = tot((x) => x.role === 'player' && x.env === 'prod'), tt = tot((x) => !(x.role === 'player' && x.env === 'prod'))
             kv(sp, '正式站一般玩家', `招魂 ${fmt(pp.pulls)} 次；金幣回收 ◉ ${fmt(pp.gold)}；鑽石消耗 ◆ ${fmt(pp.dia)}`)
-            kv(sp, 'Beta／測試玩家與 GM（測試資產，不算進正式經濟）', `招魂 ${fmt(tt.pulls)} 次；金幣 ◉ ${fmt(tt.gold)}；鑽石 ◆ ${fmt(tt.dia)}；測試鑽石 ◆ ${fmt(tt.tdia)}（獨立餘額，不在存檔裡）`)
+            kv(sp, 'Beta／測試玩家與 GM（測試資產，不算進正式經濟）', `招魂 ${fmt(tt.pulls)} 次；金幣 ◉ ${fmt(tt.gold)}；鑽石 ◆ ${fmt(tt.dia)}；測試金幣 ◉ ${fmt(tt.tgold)}、測試鑽石 ◆ ${fmt(tt.tdia)}（Beta 測試錢包，不在存檔裡）`)
             if (cf.sum) kv(sp, '目前設定', `普通招魂 ◉ ${fmt(cf.sum.n.cost)}／次（${cf.sum.n.p.map((p, q) => QN(q) + ' ' + p + '%').join('、')}）；高級招魂 ◆ ${cf.sum.h.cost}／次、◆ ${cf.sum.h.n10}／十次（${cf.sum.h.p.map((p, q) => QN(q) + ' ' + p + '%').join('、')}）`)
             if (cf.fuse) kv(sp, '融合設定', `${cf.fuse.n} 個同品質魂魄融合成 1 個；升階機率 ${cf.fuse.up.map((p, q) => QN(q) + '→' + QN(q + 1) + ' ' + +(p * 100).toFixed(2) + '%').join('、')}；手續費 ◉ ${cf.fuse.fee.join('／')}；招魂幡 ◉ ${cf.price}／張`)
             // 招魂產出：各品質
