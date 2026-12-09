@@ -384,5 +384,19 @@ ok(es('tgold_out:tfscroll') === 300 && es('gold_out:tfscroll') === TF.price && e
     && ec.filter((x) => x.m.startsWith('tgold_out:') || x.m.startsWith('tdia_out:')).every((x) => x.kd !== 'sink' && x.kd !== 'faucet')
     && ec.filter((x) => x.m === 'soul_sum' && x.dim === 'h').reduce((a, x) => a + x.v, 0) === 4022 && ec.some((x) => x.m === 'soul_got' && /^q[0-4]$/.test(x.dim)), '每日經濟彙總：Beta 的測試金幣／測試鑽石另記 tgold_out／tdia_out（不算回收），真實金幣回收只來自正式站；次數與各品質產出；招魂幡與融合手續費', ec.map((x) => [x.m, x.dim, x.v]))
 
+// ── 村莊魂魄展示：展示憑證（只有這一站已收服的魂魄）與核對（Beta 的憑證在正式站不成立；開關 off 一律不成立；改名、改魂魄、偽造都不成立）
+{
+    const st = await call(T, 'tf_state'), nm = (await db.query(`select name from public.profiles where id = $1`, [T])).rows[0].name, mine = st.un[0], notMine = Object.keys(TF.forms).find((f) => !st.un.includes(f))
+    ok(st.vt && Object.keys(st.vt).length === st.un.length && st.un.every((f) => /^[0-9a-f]{16}$/.test(st.vt[f])), '展示憑證：每個已收服的魂魄一張（Beta）', st.vt)
+    r = await call(P, 'soul_show_ok', { p_q: [[nm, mine, st.vt[mine]], [nm.toUpperCase(), mine, st.vt[mine]], ['別人', mine, st.vt[mine]], [nm, notMine || 'lich', st.vt[mine]], [nm, mine, '0123456789abcdef']] })
+    ok(JSON.stringify(r) === '[true,true,false,false,false]', 'Beta 的玩家核對：本人的憑證成立；換名字、換魂魄、偽造都不成立', r)
+    r = await call(P, 'soul_show_ok', { p_q: [[nm, mine, st.vt[mine]]] }, PROD); ok(JSON.stringify(r) === '[false]', '正式站核對 Beta 的憑證：不成立（正式站開關 off、站別不同）', r)
+    const pv = (await call(P, 'tf_state', {}, PROD)); ok(pv.on === false && !pv.vt, '正式站一般玩家：沒有展示憑證', pv)
+    r = await call(P, 'soul_show_ok', { p_q: Array(41).fill([nm, mine, st.vt[mine]]) }); ok(JSON.stringify(r) === '[]', '一次最多核對 40 筆', r)
+    await db.query(`update public.game_config set v = jsonb_set(v, '{on,beta}', '"off"') where k = 'tf'`)
+    r = await call(P, 'soul_show_ok', { p_q: [[nm, mine, st.vt[mine]]] }); ok(JSON.stringify(r) === '[false]', 'Beta 開關 off：一律不成立', r)
+    await db.query(`update public.game_config set v = jsonb_set(v, '{on,beta}', '"tester"') where k = 'tf'`)
+}
+
 console.log(`\n${n - fails}/${n} 通過`)
 process.exit(fails ? 1 : 0)

@@ -6209,6 +6209,31 @@ language sql stable security definer set search_path = '' as $$
         '{"dia": 0, "gold": 0, "sc": 0}'::jsonb) end
 $$;
 
+-- 村莊魂魄展示（2026-12-09）：城鎮連線是公開的轉送頻道，玩家送出的資料都可以被改。所以「我選的魂魄」附上一個伺服器發的展示憑證：
+--   tok = sha256(伺服器密鑰 spec.key ':soul:' 站別 '|' 小寫名稱 '|' 魂魄) 的前 16 個十六進位字。只有已收服的魂魄、目前這一站才拿得到；
+--   別人看到時把（名稱、魂魄、憑證）批次交給 soul_show_ok 核對（不讀任何資料表、不寫入），核對不過就不畫。Beta 的憑證在正式站核對不過。
+create or replace function public._soul_vtok(p_env text, p_name text, p_form text) returns text
+language sql stable security definer set search_path = '' as $$
+    select case when coalesce((select g.v ->> 'key' from public.game_config g where g.k = 'spec'), '') = '' or coalesce(p_name, '') = '' then '' else
+        left(encode(sha256(convert_to((select g.v ->> 'key' from public.game_config g where g.k = 'spec') || ':soul:' || p_env || '|' || lower(p_name) || '|' || p_form, 'UTF8')), 'hex'), 16) end
+$$;
+-- 自己的展示憑證：{ 魂魄: 憑證 }，只有這一站已收服的魂魄
+create or replace function public._soul_vt(p_uid uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select jsonb_object_agg(u.form, public._soul_vtok(u.env, p.name, u.form)) from public.tf_unlocks u join public.profiles p on p.id = u.user_id
+                     where u.user_id = p_uid and u.env = public._soul_env() and coalesce(p.name, '') <> ''), '{}'::jsonb)
+$$;
+-- 核對別人展示的魂魄：p_q = [[名稱, 魂魄, 憑證], …]（最多 40 筆）→ [true|false, …]。這一站的招魂開關關著（off）時一律 false。
+create or replace function public.soul_show_ok(p_q jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select case when auth.uid() is null or jsonb_typeof(p_q) <> 'array' or jsonb_array_length(p_q) > 40 then '[]'::jsonb
+        else coalesce((select jsonb_agg(coalesce(
+                coalesce((select g.v -> 'on' ->> public._soul_env() from public.game_config g where g.k = 'tf'), 'off') <> 'off'
+                and jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and length(x ->> 1) <= 16
+                and x ->> 2 = public._soul_vtok(public._soul_env(), x ->> 0, x ->> 1), false) order by i)
+            from jsonb_array_elements(p_q) with ordinality t(x, i)), '[]'::jsonb) end
+$$;
+
 -- 進城時讀一次：{ ok, on, un: [已收服的魂魄], bank: { 魂魄: 魂魄庫裡的數量 }, tdia: 測試鑽石（只有 Beta 站的測試帳號有）, kit: 這個帳號能不能領 Beta 測試補給 }。沒開放 = { ok: true, on: false }
 create or replace function public.tf_state() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -6219,7 +6244,7 @@ begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
     if not found or p.banned or not public._tf_on(p.role) then return jsonb_build_object('ok', true, 'on', false, 'un', '[]'::jsonb, 'bank', '{}'::jsonb); end if;
-    return jsonb_build_object('ok', true, 'on', true, 'un', public._soul_un(uid), 'bank', public._soul_bank(uid), 'tdia', public._soul_tdia(uid), 'tw', public._soul_tw(uid),
+    return jsonb_build_object('ok', true, 'on', true, 'un', public._soul_un(uid), 'bank', public._soul_bank(uid), 'tdia', public._soul_tdia(uid), 'tw', public._soul_tw(uid), 'vt', public._soul_vt(uid),
         'kit', p.role in ('tester', 'gm') and (public._client() ->> 'ch') = 'beta');
 end $$;
 
@@ -6768,9 +6793,10 @@ begin
 end $$;
 
 revoke execute on function public._tf_on(text), public._tf_log(uuid, text, text, integer, integer, text, boolean, numeric, jsonb), public._tf_bc(uuid, text, jsonb), public._soul_env(),
-    public._soul_give(uuid, text, text, jsonb), public._soul_bank(uuid), public._soul_un(uuid), public._soul_tdia(uuid), public._soul_tw(uuid), public._soul_migrate(),
+    public._soul_give(uuid, text, text, jsonb), public._soul_bank(uuid), public._soul_un(uuid), public._soul_tdia(uuid), public._soul_tw(uuid), public._soul_vtok(text, text, text), public._soul_vt(uuid), public._soul_migrate(), public.soul_show_ok(jsonb),
     public.tf_state(), public.soul_summon(text, integer, integer, text), public.soul_fuse(jsonb, integer, text), public.soul_op(text), public.tf_buy(integer, integer),
     public.tf_run_start(text, integer, text, text, integer, text), public.tf_kit(integer), public.gm_tf_stats(integer), public.gm_tf_user(uuid), public.gm_tf_set(text, text), public.gm_soul_give(uuid, text, integer, text) from public, anon, authenticated;
+grant execute on function public.soul_show_ok(jsonb) to authenticated;
 grant execute on function public.tf_state(), public.soul_summon(text, integer, integer, text), public.soul_fuse(jsonb, integer, text), public.soul_op(text), public.tf_buy(integer, integer),
     public.tf_run_start(text, integer, text, text, integer, text), public.tf_kit(integer), public.gm_tf_stats(integer), public.gm_tf_user(uuid), public.gm_tf_set(text, text), public.gm_soul_give(uuid, text, integer, text) to authenticated;
 -- 一次性資產轉換：把 Beta 期間的變身卡（背包／倉庫／暫存箱／信件／攤位）轉進魂魄庫。沒有東西可轉時什麼都不做（可重複執行）
