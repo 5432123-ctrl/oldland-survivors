@@ -113,16 +113,20 @@
         }
         return false
     }
-    // 升級選卡：mag = 'force' 有磁石（拾取範圍）就拿、'avoid' 絕不拿、其他 = 照第一張（等同隨機）
-    function pickCard(mag) {
+    // 升級選卡（v1.11.0 技能隨機成長）：pick = ''（照第一張，等同隨機）、'q'（拿品質最高的）、'dmg'（優先傷害／冷卻，其次品質）、'new'（先把技能拿齊）
+    //   舊版（v1.10.0 以前，卡片沒有品質）一律照第一張；mag 參數只對舊版的磁石卡有意義
+    function pickCard(mag, pick) {
         const cs = g.choices || [], isM = (c) => c && c.kind === 'p' && c.k === 'magnet'
         if (mag === 'force') { const i = cs.findIndex(isM); if (i >= 0) return i }
         if (mag === 'avoid' && isM(cs[0])) { const i = cs.findIndex((c) => !isM(c)); if (i >= 0) return i }
-        return 0
+        if (!pick || !cs.length || cs[0].q == null) return 0
+        const sc = (c) => { const L = typeof c.li === 'number' ? g.SG[c.k].l[c.li][0] : c.li; return (pick === 'new' && !c.lv ? 100 : 0) + c.q * 10 + (pick === 'dmg' ? (L === 'd' ? 25 : L === 'c' || L === 'sig' || L === 'gx' ? 18 : L === 'n' || L === 'e' ? 12 : 0) : 0) }
+        let b = 0; for (let i = 1; i < cs.length; i++) if (sc(cs[i]) > sc(cs[b])) b = i
+        return b
     }
     // 固定亂數種子：同一個 seed 的兩場（有磁石／沒磁石）在第一次選卡不同之前完全相同，之後才各自分歧
     const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '' } = {}) {
+    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '', pick = '', pool = null, drill = false } = {}) {
         const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
         save.cls = cls
         // 解鎖難度（只在本機測試帳號）
@@ -135,6 +139,8 @@
         if (G.dfi !== df || G.dg.id !== D.id) { G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); throw new Error('副本或難度沒有解鎖') }
         // job：模擬 JOB 等級（0 = 照帳號實際的技能樹）。15 ≈ 各技能精通 3、生命 +12%；30 ≈ 精通 5、生命 +20%、主武器精通 3
         if (job) { const m = job >= 30 ? 5 : 3, J0 = {}; for (const k in g.WEAPONS || {}) J0[k + '_m'] = m; const pre = { knight: 'kp', mage: 'mp', archer: 'ap', swordsman: 'sp' }[cls]; J0[pre + '_vit'] = job >= 30 ? 5 : 3; if (job >= 30) J0[{ knight: 'kp_sword', mage: 'mp_orb', archer: 'ap_bow', swordsman: 'sp_blade' }[cls]] = 3; G.jn = J0; G.jobLv0 = job }
+        if (drill) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // drill：演習場次（不開伺服器場次、不擲掉落）——只比較戰鬥強度與節奏時用，快很多
+        if (pool) G.pool = pool.slice() // 指定這場帶的技能（不看帳號的技能樹）
         G.gear = { ...GR }; p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0)))); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); g.setState('play')
         // 本機模擬後台（tools/pg-mock.mjs）：伺服器用「實際經過的時間」驗證掉落（精英數上限、終局王 590 秒），模擬是加速跑的，
         //   所以把這一場的開始時間往前調，讓伺服器的掉落（裝備、強化石、藥水）照常擲骰。只在本機後台有效
@@ -145,18 +151,19 @@
         const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9; performance.now = () => (fake += 1000) // 跳過選卡的防誤觸延遲
         const st = { t: 0, a: 0, side: 1, near: 1e9 }, joy = g.joy
-        let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
+        let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0, dmgBoss = 0, tMax = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
         const MARK = [3, 6, 9, 12, 15, 20], tl = {} // 各時間點（分）：戰鬥等級／累積經驗／技能強度 pl／傷害倍率 might／擊殺數／金幣／精英／寶箱
         const cumXp = () => { let s = p.xp; for (let l = 1; l < p.lvl; l++) s += g.xpNeed(l); return Math.round(s) }
         const bs = { on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
         let taken = 0, hits = 0, maxHit = 0, maxHitT = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
-                if (g.state === 'levelup') { g.choose(pickCard(mag)); if (g.state === 'levelup') g.setState('play') }
+                if (g.state === 'levelup') { g.choose(pickCard(mag, pick)); if (g.state === 'levelup') g.setState('play') }
                 else if (g.state === 'chest') { g.chestPick(0); if (g.state === 'chest') g.setState('play') }
                 else if (g.state !== 'play') g.setState('play')
                 for (const m of MARK) if (!tl[m] && G.t >= m * 60) tl[m] = [p.lvl, cumXp(), p.pl, +(G.st.might || 0).toFixed(2), G.kills, Math.floor(G.gold), (G.stat && G.stat.el) | 0, (G.stat && G.stat.ch) | 0]
-                if (!tBoss && G.boss && G.boss.tier === 2) { tBoss = G.t; lvBoss = p.lvl; kBoss = G.kills; xpBoss = cumXp() }
+                if (!tBoss && G.boss && G.boss.tier === 2) { tBoss = G.t; lvBoss = p.lvl; kBoss = G.kills; xpBoss = cumXp(); dmgBoss = G.dmgDealt }
+                if (!tMax && G.sgMax) tMax = G.t
                 st.hold = false; steer(G, S, st, dt, mech)
                 joy.on = !st.hold; joy.ox = joy.oy = 0; joy.x = Math.cos(st.a) * 60; joy.y = Math.sin(st.a) * 60
                 // BOSS 戰統計（終局王登場後）
@@ -185,7 +192,7 @@
         const row = { maxHit: Math.round(maxHit), maxHitT: Math.round(maxHitT), dg: D.id, df: F.name, gear, job, skill, might: +(G.st.might || 0).toFixed(2), pl: p.pl, min: +(G.t / 60).toFixed(1), tBoss: +(tBoss / 60).toFixed(1), lvBoss, kBoss, xpBoss, xpEnd: cumXp(), won: !!G.won, dead: !!p.dead, lvl: p.lvl, kills: G.kills, maxHp: Math.round(p.maxHp), dmg: Math.round(taken), hits, dmgMin: +(taken / (G.t / 60)).toFixed(1),
             r: u.pot_r | 0, o: u.pot_o | 0, w: u.pot_w | 0, potHp, potGold, gold, clear, net: gold + clear - potGold, pct: gold + clear ? +(potGold / (gold + clear) * 100).toFixed(0) : 0, minHp: +minHp.toFixed(2), lowSec: Math.round(lowT) }
         const T = G.stat || {}, pd = T.pd || {}, pp = T.pp || {}
-        Object.assign(row, { end: g.state + (G.over ? '/over' : '') + (G.endless ? '/endless' : '') + (G.run && G.run.lordDone ? '/lord' : ''), cls, mag: mag || '-', seed, magLv: (G.passives && G.passives.magnet) | 0, magR: Math.round(G.st.magnet || 0),
+        Object.assign(row, { end: g.state + (G.over ? '/over' : '') + (G.endless ? '/endless' : '') + (G.run && G.run.lordDone ? '/lord' : ''), cls, mag: mag || '-', seed, magLv: (G.passives && G.passives.magnet) | 0, pick: pick || '-', wl: Object.values(G.weapons).reduce((a, b) => a + b, 0), wn: Object.keys(G.weapons).length, tMax: +(tMax / 60).toFixed(1), dealt: Math.round(G.dmgDealt), dps6: tBoss ? Math.round(dmgBoss / tBoss) : 0, dpsB: tBoss && G.t > tBoss + 1 ? Math.round((G.dmgDealt - dmgBoss) / (G.t - tBoss)) : 0, build: G.gw ? Object.keys(G.weapons).map((k) => k + G.weapons[k] + ':' + g.sgSummary(k).join(',')).join(' | ') : Object.keys(G.weapons).map((k) => k + G.weapons[k]).join(' ') + ' / ' + Object.keys(G.passives || {}).map((k) => k + G.passives[k]).join(' '), magR: Math.round(G.st.magnet || 0),
             elites: T.el | 0, eKill: T.ek | 0, chests: T.ch | 0, bq: (T.bq || []).join('/'), scD: T.scD | 0, scP: T.scP | 0,
             xpEff: T.xpD ? +(T.xpP / T.xpD * 100).toFixed(0) : 0, goldEff: T.cD ? +(T.cP / T.cD * 100).toFixed(0) : 0, goldDrop: T.cD | 0,
             pDrop: ['pot_r', 'pot_o', 'pot_w'].map((k) => pd[k] | 0).join('/'), pGot: ['pot_r', 'pot_o', 'pot_w'].map((k) => pp[k] | 0).join('/'),
