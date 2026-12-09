@@ -1342,3 +1342,35 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 @media (max-height: 430px) { .tfw { zoom: .78; } .tfsets { gap: 3px; grid-template-columns: 1fr 1fr 1fr; } #info .box:has(.tfw) { width: min(98vw, 700px); padding: 6px 12px; gap: 3px; max-height: 99vh; } #info .box:has(.tfw) h2 { font-size: 15px; } #info .box:has(.tfw) #btnInfoClose { display: none; } .tftabs { padding-right: 44px; } }
 @media (max-width: 620px) { .tfbook { flex-direction: column; } .tfbook .tfgrid { flex: none; } .tfsets { grid-template-columns: 1fr; } }
 #info .box:has(.tfw) { width: min(96vw, 660px); padding: 12px 16px; gap: 6px; } #info .box:has(.tfw) h2 { margin: 0; font-size: 19px; } #info .box:has(.tfw) #infoBody { line-height: 1.5; }
+/* ── 招魂祭壇（招魂師視窗的「招魂」分頁；2026-12-09） ── */
+.tfmy .bdia { margin-left: 8px; }
+.sgw { display: flex; gap: 10px; align-items: stretch; }
+.sgalt { position: relative; flex: 0 0 280px; height: 264px; background: #0b0a10; border: 1px solid #3a3020; border-radius: 4px; overflow: hidden; }
+.sgalt canvas { display: block; width: 280px; height: 264px; image-rendering: pixelated; }
+.sgskip { position: absolute; right: 6px; bottom: 6px; background: #000a !important; }
+.sgside { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sgopt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.sgopt > div { flex: 1 1 100%; } .sgopt b { display: block; font-size: 15px; color: #fff3cf; } .sgopt small { color: #a99f88; font-size: 11.5px; }
+.sgopt.hi { border-color: #6a4a9a; background: linear-gradient(180deg, #c070ff14, #ffffff06); } .sgopt.hi b { color: #e6c8ff; }
+.sgopt .btn { flex: 1; min-width: 0; padding: 6px 8px; font-size: 14px; line-height: 1.25; } .sgopt .btn small { display: block; font-size: 12px; color: #ffe9a8; font-weight: normal; }
+.sgopt .btn .bdia { margin: 0; } .sgopt .btn:disabled { opacity: .5; }
+.sgnote { font-size: 11.5px; color: #a99f88; padding: 0 2px; }
+.sgres { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
+.sgres.t1 { border-color: #5aa8ff; box-shadow: 0 0 10px #5aa8ff55 inset; } .sgres.t2 { border-color: #c070ff; box-shadow: 0 0 14px #c070ff77 inset; }
+.sgres.t3 { border-color: #ff5038; box-shadow: 0 0 22px #ff5038aa inset, 0 0 12px #ff503866; background: linear-gradient(180deg, #ff503822, #ffffff06); }
+.sglegend { text-align: center; font-size: 20px; font-weight: bold; letter-spacing: 6px; color: #ffd0a0; text-shadow: 0 0 8px #ff5038, 0 0 18px #ff5038, 0 1px 0 #000; animation: sglg 1.2s ease-in-out infinite alternate; }
+@keyframes sglg { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+.sghead { color: #ffd766; font-weight: bold; } .sghead small { margin-left: 8px; color: #a99f88; font-weight: normal; }
+.sggrid { display: flex; flex-wrap: wrap; gap: 3px; } .sggrid.n10 { display: grid; grid-template-columns: repeat(5, max-content); }
+.sgc { animation: sgin .3s both; animation-delay: calc(var(--d) * 70ms); } @keyframes sgin { from { opacity: 0; transform: translateY(8px) scale(.7); } to { opacity: 1; transform: none; } }
+.sgc.q2 { box-shadow: 0 0 6px #5aa8ffaa; } .sgc.q3 { box-shadow: 0 0 8px #c070ff; } .sgc.q4 { box-shadow: 0 0 10px #ff5038; }
+.sgc b.nw { left: 2px; top: 2px; color: #ffe27a; font-size: 9px; } .sgc em { color: #a99f88; font-size: 9px; }
+.sgdet b { font-size: 16px; } .sgdet small { display: block; font-size: 11px; }
+.sgres .tfbtn { margin-top: auto; }
+.sgodds { margin-top: 8px; padding: 6px 8px; background: #0d0b08; border: 1px solid #3a3020; border-radius: 4px; font-size: 11.5px; }
+.sgodds > b { display: block; margin: 6px 0 3px; color: #ffd766; } .sgodds > b:first-child { margin-top: 0; } .sgodds > small { display: block; margin-top: 3px; color: #8a8169; }
+.sgodds table { width: 100%; border-collapse: collapse; } .sgodds th, .sgodds td { padding: 2px 5px; border-bottom: 1px solid #2a2418; text-align: center; white-space: nowrap; } .sgodds th { color: #8a8169; font-weight: normal; }
+.sgodds td.l { text-align: left; white-space: normal; color: #cfc4a8; } .sgodds td small { margin-left: 5px; color: #8a8169; }
+@media (max-width: 620px) { .sgw { flex-direction: column; align-items: center; } .sgside { width: 100%; } }
+@media (max-height: 430px) { .sgalt, .sgalt canvas { width: 240px; height: 226px; } .sgalt { flex-basis: 240px; } .sglegend { font-size: 16px; } }
+.tfmy .tdia { color: #7fd6ff; font-size: 12px; border: 1px dashed #3f6d85; border-radius: 4px; padding: 0 5px }

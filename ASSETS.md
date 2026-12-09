@@ -41,7 +41,10 @@
 | `assets/ui/{btn-skill,btn-gear}.png` | `素材包/UI/`（buttons/skill、buttons/equip 裁掉透明邊）：btn-skill 是城鎮的「技能」按鈕（職業技能樹）、btn-gear 是技能樹開放後「裝備」按鈕改用的圖示（原本裝備按鈕借用的是 skill 圖示）。技能樹視窗沿用背包／裝備的 win 外框與 slot 格子 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/ui/btn-mail.png` | `tools/gen-mail-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上信封與紅色封蠟（24×24）。城鎮的「郵件」按鈕 | 外框為使用者提供的 OLDLAND UI 素材，信封自行繪製 |
 | `assets/ui/btn-stall.png` | `tools/gen-stall-icon.py`：沿用 `素材包/UI/buttons/setting.png` 的按鈕外框，在中間畫上紅白條紋布棚的小攤位（24×24，637 bytes）。城鎮的「擺攤」按鈕（Beta） | 外框為使用者提供的 OLDLAND UI 素材，攤位自行繪製 |
-| `assets/items/tfcards.png` | `tools/gen-tfcard-icons.py`：變身卡與變身卷軸的道具圖示（7 欄 × 2 列、每格 32px；格序 = `src/loot.js` 的 `TFQ`，第 13 格是卷軸）。卡片 = 程式畫的品質色卡框＋既有怪物圖（`assets/sprites/`）正面站姿第一幀的縮圖；卷軸 = `items/scroll.png` 換成紫色調。沒有新生成的角色圖；一般變身的角色動畫直接共用怪物圖集。 |
+| `assets/items/tfcards.png` | `tools/gen-soul-art.py`：魂魄與招魂幡的道具圖示（7 欄 × 2 列、每格 32px；格序 = `src/loot.js` 的 `TFQ`，第 13 格是招魂幡）。魂魄 = 程式畫的品質色魂火圓框＋既有怪物圖的縮圖；招魂幡 = `assets/ui/soul-banner.png` 縮小。 |
+| `assets/items/souls.png` | `tools/gen-soul-art.py`：魂魄待機小圖集（320×880，80px 圖格、每列 4 幀、11 列）。從既有怪物圖（`assets/sprites/`）擷取「左下方向待機」並縮放，原始怪物美術沒有修改；附身靈體、魂魄預覽與招魂祭壇的結果共用這一張。 |
+| `assets/ui/altar.png`、`assets/ui/soul-banner.png` | PixelLab `create_image_pixflux` 生成（2026-12-09；祭壇 256×256、招魂幡 64×64 裁邊），未修改。招魂祭壇的魂火、符文、光柱、震動都是程式繪製。條款同上 |
+| `assets/audio/soul-{0..4}.mp3` | PixelLab `create_sound_effect` 生成（2026-12-09）：儀式開始、白綠／藍／紫／紅 的結果音效；WAV 以 ffmpeg 轉成 64 kbps 單聲道 mp3。打開招魂師時才下載。條款同上 |
 | `assets/ui/btn-set.png` | `素材包/UI/buttons/setting.png`（齒輪按鈕，裁掉透明邊、縮成 24×24）。城鎮與戰鬥中的「設定」按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/items/dia.png` | `tools/gen-dia-icon.py` 程式繪製的鑽石圖示（32×32），郵件附件與背包的鑽石數量使用 | 自行生成 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
