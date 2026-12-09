@@ -291,6 +291,47 @@ for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
 for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, jobreset: { q: 3 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
+// ───── 招魂・魂魄・融合・收藏（2026-12-09，Beta；前身是「一般變身・變身卡・合成・收藏」，內部鍵名 tf／tc_／tfscroll 沿用）。伺服器函式在 schema.sql 的「招魂・魂魄・融合・收藏」；開關在 game_config 'tf'（正式站預設 off）。
+//   forms    可以收服的魂魄（＝招魂池）：q 品質（0 白 1 綠 2 藍 3 紫 4 紅）、dg 出身副本（只是圖鑑的分類，不是取得來源）。第一次取得 → 帳號永久收服（tf_unlocks，計入圖鑑與收藏）；重複取得 → 魂魄庫（soul_bank，融合的材料）。
+//            魂魄不是背包道具：不占背包與倉庫、不能擺攤。tc_<魂魄> 只是「廣播與顯示名稱用的虛擬道具」，不會出現在背包、信件或戰利品裡。
+//            收服與魂魄庫依站別分開（Beta 取得的在正式站不存在，反之亦然）。
+//            死亡騎士（dk）是傳奇事件專屬，不在這裡，也不會從招魂或融合取得。
+//   scroll   招魂幡（出征時選了魂魄入體才消耗 1 張，由 tf_run_start 和開場在同一個交易裡扣除）；price 商店價（金幣回收）。
+//   sum      招魂（伺服器 soul_summon）：n 普通招魂、h 高級招魂。cur 貨幣（gold 金幣／dia 鑽石）、cost 單次價格、n10 十次價格（沒有就不能十次）、
+//            p[品質] 各品質的機率（%），同品質的魂魄機率均分。價格、貨幣與品質範圍由使用者指定（2026-12-09），不可自行更改；機率是初版，全部公開。
+//   （沒有 drop）怪物、精英、BOSS、討伐寶箱與通關獎勵都不產出魂魄（2026-12-09 使用者決定，完整移除狩獵魂魄）。魂魄只能由普通招魂、高級招魂、魂魄融合與 GM 營運活動取得；
+//            未來新增怪物可以加進招魂池（forms），但不代表牠會掉對應的魂魄。
+//   fuse     融合：n 個同品質的魂魄（只用魂魄庫裡重複的，已永久收服的不會被消耗）→ 1 個魂魄；up[品質] 升到下一品質的機率（否則同品質隨機一個）、fee[品質] 手續費（金幣回收）。紅色不能再融合。
+//   sets     收藏組合：f 需要收服的魂魄、b 永久能力（hp 生命、atk 攻擊、def 防禦、aspd 攻速、spd 移動速度、crit 爆擊率；比例類用小數）。每組只算一次。
+//   cap      收藏能力的總上限（之後新增副本與組合也不會超過）：收藏是橫向的長期目標，不取代裝備與職業養成。
+const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4 }
+const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王' }
+const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt' }
+CFG.tf = {
+    scroll: 'tfscroll', price: 100, max: 99,
+    sum: { n: { cur: 'gold', cost: 10000, p: [85, 14.5, 0.5] }, h: { cur: 'dia', cost: 100, n10: 1000, p: [65, 29, 5.7, 0.29, 0.01] } },
+    forms: {},
+    fuse: { n: 4, up: [0.20, 0.10, 0.05, 0.03], fee: [100, 300, 1000, 3000] },
+    sets: {
+        forest: { name: '森林的住民', f: ['slime', 'rabbit', 'goblin'], b: { hp: 10 } },
+        legion: { name: '哥布林軍團', f: ['goblin', 'archer', 'warrior', 'gking'], b: { atk: 2 } },
+        crypt: { name: '亡骨墓穴', f: ['skel', 'ghoul', 'necro', 'cguard'], b: { def: 2 } },
+        undead: { name: '不死族', f: ['skel', 'ghoul', 'necro', 'lich'], b: { crit: 0.01 } },
+        elite: { name: '百戰精英', f: ['warrior', 'necro', 'cguard'], b: { aspd: 0.02 } },
+        novice: { name: '初心收藏家', f: ['slime', 'rabbit', 'skel'], b: { spd: 0.02 } },
+        hunter: { name: '遠征獵人', f: ['rabbit', 'archer', 'ghoul', 'cguard'], b: { hp: 10 } },
+        boss: { name: '王者的證明', f: ['gking', 'warden', 'glord', 'lich'], b: { atk: 3, hp: 20 } }
+    },
+    cap: { hp: 100, atk: 12, def: 8, aspd: 0.08, spd: 0.06, crit: 0.05 }
+}
+for (const f in TFQ) {
+    CFG.tf.forms[f] = { q: TFQ[f], dg: TFD[f] }
+    MISC['tc_' + f] = { name: '魂魄：' + TFN[f], tc: f, ti: Object.keys(TFQ).indexOf(f), use: 'tfcard', q: TFQ[f], stack: 99, desc: '「' + TFN[f] + '」的魂魄。只能透過招魂師莫迪恩的招魂與魂魄融合取得（或營運活動發放）；第一次取得永久收服，重複取得的存進魂魄庫，可以拿來融合。' }
+    CFG.items['tc_' + f] = { q: TFQ[f], tc: f }; CFG.stack['tc_' + f] = 99
+}
+MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。可以向招魂師莫迪恩購買。' }
+CFG.items.tfscroll = { q: 1 }; CFG.stack.tfscroll = 99
+// 各副本的魂魄來源：mobs 精英種類 → 卡片、king 一般王、lord 終局王
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
 // 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽

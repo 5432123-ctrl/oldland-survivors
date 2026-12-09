@@ -1,5 +1,6 @@
 # v1.0.2 素材轉換：把原始素材（assets/ 底下的 PNG／MP3）轉成手機用的版本，輸出到 assets/v2/，並產生 src/atlas.js。
 #   python tools/pack_assets.py
+#   python tools/pack_assets.py --bgm soul-bgm      只重新編碼指定的背景音樂（新增一首音樂時用；src/atlas.js 只加這一項）
 #   python tools/pack_assets.py --only hero_blader   只重做指定的圖頁組（換單一角色的圖時用；其他圖、音樂、影片不重新編碼，src/atlas.js 只換那一組）
 # 1. 動畫圖集（角色、怪物、騎士技能、特效）：原圖是固定大小的圖格，大部分是透明的。逐格裁掉透明邊（留 1px 透明邊，
 #    縮放平滑取樣時和原圖一樣），內容相同的格子只存一份，重新排進最大 2048×2048 的圖頁，存成無損 WebP（另存 PNG 給不支援 WebP 的瀏覽器）。
@@ -41,14 +42,17 @@ for k, (w, h, cols, n) in FXD.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', 
 GROUPS = {
     'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'],
     'goblin': ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'],
-    'crypt': ['cskel', 'cghoul', 'cnecro', 'cguard', 'lich_idle', 'lich_walk', 'lich_attack', 'lich_hurt', 'lich_death'],
+    # 亡骨墓穴：每隻怪物各自一組（2026-12-09）。一般變身只需要載入自己那一隻（巫妖王變身只要 crypt_lich：待機、走路、攻擊；受傷與死亡在 crypt_lich2），
+    # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止
+    'crypt_skel': ['cskel'], 'crypt_ghoul': ['cghoul'], 'crypt_necro': ['cnecro'], 'crypt_guard': ['cguard'],
+    'crypt_lich': ['lich_idle', 'lich_walk', 'lich_attack'], 'crypt_lich2': ['lich_hurt', 'lich_death'],
     'fx': ['fx_' + k for k in FXD],
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）
 SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}
 LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
 SMALL_DIRS = ['props', 'npc', 'items', 'ui']
-BGM = ['lonely-wandering', 'scent-danger', 'start-fight']
+BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm'] # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）
 
 def h8(b): return hashlib.sha1(b).hexdigest()[:8]
 
@@ -127,6 +131,25 @@ def build_group(gname, keys):
     dst_px = sum(w * h for _, _, w, h in names)
     return atl, names, src_px, dst_px
 
+def enc_bgm(n):
+    """音樂：128kbps／44.1kHz MP3，拿掉內嵌的封面圖（-vn；原本沒有封面的音樂輸出不變）"""
+    src = os.path.join(SRC, 'audio', n + '.mp3'); tmp = os.path.join(OUT, 'tmp.mp3')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vn', '-codec:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', tmp], check=True)
+    data = open(tmp, 'rb').read(); os.remove(tmp)
+    return save_hashed('audio/' + n, data, 'mp3')
+
+def only_bgm(names):
+    """只重新編碼指定的背景音樂：讀現有的 src/atlas.js，只換 OL_FILES 裡那幾首"""
+    path = os.path.join(ROOT, 'src', 'atlas.js'); lines = open(path, encoding='utf-8').read().split('\n')
+    val = lambda pre: json.loads(next(l for l in lines if l.startswith(pre))[len(pre):])
+    atlas, groups, files = val('window.OL_ATLAS = '), val('window.OL_PAGES = '), val('window.OL_FILES = ')
+    for n in names:
+        old = files.get('audio/' + n + '.mp3'); new = enc_bgm(n)
+        if old and old != new and os.path.exists(os.path.join(OUT, old)): os.remove(os.path.join(OUT, old))
+        files['audio/' + n + '.mp3'] = new
+        print(f'{n}: {os.path.getsize(os.path.join(SRC, "audio", n + ".mp3")) / 1024:.0f} KB → {new} {os.path.getsize(os.path.join(OUT, new)) / 1024:.0f} KB')
+    write_js(atlas, groups, files)
+
 def only(names):
     """只重做指定的圖頁組：讀現有的 src/atlas.js，換掉那幾組的圖集與圖頁，刪掉那幾組的舊圖頁檔"""
     path = os.path.join(ROOT, 'src', 'atlas.js'); lines = open(path, encoding='utf-8').read().split('\n')
@@ -140,6 +163,17 @@ def only(names):
         atlas.update(atl); groups[g] = pages
         for n in old - {n for p in pages for n in p[:2]}: os.remove(os.path.join(OUT, n))
         print(f'{g:18s} 原圖 {sp * 4 / 1e6:6.1f} MB → 圖頁 {dp * 4 / 1e6:5.1f} MB（{len(pages)} 頁）', pages)
+    write_js(atlas, groups, files)
+
+def only_file(rels):
+    """只轉換指定的小圖（props／npc／items／ui 底下的 png），更新 OL_FILES 的那幾筆；舊檔不刪（線上舊版用戶端可能還在用）"""
+    path = os.path.join(ROOT, 'src', 'atlas.js'); lines = open(path, encoding='utf-8').read().split('\n')
+    val = lambda pre: json.loads(next(l for l in lines if l.startswith(pre))[len(pre):])
+    atlas, groups, files = val('window.OL_ATLAS = '), val('window.OL_PAGES = '), val('window.OL_FILES = ')
+    for rel in rels:
+        im = Image.open(os.path.join(SRC, rel)).convert('RGBA')
+        files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(im, 'WEBP', lossless=True, quality=100, method=6, exact=True), 'webp')
+        print(rel, os.path.getsize(os.path.join(SRC, rel)), '→', files[rel], os.path.getsize(os.path.join(OUT, files[rel])))
     write_js(atlas, groups, files)
 
 def write_js(atlas, groups, files):
@@ -173,11 +207,7 @@ def main():
             if not fn.endswith('.png') or rel in LOSSY: continue
             im = Image.open(os.path.join(SRC, rel)).convert('RGBA')
             files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(im, 'WEBP', lossless=True, quality=100, method=6, exact=True), 'webp')
-    for n in BGM:
-        src = os.path.join(SRC, 'audio', n + '.mp3'); tmp = os.path.join(OUT, 'tmp.mp3')
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-codec:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', tmp], check=True)
-        data = open(tmp, 'rb').read(); os.remove(tmp)
-        files['audio/' + n + '.mp3'] = save_hashed('audio/' + n, data, 'mp3')
+    for n in BGM: files['audio/' + n + '.mp3'] = enc_bgm(n)
     # 登入影片：手機用 720p
     src = os.path.join(SRC, 'ui', 'login-bg.mp4'); tmp = os.path.join(OUT, 'tmp.mp4')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vf', 'scale=1280:-2', '-c:v', 'libx264', '-profile:v', 'main', '-crf', '26', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', tmp], check=True)
@@ -199,4 +229,6 @@ def main():
 
 if __name__ == '__main__':
     if '--only' in sys.argv: only(sys.argv[sys.argv.index('--only') + 1:])
+    elif '--file' in sys.argv: only_file(sys.argv[sys.argv.index('--file') + 1:])
+    elif '--bgm' in sys.argv: only_bgm(sys.argv[sys.argv.index('--bgm') + 1:])
     else: main()
