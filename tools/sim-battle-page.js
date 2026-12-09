@@ -14,6 +14,7 @@
     const GEAR = {
         none: {},                                                                                         // 新手：沒有裝備
         white: { atk: 5, hp: 40, def: 2.5, spd: 2, regen: 0.05 },                                         // 一身白裝 +0
+        green4: { atk: 15, hp: 80, def: 6, spd: 5, regen: 0.1, crit: 3, magnet: 10 },                    // 綠裝 +4（適度強化，v1.11.0 平衡校準用的估計值）
         blue5: { atk: 30, crit: 8, hp: 122, def: 12, regen: 0.18, spd: 9, dmg: 10, critd: 15, magnet: 20 }, // 藍裝 +5
         purple7: { atk: 54, boss: 20, hp: 171, def: 15.6, regen: 0.25, spd: 11, dash: 10, fury: 27, crit: 3, dmg: 14, cdr: 4, magnet: 20 }, // 紫裝 +7
         red10: { atk: 104, area: 10, hp: 241, def: 20.4, regen: 0.3, spd: 11, dash: 10, crit: 3, dmg: 14, fury: 12, cdr: 4, boss: 8, magnet: 20 } // 紅裝 +10
@@ -120,13 +121,49 @@
         if (mag === 'force') { const i = cs.findIndex(isM); if (i >= 0) return i }
         if (mag === 'avoid' && isM(cs[0])) { const i = cs.findIndex((c) => !isM(c)); if (i >= 0) return i }
         if (!pick || !cs.length || cs[0].q == null) return 0
-        const sc = (c) => { const L = typeof c.li === 'number' ? g.SG[c.k].l[c.li][0] : c.li; return (pick === 'new' && !c.lv ? 100 : 0) + c.q * 10 + (pick === 'dmg' ? (L === 'd' ? 25 : L === 'c' || L === 'sig' || L === 'gx' ? 18 : L === 'n' || L === 'e' ? 12 : 0) : 0) }
+        if (pick === 'rnd') return Math.floor(Math.random() * cs.length)
+        if (pick === 'sane' || pick === 'opt' || pick === 'xd' || pick === 'xs') return smartPick(cs, pick)
+        const sc =(c) => { const L = typeof c.li === 'number' ? g.SG[c.k].l[c.li][0] : c.li; return (pick === 'new' && !c.lv ? 100 : 0) + c.q * 10 + (pick === 'dmg' ? (L === 'd' ? 25 : L === 'c' || L === 'sig' || L === 'gx' ? 18 : L === 'n' || L === 'e' ? 12 : 0) : 0) }
         let b = 0; for (let i = 1; i < cs.length; i++) if (sc(cs[i]) > sc(cs[b])) b = i
+        return b
+    }
+    // v1.11.0 平衡校準用的選卡策略（估算每張卡讓整體輸出提高多少）：
+    //   sane 一般玩家：偏好主力技能、傷害／冷卻／數量／質變與高品質，帶一點隨性；opt 熟悉機制：挑估計輸出增幅最大的卡、集中投資主力技能；
+    //   xd 極端集中傷害：只要有傷害成長就拿最大的；xs 極端攻速／冷卻／數量：只要有冷卻、數量、貫穿、持續就拿
+    const sgX = (k) => { const S = g.SG[k], L = S && S.l.find((x) => x[0] === 'd'); return L ? L[2][0] / 15 : 0.5 } // 該招傷害成長的倍率（≈ 這招在整體輸出裡的份量）
+    function cardGain(c) {
+        const G = g.G, S = g.SG[c.k], gw = (G.gw && G.gw[c.k]) || {}, L = typeof c.li === 'number' ? S.l[c.li] : null, key = L ? L[0] : c.li, cur = gw[key] || 0, v = c.v || 0
+        if (!c.lv) return 0.6 // 新技能：多一個輸出來源
+        if (key === 'sig') return 0.5
+        if (key === 'gx') return 0.7
+        if (cur >= (L ? L[3] : 1)) return 0.01
+        if (key === 'd') return v / (100 + cur)
+        if (key === 'c') return v / Math.max(10, 100 - cur)
+        if (key === 'n') return L[4] === 'x' ? 0.5 : v / (2 + cur)
+        if (key === 'e') return 0.5 * v / (100 + cur)
+        if (key === 'a') return 0.4 * v / 100
+        if (key === 'j') return 0.08 * v
+        return 0.06
+    }
+    function smartPick(cs, pick) {
+        const G = g.G, W = G.weapons
+        let tot = 0; const share = {}
+        for (const k in W) { share[k] = sgX(k) * (1 + (((G.gw && G.gw[k]) || {}).d || 0) / 100) * Math.max(1, W[k]); tot += share[k] }
+        const core = Object.keys(W).filter((k) => k !== G.C.start).sort((a, b) => share[b] - share[a]).slice(0, 2)
+        const keyOf = (c) => (typeof c.li === 'number' ? g.SG[c.k].l[c.li][0] : c.li)
+        const val = (c) => {
+            const sh = c.lv ? share[c.k] / (tot || 1) : sgX(c.k) / ((tot || 1) / Object.keys(W).length + sgX(c.k)) * 0.8, gain = cardGain(c) * sh, key = keyOf(c)
+            if (pick === 'opt') return gain
+            if (pick === 'xd') return (key === 'd' || key === 'e' ? 10 + (c.v || 0) : 0) + gain
+            if (pick === 'xs') return (key === 'c' || key === 'n' || key === 'j' || key === 't' ? 10 + cardGain(c) : 0) + gain
+            return ({ d: 1, c: 1, n: 1, sig: 1.2, gx: 1.3 }[key] || 0.45) * (1 + c.q * 0.3) * (core.includes(c.k) || !c.lv ? 1.3 : 1) + Math.random() * 0.4 // sane
+        }
+        let b = 0; for (let i = 1; i < cs.length; i++) if (val(cs[i]) > val(cs[b])) b = i
         return b
     }
     // 固定亂數種子：同一個 seed 的兩場（有磁石／沒磁石）在第一次選卡不同之前完全相同，之後才各自分歧
     const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '', pick = '', pool = null, drill = false } = {}) {
+    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '', pick = '', pool = null, drill = false, aw = false } = {}) {
         const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
         save.cls = cls
         // 解鎖難度（只在本機測試帳號）
@@ -141,7 +178,8 @@
         if (job) { const m = job >= 30 ? 5 : 3, J0 = {}; for (const k in g.WEAPONS || {}) J0[k + '_m'] = m; const pre = { knight: 'kp', mage: 'mp', archer: 'ap', swordsman: 'sp' }[cls]; J0[pre + '_vit'] = job >= 30 ? 5 : 3; if (job >= 30) J0[{ knight: 'kp_sword', mage: 'mp_orb', archer: 'ap_bow', swordsman: 'sp_blade' }[cls]] = 3; G.jn = J0; G.jobLv0 = job }
         if (drill) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // drill：演習場次（不開伺服器場次、不擲掉落）——只比較戰鬥強度與節奏時用，快很多
         if (pool) G.pool = pool.slice() // 指定這場帶的技能（不看帳號的技能樹）
-        G.gear = { ...GR }; p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0)))); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); g.setState('play')
+        G.gear = { ...GR }; if (aw) G.aw = { as: 18, ba: 30, critd: 50, fury: 15, echo: 10, hpP: 18, slam: 8, touch: 8, dr: 5, spd: 6, dash: 10, regen: 0.8, lifek: 0.3, crit: 5, dmg: 9, cdr: 6, boss: 12 } // aw：高階強化覺醒（紅裝 +15 一身的大約能力）
+        p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0)))); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); g.setState('play')
         // 本機模擬後台（tools/pg-mock.mjs）：伺服器用「實際經過的時間」驗證掉落（精英數上限、終局王 590 秒），模擬是加速跑的，
         //   所以把這一場的開始時間往前調，讓伺服器的掉落（裝備、強化石、藥水）照常擲骰。只在本機後台有效
         const SQL = (q) => fetch(window.OL_CONFIG.supabaseUrl + '/__sql', { method: 'POST', body: JSON.stringify({ q }) })
@@ -220,5 +258,5 @@
         oldAI(false); window.__simDone = true
         return out
     }
-    window.simRun = simRun; window.simMatrix = simMatrix; window.simOldAI = oldAI; window.SIM = { GEAR, SKILL }
+    window.simRun = simRun; window.simMatrix = simMatrix; window.simOldAI = oldAI; window.SIM = { GEAR, SKILL, pickCard }
 })()
