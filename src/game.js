@@ -285,14 +285,12 @@ const sfxBuf = {}, sfxLast = {}
 const SFX = ['hit', 'sword-fight', 'hurt-man', 'death-man', 'monster-death', 'monster-landing', 'heavy-slash', 'roll']
 const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm' } // soul：招魂師介面的情境音樂（打開招魂師才載入）
 const bgmEl = {}; let bgmNow = null
-// v1.13.1 iPhone 音訊共存：iOS 17／Safari 17 起支援 navigator.audioSession。設成 ambient = 遊戲聲音和其他 App 的音樂混在一起播（不打斷玩家自己的音樂），
-// 也跟著手機的靜音開關。舊版 iOS 不支援這個設定：至少做到「遊戲音訊全關（靜音或兩個音量都 0）時，不建立、不恢復音訊環境，背景音樂不播」，不會去搶手機的播放權。
-function audSession() { try { const a = navigator.audioSession; if (a && a.type !== 'ambient') a.type = 'ambient' } catch (e) { } }
-audSession()
+// v1.13.1 音訊：遊戲音訊全關（靜音，或音樂與音效音量都是 0）時，不建立、不恢復音訊環境，背景音樂不播，不去搶手機的播放權（不打斷玩家自己的音樂）。
+//   Beta 曾把 navigator.audioSession 設成 ambient（和其他 App 的音樂混播），但 ambient 會跟著 iPhone 的靜音開關：靜音模式下遊戲音樂與音效全部消失、
+//   手動開啟也沒有聲音。遊戲本身的音訊優先，所以不再設定 audioSession（維持瀏覽器預設，和 v1.13.0 相同）；與其他 App 混播暫時不提供。
 const audOff = () => !!save.mute || (setOf().sfx <= 0 && setOf().bgm <= 0)
 function initAudio() {
     if (ac || audOff()) return
-    audSession()
     try {
         ac = new (window.AudioContext || window.webkitAudioContext)()
         master = ac.createGain(); master.gain.value = sfxVol(); master.connect(ac.destination)
@@ -410,7 +408,7 @@ function applyVol() {
     if (master) master.gain.value = sfxVol(); bgmApply()
     const off = audOff(); if (off === AUD.off) return; const was = AUD.off; AUD.off = off
     if (off) { if (ac && ac.state === 'running') ac.suspend().catch(() => { }); for (const k in bgmEl) if (!bgmEl[k].paused) bgmEl[k].pause() } // 全關：放開音訊（音樂暫停、音訊環境暫停）
-    else if (was) audioWake() // 從全關打開（靜音鍵、音量拖桿都是使用者手勢）：建立／恢復音訊、接著播目前的音樂
+    else if (was !== false) audioWake() // 從全關（或還沒記錄過狀態）打開（靜音鍵、音量拖桿都是使用者手勢）：建立／恢復音訊、接著播目前的音樂
 }
 function setMute(m) {
     save.mute = m; persist(); const lm = $('#lgMute'); if (lm) lm.classList.toggle('off', m)
