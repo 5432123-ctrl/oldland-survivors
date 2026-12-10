@@ -109,6 +109,7 @@ ok(!r.a && !r.b && !r.c, '內部函式與資料表不對玩家開放', r)
     ok(cur === ref && col === 0 && !(await one(`select v ? 'log' l from public.game_config where k = 'raid'`)).l && (await one(`select count(*)::int c from pg_proc where proname in ('_raid_st', '_raid_flags', 'gm_raid_log')`)).c === 0, '還原：raid_end 回到套用前的版本，欄位、函式、設定都移除')
     ok((await others()).h === o0.h && (await one(`select md5(string_agg(t::text, '' order by t::text)) h from public.raid_week t`)).h === wk, '更新與還原都不動其他函式與每週次數')
     const rm2 = await fight([A, B], 300); await end(A, rm2, 'win', 300, [0, 1]); r = await end(B, rm2, 'win', 300, [0, 1]); ok(r.ok && r.win, '還原後團本照常結算', r)
+    const rm3 = await fight([A, B], 300); await end(A, rm3, 'win', 300, [0, 1, st()]); r = await end(B, rm3, 'win', 300, [0, 1, st({ me: 1 })]); ok(r.ok && r.win && !r.afk, '套用前的 raid_end 遇到新版用戶端（回報裡多帶統計）也照常結算', r)
 }
 console.log(`\n${n - fails}/${n} 通過` + (fails ? `，${fails} 項失敗` : ''))
 process.exit(fails ? 1 : 0)

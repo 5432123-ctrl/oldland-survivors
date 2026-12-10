@@ -21,7 +21,7 @@
             if (bot.job) { const m = bot.job >= 30 ? 5 : 3, J0 = {}; for (const k in g.WEAPONS || {}) J0[k + '_m'] = m; J0[{ knight: 'kp', mage: 'mp', archer: 'ap', swordsman: 'sp' }[cls] + '_vit'] = m; G.jn = J0; G.jobLv0 = bot.job }
             G.gear = { ...GR }; G.p.maxHp = G.p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * (bot.job ? (bot.job >= 30 ? 5 : 3) : 0))); g.calcStats()
         }
-        if (B.cards && B.cardT > 1.2) { let b = 0, bv = -1; B.cards.forEach((ch, i) => { const q = (ch.q | 0) + (ch.lv ? 0.5 : 0); if (q > bv) { bv = q; b = i } }); RA.key(b) }
+        if (B.cards && B.cardT > (window.__bot.pickT || 0.5)) { let b = 0, bv = -1; B.cards.forEach((ch, i) => { const q = (ch.q | 0) + (ch.lv ? 0.5 : 0); if (q > bv) { bv = q; b = i } }); RA.key(b) }
         const S = B.S, p = G.p; if (!S || p.dead) { for (const k of KEYS) press(k, false); return }
         const me = B.me, at = (s) => (s === me ? p : B.mates[s]), alive = RA.dbg.alive(), m = S.m
         let tx = null, ty = null
