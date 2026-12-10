@@ -775,15 +775,19 @@ create or replace function public._keep_new(p_d jsonb, p_old jsonb) returns json
 language plpgsql stable security definer set search_path = '' as $$
 declare
     d    jsonb := p_d;
-    pub  jsonb := (select g.v -> 'items' from public.game_config g where g.k = 'loot');
+    pg   jsonb := (select g.v from public.game_config g where g.k = 'loot');
+    pub  jsonb := pg -> 'items';
     cur  jsonb := public._cfg() -> 'items';
+    gnk  jsonb;
     have jsonb;
     v    jsonb;
     i    integer;
 begin
     if pub is null or cur is null or jsonb_typeof(d) <> 'object' then return d; end if;
     select coalesce(jsonb_agg(t.x -> 'u'), '[]'::jsonb) into have from public._inv(d) t(x);
-    for v in select t.x from public._inv(p_old) t(x) where cur ? (t.x ->> 'k') and not pub ? (t.x ->> 'k') loop
+    -- v1.13.0：正式設定的 gn.k（這一版新增的裝備）對版本 < gn.cv 的舊版用戶端也一樣保護（舊版讀檔會把不認得的裝備丟掉）
+    gnk := case when jsonb_typeof(pg -> 'gn' -> 'k') = 'array' and coalesce((public._client() ->> 'v')::integer, 0) < coalesce((pg -> 'gn' ->> 'cv')::integer, 0) then pg -> 'gn' -> 'k' else '[]'::jsonb end;
+    for v in select t.x from public._inv(p_old) t(x) where (cur ? (t.x ->> 'k') and not pub ? (t.x ->> 'k')) or gnk ? (t.x ->> 'k') loop
         continue when have @> jsonb_build_array(v -> 'u');
         if jsonb_array_length(case when jsonb_typeof(d -> 'box') = 'array' then d -> 'box' else '[]'::jsonb end) < coalesce((public._cfg() ->> 'box')::integer, 60) then
             d := jsonb_set(d, '{box}', case when jsonb_typeof(d -> 'box') = 'array' then d -> 'box' else '[]'::jsonb end || jsonb_build_array(v));
@@ -1064,6 +1068,19 @@ begin
     return fx;
 end $$;
 
+-- v1.13.0 裝備池擴充：這個請求的用戶端版本 ≥ 掉落設定的 gn.cv 時，副本設定換成新規則的掉落池（dg.g2 的 mobs／king／lord／wheel）。
+--   舊版用戶端（不認得新裝備）一律用原本的池子；設定裡沒有 gn 或 g2 時原樣回傳。只換「抽中品質之後從哪些裝備抽」，品質機率不在 g2 裡。
+create or replace function public._gear_g2(p_dg jsonb, p_cfg jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+begin
+    if jsonb_typeof(p_dg -> 'g2') = 'object' and jsonb_typeof(p_cfg -> 'gn') = 'object'
+       and coalesce((public._client() ->> 'v')::integer, 0) >= coalesce((p_cfg -> 'gn' ->> 'cv')::integer, 2147483647) then
+        return p_dg || (p_dg -> 'g2');
+    end if;
+    return p_dg;
+end $$;
+revoke execute on function public._gear_g2(jsonb, jsonb) from public, anon, authenticated;
+
 create or replace function public._run_drop(p_uid uuid, p_run uuid, p_src text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -1091,6 +1108,7 @@ begin
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
     dg := c -> 'dg' -> r.dungeon; its := c -> 'items';
     if r.pv = 2 and jsonb_typeof(dg -> 'p2') = 'object' then dg := dg || (dg -> 'p2'); end if; -- v1.12.0 新節奏的場次：王的出現時間與精英上限用 p2 的時間軸（舊制場次 pv 0 照舊用 6:00 的規則，不放寬）
+    dg := public._gear_g2(dg, c); -- v1.13.0 裝備池擴充：新版用戶端（版本 ≥ gn.cv）的場次用新規則的掉落池 g2；舊版用戶端照舊（品質機率、判定次數都不變）
     el := extract(epoch from now() - r.started_at);
     if p_src = 'lord' then
         if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel, 'board', r.board); end if; -- 同一場只擲一次
@@ -2522,6 +2540,11 @@ begin
     if char_length(ttl) not between 1 and 40 then raise exception 'bad title' using errcode = '22023'; end if;
     if char_length(bdy) > 1000 then raise exception 'body too long' using errcode = '22023'; end if;
     its := public._mail_items(p_items, public._cfg());
+    -- v1.13.0：只存在測試設定（loot_beta）、正式設定還沒有的裝備＝Beta 測試資產，只能寄給單一測試帳號或 GM（不會流到一般玩家）
+    if exists (select 1 from jsonb_array_elements(its) t(x) where (public._cfg() -> 'items') ? (t.x ->> 'k') and not coalesce((select g.v -> 'items' from public.game_config g where g.k = 'loot'), '{}'::jsonb) ? (t.x ->> 'k'))
+       and (p_target <> 'one' or not exists (select 1 from public.profiles pp where pp.id = p_user and pp.role in ('tester', 'gm'))) then
+        raise exception 'beta items locked' using errcode = '22023';
+    end if;
     -- v1.9.0：破碎精華、祝福強化石只有在玩家資產開放（bless.on.prod）時才能寄；只開放測試帳號（tester）時只能寄給單一測試帳號或 GM
     if exists (select 1 from jsonb_array_elements(its) t(x) where t.x ->> 'k' in ('shard', 'bstone')) then
         if coalesce((select g.v -> 'on' ->> 'prod' from public.game_config g where g.k = 'bless'), 'off') = 'off'
@@ -7053,7 +7076,7 @@ begin
     d := jsonb_set(res -> 'd', '{gold}', to_jsonb(gold - ng));
     -- 一般強化有破碎風險：先確認破碎時的精華放得下（裝備拿掉之後；不放暫存箱、不折金幣），放不下就整筆不做
     if p_mode = 'n' and rate < 100 then
-        sh := public._bl_shards(c, q, e);
+        sh := case when coalesce((c -> 'items' -> (v ->> 'k') ->> 'sell')::numeric, 0) > 0 then public._bl_shards(c, q, e) else 0 end; -- v1.13.0：測試裝備（試煉之劍、Beta 測試中的新裝備：賣價 0）碎裂不產生真的破碎精華
         if sh > 0 then
             d2 := public._bag_add(jsonb_set(d, path, 'null'::jsonb), 'shard', sh, c || '{"box": 0}'::jsonb);
             if coalesce((d2 ->> 'left')::integer, 0) > 0 or coalesce((d2 ->> 'boxed')::integer, 0) > 0 then return jsonb_build_object('ok', false, 'reason', 'room', 'sh', sh); end if;

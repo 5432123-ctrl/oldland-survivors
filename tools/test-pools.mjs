@@ -42,7 +42,7 @@ for (const src of ['elite', 'king', 'lord']) for (let d = 0; d < 3; d++) {
     ok(JSON.stringify(got) === JSON.stringify(RANGE[src][d]), `${src} 難度 ${d} 的品質範圍 = ${RANGE[src][d].join('、')}`, got)
 }
 for (const dg of ['goblin', 'crypt']) {
-    const D = C.dg[dg], eliteKeys = new Set(Object.values(D.mobs).flatMap((p) => p.map((e) => e[0])))
+    const D = { ...L.dgCfg(dg), all: C.dg[dg].all }, eliteKeys = new Set(Object.values(D.mobs).flatMap((p) => p.map((e) => e[0])))
     ok(Object.values(D.mobs).every((p) => p.some((e) => q(e[0]) === 1) && p.some((e) => q(e[0]) === 2)), `${dg}：每種精英的池都有綠裝與藍裝（困難、地獄抽得到，不會空掉）`)
     ok([...eliteKeys].every((k) => q(k) <= 2), `${dg}：精英池只有綠、藍`)
     ok(['king', 'lord'].every((b) => [1, 2, 3].every((Q) => D[b].some((e) => q(e[0]) === Q))) && [4].every((Q) => D.lord.some((e) => q(e[0]) === Q)), `${dg}：王有綠藍紫、終局王有綠藍紫紅`)
@@ -57,7 +57,7 @@ for (const dg of ['goblin', 'crypt']) {
     let leak = 0, bad = 0
     for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) for (const m in C.dg[dg].mobs) for (let i = 0; i < 4000; i++) for (const k of L.rollDrop(dg, d, m, Math.random, 'knight').items) { if (L.bossOnly(dg, k)) leak++; if (!RANGE.elite[d].includes(q(k))) bad++ }
     ok(!leak && !bad, '用戶端（訪客）：精英 9.6 萬次擲骰沒有掉出王專屬或範圍外的品質', { leak, bad })
-    let wb = 0; for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) for (let i = 0; i < 300; i++) for (const [k] of L.makeBoard(dg, d, 'knight')) if (L.GEAR[k] && (!C.dg[dg].wheel.includes(k) || !RANGE.lord[d].includes(q(k)))) wb++
+    let wb = 0; for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) for (let i = 0; i < 300; i++) for (const [k] of L.makeBoard(dg, d, 'knight')) if (L.GEAR[k] && (!L.dgCfg(dg).wheel.includes(k) || !RANGE.lord[d].includes(q(k)))) wb++
     ok(!wb, '用戶端：討伐寶箱的裝備格只有王的裝備、品質在終局王範圍內', wb)
 }
 
