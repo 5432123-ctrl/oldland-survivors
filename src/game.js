@@ -9225,7 +9225,8 @@ function update(dt) {
     for (let i = G.fx.length - 1; i >= 0; i--) {
         const f = G.fx[i]; f.t += dt
         if (f.up) f.up(f, dt) // 弓手／武士的持續型特效：自帶更新函式
-        if (f.type === 'fire') { // 烈火斬的火海：持續點燃踏進來的敵人
+        if (f.mir) { /* 團本裡隊友的技能特效：只畫，不結算傷害 */ }
+        else if (f.type === 'fire') { // 烈火斬的火海：持續點燃踏進來的敵人
             if (f.dmg) { f.tick -= dt; if (f.tick <= 0 && f.t < f.life - 0.3) { f.tick = 0.5; aoe(f.x, f.y, f.R, f.dmg, 0, (e) => ignite(e, f.burnD, 2)) } }
         }
         else if (f.type === 'cloud') {
@@ -12356,7 +12357,7 @@ async function raidEndRpc(args) { // 結算：先把待上傳的進度送出；�
 }
 if (window.OLRaid) RAID = window.OLRaid({
     $, clamp, rnd, hash, fmtTime, dirOf, nfOf, drawSpr, sprOf, heroG, want, img, show, banner, tone, sfx, playBgm, addNum, sprFx, tgAdd, hurtPlayer, spawnEnemy, dropAdd, rareSfx, calcStats, updateSlots,
-    rollChoices, cardEl, cardApply, loadSet, need, raidGo, enterTown, chatLine, initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, endRpc: raidEndRpc,
+    rollChoices, cardEl, cardApply, loadSet, need, raidGo, enterTown, chatLine, initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }

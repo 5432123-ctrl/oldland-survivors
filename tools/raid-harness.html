@@ -13,4 +13,35 @@ let seq = 0; const wait = new Map()
 addEventListener('message', (e) => { if (e.data && e.data.br === 2 && wait.has(e.data.id)) { wait.get(e.data.id)(e.data.r); wait.delete(e.data.id) } })
 window.run = (w, code) => new Promise((ok) => { const id = ++seq; wait.set(id, ok); const f = document.getElementById(w); f.contentWindow.postMessage({ br: 1, id, code }, new URL(f.src).origin); setTimeout(() => { if (wait.has(id)) { wait.delete(id); ok('timeout') } }, 15000) })
 window.all = (code) => Promise.all([...'abcd'.slice(0, n)].map((w) => run(w, code)))
+// ── 常用步驟（本機模擬後台專用）
+window.w = (ms) => new Promise((r) => setTimeout(r, ms))
+window.sql = (q) => fetch('http://localhost:54331/__sql', { method: 'POST', body: JSON.stringify({ q }) }).then((r) => r.json())
+const WS = [...'abcd'.slice(0, n)], NAMES = ['測試甲', '測試乙', '測試丙', '測試丁'], CLS = ['騎士', '法師', '弓手', '武士']
+// boot()：每個視窗登入訪客、建立角色（已經有就略過）、進城；本機後台把正式站的團本打開、測試站的帳號設成測試玩家
+window.boot = async () => {
+    await sql(`update public.game_config set v = jsonb_set(v,'{on,prod}','"all"') where k='raid'`)
+    for (let i = 0; i < n; i++) await run(WS[i], `[...document.querySelectorAll('button')].filter(b=>b.textContent.includes('訪客')&&b.offsetWidth).map(b=>(b.click(),1)).length`)
+    await w(4000)
+    for (let i = 0; i < n; i++) await run(WS[i], `(async()=>{const c=document.querySelector('#create');if(!c||c.classList.contains('hidden')||__game.gstate!=='create')return 0;const t=[...c.querySelectorAll('*')].find(e=>e.children.length<4&&e.textContent.trim().startsWith('${CLS[i]}')&&e.offsetWidth>40);if(t)t.click();await new Promise(r=>setTimeout(r,400));const i=c.querySelector('input');i.value='${NAMES[i]}';i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,300));[...c.querySelectorAll('button')].find(b=>b.textContent.includes('啟程')).click();return 1})()`)
+    await w(5000)
+    await sql(`insert into public.profiles (id, role) select user_id, 'tester' from public.saves on conflict (id) do update set role='tester'`)
+    await all(`(()=>{const b=document.querySelector('#btnStart'); if(__game.gstate==='menu'&&b)b.click(); const o=[...document.querySelectorAll('#over button')].find(b=>b.offsetWidth&&b.textContent.includes('城鎮')); if(__game.gstate==='over'&&o)o.click(); return 1})()`)
+    await w(3500); window.botSrc = await fetch('/tools/raid-bot.js').then((r) => r.text())
+    return all(`__game.gstate`)
+}
+// party('code' | 'match')：組隊並開戰（code：甲建立、其他人用代碼加入並準備、甲按開始；match：全部按隨機匹配，等自動出發）。回傳從按下最後一個人到全員進場的秒數
+window.party = async (mode = 'code', gear = 'purple7') => {
+    await all(`__game.RAID.open()`); await w(2500)
+    if (mode === 'match') { for (const x of WS) { await run(x, `document.querySelector('[data-a=match]').click()`); await w(700) } }
+    else {
+        await run('a', `document.querySelector('[data-a=create]').click()`); await w(1500); const code = await run('a', `__game.RAID.R.st.room.code`)
+        for (const x of WS.slice(1)) { await run(x, `(()=>{document.querySelector('#raidCode').value='${code}';document.querySelector('[data-a=join]').click()})()`); await w(1500); await run(x, `document.querySelector('[data-a=ready]').click()`) }
+        await w(3000); await run('a', `document.querySelector('[data-a=start]').click()`)
+    }
+    const t0 = Date.now(); let ok = false
+    for (let i = 0; i < 40 && !ok; i++) { await w(500); ok = (await all(`!!__game.RAID.B`)).every(Boolean) }
+    await w(2500); await all(botSrc); await all(`(()=>{__bot.gear='${gear}';__bot.job=15;__bot.mode='good';__bot.on=true})()`)
+    return { ok, sec: (Date.now() - t0) / 1000 - 2.5 }
+}
+window.stat = () => all(`(()=>{const B=__game.RAID.B,G=__game.Gx;if(!B)return __game.gstate+' '+__game.RAID.R.msg;const S=B.S;if(!S)return 'noS';return [__game.gstate,B.host?'H':'-','h'+S.h,'ep'+S.ep,Math.round(B.t-S.T0)+'s','ph'+S.ph,Math.round(S.hp),'ok'+S.ok,'gt'+S.gt,'en'+S.en,S.m&&S.m.k,'L'+G.p.lvl,Math.round(G.p.hp)+'/'+Math.round(G.p.maxHp),G.p.dead?'D':'',Object.entries(S.pl).map(([s,q])=>s+':'+Math.round(q.dd)+'/'+q.mp).join(' '),'mir'+G.fx.filter(f=>f.mir).length+'/'+G.shots.filter(f=>f.mir).length,S.res].join(',')})()`)
 </script></body></html>

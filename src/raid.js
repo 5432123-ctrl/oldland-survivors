@@ -27,7 +27,8 @@ window.OLRaid = function (E) {
             phName: ['集結', '第一階段・哥布林王', '第二階段・巨獸化', '第三階段・滅世巨王'],
             names: ['哥布林王', '哥布林王', '暴怒的哥布林王', '滅世・哥布林巨王'],
             mech: [[], ['stk'], ['chain', 'spread', 'stk'], ['rune', 'spread', 'chain', 'stk']], mechCd: [0, 20, 16, 14],
-            lvEvery: 11, lv0: 5
+            lvEvery: 11, lv0: 5,
+            core: ['', 'stk', 'chain', 'rune'], coreName: ['', '集合分攤', '解開鎖鏈', '符文石打斷咆哮'], gate3: 0.04 // 每個階段至少完成一次核心合作機制，王的生命才能低於門檻（第三階段：剩 4%）
         }
     }
     const WHY = {
@@ -237,7 +238,7 @@ window.OLRaid = function (E) {
         G.dg = Object.assign({}, G.dg, { name: D.name + '・' + D.title, ground: 'raidGround', props: [], raid: true })
         B = {
             id: rm.id, key: rm.key, boss: rm.boss, D, me: rm.me | 0, t: N.t, t0: N.t, limit: N.limit, n0: rm.mem.length, slots: rm.mem.map((m) => m.s | 0).sort((a, b) => a - b),
-            mem: {}, mates: {}, S: null, lastS: performance.now(), host: false, joinAt: performance.now(), evMax: 0, dc: 0, adc: {}, pubT: 0, sT: 0, hudT: 0,
+            mem: {}, mates: {}, cast: [], noCap: false, S: null, lastS: performance.now(), host: false, joinAt: performance.now(), evMax: 0, dc: 0, adc: {}, pubT: 0, sT: 0, hudT: 0,
             ents: new Map(), boss0: null, bound: false, lvInit: false, lvT: 0, lvAcc: 0, cards: null, cardT: 0, ended: false, endT: 0, res: null, sent: false, tip: '', tipT: 0, props: [], drops: 0, lootT: 0, shown: false
         }
         for (const m of rm.mem) { B.mem[m.s] = { n: m.n || '勇者', c: E.CLASSES[m.c] ? m.c : 'knight' } }
@@ -254,6 +255,7 @@ window.OLRaid = function (E) {
         for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i / 4) * TAU, rr = D.R + 8; B.props.push({ k: 3, t: tot, x: Math.cos(a) * rr, y: Math.sin(a) * rr * 0.7 + 16 }) }
         for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, rr = D.R - 6; B.props.push({ k: 3, t: bra, x: Math.cos(a) * rr, y: Math.sin(a) * rr * 0.7 + 10, fire: 1 }) }
         const c = E.net(); if (c) c.sub('r/' + B.key + '/#')
+        fxHook()
         E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''
         E.show('#btnRetry', true)
         E.playBgm('boss'); E.banner('討伐隊集結・' + D.name)
@@ -299,6 +301,7 @@ window.OLRaid = function (E) {
             m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
             if (E.CLSK[a[9] | 0]) m.cls = E.CLSK[a[9] | 0]; m.skin = a[10] === 'royal' ? 'royal' : ''
             if (!m.seen) { m.x = m.tx; m.y = m.ty } m.seen = performance.now()
+            if (a[11]) { try { fxTake(s, a[11]) } catch (e) { console.warn('raid fx', e) } }
         } else if (k === 's') {
             if (!a || typeof a !== 'object' || !isFinite(a.ep) || !isFinite(a.h)) return
             const S = B.S
@@ -310,16 +313,59 @@ window.OLRaid = function (E) {
             if (Math.abs(a.t - B.t) > 1.5) B.t = a.t; else B.t += (a.t - B.t) * 0.25
         }
     }
+    const AP = Array.prototype.push, FX_SKIP = { t: 1, dmg: 1, burnD: 1, tick: 1, hit: 1, pierce: 1, burst: 1, done: 1, tgt: 1, only: 1, home: 1, nohit: 1, mir: 1, ms: 1 }
+    function fxPack(f) {
+        const o = {}; let n = 0
+        for (const k in f) {
+            if (FX_SKIP[k]) continue
+            const v = f[k], t = typeof v
+            if (t === 'number') { if (isFinite(v)) o[k] = Math.round(v * 100) / 100 } else if (t === 'string') { if (v.length <= 24) o[k] = v } else if (t === 'boolean') o[k] = v ? 1 : 0
+            else if (k === 'pts' && Array.isArray(v)) o[k] = v.slice(0, 12).map((q) => [Math.round(Array.isArray(q) ? q[0] : q.x) || 0, Math.round(Array.isArray(q) ? q[1] : q.y) || 0])
+            else continue
+            if (++n >= 26) break
+        }
+        return o
+    }
+    // 接上這一場的特效與投射物陣列：我自己放出來的（不是王的、不是隊友的）記下來，下一次回報位置時一起送
+    function fxHook() {
+        const G = E.G, my = B
+        const mk = (kind) => function () {
+            for (let i = 0; i < arguments.length; i++) { const f = arguments[i]; if (B === my && !my.noCap && f && typeof f === 'object' && !f.mir && !f.nc && f.type !== 'puff' && my.cast.length < 14) { try { my.cast.push([kind, fxPack(f)]) } catch (_) { } } }
+            return AP.apply(this, arguments)
+        }
+        G.fx.push = mk(0); G.shots.push = mk(1)
+    }
+    function fxTake(slot, list) {
+        if (!Array.isArray(list)) return
+        const G = E.G; let n = 0; for (const f of G.fx) if (f.mir) n++
+        for (const it of list.slice(0, 14)) {
+            if (!Array.isArray(it) || !it[1] || typeof it[1] !== 'object' || typeof it[1].type !== 'string') continue
+            const o = {}; for (const k in it[1]) { const v = it[1][k]; if (typeof v === 'number' ? isFinite(v) : typeof v === 'string' ? v.length <= 24 : k === 'pts' && Array.isArray(v)) o[k] = v }
+            if (o.pts) { o.pts = o.pts.slice(0, 12).filter((q) => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])); if (o.pts.length < 2) continue }
+            o.x = clamp(+o.x || 0, -1200, 1200); o.y = clamp(+o.y || 0, -1000, 1000); o.t = 0; o.mir = 1; o.ms = slot
+            if (o.R !== undefined) o.R = clamp(o.R, 0, 700); if (o.len !== undefined) o.len = clamp(o.len, 0, 1400)
+            if (it[0] === 1) {
+                if (!isFinite(o.vx) || !isFinite(o.vy) || G.shots.length > 160) continue
+                o.life = clamp(+o.life || 0.5, 0.05, 4); o.r = clamp(+o.r || 8, 1, 260); o.nohit = 1; o.hit = new Set(); o.pierce = 0
+                AP.call(G.shots, o)
+            } else {
+                if (n++ > 70 || (o.type === 'spr' && !E.FXD[o.key])) continue
+                o.life = clamp(+o.life || 0.3, 0.05, 6); if (o.fol) { delete o.fol; o.mfol = 1 }
+                AP.call(G.fx, o)
+            }
+        }
+    }
     function pubMe() {
         const c = E.net(); if (!c || !c.online) return
         const G = E.G, p = G.p
-        c.pub('r/' + B.key + '/p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin()]))
+        c.pub('r/' + B.key + '/p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast]))
+        B.cast = []
     }
 
     // ───────────────────────── 戰鬥：主控端的模擬 ─────────────────────────
     function simNew() {
         const D = B.D, mx = D.hp[clamp(B.n0, 1, 4)]
-        return { ep: 1, h: B.me, q: 0, t: B.t, T0: Math.max(B.t + 8, 13), ph: 0, hp: mx, mx, x: 0, y: -150, d: 0, sc: 1, R: D.R, en: 0, arm: 0, vu: 0,
+        return { ep: 1, h: B.me, q: 0, t: B.t, T0: Math.max(B.t + 8, 13), ph: 0, ok: 0, gt: 0, hp: mx, mx, x: 0, y: -150, d: 0, sc: 1, R: D.R, en: 0, arm: 0, vu: 0,
             a: { k: 'idle', t: 0 }, an: 0, ak: 0, ap: 0, tg: -1, cd: { atk: 3, mech: 7, tgt: 0, add: 30, bomb: 6 }, mi: 0, m: null, ad: [], ai: 1, pl: {}, ev: [], ei: 1, res: null, why: '', wp: 0 }
     }
     const ev = (...a) => { const S = B.S; S.ev.push([S.ei++, +S.t.toFixed(2), ...a]) }
@@ -349,6 +395,11 @@ window.OLRaid = function (E) {
             for (const a of S.ad) { const c = +(o.adc && o.adc[a[0]]) || 0, v = p.ac[a[0]] || 0; if (c > v) { p.ac[a[0]] = c; a[4] -= c - v; p.dd += (c - v) * 0.5 } }
             for (const k in p.ac) if (!live.has(+k)) delete p.ac[k]
         }
+        // 核心機制還沒完成：生命停在這個階段的門檻（王甲），並且很快再放一次核心機制——只靠輸出跳不過任何一個階段
+        if (S.ph >= 1 && !S.res) {
+            const fl = S.mx * (S.ph < 3 ? D.phHp[S.ph] : D.gate3)
+            if (!S.ok && S.hp <= fl) { S.hp = fl; S.gt = 1; if (!S.m && S.cd.mech > 2) S.cd.mech = 2 } else S.gt = 0
+        }
         S.ev = S.ev.filter((v) => S.t - v[1] < 3)
         for (let i = S.ad.length - 1; i >= 0; i--) if (S.ad[i][4] <= 0) { const a = S.ad[i]; ev('adx', a[0], Math.round(a[2]), Math.round(a[3]), a[1]); S.ad.splice(i, 1) }
         if (S.res) return
@@ -370,7 +421,7 @@ window.OLRaid = function (E) {
             p.rv = near.length ? Math.min(1, p.rv + dt / 3) : Math.max(0, p.rv - dt * 0.5)
             if ((p.rv >= 1 || p.dt >= 25) && al.length && S.t - p.ra > 2) { p.ra = S.t; if (p.rv >= 1) for (const a of near) S.pl[a].mp += 0.5; p.rv = 0; ev('rev', s) }
         }
-        if (S.ph < 3 && S.hp <= S.mx * D.phHp[S.ph] && S.a.k === 'move' && !S.m) phaseUp()
+        if (S.ph < 3 && S.ok && S.hp <= S.mx * D.phHp[S.ph] && S.a.k === 'move' && !S.m) phaseUp()
         if (S.ph === 3 && S.R > D.R3) S.R = Math.max(D.R3, S.R - dt * 7)
         if (S.ph === 3) { S.cd.add -= dt; if (S.cd.add <= 0) { S.cd.add = 34; if (S.ad.length < 5) addWave(B.n0, 0) } }
         if (S.ph >= 2 && S.a.k !== 'roar' && S.a.k !== 'stun' && S.a.k !== 'slam') { // 落石：每個人腳下一個紅圈，逼大家持續走位
@@ -391,6 +442,7 @@ window.OLRaid = function (E) {
         }
     }
     function phaseUp() {
+        B.S.ok = 0; B.S.gt = 0
         const S = B.S, D = B.D
         S.ph++; S.a = { k: 'roar', t: 0, dur: 3.2, s0: S.sc, s1: D.sc[S.ph] }; S.mi = 0; S.cd.mech = 2.5; S.cd.bomb = 7
         ev('ph', S.ph); tele(0, S.x, S.y, 250, 2.2, D.dmg[S.ph] * 1.4)
@@ -451,7 +503,9 @@ window.OLRaid = function (E) {
         S.cd.mech = D.mechCd[S.ph]
         if (!list.length || !al.length) return
         let k = list[S.mi % list.length]; S.mi++
-        if ((k === 'chain' || k === 'stk') && al.length < 2) k = 'spread'
+        if (!S.ok && D.core[S.ph]) k = D.core[S.ph] // 這個階段的核心機制還沒完成：先放它
+        if (k === 'chain' && al.length < 2) k = 'spread'
+        if (k === 'stk' && al.length < 2 && S.ok) k = 'spread'
         const id = S.ei
         if (k === 'stk') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + 4.5, R: 112, x: o.x, y: o.y }; S.a = { k: 'slam', t: 0, dur: 4.5, x0: S.x, y0: S.y } }
         else if (k === 'chain') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + 9, pr: 0, x: Math.round(o.x), y: Math.round(o.y) }; for (let i = 0; i < 2; i++) addSpawn(0, S.x + rnd(-60, 60), S.y + rnd(-40, 40)) }
@@ -466,6 +520,7 @@ window.OLRaid = function (E) {
     function mechTick(dt, al) {
         const S = B.S, m = S.m; if (!m) return
         const en = (n) => { S.en = Math.min(8, S.en + n) }
+        const good = (k) => { ev('good', k); if (B.D.core[S.ph] === k) S.ok = 1 }
         if (m.k === 'stk') {
             const o = pos(m.s); if (o.on && !o.down) { m.x = Math.round(o.x); m.y = Math.round(o.y) }
             if (S.t < m.t1) return
@@ -474,27 +529,27 @@ window.OLRaid = function (E) {
             const pct = ins.length <= 1 ? (al.length <= 1 ? 0.4 : 0.65) : ins.length === 2 ? 0.5 : ins.length === 3 ? 0.34 : 0.26
             ev('stk', m.x, m.y, m.R, ins, pct, ok ? 1 : 0)
             S.x = m.x; S.y = m.y; S.m = null
-            if (ok) { for (const s of ins) S.pl[s].mp++; ev('good', 'stk'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 3.5 } } else { en(1); S.a = { k: 'rec', t: 0, dur: 1.2 } }
+            if (ok) { for (const s of ins) S.pl[s].mp++; good('stk'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 3.5 } } else { en(1); S.a = { k: 'rec', t: 0, dur: 1.2 } }
         } else if (m.k === 'chain') {
             const o = pos(m.s)
             if (!o.on || o.down) { ev('chx', m.s, 0); en(1); S.m = null; return }
             const res = al.filter((s) => { if (s === m.s) return false; const q = pos(s); return ed(q.x, q.y, m.x, m.y) < 82 })
             if (res.length) m.pr = Math.min(1, m.pr + dt * (0.42 + 0.2 * (res.length - 1)))
-            if (m.pr >= 1) { ev('chx', m.s, 1); for (const s of res) S.pl[s].mp++; S.pl[m.s].mp += 0.5; ev('good', 'chain'); S.m = null }
+            if (m.pr >= 1) { ev('chx', m.s, 1); for (const s of res) S.pl[s].mp++; S.pl[m.s].mp += 0.5; good('chain'); S.m = null }
             else if (S.t >= m.t1) { ev('chx', m.s, 0); en(1); S.m = null }
         } else if (m.k === 'spread') {
             if (S.t < m.t1) return
             let bad = 0
             for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) { const a = pos(al[i]), b = pos(al[j]); if (ed(a.x, a.y, b.x, b.y) < m.R) bad++ }
             ev('spx', m.R); S.m = null
-            if (!bad && al.length >= 2) { for (const s of al) S.pl[s].mp++; ev('good', 'spread') } else if (bad >= 2) en(1)
+            if (!bad && al.length >= 2) { for (const s of al) S.pl[s].mp++; good('spread') } else if (bad >= 2) en(1)
         } else if (m.k === 'rune') {
             if (al.length && m.pl.length > al.length) m.pl.length = al.length // 有人倒下：少一塊符文石（剩下的人還是打斷得了）
             let all = m.pl.length > 0
             const used = new Set()
             for (const pl of m.pl) { let oc = -1; for (const s of al) { if (used.has(s)) continue; const q = pos(s); if (ed(q.x, q.y, pl[0], pl[1]) < 54) { oc = s; break } } pl[2] = oc + 1; if (oc < 0) all = false; else used.add(oc) }
             m.hd = all ? m.hd + dt : Math.max(0, m.hd - dt * 1.5)
-            if (m.hd >= 1.4) { ev('rnx', 1); for (const pl of m.pl) if (pl[2] && S.pl[pl[2] - 1]) S.pl[pl[2] - 1].mp++; ev('good', 'rune'); S.arm = 0; S.vu = 1; S.a = { k: 'stun', t: 0, dur: 8 }; S.m = null }
+            if (m.hd >= 1.4) { ev('rnx', 1); for (const pl of m.pl) if (pl[2] && S.pl[pl[2] - 1]) S.pl[pl[2] - 1].mp++; good('rune'); S.arm = 0; S.vu = 1; S.a = { k: 'stun', t: 0, dur: 8 }; S.m = null }
             else if (S.t >= m.t1) { ev('rnx', 0); S.arm = 0; en(2); S.a = { k: 'rec', t: 0, dur: 1.5 }; S.m = null }
         }
     }
@@ -503,6 +558,7 @@ window.OLRaid = function (E) {
         if (!B) return
         const c = E.net(), online = !!(c && c.online), nowT = performance.now()
         // 團本的時間走真實經過時間（不是被夾住的畫面 dt）：掉幀或分頁被降速的人，時鐘與王的行動都不會變慢
+        B.noCap = true
         const fdt = dt; dt = clamp((nowT - (B.lastT || nowT)) / 1000, 0, 1.5) || fdt; B.lastT = nowT
         B.t += dt
         // 主控端：沒有人在廣播戰況時依位置順序接手
@@ -523,6 +579,8 @@ window.OLRaid = function (E) {
         endTick(dt)
         B.hudT += dt; if (B.hudT > 0.25) { B.hudT = 0; hud() }
         if (B.tipT > 0) { B.tipT -= dt; if (B.tipT <= 0) $('#raidTip').textContent = '' }
+        for (const f of E.G.fx) if (f.mfol) { const m = B.mates[f.ms]; if (m) { f.x = m.x; f.y = m.y + (f.oy || 0) } } // 跟著施放者的特效（光環、蓄力圈）
+        B.noCap = false
     }
     function applyS(dt) {
         const S = B.S, G = E.G, D = B.D, p = G.p; if (!S) return
@@ -572,10 +630,10 @@ window.OLRaid = function (E) {
     function hit(e, dmg, crit, col) {
         const S = B && B.S; if (!S || S.ph === 0 || S.res) return
         const G = E.G; let shown = dmg
-        if (e === B.boss0) { shown = Math.max(1, Math.round(dmg * (S.arm ? 0.2 : S.vu ? 1.6 : 1))); B.dc += dmg }
+        if (e === B.boss0) { shown = S.gt ? 0 : Math.max(1, Math.round(dmg * (S.arm ? 0.2 : S.vu ? 1.6 : 1))); B.dc += dmg }
         else if (e.rid) { B.adc[e.rid] = (B.adc[e.rid] || 0) + dmg; e.hurt = 0.14 }
         G.dmgDealt += shown
-        E.addNum(e.x, e.y - 30 * e.scale - (e.z || 0), crit ? shown + '!' : shown, S.arm && e === B.boss0 ? '#9aa4b0' : crit ? '#ffd04a' : col || (shown >= 40 ? '#ffd04a' : '#fff'), crit || shown >= 40)
+        E.addNum(e.x, e.y - 30 * e.scale - (e.z || 0), S.gt && e === B.boss0 ? '王甲' : crit ? shown + '!' : shown, (S.arm || S.gt) && e === B.boss0 ? '#9aa4b0' : crit ? '#ffd04a' : col || (shown >= 40 ? '#ffd04a' : '#fff'), crit || shown >= 40)
         E.sfx('hit', 0.35, 0.07)
     }
     // 合作機制的傷害：按最大生命的比例（不看防禦，翻滾也躲不掉——只能靠配合）
@@ -594,7 +652,7 @@ window.OLRaid = function (E) {
         G.pending.push({ t: life, fn: () => {
             if (B !== my) return
             const p = G.p
-            if (sh === 0) G.fx.push({ type: 'quake', x, y, R: Rr, t: 0, life: 0.4 })
+            if (sh === 0) G.fx.push({ type: 'quake', x, y, R: Rr, t: 0, life: 0.4, nc: 1 })
             E.sfx(sh === 1 ? 'heavy-slash' : 'monster-landing', sh === 0 && Rr < 100 ? 0.35 : 0.7, 0.1); G.shake = Math.max(G.shake, sh === 0 && Rr < 100 ? 4 : 9)
             if (p.dead || B.ended) return
             let inS
@@ -836,15 +894,15 @@ window.OLRaid = function (E) {
         c.fillStyle = 'rgba(0,0,0,0.34)'; c.beginPath(); c.ellipse(o.x, o.y, o.r * 1.5 * zk, o.r * 0.62 * zk, 0, 0, TAU); c.fill()
         if (!S) return
         if (S.en) { c.fillStyle = `rgba(255,50,30,${Math.min(0.5, 0.14 + 0.05 * S.en) + 0.05 * Math.sin(t * 8)})`; c.beginPath(); c.ellipse(o.x, o.y, o.r * 2, o.r * 0.85, 0, 0, TAU); c.fill() }
-        if (S.arm) { c.strokeStyle = `rgba(255,220,120,${0.7 + 0.2 * Math.sin(t * 9)})`; c.lineWidth = 5; c.beginPath(); c.ellipse(o.x, o.y, o.r * 2.6, o.r * 1.1, 0, 0, TAU); c.stroke(); c.lineWidth = 2; c.beginPath(); c.ellipse(o.x, o.y, o.r * 3 + Math.sin(t * 4) * 6, o.r * 1.27, 0, 0, TAU); c.stroke() }
+        if (S.arm || S.gt) { c.strokeStyle = `rgba(255,220,120,${0.7 + 0.2 * Math.sin(t * 9)})`; c.lineWidth = 5; c.beginPath(); c.ellipse(o.x, o.y, o.r * 2.6, o.r * 1.1, 0, 0, TAU); c.stroke(); c.lineWidth = 2; c.beginPath(); c.ellipse(o.x, o.y, o.r * 3 + Math.sin(t * 4) * 6, o.r * 1.27, 0, 0, TAU); c.stroke() }
         if (S.vu) { c.fillStyle = `rgba(120,220,255,${0.2 + 0.1 * Math.sin(t * 10)})`; c.beginPath(); c.ellipse(o.x, o.y, o.r * 2.2, o.r * 0.95, 0, 0, TAU); c.fill() }
     }
     function over(o) {
         const c = E.ctx, S = B && B.S; if (!S || o !== B.boss0) return
         const top = o.y - 160 * o.scale - (o.z || 0)
         c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'
-        const txt = S.arm ? '王甲：傷害大幅降低' : S.vu ? '虛弱：受到的傷害提高' : ''
-        if (txt) { c.strokeText(txt, o.x, top); c.fillStyle = S.arm ? '#ffe08a' : '#9fe4ff'; c.fillText(txt, o.x, top) }
+        const txt = S.gt ? `王甲：完成「${B.D.coreName[S.ph]}」才能繼續削減生命` : S.arm ? '王甲：傷害大幅降低' : S.vu ? '虛弱：受到的傷害提高' : ''
+        if (txt) { c.strokeText(txt, o.x, top); c.fillStyle = S.arm || S.gt ? '#ffe08a' : '#9fe4ff'; c.fillText(txt, o.x, top) }
         const m = S.m
         if (m && m.k === 'rune') { // 咆哮的詠唱條與「同時站滿」的進度
             const w = 120, k = clamp((S.t - m.t0) / (m.t1 - m.t0), 0, 1), y = top + 8
@@ -874,6 +932,7 @@ window.OLRaid = function (E) {
         const S = B.S, D = B.D, G = E.G
         let info = '等待隊友進場…'
         if (S) info = S.ph === 0 ? `集結中：${Math.max(0, Math.ceil(S.T0 - S.t))} 秒後開戰` : D.phName[S.ph] + (S.en ? `　狂暴 ×${S.en}` : '') + (B.limit - B.t < 60 && !S.res ? '　⚠ 時間快到了' : '')
+        if (S && S.gt && !S.res) info = `王甲！完成「${D.coreName[S.ph]}」才能繼續`
         const c = E.net(); if (!c || !c.online) info = '⚠ 連線中斷，正在重新連線…'
         const el = $('#raidInfo'); if (el.textContent !== info) el.textContent = info
         let h = ''

@@ -29,4 +29,7 @@ drop table if exists public.raid_members;
 drop table if exists public.raid_week;
 drop table if exists public.raid_rooms;
 delete from public.game_config where k = 'raid';
+-- 擺攤位置規則：拿掉葛蕾塔的保護框
+update public.game_config set v = jsonb_set(v, '{box}', (select coalesce(jsonb_agg(e.x order by e.i), '[]'::jsonb) from jsonb_array_elements(v -> 'box') with ordinality e(x, i) where e.x <> '[1436,624,1564,764]'::jsonb))
+ where k = 'stall' and jsonb_typeof(v -> 'box') = 'array' and (v -> 'box') @> '[[1436,624,1564,764]]'::jsonb;
 commit;

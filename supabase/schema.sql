@@ -8106,4 +8106,7 @@ revoke execute on function public.raid_state(boolean), public.raid_create(text, 
     public.raid_invite(text), public.raid_inv(bigint, boolean), public.raid_start(), public.raid_end(uuid, text, integer, jsonb, integer) from public, anon;
 grant execute on function public.raid_state(boolean), public.raid_create(text, boolean), public.raid_join(uuid, text), public.raid_match(text), public.raid_set(text, integer),
     public.raid_invite(text), public.raid_inv(bigint, boolean), public.raid_start(), public.raid_end(uuid, text, integer, jsonb, integer) to authenticated;
+-- 擺攤的位置規則：討伐團長葛蕾塔（1500, 668）的互動空間不能擺攤（和其他 NPC 相同大小的保護框）
+update public.game_config set v = jsonb_set(v, '{box}', (v -> 'box') || '[[1436,624,1564,764]]'::jsonb)
+ where k = 'stall' and jsonb_typeof(v -> 'box') = 'array' and not (v -> 'box') @> '[[1436,624,1564,764]]'::jsonb;
 -- @raid-end
