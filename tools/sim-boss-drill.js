@@ -40,14 +40,15 @@
             const dx = b.x - p.x, dy = b.y - p.y; return Math.hypot(dx, dy) > 95 ? Math.atan2(dy, dx) : null
         }
     }
-    async function bdRun({ ai = true, df = 0, temper = '', bot = 'smart', seed = 1, god = false, hp = 0, max = 240, log = false, bossHp = 0, roll = true } = {}) {
+    async function bdRun({ ai = true, df = 0, temper = '', bot = 'smart', seed = 1, god = false, hp = 0, max = 240, log = false, bossHp = 0, roll = true, ver = null, gear = null } = {}) { // ver：0 原版／1 AI 版／2 新版霸王（有給就蓋過 ai）　gear：直接指定裝備能力（例 { atk: 30, crit: 8 }）
         const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9
-        g.BD.temper = temper; g.bossDrill(ai, df)
+        g.BD.temper = temper; g.bossDrill(ver != null ? ver : ai, df)
         for (let i = 0; i < 300 && g.state !== 'play'; i++) await tick()
         if (g.state !== 'play') { Math.random = rnd0; throw new Error('演習沒有開始') }
         performance.now = () => (fake += 34)
         const G = g.G, p = G.p, joy = g.joy, dt = 1 / 30, st = { side: 1 }, lines = [], picks = {}, seq = []
+        if (gear) { G.gear = { ...gear }; g.calcStats() }
         if (hp) p.maxHp = p.hp = hp
         let b = null, lastWhy = '', lastSay = null, lastAct = null, crash = 0, wasStun = false, weakDmg = 0, hpPrev = 0, tAI = 0, nAI = 0, minHp = 1, dashes = 0
         try {
@@ -74,7 +75,7 @@
             }
         } finally { performance.now = now0; Math.random = rnd0; joy.on = false }
         const bd = G.bd || {}, S = G.stat || {}, m = b && b.m
-        const row = { ai, temper: m ? m.tk : '-', df, bot, seed, killed: !!bd.t1, dead: !!p.dead, sec: +(((bd.t1 || G.t) - (bd.t0 || G.t))).toFixed(1), bossLeft: b ? +(Math.max(0, b.hp) / b.maxHp).toFixed(2) : 1, slamN: S.slamN | 0, slamD: S.slamD | 0, minHp: +minHp.toFixed(2), crash, weakDmg: Math.round(weakDmg), fury: m ? m.n.fury | 0 : 0, say: m ? m.n.say : 0, picks: JSON.stringify(picks), seq: seq.join(''), msFrame: +(tAI / Math.max(1, nAI)).toFixed(3), lvl: p.lvl, build: Object.entries(G.weapons).map(([k, v]) => k + v).join(' ') }
+        const row = { ver: bd.v2 ? 2 : bd.ai ? 1 : 0, gk: m ? JSON.stringify(m.n) : '', ai, temper: m ? m.tk : '-', df, bot, seed, killed: !!bd.t1, dead: !!p.dead, sec: +(((bd.t1 || G.t) - (bd.t0 || G.t))).toFixed(1), bossLeft: b ? +(Math.max(0, b.hp) / b.maxHp).toFixed(2) : 1, slamN: S.slamN | 0, slamD: S.slamD | 0, minHp: +minHp.toFixed(2), crash, weakDmg: Math.round(weakDmg), fury: m ? m.n.fury | 0 : 0, say: m ? m.n.say : 0, picks: JSON.stringify(picks), seq: seq.join(''), msFrame: +(tAI / Math.max(1, nAI)).toFixed(3), lvl: p.lvl, build: Object.entries(G.weapons).map(([k, v]) => k + v).join(' ') }
         if (log) row.lines = lines
         if (!G.over) { G.pot = null; G.over = true; g.setState('over') }
         g.enterTown(true); await tick()

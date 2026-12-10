@@ -98,6 +98,12 @@
         }
         if (b.ritual) { let z = null, zd = 1e9; for (const e of G.enemies) if (e.type === 'phyl' && e.hp > 0) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < zd) { zd = d; z = e } } if (z && zd > 70) return go(z.x, z.y); return false } // 優先打魂匣
         if (b.vuln > 0 && b.stun > 0) { const d = Math.hypot(b.x - p.x, b.y - p.y); if (d > 85) return go(b.x, b.y); return false } // 虛弱：貼上去全力輸出
+        if (b.lord && b.gd) { // 新版霸王格擋中：繞到側面／背後（正面的傷害會被擋掉）
+            let da = Math.atan2((p.y - b.y) / 0.7, p.x - b.x) - b.gd.a; da = Math.atan2(Math.sin(da), Math.cos(da))
+            if (Math.abs(da) < g.GK.guard.arc + 0.25) { const s2 = da >= 0 ? 1 : -1, an = Math.atan2(p.y - b.y, p.x - b.x) + s2 * 0.9, R = 120; return go(b.x + Math.cos(an) * R, b.y + Math.sin(an) * R) }
+            return false
+        }
+        if (b.lord && b.act && b.act.k === 'eat') { const d = Math.hypot(b.x - p.x, b.y - p.y); if (d > 90) return go(b.x, b.y); return false } // 啃肉：貼上去打斷
         if (b.lord) { // 引衝鋒撞障礙物
             const props = []; const cx = Math.floor(b.x / g.CHUNK), cy = Math.floor(b.y / g.CHUNK)
             for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of g.chunkProps(cx + i, cy + j)) props.push(o)
@@ -163,12 +169,14 @@
     }
     // 固定亂數種子：同一個 seed 的兩場（有磁石／沒磁石）在第一次選卡不同之前完全相同，之後才各自分歧
     const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '', pick = '', pool = null, drill = false, aw = false } = {}) {
+    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '', pick = '', pool = null, drill = false, aw = false, bd = null, temper = '' } = {}) {
         const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
         save.cls = cls
         // 解鎖難度（只在本機測試帳號）
         save.dg = save.dg || {}; for (const d of g.DUNGEONS) for (let j = 0; j < 3; j++) { const k = j ? d.id + '@' + j : d.id, r = (save.dg[k] = save.dg[k] || { clear: 0, best: 0, m: [0, 0, 0] }); r.clear = Math.max(1, r.clear | 0); if (g.ACCT && g.ACCT.firsts) g.ACCT.firsts.add(d.id + '@' + j) } // 紀錄的鍵：普通 = id，其他難度 = id@難度（dgRec）
         if (g.state !== 'town') g.enterTown()
+        // bd：Beta BOSS 演習的版本（0 原版／1 AI 版／2 新版霸王：直接從終局王開打；3 完整副本・新節奏＋新版霸王）。演習場次，不擲掉落
+        if (bd != null) { g.BD.temper = temper; g.BD.next = { ai: bd > 0, v2: bd >= 2, full: bd === 3, temper, at: Date.now(), t0: 0, t1: 0 } }
         g.start(dg, df)
         for (let i = 0; i < 200 && g.state !== 'play'; i++) await sleep(100) // 等副本素材
         if (g.state !== 'play') throw new Error('副本沒有開始')
@@ -238,7 +246,7 @@
             tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0 })
         void have0
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
-        Object.assign(row, { mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
+        Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(300)
