@@ -101,7 +101,8 @@ const rp = await call(P, 'run_settle', { p_run: run, p_rev: sp.rev, ...A }), rc 
 const sp2 = await sv(P), sc2 = await sv(C), strip = (x) => JSON.stringify({ ...x, loot: undefined, rev: undefined, items: undefined, run: undefined, data: undefined, save: undefined })
 ok(rp.ok && rc.ok && sp2.data.gold - sp.data.gold === sc2.data.gold - sc.data.gold && sp2.data.gold > sp.data.gold, '結算：金幣照常入帳，和沒被指定的對照組相同（+' + (sp2.data.gold - sp.data.gold) + '）', [rp, rc])
 ok(Object.keys(rp).sort().join() === Object.keys(rc).sort().join() && (await row(run)).outcome === (await row(crun)).outcome && (await row(run)).outcome !== 'void', '結算結果的結構與場次結果和對照組相同（不是 void）', [strip(rp), strip(rc), (await row(run)).outcome])
-ok(JSON.stringify(sp2.data.job || null) === JSON.stringify(sc2.data.job || null), 'JOB 經驗和對照組相同', [sp2.data.job, sc2.data.job])
+{ const noAt = (j) => JSON.stringify(j || null, (k, v) => (k === 'at' ? undefined : v)) // v1.13.1：at = 拿到經驗的時間（勇者榜同分排序用），兩場不會同一毫秒
+    ok(noAt(sp2.data.job) === noAt(sc2.data.job), 'JOB 經驗和對照組相同', [sp2.data.job, sc2.data.job]) }
 
 // 下一次絕境（fate）＋取消＋場次結束失效＋測試玩家與訪客
 const trun = await start(T)
