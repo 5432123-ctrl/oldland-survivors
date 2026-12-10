@@ -1778,8 +1778,10 @@ begin
 end $$;
 
 -- 內部：替存檔 p_d 的職業 p_cls 加 p_xp 經驗（會升級）。回傳 { d, lv0, lv1, xp }
+--   v1.13.1：經驗真的增加時記下 at = 伺服器時間（毫秒）＝「達到目前等級與經驗的時間」，勇者榜同分時先達到的在前。
+--   at 只由伺服器寫入（_job_guard 擋下用戶端的改動）；已滿級、沒加到經驗時不變。
 create or replace function public._job_add(p_d jsonb, p_cls text, p_xp integer, p_cfg jsonb) returns jsonb
-language plpgsql immutable set search_path = '' as $$
+language plpgsql stable set search_path = '' as $$
 declare
     j   jsonb := p_cfg -> 'job';
     mx  integer := coalesce((j ->> 'max')::integer, 50);
@@ -1801,6 +1803,7 @@ begin
         xp := xp + p_xp;
         while lv < mx and xp >= public._job_need(j -> 'curve', lv) loop xp := xp - public._job_need(j -> 'curve', lv); lv := lv + 1; end loop;
         if lv >= mx then xp := 0; end if;
+        r := r || jsonb_build_object('at', floor(extract(epoch from now()) * 1000)::bigint);
     end if;
     r := r || jsonb_build_object('lv', lv, 'xp', xp, 'xv', s -> 'xv');
     return jsonb_build_object('d', p_d || jsonb_build_object('job', jb || jsonb_build_object(p_cls, r)), 'lv0', lv0, 'lv1', lv, 'xp', case when lv0 < mx then p_xp else 0 end);
@@ -1859,6 +1862,10 @@ begin
                 fixed := true;
             end if;
             r := r || s;
+        end if;
+        -- v1.13.1：達到目前等級與經驗的時間（at，勇者榜同分排序用）只由伺服器寫入
+        if (r -> 'at') is distinct from (o -> 'at') then
+            r := case when o -> 'at' is not null then r || jsonb_build_object('at', o -> 'at') else r - 'at' end; fixed := true;
         end if;
         -- 洗點次數只能增加（洗點的收費看次數）
         if jsonb_typeof(o -> 'rs') = 'number' and coalesce(case when jsonb_typeof(r -> 'rs') = 'number' then (r ->> 'rs')::numeric end, -1) < (o ->> 'rs')::numeric then
@@ -4184,8 +4191,10 @@ $$;
 
 -- JOB 勇者榜：所有人共用同一份快照（job_rank），每小時最多重算一次（整點後第一個開榜的人觸發；沒人開就不算）。
 --   * 分榜 b：all（全職業：每人只取累積經驗最高的職業）、knight、mage、archer、swordsman。
---   * 排序：JOB 等級高到低 → 實際累積 JOB 經驗（升級用掉的＋目前經驗，同 _job_sum）高到低；完全相同為並列（rk 相同），
---     列表順序再用帳號編號固定（ord），前 10 筆公開。累積經驗 0 的職業不上榜。
+--   * 排序：JOB 等級高到低 → 實際累積 JOB 經驗（升級用掉的＋目前經驗，同 _job_sum）高到低
+--     → 達到目前等級與經驗的時間早到晚（v1.13.1；存檔 job.<職業>.at，由 _job_add 寫入；重新登入、存檔、重算都不會改變）。
+--     v1.13.1 之前就達到的（沒有 at）：用這個職業最後一場拿到 JOB 經驗的場次時間（run_obs），再沒有就用最後一場結算的時間（runs）。
+--     三項都相同才並列（rk 相同），列表順序再用帳號編號固定（ord），前 10 筆公開。累積經驗 0 的職業不上榜。
 --   * 只有一般玩家（role = 'player'、沒有停權）；GM 與測試帳號不上榜。未使用的勇者手記不算；回溯沙漏後下次重算就是重置後的資料。
 --   * 公開的只有名稱、職業、JOB 等級與名次（不公開經驗數字與其他存檔內容）。
 --   * 重算失敗：保留上一份快照（重算在子交易裡，失敗就整個回滾），10 分鐘後才會再試。
@@ -4221,19 +4230,26 @@ declare
 begin
     delete from public.job_rank where true; -- Supabase 的 pg_safeupdate 不接受沒有 where 的 delete
     with s as (
-        select sv.user_id, coalesce(p.name, sv.data ->> 'name', '勇者') as name, public._job_sum(sv.data, c) as js
+        select sv.user_id, coalesce(p.name, sv.data ->> 'name', '勇者') as name, public._job_sum(sv.data, c) as js,
+               case when jsonb_typeof(sv.data -> 'job') = 'object' then sv.data -> 'job' else '{}'::jsonb end as jd
         from public.saves sv join public.profiles p on p.id = sv.user_id
         where p.role = 'player' and not p.banned),
-    x as (
-        select s.user_id, s.name, e.key as cls, (e.value ->> 'lv')::integer as lv, (e.value ->> 'cum')::bigint as cum
+    x0 as (
+        select s.user_id, s.name, e.key as cls, (e.value ->> 'lv')::integer as lv, (e.value ->> 'cum')::bigint as cum,
+               case when jsonb_typeof(s.jd -> e.key -> 'at') = 'number' then (s.jd -> e.key ->> 'at')::numeric end as at
         from s, jsonb_each(s.js -> 'cls') e where (e.value ->> 'cum')::bigint > 0),
+    x as (
+        select x0.user_id, x0.name, x0.cls, x0.lv, x0.cum, coalesce(x0.at,
+            (select floor(extract(epoch from max(o.at)) * 1000) from public.run_obs o where o.user_id = x0.user_id and o.cls = x0.cls and o.jobxp > 0),
+            (select floor(extract(epoch from max(r.settled_at)) * 1000) from public.runs r where r.user_id = x0.user_id and r.cls = x0.cls and r.settled_at is not null)) as at
+        from x0),
     a as (
         select distinct on (x.user_id) x.* from x
         order by x.user_id, x.cum desc, x.lv desc, array_position(array['knight', 'mage', 'archer', 'swordsman'], x.cls)),
     u as (select 'all' as b, a.* from a union all select x.cls as b, x.* from x)
     insert into public.job_rank (b, user_id, rk, ord, name, cls, lv, cum)
-        select u.b, u.user_id, rank() over (partition by u.b order by u.lv desc, u.cum desc),
-               row_number() over (partition by u.b order by u.lv desc, u.cum desc, u.user_id), left(u.name, 20), u.cls, u.lv, u.cum
+        select u.b, u.user_id, rank() over (partition by u.b order by u.lv desc, u.cum desc, u.at asc nulls last),
+               row_number() over (partition by u.b order by u.lv desc, u.cum desc, u.at asc nulls last, u.user_id), left(u.name, 20), u.cls, u.lv, u.cum
         from u;
     get diagnostics n = row_count;
     return n;
@@ -7449,6 +7465,27 @@ revoke execute on function public._awk_on(text), public._awk_code(jsonb, integer
     public.awk_state(), public.awk_show_ok(jsonb), public.awk_test_set(integer) from public, anon, authenticated;
 grant execute on function public.awk_state(), public.awk_show_ok(jsonb), public.awk_test_set(integer) to authenticated;
 
+-- v1.13.1 鐵匠鋪強化特效：核對別人在村莊展示的強化結果（只讀，不寫入任何資料）。
+--   p_q = [[名稱, 種類], …]（最多 20 筆；種類 2 成功、3 失敗碎裂、4 祝福強化失敗保留）→ [true|false, …]
+--   依據是強化函式在同一筆交易寫下的紀錄：這個玩家最近 12 秒內有這個結果才算數。
+--     enhance_bless（目前的用戶端）每一次都寫 bless_log（src = 'save'，包含必定成功的安定區）；
+--     enhance_item（祝福強化關閉時的舊路徑）只在有風險時寫 audit_log（action = 'enhance'）。
+--   測試工坊（bless_t_enh，測試錢包）寫的是 src = 'test'，不會通過（測試強化的結果只在自己的畫面上顯示）。
+create or replace function public.enh_fx_ok(p_q jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select case when auth.uid() is null or jsonb_typeof(p_q) <> 'array' or jsonb_array_length(p_q) > 20 then '[]'::jsonb
+        else coalesce((select jsonb_agg(case when jsonb_typeof(x) = 'array' and length(coalesce(x ->> 0, '')) between 1 and 20 and coalesce(x ->> 1, '') in ('2', '3', '4') then
+                coalesce((select exists (select 1 from public.bless_log l where l.user_id = p.id and l.at > now() - interval '12 seconds' and l.src = 'save' and l.ev = 'enh'
+                                 and (x ->> 1) = case when l.ok then '2' when l.mode = 'b' then '4' else '3' end)
+                              or exists (select 1 from public.audit_log a where a.target = p.id and a.actor = p.id and a.action = 'enhance' and a.at > now() - interval '12 seconds'
+                                 and (x ->> 1) = case when (a.detail ->> 'success')::boolean then '2' when a.detail ->> 'mode' = 'b' then '4' else '3' end)
+                          from public.profiles p where lower(p.name) = lower(x ->> 0)), false)
+                else false end order by i)
+            from jsonb_array_elements(case when jsonb_typeof(p_q) = 'array' then p_q else '[]'::jsonb end) with ordinality t(x, i)), '[]'::jsonb) end
+$$;
+revoke execute on function public.enh_fx_ok(jsonb) from public, anon, authenticated;
+grant execute on function public.enh_fx_ok(jsonb) to authenticated;
+
 -- ───────────────────────── v1.11.0 營運觀察：逐場戰鬥摘要（2026-12-09） ─────────────────────────
 -- 每一場結算（run_settle）或補領（run_claim）寫一列，用來比較 v1.11.0 技能隨機成長前後的戰鬥與經濟。
 --   伺服器可信欄位：從 runs 與結算結果複製（副本、難度、職業、站別、出征時的快取版本 cv、結束方式、時長、精英／王／終局王、金幣、強化石、戰利品、藥水、JOB）。
@@ -7485,6 +7522,7 @@ create table if not exists public.run_obs (
 );
 alter table public.run_obs add column if not exists pv smallint; -- v1.12.0：這一場的時間軸規則（0 舊制 6:00／2 新節奏 5:00；發布前的場次是 null）
 create index if not exists run_obs_at on public.run_obs (at);
+create index if not exists run_obs_user on public.run_obs (user_id, cls, at); -- v1.13.1：勇者榜同分排序找舊紀錄的達成時間（_job_rank_build）
 alter table public.run_obs enable row level security;
 revoke all on public.run_obs from anon, authenticated;
 

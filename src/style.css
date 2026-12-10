@@ -111,6 +111,11 @@ button { touch-action: manipulation; }
 .card.sg .gv { font-size: 19px; font-weight: bold; color: #fff; text-shadow: 0 0 10px var(--qg), 0 1px 2px #000; line-height: 1.3; }
 .card.sg.mut .gv { font-size: 13.5px; font-weight: normal; line-height: 1.5; color: #ffeede; }
 .card.sg .gs { font-size: 12px; color: #a99f88; line-height: 1.45; }
+/* v1.13.1 成長上限的資訊：只有受上限影響的卡才出現 */
+.card .gcap { margin-top: 5px; padding: 4px 7px; border: 1px solid #ffffff22; border-radius: 4px; background: #0000004d; font-size: 12px; line-height: 1.5; color: #cfc4a8; text-align: left; }
+.card .gcap span { display: flex; justify-content: space-between; gap: 8px; } .card .gcap i { font-style: normal; font-weight: bold; color: #fff; } .card .gcap i.ok { color: #8fe08a; } .card .gcap i.no { color: #ff9a7a; }
+.card .gcap b { color: #ff9a7a; } .card .gcap.rows b, .card .gcap.part b { display: block; } .card .gcap small { display: block; font-size: 11px; color: #a99f88; }
+@media (max-height: 460px) { .card .gcap { margin-top: 2px; padding: 1px 5px; font-size: 11px; line-height: 1.35; } .card .gcap span { display: inline-flex; gap: 3px; margin-right: 6px; } .card .gcap:not(.rows) span:first-child, .card .gcap:not(.rows) span:nth-child(3) { display: none; } .card .gcap.rows b { display: inline; margin-right: 6px; } .card .gcap small { display: inline; font-size: 10.5px; } } /* 矮螢幕（手機橫向）：原始提升已經寫在大字、溢出可以從兩者看出，只留實際生效與原因；BUFF 的標題和技能列排在同一行 */
 .card.sg .ds { margin-top: 4px; padding-top: 5px; border-top: 1px solid #ffffff1a; font-size: 12px; color: #a99f88; }
 .card.sg.q3::before, .card.sg.q4::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, #ffffff2e 50%, transparent 65%); transform: translateX(-120%); animation: sgSweep .7s .18s ease-out 1 forwards; }
 .card.sg.q4::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 0%, #ffe08a2e, transparent 62%); animation: sgGlow 1.6s ease-in-out infinite alternate; }
@@ -118,7 +123,7 @@ button { touch-action: manipulation; }
 @keyframes sgSweep { to { transform: translateX(120%); } }
 @keyframes sgGlow { from { opacity: .45; } to { opacity: 1; } }
 @keyframes sgRise { 0% { transform: translateY(18px) scale(.86); opacity: 0; filter: brightness(2.2); } 60% { transform: translateY(-3px) scale(1.03); opacity: 1; filter: brightness(1.5); } 100% { filter: none; } }
-@media (max-width: 620px) { .card.sg { min-height: 0; padding: 22px 10px 9px; } .card.sg .ql { left: 0; transform: none; border-radius: 0 0 6px 0; min-width: 0; padding: 1px 8px 2px; font-size: 11px; letter-spacing: 2px; text-indent: 0; } .card.sg .chip { width: 44px; height: 44px; font-size: 24px; } .card.sg .nm { font-size: 16px; display: inline; } .card.sg .tag { display: inline; margin-left: 6px; } .card.sg .gt { margin-top: 2px; font-size: 12px; } .card.sg .gv { font-size: 16px; } .card.sg.mut .gv { font-size: 12.5px; } .card.sg .ds { display: none; } }
+@media (max-width: 620px) { .card.sg { min-height: 0; padding: 22px 10px 9px; } .card.sg .ql { left: 0; transform: none; border-radius: 0 0 6px 0; min-width: 0; padding: 1px 8px 2px; font-size: 11px; letter-spacing: 2px; text-indent: 0; } .card.sg .chip { width: 44px; height: 44px; font-size: 24px; } .card.sg .nm { font-size: 16px; display: inline; } .card.sg .tag { display: inline; margin-left: 6px; } .card.sg .gt { margin-top: 2px; font-size: 12px; } .card.sg .gv { font-size: 16px; } .card.sg.mut .gv { font-size: 12.5px; } .card .gcap { margin-top: 3px; padding: 2px 6px; font-size: 11.5px; line-height: 1.4; } .card .gcap span { display: inline-flex; gap: 3px; margin-right: 8px; } .card .gcap small { display: inline; } .card.sg .ds { display: none; } }
 @media (prefers-reduced-motion: reduce) { .card.sg, .card.sg::before, .card.sg::after { animation: none; } }
 /* HUD 技能圖示：滿級、已質變、已傳奇變異 */
 .chip.mx i { background: #ffd766; color: #1a1406; } .chip.sig { border-color: #ff6a5a; } .chip.gx { border-color: #ffcf4a; box-shadow: 0 0 8px #ffcf4a99; }
@@ -163,12 +168,12 @@ button { touch-action: manipulation; }
 @keyframes actpop { from { opacity: 0; transform: translateX(-50%) translateY(10px); } }
 #chat { position: absolute; left: 8px; bottom: calc(8px + var(--kb, 0px)); width: min(380px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; }
 #chatLog { display: flex; flex-direction: column; gap: 2px; max-height: 32vh; overflow: hidden; font-size: 14px; line-height: 1.45; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
-#chatLog div { flex: none; padding: 1px 6px; border-radius: 3px; background: #0008; width: fit-content; max-width: 100%; overflow-wrap: anywhere; animation: chatfade 16s forwards; }
+#chatLog div { flex: none; padding: 1px 6px; border-radius: 3px; background: #0008; width: fit-content; max-width: 100%; overflow-wrap: anywhere; transition: opacity 2s; }
+#chatLog div.old { opacity: 0; } /* v1.13.1：淡出用狀態類別（chatAge），不用動畫——動畫在介面重新顯示時會重播，舊訊息會重新跳出 */
 #chatLog b { color: #ffd98a; font-weight: bold; margin-right: 6px; } #chatLog .me b { color: #9bd8ff; }
 #chatLog .sys { color: #b9e6a0; } #chatLog .warn { color: #ffb07a; }
-@keyframes chatfade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 #chat.open #chatLog { pointer-events: auto; overflow-y: auto; background: #07080cc0; border-radius: 4px; padding: 4px; touch-action: pan-y; }
-#chat.open #chatLog div { animation: none; background: none; }
+#chat.open #chatLog div { background: none; opacity: 1; transition: none; }
 #chatRow { pointer-events: auto; display: flex; gap: 6px; }
 #chatRow .field { flex: 1; font-size: 16px; padding: 6px 10px; opacity: .8; } #chatRow .field:focus { opacity: 1; }
 #chatRow .btn { min-width: 0; padding: 6px 14px; }
@@ -1056,7 +1061,8 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 #stallWin { width: 744px; } #stallBody { display: flex; flex-direction: column; gap: 7px; text-align: left; font-size: 12px; }
 #stallWin.busy .fmain { pointer-events: none; opacity: .72; }
 #stallBody .fq { min-height: 17px; font-size: 12.5px; line-height: 1.5; color: #e3d6b4; } #stallBody .fq b { color: #ffe2a0; } #stallBody .fq .sgold { color: #ffd766; }
-#stallWin .fl { width: 296px; } #stallWin .fl.wide { width: auto; } #stallWin .fr { min-height: 318px; }
+#stallWin .fl { width: 296px; } #stallWin .fl.wide { width: min-content; } #stallWin .fr { min-height: 318px; }
+/* v1.13.1：擺攤準備的左欄寬度 = 背包格子的寬度（min-content）。以前是 auto（max-content），下面的說明文字一長（祝福強化石那句）就把左欄撐成一整行，右欄被擠成細條、整個視窗被縮小 */
 #stallWin .fnone { flex-direction: column; text-align: center; line-height: 1.8; }
 #stallWin .btn.big[data-sdo] { white-space: nowrap; letter-spacing: 1px; padding-left: 8px; padding-right: 8px; }
 #stallWin .gcell .slot, .sitem .slot { position: relative; } .gcell .slot .en { position: absolute; }

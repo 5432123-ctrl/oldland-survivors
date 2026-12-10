@@ -1,6 +1,6 @@
 {
   "name": "oldland-survivors",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "description": "OLDLAND Survivors（奧蘭德：倖存者）— OLDLAND 世界觀的倖存者類網頁遊戲",
   "private": true,
   "type": "module",
