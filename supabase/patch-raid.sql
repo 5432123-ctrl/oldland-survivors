@@ -564,10 +564,13 @@ declare
     lg   jsonb := coalesce(public._raid_cfg() -> 'log', '{}'::jsonb);
     f    text[] := '{}';
     nv   integer; wins integer; fails integer; nost integer; nomech integer; gap integer;
-    dmax numeric; dmin numeric; mx numeric;
+    dmax numeric; dmin numeric; mx numeric; pz numeric;
 begin
     select * into r from public.raid_rooms where id = p_room;
     if not found or r.started_at is null then return '[]'::jsonb; end if;
+    -- 安全時間（選卡、轉階段）不算戰鬥：取回報通關的隊員裡最大的安全秒數，最多到這隻王的結算緩衝（沒有設定時 60）
+    select max(least(greatest((m.st ->> 'pz')::numeric, 0), coalesce((public._raid_cfg() #>> array['boss', r.boss, 'grace'])::numeric, 60))) into pz
+      from public.raid_members m where m.room = p_room and m.vote = 'win' and jsonb_typeof(m.st -> 'pz') = 'number';
     select count(*) filter (where m.left_at is null or m.vote is not null), count(*) filter (where m.vote = 'win'), count(*) filter (where m.vote = 'fail'),
            count(*) filter (where m.vote = 'win' and (m.st is null or not (m.st ? 'pl'))),
            count(*) filter (where m.vote = 'win' and m.st ? 'pl' and (jsonb_typeof(m.st -> 'mc') is distinct from 'array'
@@ -581,7 +584,7 @@ begin
     if wins > 0 and fails > 0 then f := array_append(f, 'split'); end if;
     if r.result = 'win' then
         if wins * 2 <= nv then f := array_append(f, 'minority'); end if;
-        if extract(epoch from (coalesce(r.first_win, r.ended_at) - r.started_at)) < coalesce((lg ->> 'fast')::numeric, 150) then f := array_append(f, 'fast'); end if;
+        if extract(epoch from (coalesce(r.first_win, r.ended_at) - r.started_at)) - coalesce(pz, 0) < coalesce((lg ->> 'fast')::numeric, 150) then f := array_append(f, 'fast'); end if;
         if nost > 0 then f := array_append(f, 'nostat'); end if;
         if nomech > 0 then f := array_append(f, 'nomech'); end if;
         if dmax is not null and mx > 0 and dmax < mx * coalesce((lg ->> 'dmg')::numeric, 0.7) then f := array_append(f, 'lowdmg'); end if;

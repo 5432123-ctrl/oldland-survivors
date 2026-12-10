@@ -21,3 +21,12 @@ console.log('patch-raid-log.sql', log.length, 'bytes')
 const grace = `-- 團本結算緩衝的資料庫更新檔：由 tools/gen-patch-raid.mjs 從 supabase/schema.sql 產生，不要手改。\n-- 修改：game_config 'raid' 的 boss.gobking 多一個 grace = 140；raid_end 兩處「時限＋60 秒」改成「時限＋grace」（沒有 grace 時仍是 60）。\n-- 不動資料表、玩家資料、次數、鑽石、掉落與異常標記門檻；可重複執行。還原：patch-raid-grace-rollback.sql\n\n${cut('-- @raidgrace-begin', '-- @raidgrace-end')}\n\n${cut('-- @raidend-begin', '-- @raidend-end')}\n\nnotify pgrst, 'reload schema';\n`
 fs.writeFileSync(new URL('../supabase/patch-raid-grace.sql', import.meta.url), grace)
 console.log('patch-raid-grace.sql', grace.length, 'bytes')
+
+// fast 標記扣掉安全時間：只重新定義 _raid_flags（判斷用，不影響結算、獎勵與次數）
+{
+    const i = schema.indexOf('create or replace function public._raid_flags('), j = schema.indexOf('end $$;', i) + 'end $$;'.length
+    if (i < 0) throw new Error('schema.sql 找不到 _raid_flags')
+    const fast = `-- 團本 fast 異常標記扣掉安全時間的資料庫更新檔：由 tools/gen-patch-raid.mjs 從 supabase/schema.sql 產生，不要手改。\n-- 修改：_raid_flags（只給 GM 觀察用的標記）的 fast 改成「開戰到通關的秒數 − 隊員回報的安全時間（最多到結算緩衝）」。\n-- 不動 raid_end、資料表、玩家資料、次數、鑽石、掉落、門檻；可重複執行。還原：patch-raid-fast-rollback.sql\n\n${schema.slice(i, j)}\nrevoke all on function public._raid_flags(uuid) from public, anon, authenticated;\n\nnotify pgrst, 'reload schema';\n`
+    fs.writeFileSync(new URL('../supabase/patch-raid-fast.sql', import.meta.url), fast)
+    console.log('patch-raid-fast.sql', fast.length, 'bytes')
+}
