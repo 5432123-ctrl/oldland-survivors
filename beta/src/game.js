@@ -1436,7 +1436,7 @@ const BD = { next: null, temper: '', dbg: true, lv: [31, 37, 41] }
 const BD_NAME = ['原版', 'AI 版', '新版'] // 0 原版（固定流程）　1 AI 版（自主進攻）　2 新版（AI＋自主生存：格擋反擊、後躍、啃肉）
 const bdVer = (b) => (b.v2 ? 2 : b.ai ? 1 : 0)
 const bdOn = () => BETA && isTester()
-const bdTake = () => { const b = BD.next; BD.next = null; return b && bdOn() && G.dg.id === 'goblin' && Date.now() - b.at < 60000 ? b : null }
+const bdTake = () => { const b = BD.next; BD.next = null; return b && bdOn() && G.dg.id === 'goblin' && Date.now() - b.at < 180000 ? b : null } // 180 秒：第一次進副本要先下載素材，慢網路也來得及（按一般的「出征」會清掉 BD.next，不會誤用）
 // v：0 原版　1 AI 版　2 新版霸王（都是直接從終局王開打）　3 完整副本（新節奏：5:00 終局王＋新版霸王，從進場打起）
 function bossDrill(v, dfi) {
     if (!bdOn() || !gearOn()) return
@@ -1446,7 +1446,8 @@ function bossDrill(v, dfi) {
 }
 function bdSetup() {
     const p = G.p, D = G.dg, lv = BD.lv[Math.min(G.dfi, 2)]
-    G.t = LORD_T - 5; G.evIdx = D.events.findIndex((x) => x.t >= LORD_T); if (G.evIdx < 0) G.evIdx = D.events.length
+    if (G.bd.v2) G.pk = PACE2.k // 新版霸王：和完整副本演習同一條新節奏的時間軸（04:55 開場、05:00 終局王；怪物強度和 6:00 版的同一時刻相同）。原版與 AI 版照舊是 05:55 開場、06:00 終局王
+    G.t = LORD_T / (G.pk || 1) - 5; G.evIdx = D.events.findIndex((x) => x.t >= LORD_T); if (G.evIdx < 0) G.evIdx = D.events.length
     for (let i = 1; i < lv; i++) {
         const cs = rollChoices(); if (!cs.length) break
         let b = 0, bv = -1; for (let j = 0; j < cs.length; j++) { const v = (cs[j].q | 0) + Math.random() * 2.5; if (v > bv) { bv = v; b = j } }
@@ -5924,7 +5925,7 @@ function renderExp() {
     } else h += `<div class="xinfo soon">${esc(D.lore || '副本籌備中，敬請期待')}</div>`
     // BOSS 演習（Beta、測試玩家）：直接從終局王開打，AI 版與原版對照；個性可以指定；「判斷」＝血條下顯示 AI 的情緒與這一步的理由
     const bdB = (v, t, tip) => `<button class="btn" data-bd="${v}" style="padding:1px 6px;font-size:12px;white-space:nowrap;width:auto;min-width:0;flex:0 0 auto" title="${tip}">${t}</button>`
-    const bdH = bdOn() && D.id === 'goblin' && can ? `<div class="bdx" style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:-2px 0 2px;font-size:11px;color:#a99f88;white-space:nowrap" title="Beta 演習（${esc(F.name)}）：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。">🧪演習`
+    const bdH = bdOn() && D.id === 'goblin' && can ? `<div class="bdx" style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:-2px 0 2px;font-size:11px;color:#a99f88;white-space:nowrap" title="Beta 演習（${esc(F.name)}）：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。">🧪演習<span title="目前載入的版本（快取編號）。不是最新的編號＝瀏覽器還在用舊版，請重新整理">v${CLIENT_V}</span>`
         + bdB(3, '完整副本', '完整副本演習（新節奏）：從進場打起，2:30 小王、5:00 終局王（新版霸王）。戰場經驗與精英機率依新節奏調整。') + '<span>｜王戰</span>'
         + bdB(2, '新版', '直接從終局王開打（戰場等級 Lv ' + BD.lv[Math.min(dfi, 2)] + '，技能自動隨機成長）。新版霸王：AI＋自主生存（格擋反擊、後躍、啃肉回血），生命較高') + bdB(1, 'AI', 'AI 版：自主進攻，生命與原版相同') + bdB(0, '原版', '原版：固定的招式流程')
         + `<select data-bdt title="霸王的個性（原版以外）" style="font-size:11px;max-width:60px">${[['', '個性'], ['hot', '暴躁'], ['sly', '狡猾'], ['proud', '傲慢']].map(([k, n]) => `<option value="${k}"${BD.temper === k ? ' selected' : ''}>${n}</option>`).join('')}</select><label title="在血條下顯示 AI 的情緒與這一步的理由"><input type="checkbox" data-bdd${BD.dbg ? ' checked' : ''}>判斷</label></div>` : ''
@@ -5963,7 +5964,7 @@ function renderExp() {
         else if (q('[data-job]')) openJob()
         else if ((el = q('[data-tf]'))) { tfPickSet(el.dataset.tf); tone(820, 0.05, 'sine', 0.04); renderExp() }
         else if ((el = q('[data-bd]'))) bossDrill(+el.dataset.bd, dfOf(DUNGEONS[EX.dgi], save.dfSel))
-        else if ((el = q('[data-go]')) && !el.disabled) { const D = DUNGEONS[EX.dgi]; save.dgSel = EX.dgi; persist(); startGame(EX.dgi, D.open ? dfOf(D, save.dfSel) : 0) }
+        else if ((el = q('[data-go]')) && !el.disabled) { BD.next = null; const D = DUNGEONS[EX.dgi]; save.dgSel = EX.dgi; persist(); startGame(EX.dgi, D.open ? dfOf(D, save.dfSel) : 0) }
         else if (e.target === box) closeExp()
     })
     box.addEventListener('change', (e) => { const t = e.target; if (t.matches('[data-bdt]')) BD.temper = t.value; else if (t.matches('[data-bdd]')) BD.dbg = t.checked })
