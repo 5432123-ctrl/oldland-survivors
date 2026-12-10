@@ -1515,3 +1515,54 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .awr b em { font-style: normal; font-weight: normal; font-size: 10.5px; margin-left: 6px; color: #6a624f; } .awr.on b em { color: #8fe08a; }
 @media (max-height: 460px) { .fawp .fawb, .fawp .fawb .taw { font-size: 16px; } .fawp .fawb .awr b { font-size: 15.5px; } .fawp .fawb .taw small { font-size: 13.5px; } .fawp .frt b { font-size: 15px; } } /* 手機橫放：鐵匠視窗會縮小，面板字放大到縮放後仍約 10px */
 #tip.pin .tbtn { position: sticky; bottom: -9px; z-index: 1; margin: 2px -11px -9px; padding: 0 11px 9px; background: linear-gradient(#0e0c0a00, #0e0c0af8 9px); } /* v1.11.1：說明在框內捲動時，裝備／卸下按鈕固定在底部，不被長篇覺醒說明擠出畫面 */
+
+/* ---------- 多人團本（src/raid.js）：討伐團長的視窗、城鎮的隊伍標記、戰鬥介面 ---------- */
+#raid { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #05050c66; }
+#raidWin { width: 560px; animation: winpop .14s backwards; }
+#raidWin.port { width: 344px; }
+#raidBody { display: flex; flex-direction: column; gap: 7px; text-align: left; font-size: 12.5px; color: #cfc4a8; max-height: 78vh; overflow: hidden auto; }
+#raidBody .btn { min-width: 0; padding: 6px 12px; font-size: 14px; } #raidBody .btn.big { font-size: 16px; letter-spacing: 2px; padding: 8px 14px; }
+#raidBody .rboss { padding: 8px 10px; border: 1px solid var(--gold2); border-radius: 4px; background: linear-gradient(#2a1510cc, #140c0acc); }
+#raidBody .rbn { display: flex; align-items: baseline; gap: 10px; } #raidBody .rbn b { font-size: 21px; color: #ffd9a0; letter-spacing: 3px; text-shadow: 0 0 10px #c2410c88, 0 2px 2px #000; } #raidBody .rbn span { color: #ff9a7a; font-size: 13px; }
+#raidBody .rbt { font-size: 12px; color: #a99f88; } #raidBody .rbl { margin-top: 3px; line-height: 1.55; }
+#raidBody .rboss ul { margin: 4px 0 0 16px; font-size: 12px; line-height: 1.55; color: #bfe4ff; } #raidBody .rbd { margin-top: 4px; font-size: 12px; line-height: 1.5; color: #e8dcb8; }
+#raidBody .rweek { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; padding: 6px 10px; background: #ffffff08; border: 1px solid #ffffff18; border-radius: 4px; }
+#raidBody .rweek div { display: flex; justify-content: space-between; gap: 8px; } #raidBody .rweek b { color: #fff3cf; } #raidBody .rweek b.ok { color: #9be08a; } #raidBody .rweek b.no { color: #ff9a7a; } #raidBody b.dia, #raidBody .rweek b.dia { color: #8fd0ff; }
+#raidWin.port .rweek { grid-template-columns: 1fr; }
+#raidBody .hint { font-size: 11.5px; line-height: 1.5; } #raidBody .hint b { color: #e8dcb8; } #raidBody .rbeta { color: #d9c98a; }
+#raidBody .rsec { display: flex; flex-direction: column; gap: 7px; }
+#raidBody .rrow3 { display: flex; gap: 6px; } #raidBody .rrow3 .btn { flex: 1 1 0; min-width: 0; padding: 6px 4px; }
+#raidBody .rboss.min .rbl, #raidBody .rboss.min ul, #raidBody .rboss.min .rbd { display: none; }
+#raidWin.port .rrow3 .btn { font-size: 12.5px; letter-spacing: 0; } #raidWin.port .rbn b { font-size: 18px; }
+#raidBody .rjoin { display: flex; gap: 7px; } #raidBody .rjoin .field { flex: 1; min-width: 0; padding: 6px 8px; font-size: 14px; }
+#raidBody .rlt { color: var(--gold); font-size: 12px; letter-spacing: 2px; border-bottom: 1px solid #d9b45a33; padding-bottom: 2px; }
+#raidBody .rlist { display: flex; flex-direction: column; gap: 4px; max-height: 130px; overflow: auto; }
+#raidBody .rl, #raidBody .rinv { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: #ffffff08; border: 1px solid #ffffff14; border-radius: 4px; }
+#raidBody .rl span, #raidBody .rinv span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #raidBody .rl b, #raidBody .rinv b { color: #fff3cf; } #raidBody .rl i { font-style: normal; color: #9be08a; }
+#raidBody .rinv { border-color: var(--gold2); background: #d9b45a14; }
+#raidBody .rhd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } #raidBody .rhd b { font-size: 16px; color: #fff3cf; letter-spacing: 2px; } #raidBody .rhd .btn { margin-left: auto; padding: 3px 10px; font-size: 12.5px; }
+#raidBody .rcode { font-style: normal; font-family: monospace; font-size: 16px; color: #ffd766; letter-spacing: 2px; user-select: all; }
+#raidBody .rmem { display: flex; flex-direction: column; gap: 4px; }
+#raidBody .rm { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 3px 9px; background: #ffffff0a; border: 1px solid #ffffff18; border-radius: 4px; }
+#raidBody .rm.me { border-color: var(--gold2); background: #d9b45a14; } #raidBody .rm.empty { opacity: .45; justify-content: center; }
+#raidBody .rm .rn { flex: 1; color: #fff3cf; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #raidBody .rm .rc { color: #a99f88; } #raidBody .rm .rr { color: #ff9a7a; } #raidBody .rm .rr.ok { color: #9be08a; }
+#raidBody .rm .rk { padding: 1px 8px; font-size: 12px; }
+#raidBody .rmsg { padding: 6px 10px; border: 1px solid #ff9a7a66; border-radius: 4px; background: #3a120c66; color: #ffd0c0; line-height: 1.5; }
+#raidChip { pointer-events: auto; position: absolute; left: 10px; top: 92px; padding: 5px 12px; font: inherit; font-size: 13px; color: #ffe9c0; cursor: pointer; border: 1px solid var(--gold); border-radius: 4px; background: linear-gradient(#7a2414, #3a0e08); box-shadow: 0 2px 6px #000a; animation: actpop .18s backwards; }
+#raidHud { position: absolute; inset: 0; pointer-events: none; }
+#raidInfo { position: absolute; top: 106px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: bold; color: #ffd9a0; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+#raidTeam { position: absolute; left: 8px; top: 132px; display: flex; flex-direction: column; gap: 3px; width: 168px; }
+#raidTeam .rt { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; padding: 3px 6px; background: #0b0906b0; border: 1px solid #ffffff22; border-radius: 3px; font-size: 11.5px; color: #e8dcb8; }
+#raidTeam .rt.me { border-color: #d9b45a88; } #raidTeam .rt.dn { border-color: #ff5a3a; } #raidTeam .rt.off { opacity: .5; }
+#raidTeam .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #raidTeam .l { color: #a99f88; }
+#raidTeam .b { grid-column: 1 / -1; height: 5px; background: #000a; border-radius: 2px; overflow: hidden; } #raidTeam .b i { display: block; height: 100%; background: linear-gradient(#8fe08a, #4fae4a); } #raidTeam .rt.dn .b i { background: #ff5a3a; }
+#raidTeam .t { grid-column: 1 / -1; color: #ffb45a; font-weight: bold; } #raidTeam .rt.dn .t { color: #ff8a6a; }
+#raidTip { position: absolute; top: 27%; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 21px; font-weight: bold; letter-spacing: 2px; color: #fff3cf; text-shadow: 0 2px 3px #000, 0 0 10px #000, 0 0 16px #c2410c; }
+#raidTip.pop { animation: rtip .3s backwards; } @keyframes rtip { from { transform: translateX(-50%) scale(1.35); opacity: 0; } }
+#raidCards { pointer-events: auto; position: absolute; left: 50%; bottom: 96px; width: 760px; margin-left: -380px; padding: 8px 10px 6px; background: #0b0906d8; border: 1px solid var(--gold2); border-radius: 6px; transform-origin: bottom center; }
+#raidCardRow { display: flex; gap: 10px; } #raidCardRow .card { min-height: 170px; padding: 10px 8px; }
+#raidCardBar { height: 4px; margin-top: 6px; background: #000a; border-radius: 2px; overflow: hidden; } #raidCardBar i { display: block; height: 100%; width: 100%; background: var(--gold); }
+#raidCards .rch { margin-top: 4px; text-align: center; font-size: 15px; color: #a99f88; }
+#raidMenu { z-index: 12; }
+#overLoot .rloot { font-size: 16px; line-height: 1.7; color: #e8dcb8; }
+@media (max-width: 700px) { #raidTip { font-size: 16px; top: 24%; } #raidTeam { width: 124px; top: 124px; } #raidTeam .rt { font-size: 10.5px; padding: 2px 5px; } }
