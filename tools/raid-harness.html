@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<!-- 多人團本的多用戶端測試：同一個分頁並排 2～4 個遊戲（不同 port = 不同帳號），全部同時在跑。
+     本機：node tools/pg-mock.mjs 54331、node server.mjs 5273／5274／5291／5296，src/config.js 暫時指到 http://localhost:54331（不要提交），
+     再開 http://localhost:5273/tools/raid-harness.html?n=2（&beta=1 改測 /beta/ 測試站路徑：先跑 node tools/beta.mjs .） -->
+<html><head><meta charset="utf-8"><title>raid harness</title>
+<style>html,body{margin:0;height:100%;background:#111}body{display:grid;gap:3px;grid-template-columns:1fr 1fr}iframe{border:0;width:100%;height:100%}body.n2{grid-template-rows:1fr}body.n4,body.n3{grid-template-rows:1fr 1fr}@media(max-width:700px){body.n2{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}</style></head>
+<body><script>
+const q = new URLSearchParams(location.search), n = Math.min(4, Math.max(1, +q.get('n') || 2)), ports = [5273, 5274, 5291, 5296], path = q.get('beta') ? '/beta/' : '/'
+document.body.className = 'n' + n
+for (let i = 0; i < n; i++) { const f = document.createElement('iframe'); f.id = 'abcd'[i]; f.allow = 'autoplay'; f.src = 'http://localhost:' + ports[i] + path + '?bridge=1'; document.body.appendChild(f) }
+// run('a'…'d', '程式碼') → Promise（在那個遊戲視窗裡執行，回傳結果）；all('程式碼') → 每個視窗都執行
+let seq = 0; const wait = new Map()
+addEventListener('message', (e) => { if (e.data && e.data.br === 2 && wait.has(e.data.id)) { wait.get(e.data.id)(e.data.r); wait.delete(e.data.id) } })
+window.run = (w, code) => new Promise((ok) => { const id = ++seq; wait.set(id, ok); const f = document.getElementById(w); f.contentWindow.postMessage({ br: 1, id, code }, new URL(f.src).origin); setTimeout(() => { if (wait.has(id)) { wait.delete(id); ok('timeout') } }, 15000) })
+window.all = (code) => Promise.all([...'abcd'.slice(0, n)].map((w) => run(w, code)))
+</script></body></html>

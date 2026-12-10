@@ -1,0 +1,12 @@
+// 產生多人團本的資料庫更新檔：supabase/patch-raid.sql ＝ schema.sql 的 @raid-begin～@raid-end 段落（全部是新增，可重複執行）
+//   node tools/gen-patch-raid.mjs
+import fs from 'node:fs'
+const schema = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8')
+const a = schema.indexOf('-- @raid-begin'), z = schema.indexOf('-- @raid-end')
+if (a < 0 || z < a) throw new Error('schema.sql 找不到 @raid-begin／@raid-end')
+const sec = schema.slice(a, z + '-- @raid-end'.length)
+// 正式資料庫開著 pg_safeupdate：函式裡不能有沒有 where 的 update／delete
+for (const m of sec.matchAll(/\b(update|delete from)\s+public\.\w+[^;]*;/gi)) if (!/\bwhere\b/i.test(m[0])) throw new Error('沒有 where：' + m[0].slice(0, 120))
+const out = `-- 多人團本（Beta）資料庫更新檔：由 tools/gen-patch-raid.mjs 從 supabase/schema.sql 產生，不要手改。\n-- 全部是新增（4 張資料表、game_config 'raid' 一列、21 個函式），不修改任何既有函式、資料表或玩家資料；可重複執行。還原：patch-raid-rollback.sql\nbegin;\nselect set_config('ol.actor', 'tool', true), set_config('ol.reason', '多人團本 Beta', true);\n${sec}\ncommit;\n`
+fs.writeFileSync(new URL('../supabase/patch-raid.sql', import.meta.url), out)
+console.log('patch-raid.sql', out.length, 'bytes')
