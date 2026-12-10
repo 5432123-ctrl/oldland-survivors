@@ -11,7 +11,7 @@ const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8')
 const git = (p) => execSync('git show 9686d0e:' + p, { maxBuffer: 1 << 26 }).toString()
 const { db, rpc, user, refresh } = await boot({ sql: [git('supabase/schema.sql'), git('supabase/loot.sql')] })
 let n = 0, f = 0; const ok = (c, m, x) => { n++; if (!c) f++; console.log((c ? '✓ ' : '✗ ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 500))) }
-const OLDC = 'prod.138.1', BETAC = 'beta.141.1', NEWC = 'prod.142.1'
+const OLDC = 'prod.138.1', BETAC = 'beta.143.1', NEWC = 'prod.144.1'
 const call = async (u, fn, a = {}, ch = OLDC) => { const r = await rpc(u, fn, a, ch); return r.status === 200 ? r.body : { _err: r.status, ...r.body } }
 const one = async (q, a) => (await db.query(q, a)).rows[0]
 const getSave = async (u) => one(`select data, rev from public.saves where user_id = $1`, [u])
@@ -44,7 +44,7 @@ await db.exec(read('supabase/release-1120.sql')); await db.exec(read('supabase/r
     ok(await pk(db) === await pk(ref.db) && /pv/.test(await pk(db)), '套用後：clear_records 主鍵含 pv', await pk(db))
 }
 const rel = (await one(`select v from public.game_config where k = 'obs_rel'`)).v
-ok(rel['1.12.0'] && rel['1.12.0'].cv === 142 && rel['1.12.0'].rules.goblin.lt === 300 && rel['1.12.0'].sql_at, '營運觀察：obs_rel 記下 v1.12.0 的版本、規則與套用時間', rel)
+ok(rel['1.12.0'] && rel['1.12.0'].cv === 144 && rel['1.12.0'].rules.goblin.lt === 300 && rel['1.12.0'].sql_at, '營運觀察：obs_rel 記下 v1.12.0 的版本、規則與套用時間', rel)
 ok((await one(`select count(*)::int c from public.config_log where k = 'loot' and reason like 'v1.12.0%'`)).c === 1, '設定異動紀錄：loot 只記一筆（重複套用不重複）')
 
 // 1. 發布當下還在打的舊場次：pv 0，照舊 6:00
@@ -56,8 +56,8 @@ await at(inflight, 352); r = await drop(A, inflight, 'lord'); ok(r.ok && r.board
 r = await settle(A, inflight, OLDC, { p_t: 380 }); ok(r.ok && r.sum.clear > 0, '舊場次：照常結算、拿到通關獎勵', r)
 const sumOld = r.sum
 
-// 2. 套用後、還沒重新整理的舊版用戶端（正式服 v138、Beta v141）：仍然是舊制
-for (const [u, ch, nm] of [[A, OLDC, '正式服 v138'], [T, BETAC, 'Beta v141']]) {
+// 2. 套用後、還沒重新整理的舊版用戶端（正式服 v138、Beta v143）：仍然是舊制
+for (const [u, ch, nm] of [[A, OLDC, '正式服 v138'], [T, BETAC, 'Beta v143']]) {
     const run = await start(u, ch); ok((await one(`select pv from public.runs where id = $1`, [run])).pv === 0, nm + '：新開的場次 pv 0')
     await at(run, 145); r = await drop(u, run, 'king', ch); ok(r.ok === false && r.reason === 'early', nm + '：2:25 小王 → 太早', r)
     await at(run, 300); r = await drop(u, run, 'lord', ch); ok(r.ok === false && r.reason === 'early', nm + '：5:00 終局王 → 太早', r)
@@ -75,7 +75,7 @@ r = await settle(B, run2, NEWC, { p_sg: { v: 1, b: '1.12.0', pc: 1.2, gk: ['prou
 const pick = (s) => JSON.stringify([s.clear, s.first, s.stones > 0, s.job && s.job.xp > 0])
 ok(r.sum.clear === sumOld.clear && r.sum.first === sumOld.first, '新版：通關金幣、首通獎勵和舊制相同', [r.sum, sumOld])
 let o = await one(`select * from public.run_obs where run = $1`, [run2])
-ok(o && o.pv === 2 && o.cv === 142 && o.c && o.c.pc === 1.2 && o.c.gk[0] === 'proud' && o.lords === 1 && o.outcome === 'win', '營運觀察：新版場次記下 pv 2、cv 142 與霸王行為摘要', o)
+ok(o && o.pv === 2 && o.cv === 144 && o.c && o.c.pc === 1.2 && o.c.gk[0] === 'proud' && o.lords === 1 && o.outcome === 'win', '營運觀察：新版場次記下 pv 2、cv 144 與霸王行為摘要', o)
 o = await one(`select * from public.run_obs where run = $1`, [inflight]); ok(o && o.pv === 0 && o.cv === 138, '營運觀察：舊場次 pv 0、cv 138', o)
 // 地獄：第二隻小王要等終局王的時間
 { const run = await start(B, NEWC, 'goblin', 2); await at(run, 150); r = await drop(B, run, 'king', NEWC); const r2 = await drop(B, run, 'king', NEWC)

@@ -14,12 +14,12 @@ const q = (o) => "'" + JSON.stringify(o).replace(/'/g, "''") + "'"
 const REL = { v: '1.12.0', cv: P2.cv, loot: LV, rules: { goblin: { pv: 2, kt: P2.kt, lt: P2.lt, xp: 1.2, elite: 1.2, boss: 'gk2', hp: [1.25, 1.5, 1.7] }, crypt: { pv: 2, kt: P2C.kt, lt: P2C.lt, xp: 1.2, elite: 1.2, boss: 'lk2', hp: [1, 1.15, 1.3] } },
     prev: { '1.11.0': { cv: 136, at: '2026-12-09T14:21:31Z' }, '1.11.1': { cv: 137, at: '2026-12-09T15:33:41Z' } } }
 const up = `-- v1.12.0 BOSS 自主戰鬥與副本節奏革新・正式發布（由 tools/gen-patch-v1120.mjs 產生，請勿手動修改）
--- 必須在 v1.12.0 用戶端（v=${P2.cv}）部署「之前」套用：新版用戶端的哥布林之夜 5:00 就出終局王，伺服器要先認得新節奏的場次。
--- 套用後、用戶端部署前：所有場次（正式服 v=138、Beta v=141）的快取版本都小於 ${P2.cv} → pv 0，驗證規則和套用前完全相同。
+-- 必須在 v1.12.0 用戶端（v=${P2.cv}）部署「之前」套用：新版用戶端的哥布林之夜與亡骨墓穴 5:00 就出終局王，伺服器要先認得新節奏的場次。
+-- 套用後、用戶端部署前：所有場次（正式服 v=138、Beta v=143）的快取版本都小於 ${P2.cv} → pv 0，驗證規則和套用前完全相同。
 -- 不重啟、不停止進場、不改 min_v。可以重複執行。回復：release-1120-rollback.sql（要先把用戶端退回舊節奏，見該檔說明）。
 -- 內容和 schema.sql 的同名函式／段落逐字相同。
 begin;
-select set_config('ol.actor', 'tool', true), set_config('ol.reason', 'v1.12.0 正式發布：哥布林之夜新節奏（2:30 小王、5:00 終局王）與新版霸王', true);
+select set_config('ol.actor', 'tool', true), set_config('ol.reason', 'v1.12.0 正式發布：哥布林之夜與亡骨墓穴新節奏（2:30 小王、5:00 終局王）與新版 BOSS', true);
 
 alter table public.runs add column if not exists pv smallint not null default 0; -- v1.12.0：這一場的時間軸規則（0 舊制／2 新節奏；run_start 寫入，見 _pace_pv）
 alter table public.run_obs add column if not exists pv smallint; -- v1.12.0：這一場的時間軸規則（0 舊制 6:00／2 新節奏 5:00；發布前的場次是 null）
