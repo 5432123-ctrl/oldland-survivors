@@ -918,7 +918,7 @@ const LORD_T = 360, KING_T = 180, PACE_K = LORD_T / 600, ELITE_T0 = 54
 //   終局王登場後時間照常走。沒有 G.pk 的場次（其他副本、Beta 的原版／AI 版王戰演習）vt(t) = t，一切照舊。
 //   伺服器用同一組數字驗證掉落（src/loot.js 的 dg.<副本>.p2：kt／lt／es／ee／ef／ew＝原時間 ÷ k、ep＝原機率 × elite；tools/test-pools.mjs 比對）。
 const PACE2 = { k: 1.2, xp: 1.2, elite: 1.2 }
-const P2_PUBLIC = false // v1.12.0 發布開關：false＝正式場次（含 Beta 的一般出征）照舊走 6:00 與原版 BOSS，新節奏與新版 BOSS 只在 Beta 演習；
+const P2_PUBLIC = true // v1.12.0 發布開關：false＝正式場次（含 Beta 的一般出征）照舊走 6:00 與原版 BOSS，新節奏與新版 BOSS 只在 Beta 演習；
 //   true＝有 p2 規則的副本正式啟用。改成 true 之前伺服器必須先套用 supabase/release-1120.sql（p2.cv 要改成發布當下的快取版本，重新產生 SQL）
 const pace2 = (D) => P2_PUBLIC && !!(D && LCFG.dg[D.id] && LCFG.dg[D.id].p2)
 const paceK = (D) => (pace2(D) ? PACE2.k : 1) // 討伐委託顯示王的登場時間用
@@ -1049,7 +1049,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.11.1'
+const BUILD = '1.12.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()

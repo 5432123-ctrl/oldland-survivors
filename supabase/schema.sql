@@ -441,8 +441,9 @@ begin
     if coalesce(p_dungeon, '') !~ '^[a-z0-9_]{1,24}$' or p_diff is null or p_diff not between 0 and 9 or p_secs is null or p_secs not between 60 and 7200 then
         raise exception 'bad record' using errcode = '22023';
     end if;
-    insert into public.clear_records as r (dungeon, diff, user_id, secs, cls) values (p_dungeon, p_diff, uid, p_secs, left(coalesce(p_cls, ''), 12))
-        on conflict (dungeon, diff, user_id) do update set secs = excluded.secs, cls = excluded.cls, at = now() where excluded.secs < r.secs;
+    -- v1.12.0：紀錄依場次規則分開（pv：0 舊制／2 新節奏，和 run_start 同一個判斷），新舊時間軸的秒數不互相覆蓋
+    insert into public.clear_records as r (dungeon, diff, user_id, secs, cls, pv) values (p_dungeon, p_diff, uid, p_secs, left(coalesce(p_cls, ''), 12), public._pace_pv((select g.v from public.game_config g where g.k = 'loot') -> 'dg' -> p_dungeon))
+        on conflict (dungeon, diff, user_id, pv) do update set secs = excluded.secs, cls = excluded.cls, at = now() where excluded.secs < r.secs;
     return jsonb_build_object('ok', true);
 end $$;
 
@@ -661,6 +662,7 @@ alter table public.runs add column if not exists board jsonb; -- 這一場的討
 alter table public.runs add column if not exists pots jsonb; -- 治癒藥水：這一場到目前為止回報用掉的數量 { 藥水: 瓶數 }（run_drop 順便帶上來；結算時和 run_settle 回報的取較大值）
 alter table public.runs add column if not exists pdrop jsonb; -- 精英掉落的治癒藥水：伺服器擲出來的 { 藥水: 瓶數 }（_run_drop 寫入，用戶端改不了）
 alter table public.runs add column if not exists pgot jsonb;  -- 用戶端回報撿到的 { 藥水: 瓶數 }（只會變多；結算時最多承認到 pdrop）
+alter table public.runs add column if not exists pv smallint not null default 0; -- v1.12.0：這一場的時間軸規則（0 舊制／2 新節奏；run_start 寫入，見 _pace_pv）
 create index if not exists runs_user on public.runs (user_id, settled_at, started_at);
 alter table public.runs enable row level security;
 revoke all on public.runs from anon, authenticated;
@@ -1011,7 +1013,7 @@ begin
         end if;
     end if;
     delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
-    insert into public.runs (user_id, dungeon, diff, cls, env, cv) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12), coalesce(public._client() ->> 'ch', 'prod'), coalesce((public._client() ->> 'v')::integer, 0)) returning id into rid; -- env：這一場從哪一站開始（GM 傳奇事件只列出自己這一站的場次）
+    insert into public.runs (user_id, dungeon, diff, cls, env, cv, pv) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12), coalesce(public._client() ->> 'ch', 'prod'), coalesce((public._client() ->> 'v')::integer, 0), public._pace_pv(dg)) returning id into rid; -- pv（v1.12.0）：這一場的時間軸規則，開場時決定、之後不變 -- env：這一場從哪一站開始（GM 傳奇事件只列出自己這一站的場次）
     return jsonb_build_object('ok', true, 'run', rid, 'sk', public._spec_rs(rid)); -- sk：這一場的觀戰密鑰（v1.4.1，見「觀戰金鑰」）
 end $$;
 
@@ -1088,6 +1090,7 @@ begin
     select * into r from public.runs where id = p_run and user_id = p_uid and settled_at is null for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
     dg := c -> 'dg' -> r.dungeon; its := c -> 'items';
+    if r.pv = 2 and jsonb_typeof(dg -> 'p2') = 'object' then dg := dg || (dg -> 'p2'); end if; -- v1.12.0 新節奏的場次：王的出現時間與精英上限用 p2 的時間軸（舊制場次 pv 0 照舊用 6:00 的規則，不放寬）
     el := extract(epoch from now() - r.started_at);
     if p_src = 'lord' then
         if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel, 'board', r.board); end if; -- 同一場只擲一次
@@ -3342,7 +3345,7 @@ begin
             left join (select ml.user_id, sum((me.x ->> 'n')::numeric) as d from public.mails ml cross join lateral jsonb_array_elements(ml.items) me(x) where ml.claimed_at is not null and me.x ->> 'k' = 'dia' group by 1) md on md.user_id = s.user_id
             where jsonb_typeof(s.data -> 'dia') = 'number' and (s.data ->> 'dia')::numeric > coalesce(md.d, 0)
         union all -- 通關時間比終局王出場還早
-        select cr.user_id, 'fast_clear', 2, cr.dungeon || '@' || cr.diff, jsonb_build_object('dg', cr.dungeon, 'diff', cr.diff, 'secs', cr.secs, 'at', cr.at) from public.clear_records cr where cr.secs < coalesce((c -> 'dg' -> cr.dungeon ->> 'lt')::numeric, 600) -- 終局王出現的秒數（掉落設定 dg.lt）
+        select cr.user_id, 'fast_clear', 2, cr.dungeon || '@' || cr.diff, jsonb_build_object('dg', cr.dungeon, 'diff', cr.diff, 'secs', cr.secs, 'at', cr.at) from public.clear_records cr where cr.secs < coalesce((case when cr.pv = 2 then c -> 'dg' -> cr.dungeon -> 'p2' ->> 'lt' else c -> 'dg' -> cr.dungeon ->> 'lt' end)::numeric, 600) -- 終局王出現的秒數（掉落設定 dg.lt；v1.12.0 新節奏的紀錄用 dg.p2.lt）
         union all -- JOB 經驗超過帳號存在時間內可能取得的上限（每小時 2 萬）
         select s.user_id, 'job_fast', 2, t.cls, jsonb_build_object('cls', t.cls, 'lv', t.lv, 'hours', round((extract(epoch from now() - p.created_at) / 3600)::numeric, 1)) from public.saves s
             join public.profiles p on p.id = s.user_id
@@ -4311,10 +4314,11 @@ begin
                    left(coalesce(p.name, (select s.data ->> 'name' from public.saves s where s.user_id = r.user_id), '勇者'), 20) as name
             from public.clear_records r join public.profiles p on p.id = r.user_id
             where p.role = 'player' and not p.banned
-              and r.secs >= coalesce((c -> 'dg' -> r.dungeon ->> 'lt')::numeric, 0)
+              and r.pv = case when (c -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end -- v1.12.0：有新節奏的副本只排新節奏的紀錄（舊制 6:00 的紀錄留在資料表裡，不和新制比較）
+              and r.secs >= coalesce((case when r.pv = 2 then c -> 'dg' -> r.dungeon -> 'p2' ->> 'lt' else c -> 'dg' -> r.dungeon ->> 'lt' end)::numeric, 0)
               and exists (select 1 from public.run_firsts f where f.user_id = r.user_id and f.dungeon = r.dungeon and f.diff = r.diff)
             order by r.dungeon, r.diff, r.secs, r.at) t), '{}'::jsonb),
-        'me', coalesce((select jsonb_object_agg(r.dungeon || '@' || r.diff, r.secs) from public.clear_records r where r.user_id = uid), '{}'::jsonb));
+        'me', coalesce((select jsonb_object_agg(r.dungeon || '@' || r.diff, r.secs) from public.clear_records r where r.user_id = uid and r.pv = case when (c -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end), '{}'::jsonb));
 end $$;
 revoke execute on function public.dg_fast_get() from public, anon;
 grant execute on function public.dg_fast_get() to authenticated;
@@ -7456,6 +7460,7 @@ create table if not exists public.run_obs (
     job_lv     integer,
     c          jsonb
 );
+alter table public.run_obs add column if not exists pv smallint; -- v1.12.0：這一場的時間軸規則（0 舊制 6:00／2 新節奏 5:00；發布前的場次是 null）
 create index if not exists run_obs_at on public.run_obs (at);
 alter table public.run_obs enable row level security;
 revoke all on public.run_obs from anon, authenticated;
@@ -7470,9 +7475,9 @@ begin
         select * into r from public.runs where id = p_run;
         if not found then return; end if;
         if jsonb_typeof(p_c) = 'object' and octet_length(p_c::text) <= 8000 then c := p_c; end if;
-        insert into public.run_obs (run, user_id, env, role, cv, dungeon, diff, cls, tf, started_at, outcome, play_s, elites, kings, lords,
+        insert into public.run_obs (run, user_id, env, role, cv, pv, dungeon, diff, cls, tf, started_at, outcome, play_s, elites, kings, lords,
                                     gold, clear, stones, loot, pots, potgold, jobxp, job_lv, c)
-            values (r.id, p_uid, r.env, (select pp.role from public.profiles pp where pp.id = p_uid), r.cv, r.dungeon, r.diff, r.cls, r.tf, r.started_at, r.outcome, r.play_s,
+            values (r.id, p_uid, r.env, (select pp.role from public.profiles pp where pp.id = p_uid), r.cv, r.pv, r.dungeon, r.diff, r.cls, r.tf, r.started_at, r.outcome, r.play_s,
                     r.elites, r.kings, r.lords,
                     nullif(p_sum ->> 'gold', '')::numeric, coalesce(nullif(p_sum ->> 'clear', '')::numeric, 0) + coalesce(nullif(p_sum ->> 'first', '')::numeric, 0),
                     nullif(p_sum ->> 'stones', '')::integer, r.loot, p_sum -> 'pots', nullif(p_sum ->> 'potgold', '')::numeric,
@@ -7483,3 +7488,26 @@ begin
     end;
 end $$;
 revoke execute on function public._run_obs(uuid, uuid, jsonb, jsonb) from public, anon, authenticated;
+
+-- ───────────────────────── v1.12.0 BOSS 自主戰鬥與副本節奏革新（2026-12-10） ─────────────────────────
+-- 哥布林之夜改成 2:30 小王、5:00 終局王（用戶端 game.js 的 PACE2）。伺服器要分得出「舊制 6:00」與「新節奏 5:00」的場次，各用各的時間軸驗證：
+--   * 掉落設定 dg.<副本>.p2 ＝ 新節奏的規則（kt／lt／es／ee／ef／ew／ep，覆蓋同名欄位）＋ cv（用戶端快取版本 ≥ cv 的場次才是新節奏）。沒有 p2 的副本（亡骨墓穴）一律舊制。
+--   * runs.pv：開場（run_start）時用 _pace_pv 決定並記下 0／2，之後的 _run_drop 依這一場的 pv 選規則——發布當下還在打的舊場次、還沒重新整理的舊版用戶端都是 pv 0，照舊用 6:00 驗證；
+--     新節奏的場次不能用舊制（王的時間還沒到會被擋下）、舊制的場次也拿不到新節奏較早的王。不放寬任何一邊。
+--   * 精英上限（_elite_cap）吃同一份合併後的規則：新節奏 es 45～ee 300、機率 ×1.2，每場的上限和舊制相同。金幣上限、JOB 經驗、通關獎勵、討伐寶箱、轉盤都不看時間軸，沒有改。
+--   * 最快通關（clear_records）多一個 pv：新舊時間軸的秒數分開記、不互相覆蓋；dg_fast_get 與資產監控的「異常快速通關」依 pv 用各自的終局王時間。舊制的紀錄原封不動留著。
+--   * run_obs.pv：營運觀察逐場摘要帶著這一場的規則（發布前的場次是 null）。
+create or replace function public._pace_pv(p_dg jsonb) returns integer
+language plpgsql stable set search_path = '' as $$
+begin
+    if jsonb_typeof(p_dg -> 'p2') = 'object' and coalesce((public._client() ->> 'v')::integer, 0) >= coalesce((p_dg -> 'p2' ->> 'cv')::integer, 2147483647) then return 2; end if;
+    return 0;
+end $$;
+revoke execute on function public._pace_pv(jsonb) from public, anon, authenticated;
+alter table public.clear_records add column if not exists pv smallint not null default 0; -- 0 舊制（發布前的紀錄都是）／2 新節奏
+do $$ begin
+    if (select count(*) from pg_index i cross join lateral unnest(i.indkey) k where i.indrelid = 'public.clear_records'::regclass and i.indisprimary) < 4 then
+        alter table public.clear_records drop constraint clear_records_pkey;
+        alter table public.clear_records add primary key (dungeon, diff, user_id, pv);
+    end if;
+end $$;
