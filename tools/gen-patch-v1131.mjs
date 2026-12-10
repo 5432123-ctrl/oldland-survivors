@@ -1,4 +1,6 @@
-// 產生 v1.13.1 勇者榜同分排序的伺服器修補檔：supabase/patch-1131.sql 與 patch-1131-rollback.sql。
+// 產生 v1.13.1 的兩份伺服器修補檔：
+//   supabase/patch-1131-fx.sql（＋rollback）：鐵匠鋪強化特效的結果核對 enh_fx_ok（只讀，新函式）。Beta 測試時就套用（Beta 與正式站共用資料庫；舊版用戶端不呼叫它）。
+//   supabase/patch-1131.sql（＋rollback）：勇者榜同分排序。正式發布時才套用。
 //   函式內容直接從 supabase/schema.sql 逐字取出（回復檔取自 v1.13.0 發布時的版本 b5fe7ac），tools/test-patch-1131.mjs 驗證套用後和完整的 schema.sql 相同。
 //   node tools/gen-patch-v1131.mjs
 // 內容：_job_add 記下「這個職業最後一次拿到 JOB 經驗的時間」job.<職業>.at（等級與經驗都相同時，先達到的排前面）；
@@ -32,6 +34,23 @@ ${FNS.map((n) => fn(OLD, n)).join('\n')}
 drop index if exists public.run_obs_user;
 commit;
 `
+const FX = fn(NEW, 'enh_fx_ok') + 'revoke execute on function public.enh_fx_ok(jsonb) from public, anon, authenticated;\ngrant execute on function public.enh_fx_ok(jsonb) to authenticated;\n'
+if (!NEW.includes(FX)) throw new Error('enh_fx_ok 的授權敘述和 schema.sql 不同')
+const fxUp = `-- v1.13.1 鐵匠鋪強化特效・結果核對（由 tools/gen-patch-v1131.mjs 產生，請勿手動修改）
+-- 新增一個只讀函式 enh_fx_ok：別的玩家在村莊看到你的強化成功／失敗特效之前，先用它核對最近 12 秒的強化紀錄（bless_log；舊路徑 audit_log）。
+-- 不改任何既有函式、資料表或資料。可以重複執行。不重啟、不停止進場、不改 min_v。舊版用戶端不會呼叫它。
+begin;
+select set_config('ol.actor', 'tool', true), set_config('ol.reason', 'v1.13.1 鐵匠鋪強化特效：結果核對', true);
+${FX}commit;
+`
+const fxDown = `-- v1.13.1 鐵匠鋪強化特效・回復（由 tools/gen-patch-v1131.mjs 產生）：移除 enh_fx_ok。可以重複執行。
+-- 回復後新版用戶端仍可使用：別人的強化結果特效不再顯示（只剩敲打動畫），自己的特效不受影響。
+begin;
+drop function if exists public.enh_fx_ok(jsonb);
+commit;
+`
+fs.writeFileSync(new URL('../supabase/patch-1131-fx.sql', import.meta.url), fxUp)
+fs.writeFileSync(new URL('../supabase/patch-1131-fx-rollback.sql', import.meta.url), fxDown)
 fs.writeFileSync(new URL('../supabase/patch-1131.sql', import.meta.url), up)
 fs.writeFileSync(new URL('../supabase/patch-1131-rollback.sql', import.meta.url), down)
-console.log('patch-1131.sql', up.length, 'patch-1131-rollback.sql', down.length)
+console.log('patch-1131-fx.sql', fxUp.length, 'patch-1131.sql', up.length, 'patch-1131-rollback.sql', down.length)

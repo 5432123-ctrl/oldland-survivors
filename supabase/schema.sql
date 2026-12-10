@@ -7465,6 +7465,27 @@ revoke execute on function public._awk_on(text), public._awk_code(jsonb, integer
     public.awk_state(), public.awk_show_ok(jsonb), public.awk_test_set(integer) from public, anon, authenticated;
 grant execute on function public.awk_state(), public.awk_show_ok(jsonb), public.awk_test_set(integer) to authenticated;
 
+-- v1.13.1 鐵匠鋪強化特效：核對別人在村莊展示的強化結果（只讀，不寫入任何資料）。
+--   p_q = [[名稱, 種類], …]（最多 20 筆；種類 2 成功、3 失敗碎裂、4 祝福強化失敗保留）→ [true|false, …]
+--   依據是強化函式在同一筆交易寫下的紀錄：這個玩家最近 12 秒內有這個結果才算數。
+--     enhance_bless（目前的用戶端）每一次都寫 bless_log（src = 'save'，包含必定成功的安定區）；
+--     enhance_item（祝福強化關閉時的舊路徑）只在有風險時寫 audit_log（action = 'enhance'）。
+--   測試工坊（bless_t_enh，測試錢包）寫的是 src = 'test'，不會通過（測試強化的結果只在自己的畫面上顯示）。
+create or replace function public.enh_fx_ok(p_q jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select case when auth.uid() is null or jsonb_typeof(p_q) <> 'array' or jsonb_array_length(p_q) > 20 then '[]'::jsonb
+        else coalesce((select jsonb_agg(case when jsonb_typeof(x) = 'array' and length(coalesce(x ->> 0, '')) between 1 and 20 and coalesce(x ->> 1, '') in ('2', '3', '4') then
+                coalesce((select exists (select 1 from public.bless_log l where l.user_id = p.id and l.at > now() - interval '12 seconds' and l.src = 'save' and l.ev = 'enh'
+                                 and (x ->> 1) = case when l.ok then '2' when l.mode = 'b' then '4' else '3' end)
+                              or exists (select 1 from public.audit_log a where a.target = p.id and a.actor = p.id and a.action = 'enhance' and a.at > now() - interval '12 seconds'
+                                 and (x ->> 1) = case when (a.detail ->> 'success')::boolean then '2' when a.detail ->> 'mode' = 'b' then '4' else '3' end)
+                          from public.profiles p where lower(p.name) = lower(x ->> 0)), false)
+                else false end order by i)
+            from jsonb_array_elements(case when jsonb_typeof(p_q) = 'array' then p_q else '[]'::jsonb end) with ordinality t(x, i)), '[]'::jsonb) end
+$$;
+revoke execute on function public.enh_fx_ok(jsonb) from public, anon, authenticated;
+grant execute on function public.enh_fx_ok(jsonb) to authenticated;
+
 -- ───────────────────────── v1.11.0 營運觀察：逐場戰鬥摘要（2026-12-09） ─────────────────────────
 -- 每一場結算（run_settle）或補領（run_claim）寫一列，用來比較 v1.11.0 技能隨機成長前後的戰鬥與經濟。
 --   伺服器可信欄位：從 runs 與結算結果複製（副本、難度、職業、站別、出征時的快取版本 cv、結束方式、時長、精英／王／終局王、金幣、強化石、戰利品、藥水、JOB）。
