@@ -365,7 +365,7 @@ window.OLRaid = function (E) {
     // ───────────────────────── 戰鬥：主控端的模擬 ─────────────────────────
     function simNew() {
         const D = B.D, mx = D.hp[clamp(B.n0, 1, 4)]
-        return { ep: 1, h: B.me, q: 0, t: B.t, T0: Math.max(B.t + 8, 13), ph: 0, ok: 0, gt: 0, hp: mx, mx, x: 0, y: -150, d: 0, sc: 1, R: D.R, en: 0, arm: 0, vu: 0,
+        return { ep: 1, h: B.me, q: 0, t: B.t, T0: Math.max(B.t + 8, 13), ph: 0, ok: 0, gt: 0, mc: [0, 0, 0, 0], mf: [0, 0, 0, 0], hp: mx, mx, x: 0, y: -150, d: 0, sc: 1, R: D.R, en: 0, arm: 0, vu: 0,
             a: { k: 'idle', t: 0 }, an: 0, ak: 0, ap: 0, tg: -1, cd: { atk: 3, mech: 7, tgt: 0, add: 30, bomb: 6 }, mi: 0, m: null, ad: [], ai: 1, pl: {}, ev: [], ei: 1, res: null, why: '', wp: 0 }
     }
     const ev = (...a) => { const S = B.S; S.ev.push([S.ei++, +S.t.toFixed(2), ...a]) }
@@ -388,7 +388,7 @@ window.OLRaid = function (E) {
         const mult = S.arm ? 0.2 : S.vu ? 1.6 : 1
         const live = new Set(S.ad.map((a) => a[0]))
         for (const s of B.slots) {
-            const o = pos(s), p = P(s); p.on = o.on ? 1 : 0; p.dn = o.down ? 1 : 0
+            const o = pos(s), p = P(s); p.on = o.on ? 1 : 0; if (o.on && o.down && !p.dn) p.dz = (p.dz || 0) + 1; p.dn = o.down ? 1 : 0
             if (!o.on) continue
             if (p.dc < 0 || S.ph === 0 || o.dc < p.dc) p.dc = o.dc // 還沒開打／對方重新進場（累計值歸零）：只對齊，不算傷害
             else if (o.dc > p.dc) { const d = o.dc - p.dc; p.dc = o.dc; if (!S.res) { S.hp -= d * mult; p.dd += d } }
@@ -519,8 +519,9 @@ window.OLRaid = function (E) {
     }
     function mechTick(dt, al) {
         const S = B.S, m = S.m; if (!m) return
-        const en = (n) => { S.en = Math.min(8, S.en + n) }
-        const good = (k) => { ev('good', k); if (B.D.core[S.ph] === k) S.ok = 1 }
+        const cnt = (a) => { if (!S[a]) S[a] = [0, 0, 0, 0]; S[a][S.ph] = (S[a][S.ph] || 0) + 1 } // 結算紀錄用：各階段合作機制成功／失敗次數
+        const en = (n) => { S.en = Math.min(8, S.en + n); cnt('mf') }
+        const good = (k) => { ev('good', k); cnt('mc'); if (B.D.core[S.ph] === k) S.ok = 1 }
         if (m.k === 'stk') {
             const o = pos(m.s); if (o.on && !o.down) { m.x = Math.round(o.x); m.y = Math.round(o.y) }
             if (S.t < m.t1) return
@@ -766,6 +767,10 @@ window.OLRaid = function (E) {
     }
     async function settle() {
         const my = B, S = B.S, act = actives(S)
+        // 結算紀錄：這個用戶端看到的戰鬥統計（伺服器只存下來給 GM 分析，不影響判定與獎勵）
+        const pl = {}; for (const s of B.slots) { const q = S.pl[s]; if (q) pl[s] = [Math.round(q.dd || 0), Math.round((q.mp || 0) * 2) / 2, q.dz || 0, Math.round(q.mv || 0)] }
+        const mcf = (a) => [1, 2, 3].map((i) => (a && a[i]) || 0)
+        act.push({ v: 1, me: B.me, h: S.h, ep: S.ep, n: B.n0, ph: S.ph, hp: Math.max(0, Math.round(S.hp)), mx: S.mx, en: S.en, why: S.why || '', mc: mcf(S.mc), mf: mcf(S.mf), d: Math.round(B.dc || 0), lv: E.G.p.lvl, pl })
         let r = null
         for (let i = 0; i < 45 && B === my; i++) {
             r = await E.endRpc({ p_room: my.id, p_res: my.res, p_t: Math.round(S.te || my.t), p_act: act })

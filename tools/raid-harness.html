@@ -35,7 +35,7 @@ window.party = async (mode = 'code', gear = 'purple7') => {
     if (mode === 'match') { for (const x of WS) { await run(x, `document.querySelector('[data-a=match]').click()`); await w(700) } }
     else {
         await run('a', `document.querySelector('[data-a=create]').click()`); await w(1500); const code = await run('a', `__game.RAID.R.st.room.code`)
-        for (const x of WS.slice(1)) { await run(x, `(()=>{document.querySelector('#raidCode').value='${code}';document.querySelector('[data-a=join]').click()})()`); await w(1500); await run(x, `document.querySelector('[data-a=ready]').click()`) }
+        for (const x of WS.slice(1)) { await run(x, `(()=>{document.querySelector('#raidCode').value='${code}';document.querySelector('[data-a=join]').click()})()`); await w(3500); await run(x, `document.querySelector('[data-a=ready]').click()`) }
         await w(3000); await run('a', `document.querySelector('[data-a=start]').click()`)
     }
     const t0 = Date.now(); let ok = false

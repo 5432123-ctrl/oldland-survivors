@@ -409,6 +409,7 @@ begin
 end $$;
 -- 結算（每位隊員各自呼叫；p_res＝win｜fail、p_act＝我看到有實際參與的隊員位置 [0..3]、p_rev＝存檔版本（正式站發裝備時用））。
 --   回傳 { ok, wait:true }＝還在等其他隊員回報（1～2 秒後重送）；{ ok, win, items, cost, week, … }＝這個人的最終結果（重送回傳同一份）。
+-- @raidend-begin
 create or replace function public.raid_end(p_room uuid, p_res text, p_t integer, p_act jsonb, p_rev integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
@@ -454,7 +455,9 @@ begin
     if p_res = 'win' and r.result is null and el > coalesce((b ->> 'limit')::numeric, 480) + 60 then p_res := 'fail'; end if; -- 超過時限才回報的通關不算
     if m.vote is null then
         update public.raid_members set vote = p_res, voted_at = now(), seen_at = now(),
-            act = (select coalesce(jsonb_agg(distinct (t.x #>> '{}')::integer), '[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(p_act) = 'array' then p_act else '[]'::jsonb end) t(x) where jsonb_typeof(t.x) = 'number' and (t.x #>> '{}')::numeric between 0 and 7)
+            act = (select coalesce(jsonb_agg(distinct t.n), '[]'::jsonb) from (select case when jsonb_typeof(x) = 'number' then floor((x #>> '{}')::numeric)::integer end as n
+                from jsonb_array_elements(case when jsonb_typeof(p_act) = 'array' then p_act else '[]'::jsonb end) e(x)) t where t.n between 0 and 7),
+            st = public._raid_st(p_act, p_t)
             where room = p_room and user_id = uid;
         m.vote := p_res;
     end if;
@@ -528,6 +531,7 @@ begin
         || case when it is not null and env0 = 'prod' then jsonb_build_object('gear:q' || q || ':0|raid:' || r.boss, 1) else '{}'::jsonb end);
     return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end, 'week', public._raid_week(uid));
 end $$;
+-- @raidend-end
 
 revoke execute on function public._raid_cfg(), public._raid_env(), public._raid_wk(), public._raid_dia(uuid), public._raid_week(uuid), public._raid_can(uuid), public._raid_sweep(uuid),
     public._raid_view(uuid, uuid), public._raid_my(uuid), public._raid_enter(uuid, uuid, boolean), public._raid_gate(uuid), public._raid_out(uuid, boolean) from public, anon, authenticated;
@@ -535,6 +539,76 @@ revoke execute on function public.raid_state(boolean), public.raid_create(text, 
     public.raid_invite(text), public.raid_inv(bigint, boolean), public.raid_start(), public.raid_end(uuid, text, integer, jsonb, integer) from public, anon;
 grant execute on function public.raid_state(boolean), public.raid_create(text, boolean), public.raid_join(uuid, text), public.raid_match(text), public.raid_set(text, integer),
     public.raid_invite(text), public.raid_inv(bigint, boolean), public.raid_start(), public.raid_end(uuid, text, integer, jsonb, integer) to authenticated;
+-- @raidlog-begin
+-- ── 團本結算紀錄與異常標記（2026-12-11；收集真人 Beta 測試數據用）
+--   紀錄本體就是 raid_rooms（人數、開戰／結束時間、結果）＋ raid_members（每位隊員的回報、是否參與、結算結果）；這裡只多存一欄：
+--     raid_members.st ＝ 這位隊員結算時回報的戰鬥統計（用戶端看到的：戰鬥秒數、階段、王剩餘生命、各階段合作機制成功／失敗次數、每位隊員的傷害／合作次數／倒地次數／走位量）。
+--   用戶端把它放在 raid_end 的 p_act 陣列裡多帶一個物件（舊版用戶端不帶＝st 是 null），不增加請求。
+--   異常標記在查詢時才計算（gm_raid_log），門檻在 game_config 'raid'.log，改門檻不用重寫紀錄。標記只給 GM 看：不處罰、不影響通關判定與獎勵。
+alter table public.raid_members add column if not exists st jsonb;
+update public.game_config set v = v || '{"log":{"fast":150,"gap":30,"dmg":0.7,"diff":0.25}}'::jsonb where k = 'raid' and not (v ? 'log');
+-- 從回報陣列裡取出統計物件（太大或格式不對就不存），順便記下用戶端回報的戰鬥秒數
+create or replace function public._raid_st(p_act jsonb, p_t integer) returns jsonb
+language sql immutable set search_path = '' as $$
+    select coalesce((select x from jsonb_array_elements(case when jsonb_typeof(p_act) = 'array' then p_act else '[]'::jsonb end) e(x)
+            where jsonb_typeof(x) = 'object' and length(x::text) <= 1500 limit 1), '{}'::jsonb) || jsonb_build_object('ct', least(greatest(coalesce(p_t, 0), 0), 99999))
+$$;
+-- 一場團本的異常標記（文字陣列；沒有異常＝空陣列）
+--   split 有人回報通關、有人回報失敗｜minority 沒有過半數就判定通關｜fast 通關時間低於 log.fast 秒｜nostat 通關者沒有回報統計
+--   nomech 回報的三個階段有任何一個合作機制成功 0 次｜lowdmg 回報的全隊傷害不到王生命的 log.dmg｜mismatch 隊員之間回報的全隊傷害差距超過 log.diff
+--   timegap 用戶端戰鬥秒數和伺服器經過秒數差超過 log.gap｜abandon 沒有人回報就逾時結束
+create or replace function public._raid_flags(p_room uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    r    public.raid_rooms;
+    lg   jsonb := coalesce(public._raid_cfg() -> 'log', '{}'::jsonb);
+    f    text[] := '{}';
+    nv   integer; wins integer; fails integer; nost integer; nomech integer; gap integer;
+    dmax numeric; dmin numeric; mx numeric;
+begin
+    select * into r from public.raid_rooms where id = p_room;
+    if not found or r.started_at is null then return '[]'::jsonb; end if;
+    select count(*) filter (where m.left_at is null or m.vote is not null), count(*) filter (where m.vote = 'win'), count(*) filter (where m.vote = 'fail'),
+           count(*) filter (where m.vote = 'win' and (m.st is null or not (m.st ? 'pl'))),
+           count(*) filter (where m.vote = 'win' and m.st ? 'pl' and (jsonb_typeof(m.st -> 'mc') is distinct from 'array'
+               or coalesce((m.st -> 'mc' ->> 0)::numeric, 0) < 1 or coalesce((m.st -> 'mc' ->> 1)::numeric, 0) < 1 or coalesce((m.st -> 'mc' ->> 2)::numeric, 0) < 1)),
+           count(*) filter (where m.vote = 'win' and m.st ? 'ct' and abs((m.st ->> 'ct')::numeric - extract(epoch from (m.voted_at - r.started_at))) > coalesce((lg ->> 'gap')::numeric, 30))
+      into nv, wins, fails, nost, nomech, gap from public.raid_members m where m.room = p_room;
+    select max(t.d), min(t.d), max(t.mx) into dmax, dmin, mx from (
+        select (select coalesce(sum(case when jsonb_typeof(e.value -> 0) = 'number' then (e.value ->> 0)::numeric else 0 end), 0) from jsonb_each(m.st -> 'pl') e) as d,
+               case when jsonb_typeof(m.st -> 'mx') = 'number' then (m.st ->> 'mx')::numeric end as mx
+        from public.raid_members m where m.room = p_room and m.vote = 'win' and jsonb_typeof(m.st -> 'pl') = 'object') t;
+    if wins > 0 and fails > 0 then f := array_append(f, 'split'); end if;
+    if r.result = 'win' then
+        if wins * 2 <= nv then f := array_append(f, 'minority'); end if;
+        if extract(epoch from (coalesce(r.first_win, r.ended_at) - r.started_at)) < coalesce((lg ->> 'fast')::numeric, 150) then f := array_append(f, 'fast'); end if;
+        if nost > 0 then f := array_append(f, 'nostat'); end if;
+        if nomech > 0 then f := array_append(f, 'nomech'); end if;
+        if dmax is not null and mx > 0 and dmax < mx * coalesce((lg ->> 'dmg')::numeric, 0.7) then f := array_append(f, 'lowdmg'); end if;
+        if dmax > 0 and (dmax - dmin) / dmax > coalesce((lg ->> 'diff')::numeric, 0.25) then f := array_append(f, 'mismatch'); end if;
+        if gap > 0 then f := array_append(f, 'timegap'); end if;
+    elsif r.result = 'fail' and wins + fails = 0 then f := array_append(f, 'abandon');
+    end if;
+    return to_jsonb(f);
+end $$;
+-- GM：團本結算紀錄（新的在前）。p_env＝all｜prod｜beta、p_flag＝true 只看有異常標記的場次
+create or replace function public.gm_raid_log(p_env text default 'all', p_limit integer default 50, p_offset integer default 0, p_flag boolean default false) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    return jsonb_build_object('log', public._raid_cfg() -> 'log', 'rows', coalesce((select jsonb_agg(x.j order by x.started_at desc) from (
+        select r.started_at, jsonb_build_object('id', r.id, 'env', r.env, 'boss', r.boss, 'n', r.n, 'result', r.result, 'state', r.state, 'at', r.started_at, 'end', r.ended_at,
+            'sec', round(extract(epoch from (coalesce(r.first_win, r.ended_at) - r.started_at))), 'flags', fl.f,
+            'mem', (select coalesce(jsonb_agg(jsonb_build_object('u', m.user_id, 'name', m.name, 'cls', m.cls, 'slot', m.slot, 'vote', m.vote,
+                    'vsec', round(extract(epoch from (m.voted_at - r.started_at))), 'left', m.left_at is not null, 'act', m.act,
+                    'res', m.res - 'data' - 'bc', 'st', m.st) order by m.slot), '[]'::jsonb) from public.raid_members m where m.room = r.id)) as j
+        from public.raid_rooms r cross join lateral (select public._raid_flags(r.id) as f) fl
+        where r.started_at is not null and (coalesce(p_env, 'all') = 'all' or r.env = p_env) and (not coalesce(p_flag, false) or jsonb_array_length(fl.f) > 0)
+        order by r.started_at desc limit least(greatest(coalesce(p_limit, 50), 1), 200) offset greatest(coalesce(p_offset, 0), 0)) x), '[]'::jsonb));
+end $$;
+revoke execute on function public._raid_st(jsonb, integer), public._raid_flags(uuid), public.gm_raid_log(text, integer, integer, boolean) from public, anon, authenticated;
+grant execute on function public.gm_raid_log(text, integer, integer, boolean) to authenticated;
+-- @raidlog-end
 -- 擺攤的位置規則：討伐團長葛蕾塔（1500, 668）的互動空間不能擺攤（和其他 NPC 相同大小的保護框）
 update public.game_config set v = jsonb_set(v, '{box}', (v -> 'box') || '[[1436,624,1564,764]]'::jsonb)
  where k = 'stall' and jsonb_typeof(v -> 'box') = 'array' and not (v -> 'box') @> '[[1436,624,1564,764]]'::jsonb;

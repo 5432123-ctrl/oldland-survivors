@@ -10,3 +10,9 @@ for (const m of sec.matchAll(/\b(update|delete from)\s+public\.\w+[^;]*;/gi)) if
 const out = `-- 多人團本（Beta）資料庫更新檔：由 tools/gen-patch-raid.mjs 從 supabase/schema.sql 產生，不要手改。\n-- 全部是新增（4 張資料表、game_config 'raid' 一列、21 個函式），不修改任何既有函式、資料表或玩家資料；可重複執行。還原：patch-raid-rollback.sql\nbegin;\nselect set_config('ol.actor', 'tool', true), set_config('ol.reason', '多人團本 Beta', true);\n${sec}\ncommit;\n`
 fs.writeFileSync(new URL('../supabase/patch-raid.sql', import.meta.url), out)
 console.log('patch-raid.sql', out.length, 'bytes')
+
+// 團本結算紀錄與異常標記：只含這次的變更（raid_members.st 一欄、game_config 'raid'.log、3 個新函式，以及重新定義 raid_end）
+const cut = (a0, z0) => { const i = schema.indexOf(a0), j = schema.indexOf(z0); if (i < 0 || j < i) throw new Error('schema.sql 找不到 ' + a0); return schema.slice(i, j + z0.length) }
+const log = `-- 團本結算紀錄與異常標記的資料庫更新檔：由 tools/gen-patch-raid.mjs 從 supabase/schema.sql 產生，不要手改。\n-- 新增：raid_members.st 一欄、game_config 'raid' 的 log 門檻、3 個函式（_raid_st／_raid_flags／gm_raid_log）；修改：raid_end（多存一份回報統計，判定與獎勵規則不變）。\n-- 可重複執行。還原：patch-raid-log-rollback.sql\nbegin;\nselect set_config('ol.actor', 'tool', true), set_config('ol.reason', '團本結算紀錄', true);\n${cut('-- @raidlog-begin', '-- @raidlog-end')}\n${cut('-- @raidend-begin', '-- @raidend-end')}\ncommit;\n`
+fs.writeFileSync(new URL('../supabase/patch-raid-log.sql', import.meta.url), log)
+console.log('patch-raid-log.sql', log.length, 'bytes')
