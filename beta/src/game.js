@@ -613,12 +613,28 @@ function sgText(ch) {
     if (L[4] === 'x') return { title: '技能變化・' + L[1], val: L[5] || '', sub: '', mut: 1 }
     const tot = +Math.min(L[3], g[L[0]] + ch.v).toFixed(2)
     const cap = sgCap(ch) // 受上限影響：大字寫卡片原本的提升，下面再列實際生效與溢出
-    return { title: SGQ[ch.q][2] + L[1] + '強化', val: cap ? L[1] + ' ' + cap.raw : sgFmt(L, ch.v), sub: (g[L[0]] ? '累計 ' + sgFmt(L, tot).slice(L[1].length + 1) : '') + (L[5] ? (g[L[0]] ? '　' : '') + L[5] : ''), cap }
+    return { title: SGQ[ch.q][2] + L[1] + '強化', val: cap && cap.raw ? L[1] + ' ' + cap.raw : sgFmt(L, ch.v), sub: (g[L[0]] ? '累計 ' + sgFmt(L, tot).slice(L[1].length + 1) : '') + (L[5] ? (g[L[0]] ? '　' : '') + L[5] : ''), cap }
 }
 // v1.13.1 成長上限的資訊（只改顯示，不改數值）：這張卡的原始提升、實際生效、超過上限沒有計入的部分。沒有受上限影響時回傳 null。
 //   上限有兩種：每條成長線的累計上限（L[3]；抽卡時卡上的數值就已經截到剩下的空間），
 //   以及範圍的總倍率上限（SG_AREA：技能的範圍成長 × 全域範圍，相乘之後最多 2.2 倍）。
+//   v1.13.1 第二版再加上技能本身的上限：數量／跳躍的硬上限（SG_HC）、冷卻的最低間隔（sgCdFloor），
+//   以及「只有部分效果受限」的情況（part：例如聖劍光波的長度已達上限，但斬擊範圍照常增加）。
+// 技能程式裡寫死的數量上限 [最多, 基本值, 加成的職業節點, 說明]。目前技能樹分歧最多 3 級，成長線的累計上限都比它低，實際碰不到；數值調整後會自動顯示
+const SG_HC = { chain: { j: [16, 4, 'chain_a', '每道閃電最多跳 16 次'] }, ice: { n: [14, 5, 'ice_b', '每次最多 14 根冰刺'] }, multi: { n: [12, 5, 'multi_a', '每輪最多 12 支箭'] } }
+// 冷卻的最低間隔：金身、保護罩、劍舞的冷卻不會短於「持續時間＋固定間隔」（和技能程式裡的 Math.max 相同）。回傳 [不含冷卻成長的冷卻, 最低間隔, 說明]
+function sgCdFloor(k, g, stcd) {
+    if (k === 'gold') return [20 * stcd, 8 + g.t + 0.6 * J('gold_m') + 4, '金身結束後至少間隔 4 秒']
+    if (k === 'guard') return [12 * stcd * (1 - 0.04 * J('guard_m')), 5 + g.t + 2, '保護罩結束後至少間隔 2 秒']
+    if (k === 'dance') return [14 * stcd, 6 + g.t + 0.8 * J('dance_a') + 0.5, '劍舞結束後至少間隔 0.5 秒']
+    return null
+}
+// 範圍變大之後，某個子效果已達自己的上限（其他部分照常增加）：回傳說明或空字串。ar = 這招的範圍倍率
+const sgAreaPart = (k, g, ar) => (k === 'sword' && g.gx && 280 * ar > 520 ? '聖劍光波的長度已達上限，斬擊範圍照常增加' : '')
+// 自己這場戰鬥的屬性（觀戰時 G 是對方的畫面、G.st 是狀態代碼，不顯示上限資訊）
+const capSt = () => (G && G.st && typeof G.st === 'object' && G.st.area > 0 ? G.st : null)
 function sgCap(ch) {
+    if (!capSt()) return null
     const S = SG[ch.k], L = S && S.l[ch.li]; if (!L || L[4] === 'x') return null
     const g = gwOf(ch.k), raw = +(L[2][ch.q] || ch.v), line = Math.max(0, Math.min(ch.v, L[3] - g[L[0]]))
     let eff = line, why = line < raw - 1e-6 ? `已達${L[1]}成長上限` : ''
@@ -626,10 +642,48 @@ function sgCap(ch) {
         const room = Math.max(0, (SG_AREA / G.st.area - 1) * 100 - g.a)
         if (room < eff - 1e-6) { eff = room; why = '已達範圍倍率上限' }
     }
+    const hc = SG_HC[ch.k] && SG_HC[ch.k][L[0]]
+    if (hc) { const room = Math.max(0, hc[0] - hc[1] - J(hc[2]) - g[L[0]]); if (room < eff - 1e-6) { eff = room; why = '已達技能上限：' + hc[3] } }
+    if (L[0] === 'c' && G && G.st) { const fl = sgCdFloor(ch.k, g, G.st.cd); if (fl && fl[0] > 0) { const room = Math.max(0, (1 - fl[1] / fl[0]) * 100 - g.c); if (room < eff - 1e-6) { eff = room; why = '冷卻已達最低間隔：' + fl[2] } } }
     eff = +eff.toFixed(2)
-    if (eff >= raw - 1e-6) return null
+    if (eff >= raw - 1e-6) { // 全部生效：再看有沒有子效果已達上限
+        const pt = L[0] === 'a' && G && G.st ? sgAreaPart(ch.k, g, Math.min(SG_AREA, G.st.area * (1 + (g.a + eff) / 100))) : ''
+        return pt ? { part: 1, why: pt } : null
+    }
     const f = (v) => sgFmt(L, v).slice(L[1].length + 1), over = +(raw - eff).toFixed(2)
     return { raw: f(raw), eff: f(eff), over: f(over).replace(/^[+-]/, ''), none: eff <= 1e-6, why }
+}
+// v1.13.1 第二版：BUFF 卡受上限影響的說明（只改顯示）。巨人之握：各技能的範圍上限；迅捷禱言：有最低間隔的技能；鷹眼：暴擊率超過 100% 的部分。
+//   回傳 { head, rows: [[技能或屬性, 實際生效, 是否還有效果]], why }；沒有受影響時回傳 null
+function bfCap(ch) {
+    const st = capSt(); if (!st || !G.weapons) return null
+    const rows = [], own = Object.keys(G.weapons).filter((k) => G.weapons[k] > 0 && WEAPONS[k]), pct = (v) => sgNum(+v.toFixed(1)) + '%'
+    if (ch.k === 'b_area') {
+        const A = st.area
+        for (const k of own) {
+            const g = gwOf(k); let f = 1, note = ''
+            if (SG[k] && SG[k].l.some((L) => L[0] === 'a')) { const m = 1 + g.a / 100; f = (Math.min(SG_AREA, (A + 0.1) * m) - Math.min(SG_AREA, A * m)) / (0.1 * m); note = sgAreaPart(k, g, Math.min(SG_AREA, (A + 0.1) * m)) }
+            else if (k === 'multi') f = (Math.min(1.6, A + 0.1) - Math.min(1.6, A)) / 0.1 // 多重箭：箭的大小與射程最多 1.6 倍
+            else if (k === 'bow' && A + 0.1 > 1.6) note = '箭的粗細已達上限，貫穿照常增加'
+            if (f < 1 - 1e-6) rows.push([WEAPONS[k].name, f <= 1e-6 ? '不生效' : '+' + pct(10 * f), f > 1e-6])
+            else if (note) rows.push([WEAPONS[k].name, note, true])
+        }
+        return rows.length ? { head: '部分技能已達範圍上限', rows, why: '原始提升：攻擊範圍 +10%；沒有列出的技能與其他範圍效果照常生效' } : null
+    }
+    if (ch.k === 'b_haste') {
+        for (const k of own) {
+            const fl = sgCdFloor(k, gwOf(k), st.cd); if (!fl) continue
+            const u = fl[0] * (1 - gwOf(k).c / 100), a0 = Math.max(fl[1], u), a1 = Math.max(fl[1], u * 0.93), f = u > 0 ? (a0 - a1) / (u * 0.07) : 1
+            if (f < 1 - 1e-6) rows.push([WEAPONS[k].name, f <= 1e-6 ? '不生效' : '-' + pct(7 * f), f > 1e-6])
+        }
+        return rows.length ? { head: '部分技能的冷卻已達最低間隔', rows, why: '原始提升：技能冷卻 -7%；這些技能結束後要間隔固定秒數才能再施放，沒有列出的技能照常生效' } : null
+    }
+    if (ch.k === 'b_crit') {
+        const cr = st.crit; if (cr + 0.06 <= 1 + 1e-9) return null
+        const e = Math.max(0, 1 - cr) * 100
+        return { head: '暴擊率最多 100%', rows: [['暴擊率', e <= 1e-6 ? '不生效' : '+' + pct(e), e > 1e-6]], why: '原始提升：暴擊率 +6%；暴擊傷害 +15% 照常生效' }
+    }
+    return null
 }
 // 一招技能目前的成長摘要（暫停畫面、結算、技能圖示的提示）：[[文字, 品質顏色用的最高品質]]
 function sgSummary(k) {
@@ -5572,7 +5626,8 @@ function cardInfo(ch) {
     const d = BUFFS[ch.k]; return { name: d.name, g: d.g, c: d.c, tag: `${BUFF_R[d.r]} BUFF` + (d.max > 1 ? `　${ch.lv ? `第 ${ch.lv} → ${ch.lv + 1} 層` : `最多 ${d.max} 層`}` : ''), ds: buffDs(ch.k, ch.lv + 1), cls: ' buff r' + d.r }
 }
 // 受上限影響的卡：原始提升／實際生效／溢出未計入（完全沒有效果時只寫一句）
-const sgCapHtml = (c) => !c ? '' : c.none ? `<div class="gcap"><b>已達上限，本次提升不生效</b><small>（${c.why}）</small></div>`
+const sgCapHtml = (c) => !c ? '' : c.rows ? `<div class="gcap rows"><b>${c.head}</b>${c.rows.map(([n, v, ok]) => `<span>${n}<i class="${ok ? 'ok' : 'no'}">${v}</i></span>`).join('')}<small>（${c.why}）</small></div>`
+    : c.part ? `<div class="gcap part"><b>部分效果已達上限</b><small>（${c.why}）</small></div>` : c.none ? `<div class="gcap"><b>已達上限，本次提升不生效</b><small>（${c.why}）</small></div>`
     : `<div class="gcap"><span>原始提升<i>${c.raw}</i></span><span>實際生效<i class="ok">${c.eff}</i></span><span>溢出未計入<i class="no">${c.over}</i></span><small>（${c.why}）</small></div>`
 function cardEl(ch, i) {
     const d = cardInfo(ch), card = document.createElement('div'); card.className = 'card'
@@ -5583,7 +5638,7 @@ function cardEl(ch, i) {
             + `<div class="gt">${t.title}</div><div class="gv">${t.val}</div>${t.sub ? `<div class="gs">${t.sub}</div>` : ''}${sgCapHtml(t.cap)}${ch.lv ? '' : `<div class="ds">${d.ds}</div>`}</div><div class="key">${i + 1}</div>`
         return card
     }
-    card.innerHTML = `<div class="chip${d.cls}" style="color:${d.c}">${d.g}</div><div class="txt"><div class="nm">${d.name}</div><div class="tag${ch.lv ? '' : ' new'}">${d.tag}</div><div class="ds">${d.ds}</div></div><div class="key">${i + 1}</div>`
+    card.innerHTML = `<div class="chip${d.cls}" style="color:${d.c}">${d.g}</div><div class="txt"><div class="nm">${d.name}</div><div class="tag${ch.lv ? '' : ' new'}">${d.tag}</div><div class="ds">${d.ds}</div>${ch.kind === 'b' ? sgCapHtml(bfCap(ch)) : ''}</div><div class="key">${i + 1}</div>`
     return card
 }
 function openLevelUp(chest = false) {
@@ -8027,7 +8082,8 @@ const fgWait = (ms) => new Promise((f) => setTimeout(f, ms))
 // ── 鐵匠鋪強化的頭頂特效與音效（v1.13.1）：強化中＝像素鐵鎚敲打鐵砧＋火星；成功＝金色光芒＋向外飛散的光點；失敗＝暗紅火星＋短暫黑煙（碎裂時多幾片金屬碎屑）。
 //    只在伺服器回傳結果之後才播成功／失敗（敲打動畫在等結果時播）。不改機率、數值與強化規則。
 //    其他玩家：村莊的位置封包多帶一個代碼 a[24] = 序號×10＋種類（1 敲打、2 成功、3 失敗碎裂、4 祝福失敗保留），約 3 秒後撤掉；舊版用戶端不讀。
-//    純視覺：別人的特效來自對方用戶端的回報（+8 以上照舊另有伺服器的世界廣播）。別人的聲音依距離衰減、跟著自己的音效音量，並限制頻率。
+//    別人的成功／失敗要先經伺服器核對（enh_fx_ok：查強化函式在同一筆交易寫下的 bless_log／audit_log）才播；敲打動畫不代表任何結果，收到就播。
+//    測試工坊（測試錢包）與沒有帳號時的結果只在自己的畫面上顯示，不對外送結果。別人的聲音依距離衰減、跟著自己的音效音量，並限制頻率。
 const FGY = 122, FGS = 1.4 // 特效中心在腳底上方 122（名字牌上面）、像素放大 1.4 倍
 const FGX = { seq: 0, code: 0, until: 0, fx: new Map(), pt: [], hm: null, nz: null, rs: [] }
 function fgxHammer() { // 三張像素鐵鎚（舉起／半舉／敲下）：先用 1 倍大小畫旋轉的鐵鎚，再把半透明的邊緣二值化，放大時保持像素風
@@ -8058,11 +8114,11 @@ function fgxBurst(o, k) {
 }
 // 開始一個頭頂特效（自己或別人）。種類 1 = 敲打（一直到結果出來，最多 2.6 秒），2–4 = 結果
 function fgxStart(o, k) { FGX.fx.set(o, { k, t0: performance.now() / 1000, hit: -1 }); if (k > 1) fgxBurst(o, k) }
-// 自己：k = 1 開始敲打、2–4 結果、0 = 中斷（連線錯誤等，沒有結果）
-function fgxLocal(k) {
+// 自己：k = 1 開始敲打、2–4 結果、0 = 中斷（連線錯誤等，沒有結果）。pub = false：結果只在自己的畫面上（測試工坊、沒有帳號）
+function fgxLocal(k, pub = true) {
     const p = T.p; if (!k) { FGX.fx.delete(p); FGX.code = 0; return }
     if (k === 1) FGX.seq = FGX.seq % 99 + 1
-    FGX.code = FGX.seq * 10 + k; FGX.until = performance.now() + (k === 1 ? 2600 : 3000)
+    if (k === 1 || pub) { FGX.code = FGX.seq * 10 + k; FGX.until = performance.now() + (k === 1 ? 2600 : 3000) } else FGX.code = 0
     fgxStart(p, k); fgxSnd(k, 1)
 }
 const fgxPkt = (a) => (FGX.code && performance.now() < FGX.until ? [a[0] || 0, a[1] || '', a[2] || 0, a[3] || '', FGX.code] : a)
@@ -8071,7 +8127,27 @@ function fgxSeen(o, c, fresh) {
     c = c | 0; const k = c % 10; if (!(c > 0 && c < 1000 && k >= 1 && k <= 4)) { o.fg = 0; return }
     if (c === o.fg) return; const was = o.fg; o.fg = c; if (was === undefined || fresh || o.st) return
     const now = performance.now(); if (now - (o.fgT || 0) < 300) return; o.fgT = now
+    if (k === 1) fgxShow(o, 1); else fgvAdd(o, k) // 結果：伺服器核對過才播
+}
+// 核對別人的強化結果：收到後等 0.25 秒合併成一次請求（最多 20 筆，兩次請求至少間隔 0.8 秒）；沒通過的只收起敲打動畫
+const FGV = { q: [], busy: false, t: 0, back: 0, tm: 0 }
+function fgvAdd(o, k) { if (FGV.q.length < 20) FGV.q.push({ o, k, name: o.name }); if (!FGV.tm) FGV.tm = setTimeout(fgvFlush, 250) }
+async function fgvFlush() {
+    FGV.tm = 0; const now = performance.now(); if (FGV.busy || !FGV.q.length) return
+    const drop = (l) => { for (const x of l) if ((FGX.fx.get(x.o) || {}).k === 1) FGX.fx.delete(x.o) }
+    if (now < FGV.back || !OLA || !ACCT.user) { drop(FGV.q.splice(0)); return }
+    if (now - FGV.t < 800) { FGV.tm = setTimeout(fgvFlush, 800 - (now - FGV.t)); return }
+    const list = FGV.q.splice(0, 20); FGV.busy = true; FGV.t = now
+    let r = null; try { r = await OLA.rpc('enh_fx_ok', { p_q: list.map((x) => [x.name, x.k]) }) } catch (e) { FGV.back = performance.now() + (noFn(e) ? 1e12 : 30000) }
+    FGV.busy = false
+    list.forEach((x, i) => { if (Array.isArray(r) && r[i] === true) fgxShow(x.o, x.k); else drop([x]) })
+    if (FGV.q.length && !FGV.tm) FGV.tm = setTimeout(fgvFlush, 800)
+}
+// 播別人的特效與聲音（人還在村裡才播）
+function fgxShow(o, k) {
+    if (!NET.others.has(o.id) || o.st) return
     fgxStart(o, k)
+    const now = performance.now()
     if (state !== 'town' || !T.p) return
     const d = Math.hypot(o.x - T.p.x, o.y - T.p.y), v = d < 220 ? 1 : 1 - (d - 220) / 380; if (!(v > 0.05)) return // 距離：220 以內原音量，600 以外聽不到
     FGX.rs = FGX.rs.filter((t) => now - t < 5000); if (FGX.rs.length >= 6 || now - (FGX.rs[FGX.rs.length - 1] || 0) < 250) return // 別人的強化聲：5 秒內最多 6 次、間隔至少 0.25 秒
@@ -8160,6 +8236,7 @@ async function doEnhance() {
     const hd = $('#forgeBody .fhd'); if (hd) hd.classList.add('forging')
     fgxLocal(1) // 頭頂：鐵鎚敲打＋鏗鏘聲（結果出來之前）
     let win = false, err = '', bcid = 0, sh = 0
+    const pubFx = !TS && forgeAcct() // 別人看得到的結果只限伺服器記錄的正式強化（測試工坊、沒有帳號的結果只在自己的畫面上）
     if (TS) { // 🧪 測試工坊：只動測試錢包
         let r
         try { r = await OLA.rpc('bless_t_enh', { p_u: o.u, p_rev: BL.tw.rev, p_mode: mode }) } catch (x) { console.warn('bless_t_enh', x); r = { ok: false, reason: 'net' } }
@@ -8186,13 +8263,13 @@ async function doEnhance() {
     if (err) { fgxLocal(0); FG.res = { ok: 0, txt: err }; refreshMenu(); renderGear(); renderForge(); return }
     if (win) {
         FG.res = { ok: 1, txt: `${bm ? '祝福' : ''}強化成功！【${nm}】→【${instName(fgAt(key))}】${TS ? '（測試）' : ''}` }; Q.emit('enh')
-        fgxLocal(2)
+        fgxLocal(2, pubFx)
     } else if (bm) {
         FG.res = { ok: 0, kept: 1, txt: `祝福強化失敗……【${nm}】完好無缺，仍是 +${e}（祝福強化石與金幣已消耗）。` }
-        fgxLocal(4)
+        fgxLocal(4, pubFx)
     } else {
         FG.res = { ok: 0, txt: `強化失敗……【${nm}】在火光中碎裂消失了。${sh ? `留下破碎精華 ×${sh}。` : ''}` }; FG.sel = ''; FG.lost = lost
-        fgxLocal(3)
+        fgxLocal(3, pubFx)
     }
     chatLine(win ? 'sys' : 'warn', '', FG.res.txt)
     refreshMenu(); renderGear(); renderForge(); NET.acc = Math.max(NET.acc, 0)
@@ -12233,7 +12310,7 @@ rsInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
-window.__game = { BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, fgxStart, fgxSeen, fgxSnd, fgxLocal, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
