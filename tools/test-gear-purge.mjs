@@ -7,7 +7,9 @@ import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const C = globalThis.OL_LOOT.CFG
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8')
-const { db, rpc, user } = await boot({ sql: [read('supabase/schema.sql'), read('supabase/loot.sql'), read('supabase/loot-beta.sql')] })
+import { execSync } from 'node:child_process'
+const pre = (p) => execSync('git show 7b1e227:' + p, { maxBuffer: 1 << 26 }).toString() // 發布前：正式 loot v19、測試 loot_beta v20（新裝備賣價 0）
+const { db, rpc, user } = await boot({ sql: [read('supabase/schema.sql'), pre('supabase/loot.sql'), pre('supabase/loot-beta.sql')] })
 let n = 0, f = 0; const ok = (c, m, x) => { n++; if (!c) f++; console.log((c ? '✓ ' : '✗ ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 400))) }
 const call = async (u, fn, a = {}, ch = 'beta.146.1') => { const r = await rpc(u, fn, a, ch); return r.status === 200 ? r.body : { _err: r.status, ...r.body } }
 const one = async (q, a) => (await db.query(q, a)).rows[0]
@@ -66,4 +68,10 @@ r = await call(T, 'save_put', { p_data: dBack, p_rev: sT.rev }); const s2 = awai
 ok(!all(s2.data).some((o) => NEW.has(o.k)), '新版本存檔偷塞回新裝備：伺服器不收', [r, s2.data.bag[0]])
 const aud2 = (await db.query(read('supabase/gear-beta-audit-readonly.sql'))).rows.filter((x) => x.sec === 'holdings')
 ok(!aud2.length, '清除後再盤點：所有位置都是 0', aud2)
+// 發布後（loot 有 gn）再執行清除：一律不動（新裝備已是玩家的合法資產）
+await db.query(`update public.game_config set v = v || jsonb_build_object('gn', (select v -> 'gn' from public.game_config where k = 'loot_beta')) where k = 'loot'`)
+const dP = JSON.parse(JSON.stringify((await getSave(A)).data)); dP.bag[3] = { k: 'g_body2a', u: 777 }; await db.query(`update public.saves set data = $2 where user_id = $1`, [A, dP])
+const nb0 = (await one(`select count(*)::int c from public.bak_v1130_testgear`)).c
+await db.exec(read('supabase/gear-beta-purge.sql'))
+ok((await getSave(A)).data.bag[3].k === 'g_body2a' && (await one(`select count(*)::int c from public.bak_v1130_testgear`)).c === nb0, '發布後重複執行清除：自動跳過，玩家的新裝備不受影響')
 console.log(`\n${n - f}/${n} 通過`); process.exit(f ? 1 : 0)

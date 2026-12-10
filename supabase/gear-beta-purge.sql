@@ -14,6 +14,8 @@ declare
     r record;
     d jsonb; nb jsonb; ne jsonb; nx jsonb; nw jsonb; gone jsonb;
 begin
+    -- 正式設定已經有新裝備（gn）＝已正式發布，這些裝備是玩家的合法資產：一律不清除（重複執行發布檔也安全）
+    if exists (select 1 from public.game_config g where g.k = 'loot' and g.v ? 'gn') then raise notice '已正式發布（loot 有 gn），不清除'; return; end if;
     if exists (select 1 from public.stall_items where state = 'on' and k = any (ks)) then raise exception '擺攤中有測試裝備，請先人工收攤'; end if;
     if exists (select 1 from public.recall_items where k = any (ks)) then raise exception '回收案件裡有測試裝備，請先人工處理'; end if;
     -- 1. 存檔

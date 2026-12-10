@@ -680,8 +680,9 @@ const GEAR_PUBLIC = true
 const gearOn = () => GEAR_PUBLIC || isTester()
 const BAG_N = LCFG.bag, GEAR_N = 17, BOX_N = LCFG.box
 // 裝備賣給商人的價格（0 = 不能賣）。v1.0.3 開放的玩家用班洛的收購價（loot 的 shop.sell）
-// v1.13.0 Beta：這一版新增的裝備在測試期間是測試資產（伺服器測試設定的賣價 0）：不能賣給商人、不能擺攤、碎裂不產生破碎精華。正式發布時改成 false
-const GN_TEST = true
+// 這一版新增的裝備在 Beta 測試期間是測試資產（伺服器測試設定的賣價 0）：不能賣給商人、不能擺攤、碎裂不產生破碎精華。
+// v1.13.0 正式發布後 false（新裝備是一般裝備）；下次裝備池擴充的 Beta 期間改回 true，並在 src/loot.js 的 CFG.gn 加 test: true
+const GN_TEST = false
 const gnTest = (k) => GN_TEST && !!LOOT.GEAR_NEW && LOOT.GEAR_NEW.includes(k)
 const sellBase = (k) => (!gnTest(k) && ITEMS[k] && ITEMS[k].slot && LCFG.items[k] && LCFG.items[k].sell) || 0 // 存檔檢查用的價值（公開前是舊價）
 const sellOf = (k) => { const b = sellBase(k); return b && v103On() && LCFG.shop && LCFG.shop.sell && LCFG.shop.sell[k] || b }

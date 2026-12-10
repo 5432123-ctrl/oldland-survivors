@@ -3,7 +3,7 @@
 //   supabase/gear-beta-purge.sql           清除：把這 41 種代碼的實體從所有存放位置拿掉，先備份到 bak_v1130_testgear，留 asset_log（ev 'gone'）
 //   node tools/gen-gear-purge.mjs
 // 只認代碼完全相同的 41 種新裝備；正式設定（loot）在發布前沒有這些代碼，一般玩家不可能合法持有，所以不會誤刪正式裝備或其他資產。
-// 清除要在「正式發布的同一個交易、更新掉落設定之前」執行（之後才能讓新裝備合法掉落）；只有經營者說要發布時才套用。tools/test-gear-purge.mjs 驗證。
+// 清除要在「正式發布的同一個交易、更新掉落設定之前」執行（正式設定已有 gn 時自動跳過）（之後才能讓新裝備合法掉落）；只有經營者說要發布時才套用。tools/test-gear-purge.mjs 驗證。
 import fs from 'node:fs'
 import '../src/loot.js'
 const K = globalThis.OL_LOOT.GEAR_NEW
@@ -54,6 +54,8 @@ declare
     r record;
     d jsonb; nb jsonb; ne jsonb; nx jsonb; nw jsonb; gone jsonb;
 begin
+    -- 正式設定已經有新裝備（gn）＝已正式發布，這些裝備是玩家的合法資產：一律不清除（重複執行發布檔也安全）
+    if exists (select 1 from public.game_config g where g.k = 'loot' and g.v ? 'gn') then raise notice '已正式發布（loot 有 gn），不清除'; return; end if;
     if exists (select 1 from public.stall_items where state = 'on' and k = any (ks)) then raise exception '擺攤中有測試裝備，請先人工收攤'; end if;
     if exists (select 1 from public.recall_items where k = any (ks)) then raise exception '回收案件裡有測試裝備，請先人工處理'; end if;
     -- 1. 存檔

@@ -9,6 +9,7 @@ import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const L = globalThis.OL_LOOT, C = L.CFG, NEWK = new Set(L.GEAR_NEW)
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8')
+const B7 = (p) => execSync('git show 7b1e227:' + p, { maxBuffer: 1 << 26 }).toString() // Beta 測試階段的設定（發布後的設定見 test-release-1130）
 const git = (p) => execSync('git show main:' + p, { maxBuffer: 1 << 26 }).toString()
 const { db, rpc, user, refresh } = await boot({ sql: [git('supabase/schema.sql'), git('supabase/loot.sql'), git('supabase/loot-beta.sql')] })
 let n = 0, f = 0; const ok = (c, m, x) => { n++; if (!c) f++; console.log((c ? '✓ ' : '✗ ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 400))) }
@@ -25,10 +26,10 @@ for (const u of [A, T, GM]) { await call(u, 'account_bootstrap'); await call(u, 
 await db.query(`update public.profiles set role = 'tester' where id = $1`, [T]); await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 const loot0 = await cfgOf('loot'), beta0 = await cfgOf('loot_beta'), h0 = (await one(HASH)).h
 
-for (let i = 0; i < 2; i++) { await db.exec(read('supabase/patch-1130.sql')); await db.exec(read('supabase/loot-beta.sql')) }
+for (let i = 0; i < 2; i++) { await db.exec(read('supabase/patch-1130.sql')); await db.exec(B7('supabase/loot-beta.sql')) }
 await refresh()
 {
-    const ref = await boot({ sql: [read('supabase/schema.sql'), read('supabase/loot.sql'), read('supabase/loot-beta.sql')] })
+    const ref = await boot({ sql: [read('supabase/schema.sql'), B7('supabase/loot.sql'), B7('supabase/loot-beta.sql')] })
     ok((await one(HASH)).h === (await ref.db.query(HASH)).rows[0].h, '套用兩次後：所有函式和完整的 schema.sql 逐字相同')
 }
 ok(JSON.stringify(await cfgOf('loot')) === JSON.stringify(loot0) && !loot0.gn, '正式設定 loot 一個字都沒變（沒有 gn／g2）')
