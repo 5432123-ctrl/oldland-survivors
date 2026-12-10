@@ -410,7 +410,7 @@ for (const id in CFG.dg) { const D = CFG.dg[id]; D.wheel = [...new Set([...D.kin
 //   BOSS 特色：哥布林（王與霸王）＝進攻取向的防具與飾品，亡骨墓穴（守衛長與巫妖王）＝生存與施法取向；各職業的武器與衣服兩邊都有。
 //   gn.k：這一版新增的裝備（舊版用戶端讀檔會丟掉，伺服器 _keep_new 依 gn 放回暫存箱）。gn.cv 在 Beta 是 Beta 的快取版本，正式發布時改成正式版的快取版本。
 CFG.v = 20 // v20（v1.13.0 Beta）：新增 41 件裝備與 g2 掉落池；舊版用戶端的掉落池、所有機率與獎勵都沒有改
-CFG.gn = { cv: 146, k: GEAR_NEW }
+CFG.gn = { cv: 146, k: GEAR_NEW } // v1.13.0 已正式發布（Beta 測試期間另加 test: true → 測試設定裡新裝備賣價 0，見 tools/gen-loot-sql.mjs）
 const G2 = {
     goblin: {
         mobs: {
