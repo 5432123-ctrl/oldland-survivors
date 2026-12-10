@@ -32,9 +32,13 @@ function jobNodes() {
 L.CFG.job.nodes = jobNodes()
 const gear = Object.keys(L.GEAR).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
 const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot', OUT = BETA ? 'loot-beta.sql' : 'loot.sql'
+// v1.13.0：Beta 測試中的新裝備（CFG.gn.k）在測試設定裡賣價 0——不能賣給商人、不能擺攤（stall_open 只收 sell > 0 的裝備），
+//   一般強化碎裂也不產生破碎精華（enhance_bless）。測試資產不換成真的金幣或材料、不流到一般玩家；正式設定（loot.sql）照常有賣價。
+const CFGOUT = BETA && L.CFG.gn ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
+if (CFGOUT !== L.CFG) for (const k of L.CFG.gn.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
 const sql = `-- 由 tools/gen-loot-sql.mjs${BETA ? ' --beta' : ''} 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）
 -- 內容：掉落表、轉盤、結算與存檔檢查用的設定（game_config.${KEY}${BETA ? '：只有測試玩家／GM 使用，一般玩家仍用 loot' : ''}），以及可以強化的裝備清單（enh_items）。
-insert into public.game_config (k, v) values ('${KEY}', ${q(JSON.stringify(L.CFG))}::jsonb)
+insert into public.game_config (k, v) values ('${KEY}', ${q(JSON.stringify(CFGOUT))}::jsonb)
     on conflict (k) do update set v = excluded.v, updated_at = now();
 ${BETA ? '' : "delete from public.game_config where k = 'loot_beta'; -- 正式公開：測試設定併入正式設定\n"}insert into public.enh_items (k, kind) values
     ${gear.join(',\n    ')}

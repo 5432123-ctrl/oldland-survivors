@@ -104,8 +104,59 @@ const GEAR = {
     w_foot1: { name: '木屐', li: 72, slot: 'foot', q: 0, st: { hp: 6, def: 0.5 }, ex: { spd: 2 }, desc: '喀啦喀啦響的木頭鞋。走路很吵，但很耐穿。' },
     w_foot2: { name: '皮靴', li: 73, slot: 'foot', q: 0, st: { hp: 9, def: 0.5 }, ex: { spd: 3 }, desc: '軟底皮靴，長途跋涉也不磨腳。' },
     w_belt1: { name: '麻繩腰帶', li: 74, slot: 'belt', q: 0, st: { hp: 6 }, ex: { regen: 0.05 }, desc: '麻繩配上木頭扣環，能掛一個水壺。' },
-    w_belt2: { name: '皮腰帶', li: 75, slot: 'belt', q: 0, st: { hp: 10 }, ex: { regen: 0.08 }, desc: '鐵扣皮腰帶，掛得了錢袋，也掛得了短刀。' }
+    w_belt2: { name: '皮腰帶', li: 75, slot: 'belt', q: 0, st: { hp: 10 }, ex: { regen: 0.08 }, desc: '鐵扣皮腰帶，掛得了錢袋，也掛得了短刀。' },
+    // ───── v1.13.0 裝備池擴充（Beta）：補齊部位與職業缺口，同品質的裝備走不同的能力取向（不是上下位）。
+    //   哥布林之夜＝進攻（暴擊、攻速、移速、對王）；亡骨墓穴＝生存與施法（生命、防禦、冷卻、鬥氣、回復、反傷、凍結）。
+    //   aspd 攻擊速度（普攻與必殺技的出手頻率，game.js calcStats）：普攻流派的對應能力。sk_<技能>：補上沒有裝備對應的技能。
+    //   這些裝備只出現在新規則的掉落池（dg.*.g2，見 CFG.gn），舊版用戶端的場次照舊用原本的池子。
+    // 綠
+    g_sword1b: { name: '掠奪者短劍', li: 98, slot: 'weapon', cls: 'knight', q: 1, st: { atk: 10 }, ex: { aspd: 4 }, desc: '從商隊護衛手上搶來的輕短劍，比闊劍輕得多，揮得也快得多。' },
+    g_blade1b: { name: '獵頭木太刀', li: 99, slot: 'weapon', cls: 'swordsman', q: 1, st: { atk: 11 }, ex: { critd: 10 }, desc: '哥布林獵頭者削的硬木長刀，刀刃不利，打中要害卻能敲碎骨頭。' },
+    g_body1: { name: '掠奪者鎖子衫', li: 100, slot: 'body', q: 1, st: { hp: 16, def: 1.5 }, ex: { crit: 2, spd: 2 }, desc: '用搶來的鐵環胡亂串成的鎖子衫，輕得能邊跑邊砍。' },
+    g_legs1: { name: '疤兔皮短褲', li: 101, slot: 'legs', q: 1, st: { hp: 12, def: 1 }, ex: { spd: 3, dash: 5 }, desc: '疤兔毛皮縫的短褲，翻滾、閃躲都不卡腿。' },
+    g_neck1: { name: '獸爪繩鍊', li: 102, slot: 'neck', q: 1, st: {}, ex: { crit: 2, critd: 8 }, desc: '一串野獸的利爪，哥布林相信它能讓刀子找到要害。' },
+    c_staff1b: { name: '冥燭短杖', li: 103, slot: 'weapon', cls: 'mage', q: 1, st: { atk: 10 }, ex: { cdr: 3 }, desc: '頂端插著一截不滅殘燭的短杖，咒文念得比平常快半拍。' },
+    c_bow1b: { name: '骨弦短弓', li: 104, slot: 'weapon', cls: 'archer', q: 1, st: { atk: 10 }, ex: { aspd: 4 }, desc: '以細骨當弓弦的輕弓，拉得淺、放得快。' },
+    c_body1: { name: '裹屍麻衣', li: 105, slot: 'body', q: 1, st: { hp: 20, def: 2 }, ex: { regen: 0.1 }, desc: '一層又一層的裹屍布，厚得能擋下骷髏兵的鈍刀。' },
+    c_head1: { name: '骷髏面罩', li: 106, slot: 'head', q: 1, st: { hp: 12, def: 1 }, ex: { magnet: 15, xp: 4 }, desc: '掏空的骷髏頭蓋骨，戴上後眼窩裡看得見散落的魂火。' },
+    c_foot1: { name: '墓土短靴', li: 107, slot: 'foot', q: 1, st: { hp: 12, def: 1.5 }, ex: { thorn: 2 }, desc: '鞋頭包鐵的短靴，踢開撲上來的食屍鬼剛好。' },
+    // 藍：弓手、武士的專屬衣服（各兩件，兩個副本各一）＋手套、鞋子、腰帶、頭盔、褲子
+    g_body2a: { name: '獵手皮甲', li: 108, slot: 'body', cls: 'archer', q: 2, st: { hp: 26, def: 3 }, ex: { aspd: 4, sk_multi: 12 }, desc: '哥布林獵手隊長的皮甲，胸前的箭袋一次能抽出好幾支箭。' },
+    g_body2s: { name: '赤牙胴丸', li: 109, slot: 'body', cls: 'swordsman', q: 2, st: { hp: 30, def: 3.5 }, ex: { critd: 12, sk_dance: 12 }, desc: '漆成赤紅的輕胴，綁繩上掛著獠牙，劍舞時會一起叮噹作響。' },
+    g_hand2: { name: '掠奪者鐵手套', li: 110, slot: 'hand', q: 2, st: { atk: 4 }, ex: { crit: 4, aspd: 3 }, desc: '指節釘滿鐵刺的手套，哥布林掠奪者用它搶得又快又狠。' },
+    g_foot2: { name: '狼騎兵長靴', li: 111, slot: 'foot', q: 2, st: { hp: 12, def: 1 }, ex: { spd: 5, dash: 6 }, desc: '狼騎兵的長靴，滾著灰狼毛，跑起來沒有聲音。' },
+    g_belt2: { name: '戰利品皮帶', li: 112, slot: 'belt', q: 2, st: { hp: 16 }, ex: { fury: 8, gold: 8 }, desc: '扣環是一顆獸頭骨，打得越凶，掛上去的戰利品越多。' },
+    g_head2: { name: '狼首戰盔', li: 113, slot: 'head', q: 2, st: { hp: 18, def: 2 }, ex: { crit: 3, boss: 5 }, desc: '打成狼頭形狀的鐵盔，戴著它衝向大傢伙時特別有膽。' },
+    c_body2a: { name: '夜鴉斗篷', li: 114, slot: 'body', cls: 'archer', q: 2, st: { hp: 26, def: 3 }, ex: { cdr: 4, sk_gale: 12 }, desc: '墓穴守夜人的連帽斗篷，風從下襬灌進來，會捲成一道旋風。' },
+    c_body2s: { name: '冥鐵胴甲', li: 115, slot: 'body', cls: 'swordsman', q: 2, st: { hp: 34, def: 4 }, ex: { lifek: 0.1, regen: 0.08 }, desc: '黑鐵鑄成的胴甲，每斬倒一個亡者，冰冷的甲片就暖一分。' },
+    c_hand2: { name: '亡靈術士指套', li: 116, slot: 'hand', q: 2, st: { atk: 4 }, ex: { cdr: 4, fury: 6 }, desc: '指尖套著骨環的術士手套，結印時魔力不會漏掉。' },
+    c_foot2: { name: '守墓人鐵靴', li: 117, slot: 'foot', q: 2, st: { hp: 16, def: 2 }, ex: { thorn: 3, regen: 0.06 }, desc: '鉚著小骷髏的鐵靴，踩過墓穴千年也沒有磨穿。' },
+    c_belt2: { name: '縛屍鎖帶', li: 118, slot: 'belt', q: 2, st: { hp: 20, def: 1.5 }, ex: { regen: 0.12 }, desc: '捆過屍體的布帶浸過防腐香油，繫上後傷口不容易惡化。' },
+    c_legs2: { name: '霜縛腿甲', li: 119, slot: 'legs', q: 2, st: { hp: 22, def: 3 }, ex: { chill: 8 }, desc: '結著白霜的鐵腿甲，踢中的敵人會慢上半拍。' },
+    // 紫：衣服（近戰共用＝騎士款，武士可借穿；遠程共用＝法師款，弓手可借穿）、褲子、手套，以及頭、鞋、腰帶、項鍊、戒指的第二種取向
+    g_body3k: { name: '狂戰士獸骨鎧', li: 120, slot: 'body', cls: 'knight', q: 3, st: { hp: 40, def: 5 }, ex: { crit: 4, aspd: 5 }, desc: '血月狂戰士披掛的獸骨重鎧，穿上的人只想往前衝。騎士與武士都能穿。' },
+    g_body3m: { name: '血月祭袍', li: 121, slot: 'body', cls: 'mage', q: 3, st: { hp: 30, def: 4 }, ex: { crit: 4, aspd: 5 }, desc: '繡著血色彎月的祭司長袍，羽飾隨著詠唱的節奏抖動。法師與弓手都能穿。' },
+    g_legs3: { name: '霸王親衛綁褲', li: 122, slot: 'legs', q: 3, st: { hp: 24, def: 3 }, ex: { spd: 5, aspd: 4 }, desc: '霸王親衛的紅黑綁褲，金扣一緊，腳步就跟著快起來。' },
+    g_hand3: { name: '狂嵐獸爪套', li: 123, slot: 'hand', q: 3, st: { atk: 5 }, ex: { crit: 5, critd: 12 }, desc: '鍍金的獸爪手套，抓得住每一個破綻。' },
+    g_head3: { name: '哥布林戰帥盔', li: 124, slot: 'head', q: 3, st: { hp: 28, def: 3 }, ex: { boss: 8, crit: 3 }, desc: '插著紅羽的牛角戰盔，只有帶兵獵過大傢伙的戰帥才配戴。' },
+    g_neck3: { name: '霸王獠牙鍊', li: 125, slot: 'neck', q: 3, st: {}, ex: { crit: 4, critd: 18 }, desc: '霸王親手拔下的獠牙，磨得比刀還利。' },
+    c_body3k: { name: '守衛長骨鎧', li: 126, slot: 'body', cls: 'knight', q: 3, st: { hp: 46, def: 6 }, ex: { thorn: 5, sk_judge: 12 }, desc: '肋骨紋樣的象牙重鎧，聖光打在上頭會加倍反射。騎士與武士都能穿。' },
+    c_body3m: { name: '冥魂術士法袍', li: 127, slot: 'body', cls: 'mage', q: 3, st: { hp: 32, def: 4 }, ex: { cdr: 5, sk_ice: 12 }, desc: '紫黑法袍，袍角永遠結著一層霜，冰刺會從腳下自己長出來。法師與弓手都能穿。' },
+    c_legs3: { name: '骨鐵重脛甲', li: 128, slot: 'legs', q: 3, st: { hp: 32, def: 4 }, ex: { regen: 0.15, thorn: 4 }, desc: '膝上長著骨刺的重脛甲，撲上來的亡者先被刺穿。' },
+    c_hand3: { name: '冥火術士手套', li: 129, slot: 'hand', q: 3, st: { atk: 5 }, ex: { cdr: 5, fury: 10 }, desc: '燃著紫色冥火的手套，每一道咒文都在替下一道蓄力。' },
+    c_foot3b: { name: '霜骨戰靴', li: 130, slot: 'foot', q: 3, st: { hp: 20, def: 2.5 }, ex: { regen: 0.12, chill: 8 }, desc: '白骨與寒鐵打成的戰靴，站過的地方都會留下一層霜。' },
+    c_belt3: { name: '冥鎖魂帶', li: 131, slot: 'belt', q: 3, st: { hp: 30 }, ex: { dr: 3, regen: 0.1 }, desc: '骷髏扣環鎖著一縷殘魂，替主人擋下一部分的痛。' },
+    c_ring3: { name: '冥河封魂戒', li: 132, slot: 'ring', q: 3, st: { hp: 12 }, ex: { cdr: 4, chill: 10 }, desc: '暗色戒台上的綠石封著冥河的水，摸起來冰得發疼。' },
+    // 紅：補齊部位（每個副本 4 件非武器：哥布林 頭・手・鞋・戒指，墓穴 腰帶・衣服・褲子・項鍊）
+    g_hand4: { name: '霸王戰爪', li: 133, slot: 'hand', q: 4, st: { atk: 8 }, ex: { crit: 6, aspd: 6 }, desc: '霸王近衛的尖刺金爪，揮得越快，裂開的傷口越多。' },
+    g_foot4: { name: '霸王疾行靴', li: 134, slot: 'foot', q: 4, st: { hp: 20, def: 2.5 }, ex: { spd: 8, dash: 15 }, desc: '鑲著血紅寶石的翼飾戰靴，霸王的傳令兵穿著它一夜跑遍整片草原。' },
+    g_ring4: { name: '血月掠奪戒', li: 135, slot: 'ring', q: 4, st: { hp: 10 }, ex: { dmg: 8, critd: 20 }, desc: '新月形的紅寶石戒指，在血月下會滲出光來。' },
+    c_body4: { name: '巫妖王的冥魂披風', li: 136, slot: 'body', q: 4, st: { hp: 44, def: 6 }, ex: { cdr: 6, fury: 15 }, desc: '襯著冥魂火的破舊黑披風，巫妖王披著它看過一千年的死亡。所有職業都能穿。' },
+    c_legs4: { name: '亡骨君王脛甲', li: 137, slot: 'legs', q: 4, st: { hp: 40, def: 5 }, ex: { dr: 4, regen: 0.2 }, desc: '黑金脛甲，膝甲上的骷髏睜著紫色的眼睛。' },
+    c_neck4: { name: '巫妖王的魂匣', li: 138, slot: 'neck', q: 4, st: { hp: 20 }, ex: { dmg: 8, cdr: 5 }, desc: '一只小小的黑匣，裡頭的魂晶還在跳動——巫妖王的不死，有一部分就封在這裡。' }
 }
+// v1.13.0 新增的裝備（照 GEAR 的順序）。CFG.gn 與舊版用戶端的相容保護都用這份清單
+const GEAR_NEW = Object.keys(GEAR).slice(Object.keys(GEAR).indexOf('g_sword1b'))
 // 新道具
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
@@ -352,9 +403,54 @@ for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filte
 // 討伐寶箱的裝備格：王與終局王掉落池裡的有色裝備（王專屬裝備的第二個取得管道）。依品質挑格子時只從這份清單抽
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.wheel = [...new Set([...D.king, ...D.lord].map((e) => e[0]))].filter((k) => GEAR[k] && GEAR[k].q > 0) }
 
+// ───── v1.13.0 裝備池擴充（Beta）：新規則的掉落池 dg.<副本>.g2 = { mobs, king, lord, wheel }
+//   伺服器 _run_drop：用戶端版本 ≥ gn.cv 的請求用 g2 的池子，舊版用戶端照舊用上面的池子（不會拿到不認得的裝備，也不必全服重啟）。
+//   品質機率（pe／pk／pl、轉盤每格機率）完全不變，也沒有增加判定次數：只改「抽中某個品質之後，從哪些裝備裡抽、各佔多少權重」。
+//   權重設計：同品質裡武器合計約 1/3（藍色武器供過於求），防具與飾品約 2/3；紅色武器與紅色防具各半。
+//   BOSS 特色：哥布林（王與霸王）＝進攻取向的防具與飾品，亡骨墓穴（守衛長與巫妖王）＝生存與施法取向；各職業的武器與衣服兩邊都有。
+//   gn.k：這一版新增的裝備（舊版用戶端讀檔會丟掉，伺服器 _keep_new 依 gn 放回暫存箱）。gn.cv 在 Beta 是 Beta 的快取版本，正式發布時改成正式版的快取版本。
+CFG.v = 20 // v20（v1.13.0 Beta）：新增 41 件裝備與 g2 掉落池；舊版用戶端的掉落池、所有機率與獎勵都沒有改
+CFG.gn = { cv: 146, k: GEAR_NEW }
+const G2 = {
+    goblin: {
+        mobs: {
+            slime: W({ g_ring1: 100, g_belt1: 40, g_neck1: 40, g_ring2: 30, g_neck2: 10, g_legs2: 10, g_belt2: 10 }),
+            rabbit: W({ g_foot1: 100, g_legs1: 60, g_ring2: 40, g_legs2: 20, g_neck2: 10, g_foot2: 10 }),
+            goblin: W({ g_head1: 100, g_belt1: 80, g_body1: 60, g_sword1: 50, g_staff1: 50, g_bow1: 50, g_blade1: 50, g_legs2: 30, g_ring2: 10, g_neck2: 10, g_head2: 10 }),
+            archer: W({ g_hand1: 100, g_staff1: 40, g_bow1: 40, g_neck1: 40, g_neck2: 40, g_legs2: 30, g_ring2: 10, g_hand2: 10 }),
+            warrior: W({ g_sword1: 100, g_blade1: 100, g_sword1b: 60, g_blade1b: 60, g_head1: 60, g_body1: 40, g_neck2: 20, g_legs2: 20, g_ring2: 10, g_head2: 10 })
+        },
+        green: { g_sword1: 15, g_staff1: 15, g_bow1: 15, g_blade1: 15, g_sword1b: 10, g_blade1b: 10, g_head1: 15, g_hand1: 15, g_belt1: 15, g_body1: 15, g_foot1: 10, g_ring1: 10, g_legs1: 10, g_neck1: 10 },
+        blue: { g_sword2: 25, g_staff2: 25, g_bow2: 25, g_blade2: 25, g_body2k: 20, g_body2m: 20, g_body2a: 20, g_body2s: 20, g_hand2: 25, g_foot2: 25, g_belt2: 20, g_head2: 20, g_legs2: 15, g_neck2: 15, g_ring2: 15 },
+        kp: { g_ring3: 30, g_belt3: 25, g_foot3: 25, g_head3: 30, g_hand3: 30, g_legs3: 30, g_neck3: 25 },
+        lp: { g_sword3: 30, g_staff3: 30, g_bow3: 30, g_blade3: 30, g_body3k: 30, g_body3m: 30, g_neck3: 25, g_hand3: 25 },
+        red: { g_sword4: 35, g_staff4: 35, g_bow4: 35, g_blade4: 35, g_head4: 30, g_hand4: 30, g_foot4: 30, g_ring4: 30 },
+        gold: { g_hand5: 1, g_neck5: 1, g_legs5: 1, g_ring5: 1 }
+    },
+    crypt: {
+        mobs: {
+            skel: W({ c_sword1: 100, c_blade1: 100, c_ring1: 80, c_legs1: 60, c_body1: 40, c_head2: 40, c_ring2: 10, c_neck2: 10, c_legs2: 10 }),
+            ghoul: W({ c_hand1: 100, c_belt1: 80, c_neck1: 50, c_foot1: 40, c_neck2: 20, c_ring2: 20, c_head2: 20, c_hand2: 10 }),
+            necro: W({ c_staff1: 100, c_bow1: 100, c_staff1b: 60, c_bow1b: 60, c_neck1: 60, c_head1: 40, c_neck2: 40, c_ring2: 40, c_head2: 10, c_belt2: 10 }),
+            cguard: W({ c_sword1: 80, c_blade1: 80, c_legs1: 60, c_body1: 40, c_foot1: 30, c_head2: 40, c_ring2: 10, c_neck2: 10, c_foot2: 10 })
+        },
+        green: { c_sword1: 15, c_staff1: 15, c_bow1: 15, c_blade1: 15, c_staff1b: 10, c_bow1b: 10, c_legs1: 15, c_hand1: 15, c_belt1: 10, c_neck1: 10, c_ring1: 10, c_body1: 15, c_head1: 10, c_foot1: 10 },
+        blue: { c_sword2: 25, c_staff2: 25, c_bow2: 25, c_blade2: 25, c_body2k: 20, c_body2m: 20, c_body2a: 20, c_body2s: 20, c_hand2: 25, c_foot2: 25, c_belt2: 20, c_legs2: 20, c_neck2: 15, c_ring2: 15, c_head2: 15 },
+        kp: { c_head3: 30, c_foot3: 25, c_hand3: 30, c_legs3: 30, c_foot3b: 25, c_belt3: 30, c_ring3: 25 },
+        lp: { c_sword3: 30, c_staff3: 30, c_bow3: 30, c_blade3: 30, c_neck3: 30, c_body3k: 30, c_body3m: 30 },
+        red: { c_sword4: 35, c_staff4: 35, c_bow4: 35, c_blade4: 35, c_belt4: 30, c_body4: 30, c_legs4: 30, c_neck4: 30 },
+        gold: { c_head5: 1, c_hand5: 1, c_ring5: 1, c_body5k: 1, c_body5m: 1 }
+    }
+}
+for (const id in G2) {
+    const S = G2[id], g2 = { mobs: S.mobs, king: W({ ...S.green, ...S.blue, ...S.kp }), lord: W({ ...S.green, ...S.blue, ...S.lp, ...S.red, ...S.gold }) }
+    g2.wheel = [...new Set([...g2.king, ...g2.lord].map((e) => e[0]))].filter((k) => GEAR[k] && GEAR[k].q > 0)
+    CFG.dg[id].g2 = g2
+}
+
 // 擲骰（用戶端的訪客模式與本機測試用；伺服器的 _gear_pick／_board_make 是同一套演算法的 SQL 版）
 const BOARD_N = 20 // 討伐寶箱的格數（外圈 6×6）
-const dgCfg = (id) => CFG.dg[id]
+const dgCfg = (id) => { const D = CFG.dg[id]; return D && D.g2 ? { ...D, ...D.g2 } : D } // v1.13.0：這一版的用戶端一律用新規則的掉落池 g2（伺服器依用戶端版本決定，見 CFG.gn）
 const at = (a, i) => a[Math.min(Math.max(i, 0), a.length - 1)]
 const nDiff = (id) => (dgCfg(id) ? dgCfg(id).nd : 0) // 這個副本有幾個難度
 function pickW(list, wOf, rnd) { let tot = 0; for (const e of list) tot += wOf(e); let r = rnd() * tot; for (const e of list) if ((r -= wOf(e)) < 0) return e; return list[list.length - 1] }
@@ -433,5 +529,5 @@ function gearOdds(dg, diff, k, cls = '') {
 function qRange(diff, src) { const T = (src ? [src] : ['elite', 'king', 'lord']).map((s) => tblOf(s, diff)), a = T[0].map((_, i) => (T.some((t) => t[i] > 0) ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
 // 王專屬：只在王／終局王的掉落池、不在任何精英池裡的有色裝備（討伐委託標★）
 function bossOnly(dg, k) { const D = dgCfg(dg); return !!D && qOf(k) > 0 && D.wheel.includes(k) && !Object.values(D.mobs).some((p) => p.some((e) => e[0] === k)) }
-root.OL_LOOT = { GEAR, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
+root.OL_LOOT = { GEAR, GEAR_NEW, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)

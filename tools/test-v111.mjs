@@ -34,7 +34,7 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
 {
     const nw = Object.keys(L.GEAR).filter((k) => /^[gc]_(bow|blade)\d$/.test(k))
     ok(nw.length === 16, '弓手與武士各 8 把副本武器（2 副本 × 綠藍紫紅）', nw)
-    ok(prod.v >= 15 && beta.v === prod.v, '正式設定與測試設定同一版（v1.1.1 起；v1.2.0 公開後都是 v18）', [prod.v, beta.v])
+    ok(prod.v >= 15 && (beta.v === prod.v || (beta.gn && beta.v === prod.v + 1)), '正式設定與測試設定同一版（v1.1.1 起；Beta 測試新裝備池時測試設定可以新一版）', [prod.v, beta.v])
     ok(['pe', 'qmax', 'nofb'].every((k) => JSON.stringify(prod[k]) === JSON.stringify(beta[k])), '精英的品質機率（pe）、品質上限、不補抽規則和正式設定完全一樣（王與終局王的 pk／pl 在 v16 依每小時產量校準）')
     ok(nw.every((k) => prod.items[k] && prod.items[k].w === 1 && beta.items[k]), '新武器在正式設定裡（v1.1.1 公開）')
     const ek = (await db.query(`select k from public.enh_items`)).rows.map((r) => r.k)
@@ -52,7 +52,7 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
     ok(['g', 'c'].every((p) => [1, 2, 3, 4].every((q) => atk(`${p}_bow${q}`) === atk(`${p}_staff${q}`) && atk(`${p}_blade${q}`) === atk(`${p}_sword${q}`))), '固定攻擊力：弓 = 同階法杖、刀 = 同階騎士劍（v1.1.0 武器曲線）')
     ok(['archer', 'swordsman'].every((c) => [1, 2, 3, 4].every((q) => Object.keys(L.GEAR).some((k) => L.GEAR[k].cls === c && L.GEAR[k].slot === 'weapon' && L.GEAR[k].q === q))), '弓手、武士綠藍紫紅都有武器')
     const lis = Object.values({ ...L.GEAR, ...L.MISC }).map((I) => I.li).filter((x) => x != null)
-    ok(new Set(lis).size === lis.length && Math.max(...lis) < 100, '圖示格號不重複，且在 loot.png 的 10×10 範圍內')
+    ok(new Set(lis).size === lis.length && Math.max(...lis) < 140, '圖示格號不重複，且在 loot2.png 的 10×14 範圍內（v1.13.0 起）')
 }
 
 // ── 1. 職業與裝備
