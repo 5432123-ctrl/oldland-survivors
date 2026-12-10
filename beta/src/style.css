@@ -1518,8 +1518,8 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 
 /* ---------- 多人團本（src/raid.js）：討伐團長的視窗、城鎮的隊伍標記、戰鬥介面 ---------- */
 #raid { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #05050c66; }
-#raidWin { width: 560px; animation: winpop .14s backwards; }
-#raidWin.port { width: 344px; }
+#raidWin { width: min(96vw, 640px); animation: winpop .14s backwards; }
+#raidWin.land { width: min(96vw, 820px); }
 #raidBody { display: flex; flex-direction: column; gap: 7px; text-align: left; font-size: 12.5px; color: #cfc4a8; max-height: 78vh; overflow: hidden auto; }
 #raidBody .btn { min-width: 0; padding: 6px 12px; font-size: 14px; } #raidBody .btn.big { font-size: 16px; letter-spacing: 2px; padding: 8px 14px; }
 #raidBody .rboss { padding: 8px 10px; border: 1px solid var(--gold2); border-radius: 4px; background: linear-gradient(#2a1510cc, #140c0acc); }
@@ -1560,12 +1560,80 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidTeam .t { grid-column: 1 / -1; color: #ffb45a; font-weight: bold; } #raidTeam .rt.dn .t { color: #ff8a6a; }
 #raidTip { position: absolute; top: 27%; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 21px; font-weight: bold; letter-spacing: 2px; color: #fff3cf; text-shadow: 0 2px 3px #000, 0 0 10px #000, 0 0 16px #c2410c; }
 #raidTip.pop { animation: rtip .3s backwards; } @keyframes rtip { from { transform: translateX(-50%) scale(1.35); opacity: 0; } }
-#raidCards { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(96vw, 780px); max-height: 94vh; overflow: auto; padding: 16px 16px 12px; text-align: center;
-  background: linear-gradient(#1c1710f5, #0e0b07f5); border: 2px solid var(--gold2); border-radius: 8px; box-shadow: 0 0 0 200vmax #05050c99, 0 10px 36px #000; }
-#raidCards .rct b { display: block; font-size: 26px; color: var(--gold); letter-spacing: 5px; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; } #raidCards .rct span { display: block; margin-top: 4px; font-size: 14px; color: #cfc4a8; letter-spacing: 1px; }
-#raidCardRow { display: flex; gap: 12px; margin-top: 12px; } @media (max-width: 620px) { #raidCardRow { flex-direction: column; gap: 8px; } #raidCards { padding: 12px 10px 10px; } #raidCards .rct b { font-size: 21px; } }
-#raidCardBar { height: 6px; margin-top: 10px; background: #000a; border-radius: 3px; overflow: hidden; } #raidCardBar i { display: block; height: 100%; width: 100%; background: var(--gold); }
-#raidCards .rch { margin-top: 6px; font-size: 12.5px; color: #a99f88; }
+/* 團本選卡（安全時間）：可以占滿畫面，以好讀、好點為主。桌機與橫向三張並排，手機直向一列一張 */
+#raidCards { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(97vw, 1040px); max-height: 97vh; max-height: 97dvh; overflow: auto; padding: 18px 18px 14px; text-align: center;
+  background: linear-gradient(#17120cfa, #0a0805fa); border: 2px solid var(--gold2); border-radius: 8px; box-shadow: 0 0 0 200vmax #05050cb8, 0 10px 36px #000; }
+#raidCards .rct b { display: block; font-size: 30px; color: var(--gold); letter-spacing: 6px; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; }
+#raidCards .rct span { display: block; margin-top: 4px; font-size: 17px; font-weight: bold; color: #fff3cf; letter-spacing: 1px; }
+#raidCardRow { display: flex; gap: 16px; margin-top: 14px; align-items: stretch; }
+#raidCardRow .card { min-height: 340px; padding: 44px 16px 18px; gap: 10px; border-width: 3px; background: linear-gradient(#211b12, #0c0a07); }
+#raidCardRow .card.sg.q1 { background: linear-gradient(#17251a, #090d08); } #raidCardRow .card.sg.q2 { background: linear-gradient(#22183a, #0c0812); }
+#raidCardRow .card.sg.q3 { background: linear-gradient(#361411, #100606); } #raidCardRow .card.sg.q4 { background: linear-gradient(#382b0c, #120d04); }
+#raidCardRow .card .ql { min-width: 104px; padding: 4px 16px 5px; font-size: 17px; letter-spacing: 6px; text-indent: 6px; }
+#raidCardRow .card .chip { width: 72px; height: 72px; font-size: 38px; flex: none; }
+#raidCardRow .card .txt { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+#raidCardRow .card .nm { font-size: 26px; font-weight: bold; color: #fff; letter-spacing: 2px; text-shadow: 0 2px 3px #000; line-height: 1.25; }
+#raidCardRow .card .tag { font-size: 16px; color: #d5e2f0; } #raidCardRow .card .tag b { font-size: 19px; color: #fff; } #raidCardRow .card .tag.new { color: #ffc06a; font-weight: bold; }
+#raidCardRow .card .gt { margin-top: 6px; font-size: 18px; font-weight: bold; color: var(--q); letter-spacing: 1px; filter: brightness(1.2); }
+#raidCardRow .card .gv { font-size: 30px; font-weight: bold; color: #fff; line-height: 1.3; text-shadow: 0 0 12px var(--qg), 0 2px 3px #000; }
+#raidCardRow .card.mut .gv { font-size: 18px; font-weight: bold; line-height: 1.55; color: #fff3e6; }
+#raidCardRow .card .gs { font-size: 16px; line-height: 1.55; color: #e8dcb8; }
+#raidCardRow .card .gcap { width: 100%; margin-top: 4px; padding: 6px 10px; font-size: 15px; line-height: 1.55; color: #e8dcb8; background: #00000073; } #raidCardRow .card .gcap small { font-size: 14px; color: #cfc4a8; }
+#raidCardRow .card .ds { margin-top: 6px; padding-top: 8px; font-size: 16px; line-height: 1.6; color: #e8dcb8; }
+#raidCardRow .card .key { font-size: 15px; padding: 1px 10px; color: #cfc4a8; border-color: #8a7d5e; }
+#raidCardBar { height: 8px; margin-top: 14px; background: #000a; border-radius: 4px; overflow: hidden; } #raidCardBar i { display: block; height: 100%; width: 100%; background: var(--gold); }
+#raidCards .rch { margin-top: 8px; font-size: 15px; color: #cfc4a8; }
+/* 橫向的矮螢幕（手機橫拿）：三張並排，壓縮直向間距，不縮小重點文字 */
+@media (max-height: 520px) and (min-width: 621px) {
+  #raidCards { padding: 8px 12px 8px; } #raidCards .rct { display: flex; align-items: baseline; justify-content: center; gap: 14px; } #raidCards .rct b { font-size: 21px; letter-spacing: 3px; } #raidCards .rct span { margin: 0; font-size: 15px; }
+  #raidCardRow { gap: 10px; margin-top: 8px; } #raidCardRow .card { min-height: 0; padding: 32px 10px 10px; gap: 5px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: center; }
+  #raidCardRow .card .ql { font-size: 15px; padding: 2px 12px 3px; min-width: 84px; } #raidCardRow .card .chip { width: 46px; height: 46px; font-size: 25px; } #raidCardRow .card .txt { gap: 3px; }
+  #raidCardRow .card .nm { font-size: 21px; } #raidCardRow .card .tag { font-size: 14.5px; } #raidCardRow .card .tag b { font-size: 16px; } #raidCardRow .card .gt { margin-top: 2px; font-size: 16px; } #raidCardRow .card .gv { font-size: 24px; }
+  #raidCardRow .card.mut .gv { font-size: 15.5px; line-height: 1.45; } #raidCardRow .card .gs { font-size: 14.5px; line-height: 1.4; } #raidCardRow .card .gcap { font-size: 13.5px; padding: 3px 8px; line-height: 1.4; } #raidCardRow .card .ds { margin-top: 2px; padding-top: 4px; font-size: 14px; line-height: 1.4; }
+  #raidCardRow .card .key { display: none; } #raidCardBar { margin-top: 8px; height: 6px; } #raidCards .rch { display: none; }
+}
+/* 手機直向：一列一張，圖示在左、文字靠左；每張卡都是一整列的點擊範圍，卡片之間留間距避免誤觸 */
+@media (max-width: 620px) {
+  #raidCards { width: 100vw; max-height: 100vh; max-height: 100dvh; padding: 12px 10px 10px; border-left: 0; border-right: 0; border-radius: 0; } #raidCards .rct b { font-size: 24px; letter-spacing: 4px; } #raidCards .rct span { font-size: 16px; }
+  #raidCardRow { flex-direction: column; gap: 12px; margin-top: 10px; }
+  #raidCardRow .card { min-height: 132px; flex-direction: row; align-items: center; text-align: left; padding: 34px 12px 12px; gap: 12px; }
+  #raidCardRow .card .ql { left: 0; transform: none; border-radius: 0 0 8px 0; min-width: 0; padding: 3px 14px 4px; font-size: 16px; letter-spacing: 4px; text-indent: 0; }
+  #raidCardRow .card .chip { width: 60px; height: 60px; font-size: 32px; } #raidCardRow .card .txt { align-items: flex-start; gap: 3px; flex: 1; min-width: 0; }
+  #raidCardRow .card .nm { font-size: 22px; display: block; } #raidCardRow .card .tag { display: block; margin: 0; font-size: 15px; } #raidCardRow .card .tag b { font-size: 17px; }
+  #raidCardRow .card .gt { margin-top: 3px; font-size: 16px; } #raidCardRow .card .gv { font-size: 25px; } #raidCardRow .card.mut .gv { font-size: 16.5px; line-height: 1.5; }
+  #raidCardRow .card .gs { font-size: 15px; line-height: 1.45; } #raidCardRow .card .gcap { font-size: 14px; padding: 4px 8px; } #raidCardRow .card .gcap span { display: flex; margin: 0; } #raidCardRow .card .gcap small { display: block; }
+  #raidCardRow .card.sg .ds { display: block; margin-top: 4px; padding-top: 5px; font-size: 14.5px; line-height: 1.5; } #raidCardRow .card .key { display: none; } #raidCards .rch { font-size: 13.5px; }
+}
 #raidMenu { z-index: 12; }
 #overLoot .rloot { font-size: 16px; line-height: 1.7; color: #e8dcb8; }
 @media (max-width: 700px) { #raidTip { font-size: 16px; top: 24%; } #raidTeam { width: 124px; top: 124px; } #raidTeam .rt { font-size: 10.5px; padding: 2px 5px; } }
+
+/* ── 團本介面的字級與按鈕（2026-12-11）：手機的點擊範圍至少 44px、按鈕之間留間距；不再把電腦版視窗等比例縮小 */
+#raidBody { gap: 10px; font-size: 15px; line-height: 1.5; color: #e2d8bd; max-height: calc(100vh - 86px); max-height: calc(100dvh - 86px); }
+#raidBody .btn { min-height: 44px; padding: 8px 14px; font-size: 16px; } #raidBody .btn.big { min-height: 50px; font-size: 19px; letter-spacing: 3px; padding: 10px 16px; }
+#raidBody .rbn b { font-size: 24px; } #raidBody .rbn span { font-size: 15px; } #raidBody .rbt { font-size: 14px; color: #cfc4a8; } #raidBody .rbl { font-size: 15px; } #raidBody .rboss ul { font-size: 14.5px; line-height: 1.6; } #raidBody .rbd { font-size: 14.5px; }
+#raidBody .rweek { gap: 6px 18px; padding: 9px 12px; font-size: 15px; } #raidBody .hint { font-size: 14px; line-height: 1.55; color: #cfc4a8; }
+#raidBody .rsec { gap: 10px; } #raidBody .rrow3 { gap: 10px; } #raidBody .rrow3 .btn { padding: 8px 6px; }
+#raidWin.port .rrow3 .btn { font-size: 15px; letter-spacing: 0; } #raidWin.port .rrow3 .btn.big { font-size: 16.5px; letter-spacing: 1px; } #raidWin.port .rbn b { font-size: 21px; }
+#raidBody .rjoin { gap: 10px; } #raidBody .rjoin .field { min-height: 44px; padding: 8px 10px; font-size: 16px; } #raidBody .rjoin .btn { min-width: 84px; }
+#raidBody .rlt { font-size: 15px; padding-bottom: 4px; } #raidBody .rlt span { font-size: 13.5px; }
+#raidBody .rlist { gap: 8px; max-height: 180px; } #raidBody .rlist.big { max-height: 46vh; min-height: 110px; }
+#raidBody .rl, #raidBody .rinv { min-height: 52px; gap: 10px; padding: 5px 6px 5px 10px; font-size: 15px; } #raidBody .rl i { font-size: 16px; font-weight: bold; } #raidBody .rl .btn, #raidBody .rinv .btn { min-width: 76px; }
+#raidBody .rinv { flex-wrap: wrap; } #raidBody .rinv span { flex: 1 1 100%; white-space: normal; }
+#raidBody .rhd { gap: 8px 12px; font-size: 14.5px; } #raidBody .rhd b { font-size: 19px; } #raidBody .rhd .btn { min-height: 40px; padding: 5px 14px; font-size: 15px; } #raidBody .rcode { font-size: 21px; }
+#raidBody .rmem { gap: 6px; } #raidBody .rm { min-height: 46px; gap: 10px; padding: 4px 6px 4px 12px; font-size: 14.5px; } #raidBody .rm .rn { font-size: 17px; } #raidBody .rm .rr { font-weight: bold; }
+#raidBody .rm .rk { min-height: 38px; min-width: 64px; padding: 4px 10px; font-size: 14.5px; } #raidBody .rmsg { padding: 9px 12px; font-size: 15px; }
+#raidWin .wtitle { height: 28px; font-size: 18px; } #raidWin .wx { width: 40px; height: 34px; right: -6px; top: -6px; font-size: 17px; }
+#raidWin.land #raidBody { max-height: calc(100vh - 100px); max-height: calc(100dvh - 100px); gap: 8px; } #raidWin.land .rboss.min { display: flex; align-items: baseline; gap: 14px; padding: 5px 10px; } #raidWin.land .rweek { padding: 5px 12px; } #raidWin.land .rweek { grid-template-columns: repeat(4, auto); } #raidWin.land .rweek div { justify-content: flex-start; gap: 8px; }
+#raidWin.land .rmem { display: grid; grid-template-columns: 1fr 1fr; }
+#raidInfo { font-size: 15.5px; } #raidTeam .rt { font-size: 12.5px; } @media (max-width: 700px) { #raidInfo { font-size: 14px; max-width: 96vw; white-space: normal; text-align: center; } #raidTeam .rt { font-size: 11.5px; } }
+/* 團本的結算與戰鬥選單 */
+#over.raid .box { width: min(94vw, 480px); gap: 12px; } #over.raid #overStats { width: 100%; font-size: 16px; } #over.raid #overStats div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; }
+#over.raid #overStats span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cfc4a8; } #over.raid #overStats b { flex: none; white-space: nowrap; color: #fff3cf; }
+#over.raid #overStats .rrow { border-top: 1px solid #ffffff14; } #over.raid #overStats .rrow.me span { color: var(--gold); }
+#over.raid #overLoot { width: 100%; font-size: 16px; line-height: 1.6; } #over.raid #overLoot .hint { font-size: 14.5px; line-height: 1.6; color: #cfc4a8; } #over.raid .rloot { font-size: 18px; color: #fff3cf; }
+#over.raid .btn, #raidMenu .btn { min-height: 50px; width: 100%; max-width: 340px; font-size: 18px; margin-top: 4px; } #raidMenu .box { gap: 14px; }
+#raidBody .ract .btn.big { flex: 2 1 0; } #raidBody .ract .btn { white-space: nowrap; } #raidWin.port .ract .btn.big { font-size: 16.5px; letter-spacing: 0; padding: 10px 4px; }
+#raidWin.port .rhd .btn { margin-left: 0; flex: 1 1 100%; }
+/* 準備／出發這一列固定在視窗底部：內容要捲動時也一定按得到 */
+#raidBody .ract { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: linear-gradient(#1c1c2400, #1c1c24f2 28%); }

@@ -65,7 +65,7 @@ window.OLRaid = function (E) {
         hud.innerHTML = '<div id="raidInfo"></div><div id="raidTeam"></div><div id="raidTip"></div><div id="raidCards" class="hidden"><div class="rct"><b id="raidCardTtl"></b><span id="raidCardSub"></span></div><div id="raidCardRow"></div><div id="raidCardBar"><i></i></div><div class="rch">點選或按 1 / 2 / 3　・　安全時間內王不會行動、不會受傷；時間到會自動選擇剩下的強化</div></div>'
         $('#hud').appendChild(hud)
         const menu = document.createElement('div'); menu.id = 'raidMenu'; menu.className = 'screen overlay hidden'
-        menu.innerHTML = '<div class="box"><h2>討伐進行中</h2><div class="hint" style="font-size:14px;line-height:1.7">團隊討伐不能暫停：隊友還在戰鬥。<br>放棄之後沒有獎勵，也不會扣本週次數；隊友會繼續打下去。</div><button class="btn big" data-m="go">繼續戰鬥</button><button class="btn" data-m="quit">放棄討伐並返回城鎮</button></div>'
+        menu.innerHTML = '<div class="box"><h2>討伐進行中</h2><div class="hint" style="font-size:15.5px;line-height:1.7;color:#e8dcb8">團隊討伐不能暫停：隊友還在戰鬥。<br>放棄之後沒有獎勵，也不會扣本週次數；隊友會繼續打下去。</div><button class="btn big" data-m="go">繼續戰鬥</button><button class="btn" data-m="quit">放棄討伐並返回城鎮</button></div>'
         document.body.appendChild(menu)
         menu.addEventListener('click', (e) => { const el = e.target.closest('[data-m]'); if (!el) return; E.show('#raidMenu', false); if (el.dataset.m === 'quit') leaveFight() })
         window.addEventListener('resize', layout)
@@ -80,8 +80,7 @@ window.OLRaid = function (E) {
     function layout() {
         if (!R.open) return
         const w = $('#raidWin'), port = E.W < 600 && E.H > E.W
-        w.classList.toggle('port', port); w.style.zoom = 1
-        w.style.zoom = clamp(Math.min((E.W - 8) / w.offsetWidth, (E.H - 10) / w.offsetHeight), 0.5, 1.25).toFixed(3)
+        w.classList.toggle('port', port); w.classList.toggle('land', !port && E.H < 520); w.style.zoom = ''
     }
     const room = () => (R.st && R.st.room) || null
     function take(r) {
@@ -145,7 +144,7 @@ window.OLRaid = function (E) {
     function render() {
         if (!R.open) return
         const st = R.st, D = BOSSES[R.boss]; let h = ''
-        h += `<div class="rboss${st && (st.room || R.view === 'list') ? ' min' : ''}"><div class="rbn"><b>${D.name}</b><span>${D.title}</span></div><div class="rbt">${D.tag}</div><div class="rbl">${D.lore}</div><ul>${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
+        h += `<div class="rboss${(st && (st.room || R.view === 'list')) || (E.H < 520 && E.W > E.H) ? ' min' : ''}"><div class="rbn"><b>${D.name}</b><span>${D.title}</span></div><div class="rbt">${D.tag}</div><div class="rbl">${D.lore}</div><ul>${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
             + '<div class="rbd">討伐成功時，每位隊員<b>各自獨立</b>獲得一次〈哥布林之夜〉稀有裝備（<span style="color:#6aa8ff">藍</span>／<span style="color:#c38bff">紫</span>／<span style="color:#ff6a5a">紅</span>）的掉落機會，機率遠高於單人副本。</div></div>'
         if (!E.acct()) h += '<div class="rmsg">團隊討伐需要連上伺服器的帳號（訪客帳號也可以）。請確認已經登入並連線。</div>'
         else if (R.off) h += '<div class="rmsg">伺服器還沒有更新，討伐團暫時不能使用。</div>'
@@ -175,8 +174,8 @@ window.OLRaid = function (E) {
             return h + '<div class="hint">列表每幾秒會自動更新。加入後等隊長按下出發。</div></div>'
         }
         h += `<div class="rrow3"><button class="btn big" data-a="match" data-off="${can ? 0 : 1}">隨機匹配</button><button class="btn" data-a="create">建立隊伍</button><button class="btn" data-a="list">隊伍列表${ls.length ? '（' + ls.length + '）' : ''}</button></div>`
-        h += '<div class="hint">隨機匹配：和其他正在匹配的勇者組成 2–4 人隊伍，人到齊（或等待片刻）就自動出發。建立隊伍：用隊伍代碼或邀請找朋友，也可以在隊伍裡按「公開招募」讓其他勇者從隊伍列表加入；由隊長決定何時出發。</div>'
         h += '<div class="rjoin"><input id="raidCode" class="field" maxlength="8" placeholder="輸入隊伍代碼" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">加入</button></div>'
+        h += '<div class="hint">隨機匹配：和其他正在匹配的勇者組成 2–4 人隊伍，人到齊（或等待片刻）就自動出發。建立隊伍：用隊伍代碼或邀請找朋友，也可以在隊伍裡按「公開招募」讓其他勇者從隊伍列表加入；由隊長決定何時出發。</div>'
         return h + '</div>'
     }
     function roomHtml(rm, st) {
@@ -191,7 +190,7 @@ window.OLRaid = function (E) {
         }
         h += '</div>'
         if (!rm.auto) h += '<div class="rjoin"><input id="raidInv" class="field" maxlength="24" placeholder="輸入勇者名稱邀請" autocomplete="off" spellcheck="false"><button class="btn" data-a="inv">邀請</button></div>'
-        h += '<div class="rrow3">'
+        h += '<div class="rrow3 ract">'
         if (rm.auto) h += '<button class="btn" data-a="leave">取消匹配</button>'
         else {
             if (rm.lead) h += `<button class="btn big" data-a="start" data-off="${n >= mn && allReady ? 0 : 1}">出發討伐${n < mn ? `（至少 ${mn} 人）` : allReady ? '' : '（等待準備）'}</button>`
@@ -233,13 +232,14 @@ window.OLRaid = function (E) {
         if (!ok) { E.banner('網路不穩，戰場素材沒有下載完成。請到討伐團長那裡按「重返戰場」'); return }
         if (E.state !== 'town') return
         const cfg = ((R.st && R.st.cfg && R.st.cfg.boss) || {})[rm.boss] || {}
-        R.next = { rm, t: el0 + (performance.now() - at0) / 1000, limit: +cfg.limit || 480 }
+        R.next = { rm, t: el0 + (performance.now() - at0) / 1000, limit: +cfg.limit || 480, grace: +cfg.grace || 60 }
         if (!E.raidGo()) { R.next = null; E.banner('現在不能進入戰場，請稍後再試。') }
     }
     const pre = () => !!R.next
     // newGame 的最後：把這一場佈置成團本
     function setup() {
         const G = E.G, N = R.next, rm = N.rm, D = BOSSES[rm.boss]; R.next = null
+        D.pzCap = Math.max(50, (N.grace || 60) - 60) // 不計入時限的安全時間上限：跟著伺服器的結算緩衝走（緩衝 60 秒時只能抵 50 秒）
         dom()
         G.raid = true; G.pot = null; G.pk = 0; G.gk = null
         G.dg = Object.assign({}, G.dg, { name: D.name + '・' + D.title, ground: 'raidGround', props: [], raid: true })
@@ -279,6 +279,7 @@ window.OLRaid = function (E) {
         if (B) { const c = E.net(); if (c) c.unsub('r/' + B.key + '/#') }
         B = null; R.next = null
         if ($('#raidHud')) { E.show('#raidHud', false); E.show('#raidMenu', false) }
+        if ($('#over')) $('#over').classList.remove('raid')
         if ($('#btnRetry')) E.show('#btnRetry', true)
         if (R.open) close()
     }
@@ -838,7 +839,7 @@ window.OLRaid = function (E) {
         const G = E.G, r = B.result, S = B.S, D = B.D; B.shown = true
         E.show('#raidCards', false); E.show('#raidMenu', false); B.cards = null
         let tot = 0; for (const s of B.slots) tot += (S.pl[s] && S.pl[s].dd) || 0
-        const rows = B.slots.map((s) => { const q = S.pl[s] || { dd: 0, mp: 0 }; return `<div><span>${esc((B.mem[s] || {}).n || '隊友')}${s === B.me ? '（你）' : ''}</span><b>輸出 ${tot > 0 ? Math.round(q.dd / tot * 100) : 0}%・合作 ${Math.floor(q.mp)} 次</b></div>` }).join('')
+        const rows = B.slots.map((s) => { const q = S.pl[s] || { dd: 0, mp: 0 }; return `<div class="rrow${s === B.me ? ' me' : ''}"><span>${esc((B.mem[s] || {}).n || '隊友')}${s === B.me ? '（你）' : ''}</span><b>輸出 ${tot > 0 ? Math.round(q.dd / tot * 100) : 0}%・合作 ${Math.floor(q.mp)} 次</b></div>` }).join('')
         $('#overTitle').textContent = r.win ? '討伐成功！' : '討伐失敗'
         $('#overStats').innerHTML = `<div><span>團隊討伐</span><b>${D.name}・${D.title}</b></div><div><span>戰鬥時間</span><b>${E.fmtTime(Math.max(0, (S.te || B.t) - (S.pz || 0) - (S.Tb || S.T0)))}</b></div><div><span>到達階段</span><b>${D.phName[S.ph] || ''}</b></div>${rows}`
         let h = ''
@@ -857,6 +858,7 @@ window.OLRaid = function (E) {
         if (r.week) h += `<div class="hint">本週討伐：${r.week.fu + r.week.pu} / ${r.week.free + r.week.extra} 次${r.week.cost == null ? '（已達上限）' : +r.week.cost > 0 ? `，下一次需要 ◆ ${r.week.cost}` : `，還有 ${r.week.free - r.week.fu} 次免費`}</div>`
         $('#overLoot').innerHTML = h
         E.show('#btnRetry', false); E.show('#btnEndless', false); E.show('#pause', false)
+        $('#over').classList.add('raid')
         E.state = 'over'; G.over = true; E.joyStop(); E.show('#over', true); E.playBgm('menu')
     }
     function menu() { const m = $('#raidMenu'); if (!m || !B || B.shown) return; E.show('#raidMenu', m.classList.contains('hidden')) }
