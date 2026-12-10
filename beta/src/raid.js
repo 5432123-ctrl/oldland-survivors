@@ -23,7 +23,7 @@ window.OLRaid = function (E) {
             R: 640, R3: 500, sc: [1, 1, 1.45, 2], phHp: [0, 0.78, 0.42],
             hp: [0, 86000, 172000, 258000, 344000], // 依開戰人數：每多一人多一份生命（選卡改成三批後總張數變少，生命同步下修約 12%）
             nAtk: [1, 1, 1, 0.9, 0.82], nMech: [1, 1, 1, 0.94, 0.88], // 依場上人數：王的出手與合作機制更頻繁（人多時每個人被點名的機會才不會變少）
-            picks: [9, 0, 7, 6], safeOpen: 27, safeMax: 25, safeMin: 3.4, pzCap: 50, // 選卡：開場 9 張（最多 40 秒）、進入第二／三階段各 7／6 張（各最多 25 秒）；全員選完就提早繼續。安全時間不算進討伐時限，全場合計最多抵 50 秒（伺服器的結算緩衝是 60 秒）
+            grace: 140, picks: [9, 0, 7, 6], safeOpen: 27, safeMax: 25, safeMin: 3.4, pzCap: 50, // 選卡：開場 9 張（最多 40 秒）、進入第二／三階段各 7／6 張（各最多 25 秒）；全員選完就提早繼續。安全時間（含開場整段選卡）不算進討伐時限，上限＝結算緩衝 − 40 秒（grace 140 → 100 秒）；grace 要和伺服器 raid 設定的 boss.gobking.grace 相同（伺服器不回傳這個值）
             spd: [0, 80, 90, 98], atkCd: [0, 3.3, 2.8, 2.4], dmg: [0, 40, 54, 70], touch: [0, 18, 26, 34],
             addHp: [520, 1900], addSpd: [68, 54],
             phName: ['集結', '第一階段・哥布林王', '第二階段・巨獸化', '第三階段・滅世巨王'],
@@ -232,14 +232,14 @@ window.OLRaid = function (E) {
         if (!ok) { E.banner('網路不穩，戰場素材沒有下載完成。請到討伐團長那裡按「重返戰場」'); return }
         if (E.state !== 'town') return
         const cfg = ((R.st && R.st.cfg && R.st.cfg.boss) || {})[rm.boss] || {}
-        R.next = { rm, t: el0 + (performance.now() - at0) / 1000, limit: +cfg.limit || 480, grace: +cfg.grace || 60 }
+        R.next = { rm, t: el0 + (performance.now() - at0) / 1000, limit: +cfg.limit || 480, grace: +cfg.grace || BOSSES[rm.boss].grace || 60 }
         if (!E.raidGo()) { R.next = null; E.banner('現在不能進入戰場，請稍後再試。') }
     }
     const pre = () => !!R.next
     // newGame 的最後：把這一場佈置成團本
     function setup() {
         const G = E.G, N = R.next, rm = N.rm, D = BOSSES[rm.boss]; R.next = null
-        D.pzCap = Math.max(50, (N.grace || 60) - 60) // 不計入時限的安全時間上限：跟著伺服器的結算緩衝走（緩衝 60 秒時只能抵 50 秒）
+        D.pzCap = Math.max(50, (N.grace || 60) - 40) // 不計入時限的安全時間上限：跟著伺服器的結算緩衝走，留 40 秒給結算與網路（緩衝 140 → 100 秒，足夠開場＋兩次轉換的完整選卡）
         dom()
         G.raid = true; G.pot = null; G.pk = 0; G.gk = null
         G.dg = Object.assign({}, G.dg, { name: D.name + '・' + D.title, ground: 'raidGround', props: [], raid: true })
@@ -374,7 +374,7 @@ window.OLRaid = function (E) {
     function simNew() {
         const D = B.D, mx = D.hp[clamp(B.n0, 1, 4)]
         const Tb = Math.max(B.t + 8, 13) // 原本的集結時間；開場選卡最多再加 safeOpen 秒（多出來的不算進時限）
-        return { ep: 1, h: B.me, q: 0, t: B.t, Tb, T0: Tb + D.safeOpen, pz: 0, sf: 0, s0: 0, ph: 0, ok: 0, gt: 0, mc: [0, 0, 0, 0], mf: [0, 0, 0, 0], hp: mx, mx, x: 0, y: -150, d: 0, sc: 1, R: D.R, en: 0, arm: 0, vu: 0,
+        return { ep: 1, h: B.me, q: 0, t: B.t, Tb, T0: Tb + D.safeOpen, z0: B.t0 > 6 ? B.t : 0, pz: 0, sf: 0, s0: 0, ph: 0, ok: 0, gt: 0, mc: [0, 0, 0, 0], mf: [0, 0, 0, 0], hp: mx, mx, x: 0, y: -150, d: 0, sc: 1, R: D.R, en: 0, arm: 0, vu: 0,
             a: { k: 'idle', t: 0 }, an: 0, ak: 0, ap: 0, tg: -1, cd: { atk: 3, mech: 7, tgt: 0, add: 30, bomb: 6 }, mi: 0, m: null, ad: [], ai: 1, pl: {}, ev: [], ei: 1, res: null, why: '', wp: 0 }
     }
     const ev = (...a) => { const S = B.S; S.ev.push([S.ei++, +S.t.toFixed(2), ...a]) }
@@ -417,7 +417,7 @@ window.OLRaid = function (E) {
         const busy = () => B.slots.some((s) => { const o = pos(s); return o.on && o.pick }) // 還有人在選卡
         if (S.ph === 0) { // 集結＋開場選卡：全員選完就提早開戰（至少等到原本的集結時間前 3 秒）
             if (S.T0 - S.t > 3 && S.t >= S.Tb - 3 && !busy()) S.T0 = S.t + 3
-            if (S.t >= S.T0) { S.pz = clamp(S.t - S.Tb, 0, D.pzCap); S.ph = 1; S.a = { k: 'roar', t: 0, dur: 2.2, s0: 1, s1: 1 }; ev('ph', 1); S.cd.mech = 6 }
+            if (S.t >= S.T0) { S.pz = clamp(S.t - (S.z0 || 0), 0, D.pzCap); S.ph = 1; S.a = { k: 'roar', t: 0, dur: 2.2, s0: 1, s1: 1 }; ev('ph', 1); S.cd.mech = 6 }
             return
         }
         if (S.sf) { // 階段轉換的安全時間：王在變身、不行動也不受傷；全員選完（或時間到）才繼續
@@ -739,7 +739,7 @@ window.OLRaid = function (E) {
     // ── 戰場成長：只在安全時間選卡——開場一批、進入第二／第三階段各一批（D.picks）。戰鬥中不再跳出技能卡。
     //    安全時間結束時還沒選的，自動選品質最高的；中途重新進場的人直接補齊（自動選）。
     const safeNow = (S) => !!S && !S.res && (S.ph === 0 || !!S.sf)
-    const paused = (S) => (S ? Math.min(B.D.pzCap, (S.pz || 0) + (S.res ? 0 : S.sf ? Math.max(0, S.t - S.s0) : S.ph === 0 ? Math.max(0, S.t - S.Tb) : 0)) : 0) // 不算進時限的秒數
+    const paused = (S) => (S ? Math.min(B.D.pzCap, (S.pz || 0) + (S.res ? 0 : S.sf ? Math.max(0, S.t - S.s0) : S.ph === 0 ? Math.max(0, S.t - (S.z0 || 0)) : 0)) : 0) // 不算進時限的秒數：開場選卡從頭算起（中途全隊重開時從重開那一刻算）
     const fightT = () => (B.S && B.S.res ? B.S.te || B.t : B.t) - paused(B.S) // 算進時限的經過時間
     function grant(n) { const G = E.G; if (n <= 0) return; G.p.lvl += n; if (!G.sgMax) { if (!G.lvlQueue && !B.cards) { B.lvTot = 0; B.lvDone = 0 } G.lvlQueue += n; B.lvTot += n } }
     const bestOf = (list) => { let b = 0, bv = -1; list.forEach((ch, i) => { const q = (ch.q | 0) + (ch.lv ? 0.5 : 0); if (q > bv) { bv = q; b = i } }); return b }
@@ -817,7 +817,7 @@ window.OLRaid = function (E) {
         const pl = {}; for (const s of B.slots) { const q = S.pl[s]; if (q) pl[s] = [Math.round(q.dd || 0), Math.round((q.mp || 0) * 2) / 2, q.dz || 0, Math.round(q.mv || 0)] }
         const mcf = (a) => [1, 2, 3].map((i) => (a && a[i]) || 0)
         act.push({ v: 1, me: B.me, h: S.h, ep: S.ep, n: B.n0, ph: S.ph, hp: Math.max(0, Math.round(S.hp)), mx: S.mx, en: S.en, why: S.why || '', mc: mcf(S.mc), mf: mcf(S.mf), d: Math.round(B.dc || 0), lv: E.G.p.lvl, pl,
-            pz: Math.round(S.pz || 0), ft: Math.round(Math.max(0, (S.te || B.t) - (S.pz || 0) - (S.Tb || S.T0))) }) // pz＝安全時間（選卡、變身）合計秒數、ft＝扣掉安全時間與集結的實際戰鬥秒數；p_t 仍是含安全時間的經過秒數，和伺服器的時間一致
+            pz: Math.round(S.pz || 0), ft: Math.round(Math.max(0, (S.te || B.t) - (S.pz || 0))) }) // pz＝安全時間（選卡、變身）合計秒數、ft＝扣掉安全時間與集結的實際戰鬥秒數；p_t 仍是含安全時間的經過秒數，和伺服器的時間一致
         let r = null
         for (let i = 0; i < 45 && B === my; i++) {
             r = await E.endRpc({ p_room: my.id, p_res: my.res, p_t: Math.round(S.te || my.t), p_act: act })
@@ -841,7 +841,7 @@ window.OLRaid = function (E) {
         let tot = 0; for (const s of B.slots) tot += (S.pl[s] && S.pl[s].dd) || 0
         const rows = B.slots.map((s) => { const q = S.pl[s] || { dd: 0, mp: 0 }; return `<div class="rrow${s === B.me ? ' me' : ''}"><span>${esc((B.mem[s] || {}).n || '隊友')}${s === B.me ? '（你）' : ''}</span><b>輸出 ${tot > 0 ? Math.round(q.dd / tot * 100) : 0}%・合作 ${Math.floor(q.mp)} 次</b></div>` }).join('')
         $('#overTitle').textContent = r.win ? '討伐成功！' : '討伐失敗'
-        $('#overStats').innerHTML = `<div><span>團隊討伐</span><b>${D.name}・${D.title}</b></div><div><span>戰鬥時間</span><b>${E.fmtTime(Math.max(0, (S.te || B.t) - (S.pz || 0) - (S.Tb || S.T0)))}</b></div><div><span>到達階段</span><b>${D.phName[S.ph] || ''}</b></div>${rows}`
+        $('#overStats').innerHTML = `<div><span>團隊討伐</span><b>${D.name}・${D.title}</b></div><div><span>戰鬥時間</span><b>${E.fmtTime(Math.max(0, (S.te || B.t) - (S.pz || 0)))}</b></div><div><span>到達階段</span><b>${D.phName[S.ph] || ''}</b></div>${rows}`
         let h = ''
         if (r.err) h += `<div class="hint">${esc(r.err === 'net' ? '連不上伺服器，沒有取得結算結果。如果隊伍已經討伐成功，回到城鎮後會自動補領。' : WHY[r.err] || '這一場沒有結算。')}</div>`
         else if (!r.win) h += '<div class="hint">' + (S.res === 'win' ? '隊友回報的戰果不一致，伺服器判定這一場沒有通過。' : S.why === 'time' ? '沒有在時限內擊敗哥布林王。' : '全隊都倒下了。') + '失敗不會扣本週的討伐次數，整備好再來一次。</div>'
