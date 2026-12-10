@@ -129,8 +129,8 @@ r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1
 ok((await one(`select count(*)::int c from public.asset_flags where kind = 'raid_minority'`)).c === 1, '少數票通關有留意紀錄')
 r = await call(B, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win && r.week.fu === 3, '斷線回來的隊友（A 看到他有參與）補領自己的結果', r)
 // 超過時限才回報的通關
-rm = await fight([A, B]); await back(rm, 480 + 61)
-r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 541, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win === false, '超過時限才回報的通關＝失敗', r)
+rm = await fight([A, B]); await back(rm, 480 + 141)
+r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 621, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win === false, '超過時限＋結算緩衝才回報的通關＝失敗', r)
 await call(B, 'raid_end', { p_room: rm, p_res: 'fail', p_t: 541, p_act: [0, 1], p_rev: 0 })
 
 // ── 5. 每週次數與鑽石（Beta 測試錢包） ──
