@@ -116,7 +116,7 @@ begin
         perform public._flag(uid, 'raid_early', 2, p_room::text, jsonb_build_object('el', el));
         return jsonb_build_object('ok', false, 'reason', 'early');
     end if;
-    if p_res = 'win' and r.result is null and el > coalesce((b ->> 'limit')::numeric, 480) + 60 then p_res := 'fail'; end if; -- 超過時限才回報的通關不算
+    if p_res = 'win' and r.result is null and el > coalesce((b ->> 'limit')::numeric, 480) + coalesce((b ->> 'grace')::numeric, 60) then p_res := 'fail'; end if; -- 超過時限才回報的通關不算
     if m.vote is null then
         update public.raid_members set vote = p_res, voted_at = now(), seen_at = now(),
             act = (select coalesce(jsonb_agg(distinct t.n), '[]'::jsonb) from (select case when jsonb_typeof(x) = 'number' then floor((x #>> '{}')::numeric)::integer end as n
@@ -131,7 +131,7 @@ begin
         if wins * 2 > nr or (wins > fails and r.first_win < now() - interval '10 seconds') then
             r.result := 'win';
             if wins * 2 <= nr then perform public._flag(uid, 'raid_minority', 1, p_room::text, jsonb_build_object('wins', wins, 'fails', fails, 'n', nr)); end if;
-        elsif fails * 2 >= nr or el > coalesce((b ->> 'limit')::numeric, 480) + 60 then r.result := 'fail';
+        elsif fails * 2 >= nr or el > coalesce((b ->> 'limit')::numeric, 480) + coalesce((b ->> 'grace')::numeric, 60) then r.result := 'fail';
         end if;
         if r.result is not null then update public.raid_rooms set result = r.result, state = 'done', ended_at = now() where id = p_room; end if;
     end if;

@@ -16,3 +16,8 @@ const cut = (a0, z0) => { const i = schema.indexOf(a0), j = schema.indexOf(z0); 
 const log = `-- 團本結算紀錄與異常標記的資料庫更新檔：由 tools/gen-patch-raid.mjs 從 supabase/schema.sql 產生，不要手改。\n-- 新增：raid_members.st 一欄、game_config 'raid' 的 log 門檻、3 個函式（_raid_st／_raid_flags／gm_raid_log）；修改：raid_end（多存一份回報統計，判定與獎勵規則不變）。\n-- 可重複執行。還原：patch-raid-log-rollback.sql\nbegin;\nselect set_config('ol.actor', 'tool', true), set_config('ol.reason', '團本結算紀錄', true);\n${cut('-- @raidlog-begin', '-- @raidlog-end')}\n${cut('-- @raidend-begin', '-- @raidend-end')}\ncommit;\n`
 fs.writeFileSync(new URL('../supabase/patch-raid-log.sql', import.meta.url), log)
 console.log('patch-raid-log.sql', log.length, 'bytes')
+
+// 安全選卡時間的結算緩衝：boss 設定多一個 grace（秒），raid_end 的「時限＋60」改讀這個值（沒有時仍是 60）
+const grace = `-- 團本結算緩衝的資料庫更新檔：由 tools/gen-patch-raid.mjs 從 supabase/schema.sql 產生，不要手改。\n-- 修改：game_config 'raid' 的 boss.gobking 多一個 grace = 140；raid_end 兩處「時限＋60 秒」改成「時限＋grace」（沒有 grace 時仍是 60）。\n-- 不動資料表、玩家資料、次數、鑽石、掉落與異常標記門檻；可重複執行。還原：patch-raid-grace-rollback.sql\n\n${cut('-- @raidgrace-begin', '-- @raidgrace-end')}\n\n${cut('-- @raidend-begin', '-- @raidend-end')}\n\nnotify pgrst, 'reload schema';\n`
+fs.writeFileSync(new URL('../supabase/patch-raid-grace.sql', import.meta.url), grace)
+console.log('patch-raid-grace.sql', grace.length, 'bytes')

@@ -3,7 +3,7 @@
      本機：node tools/pg-mock.mjs 54331、node server.mjs 5273／5274／5291／5296，src/config.js 暫時指到 http://localhost:54331（不要提交），
      再開 http://localhost:5273/tools/raid-harness.html?n=2（&beta=1 改測 /beta/ 測試站路徑：先跑 node tools/beta.mjs .） -->
 <html><head><meta charset="utf-8"><title>raid harness</title>
-<style>html,body{margin:0;height:100%;background:#111}body{display:grid;gap:3px;grid-template-columns:1fr 1fr}iframe{border:0;width:100%;height:100%}body.n2{grid-template-rows:1fr}body.n4,body.n3{grid-template-rows:1fr 1fr}@media(max-width:700px){body.n2{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}</style></head>
+<meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;height:100%;background:#111}body{display:grid;gap:3px;grid-template-columns:1fr 1fr}iframe{border:0;width:100%;height:100%}body.n2{grid-template-rows:1fr}body.n4,body.n3{grid-template-rows:1fr 1fr}@media(max-width:700px){body.n2{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}</style></head>
 <body><script>
 const q = new URLSearchParams(location.search), n = Math.min(4, Math.max(1, +q.get('n') || 2)), ports = [5273, 5274, 5291, 5296], path = q.get('beta') ? '/beta/' : '/'
 document.body.className = 'n' + n

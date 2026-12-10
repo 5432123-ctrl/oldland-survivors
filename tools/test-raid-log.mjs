@@ -88,6 +88,35 @@ r = await call(GM, 'gm_raid_log', { p_env: 'prod' }); ok(r.rows.length === 0, 'G
 r = await one(`select has_function_privilege('authenticated', 'public._raid_flags(uuid)', 'execute') a, has_function_privilege('anon', 'public.gm_raid_log(text, integer, integer, boolean)', 'execute') b, has_table_privilege('authenticated', 'public.raid_members', 'select') c`)
 ok(!r.a && !r.b && !r.c, '內部函式與資料表不對玩家開放', r)
 
+// ── 5b. 結算緩衝（安全選卡時間不計入時限）──
+{
+    const g = (await one(`select v #>> '{boss,gobking,grace}' g from public.game_config where k = 'raid'`)).g; ok(g === '140', '設定：哥布林王的結算緩衝 140 秒', g)
+    let rm = await fight([A, B], 600); await end(A, rm, 'win', 600, [0, 1, st({ pz: 77, ft: 470 })]); r = await end(B, rm, 'win', 600, [0, 1, st({ me: 1, pz: 77, ft: 470 })])
+    ok(r.ok && r.win && JSON.stringify(await flags(rm)) === '[]', '開戰後 600 秒（含安全時間）回報通關：算通關、沒有異常標記', [r, await flags(rm)])
+    rm = await fight([A, B], 630); await end(A, rm, 'win', 630, [0, 1, st()]); r = await end(B, rm, 'win', 630, [0, 1, st({ me: 1 })])
+    ok(r.ok && r.win === false, '超過時限＋140 秒才回報的通關不算', r)
+    await db.query(`update public.game_config set v = v #- '{boss,gobking,grace}' where k = 'raid'`)
+    rm = await fight([A, B], 545); await end(A, rm, 'win', 545, [0, 1, st()]); r = await end(B, rm, 'win', 545, [0, 1, st({ me: 1 })])
+    ok(r.ok && r.win === false, '沒有設定緩衝時維持原本的 60 秒（545 秒不算通關）', r)
+    rm = await fight([A, B], 530); await end(A, rm, 'win', 530, [0, 1, st()]); r = await end(B, rm, 'win', 530, [0, 1, st({ me: 1 })])
+    ok(r.ok && r.win, '沒有設定緩衝時 530 秒仍算通關（和現在一樣）', r)
+    const rd = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8'), def = async () => (await one(`select pg_get_functiondef('public.raid_end(uuid, text, integer, jsonb, integer)'::regprocedure) d`)).d
+    const others = async () => (await one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and p.proname <> 'raid_end'`)).h
+    const cfg = async () => (await one(`select md5((v #- '{boss,gobking,grace}')::text) h, v #>> '{boss,gobking,grace}' g from public.game_config where k = 'raid'`))
+    const d0 = await def(), o0 = await others(), c0 = await cfg()
+    await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-grace.sql'))
+    let c1 = await cfg(); ok((await def()) === d0 && (await others()) === o0 && c1.g === '140' && c1.h === c0.h, '緩衝更新檔：和 schema.sql 一致、可重複執行，只多一個 grace，其他設定與函式不變', c1)
+    await db.query(`update public.game_config set v = jsonb_set(v, '{boss,gobking,grace}', '100') where k = 'raid'`); await db.exec(rd('patch-raid-grace.sql'))
+    ok((await cfg()).g === '100', '重複執行不會蓋掉已經調過的緩衝')
+    await db.exec(rd('patch-raid-grace-rollback.sql')); await db.exec(rd('patch-raid-grace-rollback.sql'))
+    const old = execSync('git show 8dc947f:supabase/schema.sql', { maxBuffer: 1 << 26 }).toString().replace(/\r\n/g, '\n')
+    const i = old.indexOf('create or replace function public.raid_end('), oldFn = old.slice(i, old.indexOf('end $$;', i) + 7)
+    const cur = await def(); await db.exec(oldFn); const ref = await def(); c1 = await cfg()
+    ok(cur === ref && c1.g === null && c1.h === c0.h && (await others()) === o0, '緩衝還原檔：raid_end 回到套用前、grace 移除，其他不變', c1)
+    rm = await fight([A, B], 300); await end(A, rm, 'win', 300, [0, 1, st()]); r = await end(B, rm, 'win', 300, [0, 1, st({ me: 1 })]); ok(r.ok && r.win, '還原後照常結算', r)
+    await db.exec(rd('patch-raid-grace.sql'))
+}
+
 // ── 6. 更新檔與還原檔 ──
 {
     const fdef = () => one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h, count(*)::int c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f'`)

@@ -7585,7 +7585,7 @@ end $$;
 --     正式站：扣存檔的鑽石、裝備進背包（放不下寄 48 小時戰利品信）、寫資產履歷與經濟彙總。
 --   * 開關：game_config 'raid'.on = { prod, beta }（off／tester／all），預設正式站關閉。掉落機率 boss.<id>.pq＝[白,綠,藍,紫,紅,金]%，從 dg 的 src 掉落池抽。
 --   這一段（@raid-begin～@raid-end）可以整段重複執行，也就是更新檔 supabase/patch-raid.sql 的全部內容；還原用 supabase/patch-raid-rollback.sql。
-insert into public.game_config (k, v) values ('raid', '{"on":{"prod":"off","beta":"tester"},"free":5,"extra":5,"price":[20,30,40,50,60],"boss":{"gobking":{"dg":"goblin","src":"lord","df":2,"pq":[0,0,50,6,1,0],"min":2,"max":4,"limit":480,"tmin":75}}}'::jsonb) on conflict (k) do nothing;
+insert into public.game_config (k, v) values ('raid', '{"on":{"prod":"off","beta":"tester"},"free":5,"extra":5,"price":[20,30,40,50,60],"boss":{"gobking":{"dg":"goblin","src":"lord","df":2,"pq":[0,0,50,6,1,0],"min":2,"max":4,"limit":480,"tmin":75,"grace":140}}}'::jsonb) on conflict (k) do nothing;
 
 create table if not exists public.raid_rooms (
     id         uuid primary key default gen_random_uuid(),
@@ -8023,7 +8023,7 @@ begin
         perform public._flag(uid, 'raid_early', 2, p_room::text, jsonb_build_object('el', el));
         return jsonb_build_object('ok', false, 'reason', 'early');
     end if;
-    if p_res = 'win' and r.result is null and el > coalesce((b ->> 'limit')::numeric, 480) + 60 then p_res := 'fail'; end if; -- 超過時限才回報的通關不算
+    if p_res = 'win' and r.result is null and el > coalesce((b ->> 'limit')::numeric, 480) + coalesce((b ->> 'grace')::numeric, 60) then p_res := 'fail'; end if; -- 超過時限才回報的通關不算
     if m.vote is null then
         update public.raid_members set vote = p_res, voted_at = now(), seen_at = now(),
             act = (select coalesce(jsonb_agg(distinct t.n), '[]'::jsonb) from (select case when jsonb_typeof(x) = 'number' then floor((x #>> '{}')::numeric)::integer end as n
@@ -8038,7 +8038,7 @@ begin
         if wins * 2 > nr or (wins > fails and r.first_win < now() - interval '10 seconds') then
             r.result := 'win';
             if wins * 2 <= nr then perform public._flag(uid, 'raid_minority', 1, p_room::text, jsonb_build_object('wins', wins, 'fails', fails, 'n', nr)); end if;
-        elsif fails * 2 >= nr or el > coalesce((b ->> 'limit')::numeric, 480) + 60 then r.result := 'fail';
+        elsif fails * 2 >= nr or el > coalesce((b ->> 'limit')::numeric, 480) + coalesce((b ->> 'grace')::numeric, 60) then r.result := 'fail';
         end if;
         if r.result is not null then update public.raid_rooms set result = r.result, state = 'done', ended_at = now() where id = p_room; end if;
     end if;
@@ -8180,6 +8180,10 @@ end $$;
 revoke execute on function public._raid_st(jsonb, integer), public._raid_flags(uuid), public.gm_raid_log(text, integer, integer, boolean) from public, anon, authenticated;
 grant execute on function public.gm_raid_log(text, integer, integer, boolean) to authenticated;
 -- @raidlog-end
+-- @raidgrace-begin
+-- 結算緩衝（秒）：開戰後超過「時限＋grace」才回報的通關不算。安全選卡與變身演出不計入時限（最多 77 秒），加上原本 60 秒的集合／網路緩衝 ＝ 140；沒有這個值時維持 60。
+update public.game_config set v = jsonb_set(v, '{boss,gobking,grace}', '140'::jsonb) where k = 'raid' and v #> '{boss,gobking}' is not null and not ((v #> '{boss,gobking}') ? 'grace');
+-- @raidgrace-end
 -- 擺攤的位置規則：討伐團長葛蕾塔（1500, 668）的互動空間不能擺攤（和其他 NPC 相同大小的保護框）
 update public.game_config set v = jsonb_set(v, '{box}', (v -> 'box') || '[[1436,624,1564,764]]'::jsonb)
  where k = 'stall' and jsonb_typeof(v -> 'box') = 'array' and not (v -> 'box') @> '[[1436,624,1564,764]]'::jsonb;
