@@ -1417,6 +1417,7 @@ function drawBeams(L, T, vw, vh) {
     const lite = QL.lite || setOf().q === 'fast', p = G.p, list = []
     for (const it of G.items) {
         if (it.type !== 'gear' && it.type !== 'fxbeam') continue
+        if (!(it.t >= 0)) continue // 還沒落地（Beta 預覽依序出現時 t < 0）：不畫。落地閃光的半徑由 t 算，t < 0 會變成負數，canvas 的 ellipse 會丟 IndexSizeError
         if (it.x < L - 40 || it.x > L + vw + 40 || it.y < T - 20 || it.y > T + vh + 180) continue
         const q = it.q != null ? it.q : ITEMS[it.k] ? ITEMS[it.k].q || 0 : 0; list.push([it, clamp(q | 0, 0, 5)])
     }
@@ -1446,11 +1447,11 @@ function drawBeams(L, T, vw, vh) {
         }
         // 落地閃光：0.45 秒的光環＋十字閃（紅、金另外有一圈往外擴的符文環）
         if (t < 0.45 && B[4]) {
-            const k = t / 0.45, r = B[4] * (0.3 + k * 0.9)
+            const k = t / 0.45, r = Math.max(0, B[4] * (0.3 + k * 0.9))
             ctx.globalAlpha = (1 - k) * 0.9 * many; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y + 2, r, r * 0.38, 0, 0, TAU); ctx.stroke()
             ctx.globalAlpha = (1 - k) * 0.8 * many; ctx.fillStyle = '#ffffff'; const L2 = 6 + q * 4 * (1 - k); ctx.fillRect(x - L2, y - 14, L2 * 2, 2); ctx.fillRect(x - 1, y - 14 - L2, 2, L2 * 2)
         }
-        if (q >= 4 && t < 0.9 && !lite) { const k = t / 0.9, r = 30 + k * 70; ctx.globalAlpha = (1 - k) * 0.55 * many; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.ellipse(x, y + 2, r, r * 0.38, t * 2, 0, TAU); ctx.stroke(); ctx.setLineDash([]) }
+        if (q >= 4 && t < 0.9 && !lite) { const k = t / 0.9, r = Math.max(0, 30 + k * 70); ctx.globalAlpha = (1 - k) * 0.55 * many; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.ellipse(x, y + 2, r, r * 0.38, t * 2, 0, TAU); ctx.stroke(); ctx.setLineDash([]) }
     }
     ctx.restore(); ctx.globalAlpha = 1
 }
