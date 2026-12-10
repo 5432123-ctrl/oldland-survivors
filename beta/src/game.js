@@ -76,7 +76,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 // 原始素材路徑 → 實際下載的網址（有轉換版就用轉換版）
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
-    tfc: 'items/tfcards.png?v=2', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot.png?v=6', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    tfc: 'items/tfcards.png?v=2', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot2.png?v=1', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -633,7 +633,7 @@ const SLOT_GHOST = { head: 0, hand: 1, foot: 2, legs: 3, belt: 4, body: 5, ring1
 const pct = (v) => '+' + v + '%'
 const GSTAT = {
     hp: ['最大生命', (v) => '+' + v], atk: ['攻擊力', (v) => '+' + v], def: ['防禦', (v) => '+' + v], dmg: ['傷害', pct], dr: ['傷害減免', pct], spd: ['移動速度', pct], cdr: ['技能冷卻', (v) => '-' + v + '%'],
-    area: ['攻擊範圍', pct], regen: ['生命回復', (v) => '+' + v + '／秒'], magnet: ['拾取範圍', pct], crit: ['暴擊率', pct],
+    aspd: ['攻擊速度', pct], area: ['攻擊範圍', pct], regen: ['生命回復', (v) => '+' + v + '／秒'], magnet: ['拾取範圍', pct], crit: ['暴擊率', pct],
     // 副本裝備的固定附加能力
     critd: ['暴擊傷害', pct], boss: ['對精英與王的傷害', pct], burn: ['對燃燒中敵人的傷害', pct], chill: ['對凍結／緩速敵人的傷害', pct],
     gold: ['金幣獲得', pct], xp: ['經驗值', pct], dash: ['閃避冷卻', (v) => '-' + v + '%'], fury: ['鬥氣／魔力累積', pct],
@@ -680,7 +680,10 @@ const GEAR_PUBLIC = true
 const gearOn = () => GEAR_PUBLIC || isTester()
 const BAG_N = LCFG.bag, GEAR_N = 17, BOX_N = LCFG.box
 // 裝備賣給商人的價格（0 = 不能賣）。v1.0.3 開放的玩家用班洛的收購價（loot 的 shop.sell）
-const sellBase = (k) => (ITEMS[k] && ITEMS[k].slot && LCFG.items[k] && LCFG.items[k].sell) || 0 // 存檔檢查用的價值（公開前是舊價）
+// v1.13.0 Beta：這一版新增的裝備在測試期間是測試資產（伺服器測試設定的賣價 0）：不能賣給商人、不能擺攤、碎裂不產生破碎精華。正式發布時改成 false
+const GN_TEST = true
+const gnTest = (k) => GN_TEST && !!LOOT.GEAR_NEW && LOOT.GEAR_NEW.includes(k)
+const sellBase = (k) => (!gnTest(k) && ITEMS[k] && ITEMS[k].slot && LCFG.items[k] && LCFG.items[k].sell) || 0 // 存檔檢查用的價值（公開前是舊價）
 const sellOf = (k) => { const b = sellBase(k); return b && v103On() && LCFG.shop && LCFG.shop.sell && LCFG.shop.sell[k] || b }
 // 王族造型：GM 專屬，只套在騎士上（轉成其他職業時照常顯示該職業）。skin 由網路封包帶給別人，沒有對應圖就退回職業原圖
 const isGM = () => !!ACCT.user && ACCT.role === 'gm'
@@ -1049,7 +1052,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.12.0'
+const BUILD = '1.13.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -1401,6 +1404,73 @@ function dropFree(o) {
     return o
 }
 const dropAdd = (o) => G.items.push(dropFree(o))
+// v1.13.0 掉落光束：地上的裝備依「實際抽到的品質」畫光柱（白 → 金：越高越高、越亮、粒子越多、落地閃光越明顯）。
+//   只看 G.items 裡 type 'gear'（金幣、經驗寶石、藥水、捲軸、強化石、寶箱都不畫）；撿起、吸收、結算時道具離開 G.items，光束跟著消失。
+//   畫在預警圈之前，BOSS 預警、怪物、角色永遠蓋在光束上面；角色站在光柱上時光柱變淡。粒子是用時間算出來的（沒有粒子物件），
+//   同時最多畫 BEAM_MAX 道（品質高的優先），精簡特效（流暢模式或自動降到精簡）只畫光柱和地面光圈、粒子減半。
+//   觀戰：主播送出地上裝備的位置與品質（沿用原本的畫面資料，不多送請求）；舊版觀戰端不認得就不畫。
+//   type 'fxbeam'＝Beta 預覽用的假光束：不是道具，碰不到、吸不走、不進背包，20 秒後自己消失。
+const BEAM = [ // [光柱高度, 寬度, 亮度, 粒子數, 落地閃光半徑]
+    [36, 3, 0.5, 0, 0], [56, 4, 0.65, 3, 20], [76, 5, 0.78, 5, 28], [98, 6, 0.88, 7, 38], [128, 7, 1, 10, 52], [160, 8, 1, 14, 66]]
+const BEAM_MAX = 14
+function drawBeams(L, T, vw, vh) {
+    const lite = QL.lite || setOf().q === 'fast', p = G.p, list = []
+    for (const it of G.items) {
+        if (it.type !== 'gear' && it.type !== 'fxbeam') continue
+        if (it.x < L - 40 || it.x > L + vw + 40 || it.y < T - 20 || it.y > T + vh + 180) continue
+        const q = it.q != null ? it.q : ITEMS[it.k] ? ITEMS[it.k].q || 0 : 0; list.push([it, clamp(q | 0, 0, 5)])
+    }
+    if (!list.length) return
+    if (list.length > BEAM_MAX) list.sort((a, b) => b[1] - a[1]).length = BEAM_MAX
+    const many = list.length > 6 ? 0.7 : 1 // 一次掉很多件：每一道淡一點，疊在一起不會變成一片白
+    ctx.save(); ctx.imageSmoothingEnabled = false
+    for (const [it, q] of list) {
+        const B = BEAM[q], col = RARITY[q][1], t = it.t, x = Math.round(it.x), y = Math.round(it.y)
+        const near = Math.abs(p.x - x) < 26 && p.y > y - 10 && p.y < y + B[0] * 0.6 ? 0.45 : 1 // 角色站在光柱前：光柱讓開
+        const grow = Math.min(1, t / 0.25), a = B[2] * many * near * (0.85 + 0.15 * Math.sin(t * 3 + x)), h = B[0] * (0.4 + 0.6 * grow)
+        // 地面光圈（像素階梯：三層實心橢圓）
+        for (let i = 0; i < 3; i++) { ctx.globalAlpha = a * (0.4 - i * 0.11); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y + 3, 10 + q * 2 + i * 5, 4 + q * 0.6 + i * 2, 0, 0, TAU); ctx.fill() }
+        // 光柱：外層半透明、內芯亮線；上端分段變淡（像素感，不用漸層）
+        const w = B[1], seg = 6
+        for (let i = 0; i < seg; i++) {
+            const f = 1 - i / seg, y0 = y - (h * (i + 1)) / seg, sh = h / seg + 1
+            ctx.globalAlpha = a * 0.2 * f; ctx.fillStyle = col; ctx.fillRect(x - w * 2, Math.round(y0), w * 4, Math.ceil(sh)) // 外層光暈
+            ctx.globalAlpha = a * 0.6 * f; ctx.fillRect(x - w, Math.round(y0), w * 2, Math.ceil(sh))
+            ctx.globalAlpha = a * f; ctx.fillStyle = q >= 4 ? '#fff4e0' : '#ffffff'; ctx.fillRect(x - 1, Math.round(y0), 2, Math.ceil(sh))
+        }
+        // 上升的像素火花（時間決定位置，不存粒子）
+        const np = lite ? B[3] >> 1 : B[3]
+        for (let i = 0; i < np; i++) {
+            const ph = (t * (0.45 + q * 0.06) + i / np + (x % 7) * 0.13) % 1, sx = x + Math.round(Math.sin(i * 2.3 + t * 2) * (w + 4)), sy = y - ph * h * 1.05
+            ctx.globalAlpha = a * Math.sin(ph * Math.PI); ctx.fillStyle = i % 3 ? col : '#ffffff'; ctx.fillRect(sx, Math.round(sy), q >= 4 ? 3 : 2, q >= 4 ? 3 : 2)
+        }
+        // 落地閃光：0.45 秒的光環＋十字閃（紅、金另外有一圈往外擴的符文環）
+        if (t < 0.45 && B[4]) {
+            const k = t / 0.45, r = B[4] * (0.3 + k * 0.9)
+            ctx.globalAlpha = (1 - k) * 0.9 * many; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y + 2, r, r * 0.38, 0, 0, TAU); ctx.stroke()
+            ctx.globalAlpha = (1 - k) * 0.8 * many; ctx.fillStyle = '#ffffff'; const L2 = 6 + q * 4 * (1 - k); ctx.fillRect(x - L2, y - 14, L2 * 2, 2); ctx.fillRect(x - 1, y - 14 - L2, 2, L2 * 2)
+        }
+        if (q >= 4 && t < 0.9 && !lite) { const k = t / 0.9, r = 30 + k * 70; ctx.globalAlpha = (1 - k) * 0.55 * many; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.ellipse(x, y + 2, r, r * 0.38, t * 2, 0, TAU); ctx.stroke(); ctx.setLineDash([]) }
+    }
+    ctx.restore(); ctx.globalAlpha = 1
+}
+// 稀有掉落音效（紅、金）：合成音（走音效音量與靜音，master 增益）。同一時間掉很多件只響一次
+let rareT = 0
+function rareSfx(q) {
+    if (!ac || q < 4 || ac.currentTime - rareT < 0.8) return; rareT = ac.currentTime
+    const base = q >= 5 ? 659 : 523
+    tone(base * 0.5, 0.5, 'sine', 0.09, -60); tone(base, 0.22, 'triangle', 0.08); tone(base * 1.26, 0.24, 'triangle', 0.07, 0, 0.09); tone(base * 1.5, 0.4, 'triangle', 0.07, 0, 0.18)
+    if (q >= 5) tone(base * 2, 0.6, 'sine', 0.06, 0, 0.3)
+}
+// Beta 預覽（只在 Beta、只有測試玩家）：在角色前面放一排白 → 金的假光束。不是道具：不會撿到、不進背包、不寄信、不經過伺服器
+const beamPreviewOk = () => BETA && isTester() && !!G && !G.demo && !G.p.dead
+function beamPreview() {
+    if (!beamPreviewOk()) return
+    for (let i = G.items.length - 1; i >= 0; i--) if (G.items[i].type === 'fxbeam') G.items.splice(i, 1)
+    for (let q = 0; q <= 5; q++) G.items.push({ type: 'fxbeam', q, x: G.p.x + (q - 2.5) * 46, y: G.p.y + 70, t: -q * 0.35 })
+    setTimeout(() => rareSfx(4), 1400); setTimeout(() => rareSfx(5), 1760)
+    acctNote('🧪 掉落光束預覽：白、綠、藍、紫、紅、金（假光束，不是裝備，20 秒後消失）', 5000)
+}
 
 // ───────────────────────── game state ─────────────────────────
 let G = null, state = 'menu', loaded = false
@@ -1489,7 +1559,7 @@ function calcStats() {
     s.atk = CLS_ATK + (g.atk || 0)
     const jmx = JOB_MASTERY[G.cls], jl = G.jobLv0 || 0 // 職業精通：隨 JOB 等級自動成長（不佔技能點）
     s.perm = 1 + ((g.dmg || 0) + A.dmg) / 100 + metaLv('might') * 0.05 + (jmx ? jmx[0] * jl : 0) // 永久：飾品的傷害 %、職業精通的傷害（法師奧術精通每級 +1%、弓手狩獵精通 +0.6%、武士武道精通 +0.5%）
-    s.aspd = 1 + (jmx ? jmx[1] * jl : 0) + (G.ghost ? 0 : tfBonus().aspd) // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
+    s.aspd = 1 + (jmx ? jmx[1] * jl : 0) + (G.ghost ? 0 : tfBonus().aspd) + (g.aspd || 0) / 100 // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
     s.battle = 1 + (B.b_might || 0) * 0.12 // 戰場：戰神祝福（v1.11.0 起沒有共通被動卡；技能自己的傷害成長在各技能裡乘）
     s.might = (s.atk / ATK_REF) * s.perm * s.battle
     let wl = 0; for (const k in G.weapons) wl += G.weapons[k] | 0
@@ -4044,6 +4114,7 @@ function updatePickups(dt) {
     }
     for (let i = G.items.length - 1; i >= 0; i--) {
         const it = G.items[i]; it.t += dt
+        if (it.type === 'fxbeam') { if (it.t > 20) G.items.splice(i, 1); continue } // Beta 預覽的假光束：碰不到、吸不走
         const dx = p.x - it.x, dy = p.y - 14 - it.y, d = Math.hypot(dx, dy) || 1
         if (it.pull && it.type === 'chest' && d < 30) it.pull = false // 吸收之卷吸過來的寶箱：到身邊就停（碰到就打開；選了「不開」的不會一直黏著）
         if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
@@ -5066,7 +5137,7 @@ function lootDrop(e) {
     if (first) R.lordDone = true
     const land = (r) => {
         if (G.run !== R || !r) return
-        for (const k of r.items || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) dropAdd({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }) }
+        for (const k of r.items || []) if (ITEMS[k]) { G.loot.push([k, 1]); if (!G.over) { dropAdd({ type: 'gear', k, x: x + rnd(-40, 40), y: y + rnd(-30, 30), t: 0 }); rareSfx(ITEMS[k].q || 0) } }
         const n = r.stones | 0; G.stones += n
         if (!G.over) for (let i = 0; i < n; i++) dropAdd({ type: 'stone', x: x + rnd(-36, 36), y: y + rnd(-30, 30), t: 0 })
         if (r.pot) potDrop(r.pot, x, y)
@@ -6493,8 +6564,8 @@ const GW = { bag: false, eq: false, sel: '', lastK: '', lastT: 0, pop: '' }
 const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : key[0] === 'w' ? save.wh[+key.slice(1)] : save.eq[key.slice(1)]) || null // 'w<編號>' = 倉庫格（v1.0.3）
 const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
-const LOOT_ROWS = 10
-const lootUrl = () => aurl('items/loot.png?v=6') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
+const LOOT_ROWS = 14 // v1.13.0：loot2.png 10 欄 × 14 列（0–97 和舊的 loot.png 相同，98–138 是新裝備；舊版用戶端繼續用 loot.png）
+const lootUrl = () => aurl('items/loot2.png?v=1') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
 const icoPos = (i) => (i && typeof i === 'object' ? (i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=2')});background-size:700% 200%;background-position:${((i.ti % 7) / 6) * 100}% ${Math.floor(i.ti / 7) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
@@ -6635,7 +6706,7 @@ function showTip(key, el, pin, ctx) {
         h += awTipHtml(o, cls)
         const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' || I.use === 'tfscroll' ? '' : I.use === 'tfcard' ? (TFS.un.has(I.tc) ? '' : '使用・解鎖變身') : '使用'
         // v1.4.6：背包不再直接賣出；裝備只能到裝備商人班洛那裡賣（這裡只顯示收購價供參考）
-        const sp = !ctx && !worn && gearOn() ? sellOf(o.k) : 0, spH = sp ? `<div class="th">班洛收購價 ◉ ${sp.toLocaleString()}</div>` : ''
+        const sp = !ctx && !worn && gearOn() ? sellOf(o.k) : 0, spH = sp ? `<div class="th">班洛收購價 ◉ ${sp.toLocaleString()}</div>` : gnTest(o.k) ? '<div class="th">🧪 Beta 測試裝備：測試期間不能賣給商人、不能擺攤，碎裂不產生破碎精華</div>' : ''
         if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button></div>` : `<div class="th">點兩下${act}</div>`
         else if (pin && act) h += `<div class="tbtn"><button class="btn" data-act="${key}">${act}</button></div>` + spH
         else if (act) h += `<div class="th">點兩下${act}${sp ? `　班洛收購價 ◉ ${sp.toLocaleString()}` : ''}</div>`
@@ -7707,7 +7778,7 @@ function victory() {
 function togglePause() {
     if (setOpen()) return closeSet()
     if (BC.on) closeBattleChat()
-    if (state === 'play') { state = 'pause'; $('#pauseStats').innerHTML = statsHtml(); show('#btnTfTest', tfTestOk()); show('#pause', true) }
+    if (state === 'play') { state = 'pause'; $('#pauseStats').innerHTML = statsHtml(); show('#btnTfTest', tfTestOk()); show('#btnBeamPv', beamPreviewOk()); show('#pause', true) }
     else if (state === 'pause') { state = 'play'; show('#pause', false) }
 }
 function renderShop() {
@@ -8334,7 +8405,7 @@ const stallLeft = (exp) => { const s = Math.max(0, exp - stallNow() / 1000); ret
 const stallCard = () => false // 魂魄不是道具，不能擺攤（2026-12-09 招魂系統）
 // v1.9.0：破碎精華、祝福強化石可以整包上架（玩家資產開放時）：一筆 = { u: 選的那一疊, k, n: 數量, price: 整包售價 }，伺服器從背包前面的堆疊開始扣
 const stallStk = (o) => !!o && (o.k === 'shard' || o.k === 'bstone') && BL.real
-const stallCan = (o) => stallCard(o) || stallStk(o) || (!!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
+const stallCan = (o) => stallCard(o) || stallStk(o) || (!!o && !!ITEMS[o.k] && !gnTest(o.k) && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
 const stallHud = () => { const b = $('#btnStall'); b.classList.toggle('hidden', !STALL.on); b.classList.toggle('on', !!STALL.mine); b.lastElementChild.textContent = STALL.mine ? '我的攤' : '擺攤' }
 function stallSet(rows) {
     const old = STALL.map, m = new Map(), list = []
@@ -8734,6 +8805,7 @@ $('#btnWatchExit').onclick = () => { if (performance.now() - WATCH.t0 > 500) wat
 for (const b of document.querySelectorAll('#watchBar [data-cheer]')) b.onclick = () => cheerSend(+b.dataset.cheer)
 $('#btnMenu').onclick = () => enterTown(true)
 $('#btnTfTest').onclick = () => tfTest()
+$('#btnBeamPv').onclick = () => { togglePause(); beamPreview() }
 $('#btnQuit').onclick = () => { if (G.run && G.run.void) { G.quit = true; voidOver(false); return } if (G.gearOn && !G.ghost) { G.quit = true; gameOver(); return } jobGain(); bankRun(); enterTown(true) } // 掉落系統：撤退也要結算（已經掉的戰利品照樣帶回）
 $('#btnEndNow').onclick = () => endRun()
 $('#btnTownExit').onclick = toMenu
@@ -8944,7 +9016,7 @@ const SPEC_BUF = 16384
 // 這一場可以被觀看嗎：有伺服器場次與觀戰密鑰、玩家允許觀戰、不是測試中的副本
 const specRid = () => (G && !G.ghost && G.run && G.run.id && G.run.sk && setOf().spec && !isTestDg(G.dg) ? G.run.id : '')
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '', u: '', n: '', key: null, rid: '', cd: -1e9, nc: false, mine: [], joining: false }
-const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade'], ITEMK = ['coin', 'potion', 'scroll', 'chest'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
+const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade'], ITEMK = ['coin', 'potion', 'scroll', 'chest', 'gear'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
 const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether', 'rain', 'aim', 'snipe', 'cut', 'xslash', 'iai', 'dline', 'ghost', 'frostz', 'rift', 'gquake', 'gsweep', 'gcrash', 'soulb', 'grock']
 const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed']
@@ -8991,7 +9063,7 @@ function specSend(stc) {
     for (const g of G.gems) { if (Math.abs(g.x - px) < RX && Math.abs(g.y - py) < RY) { gs.push(g); if (gs.length >= 200) break } }
     for (const s of G.shots) { if (ss.length < 60 && s.type !== 'bone') ss.push(s) }
     for (const s of G.eshots) { if (ss.length < 80) ss.push(s) }
-    for (const it of G.items) { const dx = it.x - px, dy = it.y - py; if (Math.abs(dx) < RX && Math.abs(dy) < RY && items.length < 40) items.push([ITEMK.indexOf(it.type), Math.round(dx), Math.round(dy)]) }
+    for (const it of G.items) { const dx = it.x - px, dy = it.y - py; if (Math.abs(dx) < RX && Math.abs(dy) < RY && items.length < 40) { const ti = ITEMK.indexOf(it.type); if (ti >= 0) items.push(ti === 4 ? [4, Math.round(dx), Math.round(dy), (ITEMS[it.k] && ITEMS[it.k].q) | 0] : [ti, Math.round(dx), Math.round(dy)]) } } // v1.13.0：裝備多送品質（觀戰端畫光束）；舊版觀戰端不認得編號 4 就略過
     const head = {
         v: 1, st: stc, gt: G.t, x: px, y: py, c: Math.max(0, CLSK.indexOf(G.cls)), dg: G.dgi, df: G.dfi, k: G.kills, g: G.gold,
         p: [p.dir, (p.moving ? 1 : 0) | (p.dead ? 2 : 0) | (p.gold > 0 ? 4 : 0) | (p.bub > 0 ? 8 : 0) | (p.shield ? 16 : 0) | (p.inv > 0 || p.god > 0 ? 32 : 0), Math.ceil(p.hp), p.maxHp, p.lvl, (p.xp / xpNeed(p.lvl)) * 100, clamp(p.dashCd / G.dashCd, 0, 1) * 100,
@@ -9189,7 +9261,7 @@ function specRecv(u8) {
         if (ty === 'eshot' || ty === 'soul') g.eshots.push({ type: ty === 'soul' ? 'soul' : undefined, x, y, vx, vy, a: Math.atan2(vy, vx), r: u8[o + 9] }); else if (ty) g.shots.push({ type: ty, x, y, vx, vy, r: u8[o + 9] || 9, t: g.t })
     }
     g.items.length = 0
-    if (Array.isArray(h.it)) for (const q of h.it.slice(0, 40)) { const ty = Array.isArray(q) && ITEMK[q[0]]; if (ty && isFinite(+q[1] + +q[2])) g.items.push({ type: ty, x: hx + +q[1], y: hy + +q[2], t: g.t + (+q[1]) * 0.013 }) }
+    if (Array.isArray(h.it)) for (const q of h.it.slice(0, 40)) { const ty = Array.isArray(q) && ITEMK[q[0]]; if (ty && isFinite(+q[1] + +q[2])) g.items.push(ty === 'gear' ? { type: 'gear', q: clamp(q[3] | 0, 0, 5), x: hx + +q[1], y: hy + +q[2], t: g.t + 1 + Math.abs(+q[1]) * 0.013 } : { type: ty, x: hx + +q[1], y: hy + +q[2], t: g.t + (+q[1]) * 0.013 }) }
     // 事件：特效、傷害數字、預警圈
     if (Array.isArray(h.fx)) for (const r of h.fx.slice(0, 40)) { const f = fxSafe(r); if (f && g.fx.length < 160) g.fx.push(f) }
     if (Array.isArray(h.nm)) for (const q of h.nm.slice(0, 40)) { if (Array.isArray(q) && isFinite(+q[0] + +q[1])) { if (g.nums.length > 90) g.nums.shift(); g.nums.push({ x: +q[0] + rnd(-8, 8), y: +q[1], txt: cleanText(q[2], 6), c: NUMC[q[3] | 0] || '#fff', t: 0, big: !!q[4] }) } }
@@ -9346,6 +9418,7 @@ function render() {
         const g = ctx.createRadialGradient(0, 0, 4, 0, 0, R); g.addColorStop(0, 'rgba(255,225,120,0.5)'); g.addColorStop(0.7, 'rgba(255,190,60,0.22)'); g.addColorStop(1, 'rgba(255,170,40,0)')
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.restore()
     }
+    drawBeams(L, T, vw, vh) // v1.13.0 掉落光束（在預警圈、怪物、角色底下）
     // 預警圈：紅 = 會受傷（內圈長滿就爆）、藍 = 安全區（閃爍＋倒數環）、綠 = 凋零瘴氣
     for (const t of G.telegraphs) {
         const k = t.t / t.life, c = TG_COL[t.c | 0]
@@ -9427,11 +9500,9 @@ function render() {
         const bob = Math.sin(it.t * 4) * 3
         if (it.x < L - 40 || it.x > L + vw + 40 || it.y < T - 40 || it.y > T + vh + 60) continue
         const im = IMG[it.type], sz = ITEM_SZ[it.type] || 26
-        if (it.type === 'gear') { // 掉落的裝備：品質色的光柱＋圖示
-            const I = ITEMS[it.k], col = RARITY[I.q || 0][1], q = I.q || 0, bh = 46 + q * 16, gy = it.y - 14 + bob
-            const lg = ctx.createLinearGradient(0, it.y - bh, 0, it.y); lg.addColorStop(0, col + '00'); lg.addColorStop(1, col + (q >= 4 ? 'cc' : '88'))
-            ctx.fillStyle = lg; ctx.fillRect(it.x - 3 - q, it.y - bh, 6 + q * 2, bh)
-            ctx.fillStyle = col + '55'; ctx.beginPath(); ctx.ellipse(it.x, it.y + 3, 17 + Math.sin(it.t * 5) * 2, 7, 0, 0, TAU); ctx.fill()
+        if (it.type === 'fxbeam') continue // Beta 預覽：只有光束
+        if (it.type === 'gear') { // 掉落的裝備：圖示（光束在 drawBeams）。觀戰端只有品質（it.q）：畫品質色的寶石
+            const I = ITEMS[it.k] || { q: it.q || 0 }, col = RARITY[I.q || 0][1], gy = it.y - 14 + bob
             ctx.imageSmoothingEnabled = false
             if (IMG.tfc && I.ti != null) ctx.drawImage(IMG.tfc, (I.ti % 7) * 32, Math.floor(I.ti / 7) * 32, 32, 32, it.x - 17, gy - 17, 34, 34)
             else if (IMG.loot && I.li != null) ctx.drawImage(IMG.loot, (I.li % 10) * 32, Math.floor(I.li / 10) * 32, 32, 32, it.x - 17, gy - 17, 34, 34)
