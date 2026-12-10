@@ -17,12 +17,23 @@
             const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1
             if (t.k === 1) { let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.hypot(dx, dy / 0.7) < t.R + 30 && Math.abs(da) < t.w + 0.3) { const s = da >= 0 ? 1 : -1; ax += (-dy / d) * 2 * s + (dx / d); ay += (dx / d) * 2 * s + (dy / d) } }
             else if (t.k === 2) { const ux = Math.cos(t.a), uy = Math.sin(t.a), al = dx * ux + dy * uy, pe = dx * uy - dy * ux; if (al > -30 && al < t.len + 30 && Math.abs(pe) < t.w + 40) { const s = pe >= 0 ? 1 : -1; ax += uy * 3 * s; ay += -ux * 3 * s } }
-            else if (!t.k && d < t.R + 30) { ax += dx / d; ay += dy / d }
+            else if ((!t.k || t.k === 3) && d < t.R + 30) { ax += dx / d; ay += dy / d } // 圓形範圍、死亡漩渦
         }
         return ax || ay ? Math.atan2(ay, ax) : null
     }
     const BOT = {
         stand: () => null,
+        // 巫妖王用：看得懂預警；末日審判躲進藍圈、儀式去打魂匣、汲取去殺被連結的亡者；平常貼著打（ward:'brk' 時魂盾的紅圈不躲，留下來打破它）
+        lich: (G, b, st) => {
+            const p = G.p, to = (x, y, near) => (Math.hypot(x - p.x, y - p.y) > near ? Math.atan2(y - p.y, x - p.x) : null)
+            if (b && b.doom) { let z = null, zd = 1e9; for (const s of b.doom.safe) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z) return to(z.x, z.y, 12) }
+            const wardOn = b && b.bar && st.ward === 'brk'
+            if (!wardOn) { const a = dodge(G); if (a != null) return a }
+            if (b && b.ritual) { let z = null, zd = 1e9; for (const o of G.enemies) if (o.type === 'phyl' && o.hp > 0) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < zd) { zd = d; z = o } } if (z) return to(z.x, z.y, 70) }
+            if (b && b.cast && b.cast.k === 'sip' && b.cast.links && st.sip !== 'ignore') { const l = b.cast.links.find((o) => o.hp > 0); if (l) return to(l.x, l.y, 60) }
+            if (!b) return null
+            return to(b.x, b.y, st.range || 95)
+        },
         orbit: (G, b, st) => { if (!b) return null; const dx = G.p.x - b.x, dy = G.p.y - b.y, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx); return a + st.side * (Math.PI / 2 + (d > 240 ? 0.5 : d < 200 ? -0.4 : 0)) },
         hug: (G, b, st) => { if (!b) return null; const dx = G.p.x - b.x, dy = G.p.y - b.y, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx); return a + st.side * (Math.PI / 2 + (d > 120 ? 0.6 : d < 90 ? -0.4 : 0)) }, // 貼著王繞（近戰常見的走法）
         kite: (G, b) => { if (!b) return null; const dx = G.p.x - b.x, dy = G.p.y - b.y, d = Math.hypot(dx, dy) || 1; return d < 470 ? Math.atan2(dy, dx) + 0.5 : d > 560 ? Math.atan2(-dy, -dx) : null },
@@ -40,14 +51,14 @@
             const dx = b.x - p.x, dy = b.y - p.y; return Math.hypot(dx, dy) > 95 ? Math.atan2(dy, dx) : null
         }
     }
-    async function bdRun({ ai = true, df = 0, temper = '', bot = 'smart', seed = 1, god = false, hp = 0, max = 240, log = false, bossHp = 0, roll = true, ver = null, gear = null } = {}) { // ver：0 原版／1 AI 版／2 新版霸王（有給就蓋過 ai）　gear：直接指定裝備能力（例 { atk: 30, crit: 8 }）
+    async function bdRun({ ai = true, df = 0, temper = '', bot = 'smart', seed = 1, god = false, hp = 0, max = 240, log = false, bossHp = 0, roll = true, ver = null, gear = null, dg = 0, ward = '', sip = '', range = 0 } = {}) { // dg：0 哥布林之夜／1 亡骨墓穴 // ver：0 原版／1 AI 版／2 新版霸王（有給就蓋過 ai）　gear：直接指定裝備能力（例 { atk: 30, crit: 8 }）
         const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9
-        g.BD.temper = temper; g.bossDrill(ver != null ? ver : ai, df)
+        g.BD.temper = temper; g.bossDrill(ver != null ? ver : ai, df, dg)
         for (let i = 0; i < 300 && g.state !== 'play'; i++) await tick()
         if (g.state !== 'play') { Math.random = rnd0; throw new Error('演習沒有開始') }
         performance.now = () => (fake += 34)
-        const G = g.G, p = G.p, joy = g.joy, dt = 1 / 30, st = { side: 1 }, lines = [], picks = {}, seq = []
+        const G = g.G, p = G.p, joy = g.joy, dt = 1 / 30, st = { side: 1, ward, sip, range }, lines = [], picks = {}, seq = []
         if (gear) { G.gear = { ...gear }; g.calcStats() }
         if (hp) p.maxHp = p.hp = hp
         let b = null, lastWhy = '', lastSay = null, lastAct = null, crash = 0, wasStun = false, weakDmg = 0, hpPrev = 0, tAI = 0, nAI = 0, minHp = 1, dashes = 0
@@ -61,16 +72,16 @@
                 if (Math.random() < 0.004) st.side = -st.side
                 const a = BOT[bot](G, b && b.hp > 0 ? b : null, st)
                 if (a == null) joy.on = false; else { joy.on = true; joy.ox = joy.oy = 0; joy.x = Math.cos(a) * 60; joy.y = Math.sin(a) * 60 }
-                if (roll && (bot === 'smart' || bot === 'bait') && p.dashCd <= 0 && p.dashT <= 0 && G.telegraphs.some((t) => !t.c && t.life - t.t < 0.25 && dodge(G) != null)) { $('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); dashes++ }
+                if (roll && (bot === 'smart' || bot === 'bait' || bot === 'lich') && p.dashCd <= 0 && p.dashT <= 0 && G.telegraphs.some((t) => !t.c && t.life - t.t < 0.25 && dodge(G) != null)) { $('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); dashes++ }
                 const t0 = now0.call(performance); g.update(dt); tAI += now0.call(performance) - t0; nAI++
                 minHp = Math.min(minHp, p.hp / p.maxHp)
                 if (b) {
                     if (b.stun > 0) { if (!wasStun) { wasStun = true; crash++ } weakDmg += Math.max(0, hpPrev - b.hp) } else wasStun = false
                     hpPrev = b.hp
-                    if (b.act && b.act !== lastAct) { lastAct = b.act; picks[b.act.k] = (picks[b.act.k] | 0) + 1; seq.push(b.act.k[0]) }
-                    if (b.m && b.m.why !== lastWhy) { lastWhy = b.m.why; if (log) lines.push((G.t - 360).toFixed(1) + ' ' + lastWhy) }
+                    { const ac = b.act || b.cast; if (ac && ac !== lastAct) { lastAct = ac; picks[ac.k] = (picks[ac.k] | 0) + 1; seq.push(ac.k[0]) } }
+                    if (b.m && b.m.why !== lastWhy) { lastWhy = b.m.why; if (log) lines.push((G.t - ((G.bd && G.bd.t0) || 0)).toFixed(1) + ' ' + lastWhy) }
                 }
-                if (G.say && G.say !== lastSay) { lastSay = G.say; if (log) lines.push((G.t - 360).toFixed(1) + ' 「' + G.say.s + '」') }
+                if (G.say && G.say !== lastSay) { lastSay = G.say; if (log) lines.push((G.t - ((G.bd && G.bd.t0) || 0)).toFixed(1) + ' 「' + G.say.s + '」') }
                 if (i % 240 === 0) await tick()
             }
         } finally { performance.now = now0; Math.random = rnd0; joy.on = false }

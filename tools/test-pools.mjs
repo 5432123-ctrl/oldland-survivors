@@ -135,6 +135,13 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
         const E = evElites(ev), F = dfs(df)
         ok(!bad && JSON.stringify(E) === JSON.stringify(D.ef) && F.length === 3 && F.every(([n, e], i) => n === D.en[i] && e === D.ep[i]), `${dg}：loot.js 的出怪模型（ew／ef／en／ep）和 game.js 一致`, { bad, E, F })
     }
+    for (const dgk of ['goblin', 'crypt']) { // v1.12.0 新節奏：loot.js 的 dg.<副本>.p2 必須等於「原規則的時間 ÷ PACE2.k、精英機率 × PACE2.elite」
+        const P = new Function('return ' + G.match(/const PACE2 = (\{[^}]+\})/)[1])(), D = C.dg[dgk], p = D.p2, eq = (a, b) => Math.abs(a - b) < 1e-9
+        ok(p && eq(p.kt, D.kt / P.k) && eq(p.lt, D.lt / P.k) && eq(p.es, D.es / P.k) && eq(p.ee, D.ee / P.k) && p.ef.length === D.ef.length && p.ef.every((e, i) => eq(e[0], D.ef[i][0] / P.k) && e[1] === D.ef[i][1])
+            && p.ew.length === D.ew.length && p.ew.every((e, i) => eq(e[0], D.ew[i][0] / P.k) && e[1] === D.ew[i][1]) && p.ep.every((e, i) => eq(e, D.ep[i] * P.elite)) && p.cv > 0, dgk + '：新節奏規則 p2 和 game.js 的 PACE2 一致（時間 ÷ k、精英機率 × elite）', p)
+        const cap2 = async (d, el) => +(await db.query(`select public._elite_cap($1::jsonb, $2, $3) c`, [JSON.stringify({ ...D, ...p }), d, el])).rows[0].c
+        for (const d of [0, 1, 2]) ok(await cap2(d, D.lt / P.k) === +(await db.query(`select public._elite_cap($1::jsonb, $2, $3) c`, [JSON.stringify(D), d, D.lt])).rows[0].c, `${dgk} 難度 ${d}：新節奏整場的精英上限和舊制相同`)
+    }
     const capOf = async (dg, d, el) => +(await db.query(`select public._elite_cap($1::jsonb, $2, $3) c`, [JSON.stringify(C.dg[dg]), d, el])).rows[0].c
     ok(await capOf('goblin', 0, 140) === 1 && await capOf('goblin', 0, 200) === 1 && await capOf('goblin', 0, 700) === 4 && await capOf('goblin', 0, 5000) === 4, '普通（沒有隨機精英）：精英判定上限 = 固定精英數（2:15 前 1 隻、7:15 前 1 隻、之後 4 隻）')
     // 正常遊玩模擬：每次生怪 ep 機率變精英（不計同場上限），2,000 場裡沒有一場超過伺服器上限
