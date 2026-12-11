@@ -103,11 +103,13 @@ let runId
     s = await getSave(P)
     const d = JSON.parse(JSON.stringify(s.data)); d.box = []; d.gold -= 300 // 用戶端丟掉暫存箱裡的紫裝、花掉 300 金幣
     r = await call(P, 'save_put', { p_data: d, p_rev: s.rev })
-    const l = await logs(P, 'gone'); ok(r.ok && l.length === 1 && l[0].k === 'g_ring3' && l[0].u === 11 && await econ('gold_out:client') === 300, '藍裝以上從存檔消失記一筆履歷（gone）；用戶端花掉的金幣記進彙總', l)
+    // patch-keep（2026-12-12）起：有識別碼的裝備不會因為存檔少了它而消失——伺服器放回去、記 keep（不是 gone）；金幣照常
+    const l = await logs(P, 'keep'); ok(r.ok && r.fixed && has(r.data, 11) && l.length === 1 && l[0].k === 'g_ring3' && l[0].u === 11 && !(await logs(P, 'gone')).length && await econ('gold_out:client') === 300, '存檔少了紫裝：伺服器放回並記一筆履歷（keep）；用戶端花掉的金幣記進彙總', l)
+    { const x = (await getSave(P)).data; x.bag = x.bag.map((o) => o && o.u === 11 ? null : o); x.box = x.box.filter((o) => !o || o.u !== 11); await db.query(`update public.saves set data = $2::jsonb where user_id = $1`, [P, JSON.stringify(x)]) } // 後面的案例沿用「這件已經不在」的狀態（測試設定）
     s = await getSave(P)
     const bad = JSON.parse(JSON.stringify(s.data)); bad.bag[20] = { u: 999, k: 'g_sword4' } // 憑空多一件紅裝
     r = await call(P, 'save_put', { p_data: bad, p_rev: s.rev })
-    const f = await flags(P, 'save_fix'); ok(r.ok && r.fixed && !has(r.data, 999) && f.length === 1 && f[0].sev === 2, '存檔憑空多出裝備：伺服器拿掉並記一筆中風險異常', [r.fixed, f])
+    const f = await flags(P, 'gear_keep'); ok(r.ok && r.fixed && !has(r.data, 999) && f.length === 1 && f[0].sev === 2, '存檔憑空多出裝備：伺服器拿掉並記一筆中風險異常（gear_keep）', [r.fixed, f])
 }
 
 // ── 掃描型異常
