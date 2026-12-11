@@ -1746,3 +1746,18 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #over:not(.raid) .box { width: min(94vw, 460px); } .lootbox .lg { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 #over:not(.raid) .obtns { flex-direction: row; flex-wrap: wrap; justify-content: center; } #over:not(.raid) .obtns .btn { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 8px 10px; white-space: nowrap; font-size: 17px; letter-spacing: 2px; }
 @media (max-height: 560px) { #over:not(.raid) .box { width: min(96vw, 700px); } }
+
+/* ---------- 訪客跨瀏覽器接續（綁定 Google）：驗證碼、輸入框、提醒 ---------- */
+#infoBody .hopin { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 10px 0 12px; }
+#infoBody .hopin small { font-size: 13px; color: #a99f88; letter-spacing: 2px; }
+#infoBody .hopin b { display: flex; gap: 8px; }
+#infoBody .hopin b i { font-style: normal; width: 46px; height: 58px; line-height: 58px; text-align: center; font-size: 34px; font-weight: bold; color: #ffe9a8; background: linear-gradient(#241d14, #120e0a); border: 2px solid var(--gold2); border-radius: 6px; box-shadow: inset 0 0 0 1px #000, 0 2px 6px #0009; text-shadow: 0 2px 3px #000; }
+#infoBody.hobox .btn, #infoBody .hoin + .lgTip ~ .btn.big { display: block; margin: 8px auto 0; }
+#infoBody .hoin { display: block; width: 190px; margin: 10px auto 6px; padding: 8px 4px 8px 16px; font-size: 32px; letter-spacing: 16px; text-align: center; }
+#infoBody .hoin + .lgTip { min-height: 1.4em; text-align: center; font-size: 13px; }
+#infoBody .hotxt { font-size: 14px; line-height: 1.65; color: #d8cdb0; text-align: center; }
+#infoBody .hotxt.hosafe { font-size: 12px; color: #8a8169; } #infoBody .hotxt.howarn { text-align: left; font-size: 13px; color: #ffd9a0; }
+#infoBody .host { min-height: 1.5em; text-align: center; color: #cfc4a8; }
+#infoBody .hosafe { text-align: center; font-size: 12px; color: #8a8169; }
+#infoBody .howarn { margin: 8px 0; padding: 8px 10px; border: 1px solid #a8743a; border-radius: 5px; background: #2a1c0c99; color: #ffd9a0; }
+.lstage .btn.homoved { background: linear-gradient(#1d2a22, #0f1712); border-color: #4c8a62; color: #bfeccc; font-size: .95em; }

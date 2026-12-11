@@ -1140,7 +1140,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.14.1'
+const BUILD = '1.14.2'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -6266,7 +6266,7 @@ function townHud() {
     el.classList.toggle('off', !on)
 }
 function openInfo(title, build) {
-    $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; build(body); show('#btnInfoX', v101On()); show('#info', true)
+    $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; body.classList.remove('hobox'); build(body); show('#btnInfoX', v101On()); show('#info', true)
 }
 // 怪物頭像：從圖集切出正面站姿（所有難度共用原始圖）
 function mobThumb(k, F) {
@@ -10617,8 +10617,11 @@ const ROLE_NAME = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
 const maskMail = (m) => String(m || '').replace(/^(.{2})[^@]*(@.*)$/, '$1***$2')
 const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role, name: ACCT.name })) }
 function acctNote(text, ms) {
+    // 同一句提示還在畫面上（例如連點兩下「進入遊戲」）：延長那一則，不再疊第二則
+    const old = [...document.querySelectorAll('.acctnote')].find((x) => x.textContent === text)
+    if (old) { clearTimeout(old._t); old._t = setTimeout(() => old.remove(), ms || 6000); return }
     const t = document.createElement('div'); t.className = 'acctnote'; t.textContent = text
-    document.body.appendChild(t); setTimeout(() => t.remove(), ms || 6000)
+    document.body.appendChild(t); t._t = setTimeout(() => t.remove(), ms || 6000)
     if (state === 'town') chatLine('sys', '', text)
 }
 // 把 save 的內容整個換成另一份存檔（登入前的暫存 ↔ 帳號、或雲端有更新的版本）
@@ -10667,6 +10670,7 @@ async function cloudPush(keepalive) {
 async function acctSync(fresh) {
     const u = OLA && OLA.user; if (!u || ACCT.syncing) return
     const key = ACCT_KEY(u.id)
+    if (ACCT.user && ACCT.user.id === u.id) ACCT.user = u // 同一個帳號但登入資料更新了（剛綁定 Google：不再是訪客）
     if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; Object.assign(ACCT, { user: u, firsts: null, rev: m0.rev | 0, dirty: !!m0.dirty, role: m0.role || 'player', name: m0.name || null, banned: false }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
@@ -10713,13 +10717,143 @@ const BINDTIP_KEY = 'oldland-survivors-bindtip'
 // 綁定 Google：先把進度存到伺服器，再轉到 Google。回來後 OLA.init() 回報 linked／linkConflict
 async function acctLink(b) {
     if (!OLA || !acctGuest()) return
-    if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面再綁定（訪客進度在同一個瀏覽器才找得到）。', 10000); return }
+    if (OLA.inApp && !HO_ON) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面再綁定（訪客進度在同一個瀏覽器才找得到）。', 10000); return }
     if (state !== 'town' && state !== 'menu') { acctNote('請回到城鎮或登入畫面再綁定。'); return }
     if (b) b.disabled = true
     if (ACCT.dirty && ACCT.ready) { await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)) }
     if (ACCT.dirty) { if (b) b.disabled = false; acctNote('進度還沒存到伺服器（連線不穩），請稍後再綁定。'); return }
+    if (OLA.inApp) { if (b) b.disabled = false; hoOpen(); return } // App 內建瀏覽器不能做 Google 登入：把角色接到手機的瀏覽器再綁定
     localStorage.setItem(BINDTIP_KEY, String(Date.now()))
     OLA.linkGoogle().catch((e) => { if (b) b.disabled = false; acctNote('無法前往綁定：' + e.message) })
+}
+// ── 訪客跨瀏覽器接續（Beta 驗收中）：LINE 等 App 的內建瀏覽器不能做 Google 登入，所以把訪客的登入交給手機的瀏覽器，在那裡綁定。
+// 帳號是同一個，不搬資料。安全設計見 supabase/schema.sql @handoff 與 src/account.js（hoStart／hoClaim）。
+// 介面只告訴玩家四件事：為什麼要換瀏覽器、怎麼換、進度會保留、成功了沒；不出現技術名詞。
+const HO_ON = true // v1.14.2 起正式站也開放（2026-12-11 使用者授權，真人 LINE 實機驗收通過）
+const HO_UI = 'oldland-survivors-ho-ui'
+const HO = { timer: 0, claimed: false }
+const hoUrl = (code) => location.origin + location.pathname + (code ? '?go=' + code : '')
+const hoEl = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
+const hoCopy = async (text) => { try { await navigator.clipboard.writeText(text); return true } catch (_) { try { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok } catch (_) { return false } } }
+const hoUiGet = () => { try { const o = JSON.parse(sessionStorage.getItem(HO_UI) || 'null'); return o && o.code && o.pin && o.until > Date.now() ? o : null } catch (_) { return null } }
+const hoUiSet = (o) => { try { if (o) sessionStorage.setItem(HO_UI, JSON.stringify(o)); else sessionStorage.removeItem(HO_UI) } catch (_) { } }
+// 原本的瀏覽器（LINE）：顯示驗證碼與「用瀏覽器開啟」。keep：重新整理後沿用還有效的那一張
+async function hoOpen(keep) {
+    if (!OLA || !HO_ON) return
+    let cur = keep ? hoUiGet() : null
+    if (!cur) {
+        if (!acctGuest()) return
+        let r; try { r = await OLA.hoStart({ name: ACCT.name || save.name || '' }) } catch (e) { r = { ok: false, reason: 'net' } }
+        if (!r.ok) {
+            if (r.reason === 'moved') return // 已經移到瀏覽器（登入畫面會顯示說明）
+            acctNote(r.reason === 'wait' ? '瀏覽器那邊正在接續，請先完成那邊的步驟。' : r.reason === 'busy' ? '嘗試太多次了，請一小時後再試。' : r.reason === 'old' ? '這個瀏覽器太舊，無法使用這個功能。' : '連線不穩，請再試一次。', 7000); return
+        }
+        cur = { code: r.code, pin: r.pin, until: Date.now() + r.ttl * 1000 }; hoUiSet(cur)
+    }
+    clearInterval(HO.timer); if (setOpen()) closeSet()
+    openInfo('綁定 Google', (body) => {
+        body.classList.add('hobox')
+        hoEl(body, 'div', 'hint hotxt', 'Google 不開放在 LINE 這類 App 裡登入。換到手機的瀏覽器就能綁定，角色與進度完整保留。')
+        const pb = hoEl(body, 'div', 'hopin'); hoEl(pb, 'small', '', '驗證碼'); const pd = hoEl(pb, 'b'); for (const ch of cur.pin) hoEl(pd, 'i', '', ch); hoEl(pb, 'small', '', '等一下在瀏覽器輸入')
+        const go = hoEl(body, 'button', 'btn big', '用瀏覽器開啟'), cp = hoEl(body, 'button', 'btn', '複製連結')
+        const st = hoEl(body, 'div', 'hint host')
+        hoEl(body, 'div', 'hint hosafe', '連結與驗證碼只給自己用，不要傳給別人。')
+        const url = hoUrl(cur.code)
+        const copy = async () => { st.textContent = (await hoCopy(url)) ? '已複製。打開 Safari 或 Chrome，貼到網址列再前往。' : '複製失敗：請點右上角選單，選「以預設瀏覽器開啟」。' }
+        go.onclick = () => { if (!OLA.openOutside(url)) copy() }
+        cp.onclick = copy
+        let busy = false
+        const tick = async () => {
+            if (!pb.isConnected || $('#info').classList.contains('hidden')) { // 視窗關掉了：還沒被接走就取消
+                clearInterval(HO.timer); body.classList.remove('hobox'); document.removeEventListener('visibilitychange', tick); hoUiSet(null)
+                try { await OLA.hoCancel() } catch (_) { } return
+            }
+            const left = Math.max(0, Math.ceil((cur.until - Date.now()) / 1000))
+            if (!st.dataset.msg) st.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} 內有效・只能使用一次` : ''
+            if (busy || document.hidden) return
+            busy = true
+            try {
+                const g = await OLA.hoCheck()
+                if (g === 'moved') { clearInterval(HO.timer); hoUiSet(null); body.classList.remove('hobox') } // → 登入失效 → acctDrop → hoMovedInfo
+                else if (g === 'wait') { st.dataset.msg = '1'; st.textContent = '瀏覽器正在接續…'; go.disabled = cp.disabled = true }
+                else if (g === 'dead' || g === 'none') {
+                    clearInterval(HO.timer); hoUiSet(null); body.classList.remove('hobox'); go.remove(); cp.remove(); pb.remove(); st.dataset.msg = '1'; st.textContent = '這次沒有完成，角色仍在這裡，沒有任何改變。'
+                    const again = hoEl(body, 'button', 'btn big', '再試一次'); again.onclick = () => hoOpen()
+                }
+            } catch (_) { } finally { busy = false }
+        }
+        HO.timer = setInterval(tick, 2500); document.addEventListener('visibilitychange', tick); setTimeout(tick, 60) // 第一次要等視窗真的顯示出來（openInfo 先建內容才顯示）
+    })
+}
+// 原本的瀏覽器：角色已經移到手機的瀏覽器
+function hoMovedInfo() {
+    const m = OLA && OLA.moved; if (!m) return
+    openInfo(m.linked ? '已綁定 Google' : '角色已移到瀏覽器', (body) => {
+        hoEl(body, 'div', 'hint hotxt', (m.name ? '「' + cleanText(m.name, 14) + '」' : '你的角色') + (m.linked ? '已經綁定 Google，進度都在。' : '現在在手機的瀏覽器裡，進度都在。') + '之後請用 Safari 或 Chrome 開啟遊戲。')
+        hoOutsideBtns(body)
+    })
+}
+function hoOutsideBtns(body) {
+    const url = hoUrl('')
+    if (OLA.inApp) { const go = hoEl(body, 'button', 'btn big', '用瀏覽器開啟'); go.onclick = () => { if (!OLA.openOutside(url)) cp.click() } }
+    const st = hoEl(body, 'div', 'hint host')
+    const cp = hoEl(body, 'button', 'btn', '複製遊戲連結'); cp.onclick = async () => { st.textContent = (await hoCopy(url)) ? '已複製。打開 Safari 或 Chrome，貼到網址列再前往。' : '請點右上角選單，選「以預設瀏覽器開啟」。' }
+}
+// App 內建瀏覽器按了「使用 Google 帳號登入」
+function hoOutsideInfo() {
+    openInfo('用瀏覽器開啟', (body) => { hoEl(body, 'div', 'hint hotxt', 'Google 不開放在 LINE 這類 App 裡登入。用手機的瀏覽器開啟遊戲，就能用 Google 登入。'); hoOutsideBtns(body) })
+}
+// 新的瀏覽器：打開了接續連結 → 輸入驗證碼
+function hoClaimUI(code) {
+    if (!OLA || !HO_ON) return
+    if (OLA.inApp) { // 連結還是在 App 裡被打開：這裡不能綁定
+        if (hoUiGet() && OLA.hoPending) { hoOpen(true); return }
+        OLA.dropGo(); openInfo('請用瀏覽器開啟', (body) => {
+            hoEl(body, 'div', 'hint hotxt', '這個連結要在手機的瀏覽器（Safari／Chrome）開啟。請回到原本的畫面，再按一次「綁定 Google」。')
+        }); return
+    }
+    openInfo('接續你的角色', (body) => {
+        hoEl(body, 'div', 'hint hotxt', '輸入原本（LINE）畫面上的 4 位數驗證碼。')
+        const inp = hoEl(body, 'input', 'field hoin'); inp.inputMode = 'numeric'; inp.maxLength = 4; inp.autocomplete = 'off'; inp.placeholder = '• • • •'; inp.setAttribute('enterkeyhint', 'done')
+        const tip = hoEl(body, 'div', 'lgTip')
+        const cur = ACCT.user && ACCT.ready ? { anon: acctGuest(), name: ACCT.name || save.name || '' } : null, pk = !cur && OLA.parked
+        if (cur) hoEl(body, 'div', 'hint howarn', cur.anon
+            ? `這個瀏覽器已經有訪客角色${cur.name ? '「' + cleanText(cur.name, 14) + '」' : ''}。接續後它會被收起來，不會刪除；之後可以在登入畫面按「回到訪客進度」切回去。`
+            : `這個瀏覽器目前登入的是 Google 角色${cur.name ? '「' + cleanText(cur.name, 14) + '」' : ''}。接續後會換成 LINE 的角色；原本的角色不受影響，之後用 Google 登入就能回來。`)
+        else if (pk) hoEl(body, 'div', 'hint howarn', `這個瀏覽器收著一個訪客角色${pk.name ? '「' + cleanText(pk.name, 14) + '」' : ''}，接續後它還在，不會被取代。`)
+        const ok = hoEl(body, 'button', 'btn big', '接續角色'); ok.disabled = true
+        inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 4); ok.disabled = inp.value.length !== 4; tip.textContent = ''; tip.className = 'lgTip' }
+        inp.onkeydown = (e) => { if (e.key === 'Enter' && !ok.disabled) ok.click() }
+        const fail = (msg, dead) => { tip.textContent = msg; tip.className = 'lgTip bad'; ok.disabled = !!dead || inp.value.length !== 4; if (dead) { inp.disabled = true; OLA.dropGo() } }
+        ok.onclick = async () => {
+            ok.disabled = true; tip.className = 'lgTip'; tip.textContent = '接續中…'
+            if (ACCT.user && acctGuest()) { // 這個瀏覽器原本的訪客：先把進度存好、收起來
+                if (ACCT.dirty && ACCT.ready) { await cloudPush(); for (let i = 0; i < 40 && ACCT.busy; i++) await new Promise((r) => setTimeout(r, 100)) }
+                if (ACCT.dirty) { fail('這個瀏覽器的角色還有進度沒存到伺服器（連線不穩），請稍後再試。'); return }
+                OLA.parkGuest({ name: ACCT.name || save.name || '' })
+            }
+            let r; try { r = await OLA.hoClaim(code, inp.value) } catch (e) { r = { ok: false, reason: 'net' } }
+            if (r.ok) { HO.claimed = true; show('#info', false); hoAfterClaim(); return }
+            if (r.reason === 'pin') fail(`驗證碼不對，還可以試 ${r.left} 次。`)
+            else if (r.reason === 'gone' || r.reason === 'late' || r.reason === 'old') fail('這個連結已經失效（過期或已經用過）。請回到 LINE，再按一次「綁定 Google」。原本的角色沒有任何改變。', true)
+            else fail('連線不穩，請再試一次。')
+        }
+        if (!('ontouchstart' in window)) setTimeout(() => inp.focus(), 50)
+    })
+}
+// 新的瀏覽器：角色接過來了 → 等同步完成，請玩家綁定 Google
+function hoAfterClaim() {
+    let n = 0; const t = setInterval(() => {
+        if (++n > 100) { clearInterval(t); return }
+        if (!(ACCT.user && ACCT.ready && state === 'menu' && !ACCT.syncing)) return
+        clearInterval(t); if (!acctGuest()) return
+        openInfo('角色已接續', (body) => {
+            const d = hoEl(body, 'div', 'sitem acctpick'); d.innerHTML = '<div class="txt"></div>'; const tx = d.firstChild; tx.textContent = '✅ ' + (ACCT.name || save.name || '你的角色'); const sm = document.createElement('small'); sm.textContent = saveSum(save); tx.appendChild(sm)
+            hoEl(body, 'div', 'hint hotxt', '最後一步：綁定 Google。之後換手機、換瀏覽器，用 Google 登入就能繼續玩。')
+            const g = hoEl(body, 'button', 'btn big google'); g.innerHTML = '<b>G</b>綁定 Google'; g.onclick = () => acctLink(g)
+            hoEl(body, 'div', 'hint hosafe', '還沒綁定之前，角色只存在這個瀏覽器裡。')
+        })
+    }, 300)
 }
 // 溫和的綁定提醒：有進度之後，進城時最多每 7 天跳一次小提示（不擋畫面）
 function bindTip() {
@@ -10768,9 +10902,11 @@ function acctDrop() { // 登出／登入失效：回到登入畫面
     Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
     LG.boot = false; LG.draft = null; LG.msg = ''
     if (state === 'watch') watchStop('')
-    if (state !== 'menu') { toMenu(); acctNote('帳號已登出，已返回登入畫面。') }
-    else if (!ACCT.leaving) acctNote('登入已失效，請重新登入。')
+    const mv = HO_ON && OLA && OLA.moved // 角色剛移到手機的瀏覽器（訪客跨瀏覽器接續）：不是登入失效
+    if (state !== 'menu') { toMenu(); if (!mv) acctNote('帳號已登出，已返回登入畫面。') }
+    else if (!ACCT.leaving && !mv) acctNote('登入已失效，請重新登入。')
     ACCT.leaving = false; show('#info', false)
+    if (mv && Date.now() - mv.at < 15000) setTimeout(hoMovedInfo, 250)
     useSave(SAVE_KEY, readJSON(SAVE_KEY)); acctUI()
 }
 async function acctSignOut() {
@@ -11154,6 +11290,7 @@ function lgEnter() {
 }
 function lgGoogle() {
     if (!OLA) return
+    if (OLA.inApp && HO_ON) { hoOutsideInfo(); return }
     if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請點右上角選單，改用 Chrome 或 Safari 開啟這個頁面。', 9000); return }
     const b = $('#lgGoogle'); if (b) b.disabled = true
     OLA.signIn().catch((e) => { if (b) b.disabled = false; acctNote('無法前往登入：' + e.message) })
@@ -11171,6 +11308,8 @@ function lgBuild(ph) {
     if (ph === 'choose') {
         add(el, 'h2', 'lgTitle', '登入')
         add(el, 'p', 'lgSub', '選擇進入奧蘭德的方式')
+        const mv = HO_ON && OLA && OLA.moved
+        if (mv) { const m = btn(el, 'homoved', '', hoMovedInfo); m.textContent = '📱 ' + (mv.name ? '「' + cleanText(mv.name, 14) + '」' : '你的角色') + '已移到手機的瀏覽器 ›' }
         if (OLA) { const g = btn(el, 'big google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
         const pk = OLA && OLA.parked
         const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => lgGuest(gb))
@@ -11897,6 +12036,8 @@ if (OLA) {
     })
     // 離開頁面前把還沒上傳的進度送出去；回到頁面時看看別的裝置有沒有更新
     const flush = () => { if (ACCT.dirty && ACCT.ready) cloudPush(true) }
+    // 訪客跨瀏覽器接續：這裡產生的接續單還沒結束時，定時確認角色是不是已經移到瀏覽器（只在登入畫面與城鎮；平常沒有接續單就不會發出請求）
+    setInterval(() => { if (HO_ON && OLA.hoPending && !document.hidden && (state === 'menu' || state === 'town')) OLA.hoCheck().catch(() => { }) }, 15000)
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (ACCT.user && !ACCT.dirty && !ACCT.busy && (state === 'menu' || state === 'town') && performance.now() - (ACCT.pulled || 0) > 30000) { ACCT.pulled = performance.now(); acctSync(false) } })
     window.addEventListener('pagehide', flush)
     OLA.init().then((r) => {
@@ -11904,6 +12045,12 @@ if (OLA) {
         if (r.error) acctNote('登入沒有完成：' + r.error, 8000)
         if (r.linked) acctNote('✅ 已綁定 Google 帳號。角色與進度都在，之後換手機或電腦用 Google 登入就能繼續玩。', 9000)
         if (r.linkConflict) setTimeout(linkConflict, 300)
+        if (HO_ON) { // 訪客跨瀏覽器接續
+            if (r.hoResume && r.hoResume.ok) { HO.claimed = true; hoAfterClaim() }
+            else if (r.go && hoUiGet() && hoUiGet().code === r.go && OLA.hoPending) { OLA.dropGo(); setTimeout(() => hoOpen(true), 600) } // 連結在產生它的同一個瀏覽器裡被打開（App 沒有換到外部瀏覽器）：回到驗證碼畫面
+            else if (r.go && !r.signedIn) setTimeout(() => hoClaimUI(r.go), 600)
+            else if ((r.ho === 'open' || r.ho === 'wait') && hoUiGet()) setTimeout(() => hoOpen(true), 600)
+        }
         if (OLA.user) acctSync(!!r.signedIn); else { if (ACCT.user) acctDrop(); acctUI() }
     })
 }

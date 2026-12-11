@@ -11,6 +11,14 @@ const SKEY = 'oldland-survivors-auth', PKEY = 'oldland-survivors-pkce', LKEY = '
 // 暫放的訪客登入（訪客登出、或改用 Google 帳號查看時）：留著 refresh token，之後可以回到同一個訪客帳號，進度不會不見。
 // 「以訪客身分遊玩」也會先用這份，同一台裝置不會越建越多訪客帳號。
 const GPARK = 'oldland-survivors-guest-park'
+// 訪客跨瀏覽器接續（LINE 等 App 內建瀏覽器不能做 Google 登入：把訪客的登入交給外部瀏覽器，在那裡綁定；伺服器端見 schema.sql @handoff）
+//   HKEY：這個瀏覽器產生、還沒結束的接續單　HCLAIM：這個瀏覽器領到、還沒換成登入的憑證　MOVED：這裡的訪客已經移到別的瀏覽器
+const HKEY = 'oldland-survivors-ho', HWHO = 'oldland-survivors-ho-who', HCLAIM = 'oldland-survivors-ho-claim', MOVED = 'oldland-survivors-moved', GOKEY = 'oldland-survivors-go'
+const readJ = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch (_) { return null } }
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+const sha = (s) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+const hoKey = async (code, pin, use) => crypto.subtle.importKey('raw', await sha('key:' + code + ':' + pin), 'AES-GCM', false, [use])
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const readSession = () => { try { const s = JSON.parse(localStorage.getItem(SKEY) || 'null'); return s && s.access_token && s.refresh_token && s.user && s.user.id ? s : null } catch (_) { return null } }
 let session = enabled ? readSession() : null
@@ -23,10 +31,28 @@ function store(tok) {
     localStorage.setItem(SKEY, JSON.stringify(session))
 }
 function clear() { session = null; localStorage.removeItem(SKEY) }
-const readPark = () => { try { const p = JSON.parse(localStorage.getItem(GPARK) || 'null'); return p && p.refresh_token && p.id ? p : null } catch (_) { return null } }
+// 暫放的訪客可以不只一個（接續別的瀏覽器的角色時，這個瀏覽器原本的訪客也要留著）：最後收起來的排在最後面，「回到訪客進度」先回到它
+const readParks = () => { const p = readJ(GPARK); return (Array.isArray(p) ? p : p ? [p] : []).filter((x) => x && x.refresh_token && x.id) }
+const writeParks = (l) => { if (l.length) localStorage.setItem(GPARK, JSON.stringify(l)); else localStorage.removeItem(GPARK) }
+const readPark = () => { const l = readParks(); return l.length ? l[l.length - 1] : null }
+const unpark = (id) => writeParks(readParks().filter((x) => x.id !== id))
 function park(meta) { // 把目前的訪客登入收起來（不登出伺服器端，refresh token 仍有效）
     if (!session || !session.user.anon) return
-    localStorage.setItem(GPARK, JSON.stringify({ id: session.user.id, refresh_token: session.refresh_token, at: Date.now(), ...(meta || {}) }))
+    const l = readParks(), old = l.find((x) => x.id === session.user.id)
+    writeParks(l.filter((x) => x.id !== session.user.id).concat([{ ...(old || {}), id: session.user.id, refresh_token: session.refresh_token, at: Date.now(), ...(meta || {}) }]))
+}
+// 這個瀏覽器產生的接續單還沒結束時，不能更新憑證（新瀏覽器拿到的那一份會跟著失效）；已經移到新瀏覽器，就放掉這裡的登入。
+// 回傳 none｜open｜wait｜moved｜dead。連不上伺服器會丟出錯誤（狀態不明時寧可先不動）
+async function hoGate() {
+    const h = readJ(HKEY); if (!h || !h.id) return 'none'
+    let r; try { r = await api.rpc('handoff_state', { p_id: h.id }, { pub: true }) } catch (e) { if (e.status === 404) { localStorage.removeItem(HKEY); return 'none' } throw e }
+    if (!r || r.s === 'dead') { localStorage.removeItem(HKEY); return 'dead' }
+    if (r.s === 'moved') {
+        localStorage.removeItem(HKEY); localStorage.setItem(MOVED, JSON.stringify({ name: h.name || '', at: Date.now(), linked: !!r.linked }))
+        const cur = readSession(); if (cur && cur.user.id === h.uid) { clear(); emit() }
+        return 'moved'
+    }
+    return r.s === 'wait' ? 'wait' : 'open'
 }
 
 async function authPost(path, body, token) {
@@ -42,6 +68,11 @@ async function refresh(force) {
         const cur = readSession()
         if (!cur) { clear(); emit(); throw Object.assign(new Error('signed out'), { status: 401 }) }
         if (!force && cur.expires_at - Date.now() / 1000 > 90) { session = cur; return }
+        if (localStorage.getItem(HKEY)) { // 接續進行中：見 hoGate
+            const g = await hoGate()
+            if (g === 'moved') throw Object.assign(new Error('signed out'), { status: 401 })
+            if (g === 'open' || g === 'wait') throw Object.assign(new Error('handoff pending'), { status: 0 })
+        }
         try { store(await authPost('token?grant_type=refresh_token', { refresh_token: cur.refresh_token })) }
         catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) { clear(); emit() } throw e } // refresh token 失效 = 被登出；網路問題則保留登入狀態
     }
@@ -59,6 +90,13 @@ const api = {
     onChange(f) { subs.push(f) },
     // Google 會擋掉 LINE／Facebook 等 App 內建瀏覽器的登入
     get inApp() { return /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent) },
+    // 用手機的瀏覽器（Safari／Chrome）開啟網址。回傳 false＝這個 App 沒有已知的開法（請玩家複製連結）
+    openOutside(url) {
+        const ua = navigator.userAgent, u = new URL(url)
+        if (/\bLine\//i.test(ua)) { u.searchParams.set('openExternalBrowser', '1'); location.href = u.toString(); return true } // LINE 看到這個參數會改用預設瀏覽器開啟
+        if (/Android/i.test(ua)) { location.href = 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end'; return true }
+        return false
+    },
 
     // 頁面載入時呼叫一次。回傳 { signedIn: 這次載入剛完成登入, error }
     async init() {
@@ -67,6 +105,16 @@ const api = {
         const code = q.get('code'), err = q.get('error_description') || q.get('error') || h.get('error_description') || h.get('error')
         const ecode = q.get('error_code') || h.get('error_code') || ''
         const out = {}
+        // 接續連結（?go=接續碼）：接續碼只用一次，馬上從網址列拿掉；重新整理時從 sessionStorage 取回
+        {
+            const go = q.get('go'), ob = q.has('openExternalBrowser')
+            if (go && /^[A-Za-z0-9_-]{43}$/.test(go)) try { sessionStorage.setItem(GOKEY, go) } catch (_) { }
+            if (go || ob) { q.delete('go'); q.delete('openExternalBrowser'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash) }
+            let g = null; try { g = sessionStorage.getItem(GOKEY) } catch (_) { }
+            if (g) out.go = g
+        }
+        if (readJ(HKEY)) try { out.ho = await hoGate() } catch (_) { } // 這個瀏覽器有還沒結束的接續單：先確認這裡的登入還能不能用
+        if (readJ(HCLAIM)) try { out.hoResume = await api.hoFinish() } catch (_) { } // 上次領到憑證但還沒換成登入（斷線、頁面被關掉）：接著做完
         if (code || err) {
             const ver = localStorage.getItem(PKEY), linking = localStorage.getItem(LKEY) === '1'; localStorage.removeItem(PKEY); localStorage.removeItem(LKEY)
             const keep = new URLSearchParams(location.search); for (const k of ['code', 'error', 'error_code', 'error_description', 'state']) keep.delete(k)
@@ -77,7 +125,7 @@ const api = {
             else try {
                 store(await authPost('token?grant_type=pkce', { auth_code: code, code_verifier: ver })); out.signedIn = true
                 if (linking) { out.linked = true; try { await refresh(true) } catch (_) { } } // 換一次 token，讓 token 裡的訪客標記更新
-                if (session && !session.user.anon) { const p = readPark(); if (p && p.id === session.user.id) localStorage.removeItem(GPARK) } // 綁定的就是暫放的那個訪客
+                if (session && !session.user.anon) unpark(session.user.id) // 綁定的就是暫放的那個訪客
             } catch (e) { out.error = e.message }
         }
         // 其他分頁登入／登出時跟著更新
@@ -112,14 +160,78 @@ const api = {
     },
     // 暫放的訪客：{ id, name, at }（沒有就是 null）
     get parked() { const p = readPark(); return p ? { id: p.id, name: p.name || '', at: p.at } : null },
+    get parkedAll() { return readParks().map((p) => ({ id: p.id, name: p.name || '', at: p.at })) },
     parkGuest(meta) { park(meta) },
     // 回到暫放的訪客帳號（會換一次 token）。成功回傳 true；暫放的登入已經失效就清掉並回傳 false
     async resumeGuest() {
         const p = readPark(); if (!p) return false
         try { store(await authPost('token?grant_type=refresh_token', { refresh_token: p.refresh_token })) }
-        catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) { localStorage.removeItem(GPARK); return false } throw e }
-        localStorage.removeItem(GPARK); emit(); return true
+        catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) { unpark(p.id); return false } throw e }
+        unpark(p.id); emit(); return true
     },
+
+    // ── 訪客跨瀏覽器接續
+    // 原本的瀏覽器（訪客）：產生一張 5 分鐘有效、只能用一次的接續單。回傳 { ok, code（放進連結）, pin（顯示給玩家，在新瀏覽器輸入）, ttl }
+    // 登入憑證先用「接續碼＋驗證碼」加密才上傳，伺服器與網址都沒有可以直接使用的憑證。
+    async hoStart(meta) {
+        if (!enabled || !session || !session.user.anon) return { ok: false, reason: 'guest' }
+        if (!(window.crypto && crypto.subtle)) return { ok: false, reason: 'old' }
+        const old = readJ(HKEY)
+        if (old) { // 上一張還沒結束：先取消（已經被接走的不能取消）
+            try { await api.rpc('handoff_cancel', { p_id: old.id }) } catch (_) { }
+            const g = await hoGate(); if (g === 'moved' || g === 'wait') return { ok: false, reason: g }
+            if (g === 'open') return { ok: false, reason: 'net' }
+        }
+        await refresh(true) // 換一份新的憑證：接續期間這裡不能再換（見 hoGate），所以要確定夠用
+        if (!session || session.expires_at - Date.now() / 1000 < 900) return { ok: false, reason: 'net' }
+        const uid = session.user.id, code = b64u(crypto.getRandomValues(new Uint8Array(32))), pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0')
+        const iv = crypto.getRandomValues(new Uint8Array(12))
+        const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await hoKey(code, pin, 'encrypt'), new TextEncoder().encode(JSON.stringify({ rt: session.refresh_token, uid })))
+        const id = hex(await sha('id:' + code))
+        localStorage.setItem(HKEY, JSON.stringify({ id, uid, at: Date.now(), ...(meta || {}) })) // 先記下來再送出：回應沒收到時，照伺服器上接續單的狀態處理
+        const r = await api.rpc('handoff_new', { p_id: id, p_pin: hex(await sha('pin:' + code + ':' + pin)), p_ct: b64u(iv) + '.' + b64u(ct) })
+        if (!r || !r.ok) { localStorage.removeItem(HKEY); return r || { ok: false, reason: 'net' } }
+        return { ok: true, code, pin, ttl: r.ttl, id }
+    },
+    // 原本的瀏覽器：取消（關掉視窗）。回傳之後的狀態（見 hoGate）
+    async hoCancel() {
+        const h = readJ(HKEY); if (!h) return 'none'
+        try { await api.rpc('handoff_cancel', { p_id: h.id }) } catch (_) { }
+        return hoGate()
+    },
+    hoCheck: () => hoGate(),
+    get hoPending() { return !!readJ(HKEY) },
+    // 這裡的訪客已經移到別的瀏覽器：{ name, at, linked }（沒有就是 null）
+    get moved() { return readJ(MOVED) },
+    clearMoved() { localStorage.removeItem(MOVED) },
+    // 新瀏覽器：用接續碼＋驗證碼領取。回傳 { ok } 或 { ok: false, reason: 'pin'（left 剩幾次）｜'gone'（過期／用過／作廢）｜'late'｜'net' }
+    async hoClaim(code, pin) {
+        if (!enabled || !(window.crypto && crypto.subtle)) return { ok: false, reason: 'old' }
+        let who = localStorage.getItem(HWHO); if (!who) { who = b64u(crypto.getRandomValues(new Uint8Array(24))); localStorage.setItem(HWHO, who) }
+        const id = hex(await sha('id:' + code))
+        let r; try { r = await api.rpc('handoff_claim', { p_id: id, p_pin: hex(await sha('pin:' + code + ':' + pin)), p_who: hex(await sha('who:' + who)) }, { pub: true }) } catch (_) { return { ok: false, reason: 'net' } }
+        if (!r || !r.ok) return r || { ok: false, reason: 'gone' }
+        if (!(r.use > 8)) return { ok: false, reason: 'late' }
+        let o; try { const [a, b] = String(r.ct).split('.'); o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(a) }, await hoKey(code, pin, 'decrypt'), unb64u(b)))) } catch (_) { return { ok: false, reason: 'gone' } }
+        if (!o || !o.rt) return { ok: false, reason: 'gone' }
+        localStorage.setItem(HCLAIM, JSON.stringify({ id, rt: o.rt, uid: o.uid, until: Date.now() + (r.use - 8) * 1000 })) // 期限內沒換成登入就丟掉，絕不逾時使用（逾時後憑證已經還給原本的瀏覽器）
+        return api.hoFinish()
+    },
+    // 新瀏覽器：把領到的憑證換成這裡的登入。這個瀏覽器原本的訪客會收起來（不會被蓋掉），原本的 Google 登入只是登出
+    async hoFinish() {
+        const c = readJ(HCLAIM); if (!c || !c.rt) return { ok: false, reason: 'none' }
+        if (Date.now() > c.until) { localStorage.removeItem(HCLAIM); return { ok: false, reason: 'late' } }
+        let tok; try { tok = await authPost('token?grant_type=refresh_token', { refresh_token: c.rt }) }
+        catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) { localStorage.removeItem(HCLAIM); return { ok: false, reason: 'gone' } } return { ok: false, reason: 'net' } }
+        if (session && session.user.id !== tok.user.id) { if (session.user.anon) park(); else { const t = session.access_token; authPost('logout?scope=local', {}, t).catch(() => { }) } }
+        store(tok); localStorage.removeItem(HCLAIM); localStorage.removeItem(MOVED); unpark(tok.user.id)
+        const h = readJ(HKEY); if (h && h.uid === tok.user.id) localStorage.removeItem(HKEY)
+        try { sessionStorage.removeItem(GOKEY) } catch (_) { }
+        emit()
+        try { await api.rpc('handoff_ack', { p_id: c.id }) } catch (_) { } // 沒送到也沒關係：伺服器看得出憑證已經被這裡換過
+        return { ok: true, uid: tok.user.id }
+    },
+    dropGo() { try { sessionStorage.removeItem(GOKEY) } catch (_) { } },
     // 訪客綁定 Google：同一個帳號加上 Google 登入方式，進度不變。完成後回到目前這一頁，init() 回傳 { linked } 或 { linkConflict }
     async linkGoogle() {
         if (!enabled || !session || !session.user.anon) return
