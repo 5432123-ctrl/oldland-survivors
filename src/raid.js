@@ -915,9 +915,9 @@ window.OLRaid = function (E) {
         my.result = r || { win: false, err: 'net' }; my.lootT = 0
         const it = (my.result.win && my.result.items) || []
         for (const k of it) if (E.ITEMS[k]) { my.drops++; E.dropAdd({ type: 'gear', k, x: (my.bx0 || 0) + rnd(-46, 46), y: (my.by0 || 0) + 36 + rnd(-20, 20), t: 0 }); E.rareSfx(E.ITEMS[k].q || 0) }
-        const bag = (my.result.win && Array.isArray(my.result.bag) && my.result.bag) || [] // 通關道具：金幣袋等（沒有品質光柱，撿起來只是演出——伺服器結算時已經給了）
-        bag.forEach(([k, n], i) => { if (!E.ITEMS[k]) return; my.drops++; const a = (i / Math.max(1, bag.length)) * TAU + rnd(-0.3, 0.3); E.dropAdd({ type: 'gear', k, n: n | 0, nb: 1, x: (my.bx0 || 0) + Math.cos(a) * 70, y: (my.by0 || 0) + 30 + Math.sin(a) * 40, t: 0 }) })
-        if (my.drops) tip('戰利品掉落了！（已經是你的了，不撿也不會遺失）', 8)
+        const bag = (my.result.win && Array.isArray(my.result.bag) && my.result.bag) || [] // 通關道具：金幣袋等（和裝備一樣有品質光柱與稀有音效；撿起來只是演出——伺服器結算時已經給了）
+        bag.forEach(([k, n], i) => { if (!E.ITEMS[k]) return; my.drops++; const a = (i / Math.max(1, bag.length)) * TAU + rnd(-0.3, 0.3); E.dropAdd({ type: 'gear', k, n: n | 0, x: (my.bx0 || 0) + Math.cos(a) * 70, y: (my.by0 || 0) + 30 + Math.sin(a) * 40, t: 0 }); E.rareSfx(E.ITEMS[k].q || 0) })
+        if (my.drops) tip('戰利品掉落了！不撿也不會遺失', 8)
         if (my.result.bc) E.bcSend(my.result.bc)
         if (my.result.week && R.st) R.st.week = my.result.week
     }
