@@ -20,6 +20,7 @@ export async function boot(opts = {}) {
         create role anon nologin; create role authenticated nologin; create role service_role nologin;
         create schema auth;
         create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false);
+        create table auth.refresh_tokens (id bigint generated always as identity primary key, session_id uuid, created_at timestamptz not null default now()); -- 訪客跨瀏覽器接續用：看某個登入工作階段有沒有換過憑證
         create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
         grant usage on schema auth, public to anon, authenticated;
         grant execute on function auth.uid() to anon, authenticated;
@@ -31,13 +32,13 @@ export async function boot(opts = {}) {
     const refresh = async () => { procs.clear(); for (const r of (await db.query(`select proname, proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows) procs.set(r.proname, r.proretset) }
     await refresh()
     // 以某個使用者的身分呼叫 RPC（uid = null 表示未登入）。client = 請求標頭 x-ol-client（'beta.55.3'；不給 = 舊版用戶端）。回傳 { status, body }
-    async function rpc(uid, fn, args = {}, client) {
+    async function rpc(uid, fn, args = {}, client, sid) { // sid：登入工作階段（JWT 的 session_id）
         if (!/^[a-z_0-9]+$/.test(fn) || !procs.has(fn) || fn[0] === '_') return { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.' + fn } }
         const keys = Object.keys(args).filter((k) => /^[a-z_0-9]+$/.test(k)), call = `public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`
         const sql = procs.get(fn) ? `select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as r from ${call} t` : `select to_jsonb(${call}) as r`
         try {
             const out = await db.transaction(async (tx) => {
-                await tx.query(`select set_config('request.jwt.sub', $1, true), set_config('request.headers', $2, true)`, [uid || '', JSON.stringify(client ? { 'x-ol-client': client } : {})])
+                await tx.query(`select set_config('request.jwt.sub', $1, true), set_config('request.headers', $2, true), set_config('request.jwt.claims', $3, true)`, [uid || '', JSON.stringify(client ? { 'x-ol-client': client } : {}), uid ? JSON.stringify({ sub: uid, session_id: sid || null }) : ''])
                 await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`)
                 return (await tx.query(sql, keys.map((k) => args[k]))).rows[0].r
             })
@@ -67,7 +68,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
     const codes = new Map(), tokens = new Map(), refreshes = new Map(), emails = new Map()
     const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
     let mockEmail = process.env.MOCK_EMAIL || 'tester@example.com'
-    const issue = (uid) => { const a = rid(), r = rid(); tokens.set(a, { uid, exp: Date.now() + TTL * 1000 }); refreshes.set(r, uid); const em = emails.get(uid) || ''; return { access_token: a, refresh_token: r, expires_in: TTL, expires_at: Math.floor(Date.now() / 1000) + TTL, user: { id: uid, email: em, is_anonymous: !em, user_metadata: em ? { name: 'x' } : {} } } }
+    const issue = (uid, sid) => { const a = rid(), r = rid(); if (sid) serial(() => db.query(`insert into auth.refresh_tokens (session_id) values ($1)`, [sid])); else sid = crypto.randomUUID(); tokens.set(a, { uid, sid, exp: Date.now() + TTL * 1000 }); refreshes.set(r, { uid, sid }); const em = emails.get(uid) || ''; return { access_token: a, refresh_token: r, expires_in: TTL, expires_at: Math.floor(Date.now() / 1000) + TTL, user: { id: uid, email: em, is_anonymous: !em, user_metadata: em ? { name: 'x' } : {} } } }
     const bearer = (req) => { const t = tokens.get((req.headers.authorization || '').replace('Bearer ', '')); return t && t.exp >= Date.now() ? t.uid : null }
     let chain = Promise.resolve() // PGlite 一次只能跑一個交易
     const serial = (f) => (chain = chain.then(f, f))
@@ -106,14 +107,14 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
             if (p === '/auth/v1/token') {
                 const g = u.searchParams.get('grant_type')
                 if (g === 'pkce') { const uid = codes.get(body.auth_code); codes.delete(body.auth_code); if (!uid || !body.code_verifier) return send(400, { error_description: 'invalid flow state' }); return send(200, issue(uid)) }
-                if (g === 'refresh_token') { const uid = refreshes.get(body.refresh_token); refreshes.delete(body.refresh_token); if (!uid) return send(400, { error_description: 'Invalid Refresh Token' }); return send(200, issue(uid)) }
+                if (g === 'refresh_token') { const o = refreshes.get(body.refresh_token); refreshes.delete(body.refresh_token); if (!o) return send(400, { error_description: 'Invalid Refresh Token' }); return send(200, issue(o.uid, o.sid)) } // 同一個工作階段換新憑證（舊的立刻失效，比 Supabase 嚴格）
                 return send(400, { error_description: 'unsupported grant' })
             }
             if (p === '/auth/v1/logout') return send(204)
             if (p.startsWith('/rest/v1/rpc/')) {
                 const auth = req.headers.authorization || '', t = tokens.get(auth.replace('Bearer ', ''))
                 if (auth && auth !== 'Bearer mock' && (!t || t.exp < Date.now())) return send(401, { message: 'JWT expired' })
-                const r = await serial(() => rpc(t ? t.uid : null, p.slice(13), body, req.headers['x-ol-client']))
+                const r = await serial(() => rpc(t ? t.uid : null, p.slice(13), body, req.headers['x-ol-client'], t && t.sid))
                 return send(r.status, r.body)
             }
             if (p === '/__role') { // 等同在 SQL Editor 手動設定角色
