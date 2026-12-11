@@ -4209,6 +4209,7 @@ function updatePickups(dt) {
     for (let i = G.items.length - 1; i >= 0; i--) {
         const it = G.items[i]; it.t += dt
         if (it.type === 'fxbeam') { if (it.t > 20) G.items.splice(i, 1); continue } // Beta 預覽的假光束：碰不到、吸不走
+        if (it.hold) continue // 團本噴寶演出中：全部落地之前不吸、不撿
         const dx = p.x - it.x, dy = p.y - 14 - it.y, d = Math.hypot(dx, dy) || 1
         if (it.pull && it.type === 'chest' && d < 30) it.pull = false // 吸收之卷吸過來的寶箱：到身邊就停（碰到就打開；選了「不開」的不會一直黏著）
         if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
@@ -9218,7 +9219,7 @@ function update(dt) {
     updatePlayer(dt)
     if (G.raid) RAID.tick(dt)
     if (G.pot) potTick(dt)
-    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); updateWeapons(dt); if (G.gearOn) buffTick(dt) }
+    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); if (!(G.raid && RAID.hold())) updateWeapons(dt); if (G.gearOn) buffTick(dt) } // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
     endTick(dt)
     updateEnemies(dt); updateShots(dt); updatePickups(dt)
     for (let i = G.pending.length - 1; i >= 0; i--) { const q = G.pending[i]; q.t -= dt; if (q.t <= 0) { G.pending.splice(i, 1); q.fn() } }
@@ -9822,6 +9823,7 @@ function render() {
             const na = SPR[d.spr].nf ? SPR[d.spr].nf.attack : 6, nw = nfOf(d.spr, 'walk'), half = na >> 1 // 8 幀的攻擊：前半蓄力、後半出手
             let act = 'walk', fr = Math.floor(o.at * (d.spr === 'rabbit' ? 12 : 8) * nw / 6) % nw
             if (o.hurt > 0) { act = 'hurt'; fr = 1 }
+            else if (o.idle) { act = 'idle'; const ni = nfOf(d.spr, 'idle'); fr = Math.floor(o.at * ni * 1.25) % ni } // 團本開場：王原地待機
             else if (o.state === 'wind') { act = 'attack'; fr = Math.min(half - 1, Math.floor((o.stT / o.windLen) * half)) }
             else if (o.state === 'recover') { act = 'attack'; fr = Math.min(na - 1, half + Math.floor(o.stT / (0.5 / (na - half)))) }
             else if (o.atk > 0) { act = 'attack'; fr = Math.min(na - 1, Math.floor((1 - o.atk / 0.4) * na)) }
