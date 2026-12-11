@@ -6,6 +6,8 @@ select set_config('ol.actor', 'tool', true), set_config('ol.reason', '多人團�
 drop function if exists public.gm_raid_log(text, integer, integer, boolean);
 drop function if exists public._raid_flags(uuid);
 drop function if exists public._raid_st(jsonb, integer);
+drop function if exists public._raid_need(uuid, text);
+drop function if exists public._raid_bag(jsonb);
 drop function if exists public.raid_state(boolean);
 drop function if exists public.raid_create(text, boolean);
 drop function if exists public.raid_join(uuid, text);

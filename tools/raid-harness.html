@@ -5,7 +5,7 @@
 <html><head><meta charset="utf-8"><title>raid harness</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;height:100%;background:#111}body{display:grid;gap:3px;grid-template-columns:1fr 1fr}iframe{border:0;width:100%;height:100%}body.n2{grid-template-rows:1fr}body.n4,body.n3{grid-template-rows:1fr 1fr}@media(max-width:700px){body.n2{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}</style></head>
 <body><script>
-const q = new URLSearchParams(location.search), n = Math.min(4, Math.max(1, +q.get('n') || 2)), ports = [5273, 5274, 5291, 5296], path = q.get('beta') ? '/beta/' : '/'
+const q = new URLSearchParams(location.search), q0 = q, n = Math.min(4, Math.max(1, +q.get('n') || 2)), ports = [5273, 5274, 5291, 5296], path = q.get('beta') ? '/beta/' : '/'
 document.body.className = 'n' + n
 for (let i = 0; i < n; i++) { const f = document.createElement('iframe'); f.id = 'abcd'[i]; f.allow = 'autoplay'; f.src = 'http://localhost:' + ports[i] + path + '?bridge=1'; document.body.appendChild(f) }
 // run('a'…'d', '程式碼') → Promise（在那個遊戲視窗裡執行，回傳結果）；all('程式碼') → 每個視窗都執行
@@ -15,7 +15,7 @@ window.run = (w, code) => new Promise((ok) => { const id = ++seq; wait.set(id, o
 window.all = (code) => Promise.all([...'abcd'.slice(0, n)].map((w) => run(w, code)))
 // ── 常用步驟（本機模擬後台專用）
 window.w = (ms) => new Promise((r) => setTimeout(r, ms))
-window.sql = (q) => fetch('http://localhost:54331/__sql', { method: 'POST', body: JSON.stringify({ q }) }).then((r) => r.json())
+window.sql = (q) => fetch('http://localhost:' + (q0.get('pg') || 54331) + '/__sql', { method: 'POST', body: JSON.stringify({ q }) }).then((r) => r.json())
 const WS = [...'abcd'.slice(0, n)], NAMES = ['測試甲', '測試乙', '測試丙', '測試丁'], CLS = ['騎士', '法師', '弓手', '武士']
 // boot()：每個視窗登入訪客、建立角色（已經有就略過）、進城；本機後台把正式站的團本打開、測試站的帳號設成測試玩家
 window.boot = async () => {

@@ -15,11 +15,12 @@ const mkSave = (o = {}) => ({ ep: 1, gold: 100, dia: 0, bag: Array(48).fill(null
 const getSave = async (uid) => (await db.query(`select data, rev from public.saves where user_id = $1`, [uid])).rows[0]
 const setSave = (uid, d) => db.query(`update public.saves set data = $2, rev = rev + 1 where user_id = $1`, [uid, JSON.stringify(d)])
 const ep = (await one(`select v from public.game_config where k = 'epoch'`))?.v ?? 1
-const mk = async (name, role, guest) => {
+const mk = async (name, role, guest, noHell) => {
     const u = guest ? await anon() : await user(name + '@example.com')
     await call(u, 'account_bootstrap'); await call(u, 'save_put', { p_data: mkSave({ ep: typeof ep === 'number' ? ep : 1 }), p_rev: 0 })
     await setSave(u, mkSave({ name, cls: 'knight', ep: typeof ep === 'number' ? ep : 1 }))
     await db.query(`update public.profiles set name = $2, role = $3 where id = $1`, [u, name, role || 'tester'])
+    if (!noHell) await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0), ($1, 'goblin', 1), ($1, 'goblin', 2) on conflict do nothing`, [u]) // 入場資格：曾經通關哥布林之夜・地獄
     return u
 }
 const back = (room, s) => db.query(`update public.raid_rooms set started_at = now() - make_interval(secs => $2) where id = $1`, [room, s])
@@ -37,6 +38,36 @@ ok(r.ok && r.week.free === 5 && r.week.extra === 5 && r.week.left === 10 && r.we
 ok(r.cfg.boss.gobking && r.cfg.boss.gobking.limit === 480 && r.cfg.price.length === 5, '設定：哥布林王、時限與追加價格', r.cfg)
 const rs = new Date(r.week.reset), tw = new Date(rs.getTime() + 8 * 3600e3)
 ok(tw.getUTCDay() === 1 && tw.getUTCHours() === 0 && tw.getUTCMinutes() === 0 && r.week.reset > Date.now() && r.week.reset - Date.now() <= 7 * 86400e3, '重置時間＝下週一台灣時間 00:00', rs.toISOString())
+
+// ── 1b. 入場資格（v2）：曾經通關哥布林之夜・地獄 ──
+{
+    const NH = await mk('rnh', 'tester', false, true)
+    r = await call(NH, 'raid_state'); ok(r.ok && r.unl && r.unl.gobking === false && r.cfg.boss.gobking.need && r.cfg.boss.gobking.need.dg === 'goblin' && r.cfg.boss.gobking.need.df === 2, '沒有地獄通關：狀態顯示鎖定與解鎖條件', { unl: r.unl, need: r.cfg.boss.gobking.need })
+    r = await call(A, 'raid_state'); ok(r.unl && r.unl.gobking === true, '有地獄通關：已解鎖', r.unl)
+    r = await call(NH, 'raid_create', { p_boss: 'gobking', p_pub: true }); ok(r.reason === 'need', '鎖定：不能建立隊伍', r)
+    r = await call(NH, 'raid_match', { p_boss: 'gobking' }); ok(r.reason === 'need', '鎖定：不能隨機匹配', r)
+    ok((await one(`select count(*)::int c from public.raid_rooms where leader = $1`, [NH])).c === 0, '鎖定：沒有留下空房間')
+    r = await call(A, 'raid_create', { p_boss: 'gobking', p_pub: true }); const nr = r.room
+    r = await call(NH, 'raid_join', { p_room: null, p_code: nr.code }); ok(r.reason === 'need', '鎖定：隊伍代碼加入被擋', r)
+    r = await call(NH, 'raid_join', { p_room: nr.id, p_code: null }); ok(r.reason === 'need', '鎖定：公開招募加入被擋', r)
+    r = await call(A, 'raid_invite', { p_name: 'rnh' }); ok(r.reason === 'tneed', '鎖定：邀請時就告知對方尚未解鎖', r)
+    await db.query(`insert into public.raid_invites (room, from_name, to_uid) values ($1, 'ra', $2)`, [nr.id, NH])
+    const iv = await one(`select id from public.raid_invites where to_uid = $1`, [NH])
+    r = await call(NH, 'raid_inv', { p_id: iv.id, p_yes: true }); ok(r.reason === 'need', '鎖定：就算拿到邀請也加入不了', r)
+    await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 1)`, [NH])
+    r = await call(NH, 'raid_join', { p_room: null, p_code: nr.code }); ok(r.reason === 'need', '只通關困難：仍然鎖定', r)
+    await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 2)`, [NH])
+    r = await call(NH, 'raid_join', { p_room: null, p_code: nr.code }); ok(r.ok && r.room && r.room.mem.length === 2, '補上地獄通關紀錄（既有紀錄承認）：可以加入', r.room && r.room.mem)
+    await call(NH, 'raid_set', { p_op: 'ready' })
+    await db.query(`delete from public.run_firsts where user_id = $1 and diff = 2`, [NH]) // 模擬資格在等待室裡失效（正常不會發生）：開戰時再檢查一次
+    r = await call(A, 'raid_start'); ok(r.reason === 'need' && r.who === 'rnh', '開戰時伺服器再驗證每一位隊員的資格', r)
+    await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 2)`, [NH])
+    await call(NH, 'raid_set', { p_op: 'leave' }); await call(A, 'raid_set', { p_op: 'leave' })
+    const cfg0 = (await one(`select v from public.game_config where k = 'raid'`)).v
+    await db.query(`update public.game_config set v = jsonb_set(v, '{boss,gobking,need}', '[{"dg":"goblin","df":2},{"dg":"crypt","df":0}]') where k = 'raid'`)
+    r = await call(A, 'raid_state'); ok(r.unl.gobking === false, '可擴充：多個條件全部都要符合（陣列）', r.unl)
+    await db.query(`update public.game_config set v = $1 where k = 'raid'`, [JSON.stringify(cfg0)])
+}
 
 // ── 2. 自行組隊 ──
 r = await call(A, 'raid_create', { p_boss: 'nope', p_pub: false }); ok(r.reason === 'bad', '不存在的 BOSS：bad', r)
@@ -98,6 +129,7 @@ r = await call(A, 'raid_end', { p_room: room1, p_res: 'win', p_t: 200, p_act: [0
 const svA0 = await getSave(A)
 r = await call(B, 'raid_end', { p_room: room1, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 })
 ok(r.ok && r.win && !r.wait && Array.isArray(r.items) && r.test === true && r.cost === 0 && r.week.fu === 1 && r.week.left === 9, '第 2 票到：B 拿到結果、扣 1 次免費', r)
+ok(Array.isArray(r.bag) && r.bag.length >= 1 && r.bag[0][0] === 'purse2' && !r.data, 'Beta：通關道具至少一樣（金幣袋），只展示、不回傳存檔', r.bag)
 const resB = JSON.stringify(r.items)
 r = await call(B, 'raid_end', { p_room: room1, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 })
 ok(r.ok && r.dup && JSON.stringify(r.items) === resB && r.week.fu === 1, '重送結算：同一份結果、不再扣次數', r)
@@ -190,7 +222,8 @@ r = await call(E, 'raid_end', { p_room: mroom, p_res: 'win', p_t: 300, p_act: [0
 r = await call(A, 'raid_end', { p_room: mroom, p_res: 'fail', p_t: 300, p_act: [0, 1, 2, 3], p_rev: 0 }); ok(r.ok && r.win && r.week.fu === 1, '第 4 人回報失敗但房間已通關、隊友看到他有參與：照樣有獎勵', r)
 
 // ── 7. 正式站：扣存檔鑽石、裝備進背包 ──
-await db.query(`update public.game_config set v = jsonb_set(jsonb_set(v, '{on,prod}', '"all"'), '{boss,gobking,pq}', '[0,0,60,30,10,0]') where k = 'raid'`)
+await db.query(`update public.game_config set v = jsonb_set(jsonb_set(jsonb_set(v, '{on,prod}', '"all"'), '{boss,gobking,pq}', '[0,0,60,30,10,0]'), '{boss,gobking,bag}', '[[100,[["purse2",1,1,1]]]]') where k = 'raid'`)
+const lc0 = (await one(`select v from public.game_config where k = 'loot'`)).v, gearOf = (b) => b.filter((x) => x && !(x.k in lc0.stack))
 const P2 = await mk('rq', 'player'), P3 = await mk('rr', 'player', true)
 r = await call(P2, 'raid_state', {}, PROD); ok(r.ok && r.env === 'prod' && r.week.dia === 0, '正式站開放後一般玩家可用', r.week)
 r = await call(P2, 'raid_state', {}, BETA); ok(r.reason === 'off', '一般玩家在 Beta 站仍是 off')
@@ -204,14 +237,15 @@ r = await call(P2, 'raid_end', { p_room: proom, p_res: 'win', p_t: 200, p_act: [
 r = await call(P3, 'raid_end', { p_room: proom, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 1 }, PROD); ok(r.reason === 'stale' && typeof r.rev === 'number', '存檔版本不符：stale（不發、不扣）', r)
 const s3 = await getSave(P3)
 r = await call(P3, 'raid_end', { p_room: proom, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: s3.rev }, PROD)
-ok(r.ok && r.win && r.items.length === 1 && r.test === false && r.rev === s3.rev + 1 && r.data, '正式站：必掉設定下拿到 1 件裝備、存檔版本 +1', { items: r.items, rev: r.rev })
-const s3b = await getSave(P3), got = s3b.data.bag.filter(Boolean)
+ok(r.ok && r.win && r.items.length === 1 && r.bag.length === 1 && r.test === false && r.rev === s3.rev + 1 && r.data, '正式站：必掉設定下拿到 1 件裝備＋1 個金幣袋、存檔版本 +1（同一次寫入）', { items: r.items, bag: r.bag, rev: r.rev })
+const s3b = await getSave(P3), got = gearOf(s3b.data.bag)
 ok(got.length === 1 && got[0].k === r.items[0] && got[0].u === 1 && s3b.rev === s3.rev + 1, '裝備進了背包並配了實體編號', got)
+ok(s3b.data.bag.some((x) => x && x.k === 'purse2' && (x.n || 1) === 1) && s3b.data.bagNew === true, '金幣袋進了背包（可堆疊道具）', s3b.data.bag.filter(Boolean))
 const lc = (await one(`select v from public.game_config where k = 'loot'`)).v
 ok((lc.items[got[0].k].q | 0) >= 2 && lc.dg.goblin.lord.some((x) => x[0] === got[0].k) || (lc.dg.goblin.g2 && lc.dg.goblin.g2.lord.some((x) => x[0] === got[0].k)), '掉的是哥布林終局王掉落池裡藍色以上的裝備', got[0].k)
 ok((await one(`select count(*)::int c from public.asset_log where user_id = $1 and ev = 'drop' and ref ->> 'raid' = $2`, [P3, proom])).c === 1, '資產履歷有一筆（ref.raid）')
 r = await call(P3, 'raid_end', { p_room: proom, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: s3b.rev }, PROD)
-ok(r.dup && (await getSave(P3)).rev === s3b.rev && (await getSave(P3)).data.bag.filter(Boolean).length === 1, '正式站重送：不重複發裝備')
+ok(r.dup && (await getSave(P3)).rev === s3b.rev && gearOf((await getSave(P3)).data.bag).length === 1 && (await getSave(P3)).data.bag.filter((x) => x && x.k === 'purse2').length === 1, '正式站重送：不重複發裝備與道具')
 s2 = await getSave(P2); r = await call(P2, 'raid_end', { p_room: proom, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: s2.rev }, PROD); ok(r.ok && r.win && r.items.length === 1, 'P2 拿到自己獨立的一件', r.items)
 ok(!!(await one(`select 1 as x from public.world_bc where ukey = $1`, ['r:' + proom + ':' + P2])), '藍色以上：世界廣播一筆（唯一鍵）')
 // 正式站追加：扣存檔的鑽石
@@ -233,11 +267,12 @@ await db.query(`update public.raid_week set free = 0, paid = 0 where user_id = $
 await call(P2, 'raid_end', { p_room: proom3, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: (await getSave(P2)).rev }, PROD)
 r = await call(P3, 'raid_end', { p_room: proom3, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: (await getSave(P3)).rev }, PROD)
 const ml = await one(`select items, kind, expires_at from public.mails where user_id = $1 and kind = 'loot' order by id desc limit 1`, [P3])
-ok(r.ok && r.win && r.mail && ml && ml.items.length === 1 && ml.items[0].k === r.items[0] && ml.items[0].u === 201, '背包滿：裝備寄 48 小時戰利品信（帶實體編號）', { mail: r.mail, ml })
+ok(r.ok && r.win && r.mail && ml && ml.items.length === 2 && ml.items[0].k === r.items[0] && ml.items[0].u === 201 && ml.items[1].k === 'purse2' && ml.items[1].n === 1, '背包滿：裝備與金幣袋合併寄一封 48 小時戰利品信（裝備帶實體編號）', { mail: r.mail, ml })
+ok(+(await one(`select coalesce(sum(v), 0) s from public.econ_daily where m = 'drop_out:purse2' and dim = 'raid:gobking'`)).s >= 2, '經濟彙總：記下團本產出的道具（drop_out:purse2|raid）')
 // 全掉落率 0：沒掉東西也算一次有效討伐
 await db.query(`update public.game_config set v = jsonb_set(v, '{boss,gobking,pq}', '[0,0,0,0,0,0]') where k = 'raid'`)
 rm = await fight([D, E]); await call(D, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); r = await call(E, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 })
-ok(r.ok && r.win && r.items.length === 0 && r.week.fu === 2, '沒掉裝備：照樣算一次有效討伐', r)
+ok(r.ok && r.win && r.items.length === 0 && r.bag.length === 1 && r.week.fu === 2, '沒掉裝備：仍然至少一樣道具、照樣算一次有效討伐', r)
 // 設定漏填 pq：不發
 await db.query(`update public.game_config set v = v #- '{boss,gobking,pq}' where k = 'raid'`)
 rm = await fight([D, E]); r = await call(D, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.reason === 'off', '設定漏填掉落機率：拒絕（預設不發）', r)
@@ -252,6 +287,19 @@ ok((await one(`select state, result from public.raid_rooms where id = $1`, [rm])
     const rows = (await db.query(`select public._gear_pick(v -> 'dg' -> 'goblin' -> 'lord', v -> 'dg' -> 'goblin' -> 'all', '[0,0,50,6,1,0]'::jsonb, v, 'knight') k from public.game_config, generate_series(1, ${N}) where k = 'loot'`)).rows
     for (const x of rows) { const q = x.k ? lc.items[x.k].q | 0 : 'x'; cnt[q] = (cnt[q] || 0) + 1 }
     ok(Math.abs(cnt[2] / N - 0.5) < 0.04 && Math.abs(cnt[3] / N - 0.06) < 0.02 && cnt[4] / N < 0.025 && !cnt[0] && !cnt[1] && !cnt[5], `抽樣 ${N} 次：藍 ${(cnt[2] / N * 100).toFixed(1)}%、紫 ${(cnt[3] / N * 100).toFixed(1)}%、紅 ${(cnt[4] / N * 100).toFixed(2)}%，沒有白綠金`, cnt)
+}
+
+// ── 8b. 通關道具抽樣（預設 bag） ──
+{
+    const N = 4000, raid = (await one(`select v from public.game_config where k = 'raid'`)).v
+    await db.query(`update public.game_config set v = jsonb_set(v, '{boss,gobking,bag}', (select v -> 'boss' -> 'gobking' -> 'bag' from public.game_config where k = 'raid')) where k = 'raid'`)
+    const bag0 = [[100, [['purse2', 75, 1, 1], ['purse2', 25, 2, 2]]], [60, [['stone', 1, 3, 5]]], [20, [['jobbook', 1, 1, 1]]], [30, [['pot_w', 1, 2, 2]]]]
+    const rows = (await db.query(`select public._raid_bag($1::jsonb) b, public._gear_pick(v -> 'dg' -> 'goblin' -> 'lord', v -> 'dg' -> 'goblin' -> 'all', '[0,0,50,6,1,0]'::jsonb, v, 'knight') k from public.game_config, generate_series(1, ${N}) where k = 'loot'`, [JSON.stringify(bag0)])).rows
+    const c = { p1: 0, p2: 0, st: 0, stn: 0, jb: 0, pw: 0, tot: [0, 0, 0, 0, 0, 0, 0] }
+    for (const x of rows) { for (const [k, q] of x.b) { if (k === 'purse2') c[q === 1 ? 'p1' : 'p2']++; if (k === 'stone') { c.st++; c.stn += q; if (q < 3 || q > 5) c.bad = 1 } if (k === 'jobbook') c.jb++; if (k === 'pot_w') c.pw++ } c.tot[x.b.length + (x.k ? 1 : 0)]++ }
+    ok(c.p1 + c.p2 === N && Math.abs(c.p2 / N - 0.25) < 0.03 && Math.abs(c.st / N - 0.6) < 0.03 && !c.bad && Math.abs(c.jb / N - 0.2) < 0.03 && Math.abs(c.pw / N - 0.3) < 0.03, `道具抽樣 ${N} 次：金幣袋 100%（2 袋 ${(c.p2 / N * 100).toFixed(1)}%）、強化石 ${(c.st / N * 100).toFixed(1)}%（平均 ${(c.stn / c.st).toFixed(2)} 顆）、手記 ${(c.jb / N * 100).toFixed(1)}%、藥水 ${(c.pw / N * 100).toFixed(1)}%`, c)
+    ok(c.tot[0] === 0 && c.tot[6] === 0 && c.tot[1] > 0 && c.tot[5] > 0, `每人總件數 1～5：${c.tot.slice(1, 6).map((v, i) => (i + 1) + ' 樣 ' + (v / N * 100).toFixed(1) + '%').join('、')}`, c.tot)
+    await db.query(`update public.game_config set v = $1 where k = 'raid'`, [JSON.stringify(raid)])
 }
 
 // ── 9. 權限與更新檔 ──

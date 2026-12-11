@@ -7585,7 +7585,10 @@ end $$;
 --     正式站：扣存檔的鑽石、裝備進背包（放不下寄 48 小時戰利品信）、寫資產履歷與經濟彙總。
 --   * 開關：game_config 'raid'.on = { prod, beta }（off／tester／all），預設正式站關閉。掉落機率 boss.<id>.pq＝[白,綠,藍,紫,紅,金]%，從 dg 的 src 掉落池抽。
 --   這一段（@raid-begin～@raid-end）可以整段重複執行，也就是更新檔 supabase/patch-raid.sql 的全部內容；還原用 supabase/patch-raid-rollback.sql。
-insert into public.game_config (k, v) values ('raid', '{"on":{"prod":"off","beta":"tester"},"free":5,"extra":5,"price":[20,30,40,50,60],"boss":{"gobking":{"dg":"goblin","src":"lord","df":2,"pq":[0,0,50,6,1,0],"min":2,"max":4,"limit":480,"tmin":75,"grace":140}}}'::jsonb) on conflict (k) do nothing;
+insert into public.game_config (k, v) values ('raid', '{"on":{"prod":"off","beta":"tester"},"free":5,"extra":5,"price":[20,30,40,50,60],"boss":{"gobking":{"dg":"goblin","src":"lord","df":2,"pq":[0,0,50,6,1,0],"min":2,"max":4,"limit":480,"tmin":75,"grace":140,"need":{"dg":"goblin","df":2},"bag":[[100,[["purse2",75,1,1],["purse2",25,2,2]]],[60,[["stone",1,3,5]]],[20,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}}}'::jsonb) on conflict (k) do nothing;
+-- v2（2026-12-11）：入場資格 need（曾經通關的一般副本難度；run_firsts）與通關道具 bag（和裝備分開擲）。已經有 bag 的不覆蓋
+update public.game_config set v = jsonb_set(v, '{boss,gobking}', (v -> 'boss' -> 'gobking') || '{"need":{"dg":"goblin","df":2},"bag":[[100,[["purse2",75,1,1],["purse2",25,2,2]]],[60,[["stone",1,3,5]]],[20,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}'::jsonb)
+    where k = 'raid' and jsonb_typeof(v -> 'boss' -> 'gobking') = 'object' and not ((v -> 'boss' -> 'gobking') ? 'bag');
 
 create table if not exists public.raid_rooms (
     id         uuid primary key default gen_random_uuid(),
@@ -7695,6 +7698,35 @@ begin
     if (w ->> 'cost')::numeric > (w ->> 'dia')::numeric then return 'dia'; end if;
     return null;
 end $$;
+-- 入場資格（v2）：boss.<id>.need ＝ { dg, df }（或多個條件的陣列，全部都要符合）：曾經通關 dg 副本的 df 難度（或更高難度）。
+--   以伺服器的通關紀錄 run_firsts 為準（v1.0.3 起已把存檔裡的舊紀錄補進來），永久保留、不受每週重置影響。沒有設定 need＝不限制。
+create or replace function public._raid_need(p_uid uuid, p_boss text) returns boolean
+language sql stable security definer set search_path = '' as $$
+    with n as (select public._raid_cfg() -> 'boss' -> p_boss -> 'need' as v),
+         l as (select x from n, jsonb_array_elements(case jsonb_typeof(n.v) when 'array' then n.v when 'object' then jsonb_build_array(n.v) else '[]'::jsonb end) e(x))
+    select not exists (select 1 from l where not exists (select 1 from public.run_firsts f where f.user_id = p_uid and f.dungeon = l.x ->> 'dg' and f.diff >= coalesce((l.x ->> 'df')::integer, 0)))
+$$;
+-- 通關道具（v2）：boss.<id>.bag ＝ [[機率%, [[道具, 權重, 最少, 最多], …]], …]，每一列獨立擲一次，中了就從選項依權重抽一個。回傳 [[道具, 數量], …]
+create or replace function public._raid_bag(p_bag jsonb) returns jsonb
+language plpgsql volatile set search_path = '' as $$
+declare
+    out jsonb := '[]'::jsonb; e jsonb; o jsonb; tot numeric; r numeric; pick jsonb; lo integer; hi integer;
+begin
+    if jsonb_typeof(p_bag) is distinct from 'array' then return out; end if;
+    for e in select x from jsonb_array_elements(p_bag) t(x) loop
+        if jsonb_typeof(e -> 1) is distinct from 'array' or random() * 100 >= coalesce((e ->> 0)::numeric, 0) then continue; end if;
+        select sum(greatest(coalesce((y ->> 1)::numeric, 0), 0)) into tot from jsonb_array_elements(e -> 1) t(y);
+        if coalesce(tot, 0) <= 0 then continue; end if;
+        r := random() * tot; pick := null;
+        for o in select y from jsonb_array_elements(e -> 1) t(y) loop
+            pick := o; r := r - greatest(coalesce((o ->> 1)::numeric, 0), 0);
+            exit when r < 0;
+        end loop;
+        lo := greatest(coalesce((pick ->> 2)::integer, 1), 1); hi := greatest(coalesce((pick ->> 3)::integer, lo), lo);
+        out := out || jsonb_build_array(jsonb_build_array(pick ->> 0, lo + floor(random() * (hi - lo + 1))::integer));
+    end loop;
+    return out;
+end $$;
 -- 順便清理：等待中的房間裡 25 秒沒回報的隊員離隊、隊長不在就換人、沒人就關閉；10 分鐘沒動靜的等待房間關閉；超過時限的戰鬥關閉。
 create or replace function public._raid_sweep(p_room uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -7756,6 +7788,7 @@ begin
     select * into r from public.raid_rooms where id = p_room for update;
     if not found or r.state <> 'open' then return 'gone'; end if;
     if exists (select 1 from public.raid_members m where m.room = p_room and m.user_id = p_uid and m.live) then return null; end if;
+    if not public._raid_need(p_uid, r.boss) then return 'need'; end if; -- 入場資格：邀請、代碼、公開招募、隨機匹配都走這裡
     mx := least(coalesce((c -> 'boss' -> r.boss ->> 'max')::integer, 4), 8);
     if (select count(*) from public.raid_members m where m.room = p_room and m.live) >= mx then return 'full'; end if;
     old := public._raid_my(p_uid);
@@ -7807,7 +7840,8 @@ begin
     end if;
     return jsonb_build_object('ok', true, 'on', true, 'env', env0, 'now', floor(extract(epoch from clock_timestamp()) * 1000),
         'cfg', jsonb_build_object('free', c -> 'free', 'extra', c -> 'extra', 'price', c -> 'price',
-            'boss', (select coalesce(jsonb_object_agg(t.key, jsonb_build_object('min', t.value -> 'min', 'max', t.value -> 'max', 'limit', t.value -> 'limit', 'pq', t.value -> 'pq')), '{}'::jsonb) from jsonb_each(c -> 'boss') t)),
+            'boss', (select coalesce(jsonb_object_agg(t.key, jsonb_build_object('min', t.value -> 'min', 'max', t.value -> 'max', 'limit', t.value -> 'limit', 'pq', t.value -> 'pq', 'need', t.value -> 'need', 'bag', t.value -> 'bag')), '{}'::jsonb) from jsonb_each(c -> 'boss') t)),
+        'unl', (select coalesce(jsonb_object_agg(t.key, public._raid_need(p_uid, t.key)), '{}'::jsonb) from jsonb_each(c -> 'boss') t),
         'week', public._raid_week(p_uid), 'room', case when rm is not null then public._raid_view(rm, p_uid) end, 'list', ls,
         'inv', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'n', i.from_name, 'boss', r.boss) order by i.id), '[]'::jsonb)
             from public.raid_invites i join public.raid_rooms r on r.id = i.room where i.to_uid = p_uid and r.env = env0 and r.state = 'open' and i.created_at > now() - interval '3 minutes'));
@@ -7830,6 +7864,7 @@ declare
 begin
     if g is not null then return g; end if;
     if p_boss is null or jsonb_typeof(c -> 'boss' -> p_boss) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    if not public._raid_need(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'need'); end if;
     old := public._raid_my(uid);
     if old is not null and (select o.state from public.raid_rooms o where o.id = old) = 'run' then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
     if random() < 0.05 then delete from public.raid_rooms where created_at < now() - interval '14 days'; end if;
@@ -7867,6 +7902,7 @@ declare
 begin
     if g is not null then return g; end if;
     if p_boss is null or jsonb_typeof(c -> 'boss' -> p_boss) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    if not public._raid_need(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'need'); end if;
     why := public._raid_can(uid);
     if why is not null then return jsonb_build_object('ok', false, 'reason', why); end if;
     old := public._raid_my(uid);
@@ -7928,6 +7964,7 @@ begin
     if p_name is null or char_length(trim(p_name)) not between 1 and 24 then return jsonb_build_object('ok', false, 'reason', 'nouser'); end if;
     select p.id, p.role into tu, tr from public.profiles p where lower(p.name) = lower(trim(p_name)) and not p.banned limit 1;
     if tu is null or tu = uid or not public._aw_on(tr, public._raid_cfg()) then return jsonb_build_object('ok', false, 'reason', 'nouser'); end if;
+    if not public._raid_need(tu, r.boss) then return jsonb_build_object('ok', false, 'reason', 'tneed'); end if;
     if (select count(*) from public.raid_invites i where i.room = rid and i.created_at > now() - interval '3 minutes') >= 12 then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
     select m.name into fn from public.raid_members m where m.room = rid and m.user_id = uid;
     insert into public.raid_invites (room, from_name, to_uid) values (rid, coalesce(fn, '勇者'), tu)
@@ -7971,6 +8008,7 @@ begin
     if cnt < coalesce((c -> 'boss' -> r.boss ->> 'min')::integer, 2) then return jsonb_build_object('ok', false, 'reason', 'few'); end if;
     for m in select x.user_id, x.name, x.ready from public.raid_members x where x.room = rid and x.live order by x.slot loop
         if not m.ready then return jsonb_build_object('ok', false, 'reason', 'unready', 'who', m.name); end if;
+        if not public._raid_need(m.user_id, r.boss) then return jsonb_build_object('ok', false, 'reason', 'need', 'who', m.name); end if;
         why := public._raid_can(m.user_id);
         if why is not null then return jsonb_build_object('ok', false, 'reason', why, 'who', m.name); end if;
     end loop;
@@ -8001,6 +8039,7 @@ declare
     cost numeric := 0; cur text := null; bal numeric;
     dg   jsonb; it text; q integer;
     put  jsonb; mi jsonb := '[]'::jsonb; ml jsonb;
+    bag  jsonb; bx jsonb; bec jsonb := '{}'::jsonb;
     res  jsonb; bc bigint;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
@@ -8080,6 +8119,8 @@ begin
     dg := public._gear_g2(lc -> 'dg' -> (b ->> 'dg'), lc);
     it := public._gear_pick(coalesce(dg -> (b ->> 'src'), '[]'::jsonb), dg -> 'all', b -> 'pq', lc, coalesce(d ->> 'cls', m.cls));
     q := case when it is not null then coalesce((lc -> 'items' -> it ->> 'q')::integer, 0) end;
+    -- 通關道具（v2）：和裝備分開擲，不影響裝備機率；設定的第一列是 100% 的金幣袋，所以每次通關至少一樣（不在道具表裡的代碼不發）
+    bag := coalesce((select jsonb_agg(x) from jsonb_array_elements(public._raid_bag(b -> 'bag')) t(x) where (lc -> 'items') ? (x ->> 0) and (x ->> 1)::integer > 0), '[]'::jsonb);
     if env0 = 'beta' then
         if cur is not null then update public.soul_tdia t set n = t.n - cost where t.user_id = uid; end if;
     else
@@ -8087,23 +8128,30 @@ begin
         if it is not null then
             put := public._loot_put(d, it, 1, lc, mi); d := put -> 'd'; mi := put -> 'mi';
             perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'drop', 'k', it, 'u', coalesce(put -> 'us' -> 0, put -> 'mu' -> 0), 'ref', jsonb_build_object('raid', p_room, 'boss', r.boss))));
-            if jsonb_array_length(mi) > 0 then ml := public._loot_mail(uid, p_room, 'raid:' || r.boss, 0, mi); end if;
             if q >= 2 then bc := public._bc_add(uid, 'drop', 'r:' || p_room || ':' || uid, jsonb_build_object('k', it, 'q', q, 'src', 'raid', 'dg', b ->> 'dg', 'df', (b ->> 'df')::integer)); end if;
         end if;
+        for bx in select x from jsonb_array_elements(bag) t(x) loop
+            put := public._loot_put(d, bx ->> 0, (bx ->> 1)::integer, lc, mi); d := put -> 'd'; mi := put -> 'mi';
+            bec := bec || jsonb_build_object('drop_out:' || (bx ->> 0) || '|raid:' || r.boss, coalesce((bec ->> ('drop_out:' || (bx ->> 0) || '|raid:' || r.boss))::numeric, 0) + (bx ->> 1)::numeric);
+        end loop;
+        if jsonb_array_length(mi) > 0 then ml := public._loot_mail(uid, p_room, 'raid:' || r.boss, 0, mi); end if;
+        if it is not null or jsonb_array_length(bag) > 0 then d := d || jsonb_build_object('bagNew', true); end if;
         update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
         rv := rv + 1;
     end if;
     update public.raid_week set free = free + case when cur is null then 1 else 0 end, paid = paid + case when cur is null then 0 else 1 end, spent = spent + cost
         where user_id = uid and env = env0 and wk = public._raid_wk();
-    res := jsonb_build_object('win', true, 'items', case when it is null then '[]'::jsonb else jsonb_build_array(it) end, 'cost', cost, 'cur', cur, 'test', env0 = 'beta', 'mail', ml, 'bc', bc, 't', round(el));
+    res := jsonb_build_object('win', true, 'items', case when it is null then '[]'::jsonb else jsonb_build_array(it) end, 'bag', bag, 'cost', cost, 'cur', cur, 'test', env0 = 'beta', 'mail', ml, 'bc', bc, 't', round(el));
     update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'raid_end', uid, jsonb_build_object('room', p_room, 'boss', r.boss, 'env', env0, 'item', it, 'q', q, 'cost', cost, 'cur', cur, 'el', round(el), 't', p_t, 'n', r.n));
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'raid_end', uid, jsonb_build_object('room', p_room, 'boss', r.boss, 'env', env0, 'item', it, 'q', q, 'bag', bag, 'cost', cost, 'cur', cur, 'el', round(el), 't', p_t, 'n', r.n));
     perform public._econ(uid, jsonb_build_object('raid|' || r.boss, 1) || case when cur is not null then jsonb_build_object(cur || '_out:raid', cost) else '{}'::jsonb end
-        || case when it is not null and env0 = 'prod' then jsonb_build_object('gear:q' || q || ':0|raid:' || r.boss, 1) else '{}'::jsonb end);
+        || case when it is not null and env0 = 'prod' then jsonb_build_object('gear:q' || q || ':0|raid:' || r.boss, 1) else '{}'::jsonb end
+        || case when env0 = 'prod' then bec else '{}'::jsonb end);
     return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end, 'week', public._raid_week(uid));
 end $$;
 -- @raidend-end
 
+revoke execute on function public._raid_need(uuid, text), public._raid_bag(jsonb) from public, anon, authenticated;
 revoke execute on function public._raid_cfg(), public._raid_env(), public._raid_wk(), public._raid_dia(uuid), public._raid_week(uuid), public._raid_can(uuid), public._raid_sweep(uuid),
     public._raid_view(uuid, uuid), public._raid_my(uuid), public._raid_enter(uuid, uuid, boolean), public._raid_gate(uuid), public._raid_out(uuid, boolean) from public, anon, authenticated;
 revoke execute on function public.raid_state(boolean), public.raid_create(text, boolean), public.raid_join(uuid, text), public.raid_match(text), public.raid_set(text, integer),
