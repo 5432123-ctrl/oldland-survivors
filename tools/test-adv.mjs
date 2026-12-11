@@ -146,5 +146,45 @@ ok((await getSave(A)).data.job.paladin.lv === 70, '二轉的等級紀錄仍保�
 const rk = await db.query(`select * from public.job_rank limit 50`).catch(() => null)
 if (rk) ok(!rk.rows.some((x) => x.cls === 'paladin' || x.cls === 'darkknight'), '職業排行榜裡沒有二轉職業（公開前不列入）', rk.rows.slice(0, 3))
 
+// ── 二轉技能樹的深化（v1.15.0）：節點規則（src/jobadv.js）＝伺服器節點表；等級門檻、前置、互斥分歧、被動投入點數由伺服器檢查 ──
+{
+    const fs = await import('node:fs')
+    new Function(fs.readFileSync(new URL('../src/jobadv.js', import.meta.url), 'utf8'))()
+    const canon = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]))
+    const JA = globalThis.OL_JOBADV, sp70 = (await one('select public._job_sp(70) s')).s
+    for (const cls of ['paladin', 'darkknight']) {
+        ok(canon(T.job.nodes[cls]) === canon(JA.rules(cls)), `${cls}：伺服器節點表和 jobadv.js 的規則一致（${Object.keys(JA.rules(cls)).length} 個節點）`)
+        const mx = JA.maxSpend(cls)
+        ok(mx > sp70 * 1.6 && mx < sp70 * 2.6, `${cls}：整棵樹同時學得起的上限 ${mx} 點，滿級只有 ${sp70} 點（${Math.round(sp70 / mx * 100)}%）——點不滿，要取捨`)
+        // 用和用戶端相同的規則貪婪配點：一定花得完（不會剩下一大把點數）
+        const N = JA.build(cls), n = {}; let left = sp70
+        const lvl = (id) => n[id] || 0, pas = () => Object.keys(n).reduce((a, id) => a + (N[id].kind === 'p' ? n[id] * N[id].cost : 0), 0)
+        const can = (id, L) => { const d = N[id]; return lvl(id) < d.max && !(d.ex && lvl(d.ex)) && L >= d.lv && d.req.every(([q, v]) => lvl(q) >= v) && (!d.any || !d.any.length || d.any.some(([q, v]) => lvl(q) >= v)) && pas() >= (d.pts || 0) && left >= d.cost }
+        for (let i = 0; i < 999; i++) { const id = Object.keys(N).find((q) => can(q, 70)); if (!id) break; n[id] = lvl(id) + 1; left -= N[id].cost }
+        ok(left <= 2, `${cls}：Lv70 照順序配點可以把 ${sp70} 點花完（剩 ${left}）`)
+        const zs = Object.keys(n).filter((id) => N[id].kind === 'z').length
+        ok(zs >= 2 && zs < 6, `${cls}：滿級練得成 ${zs} 個終極奧義（共 6 個，不能全拿）`)
+        s = (await getSave(A)).data; s.job.knight = rec(50); s.job[cls] = rec(70, { n }); await setSave(A, s); rev = (await getSave(A)).rev
+        r = await put(A, clone(s), rev); rev = r.rev
+        ok(r.ok && canon(r.data.job[cls].n) === canon(n), `${cls}：合法的滿級配點原樣保存`, r.data && r.data.job[cls])
+        const B = JA.T[cls].basic, bad = async (nn, lv, msg) => {
+            const d = (await getSave(A)).data; d.job[cls] = rec(lv); await setSave(A, d); const t2 = clone(d); t2.job[cls].n = nn
+            const q = await put(A, t2, (await getSave(A)).rev); ok(q.ok && q.fixed && Object.keys(q.data.job[cls].n || {}).length === 0 && q.data.job[cls].lv === lv, `${cls}：${msg} → 配點退回，等級不變`, q.data && q.data.job[cls])
+        }
+        await bad({ [B + '_m']: 2, [B + '_a']: 1, [B + '_b']: 1 }, 70, '互斥的分歧兩邊都學')
+        await bad({ [B + '_m']: 5, [B + '_a']: 3, [B + '_d']: 1 }, 70, '選了分歧 A 卻學分歧 B 的專精')
+        await bad({ [B + '_z']: 1 }, 70, '沒有前置就學終極奧義')
+        await bad({ [B + '_m']: 5, [B + '_n']: 3, [B + '_a']: 3, [B + '_c']: 3, [B + '_z']: 1 }, 40, 'JOB Lv 40 學 Lv 50 的終極奧義')
+        await bad({ [B + '_m']: 1, [B + '_n']: 1 }, 70, '精通沒滿就學極意')
+        await bad({ [JA.T[cls].pas[4][0]]: 1 }, 70, '沒有先投入 10 點被動就學第三層被動')
+        await bad({ [JA.T[cls].skills[3] + '_m']: 1 }, 70, '沒學會技能就學它的精通')
+    }
+    // 一轉的技能樹不受新檢查影響（節點只有兩個欄位）
+    s = (await getSave(A)).data; s.job.knight = rec(50, { n: { flame_m: 5, flame_a: 3, flame_x: 1, kp_vit: 5 } }); await setSave(A, s)
+    r = await put(A, clone(s), (await getSave(A)).rev)
+    ok(r.ok && r.data.job.knight.n.flame_x === 1 && r.data.job.knight.n.kp_vit === 5, '一轉騎士的配點照舊保存（新的結構檢查只對二轉）', r.data && r.data.job.knight)
+    ok(T.job.nodes.knight.flame_m.length === 2 && !P.job.nodes.paladin, '一轉節點表仍是 [最高等級, 每級點數]；正式設定沒有二轉節點')
+}
+
 console.log(`\n${n - fails}／${n} 通過`)
 process.exit(fails ? 1 : 0)

@@ -28,6 +28,9 @@ function jobNodes() {
         if (sk.length !== (fm ? 4 : 6) || pi < 0 || Object.keys(N).length < (fm ? 26 : 31)) throw new Error('JT 解析異常：' + cls)
     })
     if (Object.keys(out).length < 2) throw new Error('JT 解析異常')
+    // 二轉：技能樹資料在 src/jobadv.js，節點規則多了等級門檻、互斥、前置（伺服器的 _job_tree_ok 逐項檢查）
+    new Function(fs.readFileSync(new URL('../src/jobadv.js', import.meta.url), 'utf8'))()
+    for (const cls in globalThis.OL_JOBADV.T) out[cls] = globalThis.OL_JOBADV.rules(cls)
     return out
 }
 L.CFG.job.nodes = jobNodes()

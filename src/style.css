@@ -504,6 +504,33 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .jt-b .btn, #jobTip .jreset { min-width: 0; padding: 3px 10px; font-size: 12.5px; }
 .jt-b .btn { flex: 1; } .jt-b .btn.big { background: linear-gradient(#7a2414, #3a0e08); font-size: 13.5px; letter-spacing: 1px; }
 .jt-max { color: var(--gold); font-weight: bold; font-size: 12px; }
+/* 二轉技能樹：路線選擇列＋單一路線的路徑圖 */
+.jadv.warn { color: #ffb45a; font-weight: bold; }
+.jrts { flex: none; display: flex; gap: 2px; padding-top: 6px; border-top: 1px solid #d9b45a55; }
+.jrt { position: relative; flex: 1; min-width: 0; padding: 3px 1px 4px; border: 1px solid #0000; border-radius: 4px; background: #0000002e; font: inherit; color: var(--c); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; -webkit-tap-highlight-color: transparent; }
+.jrt span { width: 34px; height: 35px; background: url(../assets/ui/slot.png) center / 100% 100% no-repeat; image-rendering: pixelated; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold; text-shadow: 0 0 6px currentColor, 0 1px 1px #000; }
+.jrt u { text-decoration: none; letter-spacing: 0; font-size: 10px; line-height: 1.2; color: #a99f88; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.jrt i { display: block; width: 80%; height: 4px; border-radius: 2px; background: #000a; border: 1px solid #5a4a2a; overflow: hidden; } .jrt i b { display: block; height: 100%; background: linear-gradient(90deg, #a8782a, #ffe9a8); }
+.jrt.on { border-color: #d9b45a; background: linear-gradient(#d9b45a2e, #d9b45a0d); } .jrt.on u { color: #ffe9a8; }
+.jrt.lock span { color: #6a6252; text-shadow: none; }
+.jrt.can::after { content: ""; position: absolute; right: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ffd766; box-shadow: 0 0 6px #ffb45a; animation: jcan 1.5s infinite; }
+.jrt.ult span { box-shadow: 0 0 0 1px #ffd766, 0 0 8px #ffb45a; border-radius: 4px; } .jrt.ult i b { background: linear-gradient(90deg, #ffb45a, #fff6c8); }
+.jroute { flex: none; position: relative; height: 214px; margin-top: 2px; border-radius: 4px; background: radial-gradient(ellipse at 60% 50%, color-mix(in srgb, var(--c) 10%, #0000), #0000 70%), #0000002e; }
+.jroute svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.jroute line { stroke: #6a5a3a; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 3 4; }
+.jroute line.on { stroke: #ffd766; stroke-dasharray: none; filter: drop-shadow(0 0 2px #ffb45a); } .jroute line.dead { stroke: #4a3a32; stroke-dasharray: 1 5; }
+.jpos { position: absolute; width: 0; height: 0; } .jpos .jn { position: absolute; left: -32px; top: -30px; width: 64px; max-width: none; }
+.jn em { position: absolute; left: 50%; top: -5px; transform: translateX(-50%); font: bold 9.5px/13px "Trebuchet MS", sans-serif; font-style: normal; padding: 0 3px; border-radius: 2px; background: #14110d; border: 1px solid #6a5a3a; color: #a99f88; white-space: nowrap; z-index: 2; }
+.jn.k-n span, .jn.k-c span, .jn.k-d span { font-size: 17px; }
+.jn.k-z span { font-size: 18px; color: #fff3c0; } .jn.k-z span::before { content: ""; position: absolute; inset: 3px 4px; border: 1px solid #ffd766aa; border-radius: 50%; pointer-events: none; } .jn.k-z.st-max span { filter: drop-shadow(0 0 6px #ffd766) brightness(1.25); animation: jglowz 1.8s infinite; }
+@keyframes jglowz { 50% { filter: drop-shadow(0 0 11px #ffe9a8) brightness(1.4); } }
+.jn.k-z u { color: #ffd766; } .jn.k-z.st-lock u { color: #6a6252; }
+.jn.head { cursor: default; } .jn.head span { font-size: 23px; }
+.jroute.pas { height: auto; padding: 6px 2px 8px; } .jr-cap { font-size: 10.5px; color: #8a8169; text-align: center; margin-bottom: 8px; }
+.jr-pas { display: flex; justify-content: space-around; } .jr-pas .jn { width: 64px; max-width: none; }
+#jobWin.port .jadv.ok { display: none; }
+#jobWin.port .jrt span { width: 30px; height: 31px; font-size: 14px; } #jobWin.port .jrt u { font-size: 9px; text-overflow: clip; } #jobWin.port .jrt { padding-left: 0; padding-right: 0; }
+#jobWin.port .jroute { height: 206px; } #jobWin.port .jpos .jn { width: 58px; left: -29px; } #jobWin.port .jr-pas .jn { width: 58px; }
 /* 直式手機：三欄，視窗收窄後再整體放大 */
 #jobWin.port { width: 344px; }
 #jobWin.port .jtree { grid-template-columns: repeat(3, 1fr); row-gap: 4px; }

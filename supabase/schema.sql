@@ -1862,6 +1862,45 @@ begin
 end $$;
 
 -- 內部（save_put 用）：用戶端送來的 JOB 資料只能改技能樹配點與攜帶技能；等級、經驗以雲端為準。回傳 { d, fixed }
+-- 二轉技能樹的結構檢查（v1.15.0 深化）：節點規則帶有 8 個欄位時
+--   [最高等級, 每級點數, 需要 JOB 等級, 互斥節點或 '', 前置 [[節點, 等級]], 擇一前置 [[節點, 等級]], 需要先投入的被動點數, 是不是被動 0/1]
+--   （來源 src/jobadv.js 的 rules()，和用戶端的 jobWhy 同一份資料）逐一檢查已學的節點；只有兩個欄位的節點（一轉）不檢查。
+create or replace function public._job_nl(p_n jsonb, p_nd jsonb, p_id text) returns numeric
+language sql immutable set search_path = '' as $$
+    select case when p_nd ? p_id and jsonb_typeof(p_n -> p_id) = 'number'
+        then least(greatest(floor((p_n ->> p_id)::numeric), 0), (p_nd -> p_id ->> 0)::numeric) else 0 end
+$$;
+create or replace function public._job_tree_ok(p_nd jsonb, p_n jsonb, p_lv integer) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare
+    id  text;
+    d   jsonb;
+    q   jsonb;
+    lv  numeric;
+    pas numeric := 0;
+begin
+    if p_nd is null or jsonb_typeof(p_n) <> 'object' then return true; end if;
+    for id in select t.k from jsonb_object_keys(p_n) t(k) loop
+        d := p_nd -> id;
+        if d is not null and jsonb_array_length(d) >= 8 and (d ->> 7)::integer = 1 then pas := pas + public._job_nl(p_n, p_nd, id) * (d ->> 1)::numeric; end if;
+    end loop;
+    for id in select t.k from jsonb_object_keys(p_n) t(k) loop
+        d := p_nd -> id;
+        continue when d is null or jsonb_array_length(d) < 8;
+        lv := public._job_nl(p_n, p_nd, id);
+        continue when lv < 1;
+        if p_lv < (d ->> 2)::integer then return false; end if;                                              -- JOB 等級不足
+        if (d ->> 3) <> '' and public._job_nl(p_n, p_nd, d ->> 3) >= 1 then return false; end if;             -- 互斥的分歧兩邊都學了
+        for q in select t.x from jsonb_array_elements(d -> 4) t(x) loop
+            if public._job_nl(p_n, p_nd, q ->> 0) < (q ->> 1)::numeric then return false; end if;             -- 前置節點
+        end loop;
+        if jsonb_array_length(d -> 5) > 0 and not exists (select 1 from jsonb_array_elements(d -> 5) t(x)
+            where public._job_nl(p_n, p_nd, t.x ->> 0) >= (t.x ->> 1)::numeric) then return false; end if;      -- 擇一前置
+        if (d ->> 6)::numeric > 0 and pas - lv * (d ->> 1)::numeric < (d ->> 6)::numeric then return false; end if; -- 被動投入點數（不含這個節點自己）
+    end loop;
+    return true;
+end $$;
+
 create or replace function public._job_guard(p_new jsonb, p_old jsonb, p_cfg jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -1912,6 +1951,8 @@ begin
                 spent := spent + least(greatest(floor((v #>> '{}')::numeric), 0), (nd -> id ->> 0)::numeric) * (nd -> id ->> 1)::numeric;
             end loop;
             if spent > public._job_sp((s ->> 'lv')::integer) then
+                r := r || jsonb_build_object('n', '{}'::jsonb, 'load', 'null'::jsonb); fixed := true;
+            elsif not public._job_tree_ok(nd, r -> 'n', (s ->> 'lv')::integer) then -- 二轉：等級門檻、前置、互斥分歧（配點退回，等級與經驗不變）
                 r := r || jsonb_build_object('n', '{}'::jsonb, 'load', 'null'::jsonb); fixed := true;
             end if;
         end if;
@@ -1982,7 +2023,7 @@ $$;
 
 revoke execute on function public._job_j(jsonb, text), public._cls_base(text, jsonb), public._job_can(jsonb, text, jsonb) from public, anon, authenticated;
 revoke execute on function public._job_need(jsonb, integer), public._job_sp(integer), public._job_lvxp(jsonb, jsonb), public._job_add(jsonb, text, integer, jsonb),
-    public._job_run(public.runs, integer, numeric, boolean, jsonb), public._job_guard(jsonb, jsonb, jsonb), public._fresh_save(jsonb), public.use_jobbook(text, integer) from public, anon, authenticated;
+    public._job_run(public.runs, integer, numeric, boolean, jsonb), public._job_guard(jsonb, jsonb, jsonb), public._job_nl(jsonb, jsonb, text), public._job_tree_ok(jsonb, jsonb, integer), public._fresh_save(jsonb), public.use_jobbook(text, integer) from public, anon, authenticated;
 grant execute on function public.use_jobbook(text, integer) to authenticated;
 
 -- ───────────────────────── 回溯沙漏：全職業 JOB 重置（v1.4.0） ─────────────────────────
