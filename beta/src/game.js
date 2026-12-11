@@ -1504,7 +1504,7 @@ const BEAM_MAX = 14
 function drawBeams(L, T, vw, vh) {
     const lite = QL.lite || setOf().q === 'fast', p = G.p, list = []
     for (const it of G.items) {
-        if ((it.type !== 'gear' && it.type !== 'fxbeam') || it.nb) continue // nb：團本的通關道具（金幣袋等）不畫品質光柱
+        if (it.type !== 'gear' && it.type !== 'fxbeam') continue
         if (!(it.t >= 0)) continue // 還沒落地（Beta 預覽依序出現時 t < 0）：不畫。落地閃光的半徑由 t 算，t < 0 會變成負數，canvas 的 ellipse 會丟 IndexSizeError
         if (it.x < L - 40 || it.x > L + vw + 40 || it.y < T - 20 || it.y > T + vh + 180) continue
         const q = it.q != null ? it.q : ITEMS[it.k] ? ITEMS[it.k].q || 0 : 0; list.push([it, clamp(q | 0, 0, 5)])
