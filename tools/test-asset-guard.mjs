@@ -95,6 +95,12 @@ if (PATCH) {
         const s = await get(u); await rpc(u, 'save_put', { p_data: { ...s.data, bag: bagOf([null, it(2, G2a)]) }, p_rev: s.rev })
         ok(uids((await get(u)).data).join() === want, label, uids((await get(u)).data))
     }
+    // tester 階段：一般玩家既有的數量檢查（_save_guard）照常——捏造的裝備與多出來的金幣仍會被拿掉
+    {
+        const s = await get(pl); const r = await rpc(pl, 'save_put', { p_data: { ...s.data, gold: s.data.gold + 999999, bag: bagOf([null, it(2, G2a), it(77, G4a)]) }, p_rev: s.rev })
+        const a = (await get(pl)).data
+        ok(r.fixed === true && a.gold === s.data.gold && uids(a).join() === '2', '一般玩家（tester 階段）：既有的存檔檢查照常（捏造裝備、金幣變多被修正）', { r: { ok: r.ok, fixed: r.fixed }, gold: a.gold, uids: uids(a) })
+    }
     await q(`update public.game_config set v = '"all"'::jsonb where k = 'keep'`) // 以下＝使用者確認後全面開啟
 }
 
