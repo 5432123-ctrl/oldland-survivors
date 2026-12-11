@@ -326,7 +326,13 @@ const CFG = {
         book: 300,
         curve: [60, 110, 0.75],
         max: 50,
-        xv: 2
+        xv: 2,
+        // ── 二轉（進階職業，v1.15.0）：{ 職業: { base 一轉職業, max 等級上限, mul 升級需求倍率 } }。
+        //   每一級的需求 = 一轉同等級 × mul（Lv 50 以後沿用同一條公式繼續往上）：二轉 1→50 共 804,300、50→70 再 908,750，合計 1,713,050。
+        //   advTest = true：測試中——gen-loot-sql.mjs 只把 adv 與二轉的節點表寫進測試設定（loot_beta），正式設定（loot）沒有，
+        //   伺服器就不承認一般玩家的二轉（不給經驗、不能配點、不能出征）。公開時改成 false 並重新產生 loot.sql。
+        adv: { paladin: { base: 'knight', max: 70, mul: 5 }, darkknight: { base: 'knight', max: 70, mul: 5 } },
+        advTest: true
     },
     bag: 48, box: 60, // 背包格數、暫存箱上限
     // ───── 城鎮的倉庫與裝備商店（v1.0.3）。帳號玩家由伺服器處理（wh_move／shop_buy／shop_sell），訪客在本機照同一份規則。
@@ -457,7 +463,8 @@ function pickW(list, wOf, rnd) { let tot = 0; for (const e of list) tot += wOf(e
 const qOf = (k) => (CFG.items[k] && CFG.items[k].q) || 0
 // 這個職業穿得上嗎（cls 空白 = 不限）：通用、自己職業的、或借穿的職業（CFG.wear）
 // v1.1.1：借穿只限武器以外（弓手不能拿法杖、武士不能拿騎士劍）；伺服器 _wear_ok 同一套規則
-const wearOK = (k, cls) => { const I = CFG.items[k], c = I && I.c; return !cls || !c || c === cls || (!I.w && c === CFG.wear[cls]) }
+const clsBase = (cls) => (CFG.job.adv && CFG.job.adv[cls] ? CFG.job.adv[cls].base : cls) // 二轉沿用一轉職業的裝備（伺服器 _cls_base）
+const wearOK = (k, cls) => { const I = CFG.items[k], c = I && I.c, b = clsBase(cls); return !cls || !c || c === b || (!I.w && c === CFG.wear[b]) }
 // 同品質的候選：白裝從整個副本的白裝裡抽（只留這個職業穿得上的，權重 1）；有色裝備只從這個來源的掉落池抽。
 // CFG.nofb（v1.0.3 起）：池裡沒有這個品質就不掉——不再從整個副本補抽，王專屬裝備不會從精英身上掉出來。舊設定（沒有 nofb）維持舊行為
 const candOf = (D, pool, q, cls) => {
