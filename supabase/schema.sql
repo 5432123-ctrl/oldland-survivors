@@ -223,7 +223,8 @@ begin
     if (jg ->> 'fixed')::boolean then d := jg -> 'd'; eqfix := true; end if;
     ef := public._eq_fix(d, public._cfg());
     if (ef ->> 'n')::integer > 0 then d := ef -> 'd'; eqfix := true; end if;
-    if is_strict and not force and public._keep_on(p.role) then
+    if is_strict and not force then
+        if public._keep_on(p.role) then
         -- 資產守恆（patch-keep，2026-12-12）：有自己識別碼的裝備只能由伺服器函式移走（賣出、強化失敗、擺攤、倉庫、回收）。
         -- 存檔上少了的放回去、重複的與伺服器沒有的拿掉、屬性以伺服器為準；放不回去（背包與暫存箱都滿）就整份拒收，回傳雲端的進度。
         kg := public._gear_keep(d, s.data, public._cfg());
@@ -235,6 +236,7 @@ begin
             d := kg -> 'd'; kfix := true;
             perform public._gear_anom(uid, s.rev, p_rev, kg, p_data, 'fixed');
         end if;
+        end if; -- 守恆只看 keep 開關；下面既有的金幣／道具數量與 JOB 檢查不受開關影響
         g := public._save_guard(d, s.data);
         jg := public._job_guard(g -> 'd', s.data, public._cfg()); -- JOB 等級／經驗以雲端為準
         if (g ->> 'fixed')::boolean or (jg ->> 'fixed')::boolean or diafix or kfix then
