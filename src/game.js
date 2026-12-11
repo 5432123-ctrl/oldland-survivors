@@ -1140,7 +1140,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.14.1'
+const BUILD = '1.14.2'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -10617,8 +10617,11 @@ const ROLE_NAME = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
 const maskMail = (m) => String(m || '').replace(/^(.{2})[^@]*(@.*)$/, '$1***$2')
 const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role, name: ACCT.name })) }
 function acctNote(text, ms) {
+    // 同一句提示還在畫面上（例如連點兩下「進入遊戲」）：延長那一則，不再疊第二則
+    const old = [...document.querySelectorAll('.acctnote')].find((x) => x.textContent === text)
+    if (old) { clearTimeout(old._t); old._t = setTimeout(() => old.remove(), ms || 6000); return }
     const t = document.createElement('div'); t.className = 'acctnote'; t.textContent = text
-    document.body.appendChild(t); setTimeout(() => t.remove(), ms || 6000)
+    document.body.appendChild(t); t._t = setTimeout(() => t.remove(), ms || 6000)
     if (state === 'town') chatLine('sys', '', text)
 }
 // 把 save 的內容整個換成另一份存檔（登入前的暫存 ↔ 帳號、或雲端有更新的版本）
@@ -10726,7 +10729,7 @@ async function acctLink(b) {
 // ── 訪客跨瀏覽器接續（Beta 驗收中）：LINE 等 App 的內建瀏覽器不能做 Google 登入，所以把訪客的登入交給手機的瀏覽器，在那裡綁定。
 // 帳號是同一個，不搬資料。安全設計見 supabase/schema.sql @handoff 與 src/account.js（hoStart／hoClaim）。
 // 介面只告訴玩家四件事：為什麼要換瀏覽器、怎麼換、進度會保留、成功了沒；不出現技術名詞。
-const HO_ON = BETA || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) // 正式發布時改成 true（需使用者授權）；本機開發一律開啟
+const HO_ON = true // v1.14.2 起正式站也開放（2026-12-11 使用者授權，真人 LINE 實機驗收通過）
 const HO_UI = 'oldland-survivors-ho-ui'
 const HO = { timer: 0, claimed: false }
 const hoUrl = (code) => location.origin + location.pathname + (code ? '?go=' + code : '')
