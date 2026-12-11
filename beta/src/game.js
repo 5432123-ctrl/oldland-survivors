@@ -1504,7 +1504,7 @@ const BEAM_MAX = 14
 function drawBeams(L, T, vw, vh) {
     const lite = QL.lite || setOf().q === 'fast', p = G.p, list = []
     for (const it of G.items) {
-        if (it.type !== 'gear' && it.type !== 'fxbeam') continue
+        if ((it.type !== 'gear' && it.type !== 'fxbeam') || it.nb) continue // nb：團本的通關道具（金幣袋等）不畫品質光柱
         if (!(it.t >= 0)) continue // 還沒落地（Beta 預覽依序出現時 t < 0）：不畫。落地閃光的半徑由 t 算，t < 0 會變成負數，canvas 的 ellipse 會丟 IndexSizeError
         if (it.x < L - 40 || it.x > L + vw + 40 || it.y < T - 20 || it.y > T + vh + 180) continue
         const q = it.q != null ? it.q : ITEMS[it.k] ? ITEMS[it.k].q || 0 : 0; list.push([it, clamp(q | 0, 0, 5)])
@@ -4223,7 +4223,7 @@ function updatePickups(dt) {
             if (G.stat) { if (it.type === 'coin') G.stat.cP += it.v; else if (it.type === 'scroll') G.stat.scP++ }
             if (it.type === 'coin') { const v = Math.ceil(it.v * G.st.greed); G.gold += v; if (it.n) addNum(p.x, p.y - 50, '+' + v, '#ffd04a'); tone(1250, 0.09, 'square', 0.04); tone(1660, 0.12, 'square', 0.04, 0, 0.06) }
             else if (it.type === 'scroll') { for (const g of G.gems) g.pull = true; for (const o of G.items) if (o.type !== 'bchest') o.pull = true; banner('吸收之卷'); tone(400, 0.5, 'sine', 0.08, 900) }
-            else if (it.type === 'gear') { const I = ITEMS[it.k], q = I.q || 0; addNum(p.x, p.y - 64, I.name, RARITY[q][1], true); tone(880 + q * 110, 0.1, 'triangle', 0.07); tone(1320 + q * 160, 0.16, 'triangle', 0.06, 0, 0.07); if (q >= 4) tone(1760 + q * 100, 0.4, 'sine', 0.07, 0, 0.16) }
+            else if (it.type === 'gear') { const I = ITEMS[it.k], q = I.q || 0; addNum(p.x, p.y - 64, I.name + (it.n > 1 ? ' ×' + it.n : ''), RARITY[q][1], true); tone(880 + q * 110, 0.1, 'triangle', 0.07); tone(1320 + q * 160, 0.16, 'triangle', 0.06, 0, 0.07); if (q >= 4) tone(1760 + q * 100, 0.4, 'sine', 0.07, 0, 0.16) }
             else if (it.type === 'potion') potPick(it)
             else if (it.type === 'stone') { if (!G.gearOn) G.stones++; addNum(p.x, p.y - 60, '強化石 +1', '#a8e4ff', true); tone(1500, 0.08, 'triangle', 0.06); tone(2000, 0.14, 'triangle', 0.05, 0, 0.06) }
             else if (it.type === 'chest') { G.gold += Math.ceil(25 * G.df.coin * G.st.greed); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2); openLevelUp(true) }
@@ -12357,7 +12357,7 @@ async function raidEndRpc(args) { // 結算：先把待上傳的進度送出；�
 }
 if (window.OLRaid) RAID = window.OLRaid({
     $, clamp, rnd, hash, fmtTime, dirOf, nfOf, drawSpr, sprOf, heroG, want, img, show, banner, tone, sfx, playBgm, addNum, sprFx, tgAdd, hurtPlayer, spawnEnemy, dropAdd, rareSfx, calcStats, updateSlots,
-    rollChoices, cardEl, cardApply, loadSet, need, raidGo, enterTown, chatLine, initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
+    rollChoices, cardEl, cardApply, loadSet, need, raidGo, dgName: (id, df) => { const D = DUNGEONS.find((x) => x.id === id); return (D ? D.name : id) + '・' + (DFN3[df] || '') }, enterTown, chatLine, initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }

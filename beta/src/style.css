@@ -1560,6 +1560,17 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidTeam .t { grid-column: 1 / -1; color: #ffb45a; font-weight: bold; } #raidTeam .rt.dn .t { color: #ff8a6a; }
 #raidTip { position: absolute; top: 27%; left: 50%; transform: translateX(-50%); max-width: 92vw; text-align: center; font-size: 21px; font-weight: bold; letter-spacing: 2px; color: #fff3cf; text-shadow: 0 2px 3px #000, 0 0 10px #000, 0 0 16px #c2410c; }
 #raidTip.pop { animation: rtip .3s backwards; } @keyframes rtip { from { transform: translateX(-50%) scale(1.35); opacity: 0; } }
+#raidDn { position: absolute; top: 128px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: bold; color: #ffb0a0; letter-spacing: 1px; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+#raidDn.low { color: #ff5a3a; animation: rdnp 1s infinite; } #raidDn.hit { animation: rdnh .5s; } @keyframes rdnp { 50% { opacity: .55; } } @keyframes rdnh { 0% { transform: translateX(-50%) scale(1.5); color: #fff; } }
+#raidRage { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+#raidRage.on { background: radial-gradient(ellipse at center, transparent 45%, #b0080066 78%, #ff1a0099 100%); animation: rgp 1.1s ease-in-out infinite; }
+#raidRage.warn { background: radial-gradient(ellipse at center, #ff1a0024 0%, #ff1a0066 60%, #ff0000bb 100%); animation: rgp .35s ease-in-out infinite; }
+#raidRage.hit::after { content: ''; position: absolute; inset: 0; background: #fff0e8; animation: rgh .7s ease-out forwards; }
+#raidRage b { font-size: 46px; letter-spacing: 8px; color: #fff2e8; text-shadow: 0 0 12px #ff2000, 0 0 30px #ff0000, 0 3px 4px #000; margin-top: -12vh; }
+@keyframes rgp { 50% { opacity: .55; } } @keyframes rgh { 0% { opacity: .9; } 100% { opacity: 0; } }
+@media (max-width: 700px) { #raidRage b { font-size: 30px; letter-spacing: 4px; } #raidDn { top: 150px; font-size: 12px; } }
+.rlock { margin-top: 8px; padding: 6px 10px; border: 1px solid #ff8a6a66; border-radius: 4px; background: #2a0f0a99; color: #ffb49a; font-weight: bold; } .rlock.ok { border-color: #8fe08a55; background: #0f2a0f66; color: #a8f0a0; font-weight: normal; }
+.rlockm { color: #ffb49a; font-size: 17px; font-weight: bold; }
 /* 團本選卡（安全時間）：可以占滿畫面，以好讀、好點為主。桌機與橫向三張並排，手機直向一列一張 */
 #raidCards { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(97vw, 1040px); max-height: 97vh; max-height: 97dvh; overflow: auto; padding: 18px 18px 14px; text-align: center;
   background: linear-gradient(#17120cfa, #0a0805fa); border: 2px solid var(--gold2); border-radius: 8px; box-shadow: 0 0 0 200vmax #05050cb8, 0 10px 36px #000; }
