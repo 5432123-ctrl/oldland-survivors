@@ -22,6 +22,7 @@ PAD = 1
 SHEETS = {
     'knight': ('sprites/knight.png', 192, 192), 'mage': ('sprites/mage.png', 136, 136), 'ranger': ('sprites/archer.png', 144, 144),
     'blader': ('sprites/swordsman.png', 128, 128), 'royal': ('sprites/royal.png', 96, 96), 'dknight': ('sprites/deathknight.png', 128, 128),
+    'paladin': ('sprites/paladin.png', 164, 164), 'darkknight': ('sprites/darkknight.png', 144, 144), # 二轉（v1.15.0，使用者提供的素材：素材包/角色/2轉）
     'kfire': ('sprites/knight-fire.png', 212, 194), 'kgiant': ('sprites/knight-giant.png', 232, 212), 'kgold': ('sprites/knight-gold.png', 112, 112), 'kspin': ('sprites/knight-spin.png', 148, 128),
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
@@ -38,15 +39,22 @@ FXD = {
     'potr': [41, 42, 3, 5], 'poto': [41, 42, 3, 5], 'potw': [41, 42, 3, 5],
 }
 for k, (w, h, cols, n) in FXD.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', w, h, cols, n)
+# 二轉職業的專屬特效（PixelLab VFX 工作台製作）：每個職業一組圖頁，出征／觀戰用到時才載入（和 game.js 的 FXD 一致）
+FX_ADV = {
+    'fx_pal': {'p_wave': [130, 100, 4, 8], 'p_hit': [84, 84, 4, 8], 'p_aegis': [136, 136, 4, 12], 'p_bash': [260, 180, 4, 12], 'p_sigil': [280, 168, 4, 16], 'p_pillar': [64, 128, 5, 10], 'p_lance': [120, 270, 5, 14], 'p_domain': [340, 204, 4, 16], 'p_sword': [220, 340, 6, 18], 'p_feather': [150, 150, 4, 11], 'p_mark': [30, 30, 6, 6]},
+    'fx_dk': {'d_blood': [84, 84, 4, 7], 'd_rend': [180, 140, 4, 8], 'd_soul': [52, 34, 4, 8], 'd_bleed': [26, 30, 6, 6], 'd_rune': [210, 126, 4, 12], 'd_aura': [124, 150, 6, 12], 'd_reap': [320, 210, 5, 9], 'd_grasp': [260, 190, 5, 15], 'd_doom': [210, 310, 5, 15], 'd_moon': [300, 300, 4, 16], 'd_nova': [360, 250, 5, 15]},
+}
+for g, d in FX_ADV.items():
+    for k, (w, h, cols, n) in d.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', w, h, cols, n)
 # 圖集分組：同一組排在同一批圖頁（一起載入、一起釋放）
 GROUPS = {
-    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'],
+    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'], 'hero_paladin': ['paladin'], 'hero_darkknight': ['darkknight'],
     'goblin': ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'],
     # 亡骨墓穴：每隻怪物各自一組（2026-12-09）。一般變身只需要載入自己那一隻（巫妖王變身只要 crypt_lich：待機、走路、攻擊；受傷與死亡在 crypt_lich2），
     # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止
     'crypt_skel': ['cskel'], 'crypt_ghoul': ['cghoul'], 'crypt_necro': ['cnecro'], 'crypt_guard': ['cguard'],
     'crypt_lich': ['lich_idle', 'lich_walk', 'lich_attack'], 'crypt_lich2': ['lich_hurt', 'lich_death'],
-    'fx': ['fx_' + k for k in FXD],
+    'fx': ['fx_' + k for k in FXD], **{g: ['fx_' + k for k in d] for g, d in FX_ADV.items()},
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）
 SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}

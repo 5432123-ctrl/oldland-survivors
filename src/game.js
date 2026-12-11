@@ -107,6 +107,11 @@ const FXD = {
     // 亡骨巫妖王（PixelLab VFX Creator）：魂彈、骨刺、亡者裂隙、死亡新星、魂火環
     lsoul: [73, 33, 3, 8, 56, 16], lspike: [103, 65, 5, 18, 51, 47], lrise: [74, 93, 5, 22, 37, 76], lnova: [202, 126, 4, 10, 101, 63], lfire: [68, 50, 3, 8, 34, 35]
 }
+// 二轉職業的專屬特效（PixelLab VFX 工作台製作；圖頁組 fx_pal／fx_dk，用到時才載入）
+Object.assign(FXD, {
+    p_wave: [130, 100, 4, 8, 65, 50], p_hit: [84, 84, 4, 8, 42, 42], p_aegis: [136, 136, 4, 12, 68, 68], p_bash: [260, 180, 4, 12, 130, 90], p_sigil: [280, 168, 4, 16, 140, 84], p_pillar: [64, 128, 5, 10, 32, 112], p_lance: [120, 270, 5, 14, 60, 238], p_domain: [340, 204, 4, 16, 170, 108], p_sword: [220, 340, 6, 18, 110, 280], p_feather: [150, 150, 4, 11, 75, 75], p_mark: [30, 30, 6, 6, 15, 15],
+    d_blood: [84, 84, 4, 7, 42, 42], d_rend: [180, 140, 4, 8, 40, 70], d_soul: [52, 34, 4, 8, 26, 17], d_bleed: [26, 30, 6, 6, 13, 15], d_rune: [210, 126, 4, 12, 105, 66], d_aura: [124, 150, 6, 12, 62, 132], d_reap: [320, 210, 5, 9, 160, 105], d_grasp: [260, 190, 5, 15, 130, 128], d_doom: [210, 310, 5, 15, 105, 264], d_moon: [300, 300, 4, 16, 150, 140], d_nova: [360, 250, 5, 15, 180, 140]
+})
 // 素材組：core = 開頁就要的小圖（城鎮、道具、地圖物件）；set:<副本> = 出征那個副本前一定要載完的東西；其餘名字 = 圖頁組（OL_PAGES）
 const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.startsWith('cp_'))
 const RAID_IMG = Object.keys(IMAGES).filter((k) => k === 'raidGround' || k.startsWith('rp_'))
@@ -251,6 +256,8 @@ const SPR = {
     mage: { cell: 136, ax: 68, ay: 96, s: 1, nf: HERO_NF }, // roll = 閃現
     // 弓手（素材包 弓手.zip）／武士（素材包 武士.zip，v1.4.5 新造型）
     ranger: HERO2.ranger, blader: HERO2.blader,
+    // 二轉（v1.15.0，素材包/角色/2轉，使用者提供）：聖騎士 164px 圖格、闇騎士 144px 圖格，每幀置中；人物本體約 64px 高，和一轉騎士相同（s 1）
+    paladin: { cell: 164, ax: 82, ay: 110, s: 1, nf: HERO_NF }, darkknight: { cell: 144, ax: 72, ay: 100, s: 1, nf: HERO_NF },
     // 王族：GM 專屬的騎士造型（素材包 王族.zip + PixelLab PixMiniMax）
     royal: ROYAL_SPR,
     // 死亡騎士：變身造型（素材包 死亡騎士.zip，使用者提供；按需載入，不在開場預載）。128px 圖格、每幀置中；腳底約在中心下方 30 px
@@ -433,10 +440,18 @@ const CLASSES = {
         tag: '遠程・機動', lines: ['生命 100，以獵風長弓遠距離射出貫穿箭；輕裝閃避：受到的傷害 -10%', '翻滾：無敵閃避，冷卻 1.8 秒；翻滾後 2 秒內長弓射速 +50%', '專注：所有箭術的命中與擊殺都會累積；專注越高暴擊率越高（最多 +12%），滿了就施放「箭雨風暴」', '箭雨風暴：5 秒內連續速射，三分之一的箭鎖定王與精英；期間暴擊率 +20%，移動速度 +15%', '狩獵精通：JOB 每 1 級，傷害 +0.6%、攻擊速度 +0.4%（永久）', '技能：多重箭、箭雨、爆裂箭、貫穿狙擊、寒霜箭、旋風箭'] },
     swordsman: { name: '武士', spr: 'blader', hp: 110, start: 'blade', dash: '瞬步', dashCd: 1.9, c: '#ff8a6a', test: true, wear: 'knight',
         tag: '近戰・連擊', lines: ['生命 110，以疾風劍高速連斬，天生暴擊率 10%；心眼：受到的傷害 -10%', '瞬步：無敵突進並斬擊路徑上的敵人，冷卻 1.9 秒；瞬步後（或收刀 1.5 秒後）的第一刀是「拔刀」，傷害 +80%', '劍意：刀術命中、見切反擊與擊殺都會累積；劍意越高出手越快（最多 +15%），滿了就施放「千刃亂舞」', '千刃亂舞：3.5 秒內化為殘影連斬，一半的刀鎖定王與精英，最後以十字斬收招；期間碰觸傷害 -60%、移動速度 +15%', '破綻：對虛弱或暈眩中的敵人傷害 +25%', '武道精通：JOB 每 1 級，傷害 +0.5%、攻擊速度 +0.5%（永久）', '技能：月牙劍氣、瞬影突刺、居合斬、見切、劍舞、斷空斬'] }
+    ,
+    // ── 二轉（進階職業，v1.15.0）：base = 一轉職業。繼承一轉的普攻、技能、技能樹效果與裝備；有自己的外觀、4 招專屬技能、專屬鬥氣技、獨立的 JOB 等級與技能樹。
+    //    共通架構見「二轉（進階職業）」；其他職業的二轉照同樣的欄位加在這裡（不需要改戰鬥核心）
+    paladin: { name: '聖騎士', base: 'knight', spr: 'paladin', hp: 135, start: 'sword', dash: '翻滾', dashCd: 2.2, c: '#ffe9a8', ult: 'divine',
+        tag: '近戰・守護', lines: ['生命 135；聖騎士的誓約：受到的傷害 -18%', '聖佑：生命低於 35% 時自動聖療，回復 20% 生命（每 60 秒一次）', '繼承騎士的聖堂之劍與全部六招技能，再加 4 招聖騎士技能——10 招任選 4 招出征', '鬥氣技「神聖領域」：展開跟隨自己的巨大聖域，持續灼燒敵人、大幅減傷並回復生命；結束時天罰之劍自天而降', '聖騎士精通：JOB 每 1 級，傷害 +0.3%、最大生命 +0.3%（永久）'] },
+    darkknight: { name: '闇騎士', base: 'knight', spr: 'darkknight', hp: 115, start: 'sword', dash: '翻滾', dashCd: 2.0, c: '#ff6a9a', ult: 'bloodmoon',
+        tag: '近戰・狂戰', lines: ['生命 115；受到的傷害 -12%', '血怒：失去的生命越多傷害越高（失去 70% 生命時達到上限 +35%）', '噬血：擊殺與命中強敵會回復生命（每秒回復量有上限）', '繼承騎士的聖堂之劍與全部六招技能，再加 4 招闇騎士技能——10 招任選 4 招出征', '鬥氣技「血月狂宴」：血月升起，攻擊加快、傷害提高，但生命不斷流失；結束時以流失的生命引爆「血月崩落」', '闇騎士精通：JOB 每 1 級，傷害 +0.4%（永久）'] }
 }
-const clsOf = (k) => CLASSES[k] ? k : 'knight'
-// 職業在網路封包（城鎮、觀戰）裡的編號。只能往後加，不能改順序
-const CLSK = ['knight', 'mage', 'archer', 'swordsman']
+const clsOf = (k) => (!CLASSES[k] ? 'knight' : CLASSES[k].base && !advUse(k) ? bcOf(k) : k) // 存檔裡的二轉職業現在不能用（沒開放、一轉被回溯）時當成它的一轉職業
+const bcOf = (k) => { while (CLASSES[k] && CLASSES[k].base) k = CLASSES[k].base; return k } // 這個職業的一轉職業（戰鬥核心、裝備、普攻都看它）
+// 職業在網路封包（城鎮、觀戰）裡的編號。只能往後加，不能改順序（舊版用戶端不認得的編號會顯示成騎士）
+const CLSK = ['knight', 'mage', 'archer', 'swordsman', 'paladin', 'darkknight']
 const clsAt = (i) => CLSK[i | 0] || 'knight'
 const WEAPONS = {
     orb: { cls: 'mage', name: '奧術飛彈', g: '彈', c: '#7fb4ff', desc: ['射出追蹤敵人、命中後爆裂的奧術彈'] },
@@ -454,6 +469,16 @@ const WEAPONS = {
     // job: true = 隨職業技能樹一起推出的技能；技能樹系統還沒對該玩家開放時（見 jobOn）不會出現在升級選項裡
     judge: { cls: 'knight', job: true, name: '聖光審判', g: '聖', c: '#fff0a8', desc: ['召喚聖光轟擊視野內生命最高的敵人，造成範圍傷害'] },
     guard: { cls: 'knight', name: '保護罩', g: '盾', c: '#8fd0ff', desc: ['每 12 秒展開保護罩 5 秒，受到的傷害 -30%'] },
+    // 聖騎士（二轉）
+    hsword: { cls: 'paladin', job: true, name: '聖劍光刃', g: '光', c: '#ffe9a8', desc: ['揮出貫穿敵陣的聖光劍氣，並烙上聖印：有聖印的敵人受到你的傷害 +6%'] },
+    aegis: { cls: 'paladin', job: true, name: '神聖壁壘', g: '壁', c: '#ffd766', desc: ['獲得相當於最大生命 15% 的聖盾 6 秒；聖盾結束或被打破時爆發聖光，吸收的傷害越多越痛'] },
+    sanct: { cls: 'paladin', job: true, name: '祝福聖域', g: '域', c: '#fff0a8', desc: ['在腳下展開聖域 6 秒：灼燒並緩速敵人；自己站在裡面時持續回復、受到的傷害 -8%'] },
+    lance: { cls: 'paladin', job: true, name: '天槍', g: '槍', c: '#ffffff', desc: ['光之長槍自天而降，重創視野內生命最高的敵人'] },
+    // 闇騎士（二轉）
+    rend: { cls: 'darkknight', job: true, name: '血裂斬', g: '血', c: '#ff5a7a', desc: ['付出 4% 目前生命，劈出血色巨弧，使敵人流血 4 秒'] },
+    grasp: { cls: 'darkknight', job: true, name: '深淵之握', g: '淵', c: '#b07aff', desc: ['在敵人腳下撕開深淵裂隙：把敵人拖向中心並持續撕裂，最後以巨爪重擊'] },
+    reap: { cls: 'darkknight', job: true, name: '噬魂斬', g: '魂', c: '#9ad8ff', desc: ['360° 橫掃身邊的敵人，並依命中數放出追蹤的魂火；魂火命中時回復生命'] },
+    doom: { cls: 'darkknight', job: true, name: '血祭', g: '祭', c: '#ff3a5a', desc: ['付出 10% 目前生命召喚魔劍貫穿最強的敵人（付出越多越痛），之後魔人化 5 秒：傷害 +10% 並吸血'] },
     // 弓手
     bow: { cls: 'archer', name: '獵風長弓', g: '弓', c: '#9be36a', desc: ['向最近的敵人射出貫穿 2 個敵人的箭'] },
     multi: { cls: 'archer', name: '多重箭', g: '散', c: '#c8f08a', desc: ['朝前方扇形齊射 5 支箭'] },
@@ -501,6 +526,16 @@ const SG = {
     kice: { l: [sgD, sgC(), sgA('劍氣範圍'), ['s', '凍結時間', [0, 0.3, 0.5, 0.7, 1], 2, 's']], sig: ['冰封雙斬', '同時斬向背後；凍結中的敵人受到你的所有傷害 +25%'], gx: ['霜環', '寒冰劍氣化為 360° 冰環'] },
     gold: { l: [['p', '金身傷害加成', [6, 9, 13, 18, 25], 50, 'p'], ['t', '金身持續', [0.6, 0.9, 1.3, 1.8, 2.5], 5, 's'], sgC('冷卻', 40), ['m', '金身移動速度', [0, 4, 6, 8, 12], 20, 'p']], sig: ['戰神降臨', '啟動時金光震退敵人；金身期間每次擊殺回復 0.5 生命'], gx: ['神威', '金身期間暴擊率 +15%'] },
     judge: { l: [sgD, sgC(), sgA('聖光範圍'), sgN('聖光')], sig: ['神罰', '聖光命中的敵人暈眩 1 秒；1 秒後原地再落下一道 50% 傷害的餘暉'], gx: ['天譴', '第一道聖光落下後，向四周擴散 4 道小聖光（40% 傷害）'] },
+    // 聖騎士（二轉）
+    hsword: { l: [sgD, sgC(), sgA('劍氣大小'), sgN('劍氣')], sig: ['審判之刃', '劍氣再次命中有聖印的敵人時引爆聖印，造成 60% 範圍傷害（每道劍氣最多 5 次）'], gx: ['光翼', '劍氣飛到盡頭後折返，回程造成 60% 傷害'] },
+    aegis: { l: [['p', '聖盾量（最大生命）', [2, 3, 4, 6, 8], 25, 'p'], ['d', '爆發傷害', _D, 150, 'p'], sgC('冷卻', 40), sgA('爆發範圍')], sig: ['聖盾祝福', '聖盾存在期間每秒回復 1% 最大生命'], gx: ['反擊聖光', '聖盾吸收傷害時以聖光反擊周圍敵人（每 0.5 秒最多一次）'] },
+    sanct: { l: [sgD, sgC(), sgA('聖域範圍'), sgT('聖域持續', 60), ['h', '聖域內每秒回復', [0.3, 0.4, 0.6, 0.8, 1.2], 3, 'b']], sig: ['聖焰', '聖域每秒降下一道光柱，轟擊域內生命最高的敵人'], gx: ['移動聖域', '聖域跟著你移動'] },
+    lance: { l: [sgD, sgC(), sgE, sgN('天槍')], sig: ['貫日', '被天槍命中的敵人 4 秒內受到的所有傷害 +15%'], gx: ['槍雨', '主槍落下後，周圍再落下 3 支小型天槍（40% 傷害）'] },
+    // 闇騎士（二轉）
+    rend: { l: [sgD, sgC(), sgA('斬擊範圍'), ['s', '流血傷害', [1, 2, 3, 4, 6], 12, 'b']], sig: ['斬裂', '流血中的敵人受到你的所有傷害 +10%'], gx: ['雙月', '緊接著向背後再劈一斬（70% 傷害）'] },
+    grasp: { l: [sgD, sgC(), sgA('裂隙範圍'), sgT('裂隙持續', 60)], sig: ['蝕魂', '裂隙裡的敵人受到的所有傷害 +15%'], gx: ['雙重深淵', '同時在另一個強敵腳下撕開第二道較小的裂隙'] },
+    reap: { l: [sgD, sgC(), sgA('斬擊範圍'), sgN('魂火上限', 3)], sig: ['魂爆', '魂火命中時爆裂，對周圍造成 50% 傷害'], gx: ['亡者之舞', '連續橫掃兩圈（第二圈 60% 傷害，同樣放出魂火）'] },
+    doom: { l: [sgD, sgC(), sgE, ['t', '魔人化持續', [0.5, 0.8, 1.1, 1.5, 2], 4, 's']], sig: ['魔人降臨', '魔人化期間，闇騎士技能的冷卻 -20%'], gx: ['千刃血祭', '魔劍貫穿後向四周射出 6 道血刃（各 40% 傷害）'] },
     guard: { l: [['p', '減傷', [3, 4, 6, 8, 11], 30, 'p'], ['t', '保護罩持續', [0.5, 0.7, 1, 1.4, 2], 3, 's'], sgC('冷卻', 40), ['h', '展開時回復生命', [1, 1.5, 2, 3, 4], 6, 'p']], sig: ['聖盾反震', '保護罩結束時爆出衝擊波，並回復 8% 生命'], gx: ['聖域展開', '保護罩展開時震開周圍敵人並凍結 1.5 秒'] },
     // 法師
     orb: { l: [sgD, sgC('施法間隔'), sgA('爆裂範圍'), sgN('奧術彈', 3)], sig: ['奧術連爆', '飛彈爆裂後，原地再爆裂一次（50% 傷害）'], gx: ['奧術洪流', '每第 4 次施放，額外向四周齊射 8 顆奧術彈（70% 傷害）'] },
@@ -532,6 +567,7 @@ const SG = {
 const SG_DCAP = 90 // 傷害成長線的上限＝90% × 該招倍率（v1.11.0 第二版由 120 降低；大約是隨機成長平均值的 1.2 倍）：只選傷害很快就會封頂，之後得往範圍、冷卻、段數與質變發展
 const SG_X = {
     sword: 0.9, flame: 1.3, giant: 0.8, kice: 1.8, judge: 2,
+    hsword: 1.3, sanct: 1.6, lance: 0.9, rend: 1.2, grasp: 1.8, reap: 1.3, doom: 0.8,
     orb: 1.8, chain: 1.8, meteor: 2.1, ice: 0.7, poison: 2.1, laser: 0.7, hole: 2.1,
     bow: 2.1, multi: 1.8, rain: 2.2, bomb: 0.9, snipe: 0.7, frost: 1.9, gale: 1,
     blade: 1.8, wave: 2.6, thrust: 1.6, iai: 0.75, dance: 3, sever: 1.15
@@ -773,8 +809,8 @@ const sellOf = (k) => { const b = sellBase(k); return b && v103On() && LCFG.shop
 // 王族造型：GM 專屬，只套在騎士上（轉成其他職業時照常顯示該職業）。skin 由網路封包帶給別人，沒有對應圖就退回職業原圖
 const isGM = () => !!ACCT.user && ACCT.role === 'gm'
 const mySkin = () => isGM() && save.skin === 'royal' && clsOf(save.cls) === 'knight' ? 'royal' : ''
-const sprOf = (cls, skin) => skin === 'royal' && cls === 'knight' ? 'royal' : CLASSES[cls].spr
-const mySpr = () => sprOf(clsOf(save.cls), mySkin())
+const sprOf = (cls, skin) => skin === 'royal' && cls === 'knight' ? 'royal' : CLASSES[cls].spr // 王族造型只配一轉騎士；二轉有自己的外觀
+const mySpr = () => sprOf(myRunCls(), mySkin())
 // 很早期版本的「紅色藥水」背包消耗品（道具代號 potion，和現在的治癒藥水 pot_r／pot_o／pot_w 無關）：舊存檔裡還有的話每瓶換成 20 金幣
 const POTION_GOLD = 20
 const potN = (a) => (Array.isArray(a) ? a : []).reduce((n, o) => n + (o && typeof o === 'object' && o.k === 'potion' ? Math.max(1, o.n | 0) : 0), 0)
@@ -785,7 +821,7 @@ const qLocked = (k) => !!(LCFG.items[k] && ITEMS[k] && ITEMS[k].slot && LCFG.ite
 const qlN = () => [...(Array.isArray(save.bag) ? save.bag : []), ...Object.values(save.eq && typeof save.eq === 'object' ? save.eq : {}), ...(Array.isArray(save.box) ? save.box : []), ...(Array.isArray(save.wh) ? save.wh : [])]
     .reduce((g, o) => g + (o && typeof o === 'object' && qLocked(o.k) ? LCFG.items[o.k].sell || 0 : 0), 0)
 // wear：還沒有專屬防具的職業，借穿另一個職業的（v1.1.1 起只限武器以外：弓手不能拿法杖、武士不能拿騎士劍）。伺服器 _wear_ok 同一套規則
-const canWear = (I, cls) => !I.cls || I.cls === cls || (I.slot !== 'weapon' && I.cls === (CLASSES[cls] || {}).wear)
+const canWear = (I, cls) => { const b = bcOf(cls); return !I.cls || I.cls === b || (I.slot !== 'weapon' && I.cls === (CLASSES[b] || {}).wear) } // 二轉沿用一轉職業的裝備與專武（之後的二轉專武：道具加 adv 欄位，在這裡多判斷一項）
 function fixGear() {
     const pn = potN(save.bag) + potN(save.box); if (pn) save.gold = (save.gold || 0) + pn * POTION_GOLD
     const qg = qlN(); if (qg) save.gold = (save.gold || 0) + qg
@@ -1204,7 +1240,9 @@ const JOB_SK_LV = [1, 1, 1, 3, 6, 10] // 六招技能各自的學習等級（前
 //   勇者手記由 use_jobbook 處理；save_put 不接受用戶端改 JOB 等級／經驗，技能點花費超過等級可得的點數就全部退回。訪客在本機照同一份算。
 const JOB_XP = LCFG.job
 const JOB_XV = JOB_XP.xv // 存檔裡 JOB 經驗的版本：舊版（1）的「這一級的進度」換算成同樣的百分比
-const jobNeed = (l) => { const [a, b, c] = JOB_XP.curve; return Math.round((a + b * (l - 1) + c * (l - 1) ** 2) / 10) * 10 } // 升到下一級需要的 JOB 經驗（1→50 共約 16.6 萬）
+const JOB_ADV = JOB_XP.adv || {} // 二轉：{ 職業: { base, max 等級上限, mul 升級需求倍率 } }（伺服器 _job_j 讀同一份）
+const jobMax = (cls) => (JOB_ADV[cls] ? JOB_ADV[cls].max : JOB_MAX)
+const jobNeed = (l, cls) => { const [a, b, c] = JOB_XP.curve; return Math.round((a + b * (l - 1) + c * (l - 1) ** 2) / 10) * 10 * (JOB_ADV[cls] ? JOB_ADV[cls].mul : 1) } // 升到下一級需要的 JOB 經驗（1→50 共約 16.6 萬）
 const jobNeedV1 = (l) => Math.floor(50 + 25 * (l - 1) + 0.6 * (l - 1) ** 2) // 第 1 版的曲線（只用來換算舊存檔）
 const jobSpAt = (lv) => lv + Math.floor(lv / 10) // 累計技能點：每級 1 點（1 級就有 1 點），每 10 級多 1 點
 // br[技能] = { m: 精通說明, a / b: [圖示字, 名稱, 說明], x: [奧義名稱, 說明] }；說明裡的 {數字} 會乘上節點等級
@@ -1273,17 +1311,50 @@ const JT = {
             ['sp_blade', '劍', '疾風劍精通', 3, 1, 1, '疾風劍傷害 +{8}%'], ['sp_step', '步', '瞬步精通', 3, 1, 1, '瞬步冷卻 -{8}%，瞬步斬擊傷害 +{25}%'],
             ['sp_thousand', '千', '千刃', 1, 3, 2, '千刃亂舞持續時間 +1.5 秒', 'sp_final'], ['sp_final', '終', '終之太刀', 1, 3, 2, '千刃亂舞收招的十字斬傷害加倍、範圍 +30%', 'sp_thousand']
         ]
+    },
+    // ── 二轉（free：一開始就會的招數；skLv：各招的學習等級）。格式和一轉相同，tools/gen-loot-sql.mjs 會讀這裡產生伺服器的節點表
+    paladin: {
+        skills: ['hsword', 'aegis', 'sanct', 'lance'],
+        free: 1, skLv: [1, 5, 12, 20],
+        br: {
+            hsword: { m: '聖劍光刃傷害 +{6}%', a: ['烙', '烙印', '聖印的增傷再 +{2}%'], b: ['貫', '貫穿', '劍氣飛行距離 +{12}%、對精英與王的傷害 +{8}%'], x: ['聖劍共鳴', '聖堂之劍每斬中 4 次，自動追加一道聖劍光刃（50% 傷害；這場戰鬥要已取得聖劍光刃）'] },
+            aegis: { m: '聖盾量 +{1}% 最大生命、爆發傷害 +{6}%', a: ['衛', '堅守', '聖盾持續時間 +{1} 秒、爆發範圍 +{8}%'], b: ['罰', '懲戒', '聖盾爆發傷害 +{15}%'], x: ['不滅誓約', '聖盾被打破時，3 秒內受到的傷害 -30%，並讓保護罩的冷卻縮短 3 秒'] },
+            sanct: { m: '祝福聖域傷害 +{6}%', a: ['淨', '淨化', '聖域裡的敵人受到你的所有傷害 +{3}%'], b: ['佑', '庇佑', '站在聖域裡時，受到的傷害再 -{3}%'], x: ['聖光共鳴', '聖光審判落在聖域裡時範圍 +30%，並讓聖域延長 1 秒（每個聖域最多 +3 秒）'] },
+            lance: { m: '天槍傷害 +{6}%', a: ['誅', '誅伐', '天槍對生命高於 70% 的敵人傷害 +{12}%'], b: ['裁', '裁決', '天槍命中精英或王、或擊殺敵人時，回復 {1}% 最大生命'], x: ['神槍連攜', '超巨斬命中精英或王時，天槍的冷卻縮短 2 秒'] }
+        },
+        pas: [
+            ['pp_vit', '體', '聖體', 5, 1, 0, '最大生命 +{4}%'], ['pp_faith', '信', '信仰', 5, 1, 0, '鬥氣累積速度 +{6}%'],
+            ['pp_ward', '堅', '堅壁', 3, 1, 1, '受到的傷害 -{2}%'], ['pp_zeal', '誠', '熱誠', 3, 1, 1, '聖騎士技能的傷害 +{3}%'],
+            ['pp_guardian', '守', '守護者', 1, 3, 2, '神聖領域持續時間 +2 秒，領域期間的減傷提高到 55%', 'pp_avenger'], ['pp_avenger', '罰', '復仇者', 1, 3, 2, '天罰之劍的傷害加倍；神聖領域期間你的所有傷害 +20%', 'pp_guardian'],
+            ['pp_oath', '道', '聖騎士之道', 10, 1, 3, '傷害 +{1}%、最大生命 +{1}%']
+        ]
+    },
+    darkknight: {
+        skills: ['rend', 'grasp', 'reap', 'doom'],
+        free: 1, skLv: [1, 5, 12, 20],
+        br: {
+            rend: { m: '血裂斬傷害 +{6}%', a: ['渴', '渴血', '血裂斬每命中一個敵人回復 {0.4} 生命（每次施放最多 {2.5}）'], b: ['裂', '撕裂', '流血傷害 +{25}%、流血時間 +{0.5} 秒'], x: ['血刃', '施放血裂斬後 4 秒內，聖堂之劍的斬擊範圍 +25%，每一斬都使敵人流血'] },
+            grasp: { m: '深淵之握傷害 +{6}%', a: ['縛', '束縛', '裂隙的拉力 +{25}%；裂隙裡的敵人（含精英與王）被緩速'], b: ['蝕', '侵蝕', '裂隙每次撕裂的傷害 +{20}%'], x: ['深淵處決', '超巨斬對裂隙裡的敵人傷害 +40%'] },
+            reap: { m: '噬魂斬傷害 +{6}%', a: ['飢', '飢渴', '魂火命中時多回復 {0.3} 生命'], b: ['怨', '怨念', '魂火傷害 +{20}%'], x: ['靈魂收割', '噬魂斬對生命低於 30% 的敵人傷害 +60%；金身期間魂火上限 +2'] },
+            doom: { m: '血祭傷害 +{6}%', a: ['狂', '狂氣', '魔人化的傷害加成再 +{4}%'], b: ['償', '血償', '血祭命中後，取回付出生命的 {30}%'], x: ['殉道', '保護罩期間施放血祭不必付出生命；保護罩結束時魔人化延長 2 秒'] }
+        },
+        pas: [
+            ['dp_blood', '血', '血氣', 5, 1, 0, '最大生命 +{3}%'], ['dp_rage', '狂', '狂氣', 5, 1, 0, '鬥氣累積速度 +{6}%'],
+            ['dp_thirst', '渴', '渴血', 3, 1, 1, '噬血的每秒回復上限 +{15}%'], ['dp_cruel', '虐', '殘虐', 3, 1, 1, '對生命低於 50% 的敵人傷害 +{3}%'],
+            ['dp_berserk', '怒', '狂戰士', 1, 3, 2, '血怒的傷害上限由 +35% 提高到 +50%', 'dp_undead'], ['dp_undead', '執', '不死執念', 1, 3, 2, '每場戰鬥一次：受到致命傷害時保住 1 點生命、短暫無敵並魔人化 6 秒', 'dp_berserk'],
+            ['dp_abyss', '道', '闇騎士之道', 10, 1, 3, '傷害 +{1.2}%']
+        ]
     }
 }
 // 展開成節點表 NODES[職業][id]。kind：sk 學習技能／m 精通／a、b 分歧／x 奧義／p 職業被動
 // req：前置節點 [[id, 等級]]　any：其中一個達成即可　lv：需要的 JOB 等級　pts：需要先在職業被動投入的點數　ex：互斥的節點
-const JOB_P_LV = [1, 15, 30], JOB_P_PTS = [0, 5, 10]
+const JOB_P_LV = [1, 15, 30, 50], JOB_P_PTS = [0, 5, 10, 15] // 第 4 層（JOB 50、被動 15 點）只有二轉的技能樹有
 const NODES = {}
 for (const cls in JT) {
     const Tr = JT[cls], N = NODES[cls] = {}
     Tr.skills.forEach((k, i) => {
         const Wd = WEAPONS[k], B = Tr.br[k], c = Wd.c
-        N[k] = { id: k, col: k, kind: 'sk', g: Wd.g, c, name: Wd.name, max: 1, cost: i < 3 ? 0 : 1, lv: JOB_SK_LV[i], ds: Wd.desc[0], req: [] }
+        N[k] = { id: k, col: k, kind: 'sk', g: Wd.g, c, name: Wd.name, max: 1, cost: i < (Tr.free ?? 3) ? 0 : 1, lv: (Tr.skLv || JOB_SK_LV)[i], ds: Wd.desc[0], req: [] }
         N[k + '_m'] = { id: k + '_m', col: k, kind: 'm', g: '精', c, name: Wd.name + '精通', max: 5, cost: 1, lv: 1, ds: B.m, req: [[k, 1]] }
         for (const s of ['a', 'b']) N[k + '_' + s] = { id: k + '_' + s, col: k, kind: s, g: B[s][0], c, name: B[s][1], max: 3, cost: 1, lv: 10, ds: B[s][2], req: [[k + '_m', 2]], ex: k + '_' + (s === 'a' ? 'b' : 'a') }
         N[k + '_x'] = { id: k + '_x', col: k, kind: 'x', g: '奧', c, name: B.x[0], max: 1, cost: 3, lv: 25, ds: B.x[1], req: [[k + '_m', 5]], any: [[k + '_a', 3], [k + '_b', 3]] }
@@ -1296,23 +1367,32 @@ const jobLine = (cls) => { const a = []; for (let k = cls; k && CLASSES[k]; k = 
 // 取得（並整理）某職業的 JOB 紀錄：{ lv 等級, xp 這一級累積的經驗, n { 節點: 等級 }, load [帶去副本的技能], rs 洗點次數 }
 function jobRec(cls) {
     if (!save.job || typeof save.job !== 'object' || Array.isArray(save.job)) save.job = {}
+    if (ADVT.on && ADVT.recs[cls]) return advtRec(cls) // 二轉試玩（測試玩家）：用記憶體裡的試玩紀錄，不讀寫存檔
     let r = save.job[cls]
     if (!r || typeof r !== 'object') r = save.job[cls] = { lv: 1, xp: 0, n: {}, load: null, rs: 0, xv: JOB_XV }
-    const Tr = JT[cls], N = NODES[cls]
-    r.lv = clamp(r.lv | 0, 1, JOB_MAX); r.xp = r.lv >= JOB_MAX ? 0 : Math.max(0, +r.xp || 0); r.rs |= 0
-    if (r.xv !== JOB_XV) { r.xp = Math.min(jobNeed(r.lv) - 1, Math.floor(r.xp / jobNeedV1(r.lv) * jobNeed(r.lv))) || 0; if (r.lv >= JOB_MAX) r.xp = 0; r.xv = JOB_XV } // 舊存檔：等級不變、這一級的進度保留同樣比例
+    return jobFix(cls, r)
+}
+// 整理一筆 JOB 紀錄（存檔的、或二轉試玩的）
+function jobFix(cls, r) {
+    const Tr = JT[cls], N = NODES[cls], mx = jobMax(cls), sk = jobSkills(cls)
+    r.lv = clamp(r.lv | 0, 1, mx); r.xp = r.lv >= mx ? 0 : Math.max(0, +r.xp || 0); r.rs |= 0
+    if (r.xv !== JOB_XV) { r.xp = Math.min(jobNeed(r.lv, cls) - 1, Math.floor(r.xp / jobNeedV1(r.lv) * jobNeed(r.lv, cls))) || 0; if (r.lv >= mx) r.xp = 0; r.xv = JOB_XV } // 舊存檔：等級不變、這一級的進度保留同樣比例
     if (!r.n || typeof r.n !== 'object') r.n = {}
     for (const id in r.n) { if (!N[id] || !(r.n[id] > 0)) delete r.n[id]; else r.n[id] = Math.min(r.n[id] | 0, N[id].max) }
     if (jobSpent(cls, r) > jobSpAt(r.lv)) r.n = {} // 點數對不上（資料異常或節點改版）：全部退回
-    for (const k of Tr.skills.slice(0, 3)) r.n[k] = 1
-    if (!Array.isArray(r.load)) r.load = Tr.skills.filter((k) => r.n[k]).slice(0, LOAD_N)
-    r.load = r.load.filter((k, i, a) => r.n[k] && Tr.skills.includes(k) && a.indexOf(k) === i).slice(0, LOAD_N)
+    for (const k of Tr.skills.slice(0, Tr.free ?? 3)) r.n[k] = 1
+    // 攜帶技能：一轉 = 自己的六招；二轉 = 一轉的六招（一轉那邊學會的）＋自己的四招，合起來任選 LOAD_N 招
+    const has = (k) => (N[k] ? r.n[k] : jobLine(cls).some((c) => c !== cls && JT[c] && JT[c].skills.includes(k) && jobRec(c).n[k]))
+    if (!Array.isArray(r.load)) r.load = (CLASSES[cls].base ? [...Tr.skills.filter(has), ...jobRec(CLASSES[cls].base).load] : sk.filter(has)).slice(0, LOAD_N)
+    r.load = r.load.filter((k, i, a) => has(k) && sk.includes(k) && a.indexOf(k) === i).slice(0, LOAD_N)
     return r
 }
 function jobSpent(cls, r) { let s = 0; for (const id in r.n) s += r.n[id] * NODES[cls][id].cost; return s }
 const jobFree = (cls) => { const r = jobRec(cls); return jobSpAt(r.lv) - jobSpent(cls, r) }
 function jobPas(cls, r) { let s = 0; for (const id in r.n) if (NODES[cls][id].kind === 'p') s += r.n[id] * NODES[cls][id].cost; return s }
-const jobAdv = (cls) => jobRec(cls).lv >= JOB_MAX // 二轉資格
+const jobAdv = (cls) => jobRec(cls).lv >= jobMax(cls) // 二轉資格（一轉職業達到等級上限）
+// 這個職業可以攜帶的全部技能（沿轉職路線：一轉六招＋二轉四招）
+const jobSkills = (cls) => { const a = []; for (const c of jobLine(cls)) if (JT[c]) a.push(...JT[c].skills); return a }
 // 這個節點現在不能學的原因（'' = 可以學）
 function jobWhy(cls, id) {
     const r = jobRec(cls), N = NODES[cls], d = N[id], nm = (q) => '「' + N[q].name + '」'
@@ -1329,31 +1409,35 @@ function jobLearn(cls, id) {
     if (jobWhy(cls, id)) return false
     const r = jobRec(cls); r.n[id] = (r.n[id] || 0) + 1
     if (NODES[cls][id].kind === 'sk' && r.load.length < LOAD_N) r.load.push(id) // 新學會的技能，有空位就直接帶上
-    persist(); return true
+    jobTouch(cls); persist(); return true
 }
 // 洗點：退回全部技能點。每個職業第一次免費，之後收金幣（等級越高越貴）
-const jobResetCost = (cls) => { const r = jobRec(cls); return r.rs ? 100 + r.lv * 20 : 0 }
+const jobResetCost = (cls) => { const r = jobRec(cls); return r.rs && !ADVT.on ? 100 + r.lv * 20 : 0 } // 二轉試玩中洗點免費（試玩紀錄不存檔）
 function jobReset(cls) {
     const r = jobRec(cls), cost = jobResetCost(cls)
     if (save.gold < cost || jobSpent(cls, r) <= 0) return false
     save.gold -= cost; r.rs++; r.n = {}; const old = r.load; r.load = null; jobRec(cls)
-    r.load = old.filter((k) => r.n[k]); jobRec(cls) // 還會的技能維持原本的配置
-    persist(); return true
+    r.load = old.filter((k) => r.n[k] || !NODES[cls][k]); jobRec(cls) // 還會的技能維持原本的配置（二轉：帶著的一轉技能不受這次洗點影響）
+    jobTouch(cls); persist(); return true
 }
 function jobToggleLoad(cls, k) {
     const r = jobRec(cls), i = r.load.indexOf(k)
-    if (i >= 0) r.load.splice(i, 1); else { if (!r.n[k] || r.load.length >= LOAD_N) return false; r.load.push(k) }
+    if (i >= 0) r.load.splice(i, 1); else { if (r.load.length >= LOAD_N) return false; r.load.push(k); const n0 = r.load.length; jobFix(cls, r); if (r.load.length < n0) return false }
     persist(); return true
 }
+// 一轉的技能樹變動（洗點、回溯）之後：二轉紀錄裡帶著的一轉技能可能已經不會了，下次讀取時 jobFix 會拿掉
+const jobTouch = (cls) => { for (const k in CLASSES) if (CLASSES[k].base === cls && save.job && save.job[k] && !(ADVT.on && ADVT.recs[k])) jobFix(k, save.job[k]) }
 // 出征時定下這場戰鬥的節點等級與技能池（沿轉職路線疊加：二轉繼承一轉）
 function jobBuild(cls) {
-    const n = {}, pool = []
-    for (const k of jobLine(cls)) { if (!JT[k]) continue; const r = jobRec(k); for (const id in r.n) n[id] = r.n[id]; for (const s of r.load) if (!pool.includes(s)) pool.push(s) }
-    return { n, pool }
+    const n = {}; let pool = [], lv = {}
+    // 節點等級沿整條路線疊加（一轉的精通、分歧、奧義、被動在二轉照樣生效）；技能池只看「目前這個職業」的攜帶設定（二轉的 10 選 4 裡可以含一轉技能）
+    for (const k of jobLine(cls)) { if (!JT[k]) continue; const r = jobRec(k); for (const id in r.n) n[id] = r.n[id]; pool = r.load.slice(); lv[k] = r.lv }
+    return { n, pool, lv }
 }
 function jobAddXp(cls, v) {
-    const r = jobRec(cls), lv0 = r.lv
-    if (r.lv < JOB_MAX) { r.xp += v; while (r.lv < JOB_MAX && r.xp >= jobNeed(r.lv)) { r.xp -= jobNeed(r.lv); r.lv++ } if (r.lv >= JOB_MAX) r.xp = 0 }
+    const r = jobRec(cls), lv0 = r.lv, JOB_MAX = jobMax(cls)
+    if (JOB_ADV[cls] && !advCan(cls) && !ADVT.on) return { lv0, lv1: lv0, sp: 0 } // 二轉：沒有資格不給經驗（伺服器 _job_add 同樣檢查）
+    if (r.lv < JOB_MAX) { r.xp += v; while (r.lv < JOB_MAX && r.xp >= jobNeed(r.lv, cls)) { r.xp -= jobNeed(r.lv, cls); r.lv++ } if (r.lv >= JOB_MAX) r.xp = 0 }
     return { lv0, lv1: r.lv, sp: jobSpAt(r.lv) - jobSpAt(lv0) }
 }
 // 這場戰鬥的節點等級（沒開放、觀戰中都是 0）與精通倍率
@@ -1568,19 +1652,19 @@ const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
 
 function newGame(dgi = 0, dfi = 0) {
     BUG.last = { dgi, dfi, at: Date.now() } // BUG 回報自動附上「最近的副本」
-    const cls = clsOf(save.cls), C = CLASSES[cls], gt = gearTotal(cls), gear = gt.st
+    const cls = myRunCls(), C = CLASSES[cls], gt = gearTotal(cls), gear = gt.st
     const jb = jobOn() ? jobBuild(cls) : null, jn = jb ? jb.n : {} // 技能樹：這場戰鬥的節點等級與帶來的技能
     const aw = awOn() ? awCalc(cls) : null // v1.10.0 高階強化覺醒（出征當下穿戴的裝備）
-    const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)) * (1 + (aw ? aw.hpP : 0) / 100))
+    const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)) * advHpX(cls, jn, jb) * (1 + (aw ? aw.hpP : 0) / 100))
     if (!dgCan(dgi)) dgi = 0
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
-        cls, C, gear, gfx: gt.fx, gearOn: gearOn(), buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
-        cls, C, spr: sprOf(cls, mySkin()), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (cls === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
-        dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - (gear.dash || 0) / 100) * (1 - (aw ? aw.dash : 0) / 100), aw: awAny(aw) ? aw : null, awD: aw && aw.disp, spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
+        cls, bc: bcOf(cls), line: jobLine(cls), C, gear, gfx: gt.fx, gearOn: gearOn(), buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
+        cls, C, spr: sprOf(cls, mySkin()), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (bcOf(cls) === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - 0.05 * (jn.dp_step || 0)) * (1 - (gear.dash || 0) / 100) * (1 - (aw ? aw.dash : 0) / 100), aw: awAny(aw) ? aw : null, awD: aw && aw.disp, spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, stat: { el: 0, ek: 0, ch: 0, bq: [0, 0, 0], scD: 0, scP: 0, xpD: 0, xpP: 0, cD: 0, cP: 0, pd: {}, pp: {} }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
-        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
+        p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, gw: {}, cd: { [C.start]: 0.4 }, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
         shake: 0, lvlQueue: 0, dmgDealt: 0
@@ -1594,7 +1678,7 @@ function newGame(dgi = 0, dfi = 0) {
     useTheme(G.df); setAtmos(G.df)
     show('#endbar', false); $('#overLoot').innerHTML = ''
     if (RAID && RAID.pre()) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, raid: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // 多人團本：不開單人場次（次數、掉落、結算都走 raid_*）
-    else if (G.gearOn) { const bd = bdTake(), tr = !bd && awTrial(); if (bd || tr || sgDrill()) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: tr, sg: !tr && !bd, bd: !!bd, dg: G.dg.id, df: G.dfi }; G.ckId = null; if (bd) G.bd = bd } else runBegin() } // Beta 試穿：演練場次（不開伺服器場次、不擲掉落、不結算）
+    else if (G.gearOn) { const bd = bdTake(), tr = !bd && awTrial(); if (bd || tr || sgDrill() || ADVT.on) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: tr, sg: !tr && !bd && !ADVT.on, adv: ADVT.on, bd: !!bd, dg: G.dg.id, df: G.dfi }; G.ckId = null; if (bd) G.bd = bd } else runBegin() } // Beta 試穿：演練場次（不開伺服器場次、不擲掉落、不結算）
     potInit()
     // v1.12.0：這一場的時間軸與霸王。正式場次：有新節奏規則的副本（哥布林之夜）＝ 5:00 終局王＋新版霸王（自主戰鬥 AI）。
     //   Beta 演習：原版／AI 版照舊走 6:00 的時間軸，新版／完整副本和正式場次相同。G.gk＝霸王要不要用 AI（v2：含格擋、後躍、啃肉；temper：指定個性，空白＝隨機）
@@ -1648,8 +1732,8 @@ function calcStats() {
     // 傷害＝技能倍率（各技能原本的數字）×（攻擊力 ÷ ATK_REF）× 永久增益 × 戰場增益 × 暴擊與條件加成
     //   攻擊力＝職業基礎 CLS_ATK＋武器與手套的固定攻擊力（含強化）。永久增益與戰場增益分開相乘：BUFF 疊得再多，裝備之間的差距比例都不變
     s.atk = CLS_ATK + (g.atk || 0)
-    const jmx = JOB_MASTERY[G.cls], jl = G.jobLv0 || 0 // 職業精通：隨 JOB 等級自動成長（不佔技能點）
-    s.perm = 1 + ((g.dmg || 0) + A.dmg) / 100 + metaLv('might') * 0.05 + (jmx ? jmx[0] * jl : 0) // 永久：飾品的傷害 %、職業精通的傷害（法師奧術精通每級 +1%、弓手狩獵精通 +0.6%、武士武道精通 +0.5%）
+    const jmx = JOB_MASTERY[G.cls], jl = G.jobLv0 || 0, ax = G.C.base ? advPerm() : 0 // 職業精通：隨 JOB 等級自動成長（不佔技能點）
+    s.perm = 1 + ((g.dmg || 0) + A.dmg) / 100 + metaLv('might') * 0.05 + (jmx ? jmx[0] * jl : 0) + ax // 永久（ax：二轉技能樹裡的永久傷害節點）：飾品的傷害 %、職業精通的傷害（法師奧術精通每級 +1%、弓手狩獵精通 +0.6%、武士武道精通 +0.5%）
     s.aspd = 1 + (jmx ? jmx[1] * jl : 0) + (G.ghost ? 0 : tfBonus().aspd) + (g.aspd || 0) / 100 // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
     s.battle = 1 + (B.b_might || 0) * 0.12 // 戰場：戰神祝福（v1.11.0 起沒有共通被動卡；技能自己的傷害成長在各技能裡乘）
     s.might = (s.atk / ATK_REF) * s.perm * s.battle
@@ -1664,8 +1748,8 @@ function calcStats() {
     // 混合防禦：固定防禦（防具與強化為主，戰場卡片與 BUFF 合計最多 +7）先扣，百分比減傷（職業、裝備特殊能力，上限 50%）先乘；
     //   每一擊至少保留 15%（見 hurtPlayer），不會完全免傷
     s.armor = (g.def || 0) + (B.b_def || 0)
-    s.dr = Math.min(0.5, ((g.dr || 0) + A.dr) / 100 + (CLS_DR[G.cls] || 0))
-    s.crit = ((g.crit || 0) + A.crit) / 100 + (B.b_crit || 0) * 0.06 + (G.cls === 'swordsman' ? 0.1 : 0) + 0.02 * J('ap_eye') + (nfF ? nfF.crit : 0) // 武士天生暴擊 10%；弓手的鷹眼
+    s.dr = Math.min(0.5, ((g.dr || 0) + A.dr) / 100 + (CLS_DR[G.cls] ?? CLS_DR[G.bc] ?? 0) + 0.02 * J('pp_ward'))
+    s.crit = ((g.crit || 0) + A.crit) / 100 + (B.b_crit || 0) * 0.06 + (G.bc === 'swordsman' ? 0.1 : 0) + 0.02 * J('ap_eye') + (nfF ? nfF.crit : 0) // 武士天生暴擊 10%；弓手的鷹眼
     s.critd = 1.5 + ((g.critd || 0) + A.critd) / 100 + (B.b_crit || 0) * 0.15 + 0.06 * J('sp_edge')
     s.xp = (1 + metaLv('xp') * 0.06) * (1 + (g.xp || 0) / 100 + (B.b_xp || 0) * 0.12)
     s.greed = (1 + metaLv('greed') * 0.15) * (1 + (g.gold || 0) / 100) // 戰地寶箱不再有「貪婪之手」：單場隨機能力不直接改變永久金幣產出（裝備的金幣 % 是永久養成，照舊）
@@ -1680,10 +1764,10 @@ function calcStats() {
 //   累積經驗：Lv20 約 1.2 千、Lv30 約 4.4 千、Lv40 約 1.06 萬、Lv50 約 2.1 萬（第一次 Beta 是 Lv30 9.4 千、Lv40 1.8 萬；v1.1.0 是 Lv30 1.6 萬、Lv40 4.2 萬）。
 const xpNeed = (l) => Math.floor(5 + 0.55 * (l - 1) * (l - 1))
 const CLS_ATK = 18, ATK_REF = 18 // 職業基礎攻擊力、傷害基準（沒有武器時傷害倍率 1.0）
-const CLS_DR = { knight: 0.15, mage: 0.1, archer: 0.1, swordsman: 0.1 } // 職業天生的百分比減傷（騎士最耐打；法師靠奧術屏障補足低生命）
+const CLS_DR = { knight: 0.15, mage: 0.1, archer: 0.1, swordsman: 0.1, paladin: 0.18, darkknight: 0.12 } // 職業天生的百分比減傷（騎士最耐打；法師靠奧術屏障補足低生命）
 // 職業精通：[每 JOB 等級的永久傷害, 每 JOB 等級的攻擊速度, 名稱]。出征時依當下的 JOB 等級（G.jobLv0）計算，既有角色直接生效
-const JOB_MASTERY = { mage: [0.01, 0, '奧術精通'], archer: [0.006, 0.004, '狩獵精通'], swordsman: [0.005, 0.005, '武道精通'] }
-const masteryTxt = (cls, lv) => { const m = JOB_MASTERY[cls]; return m ? `傷害 +${fmtSt(+(m[0] * lv * 100).toFixed(1))}%` + (m[1] ? `、攻擊速度 +${fmtSt(+(m[1] * lv * 100).toFixed(1))}%` : '') : '' }
+const JOB_MASTERY = { mage: [0.01, 0, '奧術精通'], archer: [0.006, 0.004, '狩獵精通'], swordsman: [0.005, 0.005, '武道精通'], paladin: [0.003, 0, '聖騎士精通', 0.003], darkknight: [0.004, 0, '闇騎士精通'] } // 第 4 個數字：每 JOB 等級的最大生命（二轉）
+const masteryTxt = (cls, lv) => { const m = JOB_MASTERY[cls]; return m ? `傷害 +${fmtSt(+(m[0] * lv * 100).toFixed(1))}%` + (m[1] ? `、攻擊速度 +${fmtSt(+(m[1] * lv * 100).toFixed(1))}%` : '') + (m[3] ? `、最大生命 +${fmtSt(+(m[3] * lv * 100).toFixed(1))}%` : '') : '' }
 
 // ───────────────────────── spawning ─────────────────────────
 function ringPos(dist) { const a = rnd(0, TAU); return [G.p.x + Math.cos(a) * dist, G.p.y + Math.sin(a) * dist * 0.75] }
@@ -1781,12 +1865,13 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (e.vuln > 0) dmg *= 1.5 // 破綻：受到的傷害提高
     if (p.gold > 0) dmg *= 1 + G.goldB // 金身強化
     if (G.iceBrk && e.freeze > 0) dmg *= 1.25 // 冰封雙斬：凍結中的敵人更脆
+    const kit = advKit(); if (kit) dmg *= kit.hitX(e) // 二轉：聖印／聖域、血怒／流血／魔人化…
     const jn = G.jn // 技能樹的易傷類節點
     if (jn.flame_a && e.burn > 0) dmg *= 1 + 0.03 * jn.flame_a
     if (jn.kice_b && (e.freeze > 0 || e.slow > 0)) dmg *= 1 + 0.04 * jn.kice_b
     if (jn.frost_b && (e.freeze > 0 || e.slow > 0)) dmg *= 1 + 0.04 * jn.frost_b // 冰裂（弓手）
     if (G.zenT > 0) dmg *= 1.3 // 明鏡止水（武士・見切滿級）
-    if (G.cls === 'swordsman' && (e.vuln > 0 || e.stun > 0)) dmg *= 1.25 // 破綻（武士）：虛弱／暈眩中的敵人
+    if (G.bc === 'swordsman' && (e.vuln > 0 || e.stun > 0)) dmg *= 1.25 // 破綻（武士）：虛弱／暈眩中的敵人
     if (e.corr > 0) dmg *= 1.15 // 腐蝕（劇毒瘴氣奧義／腐朽之觸）
     const st = G.st // 裝備與 BUFF 的條件傷害
     if (e.elite || e.d.boss) { dmg *= st.boss; if (G.aw && G.aw.brk) { if (e.awB > G.t) dmg *= 1 + G.aw.brk; e.awB = G.t + 6 } } // 破甲之握（+15 手部）
@@ -1795,6 +1880,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     dmg *= G.dmgX
     const cr = st.crit + (G.focC || 0) + (p.gold > 0 ? G.goldCrit || 0 : 0), crit = G.sureCrit || (cr > 0 && Math.random() < cr) // 暴擊：傷害 ×1.5（裝備的暴擊傷害再往上加）；focC：弓手專注帶來的暴擊率
     dmg = Math.max(1, Math.round(dmg * st.might * rnd(0.9, 1.1) * (crit ? st.critd : 1)))
+    if (kit && kit.onHit) kit.onHit(e, dmg)
     if (G.raid) { RAID.hit(e, dmg, crit, col); return } // 多人團本：傷害交給主控端結算
     if (e.m) { if (e.gd) dmg = gkGuardHit(e, dmg); else if (e.bar) dmg = lkWardHit(e, dmg); e.m.dmT += dmg } // 霸王（新版）：格擋中正面的傷害降低；m.dmT＝牠感覺到的累積傷害
     e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg
@@ -1811,8 +1897,8 @@ function killEnemy(e) {
     if (G.jkc && !e.sum) G.jkc[e.d.boss ? (e.tier === 2 ? 'lord' : 'king') : e.elite ? 'elite' : 'mob']++ // JOB 經驗用：依種類記擊殺數（國王號令叫來的部下 sum 不算：不能靠拖王刷永久資源）
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     gearKill(e)
-    if (G.cls === 'mage') { if (G.ovT <= 0 && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } }
-    else { addFury(1); addGauge(1); const p = G.p; if (G.goldHeal && p.gold > 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + 0.5) } // 金身（滿級）期間擊殺回復生命
+    if (G.bc === 'mage') { if (G.ovT <= 0 && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } }
+    else { addFury(1); addGauge(1); const p = G.p, kit = advKit(); if (kit && kit.onKill) kit.onKill(e); if (G.goldHeal && p.gold > 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + 0.5) } // 金身（滿級）期間擊殺回復生命
     if (e.d.spr) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
     if (e.type === 'phyl') phylBroken(e)
     if (G.jn.kice_x && e.freeze > 0 && (G.shN | 0) < 6) { // 冰爆：凍結中的敵人死亡時碎裂（同時最多 6 個，避免連鎖爆炸拖慢畫面）
@@ -1871,14 +1957,24 @@ function hurtPlayer(dmg, kind = '') {
     }
     if (G.demo) return // 選角畫面的示範：不會受傷
     Q.emit('hurt')
-    if (kind === 'touch' && G.cls === 'swordsman' && G.ovT > 0) dmg *= 0.4 // 千刃亂舞：碰觸傷害 -60%
-    if (kind === 'touch' && G.cls === 'knight' && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
+    if (kind === 'touch' && G.bc === 'swordsman' && G.ovT > 0) dmg *= 0.4 // 千刃亂舞：碰觸傷害 -60%
+    if (G.C.ult) { const kit = advKit(); if (kit && kit.hurtX) dmg *= kit.hurtX() } // 二轉：神聖領域、聖域、不滅誓約
+    if (G.blessT > G.t) dmg *= G.blessK // 團本：站在隊友聖騎士的聖域裡
+    if (kind === 'touch' && G.bc === 'knight' && !G.C.ult && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
     if (G.tf || G.nf) dmg *= 1 - afOf(G).F.dr // 變身
     if (G.aw) dmg = awHurt(dmg, kind) // 高階強化覺醒
     const raw = dmg * (1 - (G.st.dr || 0)); dmg = Math.max(1, Math.round(Math.max(raw * 0.15, raw - G.st.armor))) // 混合防禦（見 calcStats）
     if (G.aw && G.aw.guard) dmg = awWall(p, dmg)
+    if (G.aeg > 0) { // 神聖壁壘（聖騎士）：聖盾先吸收
+        const d0 = dmg; dmg = aegisTake(dmg)
+        if (dmg <= 0) {
+            if (kind === 'slam') { p.binv = DMG_GUARD.boss; p.inv = Math.max(p.inv, 0.6 / G.df.aspd) } else if (kind === 'env') p.einv = DMG_GUARD.env; else if (kind !== 'dot') p.inv = 0.6 / G.df.aspd
+            if (kind !== 'dot') { addFury(3); addNum(p.x, p.y - 60, '聖盾 -' + d0, '#ffd04a'); tone(900, 0.08, 'triangle', 0.04, -300) }
+            return
+        }
+    }
     if (p.bub > 0 && G.jn.guard_a) { // 荊棘護盾：反震
         G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 100, t: 0, life: 0.3, s: 1, g: 2 }); aoe(p.x, p.y, 100 * G.st.area, 8 * G.jn.guard_a + p.pl, 220)
     }
@@ -1889,6 +1985,7 @@ function hurtPlayer(dmg, kind = '') {
         return
     }
     gearHurt(p, kind)
+    if (dmg >= p.hp && G.C.ult && advCheat()) return // 不死執念（闇騎士）
     if (dmg >= p.hp && gearCheat(p)) return // 君王不死（裝備）／不死鳥之羽（BUFF）
     if (dmg >= p.hp && (lgGo(true) || awTry())) return // GM 指定的「下一次絕境」優先； 絕境覺醒：其他保命手段都用完、這一擊真的會倒下時才輪到它
     p.hp -= dmg
@@ -2115,9 +2212,10 @@ const ignite = (e, d, t) => { e.burn = Math.max(e.burn, t); e.burnD = Math.max(e
 // OV_X：迴旋斬與魔力過載的觸發門檻倍率（兩職業共用）
 const OV_X = 3
 function addFury(n) {
-    if (G.cls !== 'knight' || G.ovT > 0 || G.fury || G.p.dead) return
-    G.ovC += n * (1 + 0.06 * J('kp_fury')) * (G.p.gold > 0 && J('gold_x') ? 2 : 1) * G.st.fury // 戰意／鬥神／裝備
-    if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: whirl }) }
+    if (G.bc !== 'knight' || G.ovT > 0 || G.fury || G.p.dead) return
+    const kit = advKit()
+    G.ovC += n * (1 + 0.06 * J('kp_fury') + (kit ? 0.06 * J(kit.fury) : 0)) * (G.p.gold > 0 && J('gold_x') ? 2 : 1) * G.st.fury // 戰意／鬥神／裝備
+    if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: kit ? kit.ult : whirl }) } // 二轉：專屬鬥氣技取代迴旋斬
 }
 // 迴旋斬：SPIN_DUR 秒內持續旋轉攻擊、把怪物吸到身邊（範圍跟著角色走），可自由移動；碰觸傷害 -60%（見 hurtPlayer）
 function whirl() {
@@ -2129,7 +2227,7 @@ function whirl() {
     sfx('heavy-slash', 0.9, 0); tone(140, 0.5, 'sawtooth', 0.08, 300)
 }
 function slash(ang, k = 1) {
-    const p = G.p, g = gwOf('sword'), R = 102 * gAr(g), arc = g.sig ? TAU : 2.5, dmg = 16 * gD(g) * k * (1 + 0.08 * J('kp_sword')) * awBa(), hell = G.flameT > 0
+    const p = G.p, g = gwOf('sword'), R = 102 * gAr(g) * (G.bladeT > 0 ? 1.25 : 1), arc = g.sig ? TAU : 2.5, dmg = 16 * gD(g) * k * (1 + 0.08 * J('kp_sword')) * awBa(), hell = G.flameT > 0
     G.fx.push({ type: 'slash', x: p.x, y: p.y - 22, a: ang, R, arc, t: 0, life: 0.22 })
     let n = 0
     for (const e of G.enemies) {
@@ -2138,9 +2236,10 @@ function slash(ang, k = 1) {
         if (d > R + e.r) continue
         if (arc < TAU && d > 26 && Math.abs(angDiff(Math.atan2(dy, dx), ang)) > arc / 2) continue
         if (hell) ignite(e, G.flameBd, 3) // 煉獄劍
+        if (G.bladeT > 0) bleed(e, G.bladeBd, 3) // 血刃（闇騎士）
         hitEnemy(e, dmg, dx, dy, 190); if (n++ < 5) spark(e)
     }
-    if (n) { addFury(1); if (n >= 3) G.shake = Math.max(G.shake, 2.5) }
+    if (n) { addFury(1); if (n >= 3) G.shake = Math.max(G.shake, 2.5); if (G.C.ult && k === 1) advSlash(ang) }
 }
 function updateKnight(dt) {
     const p = G.p, st = G.st
@@ -2149,6 +2248,7 @@ function updateKnight(dt) {
     if (p.bub > 0) {
         p.bub -= dt
         if (G.jn.guard_b && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 0.5 * G.jn.guard_b * dt) // 癒合護盾
+        if (p.bub <= 0 && G.C.ult) advGuardEnd()
         if (p.bub <= 0 && gwOf('guard').sig) { // 聖盾反震
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 170 * st.area, t: 0, life: 0.4, s: 1, g: 2 }); sprFx('shock', p.x, p.y - 28, 0.45, { s: 1.3, f1: 12 })
             aoe(p.x, p.y, 170 * st.area, 30 + p.pl * 2, 340)
@@ -2156,7 +2256,8 @@ function updateKnight(dt) {
             G.shake = Math.max(G.shake, 5); tone(300, 0.25, 'sine', 0.09, 500)
         }
     }
-    if (G.ovT > 0) {
+    const kit = advKit(); if (kit) { kit.tick(dt); if (G.ovT > 0) kit.ultTick(dt) }
+    else if (G.ovT > 0) {
         const R = G.spinR, PR = G.spinPR, dmg = 7 + p.pl * 0.7 + (G.weapons.sword || 1) * 0.9
         G.ovT -= dt; G.ovBolt -= dt; G.spinA += dt * 13
         // 吸怪：範圍內的怪物被拉向角色（精英較慢、王不受影響）
@@ -2176,9 +2277,11 @@ function updateKnight(dt) {
 }
 function knightWeapons() {
     const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st
-    const cdm = st.cd * (p.gold > 0 ? 1 - 0.06 * J('gold_a') : 1) // 狂戰：金身期間冷卻更短
+    const kit = advKit()
+    const cdm = st.cd * (p.gold > 0 ? 1 - 0.06 * J('gold_a') : 1) * (G.cls === 'darkknight' && G.ovT > 0 ? 0.7 : 1) // 狂戰：金身期間冷卻更短；血月狂宴：出手加快
+    if (kit) kit.weapons(cdm)
     // 播放技能動畫（迴旋斬期間不打斷旋轉）
-    const anim = (key, ang) => { if (G.ovT > 0) return; p.sk = key; p.skT = KSK[key].dur; p.skDir = dirOf(Math.cos(ang), Math.sin(ang)) }
+    const anim = (key, ang) => { if (G.ovT > 0 && !kit) return; p.sk = key; p.skT = KSK[key].dur; p.skDir = dirOf(Math.cos(ang), Math.sin(ang)) }
     // 聖堂之劍
     let lv = Wp.sword, g = gwOf('sword')
     if (lv && cd.sword <= 0) {
@@ -2234,7 +2337,7 @@ function knightWeapons() {
                 for (const e of G.enemies) {
                     if (e.hp <= 0) continue
                     const dx = e.x - x0, dy = e.y - y0, al = dx * ca + dy * sa
-                    if (al > -20 - e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) { hits++; hitEnemy(e, dmg * k * (e.elite || e.d.boss ? tough : 1), ca, sa, 240) }
+                    if (al > -20 - e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) { hits++; hitEnemy(e, dmg * k * (e.elite || e.d.boss ? tough : 1) * (kit ? advGiantX(e) : 1), ca, sa, 240) }
                 }
                 G.shake = Math.max(G.shake, 8 * k); sfx('heavy-slash', k, 0); sfx('monster-landing', 0.5 * k, 0.1)
                 if (k < 1) return
@@ -2311,7 +2414,7 @@ function knightWeapons() {
             let top = pool[0], cut = false; for (const e of pool) if (e.hp > top.hp) top = e
             const bolt = (x, y, k, R0 = R) => {
                 if (p.dead) return
-                const R = R0
+                const R = R0 * (kit ? advJudgeR(x, y) : 1)
                 sprFx('holy', x, y + 8, 0.9, { s: R / 82 }); G.fx.push({ type: 'ring', x, y: y - 6, R, t: 0, life: 0.3, s: 1, g: 1 })
                 let hit = 0; const k0 = G.kills
                 for (const e of G.enemies) {
@@ -2335,6 +2438,438 @@ function knightWeapons() {
             p.atkT = 0.3; p.atkDir = dirOf(top.x - p.x, top.y - p.y)
         }
     }
+}
+// ───────────────────────── 二轉（進階職業）：共通架構 ─────────────────────────
+// 加一個二轉職業要準備的東西（戰鬥核心、存檔、伺服器都不用再改）：
+//   1. CLASSES[職業] = { base: 一轉職業, spr, hp, c, ult: 鬥氣技代號, … }，並把職業加到 CLSK 的最後面
+//   2. WEAPONS／SG／SG_X：4 招專屬技能（cls = 這個二轉職業）；JT[職業] = { skills: 4 招, free, skLv, br, pas }
+//   3. ADV_KIT[職業] = { weapons(cdm) 每幀施放技能, tick(dt) 每幀狀態, ult() 鬥氣技, ultTick(dt), hitX(e) 傷害倍率, … }（只寫這個職業自己的東西）
+//   4. src/loot.js 的 CFG.job.adv[職業] = { base, max, mul }（伺服器驗證資格、等級上限與升級曲線用）
+//   5. 角色圖集（tools/pixellab_sheet.py → pack_assets.py 的 hero_<職業>）與專屬特效圖頁（pack_assets.py 的 FX_ADV）
+// 規則：二轉有自己的 save.job[職業]（等級、經驗、技能點、技能樹、攜帶技能），一轉的紀錄完全不動；
+//   出征時節點效果沿轉職路線疊加（一轉的精通、分歧、奧義、被動照樣生效），技能池 = 二轉紀錄的攜帶技能（一轉六招＋二轉四招任選 LOAD_N 招）。
+//   資格 = 一轉職業達到等級上限；可以隨時在職業公會換回一轉或換另一個分支（各自的進度分開保存）。
+const ADV_PUBLIC = false // 二轉公開（false = 只有測試玩家看得到；伺服器另外只在測試設定 loot_beta 裡承認二轉）
+const advOn = () => ADV_PUBLIC || isTester()
+const advList = (base) => Object.keys(CLASSES).filter((k) => CLASSES[k].base === base && JOB_ADV[k])
+// 存檔裡這個二轉職業現在能不能用（clsOf 用；不經過 jobRec，避免試玩紀錄影響）
+const advUse = (k) => { const A = JOB_ADV[k]; if (!A || !advOn()) return false; const r = save.job && save.job[A.base]; return !!r && (r.lv | 0) >= JOB_MAX }
+const advCan = (k) => !!JOB_ADV[k] && advOn() && jobAdv(JOB_ADV[k].base)
+const myRunCls = () => (ADVT.on ? ADVT.cls : clsOf(save.cls)) // 這一場出征用的職業（二轉試玩時是試玩的職業）
+// ── 二轉試玩（測試玩家專用）：不必先把一轉練滿，直接指定二轉 JOB 等級、自由配點後打演習場次。
+//    試玩紀錄只放在記憶體（ADVT.recs），jobRec 讀到的是它而不是存檔；場次是演習（run.void）：不開伺服器場次、不掉寶、不結算、不給 JOB 經驗。
+const ADVT = { on: false, cls: '', recs: {}, lv: 1 }
+const ADVT_LV = [1, 20, 40, 55, 70]
+const advtRec = (cls) => jobFix(cls, ADVT.recs[cls])
+function advtStart(cls, lv) {
+    const base = CLASSES[cls].base, b0 = save.job && save.job[base], bn = {}
+    ADVT.on = false; const real = b0 ? jobRec(base) : null
+    if (real) for (const id in real.n) bn[id] = real.n[id]
+    ADVT.recs = { [base]: { lv: JOB_MAX, xp: 0, n: bn, load: real ? real.load.slice() : null, rs: 1, xv: JOB_XV }, [cls]: { lv, xp: 0, n: {}, load: null, rs: 1, xv: JOB_XV } }
+    for (const k of JT[base].skills) if (!bn[k]) bn[k] = 1 // 試玩的一轉紀錄：六招都學會（配點沿用你自己的）
+    if (jobSpent(base, ADVT.recs[base]) > jobSpAt(JOB_MAX)) { ADVT.recs[base].n = {}; for (const k of JT[base].skills) ADVT.recs[base].n[k] = 1 }
+    ADVT.cls = cls; ADVT.lv = lv; ADVT.on = true
+    advAuto(cls)
+}
+function advtEnd() { ADVT.on = false; ADVT.recs = {}; ADVT.cls = '' }
+// 自動配點（試玩用）：照技能樹的順序把學得起的節點學起來，再把四招二轉技能帶上
+function advAuto(cls) {
+    const r = jobRec(cls), N = NODES[cls]; r.n = {}; r.load = null; jobFix(cls, r)
+    const ord = []; for (const k of JT[cls].skills) ord.push(k); for (const k of JT[cls].skills) ord.push(k + '_m', k + '_a', k + '_x'); for (const q of JT[cls].pas) if (!q[7] || q[0] < q[7]) ord.push(q[0])
+    for (let pass = 0; pass < 12; pass++) { let any = false; for (const id of ord) { if (N[id] && !jobWhy(cls, id)) { r.n[id] = (r.n[id] || 0) + 1; any = true } } if (!any) break }
+    r.load = JT[cls].skills.filter((k) => r.n[k]).slice(0, LOAD_N)
+    if (r.load.length < LOAD_N) for (const k of jobRec(CLASSES[cls].base).load) { if (r.load.length >= LOAD_N) break; if (!r.load.includes(k)) r.load.push(k) }
+    jobFix(cls, r)
+}
+// 二轉的最大生命倍率（技能樹被動＋職業精通）、永久傷害節點
+const advHpX = (cls, jn, jb) => { const m = JOB_MASTERY[cls]; return (1 + 0.04 * (jn.pp_vit || 0) + 0.03 * (jn.dp_blood || 0)) * (1 + 0.01 * (jn.pp_oath || 0)) * (1 + (m && m[3] && jb ? m[3] * (jb.lv[cls] || 0) : 0)) }
+const advPerm = () => 0.01 * J('pp_oath') + 0.012 * J('dp_abyss')
+const advZ = () => 1 + 0.03 * J('pp_zeal') // 聖騎士「熱誠」：二轉技能傷害
+const fxS = (key, R) => R / (FXD[key][0] / 2) // 讓特效圖的半寬剛好等於 R 的縮放
+const ellIn = (e, x, y, R) => { const dx = e.x - x, dy = (e.y - y) / 0.62; return dx * dx + dy * dy < (R + (e.r || 0)) ** 2 } // 地面橢圓範圍（和法陣特效的透視一致）
+function advHeal(v, show) { const p = G.p; if (p.dead || !(v > 0)) return 0; const h = Math.min(v, p.maxHp - p.hp); p.hp += h; if (show && h >= 1) addNum(p.x, p.y - 60, '+' + Math.round(h), '#6aff8a', h >= 8); return h }
+const bleed = (e, d, t) => { e.bleed = Math.max(e.bleed || 0, t); e.bleedD = Math.max(e.bleedD || 0, d) }
+// 噬血（闇騎士）：所有吸血都從同一個「每秒回復額度」扣——打得再快、怪再多，回復量都有上限，不會變成無限續航
+function dkLeech(v) { if (!(v > 0) || !(G.ls > 0)) return 0; const h = Math.min(v, G.ls); G.ls -= h; return advHeal(h) }
+// 以生命為代價（闇騎士）：扣目前生命的比例，不會致死（至少留 1）。回傳實際付出的生命
+function dkPay(pct) { const p = G.p, c = Math.max(0, Math.min(Math.floor(p.hp * pct), Math.floor(p.hp) - 1)); if (c > 0) { p.hp -= c; if (G.ovT > 0) G.moonPaid = (G.moonPaid || 0) + c; addNum(p.x + 18, p.y - 44, '-' + c, '#ff5a5a') } return c }
+const ultBase = () => 7 + G.p.pl * 0.7 + (G.weapons.sword || 1) * 0.9 // 鬥氣技每跳的基礎傷害（和迴旋斬相同）
+function ultOpen(name, dur) { const p = G.p; G.fury = 0; G.ovC = 0; if (p.dead) return false; G.ovN++; G.ovNeed = OV_X * Math.min(120, 30 + G.ovN * 12); G.ovMax = G.ovT = dur; G.ovBolt = 0.3; p.skT = 0; banner(name); G.shake = Math.max(G.shake, 10); return true }
+
+// ── 聖騎士
+function holyWave(ang, k, x0, y0, back) {
+    const p = G.p, g = gwOf('hsword'), ar = gAr(g), sp = 540, range = 430 * (1 + 0.12 * J('hsword_b')), r = 36 * ar
+    const dmg = 22 * gD(g) * jm('hsword') * advZ() * k, tough = 1 + 0.08 * J('hsword_b'), hit = new Set(), ca = Math.cos(ang), sa = Math.sin(ang)
+    const f = sprFx('p_wave', x0 ?? p.x + ca * 24, y0 ?? p.y - 22 + sa * 24, range / sp, { s: 0.95 * ar, a: ang, loop: 14, vx: ca * sp, vy: sa * sp, fade: 1 }); let bn = 0
+    f.up = (f) => {
+        for (const e of G.enemies) {
+            if (e.hp <= 0 || hit.has(e)) continue
+            const dx = e.x - f.x, dy = e.y - 14 * e.scale - f.y
+            if (dx * dx + dy * dy > (r + e.r) ** 2) continue
+            hit.add(e); const marked = e.hmark > G.t
+            hitEnemy(e, dmg * (e.elite || e.d.boss ? tough : 1), ca, sa, 90, '#ffd04a'); e.hmark = G.t + 5
+            if (hit.size <= 6) sprFx('p_hit', e.x, e.y - 18 * e.scale, 0.4, { s: 0.8 })
+            if (g.sig && marked && bn++ < 5) { const x = e.x, y = e.y; sprFx('p_hit', x, y - 14, 0.45, { s: 1.7 }); aoe(x, y, 62 * ar, dmg * 0.6, 60); tone(1500, 0.12, 'triangle', 0.035, -600) } // 審判之刃：引爆聖印
+        }
+        if (g.gx && !back && !f.ret && f.t >= f.life - 0.05) { f.ret = 1; holyWave(ang + Math.PI, 0.6 * k, f.x, f.y, true) } // 光翼：折返
+    }
+}
+function aegisBurst(broken) {
+    const p = G.p, g = gwOf('aegis'), abs = G.aegAbs || 0
+    G.aeg = 0; G.aegT = 0; G.aegAbs = 0; if (G.aegFx) { G.aegFx.life = Math.min(G.aegFx.life, G.aegFx.t + 0.15); G.aegFx = null }
+    if (p.dead) return
+    const R = 150 * gAr(g) * (1 + 0.08 * J('aegis_a')), dmg = (30 + p.pl * 2 + abs) * gD(g) * jm('aegis') * (1 + 0.15 * J('aegis_b')) * advZ()
+    sprFx('p_bash', p.x, p.y - 6, 0.6, { s: fxS('p_bash', R) * 1.05 }); G.fx.push({ type: 'ring', x: p.x, y: p.y - 8, R, t: 0, life: 0.35, s: 1, g: 1 })
+    for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, R)) hitEnemy(e, dmg, e.x - p.x, e.y - p.y, 300, '#ffd04a')
+    if (broken && J('aegis_x')) { G.oathT = 3; if (G.cd.guard > 0) G.cd.guard = Math.max(0, G.cd.guard - 3); addNum(p.x, p.y - 76, '不滅誓約', '#ffd04a', true) }
+    G.shake = Math.max(G.shake, broken ? 8 : 5); sfx('monster-landing', 0.5, 0, 1.3); tone(520, 0.3, 'triangle', 0.08, 500); tone(1040, 0.35, 'sine', 0.05, -300, 0.05)
+}
+// 聖盾吸收傷害（hurtPlayer）：回傳剩下的傷害
+function aegisTake(dmg) {
+    const p = G.p, g = gwOf('aegis'), a = Math.min(G.aeg, dmg); G.aeg -= a; G.aegAbs = (G.aegAbs || 0) + a
+    if (g.gx && G.t - (G.aegRt ?? -9) >= 0.5) { G.aegRt = G.t; sprFx('p_hit', p.x, p.y - 26, 0.4, { s: 2.2 }); aoe(p.x, p.y, 115 * G.st.area, (30 + p.pl * 2) * gD(g) * jm('aegis') * 0.5 * advZ(), 160) } // 反擊聖光
+    if (G.aeg <= 0) aegisBurst(true)
+    return dmg - a
+}
+function sanctTick(f, dt) {
+    const p = G.p, g = gwOf('sanct'); if (p.dead) return
+    f.tick -= dt; f.pt -= dt
+    const inMe = ellIn(p, f.x, f.y, f.R)
+    if (inMe) G.sancIn = G.t + 0.3
+    if (f.tick <= 0) {
+        f.tick = 0.5
+        for (const e of G.enemies) { if (e.hp <= 0 || !ellIn(e, f.x, f.y, f.R)) continue; e.sanc = G.t + 0.7; e.slow = Math.max(e.slow, 0.7); hitEnemy(e, f.dmg, 0, 0, 0, '#ffd04a') }
+        if (inMe) advHeal((0.8 + g.h) * 0.5)
+    }
+    if (g.sig && f.pt <= 0) { // 聖焰：每秒一道光柱
+        f.pt = 1; let t = null; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, f.x, f.y, f.R) && (!t || e.hp > t.hp)) t = e
+        if (t) { sprFx('p_pillar', t.x, t.y + 4, 0.55, { s: 1.15 }); hitEnemy(t, f.dmg * 4, 0, 0, 40, '#ffd04a'); tone(1250, 0.14, 'sine', 0.03, -500) }
+    }
+}
+// 聖光共鳴（祝福聖域奧義）：聖光審判落在聖域裡 → 範圍 +30%，並讓聖域延長 1 秒（最多 +3 秒）
+function advJudgeR(x, y) {
+    const f = G.sancFx; if (!f || !J('sanct_x') || f.t >= f.life || !ellIn({ x, y }, f.x, f.y, f.R)) return 1
+    if (f.ext < 3) { f.ext++; f.life += 1 } return 1.3
+}
+function lanceDrop(t, k, delay, sub) {
+    const p = G.p, g = gwOf('lance'), la = J('lance_a'), lb = J('lance_b')
+    G.pending.push({ t: delay, fn: () => {
+        if (p.dead) return
+        const x = t.x, y = t.y, R = (sub ? 46 : 64) * G.st.area, dmg = 60 * gD(g) * jm('lance') * advZ() * k
+        sprFx('p_lance', x, y + 6, 0.85, { s: sub ? 0.62 : 1 })
+        G.pending.push({ t: 0.34, fn: () => {
+            if (p.dead) return
+            let big = false; const k0 = G.kills
+            for (const e of G.enemies) {
+                if (e.hp <= 0) continue
+                const dx = e.x - x, dy = e.y - y; if (dx * dx + dy * dy >= (R + e.r) ** 2) continue
+                const tough = e.elite || e.d.boss; if (tough) big = true
+                if (g.sig) e.corr = Math.max(e.corr || 0, 4) // 貫日：易傷
+                hitEnemy(e, dmg * (tough ? gE(g) : 1) * (la && e.hp > e.maxHp * 0.7 ? 1 + 0.12 * la : 1) * (e === t || sub ? 1 : 0.5), dx, dy, 110, '#ffd04a')
+            }
+            if (lb && !sub && (big || G.kills > k0)) advHeal(p.maxHp * 0.01 * lb, true) // 裁決
+            G.fx.push({ type: 'ring', x, y: y - 4, R: R * 1.3, t: 0, life: 0.3, s: 1, g: 1 })
+            G.shake = Math.max(G.shake, sub ? 3 : 7); if (!sub) { sfx('monster-landing', 0.6, 0, 1.5); tone(1400, 0.3, 'sine', 0.06, -900) }
+            if (g.gx && !sub) for (let i = 0; i < 3; i++) { const a = i * (TAU / 3) + 0.5; lanceDrop({ x: x + Math.cos(a) * 78, y: y + Math.sin(a) * 52 }, 0.4 * k, 0.12 + i * 0.1, true) } // 槍雨
+        } })
+    } })
+}
+function palWeapons(cdm) {
+    const p = G.p, Wp = G.weapons, cd = G.cd
+    let lv = Wp.hsword, g = gwOf('hsword')
+    if (lv && cd.hsword <= 0) { // 聖劍光刃：貫穿的聖光劍氣，烙上聖印
+        const tgt = nearestEnemy(p.x, p.y, 460)
+        if (!tgt) cd.hsword = 0.3
+        else {
+            cd.hsword = 2.8 * gC(g) * cdm
+            const ang = Math.atan2(tgt.y - 14 - (p.y - 22), tgt.x - p.x)
+            for (let i = 0; i < 1 + g.n; i++) holyWave(ang + (i ? (i % 2 ? 1 : -1) * 0.3 * Math.ceil(i / 2) : 0), 1)
+            faceAtk(p, ang); sfx('heavy-slash', 0.5, 0, 1.3); tone(1320, 0.22, 'triangle', 0.05, 500)
+        }
+    }
+    lv = Wp.aegis; g = gwOf('aegis')
+    if (lv && cd.aegis <= 0 && !(G.aegT > 0)) { // 神聖壁壘：吸收傷害的聖盾，結束或被打破時爆發
+        const dur = 6 + J('aegis_a')
+        cd.aegis = Math.max(dur + 4, 16 * gC(g) * cdm)
+        G.aeg = Math.round(p.maxHp * (0.15 + g.p / 100 + 0.01 * J('aegis_m'))); G.aegT = dur; G.aegAbs = 0
+        G.aegFx = sprFx('p_aegis', p.x, p.y - 30, dur, { s: 0.92, loop: 8, fol: 1, oy: -30, fade: 2, al: 0.42 })
+        sprFx('p_feather', p.x, p.y - 34, 0.9, { s: 0.9, fol: 1, oy: -34 }); addNum(p.x, p.y - 74, '聖盾 ' + G.aeg, '#ffd04a', true)
+        tone(660, 0.3, 'sine', 0.08, 330); tone(990, 0.4, 'triangle', 0.06, 0, 0.1)
+    }
+    lv = Wp.sanct; g = gwOf('sanct')
+    if (lv && cd.sanct <= 0) { // 祝福聖域：灼燒與緩速敵人，自己站在裡面回復、減傷
+        if (!nearestEnemy(p.x, p.y, 210)) cd.sanct = 0.4
+        else {
+            const dur = 6 * (1 + g.t / 100), R = 122 * gAr(g)
+            cd.sanct = Math.max(dur + 2, 11 * gC(g) * cdm)
+            const f = sprFx('p_sigil', p.x, p.y + 4, dur, { s: fxS('p_sigil', R) * 1.06, loop: 10, g: 1, fade: 2, R })
+            f.dmg = 6 * gD(g) * jm('sanct') * advZ(); f.tick = 0.15; f.pt = 0.6; f.ext = 0; f.up = sanctTick; G.sancFx = f
+            if (g.gx) { f.fol = 1; f.oy = 4 } // 移動聖域
+            sprFx('p_feather', p.x, p.y - 30, 0.9, { s: 1.1 }); tone(523, 0.5, 'sine', 0.07, 0); tone(784, 0.5, 'sine', 0.06, 0, 0.08); tone(1047, 0.6, 'triangle', 0.04, 0, 0.16)
+        }
+    }
+    lv = Wp.lance; g = gwOf('lance')
+    if (lv && cd.lance <= 0) { // 天槍：轟擊生命最高的敵人
+        const pool = inView()
+        if (!pool.length) cd.lance = 0.3
+        else {
+            cd.lance = 7 * gC(g) * cdm
+            let top = pool[0]; for (const e of pool) if (e.hp > top.hp) top = e
+            for (let i = 0; i < 1 + g.n; i++) lanceDrop(i ? pick(pool) : top, 1, 0.05 + i * 0.22)
+            faceAtk(p, Math.atan2(top.y - p.y, top.x - p.x)); tone(880, 0.25, 'triangle', 0.05, 700)
+        }
+    }
+}
+function palTick(dt) {
+    const p = G.p
+    if (G.oathT > 0) G.oathT -= dt
+    if (G.aegT > 0) { G.aegT -= dt; if (gwOf('aegis').sig) advHeal(p.maxHp * 0.01 * dt); if (G.aegT <= 0) aegisBurst(false) }
+    if (p.hp < p.maxHp * 0.35 && G.t >= (G.layT || 0) && !p.dead && !G.demo) { // 聖佑
+        G.layT = G.t + 60; const h = advHeal(p.maxHp * 0.2); addNum(p.x, p.y - 70, '聖佑 +' + Math.round(h), '#6aff8a', true)
+        sprFx('p_pillar', p.x, p.y + 4, 0.7, { s: 1.5, fol: 1, oy: 4 }); sprFx('p_feather', p.x, p.y - 30, 1, { s: 1.2, fol: 1, oy: -30 }); tone(784, 0.4, 'sine', 0.08, 0); tone(1175, 0.5, 'sine', 0.06, 0, 0.1)
+    }
+}
+// 鬥氣技：神聖領域
+function divine() {
+    const p = G.p; if (!ultOpen('神聖領域', 6 + (J('pp_guardian') ? 2 : 0))) return
+    G.spinR = 190 * G.st.area
+    sprFx('p_domain', p.x, p.y + 6, G.ovT + 0.3, { s: fxS('p_domain', G.spinR) * 1.04, loop: 10, g: 1, fol: 1, oy: 6, fade: 2, al: 0.8, R: G.spinR })
+    sprFx('p_feather', p.x, p.y - 30, 1.2, { s: 1.8, fol: 1, oy: -30 }); sprFx('p_bash', p.x, p.y - 6, 0.6, { s: fxS('p_bash', G.spinR) })
+    aoe(p.x, p.y, G.spinR * 0.8, ultBase() * 3, 260)
+    sfx('heavy-slash', 0.7, 0, 0.7); for (const [f, d] of [[523, 0], [659, 0.07], [784, 0.14], [1047, 0.22]]) tone(f, 0.9, 'sine', 0.07, 0, d)
+}
+function divineTick(dt) {
+    const p = G.p, R = G.spinR
+    G.ovT -= dt; G.ovBolt -= dt; advHeal(p.maxHp * 0.015 * dt)
+    if (G.ovBolt <= 0) {
+        G.ovBolt = 0.3; const dmg = ultBase(); let n = 0, top = null
+        for (const e of G.enemies) { if (e.hp <= 0 || !ellIn(e, p.x, p.y, R)) continue; hitEnemy(e, dmg, 0, 0, 0, '#ffd04a'); if (!top || e.hp > top.hp) top = e; n++ }
+        if (top && top.hp > 0 && (G.dvN = (G.dvN | 0) + 1) % 2 === 0) { sprFx('p_pillar', top.x, top.y + 4, 0.5, { s: 1.2 }); hitEnemy(top, dmg * 1.5, 0, 0, 0, '#ffd04a') }
+        if (n) { G.shake = Math.max(G.shake, 1.5); tone(1320 + Math.random() * 300, 0.1, 'sine', 0.02, -400) }
+    }
+    if (G.ovT <= 0) { // 天罰之劍
+        G.ovT = 0
+        let t = G.boss && G.boss.hp > 0 && ellIn(G.boss, p.x, p.y, R * 1.6) ? G.boss : null
+        if (!t) for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, R * 1.3) && (!t || e.hp > t.hp)) t = e
+        const x = t ? t.x : p.x + Math.cos(p.fa) * 60, y = t ? t.y : p.y + Math.sin(p.fa) * 40, SR = 210 * G.st.area, dmg = ultBase() * 7 * (J('pp_avenger') ? 2 : 1)
+        sprFx('p_sword', x, y + 8, 1.5, { s: 1.15 }); tone(196, 0.5, 'sawtooth', 0.05, 500)
+        G.pending.push({ t: 0.5, fn: () => {
+            if (p.dead) return
+            sprFx('p_bash', x, y - 4, 0.7, { s: fxS('p_bash', SR) * 1.1 }); G.fx.push({ type: 'ring', x, y: y - 6, R: SR, t: 0, life: 0.45, s: 1, g: 1 })
+            for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, SR)) { if (!e.d.boss) e.freeze = Math.max(e.freeze, 1.5); hitEnemy(e, dmg, e.x - x, e.y - y, 380, '#ffd04a') }
+            G.shake = Math.max(G.shake, 15); sfx('heavy-slash', 1, 0, 0.6); sfx('monster-landing', 0.9, 0); tone(110, 0.7, 'sawtooth', 0.1, -60); tone(1568, 0.6, 'sine', 0.06, -800)
+        } })
+    }
+}
+
+// ── 闇騎士
+function dkCut(a, k, R, dmg, bd, bt) {
+    const p = G.p, ra = J('rend_a'); let n = 0
+    sprFx('d_rend', p.x, p.y - 22, 0.42, { s: R / 138, a })
+    for (const e of G.enemies) {
+        if (e.hp <= 0) continue
+        const dx = e.x - p.x, dy = e.y - 14 - (p.y - 22), d = Math.hypot(dx, dy)
+        if (d > R + e.r || (d > 26 && Math.abs(angDiff(Math.atan2(dy, dx), a)) > 1.2)) continue
+        bleed(e, bd, bt); hitEnemy(e, dmg * k, dx, dy, 130, '#ff5a5a'); if (n++ < 5) sprFx('d_blood', e.x, e.y - 18 * e.scale, 0.4, { s: 0.85 })
+    }
+    if (ra && n) dkLeech(Math.min(n * 0.4 * ra, 2.5 * ra)) // 渴血
+    if (n >= 3) G.shake = Math.max(G.shake, 4)
+}
+function dkSoul(t, delay, dmg, burst) {
+    const p = G.p
+    G.pending.push({ t: delay, fn: () => {
+        if (p.dead) return
+        const a0 = Math.random() * TAU, f = sprFx('d_soul', p.x + Math.cos(a0) * 26, p.y - 30 + Math.sin(a0) * 18, 1.4, { s: 1, loop: 14, a: a0, vx: Math.cos(a0) * 220, vy: Math.sin(a0) * 220 })
+        f.up = (f, dt) => {
+            if (!t || t.hp <= 0) t = nearestEnemy(f.x, f.y, 320)
+            if (!t) { f.life = Math.min(f.life, f.t + 0.1); return }
+            const dx = t.x - f.x, dy = t.y - 14 * t.scale - f.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, dt * 9)
+            f.vx += ((dx / d) * 460 - f.vx) * k; f.vy += ((dy / d) * 460 - f.vy) * k; f.a = Math.atan2(f.vy, f.vx)
+            if (d < 18 + t.r) {
+                f.life = f.t; hitEnemy(t, dmg, dx, dy, 40, '#8fd0ff'); dkLeech(0.5 + 0.3 * J('reap_a'))
+                if (burst) { sprFx('d_blood', f.x, f.y, 0.35, { s: 1.2 }); aoe(f.x, f.y + 10, 46, dmg * 0.5, 40) } // 魂爆
+            }
+        }
+    } })
+}
+function abyss(x, y, k) {
+    const p = G.p, g = gwOf('grasp'), ga = J('grasp_a'), dur = 2.5 * (1 + g.t / 100), R = 110 * gAr(g) * k, dmg = 7 * gD(g) * jm('grasp') * (1 + 0.2 * J('grasp_b'))
+    sprFx('d_rune', x, y, dur + 0.5, { s: fxS('d_rune', R) * 1.1, loop: 10, g: 1, fade: 1 })
+    const f = sprFx('d_grasp', x, y, dur + 0.45, { s: fxS('d_grasp', R) * 1.15 }); let tick = 0.15, done = false
+    f.up = (f, dt) => {
+        if (p.dead) return
+        if (f.t < dur) {
+            for (const e of G.enemies) {
+                if (e.hp <= 0 || !ellIn(e, x, y, R)) continue
+                e.abyss = G.t + 0.6; if (ga) e.slow = Math.max(e.slow, 0.5)
+                if (e.d.boss || e.d.still) continue
+                const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy); if (d > 12) { const v = Math.min(d - 12, (e.elite ? 45 : 135) * (1 + 0.25 * ga) * dt); e.x += (dx / d) * v; e.y += (dy / d) * v; e.fixed = null }
+            }
+            tick -= dt
+            if (tick <= 0) { tick = 0.4; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { if (g.sig) e.corr = Math.max(e.corr || 0, 0.9); hitEnemy(e, dmg, 0, 0, 0, '#8fd0ff') } }
+        } else if (!done) {
+            done = true
+            for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) hitEnemy(e, dmg * 4, e.x - x, e.y - y, 200, '#ff5a5a')
+            G.shake = Math.max(G.shake, 6); tone(70, 0.4, 'sawtooth', 0.09, 120); sfx('monster-landing', 0.5, 0, 0.7)
+        }
+    }
+    tone(90, 0.9, 'sine', 0.09, -40); tone(300, 0.5, 'sawtooth', 0.03, -200)
+}
+function fiendOn(dur) {
+    const p = G.p; G.fiendT = Math.max(G.fiendT || 0, dur)
+    if (!G.fiendFx || G.fiendFx.t >= G.fiendFx.life) G.fiendFx = sprFx('d_aura', p.x, p.y + 4, dur, { s: 1, loop: 12, g: 1, fol: 1, oy: 4, fade: 2, al: 0.85 }); else G.fiendFx.life = Math.max(G.fiendFx.life, G.fiendFx.t + dur)
+}
+function dkWeapons(cdm0) {
+    const p = G.p, Wp = G.weapons, cd = G.cd
+    const cdm = cdm0 * (G.fiendT > 0 && gwOf('doom').sig ? 0.8 : 1) // 魔人降臨
+    let lv = Wp.rend, g = gwOf('rend')
+    G.rendBrk = !!(lv && g.sig)
+    if (lv && cd.rend <= 0) { // 血裂斬：以生命為代價的血色巨弧，造成流血
+        const R = 150 * gAr(g), tgt = nearestEnemy(p.x, p.y, R + 20)
+        if (!tgt) cd.rend = 0.3
+        else {
+            cd.rend = 3.2 * gC(g) * cdm; dkPay(0.04)
+            const dmg = 30 * gD(g) * jm('rend'), rb = J('rend_b'), bd = (4 + g.s) * (1 + 0.25 * rb), bt = 4 + 0.5 * rb, ang = Math.atan2(tgt.y - p.y, tgt.x - p.x)
+            dkCut(ang, 1, R, dmg, bd, bt)
+            if (g.gx) G.pending.push({ t: 0.18, fn: () => { if (!p.dead) { dkCut(ang + Math.PI, 0.7, R, dmg, bd, bt); sfx('heavy-slash', 0.5, 0, 0.9) } } }) // 雙月
+            if (J('rend_x')) { G.bladeT = 4; G.bladeBd = bd } // 血刃
+            faceAtk(p, ang); sfx('heavy-slash', 0.8, 0, 0.82); tone(170, 0.25, 'sawtooth', 0.07, -80)
+        }
+    }
+    lv = Wp.grasp; g = gwOf('grasp')
+    if (lv && cd.grasp <= 0) { // 深淵之握：裂隙把敵人拖向中心、持續撕裂，最後爪擊
+        const tgt = nearestEnemy(p.x, p.y, 300)
+        if (!tgt) cd.grasp = 0.3
+        else {
+            cd.grasp = 9 * gC(g) * cdm
+            abyss(tgt.x, tgt.y, 1)
+            if (g.gx) { let top = null; for (const e of inView()) if (e !== tgt && (!top || e.hp > top.hp)) top = e; if (top) abyss(top.x, top.y, 0.7); else abyss(tgt.x + rnd(-120, 120), tgt.y + rnd(-80, 80), 0.7) } // 雙重深淵
+        }
+    }
+    lv = Wp.reap; g = gwOf('reap')
+    if (lv && cd.reap <= 0) { // 噬魂斬：360° 橫掃，命中後射出追蹤的魂火
+        const R = 130 * gAr(g)
+        if (!nearestEnemy(p.x, p.y, R + 10)) cd.reap = 0.3
+        else {
+            cd.reap = 5 * gC(g) * cdm
+            const rx = J('reap_x'), dmg = 26 * gD(g) * jm('reap'), cap = 4 + g.n + (p.gold > 0 && rx ? 2 : 0), sd = dmg * 0.4 * (1 + 0.2 * J('reap_b'))
+            const spin = (k) => {
+                if (p.dead) return
+                sprFx('d_reap', p.x, p.y - 12, 0.45, { s: fxS('d_reap', R) * 1.08, fol: 1, oy: -12 }); let souls = 0; const tg = []
+                for (const e of G.enemies) {
+                    if (e.hp <= 0) continue
+                    const dx = e.x - p.x, dy = e.y - 14 - (p.y - 22); if (dx * dx + dy * dy > (R + e.r) ** 2) continue
+                    hitEnemy(e, dmg * k * (rx && e.hp < e.maxHp * 0.3 ? 1.6 : 1), dx, dy, 150, '#8fd0ff'); souls += e.elite || e.d.boss ? 3 : 1; if (e.hp > 0) tg.push(e)
+                }
+                souls = Math.min(cap, souls); for (let i = 0; i < souls; i++) dkSoul(tg.length ? pick(tg) : null, 0.1 + i * 0.07, sd * k, g.sig)
+                G.shake = Math.max(G.shake, 5 * k); sfx('heavy-slash', 0.7 * k, 0, 1.1); tone(240, 0.3, 'triangle', 0.06, -150)
+            }
+            spin(1); if (g.gx) G.pending.push({ t: 0.32, fn: () => spin(0.6) }) // 亡者之舞
+            p.atkT = 0.3; p.atkDir = p.dir
+        }
+    }
+    lv = Wp.doom; g = gwOf('doom')
+    if (lv && cd.doom <= 0) { // 血祭：犧牲生命召喚魔劍，之後魔人化
+        const pool = inView()
+        if (!pool.length) cd.doom = 0.3
+        else {
+            cd.doom = 9 * gC(g) * cdm
+            const free = p.bub > 0 && J('doom_x'), paid = free ? 0 : dkPay(0.1), db = J('doom_b') // 殉道：保護罩期間不消耗生命
+            let top = pool[0]; for (const e of pool) if (e.hp > top.hp) top = e
+            const x = top.x, y = top.y, R = 86 * G.st.area, dmg = 80 * gD(g) * jm('doom') + paid * 1.5
+            sprFx('d_rune', x, y, 1.2, { s: fxS('d_rune', R) * 1.2, loop: 12, g: 1, fade: 1 }); sprFx('d_doom', x, y + 6, 1.15, { s: 1 })
+            tone(80, 0.5, 'sawtooth', 0.08, 60)
+            G.pending.push({ t: 0.45, fn: () => {
+                if (p.dead) return
+                let any = false
+                for (const e of G.enemies) {
+                    if (e.hp <= 0) continue
+                    const dx = e.x - x, dy = e.y - y; if (dx * dx + dy * dy >= (R + e.r) ** 2) continue
+                    any = true; hitEnemy(e, dmg * (e.elite || e.d.boss ? gE(g) : 1) * (e === top ? 1 : 0.6), dx, dy, 160, '#ff5a5a')
+                }
+                if (db && any && paid) advHeal(paid * 0.3 * db, true) // 血償
+                if (g.gx) for (let i = 0; i < 6; i++) { const a = i * (TAU / 6) + 0.3; sprFx('d_rend', x, y - 8, 0.4, { s: 0.75, a }); for (const e of lineHits(x, y - 8, a, 190, 20)) hitEnemy(e, dmg * 0.4, Math.cos(a), Math.sin(a), 80, '#ff5a5a') } // 千刃血祭
+                G.shake = Math.max(G.shake, 10); sfx('monster-landing', 0.8, 0, 0.75); sfx('heavy-slash', 0.8, 0, 0.7); tone(60, 0.6, 'sawtooth', 0.1, 90)
+            } })
+            fiendOn(5 + g.t); addNum(p.x, p.y - 74, '魔人化', '#ff5a5a', true)
+            faceAtk(p, Math.atan2(top.y - p.y, top.x - p.x))
+        }
+    }
+}
+function dkTick(dt) {
+    const p = G.p, cap = p.maxHp * 0.015 * (1 + 0.15 * J('dp_thirst')) * (G.ovT > 0 ? 2.5 : 1)
+    G.ls = Math.min(cap * 3, (G.ls ?? cap) + cap * dt) // 吸血額度：每秒補 1.2% 最大生命，最多存 3 秒
+    if (G.fiendT > 0) G.fiendT -= dt
+    if (G.bladeT > 0) G.bladeT -= dt
+}
+// 鬥氣技：血月狂宴
+function bloodmoon() {
+    const p = G.p; if (!ultOpen('血月狂宴', 7)) return
+    G.moonPaid = 0; G.spinR = 250 * G.st.area
+    sprFx('d_rune', p.x, p.y + 4, G.ovT + 0.3, { s: 1.5, loop: 12, g: 1, fol: 1, oy: 4, fade: 2 })
+    sprFx('d_moon', p.x, p.y - 30, G.ovT + 0.4, { s: 0.8, hold: 1.1, g: 1, fol: 1, oy: -30, fade: 2, al: 0.9 }) // 血月在角色身後升起（畫在地面層，不擋住角色與怪物）
+    fiendOn(G.ovT); sprFx('d_nova', p.x, p.y - 6, 0.6, { s: 0.55, f1: 9 }); aoe(p.x, p.y, 150 * G.st.area, ultBase() * 3, 300)
+    sfx('heavy-slash', 0.8, 0, 0.6); tone(55, 1.2, 'sawtooth', 0.1, 30); tone(220, 0.9, 'sine', 0.06, -110, 0.1); tone(330, 0.7, 'triangle', 0.04, -160, 0.2)
+}
+function bloodmoonTick(dt) {
+    const p = G.p
+    G.ovT -= dt
+    const dr = Math.max(0, Math.min(p.maxHp * 0.02 * dt, p.hp - 1)); p.hp -= dr; G.moonPaid = (G.moonPaid || 0) + dr // 生命持續流失（不會致死）
+    if (G.ovT <= 0) { // 血月崩落
+        G.ovT = 0; const R = G.spinR, x = p.x, y = p.y, paid = G.moonPaid || 0, dmg = ultBase() * 7 + paid * 3
+        sprFx('d_nova', x, y - 6, 0.85, { s: fxS('d_nova', R) * 1.06 }); G.fx.push({ type: 'ring', x, y: y - 8, R, t: 0, life: 0.45, s: 1, g: 0 })
+        let any = false
+        for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { any = true; bleed(e, 6 + p.pl, 4); hitEnemy(e, dmg, e.x - x, e.y - y, 400, '#ff5a5a') }
+        if (any) advHeal(paid * 0.3, true)
+        G.shake = Math.max(G.shake, 16); sfx('heavy-slash', 1, 0, 0.55); sfx('monster-landing', 1, 0, 0.6); tone(45, 0.9, 'sawtooth', 0.12, 40); tone(880, 0.5, 'sawtooth', 0.04, -700)
+    }
+}
+// 各二轉職業的戰鬥內容。hitX(e)：對這個敵人的傷害倍率；hurtX()：受到的傷害倍率
+const ADV_KIT = {
+    paladin: {
+        weapons: palWeapons, tick: palTick, ult: divine, ultTick: divineTick, fury: 'pp_faith', fx: 'fx_pal',
+        hitX: (e) => (e.hmark > G.t ? 1.06 + 0.02 * J('hsword_a') : 1) * (e.sanc > G.t ? 1 + 0.03 * J('sanct_a') : 1) * (G.ovT > 0 && J('pp_avenger') ? 1.2 : 1),
+        hurtX: () => (G.ovT > 0 ? (J('pp_guardian') ? 0.45 : 0.6) : 1) * (G.sancIn > G.t ? 0.92 - 0.03 * J('sanct_b') : 1) * (G.oathT > 0 ? 0.7 : 1)
+    },
+    darkknight: {
+        weapons: dkWeapons, tick: dkTick, ult: bloodmoon, ultTick: bloodmoonTick, fury: 'dp_rage', fx: 'fx_dk',
+        hitX: (e) => {
+            const p = G.p, rage = Math.min(J('dp_berserk') ? 0.5 : 0.35, Math.max(0, 1 - p.hp / p.maxHp) * 0.5) // 血怒
+            return (1 + rage) * (G.rendBrk && e.bleed > 0 ? 1.1 : 1) * (G.fiendT > 0 ? 1.1 + 0.04 * J('doom_a') : 1) * (G.ovT > 0 ? 1.15 : 1) * (e.hp < e.maxHp * 0.5 ? 1 + 0.03 * J('dp_cruel') : 1)
+        },
+        onHit: (e, dmg) => { if (e.elite || e.d.boss) dkLeech(dmg * 0.012); if (G.fiendT > 0) dkLeech(dmg * 0.03) },
+        onKill: () => dkLeech(0.3)
+    }
+}
+const advKit = () => (G && G.C && G.C.ult && !G.ghost ? ADV_KIT[G.cls] : null)
+// 普攻（聖堂之劍）斬中之後的二轉連動
+function advSlash(ang) {
+    const p = G.p
+    if (G.cls === 'paladin') { if (J('hsword_x') && G.weapons.hsword && (G.hsN = (G.hsN | 0) + 1) % 4 === 0) holyWave(ang, 0.5) } // 聖劍共鳴
+    else if (G.cls === 'darkknight' && G.ovT > 0) { // 血月：每一斬追加血刃波
+        const g = gwOf('sword'), d = 16 * gD(g) * 0.4 * (1 + 0.08 * J('kp_sword')), ca = Math.cos(ang), sa = Math.sin(ang)
+        sprFx('d_rend', p.x, p.y - 22, 0.35, { s: 1.5, a: ang }); for (const e of lineHits(p.x, p.y - 8, ang, 250, 28)) hitEnemy(e, d, ca, sa, 100, '#ff5a5a')
+    }
+}
+// 超巨斬命中時的二轉連動：回傳傷害倍率
+function advGiantX(e) {
+    if (G.cls === 'paladin') { if (J('lance_x') && (e.elite || e.d.boss) && G.t - (G.lxT ?? -9) > 0.5) { G.lxT = G.t; if (G.cd.lance > 0) G.cd.lance = Math.max(0, G.cd.lance - 2) } return 1 } // 神槍連攜
+    return G.cls === 'darkknight' && J('grasp_x') && e.abyss > G.t ? 1.4 : 1 // 深淵處決
+}
+// 保護罩結束時的二轉連動
+function advGuardEnd() { if (G.cls === 'darkknight' && J('doom_x') && G.fiendT > 0) fiendOn(G.fiendT + 2) }
+// 致命傷害（闇騎士「不死執念」）：每場一次
+function advCheat() {
+    const p = G.p; if (G.cls !== 'darkknight' || !J('dp_undead') || G.undead) return false
+    G.undead = 1; p.hp = 1; p.god = 1.5; G.ls = p.maxHp * 0.1; fiendOn(6); banner('不死執念'); addNum(p.x, p.y - 60, '不死執念', '#ff5a5a', true)
+    sprFx('d_nova', p.x, p.y - 6, 0.6, { s: 0.7 }); aoe(p.x, p.y, 160 * G.st.area, 20 + p.pl * 2, 340); G.shake = Math.max(G.shake, 10); tone(60, 0.6, 'sawtooth', 0.1, 100)
+    return true
+}
+// 團本：隊友聖騎士的聖域／神聖領域（鏡像特效）——站在裡面的隊友也得到一部分庇護
+function advAlly(f, dt) {
+    if (f.key !== 'p_sigil' && f.key !== 'p_domain') return
+    const p = G.p; if (p.dead || !f.R || !ellIn(p, f.x, f.y, f.R)) return
+    G.blessT = G.t + 0.3; G.blessK = f.key === 'p_domain' ? 0.75 : 0.9; advHeal(p.maxHp * (f.key === 'p_domain' ? 0.015 : 0.006) * dt)
 }
 // ── 弓手／武士共用：能量條（專注／劍意）集滿自動施放必殺技（沿用 G.ovC／G.ovNeed／G.ovT，和鬥氣、魔力過載同一套）
 const ULT = { archer: ['ap_focus', () => arrowStorm()], swordsman: ['sp_will', () => bladeStorm()] }
@@ -2876,9 +3411,9 @@ function updateWeapons(dt) {
     else { const m0 = tfMul(tf.F.aspd * as), m1 = tfMul(tf.F.haste); for (const k in Wp) if (cd[k] !== undefined) cd[k] -= dt * (TF_HOLD[k] ? 1 : k === st0 ? m0 : m1) } // 變身：攻擊速度＝冷卻走得比較快（各職業的技能程式不必知道變身）
     const c0 = cd[st0]
     for (const k in Wp) SG_C0[k] = cd[k]
-    if (G.cls === 'mage') { updateMage(dt); mageWeapons(dt) }
-    else if (G.cls === 'archer') { updateArcher(dt); archerWeapons() }
-    else if (G.cls === 'swordsman') { updateSwordsman(dt); swordsmanWeapons() }
+    if (G.bc === 'mage') { updateMage(dt); mageWeapons(dt) }
+    else if (G.bc === 'archer') { updateArcher(dt); archerWeapons() }
+    else if (G.bc === 'swordsman') { updateSwordsman(dt); swordsmanWeapons() }
     else { updateKnight(dt); knightWeapons() }
     for (const k in Wp) if (cd[k] > SG_C0[k] + 1e-6 && cd[k] < SG_CD) cd[k] = SG_CD // 這一幀出手了：成長疊得再高，兩次施放之間至少隔 SG_CD 秒
     if (tf && cd[st0] > c0 + 1e-6) cd[st0] = Math.max(cd[st0], TF_MIN_IV * tfMul(tf.F.aspd * as)) // 這一幀普攻出手了：下一次至少隔 TF_MIN_IV 秒（真實戰鬥時間）
@@ -2972,6 +3507,10 @@ function updateEnemies(dt) {
         if (e.burn > 0) { // 燃燒：每 0.5 秒跳一次傷害
             e.burn -= dt; e.burnAcc += dt
             if (e.burnAcc >= 0.5) { e.burnAcc -= 0.5; hitEnemy(e, e.burnD, 0, 0, 0, '#ff9a4a'); if (e.hp <= 0) { G.enemies.splice(i, 1); continue } }
+        }
+        if (e.bleed > 0) { // 流血（闇騎士）：每 0.5 秒跳一次傷害
+            e.bleed -= dt; e.bleedAcc = (e.bleedAcc || 0) + dt
+            if (e.bleedAcc >= 0.5) { e.bleedAcc -= 0.5; hitEnemy(e, e.bleedD, 0, 0, 0, '#ff5a5a'); if (e.hp <= 0) { G.enemies.splice(i, 1); continue } }
         }
         let dx = p.x - e.x, dy = p.y - e.y; const d = Math.hypot(dx, dy) || 1
         if (d > far && !e.d.boss && !e.d.still && !e.d.raid) { if (e.fixed) { e.hp = 0; G.enemies.splice(i, 1); continue } const [nx, ny] = ringPos(viewR()); e.x = nx; e.y = ny; continue }
@@ -4148,7 +4687,7 @@ function updatePlayer(dt) {
     if (p.slowT > 0) p.slowT -= dt
     const sp = G.st.speed * (G.tf || G.nf ? afOf(G).F.spd : 1) * (G.ovT > 0 ? 1.15 : 1) * (p.gold > 0 && G.goldSpd ? 1 + G.goldSpd : 1) * (p.slowT > 0 ? 0.6 : 1)
     let vx = mx * sp, vy = my * sp
-    if (p.dashT > 0) { p.dashT -= dt; if (G.cls !== 'mage') { vx = p.dvx * 430; vy = p.dvy * 430 } }
+    if (p.dashT > 0) { p.dashT -= dt; if (G.bc !== 'mage') { vx = p.dvx * 430; vy = p.dvy * 430 } }
     if (p.pullRes > 0) p.pullRes -= dt
     if (G.vortex) vortexTick(dt) // 巫妖王的死亡漩渦：把玩家往中心拉（越靠近中心越強；翻滾／閃現期間與之後的短時間幾乎不受牽引）
     if (G.vortex && G.vortex.t >= G.vortex.wind && p.dashT <= 0) {
@@ -4173,15 +4712,15 @@ function dash() {
     p.dashT = 0.3; p.dashCd = G.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
     if (G.vortex) { p.pullRes = 0.3 + VORTEX.res; if (p.pulled > 0) { addNum(p.x, p.y - 60, '掙脫', '#8fd0ff', true); tone(1200, 0.12, 'square', 0.05, 600) } }
     gearDash(p)
-    if (G.cls === 'archer') G.quickT = 2 // 翻滾後長弓射速提高
-    if (G.cls === 'swordsman') { // 瞬步：斬擊突進路徑上的敵人
+    if (G.bc === 'archer') G.quickT = 2 // 翻滾後長弓射速提高
+    if (G.bc === 'swordsman') { // 瞬步：斬擊突進路徑上的敵人
         const a = p.fa, x = p.x, y = p.y, dmg = (12 + p.pl * 2) * (1 + 0.25 * J('sp_step')), gh = gcap(0.5, 1.5)
         G.stepT = 1.2 // 瞬步後的第一刀是拔刀（見 swordsmanWeapons）
         G.fx.push({ type: 'dline', x, y, a, len: 150, wid: 30, g: p.dir, s: 1, t: 0, life: 0.3 }); G.fx.push({ type: 'ghost', x, y, g: p.dir, t: 0, life: 0.28 }) // 起步處留下殘影
         G.pending.push({ t: 0.08, fn: () => { for (const e of lineHits(x, y - 22, a, 170, 34)) { hitEnemy(e, dmg, Math.cos(a), Math.sin(a), 120); gh() } } })
         sfx('sword-fight', 0.5, 0, 1.4); return
     }
-    if (G.cls === 'mage') { // 閃現：瞬間傳送，落點爆裂
+    if (G.bc === 'mage') { // 閃現：瞬間傳送，落點爆裂
         sprFx('portal', p.x, p.y - 34, 0.5, { s: 0.75, loop: 14, fade: 1 })
         p.x += p.dvx * 175; p.y += p.dvy * 175
         G.pending.push({ t: 0.13, fn: () => { aoe(p.x, p.y, 78 * G.st.area, (14 + p.pl * 2) * (1 + 0.25 * J('mp_blink')), 240) } })
@@ -4465,7 +5004,7 @@ function gearDash(p) {
         for (const e of G.enemies) if (e.hp > 0 && !e.d.boss && Math.hypot(e.x - p.x, e.y - p.y) < R + e.r) e.freeze = Math.max(e.freeze, 0.8 + 0.4 * n)
         tone(1700, 0.12, 'triangle', 0.04, -1000)
     }
-    if (G.gfx.stomp) G.pending.push({ t: G.cls === 'mage' ? 0.14 : 0.3, fn: () => { if (p.dead) return; G.fx.push({ type: 'quake', x: p.x, y: p.y, R: 105 * G.st.area, t: 0, life: 0.4 }); aoe(p.x, p.y, 105 * G.st.area, 18 + p.pl * 2.2, 340); G.shake = Math.max(G.shake, 5); sfx('monster-landing', 0.4, 0.1) } })
+    if (G.gfx.stomp) G.pending.push({ t: G.bc === 'mage' ? 0.14 : 0.3, fn: () => { if (p.dead) return; G.fx.push({ type: 'quake', x: p.x, y: p.y, R: 105 * G.st.area, t: 0, life: 0.4 }); aoe(p.x, p.y, 105 * G.st.area, 18 + p.pl * 2.2, 340); G.shake = Math.max(G.shake, 5); sfx('monster-landing', 0.4, 0.1) } })
 }
 
 // ───────────────────────── 變身（共用機制；第一個變身：死亡騎士・絕境覺醒） ─────────────────────────
@@ -5616,7 +6155,7 @@ function rollChoices() {
     // v1.11.0 技能隨機成長：三張卡都是「技能 × 成長方向 × 品質」。同一招可以出現在不只一張卡上，但成長方向（或品質）一定不同；滿級的技能不會出現
     const c = [], nw = Object.keys(G.weapons).length
     for (const k in WEAPONS) {
-        const lv = G.weapons[k] || 0; if (WEAPONS[k].cls !== G.cls || !SG[k] || lv >= MAXW || (!lv && nw >= SLOTS)) continue
+        const lv = G.weapons[k] || 0; if (!G.line.includes(WEAPONS[k].cls) || !SG[k] || lv >= MAXW || (!lv && nw >= SLOTS)) continue
         if (G.pool ? !lv && !G.pool.includes(k) : WEAPONS[k].job) continue // 技能樹：只會抽到出征時帶來的技能
         c.push({ k, lv, w: lv ? 1 : (nw < 3 ? 2 : 1.2), n: 0 }) }
     const out = [], taken = new Set()
@@ -5868,7 +6407,7 @@ function netTick(dt) {
     if (!NET.c.online || (state !== 'town' && state !== 'create' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over' && state !== 'chest' && state !== 'wheel')) return
     NET.acc += dt
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
-    const rid = inTown ? '' : specRid(), jc = clsOf(inTown || !G ? save.cls : G.cls)
+    const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
     const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...fgxPkt(awPkt(inTown))]) // a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
@@ -5998,7 +6537,7 @@ function bcNext() {
 
 // ── 勇者榜（v1.4.1）：JOB 排行榜。伺服器每小時算一次共用的快照（job_rank_get），開榜時才讀；切換分榜不再連線。
 const RK = { tab: 'all', d: null, t: -1e9, busy: false, err: '' }
-const RK_TABS = [['all', '全職業'], ...CLSK.map((k) => [k, CLASSES[k].name])]
+const RK_TABS = [['all', '全職業'], ...CLSK.filter((k) => !CLASSES[k].base || ADV_PUBLIC).map((k) => [k, CLASSES[k].name])] // 二轉公開前不列入排行
 function openBoard() {
     openInfo('勇者榜', () => { })
     rkRender()
@@ -6558,6 +7097,24 @@ function openStore() {
 }
 // 職業公會（v1.4.6）：直接開共用的職業預覽（職業展示廳的 guild 模式）——四個職業共用同一個預覽舞台，用職業按鈕切換，不用往下捲；
 // 預覽別的職業不會轉職，轉職要在預覽舞台下方按兩次確認（見 crForm）
+// 職業在技能視窗最上面的一列說明：一轉 = 二轉分支與資格；二轉 = 繼承規則
+function jobAdvRow(cls, r) {
+    const C = CLASSES[cls]
+    if (C.base) return `<div class="jadv ok">✦ ${CLASSES[C.base].name}的技能、配點與精通全部繼續生效（二轉每級經驗為一轉的 ${JOB_ADV[cls].mul} 倍）</div>`
+    const adv = advOn() ? advList(cls) : []
+    if (!adv.length) return `<div class="jadv${r.lv >= JOB_MAX ? ' ok' : ''}">${r.lv >= JOB_MAX ? '✦ 已取得二轉資格——二轉職業籌備中，屆時可直接繼承這棵技能樹的培養成果' : `JOB Lv ${JOB_MAX} 可取得二轉資格；二轉會繼承${C.name}的技能與配點`}</div>`
+    const nm = adv.map((k) => `<b style="color:${CLASSES[k].c}">${CLASSES[k].name}</b>`).join('／')
+    return `<div class="jadv${r.lv >= JOB_MAX ? ' ok' : ''}">${r.lv >= JOB_MAX ? `✦ 已取得二轉資格：到職業公會找雷恩，轉職為${nm}` : `JOB Lv ${JOB_MAX} 可以二轉為${nm}（目前 Lv ${r.lv}）；二轉會繼承${C.name}的技能與配點`}</div>`
+}
+// 城鎮上方的試玩提示條（測試玩家）
+function advtHud() {
+    let el = $('#advtBar')
+    if (!ADVT.on) { if (el) el.remove(); if (state === 'town') { renderGear(); jobHud() } return }
+    if (!el) { el = document.createElement('div'); el.id = 'advtBar'; $('#town').appendChild(el) }
+    el.innerHTML = `<b style="color:${CLASSES[ADVT.cls].c}">二轉試玩：${CLASSES[ADVT.cls].name} Lv ${ADVT.lv}</b><span>出征為演習，不掉寶、不給經驗</span><button type="button">結束</button>`
+    el.querySelector('button').onclick = () => { advtEnd(); advtHud(); chatLine('sys', '', '【測試】已結束二轉試玩。') }
+    need([heroG(mySpr())].filter(Boolean), true); if (state === 'town') { renderGear(); jobHud() }
+}
 function openGuild() { initAudio(); tone(760, 0.06, 'triangle', 0.05); crOpen('guild') }
 // ───────────────────────── job window（職業技能樹／出征配置） ─────────────────────────
 // 資料與規則在前面的 job system 區段；這裡只管畫面。點節點看說明，點兩下（或按說明列的按鈕）學習；已學會的技能可以切換「帶去出征」。
@@ -6566,11 +7123,11 @@ const jobOpen = () => !$('#job').classList.contains('hidden')
 // 城鎮右側的「技能」按鈕：有沒用完的技能點時亮紅點。技能樹開放後，「裝備」按鈕改用素材包的 equip 圖示，原本的獅首圖示（素材包的 skill）還給技能按鈕。
 function jobHud() {
     const on = jobOn(); show('#btnSkill', on); $('#btnEquip img').src = on ? 'assets/ui/btn-gear.png' : 'assets/ui/btn-equip.png'
-    if (on) $('#btnSkill').classList.toggle('unread', jobFree(clsOf(save.cls)) > 0)
+    if (on) $('#btnSkill').classList.toggle('unread', jobLine(myRunCls()).some((k) => jobFree(k) > 0))
 }
 function openJob(cls) {
     if (!jobOn() || (state !== 'town' && state !== 'menu')) return
-    JW.cls = clsOf(save.cls); JW.sel = ''; JW.rs = 0 // 只看目前職業的技能樹（換職業到公會雷恩那裡轉職）
+    JW.cls = JW.cur = myRunCls(); JW.sel = ''; JW.rs = 0 // 只看目前職業的技能樹（換職業到公會雷恩那裡轉職）；二轉可以切換看一轉的樹
     initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); layoutJob(); $('#jobBody').scrollTop = 0; Q.emit('open:job')
 }
 // 視窗大小：和背包／裝備一樣依螢幕縮放；直式手機改成三欄的窄版
@@ -6595,26 +7152,35 @@ function jobNodeHtml(cls, id) {
 }
 function renderJob() {
     const cls = JW.cls, Tr = JT[cls], r = jobRec(cls), C = CLASSES[cls], free = jobSpAt(r.lv) - jobSpent(cls, r)
-    let h = `<div class="jsum"><div class="jlv"><b style="color:${C.c}">${C.name}　JOB Lv ${r.lv}</b><small>/ ${JOB_MAX}</small></div>`
-        + `<div class="jxp"><span class="jbar"><i style="width:${r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100}%"></i></span><small>${r.lv >= JOB_MAX ? '已達一轉上限' : `經驗 ${Math.floor(r.xp)} / ${jobNeed(r.lv)}　打倒怪物與成功通關可獲得 JOB 經驗`}</small></div>`
+    const line = jobLine(JW.cur || cls)
+    let h = line.length > 1 ? '<div class="jtabs">' + line.map((k) => `<button class="jtab${k === cls ? ' on' : ''}" data-jt="${k}" style="--c:${CLASSES[k].c}">${CLASSES[k].base ? '二轉' : '一轉'}・${CLASSES[k].name}${jobFree(k) > 0 ? '<i></i>' : ''}</button>`).join('') + (ADVT.on ? '<em>測試試玩中：配點不會存檔</em>' : '') + '</div>' : ''
+    h += `<div class="jsum"><div class="jlv"><b style="color:${C.c}">${C.name}　JOB Lv ${r.lv}</b><small>/ ${jobMax(cls)}</small></div>`
+        + `<div class="jxp"><span class="jbar"><i style="width:${r.lv >= jobMax(cls) ? 100 : (r.xp / jobNeed(r.lv, cls)) * 100}%"></i></span><small>${r.lv >= jobMax(cls) ? (C.base ? '已達二轉上限' : '已達一轉上限') : `經驗 ${Math.floor(r.xp).toLocaleString()} / ${jobNeed(r.lv, cls).toLocaleString()}　打倒怪物與成功通關可獲得 JOB 經驗`}</small></div>`
         + `<div class="jsp${free > 0 ? ' has' : ''}"><b>${free}</b><small>可用技能點</small></div></div>`
-    if (JOB_MASTERY[cls]) h += `<div class="jadv ok">✦ ${JOB_MASTERY[cls][2]}（隨 JOB 等級自動成長，不需要技能點）：目前 ${masteryTxt(cls, r.lv)}　JOB ${JOB_MAX} 時 ${masteryTxt(cls, JOB_MAX)}</div>`
-    h += `<div class="jadv${r.lv >= JOB_MAX ? ' ok' : ''}">${r.lv >= JOB_MAX ? '✦ 已取得二轉資格——二轉職業籌備中，屆時可直接繼承這棵技能樹的培養成果' : `JOB Lv ${JOB_MAX} 可取得二轉資格；二轉會繼承${C.name}的技能與配點`}</div>`
+    if (JOB_MASTERY[cls]) h += `<div class="jadv ok">✦ ${JOB_MASTERY[cls][2]}（隨 JOB 等級自動成長，不需要技能點）：目前 ${masteryTxt(cls, r.lv)}　JOB ${jobMax(cls)} 時 ${masteryTxt(cls, jobMax(cls))}</div>`
+    h += jobAdvRow(cls, r)
     // 出征配置
     h += `<div class="jload"><div class="jl-t"><b>出征技能</b><small>${r.load.length} / ${LOAD_N}　副本內升級三選一時，只會出現帶去的技能</small></div><div class="jl-s">`
     h += `<div class="jslot base" style="--c:${WEAPONS[C.start].c}" title="基礎攻擊"><span>${WEAPONS[C.start].g}</span><u>${WEAPONS[C.start].name}</u></div>`
     for (let i = 0; i < LOAD_N; i++) { const k = r.load[i]; h += k ? `<button class="jslot" data-un="${k}" style="--c:${WEAPONS[k].c}" title="點一下取消攜帶"><span>${WEAPONS[k].g}</span><u>${WEAPONS[k].name}</u></button>` : '<div class="jslot empty"><span>＋</span><u>空位</u></div>' }
     h += '</div></div>'
-    // 六招技能的分支
-    h += '<div class="jtree">'
+    if (C.base) { // 二轉：繼承的一轉技能也能帶去出征（在一轉的技能樹學會的才算）
+        const br = jobRec(C.base)
+        h += `<div class="jinh"><div class="jl-t"><b>繼承技能</b><small>${CLASSES[C.base].name}的技能與配點效果全部保留；點一下切換是否帶去出征</small></div><div class="jl-s">`
+        for (const k of JT[C.base].skills) { const on = r.load.includes(k), has = br.n[k]; h += `<button class="jslot${on ? ' on' : ''}${has ? '' : ' no'}" ${has ? (on ? 'data-un' : 'data-load') + `="${k}"` : 'disabled'} style="--c:${WEAPONS[k].c}" title="${has ? (on ? '點一下取消攜帶' : '點一下帶去出征') : '還沒在一轉的技能樹學會'}"><span>${WEAPONS[k].g}</span><u>${WEAPONS[k].name}</u></button>` }
+        h += '</div></div>'
+    }
+    // 技能的分支（一轉六招／二轉四招）
+    h += `<div class="jtree${Tr.skills.length === 4 ? ' c4' : ''}">`
     for (const k of Tr.skills) h += `<div class="jcol">${jobNodeHtml(cls, k)}${jobNodeHtml(cls, k + '_m')}<div class="jpair">${jobNodeHtml(cls, k + '_a')}${jobNodeHtml(cls, k + '_b')}</div>${jobNodeHtml(cls, k + '_x')}</div>`
     h += '</div>'
     // 職業被動
     const pp = jobPas(cls, r)
     h += `<div class="jpas"><div class="jl-t"><b>職業被動</b><small>已投入 ${pp} 點</small></div><div class="jp-g">`
-    for (let t = 0; t < 3; t++) {
+    const tiers = Tr.pas.some((q) => q[5] === 3) ? 4 : 3
+    for (let t = 0; t < tiers; t++) {
         const ok = r.lv >= JOB_P_LV[t] && pp >= JOB_P_PTS[t]
-        h += `<div class="jtier${ok ? '' : ' lock'}${t === 2 ? ' pick' : ''}"><small>${['第一層', `第二層・JOB Lv ${JOB_P_LV[1]}・投入 ${JOB_P_PTS[1]} 點`, `第三層・JOB Lv ${JOB_P_LV[2]}・投入 ${JOB_P_PTS[2]} 點・二選一`][t]}</small><div>`
+        h += `<div class="jtier${ok ? '' : ' lock'}${t === 2 ? ' pick' : ''}"><small>${['第一層', `第二層・JOB Lv ${JOB_P_LV[1]}・投入 ${JOB_P_PTS[1]} 點`, `第三層・JOB Lv ${JOB_P_LV[2]}・投入 ${JOB_P_PTS[2]} 點・二選一`, `第四層・JOB Lv ${JOB_P_LV[3]}・投入 ${JOB_P_PTS[3]} 點`][t]}</small><div>`
         for (const [id, , , , , tier] of Tr.pas) if (tier === t) h += jobNodeHtml(cls, id)
         h += '</div></div>'
     }
@@ -6660,6 +7226,7 @@ function renderJobTip() {
             JW.lastId = id; JW.lastT = now; JW.sel = id; tone(880, 0.05, 'sine', 0.04)
             for (const x of box.querySelectorAll('.jn.sel')) x.classList.remove('sel'); el.classList.add('sel'); renderJobTip()
         }
+        else if ((el = q('[data-jt]'))) { if (el.dataset.jt !== JW.cls) { JW.cls = el.dataset.jt; JW.sel = ''; tone(700, 0.06, 'triangle', 0.05); renderJob(); $('#jobBody').scrollTop = 0 } }
         else if ((el = q('[data-learn]'))) learn(el.dataset.learn)
         else if ((el = q('[data-load]')) || (el = q('[data-un]'))) { if (jobToggleLoad(JW.cls, el.dataset.load || el.dataset.un)) { tone(620, 0.08, 'triangle', 0.07); again() } }
         else if ((el = q('[data-reset]'))) {
@@ -6760,7 +7327,7 @@ function charStatsHtml(cls) {
     let h = row('最大生命', Math.round(C.hp + metaLv('hp') * 10 + v('hp')), v('hp') ? '+' + v('hp') : '')
         + row('攻擊力', fmtSt(CLS_ATK + v('atk')), v('atk') ? '+' + v('atk') : '')
         + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('dmg') + (cls === 'mage' && jobOn() ? jobRec(cls).lv : 0)) + '%', v('dmg') ? '+' + v('dmg') + '%' : '')
-        + row('防禦', fmtSt(v('def'))) + row('傷害減免', fmtSt(Math.min(50, (CLS_DR[cls] || 0) * 100 + v('dr'))) + '%', v('dr') ? '+' + v('dr') + '%' : '')
+        + row('防禦', fmtSt(v('def'))) + row('傷害減免', fmtSt(Math.min(50, (CLS_DR[cls] ?? CLS_DR[bcOf(cls)] ?? 0) * 100 + v('dr'))) + '%', v('dr') ? '+' + v('dr') + '%' : '')
         + row('移動速度', '+' + fmtSt(metaLv('speed') * 3 + v('spd')) + '%', v('spd') ? '+' + v('spd') + '%' : '')
         + row('技能冷卻', '-' + v('cdr') + '%') + row('攻擊範圍', '+' + v('area') + '%')
         + row('生命回復', v('regen') + '／秒') + row('拾取範圍', '+' + v('magnet') + '%') + row('暴擊率', v('crit') + '%')
@@ -6859,13 +7426,14 @@ function gearAct(key) {
     else if (I.use === 'potion') return gearToast('治癒藥水會在戰鬥中自動使用：放在背包裡帶出征，到「設定 → 自動喝水」調整每種藥水的使用時機。')
     else if (I.use === 'jobxp') {
         if (!jobOn()) return gearToast('職業技能樹尚未開放，先留著吧。', true)
-        const r = jobRec(cls); if (r.lv >= JOB_MAX) return gearToast(`${CLASSES[cls].name}的 JOB 等級已滿。換個職業再用吧。`, true)
+        if (ADVT.on) return gearToast('二轉試玩中不能使用勇者手記，請先到職業公會結束試玩。', true)
+        const r = jobRec(cls); if (r.lv >= jobMax(cls)) return gearToast(`${CLASSES[cls].name}的 JOB 等級已滿。換個職業再用吧。`, true)
         if (forgeAcct()) { hideTip(); useJobBook(cls); return } // 帳號：由伺服器扣手記、加經驗（use_jobbook）
         bookLocal(cls, key)
     }
     else if (I.use === 'tfscroll') return gearToast('招魂幡會在出征時自動使用：在討伐委託選好魂魄再出征，就會消耗 1 張。')
     else if (I.use === 'rename') { hideTip(); openRename(); return }
-    else if (I.use === 'jobreset') { hideTip(); openJobReset(); return }
+    else if (I.use === 'jobreset') { if (ADVT.on) return gearToast('二轉試玩中不能使用回溯沙漏，請先到職業公會結束試玩。', true); hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
     Q.emit(key[0] === 'e' ? 'unequip' : I.slot ? 'equip' : 'use:' + I.use)
 }
@@ -7776,14 +8344,15 @@ function startGame(dgi, dfi) {
     if (rsLocked()) return rsDeny() // 全服重啟前的最後一段時間不開新副本
     if (RAID && !startGame.raid) RAID.solo() // 單人出征：離開等待中的討伐隊
     if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
-    const D = DUNGEONS[dgi], hg = heroG(sprOf(clsOf(save.cls), mySkin()))
+    if (startGame.raid && ADVT.on) { advtEnd(); advtHud() } // 團本一律用真正的職業
+    const D = DUNGEONS[dgi], hg = heroG(sprOf(myRunCls(), mySkin())), xg = ADV_KIT[myRunCls()] ? ADV_KIT[myRunCls()].fx : null
     // 魂魄入體：出征前選好的魂魄（有招魂幡才算）。pre = 伺服器已經開好場、扣了招魂幡，等著進場
     const pre = D && TFS.pre && TFS.pre.dg === D.id && Date.now() - TFS.pre.at < 60000 ? TFS.pre : (TFS.pre = null)
-    const nfk = BD.next || startGame.raid ? '' : pre ? pre.k : D && dgCan(dgi) && (state === 'town' || state === 'over') ? tfWant(D) : '', ng = null // 魂魄只用待機小圖集，不必先載怪物圖頁
-    if (D && ((D.set && !setDone[D.set]) || (hg && !PG[hg]) || (ng && !PG[ng] && !startGame.ngTried))) { // 副本素材還沒下載完：先載完再出征（顯示進度，避免重複點）；網路斷掉會自動重試，最後還是失敗就不進場
+    const nfk = BD.next || startGame.raid || ADVT.on ? '' : pre ? pre.k : D && dgCan(dgi) && (state === 'town' || state === 'over') ? tfWant(D) : '', ng = null // 魂魄只用待機小圖集，不必先載怪物圖頁
+    if (D && ((D.set && !setDone[D.set]) || (hg && !PG[hg]) || (xg && !PG[xg] && !startGame.raid) || (ng && !PG[ng] && !startGame.ngTried))) { // 副本素材還沒下載完：先載完再出征（顯示進度，避免重複點）；網路斷掉會自動重試，最後還是失敗就不進場
         if (startGame.wait || startGame.raid) return // 團本：素材由 raid.js 先載好，這裡不排隊重進（否則會變成單人出征）
         startGame.wait = D; banner(ldText('正在前往' + D.name))
-        Promise.all([loadSet(D.set), hg ? need([hg]) : true, ng ? need([ng]) : true]).then(([a, b]) => {
+        Promise.all([loadSet(D.set), hg ? need(xg ? [hg, xg] : [hg]) : true, ng ? need([ng]) : true]).then(([a, b]) => {
             startGame.wait = false; startGame.ngTried = true // 變身的圖頁沒載到不擋出征（進場後會在背景補載）
             if (a && b) { if (state === 'town' || state === 'over' || state === 'menu') startGame(dgi, dfi) }
             else banner('網路不穩，副本素材沒有下載完成。請確認連線後再出征一次')
@@ -7791,6 +8360,7 @@ function startGame(dgi, dfi) {
         return
     }
     startGame.ngTried = false
+    if (xg && !PG[xg]) need([xg]) // 團本：二轉特效圖頁在背景補載，不擋進場（畫特效時沒載到會自己再要一次）
     if (nfk && !pre) { // 先向伺服器開場並扣 1 張卷軸（同一個交易）；失敗就不進場、也不會扣卷軸
         if (TFS.busy) return
         let rdf = dfOf(D, dfi | 0); while (rdf > 0 && !dfUnlocked(dgi, rdf)) rdf--
@@ -7845,10 +8415,10 @@ function jobRows() {
     if (jobOn() && jobSrv() && !G.jobXp) return G.jobSet ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>☁ 結算中…</b></div>'
     if (!G.jobXp || !jobOn()) return ''
     const r = jobRec(G.cls), up = r.lv > G.jobLv0, sp = jobSpAt(r.lv) - jobSpAt(G.jobLv0)
-    const mx = r.lv >= JOB_MAX, pc = mx ? 100 : clamp(Math.floor(r.xp) / Math.max(1, jobNeed(r.lv)) * 100, 0, 100)
+    const mx = r.lv >= jobMax(G.cls), pc = mx ? 100 : clamp(Math.floor(r.xp) / Math.max(1, jobNeed(r.lv, G.cls)) * 100, 0, 100)
     return `<div class="jobrow${up ? ' up' : ''}"><span>${G.C.name} JOB <b>${up ? `Lv ${G.jobLv0} → Lv ${r.lv}` : 'Lv ' + r.lv}</b>${mx ? '（MAX）' : ''}${up ? `<em>技能點 +${sp}</em>` : ''}</span><b>+${G.jobXp.toLocaleString()} 經驗</b></div>`
-        + `<div class="jobbar" title="${mx ? 'MAX' : Math.floor(r.xp) + ' / ' + jobNeed(r.lv)}"><i style="width:${pc.toFixed(1)}%"></i></div>`
-        + (up && r.lv >= JOB_MAX ? '<div class="jobrow"><span>二轉資格</span><b>已取得</b></div>' : '')
+        + `<div class="jobbar" title="${mx ? 'MAX' : Math.floor(r.xp) + ' / ' + jobNeed(r.lv, G.cls)}"><i style="width:${pc.toFixed(1)}%"></i></div>`
+        + (up && mx && !G.C.base ? '<div class="jobrow"><span>二轉資格</span><b>已取得</b></div>' : '')
 }
 // 把這場撿到的強化石放進背包（放不下的記在 stLost）
 function bankStones() {
@@ -9234,8 +9804,9 @@ function update(dt) {
     for (let i = G.pending.length - 1; i >= 0; i--) { const q = G.pending[i]; q.t -= dt; if (q.t <= 0) { G.pending.splice(i, 1); q.fn() } }
     for (let i = G.fx.length - 1; i >= 0; i--) {
         const f = G.fx[i]; f.t += dt
+        if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt } // 會飛的圖片特效（聖劍光刃、魂火）
         if (f.up) f.up(f, dt) // 弓手／武士的持續型特效：自帶更新函式
-        if (f.mir) { /* 團本裡隊友的技能特效：只畫，不結算傷害 */ }
+        if (f.mir) { if (f.type === 'spr') advAlly(f, dt) /* 團本裡隊友的技能特效：只畫，不結算傷害（聖騎士的聖域例外：站在裡面的隊友得到庇護） */ }
         else if (f.type === 'fire') { // 烈火斬的火海：持續點燃踏進來的敵人
             if (f.dmg) { f.tick -= dt; if (f.tick <= 0 && f.t < f.life - 0.3) { f.tick = 0.5; aoe(f.x, f.y, f.R, f.dmg, 0, (e) => ignite(e, f.burnD, 2)) } }
         }
@@ -9298,7 +9869,7 @@ const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0
 const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade'], ITEMK = ['coin', 'potion', 'scroll', 'chest', 'gear'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
 const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether', 'rain', 'aim', 'snipe', 'cut', 'xslash', 'iai', 'dline', 'ghost', 'frostz', 'rift', 'gquake', 'gsweep', 'gcrash', 'soulb', 'grock']
-const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed']
+const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed', 'vx', 'vy', 'oy', 'hold', 'al']
 const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1, corr: 1, pull: 1 }
 const tenc = new TextEncoder(), tdec = new TextDecoder()
 const specJson = (k, v) => (FX_DROP[k] ? undefined : k === 't' ? 0 : typeof v === 'number' ? Math.round(v * 100) / 100 : v)
@@ -9389,7 +9960,7 @@ function specSend(stc) {
 // ── 觀看端
 function ghostNew(cls) {
     return {
-        ghost: true, got: false, st: 0, cls, C: CLASSES[cls], jn: {}, dgi: 0, dg: DUNGEONS[0], t: 0, kills: 0, gold: 0, ovT: 0, ovC: 0, ovNeed: 100, xpPct: 0, wkey: '', seq: 0, emap: new Map(), spinA: 0, sgt: 0, lukey: '', dfi: 0, df: DUNGEONS[0].diffs[0],
+        ghost: true, got: false, st: 0, cls, bc: bcOf(cls), C: CLASSES[cls], jn: {}, dgi: 0, dg: DUNGEONS[0], t: 0, kills: 0, gold: 0, ovT: 0, ovC: 0, ovNeed: 100, xpPct: 0, wkey: '', seq: 0, emap: new Map(), spinA: 0, sgt: 0, lukey: '', dfi: 0, df: DUNGEONS[0].diffs[0],
         p: { k: 0, x: 0, y: 0, sx: 0, sy: 0, tx: 0, ty: 0, hp: 1, maxHp: 1, dir: 0, moving: false, inv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dead: 0, lvl: 1, shield: false, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: {}, gw: {}, enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], boss: null, shake: 0
     }
@@ -9578,7 +10149,7 @@ function updateWatch(dt) {
         for (const s of g.eshots) { s.x += s.vx * dt; s.y += s.vy * dt }
     }
     for (const it of g.items) it.t += dt
-    for (let i = g.fx.length - 1; i >= 0; i--) { const f = g.fx[i]; f.t += dt; if (f.fol) { f.x = p.x; f.y = p.y + (f.oy || 0) } if (f.t >= f.life) g.fx.splice(i, 1) }
+    for (let i = g.fx.length - 1; i >= 0; i--) { const f = g.fx[i]; f.t += dt; if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt } if (f.fol) { f.x = p.x; f.y = p.y + (f.oy || 0) } if (f.t >= f.life) g.fx.splice(i, 1) }
     for (let i = g.corpses.length - 1; i >= 0; i--) { const c = g.corpses[i]; c.t += dt; if (c.t > (c.L || 0.9)) g.corpses.splice(i, 1) }
     for (let i = g.nums.length - 1; i >= 0; i--) { const n = g.nums[i]; n.t += dt; if (n.t > 0.7) g.nums.splice(i, 1) }
     for (let i = g.telegraphs.length - 1; i >= 0; i--) { const t = g.telegraphs[i]; t.t += dt; if (t.t >= t.life) g.telegraphs.splice(i, 1) }
@@ -9678,7 +10249,7 @@ function render() {
     ctx.imageSmoothingEnabled = false
 
     // ground-level effects
-    if (G.cls === 'knight' && G.ovT > 0) { // 迴旋斬：吸怪範圍的旋風
+    if (G.bc === 'knight' && !G.C.ult && G.ovT > 0) { // 迴旋斬：吸怪範圍的旋風
         const R = G.spinR || 125, PR = G.spinPR || 300, a = Math.min(1, G.ovT * 2), t = G.t
         ctx.save(); ctx.translate(p.x, p.y - 4); ctx.scale(1, 0.7)
         const g = ctx.createRadialGradient(0, 0, R * 0.3, 0, 0, PR); g.addColorStop(0, `rgba(90,190,255,${0.22 * a})`); g.addColorStop(0.45, `rgba(70,150,255,${0.1 * a})`); g.addColorStop(1, 'rgba(60,140,255,0)')
@@ -9763,7 +10334,7 @@ function render() {
             ctx.restore(); ctx.globalAlpha = 1
         }
     }
-    if (G.cls === 'mage' && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
+    if (G.bc === 'mage' && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     // shadows
     ctx.imageSmoothingEnabled = true
@@ -9851,6 +10422,8 @@ function render() {
             }
             if (o.slow > 0 || o.freeze > 0) oval(ST.slow, o.x, o.y - 2, o.r, o.r * 0.4)
             ctx.imageSmoothingEnabled = false
+            if (o.hmark > G.t && atlOk('fx_p_mark')) drawFx('p_mark', (G.t * 8) % 6, o.x, o.y - (d.boss ? 78 : 44) * o.scale - 6) // 聖印（聖騎士）
+            if (o.bleed > 0 && atlOk('fx_d_bleed')) drawFx('d_bleed', (G.t * 8 + o.x) % 6, o.x + 8, o.y - 20 * o.scale) // 流血（闇騎士）
             if (o.elite && o.hp < o.maxHp) { const w = 44; ctx.fillStyle = '#000a'; ctx.fillRect(o.x - w / 2, o.y + 6, w, 5); ctx.fillStyle = '#ff5a3a'; ctx.fillRect(o.x - w / 2 + 1, o.y + 7, (w - 2) * (o.hp / o.maxHp), 3) }
             if (o.elite) { // 精英怪頭上的名字
                 const ty = o.y - (SPR[d.spr].ay - 22) * SPR[d.spr].s * o.scale
@@ -9876,7 +10449,7 @@ function render() {
 
     // projectiles & air effects
     ctx.globalCompositeOperation = 'lighter'
-    if (G.cls === 'knight' && G.ovT > 0) { // 迴旋斬：繞著角色轉的劍氣
+    if (G.bc === 'knight' && !G.C.ult && G.ovT > 0) { // 迴旋斬：繞著角色轉的劍氣
         const R = G.spinR || 125, a = Math.min(1, G.ovT * 2.5)
         ctx.save(); ctx.translate(p.x, p.y - 22); ctx.scale(1, 0.62)
         for (let i = 0; i < 2; i++) {
@@ -10285,9 +10858,12 @@ function drawPhyl(o) {
     ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(G.df.names.phyl || '魂匣', o.x, o.y - 97); ctx.fillStyle = '#b8ffd8'; ctx.fillText(G.df.names.phyl || '魂匣', o.x, o.y - 97)
 }
 function drawSprFx(f) {
+    if (!FXD[f.key]) return // 舊版用戶端不認得的特效
+    if (!atlOk('fx_' + f.key)) { want(ATL['fx_' + f.key].g); return } // 二轉的專屬特效圖頁用到時才載（觀戰、團本隊友）
     const k = f.t / f.life
-    if (f.fade) ctx.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1
-    drawFx(f.key, f.loop ? (f.t * f.loop) % FXD[f.key][3] : f.f0 + k * (f.f1 - f.f0 + 1), f.x, f.y, f.s, f.s, f.a || 0)
+    const al = f.al || 1 // al：整體透明度（罩在角色身上的聖盾要看得到人）
+    if (f.fade) ctx.globalAlpha = al * (f.fade > 1 ? Math.min(1, (f.life - f.t) / 0.3) : k > 0.6 ? (1 - k) / 0.4 : 1); else if (al < 1) ctx.globalAlpha = al // fade 2：只在最後 0.3 秒淡出（持續型的罩子／領域）
+    drawFx(f.key, f.loop ? (f.t * f.loop) % FXD[f.key][3] : f.hold ? f.f0 + Math.min(1, f.t / f.hold) * (f.f1 - f.f0 + 0.99) : f.f0 + k * (f.f1 - f.f0 + 1), f.x, f.y, f.s, f.s, f.a || 0) // hold：前 hold 秒播完動畫，之後停在最後一幀（血月）
     ctx.globalAlpha = 1
 }
 // 城鎮與戰鬥共用：依職業畫出待機／行走
@@ -10332,7 +10908,7 @@ function drawBuffFx(p) {
     if (G.kingT > 0) { ctx.fillStyle = `rgba(255,150,40,${0.16 + Math.sin(G.t * 9) * 0.06})`; ctx.beginPath(); ctx.ellipse(p.x, p.y - 4, 34, 13, 0, 0, TAU); ctx.fill() }
 }
 // 能量條的顏色：[累積中, 必殺技施放中]
-const OV_COL = { knight: ['#ff9a4a', '#8fe9ff'], mage: ['#b46aff', '#ffe27a'], archer: ['#9be36a', '#f0ffc0'], swordsman: ['#ff6a5a', '#ffe6dc'] }
+const OV_COL = { paladin: ['#ffd766', '#fff6d0'], darkknight: ['#ff4a7a', '#ffb0c8'], knight: ['#ff9a4a', '#8fe9ff'], mage: ['#b46aff', '#ffe27a'], archer: ['#9be36a', '#f0ffc0'], swordsman: ['#ff6a5a', '#ffe6dc'] }
 // ── 高階強化覺醒的外觀（v1.10.0 Beta 第二版）：光效附著在武器本體上，以 overlay 疊在角色圖之上（加法疊色），不修改角色美術
 //   AWK_WP：四職業圖集逐格的武器位置（握柄 x,y → 尖端 x,y，圖格內座標，十六進位），由本機量測工具從角色圖逐格量出後寫死；
 //   騎士／弓手：待機、行走、受傷；武士：同上（以刀身的顏色找直線）；法師：待機、行走、受傷、施法、翻滾、跑步施法（以法杖寶珠為準）。
@@ -10347,8 +10923,10 @@ const AWK_WP = {
     ranger: '1263b34561263b34561263a34551263a34551263934541263934541263a34551263a34553263c34551263c34551263c34551263b34541263b34541263b34541263b34541263c34553283b35531283a35521283a35521293936511293936511293936511283a35521283a35523283b34551283b34551283b34551283a34541283934531283934531283a34541283b3455d673b5a541673b5a541673b5a541673a5a53167395a52167395a521673a5a531673b5a543673b57521673a57511673a57511663956501663956501663956501673a57511673a57513673b5a511673b5a511673b5a511673a5a501673a5a501673a5a501673a5a501673b5a5132b2d385512d293652933313b55a32293848a332c2d48132292c45132272c43132292c451332c2d481342a2e46134282e441342b2e47d66315f4c165325e4d163315c4c161305a4b16032594d162335b4e164315d4c1662f5f4a3643c53521653e54541683c5752168375b50169375d502683b58521663a555036831604916832604a166305e481652d5d451642f5c47164315c49166305e481682f6047~2b.263b34561263b34566293632531263b34562263c34556283834521263c34551263c34552283b355352c35384e12a3837501293936511283b35532283b345522c39385312c38385212c38385212c38385212b3937531293a35541283b3455c673b5a542633956521633856511633856511633856511643957521663a59531673b5a542673b575256335544d16538554f1663956501673b57522673b5a51664375a4e1673b5a511673b5a51',
     blader: '12c541b6412c541b6412c541b6412c531b6312c531b6312c531b6312c541b6412c541b64248562d63148562d63148562d63148552d62147552c62147542c61147542c61147552c6223d56225f13d56225f13d56225f13e55235e13e55235e13e55235e13e55235e13d56225f23052185b13052185b13052185b13152195b132521a5b132521a5b13152195b13052185b25254615d15254615d15254615d15253615c15252615b15252615b15253615c15254615d25254665b15254665b15254665b15154655b15054645b15054645b15154655b15254665b241565c5f141565c5f141565c5f140555b5e140555b5e140555b5e140555b5e141565c5f23756516313756516313756516313755516213855526213854526113854526113855526223c52505413550455812b45335512c422c5412a4c2f5d1314e3d5d13b4a4e501404b554a23f4e204e1474c2d5514a4c345814a4d375714a4e2d5813b4f1f4c13d4d1d413325022581324d1e5612d49194f12844164412a461a3e12a4a184c12f4b1b521314e1f54227431a36129441e2d2283d202b12c491c3612f491c41137491e4512f4a1a3f2534e62571524c62591544c62571514c615465847633415941602d1583e5c26156425e2b15349633614c4a634214f4a61441504a644024d505d5814d4f61551524a664d15744694415744673c1554a684a1504b645214e4d60552404e5f4e1354a52541344c4b5a1324746571354e525814a4f604c14b4b62401484c623e~22.2c541b64220502565120502364122502365123551f6612c541b6412c541b6412c541b64148562d6315252416815452486615256496615552446815651436814b583565148562d63148562d6313d56225f13d56225f14a512c4e14c4e304e14b512e4e140532c5014653285813e55235e13d56225f13052185b1334f1a48134501b49134501b4912c501b4b131501a4e130501a5313151185713052185b15254615d1524664461524864481524a654a1524a654a1524e645115151655815254615d15254615d15254665b14e4f654714b4e644814b50644914b51644a14e4f654e14f52655215153665715254665b141565c5f141565c5f13e51534e13c50504d13651514d13652525213a555757140555b5e141565c5f137565163129513f6712d5536651244a396712d553665129513f67134544666137565163137565163',
     mage: '12f5c2b3912f5c2b3912f5c2b391305c2c391305c2c391305c2c391305c2c3912f5c2b392305c2a391305c2a391305c2b381315c2b391325c2c391315c2b391315c2b391305c2a392395c34381395c34381395c34381395c34381395c34381395c34381395c34381395c3438234572e36134572e36134572e36134572e36134572e36134572e36134572e36134572e36255505a33155505a33155505a33155505a3315451593415451593415451593415451593424f5c593614f5c593614f5c593614f5c593614f5c593614f5c593614f5c593614f5c593624d5c533814d5c533814d5c533814d5c533814d5c533814d5c533814d5c533814d5c53382565c5d391565c5d391565c5c381555c5c391545c5b391555c5c391555c5c391565c5d39232572e3413455303213a56373313f593c3613f5a3c3713b573734135543131132532e3022e5a283712c58263512d57273412f5929361315a2b37132582d34133572e33132582c35234592f341345a2f35134582f34133562e32133582e34132592d34134582f34134572f33233522c31135562f351385832361395933371375b313a1365430321324e2c2d1324d2c2c2504b552e1524b572e1544d59301554e5a311554e5a311534a582d15147562a14f48542b250575b3114e5b583514b5d563614a5e553714c60563a14d595732151535b2d151525c2c2525958341525a5835152585834153565932153585934154595a341525858341525758332585a5f3715a586135159576034157595e361555a5c37154585a34153575933154585b3522f5c2b3912c59283612a57263412a5626336305c2a3982f5d29391395c3438934572e36139573235631542b33132542c33155505a3344f43542645d57623a14f5c593614a5c5535652595c33151595b3314d5c53389565c5d398575d5e3912f5c2b3913e5b3a3813e5b3b3813e5b3a3713e5b3a3713e5b3a381385b35381335c2f3812f5c2b391305c2b391305c2b3913b59353613a59353613a59353613a5935361385a32371335b2e381305c2b391395c34381395c34381395c34381395c34381365d31391355e303a1355e303a1375d32391395c3438134572e36134572e361355f2f3e238563235136563035134572e36134572e36134572e36155505a33155505a3314e4f533214b4f503214a4d4f3014a4d4f3014c4e5131155505a33155505a3314f5c59361425a4c3413d5b473413f5b493513f5b4a3413f5b4a351465b503514f5c5a3614f5c593614d5c533824a5b50371485a4e361485a4e361485a4e3614a5b503714c5c523814d5c53381565c5d391565c5d391495950351485a4e36148594f36148594e3614b5952361525b59381565c5d39~21.2f5c2b3912f5c2b3912f5c2b3912f5c2b3952f5c2b391305c2a391305c2a395305c2a391305c2a391305c2a391395c34381395c34381395c34386395c3438134572e36234572e36134572e36655505a33155505a33755515a3414f5c593624f5c593614f5c593664d5c533814d5c533814d5c533864d5c53381565c5d391565c5d395565c5d391565c5d391565c5d39132572e341345330305275c2338132562e33132572e3412e5a2837135572f3472e5a2837134592f3422560203b52963243f134592f34133522c31136542f331385732365354f2e2e133522d311504b552e64c4c512f24f4a542d150575b3114d59583314b5c553654e54592e150575b311525958341545a5a351636769426585d5e391585a5f371515758347585a5f37',
+    paladin: '15a3f702e15a3f702e15a3f702e15a3e702d15a3e702d15a3e702d15a3f702e15a3f702e25d42763315d42763315d42763315d42763315d41763215d41763215d41763215d42763325249763815249763815249763815248763715248763715248763715248763715249763824c4b713e14c4b713e14c4b713e14b4b703e14a4a6f3d1494a6e3d14a4a6f3d14b4a703d2604c363c1604c363c1604c363c1604b363b1604a363a1604a363a1604a363a1604b363b25c4c333e15c4c333e15c4c333e15d4c343e15e4b353d15f4b363d15e4b353d15d4b343d2524c2c391524c2c391524c2c391524b2c381524b2c381524b2c381524b2c381524c2c3925b386c2e15b386c2e15c386d2e15c396d2f15d396e2f15d396e2f15c396d2f15c396d2e25b3f712e15b3d712c15a3b702a15a3c702b15a3f702e15a3d702c15a3b702a15b3c712b25a41733215b3f743015b41743215a4373341594172321593f7230158417132159437234k624938391614837381604736364614737371624938392604c373e15e49363915d49373425e4c39361604a393816248393a16249383d2584d323a1574931361574732321584933341584b33361594933351594833351594a333726038712e16139722f1623a733016338742e16339742f1633a74301623a733016138722e~22.5a3f702e15a3f702e15a3f702e15a3f702e15b3f722f1573e6d2d1563d6c2c1583e6e2d15a3f702es604c363c1604c363c1604c363c1604c363c15c4a353415b4a353215e4a35381604b363b1604c363cj5b386c2e15b386c2e15b386c2e15d396e2f45738682d15b386c2e',
+    darkknight: '1522d681f1522d681f1522c681e1522c681e1522b681d1522b681d1522c681e1522c681e23e2b2e1f13e2b2e1f13e2b2e1f13e2a2e1e13e2a2e1e13e2a2e1e13e2a2e1e13e2b2e1f24c41702c14c41702c14d40712b14d3f712a14d3f712a14c3f702a14c40702b14c41702c246426d32146426d32146426d32146416d31146406d30146406d30146416d31146426d322553f292d1553f292d1553e292c1553e292c1553d292b1553d292b1553e292c1553e292c24c43222f14c43222f14c43222f14c42222e14c41222d14c41222d14c42222e14c43222f2423f202c1423f202c1413e1f2b1413d1f2a1413d1f2a1423d202a1423e202b1423f202c2532b631f1532b631f1532b631f1532a631e1532a631e1532a631e1532a631e1532b631f2522d681f1552b6b1d1572b6d1d1572f6d211562d6c1f1532b691d1512b671d1502e6620b463e6a291463d6a271463f6a2a14542692d14441682c14240662c14242662d14442682db56402a2e1563e2a2c1553d292b1553e292c15540292e1553e292c1563d2a2b1563e2a2cb483c26291483b26271483d262a14940272d14a3f282c14c3e2a2c14c402a2d14a40282d~2b.522d681f1522d681f14f2f652114e2f642114f2f65211512e67201522d681f1522d681f1522d681f13e2b2e1f13d2c2d2013c2e2c2213b2f2b2313b2f2b2313b2f2b2313c2e2c2213d2c2d2013e2b2e1fa46426d32146426d32146426d321473f6a271473f6a271473f6a27147406b29146416d30146426d321553f292d1553f292d1553f292d1553d292b1543b28291543b28291553e292c1553f292d1553f292d14c43222f14c43222f14c43222f14b40262414b40262414b40262414b41252714c42222d14c43222fa532b631f1542c64201552e65221562f66231562f66231562f66231552e65221542c64201532b631f',
 }
-const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
+const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed', paladin: 'ac116c07', darkknight: 'dcaec97d' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
 const AWK_W = {}
 const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6] } // 有量測資料的動作列（ROW / 8）
 function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
@@ -10563,12 +11141,12 @@ function drawPlayer(p) {
     drawBuffFx(p)
     const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
-    const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.cls === 'knight', rk = kn && spr !== 'knight', seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
+    const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.bc === 'knight', rk = kn && spr !== 'knight', adv = !!G.C.ult, seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
     const gold = kn && p.gold > 0 && !p.dead ? 0.42 + Math.sin(G.t * 9) * 0.1 : 0
     let act = '', dir = p.dir, fr = 0, ks = null, kc = 0, kr = 0
     if (p.dead) { act = 'death'; fr = seq(act, p.dead / 0.9) }
-    else if (rk && G.ovT > 0) { act = 'attack'; dir = Math.floor(G.t * 16) & 7; fr = Math.floor(G.t * 20) % nfOf(spr, act) } // 王族造型沒有騎士的技能圖：迴旋斬改成邊轉邊揮劍
-    else if (kn && G.ovT > 0) { // 迴旋斬：起手 7 幀 → 旋轉循環（第 7–28 幀）→ 收招 5 幀
+    else if (rk && G.ovT > 0 && !adv) { act = 'attack'; dir = Math.floor(G.t * 16) & 7; fr = Math.floor(G.t * 20) % nfOf(spr, act) } // 王族造型沒有騎士的技能圖：迴旋斬改成邊轉邊揮劍
+    else if (kn && G.ovT > 0 && !adv) { // 迴旋斬：起手 7 幀 → 旋轉循環（第 7–28 幀）→ 收招 5 幀
         const el = (G.spinDur || SPIN_DUR) - G.ovT, i = el < 0.3 ? Math.floor(el / 0.3 * 7) : G.ovT < 0.25 ? 30 + Math.min(4, Math.floor((0.25 - G.ovT) / 0.25 * 5)) : 7 + Math.floor((el - 0.3) * 22) % 22
         ks = KSK.spin; kc = clamp(i, 0, 34) % 7; kr = (clamp(i, 0, 34) / 7) | 0
     }
@@ -10578,7 +11156,7 @@ function drawPlayer(p) {
     else if (p.atkT > 0) { act = p.moving && nfOf(spr, 'runatk') ? 'runatk' : 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) } // 移動中出手播跑步攻擊、靜止播站立攻擊（觀戰端也用 p.moving）；中途停步或起跑換成另一組的同一進度
     const ivT = Math.max(p.inv, p.god || 0); if (ivT > 0 && !p.dead && !p.shield && Math.floor(ivT * 20) % 2) ctx.globalAlpha = 0.45
     if (tf && tf.t <= 10 && Math.floor(tf.t * 6) % 2) ctx.globalAlpha = Math.min(ctx.globalAlpha, 0.7) // 最後 10 秒：變身外觀開始閃動
-    if (G.cls === 'swordsman' && G.ovT > 0 && !p.dead) ctx.globalAlpha = 0.35 + 0.3 * Math.abs(Math.sin(G.t * 40)) // 千刃亂舞：本體化為殘影
+    if (G.bc === 'swordsman' && G.ovT > 0 && !p.dead) ctx.globalAlpha = 0.35 + 0.3 * Math.abs(Math.sin(G.t * 40)) // 千刃亂舞：本體化為殘影
     if (ks) { heroCell(ks.img, kr * ATL[ks.img].cols + kc, p.x - ks.ax, p.y - ks.ay, gold) }
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
@@ -10602,9 +11180,9 @@ function drawPlayer(p) {
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y + 7, w + 2, 4)
         ctx.fillStyle = p.dashCd > 0 ? '#6a7a8a' : '#8fd0ff'; ctx.fillRect(x, y + 8, w * (1 - clamp(p.dashCd / G.C.dashCd, 0, 1)), 2)
         // 魔力過載（法師）／鬥氣（騎士）量表
-        const mg = G.cls === 'mage', oc = OV_COL[G.cls] || OV_COL.knight
+        const mg = G.bc === 'mage', oc = OV_COL[G.cls] || OV_COL[G.bc] || OV_COL.knight
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y + 11, w + 2, 4)
-        ctx.fillStyle = oc[G.ovT > 0 ? 1 : 0]; ctx.fillRect(x, y + 12, w * clamp(G.ovT > 0 ? G.ovT / (ULT[G.cls] ? G.ovMax || 5 : mg ? G.ovDur || 7 : G.spinDur || SPIN_DUR) : G.ovC / G.ovNeed, 0, 1), 2)
+        ctx.fillStyle = oc[G.ovT > 0 ? 1 : 0]; ctx.fillRect(x, y + 12, w * clamp(G.ovT > 0 ? G.ovT / (ULT[G.cls] || G.C.ult ? G.ovMax || 5 : mg ? G.ovDur || 7 : G.spinDur || SPIN_DUR) : G.ovC / G.ovNeed, 0, 1), 2)
     }
 }
 
@@ -10972,16 +11550,24 @@ const CINFO = {
     swordsman: { en: 'SAMURAI', role: '近戰高速連擊', desc: '束起高馬尾、圍著赤紅圍巾的獨行浪人。出手最快、暴擊最高，以瞬步在怪群裡穿梭，拔刀、見切、連斬一氣呵成——以攻代守，刀光越密，他越危險。', st: [5, 3, 1, 5, 3], diff: 3,
         pts: [['出手最快', '疾風劍一次兩刀，天生暴擊率 10%；瞬步後的第一刀是傷害 +80% 的「拔刀」'], ['見切反擊', '「見切」專門架開王的重擊與重傷害，立刻反擊並大量累積劍意，不會被小怪耗掉'], ['抓住破綻', '對虛弱或暈眩中的敵人傷害 +25%；JOB 每 1 級傷害與攻擊速度各 +0.5%']],
         ult: { name: '千刃亂舞', g: '亂', gauge: '劍意', txt: '刀術命中、見切反擊與擊殺都會累積劍意（劍意越高出手越快，最多 +15%），集滿後自動施放：3.5 秒內化為殘影連斬，一半的刀鎖定王與精英，最後以十字斬收招；期間碰觸傷害 -60%、移動速度 +15%。' },
-        dash: '無敵突進，並斬擊路徑上的所有敵人；瞬步後的第一刀是「拔刀」。冷卻 1.9 秒。' }
+        dash: '無敵突進，並斬擊路徑上的所有敵人；瞬步後的第一刀是「拔刀」。冷卻 1.9 秒。' },
+    paladin: { en: 'PALADIN', role: '神聖守護者', desc: '在聖堂立下誓約的騎士。金白色的聖光化為劍氣、壁壘與法陣：把敵人烙上聖印、困在聖域裡燒灼，自己則越站越穩——打不倒，就是他最強的武器。', st: [3, 5, 3, 2, 4], diff: 1,
+        pts: [['打不倒的前線', '聖盾吸收傷害後化為爆發；生命低於 35% 時「聖佑」自動回復 20%（60 秒一次）'], ['聖印與聖域', '聖印與聖域讓敵人受到更多傷害；天槍專門處理王與精英'], ['守護隊友', '團本裡，隊友站進你的聖域與神聖領域也能減傷、回復']],
+        ult: { name: '神聖領域', g: '域', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：展開跟著你移動的神聖領域 6 秒，持續灼燒域內敵人並降下光柱；期間受到的傷害 -40%、每秒回復 1.5% 生命。結束時「天罰之劍」從天而降，重創並震懾大範圍敵人。' },
+        dash: '無敵翻滾，穿過怪群脫離包圍。冷卻 2.2 秒。' },
+    darkknight: { en: 'DARK KNIGHT', role: '血祭狂戰士', desc: '與深淵立約的騎士。把自己的鮮血當作燃料：生命越低，刀越重；斬得越狠，吸回來的越多。在生死邊緣跳舞的人，才能看見血月升起。', st: [5, 3, 2, 3, 4], diff: 3,
+        pts: [['以血換傷', '血裂斬與血祭要付出生命；「血怒」讓你在生命越低時傷害越高（最多 +35%）'], ['噬血續戰', '魂火、魔人化與擊殺都能吸血——但每秒回復量有上限，貪刀還是會死'], ['深淵控場', '深淵之握把怪群拖成一團，接超巨斬或噬魂斬一次收掉']],
+        ult: { name: '血月狂宴', g: '月', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：血月升起 7 秒，所有技能冷卻 -30%、傷害 +15%，每一斬追加血刃波，噬血上限大幅提高；但生命持續流失（不會致死）。結束時「血月崩落」——期間失去的生命越多，爆發越強，並取回其中一部分。' },
+        dash: '無敵翻滾，穿過怪群脫離包圍。冷卻 2.0 秒。' }
 }
 const CR_STAT = ['攻擊', '生存', '射程', '機動', '範圍']
 // 展示場地：沒有怪潮、沒有地圖物件、不掉東西；怪物由 crTick 依目前示範的招式放進來
 const DEMO_DG = { id: 'demo', name: '展示廳', ground: 'demoGround', gs: 0.5, props: [], test: true, wave: () => ({ rate: 0, mix: [['slime', 1]] }), events: [] }
 const DEMO_DF = Object.assign({}, GOBLIN_DIFFS[0], { id: 'demo', bg: '#0b0a10', feats: [], tint: null, decal: null, sup: 0, cdrop: 0, elite: 0, rain: 0 })
 // 自己不造成傷害的技能：示範時搭配起始武器，才看得出效果
-const CR_COMBO = { guard: 1, gold: 1, parry: 1 }
+const CR_COMBO = { guard: 1, gold: 1, parry: 1, aegis: 1 }
 // 單體／直線重擊：多放幾隻血厚的敵人
-const CR_HEAVY = { giant: 1, judge: 1, snipe: 1, iai: 1, sever: 1, laser: 1, thrust: 1 }
+const CR_HEAVY = { giant: 1, judge: 1, snipe: 1, iai: 1, sever: 1, laser: 1, thrust: 1, lance: 1, doom: 1 }
 const CR = { mode: '', guild: false, arm: '', back: 'menu', cls: 'knight', slots: [], slot: 0, max: false, auto: true, autoT: 0, spT: 0, spA: 0, ultT: 0, dashT: 0, homeT: 0, msg: '', busy: false, pics: [], narrow: false }
 const crOpenNow = () => state === 'create'
 
@@ -10989,7 +11575,7 @@ function demoGame(cls) {
     const C = CLASSES[cls]
     G = {
         demo: true, dgi: 0, dg: DEMO_DG, dfi: 0, df: DEMO_DF, hazT: 1e9, mk: [0, 0, 0], eid: 0, cox: 0, coy: 0, dmv: [0, 0, 0],
-        cls, C, gear: {}, gfx: {}, gearOn: false, buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
+        cls, bc: bcOf(cls), line: jobLine(cls), C, gear: {}, gfx: {}, gearOn: false, buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
         jn: {}, pool: null, enh: false, stones: 0, ovT: 0, ovC: 0, ovNeed: 1e9, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd, spinDur: SPIN_DUR, ovDur: 7,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 1e9,
@@ -11052,13 +11638,19 @@ function crBuild() {
     $('#crTitle').textContent = CR.mode === 'create' ? '建立角色' : CR.guild ? '職業公會' : '職業展示廳'
     $('#crSub').textContent = CR.mode === 'create' ? '為你的勇者命名，並選擇踏上旅途的第一個職業' : CR.guild ? '雷恩：「選擇你的道路吧，勇者。各職業的 JOB 等級與技能點各自累積，隨時可以回來轉職。」' : '點選職業與招式，看看每一條道路的戰鬥方式'
     const list = $('#crList'); list.innerHTML = ''; CR.pics = []
+    let sep = false
+    list.classList.toggle('many', CR.mode !== 'create' && advOn())
     for (const k in CLASSES) {
         if (!classOn(k)) continue
-        const C = CLASSES[k], b = add(list, 'button', 'crCard'); b.type = 'button'; b.dataset.k = k; b.style.setProperty('--c', C.c)
+        if (CLASSES[k].base) { if (CR.mode === 'create' || !advOn()) continue; if (!sep) { sep = true; add(list, 'div', 'crSep', '二轉') } } // 二轉：建立角色時不出現；公開前只有測試玩家看得到
+        const lock = !!CLASSES[k].base && !advCan(k)
+        const C = CLASSES[k], b = add(list, 'button', 'crCard' + (CLASSES[k].base ? ' adv' : '') + (lock ? ' lock' : '')); b.type = 'button'; b.dataset.k = k; b.style.setProperty('--c', C.c)
         const cv = add(b, 'canvas'); cv.width = cv.height = 96; CR.pics.push([cv, k]); if (CR_THUMB[k]) cv.getContext('2d').drawImage(CR_THUMB[k], 0, 0)
         const t = add(b, 'span', 'tx'); add(t, 'b', '', C.name); add(t, 'small', '', C.tag)
-        if (CR.mode === 'switch' && jobOn()) add(t, 'i', '', 'JOB Lv ' + jobRec(k).lv)
-        if (CR.mode === 'switch' && k === clsOf(save.cls)) add(b, 'em', '', '目前')
+        if (lock) add(t, 'i', '', `🔒 ${CLASSES[C.base].name} JOB Lv ${JOB_MAX}`)
+        else if (CR.mode === 'switch' && jobOn()) add(t, 'i', '', 'JOB Lv ' + jobRec(k).lv)
+        if (ADVT.on && ADVT.cls === k) add(b, 'em', '', '試玩中')
+        else if (CR.mode === 'switch' && k === clsOf(save.cls)) add(b, 'em', '', '目前')
         b.onclick = () => { if (k !== CR.cls) { initAudio(); crPick(k) } }
     }
     crForm()
@@ -11100,22 +11692,29 @@ function crForm() {
         CR.upd = upd; upd()
     } else {
         const cur = clsOf(save.cls), same = cur === CR.cls && !mySkin(), arm = !same && CR.arm === CR.cls
+        const lock = !!C.base && !advCan(CR.cls), B = C.base ? CLASSES[C.base] : null
         // 預覽中職業的 JOB 等級（各職業分開累積）；目前職業可以直接打開技能樹
-        if (jobOn() && JT[CR.cls]) {
+        if (jobOn() && JT[CR.cls] && !lock) {
             const r = jobRec(CR.cls), jr = add(el, 'div', 'crJob'), fr = jobFree(CR.cls)
-            add(jr, 'b', '', `${C.name}　JOB Lv ${r.lv}` + (r.lv >= JOB_MAX ? '・MAX' : '')).style.color = C.c
-            const bar = add(jr, 'span', 'jbar'); add(bar, 'i', '').style.width = (r.lv >= JOB_MAX ? 100 : (r.xp / jobNeed(r.lv)) * 100) + '%'
+            add(jr, 'b', '', `${C.name}　JOB Lv ${r.lv}` + (r.lv >= jobMax(CR.cls) ? '・MAX' : '')).style.color = C.c
+            const bar = add(jr, 'span', 'jbar'); add(bar, 'i', '').style.width = (r.lv >= jobMax(CR.cls) ? 100 : (r.xp / jobNeed(r.lv, CR.cls)) * 100) + '%'
             if (fr > 0) add(jr, 'em', '', `可用技能點 ${fr}`)
-            if (CR.cls === cur && CR.back === 'town') { const tb = add(jr, 'button', 'btn', '技能樹'); tb.type = 'button'; tb.onclick = () => { const g = CR.guild; crClose(); openJob(); JW.guild = g } }
+            if ((ADVT.on ? CR.cls === ADVT.cls : CR.cls === cur) && CR.back === 'town') { const tb = add(jr, 'button', 'btn', '技能樹'); tb.type = 'button'; tb.onclick = () => { const g = CR.guild; crClose(); openJob(); JW.guild = g } }
         }
         const row = add(el, 'div', 'crRow')
         const who = add(row, 'div', 'crWho'); add(who, 'b', '', save.name || '勇者'); add(who, 'span', '', '目前職業：' + (mySkin() ? '王族（騎士）' : CLASSES[cur].name))
         // 轉職要明確確認：第一次按只是「準備轉職」，再按一次才真的轉；切換預覽或 6 秒沒按就取消
-        const ok = add(row, 'button', 'btn big' + (arm ? ' arm' : ''), same ? '目前職業' : arm ? `確認轉職為${C.name}` : `轉職為${C.name}`); ok.disabled = same; ok.style.setProperty('--c', C.c)
+        if (lock) { // 二轉資格未達：顯示條件與目前進度
+            const bl = jobRec(C.base).lv, q = add(el, 'div', 'crQual')
+            add(q, 'b', '', `轉職條件：${B.name} JOB Lv ${JOB_MAX}`); const bar = add(q, 'span', 'jbar'); add(bar, 'i', '').style.width = Math.min(100, (bl / JOB_MAX) * 100) + '%'; add(q, 'em', '', `目前 Lv ${bl}`)
+        }
+        const ok = add(row, 'button', 'btn big' + (arm ? ' arm' : ''), lock ? '🔒 尚未取得資格' : same ? '目前職業' : arm ? `確認轉職為${C.name}` : `轉職為${C.name}`); ok.disabled = same || lock; ok.style.setProperty('--c', C.c)
         ok.onclick = () => {
             const k = CR.cls; initAudio()
             if (CR.arm !== k) { CR.arm = k; tone(520, 0.08, 'triangle', 0.05); crForm(); clearTimeout(CR.armT); CR.armT = setTimeout(() => { if (CR.arm === k) { CR.arm = ''; if (crOpenNow() && CR.mode === 'switch') crForm() } }, 6000); return }
             CR.arm = ''; clearTimeout(CR.armT)
+            if (CLASSES[k].base && !advCan(k)) return crForm()
+            if (ADVT.on) advtEnd()
             if (!setClass(k)) return crForm()
             save.skin = ''; persist(); NET.acc = 9; renderGear(); jobHud()
             tone(660, 0.12, 'triangle', 0.08); tone(990, 0.25, 'triangle', 0.08, 0, 0.1)
@@ -11130,12 +11729,22 @@ function crForm() {
             const gb = add(row, 'button', 'btn crNo', mySkin() ? '王族中' : '王族造型'); gb.type = 'button'; gb.disabled = !!mySkin()
             gb.onclick = () => { if (!setClass('knight')) return; save.skin = 'royal'; persist(); NET.acc = 9; renderGear(); jobHud(); chatLine('sys', '', '你換上了【王族】造型。'); crBuild(); crMark(); crKeep() }
         }
-        add(el, 'div', 'crRules' + (arm ? ' warn' : ''), arm ? `預覽不會改變職業。確定要轉職為${C.name}嗎？再按一次「確認轉職」。` : '點上方的職業只是預覽，不會轉職。轉職不需要任何費用，各職業的 JOB 等級與技能點分開累積，隨時可以換回來。')
+        add(el, 'div', 'crRules' + (arm ? ' warn' : ''), arm ? `預覽不會改變職業。確定要轉職為${C.name}嗎？再按一次「確認轉職」。`
+            : lock ? `${B.name}的 JOB 等級達到 ${JOB_MAX} 就能在這裡轉職為${C.name}。二轉從 JOB Lv 1 重新成長（上限 ${jobMax(CR.cls)}），繼承${B.name}的全部技能與配點效果；轉職免費，隨時可以換回${B.name}或另一個分支。`
+            : C.base ? `${C.name}有自己的 JOB 等級、技能點與技能樹，${B.name}的培養成果完全保留並繼續生效。轉職免費，隨時可以換回${B.name}或另一個分支，各自的進度分開保存。`
+            : '點上方的職業只是預覽，不會轉職。轉職不需要任何費用，各職業的 JOB 等級與技能點分開累積，隨時可以換回來。')
+        if (C.base && isTester() && CR.back === 'town') { // 測試玩家：二轉試玩（演習場次，不影響存檔與資產）
+            const tr = add(el, 'div', 'crTrial'), on = ADVT.on && ADVT.cls === CR.cls
+            add(tr, 'b', '', on ? `試玩中 Lv ${ADVT.lv}` : '測試試玩')
+            for (const lv of ADVT_LV) { const tb = add(tr, 'button', 'btn' + (on && ADVT.lv === lv ? ' on' : ''), 'Lv ' + lv); tb.type = 'button'; tb.onclick = () => { const k = CR.cls; advtStart(k, lv); tone(660, 0.1, 'triangle', 0.07); tone(990, 0.2, 'triangle', 0.07, 0, 0.08); chatLine('sys', '', `【測試】開始試玩${CLASSES[k].name} JOB Lv ${lv}：已自動配點，可到「技能」調整。試玩期間的出征都是演習（不掉寶、不結算、不給經驗），不會改變你的存檔。`); crClose(); advtHud() } }
+            if (ADVT.on) { const xb = add(tr, 'button', 'btn crNo', '結束試玩'); xb.type = 'button'; xb.onclick = () => { advtEnd(); advtHud(); chatLine('sys', '', '【測試】已結束二轉試玩。'); crBuild(); crForm(); crKeep() } }
+            tr.title = '直接指定二轉 JOB 等級並自動配點，出征為演習場次：不掉寶、不結算、不給經驗，不影響存檔。'; add(tr, 'small', '', '指定等級、自動配點；出征為演習，不影響存檔')
+        }
         CR.submit = null; CR.upd = null
     }
 }
 function crMark() {
-    for (const b of $('#crList').children) b.classList.toggle('on', b.dataset.k === CR.cls)
+    for (const b of $('#crList').children) { const on = b.dataset.k === CR.cls; b.classList.toggle('on', on); if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
     const bar = $('#crSkills'); for (let i = 0; i < bar.children.length; i++) bar.children[i].classList.toggle('on', i === CR.slot)
 }
 function crPick(k, first) {
@@ -11155,7 +11764,7 @@ function crPick(k, first) {
     const more = add(el, 'div', 'crMore')
     add(more, 'h4', '', '職業特色')
     const ul = add(more, 'ul', 'crPts'); for (const [a, b] of I.pts) { const li = add(ul, 'li', ''); add(li, 'b', '', a); add(li, 'span', '', b) }
-    if (CR.guild && C.lines) { add(more, 'h4', '', '職業能力'); const ul2 = add(more, 'ul', 'crLines'); for (const l of C.lines) add(ul2, 'li', '', jobOn() && JT[k] && /^(技能|法術)：/.test(l) ? '六招技能：' + JT[k].skills.map((s) => WEAPONS[s].name).join('、') : l) }
+    if (CR.guild && C.lines) { add(more, 'h4', '', '職業能力'); const ul2 = add(more, 'ul', 'crLines'); for (const l of C.lines) add(ul2, 'li', '', jobOn() && JT[k] && /^(技能|法術)：/.test(l) ? (C.base ? '四招專屬技能：' : '六招技能：') + JT[k].skills.map((s) => WEAPONS[s].name).join('、') : l) }
     add(more, 'div', 'crMeta', `生命 ${C.hp}　｜　閃避「${C.dash}」冷卻 ${C.dashCd} 秒　｜　${I.ult.gauge}集滿施放「${I.ult.name}」`)
     const tg = add(el, 'button', 'crFold', '職業特色 ▾'); tg.type = 'button'; tg.onclick = () => { const on = el.classList.toggle('open'); tg.textContent = on ? '收起 ▴' : '職業特色 ▾'; requestAnimationFrame(crFit) }
     el.classList.remove('open'); el.scrollTop = 0
@@ -11192,7 +11801,7 @@ function crPlay(i) {
 }
 // 把怪物放進場：一次一小群，從畫面外圍走進來（近戰職業放近一點，才不用等牠們走過來）
 function crSpawn(dt) {
-    const S = CR.slots[CR.slot], melee = G.cls === 'knight' || G.cls === 'swordsman'
+    const S = CR.slots[CR.slot], melee = G.bc === 'knight' || G.bc === 'swordsman'
     const cap = S.ult ? 26 : CR.max ? 18 : 12
     let alive = 0; for (const e of G.enemies) if (e.hp > 0) alive++
     CR.spT -= dt
@@ -11213,13 +11822,13 @@ function crTick(dt, now) {
     crSpawn(dt)
     // 必殺技：一輪結束後隔一下再放
     if (S.ult) {
-        if (G.ovT <= 0 && !G.fury && (CR.ultT -= dt) <= 0) { CR.ultT = 2.2; G.ovN = 0; (G.cls === 'knight' ? whirl : G.cls === 'mage' ? overload : ULT[G.cls][1])() }
+        if (G.ovT <= 0 && !G.fury && (CR.ultT -= dt) <= 0) { CR.ultT = 2.2; G.ovN = 0; (G.C.ult ? ADV_KIT[G.cls].ult : G.bc === 'knight' ? whirl : G.bc === 'mage' ? overload : ULT[G.cls][1])() }
     } else G.ovC = 0
     G.ovNeed = 1e9
     // 閃避：武士／法師往敵人衝，騎士／弓手往外翻；然後走回場中央
     if (CR.homeT > 0) CR.homeT -= dt
     if (S.dash && p.dashT <= 0 && (CR.dashT -= dt) <= 0) {
-        const e = nearestEnemy(p.x, p.y, 400), toward = G.cls === 'swordsman' || G.cls === 'mage'
+        const e = nearestEnemy(p.x, p.y, 400), toward = G.bc === 'swordsman' || G.bc === 'mage'
         let a = e ? Math.atan2(e.y - p.y, e.x - p.x) + (toward ? 0 : Math.PI + rnd(-0.6, 0.6)) : rnd(0, TAU)
         if (Math.hypot(p.x, p.y) > 60) a = Math.atan2(-p.y, -p.x) // 離場中央太遠就往回閃
         p.fa = a; p.dir = dirOf(Math.cos(a), Math.sin(a)); p.dashCd = 0; dash()
@@ -11231,7 +11840,7 @@ function crTick(dt, now) {
     update(dt)
     G.lvlQueue = 0
     // 怪物停在角色身邊圍成一圈（遠程職業遠一點），不會疊在角色身上把人蓋住——展示用，出征時不會這樣。「見切」要被打到才會發動，所以不擋
-    const keep = G.cls === 'mage' || G.cls === 'archer' ? 84 : S.k === 'parry' ? 0 : 46
+    const keep = G.bc === 'mage' || G.bc === 'archer' ? 84 : S.k === 'parry' ? 0 : 46
     if (keep) for (const e of G.enemies) {
         if (e.hp <= 0) continue
         const dx = e.x - p.x, dy = (e.y - p.y) / 0.7, d2 = Math.hypot(dx, dy) || 1
@@ -12522,7 +13131,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
-window.__game = { get RAID() { return RAID }, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { get RAID() { return RAID }, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }

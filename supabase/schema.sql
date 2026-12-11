@@ -760,13 +760,18 @@ begin
     return jsonb_array_length(p_pool) - 1;
 end $$;
 
+-- 裝備穿戴用的職業：進階職業 → 它的一轉職業（沒有設定 = 自己；二轉見「二轉（進階職業）」）
+create or replace function public._cls_base(p_cls text, p_cfg jsonb) returns text
+language sql immutable set search_path = '' as $$
+    select coalesce(p_cfg -> 'job' -> 'adv' -> p_cls ->> 'base', p_cfg -> 'job' -> 'base' ->> p_cls, p_cls)
+$$;
 -- 這個職業穿得上嗎（p_cls 空白 = 不限）：通用、自己職業的、或借穿的職業（game_config.loot 的 wear）。和 src/loot.js 的 wearOK 一樣
 -- v1.1.1：借穿只限武器以外（items.w = 1 是武器）：弓手不能拿法杖、武士不能拿騎士劍
 create or replace function public._wear_ok(p_k text, p_cls text, p_cfg jsonb) returns boolean
 language sql immutable set search_path = '' as $$
     select coalesce(p_cls, '') = '' or (p_cfg -> 'items' -> p_k ->> 'c') is null
-        or (p_cfg -> 'items' -> p_k ->> 'c') = p_cls
-        or ((p_cfg -> 'items' -> p_k ->> 'c') = (p_cfg -> 'wear' ->> p_cls) and coalesce((p_cfg -> 'items' -> p_k ->> 'w')::integer, 0) <> 1)
+        or (p_cfg -> 'items' -> p_k ->> 'c') in (p_cls, public._cls_base(p_cls, p_cfg)) -- 進階職業（二轉）沿用一轉職業的裝備與武器
+        or ((p_cfg -> 'items' -> p_k ->> 'c') = (p_cfg -> 'wear' ->> public._cls_base(p_cls, p_cfg)) and coalesce((p_cfg -> 'items' -> p_k ->> 'w')::integer, 0) <> 1)
 $$;
 
 -- v1.1.1 測試中的新道具保護：只存在測試設定（loot_beta）、正式設定（loot）還沒有的道具，舊版用戶端讀檔時會當成「不認得的道具」丟掉。
@@ -1015,6 +1020,11 @@ begin
            or (dg ? 'need' and not exists (select 1 from public.run_firsts f where f.user_id = uid and f.dungeon = dg ->> 'need' and f.diff = 0)) then
             return jsonb_build_object('ok', false, 'reason', 'locked');
         end if;
+    end if;
+    -- 進階職業（二轉）：這份設定要有開放，而且雲端存檔的一轉職業已達等級上限
+    if (c -> 'job' -> 'adv' -> p_cls is not null or c -> 'job' -> 'base' -> p_cls is not null)
+       and not public._job_can((select s.data from public.saves s where s.user_id = uid), p_cls, c) then
+        return jsonb_build_object('ok', false, 'reason', 'cls');
     end if;
     delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
     insert into public.runs (user_id, dungeon, diff, cls, env, cv, pv) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12), coalesce(public._client() ->> 'ch', 'prod'), coalesce((public._client() ->> 'v')::integer, 0), public._pace_pv(dg)) returning id into rid; -- pv（v1.12.0）：這一場的時間軸規則，開場時決定、之後不變 -- env：這一場從哪一站開始（GM 傳奇事件只列出自己這一站的場次）
@@ -1749,7 +1759,19 @@ grant execute on function public.run_start(text, integer, text), public.run_drop
 -- 升到下一級需要的經驗（和 game.js 的 jobNeed 相同）
 create or replace function public._job_need(p_curve jsonb, p_lv integer) returns integer
 language sql immutable set search_path = '' as $$
-    select (round(((p_curve ->> 0)::numeric + (p_curve ->> 1)::numeric * (p_lv - 1) + (p_curve ->> 2)::numeric * (p_lv - 1)::numeric ^ 2) / 10) * 10)::integer
+    select ((round(((p_curve ->> 0)::numeric + (p_curve ->> 1)::numeric * (p_lv - 1) + (p_curve ->> 2)::numeric * (p_lv - 1)::numeric ^ 2) / 10) * 10)
+        * coalesce((p_curve ->> 3)::numeric, 1))::integer -- 第 4 個數字（沒有 = 1）：整條曲線的倍率（二轉職業，見 _job_j）
+$$;
+-- ── 二轉（進階職業，v1.15.0）：設定在 job.adv = { 進階職業: { base 一轉職業, max 等級上限, mul 升級需求倍率 } }，
+--    只存在「開放二轉的那份設定」裡（測試期間只有 loot_beta：一般玩家的設定沒有 adv，伺服器就不承認任何二轉職業的經驗、技能點與出征）。
+--    job.base = { 進階職業: 一轉職業 } 兩份設定都有：只用來判斷裝備穿戴（二轉沿用一轉職業的裝備），不代表開放。
+--    進階職業有自己的 save.job[職業] 紀錄（等級、經驗、技能樹、攜帶技能），一轉的紀錄完全不動；資格 = 一轉職業達到 job.max。
+-- 這個職業實際使用的 JOB 設定（等級上限與升級曲線換成該職業的）
+create or replace function public._job_j(p_j jsonb, p_cls text) returns jsonb
+language sql immutable set search_path = '' as $$
+    select case when p_j -> 'adv' -> p_cls is null then p_j else p_j || jsonb_build_object(
+        'max', coalesce((p_j -> 'adv' -> p_cls ->> 'max')::integer, (p_j ->> 'max')::integer, 50),
+        'curve', jsonb_build_array(p_j -> 'curve' -> 0, p_j -> 'curve' -> 1, p_j -> 'curve' -> 2, coalesce((p_j -> 'adv' -> p_cls ->> 'mul')::numeric, 1))) end
 $$;
 -- 這個等級累計可得的技能點（和 game.js 的 jobSpAt 相同）
 create or replace function public._job_sp(p_lv integer) returns integer
@@ -1777,13 +1799,24 @@ begin
     return jsonb_build_object('lv', lv, 'xp', floor(xp), 'xv', xv);
 end $$;
 
+-- 存檔 p_d 可以使用職業 p_cls 嗎：一轉職業一律可以；進階職業要這份設定有開放（job.adv），而且它的一轉職業已達等級上限
+create or replace function public._job_can(p_d jsonb, p_cls text, p_cfg jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+    select case
+        when p_cfg -> 'job' -> 'adv' -> p_cls is not null then
+            (public._job_lvxp(case when jsonb_typeof(p_d -> 'job') = 'object' then p_d -> 'job' -> (p_cfg -> 'job' -> 'adv' -> p_cls ->> 'base') end, p_cfg -> 'job') ->> 'lv')::integer
+                >= coalesce((p_cfg -> 'job' ->> 'max')::integer, 50)
+        when p_cfg -> 'job' -> 'base' -> p_cls is not null then false
+        else true end
+$$;
+
 -- 內部：替存檔 p_d 的職業 p_cls 加 p_xp 經驗（會升級）。回傳 { d, lv0, lv1, xp }
 --   v1.13.1：經驗真的增加時記下 at = 伺服器時間（毫秒）＝「達到目前等級與經驗的時間」，勇者榜同分時先達到的在前。
 --   at 只由伺服器寫入（_job_guard 擋下用戶端的改動）；已滿級、沒加到經驗時不變。
 create or replace function public._job_add(p_d jsonb, p_cls text, p_xp integer, p_cfg jsonb) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare
-    j   jsonb := p_cfg -> 'job';
+    j   jsonb := public._job_j(p_cfg -> 'job', p_cls);
     mx  integer := coalesce((j ->> 'max')::integer, 50);
     r   jsonb;
     s   jsonb;
@@ -1792,8 +1825,8 @@ declare
     xp  numeric;
     jb  jsonb;
 begin
-    if j is null or p_cls is null or not coalesce(j -> 'nodes' ? p_cls, false) or coalesce(p_xp, 0) <= 0 then
-        return jsonb_build_object('d', p_d, 'lv0', null, 'lv1', null, 'xp', 0);
+    if j is null or p_cls is null or not coalesce(j -> 'nodes' ? p_cls, false) or coalesce(p_xp, 0) <= 0 or not public._job_can(p_d, p_cls, p_cfg) then
+        return jsonb_build_object('d', p_d, 'lv0', null, 'lv1', null, 'xp', 0); -- 進階職業沒有資格（或這份設定沒開放）：不給經驗
     end if;
     jb := case when jsonb_typeof(p_d -> 'job') = 'object' then p_d -> 'job' else '{}'::jsonb end;
     r := case when jsonb_typeof(jb -> p_cls) = 'object' then jb -> p_cls else '{}'::jsonb end;
@@ -1854,7 +1887,7 @@ begin
     for cls, r in select t.k, t.x from jsonb_each(p_new -> 'job') t(k, x) loop
         if jsonb_typeof(r) <> 'object' then nj := nj - cls; fixed := true; continue; end if;
         o := oj -> cls;
-        s := public._job_lvxp(o, j); -- 雲端的等級與經驗（沒有紀錄 = Lv 1、0 經驗）
+        s := public._job_lvxp(o, public._job_j(j, cls)); -- 雲端的等級與經驗（沒有紀錄 = Lv 1、0 經驗）；進階職業用自己的上限與曲線
         if (r -> 'lv') is distinct from (s -> 'lv') or (r -> 'xp') is distinct from (s -> 'xp') or (r -> 'xv') is distinct from (s -> 'xv') then
             -- 數字寫法不同（1 和 1.0）不算改動
             if not (jsonb_typeof(r -> 'lv') = 'number' and jsonb_typeof(r -> 'xp') = 'number' and jsonb_typeof(r -> 'xv') = 'number'
@@ -1872,9 +1905,8 @@ begin
             r := r || jsonb_build_object('rs', o -> 'rs'); fixed := true;
         end if;
         -- 技能點：花掉的點數（節點等級 × 每級點數，超過最高等級的部分照最高等級算）不能超過等級可得的點數
-        nd := j -> 'nodes' -> cls;
+        nd := j -> 'nodes' -> cls; spent := 0;
         if nd is not null and jsonb_typeof(r -> 'n') = 'object' then
-            spent := 0;
             for id, v in select t.k, t.x from jsonb_each(r -> 'n') t(k, x) loop
                 continue when not (nd ? id) or jsonb_typeof(v) <> 'number';
                 spent := spent + least(greatest(floor((v #>> '{}')::numeric), 0), (nd -> id ->> 0)::numeric) * (nd -> id ->> 1)::numeric;
@@ -1882,6 +1914,10 @@ begin
             if spent > public._job_sp((s ->> 'lv')::integer) then
                 r := r || jsonb_build_object('n', '{}'::jsonb, 'load', 'null'::jsonb); fixed := true;
             end if;
+        end if;
+        -- 進階職業：沒有資格（一轉未滿級，或這份設定沒開放）時不能配點（資格看雲端的一轉等級，用戶端改不了）
+        if spent > 0 and (j -> 'adv' -> cls is not null or j -> 'base' -> cls is not null) and not public._job_can(p_old, cls, p_cfg) then
+            r := r || jsonb_build_object('n', '{}'::jsonb, 'load', 'null'::jsonb); fixed := true;
         end if;
         nj := nj || jsonb_build_object(cls, r);
     end loop;
@@ -1927,7 +1963,8 @@ begin
         end loop;
     end if;
     if slot is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
-    if (public._job_lvxp(d -> 'job' -> p_cls, j) ->> 'lv')::integer >= coalesce((j ->> 'max')::integer, 50) then return jsonb_build_object('ok', false, 'reason', 'max'); end if;
+    if not public._job_can(d, p_cls, c) then return jsonb_build_object('ok', false, 'reason', 'cls'); end if; -- 進階職業：要有資格
+    if (public._job_lvxp(d -> 'job' -> p_cls, public._job_j(j, p_cls)) ->> 'lv')::integer >= coalesce((public._job_j(j, p_cls) ->> 'max')::integer, 50) then return jsonb_build_object('ok', false, 'reason', 'max'); end if;
     n := greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1);
     d := jsonb_set(d, array['bag', slot::text], case when n > 1 then v || jsonb_build_object('n', n - 1) else 'null'::jsonb end);
     res := public._job_add(d, p_cls, floor(coalesce((j ->> 'book')::numeric, 0) * coalesce((j ->> 'rate')::numeric, 1))::integer, c);
@@ -1943,6 +1980,7 @@ language sql immutable set search_path = '' as $$
         where t.k in ('name', 'cls', 'mute', 'set', 'news', 'hatShow', 'ep', 'dgSel', 'dfSel')), '{}'::jsonb) || jsonb_build_object('gold', 0)
 $$;
 
+revoke execute on function public._job_j(jsonb, text), public._cls_base(text, jsonb), public._job_can(jsonb, text, jsonb) from public, anon, authenticated;
 revoke execute on function public._job_need(jsonb, integer), public._job_sp(integer), public._job_lvxp(jsonb, jsonb), public._job_add(jsonb, text, integer, jsonb),
     public._job_run(public.runs, integer, numeric, boolean, jsonb), public._job_guard(jsonb, jsonb, jsonb), public._fresh_save(jsonb), public.use_jobbook(text, integer) from public, anon, authenticated;
 grant execute on function public.use_jobbook(text, integer) to authenticated;
@@ -1974,9 +2012,9 @@ declare
 begin
     if j is null then return jsonb_build_object('cls', o, 'total', 0, 'books', 0, 'book', bk); end if;
     for cls in select t.k from jsonb_object_keys(coalesce(j -> 'nodes', '{}'::jsonb)) t(k) order by array_position(array['knight', 'mage', 'archer', 'swordsman'], t.k), t.k loop
-        s := public._job_lvxp(case when jsonb_typeof(p_d -> 'job') = 'object' then p_d -> 'job' -> cls end, j);
+        s := public._job_lvxp(case when jsonb_typeof(p_d -> 'job') = 'object' then p_d -> 'job' -> cls end, public._job_j(j, cls));
         lv := (s ->> 'lv')::integer; cum := (s ->> 'xp')::bigint;
-        for l in 1 .. lv - 1 loop cum := cum + public._job_need(j -> 'curve', l); end loop;
+        for l in 1 .. lv - 1 loop cum := cum + public._job_need(public._job_j(j, cls) -> 'curve', l); end loop; -- 進階職業照自己的曲線算（回溯沙漏返還的手記也照實際累積的經驗）
         tot := tot + cum;
         o := o || jsonb_build_object(cls, jsonb_build_object('lv', lv, 'xp', (s ->> 'xp')::bigint, 'cum', cum));
     end loop;
@@ -3490,7 +3528,7 @@ begin
     select * into sv from public.saves where user_id = p_user;
     return jsonb_build_object('id', pf.id, 'name', coalesce(pf.name, sv.data ->> 'name'), 'role', pf.role, 'banned', pf.banned, 'guest', public._is_guest(p_user), 'created', pf.created_at, 'seen', pf.last_seen,
         'rev', sv.rev, 'upd', sv.updated_at, 'gold', coalesce(sv.data -> 'gold', '0'::jsonb), 'dia', coalesce(sv.data -> 'dia', '0'::jsonb), 'wins', sv.data -> 'wins',
-        'job', (select jsonb_object_agg(jb.k, public._job_lvxp(jb.v, c -> 'job')) from jsonb_each(case when jsonb_typeof(sv.data -> 'job') = 'object' then sv.data -> 'job' else '{}'::jsonb end) jb(k, v)),
+        'job', (select jsonb_object_agg(jb.k, public._job_lvxp(jb.v, public._job_j(c -> 'job', jb.k))) from jsonb_each(case when jsonb_typeof(sv.data -> 'job') = 'object' then sv.data -> 'job' else '{}'::jsonb end) jb(k, v)),
         'firsts', coalesce((select jsonb_agg(f.dungeon || '@' || f.diff order by f.dungeon, f.diff) from public.run_firsts f where f.user_id = p_user), '[]'::jsonb),
         'items', coalesce((select jsonb_agg(jsonb_build_object('loc', l.loc, 'pos', l.pos, 'k', l.x ->> 'k', 'u', l.x -> 'u', 'e', coalesce(l.x -> 'e', '0'::jsonb), 'n', coalesce(l.x -> 'n', '1'::jsonb),
                 'q', c -> 'items' -> (l.x ->> 'k') -> 'q', 'gear', (c -> 'items' -> (l.x ->> 'k')) ? 'sell',
@@ -5967,7 +6005,7 @@ begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     return jsonb_build_object('on', public._lg_on(), 'env', ch,
         'runs', coalesce((select jsonb_agg(jsonb_build_object('run', x.id, 'uid', x.user_id, 'name', coalesce(x.name, '（未命名）'), 'role', x.role, 'cls', x.cls,
-                'jl', coalesce((public._job_lvxp(case when jsonb_typeof(x.data -> 'job') = 'object' then x.data -> 'job' -> x.cls end, c -> 'job') ->> 'lv')::integer, 1),
+                'jl', coalesce((public._job_lvxp(case when jsonb_typeof(x.data -> 'job') = 'object' then x.data -> 'job' -> x.cls end, public._job_j(c -> 'job', x.cls)) ->> 'lv')::integer, 1),
                 'dg', x.dungeon, 'df', x.diff, 's', floor(extract(epoch from now() - x.started_at))::integer, 'ev', x.ev, 'old', coalesce(x.cv, 0) < mv) order by x.started_at desc)
             from (select distinct on (r.user_id) r.id, r.user_id, r.cls, r.dungeon, r.diff, r.started_at, r.settled_at, r.is_test, r.cv, p.name, p.role, s.data,
                          (select e.status || ':' || e.mode from public.legend_events e where e.run = r.id and e.status <> 'cancelled') as ev
