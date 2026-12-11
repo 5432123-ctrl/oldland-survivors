@@ -66,7 +66,7 @@ window.OLRaid = function (E) {
         const chip = document.createElement('button'); chip.id = 'raidChip'; chip.className = 'hidden'; chip.onclick = () => open()
         const town = $('#town'); if (town) town.appendChild(chip)
         const hud = document.createElement('div'); hud.id = 'raidHud'; hud.className = 'hidden'
-        hud.innerHTML = '<div id="raidRage" class="hidden"><b></b></div><div id="raidInfo"></div><div id="raidDn"></div><div id="raidTeam"></div><div id="raidTip"></div><div id="raidCards" class="hidden"><div class="rct"><b id="raidCardTtl"></b><span id="raidCardSub"></span></div><div id="raidCardRow"></div><div id="raidCardBar"><i></i></div><div class="rch">點選或按 1 / 2 / 3　・　安全時間內王不會行動、不會受傷；時間到會自動選擇剩下的強化</div></div>'
+        hud.innerHTML = '<div id="raidCd"></div><div id="raidRage" class="hidden"><b></b></div><div id="raidInfo"></div><div id="raidDn"></div><div id="raidTeam"></div><div id="raidTip"></div><div id="raidCards" class="hidden"><div class="rct"><b id="raidCardTtl"></b><span id="raidCardSub"></span></div><div id="raidCardRow"></div><div id="raidCardBar"><i></i></div><div class="rch">點選或按 1 / 2 / 3　・　安全時間內王不會行動、不會受傷；時間到會自動選擇剩下的強化</div></div>'
         $('#hud').appendChild(hud)
         const menu = document.createElement('div'); menu.id = 'raidMenu'; menu.className = 'screen overlay hidden'
         menu.innerHTML = '<div class="box"><h2>討伐進行中</h2><div class="hint" style="font-size:15.5px;line-height:1.7;color:#e8dcb8">團隊討伐不能暫停：隊友還在戰鬥。<br>放棄之後沒有獎勵，也不會扣本週次數；隊友會繼續打下去。</div><button class="btn big" data-m="go">繼續戰鬥</button><button class="btn" data-m="quit">放棄討伐並返回城鎮</button></div>'
@@ -78,7 +78,7 @@ window.OLRaid = function (E) {
     function open() {
         if (B) return
         dom(); E.initAudio(); E.tone(660, 0.08, 'triangle', 0.05); E.hideTip()
-        R.open = true; R.msg = ''; R.html = ''; E.show('#raid', true); render(); poll(true)
+        R.open = true; R.msg = ''; R.html = ''; if (R.view === 'info') R.view = ''; E.show('#raid', true); E.loadSet('raid'); render(); poll(true)
     }
     function close() { R.open = false; E.show('#raid', false); chip() }
     function layout() {
@@ -137,41 +137,100 @@ window.OLRaid = function (E) {
     const maxOf = (b) => ((R.st && R.st.cfg && R.st.cfg.boss && R.st.cfg.boss[b]) || {}).max || 4
     const minOf = (b) => ((R.st && R.st.cfg && R.st.cfg.boss && R.st.cfg.boss[b]) || {}).min || 2
     const clsName = (c) => (E.CLASSES[c] ? E.CLASSES[c].name : '勇者')
-    function weekHtml(w, beta) {
+    // ── 討伐團長的視窗（設計依據：AI自我開發/產品與介面設計Skill〈五〉資訊層級）
+    //    ①焦點：會動的哥布林王（舞台畫布）→ ②一個主要動作 → ③次要動作 → ④狀態：次數用點點、花費寫在按鈕上 → ⑤規則收進 ⓘ
+    const nextCost = (w) => (w ? w.cost : null)
+    const flatPrice = (st) => { const p = st && st.cfg && st.cfg.price; return Array.isArray(p) && p.length && p.every((x) => +x === +p[0]) ? +p[0] : 0 } // 追加價格每場都一樣時，規則頁直接寫出來
+    function weekHtml(w, beta) { // 本週次數：免費（金）＋鑽石追加（藍）的點點；下一次的花費；重置時間
         if (!w) return ''
         const used = w.fu + w.pu, all = w.free + w.extra, left = Math.max(0, w.reset - Date.now()), d = Math.floor(left / 86400000), h = Math.floor((left % 86400000) / 3600000)
-        const next = w.cost == null ? '<b class="no">本週已達上限</b>' : +w.cost === 0 ? `<b class="ok">免費</b>（剩 ${w.free - w.fu} 次）` : `<b class="dia">◆ ${w.cost}</b>（追加第 ${w.pu + 1} / ${w.extra} 次）`
-        return `<div class="rweek"><div><span>本週討伐</span><b>${used} / ${all}</b></div><div><span>下一次</span>${next}</div><div><span>持有${beta ? '測試' : ''}鑽石</span><b class="dia">◆ ${Math.floor(w.dia).toLocaleString()}</b></div><div><span>重置</span><b>週一 00:00（${d ? d + ' 天 ' : ''}${h} 小時後）</b></div></div>`
-            + '<div class="hint">每週 ' + w.free + ' 次免費＋最多 ' + w.extra + ' 次鑽石追加；只有<b>討伐成功</b>才會扣次數與鑽石，失敗或放棄都不扣。</div>'
-            + (beta ? '<div class="hint rbeta">🧪 Beta 測試：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
+        let pips = ''; for (let i = 0; i < all; i++) pips += `<i class="${i < w.free ? 'f' : 'd'}${i < used ? ' u' : ''}"></i>`
+        const c = nextCost(w), next = c == null ? '<b class="no">本週已滿</b>' : +c === 0 ? '<b class="ok">下次免費</b>' : `<b class="dia">下次 ◆ ${c}</b>`
+        return `<div class="rwk" title="每週 ${w.free} 次免費＋${w.extra} 次鑽石追加；只有討伐成功才扣"><div class="rpips">${pips}</div><span class="rwn">${used} / ${all}</span>${next}<span class="rrs">${d ? d + '天' : ''}${h}時後重置</span></div>`
+            + (c > 0 ? `<div class="rdia">持有${beta ? '測試' : ''}鑽石 ◆ ${Math.floor(w.dia).toLocaleString()}・成功才扣</div>` : '')
+    }
+    const myWpn = () => ({ knight: 'sword', mage: 'staff', archer: 'bow', swordsman: 'blade' })[E.myCls()] || 'sword'
+    function lootHtml() { // 戰利品：直接給玩家看圖示（名稱在提示），稀有裝備用玩家自己職業的武器
+        const ks = ['purse2', 'stone', 'jobbook', 'pot_w', 'g_' + myWpn() + '2', 'g_' + myWpn() + '3', 'g_' + myWpn() + '4']
+        return '<div class="rloot">' + ks.filter((k) => E.ITEMS[k]).map((k) => { const I = E.ITEMS[k]; return `<span class="slot q${I.q || 0}" title="${esc(I.name)}"><i class="ico" style="${E.icoPos(I)}"></i></span>` }).join('') + '<em>？</em></div>'
+    }
+    function heroHtml(D, lock, sm, st) {
+        const tags = D.tag.split('・').map((t) => `<i>${t}</i>`).join('')
+        return `<div class="rhero${lock ? ' lock' : ''}${sm ? ' sm' : ''}"><canvas id="raidHeroC"></canvas><div class="rht"><b>${D.name}</b><span>${D.title}</span></div><div class="rhc">${tags}</div>`
+            + `<button class="rinfo" data-a="info" data-keep="1" title="討伐規則">?</button>${lock ? '<div class="rhl">🔒</div>' : ''}</div>`
+    }
+    function infoHtml(st, D) { // 規則：需要時才看
+        const w = st && st.week, beta = st && st.env === 'beta'
+        return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
+            + '<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～5 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記、白色治癒藥水，以及〈哥布林之夜〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>'
+            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li><li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
+            + (beta ? '<div class="hint rbeta">🧪 Beta：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
+            + '<button class="btn" data-a="home" data-keep="1">返回</button></div>'
     }
     function render() {
         if (!R.open) return
-        const st = R.st, D = BOSSES[R.boss]; let h = ''
-        h += `<div class="rboss${(st && (st.room || R.view === 'list')) || (E.H < 520 && E.W > E.H) ? ' min' : ''}"><div class="rbn"><b>${D.name}</b><span>${D.title}</span></div><div class="rbt">${D.tag}</div><div class="rbl">${D.lore}</div><ul>${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
-            + '<div class="rbd">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～5 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記、白色治癒藥水，以及〈哥布林之夜〉稀有裝備（<span style="color:#6aa8ff">藍</span>／<span style="color:#c38bff">紫</span>／<span style="color:#ff6a5a">紅</span>）。</div>'
-            + (st && st.unl && st.unl[R.boss] === false ? `<div class="rlock">🔒 尚未解鎖：${needTxt(st, R.boss)}</div>` : st && st.unl ? `<div class="rlock ok">✔ 已解鎖（${needTxt(st, R.boss)}）</div>` : '') + '</div>'
-        if (!E.acct()) h += '<div class="rmsg">團隊討伐需要連上伺服器的帳號（訪客帳號也可以）。請確認已經登入並連線。</div>'
-        else if (R.off) h += '<div class="rmsg">伺服器還沒有更新，討伐團暫時不能使用。</div>'
-        else if (!st) h += `<div class="rmsg">${esc(R.msg || '正在向討伐團確認…')}</div>`
+        const st = R.st, D = BOSSES[R.boss], lock = !!(st && st.unl && st.unl[R.boss] === false), rm = st && st.room
+        let h = ''
+        if (R.view === 'info') h = heroHtml(D, lock, true, st) + infoHtml(st, D)
         else {
-            h += weekHtml(st.week, st.env === 'beta')
-            const rm = st.room
-            if (rm && rm.state === 'open') h += roomHtml(rm, st)
-            else if (rm) h += '<div class="rsec"><div class="rmsg">你的隊伍正在戰鬥中。</div><button class="btn big" data-a="back">重返戰場</button></div>'
-            else if (st.unl && st.unl[R.boss] === false) h += lockHtml(st)
-            else h += homeHtml(st)
-            if (R.msg) h += `<div class="rmsg">${esc(R.msg)}</div>`
+            const sm = !!(rm || R.view === 'list')
+            let side = ''
+            if (!E.acct()) side += '<div class="rmsg">團隊討伐需要連上伺服器的帳號（訪客帳號也可以）。請確認已經登入並連線。</div>'
+            else if (R.off) side += '<div class="rmsg">伺服器還沒有更新，討伐團暫時不能使用。</div>'
+            else if (!st) side += `<div class="rmsg">${esc(R.msg || '正在向討伐團確認…')}</div>`
+            else {
+                side += weekHtml(st.week, st.env === 'beta')
+                if (rm && rm.state === 'open') side += roomHtml(rm, st)
+                else if (rm) side += '<div class="rsec"><button class="btn big" data-a="back">重返戰場</button></div>'
+                else if (lock) side += lockHtml(st)
+                else side += homeHtml(st)
+                if (R.msg) side += `<div class="rmsg">${esc(R.msg)}</div>`
+            }
+            h = `<div class="rgrid${sm ? ' sm' : ''}"><div class="rcolL">${heroHtml(D, lock, sm, st)}${!sm && !lock ? lootHtml() : ''}</div><div class="rcolR">${side}</div></div>`
         }
         if (h !== R.html) { R.html = h; $('#raidBody').innerHTML = h }
         for (const b of document.querySelectorAll('#raidBody button')) if (!b.dataset.keep) b.disabled = R.busy || b.dataset.off === '1'
-        layout()
+        layout(); heroGo()
+    }
+    // 舞台：火盆、餘燼與待機的哥布林王（只在視窗開著時畫；圖集沒下載完就先畫背景）
+    let heroRaf = 0
+    function heroGo() { if (!heroRaf && R.open) heroRaf = requestAnimationFrame(heroDraw) }
+    function heroDraw(now) {
+        heroRaf = 0; if (!R.open) return
+        const cv = $('#raidHeroC'); if (!cv) return heroGo()
+        const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1)
+        if (!W || !H) return heroGo()
+        if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr) }
+        const c = cv.getContext('2d'), t = now / 1000, lock = cv.parentNode.classList.contains('lock'), sm = cv.parentNode.classList.contains('sm')
+        c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = false
+        const g0 = E.img('raidGround')
+        if (g0 && g0.width) { c.globalAlpha = 0.55; const s = 0.5; for (let x = 0; x < W; x += g0.width * s) for (let y = 0; y < H; y += g0.height * s) c.drawImage(g0, x, y, g0.width * s, g0.height * s); c.globalAlpha = 1 }
+        else { c.fillStyle = '#1a0f0a'; c.fillRect(0, 0, W, H) }
+        const vg = c.createRadialGradient(W / 2, H * 0.62, 10, W / 2, H * 0.62, Math.max(W, H) * 0.75); vg.addColorStop(0, lock ? 'rgba(40,40,50,0.1)' : 'rgba(150,40,15,0.30)'); vg.addColorStop(1, 'rgba(5,3,2,0.92)'); c.fillStyle = vg; c.fillRect(0, 0, W, H)
+        const kx = sm ? W * 0.78 : W / 2, ky = H * (sm ? 1.18 : 0.94), ks = (sm ? H * 1.9 : H * 1.45) / 200
+        const br = E.img('rp_brazier')
+        if (!sm) for (const bx of [W * 0.13, W * 0.87]) { // 兩邊的火盆
+            const bs = H / 230, fl = 0.75 + 0.25 * Math.sin(t * 9 + bx) * Math.sin(t * 5.3)
+            const fg = c.createRadialGradient(bx, H * 0.62, 2, bx, H * 0.62, 70 * bs * 1.6); fg.addColorStop(0, `rgba(255,150,60,${0.35 * fl})`); fg.addColorStop(1, 'rgba(255,90,20,0)'); c.fillStyle = fg; c.fillRect(bx - 120, 0, 240, H)
+            if (br && br.width) c.drawImage(br, bx - 56 * bs, H * 0.97 - 128 * bs * 0.9, 112 * bs, 128 * bs)
+        }
+        // 王腳下的光
+        c.fillStyle = lock ? 'rgba(0,0,0,0.4)' : `rgba(255,70,30,${0.16 + 0.05 * Math.sin(t * 2)})`; c.beginPath(); c.ellipse(kx, ky - 4, 60 * ks * 1.4, 22 * ks * 1.4, 0, 0, TAU); c.fill()
+        if (lock) c.filter = 'grayscale(1) brightness(0.45)'
+        const n = E.nfOf('king', 'idle') || 1
+        E.sprTo(c, 'king', 'idle', 0, Math.floor(t * n * 0.9) % n, kx, ky, ks)
+        c.filter = 'none'
+        if (!lock) { // 往上飄的餘燼
+            c.globalCompositeOperation = 'lighter'
+            for (let i = 0; i < 22; i++) { const u = (t * (0.08 + (i % 5) * 0.02) + i * 0.137) % 1, x = ((i * 97.3) % 1 * 0 + (i * 0.618 % 1)) * W + Math.sin(t + i) * 8, y = H * (1 - u); c.globalAlpha = Math.sin(u * Math.PI) * 0.8; c.fillStyle = i % 3 ? '#ff8a3a' : '#ffd27a'; c.fillRect(x, y, 2, 2) }
+            c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1
+        }
+        heroGo()
     }
     // 入場資格（伺服器 boss.<id>.need）：曾經通關對應副本的難度。資格由伺服器驗證，這裡只負責說明
     const needTxt = (st, b) => { const n = (((st && st.cfg && st.cfg.boss) || {})[b] || {}).need, L = Array.isArray(n) ? n : n ? [n] : []; return L.length ? L.map((x) => `曾經通關「${E.dgName(x.dg, x.df | 0)}」`).join('，並且') : '沒有條件' }
     function lockHtml(st) {
-        return `<div class="rsec"><div class="rmsg rlockm">🔒 這個團隊討伐還沒有解鎖</div><div class="hint">解鎖條件：<b>${needTxt(st, R.boss)}</b>。只要曾經通關過一次就永久解鎖，不受每週次數重置影響；沒有等級、裝備或戰力限制。</div>`
-            + '<div class="hint">組隊、隊伍代碼、公開招募、邀請與隨機匹配都需要先解鎖，隊伍裡的每一位隊員都要符合。</div></div>'
+        return `<div class="rsec"><div class="rmsg rlockm">🔒 ${needTxt(st, R.boss)}後解鎖</div><div class="hint">通關一次就永久解鎖；組隊時全隊每個人都要符合。</div></div>`
     }
     function homeHtml(st) {
         const can = st.week && st.week.cost != null
@@ -180,14 +239,15 @@ window.OLRaid = function (E) {
         const ls = st.list || []
         if (R.view === 'list') { // 隊伍列表：公開招募中的隊伍
             h += `<div class="rlt">隊伍列表<span>公開招募中的隊伍 ${ls.length} 支</span></div><div class="rlist big">`
-            if (!ls.length) h += '<div class="hint">目前沒有公開招募的隊伍。可以回上一頁建立隊伍（建立後按「公開招募」就會出現在這裡），或使用隨機匹配。</div>'
+            if (!ls.length) h += '<div class="hint rempty">目前沒有公開招募的隊伍</div>'
             for (const x of ls) h += `<div class="rl"><span><b>${esc(x.lead || '勇者')}</b> 的討伐隊・${(BOSSES[x.boss] || {}).name || ''}</span><i>${x.n} / ${maxOf(x.boss)}</i><button class="btn" data-a="joinr" data-id="${x.id}" data-off="${x.n >= maxOf(x.boss) ? 1 : 0}">${x.n >= maxOf(x.boss) ? '已滿' : '加入'}</button></div>`
             h += '</div><div class="rrow3"><button class="btn" data-a="home">返回</button><button class="btn" data-a="refresh">重新整理</button></div>'
-            return h + '<div class="hint">列表每幾秒會自動更新。加入後等隊長按下出發。</div></div>'
+            return h + '</div>'
         }
-        h += `<div class="rrow3"><button class="btn big" data-a="match" data-off="${can ? 0 : 1}">隨機匹配</button><button class="btn" data-a="create">建立隊伍</button><button class="btn" data-a="list">隊伍列表${ls.length ? '（' + ls.length + '）' : ''}</button></div>`
-        h += '<div class="rjoin"><input id="raidCode" class="field" maxlength="8" placeholder="輸入隊伍代碼" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">加入</button></div>'
-        h += '<div class="hint">隨機匹配：和其他正在匹配的勇者組成 2–4 人隊伍，人到齊（或等待片刻）就自動出發。建立隊伍：用隊伍代碼或邀請找朋友，也可以在隊伍裡按「公開招募」讓其他勇者從隊伍列表加入；由隊長決定何時出發。</div>'
+        const c = nextCost(st.week)
+        h += `<button class="btn big rgo" data-a="match" data-off="${can ? 0 : 1}" title="和其他勇者組成 2–4 人隊伍，人到齊就自動出發">${can ? '隨機匹配' : '本週次數已用完'}${c > 0 ? `<small>◆ ${c}</small>` : ''}</button>`
+        h += `<div class="rrow3"><button class="btn" data-a="create" title="用隊伍代碼或邀請找朋友，隊長決定何時出發">建立隊伍</button><button class="btn" data-a="list">隊伍列表${ls.length ? '（' + ls.length + '）' : ''}</button></div>`
+        h += '<div class="rjoin"><input id="raidCode" class="field" maxlength="8" placeholder="隊伍代碼" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">加入</button></div>'
         return h + '</div>'
     }
     function roomHtml(rm, st) {
@@ -209,7 +269,7 @@ window.OLRaid = function (E) {
             else h += me && me.r ? '<button class="btn" data-a="unready">取消準備</button>' : '<button class="btn big" data-a="ready">準備完成</button>'
             h += '<button class="btn" data-a="leave">離開隊伍</button>'
         }
-        h += '</div><div class="hint">可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）。隊長按下出發後，全隊會一起進入戰場。' + (st.week && st.week.cost > 0 ? `這一場討伐成功會消耗 ◆ ${st.week.cost} ${st.env === 'beta' ? '測試' : ''}鑽石。` : '') + '</div></div>'
+        h += '</div>' + (st.week && st.week.cost > 0 ? `<div class="rcost">討伐成功時消耗 ◆ ${st.week.cost}${st.env === 'beta' ? '（測試鑽石）' : ''}</div>` : '') + '</div>'
         return h
     }
     async function act(a, el) {
@@ -217,6 +277,7 @@ window.OLRaid = function (E) {
         if (R.busy) return
         E.tone(700, 0.05, 'triangle', 0.04)
         if (a === 'match') await call('raid_match', { p_boss: R.boss })
+        else if (a === 'info') { R.view = R.view === 'info' ? '' : 'info'; render() }
         else if (a === 'list' || a === 'home') { R.view = a === 'list' ? 'list' : ''; R.msg = ''; render(); if (a === 'list') poll(true) }
         else if (a === 'refresh') poll(true)
         else if (a === 'create') await call('raid_create', { p_boss: R.boss, p_pub: false })
@@ -258,7 +319,8 @@ window.OLRaid = function (E) {
         B = {
             id: rm.id, key: rm.key, boss: rm.boss, D, me: rm.me | 0, t: N.t, t0: N.t, limit: N.limit, n0: rm.mem.length, slots: rm.mem.map((m) => m.s | 0).sort((a, b) => a - b),
             mem: {}, mates: {}, cast: [], noCap: false, S: null, lastS: performance.now(), host: false, joinAt: performance.now(), evMax: 0, dc: 0, adc: {}, pubT: 0, sT: 0, hudT: 0,
-            ents: new Map(), boss0: null, bound: false, lvInit: false, lvPh: 1, lvTot: 0, lvDone: 0, pick: false, waitTip: 0, cards: null, cardT: 0, ended: false, endT: 0, res: null, sent: false, tip: '', tipT: 0, props: [], drops: 0, lootT: 0, shown: false
+            ents: new Map(), boss0: null, bound: false, lvInit: false, lvPh: 1, lvTot: 0, lvDone: 0, pick: false, waitTip: 0, cards: null, cardT: 0, ended: false, endT: 0, res: null, sent: false, tip: '', tipT: 0, props: [], drops: 0, lootT: 0, shown: false,
+            held: false, cdN: 0, cdK: '', die: null, spew: null, spewDone: false, chgT: 0
         }
         for (const m of rm.mem) { B.mem[m.s] = { n: m.n || '勇者', c: E.CLASSES[m.c] ? m.c : 'knight' } }
         const idx = B.slots.indexOf(B.me), a0 = Math.PI / 2 + (idx - (B.slots.length - 1) / 2) * 0.5
@@ -275,7 +337,7 @@ window.OLRaid = function (E) {
         for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, rr = D.R - 6; B.props.push({ k: 3, t: bra, x: Math.cos(a) * rr, y: Math.sin(a) * rr * 0.7 + 10, fire: 1 }) }
         const c = E.net(); if (c) c.sub('r/' + B.key + '/#')
         fxHook()
-        E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; rage(0); $('#raidDn').textContent = ''
+        E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; rage(0); $('#raidDn').textContent = ''; cdSet('')
         E.show('#btnRetry', true)
         E.playBgm('boss'); E.banner('討伐隊集結・' + D.name)
         bossEnt()
@@ -407,6 +469,7 @@ window.OLRaid = function (E) {
         const S = B.S
         for (let i = 0; i < nG + nW; i++) { const a = rnd(0, TAU), rr = S.R * 0.88; addSpawn(i < nW ? 1 : 0, Math.cos(a) * rr, Math.sin(a) * rr * 0.7) }
     }
+    const GC = 3 // 開場與階段轉換結束前的倒數秒數
     function endSim(res, w) { const S = B.S; if (S.res) return; S.res = res; S.why = w; S.te = S.t; S.m = null; S.arm = 0; ev('end', res, w) }
     function sim(dt) {
         const S = B.S, D = B.D
@@ -442,8 +505,9 @@ window.OLRaid = function (E) {
         if (S.sf) { // 階段轉換的安全時間：王在變身、不行動也不受傷；全員選完（或時間到）才繼續
             const a = S.a; a.t += dt; S.an = 4; S.ak = 7; S.ap = clamp(a.t / a.dur, 0, 1); S.sc = a.s0 + (a.s1 - a.s0) * smooth(clamp(a.t / (a.dur * 0.8), 0, 1))
             const el = S.t - S.s0
-            if (el >= D.safeMin && (S.t >= S.sf || !busy())) {
-                S.pz = Math.min(D.pzCap, S.pz + el); S.sf = 0; S.sc = a.s1; S.a = { k: 'move', t: 0 }; S.cd.atk = 2.6; S.cd.mech = 4.5; S.cd.bomb = 7; S.cd.tgt = 0
+            if (!S.gc && el >= D.safeMin && (S.t >= S.sf || !busy())) S.gc = S.t + GC // 全員選完（或時間到）：3、2、1 倒數後才繼續
+            if (S.gc && S.t >= S.gc) {
+                S.gc = 0; S.pz = Math.min(D.pzCap, S.pz + el); S.sf = 0; S.sc = a.s1; S.a = { k: 'move', t: 0 }; S.cd.atk = 2.6; S.cd.mech = 4.5; S.cd.bomb = 7; S.cd.tgt = 0
                 ev('go', S.ph); tele(0, S.x, S.y, 250, 2.2, D.dmg[S.ph] * 1.4)
                 if (S.ph === 2) addWave(B.n0 + 1, 0); else addWave(B.n0, 2)
             }
@@ -508,7 +572,7 @@ window.OLRaid = function (E) {
         B.S.ok = 0; B.S.gt = 0
         const S = B.S, D = B.D
         S.ph++; S.a = { k: 'roar', t: 0, dur: 3.2, s0: S.sc, s1: D.sc[S.ph] }; S.mi = 0; S.m = null; S.arm = 0; S.vu = 0
-        S.sf = S.t + D.safeMax; S.s0 = S.t // 進入安全時間：清掉小怪、救起倒地的人，變身演出與選卡結束後才繼續（見 sim 的 S.sf）
+        S.sf = S.t + D.safeMax; S.s0 = S.t; S.gc = 0 // 進入安全時間：清掉小怪、救起倒地的人，變身演出與選卡結束後才繼續（見 sim 的 S.sf）
         for (const a of S.ad) ev('adx', a[0], Math.round(a[2]), Math.round(a[3]), a[1]); S.ad = []
         for (const s of B.slots) { const p = S.pl[s]; if (p && p.on && p.dn) { p.ra = S.t; p.rv = 0; p.dt = 0; ev('rev', s) } }
         ev('ph', S.ph)
@@ -644,6 +708,7 @@ window.OLRaid = function (E) {
         applyS(dt)
         lvTick(dt)
         endTick(dt)
+        holdTick(dt)
         if (B.okEnd) { // 秒殺預警：倒數與越來越急的心跳
             const left = B.okEnd - B.t, el = $('#raidRage b')
             if (left > -0.5) { const tx = left > 0 ? '滅世咆哮　' + Math.ceil(left) : '滅世咆哮'; if (el && el.textContent !== tx) el.textContent = tx; B.okBeat -= dt; if (B.okBeat <= 0 && left > 0) { B.okBeat = left > 1.5 ? 0.5 : 0.25; E.tone(left > 1.5 ? 70 : 92, 0.14, 'sine', 0.16, -20); E.tone(left > 1.5 ? 140 : 185, 0.1, 'square', 0.05, 0, 0.02) } }
@@ -664,9 +729,8 @@ window.OLRaid = function (E) {
             if (S.an === 1) { e.state = 'wind'; e.windLen = 1; e.stT = S.ap }
             else if (S.an === 2) { e.state = 'recover'; e.stT = S.ap * 0.45 }
             else if (S.an === 4) { e.state = 'wind'; e.windLen = 1; e.stT = (G.t * 1.3) % 1 }
-            else if (S.ph === 0) { e.state = 'wind'; e.windLen = 1; e.stT = 0 }
             else e.state = 'chase'
-            e.hurt = S.an === 3 ? 0.1 : 0
+            e.hurt = S.an === 3 ? 0.1 : 0; e.idle = S.ph === 0
             if (S.ak === 3 && S.an === 1) e.z = Math.sin(Math.PI * clamp((S.ap - 0.3) / 0.7, 0, 1)) * 120
             else if (S.ak === 4) e.z = (S.ap < 0.12 ? smooth(S.ap / 0.12) : S.ap > 0.93 ? 1 - smooth((S.ap - 0.93) / 0.07) : 1) * 340
             else e.z = 0
@@ -755,10 +819,12 @@ window.OLRaid = function (E) {
             const ph = v[3]; E.banner(B.D.phName[ph]); G.shake = Math.max(G.shake, ph > 1 ? 16 : 8)
             if (ph > 1) { G.telegraphs.length = 0; G.p.god = Math.max(G.p.god || 0, 1); if (!G.p.dead && B.revAt !== v[1]) heal(0.25) } // 階段轉換：清掉地上的攻擊預告、喘口氣回復 25% 生命（同一刻被扶起的人只回到 30%，不再疊加）
             E.tone(70, 1.4, 'sawtooth', 0.13, -28); E.tone(140, 0.9, 'square', 0.05, -60, 0.1); E.sfx('monster-landing', 1, 0)
+            if (ph === 1) cdGo('') // 開戰：數字收掉，交給「第一階段」橫幅與音效
+            else B.chgT = 0
             if (ph > 1) { E.sprFx('shock', S.x, S.y - 40, 0.6, { s: 1.6 + ph * 0.5 }); E.tone(52, 1.8, 'sawtooth', 0.1, 20, 0.3) }
             { const my = B, txt = ph === 1 ? '戰鬥開始！看地上的記號，和隊友配合' : ph === 2 ? '哥布林王巨獸化——小心鎖鏈與落石！' : '滅世巨王現身——戰場開始燃燒，站上符文石打斷咆哮！'; G.pending.push({ t: 2.4, fn: () => { if (B === my && !B.S.m && !B.S.sf) tip(txt, 4) } }) }
         }
-        else if (k === 'go') { E.tone(196, 0.5, 'sawtooth', 0.08, 30); E.tone(392, 0.25, 'triangle', 0.07, 0, 0.1); tip(v[3] === 2 ? '巨獸化完成——小心鎖鏈與落石！' : '滅世巨王現身——戰場開始燃燒，站上符文石打斷咆哮！', 4) }
+        else if (k === 'go') { cdGo('迎戰！'); E.sprFx('shock', S.x, S.y - 40, 0.7, { s: 2.2 + v[3] * 0.4 }); G.shake = Math.max(G.shake, 16); E.sfx('monster-landing', 1, 0); E.tone(58, 1.2, 'sawtooth', 0.13, -20); E.tone(196, 0.5, 'sawtooth', 0.08, 30); E.tone(392, 0.25, 'triangle', 0.07, 0, 0.1); tip(v[3] === 2 ? '巨獸化完成——小心鎖鏈與落石！' : '滅世巨王現身——戰場開始燃燒，站上符文石打斷咆哮！', 4) }
         else if (k === 'm') {
             const mk = v[3], s = v[4]
             E.tone(880, 0.12, 'square', 0.06); E.tone(1175, 0.2, 'square', 0.06, 0, 0.12)
@@ -874,25 +940,116 @@ window.OLRaid = function (E) {
         const avg = tot / Math.max(1, n)
         return B.slots.filter((s) => { const q = S.pl[s]; return q && (q.mv || 0) >= 400 && ((q.dd > 0 && q.dd >= 0.2 * avg) || (q.mp >= 3 && q.mp >= 0.5 * mpx)) })
     }
+
+    // ── 演出（各用戶端自己播放，不同步、不影響戰鬥與結算）
+    // 不自動攻擊的時候：開場集結與選卡、階段轉換（含倒數）、戰鬥結束後
+    const hold = () => { const S = B && B.S; return !!S && (S.ph === 0 || !!S.sf || !!S.res) }
+    function clearAtk() { // 進入安全時間：收掉殘留的攻擊動作、投射物、持續傷害區域與隊友的技能特效
+        const G = E.G; G.p.atkT = 0; G.shots.length = 0
+        for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; if (f.dmg != null || f.mir || f.type === 'fire' || f.type === 'cloud' || f.type === 'hole') G.fx.splice(i, 1) }
+    }
+    function cdSet(t, k) { const el = $('#raidCd'); if (!el) return; if (B) { B.cdK = t } el.textContent = t; el.className = t ? (k || '') : ''; if (t) { void el.offsetWidth; el.classList.add('pop') } }
+    function cdGo(t) { cdSet(t, t ? 'go' : ''); E.tone(523, 0.12, 'square', 0.07); E.tone(784, 0.35, 'triangle', 0.09, 0, 0.08); const my = B; E.G.pending.push({ t: 1.1, fn: () => { if (B === my && B.cdK === t) cdSet('') } }) }
+    function holdTick(dt) {
+        const S = B.S, G = E.G; if (!S) return
+        const h = hold(); B.held = h
+        if (h) clearAtk() // 每一格都清：隊友晚到的攻擊封包、多段連射的後續彈也不會在安全時間出現
+        // 3、2、1 倒數：開場（集結時間最後 3 秒）與階段轉換（全員選完後）
+        const left = S.res ? 0 : S.ph === 0 ? S.T0 - S.t : S.sf && S.gc ? S.gc - S.t : 0, n = left > 0 && left <= GC + 0.05 ? Math.ceil(left) : 0
+        if (n !== B.cdN) { B.cdN = n; if (n) { if (n === GC && B.tipT > 0 && B.tip.indexOf('強化完成') === 0) { B.tipT = 0; $('#raidTip').textContent = '' } cdSet(String(n), 'num'); E.tone(n === 1 ? 660 : 440, 0.14, 'square', 0.07); E.tone(n === 1 ? 330 : 220, 0.2, 'sine', 0.06) } }
+        // 階段轉換：王蓄力、地面震動、低沉的轟鳴
+        if (S.sf && !S.res) {
+            B.chgT += dt; const k = S.gc ? 1.6 : 1
+            if ((B.chgT % 0.55) < dt) { G.shake = Math.max(G.shake, 3 * k); G.fx.push({ type: 'puff', x: S.x + rnd(-70, 70), y: S.y + rnd(-14, 20), t: 0, life: 0.6, c: '#8a7458' }) }
+            if ((B.chgT % 1.3) < dt) E.tone(46, 0.7, 'sawtooth', 0.05 * k, 12)
+        }
+        if (S.res === 'win') dieTick(dt)
+    }
+    // 王的死亡：身體震動、連續小爆炸、火花與煙霧，逐漸淡出（DIE 秒）；戰利品從王身上依序噴出，全部落地後才能撿
+    const DIE = 4.6
+    function dieTick(dt) {
+        const G = E.G, d = B.die
+        if (d) {
+            d.t += dt; d.at = (d.at || 0) + dt
+            const sc = d.scale, bx = () => d.x + rnd(-38, 38) * sc, by = () => d.y - rnd(20, 130) * sc
+            if (d.t < 3 && d.at >= 0.17) { d.at = 0; E.sprFx('explosion', bx(), by(), 0.45, { s: rnd(0.45, 0.85) }); G.fx.push({ type: 'puff', x: bx(), y: by(), t: 0, life: 0.22, c: '#ffd27a' }); E.tone(rnd(90, 150), 0.12, 'sawtooth', 0.05, -40) }
+            if (d.t > 2.2 && d.at >= 0.12) { d.at = 0; G.fx.push({ type: 'puff', x: d.x + rnd(-50, 50) * sc, y: d.y - rnd(0, 90) * sc, t: 0, life: 0.9, c: '#3c3430' }) }
+            if (!d.boom && d.t >= 3) { d.boom = 1; E.sprFx('shock', d.x, d.y - 50 * sc, 0.8, { s: 2.6 }); E.sprFx('explosion', d.x, d.y - 60 * sc, 0.6, { s: 1.8 }); G.shake = Math.max(G.shake, 16); E.sfx('monster-death', 1, 0); E.tone(48, 1, 'sawtooth', 0.12, -20) }
+        }
+        const sp = B.spew; if (!sp || B.spewDone) return
+        if (d && d.t < 0.9) return // 先讓大家看王倒下，再開始噴寶
+        sp.next -= dt
+        if (sp.i < sp.q.length && sp.next <= 0) {
+            const o = sp.q[sp.i], to = sp.spots[sp.i]; sp.i++
+            sp.fly.push({ k: 7, fl: 1, it: o, x0: sp.x, y0: sp.y, x1: to[0], y1: to[1], x: sp.x, y: sp.y, z: 0, t: 0, dur: 0.62, h: 110 + rnd(0, 40) })
+            E.tone(300 + (o.q || 0) * 60, 0.16, 'triangle', 0.05, 500)
+            const nx = sp.q[sp.i]; sp.next = !nx ? 0 : sp.i === sp.q.length - 1 && (nx.q | 0) >= 3 ? 0.75 : 0.3 // 最後一件是紫色以上：多停一下
+        }
+        for (let i = sp.fly.length - 1; i >= 0; i--) {
+            const f = sp.fly[i]; f.t += dt; const k = Math.min(1, f.t / f.dur)
+            f.x = f.x0 + (f.x1 - f.x0) * k; f.y = f.y0 + (f.y1 - f.y0) * k; f.z = 4 * f.h * k * (1 - k)
+            if (k >= 1) {
+                sp.fly.splice(i, 1); const o = f.it
+                E.dropAdd({ type: 'gear', k: o.k, n: o.n, x: f.x1, y: f.y1, t: 0, hold: 1 })
+                G.fx.push({ type: 'puff', x: f.x1, y: f.y1, t: 0, life: 0.3, c: '#d8c8a0' })
+                E.tone(700 + (o.q || 0) * 140, 0.1, 'triangle', 0.06); if ((o.q | 0) >= 4) E.rareSfx(o.q | 0)
+            }
+        }
+        if (sp.i >= sp.q.length && !sp.fly.length) { // 全部落地：開放拾取
+            B.spewDone = true; B.lootT = 0
+            for (const it of G.items) if (it.hold) delete it.hold
+            tip('戰利品掉落了！不撿也不會遺失', 6)
+        }
+    }
+    function spots(n, x, y) { // 戰利品的落點：繞著王的位置排一圈，彼此不重疊、不超出戰場
+        const out = [], a0 = Math.random() * TAU, R0 = 105 + n * 6
+        for (let i = 0; i < n; i++) {
+            const a = a0 + (i / n) * TAU + rnd(-0.18, 0.18), r = R0 + rnd(-12, 12)
+            let p = inArena(x + Math.cos(a) * r, y + 20 + Math.sin(a) * r * 0.62, 40)
+            for (let j = 0; j < 8 && out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 46); j++) p = inArena(p[0] + Math.cos(a) * 30, p[1] + Math.sin(a) * 20, 40)
+            out.push(p)
+        }
+        return out
+    }
+    function dieDraw(o) {
+        const c = E.ctx, t = o.t, a = t < 3.2 ? 1 : Math.max(0, 1 - (t - 3.2) / (DIE - 3.2)); if (a <= 0) return
+        const sh = t < 3 ? 5 * (1 - t / 4) : 0, x = o.x + rnd(-sh, sh), y = o.y + rnd(-sh * 0.4, sh * 0.4)
+        let act = 'hurt', fr = Math.floor(t * 9) % 2
+        if (t >= 2.6) { act = 'death'; const nd = E.nfOf('king', 'death'); fr = Math.min(nd - 1, Math.floor((t - 2.6) / 1.4 * nd)) }
+        c.fillStyle = `rgba(0,0,0,${0.34 * a})`; c.beginPath(); c.ellipse(o.x, o.y, 34 * o.scale * 1.5, 34 * o.scale * 0.62, 0, 0, TAU); c.fill()
+        c.globalAlpha = a; E.drawSpr('king', act, o.dir, fr, x, y, o.scale)
+        if (t < 3) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = (0.25 + 0.2 * Math.sin(t * 22)) * (1 - t / 3); c.fillStyle = '#ffb060'; c.beginPath(); c.ellipse(o.x, o.y - 70 * o.scale, 50 * o.scale, 70 * o.scale, 0, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over' }
+        c.globalAlpha = 1
+    }
+    function flyDraw(o) { // 飛行中的戰利品：圖示＋品質色光暈，地上有影子
+        const c = E.ctx, I = E.ITEMS[o.it.k] || {}, q = I.q | 0, col = E.RARITY[q][1], gy = o.y - 14 - o.z
+        c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(o.x, o.y + 2, 10, 4, 0, 0, TAU); c.fill()
+        c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.5; c.fillStyle = col; c.beginPath(); c.arc(o.x, gy, 14 + q * 2, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1
+        const tfc = E.img('tfc'), loot = E.img('loot'); c.imageSmoothingEnabled = false
+        if (tfc && I.ti != null) c.drawImage(tfc, (I.ti % 7) * 32, Math.floor(I.ti / 7) * 32, 32, 32, o.x - 17, gy - 17, 34, 34)
+        else if (loot && I.li != null) c.drawImage(loot, (I.li % 10) * 32, Math.floor(I.li / 10) * 32, 32, 32, o.x - 17, gy - 17, 34, 34)
+        else { c.fillStyle = col; c.beginPath(); c.arc(o.x, gy, 8, 0, TAU); c.fill() }
+        c.imageSmoothingEnabled = true
+    }
     function endTick(dt) {
         const S = B.S, G = E.G; if (!S || !S.res) return
         if (!B.ended) {
             B.ended = true; B.res = S.res; B.endT = 0; B.bound = false; G.p.god = 9999; G.telegraphs.length = 0; B.okEnd = 0; rage(S.res === 'win' || !S.ot ? 0 : 1)
             if (S.res === 'win') {
                 const e = B.boss0
-                if (e) { G.corpses.push({ k: 2, spr: 'king', dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: 2.6 }); B.bx0 = e.x; B.by0 = e.y; e.hp = 0 }
+                const ex = e ? e.x : S.x, ey = e ? e.y : S.y; B.die = { k: 7, die: 1, x: ex, y: ey, dir: e ? e.dir : 0, scale: e ? e.scale : S.sc || 1, t: 0 }; B.bx0 = ex; B.by0 = ey; if (e) e.hp = 0
                 G.boss = null; B.boss0 = null; $('#bossbar').classList.add('hidden')
-                E.sfx('monster-death', 1, 0); G.shake = 18; tip('討伐成功！', 6)
+                G.shake = 18; tip('討伐成功！', 5); E.tone(70, 0.9, 'sawtooth', 0.12, -30)
                 E.tone(523, 0.2, 'triangle', 0.12); E.tone(659, 0.2, 'triangle', 0.12, 0, 0.18); E.tone(784, 0.2, 'triangle', 0.12, 0, 0.36); E.tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
                 if (G.p.dead) { G.p.dead = 0; G.p.hp = Math.max(1, Math.round(G.p.maxHp * B.D.revive)) }
             } else { tip(S.why === 'time' ? (S.ot ? '最終狂暴——討伐失敗' : '時限已到——討伐失敗') : S.why === 'dead' ? '全隊倒地額度用完——討伐失敗' : '全員倒下——討伐失敗', 6); E.tone(196, 0.5, 'sawtooth', 0.09, -60); E.tone(131, 0.9, 'sawtooth', 0.09, -40, 0.35) }
         }
         B.endT += dt
-        if (!B.sent && B.endT > (S.res === 'win' ? 2.4 : 1.6)) { B.sent = true; settle() }
+        if (!B.sent && B.endT > (S.res === 'win' ? 1 : 1.6)) { B.sent = true; settle() } // 勝利：早一點送出結算，戰利品才能在王倒下的演出中噴出
         if (B.result && !B.shown) {
-            B.lootT += dt
+            if (B.spewDone) B.lootT += dt // 噴寶演出結束後才開始計時：留時間看、走過去撿
             const left = G.items.some((it) => it.type === 'gear')
-            if (!B.result.win || !B.drops || B.lootT > 14 || (!left && B.lootT > 1.2)) showResult()
+            if (!B.result.win || !B.drops || (B.spewDone && (!B.die || B.die.t >= DIE + 0.6) && (B.lootT > 14 || (!left && B.lootT > 3)))) showResult()
         }
     }
     async function settle() {
@@ -913,11 +1070,13 @@ window.OLRaid = function (E) {
         }
         if (B !== my) return
         my.result = r || { win: false, err: 'net' }; my.lootT = 0
-        const it = (my.result.win && my.result.items) || []
-        for (const k of it) if (E.ITEMS[k]) { my.drops++; E.dropAdd({ type: 'gear', k, x: (my.bx0 || 0) + rnd(-46, 46), y: (my.by0 || 0) + 36 + rnd(-20, 20), t: 0 }); E.rareSfx(E.ITEMS[k].q || 0) }
-        const bag = (my.result.win && Array.isArray(my.result.bag) && my.result.bag) || [] // 通關道具：金幣袋等（和裝備一樣有品質光柱與稀有音效；撿起來只是演出——伺服器結算時已經給了）
-        bag.forEach(([k, n], i) => { if (!E.ITEMS[k]) return; my.drops++; const a = (i / Math.max(1, bag.length)) * TAU + rnd(-0.3, 0.3); E.dropAdd({ type: 'gear', k, n: n | 0, x: (my.bx0 || 0) + Math.cos(a) * 70, y: (my.by0 || 0) + 30 + Math.sin(a) * 40, t: 0 }); E.rareSfx(E.ITEMS[k].q || 0) })
-        if (my.drops) tip('戰利品掉落了！不撿也不會遺失', 8)
+        const it = (my.result.win && my.result.items) || [], q = []
+        const bag = (my.result.win && Array.isArray(my.result.bag) && my.result.bag) || [] // 通關道具：金幣袋等（撿起來只是演出——伺服器結算時已經給了）
+        for (const [k, n] of bag) if (E.ITEMS[k]) q.push({ k, n: n | 0, q: E.ITEMS[k].q | 0, g: 0 })
+        for (const k of it) if (E.ITEMS[k]) q.push({ k, q: E.ITEMS[k].q | 0, g: 1 })
+        q.sort((a, b) => a.q - b.q || a.g - b.g) // 低品質先噴、稀有裝備最後
+        my.drops = q.length
+        if (q.length && !my.spew) { const d = my.die, x = d ? d.x : my.bx0 || 0, y = d ? d.y : my.by0 || 0; my.spew = { q, spots: spots(q.length, x, y), i: 0, next: 0, fly: [], x, y: y - 50 * (d ? d.scale : 1) } }
         if (my.result.bc) E.bcSend(my.result.bc)
         if (my.result.week && R.st) R.st.week = my.result.week
     }
@@ -1015,11 +1174,15 @@ window.OLRaid = function (E) {
         const nowT = performance.now()
         for (const s in B.mates) { const m = B.mates[s]; if (m.seen && nowT - m.seen < 6000) dl.push(m) }
         for (const o of B.props) dl.push(o)
+        if (B.die && B.die.t < DIE) dl.push(B.die)
+        if (B.spew) for (const f of B.spew.fly) dl.push(f)
     }
     function mate(o) {
+        if (o.die) return dieDraw(o)
+        if (o.fl) return flyDraw(o)
         const c = E.ctx, spr = E.sprOf(o.cls, o.skin); let act, fr
         if (o.down) { act = 'death'; const n = E.nfOf(spr, 'death'); fr = Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) }
-        else if (o.atk) { act = o.moving && E.nfOf(spr, 'runatk') ? 'runatk' : 'attack'; const n = E.nfOf(spr, act); fr = Math.floor(o.at * n / 0.3) % n }
+        else if (o.atk && !hold()) { act = o.moving && E.nfOf(spr, 'runatk') ? 'runatk' : 'attack'; const n = E.nfOf(spr, act); fr = Math.floor(o.at * n / 0.3) % n }
         else { act = o.moving ? 'walk' : 'idle'; const n = E.nfOf(spr, act); fr = Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n }
         E.drawSpr(spr, act, o.dir, fr, o.x, o.y)
         const w = 40, y = o.y - 74
@@ -1035,10 +1198,23 @@ window.OLRaid = function (E) {
         if (!S) return
         if (S.en) { c.fillStyle = `rgba(255,50,30,${Math.min(0.5, 0.14 + 0.05 * S.en) + 0.05 * Math.sin(t * 8)})`; c.beginPath(); c.ellipse(o.x, o.y, o.r * 2, o.r * 0.85, 0, 0, TAU); c.fill() }
         if (S.arm || S.gt) { c.strokeStyle = `rgba(255,220,120,${0.7 + 0.2 * Math.sin(t * 9)})`; c.lineWidth = 5; c.beginPath(); c.ellipse(o.x, o.y, o.r * 2.6, o.r * 1.1, 0, 0, TAU); c.stroke(); c.lineWidth = 2; c.beginPath(); c.ellipse(o.x, o.y, o.r * 3 + Math.sin(t * 4) * 6, o.r * 1.27, 0, 0, TAU); c.stroke() }
+        if (S.sf && !S.res) { const k = (t * (S.gc ? 1.6 : 0.9)) % 1; c.strokeStyle = `rgba(255,${S.gc ? 110 : 180},70,${0.6 * (1 - k)})`; c.lineWidth = 3; c.beginPath(); c.ellipse(o.x, o.y, o.r * (1.2 + k * 2.2), o.r * (0.5 + k * 0.9), 0, 0, TAU); c.stroke() } // 蓄力：腳下往外擴散的能量環
         if (S.vu) { c.fillStyle = `rgba(120,220,255,${0.2 + 0.1 * Math.sin(t * 10)})`; c.beginPath(); c.ellipse(o.x, o.y, o.r * 2.2, o.r * 0.95, 0, 0, TAU); c.fill() }
     }
     function over(o) {
         const c = E.ctx, S = B && B.S; if (!S || o !== B.boss0) return
+        if (S.sf && !S.res) { // 階段轉換：能量往王身上聚集（倒數時更快、更紅）
+            const t = E.G.t, sp = S.gc ? 1.3 : 0.75, n = 26, cy = o.y - 70 * o.scale, R = 170 * o.scale
+            c.globalCompositeOperation = 'lighter'
+            for (let i = 0; i < n; i++) {
+                const u = t * sp + i / n, ph = u % 1, a = i * 2.399 + Math.floor(u) * 1.7, r = (1 - ph) * R
+                c.globalAlpha = Math.sin(ph * Math.PI) * 0.85; c.fillStyle = S.gc ? (i % 3 ? '#ff6a3a' : '#ffd08a') : (i % 3 ? '#ffb24a' : '#fff0c0')
+                c.fillRect(o.x + Math.cos(a) * r - 2, cy + Math.sin(a) * r * 0.6 - 2, i % 4 ? 3 : 5, i % 4 ? 3 : 5)
+            }
+            const g = c.createRadialGradient(o.x, cy, 4, o.x, cy, 90 * o.scale); g.addColorStop(0, `rgba(255,${S.gc ? 120 : 190},80,${0.32 + 0.12 * Math.sin(t * 10)})`); g.addColorStop(1, 'rgba(255,120,40,0)')
+            c.globalAlpha = 1; c.fillStyle = g; c.beginPath(); c.arc(o.x, cy, 90 * o.scale, 0, TAU); c.fill()
+            c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1
+        }
         const top = o.y - 160 * o.scale - (o.z || 0)
         c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'
         const txt = S.gt ? `王甲：完成「${B.D.coreName[S.ph]}」才能繼續削減生命` : S.arm ? '王甲：傷害大幅降低' : S.vu ? '虛弱：受到的傷害提高' : ''
@@ -1091,7 +1267,7 @@ window.OLRaid = function (E) {
     dom()
     return {
         R, BOSSES, get B() { return B }, show: () => R.on || (E.BETA && E.isTester()), busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo,
-        msg, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight,
+        msg, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold,
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter }
     }
 }

@@ -1562,6 +1562,13 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidTip.pop { animation: rtip .3s backwards; } @keyframes rtip { from { transform: translateX(-50%) scale(1.35); opacity: 0; } }
 #raidDn { position: absolute; top: 128px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: bold; color: #ffb0a0; letter-spacing: 1px; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 #raidDn.low { color: #ff5a3a; animation: rdnp 1s infinite; } #raidDn.hit { animation: rdnh .5s; } @keyframes rdnp { 50% { opacity: .55; } } @keyframes rdnh { 0% { transform: translateX(-50%) scale(1.5); color: #fff; } }
+/* 團本：開戰與繼續戰鬥前的 3、2、1 倒數 */
+#raidCd { position: absolute; left: 0; right: 0; top: 36%; text-align: center; pointer-events: none; z-index: 3; font-weight: 900; color: #fff3d0; text-shadow: 0 0 18px #ff8a2a, 0 4px 0 #3a1a08, 0 0 3px #000; font-size: 104px; line-height: 1; opacity: 0; }
+#raidCd.num, #raidCd.go { opacity: 1; }
+#raidCd.go { font-size: 76px; color: #ffe08a; letter-spacing: 6px; }
+#raidCd.pop { animation: rcdp .9s ease-out forwards; }
+@keyframes rcdp { 0% { transform: scale(1.9); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(.92); opacity: 0; } }
+@media (max-width: 600px), (max-height: 500px) { #raidCd { font-size: 72px; top: 36%; } #raidCd.go { font-size: 54px; } }
 #raidRage { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; }
 #raidRage.on { background: radial-gradient(ellipse at center, transparent 45%, #b0080066 78%, #ff1a0099 100%); animation: rgp 1.1s ease-in-out infinite; }
 #raidRage.warn { background: radial-gradient(ellipse at center, #ff1a0024 0%, #ff1a0066 60%, #ff0000bb 100%); animation: rgp .35s ease-in-out infinite; }
@@ -1648,3 +1655,94 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidWin.port .rhd .btn { margin-left: 0; flex: 1 1 100%; }
 /* 準備／出發這一列固定在視窗底部：內容要捲動時也一定按得到 */
 #raidBody .ract { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: linear-gradient(#1c1c2400, #1c1c24f2 28%); }
+
+/* ── 團本入口改版（2026-12-11，Beta v=165）：BOSS 舞台當視覺焦點、戰利品用圖示、次數用點點、規則收進 ? ── */
+#raidWin { width: min(96vw, 600px); }
+#raidBody .rgrid { display: flex; flex-direction: column; gap: 10px; }
+#raidBody .rcolL, #raidBody .rcolR { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#raidBody .rhero { position: relative; height: 210px; border: 1px solid #d9b45a88; border-radius: 4px; overflow: hidden; background: #120a07; box-shadow: inset 0 0 30px #000; flex: none; }
+#raidBody .rhero.sm { height: 78px; }
+#raidBody .rhero canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+#raidBody .rht { position: absolute; left: 14px; top: 10px; display: flex; flex-direction: column; pointer-events: none; }
+#raidBody .rht b { font-size: 30px; letter-spacing: 6px; color: #ffe2a8; text-shadow: 0 0 14px #c2410caa, 0 3px 0 #2a0c04, 0 0 2px #000; line-height: 1.1; }
+#raidBody .rht span { font-size: 14px; letter-spacing: 4px; color: #ff9a7a; text-shadow: 0 1px 2px #000; }
+#raidBody .rhero.sm .rht { top: 50%; transform: translateY(-50%); } #raidBody .rhero.sm .rht b { font-size: 22px; letter-spacing: 4px; } #raidBody .rhero.sm .rhc { display: none; }
+#raidBody .rhc { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+#raidBody .rhc i { font-style: normal; font-size: 13px; padding: 2px 9px; color: #f2e4c4; background: #000a; border: 1px solid #d9b45a55; border-radius: 10px; }
+#raidBody .rinfo { position: absolute; right: 8px; top: 8px; width: 36px; height: 36px; padding: 0; font: bold 18px/1 inherit; color: #ffe2a8; background: #000b; border: 1px solid #d9b45a99; border-radius: 50%; cursor: pointer; }
+#raidBody .rinfo:hover { background: #3a1a0cdd; }
+#raidBody .rhero.lock .rht b { color: #b8b0a0; text-shadow: 0 2px 0 #000; }
+#raidBody .rhl { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: 46px; filter: drop-shadow(0 3px 4px #000); opacity: .9; pointer-events: none; }
+#raidBody .rloot { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+#raidBody .rloot .slot { cursor: default; } #raidBody .rloot em { font-style: normal; font-size: 18px; color: #8a7f68; padding: 0 4px; }
+#raidBody .rwk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 12px; background: #00000055; border: 1px solid #ffffff18; border-radius: 4px; font-size: 15px; }
+#raidBody .rpips { display: flex; gap: 4px; } #raidBody .rpips i { width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid #d9b45a; background: #d9b45a; box-shadow: 0 0 4px #d9b45a88; }
+#raidBody .rpips i.d { border-color: #7fc4ff; background: #4a8fd0; box-shadow: 0 0 4px #7fc4ff88; } #raidBody .rpips i.u { background: transparent; box-shadow: none; opacity: .5; }
+#raidBody .rwn { color: #fff3cf; font-weight: bold; } #raidBody .rwk b { margin-left: auto; } #raidBody .rwk b.ok { color: #9be08a; } #raidBody .rwk b.no { color: #ff9a7a; }
+#raidBody .rrs { width: 100%; font-size: 12.5px; color: #8f8670; margin-top: -4px; }
+#raidBody .rdia { font-size: 13.5px; color: #8fd0ff; margin-top: -4px; }
+#raidBody .btn.rgo { min-height: 56px; font-size: 22px; letter-spacing: 6px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+#raidBody .btn.rgo small { font-size: 15px; letter-spacing: 1px; color: #8fd0ff; }
+#raidBody .rcost { font-size: 14px; color: #8fd0ff; text-align: center; }
+#raidBody .rempty { text-align: center; padding: 20px 0; }
+#raidBody .rinfoP .rbl { font-size: 14.5px; line-height: 1.6; } #raidBody .rtips { margin: 0 0 0 18px; padding: 0; font-size: 14.5px; line-height: 1.65; color: #e2d8bd; } #raidBody .rtips b, #raidBody .rinfoP .rbl b { color: #ffe2a8; }
+#raidBody .rinfoP .btn { align-self: center; min-width: 140px; }
+/* 手機直向：舞台矮一點、圖示小一點 */
+#raidWin.port .rhero { height: 170px; } #raidWin.port .rht b { font-size: 25px; } #raidWin.port .rloot .slot { zoom: .86; } #raidWin.port .rloot em { display: none; } #raidWin.port .btn.rgo { font-size: 20px; letter-spacing: 4px; }
+/* 手機橫向（矮螢幕）：左邊舞台＋戰利品，右邊次數與操作——不是把直向版縮小 */
+#raidWin.land { width: min(96vw, 860px); }
+#raidWin.land .rgrid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 12px; }
+#raidWin.land .rhero { height: calc(100vh - 170px); height: calc(100dvh - 170px); max-height: 230px; min-height: 130px; }
+#raidWin.land .rgrid.sm { grid-template-columns: 0.8fr 1.2fr; } #raidWin.land .rgrid.sm .rhero { height: 100px; min-height: 0; }
+#raidWin.land .rloot .slot { zoom: .8; } #raidWin.land .btn.rgo { min-height: 50px; }
+
+/* ---------- 結算／暫停（v166，設計依據：產品與介面設計 Skill〈五〉資訊層級）----------
+   副本與印記一列 → 四格重點數字 → 戰利品 → 明細與技能成長；矮螢幕（手機橫向）按鈕固定在底部，不必捲到最下面才按得到 */
+.stats .rsh { justify-content: center; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; border-bottom: 0; line-height: 1.4; }
+.stats .rsh b { color: #fff3cf; font-size: 17px; letter-spacing: 2px; } .stats .rsh i { font-style: normal; font-size: 13.5px; }
+.stats .rsh em { font-style: normal; color: #ffd766; letter-spacing: 3px; font-size: 16px; text-shadow: 0 0 8px #c2410c88; }
+.stats .rst { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; border-bottom: 0; margin: 6px 0 4px; }
+.stats .rst > div { flex-direction: column; justify-content: center; align-items: center; border: 1px solid #5a4a2a; border-radius: 6px; background: #0c0a08aa; padding: 7px 2px 5px; line-height: 1.2; min-width: 0; }
+.stats .rst b { font-size: 19px; color: #ffe9a8; white-space: nowrap; } .stats .rst span { font-size: 11.5px; color: #9a9079; letter-spacing: 2px; }
+.stats .jobbox { display: block; border-bottom: 0; }
+.stats .jobrow { align-items: baseline; gap: 8px; border-bottom: 0; } .stats .jobrow span b { color: #e6d4ff; }
+.stats .jobrow em { font-style: normal; margin-left: 8px; color: #ffd766; font-size: 12.5px; } .stats .jobrow.up span b { color: #ffd766; text-shadow: 0 0 8px #c79bff; }
+.stats .jobbar { display: block; height: 6px; border: 1px solid #4a3a6a; border-radius: 3px; background: #0c0a14; overflow: hidden; margin: 0 0 6px; }
+.stats .jobbar i { display: block; height: 100%; background: linear-gradient(90deg, #7a4fd0, #c79bff); }
+.obtns { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.lootbox .lg { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 2px 8px; } .lootbox .li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 結算：戰利品排在明細之前（#overStats 攤平成 .box 的直接子項再排序）。團本結算（#over.raid）有自己的版面，不套用 */
+#over:not(.raid) .box { gap: 0; } #over:not(.raid) h2 { margin-bottom: 6px; } #over:not(.raid) #overStats { display: contents; }
+#over:not(.raid) #overStats > * { order: 4; width: 100%; } #over:not(.raid) #overStats > .rsh { order: 1; } #over:not(.raid) #overStats > .rst { order: 2; } #over:not(.raid) #overStats > .sgp { order: 5; }
+#over:not(.raid) #overLoot { order: 3; margin: 4px 0 6px; } #over:not(.raid) #overLoot:empty { margin: 0; } #over:not(.raid) .obtns { order: 9; margin-top: 14px; }
+#over.lose:not(.raid) h2 { color: #e0a890; text-shadow: 0 0 14px #7a1c1c, 0 2px 3px #000; }
+@media (max-height: 560px) {
+    #over .box, #pause .box { width: min(96vw, 700px); padding: 14px 18px 0; } #over h2, #pause h2 { font-size: 22px; }
+    #over .obtns, #pause .obtns { position: sticky; bottom: 0; z-index: 2; flex-direction: row; flex-wrap: wrap; justify-content: center; padding: 10px 0 12px; margin-top: 6px; background: linear-gradient(#0e0c0a00, #0e0c0af2 28%); }
+    #over .obtns .btn, #pause .obtns .btn { flex: 1 1 0; min-width: 0; max-width: 300px; min-height: 44px; margin: 0; font-size: 17px; padding: 8px 10px; white-space: nowrap; }
+    #pause .obtns .btn.hidden { display: none; }
+}
+@media (max-width: 400px) { .stats .rst b { font-size: 16px; } .stats .rsh b { font-size: 16px; } }
+#over .stats .pg, #over #overStats > .pg { display: none; } /* 結算時「帶回的金幣」已經在戰利品區，不重複列出撿到的金幣（暫停時才顯示） */
+
+/* ---------- 鐵匠強化（v166）：費用列不再被裁切；手機橫向（flat）改成三欄，不是把直式版面縮到看不清楚 ---------- */
+.frA, .frB { display: contents; }
+.fcost { flex-wrap: wrap; row-gap: 2px; } .fwarn b { color: #ff6a5a; }
+#forgeWin.flat { width: 900px; } #forgeWin.flat #forgeBody { font-size: 13px; gap: 3px; }
+#forgeWin.flat .fq, #forgeWin.flat .fnote { display: none; }
+#forgeWin.flat .fr { flex-direction: row; align-items: stretch; gap: 12px; }
+#forgeWin.flat .frA, #forgeWin.flat .frB { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+#forgeWin.flat .frA { flex: 1.15; } #forgeWin.flat .frB { flex: 1; justify-content: center; padding-left: 12px; border-left: 1px solid #d9b45a33; }
+#forgeWin.flat .fcost { font-size: 15px; flex-direction: column; align-items: flex-start; } #forgeWin.flat .fcost small { font-size: 11.5px; }
+#forgeWin.flat .fwarn { font-size: 12.5px; } #forgeWin.flat .fr .btn.big { min-height: 50px; font-size: 18px; }
+#forgeWin.flat .fhd b { font-size: 16px; } #forgeWin.flat .fst > div:not(.fpct):not(.fx2) { font-size: 12.5px; } #forgeWin.flat .flv { font-size: 12.5px; }
+#forgeWin.flat .fbuy { padding-top: 4px; } #forgeWin.flat .ftabs { margin-bottom: 0; }
+#pauseStats .jobbox { display: none; } /* JOB 經驗在結算時才由伺服器計算：暫停時不顯示「結算中」 */
+@media (max-height: 560px) { #pause .obtns { gap: 10px 28px; } #pause .obtns #btnQuit { flex: 0 1 auto; font-size: 14px; padding: 6px 14px; min-height: 40px; align-self: center; } } /* 橫向並排時：主要動作大、放棄小而且隔開，避免誤觸 */
+/* 結算／暫停的按鈕一律固定在視窗底部（內容長就在上面捲動），任何尺寸都不必捲到底才按得到 */
+#over .box, #pause .box { padding-bottom: 0; }
+#over .obtns, #pause .obtns { position: sticky; bottom: 0; z-index: 2; padding: 10px 0 16px; background: linear-gradient(#0e0c0a00, #0e0c0af5 24%); }
+#over:not(.raid) .obtns { margin-top: 4px; }
+#over:not(.raid) .box { width: min(94vw, 460px); } .lootbox .lg { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+#over:not(.raid) .obtns { flex-direction: row; flex-wrap: wrap; justify-content: center; } #over:not(.raid) .obtns .btn { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 8px 10px; white-space: nowrap; font-size: 17px; letter-spacing: 2px; }
+@media (max-height: 560px) { #over:not(.raid) .box { width: min(96vw, 700px); } }

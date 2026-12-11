@@ -7585,7 +7585,7 @@ end $$;
 --     正式站：扣存檔的鑽石、裝備進背包（放不下寄 48 小時戰利品信）、寫資產履歷與經濟彙總。
 --   * 開關：game_config 'raid'.on = { prod, beta }（off／tester／all），預設正式站關閉。掉落機率 boss.<id>.pq＝[白,綠,藍,紫,紅,金]%，從 dg 的 src 掉落池抽。
 --   這一段（@raid-begin～@raid-end）可以整段重複執行，也就是更新檔 supabase/patch-raid.sql 的全部內容；還原用 supabase/patch-raid-rollback.sql。
-insert into public.game_config (k, v) values ('raid', '{"on":{"prod":"off","beta":"tester"},"free":5,"extra":5,"price":[20,30,40,50,60],"boss":{"gobking":{"dg":"goblin","src":"lord","df":2,"pq":[0,0,50,6,1,0],"min":2,"max":4,"limit":480,"tmin":75,"grace":140,"need":{"dg":"goblin","df":2},"bag":[[100,[["purse2",75,1,1],["purse2",25,2,2]]],[60,[["stone",1,3,5]]],[20,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}}}'::jsonb) on conflict (k) do nothing;
+insert into public.game_config (k, v) values ('raid', '{"on":{"prod":"off","beta":"tester"},"free":5,"extra":5,"price":[200,200,200,200,200],"boss":{"gobking":{"dg":"goblin","src":"lord","df":2,"pq":[0,0,50,6,1,0],"min":2,"max":4,"limit":480,"tmin":75,"grace":140,"need":{"dg":"goblin","df":2},"bag":[[100,[["purse2",75,1,1],["purse2",25,2,2]]],[60,[["stone",1,3,5]]],[20,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}}}'::jsonb) on conflict (k) do nothing;
 -- v2（2026-12-11）：入場資格 need（曾經通關的一般副本難度；run_firsts）與通關道具 bag（和裝備分開擲）。已經有 bag 的不覆蓋
 update public.game_config set v = jsonb_set(v, '{boss,gobking}', (v -> 'boss' -> 'gobking') || '{"need":{"dg":"goblin","df":2},"bag":[[100,[["purse2",75,1,1],["purse2",25,2,2]]],[60,[["stone",1,3,5]]],[20,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}'::jsonb)
     where k = 'raid' and jsonb_typeof(v -> 'boss' -> 'gobking') = 'object' and not ((v -> 'boss' -> 'gobking') ? 'bag');
