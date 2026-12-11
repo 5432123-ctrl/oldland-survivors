@@ -1562,6 +1562,13 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidTip.pop { animation: rtip .3s backwards; } @keyframes rtip { from { transform: translateX(-50%) scale(1.35); opacity: 0; } }
 #raidDn { position: absolute; top: 128px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: bold; color: #ffb0a0; letter-spacing: 1px; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 #raidDn.low { color: #ff5a3a; animation: rdnp 1s infinite; } #raidDn.hit { animation: rdnh .5s; } @keyframes rdnp { 50% { opacity: .55; } } @keyframes rdnh { 0% { transform: translateX(-50%) scale(1.5); color: #fff; } }
+/* 團本：開戰與繼續戰鬥前的 3、2、1 倒數 */
+#raidCd { position: absolute; left: 0; right: 0; top: 36%; text-align: center; pointer-events: none; z-index: 3; font-weight: 900; color: #fff3d0; text-shadow: 0 0 18px #ff8a2a, 0 4px 0 #3a1a08, 0 0 3px #000; font-size: 104px; line-height: 1; opacity: 0; }
+#raidCd.num, #raidCd.go { opacity: 1; }
+#raidCd.go { font-size: 76px; color: #ffe08a; letter-spacing: 6px; }
+#raidCd.pop { animation: rcdp .9s ease-out forwards; }
+@keyframes rcdp { 0% { transform: scale(1.9); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(.92); opacity: 0; } }
+@media (max-width: 600px), (max-height: 500px) { #raidCd { font-size: 72px; top: 36%; } #raidCd.go { font-size: 54px; } }
 #raidRage { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; }
 #raidRage.on { background: radial-gradient(ellipse at center, transparent 45%, #b0080066 78%, #ff1a0099 100%); animation: rgp 1.1s ease-in-out infinite; }
 #raidRage.warn { background: radial-gradient(ellipse at center, #ff1a0024 0%, #ff1a0066 60%, #ff0000bb 100%); animation: rgp .35s ease-in-out infinite; }
