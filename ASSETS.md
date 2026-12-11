@@ -45,6 +45,8 @@
 | `assets/items/souls.png` | `tools/gen-soul-art.py`：魂魄待機小圖集（320×880，80px 圖格、每列 4 幀、11 列）。從既有怪物圖（`assets/sprites/`）擷取「左下方向待機」並縮放，原始怪物美術沒有修改；附身靈體、魂魄預覽與招魂祭壇的結果共用這一張。 |
 | `assets/ui/altar.png`、`assets/ui/soul-banner.png` | PixelLab `create_image_pixflux` 生成（2026-12-09；祭壇 256×256、招魂幡 64×64 裁邊），未修改。招魂祭壇的魂火、符文、光柱、震動都是程式繪製。條款同上 |
 | `assets/audio/soul-{0..4}.mp3` | PixelLab `create_sound_effect` 生成（2026-12-09）：儀式開始、白綠／藍／紫／紅 的結果音效；WAV 以 ffmpeg 轉成 64 kbps 單聲道 mp3。打開招魂師時才下載。條款同上 |
+| `assets/npc/greta.png` | PixelLab `create_character`（id ac89a625，2026-12-11）生成的「討伐團長・葛蕾塔」8 方向站姿，橫排成 512×64（順序同其他 NPC）。原圖在 `素材包/NPC/團本-葛蕾塔/`。多人團本的城鎮 NPC（風車旁） | PixelLab 生成，條款同上 |
+| `assets/ground/raid-1.png`、`assets/props/raid-{palisade-192x160,totem-128x176,brazier-112x128}.png` | PixelLab 生成（2026-12-11）：團本「王座討伐戰」的地面（896×896，四邊接縫用 seamless 處理）與圍場物件（尖木柵欄、骷髏圖騰、火盆；`create_map_object`）。原圖在 `素材包/Map/`。只在進團本時下載 | PixelLab 生成，條款同上 |
 | `assets/ui/btn-set.png` | `素材包/UI/buttons/setting.png`（齒輪按鈕，裁掉透明邊、縮成 24×24）。城鎮與戰鬥中的「設定」按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/items/dia.png` | `tools/gen-dia-icon.py` 程式繪製的鑽石圖示（32×32），郵件附件與背包的鑽石數量使用 | 自行生成 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
