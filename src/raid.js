@@ -78,7 +78,7 @@ window.OLRaid = function (E) {
     function open() {
         if (B) return
         dom(); E.initAudio(); E.tone(660, 0.08, 'triangle', 0.05); E.hideTip()
-        R.open = true; R.msg = ''; R.html = ''; E.show('#raid', true); render(); poll(true)
+        R.open = true; R.msg = ''; R.html = ''; if (R.view === 'info') R.view = ''; E.show('#raid', true); E.loadSet('raid'); render(); poll(true)
     }
     function close() { R.open = false; E.show('#raid', false); chip() }
     function layout() {
@@ -137,41 +137,99 @@ window.OLRaid = function (E) {
     const maxOf = (b) => ((R.st && R.st.cfg && R.st.cfg.boss && R.st.cfg.boss[b]) || {}).max || 4
     const minOf = (b) => ((R.st && R.st.cfg && R.st.cfg.boss && R.st.cfg.boss[b]) || {}).min || 2
     const clsName = (c) => (E.CLASSES[c] ? E.CLASSES[c].name : '勇者')
-    function weekHtml(w, beta) {
+    // ── 討伐團長的視窗（設計依據：AI自我開發/產品與介面設計Skill〈五〉資訊層級）
+    //    ①焦點：會動的哥布林王（舞台畫布）→ ②一個主要動作 → ③次要動作 → ④狀態：次數用點點、花費寫在按鈕上 → ⑤規則收進 ⓘ
+    const nextCost = (w) => (w ? w.cost : null)
+    function weekHtml(w, beta) { // 本週次數：免費（金）＋鑽石追加（藍）的點點；下一次的花費；重置時間
         if (!w) return ''
         const used = w.fu + w.pu, all = w.free + w.extra, left = Math.max(0, w.reset - Date.now()), d = Math.floor(left / 86400000), h = Math.floor((left % 86400000) / 3600000)
-        const next = w.cost == null ? '<b class="no">本週已達上限</b>' : +w.cost === 0 ? `<b class="ok">免費</b>（剩 ${w.free - w.fu} 次）` : `<b class="dia">◆ ${w.cost}</b>（追加第 ${w.pu + 1} / ${w.extra} 次）`
-        return `<div class="rweek"><div><span>本週討伐</span><b>${used} / ${all}</b></div><div><span>下一次</span>${next}</div><div><span>持有${beta ? '測試' : ''}鑽石</span><b class="dia">◆ ${Math.floor(w.dia).toLocaleString()}</b></div><div><span>重置</span><b>週一 00:00（${d ? d + ' 天 ' : ''}${h} 小時後）</b></div></div>`
-            + '<div class="hint">每週 ' + w.free + ' 次免費＋最多 ' + w.extra + ' 次鑽石追加；只有<b>討伐成功</b>才會扣次數與鑽石，失敗或放棄都不扣。</div>'
-            + (beta ? '<div class="hint rbeta">🧪 Beta 測試：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
+        let pips = ''; for (let i = 0; i < all; i++) pips += `<i class="${i < w.free ? 'f' : 'd'}${i < used ? ' u' : ''}"></i>`
+        const c = nextCost(w), next = c == null ? '<b class="no">本週已滿</b>' : +c === 0 ? '<b class="ok">下次免費</b>' : `<b class="dia">下次 ◆ ${c}</b>`
+        return `<div class="rwk" title="每週 ${w.free} 次免費＋${w.extra} 次鑽石追加；只有討伐成功才扣"><div class="rpips">${pips}</div><span class="rwn">${used} / ${all}</span>${next}<span class="rrs">${d ? d + '天' : ''}${h}時後重置</span></div>`
+            + (c > 0 ? `<div class="rdia">持有${beta ? '測試' : ''}鑽石 ◆ ${Math.floor(w.dia).toLocaleString()}・成功才扣</div>` : '')
+    }
+    const myWpn = () => ({ knight: 'sword', mage: 'staff', archer: 'bow', swordsman: 'blade' })[E.myCls()] || 'sword'
+    function lootHtml() { // 戰利品：直接給玩家看圖示（名稱在提示），稀有裝備用玩家自己職業的武器
+        const ks = ['purse2', 'stone', 'jobbook', 'pot_w', 'g_' + myWpn() + '2', 'g_' + myWpn() + '3', 'g_' + myWpn() + '4']
+        return '<div class="rloot">' + ks.filter((k) => E.ITEMS[k]).map((k) => { const I = E.ITEMS[k]; return `<span class="slot q${I.q || 0}" title="${esc(I.name)}"><i class="ico" style="${E.icoPos(I)}"></i></span>` }).join('') + '<em>？</em></div>'
+    }
+    function heroHtml(D, lock, sm, st) {
+        const tags = D.tag.split('・').map((t) => `<i>${t}</i>`).join('')
+        return `<div class="rhero${lock ? ' lock' : ''}${sm ? ' sm' : ''}"><canvas id="raidHeroC"></canvas><div class="rht"><b>${D.name}</b><span>${D.title}</span></div><div class="rhc">${tags}</div>`
+            + `<button class="rinfo" data-a="info" data-keep="1" title="討伐規則">?</button>${lock ? '<div class="rhl">🔒</div>' : ''}</div>`
+    }
+    function infoHtml(st, D) { // 規則：需要時才看
+        const w = st && st.week, beta = st && st.env === 'beta'
+        return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
+            + '<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～5 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記、白色治癒藥水，以及〈哥布林之夜〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>'
+            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li><li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
+            + (beta ? '<div class="hint rbeta">🧪 Beta：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
+            + '<button class="btn" data-a="home" data-keep="1">返回</button></div>'
     }
     function render() {
         if (!R.open) return
-        const st = R.st, D = BOSSES[R.boss]; let h = ''
-        h += `<div class="rboss${(st && (st.room || R.view === 'list')) || (E.H < 520 && E.W > E.H) ? ' min' : ''}"><div class="rbn"><b>${D.name}</b><span>${D.title}</span></div><div class="rbt">${D.tag}</div><div class="rbl">${D.lore}</div><ul>${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
-            + '<div class="rbd">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～5 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記、白色治癒藥水，以及〈哥布林之夜〉稀有裝備（<span style="color:#6aa8ff">藍</span>／<span style="color:#c38bff">紫</span>／<span style="color:#ff6a5a">紅</span>）。</div>'
-            + (st && st.unl && st.unl[R.boss] === false ? `<div class="rlock">🔒 尚未解鎖：${needTxt(st, R.boss)}</div>` : st && st.unl ? `<div class="rlock ok">✔ 已解鎖（${needTxt(st, R.boss)}）</div>` : '') + '</div>'
-        if (!E.acct()) h += '<div class="rmsg">團隊討伐需要連上伺服器的帳號（訪客帳號也可以）。請確認已經登入並連線。</div>'
-        else if (R.off) h += '<div class="rmsg">伺服器還沒有更新，討伐團暫時不能使用。</div>'
-        else if (!st) h += `<div class="rmsg">${esc(R.msg || '正在向討伐團確認…')}</div>`
+        const st = R.st, D = BOSSES[R.boss], lock = !!(st && st.unl && st.unl[R.boss] === false), rm = st && st.room
+        let h = ''
+        if (R.view === 'info') h = heroHtml(D, lock, true, st) + infoHtml(st, D)
         else {
-            h += weekHtml(st.week, st.env === 'beta')
-            const rm = st.room
-            if (rm && rm.state === 'open') h += roomHtml(rm, st)
-            else if (rm) h += '<div class="rsec"><div class="rmsg">你的隊伍正在戰鬥中。</div><button class="btn big" data-a="back">重返戰場</button></div>'
-            else if (st.unl && st.unl[R.boss] === false) h += lockHtml(st)
-            else h += homeHtml(st)
-            if (R.msg) h += `<div class="rmsg">${esc(R.msg)}</div>`
+            const sm = !!(rm || R.view === 'list')
+            let side = ''
+            if (!E.acct()) side += '<div class="rmsg">團隊討伐需要連上伺服器的帳號（訪客帳號也可以）。請確認已經登入並連線。</div>'
+            else if (R.off) side += '<div class="rmsg">伺服器還沒有更新，討伐團暫時不能使用。</div>'
+            else if (!st) side += `<div class="rmsg">${esc(R.msg || '正在向討伐團確認…')}</div>`
+            else {
+                side += weekHtml(st.week, st.env === 'beta')
+                if (rm && rm.state === 'open') side += roomHtml(rm, st)
+                else if (rm) side += '<div class="rsec"><button class="btn big" data-a="back">重返戰場</button></div>'
+                else if (lock) side += lockHtml(st)
+                else side += homeHtml(st)
+                if (R.msg) side += `<div class="rmsg">${esc(R.msg)}</div>`
+            }
+            h = `<div class="rgrid${sm ? ' sm' : ''}"><div class="rcolL">${heroHtml(D, lock, sm, st)}${!sm && !lock ? lootHtml() : ''}</div><div class="rcolR">${side}</div></div>`
         }
         if (h !== R.html) { R.html = h; $('#raidBody').innerHTML = h }
         for (const b of document.querySelectorAll('#raidBody button')) if (!b.dataset.keep) b.disabled = R.busy || b.dataset.off === '1'
-        layout()
+        layout(); heroGo()
+    }
+    // 舞台：火盆、餘燼與待機的哥布林王（只在視窗開著時畫；圖集沒下載完就先畫背景）
+    let heroRaf = 0
+    function heroGo() { if (!heroRaf && R.open) heroRaf = requestAnimationFrame(heroDraw) }
+    function heroDraw(now) {
+        heroRaf = 0; if (!R.open) return
+        const cv = $('#raidHeroC'); if (!cv) return heroGo()
+        const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1)
+        if (!W || !H) return heroGo()
+        if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr) }
+        const c = cv.getContext('2d'), t = now / 1000, lock = cv.parentNode.classList.contains('lock'), sm = cv.parentNode.classList.contains('sm')
+        c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingEnabled = false
+        const g0 = E.img('raidGround')
+        if (g0 && g0.width) { c.globalAlpha = 0.55; const s = 0.5; for (let x = 0; x < W; x += g0.width * s) for (let y = 0; y < H; y += g0.height * s) c.drawImage(g0, x, y, g0.width * s, g0.height * s); c.globalAlpha = 1 }
+        else { c.fillStyle = '#1a0f0a'; c.fillRect(0, 0, W, H) }
+        const vg = c.createRadialGradient(W / 2, H * 0.62, 10, W / 2, H * 0.62, Math.max(W, H) * 0.75); vg.addColorStop(0, lock ? 'rgba(40,40,50,0.1)' : 'rgba(150,40,15,0.30)'); vg.addColorStop(1, 'rgba(5,3,2,0.92)'); c.fillStyle = vg; c.fillRect(0, 0, W, H)
+        const kx = sm ? W * 0.78 : W / 2, ky = H * (sm ? 1.18 : 0.94), ks = (sm ? H * 1.9 : H * 1.45) / 200
+        const br = E.img('rp_brazier')
+        if (!sm) for (const bx of [W * 0.13, W * 0.87]) { // 兩邊的火盆
+            const bs = H / 230, fl = 0.75 + 0.25 * Math.sin(t * 9 + bx) * Math.sin(t * 5.3)
+            const fg = c.createRadialGradient(bx, H * 0.62, 2, bx, H * 0.62, 70 * bs * 1.6); fg.addColorStop(0, `rgba(255,150,60,${0.35 * fl})`); fg.addColorStop(1, 'rgba(255,90,20,0)'); c.fillStyle = fg; c.fillRect(bx - 120, 0, 240, H)
+            if (br && br.width) c.drawImage(br, bx - 56 * bs, H * 0.97 - 128 * bs * 0.9, 112 * bs, 128 * bs)
+        }
+        // 王腳下的光
+        c.fillStyle = lock ? 'rgba(0,0,0,0.4)' : `rgba(255,70,30,${0.16 + 0.05 * Math.sin(t * 2)})`; c.beginPath(); c.ellipse(kx, ky - 4, 60 * ks * 1.4, 22 * ks * 1.4, 0, 0, TAU); c.fill()
+        if (lock) c.filter = 'grayscale(1) brightness(0.45)'
+        const n = E.nfOf('king', 'idle') || 1
+        E.sprTo(c, 'king', 'idle', 0, Math.floor(t * n * 0.9) % n, kx, ky, ks)
+        c.filter = 'none'
+        if (!lock) { // 往上飄的餘燼
+            c.globalCompositeOperation = 'lighter'
+            for (let i = 0; i < 22; i++) { const u = (t * (0.08 + (i % 5) * 0.02) + i * 0.137) % 1, x = ((i * 97.3) % 1 * 0 + (i * 0.618 % 1)) * W + Math.sin(t + i) * 8, y = H * (1 - u); c.globalAlpha = Math.sin(u * Math.PI) * 0.8; c.fillStyle = i % 3 ? '#ff8a3a' : '#ffd27a'; c.fillRect(x, y, 2, 2) }
+            c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1
+        }
+        heroGo()
     }
     // 入場資格（伺服器 boss.<id>.need）：曾經通關對應副本的難度。資格由伺服器驗證，這裡只負責說明
     const needTxt = (st, b) => { const n = (((st && st.cfg && st.cfg.boss) || {})[b] || {}).need, L = Array.isArray(n) ? n : n ? [n] : []; return L.length ? L.map((x) => `曾經通關「${E.dgName(x.dg, x.df | 0)}」`).join('，並且') : '沒有條件' }
     function lockHtml(st) {
-        return `<div class="rsec"><div class="rmsg rlockm">🔒 這個團隊討伐還沒有解鎖</div><div class="hint">解鎖條件：<b>${needTxt(st, R.boss)}</b>。只要曾經通關過一次就永久解鎖，不受每週次數重置影響；沒有等級、裝備或戰力限制。</div>`
-            + '<div class="hint">組隊、隊伍代碼、公開招募、邀請與隨機匹配都需要先解鎖，隊伍裡的每一位隊員都要符合。</div></div>'
+        return `<div class="rsec"><div class="rmsg rlockm">🔒 ${needTxt(st, R.boss)}後解鎖</div><div class="hint">通關一次就永久解鎖；組隊時全隊每個人都要符合。</div></div>`
     }
     function homeHtml(st) {
         const can = st.week && st.week.cost != null
@@ -180,14 +238,15 @@ window.OLRaid = function (E) {
         const ls = st.list || []
         if (R.view === 'list') { // 隊伍列表：公開招募中的隊伍
             h += `<div class="rlt">隊伍列表<span>公開招募中的隊伍 ${ls.length} 支</span></div><div class="rlist big">`
-            if (!ls.length) h += '<div class="hint">目前沒有公開招募的隊伍。可以回上一頁建立隊伍（建立後按「公開招募」就會出現在這裡），或使用隨機匹配。</div>'
+            if (!ls.length) h += '<div class="hint rempty">目前沒有公開招募的隊伍</div>'
             for (const x of ls) h += `<div class="rl"><span><b>${esc(x.lead || '勇者')}</b> 的討伐隊・${(BOSSES[x.boss] || {}).name || ''}</span><i>${x.n} / ${maxOf(x.boss)}</i><button class="btn" data-a="joinr" data-id="${x.id}" data-off="${x.n >= maxOf(x.boss) ? 1 : 0}">${x.n >= maxOf(x.boss) ? '已滿' : '加入'}</button></div>`
             h += '</div><div class="rrow3"><button class="btn" data-a="home">返回</button><button class="btn" data-a="refresh">重新整理</button></div>'
-            return h + '<div class="hint">列表每幾秒會自動更新。加入後等隊長按下出發。</div></div>'
+            return h + '</div>'
         }
-        h += `<div class="rrow3"><button class="btn big" data-a="match" data-off="${can ? 0 : 1}">隨機匹配</button><button class="btn" data-a="create">建立隊伍</button><button class="btn" data-a="list">隊伍列表${ls.length ? '（' + ls.length + '）' : ''}</button></div>`
-        h += '<div class="rjoin"><input id="raidCode" class="field" maxlength="8" placeholder="輸入隊伍代碼" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">加入</button></div>'
-        h += '<div class="hint">隨機匹配：和其他正在匹配的勇者組成 2–4 人隊伍，人到齊（或等待片刻）就自動出發。建立隊伍：用隊伍代碼或邀請找朋友，也可以在隊伍裡按「公開招募」讓其他勇者從隊伍列表加入；由隊長決定何時出發。</div>'
+        const c = nextCost(st.week)
+        h += `<button class="btn big rgo" data-a="match" data-off="${can ? 0 : 1}" title="和其他勇者組成 2–4 人隊伍，人到齊就自動出發">${can ? '隨機匹配' : '本週次數已用完'}${c > 0 ? `<small>◆ ${c}</small>` : ''}</button>`
+        h += `<div class="rrow3"><button class="btn" data-a="create" title="用隊伍代碼或邀請找朋友，隊長決定何時出發">建立隊伍</button><button class="btn" data-a="list">隊伍列表${ls.length ? '（' + ls.length + '）' : ''}</button></div>`
+        h += '<div class="rjoin"><input id="raidCode" class="field" maxlength="8" placeholder="隊伍代碼" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">加入</button></div>'
         return h + '</div>'
     }
     function roomHtml(rm, st) {
@@ -209,7 +268,7 @@ window.OLRaid = function (E) {
             else h += me && me.r ? '<button class="btn" data-a="unready">取消準備</button>' : '<button class="btn big" data-a="ready">準備完成</button>'
             h += '<button class="btn" data-a="leave">離開隊伍</button>'
         }
-        h += '</div><div class="hint">可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）。隊長按下出發後，全隊會一起進入戰場。' + (st.week && st.week.cost > 0 ? `這一場討伐成功會消耗 ◆ ${st.week.cost} ${st.env === 'beta' ? '測試' : ''}鑽石。` : '') + '</div></div>'
+        h += '</div>' + (st.week && st.week.cost > 0 ? `<div class="rcost">討伐成功時消耗 ◆ ${st.week.cost}${st.env === 'beta' ? '（測試鑽石）' : ''}</div>` : '') + '</div>'
         return h
     }
     async function act(a, el) {
@@ -217,6 +276,7 @@ window.OLRaid = function (E) {
         if (R.busy) return
         E.tone(700, 0.05, 'triangle', 0.04)
         if (a === 'match') await call('raid_match', { p_boss: R.boss })
+        else if (a === 'info') { R.view = R.view === 'info' ? '' : 'info'; render() }
         else if (a === 'list' || a === 'home') { R.view = a === 'list' ? 'list' : ''; R.msg = ''; render(); if (a === 'list') poll(true) }
         else if (a === 'refresh') poll(true)
         else if (a === 'create') await call('raid_create', { p_boss: R.boss, p_pub: false })

@@ -1655,3 +1655,43 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidWin.port .rhd .btn { margin-left: 0; flex: 1 1 100%; }
 /* 準備／出發這一列固定在視窗底部：內容要捲動時也一定按得到 */
 #raidBody .ract { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: linear-gradient(#1c1c2400, #1c1c24f2 28%); }
+
+/* ── 團本入口改版（2026-12-11，Beta v=165）：BOSS 舞台當視覺焦點、戰利品用圖示、次數用點點、規則收進 ? ── */
+#raidWin { width: min(96vw, 600px); }
+#raidBody .rgrid { display: flex; flex-direction: column; gap: 10px; }
+#raidBody .rcolL, #raidBody .rcolR { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#raidBody .rhero { position: relative; height: 210px; border: 1px solid #d9b45a88; border-radius: 4px; overflow: hidden; background: #120a07; box-shadow: inset 0 0 30px #000; flex: none; }
+#raidBody .rhero.sm { height: 78px; }
+#raidBody .rhero canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+#raidBody .rht { position: absolute; left: 14px; top: 10px; display: flex; flex-direction: column; pointer-events: none; }
+#raidBody .rht b { font-size: 30px; letter-spacing: 6px; color: #ffe2a8; text-shadow: 0 0 14px #c2410caa, 0 3px 0 #2a0c04, 0 0 2px #000; line-height: 1.1; }
+#raidBody .rht span { font-size: 14px; letter-spacing: 4px; color: #ff9a7a; text-shadow: 0 1px 2px #000; }
+#raidBody .rhero.sm .rht { top: 50%; transform: translateY(-50%); } #raidBody .rhero.sm .rht b { font-size: 22px; letter-spacing: 4px; } #raidBody .rhero.sm .rhc { display: none; }
+#raidBody .rhc { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+#raidBody .rhc i { font-style: normal; font-size: 13px; padding: 2px 9px; color: #f2e4c4; background: #000a; border: 1px solid #d9b45a55; border-radius: 10px; }
+#raidBody .rinfo { position: absolute; right: 8px; top: 8px; width: 36px; height: 36px; padding: 0; font: bold 18px/1 inherit; color: #ffe2a8; background: #000b; border: 1px solid #d9b45a99; border-radius: 50%; cursor: pointer; }
+#raidBody .rinfo:hover { background: #3a1a0cdd; }
+#raidBody .rhero.lock .rht b { color: #b8b0a0; text-shadow: 0 2px 0 #000; }
+#raidBody .rhl { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: 46px; filter: drop-shadow(0 3px 4px #000); opacity: .9; pointer-events: none; }
+#raidBody .rloot { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+#raidBody .rloot .slot { cursor: default; } #raidBody .rloot em { font-style: normal; font-size: 18px; color: #8a7f68; padding: 0 4px; }
+#raidBody .rwk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 12px; background: #00000055; border: 1px solid #ffffff18; border-radius: 4px; font-size: 15px; }
+#raidBody .rpips { display: flex; gap: 4px; } #raidBody .rpips i { width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid #d9b45a; background: #d9b45a; box-shadow: 0 0 4px #d9b45a88; }
+#raidBody .rpips i.d { border-color: #7fc4ff; background: #4a8fd0; box-shadow: 0 0 4px #7fc4ff88; } #raidBody .rpips i.u { background: transparent; box-shadow: none; opacity: .5; }
+#raidBody .rwn { color: #fff3cf; font-weight: bold; } #raidBody .rwk b { margin-left: auto; } #raidBody .rwk b.ok { color: #9be08a; } #raidBody .rwk b.no { color: #ff9a7a; }
+#raidBody .rrs { width: 100%; font-size: 12.5px; color: #8f8670; margin-top: -4px; }
+#raidBody .rdia { font-size: 13.5px; color: #8fd0ff; margin-top: -4px; }
+#raidBody .btn.rgo { min-height: 56px; font-size: 22px; letter-spacing: 6px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+#raidBody .btn.rgo small { font-size: 15px; letter-spacing: 1px; color: #8fd0ff; }
+#raidBody .rcost { font-size: 14px; color: #8fd0ff; text-align: center; }
+#raidBody .rempty { text-align: center; padding: 20px 0; }
+#raidBody .rinfoP .rbl { font-size: 14.5px; line-height: 1.6; } #raidBody .rtips { margin: 0 0 0 18px; padding: 0; font-size: 14.5px; line-height: 1.65; color: #e2d8bd; } #raidBody .rtips b, #raidBody .rinfoP .rbl b { color: #ffe2a8; }
+#raidBody .rinfoP .btn { align-self: center; min-width: 140px; }
+/* 手機直向：舞台矮一點、圖示小一點 */
+#raidWin.port .rhero { height: 170px; } #raidWin.port .rht b { font-size: 25px; } #raidWin.port .rloot .slot { zoom: .86; } #raidWin.port .rloot em { display: none; } #raidWin.port .btn.rgo { font-size: 20px; letter-spacing: 4px; }
+/* 手機橫向（矮螢幕）：左邊舞台＋戰利品，右邊次數與操作——不是把直向版縮小 */
+#raidWin.land { width: min(96vw, 860px); }
+#raidWin.land .rgrid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 12px; }
+#raidWin.land .rhero { height: calc(100vh - 170px); height: calc(100dvh - 170px); max-height: 230px; min-height: 130px; }
+#raidWin.land .rgrid.sm { grid-template-columns: 0.8fr 1.2fr; } #raidWin.land .rgrid.sm .rhero { height: 100px; min-height: 0; }
+#raidWin.land .rloot .slot { zoom: .8; } #raidWin.land .btn.rgo { min-height: 50px; }
