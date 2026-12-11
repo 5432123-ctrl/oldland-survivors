@@ -171,28 +171,28 @@ const fight2 = async () => { const id = await fight([A, B]); return id }
 const both = async (id) => { await call(A, 'raid_end', { p_room: id, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); const b = await call(B, 'raid_end', { p_room: id, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); const a = await call(A, 'raid_end', { p_room: id, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); return [a, b] }
 await db.query(`update public.raid_week set free = case when user_id = $1 then 4 else 3 end where env = 'beta' and user_id in ($1, $2)`, [A, B])
 rm = await fight2(); let [a, b] = await both(rm)
-ok(a.week.fu === 5 && a.week.cost === 20 && a.week.left === 5, 'A 用完 5 次免費：下一次 20 鑽', a.week)
+ok(a.week.fu === 5 && a.week.cost === 200 && a.week.left === 5, 'A 用完 5 次免費：下一次 200 鑽（固定價）', a.week)
 r = await call(A, 'raid_match', { p_boss: 'gobking' }); ok(r.reason === 'dia', '沒鑽石不能匹配', r)
 r = await call(B, 'raid_create', { p_boss: 'gobking', p_pub: false }); await call(A, 'raid_join', { p_room: null, p_code: r.room.code }); await call(A, 'raid_set', { p_op: 'ready' })
 r = await call(B, 'raid_start'); ok(r.reason === 'dia' && r.who === 'ra', '隊員沒鑽石：不能開戰並指出是誰', r)
 await db.query(`insert into public.soul_tdia (user_id, n) values ($1, 1000) on conflict (user_id) do update set n = 1000`, [A])
 r = await call(B, 'raid_start'); ok(r.ok && r.room.state === 'run', '有測試鑽石就能開戰'); await back(r.room.id, 200)
 ;[a, b] = await both(r.room.id)
-ok(a.win && a.cost === 20 && a.cur === 'tdia' && a.week.pu === 1 && a.week.dia === 980 && a.week.cost === 30, '成功才扣：測試鑽石 −20，下一次 30', a)
+ok(a.win && a.cost === 200 && a.cur === 'tdia' && a.week.pu === 1 && a.week.dia === 800 && a.week.cost === 200, '成功才扣：測試鑽石 −200，下一次仍是 200', a)
 ok(JSON.stringify((await getSave(A)).data) === JSON.stringify(svA0.data), 'Beta 追加：存檔的鑽石與背包都沒動')
 ok(b.week.fu === 5 && b.cost === 0 && b.week.pu === 0, 'B 用的是最後一次免費', b.week)
 await db.query(`insert into public.soul_tdia (user_id, n) values ($1, 1000) on conflict (user_id) do update set n = 1000`, [B])
 // 失敗不扣鑽石
 rm = await fight2(); await call(A, 'raid_end', { p_room: rm, p_res: 'fail', p_t: 480, p_act: [0, 1], p_rev: 0 }); await call(B, 'raid_end', { p_room: rm, p_res: 'fail', p_t: 480, p_act: [0, 1], p_rev: 0 })
-r = await call(A, 'raid_state'); ok(r.week.dia === 980 && r.week.pu === 1, '失敗不扣鑽石也不扣次數', r.week)
+r = await call(A, 'raid_state'); ok(r.week.dia === 800 && r.week.pu === 1, '失敗不扣鑽石也不扣次數', r.week)
 // 開戰後鑽石不夠
 rm = await fight2(); await db.query(`update public.soul_tdia set n = 5 where user_id = $1`, [A]); [a, b] = await both(rm)
 ok(a.win && a.nodia && a.items.length === 0 && a.week.pu === 1 && a.week.dia === 5, '開戰後鑽石被花掉：沒有獎勵、不扣次數、不扣成負數', a)
 await db.query(`update public.soul_tdia set n = 1000 where user_id = $1`, [A])
 await db.query(`insert into public.soul_tdia (user_id, n) values ($1, 1000) on conflict (user_id) do update set n = 1000`, [B])
-let spent = 20; for (const want of [30, 40, 50, 60]) { rm = await fight2(); [a, b] = await both(rm); ok(a.cost === want, `追加第 ${[30, 40, 50, 60].indexOf(want) + 2} 次：${want} 鑽`, a.cost); spent += want }
-ok(a.week.left === 0 && a.week.cost === null && a.week.pu === 5 && a.week.dia === 1000 - 180, '10 次用完：left 0，總共花 200（其中 20 在補鑽前）', a.week)
-ok(+(await one(`select spent from public.raid_week where user_id = $1 and env = 'beta'`, [A])).spent === 200, 'raid_week.spent = 200')
+for (let i = 2; i <= 5; i++) { rm = await fight2(); [a, b] = await both(rm); ok(a.cost === 200, `追加第 ${i} 次：200 鑽`, a.cost) }
+ok(a.week.left === 0 && a.week.cost === null && a.week.pu === 5 && a.week.dia === 1000 - 800, '10 次用完：left 0，總共花 1,000（其中 200 在補鑽前）', a.week)
+ok(+(await one(`select spent from public.raid_week where user_id = $1 and env = 'beta'`, [A])).spent === 1000, 'raid_week.spent = 1000')
 r = await call(B, 'raid_create', { p_boss: 'gobking', p_pub: false }); await call(A, 'raid_join', { p_room: null, p_code: r.room.code }); await call(A, 'raid_set', { p_op: 'ready' })
 r = await call(B, 'raid_start'); ok(r.reason === 'quota', '本週 10 次用完：不能再開戰', r)
 await call(A, 'raid_set', { p_op: 'leave' }); await call(B, 'raid_set', { p_op: 'leave' })
@@ -250,14 +250,14 @@ s2 = await getSave(P2); r = await call(P2, 'raid_end', { p_room: proom, p_res: '
 ok(!!(await one(`select 1 as x from public.world_bc where ukey = $1`, ['r:' + proom + ':' + P2])), '藍色以上：世界廣播一筆（唯一鍵）')
 // 正式站追加：扣存檔的鑽石
 await db.query(`update public.raid_week set free = 5 where user_id = $1 and env = 'prod'`, [P2])
-s2 = await getSave(P2); await setSave(P2, { ...s2.data, dia: 25 })
-r = await call(P2, 'raid_state', {}, PROD); ok(r.week.cost === 20 && r.week.dia === 25, '正式站：下一次 20 鑽、存檔有 25', r.week)
+s2 = await getSave(P2); await setSave(P2, { ...s2.data, dia: 250 })
+r = await call(P2, 'raid_state', {}, PROD); ok(r.week.cost === 200 && r.week.dia === 250, '正式站：下一次 200 鑽、存檔有 250', r.week)
 r = await call(P2, 'raid_create', { p_boss: 'gobking', p_pub: false }, PROD); const pc = r.room.code, proom2 = r.room.id
 await call(P3, 'raid_join', { p_room: null, p_code: pc }, PROD); await call(P3, 'raid_set', { p_op: 'ready' }, PROD); await call(P2, 'raid_start', {}, PROD); await back(proom2, 200)
 await call(P3, 'raid_end', { p_room: proom2, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: (await getSave(P3)).rev }, PROD)
 s2 = await getSave(P2); r = await call(P2, 'raid_end', { p_room: proom2, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: s2.rev }, PROD)
-ok(r.ok && r.win && r.cost === 20 && r.cur === 'dia' && r.data.dia === 5 && (await getSave(P2)).data.dia === 5, '正式站追加：存檔鑽石 25 → 5', { cost: r.cost, dia: r.data && r.data.dia })
-ok(+(await one(`select coalesce(sum(v), 0) s from public.econ_daily where m = 'dia_out:raid'`)).s === 20, '經濟彙總：dia_out:raid 20（測試鑽石記在 tdia_out）')
+ok(r.ok && r.win && r.cost === 200 && r.cur === 'dia' && r.data.dia === 50 && (await getSave(P2)).data.dia === 50, '正式站追加：存檔鑽石 250 → 50', { cost: r.cost, dia: r.data && r.data.dia })
+ok(+(await one(`select coalesce(sum(v), 0) s from public.econ_daily where m = 'dia_out:raid'`)).s === 200, '經濟彙總：dia_out:raid 200（測試鑽石記在 tdia_out）')
 // 背包滿：寄 48 小時戰利品信
 await db.query(`update public.raid_week set free = 0, paid = 0 where user_id = $1 and env = 'prod'`, [P3])
 let s = await getSave(P3); await setSave(P3, { ...s.data, bag: Array(48).fill(0).map((_, i) => ({ u: 100 + i, k: got[0].k })), uid: 200 })

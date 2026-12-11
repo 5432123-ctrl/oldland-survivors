@@ -7819,7 +7819,10 @@ function raidGo() { startGame.raid = true; try { startGame(0, 0) } finally { sta
 function toMenu() { if (RAID) RAID.stop(); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
-    return `<div><span>副本</span><b>${G.dg.name}</b></div><div><span>難度</span><b style="color:${G.df.c}">${G.df.name}・${G.df.theme}</b></div><div><span>討伐印記</span><b>${starStr(mk)}</b></div><div><span>存活時間</span><b>${fmtTime(G.t)}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>金幣</span><b>◉ ${G.gold}</b></div>`
+    // 結算／暫停共用（設計依據：產品與介面設計 Skill〈五〉資訊層級）：副本與印記一列 → 四格重點數字 → 其餘才是明細列
+    return `<div class="rsh"><b>${G.dg.name}</b><i style="color:${G.df.c}">${G.df.name}・${G.df.theme}</i><em title="討伐印記">${starStr(mk)}</em></div>`
+        + `<div class="rst"><div><b>${fmtTime(G.t)}</b><span>時間</span></div><div><b>${G.kills.toLocaleString()}</b><span>擊殺</span></div><div><b>${G.dmgDealt.toLocaleString()}</b><span>總傷害</span></div><div><b>Lv ${G.p.lvl}</b><span>等級</span></div></div>`
+        + (G.gold ? `<div class="pg"><span>撿到的金幣</span><b>◉ ${G.gold.toLocaleString()}</b></div>` : '')
         + potStat()
         + (G.enh && !G.gearOn && !G.ghost && (G.stGot || G.stones || G.stLost) ? `<div><span>強化石</span><b>+${(G.stGot | 0) + (G.stones | 0)}${G.stLost ? `（背包已滿，${G.stLost} 顆沒帶回來）` : ''}</b></div>` : '') + `<div class="jobbox">${jobRows()}</div>` + sgPanel()
 }
@@ -7842,7 +7845,9 @@ function jobRows() {
     if (jobOn() && jobSrv() && !G.jobXp) return G.jobSet ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>☁ 結算中…</b></div>'
     if (!G.jobXp || !jobOn()) return ''
     const r = jobRec(G.cls), up = r.lv > G.jobLv0, sp = jobSpAt(r.lv) - jobSpAt(G.jobLv0)
-    return `<div class="jobrow"><span>JOB 經驗（${G.C.name}）</span><b>+${G.jobXp}</b></div><div class="jobrow"><span>JOB 等級</span><b>${up ? `Lv ${G.jobLv0} → Lv ${r.lv}　技能點 +${sp}` : 'Lv ' + r.lv}${r.lv >= JOB_MAX ? '（MAX）' : up ? '' : `　${Math.floor(r.xp)} / ${jobNeed(r.lv)}`}</b></div>`
+    const mx = r.lv >= JOB_MAX, pc = mx ? 100 : clamp(Math.floor(r.xp) / Math.max(1, jobNeed(r.lv)) * 100, 0, 100)
+    return `<div class="jobrow${up ? ' up' : ''}"><span>${G.C.name} JOB <b>${up ? `Lv ${G.jobLv0} → Lv ${r.lv}` : 'Lv ' + r.lv}</b>${mx ? '（MAX）' : ''}${up ? `<em>技能點 +${sp}</em>` : ''}</span><b>+${G.jobXp.toLocaleString()} 經驗</b></div>`
+        + `<div class="jobbar" title="${mx ? 'MAX' : Math.floor(r.xp) + ' / ' + jobNeed(r.lv)}"><i style="width:${pc.toFixed(1)}%"></i></div>`
         + (up && r.lv >= JOB_MAX ? '<div class="jobrow"><span>二轉資格</span><b>已取得</b></div>' : '')
 }
 // 把這場撿到的強化石放進背包（放不下的記在 stLost）
@@ -7863,7 +7868,7 @@ function gameOver() {
     if (G.run && G.run.void) return voidOver(false)
     ckEnd()
     state = 'over'
-    $('#overTitle').textContent = G.quit ? '撤退' : G.won ? '光榮戰死' : '你倒下了'
+    $('#overTitle').textContent = G.quit ? '撤退' : G.won ? '光榮戰死' : '你倒下了'; $('#over').classList.toggle('lose', true)
     show('#pause', false); show('#chest', false); show('#levelup', false)
     jobGain(); if (!G.gearOn) bankStones(); $('#overStats').innerHTML = statsHtml(); netRunReport(false); if (G.gearOn && !G.ghost) settle(false); bankRun()
     show('#btnEndless', false); show('#over', true); playBgm('menu'); Q.emit('run:end', false)
@@ -7886,8 +7891,8 @@ function victory() {
     // 強化石（裝備強化開放時）：通關獎勵依難度＋首次通關加碼，和這場撿到的一起放進背包
     const sn = srv ? 0 : LD ? LOOT.at(LD.sc, G.dfi) + (first ? LD.sf : 0) : G.enh && !G.ghost ? STONE_CLEAR[Math.min(G.dfi, STONE_CLEAR.length - 1)] + (first ? STONE_FIRST : 0) : 0
     G.stones += sn; if (!G.gearOn) bankStones()
-    $('#overTitle').textContent = '黎明到來・勝利！'
-    $('#overStats').innerHTML = statsHtml() + `<div><span>通關時間</span><b>${fmtTime(ct)}${fast ? '（個人最速）' : ''}</b></div>` + (srv ? '' : `<div><span>通關獎勵</span><b>◉ +${F.clear}${sn ? '・強化石 +' + sn : ''}</b></div>`)
+    $('#overTitle').textContent = '黎明到來・勝利！'; $('#over').classList.toggle('lose', false)
+    $('#overStats').innerHTML = statsHtml() + (fast || fmtTime(ct) !== fmtTime(G.t) ? `<div><span>通關時間</span><b>${fmtTime(ct)}${fast ? '（個人最速）' : ''}</b></div>` : '') + (srv ? '' : `<div><span>通關獎勵</span><b>◉ +${F.clear}${sn ? '・強化石 +' + sn : ''}</b></div>`)
         + (first ? (srv ? '' : `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`)
         + (nf ? `<div><span>解鎖新難度</span><b style="color:${nf.c}">${nf.name}・${nf.theme}</b></div>` : '')
         + (!G.dfi && next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
@@ -7953,7 +7958,7 @@ function closeForge() { if (!FG.busy) { show('#forge', false); Q.emit('close:for
 function layoutForge() {
     if (!forgeOpen()) return
     const w = $('#forgeWin'), port = W < 600 && H > W
-    w.classList.toggle('port', port); w.style.zoom = 1; w.style.setProperty('--z', 0.01) // 先量自然大小（--z 很小 = 不限高）
+    w.classList.toggle('port', port); w.classList.toggle('flat', !port && H < 560); w.style.zoom = 1; w.style.setProperty('--z', 0.01) // 先量自然大小（--z 很小 = 不限高）。flat：手機橫向改成三欄（裝備｜數值｜費用與按鈕），不是把直式版面縮小
     const z = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.62, 1.3)
     // v1.11.1：縮到下限還放不下（很矮的手機橫放）時，視窗高度限制在畫面內、內容在視窗裡捲動——標題列的 ✕ 永遠在畫面上
     w.style.zoom = z.toFixed(3); w.style.setProperty('--z', z.toFixed(3))
@@ -7988,15 +7993,16 @@ function renderForge() {
     const risk = !!(o && enhOK(I) && e < ENH_MAX && enhRate(I, e) < 100), bm = BLS && FG.mode === 'b' && risk
     const say = FG.busy ? '（葛倫掄起鐵鎚，火花四濺……）' : FG.res ? (FG.res.ok ? '好火候！這傢伙更硬了。' : FG.res.kept ? '……沒成。祝福符文護住了它，裝備還是好好的。' : '……可惜了。超過安定值就是這樣，火候一過頭什麼都留不住。')
         : bm ? '祝福過的石頭不會讓這一錘更容易成功，只是失手時，裝備還留得住。' : risk ? '這一錘已經超過安定值了。成了，威力大增；砸了，什麼都不剩。你想清楚。' : '安定值以內，我保證不會失手。'
+    let split = false
     let h = top + `<p class="fq">葛倫：「${say}」</p><div class="fmain"><div class="fl"><div class="jl-t"><b>${TS ? '🧪 測試裝備' : '選擇裝備'}</b><small>${L.length} 件</small><button class="fbtn" data-rules="1">📜 強化規則</button></div><div class="fgrid">`
     for (const key of L.slice(FG.pg * FG_PG, (FG.pg + 1) * FG_PG)) h += slotHtml(key, fgAt(key)).replace('class="slot', `class="slot${FG.sel === key ? ' fsel' : ''}${key[0] === 'e' ? ' worn' : ''}${enhOK(ITEMS[fgAt(key).k]) ? '' : ' noenh'}`).replace('data-k=', 'data-f=')
     for (let j = L.slice(FG.pg * FG_PG).length; j < FG_PG; j++) h += '<div class="slot empty"></div>'
     h += '</div>' + (np > 1 ? `<div class="fpg"><button class="xnav" data-fpg="-1"${FG.pg ? '' : ' disabled'}>◀</button><span>${FG.pg + 1} / ${np}</span><button class="xnav" data-fpg="1"${FG.pg < np - 1 ? '' : ' disabled'}>▶</button></div>` : '')
-    h += `<div class="fnote"><i class="wm">E</i> 身上穿著的裝備　<i class="nm">暗</i> 不能強化</div><div class="fsafe">安定值：武器 +6、防具 +5（以內一定成功）・上限 +${ENH_MAX}</div></div>`
+    h += `<div class="fnote"><i class="wm">E</i> 身上穿著的裝備　<i class="nm">暗</i> 不能強化</div></div>`
     h += `<div class="fr${bm ? ' bless' : risk ? ' risk' : o && enhOK(I) && e < ENH_MAX ? ' safe' : ''}">`
     if (!o) h += FG.lost ? fgHead(FG.lost, true) + `<div class="fmax bad">裝備已經碎裂消失了</div>` : `<div class="fnone">${L.length ? '從左邊選一件裝備' : TS ? '測試工坊裡沒有測試裝備，按下方的「測試工坊補給」領取' : '你身上和背包裡都沒有裝備'}</div>`
     else {
-        h += fgHead(o)
+        h += '<div class="frA">' + fgHead(o)
         if (!enhOK(I)) h += `<div class="fmax no">這件裝備不能強化</div>`
         else {
             const s = enhSafe(I)
@@ -8009,22 +8015,25 @@ function renderForge() {
                 h += `<div class="frate"><div class="rl"><span>成功機率</span><b class="ok">${rate}%</b>${rate < 100 ? (bm ? `<span>失敗（裝備保留）</span><b class="kp">${100 - rate}%</b>` : `<span>裝備消失</span><b class="bad">${100 - rate}%</b>`) : ''}</div><div class="rbar"><i style="width:${rate}%"></i></div></div>`
                 h += `<div class="fst"><div class="fh"><span>基礎能力</span><span>目前</span><span>強化後</span><span>增加</span></div>`
                 for (const k in b) h += `<div><span>${GSTAT[k][0]}</span><b>${fgNum(b[k])}</b><em>${fgNum(nb[k])}</em><s>+${fgNum(nb[k] - b[k])}</s></div>`
-                h += `<div class="fpct">基礎能力增幅 +${p0}% ➜ <b>+${p1}%</b>（這次 +${p1 - p0}%，以原始數值為基準）</div>`
+                h += `<div class="fpct">基礎能力增幅 +${p0}% ➜ <b>+${p1}%</b></div>`
                 if (Object.keys(x).length) h += '<div class="fx2">' + stLines(x).map((l) => `<span>${l}</span>`).join('') + '<small>附加能力・不受強化影響</small></div>'
                 h += '</div>'
                 const mat = bm ? 'bstone' : 'stone', haveG = fgHave('gold'), haveS = fgHave(mat), okG = haveG >= c.gold, okS = haveS >= c.stone, sh = BLS && risk ? fgShards(I, e) : 0
+                h += '</div><div class="frB">'; split = true
                 h += `<div class="fcost"><span class="${okG ? '' : 'no'}">◉ ${c.gold.toLocaleString()}<small>（持有 ${haveG.toLocaleString()}）</small></span><span class="${okS ? '' : 'no'}${bm ? ' bs' : ''}"><i class="ico" style="${icoPos(ITEMS[mat])}"></i>${ITEMS[mat].name} × ${c.stone}<small>（持有 ${haveS.toLocaleString()}）</small></span></div>`
                 h += bm ? `<div class="fwarn kp">失敗時：【${fgEsc(instName(o))}】不會碎裂，等級維持 +${e}；但祝福強化石 ×${c.stone} 與 ◉ ${c.gold.toLocaleString()} 照樣消耗，不退還、不產生破碎精華。</div>`
-                    : risk ? `<div class="fwarn">失敗後果：【${fgEsc(instName(o))}】碎裂消失，消耗的 ◉ ${c.gold.toLocaleString()} 與強化石 ×${c.stone} 不退還。${sh ? `<br>碎裂時留下 <i class="ico sm" style="${icoPos(ITEMS.shard)}"></i>破碎精華 ×${sh}（遠低於裝備與強化的價值）。` : ''}</div>` : '<div class="fwarn safe">安定值內：這一階一定成功，不會失敗。</div>'
+                    : risk ? `<div class="fwarn">失敗時【${fgEsc(instName(o))}】<b>碎裂消失</b>，金幣與強化石不退還。${sh ? `<br>碎裂時留下 <i class="ico sm" style="${icoPos(ITEMS.shard)}"></i>破碎精華 ×${sh}（遠低於裝備與強化的價值）。` : ''}</div>` : '<div class="fwarn safe">安定值內：這一階一定成功，不會失敗。</div>'
                 h += `<button class="btn big${FG.arm ? ' arm' : ''}${bm ? ' bless' : ''}" data-enh="1"${okG && okS && !FG.busy ? '' : ' disabled'}>${FG.busy ? '⚒ 鍛造中…' : !okG ? '金幣不足' : !okS ? ITEMS[mat].name + '不足' : FG.arm ? `⚠ 再按一次確認（${100 - rate}% 會消失）` : bm ? `✦ 祝福強化到 +${e + 1}` : `⚒ 強化到 +${e + 1}`}</button>`
             }
         }
     }
+    if (o && !split) h += '</div><div class="frB">'
     if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : FG.res.kept ? 'kp' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
     // 高階強化覺醒（v1.11.1 重新設計）：主畫面只放一列「覺醒能力」入口（+10／+12／+15 哪幾階已覺醒、下一個門檻），
     // 點了才在獨立面板列出每一階的完整能力——長篇說明不再把視窗撐高、把強化按鈕與關閉按鈕擠出手機畫面
     const awH = o && enhOK(I) ? awTipHtml(o, clsOf(save.cls), true) : ''
     if (awH) h += fgAwEntry(e)
+    if (o) h += '</div>'
     h += '</div></div>' + fgHoldHtml()
     if (FG.rules) h += fgRules(o && enhOK(I) ? I : null, e)
     else if (FG.awp && awH) h += `<div class="frules fawp"><div class="frt"><b>✦ 覺醒能力・<span style="color:${RARITY[I.q || 0][1]}">${fgEsc(instName(o))}</span></b><button class="wx" data-awp="0" title="關閉">✕</button></div><div class="fawb">${awH}</div><button class="btn" data-awp="0">返回強化</button></div>`
@@ -8040,7 +8049,7 @@ function fgAwEntry(e) {
 function fgHoldHtml() {
     const TS = fgTest(), BLS = fgBless(), it = (k) => `<span class="fh1"><i class="ico" style="${icoPos(ITEMS[k])}"></i>${ITEMS[k].name} <b>${fgHave(k).toLocaleString()}</b></span>`
     return `<div class="fbuy">${BLS ? `<div class="t fhold">${it('stone')}${it('shard')}${it('bstone')}${TS ? `<span class="fh1">◉ 測試金幣 <b>${fgHave('gold').toLocaleString()}</b></span>` : ''}</div>`
-        : `<i class="ico" style="${icoPos(ITEMS.stone)}"></i><div class="t"><b>強化石 持有 ${fgHave('stone')}</b><small>商店買不到：副本裡的精英、王會掉落，通關另有獎勵（難度越高越多）</small></div>`}`
+        : `<div class="t fhold">${it('stone')}</div>`}`
         + (TS ? `<button class="btn tkit" data-bkit="1"${BL.kit === false ? ' disabled' : ''} title="Beta 測試帳號・每小時一次">🧪 測試工坊補給</button>` : isTester() && BETA ? '<button class="btn tkit" data-kit="1" title="只有 Beta 的測試玩家看得到（20 小時一次）">🧪 測試補給</button>' : '') + '</div>'
 }
 // 合成祝福強化石（強化石＋破碎精華＋金幣，100% 成功）
@@ -8095,7 +8104,7 @@ function fgRules(I, e) {
         h += `<tr class="${i === nx ? 'cur' : ''}"><td>+${i + 1}</td><td class="${rw < 100 ? 'rk' : 'sf'}${i === nx && wk ? ' me' : ''}">${rw}%</td><td class="${ra < 100 ? 'rk' : 'sf'}${i === nx && I && !wk ? ' me' : ''}">${ra}%</td><td>${ENH_STONE[i]}</td><td>${ENH_GOLD[i].toLocaleString()}</td>`
             + `<td>+${ENH_INC_W[i]}%<small>（${enhPct(W, i + 1)}%）</small></td><td>+${ENH_INC_A[i]}%<small>（${enhPct(A, i + 1)}%）</small></td></tr>`
     }
-    h += `</tbody></table><div class="frn"><span class="sf">■</span> 安定值內：一定成功　<span class="rk">■</span> 超過安定值：失敗時裝備消失，金幣與強化石不退還<br>增幅只作用在基礎能力（攻擊、防禦、生命），以原始數值為基準逐級加法累計；固定附加能力與特殊能力不受強化影響。成功率與消耗不因裝備品質而不同。</div>`
+    h += `</tbody></table><div class="frn"><span class="sf">■</span> 安定值內：一定成功　<span class="rk">■</span> 超過安定值：失敗時裝備消失，金幣與強化石不退還<br>增幅只作用在基礎能力（攻擊、防禦、生命），以原始數值為基準逐級加法累計；固定附加能力與特殊能力不受強化影響。成功率與消耗不因裝備品質而不同。<br>強化石在商店買不到：副本裡的精英、王會掉落，通關另有獎勵（難度越高越多）。</div>`
     if (fgBless() && BL.cfg) { // v1.9.0：祝福強化與破碎精華
         const S = BL.cfg.sh, R = BL.cfg.craft, lv = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
         h += `<div class="frt sub"><b>祝福強化與破碎精華</b></div><div class="frn">祝福強化：成功率、需要的數量與金幣都和一般強化相同，改用祝福強化石；失敗時裝備不碎裂、不降級，但祝福強化石與金幣照樣消耗。安定值內不能使用。<br>`

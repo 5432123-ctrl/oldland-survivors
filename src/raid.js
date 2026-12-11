@@ -140,6 +140,7 @@ window.OLRaid = function (E) {
     // ── 討伐團長的視窗（設計依據：AI自我開發/產品與介面設計Skill〈五〉資訊層級）
     //    ①焦點：會動的哥布林王（舞台畫布）→ ②一個主要動作 → ③次要動作 → ④狀態：次數用點點、花費寫在按鈕上 → ⑤規則收進 ⓘ
     const nextCost = (w) => (w ? w.cost : null)
+    const flatPrice = (st) => { const p = st && st.cfg && st.cfg.price; return Array.isArray(p) && p.length && p.every((x) => +x === +p[0]) ? +p[0] : 0 } // 追加價格每場都一樣時，規則頁直接寫出來
     function weekHtml(w, beta) { // 本週次數：免費（金）＋鑽石追加（藍）的點點；下一次的花費；重置時間
         if (!w) return ''
         const used = w.fu + w.pu, all = w.free + w.extra, left = Math.max(0, w.reset - Date.now()), d = Math.floor(left / 86400000), h = Math.floor((left % 86400000) / 3600000)
@@ -162,7 +163,7 @@ window.OLRaid = function (E) {
         const w = st && st.week, beta = st && st.env === 'beta'
         return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
             + '<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～5 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記、白色治癒藥水，以及〈哥布林之夜〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>'
-            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li><li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
+            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li><li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
             + (beta ? '<div class="hint rbeta">🧪 Beta：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
             + '<button class="btn" data-a="home" data-keep="1">返回</button></div>'
     }
