@@ -47,6 +47,20 @@ const Q = { dlg: false, emit() { }, talk() { return false }, hold() { return fal
 const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
 const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
 const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
+// 用戶端工作階段識別（patch-keep，2026-12-12）：dev 這個瀏覽器、tab 這個分頁（重新整理不變）、sid 這次載入。
+// 每個請求帶在 x-ol-ctx 標頭，伺服器只在存檔異常時記下來（追查多分頁、多裝置、舊快取）；不含任何個人資料
+const CTX = (() => {
+    const r = () => (Math.random().toString(36).slice(2) + '00000000').slice(0, 8), ok = (v) => /^[0-9a-z]{1,16}$/.test(v || '')
+    let dev = '', tab = ''
+    try { dev = localStorage.getItem('oldland-dev'); if (!ok(dev)) { dev = r(); localStorage.setItem('oldland-dev', dev) } } catch (_) { dev = 'x' }
+    try { tab = sessionStorage.getItem('oldland-tab'); if (!ok(tab)) { tab = r(); sessionStorage.setItem('oldland-tab', tab) } } catch (_) { tab = 'x' }
+    return { dev, tab, sid: r(), w: '' } // w：畫面上這份存檔是哪一次載入寫進本機的（見 saveW）
+})()
+if (window.OLAccount) window.OLAccount.ctx = CTX.dev + '.' + CTX.tab + '.' + CTX.sid
+// 本機的帳號存檔是誰寫的（-w）：和 -meta 的 w 不同 = 存檔與版本標記出自不同分頁（例：舊分頁後來又寫了一次存檔）。
+// 這時本機存檔的內容和版本號對不上：不當成「還沒上傳的進度」，版本號當成未知（0），同步時一律改用雲端的存檔
+const saveW = (k) => { try { return localStorage.getItem(k + '-w') || '' } catch (_) { return '' } }
+const putSave = () => { localStorage.setItem(saveKey, JSON.stringify(save)); localStorage.setItem(saveKey + '-w', CTX.sid); CTX.w = CTX.sid }
 // 測試模式是「這台瀏覽器」的設定，不跟著存檔走
 const TESTER_KEY = 'oldland-survivors-tester'
 let devTester = localStorage.getItem(TESTER_KEY) === '1'
@@ -61,8 +75,8 @@ const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: 
 // BUG 回報（v1.1.1，信箱的第二個分頁；程式在「BUG 回報」區段）
 const BUG = { list: null, view: 'list', sel: 0, busy: false, err: '', title: '', body: '', shots: [], unseen: 0, last: null, img: {} }
 const MAIL = { list: null, sel: 0, view: 'list', busy: false, err: '', cnt: { unread: 0, unclaimed: 0 }, polled: 0, told: false }
-{ const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; Object.assign(ACCT, { user: u, rev: m.rev | 0, dirty: !!m.dirty, role: m.role || 'player', name: m.name || null }) } else if (u) ACCT.user = u }
-const persist = () => { localStorage.setItem(saveKey, JSON.stringify(save)); if (cloudTouch) cloudTouch() }
+{ const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; const mine = !!m.w && m.w === saveW(saveKey); if (mine) CTX.w = m.w; Object.assign(ACCT, { user: u, rev: mine ? m.rev | 0 : 0, dirty: !!m.dirty && mine, role: m.role || 'player', name: m.name || null }) } else if (u) ACCT.user = u }
+const persist = () => { putSave(); if (cloudTouch) cloudTouch() }
 
 // ───────────────────────── assets ─────────────────────────
 // v1.0.2：動畫圖集（角色、怪物、騎士技能、特效）改用 tools/pack_assets.py 裁切重排後的圖頁（src/atlas.js 記錄每一格的位置），
@@ -830,11 +844,12 @@ function fixGear() {
     const pn = potN(save.bag) + potN(save.box); if (pn) save.gold = (save.gold || 0) + pn * POTION_GOLD
     const qg = qlN(); if (qg) save.gold = (save.gold || 0) + qg
     const b = Array.isArray(save.bag) ? save.bag.map(okInst) : []; while (b.length < BAG_N) b.push(null)
+    const over = b.slice(BAG_N).filter(Boolean) // 背包多出來的（不該發生）：搬到暫存箱，不丟掉（patch-keep）
     save.bag = b.slice(0, BAG_N)
     const e = save.eq && typeof save.eq === 'object' ? save.eq : {}; save.eq = {}
-    for (const [s] of GEAR_SLOTS) { const o = okInst(e[s]); save.eq[s] = o && (ITEMS[o.k].slot === s || (ITEMS[o.k].slot === 'ring' && s.startsWith('ring'))) ? o : null }
+    for (const [s] of GEAR_SLOTS) { const o = okInst(e[s]); if (o && (ITEMS[o.k].slot === s || (ITEMS[o.k].slot === 'ring' && s.startsWith('ring')))) save.eq[s] = o; else { save.eq[s] = null; if (o) over.push(o) } } // 放錯欄位的裝備也搬到暫存箱
     if (!save.gift || typeof save.gift !== 'object') save.gift = {}
-    save.box = (Array.isArray(save.box) ? save.box.map(okInst).filter(Boolean) : []).slice(0, BOX_N) // 暫存箱：背包放不下的戰利品
+    save.box = (Array.isArray(save.box) ? save.box.map(okInst).filter(Boolean) : []).concat(over).slice(0, BOX_N) // 暫存箱：背包放不下的戰利品（還是放不下的，帳號玩家由伺服器保留，下次同步會回來）
     save.wh = (Array.isArray(save.wh) ? save.wh.map(okInst).filter(Boolean) : []).slice(0, LCFG.wh || 96) // 倉庫（v1.0.3）：緊密排列；帳號玩家的以伺服器為準（只能由 wh_move 存取）
     save.uid |= 0
     eqLegal()
@@ -5473,7 +5488,7 @@ async function tfEnter(D, dfi, k) {
     for (let a = 0; a < 3; a++) {
         r = await tfCall('tf_run_start', { p_dungeon: D.id, p_diff: dfi, p_cls: clsOf(save.cls), p_form: k, p_key: key })
         if (r.ok || !['net', 'offline', 'stale'].includes(r.reason)) { TFS.key = null; return r }
-        if (r.reason === 'stale' && r.rev != null) { ACCT.rev = r.rev | 0; ACCT.dirty = true }
+        if (r.reason === 'stale') ACCT.dirty = true // 雲端比手上新：用手上的版本號送一次存檔，伺服器回傳雲端進度（衝突）後再試。不能直接採用伺服器的版本號——那會把手上的舊內容當成最新的送上去（patch-keep）
         await fgWait(900)
     }
     return r
@@ -6160,7 +6175,7 @@ async function settleSrv(won, args) {
         if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); if (r.sum && r.sum.bc) bcSend(r.sum.bc); return r }
         if (r.reason === 'done') return r
         if (r.reason !== 'stale') throw Object.assign(new Error(r.reason || 'rejected'), { reason: r.reason })
-        ACCT.rev = r.rev | 0; ACCT.dirty = true; await fgWait(300)
+        ACCT.dirty = true; await fgWait(300) // 雲端比手上新（例如在別的分頁、裝置買賣過）：用手上的版本號送存檔 → 伺服器回傳雲端進度 → 再結算。不能直接採用伺服器的版本號（會把舊背包當成最新的送上去，patch-keep）
     }
     throw new Error('stale')
 }
@@ -11378,7 +11393,7 @@ const hasProgress = (s) => !!(s && (s.gold > 0 || s.wins > 0 || s.best > 0 || (s
 const saveSum = (s) => `${cleanText(s.name, 20) || '未命名'}　◉ ${s.gold | 0}　討伐 ×${s.wins | 0}　最佳 ${s.best ? fmtTime(s.best) : '--:--'}`
 const ROLE_NAME = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
 const maskMail = (m) => String(m || '').replace(/^(.{2})[^@]*(@.*)$/, '$1***$2')
-const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role, name: ACCT.name })) }
+const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role, name: ACCT.name, w: CTX.w || CTX.sid })) } // w：這份標記對應的本機存檔是哪一次載入寫的（見 saveW）
 function acctNote(text, ms) {
     // 同一句提示還在畫面上（例如連點兩下「進入遊戲」）：延長那一則，不再疊第二則
     const old = [...document.querySelectorAll('.acctnote')].find((x) => x.textContent === text)
@@ -11392,7 +11407,7 @@ function useSave(key, data) {
     saveKey = key
     for (const k in save) delete save[k]
     Object.assign(save, saveDef(), data || {}); delete save.tester; delete save.migrated
-    fixGear(); localStorage.setItem(saveKey, JSON.stringify(save))
+    fixGear(); putSave()
     $('#nameIn').value = save.name; refreshMenu(); applyTester(); newsDot()
     applyVol(); dmApply()
     $('#btnTownMute').classList.toggle('off', save.mute); $('#btnMute').classList.toggle('off', save.mute)
@@ -11404,17 +11419,18 @@ cloudTouch = () => {
     if (ACCT.ready) { clearTimeout(ACCT.timer); ACCT.timer = setTimeout(cloudPush, 2500) }
     acctUI()
 }
-async function cloudPush(keepalive) {
+async function cloudPush(keepalive) { // keepalive：true = 關頁前的最後一次；字串 = 送出的時機（記在 x-ol-ctx，追查用）
     clearTimeout(ACCT.timer)
     if (!ACCT.ready || !ACCT.dirty || ACCT.banned || !ACCT.user) return
     if (ACCT.busy) { ACCT.again = true; return }
     ACCT.busy = true; ACCT.again = false
     const seq = ACCT.seq, uid = ACCT.user.id
     try {
-        const r = await OLA.rpc('save_put', { p_data: save, p_rev: ACCT.rev }, { keepalive: keepalive === true })
+        const r = await OLA.rpc('save_put', { p_data: save, p_rev: ACCT.rev }, { keepalive: keepalive === true, src: keepalive === true ? 'unload' : typeof keepalive === 'string' ? keepalive : 'auto', seq })
         if (!ACCT.user || ACCT.user.id !== uid) return
         ACCT.err = ''; ACCT.fails = 0
-        if (r.ok && r.fixed) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') } // 伺服器的存檔檢查修正了內容（裝備／金幣只能由伺服器發放）
+        if (r.ok && r.fixed) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') }
+        else if (r.conflict && r.keep) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') } // 裝備守恆：少了的裝備放不回去（背包、暫存箱都滿），整份改用雲端 // 伺服器的存檔檢查修正了內容（裝備／金幣只能由伺服器發放）
         else if (r.ok) { ACCT.rev = r.rev; if (ACCT.seq === seq) ACCT.dirty = false }
         else if (r.conflict) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。') }
         else if (r.banned) { ACCT.banned = true; ACCT.dirty = false }
@@ -11434,7 +11450,7 @@ async function acctSync(fresh) {
     const u = OLA && OLA.user; if (!u || ACCT.syncing) return
     const key = ACCT_KEY(u.id)
     if (ACCT.user && ACCT.user.id === u.id) ACCT.user = u // 同一個帳號但登入資料更新了（剛綁定 Google：不再是訪客）
-    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; Object.assign(ACCT, { user: u, firsts: null, rev: m0.rev | 0, dirty: !!m0.dirty, role: m0.role || 'player', name: m0.name || null, banned: false }) }
+    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: m0.role || 'player', name: m0.name || null, banned: false }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
         const r = await OLA.rpc('account_bootstrap')
@@ -11463,9 +11479,9 @@ async function acctSync(fresh) {
             ACCT.rev = r.rev; ACCT.dirty = false
         }
         ACCT.ready = true
-        if (ACCT.name && save.name !== ACCT.name) { save.name = ACCT.name; localStorage.setItem(saveKey, JSON.stringify(save)); ACCT.dirty = true }
+        if (ACCT.name && save.name !== ACCT.name) { save.name = ACCT.name; putSave(); ACCT.dirty = true }
         putMeta(); applyTester()
-        if (ACCT.dirty) ACCT.timer = setTimeout(cloudPush, 500)
+        if (ACCT.dirty) ACCT.timer = setTimeout(() => cloudPush('sync'), 500)
         // 還沒有帳號角色名稱：原本的名字合規就自動沿用，否則進入「建立角色」
         if (!ACCT.name && !ACCT.banned && OLNames.check(save.name).ok) { ACCT.claiming = true; setTimeout(autoClaim, 0) }
     } catch (e) {
@@ -11681,7 +11697,7 @@ async function acctSignOut() {
     const synced = !ACCT.dirty
     ACCT.leaving = true
     await OLA.signOut({ name: ACCT.name || save.name || '' }) // → onChange → acctDrop（訪客：帳號收起來，不作廢）
-    if (synced) { localStorage.removeItem(ACCT_KEY(uid)); localStorage.removeItem(ACCT_KEY(uid) + '-meta') } // 共用電腦上不留別人的存檔
+    if (synced) { localStorage.removeItem(ACCT_KEY(uid)); localStorage.removeItem(ACCT_KEY(uid) + '-meta'); localStorage.removeItem(ACCT_KEY(uid) + '-w') } // 共用電腦上不留別人的存檔
 }
 // ───────────────────────── 登入大廳（新版標題畫面） ─────────────────────────
 // 帳號測試入口：網址加 ?login 開一次，這台瀏覽器就會改用新的登入大廳（?login=off 關閉）。

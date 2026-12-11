@@ -108,10 +108,10 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
     const all = [...s.data.bag, ...s.data.box, ...Object.values(s.data.eq)].filter(Boolean)
     ok(r.ok && all.some((o) => o.u === 1 && o.k === 'g_bow2' && o.e === 2) && all.some((o) => o.u === 3 && o.k === 'g_bow3'), '舊版用戶端丟掉的測試中道具，伺服器放回暫存箱（強化等級、編號都保留）', s.data.box)
     await db.query(`update public.game_config set v = $1::jsonb where k = 'loot'`, [JSON.stringify(prod)])
-    // 一般道具照常可以從存檔拿掉（例如舊流程的本機販售），不會被誤擋
+    // patch-keep（2026-12-12）起：正式設定裡就有的裝備也一樣，只能由伺服器移走（賣出走 shop_sell），存檔少了會被放回
     const sell = JSON.parse(JSON.stringify(s.data)); sell.bag[1] = null; sell.gold = 50
     r = await call(T, 'save_put', { p_data: sell, p_rev: s.rev }); s = await getSave(T)
-    ok(r.ok && !s.data.bag.some((o) => o && o.k === 'w_head1'), '正式設定裡就有的道具不受這個保護影響')
+    ok(r.ok && r.fixed && [...s.data.bag, ...s.data.box].some((o) => o && o.k === 'w_head1'), '正式設定裡就有的裝備：存檔少了也會被放回（patch-keep）')
 }
 
 // ── 3. 堆疊與整理
