@@ -1,4 +1,4 @@
-// 弓手二轉（神射手／血弓使，v1.17.0 Beta）伺服器規則的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql + loot-beta.sql。
+// 弓手二轉（神射手／血弓使，Beta）伺服器規則的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql + loot-beta.sql。
 //   node tools/test-adv-archer.mjs
 // 驗證：一般玩家（正式設定沒有 job.adv）完全用不了弓手二轉；測試玩家要弓手滿級才有資格；兩個分支的經驗、等級、技能點各自獨立；
 //       一轉弓手的紀錄不受影響；存檔改不了二轉進度；節點規則（jobadv.js）＝伺服器節點表；二轉沿用弓手的裝備；騎士與法師二轉不受影響。
