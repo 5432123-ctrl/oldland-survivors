@@ -1,0 +1,17 @@
+cls,lv,ult,casts,firstCastSec,ultUptimePct,won,dead,minutes,bossAppearMin,lvAtBoss,kills,hpTaken,maxHp,minHpRatio,lowHpSec,potions,potionGold
+knight,50,true,14,18,30,false,true,5.4,5,40,3584,2158,429,0,20,187,8460
+knight,50,false,0,0,0,false,true,4.7,0,0,2990,2296,423,0,53,169,11700
+paladin,1,true,21,16,25,false,true,8.2,5,37,4588,4967,456,0,59,319,19220
+paladin,1,false,0,0,0,false,true,4.7,0,0,2992,2756,442,0,75,177,14580
+paladin,70,true,18,17,33,true,false,7.1,5,39,4169,903,528,0.7,0,20,400
+paladin,70,false,0,0,0,true,false,7.8,5,38,4461,1194,528,0.64,0,17,340
+darkknight,1,true,20,17,30,false,true,7.9,5,39,4489,6840,429,0,42,374,19040
+darkknight,1,false,0,0,0,false,true,5.5,5,39,3633,4210,423,0,35,277,14100
+darkknight,70,true,18,13,42,true,false,7,5,38,4228,5262,425,0.33,0,180,3920
+darkknight,70,false,0,0,0,false,true,7,5,38,4214,4809,427,0,14,273,9940
+warlock,70,true,20,15,39,true,false,7.6,5,33,4429,902,336,0.11,5,61,3020
+warlock,70,false,0,0,0,true,false,6.5,5,37,4031,880,334,0.32,0,89,2060
+kensei,70,true,19,17,32,true,false,9.2,5,38,4919,92,369,0.87,0,0,0
+kensei,70,false,0,0,0,true,false,7.5,5,39,4304,52,369,0.9,0,0,0
+asura,70,true,15,14,38,true,false,6.5,5,38,4001,1224,408,0.62,0,6,120
+asura,70,false,0,0,0,true,false,6.3,5,39,3900,2059,410,0.56,0,29,580

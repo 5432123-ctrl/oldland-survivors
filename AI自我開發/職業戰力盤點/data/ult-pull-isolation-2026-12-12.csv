@@ -1,0 +1,21 @@
+kind,variant(0=kp_storm 1=kp_iron),scen,noPull,dDealt_or_dps,onDealt_or_casts,dKills_or_takenPctS,onTakenPct_or_deaths,offTakenPct
+single,0,clear,false,17708,27918,88,0.3,1.7
+single,0,clear,true,3001,13275,12,0,2.7
+single,0,dense,false,108087,173469,305,2.7,32.3
+single,0,dense,true,25190,87523,66,10,29
+single,0,surround,false,128967,220089,185,18.3,25.7
+single,0,surround,true,98868,184812,148,26,23
+single,0,future,false,198115,298474,282,36.7,72.3
+single,0,future,true,61510,163328,66,35.7,53
+single,1,clear,false,12986,22680,50,1.7,2
+single,1,clear,true,3710,13818,9,2,2.3
+single,1,dense,false,84389,146832,202,12.3,27
+single,1,dense,true,25652,90478,42,10.3,33.3
+single,1,surround,false,111431,191402,138,26,24
+single,1,surround,true,81323,170658,94,26.3,26
+single,1,future,false,133908,238970,178,53.7,48.7
+single,1,future,true,72714,171399,71,59.3,53.7
+nat,0,dense,false,19481,5,0.74,0,
+nat,0,dense,true,8632,5,1.32,0,
+nat,0,future,false,31975,3.5,2.67,2,
+nat,0,future,true,14860,2.5,3.58,2,
