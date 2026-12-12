@@ -1,0 +1,102 @@
+{
+  "id": "adv2",
+  "schema": 1,
+  "theme": "九誓覺醒",
+  "en": "NINE OATHS",
+  "tagline": "JOB Lv.50 之後，你的職業才剛開始。",
+  "summary": "四大職業迎來二轉：九條道路、九種極致。選一條路立誓，帶著一轉的一切，重新從 JOB Lv.1 練到 Lv.70。",
+  "color": "#ffd77a",
+  "hero": { "wide": "media/hero-wide.webp", "tall": "media/hero-tall.webp", "small": "media/hero-960.webp", "og": "media/og.jpg" },
+  "chapters": [
+    { "id": "classes", "no": "I", "t": "九條道路" },
+    { "id": "flow", "no": "II", "t": "二轉之路" },
+    { "id": "panel", "no": "III", "t": "出征配置" },
+    { "id": "growth", "no": "IV", "t": "成長與自由" }
+  ],
+  "intro": [
+    "一轉 JOB Lv.50 不是終點。騎士、法師、弓手、武士各自分出新的道路，每一條都走向一種極致——守護與血祭、元素與詛咒與聖光、箭術與血契、劍術與殺意。",
+    "二轉職業擁有專屬的普攻、四招專屬技能與全新的能量技；一轉學會的一切也會跟著你。"
+  ],
+  "lines": [
+    { "id": "knight", "t": "騎士", "en": "KNIGHT", "classes": ["paladin", "darkknight"] },
+    { "id": "mage", "t": "法師", "en": "MAGE", "classes": ["archmage", "warlock", "cleric"] },
+    { "id": "archer", "t": "弓手", "en": "ARCHER", "classes": ["sharpshooter", "bloodarcher"] },
+    { "id": "swordsman", "t": "武士", "en": "SAMURAI", "classes": ["kensei", "asura"] }
+  ],
+  "classes": {
+    "paladin": { "t": "聖騎士", "en": "PALADIN", "role": "神聖守護者", "c": "#ffe9a8",
+      "hook": "打不倒，就是他最強的武器。",
+      "desc": "在聖堂立下誓約的騎士。金白色的聖光化為劍氣、壁壘與法陣：把敵人烙上聖印、困在聖域裡燒灼，自己則越站越穩。",
+      "basic": "聖裁劍", "skills": ["聖劍光刃", "神聖壁壘", "祝福聖域", "天槍"], "ult": "神聖領域",
+      "spr": { "src": "media/spr-paladin.webp", "w": 95, "h": 93, "n": 17 }, "video": "media/ult-paladin.mp4", "poster": "media/ult-paladin.webp" },
+    "darkknight": { "t": "闇騎士", "en": "DARK KNIGHT", "role": "血祭狂戰士", "c": "#ff6a9a",
+      "hook": "生命越低，刀越重。",
+      "desc": "與深淵立約的騎士。把自己的鮮血當作燃料：斬得越狠，吸回來的越多。在生死邊緣跳舞的人，才能看見血月升起。",
+      "basic": "噬血魔刃", "skills": ["血裂斬", "深淵之握", "噬魂斬", "血祭"], "ult": "血月狂宴",
+      "spr": { "src": "media/spr-darkknight.webp", "w": 100, "h": 101, "n": 17 }, "video": "media/ult-darkknight.mp4", "poster": "media/ult-darkknight.webp" },
+    "archmage": { "t": "魔導士", "en": "ARCHMAGE", "role": "元素大魔導", "c": "#d8a8ff",
+      "hook": "讓整片戰場化為元素天災。",
+      "desc": "把火、冰、雷編織在一起的大魔導士。元素在敵人身上相遇就會引發反應——蒸氣爆裂、超導碎裂、電漿爆發。",
+      "basic": "元素法球", "skills": ["炎爆龍捲", "絕對零度", "雷霆結界", "元素隕星"], "ult": "元素天災",
+      "spr": { "src": "media/spr-archmage.webp", "w": 80, "h": 70, "n": 17 }, "video": "media/ult-archmage.mp4", "poster": "media/ult-archmage.webp" },
+    "warlock": { "t": "咒術師", "en": "WARLOCK", "role": "詛咒與靈魂", "c": "#b98aff",
+      "hook": "敵人越多，你的軍團越大。",
+      "desc": "和亡魂交易的咒術師。咒印層層侵蝕、疫病在怪群裡蔓延；倒下的敵人化為魂魄回到你身邊，再被召喚成怨靈。",
+      "basic": "蝕魂咒彈", "skills": ["疫咒蔓延", "怨靈召喚", "死亡印記", "黑魔儀式"], "ult": "冥府之門",
+      "spr": { "src": "media/spr-warlock.webp", "w": 81, "h": 70, "n": 17 }, "video": "media/ult-warlock.mp4", "poster": "media/ult-warlock.webp" },
+    "cleric": { "t": "聖靈使", "en": "SPIRIT CLERIC", "role": "聖光支援法師", "c": "#ffe9a8",
+      "hook": "每一道光，都是攻擊也是治癒。",
+      "desc": "與聖靈締約的祭司。光矢爆開成癒光、新星震退敵人也撫平傷口；一個人也能戰鬥到底，和隊友一起時更是全隊的支柱。",
+      "basic": "聖靈光矢", "skills": ["守護聖靈", "祝福聖歌", "聖光新星", "聖蓮綻放"], "ult": "聖靈降臨",
+      "spr": { "src": "media/spr-cleric.webp", "w": 92, "h": 71, "n": 17 }, "video": "media/ult-cleric.mp4", "poster": "media/ult-cleric.webp" },
+    "sharpshooter": { "t": "神射手", "en": "SHARPSHOOTER", "role": "極致箭術", "c": "#8dffb4",
+      "hook": "精準、迅速、致命。",
+      "desc": "把弓術推到極限的神射手。越射越快的節奏、在敵人之間彈跳的光彈與迴旋追獵的鷹羽；天弓降臨時，流星貫穿整片戰場。",
+      "basic": "鷹眼速射", "skills": ["跳彈射擊", "追獵鷹羽", "殘影連射", "致命狙殺"], "ult": "天弓・流星",
+      "spr": { "src": "media/spr-sharpshooter.webp", "w": 77, "h": 65, "n": 17 }, "video": "media/ult-sharpshooter.mp4", "poster": "media/ult-sharpshooter.webp" },
+    "bloodarcher": { "t": "血弓使", "en": "BLOOD ARCHER", "role": "血契弓術", "c": "#ff4a5a",
+      "hook": "越是浴血，越是致命。",
+      "desc": "以鮮血為箭的禁忌射手。每一支箭都在敵人身上種下血棘，付出的生命化為血債——只要繼續命中就能取回。",
+      "basic": "血棘箭", "skills": ["萬棘歸心", "血祭連射", "血縛之鏈", "緋紅彗星"], "ult": "血獄天穹",
+      "spr": { "src": "media/spr-bloodarcher.webp", "w": 79, "h": 63, "n": 17 }, "video": "media/ult-bloodarcher.mp4", "poster": "media/ult-bloodarcher.webp" },
+    "kensei": { "t": "劍豪", "en": "KENSEI", "role": "極致劍術", "c": "#8fd0ff",
+      "hook": "不硬扛，讓攻擊根本碰不到他。",
+      "desc": "把刀術磨到極致的劍豪。心眼看破來襲的攻擊、流光三連一氣呵成；流水架式斬落箭雨，空蟬殘像引開敵群，斬鐵一刀兩斷。",
+      "basic": "流光三連", "skills": ["流水之構", "燕返", "空蟬", "斬鐵"], "ult": "無想劍域",
+      "spr": { "src": "media/spr-kensei.webp", "w": 82, "h": 85, "n": 17 }, "video": "media/ult-kensei.mp4", "poster": "media/ult-kensei.webp" },
+    "asura": { "t": "修羅", "en": "ASURA", "role": "殺氣狂斬", "c": "#ff4a3a",
+      "hook": "不是躲開危險，而是比危險更危險。",
+      "desc": "被殺意吞沒的修羅。越斬越快、越殺越狂：殺氣讓身邊的敵人畏縮、讓擊殺化為生命，鬼神一刀劈裂大地。",
+      "basic": "修羅亂斬", "skills": ["破陣", "六道斬", "修羅場", "鬼神一刀"], "ult": "無間修羅",
+      "spr": { "src": "media/spr-asura.webp", "w": 86, "h": 91, "n": 17 }, "video": "media/ult-asura.mp4", "poster": "media/ult-asura.webp" }
+  },
+  "flow": [
+    { "t": "JOB Lv.50", "d": "一轉職業練到 JOB Lv.50，回到城鎮就會收到通知：二轉之路已開啟。", "img": "media/flow-notice.webp" },
+    { "t": "雷恩的召喚", "d": "職業公會的雷恩頭上亮起 ✦。和他說話，聽他說完修行的盡頭與分岔的道路。", "img": "media/flow-rayne.webp" },
+    { "t": "選擇道路", "d": "公會列出你這條職業線的每一個分支。每一招技能與能量技都能先看實戰示範，再決定要走哪一條。", "img": "media/flow-guild.webp" },
+    { "t": "立誓與儀式", "d": "「踏上之路」→「立誓」兩段確認，不怕誤觸。法陣亮起、光柱落下，你施放新職業的第一次能量技。", "video": "media/flow-ritual.mp4", "poster": "media/flow-ritual.webp" },
+    { "t": "新的力量", "d": "儀式結束後，一張卡片列出你得到的所有新力量，並直接帶你去配置出征技能。", "img": "media/flow-card.webp" },
+    { "t": "首次出征", "d": "帶著新職業第一次出征時，戰場會為你揭開專屬的開場標題。" }
+  ],
+  "panel": {
+    "lead": "技能視窗改成「出征配置」：一個畫面就能決定這一場要帶什麼。",
+    "video": "media/flow-loadout.mp4", "poster": "media/flow-loadout.webp",
+    "points": [
+      { "t": "固定的專屬普攻與能量技", "d": "不占欄位，每一場都會帶著。" },
+      { "t": "4 個自由欄位", "d": "一轉繼承的技能和二轉專屬技能可以自由搭配，點一下就能換。" },
+      { "t": "一轉、二轉技能樹分開", "d": "兩棵樹各自配點、互不干擾，養成和出征配置分開進行。" }
+    ],
+    "img": "media/flow-tree.webp"
+  },
+  "growth": [
+    { "t": "JOB Lv.1 → 70", "d": "二轉職業有自己的 JOB 等級，從 Lv.1 練到 Lv.70；九個職業各自累積。" },
+    { "t": "一轉全部繼承", "d": "一轉的技能與配點效果全部跟著你，不會因為二轉而失去。" },
+    { "t": "每一招都是一條路線", "d": "精通 → 分歧二選一 → 連動 → 極意 → 專精 → 終極奧義。技能點有限，選幾招招牌技能練到頂。" },
+    { "t": "隨時切換，進度保留", "d": "回職業公會就能切換已經解鎖的職業（包括一轉），每個職業的等級與配點都會保留。" }
+  ],
+  "notes": [
+    "二轉不需要任何費用、跑腿或新道具；只要一轉 JOB Lv.50。",
+    "影片為實機錄製：JOB Lv.70 角色在哥布林原野的實際戰鬥畫面。",
+    "各職業的技能效果與數值會依照實際戰鬥資料持續調整。"
+  ]
+}

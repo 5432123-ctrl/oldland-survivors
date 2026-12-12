@@ -37,6 +37,8 @@ for (const f of fs.readdirSync(path.join(src, 'src'))) {
     fs.writeFileSync(path.join(beta, 'src', f), s)
 }
 fs.copyFileSync(path.join(src, 'sw.js'), path.join(beta, 'sw.js'))
+// 改版專題（updates/<id>/feature.json＋media/，遊戲內大型改版公告與官網共用）：測試版讀 beta/updates/，正式版根目錄的 updates/ 不動
+if (fs.existsSync(path.join(src, 'updates'))) fs.cpSync(path.join(src, 'updates'), path.join(beta, 'updates'), { recursive: true })
 
 // 素材包（檔名帶雜湊，新舊版可以並存）
 const v2 = path.join(src, 'assets', 'v2'), out = path.join(dst, 'assets', 'v2')
