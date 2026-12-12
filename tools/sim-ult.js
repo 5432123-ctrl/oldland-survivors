@@ -36,13 +36,14 @@
         future: { ring: 70, R0: 160, R1: 420, hpX: 12, dmgX: 3, eliteS: 3 },              // 未來副本的高密度高壓（假設：怪物生命 ×2、傷害 ×1.5 於現在的高密度）
         futureSur: { ring: 44, R0: 120, R1: 195, hpX: 12, dmgX: 3, eliteS: 3 }            // 未來副本的包圍
     }
-    async function ulab({ cls = 'knight', lv = 70, v = 0, gear = 'purple7', cards = 20, dg = 1, df = 2, scen = 'dense', mode = 'force', secs = 30, tF = 3, win = 12, seed = 11, once = true, noPull = false, S: S0 = null } = {}) {
+    async function ulab({ cls = 'knight', lv = 70, v = 0, gear = 'purple7', cards = 20, dg = 1, df = 2, scen = 'dense', mode = 'force', secs = 30, tF = 3, win = 12, seed = 11, once = true, noPull = false, load = null, S: S0 = null } = {}) {
         const S = { ...SCEN[scen], ...(S0 || {}) }
         if (g.gstate !== 'town') g.enterTown(true)
         const adv = !!g.ADV_KIT[cls], base = g.CLASSES[cls].base || cls, rec = g.save.job[base] || (g.save.job[base] = { lv: 1, xp: 0, n: {}, load: null, rs: 1 })
         const bak = JSON.stringify({ lv: rec.lv, n: rec.n, load: rec.load, cls: g.save.cls })
         const sb = stdBase(base, v); rec.lv = 50; rec.n = sb.n; rec.load = LOAD[base].slice()
         if (adv) g.advtStart(cls, lv); else { g.advtEnd(); g.save.cls = cls }
+        if (adv && load) { const r = g.jobRec(cls); r.load = load.slice() } // 出征配置（load：四招技能代號；不指定＝試玩的推薦配置）
         const rnd0 = Math.random, now0 = performance.now; Math.random = mul(seed)
         try {
             g.start(dg, df); for (let i = 0; i < 200 && g.gstate !== 'play'; i++) await new Promise((r) => setTimeout(r, 50))
@@ -127,16 +128,17 @@
         return { cls: a.cls, lv: a.lv, v: a.v, scen: a.scen, fire: a.tFire, dur: a.ovDur, dDealt: a.wDealt - b.wDealt, dDealtPct: b.wDealt ? Math.round((a.wDealt / b.wDealt - 1) * 100) : 0, dKills: a.wKills - b.wKills, dTakenPct: a.wTakenPct - b.wTakenPct, onTakenPct: a.wTakenPct, offTakenPct: b.wTakenPct, healPct: a.wHealPct, minOn: a.wMinHp, minOff: b.wMinHp, uniq: a.uniq, clumpOn: a.clump, clumpOff: b.clump, ctlOn: a.ctlES, ctlOff: b.ctlES, deadOn: a.dead, deadOff: b.dead, dumOn: a.dumDps, dumOff: b.dumDps, on: a, off: b }
     }
     // 完整副本（機器人走位，從零能量開始）：ult＝true 照常施放、false 整場不施放。回傳 simRun 的列＋施放次數、第一次的秒數、施放期間的總秒數
-    async function ufull({ cls = 'knight', lv = 70, v = 0, ult = true, dg = 1, df = 2, gear = 'purple7', skill = 'avg', seed = 5, maxMin = 14 } = {}) {
+    async function ufull({ cls = 'knight', lv = 70, v = 0, ult = true, dg = 1, df = 2, gear = 'purple7', skill = 'avg', seed = 5, maxMin = 14, bd = null, load = null } = {}) {
         if (g.gstate !== 'town') g.enterTown(true)
         const adv = !!g.ADV_KIT[cls], base = g.CLASSES[cls].base || cls, rec = g.save.job[base]
         const bak = JSON.stringify({ lv: rec.lv, n: rec.n, load: rec.load, cls: g.save.cls })
         rec.lv = 50; rec.n = stdBase(base, v).n; rec.load = LOAD[base].slice()
         if (adv) g.advtStart(cls, lv); else g.advtEnd()
+        if (adv && load) g.jobRec(cls).load = load.slice()
         const up0 = g.update; let n = 0, t1 = 0, upT = 0, was = false
         g.update = function (dt) { const G = g.Gx; if (G && !ult) { G.ovC = 0; G.ovNeed = 1e9 } const r = up0.apply(this, arguments); if (G) { const on = G.ovT > 0; if (on && !was) { n++; if (!t1) t1 = Math.round(G.t) } if (on) upT += dt; was = on } return r }
         try {
-            const row = await window.simRun({ cls, dg, df, gear, skill, maxMin, pick: 'sane', seed, drill: true, pace: 2 })
+            const row = await window.simRun({ cls, dg, df, gear, skill, maxMin, pick: 'sane', seed, drill: true, pace: 2, ...(bd != null ? { bd } : {}) }) // bd：BOSS 演習（2＝直接從新版霸王開打）
             return Object.assign({ cls, lv: adv ? lv : 50, v: adv ? '' : P2[base][v], ult, casts: n, ult1: t1, upPct: row.min ? Math.round(upT / (row.min * 60) * 100) : 0 }, row)
         } finally { g.update = up0; if (adv) g.advtEnd(); const b = JSON.parse(bak); rec.lv = b.lv; rec.n = b.n; rec.load = b.load; g.save.cls = b.cls }
     }
