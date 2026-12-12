@@ -24,7 +24,7 @@ SHEETS = {
     'blader': ('sprites/swordsman.png', 128, 128), 'royal': ('sprites/royal.png', 96, 96), 'dknight': ('sprites/deathknight.png', 128, 128),
     'paladin': ('sprites/paladin.png', 164, 164), 'darkknight': ('sprites/darkknight.png', 144, 144), # 二轉（v1.15.0，使用者提供的素材：素材包/角色/2轉）
     'archmage': ('sprites/archmage.png', 140, 140), 'warlock': ('sprites/warlock.png', 140, 140), 'cleric': ('sprites/cleric.png', 140, 140), # 法師二轉（魔導士／咒術師／聖靈使，使用者提供的素材：素材包/角色/2轉）
-    'sharpshooter': ('sprites/sharpshooter.png', 152, 152), 'bloodarcher': ('sprites/bloodarcher.png', 152, 152), # 弓箭手二轉（神射手／血弓使，使用者提供的素材：素材包/角色/2轉；神射手站立攻擊缺東方，暫用跑步攻擊東方）
+    'sharpshooter': ('sprites/sharpshooter.png', 152, 152), 'bloodarcher': ('sprites/bloodarcher.png', 152, 152), 'kensei': ('sprites/kensei.png', 160, 160), 'asura': ('sprites/asura.png', 160, 160), # 弓箭手二轉（神射手／血弓使，使用者提供的素材：素材包/角色/2轉；神射手站立攻擊缺東方，暫用跑步攻擊東方）
     'kfire': ('sprites/knight-fire.png', 212, 194), 'kgiant': ('sprites/knight-giant.png', 232, 212), 'kgold': ('sprites/knight-gold.png', 112, 112), 'kspin': ('sprites/knight-spin.png', 148, 128),
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
@@ -52,12 +52,14 @@ FX_ADV = {
     'fx_bla': {'b_arrow': [56, 20, 6, 6], 'b_big': [110, 38, 4, 8], 'b_burst': [130, 110, 5, 9], 'b_hit': [56, 56, 4, 7], 'b_rip': [90, 90, 5, 9], 'b_streak': [40, 14, 4, 4], 'b_hook': [90, 90, 5, 9], 'b_rain': [30, 120, 6, 6], 'b_sigil': [170, 110, 6, 12], 'b_charge': [110, 110, 5, 10], 'b_comet': [200, 70, 4, 8], 'b_river': [200, 80, 4, 8], 'b_nova': [260, 200, 6, 12], 'b_sky': [360, 200, 4, 12], 'b_final': [120, 150, 6, 12], 'b_aura': [150, 150, 6, 12],
                'b_orb': [32, 16, 6, 6], 'b_absorb': [120, 100, 6, 9], 'b_pay': [80, 120, 6, 10], 'b_thorns': [44, 40, 5, 5], 'b_ripe': [64, 40, 6, 8],
                'b_lance': [80, 20, 6, 6], 'b_splash': [56, 32, 6, 6], 'b_moon': [170, 170, 6, 13], 'b_pillar': [80, 260, 6, 8], 'b_doom': [340, 280, 6, 13]},  # 血弓使（b_orb 起：血債與血棘的回饋、血獄天穹）
+    'fx_ken': {'k_cut': [151, 164, 3, 7], 'k_wave': [91, 70, 3, 6], 'k_iai': [229, 35, 3, 7], 'k_hit': [50, 44, 3, 6], 'k_crit': [107, 104, 3, 8], 'k_dodge': [89, 95, 3, 7], 'k_eye': [26, 21, 3, 6], 'k_flow': [206, 114, 4, 12], 'k_deflect': [65, 56, 3, 6], 'k_swallow': [91, 64, 3, 6], 'k_ghost': [108, 112, 3, 9], 'k_ring': [254, 155, 3, 8], 'k_line': [408, 30, 3, 9], 'k_mark': [78, 78, 3, 8], 'k_domain': [428, 268, 4, 12], 'k_flash': [72, 70, 3, 6], 'k_issen': [636, 40, 4, 12], 'k_aura': [98, 114, 4, 10], 'k_burst': [198, 132, 3, 8], 'k_txt_issen': [234, 144, 4, 12]},  # 劍豪（k_txt_issen：tools/gen-calli.py）
+    'fx_asu': {'r_cut': [207, 101, 3, 7], 'r_spin': [264, 164, 3, 7], 'r_hit': [62, 60, 3, 6], 'r_crit': [116, 108, 3, 8], 'r_aura': [106, 150, 4, 10], 'r_wisp': [22, 43, 3, 6], 'r_roar': [354, 227, 4, 9], 'r_six': [139, 117, 3, 6], 'r_cross': [204, 223, 3, 8], 'r_field': [384, 245, 4, 12], 'r_kill': [111, 122, 3, 8], 'r_cleave': [195, 287, 4, 10], 'r_crack': [264, 171, 4, 9], 'r_arms': [224, 191, 4, 10], 'r_shard': [51, 17, 2, 4], 'r_burst': [436, 280, 4, 11], 'r_ink': [173, 164, 3, 8], 'r_slam': [219, 269, 4, 9], 'r_txt_0': [96, 96, 6, 12], 'r_txt_1': [96, 96, 6, 12], 'r_txt_2': [101, 101, 6, 12], 'r_txt_3': [96, 96, 6, 12], 'r_txt_mie': [264, 264, 5, 14]},
 }
 for g, d in FX_ADV.items():
     for k, (w, h, cols, n) in d.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', w, h, cols, n)
 # 圖集分組：同一組排在同一批圖頁（一起載入、一起釋放）
 GROUPS = {
-    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'], 'hero_paladin': ['paladin'], 'hero_darkknight': ['darkknight'], 'hero_archmage': ['archmage'], 'hero_warlock': ['warlock'], 'hero_cleric': ['cleric'], 'hero_sharpshooter': ['sharpshooter'], 'hero_bloodarcher': ['bloodarcher'],
+    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'], 'hero_paladin': ['paladin'], 'hero_darkknight': ['darkknight'], 'hero_archmage': ['archmage'], 'hero_warlock': ['warlock'], 'hero_cleric': ['cleric'], 'hero_sharpshooter': ['sharpshooter'], 'hero_bloodarcher': ['bloodarcher'], 'hero_kensei': ['kensei'], 'hero_asura': ['asura'],
     'goblin': ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'],
     # 亡骨墓穴：每隻怪物各自一組（2026-12-09）。一般變身只需要載入自己那一隻（巫妖王變身只要 crypt_lich：待機、走路、攻擊；受傷與死亡在 crypt_lich2），
     # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止
