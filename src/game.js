@@ -63,7 +63,12 @@ const saveW = (k) => { try { return localStorage.getItem(k + '-w') || '' } catch
 const putSave = () => { localStorage.setItem(saveKey, JSON.stringify(save)); localStorage.setItem(saveKey + '-w', CTX.sid); CTX.w = CTX.sid }
 // 測試模式是「這台瀏覽器」的設定，不跟著存檔走
 const TESTER_KEY = 'oldland-survivors-tester'
-let devTester = localStorage.getItem(TESTER_KEY) === '1'
+// 測試資格只有兩個來源：① 伺服器授權的帳號角色（profiles.role = tester／gm，由 account_bootstrap 回傳，不信任本機快取）
+// ② 只在本機開發主機（localhost／127.0.0.1）才接受的「測試碼」旗標。正式站與 Beta 站一律不接受玩家自己改得到的本機標記。
+// 用戶端的 isTester() 只決定「畫面要不要顯示」；任何資產、獎勵、養成進度的功能都由伺服器依 profiles.role 與站別驗證（見共通準則〈四〉）。
+const DEV_HOST = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+let devTester = DEV_HOST && localStorage.getItem(TESTER_KEY) === '1'
+if (!DEV_HOST) { try { localStorage.removeItem(TESTER_KEY) } catch (_) { } } // 清掉舊版留下的標記
 let saveKey = SAVE_KEY
 // 已登入而且這台裝置有帳號的快取：一開頁就直接用帳號存檔，不要先閃一下訪客的資料
 { const u = OLA && OLA.user, c = u && readJSON(ACCT_KEY(u.id)); if (c && epOf(c) >= EPOCH) saveKey = ACCT_KEY(u.id) }
@@ -75,7 +80,7 @@ const ACCT = { user: null, name: null, claiming: false, role: 'player', banned: 
 // BUG 回報（v1.1.1，信箱的第二個分頁；程式在「BUG 回報」區段）
 const BUG = { list: null, view: 'list', sel: 0, busy: false, err: '', title: '', body: '', shots: [], unseen: 0, last: null, img: {} }
 const MAIL = { list: null, sel: 0, view: 'list', busy: false, err: '', cnt: { unread: 0, unclaimed: 0 }, polled: 0, told: false }
-{ const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; const mine = !!m.w && m.w === saveW(saveKey); if (mine) CTX.w = m.w; Object.assign(ACCT, { user: u, rev: mine ? m.rev | 0 : 0, dirty: !!m.dirty && mine, role: m.role || 'player', name: m.name || null }) } else if (u) ACCT.user = u }
+{ const u = OLA && OLA.user; if (u && saveKey !== SAVE_KEY) { const m = readJSON(saveKey + '-meta') || {}; const mine = !!m.w && m.w === saveW(saveKey); if (mine) CTX.w = m.w; Object.assign(ACCT, { user: u, rev: mine ? m.rev | 0 : 0, dirty: !!m.dirty && mine, role: 'player', name: m.name || null }) } else if (u) ACCT.user = u } // role 一律等 account_bootstrap 回來才設定：本機快取的角色不可信（玩家改得到）
 const persist = () => { putSave(); if (cloudTouch) cloudTouch() }
 
 // ───────────────────────── assets ─────────────────────────
@@ -1327,6 +1332,7 @@ const V103_PUBLIC = true
 const v103On = () => V103_PUBLIC || isTester()
 ;(async () => {
     const q = new URLSearchParams(location.search).get('tester'); if (q === null) return
+    if (!DEV_HOST) { history.replaceState(null, '', location.pathname); return } // 非本機開發主機：測試碼無效（測試身分只來自伺服器角色）
     let ok = false
     if (q === 'off') devTester = false
     else try { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)); ok = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('') === TESTER_HASH; if (ok) devTester = true } catch (e) { console.warn('tester', e) }
@@ -14282,7 +14288,7 @@ const hasProgress = (s) => !!(s && (s.gold > 0 || s.wins > 0 || s.best > 0 || (s
 const saveSum = (s) => `${cleanText(s.name, 20) || '未命名'}　◉ ${s.gold | 0}　討伐 ×${s.wins | 0}　最佳 ${s.best ? fmtTime(s.best) : '--:--'}`
 const ROLE_NAME = { player: '一般玩家', tester: '測試玩家', gm: 'GM' }
 const maskMail = (m) => String(m || '').replace(/^(.{2})[^@]*(@.*)$/, '$1***$2')
-const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, role: ACCT.role, name: ACCT.name, w: CTX.w || CTX.sid })) } // w：這份標記對應的本機存檔是哪一次載入寫的（見 saveW）
+const putMeta = () => { if (ACCT.user) localStorage.setItem(ACCT_KEY(ACCT.user.id) + '-meta', JSON.stringify({ rev: ACCT.rev, dirty: ACCT.dirty, name: ACCT.name, w: CTX.w || CTX.sid })) } // w：這份標記對應的本機存檔是哪一次載入寫的（見 saveW）
 function acctNote(text, ms) {
     // 同一句提示還在畫面上（例如連點兩下「進入遊戲」）：延長那一則，不再疊第二則
     const old = [...document.querySelectorAll('.acctnote')].find((x) => x.textContent === text)
@@ -14339,7 +14345,7 @@ async function acctSync(fresh) {
     const u = OLA && OLA.user; if (!u || ACCT.syncing) return
     const key = ACCT_KEY(u.id)
     if (ACCT.user && ACCT.user.id === u.id) ACCT.user = u // 同一個帳號但登入資料更新了（剛綁定 Google：不再是訪客）
-    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: m0.role || 'player', name: m0.name || null, banned: false }) }
+    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: 'player', name: m0.name || null, banned: false }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
         const r = await OLA.rpc('account_bootstrap')
