@@ -23,6 +23,9 @@ const down = `-- 勇者榜改版・回復（由 tools/gen-patch-rank.mjs 產生�
 --   create table backup.job_reach_<日期> as select * from public.job_reach;
 begin;
 drop trigger if exists saves_job_reach on public.saves;
+drop function if exists public.rank_title_ok(jsonb);
+drop function if exists public.rank_title_tok(text);
+drop function if exists public._rank_ttok(uuid, text, bigint);
 drop function if exists public.rank_get(text, text);
 drop function if exists public._rank_standing(uuid);
 drop function if exists public._rank_tick();
