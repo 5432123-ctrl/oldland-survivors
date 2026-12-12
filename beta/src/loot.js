@@ -333,7 +333,7 @@ const CFG = {
         //   伺服器就不承認一般玩家的二轉（不給經驗、不能配點、不能出征）。公開時改成 false 並重新產生 loot.sql。
         adv: { paladin: { base: 'knight', max: 70, mul: 5 }, darkknight: { base: 'knight', max: 70, mul: 5 },
             archmage: { base: 'mage', max: 70, mul: 5 }, warlock: { base: 'mage', max: 70, mul: 5 }, cleric: { base: 'mage', max: 70, mul: 5 }, // 法師二轉（v1.16.0 Beta）
-            sharpshooter: { base: 'archer', max: 70, mul: 5 }, bloodarcher: { base: 'archer', max: 70, mul: 5 } }, // 弓手二轉（v1.17.0 Beta）
+            sharpshooter: { base: 'archer', max: 70, mul: 5 }, bloodarcher: { base: 'archer', max: 70, mul: 5 } }, // 弓手二轉（Beta）
         advTest: true
     },
     bag: 48, box: 60, // 背包格數、暫存箱上限

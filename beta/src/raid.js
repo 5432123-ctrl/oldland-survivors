@@ -412,7 +412,7 @@ window.OLRaid = function (E) {
     function fxHook() {
         const G = E.G, my = B
         const mk = (kind) => function () {
-            for (let i = 0; i < arguments.length; i++) { const f = arguments[i]; if (B === my && !my.noCap && f && typeof f === 'object' && !f.mir && !f.nc && f.type !== 'puff' && my.cast.length < 14) { try { my.cast.push([kind, fxPack(f)]) } catch (_) { } } }
+            for (let i = 0; i < arguments.length; i++) { const f = arguments[i]; if (B === my && !my.noCap && f && typeof f === 'object' && !f.mir && !f.nc && f.type !== 'puff' && (f.pr || my.cast.length < 14)) { try { if (f.pr) { my.cast.unshift([kind, fxPack(f)]); if (my.cast.length > 14) my.cast.length = 14 } else my.cast.push([kind, fxPack(f)]) } catch (_) { } } } // pr：能量技的天穹、光環等長時間特效排在最前面，連射的箭再多也不會把它擠掉（每次最多 14 個不變）
             return AP.apply(this, arguments)
         }
         G.fx.push = mk(0); G.shots.push = mk(1)

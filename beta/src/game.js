@@ -132,6 +132,8 @@ Object.assign(FXD, {
     c_angel: [200, 340, 4, 13, 100, 282], c_bloom: [314, 247, 4, 13, 163, 169], c_bolt: [78, 26, 3, 8, 62, 13], c_buff: [84, 120, 4, 12, 42, 98], c_burst: [150, 130, 4, 11, 75, 65], c_heal: [84, 118, 4, 9, 42, 98], c_hit: [72, 72, 3, 7, 36, 36], c_hymn: [304, 214, 4, 12, 152, 124], c_judg: [384, 300, 4, 16, 192, 178], c_lotus: [248, 172, 4, 12, 124, 96], c_nova: [348, 240, 4, 13, 174, 132], c_pulse: [116, 92, 4, 9, 58, 56], c_spirit: [53, 40, 3, 8, 36, 26], c_tree: [96, 183, 4, 12, 48, 153], c_wings: [224, 150, 4, 16, 112, 78],
     s_arrow: [56, 18, 6, 6, 45, 9], s_pierce: [110, 34, 6, 8, 98, 17], s_hit: [56, 56, 6, 6, 28, 28], s_crit: [110, 110, 6, 9, 55, 55], s_ric: [40, 40, 6, 6, 22, 20], s_feather: [48, 20, 6, 6, 42, 10], s_lock: [80, 80, 6, 12, 40, 40], s_shot: [70, 50, 6, 6, 4, 25], s_hawk: [160, 100, 6, 8, 80, 50], s_phantom: [70, 100, 6, 8, 35, 84], s_bow: [140, 200, 6, 12, 70, 100], s_meteor: [40, 140, 6, 6, 20, 134], s_star: [180, 130, 6, 11, 90, 74], s_final: [420, 110, 4, 14, 34, 55], s_aura: [150, 150, 6, 12, 75, 75],
     b_arrow: [56, 20, 6, 6, 45, 10], b_big: [110, 38, 4, 8, 98, 19], b_burst: [130, 110, 5, 9, 65, 60], b_hit: [56, 56, 4, 7, 28, 28], b_rip: [90, 90, 5, 9, 45, 45], b_streak: [40, 14, 4, 4, 36, 7], b_hook: [90, 90, 5, 9, 45, 46], b_rain: [30, 120, 6, 6, 15, 117], b_sigil: [170, 110, 6, 12, 85, 55], b_charge: [110, 110, 5, 10, 55, 55], b_comet: [200, 70, 4, 8, 176, 35], b_river: [200, 80, 4, 8, 100, 50], b_nova: [260, 200, 6, 12, 130, 100], b_sky: [360, 200, 4, 12, 180, 74], b_final: [120, 150, 6, 12, 60, 128], b_aura: [150, 150, 6, 12, 75, 75],
+    b_orb: [32, 16, 6, 6, 24, 8], b_absorb: [120, 100, 6, 9, 60, 50], b_pay: [80, 120, 6, 10, 40, 112], b_thorns: [44, 40, 5, 5, 22, 23], b_ripe: [64, 40, 6, 8, 32, 22],
+    b_lance: [80, 20, 6, 6, 77, 10], b_splash: [56, 32, 6, 6, 28, 22], b_moon: [170, 170, 6, 13, 85, 80], b_pillar: [80, 260, 6, 8, 40, 238], b_doom: [340, 280, 6, 13, 170, 150],
 })
 // 素材組：core = 開頁就要的小圖（城鎮、道具、地圖物件）；set:<副本> = 出征那個副本前一定要載完的東西；其餘名字 = 圖頁組（OL_PAGES）
 const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.startsWith('cp_'))
@@ -479,7 +481,7 @@ const CLASSES = {
     cleric: { name: '聖靈使', base: 'mage', spr: 'cleric', hp: 95, start: 'cbolt', dash: '閃現', dashCd: 2.6, c: '#ffe9a8', ult: 'advent',
         tag: '遠程・聖光支援', lines: ['生命 95；聖靈的庇護：受到的傷害 -12%（魔力護盾照樣每 12 秒抵擋一次）', '恩典：生命已滿時，你的回復轉為聖光護盾（最多最大生命的 15%）——攻擊、治癒與防禦是同一件事', '專屬普攻「聖靈光矢」：貫穿的聖光箭，每第 4 發是爆開的癒光彈，回復你與附近的隊友', '繼承法師的全部六招技能，再加 4 招聖靈使技能（聖靈、聖歌、新星、聖蓮）——10 招任選 4 招出征', '團本：隊友站進你的聖歌、聖蓮、新星與聖靈降臨的範圍，一樣得到回復與祝福（不必瞄準隊友）', '能量技「聖靈降臨」：施法、命中強敵、回復與受傷都會累積魔力；集滿後光翼展開 7 秒，光束不斷落下、持續回復與減傷，最後以天啟之光收尾', '閃現落地時回復 2% 生命', '聖靈使精通：JOB 每 1 級，傷害 +0.2%、最大生命 +0.3%（永久；法師的奧術精通照樣生效）'] }
     ,
-    // ── 弓手二轉（v1.17.0 Beta）：能量技取代箭雨風暴；專注來自命中強敵、施放技能、擊殺、受傷與職業機制，不只靠擊殺（純王戰也集得滿）。弓手的弓術精通、狩獵精通、翻滾後的疾射與專注帶來的暴擊照樣生效
+    // ── 弓手二轉（Beta）：能量技取代箭雨風暴；專注來自命中強敵、施放技能、擊殺、受傷與職業機制，不只靠擊殺（純王戰也集得滿）。弓手的弓術精通、狩獵精通、翻滾後的疾射與專注帶來的暴擊照樣生效
     sharpshooter: { name: '神射手', base: 'archer', spr: 'sharpshooter', hp: 95, start: 'sbow', dash: '翻滾', dashCd: 1.8, c: '#8dffb4', ult: 'starfall',
         tag: '遠程・精準', lines: ['生命 95；輕裝閃避：受到的傷害 -10%；鷹眼：暴擊率 +8%', '節奏：連續射擊越射越快（最多 10 層，每層射擊間隔 -2.5%），停手 1.2 秒後消退', '專屬普攻「鷹眼速射」：高速射擊，每第 6 發是必定暴擊、貫穿所有敵人的「穿心箭」（弓手的弓術精通同樣生效）', '繼承弓手的全部六招技能，再加 4 招神射手技能——10 招任選 4 招出征', '能量技「天弓・流星」：命中強敵、施放技能、擊殺與受傷都會累積專注；集滿後光之長弓在身後浮現 7 秒，節奏全滿、流星不斷落下，最後以「流星貫日」貫穿戰場', '神射手精通：JOB 每 1 級，傷害 +0.3%、攻擊速度 +0.2%（永久；弓手的狩獵精通照樣生效）'] },
     bloodarcher: { name: '血弓使', base: 'archer', spr: 'bloodarcher', hp: 110, start: 'bbow', dash: '翻滾', dashCd: 1.8, c: '#ff4a5a', ult: 'crimson',
@@ -1754,7 +1756,7 @@ function newGame(dgi = 0, dfi = 0) {
         shake: 0, lvlQueue: 0, dmgDealt: 0
     }
     // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
-    G.fx.push = function (f) { if (SPEC.on && SPEC.fx.length < 80) SPEC.fx.push(f); return Array.prototype.push.call(this, f) }
+    G.fx.push = function (f) { if (SPEC.on && !f.ns) { if (f.pr) { SPEC.fx.unshift(f); if (SPEC.fx.length > 80) SPEC.fx.length = 80 } else if (SPEC.fx.length < 80) SPEC.fx.push(f) } return Array.prototype.push.call(this, f) } // ns：只在自己畫面轉彎飛行的特效（觀眾收不到轉彎）
     if (jb) { G.jobLv0 = jobRec(cls).lv; if (C.base) G.jobLvB = jb.lv[C.base] || 0 } // jobLvB：二轉時一轉職業的 JOB 等級（一轉的職業精通照樣生效）
     G.sgo = sgoNew()
     G.ckId = ckNew(); CK.acc = 0
@@ -3946,7 +3948,7 @@ const ADV_KIT = {
         },
         blink: () => clHeal(G.p.maxHp * 0.02, true)
     },
-    // 弓手二轉（v1.17.0 Beta）：critC(e)／critD(e)＝暴擊率／暴擊傷害的加成；hurt(dmg)＝受到傷害之後（血債）
+    // 弓手二轉（Beta）：critC(e)／critD(e)＝暴擊率／暴擊傷害的加成；hurt(dmg)＝受到傷害之後（血債）
     sharpshooter: {
         weapons: ssWeapons, tick: ssTick, ult: starfall, ultTick: starfallTick, fury: 'ss_focus', fx: 'fx_ssh',
         cdX: () => (ssFull() ? 1 - 0.04 * J('ss_tempo') : 1) * (G.ovT > 0 ? 0.75 : 1),
@@ -4279,7 +4281,7 @@ function archerWeapons() {
     }
 }
 
-// ── 弓手二轉（v1.17.0 Beta：神射手／血弓使）
+// ── 弓手二轉（Beta：神射手／血弓使）
 // 專注：能量技取代箭雨風暴（同一條能量條 G.ovC／G.ovNeed）。命中強敵、施放技能、擊殺、受傷與職業機制都會累積，不只靠擊殺（純王戰也集得滿）。
 // 一轉的凝神（專注累積）、弓術精通（普攻傷害）、輕身（翻滾冷卻）、鷹眼（暴擊率）、翻滾後的疾射照樣生效；暴風驟雨＝能量技 +1 秒、百步穿楊＝能量技傷害 +20%
 function acGain(n) {
@@ -4578,33 +4580,104 @@ function baPay(pct) {
     const v = Math.min(p.hp - 1, p.hp * pct); if (!(v > 0)) return 0
     p.hp -= v; G.bdt = Math.min(p.maxHp - p.hp, (G.bdt || 0) + v)
     acGain(0.2 * (v / p.maxHp) * 100); addNum(p.x, p.y - 60, '-' + Math.round(v), '#c0203a')
-    sprFx('b_hit', p.x, p.y - 30, 0.35, { s: 0.9 })
+    baPayFx(v / p.maxHp)
     return v / p.maxHp
 }
 // 取回血債（回復生命）：額度每秒 5% 最大生命、最多存 1.5 秒
-function baRec(v) {
+function baRec(v, sx, sy) {
     const p = G.p; if (!(v > 0) || !(G.bdt > 0) || p.dead) return 0
     const h = Math.min(v * (G.baPact > G.t ? 1 + 0.3 * J('bsac_d') : 1), G.bdt, G.bq || 0); if (!(h > 0)) return 0
     G.bq -= h; G.bdt -= h; const got = advHeal(h)
+    if (got > 0 && sx !== undefined) baFlow(sx, sy, got / p.maxHp > 0.008 ? 2 : 1)
     if (got > 0) { acGain(0.1 * (got / p.maxHp) * 100); if ((G.bdShow = (G.bdShow || 0) + got) >= 6 && G.t - (G.bdNum ?? -9) > 0.6) { G.bdNum = G.t; addNum(p.x + 14, p.y - 66, '+' + Math.round(G.bdShow), '#ff6a8a'); G.bdShow = 0 } }
     return got
 }
 const baHitFx = (e, s = 0.7) => { if ((G.bhN = (G.bhN | 0) + 1) % 2) sprFx('b_hit', e.x, e.y - 16 * e.scale, 0.3, { s }) }
+// ── 血弓使的視覺回饋（只有畫面與聲音：不影響傷害、冷卻、血債與血棘的規則）
+// 會轉彎飛回角色胸口的圖片特效（血之精魄、血槍）。到達時 arrive()；最多飛 1.4 秒
+function baHome(f, arrive, sp1 = 1100) {
+    f.up = (f, dt) => {
+        const p = G.p, tx = p.x, ty = p.y - 30, dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy)
+        if (d < 18 || f.t > 1.4 || p.dead) { f.life = f.t; if (arrive && d < 40) arrive(); return }
+        const sp = 260 + Math.min(1, f.t / 0.35) * (sp1 - 260), k = Math.min(1, dt * (4 + f.t * 14))
+        f.vx += (dx / d * sp - f.vx) * k; f.vy += (dy / d * sp - f.vy) * k; f.a = Math.atan2(f.vy, f.vx)
+    }
+    return f
+}
+// 血流：取回血債時，血之精魄從來源飛回角色（只在自己的畫面；每秒約 14 顆、同時最多 28 顆）
+function baFlow(x, y, n = 1) {
+    const p = G.p; if (!FXD.b_orb || p.dead) return
+    G.baOrb = (G.baOrb || []).filter((f) => f.t < f.life)
+    for (let i = 0; i < n; i++) {
+        if (G.baOrb.length >= 28 || (G.baFlQ ?? 14) < 1) return
+        G.baFlQ = (G.baFlQ ?? 14) - 1
+        const a = Math.atan2(y - p.y, x - p.x) + rnd(-1.3, 1.3), v = rnd(160, 280)
+        G.baOrb.push(baHome(sprFx('b_orb', x + rnd(-6, 6), y + rnd(-6, 6), 1.5, { s: rnd(0.9, 1.25), loop: 14, nc: 1, ns: 1, a, vx: Math.cos(a) * v, vy: Math.sin(a) * v }), () => baAbsorb(0.6), 900))
+    }
+}
+// 角色把血吸回體內（小的每 0.3 秒最多一次、只在自己的畫面；big：萬棘歸心、能量技，隊友與觀戰也看得到）
+function baAbsorb(k = 1, big = false) {
+    const p = G.p; if (!FXD.b_absorb || p.dead || (!big && G.t - (G.baAbT ?? -9) < 0.3)) return
+    G.baAbT = G.t; G.baGl = Math.max(G.baGl || 0, Math.min(1, 0.4 + 0.4 * k))
+    sprFx('b_absorb', p.x, p.y - 30, 0.6, { s: big ? 0.6 + 0.35 * k : 0.62, fol: 1, oy: -30, nc: big ? 0 : 1, pr: big ? 1 : 0 })
+    if (big) { tone(90, 0.35, 'sine', 0.09, -40); tone(320, 0.25, 'triangle', 0.03, -200, 0.05) } else if (G.t - (G.baAbS ?? -9) > 0.9) { G.baAbS = G.t; tone(260, 0.12, 'sine', 0.025, -120) }
+}
+// 血槍：拔出的血棘、萬棘血葬後的血，從 (x, y) 先被拔出再甩回角色。sync：隊友與觀戰也看得到
+function baLance(x, y, sync = false, arrive = null) {
+    const p = G.p, key = FXD.b_lance ? 'b_lance' : 'b_streak', s = key === 'b_lance' ? rnd(0.85, 1.1) : 1.2
+    if (sync) { const a = Math.atan2(p.y - 30 - y, p.x - x), d = Math.hypot(p.x - x, p.y - 30 - y), sp = 1000; return sprFx(key, x, y, Math.max(0.08, d / sp), { s, loop: 14, a, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp }) } // 隊友與觀戰：直線飛回（他們只收到位置與速度）
+    const a = Math.atan2(y - p.y, x - p.x) + rnd(-0.6, 0.6), v = rnd(220, 340)
+    return baHome(sprFx(key, x, y, 1.5, { s, loop: 14, nc: 1, ns: 1, a, vx: Math.cos(a) * v, vy: Math.sin(a) * v }), arrive, 1300)
+}
+// 付出生命：血從身體爆出、螺旋往上（b_pay），畫面邊緣一下暗紅
+function baPayFx(k) {
+    const p = G.p
+    if (FXD.b_pay) sprFx('b_pay', p.x, p.y, 0.8, { s: 0.75 + Math.min(0.55, k * 4), fol: 1, g: 1 }); // 在角色後面（煙柱不蓋住角色） else sprFx('b_hit', p.x, p.y - 30, 0.35, { s: 0.9 })
+    if (k >= 0.04) { G.baVig = Math.max(G.baVig || 0, Math.min(1, 0.35 + k * 6)); tone(62, 0.3, 'sawtooth', 0.06, -20) }
+}
+// 畫面層：能量技期間世界轉暗（角色周圍留一圈較亮）、付出生命時邊緣泛紅、萬棘血葬的閃光。只在自己的畫面；王的預警在這之上
+function baScreen(L, T, z) {
+    const p = G.p, W = cv.width, H = cv.height, cx = (p.x - L) * z, cy = (p.y - 30 - T) * z, R = Math.hypot(W, H)
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0)
+    const dk = (G.baDk || 0) * (G.telegraphs.length ? 0.65 : 1)
+    if (dk > 0.02) { const g = ctx.createRadialGradient(cx, cy, R * 0.05, cx, cy, R * 0.55); g.addColorStop(0, `rgba(110,0,22,${0.16 * dk})`); g.addColorStop(0.35, `rgba(70,0,16,${0.46 * dk})`); g.addColorStop(1, `rgba(16,0,6,${0.82 * dk})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+        ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(255,${Math.round(255 - 90 * dk)},${Math.round(255 - 85 * dk)},1)`; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over' } // 整個世界染成血色（綠草變暗紅褐）
+    const vg = G.baVig || 0
+    if (vg > 0.02) { const g = ctx.createRadialGradient(W / 2, H / 2, R * 0.28, W / 2, H / 2, R * 0.56); g.addColorStop(0, 'rgba(120,0,24,0)'); g.addColorStop(1, `rgba(120,0,24,${0.42 * vg})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H) }
+    const fl = G.baFlash || 0
+    if (fl > 0.02) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,40,70,${0.3 * fl})`; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over' }
+    ctx.restore()
+}
+// 地面層：血債的光（欠得越多越濃）、血棘熟成（滿 5 根）的敵人腳下裂開血脈
+function baGround() {
+    G.baThD = 0
+    const K = advKit(); if (K !== ADV_KIT.bloodarcher || G.p.dead) { G.baDk = G.baVig = G.baFlash = G.baGl = 0; return }
+    const p = G.p, debt = (G.bdt || 0) / p.maxHp, gl = G.baGl || 0
+    if (!p.dead && (debt > 0.01 || gl > 0.02)) {
+        const a = Math.min(0.6, 0.12 + debt * 1.1 + gl * 0.35) * (0.78 + 0.22 * Math.sin(G.t * 6))
+        const g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 40); g.addColorStop(0, `rgba(255,40,70,${a})`); g.addColorStop(0.6, `rgba(150,0,30,${a * 0.6})`); g.addColorStop(1, 'rgba(60,0,16,0)')
+        ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.42); ctx.translate(-p.x, -p.y); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, 40, 0, TAU); ctx.fill(); ctx.restore()
+    }
+    if (!FXD.b_ripe || !atlOk('fx_b_ripe')) return
+    const cap = baCap(), fr = (G.t * 10) % FXD.b_ripe[3]; let n = 0
+    for (const e of G.enemies) { if (n >= 40) break; if (e.hp > 0 && e.bthT > G.t && (e.bth || 0) >= cap && Math.abs(e.x - p.x) < 520 && Math.abs(e.y - p.y) < 360) { ctx.globalAlpha = 0.95; drawFx('b_ripe', fr, e.x, e.y, Math.min(2.2, 0.55 + 0.45 * e.scale)); n++ } }
+    ctx.globalAlpha = 1
+}
 // 血棘箭（圖片彈道）。o：{ pierce, th 種下幾根, tgt 追蹤, src, rk 取回倍率, on(e) }
 function baArrow(x, y, a, dmg, o = {}) {
     return mgShot('b_arrow', x, y, a, o.sp || 820, o.life || 0.7, o.tgt || null, 10, o.pierce || 0, (e, f) => {
         G.src = o.src || 'bbow'; hitEnemy(e, dmg * (o.ge && ssBoss(e) ? o.ge : 1), f.vx, f.vy, 45, '#ff6a7a'); G.src = ''
-        baThorn(e, o.th || 1); baRec(G.p.maxHp * 0.004 * (1 + 0.25 * J('bbow_a')) * (o.rk ?? 1)); baHitFx(e)
+        baThorn(e, o.th || 1); baRec(G.p.maxHp * 0.004 * (1 + 0.25 * J('bbow_a')) * (o.rk ?? 1), e.x, e.y - 16 * e.scale); baHitFx(e)
         if (ssBoss(e)) acGain(o.src === 'bsac' ? 0.03 : 0.1)
         if (o.on) o.on(e)
-    })
+    }, { tr: 1 })
 }
 // 血噬箭：付出 2% 生命的重箭，命中時爆開
 function baBig(x, y, a, dmg, g) {
     const paid = baPay(0.02), k = paid > 0 ? 1 : 0.7; let first = true
     return mgShot('b_big', x, y, a, 760, 0.8, null, 16, 3, (e, f) => {
         G.src = 'bbow'; hitEnemy(e, dmg * 2.6 * (1 + g.p / 100) * k, f.vx, f.vy, 110, '#ff4a5a'); G.src = ''
-        baThorn(e, 2); baRec(G.p.maxHp * 0.008 * (1 + 0.25 * J('bbow_a'))); if (ssBoss(e)) acGain(0.35)
+        baThorn(e, 2); baRec(G.p.maxHp * 0.008 * (1 + 0.25 * J('bbow_a')), e.x, e.y - 16 * e.scale); if (ssBoss(e)) acGain(0.35)
         if (!first) return; first = false
         const x1 = e.x, y1 = e.y, R = 60 * (1 + 0.04 * J('bbow_n')) * (1 + 0.15 * J('bbow_c')) * G.st.area, d = dmg * 0.6 * k
         G.pending.push({ t: 0, fn: () => {
@@ -4613,11 +4686,11 @@ function baBig(x, y, a, dmg, g) {
             for (const q of G.enemies) {
                 if (q.hp <= 0 || !ellIn(q, x1, y1, R)) continue
                 G.src = 'bbow'; hitEnemy(q, d, q.x - x1, q.y - y1, 80, '#ff4a5a'); G.src = ''
-                if (J('bbow_c')) baRec(G.p.maxHp * 0.003 * J('bbow_c'))
+                if (J('bbow_c')) baRec(G.p.maxHp * 0.003 * J('bbow_c'), q.x, q.y - 16 * q.scale)
                 const th = J('bbow_z') ? baTh(q) : 0; if (th && q.hp > 0) { q.bth = 0; G.src = 'bbow'; hitEnemy(q, dmg * 0.4 * th, 0, 0, 0, '#ff2a4a'); G.src = ''; sprFx('b_rip', q.x, q.y - 16 * q.scale, 0.4, { s: 0.6 }) } // 萬棘齊發
             }
         } })
-    })
+    }, { tr: 2, s: 1.15 })
 }
 // 萬棘歸心：把附近敵人身上的血棘全部拔出來
 function baRecall(list, g) {
@@ -4631,13 +4704,14 @@ function baRecall(list, g) {
         if (ssBoss(e)) acGain(0.3)
         const ex = e.x, ey = e.y - 16 * e.scale, a = Math.atan2(p.y - 30 - ey, p.x - ex), d = Math.hypot(p.x - ex, p.y - 30 - ey)
         if (vis++ < 14) sprFx('b_rip', ex, ey, 0.45, { s: 0.75 })
-        for (let i = 0; i < Math.min(n, 3) && sv < 24; i++, sv++) sprFx('b_streak', ex + rnd(-6, 6), ey + rnd(-6, 6), Math.min(0.6, d / 760), { s: 1.2, loop: 14, a, vx: Math.cos(a) * 760, vy: Math.sin(a) * 760 })
+        for (let i = 0; i < Math.min(n, 3) && sv < 24; i++, sv++) { const x1 = ex + rnd(-6, 6), y1 = ey + rnd(-6, 6), sy = sv < 5; G.pending.push({ t: sv * 0.012, fn: () => { if (!p.dead) baLance(x1, y1, sy) } }) } // 拔出的血棘化成血槍甩回來
         if (g.sig && riv > 0) { const m = Math.min(n, riv); riv -= m; for (const q of lineHits(ex, ey, a, d, 14).slice(0, 6)) if (q !== e) { G.src = 'brecall'; hitEnemy(q, dmg * 0.5 * m, Math.cos(a), Math.sin(a), 20, '#ff6a7a'); G.src = '' } } // 血河
         if (J('brecall_c') && n >= 3) { const d1 = dmg * n * 0.2 * J('brecall_c'); G.pending.push({ t: 0.05, fn: () => { sprFx('b_burst', ex, ey + 8, 0.4, { s: 0.6 }); aoe(ex, ey + 16, 60 * G.st.area, d1, 60) } }) } // 棘爆
         if (J('brecall_d') && Math.random() < 0.2 * J('brecall_d')) again.push(e) // 再生棘
     }
     if (again.length) G.pending.push({ t: 0.1, fn: () => { for (const e of again) baThorn(e, 1) } })
     baRec(p.maxHp * 0.005 * tot * rk); acGain(0.6 + Math.min(1.5, 0.08 * tot))
+    if (tot) G.pending.push({ t: 0.32, fn: () => { baAbsorb(Math.min(1.6, 0.7 + tot * 0.04), true); G.shake = Math.max(G.shake, Math.min(8, 2 + tot * 0.25)) } }) // 血槍全部回到身上
     if (g.gx && tot) G.baBl = { t: 0, life: 3, n: Math.min(6, Math.ceil(tot / 3)), dmg: dmg * 0.3, tk: 0, fx: [] } // 荊棘風暴
     if (J('brecall_z') && tot) { // 血之輪迴：拔出的血棘化為追蹤的血箭再射出去
         const pos = []; for (const e of list) { for (let i = 0; i < Math.min(5, e.bthN || 1) && pos.length < 15; i++) pos.push([e.x, e.y - 16 * e.scale]) }
@@ -4770,6 +4844,8 @@ function baWeapons(cdm) {
 const acStrongOf = (pool) => { let b = null, bs = -1; for (const e of pool) { const s = (e.d.boss ? 2 : e.elite ? 1 : 0) * 1e9 + e.hp; if (s > bs) { bs = s; b = e } } return b }
 function baTick(dt) {
     const p = G.p, mx = p.maxHp
+    G.baFlQ = Math.min(14, (G.baFlQ ?? 14) + 14 * dt); G.baVig = Math.max(0, (G.baVig || 0) - dt * 2.2); G.baFlash = Math.max(0, (G.baFlash || 0) - dt * 3.5); G.baGl = Math.max(0, (G.baGl || 0) - dt * 2)
+    { const tg = G.ovT > 0 || G.t < (G.baDkH || 0) ? 1 : 0; G.baDk = (G.baDk || 0) + (tg - (G.baDk || 0)) * Math.min(1, dt * (tg ? 2.6 : 1.5)) } // 能量技：世界轉暗
     G.bq = Math.min(mx * 0.075, (G.bq ?? mx * 0.05) + mx * 0.05 * dt) // 取回額度
     if (G.bdt > 0) G.bdt = Math.max(0, Math.min(mx - p.hp, G.bdt - mx * 0.02 * dt)) // 血債：不超過已失去的生命，每秒消退 2%
     if (G.baCh) { // 血縛之鏈
@@ -4781,7 +4857,7 @@ function baTick(dt) {
             if ((c.tick -= dt) <= 0) {
                 c.tick = 0.5; const hp0 = e.hp
                 G.src = 'bchain'; hitEnemy(e, c.dmg, 0, 0, 0, '#ff4a6a'); G.src = ''; c.sum += Math.max(0, hp0 - Math.max(0, e.hp))
-                baRec(mx * 0.01 * (1 + 0.25 * J('bchain_a')) * (1 + c.g.p / 100)); if (ssBoss(e)) acGain(0.15)
+                baRec(mx * 0.01 * (1 + 0.25 * J('bchain_a')) * (1 + c.g.p / 100), e.x, e.y - 16 * e.scale); if (ssBoss(e)) acGain(0.15)
                 if (J('bchain_c') && Math.random() < 0.33 * J('bchain_c')) baThorn(e, 1)
                 if (e.baFt > 0) { const d = e.baFt / Math.max(0.2, G.st.might), used = new Set([e]); e.baFt = 0; for (let i = 0; i < 4; i++) { const q = nearestEnemy(e.x, e.y, 200, used); if (!q) break; used.add(q); G.src = 'fate'; hitEnemy(q, d, 0, 0, 0, '#ff6a7a'); G.src = '' } } // 命運之鏈
                 const a = c.f.a, n = c.f.len; let k = 0
@@ -4795,14 +4871,14 @@ function baTick(dt) {
         for (const r of G.baRv) {
             r.t += dt; if ((r.tick -= dt) > 0 || r.t >= r.life) continue
             r.tick = 0.4; let n = 0
-            for (const e of G.enemies) if (e.hp > 0 && baInRv(r, e.x, e.y)) { G.src = 'river'; hitEnemy(e, r.dmg, 0, 0, 0, '#c0203a'); G.src = ''; if (n++ < 6) baRec(mx * 0.003) }
+            for (const e of G.enemies) if (e.hp > 0 && baInRv(r, e.x, e.y)) { G.src = 'river'; hitEnemy(e, r.dmg, 0, 0, 0, '#c0203a'); G.src = ''; if (n++ < 6) baRec(mx * 0.003, e.x, e.y - 10) }
         }
         G.baRv = G.baRv.filter((r) => r.t < r.life); if (!G.baRv.length) G.baRv = null
     }
     const B = G.baBl
     if (B) { // 荊棘風暴：血刃繞著你轉
         B.t += dt
-        if (!B.fx.length) for (let i = 0; i < B.n; i++) B.fx.push(sprFx('b_streak', p.x, p.y, B.life, { s: 1.5, loop: 14, nc: 1 }))
+        if (!B.fx.length) for (let i = 0; i < B.n; i++) B.fx.push(sprFx(FXD.b_lance ? 'b_lance' : 'b_streak', p.x, p.y, B.life, { s: FXD.b_lance ? 1.05 : 1.5, loop: 14, nc: 1, ns: 1 }))
         B.fx.forEach((f, i) => { const a = G.t * 5 + (i / B.n) * TAU; f.x = p.x + Math.cos(a) * 70; f.y = p.y - 22 + Math.sin(a) * 44; f.a = a + Math.PI / 2 })
         if ((B.tk -= dt) <= 0) { B.tk = 0.3; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, 84)) { G.src = 'brecall'; hitEnemy(e, B.dmg, e.x - p.x, e.y - p.y, 30, '#ff6a7a'); G.src = '' } }
         if (B.t >= B.life || p.dead) { for (const f of B.fx) f.life = Math.min(f.life, f.t + 0.1); G.baBl = null }
@@ -4812,8 +4888,11 @@ function baTick(dt) {
 function crimson() {
     const p = G.p; if (!mgOpen('血獄天穹', acDur('ba_pact'))) return
     const back = G.bdt || 0; G.bdt = 0; if (back > 0) advHeal(back, true) // 血債全數取回
-    G.baSky = sprFx('b_sky', p.x, p.y - 150, G.ovT + 0.3, { s: 0.95, fol: 1, oy: -150, fade: 2, al: 0.9 })
-    G.baAura = sprFx('b_aura', p.x, p.y, G.ovT + 0.3, { s: 1.1, loop: 12, fol: 1, fade: 2, g: 1 }) // g：荊棘血環在角色腳下（不蓋住角色）
+    G.baDkH = 0; if (FXD.b_moon) G.baMoon = sprFx('b_moon', p.x, p.y - 225, G.ovT + 0.3, { s: 0.9, fol: 1, oy: -225, fade: 2, loop: 8, ls: 5, ld: 0.6, pr: 1 }) // 血月（在天穹後面升起）
+    if (FXD.b_pillar) G.baPil = sprFx('b_pillar', p.x, p.y, G.ovT + 0.3, { s: 1, loop: 12, fol: 1, fade: 2, g: 1, al: 0.9, pr: 1 }) // 天降血柱（在角色後面）
+    baAbsorb(1.5, true); for (const d of [0, 0.24, 0.9, 1.14]) tone(46, 0.16, 'sine', 0.16, -8, d) // 心跳
+    G.baSky = sprFx('b_sky', p.x, p.y - 150, G.ovT + 0.3, { s: 0.95, fol: 1, oy: -150, fade: 2, al: 0.9, pr: 1 })
+    G.baAura = sprFx('b_aura', p.x, p.y, G.ovT + 0.3, { s: 1.1, loop: 12, fol: 1, fade: 2, g: 1, pr: 1 }) // g：荊棘血環在角色腳下（不蓋住角色）
     sprFx('b_nova', p.x, p.y, 0.7, { s: fxS('b_nova', 150) })
     for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, 150 * G.st.area)) { hitEnemy(e, acUlt('bu') * 2, e.x - p.x, e.y - p.y, 260, '#ff3a4a'); baThorn(e, 2) }
     sfx('heavy-slash', 0.6, 0, 0.6); tone(55, 1.2, 'sawtooth', 0.1, 40); for (const [f, d] of [[220, 0], [207, 0.12], [185, 0.24]]) tone(f, 0.9, 'sawtooth', 0.04, -30, d)
@@ -4824,18 +4903,25 @@ function baRain() {
     sprFx('b_rain', x, y - 220, fall, { s: 1, loop: 18, vy: 220 / fall })
     G.pending.push({ t: fall, fn: () => {
         if (p.dead) return; let n = 0
+        if (FXD.b_splash) sprFx('b_splash', x, y, 0.5, { s: rnd(0.9, 1.2), nc: 1 }) // 只在自己的畫面（團本同步名額留給技能）
         G.src = 'brain'; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, 34 * G.st.area)) { hitEnemy(e, acUlt('bu') * 0.9, 0, 1, 30, '#ff3a4a'); baThorn(e, 1); if (n++ < 2) baHitFx(e, 0.8) } G.src = ''
     } })
+}
+function baRainFx() { // 只有畫面的血雨（不造成傷害、不同步）
+    const p = G.p, x = p.x + rnd(-430, 430), y = p.y + rnd(-250, 270), fall = 0.25
+    sprFx('b_rain', x, y - 220, fall, { s: 0.75, loop: 18, vy: 220 / fall, nc: 1, al: 0.8 })
+    if (FXD.b_splash) G.pending.push({ t: fall, fn: () => sprFx('b_splash', x, y, 0.45, { s: 0.75, nc: 1, al: 0.85 }) })
 }
 function crimsonTick(dt) {
     const p = G.p
     G.ovT -= dt; G.ovBolt -= dt
     if (J('ba_pact')) advHeal(p.maxHp * 0.01 * dt)
-    while (G.ovBolt <= 0) { G.ovBolt += 0.12 * (J('bu_z') ? 0.5 : 1); baRain() }
+    while (G.ovBolt <= 0) { G.ovBolt += 0.12 * (J('bu_z') ? 0.5 : 1); baRain(); baRainFx() }
     if (G.ovT <= 0) { // 萬棘血葬
         G.ovT = 0
         for (const f of [G.baSky, G.baAura]) if (f) f.life = Math.min(f.life, f.t + 0.4)
         G.baSky = G.baAura = null
+        G.baDkH = G.t + 1.1; for (const f of [G.baMoon, G.baPil]) if (f) f.life = Math.min(f.life, f.t + 0.9); G.baMoon = G.baPil = null
         const rite = J('ba_rite'), base = acUlt('bu'), list = inView().filter((e) => baTh(e) > 0).sort((a, b) => baTh(b) - baTh(a))
         let tot = 0
         list.forEach((e, i) => {
@@ -4843,13 +4929,14 @@ function crimsonTick(dt) {
             G.pending.push({ t: 0.15 + Math.min(i, 20) * 0.025, fn: () => {
                 if (p.dead || e.hp <= 0) return
                 e.bth = 0; if (i < 16) sprFx('b_final', e.x, e.y, 0.8, { s: ssBoss(e) ? 1.1 : 0.75 })
+                if (i < 20) { const x = e.x, y = e.y - 30 * e.scale; G.pending.push({ t: 0.08, fn: () => { if (!p.dead) baLance(x, y, i < 6) } }) } // 血化成血槍飛回角色
                 G.src = 'brain'; hitEnemy(e, base * (2 + 1.2 * th * (rite ? 1.6 : 1)), 0, 0, 120, '#ff2a4a'); G.src = ''
                 if (rite && i < 8) { const x = e.x, y = e.y; sprFx('b_river', x, y, 2, { s: 0.6, loop: 10, g: 1, fade: 2 }); ;(G.baRv || (G.baRv = [])).push({ x0: x - 40, y0: y, a: 0, len: 80, wid: 30, t: 0, life: 2, tick: 0.4, dmg: base * 0.5, ext: 0 }) }
             } })
         })
         G.pending.push({ t: 0.55, fn: () => {
             if (p.dead) return
-            const R = 220 * G.st.area; sprFx('b_nova', p.x, p.y, 0.8, { s: fxS('b_nova', R) })
+            const R = 220 * G.st.area; if (FXD.b_doom) sprFx('b_doom', p.x, p.y, 1.15, { s: fxS('b_doom', R) * 1.15, pr: 1 }); sprFx('b_nova', p.x, p.y, 0.8, { s: fxS('b_nova', R), pr: 1 }); G.baFlash = 1; baAbsorb(1.6, true)
             for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, R)) hitEnemy(e, base * 4, e.x - p.x, e.y - p.y, 380, '#ff2a4a')
             G.shake = Math.max(G.shake, 16); sfx('monster-landing', 1, 0, 0.5); tone(40, 1, 'sawtooth', 0.13, 30)
             if (J('bu_z')) { const pool = inView(), t = pool.length ? acStrong(pool) : null; if (t) G.pending.push({ t: 0.3, fn: () => baComet(t, base * 10 * (1 + Math.min(3, 0.1 * tot)), gwOf('bcomet'), 1.5) }) } // 緋紅終焉
@@ -4858,6 +4945,14 @@ function crimsonTick(dt) {
     }
 }
 // 血之鎖鏈（程式畫的特效）：從 (x, y) 沿 a 方向、長 len
+function baTrail(f) {
+    const sp = Math.hypot(f.vx || 0, f.vy || 0); if (sp < 50) return
+    const ux = f.vx / sp, uy = f.vy / sp, w = f.tr > 1 ? 2.2 : 1, L = Math.min(f.t * sp, (f.tr > 1 ? 70 : 44) * f.s), x0 = f.x - ux * 34 * f.s, y0 = f.y - uy * 34 * f.s
+    ctx.save(); ctx.lineCap = 'round'
+    for (const [k, lw, c] of [[1, 5 * w, 'rgba(40,0,10,0.55)'], [0.8, 3 * w, 'rgba(176,16,42,0.85)'], [0.45, 1.2 * w, 'rgba(255,120,140,0.9)']]) { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 - ux * L * k, y0 - uy * L * k); ctx.stroke() }
+    if (f.tr > 1) { ctx.fillStyle = '#a3122a'; for (let i = 1; i <= 3; i++) { const u = ((f.t * 6 + i / 3) % 1) * L; ctx.fillRect(x0 - ux * u - 1.5 + Math.sin(i * 7 + f.t * 20) * 3, y0 - uy * u + u * 0.08, 3, 3) } } // 血噬箭：沿路滴血
+    ctx.restore()
+}
 function drawBTether(f) {
     const k = f.t / f.life, ca = Math.cos(f.a), sa = Math.sin(f.a), n = Math.max(2, Math.floor(f.len / 14))
     ctx.save(); ctx.globalAlpha = Math.min(1, (f.life - f.t) * 6, f.t * 8); ctx.lineCap = 'round'
@@ -4885,6 +4980,10 @@ function drawSsPh(spr) {
 function drawThorns(o, y0) {
     const n = baTh(o); if (!n) return
     const fl = Math.min(1, (o.bthT - G.t) / 1.5)
+    if (FXD.b_thorns && atlOk('fx_b_thorns') && (G.baThD = (G.baThD | 0) + 1) <= 160) { // 插在身上的血棘：越多根越猙獰
+        ctx.globalAlpha = fl; drawFx('b_thorns', Math.min(n, FXD.b_thorns[3]) - 1, o.x, o.y - (o.y - y0) * 0.45, Math.min(1.5, 0.55 + 0.25 * o.scale)); ctx.globalAlpha = 1
+        return
+    }
     for (let i = 0; i < n; i++) {
         const x = o.x - (n - 1) * 3.5 + i * 7, y = y0 + 12
         ctx.globalAlpha = fl; ctx.fillStyle = '#2a0008'; ctx.fillRect(x - 2, y - 7, 4, 9); ctx.fillStyle = '#d0203a'; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 1.6, y); ctx.lineTo(x - 1.6, y); ctx.fill()
@@ -11658,7 +11757,7 @@ const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0
 const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade'], ITEMK = ['coin', 'potion', 'scroll', 'chest', 'gear'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
 const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether', 'rain', 'aim', 'snipe', 'cut', 'xslash', 'iai', 'dline', 'ghost', 'frostz', 'rift', 'gquake', 'gsweep', 'gcrash', 'soulb', 'grock', 'btether']
-const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed', 'vx', 'vy', 'oy', 'hold', 'al', 'sy', 'fy']
+const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed', 'vx', 'vy', 'oy', 'hold', 'al', 'sy', 'fy', 'ls', 'ld', 'tr']
 const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1, corr: 1, pull: 1 }
 const tenc = new TextEncoder(), tdec = new TextDecoder()
 const specJson = (k, v) => (FX_DROP[k] ? undefined : k === 't' ? 0 : typeof v === 'number' ? Math.round(v * 100) / 100 : v)
@@ -12125,6 +12224,7 @@ function render() {
     }
     if (G.bc === 'mage' && !G.C.ult && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
+    baGround()
     // shadows
     ctx.imageSmoothingEnabled = true
     for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
@@ -12352,7 +12452,7 @@ function render() {
     }
     for (const f of G.fx) {
         const k = f.t / f.life
-        if (f.type === 'spr') { if (!f.g) drawSprFx(f) }
+        if (f.type === 'spr') { if (!f.g && !(G.baDk > 0.05 && f.key[0] === 'b' && f.key[1] === '_')) drawSprFx(f) }
         else if (f.type === 'btether') drawBTether(f)
         else if (f.type === 'cloud') { ctx.globalAlpha = 0.88; drawFx('poison', k * 31, f.x, f.y + f.R * 0.3, f.R / 50); ctx.globalAlpha = 1 }
         else if (f.type === 'hole') drawFx('hole', f.t < f.dur ? (f.t < 0.5 ? f.t * 10 : 5 + ((f.t - 0.5) * 10) % 12) : 17 + (f.t - f.dur) * 14, f.x, f.y - 10, f.R / 96)
@@ -12408,6 +12508,7 @@ function render() {
         ctx.strokeStyle = '#d8b07a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(8, 0); ctx.stroke()
         ctx.fillStyle = '#ff5a4a'; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(5, -4.5); ctx.lineTo(5, 4.5); ctx.closePath(); ctx.fill(); ctx.restore()
     }
+    if (G.baDk > 0.02 || G.baVig > 0.02 || G.baFlash > 0.02) { baScreen(L, T, z); if (G.baDk > 0.05) for (const f of G.fx) if (f.type === 'spr' && !f.g && f.key[0] === 'b' && f.key[1] === '_') drawSprFx(f) } // 血弓使：世界轉暗、血的特效在暗色上面發光
     // damage numbers
     ctx.imageSmoothingEnabled = true
     const nums = G.nums, n0 = QL.lite && nums.length > 40 ? nums.length - 40 : 0 // 流暢模式：同時最多畫最新的 40 個
@@ -12672,7 +12773,8 @@ function drawSprFx(f) {
     const al = f.al || 1 // al：整體透明度（罩在角色身上的聖盾要看得到人）
     if (f.fade) ctx.globalAlpha = al * (f.fade > 1 ? Math.min(1, (f.life - f.t) / 0.3) : k > 0.6 ? (1 - k) / 0.4 : 1); else if (al < 1) ctx.globalAlpha = al // fade 2：只在最後 0.3 秒淡出（持續型的罩子／領域）
     if (f.g && (f.loop || f.hold) && G.telegraphs.length) ctx.globalAlpha *= 0.55 // 持續型的地面特效（領域、法陣、光環）：場上有預警時淡一點，不蓋住王的預警填色（預警輪廓本來就畫在最上層）
-    drawFx(f.key, f.loop ? (f.t * f.loop) % FXD[f.key][3] : f.hold ? f.f0 + Math.min(1, f.t / f.hold) * (f.f1 - f.f0 + 0.99) : f.f0 + k * (f.f1 - f.f0 + 1), f.x, f.y, f.s, (f.sy || f.s) * (f.fy ? -1 : 1), f.a || 0) // sy：另外指定垂直縮放（長光束只拉長不加粗）；fy：上下翻轉（往左飛的鷹、彗星；旋轉 180° 之後才不會倒過來）　hold：前 hold 秒播完動畫，之後停在最後一幀（血月）
+    if (f.tr) baTrail(f)
+    drawFx(f.key, f.ls ? (f.t < f.ld ? Math.min(f.ls - 0.01, f.ls * f.t / f.ld) : f.ls + ((f.t - f.ld) * f.loop) % (FXD[f.key][3] - f.ls)) : f.loop ? (f.t * f.loop) % FXD[f.key][3] : f.hold ? f.f0 + Math.min(1, f.t / f.hold) * (f.f1 - f.f0 + 0.99) : f.f0 + k * (f.f1 - f.f0 + 1), f.x, f.y, f.s, (f.sy || f.s) * (f.fy ? -1 : 1), f.a || 0) // sy：另外指定垂直縮放（長光束只拉長不加粗）；fy：上下翻轉（往左飛的鷹、彗星；旋轉 180° 之後才不會倒過來）　hold：前 hold 秒播完動畫，之後停在最後一幀（血月）
     ctx.globalAlpha = 1
 }
 // 城鎮與戰鬥共用：依職業畫出待機／行走
@@ -12740,7 +12842,7 @@ const AWK_WP = {
     sharpshooter: '12a3e395812a3e395812a3d3a5712a3c3a5612b3c395612b3c395612b3c395612a3d395722b3e3c5712b3e3c5712b3e3c5712b3d3c5612c3d3d5612c3d3d5612b3d3c5612b3e3c5722b3e3d5512b3e3d5512b3e3d5512b3e3d5512b3d3d5412b3d3d5412b3d3d5412b3d3d5422b40395a12b40395a12b40395a12b3f395912b3f395912b3f395912b40395a12b40395ab6e405e5616e405e5616e405e5616e3f5e5516e3f5e5516e3f5e5516e405e5616e405e5626d3e5c5416d3e5c5416d3e5c5416d3e5c5416d3d5c5316d3d5c5316d3d5c5316d3d5c5326d3f5e5516d3f5e5516d3f5e5516d3e5e5416c3e5d5416c3e5d5416d3e5e5416d3f5e552333235501322e344c1342b34491352c344a13430354e1342f364d1352e384c13530384e22c37375312d34385012d32384e12d35385112c37375312c34375012b33364f12b3636522273c39531293a3b5112a393c501293c3b531273c39531253b37521243c36531253e375522b40395a1293b365512a37345312b38345412b3b365612d3b3a5512e3c3c5612d3e3b58b6e405e561703b615126e38625016e3b615316c3b5c5116b3c5b5216c3e5c542713c605216f3a5e5016e395d4f16f3c5e521713c60521733b62511743c63521733e625426c37635016b34624d16b32624b16b35624e16c37635016c34634d16d33644c16d36644f~22.2a3e395812b3c385712e37345413034325213034325212f36335412d39365612b3c385712a3e395812b3e3c5712b3e3c5712c3c3b5613338415313438425313438425313239405412c3d3d5612b3e3c5712b3e3d551293a3b515303a425112c3e3e5512b3e3d5512b40395a12942375c62b40395a12b40395aa6e405e561704260585693f585416e405e5616e405e5616d3e5c5416f3a5e505683a564f16c3e5b5416d3e5c5416d3f5e5516d3f5e5516c3d5e541653959511633859511653958501663a5a5216c3e5d5416d3f5e55',
     bloodarcher: '1293d37531293d37531293c375212a3b375212a3a385012a3a375012a3b37511293c375222b3d385512b3d385512b3d385512b3c385412c3c395412c3c395412c3c395412b3d385522c3e3d5312c3e3d5312c3e3d5312c3e3d5312d3d3e5212d3d3e5212d3d3e5212c3e3d5322c3e3e5712c3e3e5712c3e3e5712c3d3e5612c3d3e5612c3d3e5612c3e3e5712c3e3e57b6c3f595816c3f595816c3f595816c3e595716c3e595716c3e595716c3f595816c3f595826c3f5b5416c3f5b5416c3f5b5416c3f5b5416b3e5a5316b3e5a5316b3e5a5316c3f5b5426c3e5f5516c3e5f5516c3e5f5516c3d5f5416b3d5e5416b3d5e5416b3d5e5416c3e5f552332b35451342c36461362d38471382e3a481382f3a491362d38471342a364413329354322d312e4c12f2e32491312c36471332d384813231364c1302f334a12e2d2f4812c2f2d4a22d31364b12f30384a1302f3949131303a4a13032394c12e31374b12b32344c12b34344e23232365013030344e12f2e334c12f2f334d13232365013530394e1362f3a4d13530394eb6732615116930634f16a2e644d16a2f644e167326151164305e4f1632f5d4e164305e4f26b32624b1693060491682f5f48167305e49168325f4b16a31614a16d32644b16d34644d26a32694c1682f65491652d61471632e5f4816532614c16730644a1692e694816b306a4a~22.293d375392b3d3855132363b50137333d4e135343d4e134353c4f132363b5012f383a5112d3b385412b3d385512c3e3d5362d3b3c5212c3e3d5312c3e3d5312c3e3e5712c3e3e5712f3a3d5513634405113b324150138334051134363f5312f3a3e5512c3e3e57a6c3f595816c3f595816a3b5a564643758541693b595616c3f595816c3f5b5416c3f5b5446a395c5016c3d5c5316c3f5b5416c3f5b5416c3e5f55165375c5016034594e162355a4e163355b4e165375c50167395d5116a3c5e5416c3e5f55',
 }
-const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed', paladin: 'ac116c07', darkknight: 'dcaec97d', archmage: 'a0cbe3f1', warlock: '59f4a140', cleric: '06c3d3f8', sharpshooter: '25265499', bloodarcher: 'a2d99e9b' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
+const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed', paladin: 'ac116c07', darkknight: 'dcaec97d', archmage: 'a0cbe3f1', warlock: '59f4a140', cleric: '06c3d3f8', sharpshooter: '32e6ccbf', bloodarcher: 'a2d99e9b' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
 const AWK_W = {}
 const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6], archmage: [0, 1, 2, 3, 5, 6], warlock: [0, 1, 2, 3, 5, 6], cleric: [0, 1, 3], sharpshooter: [0, 1, 3], bloodarcher: [0, 1, 3] } // 有量測資料的動作列（ROW / 8）
 function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
