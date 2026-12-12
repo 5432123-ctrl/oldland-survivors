@@ -1,0 +1,5 @@
+k1_500 … update 0.754 / render 9.106 ms (js 1.534), alloc 315.7 KB/f, gc 1%, cover 5.25, img 76.2 MB, raf p50 13.3
+crypt_300 … update 0.478 / render 5.945 ms (js 0.861), alloc 204 KB/f, gc 1.2%, cover 4.32, img 132.6 MB, raf p50 13.3
+bloodarcher … update 1.066 / render 8.167 ms (js 1.893), alloc 319 KB/f, gc 1%, cover 6.59, img 75.3 MB, raf p50 13.4
+asura_500 … update 1.546 / render 10.484 ms (js 2.073), alloc 436.8 KB/f, gc 0.4%, cover 5.62, img 104.1 MB, raf p50 13.4
+saved AI自我開發/全遊戲效能優化/數據/repeat2-before-mobile-cpu4.json

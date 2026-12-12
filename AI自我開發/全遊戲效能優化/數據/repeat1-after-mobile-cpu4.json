@@ -1,0 +1,1516 @@
+{
+ "at": "2026-12-12T15:58:04.747Z",
+ "ver": "http://127.0.0.1:5299/src/game.js?v=184",
+ "vp": [
+  844,
+  390,
+  3,
+  1
+ ],
+ "cpu": 4,
+ "frames": 300,
+ "scenes": {
+  "k1_500": {
+   "setup": {
+    "state": "freeze",
+    "cls": "knight",
+    "weapons": {
+     "sword": 10,
+     "flame": 10,
+     "kice": 10,
+     "guard": 10
+    },
+    "enemies": 500
+   },
+   "time": {
+    "upd": {
+     "avg": 0.818,
+     "p50": 0.7,
+     "p95": 1.7,
+     "max": 4.1
+    },
+    "ren": {
+     "avg": 9.829,
+     "p50": 7.3,
+     "p95": 27.7,
+     "max": 78.5
+    },
+    "tot": {
+     "avg": 10.648,
+     "p50": 8.2,
+     "p95": 28.6,
+     "max": 79.8
+    },
+    "enemies": 500,
+    "fx": 0,
+    "nums": 46,
+    "shots": 0
+   },
+   "calls": {
+    "arc": 3.2,
+    "beginPath": 244,
+    "drawImage": 1013.3,
+    "ellipse": 1.3,
+    "fill": 82.9,
+    "fillRect": 9,
+    "fillText": 0,
+    "measureText": 0,
+    "restore": 86,
+    "rotate": 79.8,
+    "save": 86,
+    "scale": 0.2,
+    "set:fillStyle": 91.9,
+    "set:font": 0,
+    "set:globalAlpha": 74.9,
+    "set:globalCompositeOperation": 2,
+    "set:strokeStyle": 161.1,
+    "setTransform": 4,
+    "stroke": 161.1,
+    "strokeText": 0,
+    "translate": 86
+   },
+   "cover": {
+    "screens": 5.17,
+    "lighter": 0,
+    "big": [
+     [
+      "Object.render:13318",
+      1
+     ],
+     [
+      "Object.render:13721",
+      1
+     ],
+     [
+      "Object.render:13331",
+      0.99
+     ],
+     [
+      "scnTree:10980",
+      0.1
+     ],
+     [
+      "Object.render:13529",
+      0.01
+     ]
+    ]
+   },
+   "js": {
+    "upd": {
+     "avg": 0.533,
+     "p50": 0.5,
+     "p95": 1,
+     "max": 2.3
+    },
+    "ren": {
+     "avg": 1.198,
+     "p50": 1.1,
+     "p95": 2.1,
+     "max": 3.6
+    },
+    "tot": {
+     "avg": 1.731,
+     "p50": 1.6,
+     "p95": 2.7,
+     "max": 4.7
+    },
+    "enemies": 500,
+    "fx": 0,
+    "nums": 25,
+    "shots": 0
+   },
+   "alloc": {
+    "kbPerFrame": 142.1,
+    "top": [
+     [
+      "render:13316",
+      77.43
+     ],
+     [
+      "updateEnemies:6087",
+      28.31
+     ],
+     [
+      "drawSpr:311",
+      13
+     ],
+     [
+      "sortY:13306",
+      5.23
+     ],
+     [
+      "sort",
+      5.03
+     ],
+     [
+      "bossAI:6153",
+      4.06
+     ],
+     [
+      "numStamp:13284",
+      1.55
+     ],
+     [
+      "blit:248",
+      1.17
+     ],
+     [
+      "updatePlayer:7277",
+      0.64
+     ],
+     [
+      "chunkProps:1685",
+      0.64
+     ],
+     [
+      "set",
+      0.57
+     ],
+     [
+      "next",
+      0.45
+     ],
+     [
+      "oval:13277",
+      0.43
+     ],
+     [
+      "potSet:442",
+      0.37
+     ],
+     [
+      "drawPlayer:14258",
+      0.37
+     ],
+     [
+      "slash:2387",
+      0.27
+     ],
+     [
+      "hypot",
+      0.27
+     ],
+     [
+      "setOf:448",
+      0.24
+     ],
+     [
+      "nearestEnemy:2160",
+      0.21
+     ],
+     [
+      "dropFree:1705",
+      0.19
+     ]
+    ]
+   },
+   "cpu": {
+    "totalMs": 3141,
+    "gcPct": 0.9,
+    "top": [
+     [
+      "drawImage",
+      1229.5,
+      39.1
+     ],
+     [
+      "fillRect",
+      995.7,
+      31.7
+     ],
+     [
+      "render:13316",
+      217,
+      6.9
+     ],
+     [
+      "updateEnemies:6087",
+      141.9,
+      4.5
+     ],
+     [
+      "time0",
+      68.2,
+      2.2
+     ],
+     [
+      "sortY:13306",
+      61.1,
+      1.9
+     ],
+     [
+      "drawSpr:311",
+      46.7,
+      1.5
+     ],
+     [
+      "fill",
+      38.3,
+      1.2
+     ],
+     [
+      "byK:13305",
+      30.7,
+      1
+     ],
+     [
+      "save",
+      30.5,
+      1
+     ],
+     [
+      "(garbage collector)",
+      28.3,
+      0.9
+     ],
+     [
+      "stroke",
+      23.8,
+      0.8
+     ],
+     [
+      "set fillStyle",
+      19.4,
+      0.6
+     ],
+     [
+      "restore",
+      18.6,
+      0.6
+     ],
+     [
+      "(program)",
+      16.7,
+      0.5
+     ],
+     [
+      "translate",
+      14.5,
+      0.5
+     ],
+     [
+      "rotate",
+      13.3,
+      0.4
+     ],
+     [
+      "oval:13277",
+      9.8,
+      0.3
+     ],
+     [
+      "meleeAI:6061",
+      8.6,
+      0.3
+     ],
+     [
+      "lineTo",
+      7.8,
+      0.2
+     ],
+     [
+      "set strokeStyle",
+      7.6,
+      0.2
+     ],
+     [
+      "scnTree:10978",
+      7.4,
+      0.2
+     ],
+     [
+      "chunkProps:1685",
+      6.4,
+      0.2
+     ],
+     [
+      "numStamp:13284",
+      6,
+      0.2
+     ],
+     [
+      "updatePlayer:7277",
+      5.3,
+      0.2
+     ],
+     [
+      "setTransform",
+      4.8,
+      0.2
+     ],
+     [
+      "moveTo",
+      4.7,
+      0.2
+     ],
+     [
+      "updateWeapons:5994",
+      4.7,
+      0.1
+     ],
+     [
+      "bossAI:6153",
+      3.7,
+      0.1
+     ],
+     [
+      "(anon)",
+      3.7,
+      0.1
+     ]
+    ]
+   },
+   "mem": {
+    "heapMB": 13.9,
+    "imgMB": 76.2,
+    "pages": 10,
+    "canvas": {
+     "n": 13,
+     "mb": 0.6,
+     "big": [],
+     "main": "1688x780"
+    }
+   },
+   "raf": {
+    "frames": 292,
+    "avg": 13.7,
+    "p50": 13.3,
+    "p95": 13.4,
+    "max": 26.8,
+    "over20": 8,
+    "over33": 0
+   }
+  },
+  "crypt_300": {
+   "setup": {
+    "state": "freeze",
+    "cls": "archer",
+    "weapons": {
+     "bow": 10,
+     "multi": 10,
+     "rain": 10,
+     "bomb": 10
+    },
+    "enemies": 300
+   },
+   "time": {
+    "upd": {
+     "avg": 0.41,
+     "p50": 0.4,
+     "p95": 0.8,
+     "max": 1.8
+    },
+    "ren": {
+     "avg": 5.699,
+     "p50": 2.6,
+     "p95": 5.1,
+     "max": 112.7
+    },
+    "tot": {
+     "avg": 6.109,
+     "p50": 3,
+     "p95": 6.9,
+     "max": 113.1
+    },
+    "enemies": 300,
+    "fx": 0,
+    "nums": 2,
+    "shots": 0
+   },
+   "calls": {
+    "arc": 2,
+    "beginPath": 157.2,
+    "drawImage": 578.1,
+    "fill": 52.7,
+    "fillRect": 9,
+    "restore": 57.7,
+    "rotate": 51.7,
+    "save": 57.7,
+    "set:fillStyle": 61.7,
+    "set:globalAlpha": 12.7,
+    "set:globalCompositeOperation": 2,
+    "set:strokeStyle": 104.5,
+    "setTransform": 4,
+    "stroke": 104.5,
+    "translate": 57.7
+   },
+   "cover": {
+    "screens": 4.32,
+    "lighter": 0,
+    "big": [
+     [
+      "Object.render:13318",
+      1
+     ],
+     [
+      "Object.render:13721",
+      1
+     ],
+     [
+      "Object.render:13331",
+      0.99
+     ],
+     [
+      "scnTree:10980",
+      0.1
+     ],
+     [
+      "Object.render:13529",
+      0.01
+     ]
+    ]
+   },
+   "js": {
+    "upd": {
+     "avg": 0.42,
+     "p50": 0.3,
+     "p95": 0.8,
+     "max": 24.2
+    },
+    "ren": {
+     "avg": 0.9,
+     "p50": 0.7,
+     "p95": 1.9,
+     "max": 9.5
+    },
+    "tot": {
+     "avg": 1.32,
+     "p50": 1,
+     "p95": 2.4,
+     "max": 27.5
+    },
+    "enemies": 300,
+    "fx": 0,
+    "nums": 2,
+    "shots": 0
+   },
+   "alloc": {
+    "kbPerFrame": 103.4,
+    "top": [
+     [
+      "render:13316",
+      52.35
+     ],
+     [
+      "updateEnemies:6087",
+      22.84
+     ],
+     [
+      "drawSpr:311",
+      7.05
+     ],
+     [
+      "updateShots:6009",
+      5.04
+     ],
+     [
+      "sortY:13306",
+      3.58
+     ],
+     [
+      "sort",
+      2.65
+     ],
+     [
+      "next",
+      2.03
+     ],
+     [
+      "bossAI:6153",
+      1.2
+     ],
+     [
+      "oval:13277",
+      1.2
+     ],
+     [
+      "chunkProps:1685",
+      0.75
+     ],
+     [
+      "updatePlayer:7277",
+      0.67
+     ],
+     [
+      "meleeAI:6061",
+      0.56
+     ],
+     [
+      "nearestEnemy:2160",
+      0.45
+     ],
+     [
+      "potSet:442",
+      0.29
+     ],
+     [
+      "push",
+      0.28
+     ],
+     [
+      "numStamp:13284",
+      0.24
+     ],
+     [
+      "drawPlayer:14258",
+      0.21
+     ],
+     [
+      "scnTree:10978",
+      0.19
+     ],
+     [
+      "updatePickups:7338",
+      0.19
+     ],
+     [
+      "setOf:448",
+      0.13
+     ]
+    ]
+   },
+   "cpu": {
+    "totalMs": 1994,
+    "gcPct": 0.3,
+    "top": [
+     [
+      "drawImage",
+      1331.3,
+      66.8
+     ],
+     [
+      "render:13316",
+      91.1,
+      4.6
+     ],
+     [
+      "restore",
+      72.2,
+      3.6
+     ],
+     [
+      "updateEnemies:6087",
+      70.6,
+      3.5
+     ],
+     [
+      "(idle)",
+      55.9,
+      2.8
+     ],
+     [
+      "time0",
+      41.9,
+      2.1
+     ],
+     [
+      "sortY:13306",
+      36.7,
+      1.8
+     ],
+     [
+      "fill",
+      32.1,
+      1.6
+     ],
+     [
+      "save",
+      27.1,
+      1.4
+     ],
+     [
+      "blit:248",
+      22.2,
+      1.1
+     ],
+     [
+      "stroke",
+      21.4,
+      1.1
+     ],
+     [
+      "set fillStyle",
+      17.1,
+      0.9
+     ],
+     [
+      "(program)",
+      16.8,
+      0.8
+     ],
+     [
+      "byK:13305",
+      16.3,
+      0.8
+     ],
+     [
+      "translate",
+      11.1,
+      0.6
+     ],
+     [
+      "rotate",
+      10.9,
+      0.5
+     ],
+     [
+      "set strokeStyle",
+      9.6,
+      0.5
+     ],
+     [
+      "meleeAI:6061",
+      9.2,
+      0.5
+     ],
+     [
+      "chunkProps:1685",
+      9.1,
+      0.5
+     ],
+     [
+      "drawSpr:311",
+      8.1,
+      0.4
+     ],
+     [
+      "lineTo",
+      5.9,
+      0.3
+     ],
+     [
+      "(garbage collector)",
+      5.1,
+      0.3
+     ],
+     [
+      "transform",
+      4.3,
+      0.2
+     ],
+     [
+      "set globalCompositeOperation",
+      4,
+      0.2
+     ],
+     [
+      "fillRect",
+      3.8,
+      0.2
+     ],
+     [
+      "querySelector",
+      3.7,
+      0.2
+     ],
+     [
+      "hudDraw:12907",
+      3.1,
+      0.2
+     ],
+     [
+      "updatePlayer:7277",
+      3.1,
+      0.2
+     ],
+     [
+      "update:12862",
+      2.7,
+      0.1
+     ],
+     [
+      "scnTree:10978",
+      2.7,
+      0.1
+     ]
+    ]
+   },
+   "mem": {
+    "heapMB": 14.7,
+    "imgMB": 132.6,
+    "pages": 16,
+    "canvas": {
+     "n": 19,
+     "mb": 0.6,
+     "big": [],
+     "main": "1688x780"
+    }
+   },
+   "raf": {
+    "frames": 300,
+    "avg": 13.334,
+    "p50": 13.3,
+    "p95": 13.4,
+    "max": 13.5,
+    "over20": 0,
+    "over33": 0
+   }
+  },
+  "bloodarcher": {
+   "setup": {
+    "state": "freeze",
+    "cls": "bloodarcher",
+    "weapons": {
+     "bbow": 10,
+     "brecall": 10,
+     "bsac": 10,
+     "bchain": 10,
+     "bcomet": 10
+    },
+    "enemies": 300
+   },
+   "time": {
+    "upd": {
+     "avg": 1.008,
+     "p50": 0.7,
+     "p95": 2.4,
+     "max": 19.5
+    },
+    "ren": {
+     "avg": 7.802,
+     "p50": 7.7,
+     "p95": 11,
+     "max": 22.4
+    },
+    "tot": {
+     "avg": 8.81,
+     "p50": 8.7,
+     "p95": 13,
+     "max": 35.9
+    },
+    "enemies": 300,
+    "fx": 32,
+    "nums": 41,
+    "shots": 0
+   },
+   "calls": {
+    "arc": 2,
+    "beginPath": 130.1,
+    "createRadialGradient": 1,
+    "drawImage": 781.5,
+    "ellipse": 5.7,
+    "fill": 47.3,
+    "fillRect": 11.4,
+    "fillText": 0.1,
+    "measureText": 0.1,
+    "restore": 113.9,
+    "rotate": 40.8,
+    "save": 113.9,
+    "scale": 63.8,
+    "set:fillStyle": 58.6,
+    "set:font": 0.3,
+    "set:globalAlpha": 232.5,
+    "set:globalCompositeOperation": 4,
+    "set:strokeStyle": 82.9,
+    "setTransform": 5,
+    "stroke": 82.8,
+    "strokeText": 0.1,
+    "translate": 112.7
+   },
+   "cover": {
+    "screens": 6.53,
+    "lighter": 0,
+    "big": [
+     [
+      "Object.render:13318",
+      1
+     ],
+     [
+      "baScreen:4730",
+      1
+     ],
+     [
+      "baScreen:4731",
+      1
+     ],
+     [
+      "Object.render:13721",
+      1
+     ],
+     [
+      "Object.render:13331",
+      0.99
+     ],
+     [
+      "scnTree:10980",
+      0.09
+     ],
+     [
+      "blit:254",
+      0.06
+     ],
+     [
+      "Object.render:13529",
+      0.01
+     ]
+    ]
+   },
+   "js": {
+    "upd": {
+     "avg": 0.802,
+     "p50": 0.6,
+     "p95": 2,
+     "max": 5.8
+    },
+    "ren": {
+     "avg": 1.652,
+     "p50": 1.4,
+     "p95": 3.5,
+     "max": 14.3
+    },
+    "tot": {
+     "avg": 2.454,
+     "p50": 1.9,
+     "p95": 5.7,
+     "max": 18.7
+    },
+    "enemies": 411,
+    "fx": 9,
+    "nums": 2,
+    "shots": 0
+   },
+   "alloc": {
+    "kbPerFrame": 203.6,
+    "top": [
+     [
+      "render:13316",
+      93.51
+     ],
+     [
+      "updateEnemies:6087",
+      43.07
+     ],
+     [
+      "drawSpr:311",
+      8.22
+     ],
+     [
+      "baGround:4739",
+      8.06
+     ],
+     [
+      "advMarks:13951",
+      4.4
+     ],
+     [
+      "sortY:13306",
+      4.22
+     ],
+     [
+      "numStamp:13284",
+      3.82
+     ],
+     [
+      "sort",
+      3.51
+     ],
+     [
+      "next",
+      3.47
+     ],
+     [
+      "drawSprFx:13966",
+      3.04
+     ],
+     [
+      "bossAI:6153",
+      2.88
+     ],
+     [
+      "f.up:3177",
+      2.21
+     ],
+     [
+      "update:12862",
+      1.98
+     ],
+     [
+      "fn:4991",
+      1.63
+     ],
+     [
+      "drawThorns:5067",
+      1.57
+     ],
+     [
+      "get",
+      1.23
+     ],
+     [
+      "meleeAI:6061",
+      1.2
+     ],
+     [
+      "drawBeams:1730",
+      1.18
+     ],
+     [
+      "oval:13277",
+      1.15
+     ],
+     [
+      "drawFx:275",
+      0.96
+     ]
+    ]
+   },
+   "cpu": {
+    "totalMs": 3228,
+    "gcPct": 1.3,
+    "top": [
+     [
+      "drawImage",
+      1758.8,
+      54.5
+     ],
+     [
+      "fillRect",
+      333.5,
+      10.3
+     ],
+     [
+      "render:13316",
+      204.2,
+      6.3
+     ],
+     [
+      "updateEnemies:6087",
+      105.9,
+      3.3
+     ],
+     [
+      "time0",
+      84.2,
+      2.6
+     ],
+     [
+      "save",
+      74.9,
+      2.3
+     ],
+     [
+      "(garbage collector)",
+      43.1,
+      1.3
+     ],
+     [
+      "sortY:13306",
+      42.1,
+      1.3
+     ],
+     [
+      "update:12862",
+      39.2,
+      1.2
+     ],
+     [
+      "blit:248",
+      33.7,
+      1
+     ],
+     [
+      "set fillStyle",
+      31.7,
+      1
+     ],
+     [
+      "numStamp:13284",
+      26.2,
+      0.8
+     ],
+     [
+      "fill",
+      22.1,
+      0.7
+     ],
+     [
+      "restore",
+      21.3,
+      0.7
+     ],
+     [
+      "baGround:4739",
+      18.8,
+      0.6
+     ],
+     [
+      "updatePickups:7338",
+      18.8,
+      0.6
+     ],
+     [
+      "(program)",
+      17.4,
+      0.5
+     ],
+     [
+      "ellipse",
+      16.1,
+      0.5
+     ],
+     [
+      "byK:13305",
+      16,
+      0.5
+     ],
+     [
+      "bossAI:6153",
+      14.6,
+      0.5
+     ],
+     [
+      "drawSprFx:13966",
+      14.2,
+      0.4
+     ],
+     [
+      "drawThorns:5067",
+      12.8,
+      0.4
+     ],
+     [
+      "translate",
+      11.8,
+      0.4
+     ],
+     [
+      "advMarks:13951",
+      11.2,
+      0.3
+     ],
+     [
+      "scale",
+      10.9,
+      0.3
+     ],
+     [
+      "hudDraw:12907",
+      8.4,
+      0.3
+     ],
+     [
+      "drawFx:275",
+      8.2,
+      0.3
+     ],
+     [
+      "createOscillator",
+      8.1,
+      0.3
+     ],
+     [
+      "chunkProps:1685",
+      7.5,
+      0.2
+     ],
+     [
+      "dirOf:310",
+      7.4,
+      0.2
+     ]
+    ]
+   },
+   "mem": {
+    "heapMB": 15,
+    "imgMB": 75.3,
+    "pages": 10,
+    "canvas": {
+     "n": 291,
+     "mb": 5.1,
+     "big": [],
+     "main": "1688x780"
+    }
+   },
+   "raf": {
+    "frames": 218,
+    "avg": 18.411,
+    "p50": 13.4,
+    "p95": 26.8,
+    "max": 40.1,
+    "over20": 78,
+    "over33": 5
+   }
+  },
+  "asura_500": {
+   "setup": {
+    "state": "freeze",
+    "cls": "asura",
+    "weapons": {
+     "rblade": 10,
+     "rroar": 10,
+     "rsix": 10,
+     "rfield": 10,
+     "rdemon": 10
+    },
+    "enemies": 500
+   },
+   "time": {
+    "upd": {
+     "avg": 1.351,
+     "p50": 1.2,
+     "p95": 2.3,
+     "max": 5.2
+    },
+    "ren": {
+     "avg": 10.25,
+     "p50": 10.1,
+     "p95": 14,
+     "max": 30.3
+    },
+    "tot": {
+     "avg": 11.601,
+     "p50": 11.3,
+     "p95": 15.8,
+     "max": 32.1
+    },
+    "enemies": 500,
+    "fx": 17,
+    "nums": 91,
+    "shots": 0
+   },
+   "calls": {
+    "arc": 3,
+    "beginPath": 114.6,
+    "createRadialGradient": 1,
+    "drawImage": 1141.9,
+    "ellipse": 4.6,
+    "fill": 42.3,
+    "fillRect": 9,
+    "fillText": 0.1,
+    "measureText": 0.1,
+    "restore": 67.2,
+    "rotate": 38.9,
+    "save": 67.2,
+    "scale": 23.2,
+    "set:fillStyle": 51.3,
+    "set:font": 0.1,
+    "set:globalAlpha": 218.6,
+    "set:globalCompositeOperation": 2,
+    "set:strokeStyle": 72.4,
+    "setTransform": 4,
+    "stroke": 72.3,
+    "strokeText": 0.1,
+    "translate": 68.2
+   },
+   "cover": {
+    "screens": 5.49,
+    "lighter": 0,
+    "big": [
+     [
+      "Object.render:13318",
+      1
+     ],
+     [
+      "Object.render:13721",
+      1
+     ],
+     [
+      "Object.render:13331",
+      0.99
+     ],
+     [
+      "blit:254",
+      0.21
+     ],
+     [
+      "scnTree:10980",
+      0.09
+     ],
+     [
+      "skGround:5382",
+      0.05
+     ],
+     [
+      "Object.render:13529",
+      0.01
+     ]
+    ]
+   },
+   "js": {
+    "upd": {
+     "avg": 1.357,
+     "p50": 1.1,
+     "p95": 2.9,
+     "max": 9.1
+    },
+    "ren": {
+     "avg": 1.995,
+     "p50": 1.8,
+     "p95": 3.4,
+     "max": 11.5
+    },
+    "tot": {
+     "avg": 3.352,
+     "p50": 2.9,
+     "p95": 5.6,
+     "max": 20.6
+    },
+    "enemies": 500,
+    "fx": 17,
+    "nums": 91,
+    "shots": 0
+   },
+   "alloc": {
+    "kbPerFrame": 239.9,
+    "top": [
+     [
+      "render:13316",
+      114.38
+     ],
+     [
+      "updateEnemies:6087",
+      43.79
+     ],
+     [
+      "bossAI:6153",
+      14.57
+     ],
+     [
+      "drawSpr:311",
+      9.82
+     ],
+     [
+      "numStamp:13284",
+      6.68
+     ],
+     [
+      "sortY:13306",
+      5.31
+     ],
+     [
+      "skCut:5357",
+      4.72
+     ],
+     [
+      "sort",
+      4.38
+     ],
+     [
+      "f.up:3177",
+      3.66
+     ],
+     [
+      "drawBeams:1730",
+      3.58
+     ],
+     [
+      "next",
+      3.36
+     ],
+     [
+      "hypot",
+      3.15
+     ],
+     [
+      "nearestIn:4126",
+      3.04
+     ],
+     [
+      "update:12862",
+      2.32
+     ],
+     [
+      "drawSprFx:13966",
+      1.87
+     ],
+     [
+      "updatePickups:7338",
+      1.68
+     ],
+     [
+      "set",
+      1.64
+     ],
+     [
+      "chunkProps:1685",
+      1.07
+     ],
+     [
+      "asTick:5851",
+      0.96
+     ],
+     [
+      "asGround:5895",
+      0.77
+     ]
+    ]
+   },
+   "cpu": {
+    "totalMs": 4870,
+    "gcPct": 0.9,
+    "top": [
+     [
+      "drawImage",
+      1985.3,
+      40.8
+     ],
+     [
+      "restore",
+      946.6,
+      19.4
+     ],
+     [
+      "fillRect",
+      292,
+      6
+     ],
+     [
+      "render:13316",
+      274,
+      5.6
+     ],
+     [
+      "updateEnemies:6087",
+      198.6,
+      4.1
+     ],
+     [
+      "time0",
+      141.8,
+      2.9
+     ],
+     [
+      "fill",
+      79.7,
+      1.6
+     ],
+     [
+      "vt:1197",
+      63.4,
+      1.3
+     ],
+     [
+      "sortY:13306",
+      58.2,
+      1.2
+     ],
+     [
+      "ellipse",
+      57.5,
+      1.2
+     ],
+     [
+      "numStamp:13284",
+      51.4,
+      1.1
+     ],
+     [
+      "set fillStyle",
+      45.6,
+      0.9
+     ],
+     [
+      "update:12862",
+      45.1,
+      0.9
+     ],
+     [
+      "(garbage collector)",
+      44.7,
+      0.9
+     ],
+     [
+      "oval:13277",
+      34.8,
+      0.7
+     ],
+     [
+      "byK:13305",
+      30.3,
+      0.6
+     ],
+     [
+      "save",
+      28.8,
+      0.6
+     ],
+     [
+      "bossAI:6153",
+      28,
+      0.6
+     ],
+     [
+      "scale",
+      26.5,
+      0.5
+     ],
+     [
+      "createOscillator",
+      20.5,
+      0.4
+     ],
+     [
+      "drawSprFx:13966",
+      19.2,
+      0.4
+     ],
+     [
+      "(program)",
+      18.4,
+      0.4
+     ],
+     [
+      "updatePickups:7338",
+      15.6,
+      0.3
+     ],
+     [
+      "chunkProps:1685",
+      12.8,
+      0.3
+     ],
+     [
+      "viewR:1916",
+      12.3,
+      0.3
+     ],
+     [
+      "createBufferSource",
+      12.3,
+      0.3
+     ],
+     [
+      "translate",
+      12,
+      0.2
+     ],
+     [
+      "gemSound:362",
+      11.9,
+      0.2
+     ],
+     [
+      "createGain",
+      11.6,
+      0.2
+     ],
+     [
+      "blit:248",
+      11.3,
+      0.2
+     ]
+    ]
+   },
+   "mem": {
+    "heapMB": 15.3,
+    "imgMB": 91.7,
+    "pages": 11,
+    "canvas": {
+     "n": 311,
+     "mb": 5.5,
+     "big": [],
+     "main": "1688x780"
+    }
+   },
+   "raf": {
+    "frames": 222,
+    "avg": 18.019,
+    "p50": 13.4,
+    "p95": 26.7,
+    "max": 40.1,
+    "over20": 77,
+    "over33": 1
+   }
+  }
+ }
+}

@@ -8,6 +8,8 @@ const $ = (s) => document.querySelector(s)
 const TAU = Math.PI * 2
 const rnd = (a, b) => a + Math.random() * (b - a)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
+// 每幀跑幾百次的距離計算用這個（全遊戲效能優化）：Math.hypot 在最佳化後的程式裡每次都要配置一個暫時的數字物件，大量怪物時會讓手機更常回收記憶體（GC 卡頓）
+const hyp = (x, y) => Math.sqrt(x * x + y * y)
 const pick = (a) => a[(Math.random() * a.length) | 0]
 const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d }
 const fmtTime = (t) => `${String((t / 60) | 0).padStart(2, '0')}:${String((t % 60) | 0).padStart(2, '0')}`
@@ -146,7 +148,7 @@ Object.assign(FXD, {
 const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.startsWith('cp_'))
 const RAID_IMG = Object.keys(IMAGES).filter((k) => k === 'raidGround' || k.startsWith('rp_'))
 const DSETS = {
-    goblin: { img: [], pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin'))] },
+    goblin: { img: ['grass'], pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin'))] }, // 草地地面不在開場必載（全遊戲效能優化：縮短第一次進大廳的等待）
     raid: { img: RAID_IMG, pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin'))] }, // 多人團本：哥布林王討伐戰（怪物沿用哥布林之夜的圖頁）
     crypt: { img: CRYPT_IMG, pg: ['fx', 'crypt_skel', 'crypt_ghoul', 'crypt_necro', 'crypt_guard', 'crypt_lich', 'crypt_lich2'] } // 墓穴怪物每隻一組圖頁：當作變身或 NPC 使用時只載入那一隻
 }
@@ -203,7 +205,7 @@ function ldItems(name) {
         const list = PAGES[g], got = new Array(list.length)
         list.forEach((p, i) => out.push({ url: 'assets/v2/' + (WEBP ? p[0] : p[1]), put: (im) => { got[i] = im; if (got.filter(Boolean).length === list.length) PG[g] = got } }))
     }
-    if (name === 'core') { for (const k in IMAGES) if (k !== 'demoGround' && !CRYPT_IMG.includes(k) && !RAID_IMG.includes(k)) img(k) }
+    if (name === 'core') { for (const k in IMAGES) if (k !== 'demoGround' && k !== 'grass' && !CRYPT_IMG.includes(k) && !RAID_IMG.includes(k)) img(k) } // 草地（664 KB）只有哥布林之夜用：跟著副本素材在進大廳後才下載
     else if (name.startsWith('img:')) img(name.slice(4))
     else if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (S) { S.img.forEach(img); S.pg.forEach(pg) } }
     else pg(name)
@@ -1917,7 +1919,8 @@ function spawnEnemy(type, o = {}) {
     const T0 = ph(G.t), tm = d.boss ? 1 : 1 + (T0 / 60) * 0.3
     const e = {
         k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + T0 / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp,
-        dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: d.sc || 1, elite: false, shootT: rnd(1, 2.5), atk: 0, fixed: null, lg: 0, lgT: 0, lgCd: rnd(0.8, 3.2), side: Math.random() < 0.5 ? -1 : 1
+        dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: d.sc || 1, elite: false, ev: false, shootT: rnd(1, 2.5), atk: 0, fixed: null, lg: 0, lgT: 0, lgCd: rnd(0.8, 3.2), side: Math.random() < 0.5 ? -1 : 1,
+        lgX: 0, lgY: 0, lgV: 0, lgD: 0, lgA: 0 // 撲擊用的欄位一開始就建好（全遊戲效能優化）：所有怪物同一個物件形狀，引擎存取比較快、不產生暫時的數字物件。新增怪物狀態欄位時也先在這裡給初始值
     }
     if (o.elite) { e.elite = true; e.ev = !!o.ev; if (G.stat) G.stat.el++; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
     if (o.vel) e.fixed = { vx: o.vel[0], vy: o.vel[1], life: 9 }
@@ -6043,6 +6046,9 @@ function updateShots(dt) {
 
 // ───────────────────────── enemies ─────────────────────────
 const grid = new Map()
+// 怪物推擠用的格子（全遊戲效能優化）：格子陣列重複使用，不再每幀為每一格建立新陣列；GRID.used 是這一幀有怪物的格子。
+// 走過的格子數超過 4096 就整個清掉重建（地圖很大，不讓 Map 無限長大）。
+const GRID = { used: [], n: 0 }
 // 怪物的攻擊行為（調整戰鬥壓力時改這裡的數值，不用動 AI 流程）
 // 遠程：range 開始射擊的距離、cd 射擊間隔（秒，再除以難度的攻擊速度）、arrow／soul 投射物速度、lead 預判玩家走向的比例（0 = 只瞄現在的位置）
 const RANGED = { range: 340, cd: 2.0, cdElite: 1.0, arrow: 270, soul: 225, lead: 0.4 }
@@ -6064,7 +6070,7 @@ function meleeAI(e, dt, d, dx, dy, mv) {
     const reach = (fast ? LUNGE.reachFast : LUNGE.reach) + e.r + (e.elite ? LUNGE.eliteReach : 0)
     if (e.lgCd <= 0 && d < reach && d > e.r + 18 && e.slow <= 0 && !p.dead && (e.elite || MEL.n < MEL.max)) {
         const wind = (fast ? LUNGE.windFast : LUNGE.wind) / G.df.aspd, v = (fast ? LUNGE.vFast : LUNGE.v) * (e.elite ? 1.12 : 1)
-        const tx = dx + (p.mvx || 0) * wind * (fast ? LUNGE.lead : 0), ty = dy + (p.mvy || 0) * wind * (fast ? LUNGE.lead : 0), td = Math.hypot(tx, ty) || 1
+        const tx = dx + (p.mvx || 0) * wind * (fast ? LUNGE.lead : 0), ty = dy + (p.mvy || 0) * wind * (fast ? LUNGE.lead : 0), td = hyp(tx, ty) || 1
         e.lg = 1; e.lgT = wind; e.lgX = tx / td; e.lgY = ty / td; e.lgV = v; e.lgD = (reach + 12) / v
         e.lgCd = (fast ? LUNGE.cdFast : LUNGE.cd) * rnd(0.85, 1.25) * (e.elite ? LUNGE.eliteCd : 1) / G.df.aspd
         e.atk = 0.4; e.lgA = 0.4 / (wind + e.lgD); e.dir = dirOf(tx, ty)
@@ -6082,7 +6088,8 @@ function updateEnemies(dt) {
     const p = G.p, far = viewR() + 420
     MEL.far = viewR() * 0.8; MEL.n = 0; MEL.max = 3 + G.dfi
     for (const e of G.enemies) if (e.lg && !e.elite) MEL.n++
-    grid.clear()
+    for (let c = 0; c < GRID.n; c++) { const cell = GRID.used[c]; for (let i = 0; i < cell.n; i++) cell[i] = null; cell.n = 0 } // 上一幀的格子：放掉怪物參照、重設數量
+    GRID.n = 0; if (grid.size > 4096) grid.clear()
     if (G.fields.length) fieldsTick(dt)
     for (let i = G.enemies.length - 1; i >= 0; i--) {
         const e = G.enemies[i]
@@ -6098,7 +6105,7 @@ function updateEnemies(dt) {
             e.bleed -= dt; e.bleedAcc = (e.bleedAcc || 0) + dt
             if (e.bleedAcc >= 0.5) { e.bleedAcc -= 0.5; hitEnemy(e, e.bleedD, 0, 0, 0, '#ff5a5a'); if (e.hp <= 0) { G.enemies.splice(i, 1); continue } }
         }
-        let dx = p.x - e.x, dy = p.y - e.y; const d = Math.hypot(dx, dy) || 1
+        let dx = p.x - e.x, dy = p.y - e.y; const d = hyp(dx, dy) || 1
         if (d > far && !e.d.boss && !e.d.still && !e.d.raid) { if (e.fixed) { e.hp = 0; G.enemies.splice(i, 1); continue } const [nx, ny] = ringPos(viewR()); e.x = nx; e.y = ny; continue }
         let mv = e.spd * (e.slow > 0 ? 0.45 : 1); if (e.fren > 0) { e.fren -= dt; mv *= 1.3 } // 國王號令：附近的部下短時間加速
         if (e.awe > G.t) mv *= e.aweK // 威壓／血海（修羅）：身邊的一般敵人變慢
@@ -6122,7 +6129,7 @@ function updateEnemies(dt) {
                 }
             }
         }
-        else if (!e.d.still && e.dmg > 0) { const Lr = G.lure && luredBy(e); if (Lr) { const lx = Lr.x - e.x, ly = Lr.y - e.y, ld = Math.hypot(lx, ly) || 1, go = ld > e.r + 16 ? mv / ld : 0; vx = lx * go; vy = ly * go; e.lg = 0 } else { meleeAI(e, dt, d, dx, dy, mv); vx = MEL.vx; vy = MEL.vy } } // 空蟬（劍豪）：被殘像吸引的敵人走向殘像
+        else if (!e.d.still && e.dmg > 0) { const Lr = G.lure && luredBy(e); if (Lr) { const lx = Lr.x - e.x, ly = Lr.y - e.y, ld = hyp(lx, ly) || 1, go = ld > e.r + 16 ? mv / ld : 0; vx = lx * go; vy = ly * go; e.lg = 0 } else { meleeAI(e, dt, d, dx, dy, mv); vx = MEL.vx; vy = MEL.vy } } // 空蟬（劍豪）：被殘像吸引的敵人走向殘像
         if (e.pvk > G.t && !(e.freeze > 0) && !e.fixed && !e.lg && !e.d.boss && !e.d.raid && !e.lord) { const go = d > e.r + 22 ? mv * (e.elite ? PV_ELITE : PV_SPD) / d : 0; vx = dx * go; vy = dy * go } // 神聖挑釁（聖騎士）：衝向聖騎士
         e.kx *= Math.pow(0.002, dt); e.ky *= Math.pow(0.002, dt)
         e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt
@@ -6130,13 +6137,15 @@ function updateEnemies(dt) {
         // contact
         if (!p.dead && d < e.r + 13 && e.state !== 'wind' && e.dmg > 0 && !(e.stun > 0) && !e.noTouch) hurtPlayer(e.dmg * (e.awe > G.t ? e.aweD : 1), 'touch') // 虛弱中的王不會碰傷玩家；霸王衝鋒的傷害另外判定、收招時可以貼身反擊
         const key = ((e.x / 36) | 0) * 100003 + ((e.y / 36) | 0)
-        const cell = grid.get(key); if (cell) cell.push(e); else grid.set(key, [e])
+        let cell = grid.get(key); if (!cell) { cell = []; cell.n = 0; grid.set(key, cell) }
+        if (!cell.n) GRID.used[GRID.n++] = cell
+        cell[cell.n++] = e
     }
     // separation (same-cell pairs: cheap and good enough for a horde)
-    for (const cell of grid.values()) {
-        const n = cell.length; if (n < 2) continue
+    for (let c = 0; c < GRID.n; c++) {
+        const cell = GRID.used[c], n = cell.n; if (n < 2) continue
         for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-            const a = cell[i], b = cell[j]; let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 0.01, min = (a.r + b.r) * 0.9
+            const a = cell[i], b = cell[j]; let dx = b.x - a.x, dy = b.y - a.y; const d = hyp(dx, dy) || 0.01, min = (a.r + b.r) * 0.9
             if (d < min) { const push = (min - d) * 0.5 / d; dx *= push; dy *= push; if (!a.d.boss && !a.d.still) { a.x -= dx; a.y -= dy } if (!b.d.boss && !b.d.still) { b.x += dx; b.y += dy } }
         }
     }
@@ -7329,7 +7338,7 @@ const VAC = { coin: 1, gear: 1, stone: 1, potion: 1 }
 function updatePickups(dt) {
     const p = G.p, mr = G.st.magnet
     for (let i = G.gems.length - 1; i >= 0; i--) {
-        const g = G.gems[i], dx = p.x - g.x, dy = p.y - 14 - g.y, d = Math.hypot(dx, dy) || 1
+        const g = G.gems[i], dx = p.x - g.x, dy = p.y - 14 - g.y, d = hyp(dx, dy) || 1
         if (!g.pull && d < mr) g.pull = true
         if (g.pull) {
             g.s = Math.min(g.s + dt * 1400, 760); g.x += (dx / d) * g.s * dt; g.y += (dy / d) * g.s * dt
@@ -7340,7 +7349,7 @@ function updatePickups(dt) {
         const it = G.items[i]; it.t += dt
         if (it.type === 'fxbeam') { if (it.t > 20) G.items.splice(i, 1); continue } // Beta 預覽的假光束：碰不到、吸不走
         if (it.hold) continue // 團本噴寶演出中：全部落地之前不吸、不撿
-        const dx = p.x - it.x, dy = p.y - 14 - it.y, d = Math.hypot(dx, dy) || 1
+        const dx = p.x - it.x, dy = p.y - 14 - it.y, d = hyp(dx, dy) || 1
         if (it.pull && it.type === 'chest' && d < 30) it.pull = false // 吸收之卷吸過來的寶箱：到身邊就停（碰到就打開；選了「不開」的不會一直黏著）
         if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
         else if (((it.type === 'coin' || it.type === 'potion') && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
@@ -9373,7 +9382,7 @@ function renderSet() {
         + `<label class="setchk"><input type="checkbox" data-k="spec"${c.spec ? ' checked' : ''}><span>允許其他玩家觀戰<small>出征時，其他勇者可以從城鎮的千里魔鏡觀看你的戰鬥；關閉後不會出現在出征情報裡，正在看的人也會立刻結束觀戰</small></span></label>`
         + `<label class="setchk"><input type="checkbox" data-k="cheer"${c.cheer ? ' checked' : ''}><span>顯示觀戰互動彈幕<small>觀眾的讚賞 👍 與吐槽 👎 會在你的戰鬥畫面上飄過；關閉後仍可被觀戰，只是不收這些彈幕（觀戰時也不顯示別人的）</small></span></label>`
         + `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div></div>`
-        + `<div class="sethint qhint">${{ auto: '依手機的實際效能自動調整畫面解析度；怪物很多、畫面不順時會先降低解析度，必要時精簡非必要的特效。', high: '永遠使用最高解析度與完整特效（較耗電，較舊的手機在怪物很多時可能會卡頓）。', fast: '降低畫面解析度並精簡非必要的特效（環境粒子、箭雨數量、同時顯示的傷害數字），換取更穩定的流暢度。怪物、攻擊範圍與預警圈不受影響。' }[c.q]}</div>`
+        + `<div class="sethint qhint">${{ auto: '依手機的實際效能自動調整畫面解析度；怪物很多、畫面不順時會先降低解析度，必要時精簡非必要的特效。120 Hz 以上的螢幕每秒畫約 60 幀，比較省電、不發燙。', high: '永遠使用最高解析度與完整特效，高更新率螢幕也照螢幕的速度畫（較耗電，較舊的手機在怪物很多時可能會卡頓）。', fast: '降低畫面解析度並精簡非必要的特效（環境粒子、箭雨數量、同時顯示的傷害數字），換取更穩定的流暢度。怪物、攻擊範圍與預警圈不受影響。' }[c.q]}</div>`
         + potSetHtml(c)
         + `<label class="setchk"><input type="checkbox" data-k="fps"${c.fps ? ' checked' : ''}><span>顯示效能資訊<small>在畫面左下角顯示每秒幀數（FPS）與目前的畫質等級</small></span></label>`
         + `<div class="sethint">${save.mute ? '目前是靜音狀態（♪ 按鈕或 M 鍵切換）・' : ''}設定會自動保存${ACCT.user ? '，並跟著帳號同步' : '在這台裝置'}</div>`
@@ -10795,7 +10804,7 @@ function enterTown(fromBattle) {
     if (fromBattle) { p.x = 425 + rnd(-50, 50); p.y = 1160 + rnd(-15, 15); p.dir = 4; p.fa = -Math.PI / 2 }
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
-    state = 'town'; setAtmos(null); themeFree() // 換色後的怪物圖只在戰鬥中用：回城就放掉
+    state = 'town'; setAtmos(null); themeFree(); fxKeep() // 換色後的怪物圖只在戰鬥中用：回城就放掉；隊友、觀戰對象的二轉特效圖頁也一起放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
     tfSync(); tfPvStop(); awSync()
@@ -11309,7 +11318,7 @@ function renderTown() {
     townSouls(drawList, L, Tp, vw, vh)
     const awFast = setOf().q === 'fast'; if (!awFast) awShowFlush()
     AWV.nt = 0 // 這一幀已經染色的別人（超過上限的人只畫貼著武器的光，不做像素染色）
-    drawList.sort((a, b) => a.y - b.y)
+    sortY(drawList)
     const st = scnNow()
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
     for (const o of drawList) if (o.k !== 3 && o.k !== 7 && o.k !== 8) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
@@ -11433,6 +11442,7 @@ function startGame(dgi, dfi) {
     for (const id in DSETS) if (id !== D.set && id !== 'goblin' && !(startGame.raid && id === 'raid')) drop(['set:' + id])
     if (ngP && !PG[ng]) PG[ng] = ngP // 這一場的變身圖頁留著
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
+    if (!startGame.raid) for (const g in PG) if (g.startsWith('fx_') && g !== xg) drop([g]) // 單人出征只畫得到自己的二轉特效（團本留著，隊友的特效要用）
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
     hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false); v101Leave(); v101Hud()
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
@@ -13044,7 +13054,7 @@ function watchStop(msg) {
     if (state !== 'watch') return
     if (NET.c) NET.c.unsub('s/' + WATCH.id)
     if (G && G.tf) tfEnd(true)
-    WATCH.id = ''; WATCH.key = null; G = null; state = 'town'; T.near = null; tfHud(); potHud()
+    WATCH.id = ''; WATCH.key = null; G = null; state = 'town'; T.near = null; tfHud(); potHud(); fxKeep() // 觀戰對象的二轉特效圖頁用不到了
     $('#hud').classList.remove('watch'); show('#hud', false); show('#watchBar', false); show('#watchLu', false); setAtmos(null); show('#bossbar', false); show('#btnAct', false); show('#town', true)
     $('#banner').classList.remove('show')
     playBgm('menu'); townHud(); v101Leave(); v101Hud()
@@ -13267,13 +13277,17 @@ if (window.createImageBitmap) for (const k in ST) {
 const oval = (im, cx, cy, rx, ry) => ctx.drawImage(im, cx - rx, cy - ry, rx * 2, ry * 2)
 const glowAt = (im, x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.drawImage(im, -36, -24, 72, 48); ctx.restore() }
 // 傷害數字：同樣的字、顏色、大小只排一次字（Georgia 粗體＋黑色描邊），之後貼圖。最多快取 300 種
+// 排字的解析度跟著畫面走（全遊戲效能優化）：R = 世界縮放 × 1.5（數字跳出來時最大放大 1.5 倍也一樣清楚），以 0.25 為一級。
+// 以前固定 3 倍：手機（縮放約 1.3）每張多畫 2～2.5 倍的像素，300 張約 12 MB。上限仍是 3（平板、4K 螢幕和以前一樣），任何裝置都不會比以前多用記憶體。畫面縮放改變時整批重排。
 const numCache = new Map()
+let numR = 0
 function numStamp(txt, c, big) {
+    const R0 = Math.min(3, Math.max(1.5, Math.ceil(ZOOM * DPR * 6) / 4)); if (R0 !== numR) { numR = R0; numCache.clear() }
     const key = txt + '|' + c + '|' + (big ? 1 : 0); let o = numCache.get(key)
     if (o) { numCache.delete(key); numCache.set(key, o); return o }
-    const s = big ? 17 : 12, R = 3, m = numCtx; m.font = `bold ${s * R}px Georgia, serif`
+    const s = big ? 17 : 12, R = numR, m = numCtx; m.font = `bold ${s * R}px Georgia, serif`
     const w = Math.ceil(m.measureText(txt).width / R) + 6, h = Math.ceil(s * 1.45) + 4
-    const cv2 = document.createElement('canvas'); cv2.width = w * R; cv2.height = h * R
+    const cv2 = document.createElement('canvas'); cv2.width = Math.ceil(w * R); cv2.height = Math.ceil(h * R)
     const x = cv2.getContext('2d'); x.scale(R, R); x.font = `bold ${s}px Georgia, serif`; x.textAlign = 'center'; x.lineJoin = 'round'
     const by = Math.round(s * 1.1) + 2; x.lineWidth = 3; x.strokeStyle = '#000'; x.strokeText(txt, w / 2, by); x.fillStyle = c; x.fillText(txt, w / 2, by)
     o = { c: cv2, w, h, by }; numCache.set(key, o)
@@ -13283,6 +13297,20 @@ function numStamp(txt, c, big) {
 const numCtx = document.createElement('canvas').getContext('2d')
 let arrowGrad = null // 箭矢尾巴的漸層（在箭矢自己的座標系裡，每種箭只建一次）
 const drawList = []
+// 畫面前後排序（全遊戲效能優化）：原本 drawList.sort((a, b) => a.y - b.y)，300 隻怪的畫面每幀約 60 KB 垃圾（手機更常停下來回收記憶體）。
+// 只用比較函式還不夠：drawList 裡有怪物、屍體、場景物件、玩家，形狀各不相同，每次讀 .y 引擎都要另外配置一個數字物件。
+// 所以先把每個物件的 y 抄進 Float64Array（每個物件只讀一次），排序索引，再照索引重排。
+let DLK = new Float64Array(1024)
+const DLI = [], DLT = []
+const byK = (a, b) => (DLK[a] < DLK[b] ? -1 : DLK[a] > DLK[b] ? 1 : 0)
+function sortY(list) {
+    const n = list.length; if (n < 2) return
+    if (DLK.length < n) DLK = new Float64Array(n * 2)
+    for (let i = 0; i < n; i++) { DLK[i] = list[i].y; DLI[i] = i; DLT[i] = list[i] }
+    DLI.length = n; DLI.sort(byK) // 穩定排序：同 y 保持原順序（和原本的 sort 結果完全相同）
+    for (let i = 0; i < n; i++) list[i] = DLT[DLI[i]]
+    for (let i = 0; i < n; i++) DLT[i] = null
+}
 const TG_COL = ['255,60,30', '90,190,255', '120,230,110', '190,110,255'] // 紅：會受傷　藍：安全區　綠：凋零　紫：死亡漩渦
 const ITEM_SZ = { coin: 24, scroll: 40, chest: 52, stone: 30, gear: 34, bchest: 72 }
 function render() {
@@ -13451,7 +13479,7 @@ function render() {
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
     p.k = 0; drawList.push(p)
     if (G.raid) RAID.list(drawList) // 團本：隊友與戰場物件
-    drawList.sort((a, b) => a.y - b.y)
+    sortY(drawList)
     const sct = scnQ(G.t || 0) // 場景動畫用戰鬥時間：暫停、升級選卡時一起停
     SCN.night = Math.min(1, Math.max(0, (Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0)) - 0.1) / 0.2)) // 夜色（同下面的 dusk）：螢火蟲跟著天色變暗才出現
     for (const o of drawList) {
@@ -14751,6 +14779,14 @@ const CR_THUMB = {}
 function crKeep() {
     const keep = new Set([heroG(mySpr()), crOpenNow() && CR.cls ? heroG(CLASSES[CR.cls].spr) : null])
     for (const k in CLASSES) { const g = heroG(CLASSES[k].spr); if (g && !keep.has(g) && PG[g] && (!crOpenNow() || CR_THUMB[k])) drop([g]) }
+    fxKeep(crOpenNow() && CR.cls ? CR.cls : null)
+}
+// 二轉技能特效圖頁（全遊戲效能優化）：九個二轉職業各有一組 fx_* 圖頁，解碼後每組 5～27 MB。以前載過就一直留著，
+// 看過幾場觀戰、團本、展示廳後會累積到 200 MB 以上（手機 Safari 容易因此重新載入頁面）。
+// 回城、結束觀戰、關閉展示廳時只留「自己這一場會用到的」（和正在預覽的職業），別人的特效在畫的時候會自己背景再載。
+function fxKeep(cls2) {
+    const kit = (c) => (c && ADV_KIT[c] ? ADV_KIT[c].fx : null), own = kit(myRunCls()), also = kit(cls2)
+    for (const g in PG) if (g.startsWith('fx_') && g !== own && g !== also) drop([g])
 }
 function crClose() {
     if (!crOpenNow()) return
@@ -16205,11 +16241,24 @@ function loopErr(e) {
 }
 // ───────────────────────── main loop ─────────────────────────
 let last = performance.now()
+// 高更新率螢幕的幀節拍（全遊戲效能優化）：120／144 Hz 的手機上 requestAnimationFrame 每秒跑 120～144 次，
+// 每一次都完整更新與繪製，CPU 與 GPU 的工作量是 60 Hz 的兩倍多（發熱、耗電）。遊戲的動作、冷卻、怪物都用「經過時間」計算，
+// 所以每 div 次螢幕更新才跑一次遊戲（120 Hz → 60 FPS、144 Hz → 72 FPS），戰鬥結果與節奏完全相同，只是少畫一半的畫面。
+// 畫質選「高畫質」時不限制（照螢幕更新率）；90／100 Hz 也不限制（隔幀會掉到 45／50 FPS）。螢幕間隔用最近 32 次的中位數估計。
+const FP = { r: new Float64Array(32), s: new Float64Array(32), n: 0, i: 0, prev: 0, iv: 16.7, div: 1, k: 0 }
+function fpRate() {
+    if (FP.n < 8) return
+    const a = FP.s.subarray(0, FP.n); a.set(FP.r.subarray(0, FP.n)); a.sort(); FP.iv = a[FP.n >> 1]
+    FP.div = QL.mode === 'high' || FP.iv >= 10 ? 1 : Math.max(1, Math.floor(17.27 / FP.iv))
+}
 function frame(now) {
     requestAnimationFrame(frame) // 先排下一幀：這一幀就算出錯，畫面也不會凍住
+    const gap = now - FP.prev; FP.prev = now
+    if (gap > 0 && gap < 100) { FP.r[FP.i] = gap; FP.i = (FP.i + 1) & 31; if (FP.n < 32) FP.n++ }
+    if (FP.div > 1 && (++FP.k % FP.div)) return // 高更新率螢幕：這一次螢幕更新不跑遊戲（畫面保留上一幀）
     const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now
     try {
-        if (++QL.chk >= 30) { QL.chk = 0; if (setOf().q !== QL.mode) qlReset(); perfHud() }
+        if (++QL.chk >= 30) { QL.chk = 0; if (setOf().q !== QL.mode) qlReset(); fpRate(); perfHud() }
         if ((QL.chk & 15) === 0) soulBgmSync()
         if ((state === 'play' || state === 'watch') && !document.hidden) qlTick(raw)
         if (state === 'play') { update(dt); ckTick(dt) }
@@ -16231,7 +16280,7 @@ async function bootLoad() {
     { const v = $('#loginVid'), big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' } // 登入背景影片：等遊戲素材載完才下載；一般螢幕用 720p
     $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu(); LG.phase = ''; acctUI() // 重建面板：職業頭像要等圖片載完
     if (bgmWant) { const k = bgmWant; bgmWant = null; bgmNow = null; playBgm(k) }
-    const D = DUNGEONS[save.dgSel | 0]; setTimeout(() => { loadSet((D && D.open && D.set) || 'goblin') }, 300)
+    const D = DUNGEONS[save.dgSel | 0]; setTimeout(() => { loadSet((D && D.open && D.set) || 'goblin'); need(['img:grass'], true) }, 300) // 草地：城鎮在超寬螢幕的邊緣也會用到
     swPrune(); cssHeal(); imgHeal()
 }
 // Service Worker（sw.js）：素材快取在手機上，第二次開遊戲幾乎不用下載；網路不穩時也能從快取開起來。

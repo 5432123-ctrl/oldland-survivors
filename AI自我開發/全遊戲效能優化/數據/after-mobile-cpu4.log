@@ -1,0 +1,16 @@
+town … update 0.057 / render 0.551 ms (js 0.253), alloc 15.3 KB/f, gc 1.1%, cover 2.58, img 76.2 MB, raf p50 13.3
+k1_300 … update 0.482 / render 6.222 ms (js 0.846), alloc 76.3 KB/f, gc 0.6%, cover 4.46, img 76.2 MB, raf p50 13.3
+m1_300 … update 0.568 / render 6.164 ms (js 0.76), alloc 105.9 KB/f, gc 0.7%, cover 4.52, img 63.7 MB, raf p50 13.3
+k1_500 … update 0.704 / render 8.769 ms (js 1.277), alloc 91.1 KB/f, gc 0.7%, cover 5.22, img 76.2 MB, raf p50 13.3
+crypt_300 … update 0.401 / render 5.634 ms (js 0.886), alloc 95.2 KB/f, gc 1.1%, cover 4.35, img 132.6 MB, raf p50 13.3
+paladin … update 1.057 / render 7.233 ms (js 2.168), alloc 212.2 KB/f, gc 1%, cover 4.58, img 84.8 MB, raf p50 13.3
+darkknight … update 0.89 / render 6.436 ms (js 1.183), alloc 195 KB/f, gc 1.3%, cover 4.61, img 83.6 MB, raf p50 13.4
+archmage … update 0.958 / render 7.336 ms (js 1.33), alloc 177 KB/f, gc 1.4%, cover 4.49, img 81.6 MB, raf p50 13.3
+warlock … update 1.036 / render 7.407 ms (js 1.593), alloc 193.3 KB/f, gc 1.7%, cover 4.57, img 81.6 MB, raf p50 13.4
+cleric … update 0.96 / render 6.876 ms (js 1.178), alloc 156.1 KB/f, gc 0.9%, cover 4.66, img 82 MB, raf p50 13.3
+sharpshooter … update 1.246 / render 7.578 ms (js 1.197), alloc 135.8 KB/f, gc 1.4%, cover 4.43, img 67.6 MB, raf p50 13.4
+bloodarcher … update 1.212 / render 8.629 ms (js 1.859), alloc 177.5 KB/f, gc 1.6%, cover 6.54, img 75.3 MB, raf p50 13.4
+kensei … update 1.059 / render 6.657 ms (js 1.313), alloc 143.4 KB/f, gc 1.2%, cover 4.72, img 77.4 MB, raf p50 13.4
+asura … update 1.021 / render 7.404 ms (js 1.354), alloc 154.5 KB/f, gc 0.8%, cover 4.71, img 91.7 MB, raf p50 13.4
+asura_500 … update 1.608 / render 10.969 ms (js 1.878), alloc 235.6 KB/f, gc 1.2%, cover 5.65, img 91.7 MB, raf p50 13.4
+saved AI自我開發/全遊戲效能優化/數據/after-mobile-cpu4.json

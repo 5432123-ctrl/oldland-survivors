@@ -1,0 +1,193 @@
+{
+ "at": "2026-12-12T15:54:58.517Z",
+ "net": "none",
+ "vp": "mobile",
+ "cpu": 4,
+ "runs": {
+  "cold": {
+   "readyMs": 489,
+   "lobbyMs": 380,
+   "lobbyKB": 3635,
+   "lobbyReq": 62,
+   "dcl": 252,
+   "load": 473,
+   "requests": 71,
+   "kb": 5472,
+   "compileMs": 3,
+   "scriptRunMs": 61,
+   "decodeMs": 0,
+   "gcMs": 82,
+   "parseHtmlMs": 89,
+   "byScript": {
+    "news.js": {
+     "compile": 1,
+     "run": 1
+    },
+    "atlas.js": {
+     "compile": 5,
+     "run": 2
+    },
+    "config.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "account.js": {
+     "compile": 1,
+     "run": 1
+    },
+    "names.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "net.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "loot.js": {
+     "compile": 5,
+     "run": 8
+    },
+    "quest.js": {
+     "compile": 1,
+     "run": 0
+    },
+    "raid.js": {
+     "compile": 6,
+     "run": 1
+    },
+    "jobadv.js": {
+     "compile": 1,
+     "run": 1
+    },
+    "game.js": {
+     "compile": 29,
+     "run": 101
+    }
+   },
+   "biggest": [
+    [
+     "assets/ui/login-bg.mp4",
+     1766
+    ],
+    [
+     "assets/v2/pk/hero_knight-0.7068e8ed.webp",
+     620
+    ],
+    [
+     "assets/v2/img/town/ground.926e0c30.webp",
+     598
+    ],
+    [
+     "src/game.js?v=184",
+     526
+    ],
+    [
+     "assets/ui/login-bg.jpg",
+     362
+    ],
+    [
+     "assets/v2/pk/hero_knight-1.e0f04af0.webp",
+     177
+    ],
+    [
+     "src/atlas.js?v=184",
+     87
+    ],
+    [
+     "assets/v2/img/props/oldland-central-hall-274x274.9f5c093d.webp",
+     70
+    ],
+    [
+     "assets/v2/img/props/oldland-central-mixedgrove-281x281.86d74613.webp",
+     68
+    ],
+    [
+     "src/style.css?v=184",
+     54
+    ],
+    [
+     "src/style.css?v=184&r=1",
+     54
+    ],
+    [
+     "assets/v2/img/props/oldland-soul-shrine-216x216.80997128.webp",
+     51
+    ],
+    [
+     "assets/v2/img/npc/banlo.92720989.webp",
+     51
+    ],
+    [
+     "assets/v2/img/npc/wen.120ff710.webp",
+     50
+    ],
+    [
+     "assets/v2/img/props/oldland-central-mixedgrove-224x224.e6ee5510.webp",
+     48
+    ]
+   ]
+  },
+  "warm": {
+   "readyMs": 406,
+   "lobbyMs": 331,
+   "lobbyKB": 0,
+   "lobbyReq": 67,
+   "dcl": 231,
+   "load": 399,
+   "requests": 70,
+   "kb": 6,
+   "compileMs": 2,
+   "scriptRunMs": 127,
+   "decodeMs": 0,
+   "gcMs": 16,
+   "parseHtmlMs": 142,
+   "byScript": {
+    "news.js": {
+     "compile": 0,
+     "run": 3
+    },
+    "atlas.js": {
+     "compile": 0,
+     "run": 16
+    },
+    "config.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "account.js": {
+     "compile": 0,
+     "run": 3
+    },
+    "names.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "net.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "loot.js": {
+     "compile": 0,
+     "run": 12
+    },
+    "quest.js": {
+     "compile": 0,
+     "run": 2
+    },
+    "raid.js": {
+     "compile": 0,
+     "run": 5
+    },
+    "jobadv.js": {
+     "compile": 0,
+     "run": 5
+    },
+    "game.js": {
+     "compile": 1,
+     "run": 113
+    }
+   },
+   "biggest": []
+  }
+ }
+}
