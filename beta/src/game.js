@@ -9637,8 +9637,12 @@ function expTip(k, el) {
     tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(clamp(y, 4, Math.max(4, H - th - 4))) + 'px'
 }
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
-const NEWS = Array.isArray(window.OL_NEWS) ? window.OL_NEWS : []
-const newsUnread = () => !!NEWS[0] && save.news !== NEWS[0].v
+// 測試版（/beta/）另外顯示 OL_NEWS_DRAFT（待公開的公告草稿，排在最前面），已讀紀錄也分開存在 save.newsB：測試玩家和正式服共用存檔，Beta 看過不會讓正式服的紅點消失。
+const NEWS = [...(BETA && Array.isArray(window.OL_NEWS_DRAFT) ? window.OL_NEWS_DRAFT : []), ...(Array.isArray(window.OL_NEWS) ? window.OL_NEWS : [])]
+const NKEY = BETA ? 'newsB' : 'news'
+const newsUnread = () => !!NEWS[0] && save[NKEY] !== NEWS[0].v
+// 公告分級（tier）：major 大型改版（可以有改版專題 feature、可以跳出 popup）｜update 一般更新｜fix 維護與修正；舊公告沒有 tier 就不顯示標籤
+const NEWS_TIER = { major: ['大型改版', 'tmaj'], update: ['更新', 'tupd'], fix: ['維護', 'tfix'] }
 function newsDot() { $('#btnNews').classList.toggle('unread', newsUnread()); $('#lgNews').classList.toggle('unread', newsUnread()) }
 function openNews() {
     if ((state !== 'town' && state !== 'menu') || townBusy()) return
@@ -9650,14 +9654,96 @@ function openNews() {
         NEWS.forEach((n, i) => {
             const d = add(body, 'details', 'news'); d.open = i === 0
             const sm = add(d, 'summary', '')
-            add(sm, 'span', 'ver', 'v' + n.v); add(sm, 'span', 'nm', n.title); if (i === 0 && unread) add(sm, 'span', 'tagnew', 'NEW'); add(sm, 'span', 'dt', n.date)
+            add(sm, 'span', 'ver', 'v' + n.v); const tg = NEWS_TIER[n.tier]; if (tg) add(sm, 'span', 'tier ' + tg[1], tg[0]); add(sm, 'span', 'nm', n.title); if (i === 0 && unread) add(sm, 'span', 'tagnew', 'NEW'); add(sm, 'span', 'dt', n.date)
+            if (n.feature && n.tier === 'major') { const b = add(d, 'button', 'btn newsft', '✦ 閱讀改版專題'); b.type = 'button'; b.onclick = () => annOpen(n, true) }
             const ul = add(d, 'ul', ''); for (const it of n.items || []) { if (String(it).startsWith('## ')) add(ul, 'li', 'sec', it.slice(3)); else add(ul, 'li', '', it) }
         })
         add(body, 'div', 'hint', '點版本標題可以展開／收合')
     })
     $('#info .box').scrollTop = 0
-    if (unread) { save.news = NEWS[0].v; persist() }
+    if (unread) { save[NKEY] = NEWS[0].v; persist() }
     newsDot()
+}
+// ── 大型改版公告（v1.15.0 起）
+//    OL_NEWS 的一筆同時標了 tier:'major'、popup:true、feature:'<專題 id>'，玩家「正常進到城鎮」後會跳出一次改版專題視窗（每個帳號每份專題一次）。
+//    不跳的時機：出征、團本、觀戰、轉職儀式、新手引導進行中、任何視窗或對話開著——稍後再試幾次，之後等下次回到城鎮。過了 popupDays（預設 14）天就不再主動跳，公告板裡隨時可以重看。
+//    內容與素材只有一份：updates/<id>/feature.json＋media/（官網的改版專題頁讀同一份）；讀不到就不跳，不影響進城與遊戲。
+//    已讀紀錄：save.ann[頻道][id] = 時間；頻道 p 正式服、b 測試版（/beta/），測試玩家在 Beta 看過不會影響正式服。舊版用戶端會原樣保留這個欄位。
+const SITE_URL = 'https://5432123-ctrl.github.io/oldland-web/'
+const ANN = { cache: {}, t: 0 }
+const annCh = BETA ? 'b' : 'p'
+const annBase = (id) => (BETA ? 'beta/' : '') + 'updates/' + id + '/'
+const annSeen = (id) => !!(save.ann && save.ann[annCh] && save.ann[annCh][id])
+function annMark(id) {
+    if (!save.ann || typeof save.ann !== 'object') save.ann = {}
+    const m = save.ann[annCh] && typeof save.ann[annCh] === 'object' ? save.ann[annCh] : (save.ann[annCh] = {})
+    if (!m[id]) { m[id] = Date.now(); persist() }
+}
+const annDue = () => NEWS.find((n) => n.tier === 'major' && n.popup && n.feature && !annSeen(n.feature) && Date.now() - Date.parse(n.date + 'T00:00:00+08:00') < (n.popupDays || 14) * 864e5)
+function annLoad(id) {
+    if (!ANN.cache[id]) ANN.cache[id] = fetch(annBase(id) + 'feature.json?v=' + CLIENT_V).then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)))).catch((e) => { delete ANN.cache[id]; throw e })
+    return ANN.cache[id]
+}
+// 現在可以主動跳出嗎：在城鎮、沒有任何視窗／對話／儀式／二轉提示卡，新手引導已結束
+const annQuiet = () => state === 'town' && loaded && !townBusy() && !Q.hold() && !RIT.on && !$('#advNote') && !$('#ann') && document.visibilityState !== 'hidden'
+function annCheck(tries = 0) {
+    const n = annDue(); if (!n || ANN.t) return
+    ANN.t = setTimeout(() => {
+        ANN.t = 0
+        if (!annQuiet()) { if (tries < 6 && state === 'town') annCheck(tries + 1); return } // 正在做別的事：稍後再試幾次，之後等下次回城
+        annLoad(n.feature).then(() => { if (annQuiet() && !annSeen(n.feature)) annOpen(n, false) }).catch(() => { })
+    }, tries ? 8000 : 2500)
+}
+// 打開改版專題視窗；manual = 從公告板點開（資料讀不到時提示一聲）
+function annOpen(n, manual) {
+    annLoad(n.feature).then((F) => annShow(n, F)).catch(() => { if (manual) gearToast('改版專題暫時讀不到，請稍後再試。', true) })
+}
+function annShow(n, F) {
+    if (state !== 'town' && state !== 'menu') return
+    let el = $('#ann'); if (el) el.remove()
+    const base = annBase(n.feature), u = (p) => base + p, esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+    const H = F.hero || {}, C = F.classes || {}, lines = F.lines || []
+    const mine = (() => { if (C[save.cls]) return save.cls; const L = lines.find((l) => l.id === save.cls); return (L && L.classes[0]) || (lines[0] && lines[0].classes[0]) })()
+    el = document.createElement('div'); el.id = 'ann'; el.className = 'screen'
+    el.style.setProperty('--fc', F.color || '#ffd77a')
+    const chips = lines.map((l) => `<div class="aline"><small>${esc(l.t)}</small><div>${l.classes.filter((k) => C[k]).map((k) => { const c = C[k], s = c.spr || {}; return `<button type="button" class="achip" data-k="${k}" style="--c:${c.c}"><i style="--w:${s.w}px;--h:${s.h}px;--n:${s.n || 1};background-image:url('${u(s.src)}')"></i><b>${esc(c.t)}</b></button>` }).join('')}</div></div>`).join('')
+    const flow = (F.flow || []).map((f, i) => `<li><em>${i + 1}</em><b>${esc(f.t)}</b><span>${esc(f.d)}</span></li>`).join('')
+    const P = F.panel || {}, pts = (P.points || []).map((p) => `<li><b>${esc(p.t)}</b>${esc(p.d)}</li>`).join('')
+    const grow = (F.growth || []).map((p) => `<li><b>${esc(p.t)}</b>${esc(p.d)}</li>`).join('')
+    const site = SITE_URL + (BETA ? 'preview/' : '') + 'updates/' + n.feature + '.html'
+    el.innerHTML = `<div class="abox" role="dialog" aria-modal="true" aria-label="${esc(F.theme)}">
+<button type="button" class="wx ax" title="關閉 (Esc)" aria-label="關閉">✕</button>
+<div class="ascroll"><div class="ahero"><picture><source media="(orientation: portrait)" srcset="${u(H.tall || H.small)}"><img src="${u(H.small || H.wide)}" alt="" decoding="async"></picture>
+<div class="aht"><small>v${esc(n.v)}・大型改版</small><h2>${esc(F.theme)}<span>${esc(F.en)}</span></h2><p>${esc(F.tagline)}</p></div></div>
+<div class="abody"><p class="asum">${esc(F.summary)}</p>
+<h3>九條道路</h3><div class="alines">${chips}</div>
+<div class="acls"><div class="avid"><video muted playsinline loop preload="none" disablepictureinpicture></video><button type="button" class="aplay" aria-label="播放">▶</button></div><div class="ainfo"></div></div>
+<h3>二轉之路</h3><ol class="aflow">${flow}</ol>
+<h3>出征配置</h3><p class="alead">${esc(P.lead)}</p><ul class="apts">${pts}</ul>
+<h3>成長與自由</h3><ul class="apts">${grow}</ul>
+<ul class="anote">${(F.notes || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div></div>
+<div class="afoot"><a class="btn alink" href="${site}" target="_blank" rel="noopener">看完整改版專題 ↗</a><button type="button" class="btn aclose">開始冒險</button></div></div>`
+    document.body.appendChild(el)
+    const vid = el.querySelector('video'), play = el.querySelector('.aplay'), info = el.querySelector('.ainfo')
+    const pick = (k) => {
+        const c = C[k]; if (!c) return
+        el.querySelectorAll('.achip').forEach((b) => b.classList.toggle('on', b.dataset.k === k))
+        vid.pause(); vid.removeAttribute('src'); vid.poster = c.poster ? u(c.poster) : ''; vid.dataset.src = c.video ? u(c.video) : ''; play.classList.toggle('hidden', !c.video); vid.load()
+        info.style.setProperty('--c', c.c)
+        info.innerHTML = `<small>${esc(c.en)}・${esc(c.role)}</small><b>${esc(c.t)}</b><p class="hook">${esc(c.hook)}</p><p>${esc(c.desc)}</p><dl><dt>專屬普攻</dt><dd>${esc(c.basic)}</dd><dt>專屬技能</dt><dd>${(c.skills || []).map(esc).join('・')}</dd><dt>能量技</dt><dd>${esc(c.ult)}</dd></dl>`
+    }
+    const go = () => { if (!vid.dataset.src) return; if (!vid.getAttribute('src')) vid.src = vid.dataset.src; play.classList.add('hidden'); vid.play().catch(() => play.classList.remove('hidden')) }
+    play.onclick = go; vid.onclick = () => { if (vid.paused) go(); else { vid.pause(); play.classList.remove('hidden') } }
+    el.querySelectorAll('.achip').forEach((b) => { b.onclick = () => { tone(700, 0.05, 'triangle', 0.04); pick(b.dataset.k); go() } })
+    pick(mine)
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() } }
+    const close = () => { vid.pause(); vid.removeAttribute('src'); el.classList.add('out'); setTimeout(() => el.remove(), 250); document.removeEventListener('keydown', onKey, true) }
+    document.addEventListener('keydown', onKey, true)
+    el.querySelector('.ax').onclick = close; el.querySelector('.aclose').onclick = close
+    el.addEventListener('pointerdown', (e) => { if (e.target === el) close() })
+    annMark(n.feature) // 真的顯示了才記為已讀
+    hideTip(); joyStop(); for (const k in keys) keys[k] = false
+    initAudio(); tone(523, 0.16, 'triangle', 0.06); tone(784, 0.22, 'triangle', 0.06, 0, 0.12)
 }
 function openStore() {
     openInfo('道具商店', (body) => {
@@ -10717,6 +10803,7 @@ function enterTown(fromBattle) {
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；告示板的勇者榜是 JOB 排行榜，旁邊的千里魔鏡可以觀看正在出征的勇者。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
     Q.emit('town', fromBattle)
     setTimeout(() => { if (state === 'town') { const b = advPendBase(); if (b) advNotice(b) } }, 1200) // 二轉資格：每條職業線提示一次
+    annCheck() // 大型改版公告（每個帳號每份專題一次）
 }
 function updateTown(dt) {
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
@@ -14266,7 +14353,7 @@ async function acctSync(fresh) {
         const m = { rev: ACCT.rev, dirty: ACCT.dirty && !!cache }
         if (!r.data) { // 雲端還沒有存檔：開新角色（非嚴格模式時，這個帳號在這台裝置還沒上傳的快取一併帶上）
             const carry = ACCT.strict ? null : cache && hasProgress(cache) ? cache : null
-            useSave(key, Object.assign({}, carry || { mute: save.mute, news: save.news, set: save.set }, { ep: ACCT.ep }))
+            useSave(key, Object.assign({}, carry || { mute: save.mute, news: save.news, newsB: save.newsB, set: save.set }, { ep: ACCT.ep }))
             const p = await OLA.rpc('save_put', { p_data: save, p_rev: 0 })
             if (p.banned) ACCT.banned = true
             else if (!p.ok) { useSave(key, p.data); ACCT.rev = p.rev } // 剛好另一台裝置先建了存檔

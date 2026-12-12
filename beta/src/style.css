@@ -1896,3 +1896,78 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #advNote { width: max-content; } #advNote b, #advNote small { white-space: nowrap; }
 @media (max-width: 600px) { #advNote { width: calc(100vw - 20px); box-sizing: border-box; top: max(150px, calc(env(safe-area-inset-top, 0px) + 150px)); } }
 .rcb .btn { white-space: nowrap; }
+/* ── 公告分級標籤與大型改版公告（v1.15.0 起；內容來自 updates/<id>/feature.json，和官網改版專題共用） */
+#infoBody .news .tier { flex: none; font-size: 10px; font-weight: bold; border-radius: 3px; padding: 0 5px; border: 1px solid; }
+#infoBody .news .tmaj { color: #14110d; background: linear-gradient(#ffe7a0, #d9a93a); border-color: #ffe7a0; }
+#infoBody .news .tupd { color: #9fd3ff; border-color: #4c7aa8; }
+#infoBody .news .tfix { color: #a99f88; border-color: #5a5242; }
+#infoBody .news .newsft { display: block; margin: 2px 10px 8px; min-width: 0; padding: 6px 14px; font-size: 14px; background: linear-gradient(#5a4316, #2a1e0a); }
+#ann { z-index: 60; background: rgba(4, 3, 10, .78); backdrop-filter: blur(3px); animation: annIn .25s ease-out; }
+#ann.out { opacity: 0; transition: opacity .25s; }
+@keyframes annIn { from { opacity: 0; } to { opacity: 1; } }
+#ann .abox { position: relative; display: flex; flex-direction: column; width: min(94vw, 780px); max-height: min(92dvh, 900px); background: linear-gradient(#15121b, #0b0a0e); border: 2px solid var(--fc); border-radius: 8px; box-shadow: 0 0 0 1px #000, 0 0 60px #000, 0 0 30px color-mix(in srgb, var(--fc) 25%, transparent); overflow: hidden; }
+#ann .ax { z-index: 3; right: 8px; top: 8px; width: 34px; height: 30px; font-size: 16px; background: #14110dd0; }
+#ann .ascroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#ann .ahero { position: relative; aspect-ratio: 2 / 1; max-height: 46dvh; width: 100%; overflow: hidden; background: #0b0a0e; }
+#ann .ahero img { width: 100%; height: 100%; object-fit: cover; object-position: center 85%; image-rendering: pixelated; display: block; }
+#ann .aht { position: absolute; left: 0; right: 0; top: 0; padding: 14px 56px 34px 20px; background: linear-gradient(#0b0a0ee0 30%, transparent); text-align: left; }
+#ann .ahero::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 24px; background: linear-gradient(transparent, #0f0d13); }
+#ann .aht small { color: var(--fc); font-size: 12px; letter-spacing: 2px; }
+#ann .aht h2 { margin: 2px 0 0; font-size: 34px; color: #fff3cf; letter-spacing: 6px; text-shadow: 0 0 18px color-mix(in srgb, var(--fc) 60%, transparent), 0 2px 3px #000; }
+#ann .aht h2 span { margin-left: 12px; font-size: 13px; letter-spacing: 4px; color: var(--fc); vertical-align: middle; }
+#ann .aht p { margin: 4px 0 0; font-size: 15px; color: #e8dcc0; }
+#ann .abody { padding: 4px 20px 16px; text-align: left; }
+#ann .asum { margin: 10px 0 4px; font-size: 14px; line-height: 1.7; color: #d8cdb2; }
+#ann h3 { margin: 18px 0 8px; font-size: 16px; color: var(--fc); letter-spacing: 4px; display: flex; align-items: center; gap: 10px; }
+#ann h3::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--fc) 60%, transparent), transparent); }
+#ann .alines { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px 10px; }
+#ann .aline > small { display: block; font-size: 11px; color: #a99f88; letter-spacing: 2px; margin-bottom: 2px; }
+#ann .aline > div { display: flex; gap: 4px; }
+#ann .achip { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 62px; height: 78px; padding: 0 0 4px; border: 1px solid #ffffff1c; border-radius: 6px; background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%), #ffffff06; cursor: pointer; overflow: hidden; font: inherit; color: #d8cdb2; }
+#ann .achip.on { border-color: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 45%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 25%, transparent); color: #fff; }
+#ann .achip i { flex: none; width: var(--w); height: var(--h); background-repeat: no-repeat; background-size: calc(var(--w) * var(--n)) var(--h); image-rendering: pixelated; transform: scale(.58); transform-origin: 50% 100%; margin: calc(var(--h) * -0.42) calc(var(--w) * -0.21) 0; animation: annIdle 1s steps(8) infinite; }
+@keyframes annIdle { from { background-position-x: 0; } to { background-position-x: calc(var(--w) * -8); } }
+#ann .achip b { font-size: 12px; font-weight: bold; white-space: nowrap; color: inherit; }
+#ann .acls { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; margin-top: 12px; align-items: start; }
+#ann .avid { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid #ffffff22; border-radius: 4px; overflow: hidden; }
+#ann .avid video { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; }
+#ann .aplay { position: absolute; inset: 0; margin: auto; width: 60px; height: 60px; border-radius: 50%; border: 2px solid #fff8; background: #000a; color: #fff; font-size: 22px; cursor: pointer; }
+#ann .ainfo small { color: var(--c); font-size: 11px; letter-spacing: 2px; }
+#ann .ainfo > b { display: block; font-size: 24px; color: #fff3cf; letter-spacing: 4px; text-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); }
+#ann .ainfo p { margin: 4px 0; font-size: 13px; line-height: 1.6; color: #cfc4a8; }
+#ann .ainfo p.hook { color: var(--c); font-size: 14px; font-weight: bold; }
+#ann .ainfo dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; font-size: 12px; }
+#ann .ainfo dt { color: #a99f88; } #ann .ainfo dd { margin: 0; color: #f0e4c4; }
+#ann .aflow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#ann .aflow li { position: relative; padding: 8px 10px 8px 38px; border: 1px solid #ffffff14; border-radius: 4px; background: #ffffff05; font-size: 12px; line-height: 1.5; color: #bfb498; }
+#ann .aflow em { position: absolute; left: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--fc); color: #14110d; font-style: normal; font-weight: bold; text-align: center; line-height: 22px; font-size: 12px; }
+#ann .aflow b { display: block; color: #fff3cf; font-size: 14px; }
+#ann .alead { margin: 0 0 6px; font-size: 13px; color: #d8cdb2; }
+#ann .apts { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+#ann .apts li { font-size: 12px; line-height: 1.55; color: #bfb498; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--fc) 55%, transparent); }
+#ann .apts b { display: block; color: #fff3cf; font-size: 13px; }
+#ann .anote { margin: 16px 0 0; padding: 0 0 0 18px; font-size: 11px; line-height: 1.6; color: #8a8270; }
+#ann .afoot { flex: none; display: flex; gap: 10px; justify-content: center; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #ffffff14; background: #0b0a0ef2; }
+#ann .afoot .btn { min-width: 0; padding: 8px 18px; font-size: 15px; text-decoration: none; text-align: center; }
+#ann .alink { background: transparent; border-color: #ffffff40; color: #e8dcc0; }
+@media (orientation: portrait) and (max-width: 700px) {
+  #ann .abox { width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; border-width: 0; }
+  #ann .ahero { aspect-ratio: 896 / 1600; max-height: 64dvh; }
+  #ann .ahero img { object-position: center 100%; }
+  #ann .aht h2 { font-size: 30px; } #ann .aht h2 span { display: block; margin: 0; }
+  #ann .abody { padding: 4px 14px 14px; }
+  #ann .alines { grid-template-columns: 1fr 1fr; justify-content: stretch; }
+  #ann .achip { width: auto; flex: 1; }
+  #ann .acls { grid-template-columns: 1fr; }
+  #ann .aflow, #ann .apts { grid-template-columns: 1fr; }
+  #ann .ax { top: calc(8px + env(safe-area-inset-top, 0px)); }
+  #ann .afoot .btn { flex: 1; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #ann .abox { width: min(98vw, 900px); max-height: 100dvh; }
+  #ann .ahero { aspect-ratio: auto; height: 52dvh; max-height: none; }
+  #ann .aht { padding: 8px 56px 20px 16px; } #ann .aht h2 { font-size: 24px; } #ann .aht p { font-size: 13px; }
+  #ann .afoot { padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)); } #ann .afoot .btn { padding: 5px 14px; font-size: 13px; }
+  #ann .acls { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { #ann .achip i { animation: none; } #ann { animation: none; } }
