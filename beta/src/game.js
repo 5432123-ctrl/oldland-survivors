@@ -10162,7 +10162,8 @@ function setClass(k) {
 }
 // 讀檔時的保險：身上有目前職業穿不上的裝備（舊版留下的、或別的裝置改了職業）就收回背包，背包滿了放暫存箱（不會消失）
 function eqLegal() {
-    const cls = clsOf(save.cls); let n = 0
+    // 穿戴只看一轉職業（canWear 本來就換算 bcOf）；不用 clsOf：開頁時 fixGear() 比 advUse／JOB_ADV 先執行，快取的存檔是二轉職業時 clsOf 會碰到未初始化的 advUse，整頁當掉（v177 事故）
+    const cls = CLASSES[save.cls] ? bcOf(save.cls) : 'knight'; let n = 0
     for (const [s] of GEAR_SLOTS) {
         const o = save.eq[s]; if (!o || canWear(ITEMS[o.k], cls)) continue
         const f = save.bag.indexOf(null)
