@@ -473,7 +473,7 @@ const CLASSES = {
     // ── 二轉（進階職業，v1.15.0）：base = 一轉職業。繼承一轉的普攻、技能、技能樹效果與裝備；有自己的外觀、4 招專屬技能、專屬鬥氣技、獨立的 JOB 等級與技能樹。
     //    共通架構見「二轉（進階職業）」；其他職業的二轉照同樣的欄位加在這裡（不需要改戰鬥核心）
     paladin: { name: '聖騎士', base: 'knight', spr: 'paladin', hp: 135, start: 'pblade', dash: '翻滾', dashCd: 2.2, c: '#ffe9a8', ult: 'divine',
-        tag: '近戰・守護', lines: ['生命 135；聖騎士的誓約：受到的傷害 -18%', '聖佑：生命低於 35% 時自動聖療，回復 20% 生命（每 60 秒一次）', '專屬普攻「聖裁劍」：兩記聖光斬後，第三擊轟擊地面並烙上聖印（騎士的劍術精通與煉獄劍同樣生效）', '繼承騎士的全部六招技能，再加 4 招聖騎士技能——10 招任選 4 招出征', '鬥氣技「神聖領域」：展開跟隨自己的巨大聖域，持續灼燒敵人、大幅減傷並回復生命；結束時天罰之劍自天而降', '聖騎士精通：JOB 每 1 級，傷害 +0.3%、最大生命 +0.3%（永久）'] },
+        tag: '近戰・守護', lines: ['生命 135；聖騎士的誓約：受到的傷害 -18%', '聖佑：生命低於 35% 時自動聖療，回復 20% 生命（每 60 秒一次）', '專屬普攻「聖裁劍」：兩記聖光斬後，第三擊轟擊地面並烙上聖印（騎士的劍術精通與煉獄劍同樣生效）', '繼承騎士的全部六招技能，再加 4 招聖騎士技能——10 招任選 4 招出征', '鬥氣技「神聖領域」：展開跟隨自己的巨大聖域，挑釁周圍的敵人衝進領域，持續灼燒、大幅減傷並回復生命；結束時天罰之劍自天而降', '聖騎士精通：JOB 每 1 級，傷害 +0.3%、最大生命 +0.3%（永久）'] },
     darkknight: { name: '闇騎士', base: 'knight', spr: 'darkknight', hp: 115, start: 'dblade', dash: '翻滾', dashCd: 2.0, c: '#ff6a9a', ult: 'bloodmoon',
         tag: '近戰・狂戰', lines: ['生命 115；受到的傷害 -12%', '血怒：失去的生命越多傷害越高（失去 70% 生命時達到上限 +35%）', '噬血：擊殺與命中強敵會回復生命（每秒回復量有上限）', '專屬普攻「噬血魔刃」：沉重的大範圍劈斬，累積血氣後放出付出生命的「血爆斬」（騎士的劍術精通與煉獄劍同樣生效）', '繼承騎士的全部六招技能，再加 4 招闇騎士技能——10 招任選 4 招出征', '鬥氣技「血月狂宴」：血月升起，攻擊加快、傷害提高，但生命不斷流失；結束時以流失的生命引爆「血月崩落」', '闇騎士精通：JOB 每 1 級，傷害 +0.4%（永久）'] },
     // ── 法師二轉（v1.16.0 Beta）：能量技取代魔力過載；魔力來自施法、命中強敵、受傷與職業機制，不只靠擊殺（純王戰也集得滿）。法師的奧術精通、魔力護盾、閃現照樣生效
@@ -2866,9 +2866,10 @@ function palTick(dt) {
     }
 }
 // 鬥氣技：神聖領域
+const PV_R = 420, PV_SPD = 3.6, PV_ELITE = 1.8 // 神聖挑釁：範圍、被挑釁的一般敵人／精英的移動速度倍率
 function divine() {
     const p = G.p; if (!ultOpen('神聖領域', 6 + (J('pp_guardian') ? 2 : 0))) return
-    G.spinR = 190 * G.st.area
+    G.spinR = 190 * G.st.area; G.pvR = PV_R * G.st.area * (1 + 0.04 * J('pu_m')); G.pvT = 0; G.pvN = 0 // 神聖挑釁的範圍（領域精通每級 +4%）
     sprFx('p_domain', p.x, p.y + 6, G.ovT + 0.3, { s: fxS('p_domain', G.spinR) * 1.04, loop: 10, g: 1, fol: 1, oy: 6, fade: 2, al: 0.8, R: G.spinR })
     sprFx('p_feather', p.x, p.y - 30, 1.2, { s: 1.8, fol: 1, oy: -30 }); sprFx('p_bash', p.x, p.y - 6, 0.6, { s: fxS('p_bash', G.spinR) })
     aoe(p.x, p.y, G.spinR * 0.8, ultBase() * 3 * (1 + 0.08 * J('pu_m')), 260)
@@ -2877,6 +2878,11 @@ function divine() {
 function divineTick(dt) {
     const p = G.p, R = G.spinR
     G.ovT -= dt; G.ovBolt -= dt; advHeal(p.maxHp * 0.015 * dt)
+    if ((G.pvT -= dt) <= 0) { // 神聖挑釁：每 0.5 秒，挑釁範圍裡的一般敵人與精英丟下一切衝向聖騎士（王、霸王與團本的怪不受影響）
+        G.pvT = 0.5; const PR = G.pvR || PV_R
+        for (const e of G.enemies) if (e.hp > 0 && !e.d.boss && !e.d.raid && !e.d.still && !e.lord && ellIn(e, p.x, p.y, PR)) e.pvk = G.t + 0.7
+        if ((G.pvN++) % 3 === 0) G.fx.push({ type: 'ring', x: p.x, y: p.y - 6, R: PR, t: 0, life: 0.7, s: -1, g: 1 }) // 向內收的金色光環：挑釁的範圍
+    }
     if (G.ovBolt <= 0) {
         G.ovBolt = 0.3; const dmg = ultBase() * (1 + 0.08 * J('pu_m')); let n = 0, top = null
         for (const e of G.enemies) { if (e.hp <= 0 || !ellIn(e, p.x, p.y, R)) continue; hitEnemy(e, dmg, 0, 0, 0, '#ffd04a'); if (!top || e.hp > top.hp) top = e; n++ }
@@ -5692,7 +5698,7 @@ function asBasic(cdm) {
     cd.rblade = 0.5 * gC(g) * cdm * cdx / (st.aspd * (1 + (G.focA || 0)) * asAspd())
     G.stepT = 0; G.cutAt = G.t
     const n = (G.asN = (G.asN | 0) + 1), spin = n % (J('rblade_z') ? 3 : 4) === 0, ang = skAim(p, tgt), dmg = AS_B * gD(g) * skBa('rblade'), gh = skCap(0.22, 0.9)
-    const gain = (h, big) => { if (h) { gh(h); asGain(Math.min(4, h) * (1 + 0.15 * J('rblade_a'))) } if (big) { skGain(0.25); asGain(2) } }
+    const gain = (h, big) => { if (h) { gh(h); asGain(Math.min(4, h) * (1 + 0.15 * J('rblade_a'))) } if (big) { skGain(0.25); asGain(2); if (G.ovT > 0 && G.t - G.asKmT >= 0.3) { G.asKmT = G.t; asKarma(1) } } } // 無間修羅：斬中王與精英也累積業（每 0.3 秒最多 1）
     faceAtk(p, ang)
     if (spin) { // 旋斬
         const R2 = 135 * gAr(g) * (1 + 0.05 * J('rblade_b')), d2 = dmg * 1.8 * (1 + g.p / 100) * (1 + 0.15 * J('rblade_b')), stn = 0.2 * J('rblade_d'), kb = 300 + 80 * J('rblade_d')
@@ -5867,6 +5873,7 @@ function aweSet(e, k, d) {
 // 擊殺：殺氣、斬殺回氣（殺氣 60 以上）、鬼火（修羅場裡死亡的敵人爆開）
 function asKill(e) {
     const p = G.p; asGain(e.d.boss ? 20 : e.elite ? 8 : 2)
+    if (G.ovT > 0) asKarma(e.d.boss ? 10 : e.elite ? 4 : 1) // 無間修羅：斬殺累積業
     if (asK() >= 60 && !p.dead) { const k = G.ovT > 0 && J('ru_z') ? 2 : 1, h = asHeal(p.maxHp * (e.d.boss ? 0.05 : e.elite ? 0.02 : 0.005) * k); if (h >= 1 && (e.elite || e.d.boss)) addNum(p.x, p.y - 60, '+' + Math.round(h), '#6aff8a') }
     const lv = J('rfield_c'); if (!lv || !G.asFields) return
     const F = asInField(e); if (!F) return
@@ -5903,6 +5910,7 @@ function asLink(kind, a, b, c) {
 const AS_TXT = [['r_txt_0', -96, -116], ['r_txt_1', -33, -140], ['r_txt_2', 33, -140], ['r_txt_3', 96, -116]]
 function asUlt() {
     const p = G.p; if (!mgOpen('無間修羅', skDur('as_six'), 1)) return // nb：招式名稱由身後的書法字演出，不再疊一次畫面中央的標題
+    G.asKm = Math.floor(asK() / 10); G.asKmT = -9 // 業：施放時的殺氣化為最初的業（殺氣 100＝10 業）
     G.asK = AS_MAX; G.asLast = G.t; G.skDk = G.t + 0.95; G.skDkA = 0.55
     const x = p.x, y = p.y, T = 0.13 * 3 + 0.55
     AS_TXT.forEach(([k, dx, dy], i) => G.pending.push({ t: i * 0.13, fn: () => {
@@ -5948,12 +5956,16 @@ function asUltTick(dt) {
     G.ovT -= dt; G.asK = AS_MAX; G.asLast = G.t
     if (G.ovT <= 0) asFinale()
 }
+// 業（無間修羅）：殺氣、斬殺與斬中強敵累積，最後全部灌進「滅」——每 1 業傷害 +3%（無間修羅精通每級再 +0.6%）、刀光碎片每 3 業 +1（最多 60 業）
+const AS_KM = 60
+function asKarma(n) { G.asKm = Math.min(AS_KM, (G.asKm || 0) + n) }
 function asFinale() {
     G.ovT = 0
     if (G.asArms) G.asArms.life = G.asArms.t // 持續的法相交給收尾動畫接手（同一個位置，不淡出，避免兩尊重疊）
     if (G.asAuraU) G.asAuraU.life = Math.min(G.asAuraU.life, G.asAuraU.t + 0.3)
     G.asArms = G.asAuraU = null
-    const p = G.p, x = p.x, y = p.y, end = J('as_end'), dmg = skUlt('ru') * (end ? 2 : 1), B = 0.85, MY = 100
+    const km = Math.min(AS_KM, G.asKm || 0); G.asKm = 0
+    const p = G.p, x = p.x, y = p.y, end = J('as_end'), dmg = skUlt('ru') * (end ? 2 : 1) * (1 + (0.03 + 0.006 * J('ru_m')) * km), B = 0.85, MY = 100
     G.skDk = G.t + B + 0.5; G.skDkA = 0.6
     skFx('r_avend', x, y, 1.23, { s: 1.1, g: 1, al: 0.9, pr: 1 }) // 法相怒目蓄勢 → 0.85 秒時與「滅」的裂開同步砸下 → 崩散成血光
     skFx('r_txt_mie', x, y - MY, B, { s: 1, g: 1, pr: 1, f0: 0, f1: 7, hold: B }) // 「滅」：蓋在法相的面前（六臂與火焰光背圍著它，角色站在字的正下方）→ 一亮 → 裂開，法相同時砸下
@@ -5965,7 +5977,7 @@ function asFinale() {
         if (p.dead) return
         skFx('r_slam', x, y, 0.6, { s: 1.2, g: 1, pr: 1 }); skFx('r_burst', p.x, p.y, 0.7, { s: fxS('r_burst', 260), g: 1, pr: 1 }) // 光柱與爆圈都畫在地面層：角色站在光柱前面，王的預警留在上面
         for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, 260)) { G.src = 'ru'; hitEnemy(e, dmg * 4, e.x - p.x, e.y - p.y, 380); G.src = '' }
-        asShards(x, y - 100, Math.round(16 * (end ? 1.5 : 1)), dmg * 1.2, J('ru_z'))
+        asShards(x, y - 100, Math.round((16 + km / 3) * (end ? 1.5 : 1)), dmg * 1.2, J('ru_z')); if (km >= 10) addNum(x, y - MY - 70, '業 ' + Math.round(km), '#ff5a3a', true)
         G.shake = Math.max(G.shake, 15); sfx('heavy-slash', 1, 0, 0.6); tone(35, 0.9, 'sawtooth', 0.13, 15); tone(1200, 0.4, 'square', 0.03, -900)
     } })
 }
@@ -6105,6 +6117,7 @@ function updateEnemies(dt) {
             }
         }
         else if (!e.d.still && e.dmg > 0) { const Lr = G.lure && luredBy(e); if (Lr) { const lx = Lr.x - e.x, ly = Lr.y - e.y, ld = Math.hypot(lx, ly) || 1, go = ld > e.r + 16 ? mv / ld : 0; vx = lx * go; vy = ly * go; e.lg = 0 } else { meleeAI(e, dt, d, dx, dy, mv); vx = MEL.vx; vy = MEL.vy } } // 空蟬（劍豪）：被殘像吸引的敵人走向殘像
+        if (e.pvk > G.t && !(e.freeze > 0) && !e.fixed && !e.lg && !e.d.boss && !e.d.raid && !e.lord) { const go = d > e.r + 22 ? mv * (e.elite ? PV_ELITE : PV_SPD) / d : 0; vx = dx * go; vy = dy * go } // 神聖挑釁（聖騎士）：衝向聖騎士
         e.kx *= Math.pow(0.002, dt); e.ky *= Math.pow(0.002, dt)
         e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt
         if (e.freeze <= 0 && (e.d.ranged ? true : (vx || vy))) e.dir = e.d.ranged && d < RANGED.range ? dirOf(dx, dy) : dirOf(vx, vy)
@@ -14543,7 +14556,7 @@ const CINFO = {
         dash: '無敵突進，並斬擊路徑上的所有敵人；瞬步後的第一刀是「拔刀」。冷卻 1.9 秒。' },
     paladin: { en: 'PALADIN', role: '神聖守護者', desc: '在聖堂立下誓約的騎士。金白色的聖光化為劍氣、壁壘與法陣：把敵人烙上聖印、困在聖域裡燒灼，自己則越站越穩——打不倒，就是他最強的武器。', st: [3, 5, 3, 2, 4], diff: 1,
         pts: [['打不倒的前線', '聖盾吸收傷害後化為爆發；生命低於 35% 時「聖佑」自動回復 20%（60 秒一次）'], ['聖印與聖域', '聖印與聖域讓敵人受到更多傷害；天槍專門處理王與精英'], ['守護隊友', '團本裡，隊友站進你的聖域與神聖領域也能減傷、回復']],
-        ult: { name: '神聖領域', g: '域', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：展開跟著你移動的神聖領域 6 秒，持續灼燒域內敵人並降下光柱；期間受到的傷害 -40%、每秒回復 1.5% 生命。結束時「天罰之劍」從天而降，重創並震懾大範圍敵人。' },
+        ult: { name: '神聖領域', g: '域', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：展開跟著你移動的神聖領域 6 秒，持續灼燒域內敵人並降下光柱；「神聖挑釁」讓周圍的敵人衝向你、進入領域（王不受影響）；期間受到的傷害 -40%、每秒回復 1.5% 生命。結束時「天罰之劍」從天而降，重創並震懾大範圍敵人。' },
         dash: '無敵翻滾，穿過怪群脫離包圍。冷卻 2.2 秒。' },
     darkknight: { en: 'DARK KNIGHT', role: '血祭狂戰士', desc: '與深淵立約的騎士。把自己的鮮血當作燃料：生命越低，刀越重；斬得越狠，吸回來的越多。在生死邊緣跳舞的人，才能看見血月升起。', st: [5, 3, 2, 3, 4], diff: 3,
         pts: [['以血換傷', '血裂斬與血祭要付出生命；「血怒」讓你在生命越低時傷害越高（最多 +35%）'], ['噬血續戰', '魂火、魔人化與擊殺都能吸血——但每秒回復量有上限，貪刀還是會死'], ['深淵控場', '深淵之握把怪群拖成一團，接超巨斬或噬魂斬一次收掉']],
@@ -14576,7 +14589,7 @@ const CINFO = {
         dash: '無敵突進，並斬擊路徑上的所有敵人；瞬步後的第一刀是「居合」。冷卻 1.7 秒。' },
     asura: { en: 'ASURA', role: '殺氣狂斬', desc: '被殺意吞沒的修羅。越斬越快、越殺越狂：殺氣讓身邊的敵人畏縮、讓擊殺化為生命，旋斬與破陣震開包圍，鬼神一刀劈裂大地——不是躲開危險，而是比危險更危險。', st: [5, 4, 1, 3, 5], diff: 1,
         pts: [['殺氣', '揮斬、擊殺、受傷都會累積殺氣；越高出手越快，停手就會消退——一直斬下去'], ['威壓與回氣', '殺氣 30 以上身邊的敵人變慢、碰觸傷害降低；60 以上擊殺回復生命；滿 100 揮斬追加幻影斬'], ['破開包圍', '旋斬與破陣震退、暈眩周圍的敵人；修羅場讓殺氣不再消退，鬼神一刀消耗殺氣劈出巨大的一刀']],
-        ult: { name: '無間修羅', g: '修', gauge: '劍意', txt: '揮斬、殺氣、命中強敵、擊殺與受傷都會累積劍意（純王戰也集得滿），集滿後自動施放：「無・間・修・羅」四字在身後一字一字浮現、震出衝擊波，六臂幻影展開 7 秒——殺氣鎖定 100、每次揮斬追加幻影斬、受到的傷害 -30%。最後巨大的「滅」字在身後壓下、碎成刀光射向視野內的敵人。' },
+        ult: { name: '無間修羅', g: '修', gauge: '劍意', txt: '揮斬、殺氣、命中強敵、擊殺與受傷都會累積劍意（純王戰也集得滿），集滿後自動施放：「無・間・修・羅」四字在身後一字一字浮現、震出衝擊波，六臂幻影展開 7 秒——殺氣鎖定 100、每次揮斬追加幻影斬、受到的傷害 -30%。施放時的殺氣、期間的斬殺與斬中強敵都會累積「業」（最多 60），最後巨大的「滅」字在身後壓下、碎成刀光射向視野內的敵人——每 1 業讓「滅」的傷害 +3%（無間修羅精通每級再 +0.6%）、刀光更多。' },
         dash: '無敵突進，並斬擊路徑上的所有敵人；瞬步後殺氣 +8。冷卻 1.9 秒。' }
 }
 const CR_STAT = ['攻擊', '生存', '射程', '機動', '範圍']
