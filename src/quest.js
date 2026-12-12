@@ -243,6 +243,7 @@ window.OL_QUEST = (X) => {
         if (!all && D.i < D.lines.length - 1) { D.i++; return page() }
         const { after, g } = D, qs = save.q && save.q.s
         closeDlg()
+        if (!g) { if (after) after(); T.near = null; return } // 任務以外的對白（Q.say）：只做對白結束後的事
         const ok = after ? await after() : true
         const q = act(); if (!q || q.s !== qs) { T.near = null; return refresh() }
         if (g.once) { if (!q.g) q.g = {}; q.g[g.k + '1'] = 1; persist() }
@@ -350,6 +351,8 @@ window.OL_QUEST = (X) => {
             return openDlg(t, Object.assign({}, g, { once: t.once }))
         } catch (x) { console.warn('quest talk', x); return false }
     }
+    // 任務以外的 NPC 對白（例：二轉時雷恩的話）：沿用同一個對白框；按到最後一頁或「略過對話」都會執行 after。
+    Q.say = (id, lines, after) => { try { return X.state === 'town' && !D.on && !!lines.length && openDlg({ npc: id, lines, after }, null) } catch (x) { console.warn('quest say', x); return false } }
     Q.act = (n) => {
         try {
             const q = act(); if (!q || !n || n.k !== 5) return ''

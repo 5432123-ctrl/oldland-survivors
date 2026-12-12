@@ -43,7 +43,7 @@ function epArchive(key, d) { try { const k = key + '-ep' + epOf(d); if (!localSt
 const saveDef = () => ({ ep: EPOCH, gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], wh: [], uid: 0, gift: {}, bagNew: false, job: {}, q: null })
 // 任務系統（新手冒險引導，src/quest.js）的掛點：game.js 只在少數時機呼叫 Q.emit／Q.talk／Q.draw…，quest.js 載入後換成真正的實作。
 // quest.js 沒載到（或任務系統沒開放）時這些都是空函式，遊戲照常運作。dlg：任務對白開著（城鎮暫停移動與互動）
-const Q = { dlg: false, emit() { }, talk() { return false }, hold() { return false }, act() { return '' }, draw() { }, key() { }, setHtml() { return '' }, setBind() { } }
+const Q = { dlg: false, emit() { }, talk() { return false }, hold() { return false }, act() { return '' }, draw() { }, key() { }, setHtml() { return '' }, setBind() { }, say() { return false } }
 const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
 const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
 const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
@@ -1527,9 +1527,24 @@ function jobWhy(cls, id) {
 function jobLearn(cls, id) {
     if (jobWhy(cls, id)) return false
     const r = jobRec(cls); r.n[id] = (r.n[id] || 0) + 1; delete r.rf
-    if (NODES[cls][id].kind === 'sk' && r.load.length < LOAD_N) r.load.push(id) // 新學會的技能，有空位就直接帶上
+    if (NODES[cls][id].kind === 'sk') { // 新學會的技能，有空位就直接帶上：自己這個職業的配置，以及目前出征職業的配置（二轉在一轉的樹學會的技能也算）
+        if (r.load.length < LOAD_N) r.load.push(id)
+        const cur = myRunCls(); if (cur !== cls && jobLine(cur).includes(cls)) { const c = jobRec(cur); if (c.load.length < LOAD_N && !c.load.includes(id)) { c.load.push(id); jobFix(cur, c) } }
+    }
     jobTouch(cls); persist(); return true
 }
+// 統一出征配置（v1.15.0）：一律改「目前出征的職業」那一筆紀錄的 load（二轉的 load 可以含一轉技能）。
+//   放進第 i 格（i 省略＝第一個空位）：那格原本有技能就換掉；這招已經在別格就兩格對調。合法性（學會了沒、在不在技能池、不重複、最多 LOAD_N）一律交給 jobFix。
+const skOwner = (cls, k) => jobLine(cls).find((c) => JT[c] && JT[c].skills.includes(k)) || '' // 這招技能屬於轉職路線上的哪一個職業（一轉／二轉）
+const skHas = (cls, k) => { const o = skOwner(cls, k); return !!o && !!jobRec(o).n[k] } // 學會了沒（在自己那棵技能樹）
+function loadPut(k, i) {
+    const cls = myRunCls(), r = jobRec(cls), L = r.load.slice(), j = L.indexOf(k)
+    if (!skHas(cls, k)) return false // 先擋：不合法的技能不能換掉原本那格
+    if (i == null || i >= L.length) { if (j >= 0 || L.length >= LOAD_N) return false; L.push(k) }
+    else if (j >= 0) { L[j] = L[i]; L[i] = k } else L[i] = k
+    r.load = L; jobFix(cls, r); persist(); return r.load.includes(k)
+}
+function loadTake(i) { const cls = myRunCls(), r = jobRec(cls); if (!r.load[i]) return false; r.load.splice(i, 1); jobFix(cls, r); persist(); return true }
 // 洗點：退回全部技能點。每個職業第一次免費，之後收金幣（等級越高越貴）
 const jobResetCost = (cls) => { const r = jobRec(cls); return r.rs && !ADVT.on ? 100 + r.lv * 20 : 0 } // 二轉試玩中洗點免費（試玩紀錄不存檔）
 function jobReset(cls) {
@@ -2592,12 +2607,12 @@ const advCan = (k) => !!JOB_ADV[k] && advOn() && jobAdv(JOB_ADV[k].base)
 const myRunCls = () => (ADVT.on ? ADVT.cls : clsOf(save.cls)) // 這一場出征用的職業（二轉試玩時是試玩的職業）
 // ── 二轉試玩（測試玩家專用）：不必先把一轉練滿，直接指定二轉 JOB 等級、自由配點後打演習場次。
 //    試玩紀錄只放在記憶體（ADVT.recs），jobRec 讀到的是它而不是存檔；場次是演習（run.void）：不開伺服器場次、不掉寶、不結算、不給 JOB 經驗。
-const ADVT = { on: false, cls: '', recs: {}, lv: 1 }
+const ADVT = { on: false, cls: '', recs: {}, lv: 1, reh: false } // reh：這場試玩是「首次二轉預演」的延續
 const ADVT_LV = [1, 20, 40, 55, 70]
 const advtRec = (cls) => jobFix(cls, ADVT.recs[cls])
 function advtStart(cls, lv) {
     const base = CLASSES[cls].base, b0 = save.job && save.job[base], bn = {}
-    ADVT.on = false; const real = b0 ? jobRec(base) : null
+    ADVT.on = false; ADVT.reh = false; const real = b0 ? jobRec(base) : null
     if (real) for (const id in real.n) bn[id] = real.n[id]
     ADVT.recs = { [base]: { lv: JOB_MAX, xp: 0, n: bn, load: real ? real.load.slice() : null, rs: 1, xv: JOB_XV }, [cls]: { lv, xp: 0, n: {}, load: null, rs: 1, xv: JOB_XV } }
     for (const k of JT[base].skills) if (!bn[k]) bn[k] = 1 // 試玩的一轉紀錄：六招都學會（配點沿用你自己的）
@@ -2605,7 +2620,7 @@ function advtStart(cls, lv) {
     ADVT.cls = cls; ADVT.lv = lv; ADVT.on = true
     advAuto(cls)
 }
-function advtEnd() { ADVT.on = false; ADVT.recs = {}; ADVT.cls = '' }
+function advtEnd() { ADVT.on = false; ADVT.recs = {}; ADVT.cls = ''; ADVT.reh = false }
 // 自動配點（試玩用）：照技能樹的順序把學得起的節點學起來，再把四招二轉技能帶上
 function advAuto(cls) {
     const r = jobRec(cls), N = NODES[cls]; r.n = {}; r.load = null; jobFix(cls, r)
@@ -8847,7 +8862,9 @@ const NPCS = [
         fn: () => { if (enhOn()) return openForge(); renderShop(); refreshMenu(); show('#shop', true) } },
     // 多人團本（Beta）：風車旁的討伐團長。功能開放的玩家才看得到（開關在伺服器 game_config 'raid'）
     { id: 'raid', img: 'npcRaid', name: '葛蕾塔', title: '討伐團長', x: 1500, y: 668, on: () => !!RAID && RAID.show(), lines: () => RAID_SAY, act: '☠ 葛蕾塔：團隊討伐', fn: () => RAID.open() },
-    { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, hi: '想換一條路走？公會隨時為你敞開。', act: '✦ 雷恩：職業切換', fn: () => openGuild() },
+    { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, // 二轉資格剛到：頭上亮 ✦、台詞與互動鈕換成「二轉之路」
+      get hi() { return advPendBase() ? '你的氣息變了……過來，我有話要對你說。' : '想換一條路走？公會隨時為你敞開。' },
+      get act() { return advPendBase() ? '✦ 雷恩：二轉之路' : '✦ 雷恩：職業切換' }, fn: () => guildTalk() },
     // 招魂師：招魂祭壇、魂魄、融合、收藏與招魂幡。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
     // v1.8.0：搬到村莊西側的招魂祭壇（原教堂的位置），站在台階右前方
     { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 238, y: 962, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
@@ -9040,6 +9057,7 @@ function bcParts(x) {
         const D0 = DUNGEONS.find((g) => g.id === d.dg), who = [cleanText(d.n, 20) || '勇者', '#fff'], at = D0 ? `〈${D0.name}〉` : '遠方'
         return d.m === 'now' ? ['⚡', 'aw', '勇者', who, '於', at, '受到神秘力量的召喚，化身為', [F.name, F.c[0]], '！'] : ['⚡', 'aw', '勇者', who, '於', at, '的生死絕境中，覺醒了', [F.name, F.c[0]], '的力量！']
     }
+    if (x.kind === 'adv') { const C = CLASSES[d.c]; if (!C || !C.base) return null; return ['✦', 'awk1', '二轉達成！', [cleanText(d.n, 20) || '勇者', '#fff'], ' 完成了二轉，成為', [C.name, C.c], '！'] } // 二轉達成（job_adv_bc；每個帳號每條職業線一則）
     const I = ITEMS[d.k]; if (!I) return null
     const q = clamp(d.q | 0, 0, RARITY.length - 1), it = [I.name, RARITY[q][1]], name = cleanText(d.n, 20) || '勇者'
     if (x.kind === 'tf' && q >= 4) return ['☠', 'aw', '傳說降臨！', [name, '#fff'], d.src === 'fuse' ? ' 在魂魄融合中喚醒了 ' : d.src === 'sum' ? ' 在招魂祭壇招來了 ' : ' 於討伐中奪得了 ', it, '！'] // 紅色魂魄：全服傳說廣播
@@ -9668,11 +9686,238 @@ function advtHud() {
     let el = $('#advtBar')
     if (!ADVT.on) { if (el) el.remove(); if (state === 'town') { renderGear(); jobHud() } return }
     if (!el) { el = document.createElement('div'); el.id = 'advtBar'; $('#town').appendChild(el) }
-    el.innerHTML = `<b style="color:${CLASSES[ADVT.cls].c}">二轉試玩：${CLASSES[ADVT.cls].name} Lv ${ADVT.lv}</b><span>出征為演習，不掉寶、不給經驗</span><button type="button">結束</button>`
+    el.innerHTML = `<b style="color:${CLASSES[ADVT.cls].c}">${ADVT.reh ? '首次二轉預演' : '二轉試玩'}：${CLASSES[ADVT.cls].name} Lv ${ADVT.lv}</b><span>出征為演習，不掉寶、不給經驗</span><button type="button">結束</button>`
     el.querySelector('button').onclick = () => { advtEnd(); advtHud(); chatLine('sys', '', '【測試】已結束二轉試玩。') }
     need([heroG(mySpr())].filter(Boolean), true); if (state === 'town') { renderGear(); jobHud() }
 }
-function openGuild() { initAudio(); tone(760, 0.06, 'triangle', 0.05); crOpen('guild') }
+// ── 正式二轉流程（Beta v180）
+//    一轉 JOB Lv 50 → 城鎮提示卡＋雷恩頭上的 ✦ → 和雷恩對話（只有第一次）→ 公會只列出這條職業線的分支 → 立誓 → 轉職儀式 → 配置出征技能 → 首次出征。
+//    「第一次解鎖」才有儀式：同一職業線的第一個分支＝完整儀式，第二個分支＝短儀式；之後在公會切換已經解鎖的職業＝一般轉職，不重播。
+//    解鎖紀錄寫在存檔原本的 job 紀錄裡（ua 解鎖時間、ad 已和雷恩談過、ah 已提示、fs 已首次出征）；伺服器 _job_guard 會原樣保留紀錄裡的其他欄位。
+//    舊的 Beta 二轉玩家：紀錄裡已經有等級、經驗或配點，或目前就是那個職業 → 視為已解鎖，不補演儀式。
+// 測試玩家的「預演首次轉職」：不必把一轉練到 Lv 50，也不寫存檔——ADVR 只在記憶體；儀式後接二轉試玩（ADVT，演習場次）
+const ADVR = { on: false, base: '', talked: false, told: false }
+const ADVM = { t: -1e9, b: '' } // 雷恩頭上 ✦ 的快取（每 0.8 秒重算一次）
+const advRaw = (k) => (save.job && save.job[k]) || null
+const advUnl = (k) => { if (ADVR.on) return false; const r = advRaw(k); return !!r && (!!r.ua || (r.lv | 0) > 1 || (+r.xp || 0) > 0 || Object.keys(r.n || {}).some((id) => NODES[k] && NODES[k][id] && NODES[k][id].cost) || save.cls === k) }
+const advElig = (k) => (ADVR.on ? !!CLASSES[k] && CLASSES[k].base === ADVR.base && !!JOB_ADV[k] : advUse(k)) // 存檔裡真的有資格（不看試玩紀錄）
+const advFresh = (k) => !!CLASSES[k] && !!CLASSES[k].base && advElig(k) && !advUnl(k) // 有資格、還沒踏上過的分支
+// 有資格、但這條職業線一個分支都還沒踏上：雷恩頭上亮 ✦（目前職業的那條線優先）
+function advPendBase() {
+    const now = performance.now(); if (now - ADVM.t < 800) return ADVM.b
+    ADVM.t = now; let b = ''
+    if (ADVR.on) b = ADVR.base
+    else if (!ADVT.on && advOn() && jobOn()) {
+        const cur = CLASSES[save.cls] ? bcOf(save.cls) : 'knight'
+        b = [cur, ...Object.keys(CLASSES).filter((k) => !CLASSES[k].base && k !== cur)].find((x) => classOn(x) && advList(x).some(advElig) && !advList(x).some(advUnl)) || ''
+    }
+    return (ADVM.b = b)
+}
+const advTalked = (b) => (ADVR.on ? ADVR.talked : !!(advRaw(b) && advRaw(b).ad))
+function advTalkSet(b) { ADVM.t = -1e9; if (ADVR.on) { ADVR.talked = true; return } const r = advRaw(b); if (r && !r.ad) { r.ad = 1; persist() } }
+function advLines(b) {
+    const B = CLASSES[b], L = advList(b), nm = L.map((k) => `「${CLASSES[k].name}」`).join('、')
+    return [`${save.name || '勇者'}……你身上的氣息不一樣了。${B.name}的修行，你已經走到了盡頭。`,
+        `盡頭之後，還有更高的境界。${B.name}的道路在這裡分成${['', '一', '兩', '三', '四'][L.length] || L.length}條：${nm}。`,
+        `每一條都是全新的力量——專屬的普攻、四招新技能、新的能量技。${B.name}練成的一切，都會跟著你走。`,
+        '去看看它們戰鬥的樣子。選定了，就在公會立下誓言吧。往後想換回來、或走另一條路，公會也隨時為你敞開。']
+}
+// 和雷恩說話：二轉資格剛到、還沒談過 → 先對話，對話完直接打開「這條職業線」的公會；其他時候直接打開公會
+function guildTalk() {
+    const b = advPendBase()
+    if (b && !advTalked(b) && Q.say('guild', advLines(b), () => { advTalkSet(b); openGuild(b) })) return
+    openGuild(b)
+}
+function openGuild(focus) { initAudio(); tone(760, 0.06, 'triangle', 0.05); crOpen('guild', typeof focus === 'string' ? focus : '') }
+// 雷恩頭上的 ✦（城鎮畫面，螢幕座標）
+function advMark(x, y, t) {
+    const b = Math.sin(t * 3) * 3, s = 1 + 0.08 * Math.sin(t * 6)
+    ctx.save(); ctx.translate(x, y + b); ctx.scale(s, s)
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 24); g.addColorStop(0, 'rgba(255,215,102,0.55)'); g.addColorStop(1, 'rgba(255,215,102,0)')
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over'
+    ctx.font = `bold 24px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = '#3a2200'; ctx.strokeText('✦', 0, 0); ctx.fillStyle = '#ffd766'; ctx.fillText('✦', 0, 0)
+    ctx.restore()
+}
+// 二轉資格的提示卡（每條職業線一次；預演時每次預演一次）
+function advNotice(b, force) {
+    if (state !== 'town' || !b || !CLASSES[b]) return
+    if (!force) {
+        if (ADVR.on) { if (ADVR.told) return; ADVR.told = true }
+        else { const r = advRaw(b); if (!r || r.ah) return; r.ah = 1; persist() }
+    }
+    const B = CLASSES[b], L = advList(b); let el = $('#advNote'); if (el) el.remove()
+    el = document.createElement('div'); el.id = 'advNote'; el.style.setProperty('--c', B.c)
+    el.innerHTML = `<i>✦</i><div class="an"><small>${B.name}・JOB Lv ${JOB_MAX}${ADVR.on ? '・預演' : ''}</small><b>二轉之路已開啟</b><span>到職業公會找雷恩　${L.map((k) => `<em style="color:${CLASSES[k].c}">${CLASSES[k].name}</em>`).join('<s>／</s>')}</span></div><button type="button" class="btn">好</button>`
+    $('#town').appendChild(el)
+    const bye = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400) }
+    el.querySelector('button').onclick = () => { tone(620, 0.06, 'triangle', 0.05); bye() }
+    setTimeout(() => { if (el.isConnected) bye() }, 10000)
+    initAudio(); tone(523, 0.18, 'triangle', 0.07); tone(784, 0.2, 'triangle', 0.07, 0, 0.12); tone(1046, 0.5, 'triangle', 0.08, 0, 0.26)
+    chatLine('sys', '', `✦ ${B.name}的修行已臻圓滿！到村莊西北的職業公會找雷恩，開啟二轉之路。`)
+}
+// 測試玩家：預演首次轉職（不寫存檔）。先結束試玩，假裝這條職業線剛練到 Lv 50，從城鎮提示開始走一遍
+function advRehearse(base) {
+    if (ADVT.on) { advtEnd(); advtHud() }
+    Object.assign(ADVR, { on: true, base, talked: false, told: false }); ADVM.t = -1e9
+    crClose()
+    chatLine('sys', '', `【測試】首次二轉預演：假裝${CLASSES[base].name}剛練到 JOB Lv ${JOB_MAX}，從提示 → 找雷恩 → 選分支 → 轉職儀式 → 配置 → 出征走一遍。預演只在這台裝置的記憶體，不寫入存檔；儀式後的出征是演習。`)
+    setTimeout(() => advNotice(base), 500)
+}
+function advrEnd() { ADVR.on = false; ADVR.base = ''; ADVM.t = -1e9 }
+// 立誓：真的轉職（存檔）或預演（試玩紀錄），然後播轉職儀式
+function advRitual(k) {
+    const C = CLASSES[k], base = C.base, reh = ADVR.on, full = !advList(base).some(advUnl)
+    if (reh) {
+        advrEnd(); advtStart(k, 1); ADVT.reh = true
+        const r = jobRec(k); r.n = {}; r.load = null; jobFix(k, r); r.ua = Date.now() // 和真正剛轉職一樣：Lv 1、只有免費的第一招
+    } else {
+        if (!advElig(k)) return crForm()
+        if (ADVT.on) { advtEnd(); advtHud() }
+        if (!setClass(k)) return crForm()
+        save.skin = ''; const r = jobRec(k); if (!r.ua) r.ua = Date.now(); persist(); NET.acc = 9; ADVM.t = -1e9
+        if (full) advBc(k)
+    }
+    ritStart(k, base, full, reh)
+}
+// 全服廣播：這個職業線的第一次二轉（伺服器檢查資格；測試玩家只在 Beta 廣播）。失敗就算了——廣播只是錦上添花
+function advBc(k) {
+    if (!OLA || !ACCT.user) return
+    OLA.rpc('job_adv_bc', { p_cls: k }).then((r) => { if (r && r.ok && r.bc) bcSend(r.bc) }).catch(() => { })
+}
+// 轉職後的下一步：第一次出征
+function advAfter() {
+    if (state !== 'town') return
+    const C = CLASSES[myRunCls()]; if (!C || !C.base) return
+    tone(660, 0.1, 'triangle', 0.06); tone(880, 0.18, 'triangle', 0.06, 0, 0.1)
+    chatLine('sys', '', `✦ ${C.name}準備就緒——到水池旁找討伐官巴洛克，展開${C.name}的第一次出征吧！`)
+}
+// 首次以二轉職業出征：進場標題之後再補一次「首次出征」（每個二轉職業一次）
+function advFirst() {
+    if (!G || G.raid || G.ghost || !G.C || !G.C.base) return
+    const k = G.cls, r = jobRec(k); if (!r.ua || r.fs) return
+    r.fs = 1; if (!ADVT.on) persist()
+    setTimeout(() => { if (state === 'play' && G && G.cls === k) { banner(`✦ ${CLASSES[k].name}・首次出征`); tone(523, 0.16, 'triangle', 0.06); tone(784, 0.3, 'triangle', 0.06, 0, 0.12) } }, 2800)
+}
+
+// ── 轉職儀式（在職業展示廳的畫布上演出）
+//    完整版約 6 秒：一轉的身影站在法陣中央集氣 → 光柱與閃光中換成二轉 → 職業名稱 → 自動施放能量技 → 新力量一覽卡。
+//    短版（同一職業線的第二個分支）約 3.5 秒。隨時可以「跳過」。
+const RIT = { on: false, k: '', from: '', full: true, reh: false, t: 0, sw: 0, tt: 0, cast: 0, card: 0, swapped: false, titled: false, casted: false, carded: false, demo: false, sfx: 0, zy: 0.58 }
+function ritStart(k, from, full, reh) {
+    const sw = full ? 2.9 : 1.3
+    Object.assign(RIT, { on: true, k, from, full, reh, t: 0, sw, tt: sw + 0.25, cast: sw + 0.7, card: full ? 6.2 : 3.6, swapped: false, titled: false, casted: false, carded: false, demo: false, sfx: 0, zy: 0.58 })
+    CR.auto = false; CR.arm = ''; clearTimeout(CR.armT)
+    want(heroG(CLASSES[from].spr)); want(heroG(CLASSES[k].spr))
+    demoGame(from); G.enemies.length = 0
+    const el = $('#create'); el.classList.add('rit'); el.style.setProperty('--c', CLASSES[from].c)
+    let o = $('#advRit'); if (!o) { o = document.createElement('div'); o.id = 'advRit'; el.appendChild(o) }
+    o.innerHTML = '<div class="ritTitle"></div><div class="ritCard"></div><button type="button" class="ritSkip">跳過 ▸▸</button>'
+    o.querySelector('.ritSkip').onclick = ritJump
+    initAudio(); tone(98, full ? 2.8 : 1.2, 'sawtooth', 0.035, 196); tone(147, full ? 2.8 : 1.2, 'triangle', 0.05, 294)
+    ritFit()
+}
+// 儀式時鏡頭：角色站在畫面中間偏下（卡片出現後往上移，讓出下方空間）
+function ritFit() {
+    if (!G || !G.demo) return
+    ZOOM = clamp(Math.min(H / 380, W / (W < 600 ? 320 : 460)), 0.6, 2.4) // 直式手機：角色放大一點，能量技的範圍超出畫面也沒關係
+    RIT.zy += ((RIT.carded ? (W < 600 && H > W ? 0.3 : 0.34) : 0.58) - RIT.zy) * 0.12
+    G.cox = 0; G.coy = 20 - (RIT.zy - 0.5) * H / ZOOM
+}
+function ritSwap() {
+    if (RIT.swapped) return; RIT.swapped = true
+    const k = RIT.k, C = CLASSES[k]
+    CR.cls = k; demoGame(k); G.enemies.length = 0; ritFit()
+    $('#create').style.setProperty('--c', C.c)
+    for (let i = 0; i < 3; i++) G.fx.push({ type: 'ring', x: 0, y: -10, R: 120 + i * 90, t: -i * 0.08, life: 0.6 + i * 0.1, s: 1, g: 2 })
+    G.shake = 14
+    const fl = $('#crFlash'); fl.style.transition = 'none'; fl.style.opacity = 1; requestAnimationFrame(() => { fl.style.transition = 'opacity 1.1s'; fl.style.opacity = 0 })
+    tone(1046, 0.5, 'triangle', 0.09); tone(1318, 0.6, 'triangle', 0.07, 0, 0.08); tone(1568, 0.9, 'triangle', 0.07, 0, 0.16); tone(65, 0.6, 'sawtooth', 0.06, -30)
+}
+function ritTitle() {
+    if (RIT.titled) return; RIT.titled = true
+    const k = RIT.k, C = CLASSES[k], I = CINFO[k], o = $('#advRit .ritTitle'); if (!o) return
+    o.innerHTML = `<small>${RIT.reh ? '預演・' : ''}${RIT.full ? '二轉達成' : '新的道路'}</small><b style="color:${C.c}">${C.name}</b><span>${I ? I.en : ''}</span><em>${I ? I.role : ''}</em>`
+    o.classList.add('on')
+}
+// 二轉後第一次施放能量技（展示用）：換成平常的示範流程，只放能量技
+function ritCast() {
+    if (RIT.casted) return; RIT.casted = true
+    CR.slots = crSlots(RIT.k); CR.slot = Math.max(0, CR.slots.findIndex((s) => s.ult)); CR.ultT = 0.15; CR.spT = 0; CR.spA = rnd(0, TAU); CR.homeT = 0; CR.dashT = 1e9
+    RIT.demo = true
+}
+function ritCard() {
+    if (RIT.carded) return; RIT.carded = true
+    const k = RIT.k, C = CLASSES[k], B = CLASSES[C.base], I = CINFO[k], o = $('#advRit .ritCard'); if (!o) return
+    const ic = (g, c, name, tag) => `<div class="rci" style="--k:${c}"><i>${g}</i><b>${name}</b><small>${tag}</small></div>`
+    const Wb = WEAPONS[C.start], S = JT[k].skills
+    o.innerHTML = `<div class="rch"><b style="color:${C.c}">${C.name}的新力量</b><small>${B.name}的技能與配點效果全部繼承　JOB Lv 1 → ${jobMax(k)}</small></div>`
+        + `<div class="rcr">${ic(Wb.g, Wb.c, Wb.name, '專屬普攻')}<i class="rcs"></i>${S.map((s, i) => ic(WEAPONS[s].g, WEAPONS[s].c, WEAPONS[s].name, i ? `JOB ${JT[k].skLv[i]}` : '已學會')).join('')}<i class="rcs"></i>${ic(I.ult.g, '#ffd04a', I.ult.name, '能量技')}</div>`
+        + (RIT.reh ? '<div class="rcn">預演：你的存檔沒有改變；接下來的出征是演習（不掉寶、不給經驗）。</div>' : '')
+        + `<div class="rcb"><button type="button" class="btn big" data-go="load">⚔ 配置出征技能</button><button type="button" class="btn" data-go="town">返回城鎮</button></div>`
+    o.querySelector('[data-go=load]').onclick = () => { tone(760, 0.07, 'triangle', 0.05); ritEnd(); crClose(); openJob({ tab: 'load', coach: true }) }
+    o.querySelector('[data-go=town]').onclick = () => { tone(520, 0.07, 'triangle', 0.05); ritEnd(); crClose(); advAfter() }
+    o.classList.add('on'); $('#advRit .ritSkip').classList.add('hidden'); const tt = $('#advRit .ritTitle'); if (tt) tt.classList.add('dim') // 卡片已經寫了職業名稱：標題退場，讓出角色上方
+    tone(784, 0.12, 'triangle', 0.05); tone(1175, 0.25, 'triangle', 0.05, 0, 0.1)
+    if (!RIT.reh) chatLine('sys', '', `✦ 你完成了二轉，成為【${C.name}】！`)
+}
+function ritJump() { initAudio(); ritSwap(); ritTitle(); ritCast(); ritCard(); RIT.t = Math.max(RIT.t, RIT.card) }
+function ritEnd() {
+    if (!RIT.on) return
+    RIT.on = false; const el = $('#create'); el.classList.remove('rit'); const o = $('#advRit'); if (o) o.remove()
+    if (RIT.reh) advtHud()
+}
+function ritTick(dt) {
+    const R = RIT; R.t += dt
+    if (!R.swapped) {
+        // 集氣：越來越密的鈴聲
+        const n = Math.floor(R.t / R.sw * (R.full ? 7 : 3)); if (n > R.sfx) { R.sfx = n; tone(520 + n * 90, 0.18, 'sine', 0.045) }
+        G.shake = Math.max(G.shake, R.t / R.sw * 3)
+        if (R.t >= R.sw) ritSwap()
+    }
+    if (R.t >= R.tt) ritTitle()
+    if (R.t >= R.cast) ritCast()
+    if (R.t >= R.card) ritCard()
+    ritFit()
+}
+// 儀式的畫面效果（畫在戰鬥畫面上面，螢幕座標）：暗角、腳下旋轉的法陣、上升的光點、轉換瞬間的光柱
+function ritDraw() {
+    if (!G || !G.demo) return
+    const R = RIT, p = G.p, X = W / 2 + (p.x - G.cox) * ZOOM, Y = H / 2 + (p.y - G.coy + 20) * ZOOM
+    const c = CLASSES[R.swapped ? R.k : R.from].c, pre = R.swapped ? 0 : Math.min(1, R.t / R.sw), post = R.swapped ? Math.max(0, R.t - R.sw) : 0
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    // 暗角：集氣時越來越暗，轉換後慢慢退掉
+    const dk = R.swapped ? Math.max(0.15, 0.6 - post * 0.35) : 0.2 + pre * 0.4
+    const vg = ctx.createRadialGradient(X, Y - 40 * ZOOM, 30 * ZOOM, X, Y - 40 * ZOOM, Math.max(W, H) * 0.75)
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(4,3,8,${dk.toFixed(3)})`); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H)
+    ctx.globalCompositeOperation = 'lighter'
+    // 法陣：集氣時展開、轉換後慢慢淡出
+    const gr = R.swapped ? 1 + post * 0.15 : 0.35 + 0.65 * Math.min(1, pre * 1.6), al = R.swapped ? Math.max(0, 1 - post * 0.5) : Math.min(1, pre * 2)
+    if (al > 0) {
+        const rr = 78 * ZOOM * gr, a = R.t * (R.swapped ? 0.6 : 0.4 + pre * 2.2)
+        ctx.save(); ctx.translate(X, Y); ctx.scale(1, 0.42); ctx.strokeStyle = c; ctx.globalAlpha = al * 0.85
+        ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, rr, 0, TAU); ctx.stroke()
+        ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, rr * 0.8, 0, TAU); ctx.stroke()
+        ctx.beginPath(); for (let i = 0; i < 7; i++) { const q = a + i * TAU * 3 / 7; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(q) * rr * 0.8, Math.sin(q) * rr * 0.8) } ctx.closePath(); ctx.stroke()
+        for (let i = 0; i < 16; i++) { const q = -a * 1.4 + i * TAU / 16; ctx.fillStyle = c; ctx.fillRect(Math.cos(q) * rr * 0.9 - 2, Math.sin(q) * rr * 0.9 - 2, 4, 4) }
+        ctx.restore()
+    }
+    // 上升的光點
+    const nm = R.swapped ? Math.max(0, 1 - post * 0.4) : 0.3 + pre * 0.7
+    if (nm > 0) for (let i = 0; i < 30; i++) {
+        const ph = (R.t * (0.45 + (i % 5) * 0.08) + i * 0.137) % 1, rx = Math.sin(i * 12.9898) * 70 * ZOOM
+        ctx.globalAlpha = Math.sin(ph * Math.PI) * nm; ctx.fillStyle = i % 3 ? c : '#fff3cf'
+        const s = (i % 4 ? 2 : 3) * Math.max(1, ZOOM * 0.8); ctx.fillRect(X + rx * (1 - ph * 0.3), Y - ph * 190 * ZOOM, s, s)
+    }
+    // 光柱：集氣的最後一段變強，轉換後 0.8 秒內消失
+    const pl = R.swapped ? Math.max(0, 1 - post / 0.8) : Math.max(0, (pre - 0.55) / 0.45)
+    if (pl > 0) {
+        const w = (26 + 40 * pl) * ZOOM, lg = ctx.createLinearGradient(X - w, 0, X + w, 0)
+        lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, c); lg.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.globalAlpha = pl * 0.7; ctx.fillStyle = lg; ctx.fillRect(X - w, 0, w * 2, Y + 6 * ZOOM)
+        ctx.globalAlpha = pl * 0.9; ctx.fillStyle = '#fff'; ctx.fillRect(X - w * 0.12, 0, w * 0.24, Y)
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
+}
 // ───────────────────────── job window（職業技能樹／出征配置） ─────────────────────────
 // 資料與規則在前面的 job system 區段；這裡只管畫面。點節點看說明，點兩下（或按說明列的按鈕）學習；已學會的技能可以切換「帶去出征」。
 const JW = { cls: 'knight', sel: '', lastId: '', lastT: 0, rs: 0 }
@@ -9682,9 +9927,14 @@ function jobHud() {
     const on = jobOn(); show('#btnSkill', on); $('#btnEquip img').src = on ? 'assets/ui/btn-gear.png' : 'assets/ui/btn-equip.png'
     if (on) $('#btnSkill').classList.toggle('unread', jobLine(myRunCls()).some((k) => jobFree(k) > 0))
 }
-function openJob(cls) {
+// 打開技能視窗。o.tab：'load'（出征配置）或技能樹的職業；o.sk：出征配置裡先選好的技能；o.coach：二轉剛完成的引導
+// 預設頁：有沒用完的技能點 → 那棵技能樹（二轉優先）；否則出征配置
+function openJob(o) {
     if (!jobOn() || (state !== 'town' && state !== 'menu')) return
-    JW.cls = JW.cur = myRunCls(); JW.sel = ''; JW.rs = 0 // 只看目前職業的技能樹（換職業到公會雷恩那裡轉職）；二轉可以切換看一轉的樹
+    o = o && typeof o === 'object' ? o : {}
+    const cur = JW.cur = myRunCls(), fr = [...jobLine(cur)].reverse().find((k) => jobFree(k) > 0)
+    JW.sel = ''; JW.rs = 0; JW.pick = o.sk ? { sk: o.sk } : null; JW.last = ''; JW.coach = !!o.coach
+    JW.tab = o.tab || fr || 'load'
     initAudio(); tone(760, 0.07, 'triangle', 0.05); hideTip(); show('#job', true); renderJob(); layoutJob(); $('#jobBody').scrollTop = 0; Q.emit('open:job')
 }
 // 視窗大小：和背包／裝備一樣依螢幕縮放；直式手機改成三欄的窄版
@@ -9700,11 +9950,13 @@ function closeJob() {
     show('#job', false); jobHud(); if (expOpen()) renderExp()
     if (!$('#info').classList.contains('hidden')) { const t = $('#infoTitle').textContent; if (t === '討伐委託') openExpedition(); } // 回到原本的面板時更新內容
     if (JW.guild) { JW.guild = false; if (state === 'town') openGuild() } // 從職業公會打開的技能樹：關掉後回到公會
+    if (JW.coach) { JW.coach = false; advAfter() } // 二轉後第一次配置完：提示去出征
 }
 function jobNodeHtml(cls, id) {
     const r = jobRec(cls), d = NODES[cls][id], n = r.n[id] || 0, why = n >= d.max ? '' : jobWhy(cls, id)
     const st = n >= d.max ? 'max' : d.ex && r.n[d.ex] ? 'ex' : !why ? 'can' : n ? 'on' : 'lock'
-    return `<button class="jn k-${d.kind} st-${st}${JW.sel === id ? ' sel' : ''}${d.kind === 'sk' && r.load.includes(id) ? ' carry' : ''}" data-id="${id}" style="--c:${d.c}"><span>${d.g}</span>`
+    const carry = d.kind === 'sk' && jobRec(JW.cur || cls).load.includes(id) // 「出征」標記看目前出征職業的統一配置
+    return `<button class="jn k-${d.kind} st-${st}${JW.sel === id ? ' sel' : ''}${carry ? ' carry' : ''}" data-id="${id}" style="--c:${d.c}"><span>${d.g}</span>`
         + (d.kind === 'sk' ? (n ? '' : '<i>🔒</i>') : `<i>${n}/${d.max}</i>`) + (JT[cls].adv && !n && r.lv < d.lv ? `<em>Lv ${d.lv}</em>` : '') + `<u>${d.name}</u></button>`
 }
 // ── 二轉的技能樹：一次看一條養成路線（專屬普攻／四招技能／鬥氣技／職業被動）。
@@ -9744,29 +9996,27 @@ function jobAdvTree(cls, r) {
     }
     return h + '</div>'
 }
+// ── 技能視窗（v1.15.0 改版）：「出征配置」和「技能養成」分開。
+//    出征配置：只有一套（目前出征的職業），固定普攻＋四個自由欄位＋固定能量技；二轉的技能池＝二轉四招＋一轉六招。
+//    技能樹：一轉、二轉各一頁，只管學習、配點、精通、分歧、奧義與洗點；技能節點上標示「出征」，不再各自有一套攜帶設定。
+//    一轉玩家：同樣的兩種頁面（出征配置＋技能樹），只是沒有二轉的分頁與技能。
 function renderJob() {
-    const cls = JW.cls, Tr = JT[cls], r = jobRec(cls), C = CLASSES[cls], free = jobSpAt(r.lv) - jobSpent(cls, r)
-    const line = jobLine(JW.cur || cls)
-    let h = line.length > 1 ? '<div class="jtabs">' + line.map((k) => `<button class="jtab${k === cls ? ' on' : ''}" data-jt="${k}" style="--c:${CLASSES[k].c}">${CLASSES[k].base ? '二轉' : '一轉'}・${CLASSES[k].name}${jobFree(k) > 0 ? '<i></i>' : ''}</button>`).join('') + (ADVT.on ? '<em>測試試玩中：配點不會存檔</em>' : '') + '</div>' : ''
+    const cur = JW.cur || myRunCls(), line = jobLine(cur), rc = jobRec(cur)
+    if (JW.tab !== 'load' && !line.includes(JW.tab)) JW.tab = 'load'
+    const canAdd = rc.load.length < LOAD_N && jobSkills(cur).some((k) => skHas(cur, k) && !rc.load.includes(k))
+    let h = `<div class="jtabs"><button class="jtab jtl${JW.tab === 'load' ? ' on' : ''}" data-jt="load" style="--c:#ffd766">⚔ 出征配置${canAdd ? '<i></i>' : ''}</button>`
+    for (const k of line) h += `<button class="jtab${JW.tab === k ? ' on' : ''}" data-jt="${k}" style="--c:${CLASSES[k].c}">${line.length > 1 ? (CLASSES[k].base ? '二轉・' : '一轉・') + CLASSES[k].name : CLASSES[k].name + '技能樹'}${jobFree(k) > 0 ? '<i></i>' : ''}</button>`
+    h += (ADVT.on ? '<em>試玩中・不會存檔</em>' : '') + '</div>'
+    $('#job').classList.toggle('ld', JW.tab === 'load')
+    if (JW.tab === 'load') { $('#jobBody').innerHTML = h + loadHtml(cur); renderJobTip(); return }
+    const cls = JW.cls = JW.tab, Tr = JT[cls], r = jobRec(cls), C = CLASSES[cls], free = jobSpAt(r.lv) - jobSpent(cls, r)
     h += `<div class="jsum"><div class="jlv"><b style="color:${C.c}">${C.name}　JOB Lv ${r.lv}</b><small>/ ${jobMax(cls)}</small></div>`
         + `<div class="jxp"><span class="jbar"><i style="width:${r.lv >= jobMax(cls) ? 100 : (r.xp / jobNeed(r.lv, cls)) * 100}%"></i></span><small>${r.lv >= jobMax(cls) ? (C.base ? '已達二轉上限' : '已達一轉上限') : `經驗 ${Math.floor(r.xp).toLocaleString()} / ${jobNeed(r.lv, cls).toLocaleString()}　打倒怪物與成功通關可獲得 JOB 經驗`}</small></div>`
         + `<div class="jsp${free > 0 ? ' has' : ''}"><b>${free}</b><small>可用技能點</small></div></div>`
     if (r.rf) h += '<div class="jadv warn">技能樹已經改版：這個職業的技能點全部退回，請重新分配（JOB 等級與經驗不變）</div>'
     if (JOB_MASTERY[cls]) h += `<div class="jadv ok">✦ ${JOB_MASTERY[cls][2]}（隨 JOB 等級自動成長，不需要技能點）：目前 ${masteryTxt(cls, r.lv)}　JOB ${jobMax(cls)} 時 ${masteryTxt(cls, jobMax(cls))}</div>`
     h += jobAdvRow(cls, r)
-    const h0 = h.length // 二轉：技能樹排在出征配置前面（直式手機一打開就看得到）
-    // 出征配置
-    h += `<div class="jload"><div class="jl-t"><b>出征技能</b><small>${r.load.length} / ${LOAD_N}　副本內升級三選一時，只會出現帶去的技能</small></div><div class="jl-s">`
-    h += `<div class="jslot base" style="--c:${WEAPONS[C.start].c}" title="基礎攻擊"><span>${WEAPONS[C.start].g}</span><u>${WEAPONS[C.start].name}</u></div>`
-    for (let i = 0; i < LOAD_N; i++) { const k = r.load[i]; h += k ? `<button class="jslot" data-un="${k}" style="--c:${WEAPONS[k].c}" title="點一下取消攜帶"><span>${WEAPONS[k].g}</span><u>${WEAPONS[k].name}</u></button>` : '<div class="jslot empty"><span>＋</span><u>空位</u></div>' }
-    h += '</div></div>'
-    if (C.base) { // 二轉：繼承的一轉技能也能帶去出征（在一轉的技能樹學會的才算）
-        const br = jobRec(C.base)
-        h += `<div class="jinh"><div class="jl-t"><b>繼承技能</b><small>${CLASSES[C.base].name}的技能與配點效果全部保留；點一下切換是否帶去出征</small></div><div class="jl-s">`
-        for (const k of JT[C.base].skills) { const on = r.load.includes(k), has = br.n[k]; h += `<button class="jslot${on ? ' on' : ''}${has ? '' : ' no'}" ${has ? (on ? 'data-un' : 'data-load') + `="${k}"` : 'disabled'} style="--c:${WEAPONS[k].c}" title="${has ? (on ? '點一下取消攜帶' : '點一下帶去出征') : '還沒在一轉的技能樹學會'}"><span>${WEAPONS[k].g}</span><u>${WEAPONS[k].name}</u></button>` }
-        h += '</div></div>'
-    }
-    if (Tr.adv) { $('#jobBody').innerHTML = h.slice(0, h0) + jobAdvTree(cls, r) + h.slice(h0); renderJobTip(); return } // 二轉：一次看一條養成路線
+    if (Tr.adv) { $('#jobBody').innerHTML = h + jobAdvTree(cls, r); renderJobTip(); return } // 二轉：一次看一條養成路線
     // 技能的分支（一轉六招）
     h += `<div class="jtree${Tr.skills.length === 4 ? ' c4' : ''}">`
     for (const k of Tr.skills) h += `<div class="jcol">${jobNodeHtml(cls, k)}${jobNodeHtml(cls, k + '_m')}<div class="jpair">${jobNodeHtml(cls, k + '_a')}${jobNodeHtml(cls, k + '_b')}</div>${jobNodeHtml(cls, k + '_x')}</div>`
@@ -9785,7 +10035,77 @@ function renderJob() {
     $('#jobBody').innerHTML = h
     renderJobTip()
 }
+// ── 出征配置頁
+//    上：出征欄（固定普攻｜四個欄位｜固定能量技）＋配置狀態；下：技能池（二轉在上、一轉在下），每招都標示已出征／可帶／未學會。
+//    操作只有「點」：點技能＝帶上（欄位滿了就再點要換掉的那一欄）；點欄位＝選取（下面點一招換進來，或按「卸下」）。不需要拖曳。
+const skSrc = (cls, k) => (jobLine(cls).length > 1 ? (CLASSES[skOwner(cls, k)].base ? '二轉' : '一轉') : '')
+function loadHtml(cls) {
+    const r = jobRec(cls), C = CLASSES[cls], line = jobLine(cls), adv = line.length > 1, P = JW.pick || {}, Wb = WEAPONS[C.start], U = CINFO[cls] && CINFO[cls].ult
+    const full = r.load.length >= LOAD_N, aim = !!P.sk && skHas(cls, P.sk) && !r.load.includes(P.sk) && full // 選了一招沒帶的技能、欄位又滿了：等玩家點要換掉的欄位
+    let h = `<div class="ldw${JW.coach ? ' coach' : ''}${aim ? ' aim' : ''}"><div class="ldh"><b style="color:${C.c}">${C.name}</b><small>JOB Lv ${r.lv}</small><span>出征時帶的技能</span></div><div class="ldbar">`
+    h += `<button type="button" class="lds fix${P.fix === 'basic' ? ' sel' : ''}" data-fix="basic" style="--c:${Wb.c}"><em>${adv ? '專屬普攻' : '基礎攻擊'}</em><span>${Wb.g}</span><u>${Wb.name}</u></button><i class="ldsep"></i>`
+    for (let i = 0; i < LOAD_N; i++) {
+        const k = r.load[i], sel = P.slot === i
+        if (k) { const Wd = WEAPONS[k]; h += `<button type="button" class="lds on${sel ? ' sel' : ''}${aim ? ' tgt' : ''}" data-slot="${i}" style="--c:${Wd.c}"><em>${skSrc(cls, k) || '欄位 ' + (i + 1)}</em><span>${Wd.g}</span><u>${Wd.name}</u></button>` }
+        else h += `<button type="button" class="lds empty${sel ? ' sel' : ''}" data-slot="${i}"><em>欄位 ${i + 1}</em><span>＋</span><u>空欄位</u></button>`
+    }
+    h += `<i class="ldsep"></i><button type="button" class="lds fix ult${P.fix === 'ult' ? ' sel' : ''}" data-fix="ult" style="--c:${C.c}"><em>能量技</em><span>${U ? U.g : '★'}</span><u>${U ? U.name : ''}</u></button></div>`
+    const em = LOAD_N - r.load.length, more = jobSkills(cls).some((k) => skHas(cls, k) && !r.load.includes(k))
+    h += aim ? `<div class="ldst pick">點上面要換掉的那一欄，換成【${WEAPONS[P.sk].name}】</div>`
+        : em ? `<div class="ldst warn">還有 ${em} 個空欄位${more ? '：點下面的技能帶上' : '：學會更多技能就能帶上'}</div>`
+        : `<div class="ldst ok">✓ 配置完成${adv ? '　一轉、二轉技能可以自由搭配' : ''}</div>`
+    for (const o of [...line].reverse()) { // 技能池：二轉（新的力量）在上，一轉（繼承）在下
+        if (!JT[o]) continue
+        const ro = jobRec(o)
+        h += `<div class="ldg"><div class="ldgt" style="--c:${CLASSES[o].c}">${adv ? (CLASSES[o].base ? `二轉・${CLASSES[o].name}` : `一轉・${CLASSES[o].name}（繼承）`) : `${CLASSES[o].name}的技能`}</div><div class="ldgs">`
+        for (const k of JT[o].skills) {
+            const Wd = WEAPONS[k], has = !!ro.n[k], at = r.load.indexOf(k), d = NODES[o][k]
+            const sel = P.sk === k || (P.slot != null && r.load[P.slot] === k), cand = has && at < 0 && P.slot != null
+            const tag = at >= 0 ? '出征中' : has ? '' : ro.lv < d.lv ? `JOB ${d.lv}` : '未學會'
+            h += `<button type="button" class="ldc${at >= 0 ? ' on' : ''}${has ? '' : ' lock'}${sel ? ' sel' : ''}${cand ? ' cand' : ''}${JW.coach && has && at < 0 && CLASSES[o].base ? ' new' : ''}" data-sk="${k}" style="--c:${Wd.c}"><span>${Wd.g}</span><u>${Wd.name}</u>${tag ? `<em>${tag}</em>` : ''}</button>`
+        }
+        h += '</div></div>'
+    }
+    return h + '</div>'
+}
+function loadTip() {
+    const cls = JW.cur, r = jobRec(cls), P = JW.pick || {}, el = $('#jobTip'), adv = jobLine(cls).length > 1
+    if (P.fix) {
+        const C = CLASSES[cls], I = CINFO[cls], b = P.fix === 'basic', Wd = WEAPONS[C.start]
+        el.innerHTML = `<div class="jt-h"><b style="color:${b ? Wd.c : C.c}">${b ? Wd.name : I.ult.name}</b><small>${b ? (adv ? '專屬普攻' : '基礎攻擊') : '能量技'}・每場都會帶著，不佔欄位</small></div><div class="jt-d">${b ? Wd.desc[0] : I.ult.txt}</div>`
+        return
+    }
+    const k = P.sk || (P.slot != null ? r.load[P.slot] : '') || JW.last
+    if (!k) {
+        el.innerHTML = P.slot != null ? `<div class="jt-h"><b>欄位 ${P.slot + 1}</b><small>空的</small></div><div class="jt-d">點下面一招技能放進這一欄。</div>`
+            : JW.coach ? coachTip(cls)
+            : `<div class="jt-h"><b>選擇出征技能</b></div><div class="jt-d">點技能帶上；欄位滿了，再點要換掉的那一欄。點欄位可以卸下或換成別的技能。${adv ? '一轉與二轉的技能任選 4 招。' : ''}</div>`
+        return
+    }
+    const o = skOwner(cls, k), Wd = WEAPONS[k], has = skHas(cls, k), at = r.load.indexOf(k), N = NODES[o], ro = jobRec(o)
+    const sp = Object.keys(N).reduce((s, id) => s + (N[id].col === k ? (ro.n[id] || 0) * N[id].cost : 0), 0), why = has ? '' : jobWhy(o, k)
+    let h = `<div class="jt-h"><b style="color:${Wd.c}">${Wd.name}</b><small>${adv ? (CLASSES[o].base ? '二轉技能' : '一轉技能') : '技能'}${at >= 0 ? `・出征中（欄位 ${at + 1}）` : ''}${has && sp ? `・技能樹投入 ${sp} 點` : ''}</small></div><div class="jt-d">${Wd.desc[0]}`
+    if (!has) h += `<div class="${why ? 'jt-w' : 'jt-n'}">${why || `還沒學會：到${CLASSES[o].name}的技能樹花 ${N[k].cost} 點學習`}</div>`
+    h += '</div><div class="jt-b">'
+    if (!has) h += `<button class="btn big" data-gotree="${k}">到${CLASSES[o].name}技能樹 ›</button>`
+    else {
+        if (at >= 0) h += `<button class="btn" data-take="${at}">卸下</button>`
+        else if (r.load.length < LOAD_N) h += `<button class="btn big" data-put="${k}">帶去出征</button>`
+        else if (P.sk === k) h += '<button class="btn" data-cancel="1">取消替換</button>'
+        h += `<button class="btn" data-gotree="${k}">養成 ›</button>`
+    }
+    el.innerHTML = h + '</div>'
+}
+// 二轉剛完成（儀式後「配置出征技能」）的說明：固定的普攻與能量技、已經帶上的新技能、還沒用的技能點
+function coachTip(cls) {
+    const C = CLASSES[cls], r = jobRec(cls), mine = JT[cls].skills.filter((k) => r.n[k]), off = mine.filter((k) => !r.load.includes(k)), on = mine.filter((k) => r.load.includes(k)), fr = jobFree(cls)
+    return `<div class="jt-h"><b style="color:#ffd766">✦ ${C.name}的第一次出征配置</b></div><div class="jt-d">`
+        + (off.length ? '發光的是剛學會的二轉技能：點一下帶上，欄位滿了再點要換掉的那一欄。' : on.length ? `【${on.map((k) => WEAPONS[k].name).join('、')}】已經帶上了。` : '')
+        + '專屬普攻與能量技固定上陣；一轉的技能全部繼承，和二轉技能一起任選 4 招。'
+        + (fr > 0 ? `<div class="jt-n">還有 ${fr} 點技能點：到上方「二轉・${C.name}」分頁配點。</div>` : '') + '</div>'
+}
 function renderJobTip() {
+    if (JW.tab === 'load') return loadTip()
     const cls = JW.cls, r = jobRec(cls), el = $('#jobTip'), id = JW.sel, d = id && NODES[cls][id]
     const spent = jobSpent(cls, r), cost = jobResetCost(cls)
     const reset = `<button class="btn jreset" data-reset="1"${spent > 0 && save.gold >= cost ? '' : ' disabled'}>${JW.rs ? '再按一次確認洗點' : '洗點' + (cost ? ' ◉ ' + cost : '（首次免費）')}</button>`
@@ -9804,7 +10124,7 @@ function renderJobTip() {
     h += '</div><div class="jt-b">'
     if (n < d.max) h += `<button class="btn big" data-learn="${id}"${why ? ' disabled' : ''}>${d.kind === 'sk' ? '學習技能' : n ? '升級' : '學習'}${d.cost ? `（${d.cost} 點）` : ''}</button>`
     else if (d.kind !== 'sk') h += '<span class="jt-max">已學滿</span>'
-    if (d.kind === 'sk' && n) { const on = r.load.includes(id); h += `<button class="btn${on ? '' : ' big'}" data-load="${id}"${!on && r.load.length >= LOAD_N ? ' disabled' : ''}>${on ? '取消攜帶' : r.load.length >= LOAD_N ? `出征技能已滿（${LOAD_N} 招）` : '帶去出征'}</button>` }
+    if (d.kind === 'sk' && n && jobSkills(JW.cur).includes(id)) { const on = jobRec(JW.cur).load.includes(id); h += `<button class="btn${on ? ' jgo on' : ' jgo'}" data-goload="${id}">${on ? '⚔ 出征中' : '未出征'}・出征配置 ›</button>` } // 只導到出征配置，不在技能樹另外設定攜帶
     el.innerHTML = h + '</div>'
 }
 {
@@ -9814,23 +10134,49 @@ function renderJobTip() {
         const d = NODES[JW.cls][id], big = d.kind === 'x' || d.kind === 'z'; tone(big ? 523 : 660, 0.1, 'triangle', 0.08); tone(big ? 1047 : 990, 0.22, 'triangle', 0.08, 0, 0.09); if (d.kind === 'z') { tone(1568, 0.5, 'sine', 0.07, 0, 0.2); tone(784, 0.6, 'sine', 0.05, 0, 0.2) } again()
         const el = box.querySelector(`.jn[data-id="${id}"]`); if (el) el.classList.add('pop')
     }
+    // 出征配置的回饋：放進去的那一格跳一下＋音效；失敗低音
+    const popSlot = (k) => { const i = jobRec(JW.cur).load.indexOf(k), el = box.querySelector(`.lds[data-slot="${i}"]`); if (el) el.classList.add('pop') }
+    const put = (k, i) => { if (!loadPut(k, i)) { tone(200, 0.12, 'square', 0.04); return false } tone(620, 0.07, 'triangle', 0.07); tone(930, 0.14, 'triangle', 0.06, 0, 0.06); JW.pick = null; JW.last = k; JW.coach = false; again(); popSlot(k); return true }
+    const goTree = (k) => { const o = skOwner(JW.cur, k); if (!o) return; JW.tab = o; JW.pick = null; if (JT[o].adv) JW.rt = k; JW.sel = k; tone(760, 0.05, 'triangle', 0.04); renderJob(); $('#jobBody').scrollTop = 0; const el = box.querySelector(`.jn[data-id="${k}"]`); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }) }
     box.addEventListener('click', (e) => {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
         if (!q('[data-reset]') && JW.rs) { JW.rs = 0; renderJobTip() }
+        if ((el = q('[data-jt]'))) { if (el.dataset.jt !== JW.tab) { JW.tab = el.dataset.jt; JW.sel = ''; JW.pick = null; tone(700, 0.06, 'triangle', 0.05); renderJob(); $('#jobBody').scrollTop = 0 } return }
+        // ── 出征配置
+        if ((el = q('[data-slot]'))) {
+            const i = +el.dataset.slot, P = JW.pick || {}, r = jobRec(JW.cur)
+            if (P.sk && skHas(JW.cur, P.sk) && !r.load.includes(P.sk)) return put(P.sk, i) // 先選了技能 → 換進這一欄
+            JW.pick = P.slot === i ? null : { slot: i }; JW.last = ''; JW.coach = false; tone(880, 0.05, 'sine', 0.04); return again()
+        }
+        if ((el = q('[data-sk]'))) {
+            const k = el.dataset.sk, P = JW.pick || {}, r = jobRec(JW.cur), at = r.load.indexOf(k)
+            JW.coach = false
+            if (!skHas(JW.cur, k)) { JW.pick = P.sk === k ? null : { sk: k }; tone(330, 0.06, 'triangle', 0.04); return again() } // 未學會：看說明＋到技能樹
+            if (at < 0 && P.slot != null) return put(k, P.slot) // 先選了欄位 → 換成這招
+            if (at >= 0) { JW.pick = P.slot === at ? null : { slot: at }; tone(880, 0.05, 'sine', 0.04); return again() } // 已出征：選取它的欄位（可卸下或換掉）
+            if (r.load.length < LOAD_N) return put(k) // 有空欄位：直接帶上
+            JW.pick = P.sk === k ? null : { sk: k }; tone(880, 0.05, 'sine', 0.04); return again() // 欄位滿了：等玩家點要換掉的欄位
+        }
+        if ((el = q('[data-fix]'))) { JW.pick = (JW.pick || {}).fix === el.dataset.fix ? null : { fix: el.dataset.fix }; tone(880, 0.05, 'sine', 0.04); return again() }
+        if ((el = q('[data-put]'))) return put(el.dataset.put)
+        if ((el = q('[data-take]'))) { const r = jobRec(JW.cur), k = r.load[+el.dataset.take]; if (loadTake(+el.dataset.take)) { tone(520, 0.08, 'triangle', 0.06, -160); JW.pick = null; JW.last = k } return again() }
+        if (q('[data-cancel]')) { JW.pick = null; return again() }
+        if ((el = q('[data-gotree]'))) return goTree(el.dataset.gotree)
+        if ((el = q('[data-goload]'))) { JW.tab = 'load'; const k = el.dataset.goload, at = jobRec(JW.cur).load.indexOf(k); JW.pick = at >= 0 ? { slot: at } : { sk: k }; tone(760, 0.05, 'triangle', 0.04); renderJob(); $('#jobBody').scrollTop = 0; return }
+        // ── 技能樹
         if ((el = q('[data-rt]'))) { JW.rt = el.dataset.rt; JW.sel = ''; tone(760, 0.05, 'triangle', 0.04); return again() }
         if ((el = q('.jn'))) {
             const id = el.dataset.id, now = performance.now()
+            if (!id) return
             if (JW.lastId === id && now - JW.lastT < 420) { JW.lastId = ''; return learn(id) }
             JW.lastId = id; JW.lastT = now; JW.sel = id; tone(880, 0.05, 'sine', 0.04)
             for (const x of box.querySelectorAll('.jn.sel')) x.classList.remove('sel'); el.classList.add('sel'); renderJobTip()
         }
-        else if ((el = q('[data-jt]'))) { if (el.dataset.jt !== JW.cls) { JW.cls = el.dataset.jt; JW.sel = ''; tone(700, 0.06, 'triangle', 0.05); renderJob(); $('#jobBody').scrollTop = 0 } }
         else if ((el = q('[data-learn]'))) learn(el.dataset.learn)
-        else if ((el = q('[data-load]')) || (el = q('[data-un]'))) { if (jobToggleLoad(JW.cls, el.dataset.load || el.dataset.un)) { tone(620, 0.08, 'triangle', 0.07); again() } }
         else if ((el = q('[data-reset]'))) {
             if (!JW.rs) { JW.rs = 1; renderJobTip(); return }
-            JW.rs = 0; if (jobReset(JW.cls)) { tone(420, 0.2, 'triangle', 0.08, -200); refreshMenu(); gearToast(`已洗點：${CLASSES[JW.cls].name}的技能點全部退回。`) } again()
+            JW.rs = 0; if (jobReset(JW.cls)) { tone(420, 0.2, 'triangle', 0.08, -200); refreshMenu(); gearToast(`已洗點：${CLASSES[JW.cls].name}的技能點全部退回。${jobRec(JW.cur).load.length < LOAD_N ? '出征配置裡不再會的技能已經卸下。' : ''}`) } again()
         }
         else if (e.target === box) closeJob() // 點視窗外面關閉
     })
@@ -10357,6 +10703,7 @@ function enterTown(fromBattle) {
     if (fromBattle) setTimeout(bindTip, 2500) // 訪客：溫和提醒綁定 Google（最多每 7 天一次）
     if (!T.greeted) { T.greeted = true; chatLine('sys', '', `歡迎來到奧蘭德中央村。找水池旁的討伐官巴洛克接委託出征；告示板的勇者榜是 JOB 排行榜，旁邊的千里魔鏡可以觀看正在出征的勇者。${hasTouch ? '點下方輸入框' : '按 Enter '}可以聊天。`) }
     Q.emit('town', fromBattle)
+    setTimeout(() => { if (state === 'town') { const b = advPendBase(); if (b) advNotice(b) } }, 1200) // 二轉資格：每條職業線提示一次
 }
 function updateTown(dt) {
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
@@ -10926,6 +11273,7 @@ function renderTown() {
         ctx.fillStyle = T.near === n ? 'rgba(122,36,20,0.95)' : 'rgba(20,17,13,0.85)'; rrect(x - w / 2, y - 34, w, 17, 4); ctx.fill()
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1; ctx.stroke()
         ctx.fillStyle = '#f3d48a'; ctx.fillText(n.title, x, y - 21.5)
+        if (n.id === 'guild' && T.near !== n && advPendBase()) advMark(x, y - 54, p.at)
         if (T.near === n && !townBusy()) bubble(n.lines ? n.say : n.hi, x, y - 40)
     }
     for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 69) - 46 : sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
@@ -10984,11 +11332,11 @@ function startGame(dgi, dfi) {
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     if (G.raid) return // 多人團本：音樂與提示由 raid.js 處理
-    playBgm('battle'); banner(G.df.intro); rsEnterNote(); Q.emit('run:start')
+    playBgm('battle'); banner(G.df.intro); rsEnterNote(); Q.emit('run:start'); advFirst()
 }
 // 多人團本進場（raid.js 呼叫）：不經過單人出征的流程（不開單人場次、不帶魂魄、不計單人紀錄）
 function raidGo() { startGame.raid = true; try { startGame(0, 0) } finally { startGame.raid = false } return !!(G && G.raid) }
-function toMenu() { if (RAID) RAID.stop(); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { if (RAID) RAID.stop(); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { ritEnd(); show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     // 結算／暫停共用（設計依據：產品與介面設計 Skill〈五〉資訊層級）：副本與印記一列 → 四格重點數字 → 其餘才是明細列
@@ -11020,7 +11368,7 @@ function jobRows() {
     const mx = r.lv >= jobMax(G.cls), pc = mx ? 100 : clamp(Math.floor(r.xp) / Math.max(1, jobNeed(r.lv, G.cls)) * 100, 0, 100)
     return `<div class="jobrow${up ? ' up' : ''}"><span>${G.C.name} JOB <b>${up ? `Lv ${G.jobLv0} → Lv ${r.lv}` : 'Lv ' + r.lv}</b>${mx ? '（MAX）' : ''}${up ? `<em>技能點 +${sp}</em>` : ''}</span><b>+${G.jobXp.toLocaleString()} 經驗</b></div>`
         + `<div class="jobbar" title="${mx ? 'MAX' : Math.floor(r.xp) + ' / ' + jobNeed(r.lv, G.cls)}"><i style="width:${pc.toFixed(1)}%"></i></div>`
-        + (up && mx && !G.C.base ? '<div class="jobrow"><span>二轉資格</span><b>已取得</b></div>' : '')
+        + (up && mx && !G.C.base && advOn() && advList(G.cls).length ? '<div class="jobrow advq"><span>✦ 二轉之路開啟</span><b>回城找職業公會的雷恩</b></div>' : '')
 }
 // 把這場撿到的強化石放進背包（放不下的記在 stLost）
 function bankStones() {
@@ -14259,7 +14607,7 @@ function demoGame(cls) {
 }
 // 技能列：基礎攻擊、六招技能、必殺技、閃避
 function crSlots(cls) {
-    const C = CLASSES[cls], I = CINFO[cls], out = [{ k: C.start, kind: '基礎攻擊' }]
+    const C = CLASSES[cls], I = CINFO[cls], out = [{ k: C.start, kind: C.base ? '專屬普攻' : '基礎攻擊' }]
     for (const s of JT[cls].skills) out.push({ k: s, kind: '技能' })
     out.push({ ult: 1, kind: '必殺技', name: I.ult.name, g: I.ult.g, c: '#ffd04a', txt: I.ult.txt })
     out.push({ dash: 1, kind: '閃避', name: C.dash, g: C.dash[0], c: '#8fd0ff', txt: I.dash })
@@ -14269,6 +14617,7 @@ function crSlots(cls) {
 // 依畫面上留給戰鬥的空間（#crStage）決定鏡頭縮放與偏移：角色站在那塊空間的正中央
 function crFit() {
     if (!crOpenNow()) return
+    if (RIT.on) return ritFit()
     const el = $('#create'), narrow = W < 860 || W / H < 1.25
     if (narrow !== CR.narrow || !el.dataset.fit) { CR.narrow = narrow; el.dataset.fit = '1'; el.classList.toggle('nar', narrow) }
     const r = $('#crStage').getBoundingClientRect(), fw = Math.max(120, r.width), fh = Math.max(110, r.height)
@@ -14277,11 +14626,13 @@ function crFit() {
 }
 window.addEventListener('resize', () => { if (crOpenNow()) crFit() })
 
-function crOpen(mode) {
+function crOpen(mode, focus) {
     if (!loaded || crOpenNow()) return
     CR.guild = mode === 'guild'; CR.arm = ''; if (CR.guild) mode = 'switch' // 職業公會＝轉職模式＋公會的標題與 JOB 資訊
     CR.mode = mode; CR.back = state === 'town' ? 'town' : 'menu'
-    const want = mode === 'create' ? LG.cls || save.cls : save.cls
+    // focus：剛取得二轉資格時，公會只列出這條職業線（一轉＋各分支），先預覽第一個還沒踏上的分支；「其他職業」可以展開全部
+    CR.focus = CR.guild && focus && CLASSES[focus] && advList(focus).some(advElig) ? focus : ''; CR.all = false
+    const want = mode === 'create' ? LG.cls || save.cls : CR.focus ? advList(CR.focus).find(advFresh) || advList(CR.focus)[0] : save.cls
     CR.cls = classOn(want) ? want : 'knight'; CR.auto = true; CR.max = false; CR.msg = ''; CR.busy = false
     hideTitle(); hideTip(); joyStop(); for (const k in keys) keys[k] = false
     show('#town', false); show('#info', false); show('#hud', false); show('#btnAct', false)
@@ -14297,33 +14648,43 @@ function crKeep() {
 }
 function crClose() {
     if (!crOpenNow()) return
+    if (RIT.on) ritEnd()
     show('#create', false); G = null; CR.pics = []; CR.arm = ''; resize(); state = '' // 先離開展示廳，crKeep 才會把正在預覽的職業也釋放
     crKeep()
     if (CR.back === 'town') { state = 'town'; show('#town', true); townHud(); renderGear(); jobHud(); NET.acc = 9 }
     else { state = 'menu'; LG.phase = ''; acctUI() }
 }
-function crBack() { if (CR.busy) return; tone(520, 0.08, 'triangle', 0.05); crClose() }
+function crBack() {
+    if (CR.busy) return
+    if (RIT.on) { if (!RIT.carded) return ritJump(); ritEnd(); crClose(); return advAfter() } // 儀式中按返回／Esc：先跳到結尾，再按一次回城鎮
+    tone(520, 0.08, 'triangle', 0.05); crClose()
+}
 
 function crBuild() {
     const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
     $('#crTitle').textContent = CR.mode === 'create' ? '建立角色' : CR.guild ? '職業公會' : '職業展示廳'
-    $('#crSub').textContent = CR.mode === 'create' ? '為你的勇者命名，並選擇踏上旅途的第一個職業' : CR.guild ? '雷恩：「選擇你的道路吧，勇者。各職業的 JOB 等級與技能點各自累積，隨時可以回來轉職。」' : '點選職業與招式，看看每一條道路的戰鬥方式'
+    const foc = CR.focus && !CR.all, FB = foc ? CLASSES[CR.focus] : null
+    $('#crSub').textContent = CR.mode === 'create' ? '為你的勇者命名，並選擇踏上旅途的第一個職業' : foc ? `雷恩：「${FB.name}的道路在此分歧。看清楚每一條路的戰鬥方式，再立下誓言。」` : CR.guild ? '雷恩：「選擇你的道路吧，勇者。各職業的 JOB 等級與技能點各自累積，隨時可以回來轉職。」' : '點選職業與招式，看看每一條道路的戰鬥方式'
     const list = $('#crList'); list.innerHTML = ''; CR.pics = []
     let sep = false
-    list.classList.toggle('many', CR.mode !== 'create' && advOn())
+    list.classList.toggle('many', CR.mode !== 'create' && advOn() && !foc); list.classList.toggle('foc', !!foc)
     for (const k in CLASSES) {
         if (!classOn(k)) continue
-        if (CLASSES[k].base) { if (CR.mode === 'create' || !advOn()) continue; if (!sep) { sep = true; add(list, 'div', 'crSep', '二轉') } } // 二轉：建立角色時不出現；公開前只有測試玩家看得到
-        const lock = !!CLASSES[k].base && !advCan(k)
-        const C = CLASSES[k], b = add(list, 'button', 'crCard' + (CLASSES[k].base ? ' adv' : '') + (lock ? ' lock' : '')); b.type = 'button'; b.dataset.k = k; b.style.setProperty('--c', C.c)
+        if (foc && k !== CR.focus && CLASSES[k].base !== CR.focus) continue
+        if (CLASSES[k].base) { if (CR.mode === 'create' || !advOn()) continue; if (!sep) { sep = true; add(list, 'div', 'crSep', foc ? '二轉之路' : '二轉') } } // 二轉：建立角色時不出現；公開前只有測試玩家看得到
+        const lock = !!CLASSES[k].base && !advElig(k), fresh = !lock && advFresh(k)
+        const C = CLASSES[k], b = add(list, 'button', 'crCard' + (CLASSES[k].base ? ' adv' : '') + (lock ? ' lock' : '') + (fresh ? ' fresh' : '')); b.type = 'button'; b.dataset.k = k; b.style.setProperty('--c', C.c)
         const cv = add(b, 'canvas'); cv.width = cv.height = 96; CR.pics.push([cv, k]); if (CR_THUMB[k]) cv.getContext('2d').drawImage(CR_THUMB[k], 0, 0)
         const t = add(b, 'span', 'tx'); add(t, 'b', '', C.name); add(t, 'small', '', C.tag)
         if (lock) add(t, 'i', '', `🔒 ${CLASSES[C.base].name} JOB Lv ${JOB_MAX}`)
+        else if (fresh) add(t, 'i', 'nw', ADVR.on ? '預演・可以轉職' : '✦ 可以轉職')
         else if (CR.mode === 'switch' && jobOn()) add(t, 'i', '', 'JOB Lv ' + jobRec(k).lv)
         if (ADVT.on && ADVT.cls === k) add(b, 'em', '', '試玩中')
+        else if (fresh) add(b, 'em', 'nw', '新')
         else if (CR.mode === 'switch' && k === clsOf(save.cls)) add(b, 'em', '', '目前')
         b.onclick = () => { if (k !== CR.cls) { initAudio(); crPick(k) } }
     }
+    if (CR.focus) { const mb = add(list, 'button', 'crAll', CR.all ? '只看二轉之路 ▴' : '其他職業 ▾'); mb.type = 'button'; mb.onclick = () => { initAudio(); tone(700, 0.05, 'triangle', 0.04); CR.all = !CR.all; crBuild(); crMark() } }
     crForm()
 }
 // 下方的表單：建立角色（名稱輸入）或轉職
@@ -14362,10 +14723,10 @@ function crForm() {
         ok.onclick = () => CR.submit()
         CR.upd = upd; upd()
     } else {
-        const cur = clsOf(save.cls), same = cur === CR.cls && !mySkin(), arm = !same && CR.arm === CR.cls
-        const lock = !!C.base && !advCan(CR.cls), B = C.base ? CLASSES[C.base] : null
-        // 預覽中職業的 JOB 等級（各職業分開累積）；目前職業可以直接打開技能樹
-        if (jobOn() && JT[CR.cls] && !lock) {
+        const cur = clsOf(save.cls), fresh = advFresh(CR.cls), same = !fresh && cur === CR.cls && !mySkin(), arm = !same && CR.arm === CR.cls
+        const lock = !!C.base && !advElig(CR.cls), B = C.base ? CLASSES[C.base] : null
+        // 預覽中職業的 JOB 等級（各職業分開累積）；目前職業可以直接打開技能樹。第一次踏上的分支不顯示（還是 Lv 1，沒有意義）
+        if (jobOn() && JT[CR.cls] && !lock && !fresh) {
             const r = jobRec(CR.cls), jr = add(el, 'div', 'crJob'), fr = jobFree(CR.cls)
             add(jr, 'b', '', `${C.name}　JOB Lv ${r.lv}` + (r.lv >= jobMax(CR.cls) ? '・MAX' : '')).style.color = C.c
             const bar = add(jr, 'span', 'jbar'); add(bar, 'i', '').style.width = (r.lv >= jobMax(CR.cls) ? 100 : (r.xp / jobNeed(r.lv, CR.cls)) * 100) + '%'
@@ -14376,15 +14737,16 @@ function crForm() {
         const who = add(row, 'div', 'crWho'); add(who, 'b', '', save.name || '勇者'); add(who, 'span', '', '目前職業：' + (mySkin() ? '王族（騎士）' : CLASSES[cur].name))
         // 轉職要明確確認：第一次按只是「準備轉職」，再按一次才真的轉；切換預覽或 6 秒沒按就取消
         if (lock) { // 二轉資格未達：顯示條件與目前進度
-            const bl = jobRec(C.base).lv, q = add(el, 'div', 'crQual')
+            const bl = (advRaw(C.base) || { lv: 1 }).lv | 0, q = add(el, 'div', 'crQual')
             add(q, 'b', '', `轉職條件：${B.name} JOB Lv ${JOB_MAX}`); const bar = add(q, 'span', 'jbar'); add(bar, 'i', '').style.width = Math.min(100, (bl / JOB_MAX) * 100) + '%'; add(q, 'em', '', `目前 Lv ${bl}`)
         }
-        const ok = add(row, 'button', 'btn big' + (arm ? ' arm' : ''), lock ? '🔒 尚未取得資格' : same ? '目前職業' : arm ? `確認轉職為${C.name}` : `轉職為${C.name}`); ok.disabled = same || lock; ok.style.setProperty('--c', C.c)
+        const ok = add(row, 'button', 'btn big' + (arm ? ' arm' : '') + (fresh ? ' oath' : ''), lock ? '🔒 尚未取得資格' : same ? '目前職業' : fresh ? (arm ? `立誓：成為${C.name}` : `✦ 踏上${C.name}之路`) : arm ? `確認轉職為${C.name}` : `轉職為${C.name}`); ok.disabled = same || lock; ok.style.setProperty('--c', C.c)
         ok.onclick = () => {
             const k = CR.cls; initAudio()
             if (CR.arm !== k) { CR.arm = k; tone(520, 0.08, 'triangle', 0.05); crForm(); clearTimeout(CR.armT); CR.armT = setTimeout(() => { if (CR.arm === k) { CR.arm = ''; if (crOpenNow() && CR.mode === 'switch') crForm() } }, 6000); return }
             CR.arm = ''; clearTimeout(CR.armT)
-            if (CLASSES[k].base && !advCan(k)) return crForm()
+            if (advFresh(k)) return advRitual(k) // 第一次踏上這個分支：轉職儀式
+            if (CLASSES[k].base && !advElig(k)) return crForm()
             if (ADVT.on) advtEnd()
             if (!setClass(k)) return crForm()
             save.skin = ''; persist(); NET.acc = 9; renderGear(); jobHud()
@@ -14400,13 +14762,17 @@ function crForm() {
             const gb = add(row, 'button', 'btn crNo', mySkin() ? '王族中' : '王族造型'); gb.type = 'button'; gb.disabled = !!mySkin()
             gb.onclick = () => { if (!setClass('knight')) return; save.skin = 'royal'; persist(); NET.acc = 9; renderGear(); jobHud(); chatLine('sys', '', '你換上了【王族】造型。'); crBuild(); crMark(); crKeep() }
         }
-        add(el, 'div', 'crRules' + (arm ? ' warn' : ''), arm ? `預覽不會改變職業。確定要轉職為${C.name}嗎？再按一次「確認轉職」。`
+        add(el, 'div', 'crRules' + (arm ? ' warn' : ''), fresh ? (ADVR.on ? '【預演】不會改變存檔。' : '') + (arm ? `預覽不會改變職業。再按一次「立誓」，正式成為${C.name}。`
+            : `${B.name}的技能與配點效果全部保留、繼續生效；${C.name}從 JOB Lv 1 開始，有自己的技能點與技能樹。轉職免費，之後隨時可以回公會換回${B.name}或另一條分支。`)
+            : arm ? `預覽不會改變職業。確定要轉職為${C.name}嗎？再按一次「確認轉職」。`
             : lock ? `${B.name}的 JOB 等級達到 ${JOB_MAX} 就能在這裡轉職為${C.name}。二轉從 JOB Lv 1 重新成長（上限 ${jobMax(CR.cls)}），繼承${B.name}的全部技能與配點效果；轉職免費，隨時可以換回${B.name}或另一個分支。`
             : C.base ? `${C.name}有自己的 JOB 等級、技能點與技能樹，${B.name}的培養成果完全保留並繼續生效。轉職免費，隨時可以換回${B.name}或另一個分支，各自的進度分開保存。`
             : '點上方的職業只是預覽，不會轉職。轉職不需要任何費用，各職業的 JOB 等級與技能點分開累積，隨時可以換回來。')
         if (C.base && isTester() && CR.back === 'town') { // 測試玩家：二轉試玩（演習場次，不影響存檔與資產）
             const tr = add(el, 'div', 'crTrial'), on = ADVT.on && ADVT.cls === CR.cls
             add(tr, 'b', '', on ? `試玩中 Lv ${ADVT.lv}` : '測試試玩')
+            { const rb = add(tr, 'button', 'btn' + (ADVR.on ? ' on' : ''), ADVR.on ? '結束預演' : '預演首次轉職'); rb.type = 'button'; rb.title = '不必把一轉練到 Lv 50：從城鎮提示開始走一遍首次二轉（只在記憶體，不寫存檔）'
+              rb.onclick = () => { initAudio(); tone(660, 0.1, 'triangle', 0.07); if (!ADVR.on) return advRehearse(CLASSES[CR.cls].base); advrEnd(); chatLine('sys', '', '【測試】已結束首次二轉預演。'); crBuild(); crMark() } }
             for (const lv of ADVT_LV) { const tb = add(tr, 'button', 'btn' + (on && ADVT.lv === lv ? ' on' : ''), 'Lv ' + lv); tb.type = 'button'; tb.onclick = () => { const k = CR.cls; advtStart(k, lv); tone(660, 0.1, 'triangle', 0.07); tone(990, 0.2, 'triangle', 0.07, 0, 0.08); chatLine('sys', '', `【測試】開始試玩${CLASSES[k].name} JOB Lv ${lv}：已自動配點，可到「技能」調整。試玩期間的出征都是演習（不掉寶、不結算、不給經驗），不會改變你的存檔。`); crClose(); advtHud() } }
             if (ADVT.on) { const xb = add(tr, 'button', 'btn crNo', '結束試玩'); xb.type = 'button'; xb.onclick = () => { advtEnd(); advtHud(); chatLine('sys', '', '【測試】已結束二轉試玩。'); crBuild(); crForm(); crKeep() } }
             tr.title = '直接指定二轉 JOB 等級並自動配點，出征為演習場次：不掉寶、不結算、不給經驗，不影響存檔。'; add(tr, 'small', '', '指定等級、自動配點；出征為演習，不影響存檔')
@@ -14489,6 +14855,7 @@ function crSpawn(dt) {
 }
 function crTick(dt, now) {
     if (!G || !G.demo) return
+    if (RIT.on) { ritTick(dt); if (!RIT.demo) { G.dmv = [0, 0, 0]; G.lvlQueue = 0; G.ovNeed = 1e9; update(dt); return } }
     const p = G.p, S = CR.slots[CR.slot]
     crSpawn(dt)
     // 必殺技：一輪結束後隔一下再放
@@ -15748,7 +16115,7 @@ function frame(now) {
         if (state === 'town') renderTown()
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
-        else if (state !== 'menu') render()
+        else if (state !== 'menu') { render(); if (state === 'create' && RIT.on) ritDraw() }
     } catch (e) { loopErr(e) }
 }
 // 開頁：先載城鎮用的小圖＋自己職業的圖集（失敗就一直重試），之後在背景預載最近選的副本
@@ -15802,7 +16169,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
-window.__game = { get RAID() { return RAID }, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { get RAID() { return RAID }, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
