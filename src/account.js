@@ -247,6 +247,8 @@ const api = {
 
     // 用戶端識別（全服重啟用）：'<頻道>.<版本>.<世代>'，由 game.js 設定，每個請求都帶在 x-ol-client 標頭；伺服器據此擋掉重啟後沒重新載入的舊版
     client: '',
+    // 用戶端工作階段（patch-keep）：'<瀏覽器>.<分頁>.<這次載入>'，由 game.js 設定，帶在 x-ol-ctx 標頭；rpc 的 opt.src／opt.seq 會接在後面（存檔的時機與序號）。伺服器只在存檔異常時記下來
+    ctx: '',
     // 伺服器回 { ok: false, reason: 'restart' | 'rslock' } 時通知遊戲端（立刻重新查詢重啟狀態）
     onRestart: null,
     onOps: null,
@@ -255,7 +257,7 @@ const api = {
     async rpc(fn, args, opt) {
         for (let attempt = 0; ; attempt++) {
             const t = (opt && opt.pub) || (!session && opt && opt.anon) ? '' : await token()
-            const r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, ...(t ? { Authorization: 'Bearer ' + t } : {}), 'Content-Type': 'application/json', ...(api.client ? { 'x-ol-client': api.client } : {}) }, body: JSON.stringify(args || {}) })
+            const r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, ...(t ? { Authorization: 'Bearer ' + t } : {}), 'Content-Type': 'application/json', ...(api.client ? { 'x-ol-client': api.client } : {}), ...(api.ctx ? { 'x-ol-ctx': api.ctx + (opt && opt.src ? '.' + opt.src + (opt.seq != null ? '.' + (opt.seq | 0) : '') : '') } : {}) }, body: JSON.stringify(args || {}) })
             if (r.status === 401 && !attempt) { await refresh(true); continue } // token 被伺服器判定過期：換一次再試
             let j = null; try { j = await r.json() } catch (_) { }
             if (!r.ok) { const e = new Error((j && (j.message || j.error)) || 'rpc ' + r.status); e.status = r.status; e.code = j && j.code; throw e }
