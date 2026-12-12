@@ -71,7 +71,7 @@ description: OLDLAND Survivors 的官網（oldland-web）與遊戲公告的同�
 **使用者說可以之後（和遊戲正式發布同一個時段）**
 
 4. 遊戲：把 `OL_NEWS_DRAFT` 的那一筆搬到 `OL_NEWS` 最前面（確認 `v`、`date`），草稿清成 `[]`；依準則〈三〉合併、加 `?v=`。`updates/<id>/` 跟著進正式站根目錄。
-5. 官網：預覽分支合併回 main、刪掉 `preview/`、`node tools/sync-news.mjs`（更新 `data/news.js`、`data/features.js`）、HTML 的 `?v=` 加一，推送。
+5. 官網：預覽分支合併回 main、刪掉 `preview/`、`node tools/sync-news.mjs`（更新 `data/news.js`、`data/features.js`）、HTML 的 `?v=` 加一（**包括 `data/news.js`、`data/features.js` 的引用**：快照內容變了，版本號也要變），推送。
 
 **發布後驗證**
 
@@ -101,4 +101,5 @@ const g = fs.readFileSync('src/game.js', 'utf8'); const i = g.indexOf('const CIN
 
 ## 修訂紀錄
 
+- 2026-12-12：v1.15.0 正式發布時照〈六〉做完一次。補上：快照檔（`data/*.js`）的 `?v=` 也要跟著加（第一次發布時漏了，發布後補成 v=3）；遊戲內視窗在 GM 正式站實測會跳、連到官網正式專題頁。
 - 2026-12-12：建立。二轉大型改版專題「九誓覺醒」：公告分級、遊戲內大型改版視窗（Beta `?v=182`）、官網預覽站與改版專題頁、一份內容多通路、實機擷取流程。
