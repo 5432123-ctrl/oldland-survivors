@@ -15,5 +15,5 @@ select jsonb_build_object(
   'cls_now', (select jsonb_object_agg(c, n) from (select data ->> 'cls' c, count(*) n from public.saves group by 1) z),
   'adv_recs', (select coalesce(jsonb_agg(jsonb_build_object('role', role, 'k', k, 'lv', lv) order by role, k), '[]') from adv),
   'adv_users_by_role', (select coalesce(jsonb_object_agg(role, n), '{}') from (select coalesce(role, '?') role, count(distinct user_id) n from adv group by 1) z),
-  'restart', (select jsonb_agg(jsonb_build_object('id', id, 'ch', ch, 'st', st, 'at', at, 'min_v', min_v) order by id desc) from (select * from public.restarts order by id desc limit 4) r)
+  'restart', (select jsonb_agg(to_jsonb(r) - 'msg' - 'created_by' order by id desc) from (select * from public.restarts order by id desc limit 4) r)
 ) as audit;
