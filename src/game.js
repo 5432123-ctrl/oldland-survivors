@@ -1322,7 +1322,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.15.0'
+const BUILD = '1.15.1'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -8987,6 +8987,7 @@ function netMsg(sub, bytes) {
         { const sf = FORMK[(a[20] | 0) - 1]; soulSeen(o, sf && SOUL_ROW[sf] != null && o.st === 0 ? sf : '', typeof a[21] === 'string' && /^[0-9a-f]{16}$/.test(a[21]) ? a[21] : '') }
         { const c = a[22] | 0; awSeen(o, o.st === 0 && /^1[025][0-5]$/.test(String(c)) ? c : 0, typeof a[23] === 'string' && /^[0-9a-f]{16}$/.test(a[23]) ? a[23] : '') }
         fgxSeen(o, a[24], !wasHere) // a[24]：鐵匠鋪強化的頭頂特效代碼
+        ttSeen(o, o.st === 0 && typeof a[25] === 'string' && /^[0-9a-f]{16}$/.test(a[25]) ? a[25] : '') // a[25]：王者稱號的展示憑證（伺服器核對後才顯示）
         if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
     } else if (sub === 'c') {
         let m; try { m = JSON.parse(txt) } catch (_) { return }
@@ -9011,9 +9012,13 @@ function netTick(dt) {
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...fgxPkt(awPkt(inTown))]) // a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...ttPkt(fgxPkt(awPkt(inTown)), inTown)]) // a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
+}
+function ttPkt(t, inTown) { // 王者稱號的展示憑證放在 a[25]：前面不足的欄位補「沒有」
+    if (!inTown || !TT.tok) return t
+    const d = [0, '', 0, '', 0]; return [...t, ...d.slice(t.length), TT.tok]
 }
 function awPkt(inTown) {
     const sv = inTown && mySoul() && TFS.vt[mySoul()] ? [FORMK.indexOf(mySoul()) + 1, TFS.vt[mySoul()]] : null, aw = inTown && AWT.on && AWT.code && AWT.tok ? [AWT.code, AWT.tok] : null
@@ -9138,44 +9143,219 @@ function bcNext() {
     setTimeout(() => { el.classList.remove('show'); setTimeout(bcNext, 350) }, parts[1] === 'aw' || parts[1] === 'awk3' ? 6500 : parts[1] === 'awk2' ? 5000 : 4000)
 }
 
-// ── 勇者榜（v1.4.1）：JOB 排行榜。伺服器每小時算一次共用的快照（job_rank_get），開榜時才讀；切換分榜不再連線。
-const RK = { tab: 'all', d: null, t: -1e9, busy: false, err: '' }
-const RK_TABS = [['all', '全職業'], ...CLSK.filter((k) => !CLASSES[k].base || ADV_PUBLIC).map((k) => [k, CLASSES[k].name])] // 二轉公開前不列入排行
+// ── 勇者榜（2026-12-13 改版）：五大榜（全職業＋四個職業系）。伺服器每小時一份共用的快照（rank_get），一次取回五個榜（切換頁籤不再連線），本機保留 60 秒。
+//    名次：轉職階段 → JOB 等級 → 這一級的經驗 → 先達成者；滿級的勇者以「第一次滿級的時間」排名（溢出經驗、滿級後繼續出征都不影響）。
+const RK = { b: 'all', d: null, t: -1e9, busy: false, err: '', tryT: -1e9 }
+const RK_SYS = CLSK.filter((k) => !CLASSES[k].base)
+const RK_ICON = { all: '🏆', knight: '🛡️', mage: '🔮', archer: '🏹', swordsman: '⚔️' }
+const rkStage = (k) => { let s = 1, c = k; while (CLASSES[c] && CLASSES[c].base && s < 9) { c = CLASSES[c].base; s++ } return { s, sys: c } }
 function openBoard() {
     openInfo('勇者榜', () => { })
-    rkRender()
-    if (!RK.busy && (!RK.d || performance.now() - RK.t > 60000)) rkFetch()
+    rkRender(); if (!RK.d || performance.now() - RK.t > 60000) rkFetch()
 }
 function rkFetch() {
+    if (RK.busy) return
     if (!OLA || !ACCT.user) { RK.err = '登入後才能查看勇者榜。'; return rkRender() }
-    RK.busy = true; RK.err = ''
-    OLA.rpc('job_rank_get', {}).then((r) => { if (r && r.top) { RK.d = r; RK.t = performance.now() } else RK.err = '勇者榜暫時無法讀取，請稍後再試。' })
+    RK.busy = true; RK.err = ''; RK.tryT = performance.now()
+    OLA.rpc('rank_get', {}).then((r) => { if (r && r.top) { RK.d = r; RK.t = performance.now(); ttSync() } else RK.err = '勇者榜暫時無法讀取，請稍後再試。' })
         .catch(() => { RK.err = '連線不穩，勇者榜暫時無法讀取。' })
         .finally(() => { RK.busy = false; rkRender() })
 }
+// 一列四欄：名次｜勇者｜職業｜等級（欄位標題、名單、我的名次共用同一組欄寬）。滿級的等級是金色並帶小小的 MAX；第一名的名字下方掛上這個榜的王者稱號
+function rkRow(x, me, b) {
+    const C = CLASSES[x.c] || {}, lv = `<b class="rklv${x.m ? ' mx' : ''}">${x.m ? '<i>MAX</i>' : ''}${x.lv | 0}</b>`, cls = `<span class="rkc" style="color:${C.c || '#e9dfc6'}">${fgEsc(C.name || '')}</span>`
+    if (me) return `<span class="rkn"><i>${x.r}</i></span><span class="rknm">我的名次</span>${cls}${lv}`
+    const T1 = x.r === 1 && TITLES[b], tt = T1 ? `<em class="rkttl tt-${b}">${T1.ic}${T1.n}</em>` : ''
+    return `<div class="rkrow${x.r <= 3 ? ' top' + x.r : ''}"><span class="rkn"><i>${x.r}</i></span><span class="rknm"><span>${fgEsc(cleanText(x.n, 20) || '勇者')}</span>${tt}</span>${cls}${lv}</div>`
+}
 function rkRender() {
     if ($('#info').classList.contains('hidden') || $('#infoTitle').textContent !== '勇者榜') return
-    const body = $('#infoBody'), d = RK.d, tab = RK.tab, esc = fgEsc
-    let h = '<div class="rktabs">' + RK_TABS.map(([k, n]) => `<button class="fbtn${k === tab ? ' on' : ''}" data-rk="${k}">${n}</button>`).join('') + '</div>'
-    if (!d) h += `<div class="hint">${RK.err || '讀取中…'}</div>`
+    const body = $('#infoBody'), b = RK.b, src = RK.d
+    const list = src && src.top && src.top[b] || [], me = src && src.me && src.me[b]
+    let h = '<div class="rk2"><div class="rkside"><div class="rkmain">'
+        + [['all', '全職業'], ...RK_SYS.map((k) => [k, CLASSES[k].name + '系'])].map(([k, n]) =>
+            `<button class="fbtn rktab${k === b ? ' on' : ''}" data-rkb="${k}" style="--c:${k === 'all' ? '#ffd766' : CLASSES[k].c}"><i>${RK_ICON[k] || '★'}</i>${n}</button>`).join('') + '</div></div><div class="rkbody">'
+    if (!src) h += `<div class="rklist"><div class="hint">${RK.err || '讀取中…'}</div></div>`
     else {
-        const list = (d.top && d.top[tab]) || []
-        h += '<div class="rklist">'
-        if (!list.length) h += '<div class="hint">還沒有勇者登上這個榜單。</div>'
-        for (const x of list) {
-            const C = CLASSES[x.c] || {}
-            h += `<div class="rkrow${x.r <= 3 ? ' top' + x.r : ''}"><span class="rkn">${x.r <= 3 ? ['🥇', '🥈', '🥉'][x.r - 1] : x.r}</span><span class="rknm">${esc(cleanText(x.n, 20) || '勇者')}</span><span class="rkc" style="color:${C.c || '#e9dfc6'}">${esc(C.name || '')}</span><b>JOB Lv ${x.lv | 0}</b></div>`
-        }
-        h += '</div>'
-        const me = d.me && d.me[tab]
-        h += '<div class="rkme"><span>我的名次</span>' + (d.ex ? '<em>GM／測試帳號不列入排名</em>'
-            : me ? `<b>第 ${me.r} 名</b><span style="color:${(CLASSES[me.c] || {}).c || '#e9dfc6'}">${esc((CLASSES[me.c] || {}).name || '')}</span><b>JOB Lv ${me.lv | 0}</b>`
-            : `<em>尚未上榜${tab === 'all' ? '' : `（還沒有投入${esc(CLASSES[tab].name)}的 JOB 經驗）`}</em>`) + '</div>'
-        const at = d.at ? new Date(+d.at) : null
-        h += `<div class="hint rkfoot">依 JOB 等級排序，同等級時累積 JOB 經驗較多者在前，等級與經驗都相同時先達到的勇者在前；全職業榜每位勇者只以自己最高的職業參與。<br>每小時更新一次${at ? `・最後更新 ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : ''}${me && !d.ex ? '・升級後要等下次更新才會反映' : ''}</div>`
+        h += '<div class="rkhead"><span>名次</span><span>勇者</span><span>職業</span><span>等級</span></div>'
+        h += '<div class="rklist">' + (list.length ? list.map((x) => rkRow(x, false, b)).join('') : '<div class="hint">還沒有勇者登上這個榜單。</div>') + '</div>'
+        h += '<div class="rkme">' + (src.ex ? '<span class="rkn">－</span><span class="rknm">我的名次</span><em>GM／測試帳號不列入排名</em>' : me ? rkRow(me, true) : '<span class="rkn">－</span><span class="rknm">我的名次</span><em>尚未上榜</em>') + '</div>'
+        const at = src.at ? new Date(+src.at) : null, n = src.cnt && src.cnt[b]
+        h += `<div class="rkfoot"><span>每小時更新${at ? `・${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : ''}${n ? `・${n} 位勇者` : ''}</span>`
+            + '<details><summary>排名規則</summary>轉職階段 → JOB 等級 → 經驗 → 先達成者。滿級的勇者以第一次滿級的時間排名，滿級後繼續出征不會改變名次。每位勇者在每個榜只以自己最高的職業出現一次。<br>'
+            + '每個榜的第一名獲得專屬的王者稱號，顯示在城鎮裡的頭頂；名次被超越時稱號跟著易主。稱號只是榮耀，沒有任何能力加成。</details></div>'
     }
-    body.innerHTML = h
-    for (const b of body.querySelectorAll('[data-rk]')) b.onclick = () => { RK.tab = b.dataset.rk; rkRender() }
+    body.innerHTML = h + '</div></div>'
+    for (const x of body.querySelectorAll('[data-rkb]')) x.onclick = () => { if (RK.b === x.dataset.rkb) return; RK.b = x.dataset.rkb; rkRender(); if (performance.now() - RK.t > 60000) rkFetch() }
+}
+
+// ── 王者稱號（2026-12-13 Beta）：五大榜第一名的專屬動態稱號。資格＝伺服器每小時快照的第一名（rank_get 的 top[榜][0]、r = 1），
+//    跟著排行榜每小時易主、不永久持有、沒有任何戰鬥加成。GM／測試帳號本來就不在榜上。城鎮裡以名字（全服唯一）對應頭頂的稱號。
+//    同一人拿到多個第一名：頭頂只掛一面——全職業 > 自己目前職業所屬的系 > 固定順序；其他的第一名化成稱號牌右側的小徽記。
+//    城鎮裡每 10 分鐘向伺服器讀一次勇者榜（戰鬥中不連線）；只畫畫面內的持有者，牌子與光暈都預先畫好，每幀只做貼圖與少量光點。
+const TITLES = {
+    all: { n: '奧蘭德霸主', ic: '👑', c: '#fff1b8', c2: '#ffb52e', e: '#ffd766', bg: ['#6a1a0c', '#2a0604'] },
+    knight: { n: '聖壁騎士王', ic: '🛡️', c: '#eef8ff', c2: '#7cc2ff', e: '#9cd0ff', bg: ['#1c3d63', '#0a1728'] },
+    mage: { n: '奧術賢王', ic: '🔮', c: '#f6ebff', c2: '#bb86ff', e: '#c79bff', bg: ['#3b1a5e', '#140828'] },
+    archer: { n: '天穹箭王', ic: '🏹', c: '#f0ffe2', c2: '#8fdc5a', e: '#9be36a', bg: ['#1f4416', '#0a1a07'] },
+    swordsman: { n: '無雙劍聖', ic: '⚔️', c: '#fff0ea', c2: '#ff8562', e: '#ff8a6a', bg: ['#5a1a12', '#220705'] },
+}
+const TT_ORD = ['all', 'knight', 'mage', 'archer', 'swordsman']
+// by：名字 → 拿到第一名的榜（依 TT_ORD 排好），只用在自己與勇者榜清單。
+// 城鎮裡別人的頭頂稱號不看名字（名字是各用戶端自己送的）：持有者向伺服器取展示憑證（綁帳號＋這次連線的大廳代號，10 分鐘一換）隨位置送出，
+// 看到的人把「名字｜大廳代號｜憑證」批次交給 rank_title_ok，由伺服器回答他目前是哪些榜的第一名（ok：key → 榜陣列或 null）
+const TT = { by: new Map(), plate: {}, aura: {}, tok: '', tokT: -1e9, tokBusy: false, ok: new Map(), q: new Map(), busy: false, t: 0, back: 0 }
+function ttSync() {
+    TT.by.clear(); const top = RK.d && RK.d.top; if (!top) return
+    for (const b of TT_ORD) { const x = top[b] && top[b][0]; if (!x || x.r !== 1 || !x.n) continue; const n = cleanText(x.n, 20); if (!TT.by.has(n)) TT.by.set(n, []); TT.by.get(n).push(b) }
+    ttNotice()
+}
+// 這個人頭頂掛哪一面（k）、另外還有哪些第一名（ex）
+function ttFor(o) {
+    if (!TT.by.size) return null
+    let bs = null
+    if (o.k === 0) bs = save.name && TT.by.get(save.name)
+    else if (o.ttK) { const v = TT.ok.get(o.ttK); if (v === undefined) { if (TT.q.size < 20) TT.q.set(o.ttK, 1) } else bs = v }
+    if (!bs || !bs.length) return null
+    const cls = o.k === 0 ? clsOf(save.cls) : CLSK[o.cls], sys = cls ? rkStage(cls).sys : ''
+    const k = bs.includes('all') ? 'all' : bs.includes(sys) ? sys : bs[0]
+    if (!o.ttR || o.ttR.k !== k || o.ttR.bs !== bs) o.ttR = { k, bs, ex: bs.filter((b) => b !== k) }
+    return o.ttR
+}
+// 自己得到／失去稱號：得到時橫幅＋聊天提示；失去時只在聊天輕聲提示（每個帳號記在本機，換裝置會再提示一次，無妨）
+function ttNotice() {
+    if (!save.name || !ACCT.user) return
+    const mine = TT.by.get(save.name) || [], key = 'ol_tt_' + ACCT.user.id
+    let old = []; try { old = JSON.parse(localStorage.getItem(key) || '[]') } catch (_) { }
+    const got = mine.filter((b) => !old.includes(b)), lost = old.filter((b) => !mine.includes(b))
+    if (got.length || lost.length) try { localStorage.setItem(key, JSON.stringify(mine)) } catch (_) { }
+    const bn = (b) => (b === 'all' ? '全職業' : CLASSES[b].name + '系')
+    if (got.length) { const b = got.includes('all') ? 'all' : got[0]; banner(`${TITLES[b].ic} 王者稱號「${TITLES[b].n}」`); tone(784, 0.16, 'triangle', 0.07); tone(1046, 0.16, 'triangle', 0.07, 0, 0.13); tone(1568, 0.4, 'triangle', 0.06, 0, 0.26) }
+    for (const b of got) chatLine('sys', '', `${TITLES[b].ic} 你登上了勇者榜${bn(b)}第一名，獲得王者稱號「${TITLES[b].n}」！在城鎮裡，所有勇者都看得到。`)
+    for (const b of lost) chatLine('sys', '', `王者稱號「${TITLES[b].n}」已由其他勇者奪下。重回${bn(b)}第一名就能奪回。`)
+}
+// 城鎮裡定期更新（10 分鐘）；讀取失敗 1 分鐘後才再試
+function ttTick() {
+    const now = performance.now()
+    if (ACCT.user && OLA && !RK.busy && now - RK.t > 600000 && now - RK.tryT > 60000) rkFetch()
+    // 自己是第一名：取展示憑證（8 分鐘換一次；伺服器接受這個與上一個 10 分鐘時段）
+    if (!save.name || !TT.by.has(save.name)) { TT.tok = ''; TT.tokT = -1e9 }
+    else if (ACCT.user && OLA && !TT.tokBusy && now - TT.tokT > 480000) ttTokFetch()
+    ttVerifyFlush()
+}
+async function ttTokFetch() {
+    TT.tokBusy = true; TT.tokT = performance.now()
+    let r = null; try { r = await OLA.rpc('rank_title_tok', { p_nid: NET.id }) } catch (e) { if (noFn(e)) TT.tokT = Infinity }
+    TT.tokBusy = false; TT.tok = r && r.ok && typeof r.tok === 'string' && /^[0-9a-f]{16}$/.test(r.tok) ? r.tok : ''
+}
+function ttSeen(o, tok) { o.ttK = tok ? o.name + '|' + o.id + '|' + tok : '' } // 收到別人的位置：記下他送的憑證（還沒核對）
+async function ttVerifyFlush() {
+    const now = performance.now(); if (TT.busy || !TT.q.size || now - TT.t < 1500 || now < TT.back || !OLA || !ACCT.user) return
+    const list = [...TT.q.keys()].slice(0, 20); TT.q.clear(); TT.busy = true; TT.t = now
+    let r = null; try { r = await OLA.rpc('rank_title_ok', { p_q: list.map((k) => k.split('|')) }) } catch (e) { TT.back = noFn(e) ? Infinity : performance.now() + 30000 }
+    TT.busy = false; if (!Array.isArray(r)) return
+    if (TT.ok.size > 200) TT.ok.clear()
+    list.forEach((k, i) => { const v = r[i]; TT.ok.set(k, Array.isArray(v) ? TT_ORD.filter((b) => v.includes(b)) : null) })
+}
+// 稱號牌：預先畫好（依裝置像素比），含光暈。回傳 { c 牌子, g 光暈, w, h（CSS px）, ax, ay 錨點＝牌子底部中央, pw, ph, px, py 牌身位置 }
+function ttPlate(k) {
+    if (TT.plate[k]) return TT.plate[k]
+    const d = TITLES[k], top = k === 'all', fs = top ? 15 : 13, s = clamp(DPR, 1, 3)
+    const m = document.createElement('canvas').getContext('2d'); m.font = `bold ${fs}px ${FONT}`
+    const tw = Math.ceil(m.measureText(d.n).width), iw = top ? 0 : 18
+    const pw = tw + iw + (top ? 46 : 22), ph = top ? 25 : 21, mx = 14, mt = top ? 22 : 9, mb = 7
+    const w = pw + mx * 2, h = ph + mt + mb, px = mx, py = mt
+    const mk = () => { const c = document.createElement('canvas'); c.width = Math.ceil(w * s); c.height = Math.ceil(h * s); const g = c.getContext('2d'); g.scale(s, s); return [c, g] }
+    const shape = (g) => {
+        g.beginPath()
+        if (top) { const n = 11; g.moveTo(px + n, py); g.lineTo(px + pw - n, py); g.lineTo(px + pw, py + ph / 2); g.lineTo(px + pw - n, py + ph); g.lineTo(px + n, py + ph); g.lineTo(px, py + ph / 2); g.closePath() }
+        else if (g.roundRect) g.roundRect(px, py, pw, ph, 4); else g.rect(px, py, pw, ph)
+    }
+    // 光暈
+    const [gc, gg] = mk(); gg.shadowColor = d.c2; gg.shadowBlur = top ? 12 : 8; gg.fillStyle = d.c2; shape(gg); gg.fill(); gg.shadowBlur = 0; gg.globalCompositeOperation = 'destination-out'; shape(gg); gg.fill()
+    // 牌子
+    const [c, g] = mk()
+    const bg = g.createLinearGradient(0, py, 0, py + ph); bg.addColorStop(0, d.bg[0]); bg.addColorStop(1, d.bg[1]); g.fillStyle = bg; shape(g); g.fill()
+    const hi = g.createLinearGradient(0, py, 0, py + ph * 0.5); hi.addColorStop(0, 'rgba(255,255,255,0.22)'); hi.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = hi; shape(g); g.fill()
+    g.lineJoin = 'round'; g.lineWidth = top ? 1.6 : 1.2; g.strokeStyle = d.c2; shape(g); g.stroke()
+    if (top) { // 內框＋兩端的金色菱形
+        g.save(); g.translate(px + pw / 2, py + ph / 2); g.scale((pw - 6) / pw, (ph - 5) / ph); g.translate(-(px + pw / 2), -(py + ph / 2)); g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,220,140,0.55)'; shape(g); g.stroke(); g.restore()
+        for (const x of [px + 15, px + pw - 15]) { g.fillStyle = '#ffd766'; g.beginPath(); g.moveTo(x, py + ph / 2 - 3.5); g.lineTo(x + 3, py + ph / 2); g.lineTo(x, py + ph / 2 + 3.5); g.lineTo(x - 3, py + ph / 2); g.closePath(); g.fill() }
+        // 王冠
+        const cx = px + pw / 2, cy = py + 1, cw = 28, ch = 18
+        g.beginPath(); g.moveTo(cx - cw / 2, cy); g.lineTo(cx - cw / 2 - 1, cy - ch + 3); g.lineTo(cx - cw / 4, cy - ch / 2); g.lineTo(cx, cy - ch); g.lineTo(cx + cw / 4, cy - ch / 2); g.lineTo(cx + cw / 2 + 1, cy - ch + 3); g.lineTo(cx + cw / 2, cy); g.closePath()
+        const cg = g.createLinearGradient(0, cy - ch, 0, cy); cg.addColorStop(0, '#fff6c8'); cg.addColorStop(0.5, '#ffcf4a'); cg.addColorStop(1, '#b8740e'); g.fillStyle = cg; g.fill(); g.lineWidth = 1; g.strokeStyle = '#5a3206'; g.stroke()
+        g.fillStyle = '#ff3a4a'; g.fillRect(cx - 2, cy - 8, 4, 4); g.fillStyle = '#6fd0ff'; g.fillRect(cx - 9, cy - 5, 3, 3); g.fillRect(cx + 6, cy - 5, 3, 3)
+        g.fillStyle = '#fff6c8'; for (const [x, y] of [[cx, cy - ch], [cx - cw / 2 - 1, cy - ch + 3], [cx + cw / 2 + 1, cy - ch + 3]]) g.fillRect(x - 1, y - 1, 2, 2)
+    }
+    // 文字（漸層金屬字＋黑邊）
+    g.font = `bold ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'
+    const tx = px + pw / 2 + (iw ? iw / 2 : 0), ty = py + ph / 2 + 0.5
+    if (iw) { g.font = `${fs - 1}px ${FONT}`; g.fillText(d.ic, px + 4 + iw / 2, ty); g.font = `bold ${fs}px ${FONT}` }
+    g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(d.n, tx, ty)
+    const tg = g.createLinearGradient(0, py + 3, 0, py + ph - 3); tg.addColorStop(0, d.c); tg.addColorStop(1, d.c2); g.fillStyle = tg; g.fillText(d.n, tx, ty)
+    return (TT.plate[k] = { c, g: gc, w, h, ax: w / 2, ay: py + ph, pw, ph, px, py })
+}
+// 腳下的光環（世界座標，畫在角色之前）：霸主是旋轉的金色紋章圈＋上升的光點；四大職業系是職業色的淡光環
+function ttAura(o, k, t) {
+    const d = TITLES[k], top = k === 'all'
+    let a = TT.aura[k]
+    if (!a) { a = TT.aura[k] = document.createElement('canvas'); a.width = a.height = 96; const g = a.getContext('2d'), rg = g.createRadialGradient(48, 48, 4, 48, 48, 48); rg.addColorStop(0, d.c2 + 'aa'); rg.addColorStop(0.55, d.c2 + '44'); rg.addColorStop(1, d.c2 + '00'); g.fillStyle = rg; g.fillRect(0, 0, 96, 96) }
+    const R = top ? 40 : 26, pulse = 0.75 + 0.25 * Math.sin(t * 2.4)
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'
+    if (top) { // 身後的光柱
+        let b = TT.beam; if (!b) { b = TT.beam = document.createElement('canvas'); b.width = 32; b.height = 128; const g = b.getContext('2d'), lg = g.createLinearGradient(0, 128, 0, 0); lg.addColorStop(0, 'rgba(255,214,102,0.9)'); lg.addColorStop(1, 'rgba(255,214,102,0)'); g.fillStyle = lg; g.fillRect(0, 0, 32, 128); const hg = g.createLinearGradient(0, 0, 32, 0); hg.addColorStop(0, 'rgba(0,0,0,1)'); hg.addColorStop(0.5, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(0,0,0,1)'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = hg; g.fillRect(0, 0, 32, 128) }
+        ctx.globalAlpha = 0.28 + 0.14 * Math.sin(t * 1.7); ctx.drawImage(b, o.x - 22, o.y - 118, 44, 120)
+    }
+    ctx.globalAlpha = (top ? 0.85 : 0.55) * pulse
+    ctx.drawImage(a, o.x - R, o.y - R * 0.42, R * 2, R * 0.84)
+    if (top) {
+        ctx.translate(o.x, o.y); ctx.scale(1, 0.42); ctx.rotate(t * 0.5)
+        ctx.globalAlpha = 0.8; ctx.strokeStyle = '#ffd766'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.stroke()
+        ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, 27, 0, TAU); ctx.stroke()
+        ctx.fillStyle = '#fff1b8'; for (let i = 0; i < 8; i++) { const an = (i / 8) * TAU; ctx.fillRect(Math.cos(an) * 30.5 - 2, Math.sin(an) * 30.5 - 2, 4, 4) }
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.restore(); ctx.save(); ctx.globalCompositeOperation = 'lighter'
+        for (let i = 0; i < 7; i++) { const ph = (t * 0.45 + i / 7) % 1, x = o.x + Math.sin(i * 2.4 + t * 0.8) * 22, y = o.y - 4 - ph * 78; ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.9; ctx.fillStyle = i % 2 ? '#ffd766' : '#fff6c8'; ctx.fillRect(x - 1, y - 1, 2, 2) }
+    }
+    ctx.restore()
+}
+// 頭頂稱號（螢幕座標）：光暈呼吸 → 牌子 → 掃光 → 各職業的動態光點 → 其他第一名的小徽記
+function ttDraw(r, x, y, t) {
+    const k = r.k, P = ttPlate(k), d = TITLES[k], top = k === 'all'
+    const x0 = Math.round(x - P.ax), y0 = Math.round(y - P.ay)
+    ctx.save()
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * (top ? 3 : 2.2)); ctx.drawImage(P.g, x0, y0, P.w, P.h)
+    ctx.globalAlpha = 1; ctx.drawImage(P.c, x0, y0, P.w, P.h)
+    // 掃光：每 2.6 秒（霸主 2 秒）一道斜光掃過牌身
+    const per = top ? 2 : 2.6, ph = (t % per) / per
+    if (ph < 0.38) {
+        const bx = x0 + P.px + (ph / 0.38) * (P.pw + 30) - 15
+        ctx.beginPath(); ctx.rect(x0 + P.px, y0 + P.py, P.pw, P.ph); ctx.clip()
+        const sg = ctx.createLinearGradient(bx - 12, 0, bx + 12, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.55)'); sg.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = sg; ctx.fillRect(bx - 12, y0 + P.py, 24, P.ph)
+    }
+    ctx.restore()
+    // 各自的動態：霸主＝環繞的星光；騎士＝上升的光盾碎片；法師＝繞行的符文光球；弓手＝掠過的風痕；武士＝飄落的花瓣
+    const cx = x0 + P.px + P.pw / 2, cy = y0 + P.py + P.ph / 2, hw = P.pw / 2 + 6, hh = P.ph / 2 + 5
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'
+    if (top) {
+        for (let i = 0; i < 6; i++) { const an = t * 1.3 + (i / 6) * TAU, sx = cx + Math.cos(an) * (hw + 4), sy = cy + Math.sin(an) * (hh + 3), tw = 0.5 + 0.5 * Math.sin(t * 6 + i * 1.7); ctx.globalAlpha = 0.35 + 0.65 * tw; ctx.fillStyle = '#fff6c8'; const s = 1 + tw * 1.5; ctx.fillRect(sx - s, sy - 0.5, s * 2, 1); ctx.fillRect(sx - 0.5, sy - s, 1, s * 2) }
+    } else if (k === 'knight') {
+        for (let i = 0; i < 4; i++) { const ph = (t * 0.6 + i / 4) % 1, sx = cx + (i - 1.5) * (P.pw / 4.2), sy = cy - ph * 22; ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.85; ctx.fillStyle = i % 2 ? d.c : d.c2; ctx.beginPath(); ctx.moveTo(sx, sy - 3); ctx.lineTo(sx + 2, sy); ctx.lineTo(sx, sy + 3); ctx.lineTo(sx - 2, sy); ctx.closePath(); ctx.fill() }
+    } else if (k === 'mage') {
+        for (let i = 0; i < 3; i++) { const an = t * 1.8 + (i / 3) * TAU, sx = cx + Math.cos(an) * hw, sy = cy + Math.sin(an) * (hh - 1); const fr = Math.sin(an) < 0 ? 0.45 : 1; ctx.globalAlpha = 0.9 * fr; ctx.fillStyle = d.c2; ctx.fillRect(sx - 2, sy - 2, 4, 4); ctx.globalAlpha = 0.5 * fr; ctx.fillStyle = '#fff'; ctx.fillRect(sx - 1, sy - 1, 2, 2) }
+    } else if (k === 'archer') {
+        for (let i = 0; i < 3; i++) { const ph = (t * 0.9 + i / 3) % 1, sy = cy + (i - 1) * (hh - 1), sx = cx - hw - 10 + ph * (hw * 2 + 20); ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.75; ctx.fillStyle = i === 1 ? d.c : d.c2; ctx.fillRect(sx - 7, sy, 14, 1) }
+    } else if (k === 'swordsman') {
+        for (let i = 0; i < 4; i++) { const ph = (t * 0.35 + i / 4) % 1, sx = cx - hw + ((i * 0.27 + ph * 0.6) % 1) * hw * 2 + Math.sin(t * 2 + i) * 3, sy = cy - hh - 6 + ph * (hh * 2 + 14); ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.85; ctx.fillStyle = i % 2 ? '#ffc0cf' : d.c2; ctx.fillRect(sx - 1.5, sy - 1, 3, 2); ctx.fillRect(sx - 0.5, sy - 2, 1, 1) }
+    }
+    ctx.restore()
+    // 其他第一名的小徽記（牌子右側）
+    if (r.ex.length) {
+        ctx.font = `10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+        let ex = x0 + P.px + P.pw + 9
+        for (const b of r.ex) { const e = TITLES[b]; ctx.fillStyle = 'rgba(14,10,6,0.88)'; ctx.beginPath(); ctx.arc(ex, cy, 8, 0, TAU); ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = e.c2; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.fillText(e.ic, ex, cy + 0.5); ex += 18 }
+    }
 }
 
 // ── 千里魔鏡（v1.4.1）：出征情報・觀戰。名單來自大廳的玩家狀態（低頻心跳，不另外連線）；經過時間在本機依心跳推算。
@@ -10809,7 +10989,7 @@ function enterTown(fromBattle) {
     const rf = metaRefund(); boxClaim()
     tfSync(); tfPvStop(); awSync()
     if (RAID) RAID.town()
-    playBgm('menu'); netStart(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
+    playBgm('menu'); netStart(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -10847,6 +11027,7 @@ function updateTown(dt) {
     T.hudAcc += dt; if (T.hudAcc > 0.5) { T.hudAcc = 0; townHud() }
     if (GW.eq) heroPreview()
     mirTick(dt) // 千里魔鏡開著的時候每秒更新出征名單（只用大廳的狀態，不另外連線）
+    ttTick() // 王者稱號：每 10 分鐘向伺服器讀一次勇者榜（只在城鎮）
 }
 const NPC_S = 1.12 // NPC 圖是 64px，站姿約 60px 高；放大一點和 96px 圖格的玩家角色等高
 // 所有城鎮 NPC 的頭頂都在腳底上方約 66px，和玩家（騎士 67、法師 60）一樣高：64px 的 NPC 59×1.12；班洛 88×0.75；酷酷虎 73×0.904；文老爸 69×WEN_S
@@ -11322,6 +11503,8 @@ function renderTown() {
     const st = scnNow()
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
     for (const o of drawList) if (o.k !== 3 && o.k !== 7 && o.k !== 8) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
+    const ttT = performance.now() / 1000
+    if (TT.by.size) for (const o of drawList) if (o.k === 0 || o.k === 4) { const r = ttFor(o); if (r) ttAura(o, r.k, ttT) } // 王者稱號：腳下的光環
     if (STALL.place) stallGhost()
     for (const o of drawList) {
         if (o.k === 3) {
@@ -11376,7 +11559,11 @@ function renderTown() {
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
     }
     if (STALL.on) stallTags(drawList, sx, sy)
-    for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7 && o.k !== 8) tagText(o.k === 0 ? save.name : o.name, sx(o.x), sy(o.y - 70) , o.k === 0 ? '#9bd8ff' : '#fff', 13)
+    for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7 && o.k !== 8) {
+        const r = (o.k === 0 || o.k === 4) && ttFor(o), x = sx(o.x), y = sy(o.y - 70)
+        tagText(o.k === 0 ? save.name : o.name, x, y, r && r.k === 'all' ? '#ffe39a' : o.k === 0 ? '#9bd8ff' : '#fff', 13)
+        if (r) ttDraw(r, x, y - 16, ttT) // 王者稱號：名字上方
+    }
     if (STALL.on) stallTags(drawList, sx, sy, true)
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
     for (const n of wenOn() ? [...NPCS, WEN] : NPCS) {
@@ -16324,7 +16511,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
-window.__game = { get RAID() { return RAID }, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { get RAID() { return RAID }, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
