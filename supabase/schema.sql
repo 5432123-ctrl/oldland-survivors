@@ -486,6 +486,8 @@ insert into public.enh_items (k, kind) values ('t_blade', 'weapon'), ('t_guard',
     on conflict (k) do update set kind = excluded.kind;
 
 -- 新存檔 p_new 裡每件裝備的強化等級 e，不得超過舊存檔 p_old 裡同一件（u 與 k 都相同）的等級；找不到、或同一個 u 出現第二次，就歸零。
+-- 比對範圍：背包、身上、暫存箱（v1.14.3 起含暫存箱：之前從暫存箱搬回背包的強化裝備會被當成新東西歸零；暫存箱裡的等級也照樣不能提高）。
+-- 倉庫不在這裡：倉庫只由 wh_move 存取，save_put 一律以雲端的倉庫為準。
 create or replace function public._enh_clamp(p_new jsonb, p_old jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -503,6 +505,8 @@ begin
         select a.x from jsonb_array_elements(case when jsonb_typeof(p_old -> 'bag') = 'array' then p_old -> 'bag' else '[]'::jsonb end) a(x)
         union all
         select b.x from jsonb_each(case when jsonb_typeof(p_old -> 'eq') = 'object' then p_old -> 'eq' else '{}'::jsonb end) b(kk, x)
+        union all
+        select c.x from jsonb_array_elements(case when jsonb_typeof(p_old -> 'box') = 'array' then p_old -> 'box' else '[]'::jsonb end) c(x)
     loop
         if jsonb_typeof(v) = 'object' and jsonb_typeof(v -> 'e') = 'number' and v ? 'u' then
             prev := prev || jsonb_build_object(v ->> 'u', jsonb_build_object('k', v -> 'k', 'e', v -> 'e'));
@@ -527,6 +531,17 @@ begin
             ok := case when o is not null and o -> 'k' = v -> 'k' and not seen ? (v ->> 'u') then least(e, (o ->> 'e')::integer) else 0 end;
             if v ? 'u' then seen := seen || jsonb_build_object(v ->> 'u', true); end if;
             p_new := jsonb_set(p_new, array['eq', key], case when ok > 0 then jsonb_set(v, '{e}', to_jsonb(ok)) else v - 'e' end);
+        end loop;
+    end if;
+    if jsonb_typeof(p_new -> 'box') = 'array' then
+        for i in 0 .. jsonb_array_length(p_new -> 'box') - 1 loop
+            v := p_new -> 'box' -> i;
+            continue when jsonb_typeof(v) <> 'object' or not v ? 'e';
+            e := case when jsonb_typeof(v -> 'e') = 'number' then greatest(0, least(15, floor((v ->> 'e')::numeric)::integer)) else 0 end;
+            o := prev -> (v ->> 'u');
+            ok := case when o is not null and o -> 'k' = v -> 'k' and not seen ? (v ->> 'u') then least(e, (o ->> 'e')::integer) else 0 end;
+            if v ? 'u' then seen := seen || jsonb_build_object(v ->> 'u', true); end if;
+            p_new := jsonb_set(p_new, array['box', i::text], case when ok > 0 then jsonb_set(v, '{e}', to_jsonb(ok)) else v - 'e' end);
         end loop;
     end if;
     return p_new;

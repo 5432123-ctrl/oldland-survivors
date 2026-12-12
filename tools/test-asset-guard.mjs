@@ -44,6 +44,7 @@ let keepTester = ''
 if (PATCH) {
     const P = fs.readFileSync(new URL('../supabase/patch-keep.sql', import.meta.url), 'utf8'); await q(P); await q(P); console.log('已套用 patch-keep.sql 兩次（基準 ' + PATCH + '）')
     keepTester = await q(`select v #>> '{}' from public.game_config where k = 'keep'`)
+    const E = fs.readFileSync(new URL('../supabase/patch-enhbox.sql', import.meta.url), 'utf8'); await q(E); await q(E); console.log('已套用 patch-enhbox.sql 兩次')
 }
 await q(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`) // 正式服：所有玩家都是嚴格模式
 
@@ -87,7 +88,8 @@ const alogEv = async (u, ev) => +(await q(`select count(*) from public.asset_log
 const it = (u, k, e = 0) => ({ u, k, n: 1, ...(e ? { e } : {}) })
 await hasAnoms()
 // ── 0. 開關（只有演練：正式服更新檔先只對測試玩家開啟）
-if (PATCH) {
+if (PATCH && S.includes('function public._gear_keep(')) console.log('（基準 ' + PATCH + ' 已經內含 patch-keep、keep 由它設定，略過 tester 階段的檢查；正式服演練請用 PATCH=5a82771）')
+else if (PATCH) {
     ok(keepTester === 'tester', '更新檔套用後 keep = tester（一般玩家維持原本的行為）', keepTester)
     const pl = await user({ bag: bagOf([it(1, G3a, 5), it(2, G2a)]), uid: 3 }), te = await user({ bag: bagOf([it(1, G3a, 5), it(2, G2a)]), uid: 3 })
     await q(`update public.profiles set role = 'tester' where id = ${lit(te)}`)
@@ -309,6 +311,45 @@ if (PATCH) {
     }
 }
 
+// ── 13. 暫存箱與強化等級（_enh_clamp，patch-enhbox）：從暫存箱搬回背包不能歸零；暫存箱裡也不能自己提高
+{
+    console.log('\n[13] 暫存箱 ↔ 背包的強化等級')
+    const BX = (items) => items.concat(Array(Math.max(0, 1 - items.length)).fill(null))
+    for (const keep of ['off', 'all']) {
+        await q(`update public.game_config set v = ${lit(JSON.stringify(keep))}::jsonb where k = 'keep'`)
+        {
+            const u = await user({ bag: bagOf([it(2, G2a)]), box: BX([it(1, G3a, 5)]), uid: 3 })
+            const s = await get(u)
+            const r = await rpc(u, 'save_put', { p_data: { ...s.data, bag: bagOf([it(2, G2a), it(1, G3a, 5)]), box: [] }, p_rev: s.rev })
+            const a = await get(u)
+            expect(a.data.bag[1]?.u === 1 && (a.data.bag[1]?.e | 0) === 5, `keep=${keep}：暫存箱 +5 搬回背包仍是 +5`, { r: { ok: r.ok, fixed: r.fixed }, bag1: a.data.bag[1] })
+            if (!OLD && keep === 'all') ok((await anoms(u)).length === 0, 'keep=all：正常的暫存箱 → 背包不會留下誤報的異常紀錄', await anoms(u))
+        }
+        {
+            const u = await user({ box: BX([it(1, G3a, 5)]), uid: 2 })
+            const s = await get(u)
+            await rpc(u, 'save_put', { p_data: { ...s.data, box: [it(1, G3a, 9)] }, p_rev: s.rev })
+            const a = await get(u)
+            expect((a.data.box[0]?.e | 0) === 5, `keep=${keep}：暫存箱裡自己改成 +9 → 還是 +5`, a.data.box)
+        }
+        {
+            const u = await user({ bag: bagOf([it(1, G3a, 3)]), uid: 2 })
+            const s = await get(u)
+            await rpc(u, 'save_put', { p_data: { ...s.data, bag: bagOf([]), box: [it(1, G3a, 3)] }, p_rev: s.rev })
+            const a = await get(u)
+            expect(a.data.box[0]?.u === 1 && (a.data.box[0]?.e | 0) === 3, `keep=${keep}：背包 +3 搬進暫存箱仍是 +3`, a.data.box)
+        }
+        if (keep === 'off') { // 同一件同時出現在背包與暫存箱：只有第一件保留等級（重複的由裝備守恆處理）
+            const u = await user({ box: BX([it(1, G3a, 5)]), uid: 2 })
+            const s = await get(u)
+            await rpc(u, 'save_put', { p_data: { ...s.data, bag: bagOf([it(1, G3a, 5)]), box: [it(1, G3a, 5)] }, p_rev: s.rev })
+            const a = await get(u)
+            expect((a.data.bag[0]?.e | 0) === 5 && !(a.data.box[0]?.e), 'keep=off：同一件複製到背包與暫存箱，只有一件保留 +5', { bag0: a.data.bag[0], box0: a.data.box[0] })
+        }
+    }
+    await q(`update public.game_config set v = '"all"'::jsonb where k = 'keep'`)
+}
+
 // ── 12. 效能：滿背包＋滿暫存箱的存檔
 {
     console.log('\n[12] 效能')
@@ -327,6 +368,15 @@ explain (analyze, format json) select public.save_put(${lit({ ...s.data, gold: 1
     ok(t.length > 0, '量到執行時間')
 }
 
+if (PATCH) { // patch-enhbox 的還原檔：keep=off 時暫存箱搬回背包又會歸零（證明真的回到舊版），而且不會出錯
+    await q(fs.readFileSync(new URL('../supabase/patch-enhbox-rollback.sql', import.meta.url), 'utf8'))
+    await q(`update public.game_config set v = '"off"'::jsonb where k = 'keep'`)
+    const u = await user({ box: [it(1, G3a, 5)], uid: 2 })
+    const s = await get(u)
+    const r = await rpc(u, 'save_put', { p_data: { ...s.data, bag: bagOf([it(1, G3a, 5)]), box: [] }, p_rev: s.rev })
+    ok(r.ok && !((await get(u)).data.bag[0]?.e), 'patch-enhbox 還原檔：回到舊的 _enh_clamp（暫存箱不在比對範圍）', (await get(u)).data.bag[0])
+    await q(`update public.game_config set v = '"all"'::jsonb where k = 'keep'`)
+}
 if (PATCH) { // 還原：回到舊的 save_put，存檔照常、少了的裝備又會被帶走（證明還原檔真的回到舊行為），不會出錯
     await q(fs.readFileSync(new URL('../supabase/patch-keep-rollback.sql', import.meta.url), 'utf8'))
     const u = await user({ bag: bagOf([it(1, G2a), it(2, G3a)]), uid: 3 })
