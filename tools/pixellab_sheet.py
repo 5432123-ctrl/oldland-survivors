@@ -15,11 +15,19 @@ DIRS = ['south', 'south-west', 'west', 'north-west', 'north', 'north-east', 'eas
 def main():
     src, out, cell = sys.argv[1], sys.argv[2], int(sys.argv[3])
     acts = [a.split('=', 1) for a in sys.argv[4:]]
-    def frames(name, d):
+    # 「attack=動作|runatk」：這個動作缺少某個方向時，改用另一個遊戲動作（runatk）同方向的使用者素材（原圖照用、不翻轉不修改；缺的方向要回報使用者補）
+    alt = {}
+    for a in acts:
+        if '|' in a[1]: a[1], alt[a[0]] = a[1].split('|', 1)
+    named = dict(acts)
+    def frames(k, name, d):
         if not name: return []
         p = os.path.join(src, 'animations', name, d)
+        if not os.path.isdir(p) and k in alt:
+            print(f'  ！{k} 缺少 {d} 方向 → 沿用 {alt[k]} 的 {d}（{named[alt[k]]}）')
+            p = os.path.join(src, 'animations', named[alt[k]], d)
         return [Image.open(os.path.join(p, f)).convert('RGBA') for f in sorted(os.listdir(p)) if f.endswith('.png')]
-    rows = [frames(name, d) for _, name in acts for d in DIRS]
+    rows = [frames(k, name, d) for k, name in acts for d in DIRS]
     cols = max(len(r) for r in rows)
     sheet = Image.new('RGBA', (cols * cell, len(rows) * cell), (0, 0, 0, 0))
     for ri, r in enumerate(rows):

@@ -1,0 +1,145 @@
+// 弓手二轉（神射手／血弓使，v1.17.0 Beta）伺服器規則的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql + loot-beta.sql。
+//   node tools/test-adv-archer.mjs
+// 驗證：一般玩家（正式設定沒有 job.adv）完全用不了弓手二轉；測試玩家要弓手滿級才有資格；兩個分支的經驗、等級、技能點各自獨立；
+//       一轉弓手的紀錄不受影響；存檔改不了二轉進度；節點規則（jobadv.js）＝伺服器節點表；二轉沿用弓手的裝備；騎士與法師二轉不受影響。
+import { boot } from './pg-mock.mjs'
+import fs from 'node:fs'
+import '../src/loot.js'
+const { db, rpc, user } = await boot({ beta: true })
+const cfg = async (k) => (await db.query(`select v from public.game_config where k = $1`, [k])).rows[0].v
+const P = await cfg('loot'), T = await cfg('loot_beta'), J = T.job
+let fails = 0, n = 0
+const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
+const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
+const one = async (q, a) => (await db.query(q, a)).rows[0]
+const age = (run, secs) => db.query(`update public.runs set started_at = now() - ($2 || ' seconds')::interval where id = $1`, [run, String(secs)])
+const getSave = async (uid) => (await db.query(`select data, rev from public.saves where user_id = $1`, [uid])).rows[0]
+const setSave = (uid, d) => db.query(`update public.saves set data = $2, rev = rev + 1 where user_id = $1`, [uid, JSON.stringify(d)])
+const mkSave = (o = {}) => ({ ep: 1, gold: 100, bag: Array(48).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {}, ...o })
+const clone = (o) => JSON.parse(JSON.stringify(o))
+const need1 = (l) => { const [a, b, c] = J.curve; return Math.round((a + b * (l - 1) + c * (l - 1) ** 2) / 10) * 10 }
+const put = async (uid, data, rev) => { const r = await call(uid, 'save_put', { p_data: data, p_rev: rev }); if (r.ok && !r.data) r.data = (await getSave(uid)).data; return r }
+const rec = (lv, o = {}) => ({ lv, xp: 0, n: {}, load: null, rs: 0, xv: 2, ...o })
+const runXp = (d, mob, el, king, lord, won) => Math.floor(((Math.min(mob, J.cap[d]) * J.kill.mob + el * J.kill.elite + king * J.kill.king + lord * J.kill.lord) * J.df[d] + (won ? J.clear[d] : 0)) * J.rate)
+const addXp = (lv, xp, v, nd, mx) => { if (lv < mx) { xp += v; while (lv < mx && xp >= nd(lv)) { xp -= nd(lv); lv++ } if (lv >= mx) xp = 0 } return { lv, xp } }
+const MC = ['sharpshooter', 'bloodarcher']
+
+// ── 設定 ──
+ok(!P.job.adv && MC.every((c) => !P.job.nodes[c]), '正式設定（loot）沒有 job.adv 與弓手二轉的節點表')
+ok(MC.every((c) => P.job.base[c] === 'archer') && P.job.base.paladin === 'knight' && P.job.base.archmage === 'mage' && P.job.base.cleric === 'mage', '正式設定有 job.base（弓手二轉 → archer；騎士、法師二轉不變）')
+ok(MC.every((c) => T.job.adv[c] && T.job.adv[c].base === 'archer' && T.job.adv[c].max === 70 && T.job.adv[c].mul === 5 && T.job.nodes[c]), '測試設定（loot_beta）有兩個弓手二轉的 adv 與節點表（上限 70、曲線 ×5）')
+ok(T.job.adv.paladin && T.job.nodes.paladin && T.job.nodes.darkknight && T.job.adv.archmage && T.job.nodes.warlock && T.job.nodes.cleric, '騎士與法師二轉的測試設定照舊')
+const need2 = (l) => need1(l) * J.adv.sharpshooter.mul
+for (const c of MC) {
+    const jp = (await one(`select public._job_j($1::jsonb, $2) j`, [JSON.stringify(J), c])).j
+    const sn = (await db.query(`select l, public._job_need($1::jsonb, l) as n from generate_series(1, 69) l`, [JSON.stringify(jp.curve)])).rows
+    ok(jp.max === 70 && sn.reduce((a, x) => a + x.n, 0) === 1713050 && sn.every((x) => x.n === need2(x.l)), `${c}：1→70 共 1,713,050 經驗（和騎士二轉同一條曲線）`)
+}
+
+// ── 帳號：A 測試玩家、B 一般玩家 ──
+const A = await user('adva-a@example.com'), B = await user('adva-b@example.com')
+await call(A, 'account_bootstrap', {}); await call(B, 'account_bootstrap', {})
+await db.query(`update public.profiles set role = 'tester' where id = $1`, [A])
+await db.query(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`)
+await call(A, 'save_put', { p_data: mkSave(), p_rev: 0 }); await call(B, 'save_put', { p_data: mkSave(), p_rev: 0 })
+
+// ── 一般玩家：弓手滿級也用不了弓手二轉 ──
+await setSave(B, mkSave({ cls: 'archer', job: { archer: rec(50) }, bag: [{ u: 1, k: 'jobbook', n: 5 }, ...Array(47).fill(null)], uid: 1 }))
+let revB = (await getSave(B)).rev, r
+for (const c of MC) { r = await call(B, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: c }); ok(r.ok === false && r.reason === 'cls', `一般玩家（弓手 Lv50）以 ${c} 開場 → 拒絕`, r) }
+r = await call(B, 'use_jobbook', { p_cls: 'bloodarcher', p_rev: revB }); ok(r.ok === false, '一般玩家對血弓使使用勇者手記 → 拒絕', r)
+let s = (await getSave(B)).data, t = clone(s); t.cls = 'bloodarcher'; t.job.bloodarcher = rec(40, { n: { bsac: 1, bsac_m: 5 } })
+r = await put(B, t, revB); revB = r.rev
+ok(r.ok && (!r.data.job.bloodarcher || r.data.job.bloodarcher.lv === 1), '一般玩家在存檔裡塞一個 Lv40 的血弓使 → 等級不被承認', r.data && r.data.job.bloodarcher)
+r = await call(B, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'archer' }); ok(r.ok && r.run, '一般玩家的弓手照常出征', r)
+
+// ── 測試玩家：弓手 Lv49 → 沒有資格 ──
+await setSave(A, mkSave({ cls: 'archer', job: { archer: rec(49) } }))
+for (const c of MC) { r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: c }); ok(r.ok === false && r.reason === 'cls', `測試玩家、弓手 Lv49 → 不能以 ${c} 開場`, r) }
+// 法師滿級不能拿來開弓手二轉
+await setSave(A, mkSave({ cls: 'mage', job: { mage: rec(50), archer: rec(10) } }))
+r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'sharpshooter' }); ok(r.ok === false && r.reason === 'cls', '法師滿級、弓手 Lv10 → 不能以神射手開場（資格看弓手）', r)
+
+// ── 測試玩家：弓手滿級 → 兩個分支都能出征，經驗各自獨立 ──
+const MG = rec(50, { n: { multi: 1, rain: 1, bomb: 1, rain_m: 5, ap_bow: 3 }, load: ['rain', 'bomb', 'snipe'] })
+await setSave(A, mkSave({ cls: 'sharpshooter', job: { archer: MG }, bag: [{ u: 1, k: 'jobbook', n: 9 }, ...Array(47).fill(null)], uid: 1 }))
+let rev = (await getSave(A)).rev
+r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'sharpshooter' }); let run = r.run
+ok(r.ok && run, '測試玩家、弓手 Lv50 → 可以用神射手開場', r)
+await age(run, 300); for (let i = 0; i < 4; i++) await call(A, 'run_drop', { p_run: run, p_src: 'goblin' })
+await age(run, 650); await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
+let R = await one(`select elites, kings, lords from public.runs where id = $1`, [run])
+r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 644, p_gold: 100, p_kills: 3000 + R.elites + 1, p_won: true, p_hp50: false, p_king: false, p_first: true })
+let want = runXp(0, 3000, R.elites, 0, 1, true), w = addXp(1, 0, want, need2, 70)
+ok(r.ok && r.sum.job && r.sum.job.cls === 'sharpshooter' && r.sum.job.xp === want, `神射手通關普通：JOB 經驗 ${want}（同一套產出公式）`, r.sum && r.sum.job)
+ok(r.data.job.sharpshooter.lv === w.lv && r.data.job.sharpshooter.xp === w.xp, `神射手用 5 倍曲線：→ Lv ${w.lv}`, r.data.job.sharpshooter)
+const srt = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]))
+ok(srt(r.data.job.archer.n) === srt(MG.n) && r.data.job.archer.lv === 50, '一轉弓手的等級與配點完全沒動', r.data.job.archer)
+rev = r.rev
+for (const c of ['bloodarcher']) {
+    r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: c }); run = r.run; await age(run, 300)
+    r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 300, p_gold: 0, p_kills: 1000, p_won: false, p_hp50: false, p_king: false, p_first: false })
+    ok(r.ok && r.sum.job.cls === c && r.data.job[c] && r.data.job.sharpshooter.lv === w.lv && r.data.job.archer.lv === 50, `${c} 的經驗只進 ${c}（神射手、弓手不變）`, r.sum && r.sum.job); rev = r.rev
+}
+r = await call(A, 'use_jobbook', { p_cls: 'bloodarcher', p_rev: rev }); ok(r.ok && r.data.job.bloodarcher.xp + r.data.job.bloodarcher.lv > 1, '勇者手記可以用在血弓使（照二轉曲線）', r.data && r.data.job.bloodarcher); rev = r.rev
+r = await call(A, 'use_jobbook', { p_cls: 'archer', p_rev: rev }); ok(r.ok === false, '弓手已滿級：勇者手記不能用在弓手（維持原規則）', r)
+
+// ── 存檔改不了二轉進度 ──
+s = (await getSave(A)).data; t = clone(s); t.job.sharpshooter.lv = 70
+r = await put(A, t, rev); ok(r.ok && r.fixed && r.data.job.sharpshooter.lv === s.job.sharpshooter.lv, '把神射手改成 Lv70 → 換回雲端的等級', r.data && r.data.job.sharpshooter); rev = r.rev
+t = clone((await getSave(A)).data); t.job.bloodarcher.n = { brecall_m: 5, bsac: 1, bsac_m: 5, bchain: 1, bchain_m: 5, bcomet: 1, bcomet_m: 5, bl_vit: 5, bl_hunger: 5 }
+r = await put(A, t, rev); ok(r.ok && r.fixed && !r.data.job.bloodarcher.n.bsac_m, '低等級的血弓使配了 38 點 → 全部退回', r.data && r.data.job.bloodarcher); rev = r.rev
+t = clone((await getSave(A)).data); t.job.sharpshooter.n = { sric: 1, sric_m: 1 }; t.job.sharpshooter.load = ['sric', 'rain', 'bomb', 'snipe']
+r = await put(A, t, rev); ok(r.ok && r.data.job.sharpshooter.n.sric_m === 1 && JSON.stringify(r.data.job.sharpshooter.load) === JSON.stringify(['sric', 'rain', 'bomb', 'snipe']), '合法配點與「二轉一招＋一轉三招」的攜帶設定照常保存', r.data && r.data.job.sharpshooter); rev = r.rev
+
+// ── 裝備：弓手二轉沿用弓手的裝備（弓）與借穿的法師防具；不能穿法師武器 ──
+const kw = Object.keys(T.items).find((k) => T.items[k].c === 'mage' && T.items[k].w), mw = Object.keys(T.items).find((k) => T.items[k].c === 'archer' && T.items[k].w), ma = Object.keys(T.items).find((k) => T.items[k].c === 'mage' && !T.items[k].w)
+const wk = async (item, cls, c) => (await one(`select public._wear_ok($1, $2, $3::jsonb) o`, [item, cls, JSON.stringify(c)])).o
+for (const c of MC) ok((await wk(mw, c, T)) === true && (await wk(mw, c, P)) === true && (await wk(kw, c, T)) === false && (!ma || (await wk(ma, c, P)) === true), `${c}：可以穿弓（${mw}，正式設定也一樣）與借穿的法師防具（${ma}）、不能穿法師武器`)
+ok((await wk(mw, 'archer', P)) === true && (await wk(kw, 'archmage', P)) === true, '一轉弓手與法師二轉的穿戴規則沒變')
+
+// ── 節點規則（src/jobadv.js）＝伺服器節點表；滿級點不滿，要取捨 ──
+{
+    new Function(fs.readFileSync(new URL('../src/jobadv.js', import.meta.url), 'utf8'))()
+    const canon = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]))
+    const JA = globalThis.OL_JOBADV, sp70 = (await one('select public._job_sp(70) s')).s
+    for (const cls of MC) {
+        ok(canon(T.job.nodes[cls]) === canon(JA.rules(cls)), `${cls}：伺服器節點表和 jobadv.js 的規則一致（${Object.keys(JA.rules(cls)).length} 個節點）`)
+        const mx = JA.maxSpend(cls)
+        ok(mx > sp70 * 1.6 && mx < sp70 * 2.6, `${cls}：整棵樹同時學得起的上限 ${mx} 點，滿級只有 ${sp70} 點（${Math.round(sp70 / mx * 100)}%）`)
+        const N = JA.build(cls), nn = {}; let left = sp70
+        const lvl = (id) => nn[id] || 0
+        const can = (id, L) => { const d = N[id]; return lvl(id) < d.max && !(d.ex && lvl(d.ex)) && L >= d.lv && d.req.every(([q, v]) => lvl(q) >= v) && (!d.any || !d.any.length || d.any.some(([q, v]) => lvl(q) >= v)) && (d.kind !== 'p' || Object.keys(nn).reduce((a, q) => a + (N[q].kind === 'p' ? nn[q] * N[q].cost : 0), 0) >= (d.pts || 0)) && left >= d.cost }
+        for (let i = 0; i < 999; i++) { const id = Object.keys(N).find((q) => can(q, 70)); if (!id) break; nn[id] = lvl(id) + 1; left -= N[id].cost }
+        ok(left <= 2, `${cls}：Lv70 照順序配點可以把 ${sp70} 點花完（剩 ${left}）`)
+        const zs = Object.keys(nn).filter((id) => N[id].kind === 'z').length
+        ok(zs >= 2 && zs < 6, `${cls}：滿級練得成 ${zs} 個終極奧義（共 6 個，不能全拿）`)
+        s = (await getSave(A)).data; s.job.archer = rec(50); s.job[cls] = rec(70, { n: nn }); await setSave(A, s); rev = (await getSave(A)).rev
+        r = await put(A, clone(s), rev); rev = r.rev
+        ok(r.ok && canon(r.data.job[cls].n) === canon(nn), `${cls}：合法的滿級配點原樣保存`, r.data && r.data.job[cls])
+        const Bk = JA.T[cls].basic, bad = async (q, lv, msg) => {
+            const d = (await getSave(A)).data; d.job[cls] = rec(lv); await setSave(A, d); const t2 = clone(d); t2.job[cls].n = q
+            const z = await put(A, t2, (await getSave(A)).rev); ok(z.ok && z.fixed && Object.keys(z.data.job[cls].n || {}).length === 0 && z.data.job[cls].lv === lv, `${cls}：${msg} → 配點退回`, z.data && z.data.job[cls])
+        }
+        await bad({ [Bk + '_m']: 2, [Bk + '_a']: 1, [Bk + '_b']: 1 }, 70, '互斥的分歧兩邊都學')
+        await bad({ [Bk + '_z']: 1 }, 70, '沒有前置就學終極奧義')
+        await bad({ [Bk + '_m']: 5, [Bk + '_n']: 3, [Bk + '_a']: 3, [Bk + '_c']: 3, [Bk + '_z']: 1 }, 40, 'JOB Lv 40 學 Lv 50 的終極奧義')
+        await bad({ [JA.T[cls].pas[4][0]]: 1 }, 70, '沒有先投入 10 點被動就學第三層被動')
+        await bad({ [JA.T[cls].skills[3] + '_m']: 1 }, 70, '沒學會技能就學它的精通')
+    }
+    // 節點 id 不和任何職業重複（一轉、騎士二轉）
+    const seen = {}; let dup = []
+    for (const c in T.job.nodes) for (const id in T.job.nodes[c]) { if (seen[id] && seen[id] !== c) dup.push(id + ':' + seen[id] + '/' + c); seen[id] = c }
+    ok(!dup.length, '所有職業的節點 id 都不重複', dup)
+    // 一轉弓手的配點不受新檢查影響
+    s = (await getSave(A)).data; s.job.archer = rec(50, { n: { rain: 1, rain_m: 5, rain_a: 3, rain_x: 1, ap_bow: 5 } }); await setSave(A, s)
+    r = await put(A, clone(s), (await getSave(A)).rev)
+    ok(r.ok && r.data.job.archer.n.rain_x === 1 && r.data.job.archer.n.ap_bow === 5, '一轉弓手的配點照舊保存', r.data && r.data.job.archer)
+}
+
+// ── 排行榜：不列入二轉 ──
+const rk = await db.query(`select * from public.job_rank limit 50`).catch(() => null)
+if (rk) ok(!rk.rows.some((x) => MC.includes(x.cls)), '職業排行榜裡沒有弓手二轉', rk.rows.slice(0, 3))
+
+console.log(`\n${n - fails}／${n} 通過`)
+process.exit(fails ? 1 : 0)

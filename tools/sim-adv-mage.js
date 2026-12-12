@@ -29,7 +29,8 @@
     // 純單體 BOSS 戰（木樁）：沒有小怪可殺（每一幀清掉新刷出的怪，不算擊殺）、木樁不攻擊（沒有受傷的能量）——最不利於累積能量的情況。
     //   和 sim-dummy-page.js 不同：遊戲時間照常前進（二轉的計時、預算、持續效果都靠 G.t）。cards = 先用 sane 策略長幾張卡（模擬王戰時的戰場成長）
     //   cls 是一轉職業（mage／knight…）時不開試玩，用帳號的技能樹。回傳每秒傷害、魔力技／鬥氣技次數與第一次的秒數
-    async function advDummy({ cls = 'archmage', lv = 70, gear = 'purple7', cards = 30, secs = 120, pick = 'sane', df = 0, hurt = 0, pool = null, noUlt = false } = {}) {
+    // src：true 時依 G.src 把傷害分到各來源（沒標來源的記在 '?'），回傳 by（百分比）
+    async function advDummy({ cls = 'archmage', lv = 70, gear = 'purple7', cards = 30, secs = 120, pick = 'sane', df = 0, hurt = 0, pool = null, noUlt = false, src = false } = {}) {
         const tk = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0) })
         if (g.gstate !== 'town') g.enterTown(true)
         const adv = !!g.ADV_KIT[cls]
@@ -48,6 +49,8 @@
             for (let i = 0; i < 600 && !G.enemies.length; i++) g.update(1 / 30)
             const tpl = G.enemies[0]
             const dum = { ...tpl, id: 61000, d: { ...tpl.d, still: 1, dmg: 0, spd: 0, ranged: false, fast: 0, boss: false }, hp: 1e9, maxHp: 1e9, dmg: 0, spd: 0, elite: true, scale: 1.45, r: tpl.r * 1.4, hurt: 0, slow: 0, freeze: 0, burn: 0, hx: 0, hy: -95 }
+            const by = {}
+            if (src) { let hp = dum.hp; Object.defineProperty(dum, 'hp', { get: () => hp, set: (v) => { if (v < hp) { const k = G.src || (G.ovT > 0 ? '?ult' : '?'); by[k] = (by[k] || 0) + (hp - v) } hp = v }, configurable: true, enumerable: true }) }
             G.enemies.length = 0; G.enemies.push(dum); G.ovC = 0; G.ovT = 0; G.fury = 0; ults = 0; ult1 = 0; t0 = G.t
             let dealt = 0, k0 = G.kills, hurtAcc = 0
             for (let f = 0; f < secs * 30; f++) {
@@ -66,6 +69,7 @@
             dealt += 1e9 - Math.max(0, dum.hp)
             const out = { cls, lv: adv ? lv : (g.jobRec(cls) || {}).lv, gear, cards, secs, hurt, dps: Math.round(dealt / secs), ult: ults, ult1, kills: G.kills - k0, might: +(G.st.might || 0).toFixed(2), pkFx: G.fx.length, pend: G.pending.length, souls: G.souls | 0, csh: Math.round(G.csh || 0), build: Object.keys(G.weapons).map((k) => k + G.weapons[k]).join(' ') }
             if (!adv) out.ovN = G.ovN | 0
+            if (src) { const tot = Object.values(by).reduce((a, b) => a + b, 0) || 1; out.by = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round(v / tot * 100) + '%').join(', ') }
             G.pot = null; G.over = true; g.setState('over'); g.enterTown(true)
             return out
         } finally { if (K) K.ult = u0; if (adv) g.advtEnd() }
