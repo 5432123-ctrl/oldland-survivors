@@ -9138,44 +9138,76 @@ function bcNext() {
     setTimeout(() => { el.classList.remove('show'); setTimeout(bcNext, 350) }, parts[1] === 'aw' || parts[1] === 'awk3' ? 6500 : parts[1] === 'awk2' ? 5000 : 4000)
 }
 
-// ── 勇者榜（v1.4.1）：JOB 排行榜。伺服器每小時算一次共用的快照（job_rank_get），開榜時才讀；切換分榜不再連線。
-const RK = { tab: 'all', d: null, t: -1e9, busy: false, err: '' }
-const RK_TABS = [['all', '全職業'], ...CLSK.filter((k) => !CLASSES[k].base || ADV_PUBLIC).map((k) => [k, CLASSES[k].name])] // 二轉公開前不列入排行
+// ── 勇者榜（2026-12-13 改版）：五大榜（全職業＋四個職業系）＋篩選（轉職階段、單一職業）。伺服器每小時一份共用的快照（rank_get）。
+//    名次：轉職階段 → JOB 等級 → 這一級的經驗 → 先達成者；滿級的勇者以「第一次滿級的時間」排名（溢出經驗、滿級後繼續出征都不影響）。
+//    主榜一次取回五個榜（切換主頁籤不再連線）；篩選另外查詢；都在本機保留 60 秒。轉職階段沿著 CLASSES[職業].base 往回數，三轉、四轉加入後自動出現在篩選裡。
+const RK = { b: 'all', f: '', d: null, t: -1e9, busy: '', err: '', fc: {} }
+const RK_SYS = CLSK.filter((k) => !CLASSES[k].base)
+const RK_ICON = { all: '🏆', knight: '🛡️', mage: '🔮', archer: '🏹', swordsman: '⚔️' }
+const RK_STN = ['', '一轉', '二轉', '三轉', '四轉', '五轉', '六轉', '七轉', '八轉', '九轉']
+const rkStage = (k) => { let s = 1, c = k; while (CLASSES[c] && CLASSES[c].base && s < 9) { c = CLASSES[c].base; s++ } return { s, sys: c } }
+// 篩選：全部、每個轉職階段；職業系裡同一階段有兩個以上的職業時，再列出各職業
+function rkFilters(b) {
+    const ks = CLSK.filter((k) => (!CLASSES[k].base || ADV_PUBLIC) && (b === 'all' || rkStage(k).sys === b))
+    const st = [...new Set(ks.map((k) => rkStage(k).s))].sort((x, y) => x - y)
+    if (st.length < 2) return []
+    const out = [['', '全部']]
+    for (const s of st) {
+        out.push(['s' + s, RK_STN[s] || s + '轉'])
+        const cs = ks.filter((k) => rkStage(k).s === s)
+        if (b !== 'all' && cs.length > 1) for (const k of cs) out.push([k, CLASSES[k].name])
+    }
+    return out
+}
+const rkKey = () => (RK.f ? RK.b + '|' + RK.f : '')
 function openBoard() {
     openInfo('勇者榜', () => { })
-    rkRender()
-    if (!RK.busy && (!RK.d || performance.now() - RK.t > 60000)) rkFetch()
+    rkRender(); rkNeed()
+}
+// 目前畫面要的資料沒有或超過 60 秒 → 讀取
+function rkNeed() {
+    if (RK.busy) return
+    const c = RK.f ? RK.fc[rkKey()] : RK.d && { t: RK.t }
+    if (!c || performance.now() - c.t > 60000) rkFetch()
 }
 function rkFetch() {
     if (!OLA || !ACCT.user) { RK.err = '登入後才能查看勇者榜。'; return rkRender() }
-    RK.busy = true; RK.err = ''
-    OLA.rpc('job_rank_get', {}).then((r) => { if (r && r.top) { RK.d = r; RK.t = performance.now() } else RK.err = '勇者榜暫時無法讀取，請稍後再試。' })
-        .catch(() => { RK.err = '連線不穩，勇者榜暫時無法讀取。' })
-        .finally(() => { RK.busy = false; rkRender() })
+    const key = rkKey(), b = RK.b, f = RK.f
+    RK.busy = key || 'main'; RK.err = ''
+    OLA.rpc('rank_get', f ? { p_b: b, p_f: f } : {}).then((r) => {
+        if (r && r.top && !f) { RK.d = r; RK.t = performance.now() } else if (r && r.list && f) RK.fc[key] = { d: r, t: performance.now() }
+        else RK.err = '勇者榜暫時無法讀取，請稍後再試。'
+    }).catch(() => { RK.err = '連線不穩，勇者榜暫時無法讀取。' })
+        .finally(() => { RK.busy = ''; rkRender(); if (!RK.err && rkKey() !== key) rkNeed() }) // 讀取中切換了篩選：接著讀新的
+}
+function rkRow(x, me) {
+    const C = CLASSES[x.c] || {}, st = x.s > 1 ? `<em class="rkst">${RK_STN[x.s] || x.s + '轉'}</em>` : ''
+    const lv = `<b>JOB Lv ${x.lv | 0}${x.m ? '<i class="rkmx">MAX</i>' : ''}</b>`
+    if (me) return `<span class="rkmel">我的名次</span><span class="rkn">${x.r}</span><span class="rkc" style="color:${C.c || '#e9dfc6'}">${fgEsc(C.name || '')}${st}</span>${lv}`
+    return `<div class="rkrow${x.r <= 3 ? ' top' + x.r : ''}"><span class="rkn">${x.r <= 3 ? ['🥇', '🥈', '🥉'][x.r - 1] : x.r}</span><span class="rknm">${fgEsc(cleanText(x.n, 20) || '勇者')}</span>`
+        + `<span class="rkc" style="color:${C.c || '#e9dfc6'}">${fgEsc(C.name || '')}${st}</span>${lv}</div>`
 }
 function rkRender() {
     if ($('#info').classList.contains('hidden') || $('#infoTitle').textContent !== '勇者榜') return
-    const body = $('#infoBody'), d = RK.d, tab = RK.tab, esc = fgEsc
-    let h = '<div class="rktabs">' + RK_TABS.map(([k, n]) => `<button class="fbtn${k === tab ? ' on' : ''}" data-rk="${k}">${n}</button>`).join('') + '</div>'
-    if (!d) h += `<div class="hint">${RK.err || '讀取中…'}</div>`
+    const body = $('#infoBody'), b = RK.b, f = RK.f, fl = rkFilters(b)
+    const src = f ? RK.fc[rkKey()] && RK.fc[rkKey()].d : RK.d
+    const list = src && (f ? src.list : src.top && src.top[b]) || [], me = src && (f ? src.me : src.me && src.me[b])
+    let h = '<div class="rk2"><div class="rkside"><div class="rkmain">'
+        + [['all', '全職業'], ...RK_SYS.map((k) => [k, CLASSES[k].name + '系'])].map(([k, n]) =>
+            `<button class="fbtn rktab${k === b ? ' on' : ''}" data-rkb="${k}" style="--c:${k === 'all' ? '#ffd766' : CLASSES[k].c}"><i>${RK_ICON[k] || '★'}</i>${n}</button>`).join('') + '</div>'
+    if (fl.length) h += '<div class="rkflt">' + fl.map(([k, n]) => `<button class="fbtn${k === f ? ' on' : ''}" data-rkf="${k}">${n}</button>`).join('') + '</div>'
+    h += '</div><div class="rkbody">'
+    if (!src) h += `<div class="rklist"><div class="hint">${RK.err || '讀取中…'}</div></div>`
     else {
-        const list = (d.top && d.top[tab]) || []
-        h += '<div class="rklist">'
-        if (!list.length) h += '<div class="hint">還沒有勇者登上這個榜單。</div>'
-        for (const x of list) {
-            const C = CLASSES[x.c] || {}
-            h += `<div class="rkrow${x.r <= 3 ? ' top' + x.r : ''}"><span class="rkn">${x.r <= 3 ? ['🥇', '🥈', '🥉'][x.r - 1] : x.r}</span><span class="rknm">${esc(cleanText(x.n, 20) || '勇者')}</span><span class="rkc" style="color:${C.c || '#e9dfc6'}">${esc(C.name || '')}</span><b>JOB Lv ${x.lv | 0}</b></div>`
-        }
-        h += '</div>'
-        const me = d.me && d.me[tab]
-        h += '<div class="rkme"><span>我的名次</span>' + (d.ex ? '<em>GM／測試帳號不列入排名</em>'
-            : me ? `<b>第 ${me.r} 名</b><span style="color:${(CLASSES[me.c] || {}).c || '#e9dfc6'}">${esc((CLASSES[me.c] || {}).name || '')}</span><b>JOB Lv ${me.lv | 0}</b>`
-            : `<em>尚未上榜${tab === 'all' ? '' : `（還沒有投入${esc(CLASSES[tab].name)}的 JOB 經驗）`}</em>`) + '</div>'
-        const at = d.at ? new Date(+d.at) : null
-        h += `<div class="hint rkfoot">依 JOB 等級排序，同等級時累積 JOB 經驗較多者在前，等級與經驗都相同時先達到的勇者在前；全職業榜每位勇者只以自己最高的職業參與。<br>每小時更新一次${at ? `・最後更新 ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : ''}${me && !d.ex ? '・升級後要等下次更新才會反映' : ''}</div>`
+        h += '<div class="rklist">' + (list.length ? list.map((x) => rkRow(x)).join('') : '<div class="hint">還沒有勇者登上這個榜單。</div>') + '</div>'
+        h += '<div class="rkme">' + (src.ex ? '<span class="rkmel">我的名次</span><em>GM／測試帳號不列入排名</em>' : me ? rkRow(me, true) : '<span class="rkmel">我的名次</span><em>尚未上榜</em>') + '</div>'
+        const at = src.at ? new Date(+src.at) : null, n = f ? src.cnt : src.cnt && src.cnt[b]
+        h += `<div class="rkfoot"><span>每小時更新${at ? `・${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : ''}${n ? `・${n} 位勇者` : ''}</span>`
+            + '<details><summary>排名規則</summary>轉職階段 → JOB 等級 → 經驗 → 先達成者。滿級的勇者以第一次滿級的時間排名，滿級後繼續出征不會改變名次。每位勇者在每個榜只以自己最高的職業出現一次。</details></div>'
     }
-    body.innerHTML = h
-    for (const b of body.querySelectorAll('[data-rk]')) b.onclick = () => { RK.tab = b.dataset.rk; rkRender() }
+    body.innerHTML = h + '</div></div>'
+    for (const x of body.querySelectorAll('[data-rkb]')) x.onclick = () => { if (RK.b === x.dataset.rkb) return; RK.b = x.dataset.rkb; RK.f = ''; rkRender(); rkNeed() }
+    for (const x of body.querySelectorAll('[data-rkf]')) x.onclick = () => { if (RK.f === x.dataset.rkf) return; RK.f = x.dataset.rkf; rkRender(); rkNeed() }
 }
 
 // ── 千里魔鏡（v1.4.1）：出征情報・觀戰。名單來自大廳的玩家狀態（低頻心跳，不另外連線）；經過時間在本機依心跳推算。

@@ -1286,17 +1286,50 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #chatLog .bc b.it { margin-right: 0; }
 @media (max-width: 620px) { #wbc { max-width: 94vw; padding: 4px 10px; } }
 
-#infoBody .rktabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 8px; }
-#infoBody .rklist { display: flex; flex-direction: column; }
-#infoBody .rkrow { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid #ffffff14; text-align: left; }
-#infoBody .rkrow .rkn { width: 30px; text-align: center; color: #e9dfc6; font-weight: bold; flex: none; }
-#infoBody .rkrow .rknm { flex: 1; color: #fff3cf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#infoBody .rkrow .rkc { font-size: 13px; flex: none; }
-#infoBody .rkrow b { color: #ffd766; min-width: 78px; text-align: right; flex: none; }
-#infoBody .rkrow.top1 { background: #ffd7660f; }
-#infoBody .rkme { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; padding: 8px; border: 1px solid #9bd8ff55; border-radius: 6px; background: #0b1a2a88; }
-#infoBody .rkme > span:first-child { color: #9bd8ff; } #infoBody .rkme b { color: #ffd766; } #infoBody .rkme em { font-style: normal; color: #c9c1ad; }
-#infoBody .rkfoot { margin-top: 8px; font-size: 12px; }
+/* 勇者榜（2026-12-13 改版）：主頁籤（全職業＋四個職業系）・篩選・名單・我的名次固定在名單下方。手機橫向改成左右兩欄 */
+#info .box:has(.rk2) { width: min(96vw, 560px); gap: 8px; }
+#infoBody .rk2 { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+#infoBody .rkside { display: flex; flex-direction: column; gap: 6px; }
+#infoBody .rkmain { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#infoBody .rktab { font-size: 13px; padding: 5px 2px 4px; display: flex; flex-direction: column; align-items: center; gap: 1px; border-bottom: 2px solid var(--c); }
+#infoBody .rktab i { font-style: normal; font-size: 16px; line-height: 1.1; color: inherit; margin: 0; vertical-align: 0; }
+#infoBody .rkflt { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+#infoBody .rkflt .fbtn { font-size: 12px; padding: 2px 9px; }
+#infoBody .rkbody { display: flex; flex-direction: column; min-width: 0; }
+#infoBody .rklist { display: flex; flex-direction: column; max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid #ffffff10; border-radius: 4px; background: #0000002a; }
+#infoBody .rkrow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-bottom: 1px solid #ffffff12; text-align: left; flex: none; }
+#infoBody .rkrow:last-child { border-bottom: 0; }
+#infoBody .rkn { width: 28px; text-align: center; color: #e9dfc6; font-weight: bold; flex: none; }
+#infoBody .rkrow .rknm { flex: 1; min-width: 0; color: #fff3cf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#infoBody .rkc { font-size: 13px; flex: none; white-space: nowrap; }
+#infoBody .rkst { font-style: normal; font-size: 10px; color: #1a1408; background: #e9c46a; border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }
+#infoBody .rkrow b, #infoBody .rkme b { color: #ffd766; min-width: 74px; text-align: right; flex: none; white-space: nowrap; }
+#infoBody .rkmx { font-style: normal; font-size: 9px; color: #2a1600; background: linear-gradient(#fff1a8, #e0a020); border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 2px; box-shadow: 0 0 6px #ffcf4a88; }
+#infoBody .rkrow.top1 { background: linear-gradient(90deg, #ffd76624, #ffd76605); } #infoBody .rkrow.top2 { background: linear-gradient(90deg, #dfe6f01a, transparent); } #infoBody .rkrow.top3 { background: linear-gradient(90deg, #e0955a1a, transparent); }
+#infoBody .rkrow.top1 .rknm { color: #ffe9a0; font-weight: bold; }
+#infoBody .rkme { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border: 1px solid #9bd8ff55; border-radius: 6px; background: #0b1a2a88; text-align: left; flex: none; }
+#infoBody .rkme .rkmel { color: #9bd8ff; flex: 1; white-space: nowrap; } #infoBody .rkme .rkn { color: #ffd766; width: auto; min-width: 28px; }
+#infoBody .rkme em { font-style: normal; color: #c9c1ad; }
+#infoBody .rkfoot { margin-top: 6px; font-size: 11px; color: #a99f88; display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; align-items: baseline; }
+#infoBody .rkfoot summary { cursor: pointer; color: #c9b88a; } #infoBody .rkfoot details[open] { flex-basis: 100%; text-align: left; line-height: 1.5; }
+@media (pointer: coarse) { #infoBody .rkflt .fbtn { padding: 4px 11px; } #infoBody .rkrow { padding: 6px; } }
+@media (max-height: 430px) and (orientation: landscape) {
+  #info .box:has(.rk2) { width: min(98vw, 780px); max-height: 99dvh; padding: 8px 12px; gap: 0; }
+  #info .box:has(.rk2) > h2, #info .box:has(.rk2) > #btnInfoClose { display: none; }
+  #info .box:has(.rk2) > .boxx { margin: -4px -6px -36px 0; width: 38px; height: 32px; }
+  #infoBody .rk2 { flex-direction: row; gap: 10px; align-items: stretch; }
+  #infoBody .rkside { width: 150px; flex: none; }
+  #infoBody .rkmain { grid-template-columns: 1fr; gap: 3px; }
+  #infoBody .rktab { flex-direction: row; justify-content: flex-start; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--gold2); border-left: 3px solid var(--c); font-size: 13px; }
+  #infoBody .rktab i { font-size: 14px; }
+  #infoBody .rkflt { justify-content: flex-start; }
+  #infoBody .rkbody { flex: 1; }
+  #infoBody .rklist { max-height: calc(100dvh - 108px); }
+  #infoBody .rkrow { padding: 4px 6px; }
+  #infoBody .rkme { margin-top: 4px; padding: 4px 8px; }
+  #infoBody .rkfoot { order: -1; margin: 0 44px 4px 0; min-height: 34px; align-items: center; justify-content: flex-start; }
+  #infoBody .rkfoot details[open] { order: 2; }
+}
 #infoBody .mirlore { font-style: italic; margin-bottom: 6px; }
 #infoBody .mirnone { padding: 22px 8px; color: #b9d6ff; text-align: center; line-height: 1.6; } #infoBody .mirnone small { color: #9a937f; }
 #infoBody .mirrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 7px 4px; border-bottom: 1px solid #ffffff14; text-align: left; }
