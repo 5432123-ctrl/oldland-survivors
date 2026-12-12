@@ -187,7 +187,7 @@
         if (drill) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // drill：演習場次（不開伺服器場次、不擲掉落）——只比較戰鬥強度與節奏時用，快很多
         if (pool) G.pool = pool.slice() // 指定這場帶的技能（不看帳號的技能樹）
         G.gear = { ...GR }; if (aw) G.aw = { as: 18, ba: 30, critd: 50, fury: 15, echo: 10, hpP: 18, slam: 8, touch: 8, dr: 5, spd: 6, dash: 10, regen: 0.8, lifek: 0.3, crit: 5, dmg: 9, cdr: 6, boss: 12 } // aw：高階強化覺醒（紅裝 +15 一身的大約能力）
-        p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0)))); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); g.setState('play')
+        p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0))) * (G.C.base && g.advHpX ? g.advHpX(G.cls, G.jn, g.jobBuild(G.cls)) : 1)); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); g.setState('play')
         // 本機模擬後台（tools/pg-mock.mjs）：伺服器用「實際經過的時間」驗證掉落（精英數上限、終局王 590 秒），模擬是加速跑的，
         //   所以把這一場的開始時間往前調，讓伺服器的掉落（裝備、強化石、藥水）照常擲骰。只在本機後台有效
         const SQL = (q) => fetch(window.OL_CONFIG.supabaseUrl + '/__sql', { method: 'POST', body: JSON.stringify({ q }) })

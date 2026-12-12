@@ -290,7 +290,7 @@ function sheet(key, seg) {
 // ── 主程式 ───────────────────────────────────────────
 const GAME = path.join(ROOT, 'src/game.js')
 let game = fs.readFileSync(GAME, 'utf8')
-const WP_RE = /const AWK_WP = \{\n([\s\S]*?)\n\}/
+const WP_RE = /const AWK_WP = \{\r?\n([\s\S]*?)\r?\n\}/ // game.js 在 Windows 取出時可能是 CRLF
 const curWP = {}; for (const m of (game.match(WP_RE)?.[1] || '').matchAll(/(\w+): '([^']*)'/g)) curWP[m[1]] = m[2]
 const result = {}, src = {}
 for (const key of Object.keys(SEEDS.classes)) {
@@ -306,7 +306,7 @@ for (const key of Object.keys(SEEDS.classes)) {
     if (SHEET === key || SHEET === 'all') console.log('  檢查圖：' + sheet(key, r.seg))
 }
 if (WRITE) {
-    const wp = 'const AWK_WP = {\n' + Object.entries(result).map(([k, v]) => `    ${k}: '${v}',`).join('\n') + '\n}'
+    const eol = game.includes('\r\n') ? '\r\n' : '\n', wp = 'const AWK_WP = {' + eol + Object.entries(result).map(([k, v]) => `    ${k}: '${v}',`).join(eol) + eol + '}'
     game = game.replace(WP_RE, () => wp)
     const sl = 'const AWK_SRC = { ' + Object.entries(src).map(([k, v]) => `${k}: '${v}'`).join(', ') + ' }'
     game = game.replace(/const AWK_SRC = \{[^\n]*\}/, () => sl)

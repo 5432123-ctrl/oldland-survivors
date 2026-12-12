@@ -21,21 +21,32 @@ function jobNodes() {
         const cls = h[1], part = body.slice(h.index, n + 1 < heads.length ? heads[n + 1].index : body.length)
         const sk = h[2].split(',').map((x) => x.trim().replace(/'/g, ''))
         const N = (out[cls] = {})
-        sk.forEach((k, idx) => { N[k] = [1, idx < 3 ? 0 : 1]; N[k + '_m'] = [5, 1]; N[k + '_a'] = [3, 1]; N[k + '_b'] = [3, 1]; N[k + '_x'] = [1, 3] })
+        const fm = part.match(/\n {8}free: (\d+)/), free = fm ? +fm[1] : 3 // 二轉：free = 一開始就會的招數
+        sk.forEach((k, idx) => { N[k] = [1, idx < free ? 0 : 1]; N[k + '_m'] = [5, 1]; N[k + '_a'] = [3, 1]; N[k + '_b'] = [3, 1]; N[k + '_x'] = [1, 3] })
         const pi = part.indexOf('pas: [')
         for (const m of part.slice(pi).matchAll(/\['(\w+)', '[^']*', '[^']*', (\d+), (\d+), (\d)/g)) N[m[1]] = [+m[2], +m[3]]
-        if (sk.length !== 6 || pi < 0 || Object.keys(N).length < 31) throw new Error('JT 解析異常：' + cls)
+        if (sk.length !== (fm ? 4 : 6) || pi < 0 || Object.keys(N).length < (fm ? 26 : 31)) throw new Error('JT 解析異常：' + cls)
     })
     if (Object.keys(out).length < 2) throw new Error('JT 解析異常')
+    // 二轉：技能樹資料在 src/jobadv.js，節點規則多了等級門檻、互斥、前置（伺服器的 _job_tree_ok 逐項檢查）
+    new Function(fs.readFileSync(new URL('../src/jobadv.js', import.meta.url), 'utf8'))()
+    for (const cls in globalThis.OL_JOBADV.T) out[cls] = globalThis.OL_JOBADV.rules(cls)
     return out
 }
 L.CFG.job.nodes = jobNodes()
+// 二轉（job.adv）：job.base = { 二轉職業: 一轉職業 } 兩份設定都有（只用來判斷裝備穿戴）；
+//   測試中（job.advTest）時，adv 與二轉的節點表只寫進測試設定（--beta）——正式設定沒有，伺服器就不承認一般玩家的二轉
+const ADV = L.CFG.job.adv || {}, ADV_TEST = !!L.CFG.job.advTest
+L.CFG.job.base = Object.fromEntries(Object.keys(ADV).map((k) => [k, ADV[k].base]))
+for (const k in ADV) if (!L.CFG.job.nodes[k]) throw new Error('二轉職業沒有技能樹：' + k)
 const gear = Object.keys(L.GEAR).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
 const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot', OUT = BETA ? 'loot-beta.sql' : 'loot.sql'
 // v1.13.0：Beta 測試中的新裝備（CFG.gn.k）在測試設定裡賣價 0——不能賣給商人、不能擺攤（stall_open 只收 sell > 0 的裝備），
 //   一般強化碎裂也不產生破碎精華（enhance_bless）。測試資產不換成真的金幣或材料、不流到一般玩家；正式設定（loot.sql）照常有賣價。
-const CFGOUT = BETA && L.CFG.gn && L.CFG.gn.test ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
-if (CFGOUT !== L.CFG) for (const k of L.CFG.gn.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
+const CFGOUT = (BETA && L.CFG.gn && L.CFG.gn.test) || (!BETA && ADV_TEST) ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
+if (!BETA && ADV_TEST) { for (const k in ADV) delete CFGOUT.job.nodes[k]; delete CFGOUT.job.adv }
+delete CFGOUT.job.advTest
+if (BETA && L.CFG.gn && L.CFG.gn.test) for (const k of L.CFG.gn.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
 const sql = `-- 由 tools/gen-loot-sql.mjs${BETA ? ' --beta' : ''} 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）
 -- 內容：掉落表、轉盤、結算與存檔檢查用的設定（game_config.${KEY}${BETA ? '：只有測試玩家／GM 使用，一般玩家仍用 loot' : ''}），以及可以強化的裝備清單（enh_items）。
 insert into public.game_config (k, v) values ('${KEY}', ${q(JSON.stringify(CFGOUT))}::jsonb)

@@ -22,6 +22,9 @@ PAD = 1
 SHEETS = {
     'knight': ('sprites/knight.png', 192, 192), 'mage': ('sprites/mage.png', 136, 136), 'ranger': ('sprites/archer.png', 144, 144),
     'blader': ('sprites/swordsman.png', 128, 128), 'royal': ('sprites/royal.png', 96, 96), 'dknight': ('sprites/deathknight.png', 128, 128),
+    'paladin': ('sprites/paladin.png', 164, 164), 'darkknight': ('sprites/darkknight.png', 144, 144), # 二轉（v1.15.0，使用者提供的素材：素材包/角色/2轉）
+    'archmage': ('sprites/archmage.png', 140, 140), 'warlock': ('sprites/warlock.png', 140, 140), 'cleric': ('sprites/cleric.png', 140, 140), # 法師二轉（魔導士／咒術師／聖靈使，使用者提供的素材：素材包/角色/2轉）
+    'sharpshooter': ('sprites/sharpshooter.png', 152, 152), 'bloodarcher': ('sprites/bloodarcher.png', 152, 152), 'kensei': ('sprites/kensei.png', 160, 160), 'asura': ('sprites/asura.png', 160, 160), # 弓箭手二轉（神射手／血弓使，使用者提供的素材：素材包/角色/2轉；神射手站立攻擊缺東方，暫用跑步攻擊東方）
     'kfire': ('sprites/knight-fire.png', 212, 194), 'kgiant': ('sprites/knight-giant.png', 232, 212), 'kgold': ('sprites/knight-gold.png', 112, 112), 'kspin': ('sprites/knight-spin.png', 148, 128),
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
@@ -38,15 +41,31 @@ FXD = {
     'potr': [41, 42, 3, 5], 'poto': [41, 42, 3, 5], 'potw': [41, 42, 3, 5],
 }
 for k, (w, h, cols, n) in FXD.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', w, h, cols, n)
+# 二轉職業的專屬特效（PixelLab VFX 工作台製作）：每個職業一組圖頁，出征／觀戰用到時才載入（和 game.js 的 FXD 一致）
+FX_ADV = {
+    'fx_pal': {'p_wave': [130, 100, 4, 8], 'p_slash': [170, 130, 4, 7], 'p_smite': [220, 160, 5, 10], 'p_aurora': [210, 140, 4, 8], 'p_cross': [360, 250, 5, 15], 'p_hit': [84, 84, 4, 8], 'p_aegis': [136, 136, 4, 12], 'p_bash': [260, 180, 4, 12], 'p_sigil': [280, 168, 4, 16], 'p_pillar': [64, 128, 5, 10], 'p_lance': [120, 270, 5, 14], 'p_domain': [340, 204, 4, 16], 'p_sword': [220, 340, 6, 18], 'p_feather': [150, 150, 4, 11], 'p_mark': [30, 30, 6, 6]},
+    'fx_dk': {'d_blood': [84, 84, 4, 7], 'd_cleave': [190, 150, 4, 7], 'd_burst': [250, 200, 5, 9], 'd_crescent': [160, 150, 4, 8], 'd_gate': [270, 200, 5, 14], 'd_scythe': [300, 200, 4, 12], 'd_rend': [180, 140, 4, 8], 'd_soul': [52, 34, 4, 8], 'd_bleed': [26, 30, 6, 6], 'd_rune': [210, 126, 4, 12], 'd_aura': [124, 150, 6, 12], 'd_reap': [320, 210, 5, 9], 'd_grasp': [260, 190, 5, 15], 'd_doom': [210, 310, 5, 15], 'd_moon': [300, 300, 4, 16], 'd_nova': [360, 250, 5, 15]},
+    'fx_arc': {'a_aura': [150, 150, 4, 12], 'a_bolt': [124, 281, 4, 11], 'a_final': [378, 323, 4, 16], 'a_orbf': [72, 32, 3, 8], 'a_orbi': [72, 32, 3, 8], 'a_orbl': [72, 32, 3, 8], 'a_plasma': [152, 115, 4, 11], 'a_rit': [298, 184, 4, 12], 'a_shatter': [127, 138, 4, 11], 'a_star': [300, 376, 4, 16], 'a_steam': [127, 110, 4, 11], 'a_thun': [272, 174, 4, 12], 'a_torn': [96, 177, 4, 12], 'a_zero': [326, 227, 4, 15]},
+    'fx_wlk': {'w_bolt': [64, 25, 3, 8], 'w_boom': [240, 220, 4, 15], 'w_gate': [240, 284, 4, 16], 'w_hex': [32, 32, 3, 8], 'w_hit': [80, 80, 3, 8], 'w_mark': [110, 110, 4, 12], 'w_plague': [91, 111, 4, 11], 'w_reap': [380, 266, 4, 15], 'w_ritual': [312, 205, 4, 16], 'w_sac': [312, 280, 4, 15], 'w_soul': [42, 24, 3, 8], 'w_wraith': [64, 64, 3, 8]},
+    'fx_cle': {'c_angel': [200, 340, 4, 13], 'c_bloom': [314, 247, 4, 13], 'c_bolt': [78, 26, 3, 8], 'c_buff': [84, 120, 4, 12], 'c_burst': [150, 130, 4, 11], 'c_heal': [84, 118, 4, 9], 'c_hit': [72, 72, 3, 7], 'c_hymn': [304, 214, 4, 12], 'c_judg': [384, 300, 4, 16], 'c_lotus': [248, 172, 4, 12], 'c_nova': [348, 240, 4, 13], 'c_pulse': [116, 92, 4, 9], 'c_spirit': [53, 40, 3, 8], 'c_tree': [96, 183, 4, 12], 'c_wings': [224, 150, 4, 16]},
+    'fx_ssh': {'s_arrow': [56, 18, 6, 6], 's_pierce': [110, 34, 6, 8], 's_hit': [56, 56, 6, 6], 's_crit': [110, 110, 6, 9], 's_ric': [40, 40, 6, 6], 's_feather': [48, 20, 6, 6], 's_lock': [80, 80, 6, 12], 's_shot': [70, 50, 6, 6], 's_hawk': [160, 100, 6, 8], 's_phantom': [70, 100, 6, 8], 's_bow': [140, 200, 6, 12], 's_meteor': [40, 140, 6, 6], 's_star': [180, 130, 6, 11], 's_final': [420, 110, 4, 14], 's_aura': [150, 150, 6, 12]},  # 神射手
+    'fx_bla': {'b_arrow': [56, 20, 6, 6], 'b_big': [110, 38, 4, 8], 'b_burst': [130, 110, 5, 9], 'b_hit': [56, 56, 4, 7], 'b_rip': [90, 90, 5, 9], 'b_streak': [40, 14, 4, 4], 'b_hook': [90, 90, 5, 9], 'b_rain': [30, 120, 6, 6], 'b_sigil': [170, 110, 6, 12], 'b_charge': [110, 110, 5, 10], 'b_comet': [200, 70, 4, 8], 'b_river': [200, 80, 4, 8], 'b_nova': [260, 200, 6, 12], 'b_sky': [360, 200, 4, 12], 'b_final': [120, 150, 6, 12], 'b_aura': [150, 150, 6, 12],
+               'b_orb': [32, 16, 6, 6], 'b_absorb': [120, 100, 6, 9], 'b_pay': [80, 120, 6, 10], 'b_thorns': [44, 40, 5, 5], 'b_ripe': [64, 40, 6, 8],
+               'b_lance': [80, 20, 6, 6], 'b_splash': [56, 32, 6, 6], 'b_moon': [170, 170, 6, 13], 'b_pillar': [80, 260, 6, 8], 'b_doom': [340, 280, 6, 13]},  # 血弓使（b_orb 起：血債與血棘的回饋、血獄天穹）
+    'fx_ken': {'k_cut': [151, 164, 3, 7], 'k_wave': [91, 70, 3, 6], 'k_iai': [229, 35, 3, 7], 'k_hit': [50, 44, 3, 6], 'k_crit': [107, 104, 3, 8], 'k_dodge': [89, 95, 3, 7], 'k_eye': [26, 21, 3, 6], 'k_flow': [206, 114, 4, 12], 'k_deflect': [65, 56, 3, 6], 'k_swallow': [91, 64, 3, 6], 'k_ghost': [108, 112, 3, 9], 'k_ring': [254, 155, 3, 8], 'k_line': [408, 30, 3, 9], 'k_mark': [78, 78, 3, 8], 'k_domain': [428, 268, 4, 12], 'k_flash': [72, 70, 3, 6], 'k_issen': [636, 40, 4, 12], 'k_aura': [98, 114, 4, 10], 'k_burst': [198, 132, 3, 8], 'k_txt_issen': [234, 144, 4, 12]},  # 劍豪（k_txt_issen：tools/gen-calli.py）
+    'fx_asu': {'r_cut': [207, 101, 3, 7], 'r_spin': [264, 164, 3, 7], 'r_hit': [62, 60, 3, 6], 'r_crit': [116, 108, 3, 8], 'r_aura': [106, 150, 4, 10], 'r_wisp': [22, 43, 3, 6], 'r_roar': [354, 227, 4, 9], 'r_six': [139, 117, 3, 6], 'r_cross': [204, 223, 3, 8], 'r_field': [384, 245, 4, 12], 'r_kill': [111, 122, 3, 8], 'r_cleave': [195, 287, 4, 10], 'r_crack': [264, 171, 4, 9], 'r_avatar': [240, 235, 4, 8], 'r_avup': [274, 239, 4, 10], 'r_avend': [300, 267, 4, 13], 'r_shard': [51, 17, 2, 4], 'r_burst': [436, 280, 4, 11], 'r_ink': [173, 164, 3, 8], 'r_slam': [219, 269, 4, 9], 'r_txt_0': [96, 96, 6, 12], 'r_txt_1': [96, 96, 6, 12], 'r_txt_2': [101, 101, 6, 12], 'r_txt_3': [96, 96, 6, 12], 'r_txt_mie': [264, 264, 5, 14]},
+}
+for g, d in FX_ADV.items():
+    for k, (w, h, cols, n) in d.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', w, h, cols, n)
 # 圖集分組：同一組排在同一批圖頁（一起載入、一起釋放）
 GROUPS = {
-    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'],
+    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'], 'hero_paladin': ['paladin'], 'hero_darkknight': ['darkknight'], 'hero_archmage': ['archmage'], 'hero_warlock': ['warlock'], 'hero_cleric': ['cleric'], 'hero_sharpshooter': ['sharpshooter'], 'hero_bloodarcher': ['bloodarcher'], 'hero_kensei': ['kensei'], 'hero_asura': ['asura'],
     'goblin': ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'],
     # 亡骨墓穴：每隻怪物各自一組（2026-12-09）。一般變身只需要載入自己那一隻（巫妖王變身只要 crypt_lich：待機、走路、攻擊；受傷與死亡在 crypt_lich2），
     # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止
     'crypt_skel': ['cskel'], 'crypt_ghoul': ['cghoul'], 'crypt_necro': ['cnecro'], 'crypt_guard': ['cguard'],
     'crypt_lich': ['lich_idle', 'lich_walk', 'lich_attack'], 'crypt_lich2': ['lich_hurt', 'lich_death'],
-    'fx': ['fx_' + k for k in FXD],
+    'fx': ['fx_' + k for k in FXD], **{g: ['fx_' + k for k in d] for g, d in FX_ADV.items()},
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）
 SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}
