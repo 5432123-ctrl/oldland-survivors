@@ -1,0 +1,62 @@
+# 二轉發布前平衡：修改前後與排查的原始數據（紫裝+7、20 張卡、站樁；single＝第 3 秒施放一次 vs 不施放的 12～14 秒總差；nat＝從零能量 60 秒高密度／120 秒木樁王）
+section,cls,lv,scen,variant,value,note
+paladin-single,paladin,1,dense,before,25056,3 seeds (盤點 CSV)
+paladin-single,paladin,70,dense,before,26669,3 seeds (盤點 CSV)
+paladin-single,paladin,1,dense,R340 x2.4 elite1.5,54567,taken 14.3%
+paladin-single,paladin,70,dense,R340 x2.4 elite1.5,73365,taken 6.0%
+paladin-single,paladin,1,dense,R380 x3 elite1.6,64648,taken 11.3%
+paladin-single,paladin,70,dense,R380 x3 elite1.6,88878,taken 2.0%
+paladin-single,paladin,1,dense,R420 x3.6 elite1.8 (adopted),73256,taken 11.0%
+paladin-single,paladin,70,dense,R420 x3.6 elite1.8 (adopted),116570,taken 2.0%
+paladin-single,paladin,1,clear,before,2403,
+paladin-single,paladin,1,clear,adopted,9197,
+paladin-single,paladin,1,surround,before,81971,
+paladin-single,paladin,1,surround,R340 v1,104386,
+paladin-single,paladin,70,surround,before,180224,
+paladin-single,paladin,70,surround,R340 v1,192615,
+knight-single,knight,50,dense,kp_storm (reference),120800,whirl
+paladin-nat,paladin,1,dense,before/after,9474/14932,
+paladin-nat,paladin,20,dense,before/after,10950/18358,
+paladin-nat,paladin,40,dense,before/after,11768/20280,
+paladin-nat,paladin,55,dense,before/after,12831/23652,
+paladin-nat,paladin,70,dense,before/after,14539/26315,knight50 = 18128~20269
+asura-single,asura,1,dense,before(same window),18462,
+asura-single,asura,70,dense,before(same window),12622,
+asura-single,asura,1,boss,before(same window),6007,
+asura-single,asura,70,boss,before(same window),16072,
+asura-single,asura,1,dense,karma v1 (+5%/km flat),62316,
+asura-single,asura,70,dense,karma v1 (+5%/km flat),114158,
+asura-single,asura,1,dense,karma final (+3%+0.6%*ru_m),38820,
+asura-single,asura,70,dense,karma final,109101,
+asura-single,asura,1,boss,karma final,7546,
+asura-single,asura,70,boss,karma final,20675,
+asura-nat,asura,1,dense,before/final (4 seeds),8895/12808,off 7723
+asura-nat,asura,20,dense,final,17729,off 8923
+asura-nat,asura,40,dense,final,19807,off 9450
+asura-nat,asura,55,dense,final,17117,off 9491
+asura-nat,asura,70,dense,before/final (4 seeds),10991/17436,off 9667
+asura-nat,asura,1,boss,before/final,463/508,
+asura-nat,asura,70,boss,before/final,935/1053,
+warlock-nat,warlock,70,dense,off seeds 11/23/37/51,23489/9448/8526/11421,avg 13221; plague-burst share 78/0/0/50%
+warlock-nat,warlock,70,dense,on seeds 11/23/37/51,12778/16642/18965/17671,avg 16514 (+25%)
+warlock-nat,warlock,70,dense,keepHex (no mark clear) s11/s23,10998/11226,no effect
+warlock-nat,warlock,70,dense,keepWraith s11/s23,12826/11868,no effect
+warlock-nat,warlock,70,dense,noHarvest s11/s23,9937/9185,lower
+drill-bossSec,kensei,70,lord,on s5/6/7,118/120/85,avg 108
+drill-bossSec,kensei,70,lord,off s5/6/7,118/277/161,avg 185
+drill-bossSec,warlock,70,lord,on s5/6/7,143/123/33,avg 100
+drill-bossSec,warlock,70,lord,off s5/6/7,50/132/71,avg 84
+load,paladin,70,dense/boss,adv4 hsword/aegis/sanct/lance,26176/478,
+load,paladin,70,dense/boss,mix hsword/aegis/flame/giant,27411/481,
+load,paladin,70,dense/boss,one4 flame/giant/kice/judge,23966/478,
+load,kensei,70,dense/boss,adv4,31129/1681,
+load,kensei,70,dense/boss,mix,28844/1665,
+load,kensei,70,dense/boss,one4,25886/1686,
+load,archmage,70,dense/boss,adv4,24220/691,
+load,archmage,70,dense/boss,mix,23113/698,
+load,archmage,70,dense/boss,one4,15252/686,
+full-hell-seed5,paladin,1,dungeon,before/after,dead 8.2min/dead 10.8min,potions 319/453
+full-hell-seed5,paladin,70,dungeon,before/after,clear 7.1/6.6min,taken 903/393 potions 20/0
+full-hell-seed5,asura,70,dungeon,before/after,clear 6.5/5.9min,taken 1224/860
+full-hell-seed5,asura,1,dungeon,after,clear 8.0min,
+full-hell-seed5,knight,50,dungeon,before/after(code unchanged),dead 5.4/dead 7.7min,single-seed noise
