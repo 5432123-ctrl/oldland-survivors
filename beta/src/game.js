@@ -1322,7 +1322,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.15.0'
+const BUILD = '1.15.1'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -8987,6 +8987,7 @@ function netMsg(sub, bytes) {
         { const sf = FORMK[(a[20] | 0) - 1]; soulSeen(o, sf && SOUL_ROW[sf] != null && o.st === 0 ? sf : '', typeof a[21] === 'string' && /^[0-9a-f]{16}$/.test(a[21]) ? a[21] : '') }
         { const c = a[22] | 0; awSeen(o, o.st === 0 && /^1[025][0-5]$/.test(String(c)) ? c : 0, typeof a[23] === 'string' && /^[0-9a-f]{16}$/.test(a[23]) ? a[23] : '') }
         fgxSeen(o, a[24], !wasHere) // a[24]：鐵匠鋪強化的頭頂特效代碼
+        ttSeen(o, o.st === 0 && typeof a[25] === 'string' && /^[0-9a-f]{16}$/.test(a[25]) ? a[25] : '') // a[25]：王者稱號的展示憑證（伺服器核對後才顯示）
         if (!wasHere && performance.now() - NET.since > 4000 && o.st === 0) chatLine('sys', '', `${o.name} 來到了中央村`)
     } else if (sub === 'c') {
         let m; try { m = JSON.parse(txt) } catch (_) { return }
@@ -9011,9 +9012,13 @@ function netTick(dt) {
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...fgxPkt(awPkt(inTown))]) // a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...ttPkt(fgxPkt(awPkt(inTown)), inTown)]) // a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
+}
+function ttPkt(t, inTown) { // 王者稱號的展示憑證放在 a[25]：前面不足的欄位補「沒有」
+    if (!inTown || !TT.tok) return t
+    const d = [0, '', 0, '', 0]; return [...t, ...d.slice(t.length), TT.tok]
 }
 function awPkt(inTown) {
     const sv = inTown && mySoul() && TFS.vt[mySoul()] ? [FORMK.indexOf(mySoul()) + 1, TFS.vt[mySoul()]] : null, aw = inTown && AWT.on && AWT.code && AWT.tok ? [AWT.code, AWT.tok] : null
@@ -9196,7 +9201,10 @@ const TITLES = {
     swordsman: { n: '無雙劍聖', ic: '⚔️', c: '#fff0ea', c2: '#ff8562', e: '#ff8a6a', bg: ['#5a1a12', '#220705'] },
 }
 const TT_ORD = ['all', 'knight', 'mage', 'archer', 'swordsman']
-const TT = { by: new Map(), plate: {}, aura: {} } // by：名字 → 拿到第一名的榜（依 TT_ORD 排好）
+// by：名字 → 拿到第一名的榜（依 TT_ORD 排好），只用在自己與勇者榜清單。
+// 城鎮裡別人的頭頂稱號不看名字（名字是各用戶端自己送的）：持有者向伺服器取展示憑證（綁帳號＋這次連線的大廳代號，10 分鐘一換）隨位置送出，
+// 看到的人把「名字｜大廳代號｜憑證」批次交給 rank_title_ok，由伺服器回答他目前是哪些榜的第一名（ok：key → 榜陣列或 null）
+const TT = { by: new Map(), plate: {}, aura: {}, tok: '', tokT: -1e9, tokBusy: false, ok: new Map(), q: new Map(), busy: false, t: 0, back: 0 }
 function ttSync() {
     TT.by.clear(); const top = RK.d && RK.d.top; if (!top) return
     for (const b of TT_ORD) { const x = top[b] && top[b][0]; if (!x || x.r !== 1 || !x.n) continue; const n = cleanText(x.n, 20); if (!TT.by.has(n)) TT.by.set(n, []); TT.by.get(n).push(b) }
@@ -9205,7 +9213,10 @@ function ttSync() {
 // 這個人頭頂掛哪一面（k）、另外還有哪些第一名（ex）
 function ttFor(o) {
     if (!TT.by.size) return null
-    const name = o.k === 0 ? save.name : o.name, bs = name && TT.by.get(name); if (!bs) return null
+    let bs = null
+    if (o.k === 0) bs = save.name && TT.by.get(save.name)
+    else if (o.ttK) { const v = TT.ok.get(o.ttK); if (v === undefined) { if (TT.q.size < 20) TT.q.set(o.ttK, 1) } else bs = v }
+    if (!bs || !bs.length) return null
     const cls = o.k === 0 ? clsOf(save.cls) : CLSK[o.cls], sys = cls ? rkStage(cls).sys : ''
     const k = bs.includes('all') ? 'all' : bs.includes(sys) ? sys : bs[0]
     if (!o.ttR || o.ttR.k !== k || o.ttR.bs !== bs) o.ttR = { k, bs, ex: bs.filter((b) => b !== k) }
@@ -9227,6 +9238,24 @@ function ttNotice() {
 function ttTick() {
     const now = performance.now()
     if (ACCT.user && OLA && !RK.busy && now - RK.t > 600000 && now - RK.tryT > 60000) rkFetch()
+    // 自己是第一名：取展示憑證（8 分鐘換一次；伺服器接受這個與上一個 10 分鐘時段）
+    if (!save.name || !TT.by.has(save.name)) { TT.tok = ''; TT.tokT = -1e9 }
+    else if (ACCT.user && OLA && !TT.tokBusy && now - TT.tokT > 480000) ttTokFetch()
+    ttVerifyFlush()
+}
+async function ttTokFetch() {
+    TT.tokBusy = true; TT.tokT = performance.now()
+    let r = null; try { r = await OLA.rpc('rank_title_tok', { p_nid: NET.id }) } catch (e) { if (noFn(e)) TT.tokT = Infinity }
+    TT.tokBusy = false; TT.tok = r && r.ok && typeof r.tok === 'string' && /^[0-9a-f]{16}$/.test(r.tok) ? r.tok : ''
+}
+function ttSeen(o, tok) { o.ttK = tok ? o.name + '|' + o.id + '|' + tok : '' } // 收到別人的位置：記下他送的憑證（還沒核對）
+async function ttVerifyFlush() {
+    const now = performance.now(); if (TT.busy || !TT.q.size || now - TT.t < 1500 || now < TT.back || !OLA || !ACCT.user) return
+    const list = [...TT.q.keys()].slice(0, 20); TT.q.clear(); TT.busy = true; TT.t = now
+    let r = null; try { r = await OLA.rpc('rank_title_ok', { p_q: list.map((k) => k.split('|')) }) } catch (e) { TT.back = noFn(e) ? Infinity : performance.now() + 30000 }
+    TT.busy = false; if (!Array.isArray(r)) return
+    if (TT.ok.size > 200) TT.ok.clear()
+    list.forEach((k, i) => { const v = r[i]; TT.ok.set(k, Array.isArray(v) ? TT_ORD.filter((b) => v.includes(b)) : null) })
 }
 // 稱號牌：預先畫好（依裝置像素比），含光暈。回傳 { c 牌子, g 光暈, w, h（CSS px）, ax, ay 錨點＝牌子底部中央, pw, ph, px, py 牌身位置 }
 function ttPlate(k) {
