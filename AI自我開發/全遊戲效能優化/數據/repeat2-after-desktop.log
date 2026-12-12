@@ -1,0 +1,5 @@
+k1_500 … update 0.138 / render 1.888 ms (js 0.223), alloc 146.2 KB/f, gc 0.3%, cover 5.44, img 76.2 MB, raf p50 13.3
+crypt_300 … update 0.08 / render 1.362 ms (js 0.209), alloc 105.2 KB/f, gc 0.9%, cover 4.49, img 132.6 MB, raf p50 13.3
+bloodarcher … update 0.171 / render 1.367 ms (js 0.323), alloc 182.9 KB/f, gc 1.3%, cover 6.47, img 75.3 MB, raf p50 13.3
+asura_500 … update 0.218 / render 1.885 ms (js 0.381), alloc 256.5 KB/f, gc 0.5%, cover 6.13, img 91.7 MB, raf p50 13.3
+saved AI自我開發/全遊戲效能優化/數據/repeat2-after-desktop.json
