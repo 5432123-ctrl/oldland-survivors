@@ -1315,7 +1315,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.14.3'
+const BUILD = '1.15.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -2598,7 +2598,7 @@ function knightWeapons() {
 // 規則：二轉有自己的 save.job[職業]（等級、經驗、技能點、技能樹、攜帶技能），一轉的紀錄完全不動；
 //   出征時節點效果沿轉職路線疊加（一轉的精通、分歧、奧義、被動照樣生效），技能池 = 二轉紀錄的攜帶技能（一轉六招＋二轉四招任選 LOAD_N 招）。
 //   資格 = 一轉職業達到等級上限；可以隨時在職業公會換回一轉或換另一個分支（各自的進度分開保存）。
-const ADV_PUBLIC = false // 二轉公開（false = 只有測試玩家看得到；伺服器另外只在測試設定 loot_beta 裡承認二轉）
+const ADV_PUBLIC = true // v1.15.0 正式公開。二轉公開（false = 只有測試玩家看得到；伺服器另外只在測試設定 loot_beta 裡承認二轉）
 const advOn = () => ADV_PUBLIC || isTester()
 const advList = (base) => Object.keys(CLASSES).filter((k) => CLASSES[k].base === base && JOB_ADV[k])
 // 存檔裡這個二轉職業現在能不能用（clsOf 用；不經過 jobRec，避免試玩紀錄影響）
@@ -2866,7 +2866,7 @@ function palTick(dt) {
     }
 }
 // 鬥氣技：神聖領域
-const PV_R = 420, PV_SPD = 3.6, PV_ELITE = 1.8 // 神聖挑釁：範圍、被挑釁的一般敵人／精英的移動速度倍率
+const PV_R = 420, PV_SPD = 2, PV_ELITE = 1.8 // v1.15.0 發布前：一般敵人 3.6 → 2。神聖挑釁：範圍、被挑釁的一般敵人／精英的移動速度倍率
 function divine() {
     const p = G.p; if (!ultOpen('神聖領域', 6 + (J('pp_guardian') ? 2 : 0))) return
     G.spinR = 190 * G.st.area; G.pvR = PV_R * G.st.area * (1 + 0.04 * J('pu_m')); G.pvT = 0; G.pvN = 0 // 神聖挑釁的範圍（領域精通每級 +4%）

@@ -335,7 +335,7 @@ const CFG = {
             archmage: { base: 'mage', max: 70, mul: 5 }, warlock: { base: 'mage', max: 70, mul: 5 }, cleric: { base: 'mage', max: 70, mul: 5 }, // 法師二轉（v1.16.0 Beta）
             sharpshooter: { base: 'archer', max: 70, mul: 5 }, bloodarcher: { base: 'archer', max: 70, mul: 5 }, // 弓手二轉（Beta）
             kensei: { base: 'swordsman', max: 70, mul: 5 }, asura: { base: 'swordsman', max: 70, mul: 5 } }, // 武士二轉（Beta）
-        advTest: true
+        advTest: false
     },
     bag: 48, box: 60, // 背包格數、暫存箱上限
     // ───── 城鎮的倉庫與裝備商店（v1.0.3）。帳號玩家由伺服器處理（wh_move／shop_buy／shop_sell），訪客在本機照同一份規則。
