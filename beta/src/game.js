@@ -124,7 +124,12 @@ const FXD = {
 // 二轉職業的專屬特效（PixelLab VFX 工作台製作；圖頁組 fx_pal／fx_dk，用到時才載入）
 Object.assign(FXD, {
     p_wave: [130, 100, 4, 8, 65, 50], p_slash: [170, 130, 4, 7, 36, 65], p_smite: [220, 160, 5, 10, 110, 100], p_aurora: [210, 140, 4, 8, 105, 70], p_cross: [360, 250, 5, 15, 180, 150], p_hit: [84, 84, 4, 8, 42, 42], p_aegis: [136, 136, 4, 12, 68, 68], p_bash: [260, 180, 4, 12, 130, 90], p_sigil: [280, 168, 4, 16, 140, 84], p_pillar: [64, 128, 5, 10, 32, 112], p_lance: [120, 270, 5, 14, 60, 238], p_domain: [340, 204, 4, 16, 170, 108], p_sword: [220, 340, 6, 18, 110, 280], p_feather: [150, 150, 4, 11, 75, 75], p_mark: [30, 30, 6, 6, 15, 15],
-    d_blood: [84, 84, 4, 7, 42, 42], d_cleave: [190, 150, 4, 7, 40, 75], d_burst: [250, 200, 5, 9, 50, 100], d_crescent: [160, 150, 4, 8, 100, 75], d_gate: [270, 200, 5, 14, 135, 130], d_scythe: [300, 200, 4, 12, 150, 100], d_rend: [180, 140, 4, 8, 40, 70], d_soul: [52, 34, 4, 8, 26, 17], d_bleed: [26, 30, 6, 6, 13, 15], d_rune: [210, 126, 4, 12, 105, 66], d_aura: [124, 150, 6, 12, 62, 132], d_reap: [320, 210, 5, 9, 160, 105], d_grasp: [260, 190, 5, 15, 130, 128], d_doom: [210, 310, 5, 15, 105, 264], d_moon: [300, 300, 4, 16, 150, 140], d_nova: [360, 250, 5, 15, 180, 140]
+    d_blood: [84, 84, 4, 7, 42, 42], d_cleave: [190, 150, 4, 7, 40, 75], d_burst: [250, 200, 5, 9, 50, 100], d_crescent: [160, 150, 4, 8, 100, 75], d_gate: [270, 200, 5, 14, 135, 130], d_scythe: [300, 200, 4, 12, 150, 100], d_rend: [180, 140, 4, 8, 40, 70], d_soul: [52, 34, 4, 8, 26, 17], d_bleed: [26, 30, 6, 6, 13, 15], d_rune: [210, 126, 4, 12, 105, 66], d_aura: [124, 150, 6, 12, 62, 132], d_reap: [320, 210, 5, 9, 160, 105], d_grasp: [260, 190, 5, 15, 130, 128], d_doom: [210, 310, 5, 15, 105, 264], d_moon: [300, 300, 4, 16, 150, 140], d_nova: [360, 250, 5, 15, 180, 140],
+    w_bolt: [64, 25, 3, 8, 51, 15], w_boom: [240, 220, 4, 16, 120, 110], w_hex: [32, 32, 3, 8, 16, 16], w_hit: [80, 80, 3, 9, 40, 40], w_mark: [110, 110, 4, 12, 55, 55], w_plague: [91, 111, 4, 12, 44, 88], w_ritual: [312, 205, 4, 16, 156, 110], w_sac: [312, 280, 4, 16, 156, 185], w_soul: [42, 24, 3, 8, 30, 12], w_wraith: [64, 64, 3, 8, 32, 32],
+    w_bolt: [64, 25, 3, 8, 51, 15], w_boom: [240, 220, 4, 16, 120, 110], w_gate: [240, 284, 4, 16, 120, 256], w_hex: [32, 32, 3, 8, 16, 16], w_hit: [80, 80, 3, 9, 40, 40], w_mark: [110, 110, 4, 12, 55, 55], w_plague: [91, 111, 4, 12, 44, 88], w_ritual: [312, 205, 4, 16, 156, 110], w_sac: [312, 280, 4, 16, 156, 185], w_soul: [42, 24, 3, 8, 30, 12], w_wraith: [64, 64, 3, 8, 32, 32],
+    a_aura: [150, 150, 4, 12, 75, 75], a_bolt: [124, 281, 4, 11, 70, 242], a_final: [378, 323, 4, 16, 189, 196], a_orbf: [72, 32, 3, 8, 53, 16], a_orbi: [72, 32, 3, 8, 53, 16], a_orbl: [72, 32, 3, 8, 53, 16], a_plasma: [152, 115, 4, 11, 76, 62], a_rit: [298, 184, 4, 12, 149, 93], a_shatter: [127, 138, 4, 11, 70, 54], a_star: [300, 376, 4, 16, 150, 284], a_steam: [127, 110, 4, 11, 71, 47], a_thun: [272, 174, 4, 12, 136, 91], a_torn: [96, 177, 4, 12, 46, 152], a_zero: [326, 227, 4, 15, 163, 118],
+    w_bolt: [64, 25, 3, 8, 51, 15], w_boom: [240, 220, 4, 15, 120, 110], w_gate: [240, 284, 4, 16, 120, 256], w_hex: [32, 32, 3, 8, 16, 16], w_hit: [80, 80, 3, 8, 40, 40], w_mark: [110, 110, 4, 12, 55, 55], w_plague: [91, 111, 4, 11, 44, 88], w_reap: [380, 266, 4, 15, 190, 150], w_ritual: [312, 205, 4, 16, 156, 110], w_sac: [312, 280, 4, 15, 156, 185], w_soul: [42, 24, 3, 8, 30, 12], w_wraith: [64, 64, 3, 8, 32, 32],
+    c_angel: [200, 340, 4, 13, 100, 282], c_bloom: [314, 247, 4, 13, 163, 169], c_bolt: [78, 26, 3, 8, 62, 13], c_buff: [84, 120, 4, 12, 42, 98], c_burst: [150, 130, 4, 11, 75, 65], c_heal: [84, 118, 4, 9, 42, 98], c_hit: [72, 72, 3, 7, 36, 36], c_hymn: [304, 214, 4, 12, 152, 124], c_judg: [384, 300, 4, 16, 192, 178], c_lotus: [248, 172, 4, 12, 124, 96], c_nova: [348, 240, 4, 13, 174, 132], c_pulse: [116, 92, 4, 9, 58, 56], c_spirit: [53, 40, 3, 8, 36, 26], c_tree: [96, 183, 4, 12, 48, 153], c_wings: [224, 150, 4, 16, 112, 78]
 })
 // 素材組：core = 開頁就要的小圖（城鎮、道具、地圖物件）；set:<副本> = 出征那個副本前一定要載完的東西；其餘名字 = 圖頁組（OL_PAGES）
 const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.startsWith('cp_'))
@@ -272,6 +277,8 @@ const SPR = {
     ranger: HERO2.ranger, blader: HERO2.blader,
     // 二轉（v1.15.0，素材包/角色/2轉，使用者提供）：聖騎士 164px 圖格、闇騎士 144px 圖格，每幀置中；人物本體約 64px 高，和一轉騎士相同（s 1）
     paladin: { cell: 164, ax: 82, ay: 110, s: 1, nf: HERO_NF }, darkknight: { cell: 144, ax: 72, ay: 100, s: 1, nf: HERO_NF },
+    // 法師二轉（v1.16.0 Beta，素材包/角色/2轉，使用者提供）：魔導士／咒術師／聖靈使都是 140px 圖格，人物本體 69px 高、腳底在中心下方 34px，和一轉法師相同（s 1）
+    archmage: { cell: 140, ax: 70, ay: 98, s: 1, nf: HERO_NF }, warlock: { cell: 140, ax: 70, ay: 98, s: 1, nf: HERO_NF }, cleric: { cell: 140, ax: 70, ay: 98, s: 1, nf: HERO_NF },
     // 王族：GM 專屬的騎士造型（素材包 王族.zip + PixelLab PixMiniMax）
     royal: ROYAL_SPR,
     // 死亡騎士：變身造型（素材包 死亡騎士.zip，使用者提供；按需載入，不在開場預載）。128px 圖格、每幀置中；腳底約在中心下方 30 px
@@ -460,12 +467,19 @@ const CLASSES = {
     paladin: { name: '聖騎士', base: 'knight', spr: 'paladin', hp: 135, start: 'pblade', dash: '翻滾', dashCd: 2.2, c: '#ffe9a8', ult: 'divine',
         tag: '近戰・守護', lines: ['生命 135；聖騎士的誓約：受到的傷害 -18%', '聖佑：生命低於 35% 時自動聖療，回復 20% 生命（每 60 秒一次）', '專屬普攻「聖裁劍」：兩記聖光斬後，第三擊轟擊地面並烙上聖印（騎士的劍術精通與煉獄劍同樣生效）', '繼承騎士的全部六招技能，再加 4 招聖騎士技能——10 招任選 4 招出征', '鬥氣技「神聖領域」：展開跟隨自己的巨大聖域，持續灼燒敵人、大幅減傷並回復生命；結束時天罰之劍自天而降', '聖騎士精通：JOB 每 1 級，傷害 +0.3%、最大生命 +0.3%（永久）'] },
     darkknight: { name: '闇騎士', base: 'knight', spr: 'darkknight', hp: 115, start: 'dblade', dash: '翻滾', dashCd: 2.0, c: '#ff6a9a', ult: 'bloodmoon',
-        tag: '近戰・狂戰', lines: ['生命 115；受到的傷害 -12%', '血怒：失去的生命越多傷害越高（失去 70% 生命時達到上限 +35%）', '噬血：擊殺與命中強敵會回復生命（每秒回復量有上限）', '專屬普攻「噬血魔刃」：沉重的大範圍劈斬，累積血氣後放出付出生命的「血爆斬」（騎士的劍術精通與煉獄劍同樣生效）', '繼承騎士的全部六招技能，再加 4 招闇騎士技能——10 招任選 4 招出征', '鬥氣技「血月狂宴」：血月升起，攻擊加快、傷害提高，但生命不斷流失；結束時以流失的生命引爆「血月崩落」', '闇騎士精通：JOB 每 1 級，傷害 +0.4%（永久）'] }
+        tag: '近戰・狂戰', lines: ['生命 115；受到的傷害 -12%', '血怒：失去的生命越多傷害越高（失去 70% 生命時達到上限 +35%）', '噬血：擊殺與命中強敵會回復生命（每秒回復量有上限）', '專屬普攻「噬血魔刃」：沉重的大範圍劈斬，累積血氣後放出付出生命的「血爆斬」（騎士的劍術精通與煉獄劍同樣生效）', '繼承騎士的全部六招技能，再加 4 招闇騎士技能——10 招任選 4 招出征', '鬥氣技「血月狂宴」：血月升起，攻擊加快、傷害提高，但生命不斷流失；結束時以流失的生命引爆「血月崩落」', '闇騎士精通：JOB 每 1 級，傷害 +0.4%（永久）'] },
+    // ── 法師二轉（v1.16.0 Beta）：能量技取代魔力過載；魔力來自施法、命中強敵、受傷與職業機制，不只靠擊殺（純王戰也集得滿）。法師的奧術精通、魔力護盾、閃現照樣生效
+    archmage: { name: '魔導士', base: 'mage', spr: 'archmage', hp: 80, start: 'aorb', dash: '閃現', dashCd: 2.6, c: '#d8a8ff', ult: 'cataclysm',
+        tag: '遠程・元素', lines: ['生命 80；奧術屏障：受到的傷害 -10%（魔力護盾照樣每 12 秒抵擋一次）', '元素反應：火、冰、雷在同一個敵人身上相遇時引發反應——蒸氣爆裂、超導碎裂、電漿爆發', '專屬普攻「元素法球」：依序射出火、冰、雷三種法球，替敵人烙上元素印記（法師的飛彈精通同樣生效）', '繼承法師的全部六招技能（烈焰爆破與毀滅光束帶火、冰晶地刺帶冰、連鎖閃電帶雷），再加 4 招魔導士技能——10 招任選 4 招出征', '能量技「元素天災」：施法、元素反應、擊殺與受傷都會累積魔力；集滿後 7 秒內元素災厄不斷落下、技能冷卻 -40%，最後以終焉三重奏收尾', '閃現落點的爆裂帶有下一顆法球的元素', '魔導士精通：JOB 每 1 級，傷害 +0.3%（永久；法師的奧術精通照樣生效）'] },
+    warlock: { name: '咒術師', base: 'mage', spr: 'warlock', hp: 85, start: 'wbolt', dash: '閃現', dashCd: 2.6, c: '#b98aff', ult: 'hellgate',
+        tag: '遠程・詛咒', lines: ['生命 85；受到的傷害 -10%（魔力護盾照樣每 12 秒抵擋一次）', '咒印：你的咒術讓敵人累積咒印（最多 5 層），每層都帶來持續的咒蝕傷害，並讓牠受到你的傷害提高 3%；王與精英疊滿 5 層時會被撕下一片靈魂（魂裂）', '魂魄：帶咒印的敵人死亡時留下魂魄，自動飛回你身邊；怨靈召喚會消耗魂魄召喚更多怨靈', '專屬普攻「蝕魂咒彈」：追蹤的咒彈附加咒印，每第 3 發是在敵人之間彈跳的怨靈彈', '繼承法師的全部六招技能，再加 4 招咒術師技能——10 招任選 4 招出征', '能量技「冥府之門」：收集魂魄、魂裂、施法與受傷都會累積魔力；集滿後冥府之門開啟 7 秒，怨靈傾巢而出、咒蝕加倍，最後萬魂收割', '閃現時在原地留下一團暗影，附加 2 層咒印', '咒術師精通：JOB 每 1 級，傷害 +0.3%（永久；法師的奧術精通照樣生效）'] },
+    cleric: { name: '聖靈使', base: 'mage', spr: 'cleric', hp: 95, start: 'cbolt', dash: '閃現', dashCd: 2.6, c: '#ffe9a8', ult: 'advent',
+        tag: '遠程・聖光支援', lines: ['生命 95；聖靈的庇護：受到的傷害 -12%（魔力護盾照樣每 12 秒抵擋一次）', '恩典：生命已滿時，你的回復轉為聖光護盾（最多最大生命的 15%）——攻擊、治癒與防禦是同一件事', '專屬普攻「聖靈光矢」：貫穿的聖光箭，每第 4 發是爆開的癒光彈，回復你與附近的隊友', '繼承法師的全部六招技能，再加 4 招聖靈使技能（聖靈、聖歌、新星、聖蓮）——10 招任選 4 招出征', '團本：隊友站進你的聖歌、聖蓮、新星與聖靈降臨的範圍，一樣得到回復與祝福（不必瞄準隊友）', '能量技「聖靈降臨」：施法、命中強敵、回復與受傷都會累積魔力；集滿後光翼展開 7 秒，光束不斷落下、持續回復與減傷，最後以天啟之光收尾', '閃現落地時回復 2% 生命', '聖靈使精通：JOB 每 1 級，傷害 +0.2%、最大生命 +0.3%（永久；法師的奧術精通照樣生效）'] }
 }
 const clsOf = (k) => (!CLASSES[k] ? 'knight' : CLASSES[k].base && !advUse(k) ? bcOf(k) : k) // 存檔裡的二轉職業現在不能用（沒開放、一轉被回溯）時當成它的一轉職業
 const bcOf = (k) => { while (CLASSES[k] && CLASSES[k].base) k = CLASSES[k].base; return k } // 這個職業的一轉職業（戰鬥核心、裝備、普攻都看它）
 // 職業在網路封包（城鎮、觀戰）裡的編號。只能往後加，不能改順序（舊版用戶端不認得的編號會顯示成騎士）
-const CLSK = ['knight', 'mage', 'archer', 'swordsman', 'paladin', 'darkknight']
+const CLSK = ['knight', 'mage', 'archer', 'swordsman', 'paladin', 'darkknight', 'archmage', 'warlock', 'cleric']
 const clsAt = (i) => CLSK[i | 0] || 'knight'
 const WEAPONS = {
     orb: { cls: 'mage', name: '奧術飛彈', g: '彈', c: '#7fb4ff', desc: ['射出追蹤敵人、命中後爆裂的奧術彈'] },
@@ -495,6 +509,24 @@ const WEAPONS = {
     grasp: { cls: 'darkknight', job: true, name: '深淵之握', g: '淵', c: '#b07aff', desc: ['在敵人腳下撕開深淵裂隙：把敵人拖向中心並持續撕裂，最後以巨爪重擊'] },
     reap: { cls: 'darkknight', job: true, name: '噬魂斬', g: '魂', c: '#9ad8ff', desc: ['360° 橫掃身邊的敵人，並依命中數放出追蹤的魂火；魂火命中時回復生命'] },
     doom: { cls: 'darkknight', job: true, name: '血祭', g: '祭', c: '#ff3a5a', desc: ['付出 10% 目前生命召喚魔劍貫穿最強的敵人（付出越多越痛），之後魔人化 5 秒：傷害 +10% 並吸血'] },
+    // 魔導士（法師二轉）
+    aorb: { cls: 'archmage', name: '元素法球', g: '元', c: '#ffb070', desc: ['依序射出火、冰、雷三種追蹤法球：火球爆裂並點燃、冰球爆裂並緩速、雷球命中後連鎖到附近一個敵人；每一顆都在敵人身上烙下該元素的印記'] },
+    atorn: { cls: 'archmage', job: true, name: '炎爆龍捲', g: '捲', c: '#ff7a1a', desc: ['在敵群中捲起火焰龍捲 3.5 秒：追著敵人緩緩移動、把敵人吸進來灼燒並烙下火印，結束時爆炸'] },
+    azero: { cls: 'archmage', job: true, name: '絕對零度', g: '凍', c: '#8fe4ff', desc: ['蓄力片刻後以自己為中心爆發極寒：凍結周圍的一般敵人、緩速精英與王並烙下冰印，留下 3 秒冰霜領域；自己獲得 2 秒冰甲（受到的傷害 -20%）'] },
+    athun: { cls: 'archmage', job: true, name: '雷霆結界', g: '雷', c: '#ffe27a', desc: ['在強敵或敵群上展開雷霆結界 4 秒，落雷不斷打擊結界裡的敵人（每道再連鎖到一個敵人）並烙下雷印'] },
+    astar: { cls: 'archmage', job: true, name: '元素隕星', g: '星', c: '#d8a8ff', desc: ['詠唱 1.2 秒，召喚纏繞火、冰、雷的巨大隕星砸向最強的敵人：大範圍重創，並同時烙下三種元素印記——在印記滿身的敵群上引發連環元素反應'] },
+    // 咒術師（法師二轉）
+    wbolt: { cls: 'warlock', name: '蝕魂咒彈', g: '咒', c: '#9dffc0', desc: ['射出追蹤的咒彈，命中時附加 1 層咒印；每第 3 發是怨靈彈：在帶咒印的敵人之間彈跳 3 次，每次都附加咒印'] },
+    wplague: { cls: 'warlock', job: true, name: '疫咒蔓延', g: '疫', c: '#7ae860', desc: ['在敵群中散播疫咒：範圍內的敵人感染疫病 6 秒並附加 2 層咒印；感染中的敵人死亡時，疫病傳染給附近 2 個敵人'] },
+    wsoul: { cls: 'warlock', job: true, name: '怨靈召喚', g: '靈', c: '#caa8f2', desc: ['召喚 2 隻怨靈作戰 8 秒（每消耗 3 個魂魄多 1 隻，最多同時 5 隻）：追擊帶咒印的敵人，每次攻擊附加咒印'] },
+    wmark: { cls: 'warlock', job: true, name: '死亡印記', g: '印', c: '#c060ff', desc: ['對最強的敵人烙下死亡印記 6 秒（立刻附加 3 層咒印）：記錄牠受到的 30% 傷害，印記結束或牠死亡時引爆，對周圍造成記錄的傷害'] },
+    writual: { cls: 'warlock', job: true, name: '黑魔儀式', g: '儀', c: '#8741e1', desc: ['在腳下展開黑魔法陣 6 秒：法陣裡的敵人被緩速、每秒附加咒印並被汲取生命（為你回復，每秒有上限）；你站在裡面時傷害 +15%。儀式結束時獻祭法陣裡所有咒印，依層數引爆'] },
+    // 聖靈使（法師二轉）
+    cbolt: { cls: 'cleric', name: '聖靈光矢', g: '矢', c: '#fff0a8', desc: ['射出貫穿 1 個敵人的聖光箭；每第 4 發是癒光彈：命中後爆開，造成範圍傷害並回復你與附近隊友 1.5% 生命'] },
+    cspirit: { cls: 'cleric', job: true, name: '守護聖靈', g: '靈', c: '#ffe9a8', desc: ['召喚守護聖靈跟隨你 10 秒：不斷向附近的敵人射出聖光，每 2 秒為你與附近的隊友回復 0.8% 生命'] },
+    chymn: { cls: 'cleric', job: true, name: '祝福聖歌', g: '歌', c: '#ffd766', desc: ['詠唱聖歌 7 秒，在身邊展開跟著你移動的祝福：你與範圍內的隊友傷害 +12%、每秒回復 0.6% 生命；範圍內的敵人持續受到聖光傷害'] },
+    cnova: { cls: 'cleric', job: true, name: '聖光新星', g: '星', c: '#fff6d0', desc: ['以自己為中心擴散聖光新星：傷害並震退敵人，回復你與範圍內隊友 3% 生命（每命中一個敵人再 +0.5%，最多 +2.5%）'] },
+    clotus: { cls: 'cleric', job: true, name: '聖蓮綻放', g: '蓮', c: '#ffffff', desc: ['在敵群中（生命低於 60% 時改在自己腳下）綻放聖蓮 6 秒：持續傷害蓮裡的敵人、回復蓮裡的你與隊友；結束時盛放，造成大範圍傷害並回復 5% 生命'] },
     // 弓手
     bow: { cls: 'archer', name: '獵風長弓', g: '弓', c: '#9be36a', desc: ['向最近的敵人射出貫穿 2 個敵人的箭'] },
     multi: { cls: 'archer', name: '多重箭', g: '散', c: '#c8f08a', desc: ['朝前方扇形齊射 5 支箭'] },
@@ -555,6 +587,24 @@ const SG = {
     reap: { l: [sgD, sgC(), sgA('斬擊範圍'), sgN('魂火上限', 3)], sig: ['魂爆', '魂火命中時爆裂，對周圍造成 50% 傷害'], gx: ['亡者之舞', '連續橫掃兩圈（第二圈 60% 傷害，同樣放出魂火）'] },
     doom: { l: [sgD, sgC(), sgE, ['t', '魔人化持續', [0.5, 0.8, 1.1, 1.5, 2], 4, 's']], sig: ['魔人降臨', '魔人化期間，闇騎士技能的冷卻 -20%'], gx: ['千刃血祭', '魔劍貫穿後向四周射出 6 道血刃（各 40% 傷害）'] },
     guard: { l: [['p', '減傷', [3, 4, 6, 8, 11], 30, 'p'], ['t', '保護罩持續', [0.5, 0.7, 1, 1.4, 2], 3, 's'], sgC('冷卻', 40), ['h', '展開時回復生命', [1, 1.5, 2, 3, 4], 6, 'p']], sig: ['聖盾反震', '保護罩結束時爆出衝擊波，並回復 8% 生命'], gx: ['聖域展開', '保護罩展開時震開周圍敵人並凍結 1.5 秒'] },
+    // 魔導士（二轉）
+    aorb: { l: [sgD, sgC('施法間隔'), sgA('爆裂範圍'), ['p', '元素反應傷害', [8, 12, 17, 24, 33], 100, 'p']], sig: ['元素調和', '每顆法球同時烙下兩種元素（本身與下一種），單發就能引發元素反應'], gx: ['元素守護', '三顆火、冰、雷元素結晶繞著你旋轉，碰到的敵人受到 40% 傷害並烙上該元素'] },
+    atorn: { l: [sgD, sgC(), sgA('龍捲範圍'), sgT('龍捲持續', 80)], sig: ['烈焰旋渦', '龍捲的吸力加倍，並每秒向附近的敵人射出 2 顆火球'], gx: ['炎龍雙捲', '同時在另一處捲起第二道龍捲（70% 傷害）'] },
+    azero: { l: [sgD, sgC(), sgA('冰爆範圍'), ['t', '冰霜領域持續', [10, 15, 22, 32, 45], 100, 'p']], sig: ['霜之迴響', '0.5 秒後在原地再爆發一次（50% 傷害）'], gx: ['冰封王座', '站在冰霜領域裡受到的傷害 -15%，並不斷向領域裡的敵人射出冰晶'] },
+    athun: { l: [sgD, sgC(), sgA('結界範圍'), sgT('結界持續', 80)], sig: ['雷神之槌', '每第 4 道落雷化為巨雷：250% 傷害並波及周圍'], gx: ['雷雲追擊', '結界跟著目標移動'] },
+    astar: { l: [sgD, sgC(), sgA('隕星範圍'), sgE], sig: ['流星群', '主隕星之後，再落下 3 顆小隕星（各 40% 傷害，各帶一種元素）'], gx: ['星核崩壞', '隕星留下奇點 3 秒：把敵人吸向中心，並依序烙上火、冰、雷'] },
+    // 咒術師（二轉）
+    wbolt: { l: [sgD, sgC('施法間隔'), ['j', '怨靈彈彈跳', [1, 1, 1, 2, 2], 4, 'n'], ['p', '咒蝕傷害', [8, 12, 17, 24, 33], 100, 'p']], sig: ['連環咒縛', '咒彈每次命中多附加 1 層咒印'], gx: ['骸骨風暴', '每第 6 次施法，向四周射出 6 發咒彈（50% 傷害）'] },
+    wplague: { l: [sgD, sgC(), sgA('散播範圍'), sgT('疫病持續', 80), sgN('傳染對象', 2)], sig: ['瘟疫爆發', '感染中的敵人死亡時爆出瘴氣，對周圍造成疫病傷害'], gx: ['黑死病', '疫病傷害隨時間增強（每秒 +20%，最多 +100%）；感染中的精英與王受到的疫病傷害 +10%'] },
+    wsoul: { l: [sgD, sgC(), sgT('怨靈持續', 80), sgN('怨靈', 2)], sig: ['怨靈自爆', '怨靈消散時自爆，對周圍造成 150% 傷害'], gx: ['亡者軍團', '每次多召喚 1 隻，同時存在的怨靈上限 +3'] },
+    wmark: { l: [sgD, sgC(), sgA('引爆範圍'), ['p', '記錄比例', [3, 4, 6, 8, 11], 30, 'p']], sig: ['雙重印記', '同時印記第二強的敵人（記錄比例減半）'], gx: ['死神宣告', '引爆時直接處決範圍內生命低於 20% 的一般敵人，每處決一個收集一個魂魄'] },
+    writual: { l: [sgD, sgC(), sgA('法陣範圍'), sgT('儀式持續', 60)], sig: ['血之獻祭', '獻祭引爆的傷害 +50%，並回復 5% 生命'], gx: ['移動祭壇', '法陣跟著你移動'] },
+    // 聖靈使（二轉）
+    cbolt: { l: [sgD, sgC('施法間隔'), ['j', '貫穿', [1, 1, 1, 2, 2], 4, 'n'], ['h', '癒光彈回復', [0.3, 0.4, 0.6, 0.8, 1.2], 3, 'p']], sig: ['恩光連射', '每次施法多射出兩支斜向光矢（60% 傷害）；每第 3 發就是癒光彈'], gx: ['天使之羽', '癒光彈爆開時灑出 6 片追蹤的光羽（各 40% 傷害）'] },
+    cspirit: { l: [sgD, sgC(), sgT('聖靈持續', 80), ['h', '聖靈回復', [0.1, 0.15, 0.2, 0.3, 0.4], 1, 'p']], sig: ['聖靈庇護', '聖靈在場時你受到攻擊，立刻獲得 4% 最大生命的聖光護盾（每 3 秒一次）'], gx: ['雙子聖靈', '同時召喚第二隻聖靈'] },
+    chymn: { l: [sgD, ['p', '祝福傷害加成', [2, 3, 4, 6, 8], 20, 'p'], sgT('聖歌持續', 80), sgA('聖歌範圍'), ['h', '每秒回復', [0.1, 0.15, 0.2, 0.3, 0.4], 1, 'p']], sig: ['凱歌', '聖歌期間，聖靈光矢的施法間隔 -25%'], gx: ['天籟', '聖歌期間每 2 秒擴散一圈聖光（傷害並回復 0.5% 生命）'] },
+    cnova: { l: [sgD, sgC(), sgA('新星範圍'), ['h', '新星回復', [0.3, 0.5, 0.7, 1, 1.5], 4, 'p']], sig: ['雙重新星', '0.5 秒後再擴散一次（60% 傷害與回復）'], gx: ['光輪', '新星之後，三片光刃繞著你轉 4 秒（每 0.3 秒 30% 傷害）'] },
+    clotus: { l: [sgD, sgC(), sgA('聖蓮範圍'), sgT('聖蓮持續', 60)], sig: ['千葉蓮華', '聖蓮的脈動加倍，盛放時多回復 3% 生命'], gx: ['雙生蓮', '同時在另一處綻放第二朵聖蓮（70%）'] },
     // 法師
     orb: { l: [sgD, sgC('施法間隔'), sgA('爆裂範圍'), sgN('奧術彈', 3)], sig: ['奧術連爆', '飛彈爆裂後，原地再爆裂一次（50% 傷害）'], gx: ['奧術洪流', '每第 4 次施放，額外向四周齊射 8 顆奧術彈（70% 傷害）'] },
     chain: { l: [sgD, sgC(), ['j', '跳躍次數', [1, 1, 2, 3, 4], 8, 'n'], ['s', '麻痺時間', [0, 0.2, 0.3, 0.45, 0.6], 0.9, 's']], sig: ['分岔閃電', '從第一個目標分出第二道閃電（跳躍數減半，70% 傷害）'], gx: ['雷暴', '連鎖結束 0.5 秒後，所有被擊中的敵人再被電擊一次（40% 傷害）'] },
@@ -586,6 +636,7 @@ const SG_DCAP = 90 // 傷害成長線的上限＝90% × 該招倍率（v1.11.0 �
 const SG_X = {
     sword: 0.9, flame: 1.3, giant: 0.8, kice: 1.8, judge: 2,
     pblade: 0.9, dblade: 0.9, hsword: 1.3, sanct: 1.6, lance: 0.9, rend: 1.2, grasp: 1.8, reap: 1.3, doom: 0.8,
+    aorb: 1.8, atorn: 1.6, azero: 1.1, athun: 1.5, astar: 0.9, wbolt: 1.8, wplague: 2, wsoul: 1.8, wmark: 1, writual: 1.6, cbolt: 1.8, cspirit: 1.8, chymn: 2, cnova: 1.2, clotus: 1.6,
     orb: 1.8, chain: 1.8, meteor: 2.1, ice: 0.7, poison: 2.1, laser: 0.7, hole: 2.1,
     bow: 2.1, multi: 1.8, rain: 2.2, bomb: 0.9, snipe: 0.7, frost: 1.9, gale: 1,
     blade: 1.8, wave: 2.6, thrust: 1.6, iai: 0.75, dance: 3, sever: 1.15
@@ -1660,7 +1711,7 @@ function newGame(dgi = 0, dfi = 0) {
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
         cls, bc: bcOf(cls), line: jobLine(cls), C, gear, gfx: gt.fx, gearOn: gearOn(), buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
-        cls, C, spr: sprOf(cls, mySkin()), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (bcOf(cls) === 'mage' ? (jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        cls, C, spr: sprOf(cls, mySkin()), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (bcOf(cls) === 'mage' ? (C.ult ? 28 : jn.mp_surge ? 30 : 40) : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - 0.05 * (jn.dp_step || 0)) * (1 - (gear.dash || 0) / 100) * (1 - (aw ? aw.dash : 0) / 100), aw: awAny(aw) ? aw : null, awD: aw && aw.disp, spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, stat: { el: 0, ek: 0, ch: 0, bq: [0, 0, 0], scD: 0, scP: 0, xpD: 0, xpP: 0, cD: 0, cP: 0, pd: {}, pp: {} }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
@@ -1670,7 +1721,7 @@ function newGame(dgi = 0, dfi = 0) {
     }
     // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
     G.fx.push = function (f) { if (SPEC.on && SPEC.fx.length < 80) SPEC.fx.push(f); return Array.prototype.push.call(this, f) }
-    if (jb) G.jobLv0 = jobRec(cls).lv
+    if (jb) { G.jobLv0 = jobRec(cls).lv; if (C.base) G.jobLvB = jb.lv[C.base] || 0 } // jobLvB：二轉時一轉職業的 JOB 等級（一轉的職業精通照樣生效）
     G.sgo = sgoNew()
     G.ckId = ckNew(); CK.acc = 0
     calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
@@ -1731,7 +1782,7 @@ function calcStats() {
     // 傷害＝技能倍率（各技能原本的數字）×（攻擊力 ÷ ATK_REF）× 永久增益 × 戰場增益 × 暴擊與條件加成
     //   攻擊力＝職業基礎 CLS_ATK＋武器與手套的固定攻擊力（含強化）。永久增益與戰場增益分開相乘：BUFF 疊得再多，裝備之間的差距比例都不變
     s.atk = CLS_ATK + (g.atk || 0)
-    const jmx = JOB_MASTERY[G.cls], jl = G.jobLv0 || 0, ax = G.C.base ? advPerm() : 0 // 職業精通：隨 JOB 等級自動成長（不佔技能點）
+    const jmx = JOB_MASTERY[G.cls], jl = G.jobLv0 || 0, ax = G.C.base ? advPerm() + (JOB_MASTERY[G.C.base] ? JOB_MASTERY[G.C.base][0] * (G.jobLvB || 0) : 0) : 0 // 職業精通：隨 JOB 等級自動成長（不佔技能點）
     s.perm = 1 + ((g.dmg || 0) + A.dmg) / 100 + metaLv('might') * 0.05 + (jmx ? jmx[0] * jl : 0) + ax // 永久（ax：二轉技能樹裡的永久傷害節點）：飾品的傷害 %、職業精通的傷害（法師奧術精通每級 +1%、弓手狩獵精通 +0.6%、武士武道精通 +0.5%）
     s.aspd = 1 + (jmx ? jmx[1] * jl : 0) + (G.ghost ? 0 : tfBonus().aspd) + (g.aspd || 0) / 100 // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
     s.battle = 1 + (B.b_might || 0) * 0.12 // 戰場：戰神祝福（v1.11.0 起沒有共通被動卡；技能自己的傷害成長在各技能裡乘）
@@ -1763,9 +1814,9 @@ function calcStats() {
 //   累積經驗：Lv20 約 1.2 千、Lv30 約 4.4 千、Lv40 約 1.06 萬、Lv50 約 2.1 萬（第一次 Beta 是 Lv30 9.4 千、Lv40 1.8 萬；v1.1.0 是 Lv30 1.6 萬、Lv40 4.2 萬）。
 const xpNeed = (l) => Math.floor(5 + 0.55 * (l - 1) * (l - 1))
 const CLS_ATK = 18, ATK_REF = 18 // 職業基礎攻擊力、傷害基準（沒有武器時傷害倍率 1.0）
-const CLS_DR = { knight: 0.15, mage: 0.1, archer: 0.1, swordsman: 0.1, paladin: 0.18, darkknight: 0.12 } // 職業天生的百分比減傷（騎士最耐打；法師靠奧術屏障補足低生命）
+const CLS_DR = { knight: 0.15, mage: 0.1, archer: 0.1, swordsman: 0.1, paladin: 0.18, darkknight: 0.12, archmage: 0.1, warlock: 0.1, cleric: 0.12 } // 職業天生的百分比減傷（騎士最耐打；法師靠奧術屏障補足低生命）
 // 職業精通：[每 JOB 等級的永久傷害, 每 JOB 等級的攻擊速度, 名稱]。出征時依當下的 JOB 等級（G.jobLv0）計算，既有角色直接生效
-const JOB_MASTERY = { mage: [0.01, 0, '奧術精通'], archer: [0.006, 0.004, '狩獵精通'], swordsman: [0.005, 0.005, '武道精通'], paladin: [0.003, 0, '聖騎士精通', 0.003], darkknight: [0.004, 0, '闇騎士精通'] } // 第 4 個數字：每 JOB 等級的最大生命（二轉）
+const JOB_MASTERY = { mage: [0.01, 0, '奧術精通'], archer: [0.006, 0.004, '狩獵精通'], swordsman: [0.005, 0.005, '武道精通'], paladin: [0.003, 0, '聖騎士精通', 0.003], darkknight: [0.004, 0, '闇騎士精通'], archmage: [0.003, 0, '魔導士精通'], warlock: [0.003, 0, '咒術師精通'], cleric: [0.002, 0, '聖靈使精通', 0.003] } // 第 4 個數字：每 JOB 等級的最大生命（二轉）
 const masteryTxt = (cls, lv) => { const m = JOB_MASTERY[cls]; return m ? `傷害 +${fmtSt(+(m[0] * lv * 100).toFixed(1))}%` + (m[1] ? `、攻擊速度 +${fmtSt(+(m[1] * lv * 100).toFixed(1))}%` : '') + (m[3] ? `、最大生命 +${fmtSt(+(m[3] * lv * 100).toFixed(1))}%` : '') : '' }
 
 // ───────────────────────── spawning ─────────────────────────
@@ -1877,6 +1928,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (e.burn > 0) dmg *= st.burn
     if (e.freeze > 0 || e.slow > 0) dmg *= st.chill
     dmg *= G.dmgX
+    if (G.cbT > G.t) dmg *= G.cbK // 團本：站在隊友聖靈使的祝福裡
     const cr = st.crit + (G.focC || 0) + (p.gold > 0 ? G.goldCrit || 0 : 0), crit = G.sureCrit || (cr > 0 && Math.random() < cr) // 暴擊：傷害 ×1.5（裝備的暴擊傷害再往上加）；focC：弓手專注帶來的暴擊率
     dmg = Math.max(1, Math.round(dmg * st.might * rnd(0.9, 1.1) * (crit ? st.critd : 1)))
     if (kit && kit.onHit) kit.onHit(e, dmg)
@@ -1896,7 +1948,7 @@ function killEnemy(e) {
     if (G.jkc && !e.sum) G.jkc[e.d.boss ? (e.tier === 2 ? 'lord' : 'king') : e.elite ? 'elite' : 'mob']++ // JOB 經驗用：依種類記擊殺數（國王號令叫來的部下 sum 不算：不能靠拖王刷永久資源）
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     gearKill(e)
-    if (G.bc === 'mage') { if (G.ovT <= 0 && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } }
+    if (G.bc === 'mage') { const kit = advKit(); if (kit) { mgGain(e.d.boss ? 10 : e.elite ? 4 : 1); if (kit.onKill) kit.onKill(e) } else if (!G.C.ult && G.ovT <= 0 && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } } // 法師二轉：擊殺只是魔力的其中一種來源
     else { addFury(1); addGauge(1); const p = G.p, kit = advKit(); if (kit && kit.onKill) kit.onKill(e); if (G.goldHeal && p.gold > 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + 0.5) } // 金身（滿級）期間擊殺回復生命
     if (e.d.spr) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
     if (e.type === 'phyl') phylBroken(e)
@@ -1959,6 +2011,7 @@ function hurtPlayer(dmg, kind = '') {
     if (kind === 'touch' && G.bc === 'swordsman' && G.ovT > 0) dmg *= 0.4 // 千刃亂舞：碰觸傷害 -60%
     if (G.C.ult) { const kit = advKit(); if (kit && kit.hurtX) dmg *= kit.hurtX() } // 二轉：神聖領域、聖域、不滅誓約
     if (G.blessT > G.t) dmg *= G.blessK // 團本：站在隊友聖騎士的聖域裡
+    if (G.hbT > G.t) dmg *= 0.8 // 神佑（聖靈使：自己或隊友）
     if (kind === 'touch' && G.bc === 'knight' && !G.C.ult && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
@@ -1966,6 +2019,10 @@ function hurtPlayer(dmg, kind = '') {
     if (G.aw) dmg = awHurt(dmg, kind) // 高階強化覺醒
     const raw = dmg * (1 - (G.st.dr || 0)); dmg = Math.max(1, Math.round(Math.max(raw * 0.15, raw - G.st.armor))) // 混合防禦（見 calcStats）
     if (G.aw && G.aw.guard) dmg = awWall(p, dmg)
+    if (G.csh > 0) { // 聖光護盾（聖靈使）：溢出的回復化成的護盾先吸收
+        const a = Math.min(G.csh, dmg); G.csh -= a; dmg -= a; addNum(p.x, p.y - 60, '護盾 -' + Math.round(a), '#fff0a8')
+        if (dmg <= 0) { if (kind === 'slam') { p.binv = DMG_GUARD.boss; p.inv = Math.max(p.inv, 0.6 / G.df.aspd) } else if (kind === 'env') p.einv = DMG_GUARD.env; else if (kind !== 'dot') p.inv = 0.6 / G.df.aspd; if (kind !== 'dot') mgGain(1); return }
+    }
     if (G.aeg > 0) { // 神聖壁壘（聖騎士）：聖盾先吸收
         const d0 = dmg; dmg = aegisTake(dmg)
         if (dmg <= 0) {
@@ -1992,7 +2049,7 @@ function hurtPlayer(dmg, kind = '') {
     if (kind === 'slam') { p.binv = DMG_GUARD.boss; p.inv = Math.max(p.inv, 0.6 / G.df.aspd) } // 重擊後短暫不吃小怪的碰撞（大傷害可以蓋過小傷害，反過來不行）
     else if (kind === 'env') p.einv = DMG_GUARD.env
     else if (kind !== 'dot') p.inv = 0.6 / G.df.aspd
-    G.shake = Math.max(G.shake, kind === 'dot' ? 2 : 6); if (kind !== 'dot') { addFury(3); addGauge(2) }
+    G.shake = Math.max(G.shake, kind === 'dot' ? 2 : 6); if (kind !== 'dot') { addFury(3); addGauge(2); mgGain(2) }
     addNum(p.x, p.y - 60, '-' + dmg, '#ff5a5a', true)
     sfx('hurt-man', 0.6, 0.1)
     const f = $('#hitflash'); f.style.transition = 'none'; f.style.opacity = 1; requestAnimationFrame(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0 })
@@ -2032,6 +2089,8 @@ function overload() {
 function updateMage(dt) {
     const p = G.p
     if (!p.shield) { p.shCd -= dt; if (p.shCd <= 0) { p.shield = true; tone(660, 0.18, 'sine', 0.06, 500) } }
+    const kit = advKit(); if (kit) { kit.tick(dt); if (G.ovT > 0) kit.ultTick(dt); return } // 法師二轉：專屬能量技取代魔力過載
+    if (G.C.ult) return
     if (G.ovT > 0) {
         G.ovT -= dt; G.ovBolt -= dt
         if (G.ovBolt <= 0) {
@@ -2046,7 +2105,8 @@ function updateMage(dt) {
     }
 }
 function mageWeapons(dt) {
-    const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st, cdm = st.cd * (G.ovT > 0 ? 0.6 : 1) * (1 - 0.02 * J('mp_cd'))
+    const p = G.p, Wp = G.weapons, cd = G.cd, st = G.st, kit = advKit(), cdm = st.cd * (kit ? kit.cdX() : G.ovT > 0 && !G.C.ult ? 0.6 : 1) * (1 - 0.02 * J('mp_cd'))
+    if (kit) kit.weapons(cdm)
     const cast = (ang) => { p.atkT = 0.3; p.atkDir = dirOf(Math.cos(ang), Math.sin(ang)) }
     // 奧術飛彈
     let lv = Wp.orb, g = gwOf('orb')
@@ -2070,7 +2130,8 @@ function mageWeapons(dt) {
         if (!first) cd.chain = 0.3
         else {
             cd.chain = 2.1 * gC(g) * cdm
-            const jumps = Math.min(16, 4 + g.j + J('chain_a')), dmg = 15 * gD(g) * jm('chain'), par = g.s
+            const lk = G.C.ult ? mgLink('chain', first) : 0; let lh = 0 // 二轉連動：雷鳴共振（魔導士）、聖雷禱歌（聖靈使）
+            const jumps = Math.min(16, 4 + g.j + J('chain_a')) + (lk ? lk[0] : 0), dmg = 15 * gD(g) * jm('chain') * (lk ? lk[1] : 1), par = g.s
             const used = new Set(); let lx = 0, ly = 0
             // 一道閃電：從 from 出發，在最多 n 個敵人之間跳躍（k：傷害倍率）
             const bolt = (cur, n, k, from) => {
@@ -2080,7 +2141,8 @@ function mageWeapons(dt) {
                     used.add(cur); pts.push([x, y - 16 * cur.scale]); if (k === 1) { lx = x; ly = y }
                     if (par && !cur.d.boss) cur.freeze = Math.max(cur.freeze, par)
                     sprFx('shock', x, y - 16 * cur.scale, 0.3, { s: 0.55, f1: 8 })
-                    hitEnemy(cur, (j || k < 1 ? dmg : dmg * (1 + 0.2 * J('chain_b'))) * k, 0, 0, 0)
+                    G.src = 'chain'; hitEnemy(cur, (j || k < 1 ? dmg : dmg * (1 + 0.2 * J('chain_b'))) * k, 0, 0, 0); G.src = ''
+                    if (lk && lk[2] && lh < 2) { lh += lk[2]; clHeal(lk[2]) }
                     cur = nearestEnemy(x, y, 210, used)
                 }
                 G.fx.push({ type: 'chain', pts, t: 0, life: 0.3 })
@@ -2109,7 +2171,7 @@ function mageWeapons(dt) {
                 sprFx('sigil', x, y, 0.7, { s: R / 58, loop: 12, g: 1 })
                 G.pending.push({ t, fn: () => {
                     const k0 = G.kills
-                    sprFx('blast', x, y, 1.5, { s: R / 72, f1: 27 }); aoe(x, y, R, d, 150, bd ? (e) => ignite(e, bd, 3) : null); G.shake = Math.max(G.shake, big ? 6 : 4); tone(90, 0.35, 'sawtooth', 0.1, -50); sfx('monster-landing', 0.35, 0.15)
+                    sprFx('blast', x, y, 1.5, { s: R / 72, f1: 27 }); G.src = 'meteor'; aoe(x, y, R, d, 150, bd ? (e) => ignite(e, bd, 3) : null); G.src = ''; if (G.C.ult) mgLink('meteor', x, y, R); G.shake = Math.max(G.shake, big ? 6 : 4); tone(90, 0.35, 'sawtooth', 0.1, -50); sfx('monster-landing', 0.35, 0.15)
                     if (emb) G.fx.push({ type: 'fire', x, y, R: R * 0.8, t: 0, life: 3, dmg: eb, burnD: eb, tick: 0.5 }) // 餘燼：留下火海
                     if (extra > 0 && G.kills > k0 && !p.dead) { const pl = inView(); if (pl.length) { extra--; const t2 = pick(pl); drop(t2.x, t2.y, 0.55, false) } } // 連環隕落
                 } })
@@ -2128,12 +2190,13 @@ function mageWeapons(dt) {
             for (let i = 0; i < n; i++) {
                 const x = ox + ca * (44 + i * 40), y = oy + sa * (44 + i * 40) * 0.85
                 G.pending.push({ t: i * 0.045, fn: () => {
-                    sprFx('crystal', x, y + 6, 1.1, { s: 1.5 * Math.sqrt(ar), f1: 30 })
+                    sprFx('crystal', x, y + 6, 1.1, { s: 1.5 * Math.sqrt(ar), f1: 30 }); G.src = 'ice'
                     for (const e of G.enemies) {
                         if (e.hp <= 0 || seen.has(e)) continue
                         const dx = e.x - x, dy = e.y - y
                         if (dx * dx + dy * dy < (hr + e.r) ** 2) { seen.add(e); e.slow = Math.max(e.slow, 2.5); if (frz && !e.d.boss) e.freeze = Math.max(e.freeze, frz); hitEnemy(e, dmg, ca, sa, 70) }
                     }
+                    G.src = ''; if (i === n - 1 && G.C.ult) mgLink('ice', x, y) // 每排盡頭：霜光（聖靈使）
                 } })
             }
             if (gx) { // 冰河爆裂：盡頭的冰環
@@ -2180,11 +2243,12 @@ function mageWeapons(dt) {
                 for (const e of G.enemies) {
                     if (e.hp <= 0) continue
                     const dx = e.x - x0, dy = e.y - 14 * e.scale - y0, al = dx * ca + dy * sa
-                    if (al > -e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) { if (lx) ignite(e, ib, 3); hitEnemy(e, (e.elite || e.d.boss ? dmg * la : dmg) * k, ca, sa, 130) }
+                    if (al > -e.r && al < len + e.r && Math.abs(dy * ca - dx * sa) < wid + e.r) { if (lx) ignite(e, ib, 3); G.src = 'laser'; hitEnemy(e, (e.elite || e.d.boss ? dmg * la : dmg) * k, ca, sa, 130); G.src = '' }
                 }
             }
             fire(ang); if (g.sig) fire(ang + Math.PI)
             if (g.gx) { fire(ang + 0.42, 0.6); fire(ang - 0.42, 0.6) } // 稜鏡折射
+            if (G.C.ult) mgLink('laser', x0, y0, ang, dmg) // 聖光共鳴（聖靈使）
             cast(ang); G.shake = Math.max(G.shake, 3); tone(1300, 0.35, 'sawtooth', 0.06, -900); tone(2200, 0.2, 'sine', 0.04, -600)
         }
     }
@@ -2483,8 +2547,8 @@ function advAuto(cls) {
     jobFix(cls, r)
 }
 // 二轉的最大生命倍率（技能樹被動＋職業精通）、永久傷害節點
-const advHpX = (cls, jn, jb) => { const m = JOB_MASTERY[cls]; return (1 + 0.04 * (jn.pp_vit || 0) + 0.03 * (jn.dp_blood || 0)) * (1 + 0.01 * (jn.pp_oath || 0)) * (1 + (m && m[3] && jb ? m[3] * (jb.lv[cls] || 0) : 0)) }
-const advPerm = () => 0.01 * J('pp_oath') + 0.012 * J('dp_abyss')
+const advHpX = (cls, jn, jb) => { const m = JOB_MASTERY[cls]; return (1 + 0.04 * (jn.pp_vit || 0) + 0.03 * (jn.dp_blood || 0) + 0.03 * (jn.ar_vit || 0) + 0.03 * (jn.wl_vit || 0) + 0.04 * (jn.cl_vit || 0)) * (1 + 0.01 * (jn.pp_oath || 0)) * (1 + (m && m[3] && jb ? m[3] * (jb.lv[cls] || 0) : 0)) }
+const advPerm = () => 0.01 * J('pp_oath') + 0.012 * J('dp_abyss') + 0.01 * J('ar_way') + 0.01 * J('wl_way') + 0.008 * J('cl_way')
 const advZ = () => 1 + 0.03 * J('pp_zeal') // 聖騎士「熱誠」：二轉技能傷害
 const fxS = (key, R) => R / (FXD[key][0] / 2) // 讓特效圖的半寬剛好等於 R 的縮放
 const ellIn = (e, x, y, R) => { const dx = e.x - x, dy = (e.y - y) / 0.62; return dx * dx + dy * dy < (R + (e.r || 0)) ** 2 } // 地面橢圓範圍（和法陣特效的透視一致）
@@ -2986,6 +3050,789 @@ function bloodmoonTick(dt) {
         G.shake = Math.max(G.shake, 16); sfx('heavy-slash', 1, 0, 0.55); sfx('monster-landing', 1, 0, 0.6); tone(45, 0.9, 'sawtooth', 0.12, 40); tone(880, 0.5, 'sawtooth', 0.04, -700)
     }
 }
+// ══════════ 法師二轉共用（v1.16.0 Beta：魔導士／咒術師／聖靈使）══════════
+// 魔力（能量技）：一轉的魔力過載只靠擊殺累積，純王戰集不滿。二轉改成施法、命中強敵、受傷與職業機制都會累積（擊殺只是其中一種來源）；
+//   能量技期間不累積。每一種來源都有「每次施放／每秒」的上限，回復、召喚、冷卻縮減、能量不會互相觸發成無限循環
+function mgGain(n) {
+    const kit = advKit(); if (!kit || G.bc !== 'mage' || !(n > 0) || G.ovT > 0 || G.fury || G.p.dead) return
+    G.ovC += n * (1 + 0.06 * J(kit.fury)) * G.st.fury
+    if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: kit.ult }) }
+}
+const mgCap = (per, cap) => { let left = cap; return (n = 1) => { const a = Math.min(left, per * n); if (a > 0) { left -= a; mgGain(a) } } }
+// 能量技開場：門檻第一次 OV_X×28，之後每用一次 +14，最多 OV_X×150
+function mgOpen(name, dur) { const p = G.p; G.fury = 0; G.ovC = 0; if (p.dead) return false; G.ovN++; G.ovNeed = OV_X * Math.min(150, 28 + G.ovN * 14); G.ovMax = G.ovT = dur; G.ovBolt = 0.3; banner(name); G.shake = Math.max(G.shake, 10); return true }
+const MG_EL = { meteor: 'f', laser: 'f', ice: 'i', chain: 'l' } // 一轉技能帶的元素（魔導士）；G.src：一轉技能命中時的來源
+// 二轉專屬普攻的共通倍率（法師）：一轉的「飛彈精通」、覺醒的普攻加成照樣生效 × 這招自己的精通
+const mwX = (k) => (1 + 0.08 * J('mp_orb')) * awBa() * jm(k)
+// 敵群最密的位置（抽樣，不逐一比對全部）
+function mgDense(pool, r = 90) {
+    let best = pool[0], bn = -1; const n = Math.min(10, pool.length)
+    for (let i = 0; i < n; i++) { const e = pool[(Math.random() * pool.length) | 0]; let c = 0; for (const o of pool) if (Math.abs(o.x - e.x) < r && Math.abs(o.y - e.y) < r * 0.7) c++; if (c > bn) { bn = c; best = e } }
+    return best
+}
+// 法術彈（圖片特效）：tgt 有值時追蹤；命中時呼叫 hit(e, f)，pierce＝還能再穿過幾個敵人
+function mgShot(key, x, y, a, sp, life, tgt, r, pierce, hit, o) {
+    const f = sprFx(key, x, y, life, Object.assign({ s: 1, loop: 14, a, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp }, o)), seen = new Set(), home = tgt ? 7 : 0
+    f.up = (f, dt) => {
+        if (tgt && tgt.hp <= 0) tgt = null
+        if (tgt) { const dx = tgt.x - f.x, dy = tgt.y - 14 * tgt.scale - f.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, dt * home); f.vx += ((dx / d) * sp - f.vx) * k; f.vy += ((dy / d) * sp - f.vy) * k; f.a = Math.atan2(f.vy, f.vx) }
+        for (const e of G.enemies) {
+            if (e.hp <= 0 || seen.has(e)) continue
+            const dx = e.x - f.x, dy = e.y - 14 * e.scale - f.y
+            if (dx * dx + dy * dy > (r + e.r) ** 2) continue
+            seen.add(e); hit(e, f); if (e === tgt) tgt = null
+            if (pierce-- <= 0) { f.life = f.t; return }
+        }
+    }
+    return f
+}
+// 一轉技能與二轉技能的連動（每個職業的 kit.link 自己決定）：kind＝'meteor'｜'ice'｜'chain'｜'laser'
+function mgLink(kind, ...a) { const kit = advKit(); return kit && kit.link ? kit.link(kind, ...a) : 0 }
+// 能量技期間的施法速度：能量技、技能冷卻被動
+const mgHaste = () => (G.hasteT > G.t ? G.hasteK : 1)
+
+// ── 魔導士：元素印記與元素反應
+const AR_ZF = 9 // 冰霜領域停留的那一幀（a_zero：冰刺還立著）
+const AR_EL = ['f', 'i', 'l'], AR_ORB = { f: 'a_orbf', i: 'a_orbi', l: 'a_orbl' }, AR_NM = { fi: '蒸氣爆裂', if: '蒸氣爆裂', il: '超導碎裂', li: '超導碎裂', lf: '電漿爆發', fl: '電漿爆發' }
+const arHas = (e, k) => (e['el' + k] || 0) > G.t
+function arRxOk() { if (G.t - (G.rxS ?? -9) >= 1) { G.rxS = G.t; G.rxN = 0 } return G.rxN++ < 10 } // 全場每秒最多 10 次元素反應
+// 烙上元素印記；和身上另一種元素相遇時引發元素反應（消耗印記）。只能在 hitEnemy 之外呼叫（反應會造成傷害）
+function arEl(e, k, src) {
+    if (!e || e.hp <= 0 || G.cls !== 'archmage') return
+    let o = null; for (const q of AR_EL) if (q !== k && arHas(e, q)) { o = q; break }
+    if (o && !(e.rxT > G.t) && arRxOk()) { e.elf = e.eli = e.ell = 0; e.rxT = G.t + 1; arReact(e, k + o, src); return }
+    e['el' + k] = G.t + 4 + J('aorb_d')
+}
+function arReact(e, pair, src) {
+    const p = G.p, x = e.x, y = e.y, ar = G.st.area, s0 = G.src; G.src = 'rx'
+    const base = (12 + p.pl * 1) * (1 + gwOf('aorb').p / 100) * (1 + 0.06 * J('aorb_d') + 0.08 * J('ar_react')) * (G.ovT > 0 && J('ar_eternal') ? 1.3 : 1), has = (q) => pair.includes(q)
+    let dealt = base
+    if (has('f') && has('i')) { // 蒸氣爆裂：範圍爆炸、震退
+        const R = 72 * ar; sprFx('a_steam', x, y - 12, 0.6, { s: fxS('a_steam', R) * 1.15 })
+        for (const o of G.enemies) if (o.hp > 0 && ellIn(o, x, y, R)) hitEnemy(o, base * 1.5, o.x - x, o.y - y, 170, '#fff0e0')
+        dealt = base * 1.5; tone(240, 0.3, 'sawtooth', 0.05, -140); tone(1400, 0.2, 'sine', 0.03, -900)
+    } else if (has('i') && has('l')) { // 超導碎裂：脆化（受到你的傷害 +15%）、凍結一般敵人
+        const R = 56 * ar; sprFx('a_shatter', x, y - 14, 0.55, { s: fxS('a_shatter', R) * 1.25 })
+        for (const o of G.enemies) if (o.hp > 0 && ellIn(o, x, y, R)) { o.brit = G.t + 4; stunE(o, 0.6); hitEnemy(o, base, 0, 0, 0, '#bfe8ff') }
+        tone(1800, 0.18, 'triangle', 0.05, -1200); tone(900, 0.1, 'square', 0.02, -600)
+    } else { // 電漿爆發：重擊目標並電弧跳躍 3 個敵人
+        sprFx('a_plasma', x, y - 14, 0.55, { s: fxS('a_plasma', 46 * ar) * 1.3 }); hitEnemy(e, base * 1.4, 0, 0, 0, '#ff8ad8')
+        const used = new Set([e]), pts = [[x, y - 16 * e.scale]]; let cur = e
+        for (let j = 0; j < 3; j++) { const n = nearestEnemy(cur.x, cur.y, 170, used); if (!n) break; used.add(n); pts.push([n.x, n.y - 16 * n.scale]); hitEnemy(n, base * 0.6, 0, 0, 0, '#ff8ad8'); cur = n }
+        if (pts.length > 1) G.fx.push({ type: 'chain', pts, t: 0, life: 0.3 })
+        dealt = base * 1.4; tone(1100, 0.14, 'square', 0.04, -600); tone(330, 0.2, 'sawtooth', 0.04, 200)
+    }
+    if (G.t - (G.rxTx ?? -9) > 1.2) { G.rxTx = G.t; addNum(x, y - 56 * e.scale, AR_NM[pair], pair.includes('f') ? (pair.includes('i') ? '#fff0e0' : '#ff8ad8') : '#bfe8ff', true) }
+    mgGain(0.4)
+    if (src === 'aorb' && J('aorb_c') && !G.arCyc) { // 元素循環：冷卻剩最久的魔導士技能縮短
+        G.arCyc = 1; let k = null; for (const q of JT.archmage.skills) if (G.weapons[q] && G.cd[q] > 0 && (!k || G.cd[q] > G.cd[k])) k = q
+        if (k) G.cd[k] = Math.max(0, G.cd[k] - 0.2 * J('aorb_c'))
+    }
+    if (G.ovT > 0 && J('au_z') && e.hp > 0) { sprFx('a_bolt', x, y + 2, 0.45, { s: 0.8 }); hitEnemy(e, dealt * 0.6, 0, 0, 0, '#ffe27a') } // 天變地異：反應追加落雷
+    G.src = s0
+}
+// 元素法球：fire 爆裂並點燃、frost 爆裂並緩速、lightning 連鎖一個敵人
+function arOrb(k, a, tgt, g, kx = 1) {
+    const p = G.p, dmg = 8 * gD(g) * mwX('aorb') * kx, R = 40 * gAr(g) * (1 + 0.1 * J('aorb_b') + 0.04 * J('aorb_n')), cap = mgCap(0.25, 0.5), k2 = g.sig ? AR_EL[(AR_EL.indexOf(k) + 1) % 3] : null
+    mgShot(AR_ORB[k], p.x + Math.cos(a) * 16, p.y - 30 + Math.sin(a) * 10, a, 440, 1.4, tgt, 10, 0, (e, f) => {
+        const x = e.x, y = e.y
+        if (e.elite || e.d.boss) cap()
+        if (k === 'l') { // 雷球：命中後連鎖到附近一個敵人
+            sprFx('a_plasma', x, y - 16 * e.scale, 0.35, { s: 0.42 }); hitEnemy(e, dmg, f.vx, f.vy, 60, '#ffe27a'); arEl(e, 'l', 'aorb'); if (k2) arEl(e, k2, 'aorb')
+            const n = nearestEnemy(x, y, 170, new Set([e])); if (n) { G.fx.push({ type: 'chain', pts: [[x, y - 16 * e.scale], [n.x, n.y - 16 * n.scale]], t: 0, life: 0.25 }); hitEnemy(n, dmg * 0.6, 0, 0, 0, '#ffe27a'); arEl(n, 'l', 'aorb') }
+            tone(1300, 0.08, 'square', 0.03, -700); return
+        }
+        sprFx(k === 'f' ? 'a_steam' : 'a_shatter', x, y - 14, 0.4, { s: fxS(k === 'f' ? 'a_steam' : 'a_shatter', R) * 1.1 })
+        const hit = []; for (const o of G.enemies) if (o.hp > 0 && ellIn(o, x, y, R)) hit.push(o)
+        if (!hit.includes(e)) hit.push(e)
+        for (const o of hit) {
+            if (k === 'f') ignite(o, 2 + p.pl * 0.2, 2); else o.slow = Math.max(o.slow, 1.2)
+            hitEnemy(o, o === e ? dmg : dmg * 0.5, o.x - x, o.y - y, 70, k === 'f' ? '#ffb070' : '#bfe8ff')
+        }
+        for (const o of hit) { arEl(o, k, 'aorb'); if (k2) arEl(o, k2, 'aorb') }
+        tone(k === 'f' ? 300 : 1600, 0.1, k === 'f' ? 'sawtooth' : 'triangle', 0.035, k === 'f' ? -120 : -900)
+    }, { s: 1 })
+}
+// 炎爆龍捲：追著敵人緩緩移動、吸進來灼燒，結束時爆炸
+function arTorn(x, y, k, big, mini) {
+    const p = G.p, g = gwOf('atorn'), ar = gAr(g) * (1 + 0.04 * J('atorn_a') + 0.03 * J('atorn_n')) * (big ? 1.5 : 1) * (mini ? 0.6 : 1), R = 62 * ar
+    const dur = mini ? 1.5 : 3.5 * (1 + g.t / 100) + 0.2 * J('atorn_n'), dmg = 3.6 * gD(g) * jm('atorn') * k * (big ? 2 : 1), pull = (90 + 20 * J('atorn_a')) * (g.sig ? 2 : 1), ab = J('atorn_b'), ad = J('atorn_d')
+    const f = sprFx('a_torn', x, y + 4, dur, { s: fxS('a_torn', R) * 0.95, loop: 12, fade: 2 })
+    f.tick = 0.1; f.tr = 0.3; f.fb = 0.33
+    f.up = (f, dt) => {
+        if (p.dead) return
+        const t = nearestEnemy(f.x, f.y, 280); if (t) { const dx = t.x - f.x, dy = t.y - f.y, d = Math.hypot(dx, dy) || 1, v = Math.min(d, 55 * dt); f.x += (dx / d) * v; f.y += (dy / d) * v }
+        for (const e of G.enemies) { // 吸力（王不受影響，精英只受三成）
+            if (e.hp <= 0 || e.d.boss || e.d.still) continue
+            const dx = f.x - e.x, dy = f.y - e.y, d = Math.hypot(dx, dy)
+            if (d < R * 1.9 + e.r && d > 8) { const v = pull * (e.elite ? 0.3 : 1) * dt; e.x += (dx / d) * v; e.y += (dy / d) * v }
+        }
+        if ((f.tick -= dt) <= 0) {
+            f.tick = 0.3; const hit = []
+            for (const e of G.enemies) if (e.hp > 0 && ellIn(e, f.x, f.y, R)) { if (ab) ignite(e, (2 + p.pl * 0.2) * ab, 2); hitEnemy(e, dmg, 0, 0, 0, '#ff9a4a'); hit.push(e) }
+            for (const e of hit) arEl(e, 'f', 'atorn')
+        }
+        if (ad && (f.tr -= dt) <= 0) { f.tr = 0.6; G.fx.push({ type: 'fire', x: f.x, y: f.y, R: R * 0.7, t: 0, life: 2, dmg: 1.5 * ad * gD(g), burnD: 1.5 * ad, tick: 0.5 }) } // 火線
+        if (g.sig && !mini && (f.fb -= dt) <= 0) { // 烈焰旋渦：每秒 2 顆火球
+            f.fb = 0.5; const t2 = nearestEnemy(f.x, f.y, 260)
+            if (t2) { const a = Math.atan2(t2.y - f.y, t2.x - f.x); mgShot('a_orbf', f.x, f.y - 40, a, 420, 0.9, t2, 9, 0, (e) => { hitEnemy(e, dmg * 0.9, 0, 0, 30, '#ffb070'); arEl(e, 'f', 'atorn') }, { s: 0.7 }) }
+        }
+        if (!f.boom && f.t >= f.life - 0.06) { // 結束時爆炸（焚天炎龍：接連 3 次）
+            f.boom = 1; const RB = 90 * ar * (1 + 0.1 * J('atorn_c')), D = 25 * gD(g) * jm('atorn') * k * (1 + 0.3 * J('atorn_c')) * (big ? 2 : 1), fx0 = f.x, fy0 = f.y
+            for (let i = 0; i < (big ? 3 : 1); i++) G.pending.push({ t: i * 0.25, fn: () => {
+                if (p.dead) return
+                sprFx('a_steam', fx0, fy0 - 18, 0.6, { s: fxS('a_steam', RB) * 1.2 }); const hit = []
+                for (const e of G.enemies) if (e.hp > 0 && ellIn(e, fx0, fy0, RB)) { hitEnemy(e, D, e.x - fx0, e.y - fy0, 200, '#ff9a4a'); hit.push(e) }
+                for (const e of hit) arEl(e, 'f', 'atorn')
+                G.shake = Math.max(G.shake, big ? 7 : 4); tone(90, 0.35, 'sawtooth', 0.08, -40); sfx('monster-landing', 0.3, 0.1)
+            } })
+        }
+    }
+    return f
+}
+// 絕對零度：蓄力後以自己為中心爆發極寒
+function arZero(k, R0) {
+    const p = G.p, g = gwOf('azero'), R = (R0 || 150 * gAr(g) * (1 + 0.03 * J('azero_n'))), dmg = 30 * gD(g) * jm('azero') * k, x = p.x, y = p.y, frz = 1.5 + 0.2 * J('azero_a'), ac = J('azero_c')
+    sprFx('a_zero', x, y, 0.85, { s: fxS('a_zero', R) * 1.08 }); G.fx.push({ type: 'ring', x, y: y - 4, R, t: 0, life: 0.4, s: 1, g: 1 })
+    const hit = []; let sh = 0
+    for (const e of G.enemies) {
+        if (e.hp <= 0 || !ellIn(e, x, y, R)) continue
+        if (e.elite || e.d.boss) e.slow = Math.max(e.slow, 2.5)
+        else { e.freeze = Math.max(e.freeze, frz); if (ac && sh++ < 12) { const t = e; G.pending.push({ t: frz, fn: () => { if (t.hp > 0 && !p.dead) { sprFx('a_shatter', t.x, t.y - 14, 0.45, { s: 0.5 }); hitEnemy(t, dmg * 0.15 * ac, 0, 0, 0, '#bfe8ff') } } }) } } // 冰晶碎裂
+        hitEnemy(e, dmg, e.x - x, e.y - y, 120, '#bfe8ff'); hit.push(e)
+    }
+    for (const e of hit) arEl(e, 'i', 'azero')
+    G.shake = Math.max(G.shake, 6); tone(1900, 0.5, 'triangle', 0.06, -1500); tone(120, 0.5, 'sine', 0.07, -40); sfx('monster-landing', 0.25, 0.1, 1.6)
+}
+function arZeroCast(cdm) {
+    const p = G.p, g = gwOf('azero'), z = J('azero_z'), R = 150 * gAr(g) * (1 + 0.03 * J('azero_n')), fd = (z ? 6 : 3) * (1 + g.t / 100)
+    sprFx('a_orbi', p.x, p.y - 34, 0.35, { s: 1.5, loop: 20, fol: 1, oy: -34 }); tone(600, 0.35, 'sine', 0.05, 900)
+    G.pending.push({ t: 0.35, fn: () => {
+        if (p.dead) return
+        arZero(1); if (g.sig) G.pending.push({ t: 0.5, fn: () => { if (!p.dead) arZero(0.5) } }) // 霜之迴響
+        if (z) G.pending.push({ t: 1, fn: () => { if (!p.dead) arZero(1, R * 1.4) } }) // 永凍
+        G.iceT = G.t + 2 + 0.5 * J('azero_b'); sprFx('a_shatter', p.x, p.y - 30, 0.5, { s: 0.7, fol: 1, oy: -30 }); addNum(p.x, p.y - 70, '冰甲', '#bfe8ff')
+        const x = p.x, y = p.y, fz = sprFx('a_zero', x, y, fd, { s: fxS('a_zero', R) * 0.95, g: 1, fade: 2, al: 0.42, f0: AR_ZF, f1: AR_ZF, hold: 0.01 }) // 冰霜領域（停在冰刺還在的那一幀）
+        const dmg0 = 30 * gD(g) * jm('azero'); fz.tick = 0.5; fz.sd = 0.5
+        fz.up = (f, dt) => {
+            if (p.dead) return
+            if ((f.tick -= dt) <= 0) { f.tick = 0.5; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { e.slow = Math.max(e.slow, 0.7); hitEnemy(e, 3 * gD(g) * jm('azero'), 0, 0, 0, '#bfe8ff') } }
+            if (g.gx) { // 冰封王座：站在領域裡受到的傷害 -15%、冰晶不斷射向領域裡的敵人
+                if (ellIn(p, x, y, R)) G.throneT = G.t + 0.2
+                if ((f.sd -= dt) <= 0) { f.sd = 0.5; let t = null; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { t = e; if (Math.random() < 0.4) break }
+                    if (t) mgShot('a_orbi', p.x, p.y - 30, aimAt(p, t), 460, 0.9, t, 9, 0, (e) => { hitEnemy(e, dmg0 * 0.4, 0, 0, 30, '#bfe8ff'); arEl(e, 'i', 'azero') }, { s: 0.6 }) }
+            }
+        }
+    } })
+}
+// 雷霆結界：落雷不斷打擊結界裡的敵人
+function arThunder(x, y, tg) {
+    const p = G.p, g = gwOf('athun'), R = 110 * gAr(g), dur = 4 * (1 + g.t / 100) + 0.2 * J('athun_n'), dmg = 11 * gD(g) * jm('athun'), iv = 0.4 * (1 - 0.06 * J('athun_a')), ac = J('athun_c'), ab = J('athun_b')
+    const f = sprFx('a_thun', x, y, dur, { s: fxS('a_thun', R) * 1.04, loop: 10, g: 1, fade: 2, al: 0.9 }); f.tick = 0.15; f.n = 0
+    f.up = (f, dt) => {
+        if (p.dead) return
+        if (g.gx && tg && tg.hp > 0) { const dx = tg.x - f.x, dy = tg.y - f.y, d = Math.hypot(dx, dy) || 1, v = Math.min(d, 90 * dt); f.x += (dx / d) * v; f.y += (dy / d) * v } // 雷雲追擊：結界跟著目標
+        const pool = []; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, f.x, f.y, R)) { pool.push(e); e.thnT = G.t + 0.3; if (J('athun_d')) e.slow = Math.max(e.slow, 0.3) }
+        if ((f.tick -= dt) <= 0 && pool.length) {
+            f.tick = iv; let t = null
+            if (ac) for (const e of pool) if ((e.elite || e.d.boss) && (!t || e.hp > t.hp)) t = e
+            if (!t) t = pick(pool)
+            const big = g.sig && ++f.n % 4 === 0, d = dmg * (big ? 2.5 : 1) * (ac && (t.elite || t.d.boss) ? 1 + 0.1 * ac : 1)
+            sprFx('a_bolt', t.x, t.y + 2, 0.45, { s: big ? 1.3 : 0.9 }); stunE(t, 0.15 * ab); hitEnemy(t, d, 0, 0, 0, '#ffe27a'); arEl(t, 'l', 'athun')
+            const n = nearestEnemy(t.x, t.y, 150, new Set([t])); if (n) { G.fx.push({ type: 'chain', pts: [[t.x, t.y - 16 * t.scale], [n.x, n.y - 16 * n.scale]], t: 0, life: 0.25 }); hitEnemy(n, d * 0.6, 0, 0, 0, '#ffe27a'); arEl(n, 'l', 'athun') }
+            if (big) { aoe(t.x, t.y, 60 * G.st.area, d * 0.5, 80); G.shake = Math.max(G.shake, 4) }
+            tone(900 + Math.random() * 300, 0.08, 'square', 0.03, -700)
+        }
+        if (!f.end && f.t >= f.life - 0.06) { f.end = 1; if (J('athun_z')) { // 萬雷天牢：結界裡所有敵人同時被雷擊
+            let n = 0; for (const e of pool) { if (n++ < 10) sprFx('a_bolt', e.x, e.y + 2, 0.5, { s: 1 }); hitEnemy(e, dmg * 3, 0, 0, 0, '#ffe27a') }
+            for (const e of pool) { arEl(e, 'l', 'athun'); for (const o of G.enemies) if (o.hp > 0 && !o.ell && Math.abs(o.x - e.x) < 90 && Math.abs(o.y - e.y) < 60) o.ell = G.t + 4 }
+            G.shake = Math.max(G.shake, 9); tone(70, 0.6, 'sawtooth', 0.1, 60); tone(1800, 0.3, 'square', 0.04, -1400)
+        } }
+    }
+    return f
+}
+// 元素隕星：詠唱後砸向最強的敵人，烙上三種元素
+function arStar(x, y, k, els, cast) {
+    const p = G.p, g = gwOf('astar'), R = 130 * gAr(g) * (1 + 0.08 * J('astar_b') + 0.03 * J('astar_n')) * Math.sqrt(k), sd = J('astar_d')
+    sprFx('a_rit', x, y, cast + 0.25, { s: fxS('a_rit', R) * 1.05, loop: 10, g: 1, fade: 2, al: 0.85 }); tone(330, cast, 'sine', 0.05, 330)
+    G.pending.push({ t: cast * 0.45, fn: () => { if (!p.dead) sprFx('a_star', x, y, 0.95, { s: fxS('a_star', R) * 0.95 * (k < 1 ? 0.8 : 1) }) } })
+    G.pending.push({ t: cast * 0.45 + 0.42, fn: () => {
+        if (p.dead) return
+        let hx = 1; if (J('astar_x')) for (const f of G.fx) if (f.type === 'hole' && !f.mir && f.t < f.dur && Math.hypot(f.x - x, f.y - y) < f.R) { hx = 1.4; f.dur += 1.5; f.life += 1.5; break } // 黑洞引星
+        const dmg = 110 * gD(g) * jm('astar') * k * hx, k0 = G.kills, hit = []
+        for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { stunE(e, 0.4 * sd); hitEnemy(e, dmg * (sd && (e.elite || e.d.boss) ? 1 + 0.1 * sd : 1) * gE(g), e.x - x, e.y - y, 260, '#ffd0ff'); hit.push(e) }
+        for (const q of els) for (const e of hit) arEl(e, q, 'astar')
+        G.fx.push({ type: 'ring', x, y: y - 6, R, t: 0, life: 0.45, s: 1, g: 1 }); G.shake = Math.max(G.shake, 12 * Math.min(1, k + 0.3))
+        sfx('monster-landing', 0.9, 0, 0.7); tone(55, 0.8, 'sawtooth', 0.12, 30); tone(1700, 0.4, 'triangle', 0.05, -1200)
+        if (J('astar_c')) { const n = Math.min(3, G.kills - k0); if (n > 0) G.cd.astar = Math.max(0, (G.cd.astar || 0) - 0.5 * J('astar_c') * n) } // 疾星
+        if (g.gx && k >= 1) { // 星核崩壞：奇點吸住敵人，依序烙上元素
+            const s = sprFx('a_rit', x, y, 3, { s: fxS('a_rit', R * 0.6), loop: 24, g: 1, fade: 2 }); s.tick = 0.5; s.n = 0
+            s.up = (f, dt) => {
+                if (p.dead) return
+                for (const e of G.enemies) { if (e.hp <= 0 || e.d.boss || e.d.still) continue; const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy); if (d < R * 0.9 && d > 8) { const v = (e.elite ? 40 : 120) * dt; e.x += (dx / d) * v; e.y += (dy / d) * v } }
+                if ((f.tick -= dt) <= 0) { f.tick = 0.5; const q = AR_EL[f.n++ % 3], hit = []; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R * 0.6)) { hitEnemy(e, dmg * 0.2, 0, 0, 0, '#ffd0ff'); hit.push(e) } for (const e of hit) arEl(e, q, 'astar') }
+            }
+        }
+    } })
+}
+function arWeapons(cdm) {
+    const p = G.p, Wp = G.weapons, cd = G.cd
+    let g = gwOf('aorb')
+    if (Wp.aorb && cd.aorb <= 0) { // 元素法球
+        cd.aorb = 0.9 * gC(g) * cdm * (1 - 0.04 * J('aorb_a'))
+        const tgt = nearestEnemy(p.x, p.y, 520), a = tgt ? aimAt(p, tgt) : p.fa, n = (G.arI = (G.arI | 0) + 1)
+        G.arCyc = 0
+        if (J('aorb_z') && n % 3 === 0) { for (const q of AR_EL) arOrb(q, a + (q === 'f' ? -0.24 : q === 'l' ? 0.24 : 0), tgt, g); tone(880, 0.25, 'sine', 0.05, 440) } // 元素三重奏
+        else arOrb(AR_EL[n % 3], a, tgt, g)
+        faceAtk(p, a); awBasic(tgt, a); tone(560 + (n % 3) * 140, 0.1, 'sine', 0.04, 300)
+    }
+    g = gwOf('atorn')
+    if (Wp.atorn && cd.atorn <= 0) { // 炎爆龍捲
+        const pool = inView()
+        if (!pool.length) cd.atorn = 0.3
+        else {
+            cd.atorn = 5.5 * gC(g) * cdm; const t = mgDense(pool), big = J('atorn_z') && (G.atzN = (G.atzN | 0) + 1) % 3 === 0
+            arTorn(t.x, t.y, 1, big); if (g.gx) { const t2 = pick(pool); arTorn(t2.x + rnd(-20, 20), t2.y, 0.7) } // 炎龍雙捲
+            faceAtk(p, Math.atan2(t.y - p.y, t.x - p.x)); mgGain(1.2); tone(160, 0.6, 'sawtooth', 0.06, 200); sfx('heavy-slash', 0.25, 0, 0.6)
+        }
+    }
+    g = gwOf('azero')
+    if (Wp.azero && cd.azero <= 0) { // 絕對零度
+        if (!nearestEnemy(p.x, p.y, 210)) cd.azero = 0.3
+        else { cd.azero = 9 * gC(g) * cdm; arZeroCast(cdm); mgGain(1.2) }
+    }
+    g = gwOf('athun')
+    if (Wp.athun && cd.athun <= 0) { // 雷霆結界
+        const pool = inView()
+        if (!pool.length) cd.athun = 0.3
+        else { cd.athun = 8 * gC(g) * cdm; const t = prey(p.x, p.y, 420) || mgDense(pool); arThunder(t.x, t.y, t); faceAtk(p, Math.atan2(t.y - p.y, t.x - p.x)); mgGain(1.2); tone(220, 0.4, 'square', 0.04, 440) }
+    }
+    g = gwOf('astar')
+    if (Wp.astar && cd.astar <= 0) { // 元素隕星
+        const pool = inView()
+        if (!pool.length) cd.astar = 0.3
+        else {
+            cd.astar = 13 * gC(g) * cdm * (1 - 0.04 * J('astar_a'))
+            const t = G.boss && G.boss.hp > 0 && pool.includes(G.boss) ? G.boss : topHp(pool), x = t.x, y = t.y, cast = Math.max(0.5, 1.2 - 0.2 * J('astar_a'))
+            if (J('astar_z') && (G.asN = (G.asN | 0) + 1) % 2 === 0) for (let i = 0; i < 3; i++) arStar(x + (i - 1) * 40, y + (i === 1 ? -20 : 10), 0.8, [AR_EL[i]], cast + i * 0.3) // 天體崩落
+            else arStar(x, y, 1, AR_EL, cast)
+            if (g.sig) for (let i = 0; i < 3; i++) { const t2 = pick(pool); arStar(t2.x, t2.y, 0.4, [AR_EL[i]], cast + 0.5 + i * 0.2) } // 流星群
+            faceAtk(p, Math.atan2(y - p.y, x - p.x)); mgGain(1.2); G.shake = Math.max(G.shake, 2)
+        }
+    }
+}
+function arTick(dt) {
+    const p = G.p, g = gwOf('aorb')
+    if (g.gx && !p.dead) { // 元素守護：三顆元素結晶繞著你轉
+        if (!G.arGd || G.arGd[0].t >= G.arGd[0].life) G.arGd = AR_EL.map((q) => sprFx(AR_ORB[q], p.x, p.y, 1e9, { s: 0.55, loop: 14, nc: 1 }))
+        G.arGt = (G.arGt || 0) - dt; const hit = G.arGt <= 0; if (hit) G.arGt = 0.25
+        G.arGd.forEach((f, i) => {
+            const a = G.t * 2.4 + i * TAU / 3; f.x = p.x + Math.cos(a) * 58; f.y = p.y - 22 + Math.sin(a) * 34; f.a = a + Math.PI / 2
+            if (hit) for (const e of G.enemies) if (e.hp > 0 && !(e.gdT > G.t) && Math.abs(e.x - f.x) < 20 + e.r && Math.abs(e.y - 14 - f.y) < 18 + e.r) { e.gdT = G.t + 0.5; hitEnemy(e, 8 * gD(g) * mwX('aorb') * 0.4, 0, 0, 30, '#ffd0ff'); arEl(e, AR_EL[i], 'aorb') }
+        })
+    }
+}
+// 元素天災：7 秒內元素災厄不斷落下、技能冷卻 -40%，最後以終焉三重奏收尾
+function cataclysm() {
+    const p = G.p; if (!mgOpen('元素天災', 7 + (J('ar_eternal') ? 2 : 0))) return
+    const R = 200 * G.st.area, dmg = ultBase() * 3 * (1 + 0.08 * J('au_m'))
+    G.arAura = sprFx('a_aura', p.x, p.y - 28, G.ovT + 0.3, { s: 1.35, loop: 12, fol: 1, oy: -28, fade: 2, al: 0.9 })
+    sprFx('a_rit', p.x, p.y, 1.1, { s: fxS('a_rit', R), loop: 16, g: 1, fade: 1 }); sprFx('a_plasma', p.x, p.y - 20, 0.6, { s: fxS('a_plasma', R * 0.7) })
+    const hit = []; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, R)) { hitEnemy(e, dmg, e.x - p.x, e.y - p.y, 300, '#ffd0ff'); hit.push(e) }
+    for (const e of hit) arEl(e, 'l', 'ult')
+    sfx('heavy-slash', 0.6, 0, 0.7); for (const [f, d] of [[392, 0], [523, 0.08], [659, 0.16], [784, 0.26]]) tone(f, 0.9, 'triangle', 0.06, 0, d); tone(80, 0.9, 'sawtooth', 0.08, 120)
+}
+function cataclysmTick(dt) {
+    const p = G.p
+    G.ovT -= dt; G.ovBolt -= dt
+    if (G.ovBolt <= 0) { // 元素災厄：火隕、冰爆、落雷輪流降下
+        G.ovBolt = 0.35; const pool = inView()
+        if (pool.length) {
+            const t = pick(pool), x = t.x + rnd(-14, 14), y = t.y + rnd(-10, 10), q = AR_EL[(G.arU = (G.arU | 0) + 1) % 3], R = 70 * G.st.area, d = ultBase() * 1.2 * (1 + 0.08 * J('au_m'))
+            const boom = () => { if (p.dead) return; const hit = []; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { hitEnemy(e, d, 0, 0, 40, q === 'f' ? '#ffb070' : q === 'i' ? '#bfe8ff' : '#ffe27a'); hit.push(e) } for (const e of hit) arEl(e, q, 'ult') }
+            if (q === 'l') { sprFx('a_bolt', x, y + 2, 0.45, { s: 1 }); boom(); tone(1000, 0.08, 'square', 0.03, -700) }
+            else if (q === 'i') { sprFx('a_shatter', x, y - 12, 0.55, { s: fxS('a_shatter', R) * 1.2 }); boom(); tone(1700, 0.12, 'triangle', 0.03, -1000) }
+            else { sprFx('a_star', x, y, 0.7, { s: fxS('a_star', R) * 0.9 }); G.pending.push({ t: 0.3, fn: boom }); tone(200, 0.3, 'sawtooth', 0.03, -100, 0.25) }
+        }
+    }
+    if (G.ovT <= 0) { // 終焉三重奏
+        G.ovT = 0; if (G.arAura) { G.arAura.life = Math.min(G.arAura.life, G.arAura.t + 0.3); G.arAura = null }
+        const x = p.x, y = p.y, fin = J('ar_finale'), R = 220 * G.st.area * (fin ? 1.3 : 1), dmg = ultBase() * 6 * (fin ? 2 : 1) * (1 + 0.08 * J('au_m'))
+        sprFx('a_rit', x, y, 0.75, { s: fxS('a_rit', R), loop: 22, g: 1, fade: 1 }); tone(300, 0.6, 'sine', 0.05, 600)
+        G.pending.push({ t: 0.55, fn: () => {
+            if (p.dead) return
+            sprFx('a_final', x, y, 1.2, { s: fxS('a_final', R) * 1.05 }); G.fx.push({ type: 'ring', x, y: y - 6, R, t: 0, life: 0.5, s: 1, g: 1 })
+            const hit = []; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { stunE(e, 1); hitEnemy(e, dmg, e.x - x, e.y - y, 420, '#ffd0ff'); hit.push(e) }
+            for (const q of AR_EL) for (const e of hit) arEl(e, q, 'ult')
+            if (J('au_z')) for (const k of JT.archmage.skills) if (G.cd[k] > 0) G.cd[k] *= 0.5 // 天變地異：所有魔導士技能的冷卻立刻減半
+            G.shake = Math.max(G.shake, 18); sfx('monster-landing', 1, 0, 0.55); sfx('heavy-slash', 1, 0, 0.5); tone(45, 1, 'sawtooth', 0.13, 30); tone(1568, 0.7, 'sine', 0.06, -900)
+        } })
+    }
+}
+
+// ── 咒術師：咒印、咒蝕、魂魄
+function wlHex(e, n) {
+    if (!e || e.hp <= 0 || G.cls !== 'warlock' || !(n > 0)) return
+    e.hex = Math.min(5, (e.hex || 0) + n); e.hexT = 6
+    if (e.hex >= 5 && (e.elite || e.d.boss) && !(e.srT > G.t)) { e.srT = G.t + 3; G.pending.push({ t: 0.05, fn: () => wlRend(e) }) } // 魂裂（延後結算：不在 hitEnemy 裡造成傷害）
+}
+const wlDotD = (e) => e.hex * (0.8 + G.p.pl * 0.06) * (1 + gwOf('wbolt').p / 100) * (1 + 0.15 * J('wbolt_d') + 0.1 * J('wl_hex')) * (G.ovT > 0 ? 2 : 1)
+// 魂裂：王與精英疊滿 5 層咒印時撕下一片靈魂
+function wlRend(e) {
+    const p = G.p; if (p.dead || e.hp <= 0 || (e.hex || 0) < 5) return
+    const d = (20 + p.pl * 2) * (1 + 0.1 * J('wl_hex'))
+    e.hex = 2; sprFx('w_boom', e.x, e.y - 18 * e.scale, 0.55, { s: 0.45 }); hitEnemy(e, d, 0, 0, 0, '#c8a8ff'); addNum(e.x, e.y - 70 * e.scale, '魂裂', '#c8a8ff', true)
+    wlSoul(e.x, e.y, 1); mgGain(2); tone(140, 0.4, 'sawtooth', 0.06, -60); tone(1200, 0.2, 'sine', 0.04, -800)
+}
+// 魂魄：飛回咒術師身邊；收集時累積魔力（同時飛行中的最多 14 個，超過直接收下）
+function wlSoul(x, y, n) {
+    const p = G.p
+    for (let i = 0; i < n; i++) {
+        if ((G.wsN | 0) >= 14) { wlSoulGet(); continue }
+        G.wsN = (G.wsN | 0) + 1; const a = Math.random() * TAU, f = sprFx('w_soul', x, y - 20, 3, { s: 0.9, loop: 12, a, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120 - 60 })
+        f.up = (f, dt) => {
+            const dx = p.x - f.x, dy = p.y - 30 - f.y, d = Math.hypot(dx, dy) || 1, sp = 200 + f.t * 500, k = Math.min(1, dt * 5)
+            f.vx += ((dx / d) * sp - f.vx) * k; f.vy += ((dy / d) * sp - f.vy) * k; f.a = Math.atan2(f.vy, f.vx)
+            if (d < 26 || f.t > 2.8) { f.life = f.t; G.wsN--; if (!p.dead) wlSoulGet() }
+        }
+    }
+}
+function wlSoulGet() {
+    const p = G.p, cap = 10 + 2 * J('wl_reap'); G.souls = Math.min(cap, (G.souls | 0) + 1)
+    mgGain(1.5); if (J('wl_reap')) advHeal(0.3 * J('wl_reap'))
+    if (G.t - (G.wsTn ?? -9) > 0.12) { G.wsTn = G.t; tone(1400 + Math.random() * 400, 0.08, 'sine', 0.025, 300) }
+}
+// 疫病：持續傷害，感染者死亡時傳染（全場同時最多 40 個感染者）
+function wlInfect(e, dur) {
+    if (!e || e.hp <= 0 || G.cls !== 'warlock') return false
+    if (!(e.plg > 0) && (G.plgC | 0) >= 40) return false
+    if (!(e.plg > 0)) { G.plgC = (G.plgC | 0) + 1; e.plg0 = G.t }
+    e.plg = Math.max(e.plg || 0, dur); return true
+}
+const wlPlgD = (e) => { const g = gwOf('wplague'); return 4 * gD(g) * jm('wplague') * (1 + 0.2 * J('wplague_b')) * (g.gx ? 1 + Math.min(1, 0.2 * (G.t - (e.plg0 || G.t))) : 1) }
+// 敵人每一幀的咒術狀態（updateEnemies 呼叫；回傳 true＝這一跳把牠打死了）
+function wlTickE(e, dt) {
+    if (e.hexT > 0) {
+        e.hexT -= dt; e.hexAcc = (e.hexAcc || 0) + dt
+        if (e.hexAcc >= 0.5) { e.hexAcc -= 0.5; hitEnemy(e, wlDotD(e) * 0.5, 0, 0, 0, '#b98aff'); if (e.hp <= 0) return true }
+        if (e.hexT <= 0) e.hex = 0
+    }
+    if (e.plg > 0) {
+        e.plg -= dt; e.plgAcc = (e.plgAcc || 0) + dt
+        if (e.plgAcc >= 0.5) {
+            e.plgAcc -= 0.5; hitEnemy(e, wlPlgD(e) * (gwOf('wplague').gx && (e.elite || e.d.boss) ? 1.1 : 1), 0, 0, 0, '#7ae860'); if (e.hp <= 0) return true
+            const pd = J('wplague_d'); if (pd && Math.random() < 0.075 * pd) wlHex(e, 1) // 蝕骨（每 0.5 秒 7.5%×等級 ≈ 每秒 15%×等級）
+        }
+        if (e.plg <= 0) G.plgC = Math.max(0, (G.plgC | 0) - 1)
+    }
+    return false
+}
+// 怨靈：追擊帶咒印的敵人
+function wlWraith(k, dur, big) {
+    const p = G.p, g = gwOf('wsoul'), dmg = 5.5 * gD(g) * jm('wsoul') * k * (big ? 4 : 1), iv = 0.7 * (1 - 0.1 * J('wsoul_a')), sp = 170 * (1 + 0.05 * J('wsoul_n')), wd = J('wsoul_d'), wc = J('wsoul_c')
+    const a0 = Math.random() * TAU, f = sprFx('w_wraith', p.x + Math.cos(a0) * 30, p.y - 30 + Math.sin(a0) * 16, dur, { s: big ? 1.8 : 1, loop: 10, fade: 2, al: 0.92 })
+    f.atk = 0.3; f.tg = null; (G.wr || (G.wr = [])).push(f)
+    f.up = (f, dt) => {
+        if (p.dead) return
+        if (!f.tg || f.tg.hp <= 0 || f.t - (f.tgT || 0) > 1.5) { f.tgT = f.t; let b = null, bd = 1e12; for (const e of G.enemies) { if (e.hp <= 0) continue; const d = (e.x - f.x) ** 2 + (e.y - f.y) ** 2 - ((e.hex || 0) > 0 ? 40000 : 0); if (d < bd && Math.abs(e.x - p.x) < 460 && Math.abs(e.y - p.y) < 320) { bd = d; b = e } } f.tg = b }
+        const t = f.tg
+        if (!t) { const dx = p.x - 40 - f.x, dy = p.y - 40 - f.y, d = Math.hypot(dx, dy); if (d > 20) { f.x += (dx / d) * sp * dt; f.y += (dy / d) * sp * dt } return }
+        const dx = t.x - f.x, dy = t.y - 22 * t.scale - f.y, d = Math.hypot(dx, dy) || 1
+        if (d > 34 + t.r) { f.x += (dx / d) * sp * dt; f.y += (dy / d) * sp * dt }
+        if ((f.atk -= dt) <= 0 && d < 60 + t.r) {
+            f.atk = iv; const x = t.x, y = t.y
+            sprFx('w_hit', x, y - 18 * t.scale, 0.35, { s: big ? 1.2 : 0.65 })
+            const hitOne = (e) => { if (wd && !e.elite && !e.d.boss) e.slow = Math.max(e.slow, 1); hitEnemy(e, dmg * (wd && (e.elite || e.d.boss) ? 1 + 0.1 * wd : 1), e.x - f.x, e.y - f.y, 40, '#caa8f2'); wlHex(e, 1) }
+            if (big) { for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, 60)) hitOne(e) } else hitOne(t)
+            if (wc) { if (G.t - (G.wcT ?? -9) >= 1) { G.wcT = G.t; G.wcB = 1 } const h = Math.min(G.wcB, 0.15 * wc); if (h > 0) { G.wcB -= h; advHeal(h) } } // 噬魂（每秒最多 1）
+        }
+    }
+    f.end = () => { if ((gwOf('wsoul').sig || f.ux) && !p.dead) { sprFx('w_boom', f.x, f.y, 0.5, { s: 0.42 }); aoe(f.x, f.y + 20, 60 * G.st.area, dmg * 1.5, 100) } } // 怨靈自爆
+    return f
+}
+function wlWraithN() { if (!G.wr) return 0; let n = 0; for (let i = G.wr.length - 1; i >= 0; i--) { const f = G.wr[i]; if (!f) { G.wr.splice(i, 1); continue } if (f.t >= f.life - 0.02) { G.wr.splice(i, 1); if (!f.ended) { f.ended = 1; if (f.end) G.pending.push({ t: 0, fn: f.end }) } } else n++ } return n } // 自爆延後結算：自爆擊殺 → onKill 又召喚／數怨靈，不能在走訪清單時重入
+// 死亡印記：記錄目標受到的傷害，結束或死亡時引爆
+function wlMark(t, dur, rec, chain) {
+    const p = G.p; t.dmk = G.t + dur; t.dmkR = 0; t.dmkK = rec; t.dmkC = chain ? 1 : 0; wlHex(t, 3)
+    const f = sprFx('w_mark', t.x, t.y - 60 * t.scale, dur + 0.2, { s: 0.75 * Math.max(1, t.scale * 0.8), loop: 10, fade: 2 }); f.tg = t
+    f.up = (f, dt) => {
+        if (f.done) return
+        const e = f.tg; if (e.hp > 0) { f.x = e.x; f.y = e.y - 60 * e.scale; if (J('wmark_d') && !e.d.boss) e.slow = Math.max(e.slow, 0.3) } // 死亡之縛
+        if (e.hp <= 0 || G.t >= e.dmk) { f.done = 1; f.life = Math.min(f.life, f.t + 0.1); G.pending.push({ t: 0, fn: () => wlBoom(e, f.x, f.y + 60 * e.scale) }) }
+    }
+    tone(110, 0.5, 'sawtooth', 0.05, 60); tone(880, 0.3, 'sine', 0.04, -400)
+}
+function wlBoom(e, x, y) {
+    const p = G.p; if (p.dead) return
+    const g = gwOf('wmark'), R = 100 * gAr(g) * (1 + 0.03 * J('wmark_n')), rec = e.dmkR || 0, hx = 1 + 0.06 * J('wmark_c') * (e.hex || 0), D = (55 * gD(g) * jm('wmark') + rec) * hx, ch = e.dmkC
+    e.dmk = 0; e.dmkR = 0
+    sprFx('w_boom', x, y - 14, 0.7, { s: fxS('w_boom', R) * 1.1 }); G.fx.push({ type: 'ring', x, y: y - 6, R, t: 0, life: 0.4, s: 1, g: 1 })
+    let top = null
+    for (const o of G.enemies) {
+        if (o.hp <= 0 || !ellIn(o, x, y, R)) continue
+        if (g.gx && !G.raid && !o.elite && !o.d.boss && o.hp < o.maxHp * 0.2) { o.hp = 1; addNum(o.x, o.y - 40, '處決', '#c8a8ff'); hitEnemy(o, 1, 0, 0, 0); wlSoul(o.x, o.y, 1); continue } // 死神宣告
+        hitEnemy(o, D, o.x - x, o.y - y, 220, '#c060ff'); if (o !== e && o.hp > 0 && (!top || o.hp > top.hp)) top = o
+    }
+    G.shake = Math.max(G.shake, 8); sfx('monster-landing', 0.6, 0, 0.8); tone(60, 0.6, 'sawtooth', 0.1, 40); tone(1500, 0.3, 'sine', 0.04, -1200)
+    if (ch && J('wmark_z') && top) wlMark(top, 3, (0.3 + g.p / 100 + 0.05 * J('wmark_a')) * 0.5, false) // 死亡連鎖
+}
+// 黑魔儀式：法陣裡緩速、附加咒印、汲取生命；結束時獻祭
+function wlRitual() {
+    const p = G.p, g = gwOf('writual'), R = 140 * gAr(g) * (1 + 0.03 * J('writual_n')), dur = 6 * (1 + g.t / 100), dmg = 3 * gD(g) * jm('writual'), hcap = p.maxHp * 0.01 * (1 + 0.3 * J('writual_a'))
+    const f = sprFx('w_ritual', p.x, p.y + 4, dur, { s: fxS('w_ritual', R) * 1.05, loop: 10, g: 1, fade: 2, al: 0.9 }); f.tick = 0.2; f.n = 0; f.hb = 0; f.rr = R; G.ritF = f
+    if (g.gx) { f.fol = 1; f.oy = 4 } // 移動祭壇
+    f.up = (f, dt) => {
+        if (p.dead) return
+        if (ellIn(p, f.x, f.y, R)) G.ritIn = G.t + 0.2
+        f.hb = Math.max(0, f.hb - hcap * dt)
+        if ((f.tick -= dt) <= 0) {
+            f.tick = 0.5; const st = f.n++ % 2 === 0; let drain = 0
+            for (const e of G.enemies) { if (e.hp <= 0 || !ellIn(e, f.x, f.y, R)) continue; e.slow = Math.max(e.slow, 0.7); if (st) wlHex(e, 1); hitEnemy(e, dmg, 0, 0, 0, '#8741e1'); drain += 0.25 }
+            const h = Math.min(drain, hcap - f.hb); if (h > 0) { f.hb += h; advHeal(h) }
+        }
+        if (!f.done && f.t >= f.life - 0.06) { f.done = 1; const x = f.x, y = f.y; G.pending.push({ t: 0, fn: () => wlSac(x, y, R) }) }
+    }
+}
+function wlSac(x, y, R) {
+    const p = G.p; if (p.dead) return
+    const g = gwOf('writual'), base = 20 * gD(g) * jm('writual') * (1 + 0.2 * J('writual_b')) * (g.sig ? 1.5 : 1); let st = 0
+    sprFx('w_sac', x, y, 0.9, { s: fxS('w_sac', R) * 1.05 })
+    for (const e of G.enemies) { if (e.hp <= 0 || !ellIn(e, x, y, R)) continue; const h = e.hex || 0; st += h; e.hex = 0; e.hexT = 0; hitEnemy(e, base * (1 + h * 0.4), e.x - x, e.y - y, 200, '#c060ff') }
+    if (J('writual_d')) { const n = Math.min(J('writual_d'), Math.floor(st / 5)); if (n) wlSoul(x, y, n) } // 魂祭
+    if (g.sig) advHeal(p.maxHp * 0.05, true) // 血之獻祭
+    G.shake = Math.max(G.shake, 10); sfx('monster-landing', 0.7, 0, 0.7); tone(70, 0.7, 'sawtooth', 0.1, 40); tone(660, 0.5, 'sine', 0.05, -400)
+    if (J('writual_z')) { // 冥界降臨：裂口把敵人吸向中心
+        const f = sprFx('w_ritual', x, y, 3, { s: fxS('w_ritual', R * 0.8), loop: 24, g: 1, fade: 2 }); f.tick = 0.5
+        f.up = (f, dt) => {
+            if (p.dead) return
+            for (const e of G.enemies) { if (e.hp <= 0 || e.d.boss || e.d.still) continue; const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy); if (d < R && d > 8) { const v = (e.elite ? 50 : 150) * dt; e.x += (dx / d) * v; e.y += (dy / d) * v } }
+            if ((f.tick -= dt) <= 0) { f.tick = 0.5; sprFx('w_hit', x, y - 20, 0.4, { s: 1.4 }); for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R * 0.8)) hitEnemy(e, base, 0, 0, 0, '#c060ff') }
+        }
+    }
+}
+function wlWeapons(cdm) {
+    const p = G.p, Wp = G.weapons, cd = G.cd
+    let g = gwOf('wbolt')
+    if (Wp.wbolt && cd.wbolt <= 0) { // 蝕魂咒彈
+        cd.wbolt = 1.0 * gC(g) * cdm * (1 - 0.04 * J('wbolt_a'))
+        const tgt = nearestEnemy(p.x, p.y, 520), a = tgt ? aimAt(p, tgt) : p.fa, n = (G.wbN = (G.wbN | 0) + 1), ghost = n % 3 === 0
+        const dmg = 9 * gD(g) * mwX('wbolt'), cap = mgCap(0.25, 0.5)
+        const shot = (x, y, a, t, k, hops, used) => mgShot(ghost ? 'w_soul' : 'w_bolt', x, y, a, 400, 1.5, t, 10, 0, (e, f) => {
+            const h5 = (e.hex || 0) >= 5; if (e.elite || e.d.boss) cap()
+            sprFx('w_hit', e.x, e.y - 16 * e.scale, 0.35, { s: 0.55 }); hitEnemy(e, dmg * k * (ghost ? 1 + 0.06 * J('wbolt_n') : 1), f.vx, f.vy, 50, '#9dffc0')
+            wlHex(e, 1 + (Math.random() < 0.2 * J('wbolt_b') ? 1 : 0) + (g.sig ? 1 : 0))
+            if (h5 && J('wbolt_c')) { if (G.t - (G.wbcT ?? -9) >= 1) { G.wbcT = G.t; G.wbcB = 1.5 } const h = Math.min(G.wbcB, 0.3 * J('wbolt_c')); if (h > 0) { G.wbcB -= h; advHeal(h) } } // 汲魂（每秒最多 1.5）
+            if (ghost && h5 && J('wbolt_z') && e.hp > 0) { // 萬咒歸一：引爆咒印並擴散
+                const st = e.hex; e.hex = 0; sprFx('w_boom', e.x, e.y - 14, 0.5, { s: 0.5 }); hitEnemy(e, dmg * st * 0.6, 0, 0, 0, '#c060ff')
+                for (const o of G.enemies) if (o.hp > 0 && o !== e && ellIn(o, e.x, e.y, 90)) wlHex(o, 3)
+            }
+            if (ghost && hops > 0) { used.add(e); let nx = null, bd = 220 * 220; for (const o of G.enemies) { if (o.hp <= 0 || used.has(o)) continue; const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2 - ((o.hex || 0) > 0 ? 9000 : 0); if (d < bd) { bd = d; nx = o } } if (nx) shot(e.x, e.y - 16, Math.atan2(nx.y - e.y, nx.x - e.x), nx, k, hops - 1, used) }
+        }, { s: ghost ? 1.1 : 1 })
+        shot(p.x + Math.cos(a) * 16, p.y - 30 + Math.sin(a) * 10, a, tgt, 1, ghost ? 3 + g.j : 0, new Set())
+        if (g.gx && n % 6 === 0) for (let i = 0; i < 6; i++) { const a2 = p.fa + i * TAU / 6; shot(p.x, p.y - 30, a2, nearestEnemy(p.x + Math.cos(a2) * 120, p.y + Math.sin(a2) * 80, 260), 0.5, 0, new Set()) } // 骸骨風暴
+        faceAtk(p, a); awBasic(tgt, a); tone(ghost ? 300 : 420, 0.12, 'sine', 0.04, ghost ? -120 : 200)
+    }
+    g = gwOf('wplague')
+    if (Wp.wplague && cd.wplague <= 0) { // 疫咒蔓延
+        const pool = inView()
+        if (!pool.length) cd.wplague = 0.3
+        else {
+            cd.wplague = 4.5 * gC(g) * cdm
+            const t = mgDense(pool), x = t.x, y = t.y, R = 80 * gAr(g), dur = 6 * (1 + g.t / 100) + 0.3 * J('wplague_n'); let n = 0
+            sprFx('w_plague', x, y, 0.8, { s: fxS('w_plague', R) * 1.1 })
+            for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { wlInfect(e, dur); wlHex(e, 2); hitEnemy(e, 10 * gD(g) * jm('wplague'), e.x - x, e.y - y, 60, '#7ae860'); n++ }
+            if (n >= 5 && J('wplague_c')) cd.wplague *= 1 - 0.1 * J('wplague_c') // 瘟疫之潮
+            faceAtk(p, Math.atan2(y - p.y, x - p.x)); mgGain(1.2); tone(150, 0.5, 'sine', 0.06, 50); sfx('monster-landing', 0.2, 0.1, 1.4)
+        }
+    }
+    g = gwOf('wsoul')
+    if (Wp.wsoul && cd.wsoul <= 0) { // 怨靈召喚
+        if (!nearestEnemy(p.x, p.y, 420)) cd.wsoul = 0.3
+        else {
+            cd.wsoul = 10 * gC(g) * cdm
+            const dur = 8 * (1 + g.t / 100) + J('wsoul_b'), free = Math.max(0, 5 + (g.gx ? 3 : 0) - wlWraithN())
+            if (J('wsoul_z') && (G.wzN = (G.wzN | 0) + 1) % 3 === 0) { wlWraith(1, 8, true); addNum(p.x, p.y - 80, '冥府騎士', '#caa8f2', true) } // 冥王之僕
+            else { const base = 2 + g.n + (g.gx ? 1 : 0), ex = Math.max(0, Math.min(Math.floor((G.souls | 0) / 3), free - base)); G.souls = (G.souls | 0) - ex * 3; for (let i = 0, n = Math.min(free, base + ex); i < n; i++) wlWraith(1, dur) }
+            sprFx('w_plague', p.x, p.y, 0.7, { s: 0.8 }); mgGain(1.2); tone(220, 0.6, 'sawtooth', 0.04, -100); tone(660, 0.4, 'sine', 0.03, 300, 0.1)
+        }
+    }
+    g = gwOf('wmark')
+    if (Wp.wmark && cd.wmark <= 0) { // 死亡印記
+        const pool = inView()
+        if (!pool.length) cd.wmark = 0.3
+        else {
+            cd.wmark = 9 * gC(g) * cdm * (1 - 0.04 * J('wmark_b'))
+            const t = G.boss && G.boss.hp > 0 && pool.includes(G.boss) ? G.boss : topHp(pool), dur = 6 - 0.6 * J('wmark_b'), rec = 0.3 + g.p / 100 + 0.05 * J('wmark_a')
+            wlMark(t, dur, rec, true)
+            if (g.sig) { let t2 = null; for (const e of pool) if (e !== t && !(e.dmk > G.t) && (!t2 || e.hp > t2.hp)) t2 = e; if (t2) wlMark(t2, dur, rec * 0.5, false) } // 雙重印記
+            faceAtk(p, Math.atan2(t.y - p.y, t.x - p.x)); mgGain(1.2)
+        }
+    }
+    g = gwOf('writual')
+    if (Wp.writual && cd.writual <= 0) { // 黑魔儀式
+        if (!nearestEnemy(p.x, p.y, 220)) cd.writual = 0.4
+        else { const dur = 6 * (1 + g.t / 100); cd.writual = Math.max(dur + 2, 14 * gC(g) * cdm); wlRitual(); mgGain(1.2); tone(98, 0.8, 'sawtooth', 0.05, 30); tone(392, 0.6, 'sine', 0.04, -100, 0.1) }
+    }
+}
+function wlTick(dt) {
+    const p = G.p
+    if ((G.wlT = (G.wlT || 0) - dt) <= 0) { // 每秒：重算感染數；瘴疫、虛空怨靈（一轉技能連動）
+        G.wlT = 1; let n = 0; for (const e of G.enemies) if (e.hp > 0 && e.plg > 0) n++; G.plgC = n
+        if (J('wplague_x')) { const g = gwOf('wplague'); for (const f of G.fx) if (f.type === 'cloud' && !f.mir) { let k = 0; for (const e of G.enemies) if (k < 3 && e.hp > 0 && !(e.plg > 0) && Math.hypot(e.x - f.x, e.y - f.y) < f.R + e.r && wlInfect(e, 4 * (1 + g.t / 100))) { k++; wlHex(e, 1) } } }
+        if (J('wplague_z')) { let k = 0; for (const e of G.enemies) { if (k >= 6) break; if (e.hp <= 0 || !(e.plg > 0)) continue; const t = nearestEnemy(e.x, e.y, 160, new Set([e])); if (!t) continue; k++; mgShot('w_plague', e.x, e.y - 20, Math.atan2(t.y - e.y, t.x - e.x), 260, 1, t, 8, 0, (o) => { hitEnemy(o, wlPlgD(o) * 0.8, 0, 0, 0, '#7ae860'); wlInfect(o, 4) }, { s: 0.22, loop: 0, f0: 3, f1: 8 }) } } // 天譴瘟疫
+    }
+    if (J('wsoul_x')) for (const f of G.fx) if (f.type === 'hole' && !f.mir && f.t >= f.dur && !f.wsx) { // 虛空怨靈：黑洞消散時召喚小怨靈
+        f.wsx = 1; let n = 0; for (const e of G.enemies) if (e.hp > 0 && Math.hypot(e.x - f.x, e.y - f.y) < f.R) n++
+        for (let i = 0; i < Math.min(3, n) && wlWraithN() < 8; i++) { const w = wlWraith(0.5, 4); w.x = f.x; w.y = f.y - 20 }
+    }
+    if (G.ovT > 0 && (G.wgH = (G.wgH || 0) - dt) <= 0) { G.wgH = 1; for (const e of inView()) if (e.hex > 0) wlHex(e, J('wl_abyss') ? 2 : 1) } // 冥府之門：咒印不斷加深
+    wlWraithN()
+}
+// 冥府之門：門後的怨靈傾巢而出、咒蝕加倍，最後萬魂收割
+function hellgate() {
+    const p = G.p; if (!mgOpen('冥府之門', 7 + (J('wl_abyss') ? 2 : 0))) return
+    G.wgFx = sprFx('w_gate', p.x, p.y + 6, G.ovT + 0.3, { s: 1, loop: 10, fol: 1, oy: 6, g: 1, fade: 2, al: 0.95 }); G.wgH = 0
+    G.wgFx.up = (f) => { if (f.t < 0.35) { const k = f.t / 0.35, e = 1 - (1 - k) * (1 - k); f.s = 0.25 + 0.75 * e; f.al = 0.15 + 0.8 * k } else { f.s = 1; f.al = 0.95 } } // 門從地面升起（圖本身沒有出現動畫）
+    sprFx('w_boom', p.x, p.y - 20, 0.7, { s: 1 }); for (const e of inView()) wlHex(e, 2)
+    aoe(p.x, p.y, 170 * G.st.area, ultBase() * 2 * (1 + 0.08 * J('wu_m')), 260)
+    sfx('heavy-slash', 0.5, 0, 0.6); tone(55, 1.2, 'sawtooth', 0.1, 30); for (const [f, d] of [[220, 0], [207, 0.15], [196, 0.3], [185, 0.45]]) tone(f, 0.7, 'triangle', 0.05, 0, d)
+}
+function hellgateTick(dt) {
+    const p = G.p
+    G.ovT -= dt; G.ovBolt -= dt
+    if (G.ovBolt <= 0) { // 怨靈從門後湧出
+        G.ovBolt = 0.3; const pool = inView()
+        if (pool.length) { const t = pick(pool), a = -Math.PI / 2 + rnd(-1, 1), d = ultBase() * 1.2 * (1 + 0.08 * J('wu_m')); mgShot('w_soul', p.x + rnd(-30, 30), p.y - 80, a, 300, 1.6, t, 10, 0, (e) => { sprFx('w_hit', e.x, e.y - 16 * e.scale, 0.35, { s: 0.6 }); hitEnemy(e, d, 0, 0, 30, '#c8a8ff'); wlHex(e, 1) }, { s: 1.1 }) }
+    }
+    if (G.ovT <= 0) { // 萬魂收割
+        G.ovT = 0; if (G.wgFx) { G.wgFx.life = Math.min(G.wgFx.life, G.wgFx.t + 0.3); G.wgFx = null }
+        const x = p.x, y = p.y, R = 260 * G.st.area, hv = J('wl_harvest')
+        sprFx('w_reap', x, y, 1.1, { s: fxS('w_reap', R) * 1.05 }); G.fx.push({ type: 'ring', x, y: y - 6, R, t: 0, life: 0.5, s: 1, g: 1 })
+        G.pending.push({ t: 0.25, fn: () => {
+            if (p.dead) return
+            let n = 0; const b = ultBase() * (hv ? 2 : 1) * (1 + 0.08 * J('wu_m'))
+            for (const e of G.enemies) { if (e.hp <= 0 || !ellIn(e, x, y, R)) continue; const h = e.hex || 0; e.hex = 0; e.hexT = 0; hitEnemy(e, b * (2 + h * 1.2), e.x - x, e.y - y, 380, '#c060ff'); n++ }
+            if (hv && n) advHeal(Math.min(15, n * 0.5), true)
+            if (J('wu_z') && G.wr) for (const f of G.wr) f.life = Math.min(f.life, f.t + 0.05) // 百鬼夜行：怨靈全部自爆
+            G.shake = Math.max(G.shake, 18); sfx('monster-landing', 1, 0, 0.5); sfx('heavy-slash', 1, 0, 0.45); tone(40, 1.1, 'sawtooth', 0.13, 30); tone(1200, 0.7, 'sine', 0.05, -1000)
+        } })
+    }
+}
+
+// ── 聖靈使：回復、聖光護盾、祝福
+const clHm = () => (1 + 0.1 * J('cl_heal') + 0.01 * J('cl_way')) * (G.ovT > 0 && J('cl_seraph') ? 2 : 1)
+const clShCap = () => G.p.maxHp * (0.15 + 0.05 * J('cnova_d'))
+// 聖靈使的回復：生命已滿時，溢出的部分轉為聖光護盾（基礎 50%，恩典之盾提高）；實際回復與護盾都會累積魔力（每秒有上限）
+function clHeal(v, show) {
+    const p = G.p; if (p.dead || !(v > 0)) return 0
+    v *= clHm(); const h = advHeal(v, show), over = (v - h) * Math.min(1, 0.5 + 0.25 * J('cbolt_d')), s0 = G.csh || 0
+    if (over > 0) { G.csh = Math.min(clShCap(), s0 + over); if (G.csh - s0 >= 3 && G.t - (G.cshN ?? -9) > 0.8) { G.cshN = G.t; addNum(p.x + 16, p.y - 66, '護盾 +' + Math.round(G.csh - s0), '#fff0a8') } }
+    const got = h + Math.max(0, (G.csh || 0) - s0)
+    if (got > 0) { if (G.t - (G.chgS ?? -9) >= 1) { G.chgS = G.t; G.chgB = 3 } const e = Math.min(G.chgB, (got / p.maxHp) * 50); if (e > 0) { G.chgB -= e; mgGain(e) } }
+    return h
+}
+// 聖光爆開：傷害＋回復（隊友站在範圍裡也會回復：鏡像特效帶 ah）
+function clBurst(x, y, R, dmg, heal, key, o) {
+    const p = G.p; sprFx(key, x, y, 0.65, Object.assign({ s: fxS(key, R) * 1.08, R, ah: heal * clHm() }, o))
+    for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) hitEnemy(e, dmg, e.x - x, e.y - y, 120, '#fff0a8')
+    if (heal > 0 && ellIn(p, x, y, R + 30)) clHeal(p.maxHp * heal, true)
+}
+function clBolt(a, tgt, k, heal, big) {
+    const p = G.p, g = gwOf('cbolt'), dmg = 10 * gD(g) * mwX('cbolt') * k, cap = mgCap(0.25, 0.5), ccd = J('cbolt_c')
+    let cd1 = false
+    mgShot('c_bolt', p.x + Math.cos(a) * 16, p.y - 32 + Math.sin(a) * 10, a, 560, 1.2, heal ? tgt : null, heal ? 12 : 9, heal ? 0 : 1 + g.j, (e, f) => {
+        if (e.elite || e.d.boss) { cap(); if (ccd && !cd1) { cd1 = true; for (const q of JT.cleric.skills) if (G.cd[q] > 0) G.cd[q] = Math.max(0, G.cd[q] - 0.05 * ccd) } } // 光速連禱
+        if (!heal) { sprFx('c_hit', e.x, e.y - 16 * e.scale, 0.3, { s: 0.6 }); hitEnemy(e, dmg, f.vx, f.vy, 50, '#fff0a8'); return }
+        const x = e.x, y = e.y, R = 70 * gAr(g) * (1 + 0.04 * J('cbolt_n')), hv = (0.015 + g.h / 100) * (1 + 0.3 * J('cbolt_b'))
+        clBurst(x, y, R, dmg * 1.8, hv, 'c_burst'); tone(1320, 0.25, 'sine', 0.05, 300); tone(1760, 0.2, 'triangle', 0.03, 0, 0.06)
+        if (g.gx) for (let i = 0; i < 6; i++) { const a2 = i * TAU / 6 + 0.3, t2 = nearestEnemy(x + Math.cos(a2) * 100, y + Math.sin(a2) * 70, 200); mgShot('c_bolt', x, y - 16, a2, 420, 0.8, t2, 8, 0, (o) => { sprFx('c_hit', o.x, o.y - 16 * o.scale, 0.3, { s: 0.45 }); hitEnemy(o, dmg * 0.4, 0, 0, 30, '#fff0a8') }, { s: 0.5 }) } // 天使之羽
+    }, { s: heal ? 1.5 : big ? 1 : 1 })
+}
+function clSpear(a) { // 聖靈之矛：貫穿畫面的長矛
+    const p = G.p, g = gwOf('cbolt'), dmg = 10 * gD(g) * mwX('cbolt') * 3, x0 = p.x, y0 = p.y - 30, ca = Math.cos(a), sa = Math.sin(a)
+    sprFx('c_bolt', x0 + ca * 30, y0 + sa * 30, 0.55, { s: 3, a, loop: 14, vx: ca * 1300, vy: sa * 1300 }); sprFx('c_hit', x0 + ca * 20, y0 + sa * 20, 0.4, { s: 1.4 })
+    let n = 0; for (const e of lineHits(x0, y0, a, 720, 26)) { e.spT = G.t + 3; if (n++ < 8) sprFx('c_hit', e.x, e.y - 16 * e.scale, 0.35, { s: 0.9 }); hitEnemy(e, dmg, ca, sa, 160, '#fff0a8') }
+    G.shake = Math.max(G.shake, 5); tone(1760, 0.3, 'sine', 0.06, -600); tone(440, 0.4, 'triangle', 0.05, 220)
+}
+// 守護聖靈：跟隨你，射出聖光、定時回復
+function clSpirit(side) {
+    const p = G.p, g = gwOf('cspirit'), dur = 10 * (1 + g.t / 100) + 0.4 * J('cspirit_n')
+    const f = sprFx('c_spirit', p.x + side * 34, p.y - 64, dur, { s: 1, loop: 10, fade: 2 }); f.sh = 0.3; f.hl = 2; f.sw = 3
+    f.up = (f, dt) => {
+        if (p.dead) return
+        const tx = p.x + side * 34 + Math.cos(G.t * 2 + side) * 8, ty = p.y - 64 + Math.sin(G.t * 3) * 6; f.x += (tx - f.x) * Math.min(1, dt * 8); f.y += (ty - f.y) * Math.min(1, dt * 8)
+        const dmg = 9 * gD(g) * jm('cspirit')
+        if ((f.sh -= dt) <= 0) { const t = nearestEnemy(f.x, f.y + 40, 380); f.sh = t ? 0.7 * (1 - 0.06 * J('cspirit_a')) : 0.2; if (t) mgShot('c_bolt', f.x, f.y, Math.atan2(t.y - 14 - f.y, t.x - f.x), 620, 0.8, null, 9, J('cspirit_c'), (e) => { sprFx('c_hit', e.x, e.y - 16 * e.scale, 0.3, { s: 0.5 }); hitEnemy(e, dmg, 0, 0, 30, '#fff0a8') }, { s: 0.7 }) }
+        if ((f.hl -= dt) <= 0) { // 每 2 秒：回復你與附近的隊友
+            f.hl = 2; const hv = (0.008 + g.h / 100) * (1 + 0.25 * J('cspirit_b'))
+            sprFx('c_pulse', p.x, p.y, 0.6, { s: fxS('c_pulse', 150), R: 150, ah: hv * clHm(), g: 1 }); sprFx('c_heal', p.x, p.y, 0.7, { s: 0.8, fol: 1, nc: 1 }); clHeal(p.maxHp * hv)
+            if (J('cspirit_d')) { const s0 = G.csh || 0; G.csh = Math.min(clShCap(), s0 + p.maxHp * 0.01 * J('cspirit_d')) } // 淨化之光
+        }
+        if (J('cspirit_z') && (f.sw -= dt) <= 0) { f.sw = 3; clBurst(f.x, f.y + 50, 110 * G.st.area, dmg * 2.5, 0.02, 'c_nova', { s: fxS('c_nova', 110 * G.st.area) }); sprFx('c_wings', f.x, f.y, 0.6, { s: 0.5, fade: 1 }) } // 熾天使
+    }
+    return f
+}
+// 祝福聖歌：跟著你移動的祝福光環
+function clHymn() {
+    const p = G.p, g = gwOf('chymn'), dur = 7 * (1 + g.t / 100), R = 150 * gAr(g) * (1 + 0.03 * J('chymn_n')), k = 1 + 0.12 + 0.01 * J('chymn_m') + 0.02 * J('chymn_a') + g.p / 100
+    const hv = (0.006 + g.h / 100) * (1 + 0.25 * J('chymn_b')), dmg = 4 * gD(g) * jm('chymn')
+    G.hymnT = G.t + dur; G.hymnK = k
+    const f = sprFx('c_hymn', p.x, p.y + 4, dur, { s: fxS('c_hymn', R) * 1.05, loop: 10, g: 1, fol: 1, oy: 4, fade: 2, al: 0.85, R, ahs: hv * clHm(), adm: k })
+    f.tick = 0.25; f.hb = 1; f.nv = 2
+    f.up = (f, dt) => {
+        if (p.dead) return
+        if ((f.tick -= dt) <= 0) { f.tick = 0.5; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, f.x, f.y, R)) hitEnemy(e, dmg, 0, 0, 0, '#fff0a8') }
+        if ((f.hb -= dt) <= 0) { f.hb = 1; clHeal(p.maxHp * hv) }
+        if (g.gx && (f.nv -= dt) <= 0) { f.nv = 2; clBurst(p.x, p.y, R * 0.7, dmg * 4, 0.005, 'c_nova', { s: fxS('c_nova', R * 0.7) }) } // 天籟
+        if (!f.done && f.t >= f.life - 0.06) { f.done = 1; if (J('chymn_z')) { // 神聖讚美詩
+            const x = p.x, y = p.y; G.pending.push({ t: 0, fn: () => { if (p.dead) return; clBurst(x, y, R, dmg * 6, 0, 'c_judg', { s: fxS('c_judg', R), ab: 4 }); G.hbT = Math.max(G.hbT || 0, G.t + 4); addNum(x, y - 70, '神佑', '#fff0a8', true); G.shake = Math.max(G.shake, 6); tone(1047, 0.6, 'sine', 0.06, 0); tone(1568, 0.6, 'sine', 0.05, 0, 0.1) } })
+        } }
+    }
+    sprFx('c_buff', p.x, p.y, 1, { s: 1, fol: 1, nc: 1 })
+}
+function clNova(k, R0) {
+    const p = G.p, g = gwOf('cnova'), big = k > 1.5, R = R0 || 170 * gAr(g) * (1 + 0.03 * J('cnova_n')) * (big ? 1.5 : 1), dmg = 26 * gD(g) * jm('cnova') * k, x = p.x, y = p.y, ca = J('cnova_a'), cc = J('cnova_c')
+    let n = 0; const judged = []
+    sprFx('c_nova', x, y, 0.7, { s: fxS('c_nova', R) * 1.05, R, ah: (0.03 + 0.01 * J('cnova_b') + g.h / 100) * (k < 1 ? 0.6 : 1) * clHm() })
+    for (const e of G.enemies) {
+        if (e.hp <= 0 || !ellIn(e, x, y, R)) continue
+        stunE(e, 0.2 * ca); if (cc) ignite(e, (3 + p.pl * 0.3) * cc, 3)
+        hitEnemy(e, dmg, e.x - x, e.y - y, 260, '#fff0a8'); n++; if (big && judged.length < 20) judged.push(e)
+    }
+    const hv = (0.03 + Math.min(0.025, n * 0.005) + 0.01 * J('cnova_b') + g.h / 100) * (k < 1 ? 0.6 : 1); clHeal(p.maxHp * hv, true)
+    if (judged.length) G.pending.push({ t: 3, fn: () => { if (p.dead) return; let i = 0; for (const e of judged) if (e.hp > 0) { if (i++ < 8) sprFx('c_angel', e.x, e.y + 2, 0.55, { s: 0.35 }); hitEnemy(e, 26 * gD(g) * jm('cnova'), 0, 0, 0, '#fff0a8') } if (i) tone(1568, 0.3, 'sine', 0.04, -600) } }) // 審判光輪
+    G.shake = Math.max(G.shake, big ? 8 : 4); tone(1047, 0.35, 'sine', 0.06, 200); tone(523, 0.4, 'triangle', 0.05, 0)
+    if (g.gx && k >= 1) { // 光輪：三片光刃繞著你轉 4 秒
+        const f = sprFx('c_hit', p.x, p.y, 4, { s: 0.01, nc: 1 }); f.tick = 0
+        f.up = (f, dt) => { if (p.dead) return; f.x = p.x; f.y = p.y; if ((f.tick -= dt) <= 0) { f.tick = 0.3; for (let i = 0; i < 3; i++) { const a = G.t * 4 + i * TAU / 3, bx = p.x + Math.cos(a) * 80, by = p.y - 16 + Math.sin(a) * 50; sprFx('c_hit', bx, by, 0.3, { s: 0.7 }); for (const e of G.enemies) if (e.hp > 0 && Math.abs(e.x - bx) < 26 + e.r && Math.abs(e.y - 14 - by) < 22 + e.r) hitEnemy(e, dmg * 0.3, 0, 0, 40, '#fff0a8') } } }
+    }
+}
+function clLotus(x, y, k, mini) {
+    const p = G.p, g = gwOf('clotus'), R = (mini ? 60 : 120 * gAr(g) * (1 + 0.03 * J('clotus_n'))) * Math.sqrt(k), dur = mini ? 3 : 6 * (1 + g.t / 100) + 0.6 * J('clotus_a'), dmg = 6 * gD(g) * jm('clotus') * k, iv = g.sig ? 0.25 : 0.5
+    const f = sprFx('c_lotus', x, y, dur, { s: fxS('c_lotus', R) * 1.05, loop: 8, g: 1, fade: 2, al: 0.9, R, ahs: mini ? 0 : 0.012 * k * clHm() }); f.tick = 0.2
+    f.up = (f, dt) => {
+        if (p.dead) return
+        if ((f.tick -= dt) <= 0) {
+            f.tick = iv
+            for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) { e.inLot = G.t + iv + 0.1; if (J('clotus_c')) { e.lotT = G.t + 0.6; if (!e.elite && !e.d.boss) e.slow = Math.max(e.slow, 0.6) } hitEnemy(e, dmg, 0, 0, 0, '#ffffff') }
+            if (ellIn(p, x, y, R)) { G.lotIn = G.t + iv + 0.1; clHeal(p.maxHp * 0.006 * k) }
+        }
+        if (!f.done && f.t >= f.life - 0.06) { f.done = 1; G.pending.push({ t: 0, fn: () => {
+            if (p.dead) return
+            const RB = R * 1.2, hv = (0.05 + (g.sig ? 0.03 : 0)) * (1 + 0.2 * J('clotus_b')) * k * (mini ? 0.3 : 1)
+            clBurst(x, y, RB, 60 * gD(g) * jm('clotus') * k * (1 + 0.2 * J('clotus_b')) * (mini ? 0.4 : 1), hv, 'c_bloom'); G.shake = Math.max(G.shake, mini ? 2 : 6); tone(1319, 0.5, 'sine', 0.05, 200); tone(1976, 0.4, 'triangle', 0.03, 0, 0.08)
+            if (!mini && J('clotus_d')) for (let i = 0; i < J('clotus_d') && (G.seedN | 0) < 5; i++) { G.seedN = (G.seedN | 0) + 1; const a = Math.random() * TAU, sx = x + Math.cos(a) * RB * 0.8, sy = y + Math.sin(a) * RB * 0.5; G.pending.push({ t: 0.4, fn: () => { G.seedN--; if (!p.dead) clLotus(sx, sy, 0.6, true) } }) } // 蓮子
+            if (!mini && J('clotus_z')) clTree(x, y, R) // 生命之樹
+        } }) }
+    }
+}
+function clTree(x, y, R) {
+    const p = G.p, g = gwOf('clotus'), dmg = 6 * gD(g) * jm('clotus') * 2
+    const f = sprFx('c_tree', x, y + 4, 6, { s: 1, loop: 8, fade: 2, R, ahs: 0.015 * clHm() }); f.tick = 0.5
+    f.up = (f, dt) => {
+        if (p.dead) return
+        if ((f.tick -= dt) <= 0) {
+            f.tick = 1; if (ellIn(p, x, y, R)) clHeal(p.maxHp * 0.015)
+            let n = 0; for (const e of G.enemies) { if (n >= 3 || e.hp <= 0 || !ellIn(e, x, y, R * 1.3)) continue; n++; G.fx.push({ type: 'chain', pts: [[x, y - 60], [e.x, e.y - 16 * e.scale]], t: 0, life: 0.2 }); sprFx('c_hit', e.x, e.y - 16 * e.scale, 0.3, { s: 0.6 }); hitEnemy(e, dmg, 0, 0, 40, '#c8ffd0') }
+        }
+    }
+}
+function clWeapons(cdm) {
+    const p = G.p, Wp = G.weapons, cd = G.cd
+    let g = gwOf('cbolt')
+    if (Wp.cbolt && cd.cbolt <= 0) { // 聖靈光矢
+        cd.cbolt = 0.85 * gC(g) * cdm * (1 - 0.04 * J('cbolt_a')) * (G.hymnT > G.t && gwOf('chymn').sig ? 0.75 : 1)
+        const tgt = nearestEnemy(p.x, p.y, 520), a = tgt ? aimAt(p, tgt) : p.fa, n = (G.cbN = (G.cbN | 0) + 1), heal = n % (g.sig ? 3 : 4) === 0
+        if (heal && J('cbolt_z') && (G.csN = (G.csN | 0) + 1) % 3 === 0) clSpear(a)
+        else clBolt(a, tgt, 1, heal)
+        if (g.sig) { clBolt(a - 0.2, null, 0.6, false); clBolt(a + 0.2, null, 0.6, false) } // 恩光連射
+        faceAtk(p, a); awBasic(tgt, a); tone(heal ? 990 : 1320, 0.1, 'sine', 0.04, heal ? 400 : -300)
+    }
+    g = gwOf('cspirit')
+    if (Wp.cspirit && cd.cspirit <= 0) { // 守護聖靈
+        if (!nearestEnemy(p.x, p.y, 460)) cd.cspirit = 0.3
+        else {
+            cd.cspirit = 12 * gC(g) * cdm
+            if (G.clSp) for (const f of G.clSp) f.life = Math.min(f.life, f.t + 0.2)
+            G.clSp = [clSpirit(1)]; if (g.gx) G.clSp.push(clSpirit(-1)) // 雙子聖靈
+            sprFx('c_heal', p.x, p.y, 0.8, { s: 1, fol: 1 }); mgGain(1.2); tone(1568, 0.4, 'sine', 0.05, 200); tone(2093, 0.3, 'triangle', 0.03, 0, 0.1)
+        }
+    }
+    g = gwOf('chymn')
+    if (Wp.chymn && cd.chymn <= 0) { // 祝福聖歌
+        if (!nearestEnemy(p.x, p.y, 460)) cd.chymn = 0.3
+        else { const dur = 7 * (1 + g.t / 100); cd.chymn = Math.max(dur + 1, 14 * gC(g) * cdm); clHymn(); mgGain(1.2); for (const [f, d] of [[523, 0], [659, 0.1], [784, 0.2]]) tone(f, 0.6, 'sine', 0.05, 0, d) }
+    }
+    g = gwOf('cnova')
+    if (Wp.cnova && cd.cnova <= 0) { // 聖光新星
+        if (!nearestEnemy(p.x, p.y, 200)) cd.cnova = 0.3
+        else {
+            cd.cnova = 7 * gC(g) * cdm; const big = J('cnova_z') && (G.cnzN = (G.cnzN | 0) + 1) % 3 === 0
+            clNova(big ? 2.5 : 1); if (g.sig) G.pending.push({ t: 0.5, fn: () => { if (!p.dead) clNova(0.6) } }) // 雙重新星
+            mgGain(1.2)
+        }
+    }
+    g = gwOf('clotus')
+    if (Wp.clotus && cd.clotus <= 0) { // 聖蓮綻放
+        const pool = inView()
+        if (!pool.length) cd.clotus = 0.3
+        else {
+            cd.clotus = 13 * gC(g) * cdm; const self = p.hp < p.maxHp * 0.6, t = self ? p : mgDense(pool)
+            clLotus(t.x, t.y, 1); if (g.gx) { const t2 = pick(pool); clLotus(t2.x, t2.y, 0.7) } // 雙生蓮
+            mgGain(1.2); tone(784, 0.6, 'sine', 0.05, 0); tone(1175, 0.5, 'sine', 0.03, 0, 0.12)
+        }
+    }
+}
+function clTick(dt) {
+    const p = G.p
+    if (G.csh > 0 && !p.dead && (G.cshV = (G.cshV || 0) - dt) <= 0) { G.cshV = 1; sprFx('c_buff', p.x, p.y, 1.05, { s: 0.85, loop: 10, fol: 1, al: 0.35, nc: 1 }) } // 聖光護盾
+    if (G.ovT > 0 && J('cu_z')) { G.hasteT = G.t + 0.2; G.hasteK = 1 / 0.7 } // 神之恩典：冷卻 -30%
+}
+// 聖靈降臨：光翼展開，光束不斷落下、持續回復與減傷，最後以天啟之光收尾
+function advent() {
+    const p = G.p; if (!mgOpen('聖靈降臨', 7 + (J('cl_seraph') ? 2 : 0))) return
+    const R = 220 * G.st.area
+    G.clW = sprFx('c_wings', p.x, p.y - 34, G.ovT + 0.3, { s: 1.1, loop: 10, fol: 1, oy: -34, g: 1, fade: 2, al: 0.9 })
+    G.clAu = sprFx('c_hymn', p.x, p.y + 4, Math.min(6, G.ovT + 0.3), { s: fxS('c_hymn', R) * 1.05, loop: 14, g: 1, fol: 1, oy: 4, fade: 2, al: 0.7, R, ahs: 0.015 * clHm(), adm: 1.1, ahx: J('cu_z') ? 1 : 0 })
+    clBurst(p.x, p.y, R, ultBase() * 2 * (1 + 0.08 * J('cu_m')), 0.05, 'c_nova')
+    sfx('heavy-slash', 0.4, 0, 0.9); for (const [f, d] of [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.32], [1319, 0.46]]) tone(f, 1, 'sine', 0.06, 0, d)
+}
+function adventTick(dt) {
+    const p = G.p, ww = J('cl_wrath')
+    G.ovT -= dt; G.ovBolt -= dt; clHeal(p.maxHp * 0.015 * dt)
+    if (G.ovBolt <= 0) { // 光束不斷落下（每第 3 道鎖定王與精英）
+        G.ovBolt = ww ? 0.3 : 0.45; const pool = inView()
+        if (pool.length) {
+            let t = null; if ((G.clU = (G.clU | 0) + 1) % 3 === 0) t = prey(p.x, p.y, 460); if (!t) t = pick(pool)
+            const x = t.x, y = t.y, d = ultBase() * 1.4 * (1 + 0.08 * J('cu_m'))
+            sprFx('c_angel', x, y + 2, 0.6, { s: 0.6 })
+            G.pending.push({ t: 0.22, fn: () => { if (p.dead) return; for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, 60 * G.st.area)) hitEnemy(e, d, 0, 0, 40, '#fff0a8'); tone(1568 + Math.random() * 400, 0.12, 'sine', 0.025, -500) } })
+        }
+    }
+    if (G.ovT <= 0) { // 天啟之光
+        G.ovT = 0; for (const k of ['clW', 'clAu']) if (G[k]) { G[k].life = Math.min(G[k].life, G[k].t + 0.3); G[k] = null }
+        const x = p.x, y = p.y, R = 240 * G.st.area, dmg = ultBase() * 5 * (ww ? 2 : 1) * (1 + 0.08 * J('cu_m')), z = J('cu_z')
+        sprFx('c_angel', x, y + 2, 0.7, { s: 1.2 }); tone(523, 0.5, 'sine', 0.05, 520)
+        G.pending.push({ t: 0.4, fn: () => {
+            if (p.dead) return
+            clBurst(x, y, R, dmg, 0.15, 'c_judg', z ? { ab: 6 } : null); for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x, y, R)) stunE(e, 1.2)
+            if (z) { G.hbT = Math.max(G.hbT || 0, G.t + 6); addNum(x, y - 80, '神佑', '#fff0a8', true) }
+            G.shake = Math.max(G.shake, 16); sfx('monster-landing', 0.8, 0, 0.6); sfx('heavy-slash', 0.8, 0, 0.6); tone(60, 0.9, 'sawtooth', 0.08, 60); for (const [f, d] of [[1047, 0], [1319, 0.06], [1568, 0.12], [2093, 0.2]]) tone(f, 0.9, 'sine', 0.05, 0, d)
+        } })
+    }
+}
+// 團本：隊友聖靈使的聖歌、聖蓮、新星、聖靈降臨（鏡像特效帶 ah／ahs／ab／adm）——站在範圍裡的隊友得到回復與祝福。
+//   只回復活著的人（倒地的隊友照樣要靠救援，不能被治好）；一次性的效果每個特效只結算一次
+function clAlly(f, dt) {
+    const p = G.p; if (p.dead || !f.R || !ellIn(p, f.x, f.y, f.R)) return
+    if (f.ahs) advHeal(p.maxHp * f.ahs * dt)
+    if (f.adm) { G.cbT = G.t + 0.3; G.cbK = Math.min(1.3, f.adm) }
+    if (f.ahx) { G.hasteT = G.t + 0.3; G.hasteK = 1 / 0.7 }
+    if (f.once) return
+    f.once = 1
+    if (f.ah) advHeal(p.maxHp * Math.min(0.2, f.ah), true)
+    if (f.ab) { G.hbT = Math.max(G.hbT || 0, G.t + Math.min(6, f.ab)); addNum(p.x, p.y - 74, '神佑', '#fff0a8') }
+}
 // 各二轉職業的戰鬥內容。hitX(e)：對這個敵人的傷害倍率；hurtX()：受到的傷害倍率
 const ADV_KIT = {
     paladin: {
@@ -3001,6 +3848,68 @@ const ADV_KIT = {
         },
         onHit: (e, dmg) => { if (e.elite || e.d.boss) dkLeech(dmg * 0.012); if (G.fiendT > 0) dkLeech(dmg * 0.03) },
         onKill: () => dkLeech(0.3)
+    },
+    // 法師二轉：cdX()＝技能冷卻倍率；link(kind, …)＝一轉技能與二轉技能的連動；blink(x0, y0)＝閃現之後
+    archmage: {
+        weapons: arWeapons, tick: arTick, ult: cataclysm, ultTick: cataclysmTick, fury: 'ar_flow', fx: 'fx_arc',
+        cdX: () => (G.ovT > 0 ? 0.6 : 1) * (1 - 0.02 * J('ar_cast')),
+        hitX: (e) => (e.brit > G.t ? 1.15 : 1) * (e.thnT > G.t ? 1 + 0.03 * J('athun_d') : 1) * (G.src === 'ice' && J('azero_x') && (e.freeze > 0 || e.slow > 0) ? 1.4 : 1),
+        hurtX: () => {
+            const ice = G.iceT > G.t
+            if (ice && J('azero_d') && G.t - (G.azdT ?? -9) >= 1) { G.azdT = G.t; G.pending.push({ t: 0, fn: () => { const p = G.p; if (p.dead) return; sprFx('a_shatter', p.x, p.y - 20, 0.5, { s: 1 }); for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, 90)) { stunE(e, 0.4 * J('azero_d')); hitEnemy(e, (8 + p.pl) * J('azero_d'), e.x - p.x, e.y - p.y, 160, '#bfe8ff') } } }) } // 寒霜反擊
+            return (ice ? 0.8 - 0.05 * J('azero_b') : 1) * (G.throneT > G.t ? 0.85 : 1)
+        },
+        onHit: (e) => {
+            const s = G.src, k = s === 'blink' ? AR_EL[((G.arI | 0) + 1) % 3] : MG_EL[s]
+            if (k) G.pending.push({ t: 0, fn: () => arEl(e, k, s) }) // 一轉技能也帶元素（延後結算：反應會造成傷害）
+            if (s === 'ice' && J('azero_x') && e.freeze > 0 && !e.d.boss) e.freeze += 0.5 // 冰河時代
+        },
+        link: (kind, a, b) => {
+            if (kind === 'meteor' && J('atorn_x') && G.weapons.atorn && G.t - (G.atxT ?? -9) > 1.5) { G.atxT = G.t; arTorn(a, b, 0.4, false, true) } // 火旋風
+            if (kind === 'chain' && J('athun_x') && a.thnT > G.t) return [3, 1.3, 0] // 雷鳴共振
+            return 0
+        }
+    },
+    warlock: {
+        weapons: wlWeapons, tick: wlTick, ult: hellgate, ultTick: hellgateTick, fury: 'wl_soul', fx: 'fx_wlk',
+        cdX: () => (G.ovT > 0 ? 0.8 : 1),
+        hitX: (e) => (1 + 0.03 * (e.hex || 0)) * (G.ritIn > G.t ? 1.15 : 1) * (e.dmk > G.t ? (1 + 0.04 * J('wmark_d')) * (G.src === 'laser' && J('wmark_x') ? 1.4 : 1) : 1),
+        hurtX: () => (G.ovT > 0 ? 0.75 : 1) * (G.ritIn > G.t ? 1 - 0.04 * J('writual_c') : 1),
+        onHit: (e, dmg) => {
+            if (e.dmk > G.t) e.dmkR += dmg * (e.dmkK + (G.src === 'laser' && J('wmark_x') ? 0.1 : 0)) / (G.st.might || 1) // 死亡印記：記錄的是未乘攻擊力的傷害（引爆時會再乘一次）
+            const f = G.ritF; if (G.src === 'ice' && J('writual_x') && f && f.t < f.life && ellIn(e, f.x, f.y, f.rr)) { wlHex(e, 1); if (!e.d.boss && e.freeze > 0) e.freeze += 0.3 } // 冰獄儀式
+        },
+        onKill: (e) => {
+            if ((e.hex || 0) > 0 || e.plg > 0) wlSoul(e.x, e.y, e.elite || e.d.boss ? 3 : 1)
+            if (e.plg > 0) { // 疫病傳染；瘟疫爆發
+                const g = gwOf('wplague'), dur = 6 * (1 + g.t / 100), R = 140 * (1 + 0.15 * J('wplague_a')), used = new Set([e]); let n = 0
+                for (let i = 0; i < 2 + g.n; i++) { const t = nearestEnemy(e.x, e.y, R, used); if (!t) break; used.add(t); if (!(t.plg > 0) && wlInfect(t, dur)) { n++; G.fx.push({ type: 'chain', pts: [[e.x, e.y - 16], [t.x, t.y - 16 * t.scale]], t: 0, life: 0.25 }) } }
+                if (g.sig) { const x = e.x, y = e.y; G.pending.push({ t: 0, fn: () => { if (G.p.dead) return; sprFx('w_plague', x, y, 0.6, { s: 0.6 }); aoe(x, y, 70 * G.st.area, wlPlgD(e) * 3, 60) } }) }
+            }
+            if (G.ovT > 0 && J('wu_z') && wlWraithN() < 6) { const w = wlWraith(0.6, Math.max(1, G.ovT + 0.5)); w.x = e.x; w.y = e.y - 20; w.ux = 1 } // 百鬼夜行
+        },
+        blink: (x0, y0) => { sprFx('w_plague', x0, y0, 0.8, { s: 0.8 }); for (const e of G.enemies) if (e.hp > 0 && ellIn(e, x0, y0, 90)) wlHex(e, 2) } // 暗影：閃現的原地附加咒印
+    },
+    cleric: {
+        weapons: clWeapons, tick: clTick, ult: advent, ultTick: adventTick, fury: 'cl_grace', fx: 'fx_cle',
+        cdX: () => (G.hymnT > G.t ? 1 - 0.04 * J('chymn_c') : 1),
+        hitX: (e) => (G.hymnT > G.t ? G.hymnK : 1) * (G.ovT > 0 ? 1.15 : 1) * (e.elite || e.d.boss ? 1 + 0.04 * J('cl_light') : 1) * (e.spT > G.t ? 1.1 : 1) * (e.lotT > G.t ? 1 + 0.03 * J('clotus_c') : 1) * (G.src === 'meteor' && J('clotus_x') && e.inLot > G.t ? 1.3 : 1),
+        hurtX: () => {
+            const g = gwOf('cspirit'); if (g.sig && G.clSp && G.clSp.some((f) => f.t < f.life) && G.t - (G.cspT ?? -9) >= 3) { G.cspT = G.t; G.csh = Math.min(clShCap(), (G.csh || 0) + G.p.maxHp * 0.04) } // 聖靈庇護
+            return (G.ovT > 0 ? 0.8 : 1) * (G.hymnT > G.t ? 1 - 0.04 * J('chymn_d') : 1)
+        },
+        link: (kind, a, b, c, d) => {
+            const p = G.p
+            if (kind === 'chain' && J('chymn_x') && G.hymnT > G.t) return [2, 1, 0.3] // 聖雷禱歌
+            if (kind === 'ice' && J('cnova_x') && G.weapons.cnova) { const g = gwOf('cnova'); clBurst(a, b, 70 * G.st.area, 26 * gD(g) * jm('cnova') * 0.5, G.t - (G.cnxT ?? -9) > 0.5 ? 0.015 : 0, 'c_nova'); G.cnxT = G.t } // 霜光（回復每 0.5 秒一次）
+            if (kind === 'meteor' && J('clotus_x') && G.lotIn > G.t && G.t - (G.clxT ?? -9) > 0.5) { G.clxT = G.t; clHeal(p.maxHp * 0.01) } // 聖焰蓮華
+            if (kind === 'laser' && J('cspirit_x') && G.clSp) for (const f of G.clSp) if (f.t < f.life) { // 聖光共鳴
+                const ca = Math.cos(c), sa = Math.sin(c); sprFx('c_bolt', f.x, f.y, 0.4, { s: 2.2, a: c, loop: 14, vx: ca * 1100, vy: sa * 1100 })
+                for (const e of lineHits(f.x, f.y, c, 600, 18)) hitEnemy(e, d * 0.5, ca, sa, 60, '#fff0a8')
+            }
+            return 0
+        },
+        blink: () => clHeal(G.p.maxHp * 0.02, true)
     }
 }
 const advKit = () => (G && G.C && G.C.ult && !G.ghost ? ADV_KIT[G.cls] : null)
@@ -3025,6 +3934,7 @@ function advCheat() {
 }
 // 團本：隊友聖騎士的聖域／神聖領域（鏡像特效）——站在裡面的隊友也得到一部分庇護
 function advAlly(f, dt) {
+    if (f.ah || f.ahs || f.ab || f.adm || f.ahx) return clAlly(f, dt) // 聖靈使
     if (f.key !== 'p_sigil' && f.key !== 'p_domain') return
     const p = G.p; if (p.dead || !f.R || !ellIn(p, f.x, f.y, f.R)) return
     G.blessT = G.t + 0.3; G.blessK = f.key === 'p_domain' ? 0.75 : 0.9; advHeal(p.maxHp * (f.key === 'p_domain' ? 0.015 : 0.006) * dt)
@@ -3565,7 +4475,8 @@ const SG_C0 = {}
 function updateWeapons(dt) {
     const Wp = G.weapons, cd = G.cd, tf = afOf(G), st0 = G.C.start
     const as = G.aw ? 1 + G.aw.as / 100 : 1 // 高階強化覺醒：普攻（起始武器）出手頻率
-    if (!tf) { for (const k in Wp) if (cd[k] !== undefined) cd[k] -= dt * (k === st0 ? as : 1) }
+    const hx = G.hasteT > G.t ? G.hasteK : 1 // 神之恩典（聖靈使：自己或隊友）
+    if (!tf) { for (const k in Wp) if (cd[k] !== undefined) cd[k] -= dt * (k === st0 ? as : hx) }
     else { const m0 = tfMul(tf.F.aspd * as), m1 = tfMul(tf.F.haste); for (const k in Wp) if (cd[k] !== undefined) cd[k] -= dt * (TF_HOLD[k] ? 1 : k === st0 ? m0 : m1) } // 變身：攻擊速度＝冷卻走得比較快（各職業的技能程式不必知道變身）
     const c0 = cd[st0]
     for (const k in Wp) SG_C0[k] = cd[k]
@@ -3666,6 +4577,7 @@ function updateEnemies(dt) {
             e.burn -= dt; e.burnAcc += dt
             if (e.burnAcc >= 0.5) { e.burnAcc -= 0.5; hitEnemy(e, e.burnD, 0, 0, 0, '#ff9a4a'); if (e.hp <= 0) { G.enemies.splice(i, 1); continue } }
         }
+        if ((e.hexT > 0 || e.plg > 0) && wlTickE(e, dt)) { G.enemies.splice(i, 1); continue } // 咒蝕、疫病（咒術師）
         if (e.bleed > 0) { // 流血（闇騎士）：每 0.5 秒跳一次傷害
             e.bleed -= dt; e.bleedAcc = (e.bleedAcc || 0) + dt
             if (e.bleedAcc >= 0.5) { e.bleedAcc -= 0.5; hitEnemy(e, e.bleedD, 0, 0, 0, '#ff5a5a'); if (e.hp <= 0) { G.enemies.splice(i, 1); continue } }
@@ -4880,8 +5792,10 @@ function dash() {
     }
     if (G.bc === 'mage') { // 閃現：瞬間傳送，落點爆裂
         sprFx('portal', p.x, p.y - 34, 0.5, { s: 0.75, loop: 14, fade: 1 })
+        const x0 = p.x, y0 = p.y, kit = advKit()
         p.x += p.dvx * 175; p.y += p.dvy * 175
-        G.pending.push({ t: 0.13, fn: () => { aoe(p.x, p.y, 78 * G.st.area, (14 + p.pl * 2) * (1 + 0.25 * J('mp_blink')), 240) } })
+        G.pending.push({ t: 0.13, fn: () => { G.src = 'blink'; aoe(p.x, p.y, 78 * G.st.area, (14 + p.pl * 2) * (1 + 0.25 * J('mp_blink')), 240); G.src = '' } })
+        if (kit && kit.blink) kit.blink(x0, y0) // 法師二轉：元素閃現（魔導士）、暗影（咒術師）、聖光（聖靈使）
         tone(1400, 0.18, 'sine', 0.07, -900); tone(500, 0.2, 'triangle', 0.05, 700, 0.05)
         return
     }
@@ -7526,7 +8440,7 @@ function charStatsHtml(cls) {
     const row = (n, t, gv) => `<div><span>${n}</span><b>${t}${gv ? `<em>(${gv})</em>` : ''}</b></div>`
     let h = row('最大生命', Math.round(C.hp + metaLv('hp') * 10 + v('hp')), v('hp') ? '+' + v('hp') : '')
         + row('攻擊力', fmtSt(CLS_ATK + v('atk')), v('atk') ? '+' + v('atk') : '')
-        + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('dmg') + (cls === 'mage' && jobOn() ? jobRec(cls).lv : 0)) + '%', v('dmg') ? '+' + v('dmg') + '%' : '')
+        + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('dmg') + (bcOf(cls) === 'mage' && jobOn() ? jobRec('mage').lv : 0)) + '%', v('dmg') ? '+' + v('dmg') + '%' : '')
         + row('防禦', fmtSt(v('def'))) + row('傷害減免', fmtSt(Math.min(50, (CLS_DR[cls] ?? CLS_DR[bcOf(cls)] ?? 0) * 100 + v('dr'))) + '%', v('dr') ? '+' + v('dr') + '%' : '')
         + row('移動速度', '+' + fmtSt(metaLv('speed') * 3 + v('spd')) + '%', v('spd') ? '+' + v('spd') + '%' : '')
         + row('技能冷卻', '-' + v('cdr') + '%') + row('攻擊範圍', '+' + v('area') + '%')
@@ -10534,7 +11448,7 @@ function render() {
             ctx.restore(); ctx.globalAlpha = 1
         }
     }
-    if (G.bc === 'mage' && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
+    if (G.bc === 'mage' && !G.C.ult && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     // shadows
     ctx.imageSmoothingEnabled = true
@@ -10624,6 +11538,7 @@ function render() {
             ctx.imageSmoothingEnabled = false
             if (o.hmark > G.t && atlOk('fx_p_mark')) drawFx('p_mark', (G.t * 8) % 6, o.x, o.y - (d.boss ? 78 : 44) * o.scale - 6) // 聖印（聖騎士）
             if (o.bleed > 0 && atlOk('fx_d_bleed')) drawFx('d_bleed', (G.t * 8 + o.x) % 6, o.x + 8, o.y - 20 * o.scale) // 流血（闇騎士）
+            if (o.hexT > 0 || o.elf || o.eli || o.ell) advMarks(o, d) // 咒印（咒術師）、元素印記（魔導士）
             if (o.elite && o.hp < o.maxHp) { const w = 44; ctx.fillStyle = '#000a'; ctx.fillRect(o.x - w / 2, o.y + 6, w, 5); ctx.fillStyle = '#ff5a3a'; ctx.fillRect(o.x - w / 2 + 1, o.y + 7, (w - 2) * (o.hp / o.maxHp), 3) }
             if (o.elite) { // 精英怪頭上的名字
                 const ty = o.y - (SPR[d.spr].ay - 22) * SPR[d.spr].s * o.scale
@@ -11057,12 +11972,29 @@ function drawPhyl(o) {
     const w = 54; ctx.fillStyle = '#000b'; ctx.fillRect(o.x - w / 2 - 1, o.y - 92, w + 2, 7); ctx.fillStyle = '#5affb0'; ctx.fillRect(o.x - w / 2, o.y - 91, w * clamp(o.hp / o.maxHp, 0, 1), 5)
     ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(G.df.names.phyl || '魂匣', o.x, o.y - 97); ctx.fillStyle = '#b8ffd8'; ctx.fillText(G.df.names.phyl || '魂匣', o.x, o.y - 97)
 }
+// 敵人頭上的二轉狀態：咒印（圖示＋層數，咒術師）、元素印記（火／冰／雷小菱形，魔導士）
+const AR_MK = [['f', '#ff8a3a'], ['i', '#8fe4ff'], ['l', '#ffe27a']]
+function advMarks(o, d) {
+    const y0 = o.y - (d.boss ? 78 : 44) * o.scale - 6
+    if (o.hexT > 0 && o.hex > 0) {
+        if (FXD.w_hex && atlOk('fx_w_hex')) drawFx('w_hex', (G.t * 10) % FXD.w_hex[3], o.x, y0 - 4, 0.8)
+        ctx.fillStyle = '#c8a8ff'; for (let i = 0; i < o.hex; i++) ctx.fillRect(o.x - 12 + i * 5, y0 + 8, 3, 3)
+    }
+    let n = 0; for (const q of AR_MK) if ((o['el' + q[0]] || 0) > G.t) n++
+    if (!n) return
+    let i = 0
+    for (const [k, c] of AR_MK) if ((o['el' + k] || 0) > G.t) {
+        const x = o.x - (n - 1) * 4 + i++ * 8, y = y0 - 2; ctx.fillStyle = '#000a'; ctx.fillRect(x - 3, y - 4, 6, 8)
+        ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 3, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 3, y); ctx.fill()
+    }
+}
 function drawSprFx(f) {
     if (!FXD[f.key]) return // 舊版用戶端不認得的特效
     if (!atlOk('fx_' + f.key)) { want(ATL['fx_' + f.key].g); return } // 二轉的專屬特效圖頁用到時才載（觀戰、團本隊友）
     const k = f.t / f.life
     const al = f.al || 1 // al：整體透明度（罩在角色身上的聖盾要看得到人）
     if (f.fade) ctx.globalAlpha = al * (f.fade > 1 ? Math.min(1, (f.life - f.t) / 0.3) : k > 0.6 ? (1 - k) / 0.4 : 1); else if (al < 1) ctx.globalAlpha = al // fade 2：只在最後 0.3 秒淡出（持續型的罩子／領域）
+    if (f.g && (f.loop || f.hold) && G.telegraphs.length) ctx.globalAlpha *= 0.55 // 持續型的地面特效（領域、法陣、光環）：場上有預警時淡一點，不蓋住王的預警填色（預警輪廓本來就畫在最上層）
     drawFx(f.key, f.loop ? (f.t * f.loop) % FXD[f.key][3] : f.hold ? f.f0 + Math.min(1, f.t / f.hold) * (f.f1 - f.f0 + 0.99) : f.f0 + k * (f.f1 - f.f0 + 1), f.x, f.y, f.s, f.s, f.a || 0) // hold：前 hold 秒播完動畫，之後停在最後一幀（血月）
     ctx.globalAlpha = 1
 }
@@ -11108,7 +12040,7 @@ function drawBuffFx(p) {
     if (G.kingT > 0) { ctx.fillStyle = `rgba(255,150,40,${0.16 + Math.sin(G.t * 9) * 0.06})`; ctx.beginPath(); ctx.ellipse(p.x, p.y - 4, 34, 13, 0, 0, TAU); ctx.fill() }
 }
 // 能量條的顏色：[累積中, 必殺技施放中]
-const OV_COL = { paladin: ['#ffd766', '#fff6d0'], darkknight: ['#ff4a7a', '#ffb0c8'], knight: ['#ff9a4a', '#8fe9ff'], mage: ['#b46aff', '#ffe27a'], archer: ['#9be36a', '#f0ffc0'], swordsman: ['#ff6a5a', '#ffe6dc'] }
+const OV_COL = { paladin: ['#ffd766', '#fff6d0'], darkknight: ['#ff4a7a', '#ffb0c8'], archmage: ['#d8a8ff', '#ffe27a'], warlock: ['#8741e1', '#9dffc0'], cleric: ['#ffe9a8', '#ffffff'], knight: ['#ff9a4a', '#8fe9ff'], mage: ['#b46aff', '#ffe27a'], archer: ['#9be36a', '#f0ffc0'], swordsman: ['#ff6a5a', '#ffe6dc'] }
 // ── 高階強化覺醒的外觀（v1.10.0 Beta 第二版）：光效附著在武器本體上，以 overlay 疊在角色圖之上（加法疊色），不修改角色美術
 //   AWK_WP：四職業圖集逐格的武器位置（握柄 x,y → 尖端 x,y，圖格內座標，十六進位），由本機量測工具從角色圖逐格量出後寫死；
 //   騎士／弓手：待機、行走、受傷；武士：同上（以刀身的顏色找直線）；法師：待機、行走、受傷、施法、翻滾、跑步施法（以法杖寶珠為準）。
@@ -11125,10 +12057,13 @@ const AWK_WP = {
     mage: '12f5c2b3912f5c2b3912f5c2b391305c2c391305c2c391305c2c391305c2c3912f5c2b392305c2a391305c2a391305c2b381315c2b391325c2c391315c2b391315c2b391305c2a392395c34381395c34381395c34381395c34381395c34381395c34381395c34381395c3438234572e36134572e36134572e36134572e36134572e36134572e36134572e36134572e36255505a33155505a33155505a33155505a3315451593415451593415451593415451593424f5c593614f5c593614f5c593614f5c593614f5c593614f5c593614f5c593614f5c593624d5c533814d5c533814d5c533814d5c533814d5c533814d5c533814d5c533814d5c53382565c5d391565c5d391565c5c381555c5c391545c5b391555c5c391555c5c391565c5d39232572e3413455303213a56373313f593c3613f5a3c3713b573734135543131132532e3022e5a283712c58263512d57273412f5929361315a2b37132582d34133572e33132582c35234592f341345a2f35134582f34133562e32133582e34132592d34134582f34134572f33233522c31135562f351385832361395933371375b313a1365430321324e2c2d1324d2c2c2504b552e1524b572e1544d59301554e5a311554e5a311534a582d15147562a14f48542b250575b3114e5b583514b5d563614a5e553714c60563a14d595732151535b2d151525c2c2525958341525a5835152585834153565932153585934154595a341525858341525758332585a5f3715a586135159576034157595e361555a5c37154585a34153575933154585b3522f5c2b3912c59283612a57263412a5626336305c2a3982f5d29391395c3438934572e36139573235631542b33132542c33155505a3344f43542645d57623a14f5c593614a5c5535652595c33151595b3314d5c53389565c5d398575d5e3912f5c2b3913e5b3a3813e5b3b3813e5b3a3713e5b3a3713e5b3a381385b35381335c2f3812f5c2b391305c2b391305c2b3913b59353613a59353613a59353613a5935361385a32371335b2e381305c2b391395c34381395c34381395c34381395c34381365d31391355e303a1355e303a1375d32391395c3438134572e36134572e361355f2f3e238563235136563035134572e36134572e36134572e36155505a33155505a3314e4f533214b4f503214a4d4f3014a4d4f3014c4e5131155505a33155505a3314f5c59361425a4c3413d5b473413f5b493513f5b4a3413f5b4a351465b503514f5c5a3614f5c593614d5c533824a5b50371485a4e361485a4e361485a4e3614a5b503714c5c523814d5c53381565c5d391565c5d391495950351485a4e36148594f36148594e3614b5952361525b59381565c5d39~21.2f5c2b3912f5c2b3912f5c2b3912f5c2b3952f5c2b391305c2a391305c2a395305c2a391305c2a391305c2a391395c34381395c34381395c34386395c3438134572e36234572e36134572e36655505a33155505a33755515a3414f5c593624f5c593614f5c593664d5c533814d5c533814d5c533864d5c53381565c5d391565c5d395565c5d391565c5d391565c5d39132572e341345330305275c2338132562e33132572e3412e5a2837135572f3472e5a2837134592f3422560203b52963243f134592f34133522c31136542f331385732365354f2e2e133522d311504b552e64c4c512f24f4a542d150575b3114d59583314b5c553654e54592e150575b311525958341545a5a351636769426585d5e391585a5f371515758347585a5f37',
     paladin: '15a3f702e15a3f702e15a3f702e15a3e702d15a3e702d15a3e702d15a3f702e15a3f702e25d42763315d42763315d42763315d42763315d41763215d41763215d41763215d42763325249763815249763815249763815248763715248763715248763715248763715249763824c4b713e14c4b713e14c4b713e14b4b703e14a4a6f3d1494a6e3d14a4a6f3d14b4a703d2604c363c1604c363c1604c363c1604b363b1604a363a1604a363a1604a363a1604b363b25c4c333e15c4c333e15c4c333e15d4c343e15e4b353d15f4b363d15e4b353d15d4b343d2524c2c391524c2c391524c2c391524b2c381524b2c381524b2c381524b2c381524c2c3925b386c2e15b386c2e15c386d2e15c396d2f15d396e2f15d396e2f15c396d2f15c396d2e25b3f712e15b3d712c15a3b702a15a3c702b15a3f702e15a3d702c15a3b702a15b3c712b25a41733215b3f743015b41743215a4373341594172321593f7230158417132159437234k624938391614837381604736364614737371624938392604c373e15e49363915d49373425e4c39361604a393816248393a16249383d2584d323a1574931361574732321584933341584b33361594933351594833351594a333726038712e16139722f1623a733016338742e16339742f1633a74301623a733016138722e~22.5a3f702e15a3f702e15a3f702e15a3f702e15b3f722f1573e6d2d1563d6c2c1583e6e2d15a3f702es604c363c1604c363c1604c363c1604c363c15c4a353415b4a353215e4a35381604b363b1604c363cj5b386c2e15b386c2e15b386c2e15d396e2f45738682d15b386c2e',
     darkknight: '1522d681f1522d681f1522c681e1522c681e1522b681d1522b681d1522c681e1522c681e23e2b2e1f13e2b2e1f13e2b2e1f13e2a2e1e13e2a2e1e13e2a2e1e13e2a2e1e13e2b2e1f24c41702c14c41702c14d40712b14d3f712a14d3f712a14c3f702a14c40702b14c41702c246426d32146426d32146426d32146416d31146406d30146406d30146416d31146426d322553f292d1553f292d1553e292c1553e292c1553d292b1553d292b1553e292c1553e292c24c43222f14c43222f14c43222f14c42222e14c41222d14c41222d14c42222e14c43222f2423f202c1423f202c1413e1f2b1413d1f2a1413d1f2a1423d202a1423e202b1423f202c2532b631f1532b631f1532b631f1532a631e1532a631e1532a631e1532a631e1532b631f2522d681f1552b6b1d1572b6d1d1572f6d211562d6c1f1532b691d1512b671d1502e6620b463e6a291463d6a271463f6a2a14542692d14441682c14240662c14242662d14442682db56402a2e1563e2a2c1553d292b1553e292c15540292e1553e292c1563d2a2b1563e2a2cb483c26291483b26271483d262a14940272d14a3f282c14c3e2a2c14c402a2d14a40282d~2b.522d681f1522d681f14f2f652114e2f642114f2f65211512e67201522d681f1522d681f1522d681f13e2b2e1f13d2c2d2013c2e2c2213b2f2b2313b2f2b2313b2f2b2313c2e2c2213d2c2d2013e2b2e1fa46426d32146426d32146426d321473f6a271473f6a271473f6a27147406b29146416d30146426d321553f292d1553f292d1553f292d1553d292b1543b28291543b28291553e292c1553f292d1553f292d14c43222f14c43222f14c43222f14b40262414b40262414b40262414b41252714c42222d14c43222fa532b631f1542c64201552e65221562f66231562f66231562f66231552e65221542c64201532b631f',
+    archmage: '133522e3c133522e3c134522f3c13552303c13652313c13652313c13552303c134522f3c234542d3c134542d3c135542e3c135542e3c135542e3c135542e3c134542d3c134542d3c23a54363a13a54363a13a54363a13a53363913a53363913a53363913a54363a13a54363a2374e30391374e30391374e30391374e30391384e31391384e31391384e31391374e3039258465c36158465c36158465c36158465c36158465c36158465c36158465c36158465c362574a5b391574a5b391574a5b391574a5b391564a5a391564a5a391564a5a391574a5b3925250553a15250553a15250553a1524f55391524f55391524f553915250553a15250553a258525e3c158525e3c157525d3c157525d3c157525d3c157525d3c158525e3c158525e3c234502f3a1374f323913950343a13c50373a13c51373b13950343a1374f323913550303a2354f2e371344e2d361334d2c351324e2b36132502b381324f2b371334d2c351344d2d35235523138432522e38131512d36130522c38131542d3a235462e311374a303513a4c333713b4f343a13a50333b1364b2f36135452e30134422d2d258445c34159425d321583e5c2e1553c592c1523d562d1523b562b1553b592b1573f5b2f259425d31157465b351544858371534b573a1544c583b158475c36159415d3015a3e5e2d2574e5a3845a4e5d3815b4d5e3615c4e5f3815b505e3a2574d5d371584c5e361594b5f3515a4c603615a4e603815a4d60371594b5f351584b5e35233522e3c1324e2d3853e51393b13552303c133522e3c134542d3c13b4d3436436542f3c134542d3c134542d3c134542d3c13a54363a13850343623547312d43a53363913a54363a1374e30391365d2f4713b56344114050393b4345b2d461374e3039158465c36158465c3655d486138258465c361574a5b39158595d4715352584114e4c533b45a575e461574a5b3915250553a1534d56372514854321524854321524a55341534d563715250553a15250553a158525e3c1514b5736456525c3c158525e3c158525e3c158525e3c133522e3c133522e3c130532b3d12f532a3d131532c3d133522e3c133522e3c133522e3c133522e3c134542d3c13c52353a13f52383a14052393a13e52373a13a53333b134542d3c133552c3d134542d3c13a54363a13a54363a13a54363a13552313813352303813552313813754333a13954353a13a54363a1374e30391375b3045146543f3f13c5a354513c5b354513a4d33381384e31391375b2f461365d2f47158465c36157465b36156455a35154445834154445834155455935158465c36158465c36158465c361574a5b39157575b45148504c3f1525656451525756451544958381564a5a39157575c46158595d4715250553a15250553a15250553a1574e5a381594e5b381574e5a3815550583a15350563a15250553a158525e3c15050563a14d50533a14c50523a14e50543a15251583b158525e3c159535f3d158525e3c~24.2f6b2a55634542d3c136532f3b13953323b13852313b13953323b53a54363a13855343b13856343c13955353b13a54363a1424c3e324374e303913750303b858465c36159465d3615b495f397574a5b391574c5b3b85250553a15451573b15452573c15351563b15250553a14a484d32458525e3c156515c3b15351593b154505a3b15351593b534502f3a1414e3c3813a50353a53e44392e2354f2e371334e2c361314d2a351304e29361305029381324e2b361344d2d361354d2e351354f2e37135523138231532d3912c52283722e522a3832649232f135462e311354a2e341354f2e3a135512e3c1334a2c34134432d2e22f53283e1354f2e3a158445c34159435d33158415c311523c562c1503b542b358435c33157405b30159425d31159465d341594b5d3a1594d5d3c15b465f3415a3f5e2e25f4f633e1594b5d3a1574e5a3825b4f5e391604e633725e4e613836645692f1574d5d371594c5f3615b4b613515c4c623615c4e623815a4c60361584b5e361574b5d351574d5d37',
+    warlock: '134552e3d134552e3d134552e3d135552f3d135552f3d135552f3d135552f3d134552e3d236562e3c136562e3c137562f3c13856303c13856303c13856303c137562f3c136562e3c2385436381385436381385436381385436381385436381385436381385436381385436382364d30391364d30391364d30391364d30391364d30391364d30391364d30391364d3039b574d5b391574d5b391574d5b391574d5b391574d5b391574d5b391574d5b391574d5b39254525538154525538154525538154525538154525538154525538154525538154525538258505d3c158505d3c157505c3c156505b3c156505b3c156505b3c157505c3c158505d3c23852323913a52343913b52353a13b523539139523339137523139136523039137523139234552c3b136532d3913853303913952313823854303a136522d39134522c38230552e39133553039331582e3b12e532c3712e542b3812f562d3at5c535d39159535b3935b565d3b15e515f3715e52603815d545e3a25a4f5f3b1584d5e391564d5b391554c5a382564e5b3a1584c5e3915a4c5f38234552e3d13d53373a432562b3d133552d3d134552e3d134552e3d136562e3c14053383932d56243c335562d3c136562e3c13854363842d552b3912d552b3912e552c39132552f381385436381364d30391454c40384354c2f382344d2e391364d3039a574d5b391484c4b384584c5c382594d5d391574d5b3915452553845f53603915f53603915e535f3915a535c38154525538158505d3c14e4d533936150673c359505e3c158505d3c134552e3d143533d3a142533b3a140533a3a13d54373c13b54353b13854323c134552e3d134552e3d136562e3c14155383b143553a3b143553a3b14055383b13b54333a136562e3c135562d3c136562e3c13854363853656343a132562f3a13356313a1365534391364d30391454c40371474c42371474c42371454c40371444c3e3713d4c373713a4c34371374d3139a574d5b391484c4c371464c4a371464c4a371484c4c371494c4d371504c54371534c57371564d5a3915452553855654573a15a545c3a159545a3a156535739158505d3c14d4f533b14b4f513b14b4f513b14e4f533b1534e583a158505d3c159505e3c158505d3c~21.34552e3d134552e3d134552e3d635552f3d136562e3c136562d3c636562e3c136562d3c1385436381385536391385436385385536391385536391364d30391374d31381364d30386364d3039a574d5b391564d5a381574d5b386574d5b39154525538154535539154525538554535539154535539158505d3c158505e3c658505d3c158505e3c138523239141523b39536523039136523039138523239134552c3b136532e39633532a39134552b3b130552e3912c512a3513347312b632562f3a65b40552bi3240362b45c535d391604f6135159455a2b65a545c3a15a4f5f3b1584d5d3965b4d613915a4f603b',
+    cleric: '134522e3a134522e3a134522e3a135522f3a135522f3a135522f3a135522f3a134522e3a234522e3a134522e3a134522e3a134522e3a134522e3a134522e3a134522e3a134522e3a2395236391395236391395236391395236391385235391385235391395236391395236392374c30371374c30371374c30371374b30361374b30361374b30361374c30371374c303725a425e2f15a425e2f15a415e2e15a415e2e15a415e2e15a415e2e15a425e2f15a425e2f2574d5d351574d5d351574d5d351574c5d341574c5d341574c5d341574d5d351574d5d35254505638154505638154505638154505638155505738155505738154505638154505638258505f3a158505f3a158505f3a158505f3a158505f3a158505f3a158505f3a158505f3a2364d31356344934303324e49441354f2f371374d31352384f32371364f30371344e2e361334f2d3723b54545793344322e13546343013644352e13643342d13645342f13646343013645342f13644342e2533c5b2a1533a5d29153375e27153395e291533b5e2b153395d28152365b25151375b2725b455b2c159475a2e8505438579594f60391574d5e371554b5c352544d5b371564d5d371584c5f361594d6037~22.34522e3a134522e3a131522d3a130522c3a132522e3a130522c3a133522d3a134522e3a134522e3a134522e3a52e532c3a132522d3a134522e3a134522e3a13952363913552323912e502a37130502c3712e502a37132512e381365233391395236391395236391374c30371364d2f381354d2e381344e2c391354d2d381344e2d391364d2e381374c30371374c303715a425e2f15d3d5f2a15f3d612a1613e632b1603e622b15f3d612a15f41622e15c42602f15a425e2f1574d5d351584e5e361594e5f3635a4f60372574d5d351574d5d35154505638158505a3815f4e623615d4e60361604e623615b4f5e37157505938153505638153505638158505f3a65a50603a158505f3a158505f3a',
 }
-const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed', paladin: 'ac116c07', darkknight: 'dcaec97d' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
+const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed', paladin: 'ac116c07', darkknight: 'dcaec97d', archmage: 'a0cbe3f1', warlock: '59f4a140', cleric: '06c3d3f8' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
 const AWK_W = {}
-const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6] } // 有量測資料的動作列（ROW / 8）
+const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6], archmage: [0, 1, 2, 3, 5, 6], warlock: [0, 1, 2, 3, 5, 6], cleric: [0, 1, 3] } // 有量測資料的動作列（ROW / 8）
 function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
     if (AWK_W[key] !== undefined) return AWK_W[key]
     const s = AWK_WP[key], a = ATL[key]; if (!s || !a) return (AWK_W[key] = null)
@@ -11170,6 +12105,7 @@ const awTier = (lv) => lv >= 15 ? 3 : lv >= 12 ? 2 : 1
 // 畫武器光。st：這個角色的狀態（淡入淡出、粒子），key／idx：圖集與格子（沒有資料就給 null），ox,oy：圖格左上角，s：縮放
 // mode：0 = 自己（戰鬥）、1 = 自己（村莊）、2 = 別人（村莊，簡化）
 function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
+    if (cls === 'archmage' || cls === 'warlock' || cls === 'cleric') cls = 'mage' // 法師二轉：法杖的神兵光效和法師相同
     const w = key ? awkW(key) : null, j = idx * 4, k = awTier(lv)
     const now = t, dt = Math.min(0.1, Math.max(0, now - (st.awT || now))); st.awT = now
     const cur = !!(w && idx >= 0 && w[j] >= 0)
@@ -11258,7 +12194,7 @@ function awAtkFx(tgt, ang) {
     const D = G.awD, p = G.p; if (!D || p.dead) return
     const k = awTier(D.lv), X = G.awX || (G.awX = []), cap = QL.lite ? 12 : 24
     if (X.length >= cap) X.splice(0, X.length - cap + 3)
-    X.push({ k, a: ang, t0: G.t, life: k === 1 ? 0.16 : k === 2 ? 0.22 : 0.34, c: k >= 3 ? AW_EL[G.cls] || AW_COL[D.q] : AW_COL[D.q] || AW_COL[0], cls: G.cls })
+    X.push({ k, a: ang, t0: G.t, life: k === 1 ? 0.16 : k === 2 ? 0.22 : 0.34, c: k >= 3 ? AW_EL[G.bc === 'mage' ? 'mage' : G.cls] || AW_COL[D.q] : AW_COL[D.q] || AW_COL[0], cls: G.bc === 'mage' ? 'mage' : G.cls })
     if (k >= 2 && tgt && tgt.hp !== undefined) X.push({ spark: 1, x: tgt.x, y: tgt.y - 14, k, t0: G.t + 0.04, life: 0.24, c: X[X.length - 1].c, sd: Math.random() * 9 })
 }
 function awAtkDraw(p) {
@@ -11361,7 +12297,7 @@ function drawPlayer(p) {
     else {
         if (!act) { act = p.moving ? 'walk' : 'idle'; const n = nfOf(spr, act); fr = Math.floor(p.at * (p.moving ? 10 * n / 6 : n * 1.25)) % n }
         const d = SPR[spr], sc = d.s; heroCell(d.split ? spr + '_' + act : spr, sprIdx(spr, act, dir, fr), p.x - d.ax * sc, p.y - d.ay * sc, gold, sc) // d.s：職業之間的人物比例（目前四職業都是 1）
-        if (G.awD && !p.dead) awWpn(p, AWK_WP[spr] && !d.split ? spr : null, act === 'idle' || act === 'walk' || act === 'hurt' || (spr === 'mage' && act !== 'death') ? sprIdx(spr, act, dir, fr) : -1, p.x - d.ax * sc, p.y - d.ay * sc, sc, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 高階強化覺醒：附著在武器上的光
+        if (G.awD && !p.dead) awWpn(p, AWK_WP[spr] && !d.split ? spr : null, act === 'idle' || act === 'walk' || act === 'hurt' || ((spr === 'mage' || spr === 'archmage' || spr === 'warlock') && act !== 'death') ? sprIdx(spr, act, dir, fr) : -1, p.x - d.ax * sc, p.y - d.ay * sc, sc, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 高階強化覺醒：附著在武器上的光
     }
     if (G.awD && !p.dead && ks) awWpn(p, null, -1, 0, 0, 1, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 技能動畫：武器光淡出
     ctx.globalAlpha = 1
@@ -11377,6 +12313,8 @@ function drawPlayer(p) {
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y - 1, w + 2, 7)
         ctx.fillStyle = '#5a0f0f'; ctx.fillRect(x, y, w, 5)
         ctx.fillStyle = p.hp / p.maxHp > 0.3 ? '#e03a2e' : '#ff7a3a'; ctx.fillRect(x, y, w * (p.hp / p.maxHp), 5)
+        if (G.csh > 0) { ctx.fillStyle = '#fff3b8'; ctx.fillRect(x, y, w * Math.min(1, G.csh / p.maxHp * 2), 2) } // 聖光護盾（聖靈使）
+        if (G.souls > 0) { ctx.fillStyle = '#9dffc0'; for (let i = 0; i < Math.min(16, G.souls); i++) ctx.fillRect(x + i * 3, y + 17, 2, 2) } // 魂魄（咒術師）
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y + 7, w + 2, 4)
         ctx.fillStyle = p.dashCd > 0 ? '#6a7a8a' : '#8fd0ff'; ctx.fillRect(x, y + 8, w * (1 - clamp(p.dashCd / G.C.dashCd, 0, 1)), 2)
         // 魔力過載（法師）／鬥氣（騎士）量表
@@ -11760,6 +12698,19 @@ const CINFO = {
         pts: [['以血換傷', '血裂斬與血祭要付出生命；「血怒」讓你在生命越低時傷害越高（最多 +35%）'], ['噬血續戰', '魂火、魔人化與擊殺都能吸血——但每秒回復量有上限，貪刀還是會死'], ['深淵控場', '深淵之握把怪群拖成一團，接超巨斬或噬魂斬一次收掉']],
         ult: { name: '血月狂宴', g: '月', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：血月升起 7 秒，所有技能冷卻 -30%、傷害 +15%，每一斬追加血刃波，噬血上限大幅提高；但生命持續流失（不會致死）。結束時「血月崩落」——期間失去的生命越多，爆發越強，並取回其中一部分。' },
         dash: '無敵翻滾，穿過怪群脫離包圍。冷卻 2.0 秒。' }
+,
+    archmage: { en: 'ARCHMAGE', role: '元素大魔導', desc: '把火、冰、雷三種元素編織在一起的大魔導士。元素在敵人身上相遇就會引發反應——蒸氣爆裂、超導碎裂、電漿爆發；龍捲、極寒、雷獄與隕星，讓整片戰場化為元素天災。', st: [5, 2, 4, 3, 5], diff: 2,
+        pts: [['元素反應', '火、冰、雷在同一個敵人身上相遇時引發反應：蒸氣爆裂（範圍爆炸）、超導碎裂（脆化並凍結）、電漿爆發（電弧跳躍）'], ['大範圍毀滅', '炎爆龍捲、雷霆結界、元素隕星都是大範圍的持續或爆發傷害；一轉的烈焰、冰刺、閃電也會帶上元素'], ['極限爆發', '元素天災期間技能冷卻 -40%，災厄不斷落下，最後以終焉三重奏收尾']],
+        ult: { name: '元素天災', g: '災', gauge: '魔力', txt: '施法、元素反應、擊殺與受傷都會累積魔力（純王戰也集得滿），集滿後自動施放：7 秒內火隕、冰爆、落雷輪流降下並引發元素反應；期間技能冷卻 -40%。結束時「終焉三重奏」——三種元素同時爆發，重創並震懾大範圍敵人。' },
+        dash: '閃現：瞬間傳送，落點爆裂並帶有下一顆法球的元素。冷卻 2.6 秒。' },
+    warlock: { en: 'WARLOCK', role: '詛咒與靈魂', desc: '和亡魂交易的咒術師。咒印一層層侵蝕敵人、疫病在怪群裡蔓延、死亡印記記下每一分傷痛；倒下的敵人化為魂魄回到你身邊，再被召喚成怨靈——敵人越多，你的軍團越大。', st: [4, 3, 4, 3, 4], diff: 3,
+        pts: [['咒印與咒蝕', '咒術讓敵人累積咒印（最多 5 層）：每層都持續造成咒蝕傷害，並讓牠受到你的傷害 +3%'], ['魂魄與怨靈', '帶咒印的敵人死亡時留下魂魄；怨靈召喚會消耗魂魄召喚更多怨靈；王與精英疊滿咒印時被撕下一片靈魂'], ['延遲爆發', '死亡印記與黑魔儀式先累積、再引爆：慢熱，但對王的爆發驚人']],
+        ult: { name: '冥府之門', g: '冥', gauge: '魔力', txt: '收集魂魄、魂裂、施法與受傷都會累積魔力，集滿後自動施放：冥府之門開啟 7 秒，怨靈從門後傾巢而出，所有咒蝕傷害加倍、咒印不斷加深；期間受到的傷害 -25%。結束時「萬魂收割」——敵人身上的咒印越多，收割越痛。' },
+        dash: '閃現：瞬間傳送，原地留下一團暗影，附加 2 層咒印。冷卻 2.6 秒。' },
+    cleric: { en: 'SPIRIT CLERIC', role: '聖光支援法師', desc: '與聖靈締約的祭司。聖靈使的每一道光都同時是攻擊與治癒：光矢爆開成癒光、新星震退敵人也撫平傷口、聖蓮在敵群中綻放；生命已滿時，溢出的光化為護盾——一個人也能戰鬥到底，和隊友一起時更是全隊的支柱。', st: [3, 5, 4, 3, 4], diff: 1,
+        pts: [['邊打邊治癒', '不必瞄準隊友：光矢、新星、聖蓮、聖靈與聖歌都會在攻擊的同時回復你與範圍裡的隊友'], ['聖光護盾', '生命已滿時，溢出的回復轉為聖光護盾（最多最大生命的 15%），讓你越打越穩'], ['團隊祝福', '團本裡，隊友站進你的聖歌、聖蓮與聖靈降臨的範圍，一樣得到回復、增傷與「神佑」減傷']],
+        ult: { name: '聖靈降臨', g: '降', gauge: '魔力', txt: '施法、命中強敵、回復與受傷都會累積魔力，集滿後自動施放：光翼展開 7 秒，光束不斷落下，你與範圍裡的隊友每秒回復 1.5% 生命；期間受到的傷害 -20%、傷害 +15%。結束時「天啟之光」——大範圍重創敵人，並回復 15% 生命。' },
+        dash: '閃現：瞬間傳送，落地時回復 2% 生命。冷卻 2.6 秒。' }
 }
 const CR_STAT = ['攻擊', '生存', '射程', '機動', '範圍']
 // 展示場地：沒有怪潮、沒有地圖物件、不掉東西；怪物由 crTick 依目前示範的招式放進來
@@ -11768,7 +12719,7 @@ const DEMO_DF = Object.assign({}, GOBLIN_DIFFS[0], { id: 'demo', bg: '#0b0a10', 
 // 自己不造成傷害的技能：示範時搭配起始武器，才看得出效果
 const CR_COMBO = { guard: 1, gold: 1, parry: 1, aegis: 1 }
 // 單體／直線重擊：多放幾隻血厚的敵人
-const CR_HEAVY = { giant: 1, judge: 1, snipe: 1, iai: 1, sever: 1, laser: 1, thrust: 1, lance: 1, doom: 1 }
+const CR_HEAVY = { giant: 1, judge: 1, snipe: 1, iai: 1, sever: 1, laser: 1, thrust: 1, lance: 1, doom: 1, astar: 1, wmark: 1 }
 const CR = { mode: '', guild: false, arm: '', back: 'menu', cls: 'knight', slots: [], slot: 0, max: false, auto: true, autoT: 0, spT: 0, spA: 0, ultT: 0, dashT: 0, homeT: 0, msg: '', busy: false, pics: [], narrow: false }
 const crOpenNow = () => state === 'create'
 
@@ -11780,7 +12731,7 @@ function demoGame(cls) {
         jn: {}, pool: null, enh: false, stones: 0, ovT: 0, ovC: 0, ovNeed: 1e9, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
         dashCd: C.dashCd, spinDur: SPIN_DUR, ovDur: 7,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 1e9,
-        p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: cls === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
+        p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: {}, gw: {}, cd: {}, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
         shake: 0, lvlQueue: 0, dmgDealt: 0
