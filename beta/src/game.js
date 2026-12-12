@@ -135,7 +135,7 @@ Object.assign(FXD, {
     b_orb: [32, 16, 6, 6, 24, 8], b_absorb: [120, 100, 6, 9, 60, 50], b_pay: [80, 120, 6, 10, 40, 112], b_thorns: [44, 40, 5, 5, 22, 23], b_ripe: [64, 40, 6, 8, 32, 22],
     b_lance: [80, 20, 6, 6, 77, 10], b_splash: [56, 32, 6, 6, 28, 22], b_moon: [170, 170, 6, 13, 85, 80], b_pillar: [80, 260, 6, 8, 40, 238], b_doom: [340, 280, 6, 13, 170, 150],
     k_cut: [151, 164, 3, 7, 64, 79], k_wave: [91, 70, 3, 6, 53, 35], k_iai: [229, 35, 3, 7, 105, 20], k_hit: [50, 44, 3, 6, 25, 21], k_crit: [107, 104, 3, 8, 55, 52], k_dodge: [89, 95, 3, 7, 50, 79], k_eye: [26, 21, 3, 6, 13, 11], k_flow: [206, 114, 4, 12, 103, 57], k_deflect: [65, 56, 3, 6, 33, 29], k_swallow: [91, 64, 3, 6, 59, 32], k_ghost: [108, 112, 3, 9, 53, 89], k_ring: [254, 155, 3, 8, 124, 79], k_line: [408, 30, 3, 9, 204, 17], k_mark: [78, 78, 3, 8, 39, 39], k_domain: [428, 268, 4, 12, 214, 134], k_flash: [72, 70, 3, 6, 36, 34], k_issen: [636, 40, 4, 12, 316, 23], k_aura: [98, 114, 4, 10, 50, 96], k_burst: [198, 132, 3, 8, 99, 66], k_txt_issen: [234, 144, 4, 12, 117, 72], // 劍豪（武士二轉 Beta：PixelLab VFX 工作台；k_txt_issen＝tools/gen-calli.py 的「一閃」書法字）
-    r_cut: [207, 101, 3, 7, 103, 24], r_spin: [264, 164, 3, 7, 134, 75], r_hit: [62, 60, 3, 6, 31, 30], r_crit: [116, 108, 3, 8, 58, 52], r_aura: [106, 150, 4, 10, 55, 133], r_wisp: [22, 43, 3, 6, 10, 38], r_roar: [354, 227, 4, 9, 177, 111], r_six: [139, 117, 3, 6, 66, 52], r_cross: [204, 223, 3, 8, 102, 98], r_field: [384, 245, 4, 12, 192, 128], r_kill: [111, 122, 3, 8, 55, 46], r_cleave: [195, 287, 4, 10, 98, 238], r_crack: [264, 171, 4, 9, 129, 85], r_arms: [224, 191, 4, 10, 112, 185], r_shard: [51, 17, 2, 4, 31, 9], r_burst: [436, 280, 4, 11, 218, 136], r_ink: [173, 164, 3, 8, 84, 80], r_slam: [219, 269, 4, 9, 110, 198], r_txt_0: [96, 96, 6, 12, 48, 48], r_txt_1: [96, 96, 6, 12, 48, 48], r_txt_2: [101, 101, 6, 12, 50, 50], r_txt_3: [96, 96, 6, 12, 48, 48], r_txt_mie: [264, 264, 5, 14, 132, 132] // 修羅（武士二轉 Beta：PixelLab VFX 工作台；r_txt_*＝tools/gen-calli.py 的「無・間・修・羅」「滅」書法字）
+    r_cut: [207, 101, 3, 7, 103, 24], r_spin: [264, 164, 3, 7, 134, 75], r_hit: [62, 60, 3, 6, 31, 30], r_crit: [116, 108, 3, 8, 58, 52], r_aura: [106, 150, 4, 10, 55, 133], r_wisp: [22, 43, 3, 6, 10, 38], r_roar: [354, 227, 4, 9, 177, 111], r_six: [139, 117, 3, 6, 66, 52], r_cross: [204, 223, 3, 8, 102, 98], r_field: [384, 245, 4, 12, 192, 128], r_kill: [111, 122, 3, 8, 55, 46], r_cleave: [195, 287, 4, 10, 98, 238], r_crack: [264, 171, 4, 9, 129, 85], r_avatar: [240, 235, 4, 8, 120, 200], r_avup: [274, 239, 4, 10, 137, 199], r_avend: [300, 267, 4, 13, 150, 205], r_shard: [51, 17, 2, 4, 31, 9], r_burst: [436, 280, 4, 11, 218, 136], r_ink: [173, 164, 3, 8, 84, 80], r_slam: [219, 269, 4, 9, 110, 198], r_txt_0: [96, 96, 6, 12, 48, 48], r_txt_1: [96, 96, 6, 12, 48, 48], r_txt_2: [101, 101, 6, 12, 50, 50], r_txt_3: [96, 96, 6, 12, 48, 48], r_txt_mie: [264, 264, 5, 14, 132, 132] // 修羅（武士二轉 Beta：PixelLab VFX 工作台；r_txt_*＝tools/gen-calli.py 的「無・間・修・羅」「滅」書法字）
 })
 // 素材組：core = 開頁就要的小圖（城鎮、道具、地圖物件）；set:<副本> = 出征那個副本前一定要載完的東西；其餘名字 = 圖頁組（OL_PAGES）
 const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.startsWith('cp_'))
@@ -5882,8 +5882,9 @@ function asLink(kind, a, b, c) {
     if (kind === 'danceHit' && J('rroar_x') && ssBoss(a)) asGain(1) // 劍陣破
     return 0
 }
-// 無間修羅：殺氣鎖在 100，「無・間・修・羅」四字在身後一字一字浮現（每字一道震波），六臂幻影在身後展開 7 秒——每次揮斬追加幻影斬、威壓 ×1.3；
-//   最後巨大的「滅」字在身後壓下、裂開，碎成刀光射向視野內的敵人
+// 無間修羅：殺氣鎖在 100，「無・間・修・羅」四字在身後一字一字浮現（每字一道震波），阿修羅法相從血煙中升起、在身後坐鎮 7 秒——每次揮斬追加幻影斬、威壓 ×1.3；
+//   最後巨大的「滅」字壓在法相面前，法相怒目、六臂同時砸下，「滅」裂開、法相崩散成血光，碎成刀光射向視野內的敵人
+//   （法相 r_avup／r_avatar／r_avend 只是畫面，都畫在地面層：敵人、王的預警、血條與 HUD 都在它上面；傷害、範圍、時機完全照舊）
 const AS_TXT = [['r_txt_0', -96, -116], ['r_txt_1', -33, -140], ['r_txt_2', 33, -140], ['r_txt_3', 96, -116]]
 function asUlt() {
     const p = G.p; if (!mgOpen('無間修羅', skDur('as_six'), 1)) return // nb：招式名稱由身後的書法字演出，不再疊一次畫面中央的標題
@@ -5902,8 +5903,17 @@ function asUlt() {
         AS_TXT.forEach(([k, dx, dy]) => skFx(k, x + dx, y + dy, 0.5, { s: 1, g: 1, pr: 1, f0: 6, f1: 11 }))
         asShards(x, y - 130, 8, skUlt('ru') * 1.0, false); sfx('heavy-slash', 0.8, 0, 0.9)
     } })
-    G.asArms = skFx('r_arms', p.x, p.y, G.ovT + 0.3, { s: 1, loop: 10, fol: 1, g: 1, fade: 2, al: 0.92, pr: 1 })
+    const AV = 0.83; skFx('r_avup', p.x, p.y, AV, { s: 1.1, fol: 1, g: 1, al: 0.9, pr: 1 }) // 法相降臨：黑影從血煙中升起 → 怒目點亮
+    const n = G.asAvN = (G.asAvN | 0) + 1; G.pending.push({ t: AV - 0.02, fn: () => asAva(n) }) // asAvN：這一次能量技的編號（G.asN 是普攻計數，不能共用）
+    tone(48, 0.9, 'sawtooth', 0.07, 30); tone(96, 0.7, 'square', 0.025, -40, 0.15) // 法相升起的低鳴
     G.asAuraU = skFx('r_aura', p.x, p.y, G.ovT + 0.3, { s: 1.1, loop: 10, fol: 1, g: 1, fade: 2, nc: 1 })
+}
+// 持續的法相：每段 5 秒（剛好 5 圈動畫，接下一段時畫面不跳）。團本隊友端把收到的特效最多保留 6 秒，整段 7 秒送一次的話，隊友畫面會在「滅」之前先消失
+function asAva(n) {
+    const p = G.p; if (n !== G.asAvN || p.dead || G.ovT <= 0) return
+    const L = G.ovT + 0.05, last = L <= 5.3 // 最後一段在「滅」出現時剛好淡出（隊友端收不到本機的提早結束，不會和收尾的法相重疊）
+    G.asArms = skFx('r_avatar', p.x, p.y, last ? L : 5.12, { s: 1.1, loop: 8, fol: 1, g: 1, fade: last ? 2 : 0, al: 0.85, pr: 1 }) // 5.12：和下一段重疊一點點，隊友端收到下一段的網路延遲不會閃一下
+    if (!last) G.pending.push({ t: 5, fn: () => asAva(n) })
 }
 // 刀光碎片：從 (x, y) 射向視野內的敵人（三分之一射向王與精英）
 function asShards(x, y, n, dmg, boom) {
@@ -5925,16 +5935,18 @@ function asUltTick(dt) {
 }
 function asFinale() {
     G.ovT = 0
-    for (const f of [G.asArms, G.asAuraU]) if (f) f.life = Math.min(f.life, f.t + 0.3)
+    if (G.asArms) G.asArms.life = G.asArms.t // 持續的法相交給收尾動畫接手（同一個位置，不淡出，避免兩尊重疊）
+    if (G.asAuraU) G.asAuraU.life = Math.min(G.asAuraU.life, G.asAuraU.t + 0.3)
     G.asArms = G.asAuraU = null
-    const p = G.p, x = p.x, y = p.y, end = J('as_end'), dmg = skUlt('ru') * (end ? 2 : 1), B = 0.85
+    const p = G.p, x = p.x, y = p.y, end = J('as_end'), dmg = skUlt('ru') * (end ? 2 : 1), B = 0.85, MY = 100
     G.skDk = G.t + B + 0.5; G.skDkA = 0.6
-    skFx('r_txt_mie', x, y - 100, B, { s: 1, g: 1, pr: 1, f0: 0, f1: 7, hold: B }) // 「滅」：壓下 → 一亮 → 裂開
-    skFx('r_ink', x, y - 100, 0.6, { s: 1.6, g: 1 })
+    skFx('r_avend', x, y, 1.23, { s: 1.1, g: 1, al: 0.9, pr: 1 }) // 法相怒目蓄勢 → 0.85 秒時與「滅」的裂開同步砸下 → 崩散成血光
+    skFx('r_txt_mie', x, y - MY, B, { s: 1, g: 1, pr: 1, f0: 0, f1: 7, hold: B }) // 「滅」：蓋在法相的面前（六臂與火焰光背圍著它，角色站在字的正下方）→ 一亮 → 裂開，法相同時砸下
+    skFx('r_ink', x, y - MY, 0.6, { s: 1.6, g: 1 })
     tone(40, B, 'sawtooth', 0.06, 50); tone(300, B, 'sine', 0.03, 900)
     G.pending.push({ t: 0.3, fn: () => { G.shake = Math.max(G.shake, 6); tone(70, 0.25, 'sawtooth', 0.08, -20) } })
     G.pending.push({ t: B, fn: () => {
-        skFx('r_txt_mie', x, y - 100, 0.6, { s: 1, g: 1, pr: 1, f0: 8, f1: 13 })
+        skFx('r_txt_mie', x, y - MY, 0.6, { s: 1, g: 1, pr: 1, f0: 8, f1: 13 })
         if (p.dead) return
         skFx('r_slam', x, y, 0.6, { s: 1.2, g: 1, pr: 1 }); skFx('r_burst', p.x, p.y, 0.7, { s: fxS('r_burst', 260), g: 1, pr: 1 }) // 光柱與爆圈都畫在地面層：角色站在光柱前面，王的預警留在上面
         for (const e of G.enemies) if (e.hp > 0 && ellIn(e, p.x, p.y, 260)) { G.src = 'ru'; hitEnemy(e, dmg * 4, e.x - p.x, e.y - p.y, 380); G.src = '' }
