@@ -729,11 +729,28 @@ const gC = (g) => 1 - g.c / 100 // 冷卻倍率
 const gE = (g) => 1 + g.e / 100 // 對精英與王
 const gAr = (g) => Math.min(SG_AREA, G.st.area * (1 + g.a / 100)) // 範圍倍率（含全域範圍；有上限）
 const sgPickQ = () => { let r = Math.random() * 100; for (let q = 0; q < 5; q++) if ((r -= SG_W[q]) < 0) return q; return 0 }
-// 這個品質抽得到的成長線（已達上限的不會再出現）
+// 這個品質抽得到的成長線（已經滿了的不會再出現：不只看累計上限，也看範圍倍率、數量、冷卻最低間隔這些實際上限，見 sgRoom）
 function sgLines(k, q, g) {
     const out = []
-    SG[k].l.forEach((L, i) => { const v = L[2][q]; if (!v) return; const left = L[3] - g[L[0]]; if (left <= 1e-6) return; out.push({ li: i, v: +Math.min(v, left).toFixed(2) }) })
+    SG[k].l.forEach((L, i) => { const v = L[2][q]; if (!v || sgLineFull(k, L, g)) return; out.push({ li: i, v: +Math.min(v, L[3] - g[L[0]]).toFixed(2) }) })
     return out
+}
+// 一條成長線實際還能成長多少：累計上限、範圍總倍率上限（SG_AREA）、技能本身的數量上限（SG_HC）、冷卻的最低間隔（sgCdFloor），取最小的。
+//   和卡片上的「實際生效／溢出未計入」（sgCap）同一套判斷；觀戰時（capSt 沒有屬性）只看累計上限
+function sgRoom(k, L, g) {
+    let room = L[3] - g[L[0]]; const st = capSt()
+    if (st && L[0] === 'a') room = Math.min(room, (SG_AREA / st.area - 1) * 100 - g.a)
+    const hc = SG_HC[k] && SG_HC[k][L[0]]; if (hc) room = Math.min(room, hc[0] - hc[1] - J(hc[2]) - g[L[0]])
+    if (st && L[0] === 'c') { const fl = sgCdFloor(k, g, st.cd); if (fl && fl[0] > 0) room = Math.min(room, (1 - fl[1] / fl[0]) * 100 - g.c) }
+    return room
+}
+// 滿了＝剩下的空間不到這條成長最小一格（白卡）的四分之一：再抽到也幾乎沒有效果，不再進卡池
+const sgLineFull = (k, L, g) => sgRoom(k, L, g) < Math.max(1e-6, 0.25 * (L[2].find((v) => v > 0) || 0))
+// 這招技能已經沒有可以成長的了：滿級，或每一條成長都滿了而且質變、傳奇變異都已經拿到。滿了的技能不進卡池，技能欄顯示「滿」
+function sgFull(k) {
+    if (!G || !G.weapons || (G.weapons[k] | 0) >= MAXW) return true
+    const S = SG[k], g = gwOf(k); if (!S) return true
+    return (g.sig || !S.sig) && (g.gx || !S.gx) && S.l.every((L) => sgLineFull(k, L, g))
 }
 // 產生一張卡。taken：這一手已經出現過的「技能:成長」；loose：允許同一條成長、不同品質
 function sgCard(k, lv, taken, loose) {
@@ -796,7 +813,8 @@ function sgText(ch) {
     if (L[4] === 'x') return { title: '技能變化・' + L[1], val: L[5] || '', sub: '', mut: 1 }
     const tot = +Math.min(L[3], g[L[0]] + ch.v).toFixed(2)
     const cap = sgCap(ch) // 受上限影響：大字寫卡片原本的提升，下面再列實際生效與溢出
-    return { title: SGQ[ch.q][2] + L[1] + '強化', val: cap && cap.raw ? L[1] + ' ' + cap.raw : sgFmt(L, ch.v), sub: (g[L[0]] ? '累計 ' + sgFmt(L, tot).slice(L[1].length + 1) : '') + (L[5] ? (g[L[0]] ? '　' : '') + L[5] : ''), cap }
+    const full = sgLineFull(ch.k, L, { ...g, [L[0]]: tot }) // 選了這張之後這條成長就滿了（之後不再出現）
+    return { title: SGQ[ch.q][2] + L[1] + '強化', val: cap && cap.raw ? L[1] + ' ' + cap.raw : sgFmt(L, ch.v), sub: (g[L[0]] || full ? '累計 ' + sgFmt(L, tot).slice(L[1].length + 1) + (full ? '（滿）' : '') : '') + (L[5] ? (g[L[0]] || full ? '　' : '') + L[5] : ''), cap }
 }
 // v1.13.1 成長上限的資訊（只改顯示，不改數值）：這張卡的原始提升、實際生效、超過上限沒有計入的部分。沒有受上限影響時回傳 null。
 //   上限有兩種：每條成長線的累計上限（L[3]；抽卡時卡上的數值就已經截到剩下的空間），
@@ -872,7 +890,7 @@ function bfCap(ch) {
 function sgSummary(k) {
     const S = SG[k], g = gwOf(k), out = []
     if (!S) return out
-    S.l.forEach((L) => { const v = g[L[0]]; if (v) out.push(L[4] === 'x' ? L[1] : sgFmt(L, v)) })
+    S.l.forEach((L) => { const v = g[L[0]]; if (v) out.push((L[4] === 'x' ? L[1] : sgFmt(L, v)) + (L[4] !== 'x' && sgLineFull(k, L, g) ? '（滿）' : '')) })
     if (g.sig) out.push('【' + S.sig[0] + '】'); if (g.gx) out.push('【' + S.gx[0] + '】')
     return out
 }
@@ -1803,7 +1821,7 @@ function newGame(dgi = 0, dfi = 0) {
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
         cls, bc: bcOf(cls), line: jobLine(cls), C, gear, gfx: gt.fx, gearOn: gearOn(), buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
-        cls, C, spr: sprOf(cls, mySkin()), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (bcOf(cls) === 'mage' ? (C.ult ? 28 : jn.mp_surge ? 30 : 40) : (bcOf(cls) === 'archer' || bcOf(cls) === 'swordsman') && C.ult ? 28 : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        cls, C, spr: sprOf(cls, mySkin()), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (bcOf(cls) === 'mage' ? (C.ult ? 28 : jn.mp_surge ? 30 : 40) : (bcOf(cls) === 'archer' || bcOf(cls) === 'swordsman') && C.ult ? 28 : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0, enLock: 0, enKs: -9, enKb: 0, ovWas: false,
         dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - 0.05 * (jn.dp_step || 0)) * (1 - (gear.dash || 0) / 100) * (1 - (aw ? aw.dash : 0) / 100), aw: awAny(aw) ? aw : null, awD: aw && aw.disp, spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, stat: { el: 0, ek: 0, ch: 0, bq: [0, 0, 0], scD: 0, scP: 0, xpD: 0, xpP: 0, cD: 0, cP: 0, pd: {}, pp: {} }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
@@ -1893,7 +1911,7 @@ function calcStats() {
     s.dr = Math.min(0.5, ((g.dr || 0) + A.dr) / 100 + (CLS_DR[G.cls] ?? CLS_DR[G.bc] ?? 0) + 0.02 * J('pp_ward'))
     s.crit = ((g.crit || 0) + A.crit) / 100 + (B.b_crit || 0) * 0.06 + (G.bc === 'swordsman' ? 0.1 : 0) + 0.02 * J('ap_eye') + (nfF ? nfF.crit : 0) // 武士天生暴擊 10%；弓手的鷹眼
     s.critd = 1.5 + ((g.critd || 0) + A.critd) / 100 + (B.b_crit || 0) * 0.15 + 0.06 * J('sp_edge')
-    s.xp = (1 + metaLv('xp') * 0.06) * (1 + (g.xp || 0) / 100 + (B.b_xp || 0) * 0.12)
+    s.xp = (1 + metaLv('xp') * 0.06) * (1 + (g.xp || 0) / 100 + (B.b_xp || 0) * 0.12 + (G.nf ? soulXp(G.nf.k, 'xp') / 100 : 0)) // 入體魂魄的戰鬥經驗（傳奇變身期間照樣有效：魂魄整場都在）
     s.greed = (1 + metaLv('greed') * 0.15) * (1 + (g.gold || 0) / 100) // 戰地寶箱不再有「貪婪之手」：單場隨機能力不直接改變永久金幣產出（裝備的金幣 % 是永久養成，照舊）
     s.boss = 1 + ((g.boss || 0) + A.boss) / 100 + (B.b_giant || 0) * 0.2 // 對精英與王
     s.burn = 1 + (g.burn || 0) / 100; s.chill = 1 + (g.chill || 0) / 100 // 對燃燒中／凍結・緩速的敵人
@@ -2041,8 +2059,9 @@ function killEnemy(e) {
     if (G.jkc && !e.sum) G.jkc[e.d.boss ? (e.tier === 2 ? 'lord' : 'king') : e.elite ? 'elite' : 'mob']++ // JOB 經驗用：依種類記擊殺數（國王號令叫來的部下 sum 不算：不能靠拖王刷永久資源）
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     gearKill(e)
-    if (G.bc === 'mage') { const kit = advKit(); if (kit) { mgGain(e.d.boss ? 10 : e.elite ? 4 : 1); if (kit.onKill) kit.onKill(e) } else if (!G.C.ult && G.ovT <= 0 && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } } // 法師二轉：擊殺只是魔力的其中一種來源
-    else { addFury(1); addGauge((G.bc === 'archer' || G.bc === 'swordsman') && G.C.ult ? (e.d.boss ? 10 : e.elite ? 4 : 1) : 1); const p = G.p, kit = advKit(); if (kit && kit.onKill) kit.onKill(e); if (G.goldHeal && p.gold > 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + 0.5) } // 金身（滿級）期間擊殺回復生命
+    const kn = e.d.boss || e.elite ? 0 : enKill(1) // 一般敵人的擊殺能量（每秒有上限，見 EN_KCAP）
+    if (G.bc === 'mage') { const kit = advKit(); if (kit) { mgGain(e.d.boss ? 10 : e.elite ? 4 : kn); if (kit.onKill) kit.onKill(e) } else if (!G.C.ult && G.ovT <= 0 && enOK() && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } } // 法師二轉：擊殺只是魔力的其中一種來源；一轉的魔力過載只靠擊殺、門檻本來就逐次大幅提高，所以不受每秒上限（只有結束後的回氣）
+    else { addFury(kn || 1); addGauge((G.bc === 'archer' || G.bc === 'swordsman') && G.C.ult ? (e.d.boss ? 10 : e.elite ? 4 : kn) : kn || 1); const p = G.p, kit = advKit(); if (kit && kit.onKill) kit.onKill(e); if (G.goldHeal && p.gold > 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + 0.5) } // 金身（滿級）期間擊殺回復生命
     if (e.d.spr) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
     if (e.type === 'phyl') phylBroken(e)
     if (G.jn.kice_x && e.freeze > 0 && (G.shN | 0) < 6) { // 冰爆：凍結中的敵人死亡時碎裂（同時最多 6 個，避免連鎖爆炸拖慢畫面）
@@ -2369,10 +2388,20 @@ const ignite = (e, d, t) => { e.burn = Math.max(e.burn, t); e.burnD = Math.max(e
 // 鬥氣：擊殺 +1、聖堂之劍每次斬中 +1、受傷 +3；集滿自動施放迴旋斬（迴旋期間不累積）
 // OV_X：迴旋斬與魔力過載的觸發門檻倍率（兩職業共用）
 const OV_X = 3
+// 能量經濟（2026-12-13 Beta）：能量技（必殺技）是蓄力之後的爆發，不是常駐的輸出模式。實測高密度時十三職業每分鐘施放 4～5 次、45～77% 的時間都在能量技裡，
+//   原因是擊殺給了 82～91% 的能量而且沒有上限（怪越密越快），能量技結束後 3 秒內又會被它自己的餘波（吸過來的怪群、燃燒、場地）補回 22～67%；
+//   加上職業被動 × 裝備、覺醒的加成互相相乘。只改能量的來源與累積，不改任何技能與能量技的傷害、範圍、持續時間。
+//   EN_KCAP：一般敵人的擊殺（以及弓手、武士砍中／射中一般敵人）每秒最多給這麼多能量（照原本的數值），超過的部分只算 EN_KOVER——怪越密不再線性加快（精英、王不受限）
+//   EN_AFTER：能量技結束後幾秒內不累積（能量條保持空的，看得出正在回氣）
+//   EN_MUL：能量累積的加成（一轉／二轉被動、裝備、覺醒）一律相加，總加成最多 +100%（以前被動與裝備相乘，頂端約 2.9 倍）
+const EN_KCAP = 3, EN_KOVER = 0.2, EN_AFTER = 5, EN_MUL = 1
+const enOK = () => !(G.t < G.enLock)
+function enKill(n) { if (!(G.t - G.enKs < 1)) { G.enKs = G.t; G.enKb = 0 } const full = Math.max(0, Math.min(n, EN_KCAP - G.enKb)); G.enKb += n; return full + (n - full) * EN_KOVER }
+const enMul = (pct) => 1 + Math.min(EN_MUL, pct + (G.st.fury - 1))
 function addFury(n) {
-    if (G.bc !== 'knight' || G.ovT > 0 || G.fury || G.p.dead) return
+    if (G.bc !== 'knight' || G.ovT > 0 || G.fury || G.p.dead || !enOK()) return
     const kit = advKit()
-    G.ovC += n * (1 + 0.06 * J('kp_fury') + (kit ? 0.06 * J(kit.fury) : 0)) * (G.p.gold > 0 && J('gold_x') ? 2 : 1) * G.st.fury // 戰意／鬥神／裝備
+    G.ovC += n * enMul(0.06 * J('kp_fury') + (kit ? 0.06 * J(kit.fury) : 0)) * (G.p.gold > 0 && J('gold_x') ? 2 : 1) // 戰意／鬥神／裝備（相加，有上限）；金身奧義期間 ×2
     if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: kit ? kit.ult : whirl }) } // 二轉：專屬鬥氣技取代迴旋斬
 }
 // 迴旋斬：SPIN_DUR 秒內持續旋轉攻擊、把怪物吸到身邊（範圍跟著角色走），可自由移動；碰觸傷害 -60%（見 hurtPlayer）
@@ -3155,8 +3184,8 @@ function bloodmoonTick(dt) {
 // 魔力（能量技）：一轉的魔力過載只靠擊殺累積，純王戰集不滿。二轉改成施法、命中強敵、受傷與職業機制都會累積（擊殺只是其中一種來源）；
 //   能量技期間不累積。每一種來源都有「每次施放／每秒」的上限，回復、召喚、冷卻縮減、能量不會互相觸發成無限循環
 function mgGain(n) {
-    const kit = advKit(); if (!kit || G.bc !== 'mage' || !(n > 0) || G.ovT > 0 || G.fury || G.p.dead) return
-    G.ovC += n * (1 + 0.06 * J(kit.fury)) * G.st.fury
+    const kit = advKit(); if (!kit || G.bc !== 'mage' || !(n > 0) || G.ovT > 0 || G.fury || G.p.dead || !enOK()) return
+    G.ovC += n * enMul(0.06 * J(kit.fury))
     if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: kit.ult }) }
 }
 const mgCap = (per, cap) => { let left = cap; return (n = 1) => { const a = Math.min(left, per * n); if (a > 0) { left -= a; mgGain(a) } } }
@@ -3500,7 +3529,7 @@ function wlSoul(x, y, n) {
 }
 function wlSoulGet() {
     const p = G.p, cap = 10 + 2 * J('wl_reap'); G.souls = Math.min(cap, (G.souls | 0) + 1)
-    mgGain(1.5); if (J('wl_reap')) advHeal(0.3 * J('wl_reap'))
+    mgGain(enKill(1.5)); if (J('wl_reap')) advHeal(0.3 * J('wl_reap')) // 魂火來自擊殺：和擊殺共用每秒的能量上限
     if (G.t - (G.wsTn ?? -9) > 0.12) { G.wsTn = G.t; tone(1400 + Math.random() * 400, 0.08, 'sine', 0.025, 300) }
 }
 // 疫病：持續傷害，感染者死亡時傳染（全場同時最多 40 個感染者）
@@ -4086,8 +4115,8 @@ const ULT = { archer: ['ap_focus', () => arrowStorm()], swordsman: ['sp_will', (
 function addGauge(n) {
     if (G.bc === 'archer' && G.C.ult) { acGain(n); return } // 弓手二轉：專注改由 acGain 累積（能量技）
     if (G.bc === 'swordsman' && G.C.ult) { skGain(n); return } // 武士二轉：劍意改由 skGain 累積（能量技）
-    const u = ULT[G.cls]; if (!u || G.ovT > 0 || G.fury || G.p.dead) return
-    G.ovC += n * (1 + 0.06 * J(u[0])) * G.st.fury
+    const u = ULT[G.cls]; if (!u || G.ovT > 0 || G.fury || G.p.dead || !enOK()) return
+    G.ovC += n * enMul(0.06 * J(u[0]))
     if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: u[1] }) }
 }
 const aimAt = (p, t) => Math.atan2(t.y - 14 - (p.y - 30), t.x - p.x)
@@ -4183,7 +4212,7 @@ function archerWeapons() {
             // 攻擊範圍（古老法典、巨人之握、裝備）對箭的意義：箭更粗、飛得更遠，每 +25% 多貫穿 1 個敵人
             const ar = Math.min(1.6, st.area), px = Math.floor((st.area - 1) / 0.25 + 1e-6)
             const volley = (a) => { for (let i = 0; i < n; i++) { let b1 = !burst; arrow(x0(), y0(), a + (i - (n - 1) / 2) * 0.11, 640, { dmg, r: 9 * ar, life: Math.min(1.5, st.area), pierce: 1 + g.j + px, on: (e) => {
-                addGauge(e.elite || e.d.boss ? 0.5 : 0.34) // 射中王或精英：專注多累積一半
+                addGauge(e.elite || e.d.boss ? 0.5 : enKill(0.34)) // 射中王或精英：專注多累積一半；射中一般敵人和擊殺共用每秒的能量上限（怪越密不再線性加快）
                 if (!b1) { b1 = true; sprFx('explosion', e.x, e.y - 12, 0.35, { s: 1.6 }); aoe(e.x, e.y, 52 * st.area, dmg * 0.6, 60) } // 破魔箭：第一個命中的敵人處爆裂
             } }) } }
             volley(a0)
@@ -4372,8 +4401,8 @@ function archerWeapons() {
 // 專注：能量技取代箭雨風暴（同一條能量條 G.ovC／G.ovNeed）。命中強敵、施放技能、擊殺、受傷與職業機制都會累積，不只靠擊殺（純王戰也集得滿）。
 // 一轉的凝神（專注累積）、弓術精通（普攻傷害）、輕身（翻滾冷卻）、鷹眼（暴擊率）、翻滾後的疾射照樣生效；暴風驟雨＝能量技 +1 秒、百步穿楊＝能量技傷害 +20%
 function acGain(n) {
-    const kit = advKit(); if (!kit || G.bc !== 'archer' || !(n > 0) || G.ovT > 0 || G.fury || G.p.dead) return
-    G.ovC += n * (1 + 0.06 * J('ap_focus') + 0.06 * J(kit.fury)) * G.st.fury
+    const kit = advKit(); if (!kit || G.bc !== 'archer' || !(n > 0) || G.ovT > 0 || G.fury || G.p.dead || !enOK()) return
+    G.ovC += n * enMul(0.06 * J('ap_focus') + 0.06 * J(kit.fury))
     if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: kit.ult }) }
 }
 const acCap = (per, cap) => { let left = cap; return (n = 1) => { const a = Math.min(left, per * n); if (a > 0) { left -= a; acGain(a) } } }
@@ -5090,7 +5119,7 @@ function cut(ang, R, dmg, g = 0, arc = 2.1) {
         if (d > R + e.r || (d > 26 && Math.abs(angDiff(Math.atan2(dy, dx), ang)) > arc / 2)) continue
         hitEnemy(e, dmg, dx, dy, 80); if (n++ < 4) spark(e); if (e.elite || e.d.boss) duel = 0.4
     }
-    if (n) addGauge(Math.min(2, n * 0.4) + duel) // 對決：砍中王或精英時多累積一份劍意（單挑王的時候劍意不會斷）
+    if (n) addGauge(enKill(Math.min(2, n * 0.4)) + duel) // 砍中一般敵人和擊殺共用每秒的能量上限；對決：砍中王或精英時多累積一份劍意（單挑王的時候劍意不會斷）
     return n
 }
 // 千刃亂舞：化為殘影在周圍敵人之間連斬（碰觸傷害 -60%，見 hurtPlayer），最後以十字斬收招
@@ -5339,8 +5368,8 @@ function swordsmanWeapons() {
 // 一轉的劍心（劍意累積）、疾風劍精通（專屬普攻傷害）、瞬步精通、鋒銳（暴擊傷害）、天生暴擊 10%、破綻（虛弱／暈眩的敵人 +25%）、劍意加快出手照樣生效；
 // 千刃＝能量技 +1 秒、終之太刀＝能量技傷害 +20%。一轉的六招（月牙劍氣、瞬影突刺、居合斬、見切、劍舞、斷空斬）原樣繼承，並和二轉技能連動（skLink）
 function skGain(n) {
-    const kit = advKit(); if (!kit || G.bc !== 'swordsman' || !(n > 0) || G.ovT > 0 || G.fury || G.p.dead) return
-    G.ovC += n * (1 + 0.06 * J('sp_will') + 0.06 * J(kit.fury)) * G.st.fury
+    const kit = advKit(); if (!kit || G.bc !== 'swordsman' || !(n > 0) || G.ovT > 0 || G.fury || G.p.dead || !enOK()) return
+    G.ovC += n * enMul(0.06 * J('sp_will') + 0.06 * J(kit.fury))
     if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: kit.ult }) }
 }
 const skCap = (per, cap) => { let left = cap; return (n = 1) => { const a = Math.min(left, per * n); if (a > 0) { left -= a; skGain(a) } } }
@@ -7707,6 +7736,7 @@ Object.assign(FORMS, {
     lich: NFORM('亡骨巫妖王', 84, { aspd: 1.2, dmg: 1.1, cdr: 0.08 })
 })
 FORMK.push('slime', 'rabbit', 'skel', 'goblin', 'archer', 'ghoul', 'warrior', 'necro', 'cguard', 'gking', 'warden', 'glord', 'lich')
+for (const k in FORMS) FORMS[k].k = k
 const afOf = (g) => g.tf || g.nf // 目前生效的能力：傳奇變身優先，沒有才是入體的魂魄
 const TFC = (LOOT.CFG && LOOT.CFG.tf) || null
 // 待機小圖集 items/souls.png：80px 圖格、每列 4 幀（左下方向，朝右時水平翻轉）。列序與高度由 tools/gen-soul-art.py 產生
@@ -7719,6 +7749,8 @@ const SOUL = { img: null, ok: false, altar: null, aok: false, sfx: false, glow: 
 //   白天與夜晚都還看得出是綠色（色相不變，只降亮度與飽和度）；戰場、祭壇、其他品質一律不變。
 const SOUL_TOWN = { 1: { c: '#64c072', pc: '#8cd496', ga: 0.85, br: 0.05, bl: 0.3, pa: 0.95, nb: 0.12, day: 0.26 } }
 const soulQ = (k) => (TFC && TFC.forms[k] ? TFC.forms[k].q : 0)
+// 魂魄的經驗加成（2026-12-13，Beta；LOOT.CFG.tf.xp／jx）：xp 戰鬥經驗 %（這一場，用戶端）、jx JOB 經驗 %（伺服器結算）。設定沒有 = 0
+const soulXp = (k, w) => { const a = TFC && TFC[w], F = FORMS[k]; return a && F && F.perm ? a[soulQ(k)] || 0 : 0 }
 function soulLoad() { if (SOUL.img) return; const im = SOUL.img = new Image(); im.onload = () => { SOUL.ok = true }; im.onerror = () => { SOUL.img = null }; im.src = aurl('items/souls.png?v=1') }
 function altarLoad() { soulLoad(); if (SOUL.altar) return; const im = SOUL.altar = new Image(); im.onload = () => { SOUL.aok = true }; im.onerror = () => { SOUL.altar = null }; im.src = aurl('ui/altar.png?v=1') }
 function soulSfxLoad() { if (SOUL.sfx || !ac) return; SOUL.sfx = true; for (let i = 0; i < 5; i++) fetch(`assets/audio/soul-${i}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf['soul-' + i] = buf }).catch(() => {}) }
@@ -7856,7 +7888,7 @@ const bankN = (f) => Math.max(0, TFS.bank[f] | 0) // 重複持有（可融合）
 const tfWant = (D) => { const k = tfPickGet(); return TFC && k && tfHas(k) && tfScrolls() > 0 && lootSrv() && !isTestDg(D) ? k : '' }
 const tfPct = (v) => +(v * 100).toFixed(1)
 const soulP = (v) => +(+v).toFixed(4) + '%' // 機率（已經是百分比的數字）：最多 4 位小數
-const tfLines = (F) => { const a = [`攻擊速度 +${tfPct(F.aspd - 1)}%`]; if (F.dmg > 1) a.push(`傷害 +${tfPct(F.dmg - 1)}%`); if (F.spd > 1) a.push(`移動速度 +${tfPct(F.spd - 1)}%`); if (F.dr) a.push(`受到的傷害 -${tfPct(F.dr)}%`); if (F.hp > 1) a.push(`最大生命 +${tfPct(F.hp - 1)}%`); if (F.crit) a.push(`爆擊率 +${tfPct(F.crit)}%`); if (F.cdr) a.push(`技能冷卻 -${tfPct(F.cdr)}%`); return a }
+const tfLines = (F) => { const a = [`攻擊速度 +${tfPct(F.aspd - 1)}%`]; if (F.dmg > 1) a.push(`傷害 +${tfPct(F.dmg - 1)}%`); if (F.spd > 1) a.push(`移動速度 +${tfPct(F.spd - 1)}%`); if (F.dr) a.push(`受到的傷害 -${tfPct(F.dr)}%`); if (F.hp > 1) a.push(`最大生命 +${tfPct(F.hp - 1)}%`); if (F.crit) a.push(`爆擊率 +${tfPct(F.crit)}%`); if (F.cdr) a.push(`技能冷卻 -${tfPct(F.cdr)}%`); if (soulXp(F.k, 'xp')) a.push(`戰鬥經驗 +${soulXp(F.k, 'xp')}%`); if (soulXp(F.k, 'jx')) a.push(`JOB 經驗 +${soulXp(F.k, 'jx')}%`); return a }
 const TF_BN = { hp: ['最大生命', 0], atk: ['攻擊力', 0], def: ['防禦', 0], aspd: ['攻擊速度', 1], spd: ['移動速度', 1], crit: ['爆擊率', 1] }
 const tfBText = (b) => Object.keys(TF_BN).filter((k) => b[k]).map((k) => `${TF_BN[k][0]} +${TF_BN[k][1] ? tfPct(b[k]) + '%' : b[k]}`).join('、')
 // 魂魄收藏的永久能力：由已收服的魂魄算出（每組只算一次），總量不超過設定的上限。不必魂魄入體就生效，傳奇變身期間也照常
@@ -8755,7 +8787,7 @@ function rollChoices() {
     // v1.11.0 技能隨機成長：三張卡都是「技能 × 成長方向 × 品質」。同一招可以出現在不只一張卡上，但成長方向（或品質）一定不同；滿級的技能不會出現
     const c = [], nw = Object.keys(G.weapons).length
     for (const k in WEAPONS) {
-        const lv = G.weapons[k] || 0; if (!G.line.includes(WEAPONS[k].cls) || !SG[k] || lv >= MAXW || (!lv && nw >= SLOTS)) continue
+        const lv = G.weapons[k] || 0; if (!G.line.includes(WEAPONS[k].cls) || !SG[k] || lv >= MAXW || (!lv && nw >= SLOTS) || (lv && sgFull(k))) continue // 滿了的技能（滿級或所有成長都到上限）不再出現
         if (G.pool ? !lv && !G.pool.includes(k) : WEAPONS[k].job) continue // 技能樹：只會抽到出征時帶來的技能
         c.push({ k, lv, w: lv ? 1 : (nw < 3 ? 2 : 1.2), n: 0 }) }
     const out = [], taken = new Set()
@@ -8767,7 +8799,7 @@ function rollChoices() {
             const card = sgCard(x.k, x.lv, taken, pass === 1); if (card) { out.push(card); x.n++ }
         }
     }
-    return out // 空的 = 所有攜帶的技能都滿級：不再出現升級卡（沒有補給、治療、金幣或其他替代卡）
+    return out // 空的 = 所有攜帶的技能都滿了：不再出現升級卡（沒有補給、治療、金幣或其他替代卡）；呼叫端設 sgMax，選卡畫面不會開啟、也不會卡住
 }
 let choices = []
 // 升級卡片（自己選的時候、觀戰時顯示對方的選項，共用同一個樣子）
@@ -8828,7 +8860,7 @@ function sgPanel() {
     for (const k in G.weapons) {
         const d = WEAPONS[k]; if (!d) continue
         const lv = G.weapons[k], g = gwOf(k), sm = sgSummary(k)
-        h += `<div class="sgr"><div class="chip" style="color:${d.c}">${d.g}<i>${lv}</i></div><div class="sgt"><div class="sgn">${d.name}<em>Lv ${lv}${lv >= MAXW ? '・滿級' : ''}</em><span class="sgd">${g.log.map((x) => `<u class="q${x[1] | 0}${x[0] === 'sig' || x[0] === 'gx' ? ' m' : ''}"></u>`).join('')}</span></div><div class="sgs">${sm.length ? sm.map((s) => (s[0] === '【' ? `<b>${s}</b>` : s)).join('、') : '尚未成長'}</div></div></div>`
+        h += `<div class="sgr"><div class="chip" style="color:${d.c}">${d.g}<i>${lv}</i></div><div class="sgt"><div class="sgn">${d.name}<em>Lv ${lv}${lv >= MAXW ? '・滿級' : G.weapons && sgFull(k) ? '・成長已滿' : ''}</em><span class="sgd">${g.log.map((x) => `<u class="q${x[1] | 0}${x[0] === 'sig' || x[0] === 'gx' ? ' m' : ''}"></u>`).join('')}</span></div><div class="sgs">${sm.length ? sm.map((s) => (s[0] === '【' ? `<b>${s}</b>` : s)).join('、') : '尚未成長'}</div></div></div>`
     }
     if (vn) h += `<div class="sgv">戰場歷練（已成長 ${vn} 次）：最大生命 +${vn * SG_HP}、生命回復 +${sgNum(vn * SG_REGEN)}／秒、移動速度 +${sgNum(vn * SG_SPD)}%${SG_DMG ? `、技能傷害 +${sgNum(vn * SG_DMG)}%` : ''}</div>`
     return h + '</div>'
@@ -8837,8 +8869,8 @@ function sgPanel() {
 const sgBrief = (k) => { const S = SG[k]; return S ? S.l.map((L) => L[1]).join('、') + `；史詩質變「${S.sig[0]}」、傳奇變異「${S.gx[0]}」` : '' }
 function updateSlots() {
     let h = ''
-    for (const k in G.weapons) { const g = gwOf(k); h += `<div class="chip${G.weapons[k] >= MAXW ? ' mx' : ''}${g.gx ? ' gx' : g.sig ? ' sig' : ''}" style="color:${WEAPONS[k].c}">${WEAPONS[k].g}<i>${G.weapons[k]}</i></div>` }
-    for (const k in G.buffs) if (G.buffs[k] > 0) h += `<div class="chip buff" style="color:${BUFFS[k].c}" title="${BUFFS[k].name}：${buffDs(k, G.buffs[k])}">${BUFFS[k].g}${BUFFS[k].max > 1 ? `<i>${G.buffs[k]}</i>` : ''}</div>`
+    for (const k in G.weapons) { const g = gwOf(k), f = sgFull(k); h += `<div class="chip${f ? ' mx' : ''}${g.gx ? ' gx' : g.sig ? ' sig' : ''}" style="color:${WEAPONS[k].c}" title="${WEAPONS[k].name} Lv ${G.weapons[k]}${f ? '（已滿，不再出現在升級卡）' : ''}">${WEAPONS[k].g}<i>${f ? '滿' : G.weapons[k]}</i></div>` } // 滿＝滿級或所有成長都到上限
+    for (const k in G.buffs) if (G.buffs[k] > 0) { const f = G.buffs[k] >= BUFFS[k].max; h += `<div class="chip buff${f && BUFFS[k].max > 1 ? ' mx' : ''}" style="color:${BUFFS[k].c}" title="${BUFFS[k].name}：${buffDs(k, G.buffs[k])}${f ? '（已滿）' : ''}">${BUFFS[k].g}${BUFFS[k].max > 1 ? `<i>${f ? '滿' : G.buffs[k]}</i>` : ''}</div>` }
     $('#slots').innerHTML = h
 }
 
@@ -9032,18 +9064,40 @@ function chatLine(cls, name, text) {
     const log = $('#chatLog'), d = document.createElement('div')
     if (cls) d.className = cls
     if (name) { const b = document.createElement('b'); b.textContent = name; d.appendChild(b) }
-    d.appendChild(document.createTextNode(text)); log.appendChild(d); chatAge(d)
-    while (log.children.length > 40) log.firstChild.remove()
-    log.scrollTop = log.scrollHeight
-    if (!$('#bchat').classList.contains('hidden')) bcLogAdd(d) // 戰鬥／觀戰聊天開著（不用 BC：chatLine 可能在 BC 宣告之前就被呼叫）
+    d.appendChild(document.createTextNode(text)); chatPut(log, d, 40, cls === 'me', !$('#chat').classList.contains('open')); chatAge(d)
+    if (!$('#bchat').classList.contains('hidden')) bcLogAdd(d, cls === 'me') // 戰鬥／觀戰聊天開著（不用 BC：chatLine 可能在 BC 宣告之前就被呼叫）
+}
+// 聊天紀錄的捲動（城鎮聊天室與戰鬥／觀戰聊天共用）：
+//   自己送出的訊息一律捲到最新一則；別人的訊息只在玩家本來就看著最底部時跟著捲。
+//   玩家往上讀歷史時不打擾：位置不動（最舊的訊息被移除時補回高度，正在看的那一行不會跳走），改在紀錄右下角顯示「↓ 新訊息」，點一下回到最新。
+//   force：紀錄收起來不能捲動的時候（城鎮聊天欄沒打開）一律停在最新。
+const chatNear = (l) => l.scrollTop + l.clientHeight >= l.scrollHeight - 24 // 差不到一行就算在底部（手機的小數點像素、輸入欄打開時多出的內距）
+function chatPut(l, d, max, mine, force) {
+    const near = mine || force || !l.clientHeight || chatNear(l), top0 = l.scrollTop
+    l.appendChild(d)
+    let cut = 0; while (l.children.length > max) { cut += l.firstChild.offsetHeight; l.firstChild.remove() }
+    if (near) { l.scrollTop = l.scrollHeight; chatNew(l, false) } else { l.scrollTop = Math.max(0, top0 - cut); chatNew(l, true) }
+}
+// 「↓ 新訊息」：放在紀錄外面（紀錄的子元素會被複製到戰鬥聊天），位置跟著紀錄的右下角；捲到底部或點了就消失
+function chatNew(l, on) {
+    let b = l.chatNew
+    if (!on) { if (b) b.classList.add('hidden'); return }
+    if (!b) {
+        b = l.chatNew = document.createElement('button'); b.type = 'button'; b.className = 'chatNew hidden'; b.textContent = '↓ 新訊息'
+        b.addEventListener('pointerdown', (e) => e.preventDefault()) // 不讓聊天輸入欄失去焦點（手機鍵盤不會收起）
+        b.onclick = () => { l.scrollTop = l.scrollHeight; chatNew(l, false) }
+        l.addEventListener('scroll', () => { if (!b.classList.contains('hidden') && chatNear(l)) chatNew(l, false) }, { passive: true })
+        l.parentNode.appendChild(b)
+    }
+    b.style.top = (l.offsetTop + l.offsetHeight - 30) + 'px'; b.style.left = (l.offsetLeft + l.offsetWidth - 92) + 'px'; b.classList.remove('hidden')
 }
 // 聊天紀錄的淡出（v1.13.1）：訊息顯示 14 秒後加上 .old 淡出、之後一直保持隱藏（打開聊天欄才看得到全部）。
 //   以前靠 CSS 動畫（chatfade）淡出：城鎮介面重新顯示（觀戰、職業預覽、回城）或聊天欄收起時動畫會從頭重播，
 //   已經淡掉的系統訊息就整批重新跳出來（例：點完聊天欄再去開勇者榜）。改成狀態類別後不會重播。
 function chatAge(d) { setTimeout(() => d.classList.add('old'), 14000) }
 // 戰鬥／觀戰聊天的訊息列（v1.11.1）：世界聊天室同一份紀錄的副本（最近 12 則），不另外收訊息、不另外連線
-function bcLogAdd(d) { const l = $('#bcLog'), stick = l.scrollTop + l.clientHeight >= l.scrollHeight - 4; l.appendChild(d.cloneNode(true)); while (l.children.length > 12) l.firstChild.remove(); if (stick) l.scrollTop = l.scrollHeight }
-function bcLogFill() { const l = $('#bcLog'); l.innerHTML = ''; for (const d of [...$('#chatLog').children].slice(-6)) l.appendChild(d.cloneNode(true)); l.scrollTop = l.scrollHeight }
+function bcLogAdd(d, mine) { const c = d.cloneNode(true); c.classList.remove('old'); chatPut($('#bcLog'), c, 12, mine) }
+function bcLogFill() { const l = $('#bcLog'); l.innerHTML = ''; for (const d of [...$('#chatLog').children].slice(-6)) l.appendChild(d.cloneNode(true)); l.scrollTop = l.scrollHeight; chatNew(l, false) }
 let chatT = 0
 function sendChat(inp) {
     inp = inp || $('#chatIn'); const text = cleanText(inp.value, 60); if (!text) return false
@@ -9124,9 +9178,7 @@ function bcShow(x) {
     const log = $('#chatLog'), d = document.createElement('div'); d.className = 'bc ' + parts[1]
     d.appendChild(document.createTextNode(parts[0] + ' ')); bcNodes(parts, d)
     if (x.kind === 'aw') { const b = document.createElement('button'); b.type = 'button'; b.className = 'bcgo'; b.textContent = '👁 到千里魔鏡見證'; b.onclick = () => { if (state === 'town' && !townBusy()) openMirror(); else chatLine('sys', '', '回到中央村，就能從千里魔鏡觀看這場戰鬥。') }; d.appendChild(b) }
-    log.appendChild(d); chatAge(d)
-    while (log.children.length > 40) log.firstChild.remove()
-    log.scrollTop = log.scrollHeight
+    chatPut(log, d, 40, false, !$('#chat').classList.contains('open')); chatAge(d)
     // 畫面上方的廣播列（城鎮、戰鬥、觀戰、結算畫面；登入畫面只記進聊天紀錄）
     if (!(state === 'town' || state === 'watch' || state === 'over' || BATTLE_ST[state])) return
     if (WB.q.length >= 6) WB.q.shift()
@@ -12915,8 +12967,8 @@ $('#btnAct').onclick = interact
 $('#btnSend').onclick = () => { sendChat(); $('#chatIn').blur() }
 $('#btnInfoClose').onclick = () => { MIR.on = false; show('#info', false) }
 $('#btnInfoX').onclick = () => { MIR.on = false; show('#info', false) } // 右上角固定的 ✕：捲到哪裡都能直接關閉
-$('#chatIn').addEventListener('focus', () => $('#chat').classList.add('open'))
-$('#chatIn').addEventListener('blur', () => { $('#chat').classList.remove('open'); const l = $('#chatLog'); l.scrollTop = l.scrollHeight })
+$('#chatIn').addEventListener('focus', () => { $('#chat').classList.add('open'); const l = $('#chatLog'); l.scrollTop = l.scrollHeight }) // 打開時從最新一則開始（展開後多出的內距不會讓最後一行被切掉）
+$('#chatIn').addEventListener('blur', () => { $('#chat').classList.remove('open'); const l = $('#chatLog'); l.scrollTop = l.scrollHeight; chatNew(l, false) })
 $('#nameIn').value = save.name
 if ('ontouchstart' in window) $('#chatIn').placeholder = '點此聊天（公開頻道）'
 $('#btnTownMute').classList.toggle('off', save.mute)
@@ -13037,7 +13089,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { if
 window.addEventListener('pagehide', () => { joyStop(); ckSave() })
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
-const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create')) e.preventDefault() }
+// 例外名單裡的元素要自己能點：觸控的 touchstart／touchend 被取消時，手機瀏覽器不會產生 click（團本選卡曾因此在手機上點不動，只能等時間到自動選）
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards')) e.preventDefault() }
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
@@ -13052,6 +13105,7 @@ function update(dt) {
     if (G.raid) RAID.tick(dt)
     if (G.pot) potTick(dt)
     if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); if (!(G.raid && RAID.hold())) updateWeapons(dt); if (G.gearOn) buffTick(dt) } // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
+    { const on = G.ovT > 0; if (G.ovWas && !on) G.enLock = G.t + EN_AFTER; G.ovWas = on } // 能量技結束：EN_AFTER 秒內不累積能量
     endTick(dt)
     updateEnemies(dt); updateShots(dt); updatePickups(dt)
     for (let i = G.pending.length - 1; i >= 0; i--) { const q = G.pending[i]; q.t -= dt; if (q.t <= 0) { G.pending.splice(i, 1); q.fn() } }
@@ -14493,6 +14547,7 @@ function drawPlayer(p) {
         const mg = G.bc === 'mage', oc = OV_COL[G.cls] || OV_COL[G.bc] || OV_COL.knight
         ctx.fillStyle = '#000b'; ctx.fillRect(x - 1, y + 11, w + 2, 4)
         ctx.fillStyle = oc[G.ovT > 0 ? 1 : 0]; ctx.fillRect(x, y + 12, w * clamp(G.ovT > 0 ? G.ovT / (ULT[G.cls] || G.C.ult ? G.ovMax || 5 : mg ? G.ovDur || 7 : G.spinDur || SPIN_DUR) : G.ovC / G.ovNeed, 0, 1), 2)
+        if (G.ovT <= 0 && G.t < G.enLock) { ctx.fillStyle = '#ffffff40'; ctx.fillRect(x, y + 12, w * clamp(1 - (G.enLock - G.t) / EN_AFTER, 0, 1), 2) } // 能量技剛結束：淡淡的回氣條，滿了才開始累積能量
     }
 }
 
@@ -14916,7 +14971,7 @@ function demoGame(cls) {
     G = {
         demo: true, dgi: 0, dg: DEMO_DG, dfi: 0, df: DEMO_DF, hazT: 1e9, mk: [0, 0, 0], eid: 0, cox: 0, coy: 0, dmv: [0, 0, 0],
         cls, bc: bcOf(cls), line: jobLine(cls), C, gear: {}, gfx: {}, gearOn: false, buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
-        jn: {}, pool: null, enh: false, stones: 0, ovT: 0, ovC: 0, ovNeed: 1e9, ovN: 0, ovBolt: 0, spinA: 0, fury: 0,
+        jn: {}, pool: null, enh: false, stones: 0, ovT: 0, ovC: 0, ovNeed: 1e9, ovN: 0, ovBolt: 0, spinA: 0, fury: 0, enLock: 0, enKs: -9, enKb: 0, ovWas: false,
         dashCd: C.dashCd, spinDur: SPIN_DUR, ovDur: 7,
         t: 0, kills: 0, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 1e9,
         p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
@@ -16511,7 +16566,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
-window.__game = { get RAID() { return RAID }, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { get RAID() { return RAID }, chatLine, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }

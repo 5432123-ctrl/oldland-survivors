@@ -387,7 +387,16 @@ CFG.tf = {
         hunter: { name: '遠征獵人', f: ['rabbit', 'archer', 'ghoul', 'cguard'], b: { hp: 10 } },
         boss: { name: '王者的證明', f: ['gking', 'warden', 'glord', 'lich'], b: { atk: 3, hp: 20 } }
     },
-    cap: { hp: 100, atk: 12, def: 8, aspd: 0.08, spd: 0.06, crit: 0.05 }
+    cap: { hp: 100, atk: 12, def: 8, aspd: 0.08, spd: 0.06, crit: 0.05 },
+    // 魂魄的經驗加成（2026-12-13 使用者要求，Beta）：依入體魂魄的品質（白綠藍紫紅），整場副本有效（和其他能力一樣要消耗 1 張招魂幡）
+    //   xp  戰鬥經驗 %（這一場的升級速度，用戶端；和裝備、BUFF 的經驗加成相加）
+    //   jx  JOB 經驗 %（伺服器 _job_run 依 runs.tf 結算：擊殺＋通關的 JOB 經驗都乘上；勇者手記不算）
+    //   幅度依取得難度：白、綠用金幣普通招魂就有；藍以上主要靠鑽石高級招魂與融合；紅色極稀有。
+    //   紅色 JOB +15% ≈ 一轉 1→50 從約 24 小時縮短到約 21 小時，不改變養成曲線本身。
+    //   xpTest = true：測試中——gen-loot-sql.mjs 只把 xp／jx 寫進測試設定（loot_beta）。公開時刪掉 xpTest 並重新產生 loot.sql。
+    xp: [5, 8, 12, 16, 20],
+    jx: [3, 5, 8, 12, 15],
+    xpTest: true
 }
 for (const f in TFQ) {
     CFG.tf.forms[f] = { q: TFQ[f], dg: TFD[f] }
