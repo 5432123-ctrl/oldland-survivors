@@ -23,6 +23,7 @@ SHEETS = {
     'knight': ('sprites/knight.png', 192, 192), 'mage': ('sprites/mage.png', 136, 136), 'ranger': ('sprites/archer.png', 144, 144),
     'blader': ('sprites/swordsman.png', 128, 128), 'royal': ('sprites/royal.png', 96, 96), 'dknight': ('sprites/deathknight.png', 128, 128),
     'paladin': ('sprites/paladin.png', 164, 164), 'darkknight': ('sprites/darkknight.png', 144, 144), # 二轉（v1.15.0，使用者提供的素材：素材包/角色/2轉）
+    'archmage': ('sprites/archmage.png', 140, 140), 'warlock': ('sprites/warlock.png', 140, 140), 'cleric': ('sprites/cleric.png', 140, 140), # 法師二轉（魔導士／咒術師／聖靈使，使用者提供的素材：素材包/角色/2轉）
     'kfire': ('sprites/knight-fire.png', 212, 194), 'kgiant': ('sprites/knight-giant.png', 232, 212), 'kgold': ('sprites/knight-gold.png', 112, 112), 'kspin': ('sprites/knight-spin.png', 148, 128),
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
@@ -43,12 +44,15 @@ for k, (w, h, cols, n) in FXD.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', 
 FX_ADV = {
     'fx_pal': {'p_wave': [130, 100, 4, 8], 'p_slash': [170, 130, 4, 7], 'p_smite': [220, 160, 5, 10], 'p_aurora': [210, 140, 4, 8], 'p_cross': [360, 250, 5, 15], 'p_hit': [84, 84, 4, 8], 'p_aegis': [136, 136, 4, 12], 'p_bash': [260, 180, 4, 12], 'p_sigil': [280, 168, 4, 16], 'p_pillar': [64, 128, 5, 10], 'p_lance': [120, 270, 5, 14], 'p_domain': [340, 204, 4, 16], 'p_sword': [220, 340, 6, 18], 'p_feather': [150, 150, 4, 11], 'p_mark': [30, 30, 6, 6]},
     'fx_dk': {'d_blood': [84, 84, 4, 7], 'd_cleave': [190, 150, 4, 7], 'd_burst': [250, 200, 5, 9], 'd_crescent': [160, 150, 4, 8], 'd_gate': [270, 200, 5, 14], 'd_scythe': [300, 200, 4, 12], 'd_rend': [180, 140, 4, 8], 'd_soul': [52, 34, 4, 8], 'd_bleed': [26, 30, 6, 6], 'd_rune': [210, 126, 4, 12], 'd_aura': [124, 150, 6, 12], 'd_reap': [320, 210, 5, 9], 'd_grasp': [260, 190, 5, 15], 'd_doom': [210, 310, 5, 15], 'd_moon': [300, 300, 4, 16], 'd_nova': [360, 250, 5, 15]},
+    'fx_arc': {'a_aura': [150, 150, 4, 12], 'a_bolt': [124, 281, 4, 11], 'a_final': [378, 323, 4, 16], 'a_orbf': [72, 32, 3, 8], 'a_orbi': [72, 32, 3, 8], 'a_orbl': [72, 32, 3, 8], 'a_plasma': [152, 115, 4, 11], 'a_rit': [298, 184, 4, 12], 'a_shatter': [127, 138, 4, 11], 'a_star': [300, 376, 4, 16], 'a_steam': [127, 110, 4, 11], 'a_thun': [272, 174, 4, 12], 'a_torn': [96, 177, 4, 12], 'a_zero': [326, 227, 4, 15]},
+    'fx_wlk': {'w_bolt': [64, 25, 3, 8], 'w_boom': [240, 220, 4, 15], 'w_gate': [240, 284, 4, 16], 'w_hex': [32, 32, 3, 8], 'w_hit': [80, 80, 3, 8], 'w_mark': [110, 110, 4, 12], 'w_plague': [91, 111, 4, 11], 'w_reap': [380, 266, 4, 15], 'w_ritual': [312, 205, 4, 16], 'w_sac': [312, 280, 4, 15], 'w_soul': [42, 24, 3, 8], 'w_wraith': [64, 64, 3, 8]},
+    'fx_cle': {'c_angel': [200, 340, 4, 13], 'c_bloom': [314, 247, 4, 13], 'c_bolt': [78, 26, 3, 8], 'c_buff': [84, 120, 4, 12], 'c_burst': [150, 130, 4, 11], 'c_heal': [84, 118, 4, 9], 'c_hit': [72, 72, 3, 7], 'c_hymn': [304, 214, 4, 12], 'c_judg': [384, 300, 4, 16], 'c_lotus': [248, 172, 4, 12], 'c_nova': [348, 240, 4, 13], 'c_pulse': [116, 92, 4, 9], 'c_spirit': [53, 40, 3, 8], 'c_tree': [96, 183, 4, 12], 'c_wings': [224, 150, 4, 16]},
 }
 for g, d in FX_ADV.items():
     for k, (w, h, cols, n) in d.items(): SHEETS['fx_' + k] = ('fx/' + k + '.png', w, h, cols, n)
 # 圖集分組：同一組排在同一批圖頁（一起載入、一起釋放）
 GROUPS = {
-    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'], 'hero_paladin': ['paladin'], 'hero_darkknight': ['darkknight'],
+    'hero_knight': ['knight', 'kfire', 'kgiant', 'kgold', 'kspin'], 'hero_mage': ['mage'], 'hero_ranger': ['ranger'], 'hero_blader': ['blader'], 'hero_royal': ['royal'], 'hero_dknight': ['dknight'], 'hero_paladin': ['paladin'], 'hero_darkknight': ['darkknight'], 'hero_archmage': ['archmage'], 'hero_warlock': ['warlock'], 'hero_cleric': ['cleric'],
     'goblin': ['slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'],
     # 亡骨墓穴：每隻怪物各自一組（2026-12-09）。一般變身只需要載入自己那一隻（巫妖王變身只要 crypt_lich：待機、走路、攻擊；受傷與死亡在 crypt_lich2），
     # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止

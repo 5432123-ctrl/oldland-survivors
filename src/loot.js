@@ -331,7 +331,8 @@ const CFG = {
         //   每一級的需求 = 一轉同等級 × mul（Lv 50 以後沿用同一條公式繼續往上）：二轉 1→50 共 804,300、50→70 再 908,750，合計 1,713,050。
         //   advTest = true：測試中——gen-loot-sql.mjs 只把 adv 與二轉的節點表寫進測試設定（loot_beta），正式設定（loot）沒有，
         //   伺服器就不承認一般玩家的二轉（不給經驗、不能配點、不能出征）。公開時改成 false 並重新產生 loot.sql。
-        adv: { paladin: { base: 'knight', max: 70, mul: 5 }, darkknight: { base: 'knight', max: 70, mul: 5 } },
+        adv: { paladin: { base: 'knight', max: 70, mul: 5 }, darkknight: { base: 'knight', max: 70, mul: 5 },
+            archmage: { base: 'mage', max: 70, mul: 5 }, warlock: { base: 'mage', max: 70, mul: 5 }, cleric: { base: 'mage', max: 70, mul: 5 } }, // 法師二轉（v1.16.0 Beta）
         advTest: true
     },
     bag: 48, box: 60, // 背包格數、暫存箱上限
