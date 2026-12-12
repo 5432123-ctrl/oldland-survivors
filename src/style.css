@@ -1286,48 +1286,60 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #chatLog .bc b.it { margin-right: 0; }
 @media (max-width: 620px) { #wbc { max-width: 94vw; padding: 4px 10px; } }
 
-/* 勇者榜（2026-12-13 改版）：主頁籤（全職業＋四個職業系）・篩選・名單・我的名次固定在名單下方。手機橫向改成左右兩欄 */
-#info .box:has(.rk2) { width: min(96vw, 560px); gap: 8px; }
-#infoBody .rk2 { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+/* 勇者榜（2026-12-13 改版）：主頁籤（全職業＋四個職業系）・篩選・欄位標題＋名單・我的名次固定在名單下方。手機橫向改成左右兩欄
+   四欄共用 --rkcol：名次｜勇者｜職業｜等級 */
+#info .box:has(.rk2) { width: min(96vw, 540px); gap: 8px; }
+#infoBody .rk2 { --rkcol: 44px minmax(0, 1fr) 76px 66px; display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
 #infoBody .rkside { display: flex; flex-direction: column; gap: 6px; }
 #infoBody .rkmain { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 #infoBody .rktab { font-size: 13px; padding: 5px 2px 4px; display: flex; flex-direction: column; align-items: center; gap: 1px; border-bottom: 2px solid var(--c); }
 #infoBody .rktab i { font-style: normal; font-size: 16px; line-height: 1.1; color: inherit; margin: 0; vertical-align: 0; }
 #infoBody .rkflt { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
-#infoBody .rkflt .fbtn { font-size: 12px; padding: 2px 9px; }
+#infoBody .rkflt .fbtn { font-size: 12px; padding: 2px 10px; }
 #infoBody .rkbody { display: flex; flex-direction: column; min-width: 0; }
-#infoBody .rklist { display: flex; flex-direction: column; max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid #ffffff10; border-radius: 4px; background: #0000002a; }
-#infoBody .rkrow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-bottom: 1px solid #ffffff12; text-align: left; flex: none; }
-#infoBody .rkrow:last-child { border-bottom: 0; }
-#infoBody .rkn { width: 28px; text-align: center; color: #e9dfc6; font-weight: bold; flex: none; }
-#infoBody .rkrow .rknm { flex: 1; min-width: 0; color: #fff3cf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#infoBody .rkc { font-size: 13px; flex: none; white-space: nowrap; }
-#infoBody .rkst { font-style: normal; font-size: 10px; color: #1a1408; background: #e9c46a; border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }
-#infoBody .rkrow b, #infoBody .rkme b { color: #ffd766; min-width: 74px; text-align: right; flex: none; white-space: nowrap; }
-#infoBody .rkmx { font-style: normal; font-size: 9px; color: #2a1600; background: linear-gradient(#fff1a8, #e0a020); border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 2px; box-shadow: 0 0 6px #ffcf4a88; }
-#infoBody .rkrow.top1 { background: linear-gradient(90deg, #ffd76624, #ffd76605); } #infoBody .rkrow.top2 { background: linear-gradient(90deg, #dfe6f01a, transparent); } #infoBody .rkrow.top3 { background: linear-gradient(90deg, #e0955a1a, transparent); }
-#infoBody .rkrow.top1 .rknm { color: #ffe9a0; font-weight: bold; }
-#infoBody .rkme { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px; border: 1px solid #9bd8ff55; border-radius: 6px; background: #0b1a2a88; text-align: left; flex: none; }
-#infoBody .rkme .rkmel { color: #9bd8ff; flex: 1; white-space: nowrap; } #infoBody .rkme .rkn { color: #ffd766; width: auto; min-width: 28px; }
-#infoBody .rkme em { font-style: normal; color: #c9c1ad; }
+#infoBody .rkhead, #infoBody .rkrow, #infoBody .rkme { display: grid; grid-template-columns: var(--rkcol); align-items: center; column-gap: 8px; padding: 0 12px 0 6px; text-align: left; }
+#infoBody .rkhead { font-size: 11px; letter-spacing: 1px; color: #9c8f70; padding-bottom: 4px; border-bottom: 1px solid var(--gold2); }
+#infoBody .rkhead span:first-child, #infoBody .rkn { text-align: center; } #infoBody .rkhead span:last-child, #infoBody .rklv { text-align: right; }
+#infoBody .rklist { display: flex; flex-direction: column; max-height: min(52vh, 460px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8a6a2a #0000; }
+#infoBody .rklist::-webkit-scrollbar { width: 6px; } #infoBody .rklist::-webkit-scrollbar-thumb { background: #8a6a2a; border-radius: 3px; } #infoBody .rklist::-webkit-scrollbar-track { background: transparent; }
+#infoBody .rkrow { min-height: 34px; border-bottom: 1px solid #ffffff0d; flex: none; font-size: 14px; }
+#infoBody .rkrow:nth-child(even) { background: #ffffff05; }
+#infoBody .rkn { color: #c9bea4; font-weight: bold; font-variant-numeric: tabular-nums; }
+#infoBody .rkn i { font-style: normal; }
+#infoBody .rknm { min-width: 0; color: #f3e8cc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#infoBody .rkc { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#infoBody .rklv { color: #e9d9a8; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#infoBody .rklv.mx { color: #ffd766; text-shadow: 0 0 6px #ffb02e66; }
+#infoBody .rklv i { font-style: normal; font-size: 8px; line-height: 1; letter-spacing: .5px; color: #2a1600; background: linear-gradient(#ffe9a0, #d99a2a); border-radius: 2px; padding: 1px 2px; margin-right: 4px; vertical-align: 3px; text-shadow: none; }
+/* 前三名：金銀銅的徽章名次、左側亮邊、淡淡的底色；名稱加粗 */
+#infoBody .rkrow.top1, #infoBody .rkrow.top2, #infoBody .rkrow.top3 { min-height: 40px; box-shadow: inset 3px 0 0 var(--m); background: linear-gradient(90deg, var(--mb), transparent 70%); }
+#infoBody .rkrow.top1 { --m: #f2c94c; --mb: #f2c94c22; } #infoBody .rkrow.top2 { --m: #c9d3df; --mb: #c9d3df16; } #infoBody .rkrow.top3 { --m: #d08a52; --mb: #d08a5218; }
+#infoBody .rkrow[class*=top] .rkn i { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px; color: #241505;
+  background: radial-gradient(circle at 35% 30%, #fff8 0 18%, transparent 19%), var(--m); box-shadow: 0 0 0 1px #0009, 0 0 8px color-mix(in srgb, var(--m) 55%, transparent); }
+#infoBody .rkrow[class*=top] .rknm { font-weight: bold; color: #fff3d0; font-size: 15px; }
+#infoBody .rkrow.top1 .rknm { color: #ffe39a; }
+#infoBody .rkme { min-height: 36px; margin-top: 6px; border: 1px solid #9bd8ff44; border-radius: 4px; background: linear-gradient(90deg, #12304a99, #0b1a2a88); }
+#infoBody .rkme .rkn { color: #9bd8ff; } #infoBody .rkme .rknm { color: #9bd8ff; font-size: 13px; }
+#infoBody .rkme em { grid-column: 3 / 5; text-align: right; font-style: normal; font-size: 12px; color: #c9c1ad; white-space: nowrap; }
 #infoBody .rkfoot { margin-top: 6px; font-size: 11px; color: #a99f88; display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: center; align-items: baseline; }
 #infoBody .rkfoot summary { cursor: pointer; color: #c9b88a; } #infoBody .rkfoot details[open] { flex-basis: 100%; text-align: left; line-height: 1.5; }
-@media (pointer: coarse) { #infoBody .rkflt .fbtn { padding: 4px 11px; } #infoBody .rkrow { padding: 6px; } }
+@media (pointer: coarse) { #infoBody .rkflt .fbtn { padding: 4px 12px; } #infoBody .rkrow { min-height: 38px; } }
+@media (max-width: 420px) { #infoBody .rk2 { --rkcol: 38px minmax(0, 1fr) 60px 58px; } #infoBody .rkhead, #infoBody .rkrow, #infoBody .rkme { column-gap: 6px; padding-right: 8px; } }
 @media (max-height: 430px) and (orientation: landscape) {
   #info .box:has(.rk2) { width: min(98vw, 780px); max-height: 99dvh; padding: 8px 12px; gap: 0; }
   #info .box:has(.rk2) > h2, #info .box:has(.rk2) > #btnInfoClose { display: none; }
   #info .box:has(.rk2) > .boxx { margin: -4px -6px -36px 0; width: 38px; height: 32px; }
   #infoBody .rk2 { flex-direction: row; gap: 10px; align-items: stretch; }
-  #infoBody .rkside { width: 150px; flex: none; }
+  #infoBody .rkside { width: 138px; flex: none; }
   #infoBody .rkmain { grid-template-columns: 1fr; gap: 3px; }
   #infoBody .rktab { flex-direction: row; justify-content: flex-start; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--gold2); border-left: 3px solid var(--c); font-size: 13px; }
   #infoBody .rktab i { font-size: 14px; }
   #infoBody .rkflt { justify-content: flex-start; }
   #infoBody .rkbody { flex: 1; }
-  #infoBody .rklist { max-height: calc(100dvh - 108px); }
-  #infoBody .rkrow { padding: 4px 6px; }
-  #infoBody .rkme { margin-top: 4px; padding: 4px 8px; }
-  #infoBody .rkfoot { order: -1; margin: 0 44px 4px 0; min-height: 34px; align-items: center; justify-content: flex-start; }
+  #infoBody .rklist { max-height: calc(100dvh - 120px); }
+  #infoBody .rkrow { min-height: 32px; } #infoBody .rkrow[class*=top] { min-height: 34px; }
+  #infoBody .rkme { margin-top: 4px; min-height: 32px; }
+  #infoBody .rkfoot { order: -1; margin: 0 44px 2px 0; min-height: 34px; align-items: center; justify-content: flex-start; }
   #infoBody .rkfoot details[open] { order: 2; }
 }
 #infoBody .mirlore { font-style: italic; margin-bottom: 6px; }

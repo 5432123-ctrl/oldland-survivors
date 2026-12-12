@@ -9180,12 +9180,11 @@ function rkFetch() {
     }).catch(() => { RK.err = '連線不穩，勇者榜暫時無法讀取。' })
         .finally(() => { RK.busy = ''; rkRender(); if (!RK.err && rkKey() !== key) rkNeed() }) // 讀取中切換了篩選：接著讀新的
 }
+// 一列四欄：名次｜勇者｜職業｜等級（欄位標題、名單、我的名次共用同一組欄寬）。滿級的等級是金色並帶小小的 MAX
 function rkRow(x, me) {
-    const C = CLASSES[x.c] || {}, st = x.s > 1 ? `<em class="rkst">${RK_STN[x.s] || x.s + '轉'}</em>` : ''
-    const lv = `<b>JOB Lv ${x.lv | 0}${x.m ? '<i class="rkmx">MAX</i>' : ''}</b>`
-    if (me) return `<span class="rkmel">我的名次</span><span class="rkn">${x.r}</span><span class="rkc" style="color:${C.c || '#e9dfc6'}">${fgEsc(C.name || '')}${st}</span>${lv}`
-    return `<div class="rkrow${x.r <= 3 ? ' top' + x.r : ''}"><span class="rkn">${x.r <= 3 ? ['🥇', '🥈', '🥉'][x.r - 1] : x.r}</span><span class="rknm">${fgEsc(cleanText(x.n, 20) || '勇者')}</span>`
-        + `<span class="rkc" style="color:${C.c || '#e9dfc6'}">${fgEsc(C.name || '')}${st}</span>${lv}</div>`
+    const C = CLASSES[x.c] || {}, lv = `<b class="rklv${x.m ? ' mx' : ''}">${x.m ? '<i>MAX</i>' : ''}${x.lv | 0}</b>`, cls = `<span class="rkc" style="color:${C.c || '#e9dfc6'}">${fgEsc(C.name || '')}</span>`
+    if (me) return `<span class="rkn"><i>${x.r}</i></span><span class="rknm">我的名次</span>${cls}${lv}`
+    return `<div class="rkrow${x.r <= 3 ? ' top' + x.r : ''}"><span class="rkn"><i>${x.r}</i></span><span class="rknm">${fgEsc(cleanText(x.n, 20) || '勇者')}</span>${cls}${lv}</div>`
 }
 function rkRender() {
     if ($('#info').classList.contains('hidden') || $('#infoTitle').textContent !== '勇者榜') return
@@ -9199,8 +9198,9 @@ function rkRender() {
     h += '</div><div class="rkbody">'
     if (!src) h += `<div class="rklist"><div class="hint">${RK.err || '讀取中…'}</div></div>`
     else {
+        h += '<div class="rkhead"><span>名次</span><span>勇者</span><span>職業</span><span>等級</span></div>'
         h += '<div class="rklist">' + (list.length ? list.map((x) => rkRow(x)).join('') : '<div class="hint">還沒有勇者登上這個榜單。</div>') + '</div>'
-        h += '<div class="rkme">' + (src.ex ? '<span class="rkmel">我的名次</span><em>GM／測試帳號不列入排名</em>' : me ? rkRow(me, true) : '<span class="rkmel">我的名次</span><em>尚未上榜</em>') + '</div>'
+        h += '<div class="rkme">' + (src.ex ? '<span class="rkn">－</span><span class="rknm">我的名次</span><em>GM／測試帳號不列入排名</em>' : me ? rkRow(me, true) : '<span class="rkn">－</span><span class="rknm">我的名次</span><em>尚未上榜</em>') + '</div>'
         const at = src.at ? new Date(+src.at) : null, n = f ? src.cnt : src.cnt && src.cnt[b]
         h += `<div class="rkfoot"><span>每小時更新${at ? `・${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : ''}${n ? `・${n} 位勇者` : ''}</span>`
             + '<details><summary>排名規則</summary>轉職階段 → JOB 等級 → 經驗 → 先達成者。滿級的勇者以第一次滿級的時間排名，滿級後繼續出征不會改變名次。每位勇者在每個榜只以自己最高的職業出現一次。</details></div>'
