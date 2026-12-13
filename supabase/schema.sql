@@ -730,12 +730,23 @@ revoke execute on function public._firsts_backfill() from public, anon, authenti
 -- 掉落、轉盤、結算、倉庫與商店的設定。v1.0.3：測試玩家／GM 用 'loot_beta'（測試中的設定，由 gen-loot-sql.mjs --beta 寫入），
 -- 一般玩家與後台作業（沒有登入者，例如 _qlock）用 'loot'。沒有 loot_beta 時所有人都用 loot。
 create or replace function public._cfg() returns jsonb
-language sql stable security definer set search_path = '' as $$
-    select coalesce(
-        (select b.v from public.game_config b where b.k = 'loot_beta'
-            and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm'))),
-        (select g.v from public.game_config g where g.k = 'loot'))
-$$;
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    g jsonb;
+    b jsonb;
+begin
+    select x.v into g from public.game_config x where x.k = 'loot';
+    if exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm')) then
+        select x.v into b from public.game_config x where x.k = 'loot_beta';
+        if b is not null then
+            -- 2026-12-13（第三章 Beta）起：在正式站時，魂魄（tf）照一般玩家的設定。測試中的新魂魄只在 Beta 站出現，
+            --   測試帳號不會在正式站用金幣／鑽石招到、融合出或帶進副本（正式站的用戶端還不認得它們）
+            if g ? 'tf' and public._soul_env() = 'prod' then b := b || jsonb_build_object('tf', g -> 'tf'); end if;
+            return b;
+        end if;
+    end if;
+    return g;
+end $$;
 
 -- 陣列第 i 個數值（超過長度取最後一個）
 create or replace function public._at(p_arr jsonb, p_i integer) returns numeric
@@ -800,11 +811,13 @@ language sql immutable set search_path = '' as $$
 $$;
 -- 這個職業穿得上嗎（p_cls 空白 = 不限）：通用、自己職業的、或借穿的職業（game_config.loot 的 wear）。和 src/loot.js 的 wearOK 一樣
 -- v1.1.1：借穿只限武器以外（items.w = 1 是武器）：弓手不能拿法杖、武士不能拿騎士劍
+-- 第三章（2026-12-13）：items.c 可以是二轉職業本身（只有它能穿）；items.a = 1 的裝備只有二轉職業能穿（p_cls 是一轉職業時不行）
 create or replace function public._wear_ok(p_k text, p_cls text, p_cfg jsonb) returns boolean
 language sql immutable set search_path = '' as $$
     select coalesce(p_cls, '') = '' or (p_cfg -> 'items' -> p_k ->> 'c') is null
-        or (p_cfg -> 'items' -> p_k ->> 'c') in (p_cls, public._cls_base(p_cls, p_cfg)) -- 進階職業（二轉）沿用一轉職業的裝備與武器
-        or ((p_cfg -> 'items' -> p_k ->> 'c') = (p_cfg -> 'wear' ->> public._cls_base(p_cls, p_cfg)) and coalesce((p_cfg -> 'items' -> p_k ->> 'w')::integer, 0) <> 1)
+        or (((p_cfg -> 'items' -> p_k ->> 'c') in (p_cls, public._cls_base(p_cls, p_cfg)) -- 進階職業（二轉）沿用一轉職業的裝備與武器
+            or ((p_cfg -> 'items' -> p_k ->> 'c') = (p_cfg -> 'wear' ->> public._cls_base(p_cls, p_cfg)) and coalesce((p_cfg -> 'items' -> p_k ->> 'w')::integer, 0) <> 1))
+           and (coalesce((p_cfg -> 'items' -> p_k ->> 'a')::integer, 0) = 0 or public._cls_base(p_cls, p_cfg) <> p_cls))
 $$;
 
 -- v1.1.1 測試中的新道具保護：只存在測試設定（loot_beta）、正式設定（loot）還沒有的道具，舊版用戶端讀檔時會當成「不認得的道具」丟掉。
@@ -1168,7 +1181,7 @@ begin
         if el < 60 or r.elites >= public._elite_cap(dg, r.diff, el) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if; -- 依出怪規則驗證精英數
     end if;
     -- 這個難度的掉落機率表（超過長度取最後一列）：精英用 pe，王・終局王用 pq。各擲一次，不保證掉裝備
-    pq := case when b is null then coalesce(c -> 'pe', c -> 'pq') when p_src = 'king' then coalesce(c -> 'pk', c -> 'pq') else coalesce(c -> 'pl', c -> 'pq') end; -- 精英 pe、王 pk、終局王 pl（舊設定：王與終局王共用 pq）
+    pq := case when b is null then coalesce(dg -> 'pe', c -> 'pe', c -> 'pq') when p_src = 'king' then coalesce(dg -> 'pk', c -> 'pk', c -> 'pq') else coalesce(dg -> 'pl', c -> 'pl', c -> 'pq') end; -- 精英 pe、王 pk、終局王 pl（舊設定：王與終局王共用 pq）；第三章起副本可以有自己的表（dg.pe／pk／pl）
     pq := pq -> least(r.diff, jsonb_array_length(pq) - 1);
     -- 還沒開放的品質（> qmax，例如金裝）直接截掉：機率不轉給其他品質，算沒掉
     select jsonb_agg(t.x order by t.i) into pq from jsonb_array_elements(pq) with ordinality t(x, i)
@@ -7040,6 +7053,119 @@ grant execute on function public.tf_state(), public.soul_summon(text, integer, i
     public.tf_run_start(text, integer, text, text, integer, text), public.tf_kit(integer), public.gm_tf_stats(integer), public.gm_tf_user(uuid), public.gm_tf_set(text, text), public.gm_soul_give(uuid, text, integer, text) to authenticated;
 -- 一次性資產轉換：把 Beta 期間的變身卡（背包／倉庫／暫存箱／信件／攤位）轉進魂魄庫。沒有東西可轉時什麼都不做（可重複執行）
 select public._soul_migrate() as soul_migrate;
+
+-- @soul_retire
+-- 舊版小王魂魄退役（2026-12-13，第三章）：哥布林王 gking → 哥布林法師 gmage、墓穴守衛長 warden → 喪鐘守墓人 knell（四隻都是紫色）。
+-- 兩個副本換了專屬小王，舊小王的魂魄從招魂池移除（掉落設定的 tf.forms 不再有它們）；已經持有的照下面的規則轉成新的小王魂魄，總數不變：
+--   * 只收服了舊的：收服紀錄直接改成新的（保留原本的收服時間）。
+--   * 新舊都收服了：舊的那一個變成新魂魄的重複（新魂魄的魂魄庫 +1）。
+--   * 魂魄庫裡的舊魂魄：全部加到新魂魄的魂魄庫。
+--   * 還沒結算的場次入體的是舊魂魄：改記成新魂魄（同為紫色，JOB 經驗加成相同）。
+-- p_env：轉換哪一站（beta｜prod），兩站的魂魄資產各自獨立。每一筆變動記在 soul_retire_log（回復用），每個帳號寫一筆 audit_log。
+-- 重跑不會重複轉換（舊魂魄已經沒有了）。魂魄不是背包道具，背包、倉庫、信件、攤位裡不會有它們，不用處理。
+create table if not exists public.soul_retire_log (
+    id      bigint generated always as identity primary key,
+    at      timestamptz not null default now(),
+    user_id uuid not null,
+    env     text not null,
+    old     text not null,
+    new     text not null,
+    how     text not null,  -- un：收服紀錄改成新魂魄　dup：新舊都收服了，舊的進新魂魄的魂魄庫　bank：魂魄庫搬過去
+    n       integer not null default 1,
+    at0     timestamptz     -- un／dup：舊魂魄原本的收服時間（回復用）
+);
+alter table public.soul_retire_log enable row level security;
+revoke all on public.soul_retire_log from anon, authenticated;
+
+create or replace function public._soul_retire(p_env text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    mp jsonb := '{"gking": "gmage", "warden": "knell"}'::jsonb;
+    o  text;
+    nw text;
+    r  record;
+    un integer := 0;
+    dp integer := 0;
+    bk integer := 0;
+    rn integer := 0;
+    k  integer;
+begin
+    if p_env is null or p_env not in ('beta', 'prod') then raise exception 'soul_retire: env must be beta or prod' using errcode = '22023'; end if;
+    for o, nw in select t.key, t.value #>> '{}' from jsonb_each(mp) t order by t.key loop
+        -- 收服紀錄
+        for r in select u.user_id, u.at from public.tf_unlocks u where u.form = o and u.env = p_env order by u.user_id for update loop
+            if exists (select 1 from public.tf_unlocks x where x.user_id = r.user_id and x.form = nw and x.env = p_env) then
+                delete from public.tf_unlocks u where u.user_id = r.user_id and u.form = o and u.env = p_env;
+                insert into public.soul_bank as b (user_id, form, env, n) values (r.user_id, nw, p_env, 1) on conflict (user_id, form, env) do update set n = b.n + 1;
+                insert into public.soul_retire_log (user_id, env, old, new, how, n, at0) values (r.user_id, p_env, o, nw, 'dup', 1, r.at);
+                dp := dp + 1;
+            else
+                update public.tf_unlocks u set form = nw where u.user_id = r.user_id and u.form = o and u.env = p_env;
+                insert into public.soul_retire_log (user_id, env, old, new, how, n, at0) values (r.user_id, p_env, o, nw, 'un', 1, r.at);
+                un := un + 1;
+            end if;
+        end loop;
+        -- 魂魄庫
+        for r in select b.user_id, b.n from public.soul_bank b where b.form = o and b.env = p_env and b.n > 0 order by b.user_id for update loop
+            insert into public.soul_bank as b (user_id, form, env, n) values (r.user_id, nw, p_env, r.n) on conflict (user_id, form, env) do update set n = b.n + excluded.n;
+            insert into public.soul_retire_log (user_id, env, old, new, how, n) values (r.user_id, p_env, o, nw, 'bank', r.n);
+            bk := bk + r.n;
+        end loop;
+        delete from public.soul_bank b where b.form = o and b.env = p_env;
+        -- 還沒結算的場次
+        update public.runs u set tf = nw where u.tf = o and u.settled_at is null and coalesce(u.env, 'prod') = p_env;
+        get diagnostics k = row_count; rn := rn + k;
+    end loop;
+    insert into public.audit_log (actor, action, target, detail)
+        select null, 'soul_retire', l.user_id, jsonb_build_object('env', p_env, 'rows', jsonb_agg(jsonb_build_object('old', l.old, 'new', l.new, 'how', l.how, 'n', l.n) order by l.id))
+        from public.soul_retire_log l where l.env = p_env and l.at = now() group by l.user_id;
+    return jsonb_build_object('env', p_env, 'un', un, 'dup', dp, 'bank', bk, 'runs', rn,
+        'users', (select count(distinct l.user_id) from public.soul_retire_log l where l.env = p_env and l.at = now()));
+end $$;
+
+-- 回復 _soul_retire（這一站所有還沒回復的轉換，新的先回復）：收服紀錄改回舊魂魄、從新魂魄的魂魄庫扣回搬過去的數量。
+-- 轉換之後玩家可能已經把新魂魄拿去融合：扣不夠的部分就只扣到 0，短少的數量回報在 short（GM 另外處理）。
+create or replace function public._soul_retire_undo(p_env text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    l     record;
+    have  integer;
+    took  integer;
+    short jsonb := '[]'::jsonb;
+    n     integer := 0;
+begin
+    if p_env is null or p_env not in ('beta', 'prod') then raise exception 'soul_retire_undo: env must be beta or prod' using errcode = '22023'; end if;
+    for l in select * from public.soul_retire_log x where x.env = p_env order by x.id desc for update loop
+        if l.how = 'un' then
+            if exists (select 1 from public.tf_unlocks u where u.user_id = l.user_id and u.form = l.new and u.env = p_env) then
+                if exists (select 1 from public.tf_unlocks u where u.user_id = l.user_id and u.form = l.old and u.env = p_env) then
+                    delete from public.tf_unlocks u where u.user_id = l.user_id and u.form = l.new and u.env = p_env;
+                else
+                    update public.tf_unlocks u set form = l.old, at = coalesce(l.at0, u.at) where u.user_id = l.user_id and u.form = l.new and u.env = p_env;
+                end if;
+            else
+                short := short || jsonb_build_array(jsonb_build_object('user', l.user_id, 'form', l.new, 'how', 'un', 'n', 1));
+                insert into public.tf_unlocks (user_id, form, env, at) values (l.user_id, l.old, p_env, coalesce(l.at0, now())) on conflict (user_id, form, env) do nothing;
+            end if;
+        else
+            have := coalesce((select b.n from public.soul_bank b where b.user_id = l.user_id and b.form = l.new and b.env = p_env), 0);
+            took := least(have, l.n);
+            if took > 0 then update public.soul_bank b set n = b.n - took where b.user_id = l.user_id and b.form = l.new and b.env = p_env; end if;
+            if took < l.n then short := short || jsonb_build_array(jsonb_build_object('user', l.user_id, 'form', l.new, 'how', l.how, 'n', l.n - took)); end if;
+            if l.how = 'dup' then
+                insert into public.tf_unlocks (user_id, form, env, at) values (l.user_id, l.old, p_env, coalesce(l.at0, now())) on conflict (user_id, form, env) do nothing;
+            else
+                insert into public.soul_bank as b (user_id, form, env, n) values (l.user_id, l.old, p_env, l.n) on conflict (user_id, form, env) do update set n = b.n + excluded.n;
+            end if;
+        end if;
+        insert into public.audit_log (actor, action, target, detail) values (null, 'soul_retire_undo', l.user_id, jsonb_build_object('env', p_env, 'old', l.old, 'new', l.new, 'how', l.how, 'n', l.n));
+        delete from public.soul_retire_log x where x.id = l.id;
+        n := n + 1;
+    end loop;
+    return jsonb_build_object('env', p_env, 'rows', n, 'short', short);
+end $$;
+revoke execute on function public._soul_retire(text), public._soul_retire_undo(text) from public, anon, authenticated;
+-- @soul_retire end
 
 -- ───────────────────────── 破碎精華・祝福強化石（v1.9.0，2026-12-09，Beta）─────────────────────────
 -- 資源循環：強化石＋多餘的裝備 → 一般強化 → 失敗破碎時回收「破碎精華」（shard）→ 精華＋強化石＋金幣在鐵匠合成「祝福強化石」（bstone）→ 保護高價值裝備。

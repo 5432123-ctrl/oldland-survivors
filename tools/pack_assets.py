@@ -31,6 +31,13 @@ SHEETS = {
     'cskel': ('sprites/crypt-skeleton.png', 124, 124), 'cghoul': ('sprites/crypt-ghoul.png', 126, 126), 'cnecro': ('sprites/crypt-necromancer.png', 132, 132), 'cguard': ('sprites/crypt-guardian.png', 132, 132),
     'lich_idle': ('sprites/crypt-lich-idle.png', 228, 228), 'lich_walk': ('sprites/crypt-lich-walk.png', 228, 228), 'lich_attack': ('sprites/crypt-lich-attack.png', 228, 228),
     'lich_hurt': ('sprites/crypt-lich-hurt.png', 228, 228), 'lich_death': ('sprites/crypt-lich-death.png', 228, 228),
+    # 2026-12-13 各副本專屬小王（不再沿用終局王的圖）：哥布林法師（使用者在 PixelLab 設計的造型，動作由 AI 補做）、喪鐘守墓人
+    'gmage': ('sprites/goblin-mage.png', 112, 112), 'knell': ('sprites/crypt-knell.png', 166, 166),
+    # 失落的王城（第三章，2026-12-13）：一般怪只生成 5 個方向、西側由東側翻轉補上（build_anim_sheets.py --mirror）；墮落之王依動作拆成 5 張
+    'kfoot': ('sprites/castle-footman.png', 100, 100), 'kxbow': ('sprites/castle-crossbow.png', 132, 132), 'kexec': ('sprites/castle-executioner.png', 174, 174),
+    'klance': ('sprites/castle-lancer.png', 132, 132), 'kshield': ('sprites/castle-shield.png', 132, 132), 'kbanner': ('sprites/castle-banner.png', 136, 136),
+    'fking_idle': ('sprites/castle-king-idle.png', 254, 254), 'fking_walk': ('sprites/castle-king-walk.png', 254, 254), 'fking_attack': ('sprites/castle-king-attack.png', 254, 254),
+    'fking_hurt': ('sprites/castle-king-hurt.png', 254, 254), 'fking_death': ('sprites/castle-king-death.png', 254, 254),
 }
 # 特效（和 game.js 的 FXD 一致：[幀寬, 幀高, 每列幀數, 總幀數]）
 FXD = {
@@ -65,11 +72,14 @@ GROUPS = {
     # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止
     'crypt_skel': ['cskel'], 'crypt_ghoul': ['cghoul'], 'crypt_necro': ['cnecro'], 'crypt_guard': ['cguard'],
     'crypt_lich': ['lich_idle', 'lich_walk', 'lich_attack'], 'crypt_lich2': ['lich_hurt', 'lich_death'],
+    'castle_foot': ['kfoot'], 'castle_xbow': ['kxbow'], 'castle_exec': ['kexec'], 'castle_lance': ['klance'], 'castle_shield': ['kshield'], 'castle_banner': ['kbanner'],
+    'castle_king': ['fking_idle', 'fking_walk', 'fking_attack'], 'castle_king2': ['fking_hurt', 'fking_death'], # 墮落之王（魂魄入體只要 castle_king）
+    'mb_gmage': ['gmage'], 'mb_knell': ['knell'], # 小王（各自一組；圖頁組名不能以 goblin 開頭，那是會重新上色的獨立圖頁）
     'fx': ['fx_' + k for k in FXD], **{g: ['fx_' + k for k in d] for g, d in FX_ADV.items()},
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）
 SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}
-LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
+LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/castle-2.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
 SMALL_DIRS = ['props', 'npc', 'items', 'ui']
 BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm'] # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）
 
@@ -190,8 +200,10 @@ def only_file(rels):
     val = lambda pre: json.loads(next(l for l in lines if l.startswith(pre))[len(pre):])
     atlas, groups, files = val('window.OL_ATLAS = '), val('window.OL_PAGES = '), val('window.OL_FILES = ')
     for rel in rels:
-        im = Image.open(os.path.join(SRC, rel)).convert('RGBA')
-        files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(im, 'WEBP', lossless=True, quality=100, method=6, exact=True), 'webp')
+        im = Image.open(os.path.join(SRC, rel)); q = LOSSY.get(rel)
+        if q: im = im.convert('RGB') if im.mode != 'RGBA' else im # 地面等大圖：有損 WebP（和整份重跑時相同）
+        else: im = im.convert('RGBA')
+        files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(im, 'WEBP', quality=q, method=6) if q else enc(im, 'WEBP', lossless=True, quality=100, method=6, exact=True), 'webp')
         print(rel, os.path.getsize(os.path.join(SRC, rel)), '→', files[rel], os.path.getsize(os.path.join(OUT, files[rel])))
     write_js(atlas, groups, files)
 

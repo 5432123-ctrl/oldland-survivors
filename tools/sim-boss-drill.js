@@ -34,6 +34,17 @@
             if (!b) return null
             return to(b.x, b.y, st.range || 95)
         },
+        // 墮落之王用：萬軍箭雨躲進王腳下的藍圈；決鬥時留在槍陣裡躲三招；近衛在場先打近衛（孤立破防）；其餘看預警走開、貼著王打
+        king: (G, b, st) => {
+            const p = G.p, to = (x, y, near) => (Math.hypot(x - p.x, y - p.y) > near ? Math.atan2(y - p.y, x - p.x) : null), m = b && b.fk, a = m && m.act
+            if (a && a.k === 'rain' && a.st < 2) return to(b.x, b.y, 50)
+            const dg = dodge(G)
+            if (G.duel && !G.duel.end) { const R = G.duel, dd = Math.hypot(p.x - R.x, (p.y - R.y) / 0.8); if (dd > R.R - 70) return to(R.x, R.y, 10); return dg }
+            if (dg != null) return dg
+            if (m && m.gN > 0 && st.guard !== 'ignore') { let z = null, zd = 1e9; for (const o of m.guards) if (o.hp > 0) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < zd) { zd = d; z = o } } if (z) return to(z.x, z.y, 70) }
+            if (!b) return null
+            return to(b.x, b.y, st.range || 95)
+        },
         orbit: (G, b, st) => { if (!b) return null; const dx = G.p.x - b.x, dy = G.p.y - b.y, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx); return a + st.side * (Math.PI / 2 + (d > 240 ? 0.5 : d < 200 ? -0.4 : 0)) },
         hug: (G, b, st) => { if (!b) return null; const dx = G.p.x - b.x, dy = G.p.y - b.y, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx); return a + st.side * (Math.PI / 2 + (d > 120 ? 0.6 : d < 90 ? -0.4 : 0)) }, // 貼著王繞（近戰常見的走法）
         kite: (G, b) => { if (!b) return null; const dx = G.p.x - b.x, dy = G.p.y - b.y, d = Math.hypot(dx, dy) || 1; return d < 470 ? Math.atan2(dy, dx) + 0.5 : d > 560 ? Math.atan2(-dy, -dx) : null },
@@ -51,14 +62,14 @@
             const dx = b.x - p.x, dy = b.y - p.y; return Math.hypot(dx, dy) > 95 ? Math.atan2(dy, dx) : null
         }
     }
-    async function bdRun({ ai = true, df = 0, temper = '', bot = 'smart', seed = 1, god = false, hp = 0, max = 240, log = false, bossHp = 0, roll = true, ver = null, gear = null, dg = 0, ward = '', sip = '', range = 0 } = {}) { // dg：0 哥布林之夜／1 亡骨墓穴 // ver：0 原版／1 AI 版／2 新版霸王（有給就蓋過 ai）　gear：直接指定裝備能力（例 { atk: 30, crit: 8 }）
+    async function bdRun({ ai = true, df = 0, temper = '', bot = 'smart', seed = 1, god = false, hp = 0, max = 240, log = false, bossHp = 0, roll = true, ver = null, gear = null, dg = 0, ward = '', sip = '', range = 0, guard = '' } = {}) { // dg：0 哥布林之夜／1 亡骨墓穴／2 失落的王城（bot:'king'） // ver：0 原版／1 AI 版／2 新版霸王（有給就蓋過 ai）　gear：直接指定裝備能力（例 { atk: 30, crit: 8 }）
         const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9
         g.BD.temper = temper; g.bossDrill(ver != null ? ver : ai, df, dg)
         for (let i = 0; i < 300 && g.state !== 'play'; i++) await tick()
         if (g.state !== 'play') { Math.random = rnd0; throw new Error('演習沒有開始') }
         performance.now = () => (fake += 34)
-        const G = g.G, p = G.p, joy = g.joy, dt = 1 / 30, st = { side: 1, ward, sip, range }, lines = [], picks = {}, seq = []
+        const G = g.G, p = G.p, joy = g.joy, dt = 1 / 30, st = { side: 1, ward, sip, range, guard }, lines = [], picks = {}, seq = []
         if (gear) { G.gear = { ...gear }; g.calcStats() }
         if (hp) p.maxHp = p.hp = hp
         let b = null, lastWhy = '', lastSay = null, lastAct = null, crash = 0, wasStun = false, weakDmg = 0, hpPrev = 0, tAI = 0, nAI = 0, minHp = 1, dashes = 0
@@ -72,20 +83,20 @@
                 if (Math.random() < 0.004) st.side = -st.side
                 const a = BOT[bot](G, b && b.hp > 0 ? b : null, st)
                 if (a == null) joy.on = false; else { joy.on = true; joy.ox = joy.oy = 0; joy.x = Math.cos(a) * 60; joy.y = Math.sin(a) * 60 }
-                if (roll && (bot === 'smart' || bot === 'bait' || bot === 'lich') && p.dashCd <= 0 && p.dashT <= 0 && G.telegraphs.some((t) => !t.c && t.life - t.t < 0.25 && dodge(G) != null)) { $('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); dashes++ }
+                if (roll && (bot === 'smart' || bot === 'bait' || bot === 'lich' || bot === 'king') && p.dashCd <= 0 && p.dashT <= 0 && G.telegraphs.some((t) => !t.c && t.life - t.t < 0.25 && dodge(G) != null)) { $('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); dashes++ }
                 const t0 = now0.call(performance); g.update(dt); tAI += now0.call(performance) - t0; nAI++
                 minHp = Math.min(minHp, p.hp / p.maxHp)
                 if (b) {
                     if (b.stun > 0) { if (!wasStun) { wasStun = true; crash++ } weakDmg += Math.max(0, hpPrev - b.hp) } else wasStun = false
                     hpPrev = b.hp
                     { const ac = b.act || b.cast; if (ac && ac !== lastAct) { lastAct = ac; picks[ac.k] = (picks[ac.k] | 0) + 1; seq.push(ac.k[0]) } }
-                    if (b.m && b.m.why !== lastWhy) { lastWhy = b.m.why; if (log) lines.push((G.t - ((G.bd && G.bd.t0) || 0)).toFixed(1) + ' ' + lastWhy) }
+                    { const bm = b.m || b.fk; if (bm && bm.why !== lastWhy) { lastWhy = bm.why; if (log) lines.push((G.t - ((G.bd && G.bd.t0) || 0)).toFixed(1) + ' ' + lastWhy) } }
                 }
                 if (G.say && G.say !== lastSay) { lastSay = G.say; if (log) lines.push((G.t - ((G.bd && G.bd.t0) || 0)).toFixed(1) + ' 「' + G.say.s + '」') }
                 if (i % 240 === 0) await tick()
             }
         } finally { performance.now = now0; Math.random = rnd0; joy.on = false }
-        const bd = G.bd || {}, S = G.stat || {}, m = b && b.m
+        const bd = G.bd || {}, S = G.stat || {}, m = b && (b.m || b.fk)
         const row = { ver: bd.v2 ? 2 : bd.ai ? 1 : 0, gk: m ? JSON.stringify(m.n) : '', ai, temper: m ? m.tk : '-', df, bot, seed, killed: !!bd.t1, dead: !!p.dead, sec: +(((bd.t1 || G.t) - (bd.t0 || G.t))).toFixed(1), bossLeft: b ? +(Math.max(0, b.hp) / b.maxHp).toFixed(2) : 1, slamN: S.slamN | 0, slamD: S.slamD | 0, minHp: +minHp.toFixed(2), crash, weakDmg: Math.round(weakDmg), fury: m ? m.n.fury | 0 : 0, say: m ? m.n.say : 0, picks: JSON.stringify(picks), seq: seq.join(''), msFrame: +(tAI / Math.max(1, nAI)).toFixed(3), lvl: p.lvl, build: Object.entries(G.weapons).map(([k, v]) => k + v).join(' ') }
         if (log) row.lines = lines
         if (!G.over) { G.pot = null; G.over = true; g.setState('over') }

@@ -54,6 +54,9 @@ description: OLDLAND Survivors 的官網（oldland-web）與遊戲公告的同�
 ## 五、做大型改版專題
 
 1. **內容**：`updates/<id>/feature.json`（schema 見 `updates/adv2/feature.json`）：`theme`、`en`、`tagline`、`summary`、`hero`、`chapters`、`intro`、`lines`（一轉職業線 id 要和 `CLASSES` 的 base 一致，例：武士是 `swordsman`）、`classes`、`flow`、`panel`、`growth`、`notes`。媒體路徑相對於 JSON。
+   - **兩種專題型態**（v1.16.0 起，同一套程式依資料自動切換，不為新專題寫新程式）：
+     - **職業型**（`updates/adv2/`）：`lines`／`classes`／`flow`／`panel`／`growth`。官網首頁職業區的「二轉」列只取這一型。
+     - **副本型**（`updates/castle/`，`kind:'dungeon'`）：`sections:[{ id（對應 chapters）, en, lead, media:{ img | video, poster, cap }, cards:[{ img, t, d }], points:[{ t, d }] }]`。適合新副本、新系統；主視覺用實機場景截圖（隱藏 HUD 與傷害數字）。
 2. **文字**：站在玩家角度、短句，從 `CINFO`／`CLASSES`／`WEAPONS` 取名稱與描述；不寫技能樹全表、數值表、開發過程。**還在調整的數值不寫成承諾**，未完成的內容（例：尚未開放的副本）不寫成已開放。注意事項放在 `notes`。
 3. **主視覺**：背景可以自主生成（PixelLab，越少越好，一次一張橫式、一張直式）；**玩家職業角色只用使用者提供的素材**（只裁切、等比整數倍最近鄰放大、加程式光暈，不重畫、不修改）。標題文字放 HTML，不燒進圖裡；og 圖也不放字。
 4. **實機畫面**：只用真的遊戲畫面（見〈七〉）；不能出現 GM 工具、測試介面、測試帳號名稱或任何個人資料；不能做假技能演出。
@@ -101,5 +104,6 @@ const g = fs.readFileSync('src/game.js', 'utf8'); const i = g.indexOf('const CIN
 
 ## 修訂紀錄
 
+- 2026-12-13：v1.16.0〈失落的王城〉正式發布。新增副本型專題（`sections`），遊戲內視窗、官網專題頁與首頁橫幅都支援；首頁二轉列改為只取職業型專題（最新大型改版不再是職業型時不會壞掉）。主視覺改用實機截圖：在本機演習戰用 CSS 隱藏 DOM 介面、每幀清空傷害數字、玩家無敵（`p.god`），HUD 一律裁掉。官網首頁同步：副本數 3×3、魂魄 20 種、各副本 2:30 小王名稱、新增王城副本卡（`build-assets.py` 加入王城怪物動畫條與地面）。
 - 2026-12-12：v1.15.0 正式發布時照〈六〉做完一次。補上：快照檔（`data/*.js`）的 `?v=` 也要跟著加（第一次發布時漏了，發布後補成 v=3）；遊戲內視窗在 GM 正式站實測會跳、連到官網正式專題頁。
 - 2026-12-12：建立。二轉大型改版專題「九誓覺醒」：公告分級、遊戲內大型改版視窗（Beta `?v=182`）、官網預覽站與改版專題頁、一份內容多通路、實機擷取流程。
