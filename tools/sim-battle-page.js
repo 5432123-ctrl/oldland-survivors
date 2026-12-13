@@ -89,6 +89,10 @@
             }
         }
         if (mech !== 'A' || !b || b.hp <= 0) return false
+        for (const t of G.telegraphs) if (t.c === 1 && t.R > 0) { // 藍圈安全區（例：墮落之王的萬軍箭雨）：站在同心的紅圈裡時走進藍圈
+            const inRed = G.telegraphs.some((r) => r !== t && !r.c && !r.k && r.x === t.x && r.y === t.y && Math.hypot(p.x - r.x, (p.y - r.y) / 0.7) < r.R + 20)
+            if (inRed && Math.hypot(p.x - t.x, (p.y - t.y) / 0.7) > t.R * 0.6) return go(t.x, t.y)
+        }
         if (b.doom) { let z = null, zd = 1e9; for (const s of b.doom.safe) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z && zd > 12) return go(z.x, z.y); if (z) { st.a += 0; st.hold = true; return true } }
         for (const t of G.telegraphs) { // 自己站在會受傷的預警裡：先交給一般的閃避（不為了打魂匣或引衝鋒而硬吃一招）；衝鋒的直線預警由下面判斷要不要躲在障礙物後面
             if (t.c === 1 || t.k === 3 || t.k === 2) continue
