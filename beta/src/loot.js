@@ -472,7 +472,7 @@ CFG.items.shard = { q: 2 }; CFG.items.bstone = { q: 3 }; CFG.stack.shard = 999; 
 //   伺服器 _run_drop 先看副本自己的表）：大約是「亡骨墓穴高一個難度」——普通 ≈ 墓穴困難、困難 ≈ 墓穴地獄、地獄的紫紅再多 5 成。
 //   掉落分工：精英＝綠藍通用＋藍色二轉武器（少量紫色通用）；王城處刑人（小王）＝紫色通用、紫色二轉衣服、兩件紅色通用；
 //   墮落之王（終局王）＝紫色二轉武器、九把二轉職業紅武與王冠碎片。紅色武器只從終局王與討伐寶箱來。
-CFG.kn = { k: GEAR_K, tf: ['gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], test: true }
+CFG.kn = { k: GEAR_K, tf: ['gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], test: false } // v1.16.0 正式公開
 CFG.dg.castle = {
     pre: 'k_', all: [], nd: 3, need: 'crypt',
     coin: [10, 20, 40], clear: [200, 400, 800], first: [600, 1200, 2400],
