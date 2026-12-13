@@ -57,6 +57,8 @@ if (KN_TEST && !BETA) { delete CFGOUT.dg.castle; for (const k of KN.k) { delete 
 if (!BETA && ADV_TEST) { for (const k in ADV) delete CFGOUT.job.nodes[k]; delete CFGOUT.job.adv }
 if (!BETA && TFX_TEST) { delete CFGOUT.tf.xp; delete CFGOUT.tf.jx }
 delete CFGOUT.job.advTest
+// 章節 JOB 倍率測試中（dg.<副本>.jm0，2026-12-13 Beta）：正式設定用 jm0（目前公開的值）、測試設定用 jm；兩份設定都不帶 jm0
+for (const id in CFGOUT.dg) { const d = CFGOUT.dg[id]; if (d && d.jm0 != null) { if (!BETA) d.jm = d.jm0; delete d.jm0 } }
 if (CFGOUT.tf) delete CFGOUT.tf.xpTest
 if (BETA && L.CFG.gn && L.CFG.gn.test) for (const k of L.CFG.gn.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
 const sql = `-- 由 tools/gen-loot-sql.mjs${BETA ? ' --beta' : ''} 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）

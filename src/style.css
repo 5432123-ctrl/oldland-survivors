@@ -564,11 +564,11 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .xslots { flex: 1; display: flex; justify-content: center; gap: 4px; }
 .xs { position: relative; width: 84px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .xs span { position: relative; width: 44px; height: 45px; background: url(../assets/ui/slot.png) center / 100% 100% no-repeat; image-rendering: pixelated; display: flex; align-items: center; justify-content: center; }
-.xs canvas { width: 36px; height: 36px; image-rendering: pixelated; }
+.xs img { width: 38px; height: 38px; image-rendering: pixelated; pointer-events: none; } /* 章節圖示：靜態圖（D.icon），不依賴怪物圖集 */
 .xs i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 14px; color: #8a8169; }
 .xs b { position: absolute; right: 4px; bottom: 3px; font-size: 10px; color: #8fe08a; text-shadow: 0 1px 0 #000, 1px 0 0 #000; }
 .xs u { text-decoration: none; font-size: 10.5px; color: #a99f88; white-space: nowrap; }
-.xs.lock canvas { filter: brightness(0); opacity: .55; }
+.xs.lock img { filter: grayscale(1) brightness(.42); } .xs.lock i { inset: auto 2px 2px auto; font-size: 11px; color: #cfc4a8; text-shadow: 0 1px 0 #000; } /* 未解鎖：圖示變暗、角落小鎖，仍看得出是哪個副本 */
 .xs:hover span { filter: brightness(1.3); } .xs.on span { filter: brightness(1.35) drop-shadow(0 0 4px #ffd766); } .xs.on u { color: var(--gold); font-weight: bold; }
 .xpg { text-align: center; font-size: 10px; color: #8a8169; margin-top: -4px; }
 /* BOSS 橫幅 */
@@ -588,19 +588,18 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .xd { flex: 1; min-height: 52px; font: inherit; color: var(--c); cursor: pointer; padding: 4px 3px; background: #0c0b10; border: 1px solid #ffffff22; border-radius: 3px; opacity: .62; position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .xd b { font-size: 14px; letter-spacing: 2px; }
 .xd small { font-size: 11px; color: #b9ad90; } .xd small b { font-size: 11px; letter-spacing: 0; }
-.xd i { font-style: normal; font-size: 10.5px; color: #8a8169; } .xd i:first-letter { color: #8fe08a; }
+.xd u { position: absolute; right: 4px; top: 2px; text-decoration: none; font-size: 11px; color: #8fe08a; text-shadow: 0 1px 0 #000; }
+.xd small.xj, .xc.xj { color: #9fd0ff; font-weight: bold; } /* JOB 經驗（通關獎勵 × 章節倍率） */
 .xd.on { opacity: 1; border-color: var(--c); background: linear-gradient(#ffffff10, #ffffff04); box-shadow: 0 0 10px -2px var(--c), inset 0 0 0 1px #0008; } .xd.lock { opacity: .42; }
 .xd:hover:not(.on) { opacity: .85; }
-/* 競速紀錄＋首次通關 */
-.xrun { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 5px; }
-.xr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 4px; background: #0000003a; border: 1px solid #d9b45a33; border-radius: 3px; min-width: 0; }
-.xr span { font-size: 10.5px; color: #a99f88; letter-spacing: 1px; }
-.xr em { font: bold 17px/1.15 "Trebuchet MS", sans-serif; font-style: normal; color: #fff3cf; }
-.xr.top { border-color: #d9b45a88; background: radial-gradient(ellipse at 50% 0, #d9b45a22, #0000003a 70%); }
-.xr.top em { color: #ffd766; text-shadow: 0 0 6px #c2410c; }
-.xr b { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.xr .no { color: #8a8169; font-weight: normal; font-size: 11px; } .xr em.no { color: #6a6250; text-shadow: none; }
-.xr em.ok { color: #8fe08a; font-size: 14px; } .xr.ok { border-color: #4a7a3a88; }
+/* 通關獎勵（這個難度）：一排小籤，按下出征前就看得到；紀錄：全服最速・我的最速・通關次數一行 */
+.xrw { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.xrw .t { font-size: 11.5px; color: #a99f88; margin-right: 2px; letter-spacing: 1px; }
+.xc { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; font-size: 12.5px; font-weight: bold; color: #fff3cf; background: #0000003a; border: 1px solid #d9b45a33; border-radius: 3px; white-space: nowrap; }
+.xc .ico { width: 18px; height: 18px; } .xc.gd { color: #ffd766; } .xc.fst { color: #ffb45a; border-color: #ffb45a55; } .xc.ok { color: #8fe08a; font-weight: normal; border-color: #4a7a3a88; }
+.xrec { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: #a99f88; padding: 3px 6px; background: #0000002a; border-radius: 3px; }
+.xrec em { font: bold 14px/1 "Trebuchet MS", sans-serif; font-style: normal; color: #fff3cf; margin: 0 4px 0 2px; } .xrec .top em { color: #ffd766; text-shadow: 0 0 6px #c2410c; }
+.xrec b { font-size: 12px; } .xrec .no { color: #6a6250; font-weight: normal; text-shadow: none; } .xrec .n { margin-left: auto; }
 /* 紀錄與掉落物 */
 .xinfo { display: grid; grid-template-columns: 1fr; gap: 6px; padding-top: 6px; border-top: 1px solid #d9b45a55; }
 .xinfo.soon { display: block; color: #8a8169; text-align: center; padding: 10px 0; }
@@ -616,9 +615,11 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .xdr img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
 .xdr i { font-style: normal; color: #5a5242; font-size: 14px; }
 .xdr:hover span { filter: brightness(1.3); } .xdr.sel span { filter: brightness(1.35) drop-shadow(0 0 4px #ffd766); }
+.xdh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .xdh > b { font-size: 12.5px; color: var(--gold); letter-spacing: 2px; } .xdh .xsrc { margin-top: 0; }
 .xdd { margin-top: 3px; min-height: 34px; font-size: 11.5px; line-height: 1.45; color: #b9ad90; } .xdd b { color: #e3d6b4; margin-right: 5px; }
 /* 出征技能列 */
-.xjob { display: flex; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid #d9b45a55; }
+.xload { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid #d9b45a55; }
+.xjob { display: flex; align-items: center; gap: 8px; }
 .xjob .t { font-size: 12px; color: #a99f88; white-space: nowrap; } .xjob .ch { flex: 1; display: flex; gap: 3px; }
 .xjob .ch i { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--gold2); background: radial-gradient(circle at 35% 30%, #3a3324, #110f0b); display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; font-weight: bold; text-shadow: 0 0 5px currentColor; }
 .xjob .btn { min-width: 0; padding: 3px 10px; font-size: 12.5px; }
@@ -626,13 +627,23 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .xgo { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .xreq { font-size: 11.5px; color: #ff9a7a; text-align: center; }
 .xgo .btn.big { min-width: 0; padding: 7px 10px; font-size: 17px; }
-/* 直式手機 */
-#expWin.port { width: 340px; }
-#expWin.port .xs { width: 52px; } #expWin.port .xban { height: 150px; } #expWin.port .xbt b { font-size: 21px; }
-#expWin.port .xinfo { grid-template-columns: 1fr; gap: 6px; }
-#expWin.port .xrun { grid-template-columns: 1fr 1fr; } #expWin.port .xr.top { grid-column: 1 / -1; flex-direction: row; gap: 8px; } #expWin.port .xd { min-height: 56px; }
-/* 橫式手機：橫幅變矮 */
-#expWin.flat { width: 600px; } #expWin.flat .xlore { display: none; } #expWin.flat .xban { height: 120px; } #expWin.flat .xbt b { font-size: 21px; } #expWin.flat .xboss { display: none; }
+.xcol { display: contents; } /* 左欄（選副本）／右欄（獎勵與出發）：只在橫式手機變成兩欄 */
+/* 直式手機：寬度填滿，內容在視窗裡捲動，出征按鈕固定在底部 */
+#expWin.port { width: 340px; display: flex; flex-direction: column; }
+#expWin.port #expBody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#expWin.port .xcol > * { flex-shrink: 0; } /* 捲動的欄裡，橫幅等區塊不被壓扁 */
+#expWin.port .xs { width: 64px; } #expWin.port .xs u { font-size: 10px; } #expWin.port .xban { height: 150px; } #expWin.port .xbt b { font-size: 21px; }
+#expWin.port .xd { min-height: 56px; }
+.xfoot { display: contents; }
+#expWin.port .xfoot, #expWin.flat .xfoot { position: sticky; bottom: 0; z-index: 1; margin-top: auto; display: flex; flex-direction: column; gap: 5px; padding-top: 4px; background: #1d1812; box-shadow: 0 -8px 8px -4px #1d1812; }
+/* 橫式手機：左右兩欄（左＝章節・BOSS・難度；右＝獎勵・戰利品・出征配置，自己捲動），縮放維持在 1 左右而不是整個縮小 */
+#expWin.flat { width: 720px; display: flex; flex-direction: column; padding-top: 6px; padding-bottom: 6px; }
+#expWin.flat .wtitle { height: 18px; margin-bottom: 4px; padding-bottom: 2px; font-size: 14px; }
+#expWin.flat #expBody { flex: 1; min-height: 0; display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: 10px; }
+#expWin.flat .xcol { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+#expWin.flat .xcr { overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+#expWin.flat .xlore { display: none; } #expWin.flat .xban { flex: 1; min-height: 96px; height: auto; } #expWin.flat .xbt b { font-size: 20px; }
+#expWin.flat .xs { width: 80px; } #expWin.flat .xinfo { padding-top: 4px; }
 
 /* ---------- 裝備強化（#forge，鐵匠葛倫）：win 外框、slot 格子，和背包／裝備同一套美術 ---------- */
 .slot .en { position: absolute; left: 4px; top: 3px; font: bold 10.5px/1 "Trebuchet MS", sans-serif; font-style: normal; color: #ffd766; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
