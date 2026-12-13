@@ -15481,7 +15481,7 @@ async function acctSync(fresh) {
             if (saveKey !== key || m.dirty || stale || (m.rev | 0) !== r.rev) useSave(key, r.data)
             ACCT.rev = r.rev; ACCT.dirty = false
         }
-        ACCT.ready = true
+        ACCT.ready = true; ACCT.upChk = true // 登入（含重新登入）時確認版本：upTick 在不是戰鬥的時候查（建立角色等畫面結束後）
         if (ACCT.name && save.name !== ACCT.name) { save.name = ACCT.name; putSave(); ACCT.dirty = true }
         putMeta(); applyTester()
         if (ACCT.dirty) ACCT.timer = setTimeout(() => cloudPush('sync'), 500)
@@ -17098,11 +17098,12 @@ async function rsFire(known) {
 }
 // 重新載入最新版本：清掉 Service Worker 快取的遊戲頁、請它檢查更新，再用帶參數的新網址載入（不會拿到瀏覽器或 CDN 快取的舊頁面）。
 // hard：連 Service Worker 一起註銷（上一次重新載入後仍是舊版時用）
-async function rsReload(hard) {
-    try { sessionStorage.setItem(RS_KEY, String(Date.now())) } catch (_) { }
+// mark = false：一般的版本更新（upGo）用，不顯示「伺服器重啟完成」
+async function rsReload(hard, mark = true) {
+    if (mark) try { sessionStorage.setItem(RS_KEY, String(Date.now())) } catch (_) { }
     try {
         await Promise.race([(async () => {
-            if (window.caches) { const c = await caches.open('ol-page'); await c.delete(new URL('index.html', location.origin + location.pathname.replace(/[^/]*$/, '')).href) }
+            if (window.caches) { const c = await caches.open(BETA ? 'olb-page' : 'ol-page'); await c.delete(new URL('index.html', location.origin + location.pathname.replace(/[^/]*$/, '')).href) }
             if (SW_ON) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await (hard ? reg.unregister() : reg.update()) }
         })(), wait(4000)])
     } catch (e) { console.warn('rs reload', e) }
@@ -17130,6 +17131,61 @@ async function rsOutdated() {
     }
 }
 function rsUnwait() { RS.wait = false; show('#rsBlock', false) }
+// ───────────────────────── 版本更新提示（不重啟的發布）─────────────────────────
+// 大多數發布不做全服重啟：開著不關的分頁、手機背景、加到主畫面的遊戲會一直停在舊版。這裡只在「不是戰鬥」的時候
+// （登入畫面、城鎮、結算畫面）向線上確認目前部署的版本（rsDeployed：不經過任何快取），有新版就：
+//   登入畫面（還沒開始玩）→ 自動重新載入一次；城鎮 → 上方顯示「新版本・更新」，玩家自己按（不強制，不打斷交易、對話、團本）。
+// 更新前一定先等結算與存檔同步完成；同步不了（斷線）就不更新。更新只清 Service Worker 的遊戲頁快取，不碰存檔、登入資訊與設定（localStorage）。
+// 戰鬥、觀戰、團本中不查詢也不更新（戰鬥中不增加網路請求）。重大安全更新另用全服重啟的「要求版本」（RS.minV）強制。
+const UP_KEY = 'oldland-survivors-up'
+const UP = { v: 0, last: performance.now(), did: false, busy: false, going: false, auto: false } // last 從開頁算：頁面本身剛向網路確認過
+const upCalm = () => (state === 'menu' || state === 'town' || state === 'over') && !(G && G.raid && state !== 'over')
+const upTries = (v) => { try { const o = JSON.parse(sessionStorage.getItem(UP_KEY) || 'null'); return o && o.v === v ? o.n | 0 : 0 } catch (_) { return 0 } }
+async function upCheck(force) {
+    if (UP.busy || UP.going || RS.firing || RS.wait || document.hidden || !upCalm()) return
+    if (!force && performance.now() - UP.last < 600000) return // 平常 10 分鐘最多查一次（約 16 KB）
+    if (UP.did && performance.now() - UP.last < 60000) return // 任何情況下 1 分鐘最多一次
+    UP.busy = true; UP.did = true; UP.last = performance.now()
+    const v = await rsDeployed(RS.ch); UP.busy = false
+    if (v > CLIENT_V && v > UP.v) { UP.v = v; upTick() }
+}
+// 每秒：顯示／隱藏更新按鈕、定時檢查
+function upTick() {
+    const calm = upCalm(), rs = !$('#rsBar').classList.contains('hidden') || RS.firing || RS.wait
+    const on = UP.v > CLIENT_V && (state === 'town' || state === 'menu') && !rs && !UP.going // 結算畫面不顯示：回城後再提示
+    const b = $('#upBar')
+    if (b.classList.contains('hidden') === on) show('#upBar', on)
+    if (on) b.classList.toggle('town', state === 'town' && !townBusy())
+    if (calm && !rs && ACCT.upChk && !UP.busy) { ACCT.upChk = false; upCheck(true) }
+    else if (calm && !rs && !UP.v) upCheck(false)
+    // 登入畫面還沒開始玩：自動更新一次（同一個版本只自動一次，避免舊快取造成重複重新載入）
+    if (on && state === 'menu' && !UP.auto && !upTries(UP.v) && !ACCT.busy && !ACCT.dirty && !ACCT.syncing && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { UP.auto = true; upGo(true) }
+}
+async function upGo(auto) {
+    if (UP.going) return
+    if (!upCalm() || (RAID && RAID.busy()) || TOWNQ.busy) { acctNote('請先回到城鎮、關閉討伐團視窗後再更新。', 5000); return }
+    UP.going = true; show('#upBar', false)
+    rsBlock('更新遊戲', '正在保存資料…', '更新完成後會回到登入畫面，帳號維持登入狀態。'); show('#rsReload', false); show('#rsGM', false)
+    for (let i = 0; i < 80 && SETTLE.busy; i++) await wait(250)
+    for (let i = 0; i < 60 && ACCT.user && ACCT.ready && !ACCT.banned && (ACCT.dirty || ACCT.busy || TOWNQ.busy); i++) { if (ACCT.dirty && !ACCT.busy) cloudPush('update'); await wait(250) }
+    if (SETTLE.busy || (ACCT.user && ACCT.ready && !ACCT.banned && (ACCT.dirty || ACCT.busy))) { // 存檔還沒同步完成（多半是網路斷了）：不更新，下次再試
+        UP.going = false; show('#rsBlock', false); if (!auto) acctNote('☁ 存檔還在同步，暫時不能更新。請確認網路後再按一次。', 7000); return
+    }
+    const n = upTries(UP.v); try { sessionStorage.setItem(UP_KEY, JSON.stringify({ v: UP.v, n: n + 1 })) } catch (_) { }
+    $('#rsStep').textContent = '正在載入最新版本…'; $('#rsNote').textContent = ''
+    if (window.OL_VOICE) { try { window.OL_VOICE.leave('update'); await wait(300) } catch (_) { } } // 先離開酒館語音（斷線、停止麥克風），不靠頁面卸載的時機
+    await rsReload(n > 0, false) // 上一次更新後還是舊版（Service Worker 給了舊快取）：這次連 Service Worker 一起重新註冊
+}
+function upInit() {
+    try { // 剛更新完：告訴玩家結果；更新成功就清掉紀錄
+        const o = JSON.parse(sessionStorage.getItem(UP_KEY) || 'null')
+        if (o && CLIENT_V >= o.v) { sessionStorage.removeItem(UP_KEY); setTimeout(() => acctNote('✅ 已更新到最新版本。', 6000), 800) }
+    } catch (_) { }
+    $('#upBar').onclick = () => upGo(false)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && performance.now() - UP.last > 180000) upCheck(true) }) // 手機從背景回來
+    window.addEventListener('pageshow', (e) => { if (e.persisted) upCheck(true) })
+    setInterval(upTick, 1000)
+}
 // GM 排定／取消之後：透過大廳連線請所有人立刻向伺服器再查一次（不在城鎮時臨時連一下）
 function rsPing() {
     try {
@@ -17384,6 +17440,7 @@ function swPrune() {
 bootLoad()
 refreshMenu()
 rsInit()
+upInit()
 requestAnimationFrame(frame)
 
 // debug / test hooks
@@ -17407,7 +17464,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
-window.__game = { get RAID() { return RAID }, chatLine, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { get RAID() { return RAID }, chatLine, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
