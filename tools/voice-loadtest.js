@@ -72,7 +72,7 @@
             for (const x of B.in) {
                 const y = A.in.find((z) => z.from === x.from) || { pr: 0, pl: 0, b: 0, e: 0, ts: 0, cs: 0, jbd: 0, jbe: 0 }
                 streams++; pr += x.pr - y.pr; pl += Math.max(0, x.pl - y.pl); bin += x.b - y.b; ts += x.ts - y.ts; cs2 += x.cs - y.cs; jbd += x.jbd - y.jbd; jbe += x.jbe - y.jbe; jit.push(x.j)
-                if (x.e - y.e <= 0) silentStreams++
+                if ((x.b - y.b) * 8 / sec < 8000) silentStreams++ // 平均不到 8 kbps ＝ 只剩 DTX 的靜音封包（音量 0 播放時 totalAudioEnergy 不準，改看位元率）
             }
             if (B.out && A.out) { bout += B.out.b - A.out.b; if (B.out.rtt != null) rtts.push(B.out.rtt) }
             if (B.pair) { if (B.pair.rtt != null) rtts.push(B.pair.rtt); const k2 = B.pair.type + '/' + B.pair.proto + (B.pair.relay ? '/' + B.pair.relay : ''); pairs[k2] = (pairs[k2] || 0) + 1 }
@@ -97,10 +97,14 @@
     // 權限探測：A 用壓測憑證（權限與遊戲簽發的一樣），B 在同一房間旁觀，看 A 越權的東西有沒有真的到 B
     async function probe(url, ta, tb) {
         const o = {}, A = new LK.Room(), B = new LK.Room()
-        let gotData = 0, gotVideo = 0
+        let gotData = 0, gotVideo = 0, nameEv = 0, metaEv = 0
         B.on(LK.RoomEvent.DataReceived, () => { gotData++ }).on(LK.RoomEvent.TrackPublished, (pub) => { if (pub.kind === 'video') gotVideo++ })
-        await B.connect(url, tb); await A.connect(url, ta); await sleep(1500)
+            .on(LK.RoomEvent.ParticipantNameChanged, () => { nameEv++ }).on(LK.RoomEvent.ParticipantMetadataChanged, () => { metaEv++ })
+        await B.connect(url, tb); await A.connect(url, ta)
         const lp = A.localParticipant, P = lp.permissions || {}
+        const seenA = () => [...B.remoteParticipants.values()].find((p) => p.identity === lp.identity)
+        for (let i = 0; i < 40 && !seenA(); i++) await sleep(250) // 等 B 收到 A 的資料，才能比較「之前／之後」
+        const name0 = seenA() && seenA().name, meta0 = seenA() && seenA().metadata
         o.perm = { canPublishData: P.canPublishData, sources: P.canPublishSources, canUpdateMetadata: P.canUpdateMetadata, hidden: P.hidden, recorder: P.recorder }
         try { await tmo(lp.publishData(new TextEncoder().encode('probe'), { reliable: true }), 8000); o.data = 'call returned' } catch (e) { o.data = 'error: ' + msg(e) }
         const cv = document.createElement('canvas'); cv.width = 160; cv.height = 120; const cx = cv.getContext('2d')
@@ -110,12 +114,10 @@
             try { await tmo(lp.publishTrack(vt, { source: LK.Track.Source[src] }), 10000); o['video_' + src] = 'call returned' } catch (e) { o['video_' + src] = 'error: ' + msg(e) }
         }
         clearInterval(iv)
-        const seenA = () => [...B.remoteParticipants.values()].find((p) => p.identity === lp.identity)
-        const name0 = seenA() && seenA().name, meta0 = seenA() && seenA().metadata
         try { await tmo(lp.setMetadata('{"g":1}'), 8000); o.meta = 'call returned' } catch (e) { o.meta = 'error: ' + msg(e) }
         try { await tmo(lp.setName('GM'), 8000); o.name = 'call returned' } catch (e) { o.name = 'error: ' + msg(e) }
         await sleep(3000)
-        o.observer = { dataReceived: gotData, videoTracksSeen: gotVideo, nameChanged: !!seenA() && seenA().name !== name0, metadataChanged: !!seenA() && seenA().metadata !== meta0 }
+        o.observer = { seen: !!seenA(), dataReceived: gotData, videoTracksSeen: gotVideo, nameChanged: nameEv > 0 || (!!seenA() && seenA().name !== name0), metadataChanged: metaEv > 0 || (!!seenA() && seenA().metadata !== meta0) }
         A.disconnect(); B.disconnect()
         // 竄改憑證：改房名、假冒 GM、打開資料頻道，簽章不變
         const b64d = (x) => decodeURIComponent(escape(atob(x.replace(/-/g, '+').replace(/_/g, '/'))))
@@ -182,7 +184,7 @@
     async function beta(cfg) {
         const W = window.__OL_LT = { log: [], status: null, cmd: '', result: null, running: true }
         const io = { log: (m) => { W.log.push(new Date().toISOString().slice(11, 19) + ' ' + m) }, status: (o) => { W.status = o }, cmd: () => W.cmd }
-        if (!window.LivekitClient) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'src/livekit-client.umd.js?v=' + (((document.querySelector('script[src*="voice.js"]') || {}).src || '').split('v=')[1] || '1'); s.onload = ok; s.onerror = no; document.head.appendChild(s) })
+        try { if (!window.LivekitClient) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = ((document.querySelector('script[src*="voice.js"]') || {}).src || 'src/voice.js').replace(/voice\.js/, 'livekit-client.umd.js'); s.onload = ok; s.onerror = no; document.head.appendChild(s) }) } catch (e) { io.log('載入 LiveKit SDK 失敗'); W.result = { ok: false, err: 'sdk' }; W.running = false; return }
         const rpc = (fn, a) => window.OLAccount.rpc(fn, a)
         const need = Math.max(2, ...(cfg.scenarios || []).map((x) => x.n))
         const a = await rpc('gm_voice_test_tokens', { p_room: 'loadtest', p_n: need })
