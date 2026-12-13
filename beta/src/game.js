@@ -574,7 +574,7 @@ const WEAPONS = {
     // 血弓使（弓手二轉）
     bbow: { cls: 'bloodarcher', name: '血棘箭', g: '棘', c: '#ff6a7a', desc: ['向最近的敵人射出血棘箭，種下 1 根血棘並取回一點血債；每第 4 發是付出 2% 生命的「血噬箭」：260% 傷害、貫穿 3 個敵人，命中時爆開並種下 2 根血棘'] },
     brecall: { cls: 'bloodarcher', job: true, name: '萬棘歸心', g: '歸', c: '#ff4a6a', desc: ['把附近敵人身上的血棘全部拔回來：每根血棘都造成傷害並取回血債（附近沒有血棘時，改為扇形射出 6 支血棘箭）'] },
-    bsac: { cls: 'bloodarcher', job: true, name: '血祭連射', g: '祭', c: '#ff3a4a', desc: ['付出 6% 生命，0.6 秒內向視野內的敵人連射 10 支追蹤的血箭；付出的生命越多，血箭越強（生命 20% 以下時不付出，威力較弱）'] },
+    bsac: { cls: 'bloodarcher', job: true, name: '血祭連射', g: '祭', c: '#ff3a4a', desc: ['付出 6% 生命，0.6 秒內向視野內的敵人連射 10 支追蹤的血箭；付出的生命越多，血箭越強（生命 20% 以下時不付出，威力較弱；首領在場時是 35%）'] },
     bchain: { cls: 'bloodarcher', job: true, name: '血縛之鏈', g: '縛', c: '#c0203a', desc: ['以血之鎖鏈鉤住最強的敵人 4 秒：緩速、每 0.5 秒汲取傷害並取回血債；鎖鏈上的其他敵人也會被割傷'] },
     bcomet: { cls: 'bloodarcher', job: true, name: '緋紅彗星', g: '彗', c: '#ff2a4a', desc: ['付出 10% 生命蓄力 0.7 秒，化為血之彗星貫穿直線上的所有敵人，並留下 3 秒血河（河上的敵人持續受傷，並為你取回血債）'] },
     // 劍豪（武士二轉）
@@ -4822,11 +4822,14 @@ const baTh = (e) => (e.bthT > G.t ? e.bth || 0 : 0)
 function baThorn(e, n = 1) { if (!e || e.hp <= 0) return; e.bth = Math.min(baCap(), baTh(e) + n); e.bthT = G.t + 8 }
 const baDebtX = () => 1 + Math.min(0.2 + 0.05 * J('bl_debt'), 0.5 * (G.bdt || 0) / G.p.maxHp)
 // 付出生命：目前生命的 pct（不會致死；生命 20% 以下不付出 → 回傳 0，技能照放但效果較弱）。回傳付出的量（佔最大生命的比例）
+// 首領（小王、終局王）在場時門檻提高到 35%（2026-12-13，第三章 Beta）：墮落之王在困難的一擊約是血弓使最大生命的 3 成，
+//   門檻 20% 時血弓使會自己把生命付到「挨一下就倒」的範圍，再好的走位也救不回來。一般清怪時照舊 20%。
 // 能量技期間不付出生命，效果照「付出了」計算
+const BA_PAY_BOSS = 0.35
 function baPay(pct) {
     const p = G.p
     if (G.ovT > 0) return pct
-    if (p.dead || p.hp <= p.maxHp * 0.2) return 0
+    if (p.dead || p.hp <= p.maxHp * (G.boss && G.boss.hp > 0 ? BA_PAY_BOSS : 0.2)) return 0
     const v = Math.min(p.hp - 1, p.hp * pct); if (!(v > 0)) return 0
     p.hp -= v; G.bdt = Math.min(p.maxHp - p.hp, (G.bdt || 0) + v)
     acGain(0.2 * (v / p.maxHp) * 100); addNum(p.x, p.y - 60, '-' + Math.round(v), '#c0203a')
