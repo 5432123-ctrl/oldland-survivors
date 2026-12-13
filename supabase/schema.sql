@@ -800,11 +800,13 @@ language sql immutable set search_path = '' as $$
 $$;
 -- 這個職業穿得上嗎（p_cls 空白 = 不限）：通用、自己職業的、或借穿的職業（game_config.loot 的 wear）。和 src/loot.js 的 wearOK 一樣
 -- v1.1.1：借穿只限武器以外（items.w = 1 是武器）：弓手不能拿法杖、武士不能拿騎士劍
+-- 第三章（2026-12-13）：items.c 可以是二轉職業本身（只有它能穿）；items.a = 1 的裝備只有二轉職業能穿（p_cls 是一轉職業時不行）
 create or replace function public._wear_ok(p_k text, p_cls text, p_cfg jsonb) returns boolean
 language sql immutable set search_path = '' as $$
     select coalesce(p_cls, '') = '' or (p_cfg -> 'items' -> p_k ->> 'c') is null
-        or (p_cfg -> 'items' -> p_k ->> 'c') in (p_cls, public._cls_base(p_cls, p_cfg)) -- 進階職業（二轉）沿用一轉職業的裝備與武器
-        or ((p_cfg -> 'items' -> p_k ->> 'c') = (p_cfg -> 'wear' ->> public._cls_base(p_cls, p_cfg)) and coalesce((p_cfg -> 'items' -> p_k ->> 'w')::integer, 0) <> 1)
+        or (((p_cfg -> 'items' -> p_k ->> 'c') in (p_cls, public._cls_base(p_cls, p_cfg)) -- 進階職業（二轉）沿用一轉職業的裝備與武器
+            or ((p_cfg -> 'items' -> p_k ->> 'c') = (p_cfg -> 'wear' ->> public._cls_base(p_cls, p_cfg)) and coalesce((p_cfg -> 'items' -> p_k ->> 'w')::integer, 0) <> 1))
+           and (coalesce((p_cfg -> 'items' -> p_k ->> 'a')::integer, 0) = 0 or public._cls_base(p_cls, p_cfg) <> p_cls))
 $$;
 
 -- v1.1.1 測試中的新道具保護：只存在測試設定（loot_beta）、正式設定（loot）還沒有的道具，舊版用戶端讀檔時會當成「不認得的道具」丟掉。
@@ -1168,7 +1170,7 @@ begin
         if el < 60 or r.elites >= public._elite_cap(dg, r.diff, el) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if; -- 依出怪規則驗證精英數
     end if;
     -- 這個難度的掉落機率表（超過長度取最後一列）：精英用 pe，王・終局王用 pq。各擲一次，不保證掉裝備
-    pq := case when b is null then coalesce(c -> 'pe', c -> 'pq') when p_src = 'king' then coalesce(c -> 'pk', c -> 'pq') else coalesce(c -> 'pl', c -> 'pq') end; -- 精英 pe、王 pk、終局王 pl（舊設定：王與終局王共用 pq）
+    pq := case when b is null then coalesce(dg -> 'pe', c -> 'pe', c -> 'pq') when p_src = 'king' then coalesce(dg -> 'pk', c -> 'pk', c -> 'pq') else coalesce(dg -> 'pl', c -> 'pl', c -> 'pq') end; -- 精英 pe、王 pk、終局王 pl（舊設定：王與終局王共用 pq）；第三章起副本可以有自己的表（dg.pe／pk／pl）
     pq := pq -> least(r.diff, jsonb_array_length(pq) - 1);
     -- 還沒開放的品質（> qmax，例如金裝）直接截掉：機率不轉給其他品質，算沒掉
     select jsonb_agg(t.x order by t.i) into pq from jsonb_array_elements(pq) with ordinality t(x, i)

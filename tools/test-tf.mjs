@@ -49,9 +49,9 @@ for (const fn of ['_tf_drop', '_soul_env', '_tf_on', '_tf_log', '_tf_bc', '_tf_m
 
 // ── 2. 測試補給、存檔守衛
 let s = await sv(T)
-r = await call(T, 'tf_kit', { p_rev: s.rev })
+r = await call(T, 'tf_kit', { p_rev: s.rev }); const kitN = r.ok ? r.un.length + Object.values(r.bank).reduce((a, b) => a + b, 0) : -1 // 補給的魂魄總數（流水紀錄每個一筆）
 ok(r.ok && cards(r.data) === 0 && cnt(r.data, 'tfscroll') === 0 && !r.data.dia && r.data.gold === s.data.gold && JSON.stringify(r.data) === JSON.stringify(s.data) && r.tdia === 3000 && r.tw && r.tw.dia === 3000 && r.tw.gold === 200000 && r.tw.sc === 20
-    && r.un.length === 13 && r.bank.slime === 4 && r.bank.goblin === 4 && r.bank.warrior === 3 && r.bank.gking === 1 && !('lich' in r.bank) && r.rev === s.rev + 1, '測試補給：每種魂魄直接入庫（第一個收服、其餘進魂魄庫）＋Beta 測試錢包（3,000 測試鑽石、200,000 測試金幣、20 張測試招魂幡）；存檔內容完全不變、背包沒有招魂幡', r.reason || [r.un, r.bank, r.tw])
+    && r.un.length === Object.keys(TF.forms).length && r.bank.slime === 4 && r.bank.goblin === 4 && r.bank.warrior === 3 && r.bank.gking === 1 && !('lich' in r.bank) && r.rev === s.rev + 1, '測試補給：每種魂魄直接入庫（第一個收服、其餘進魂魄庫）＋Beta 測試錢包（3,000 測試鑽石、200,000 測試金幣、20 張測試招魂幡）；存檔內容完全不變、背包沒有招魂幡', r.reason || [r.un, r.bank, r.tw])
 { const w = await tw(T); ok(w.dia === 3000 && w.gold === 200000 && w.sc === 20 && cnt((await sv(T)).data, 'tfscroll') === 0, '測試補給寫在 soul_tdia（測試錢包），不在背包', w) }
 { const a = (await db.query(`select detail from public.audit_log where action = 'tf_kit' and actor = $1`, [T])).rows; ok(a.length === 1 && a[0].detail.tgold === 200000 && a[0].detail.tsc === 20 && a[0].detail.tdia === 3000, '測試補給稽核紀錄標明測試貨幣（tdia／tgold／tsc）', a) }
 r = await call(T, 'tf_kit', { p_rev: (await sv(T)).rev }); ok(!r.ok && r.reason === 'cooldown', '測試補給冷卻中', r)
@@ -127,7 +127,7 @@ await setBank(T2, {}); await setSave(T2, mkSave({ gold: 5, dia: 6, uid: 300 }));
 const qn = [0, 0, 0, 0, 0], fn = {}; let NN = 0
 for (let i = 0; i < 1500; i++) { s = await sv(T2); r = await call(T2, 'soul_summon', { p_kind: 'n', p_n: 1, p_rev: s.rev, p_key: key() }); if (!r.ok) { ok(false, '普通招魂抽樣失敗', r); break } NN++; qn[r.res[0].q]++; fn[r.res[0].f] = (fn[r.res[0].f] || 0) + 1 }
 ok(NN === 1500 && qn[3] === 0 && qn[4] === 0 && Math.abs(qn[0] / NN - 0.85) < 0.04 && Math.abs(qn[1] / NN - 0.145) < 0.04 && qn[2] / NN < 0.02, `普通招魂 ${NN} 次：白 ${(qn[0] / NN * 100).toFixed(1)}%／綠 ${(qn[1] / NN * 100).toFixed(1)}%／藍 ${(qn[2] / NN * 100).toFixed(2)}%，沒有紫紅`, qn)
-ok(QF(0).every((f) => Math.abs((fn[f] || 0) / qn[0] - 1 / 3) < 0.06) && !fn.dk, '同品質的魂魄機率均分（白色三種各約 1/3），沒有死亡騎士', fn)
+ok(QF(0).every((f) => Math.abs((fn[f] || 0) / qn[0] - 1 / QF(0).length) < 0.06) && !fn.dk, `同品質的魂魄機率均分（白色 ${QF(0).length} 種各約 1/${QF(0).length}），沒有死亡騎士`, fn)
 ok((await tw(T2)).gold === 1e9 - 1500 * 10000 && (await sv(T2)).data.gold === 5, '抽樣期間測試金幣扣款總額正確（存檔金幣不動）')
 const hq = [0, 0, 0, 0, 0]; let HN = 0
 for (let i = 0; i < 400; i++) { s = await sv(T2); r = await call(T2, 'soul_summon', { p_kind: 'h', p_n: 10, p_rev: s.rev, p_key: key() }); if (!r.ok) { ok(false, '高級招魂抽樣失敗', r); break } for (const x of r.res) { HN++; hq[x.q]++; if (x.f === 'dk') hq[0] = -1e9 } }
@@ -184,10 +184,10 @@ bk = await bank(T); const u3 = await un(T)
 ok(nws === u3.length - 1 && Object.values(bk).reduce((a, b) => a + b, 0) === 4000 - 700 * 4 + 700 - nws && (await tw(T)).gold === 1e7 - 700 * TF.fuse.fee[0] && (await sv(T)).data.gold === 777, '融合 700 次：材料、結果（新收服＋入庫）與手續費（測試金幣）的總帳正確，存檔金幣不動', [bk, u3, nws])
 await db.query(`update public.game_config set v = jsonb_set(v, '{tf,fuse,up}', '[1,1,1,1]') where k = 'loot_beta'`)
 await setBank(T, { gking: 4 }, ['gking']); s = await sv(T); r = await call(T, 'soul_fuse', { p_souls: { gking: 4 }, p_rev: s.rev, p_key: 'fuse-key-0005' })
-ok(r.ok && r.up && r.q === 4 && ['glord', 'lich'].includes(r.got) && r.new === true && r.bc > 0 && (await db.query(`select data from public.world_bc where ukey like 'sf:%fuse-key-0005'`)).rows[0].data.src === 'fuse', '紫色升紅色：新收服、世界廣播（src = fuse）', r)
+ok(r.ok && r.up && r.q === 4 && QF(4).includes(r.got) && r.new === true && r.bc > 0 && (await db.query(`select data from public.world_bc where ukey like 'sf:%fuse-key-0005'`)).rows[0].data.src === 'fuse', '紫色升紅色：新收服、世界廣播（src = fuse）', r)
 await db.query(`update public.game_config set v = jsonb_set(v, '{tf,fuse,up}', $1::jsonb) where k = 'loot_beta'`, [JSON.stringify(TF.fuse.up)])
 const lg = (await db.query(`select ev, count(*)::int c, sum(gold)::int g from public.tf_log where user_id = $1 group by 1`, [T])).rows
-ok(lg.find((x) => x.ev === 'fuse').c === tot + 2 && lg.find((x) => x.ev === 'sum').c >= 14 && lg.find((x) => x.ev === 'kit').c === 48, '流水紀錄：融合、招魂、補給各有紀錄', lg)
+ok(lg.find((x) => x.ev === 'fuse').c === tot + 2 && lg.find((x) => x.ev === 'sum').c >= 14 && lg.find((x) => x.ev === 'kit').c === kitN, '流水紀錄：融合、招魂、補給各有紀錄', lg)
 ok((await db.query(`select count(*)::int c from public.audit_log where action in ('soul_summon', 'soul_fuse') and actor = $1`, [T])).rows[0].c >= tot + 2 + 5, '招魂與融合都有稽核紀錄')
 
 // ── 5. 買卷軸

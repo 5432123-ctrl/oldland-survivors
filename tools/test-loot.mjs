@@ -183,10 +183,10 @@ r = await call(B, 'save_put', { p_data: t, p_rev: 2 }); ok(r.ok && r.fixed, '切
 
 // ── 大量擲骰：每個副本・難度都不會出錯，品質不超出該難度的範圍（普通 綠～藍、困難 綠～紫、地獄 藍～紅；金裝暫時封鎖；轉盤也一樣） ──
 const G = await user('g@example.com'); await call(G, 'account_bootstrap', {}); await db.query(`update public.profiles set role = 'gm' where id = $1`, [G]) // GM：用 loot_beta（新掉落池），不受解鎖限制
-const QR = [[0, 2], [0, 3], [2, 4]]
+const QR0 = [[0, 2], [0, 3], [2, 4]], QRD = { castle: [[0, 4], [1, 4], [2, 4]] } // 第三章〈失落的王城〉（二轉基準）有自己的品質表：普通 白～紅、困難 綠～紅、地獄 藍～紅
 ok(C.qmax === 4, '目前開放到紅裝（qmax = 4）')
 for (const dg of Object.keys(C.dg)) {
-    const D = C.dg[dg], dist = []
+    const D = C.dg[dg], dist = [], QR = QRD[dg] || QR0
     ok(L.nDiff(dg) === 3, `${dg} 有三個難度`)
     for (let diff = 0; diff < L.nDiff(dg); diff++) {
         const q = [0, 0, 0, 0, 0, 0], qe = [0, 0, 0, 0, 0, 0], KN = L.at(D.kmax, diff); let bad = 0, out = [], ek = 0
@@ -242,7 +242,7 @@ for (const [nm, tb] of [['精英', 'elite'], ['王', 'king']]) for (let diff = 0
 for (let diff = 0; diff < 3; diff++) {
     const N = 3000, rows = (await db.query(`select public._board_make($1::jsonb, ${diff}, 'swordsman', $2::jsonb) b from generate_series(1, ${N})`, [JSON.stringify(C.dg.goblin), JSON.stringify(C)])).rows
     const avg = [0, 0, 0, 0, 0, 0], shapes = new Set(); let bad = 0
-    const check = (b) => { if (b.length !== L.BOARD_N || Math.abs(b.reduce((a, c) => a + +c[2], 0) - 100) > 0.01) return 1; for (const [k] of b) if (L.GEAR[k] && (L.GEAR[k].q < QR[diff][0] || L.GEAR[k].q > QR[diff][1] || L.GEAR[k].q > C.qmax || (L.GEAR[k].q === 0 && !L.wearOK(k, 'swordsman')))) return 1; return 0 }
+    const check = (b) => { if (b.length !== L.BOARD_N || Math.abs(b.reduce((a, c) => a + +c[2], 0) - 100) > 0.01) return 1; for (const [k] of b) if (L.GEAR[k] && (L.GEAR[k].q < QR0[diff][0] || L.GEAR[k].q > QR0[diff][1] || L.GEAR[k].q > C.qmax || (L.GEAR[k].q === 0 && !L.wearOK(k, 'swordsman')))) return 1; return 0 }
     for (const { b } of rows) { bad += check(b); shapes.add(b.map((c) => c[0]).join()); for (const [k, , p] of b) if (L.GEAR[k]) avg[L.GEAR[k].q] += +p / N }
     const pq = [0, 0, 0, 0, 0, 0]; for (const [q, a, b, p] of C.dg.goblin.board[diff].g) if (q <= C.qmax) pq[q] = (a + b) / 2 * p // 盤面設定：每格 p%、格數 a～b
     const off = pq.map((p, q) => Math.abs(avg[q] - p) > Math.max(0.15, p * 0.08) ? q : -1).filter((q) => q >= 0)

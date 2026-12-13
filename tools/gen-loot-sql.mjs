@@ -39,13 +39,21 @@ L.CFG.job.nodes = jobNodes()
 const ADV = L.CFG.job.adv || {}, ADV_TEST = !!L.CFG.job.advTest
 L.CFG.job.base = Object.fromEntries(Object.keys(ADV).map((k) => [k, ADV[k].base]))
 for (const k in ADV) if (!L.CFG.job.nodes[k]) throw new Error('二轉職業沒有技能樹：' + k)
-const gear = Object.keys(L.GEAR).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
+const gear = Object.keys(L.GEAR).filter((k) => !(L.CFG.kn && L.CFG.kn.test && !process.argv.includes('--beta') && L.CFG.kn.k.includes(k))).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
 const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot', OUT = BETA ? 'loot-beta.sql' : 'loot.sql'
 // v1.13.0：Beta 測試中的新裝備（CFG.gn.k）在測試設定裡賣價 0——不能賣給商人、不能擺攤（stall_open 只收 sell > 0 的裝備），
 //   一般強化碎裂也不產生破碎精華（enhance_bless）。測試資產不換成真的金幣或材料、不流到一般玩家；正式設定（loot.sql）照常有賣價。
 // 魂魄的經驗加成（tf.xp／tf.jx，2026-12-13 Beta）：測試中（tf.xpTest）只寫進測試設定——正式設定沒有 jx，伺服器 _job_run 就不加 JOB 經驗
 const TFX_TEST = !!(L.CFG.tf && L.CFG.tf.xpTest)
-const CFGOUT = (BETA && L.CFG.gn && L.CFG.gn.test) || (!BETA && ADV_TEST) || (!BETA && TFX_TEST) ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
+// 第三章〈失落的王城〉（2026-12-13 Beta，CFG.kn）：測試中（kn.test）只寫進測試設定，而且測試設定裡王城裝備賣價 0（和 v1.13.0 的 gn.test 同一個做法）；
+//   正式設定拿掉 dg.castle、王城裝備（items／shop.sell）、新魂魄（tf.forms）與副本專屬小王的魂魄——一般玩家的伺服器規則完全不變
+const KN = L.CFG.kn || null, KN_TEST = !!(KN && KN.test)
+const CFGOUT = (BETA && L.CFG.gn && L.CFG.gn.test) || (!BETA && ADV_TEST) || (!BETA && TFX_TEST) || KN ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
+if (KN) delete CFGOUT.kn
+if (KN_TEST && BETA) for (const k of KN.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
+if (KN_TEST && !BETA) { delete CFGOUT.dg.castle; for (const k of KN.k) { delete CFGOUT.items[k]; delete CFGOUT.shop.sell[k] }
+    for (const f of KN.tf) { delete CFGOUT.tf.forms[f]; delete CFGOUT.items['tc_' + f]; delete CFGOUT.stack['tc_' + f] }
+    for (const id in CFGOUT.tf.sets) if (CFGOUT.tf.sets[id].f.some((f) => KN.tf.includes(f))) delete CFGOUT.tf.sets[id] }
 if (!BETA && ADV_TEST) { for (const k in ADV) delete CFGOUT.job.nodes[k]; delete CFGOUT.job.adv }
 if (!BETA && TFX_TEST) { delete CFGOUT.tf.xp; delete CFGOUT.tf.jx }
 delete CFGOUT.job.advTest

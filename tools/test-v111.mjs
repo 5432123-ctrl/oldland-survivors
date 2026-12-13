@@ -52,7 +52,7 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
     ok(['g', 'c'].every((p) => [1, 2, 3, 4].every((q) => atk(`${p}_bow${q}`) === atk(`${p}_staff${q}`) && atk(`${p}_blade${q}`) === atk(`${p}_sword${q}`))), '固定攻擊力：弓 = 同階法杖、刀 = 同階騎士劍（v1.1.0 武器曲線）')
     ok(['archer', 'swordsman'].every((c) => [1, 2, 3, 4].every((q) => Object.keys(L.GEAR).some((k) => L.GEAR[k].cls === c && L.GEAR[k].slot === 'weapon' && L.GEAR[k].q === q))), '弓手、武士綠藍紫紅都有武器')
     const lis = Object.values({ ...L.GEAR, ...L.MISC }).map((I) => I.li).filter((x) => x != null)
-    ok(new Set(lis).size === lis.length && Math.max(...lis) < 140, '圖示格號不重複，且在 loot2.png 的 10×14 範圍內（v1.13.0 起）')
+    ok(new Set(lis).size === lis.length && Math.max(...lis) < 170, '圖示格號不重複，且在 loot2.png 的 10×17 範圍內（v1.13.0 起 14 列，第三章起 17 列）')
 }
 
 // ── 1. 職業與裝備

@@ -2,12 +2,14 @@
   - 預覽-<動作>.png：8 方向 × 全部格（縮 75%）
   - <怪名>-遊戲格式-<格>格.png：列 = 動作×8 方向（idle, walk, attack, hurt, death；
     方向 下、左下、左、左上、上、右上、右、右下），欄 = 格
-用法: python -I build_anim_sheets.py <state資料夾> <輸出資料夾> <怪名> [--trim]
+用法: python -I build_anim_sheets.py <state資料夾> <輸出資料夾> <怪名> [--trim] [--mirror]
 
 每一幀都以「畫布中心」對齊放進格子（PixelLab 的 pivot 是 cell-center；
 同一隻角色不同方向的畫布可能是 124 / 128 / 132，不能左上對齊）。
 --trim：把格子裁成「所有幀實際用到範圍」的最小正方形，且對中心對稱裁切，
-        所以中心錨點不變、只是格子變小（大型王怪很有用：256 → 約 228）。"""
+        所以中心錨點不變、只是格子變小（大型王怪很有用：256 → 約 228）。
+--mirror：缺少的西側方向（左下、左、左上）用東側（右下、右、右上）水平翻轉補上
+        （2026-12-13 失落的王城：一般怪只生成 5 個方向，省下 3/8 的動作額度與時間）。"""
 import sys
 import os
 import glob
@@ -15,6 +17,8 @@ from PIL import Image
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 trim = '--trim' in sys.argv
+mirror = '--mirror' in sys.argv
+MIR = {'south-west': 'south-east', 'west': 'east', 'north-west': 'north-east'}
 state, out, name = args[0], args[1], args[2]
 DIRS = ['south', 'south-west', 'west', 'north-west', 'north', 'north-east', 'east', 'south-east']
 ANIMS = ['idle', 'walk', 'attack', 'hurt', 'death']
@@ -26,6 +30,8 @@ _cache = {}
 def frames(a, d):
     if (a, d) not in _cache:
         _cache[a, d] = [Image.open(f).convert('RGBA') for f in sorted(glob.glob(os.path.join(state, 'animations', a, d, '*.png')))]
+        if not _cache[a, d] and mirror and d in MIR:
+            _cache[a, d] = [f.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for f in frames(a, MIR[d])]
     return _cache[a, d]
 
 
