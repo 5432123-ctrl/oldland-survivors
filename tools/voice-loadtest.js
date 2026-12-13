@@ -1,7 +1,11 @@
 // OLDLAND 語音測試核心（壓測、權限探測、機器人留房）。兩個地方會用：
 //   ① tools/voice-loadtest.html（無頭 Chrome，憑證檔模式）
-//   ② Beta 遊戲頁（GM 已登入）：tools/voice-loadtest.mjs --serve 提供這個檔案，GM 頁面載入後呼叫 OL_LT.beta()，
-//      由伺服器函式 gm_voice_test_tokens 直接在頁面裡拿測試憑證，憑證不經過檔案、網址或對話。
+//   ② Beta 遊戲頁（GM 已登入，先在頁面上點一下讓瀏覽器允許音訊）：在開發者主控台執行
+//        eval(await (await fetch('https://raw.githubusercontent.com/5432123-ctrl/oldland-survivors/<commit>/tools/voice-loadtest.js')).text())
+//        OL_LT.beta({ scenarios: [{ name: '20 人', n: 20, pubs: 3, dur: 60 }], probe: true, hold: true })
+//      頁面用伺服器函式 gm_voice_test_tokens 自己拿測試憑證（只限 Beta 房間、30 分鐘），憑證只在這一頁的記憶體裡，不經過檔案、網址或對話。
+//      進度與結果放在 window.__OL_LT（log、status、result；只有統計與狀態）；hold 階段把 window.__OL_LT.cmd 設成 'rejoin1' 或 'stop' 控制機器人。
+//      （公開網站連不到本機伺服器：瀏覽器會擋公開網頁呼叫 127.0.0.1，所以結果留在頁面裡讀取。）
 // OL_LT.run(cfg, io)：cfg = { url, tokens, tavern, scenarios: [{ name, n, pubs, dur }], probe, hold }；io = { log(m), status(obj), cmd() → 'stop' | 'rejoin<i>' }
 ;(function () {
     'use strict'
@@ -174,25 +178,19 @@
         if (cfg.hold && cfg.tavern && cfg.tavern.length) { await log('▶ 機器人進入房間，等待指令'); hd = await hold(cfg.url, cfg.tavern) }
         return { ok: true, ua: navigator.userAgent, res, probe: pr, hold: hd }
     }
-    // 測試資料回報到本機的 voice-loadtest.mjs（--serve 模式），只送統計與狀態，不送憑證
-    const remote = (base) => ({
-        log: (m) => fetch(base + '/log', { method: 'POST', body: String(m) }),
-        status: (o) => fetch(base + '/status', { method: 'POST', body: JSON.stringify(o) }),
-        cmd: async () => (await fetch(base + '/cmd', { cache: 'no-store' })).text(),
-    })
-    // 在 Beta 遊戲頁執行（GM 已登入）：載入遊戲本身的 SDK、用 gm_voice_test_tokens 拿憑證、跑完把結果送回本機
-    async function beta(base) {
-        const io = remote(base), cfg = await (await fetch(base + '/cfg', { cache: 'no-store' })).json()
+    // 在 Beta 遊戲頁執行（GM 已登入）：載入遊戲本身的 SDK、用 gm_voice_test_tokens 拿憑證；進度與結果放在 window.__OL_LT（只有統計與狀態）
+    async function beta(cfg) {
+        const W = window.__OL_LT = { log: [], status: null, cmd: '', result: null, running: true }
+        const io = { log: (m) => { W.log.push(new Date().toISOString().slice(11, 19) + ' ' + m) }, status: (o) => { W.status = o }, cmd: () => W.cmd }
         if (!window.LivekitClient) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'src/livekit-client.umd.js?v=' + (((document.querySelector('script[src*="voice.js"]') || {}).src || '').split('v=')[1] || '1'); s.onload = ok; s.onerror = no; document.head.appendChild(s) })
         const rpc = (fn, a) => window.OLAccount.rpc(fn, a)
         const need = Math.max(2, ...(cfg.scenarios || []).map((x) => x.n))
         const a = await rpc('gm_voice_test_tokens', { p_room: 'loadtest', p_n: need })
         const b = cfg.hold ? await rpc('gm_voice_test_tokens', { p_room: 'tavern', p_n: 2 }) : { ok: true, tokens: [] }
-        if (!a || !a.ok || !b || !b.ok) { await io.log('拿不到測試憑證：' + JSON.stringify({ a: a && a.reason, b: b && b.reason })); await fetch(base + '/result', { method: 'POST', body: JSON.stringify({ ok: false, err: 'tokens' }) }); return }
+        if (!a || !a.ok || !b || !b.ok) { io.log('拿不到測試憑證：' + JSON.stringify({ a: a && a.reason, b: b && b.reason })); W.result = { ok: false, err: 'tokens' }; W.running = false; return }
         let r
         try { r = await run(Object.assign({}, cfg, { url: a.url, tokens: a.tokens, tavern: b.tokens }), io) } catch (e) { r = { ok: false, err: String(e && e.stack || e).slice(0, 600) } }
-        r.page = 'beta'
-        await fetch(base + '/result', { method: 'POST', body: JSON.stringify(r) })
+        r.page = 'beta'; W.result = r; W.running = false
     }
     window.OL_LT = { run, beta, toneTrack: (i) => toneTrack(i), ctx: () => AC }
 })()
