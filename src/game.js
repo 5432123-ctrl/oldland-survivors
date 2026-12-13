@@ -1436,7 +1436,7 @@ const DUNGEONS = [
         mobs: ['skel', 'ghoul', 'necro', 'cguard', 'knell', 'lich'], ground: 'cryptGround', props: CRYPT_PROPS, king: 'knell', lord: 'lich', elites: ['cguard', 'necro', 'ghoul'], set: 'crypt',
         lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' },
     // 第三章（2026-12-13 Beta）：只在 Beta 站開放（整個 Beta 站只有測試玩家能進城）；伺服器的副本設定只在 Beta 的設定裡
-    { id: 'castle', name: '失落的王城', chap: '第三章・王城', open: false, need: 'crypt', adv: 1, wave: castleWave, events: CASTLE_EVENTS, diffs: CASTLE_DIFFS,
+    { id: 'castle', name: '失落的王城', chap: '第三章・王城', open: true, need: 'crypt', adv: 1, wave: castleWave, events: CASTLE_EVENTS, diffs: CASTLE_DIFFS,
         mobs: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], ground: 'castleGround', floor: CASTLE_FLOOR, props: CASTLE_PROPS, king: 'kexec', lord: 'fking', elites: CASTLE_ELITES, set: 'castle',
         lore: '巫妖王倒下之後，冥火往北流進一座被遺忘的王城。偵查隊還沒有回來——這張委託尚未開放。' }
 ]
@@ -1448,8 +1448,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-if (BETA || DEV_HOST) DUNGEONS.find((D) => D.id === 'castle').open = true // 第三章：只在 Beta 站（與本機開發）開放
-const BUILD = '1.15.2'
+const BUILD = '1.16.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -10708,20 +10707,34 @@ function annShow(n, F) {
     const P = F.panel || {}, pts = (P.points || []).map((p) => `<li><b>${esc(p.t)}</b>${esc(p.d)}</li>`).join('')
     const grow = (F.growth || []).map((p) => `<li><b>${esc(p.t)}</b>${esc(p.d)}</li>`).join('')
     const site = SITE_URL + (BETA ? 'preview/' : '') + 'updates/' + n.feature + '.html'
+    // 副本型專題（v1.16.0 起）：F.sections＝[{ t（章節名）, lead, media: { img | video, poster, cap }, cards: [{ img, t, d }], points: [{ t, d }] }]；章節名取 chapters
+    const chT = (id) => ((F.chapters || []).find((c) => c.id === id) || {}).t || ''
+    const secs = (F.sections || []).map((S) => { const M = S.media || {}
+        return `<h3>${esc(S.t || chT(S.id))}</h3>${S.lead ? `<p class="alead">${esc(S.lead)}</p>` : ''}`
+            + (M.video ? `<div class="avid amedia"><video muted playsinline loop preload="none" disablepictureinpicture poster="${u(M.poster)}" data-src="${u(M.video)}"></video><button type="button" class="aplay" aria-label="播放">▶</button></div>`
+                : M.img ? `<figure class="amedia"><img src="${u(M.img)}" alt="" loading="lazy" decoding="async"></figure>` : '')
+            + ((S.cards || []).length ? `<div class="acards">${S.cards.map((c) => `<div class="acard">${c.img ? `<img src="${u(c.img)}" alt="" loading="lazy" decoding="async">` : ''}<b>${esc(c.t)}</b><p>${esc(c.d)}</p></div>`).join('')}</div>` : '')
+            + ((S.points || []).length ? `<ul class="apts">${S.points.map((p) => `<li><b>${esc(p.t)}</b>${esc(p.d)}</li>`).join('')}</ul>` : '')
+    }).join('')
     el.innerHTML = `<div class="abox" role="dialog" aria-modal="true" aria-label="${esc(F.theme)}">
 <button type="button" class="wx ax" title="關閉 (Esc)" aria-label="關閉">✕</button>
 <div class="ascroll"><div class="ahero"><picture><source media="(orientation: portrait)" srcset="${u(H.tall || H.small)}"><img src="${u(H.small || H.wide)}" alt="" decoding="async"></picture>
 <div class="aht"><small>v${esc(n.v)}・大型改版</small><h2>${esc(F.theme)}<span>${esc(F.en)}</span></h2><p>${esc(F.tagline)}</p></div></div>
 <div class="abody"><p class="asum">${esc(F.summary)}</p>
-<h3>九條道路</h3><div class="alines">${chips}</div>
+${F.sections ? secs : `<h3>九條道路</h3><div class="alines">${chips}</div>
 <div class="acls"><div class="avid"><video muted playsinline loop preload="none" disablepictureinpicture></video><button type="button" class="aplay" aria-label="播放">▶</button></div><div class="ainfo"></div></div>
 <h3>二轉之路</h3><ol class="aflow">${flow}</ol>
 <h3>出征配置</h3><p class="alead">${esc(P.lead)}</p><ul class="apts">${pts}</ul>
-<h3>成長與自由</h3><ul class="apts">${grow}</ul>
+<h3>成長與自由</h3><ul class="apts">${grow}</ul>`}
 <ul class="anote">${(F.notes || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div></div>
 <div class="afoot"><a class="btn alink" href="${site}" target="_blank" rel="noopener">看完整改版專題 ↗</a><button type="button" class="btn aclose">開始冒險</button></div></div>`
     document.body.appendChild(el)
-    const vid = el.querySelector('video'), play = el.querySelector('.aplay'), info = el.querySelector('.ainfo')
+    if (F.sections) { // 副本型專題：每支影片點了才載入（靜音、可暫停）
+        el.querySelectorAll('.amedia video').forEach((v) => { const pb = v.parentElement.querySelector('.aplay')
+            const go = () => { if (!v.getAttribute('src')) v.src = v.dataset.src; pb.classList.add('hidden'); v.play().catch(() => pb.classList.remove('hidden')) }
+            pb.onclick = go; v.onclick = () => { if (v.paused) go(); else { v.pause(); pb.classList.remove('hidden') } } })
+    }
+    const Q = (q, t) => (!F.sections && el.querySelector(q)) || document.createElement(t), vid = Q('video', 'video'), play = Q('.aplay', 'button'), info = Q('.ainfo', 'div') // 副本型專題沒有職業展示區：給一組不在畫面上的空元素
     const pick = (k) => {
         const c = C[k]; if (!c) return
         el.querySelectorAll('.achip').forEach((b) => b.classList.toggle('on', b.dataset.k === k))
@@ -10732,9 +10745,9 @@ function annShow(n, F) {
     const go = () => { if (!vid.dataset.src) return; if (!vid.getAttribute('src')) vid.src = vid.dataset.src; play.classList.add('hidden'); vid.play().catch(() => play.classList.remove('hidden')) }
     play.onclick = go; vid.onclick = () => { if (vid.paused) go(); else { vid.pause(); play.classList.remove('hidden') } }
     el.querySelectorAll('.achip').forEach((b) => { b.onclick = () => { tone(700, 0.05, 'triangle', 0.04); pick(b.dataset.k); go() } })
-    pick(mine)
+    if (!F.sections) pick(mine)
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() } }
-    const close = () => { vid.pause(); vid.removeAttribute('src'); el.classList.add('out'); setTimeout(() => el.remove(), 250); document.removeEventListener('keydown', onKey, true) }
+    const close = () => { el.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src') }); el.classList.add('out'); setTimeout(() => el.remove(), 250); document.removeEventListener('keydown', onKey, true) }
     document.addEventListener('keydown', onKey, true)
     el.querySelector('.ax').onclick = close; el.querySelector('.aclose').onclick = close
     el.addEventListener('pointerdown', (e) => { if (e.target === el) close() })

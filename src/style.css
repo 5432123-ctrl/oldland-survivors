@@ -1995,6 +1995,14 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #ann .aflow li { position: relative; padding: 8px 10px 8px 38px; border: 1px solid #ffffff14; border-radius: 4px; background: #ffffff05; font-size: 12px; line-height: 1.5; color: #bfb498; }
 #ann .aflow em { position: absolute; left: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--fc); color: #14110d; font-style: normal; font-weight: bold; text-align: center; line-height: 22px; font-size: 12px; }
 #ann .aflow b { display: block; color: #fff3cf; font-size: 14px; }
+#ann .amedia { margin: 0 0 10px; border: 1px solid #ffffff22; border-radius: 4px; overflow: hidden; background: #000; }
+#ann figure.amedia img { display: block; width: 100%; height: auto; }
+#ann .acards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px; }
+#ann .acard { border: 1px solid #ffffff1c; border-radius: 4px; background: #ffffff06; overflow: hidden; }
+#ann .acard img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+#ann .acard b { display: block; margin: 8px 10px 2px; font-size: 15px; color: #fff3cf; letter-spacing: 1px; }
+#ann .acard p { margin: 0 10px 10px; font-size: 12px; line-height: 1.6; color: #cfc4a8; }
+@media (max-width: 640px) { #ann .acards { grid-template-columns: 1fr; } }
 #ann .alead { margin: 0 0 6px; font-size: 13px; color: #d8cdb2; }
 #ann .apts { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
 #ann .apts li { font-size: 12px; line-height: 1.55; color: #bfb498; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--fc) 55%, transparent); }
