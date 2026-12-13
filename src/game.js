@@ -13204,14 +13204,16 @@ const GSHOP_SAY = {
     busy: ['（班洛飛快地撥著算盤，嘴角越翹越高……）'],
     err: ['哎呀，算盤卡住了。再來一次，這次不算你錢。', '等等等等，帳對不上……不是我動的手腳，再試一次。']
 }
-const GS = { tab: 'buy', cls: '', sel: '', pick: [], last: 0, arm: false, say: '' }
+const GS = { tab: 'buy', all: false, sel: '', pick: [], last: 0, arm: false, say: '' }
 const gshopOpen = () => !$('#gshop').classList.contains('hidden')
-const shopList = (cls) => Object.keys(SHOP_BUY).filter((k) => ITEMS[k] && (!ITEMS[k].cls || ITEMS[k].cls === cls)).sort((a, b) => (ITEMS[a].cls ? 0 : 1) - (ITEMS[b].cls ? 0 : 1) || ITEMS[a].li - ITEMS[b].li)
+// 商品篩選（2026-12-14）：不再每個職業一個頁籤（新增職業會讓頁籤無限增加、擠壞版面），只有「我的職業」（目前職業穿得上的：自己的武器＋全職業防具）與「全部」兩種
+//   排序：武器（依一轉職業）→ 防具；「全部」裡穿不上的商品照樣可以買（替轉職準備），格子稍微變暗並在詳細資料標示
+const shopList = (all, cls) => Object.keys(SHOP_BUY).filter((k) => ITEMS[k] && (all || canWear(ITEMS[k], cls))).sort((a, b) => (ITEMS[a].cls ? 0 : 1) - (ITEMS[b].cls ? 0 : 1) || CLSK.indexOf(ITEMS[a].cls || '') - CLSK.indexOf(ITEMS[b].cls || '') || ITEMS[a].li - ITEMS[b].li)
 const wearNames = (I) => (I.cls ? Object.keys(CLASSES).filter((c) => canWear(I, c)).map((c) => CLASSES[c].name).join('、') : '全職業')
 function openGShop() {
     if (state !== 'town' || !v103On()) return
-    Object.assign(GS, { tab: 'buy', cls: clsOf(save.cls), pick: [], last: 0, arm: false })
-    GS.sel = shopList(GS.cls)[0] || ''; sayPick(GS, GSHOP_SAY.open)
+    Object.assign(GS, { tab: 'buy', all: false, pick: [], last: 0, arm: false })
+    GS.sel = shopList(false, clsOf(save.cls))[0] || ''; sayPick(GS, GSHOP_SAY.open)
     initAudio(); hideTip(); show('#gshop', true); renderGShop()
 }
 function closeGShop() { if (TOWNQ.busy) return; show('#gshop', false); renderGear() }
@@ -13237,9 +13239,9 @@ function renderGShop() {
     const buy = GS.tab === 'buy', cls = clsOf(save.cls)
     let h = `<p class="fq">班洛：「${fgEsc(TOWNQ.busy ? GSHOP_SAY.busy[0] : GS.say)}」</p><div class="gtabs"><button class="gtab${buy ? ' on' : ''}" data-gtab="buy">購買裝備</button><button class="gtab${buy ? '' : ' on'}" data-gtab="sell">販售裝備</button><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span></div><div class="fmain">`
     if (buy) {
-        const L = shopList(GS.cls); if (!L.includes(GS.sel)) GS.sel = L[0] || ''
-        h += '<div class="fl"><div class="jl-t"><b>職業</b><span class="dtabs">' + Object.keys(CLASSES).map((c) => `<button class="fbtn${GS.cls === c ? ' on' : ''}" data-gcls="${c}">${CLASSES[c].name}${c === cls ? '<i>●</i>' : ''}</button>`).join('') + '</span></div><div class="ggrid">'
-        for (const k of L) h += `<button class="gcell${GS.sel === k ? ' on' : ''}${save.gold < SHOP_BUY[k] ? ' poor' : ''}" data-gbuy="${k}"><span class="slot"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span><em>◉ ${SHOP_BUY[k]}</em></button>`
+        const L = shopList(GS.all, cls); if (!L.includes(GS.sel)) GS.sel = L[0] || ''
+        h += `<div class="fl"><div class="jl-t"><span class="dtabs"><button class="fbtn${GS.all ? '' : ' on'}" data-gall="0">我的職業（${CLASSES[cls].name}）</button><button class="fbtn${GS.all ? ' on' : ''}" data-gall="1">全部</button></span></div><div class="ggrid">`
+        for (const k of L) h += `<button class="gcell${GS.sel === k ? ' on' : ''}${save.gold < SHOP_BUY[k] ? ' poor' : ''}${canWear(ITEMS[k], cls) ? '' : ' nowear'}" data-gbuy="${k}"><span class="slot"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span><em>◉ ${SHOP_BUY[k]}</em></button>`
         h += `</div><div class="fnote">武器依職業不同；防具（頭、衣、手、褲、鞋、腰帶）全職業通用。<br>班洛只賣白色基礎裝備——綠色以上的裝備要到副本向精英、王與討伐寶箱討。</div></div><div class="fr">`
         const k = GS.sel
         if (!k) h += '<div class="fnone">今天沒有貨</div>'
@@ -13307,7 +13309,7 @@ async function gshopSell() {
         initAudio()
         if (TOWNQ.busy) return
         if ((el = q('[data-gtab]'))) { if (GS.tab !== el.dataset.gtab) { GS.tab = el.dataset.gtab; GS.arm = false; sayPick(GS, GS.tab === 'buy' ? GSHOP_SAY.open : GSHOP_SAY.sellOpen); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
-        else if ((el = q('[data-gcls]'))) { GS.cls = el.dataset.gcls; GS.sel = shopList(GS.cls)[0] || ''; sayPick(GS, GS.cls === clsOf(save.cls) ? GSHOP_SAY.look : GSHOP_SAY.lookOther); tone(700, 0.05, 'triangle', 0.04); renderGShop() }
+        else if ((el = q('[data-gall]'))) { const all = el.dataset.gall === '1'; if (GS.all !== all) { GS.all = all; if (!all && !canWear(ITEMS[GS.sel] || {}, clsOf(save.cls))) GS.sel = ''; sayPick(GS, GSHOP_SAY.look); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
         else if ((el = q('[data-gbuy]'))) { if (GS.sel !== el.dataset.gbuy) { GS.sel = el.dataset.gbuy; sayPick(GS, canWear(ITEMS[GS.sel], clsOf(save.cls)) ? GSHOP_SAY.look : GSHOP_SAY.lookOther); tone(760, 0.05, 'triangle', 0.04); renderGShop() } }
         else if ((el = q('[data-gs]'))) {
             const o = instAt(el.dataset.gs); if (!o) return

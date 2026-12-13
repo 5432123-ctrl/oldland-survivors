@@ -1092,7 +1092,7 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .ggrid { display: grid; grid-template-columns: repeat(5, 56px); gap: 4px; margin-top: 5px; }
 .gcell { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 0 3px; background: #00000030; border: 1px solid #d9b45a33; border-radius: 4px; cursor: pointer; color: #ffd766; }
 .gcell .slot { pointer-events: none; } .gcell em { font: bold 11px/1.2 "Trebuchet MS", sans-serif; font-style: normal; text-shadow: 0 1px 1px #000; }
-.gcell:hover { filter: brightness(1.25); } .gcell.on { border-color: var(--gold); background: #d9b45a26; box-shadow: 0 0 6px #ffd76688; } .gcell.poor em { color: #ff7a6a; }
+.gcell:hover { filter: brightness(1.25); } .gcell.on { border-color: var(--gold); background: #d9b45a26; box-shadow: 0 0 6px #ffd76688; } .gcell.poor em { color: #ff7a6a; } .gcell.nowear .slot { opacity: 0.5; } /* 「全部」裡目前職業穿不上的商品 */
 #gshopWin .fl { width: 296px; } #gshopWin .fl.wide { width: auto; } #gshopWin .fr { min-height: 318px; }
 #gshopWin .fnone { flex-direction: column; text-align: center; line-height: 1.8; } #gshopWin .fnone small { font-size: 10.5px; color: #6a624f; }
 .gprev { display: flex; align-items: center; gap: 10px; }
