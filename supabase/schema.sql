@@ -9428,7 +9428,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- 向 LiveKit 送一個管理請求（RoomService 的 Twirp API；pg_net 在交易結束後才真的送出，不會卡住呼叫的人）。
---   管理憑證只活 2 分鐘、只在伺服器內部；回傳 pg_net 的請求編號，沒有 pg_net 或金鑰時回傳 null（本機測試資料庫裝一個假的 net.http_post）
+--   管理憑證只活 60 秒、只在伺服器內部；回傳 pg_net 的請求編號，沒有 pg_net 或金鑰時回傳 null（本機測試資料庫裝一個假的 net.http_post）
 create or replace function public._voice_api(p_fn text, p_lkroom text, p_body jsonb) returns bigint
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -9763,10 +9763,40 @@ begin
     return jsonb_build_object('ok', true);
 end $$;
 
+-- GM：語音測試用的短效憑證（壓測、驗證真實用戶端與 GM 踢除時，讓測試機器人進房）。
+--   只限 Beta 站的房間（beta-<p_room>）；最多 20 張、30 分鐘到期；權限和玩家憑證一樣（只能用麥克風、不能傳資料、不能改名）；
+--   身分固定是 lt-<房間>-NN，不會和玩家的語音代號（v 開頭）衝突，也對不到任何帳號。憑證只回給呼叫的 GM（測試頁直接拿去連線，不經過檔案或對話）；每次都記在 audit_log
+create or replace function public.gm_voice_test_tokens(p_room text, p_n integer) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    k    text[];
+    t    bigint := floor(extract(epoch from now()));
+    lk   text;
+    toks jsonb := '[]'::jsonb;
+    i    integer;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    if coalesce(p_room, '') !~ '^[a-z0-9]{1,16}$' or p_n is null or p_n < 1 or p_n > 20 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    k := public._voice_key();
+    if k is null then return jsonb_build_object('ok', false, 'reason', 'nokey'); end if;
+    lk := 'beta-' || p_room;
+    for i in 1 .. p_n loop
+        toks := toks || to_jsonb(public._jwt_hs256(jsonb_build_object(
+            'iss', k[1], 'sub', 'lt-' || p_room || '-' || lpad(i::text, 2, '0'), 'name', '測試機器人' || lpad(i::text, 2, '0'), 'nbf', t - 10, 'exp', t + 1800,
+            'metadata', jsonb_build_object('g', 0, 'test', 1)::text,
+            'video', jsonb_build_object('room', lk, 'roomJoin', true, 'canPublish', true, 'canSubscribe', true, 'canPublishData', false,
+                'canPublishSources', jsonb_build_array('microphone'), 'canUpdateOwnMetadata', false)), k[2]));
+    end loop;
+    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'voice_test_tokens', null, jsonb_build_object('room', lk, 'n', p_n));
+    return jsonb_build_object('ok', true, 'url', public._voice_cfg() ->> 'url', 'room', lk, 'ttl', 1800, 'tokens', toks);
+end $$;
+
 revoke execute on function public._b64u(bytea), public._hmac256(bytea, bytea), public._jwt_hs256(jsonb, text), public._voice_key(), public._voice_cfg(), public._voice_env(),
     public._voice_on(text, jsonb), public._voice_can(uuid, text, jsonb), public._voice_ban(uuid), public._voice_api(text, text, jsonb), public._voice_kick(uuid), public._voice_sync(text, text, numeric) from public, anon, authenticated;
 revoke execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
-    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) from public, anon;
+    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text),
+    public.gm_voice_test_tokens(text, integer) from public, anon;
 grant execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
-    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) to authenticated;
+    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text),
+    public.gm_voice_test_tokens(text, integer) to authenticated;
 -- @voice-end

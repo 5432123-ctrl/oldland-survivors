@@ -1,100 +1,21 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>OLDLAND voice load test</title>
-<!-- 語音壓力測試頁（tools/voice-loadtest.mjs 開無頭 Chrome 載入）：一頁裡開 N 個 LiveKit 連線，前 P 個用 WebAudio 產生的斷續音調當麥克風，
-     每個連線都訂閱其他人的聲音；量進房時間、封包遺失、抖動、補償樣本（聽起來的斷音）、往返時間與實際走的連線方式（UDP／TCP），結果回傳給 mjs。 -->
+<!-- 語音壓力測試頁（tools/voice-loadtest.mjs 憑證檔模式會開無頭 Chrome 載入）。測試本身在 tools/voice-loadtest.js：
+     一頁裡開 N 個 LiveKit 連線，前 P 個用 WebAudio 產生的斷續音調當麥克風，每個連線都訂閱其他人的聲音；
+     量進房時間、封包遺失、抖動、補償樣本（聽起來的斷音）、往返時間與實際走的連線方式（UDP／TCP）。 -->
 <script src="/sdk.js"></script>
+<script src="/lt.js"></script>
 <script>
-'use strict'
-const LK = window.LivekitClient
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const log = (m) => fetch('/log', { method: 'POST', body: String(m) }).catch(() => {})
-let AC = null
-function toneTrack(i) {
-    AC = AC || new AudioContext()
-    const osc = AC.createOscillator(), g = AC.createGain(), dst = AC.createMediaStreamDestination()
-    osc.type = 'triangle'; osc.frequency.value = 260 + 37 * i; osc.connect(g); g.connect(dst); osc.start(); g.gain.value = 0
-    let on = false; const flip = () => { on = !on; g.gain.setTargetAtTime(on ? 0.25 : 0, AC.currentTime, 0.02); setTimeout(flip, on ? 900 + (i * 53) % 700 : 500 + (i * 31) % 600) } // 像講話：一段有聲、一段停頓
-    setTimeout(flip, (i * 97) % 800)
-    return new LK.LocalAudioTrack(dst.stream.getAudioTracks()[0], undefined, false)
-}
-async function stats(c) {
-    const o = { in: [], out: null, pair: null }
-    for (const p of c.room.remoteParticipants.values()) for (const pub of p.audioTrackPublications.values()) {
-        if (!pub.track) continue
-        const rep = await pub.track.getRTCStatsReport(); if (!rep) continue
-        rep.forEach((s) => {
-            if (s.type === 'inbound-rtp' && s.kind === 'audio') o.in.push({ from: p.identity, pr: s.packetsReceived || 0, pl: s.packetsLost || 0, j: s.jitter || 0, b: s.bytesReceived || 0, e: s.totalAudioEnergy || 0, ts: s.totalSamplesReceived || 0, cs: s.concealedSamples || 0, jbd: s.jitterBufferDelay || 0, jbe: s.jitterBufferEmittedCount || 0 })
-            if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded' && !o.pair) o.pair = { rtt: s.currentRoundTripTime, lc: s.localCandidateId }
-        })
-        if (o.pair && o.pair.lc && !o.pair.type) { const lc = rep.get(o.pair.lc); if (lc) { o.pair.type = lc.candidateType; o.pair.proto = lc.protocol; o.pair.relay = lc.relayProtocol || '' } }
-    }
-    if (c.track) {
-        const rep = await c.track.getRTCStatsReport()
-        if (rep) rep.forEach((s) => {
-            if (s.type === 'outbound-rtp' && s.kind === 'audio') o.out = Object.assign(o.out || {}, { b: s.bytesSent || 0, ps: s.packetsSent || 0 })
-            if (s.type === 'remote-inbound-rtp' && s.kind === 'audio') o.out = Object.assign(o.out || {}, { rtt: s.roundTripTime, fl: s.fractionLost, rj: s.jitter })
-        })
-    }
-    return o
-}
-async function scenario(sc, url, tokens) {
-    const t0 = new Date().toISOString()
-    await log(`▶ ${sc.name}：${sc.n} 人、${sc.pubs} 人開麥、${sc.dur} 秒（${t0}）`)
-    const cs = [], fails = [], joins = []
-    await Promise.all(tokens.slice(0, sc.n).map(async (tok, i) => {
-        const room = new LK.Room({ adaptiveStream: false, dynacast: false, webAudioMix: false })
-        const c = { i, room, spk: 0, subs: 0 }
-        room.on(LK.RoomEvent.TrackSubscribed, (track) => { if (track.kind === 'audio') { c.subs++; const el = track.attach(); document.body.appendChild(el) } })
-            .on(LK.RoomEvent.ActiveSpeakersChanged, (sp) => { c.spk += sp.filter((p) => p !== room.localParticipant).length })
-        const s = performance.now()
-        try { await room.connect(url, tok, { autoSubscribe: true }); joins.push(Math.round(performance.now() - s)); cs[i] = c } catch (e) { fails.push(i + ':' + String(e && e.message || e).slice(0, 80)) }
-    }))
-    const live = cs.filter(Boolean)
-    for (const c of live.slice(0, sc.pubs)) {
-        try { c.track = toneTrack(c.i); await c.room.localParticipant.publishTrack(c.track, { source: LK.Track.Source.Microphone, dtx: true, red: true, audioPreset: LK.AudioPresets.speech }) } catch (e) { fails.push('pub' + c.i + ':' + String(e && e.message || e).slice(0, 80)) }
-    }
-    await sleep(6000) // 等訂閱與抖動緩衝穩定
-    const a = await Promise.all(live.map(stats)), ta = performance.now()
-    await sleep(sc.dur * 1000)
-    const b = await Promise.all(live.map(stats)), sec = (performance.now() - ta) / 1000
-    const t1 = new Date().toISOString()
-    // 統計（只算 a、b 兩次快照之間）
-    let pr = 0, pl = 0, bin = 0, ts = 0, cs2 = 0, silentStreams = 0, streams = 0, jit = [], jbd = 0, jbe = 0, rtts = [], bout = 0, pairs = {}
-    live.forEach((c, k) => {
-        const A = a[k], B = b[k]
-        for (const x of B.in) {
-            const y = A.in.find((z) => z.from === x.from) || { pr: 0, pl: 0, b: 0, e: 0, ts: 0, cs: 0, jbd: 0, jbe: 0 }
-            streams++; pr += x.pr - y.pr; pl += Math.max(0, x.pl - y.pl); bin += x.b - y.b; ts += x.ts - y.ts; cs2 += x.cs - y.cs; jbd += x.jbd - y.jbd; jbe += x.jbe - y.jbe; jit.push(x.j)
-            if (x.e - y.e <= 0) silentStreams++
-        }
-        if (B.out && A.out) { bout += B.out.b - A.out.b; if (B.out.rtt != null) rtts.push(B.out.rtt) }
-        if (B.pair) { if (B.pair.rtt != null) rtts.push(B.pair.rtt); const k2 = B.pair.type + '/' + B.pair.proto + (B.pair.relay ? '/' + B.pair.relay : ''); pairs[k2] = (pairs[k2] || 0) + 1 }
-    })
-    const pct = (arr, q) => { if (!arr.length) return null; const s = [...arr].sort((m, n) => m - n); return s[Math.min(s.length - 1, Math.floor(q * s.length))] }
-    const out = {
-        name: sc.name, n: sc.n, pubs: sc.pubs, sec: Math.round(sec), start: t0, end: t1,
-        joined: live.length, fails, joinMs: { p50: pct(joins, 0.5), p95: pct(joins, 0.95), max: Math.max(...joins) },
-        streams, expectedStreams: live.length * Math.min(sc.pubs, live.length) - Math.min(sc.pubs, live.length), silentStreams,
-        lossPct: pr + pl ? +(100 * pl / (pr + pl)).toFixed(3) : null, concealPct: ts ? +(100 * cs2 / ts).toFixed(3) : null,
-        jitterMs: { p50: jit.length ? +(1000 * pct(jit, 0.5)).toFixed(1) : null, p95: jit.length ? +(1000 * pct(jit, 0.95)).toFixed(1) : null },
-        jbMs: jbe ? +(1000 * jbd / jbe).toFixed(1) : null,
-        rttMs: { p50: rtts.length ? Math.round(1000 * pct(rtts, 0.5)) : null, p95: rtts.length ? Math.round(1000 * pct(rtts, 0.95)) : null },
-        downKbps: +(bin * 8 / sec / 1000).toFixed(1), upKbps: +(bout * 8 / sec / 1000).toFixed(1), perStreamKbps: streams ? +(bin * 8 / sec / 1000 / streams).toFixed(1) : null,
-        speakerEvents: live.reduce((s, c) => s + c.spk, 0), pairs,
-    }
-    for (const c of live) { try { await c.room.disconnect() } catch (_) { } }
-    await sleep(4000)
-    await log(`■ ${sc.name} 完成：進房 ${out.joined}/${sc.n}，遺失 ${out.lossPct}%，斷音 ${out.concealPct}%，RTT p50 ${out.rttMs.p50} ms`)
-    return out
-}
 ;(async () => {
-    try {
-        const cfg = await (await fetch('/cfg')).json()
-        LK.setLogLevel(LK.LogLevel.warn)
-        const res = []
-        for (const sc of cfg.scenarios) res.push(await scenario(sc, cfg.url, cfg.tokens))
-        await fetch('/result', { method: 'POST', body: JSON.stringify({ ok: true, ua: navigator.userAgent, res }) })
-    } catch (e) { await fetch('/result', { method: 'POST', body: JSON.stringify({ ok: false, err: String(e && e.stack || e) }) }) }
+    const cfg = await (await fetch('/cfg')).json()
+    const io = {
+        log: (m) => fetch('/log', { method: 'POST', body: String(m) }),
+        status: (o) => fetch('/status', { method: 'POST', body: JSON.stringify(o) }),
+        cmd: async () => (await fetch('/cmd', { cache: 'no-store' })).text(),
+    }
+    let r
+    try { r = await window.OL_LT.run(cfg, io) } catch (e) { r = { ok: false, err: String(e && e.stack || e) } }
+    await fetch('/result', { method: 'POST', body: JSON.stringify(r) })
 })()
 </script>

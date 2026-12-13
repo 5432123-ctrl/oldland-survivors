@@ -213,7 +213,7 @@ let tokT, vidT
 }
 // ── ⑤ GM 其他
 {
-    for (const [fn, a] of [['gm_voice_list', {}], ['gm_voice_kick', { p_uid: T2, p_reason: 'x' }], ['gm_voice_close', { p_env: 'beta', p_room: 'tavern', p_reason: 'x' }], ['gm_voice_set', { p_site: 'prod', p_mode: 'all', p_reason: 'x' }], ['gm_voice_report_set', { p_id: 1, p_state: 'done', p_note: '' }]]) {
+    for (const [fn, a] of [['gm_voice_list', {}], ['gm_voice_kick', { p_uid: T2, p_reason: 'x' }], ['gm_voice_close', { p_env: 'beta', p_room: 'tavern', p_reason: 'x' }], ['gm_voice_set', { p_site: 'prod', p_mode: 'all', p_reason: 'x' }], ['gm_voice_report_set', { p_id: 1, p_state: 'done', p_note: '' }], ['gm_voice_test_tokens', { p_room: 'loadtest', p_n: 2 }]]) {
         const r = await call(T, fn, a); ok(r._err === 403, `測試玩家不能呼叫 ${fn}`, r)
     }
     let r = await call(G, 'gm_voice_list', {})
@@ -231,6 +231,15 @@ let tokT, vidT
     const dj = dec(q.headers.Authorization.replace('Bearer ', '')).b
     ok(JSON.stringify(dj.video) === JSON.stringify({ roomCreate: true }) && dj.exp - dj.nbf === 70, '關房用的管理憑證：只有 roomCreate（LiveKit 的 DeleteRoom 規定）、60 秒', dj)
     ok(await q1(`select public._voice_api('ListRooms', 'beta-tavern', '{}'::jsonb) is null as x`).then((x) => x.x) && await q1(`select public._voice_api('ListParticipants', 'other-room', '{}'::jsonb) is null as x`).then((x) => x.x), '管理請求只允許三種呼叫（查名單／移出／關房）與本遊戲的房名')
+    // 測試機器人用的憑證：只有 GM、只限 Beta 房間、最多 20 張、30 分鐘，權限和玩家一樣
+    for (const a of [{ p_room: 'loadtest', p_n: 21 }, { p_room: 'loadtest', p_n: 0 }, { p_room: 'prod-x', p_n: 1 }, { p_room: '', p_n: 1 }]) { r = await call(G, 'gm_voice_test_tokens', a); ok(r.ok === false && r.reason === 'bad', `測試憑證參數檢查（${JSON.stringify(a)}）`, r) }
+    r = await call(G, 'gm_voice_test_tokens', { p_room: 'loadtest', p_n: 20 })
+    ok(r.ok === true && r.room === 'beta-loadtest' && r.tokens.length === 20 && r.ttl === 1800, 'GM 拿到 20 張測試憑證（beta-loadtest）', r && { ok: r.ok, room: r.room, n: r.tokens && r.tokens.length })
+    { const d = dec(r.tokens[19]).b
+      ok(d.sub === 'lt-loadtest-20' && d.video.room === 'beta-loadtest' && d.video.canPublishSources.join() === 'microphone' && d.video.canPublishData === false && d.video.canUpdateOwnMetadata === false && !d.video.roomAdmin && !d.video.roomCreate && d.exp - d.nbf === 1810 && JSON.parse(d.metadata).g === 0, '測試憑證：身分 lt- 開頭、只限這個 Beta 房間、只能用麥克風、30 分鐘、不是 GM', d)
+      ok(!(await q1(`select count(*)::int n from public.voice_ids where vid like 'lt-%'`)).n, '測試憑證不建立語音代號、對不到任何帳號')
+      if (process.env.LK_SDK) { const { TokenVerifier } = await import(pathToFileURL(process.env.LK_SDK).href); const g = await new TokenVerifier(KEY, SECRET).verify(r.tokens[0]); ok(g.video.room === 'beta-loadtest', 'LiveKit 官方 SDK 驗證測試憑證') } }
+    ok((await q1(`select detail from public.audit_log where action = 'voice_test_tokens' order by id desc limit 1`)).detail.n === 20, '發測試憑證記在 audit_log')
     r = await call(G, 'gm_voice_set', { p_site: 'prod', p_mode: 'everyone', p_reason: 'x' }); ok(r.ok === false && r.reason === 'bad', '開放設定只能 off／tester／all', r)
     r = await call(G, 'gm_voice_set', { p_site: 'beta', p_mode: 'all', p_reason: '' }); ok(r.ok === false && r.reason === 'bad', '開放設定必填原因', r)
     r = await call(G, 'gm_voice_set', { p_site: 'beta', p_mode: 'all', p_reason: '開放 Beta 全體測試' }); ok(r.ok === true && r.on.beta === 'all' && r.on.prod === 'off', 'GM 把 Beta 改成全體開放（正式站不變）', r)
@@ -268,12 +277,12 @@ let tokT, vidT
     const internal = ['_b64u(bytea)', '_hmac256(bytea, bytea)', '_jwt_hs256(jsonb, text)', '_voice_key()', '_voice_cfg()', '_voice_env()', '_voice_on(text, jsonb)', '_voice_can(uuid, text, jsonb)', '_voice_ban(uuid)', '_voice_api(text, text, jsonb)', '_voice_kick(uuid)', '_voice_sync(text, text, numeric)']
     const open = []; for (const f of internal) for (const role of ['anon', 'authenticated']) if (await p(`has_function_privilege('${role}', 'public.${f}', 'execute')`)) open.push(role + ':' + f)
     ok(!open.length, `${internal.length} 個內部函式（含讀金鑰、簽章、對 LiveKit 送管理請求）都不開放給用戶端`, open)
-    const pub = ['voice_status(boolean)', 'voice_token(text)', 'voice_report(text, text, text)', 'gm_voice_list()', 'gm_voice_ban(uuid, integer, text)', 'gm_voice_kick(uuid, text)', 'gm_voice_close(text, text, text)', 'gm_voice_set(text, text, text)', 'gm_voice_report_set(bigint, text, text)']
+    const pub = ['voice_status(boolean)', 'voice_token(text)', 'voice_report(text, text, text)', 'gm_voice_list()', 'gm_voice_ban(uuid, integer, text)', 'gm_voice_kick(uuid, text)', 'gm_voice_close(text, text, text)', 'gm_voice_set(text, text, text)', 'gm_voice_report_set(bigint, text, text)', 'gm_voice_test_tokens(text, integer)']
     const anonOpen = []; for (const f of pub) if (await p(`has_function_privilege('anon', 'public.${f}', 'execute')`)) anonOpen.push(f)
     ok(!anonOpen.length, '未登入（anon）不能呼叫任何語音函式', anonOpen)
     const r = await rpc(T, '_voice_key', {}, 'beta.200.1'); ok(r.status === 404, '用戶端呼叫不到讀金鑰的函式', r.status)
     const defs = (await db.query(`select p.proname, p.prosecdef, p.proconfig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).rows
-    ok(defs.length === 21 && defs.every((d) => (d.proconfig || []).some((c) => c === 'search_path=""' || c === 'search_path=')), '21 個函式都固定 search_path（security definer 的安全設定）', defs.filter((d) => !(d.proconfig || []).length).map((d) => d.proname))
+    ok(defs.length === 22 && defs.every((d) => (d.proconfig || []).some((c) => c === 'search_path=""' || c === 'search_path=')), '22 個函式都固定 search_path（security definer 的安全設定）', defs.filter((d) => !(d.proconfig || []).length).map((d) => d.proname))
 }
 // ── ⑥ 更新檔與還原檔
 {
@@ -286,7 +295,7 @@ let tokT, vidT
     const d0 = await defs(), a0 = await all(), r0 = await rows()
     await db.exec(patch); await db.exec(patch)
     const d1 = await defs(), r1 = await rows()
-    ok(d0.h === d1.h && d1.c === 21 && r0.c === r1.c && r0.v === r1.v, '更新檔可重複執行：21 個函式與 schema.sql 相同，資料與設定不變（不覆蓋 GM 改過的設定）', [d0, d1, r0.c, r1.c])
+    ok(d0.h === d1.h && d1.c === 22 && r0.c === r1.c && r0.v === r1.v, '更新檔可重複執行：22 個函式與 schema.sql 相同，資料與設定不變（不覆蓋 GM 改過的設定）', [d0, d1, r0.c, r1.c])
     ok(a0 === await all(), '更新檔不改動任何其他函式')
     // 舊版資料庫（沒有語音段落）＋更新檔 ＝ 新版
     const old = schema.slice(0, schema.indexOf('-- @voice-begin'))
@@ -299,7 +308,7 @@ let tokT, vidT
     await db.exec(fs.readFileSync(new URL('../supabase/patch-voice-rollback.sql', import.meta.url), 'utf8'))
     ok((await defs()).c === 0 && (await q1(`select to_regclass('public.voice_ids') a, to_regclass('public.voice_rooms') b`)).a === null && !(await q1(`select 1 x from public.game_config where k = 'voice'`)) && a0 === await all(), '還原檔移除乾淨，其他函式不受影響')
     ok((await q1(`select md5(coalesce((select string_agg(user_id::text || rev || data::text, '|' order by user_id) from public.saves), '')) h`)).h === sav0, '還原不動任何玩家存檔')
-    await db.exec(patch); ok((await defs()).c === 21, '還原後可以再套一次更新檔')
+    await db.exec(patch); ok((await defs()).c === 22, '還原後可以再套一次更新檔')
 }
 console.log(`\n${n - fails}/${n} 通過` + (fails ? `，${fails} 項失敗` : ''))
 process.exit(fails ? 1 : 0)

@@ -3,6 +3,7 @@
 -- pg_net 擴充與 Vault 裡的 livekit_keys 不在這裡移除（要移除請另外執行最後兩行註解，先確認沒有其他功能在用）。
 -- 執行前請先用 gm_voice_close 清空房間（或直接停用），否則已經在房間裡的人要等憑證到期／自己離開才會斷線。
 begin;
+drop function if exists public.gm_voice_test_tokens(text, integer);
 drop function if exists public.gm_voice_report_set(bigint, text, text);
 drop function if exists public.gm_voice_set(text, text, text);
 drop function if exists public.gm_voice_close(text, text, text);
