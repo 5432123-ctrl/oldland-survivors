@@ -2142,3 +2142,33 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 @media (pointer: coarse) { #vcp .vcrow { min-height: 38px; } #vcp .vcwhy button { height: 36px; } #vcp input[type=range] { height: 32px; } #vcp input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; } }
 @media (max-height: 500px) { #vcp.vc-live .vcpriv { display: none; } #vcp .vcbig { height: 32px; } #vcp .vclist { flex: none; } } /* 手機橫向：加入後隱藏說明、按鈕矮一點，面板整個可以捲動 */
 @media (prefers-reduced-motion: reduce) { #vcp { animation: none; } }
+/* v1.17.1 設定：常用在前、相關的同組（聲音／戰鬥／畫面／觀戰），少用的收進「進階」。手機一欄捲動，寬螢幕兩欄；「完成」固定在底部 */
+#setBody { overflow: hidden; gap: 8px; }
+#setBody > .setcols { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; }
+.setcol { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.setsec { display: flex; flex-direction: column; gap: 4px; padding: 7px 10px 8px; border: 1px solid #d9b45a2a; border-radius: 6px; background: #00000026; }
+.setsec h4 { margin: 0 0 2px; font-size: 12px; letter-spacing: .25em; color: var(--gold); }
+.setrow.one { grid-template-columns: 4.6em 1fr 44px; }
+.setrow.one input[type=range] { grid-column: auto; }
+.setsec .setchk { min-height: 38px; padding: 2px 0; border: 0; background: none; }
+.setsec .setchk small { font-size: 11px; }
+.setchk.two { gap: 16px; cursor: default; }
+.setchk.two > span { flex: 1; color: #e9dfc6; }
+.setchk.two label { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.setchk.two input { width: 20px; height: 20px; accent-color: #d9b45a; cursor: pointer; }
+.setsec .setq .qhint { grid-column: 1 / -1; margin: 0; text-align: left; }
+.setsec .potset { padding: 0; border: 0; background: none; }
+.setsec .setbind { border: 0; padding: 0; }
+.setadv { padding: 0 10px; border: 1px solid #d9b45a2a; border-radius: 6px; background: #00000026; }
+.setadv summary { min-height: 36px; line-height: 36px; color: #a99f88; font-size: 13px; cursor: pointer; }
+.setadv[open] { padding-bottom: 8px; } .setadv .setchk { border: 0; background: none; padding: 2px 0; }
+.setadv .setquest { margin-bottom: 4px; }
+.setfoot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.setfoot .sethint { text-align: left; }
+@media (min-width: 640px) {
+  #setWin { width: min(700px, 96vw); }
+  #setBody > .setcols { flex-direction: row; align-items: flex-start; }
+  .setcol { flex: 1 1 0; }
+}
+@media (max-height: 420px) { .setfoot .btn { padding: 3px 22px; } .setsec .setchk { min-height: 34px; } }
+.setsec .sethint, .setadv .sethint { text-align: left; } .setadv .setbind { border: 0; padding-top: 0; }

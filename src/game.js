@@ -10339,7 +10339,7 @@ function closeBattleChat() {
 function bchatSend() { const i = $('#bchatIn'); if (i.value.trim()) sendChat(i); if (BC.on && document.activeElement !== i) i.focus() }
 
 // ── 設定（v1.0.1）：背景音樂、遊戲音效音量（0～100%，拖曳時即時生效）、是否顯示戰鬥彈幕。自動保存在存檔（訪客本機、帳號雲端）
-const SETW = { paused: false }
+const SETW = { paused: false, adv: false }
 const setOpen = () => !$('#settings').classList.contains('hidden')
 function v101Hud() {
     const on = v101On()
@@ -10367,21 +10367,26 @@ function setPut(k, v) {
 }
 function renderSet() {
     const c = setOf(), body = $('#setBody')
-    const sl = (k, name) => `<label class="setrow"><span class="sl">${name}</span><span class="sv" data-v="${k}">${c[k]}%</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"></label>`
-    body.innerHTML = sl('bgm', '🎵 背景音樂音量') + sl('sfx', '🔊 遊戲音效音量')
-        + `<label class="setchk"><input type="checkbox" data-k="dm"${c.dm ? ' checked' : ''}><span>顯示戰鬥彈幕<small>戰鬥中其他玩家的聊天訊息會從畫面上飄過；關閉後一樣可以聊天，回到城鎮也看得到完整的聊天紀錄</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="spec"${c.spec ? ' checked' : ''}><span>允許其他玩家觀戰<small>出征時，其他勇者可以從城鎮的千里魔鏡觀看你的戰鬥；關閉後不會出現在出征情報裡，正在看的人也會立刻結束觀戰</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="cheer"${c.cheer ? ' checked' : ''}><span>顯示觀戰互動彈幕<small>觀眾的讚賞 👍 與吐槽 👎 會在你的戰鬥畫面上飄過；關閉後仍可被觀戰，只是不收這些彈幕（觀戰時也不顯示別人的）</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}><span>顯示自己的王者稱號<small>只影響你自己的畫面；其他勇者仍然看得到你的稱號</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}><span>顯示其他勇者的王者稱號<small>只影響你自己的畫面</small></span></label>`
-        + `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div></div>`
-        + `<div class="sethint qhint">${{ auto: '依手機的實際效能自動調整畫面解析度；怪物很多、畫面不順時會先降低解析度，必要時精簡非必要的特效。120 Hz 以上的螢幕每秒畫約 60 幀，比較省電、不發燙。', high: '永遠使用最高解析度與完整特效，高更新率螢幕也照螢幕的速度畫（較耗電，較舊的手機在怪物很多時可能會卡頓）。', fast: '降低畫面解析度並精簡非必要的特效（環境粒子、箭雨數量、同時顯示的傷害數字），換取更穩定的流暢度。怪物、攻擊範圍與預警圈不受影響。' }[c.q]}</div>`
-        + potSetHtml(c)
-        + `<label class="setchk"><input type="checkbox" data-k="fps"${c.fps ? ' checked' : ''}><span>顯示效能資訊<small>在畫面左下角顯示每秒幀數（FPS）與目前的畫質等級</small></span></label>`
-        + `<div class="sethint">${save.mute ? '目前是靜音狀態（♪ 按鈕或 M 鍵切換）・' : ''}設定會自動保存${ACCT.user ? '，並跟著帳號同步' : '在這台裝置'}</div>`
-        + (acctGuest() ? `<div class="setrow setbind"><span class="sl">👤 訪客帳號</span><span class="sethint">進度保存在伺服器，和 Google 玩家完全相同。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>` : '')
-        + Q.setHtml()
-        + '<button class="btn" data-close>完成</button>'
+    // v1.17.1 版面：常用的在前、相關的放同一組（聲音／戰鬥／畫面／觀戰），每個開關只留一行短說明；少用的（效能資訊、跳過新手指引）收在「進階」。
+    // 設定項目與存檔欄位（save.set）完全不變，只是重新排列。之後新增設定先放進既有分組或「進階」，不再加新分組（產品與介面設計 Skill：功能持續增加，但 UI 不應持續膨脹）
+    const sl = (k, name) => `<label class="setrow one"><span class="sl">${name}</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"><span class="sv" data-v="${k}">${c[k]}%</span></label>`
+    const ck = (k, name, tip) => `<label class="setchk"><input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}><span>${name}${tip ? `<small>${tip}</small>` : ''}</span></label>`
+    const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
+    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '降低解析度、精簡特效，換取流暢；怪物與預警圈不受影響' }[c.q]
+    const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
+    body.innerHTML = '<div class="setcols"><div class="setcol">'
+        + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
+        + (gearOn() ? sec('戰鬥', potSetHtml(c)) : '')
+        + '</div><div class="setcol">'
+        + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
+            + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
+            + `<div class="setchk two"><span>👑 王者稱號<small>只影響你的畫面，別人仍看得到你的</small></span><label><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}>自己</label><label><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}>其他勇者</label></div>`)
+        + sec('觀戰', ck('spec', '允許別人觀戰', '關閉後不出現在千里魔鏡，正在看的人立刻結束') + ck('cheer', '觀眾的 👍 👎 彈幕', '關閉後仍可被觀戰，只是不顯示'))
+        + (acctGuest() ? sec('帳號', `<div class="setrow setbind"><span class="sethint">訪客進度一樣保存在伺服器。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>`) : '')
+        + `<details class="setadv"${SETW.adv ? ' open' : ''}><summary>進階</summary>${adv}</details>`
+        + '</div></div>'
+        + `<div class="setfoot"><span class="sethint">設定自動保存${ACCT.user ? '，跟著帳號同步' : '在這台裝置'}</span><button class="btn" data-close>完成</button></div>`
+    body.querySelector('.setadv').ontoggle = (e) => { SETW.adv = e.target.open }
     potSetBind(body); Q.setBind(body)
     for (const r of body.querySelectorAll('input[type=range][data-k]')) {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
@@ -11766,7 +11771,7 @@ function potStat() {
 function potSetHtml(c) {
     if (!gearOn()) return ''
     const P = G && G.pot && BATTLE_ST[state] ? G.pot : null
-    return '<div class="potset"><div class="pt">🧪 自動喝水<small>生命低於設定的比例時自動喝藥水（1 秒一瓶）。同時符合時先喝治癒量高的，喝完再換下一種。</small></div>'
+    return '<div class="potset"><div class="pt">🧪 自動喝水<small>生命低於門檻時自動喝（1 秒一瓶，先喝回復量高的）</small></div>'
         + POTK.map((k) => { const s = c.pot[k], I = ITEMS[k], n = P ? P.have[k] - P.used[k] : bagCount(k)
             return `<div class="prow${s[0] ? '' : ' off'}" data-pot="${k}"><label class="pon"><input type="checkbox"${s[0] ? ' checked' : ''} aria-label="啟用${I.name}"><i class="ico" style="${icoPos(I)}"></i><span>${I.name}<small>回復 ${POT.heal[k]}・持有 ${n}</small></span></label><span class="sv">${s[1]}%</span><input type="range" min="5" max="95" step="5" value="${s[1]}" style="--p:${s[1]}%" aria-label="${I.name}的生命門檻"></div>` }).join('')
         + '</div>'
