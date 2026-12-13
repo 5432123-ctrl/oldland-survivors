@@ -79,7 +79,7 @@ GROUPS = {
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）
 SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}
-LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
+LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/castle-2.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
 SMALL_DIRS = ['props', 'npc', 'items', 'ui']
 BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm'] # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）
 
