@@ -423,13 +423,13 @@ CFG.tf = {
     fuse: { n: 4, up: [0.20, 0.10, 0.05, 0.03], fee: [100, 300, 1000, 3000] },
     sets: {
         forest: { name: '森林的住民', f: ['slime', 'rabbit', 'goblin'], b: { hp: 10 } },
-        legion: { name: '哥布林軍團', f: ['goblin', 'archer', 'warrior', 'gking'], b: { atk: 2 } },
+        legion: { name: '哥布林軍團', f: ['goblin', 'archer', 'warrior', 'gmage'], b: { atk: 2 } }, // 2026-12-13：退役的哥布林王換成哥布林法師
         crypt: { name: '亡骨墓穴', f: ['skel', 'ghoul', 'necro', 'cguard'], b: { def: 2 } },
         undead: { name: '不死族', f: ['skel', 'ghoul', 'necro', 'lich'], b: { crit: 0.01 } },
         elite: { name: '百戰精英', f: ['warrior', 'necro', 'cguard'], b: { aspd: 0.02 } },
         novice: { name: '初心收藏家', f: ['slime', 'rabbit', 'skel'], b: { spd: 0.02 } },
         hunter: { name: '遠征獵人', f: ['rabbit', 'archer', 'ghoul', 'cguard'], b: { hp: 10 } },
-        boss: { name: '王者的證明', f: ['gking', 'warden', 'glord', 'lich'], b: { atk: 3, hp: 20 } },
+        boss: { name: '王者的證明', f: ['gmage', 'knell', 'glord', 'lich'], b: { atk: 3, hp: 20 } }, // 2026-12-13：前兩章的小王換成各自的專屬小王
         // 2026-12-13（第三章 Beta）：每個副本自己的小王與第三章的軍團。收藏加成仍受 cap 限制
         castle: { name: '王城軍團', f: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner'], b: { def: 2 } },
         throne: { name: '王座的試煉', f: ['gmage', 'knell', 'kexec', 'fking'], b: { atk: 2, hp: 15 } }
@@ -442,10 +442,13 @@ CFG.tf = {
     //   紅色 JOB +15% ≈ 一轉 1→50 從約 24 小時縮短到約 21 小時，不改變養成曲線本身。
     //   （測試期間用過 xpTest：只寫進 loot_beta；v1.15.2 公開後移除）
     xp: [5, 8, 12, 16, 20],
-    jx: [3, 5, 8, 12, 15]
+    jx: [3, 5, 8, 12, 15],
+    // 2026-12-13（第三章）：退役的舊版小王魂魄 → 取代牠的專屬小王魂魄（同為紫色）。退役的不在 forms（招魂、融合、入體、GM 發放都沒有），
+    //   已經持有的由伺服器一次性轉換（schema.sql 的 _soul_retire）。TFQ／TFN 保留它們，只是為了圖示格序與舊紀錄的名稱
+    old: { gking: 'gmage', warden: 'knell' }
 }
 for (const f in TFQ) {
-    CFG.tf.forms[f] = { q: TFQ[f], dg: TFD[f] }
+    if (!CFG.tf.old[f]) CFG.tf.forms[f] = { q: TFQ[f], dg: TFD[f] }
     const ti = Object.keys(TFQ).indexOf(f)
     MISC['tc_' + f] = { name: '魂魄：' + TFN[f], tc: f, ti: ti < 13 ? ti : ti + 1, use: 'tfcard', q: TFQ[f], stack: 99, desc: '「' + TFN[f] + '」的魂魄。只能透過招魂師莫迪恩的招魂與魂魄融合取得（或營運活動發放）；第一次取得永久收服，重複取得的存進魂魄庫，可以拿來融合。' }
     CFG.items['tc_' + f] = { q: TFQ[f], tc: f }; CFG.stack['tc_' + f] = 99

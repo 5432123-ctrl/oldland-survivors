@@ -115,7 +115,7 @@ const IMAGES = {
     cp_coffin: 'props/crypt-coffin-208x160.png', cp_cross: 'props/crypt-crosses-192x176.png', cp_tomb: 'props/crypt-tombstone-128x160.png', cp_bones: 'props/crypt-bonepile-160x128.png',
     cp_brazier: 'props/crypt-brazier-128x176.png', cp_candles: 'props/crypt-candles-112x112.png', cp_urns: 'props/crypt-urns-144x128.png',
     // 失落的王城（第三章，Beta；進那個副本或觀戰時才下載）
-    castleGround: 'ground/castle-1.png', kp_throne: 'props/castle-throne-224x224.png', kp_statue: 'props/castle-statue-176x240.png', kp_pillar: 'props/castle-pillar-160x224.png',
+    castleGround: 'ground/castle-2.png', kp_floor: 'ground/castle-floor.png', kp_throne: 'props/castle-throne-224x224.png', kp_statue: 'props/castle-statue-176x240.png', kp_pillar: 'props/castle-pillar-160x224.png',
     kp_banner: 'props/castle-banner-128x208.png', kp_brazier: 'props/castle-brazier-128x176.png', kp_armor: 'props/castle-armor-176x128.png', kp_fountain: 'props/castle-fountain-224x192.png',
     kp_wall: 'props/castle-wall-224x176.png', kp_rubble: 'props/castle-rubble-160x128.png', kp_candel: 'props/castle-candel-112x144.png',
     // 多人團本（Beta）：討伐團長葛蕾塔（城鎮 NPC，開頁就載）；戰場的地面與柵欄、圖騰、火盆進團本前才下載
@@ -459,7 +459,7 @@ function potSet(s) {
 // 玩家設定（v1.0.1）：save.set = { bgm: 背景音樂 0–100, sfx: 遊戲音效 0–100, dm: 顯示戰鬥彈幕, pot: 自動喝水 }。存在存檔裡，跟著帳號同步
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)) } // qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)) } // qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 const sfxVol = () => (save.mute ? 0 : 0.6 * setOf().sfx / 100)
 const bgmVol = (k) => (save.mute ? 0 : (k === 'menu' || k === 'soul' ? 0.35 : 0.3) * setOf().bgm / 100) // 招魂音樂和村莊音樂的平均響度相同（-16 dB）
@@ -739,16 +739,17 @@ const gwOf = (k) => (G && G.gw && G.gw[k]) || GW0
 const gD = (g) => (1 + g.d / 100) * (G.sgV || 1) // 傷害倍率＝這招自己的傷害成長 × 戰場歷練（每張成長卡 +SG_DMG%）
 const gC = (g) => 1 - g.c / 100 // 冷卻倍率
 const gE = (g) => 1 + g.e / 100 // 對精英與王
-const gAr = (g) => Math.min(SG_AREA, G.st.area * (1 + g.a / 100)) // 範圍倍率（含全域範圍；有上限）
+const gAr = (g) => Math.min(Math.max(SG_AREA, g.ax || 0), G.st.area * (1 + g.a / 100)) // 範圍倍率（含全域範圍；有上限。最後一張範圍卡完整生效時，這招的上限提高到當下的倍率 g.ax）
 const sgPickQ = () => { let r = Math.random() * 100; for (let q = 0; q < 5; q++) if ((r -= SG_W[q]) < 0) return q; return 0 }
 // 這個品質抽得到的成長線（已經滿了的不會再出現：不只看累計上限，也看範圍倍率、數量、冷卻最低間隔這些實際上限，見 sgRoom）
+// 2026-12-13 使用者要求：卡上的數值不裁切。還沒到上限就照常抽得到，最後一張完整生效（可以超過上限）；到達或超過上限後不再出現
 function sgLines(k, q, g) {
     const out = []
-    SG[k].l.forEach((L, i) => { const v = L[2][q]; if (!v || sgLineFull(k, L, g)) return; out.push({ li: i, v: +Math.min(v, L[3] - g[L[0]]).toFixed(2) }) })
+    SG[k].l.forEach((L, i) => { const v = L[2][q]; if (!v || sgLineFull(k, L, g)) return; out.push({ li: i, v }) })
     return out
 }
 // 一條成長線實際還能成長多少：累計上限、範圍總倍率上限（SG_AREA）、技能本身的數量上限（SG_HC）、冷卻的最低間隔（sgCdFloor），取最小的。
-//   和卡片上的「實際生效／溢出未計入」（sgCap）同一套判斷；觀戰時（capSt 沒有屬性）只看累計上限
+//   觀戰時（capSt 沒有屬性）只看累計上限
 function sgRoom(k, L, g) {
     let room = L[3] - g[L[0]]; const st = capSt()
     if (st && L[0] === 'a') room = Math.min(room, (SG_AREA / st.area - 1) * 100 - g.a)
@@ -756,8 +757,8 @@ function sgRoom(k, L, g) {
     if (st && L[0] === 'c') { const fl = sgCdFloor(k, g, st.cd); if (fl && fl[0] > 0) room = Math.min(room, (1 - fl[1] / fl[0]) * 100 - g.c) }
     return room
 }
-// 滿了＝剩下的空間不到這條成長最小一格（白卡）的四分之一：再抽到也幾乎沒有效果，不再進卡池
-const sgLineFull = (k, L, g) => sgRoom(k, L, g) < Math.max(1e-6, 0.25 * (L[2].find((v) => v > 0) || 0))
+// 滿了＝已經到達或超過上限（2026-12-13 起：還差一點點也照常出現，那一張完整生效）
+const sgLineFull = (k, L, g) => sgRoom(k, L, g) <= 1e-6
 // 這招技能已經沒有可以成長的了：滿級，或每一條成長都滿了而且質變、傳奇變異都已經拿到。滿了的技能不進卡池，技能欄顯示「滿」
 function sgFull(k) {
     if (!G || !G.weapons || (G.weapons[k] | 0) >= MAXW) return true
@@ -790,7 +791,11 @@ function sgApply(ch) {
     const g = G.gw[ch.k] || (G.gw[ch.k] = { ...GW0, log: [] })
     if (ch.li === 'sig') g.sig = 1
     else if (ch.li === 'gx') { g.gx = 1; if (S.l[0][0] === 'd') g.d += 20 }
-    else { const L = S.l[ch.li]; if (!L) return; g[L[0]] = +Math.min(L[3], g[L[0]] + ch.v).toFixed(2) }
+    else {
+        const L = S.l[ch.li]; if (!L) return
+        g[L[0]] = +(g[L[0]] + ch.v).toFixed(2) // 不裁切：最後一張可以超過累計上限
+        const st = capSt(); if (L[0] === 'a' && st) { const m = st.area * (1 + g.a / 100); if (m > SG_AREA) g.ax = Math.max(g.ax || 0, m) } // 範圍總倍率：這一張也完整生效
+    }
     g.log.push([ch.li, ch.q, ch.v])
 }
 // v1.11.0 營運觀察（2026-12-09）：這一場的選卡與戰力摘要，只在本機累積，結算時跟著 run_settle 一次送出（p_sg）。
@@ -823,16 +828,13 @@ function sgText(ch) {
     if (ch.li === 'sig' || ch.li === 'gx') { const M = S[ch.li]; return { title: (ch.li === 'gx' ? '傳奇變異・' : '技能質變・') + M[0], val: M[1], sub: ch.li === 'gx' && S.l[0][0] === 'd' ? '並使傷害 +20%' : '', mut: 1 } }
     const L = S.l[ch.li]; if (!L) return { title: '', val: '', sub: '' }
     if (L[4] === 'x') return { title: '技能變化・' + L[1], val: L[5] || '', sub: '', mut: 1 }
-    const tot = +Math.min(L[3], g[L[0]] + ch.v).toFixed(2)
-    const cap = sgCap(ch) // 受上限影響：大字寫卡片原本的提升，下面再列實際生效與溢出
+    const tot = +(g[L[0]] + ch.v).toFixed(2)
     const full = sgLineFull(ch.k, L, { ...g, [L[0]]: tot }) // 選了這張之後這條成長就滿了（之後不再出現）
-    return { title: SGQ[ch.q][2] + L[1] + '強化', val: cap && cap.raw ? L[1] + ' ' + cap.raw : sgFmt(L, ch.v), sub: (g[L[0]] || full ? '累計 ' + sgFmt(L, tot).slice(L[1].length + 1) + (full ? '（滿）' : '') : '') + (L[5] ? (g[L[0]] || full ? '　' : '') + L[5] : ''), cap }
+    return { title: SGQ[ch.q][2] + L[1] + '強化', val: sgFmt(L, ch.v), sub: (g[L[0]] || full ? '累計 ' + sgFmt(L, tot).slice(L[1].length + 1) + (full ? '（滿）' : '') : '') + (L[5] ? (g[L[0]] || full ? '　' : '') + L[5] : '') }
 }
-// v1.13.1 成長上限的資訊（只改顯示，不改數值）：這張卡的原始提升、實際生效、超過上限沒有計入的部分。沒有受上限影響時回傳 null。
-//   上限有兩種：每條成長線的累計上限（L[3]；抽卡時卡上的數值就已經截到剩下的空間），
-//   以及範圍的總倍率上限（SG_AREA：技能的範圍成長 × 全域範圍，相乘之後最多 2.2 倍）。
-//   v1.13.1 第二版再加上技能本身的上限：數量／跳躍的硬上限（SG_HC）、冷卻的最低間隔（sgCdFloor），
-//   以及「只有部分效果受限」的情況（part：例如聖劍光波的長度已達上限，但斬擊範圍照常增加）。
+// 成長上限（v1.13.1 起）：每條成長線的累計上限（L[3]）、範圍總倍率上限（SG_AREA）、技能本身的數量上限（SG_HC）、冷卻的最低間隔（sgCdFloor），sgRoom 取最小的。
+//   2026-12-13 起：還沒到上限就照常抽得到，卡上的數值不裁切、最後一張完整生效；到達或超過後不再出現。卡片不再顯示「實際生效／溢出」。
+//   範圍：最後一張超過 SG_AREA 時，這招的範圍上限提高到當下的倍率（gw.ax）。數量上限與冷卻的最低間隔是技能本身的機制（例如金身不會無縫銜接），照舊。
 // 技能程式裡寫死的數量上限 [最多, 基本值, 加成的職業節點, 說明]。目前技能樹分歧最多 3 級，成長線的累計上限都比它低，實際碰不到；數值調整後會自動顯示
 const SG_HC = { chain: { j: [16, 4, 'chain_a', '每道閃電最多跳 16 次'] }, ice: { n: [14, 5, 'ice_b', '每次最多 14 根冰刺'] }, multi: { n: [12, 5, 'multi_a', '每輪最多 12 支箭'] } }
 // 冷卻的最低間隔：金身、保護罩、劍舞的冷卻不會短於「持續時間＋固定間隔」（和技能程式裡的 Math.max 相同）。回傳 [不含冷卻成長的冷卻, 最低間隔, 說明]
@@ -846,26 +848,6 @@ function sgCdFloor(k, g, stcd) {
 const sgAreaPart = (k, g, ar) => (k === 'sword' && g.gx && 280 * ar > 520 ? '聖劍光波的長度已達上限，斬擊範圍照常增加' : '')
 // 自己這場戰鬥的屬性（觀戰時 G 是對方的畫面、G.st 是狀態代碼，不顯示上限資訊）
 const capSt = () => (G && G.st && typeof G.st === 'object' && G.st.area > 0 ? G.st : null)
-function sgCap(ch) {
-    if (!capSt()) return null
-    const S = SG[ch.k], L = S && S.l[ch.li]; if (!L || L[4] === 'x') return null
-    const g = gwOf(ch.k), raw = +(L[2][ch.q] || ch.v), line = Math.max(0, Math.min(ch.v, L[3] - g[L[0]]))
-    let eff = line, why = line < raw - 1e-6 ? `已達${L[1]}成長上限` : ''
-    if (L[0] === 'a' && G && G.st && G.st.area > 0) { // 範圍：再看總倍率上限（以選卡當下的全域範圍計算）
-        const room = Math.max(0, (SG_AREA / G.st.area - 1) * 100 - g.a)
-        if (room < eff - 1e-6) { eff = room; why = '已達範圍倍率上限' }
-    }
-    const hc = SG_HC[ch.k] && SG_HC[ch.k][L[0]]
-    if (hc) { const room = Math.max(0, hc[0] - hc[1] - J(hc[2]) - g[L[0]]); if (room < eff - 1e-6) { eff = room; why = '已達技能上限：' + hc[3] } }
-    if (L[0] === 'c' && G && G.st) { const fl = sgCdFloor(ch.k, g, G.st.cd); if (fl && fl[0] > 0) { const room = Math.max(0, (1 - fl[1] / fl[0]) * 100 - g.c); if (room < eff - 1e-6) { eff = room; why = '冷卻已達最低間隔：' + fl[2] } } }
-    eff = +eff.toFixed(2)
-    if (eff >= raw - 1e-6) { // 全部生效：再看有沒有子效果已達上限
-        const pt = L[0] === 'a' && G && G.st ? sgAreaPart(ch.k, g, Math.min(SG_AREA, G.st.area * (1 + (g.a + eff) / 100))) : ''
-        return pt ? { part: 1, why: pt } : null
-    }
-    const f = (v) => sgFmt(L, v).slice(L[1].length + 1), over = +(raw - eff).toFixed(2)
-    return { raw: f(raw), eff: f(eff), over: f(over).replace(/^[+-]/, ''), none: eff <= 1e-6, why }
-}
 // v1.13.1 第二版：BUFF 卡受上限影響的說明（只改顯示）。巨人之握：各技能的範圍上限；迅捷禱言：有最低間隔的技能；鷹眼：暴擊率超過 100% 的部分。
 //   回傳 { head, rows: [[技能或屬性, 實際生效, 是否還有效果]], why }；沒有受影響時回傳 null
 function bfCap(ch) {
@@ -1431,6 +1413,9 @@ function castleVolley(F, dmg) {
     if (hell) { const a1 = a0 + Math.PI / 2 + rnd(-0.25, 0.25), mx = -Math.sin(a1), my = Math.cos(a1); shot(x0 + mx * E.gap * 1.4, y0 + my * E.gap * 1.4, a1, 2); shot(x0 - mx * E.gap * 1.4, y0 - my * E.gap * 1.4, a1, 3) }
 }
 // 地圖物件：w×h 原尺寸，base = 腳底在圖高的比例，r = 碰撞半徑（素材：素材包/Map/失落的王城，PixelLab create_map_object）
+// 王城地面細節（2026-12-13）：破損紅毯、碎石、倒下的王旗、王家地紋，依區塊座標固定散佈在地面上（平的，沒有碰撞），打散 896px 地面的重複感。
+//   圖集 ground/castle-floor.png 是 1 倍的像素，畫成 2 倍（關掉平滑），和放大 2 倍的地面像素格一致。w：抽到的權重
+const CASTLE_FLOOR = { img: 'kp_floor', s: 2, a: 0.92, cells: [{ c: [0, 0, 148, 97], w: 4 }, { c: [150, 0, 98, 77], w: 5 }, { c: [250, 0, 125, 105], w: 2 }, { c: [377, 0, 123, 124], w: 1 }] }
 const CASTLE_PROPS = [
     { img: 'kp_throne', w: 224, h: 224, base: 0.88, r: 60 }, { img: 'kp_statue', w: 176, h: 240, base: 0.93, r: 32 }, { img: 'kp_pillar', w: 160, h: 224, base: 0.91, r: 30 },
     { img: 'kp_banner', w: 128, h: 208, base: 0.94, r: 18 }, { img: 'kp_brazier', w: 128, h: 176, base: 0.88, r: 20 }, { img: 'kp_armor', w: 176, h: 128, base: 0.8, r: 40 },
@@ -1452,7 +1437,7 @@ const DUNGEONS = [
         lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' },
     // 第三章（2026-12-13 Beta）：只在 Beta 站開放（整個 Beta 站只有測試玩家能進城）；伺服器的副本設定只在 Beta 的設定裡
     { id: 'castle', name: '失落的王城', chap: '第三章・王城', open: false, need: 'crypt', adv: 1, wave: castleWave, events: CASTLE_EVENTS, diffs: CASTLE_DIFFS,
-        mobs: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], ground: 'castleGround', props: CASTLE_PROPS, king: 'kexec', lord: 'fking', elites: CASTLE_ELITES, set: 'castle',
+        mobs: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], ground: 'castleGround', floor: CASTLE_FLOOR, props: CASTLE_PROPS, king: 'kexec', lord: 'fking', elites: CASTLE_ELITES, set: 'castle',
         lore: '巫妖王倒下之後，冥火往北流進一座被遺忘的王城。偵查隊還沒有回來——這張委託尚未開放。' }
 ]
 // ── 測試中的內容（test: true）：只有開通過測試的瀏覽器能進入，其他玩家看到的是「即將開放」。
@@ -1752,6 +1737,7 @@ function useTheme(F, D = G && G.dg) {
     const t = {}, all = (im, ops) => tintCanvas(im, 0, 0, im.width, im.height, ops), gk = (D && D.ground) || 'grass'
     try {
         if (IMG[gk]) t[gk] = all(IMG[gk], F.tint.ground)
+        if (D && D.floor && IMG[D.floor.img]) t[D.floor.img] = all(IMG[D.floor.img], F.tint.ground) // 地面細節跟地面同一套疊色
         for (const p of (D && D.props) || PROP_TYPES) if (IMG[p.img] && !t[p.img]) t[p.img] = all(IMG[p.img], F.tint.prop)
     } catch (e) { console.warn('theme', e) }
     THEME = t
@@ -1759,6 +1745,31 @@ function useTheme(F, D = G && G.dg) {
 const img = (k) => (THEME && THEME[k]) || IMG[k]
 // 畫面四周的暈影顏色（CSS），只在戰鬥／觀戰時套用
 function setAtmos(F) { const k = F && F.tint ? F.id : ''; if (k !== atmosKey) { atmosKey = k; $('#dusk').className = k } }
+// 地面細節（王城）：每個區塊 0～2 件，位置、種類、翻轉都由區塊座標決定（觀戰端看到的一樣）。只畫畫面附近的區塊
+const floorCache = new Map(); let floorSet = null
+function chunkFloor(Fl, cx, cy) {
+    if (Fl !== floorSet) { floorSet = Fl; floorCache.clear() }
+    const key = cx + ',' + cy; let a = floorCache.get(key); if (a) return a
+    a = []; const tw = Fl.cells.reduce((t, x) => t + x.w, 0), r0 = hash(cx, cy, 201), n = r0 < 0.25 ? 0 : r0 < 0.8 ? 1 : 2
+    for (let i = 0; i < n; i++) {
+        let r = hash(cx, cy, 210 + i) * tw, k = 0; while (k < Fl.cells.length - 1 && (r -= Fl.cells[k].w) >= 0) k++
+        a.push({ c: Fl.cells[k].c, x: (cx + 0.1 + hash(cx, cy, 220 + i) * 0.8) * CHUNK, y: (cy + 0.1 + hash(cx, cy, 230 + i) * 0.8) * CHUNK, f: hash(cx, cy, 240 + i) < 0.5 })
+    }
+    if (floorCache.size > 400) floorCache.clear()
+    floorCache.set(key, a); return a
+}
+function drawFloor(Fl, L, T, vw, vh) {
+    const im = img(Fl.img); if (!im) return
+    const S = Fl.s || 1, c0x = Math.floor((L - 300) / CHUNK), c1x = Math.floor((L + vw + 300) / CHUNK), c0y = Math.floor((T - 300) / CHUNK), c1y = Math.floor((T + vh + 300) / CHUNK)
+    const sm = ctx.imageSmoothingEnabled, ga = ctx.globalAlpha; ctx.imageSmoothingEnabled = false; ctx.globalAlpha = Fl.a || 1
+    for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const d of chunkFloor(Fl, a, b)) {
+        const [sx, sy, w, h] = d.c, dw = w * S, dh = h * S, x = Math.round(d.x - dw / 2), y = Math.round(d.y - dh / 2)
+        if (x > L + vw || y > T + vh || x + dw < L || y + dh < T) continue
+        if (d.f) { ctx.save(); ctx.translate(x + dw, y); ctx.scale(-1, 1); ctx.drawImage(im, sx, sy, w, h, 0, 0, dw, dh); ctx.restore() }
+        else ctx.drawImage(im, sx, sy, w, h, x, y, dw, dh)
+    }
+    ctx.imageSmoothingEnabled = sm; ctx.globalAlpha = ga
+}
 // 地面裝飾：每個區塊固定幾處（血泊／冥炎裂隙），位置由區塊座標決定，所以觀戰端看到的也一樣
 const decalCache = new Map()
 function chunkDecals(cx, cy) {
@@ -8609,7 +8620,7 @@ const TF_WHY = { off: '招魂系統目前沒有開放。', bad: '這個操作無
     cooldown: '測試補給每小時可以領一次。', role: '只有測試帳號可以領取。', prod: '測試補給只在 Beta 站發放。', restart: '伺服器即將重啟，請稍後再試。', ops: '這項功能暫時維護中。', banned: '這個帳號目前無法使用這項功能。',
     locked: '這個難度還沒有解鎖。', dungeon: '這個副本目前無法出征。', rslock: '伺服器即將重啟，已暫停出征。', pend: '上一次的儀式還沒有收到伺服器的回應。重新打開招魂師會自動查詢結果，不會重複扣除。' }
 let tfPk = null // 選擇的出征魂魄（也是村莊展示的魂魄）：讀一次就快取，村莊每一幀都會用到
-const tfPickGet = () => { if (tfPk == null) { try { tfPk = localStorage.getItem('ol_tf_pick') || '' } catch (_) { tfPk = '' } } return tfPk }
+const tfPickGet = () => { if (tfPk == null) { try { tfPk = localStorage.getItem('ol_tf_pick') || '' } catch (_) { tfPk = '' } const o = TFC && TFC.old && TFC.old[tfPk]; if (o) tfPk = o } return tfPk } // 退役的舊小王魂魄 → 取代牠的新魂魄（2026-12-13）
 const tfPickSet = (k) => { tfPk = k || ''; try { localStorage.setItem('ol_tf_pick', tfPk) } catch (_) { } if (tfPk && TFS.on && !TFS.vt[tfPk]) tfSync(true) } // 新收服的魂魄還沒有展示憑證：向伺服器再讀一次
 const tfHas = (k) => TFS.on && TFS.un.has(k) && !!FORMS[k] && !!FORMS[k].perm
 // Beta 站的招魂一律用 Beta 測試錢包（伺服器回傳 tw = { dia, gold, sc }；正式站 tw = null，照常用存檔的金幣、鑽石與背包裡的招魂幡）
@@ -9987,7 +9998,7 @@ const TT_ORD = ['all', 'knight', 'mage', 'archer', 'swordsman']
 // by：名字 → 拿到第一名的榜（依 TT_ORD 排好），只用在自己與勇者榜清單。
 // 城鎮裡別人的頭頂稱號不看名字（名字是各用戶端自己送的）：持有者向伺服器取展示憑證（綁帳號＋這次連線的大廳代號，10 分鐘一換）隨位置送出，
 // 看到的人把「名字｜大廳代號｜憑證」批次交給 rank_title_ok，由伺服器回答他目前是哪些榜的第一名（ok：key → 榜陣列或 null）
-const TT = { by: new Map(), plate: {}, aura: {}, tok: '', tokT: -1e9, tokBusy: false, ok: new Map(), q: new Map(), busy: false, t: 0, back: 0 }
+const TT = { by: new Map(), plate: {}, aura: {}, uid: '', tok: '', tokT: -1e9, tokBusy: false, ok: new Map(), q: new Map(), busy: false, t: 0, back: 0 }
 function ttSync() {
     TT.by.clear(); const top = RK.d && RK.d.top; if (!top) return
     for (const b of TT_ORD) { const x = top[b] && top[b][0]; if (!x || x.r !== 1 || !x.n) continue; const n = cleanText(x.n, 20); if (!TT.by.has(n)) TT.by.set(n, []); TT.by.get(n).push(b) }
@@ -9997,8 +10008,10 @@ function ttSync() {
 function ttFor(o) {
     if (!TT.by.size) return null
     let bs = null
-    if (o.k === 0) bs = save.name && TT.by.get(save.name)
-    else if (o.ttK) { const v = TT.ok.get(o.ttK); if (v === undefined) { if (TT.q.size < 20) TT.q.set(o.ttK, 1) } else bs = v }
+    const c = save.set || {} // 2026-12-13：自己／其他勇者的稱號各有顯示開關（預設開啟，只影響本機畫面；每幀呼叫，不經過 setOf）
+    if (o.k === 0) { if (c.ttMe === false) return null; bs = save.name && TT.by.get(save.name) }
+    else if (c.ttOt === false) return null
+    else if (o.ttK) { const e = TT.ok.get(o.ttK); if (e === undefined || (!e.v && performance.now() - e.t > 120000)) { if (TT.q.size < 20) TT.q.set(o.ttK, 1) } if (e) bs = e.v } // 核對不過的 2 分鐘後再問一次
     if (!bs || !bs.length) return null
     const cls = o.k === 0 ? clsOf(save.cls) : CLSK[o.cls], sys = cls ? rkStage(cls).sys : ''
     const k = bs.includes('all') ? 'all' : bs.includes(sys) ? sys : bs[0]
@@ -10022,8 +10035,11 @@ function ttTick() {
     const now = performance.now()
     if (ACCT.user && OLA && !RK.busy && now - RK.t > 600000 && now - RK.tryT > 60000) rkFetch()
     // 自己是第一名：取展示憑證（8 分鐘換一次；伺服器接受這個與上一個 10 分鐘時段）
+    // 2026-12-13：換帳號（重新登入）時丟掉上一個帳號的憑證；超過 18 分鐘的憑證（出征回來）先不送；取不到時 1 分鐘後再試（原本要等 8 分鐘）
+    const uid = ACCT.user ? ACCT.user.id : ''; if (TT.uid !== uid) { TT.uid = uid; TT.tok = ''; TT.tokT = -1e9 }
+    if (TT.tok && now - TT.tokT > 1080000) TT.tok = ''
     if (!save.name || !TT.by.has(save.name)) { TT.tok = ''; TT.tokT = -1e9 }
-    else if (ACCT.user && OLA && !TT.tokBusy && now - TT.tokT > 480000) ttTokFetch()
+    else if (ACCT.user && OLA && !TT.tokBusy && now - TT.tokT > (TT.tok ? 480000 : 60000)) ttTokFetch()
     ttVerifyFlush()
 }
 async function ttTokFetch() {
@@ -10038,7 +10054,7 @@ async function ttVerifyFlush() {
     let r = null; try { r = await OLA.rpc('rank_title_ok', { p_q: list.map((k) => k.split('|')) }) } catch (e) { TT.back = noFn(e) ? Infinity : performance.now() + 30000 }
     TT.busy = false; if (!Array.isArray(r)) return
     if (TT.ok.size > 200) TT.ok.clear()
-    list.forEach((k, i) => { const v = r[i]; TT.ok.set(k, Array.isArray(v) ? TT_ORD.filter((b) => v.includes(b)) : null) })
+    const t = performance.now(); list.forEach((k, i) => { const v = r[i]; TT.ok.set(k, { v: Array.isArray(v) ? TT_ORD.filter((b) => v.includes(b)) : null, t }) })
 }
 // 稱號牌：預先畫好（依裝置像素比），含光暈。回傳 { c 牌子, g 光暈, w, h（CSS px）, ax, ay 錨點＝牌子底部中央, pw, ph, px, py 牌身位置 }
 function ttPlate(k) {
@@ -10344,6 +10360,8 @@ function renderSet() {
         + `<label class="setchk"><input type="checkbox" data-k="dm"${c.dm ? ' checked' : ''}><span>顯示戰鬥彈幕<small>戰鬥中其他玩家的聊天訊息會從畫面上飄過；關閉後一樣可以聊天，回到城鎮也看得到完整的聊天紀錄</small></span></label>`
         + `<label class="setchk"><input type="checkbox" data-k="spec"${c.spec ? ' checked' : ''}><span>允許其他玩家觀戰<small>出征時，其他勇者可以從城鎮的千里魔鏡觀看你的戰鬥；關閉後不會出現在出征情報裡，正在看的人也會立刻結束觀戰</small></span></label>`
         + `<label class="setchk"><input type="checkbox" data-k="cheer"${c.cheer ? ' checked' : ''}><span>顯示觀戰互動彈幕<small>觀眾的讚賞 👍 與吐槽 👎 會在你的戰鬥畫面上飄過；關閉後仍可被觀戰，只是不收這些彈幕（觀戰時也不顯示別人的）</small></span></label>`
+        + `<label class="setchk"><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}><span>顯示自己的王者稱號<small>只影響你自己的畫面；其他勇者仍然看得到你的稱號</small></span></label>`
+        + `<label class="setchk"><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}><span>顯示其他勇者的王者稱號<small>只影響你自己的畫面</small></span></label>`
         + `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div></div>`
         + `<div class="sethint qhint">${{ auto: '依手機的實際效能自動調整畫面解析度；怪物很多、畫面不順時會先降低解析度，必要時精簡非必要的特效。120 Hz 以上的螢幕每秒畫約 60 幀，比較省電、不發燙。', high: '永遠使用最高解析度與完整特效，高更新率螢幕也照螢幕的速度畫（較耗電，較舊的手機在怪物很多時可能會卡頓）。', fast: '降低畫面解析度並精簡非必要的特效（環境粒子、箭雨數量、同時顯示的傷害數字），換取更穩定的流暢度。怪物、攻擊範圍與預警圈不受影響。' }[c.q]}</div>`
         + potSetHtml(c)
@@ -10357,7 +10375,7 @@ function renderSet() {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
         r.onchange = () => { persist(); if (r.dataset.k === 'sfx') { initAudio(); tone(880, 0.09, 'triangle', 0.12); tone(1320, 0.12, 'triangle', 0.1, 0, 0.07) } }
     }
-    for (const k of ['dm', 'spec', 'cheer']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
+    for (const k of ['dm', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
     for (const b of body.querySelectorAll('[data-q]')) b.onclick = () => { setPut('q', b.dataset.q); persist(); renderSet() }
     body.querySelector('[data-close]').onclick = closeSet
@@ -14308,6 +14326,7 @@ function render() {
     ctx.imageSmoothingEnabled = true
     const gi = img(G.dg.ground || 'grass')
     if (gi) { const S = gi.width * (G.dg.gs || 1); for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(T / S) * S; gy < T + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
+    if (G.dg.floor) drawFloor(G.dg.floor, L, T, vw, vh)
     if (F.decal) drawDecals(F.decal, L, T, vw, vh, G.t)
     ctx.imageSmoothingEnabled = false
 
@@ -17350,7 +17369,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
-window.__game = { get RAID() { return RAID }, chatLine, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, sgCap, bfCap, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { get RAID() { return RAID }, chatLine, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
