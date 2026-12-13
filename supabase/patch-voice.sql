@@ -1,6 +1,6 @@
 -- 遊戲內語音（冒險者酒館，LiveKit）的資料庫更新檔：由 tools/gen-patch-voice.mjs 從 supabase/schema.sql 產生，不要手改。
 -- 全部是新增：啟用 pg_net（Supabase 內建的對外 HTTP 擴充，免費）、1 筆設定 voice（正式站關閉、Beta 只開放測試玩家）、4 張資料表、
--- 21 個函式；收回 anon／authenticated 對 pg_net（net 綱要）的權限；不修改任何既有函式、資料表或玩家資料；可重複執行。
+-- 21 個函式；不修改任何既有函式、資料表或玩家資料；可重複執行。
 -- LiveKit 金鑰不在這裡，由經營者另外存進 Vault（livekit_keys ＝「API 金鑰: 密鑰」，或 livekit_keys ＝ 密鑰＋livekit_api_key ＝ API 金鑰）。
 -- 還原：patch-voice-rollback.sql
 begin;
@@ -20,21 +20,10 @@ begin;
 do $$ begin
     if exists (select 1 from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net; end if; -- 對外 HTTP（向 LiveKit 查人數、移出）；本機測試資料庫沒有就略過
 end $$;
--- pg_net 的佇列（net.http_request_queue：送出前的請求，含 LiveKit 管理憑證）與回應（net._http_response：房內名單）只給資料庫自己用。
--- Supabase 安裝 pg_net 時預設把 net 綱要開給 anon／authenticated（可讀佇列與回應、可直接發 HTTP），這裡收回；
--- 語音的函式都是 security definer（以擁有者身分執行），不受影響。重新安裝 pg_net 後要再套一次本檔。
-do $$
-declare rl text;
-begin
-    if to_regnamespace('net') is null then return; end if;
-    for rl in select r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'authenticator') loop
-        execute format('revoke all on all tables in schema net from %I', rl);
-        execute format('revoke all on all sequences in schema net from %I', rl);
-        execute format('revoke all on all functions in schema net from %I', rl);
-        execute format('revoke usage on schema net from %I', rl);
-    end loop;
-    revoke all on all functions in schema net from public;
-end $$;
+-- pg_net 的佇列（net.http_request_queue：送出前的請求，含 LiveKit 管理憑證）與回應（net._http_response：房內名單）：
+-- Supabase 安裝 pg_net 時由平台的 supabase_admin 把 net 綱要授權給 anon／authenticated，專案的 postgres 收不回（不是授權者）。
+-- 實際上用戶端碰不到：Data API 只開放 public、graphql_public（net／vault 回 PGRST106），沒有 pg_graphql，也不在 realtime 的 publication。
+-- 另外三層保護：管理憑證只管單一房間（關房只有 roomCreate）、60 秒到期；佇列裡的請求送出就刪；回應讀完就刪（_voice_sync）。
 
 insert into public.game_config (k, v) values ('voice', jsonb_build_object(
     'on', jsonb_build_object('prod', 'off', 'beta', 'tester'),

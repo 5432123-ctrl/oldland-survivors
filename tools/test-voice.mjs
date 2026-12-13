@@ -279,12 +279,7 @@ let tokT, vidT
     const all = async () => (await q1(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname, p.oid)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and not (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).h
     const rows = async () => (await q1(`select (select count(*) from public.voice_ids)::int + (select count(*) from public.voice_reports)::int * 1000 c, (select v::text from public.game_config where k = 'voice') v`))
     const d0 = await defs(), a0 = await all(), r0 = await rows()
-    // Supabase 裝 pg_net 時預設把 net 開給 anon／authenticated：模擬之後套更新檔，要全部收回
-    await db.exec(`grant usage on schema net to anon, authenticated; grant select, insert, update, delete on all tables in schema net to anon, authenticated; grant execute on all functions in schema net to anon, authenticated, public`)
     await db.exec(patch); await db.exec(patch)
-    const np = await q1(`select bool_or(has_schema_privilege(r, 'net', 'usage')) u, bool_or(has_table_privilege(r, 'net.reqs', 'select')) q, bool_or(has_table_privilege(r, 'net._http_response', 'select')) rs, bool_or(has_function_privilege(r, 'net.http_post(text,jsonb,jsonb,jsonb,integer)', 'execute')) f from unnest(array['anon', 'authenticated']) r`)
-    ok(!np.u && !np.q && !np.rs && !np.f, 'pg_net 的請求佇列（含管理憑證）、回應與發送函式：anon／authenticated 都碰不到', np)
-    { const before = (await reqs()).length; await db.query(`update public.voice_rooms set at = now() - interval '1 minute', rq = null where env = 'beta'`); const r = await call(T, 'voice_status', {}); ok(r.ok === true && (await reqs()).length === before + 1, '收回之後語音函式（以擁有者身分執行）照樣能向 LiveKit 查詢', r && r.reason) }
     const d1 = await defs(), r1 = await rows()
     ok(d0.h === d1.h && d1.c === 21 && r0.c === r1.c && r0.v === r1.v, '更新檔可重複執行：21 個函式與 schema.sql 相同，資料與設定不變（不覆蓋 GM 改過的設定）', [d0, d1, r0.c, r1.c])
     ok(a0 === await all(), '更新檔不改動任何其他函式')
