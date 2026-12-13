@@ -43,9 +43,13 @@ const gear = Object.keys(L.GEAR).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'w
 const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot', OUT = BETA ? 'loot-beta.sql' : 'loot.sql'
 // v1.13.0：Beta 測試中的新裝備（CFG.gn.k）在測試設定裡賣價 0——不能賣給商人、不能擺攤（stall_open 只收 sell > 0 的裝備），
 //   一般強化碎裂也不產生破碎精華（enhance_bless）。測試資產不換成真的金幣或材料、不流到一般玩家；正式設定（loot.sql）照常有賣價。
-const CFGOUT = (BETA && L.CFG.gn && L.CFG.gn.test) || (!BETA && ADV_TEST) ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
+// 魂魄的經驗加成（tf.xp／tf.jx，2026-12-13 Beta）：測試中（tf.xpTest）只寫進測試設定——正式設定沒有 jx，伺服器 _job_run 就不加 JOB 經驗
+const TFX_TEST = !!(L.CFG.tf && L.CFG.tf.xpTest)
+const CFGOUT = (BETA && L.CFG.gn && L.CFG.gn.test) || (!BETA && ADV_TEST) || (!BETA && TFX_TEST) ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
 if (!BETA && ADV_TEST) { for (const k in ADV) delete CFGOUT.job.nodes[k]; delete CFGOUT.job.adv }
+if (!BETA && TFX_TEST) { delete CFGOUT.tf.xp; delete CFGOUT.tf.jx }
 delete CFGOUT.job.advTest
+if (CFGOUT.tf) delete CFGOUT.tf.xpTest
 if (BETA && L.CFG.gn && L.CFG.gn.test) for (const k of L.CFG.gn.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
 const sql = `-- 由 tools/gen-loot-sql.mjs${BETA ? ' --beta' : ''} 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）
 -- 內容：掉落表、轉盤、結算與存檔檢查用的設定（game_config.${KEY}${BETA ? '：只有測試玩家／GM 使用，一般玩家仍用 loot' : ''}），以及可以強化的裝備清單（enh_items）。

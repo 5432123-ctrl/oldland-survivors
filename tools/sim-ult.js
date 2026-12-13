@@ -66,7 +66,7 @@
             const m = { cls, lv: adv ? lv : 50, v: adv ? '' : P2[base][v] + (noPull ? '/noPull' : ''), scen, mode, gear, cards, maxHp: Math.round(p.maxHp), ult: 0, ult1: 0, tFire: 0, ovDur: 0 }
             let eT = 0, sT = 0, last = p.hp, fired = false, dead = 0
             const W = { dealt: 0, dum0: 0, kills: 0, taken: 0, heal: 0, minHp: 1, uniq: new Set(), clump: 0, clumpN: 0, ctl: 0 }
-            const T = { dealt: 0, dum: 0, kills: 0, taken: 0, heal: 0 }
+            const T = { dealt: 0, dum: 0, kills: 0, taken: 0, heal: 0, uDealt: 0, upT: 0, gaps: [], last: -1 }
             let d0 = G.dmgDealt, k0 = G.kills, prevHp = new Map()
             for (let f = 0; f < secs * 30; f++) {
                 const t = G.t - t0
@@ -96,6 +96,8 @@
                 const dHit = dum ? Math.max(0, 1e9 - dum.hp) : 0; dumDealt += dHit
                 const dDealt = G.dmgDealt - dd0, dK = G.kills - kk0, dHp = p.hp - last
                 T.dealt += dDealt; T.kills += dK; if (dHp < 0) T.taken -= dHp; else T.heal += dHp
+                if (G.ovT > 0 || ov0 > 0) { T.uDealt += dDealt; T.upT += 1 / 30 } // 必殺技期間（含施放那一格）的傷害與時間：nat 模式看「必殺技佔多少輸出、多久放一次」
+                if (!(ov0 > 0) && G.ovT > 0) { if (T.last >= 0) T.gaps.push(t - T.last); T.last = t }
                 const inW = t >= tF && t < tF + win
                 if (inW) {
                     W.dum0 += dHit; W.dealt += dDealt; W.kills += dK; if (dHp < 0) W.taken -= dHp; else W.heal += dHp; W.minHp = Math.min(W.minHp, p.hp / p.maxHp)
@@ -112,6 +114,7 @@
             Object.assign(m, {
                 wDealt: Math.round(W.dealt), wDum: Math.round(W.dum0), wKills: W.kills, wTaken: Math.round(W.taken), wTakenPct: +(W.taken / p.maxHp * 100).toFixed(0), wHealPct: +(W.heal / p.maxHp * 100).toFixed(0), wMinHp: +W.minHp.toFixed(2),
                 uniq: W.uniq.size, clump: +(W.clump / Math.max(1, W.clumpN)).toFixed(1), ctlES: Math.round(W.ctl),
+                casts: m.ult, cpm: +(m.ult / el * 60).toFixed(2), upPct: +(T.upT / el * 100).toFixed(1), uShare: T.dealt ? +(T.uDealt / T.dealt * 100).toFixed(1) : 0, gap: T.gaps.length ? +(T.gaps.reduce((a, b) => a + b, 0) / T.gaps.length).toFixed(1) : 0,
                 dps: Math.round(T.dealt / el), dumDps: dum ? Math.round(dumDealt / el) : 0, kpm: +(T.kills / el * 60).toFixed(0), takenPctS: +(T.taken / el / p.maxHp * 100).toFixed(2), dead, maxHpEnd: Math.round(p.maxHp)
             })
             void d0; void k0

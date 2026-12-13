@@ -1017,6 +1017,8 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 /* v1.11.1 戰鬥／觀戰聊天：最近幾則訊息（世界聊天室同一份紀錄的副本），可以捲動，不擋住輸入列 */
 #bcLog { max-height: 5.6em; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; font-size: 13px; line-height: 1.4; color: #e9dfc6; user-select: text; -webkit-user-select: text; }
 #bcLog:empty { display: none; }
+/* 聊天紀錄往上讀歷史時，新訊息不把畫面拉走，改在紀錄右下角提示（點一下回到最新；chatNew 依紀錄的位置擺放） */
+.chatNew { position: absolute; z-index: 2; width: 84px; height: 26px; padding: 0; font: inherit; font-size: 12px; color: #1a140c; background: #ffd766; border: 1px solid #fff3c4; border-radius: 13px; box-shadow: 0 2px 6px #000a; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 #bcLog > div { overflow-wrap: anywhere; } #bcLog b { color: #ffd766; margin-right: 6px; } #bcLog .me b { color: #9be08a; } #bcLog .sys { color: #b9ad90; } #bcLog .warn { color: #ff9a7a; } #bcLog .bc { color: #ffe9b0; }
 /* 觀戰中：聊天列放在觀戰列上方（讚賞／吐槽照樣按得到）；鍵盤彈出時跟著鍵盤往上。矮螢幕（手機橫放）靠左、變窄、只留兩行，不蓋住畫面中央的角色 */
 #bchat.w { bottom: calc(max(var(--wbh, 64px), var(--kb, 0px)) + 10px + env(safe-area-inset-bottom, 0px)); width: min(480px, 96vw); }
@@ -1676,7 +1678,7 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .rlock { margin-top: 8px; padding: 6px 10px; border: 1px solid #ff8a6a66; border-radius: 4px; background: #2a0f0a99; color: #ffb49a; font-weight: bold; } .rlock.ok { border-color: #8fe08a55; background: #0f2a0f66; color: #a8f0a0; font-weight: normal; }
 .rlockm { color: #ffb49a; font-size: 17px; font-weight: bold; }
 /* 團本選卡（安全時間）：可以占滿畫面，以好讀、好點為主。桌機與橫向三張並排，手機直向一列一張 */
-#raidCards { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(97vw, 1040px); max-height: 97vh; max-height: 97dvh; overflow: auto; padding: 18px 18px 14px; text-align: center;
+#raidCards { pointer-events: auto; touch-action: pan-y; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(97vw, 1040px); max-height: 97vh; max-height: 97dvh; overflow: auto; padding: 18px 18px 14px; text-align: center;
   background: linear-gradient(#17120cfa, #0a0805fa); border: 2px solid var(--gold2); border-radius: 8px; box-shadow: 0 0 0 200vmax #05050cb8, 0 10px 36px #000; }
 #raidCards .rct b { display: block; font-size: 30px; color: var(--gold); letter-spacing: 6px; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; }
 #raidCards .rct span { display: block; margin-top: 4px; font-size: 17px; font-weight: bold; color: #fff3cf; letter-spacing: 1px; }
