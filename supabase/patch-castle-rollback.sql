@@ -1,6 +1,13 @@
 -- OLDLAND Survivors 資料庫還原：取消第三章〈失落的王城〉的伺服器規則。由 tools/gen-patch-castle.mjs 產生，請勿手動修改。可重複執行。
 -- 測試設定（loot_beta）裡的王城請另外移除（重新產生並執行沒有 dg.castle 的 loot-beta.sql，或刪掉 loot_beta）。
 begin;
+create or replace function public._cfg() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce(
+        (select b.v from public.game_config b where b.k = 'loot_beta'
+            and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm'))),
+        (select g.v from public.game_config g where g.k = 'loot'))
+$$;
 create or replace function public._run_drop(p_uid uuid, p_run uuid, p_src text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare

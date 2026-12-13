@@ -1,9 +1,27 @@
 -- OLDLAND Survivors 資料庫更新：第三章〈失落的王城〉的伺服器規則（2026-12-13，Beta）。由 tools/gen-patch-castle.mjs 產生，請勿手動修改。
 -- 在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行一次（可重複執行）。執行完再執行 supabase/loot-beta.sql（測試設定）。
--- 變更 public._wear_ok（二轉專屬裝備的穿戴規則）與 public._run_drop（副本自己的品質機率表 dg.pe／pk／pl）。
--- 對現有的設定行為完全不變（現有裝備沒有 a 欄位、現有副本沒有自己的表）；一般玩家的設定（loot）沒有王城。
+-- 變更 public._wear_ok（二轉專屬裝備的穿戴規則）、public._run_drop（副本自己的品質機率表 dg.pe／pk／pl）與 public._cfg（測試帳號在正式站時，魂魄照一般玩家的設定）。
+-- 對現有的設定與一般玩家，行為完全不變（現有裝備沒有 a 欄位、現有副本沒有自己的表、一般玩家本來就用 loot）；一般玩家的設定（loot）沒有王城。
 -- 不改任何存檔、帳號、設定或權限。回退：執行 supabase/patch-castle-rollback.sql。
 begin;
+create or replace function public._cfg() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    g jsonb;
+    b jsonb;
+begin
+    select x.v into g from public.game_config x where x.k = 'loot';
+    if exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm')) then
+        select x.v into b from public.game_config x where x.k = 'loot_beta';
+        if b is not null then
+            -- 2026-12-13（第三章 Beta）起：在正式站時，魂魄（tf）照一般玩家的設定。測試中的新魂魄只在 Beta 站出現，
+            --   測試帳號不會在正式站用金幣／鑽石招到、融合出或帶進副本（正式站的用戶端還不認得它們）
+            if g ? 'tf' and public._soul_env() = 'prod' then b := b || jsonb_build_object('tf', g -> 'tf'); end if;
+            return b;
+        end if;
+    end if;
+    return g;
+end $$;
 create or replace function public._run_drop(p_uid uuid, p_run uuid, p_src text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare

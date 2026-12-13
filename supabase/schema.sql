@@ -730,12 +730,23 @@ revoke execute on function public._firsts_backfill() from public, anon, authenti
 -- 掉落、轉盤、結算、倉庫與商店的設定。v1.0.3：測試玩家／GM 用 'loot_beta'（測試中的設定，由 gen-loot-sql.mjs --beta 寫入），
 -- 一般玩家與後台作業（沒有登入者，例如 _qlock）用 'loot'。沒有 loot_beta 時所有人都用 loot。
 create or replace function public._cfg() returns jsonb
-language sql stable security definer set search_path = '' as $$
-    select coalesce(
-        (select b.v from public.game_config b where b.k = 'loot_beta'
-            and exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm'))),
-        (select g.v from public.game_config g where g.k = 'loot'))
-$$;
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    g jsonb;
+    b jsonb;
+begin
+    select x.v into g from public.game_config x where x.k = 'loot';
+    if exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm')) then
+        select x.v into b from public.game_config x where x.k = 'loot_beta';
+        if b is not null then
+            -- 2026-12-13（第三章 Beta）起：在正式站時，魂魄（tf）照一般玩家的設定。測試中的新魂魄只在 Beta 站出現，
+            --   測試帳號不會在正式站用金幣／鑽石招到、融合出或帶進副本（正式站的用戶端還不認得它們）
+            if g ? 'tf' and public._soul_env() = 'prod' then b := b || jsonb_build_object('tf', g -> 'tf'); end if;
+            return b;
+        end if;
+    end if;
+    return g;
+end $$;
 
 -- 陣列第 i 個數值（超過長度取最後一個）
 create or replace function public._at(p_arr jsonb, p_i integer) returns numeric
