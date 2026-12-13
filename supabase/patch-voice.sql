@@ -256,12 +256,16 @@ begin
             elsif code = 404 or coalesce(body, '') ~* 'not_found|does not exist' then -- 房間還沒有人進去過（或沒人之後被關掉了）
                 update public.voice_rooms vr set n = 0, ps = '[]'::jsonb, at = now(), rq = null, rq_at = null, err = null where vr.env = p_env and vr.room = p_room returning * into r;
             else
-                update public.voice_rooms vr set rq = null, rq_at = null, err = left(coalesce(code::text, '') || ' ' || coalesce(case when tout then 'timeout' end, emsg, body, ''), 200)
+                update public.voice_rooms vr set rq = null, rq_at = now(), err = left(coalesce(code::text, '') || ' ' || coalesce(case when tout then 'timeout' end, emsg, body, ''), 200)
                     where vr.env = p_env and vr.room = p_room returning * into r;
             end if;
         end if;
     end if;
-    if (r.at is null or r.at < now() - make_interval(secs => greatest(p_age, 1))) and (r.rq is null or r.rq_at < now() - interval '8 seconds') then
+    -- 送新的查詢：快取舊了，而且 ① 沒有等待中的請求（或等超過 8 秒）② 上一次失敗的話隔 30 秒再試（語音伺服器異常時不會一直打）
+    if (r.at is null or r.at < now() - make_interval(secs => greatest(p_age, 1)))
+       and (case when r.rq is not null then r.rq_at < now() - interval '8 seconds'
+                 when r.err is not null then r.rq_at is null or r.rq_at < now() - interval '30 seconds'
+                 else true end) then
         rid := public._voice_api('ListParticipants', lk, jsonb_build_object('room', lk));
         if rid is not null then update public.voice_rooms vr set rq = rid, rq_at = now() where vr.env = p_env and vr.room = p_room returning * into r; end if;
     end if;

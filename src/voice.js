@@ -200,7 +200,7 @@
     }
 
     // ── 人數（伺服器快取；只在城鎮、前景、還沒加入時查詢）
-    async function poll(fresh) {
+    async function poll(fresh, follow) {
         if (!V.h || !V.uid || V.stBusy || V.mode !== 'town' || document.hidden || live()) return
         V.stBusy = true
         try {
@@ -208,7 +208,7 @@
             V.st = r && typeof r === 'object' ? r : null; V.stAt = Date.now()
             V.stNext = V.st && V.st.ok ? (V.open ? 10000 : 30000) : 300000 // 沒開放：5 分鐘後再看（GM 可能剛開放）
             const rc = roomCfg(); clearTimeout(V.rqT)
-            if (rc && rc.rq) V.rqT = setTimeout(() => poll(false), 1500) // 伺服器剛向 LiveKit 查詢：稍後拿結果
+            if (rc && rc.rq && !follow) V.rqT = setTimeout(() => poll(false, true), 1500) // 伺服器剛向 LiveKit 查詢：1.5 秒後拿一次結果（只追一次；語音伺服器異常時不會連續查）
         } catch (_) { V.stAt = Date.now(); V.stNext = 60000 }
         V.stBusy = false; place(); draw()
     }
@@ -294,7 +294,7 @@
             .on(E.SignalReconnecting, () => { if (mine() && V.phase === 'live') setPhase('reconnecting') })
             .on(E.Reconnected, () => { if (mine()) setPhase('live') })
             .on(E.MediaDevicesError, (e) => { if (mine()) micErr(e) })
-            .on(E.Disconnected, (reason) => { if (mine()) dropped(reason, LK) })
+            .on(E.Disconnected, (reason) => { if (mine() && V.phase !== 'connecting') dropped(reason, LK) }) // 連線途中失敗交給 join() 的 catch（玩家自己按的不自動重試）
     }
     // 連線結束：自己離開 → 不重連；被擠掉（另一個視窗加入）／被 GM 移出／房間被關閉 → 不重連並說明；其他（網路中斷）→ 城鎮裡自動重試，戰鬥中等玩家
     function dropped(reason, LK) {
@@ -308,7 +308,7 @@
         if (msg) { V.want = false; setPhase('idle'); note(msg, true, 9000); V.h.pub(); return }
         V.retry = 0
         if (!backoff()) { V.want = false; V.phase = 'idle'; note('語音連線中斷了。網路穩定後再按「加入語音」。', true, 9000) }
-        else note(V.mode === 'town' ? '語音連線中斷，正在重新連線…' : '語音連線中斷。點右上角的「點此重連」，或回到城鎮會自動重新連線。', true, 8000)
+        else V.phase = 'dropped', note(V.mode === 'town' ? '語音連線中斷，正在重新連線…' : '語音連線中斷。點右上角的「點此重連」，或回到城鎮會自動重新連線。', true, 8000)
         place(); draw()
     }
     function cleanup() {

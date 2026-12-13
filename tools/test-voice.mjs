@@ -159,6 +159,11 @@ let tokT, vidT
     q = await lastReq(); await respond(q.id, 500, '{"code":"internal","msg":"boom"}')
     r = await call(T, 'voice_status', {}); ok(r.rooms[0].n === 3, 'LiveKit 回錯誤：保留原本的快取', r.rooms[0])
     ok(/^500 /.test((await q1(`select err from public.voice_rooms where env = 'beta' and room = 'tavern'`)).err), '錯誤原因記在 voice_rooms.err（GM 看得到）')
+    { const nE = (await reqs()).length; await db.query(`update public.voice_rooms set at = at - interval '1 minute' where env = 'beta'`)
+      for (let i = 0; i < 5; i++) await call(T, 'voice_status', { p_fresh: true })
+      ok((await reqs()).length === nE, '上一次查詢失敗：30 秒內不再向語音伺服器查詢（異常時不會被玩家的查詢灌爆）', (await reqs()).length - nE)
+      await db.query(`update public.voice_rooms set rq_at = now() - interval '31 seconds' where env = 'beta'`); await call(T, 'voice_status', {})
+      ok((await reqs()).length === nE + 1, '失敗 30 秒後再試一次') }
     await db.query(`update public.voice_rooms set at = at - interval '1 minute' where env = 'beta'`)
     r = await call(T, 'voice_status', {}); q = await lastReq(); await respond(q.id, 404, '{"code":"not_found","msg":"requested room does not exist"}')
     r = await call(T, 'voice_status', {}); ok(r.rooms[0].n === 0 && r.rooms[0].ps.length === 0, 'LiveKit 說房間不存在：0 人', r.rooms[0])
