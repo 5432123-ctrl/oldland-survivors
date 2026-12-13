@@ -17173,6 +17173,7 @@ async function upGo(auto) {
     }
     const n = upTries(UP.v); try { sessionStorage.setItem(UP_KEY, JSON.stringify({ v: UP.v, n: n + 1 })) } catch (_) { }
     $('#rsStep').textContent = '正在載入最新版本…'; $('#rsNote').textContent = ''
+    if (window.OL_VOICE) { try { window.OL_VOICE.leave('update'); await wait(300) } catch (_) { } } // 先離開酒館語音（斷線、停止麥克風），不靠頁面卸載的時機
     await rsReload(n > 0, false) // 上一次更新後還是舊版（Service Worker 給了舊快取）：這次連 Service Worker 一起重新註冊
 }
 function upInit() {
