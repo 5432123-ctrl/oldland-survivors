@@ -130,7 +130,7 @@ let tokT, vidT
     let q = await lastReq()
     ok(q && q.url === 'https://voice.oldland.tw/twirp/livekit.RoomService/ListParticipants' && q.body.room === 'beta-tavern' && q.tmo === 4000, '向 LiveKit 查詢 beta-tavern 的成員（4 秒逾時）', q && { url: q.url, body: q.body, tmo: q.tmo })
     const aj = dec(q.headers.Authorization.replace('Bearer ', ''))
-    ok(aj.s === sig(aj.signed) && aj.b.video.roomAdmin === true && aj.b.video.room === 'beta-tavern' && aj.b.exp - aj.b.nbf === 150 && q.headers['Content-Type'] === 'application/json', '管理憑證：簽章正確、只管 beta-tavern、2 分鐘到期（只存在伺服器內部）', aj.b)
+    ok(aj.s === sig(aj.signed) && JSON.stringify(aj.b.video) === JSON.stringify({ room: 'beta-tavern', roomAdmin: true }) && aj.b.exp - aj.b.nbf === 70 && aj.b.exp - Math.floor(Date.now() / 1000) <= 61 && q.headers['Content-Type'] === 'application/json', '查名單的管理憑證：簽章正確、只有 beta-tavern 的 roomAdmin（沒有 roomList／roomCreate）、60 秒到期', aj.b)
     r = await call(T, 'voice_status', {}); ok((await reqs()).length === 1 && r.rooms[0].rq === true, '回應還沒到：不重複送查詢', r.rooms[0])
     const vT2 = (await q1(`select vid from public.voice_ids where user_id = $1`, [T2])).vid, vG = (await q1(`select vid from public.voice_ids where user_id = $1`, [G])).vid
     await db.query(`update public.profiles set banned = false where id = $1`, [B]); await ageTok(B, 0)
@@ -143,11 +143,14 @@ let tokT, vidT
         { sid: 'PA_4', identity: vB, name: '壞人', state: 'ACTIVE', tracks: [{ sid: 'TR_4', source: 'MICROPHONE' }] },
     ] })
     r = await call(T, 'voice_status', { p_fresh: true })
+    ok(!(await q1(`select 1 x from net._http_response where id = $1`, [q.id])), 'LiveKit 的回應（房內名單）讀完就從 pg_net 刪掉，不留 6 小時')
     const room = r.rooms[0]
     ok(room.n === 3 && room.ps.length === 3, '回應到了：3 人（停權的人不算）', room)
     ok(JSON.stringify(room.ps) === JSON.stringify([['語音騎士', 0, 1], ['聆聽法師', 0, 0], ['巡守者', 1, 0]]), '成員：名字、GM 標記、麥克風（開／靜音／沒有麥克風）正確，不含語音代號', room.ps)
     const kick = (await reqs()).find((x) => /RemoveParticipant/.test(x.url) && x.body.identity === vB)
     ok(kick && kick.body.room === 'beta-tavern', '發現停權的人還在房間：請 LiveKit 移出', kick && kick.body)
+    const kj = dec(kick.headers.Authorization.replace('Bearer ', '')).b
+    ok(JSON.stringify(kj.video) === JSON.stringify({ room: 'beta-tavern', roomAdmin: true }) && kj.exp - kj.nbf === 70, '移出用的管理憑證：只管這一個房間、60 秒', kj)
     const n0 = (await reqs()).length
     r = await call(T, 'voice_status', {}); ok((await reqs()).length === n0, '10 秒內再查：用快取，不送新的查詢（節流）')
     await db.query(`update public.voice_rooms set at = at - interval '3 seconds' where env = 'beta'`)
@@ -220,6 +223,9 @@ let tokT, vidT
     r = await call(G, 'gm_voice_close', { p_env: 'beta', p_room: 'tavern', p_reason: '' }); ok(r.ok === false && r.reason === 'bad', '清空房間必填原因', r)
     r = await call(G, 'gm_voice_close', { p_env: 'beta', p_room: 'tavern', p_reason: '緊急停用測試' }); ok(r.ok === true, 'GM 清空房間', r)
     const q = await lastReq(); ok(/DeleteRoom$/.test(q.url) && q.body.room === 'beta-tavern' && (await reqs()).length === n0 + 3, '送出 DeleteRoom（beta-tavern）', q)
+    const dj = dec(q.headers.Authorization.replace('Bearer ', '')).b
+    ok(JSON.stringify(dj.video) === JSON.stringify({ roomCreate: true }) && dj.exp - dj.nbf === 70, '關房用的管理憑證：只有 roomCreate（LiveKit 的 DeleteRoom 規定）、60 秒', dj)
+    ok(await q1(`select public._voice_api('ListRooms', 'beta-tavern', '{}'::jsonb) is null as x`).then((x) => x.x) && await q1(`select public._voice_api('ListParticipants', 'other-room', '{}'::jsonb) is null as x`).then((x) => x.x), '管理請求只允許三種呼叫（查名單／移出／關房）與本遊戲的房名')
     r = await call(G, 'gm_voice_set', { p_site: 'prod', p_mode: 'everyone', p_reason: 'x' }); ok(r.ok === false && r.reason === 'bad', '開放設定只能 off／tester／all', r)
     r = await call(G, 'gm_voice_set', { p_site: 'beta', p_mode: 'all', p_reason: '' }); ok(r.ok === false && r.reason === 'bad', '開放設定必填原因', r)
     r = await call(G, 'gm_voice_set', { p_site: 'beta', p_mode: 'all', p_reason: '開放 Beta 全體測試' }); ok(r.ok === true && r.on.beta === 'all' && r.on.prod === 'off', 'GM 把 Beta 改成全體開放（正式站不變）', r)
@@ -237,6 +243,15 @@ let tokT, vidT
     let r = await call(T, 'voice_status', {}); ok(r.ok === false && r.reason === 'nokey', '金鑰格式不對：當成沒設定（nokey），不會簽出壞憑證', r)
     await db.query(`update vault.decrypted_secrets set decrypted_secret = $1 where name = 'livekit_keys'`, [`${KEY}: ${SECRET}`])
     r = await call(T, 'voice_status', {}); ok(r.ok === true, '金鑰修正後恢復', r && r.reason)
+    // 另一種存法：livekit_keys 只放密鑰、livekit_api_key 放 API 金鑰
+    await db.query(`update vault.decrypted_secrets set decrypted_secret = $1 where name = 'livekit_keys'`, [SECRET + '\n'])
+    r = await call(T, 'voice_status', {}); ok(r.ok === false && r.reason === 'nokey', '只放密鑰、沒有 API 金鑰：nokey', r)
+    await db.query(`insert into vault.decrypted_secrets (name, decrypted_secret) values ('livekit_api_key', $1)`, [` ${KEY} `])
+    const kk = await q1(`select (public._voice_key())[1] k, (public._voice_key())[2] s`)
+    ok(kk.k === KEY && kk.s === SECRET, '密鑰＋另外的 livekit_api_key：讀得懂')
+    r = await call(T, 'voice_status', {}); ok(r.ok === true, '分開存也能用', r && r.reason)
+    await db.query(`delete from vault.decrypted_secrets where name = 'livekit_api_key'`)
+    await db.query(`update vault.decrypted_secrets set decrypted_secret = $1 where name = 'livekit_keys'`, [`${KEY}: ${SECRET}`])
 }
 // ── ⑥ 權限
 {
@@ -264,7 +279,12 @@ let tokT, vidT
     const all = async () => (await q1(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname, p.oid)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and not (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).h
     const rows = async () => (await q1(`select (select count(*) from public.voice_ids)::int + (select count(*) from public.voice_reports)::int * 1000 c, (select v::text from public.game_config where k = 'voice') v`))
     const d0 = await defs(), a0 = await all(), r0 = await rows()
+    // Supabase 裝 pg_net 時預設把 net 開給 anon／authenticated：模擬之後套更新檔，要全部收回
+    await db.exec(`grant usage on schema net to anon, authenticated; grant select, insert, update, delete on all tables in schema net to anon, authenticated; grant execute on all functions in schema net to anon, authenticated, public`)
     await db.exec(patch); await db.exec(patch)
+    const np = await q1(`select bool_or(has_schema_privilege(r, 'net', 'usage')) u, bool_or(has_table_privilege(r, 'net.reqs', 'select')) q, bool_or(has_table_privilege(r, 'net._http_response', 'select')) rs, bool_or(has_function_privilege(r, 'net.http_post(text,jsonb,jsonb,jsonb,integer)', 'execute')) f from unnest(array['anon', 'authenticated']) r`)
+    ok(!np.u && !np.q && !np.rs && !np.f, 'pg_net 的請求佇列（含管理憑證）、回應與發送函式：anon／authenticated 都碰不到', np)
+    { const before = (await reqs()).length; await db.query(`update public.voice_rooms set at = now() - interval '1 minute', rq = null where env = 'beta'`); const r = await call(T, 'voice_status', {}); ok(r.ok === true && (await reqs()).length === before + 1, '收回之後語音函式（以擁有者身分執行）照樣能向 LiveKit 查詢', r && r.reason) }
     const d1 = await defs(), r1 = await rows()
     ok(d0.h === d1.h && d1.c === 21 && r0.c === r1.c && r0.v === r1.v, '更新檔可重複執行：21 個函式與 schema.sql 相同，資料與設定不變（不覆蓋 GM 改過的設定）', [d0, d1, r0.c, r1.c])
     ok(a0 === await all(), '更新檔不改動任何其他函式')

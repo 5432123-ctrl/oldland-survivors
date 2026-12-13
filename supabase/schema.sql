@@ -9282,6 +9282,21 @@ grant execute on function public.rank_title_tok(text), public.rank_title_ok(json
 do $$ begin
     if exists (select 1 from pg_available_extensions where name = 'pg_net') then create extension if not exists pg_net; end if; -- 對外 HTTP（向 LiveKit 查人數、移出）；本機測試資料庫沒有就略過
 end $$;
+-- pg_net 的佇列（net.http_request_queue：送出前的請求，含 LiveKit 管理憑證）與回應（net._http_response：房內名單）只給資料庫自己用。
+-- Supabase 安裝 pg_net 時預設把 net 綱要開給 anon／authenticated（可讀佇列與回應、可直接發 HTTP），這裡收回；
+-- 語音的函式都是 security definer（以擁有者身分執行），不受影響。重新安裝 pg_net 後要再套一次本檔。
+do $$
+declare rl text;
+begin
+    if to_regnamespace('net') is null then return; end if;
+    for rl in select r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'authenticator') loop
+        execute format('revoke all on all tables in schema net from %I', rl);
+        execute format('revoke all on all sequences in schema net from %I', rl);
+        execute format('revoke all on all functions in schema net from %I', rl);
+        execute format('revoke usage on schema net from %I', rl);
+    end loop;
+    revoke all on all functions in schema net from public;
+end $$;
 
 insert into public.game_config (k, v) values ('voice', jsonb_build_object(
     'on', jsonb_build_object('prod', 'off', 'beta', 'tester'),
@@ -9380,14 +9395,22 @@ end $$;
 --   回傳 [金鑰, 密鑰]；還沒設定（或本機測試資料庫沒有 Vault）回傳 null。本機測試資料庫用一個同名的假 vault.decrypted_secrets（tools/test-voice.mjs）
 create or replace function public._voice_key() returns text[]
 language plpgsql stable security definer set search_path = '' as $$
-declare s text;
+declare
+    s text;
+    a text;
+    m text[];
 begin
+    -- 兩種存法都可以：① livekit_keys ＝「API 金鑰: 密鑰」一行；② livekit_keys ＝ 只有密鑰，另存 livekit_api_key ＝ API 金鑰
     begin
         execute 'select decrypted_secret from vault.decrypted_secrets where name = $1 order by created_at desc limit 1' into s using 'livekit_keys';
-    exception when others then s := null;
+        execute 'select decrypted_secret from vault.decrypted_secrets where name = $1 order by created_at desc limit 1' into a using 'livekit_api_key';
+    exception when others then s := null; a := null;
     end;
     s := btrim(regexp_replace(coalesce(s, ''), '["'']', '', 'g'), E' \t\r\n');
-    return regexp_match(s, '^([A-Za-z0-9_-]{3,64})\s*:\s*([A-Za-z0-9_+/=.-]{16,255})$');
+    a := btrim(regexp_replace(coalesce(a, ''), '["'']', '', 'g'), E' \t\r\n');
+    m := regexp_match(s, '^([A-Za-z0-9_-]{3,64})\s*:\s*([A-Za-z0-9_+/=.-]{16,255})$');
+    if m is null and a ~ '^[A-Za-z0-9_-]{3,64}$' and s ~ '^[A-Za-z0-9_+/=.-]{16,255}$' then m := array[a, s]; end if;
+    return m;
 end $$;
 create or replace function public._voice_cfg() returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -9425,10 +9448,13 @@ declare
     t   bigint := floor(extract(epoch from now()));
     tok text;
     rid bigint;
+    -- 每種呼叫只給需要的權限：查名單／移出某人 = 只管這一個房間（roomAdmin + room）；關房 = roomCreate（LiveKit 規定）。有效 60 秒
+    g   jsonb := case p_fn when 'ListParticipants' then jsonb_build_object('room', p_lkroom, 'roomAdmin', true)
+                           when 'RemoveParticipant' then jsonb_build_object('room', p_lkroom, 'roomAdmin', true)
+                           when 'DeleteRoom' then jsonb_build_object('roomCreate', true) end;
 begin
-    if k is null or p_fn !~ '^[A-Za-z]{3,40}$' or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return null; end if;
-    tok := public._jwt_hs256(jsonb_build_object('iss', k[1], 'sub', 'oldland-db', 'nbf', t - 30, 'exp', t + 120,
-        'video', jsonb_build_object('room', p_lkroom, 'roomAdmin', true, 'roomList', true, 'roomCreate', true)), k[2]);
+    if k is null or g is null or coalesce(p_lkroom, '') !~ '^(prod|beta)-[a-z0-9]{1,16}$' or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return null; end if;
+    tok := public._jwt_hs256(jsonb_build_object('iss', k[1], 'sub', 'oldland-db', 'nbf', t - 10, 'exp', t + 60, 'video', g), k[2]);
     execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 4000)' into rid
         using coalesce(c ->> 'api', 'https://voice.oldland.tw') || '/twirp/livekit.RoomService/' || p_fn, p_body,
               jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || tok);
@@ -9483,6 +9509,7 @@ begin
         exception when others then got := 0;
         end;
         if got > 0 then
+            begin execute 'delete from net._http_response where id = $1' using r.rq; exception when others then null; end; -- 名單讀完就刪，不在 pg_net 留 6 小時
             if code = 200 then
                 begin j := body::jsonb; exception when others then j := null; end;
                 for x in select t.p from jsonb_array_elements(case when jsonb_typeof(j -> 'participants') = 'array' then j -> 'participants' else '[]'::jsonb end) t(p) loop
