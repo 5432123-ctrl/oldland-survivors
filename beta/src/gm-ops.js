@@ -10,12 +10,12 @@ const GROUPS = [
     ['home', '總覽', [['home', '營運總覽']]],
     ['events', '事件', [['events', '營運事件'], ['legend', '傳奇事件'], ['flags', '資產異常']]],
     ['players', '玩家', [['profile', '玩家檔案'], ['players', '角色與停權'], ['assets', '資產明細']]],
-    ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄']]],
+    ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['voice', '語音']]],
     ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
 ]
-const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1 }
+const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
 const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
 const FEAT = { dungeon: '新副本入場', market: '玩家市場', enhance: '強化', mail: '信件領取', shop: '商店買賣' }
@@ -418,6 +418,75 @@ function render(body, tab, X) {
         return
     }
 
+    // ───────────────────────── 語音（冒險者酒館）：開放設定、房內名單（踢出／禁言）、檢舉處理、禁言名單。打開分頁才查詢
+    if (tab === 'voice') {
+        const MODE = { off: '關閉', tester: '只開放測試玩家與 GM', all: '所有玩家' }, WHY = { abuse: '辱罵', harass: '騷擾', spam: '洗頻', noise: '噪音', other: '其他' }, RS = { open: '待處理', done: '已處理', dismissed: '不成立' }
+        add(wrap, 'div', 'gmnote', '遊戲內即時語音（自架 LiveKit：voice.oldland.tw）。語音不錄音、不保存；這裡只看得到誰在房間、誰開著麥克風，以及玩家送出的檢舉。踢出＝立刻斷線，但可以馬上再進來（掛機、誤開麥）；禁言＝期限內拿不到語音通行證，也會立刻斷線。正式站與 Beta 是不同的房間。')
+        const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        const ask = (q, d) => { const r = prompt(q, d || ''); return r == null ? null : r.trim() || null }
+        const FAIL = { nokey: '語音伺服器沒有回應：資料庫還沒有語音金鑰或 pg_net', bad: '輸入不正確', gone: '找不到這筆資料' }
+        const act = async (fn, args, ok) => { try { const r = await rpc(fn, args); note(r && r.ok === false ? FAIL[r.reason] || '失敗：' + (r.reason || '') : ok, 4000) } catch (e) { note(errMsg(e)) } go('voice') }
+        const banAsk = (uid, name) => {
+            const h = ask(`禁言「${name}」幾小時？（1–8784；永久請輸入 -1）`, '24'); if (h == null) return
+            const n = Math.trunc(+h); if (!(n === -1 || (n >= 1 && n <= 8784))) return note('時數要在 1–8784 之間，或 -1（永久）')
+            const why = ask('禁言原因（必填，玩家看不到，記在操作紀錄）'); if (!why) return
+            act('gm_voice_ban', { p_uid: uid, p_hours: n, p_reason: why }, `已禁言「${name}」` + (n === -1 ? '（永久）' : `（${n} 小時）`))
+        }
+        rpc('gm_voice_list', {}).then((R) => {
+            if (!box.isConnected) return
+            box.textContent = ''
+            const hd = add(box, 'div', 'rschips'), rf = add(hd, 'button', 'gmtab', '重新整理'); rf.onclick = () => go('voice')
+            // 開放設定
+            const sw = card(box, '開放設定（伺服器強制；關閉後新的人進不來，已在房裡的人要用下方「清空房間」才會斷線）')
+            if (!R.key) add(sw, 'div', 'gmnote warn', 'Supabase Vault 還沒有語音金鑰（livekit_keys）：所有玩家都拿不到語音通行證，也查不到房間人數。')
+            if (!R.net) add(sw, 'div', 'gmnote warn', '資料庫沒有 pg_net：查不到房間人數，也不能踢人、禁言時斷線或清空房間（通行證仍然可以發）。')
+            for (const site of ['prod', 'beta']) {
+                const cur = (R.on && R.on[site]) || 'off', row = add(sw, 'div', 'rschips'); add(row, 'span', '', SITE[site] + '：')
+                for (const m of ['off', 'tester', 'all']) {
+                    const b = add(row, 'button', 'gmtab' + (cur === m ? ' on' : ''), MODE[m])
+                    b.onclick = () => { if (cur === m) return; const why = ask(`把${SITE[site]}的語音改成「${MODE[m]}」？\n請輸入原因（記在設定紀錄）`); if (why) act('gm_voice_set', { p_site: site, p_mode: m, p_reason: why }, '開放設定已更新') }
+                }
+            }
+            // 房間
+            for (const r of R.rooms || []) {
+                const c = card(box, `${SITE[r.env] || r.env}・${r.name || r.k}　${r.n}／${r.max}`, r.err ? 'all' : '')
+                kv(c, '名單更新', (r.at ? day(r.at) : '—') + (r.rq ? '（正在向語音伺服器查詢，稍後重新整理）' : '') + (r.err ? `　⚠ ${r.err}` : ''), r.err ? 'hot' : '')
+                if (!r.ps.length) add(c, 'div', 'hint', '房間裡沒有人')
+                else table(c, ['名字', '麥克風', '操作'], r.ps.map((p) => {
+                    const ops = document.createElement('span')
+                    if (p.uid) {
+                        ops.appendChild(link('檔案', () => openUser(p.uid, p.name)))
+                        ops.appendChild(link('踢出', () => { if (confirm(`把「${p.name}」踢出${SITE[r.env]}語音？（對方可以馬上再進來）`)) act('gm_voice_kick', { p_uid: p.uid, p_reason: null }, `已踢出「${p.name}」`) }))
+                        ops.appendChild(link('禁言', () => banAsk(p.uid, p.name)))
+                    } else ops.textContent = '（對不到帳號）'
+                    return [p.name + (p.gm ? '（GM）' : ''), p.mic ? '🎙 開' : '—', ops]
+                }))
+                const cl = add(add(c, 'div', 'gmbtns'), 'button', 'btn', '清空房間')
+                cl.title = '請語音伺服器關閉這個房間，所有人立刻斷線（之後仍可重新加入；要擋人請改開放設定）'
+                cl.onclick = () => { const why = ask(`清空「${SITE[r.env]}・${r.name}」？所有人會立刻斷線。\n請輸入原因`); if (why) act('gm_voice_close', { p_env: r.env, p_room: r.k, p_reason: why }, '已請語音伺服器清空房間') }
+            }
+            if ((R.rooms || []).some((r) => r.rq) && !S.vrq) { S.vrq = 1; setTimeout(() => { if (box.isConnected) go('voice') }, 2000) } else S.vrq = 0
+            // 檢舉
+            const rp = card(box, '語音檢舉（待處理，以及近 3 天的紀錄）')
+            if (!(R.reports || []).length) add(rp, 'div', 'hint', '沒有檢舉')
+            else table(rp, ['時間', '站別', '檢舉人', '被檢舉', '原因', '說明', '7 天內被檢舉', '狀態', '操作'], R.reports.map((x) => {
+                const ops = document.createElement('span')
+                if (x.state === 'open') {
+                    ops.appendChild(link('已處理', () => { const n = ask('處理說明（選填，GM 自己看）'); act('gm_voice_report_set', { p_id: x.id, p_state: 'done', p_note: n }, '已標記為已處理') }))
+                    ops.appendChild(link('不成立', () => act('gm_voice_report_set', { p_id: x.id, p_state: 'dismissed', p_note: null }, '已標記為不成立')))
+                } else ops.appendChild(link('重新打開', () => act('gm_voice_report_set', { p_id: x.id, p_state: 'open', p_note: x.gm_note }, '已重新打開')))
+                if (!x.ban) ops.appendChild(link('禁言', () => banAsk(x.target, x.t_name)))
+                ops.appendChild(link('檔案', () => openUser(x.target, x.t_name)))
+                return [day(x.at), SITE[x.env] || x.env, x.r_name, x.t_name, WHY[x.reason] || x.reason, x.note || '', +x.n7, (RS[x.state] || x.state) + (x.ban ? (x.ban === 'forever' ? '・永久禁言中' : `・禁言到 ${day(x.ban)}`) : '') + (x.gm_note ? `（${x.gm_note}）` : ''), ops]
+            }))
+            // 禁言名單
+            const bn = card(box, '禁言中')
+            if (!(R.bans || []).length) add(bn, 'div', 'hint', '目前沒有人被禁言')
+            else table(bn, ['名字', '到期', '原因', '開始', '操作'], R.bans.map((b) => [b.name || '（未命名）', b.until ? day(b.until) : '永久', b.reason || '', day(b.at),
+                link('解除', () => { const why = ask(`解除「${b.name}」的語音禁言？請輸入原因`); if (why) act('gm_voice_ban', { p_uid: b.uid, p_hours: 0, p_reason: why }, '已解除禁言') })]))
+        }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        return
+    }
     if (tab === 'ops') {
         const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
         rpc('gm_ops_get', {}).then((G) => {
