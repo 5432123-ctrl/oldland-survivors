@@ -9735,11 +9735,12 @@ function netStart() {
     NET.since = performance.now(); NET.last = ''
     // 本機開發（localhost）用獨立的頻道，測試不會出現在正式服的城鎮裡
     const town = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'dev' : 'town1'
-    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
+    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {
     if (sub === 'k') { stallHint(); return } // 擺攤：有攤位開張／成交／收攤（只是提示，內容以伺服器為準）
+    if (sub === 'v') { if (window.OL_VOICE) window.OL_VOICE.hint(); return } // 語音：有人進出冒險者酒館（只是提示，人數以伺服器為準）
     if (sub.startsWith('r/')) { if (RAID) RAID.msg(sub, bytes); return } // 多人團本的房間頻道
     if (sub === 'rs') { rsPoll(); return } // GM 排定／取消了全服重啟：向伺服器再查一次（內容以伺服器為準）
     if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
@@ -12475,7 +12476,7 @@ function startGame(dgi, dfi) {
 }
 // 多人團本進場（raid.js 呼叫）：不經過單人出征的流程（不開單人場次、不帶魂魄、不計單人紀錄）
 function raidGo() { startGame.raid = true; try { startGame(0, 0) } finally { startGame.raid = false } return !!(G && G.raid) }
-function toMenu() { if (RAID) RAID.stop(); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { ritEnd(); show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function toMenu() { if (RAID) RAID.stop(); if (window.OL_VOICE) window.OL_VOICE.leave('menu'); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { ritEnd(); show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     // 結算／暫停共用（設計依據：產品與介面設計 Skill〈五〉資訊層級）：副本與印記一列 → 四格重點數字 → 其餘才是明細列
@@ -13807,6 +13808,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
     if (state === 'watch' && (e.code === 'Escape' || e.code === 'KeyE')) { watchStop(''); return }
     if (e.code === 'KeyM') setMute(!save.mute)
+    if (e.code === 'KeyV' && !e.repeat && window.OL_VOICE) window.OL_VOICE.key() // 語音：已加入時開關麥克風
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
     if (state === 'play' && G && G.raid && !e.repeat && /^(Digit|Numpad)[123]$/.test(e.code)) RAID.key(+e.code.slice(-1) - 1)
     if (state === 'chest' && !e.repeat) { const n = /^(Digit|Numpad)[123]$/.test(e.code) ? +e.code.slice(-1) : 0; if (n && chestIt) chestPick(n - 1) }
@@ -13874,7 +13876,7 @@ window.addEventListener('pagehide', () => { joyStop(); ckSave() })
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
 // 例外名單裡的元素要自己能點：觸控的 touchstart／touchend 被取消時，手機瀏覽器不會產生 click（團本選卡曾因此在手機上點不動，只能等時間到自動選）
-const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards')) e.preventDefault() }
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards, #vcd, #vcp')) e.preventDefault() }
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
@@ -16897,6 +16899,9 @@ function gmLog(body, add) {
     render(); load(0)
 }
 if (OLA) {
+    // 遊戲內語音（冒險者酒館，src/voice.js）：介面與連線都在 voice.js；這裡只給它查詢狀態、呼叫伺服器、通知大廳的方法。
+    //   LiveKit SDK（src/livekit-client.umd.js，和 game.js 同一個 ?v=）在玩家按下「加入語音」時才下載
+    if (window.OL_VOICE) window.OL_VOICE.attach({ rpc: (fn, a) => OLA.rpc(fn, a), st: () => state, user: () => (ACCT.user ? ACCT.user.id : null), pub: () => { if (NET.c) NET.c.pub('v', '1') }, sdk: GMX_SRC.replace(/gm-assets\.js/, 'livekit-client.umd.js') })
     OLA.onChange((u) => { // 登出、登入失效，或在另一個分頁登入／登出
         if (!u) { if (ACCT.user) acctDrop() }
         else if (!ACCT.user || ACCT.user.id !== u.id) { if (ACCT.user) acctDrop(); if (state !== 'menu') toMenu(); acctSync(false) }
