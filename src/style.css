@@ -2049,3 +2049,92 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
   #ann .acls { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { #ann .achip i { animation: none; } #ann { animation: none; } }
+
+/* ── 遊戲內語音「冒險者酒館」（src/voice.js；2026-12-13 Beta）
+   城鎮：聊天列右邊一顆「🎙 酒館 N」（加入前就看得到人數）；加入後同一個位置變成「麥克風／人數／離開」小控制列。
+   戰鬥、觀戰：控制列放在右上角設定與聊天按鈕的下面，不擋翻滾鍵與搖桿；誰在說話顯示在控制列旁邊。面板不暫停遊戲。 */
+#vcd { position: fixed; z-index: 9; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+#vcd .vcbar { display: flex; align-items: center; gap: 5px; }
+#vcd button { pointer-events: auto; font: inherit; color: var(--gold); background: #14110de6; border: 2px solid var(--gold2); border-radius: 6px; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#vcd button:hover:not(:disabled) { filter: brightness(1.3); }
+#vcd .vcpill { height: 36px; padding: 0 11px 0 8px; display: flex; align-items: center; gap: 5px; font-size: 14px; white-space: nowrap; color: #ffe9a8; }
+#vcd .vcpill .vcic { font-style: normal; font-size: 16px; }
+#vcd .vcpill.zero { color: #c9b98f; }
+#vcd.on .vcpill, #vcd:not(.on) .vcmic, #vcd:not(.on) .vcroom, #vcd:not(.on) .vcbye { display: none; }
+#vcd .vcmic { position: relative; width: 38px; height: 38px; padding: 0; font-size: 18px; border-color: #5fbf6a; color: #fff; transition: box-shadow .12s; }
+#vcd .vcmic i { font-style: normal; }
+#vcd .vcmic.off { border-color: var(--gold2); color: #c9b98f; }
+#vcd .vcmic.off::after, #vcp .vcbig.off::after, #vcp .vcm.off::after { content: ""; position: absolute; left: 50%; top: 50%; width: 70%; height: 2px; background: #ff5a4a; border-radius: 1px; transform: translate(-50%, -50%) rotate(-45deg); box-shadow: 0 0 0 1px #000a; pointer-events: none; }
+#vcd .vcmic.talk { box-shadow: 0 0 0 2px #7dff8e, 0 0 10px #7dff8ecc; }
+#vcd .vcmic:disabled { opacity: .55; cursor: default; }
+#vcd .vcroom { height: 32px; padding: 0 9px; display: flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; color: #ffe9a8; }
+#vcd .vcroom .vcn { min-width: 14px; padding: 0 5px; border-radius: 8px; background: #3a2a12; color: #ffe9a8; font-weight: bold; text-align: center; font-variant-numeric: tabular-nums; }
+#vcd .vcroom .vcn:empty { display: none; }
+#vcd .vcroom.poor::after { content: "⚠"; color: #ffb07a; }
+#vcd.busy .vcroom { color: #9fc4ff; } #vcd.drop .vcroom { border-color: #c8703a; color: #ffb07a; }
+#vcd .vcbye { width: 30px; height: 30px; padding: 0; font-size: 14px; color: #ffb07a; }
+#vcd .vcspk { display: flex; flex-direction: column; gap: 2px; }
+#vcd .vcspk span { align-self: inherit; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; font-size: 12px; color: #d8ffd9; background: #0c1a0ecc; border: 1px solid #3d7a45; border-radius: 9px; text-shadow: 0 1px 2px #000; }
+#vcd .vcmsg { max-width: min(300px, 80vw); padding: 4px 9px; font-size: 12.5px; line-height: 1.45; color: #ffe9a8; background: #14110df0; border: 1px solid var(--gold2); border-radius: 5px; text-shadow: 0 1px 2px #000; }
+#vcd .vcmsg.warn { color: #ffcf9a; border-color: #c8703a; }
+/* 城鎮：聊天列右邊（手機直向：聊天列上面、靠右）；訊息與說話中的名字往上長 */
+#vcd.town { left: calc(16px + min(380px, 100vw - 16px)); bottom: calc(8px + var(--kb, 0px)); flex-direction: column-reverse; align-items: flex-start; }
+#vcd.town .vcspk { align-items: flex-start; }
+@media (max-width: 540px) { #vcd.town { left: auto; right: 8px; bottom: calc(128px + var(--kb, 0px)); align-items: flex-end; } /* 手機直向：在「出征之門」這類互動大按鈕（#btnAct）的上方 */ #vcd.town .vcspk { align-items: flex-end; } #vcd.town.chat { display: none; } } /* 手機直向：聊天紀錄打開時先收起（同一個位置） */
+/* 戰鬥：右上角設定／聊天按鈕下面，往下長 */
+#vcd.cb, #vcd.wt { right: 8px; top: 106px; align-items: flex-end; }
+#vcd.cb .vcspk, #vcd.wt .vcspk { align-items: flex-end; }
+#vcd.wt { top: 66px; }
+@media (pointer: coarse) { #vcd.cb { top: 114px; } #vcd .vcmic { width: 42px; height: 42px; } #vcd .vcroom { height: 36px; } #vcd .vcbye { width: 34px; height: 34px; } }
+@media (max-width: 720px) { #vcd.cb { top: 154px; } }
+html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時（手機鍵盤打開）先收起 */
+
+#vcp { position: fixed; z-index: 9; width: min(300px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
+#vcp.vc-town { right: 70px; top: 48px; max-height: calc(100vh - 110px); }
+#vcp.vc-cb, #vcp.vc-wt { right: 100px; top: 8px; max-height: calc(100vh - 130px); }
+@media (max-width: 540px) { #vcp.vc-town { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(180px + var(--kb, 0px)); max-height: min(60vh, calc(100vh - 240px)); } #vcp.vc-cb, #vcp.vc-wt { left: 8px; right: 8px; width: auto; top: 8px; max-height: 50vh; } }
+@media (max-height: 420px) { #vcp.vc-town { top: 46px; max-height: calc(100vh - 100px); } }
+#vcp .wtitle { flex: none; gap: 8px; letter-spacing: 2px; }
+#vcp .vccnt { font-size: 12px; letter-spacing: 0; color: #ffe9a8; background: #3a2a12; border-radius: 8px; padding: 0 7px; }
+#vcp .wx { font-size: 14px; }
+#vcp .vclist { flex: 1 0 auto; min-height: min(112px, 32vh); max-height: max(112px, calc(100vh - 330px)); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 3px; padding-right: 2px; }
+#vcp .vcrow { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 6px; border-radius: 5px; background: #0c0b10b0; border: 1px solid transparent; cursor: default; }
+#vcp .vcrow[data-a] { cursor: pointer; } #vcp .vcrow[data-a]:hover { border-color: #8a6a2a88; }
+#vcp .vcrow.sel { border-color: var(--gold2); background: #1c140ad0; }
+#vcp .vcrow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; color: #f6e7bd; }
+#vcp .vcrow.me b { color: #ffe9a8; } #vcp .vcrow.bl b { color: #8a8169; text-decoration: line-through; }
+#vcp .vcdot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #3a3428; border: 1px solid #5a5040; transition: background .1s, box-shadow .1s; }
+#vcp .vcrow.talk .vcdot { background: #7dff8e; border-color: #c8ffd0; box-shadow: 0 0 6px #7dff8e; }
+#vcp .vcrow.talk { border-color: #3d7a4588; }
+#vcp .vcgm { font-style: normal; font-size: 10.5px; font-weight: bold; color: #14110d; background: var(--gold); border-radius: 3px; padding: 0 4px; }
+#vcp .vcbl, #vcp .vcpct { font-style: normal; font-size: 11px; color: #c9b98f; }
+#vcp .vcm { position: relative; flex: none; font-style: normal; font-size: 13px; width: 18px; text-align: center; }
+#vcp .vcm.off { opacity: .55; }
+#vcp .vcempty, #vcp .vchint { color: #b8ab8c; font-size: 12.5px; line-height: 1.5; padding: 4px 2px; }
+#vcp .vcnote { flex: none; font-size: 12.5px; line-height: 1.45; color: #ffe9a8; background: #2a2010; border: 1px solid var(--gold2); border-radius: 4px; padding: 4px 8px; }
+#vcp .vcnote.warn { color: #ffcf9a; border-color: #c8703a; background: #2a160c; }
+#vcp .vcpriv { flex: none; font-size: 11.5px; line-height: 1.5; color: #a99d80; }
+#vcp .btn.vcgo { flex: none; min-width: 0; width: 100%; padding: 7px 10px; font-size: 15px; letter-spacing: 2px; background: linear-gradient(#2f5a2a, #16300f); border-color: #8fd07a; }
+#vcp .btn.vcsub { flex: none; min-width: 0; width: 100%; padding: 4px 10px; font-size: 13px; }
+#vcp .vcctl { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#vcp .vcbig { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; font: inherit; font-size: 14px; color: #f6e7bd; background: linear-gradient(#2f5a2a, #16300f); border: 2px solid #8fd07a; border-radius: 5px; cursor: pointer; }
+#vcp .vcbig i { position: relative; font-style: normal; font-size: 17px; }
+#vcp .vcbig.off { background: linear-gradient(#3a2a12, #1c140a); border-color: var(--gold2); color: #c9b98f; }
+#vcp .vcbig.off::after { left: 22px; width: 22px; }
+#vcp .vcbig:disabled { opacity: .55; cursor: default; }
+#vcp .vcvol { flex: none; display: grid; grid-template-columns: auto 1fr 44px; align-items: center; gap: 8px; color: #e9dfc6; font-size: 12.5px; }
+#vcp .vcv { text-align: right; color: var(--gold); font-weight: bold; font-variant-numeric: tabular-nums; }
+#vcp input[type=range] { width: 100%; height: 26px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
+#vcp input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; border: 1px solid var(--gold2); background: linear-gradient(90deg, #d9b45a var(--p, 50%), #0c0b10 var(--p, 50%)); }
+#vcp input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; border: 1px solid var(--gold2); background: linear-gradient(90deg, #d9b45a var(--p, 50%), #0c0b10 var(--p, 50%)); }
+#vcp input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; border: 2px solid #fff3cf; background: radial-gradient(circle at 40% 35%, #ffe9a8, #b8862a); box-shadow: 0 1px 4px #000; }
+#vcp input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff3cf; background: radial-gradient(circle at 40% 35%, #ffe9a8, #b8862a); box-shadow: 0 1px 4px #000; }
+#vcp .vcopt, #vcp .vcrep { display: flex; flex-direction: column; gap: 5px; margin: -1px 0 3px; padding: 6px 8px; border: 1px solid var(--gold2); border-top: 0; border-radius: 0 0 5px 5px; background: #14110de0; }
+#vcp .vcwhy { display: flex; flex-wrap: wrap; gap: 5px; }
+#vcp .vcwhy button { flex: 1 1 auto; min-width: 52px; height: 30px; font: inherit; font-size: 13px; color: #f6e7bd; background: #1c140a; border: 1px solid var(--gold2); border-radius: 4px; cursor: pointer; }
+#vcp .vcwhy button.on { border-color: var(--gold); background: #3a2a12; color: #ffe9a8; }
+#vcp .vcwhy button:disabled { opacity: .45; cursor: default; }
+#vcp .vcrep .field { font-size: 14px; padding: 5px 8px; }
+@media (pointer: coarse) { #vcp .vcrow { min-height: 38px; } #vcp .vcwhy button { height: 36px; } #vcp input[type=range] { height: 32px; } #vcp input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; } }
+@media (max-height: 500px) { #vcp.vc-live .vcpriv { display: none; } #vcp .vcbig { height: 32px; } #vcp .vclist { flex: none; } } /* 手機橫向：加入後隱藏說明、按鈕矮一點，面板整個可以捲動 */
+@media (prefers-reduced-motion: reduce) { #vcp { animation: none; } }

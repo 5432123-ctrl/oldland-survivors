@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>OLDLAND voice load test</title>
+<!-- 語音壓力測試頁（tools/voice-loadtest.mjs 憑證檔模式會開無頭 Chrome 載入）。測試本身在 tools/voice-loadtest.js：
+     一頁裡開 N 個 LiveKit 連線，前 P 個用 WebAudio 產生的斷續音調當麥克風，每個連線都訂閱其他人的聲音；
+     量進房時間、封包遺失、抖動、補償樣本（聽起來的斷音）、往返時間與實際走的連線方式（UDP／TCP）。 -->
+<script src="/sdk.js"></script>
+<script src="/lt.js"></script>
+<script>
+;(async () => {
+    const cfg = await (await fetch('/cfg')).json()
+    const io = {
+        log: (m) => fetch('/log', { method: 'POST', body: String(m) }),
+        status: (o) => fetch('/status', { method: 'POST', body: JSON.stringify(o) }),
+        cmd: async () => (await fetch('/cmd', { cache: 'no-store' })).text(),
+    }
+    let r
+    try { r = await window.OL_LT.run(cfg, io) } catch (e) { r = { ok: false, err: String(e && e.stack || e) } }
+    await fetch('/result', { method: 'POST', body: JSON.stringify(r) })
+})()
+</script>
