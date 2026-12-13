@@ -508,8 +508,9 @@ begin
     return jsonb_build_object('ok', true);
 end $$;
 
--- 禁言／停權後的守門（不靠玩家觸發）：禁言前發出的憑證在效期內（ttl 秒）還能直接連上 LiveKit，
---   所以最近 ttl + 60 秒內有語音禁言（voice_ban）或帳號停權（set_banned）時，pg_cron 每 15 秒呼叫一次：查兩站各房間的名單，
+-- 禁言／停權後的守門（不靠玩家觸發）：禁言前拿到的憑證在效期內還能直接連上 LiveKit。
+--   效期有兩種：我們發的 ttl 秒，以及連線中 LiveKit 自己換發的憑證（固定 10 分鐘，不受 ttl 影響）。
+--   所以最近 max(ttl, 600) + 60 秒內有語音禁言（voice_ban）或帳號停權（set_banned，banned = true）時，pg_cron 每 15 秒呼叫一次：查兩站各房間的名單，
 --   名單裡被禁言／停權的人由 _voice_sync 移出（帳號停權的人也因此會被移出語音）。平常沒有禁言時只做一次索引查詢，不向 LiveKit 送請求。
 --   回傳這次查了幾個房間
 create or replace function public._voice_guard() returns integer
@@ -521,7 +522,8 @@ declare
     rk  text;
     n   integer := 0;
 begin
-    if not exists (select 1 from public.audit_log a where a.action in ('voice_ban', 'set_banned') and a.at > now() - make_interval(secs => ttl + 60)) then return 0; end if;
+    if not exists (select 1 from public.audit_log a where a.action in ('voice_ban', 'set_banned') and a.at > now() - make_interval(secs => greatest(ttl, 600) + 60)
+                   and (a.action = 'voice_ban' or a.detail ->> 'banned' = 'true')) then return 0; end if;
     for ev in select unnest(array['prod', 'beta']) loop
         for rk in select jsonb_object_keys(coalesce(c -> 'rooms', '{}'::jsonb)) loop
             perform public._voice_sync(ev, rk, 0);
