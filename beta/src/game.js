@@ -1431,15 +1431,18 @@ const DUNGEONS = [
     // mobs：委託單上的怪物頭像（ET key）　king / lord：第一隻王與終局王　elites：無盡模式的精銳　set：進場前要下載的素材組（DSETS）
     // 2026-12-13：每個副本都有自己的小王與終局王（各自的外觀、名字、戰鬥機制與魂魄）。哥布林之夜的小王改為哥布林法師、亡骨墓穴改為喪鐘守墓人
     { id: 'goblin', name: '哥布林之夜', chap: '第一章・邊境', open: true, wave: waveAt, events: EVENTS, diffs: GOBLIN_DIFFS,
-        set: 'goblin', mobs: MOBK, ground: 'grass', props: null, king: 'gmage', lord: 'king', elites: ['warrior', 'goblin', 'archer'] },
+        set: 'goblin', icon: 'ui/chap-goblin.png', mobs: MOBK, ground: 'grass', props: null, king: 'gmage', lord: 'king', elites: ['warrior', 'goblin', 'archer'] },
     { id: 'crypt', name: '亡骨墓穴', chap: '第二章・地底', open: true, need: 'goblin', wave: cryptWave, events: CRYPT_EVENTS, diffs: CRYPT_DIFFS,
-        mobs: ['skel', 'ghoul', 'necro', 'cguard', 'knell', 'lich'], ground: 'cryptGround', props: CRYPT_PROPS, king: 'knell', lord: 'lich', elites: ['cguard', 'necro', 'ghoul'], set: 'crypt',
+        mobs: ['skel', 'ghoul', 'necro', 'cguard', 'knell', 'lich'], ground: 'cryptGround', props: CRYPT_PROPS, king: 'knell', lord: 'lich', elites: ['cguard', 'necro', 'ghoul'], set: 'crypt', icon: 'ui/chap-crypt.png',
         lore: '霸王倒下之後，邊境墓地的封印鬆動了。討伐隊仍在偵查入口——這張委託尚未開放。' },
     // 第三章（2026-12-13 Beta）：只在 Beta 站開放（整個 Beta 站只有測試玩家能進城）；伺服器的副本設定只在 Beta 的設定裡
     { id: 'castle', name: '失落的王城', chap: '第三章・王城', open: true, need: 'crypt', adv: 1, wave: castleWave, events: CASTLE_EVENTS, diffs: CASTLE_DIFFS,
-        mobs: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], ground: 'castleGround', floor: CASTLE_FLOOR, props: CASTLE_PROPS, king: 'kexec', lord: 'fking', elites: CASTLE_ELITES, set: 'castle',
+        mobs: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], ground: 'castleGround', floor: CASTLE_FLOOR, props: CASTLE_PROPS, king: 'kexec', lord: 'fking', elites: CASTLE_ELITES, set: 'castle', icon: 'ui/chap-castle.png',
         lore: '巫妖王倒下之後，冥火往北流進一座被遺忘的王城。偵查隊還沒有回來——這張委託尚未開放。' }
 ]
+// 章節圖示（icon，2026-12-13）：討伐委託上方章節列的圖。每個副本一張預先做好的靜態圖（assets/ui/chap-<副本>.png，64×64），
+//   不從怪物圖集或副本素材組（D.set）裁切——那些要進過副本才會下載，章節列常常空白。開機時就預先載入（各約 1～2 KB）。新副本一定要有一張（生成新副本 Skill）。
+webpReady.then(() => { for (const D of DUNGEONS) if (D.icon) { const im = new Image(); im.decoding = 'async'; im.src = aurl(D.icon) } })
 // ── 測試中的內容（test: true）：只有開通過測試的瀏覽器能進入，其他玩家看到的是「即將開放」。
 // 開通：網址加上 ?tester=<測試碼> 開一次（記在這台瀏覽器的存檔）；關閉：?tester=off。
 // 原始碼裡只放測試碼的 SHA-256，看原始碼也得不到測試碼。使用者測完說可以，才把 open 改成 true、拿掉 test 並發公告。
@@ -10494,8 +10497,12 @@ function fastLoad() {
 function closeExp() { show('#exped', false); show('#tip', false) }
 function layoutExp() {
     if (!expOpen()) return
-    const w = $('#expWin'), port = W < 600 && H > W
-    w.classList.toggle('port', port); w.classList.toggle('flat', !port && H < 560); w.style.zoom = 1
+    const w = $('#expWin'), port = W < 600 && H > W, flat = !port && H < 560
+    w.classList.toggle('port', port); w.classList.toggle('flat', flat); w.style.zoom = 1; w.style.height = w.style.maxHeight = ''
+    // 橫式手機（矮螢幕）：左欄＝章節・BOSS・難度，右欄＝獎勵・戰利品・出征配置（自己捲動），出征按鈕固定在右欄底部。整體縮放只當微調
+    if (flat) { const z = clamp((W - 8) / 720, 0.8, 1.06); w.style.zoom = z.toFixed(3); w.style.height = Math.floor((H - 8) / z) + 'px'; return }
+    // 直式手機：寬度填滿，內容超過畫面時在視窗裡捲動（出征按鈕固定在底部），不再整個縮小
+    if (port) { const z = clamp((W - 8) / w.offsetWidth, 0.85, 1.15); w.style.zoom = z.toFixed(3); w.style.maxHeight = Math.floor((H - 10) / z) + 'px'; return }
     const z = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3)
     w.style.zoom = z.toFixed(3)
 }
@@ -10509,46 +10516,54 @@ function renderExp() {
     const rec = dgRec(D.id, dfi), unl = dgUnlocked(i), dfUnl = dfUnlocked(i, dfi), can = unl && D.open && dfUnl, shut = !D.open
     if (D.set && !setDone[D.set] && D.open) loadSet(D.set).then(() => { if (expOpen() && EX.dgi === i) renderExp() })
     const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
-    // 章節列
+    // 版面（2026-12-13 改版）：左欄＝選副本（章節列・BOSS 橫幅・難度），右欄＝判斷獎勵與出發（通關獎勵・紀錄・戰利品・出征配置・出征）。
+    //   桌機與直式手機是同一欄由上往下；橫式手機（.flat）才切成左右兩欄（.xcol 平常是 display: contents）。
+    // 章節列：每個副本自己的靜態章節圖示（D.icon），不依賴怪物圖集或副本素材組
     const pg = Math.floor(i / EXP_PG), np = Math.ceil(DUNGEONS.length / EXP_PG)
-    let h = `<div class="xchap"><button class="xnav" data-nav="-1"${i > 0 ? '' : ' disabled'}>◀</button><div class="xslots">`
+    let h = `<div class="xcol xcl"><div class="xchap"><button class="xnav" data-nav="-1"${i > 0 ? '' : ' disabled'}>◀</button><div class="xslots">`
     for (let j = pg * EXP_PG; j < Math.min(DUNGEONS.length, (pg + 1) * EXP_PG); j++) {
         const Dj = DUNGEONS[j], ok = dgUnlocked(j) && Dj.open, done = dgRec(Dj.id).clear > 0
-        h += `<button class="xs${j === i ? ' on' : ''}${ok ? '' : ' lock'}" data-dg="${j}" title="${esc(Dj.chap + '　' + Dj.name)}"><span><canvas width="64" height="64" data-th="${j}"></canvas>${ok ? '' : '<i>' + (dgUnlocked(j) ? '？' : '🔒') + '</i>'}${done ? '<b>✔</b>' : ''}</span><u>${esc(Dj.chap.split('・')[0])}</u></button>`
+        h += `<button class="xs${j === i ? ' on' : ''}${ok ? '' : ' lock'}" data-dg="${j}" title="${esc(Dj.chap + '　' + Dj.name)}"><span>${Dj.icon ? `<img src="${aurl(Dj.icon)}" width="64" height="64" alt="" draggable="false">` : ''}${ok ? '' : '<i>' + (dgUnlocked(j) ? '？' : '🔒') + '</i>'}${done ? '<b>✔</b>' : ''}</span><u>${esc(Dj.name)}</u></button>`
     }
     h += `</div><button class="xnav" data-nav="1"${i < DUNGEONS.length - 1 ? '' : ' disabled'}>▶</button></div>`
     if (np > 1) h += `<div class="xpg">${pg + 1} / ${np}</div>`
-    // 橫幅
-    const N = D.open ? F.names : {}, st = (D.test && D.open ? '🧪 測試中・' : '') + (rec.clear ? '已通關' : can ? '可出征' : unl && !D.open ? '即將開放' : '未解鎖')
+    // 橫幅：通關狀態已經在章節列（✔）與難度卡上，這裡只標特殊狀態（測試中、即將開放、未解鎖）
+    const N = D.open ? F.names : {}, st = D.test && D.open ? '🧪 測試中' : !unl ? '🔒 未解鎖' : !D.open ? '即將開放' : ''
     h += `<div class="xban" style="--dc:${D.open ? F.c : '#8a6a2a'}"><canvas width="512" height="176"></canvas><div class="xbt"><small>${esc(D.chap)}</small><b>${esc(D.name)}</b>`
-        + (D.open ? `<em>${esc(F.name + '・' + F.theme)}</em>` : '') + `</div><span class="xst${rec.clear ? ' ok' : ''}">${st}</span>`
+        + (D.open ? `<em>${esc(F.name + '・' + F.theme)}</em>` : '') + `</div>${st ? `<span class="xst">${st}</span>` : ''}`
         + `<div class="xboss">${D.open ? (D.king === D.lord ? '' : `<span>${fmtTime(KING_T / paceK(D))}　${esc(N.king)}</span>`) + `<span>${D.king === D.lord ? fmtTime(KING_T / paceK(D)) + ' ' + esc(N.king) + '・' + fmtTime(LORD_T / paceK(D)) + ' ' : fmtTime(LORD_T / paceK(D)) + '　'}${esc(N.lord)}</span>` : '<span>？？？</span>'}</div></div>`
-    // 背景介紹（這個難度的故事）
+    // 背景介紹（這個難度的故事；橫式手機不顯示）
     if (D.open && F.lore) h += `<div class="xlore">${esc(F.lore)}</div>`
-    // 難度（v1.4.6）：每個難度一張大按鈕，直接看得到裝備品質、首次通關與鎖定狀態；不再顯示怪物倍率等內部數值
+    // 難度：每個難度一張卡——名稱、裝備品質、通關的 JOB 經驗（伺服器結算的通關獎勵 × 章節倍率；擊殺另外計）；通關過的在角落打勾
+    const jxOf = (j) => Math.floor(JOB_XP.clear[clamp(j, 0, JOB_XP.clear.length - 1)] * JOB_XP.rate * jobJm(D.id))
     if (D.open && diffs.length > 1) {
         h += '<div class="xdf">'
         diffs.forEach((f, j) => {
             const ok = dfUnlocked(i, j), qr = LOOT.qRange(j, '', D.id), dn = dgRec(D.id, j).clear
-            h += `<button class="xd${j === dfi ? ' on' : ''}${ok ? '' : ' lock'}" data-df="${j}" style="--c:${f.c}"><b>${ok ? '' : '🔒 '}${esc(f.name)}</b>`
-                + (gearOn() && qr[0] != null ? `<small>裝備 ${qSpan(j, '', D.id)}</small>` : '') + `<i>${dn ? '✔ 已通關' : ok ? '未通關' : '未解鎖'}</i></button>`
+            h += `<button class="xd${j === dfi ? ' on' : ''}${ok ? '' : ' lock'}" data-df="${j}" style="--c:${f.c}"${dn ? ' title="已通關"' : ''}>${dn ? '<u>✔</u>' : ''}<b>${ok ? '' : '🔒 '}${esc(f.name)}</b>`
+                + (gearOn() && qr[0] != null ? `<small>裝備 ${qSpan(j, '', D.id)}</small>` : '') + (jobOn() ? `<small class="xj">JOB +${jxOf(j).toLocaleString()}</small>` : '') + '</button>'
         })
         h += '</div>'
     }
-    // 競速紀錄（v1.4.6）：這個副本・難度的全服最快與自己的最快（各副本・難度獨立）；首次通關獎勵
+    h += '</div><div class="xcol xcr">'
     if (D.open) {
-        const fk = D.id + '@' + dfi, top = FAST.d && FAST.d.top && FAST.d.top[fk], p2 = pace2(D), mine = (p2 ? rec.f2 : rec.fast) || (FAST.d && FAST.d.me && FAST.d.me[fk]) || 0, old = p2 && rec.fast ? `<small style="opacity:.6;margin-left:6px" title="v1.12.0 以前（06:00 終局王）的個人紀錄，保留作為紀念">舊制 ${fmtTime(rec.fast)}</small>` : ''
-        h += '<div class="xrun">'
-            + `<div class="xr top"><span>🏆 全服最速</span>${top ? `<em>${fmtTime(top.s)}</em><b style="color:${(CLASSES[top.c] || {}).c || '#e3d6b4'}">${esc(top.n)}</b>` : `<em class="no">--:--</em><b class="no">${FAST.err ? '暫時無法讀取' : FAST.d ? '尚無人通關' : '讀取中…'}</b>`}</div>`
-            + `<div class="xr"><span>我的最速</span><em>${mine ? fmtTime(mine) : '--:--'}${old}</em><b class="no">通關 ${rec.clear} 次</b></div>`
-            + `<div class="xr${rec.clear ? ' ok' : ''}"><span>首次通關</span>${rec.clear ? '<em class="ok">✔ 已達成</em>' : `<em>◉ +${F.first}</em>`}<b class="no">通關獎勵 ◉ ${F.clear}</b></div></div>`
+        // 通關獎勵（這個難度）：金幣、強化石、首次通關加碼——按下出征前就看得到
+        const fk = D.id + '@' + dfi, top = FAST.d && FAST.d.top && FAST.d.top[fk], p2 = pace2(D), mine = (p2 ? rec.f2 : rec.fast) || (FAST.d && FAST.d.me && FAST.d.me[fk]) || 0, old = p2 && rec.fast ? ` title="v1.12.0 以前（06:00 終局王）的個人紀錄：${fmtTime(rec.fast)}"` : ''
+        const Ld = gearOn() && LCFG.dg[D.id], scN = enhOn() ? (Ld ? LOOT.at(Ld.sc, dfi) : STONE_CLEAR[Math.min(dfi, 2)]) : 0
+        h += `<div class="xrw"><span class="t">通關獎勵</span><span class="xc gd">◉ ${F.clear.toLocaleString()}</span>`
+            + (scN ? `<span class="xc" title="強化石"><i class="ico" style="${icoPos(16)}"></i>×${scN}</span>` : '')
+            + (jobOn() && diffs.length < 2 ? `<span class="xc xj">JOB +${jxOf(dfi).toLocaleString()}</span>` : '')
+            + (rec.clear ? '<span class="xc ok">首次 ✔</span>' : `<span class="xc fst" title="第一次通關這個難度的額外獎勵">首次 ◉ +${F.first.toLocaleString()}</span>`) + '</div>'
+        // 紀錄：全服最速・我的最速・通關次數（一行）
+        h += `<div class="xrec"><span class="top">🏆 ${top ? `<em>${fmtTime(top.s)}</em><b style="color:${(CLASSES[top.c] || {}).c || '#e3d6b4'}">${esc(top.n)}</b>` : `<em class="no">--:--</em><b class="no">${FAST.err ? '暫時無法讀取' : FAST.d ? '尚無人通關' : '讀取中…'}</b>`}</span>`
+            + `<span${old}>我的 <em>${mine ? fmtTime(mine) : '--:--'}</em></span><span class="n">通關 ${rec.clear} 次</span></div>`
         h += '<div class="xinfo">'
         // 副本戰利品：強化石＋這個難度拿得到的裝備（品質由低到高）。滑鼠移上去看詳細（expTip），觸控點一下在下方顯示
         // 來源切換（全部／精英／王／終局王／討伐寶箱）：只列出那個來源會掉的裝備；★ = 王專屬（精英不會掉）
         const sc = gearOn() ? EX.src || '' : '', gall = gearOn() ? dgGear(D, dfi) : [], gl = sc ? gall.filter((g) => g[2].has(sc)) : gall, stOn = enhOn() && (sc === '' || sc === 'e' || sc === 'k' || sc === 'l')
-        h += '<div class="xdrop"><div class="jl-t"><b>副本戰利品</b></div>'
+        h += '<div class="xdrop"><div class="xdh"><b>戰利品</b>'
         if (gall.length) h += '<div class="xsrc">' + GSRC.map(([c, n]) => `<button class="fbtn${sc === c ? ' on' : ''}" data-src="${c}">${n}</button>`).join('') + '</div>'
-        h += '<div class="xgear">'
+        h += '</div><div class="xgear">'
         if (stOn) h += `<button class="q1${EX.drop === 'stone' ? ' sel' : ''}" data-drop="stone" data-tip="stone"><i class="ico" style="${icoPos(16)}"></i></button>`
         h += gl.map(([k]) => `<button class="q${ITEMS[k].q}${EX.drop === 'i:' + k ? ' sel' : ''}${LOOT.bossOnly(D.id, k) ? ' bo' : ''}" data-drop="i:${k}" data-tip="${k}"><i class="ico" style="${icoPos(ITEMS[k])}"></i></button>`).join('')
         if (!gall.length) h += '<span class="xnone">裝備掉落即將開放</span>'
@@ -10557,37 +10572,42 @@ function renderExp() {
         if (gi) { const I = ITEMS[gi[0]], st = itemParts({ k: gi[0] }); h += `</div><div class="xdd"><b style="color:${RARITY[I.q][1]}">${esc(I.name)}</b>${LOOT.bossOnly(D.id, gi[0]) ? '<em class="xbo">★王專屬</em>' : ''}${SLOT_NAME[I.slot]}${I.cls ? '・' + CLASSES[I.cls].name : ''}　${esc(stLines(st.b).concat(stLines(st.x)).join('、'))}${I.fx ? '　✦' + esc(GFX[I.fx][0] + '：' + GFX[I.fx][1]) : ''}${gi[1].map((x) => '<br>' + esc(x)).join('')}</div></div></div>` }
         else if (EX.drop === 'stone' && stOn) h += `</div><div class="xdd"><b>強化石</b>${esc(stoneSrc(D, dfi).join('、'))}</div></div></div>`
         else if (sc) h += `</div><div class="xdd"><b>${GSRC.find((x) => x[0] === sc)[1]}${sc === 'k' ? '〈' + esc(F.names.king) + '〉' : sc === 'l' ? '〈' + esc(F.names.lord) + '〉' : ''}</b>品質 ${qSpan(dfi, sc === 'e' ? 'elite' : sc === 'k' ? 'king' : 'lord')}<br>${GSRC_INFO[sc]}</div></div></div>`
-        else h += `</div><div class="xdd">` + (gall.length ? `<b>裝備品質</b>精英 ${qSpan(dfi, 'elite', D.id)}・王 ${qSpan(dfi, 'king', D.id)}・終局王 ${qSpan(dfi, 'lord', D.id)}<br><small>點上方來源或裝備看掉落</small>` : '') + '</div></div></div>'
+        else h += `</div><div class="xdd">` + (gall.length ? `精英 ${qSpan(dfi, 'elite', D.id)}・王 ${qSpan(dfi, 'king', D.id)}・終局王 ${qSpan(dfi, 'lord', D.id)}　<small>點圖示看掉落來源</small>` : '') + '</div></div></div>'
     } else h += `<div class="xinfo soon">${esc(D.lore || '副本籌備中，敬請期待')}</div>`
     // BOSS 演習（Beta、測試玩家）：直接從終局王開打，AI 版與原版對照；個性可以指定；「判斷」＝血條下顯示 AI 的情緒與這一步的理由
     const bdB = (v, t, tip) => `<button class="btn" data-bd="${v}" style="padding:1px 6px;font-size:12px;white-space:nowrap;width:auto;min-width:0;flex:0 0 auto" title="${tip}">${t}</button>`
     const bdGob = D.id === 'goblin', bdKing = D.id === 'castle', bdTs = bdGob ? [['', '個性'], ['hot', '暴躁'], ['sly', '狡猾'], ['proud', '傲慢']] : bdKing ? [['', '個性'], ['tyrant', '暴君'], ['knight', '騎士王'], ['schemer', '謀略王']] : [['', '個性'], ['cold', '冷酷'], ['cruel', '嗜虐'], ['wary', '多疑']]
-    const bdH = bdOn() && BD_DG[D.id] && can ? `<div class="bdx" style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:-2px 0 2px;font-size:11px;color:#a99f88;white-space:nowrap" title="Beta 演習（${esc(F.name)}）：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。">🧪演習<span title="目前載入的版本（快取編號）。不是最新的編號＝瀏覽器還在用舊版，請重新整理">v${CLIENT_V}</span>`
+    const bdH = bdOn() && BD_DG[D.id] && can ? `<div class="bdx" style="display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;margin:-2px 0 2px;font-size:11px;color:#a99f88;white-space:nowrap" title="Beta 演習（${esc(F.name)}）：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。">🧪演習<span title="目前載入的版本（快取編號）。不是最新的編號＝瀏覽器還在用舊版，請重新整理">v${CLIENT_V}</span>`
         + bdB(3, '完整副本', '完整副本演習（新節奏）：從進場打起，2:30 小王、5:00 終局王（新版 BOSS）。戰場經驗與精英機率依新節奏調整。') + '<span>｜王戰</span>'
         + bdB(2, '新版', '直接從終局王開打（戰場等級 Lv ' + BD.lv[Math.min(dfi, 2)] + '，技能自動隨機成長）。' + (bdGob ? '新版霸王：AI＋自主生存（格擋反擊、後躍、啃肉回血），生命較高' : bdKing ? '墮落之王：王令列陣、王冠之重、萬軍箭雨、決鬥與近衛召集（打倒近衛 → 王孤立破防）' : '新版巫妖王：自主佈局（預判、骨牢、截退路、瘴氣＋漩渦連招）＋自主生存（魂盾反噬、靈魂汲取、陷阱瞬移）')) + (bdGob ? bdB(1, 'AI', 'AI 版：自主進攻，生命與原版相同') : '') + (bdKing ? '' : bdB(0, '原版', '原版：固定的招式流程'))
         + `<select data-bdt title="BOSS 的個性（原版以外）" style="font-size:11px;max-width:60px">${bdTs.map(([k, n]) => `<option value="${k}"${BD.temper === k ? ' selected' : ''}>${n}</option>`).join('')}</select><label title="在血條下顯示 AI 的情緒與這一步的理由"><input type="checkbox" data-bdd${BD.dbg ? ' checked' : ''}>判斷</label></div>` : ''
-    // 出征技能（技能樹開放時）
-    if (jobOn()) {
-        const cls = clsOf(save.cls), r = jobRec(cls)
-        h += `<div class="xjob"><span class="t"><b style="color:${CLASSES[cls].c}">${CLASSES[cls].name}</b> JOB ${r.lv}</span><span class="ch">`
-        for (const k of [CLASSES[cls].start, ...r.load]) h += `<i style="color:${WEAPONS[k].c}" title="${WEAPONS[k].name}">${WEAPONS[k].g}</i>`
-        h += '</span><button class="btn" data-job="1">調整技能</button></div>' + bdH
+    // 出征配置：技能與魂魄放在同一塊（出征前最後確認的東西），調整技能開技能視窗的「出征配置」頁
+    const tfOn = TFS.on && can && !isTestDg(D)
+    h += '<div class="xfoot">' // 出征配置＋出征：手機上固定在底部，戰利品在上面捲動
+    if (jobOn() || tfOn) {
+        h += '<div class="xload">'
+        if (jobOn()) {
+            const cls = clsOf(save.cls), r = jobRec(cls)
+            h += `<div class="xjob"><span class="t"><b style="color:${CLASSES[cls].c}">${CLASSES[cls].name}</b> JOB ${r.lv}</span><span class="ch">`
+            for (const k of [CLASSES[cls].start, ...r.load]) h += `<i style="color:${WEAPONS[k].c}" title="${WEAPONS[k].name}">${WEAPONS[k].g}</i>`
+            h += '</span><button class="btn" data-job="1">調整技能</button></div>'
+        }
+        if (tfOn) { // 魂魄入體：選一個已收服的魂魄，出征時消耗 1 張招魂幡
+            const un = Object.keys(TFC.forms).filter((k) => TFS.un.has(k)), pk = tfPickGet(), cur = un.includes(pk) ? pk : '', sc = tfScrolls()
+            h += '<div class="xtf"><span class="t">魂魄</span>' + (un.length ? `<button class="tfc${cur ? '' : ' on'}" data-tf="" title="不帶魂魄"><i class="no">✕</i></button>` + un.map((k) => `<button class="tfc${cur === k ? ' on' : ''}" data-tf="${k}" title="${esc(FORMS[k].name)}">${tfIco(ITEMS['tc_' + k])}</button>`).join('') : '<small>還沒有收服任何魂魄。到招魂師莫迪恩的祭壇招魂。</small>')
+                + (un.length ? `<small class="${cur && !sc ? 'no' : ''}">${cur ? `<b>${esc(FORMS[cur].name)}</b>　${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征消耗招魂幡 1（持有 ${sc}）` : '沒有招魂幡，這次不會入體（招魂師莫迪恩有賣）'}` : '不帶魂魄（不消耗招魂幡）'}</small>` : '') + '</div>'
+        }
+        h += '</div>'
     }
-    else if (bdH) h += bdH
+    h += bdH
     // 條件與出征
     let req = ''
     if (!unl && D.need) req = `解鎖條件：通關〈${esc(DUNGEONS.find((x) => x.id === D.need).name)}〉`
     else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉` + (srvLock() && dgRec(D.id, dfi - 1).clear > 0 ? '<br><small>帳號的通關以伺服器紀錄為準：請用這個帳號再通關一次</small>' : '')
     else if (can && D.adv && bcOf(clsOf(save.cls)) === clsOf(save.cls)) req = '<span style="color:#e6c070">建議完成二轉再挑戰</span>' // 第三章起以二轉戰力設計：只提醒、不擋
-    if (TFS.on && can && !isTestDg(D)) { // 魂魄入體：選一個已收服的魂魄，出征時消耗 1 張招魂幡
-        const un = Object.keys(TFC.forms).filter((k) => TFS.un.has(k)), pk = tfPickGet(), cur = un.includes(pk) ? pk : '', sc = tfScrolls()
-        h += '<div class="xtf"><span class="t">魂魄</span>' + (un.length ? `<button class="tfc${cur ? '' : ' on'}" data-tf="" title="不帶魂魄"><i class="no">✕</i></button>` + un.map((k) => `<button class="tfc${cur === k ? ' on' : ''}" data-tf="${k}" title="${esc(FORMS[k].name)}">${tfIco(ITEMS['tc_' + k])}</button>`).join('') : '<small>還沒有收服任何魂魄。到招魂師莫迪恩的祭壇招魂。</small>')
-            + (un.length ? `<small class="${cur && !sc ? 'no' : ''}">${cur ? `<b>${esc(FORMS[cur].name)}</b>：${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征時消耗 1 張招魂幡（持有 ${sc} 張）` : '沒有招魂幡，這次不會魂魄入體（可向招魂師莫迪恩購買）'}` : '不帶魂魄出征（不消耗招魂幡）'}</small>` : '') + '</div>'
-    }
-    h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div>`
+    h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div></div></div>`
     show('#tip', false); $('#expBody').innerHTML = h
     drawBanner($('#expBody .xban canvas'), D, F, shut)
-    for (const cv of document.querySelectorAll('#expBody [data-th]')) { const Dj = DUNGEONS[+cv.dataset.th], t = Dj.open ? mobThumb(Dj.lord, diffsOf(Dj)[0]) : null; const c = cv.getContext('2d'); if (t) { c.imageSmoothingEnabled = false; c.drawImage(t, 0, 0) } }
 }
 {
     const box = $('#exped')
