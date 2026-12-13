@@ -28,11 +28,18 @@ end $$;
 insert into public.game_config (k, v) values ('voice', jsonb_build_object(
     'on', jsonb_build_object('prod', 'off', 'beta', 'tester'),
     'url', 'wss://voice.oldland.tw', 'api', 'https://voice.oldland.tw',
-    'ttl', 600,            -- 憑證有效秒數（只用來進房；連線中的更新由 LiveKit 自己處理）
+    'ttl', 180,            -- 憑證有效秒數（只用來進房；連線中的更新由 LiveKit 自己處理）。短一點：禁言前拿到的憑證能用的時間也短
     'st', 10,              -- 人數快取秒數（別人進出酒館的提示可以縮短到 2 秒）
     'rl', jsonb_build_array(3, 40), -- 限速：兩次簽發至少隔 3 秒、每小時最多 40 次
     'rooms', jsonb_build_object('tavern', jsonb_build_object('name', '冒險者酒館', 'max', 20))
 )) on conflict (k) do nothing;
+-- 2026-12-13：憑證效期 600 → 180 秒。只改還是舊預設值的設定，不覆蓋 GM 改過的值
+do $$ begin
+    if exists (select 1 from public.game_config where k = 'voice' and v ->> 'ttl' = '600') then
+        perform set_config('ol.reason', '語音憑證效期 600 → 180 秒（縮短禁言前憑證可以重用的時間）', true);
+        update public.game_config set v = jsonb_set(v, '{ttl}', '180'::jsonb) where k = 'voice' and v ->> 'ttl' = '600';
+    end if;
+end $$;
 
 create table if not exists public.voice_ids (
     user_id    uuid primary key references auth.users (id) on delete cascade,
@@ -501,42 +508,46 @@ begin
     return jsonb_build_object('ok', true);
 end $$;
 
--- GM：語音測試用的短效憑證（壓測、驗證真實用戶端與 GM 踢除時，讓測試機器人進房）。
---   只限 Beta 站的房間（beta-<p_room>）；最多 20 張、30 分鐘到期；權限和玩家憑證一樣（只能用麥克風、不能傳資料、不能改名）；
---   身分固定是 lt-<房間>-NN，不會和玩家的語音代號（v 開頭）衝突，也對不到任何帳號。憑證只回給呼叫的 GM（測試頁直接拿去連線，不經過檔案或對話）；每次都記在 audit_log
-create or replace function public.gm_voice_test_tokens(p_room text, p_n integer) returns jsonb
+-- 禁言／停權後的守門（不靠玩家觸發）：禁言前發出的憑證在效期內（ttl 秒）還能直接連上 LiveKit，
+--   所以最近 ttl + 60 秒內有語音禁言（voice_ban）或帳號停權（set_banned）時，pg_cron 每 15 秒呼叫一次：查兩站各房間的名單，
+--   名單裡被禁言／停權的人由 _voice_sync 移出（帳號停權的人也因此會被移出語音）。平常沒有禁言時只做一次索引查詢，不向 LiveKit 送請求。
+--   回傳這次查了幾個房間
+create or replace function public._voice_guard() returns integer
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-    k    text[];
-    t    bigint := floor(extract(epoch from now()));
-    lk   text;
-    toks jsonb := '[]'::jsonb;
-    i    integer;
+    c   jsonb := public._voice_cfg();
+    ttl integer := greatest(60, least(coalesce((c ->> 'ttl')::integer, 600), 3600));
+    ev  text;
+    rk  text;
+    n   integer := 0;
 begin
-    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
-    if coalesce(p_room, '') !~ '^[a-z0-9]{1,16}$' or p_n is null or p_n < 1 or p_n > 20 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
-    k := public._voice_key();
-    if k is null then return jsonb_build_object('ok', false, 'reason', 'nokey'); end if;
-    lk := 'beta-' || p_room;
-    for i in 1 .. p_n loop
-        toks := toks || to_jsonb(public._jwt_hs256(jsonb_build_object(
-            'iss', k[1], 'sub', 'lt-' || p_room || '-' || lpad(i::text, 2, '0'), 'name', '測試機器人' || lpad(i::text, 2, '0'), 'nbf', t - 10, 'exp', t + 1800,
-            'metadata', jsonb_build_object('g', 0, 'test', 1)::text,
-            'video', jsonb_build_object('room', lk, 'roomJoin', true, 'canPublish', true, 'canSubscribe', true, 'canPublishData', false,
-                'canPublishSources', jsonb_build_array('microphone'), 'canUpdateOwnMetadata', false)), k[2]));
+    if not exists (select 1 from public.audit_log a where a.action in ('voice_ban', 'set_banned') and a.at > now() - make_interval(secs => ttl + 60)) then return 0; end if;
+    for ev in select unnest(array['prod', 'beta']) loop
+        for rk in select jsonb_object_keys(coalesce(c -> 'rooms', '{}'::jsonb)) loop
+            perform public._voice_sync(ev, rk, 0);
+            n := n + 1;
+        end loop;
     end loop;
-    insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'voice_test_tokens', null, jsonb_build_object('room', lk, 'n', p_n));
-    return jsonb_build_object('ok', true, 'url', public._voice_cfg() ->> 'url', 'room', lk, 'ttl', 1800, 'tokens', toks);
+    return n;
 end $$;
+-- 壓測用的 GM 測試憑證函式（gm_voice_test_tokens）：2026-12-13 壓測完成後移除（需要時見 git 歷史 f188363）
+drop function if exists public.gm_voice_test_tokens(text, integer);
 
 revoke execute on function public._b64u(bytea), public._hmac256(bytea, bytea), public._jwt_hs256(jsonb, text), public._voice_key(), public._voice_cfg(), public._voice_env(),
-    public._voice_on(text, jsonb), public._voice_can(uuid, text, jsonb), public._voice_ban(uuid), public._voice_api(text, text, jsonb), public._voice_kick(uuid), public._voice_sync(text, text, numeric) from public, anon, authenticated;
+    public._voice_on(text, jsonb), public._voice_can(uuid, text, jsonb), public._voice_ban(uuid), public._voice_api(text, text, jsonb), public._voice_kick(uuid), public._voice_guard(), public._voice_sync(text, text, numeric) from public, anon, authenticated;
 revoke execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
-    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text),
-    public.gm_voice_test_tokens(text, integer) from public, anon;
+    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) from public, anon;
 grant execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
-    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text),
-    public.gm_voice_test_tokens(text, integer) to authenticated;
+    public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) to authenticated;
+-- 守門排程（pg_cron，Supabase 內建、免費；沒有 pg_cron 的環境例如本機測試資料庫就略過）。同名排程會覆蓋，重複執行沒關係。
+--   voice-ban-guard：每 15 秒呼叫 _voice_guard（平常只做一次索引查詢）；voice-ban-guard-clean：每天清掉兩天前的執行紀錄（cron.job_run_details）
+do $$ begin
+    if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+        create extension if not exists pg_cron;
+        perform cron.schedule('voice-ban-guard', '15 seconds', 'select public._voice_guard()');
+        perform cron.schedule('voice-ban-guard-clean', '23 4 * * *', $c$delete from cron.job_run_details where jobid in (select jobid from cron.job where jobname in ('voice-ban-guard', 'voice-ban-guard-clean')) and end_time < now() - interval '2 days'$c$);
+    end if;
+end $$;
 -- @voice-end
 commit;
 notify pgrst, 'reload schema';

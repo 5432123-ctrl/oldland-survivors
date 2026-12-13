@@ -71,7 +71,7 @@ let tokT, vidT
 {
     const t0 = Math.floor(Date.now() / 1000)
     const r = await call(T, 'voice_token', { p_room: 'tavern' })
-    ok(r.ok === true && r.url === 'wss://voice.oldland.tw' && r.room === 'beta-tavern' && /^v[0-9a-f]{15}$/.test(r.vid) && r.name === '語音騎士' && r.ttl === 600, '測試玩家在 Beta 拿到憑證：房間 beta-tavern、名字是角色名稱', r && { ...r, token: undefined })
+    ok(r.ok === true && r.url === 'wss://voice.oldland.tw' && r.room === 'beta-tavern' && /^v[0-9a-f]{15}$/.test(r.vid) && r.name === '語音騎士' && r.ttl === 180, '測試玩家在 Beta 拿到憑證：房間 beta-tavern、名字是角色名稱', r && { ...r, token: undefined })
     tokT = r.token; vidT = r.vid
     const j = dec(tokT)
     ok(j.h.alg === 'HS256' && j.h.typ === 'JWT', 'JWT 標頭 HS256')
@@ -79,7 +79,7 @@ let tokT, vidT
     ok(j.s !== sig(j.signed, SECRET + 'x'), '換一個密鑰簽章就不一樣')
     const b = j.b, v = b.video || {}
     ok(b.iss === KEY && b.sub === r.vid && b.name === '語音騎士' && b.sub !== T && !JSON.stringify(b).includes(T), '身分是語音代號（不含帳號 id），iss 是 API 金鑰', b)
-    ok(b.exp - b.nbf === 610 && Math.abs(b.nbf + 10 - t0) <= 5, '有效期限 600 秒（nbf 提前 10 秒容許時鐘誤差）', [b.nbf, b.exp, t0])
+    ok(b.exp - b.nbf === 190 && Math.abs(b.nbf + 10 - t0) <= 5, '有效期限 180 秒（nbf 提前 10 秒容許時鐘誤差）', [b.nbf, b.exp, t0])
     ok(v.room === 'beta-tavern' && v.roomJoin === true && v.canPublish === true && v.canSubscribe === true, '只能進 beta-tavern，可以說話、收聽', v)
     ok(v.canPublishData === false && JSON.stringify(v.canPublishSources) === '["microphone"]' && v.canUpdateOwnMetadata === false, '只能發布麥克風：不能開鏡頭、分享螢幕、送資料訊息、改自己的名字', v)
     ok(!v.roomAdmin && !v.roomCreate && !v.roomList && !v.roomRecord && !v.ingressAdmin && !v.hidden && !v.recorder, '沒有任何管理、錄音或隱身權限', v)
@@ -213,7 +213,7 @@ let tokT, vidT
 }
 // ── ⑤ GM 其他
 {
-    for (const [fn, a] of [['gm_voice_list', {}], ['gm_voice_kick', { p_uid: T2, p_reason: 'x' }], ['gm_voice_close', { p_env: 'beta', p_room: 'tavern', p_reason: 'x' }], ['gm_voice_set', { p_site: 'prod', p_mode: 'all', p_reason: 'x' }], ['gm_voice_report_set', { p_id: 1, p_state: 'done', p_note: '' }], ['gm_voice_test_tokens', { p_room: 'loadtest', p_n: 2 }]]) {
+    for (const [fn, a] of [['gm_voice_list', {}], ['gm_voice_kick', { p_uid: T2, p_reason: 'x' }], ['gm_voice_close', { p_env: 'beta', p_room: 'tavern', p_reason: 'x' }], ['gm_voice_set', { p_site: 'prod', p_mode: 'all', p_reason: 'x' }], ['gm_voice_report_set', { p_id: 1, p_state: 'done', p_note: '' }]]) {
         const r = await call(T, fn, a); ok(r._err === 403, `測試玩家不能呼叫 ${fn}`, r)
     }
     let r = await call(G, 'gm_voice_list', {})
@@ -231,15 +231,6 @@ let tokT, vidT
     const dj = dec(q.headers.Authorization.replace('Bearer ', '')).b
     ok(JSON.stringify(dj.video) === JSON.stringify({ roomCreate: true }) && dj.exp - dj.nbf === 70, '關房用的管理憑證：只有 roomCreate（LiveKit 的 DeleteRoom 規定）、60 秒', dj)
     ok(await q1(`select public._voice_api('ListRooms', 'beta-tavern', '{}'::jsonb) is null as x`).then((x) => x.x) && await q1(`select public._voice_api('ListParticipants', 'other-room', '{}'::jsonb) is null as x`).then((x) => x.x), '管理請求只允許三種呼叫（查名單／移出／關房）與本遊戲的房名')
-    // 測試機器人用的憑證：只有 GM、只限 Beta 房間、最多 20 張、30 分鐘，權限和玩家一樣
-    for (const a of [{ p_room: 'loadtest', p_n: 21 }, { p_room: 'loadtest', p_n: 0 }, { p_room: 'prod-x', p_n: 1 }, { p_room: '', p_n: 1 }]) { r = await call(G, 'gm_voice_test_tokens', a); ok(r.ok === false && r.reason === 'bad', `測試憑證參數檢查（${JSON.stringify(a)}）`, r) }
-    r = await call(G, 'gm_voice_test_tokens', { p_room: 'loadtest', p_n: 20 })
-    ok(r.ok === true && r.room === 'beta-loadtest' && r.tokens.length === 20 && r.ttl === 1800, 'GM 拿到 20 張測試憑證（beta-loadtest）', r && { ok: r.ok, room: r.room, n: r.tokens && r.tokens.length })
-    { const d = dec(r.tokens[19]).b
-      ok(d.sub === 'lt-loadtest-20' && d.video.room === 'beta-loadtest' && d.video.canPublishSources.join() === 'microphone' && d.video.canPublishData === false && d.video.canUpdateOwnMetadata === false && !d.video.roomAdmin && !d.video.roomCreate && d.exp - d.nbf === 1810 && JSON.parse(d.metadata).g === 0, '測試憑證：身分 lt- 開頭、只限這個 Beta 房間、只能用麥克風、30 分鐘、不是 GM', d)
-      ok(!(await q1(`select count(*)::int n from public.voice_ids where vid like 'lt-%'`)).n, '測試憑證不建立語音代號、對不到任何帳號')
-      if (process.env.LK_SDK) { const { TokenVerifier } = await import(pathToFileURL(process.env.LK_SDK).href); const g = await new TokenVerifier(KEY, SECRET).verify(r.tokens[0]); ok(g.video.room === 'beta-loadtest', 'LiveKit 官方 SDK 驗證測試憑證') } }
-    ok((await q1(`select detail from public.audit_log where action = 'voice_test_tokens' order by id desc limit 1`)).detail.n === 20, '發測試憑證記在 audit_log')
     r = await call(G, 'gm_voice_set', { p_site: 'prod', p_mode: 'everyone', p_reason: 'x' }); ok(r.ok === false && r.reason === 'bad', '開放設定只能 off／tester／all', r)
     r = await call(G, 'gm_voice_set', { p_site: 'beta', p_mode: 'all', p_reason: '' }); ok(r.ok === false && r.reason === 'bad', '開放設定必填原因', r)
     r = await call(G, 'gm_voice_set', { p_site: 'beta', p_mode: 'all', p_reason: '開放 Beta 全體測試' }); ok(r.ok === true && r.on.beta === 'all' && r.on.prod === 'off', 'GM 把 Beta 改成全體開放（正式站不變）', r)
@@ -250,6 +241,31 @@ let tokT, vidT
     r = await call(G, 'gm_voice_set', { p_site: 'beta', p_mode: 'tester', p_reason: '恢復' })
     const acts = (await db.query(`select action, count(*)::int c from public.audit_log where action like '%voice%' group by 1`)).rows.reduce((o, x) => (o[x.action] = x.c, o), {})
     ok(acts.voice_kick === 1 && acts.voice_close === 1 && acts.gm_voice_set === 2 && acts.voice_report_set === 1 && acts.voice_ban === 2 && acts.voice_unban === 1, 'GM 每個操作都有 audit_log', acts)
+}
+// ── 禁言守門（正式環境由 pg_cron 每 15 秒呼叫；不靠玩家觸發）
+{
+    ok((await q1(`select to_regprocedure('public.gm_voice_test_tokens(text, integer)') is null as x`)).x, '壓測用的 GM 測試憑證函式已移除')
+    await db.query(`delete from public.audit_log where action in ('voice_ban', 'set_banned')`)
+    await db.query(`update public.voice_rooms set rq = null, rq_at = null, err = null, at = now() - interval '1 minute'`)
+    let n0 = (await reqs()).length
+    ok((await q1(`select public._voice_guard() as n`)).n === 0 && (await reqs()).length === n0, '沒有最近的禁言或停權：守門不做事，也不向 LiveKit 送請求')
+    const v2 = (await q1(`select vid from public.voice_ids where user_id = $1`, [T2])).vid
+    await db.query(`insert into public.voice_bans (user_id, until, reason, by_uid, at) values ($1, now() + interval '1 hour', '守門測試', $2, now()) on conflict (user_id) do update set until = excluded.until`, [T2, G])
+    await db.query(`insert into public.audit_log (actor, action, target, detail) values ($1, 'voice_ban', $2, '{}')`, [G, T2])
+    ok((await q1(`select public._voice_guard() as n`)).n === 2, '最近有禁言：兩站的房間各查一次名單')
+    const lq = (await reqs()).slice(n0).filter((q) => /ListParticipants$/.test(q.url)); ok(lq.length === 2, '送出兩個 ListParticipants', lq.length)
+    const bq = lq.find((q) => q.body.room === 'beta-tavern')
+    await respond(bq.id, 200, { participants: [{ identity: v2, name: '語音騎士', tracks: [] }] })
+    await db.query(`update public.voice_rooms set rq_at = now() - interval '20 seconds' where rq is not null`) // 下一次（15 秒後）
+    n0 = (await reqs()).length; await q1(`select public._voice_guard() as n`)
+    const rm = (await reqs()).slice(n0).find((q) => /RemoveParticipant$/.test(q.url))
+    ok(rm && rm.body.identity === v2 && rm.body.room === 'beta-tavern', '用禁言前的憑證連回來的人，下一次守門就被移出', rm && rm.body)
+    await db.query(`update public.audit_log set at = now() - interval '5 minutes' where action = 'voice_ban'`)
+    n0 = (await reqs()).length
+    ok((await q1(`select public._voice_guard() as n`)).n === 0 && (await reqs()).length === n0, '禁言超過「效期＋60 秒」：舊憑證都失效了，守門停止')
+    await db.query(`insert into public.audit_log (actor, action, target, detail) values ($1, 'set_banned', $2, '{"banned": true}')`, [G, T2])
+    ok((await q1(`select public._voice_guard() as n`)).n === 2, '帳號停權後也會查名單（停權的人一併移出語音）')
+    await db.query(`delete from public.voice_bans where user_id = $1`, [T2]); await db.query(`delete from public.audit_log where action = 'set_banned'`)
 }
 // ── 金鑰格式不對、Vault 換掉
 {
@@ -274,10 +290,10 @@ let tokT, vidT
         ok(!(await p(`has_table_privilege('anon', 'public.${t}', 'select')`)) && !(await p(`has_table_privilege('authenticated', 'public.${t}', 'select')`)) && !(await p(`has_table_privilege('authenticated', 'public.${t}', 'insert')`)) && !(await p(`has_table_privilege('authenticated', 'public.${t}', 'update')`)), `用戶端不能直接讀寫 ${t}`)
         ok((await q1(`select relrowsecurity r from pg_class where oid = 'public.${t}'::regclass`)).r === true, `${t} 開啟 RLS`)
     }
-    const internal = ['_b64u(bytea)', '_hmac256(bytea, bytea)', '_jwt_hs256(jsonb, text)', '_voice_key()', '_voice_cfg()', '_voice_env()', '_voice_on(text, jsonb)', '_voice_can(uuid, text, jsonb)', '_voice_ban(uuid)', '_voice_api(text, text, jsonb)', '_voice_kick(uuid)', '_voice_sync(text, text, numeric)']
+    const internal = ['_b64u(bytea)', '_hmac256(bytea, bytea)', '_jwt_hs256(jsonb, text)', '_voice_key()', '_voice_cfg()', '_voice_env()', '_voice_on(text, jsonb)', '_voice_can(uuid, text, jsonb)', '_voice_ban(uuid)', '_voice_api(text, text, jsonb)', '_voice_kick(uuid)', '_voice_guard()', '_voice_sync(text, text, numeric)']
     const open = []; for (const f of internal) for (const role of ['anon', 'authenticated']) if (await p(`has_function_privilege('${role}', 'public.${f}', 'execute')`)) open.push(role + ':' + f)
     ok(!open.length, `${internal.length} 個內部函式（含讀金鑰、簽章、對 LiveKit 送管理請求）都不開放給用戶端`, open)
-    const pub = ['voice_status(boolean)', 'voice_token(text)', 'voice_report(text, text, text)', 'gm_voice_list()', 'gm_voice_ban(uuid, integer, text)', 'gm_voice_kick(uuid, text)', 'gm_voice_close(text, text, text)', 'gm_voice_set(text, text, text)', 'gm_voice_report_set(bigint, text, text)', 'gm_voice_test_tokens(text, integer)']
+    const pub = ['voice_status(boolean)', 'voice_token(text)', 'voice_report(text, text, text)', 'gm_voice_list()', 'gm_voice_ban(uuid, integer, text)', 'gm_voice_kick(uuid, text)', 'gm_voice_close(text, text, text)', 'gm_voice_set(text, text, text)', 'gm_voice_report_set(bigint, text, text)']
     const anonOpen = []; for (const f of pub) if (await p(`has_function_privilege('anon', 'public.${f}', 'execute')`)) anonOpen.push(f)
     ok(!anonOpen.length, '未登入（anon）不能呼叫任何語音函式', anonOpen)
     const r = await rpc(T, '_voice_key', {}, 'beta.200.1'); ok(r.status === 404, '用戶端呼叫不到讀金鑰的函式', r.status)

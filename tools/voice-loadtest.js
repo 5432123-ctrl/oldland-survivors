@@ -4,6 +4,7 @@
 //        eval(await (await fetch('https://raw.githubusercontent.com/5432123-ctrl/oldland-survivors/<commit>/tools/voice-loadtest.js')).text())
 //        OL_LT.beta({ scenarios: [{ name: '20 人', n: 20, pubs: 3, dur: 60 }], probe: true, hold: true })
 //      頁面用伺服器函式 gm_voice_test_tokens 自己拿測試憑證（只限 Beta 房間、30 分鐘），憑證只在這一頁的記憶體裡，不經過檔案、網址或對話。
+//      注意：gm_voice_test_tokens 在 2026-12-13 壓測完成後已從資料庫移除；要再壓測時先從 git 歷史（f188363 的 supabase/schema.sql）暫時加回，測完再移除。
 //      進度與結果放在 window.__OL_LT（log、status、result；只有統計與狀態）；hold 階段把 window.__OL_LT.cmd 設成 'rejoin1' 或 'stop' 控制機器人。
 //      （公開網站連不到本機伺服器：瀏覽器會擋公開網頁呼叫 127.0.0.1，所以結果留在頁面裡讀取。）
 // OL_LT.run(cfg, io)：cfg = { url, tokens, tavern, scenarios: [{ name, n, pubs, dur }], probe, hold }；io = { log(m), status(obj), cmd() → 'stop' | 'rejoin<i>' }
