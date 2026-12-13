@@ -293,6 +293,10 @@ let game = fs.readFileSync(GAME, 'utf8')
 const WP_RE = /const AWK_WP = \{\r?\n([\s\S]*?)\r?\n\}/ // game.js 在 Windows 取出時可能是 CRLF
 const curWP = {}; for (const m of (game.match(WP_RE)?.[1] || '').matchAll(/(\w+): '([^']*)'/g)) curWP[m[1]] = m[2]
 const result = {}, src = {}
+{ // 一致性檢查：AWK_WP 的每個職業都要在 AWK_ROWS 有資料列（否則遊戲端 awkW 不畫光）
+    const rows = (game.match(/const AWK_ROWS = \{([^}]*)\}/) || [])[1] || ''
+    for (const key of Object.keys(SEEDS.classes)) if (!new RegExp('\\b' + key + ': \\[').test(rows)) console.log(`⚠ ${key}：game.js 的 AWK_ROWS 沒有這個職業（遊戲裡不會畫武器光）→ 執行 --write`)
+}
 for (const key of Object.keys(SEEDS.classes)) {
     const t0 = Date.now(), r = bake(key), s = pack(r.seg)
     result[key] = s; src[key] = srcSig(key)
@@ -310,5 +314,8 @@ if (WRITE) {
     game = game.replace(WP_RE, () => wp)
     const sl = 'const AWK_SRC = { ' + Object.entries(src).map(([k, v]) => `${k}: '${v}'`).join(', ') + ' }'
     game = game.replace(/const AWK_SRC = \{[^\n]*\}/, () => sl)
-    fs.writeFileSync(GAME, game); console.log('已寫回 src/game.js（AWK_WP、AWK_SRC）。記得換 ?v= 並在 Beta 實機看一遍。')
+    // AWK_ROWS（有量測資料的動作列）也一起寫：v1.15.0 新增聖騎士／闇騎士時只寫了 AWK_WP，手寫的 AWK_ROWS 漏了這兩個職業，遊戲每幀拋例外（2026-12-14 P0）
+    const rl = Object.entries(SEEDS.classes).map(([k, c]) => `${k}: [${c.rows.join(', ')}]`).join(', ')
+    game = game.replace(/const AWK_ROWS = \{[^}]*\}/, () => 'const AWK_ROWS = { ' + rl + ' }')
+    fs.writeFileSync(GAME, game); console.log('已寫回 src/game.js（AWK_WP、AWK_SRC、AWK_ROWS）。記得換 ?v= 並在 Beta 實機看一遍。')
 }

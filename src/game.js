@@ -12371,8 +12371,10 @@ function renderTown() {
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
             const hs = o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin)
-            drawHero(hs, walk, o.dir, o.at, o.x, o.y)
-            awTownDraw(o, awFast, hs, walk)
+            try { drawHero(hs, walk, o.dir, o.at, o.x, o.y); awTownDraw(o, awFast, hs, walk) } catch (e) { // 一個人畫不出來只少畫他，不能讓後面的玩家、夜色、名字都停止繪製
+                ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-Tp * z)); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
+                const k = 'hero|' + hs + '|' + String(e && e.message); if (!AWV.err.has(k) && AWV.err.size < 20) { AWV.err.add(k); errLog(e, k) }
+            }
         }
     }
     if (DN.on) dnUpdate()
@@ -15122,10 +15124,10 @@ const AWK_WP = {
 }
 const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed', paladin: 'ac116c07', darkknight: 'dcaec97d', archmage: 'a0cbe3f1', warlock: '59f4a140', cleric: '06c3d3f8', sharpshooter: '32e6ccbf', bloodarcher: 'a2d99e9b', kensei: '238bbcbf', asura: '9e106aa8' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
 const AWK_W = {}
-const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6], archmage: [0, 1, 2, 3, 5, 6], warlock: [0, 1, 2, 3, 5, 6], cleric: [0, 1, 3], sharpshooter: [0, 1, 3], bloodarcher: [0, 1, 3], kensei: [0, 1, 3], asura: [0, 1, 3] } // 有量測資料的動作列（ROW / 8）
+const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6], paladin: [0, 1, 3], darkknight: [0, 1, 3], archmage: [0, 1, 2, 3, 5, 6], warlock: [0, 1, 2, 3, 5, 6], cleric: [0, 1, 3], sharpshooter: [0, 1, 3], bloodarcher: [0, 1, 3], kensei: [0, 1, 3], asura: [0, 1, 3] } // 有量測資料的動作列（ROW / 8）；由 tools/weapon-anchor.mjs --write 和 AWK_WP 一起寫入（v1.17 以前是手寫，漏了聖騎士／闇騎士 → 每幀拋例外）
 function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
     if (AWK_W[key] !== undefined) return AWK_W[key]
-    const s = AWK_WP[key], a = ATL[key]; if (!s || !a) return (AWK_W[key] = null)
+    const s = AWK_WP[key], a = ATL[key], rows = AWK_ROWS[key]; if (!s || !a || !rows) return (AWK_W[key] = null) // 資料不齊：不畫武器光（不能拋例外，否則整個場景停止繪製）
     if (AWK_SRC[key] && PAGES[a.g] && PAGES[a.g].map(p => p[1].split('.').slice(-2, -1)[0]).join('+') !== AWK_SRC[key]) return (AWK_W[key] = null) // 素材換過、定位資料沒重新產生：寧可不畫，也不要畫歪
     const n = a.cols * 56, w = new Int16Array(n * 4).fill(-1); let i = 0, idx = -1
     while (i < s.length) {
@@ -15133,7 +15135,7 @@ function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
         idx += d; for (let k = 0; k < 4; k++, i += 2) if (idx < n) w[idx * 4 + k] = parseInt(s.slice(i, i + 2), 16)
     }
     const has = (j) => w[j * 4] >= 0
-    for (const r8 of AWK_ROWS[key]) for (let dir = 0; dir < 8; dir++) {
+    for (const r8 of rows) for (let dir = 0; dir < 8; dir++) {
         const row = r8 * 8 + dir, b = row * a.cols, nf = a.cols, src = []
         for (let f = 0; f < nf; f++) if (has(b + f)) src.push(f)
         if (!src.length && r8 !== 2 && r8 < 5 && has(dir * a.cols)) src.push(-1) // 整列沒量到：用待機第一格
@@ -15163,7 +15165,17 @@ function awTint(key, idx, ox, oy, s, sg, c, al, k) {
 const awTier = (lv) => lv >= 15 ? 3 : lv >= 12 ? 2 : 1
 // 畫武器光。st：這個角色的狀態（淡入淡出、粒子），key／idx：圖集與格子（沒有資料就給 null），ox,oy：圖格左上角，s：縮放
 // mode：0 = 自己（戰鬥）、1 = 自己（村莊）、2 = 別人（村莊，簡化）
+// 單一角色的武器光出錯（資料或素材不完整）：只關掉那個人的武器光並記錄一次，不能讓整個場景（其他玩家、夜色、名字）或戰鬥停止繪製
 function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
+    if (st.awBad) return
+    AWV.sv = 0
+    try { awWpn0(st, key, idx, ox, oy, s, lv, q, cls, t, mode) } catch (e) {
+        st.awBad = 1; if (AWV.sv) ctx.restore()
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; tctx.globalAlpha = 1; tctx.globalCompositeOperation = 'source-over'
+        const k = String(key) + '|' + String(e && e.message); if (!AWV.err.has(k) && AWV.err.size < 20) { AWV.err.add(k); errLog(e, 'awWpn ' + k) }
+    }
+}
+function awWpn0(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
     if (cls === 'archmage' || cls === 'warlock' || cls === 'cleric') cls = 'mage' // 法師二轉：法杖的神兵光效和法師相同
     else if (cls === 'sharpshooter' || cls === 'bloodarcher') cls = 'archer' // 弓手二轉：弓的神兵光效和弓手相同
     else if (cls === 'kensei' || cls === 'asura') cls = 'swordsman' // 武士二轉：刀的神兵光效和武士相同
@@ -15176,7 +15188,7 @@ function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
     const hx = ox + sg[0] * s, hy = oy + sg[1] * s, tx = ox + sg[2] * s, ty = oy + sg[3] * s, L = Math.hypot(tx - hx, ty - hy) || 1, ux = (tx - hx) / L, uy = (ty - hy) / L
     const c = k >= 3 ? AW_EL[cls] || AW_COL[q] || AW_COL[0] : AW_COL[q] || AW_COL[0], A = f * (mode === 1 ? 0.62 : mode === 2 ? 0.5 : 1) * (k === 1 ? 0.6 : k === 2 ? 0.85 : 1)
     const sx = hx + ux * L * 0.12, sy = hy + uy * L * 0.12, ex = tx + ux * 1.5, ey = ty + uy * 1.5
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
+    ctx.save(); AWV.sv = 1; ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
     const line = (x0, y0, x1, y1, lw, col) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
     const br = k >= 3 ? 0.9 + 0.1 * Math.sin(t * 3.1) : 1 // +15 的光有很慢的脈動
     if (cur && (mode !== 2 || AWV.nt++ < AW_TINT_MAX)) awTint(key, idx, ox, oy, s, sg, c, f * (mode === 1 ? 0.62 : mode === 2 ? 0.5 : 1) * (k === 1 ? 0.4 : k === 2 ? 0.65 : 0.92) * br, k) // 武器本體發光：只把武器的像素染上光色疊上去
@@ -15235,7 +15247,7 @@ function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
             ctx.fillStyle = `rgba(${c},${0.8 * a})`; ctx.fillRect(o.x - r, o.y - r, r * 2, r * 2)
         }
     } else if (st.awP) st.awP.length = 0
-    ctx.restore()
+    ctx.restore(); AWV.sv = 0
     if (mode === 1 || mode === 2) AWE.push({ hx, hy, tx, ty, lv, q, cls, f: A })
 }
 function awEmit() { // 村莊夜裡：天色之後再補一層武器光（加法疊色），武器光不被夜色壓暗
@@ -15299,7 +15311,7 @@ function awAtkDraw(p) {
     ctx.restore()
 }
 // 村莊：自己的光效用本機計算（換裝立即反映）；別人的光效要通過伺服器的展示憑證核對（和魂魄同一套：只核對畫面內的人、結果快取）
-const AWV = { ok: new Map(), q: new Map(), busy: false, t: 0, back: 0, own: null, ownT: 0, nt: 0 }
+const AWV = { ok: new Map(), q: new Map(), busy: false, t: 0, back: 0, own: null, ownT: 0, nt: 0, sv: 0, err: new Set() }
 const AW_TINT_MAX = 12 // 村莊同一畫面最多幾個別人做武器像素染色（最貴的一步）；其餘的人仍有武器光暈與亮線
 function awMine() { // 自己目前的光效（每 0.5 秒重算一次）
     const now = performance.now(); if (now - AWV.ownT > 500) { AWV.ownT = now; AWV.own = awOn() ? awCalc(clsOf(save.cls)).disp : null }
