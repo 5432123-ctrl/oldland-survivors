@@ -10595,7 +10595,7 @@ function renderExp() {
         if (tfOn) { // 魂魄入體：選一個已收服的魂魄，出征時消耗 1 張招魂幡
             const un = Object.keys(TFC.forms).filter((k) => TFS.un.has(k)), pk = tfPickGet(), cur = un.includes(pk) ? pk : '', sc = tfScrolls()
             h += '<div class="xtf"><span class="t">魂魄</span>' + (un.length ? `<span class="tfl"><button class="tfc${cur ? '' : ' on'}" data-tf="" title="不帶魂魄"><i class="no">✕</i></button>` + un.map((k) => `<button class="tfc${cur === k ? ' on' : ''}" data-tf="${k}" title="${esc(FORMS[k].name)}">${tfIco(ITEMS['tc_' + k])}</button>`).join('') + '</span>' : '<small>還沒有收服任何魂魄。到招魂師莫迪恩的祭壇招魂。</small>')
-                + (un.length ? `<small class="${cur && !sc ? 'no' : ''}">${cur ? `<b>${esc(FORMS[cur].name)}</b>　${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征消耗招魂幡 1（持有 ${sc}）` : '沒有招魂幡，這次不會入體（招魂師莫迪恩有賣）'}` : '不帶魂魄（不消耗招魂幡）'}</small>` : '') + '</div>'
+                + (un.length ? `<small class="${cur && !sc ? 'no' : cur ? '' : 'none'}">${cur ? `<b>${esc(FORMS[cur].name)}</b>　${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征消耗招魂幡 1（持有 ${sc}）` : '沒有招魂幡，這次不會入體（招魂師莫迪恩有賣）'}` : '不帶魂魄（不消耗招魂幡）'}</small>` : '') + '</div>'
         }
         h += '</div>'
     }
