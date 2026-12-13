@@ -1512,6 +1512,12 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .xtf { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 4px 6px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; }
 .xtf .t { margin-right: 4px; font-size: 12px; color: #ffd766; } .xtf small { flex: 1 1 150px; margin-left: 6px; font-size: 11px; line-height: 1.4; color: #a99f88; } .xtf small b { color: #fff3cf; } .xtf small.no { color: #ff9a7a; }
 .xtf .tfc .slot, .xtf .tfc i.no { width: 34px; height: 35px; } .xtf .tfc i.no { font-size: 15px; }
+.xtf .tfl { display: contents; }
+/* 手機（橫向／直向）：魂魄一排橫向捲動，不因為收服得多就把戰利品擠出畫面；選中的說明在下一行 */
+#expWin.flat .xtf .tfl, #expWin.port .xtf .tfl { display: flex; gap: 3px; flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 2px; }
+#expWin.flat .xtf .tfl .tfc, #expWin.port .xtf .tfl .tfc { flex: none; }
+#expWin.flat .xtf small, #expWin.port .xtf small { flex: 1 1 100%; margin-left: 0; }
+#expWin.flat .xtf .tfc .slot, #expWin.flat .xtf .tfc i.no { width: 30px; height: 31px; }
 @media (max-height: 430px) { .tfw { zoom: .78; } .tfsets { gap: 3px; grid-template-columns: 1fr 1fr 1fr; } #info .box:has(.tfw) { width: min(98vw, 700px); padding: 6px 12px; gap: 3px; max-height: 99vh; } #info .box:has(.tfw) h2 { font-size: 15px; } #info .box:has(.tfw) #btnInfoClose { display: none; } .tftabs { padding-right: 44px; } }
 @media (max-width: 620px) { .tfbook { flex-direction: column; } .tfbook .tfgrid { flex: none; } .tfsets { grid-template-columns: 1fr; } }
 #info .box:has(.tfw) { width: min(96vw, 1240px); padding: 12px 16px; gap: 6px; } #info .box:has(.tfw) h2 { margin: 0; font-size: 19px; } #info .box:has(.tfw) #infoBody { line-height: 1.5; }
