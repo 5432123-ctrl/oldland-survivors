@@ -51,7 +51,7 @@ for (const fn of ['_tf_drop', '_soul_env', '_tf_on', '_tf_log', '_tf_bc', '_tf_m
 let s = await sv(T)
 r = await call(T, 'tf_kit', { p_rev: s.rev }); const kitN = r.ok ? r.un.length + Object.values(r.bank).reduce((a, b) => a + b, 0) : -1 // 補給的魂魄總數（流水紀錄每個一筆）
 ok(r.ok && cards(r.data) === 0 && cnt(r.data, 'tfscroll') === 0 && !r.data.dia && r.data.gold === s.data.gold && JSON.stringify(r.data) === JSON.stringify(s.data) && r.tdia === 3000 && r.tw && r.tw.dia === 3000 && r.tw.gold === 200000 && r.tw.sc === 20
-    && r.un.length === Object.keys(TF.forms).length && r.bank.slime === 4 && r.bank.goblin === 4 && r.bank.warrior === 3 && r.bank.gking === 1 && !('lich' in r.bank) && r.rev === s.rev + 1, '測試補給：每種魂魄直接入庫（第一個收服、其餘進魂魄庫）＋Beta 測試錢包（3,000 測試鑽石、200,000 測試金幣、20 張測試招魂幡）；存檔內容完全不變、背包沒有招魂幡', r.reason || [r.un, r.bank, r.tw])
+    && r.un.length === Object.keys(TF.forms).length && r.bank.slime === 4 && r.bank.goblin === 4 && r.bank.warrior === 3 && r.bank.gmage === 1 && !('gking' in r.bank) && !r.un.includes('gking') && !r.un.includes('warden') && !('lich' in r.bank) && r.rev === s.rev + 1, '測試補給：每種魂魄直接入庫（第一個收服、其餘進魂魄庫）＋Beta 測試錢包（3,000 測試鑽石、200,000 測試金幣、20 張測試招魂幡）；存檔內容完全不變、背包沒有招魂幡', r.reason || [r.un, r.bank, r.tw])
 { const w = await tw(T); ok(w.dia === 3000 && w.gold === 200000 && w.sc === 20 && cnt((await sv(T)).data, 'tfscroll') === 0, '測試補給寫在 soul_tdia（測試錢包），不在背包', w) }
 { const a = (await db.query(`select detail from public.audit_log where action = 'tf_kit' and actor = $1`, [T])).rows; ok(a.length === 1 && a[0].detail.tgold === 200000 && a[0].detail.tsc === 20 && a[0].detail.tdia === 3000, '測試補給稽核紀錄標明測試貨幣（tdia／tgold／tsc）', a) }
 r = await call(T, 'tf_kit', { p_rev: (await sv(T)).rev }); ok(!r.ok && r.reason === 'cooldown', '測試補給冷卻中', r)
@@ -183,7 +183,7 @@ ok(Object.keys(res).every((f) => TF.forms[f].q <= 1) && QF(0).every((f) => res[f
 bk = await bank(T); const u3 = await un(T)
 ok(nws === u3.length - 1 && Object.values(bk).reduce((a, b) => a + b, 0) === 4000 - 700 * 4 + 700 - nws && (await tw(T)).gold === 1e7 - 700 * TF.fuse.fee[0] && (await sv(T)).data.gold === 777, '融合 700 次：材料、結果（新收服＋入庫）與手續費（測試金幣）的總帳正確，存檔金幣不動', [bk, u3, nws])
 await db.query(`update public.game_config set v = jsonb_set(v, '{tf,fuse,up}', '[1,1,1,1]') where k = 'loot_beta'`)
-await setBank(T, { gking: 4 }, ['gking']); s = await sv(T); r = await call(T, 'soul_fuse', { p_souls: { gking: 4 }, p_rev: s.rev, p_key: 'fuse-key-0005' })
+await setBank(T, { gmage: 4 }, ['gmage']); s = await sv(T); r = await call(T, 'soul_fuse', { p_souls: { gmage: 4 }, p_rev: s.rev, p_key: 'fuse-key-0005' })
 ok(r.ok && r.up && r.q === 4 && QF(4).includes(r.got) && r.new === true && r.bc > 0 && (await db.query(`select data from public.world_bc where ukey like 'sf:%fuse-key-0005'`)).rows[0].data.src === 'fuse', '紫色升紅色：新收服、世界廣播（src = fuse）', r)
 await db.query(`update public.game_config set v = jsonb_set(v, '{tf,fuse,up}', $1::jsonb) where k = 'loot_beta'`, [JSON.stringify(TF.fuse.up)])
 const lg = (await db.query(`select ev, count(*)::int c, sum(gold)::int g from public.tf_log where user_id = $1 group by 1`, [T])).rows
@@ -208,7 +208,7 @@ const go = async (u, o = {}, ch = BETA) => call(u, 'tf_run_start', { p_dungeon: 
 await setSave(T, mkSave({ gold: 1000, uid: 900, bag: bagOf([{ u: 1, k: 'tfscroll', n: 2 }]) })); await setTw(T, { sc: 2 })
 await setBank(T, {}, ['slime', 'lich'])
 const bsc = async () => cnt((await sv(T)).data, 'tfscroll')
-r = await go(T, { p_form: 'gking' }); ok(!r.ok && r.reason === 'tflock' && (await runs(T)).length === 0, '還沒解鎖的變身：拒絕、沒有開場', r)
+r = await go(T, { p_form: 'gmage' }); ok(!r.ok && r.reason === 'tflock' && (await runs(T)).length === 0, '還沒解鎖的變身：拒絕、沒有開場', r)
 r = await go(T, { p_form: 'dk' }); ok(!r.ok && r.reason === 'bad', '死亡騎士不能用卷軸變身', r)
 r = await go(T, { p_key: 'x' }); ok(!r.ok && r.reason === 'bad', '識別碼太短：拒絕', r)
 r = await go(T, { p_rev: 1 }); ok(!r.ok && r.reason === 'stale' && (await tw(T)).sc === 2, '存檔版本過期：拒絕、不扣招魂幡', r)
@@ -307,21 +307,21 @@ for (const [a, why] of [[{ p_n: 0 }, '數量 0'], [{ p_n: 21 }, '數量 21'], [{
     r = await call(G, 'gm_soul_give', { p_user: T, p_form: 'slime', p_n: 1, p_reason: '活動獎勵', ...a }); ok(!r.ok && r.reason === 'bad', `GM 發放：${why} → 拒絕`, r) }
 r = await call(G, 'gm_soul_give', { p_user: '00000000-0000-0000-0000-000000000001', p_form: 'slime', p_n: 1, p_reason: '活動獎勵' }); ok(!r.ok && r.reason === 'nouser', 'GM 發放：沒有存檔的帳號 → 拒絕', r)
 const gb0 = await bank(T), gp0 = await bank(T, 'prod'), gu0 = await un(T, 'prod'), sv0 = JSON.stringify(await sv(T))
-r = await call(G, 'gm_soul_give', { p_user: T, p_form: 'gking', p_n: 3, p_reason: '周年活動' })
-ok(r.ok && r.new === true && r.n === 3 && r.env === 'beta' && (await un(T)).includes('gking') && (await bank(T)).gking === 2 && JSON.stringify(await bank(T, 'prod')) === JSON.stringify(gp0) && (await un(T, 'prod')).join() === gu0.join() && JSON.stringify(await sv(T)) === sv0,
+r = await call(G, 'gm_soul_give', { p_user: T, p_form: 'gmage', p_n: 3, p_reason: '周年活動' })
+ok(r.ok && r.new === true && r.n === 3 && r.env === 'beta' && (await un(T)).includes('gmage') && (await bank(T)).gmage === 2 && JSON.stringify(await bank(T, 'prod')) === JSON.stringify(gp0) && (await un(T, 'prod')).join() === gu0.join() && JSON.stringify(await sv(T)) === sv0,
     'GM 在 Beta 發放 3 個：第一個永久收服、2 個進魂魄庫；只記在 Beta、不動存檔', r)
-r = await call(G, 'gm_soul_give', { p_user: T, p_form: 'gking', p_n: 20, p_reason: '周年活動' }); ok(r.ok && r.new === false && (await bank(T)).gking === 22, 'GM 再發 20 個（上限）：全部進魂魄庫', r)
-r = await call(G, 'gm_soul_give', { p_user: T, p_form: 'warden', p_n: 2, p_reason: '正式站補發' }, PROD)
-ok(r.ok && r.env === 'prod' && r.new === true && (await un(T, 'prod')).includes('warden') && (await bank(T, 'prod')).warden === 1 && !(await un(T)).includes('warden') && !(await bank(T)).warden, 'GM 在正式站發放：只記在正式站，Beta 看不到', r)
+r = await call(G, 'gm_soul_give', { p_user: T, p_form: 'gmage', p_n: 20, p_reason: '周年活動' }); ok(r.ok && r.new === false && (await bank(T)).gmage === 22, 'GM 再發 20 個（上限）：全部進魂魄庫', r)
+r = await call(G, 'gm_soul_give', { p_user: T, p_form: 'knell', p_n: 2, p_reason: '正式站補發' }, PROD)
+ok(r.ok && r.env === 'prod' && r.new === true && (await un(T, 'prod')).includes('knell') && (await bank(T, 'prod')).knell === 1 && !(await un(T)).includes('knell') && !(await bank(T)).knell, 'GM 在正式站發放：只記在正式站，Beta 看不到', r)
 const ga = (await db.query(`select actor, target, detail from public.audit_log where action = 'gm_soul_give' order by id`)).rows
-ok(ga.length === 3 && ga.every((x) => x.actor === G && x.target === T) && ga[0].detail.form === 'gking' && ga[0].detail.n === 3 && ga[0].detail.reason === '周年活動' && ga[0].detail.env === 'beta' && ga[2].detail.env === 'prod', 'GM 發放有操作履歷（誰、給誰、魂魄、數量、站別、原因）；被拒絕的不寫', ga.map((x) => x.detail))
+ok(ga.length === 3 && ga.every((x) => x.actor === G && x.target === T) && ga[0].detail.form === 'gmage' && ga[0].detail.n === 3 && ga[0].detail.reason === '周年活動' && ga[0].detail.env === 'beta' && ga[2].detail.env === 'prod', 'GM 發放有操作履歷（誰、給誰、魂魄、數量、站別、原因）；被拒絕的不寫', ga.map((x) => x.detail))
 const gl = (await db.query(`select env, count(*)::int c, count(*) filter (where isnew)::int nw from public.tf_log where ev = 'gm' and user_id = $1 group by 1 order by 1`, [T])).rows
 ok(gl.length === 2 && gl[0].env === 'beta' && gl[0].c === 23 && gl[0].nw === 1 && gl[1].env === 'prod' && gl[1].c === 2 && gl[1].nw === 1, '魂魄流水記下 GM 發放（ev = gm，依站別）', gl)
 r = await call(G, 'gm_tf_user', { p_user: T })
-ok(r.bank.beta.gking === 22 && r.bank.prod.warden === 1 && !r.bank.prod.gking && r.un.some((x) => x.form === 'warden' && x.env === 'prod') && r.un.some((x) => x.form === 'gking' && x.env === 'beta'), 'GM 玩家追蹤：兩站的收服與魂魄庫分開標示', { bank: r.bank, un: r.un.map((x) => x.form + ':' + x.env) })
+ok(r.bank.beta.gmage === 22 && r.bank.prod.knell === 1 && !r.bank.prod.gmage && r.un.some((x) => x.form === 'knell' && x.env === 'prod') && r.un.some((x) => x.form === 'gmage' && x.env === 'beta'), 'GM 玩家追蹤：兩站的收服與魂魄庫分開標示', { bank: r.bank, un: r.un.map((x) => x.form + ':' + x.env) })
 r = await call(G, 'gm_tf_stats', { p_days: 7 }); const gsB = r
 r = await call(G, 'gm_tf_stats', { p_days: 7 }, PROD)
-ok(gsB.env === 'beta' && r.env === 'prod' && gsB.held.tc_gking >= 22 && !r.held.tc_gking && r.held.tc_warden === 1 && r.own.warden === 1 && Object.values(r.own).reduce((x, y) => x + y, 0) <= 5 && Object.values(gsB.own).reduce((x, y) => x + y, 0) >= 13 && r.users === 1 && gsB.users === 2 && !r.top.some((x) => x.un > 5) && !('drop' in r.cfg) && !('drop' in gsB.cfg)
+ok(gsB.env === 'beta' && r.env === 'prod' && gsB.held.tc_gmage >= 22 && !r.held.tc_gmage && r.held.tc_knell === 1 && r.own.knell === 1 && Object.values(r.own).reduce((x, y) => x + y, 0) <= 5 && Object.values(gsB.own).reduce((x, y) => x + y, 0) >= 13 && r.users === 1 && gsB.users === 2 && !r.top.some((x) => x.un > 5) && !('drop' in r.cfg) && !('drop' in gsB.cfg)
     && r.log.some((x) => x.ev === 'gm' && x.env === 'prod') && gsB.log.some((x) => x.ev === 'gm' && x.env === 'beta'), 'GM 統計：收藏、庫存、持有排行只算目前這一站；設定裡沒有掉落；流水有 GM 發放', { b: gsB.held, p: r.held, own: r.own })
 r = await raw(G, 'gm_mail_send', { p_target: 'one', p_user: T, p_sender: 'GM', p_title: '魂魄', p_body: '', p_items: [{ k: 'tc_gking', n: 1 }] }); ok(r.status >= 400, '信件仍然不能附魂魄（發放只能走 gm_soul_give）', r.status)
 // 還原：正式站關閉、正式設定拿掉魂魄；清掉這一段在正式站留下的資產，後面的測試照 Beta 的情境進行
