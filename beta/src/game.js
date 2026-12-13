@@ -2157,7 +2157,16 @@ function director(dt) {
 }
 
 // ───────────────────────── combat ─────────────────────────
+// 飄字的顯示規則（2026-12-14）：戰鬥計算保留原本的精度，畫面上一律整數；NaN／Infinity 不顯示；很大的數字用「萬」縮短
+//   數字：四捨五入（大於 0 的至少顯示 1）；字串裡的數字（「-12.6」「護盾 -3.4」）同樣處理
+const numFmt = (v) => { const a = Math.abs(v), n = a >= 1e12 ? (v < 0 ? '-' : '') + '9999億' : a >= 1e8 ? Math.round(v / 1e8) + '億' : a >= 1e6 ? Math.round(v / 1e4) + '萬' : String(v > 0 ? Math.max(1, Math.round(v)) : Math.round(v)); return n === '-0' ? '0' : n }
+function numTxt(txt) {
+    if (typeof txt === 'number') return isFinite(txt) ? numFmt(txt) : null
+    txt = String(txt ?? ''); if (/NaN|Infinity|undefined/.test(txt)) return null
+    return /\d\.\d|\d{7}|\de[+-]?\d/.test(txt) ? txt.replace(/\d+(?:\.\d+)?(?:e[+-]?\d+)?/g, (m) => numFmt(+m)) : txt
+}
 function addNum(x, y, txt, c = '#fff', big = false) {
+    txt = numTxt(txt); if (txt === null || txt === '') return
     if (G.nums.length > 90) G.nums.shift(); G.nums.push({ x: x + rnd(-8, 8), y, txt, c, t: 0, big })
     if (SPEC.on && SPEC.nums.length < 60) SPEC.nums.push([Math.round(x), Math.round(y), txt, Math.max(0, NUMC.indexOf(c)), big ? 1 : 0])
 }
@@ -7954,7 +7963,7 @@ function lkWardHit(e, dmg) {
     b.pool -= dmg
     if ((b.nt -= 1) <= 0) { b.nt = 6; addNum(e.x, e.y - 120, '魂盾', '#b8a0ff') }
     if (b.pool <= 0) { b.brk = 1; return dmg } // 打破的這一下照原本的傷害
-    return dmg * (1 - W.cut)
+    return Math.max(1, Math.round(dmg * (1 - W.cut))) // 和哥布林王的格擋一樣取整數（以前是小數：飄字出現 37.800000000000004）
 }
 function lkWardEnd(e, m, brk) {
     const W = LK.ward, p = G.p; e.bar = null
@@ -9735,7 +9744,7 @@ function netStart() {
     NET.since = performance.now(); NET.last = ''
     // 本機開發（localhost）用獨立的頻道，測試不會出現在正式服的城鎮裡
     const town = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'dev' : 'town1'
-    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
+    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {
@@ -10330,7 +10339,7 @@ function closeBattleChat() {
 function bchatSend() { const i = $('#bchatIn'); if (i.value.trim()) sendChat(i); if (BC.on && document.activeElement !== i) i.focus() }
 
 // ── 設定（v1.0.1）：背景音樂、遊戲音效音量（0～100%，拖曳時即時生效）、是否顯示戰鬥彈幕。自動保存在存檔（訪客本機、帳號雲端）
-const SETW = { paused: false }
+const SETW = { paused: false, adv: false }
 const setOpen = () => !$('#settings').classList.contains('hidden')
 function v101Hud() {
     const on = v101On()
@@ -10358,21 +10367,26 @@ function setPut(k, v) {
 }
 function renderSet() {
     const c = setOf(), body = $('#setBody')
-    const sl = (k, name) => `<label class="setrow"><span class="sl">${name}</span><span class="sv" data-v="${k}">${c[k]}%</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"></label>`
-    body.innerHTML = sl('bgm', '🎵 背景音樂音量') + sl('sfx', '🔊 遊戲音效音量')
-        + `<label class="setchk"><input type="checkbox" data-k="dm"${c.dm ? ' checked' : ''}><span>顯示戰鬥彈幕<small>戰鬥中其他玩家的聊天訊息會從畫面上飄過；關閉後一樣可以聊天，回到城鎮也看得到完整的聊天紀錄</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="spec"${c.spec ? ' checked' : ''}><span>允許其他玩家觀戰<small>出征時，其他勇者可以從城鎮的千里魔鏡觀看你的戰鬥；關閉後不會出現在出征情報裡，正在看的人也會立刻結束觀戰</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="cheer"${c.cheer ? ' checked' : ''}><span>顯示觀戰互動彈幕<small>觀眾的讚賞 👍 與吐槽 👎 會在你的戰鬥畫面上飄過；關閉後仍可被觀戰，只是不收這些彈幕（觀戰時也不顯示別人的）</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}><span>顯示自己的王者稱號<small>只影響你自己的畫面；其他勇者仍然看得到你的稱號</small></span></label>`
-        + `<label class="setchk"><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}><span>顯示其他勇者的王者稱號<small>只影響你自己的畫面</small></span></label>`
-        + `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div></div>`
-        + `<div class="sethint qhint">${{ auto: '依手機的實際效能自動調整畫面解析度；怪物很多、畫面不順時會先降低解析度，必要時精簡非必要的特效。120 Hz 以上的螢幕每秒畫約 60 幀，比較省電、不發燙。', high: '永遠使用最高解析度與完整特效，高更新率螢幕也照螢幕的速度畫（較耗電，較舊的手機在怪物很多時可能會卡頓）。', fast: '降低畫面解析度並精簡非必要的特效（環境粒子、箭雨數量、同時顯示的傷害數字），換取更穩定的流暢度。怪物、攻擊範圍與預警圈不受影響。' }[c.q]}</div>`
-        + potSetHtml(c)
-        + `<label class="setchk"><input type="checkbox" data-k="fps"${c.fps ? ' checked' : ''}><span>顯示效能資訊<small>在畫面左下角顯示每秒幀數（FPS）與目前的畫質等級</small></span></label>`
-        + `<div class="sethint">${save.mute ? '目前是靜音狀態（♪ 按鈕或 M 鍵切換）・' : ''}設定會自動保存${ACCT.user ? '，並跟著帳號同步' : '在這台裝置'}</div>`
-        + (acctGuest() ? `<div class="setrow setbind"><span class="sl">👤 訪客帳號</span><span class="sethint">進度保存在伺服器，和 Google 玩家完全相同。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>` : '')
-        + Q.setHtml()
-        + '<button class="btn" data-close>完成</button>'
+    // v1.17.1 版面：常用的在前、相關的放同一組（聲音／戰鬥／畫面／觀戰），每個開關只留一行短說明；少用的（效能資訊、跳過新手指引）收在「進階」。
+    // 設定項目與存檔欄位（save.set）完全不變，只是重新排列。之後新增設定先放進既有分組或「進階」，不再加新分組（產品與介面設計 Skill：功能持續增加，但 UI 不應持續膨脹）
+    const sl = (k, name) => `<label class="setrow one"><span class="sl">${name}</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"><span class="sv" data-v="${k}">${c[k]}%</span></label>`
+    const ck = (k, name, tip) => `<label class="setchk"><input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}><span>${name}${tip ? `<small>${tip}</small>` : ''}</span></label>`
+    const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
+    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '降低解析度、精簡特效，換取流暢；怪物與預警圈不受影響' }[c.q]
+    const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
+    body.innerHTML = '<div class="setcols"><div class="setcol">'
+        + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
+        + (gearOn() ? sec('戰鬥', potSetHtml(c)) : '')
+        + '</div><div class="setcol">'
+        + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
+            + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
+            + `<div class="setchk two"><span>👑 王者稱號<small>只影響你的畫面，別人仍看得到你的</small></span><label><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}>自己</label><label><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}>其他勇者</label></div>`)
+        + sec('觀戰', ck('spec', '允許別人觀戰', '關閉後不出現在千里魔鏡，正在看的人立刻結束') + ck('cheer', '觀眾的 👍 👎 彈幕', '關閉後仍可被觀戰，只是不顯示'))
+        + (acctGuest() ? sec('帳號', `<div class="setrow setbind"><span class="sethint">訪客進度一樣保存在伺服器。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>`) : '')
+        + `<details class="setadv"${SETW.adv ? ' open' : ''}><summary>進階</summary>${adv}</details>`
+        + '</div></div>'
+        + `<div class="setfoot"><span class="sethint">設定自動保存${ACCT.user ? '，跟著帳號同步' : '在這台裝置'}</span><button class="btn" data-close>完成</button></div>`
+    body.querySelector('.setadv').ontoggle = (e) => { SETW.adv = e.target.open }
     potSetBind(body); Q.setBind(body)
     for (const r of body.querySelectorAll('input[type=range][data-k]')) {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
@@ -11757,7 +11771,7 @@ function potStat() {
 function potSetHtml(c) {
     if (!gearOn()) return ''
     const P = G && G.pot && BATTLE_ST[state] ? G.pot : null
-    return '<div class="potset"><div class="pt">🧪 自動喝水<small>生命低於設定的比例時自動喝藥水（1 秒一瓶）。同時符合時先喝治癒量高的，喝完再換下一種。</small></div>'
+    return '<div class="potset"><div class="pt">🧪 自動喝水<small>生命低於門檻時自動喝（1 秒一瓶，先喝回復量高的）</small></div>'
         + POTK.map((k) => { const s = c.pot[k], I = ITEMS[k], n = P ? P.have[k] - P.used[k] : bagCount(k)
             return `<div class="prow${s[0] ? '' : ' off'}" data-pot="${k}"><label class="pon"><input type="checkbox"${s[0] ? ' checked' : ''} aria-label="啟用${I.name}"><i class="ico" style="${icoPos(I)}"></i><span>${I.name}<small>回復 ${POT.heal[k]}・持有 ${n}</small></span></label><span class="sv">${s[1]}%</span><input type="range" min="5" max="95" step="5" value="${s[1]}" style="--p:${s[1]}%" aria-label="${I.name}的生命門檻"></div>` }).join('')
         + '</div>'
@@ -12371,8 +12385,10 @@ function renderTown() {
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
             const hs = o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin)
-            drawHero(hs, walk, o.dir, o.at, o.x, o.y)
-            awTownDraw(o, awFast, hs, walk)
+            try { drawHero(hs, walk, o.dir, o.at, o.x, o.y); awTownDraw(o, awFast, hs, walk) } catch (e) { // 一個人畫不出來只少畫他，不能讓後面的玩家、夜色、名字都停止繪製
+                ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-Tp * z)); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
+                const k = 'hero|' + hs + '|' + String(e && e.message); if (!AWV.err.has(k) && AWV.err.size < 20) { AWV.err.add(k); errLog(e, k) }
+            }
         }
     }
     if (DN.on) dnUpdate()
@@ -13193,14 +13209,16 @@ const GSHOP_SAY = {
     busy: ['（班洛飛快地撥著算盤，嘴角越翹越高……）'],
     err: ['哎呀，算盤卡住了。再來一次，這次不算你錢。', '等等等等，帳對不上……不是我動的手腳，再試一次。']
 }
-const GS = { tab: 'buy', cls: '', sel: '', pick: [], last: 0, arm: false, say: '' }
+const GS = { tab: 'buy', all: false, sel: '', pick: [], last: 0, arm: false, say: '' }
 const gshopOpen = () => !$('#gshop').classList.contains('hidden')
-const shopList = (cls) => Object.keys(SHOP_BUY).filter((k) => ITEMS[k] && (!ITEMS[k].cls || ITEMS[k].cls === cls)).sort((a, b) => (ITEMS[a].cls ? 0 : 1) - (ITEMS[b].cls ? 0 : 1) || ITEMS[a].li - ITEMS[b].li)
+// 商品篩選（2026-12-14）：不再每個職業一個頁籤（新增職業會讓頁籤無限增加、擠壞版面），只有「我的職業」（目前職業穿得上的：自己的武器＋全職業防具）與「全部」兩種
+//   排序：武器（依一轉職業）→ 防具；「全部」裡穿不上的商品照樣可以買（替轉職準備），格子稍微變暗並在詳細資料標示
+const shopList = (all, cls) => Object.keys(SHOP_BUY).filter((k) => ITEMS[k] && (all || canWear(ITEMS[k], cls))).sort((a, b) => (ITEMS[a].cls ? 0 : 1) - (ITEMS[b].cls ? 0 : 1) || CLSK.indexOf(ITEMS[a].cls || '') - CLSK.indexOf(ITEMS[b].cls || '') || ITEMS[a].li - ITEMS[b].li)
 const wearNames = (I) => (I.cls ? Object.keys(CLASSES).filter((c) => canWear(I, c)).map((c) => CLASSES[c].name).join('、') : '全職業')
 function openGShop() {
     if (state !== 'town' || !v103On()) return
-    Object.assign(GS, { tab: 'buy', cls: clsOf(save.cls), pick: [], last: 0, arm: false })
-    GS.sel = shopList(GS.cls)[0] || ''; sayPick(GS, GSHOP_SAY.open)
+    Object.assign(GS, { tab: 'buy', all: false, pick: [], last: 0, arm: false })
+    GS.sel = shopList(false, clsOf(save.cls))[0] || ''; sayPick(GS, GSHOP_SAY.open)
     initAudio(); hideTip(); show('#gshop', true); renderGShop()
 }
 function closeGShop() { if (TOWNQ.busy) return; show('#gshop', false); renderGear() }
@@ -13226,9 +13244,9 @@ function renderGShop() {
     const buy = GS.tab === 'buy', cls = clsOf(save.cls)
     let h = `<p class="fq">班洛：「${fgEsc(TOWNQ.busy ? GSHOP_SAY.busy[0] : GS.say)}」</p><div class="gtabs"><button class="gtab${buy ? ' on' : ''}" data-gtab="buy">購買裝備</button><button class="gtab${buy ? '' : ' on'}" data-gtab="sell">販售裝備</button><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span></div><div class="fmain">`
     if (buy) {
-        const L = shopList(GS.cls); if (!L.includes(GS.sel)) GS.sel = L[0] || ''
-        h += '<div class="fl"><div class="jl-t"><b>職業</b><span class="dtabs">' + Object.keys(CLASSES).map((c) => `<button class="fbtn${GS.cls === c ? ' on' : ''}" data-gcls="${c}">${CLASSES[c].name}${c === cls ? '<i>●</i>' : ''}</button>`).join('') + '</span></div><div class="ggrid">'
-        for (const k of L) h += `<button class="gcell${GS.sel === k ? ' on' : ''}${save.gold < SHOP_BUY[k] ? ' poor' : ''}" data-gbuy="${k}"><span class="slot"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span><em>◉ ${SHOP_BUY[k]}</em></button>`
+        const L = shopList(GS.all, cls); if (!L.includes(GS.sel)) GS.sel = L[0] || ''
+        h += `<div class="fl"><div class="jl-t"><span class="dtabs"><button class="fbtn${GS.all ? '' : ' on'}" data-gall="0">我的職業（${CLASSES[cls].name}）</button><button class="fbtn${GS.all ? ' on' : ''}" data-gall="1">全部</button></span></div><div class="ggrid">`
+        for (const k of L) h += `<button class="gcell${GS.sel === k ? ' on' : ''}${save.gold < SHOP_BUY[k] ? ' poor' : ''}${canWear(ITEMS[k], cls) ? '' : ' nowear'}" data-gbuy="${k}"><span class="slot"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span><em>◉ ${SHOP_BUY[k]}</em></button>`
         h += `</div><div class="fnote">武器依職業不同；防具（頭、衣、手、褲、鞋、腰帶）全職業通用。<br>班洛只賣白色基礎裝備——綠色以上的裝備要到副本向精英、王與討伐寶箱討。</div></div><div class="fr">`
         const k = GS.sel
         if (!k) h += '<div class="fnone">今天沒有貨</div>'
@@ -13296,7 +13314,7 @@ async function gshopSell() {
         initAudio()
         if (TOWNQ.busy) return
         if ((el = q('[data-gtab]'))) { if (GS.tab !== el.dataset.gtab) { GS.tab = el.dataset.gtab; GS.arm = false; sayPick(GS, GS.tab === 'buy' ? GSHOP_SAY.open : GSHOP_SAY.sellOpen); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
-        else if ((el = q('[data-gcls]'))) { GS.cls = el.dataset.gcls; GS.sel = shopList(GS.cls)[0] || ''; sayPick(GS, GS.cls === clsOf(save.cls) ? GSHOP_SAY.look : GSHOP_SAY.lookOther); tone(700, 0.05, 'triangle', 0.04); renderGShop() }
+        else if ((el = q('[data-gall]'))) { const all = el.dataset.gall === '1'; if (GS.all !== all) { GS.all = all; if (!all && !canWear(ITEMS[GS.sel] || {}, clsOf(save.cls))) GS.sel = ''; sayPick(GS, GSHOP_SAY.look); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
         else if ((el = q('[data-gbuy]'))) { if (GS.sel !== el.dataset.gbuy) { GS.sel = el.dataset.gbuy; sayPick(GS, canWear(ITEMS[GS.sel], clsOf(save.cls)) ? GSHOP_SAY.look : GSHOP_SAY.lookOther); tone(760, 0.05, 'triangle', 0.04); renderGShop() } }
         else if ((el = q('[data-gs]'))) {
             const o = instAt(el.dataset.gs); if (!o) return
@@ -13324,7 +13342,7 @@ async function gshopSell() {
 // 有人開張／成交／收攤時用大廳的 k 頻道丟一個提示（沒有內容），其他人延後 1–4 秒各自重抓一次。出征、觀戰、標題畫面完全不查詢也不繪製。
 const STALL_PUBLIC = true // v1.5.0 正式開放：正式站所有玩家（訪客與 Google 登入相同）；Beta 站仍只給測試玩家（伺服器的 game_config 'stall' 依站別決定，用戶端只是不顯示）
 const STALL_S = 1, STALL_CW = 112, STALL_CH = 108, STALL_AY = 92, STALL_R = 40 // 顯示倍率、圖格、腳底（圖格內 y）、碰撞半徑
-const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, polled: 0, skew: 0, loading: false, hint: 0, dx: 0, dy: 0,
+const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, polled: 0, skew: 0, loading: 0, seq: 0, tell: false, again: false, hint: 0, dx: 0, dy: 0,
     mode: '', v: null, vid: 0, sel: 0, arm: 0, busy: false, say: '', pin: 0, tap: 0,
     pick: [], name: '', tint: 0, last: 0, place: false, why: 'x', gx: 0, gy: 0 }
 // 第二版布棚：參考道具商人莉娜的橘白條紋攤，六種低彩度的條紋布（木頭顏色都一樣）。STALL_TINT 是布棚的主色（選色按鈕用），STALL_CREAM 是條紋的淺色
@@ -13354,23 +13372,32 @@ function stallSet(rows) {
     STALL.map = m; STALL.rows = list; STALL.mine = list.find((o) => o.mine) || null
     if (T.near && T.near.k === 7 && m.get(T.near.id) !== T.near) { T.near = null; show('#btnAct', false) }
 }
+// 攤位同步（2026-12-14 修正「別人開攤要重新登入才看得到」）：
+//   ① 請求沒有逾時：弱網路下一個 stall_list 卡住，STALL.loading 永遠是 true，之後的輪詢、提示、進城重抓全部被擋掉 → 只能重新整理。
+//      現在 12 秒沒回應就放棄這一次（晚到的舊回應用序號丟掉），下一次照常抓。
+//   ② 剛抓過時收到提示，以前要等下一次 60 秒輪詢（最久約 75 秒）；現在排在「上次 + 10 秒」再抓（每人最多 10 秒一次）。
+//   ③ 連線恢復、回到前景時重抓一次（斷線期間漏掉的提示）；開攤／收攤／成交的提示沒送出去（連線中斷）就在連上後補送。
 async function stallPoll(force) {
     if (state !== 'town' || !stallOn()) return
-    const t = performance.now(); if (STALL.loading || (!force && t - STALL.polled < 55000)) return
-    STALL.polled = t; STALL.loading = true
+    const t = performance.now(); if (STALL.loading && t - STALL.loading < 12000) { if (force) STALL.again = true; return } if (!force && t - STALL.polled < 55000) return
+    STALL.polled = t; STALL.loading = t; const seq = ++STALL.seq
     try {
-        const r = await OLA.rpc('stall_list', { p_cfg: !STALL.cfg })
+        const r = await Promise.race([OLA.rpc('stall_list', { p_cfg: !STALL.cfg }), wait(12000).then(() => STALL)])
+        if (seq !== STALL.seq) return // 已經有更新的請求
+        if (r === STALL) throw new Error('stall_list timeout')
         if (r && r.cfg) STALL.cfg = r.cfg
         STALL.on = !!(r && r.on && STALL.cfg); if (r && r.now) STALL.skew = r.now - Date.now()
         stallSet(STALL.on ? r.rows || [] : [])
-    } catch (e) { if (!noFn(e)) console.warn('stall list', e) }
-    STALL.loading = false; stallHud()
+    } catch (e) { if (seq !== STALL.seq) return; if (!noFn(e)) console.warn('stall list', e); STALL.polled = Math.min(STALL.polled, performance.now() - 45000) } // 失敗：約 10 秒後的輪詢再試
+    STALL.loading = 0; stallHud()
+    if (STALL.again) { STALL.again = false; stallHint() } // 抓的過程中又有變動：這次的結果可能是變動前的，稍後再抓一次
     if (STALL.place) STALL.why = 'x'
 }
-setInterval(() => { if (state === 'town' && !document.hidden) stallPoll() }, 60000)
-// 大廳提示：有攤位變動。延後一點再抓（很多人同時在村裡時錯開），而且 20 秒內最多抓一次
-function stallHint() { if (!STALL.on || STALL.hint || state !== 'town') return; STALL.hint = setTimeout(() => { STALL.hint = 0; if (performance.now() - STALL.polled > 20000) stallPoll(true); else STALL.polled = Math.min(STALL.polled, performance.now() - 40000) }, 1000 + Math.random() * 3000) }
-const stallTell = () => { if (NET.c) NET.c.pub('k', '1') }
+setInterval(() => { if (state !== 'town' || document.hidden) return; const now = stallNow() / 1000; if (STALL.rows.some((o) => o.exp && o.exp < now)) stallPoll(true); else stallPoll() }, 10000) // 每 10 秒看一次：到了 55 秒才真的向伺服器抓；有攤位到期就立刻重抓（不留幽靈攤位）
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state === 'town' && STALL.on && performance.now() - STALL.polled > 10000) stallPoll(true) }) // 手機回到前景：背景期間的提示收不到
+// 大廳提示：有攤位變動。延後 1～4 秒再抓（很多人同時在村裡時錯開），每人最多 10 秒抓一次（剛抓過就排在上次＋10 秒）
+function stallHint() { if (!STALL.on || STALL.hint || state !== 'town') return; const gap = Math.max(0, STALL.polled + 10000 - performance.now()); STALL.hint = setTimeout(() => { STALL.hint = 0; stallPoll(true) }, gap + 1000 + Math.random() * 3000) }
+const stallTell = () => { STALL.tell = !(NET.c && NET.c.pub('k', '1')) } // 沒送出去（連線中斷）：連上之後補送（netStart 的 online）
 // @stall-rule-begin（tools/stall-spot.mjs 會取出這一段，在測試裡和伺服器的 _stall_spot 逐點比對）
 // 位置規則（和伺服器的 _stall_spot 同一套）：null = 可以；area 超出範圍／blocked 出生點、出征之門／view 攤位的底部占地 fp 碰到固定設施的保護範圍
 // （建築本體與門口、樹幹、燈座、NPC 的互動空間、勇者榜與千里魔鏡的正面…；布棚、樹冠之間的自然遮擋不算）／road 底部占地踩到村道或廣場
@@ -14212,7 +14239,7 @@ function specRecv(u8) {
     if (Array.isArray(h.it)) for (const q of h.it.slice(0, 40)) { const ty = Array.isArray(q) && ITEMK[q[0]]; if (ty && isFinite(+q[1] + +q[2])) g.items.push(ty === 'gear' ? { type: 'gear', q: clamp(q[3] | 0, 0, 5), x: hx + +q[1], y: hy + +q[2], t: g.t + 1 + Math.abs(+q[1]) * 0.013 } : { type: ty, x: hx + +q[1], y: hy + +q[2], t: g.t + (+q[1]) * 0.013 }) }
     // 事件：特效、傷害數字、預警圈
     if (Array.isArray(h.fx)) for (const r of h.fx.slice(0, 40)) { const f = fxSafe(r); if (f && g.fx.length < 160) g.fx.push(f) }
-    if (Array.isArray(h.nm)) for (const q of h.nm.slice(0, 40)) { if (Array.isArray(q) && isFinite(+q[0] + +q[1])) { if (g.nums.length > 90) g.nums.shift(); g.nums.push({ x: +q[0] + rnd(-8, 8), y: +q[1], txt: cleanText(q[2], 6), c: NUMC[q[3] | 0] || '#fff', t: 0, big: !!q[4] }) } }
+    if (Array.isArray(h.nm)) for (const q of h.nm.slice(0, 40)) { if (Array.isArray(q) && isFinite(+q[0] + +q[1])) { const t = numTxt(cleanText(numTxt(q[2]) || '', 6)); if (!t) continue; if (g.nums.length > 90) g.nums.shift(); g.nums.push({ x: +q[0] + rnd(-8, 8), y: +q[1], txt: t, c: NUMC[q[3] | 0] || '#fff', t: 0, big: !!q[4] }) } }
     if (Array.isArray(h.tg)) for (const q of h.tg.slice(0, 48)) { if (q && isFinite(+q.x + +q.y + +q.R + +q.life) && +q.life > 0 && +q.life < 5 && g.telegraphs.length < 120) { const tg = { x: +q.x, y: +q.y, R: clamp(+q.R, 10, 400), t: 0, life: +q.life, c: clamp(q.c | 0, 0, 3) }; if (q.k >= 1 && q.k <= 5 && isFinite(+(q.a || 0) + +(q.w || 0) + +(q.len || 0) + +(q.pt || 0) + +(q.ri || 0))) { tg.k = q.k | 0; tg.a = +q.a || 0; tg.w = clamp(+q.w || 0, 0, 200); tg.len = clamp(+q.len || 0, 0, 1400); tg.pt = clamp(+q.pt || 0, 0, 5); tg.ri = clamp(+q.ri || 0, 0, 400) } g.telegraphs.push(tg) } }
 }
 function updateWatch(dt) {
@@ -15122,10 +15149,10 @@ const AWK_WP = {
 }
 const AWK_SRC = { knight: '1c72ded8+9e3a103a', ranger: 'e30f6c10', blader: 'e1b86386', mage: '13a3e5ed', paladin: 'ac116c07', darkknight: 'dcaec97d', archmage: 'a0cbe3f1', warlock: '59f4a140', cleric: '06c3d3f8', sharpshooter: '32e6ccbf', bloodarcher: 'a2d99e9b', kensei: '238bbcbf', asura: '9e106aa8' } // 產生 AWK_WP 時的素材版本（圖頁 PNG 的雜湊，由 tools/weapon-anchor.mjs --write 寫入）；不一致 = 角色圖換過，不畫武器光
 const AWK_W = {}
-const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6], archmage: [0, 1, 2, 3, 5, 6], warlock: [0, 1, 2, 3, 5, 6], cleric: [0, 1, 3], sharpshooter: [0, 1, 3], bloodarcher: [0, 1, 3], kensei: [0, 1, 3], asura: [0, 1, 3] } // 有量測資料的動作列（ROW / 8）
+const AWK_ROWS = { knight: [0, 1, 3], ranger: [0, 1, 3], blader: [0, 1, 3], mage: [0, 1, 2, 3, 5, 6], paladin: [0, 1, 3], darkknight: [0, 1, 3], archmage: [0, 1, 2, 3, 5, 6], warlock: [0, 1, 2, 3, 5, 6], cleric: [0, 1, 3], sharpshooter: [0, 1, 3], bloodarcher: [0, 1, 3], kensei: [0, 1, 3], asura: [0, 1, 3] } // 有量測資料的動作列（ROW / 8）；由 tools/weapon-anchor.mjs --write 和 AWK_WP 一起寫入（v1.17 以前是手寫，漏了聖騎士／闇騎士 → 每幀拋例外）
 function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
     if (AWK_W[key] !== undefined) return AWK_W[key]
-    const s = AWK_WP[key], a = ATL[key]; if (!s || !a) return (AWK_W[key] = null)
+    const s = AWK_WP[key], a = ATL[key], rows = AWK_ROWS[key]; if (!s || !a || !rows) return (AWK_W[key] = null) // 資料不齊：不畫武器光（不能拋例外，否則整個場景停止繪製）
     if (AWK_SRC[key] && PAGES[a.g] && PAGES[a.g].map(p => p[1].split('.').slice(-2, -1)[0]).join('+') !== AWK_SRC[key]) return (AWK_W[key] = null) // 素材換過、定位資料沒重新產生：寧可不畫，也不要畫歪
     const n = a.cols * 56, w = new Int16Array(n * 4).fill(-1); let i = 0, idx = -1
     while (i < s.length) {
@@ -15133,7 +15160,7 @@ function awkW(key) { // 解碼並補洞：每格 4 個 Int16（沒有 = -1）
         idx += d; for (let k = 0; k < 4; k++, i += 2) if (idx < n) w[idx * 4 + k] = parseInt(s.slice(i, i + 2), 16)
     }
     const has = (j) => w[j * 4] >= 0
-    for (const r8 of AWK_ROWS[key]) for (let dir = 0; dir < 8; dir++) {
+    for (const r8 of rows) for (let dir = 0; dir < 8; dir++) {
         const row = r8 * 8 + dir, b = row * a.cols, nf = a.cols, src = []
         for (let f = 0; f < nf; f++) if (has(b + f)) src.push(f)
         if (!src.length && r8 !== 2 && r8 < 5 && has(dir * a.cols)) src.push(-1) // 整列沒量到：用待機第一格
@@ -15163,7 +15190,17 @@ function awTint(key, idx, ox, oy, s, sg, c, al, k) {
 const awTier = (lv) => lv >= 15 ? 3 : lv >= 12 ? 2 : 1
 // 畫武器光。st：這個角色的狀態（淡入淡出、粒子），key／idx：圖集與格子（沒有資料就給 null），ox,oy：圖格左上角，s：縮放
 // mode：0 = 自己（戰鬥）、1 = 自己（村莊）、2 = 別人（村莊，簡化）
+// 單一角色的武器光出錯（資料或素材不完整）：只關掉那個人的武器光並記錄一次，不能讓整個場景（其他玩家、夜色、名字）或戰鬥停止繪製
 function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
+    if (st.awBad) return
+    AWV.sv = 0
+    try { awWpn0(st, key, idx, ox, oy, s, lv, q, cls, t, mode) } catch (e) {
+        st.awBad = 1; if (AWV.sv) ctx.restore()
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; tctx.globalAlpha = 1; tctx.globalCompositeOperation = 'source-over'
+        const k = String(key) + '|' + String(e && e.message); if (!AWV.err.has(k) && AWV.err.size < 20) { AWV.err.add(k); errLog(e, 'awWpn ' + k) }
+    }
+}
+function awWpn0(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
     if (cls === 'archmage' || cls === 'warlock' || cls === 'cleric') cls = 'mage' // 法師二轉：法杖的神兵光效和法師相同
     else if (cls === 'sharpshooter' || cls === 'bloodarcher') cls = 'archer' // 弓手二轉：弓的神兵光效和弓手相同
     else if (cls === 'kensei' || cls === 'asura') cls = 'swordsman' // 武士二轉：刀的神兵光效和武士相同
@@ -15176,7 +15213,7 @@ function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
     const hx = ox + sg[0] * s, hy = oy + sg[1] * s, tx = ox + sg[2] * s, ty = oy + sg[3] * s, L = Math.hypot(tx - hx, ty - hy) || 1, ux = (tx - hx) / L, uy = (ty - hy) / L
     const c = k >= 3 ? AW_EL[cls] || AW_COL[q] || AW_COL[0] : AW_COL[q] || AW_COL[0], A = f * (mode === 1 ? 0.62 : mode === 2 ? 0.5 : 1) * (k === 1 ? 0.6 : k === 2 ? 0.85 : 1)
     const sx = hx + ux * L * 0.12, sy = hy + uy * L * 0.12, ex = tx + ux * 1.5, ey = ty + uy * 1.5
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
+    ctx.save(); AWV.sv = 1; ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
     const line = (x0, y0, x1, y1, lw, col) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke() }
     const br = k >= 3 ? 0.9 + 0.1 * Math.sin(t * 3.1) : 1 // +15 的光有很慢的脈動
     if (cur && (mode !== 2 || AWV.nt++ < AW_TINT_MAX)) awTint(key, idx, ox, oy, s, sg, c, f * (mode === 1 ? 0.62 : mode === 2 ? 0.5 : 1) * (k === 1 ? 0.4 : k === 2 ? 0.65 : 0.92) * br, k) // 武器本體發光：只把武器的像素染上光色疊上去
@@ -15235,7 +15272,7 @@ function awWpn(st, key, idx, ox, oy, s, lv, q, cls, t, mode) {
             ctx.fillStyle = `rgba(${c},${0.8 * a})`; ctx.fillRect(o.x - r, o.y - r, r * 2, r * 2)
         }
     } else if (st.awP) st.awP.length = 0
-    ctx.restore()
+    ctx.restore(); AWV.sv = 0
     if (mode === 1 || mode === 2) AWE.push({ hx, hy, tx, ty, lv, q, cls, f: A })
 }
 function awEmit() { // 村莊夜裡：天色之後再補一層武器光（加法疊色），武器光不被夜色壓暗
@@ -15299,7 +15336,7 @@ function awAtkDraw(p) {
     ctx.restore()
 }
 // 村莊：自己的光效用本機計算（換裝立即反映）；別人的光效要通過伺服器的展示憑證核對（和魂魄同一套：只核對畫面內的人、結果快取）
-const AWV = { ok: new Map(), q: new Map(), busy: false, t: 0, back: 0, own: null, ownT: 0, nt: 0 }
+const AWV = { ok: new Map(), q: new Map(), busy: false, t: 0, back: 0, own: null, ownT: 0, nt: 0, sv: 0, err: new Set() }
 const AW_TINT_MAX = 12 // 村莊同一畫面最多幾個別人做武器像素染色（最貴的一步）；其餘的人仍有武器光暈與亮線
 function awMine() { // 自己目前的光效（每 0.5 秒重算一次）
     const now = performance.now(); if (now - AWV.ownT > 500) { AWV.ownT = now; AWV.own = awOn() ? awCalc(clsOf(save.cls)).disp : null }
