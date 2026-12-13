@@ -153,10 +153,54 @@ const GEAR = {
     g_ring4: { name: '血月掠奪戒', li: 135, slot: 'ring', q: 4, st: { hp: 10 }, ex: { dmg: 8, critd: 20 }, desc: '新月形的紅寶石戒指，在血月下會滲出光來。' },
     c_body4: { name: '巫妖王的冥魂披風', li: 136, slot: 'body', q: 4, st: { hp: 44, def: 6 }, ex: { cdr: 6, fury: 15 }, desc: '襯著冥魂火的破舊黑披風，巫妖王披著它看過一千年的死亡。所有職業都能穿。' },
     c_legs4: { name: '亡骨君王脛甲', li: 137, slot: 'legs', q: 4, st: { hp: 40, def: 5 }, ex: { dr: 4, regen: 0.2 }, desc: '黑金脛甲，膝甲上的骷髏睜著紫色的眼睛。' },
-    c_neck4: { name: '巫妖王的魂匣', li: 138, slot: 'neck', q: 4, st: { hp: 20 }, ex: { dmg: 8, cdr: 5 }, desc: '一只小小的黑匣，裡頭的魂晶還在跳動——巫妖王的不死，有一部分就封在這裡。' }
+    c_neck4: { name: '巫妖王的魂匣', li: 138, slot: 'neck', q: 4, st: { hp: 20 }, ex: { dmg: 8, cdr: 5 }, desc: '一只小小的黑匣，裡頭的魂晶還在跳動——巫妖王的不死，有一部分就封在這裡。' },
+    // ───── 第三章〈失落的王城〉（2026-12-13 Beta）：王城的通用裝備＋二轉專屬裝備（藍色以上）。
+    //   數值：同品質比前兩章高約 8%（藍武 25、紫武 40、紅武 62～64），留給三轉、四轉的副本繼續往上；附加能力偏向二轉技能（sk_<二轉技能>）。
+    //   cls ＋ adv：該一轉職業的「二轉職業」才能穿（例如騎士二轉＝聖騎士、闇騎士；借穿規則照舊：武士二轉可穿騎士二轉的衣服）；
+    //   cls 寫二轉職業本身（paladin…）＝只有那個二轉職業能穿（紅色專武）。一轉玩家撿到可以賣、擺攤，穿不上。
+    // 綠（通用）
+    k_head1: { name: '詛咒步兵盔', li: 139, slot: 'head', q: 1, st: { hp: 14, def: 1.5 }, ex: { thorn: 2 }, desc: '王城步兵的制式鐵盔，內襯還留著百年前的名字。' },
+    k_hand1: { name: '弩手皮護手', li: 140, slot: 'hand', q: 1, st: { atk: 3 }, ex: { aspd: 2, crit: 1 }, desc: '上弦磨出凹痕的皮護手，扣下扳機的手指不會發抖。' },
+    k_foot1: { name: '槍兵行軍靴', li: 141, slot: 'foot', q: 1, st: { hp: 10, def: 1 }, ex: { spd: 4, dash: 4 }, desc: '鞋底釘著鐵片的行軍靴，衝鋒時踩得出火花。' },
+    // 藍（通用）
+    k_belt2: { name: '軍團武裝帶', li: 142, slot: 'belt', q: 2, st: { hp: 20 }, ex: { fury: 8, dr: 2 }, desc: '掛滿彈袋與短刀的寬皮帶，繫緊了就像回到列隊的那一天。' },
+    k_legs2: { name: '盾衛鐵腿甲', li: 143, slot: 'legs', q: 2, st: { hp: 24, def: 3 }, ex: { dr: 2 }, desc: '皇家盾衛的重腿甲，站穩了，連處刑人的斧頭都推不動。' },
+    k_neck2: { name: '褪色軍旗徽章', li: 144, slot: 'neck', q: 2, st: {}, ex: { dmg: 5, aspd: 3 }, desc: '從詛咒旗手的旗面剪下的徽章，戰鼓聲好像還在耳邊。' },
+    // 藍（二轉專屬：各一轉職業的二轉都能用）
+    k_sword2: { name: '王城騎士長劍', li: 145, slot: 'weapon', cls: 'knight', adv: 1, q: 2, st: { atk: 25 }, ex: { aspd: 4, boss: 5 }, desc: '王國騎士團的制式長劍。只有走上誓約或深淵之路的騎士，才握得住它的重量。' },
+    k_staff2: { name: '宮廷術士法杖', li: 146, slot: 'weapon', cls: 'mage', adv: 1, q: 2, st: { atk: 24 }, ex: { cdr: 5, area: 4 }, desc: '宮廷術士的白銀法杖，杖頭的寶石只回應已經覺醒的魔力。' },
+    k_bow2: { name: '王城長弓', li: 147, slot: 'weapon', cls: 'archer', adv: 1, q: 2, st: { atk: 24 }, ex: { crit: 4, aspd: 3 }, desc: '城牆守備隊的紫杉長弓，拉滿要的不只是力氣。' },
+    k_blade2: { name: '近衛太刀', li: 148, slot: 'weapon', cls: 'swordsman', adv: 1, q: 2, st: { atk: 25 }, ex: { critd: 15 }, desc: '近衛武士的佩刀，刀鐔刻著王家的紋章，出鞘時會輕輕鳴響。' },
+    // 紫（通用）
+    k_head3: { name: '皇家近衛盔', li: 149, slot: 'head', q: 3, st: { hp: 32, def: 3.5 }, ex: { dr: 3, boss: 6 }, desc: '插著褪色紅羽的高盔，近衛隊長戴著它守在王座前，直到最後一刻。' },
+    k_ring3: { name: '處刑人的血戒', li: 150, slot: 'ring', q: 3, st: { hp: 10 }, ex: { critd: 18, boss: 8 }, desc: '處刑人每砍下一顆頭，就在戒圈上刻一道痕。戒圈已經刻滿了。' },
+    k_hand3: { name: '王城槍術護手', li: 151, slot: 'hand', q: 3, st: { atk: 6 }, ex: { crit: 4, aspd: 5 }, desc: '突擊槍兵隊長的鐵護手，掌心的握痕和槍桿完全吻合。' },
+    // 紫（二轉專屬）
+    k_sword3: { name: '誓約騎士劍', li: 152, slot: 'weapon', cls: 'knight', adv: 1, q: 3, st: { atk: 40 }, ex: { boss: 10, dr: 3 }, desc: '騎士團長立誓時所持的劍，劍身上的誓詞在詛咒裡依然發亮。' },
+    k_staff3: { name: '王室秘法杖', li: 153, slot: 'weapon', cls: 'mage', adv: 1, q: 3, st: { atk: 39 }, ex: { cdr: 6, dmg: 4 }, desc: '王室首席術士的法杖，封著一顆還在跳動的星辰碎片。' },
+    k_bow3: { name: '鷹衛長弓', li: 154, slot: 'weapon', cls: 'archer', adv: 1, q: 3, st: { atk: 39 }, ex: { crit: 5, aspd: 5 }, desc: '王城鷹衛隊長的反曲長弓，弓臂兩端鑲著鷹爪。' },
+    k_blade3: { name: '斷罪太刀', li: 155, slot: 'weapon', cls: 'swordsman', adv: 1, q: 3, st: { atk: 40 }, ex: { critd: 18, boss: 8 }, desc: '王國用來斬斷叛徒的長刀。刀身沒有刃紋，只有一行罪名。' },
+    k_body3k: { name: '誓約騎士鎧', li: 156, slot: 'body', cls: 'knight', adv: 1, q: 3, st: { hp: 50, def: 6.5 }, ex: { dr: 4 }, desc: '騎士團長的白金重鎧，胸甲上的獅紋被冥火燒黑了一半。騎士與武士的二轉都能穿。' },
+    k_body3m: { name: '宮廷大法師袍', li: 157, slot: 'body', cls: 'mage', adv: 1, q: 3, st: { hp: 36, def: 4.5 }, ex: { cdr: 6, dr: 2 }, desc: '繡滿星圖的深藍長袍，宮廷大法師在王國淪陷那夜穿的就是它。法師與弓手的二轉都能穿。' },
+    // 紅（通用）
+    k_neck4: { name: '墮落王冠碎片', li: 158, slot: 'neck', q: 4, st: { hp: 20 }, ex: { dmg: 9, cdr: 5 }, desc: '詛咒王冠崩落的一角。握著它的時候，會聽見遠方的加冕鐘聲。' },
+    k_ring4: { name: '王國印璽戒', li: 159, slot: 'ring', q: 4, st: { hp: 14 }, ex: { dmg: 8, crit: 5 }, desc: '蓋過無數詔書的國王印戒。王國已經不在了，它的命令還在。' },
+    k_foot4: { name: '王之凱旋靴', li: 160, slot: 'foot', q: 4, st: { hp: 24, def: 3 }, ex: { spd: 8, dr: 3 }, desc: '國王凱旋遊行時穿的金邊戰靴，走過的地方，士兵會自動讓路。' },
+    // 紅（二轉職業專屬武器：每個二轉職業一把，附加自己的技能加成）
+    k_pal4: { name: '晨曦誓劍', li: 161, slot: 'weapon', cls: 'paladin', q: 4, st: { atk: 63 }, ex: { sk_hsword: 20, sk_sanct: 20 }, desc: '第一代聖騎士的佩劍。王城陷落時，它是唯一沒有被詛咒染黑的東西。聖騎士專用。' },
+    k_dk4: { name: '暗月血契劍', li: 162, slot: 'weapon', cls: 'darkknight', q: 4, st: { atk: 64 }, ex: { sk_rend: 20, sk_reap: 20 }, desc: '和墮落之王立下血契的騎士所持的大劍，劍脊裡流著不屬於任何人的血。闇騎士專用。' },
+    k_am4: { name: '元素王笏', li: 163, slot: 'weapon', cls: 'archmage', q: 4, st: { atk: 62 }, ex: { sk_atorn: 20, sk_astar: 20 }, desc: '國王加冕時手持的權杖，三顆寶石分別封著火、冰、雷。魔導士專用。' },
+    k_wl4: { name: '魂鎖冥杖', li: 164, slot: 'weapon', cls: 'warlock', q: 4, st: { atk: 62 }, ex: { sk_wplague: 20, sk_writual: 20 }, desc: '處刑場的鎖鏈熔鑄成的法杖，被它鎖住的靈魂，連死亡都帶不走。咒術師專用。' },
+    k_cl4: { name: '天籟聖杖', li: 165, slot: 'weapon', cls: 'cleric', q: 4, st: { atk: 62 }, ex: { sk_cspirit: 20, sk_clotus: 20 }, desc: '王城大教堂的聖杖，杖頂的銀鈴在詛咒之中仍然奏著讚歌。聖靈使專用。' },
+    k_ss4: { name: '鷹眼天穹弓', li: 166, slot: 'weapon', cls: 'sharpshooter', q: 4, st: { atk: 62 }, ex: { sk_sseek: 20, sk_sdead: 20 }, desc: '王國首席射手的長弓，據說能從城牆上射落三里外敵將的頭盔羽飾。神射手專用。' },
+    k_ba4: { name: '荊棘血獄弓', li: 167, slot: 'weapon', cls: 'bloodarcher', q: 4, st: { atk: 62 }, ex: { sk_bchain: 20, sk_bcomet: 20 }, desc: '弓臂纏著會吸血的荊棘，拉弓的手越痛，箭就越致命。血弓使專用。' },
+    k_ks4: { name: '明鏡無想刀', li: 168, slot: 'weapon', cls: 'kensei', q: 4, st: { atk: 63 }, ex: { sk_kflow: 20, sk_kghost: 20 }, desc: '刀身清澈得像一面鏡子，握刀的人看得見對手下一刀的影子。劍豪專用。' },
+    k_as4: { name: '業火修羅刀', li: 169, slot: 'weapon', cls: 'asura', q: 4, st: { atk: 64 }, ex: { sk_rsix: 20, sk_rdemon: 20 }, desc: '在處刑場的業火裡淬了一百年的長刀，每一次揮砍都在燃燒持有者的殺意。修羅專用。' }
 }
 // v1.13.0 新增的裝備（照 GEAR 的順序）。CFG.gn 與舊版用戶端的相容保護都用這份清單
-const GEAR_NEW = Object.keys(GEAR).slice(Object.keys(GEAR).indexOf('g_sword1b'))
+const GEAR_NEW = Object.keys(GEAR).slice(Object.keys(GEAR).indexOf('g_sword1b'), Object.keys(GEAR).indexOf('k_head1'))
+// 第三章〈失落的王城〉的裝備（Beta 測試中：CFG.kn，見下方與 tools/gen-loot-sql.mjs）
+const GEAR_K = Object.keys(GEAR).filter((k) => k.startsWith('k_'))
 // 新道具
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
@@ -354,7 +398,7 @@ const CFG = {
 const SHOP_PRICE = { weapon: [150, 600], body: [120, 480], head: [100, 400], legs: [100, 400], hand: [80, 320], foot: [80, 320], belt: [80, 320] }
 for (const k in GEAR) { const I = GEAR[k], pr = SHOP_PRICE[I.slot]; if (I.q === 0 && pr && /[12]$/.test(k)) CFG.shop.buy[k] = pr[+k.slice(-1) - 1] }
 MISC.jobbook.v = CFG.job.book // 勇者手記的經驗以 CFG.job.book 為準
-for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls }
+for (const k in GEAR) { const I = GEAR[k]; CFG.shop.sell[k] = sell2Of(k, I); CFG.items[k] = { q: I.q, w: I.slot === 'weapon' ? 1 : 0, sell: CFG.town.on === 'all' ? sell2Of(k, I) : SELL[I.q] }; if (I.cls) CFG.items[k].c = I.cls; if (I.adv) CFG.items[k].a = 1 } // a：只有二轉職業能穿（伺服器 _wear_ok 同一套規則）
 Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w: 0, sell: 0 }, stone: { q: 1 }, jobbook: { q: 2 }, jobreset: { q: 3 }, purse: { q: 0 }, purse2: { q: 2 }, pot_r: { q: 0 }, pot_o: { q: 1 }, pot_w: { q: 2 } })
 // ───── 招魂・魂魄・融合・收藏（2026-12-09，Beta；前身是「一般變身・變身卡・合成・收藏」，內部鍵名 tf／tc_／tfscroll 沿用）。伺服器函式在 schema.sql 的「招魂・魂魄・融合・收藏」；開關在 game_config 'tf'（正式站預設 off）。
 //   forms    可以收服的魂魄（＝招魂池）：q 品質（0 白 1 綠 2 藍 3 紫 4 紅）、dg 出身副本（只是圖鑑的分類，不是取得來源）。第一次取得 → 帳號永久收服（tf_unlocks，計入圖鑑與收藏）；重複取得 → 魂魄庫（soul_bank，融合的材料）。
@@ -369,9 +413,9 @@ Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w:
 //   fuse     融合：n 個同品質的魂魄（只用魂魄庫裡重複的，已永久收服的不會被消耗）→ 1 個魂魄；up[品質] 升到下一品質的機率（否則同品質隨機一個）、fee[品質] 手續費（金幣回收）。紅色不能再融合。
 //   sets     收藏組合：f 需要收服的魂魄、b 永久能力（hp 生命、atk 攻擊、def 防禦、aspd 攻速、spd 移動速度、crit 爆擊率；比例類用小數）。每組只算一次。
 //   cap      收藏能力的總上限（之後新增副本與組合也不會超過）：收藏是橫向的長期目標，不取代裝備與職業養成。
-const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4 }
-const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王' }
-const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt' }
+const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4, gmage: 3, knell: 3, kfoot: 0, kxbow: 1, klance: 1, kshield: 2, kbanner: 2, kexec: 3, fking: 4 } // 只能往後加（圖示格序；第 13 格是招魂幡，第 13 個以後的魂魄往後挪一格）
+const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王', gmage: '哥布林法師', knell: '喪鐘守墓人', kfoot: '詛咒步兵', kxbow: '王城弩手', klance: '突擊槍兵', kshield: '皇家盾衛', kbanner: '詛咒旗手', kexec: '王城處刑人', fking: '墮落之王' }
+const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt', gmage: 'goblin', knell: 'crypt', kfoot: 'castle', kxbow: 'castle', klance: 'castle', kshield: 'castle', kbanner: 'castle', kexec: 'castle', fking: 'castle' }
 CFG.tf = {
     scroll: 'tfscroll', price: 100, max: 99,
     sum: { n: { cur: 'gold', cost: 10000, p: [85, 14.5, 0.5] }, h: { cur: 'dia', cost: 100, n10: 1000, p: [65, 29, 5.7, 0.29, 0.01] } },
@@ -385,7 +429,10 @@ CFG.tf = {
         elite: { name: '百戰精英', f: ['warrior', 'necro', 'cguard'], b: { aspd: 0.02 } },
         novice: { name: '初心收藏家', f: ['slime', 'rabbit', 'skel'], b: { spd: 0.02 } },
         hunter: { name: '遠征獵人', f: ['rabbit', 'archer', 'ghoul', 'cguard'], b: { hp: 10 } },
-        boss: { name: '王者的證明', f: ['gking', 'warden', 'glord', 'lich'], b: { atk: 3, hp: 20 } }
+        boss: { name: '王者的證明', f: ['gking', 'warden', 'glord', 'lich'], b: { atk: 3, hp: 20 } },
+        // 2026-12-13（第三章 Beta）：每個副本自己的小王與第三章的軍團。收藏加成仍受 cap 限制
+        castle: { name: '王城軍團', f: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner'], b: { def: 2 } },
+        throne: { name: '王座的試煉', f: ['gmage', 'knell', 'kexec', 'fking'], b: { atk: 2, hp: 15 } }
     },
     cap: { hp: 100, atk: 12, def: 8, aspd: 0.08, spd: 0.06, crit: 0.05 },
     // 魂魄的經驗加成（2026-12-13 使用者要求；v1.15.2 正式公開）：依入體魂魄的品質（白綠藍紫紅），整場副本有效（和其他能力一樣要消耗 1 張招魂幡）
@@ -399,7 +446,8 @@ CFG.tf = {
 }
 for (const f in TFQ) {
     CFG.tf.forms[f] = { q: TFQ[f], dg: TFD[f] }
-    MISC['tc_' + f] = { name: '魂魄：' + TFN[f], tc: f, ti: Object.keys(TFQ).indexOf(f), use: 'tfcard', q: TFQ[f], stack: 99, desc: '「' + TFN[f] + '」的魂魄。只能透過招魂師莫迪恩的招魂與魂魄融合取得（或營運活動發放）；第一次取得永久收服，重複取得的存進魂魄庫，可以拿來融合。' }
+    const ti = Object.keys(TFQ).indexOf(f)
+    MISC['tc_' + f] = { name: '魂魄：' + TFN[f], tc: f, ti: ti < 13 ? ti : ti + 1, use: 'tfcard', q: TFQ[f], stack: 99, desc: '「' + TFN[f] + '」的魂魄。只能透過招魂師莫迪恩的招魂與魂魄融合取得（或營運活動發放）；第一次取得永久收服，重複取得的存進魂魄庫，可以拿來融合。' }
     CFG.items['tc_' + f] = { q: TFQ[f], tc: f }; CFG.stack['tc_' + f] = 99
 }
 MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。可以向招魂師莫迪恩購買。' }
@@ -414,6 +462,47 @@ CFG.bless = { sh: { base: [2, 3, 5, 8, 12], lv: [0, 0, 0, 0, 0, 2, 3, 4, 5, 6, 8
 MISC.shard = { name: '破碎精華', li: 96, use: 'mat', q: 2, stack: 999, desc: '強化失敗、裝備碎裂時留下的魔力結晶碎片。裝備品質越高、碎裂前的強化等級越高，留下的精華越多。帶到鐵匠葛倫那裡，和強化石、金幣一起合成祝福強化石。不能賣給商人，可以在玩家攤位交易。' }
 MISC.bstone = { name: '祝福強化石', li: 97, use: 'mat', q: 3, stack: 99, desc: '以破碎精華與強化石淬鍊、刻上祝福符文的強化石。用來進行「祝福強化」：成功率、需要的數量與金幣都和一般強化相同，失敗時裝備不會碎裂、也不會降級，但祝福強化石與金幣照樣消耗。安定區內不需要使用。不能賣給商人，可以在玩家攤位交易。' }
 CFG.items.shard = { q: 2 }; CFG.items.bstone = { q: 3 }; CFG.stack.shard = 999; CFG.stack.bstone = 99
+// ───── 第三章〈失落的王城〉（2026-12-13 Beta）：以二轉戰力為基準的副本。
+//   測試中（kn.test）：tools/gen-loot-sql.mjs 只把 dg.castle、王城裝備與新魂魄寫進測試設定（loot_beta），而且測試設定裡王城裝備賣價 0
+//   （測試資產不換成真的金幣、不能擺攤）；正式設定（loot）完全沒有，一般玩家的伺服器規則不變。使用者確認公開時把 test 改成 false。
+//   出怪時間軸與哥布林之夜／亡骨墓穴相同（6:00 原版、5:00 新節奏 p2），精英上限與事件精英相同；掉落另外有自己的品質機率（dg.pe／pk／pl，
+//   伺服器 _run_drop 先看副本自己的表）：大約是「亡骨墓穴高一個難度」——普通 ≈ 墓穴困難、困難 ≈ 墓穴地獄、地獄的紫紅再多 5 成。
+//   掉落分工：精英＝綠藍通用＋藍色二轉武器（少量紫色通用）；王城處刑人（小王）＝紫色通用、紫色二轉衣服、兩件紅色通用；
+//   墮落之王（終局王）＝紫色二轉武器、九把二轉職業紅武與王冠碎片。紅色武器只從終局王與討伐寶箱來。
+CFG.kn = { k: GEAR_K, tf: ['gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], test: true }
+CFG.dg.castle = {
+    pre: 'k_', all: [], nd: 3, need: 'crypt',
+    coin: [10, 20, 40], clear: [200, 400, 800], first: [600, 1200, 2400],
+    spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
+    sc: [1, 3, 4], sf: 3, se: [0.2, 0.15, 0.08], sb: [0, 0, 0],
+    jm: 1.2, // 第三章 JOB 倍率（第二章 1.1，每多一章 +0.1）
+    kmax: [1, 1, 2], kt: 180, lt: 360, ef: [[90, 1], [270, 3]], ew: [[0, 2.2], [36, 3.0], [72, 3.6], [108, 4.6], [162, 5.4], [216, 6.4], [288, 7.4], [330, 8.4]], ewg: 0,
+    p2: { cv: 192, kt: 150, lt: 300, es: 45, ee: 300, ef: [[75, 1], [225, 3]], ew: [[0, 2.2], [30, 3.0], [60, 3.6], [90, 4.6], [135, 5.4], [180, 6.4], [240, 7.4], [275, 8.4]], ep: [0, 0.00228, 0.00336] },
+    en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], es: 54, ee: 360,
+    pe: [[2, 0.3, 0.05, 0, 0, 0], [0, 0.2, 0.1, 0.01, 0, 0], [0, 0, 0.15, 0.02, 0, 0]],
+    pk: [[0, 2, 1, 0.1, 0, 0], [0, 0, 2, 0.3, 0.02, 0], [0, 0, 3, 0.45, 0.05, 0]],
+    pl: [[0, 2, 3, 0.3, 0.02, 0], [0, 0, 5, 0.6, 0.1, 0], [0, 0, 6, 0.9, 0.15, 0]],
+    mobs: {
+        kfoot: W({ k_head1: 100, k_foot1: 60, k_belt2: 20, k_legs2: 15, k_sword2: 8, k_blade2: 8 }),
+        kxbow: W({ k_hand1: 100, k_head1: 30, k_neck2: 30, k_bow2: 10, k_staff2: 10 }),
+        klance: W({ k_foot1: 100, k_hand1: 40, k_neck2: 20, k_legs2: 15, k_sword2: 8, k_blade2: 8, k_hand3: 10 }),
+        kshield: W({ k_head1: 80, k_foot1: 30, k_legs2: 40, k_belt2: 30, k_sword2: 8, k_blade2: 8, k_head3: 10 }),
+        kbanner: W({ k_neck2: 50, k_belt2: 40, k_hand1: 40, k_staff2: 10, k_bow2: 10, k_ring3: 10 })
+    },
+    king: W({ k_head1: 15, k_hand1: 15, k_foot1: 15, k_belt2: 20, k_legs2: 20, k_neck2: 20, k_sword2: 20, k_staff2: 20, k_bow2: 20, k_blade2: 20,
+        k_head3: 30, k_ring3: 30, k_hand3: 30, k_body3k: 25, k_body3m: 25, k_ring4: 30, k_foot4: 30 }),
+    lord: W({ k_head1: 15, k_hand1: 15, k_foot1: 15, k_belt2: 20, k_legs2: 20, k_neck2: 20, k_sword2: 25, k_staff2: 25, k_bow2: 25, k_blade2: 25,
+        k_sword3: 30, k_staff3: 30, k_bow3: 30, k_blade3: 30, k_body3k: 15, k_body3m: 15,
+        k_neck4: 30, k_pal4: 30, k_dk4: 30, k_am4: 30, k_wl4: 30, k_cl4: 30, k_ss4: 30, k_ba4: 30, k_ks4: 30, k_as4: 30 }),
+    board: [
+        { g: [[1, 2, 2, 1.5], [2, 1, 1, 1], [3, 1, 1, 0.2]],
+            m: [['stone', 3, 26], ['purse', 1, 18], ['jobbook', 1, 14], ['stone', 5, 16], ['purse2', 1, 6], ['stone', 7, 12]] },
+        { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.5], [4, 1, 1, 0.1]],
+            m: [['stone', 5, 30], ['purse', 1, 18], ['jobbook', 1, 15], ['stone', 7, 14], ['purse2', 1, 10]] },
+        { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.8], [4, 1, 1, 0.2], [5, 0, 1, 0.3]],
+            m: [['stone', 7, 30], ['purse2', 1, 15], ['jobbook', 1, 15], ['stone', 11, 20], ['stone', 16, 14]] }
+    ]
+}
 // 各副本的魂魄來源：mobs 精英種類 → 卡片、king 一般王、lord 終局王
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
@@ -475,7 +564,8 @@ const qOf = (k) => (CFG.items[k] && CFG.items[k].q) || 0
 // 這個職業穿得上嗎（cls 空白 = 不限）：通用、自己職業的、或借穿的職業（CFG.wear）
 // v1.1.1：借穿只限武器以外（弓手不能拿法杖、武士不能拿騎士劍）；伺服器 _wear_ok 同一套規則
 const clsBase = (cls) => (CFG.job.adv && CFG.job.adv[cls] ? CFG.job.adv[cls].base : cls) // 二轉沿用一轉職業的裝備（伺服器 _cls_base）
-const wearOK = (k, cls) => { const I = CFG.items[k], c = I && I.c, b = clsBase(cls); return !cls || !c || c === b || (!I.w && c === CFG.wear[b]) }
+// 第三章起：c 可以是二轉職業本身（只有它能穿）；a = 1 的裝備只有二轉職業能穿（cls 是一轉職業時不行）
+const wearOK = (k, cls) => { const I = CFG.items[k], c = I && I.c, b = clsBase(cls); return !cls || !c || ((c === cls || c === b || (!I.w && c === CFG.wear[b])) && (!I.a || b !== cls)) }
 // 同品質的候選：白裝從整個副本的白裝裡抽（只留這個職業穿得上的，權重 1）；有色裝備只從這個來源的掉落池抽。
 // CFG.nofb（v1.0.3 起）：池裡沒有這個品質就不掉——不再從整個副本補抽，王專屬裝備不會從精英身上掉出來。舊設定（沒有 nofb）維持舊行為
 const candOf = (D, pool, q, cls) => {
@@ -485,10 +575,11 @@ const candOf = (D, pool, q, cls) => {
 }
 // 這個來源・難度的機率表：精英 pe、王 pk、終局王 pl（舊設定只有 pq：王與終局王共用）；還沒開放的品質一律 0（機率不轉給其他品質，直接算沒掉）
 const boss = (src) => src === 'king' || src === 'lord'
-const tblOf = (src, diff) => at(src === 'king' ? CFG.pk || CFG.pq : src === 'lord' ? CFG.pl || CFG.pq : CFG.pe, diff).map((p, q) => (q > CFG.qmax ? 0 : p))
+// dg：副本（id 或設定）——有自己的品質機率表（第三章起 dg.pe／pk／pl）就用它的，沒有就用全域的表（伺服器 _run_drop 同一套規則）
+const tblOf = (src, diff, dg) => { const D = typeof dg === 'string' ? CFG.dg[dg] : dg, o = (k) => (D && D[k]) || CFG[k]; return at(src === 'king' ? o('pk') || CFG.pq : src === 'lord' ? o('pl') || CFG.pq : o('pe'), diff).map((p, q) => (q > CFG.qmax ? 0 : p)) }
 // 擲一次：回傳掉到的裝備 key，沒掉回傳 null
 function rollGear(D, pool, diff, rnd, src, cls) {
-    const pq = tblOf(src, diff); let r = rnd() * 100, q = -1
+    const pq = tblOf(src, diff, D); let r = rnd() * 100, q = -1
     for (let i = 0; i < pq.length; i++) { if (r < pq[i]) { q = i; break } r -= pq[i] }
     if (q < 0) return null
     const cand = candOf(D, pool, q, cls); return cand.length ? pickW(cand, (e) => e[1], rnd)[0] : null
@@ -535,7 +626,7 @@ function boardSum(board) {
 function gearOdds(dg, diff, k, cls = '') {
     const D = dgCfg(dg), out = [], q = qOf(k)
     if (q === 0 && !wearOK(k, cls)) return out
-    const p1 = (pool, src) => { const pq = tblOf(src, diff); if (!pq[q]) return 0; const cand = candOf(D, pool, q, cls), e = cand.find((c) => c[0] === k); return e ? (pq[q] / 100) * (e[1] / cand.reduce((a, c) => a + c[1], 0)) : 0 }
+    const p1 = (pool, src) => { const pq = tblOf(src, diff, D); if (!pq[q]) return 0; const cand = candOf(D, pool, q, cls), e = cand.find((c) => c[0] === k); return e ? (pq[q] / 100) * (e[1] / cand.reduce((a, c) => a + c[1], 0)) : 0 }
     for (const m in D.mobs) { const p = p1(D.mobs[m], m); if (p > 0) out.push(['elite:' + m, p]) }
     for (const b of ['king', 'lord']) { const p = p1(D[b], b); if (p > 0) out.push([b, p]) }
     const g = q <= CFG.qmax && at(D.board, diff).g.find((e) => e[0] === q)
@@ -544,7 +635,7 @@ function gearOdds(dg, diff, k, cls = '') {
     return out
 }
 // 這個難度掉得出來的品質（顯示用）：[最低, 最高]
-function qRange(diff, src) { const T = (src ? [src] : ['elite', 'king', 'lord']).map((s) => tblOf(s, diff)), a = T[0].map((_, i) => (T.some((t) => t[i] > 0) ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
+function qRange(diff, src, dg) { const T = (src ? [src] : ['elite', 'king', 'lord']).map((s) => tblOf(s, diff, dg)), a = T[0].map((_, i) => (T.some((t) => t[i] > 0) ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
 // 王專屬：只在王／終局王的掉落池、不在任何精英池裡的有色裝備（討伐委託標★）
 function bossOnly(dg, k) { const D = dgCfg(dg); return !!D && qOf(k) > 0 && D.wheel.includes(k) && !Object.values(D.mobs).some((p) => p.some((e) => e[0] === k)) }
 root.OL_LOOT = { GEAR, GEAR_NEW, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
