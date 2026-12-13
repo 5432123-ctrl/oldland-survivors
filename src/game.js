@@ -2157,7 +2157,16 @@ function director(dt) {
 }
 
 // ───────────────────────── combat ─────────────────────────
+// 飄字的顯示規則（2026-12-14）：戰鬥計算保留原本的精度，畫面上一律整數；NaN／Infinity 不顯示；很大的數字用「萬」縮短
+//   數字：四捨五入（大於 0 的至少顯示 1）；字串裡的數字（「-12.6」「護盾 -3.4」）同樣處理
+const numFmt = (v) => { const a = Math.abs(v), n = a >= 1e12 ? (v < 0 ? '-' : '') + '9999億' : a >= 1e8 ? Math.round(v / 1e8) + '億' : a >= 1e6 ? Math.round(v / 1e4) + '萬' : String(v > 0 ? Math.max(1, Math.round(v)) : Math.round(v)); return n === '-0' ? '0' : n }
+function numTxt(txt) {
+    if (typeof txt === 'number') return isFinite(txt) ? numFmt(txt) : null
+    txt = String(txt ?? ''); if (/NaN|Infinity|undefined/.test(txt)) return null
+    return /\d\.\d|\d{7}|\de[+-]?\d/.test(txt) ? txt.replace(/\d+(?:\.\d+)?(?:e[+-]?\d+)?/g, (m) => numFmt(+m)) : txt
+}
 function addNum(x, y, txt, c = '#fff', big = false) {
+    txt = numTxt(txt); if (txt === null || txt === '') return
     if (G.nums.length > 90) G.nums.shift(); G.nums.push({ x: x + rnd(-8, 8), y, txt, c, t: 0, big })
     if (SPEC.on && SPEC.nums.length < 60) SPEC.nums.push([Math.round(x), Math.round(y), txt, Math.max(0, NUMC.indexOf(c)), big ? 1 : 0])
 }
@@ -7954,7 +7963,7 @@ function lkWardHit(e, dmg) {
     b.pool -= dmg
     if ((b.nt -= 1) <= 0) { b.nt = 6; addNum(e.x, e.y - 120, '魂盾', '#b8a0ff') }
     if (b.pool <= 0) { b.brk = 1; return dmg } // 打破的這一下照原本的傷害
-    return dmg * (1 - W.cut)
+    return Math.max(1, Math.round(dmg * (1 - W.cut))) // 和哥布林王的格擋一樣取整數（以前是小數：飄字出現 37.800000000000004）
 }
 function lkWardEnd(e, m, brk) {
     const W = LK.ward, p = G.p; e.bar = null
@@ -9735,7 +9744,7 @@ function netStart() {
     NET.since = performance.now(); NET.last = ''
     // 本機開發（localhost）用獨立的頻道，測試不會出現在正式服的城鎮裡
     const town = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'dev' : 'town1'
-    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9 } townHud() } })
+    NET.c = window.OLNet.create({ base: 'oldland-survivors/v1/' + town, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {
@@ -13326,7 +13335,7 @@ async function gshopSell() {
 // 有人開張／成交／收攤時用大廳的 k 頻道丟一個提示（沒有內容），其他人延後 1–4 秒各自重抓一次。出征、觀戰、標題畫面完全不查詢也不繪製。
 const STALL_PUBLIC = true // v1.5.0 正式開放：正式站所有玩家（訪客與 Google 登入相同）；Beta 站仍只給測試玩家（伺服器的 game_config 'stall' 依站別決定，用戶端只是不顯示）
 const STALL_S = 1, STALL_CW = 112, STALL_CH = 108, STALL_AY = 92, STALL_R = 40 // 顯示倍率、圖格、腳底（圖格內 y）、碰撞半徑
-const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, polled: 0, skew: 0, loading: false, hint: 0, dx: 0, dy: 0,
+const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, polled: 0, skew: 0, loading: 0, seq: 0, tell: false, again: false, hint: 0, dx: 0, dy: 0,
     mode: '', v: null, vid: 0, sel: 0, arm: 0, busy: false, say: '', pin: 0, tap: 0,
     pick: [], name: '', tint: 0, last: 0, place: false, why: 'x', gx: 0, gy: 0 }
 // 第二版布棚：參考道具商人莉娜的橘白條紋攤，六種低彩度的條紋布（木頭顏色都一樣）。STALL_TINT 是布棚的主色（選色按鈕用），STALL_CREAM 是條紋的淺色
@@ -13356,23 +13365,32 @@ function stallSet(rows) {
     STALL.map = m; STALL.rows = list; STALL.mine = list.find((o) => o.mine) || null
     if (T.near && T.near.k === 7 && m.get(T.near.id) !== T.near) { T.near = null; show('#btnAct', false) }
 }
+// 攤位同步（2026-12-14 修正「別人開攤要重新登入才看得到」）：
+//   ① 請求沒有逾時：弱網路下一個 stall_list 卡住，STALL.loading 永遠是 true，之後的輪詢、提示、進城重抓全部被擋掉 → 只能重新整理。
+//      現在 12 秒沒回應就放棄這一次（晚到的舊回應用序號丟掉），下一次照常抓。
+//   ② 剛抓過時收到提示，以前要等下一次 60 秒輪詢（最久約 75 秒）；現在排在「上次 + 10 秒」再抓（每人最多 10 秒一次）。
+//   ③ 連線恢復、回到前景時重抓一次（斷線期間漏掉的提示）；開攤／收攤／成交的提示沒送出去（連線中斷）就在連上後補送。
 async function stallPoll(force) {
     if (state !== 'town' || !stallOn()) return
-    const t = performance.now(); if (STALL.loading || (!force && t - STALL.polled < 55000)) return
-    STALL.polled = t; STALL.loading = true
+    const t = performance.now(); if (STALL.loading && t - STALL.loading < 12000) { if (force) STALL.again = true; return } if (!force && t - STALL.polled < 55000) return
+    STALL.polled = t; STALL.loading = t; const seq = ++STALL.seq
     try {
-        const r = await OLA.rpc('stall_list', { p_cfg: !STALL.cfg })
+        const r = await Promise.race([OLA.rpc('stall_list', { p_cfg: !STALL.cfg }), wait(12000).then(() => STALL)])
+        if (seq !== STALL.seq) return // 已經有更新的請求
+        if (r === STALL) throw new Error('stall_list timeout')
         if (r && r.cfg) STALL.cfg = r.cfg
         STALL.on = !!(r && r.on && STALL.cfg); if (r && r.now) STALL.skew = r.now - Date.now()
         stallSet(STALL.on ? r.rows || [] : [])
-    } catch (e) { if (!noFn(e)) console.warn('stall list', e) }
-    STALL.loading = false; stallHud()
+    } catch (e) { if (seq !== STALL.seq) return; if (!noFn(e)) console.warn('stall list', e); STALL.polled = Math.min(STALL.polled, performance.now() - 45000) } // 失敗：約 10 秒後的輪詢再試
+    STALL.loading = 0; stallHud()
+    if (STALL.again) { STALL.again = false; stallHint() } // 抓的過程中又有變動：這次的結果可能是變動前的，稍後再抓一次
     if (STALL.place) STALL.why = 'x'
 }
-setInterval(() => { if (state === 'town' && !document.hidden) stallPoll() }, 60000)
-// 大廳提示：有攤位變動。延後一點再抓（很多人同時在村裡時錯開），而且 20 秒內最多抓一次
-function stallHint() { if (!STALL.on || STALL.hint || state !== 'town') return; STALL.hint = setTimeout(() => { STALL.hint = 0; if (performance.now() - STALL.polled > 20000) stallPoll(true); else STALL.polled = Math.min(STALL.polled, performance.now() - 40000) }, 1000 + Math.random() * 3000) }
-const stallTell = () => { if (NET.c) NET.c.pub('k', '1') }
+setInterval(() => { if (state !== 'town' || document.hidden) return; const now = stallNow() / 1000; if (STALL.rows.some((o) => o.exp && o.exp < now)) stallPoll(true); else stallPoll() }, 10000) // 每 10 秒看一次：到了 55 秒才真的向伺服器抓；有攤位到期就立刻重抓（不留幽靈攤位）
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state === 'town' && STALL.on && performance.now() - STALL.polled > 10000) stallPoll(true) }) // 手機回到前景：背景期間的提示收不到
+// 大廳提示：有攤位變動。延後 1～4 秒再抓（很多人同時在村裡時錯開），每人最多 10 秒抓一次（剛抓過就排在上次＋10 秒）
+function stallHint() { if (!STALL.on || STALL.hint || state !== 'town') return; const gap = Math.max(0, STALL.polled + 10000 - performance.now()); STALL.hint = setTimeout(() => { STALL.hint = 0; stallPoll(true) }, gap + 1000 + Math.random() * 3000) }
+const stallTell = () => { STALL.tell = !(NET.c && NET.c.pub('k', '1')) } // 沒送出去（連線中斷）：連上之後補送（netStart 的 online）
 // @stall-rule-begin（tools/stall-spot.mjs 會取出這一段，在測試裡和伺服器的 _stall_spot 逐點比對）
 // 位置規則（和伺服器的 _stall_spot 同一套）：null = 可以；area 超出範圍／blocked 出生點、出征之門／view 攤位的底部占地 fp 碰到固定設施的保護範圍
 // （建築本體與門口、樹幹、燈座、NPC 的互動空間、勇者榜與千里魔鏡的正面…；布棚、樹冠之間的自然遮擋不算）／road 底部占地踩到村道或廣場
@@ -14214,7 +14232,7 @@ function specRecv(u8) {
     if (Array.isArray(h.it)) for (const q of h.it.slice(0, 40)) { const ty = Array.isArray(q) && ITEMK[q[0]]; if (ty && isFinite(+q[1] + +q[2])) g.items.push(ty === 'gear' ? { type: 'gear', q: clamp(q[3] | 0, 0, 5), x: hx + +q[1], y: hy + +q[2], t: g.t + 1 + Math.abs(+q[1]) * 0.013 } : { type: ty, x: hx + +q[1], y: hy + +q[2], t: g.t + (+q[1]) * 0.013 }) }
     // 事件：特效、傷害數字、預警圈
     if (Array.isArray(h.fx)) for (const r of h.fx.slice(0, 40)) { const f = fxSafe(r); if (f && g.fx.length < 160) g.fx.push(f) }
-    if (Array.isArray(h.nm)) for (const q of h.nm.slice(0, 40)) { if (Array.isArray(q) && isFinite(+q[0] + +q[1])) { if (g.nums.length > 90) g.nums.shift(); g.nums.push({ x: +q[0] + rnd(-8, 8), y: +q[1], txt: cleanText(q[2], 6), c: NUMC[q[3] | 0] || '#fff', t: 0, big: !!q[4] }) } }
+    if (Array.isArray(h.nm)) for (const q of h.nm.slice(0, 40)) { if (Array.isArray(q) && isFinite(+q[0] + +q[1])) { const t = numTxt(cleanText(numTxt(q[2]) || '', 6)); if (!t) continue; if (g.nums.length > 90) g.nums.shift(); g.nums.push({ x: +q[0] + rnd(-8, 8), y: +q[1], txt: t, c: NUMC[q[3] | 0] || '#fff', t: 0, big: !!q[4] }) } }
     if (Array.isArray(h.tg)) for (const q of h.tg.slice(0, 48)) { if (q && isFinite(+q.x + +q.y + +q.R + +q.life) && +q.life > 0 && +q.life < 5 && g.telegraphs.length < 120) { const tg = { x: +q.x, y: +q.y, R: clamp(+q.R, 10, 400), t: 0, life: +q.life, c: clamp(q.c | 0, 0, 3) }; if (q.k >= 1 && q.k <= 5 && isFinite(+(q.a || 0) + +(q.w || 0) + +(q.len || 0) + +(q.pt || 0) + +(q.ri || 0))) { tg.k = q.k | 0; tg.a = +q.a || 0; tg.w = clamp(+q.w || 0, 0, 200); tg.len = clamp(+q.len || 0, 0, 1400); tg.pt = clamp(+q.pt || 0, 0, 5); tg.ri = clamp(+q.ri || 0, 0, 400) } g.telegraphs.push(tg) } }
 }
 function updateWatch(dt) {
