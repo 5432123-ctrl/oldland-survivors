@@ -2316,3 +2316,4 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px; background: none; box-shadow: none; text-align: center; width: fit-content; }
 #socPop .btn.done { opacity: .6; }
 #socPop span.btn.done { text-align: center; color: #9be08a; border-color: #9be08a66; background: none; }
+.pnb { padding: 6px 8px; margin: 0 0 6px; border: 1px solid #7fc46a55; background: #7fc46a14; color: #bfe6a8; border-radius: 4px; font-size: 12.5px; text-align: left; } /* 莉娜商店：初心者藥水價（v1.18.1） */

@@ -98,7 +98,7 @@ window.OL_QUEST = (X) => {
         { id: 'hard', ev: 'town', when: () => !!(save.dg && save.dg.goblin && save.dg.goblin.clear > 0), txt: '你通關了普通難度！討伐委託可以選更高的難度：怪物更強，戰利品也更好——裝備跟上了再去挑戰。' },
         { id: 'depot', ev: 'open:depot', txt: '倉庫：把暫時用不到的裝備與道具寄放在這裡，騰出背包空間。' },
         { id: 'mirror', ev: 'open:mirror', txt: '千里魔鏡：名單上是正在出征的勇者，點一下就能觀看他的戰鬥，學學別人怎麼打。' },
-        { id: 'potlow', ev: 'town', when: () => !!(save.gift && save.gift.novice) && ['pot_r', 'pot_o', 'pot_w'].reduce((n, k) => n + bagCnt(k), 0) < 60, txt: '治癒藥水剩不多了：道具商人莉娜有賣。紅色最便宜、適合平常補血；橙色、白色回得多，留給危急的時候。' },
+        { id: 'potlow', ev: 'town', when: () => !!(save.gift && save.gift.novice) && ['pot_r', 'pot_o', 'pot_w'].reduce((n, k) => n + bagCnt(k), 0) < 60, txt: '治癒藥水剩不多了：道具商人莉娜有賣，JOB 20 以前還有初心者優惠價。紅色最便宜、適合平常補血；橙色、白色回得多，留給危急的時候。' },
         { id: 'stall', ev: 'open:stall', txt: '攤位是其他玩家開的，看中的裝備用金幣直接買。你也可以按右側的「擺攤」賣自己的裝備。' }
     ]
 
