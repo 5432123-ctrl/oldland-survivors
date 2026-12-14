@@ -1985,7 +1985,7 @@ function newGame(dgi = 0, dfi = 0) {
     // v1.12.0：這一場的時間軸與霸王。正式場次：有新節奏規則的副本（哥布林之夜）＝ 5:00 終局王＋新版霸王（自主戰鬥 AI）。
     //   Beta 演習：原版／AI 版照舊走 6:00 的時間軸，新版／完整副本和正式場次相同。G.gk＝霸王要不要用 AI（v2：含格擋、後躍、啃肉；temper：指定個性，空白＝隨機）
     { const B = G.bd; G.pk = B ? (B.v2 ? PACE2.k : 0) : pace2(G.dg) ? PACE2.k : 0; G.gk = B ? (B.ai ? { v2: !!B.v2, temper: B.temper } : null) : G.pk ? { v2: true, temper: '' } : null }
-    if (G.bd && G.bd.ng) { G.run.ng = { form: 'dk', secs: 90, re: 30, n: 0, fired: true }; tfLoad(tfSpr(FORMS.dk, G.cls)); G.pending.push({ t: 0.2, fn: () => banner('🧪 命危演習：20 秒後模擬致命一擊') }, { t: 20, fn: () => { if (G.p && !G.p.dead) { G.p.god = 0; G.p.inv = 0; G.p.hp = 1; hurtPlayer(G.p.maxHp * 9, 'env') } } }) } // 演習：不開伺服器場次（fired：不登記）
+    if (G.bd && G.bd.ng) { G.run.ng = { form: 'dk', secs: 90, re: 30, n: 0, fired: true }; tfLoad(tfSpr(FORMS.dk, G.cls)); G.pending.push({ t: 0.2, fn: () => banner('🧪 命危演習：20 秒後模擬致命一擊') }, { t: 20, fn: () => { if (G.p && !G.p.dead && !G.ngc) { G.p.hp = 1; if (!ngGo()) hurtPlayer(G.p.maxHp * 9, 'env') } } }) } // 演習：不開伺服器場次（fired：不登記）。直接觸發降臨：一般的受傷流程會被見切、心眼、護盾、閃避擋掉
     else if (G.bd && G.bd.full) { G.pending.push({ t: 0.2, fn: () => banner('🧪 完整副本演習・' + fmtTime(LORD_T / G.pk) + ' 終局王') }) }
     else if (G.bd) bdSetup()
     if (G.run && G.run.raid) { RAID.setup(); potHud() } // 團本禁用藥水：藥水列換成「禁用」狀態
