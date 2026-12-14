@@ -29,7 +29,7 @@ const G = await mk('v-gm@example.com', '巡守者', 'gm'), T = await mk('v-teste
 await db.query(`update public.profiles set banned = true where id = $1`, [B])
 const cfg = (await q1(`select v from public.game_config where k = 'loot'`)).v
 const peekCfg = (v) => v ? db.query(`insert into public.game_config (k, v) values ('peek', $1::jsonb) on conflict (k) do update set v = excluded.v`, [JSON.stringify(v)]) : db.query(`delete from public.game_config where k = 'peek'`)
-await peekCfg({ on: { prod: 'all', beta: 'all' } }) // ①～⑥ 測內容：兩站都開；開放範圍在 ⑦ 測
+await peekCfg({ on: { prod: 'all', beta: 'all' }, rl: 100000 }) // ①～⑥ 測內容：兩站都開、頻率不設限；開放範圍在 ⑦、頻率在 ⑧ 測
 const jobOf = (lv) => ({ lv, xp: 0, xv: cfg.job.xv || 2 })
 const SAVE = {
     name: 'Hero路人', cls: 'knight', gold: 987654, dia: 4321, uid: 77, skin: 'royal',
@@ -115,7 +115,9 @@ let R
     const c1 = await q1(`select (select count(*) from public.audit_log) a, (select count(*) from public.asset_log) l`)
     ok(before.h === after.h && before.rev === after.rev && +before.updated_at === +after.updated_at, '查詢前後存檔、版本、更新時間都不變', { before, after })
     ok(c0.a === c1.a && c0.l === c1.l, '不寫任何紀錄', { c0, c1 })
-    const v = await q1(`select provolatile v, prosecdef s from pg_proc where proname = 'char_view'`); ok(v.v === 's' && v.s, '函式宣告為 stable（不能寫入）、security definer')
+    const v = await q1(`select provolatile v, prosecdef s from pg_proc where proname = 'char_view'`); ok(v.v === 'v' && v.s, '函式 security definer（volatile：只為了寫頻率紀錄）')
+    const rl = await q1(`select count(*)::int c, max(n) n from public.peek_rl`); ok(rl.c >= 1 && rl.n >= 5, '唯一的寫入是頻率紀錄 peek_rl（每個帳號一列）', rl)
+    const pr = await db.query(`select has_table_privilege('authenticated', 'public.peek_rl', 'select') a, has_table_privilege('anon', 'public.peek_rl', 'select') b`); ok(!pr.rows[0].a && !pr.rows[0].b, '頻率表玩家讀不到也寫不到')
 }
 // ── ⑦ 開放範圍（公開前只有 Beta 站的測試員）
 {
@@ -134,18 +136,67 @@ let R
     await peekCfg(null)
     const rel = fs.readFileSync(new URL('../supabase/release-peek.sql', import.meta.url), 'utf8'), relRb = fs.readFileSync(new URL('../supabase/release-peek-rollback.sql', import.meta.url), 'utf8')
     await db.exec(rel); await db.exec(rel)
+    await db.query(`delete from public.peek_rl where true`) // 上面已經呼叫很多次（正式設定沒有 rl＝每分鐘 20 次）
     ok((await can(V, 'prod.300.1')) && !(await can(P, 'beta.300.1')) && (await can(T, 'beta.300.1')), 'release-peek.sql（執行兩次）：正式站所有人、Beta 測試員')
     await db.exec(relRb)
     ok(!(await can(V, 'prod.300.1')) && !(await can(T, 'prod.300.1')) && (await can(T, 'beta.300.1')), 'release-peek-rollback.sql：正式站關閉、Beta 測試員照常')
-    await peekCfg({ on: { prod: 'all', beta: 'all' } })
+    await peekCfg({ on: { prod: 'all', beta: 'all' }, rl: 100000 })
 }
-// ── ⑧ 權限、更新檔與還原檔
+// ── ⑧ 查詢頻率上限（每個帳號每分鐘）
+{
+    await peekCfg({ on: { prod: 'all' } }); await db.query(`delete from public.peek_rl where true`)
+    const one = async (u) => (await call(u, 'char_view', { p_name: 'Hero路人' }))
+    let okN = 0, last = null; for (let i = 0; i < 25; i++) { last = await one(V); if (last.ok) okN++ }
+    ok(okN === 20 && last.ok === false && last.reason === 'slow' && !last.eq, '預設每分鐘 20 次：第 21 次起回傳 slow、不回傳任何資料', { okN, last })
+    ok((await one(Q)).ok === true, '別的帳號不受影響')
+    await db.query(`update public.peek_rl set w = now() - interval '61 seconds' where user_id = $1`, [V])
+    ok((await one(V)).ok === true, '過了一分鐘恢復')
+    ok((await q1(`select n from public.peek_rl where user_id = $1`, [V])).n === 1, '新的一分鐘從 1 重算')
+    await peekCfg({ on: { prod: 'all' }, rl: 3 }); await db.query(`delete from public.peek_rl where true`)
+    for (let i = 0; i < 3; i++) await one(V)
+    ok((await one(V)).reason === 'slow', 'game_config peek.rl 可以調整上限')
+    await peekCfg({ on: { prod: 'all' }, rl: 'x' }); await db.query(`delete from public.peek_rl where true`)
+    ok((await one(V)).ok === true, 'rl 不是數字：當成預設')
+    await peekCfg({ on: { prod: 'off' } }); await db.query(`delete from public.peek_rl where true`)
+    for (let i = 0; i < 30; i++) await one(V)
+    ok(!(await q1(`select 1 x from public.peek_rl where user_id = $1`, [V])), '關閉時不寫頻率紀錄')
+    await peekCfg({ on: { prod: 'all', beta: 'all' }, rl: 100000 })
+}
+// ── ⑨ 出征魂魄存在帳號存檔（set.soul）：走玩家真正的存檔路徑 save_put
+{
+    const row = async () => (await q1(`select data, rev from public.saves where user_id = $1`, [P]))
+    const put = async (mut) => { const r0 = await row(), d = JSON.parse(JSON.stringify(r0.data)); mut(d); return { r: await call(P, 'save_put', { p_data: d, p_rev: r0.rev }), before: r0 } }
+    const strip = (d) => { const x = JSON.parse(JSON.stringify(d)); delete x.set; return JSON.stringify(Object.keys(x).sort().map((k) => [k, x[k]])) }
+    await put(() => { }) // 先照原樣存一次：測試用的存檔是直接寫進資料庫、故意帶不合法的強化值，第一次經過 save_put 會被既有的檢查整理（強化夾在範圍內、補 ep）
+    let { r, before } = await put((d) => { d.set = { ...d.set, soul: 'rabbit' } })
+    let after = await row()
+    ok(r.ok === true && after.data.set.soul === 'rabbit', 'save_put 保存 set.soul', r)
+    if (strip(after.data) !== strip(before.data)) for (const k of new Set([...Object.keys(after.data), ...Object.keys(before.data)])) if (JSON.stringify(after.data[k]) !== JSON.stringify(before.data[k])) console.log('  diff', k, String(JSON.stringify(before.data[k])).slice(0, 200), '→', String(JSON.stringify(after.data[k])).slice(0, 200))
+    ok(strip(after.data) === strip(before.data), '只有設定變了：裝備、背包、倉庫、金幣、JOB 等其他欄位完全不變')
+    ok(JSON.stringify(after.data.set.blk) === JSON.stringify(before.data.set.blk), '同一份設定裡的封鎖名單不受影響')
+    ok((await call(V, 'char_view', { p_name: 'Hero路人' })).soul === 'rabbit', '別人看到的是存檔裡選的魂魄（本站已收服）')
+    await put((d) => { d.set.soul = 'goblin' })
+    ok((await call(V, 'char_view', { p_name: 'Hero路人' })).soul === null, '存檔寫了沒收服的魂魄（只在 Beta 收服）：正式站看不到')
+    await put((d) => { d.set.soul = 'lich' })
+    ok((await call(V, 'char_view', { p_name: 'Hero路人' })).soul === null, '存檔寫了從沒收服的魂魄：看不到（不會因為改存檔就得到魂魄）')
+    const tf0 = await q1(`select count(*)::int c from public.tf_unlocks where user_id = $1`, [P])
+    ;({ r } = await put((d) => { d.set.soul = 'x'.repeat(5000) }))
+    ok((await call(V, 'char_view', { p_name: 'Hero路人' })).soul === null, '格式不對的魂魄代碼：看不到')
+    ok((await q1(`select count(*)::int c from public.tf_unlocks where user_id = $1`, [P])).c === tf0.c, '改存檔的魂魄選擇不會新增或改變收服紀錄（魂魄資產只在 tf_unlocks）')
+    await put((d) => { d.set.soul = '' })
+    ok((await call(V, 'char_view', { p_name: 'Hero路人' })).soul === null && (await row()).data.set.soul === '', '選「不帶魂魄」：存成空字串，別人看到沒有')
+    await put((d) => { delete d.set.soul })
+    ok(!('soul' in (await row()).data.set), '舊版用戶端（不認得 soul）存檔：沒有 soul 欄位，伺服器不補也不報錯')
+    await setSave(P, SAVE)
+}
+// ── ⑩ 權限、更新檔與還原檔
 {
     const r = await db.query(`select has_function_privilege('anon', 'public.char_view(text)', 'execute') a, has_function_privilege('authenticated', 'public.char_view(text)', 'execute') u`)
     ok(!r.rows[0].a && r.rows[0].u, 'char_view：只有登入的玩家能呼叫')
     const { execSync } = await import('node:child_process')
-    const oldSchema = execSync('git show main:supabase/schema.sql', { encoding: 'utf8', maxBuffer: 64 << 20 })
-    const loot = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8'), patch = fs.readFileSync(new URL('../supabase/patch-peek.sql', import.meta.url), 'utf8')
+    // 舊版固定在查看角色之前的 main（f5a829e，v1.18.0），不跟著 main 移動（合併後 main 就已經含有 char_view）
+    const oldSchema = execSync('git show f5a829e:supabase/schema.sql', { encoding: 'utf8', maxBuffer: 64 << 20 })
+    const loot = execSync('git show f5a829e:supabase/loot.sql', { encoding: 'utf8', maxBuffer: 64 << 20 }), patch = fs.readFileSync(new URL('../supabase/patch-peek.sql', import.meta.url), 'utf8')
     const rollback = fs.readFileSync(new URL('../supabase/patch-peek-rollback.sql', import.meta.url), 'utf8')
     const A = await boot({ sql: [oldSchema, loot] })
     await A.db.exec(patch.replace(/notify pgrst[^;]*;/, '')); await A.db.exec(patch.replace(/notify pgrst[^;]*;/, ''))

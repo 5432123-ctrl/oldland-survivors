@@ -10064,9 +10064,18 @@ grant execute on function public.chat_key(text, text), public.chat_who(jsonb), p
 -- 只公開必要的：不回傳帳號 id、語音代號、email、登入方式、背包、倉庫、金幣、鑽石、信件、存檔的其他欄位。
 -- 以角色名稱查詢（全服唯一、不分大小寫；四個入口顯示的名字本來就來自伺服器：聊天與城鎮＝chat_who、勇者榜＝rank_get、團本＝raid_members）。
 -- 開放範圍由 game_config 'peek' 決定（依站別：all／tester／off）；沒有這一列時只有 Beta 站的測試員能用——正式公開＝寫入這一列（release SQL）。
--- 只讀、不寫入、不鎖任何東西：一次是一筆存檔的主鍵查詢＋幾個依帳號的小查詢。停權帳號查不到。現階段沒有隱藏裝備的選項（PVP 上線時再評估）。
+-- 頻率上限（v1.19.0）：每個帳號每分鐘最多 game_config 'peek'.rl 次（預設 20），記在 peek_rl（每個帳號一列）；這是唯一的寫入。
+-- 除了頻率紀錄，只讀、不寫入、不鎖任何東西：一次是一筆存檔的主鍵查詢＋幾個依帳號的小查詢。停權帳號查不到。現階段沒有隱藏裝備的選項（PVP 上線時再評估）。
+-- 查詢頻率（每個帳號一列：目前這一分鐘的起點與次數）。只有 char_view 會寫；用戶端讀不到。
+create table if not exists public.peek_rl (
+    user_id uuid primary key references auth.users (id) on delete cascade,
+    w       timestamptz not null default now(),
+    n       integer not null default 0
+);
+alter table public.peek_rl enable row level security;
+revoke all on table public.peek_rl from public, anon, authenticated;
 create or replace function public.char_view(p_name text) returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid();
     me  public.profiles;
@@ -10086,15 +10095,24 @@ declare
     x   jsonb;
     rk  jsonb;
     lc  jsonb := (select g.v from public.game_config g where g.k = 'loot');
+    pc  jsonb := (select g.v from public.game_config g where g.k = 'peek');
+    k   integer;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into me from public.profiles where id = uid;
     if not found or me.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     -- 開放範圍（game_config 'peek'：{"on": {"prod": "all"|"tester"|"off", "beta": …}}）；沒有設定＝只有 Beta 站的測試員（公開前）
-    if not coalesce((select case g.v -> 'on' ->> ev when 'all' then true when 'tester' then me.role in ('tester', 'gm') else false end
-                     from public.game_config g where g.k = 'peek'), ev = 'beta' and me.role in ('tester', 'gm')) then
+    if not coalesce(case pc -> 'on' ->> ev when 'all' then true when 'tester' then me.role in ('tester', 'gm') when 'off' then false end,
+                    ev = 'beta' and me.role in ('tester', 'gm')) then
         return jsonb_build_object('ok', false, 'reason', 'off');
     end if;
+    -- 頻率上限：每個帳號每分鐘 rl 次（預設 20；用戶端同一位 60 秒內不重查，正常點開遠低於此）。超過回傳 slow，不查詢
+    insert into public.peek_rl as r (user_id, w, n) values (uid, now(), 1)
+        on conflict (user_id) do update set
+            w = case when r.w <= now() - interval '1 minute' then now() else r.w end,
+            n = case when r.w <= now() - interval '1 minute' then 1 else r.n + 1 end
+        returning r.n into k;
+    if k > (case when jsonb_typeof(pc -> 'rl') = 'number' then greatest((pc ->> 'rl')::numeric, 1) else 20 end) then return jsonb_build_object('ok', false, 'reason', 'slow'); end if;
     if coalesce(p_name, '') = '' or char_length(p_name) > 20 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     select * into p from public.profiles where lower(name) = lower(p_name);
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'gone'); end if;
