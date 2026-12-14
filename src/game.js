@@ -12349,7 +12349,7 @@ function enterTown(fromBattle) {
     const rf = metaRefund(); boxClaim()
     tfSync(); tfPvStop(); awSync()
     if (RAID) RAID.town()
-    playBgm('menu'); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500)
+    playBgm('menu'); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500); refTry()
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -16043,8 +16043,10 @@ async function acctSync(fresh) {
     } catch (e) {
         console.warn('account sync', e)
         if (OLA.user) { ACCT.err = '連不上帳號伺服器'; ACCT.timer = setTimeout(() => acctSync(false), 20000) } // 有快取就先玩，連上後補同步
-    } finally { ACCT.syncing = false; acctUI(); v101Hud(); if (state === 'town') { mailHud(); mailPoll(true) } }
+    } finally { ACCT.syncing = false; acctUI(); v101Hud(); if (state === 'town') { mailHud(); mailPoll(true) } refTry() }
 }
+// 玩家來源歸因（營運數據 v1）：帳號就緒、在城鎮或登入畫面時送一次暫存的 ref／utm（沒有暫存就什麼都不做；戰鬥中不送）。見 src/account.js refSend
+const refTry = () => { if (OLA && OLA.refSend && ACCT.ready && (state === 'town' || state === 'menu')) OLA.refSend() }
 // ── 訪客帳號（v1.0.6）：Supabase 匿名帳號，和 Google 玩家同一套伺服器規則。以下只處理「帳號管理」：綁定 Google、提醒、登出警告、綁定衝突。
 // 不可以拿 acctGuest() 去改變任何遊戲規則或權益（AI自我開發/共通開發準則Skill）。
 const acctGuest = () => !!(ACCT.user && ACCT.user.anon)

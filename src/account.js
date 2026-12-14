@@ -84,8 +84,31 @@ async function token() {
     return session.access_token
 }
 
+// 玩家來源歸因（營運數據 v1）：網址上的 ref／utm_* 只在「這個瀏覽器還沒有任何 OLDLAND 帳號」時記下（老玩家點了活動連結不算新來源），
+// 已經記過就不覆蓋（第一次接觸），7 天內沒建立帳號就作廢。帳號建立後由伺服器 account_ref 決定收不收（只記一次、只接受建立 24 小時內的帳號）。
+// 不記完整網址、referrer、裝置資訊；失敗不提示玩家、不影響遊玩。
+const RKEY = 'oldland-survivors-ref', RTTL = 7 * 864e5
+function refGrab(q) {
+    try {
+        const r = (q.get('ref') || '').slice(0, 256), u = {}
+        for (const k of ['source', 'medium', 'campaign', 'content']) { const v = q.get('utm_' + k); if (v) u[k] = v.slice(0, 256) }
+        if (!r && !Object.keys(u).length) return
+        if (readSession() || readParks().length || localStorage.getItem(RKEY)) return
+        localStorage.setItem(RKEY, JSON.stringify({ r, u, t: Date.now() }))
+    } catch (_) { }
+}
+let refBusy = false
 const api = {
     enabled,
+    // 帳號就緒、不在戰鬥時呼叫（遊戲端判斷時機）。伺服器回 true／false 都清掉暫存；網路或伺服器錯誤保留，下次再試
+    async refSend() {
+        if (!session || refBusy) return
+        const o = readJ(RKEY); if (!o) return
+        if (!(o.t > Date.now() - RTTL)) { localStorage.removeItem(RKEY); return }
+        refBusy = true
+        try { const r = await api.rpc('account_ref', { p_ref: String(o.r || ''), p_utm: o.u && typeof o.u === 'object' ? o.u : {} }); if (typeof r === 'boolean') localStorage.removeItem(RKEY) }
+        catch (_) { } finally { refBusy = false }
+    },
     get user() { return session ? session.user : null },
     onChange(f) { subs.push(f) },
     // Google 會擋掉 LINE／Facebook 等 App 內建瀏覽器的登入
@@ -105,6 +128,7 @@ const api = {
         const code = q.get('code'), err = q.get('error_description') || q.get('error') || h.get('error_description') || h.get('error')
         const ecode = q.get('error_code') || h.get('error_code') || ''
         const out = {}
+        refGrab(q)
         // 接續連結（?go=接續碼）：接續碼只用一次，馬上從網址列拿掉；重新整理時從 sessionStorage 取回
         {
             const go = q.get('go'), ob = q.has('openExternalBrowser')
