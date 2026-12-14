@@ -233,10 +233,15 @@ let ev1
         const r = await db.query(`select has_function_privilege('anon', 'public.${f}', 'execute') a, has_function_privilege('authenticated', 'public.${f}', 'execute') u`)
         ok(!r.rows[0].a && r.rows[0].u, `${f}：只有登入的玩家能呼叫`)
     }
-    // 舊版（main 的 schema.sql）＋更新檔兩次 == 整份新版
+    // 舊版＋更新檔兩次 == 整份新版。基準固定在 commit，不跟著 main 移動：
+    //   舊版＝合併社群安全之前的 main（7a11fdb＝27212a3^1）；新版＝v1.18.0 發布時的整份 schema（27212a3）。
+    //   以前用 main 當舊版、工作目錄當新版；v1.18.0 合併進 main、之後又加了別的函式（查看角色 char_view），兩邊就不再是「更新檔前後」。
+    //   比對方式與標準不變（函式定義 md5、資料表欄位全部相同，還原後全部回到舊版），只把兩端固定在正確的版本。
     const { execSync } = await import('node:child_process')
-    const oldSchema = execSync('git show main:supabase/schema.sql', { encoding: 'utf8', maxBuffer: 64 << 20 })
-    const loot = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8'), patch = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8')
+    const at = (c, f) => execSync(`git show ${c}:${f}`, { encoding: 'utf8', maxBuffer: 64 << 20 })
+    const BASE = '7a11fdb', REL = '27212a3'
+    const oldSchema = at(BASE, 'supabase/schema.sql'), loot = at(BASE, 'supabase/loot.sql')
+    const patch = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8')
     const rollback = fs.readFileSync(new URL('../supabase/patch-social-rollback.sql', import.meta.url), 'utf8')
     const A = await boot({ sql: [oldSchema, loot] })
     // 舊版裡先放一筆語音檢舉：更新後要保留、src = voice
@@ -245,7 +250,8 @@ let ev1
     await A.db.exec(patch.replace(/notify pgrst[^;]*;/, '')); await A.db.exec(patch.replace(/notify pgrst[^;]*;/, ''))
     const fdef = async (D) => (await D.db.query(`select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' f, md5(pg_get_functiondef(p.oid)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map((r) => r.f + ':' + r.h)
     const cols = async (D) => (await D.db.query(`select table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '') c from information_schema.columns where table_schema = 'public' order by 1`)).rows.map((r) => r.c)
-    const fa = await fdef(A), fb = await fdef({ db }), ca = await cols(A), cb = await cols({ db })
+    const N = await boot({ sql: [at(REL, 'supabase/schema.sql'), at(REL, 'supabase/loot.sql')] }) // v1.18.0 發布時的整份新版
+    const fa = await fdef(A), fb = await fdef(N), ca = await cols(A), cb = await cols(N)
     const dif = (x, y) => x.filter((v) => !y.includes(v))
     ok(dif(fa, fb).length === 0 && dif(fb, fa).length === 0, '舊版＋更新檔（執行兩次）的函式和整份新版完全相同', { only_patch: dif(fa, fb).slice(0, 5), only_new: dif(fb, fa).slice(0, 5) })
     ok(dif(ca, cb).length === 0 && dif(cb, ca).length === 0, '舊版＋更新檔的資料表欄位和整份新版完全相同', { a: dif(ca, cb).slice(0, 5), b: dif(cb, ca).slice(0, 5) })
