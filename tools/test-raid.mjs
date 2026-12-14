@@ -309,11 +309,15 @@ ok(!r.rows[0].a && !r.rows[0].b && !r.rows[0].c, '內部函式、未登入、資
 r = await rpc(null, 'raid_state', {}); ok(r.status !== 200, '未登入不能呼叫')
 {
     const schema = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), patch = fs.readFileSync(new URL('../supabase/patch-raid.sql', import.meta.url), 'utf8')
+    // v1.18.2：停機維護（patch-maint.sql）改了團本段落的 _raid_gate、raid_end——正式資料庫的順序是 patch-raid.sql → … → patch-maint.sql，「更新檔」＝依序執行
+    const maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     const a = schema.indexOf('-- @raid-begin'), z = schema.indexOf('-- @raid-end')
-    ok(a > 0 && patch.includes(schema.slice(a, z + 12)), 'patch-raid.sql 含 schema.sql 的團本段落（gen-patch-raid.mjs）')
+    const blocks = schema.replace(/\r\n/g, '\n').slice(a, z + 12).split(/(?=\ncreate or replace function )/).map((b) => (b.startsWith('\ncreate') && b.includes('\nend $$;') ? b.slice(0, b.indexOf('\nend $$;') + 8) : b))
+    const p0 = patch.replace(/\r\n/g, '\n')
+    ok(a > 0 && blocks.every((b) => p0.includes(b) || maint.includes(b.replace(/^\n/, ''))), 'patch-raid.sql（＋之後的 patch-maint.sql）含 schema.sql 的團本段落（gen-patch-raid.mjs）', blocks.filter((b) => !p0.includes(b) && !maint.includes(b.replace(/^\n/, ''))).map((b) => b.slice(0, 80)))
     const before = (await one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f'`)).h
     const wk = (await one(`select count(*)::int c from public.raid_week`)).c
-    await db.exec(patch); await db.exec(patch)
+    await db.exec(patch); await db.exec(maint); await db.exec(patch); await db.exec(maint)
     const after = (await one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f'`)).h
     ok(before === after && (await one(`select count(*)::int c from public.raid_week`)).c === wk && (await one(`select v -> 'on' ->> 'prod' p from public.game_config where k = 'raid'`)).p === 'all', '更新檔重複執行兩次：函式不變、資料與設定不被覆蓋')
     const rb = fs.readFileSync(new URL('../supabase/patch-raid-rollback.sql', import.meta.url), 'utf8')

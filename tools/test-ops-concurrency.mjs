@@ -23,6 +23,7 @@ if (r0.status !== 0) throw new Error('initdb：' + r0.stderr)
 r0 = spawnSync(BIN + '/pg_ctl', ['-D', DATA, '-o', `-p ${PORT} -c max_connections=60`, '-l', path.join(DATA, 'log.txt'), '-w', 'start'], { stdio: 'ignore' })
 if (r0.status !== 0) throw new Error('pg_ctl start 失敗（看 ' + path.join(DATA, 'log.txt') + '）')
 const stop = () => spawnSync(BIN + '/pg_ctl', ['-D', DATA, '-m', 'fast', 'stop'], { stdio: 'ignore' })
+process.on('exit', () => stop()) // 中途出錯也關掉拋棄式叢集
 const run = (sql) => new Promise((res) => {
     const p = spawn(PSQL, ['-h', 'localhost', '-p', PORT, '-U', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { env: { ...process.env, PGCLIENTENCODING: 'UTF8' } })
     let out = '', err = ''; p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { err += d })
@@ -31,7 +32,7 @@ const run = (sql) => new Promise((res) => {
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR')) throw new Error(r.err.split('\n').filter((l) => /ERROR|LINE|\^|CONTEXT/.test(l)).join('\n').slice(0, 1500)); return r.out.trim() }
 const qj = async (sql) => JSON.parse((await q(`select coalesce(json_agg(t), '[]')::text from (${sql}) t`)) || '[]')
 // PostgreSQL 10 的觸發器語法是 execute procedure（Supabase 的 15+ 兩種都接受）
-const S = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/execute function public\._cfg_log\(\)/g, 'execute procedure public._cfg_log()')
+const S = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/execute function public\.(\w+)\(\)/g, 'execute procedure public.$1()')
 const L = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')
 await q(`create extension if not exists pgcrypto;
 create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select public.digest($1, 'sha256') $$; -- PostgreSQL 10 沒有 sha256()（11 起內建）
@@ -177,6 +178,31 @@ for (let round = 0; round < 4; round++) {
     ok((await mailGold(GM)) === 0 && g0 - (await goldSum()) === 2400, `[${round + 1}] 轉換後 GM 沒有未領的所得信，玩家金幣總共少 2400（全額回收）`, [await mailGold(GM)])
     ok(+(await q(`select count(*) from public.ops_events where dkey = 'stall_sink:${op.stall}'`)) === 1, `[${round + 1}] 經濟調控事件只記一筆`)
     void sunk
+}
+
+// ── 6. v1.18.2 停機維護：購買進行中立即停機；結束維護（獨占鎖）進行中送來的購買
+for (let round = 0; round < 2; round++) {
+    await clean(); await normal(GM)
+    const gen0 = (await qj(`select public.restart_state('prod') r`))[0].r.gen
+    const CL0 = `prod.225.${gen0}`
+    const sel = await user('player', '賣家', mkSave({ gold: 2000, uid: 300, bag: bagOf([{ u: 201, k: G3 }, { u: 202, k: G3 }]) }))
+    const b = await user('player', '買家', mkSave({ gold: 5000, uid: 400 }))
+    const r1 = await rpc(sel, 'stall_open', { p_name: '維護小舖', p_x: X, p_y: Y, p_tint: 1, p_items: [{ u: 201, price: 1000 }, { u: 202, price: 1000 }], p_rev: await rev(sel) }, 0, CL0)
+    const [i1, i2] = (await qj(`select id from public.stall_items where stall_id = ${r1.stall} order by id`)).map((x) => x.id)
+    const g0 = await goldSum()
+    const [rbuy, rset] = await Promise.all([rpc(b, 'stall_buy', { p_item: i1, p_price: 1000, p_rev: await rev(b) }, 2, CL0),
+        wait(400).then(() => rpc(GM, 'gm_restart_set', { p_ch: 'prod', p_minutes: 0, p_reason: '並發測試：立即停機', p_msg: '', p_min_v: 0, p_lock: 0, p_maint: 30 }, 0, CL0))])
+    const sb = await save(b)
+    ok(rbuy.ok && rset.ok && sb.data.gold === 4000 && bagHas(sb.data, G3) === 1 && g0 - (await goldSum()) === 1000 && (await mailGold(sel)) === 950,
+        `[${round + 1}] 購買進行中立即停機：這筆交易完整成交（扣款、商品、所得信都在）`, [rbuy, rset])
+    const CL1 = `prod.225.${rset.id}`
+    const blocked = await rpc(b, 'stall_buy', { p_item: i2, p_price: 1000, p_rev: await rev(b) }, 0, CL1)
+    ok(blocked.reason === 'ops', `[${round + 1}] 維護開始後（重新載入的新用戶端）購買被擋`, blocked)
+    const rb2 = await rev(b)
+    const [rend, rbuy2] = await Promise.all([rpc(GM, 'gm_maint_end', { p_id: rset.id, p_reason: '並發測試結束' }, 2, CL1), wait(400).then(() => rpc(b, 'stall_buy', { p_item: i2, p_price: 1000, p_rev: rb2 }, 0, CL1))])
+    const sb2 = await save(b)
+    ok(rend.ok && rbuy2.ok && rbuy2._t >= rend._t && sb2.data.gold === 3000 && bagHas(sb2.data, G3) === 2,
+        `[${round + 1}] 結束維護進行中送來的購買：等結束完成，用新的狀態判斷 → 成交一次`, [rend, rbuy2])
 }
 
 await normal(GM)

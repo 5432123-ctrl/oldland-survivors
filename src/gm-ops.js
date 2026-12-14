@@ -18,9 +18,9 @@ const GROUPS = [
 const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
 const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
-const FEAT = { dungeon: '新副本入場', market: '玩家市場', enhance: '強化', mail: '信件領取', shop: '商店買賣' }
+const FEAT = { dungeon: '新副本入場', raid: '團本入場', market: '玩家市場', enhance: '強化（含祝福、合成）', shop: '商店買賣', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職書與回溯', voice: '語音', chat: '聊天' } // v1.18.2 起每一項都由伺服器個別擋下
 const OC = { win: '通關', dead: '陣亡', retreat: '撤退', restart: '重啟中斷', end: '結束（舊版用戶端未回報方式）', claim: '斷線後補領', emg: '緊急維護前開始', void: '空場（沒有戰利品）', '（未記錄）': '（2026-12-08 之前，未記錄）' }
-const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註' }
+const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', maint: '停機維護', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註' }
 const NT = { none: '不通知', digest: '納入摘要', decide: '需要決策', urgent: '緊急' }, NS = { none: '—', pending: '等待送出（尚未串接通道）', sent: '已送達', failed: '送出失敗' }
 const EST = { open: '待處理', watch: '觀察中', closed: '已結案', all: '全部' }
 const SITE = { prod: '正式站', beta: 'Beta', all: '兩站' }
@@ -76,7 +76,11 @@ function render(body, tab, X) {
             box.textContent = ''
             const ops = O.ops || {}, emg = ops.prod && ops.prod.mode === 'emergency'
             const st = card(box, '遊戲狀態', emg ? 'all' : '')
-            kv(st, '正式站', opsTxt(ops.prod), emg ? 'hot' : ''); kv(st, 'Beta', opsTxt(ops.beta))
+            const stv = [kv(st, '正式站', opsTxt(ops.prod), emg ? 'hot' : ''), kv(st, 'Beta', opsTxt(ops.beta))]
+            ;['prod', 'beta'].forEach((c, i) => rpc('restart_state', { p_ch: c }).then((x) => { // 停機維護（v1.18.2）不在 game_config 的 ops 裡：打開總覽時各問一次（公開函式，不輪詢）
+                const m = x && x.ops && x.ops.maint; if (!m || !stv[i].isConnected) return
+                stv[i].textContent = `停機維護中（${m.reason || ''}・預計 ${new Date(m.eta).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })} 恢復）`; stv[i].parentNode.classList.add('hot')
+            }, () => { }))
             if ((O.restart || []).length) kv(st, '排定的重啟', O.restart.map((r) => `${SITE[r.ch] || r.ch} ${day(r.at)}`).join('、'), 'hot')
             kv(st, '資料庫', `${fmt(O.db_mb)} MB`)
             const P = O.players || {}, R = O.runs || {}, SV = O.saves || {}
@@ -508,6 +512,123 @@ function render(body, tab, X) {
         }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
         return
     }
+    // ── 停機維護（v1.18.2）：排定（倒數、停止入場、預計時長）→ 維護中（延長、改說明、結束）。伺服器：gm_restart_set（p_maint）、gm_maint_set、gm_maint_end、gm_restart_cancel
+    //   操作後透過大廳通知所有人立刻重新查詢（X.hint('rs')），遊戲內再請自己這一頁重查（X.rsPoll）。正式站與兩站要打出站名確認（和緊急維護一樣）。
+    function maintCard(box, G) {
+        const MT = G.maint || {}, skew = G.now ? new Date(G.now).getTime() - Date.now() : 0, now = () => Date.now() + skew
+        const clock = (t) => new Date(t - skew).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+        const cdf = (s) => { s = Math.max(0, Math.ceil(s)); const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0; return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') }
+        const ping = () => { if (X.hint) X.hint('rs', '1'); if (X.rsPoll) X.rsPoll() }
+        const typed = (sites) => { const w = SITE[sites.length > 1 ? 'all' : sites[0]]; return sites.every((s) => s === 'beta') || prompt(`這會影響「${sites.map((s) => SITE[s]).join('、')}」的所有玩家。確定請輸入：${w}`) === w }
+        const mc = card(box, '🛠 停機維護', Object.values(MT).some((m) => m && m.st === 'maint') ? 'all' : '')
+        const ticks = []
+        const ME = S.me && [MT.prod, MT.beta].some((m) => m && m.id === S.me.id && m.st === 'maint') ? S.me : (S.me = null)
+        for (const m of [MT.prod, MT.beta].filter(Boolean)) {
+            const c = add(mc, 'div', 'rsnow'), hd = add(c, 'div', 'hd'); add(hd, 'span', '', `${SITE[m.ch]}・${m.st === 'maint' ? '維護中' : '等待開始'}`); add(hd, 'b', '', m.reason)
+            const cd = add(c, 'div', 'cd')
+            ticks.push(() => {
+                const toEta = (m.eta - now()) / 1000, toAt = (m.at - now()) / 1000
+                if (m.st === 'wait' && toAt <= 0) return true
+                cd.innerHTML = m.st === 'maint' ? `${toEta > 0 ? cdf(toEta) : '已超過預計時間'}<small>${clock(m.at)} 開始・預計 ${clock(m.eta)} 恢復（${toEta > 0 ? '剩餘時間' : '請延長或結束'}）・已維護 ${cdf((now() - m.at) / 1000)}</small>`
+                    : `${cdf(toAt)}<small>預定 ${clock(m.at)} 開始・${toAt <= m.lock ? '已停止入場' : `開始前 ${Math.round(m.lock / 60)} 分鐘停止入場`}・預計維護 ${Math.round((m.eta - m.at) / 60000)} 分鐘（到 ${clock(m.eta)}）</small>`
+            })
+            if (m.msg) add(c, 'div', 'gmbody', m.msg)
+            add(c, 'div', 'gmnote', `由 ${m.by} 在 ${day(m.set)} 排定${m.min_v ? '・要求版本 ' + m.min_v : ''}`)
+            const bt = add(c, 'div', 'gmbtns wrap')
+            const setEta = async (mins, msg) => {
+                try { const r = await rpc('gm_maint_set', { p_id: m.id, p_eta: mins, p_msg: msg == null ? null : msg }); note(r.ok ? `已更新：預計 ${clock(r.eta)} 恢復` : ({ bad: '時間不對（1～2880 分鐘，而且要晚於開始時間）', gone: '這次維護已經結束或取消' })[r.reason] || r.reason, 5000) } catch (e) { note(errMsg(e)) }
+                ping(); go('ops')
+            }
+            const left = () => Math.max(1, Math.ceil((m.eta - now()) / 60000))
+            if (m.st === 'maint') {
+                for (const k of [15, 30, 60]) add(bt, 'button', 'btn', `延長 +${k} 分`).onclick = () => setEta(left() + k)
+                add(bt, 'button', 'btn', '改預計時間').onclick = () => { const v = prompt('從現在起幾分鐘後恢復？（1～2880，可以縮短；只是給玩家的預告，不會自動結束）', String(left())); if (v != null && +v >= 1) setEta(Math.floor(+v)) }
+                add(bt, 'button', 'btn', '改說明').onclick = () => { const v = prompt('給玩家看的說明（500 字內，維護畫面上顯示）', m.msg || ''); if (v != null) setEta(left(), v.trim()) }
+                if (!ME || ME.id !== m.id) add(bt, 'button', 'btn', '結束維護…').onclick = () => { S.me = { id: m.id, ch: m.ch, why: '驗證完成，恢復營運', v: false, ver: 0 }; go('ops') }
+            } else {
+                add(bt, 'button', 'btn', '取消這次維護').onclick = async () => {
+                    if (!confirm(`取消「${SITE[m.ch]}」${clock(m.at)} 的停機維護？\n所有玩家會收到「已取消」的通知。`)) return
+                    try { const r = await rpc('gm_restart_cancel', { p_id: m.id }); note(r.ok ? '已取消' : '這次維護已經開始或已被取消', 5000) } catch (e) { note(errMsg(e)) }
+                    ping(); go('ops')
+                }
+            }
+            if (ME && ME.id === m.id) { // 結束維護的確認
+                const f = add(c, 'div', 'gmchk')
+                add(f, 'div', 'gmchk-t', '結束維護、恢復營運')
+                const ri = stop(add(f, 'input', 'field')); ri.maxLength = 200; ri.value = ME.why; ri.placeholder = '說明（必填，留在紀錄）'; ri.oninput = () => { ME.why = ri.value }; ri.style.width = '100%'
+                const l = add(f, 'label', 'gmck'), cb = add(l, 'input', ''); cb.type = 'checkbox'; cb.checked = ME.v; add(l, 'span', '', '要求玩家使用線上最新版本（維護期間有部署新版時勾選；舊版要更新後才能遊戲）')
+                add(f, 'div', 'gmnote', ME.v ? (ME.ver ? `線上版本 ${ME.ver}：結束後低於這個版本的用戶端不能出征、交易與強化，會自動更新。` : '正在讀取線上版本…') : '不提高版本要求（玩家照常繼續；線上有新版時，遊戲會在維護結束後自動存檔並更新）。')
+                cb.onchange = async () => { ME.v = cb.checked; ME.ver = 0; go('ops'); if (ME.v && X.deployed) { ME.ver = await X.deployed(m.ch); go('ops') } }
+                add(f, 'div', 'gmnote warn', '結束後一般玩家立即可以遊戲；維護期間被擋住的時間會補回戰利品寄存信的領取期限與攤位營業時間。')
+                const b2 = add(f, 'div', 'gmbtns'); add(b2, 'button', 'btn', '返回').onclick = () => { S.me = null; go('ops') }
+                const ok = add(b2, 'button', 'btn big', '結束維護')
+                ok.onclick = async () => {
+                    if (ME.why.trim().length < 2) return note('請填說明')
+                    if (ME.v && !ME.ver) return note('讀不到線上版本，請稍後再試或取消勾選')
+                    if (!typed([m.ch])) return
+                    ok.disabled = true
+                    try { const r = await rpc('gm_maint_end', { p_id: m.id, p_reason: ME.why.trim(), p_min_v: ME.v ? ME.ver : 0 }); note(r.ok ? `已結束維護${r.shift && (r.shift.mail || r.shift.market) ? `（補回期限：寄存信 ${r.shift.mail} 封、攤位 ${r.shift.market} 個）` : ''}` : ({ wait: '維護還沒開始（請用取消）', gone: '這次維護已經結束或取消', bad: '說明要 2～200 字' })[r.reason] || r.reason, 6000); if (r.ok) S.me = null } catch (e) { note(errMsg(e)) }
+                    ping(); go('ops')
+                }
+            }
+        }
+        // 排定新的停機維護
+        const F = S.mf = S.mf || { site: 'beta', min: 15, lock: 5, dur: 60, reason: '', msg: '', ok: false }
+        const sites = F.site === 'all' ? ['prod', 'beta'] : [F.site]
+        if (F.ok) { // 預覽確認
+            const p = add(mc, 'div', 'gmchk all'); add(p, 'div', 'gmchk-t', '請確認停機維護內容')
+            kv(p, '範圍', sites.map((s) => SITE[s]).join('＋') + '的所有玩家', 'hot')
+            kv(p, '開始', F.min ? `${F.min} 分鐘後（約 ${clock(now() + F.min * 60000)}）` : '立即（不倒數）', F.min ? '' : 'hot')
+            kv(p, '停止入場', F.min ? (F.lock >= F.min ? '立即' : F.lock ? `開始前 ${F.lock} 分鐘` : '不提前停止') : '立即')
+            kv(p, '預計維護', `${F.dur} 分鐘（約 ${clock(now() + (F.min + F.dur) * 60000)} 恢復；只是預告，由 GM 按「結束維護」）`)
+            kv(p, '原因', F.reason.trim()); add(p, 'div', 'gmbody', F.msg.trim() || '（沒有給玩家的說明，維護畫面會顯示原因）')
+            add(p, 'div', 'gmnote warn', '到點時所有玩家停止操作：戰鬥中的場次照撤退結算（保留戰利品與經驗）、自動存檔、重新載入，然後顯示維護畫面。維護期間一般玩家的所有遊戲操作由伺服器拒絕；GM 可以按「進入驗證模式」進遊戲驗證。')
+            const b = add(p, 'div', 'gmbtns'); add(b, 'button', 'btn', '返回修改').onclick = () => { F.ok = false; go('ops') }
+            const send = add(b, 'button', 'btn big', '確認排定')
+            send.onclick = async () => {
+                if (!typed(sites)) return
+                send.disabled = true; let done = 0
+                for (const s of sites) {
+                    try {
+                        const r = await rpc('gm_restart_set', { p_ch: s, p_minutes: F.min, p_reason: F.reason.trim(), p_msg: F.msg.trim(), p_min_v: 0, p_lock: Math.min(F.lock, F.min), p_maint: F.dur })
+                        if (r.ok) done++; else note(`${SITE[s]}：` + (({ bad: '內容不符合規則（開始 0～1440 分鐘、停止入場不超過倒數、時長 5～2880 分鐘、原因 80 字內、說明 500 字內）', prod_off: '正式站的重啟尚未開放', busy: '這一站已經在維護中（請延長或結束目前的維護）' })[r.reason] || r.reason), 8000)
+                    } catch (e) { note(errMsg(e), 8000) }
+                }
+                if (done) { note(`已排定停機維護（${sites.map((s) => SITE[s]).join('、')}）`, 6000); S.mf = null }
+                ping(); go('ops')
+            }
+        } else {
+            add(mc, 'div', 'gml', '排定停機維護')
+            const sr = add(mc, 'div', 'rschips'); add(sr, 'span', 'gmnote', '範圍：')
+            for (const k of ['beta', 'prod', 'all']) { const b = add(sr, 'button', 'gmtab' + (F.site === k ? ' on' : ''), SITE[k]); b.disabled = k !== 'beta' && !G.rs_prod; b.onclick = () => { F.site = k; go('ops') } }
+            if (sites.some((s) => MT[s] && MT[s].st === 'maint')) add(mc, 'div', 'gmnote warn', '這一站已經在維護中：請用上面的延長或結束。')
+            else if (sites.some((s) => MT[s])) add(mc, 'div', 'gmnote warn', '這一站已經有等待中的停機維護：送出後會取代原本的排程。')
+            if (F.site !== 'beta') add(mc, 'div', 'gmnote warn', '正式站的停機維護會擋住所有玩家（兩站共用資料庫：正式站的維護也擋 Beta 的請求）。測試請選 Beta。')
+            const num = (lab, k, chips, min, max, hint) => {
+                add(mc, 'div', 'gml', lab).insertAdjacentHTML('beforeend', hint ? `<small>${hint}</small>` : '')
+                const r = add(mc, 'div', 'rschips'), i = stop(add(r, 'input', 'field')); i.type = 'number'; i.min = min; i.max = max; i.inputMode = 'numeric'; i.value = F[k]; i.style.width = '6em'; add(r, 'span', '', '分鐘')
+                i.oninput = () => { F[k] = Math.floor(+i.value) || 0; for (const b of r.querySelectorAll('.gmtab')) b.classList.toggle('on', +b.dataset.v === F[k]) }
+                for (const v of chips) { const b = add(r, 'button', 'gmtab' + (F[k] === v ? ' on' : ''), v === 0 && k === 'min' ? '立即' : String(v)); b.dataset.v = v; b.onclick = () => { F[k] = v; i.value = v; i.oninput() } }
+            }
+            num('幾分鐘後開始', 'min', [0, 5, 10, 15, 30, 60], 0, 1440, '0 = 立即停機（不倒數，緊急修正用）')
+            num('開始前幾分鐘停止副本入場', 'lock', [0, 5, 10, 15], 0, 1440, '一場正常討伐約 12 分鐘')
+            num('預計維護多久', 'dur', [15, 30, 60, 120], 5, 2880, '給玩家的預告；實際由 GM 按「結束維護」')
+            add(mc, 'div', 'gml', '原因').insertAdjacentHTML('beforeend', '<small>玩家看得到・80 字內</small>')
+            const rs = stop(add(mc, 'input', 'field')); rs.maxLength = 80; rs.placeholder = '例如：v1.18.2 版本更新'; rs.value = F.reason; rs.oninput = () => { F.reason = rs.value }; rs.style.width = '100%'
+            const pr = add(mc, 'div', 'rschips'); for (const t of ['版本更新', '例行維護', '資料庫維護', '緊急修正']) add(pr, 'button', 'gmtab', t).onclick = () => { F.reason = t; rs.value = t }
+            add(mc, 'div', 'gml', '給玩家的說明').insertAdjacentHTML('beforeend', '<small>選填・500 字內・公告與維護畫面都會顯示</small>')
+            const ms = stop(add(mc, 'textarea', 'field')); ms.maxLength = 500; ms.rows = 3; ms.placeholder = '例如：更新伺服器與修正問題，預計一小時完成。'; ms.value = F.msg; ms.oninput = () => { F.msg = ms.value }; ms.style.width = '100%'
+            const b = add(mc, 'div', 'gmbtns gmpad'); add(b, 'button', 'btn big', '預覽並確認').onclick = () => {
+                if (!(F.min >= 0 && F.min <= 1440)) return note('開始時間請輸入 0～1440 分鐘')
+                if (!(F.dur >= 5 && F.dur <= 2880)) return note('維護時間請輸入 5～2880 分鐘')
+                if (!(F.lock >= 0)) return note('停止入場請輸入 0 以上')
+                if (!F.reason.trim()) return note('請填原因')
+                F.ok = true; go('ops')
+            }
+        }
+        const tk = () => { if (!mc.isConnected) return clearInterval(S.mtT); if (ticks.some((f) => f())) { clearInterval(S.mtT); setTimeout(() => { if (mc.isConnected) go('ops') }, 1500) } }
+        clearInterval(S.mtT); tk(); if (ticks.length) S.mtT = setInterval(tk, 1000)
+    }
     if (tab === 'ops') {
         const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
         rpc('gm_ops_get', {}).then((G) => {
@@ -515,9 +636,15 @@ function render(body, tab, X) {
             box.textContent = ''
             const O = G.ops || {}
             const cur = card(box, '目前狀態')
-            for (const s of ['prod', 'beta']) { const o = O[s] || {}; kv(cur, SITE[s], opsTxt(o) + (o.at ? `（${day(o.at)}・${o.reason || ''}）` : ''), o.mode === 'emergency' ? 'hot' : '') }
+            for (const s of ['prod', 'beta']) { // 停機維護也算進目前狀態（伺服器對舊版用戶端回報 emergency，這裡分開寫）
+                const o = O[s] || {}, mt = (G.maint || {})[s], inM = !!mt && mt.st === 'maint', emg = o.mode === 'emergency' && !inM
+                const hm = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+                const base = emg || (o.pause || []).length ? opsTxt(emg ? o : { pause: o.pause }) + (o.at ? `（${day(o.at)}・${o.reason || ''}）` : '') : ''
+                kv(cur, SITE[s], inM ? `停機維護中（${mt.reason}・預計 ${hm(mt.eta)} 恢復）` + (base ? '；' + base : '') : (base || '正常營運') + (mt ? `・已排定 ${hm(mt.at)} 停機維護` : ''), emg || inM ? 'hot' : '')
+            }
             kv(cur, '未結算場次', `${fmt(G.runs && G.runs.live)} 場進行中（2 小時內開始）・共 ${fmt(G.runs && G.runs.open)} 場未結算`)
-            add(cur, 'div', 'gmnote', '四種狀態：① 正常營運 ② 局部暫停（只停指定功能，其他照常）③ 維護／全服重啟（旁邊的「全服重啟」分頁：預告、停止入場、重新載入）④ 全服緊急維護（除了 GM 管理以外，所有遊戲操作由伺服器拒絕，舊版用戶端、快取與直接呼叫 API 都擋得住）。暫停與緊急只擋「新的操作」，已經開始的交易會先完成；切換時伺服器會等進行中的交易完成。')
+            add(cur, 'div', 'gmnote', '狀態：① 正常營運 ② 局部暫停（只停指定功能，其他照常）③ 停機維護（預約倒數、停止入場、到點自動結算並存檔；維護期間一般玩家不能遊戲、GM 可以進去驗證；可延長、取消、提前結束）④ 全服緊急維護（沒有預告，立即擋下所有遊戲操作，連 GM 也一樣；舊版用戶端、快取與直接呼叫 API 都擋得住）。一般的全服重啟在「全服重啟」分頁。暫停、維護與緊急只擋「新的操作」，已經開始的交易會先完成。')
+            maintCard(box, G)
             // 設定表單
             const F = S.of = S.of || { site: 'beta', pause: null, msg: '', reason: '' }
             const site = F.site, so = O[site === 'all' ? 'prod' : site] || {}
@@ -541,6 +668,8 @@ function render(body, tab, X) {
                 try {
                     const r = await rpc('gm_ops_set', { p_site: site, p_mode: mode, p_pause: F.pause, p_msg: F.msg, p_reason: F.reason.trim(), p_check: check || null })
                     if (!r.ok) return note(({ check: '解除緊急維護前，四項確認都要勾選。', reason: '原因要 2–200 字。', pause: '暫停的功能不對：' + (r.k || ''), bad: '欄位不對。' })[r.reason] || r.reason, 6000)
+                    if (X.hint) { X.hint('rs', '1'); X.hint('b', 'X') } // 請大家立刻重查營運狀態與聊天名單（v1.18.2：聊天暫停／恢復要馬上生效）
+                    if (X.rsPoll) X.rsPoll()
                     note(`已套用（事件 #${r.event}）${r.safety ? `；目前仍有 ${r.safety} 筆高風險系統安全項目，請到「資產異常」確認` : ''}`, 6000); S.of = { site, pause: null, msg: '', reason: '' }; go('ops')
                 } catch (e) { note(errMsg(e)) }
             }
@@ -550,7 +679,7 @@ function render(body, tab, X) {
                 ap.onclick = () => { if (site !== 'beta' && prompt(`這會套用到「${SITE[site]}」的所有玩家。確定請輸入：${SITE[site]}`) !== SITE[site]) return; apply('normal') }
                 const em = add(br, 'button', 'btn big', '全服緊急維護')
                 em.onclick = () => {
-                    const word = '緊急維護'
+                    const word = site === 'beta' ? '緊急維護' : SITE[site] + '緊急維護' // 正式站／兩站要打出站名（T-A12：避免在 Beta 測試時誤切正式站）
                     if (prompt(`全服緊急維護（${SITE[site]}）：\n・所有玩家的存檔、出征、掉落、結算、強化、信件、商店、倉庫、市場都會被伺服器拒絕\n・舊版用戶端與直接呼叫 API 一樣擋得住\n・玩家畫面會顯示你填的說明\n・解除需要勾選四項確認，解除由經營者決定\n確定請輸入：${word}`) !== word) return
                     apply('emergency')
                 }
@@ -564,7 +693,7 @@ function render(body, tab, X) {
                 const rs = add(br, 'button', 'btn big', '解除緊急維護')
                 rs.onclick = () => { if (!Object.values(C).every(Boolean)) return note('四項確認都要勾選'); if (prompt(`解除「${SITE[site]}」的全服緊急維護？${F.pause.length ? `\n解除後仍暫停：${F.pause.map((p) => FEAT[p] || p).join('、')}` : ''}\n確定請輸入：解除`) !== '解除') return; S.oc = null; if (!F.pause.length) F.msg = ''; apply('normal', C) }
             }
-            add(box, 'div', 'gml', '最近的切換紀錄')
+            add(box, 'div', 'gml', '最近的切換與維護紀錄')
             if (!(G.events || []).length) add(box, 'div', 'hint', '沒有紀錄')
             else table(box, ['時間', '站', '事件', '內容', '操作者'], G.events.map((e) => [day(e.at), SITE[e.site] || e.site, EK[e.kind] || e.kind, e.title, e.by]))
         }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })

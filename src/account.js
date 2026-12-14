@@ -262,7 +262,7 @@ const api = {
             let j = null; try { j = await r.json() } catch (_) { }
             if (!r.ok) { const e = new Error((j && (j.message || j.error)) || 'rpc ' + r.status); e.status = r.status; e.code = j && j.code; throw e }
             if (j && j.ok === false && (j.reason === 'restart' || j.reason === 'rslock') && api.onRestart) try { api.onRestart(j) } catch (_) { }
-            if (j && j.ok === false && j.reason === 'ops' && api.onOps) try { api.onOps(j) } catch (_) { } // 功能暫停／緊急維護：遊戲端提示原因並立刻重新查詢營運狀態
+            if (j && j.ok === false && j.reason === 'ops' && api.onOps && !(opt && opt.quiet)) try { api.onOps(j) } catch (_) { } // 功能暫停／緊急維護：遊戲端提示原因並立刻重新查詢營運狀態（opt.quiet：背景查詢不提示，例如聊天金鑰、語音人數）
             return j
         }
     }

@@ -115,7 +115,8 @@ ok(!r.rows[0].a && r.rows[0].b, '權限：只有登入的帳號', r.rows[0])
     ok(a > 0 && patch.includes(schema.slice(a, z + 15)), 'patch-raidrec.sql 含 schema.sql 的招募段落（gen-patch-raidrec.mjs）')
     const fdef = `select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`
     const before = (await one(fdef)).h, cfg0 = (await one(`select v from public.game_config where k = 'raid'`)).v, bc0 = (await posts()).length
-    await db.exec(patch); await db.exec(patch)
+    const maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8') // v1.18.2 停機維護改了團本段落的函式：正式資料庫依序執行
+    await db.exec(patch); await db.exec(maint); await db.exec(patch); await db.exec(maint)
     const cfg1 = (await one(`select v from public.game_config where k = 'raid'`)).v
     ok((await one(fdef)).h === before && JSON.stringify(cfg1) === JSON.stringify(cfg0) && (await posts()).length === bc0, '更新檔重複執行兩次：函式、設定（不覆蓋已調整的值）、資料都不變')
     const rb = fs.readFileSync(new URL('../supabase/patch-raidrec-rollback.sql', import.meta.url), 'utf8')

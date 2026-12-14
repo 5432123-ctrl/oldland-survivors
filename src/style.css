@@ -993,6 +993,7 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 #infoBody .gmbody { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; color: #e9dfc6; padding: 6px 8px; background: #0000003a; border-radius: 3px; max-height: 200px; overflow-y: auto; }
 #infoBody .gmck { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; color: #fff3cf; cursor: pointer; } #infoBody .gmck input { width: 18px; height: 18px; flex: none; }
 #infoBody .gmbtns { display: flex; gap: 8px; margin-top: 6px; } #infoBody .gmbtns .btn { flex: 1; min-width: 0; }
+#infoBody .gmbtns.wrap { flex-wrap: wrap; } #infoBody .gmbtns.wrap .btn { flex: 1 1 30%; min-width: 92px; white-space: nowrap; } /* 停機維護的操作：按鈕多，換行而不是擠成直排 */
 #infoBody .gmlog { display: flex; flex-direction: column; gap: 6px; text-align: left; }
 #infoBody .gmlg { background: #ffffff08; border: 1px solid #ffffff18; border-radius: 4px; } #infoBody .gmlg[open] { border-color: var(--gold2); }
 #infoBody .gmlg summary { display: flex; align-items: baseline; gap: 8px; padding: 7px 9px; cursor: pointer; list-style: none; } #infoBody .gmlg summary::-webkit-details-marker { display: none; }
@@ -1189,6 +1190,19 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 #rsBlock { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: rgba(5, 5, 12, .9); backdrop-filter: blur(3px); touch-action: none; }
 #rsBlock h2 { font-size: 26px; letter-spacing: 5px; } #rsStep { font-size: 16px; color: #fff3cf; min-height: 1.5em; } #rsNote { line-height: 1.6; } #rsNote:empty { display: none; }
 #rsBlock .btn { min-width: 0; padding: 7px 20px; }
+/* v1.18.2 停機維護畫面：齒輪動畫取代轉圈、預計恢復時間的大倒數；GM 驗證模式的提示條 */
+#rsBlock .rsTool { display: none; position: relative; width: 74px; height: 58px; }
+#rsBlock.maint .rsSpin { display: none; } #rsBlock.maint .rsTool { display: block; }
+#rsBlock .rsTool i { position: absolute; font-style: normal; color: #ffd766; text-shadow: 0 0 12px #c2410c99; animation: rsGear 4s linear infinite; line-height: 1; }
+#rsBlock .rsTool i:first-child { font-size: 46px; left: 2px; top: 6px; } #rsBlock .rsTool i:last-child { font-size: 30px; right: 2px; top: 0; color: #e9c98a; animation-direction: reverse; animation-duration: 2.7s; }
+@keyframes rsGear { to { transform: rotate(360deg); } }
+#rsBlock.maint #rsStep { max-width: 440px; white-space: pre-line; line-height: 1.6; }
+#rsEta { display: flex; flex-direction: column; align-items: center; min-width: 220px; padding: 8px 18px; background: #0000004a; border: 1px solid var(--gold2); border-radius: 4px; }
+#rsEta.hidden { display: none; } #rsEta small { font-size: 12.5px; color: #a99f88; } #rsEta small:empty { display: none; }
+#rsEta b { font-size: 40px; line-height: 1.15; letter-spacing: 3px; color: #ffd766; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; font-variant-numeric: tabular-nums; }
+#gmVerify { position: fixed; top: calc(4px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 190; padding: 3px 12px; font: inherit; font-size: 12.5px; color: #1b1205; background: #ffd766; border: 1px solid #8a5a12; border-radius: 12px; box-shadow: 0 2px 8px #0008; cursor: pointer; white-space: nowrap; }
+#gmVerify.hidden { display: none; }
+@media (max-width: 620px) { #rsEta b { font-size: 32px; } #gmVerify { font-size: 11px; } }
 .rsSpin { width: 34px; height: 34px; border: 3px solid var(--gold2); border-top-color: var(--gold); border-radius: 50%; animation: rsSpin 1s linear infinite; } @keyframes rsSpin { to { transform: rotate(360deg); } }
 @media (max-width: 620px) { #upBar.town { left: 216px; transform: none; } #upBar.town span { display: none; } } /* 直向手機：避開左上的任務追蹤與右側按鈕列 */
 @media (max-width: 620px) { #rsBar, #upBar { font-size: 12px; padding: 2px 10px 2px 8px; } #rsBar b { font-size: 14px; } #rsCount b { font-size: 34px; } }
@@ -1200,7 +1214,7 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 #infoBody .rsnow .btn { min-width: 0; padding: 5px 12px; font-size: 14px; background: linear-gradient(#7a2414, #3a0e08); }
 #infoBody .rschips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; } #infoBody .rschips .gmtab { flex: none; padding: 4px 11px; font-size: 13px; } #infoBody .rschips input.field { width: 84px; flex: none; text-align: center; } #infoBody .rschips span { font-size: 13px; color: #a99f88; }
 #infoBody .gmtab:disabled { opacity: .4; cursor: default; }
-#infoBody .gmlg .st { flex: none; font-size: 11.5px; font-weight: bold; padding: 0 5px; border-radius: 3px; border: 1px solid currentColor; } #infoBody .gmlg .st.wait { color: #ffb45a; } #infoBody .gmlg .st.done { color: #9be08a; } #infoBody .gmlg .st.cancel { color: #8a8169; }
+#infoBody .gmlg .st { flex: none; font-size: 11.5px; font-weight: bold; padding: 0 5px; border-radius: 3px; border: 1px solid currentColor; } #infoBody .gmlg .st.wait { color: #ffb45a; } #infoBody .gmlg .st.done { color: #9be08a; } #infoBody .gmlg .st.cancel { color: #8a8169; } #infoBody .gmlg .st.maint { color: #ff8a6a; }
 @media (max-width: 420px) { #infoBody .gmtab { font-size: 13px; padding: 6px 2px; } }
 /* GM：資產／異常／回收／經濟（v1.0.5） */
 #infoBody .gmtabs { flex-wrap: wrap; } #infoBody .gmtabs .gmtab { flex: 1 0 22%; }
