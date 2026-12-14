@@ -306,9 +306,13 @@ let tokT, vidT
 }
 // ── ⑥ 更新檔與還原檔
 {
-    const schema = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), patch = fs.readFileSync(new URL('../supabase/patch-voice.sql', import.meta.url), 'utf8')
+    const schema = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), patch0 = fs.readFileSync(new URL('../supabase/patch-voice.sql', import.meta.url), 'utf8')
+    // 2026-12-14：社群安全（patch-social.sql）改了語音段落裡的 voice_report、gm_voice_list，並新增 voice_reports 的欄位——
+    //   正式資料庫的順序是 patch-voice.sql → patch-social.sql，所以「更新檔」＝兩個依序執行（social 引用語音的資料表，必須在語音之後）
+    const social = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8'), patch = patch0 + '\n' + social
     const sec = schema.slice(schema.indexOf('-- @voice-begin'), schema.indexOf('-- @voice-end') + 13)
-    ok(patch.includes(sec), 'patch-voice.sql 含 schema.sql 的語音段落（npm 產生後沒有手改）')
+    const blocks = sec.split(/(?=\ncreate or replace function )/).map((b) => (b.startsWith('\ncreate') && b.includes('\nend $$;') ? b.slice(0, b.indexOf('\nend $$;') + 8) : b))
+    ok(blocks.length > 20 && blocks.every((b) => patch0.includes(b) || social.includes(b.replace(/^\n/, ''))), 'schema.sql 的語音段落：每一段都原樣出現在 patch-voice.sql 或之後的 patch-social.sql（產生後沒有手改）', blocks.filter((b) => !patch0.includes(b) && !social.includes(b.replace(/^\n/, ''))).map((b) => b.slice(0, 80)))
     const defs = async () => (await q1(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname)) h, count(*)::int c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`))
     const all = async () => (await q1(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname, p.oid)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and not (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).h
     const rows = async () => (await q1(`select (select count(*) from public.voice_ids)::int + (select count(*) from public.voice_reports)::int * 1000 c, (select v::text from public.game_config where k = 'voice') v`))
