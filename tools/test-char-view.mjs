@@ -131,6 +131,12 @@ let R
     ok((await can(V, 'prod.300.1')) && (await can(P, 'prod.300.1')) && !(await can(V, 'beta.300.1')) && (await can(T, 'beta.300.1')), '正式公開（prod all）：正式站所有人（含訪客）可以用；Beta 照設定')
     await peekCfg({ on: { prod: 'off', beta: 'tester' } })
     ok(!(await can(T, 'prod.300.1')), 'prod off：正式站關閉')
+    await peekCfg(null)
+    const rel = fs.readFileSync(new URL('../supabase/release-peek.sql', import.meta.url), 'utf8'), relRb = fs.readFileSync(new URL('../supabase/release-peek-rollback.sql', import.meta.url), 'utf8')
+    await db.exec(rel); await db.exec(rel)
+    ok((await can(V, 'prod.300.1')) && !(await can(P, 'beta.300.1')) && (await can(T, 'beta.300.1')), 'release-peek.sql（執行兩次）：正式站所有人、Beta 測試員')
+    await db.exec(relRb)
+    ok(!(await can(V, 'prod.300.1')) && !(await can(T, 'prod.300.1')) && (await can(T, 'beta.300.1')), 'release-peek-rollback.sql：正式站關閉、Beta 測試員照常')
     await peekCfg({ on: { prod: 'all', beta: 'all' } })
 }
 // ── ⑧ 權限、更新檔與還原檔
