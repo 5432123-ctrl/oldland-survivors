@@ -40,7 +40,8 @@ window.OLRaid = function (E) {
         nouser: '找不到這位勇者（名稱要完全相同，而且對方要能參加討伐團）。', limit: '邀請太頻繁了，稍後再試。', rslock: '伺服器即將重啟，暫時不能出發。',
         restart: '伺服器已經更新，請重新整理頁面。', ops: '討伐團維護中，暫時不能使用。', banned: '帳號已被停權。', net: '連不上伺服器，請再試一次。',
         old: '伺服器還沒有更新，討伐團暫時不能使用。', offline: '帳號還沒連上伺服器，連上後再試。', left: '你已經離開這一場討伐。', early: '結算確認中…', stale: '存檔同步中…',
-        need: '還沒有解鎖這個團隊討伐。', tneed: '對方還沒有解鎖這個團隊討伐（需要先通關對應副本的地獄難度）。'
+        need: '還沒有解鎖這個團隊討伐。', tneed: '對方還沒有解鎖這個團隊討伐（需要先通關對應副本的地獄難度）。',
+        cv: '遊戲有新版本：請重新整理頁面，更新後才能參加團隊討伐。', mute: '你目前被禁言，不能發招募訊息。', lead: '只有隊長能發招募訊息。', priv: '要先「公開招募」才能在聊天室招募。'
     }
     const why = (r) => {
         const k = (r && r.reason) || 'net', who = r && r.who ? `隊員「${r.who}」` : ''
@@ -75,6 +76,7 @@ window.OLRaid = function (E) {
         window.addEventListener('resize', layout)
     }
     const isOpen = () => R.open
+    const show = () => R.on || (E.BETA && E.isTester())
     function open() {
         if (B) return
         dom(); E.initAudio(); E.tone(660, 0.08, 'triangle', 0.05); E.hideTip()
@@ -112,11 +114,14 @@ window.OLRaid = function (E) {
         if (E.state !== 'town' || B || document.hidden) return
         R.pollT++; autoStart()
         if (!R.known ? R.pollT >= 2 : (R.open || room()) ? R.pollT >= 2 : R.on && R.pollT >= 20) poll()
+        R.recPT = (R.recPT || 0) + 1; if (R.recPT >= 15 && REC.size) recPoll() // 聊天室的招募訊息：每 15 秒更新一次狀態（沒有有效的訊息就不查）
+        if (R.open && R.recT && R.recT > performance.now() - 1500) render() // 再次招募的倒數
     }, 1000)
     // 收到新的房間狀態：開戰了就進場；匹配房間人到齊就由隊長開戰；有新邀請就在聊天欄提示
     let watch = function () {
         const st = R.st, rm = st && st.room
         if (st && Array.isArray(st.inv)) for (const v of st.inv) if (!R.seenInv.has(v.id)) { R.seenInv.add(v.id); if (!R.open) E.chatLine('sys', '', `☠ ${v.n} 邀請你加入討伐隊。找風車旁的討伐團長葛蕾塔回覆。`) }
+        if (REC.size) for (const id of REC.keys()) recPaint(id) // 「你的隊伍」標示跟著目前所在的隊伍
         if (!rm) { R.autoT = 0; return }
         if (rm.state === 'run' && rm.key && !B && !R.entering && E.state === 'town') return enter(rm)
     }
@@ -149,7 +154,7 @@ window.OLRaid = function (E) {
         return `<div class="rwk" title="每週 ${w.free} 次免費＋${w.extra} 次鑽石追加；只有討伐成功才扣"><div class="rpips">${pips}</div><span class="rwn">${used} / ${all}</span>${next}<span class="rrs">${d ? d + '天' : ''}${h}時後重置</span></div>`
             + (c > 0 ? `<div class="rdia">持有${beta ? '測試' : ''}鑽石 ◆ ${Math.floor(w.dia).toLocaleString()}・成功才扣</div>` : '')
     }
-    const myWpn = () => ({ knight: 'sword', mage: 'staff', archer: 'bow', swordsman: 'blade' })[E.myCls()] || 'sword'
+    const myWpn = () => { let k = E.myCls(); while (E.CLASSES[k] && E.CLASSES[k].base) k = E.CLASSES[k].base; return ({ knight: 'sword', mage: 'staff', archer: 'bow', swordsman: 'blade' })[k] || 'sword' } // 二轉職業用它的一轉職業對照武器種類（以前二轉都顯示成騎士劍）
     function lootHtml() { // 戰利品：直接給玩家看圖示（名稱在提示），稀有裝備用玩家自己職業的武器
         const ks = ['purse2', 'stone', 'jobbook', 'pot_w', 'g_' + myWpn() + '2', 'g_' + myWpn() + '3', 'g_' + myWpn() + '4']
         return '<div class="rloot">' + ks.filter((k) => E.ITEMS[k]).map((k) => { const I = E.ITEMS[k]; return `<span class="slot q${I.q || 0}" title="${esc(I.name)}"><i class="ico" style="${E.icoPos(I)}"></i></span>` }).join('') + '<em>？</em></div>'
@@ -255,6 +260,7 @@ window.OLRaid = function (E) {
         let h = '<div class="rsec">'
         if (rm.auto) h += `<div class="rhd"><b>隨機匹配中…</b><span>已找到 ${n} / ${mx} 人${n >= mn ? '，人到齊或再等一下就出發' : ''}</span></div>`
         else h += `<div class="rhd"><b>討伐隊</b><span>隊伍代碼 <i class="rcode">${esc(rm.code)}</i></span><span>${rm.pub ? '公開招募中' : '不公開'}</span>${rm.lead ? `<button class="btn" data-a="${rm.pub ? 'priv' : 'pub'}">${rm.pub ? '改為不公開' : '公開招募'}</button>` : ''}</div>`
+            + (rm.lead && rm.pub && n < mx && R.recOn !== false ? recBar() : '')
         h += '<div class="rmem">'
         for (let s = 0; s < mx; s++) {
             const m = rm.mem.find((x) => x.s === s)
@@ -286,11 +292,97 @@ window.OLRaid = function (E) {
         else if (a === 'joinr') await call('raid_join', { p_room: el.dataset.id, p_code: null })
         else if (a === 'invy' || a === 'invn') await call('raid_inv', { p_id: +el.dataset.id, p_yes: a === 'invy' })
         else if (a === 'inv') { const i = $('#raidInv'), nm = ((i && i.value) || '').trim(); if (!nm) return; const r = await call('raid_invite', { p_name: nm }); if (r && r.ok) { R.msg = `已經向「${nm}」送出邀請（3 分鐘內有效）。`; if ($('#raidInv')) $('#raidInv').value = ''; render() } }
-        else if (a === 'ready' || a === 'unready' || a === 'pub' || a === 'priv' || a === 'leave') await call('raid_set', { p_op: a, p_slot: null })
+        else if (a === 'ready' || a === 'unready' || a === 'pub' || a === 'priv' || a === 'leave') { const r = await call('raid_set', { p_op: a, p_slot: null }); if (a === 'pub' && r && r.ok) recPost() } // 公開招募：同時在聊天室發招募訊息
+        else if (a === 'rec') recPost()
         else if (a === 'kick') await call('raid_set', { p_op: 'kick', p_slot: +el.dataset.s })
         else if (a === 'start') await call('raid_start', {})
         else if (a === 'back') { const rm = room(); if (rm && rm.state === 'run') enter(rm) }
     }
+    // ───────────────────────── 聊天室的招募訊息（團本 1.20） ─────────────────────────
+    // 公開招募的隊長發一則招募訊息到聊天室（伺服器檢查資格與防洗頻，寫進世界廣播 kind = raid）；大家在聊天室直接看到目標、隊長、人數與狀態，按「加入」就進隊。
+    // 狀態（招募中／額滿／已出發／取消招募／已解散）在城鎮裡每 15 秒向伺服器查一次（raid_rec；只查畫面上還有效的訊息，戰鬥中不查）。
+    const REC = new Map() // 房間 id → { at 收到的時間, st 狀態, n, mx, boss, mem }
+    const REC_LIFE = 10 * 60 * 1000, REC_FIN = { run: 1, gone: 1 }
+    function recBar() { // 等待室：招募訊息的狀態與「再次招募」
+        const left = Math.ceil(((R.recT || 0) - performance.now()) / 1000)
+        return `<div class="rrecb"><span>📢 ${left > 0 ? `招募訊息已發到聊天室・${left} 秒後可以再發` : '在聊天室發招募訊息，大家可以直接加入'}</span><button class="btn" data-a="rec" data-off="${left > 0 || R.recBusy ? 1 : 0}">${left > 0 ? '已招募' : '📢 聊天室招募'}</button></div>`
+    }
+    async function recPost() {
+        if (R.recBusy || !E.acct()) return
+        R.recBusy = true; render()
+        let r = null
+        try { r = await E.rpc('raid_rec_post', {}) } catch (e) { r = E.noFn(e) ? { ok: false, reason: 'nofn' } : null }
+        R.recBusy = false
+        if (r && r.ok && r.bc) { R.recT = performance.now() + (+r.gap || 60) * 1000; E.bcSend(r.bc); R.msg = '📢 已經在聊天室發出招募訊息。' }
+        else if (r && r.reason === 'wait') { R.recT = performance.now() + (+r.wait || 30) * 1000; R.msg = `招募訊息剛發過，${Math.max(1, r.wait | 0)} 秒後可以再發（避免洗頻）。` }
+        else if (r && (r.reason === 'nofn' || r.reason === 'off')) R.recOn = false // 伺服器還沒開放招募訊息：不顯示這個功能（公開招募照舊）
+        else if (r && r.reason !== 'full') R.msg = why(r)
+        else if (!r) R.msg = WHY.net
+        render()
+    }
+    const REC_ST = { open: ['招募中', 'open'], full: ['已額滿', 'full'], run: ['已出發', 'run'], priv: ['已取消招募', 'end'], gone: ['已解散', 'end'] }
+    // 聊天室的一則招募訊息（game.js 的 bcShow 收到 kind = raid 時呼叫）。同一個房間只留最新的一則
+    function recNode(x) {
+        const d = x.d || {}, D = BOSSES[d.boss], id = typeof d.room === 'string' ? d.room : ''
+        if (!D || !/^[0-9a-f-]{36}$/.test(id) || !show()) return null
+        if (d.v && E.blocked && E.blocked(d.v)) return null // 封鎖的人的招募不顯示
+        for (const o of document.querySelectorAll(`[data-rr="${id}"]`)) o.remove()
+        const o = REC.get(id) || {}; REC.set(id, { at: performance.now(), st: o.st && o.at > performance.now() - 5000 ? o.st : 'open', n: clamp(d.cnt | 0, 1, 8), mx: clamp(d.mx | 0, 1, 8), boss: d.boss, mem: o.mem || null, lead: E.clean(d.n) || '勇者', c: d.c })
+        if (REC.size > 30) REC.delete(REC.keys().next().value)
+        const el = document.createElement('div'); el.className = 'bc rrec'; el.dataset.rr = id
+        el.innerHTML = `<div class="rr1"><i class="rri">☠</i><b>討伐招募</b><span class="rrb">${esc(D.name)}</span><span class="rrs"></span></div><div class="rr2"></div><button type="button" class="bcgo rrj" data-rrj="${id}"></button>`
+        recPaint(id, el); R.recPT = Math.min(R.recPT || 0, 10) // 有新的招募：5 秒內查一次狀態
+        return el
+    }
+    function recPaint(id, only) {
+        const o = REC.get(id); if (!o) return
+        const [tx, k] = REC_ST[o.st] || REC_ST.gone, my = room(), mine = my && my.id === id, lock = !!(R.st && R.st.unl && R.st.unl[o.boss] === false)
+        const mem = o.mem && o.mem.length ? o.mem : [[o.lead, o.c, true]]
+        const names = mem.map(([n, c, l]) => `<a class="rrn${l ? ' l' : ''}" data-rrn="${esc(n)}" title="查看角色資訊">${l ? '♛ ' : ''}${esc(n)}</a><small>${esc(clsName(c))}</small>`).join('')
+        const btn = mine ? ['你的隊伍', 1] : o.st === 'open' ? (lock ? ['🔒 未解鎖', 1] : ['⚔ 加入', 0]) : [tx, 1]
+        const pk = [o.st, o.n, o.mx, names, btn[0], lock, mine].join('|'); if (!only && pk === o.pk) return; o.pk = pk
+        for (const el of only ? [only] : document.querySelectorAll(`[data-rr="${id}"]`)) {
+            el.classList.toggle('fin', o.st !== 'open'); el.querySelector('.rrs').className = 'rrs ' + k; el.querySelector('.rrs').textContent = REC_FIN[o.st] ? tx : `${tx} ${o.n}/${o.mx}` // 已出發／已解散不再顯示人數（解散時是 0，卡上仍留著當初招募的隊長）
+            el.querySelector('.rr2').innerHTML = names
+            const b = el.querySelector('.rrj'); b.textContent = btn[0]; b.disabled = !!btn[1]; b.title = lock && o.st === 'open' ? needTxt(R.st, o.boss) + '後解鎖' : ''
+        }
+    }
+    let recWait = 0
+    async function recJoin(id, b) {
+        const o = REC.get(id); if (!o || o.st !== 'open') return
+        if (E.state !== 'town' || B || R.entering) return E.chatLine('sys', '', '☠ 回到中央村才能加入討伐隊。')
+        const my = room()
+        if (my && my.id === id) return open()
+        if (my && my.state === 'run') return E.chatLine('sys', '', '☠ ' + WHY.busy)
+        if (my && b && recWait !== id) { recWait = id; b.textContent = '換到這隊？'; setTimeout(() => { if (recWait === id) { recWait = 0; recPaint(id) } }, 4000); return } // 已經在別的隊伍：再按一次才換
+        recWait = 0; E.tone(700, 0.05, 'triangle', 0.04)
+        for (let i = 0; i < 40 && R.busy; i++) await sleep(100) // 正在輪詢：等它回來再加入
+        const r = await call('raid_join', { p_room: id, p_code: null })
+        R.view = ''; open()
+        if (r && !r.ok && (r.reason === 'gone' || r.reason === 'full')) { o.st = r.reason === 'full' ? 'full' : 'gone'; recPaint(id) }
+        R.recPT = 10
+    }
+    async function recPoll() {
+        R.recPT = 0
+        const now = performance.now(), ids = []
+        for (const [id, o] of REC) if (now - o.at < REC_LIFE && !REC_FIN[o.st] && document.querySelector(`[data-rr="${id}"]`)) ids.push(id)
+        if (!ids.length || R.recQ || !E.acct()) return
+        R.recQ = true
+        try {
+            const r = await E.rpc('raid_rec', { p_ids: ids.slice(-12) })
+            if (r && r.ok && Array.isArray(r.rows)) {
+                const got = new Set()
+                for (const x of r.rows) { const o = REC.get(x.id); if (!o) continue; got.add(x.id); o.st = REC_ST[x.st] ? x.st : 'gone'; o.n = x.n | 0; o.mx = x.mx | 0 || o.mx; if (Array.isArray(x.mem) && x.mem.length) o.mem = x.mem.slice(0, 8).map((m) => [E.clean(m[0]) || '勇者', m[1], !!m[2]]); recPaint(x.id) }
+                for (const id of ids.slice(-12)) if (!got.has(id)) { REC.get(id).st = 'gone'; recPaint(id) }
+            }
+        } catch (_) { } // 查不到就下次再查（招募訊息只是顯示用）
+        R.recQ = false
+    }
+    document.addEventListener('click', (e) => { // 聊天室（和戰鬥中的聊天副本）裡的招募訊息：加入、查看角色
+        const j = e.target.closest('[data-rrj]'); if (j) { e.stopPropagation(); return recJoin(j.dataset.rrj, j) }
+        const n = e.target.closest('[data-rrn]'); if (n && n.closest('.rrec')) { e.stopPropagation(); if (E.state !== 'town') return E.chatLine('sys', '', '回到中央村就能查看角色資訊。'); if (E.peek) E.peek(n.dataset.rrn) }
+    }, true)
+
     // 單人出征：離開等待中的隊伍（戰鬥中的隊伍不會走到這裡）
     function solo() { const rm = room(); if (rm && rm.state === 'open' && E.acct()) { R.st.room = null; E.rpc('raid_set', { p_op: 'leave', p_slot: null }).catch(() => { }) } close() }
 
@@ -319,7 +411,7 @@ window.OLRaid = function (E) {
         G.dg = Object.assign({}, G.dg, { name: D.name + '・' + D.title, ground: 'raidGround', props: [], raid: true })
         B = {
             id: rm.id, key: rm.key, boss: rm.boss, D, me: rm.me | 0, t: N.t, t0: N.t, limit: N.limit, n0: rm.mem.length, slots: rm.mem.map((m) => m.s | 0).sort((a, b) => a - b),
-            mem: {}, mates: {}, cast: [], noCap: false, S: null, lastS: performance.now(), host: false, joinAt: performance.now(), evMax: 0, dc: 0, adc: {}, pubT: 0, sT: 0, hudT: 0,
+            mem: {}, mates: {}, cast: [], noCap: false, S: null, lastS: performance.now(), host: false, joinAt: performance.now(), evMax: 0, dc: 0, dv: 0, adc: {}, pubT: 0, sT: 0, hudT: 0,
             ents: new Map(), boss0: null, bound: false, lvInit: false, lvPh: 1, lvTot: 0, lvDone: 0, pick: false, waitTip: 0, cards: null, cardT: 0, ended: false, endT: 0, res: null, sent: false, tip: '', tipT: 0, props: [], drops: 0, lootT: 0, shown: false,
             held: false, cdN: 0, cdK: '', die: null, spew: null, spewDone: false, chgT: 0
         }
@@ -347,10 +439,44 @@ window.OLRaid = function (E) {
         const G = E.G, e = E.spawnEnemy('rking', { at: [0, -150] })
         e.rid = 0; e.tx = e.x; e.ty = e.y; e.hp = e.maxHp = B.D.hp[clamp(B.n0, 1, 4)]; e.noTouch = true; e.name = B.D.names[0]; e.tier = 2
         G.boss = e; B.boss0 = e
-        $('#bossname').textContent = e.name; $('#bossbar').classList.remove('hidden')
+        $('#bossname').textContent = e.name; $('#bossbar').classList.remove('hidden'); barMode(true); B.barH = ''
         return e
     }
+    // 團本的王血條：名字＋狀態（堅甲／虛弱／王甲）＋生命數字與百分比＋階段門檻刻度＋受傷殘影。
+    // 數字來自主控端的戰況（S.hp、S.mx），全隊看到的一樣；每 0.25 秒更新，戰鬥中不多送任何封包。一般副本的王血條不受影響。
+    function barMode(on) {
+        const bb = $('#bossbar'); if (!bb) return
+        bb.classList.toggle('raid', !!on); if (!on) { bb.classList.remove('vu', 'arm', 'hard'); if (B) B.barH = ''; return }
+        if (!$('#bossSt')) {
+            const st = document.createElement('span'); st.id = 'bossSt'; bb.insertBefore(st, bb.querySelector('.track'))
+            const tr = bb.querySelector('.track'), lag = document.createElement('div'); lag.id = 'bossLag'; tr.insertBefore(lag, tr.firstChild)
+            const num = document.createElement('span'); num.id = 'bossNum'; tr.appendChild(num)
+        }
+        const tr = bb.querySelector('.track'); for (const m of tr.querySelectorAll('.bmk')) m.remove()
+        for (const f of B.D.phHp.slice(1)) { const m = document.createElement('i'); m.className = 'bmk'; m.style.left = f * 100 + '%'; tr.appendChild(m) }
+    }
+    const fmtN = (n) => String(Math.max(0, Math.ceil(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    function bar() {
+        const S = B.S, bb = $('#bossbar'); if (!S || !bb || S.res === 'win') return
+        const f = clamp(S.hp / S.mx, 0, 1), pc = f * 100, pct = pc > 0 && pc < 1 ? pc.toFixed(1) : String(Math.ceil(pc))
+        const vu = !!S.vu && !S.arm, arm = !!S.arm, gt = !!S.gt && !S.res
+        let st = '', k = ''
+        if (S.ph === 0) { st = '備戰中'; k = 'idle' }
+        else if (S.ot && !S.res) { st = '最終狂暴'; k = 'ot' }
+        else if (S.sf && !S.res) { st = '轉換中・不受傷害'; k = 'idle' }
+        else if (gt) { st = '🔒 王甲・完成合作機制'; k = 'gt' }
+        else if (arm) { st = '🛡 王甲護體・傷害大減'; k = 'arm' }
+        else if (vu) { const a = S.a, left = a && a.k === 'stun' ? Math.max(0, a.dur - a.t) : 0; st = `⚡ 虛弱！全力輸出${left ? '　' + Math.ceil(left) + ' 秒' : ''}`; k = 'vu' }
+        else { st = '🛡 堅甲・傷害減半'; k = 'hard' }
+        const h = k + '|' + st + '|' + Math.ceil(S.hp) + '|' + S.mx
+        if (h === B.barH) return; B.barH = h
+        const se = $('#bossSt'); se.textContent = st; se.className = k
+        bb.classList.toggle('vu', vu); bb.classList.toggle('arm', arm || gt); bb.classList.toggle('hard', k === 'hard')
+        $('#bossNum').textContent = `${fmtN(S.hp)} / ${fmtN(S.mx)}　${pct}%`
+        $('#bossLag').style.width = pc + '%'
+    }
     function stop() { // 離開戰場（回城、回主選單）：退訂頻道、收起介面
+        barMode(false)
         if (B) { const c = E.net(); if (c) c.unsub('r/' + B.key + '/#') }
         B = null; R.next = null
         if ($('#raidHud')) { E.show('#raidHud', false); E.show('#raidMenu', false); rage(0) }
@@ -363,9 +489,9 @@ window.OLRaid = function (E) {
     // ───────────────────────── 戰鬥：共用 ─────────────────────────
     // 某個位置的隊員現在的狀態（自己用本機的角色，其他人用最近收到的）
     function pos(s) {
-        if (s === B.me) { const p = E.G.p; return { x: p.x, y: p.y, down: !!p.dead, on: true, dc: B.dc, adc: B.adc, pick: !!B.pick } }
+        if (s === B.me) { const p = E.G.p; return { x: p.x, y: p.y, down: !!p.dead, on: true, dc: B.dc, dv: B.dv, adc: B.adc, pick: !!B.pick } }
         const m = B.mates[s]; if (!m) return { x: 0, y: 0, down: true, on: false, dc: 0, adc: {} }
-        return { x: m.tx, y: m.ty, down: m.down, on: performance.now() - m.seen < 6000, dc: m.dc, adc: m.adc, pick: !!m.pick }
+        return { x: m.tx, y: m.ty, down: m.down, on: performance.now() - m.seen < 6000, dc: m.dc, dv: m.dv, adc: m.adc, pick: !!m.pick }
     }
     const alive = () => B.slots.filter((s) => { const o = pos(s); return o.on && !o.down })
     const inArena = (x, y, pad) => { const R0 = B.D.R - (pad || 0), d = Math.hypot(x, y / 0.7); return d > R0 ? [x * R0 / d, y * R0 / d] : [x, y] }
@@ -381,7 +507,7 @@ window.OLRaid = function (E) {
             const s = a[0] | 0, m = B.mates[s]; if (!m || s === B.me) return
             const fl = a[4] | 0
             m.tx = clamp(+a[1] || 0, -900, 900); m.ty = clamp(+a[2] || 0, -700, 700); m.dir = (a[3] | 0) & 7; m.moving = !!(fl & 1); m.atk = !!(fl & 2); m.down = !!(fl & 4); m.pick = !!(fl & 8)
-            m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
+            m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.dv = a[12] == null ? null : clamp(+a[12] || 0, 0, m.dc); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
             if (E.CLSK[a[9] | 0]) m.cls = E.CLSK[a[9] | 0]; m.skin = a[10] === 'royal' ? 'royal' : ''
             if (!m.seen) { m.x = m.tx; m.y = m.ty } m.seen = performance.now()
             if (a[11]) { try { fxTake(s, a[11]) } catch (e) { console.warn('raid fx', e) } }
@@ -441,7 +567,7 @@ window.OLRaid = function (E) {
     function pubMe() {
         const c = E.net(); if (!c || !c.online) return
         const G = E.G, p = G.p
-        c.pub('r/' + B.key + '/p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast]))
+        c.pub('r/' + B.key + '/p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv)]))
         B.cast = []
     }
 
@@ -471,20 +597,32 @@ window.OLRaid = function (E) {
         for (let i = 0; i < nG + nW; i++) { const a = rnd(0, TAU), rr = S.R * 0.88; addSpawn(i < nW ? 1 : 0, Math.cos(a) * rr, Math.sin(a) * rr * 0.7) }
     }
     const GC = 3 // 開場與階段轉換結束前的倒數秒數
+    // 王受到的傷害倍率：全團本唯一的判定點（主控端扣血、每個人畫面上的傷害數字都用它）。
+    // 虛弱 ×1.6（原本就有）；不是虛弱的時候一律 ×0.5（團本 1.20）——王甲 ×0.2 之上再減半。所有職業、技能、持續傷害、召喚物都走同一個累計傷害，不分來源。
+    const NOWEAK = 0.5
+    const bossK = (vu, arm) => { const k = B && B.D.nw != null ? B.D.nw : NOWEAK; return arm ? 0.2 * k : vu ? 1.6 : k } // D.nw：只給本機測試比較「調整前（1）」用，設定檔沒有這個值
     function endSim(res, w) { const S = B.S; if (S.res) return; S.res = res; S.why = w; S.te = S.t; S.m = null; S.arm = 0; ev('end', res, w) }
     function sim(dt) {
         const S = B.S, D = B.D
         S.t = B.t; S.q++
         const P = (s) => S.pl[s] || (S.pl[s] = { on: 0, dn: 0, rv: 0, dc: -1, ac: {}, dd: 0, mp: 0, dt: 0, ra: -9 })
-        const mult = S.arm ? 0.2 : S.vu ? 1.6 : 1
+        if (B.vuWas && !S.vu) B.vuEnd = S.t; B.vuWas = !!S.vu // 虛弱剛結束的時間：隊友在虛弱最後一刻打的傷害，封包晚一點到也照虛弱算（最多 1.5 秒）
         const live = new Set(S.ad.map((a) => a[0]))
         for (const s of B.slots) {
             const o = pos(s), p = P(s); p.on = o.on ? 1 : 0
             if (o.on && o.down && !p.dn) { p.dz = (p.dz || 0) + 1; if (S.ph > 0 && !S.res && !S.ot) { S.dn = (S.dn || 0) + 1; ev('dn', s, S.dn) } } // 全隊共用的倒地額度：每倒下一次算一次（階段轉換、起身、斷線、換主控都不會重置）
             p.dn = o.down ? 1 : 0
             if (!o.on) continue
-            if (p.dc < 0 || S.ph === 0 || o.dc < p.dc) p.dc = o.dc // 還沒開打／對方重新進場（累計值歸零）：只對齊，不算傷害
-            else if (o.dc > p.dc) { const d = o.dc - p.dc; p.dc = o.dc; if (!S.res && !S.sf && !S.ot) { S.hp -= d * mult; p.dd += d } } // 安全時間、最終狂暴：王不會受傷
+            if (p.dc < 0 || S.ph === 0 || o.dc < p.dc) { p.dc = o.dc; p.dv = o.dv || 0 } // 還沒開打／對方重新進場（累計值歸零）：只對齊，不算傷害
+            else if (o.dc > p.dc) {
+                const d = o.dc - p.dc; p.dc = o.dc
+                // 這段傷害裡有多少是在「虛弱」時打的：以出手的人畫面上的狀態為準（和他看到的傷害數字一致），封包延遲不會把虛弱的傷害算成減半；
+                // 主控端只接受虛弱中、或虛弱剛結束 1.5 秒內送到的；舊版用戶端沒有這個欄位：照主控端現在的狀態
+                let w = o.dv == null ? (S.vu && !S.arm ? d : 0) : clamp(o.dv - (p.dv || 0), 0, d)
+                if (o.dv != null) p.dv = Math.max(p.dv || 0, o.dv)
+                if (!S.vu && !(S.t - (B.vuEnd == null ? -99 : B.vuEnd) < 1.5)) w = 0
+                if (!S.res && !S.sf && !S.ot) { S.hp -= w * bossK(1, 0) + (d - w) * bossK(0, S.arm); p.dd += d } // 安全時間、最終狂暴：王不會受傷
+            }
             for (const a of S.ad) { const c = +(o.adc && o.adc[a[0]]) || 0, v = p.ac[a[0]] || 0; if (c > v) { p.ac[a[0]] = c; a[4] -= c - v; p.dd += (c - v) * 0.5 } }
             for (const k in p.ac) if (!live.has(+k)) delete p.ac[k]
         }
@@ -767,7 +905,7 @@ window.OLRaid = function (E) {
     function hit(e, dmg, crit, col) {
         const S = B && B.S; if (!S || S.ph === 0 || S.res) return
         const G = E.G; let shown = dmg
-        if (e === B.boss0) { shown = S.gt || S.ot ? 0 : Math.max(1, Math.round(dmg * (S.arm ? 0.2 : S.vu ? 1.6 : 1))); B.dc += dmg }
+        if (e === B.boss0) { shown = S.gt || S.ot ? 0 : Math.max(1, Math.round(dmg * bossK(S.vu, S.arm))); B.dc += dmg; if (S.vu && !S.arm) B.dv += dmg }
         else if (e.rid) { B.adc[e.rid] = (B.adc[e.rid] || 0) + dmg; e.hurt = 0.14 }
         G.dmgDealt += shown
         E.addNum(e.x, e.y - 30 * e.scale - (e.z || 0), S.ot && e === B.boss0 ? '狂暴' : S.gt && e === B.boss0 ? '王甲' : crit ? shown + '!' : shown, (S.arm || S.gt) && e === B.boss0 ? '#9aa4b0' : crit ? '#ffd04a' : col || (shown >= 40 ? '#ffd04a' : '#fff'), crit || shown >= 40)
@@ -998,15 +1136,22 @@ window.OLRaid = function (E) {
         }
         if (sp.i >= sp.q.length && !sp.fly.length) { // 全部落地：開放拾取
             B.spewDone = true; B.lootT = 0
-            for (const it of G.items) if (it.hold) delete it.hold
+            for (const it of G.items) if (it.hold) { delete it.hold; it.rest = 1.6 } // 落地後先在原位停一下（看得到落點與品質光柱），之後才會被吸過來
             tip('戰利品掉落了！不撿也不會遺失', 6)
         }
     }
-    function spots(n, x, y) { // 戰利品的落點：繞著王的位置排一圈，彼此不重疊、不超出戰場
-        const out = [], a0 = Math.random() * TAU, R0 = 105 + n * 6
-        for (let i = 0; i < n; i++) {
-            const a = a0 + (i / n) * TAU + rnd(-0.18, 0.18), r = R0 + rnd(-12, 12)
-            let p = inArena(x + Math.cos(a) * r, y + 20 + Math.sin(a) * r * 0.62, 40)
+    // 戰利品的落點：排在王的前方（畫面下方）的弧上，不會被倒下的王擋住；半徑跟著王的體型，彼此不重疊、不超出戰場。
+    // 最後噴出的（最稀有的）落在正前方。團本 1.20：原本繞王一圈、半徑 105～135，比裝備的吸取範圍（吸力 ×1.8 ≈ 180）還小——
+    // 站在王旁邊的人一落地就被吸走，看起來像「掉在自己腳下／位置錯了」；後半圈又被倒下的王蓋住。
+    function spots(n, x, y, sc) {
+        const out = [], A0 = -0.14 * Math.PI, A1 = 1.14 * Math.PI, base = 92 + 34 * (sc || 1), arc = []
+        for (let i = 0, row = 0; i < n; row++) {
+            const R = base + row * 58, cap = Math.max(3, Math.floor(((A1 - A0) * R * 0.8) / 54)), m = Math.min(cap, n - i), off = rnd(-0.5, 0.5) / m
+            for (let j = 0; j < m; j++, i++) arc.push([A0 + (A1 - A0) * ((j + 0.5) / m + off * (row ? 1 : 0.6)), R + rnd(-8, 8)])
+        }
+        arc.sort((a, b) => Math.abs(b[0] - Math.PI / 2) - Math.abs(a[0] - Math.PI / 2)) // 依序噴出：先兩側、後正前方
+        for (const [a, r] of arc) {
+            let p = inArena(x + Math.cos(a) * r, y + 16 + Math.sin(a) * r * 0.62, 40)
             for (let j = 0; j < 8 && out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 46); j++) p = inArena(p[0] + Math.cos(a) * 30, p[1] + Math.sin(a) * 20, 40)
             out.push(p)
         }
@@ -1037,8 +1182,8 @@ window.OLRaid = function (E) {
         if (!B.ended) {
             B.ended = true; B.res = S.res; B.endT = 0; B.bound = false; G.p.god = 9999; G.telegraphs.length = 0; B.okEnd = 0; rage(S.res === 'win' || !S.ot ? 0 : 1)
             if (S.res === 'win') {
-                const e = B.boss0
-                const ex = e ? e.x : S.x, ey = e ? e.y : S.y; B.die = { k: 7, die: 1, x: ex, y: ey, dir: e ? e.dir : 0, scale: e ? e.scale : S.sc || 1, t: 0 }; B.bx0 = ex; B.by0 = ey; if (e) e.hp = 0
+                const e = B.boss0 // 王倒下的位置＝主控端的王位置（每個人畫面上的王是內插的，會差幾十像素；屍體與掉寶都以這裡為準，全隊一致）
+                const ex = S.x, ey = S.y; B.die = { k: 7, die: 1, x: ex, y: ey, dir: e ? e.dir : 0, scale: e ? e.scale : S.sc || 1, t: 0 }; B.bx0 = ex; B.by0 = ey; if (e) e.hp = 0
                 G.boss = null; B.boss0 = null; $('#bossbar').classList.add('hidden')
                 G.shake = 18; tip('討伐成功！', 5); E.tone(70, 0.9, 'sawtooth', 0.12, -30)
                 E.tone(523, 0.2, 'triangle', 0.12); E.tone(659, 0.2, 'triangle', 0.12, 0, 0.18); E.tone(784, 0.2, 'triangle', 0.12, 0, 0.36); E.tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
@@ -1077,7 +1222,7 @@ window.OLRaid = function (E) {
         for (const k of it) if (E.ITEMS[k]) q.push({ k, q: E.ITEMS[k].q | 0, g: 1 })
         q.sort((a, b) => a.q - b.q || a.g - b.g) // 低品質先噴、稀有裝備最後
         my.drops = q.length
-        if (q.length && !my.spew) { const d = my.die, x = d ? d.x : my.bx0 || 0, y = d ? d.y : my.by0 || 0; my.spew = { q, spots: spots(q.length, x, y), i: 0, next: 0, fly: [], x, y: y - 50 * (d ? d.scale : 1) } }
+        if (q.length && !my.spew) { const d = my.die, x = d ? d.x : my.bx0 || 0, y = d ? d.y : my.by0 || 0; my.spew = { q, spots: spots(q.length, x, y, d ? d.scale : 1), i: 0, next: 0, fly: [], x, y: y - 50 * (d ? d.scale : 1) } }
         if (my.result.bc) E.bcSend(my.result.bc)
         if (my.result.week && R.st) R.st.week = my.result.week
     }
@@ -1247,6 +1392,7 @@ window.OLRaid = function (E) {
     const clock = () => (B ? E.fmtTime(Math.max(0, B.limit - fightT())) : '')
     function hud() {
         const S = B.S, D = B.D, G = E.G
+        bar()
         let info = '等待隊友進場…'
         if (S) info = S.ph === 0 ? `備戰・選擇強化：${Math.max(0, Math.ceil(S.T0 - S.t))} 秒後開戰` : S.sf && !S.res ? `${D.phName[S.ph]}　安全時間 ${Math.max(0, Math.ceil(S.sf - S.t))} 秒${paused(S) < D.pzCap ? '（時限暫停）' : ''}` : D.phName[S.ph] + (S.en ? `　狂暴 ×${S.en}` : '') + (B.limit - fightT() < 60 && !S.res ? '　⚠ 時間快到了' : '')
         if (S && S.gt && !S.res) info = `王甲！完成「${D.coreName[S.ph]}」才能繼續`
@@ -1267,7 +1413,7 @@ window.OLRaid = function (E) {
 
     dom()
     return {
-        R, BOSSES, get B() { return B }, show: () => R.on || (E.BETA && E.isTester()), busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo,
+        R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
         msg, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold,
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter }
     }

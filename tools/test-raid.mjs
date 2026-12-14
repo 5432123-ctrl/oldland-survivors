@@ -8,7 +8,7 @@ import { boot } from './pg-mock.mjs'
 const { db, rpc, user, anon } = await boot()
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
-const BETA = 'beta.155.0', PROD = 'prod.155.0'
+const BETA = 'beta.213.0', PROD = 'prod.155.0' // Beta 的團本最低用戶端版本 raid.cv.beta = 213（團本 1.20）
 const call = async (uid, fn, args = {}, cl = BETA) => { const r = await rpc(uid, fn, args, cl); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
 const one = async (q, a) => (await db.query(q, a)).rows[0]
 const mkSave = (o = {}) => ({ ep: 1, gold: 100, dia: 0, bag: Array(48).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {}, ...o })

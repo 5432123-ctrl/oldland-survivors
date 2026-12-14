@@ -44,7 +44,7 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 
 ## 三、執行流程（今日營運檢查）
 
-1. 讀本 Skill〈八、案例庫〉與上一份報告的「待追蹤」。
+1. 讀本 Skill〈八、案例庫〉、上一份報告的「待追蹤」，以及 `AI自我開發/OLDLAND 營運待辦與上線檢核清單.md` 中「觸發條件看營運數據」的事項（觀察期到了、樣本到了的要在報告裡提出分析或建議）。報告最後把新的待追蹤事項、到期的觀察項寫回清單（共通準則〈十八〉）。
 2. 在內建瀏覽器打開 Supabase SQL Editor（專案 `odnhsczwyzajolgubmgg`），載入 `supabase/ops-daily-readonly.sql`（照共通準則：用 raw.githubusercontent 依 commit 載入並核對長度），執行，結果存 `AI自我開發/營運管理報告/raw/<日期>.json`。
 3. **伺服器狀態**：`ops.prod.mode`／`ops.beta.mode` 是否 normal；`pause` 有沒有暫停中的功能；有沒有排程中的重啟。非 normal 要寫明開始時間與原因。
 4. **事件中心**：`events_open` 依風險列；sev ≥ 3 或 notify = decide／urgent 的逐筆列出。重複事件已自動合併（`n` 是次數）。
