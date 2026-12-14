@@ -93,8 +93,6 @@ fail() {
     cleanup
     exit 1
 }
-trap 'fail "指令失敗（第 $LINENO 行）"' ERR
-trap cleanup EXIT
 
 # 公開與 auth 的每張表的確切筆數：schema.table|筆數（一行一張）
 COUNT_SQL="select n.nspname || '.' || c.relname || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
@@ -107,7 +105,7 @@ do_status() {
     echo "== $ROOT"
     for d in daily weekly pre; do
         echo "-- $d"
-        ls -1t "$ROOT/$d" 2>/dev/null | grep '\.age$' | while read -r f; do
+        { ls -1t "$ROOT/$d" 2>/dev/null | grep '\.age$' || true; } | while read -r f; do
             printf '  %s  %s\n' "$(du -h "$ROOT/$d/$f" | cut -f1)" "$f"
         done
     done
@@ -117,7 +115,7 @@ do_status() {
 
 rotate() { # $1 = 資料夾，$2 = 保留份數（依檔名時間新到舊）
     local dir=$1 keep=$2 n=0
-    ls -1 "$dir" 2>/dev/null | grep '\.dump\.age$' | sort -r | while read -r f; do
+    { ls -1 "$dir" 2>/dev/null | grep '\.dump\.age$' || true; } | sort -r | while read -r f; do
         n=$((n + 1))
         if [ $n -gt "$keep" ]; then
             local base=${f%.dump.age}
@@ -136,6 +134,9 @@ case "$MODE" in
     test-notify) notify "🔔 測試通知：備份通知管道正常（$(date -u +%FT%TZ)）"; exit 0 ;;
     *) echo "用法：$0 daily | pre <標籤> | status | test-notify" >&2; exit 2 ;;
 esac
+
+trap 'fail "指令失敗（第 $LINENO 行）"' ERR   # 只有備份模式才把錯誤當成備份失敗（status／test-notify 不回報）
+trap cleanup EXIT
 
 # ── 0. 前置檢查
 STEP=lock
