@@ -1455,7 +1455,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.19.0'
+const BUILD = '1.20.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -1986,7 +1986,7 @@ function newGame(dgi = 0, dfi = 0) {
     { const B = G.bd; G.pk = B ? (B.v2 ? PACE2.k : 0) : pace2(G.dg) ? PACE2.k : 0; G.gk = B ? (B.ai ? { v2: !!B.v2, temper: B.temper } : null) : G.pk ? { v2: true, temper: '' } : null }
     if (G.bd && G.bd.full) { G.pending.push({ t: 0.2, fn: () => banner('🧪 完整副本演習・' + fmtTime(LORD_T / G.pk) + ' 終局王') }) }
     else if (G.bd) bdSetup()
-    if (G.run && G.run.raid) RAID.setup()
+    if (G.run && G.run.raid) { RAID.setup(); potHud() } // 團本禁用藥水：藥水列換成「禁用」狀態
 }
 // ── BOSS 演習（Beta 站、測試玩家）：直接從終局王開打，原版與 AI 版可以反覆對照。
 //   演習場次（run.void）：不開伺服器場次、不擲掉落、不結算——沒有戰利品、金幣、JOB 經驗、通關紀錄，也不會送出營運觀察資料。
@@ -8126,7 +8126,8 @@ function updatePickups(dt) {
         if (it.hold) continue // 團本噴寶演出中：全部落地之前不吸、不撿
         const dx = p.x - it.x, dy = p.y - 14 - it.y, d = hyp(dx, dy) || 1
         if (it.pull && it.type === 'chest' && d < 30) it.pull = false // 吸收之卷吸過來的寶箱：到身邊就停（碰到就打開；選了「不開」的不會一直黏著）
-        if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
+        if (it.rest > 0) it.rest -= dt // 團本噴寶：剛開放拾取的戰利品先停在落點（走過去碰到仍可直接撿）
+        else if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
         else if (((it.type === 'coin' || it.type === 'potion') && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
         if (it.wait && d > 80) it.wait = false // 選了「不開」的寶箱：走開再回來才會再問
         if (G.gearOn && (it.type === 'chest' || it.type === 'bchest')) { // 碰到時打開：戰地寶箱三選一 BUFF、討伐寶箱開獎勵盤面
@@ -10289,6 +10290,7 @@ function bcNodes(parts, box) {
     return box
 }
 function bcShow(x) {
+    if (x && x.kind === 'raid') { const d = RAID && RAID.recNode ? RAID.recNode(x) : null; if (d) { chatPut($('#chatLog'), d, 40, false, !$('#chat').classList.contains('open')); setTimeout(() => d.classList.add('old'), 30000) } return } // 團本招募（團本 1.20）：只進聊天室，狀態由 raid.js 更新
     const parts = bcParts(x); if (!parts) return
     if (x.kind === 'aw' && x.d && typeof x.d.r === 'string') { AW.live.set(x.d.r, { f: x.d.f, until: performance.now() + (clamp(x.d.s | 0, 0, 600) + 45) * 1000 }); if (AW.live.size > 60) AW.live.delete(AW.live.keys().next().value); if (MIR.on) MIR.acc = 0 }
     // 聊天室：系統公告（城鎮看得到完整紀錄）
@@ -12131,6 +12133,12 @@ function potTick(dt) {
 const PH = { key: '' }
 function potHud() {
     const el = $('#potbox'), P = G && G.pot; if (!el) return
+    if (!el.onclick) el.onclick = () => { if (potBanOn()) potBanFb(true) }
+    if (!P && potBanOn()) { // 團本 1.20：藥水列一直顯示「禁用」（不顯示數量——帶不進來、也不會消耗），點它或生命低於喝水門檻時有回饋
+        if (PH.key !== 'ban') { PH.key = 'ban'; el.innerHTML = POT.list.map((k) => `<span class="pc off"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span>`).join('') + '<span class="pbt">團本禁用藥水</span>'; el.classList.remove('hidden', 'cd', 'run'); el.classList.add('ban'); el.title = '團本中不能使用治癒藥水（不會消耗）' }
+        return
+    }
+    if (el.classList.contains('ban')) { el.classList.remove('ban', 'nope'); el.title = '' } // 離開團本：立刻恢復一般的藥水列
     if (!P) { if (PH.key !== 'off') { PH.key = 'off'; el.classList.add('hidden') } return }
     const key = POT.list.map((k) => P.have[k] - P.used[k]).join(',') + (P.cd > 0 ? 'c' : '') + POT.list.map((k) => P.set[k][0]).join('')
     if (key === PH.key) return
@@ -12138,6 +12146,21 @@ function potHud() {
     el.innerHTML = POT.list.map((k) => { const n = P.have[k] - P.used[k]; return `<span class="pc${n > 0 ? '' : ' out'}${P.set[k][0] ? '' : ' off'}" title="${ITEMS[k].name}"><i class="ico" style="${icoPos(ITEMS[k])}"></i><b>${n > 999 ? '999+' : n}</b></span>` }).join('')
     el.classList.remove('hidden'); el.classList.toggle('cd', P.cd > 0)
     if (P.cd > 0) { el.style.setProperty('--cd', P.cd.toFixed(2) + 's'); el.classList.remove('run'); void el.offsetWidth; el.classList.add('run') }
+}
+// 團本禁用藥水（團本 1.20，規則不變：整場團本不能喝、也不會消耗）：讓玩家知道不是按鍵壞掉
+const PB = { fb: 0 }
+const potBanOn = () => !!(G && G.raid && !G.pot && !G.ghost && !G.demo)
+function potBanFb(tap) {
+    const el = $('#potbox'), now = performance.now(); if (!el || !potBanOn() || now - PB.fb < (tap ? 700 : 6000)) return
+    PB.fb = now; el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope')
+    if (G.p && !G.p.dead) addNum(G.p.x, G.p.y - 74, '團本禁用藥水', '#ff9a8a', true)
+    if (tap) banner('🚫 團本禁用藥水・不會消耗')
+    tone(196, 0.1, 'square', 0.045); tone(147, 0.16, 'square', 0.045, 0, 0.09)
+}
+function potBanTick() { // 生命掉到「自動喝水」的門檻、背包裡也有那種藥水：平常這時會喝——提醒現在不能喝（最多 6 秒一次）
+    const p = G.p; if (p.dead || G.over || G.won || performance.now() - PB.fb < 6000 || !potBanOn()) return
+    const set = setOf().pot, pct = (p.hp / p.maxHp) * 100
+    for (const k of POTK) { const c = set[k]; if (c && c[0] && pct <= c[1] && bagCount(k) > 0) { potBanFb(false); return } }
 }
 // 結算畫面：這場喝掉的藥水與折合的金幣
 function potStat() {
@@ -12150,6 +12173,7 @@ function potSetHtml(c) {
     if (!gearOn()) return ''
     const P = G && G.pot && BATTLE_ST[state] ? G.pot : null
     return '<div class="potset"><div class="pt">🧪 自動喝水<small>生命低於門檻時自動喝（1 秒一瓶，先喝回復量高的）</small></div>'
+        + (G && G.raid && BATTLE_ST[state] ? '<div class="potban">🚫 團本中禁用藥水：這一場不會喝、也不會消耗；離開團本就恢復</div>' : '')
         + POTK.map((k) => { const s = c.pot[k], I = ITEMS[k], n = P ? P.have[k] - P.used[k] : bagCount(k)
             return `<div class="prow${s[0] ? '' : ' off'}" data-pot="${k}"><label class="pon"><input type="checkbox"${s[0] ? ' checked' : ''} aria-label="啟用${I.name}"><i class="ico" style="${icoPos(I)}"></i><span>${I.name}<small>回復 ${POT.heal[k]}・持有 ${n}</small></span></label><span class="sv">${s[1]}%</span><input type="range" min="5" max="95" step="5" value="${s[1]}" style="--p:${s[1]}%" aria-label="${I.name}的生命門檻"></div>` }).join('')
         + '</div>'
@@ -12863,7 +12887,7 @@ function startGame(dgi, dfi) {
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
     if (!startGame.raid) for (const g in PG) if (g.startsWith('fx_') && g !== xg) drop([g]) // 單人出征只畫得到自己的二轉特效（團本留著，隊友的特效要用）
     initAudio(); newGame(dgi, dfi | 0); state = 'play'
-    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', false); v101Leave(); v101Hud()
+    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', !!(G.raid && G.boss)); v101Leave(); v101Hud() // 團本：王一開始就在場上，血條要留著（原本這裡一律收起，團本整場都沒有王血條）
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     if (G.raid) return // 多人團本：音樂與提示由 raid.js 處理
@@ -14297,7 +14321,7 @@ function update(dt) {
     G.t += dt
     updatePlayer(dt)
     if (G.raid) RAID.tick(dt)
-    if (G.pot) potTick(dt)
+    if (G.pot) potTick(dt); else if (G.raid) potBanTick()
     if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); if (!(G.raid && RAID.hold())) updateWeapons(dt); if (G.gearOn) buffTick(dt) } // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
     { const on = G.ovT > 0; if (G.ovWas && !on) G.enLock = G.t + EN_AFTER; G.ovWas = on } // 能量技結束：EN_AFTER 秒內不累積能量
     endTick(dt)
@@ -17875,7 +17899,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     rollChoices, cardEl, cardApply, loadSet, need, raidGo, icoPos,
     sprTo: (c, key, act, dir, frame, x, y, scale = 1) => { const d = SPR[key]; if (!d) return false; const k = d.split ? key + '_' + act : key, a = ATL[k], s = d.s * scale; if (!a) return false; return blit(c, k, ((d.split ? 0 : ROW[act]) + dir) * a.cols + frame, x - d.ax * s, y - d.ay * s, s) }, // 團本入口：把角色／BOSS 畫到別的畫布
     dgName: (id, df) => { const D = DUNGEONS.find((x) => x.id === id); return (D ? D.name : id) + '・' + (DFN3[df] || '') }, enterTown, chatLine, initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
-    rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), peek: (n) => cvOpen(n),
+    rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), peek: (n) => cvOpen(n), clean: (t) => cleanText(t, 20), blocked: (v) => socBlocked(v),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
