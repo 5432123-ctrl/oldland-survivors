@@ -15,7 +15,7 @@
     const ROOM = 'tavern', COMBAT = { play: 1, pause: 1, levelup: 1, chest: 1, wheel: 1, over: 1 }
     const WHY = {
         off: '語音目前還沒開放。', banned: '帳號目前無法使用語音。', noname: '先替角色取好名字才能加入語音。', room: '這個語音房間不存在。',
-        nokey: '語音伺服器正在準備中，請稍後再試。', slow: '操作太頻繁了，請稍等幾秒再試。', many: '這一小時加入太多次了，請稍後再試。', full: '酒館客滿了（{max} 人），請稍後再試。',
+        nokey: '語音伺服器正在準備中，請稍後再試。', ops: '語音暫停中，請稍後再試。', slow: '操作太頻繁了，請稍等幾秒再試。', many: '這一小時加入太多次了，請稍後再試。', full: '酒館客滿了（{max} 人），請稍後再試。',
     }
     const REASONS = [['abuse', '辱罵'], ['harass', '騷擾'], ['spam', '洗頻'], ['noise', '噪音'], ['other', '其他']]
     const V = {
@@ -213,9 +213,9 @@
         if (!V.h || !V.uid || V.stBusy || V.mode !== 'town' || document.hidden || live()) return
         V.stBusy = true
         try {
-            const r = await V.h.rpc('voice_status', { p_fresh: !!fresh })
+            const r = await V.h.rpc('voice_status', { p_fresh: !!fresh }, { quiet: true })
             V.st = r && typeof r === 'object' ? r : null; V.stAt = Date.now()
-            V.stNext = V.st && V.st.ok ? (V.open ? 10000 : 30000) : 300000 // 沒開放：5 分鐘後再看（GM 可能剛開放）
+            V.stNext = V.st && V.st.ok ? (V.open ? 10000 : 30000) : V.st && V.st.reason === 'ops' ? 120000 : 300000 // 沒開放：5 分鐘後再看（GM 可能剛開放）；營運暫停：2 分鐘
             const rc = roomCfg(); clearTimeout(V.rqT)
             if (rc && rc.rq && !follow) V.rqT = setTimeout(() => poll(false, true), 1500) // 伺服器剛向 LiveKit 查詢：1.5 秒後拿一次結果（只追一次；語音伺服器異常時不會連續查）
         } catch (_) { V.stAt = Date.now(); V.stNext = 60000 }
