@@ -1456,7 +1456,7 @@ const isTestDg = (D) => !!(D && D.test)
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.18.2' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.2＝停機維護與緊急營運控制（維護畫面、功能個別暫停）
+const BUILD = '1.18.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.3＝對外封測前安全強化（內部修正，不發公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -17069,7 +17069,7 @@ async function mailDelete(ids, ask) {
 // 自動附帶：版本、職業、場景（城鎮＋最近的副本）、裝置類型（手機／電腦、系統、瀏覽器、畫面大小）。不收集其他個人資訊。
 const BUG_ST = { open: ['待處理', '#e8c878'], ack: ['已確認', '#7fb4ff'], fixed: ['已修正', '#8fe08a'], dup: ['重複回報', '#a99f88'], invalid: ['無效回報', '#8a8169'] }
 const BUG_WHY = { banned: '帳號已被停權。', title: '標題需要 2～40 個字。', body: '問題說明需要 5～1000 個字。', shot: '截圖格式不正確或檔案太大，請換一張再試。',
-    many: '24 小時內最多送出 3 筆回報，請明天再來，或把問題補充在之前的回報裡。', open: '你還有 5 筆回報正在等待處理，處理之後才能再送出新的回報。', dup: '7 天內已經送出過相同標題的回報。' }
+    many: '24 小時內最多送出 3 筆回報，請明天再來，或把問題補充在之前的回報裡。', open: '你還有 5 筆回報正在等待處理，處理之後才能再送出新的回報。', dup: '7 天內已經送出過相同標題的回報。', noname: '先替角色取好名字，才能送出回報。' }
 const BUG_HINT = '發現遊戲問題嗎？歡迎提供詳細說明及截圖。經確認的有效 BUG 回報，將依問題的重要程度給予獎勵。'
 function bugInfo() {
     const ua = navigator.userAgent, ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1, mob = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || ipad
@@ -17839,7 +17839,7 @@ function gmRestart(body, add, stop) {
         const c = add(wrap, 'div', 'rsnow'), hd = add(c, 'div', 'hd'); add(hd, 'span', '', RS_CH[r.ch] + (r.eta ? '・停機維護' : '')); add(hd, 'b', '', r.reason)
         const cd = add(c, 'div', 'cd'); cds.push([cd, r])
         if (r.msg) { const m = add(c, 'div', 'gmbody'); m.textContent = r.msg }
-        add(c, 'div', 'gmnote', `由 ${r.by} 在 ${day(r.set)} 排定${r.eta ? `・維護到 ${day(r.eta)}（預計）` : ''}${r.min_v ? `・重啟後要求版本 ${r.min_v}` : '・不限版本'}`)
+        add(c, 'div', 'gmnote', `由 ${r.by} 在 ${day(r.set)} 排定${r.eta ? `・維護到 ${day(r.eta)}（預計）` : ''}${r.min_v ? `・重啟後要求版本 ${r.min_v}` : '・沿用目前的版本限制'}`)
         const x = add(c, 'button', 'btn', r.eta ? '取消這次停機維護' : '取消這次重啟')
         x.onclick = async () => {
             if (!confirm(`確定取消「${RS_CH[r.ch]}」的重啟倒數嗎？\n所有玩家會收到「重啟已取消」的通知。`)) return
@@ -17908,7 +17908,7 @@ function gmRestart(body, add, stop) {
     for (const r of L.rows) {
         const st = r.st === 'wait' && left(r) <= 0 ? 'done' : r.st, d = add(list, 'details', 'gmlg'), sm = add(d, 'summary', '')
         add(sm, 'span', 'dt', day(r.at)); add(sm, 'b', '', (r.eta ? '🛠 ' : '') + r.reason); add(sm, 'span', 'to' + (r.ch === 'prod' ? ' all' : ''), RS_CH[r.ch]); add(sm, 'span', 'st ' + st, r.eta && st === 'done' ? '維護結束' : ST[st])
-        add(d, 'div', 'gmst', `由 ${r.by} 在 ${day(r.set)} 排定・預定 ${day(r.at)} 重啟・${r.lock != null ? (r.lock > 0 ? `重啟前 ${rsSpan(r.lock)}停止入場` : '不提前停止入場') + '・' : ''}${r.min_v ? '要求版本 ' + r.min_v : '不限版本'}` + (r.st === 'cancel' ? `・${day(r.cat)} ${r.why === 'replaced' ? '被新的排程取代' : '由 ' + (r.cby || 'GM') + ' 取消'}` : '')
+        add(d, 'div', 'gmst', `由 ${r.by} 在 ${day(r.set)} 排定・預定 ${day(r.at)} 重啟・${r.lock != null ? (r.lock > 0 ? `重啟前 ${rsSpan(r.lock)}停止入場` : '不提前停止入場') + '・' : ''}${r.min_v ? '要求版本 ' + r.min_v : '沿用目前的版本限制'}` + (r.st === 'cancel' ? `・${day(r.cat)} ${r.why === 'replaced' ? '被新的排程取代' : '由 ' + (r.cby || 'GM') + ' 取消'}` : '')
             + (r.eta ? `・停機維護（預計 ${day(r.eta)} 恢復）${r.eat ? `・${day(r.eat)} 由 ${r.eby || 'GM'} 結束：${r.ewhy || ''}` : ''}` : ''))
         const bd = add(d, 'div', 'gmbody'); bd.textContent = r.msg || '（沒有公告內容）'
     }
@@ -17922,7 +17922,7 @@ function gmRsConfirm(wrap, add) {
     line('倒數時間', `${m} 分鐘（預定 ${rsClock(Date.now() + m * 60000)} 重啟）`)
     line('停止副本入場', k >= m ? '立即（公告一發出就停止）' : k > 0 ? `重啟前 ${k} 分鐘（${rsClock(Date.now() + (m - k) * 60000)} 起）` : '不提前停止（倒數期間仍可出征）', k >= m ? 'hot' : '')
     line('重啟原因', F.reason.trim())
-    line('版本要求', F.needV ? C.chs.map((c) => `${RS_CH[c]} ${C.ver[c]}`).join('、') : '不限版本')
+    line('版本要求', F.needV ? C.chs.map((c) => `${RS_CH[c]} ${C.ver[c]}`).join('、') : '不另外提高（沿用目前的最低版本）')
     const bd = add(box, 'div', 'gmbody'); bd.textContent = F.msg.trim() || '（沒有公告內容）'
     add(box, 'div', 'gmnote warn', (k >= m ? '送出後立刻停止進入副本；' : k > 0 ? `重啟前 ${k} 分鐘起停止進入副本；` : '倒數期間不限制進入副本；') + '歸零時所有玩家停止操作、自動存檔並重新載入，戰鬥中的場次中斷結算（保留戰利品與經驗，不發未達成的通關獎勵）。')
     add(box, 'div', 'gmnote', '倒數由伺服器管理，送出後可以關閉這個頁面；歸零前隨時可以回來取消。')

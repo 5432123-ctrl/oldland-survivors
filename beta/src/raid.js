@@ -1,7 +1,9 @@
 // 多人團本（Beta）：組隊、匹配、同步戰鬥與哥布林王討伐戰。game.js 最後用 window.OLRaid(引擎功能) 建立，掛點都寫著「團本」。
 //
 // 伺服器（supabase/schema.sql 的 @raid 區段）管理：隊伍房間、匹配、邀請、每週次數、鑽石、結算與掉落（raid_*）。
-// 戰鬥同步走大廳中繼（src/net.js）的房間頻道 r/<房間金鑰>/…（金鑰只有隊員拿得到）：
+// 戰鬥同步走大廳中繼（src/net.js）的房間頻道 r/<頻道代號>/…（v1.18.3：代號＝金鑰的雜湊，金鑰只有開戰時的隊員拿得到）：
+//   每個封包前面帶 16 碼簽章（HMAC-SHA256(金鑰, 種類|內容) 的前 64 位元），收到時驗證，對不上的直接丟掉。
+//   公開中繼看得到頻道代號、看不到金鑰，所以外人無法偽造或竄改戰況；隊員的封包另外帶遞增序號，重播舊封包無效。
 //   s  主控端每秒約 8 次廣播整份戰況 S（BOSS、階段、機制、小怪、各隊員的倒地／救援進度、最近 3 秒的事件）
 //   p  每位隊員每秒約 8 次送自己的狀態 [位置, 方向, 旗標, 生命%, 等級, 對 BOSS 的累計傷害, 對各小怪的累計傷害, 職業, 造型]
 // 主控端＝戰況 S.h 指定的那位隊員（第一位是最先進場的人）；主控端斷線約 3 秒後，其他人依位置順序接手，從最後一份 S 繼續打。
@@ -12,7 +14,50 @@ window.OLRaid = function (E) {
     const $ = E.$, clamp = E.clamp, rnd = E.rnd, TAU = Math.PI * 2, esc = E.esc
     const ed = (ax, ay, bx, by) => Math.hypot(ax - bx, (ay - by) / 0.7) // 地面上的距離（畫面是壓扁的橢圓）
     const smooth = (k) => k * k * (3 - 2 * k)
-    const tdec = new TextDecoder()
+    const tdec = new TextDecoder(), tenc = new TextEncoder()
+
+    // ── 封包簽章（v1.18.3）：同步的 SHA-256／HMAC（不用 WebCrypto：它是非同步的，會打亂封包順序）。每秒只處理幾十個小封包，手機也只要不到 1 毫秒
+    const SHA_K = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+        0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d,
+        0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+        0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]), SHA_W = new Uint32Array(64)
+    function sha256(m) { // m: Uint8Array → Uint8Array(32)
+        const l = m.length, n = ((l + 9 + 63) >> 6) << 6, b = new Uint8Array(n), dv = new DataView(b.buffer)
+        b.set(m); b[l] = 0x80; dv.setUint32(n - 4, l * 8); dv.setUint32(n - 8, Math.floor(l / 0x20000000))
+        let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19
+        const W = SHA_W
+        for (let o = 0; o < n; o += 64) {
+            for (let i = 0; i < 16; i++) W[i] = dv.getUint32(o + i * 4)
+            for (let i = 16; i < 64; i++) {
+                const x = W[i - 15], y = W[i - 2]
+                W[i] = (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + W[i - 7] + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10)) + W[i - 16]
+            }
+            let a = h0, bb = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7
+            for (let i = 0; i < 64; i++) {
+                const t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0
+                const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0
+                h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0
+            }
+            h0 = (h0 + a) | 0; h1 = (h1 + bb) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + h) | 0
+        }
+        const r = new Uint8Array(32), rv = new DataView(r.buffer);[h0, h1, h2, h3, h4, h5, h6, h7].forEach((x, i) => rv.setUint32(i * 4, x))
+        return r
+    }
+    const hex = (u, n) => { let s = ''; for (let i = 0; i < n; i++) s += (u[i] < 16 ? '0' : '') + u[i].toString(16); return s }
+    function macKey(key) { // 金鑰 → HMAC 的內外兩組墊塊（每場算一次）
+        let k = tenc.encode(String(key)); if (k.length > 64) k = sha256(k)
+        const ip = new Uint8Array(64).fill(0x36), op = new Uint8Array(64).fill(0x5c)
+        for (let i = 0; i < k.length; i++) { ip[i] ^= k[i]; op[i] ^= k[i] }
+        return { ip, op }
+    }
+    function mac(K, str) { // 16 碼十六進位
+        const m = tenc.encode(str), a = new Uint8Array(64 + m.length); a.set(K.ip); a.set(m, 64)
+        const o = new Uint8Array(96); o.set(K.op); o.set(sha256(a), 64)
+        return hex(sha256(o), 8)
+    }
+    const topicOf = (key) => hex(sha256(tenc.encode('oldland-raid-topic|' + key)), 16) // 頻道代號：看得到代號也推不回金鑰
+    function sealPub(c, k, body) { c.pub('r/' + B.tk + '/' + k, mac(B.mk, k + '|' + body) + body) }
 
     // ── BOSS 資料。新的團本 BOSS：在這裡加一筆（伺服器 game_config 'raid'.boss 要有同名的設定），戰鬥流程寫在 sim* 裡依 B.D 取數值
     const BOSSES = {
@@ -434,7 +479,8 @@ window.OLRaid = function (E) {
         for (let i = 0; i < 30; i++) { const a = (i / 30) * TAU, rr = D.R + 62; B.props.push({ k: 3, t: pal, x: Math.cos(a) * rr, y: Math.sin(a) * rr * 0.7 + 40 }) }
         for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i / 4) * TAU, rr = D.R + 8; B.props.push({ k: 3, t: tot, x: Math.cos(a) * rr, y: Math.sin(a) * rr * 0.7 + 16 }) }
         for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, rr = D.R - 6; B.props.push({ k: 3, t: bra, x: Math.cos(a) * rr, y: Math.sin(a) * rr * 0.7 + 10, fire: 1 }) }
-        const c = E.net(); if (c) c.sub('r/' + B.key + '/#')
+        B.tk = topicOf(B.key); B.mk = macKey(B.key); B.sq = Date.now(); B.bad = 0
+        const c = E.net(); if (c) c.sub('r/' + B.tk + '/#')
         fxHook()
         E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; rage(0); $('#raidDn').textContent = ''; cdSet('')
         E.show('#btnRetry', true)
@@ -483,7 +529,7 @@ window.OLRaid = function (E) {
     }
     function stop() { // 離開戰場（回城、回主選單）：退訂頻道、收起介面
         barMode(false)
-        if (B) { const c = E.net(); if (c) c.unsub('r/' + B.key + '/#') }
+        if (B) { const c = E.net(); if (c) c.unsub('r/' + B.tk + '/#') }
         B = null; R.next = null
         if ($('#raidHud')) { E.show('#raidHud', false); E.show('#raidMenu', false); rage(0) }
         if ($('#over')) $('#over').classList.remove('raid')
@@ -505,12 +551,16 @@ window.OLRaid = function (E) {
 
     // 中繼訊息
     function msg(sub, bytes) {
-        if (!B || !sub.startsWith('r/' + B.key + '/')) return
-        const k = sub.slice(B.key.length + 3)
-        let a; try { a = JSON.parse(tdec.decode(bytes)) } catch (_) { return }
+        if (!B || !sub.startsWith('r/' + B.tk + '/')) return
+        const k = sub.slice(B.tk.length + 3)
+        if (k !== 'p' && k !== 's') return
+        const str = tdec.decode(bytes), body = str.slice(16)
+        if (str.length < 18 || str.slice(0, 16) !== mac(B.mk, k + '|' + body)) { B.bad++; return } // 簽章不對：不是隊員送的（或被竄改），丟掉
+        let a; try { a = JSON.parse(body) } catch (_) { return }
         if (k === 'p') {
             if (!Array.isArray(a)) return
             const s = a[0] | 0, m = B.mates[s]; if (!m || s === B.me) return
+            const sq = +a[13] || 0; if (sq <= (m.sq || 0)) return; m.sq = sq // 序號只會遞增：重播的舊封包無效
             const fl = a[4] | 0
             m.tx = clamp(+a[1] || 0, -900, 900); m.ty = clamp(+a[2] || 0, -700, 700); m.dir = (a[3] | 0) & 7; m.moving = !!(fl & 1); m.atk = !!(fl & 2); m.down = !!(fl & 4); m.pick = !!(fl & 8)
             m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.dv = a[12] == null ? null : clamp(+a[12] || 0, 0, m.dc); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
@@ -573,7 +623,7 @@ window.OLRaid = function (E) {
     function pubMe() {
         const c = E.net(); if (!c || !c.online) return
         const G = E.G, p = G.p
-        c.pub('r/' + B.key + '/p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv)]))
+        sealPub(c, 'p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv), ++B.sq]))
         B.cast = []
     }
 
@@ -847,7 +897,7 @@ window.OLRaid = function (E) {
         B.pubT += dt
         if (B.pubT >= 0.125) {
             B.pubT = 0; pubMe()
-            if (B.host && online) c.pub('r/' + B.key + '/s', JSON.stringify(B.S, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)))
+            if (B.host && online) sealPub(c, 's', JSON.stringify(B.S, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)))
         }
         for (const s in B.mates) { const m = B.mates[s], k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0 }
         applyS(dt)
