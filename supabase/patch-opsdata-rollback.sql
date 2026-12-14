@@ -1,6 +1,7 @@
 -- 還原 patch-opsdata.sql（營運數據接口 v1）：由 tools/gen-patch-opsdata.mjs 產生，不要手改。
--- 改過的函式換回 origin/main 的版本；移除 ops_reader、兩個營運函式、account_ref、seen_day 與 profiles 的三個歸因欄位。
--- 注意：會刪除已經記錄的玩家來源與每日登入紀錄（統計資料，不影響存檔與資產）。只想停止營運部連線時，不要跑這份，改用：alter role ops_reader nologin;
+-- 改過的函式換回 origin/main 的版本；移除 ops_api、兩個營運函式、account_ref、ops_keys、seen_day 與 profiles 的三個歸因欄位。
+-- 注意：會刪除已經記錄的玩家來源與每日登入紀錄（統計資料，不影響存檔與資產），刪除前要經營者確認。
+-- 只想停止營運部取數時不要跑這份，改用（可逆）：update public.ops_keys set revoked_at = now() where revoked_at is null;
 begin;
 create or replace function public.account_bootstrap() returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -54,16 +55,11 @@ begin
     return jsonb_build_object('asset_log', n1, 'flags', n2, 'play_day', n3, 'events', n4);
 end $$;
 
-do $$ begin
-    if exists (select 1 from pg_roles where rolname = 'ops_reader') then
-        execute 'revoke all on schema public from ops_reader';
-        execute 'drop owned by ops_reader';
-        execute 'drop role ops_reader';
-    end if;
-end $$;
 drop function if exists public.account_ref(text, jsonb);
 drop function if exists public.ops_snapshot();
 drop function if exists public.ops_attribution();
+drop function if exists public.ops_api(text);
+drop table if exists public.ops_keys;
 drop table if exists public.seen_day;
 alter table public.profiles drop column if exists ref, drop column if exists utm, drop column if exists ref_at;
 commit;

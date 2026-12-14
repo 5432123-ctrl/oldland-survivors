@@ -43,7 +43,8 @@ const RESTORE = fs.readFileSync(new URL('../supabase/restore-saves.sql', import.
 await q(`create extension if not exists pgcrypto;
 create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select public.digest($1, 'sha256') $$;
 create role anon nologin; create role authenticated nologin; create role service_role nologin;
-revoke create on schema public from public; -- 跟 PostgreSQL 15 以後與 Supabase 一樣：PUBLIC 不能在 public 建立物件（營運數據接口的權限檢查要求）
+revoke create on schema public from public; -- 跟 PostgreSQL 15 以後與 Supabase 一樣：PUBLIC 不能在 public 建立物件
+revoke execute on all functions in schema public from public; grant execute on all functions in schema public to anon, authenticated, service_role; -- 本機的 pgcrypto 裝在 public：比照 Supabase 不開放給 PUBLIC（營運數據接口的權限檢查要求 public 裡沒有對 PUBLIC 開放、能直接呼叫的函式）
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false, email_confirmed_at timestamptz default now());
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;

@@ -33,7 +33,15 @@ description: OLDLAND 安全與防作弊 — 新增或修改任何會動到資產
 9. **整數與型別**：用戶端數字要 floor／範圍檢查後再轉型，避免小數或超大值讓後面的 `::integer` 失敗。
 10. **站別隔離**：Beta 與正式服共用資料庫與存檔。玩法規則的改動用 per-site 開關（`on.prod`／`on.beta`）；安全修正兩站同時生效（打 Beta 更新檔＝正式服的伺服器也更新，部署前說清楚）。
 11. **資源耗盡**：任何玩家可寫入的表（回報截圖、信件、檢舉、聊天紀錄）要有「每帳號」與「全服」兩層上限；匿名帳號可以大量建立。
-12. **能直接登入資料庫的角色（例：營運部的 `ops_reader`）**：它可以自己設定 `request.jwt.claims` 冒充任何玩家，所以 `auth.uid()` 擋不住它——唯一的邊界是「執行權限」：public 裡每個函式都要對 PUBLIC 收回（現行全部是；新函式照第 1 點寫就成立）。`default_transaction_read_only`、`statement_timeout` 這類角色預設值連線端改得掉，只算防呆。這種角色只給最少的 `grant`，套用時用 DO 區塊自動檢查（只能執行哪些函式、沒有任何資料表權限、不屬於任何角色），不成立就整份失敗；密碼只貼 SCRAM 雜湊（`tools/ops-reader-password.mjs`），明文不進資料庫。範例：`schema.sql` 的 `@opsdata`、`tools/test-opsdata.mjs`。
+12. **外部系統（營運部、行銷、監控）取數：不建立能直接登入資料庫的角色，改用 HTTPS RPC＋只存雜湊的憑證。**
+    - 為什麼：能直接登入的角色會自動拿到所有對 PUBLIC 開放的權限，包括**平台擴充套件**開放的、我們的 `postgres` 收不回的（2026-12-15 部署前查核實際發生，細節在機密資料夾）。它也能自己設定 `request.jwt.claims` 冒充玩家；`default_transaction_read_only`、`statement_timeout` 這類預設值連線端改得掉，不是邊界。
+    - 做法（範例 `schema.sql` 的 `@opsdata`：`ops_api`、`ops_keys`；工具 `tools/ops-api-key.mjs`；測試 `test-opsdata`、`test-opsdata-pg`）：
+      - 憑證 256 位元隨機，只存 SHA-256；可同時多把（輪替）、可撤銷、有到期日。工具只把憑證寫進限制權限的檔案，畫面、AI 對話、Git 都不經手。
+      - 憑證放**請求標頭**，不放網址或參數；失敗用 `response.status` 回應、**不丟例外**（例外會讓資料庫錯誤紀錄記下整句請求）；錯誤不回顯憑證或內部細節。
+      - 只接受白名單裡的固定查詢（沒有動態 SQL）；只 `grant` 給需要的 API 角色（例：anon），不給 authenticated（玩家）與 PUBLIC。
+      - 頻率限制用憑證那一列的 `for update` 列鎖（同時的請求排隊、只算一次）；全服同時一份用 `pg_try_advisory_xact_lock`（另一份回 503，不排隊）；失敗的計算也計次。`exception when others` 不會攔下逾時與取消（照常中止）。
+    - 套用時的權限檢查：public 裡對 PUBLIC 開放執行的函式一律算違規，**只排除回傳 `trigger`／`event_trigger` 的函式**（不能直接呼叫，例如平台的 `rls_auto_enable`）；不要用「擴充套件的函式」「security definer 與否」之類的條件放寬，能呼叫的就要擋。
+    - 已經存在、非用不可的登入角色（例：`oldland_backup`，`pg_dump` 一定要登入）：讓外洩的密碼沒有用（來源 IP 限制）＋有人用就知道（異常偵測），見待辦 T-A23。
 
 ## 三、多人同步與公開頻道
 
@@ -74,4 +82,5 @@ description: OLDLAND 安全與防作弊 — 新增或修改任何會動到資產
 
 - 2026-12-15：建立（v1.18.3 全遊戲安全稽核）。
 - 2026-12-15：v1.18.3 正式發布後補上發布順序、舊版用戶端檢查、上線後查核與雙用戶端測試工具。
+- 2026-12-15：第二節第 12 點改寫：外部系統取數不建立可登入的資料庫角色，改用 HTTPS RPC＋雜湊憑證（正式服部署前查核發現平台擴充套件對 PUBLIC 開放的權限收不回）；權限檢查只排除 trigger／event_trigger 函式。
 - 2026-12-15：第二節加第 12 點（能直接登入資料庫的角色：偽造 JWT、預設值不是邊界、套用時自動檢查權限；營運數據接口 v1）。

@@ -3,14 +3,14 @@
 //   1. 升級預演：origin/main 的 schema.sql ＋ 玩家資料 → 套 patch-opsdata.sql 兩次 → 函式和整份新版 schema.sql 一字不差、玩家資料不變
 //   2. 歸因 account_ref：只記第一次、24 小時、清洗、不能直接改欄位、未登入拒絕
 //   3. 每日登入 seen_day：冪等、站別、用戶端讀寫不到、保留期限清理
-//   4. ops_reader：只能執行兩個函式、讀不到任何表、偽造 JWT 也呼叫不到玩家函式、改成讀寫交易也寫不進去、不屬於任何角色
+//   4. ops_api（HTTPS）：沒帶／格式錯／錯的／撤銷／過期的憑證 → 401；玩家與 GM 叫不到；頻率限制；不接受其他查詢；失敗不寫入、不回顯憑證；內部錯誤不外洩細節；沒有 ops_reader
 //   5. 快照內容：契約欄位、登入留存不輸出開始記錄前的世代、戰友關係數
 //   6. 權限檢查會擋下「對 PUBLIC 開放的函式」；還原檔可以還原、再套一次
 import fs from 'node:fs'
 import { execSync } from 'node:child_process'
 import { boot } from './pg-mock.mjs'
 import crypto from 'node:crypto'
-import { scram } from './ops-reader-password.mjs'
+import { make, hashHex, sqlLine } from './ops-api-key.mjs'
 const root = new URL('..', import.meta.url)
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 const baseSchema = execSync('git show origin/main:supabase/schema.sql', { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
@@ -42,7 +42,7 @@ ok((await db.query(`select count(*)::int n from public.seen_day`)).rows[0].n ===
 {
     const full = await boot({ sql: [PRE, read('../supabase/schema.sql'), read('../supabase/loot.sql')] })
     const q = `select p.oid::regprocedure::text f, md5(p.prosrc) h, coalesce(array_to_string(p.proconfig, ','), '') c, p.provolatile v, p.prosecdef d,
-        has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u, has_function_privilege('ops_reader', p.oid, 'execute') o
+        has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`
     const A = (await db.query(q)).rows, B = (await full.db.query(q)).rows
     const diff = B.filter((b) => JSON.stringify(A.find((a) => a.f === b.f)) !== JSON.stringify(b)).map((b) => b.f)
@@ -101,42 +101,68 @@ await db.exec(`insert into public.seen_day values ('${old}', (now() at time zone
 const pr = (await db.query(`select public._asset_prune() r`)).rows[0].r
 ok(pr.seen_day === 1 && (await sd(old)).length === 1, '保留期限：刪 400 天以前的登入紀錄')
 
-// ── 4. ops_reader
-const fx = (await db.query(`select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('ops_reader', p.oid, 'execute') order by 1`)).rows.map((x) => x.f)
-ok(JSON.stringify(fx) === '["ops_attribution()","ops_snapshot()"]', 'ops_reader 在 public 只能執行兩個函式：' + fx.join(' '))
-const tb = (await db.query(`select c.oid::regclass::text t from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname not in ('pg_catalog', 'information_schema') and c.relkind in ('r','p','v','m','S') and has_table_privilege('ops_reader', c.oid, 'select')`)).rows
-ok(tb.length === 0, 'ops_reader 讀不到任何資料表：' + tb.map((x) => x.t).join(' '))
-const ro = (await db.query(`select rolsuper, rolinherit, rolcreaterole, rolbypassrls, rolconnlimit, rolcanlogin, rolpassword is null nopw from pg_authid where rolname = 'ops_reader'`)).rows[0]
-ok(!ro.rolsuper && !ro.rolinherit && !ro.rolcreaterole && !ro.rolbypassrls && ro.rolconnlimit === 2 && ro.rolcanlogin && ro.nopw, 'ops_reader 角色屬性（noinherit、連線數 2、沒有密碼＝還不能登入）')
-ok((await db.query(`select count(*)::int n from pg_auth_members where member = 'ops_reader'::regrole`)).rows[0].n === 0, 'ops_reader 不屬於任何角色')
-// 以 ops_reader 登入時 SET ROLE 只能切到自己是成員的角色（PGlite 的連線身分是超級使用者，不能直接試 SET ROLE，所以查成員關係）
-ok((await db.query(`select bool_or(pg_has_role('ops_reader', r.oid, 'member')) b from pg_roles r where r.rolname <> 'ops_reader'`)).rows[0].b === false, 'ops_reader 不能切換成其他任何角色（不是任何角色的成員）')
-const snap = await as(db, 'ops_reader', async (tx) => (await tx.query(`select public.ops_snapshot() s`)).rows[0].s)
-ok(snap && snap.schema === 'oldland.ops.snapshot/1' && snap.source.env === 'prod', 'ops_reader 可以取得快照')
-for (const k of ['at', 'day', 'accounts', 'daily', 'cohorts', 'coverage', 'newbie', 'econ', 'market', 'friends', 'raids', 'bugs', 'flags_open', 'ops']) ok(k in snap, '快照有 ' + k)
-const at = await as(db, 'ops_reader', async (tx) => { const a = (await tx.query(`select public.ops_snapshot() s`)).rows[0]; return (await tx.query(`select public.ops_attribution() a`)).rows[0].a })
-ok(at.schema === 'oldland.mkt.attribution/1' && Array.isArray(at.items), '同一個交易裡先快照再歸因（鎖可以重入）')
-for (const [sql, m] of [
-    ['select count(*) from public.profiles', '直接讀 profiles'], ['select * from public.seen_day', '直接讀 seen_day'], ['select data from public.saves', '直接讀 saves'],
-    [`select * from auth.users`, '讀 auth.users'], [`select public.account_ref('x', null)`, '呼叫 account_ref'],
-    [`select public._asset_prune()`, '呼叫內部函式'],
-]) await deny(db, `set role ops_reader; ${sql}`, 'ops_reader ' + m), await db.exec('reset role')
-// 偽造 JWT：自己設定 request.jwt.* 冒充玩家，也呼叫不到任何玩家函式（沒有執行權限）
-for (const fn of ['account_bootstrap()', `save_put('{}'::jsonb, 1)`, 'gm_upkeep()', `account_ref('x')`])
-    await deny(db, `select set_config('request.jwt.sub', '${g1}', false); select set_config('request.jwt.claims', '{"sub":"${g1}","role":"authenticated"}', false); set role ops_reader; select public.${fn}`, 'ops_reader 偽造身分呼叫 ' + fn), await db.exec(`reset role; select set_config('request.jwt.sub', '', false)`)
-// 唯讀預設可以被連線端改掉——真正擋住寫入的是權限
-await deny(db, `set role ops_reader; set default_transaction_read_only = off; begin read write; insert into public.seen_day values ('${g1}', current_date - 3, 'prod'); commit`, 'ops_reader 改成讀寫交易也寫不進去')
-await db.exec('rollback').catch(() => { }); await db.exec('reset role')
-// 玩家與訪客叫不到營運函式（PostgREST 會回權限錯誤）
-for (const [u, m] of [[g1, '訪客'], [null, '未登入']]) ok([401, 403].includes((await rpc(u, 'ops_snapshot')).status) && [401, 403].includes((await rpc(u, 'ops_attribution')).status), m + '叫不到 ops_snapshot／ops_attribution')
-ok((await rpc(gm, 'ops_snapshot')).status === 403, 'GM 的玩家登入也叫不到（只給 ops_reader）')
-{   // 密碼工具產生的 SCRAM 驗證值，資料庫原樣接受（不會再雜湊一次）；之後角色可以登入
-    const v = scram('test-only-' + crypto.randomBytes(8).toString('hex'), crypto.randomBytes(16)).verifier
-    await db.exec(`alter role ops_reader password '${v}'`)
-    ok((await db.query(`select rolpassword from pg_authid where rolname = 'ops_reader'`)).rows[0].rolpassword === v, 'SCRAM 驗證值原樣存入（明文密碼不經過資料庫）')
-    await db.exec(`alter role ops_reader password null`)
+// ── 4. ops_api（營運部的 HTTPS 接口）
+const K1 = make(), K2 = make(), K3 = make()
+await db.exec(sqlLine('ops-a', hashHex(K1), 180) + sqlLine('ops-old', hashHex(K2), 180) + `insert into public.ops_keys (label, hash, expires_at) values ('ops-exp', '\\x${hashHex(K3)}', now() - interval '1 minute');`)
+await db.exec(`update public.ops_keys set revoked_at = now() where label = 'ops-old'`)
+const api = (key, what, uid = null) => rpc(uid, 'ops_api', what === undefined ? {} : { p_what: what }, undefined, undefined, undefined, key === undefined ? undefined : { 'x-ol-ops-key': key })
+const keyRow = async (l) => (await db.query(`select n_used::int n, last_used_at, last_snapshot_at, last_attribution_at, xmin::text x from public.ops_keys where label = $1`, [l])).rows[0]
+const seen = [] // 所有回應：之後確認沒有任何一個回顯憑證
+const call = async (...a) => { const r = await api(...a); seen.push(r); return r }
+const k0 = await keyRow('ops-a')
+for (const [k, m] of [[undefined, '沒帶憑證'], ['', '空字串'], ['olk_short', '格式錯'], ['Bearer ' + K1, '多了前綴'], [K1 + 'x', '多一個字'], [make(), '格式對但不存在'], [K2, '已撤銷'], [K3, '已過期'], [`olk_'; select 1; --${'a'.repeat(30)}`, 'SQL 字元'], ['olk_' + 'A'.repeat(5000), '超長']]) {
+    const r = await call(k, 'snapshot')
+    ok(r.status === 401 && JSON.stringify(r.body) === '{"error":"unauthorized"}', m + ' → 401 unauthorized（' + r.status + ' ' + JSON.stringify(r.body).slice(0, 80) + '）')
 }
-// stable：函式裡不能寫入（資料庫保證）
+ok((await keyRow('ops-a')).x === k0.x && (await keyRow('ops-old')).n === 0, '失敗的請求不寫入任何東西（不會因為被亂試而產生寫入）')
+let rs = await call(K1, 'snapshot')
+ok(rs.status === 200 && rs.body.schema === 'oldland.ops.snapshot/1' && rs.body.source.env === 'prod', '有效憑證取得快照（200，原契約 JSON）')
+const snap = rs.body
+for (const k of ['at', 'day', 'accounts', 'daily', 'cohorts', 'coverage', 'newbie', 'econ', 'market', 'friends', 'raids', 'bugs', 'flags_open', 'ops']) ok(k in snap, '快照有 ' + k)
+ok(!('error' in snap), '成功的回應不夾帶額外欄位')
+const direct = (await db.query(`select public.ops_snapshot() s`)).rows[0].s
+ok(JSON.stringify(Object.keys(direct).sort()) === JSON.stringify(Object.keys(snap).sort()), 'ops_api 回傳的欄位和 ops_snapshot() 完全相同（契約不變）')
+rs = await call(K1, 'snapshot')
+ok(rs.status === 429 && rs.body.error === 'rate_limited' && rs.body.retry_after >= 1 && rs.body.retry_after <= 60 && Number(rs.headers['Retry-After']) === rs.body.retry_after, '同一把憑證 60 秒內再取快照 → 429＋Retry-After（' + JSON.stringify(rs.body) + '）')
+let ra = await call(K1, 'attribution')
+ok(ra.status === 200 && ra.body.schema === 'oldland.mkt.attribution/1' && Array.isArray(ra.body.items) && 'organic' in ra.body, '歸因查詢獨立計算頻率 → 200（原契約 JSON）')
+ok((await call(K1, 'attribution')).status === 429, '歸因 60 秒內再取 → 429')
+const k1 = await keyRow('ops-a')
+ok(k1.n === 2 && k1.last_used_at && k1.last_snapshot_at && k1.last_attribution_at, '記錄使用次數與時間（成功 2 次；被限制的不算）')
+for (const w of [undefined, null, '', 'both', 'SNAPSHOT', "snapshot'; select 1; --", 'select * from public.saves', 'ops_keys']) {
+    const r = await call(K1, w)
+    ok(r.status === 400 && r.body.error === 'bad_request', '不接受其他查詢：' + JSON.stringify(w) + ' → 400')
+}
+ok((await keyRow('ops-a')).n === 2, '被拒絕的查詢不計次')
+await db.exec(`update public.ops_keys set last_snapshot_at = now() - interval '61 seconds' where label = 'ops-a'`)
+ok((await call(K1, 'snapshot')).status === 200, '60 秒後可以再取')
+// 玩家、GM：帶著有效憑證也叫不到（ops_api 只授權給 anon；登入中的玩家是 authenticated）
+await db.exec(`update public.ops_keys set last_snapshot_at = null, last_attribution_at = null where label = 'ops-a'`)
+for (const [u, m] of [[g1, '訪客玩家'], [old, 'Google 玩家'], [gm, 'GM']]) {
+    const r = await call(K1, 'snapshot', u)
+    ok([401, 403].includes(r.status) && !(r.body && r.body.schema), m + '帶有效憑證也叫不到 ops_api（' + r.status + '）')
+}
+for (const [u, m] of [[g1, '玩家'], [null, '未登入'], [gm, 'GM']]) ok([401, 403].includes((await rpc(u, 'ops_snapshot')).status) && [401, 403].includes((await rpc(u, 'ops_attribution')).status), m + '叫不到 ops_snapshot／ops_attribution')
+await deny(db, `set role anon; select * from public.ops_keys`, 'anon 讀不到 ops_keys'); await db.exec('reset role')
+await deny(db, `set role authenticated; select * from public.ops_keys`, '玩家讀不到 ops_keys'); await db.exec('reset role')
+await deny(db, `set role anon; update public.ops_keys set revoked_at = null where label = 'ops-old'`, 'anon 不能復原撤銷的憑證'); await db.exec('reset role')
+await deny(db, `set role anon; select public.ops_snapshot()`, 'anon 不能直接執行 ops_snapshot'); await db.exec('reset role')
+ok((await db.query(`select count(*)::int n from public.ops_keys o where o::text like '%olk_%'`)).rows[0].n === 0, '資料庫裡沒有任何憑證明文（只有 SHA-256）')
+// 內部錯誤：不回傳錯誤細節，照樣計次
+await db.exec(`alter table public.seen_day rename to seen_day_x`)
+let ri = await call(K1, 'snapshot')
+ok(ri.status === 500 && JSON.stringify(ri.body) === '{"error":"internal"}', '內部錯誤只回 500 internal，不洩漏細節（' + JSON.stringify(ri.body) + '）')
+await db.exec(`alter table public.seen_day_x rename to seen_day`)
+ok((await call(K1, 'snapshot')).status === 429, '失敗的計算也算一次（不能靠反覆失敗繞過頻率限制）')
+ok(seen.every((r) => !JSON.stringify(r).includes(K1) && !JSON.stringify(r).includes(K2) && !JSON.stringify(r).includes(K3) && !JSON.stringify(r).includes('olk_')), '沒有任何回應（含錯誤）回顯憑證')
+{   // 函式本身：security definer＋固定 search_path、volatile、只有 anon 能執行、沒有任何角色叫 ops_reader
+    const f = (await db.query(`select p.prosecdef d, p.provolatile v, p.proconfig::text c, has_function_privilege('public', p.oid, 'execute') pub, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u, has_function_privilege('service_role', p.oid, 'execute') sr from pg_proc p where p.oid = 'public.ops_api(text)'::regprocedure`)).rows[0]
+    ok(f.d && f.v === 'v' && /search_path=/.test(f.c) && !f.pub && f.a && !f.u, 'ops_api：security definer、search_path 固定、只有 anon 能執行（' + JSON.stringify(f) + '）')
+    ok((await db.query(`select count(*)::int n from pg_roles where rolname = 'ops_reader'`)).rows[0].n === 0, '沒有建立 ops_reader（營運部沒有資料庫登入帳號）')
+    const src = (await db.query(`select prosrc from pg_proc where oid = 'public.ops_api(text)'::regprocedure`)).rows[0].prosrc
+    ok(!/\bexecute\b\s+(format|'|\w+\s*\|\|)/i.test(src) && !/raise\s+(exception|notice|log|warning)/i.test(src), 'ops_api 沒有動態 SQL、不丟例外或記錄（不在錯誤紀錄留下請求內容）')
+}
+// stable：彙總函式裡不能寫入（資料庫保證）
 await db.exec(`create or replace function public._t_stable() returns int language plpgsql stable as $$ begin insert into public.seen_day values ('${g1}', current_date - 9, 'prod'); return 1; end $$`)
 try { await db.query('select public._t_stable()'); ok(false, 'stable 函式竟然能寫入') } catch (e) { ok(/non-volatile/.test(e.message), 'stable 函式裡的寫入被資料庫拒絕：' + e.message) }
 await db.exec('drop function public._t_stable()')
@@ -152,7 +178,7 @@ await db.exec('drop function public._t_stable()')
         insert into public.seen_day values ('${n1}', (now() at time zone 'Asia/Taipei')::date - 1, 'prod');
         insert into public.friends (env, user_id, fid) values ('prod', '${g1}', '${g2}'), ('prod', '${g2}', '${g1}');
         insert into public.friend_reqs (env, from_uid, to_uid, at) values ('prod', '${g1}', '${n1}', now()), ('prod', '${g1}', '${n2}', now() - interval '20 days')`)
-    const s = await as(db, 'ops_reader', async (tx) => (await tx.query(`select public.ops_snapshot() s`)).rows[0].s)
+    const s = (await db.query(`select public.ops_snapshot() s`)).rows[0].s
     const lc = s.login_cohorts || []
     const d2 = (await db.query(`select ((now() at time zone 'Asia/Taipei')::date - 2)::text d`)).rows[0].d
     const c2 = lc.find((x) => x.day === d2)
@@ -161,31 +187,52 @@ await db.exec('drop function public._t_stable()')
     ok('raid_rooms' in s.coverage, 'coverage 有團本房間的涵蓋範圍')
     ok(s.friends.links === 2 && s.friends.pairs === 1 && s.friends.users === 2 && s.friends.pending === 1, '戰友：links 是雙向列數、pairs 是關係數、pending 不含逾期邀請（' + JSON.stringify(s.friends) + '）')
     await db.exec(`delete from public.seen_day`)
-    const s0 = await as(db, 'ops_reader', async (tx) => (await tx.query(`select public.ops_snapshot() s`)).rows[0].s)
+    const s0 = (await db.query(`select public.ops_snapshot() s`)).rows[0].s
     ok(s0.login_cohorts === null, '還沒有任何登入紀錄時 login_cohorts 是 null（資料不足），不是 0')
 }
 
 // ── 正式服唯讀查核 SQL 可以執行，而且在套用後的資料庫上結果符合期望
 {
-    const res = await db.exec(read('../supabase/ops-reader-audit-readonly.sql'))
+    await db.exec(`create function public._t_trg() returns trigger language plpgsql security definer as $$ begin return new; end $$; grant execute on function public._t_trg() to public`) // 模擬平台的 trigger 函式（不能直接呼叫）
+    const res = await db.exec(read('../supabase/ops-data-audit-readonly.sql'))
     const sel = res.filter((x) => x.fields && x.fields.length && !/QUERY PLAN/.test(x.fields[0].name))
     ok(sel[0].rows.every((x) => x.state === 'new'), '查核 1：函式是 new')
-    ok(sel[1].rows.length === 0, '查核 2：沒有對 PUBLIC 開放的 public 函式')
-    ok(sel[4].rows.length === 0, '查核 4b：沒有 PUBLIC 能建立物件的 schema')
-    ok(JSON.stringify(sel[6].rows.map((x) => x.fn).sort()) === '["ops_attribution()","ops_snapshot()"]', '查核 6：ops_reader 只能執行兩個函式（' + sel[6].rows.map((x) => x.schema + '.' + x.fn).join(' ') + '）')
-    ok(sel[7].rows.length === 0, '查核 7：ops_reader 沒有任何資料表權限')
-    ok(sel[8].rows.length === 0, '查核 7b：ops_reader 不能在任何 schema 建立物件')
-    ok(sel[10].rows.length === 5 && sel[10].rows.every((x) => x.ok), '查核 9：函式指紋全部一致')
-    ok(res.some((x) => x.fields && x.fields[0] && /QUERY PLAN/.test(x.fields[0].name)), '查核 11：快照耗時（explain analyze）可以執行')
+    ok(sel[1].rows.length === 1 && sel[1].rows[0].callable === false && !sel[1].rows.some((x) => x.callable), '查核 2：trigger 函式列出但標成不能呼叫，沒有能呼叫的')
+    ok(sel[2].rows.length >= 2 && sel[2].rows.every((x) => Number(x.ops_reader_should_be_0) === 0), '查核 3：API 角色設定、沒有 ops_reader')
+    const fpr = Object.fromEntries(sel[4].rows.map((x) => [x.f, x]))
+    ok(sel[4].rows.length === 6 && sel[4].rows.every((x) => x.ok), '查核 5：函式指紋全部一致（' + sel[4].rows.length + '）')
+    ok(fpr.ops_api.anon && !fpr.ops_api.auth && !fpr.ops_api.pub && ['ops_snapshot', 'ops_attribution'].every((k) => !fpr[k].anon && !fpr[k].auth && !fpr[k].pub) && fpr.account_ref.auth && !fpr.account_ref.anon, '查核 5：權限符合（ops_api 只有 anon、彙總函式誰都不能、account_ref 只有登入玩家）')
+    ok(sel[5].rows.length === 2 && sel[5].rows.every((x) => x.rls && !x.anon && !x.auth && !x.pub), '查核 6：ops_keys、seen_day 開 RLS、用戶端沒有任何權限')
+    ok(sel[6].rows.length === 3 && sel[6].rows.filter((x) => x.active).length === 1 && !('hash' in sel[6].rows[0]), '查核 7：憑證清單（不含雜湊），有效的只有一把')
+    ok(res.some((x) => x.fields && x.fields[0] && /QUERY PLAN/.test(x.fields[0].name)), '查核 9：快照耗時（explain analyze）可以執行')
 }
 // ── 6. 權限檢查會擋下對 PUBLIC 開放的函式；還原與再套用
 const sec = read('../supabase/schema.sql'), part = sec.slice(sec.indexOf('-- @opsdata-begin'), sec.indexOf('-- @opsdata-end'))
-await db.exec(`create function public.leaky() returns int language sql as 'select 1'; grant execute on function public.leaky() to public`)
-try { await db.exec('begin;' + part + 'commit;'); ok(false, '權限檢查沒有擋下對 PUBLIC 開放的函式') } catch (e) { ok(/預期外的函式.*leaky/.test(e.message), '權限檢查擋下對 PUBLIC 開放的函式：' + e.message) }
-await db.exec('rollback').catch(() => { }); await db.exec('drop function public.leaky()')
+try { await db.exec('begin;' + part + 'commit;'); ok(true) } catch (e) { ok(false, '對 PUBLIC 開放但不能直接呼叫的 trigger 函式（平台的 rls_auto_enable 那類）不應該讓更新檔失敗：' + e.message); await db.exec('rollback').catch(() => { }) }
+await db.exec('drop function public._t_trg()')
+for (const [mk, m] of [
+    ["create function public.leaky() returns int language sql as 'select 1'; grant execute on function public.leaky() to public", '對 PUBLIC 開放的一般函式'],
+    ["create function public.leaky() returns int language sql security definer as 'select 1'; grant execute on function public.leaky() to public", '對 PUBLIC 開放的 security definer 函式'],
+    ["create function public.leaky() returns setof record language sql as 'select 1'; grant execute on function public.leaky() to public", '對 PUBLIC 開放、回傳 record 的函式'],
+]) {
+    await db.exec(mk)
+    try { await db.exec('begin;' + part + 'commit;'); ok(false, '權限檢查沒有擋下' + m) } catch (e) { ok(/對 PUBLIC 開放執行的函式.*leaky/.test(e.message), '權限檢查擋下' + m) }
+    await db.exec('rollback').catch(() => { }); await db.exec('drop function public.leaky')
+}
+for (const [mk, undo, m, re] of [
+    ['grant execute on function public.ops_api(text) to authenticated', 'revoke execute on function public.ops_api(text) from authenticated', 'ops_api 開給登入玩家', /ops_api 的權限/],
+    ['grant execute on function public.ops_snapshot() to anon', 'revoke execute on function public.ops_snapshot() from anon', '彙總函式開給 anon', /彙總函式開放/],
+    ['grant select on public.ops_keys to authenticated', 'revoke select on public.ops_keys from authenticated', 'ops_keys 開給玩家', /資料表開放/],
+    ['create role ops_reader login', 'drop role ops_reader', '有 ops_reader', /ops_reader/],
+]) {
+    const tail = part.slice(part.lastIndexOf('-- 權限檢查'))
+    await db.exec(mk)
+    try { await db.exec(tail); ok(false, '權限檢查沒有擋下' + m) } catch (e) { ok(re.test(e.message), '權限檢查擋下' + m + '：' + e.message) }
+    await db.exec(undo)
+}
 const keep = await dump()
 await db.exec(read('../supabase/patch-opsdata-rollback.sql')); await db.exec(read('../supabase/patch-opsdata-rollback.sql'))
-ok((await db.query(`select count(*)::int n from pg_roles where rolname = 'ops_reader'`)).rows[0].n === 0 && (await db.query(`select to_regclass('public.seen_day') t, to_regprocedure('public.ops_snapshot()') f`)).rows.every((x) => !x.t && !x.f), '還原：角色、資料表、函式都移除（執行兩次也可以）')
+ok((await db.query(`select to_regclass('public.seen_day') t, to_regclass('public.ops_keys') k, to_regprocedure('public.ops_snapshot()') f, to_regprocedure('public.ops_api(text)') a`)).rows.every((x) => !x.t && !x.k && !x.f && !x.a), '還原：資料表、函式都移除（執行兩次也可以）')
 ok(keep === await dump(), '還原後玩家資料不變')
 {
     const base = await boot({ sql: [PRE, baseSchema, read('../supabase/loot.sql')] })
@@ -195,8 +242,8 @@ ok(keep === await dump(), '還原後玩家資料不變')
 }
 ok((await rpc(g1, 'account_bootstrap', {}, 'prod.229.0')).status === 200, '還原後登入照常')
 await db.exec(patch)
-ok((await db.query(`select count(*)::int n from pg_roles where rolname = 'ops_reader'`)).rows[0].n === 1, '還原後可以再套用')
-ok((await db.query(`select to_regclass('public.seen_day') is not null t`)).rows[0].t && (await db.query(`select count(*)::int n from pg_roles where rolname = 'ops_reader'`)).rows[0].n === 1, '再套用後角色與資料表都在')
+ok((await db.query(`select to_regclass('public.seen_day') is not null t, to_regclass('public.ops_keys') is not null k, (select count(*)::int from public.ops_keys) n`)).rows.every((x) => x.t && x.k && x.n === 0), '還原後可以再套用（憑證表是空的：要重新發憑證）')
+await refresh(); ok((await api(K1, 'snapshot')).status === 401, '還原再套用後舊憑證無效')
 {   // 前置檢查：正式服的函式和 origin/main 不一樣就整份不套
     await db.exec(read('../supabase/patch-opsdata-rollback.sql'))
     await db.exec(`create or replace function public._asset_prune() returns jsonb language plpgsql security definer set search_path = '' as $$ begin return '{}'::jsonb; end $$`)

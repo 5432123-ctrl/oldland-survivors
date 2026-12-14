@@ -1,8 +1,8 @@
 -- 營運數據接口 v1（@opsdata，2026-12-15）的資料庫更新檔：由 tools/gen-patch-opsdata.mjs 從 supabase/schema.sql 產生，不要手改。
--- 新增：欄位 profiles.ref／utm／ref_at、資料表 seen_day、函式 account_ref、ops_snapshot、ops_attribution、角色 ops_reader（沒有密碼＝不能登入）
+-- 新增：欄位 profiles.ref／utm／ref_at、資料表 seen_day、ops_keys（營運部 API 憑證，只存雜湊；套用時是空的＝沒有人能取數）、函式 account_ref、ops_snapshot、ops_attribution、ops_api
 -- 修改：account_bootstrap、_asset_prune（登入時寫一列每日登入紀錄；保留期限清理加 seen_day）
 -- 不修改玩家的存檔、資產、裝備與帳號；既有帳號的歸因欄位維持 null（不回填）。可重複執行。還原：patch-opsdata-rollback.sql
--- 套用前先跑 supabase/ops-reader-audit-readonly.sql 的「套用前」段落。
+-- 套用前先跑 supabase/ops-data-audit-readonly.sql 的「套用前」段落。
 begin;
 -- 前置檢查：要改的既有函式必須是 origin/main（82a508c）的版本或這份更新檔的版本（重複執行）
 do $pre$ begin
@@ -16,7 +16,8 @@ end $pre$;
 
 -- @opsdata-begin ───────────────────────── 營運數據接口 v1（2026-12-15，研發部 → AI 營運部；營運部 OPS-001／行銷部 XD-004） ─────────────────────────
 -- 交付報告：AI自我開發/營運數據接口/。營運部原稿：oldland-operations/contracts/rnd/patch-ops-data-v1.proposed.sql（研發部審閱後改寫，差異記在報告）。
--- 三件事：A. 玩家來源歸因（profiles.ref／utm／ref_at＋account_ref）　B. 每日登入紀錄（seen_day，account_bootstrap 寫入）　C. 唯讀角色 ops_reader（只能呼叫 ops_snapshot／ops_attribution）
+-- 三件事：A. 玩家來源歸因（profiles.ref／utm／ref_at＋account_ref）　B. 每日登入紀錄（seen_day，account_bootstrap 寫入）
+--   C. 營運部取數的 HTTPS 接口 ops_api（2026-12-15 改版：不建立能直接登入資料庫的角色——平台擴充套件對 PUBLIC 開放的權限，任何可登入的角色都會拿到）
 -- 不改任何玩家的存檔、資產、裝備、帳號；既有帳號的歸因欄位維持 null（不回填），seen_day 從套用當天開始記錄（不由 last_seen 推算歷史登入）。
 
 -- ── A. 玩家來源歸因：只記第一次、只接受帳號建立 24 小時內、只能寫自己的帳號、伺服器清洗字元與長度
@@ -58,8 +59,7 @@ create table if not exists public.seen_day (
 alter table public.seen_day enable row level security;
 revoke all on table public.seen_day from public, anon, authenticated;
 
--- ── C. 自動唯讀接口：兩個函式都是 stable（資料庫拒絕在裡面寫入）＋ security definer（以擁有者身分讀表；呼叫者不需要任何資料表權限）、沒有參數
---   執行時間上限靠 ops_reader 的角色設定 statement_timeout（函式上的 set statement_timeout 對正在執行的那一句不生效，所以不寫）
+-- ── C. 營運數據：兩個彙總函式是 stable（資料庫拒絕在裡面寫入）＋ security definer、沒有參數，**不開放給任何角色**；只經由下面的 ops_api 呼叫
 -- 每日營運快照（契約 oldland.ops.snapshot/1；查詢內容由營運部產生，研發部審閱後套用。和營運部原稿的差異見 AI自我開發/營運數據接口/）
 create or replace function public.ops_snapshot() returns jsonb
 language plpgsql stable security definer set search_path = '' as $ops$
@@ -286,37 +286,100 @@ end $ops$;
 
 revoke all on function public.ops_snapshot(), public.ops_attribution() from public, anon, authenticated;
 
--- 唯讀角色：可以登入，但只能呼叫上面兩個函式。沒有密碼＝不能登入；密碼由經營者在 SQL Editor 設定（只貼 SCRAM 雜湊，見 tools/ops-reader-password.mjs），不寫在任何檔案
---   真正的安全邊界是「權限」：它不屬於任何角色、沒有任何資料表權限、public 裡只能執行這兩個函式（下面的檢查不成立就整份更新檔失敗）。
---   default_transaction_read_only／statement_timeout 是預設值，連線端可以自己改，所以只當成防呆，不當成安全邊界。
---   緊急停用：alter role ops_reader nologin;（並結束現有連線）
-do $$ begin
-    if not exists (select 1 from pg_roles where rolname = 'ops_reader') then
-        create role ops_reader login noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls connection limit 2;
+-- 營運部的 API 憑證：只存 SHA-256（憑證是 256 位元隨機值，不需要慢雜湊；資料庫外洩也還原不出憑證）。可以同時有多把（輪替：先加新的、營運部換好、再撤銷舊的）
+--   新增：經營者在自己電腦執行 node tools/ops-api-key.mjs，把它印出的一行 insert 貼到 SQL Editor（只含雜湊）；憑證本身只顯示在經營者的終端機，不經過 AI 對話與 Git
+--   撤銷：update public.ops_keys set revoked_at = now() where label = '<名稱>';（立即生效）
+--   開 RLS、沒有 policy、沒有 grant：任何用戶端角色都讀不到
+create table if not exists public.ops_keys (
+    id                  bigint generated always as identity primary key,
+    label               text not null unique check (label ~ '^[A-Za-z0-9_.-]{1,40}$'),
+    hash                bytea not null unique check (length(hash) = 32),
+    created_at          timestamptz not null default now(),
+    expires_at          timestamptz,                 -- null＝不過期（工具預設 180 天）
+    revoked_at          timestamptz,                 -- 有值＝已撤銷
+    last_used_at        timestamptz,
+    last_snapshot_at    timestamptz,                 -- 頻率限制：同一把憑證、同一種查詢 60 秒一次
+    last_attribution_at timestamptz,
+    n_used              bigint not null default 0
+);
+alter table public.ops_keys enable row level security;
+revoke all on table public.ops_keys from public, anon, authenticated;
+
+-- 營運部取數：POST /rest/v1/rpc/ops_api　body {"p_what": "snapshot" | "attribution"}　標頭 x-ol-ops-key: <憑證>（憑證不放網址、不放 body）
+--   回 200：和原契約完全相同的 JSON（oldland.ops.snapshot/1、oldland.mkt.attribution/1）
+--   回 401 unauthorized（沒帶、格式錯、錯的、撤銷或過期的憑證，不區分）／400 bad_request／429 rate_limited（Retry-After）／503 busy（另一份正在算）
+--   失敗一律用 response.status 回應、不丟例外：不在資料庫錯誤紀錄留下任何請求內容。不執行任意 SQL：只有兩個固定查詢
+--   保護：同一把憑證同一時間只有一個請求（列鎖）、同一種查詢 60 秒一次、全服同一時間只算一份（建議鎖）、逾時＝anon 角色的 statement_timeout（Supabase 預設 3 秒）
+--   只授權給 anon（營運部用公開的 anon 金鑰＋自己的憑證）；登入中的玩家（authenticated）不能呼叫
+create or replace function public.ops_api(p_what text default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $ops$
+declare
+    k    text;
+    r    public.ops_keys;
+    last timestamptz;
+    wait integer;
+    out  jsonb;
+begin
+    begin
+        k := nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-ol-ops-key';
+    exception when others then k := null;
+    end;
+    if k is null or k !~ '^olk_[A-Za-z0-9_-]{43}$' then
+        perform set_config('response.status', '401', true); return jsonb_build_object('error', 'unauthorized');
     end if;
-end $$;
-alter role ops_reader noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls connection limit 2;
-alter role ops_reader set default_transaction_read_only = on;
-alter role ops_reader set statement_timeout = '90s';
-alter role ops_reader set idle_in_transaction_session_timeout = '60s';
-grant usage on schema public to ops_reader;
-grant execute on function public.ops_snapshot(), public.ops_attribution() to ops_reader;
--- 權限檢查：public 裡 ops_reader 只能執行這兩個函式、任何 schema 的資料表都不能讀寫、不能在任何 schema 建立物件、不屬於任何角色、沒有管理屬性。任何一項不成立 → 整份失敗（交易還原）
+    select * into r from public.ops_keys o
+        where o.hash = sha256(convert_to(k, 'UTF8')) and o.revoked_at is null and (o.expires_at is null or o.expires_at > now())
+        for update;
+    if not found then
+        perform set_config('response.status', '401', true); return jsonb_build_object('error', 'unauthorized');
+    end if;
+    if p_what is null or p_what not in ('snapshot', 'attribution') then
+        perform set_config('response.status', '400', true); return jsonb_build_object('error', 'bad_request');
+    end if;
+    last := case p_what when 'snapshot' then r.last_snapshot_at else r.last_attribution_at end;
+    if last > now() - interval '60 seconds' then
+        wait := greatest(1, ceil(extract(epoch from last + interval '60 seconds' - now()))::integer);
+        perform set_config('response.status', '429', true);
+        perform set_config('response.headers', jsonb_build_array(jsonb_build_object('Retry-After', wait::text))::text, true);
+        return jsonb_build_object('error', 'rate_limited', 'retry_after', wait);
+    end if;
+    if not pg_try_advisory_xact_lock(20261215, 1) then
+        perform set_config('response.status', '503', true); return jsonb_build_object('error', 'busy');
+    end if;
+    -- 先記錄這次使用（失敗的計算也算一次，避免反覆重試）
+    update public.ops_keys o set last_used_at = now(), n_used = o.n_used + 1,
+        last_snapshot_at = case when p_what = 'snapshot' then now() else o.last_snapshot_at end,
+        last_attribution_at = case when p_what = 'attribution' then now() else o.last_attribution_at end
+        where o.id = r.id;
+    begin
+        out := case p_what when 'snapshot' then public.ops_snapshot() else public.ops_attribution() end;
+    exception when others then -- 不把內部錯誤細節回給呼叫端（逾時與取消不會被這裡攔下，照常中止）
+        perform set_config('response.status', '500', true); return jsonb_build_object('error', 'internal');
+    end;
+    return out;
+end $ops$;
+revoke all on function public.ops_api(text) from public, anon, authenticated;
+grant execute on function public.ops_api(text) to anon;
+
+-- 權限檢查（任何一項不成立 → 整份失敗、交易還原）：
+--   1. public 裡沒有對 PUBLIC 開放執行的函式（不能直接呼叫的 trigger／event_trigger 函式除外，例如平台的 rls_auto_enable；其他一律算）
+--   2. ops_api 只有 anon 能執行；兩個彙總函式誰都不能執行；ops_keys、seen_day 用戶端角色都沒有任何權限
+--   3. 沒有 ops_reader（營運部不使用資料庫登入帳號）
 do $$
 declare bad text;
 begin
     select string_agg(p.oid::regprocedure::text, ', ') into bad from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public' and has_function_privilege('ops_reader', p.oid, 'execute') and p.oid not in ('public.ops_snapshot()'::regprocedure, 'public.ops_attribution()'::regprocedure)
-          and not (not p.prosecdef and exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')); -- 擴充套件的一般函式（例如本機 PostgreSQL 把 pgcrypto 裝在 public）以呼叫者權限執行，不算；Supabase 的擴充套件在 extensions
-    if bad is not null then raise exception 'ops_reader 能執行預期外的函式（先 revoke from public 再套用）：%', bad; end if;
-    select string_agg(c.oid::regclass::text, ', ') into bad from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast', 'extensions') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
-          and (has_table_privilege('ops_reader', c.oid, 'select') or has_table_privilege('ops_reader', c.oid, 'insert') or has_table_privilege('ops_reader', c.oid, 'update') or has_table_privilege('ops_reader', c.oid, 'delete') or has_table_privilege('ops_reader', c.oid, 'truncate'));
-    if bad is not null then raise exception 'ops_reader 能存取資料表：%', bad; end if;
-    select string_agg(n.nspname, ', ') into bad from pg_namespace n where n.nspname !~ '^pg_' and n.nspname <> 'information_schema' and has_schema_privilege('ops_reader', n.oid, 'create');
-    if bad is not null then raise exception 'ops_reader 能在 schema 建立物件（先 revoke create from public）：%', bad; end if;
-    if exists (select 1 from pg_auth_members m where m.member = 'ops_reader'::regrole) then raise exception 'ops_reader 屬於其他角色'; end if;
-    if exists (select 1 from pg_roles r where r.rolname = 'ops_reader' and (r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolreplication or r.rolbypassrls or r.rolinherit)) then raise exception 'ops_reader 有管理屬性'; end if;
+        where n.nspname = 'public' and has_function_privilege('public', p.oid, 'execute') and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype);
+    if bad is not null then raise exception '有對 PUBLIC 開放執行的函式（先 revoke from public 再套用）：%', bad; end if;
+    if has_function_privilege('public', 'public.ops_api(text)', 'execute') or has_function_privilege('authenticated', 'public.ops_api(text)', 'execute')
+        or not has_function_privilege('anon', 'public.ops_api(text)', 'execute') then raise exception 'ops_api 的權限不對（只能 anon）'; end if;
+    select string_agg(x.r || ':' || f, ', ') into bad from unnest(array['public', 'anon', 'authenticated']) x(r), unnest(array['public.ops_snapshot()', 'public.ops_attribution()']) f
+        where has_function_privilege(x.r, f, 'execute');
+    if bad is not null then raise exception '彙總函式開放給了：%', bad; end if;
+    select string_agg(x.r || ':' || t, ', ') into bad from unnest(array['public', 'anon', 'authenticated']) x(r), unnest(array['public.ops_keys', 'public.seen_day']) t
+        where has_table_privilege(x.r, t, 'select') or has_table_privilege(x.r, t, 'insert') or has_table_privilege(x.r, t, 'update') or has_table_privilege(x.r, t, 'delete');
+    if bad is not null then raise exception '資料表開放給了：%', bad; end if;
+    if exists (select 1 from pg_roles where rolname = 'ops_reader') then raise exception '不應該有 ops_reader（營運部改用 ops_api）'; end if;
 end $$;
 -- @opsdata-end
 

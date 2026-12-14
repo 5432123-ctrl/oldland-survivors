@@ -32,17 +32,20 @@ export async function boot(opts = {}) {
     const refresh = async () => { procs.clear(); for (const r of (await db.query(`select proname, proretset from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)).rows) procs.set(r.proname, r.proretset) }
     await refresh()
     // 以某個使用者的身分呼叫 RPC（uid = null 表示未登入）。client = 請求標頭 x-ol-client（'beta.55.3'；不給 = 舊版用戶端）。回傳 { status, body }
-    async function rpc(uid, fn, args = {}, client, sid, ctx) { // sid：登入工作階段（JWT 的 session_id）　ctx：請求標頭 x-ol-ctx（patch-keep）
+    // hdr：其他請求標頭（例如營運接口的 x-ol-ops-key；名稱一律小寫，同 PostgREST）。函式用 set_config('response.status'／'response.headers') 指定的狀態碼與標頭照 PostgREST 回傳（headers）
+    async function rpc(uid, fn, args = {}, client, sid, ctx, hdr) { // sid：登入工作階段（JWT 的 session_id）　ctx：請求標頭 x-ol-ctx（patch-keep）
         if (!/^[a-z_0-9]+$/.test(fn) || !procs.has(fn) || fn[0] === '_') return { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.' + fn } }
         const keys = Object.keys(args).filter((k) => /^[a-z_0-9]+$/.test(k)), call = `public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`
         const sql = procs.get(fn) ? `select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as r from ${call} t` : `select to_jsonb(${call}) as r`
         try {
             const out = await db.transaction(async (tx) => {
-                await tx.query(`select set_config('request.jwt.sub', $1, true), set_config('request.headers', $2, true), set_config('request.jwt.claims', $3, true)`, [uid || '', JSON.stringify({ ...(client ? { 'x-ol-client': client } : {}), ...(ctx ? { 'x-ol-ctx': ctx } : {}) }), uid ? JSON.stringify({ sub: uid, session_id: sid || null }) : ''])
+                await tx.query(`select set_config('request.jwt.sub', $1, true), set_config('request.headers', $2, true), set_config('request.jwt.claims', $3, true)`, [uid || '', JSON.stringify({ ...(hdr || {}), ...(client ? { 'x-ol-client': client } : {}), ...(ctx ? { 'x-ol-ctx': ctx } : {}) }), uid ? JSON.stringify({ sub: uid, session_id: sid || null }) : ''])
                 await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`)
-                return (await tx.query(sql, keys.map((k) => args[k]))).rows[0].r
+                const r = (await tx.query(sql, keys.map((k) => args[k]))).rows[0].r
+                const g = (await tx.query(`select current_setting('response.status', true) s, current_setting('response.headers', true) h`)).rows[0]
+                return { r, st: Number(g.s) || 200, h: g.h ? Object.assign({}, ...JSON.parse(g.h)) : {} }
             })
-            return { status: 200, body: out }
+            return { status: out.st, body: out.r, headers: out.h }
         } catch (e) {
             const code = e.code || ''
             if (code === '42883') return { status: 404, body: { code: 'PGRST202', message: e.message } }
@@ -114,8 +117,9 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
             if (p.startsWith('/rest/v1/rpc/')) {
                 const auth = req.headers.authorization || '', t = tokens.get(auth.replace('Bearer ', ''))
                 if (auth && auth !== 'Bearer mock' && (!t || t.exp < Date.now())) return send(401, { message: 'JWT expired' })
-                const r = await serial(() => rpc(t ? t.uid : null, p.slice(13), body, req.headers['x-ol-client'], t && t.sid, req.headers['x-ol-ctx']))
-                return send(r.status, r.body)
+                const ops = req.headers['x-ol-ops-key'] !== undefined ? { 'x-ol-ops-key': req.headers['x-ol-ops-key'] } : undefined
+                const r = await serial(() => rpc(t ? t.uid : null, p.slice(13), body, req.headers['x-ol-client'], t && t.sid, req.headers['x-ol-ctx'], ops))
+                return send(r.status, r.body, r.headers)
             }
             if (p === '/__role') { // 等同在 SQL Editor 手動設定角色
                 const email = u.searchParams.get('email'), role = u.searchParams.get('role') || 'gm'
