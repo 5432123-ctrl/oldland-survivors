@@ -1985,7 +1985,8 @@ function newGame(dgi = 0, dfi = 0) {
     // v1.12.0：這一場的時間軸與霸王。正式場次：有新節奏規則的副本（哥布林之夜）＝ 5:00 終局王＋新版霸王（自主戰鬥 AI）。
     //   Beta 演習：原版／AI 版照舊走 6:00 的時間軸，新版／完整副本和正式場次相同。G.gk＝霸王要不要用 AI（v2：含格擋、後躍、啃肉；temper：指定個性，空白＝隨機）
     { const B = G.bd; G.pk = B ? (B.v2 ? PACE2.k : 0) : pace2(G.dg) ? PACE2.k : 0; G.gk = B ? (B.ai ? { v2: !!B.v2, temper: B.temper } : null) : G.pk ? { v2: true, temper: '' } : null }
-    if (G.bd && G.bd.full) { G.pending.push({ t: 0.2, fn: () => banner('🧪 完整副本演習・' + fmtTime(LORD_T / G.pk) + ' 終局王') }) }
+    if (G.bd && G.bd.ng) { G.run.ng = { form: 'dk', secs: 90, re: 30, n: 0, fired: true }; tfLoad(tfSpr(FORMS.dk, G.cls)); G.pending.push({ t: 0.2, fn: () => banner('🧪 命危演習：20 秒後模擬致命一擊') }, { t: 20, fn: () => { if (G.p && !G.p.dead) { G.p.god = 0; G.p.inv = 0; G.p.hp = 1; hurtPlayer(G.p.maxHp * 9, 'env') } } }) } // 演習：不開伺服器場次（fired：不登記）
+    else if (G.bd && G.bd.full) { G.pending.push({ t: 0.2, fn: () => banner('🧪 完整副本演習・' + fmtTime(LORD_T / G.pk) + ' 終局王') }) }
     else if (G.bd) bdSetup()
     if (G.run && G.run.raid) { RAID.setup(); potHud() } // 團本禁用藥水：藥水列換成「禁用」狀態
 }
@@ -2004,7 +2005,8 @@ function bossDrill(v, dfi, dgi) {
     v = v === true ? 1 : v | 0; dgi = dgi | 0
     if (!BD_DG[DUNGEONS[dgi].id]) return
     if (DUNGEONS[dgi].id !== 'goblin' && v === 1) v = 2 // 巫妖王、墮落之王沒有「只有進攻 AI」的中間版本
-    BD.next = { ai: v > 0, v2: v >= 2, full: v === 3, temper: BD.temper, at: Date.now(), t0: 0, t1: 0, dg: dgi }
+    const ng = v === 4; if (ng) v = 3 // 4：命危演習＝完整副本＋死騎降臨（開場 20 秒模擬一次致命一擊）
+    BD.next = { ai: v > 0, v2: v >= 2, full: v === 3, ng, temper: BD.temper, at: Date.now(), t0: 0, t1: 0, dg: dgi }
     startGame(dgi, dfi | 0)
 }
 function bdSetup() {
@@ -2317,7 +2319,7 @@ function hurtPlayer(dmg, kind = '') {
     gearHurt(p, kind)
     if (dmg >= p.hp && G.C.ult && advCheat()) return // 不死執念（闇騎士）
     if (dmg >= p.hp && gearCheat(p)) return // 君王不死（裝備）／不死鳥之羽（BUFF）
-    if (dmg >= p.hp && (lgGo(true) || awTry())) return // GM 指定的「下一次絕境」優先； 絕境覺醒：其他保命手段都用完、這一擊真的會倒下時才輪到它
+    if (dmg >= p.hp && (lgGo(true) || awTry() || ngGo())) return // GM 指定的「下一次絕境」優先； 絕境覺醒：其他保命手段都用完、這一擊真的會倒下時才輪到它；命危・死騎降臨（新手的第一次普通通關）最後
     p.hp -= dmg
     if (G.C.ult) { const kit = advKit(); if (kit && kit.hurt) kit.hurt(dmg) } // 血弓使：受到的傷害記成血債
     if (G.stat && (kind === 'slam' || kind === 'env' || kind === 'dot')) { const S = G.stat; S[kind + 'N'] = (S[kind + 'N'] | 0) + 1; S[kind + 'D'] = (S[kind + 'D'] | 0) + dmg } // 開發統計（模擬用；不上傳）
@@ -8405,7 +8407,7 @@ const tfSpr = (F, cls) => (CLASSES[cls] && CLASSES[cls].spr === F.spr && F.alt ?
 const tfMul = (v) => clamp(+v || 1, 1, TF_MAX)
 // 變身素材按需載入：只有確定會用到（這場有覺醒資格、GM 測試、觀看變身中的玩家）才下載與解碼，結束後釋放
 function tfLoad(spr) { const g = heroG(spr); if (g && !PG[g]) need([g], true) }
-function tfFree(spr) { const g = heroG(spr); if (g && G && g !== heroG(G.spr || G.C.spr) && !(state === 'town')) drop([g]) }
+function tfFree(spr) { const g = heroG(spr); if (g && G && g !== heroG(G.spr || G.C.spr) && !(state === 'town') && !(G.run && G.run.ng)) drop([g]) } // 命危・死騎降臨的場次：之後可能再臨，圖集留著
 function tfStart(k, why, secs) {
     const F = FORMS[k], p = G.p; if (!F || G.tf || p.dead || G.ghost || G.demo) return false
     const spr = tfSpr(F, G.cls), dur = secs > 0 ? secs : F.secs; tfLoad(spr) // secs：GM 傳奇事件指定的持續時間（伺服器限制 30～180 秒）
@@ -8418,7 +8420,7 @@ function tfStart(k, why, secs) {
     sprFx('lnova', p.x, p.y - 10, 0.7, { s: 2.2 }); sprFx('shock', p.x, p.y - 28, 0.5, { s: 1.6, f1: 12 })
     G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 260, t: 0, life: 0.45, s: 1, g: 2 }); G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 420, t: 0, life: 0.7, s: 1, g: 2 })
     aoe(p.x, p.y, 240 * G.st.area, 40 + p.pl * 3, 520)
-    addNum(p.x, p.y - 76, F.name, '#ffd04a', true); banner(why === 'test' ? '【GM 測試】' + F.name : (why === 'legend' ? '傳奇降臨・' : '絕境覺醒・') + F.name)
+    addNum(p.x, p.y - 76, F.name, '#ffd04a', true); banner(why === 'test' ? '【GM 測試】' + F.name : why === 'ng' ? (G.run && G.run.ng && G.run.ng.n > 1 ? '死騎再臨' : '命危・死騎降臨') : (why === 'legend' ? '傳奇降臨・' : '絕境覺醒・') + F.name)
     tone(55, 1.1, 'sawtooth', 0.16, 30); tone(110, 0.9, 'square', 0.07, -50, 0.05); tone(220, 0.5, 'triangle', 0.1, 660, 0.25); tone(880, 0.7, 'sine', 0.08, 880, 0.55); sfx('heavy-slash', 0.9, 0, 0.7)
     const fl = $('#tfflash'); if (fl) { fl.style.transition = 'none'; fl.style.opacity = 1; requestAnimationFrame(() => { fl.style.transition = 'opacity .9s'; fl.style.opacity = 0 }) }
     NET.acc = 9; tfHud(); return true
@@ -9101,6 +9103,98 @@ function lgGo(fate) {
     go(2)
     return true
 }
+// ── 命危・死騎降臨（v1.18.1）：帳號還沒有普通難度的首次通關時，普通副本裡快倒下的那一刻，死亡騎士的力量降臨救下他。
+//    目的：新手的第一次普通討伐一定能走到最後（不是救一下又倒下）。不降低難度、不加收益：戰利品、金幣、JOB 經驗照一般規則。
+//    資格只由伺服器決定（ng_roll：帳號沒有普通首次通關、普通難度、開場 2 分鐘內；降臨過的場次每個帳號最多 3 場），玩家在戰場上做什麼都拿不到資格；
+//    降臨時登記一次（ng_fire，不等回覆、不擋戰鬥、沒有全服廣播）。有資格的場次不寫通關秒數紀錄（伺服器的 submit_clear 也會跳過）。
+//    第一次：世界幾乎靜止 → 心跳與暗紅暗角 → 死亡騎士的虛影在背後浮現、低語 → 虛影墜入角色、火柱 → 變身死亡騎士（FORMS.dk，伺服器給的秒數）。
+//    變身期間又要倒下：死騎之盾（回到 40%、短暫無敵）。變身結束後又要倒下：短版的「死騎再臨」（伺服器給的 re 秒數）。這一場不會倒下。
+//    演出全部用既有素材（死亡騎士圖集、餘燼色、既有特效與合成音），畫在戰鬥畫面上面（螢幕座標），戰鬥中不載入新檔案（圖集在擲到資格時就先載好）。
+const NG = { off: false, noroll: false, LINES: ['……還不是你倒下的時候。', '……站起來。', '……再一次。'] }
+function ngRoll(R) {
+    if (NG.off || NG.noroll || !R.id || !R.srv || R.df !== 0 || isTestDg(G.dg) || (save.dg && Object.values(save.dg).some((d) => d && d.clear > 0))) return
+    OLA.rpc('ng_roll', { p_run: R.id }).then((r) => {
+        if (!r || !r.ok) { if (r && (r.reason === 'off' || r.reason === 'banned')) NG.noroll = true; return }
+        const a = r.ng; if (!a || !FORMS[a.f] || G.run !== R) return
+        R.ng = { form: a.f, secs: clamp(a.secs | 0, 30, 180), re: clamp(a.re | 0, 10, 90), n: 0, fired: false }; tfLoad(tfSpr(FORMS[a.f], G.cls)) // 素材先在背景載好，降臨時不卡頓
+    }).catch((e) => { if (noFn(e)) NG.off = true })
+}
+// 致命一擊時呼叫（hurtPlayer）：回傳 true ＝ 這一擊被死騎擋下
+function ngGo() {
+    const R = G.run, a = R && R.ng, p = G.p
+    if (!a || G.demo || G.ghost || G.over || G.endT > 0 || p.dead || G.raid) return false
+    if (G.ngc) { p.hp = Math.max(p.hp, 1); return true } // 演出中
+    if (G.tf) { // 死亡騎士的力量還在：死騎之盾
+        p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.4)); p.god = Math.max(p.god, 1.5); G.shake = Math.max(G.shake, 8)
+        sprFx('shock', p.x, p.y - 28, 0.5, { s: 1.2, f1: 12 }); G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 160, t: 0, life: 0.4, s: 1, g: 2 }); aoe(p.x, p.y, 160 * G.st.area, 20 + p.pl * 2, 420)
+        addNum(p.x, p.y - 76, '死騎之盾', '#ff9a3a', true); tone(70, 0.5, 'sawtooth', 0.1, 40); tone(660, 0.3, 'triangle', 0.06, -200, 0.05)
+        return true
+    }
+    a.n++; p.hp = Math.max(p.hp, 1); p.god = 99; p.slowT = 0
+    G.ngc = { t: 0, full: a.n === 1, dur: a.n === 1 ? 2.7 : 1.3, hit: a.n === 1 ? 2.05 : 0.75, done: false, line: a.n === 1 ? NG.LINES[0] : NG.LINES[1 + (a.n & 1)] }
+    tone(52, 0.5, 'sine', 0.22, -10); tone(52, 0.4, 'sine', 0.18, -10, 0.42); if (G.ngc.full) { tone(52, 0.5, 'sine', 0.2, -10, 0.95); tone(38, 1.8, 'sawtooth', 0.06, 20, 0.6) } // 心跳與低鳴
+    if (!a.fired && R.id && !R.void) { a.fired = true; const t = Math.floor(G.t), go = (n) => OLA.rpc('ng_fire', { p_run: R.id, p_t: t }).catch((e) => { if (n && !noFn(e)) setTimeout(() => go(n - 1), 4000) }); go(2) }
+    return true
+}
+// 演出的時間（真實秒數）；回傳這一幀世界要走的時間（演出中幾乎靜止）
+function ngTick(dt) {
+    const c = G.ngc; if (!c) return dt
+    c.t += dt
+    if (!c.done && c.t >= c.hit) { // 虛影墜入角色：變身
+        c.done = true; const a = G.run.ng, p = G.p
+        if (!tfStart(a.form, 'ng', c.full ? a.secs : a.re)) { p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.6)) }
+        p.god = Math.max(2.5, 0); G.shake = Math.max(G.shake, 22)
+        tone(40, 1.2, 'sawtooth', 0.14, 25); tone(1320, 0.5, 'sine', 0.05, -900, 0.08)
+    }
+    if (c.t >= c.dur) { G.ngc = null; return dt }
+    return c.done ? dt * Math.min(1, 0.25 + (c.t - c.hit) * 1.5) : dt * 0.05 // 降臨前幾乎靜止；降臨後很快回到正常速度
+}
+// 畫在戰鬥畫面上面（螢幕座標）
+function ngDraw() {
+    const c = G && G.ngc; if (!c) return
+    const X = W / 2, Y = H / 2 + 20 * ZOOM, k = c.t / c.hit, post = c.done ? (c.t - c.hit) / (c.dur - c.hit) : 0, CC = FORMS.dk.c
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    // 暗角：暗紅、隨心跳脈動；降臨後退掉
+    const beat = Math.pow(Math.max(0, Math.sin(c.t * 7.2)), 6), dk = c.done ? Math.max(0, 0.75 * (1 - post * 1.4)) : Math.min(0.78, 0.35 + k * 0.5)
+    if (dk > 0) {
+        const vg = ctx.createRadialGradient(X, Y - 30 * ZOOM, 40 * ZOOM, X, Y - 30 * ZOOM, Math.max(W, H) * 0.7)
+        vg.addColorStop(0, `rgba(8,0,0,${(dk * 0.35).toFixed(3)})`); vg.addColorStop(0.5, `rgba(20,2,2,${(dk * 0.7).toFixed(3)})`); vg.addColorStop(1, `rgba(${60 + Math.round(beat * 70)},4,4,${dk.toFixed(3)})`)
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H)
+    }
+    ctx.globalCompositeOperation = 'lighter'
+    // 餘燼：從畫面四周往角色聚集
+    const ne = c.done ? Math.max(0, 1 - post * 2) : Math.min(1, k * 1.4), NE = QL.lite ? 26 : 54
+    if (ne > 0) for (let i = 0; i < NE; i++) {
+        const ph = (c.t * (0.5 + (i % 7) * 0.07) + i * 0.173) % 1, ang = i * 2.399, R0 = Math.max(W, H) * (0.62 - ph * 0.55)
+        ctx.globalAlpha = Math.sin(ph * Math.PI) * ne * 0.9; ctx.fillStyle = i % 3 ? CC[0] : CC[1]
+        const sz = (i % 4 ? 2 : 3) * Math.max(1, ZOOM * 0.8); ctx.fillRect(X + Math.cos(ang + ph) * R0, Y - 30 * ZOOM + Math.sin(ang + ph) * R0 * 0.7, sz, sz)
+    }
+    ctx.globalCompositeOperation = 'source-over'
+    // 死亡騎士的虛影：在角色背後浮現（巨大、半透明），最後墜入角色
+    if (!c.done && atlOk('dknight')) {
+        const app = Math.min(1, Math.max(0, (k - 0.15) / 0.5)), fall = Math.max(0, (k - 0.78) / 0.22), z = ZOOM * (c.full ? 3.2 : 2.4) * (1 - fall * 0.62)
+        const fy = Y + 8 * ZOOM - (1 - fall) * 34 * ZOOM, fr = Math.floor(c.t * 8) % nfOf('dknight', 'idle')
+        ctx.save(); ctx.globalAlpha = app * (0.55 + fall * 0.4); ctx.shadowColor = CC[0]; ctx.shadowBlur = 24 * ZOOM
+        ctx.setTransform(DPR * z, 0, 0, DPR * z, X * DPR, fy * DPR); drawSpr('dknight', 'idle', 0, fr, 0, 0, 1); ctx.restore(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    }
+    // 低語
+    if (c.line && !c.done) {
+        const ta = Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15)), fs = Math.round(clamp(Math.min(W, H) * 0.05, 18, 34))
+        if (ta > 0) { ctx.globalAlpha = ta; ctx.font = `bold ${fs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = '#120404'; ctx.strokeText(c.line, W / 2, H * 0.24); ctx.fillStyle = '#ffb070'; ctx.fillText(c.line, W / 2, H * 0.24); ctx.textBaseline = 'alphabetic' }
+    }
+    // 火柱：降臨的瞬間從天而降，之後淡出
+    const pl = c.done ? Math.max(0, 1 - post * 1.6) : Math.max(0, (k - 0.82) / 0.18)
+    if (pl > 0) {
+        ctx.globalCompositeOperation = 'lighter'
+        const w = (30 + 46 * pl) * ZOOM, lg = ctx.createLinearGradient(X - w, 0, X + w, 0)
+        lg.addColorStop(0, 'rgba(255,90,20,0)'); lg.addColorStop(0.5, CC[0]); lg.addColorStop(1, 'rgba(255,90,20,0)')
+        ctx.globalAlpha = pl * 0.75; ctx.fillStyle = lg; ctx.fillRect(X - w, 0, w * 2, Y + 8 * ZOOM)
+        ctx.globalAlpha = pl * 0.9; ctx.fillStyle = '#fff1d0'; ctx.fillRect(X - w * 0.1, 0, w * 0.2, Y)
+        ctx.globalCompositeOperation = 'source-over'
+    }
+    if (c.done && post < 0.25) { ctx.globalAlpha = (0.25 - post) * 2.4; ctx.fillStyle = '#ffe2b8'; ctx.fillRect(0, 0, W, H) } // 降臨瞬間的閃光
+    ctx.globalAlpha = 1
+}
 // GM 測試（只在 Beta 站、只有 GM）：直接體驗變身。伺服器把這一場標成測試場次——清掉已記錄的戰利品，之後不擲掉落、不結算金幣與 JOB 經驗。
 const TFT = { busy: false }
 const tfTestOk = () => BETA && isGM() && !!G && !G.ghost && !G.demo && !!G.run && G.run.srv && !!G.run.id && !G.tf && !G.p.dead && !G.won
@@ -9155,13 +9249,13 @@ const noFn = (e) => !!e && (e.status === 404 || e.code === 'PGRST202' || e.code 
 function runBegin() {
     const R = (G.run = { srv: lootSrv(), id: null, sk: '', q: Promise.resolve(), wheel: null, dg: G.dg.id, df: G.dfi })
     const pre = TFS.pre; TFS.pre = null // 帶變身出征：伺服器已經開好這一場並扣了卷軸（startGame → tfEnter）
-    if (pre && R.srv && pre.dg === R.dg && pre.df === R.df && pre.run) { R.id = pre.run; R.sk = typeof pre.sk === 'string' && /^[0-9a-f]{64}$/.test(pre.sk) ? pre.sk : ''; R.tf = pre.k; nfBegin(pre.k); awRoll(R) }
+    if (pre && R.srv && pre.dg === R.dg && pre.df === R.df && pre.run) { R.id = pre.run; R.sk = typeof pre.sk === 'string' && /^[0-9a-f]{64}$/.test(pre.sk) ? pre.sk : ''; R.tf = pre.k; nfBegin(pre.k); awRoll(R); ngRoll(R) }
     SPEC.viewers.clear(); SPEC.cheers = 0; SPEC.cs.length = 0; SPK.clear() // 新的一場：觀眾要重新取得這一場的觀戰資格
     if (R.srv) R.q = runEnsure(R)
 }
 function runEnsure(R) {
     if (R.id || !R.srv) return Promise.resolve()
-    return OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls }).then((r) => { if (r && r.ok) { R.id = r.run; R.sk = typeof r.sk === 'string' && /^[0-9a-f]{64}$/.test(r.sk) ? r.sk : ''; if (G && G.run === R) awRoll(R) } else if (r && r.reason === 'locked' && !R.locked) { R.locked = true; acctNote('伺服器還沒有你通關前一個難度（或前一章）的紀錄：這場不會有戰利品，請先通關解鎖', 8000) } else if (r && (r.reason === 'rslock' || r.reason === 'restart') && !R.locked) { R.locked = R.rs = true; acctNote('📢 伺服器即將重啟，已暫停出征：這場不會有戰利品，請等重啟完成後再出發。', 8000) } }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
+    return OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls }).then((r) => { if (r && r.ok) { R.id = r.run; R.sk = typeof r.sk === 'string' && /^[0-9a-f]{64}$/.test(r.sk) ? r.sk : ''; if (G && G.run === R) { awRoll(R); ngRoll(R) } } else if (r && r.reason === 'locked' && !R.locked) { R.locked = true; acctNote('伺服器還沒有你通關前一個難度（或前一章）的紀錄：這場不會有戰利品，請先通關解鎖', 8000) } else if (r && (r.reason === 'rslock' || r.reason === 'restart') && !R.locked) { R.locked = R.rs = true; acctNote('📢 伺服器即將重啟，已暫停出征：這場不會有戰利品，請等重啟完成後再出發。', 8000) } }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
 }
 function lootDrop(e) {
     const R = G.run; if (!R || R.void) return // void：GM 的變身測試場次，不擲掉落
@@ -10966,7 +11060,7 @@ function renderExp() {
     const bdB = (v, t, tip) => `<button class="btn" data-bd="${v}" style="padding:1px 6px;font-size:12px;white-space:nowrap;width:auto;min-width:0;flex:0 0 auto" title="${tip}">${t}</button>`
     const bdGob = D.id === 'goblin', bdKing = D.id === 'castle', bdTs = bdGob ? [['', '個性'], ['hot', '暴躁'], ['sly', '狡猾'], ['proud', '傲慢']] : bdKing ? [['', '個性'], ['tyrant', '暴君'], ['knight', '騎士王'], ['schemer', '謀略王']] : [['', '個性'], ['cold', '冷酷'], ['cruel', '嗜虐'], ['wary', '多疑']]
     const bdH = bdOn() && BD_DG[D.id] && can ? `<div class="bdx" style="display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;margin:-2px 0 2px;font-size:11px;color:#a99f88;white-space:nowrap" title="Beta 演習（${esc(F.name)}）：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。">🧪演習<span title="目前載入的版本（快取編號）。不是最新的編號＝瀏覽器還在用舊版，請重新整理">v${CLIENT_V}</span>`
-        + bdB(3, '完整副本', '完整副本演習（新節奏）：從進場打起，2:30 小王、5:00 終局王（新版 BOSS）。戰場經驗與精英機率依新節奏調整。') + '<span>｜王戰</span>'
+        + bdB(3, '完整副本', '完整副本演習（新節奏）：從進場打起，2:30 小王、5:00 終局王（新版 BOSS）。戰場經驗與精英機率依新節奏調整。') + (dfi === 0 ? bdB(4, '命危', '命危・死騎降臨演習（v1.18.1）：完整副本，開場 20 秒模擬一次致命一擊；之後每次快倒下都會再臨。新手第一次普通通關才有的保護。') : '') + '<span>｜王戰</span>'
         + bdB(2, '新版', '直接從終局王開打（戰場等級 Lv ' + BD.lv[Math.min(dfi, 2)] + '，技能自動隨機成長）。' + (bdGob ? '新版霸王：AI＋自主生存（格擋反擊、後躍、啃肉回血），生命較高' : bdKing ? '墮落之王：王令列陣、王冠之重、萬軍箭雨、決鬥與近衛召集（打倒近衛 → 王孤立破防）' : '新版巫妖王：自主佈局（預判、骨牢、截退路、瘴氣＋漩渦連招）＋自主生存（魂盾反噬、靈魂汲取、陷阱瞬移）')) + (bdGob ? bdB(1, 'AI', 'AI 版：自主進攻，生命與原版相同') : '') + (bdKing ? '' : bdB(0, '原版', '原版：固定的招式流程'))
         + `<select data-bdt title="BOSS 的個性（原版以外）" style="font-size:11px;max-width:60px">${bdTs.map(([k, n]) => `<option value="${k}"${BD.temper === k ? ' selected' : ''}>${n}</option>`).join('')}</select><label title="在血條下顯示 AI 的情緒與這一步的理由"><input type="checkbox" data-bdd${BD.dbg ? ' checked' : ''}>判斷</label></div>` : ''
     // 出征配置：技能與魂魄放在同一塊（出征前最後確認的東西），調整技能開技能視窗的「出征配置」頁
@@ -11083,13 +11177,15 @@ function annMark(id) {
     const m = save.ann[annCh] && typeof save.ann[annCh] === 'object' ? save.ann[annCh] : (save.ann[annCh] = {})
     if (!m[id]) { m[id] = Date.now(); persist() }
 }
-const annDue = () => NEWS.find((n) => n.tier === 'major' && n.popup && n.feature && !annSeen(n.feature) && Date.now() - Date.parse(n.date + 'T00:00:00+08:00') < (n.popupDays || 14) * 864e5)
+// v1.18.1：改版之後才建立的新角色不跳那次改版的專題（對新玩家來說那是「本來就有的內容」，不是改版）；新手引導進行中也不跳
+const annNew = (n) => { const q = save.q, s = q && !q.old && q.t && q.t.s; return !!s && s * 1000 > Date.parse(n.date + 'T00:00:00+08:00') }
+const annDue = () => NEWS.find((n) => n.tier === 'major' && n.popup && n.feature && !annSeen(n.feature) && !annNew(n) && Date.now() - Date.parse(n.date + 'T00:00:00+08:00') < (n.popupDays || 14) * 864e5)
 function annLoad(id) {
     if (!ANN.cache[id]) ANN.cache[id] = fetch(annBase(id) + 'feature.json?v=' + CLIENT_V).then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)))).catch((e) => { delete ANN.cache[id]; throw e })
     return ANN.cache[id]
 }
 // 現在可以主動跳出嗎：在城鎮、沒有任何視窗／對話／儀式／二轉提示卡，新手引導已結束
-const annQuiet = () => state === 'town' && loaded && !townBusy() && !Q.hold() && !RIT.on && !$('#advNote') && !$('#ann') && document.visibilityState !== 'hidden'
+const annQuiet = () => state === 'town' && loaded && !townBusy() && !Q.hold() && !(Q.busy && Q.busy()) && !RIT.on && !$('#advNote') && !$('#ann') && document.visibilityState !== 'hidden'
 function annCheck(tries = 0) {
     const n = annDue(); if (!n || ANN.t) return
     ANN.t = setTimeout(() => {
@@ -12059,11 +12155,13 @@ function eqLegal() {
     return n
 }
 // 初心者補給箱：每個存檔領一次（既有玩家進城時也會收到）
+// 禮包附送的治癒藥水：設定 pot.gift 是 { 藥水: 瓶數 }（v1.18.1）；舊格式的數字＝紅水瓶數
+const giftPots = () => { const g = POT && POT.gift; if (!g) return []; if (typeof g === 'number') return g > 0 ? [['pot_r', g | 0]] : []; return (POT.list || []).filter((k) => ITEMS[k] && (g[k] | 0) > 0).map((k) => [k, Math.min(g[k] | 0, 999)]) }
 function giftCheck() {
     if (save.gift.novice || !giveItem('nb_box')) return
-    const pg = (POT && POT.gift) | 0; if (pg) giveItem('pot_r', pg) // 初心者禮包附送紅色治癒藥水（伺服器只在第一次領的那次存檔放行）
+    const pg = giftPots(); for (const [k, n] of pg) giveItem(k, n) // 初心者禮包附送的治癒藥水（伺服器只在第一次領的那次存檔放行）
     save.gift.novice = 1; save.bagNew = true; persist()
-    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】' + (pg ? `和 ${pg} 瓶【紅色治癒藥水】` : '') + '！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取金幣袋。'), 0)
+    setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】' + (pg.length ? '和治癒藥水（' + pg.map(([k, n]) => `【${ITEMS[k].name}】×${n}`).join('、') + '）' : '') + '！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取金幣袋。治癒藥水不用按，生命降低時會自動喝。'), 0)
 }
 {
     const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot')
@@ -12965,7 +13063,7 @@ function victory() {
     const F = G.df, rec = dgRec(G.dg.id, G.dfi), first = !rec.clear, next = DUNGEONS[G.dgi + 1], nf = diffsOf(G.dg)[G.dfi + 1]
     rec.clear++; G.mk[1] = 1; if (!G.gearOn && G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1 // 掉落系統：印記在終局王倒下的當下判定（winStart）
     const ct = G.clearT || Math.max(1, Math.floor(G.t)), fk = G.pk ? 'f2' : 'fast', fast = !rec[fk] || ct < rec[fk]; if (fast) rec[fk] = ct // 最速通關（出征到討伐終局王的秒數）。v1.12.0：新節奏（5:00 終局王）的紀錄另外記在 f2，舊制（6:00）的 fast 保留不動
-    if (!G.ghost) submitClear(G.dg, G.dfi, ct)
+    if (!G.ghost && !(G.run && G.run.ng)) submitClear(G.dg, G.dfi, ct) // 命危・死騎降臨的資格場次不寫通關秒數（伺服器也會跳過）
     const srv = !!(G.run && G.run.srv), LD = G.gearOn && LCFG.dg[G.dg.id] // srv：通關金幣與強化石由伺服器發放（結果顯示在戰利品區）
     G.firstClear = first
     if (!srv) G.gold += F.clear + (first ? F.first : 0)
@@ -12978,6 +13076,7 @@ function victory() {
         + (first ? (srv ? '' : `<div><span>首次通關獎勵</span><b>◉ +${F.first}</b></div>`)
         + (nf ? `<div><span>解鎖新難度</span><b style="color:${nf.c}">${nf.name}・${nf.theme}</b></div>` : '')
         + (!G.dfi && next && next.need === G.dg.id ? `<div><span>新的委託</span><b>${next.name}${next.open ? '' : '（即將開放）'}</b></div>` : '') : '')
+    if (G.run && G.run.ng && G.run.ng.n > 0) $('#overStats').innerHTML += `<div class="ngwin"><span>死騎降臨</span><b style="color:#ffb070">死亡騎士守護了你的第一場討伐。下一次，靠你自己。</b></div>`
     if (G.gearOn && !G.ghost) settle(true); bankRun()
     show('#btnEndless', !G.gearOn); show('#over', true); Q.emit('run:end', true) // 掉落系統：擊敗終局王 60 秒後結算，沒有無盡模式
     tone(523, 0.2, 'triangle', 0.12); tone(659, 0.2, 'triangle', 0.12, 0, 0.18); tone(784, 0.2, 'triangle', 0.12, 0, 0.36); tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
@@ -14323,6 +14422,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault())
 // ───────────────────────── update ─────────────────────────
 let hudAcc = 0
 function update(dt) {
+    if (G.ngc) dt = ngTick(dt) // 命危・死騎降臨的演出：世界幾乎靜止
     G.t += dt
     updatePlayer(dt)
     if (G.raid) RAID.tick(dt)
@@ -14366,7 +14466,7 @@ function update(dt) {
     if (G.bd && G.boss && G.boss.fk && (G.fkDbgT = (G.fkDbgT || 0) - dt) <= 0) { G.fkDbgT = 0.25; fkDbg(G.boss) }
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30)
     if (G.raid) { /* 團本：選卡不暫停戰鬥（RAID.tick 處理） */ }
-    else if (G.lvlQueue > 0 && state === 'play' && !G.p.dead) { G.lvlQueue--; chooseLock = performance.now() + 350; openLevelUp(false) }
+    else if (G.lvlQueue > 0 && state === 'play' && !G.p.dead && !G.ngc) { G.lvlQueue--; chooseLock = performance.now() + 350; openLevelUp(false) }
     hudAcc += dt
     if (hudAcc > 0.1) { hudAcc = 0; hudDraw((G.p.xp / xpNeed(G.p.lvl)) * 100); { const wn = SPEC.on ? SPEC.viewers.size : 0; if (wn !== hudWn) { hudWn = wn; $('#watchers').innerHTML = wn ? `👁 ${wn}<span class="wtx">人觀戰中</span>` : '' } } }
 }
@@ -17853,7 +17953,7 @@ function frame(now) {
         if (state === 'town') renderTown()
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
-        else if (state !== 'menu') { render(); if (state === 'create' && RIT.on) ritDraw() }
+        else if (state !== 'menu') { render(); if (state === 'create' && RIT.on) ritDraw(); else if (G && G.ngc && !G.ngNoDraw) { try { ngDraw() } catch (e) { G.ngNoDraw = true; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; console.warn('ngDraw', e) } } }
     } catch (e) { loopErr(e) }
 }
 // 開頁：先載城鎮用的小圖＋自己職業的圖集（失敗就一直重試），之後在背景預載最近選的副本
