@@ -1456,7 +1456,7 @@ const isTestDg = (D) => !!(D && D.test)
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.18.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.0 整合了內部開發版本 1.18.0～1.21.0
+const BUILD = '1.18.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.1＝新手體驗（死騎降臨、新手禮包）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -12156,10 +12156,16 @@ function eqLegal() {
 }
 // 初心者補給箱：每個存檔領一次（既有玩家進城時也會收到）
 // 禮包附送的治癒藥水：設定 pot.gift 是 { 藥水: 瓶數 }（v1.18.1）；舊格式的數字＝紅水瓶數
-const giftPots = () => { const g = POT && POT.gift; if (!g) return []; if (typeof g === 'number') return g > 0 ? [['pot_r', g | 0]] : []; return (POT.list || []).filter((k) => ITEMS[k] && (g[k] | 0) > 0).map((k) => [k, Math.min(g[k] | 0, 999)]) }
+const giftPots = () => { const g = POT && POT.gift; if (!g) return []; if (typeof g === 'number') return g > 0 ? [['pot_r', g | 0]] : []; return (POT.list || []).filter((k) => ITEMS[k] && (g[k] | 0) > 0).map((k) => [k, Math.min(g[k] | 0, 99999)]) }
+let giftFullTold = false
 function giftCheck() {
-    if (save.gift.novice || !giveItem('nb_box')) return
-    const pg = giftPots(); for (const [k, n] of pg) giveItem(k, n) // 初心者禮包附送的治癒藥水（伺服器只在第一次領的那次存檔放行）
+    if (save.gift.novice || !ITEMS.nb_box) return
+    // 補給箱＋藥水（每格最多一個堆疊上限，紅 3000 瓶要 4 格）：先確認背包＋暫存箱放得下全部，放不下就整份留到下次進城（不會只領到一半）
+    const pg = giftPots(), parts = [['nb_box', 1]]
+    for (const [k, n] of pg) { const st = ITEMS[k].stack || 1; for (let m = n; m > 0; m -= st) parts.push([k, Math.min(m, st)]) }
+    const need = parts.length, room = bagFree() + Math.max(0, BOX_N - save.box.length)
+    if (room < need) { if (!giftFullTold) { giftFullTold = true; setTimeout(() => chatLine('sys', '', `🎁 巴洛克準備了【初心者補給箱】和治癒藥水，但背包和暫存箱放不下（需要 ${need} 格）。整理出空位後回到城鎮就會收到。`), 0) } return }
+    for (const [k, n] of parts) lootStore(k, n) // 初心者禮包附送的治癒藥水（伺服器只在第一次領的那次存檔放行）
     save.gift.novice = 1; save.bagNew = true; persist()
     setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】' + (pg.length ? '和治癒藥水（' + pg.map(([k, n]) => `【${ITEMS[k].name}】×${n}`).join('、') + '）' : '') + '！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取金幣袋。治癒藥水不用按，生命降低時會自動喝。'), 0)
 }
@@ -12288,19 +12294,13 @@ function potSetBind(body) {
         rg.onchange = () => persist()
     }
 }
-// 初心者藥水價（v1.18.1，POT.nb）：帳號所有職業的最高 JOB 還沒到門檻時，藥水打折（伺服器 _pot_nb 同一套規則；看最高 JOB，換職業不會變回初心者）
-const jobTop = () => { let m = 1; const j = save.job; if (j && typeof j === 'object') for (const k in j) { const r = j[k]; if (r && +r.lv > m) m = +r.lv } return m }
-function potNbK() { const nb = POT.nb; if (!nb || !Array.isArray(nb.lv) || !Array.isArray(nb.k)) return 1; const lv = jobTop(); for (let i = 0; i < Math.min(nb.lv.length, nb.k.length); i++) if (lv < nb.lv[i]) return clamp(+nb.k[i] || 1, 0.1, 1); return 1 }
-const potPrice = (k) => Math.round(POT.buy[k] * potNbK())
 // 莉娜的道具商店：治癒藥水（可一次買多瓶；v1.4.6 加 +100，上限仍是 POT.max）。購買由伺服器結算（shop_buy）
 const POT_BUY = { busy: false, n: {} }
 function potStore(body, add) {
     if (!gearOn()) return
-    const nbK = potNbK()
-    if (nbK < 1) { const nb = POT.nb, i = nb.k.findIndex((x) => +x === nbK), to = nb.lv[i]; add(body, 'div', 'pnb', `🌱 初心者優惠：藥水 ${Math.round(nbK * 10)} 折（JOB ${to} 以前）${i + 1 < nb.lv.length ? `；JOB ${to}～${nb.lv[i + 1] - 1} 是 ${Math.round(nb.k[i + 1] * 10)} 折` : ''}`).title = '看帳號裡等級最高的職業：換到沒練過的職業不會重新打折' }
     for (const k of POT.list) {
-        const I = ITEMS[k], price = potPrice(k), row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
-        const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `回復 ${POT.heal[k]} 生命・單價 ◉ ${price}${price < POT.buy[k] ? `（原價 ${POT.buy[k]}）` : ''}・持有 ${bagCount(k)}`)
+        const I = ITEMS[k], price = POT.buy[k], row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
+        const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `回復 ${POT.heal[k]} 生命・單價 ◉ ${price}・持有 ${bagCount(k)}`)
         const qty = add(row, 'div', 'qty'), cur = () => clamp(POT_BUY.n[k] | 0 || 10, 1, POT.max)
         const b = document.createElement('button'); b.className = 'btn'
         const sync = () => { const n = cur(); num.textContent = '×' + n; b.textContent = '◉ ' + (n * price).toLocaleString(); b.disabled = POT_BUY.busy || save.gold < n * price }
@@ -12319,7 +12319,7 @@ function potStore(body, add) {
     }
 }
 function potBuyLocal(k, n) { // 沒有連上帳號伺服器時的備援（本機開發）：和伺服器同一套規則
-    const price = potPrice(k) * n; if (save.gold < price) return { ok: false, reason: 'gold' }
+    const price = POT.buy[k] * n; if (save.gold < price) return { ok: false, reason: 'gold' }
     if (bagRoom(k) < n) return { ok: false, reason: 'full' }
     giveItem(k, n); save.gold -= price; persist(); return { ok: true, price, n }
 }
