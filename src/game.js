@@ -1456,7 +1456,7 @@ const isTestDg = (D) => !!(D && D.test)
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.21.0'
+const BUILD = '1.18.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.0 整合了內部開發版本 1.18.0～1.21.0
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -17375,7 +17375,7 @@ if (OLA) {
 }
 $('#lgNews').onclick = openNews
 $('#lgMute').onclick = () => { initAudio(); setMute(!save.mute); acctUI() }
-$('#lgVer').textContent = BETA ? 'v' + BUILD + ' 測試版' : NEWS.length ? 'v' + NEWS[0].v : ''
+$('#lgVer').textContent = 'v' + BUILD + (BETA ? ' 測試版' : '') // 標題畫面顯示實際的遊戲版本（不是最新公告的版本）
 acctUI()
 
 // ───────────────────────── 全服重啟（GM 排定；狀態由伺服器管理） ─────────────────────────
