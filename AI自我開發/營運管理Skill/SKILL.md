@@ -155,7 +155,8 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 ## 七、通知介面（Telegram：目前只接備份事件）
 
 - 事件有通知等級：none／digest（納入每日報告）／decide（需要經營者決定）／urgent（重大事故）。urgent 與 decide 進入待送（nstate = pending）。
-- **統一的營運警報管道：Telegram Bot 私訊**（經營者 2026-12-14 決定，取代 Discord；手機上最常用）。未來其他營運異常也用這個 bot，但要接哪些事件另外決定（T-B06），不要順手擴大。
+- **統一的營運警報管道：Telegram Bot 私訊**（經營者 2026-12-14 決定，取代 Discord；手機上最常用）。**永久原則（2026-12-15）：OLDLAND 的重要營運異常一律透過這個 bot 通知；正常運作不推播**（成功、例行、資訊性的事情只留在事件中心與每日報告）。新的營運功能如果會產生重要異常，設計時就要接上這個 bot，並照備份的模式做合併與恢復通知；其他事件的串接在 T-B28。
+- **實機驗證（2026-12-15）**：6 則全部在手機收到——資料庫端測試、VPS 端測試、真實失敗→資料庫推播、成功→恢復並自動結案、資料庫連不上→VPS 直接通知、恢復→VPS 補恢復通知。
 - **目前接上的（備份事件 `kind = 'backup'`）**：`_ops_notify_push` 經 pg_net 送 Telegram `sendMessage`。會推播：備份失敗（`backup:fail`）、完整性驗證失敗（`backup:verify`）、超過 26 小時沒有成功的備份（`backup:stale`，資料庫自己的 pg_cron 每小時檢查，VPS 整台掛掉也會叫）、恢復正常（`backup:ok:<id>`，只在之前真的推播過警報時才送，並把相關事件自動結案、加註）。**成功的備份不推播。** 同一件事 6 小時內合併；下一輪檢查 pg_net 的回應，Telegram 沒收下（token 錯、bot 被封鎖）就標 failed 重送，最多 8 次。資料庫連不上時由 VPS 直接送（`telegram.env`，同樣 6 小時一次，恢復時補一則）。
 - **憑證只由經營者輸入，AI 不經手**：VPS 端 `sudo bash /opt/oldland-backup/set-telegram.sh`（token 隱藏輸入、自動找私人 chat id、寫 `/etc/oldland-backup/telegram.env` root 0600）；資料庫端在儀表板 Integrations → Vault → Secrets 新增 `ops_notify_telegram` ＝「token|chat id」。token 不能出現在 git、log、報告、聊天；程式送出時 token 不進指令列。AI 不讀 `telegram.env`、不查 `vault.decrypted_secrets`。
 - **驗證**：VPS `oldland-backup.sh test-notify`；資料庫 `select public._ops_notify_test();` 回傳 req，再 `select status_code from net._http_response where id = <req>`（只看狀態碼，不要貼回應內容）；最後請經營者確認手機收到。換 bot 或換手機帳號就重跑這兩步。
@@ -175,7 +176,7 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 
 ## 九、修訂紀錄
 
-- 2026-12-14（營運警報改 Telegram）：經營者決定取消 Discord，Telegram Bot 私訊是統一的營運警報管道；〈七〉改寫（推播哪些、成功不推、合併與送達檢查、恢復通知與自動結案、憑證只由經營者輸入、驗證步驟）。
+- 2026-12-14（營運警報改 Telegram）：經營者決定取消 Discord，Telegram Bot 私訊是統一的營運警報管道；〈七〉改寫（推播哪些、成功不推、合併與送達檢查、恢復通知與自動結案、憑證只由經營者輸入、驗證步驟）；12-15 手機實機收到 6 則，並記下永久原則：重要營運異常統一走這個 bot、正常運作不推播。
 - 2026-12-14（T-B22 資料庫外備份）：〈事故與還原〉改成有資料庫外備份（VPS、每日、實際還原檢查、加密、逾時與失敗通知）；新增《災難復原操作手冊》；版本前備份與每季演練納入流程；權限分級補上備份角色與營運 SSH 金鑰的範圍。
 
 - 2026-12-14（v1.18.2 正式發布）：線上 Beta 演練一次完整停機維護（排定→倒數→維護畫面→GM 驗證→結束並要求最新版）通過，正式站世代與最低版本全程不變；〈停機維護〉5 補上「最低版本跟著世代」；演練發現營運頁重畫跳回最上面、測試版 gm.html 網址變成正式站，發布前修正。紀錄：停機維護與緊急營運/正式發布紀錄-v1.18.2。
