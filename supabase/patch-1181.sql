@@ -1,26 +1,7 @@
 -- v1.18.1 新手體驗與初期生存經濟：由 tools/gen-patch-1181.mjs 從 supabase/schema.sql 產生，不要手改。
--- 1. _save_guard：初心者禮包藥水改成 { 藥水: 瓶數 }（舊的數字格式仍相容）　2. submit_clear：死騎降臨資格場次不寫通關秒數　3. 命危・死騎降臨（runs.ng、game_config 'ng'、ng_roll、ng_fire）　4. 初心者藥水價（_pot_nb、shop_buy；設定 pot.nb）
+-- 1. _save_guard：初心者禮包藥水改成 { 藥水: 瓶數 }（舊的數字格式仍相容）　2. submit_clear：死騎降臨資格場次不寫通關秒數　3. 命危・死騎降臨（runs.ng、game_config 'ng'、ng_roll、ng_fire）
 -- 可重複執行；不改玩家資料、存檔與資產。正式站：先跑這個檔，再換 loot 設定，最後換用戶端。還原：patch-1181-rollback.sql
 begin;
-create or replace function public._pot_nb(p_d jsonb, p_c jsonb) returns numeric
-language plpgsql immutable set search_path = '' as $$
-declare
-    nb jsonb := p_c -> 'pot' -> 'nb';
-    lv numeric;
-    i  integer;
-begin
-    if jsonb_typeof(nb) is distinct from 'object' or jsonb_typeof(nb -> 'lv') is distinct from 'array' or jsonb_typeof(nb -> 'k') is distinct from 'array' then return 1; end if;
-    select coalesce(max(case when jsonb_typeof(x -> 'lv') = 'number' then (x ->> 'lv')::numeric end), 1) into lv
-        from jsonb_each(case when jsonb_typeof(p_d -> 'job') = 'object' then p_d -> 'job' else '{}'::jsonb end) j(k, x);
-    for i in 0 .. least(jsonb_array_length(nb -> 'lv'), jsonb_array_length(nb -> 'k')) - 1 loop
-        if jsonb_typeof(nb -> 'lv' -> i) = 'number' and jsonb_typeof(nb -> 'k' -> i) = 'number' and lv < (nb -> 'lv' ->> i)::numeric then
-            return least(greatest((nb -> 'k' ->> i)::numeric, 0.1), 1);
-        end if;
-    end loop;
-    return 1;
-end $$;
-revoke execute on function public._pot_nb(jsonb, jsonb) from public, anon, authenticated;
-
 create or replace function public._save_guard(p_new jsonb, p_old jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -57,11 +38,11 @@ begin
         rem := rem || jsonb_build_object(k, coalesce((rem ->> k)::integer, 0) + greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1));
     end loop;
     if nov1 and jsonb_typeof(c -> 'pot' -> 'gift') = 'number' then -- 初心者禮包的紅水（舊格式：數字＝紅水瓶數）
-        rem := rem || jsonb_build_object('pot_r', coalesce((rem ->> 'pot_r')::integer, 0) + least(greatest((c -> 'pot' ->> 'gift')::integer, 0), 999));
+        rem := rem || jsonb_build_object('pot_r', coalesce((rem ->> 'pot_r')::integer, 0) + least(greatest((c -> 'pot' ->> 'gift')::integer, 0), 99999));
     elsif nov1 and jsonb_typeof(c -> 'pot' -> 'gift') = 'object' then -- v1.18.1：{ 藥水: 瓶數 }，只認設定裡的治癒藥水
         for key in select x from jsonb_array_elements_text(coalesce(c -> 'pot' -> 'list', '[]'::jsonb)) t(x) loop
             continue when jsonb_typeof(c -> 'pot' -> 'gift' -> key) <> 'number';
-            rem := rem || jsonb_build_object(key, coalesce((rem ->> key)::integer, 0) + least(greatest((c -> 'pot' -> 'gift' ->> key)::integer, 0), 999));
+            rem := rem || jsonb_build_object(key, coalesce((rem ->> key)::integer, 0) + least(greatest((c -> 'pot' -> 'gift' ->> key)::integer, 0), 99999));
         end loop;
     end if;
     if jsonb_typeof(d -> 'bag') = 'array' then
@@ -144,6 +125,7 @@ begin
     return jsonb_build_object('ok', true);
 end $$;
 
+-- 撤掉初心者藥水價（v1.18.1 Beta 試過，不採用）：所有玩家同一個藥水價格
 create or replace function public.shop_buy(p_k text, p_rev integer, p_n integer default 1) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -176,7 +158,6 @@ begin
     -- 治癒藥水
     price := case when p_k is not null and jsonb_typeof(c -> 'pot' -> 'buy' -> p_k) = 'number' then (c -> 'pot' -> 'buy' ->> p_k)::numeric end;
     if price is not null then
-        price := round(price * public._pot_nb(d, c)); -- 初心者藥水價（v1.18.1）
         stack := (c -> 'stack' ->> p_k)::integer;
         if price <= 0 or stack is null or not (c -> 'items') ? p_k then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
         if n < 1 or n > coalesce((c -> 'pot' ->> 'max')::integer, 999) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
@@ -207,6 +188,7 @@ begin
     perform public._econ(uid, jsonb_build_object('gold_out:shop_buy', price, 'shop_buy_n', 1));
     return jsonb_build_object('ok', true, 'u', u, 'price', price, 'n', 1, 'rev', rv + 1, 'data', d);
 end $$;
+drop function if exists public._pot_nb(jsonb, jsonb);
 
 -- @ng-begin
 -- ───────────────────────── 命危・死騎降臨（v1.18.1：新手第一次普通通關的保護） ─────────────────────────
