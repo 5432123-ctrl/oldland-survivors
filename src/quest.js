@@ -20,6 +20,7 @@ window.OL_QUEST = (X) => {
     const qOn = () => (QUEST_PUBLIC || BETA || LOCAL) && forgeAcct()
     const now = () => Math.floor(Date.now() / 1000)
     const hasItem = (k) => save.bag.some((o) => o && o.k === k)
+    const bagCnt = (k) => save.bag.reduce((n, o) => n + (o && o.k === k ? o.n || 1 : 0), 0)
     const anyEnh = () => save.bag.concat(Object.values(save.eq || {})).some((o) => o && o.e > 0)
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
     const npcOf = (id) => NPCS.find((n) => n.id === id)
@@ -97,6 +98,7 @@ window.OL_QUEST = (X) => {
         { id: 'hard', ev: 'town', when: () => !!(save.dg && save.dg.goblin && save.dg.goblin.clear > 0), txt: '你通關了普通難度！討伐委託可以選更高的難度：怪物更強，戰利品也更好——裝備跟上了再去挑戰。' },
         { id: 'depot', ev: 'open:depot', txt: '倉庫：把暫時用不到的裝備與道具寄放在這裡，騰出背包空間。' },
         { id: 'mirror', ev: 'open:mirror', txt: '千里魔鏡：名單上是正在出征的勇者，點一下就能觀看他的戰鬥，學學別人怎麼打。' },
+        { id: 'potlow', ev: 'town', when: () => !!(save.gift && save.gift.novice) && ['pot_r', 'pot_o', 'pot_w'].reduce((n, k) => n + bagCnt(k), 0) < 60, txt: '治癒藥水剩不多了：道具商人莉娜有賣。紅色最便宜、適合平常補血；橙色、白色回得多，留給危急的時候。' },
         { id: 'stall', ev: 'open:stall', txt: '攤位是其他玩家開的，看中的裝備用金幣直接買。你也可以按右側的「擺攤」賣自己的裝備。' }
     ]
 
@@ -284,6 +286,8 @@ window.OL_QUEST = (X) => {
             if (ev === 'open:bag') { const [, g2] = cur(q); if (g2 && g2.slot) setTimeout(refresh, 0) }
         }
         if (ev === 'town') refresh()
+        // v1.18.1：第一次進城還沒和巴洛克說過話——城鎮裡沒有任何地方教怎麼移動與說話（戰鬥的移動提示要出征才看得到）
+        if (ev === 'town' && q && q.s === 'nb1' && !(q.tip && q.tip.mv)) { seen(q, 'mv'); setTimeout(() => { if (X.state === 'town' && act() && save.q.s === 'nb1') tipCard(hasTouch ? '拖曳畫面移動。走到巴洛克身邊，點畫面上的互動按鈕和他說話。' : '用 WASD 或方向鍵移動。走到巴洛克身邊，按 E（或空白鍵）和他說話。', 10, 'town') }, 1500) }
         if (!q && !q0.old && X.state === 'town') tips(q0, ev)
     }
     const seen = (q, id) => { if (!q.tip) q.tip = {}; q.tip[id] = 1 }
@@ -315,7 +319,7 @@ window.OL_QUEST = (X) => {
         const p = X.G && X.G.p; if (!B.on || !p || X.state !== 'play' || p.hp > p.maxHp * 0.7) return
         B.pot = false; if (save.q) seen(save.q, 'b_pot')
         const P = X.G.pot, has = P && Object.keys(P.have || {}).some((k) => P.have[k] - (P.used[k] || 0) > 0)
-        tipCard(has ? '受傷了！生命偏低時會自動喝背包裡的治癒藥水——拉開距離，別硬撐。' : '受傷了！拉開距離重整。治癒藥水可以在道具商人莉娜那裡買，帶在背包裡會自動使用。', 7)
+        tipCard(has ? '受傷了！生命低於門檻會自動喝治癒藥水：傷得越重喝得越強（紅 → 橙 → 白），門檻可以在設定裡調。拉開距離，別硬撐。' : '受傷了！拉開距離重整。治癒藥水可以在道具商人莉娜那裡買，帶在背包裡會自動使用。', 7)
     }
     function battleTg(tg) {
         if (!B.on || X.state !== 'play' || !tg || tg.R < 50 || tg.life < 0.4) return
@@ -341,6 +345,7 @@ window.OL_QUEST = (X) => {
 
     // ── 掛到 game.js ──
     Q.emit = (ev, arg) => { try { emit(ev, arg) } catch (x) { console.warn('quest', ev, x) } }
+    Q.busy = () => { try { return !!act() } catch (_) { return false } } // 新手引導（主線）進行中：大型改版專題等主動跳出的視窗先不打擾
     Q.hold = () => { try { const q = init(); return !!q && !q.done && !(save.gift && save.gift.novice) } catch (_) { return false } }
     Q.talk = (n) => {
         try {
