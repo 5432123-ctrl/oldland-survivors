@@ -17331,7 +17331,8 @@ function gmoShow(body, add, stop) {
             // GM 供應攤：GM 目前在村裡的位置（腳底換算成攤位腳底，和玩家選位相同）、客戶端的位置預檢、布棚名稱
             stall: { pos: () => (state === 'town' && T.p ? [Math.round(T.p.x), Math.round(T.p.y) + 58] : null), spot: (x, y) => (STALL.cfg ? STALL_SPOT[stallSpot(x, y)] || '' : '（進城並打開擺攤後才能預檢位置）'), tints: STALL_TINT_N, stack: (k) => ITEMS[k] && ITEMS[k].stack },
             dungeons: DUNGEONS.map((d) => ({ id: d.id, name: d.name, diffs: (d.diffs || []).map((x) => x.name) })),
-            go: (t, top) => { const bx = $('#info .box'), y = bx.scrollTop, ch = GMS.tab !== t; GMS.tab = t; gmBuild(); bx.scrollTop = ch || top ? 0 : y },
+            // 同一分頁重畫時保持捲動位置：內容是非同步畫出來的，先撐住原本的高度，捲動才不會被夾回最上面（v1.18.2）
+            go: (t, top) => { const bx = $('#info .box'), bd = $('#infoBody'), y = bx.scrollTop, keep = GMS.tab === t && !top; GMS.tab = t; if (keep) bd.style.minHeight = bd.offsetHeight + 'px'; gmBuild(); bx.scrollTop = keep ? y : 0; if (keep) setTimeout(() => { bd.style.minHeight = '' }, 1500) },
             mail: (to, title, body) => { GMS.to = to; GMS.all = false; GMS.title = title; GMS.body = body; GMS.tab = 'mail'; GMS.confirm = null; gmBuild(); $('#info .box').scrollTop = 0 } }) // BUG 回報 → 寄信（獎勵用一般郵件附件）
     }).catch(() => { if (hold.isConnected) hold.textContent = '載入失敗，請檢查網路後再點一次分頁。' })
 }

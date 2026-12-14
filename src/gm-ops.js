@@ -56,7 +56,7 @@ function render(body, tab, X) {
     const kv = (par, k, v, cls) => { const r = add(par, 'div', 'gmkv' + (cls ? ' ' + cls : '')); add(r, 'span', '', k); const b = add(r, 'b', ''); if (v instanceof Node) b.appendChild(v); else b.textContent = v; return b }
     const card = (par, title, cls) => { const c = add(par, 'div', 'gmchk' + (cls ? ' ' + cls : '')); if (title) add(c, 'div', 'gmchk-t', title); return c }
     const link = (txt, fn) => { const b = document.createElement('button'); b.className = 'gmpk'; b.textContent = txt; b.onclick = fn; return b }
-    const go = (t, patch) => { Object.assign(S, patch || {}); X.go(t, true) }
+    const go = (t, patch) => { Object.assign(S, patch || {}); X.go(t, t !== tab) } // 同一分頁重畫（勾選、延長、選功能）保持捲動位置；換分頁才回到最上面（v1.18.2）
     const openUser = (id, name) => go('profile', { pu: { id, name: name || '（未命名）' } })
     const wrap = add(body, 'div', 'gmx')
     const opsTxt = (o) => !o ? '—' : o.mode === 'emergency' ? `全服緊急維護（${day(o.since)} 起）` : (o.pause || []).length ? '局部暫停：' + o.pause.map((p) => FEAT[p] || (p.startsWith('dg:') ? '副本 ' + dgName(p.slice(3)) : p)).join('、') : '正常營運'
