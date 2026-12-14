@@ -57,8 +57,10 @@ window.OLFriend = function (E) {
         sub()
     }
     // 自己的提示頻道：拿到自己的語音代號後訂閱；大廳連線換了（重新進城）就重訂
+    // 自己的語音代號：名單有就用名單的；第一次登入時名單可能比聊天金鑰登記（chat_key 會建立代號）早一步抓到、還沒有代號，就用登記拿到的（同一個代號）
+    const myVid = () => (F.d && VID.test(F.d.me || '') ? F.d.me : (E.vid && E.vid()) || '')
     function sub() {
-        const c = E.net(), me = F.d && F.d.me
+        const c = E.net(), me = F.d && myVid()
         if (!c || !me || !VID.test(me)) return
         const t = 'f/' + me
         if (F.subC === c && F.subT === t) return
@@ -68,7 +70,7 @@ window.OLFriend = function (E) {
     function hint(vid, k) { const c = E.net(); if (c && c.online && VID.test(vid || '')) c.pub('f/' + vid, k) }
     // 收到提示（game.js 的 netMsg 轉過來）
     function msg(t, txt) {
-        if (!F.d || t !== 'f/' + F.d.me) return
+        if (!F.d || t !== 'f/' + myVid()) return
         const now = performance.now()
         if (txt === 'r') { if (now - F.rT > 5000) { F.rT = now; const R = E.raid(); if (R && R.poke) R.poke() } return }
         if (txt !== 'f') return
