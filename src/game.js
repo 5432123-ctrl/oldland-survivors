@@ -17913,7 +17913,7 @@ if (window.OLRaid) RAID = window.OLRaid({
 if (window.OLFriend) FR = window.OLFriend({
     $, show, esc: fgEsc, clean: (t) => cleanText(t, 20), chatLine, tone, initAudio, hideTip, joyStop, noFn, CLASSES, CLSK,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
-    peek: (n) => cvOpen(n), blocked: (v) => socBlocked(v), net: () => NET.c, others: () => NET.others, raid: () => RAID, battle: () => !!BATTLE_ST[state],
+    peek: (n) => cvOpen(n), blocked: (v) => socBlocked(v), vid: () => (ACCT.user && SK.uid === ACCT.user.id ? SK.vid : ''), net: () => NET.c, others: () => NET.others, raid: () => RAID, battle: () => !!BATTLE_ST[state],
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
