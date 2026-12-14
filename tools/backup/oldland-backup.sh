@@ -4,7 +4,7 @@
 #   oldland-backup.sh daily            每日備份（cron；週日那份同時留成每週備份）
 #   oldland-backup.sh pre <標籤>        重大版本更新前的額外備份（例：pre v1.19.0）
 #   oldland-backup.sh status           列出現有備份與最近的結果
-#   oldland-backup.sh test-notify      送一則測試通知（確認通知管道）
+#   oldland-backup.sh test-notify      從 VPS 直接送一則 Telegram 測試私訊（確認 VPS 端的通知管道）
 #
 # 每一次備份：
 #   1. pg_dump（custom 格式，整個資料庫：玩家資料、帳號身分 auth、資產、設定、結構、函式、權限、排程）
@@ -14,7 +14,9 @@
 #   3. 用 age 公鑰加密（VPS 上只有公鑰；私鑰由經營者保管在 VPS 以外），寫 sha256 與 manifest。
 #   4. 輪替：每日留 7 份、每週留 4 份、版本更新前留最近 10 份；空間不足先失敗並通知。
 #   5. 結果回報到資料庫 public.ops_backup_report（營運事件中心看得到；失敗＝緊急事件），
-#      失敗另外直接通知（Discord webhook／Telegram，設定在 backup.env）。
+#      通知統一由資料庫送到 Telegram Bot 私訊（失敗、完整性驗證失敗、逾時、恢復正常；成功不推播；同一件事 6 小時內合併）。
+#      資料庫連不上（回報失敗）時，VPS 才自己直接送 Telegram（同樣 6 小時內不重送；之後恢復時補一則恢復通知）。
+#      VPS 的 Telegram 設定在 /etc/oldland-backup/telegram.env（root 0600，set-telegram.sh 寫入；這支程式不把它印到任何地方）。
 #      VPS 整台停擺、cron 沒跑的情況由資料庫那邊的排程 _backup_watch 每小時檢查（超過 26 小時沒有成功的備份＝緊急事件＋通知）。
 #
 # 設定檔：/etc/oldland-backup/backup.env（root、0600，不進 git）；連線密碼在 /etc/oldland-backup/pgpass（0600）。
@@ -56,16 +58,23 @@ log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 el() { awk -v a="$1" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }'; }
 jstr() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
 
-notify() { # 外部通知（只在失敗與測試時；成功不吵人）。管道沒設定就只寫 log。
-    local msg="[$SITE 備份][$HOST_TAG] $1" sent=0
-    if [ -n "${DISCORD_WEBHOOK_URL:-}" ]; then
-        curl -fsS -m 20 -H 'Content-Type: application/json' -d "{\"content\": $(jstr "$msg")}" "$DISCORD_WEBHOOK_URL" >/dev/null && sent=1 || log "Discord 通知失敗"
-    fi
-    if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
-        curl -fsS -m 20 --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$msg" \
-            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" >/dev/null && sent=1 || log "Telegram 通知失敗"
-    fi
-    [ $sent = 1 ] || log "（沒有可用的外部通知管道）$msg"
+TG_ENV=$ETC/telegram.env
+[ -r "$TG_ENV" ] && . "$TG_ENV"
+DIRECT_FLAG=$ROOT/.direct-alert                      # VPS 直接送過警報的時間（資料庫連不上時）；恢復時用
+tg_send() { # Telegram 私訊。token 不放在指令列與紀錄裡（curl 從標準輸入讀網址）；成功回 0
+    [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] || return 2
+    local code
+    code=$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\ndata-urlencode = "chat_id=%s"\n' "$TELEGRAM_BOT_TOKEN" "$TELEGRAM_CHAT_ID" \
+        | curl -sS -m 20 -o /dev/null -w '%{http_code}' -K - --data-urlencode "text=$1" --data-urlencode "disable_web_page_preview=true" 2>/dev/null) || code=000
+    [ "$code" = 200 ]
+}
+notify_direct() { # 資料庫連不上時才用：VPS 自己送（6 小時內不重送）
+    local msg="$1" now last=0
+    now=$(date +%s)
+    [ -f "$DIRECT_FLAG" ] && last=$(cat "$DIRECT_FLAG" 2>/dev/null || echo 0)
+    if [ $((now - last)) -lt 21600 ]; then log "（6 小時內已直接通知過，這次不重送）"; return 0; fi
+    if tg_send "$msg"; then echo "$now" > "$DIRECT_FLAG"; log "已從 VPS 直接送出 Telegram 通知"
+    else log "VPS 直接通知失敗（沒有設定 telegram.env，或 Telegram 沒收下）"; fi
 }
 
 psql_q() { # psql（容器）對正式資料庫：$1 = SQL（從標準輸入送，才能用 :'變數'）；其餘參數原樣傳給 psql
@@ -75,8 +84,10 @@ psql_q() { # psql（容器）對正式資料庫：$1 = SQL（從標準輸入送�
         psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -X -At -v ON_ERROR_STOP=1 "$@" -f -
 }
 
-report() { # 回報到資料庫（best effort；資料庫連不上時由 _backup_watch 那邊發現逾時）
-    psql_q "select public.ops_backup_report(:'j'::jsonb)" -v j="$1" >/dev/null 2>&1 || log "回報資料庫失敗（之後由資料庫排程判定逾時）"
+REPORT_OUT=""
+report() { # 回報到資料庫；成功回 0（REPORT_OUT＝資料庫的回應）。資料庫連不上時回 1（呼叫端決定要不要由 VPS 直接通知）
+    REPORT_OUT=$(psql_q "select public.ops_backup_report(:'j'::jsonb)" -v j="$1" 2>/dev/null) && [ -n "$REPORT_OUT" ] && return 0
+    log "回報資料庫失敗"; return 1
 }
 
 cleanup() {
@@ -88,8 +99,11 @@ fail() {
     local why=$1
     log "失敗：$why（步驟 $STEP）"
     [ -n "$WORK" ] && [ -f "$WORK/toc.txt" ] && cp "$WORK/toc.txt" "$ROOT/last-fail-toc.txt" 2>/dev/null || true
-    report "{\"ok\": false, \"kind\": $(jstr "${KIND:-$MODE}"), \"label\": $(jstr "$LABEL"), \"host\": $(jstr "$HOST_TAG"), \"step\": $(jstr "$STEP"), \"err\": $(jstr "${why:0:400}"), \"total_s\": $(el "$T0")}"
-    notify "❌ 備份失敗：$why（步驟 $STEP）。看 VPS 的 /var/log/oldland-backup.log"
+    if report "{\"ok\": false, \"kind\": $(jstr "${KIND:-$MODE}"), \"label\": $(jstr "$LABEL"), \"host\": $(jstr "$HOST_TAG"), \"step\": $(jstr "$STEP"), \"err\": $(jstr "${why:0:400}"), \"total_s\": $(el "$T0")}"; then
+        log "已回報資料庫（Telegram 通知由資料庫送，6 小時內合併）"
+    else
+        notify_direct "🔴 OLDLAND 資料庫外備份失敗（資料庫也連不上，由 VPS 直接通知）"$'\n'"主機：$HOST_TAG"$'\n'"步驟：$STEP"$'\n'"原因：${why:0:300}"$'\n'"紀錄：VPS /var/log/oldland-backup.log"
+    fi
     cleanup
     exit 1
 }
@@ -131,7 +145,10 @@ case "$MODE" in
          [[ "$LABEL" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || { echo "標籤只能用英數 . _ -" >&2; exit 2; }
          KIND=pre; DEST=$ROOT/pre ;;
     status) do_status; exit 0 ;;
-    test-notify) notify "🔔 測試通知：備份通知管道正常（$(date -u +%FT%TZ)）"; exit 0 ;;
+    test-notify)
+        if tg_send "🔔 OLDLAND 營運通知測試（VPS 端，$HOST_TAG）"$'\n'"時間：$(TZ=$TZ_LOCAL date '+%m-%d %H:%M:%S')（台灣）"$'\n'"收到這則＝資料庫連不上時，VPS 也能直接通知你。"; then
+            echo "已送出（Telegram 回 200）"; exit 0
+        else echo "送出失敗：沒有 $TG_ENV，或 Telegram 沒收下（token／chat id 錯、還沒對 bot 按 /start）" >&2; exit 1; fi ;;
     *) echo "用法：$0 daily | pre <標籤> | status | test-notify" >&2; exit 2 ;;
 esac
 
@@ -268,7 +285,14 @@ rotate "$ROOT/pre" "$KEEP_PRE"
 
 # ── 5. 回報
 STEP=report
-report "$(echo "$MANIFEST" | tr '\n' ' ')"
+if report "$(echo "$MANIFEST" | tr '\n' ' ')"; then
+    if [ -f "$DIRECT_FLAG" ]; then                     # 之前資料庫連不上、VPS 直接送過警報 → 補一則恢復（資料庫已經送過恢復就不重複）
+        case "$REPORT_OUT" in *'"recovered": true'*) ;; *) tg_send "🟢 OLDLAND 資料庫外備份恢復正常（$HOST_TAG）"$'\n'"$(TZ=$TZ_LOCAL date '+%m-%d %H:%M')（台灣）備份成功、已回報資料庫。" || true ;; esac
+        rm -f "$DIRECT_FLAG"
+    fi
+else
+    notify_direct "🟠 OLDLAND 備份成功，但回報資料庫失敗（$HOST_TAG）"$'\n'"備份檔在 VPS；資料庫那邊 26 小時後會判定逾時。請檢查資料庫連線。"
+fi
 log "完成 $NAME：加密後 $BYTES bytes、pg_dump ${DUMP_S}s、還原檢查 ${VERIFY_S}s、合計 ${TOTAL_S}s"
 trap - ERR
 exit 0

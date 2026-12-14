@@ -7,6 +7,11 @@ end $c$;
 drop function if exists public._backup_watch();
 drop function if exists public._ops_notify_push();
 drop function if exists public.ops_backup_report(jsonb);
+drop function if exists public._backup_recover(bigint, text, text);
+drop function if exists public._ops_notify_test();
+drop function if exists public._ops_tg_send(text);
+drop function if exists public._ops_tg();
+-- ops_events.nreq 欄位保留（只是通知的請求編號）。
 do $b$
 begin
     if exists (select 1 from pg_roles where rolname = 'oldland_backup') then

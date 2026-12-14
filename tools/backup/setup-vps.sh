@@ -48,10 +48,7 @@ PGDATABASE=postgres
 PGUSER=$PGUSER_DEFAULT
 BACKUP_ROOT=$ROOT
 HOST_TAG=$(hostname -s)
-# 失敗通知（至少設一個；成功不通知）
-DISCORD_WEBHOOK_URL=
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
+# Telegram 通知的憑證不放這裡：由經營者執行 set-telegram.sh 寫到 /etc/oldland-backup/telegram.env
 EOF
     chmod 600 "$ETC/backup.env"
 fi
