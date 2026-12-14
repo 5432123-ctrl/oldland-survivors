@@ -10,7 +10,7 @@ const GROUPS = [
     ['home', '總覽', [['home', '營運總覽']]],
     ['events', '事件', [['events', '營運事件'], ['legend', '傳奇事件'], ['flags', '資產異常']]],
     ['players', '玩家', [['profile', '玩家檔案'], ['players', '角色與停權'], ['assets', '資產明細']]],
-    ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['voice', '語音']]],
+    ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['voice', '聊天・語音']]],
     ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
@@ -418,19 +418,34 @@ function render(body, tab, X) {
         return
     }
 
-    // ───────────────────────── 語音（冒險者酒館）：開放設定、房內名單（踢出／禁言）、檢舉處理、禁言名單。打開分頁才查詢
+    // ───────────────────────── 聊天・語音：語音開放設定、房內名單（踢出／禁言）、文字與語音的檢舉處理、兩種禁言名單。打開分頁才查詢
+    //   2026-12-14（社群安全）：文字聊天的檢舉也在這裡（附對方的簽章訊息，這一頁在瀏覽器裡用伺服器登記的公鑰驗章）；文字禁言和語音禁言分開設定
     if (tab === 'voice') {
         const MODE = { off: '關閉', tester: '只開放測試玩家與 GM', all: '所有玩家' }, WHY = { abuse: '辱罵', harass: '騷擾', spam: '洗頻', noise: '噪音', other: '其他' }, RS = { open: '待處理', done: '已處理', dismissed: '不成立' }
         add(wrap, 'div', 'gmnote', '遊戲內即時語音（自架 LiveKit：voice.oldland.tw）。語音不錄音、不保存；這裡只看得到誰在房間、誰開著麥克風，以及玩家送出的檢舉。踢出＝立刻斷線，但可以馬上再進來（掛機、誤開麥）；禁言＝期限內拿不到語音通行證，也會立刻斷線。正式站與 Beta 是不同的房間。')
+        add(wrap, 'div', 'gmnote', '文字聊天：伺服器不保存聊天內容；檢舉時玩家附上對方最近的訊息，每則都有對方的簽章，✔ 表示確實是被檢舉人送出的原文（檢舉人改不了）。文字禁言＝期限內他的訊息別人都看不到（仍可遊玩、仍在城鎮裡），最晚 5 分鐘生效、送出提示後通常立刻生效。證據在處理完 30 天後自動清除。')
         const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
         const ask = (q, d) => { const r = prompt(q, d || ''); return r == null ? null : r.trim() || null }
         const FAIL = { nokey: '語音伺服器沒有回應：資料庫還沒有語音金鑰或 pg_net', bad: '輸入不正確', gone: '找不到這筆資料' }
-        const act = async (fn, args, ok) => { try { const r = await rpc(fn, args); note(r && r.ok === false ? FAIL[r.reason] || '失敗：' + (r.reason || '') : ok, 4000) } catch (e) { note(errMsg(e)) } go('voice') }
-        const banAsk = (uid, name) => {
-            const h = ask(`禁言「${name}」幾小時？（1–8784；永久請輸入 -1）`, '24'); if (h == null) return
+        const act = async (fn, args, ok) => { try { const r = await rpc(fn, args); note(r && r.ok === false ? FAIL[r.reason] || '失敗：' + (r.reason || '') : ok, 4000); if (fn === 'gm_chat_ban' && r && r.ok && X.hint) X.hint('b', 'X') } catch (e) { note(errMsg(e)) } go('voice') } // 文字禁言：請大家立刻重查聊天金鑰
+        const banAsk = (uid, name, chat) => {
+            const k = chat ? '文字禁言' : '語音禁言'
+            const h = ask(`${k}「${name}」幾小時？（1–8784；永久請輸入 -1）`, '24'); if (h == null) return
             const n = Math.trunc(+h); if (!(n === -1 || (n >= 1 && n <= 8784))) return note('時數要在 1–8784 之間，或 -1（永久）')
-            const why = ask('禁言原因（必填，玩家看不到，記在操作紀錄）'); if (!why) return
-            act('gm_voice_ban', { p_uid: uid, p_hours: n, p_reason: why }, `已禁言「${name}」` + (n === -1 ? '（永久）' : `（${n} 小時）`))
+            const why = ask(`${k}原因（必填，玩家看不到，記在操作紀錄）`); if (!why) return
+            act(chat ? 'gm_chat_ban' : 'gm_voice_ban', { p_uid: uid, p_hours: n, p_reason: why }, `已${k}「${name}」` + (n === -1 ? '（永久）' : `（${n} 小時）`))
+        }
+        // 文字檢舉的證據：逐則驗章（伺服器記下的公鑰；簽章內容含站別、金鑰代號、大廳代號、時間與原文）
+        const evCell = (x) => {
+            const ev = x.ev, d = document.createElement('details'), sm = add(d, 'summary', '', '…'), S = window.OL_SOC
+            if (!ev || !Array.isArray(ev.msgs)) { d.textContent = x.state === 'open' ? '（沒有證據）' : '（證據已清除）'; return d }
+            const box = add(d, 'div', 'gmev')
+            Promise.all(ev.msgs.map((m) => (S && S.ready() && S.shape(m) && m.k === ev.kid && m.i === ev.nid ? S.verify(ev.pub, ev.env, m) : Promise.resolve(false)))).then((oks) => {
+                const n = oks.filter(Boolean).length; sm.textContent = `${n}／${ev.msgs.length} 則 ${n === ev.msgs.length ? '✔' : '⚠'}`
+                ev.msgs.forEach((m, i) => { const r = add(box, 'div', oks[i] ? '' : 'hot'); add(r, 'span', '', `${oks[i] ? '✔' : '✘ 簽章不符'}　${day(m.t)}　`); add(r, 'b', '', String(m.m || '')) })
+                if (!S) add(box, 'div', 'hint', '（這一頁沒有載入驗章工具，請重新整理）')
+            })
+            return d
         }
         rpc('gm_voice_list', {}).then((R) => {
             if (!box.isConnected) return
@@ -467,21 +482,27 @@ function render(body, tab, X) {
             }
             if ((R.rooms || []).some((r) => r.rq) && !S.vrq) { S.vrq = 1; setTimeout(() => { if (box.isConnected) go('voice') }, 2000) } else S.vrq = 0
             // 檢舉
-            const rp = card(box, '語音檢舉（待處理，以及近 3 天的紀錄）')
+            const rp = card(box, '檢舉（文字與語音；待處理，以及近 3 天的紀錄）')
             if (!(R.reports || []).length) add(rp, 'div', 'hint', '沒有檢舉')
-            else table(rp, ['時間', '站別', '檢舉人', '被檢舉', '原因', '說明', '7 天內被檢舉', '狀態', '操作'], R.reports.map((x) => {
+            else table(rp, ['時間', '站別', '來源', '檢舉人', '被檢舉', '原因', '說明／證據', '7 天內被檢舉', '狀態', '操作'], R.reports.map((x) => {
+                const chat = x.src === 'chat'
                 const ops = document.createElement('span')
                 if (x.state === 'open') {
                     ops.appendChild(link('已處理', () => { const n = ask('處理說明（選填，GM 自己看）'); act('gm_voice_report_set', { p_id: x.id, p_state: 'done', p_note: n }, '已標記為已處理') }))
                     ops.appendChild(link('不成立', () => act('gm_voice_report_set', { p_id: x.id, p_state: 'dismissed', p_note: null }, '已標記為不成立')))
                 } else ops.appendChild(link('重新打開', () => act('gm_voice_report_set', { p_id: x.id, p_state: 'open', p_note: x.gm_note }, '已重新打開')))
-                if (!x.ban) ops.appendChild(link('禁言', () => banAsk(x.target, x.t_name)))
+                const b = chat ? x.cban : x.ban
+                if (!b) ops.appendChild(link(chat ? '文字禁言' : '語音禁言', () => banAsk(x.target, x.t_name, chat)))
                 ops.appendChild(link('檔案', () => openUser(x.target, x.t_name)))
-                return [day(x.at), SITE[x.env] || x.env, x.r_name, x.t_name, WHY[x.reason] || x.reason, x.note || '', +x.n7, (RS[x.state] || x.state) + (x.ban ? (x.ban === 'forever' ? '・永久禁言中' : `・禁言到 ${day(x.ban)}`) : '') + (x.gm_note ? `（${x.gm_note}）` : ''), ops]
+                return [day(x.at), SITE[x.env] || x.env, chat ? '💬 文字' : '🎙 語音', x.r_name, x.t_name, WHY[x.reason] || x.reason, chat ? evCell(x) : x.note || '', +x.n7, (RS[x.state] || x.state) + (b ? (b === 'forever' ? '・永久禁言中' : `・禁言到 ${day(b)}`) : '') + (x.gm_note ? `（${x.gm_note}）` : ''), ops]
             }))
             // 禁言名單
-            const bn = card(box, '禁言中')
-            if (!(R.bans || []).length) add(bn, 'div', 'hint', '目前沒有人被禁言')
+            const cb = card(box, '文字禁言中')
+            if (!(R.cbans || []).length) add(cb, 'div', 'hint', '目前沒有人被文字禁言')
+            else table(cb, ['名字', '到期', '原因', '開始', '操作'], R.cbans.map((b) => [b.name || '（未命名）', b.until ? day(b.until) : '永久', b.reason || '', day(b.at),
+                link('解除', () => { const why = ask(`解除「${b.name}」的文字禁言？請輸入原因`); if (why) act('gm_chat_ban', { p_uid: b.uid, p_hours: 0, p_reason: why }, '已解除文字禁言') })]))
+            const bn = card(box, '語音禁言中')
+            if (!(R.bans || []).length) add(bn, 'div', 'hint', '目前沒有人被語音禁言')
             else table(bn, ['名字', '到期', '原因', '開始', '操作'], R.bans.map((b) => [b.name || '（未命名）', b.until ? day(b.until) : '永久', b.reason || '', day(b.at),
                 link('解除', () => { const why = ask(`解除「${b.name}」的語音禁言？請輸入原因`); if (why) act('gm_voice_ban', { p_uid: b.uid, p_hours: 0, p_reason: why }, '已解除禁言') })]))
         }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
