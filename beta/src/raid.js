@@ -154,7 +154,7 @@ window.OLRaid = function (E) {
         return `<div class="rwk" title="每週 ${w.free} 次免費＋${w.extra} 次鑽石追加；只有討伐成功才扣"><div class="rpips">${pips}</div><span class="rwn">${used} / ${all}</span>${next}<span class="rrs">${d ? d + '天' : ''}${h}時後重置</span></div>`
             + (c > 0 ? `<div class="rdia">持有${beta ? '測試' : ''}鑽石 ◆ ${Math.floor(w.dia).toLocaleString()}・成功才扣</div>` : '')
     }
-    const myWpn = () => ({ knight: 'sword', mage: 'staff', archer: 'bow', swordsman: 'blade' })[E.myCls()] || 'sword'
+    const myWpn = () => { let k = E.myCls(); while (E.CLASSES[k] && E.CLASSES[k].base) k = E.CLASSES[k].base; return ({ knight: 'sword', mage: 'staff', archer: 'bow', swordsman: 'blade' })[k] || 'sword' } // 二轉職業用它的一轉職業對照武器種類（以前二轉都顯示成騎士劍）
     function lootHtml() { // 戰利品：直接給玩家看圖示（名稱在提示），稀有裝備用玩家自己職業的武器
         const ks = ['purse2', 'stone', 'jobbook', 'pot_w', 'g_' + myWpn() + '2', 'g_' + myWpn() + '3', 'g_' + myWpn() + '4']
         return '<div class="rloot">' + ks.filter((k) => E.ITEMS[k]).map((k) => { const I = E.ITEMS[k]; return `<span class="slot q${I.q || 0}" title="${esc(I.name)}"><i class="ico" style="${E.icoPos(I)}"></i></span>` }).join('') + '<em>？</em></div>'
