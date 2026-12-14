@@ -203,7 +203,9 @@ let R
     const fdef = async (D) => (await D.db.query(`select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' f, md5(pg_get_functiondef(p.oid)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map((r) => r.f + ':' + r.h)
     const cols = async (D) => (await D.db.query(`select table_name || '.' || column_name || ':' || data_type c from information_schema.columns where table_schema = 'public' order by 1`)).rows.map((r) => r.c)
     const dif = (x, y) => x.filter((v) => !y.includes(v))
-    const fa = await fdef(A), fb = await fdef({ db }), ca = await cols(A), cb = await cols({ db })
+    // 新版也固定在 v1.19.0 正式發布的 commit（10bebc4）：之後的改版（例如團本 1.20 的招募函式）不屬於這個更新檔
+    const NB = await boot({ sql: [execSync('git show 10bebc4:supabase/schema.sql', { encoding: 'utf8', maxBuffer: 64 << 20 }), execSync('git show 10bebc4:supabase/loot.sql', { encoding: 'utf8', maxBuffer: 64 << 20 })] })
+    const fa = await fdef(A), fb = await fdef(NB), ca = await cols(A), cb = await cols(NB)
     ok(dif(fa, fb).length === 0 && dif(fb, fa).length === 0, '舊版＋更新檔（執行兩次）的函式和整份新版完全相同', { only_patch: dif(fa, fb).slice(0, 5), only_new: dif(fb, fa).slice(0, 5) })
     ok(dif(ca, cb).length === 0 && dif(cb, ca).length === 0, '資料表沒有任何變動', { a: dif(ca, cb).slice(0, 5), b: dif(cb, ca).slice(0, 5) })
     await A.db.exec(rollback.replace(/notify pgrst[^;]*;/, ''))
