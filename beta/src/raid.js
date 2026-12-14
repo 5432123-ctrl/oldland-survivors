@@ -342,7 +342,7 @@ window.OLRaid = function (E) {
         const btn = mine ? ['你的隊伍', 1] : o.st === 'open' ? (lock ? ['🔒 未解鎖', 1] : ['⚔ 加入', 0]) : [tx, 1]
         const pk = [o.st, o.n, o.mx, names, btn[0], lock, mine].join('|'); if (!only && pk === o.pk) return; o.pk = pk
         for (const el of only ? [only] : document.querySelectorAll(`[data-rr="${id}"]`)) {
-            el.classList.toggle('fin', o.st !== 'open'); el.querySelector('.rrs').className = 'rrs ' + k; el.querySelector('.rrs').textContent = `${tx} ${o.n}/${o.mx}`
+            el.classList.toggle('fin', o.st !== 'open'); el.querySelector('.rrs').className = 'rrs ' + k; el.querySelector('.rrs').textContent = REC_FIN[o.st] ? tx : `${tx} ${o.n}/${o.mx}` // 已出發／已解散不再顯示人數（解散時是 0，卡上仍留著當初招募的隊長）
             el.querySelector('.rr2').innerHTML = names
             const b = el.querySelector('.rrj'); b.textContent = btn[0]; b.disabled = !!btn[1]; b.title = lock && o.st === 'open' ? needTxt(R.st, o.boss) + '後解鎖' : ''
         }
