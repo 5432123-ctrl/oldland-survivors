@@ -1,0 +1,2 @@
+tools/backup/*.sh text eol=lf
+tools/backup/*.sql text eol=lf
