@@ -12288,13 +12288,19 @@ function potSetBind(body) {
         rg.onchange = () => persist()
     }
 }
+// 初心者藥水價（v1.18.1，POT.nb）：帳號所有職業的最高 JOB 還沒到門檻時，藥水打折（伺服器 _pot_nb 同一套規則；看最高 JOB，換職業不會變回初心者）
+const jobTop = () => { let m = 1; const j = save.job; if (j && typeof j === 'object') for (const k in j) { const r = j[k]; if (r && +r.lv > m) m = +r.lv } return m }
+function potNbK() { const nb = POT.nb; if (!nb || !Array.isArray(nb.lv) || !Array.isArray(nb.k)) return 1; const lv = jobTop(); for (let i = 0; i < Math.min(nb.lv.length, nb.k.length); i++) if (lv < nb.lv[i]) return clamp(+nb.k[i] || 1, 0.1, 1); return 1 }
+const potPrice = (k) => Math.round(POT.buy[k] * potNbK())
 // 莉娜的道具商店：治癒藥水（可一次買多瓶；v1.4.6 加 +100，上限仍是 POT.max）。購買由伺服器結算（shop_buy）
 const POT_BUY = { busy: false, n: {} }
 function potStore(body, add) {
     if (!gearOn()) return
+    const nbK = potNbK()
+    if (nbK < 1) { const nb = POT.nb, i = nb.k.findIndex((x) => +x === nbK), to = nb.lv[i]; add(body, 'div', 'pnb', `🌱 初心者優惠：藥水 ${Math.round(nbK * 10)} 折（JOB ${to} 以前）${i + 1 < nb.lv.length ? `；JOB ${to}～${nb.lv[i + 1] - 1} 是 ${Math.round(nb.k[i + 1] * 10)} 折` : ''}`).title = '看帳號裡等級最高的職業：換到沒練過的職業不會重新打折' }
     for (const k of POT.list) {
-        const I = ITEMS[k], price = POT.buy[k], row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
-        const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `回復 ${POT.heal[k]} 生命・單價 ◉ ${price}・持有 ${bagCount(k)}`)
+        const I = ITEMS[k], price = potPrice(k), row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
+        const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `回復 ${POT.heal[k]} 生命・單價 ◉ ${price}${price < POT.buy[k] ? `（原價 ${POT.buy[k]}）` : ''}・持有 ${bagCount(k)}`)
         const qty = add(row, 'div', 'qty'), cur = () => clamp(POT_BUY.n[k] | 0 || 10, 1, POT.max)
         const b = document.createElement('button'); b.className = 'btn'
         const sync = () => { const n = cur(); num.textContent = '×' + n; b.textContent = '◉ ' + (n * price).toLocaleString(); b.disabled = POT_BUY.busy || save.gold < n * price }
@@ -12313,7 +12319,7 @@ function potStore(body, add) {
     }
 }
 function potBuyLocal(k, n) { // 沒有連上帳號伺服器時的備援（本機開發）：和伺服器同一套規則
-    const price = POT.buy[k] * n; if (save.gold < price) return { ok: false, reason: 'gold' }
+    const price = potPrice(k) * n; if (save.gold < price) return { ok: false, reason: 'gold' }
     if (bagRoom(k) < n) return { ok: false, reason: 'full' }
     giveItem(k, n); save.gold -= price; persist(); return { ok: true, price, n }
 }

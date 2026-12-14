@@ -11,7 +11,7 @@ let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 700)) } else console.log('✓ ' + msg) }
 const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
 const bagOf = (items) => { const b = items.slice(); while (b.length < C.bag) b.push(null); return b }
-const mkSave = (o = {}) => ({ ep: 1, gold: 0, bag: Array(C.bag).fill(null), eq: {}, box: [], uid: 0, gift: { novice: 1 }, meta: {}, ...o })
+const mkSave = (o = {}) => ({ ep: 1, gold: 0, bag: Array(C.bag).fill(null), eq: {}, box: [], uid: 0, gift: { novice: 1 }, meta: {}, job: { knight: { lv: 30, xp: 0, xv: 2 } }, ...o }) // 預設 JOB 30：原價（初心者藥水價另外測）
 const getSave = async (uid) => (await db.query(`select data, rev from public.saves where user_id = $1`, [uid])).rows[0]
 const setSave = (uid, d) => db.query(`update public.saves set data = $2, rev = rev + 1 where user_id = $1`, [uid, JSON.stringify(d)])
 const cnt = (d, k) => [...(d.bag || []), ...(d.box || [])].reduce((a, o) => a + (o && o.k === k ? o.n || 1 : 0), 0)
@@ -43,6 +43,40 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     r = await call(uid, 'shop_buy', { p_k: 'pot_o', p_n: 200, p_rev: r.rev })
     ok(r.ok === false && r.reason === 'gold', `${who}：金幣不足不能買`, r)
     s = await getSave(uid); ok(s.data.gold === 7600 && cnt(s.data, 'pot_o') === 0, `${who}：被拒絕時存檔沒變`)
+}
+// ── 初心者藥水價（v1.18.1，pot.nb）：帳號所有職業的最高 JOB 1～9 兩折、10～19 五折、20 以上原價
+let nbBuyR = 0 // 這一段買的紅水（後面「經濟統計」的總量扣掉）
+{
+    const nb0 = await econ('pot_buy:pot_r')
+    const NB = PT.nb
+    ok(NB && JSON.stringify(NB.lv) === '[10,20]' && JSON.stringify(NB.k) === '[0.2,0.5]', '初心者藥水價設定：JOB 10 前兩折、20 前五折', NB)
+    const buy = async (uid, job, k, n) => { await setSave(uid, mkSave({ gold: 1e5, job })); const s = await getSave(uid); return call(uid, 'shop_buy', { p_k: k, p_n: n, p_rev: s.rev }) }
+    for (const [who, uid] of [['Google 帳號', P], ['訪客帳號', G]]) {
+        let r = await buy(uid, undefined, 'pot_r', 10); ok(r.ok && r.price === 40 && r.data.gold === 1e5 - 40 && cnt(r.data, 'pot_r') === 10, `${who}：沒有 JOB 紀錄（新角色）紅水 10 瓶 40 金幣`, r)
+        r = await buy(uid, {}, 'pot_o', 10); ok(r.ok && r.price === 120, `${who}：JOB 1 橙水 10 瓶 120 金幣`, r)
+        r = await buy(uid, { mage: { lv: 9, xp: 0, xv: 2 } }, 'pot_w', 10); ok(r.ok && r.price === 360, `${who}：最高 JOB 9 白水 10 瓶 360 金幣（兩折）`, r)
+        r = await buy(uid, { mage: { lv: 10, xp: 0, xv: 2 } }, 'pot_r', 10); ok(r.ok && r.price === 100, `${who}：最高 JOB 10 紅水 10 瓶 100 金幣（五折）`, r)
+        r = await buy(uid, { archer: { lv: 19, xp: 0, xv: 2 } }, 'pot_w', 3); ok(r.ok && r.price === 270, `${who}：最高 JOB 19 白水 3 瓶 270 金幣（五折）`, r)
+        r = await buy(uid, { archer: { lv: 20, xp: 0, xv: 2 } }, 'pot_r', 10); ok(r.ok && r.price === 200, `${who}：最高 JOB 20 原價`, r)
+        r = await buy(uid, { knight: { lv: 3, xp: 0, xv: 2 }, swordsman: { lv: 35, xp: 0, xv: 2 } }, 'pot_r', 10); ok(r.ok && r.price === 200, `${who}：看所有職業的最高 JOB（換到沒練過的職業不會變便宜）`, r)
+        r = await buy(uid, { paladin: { lv: 2, xp: 0, xv: 2 }, knight: { lv: 50, xp: 0, xv: 2 } }, 'pot_o', 10); ok(r.ok && r.price === 600, `${who}：二轉職業的新紀錄不算初心者`, r)
+        r = await buy(uid, { knight: { lv: 'x' }, mage: [], archer: null }, 'pot_r', 5); ok(r.ok && r.price === 20, `${who}：JOB 紀錄格式不對時當 JOB 1（兩折，不會出錯）`, r)
+        await setSave(uid, mkSave({ gold: 30, job: {} })); let s = await getSave(uid)
+        r = await call(uid, 'shop_buy', { p_k: 'pot_r', p_n: 8, p_rev: s.rev }); ok(r.ok === false && r.reason === 'gold', `${who}：30 金幣買不起 8 瓶（折後 32）`, r)
+        r = await call(uid, 'shop_buy', { p_k: 'pot_r', p_n: 7, p_rev: (await getSave(uid)).rev }); ok(r.ok && r.price === 28 && r.data.gold === 2, `${who}：30 金幣能買 7 瓶折後紅水`, r)
+    }
+    { // 經濟統計記實際花掉的金幣
+        const e0 = await econ('gold_out:potion'); const r = await buy(P, {}, 'pot_r', 25); const e1 = await econ('gold_out:potion')
+        ok(r.ok && r.price === 100 && e1 - e0 === 100, '經濟統計：藥水支出記折後的實際金額', { r, d: e1 - e0 })
+    }
+    // 設定沒有 pot.nb（例如還原、或正式站還沒換設定）＝原價；格式不對也是原價
+    for (const [lbl, v] of [['沒有 pot.nb', null], ['lv 不是陣列', { lv: 10, k: 0.2 }], ['k 是 0', { lv: [10], k: [0] }]]) {
+        await db.query(`update public.game_config set v = case when $1::jsonb is null then v #- '{pot,nb}' else jsonb_set(v, '{pot,nb}', $1::jsonb) end where k in ('loot', 'loot_beta')`, [v === null ? null : JSON.stringify(v)])
+        const r = await buy(G, {}, 'pot_r', 10); ok(r.ok && r.price === (lbl === 'k 是 0' ? 20 : 200), `${lbl}：${lbl === 'k 是 0' ? '倍率最低 0.1' : '原價'}`, r)
+    }
+    await db.query(`update public.game_config set v = jsonb_set(v, '{pot,nb}', $1::jsonb) where k in ('loot', 'loot_beta')`, [JSON.stringify(NB)])
+    ok((await buy(G, {}, 'pot_r', 10)).price === 40, '設定換回來：兩折')
+    nbBuyR = (await econ('pot_buy:pot_r')) - nb0
 }
 {
     await setSave(T, mkSave({ gold: 1e6 })); let s = await getSave(T)
@@ -230,7 +264,7 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
 // ── 經濟統計
 {
     const buyR = await econ('pot_buy:pot_r'), goldOut = await econ('gold_out:potion'), useR = await econ('pot_use:pot_r', 'goblin@0'), pg = await econ('pot_gold', 'goblin@0')
-    ok(buyR === 30 + 30 + 999 + 500 + 9 + 5 && goldOut > 0, `經濟統計：藥水購買量（紅 ${buyR} 瓶）與金幣支出（◉ ${goldOut}）`)
+    ok(buyR - nbBuyR === 30 + 30 + 999 + 500 + 9 + 5 && goldOut > 0, `經濟統計：藥水購買量（紅 ${buyR} 瓶）與金幣支出（◉ ${goldOut}）`)
     ok(useR > 0 && pg > 0, `經濟統計：各副本・難度的藥水消耗量（goblin@0 紅 ${useR} 瓶，等值 ◉ ${pg}）`)
 }
 console.log(fails ? `\n✗ ${fails} / ${n} 失敗` : `\n✓ 全部 ${n} 項通過`)

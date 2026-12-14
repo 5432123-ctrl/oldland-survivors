@@ -2911,6 +2911,28 @@ end $$;
 --   治癒藥水（loot 的 pot.buy；莉娜的道具商店）：一次買 p_n 瓶（1～pot.max），總價 = 單價 × 瓶數；先補滿背包裡現有的堆疊再用空格，
 --     背包放不下全部就整筆不成立（不會只買一部分，也不會放進暫存箱）。藥水只能從這裡增加（save_put 不能憑空變多）。
 drop function if exists public.shop_buy(text, integer);
+-- 初心者藥水價（v1.18.1）：設定 pot.nb = { lv: [JOB 門檻…], k: [價格倍率…] }（例：lv [10, 20]、k [0.2, 0.5]＝最高 JOB 1～9 兩折、10～19 五折、20 以上原價）。
+--   看「帳號的最高 JOB」（所有職業取最高），不是目前職業：老玩家換一個沒練過的職業不會變成初心者。
+--   藥水不能賣給商人、不能擺攤，便宜買到的只能自己喝。沒有 pot.nb（或格式不對）就是原價。回傳價格倍率（0.1～1）。
+create or replace function public._pot_nb(p_d jsonb, p_c jsonb) returns numeric
+language plpgsql immutable set search_path = '' as $$
+declare
+    nb jsonb := p_c -> 'pot' -> 'nb';
+    lv numeric;
+    i  integer;
+begin
+    if jsonb_typeof(nb) is distinct from 'object' or jsonb_typeof(nb -> 'lv') is distinct from 'array' or jsonb_typeof(nb -> 'k') is distinct from 'array' then return 1; end if;
+    select coalesce(max(case when jsonb_typeof(x -> 'lv') = 'number' then (x ->> 'lv')::numeric end), 1) into lv
+        from jsonb_each(case when jsonb_typeof(p_d -> 'job') = 'object' then p_d -> 'job' else '{}'::jsonb end) j(k, x);
+    for i in 0 .. least(jsonb_array_length(nb -> 'lv'), jsonb_array_length(nb -> 'k')) - 1 loop
+        if jsonb_typeof(nb -> 'lv' -> i) = 'number' and jsonb_typeof(nb -> 'k' -> i) = 'number' and lv < (nb -> 'lv' ->> i)::numeric then
+            return least(greatest((nb -> 'k' ->> i)::numeric, 0.1), 1);
+        end if;
+    end loop;
+    return 1;
+end $$;
+revoke execute on function public._pot_nb(jsonb, jsonb) from public, anon, authenticated;
+
 create or replace function public.shop_buy(p_k text, p_rev integer, p_n integer default 1) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -2943,6 +2965,7 @@ begin
     -- 治癒藥水
     price := case when p_k is not null and jsonb_typeof(c -> 'pot' -> 'buy' -> p_k) = 'number' then (c -> 'pot' -> 'buy' ->> p_k)::numeric end;
     if price is not null then
+        price := round(price * public._pot_nb(d, c)); -- 初心者藥水價（v1.18.1）
         stack := (c -> 'stack' ->> p_k)::integer;
         if price <= 0 or stack is null or not (c -> 'items') ? p_k then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
         if n < 1 or n > coalesce((c -> 'pot' ->> 'max')::integer, 999) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
