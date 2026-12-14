@@ -2187,3 +2187,49 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 .setblk .blkl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; } .setblk .sethint { grid-column: 1 / -1; }
 .setblk .blki { display: inline-flex; align-items: center; gap: 6px; padding: 2px 2px 2px 8px; border: 1px solid #ffffff22; border-radius: 4px; }
 .setblk .blki .btn { min-width: 0; padding: 2px 8px; font-size: 12px; }
+
+/* ── 查看其他勇者（角色資訊，2026-12-14）：和角色裝備視窗同一套外框、格子與紙娃娃；右邊是裝備能力與冒險成就 ── */
+#cview { position: fixed; inset: 0; z-index: 24; display: flex; align-items: center; justify-content: center; background: #05050c88; pointer-events: auto; }
+#cvWin { width: 660px; max-width: calc(100vw - 12px); }
+#cvWin.wait { width: 340px; }
+#cvBody { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 4px 16px; align-items: start; }
+#cvWin.wait #cvBody { display: block; }
+.cvwait { padding: 34px 10px; text-align: center; color: #cfc4a8; font-size: 14px; line-height: 1.6; }
+.cvdoll .doll .hero { width: 120px; }
+#cvHero { width: 112px; height: 112px; image-rendering: pixelated; }
+.cvnm { font-size: 15px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px #000; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.cvnm .gmb { display: inline-block; font-style: normal; font-size: 10px; line-height: 1; padding: 2px 4px; margin-right: 4px; border-radius: 3px; background: #c8402e; color: #fff; vertical-align: 2px; }
+.cvttl { display: inline-block; margin-top: 2px; padding: 0 7px 0 5px; border-radius: 3px; font-style: normal; font-weight: bold; font-size: 10.5px; line-height: 1.6; white-space: nowrap; letter-spacing: .5px;
+  color: var(--c); background: linear-gradient(var(--b0), var(--b1)); border: 1px solid var(--e); text-shadow: 0 0 4px var(--c2); }
+.cvcls { margin-top: 3px; font-size: 12.5px; font-weight: bold; display: flex; align-items: center; gap: 5px; }
+.cvcls b { color: #fff3cf; font-size: 12px; } .cvcls b.mx { color: #ffd766; } .cvcls b i { font-style: normal; font-size: 9px; margin-right: 3px; padding: 0 3px; border-radius: 2px; background: #ffd766; color: #2a1a06; vertical-align: 1px; }
+.cvsoul { display: flex; align-items: center; gap: 6px; margin-top: 5px; padding: 3px 8px 3px 3px; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; font-size: 12.5px; }
+.cvsoul .slot { zoom: .72; cursor: default; flex: none; } .cvsoul .slot:hover { filter: none; } .cvsoul span { color: #a99f88; } .cvsoul b { margin-left: auto; }
+.cvsoul.none { justify-content: center; padding: 6px 8px; } .cvsoul.none span { color: #7d7563; font-size: 12px; }
+.cvside { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.cvsec { min-width: 0; }
+.cvh { color: var(--gold); font-weight: bold; font-size: 13px; letter-spacing: 2px; padding-bottom: 3px; margin-bottom: 4px; border-bottom: 1px solid #d9b45a44; }
+.cvst { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; font-size: 12px; line-height: 1.6; color: #fff3cf; }
+.cvnone { color: #7d7563; font-size: 12px; } .cvhint { margin-top: 3px; font-size: 10.5px; color: #8a8169; }
+#cvBody .eqaw { margin-top: 5px; padding-top: 4px; border-top: 1px dashed #d9b45a44; font-size: 11.5px; line-height: 1.5; }
+#cvBody .eqaw .awh { color: #ffd766; font-weight: bold; font-size: 12px; } #cvBody .eqaw .awl { display: flex; flex-wrap: wrap; gap: 0 10px; } #cvBody .awl span { color: #bfe6ff; } #cvBody .awl span.cap { color: #ffb07a; }
+#cvBody .awlg { color: #ffe08a; font-size: 11px; line-height: 1.4; margin-top: 2px; }
+.cvrow { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 6px; align-items: start; padding: 3px 0; font-size: 12px; }
+.cvrow > u { text-decoration: none; color: #a99f88; padding-top: 3px; } .cvrow > div { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.cvrk { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px; border-radius: 3px; background: #ffffff0c; border: 1px solid #ffffff1a; color: #e9dfc6; white-space: nowrap; }
+.cvrk i { font-style: normal; } .cvrk b { color: #fff3cf; } .cvrk.one { border-color: #ffd766; background: #ffd7661f; } .cvrk.one b { color: #ffd766; }
+.cvdgs { gap: 6px !important; }
+.cvdg { display: inline-flex; flex-direction: column; align-items: center; width: 64px; padding: 3px 0 2px; border-radius: 4px; background: #ffffff08; border: 1px solid #ffffff14; }
+.cvdg img { width: 34px; height: 34px; image-rendering: pixelated; } .cvdg em { font-style: normal; font-size: 10.5px; color: #cfc4a8; white-space: nowrap; } .cvdg b { font-size: 11.5px; }
+.cvdg.no img { filter: grayscale(1) brightness(.5); } .cvdg.no b { color: #7d7563; font-weight: normal; }
+.cvfast { display: inline-flex; gap: 6px; color: #ffe08a; white-space: nowrap; } .cvfast b { color: #fff3cf; font-family: "Trebuchet MS", sans-serif; }
+.cvjob { display: inline-flex; gap: 4px; padding: 1px 6px; border-radius: 3px; border: 1px solid #ffffff1a; color: var(--c); white-space: nowrap; } .cvjob b { color: #e9dfc6; font-weight: normal; } .cvjob.mx b { color: #ffd766; font-weight: bold; }
+.cvsn { color: #a99f88; } .cvsn b { color: #fff3cf; font-size: 13px; }
+#cvBody .slot.sel { filter: brightness(1.35) drop-shadow(0 0 4px #ffd766); z-index: 1; }
+/* 橫式手機（矮）：兩欄，右欄自己捲動；直式手機：上下排，整個內容捲動 */
+#cvWin.flat #cvBody { max-height: calc(100dvh - 64px); } #cvWin.flat .cvside { max-height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding-right: 2px; }
+#cvWin.port { width: min(360px, calc(100vw - 8px)); }
+#cvWin.port #cvBody { grid-template-columns: 1fr; max-height: calc(100dvh - 70px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#cvWin.port .cvdoll { justify-self: center; }
+#infoBody .rkrow[data-cvn] { cursor: pointer; } #infoBody .rkrow[data-cvn]:hover { background: #ffffff10; }
+#raidWin .rn.peek { cursor: pointer; text-decoration: underline dotted #d9b45a88; text-underline-offset: 3px; }
