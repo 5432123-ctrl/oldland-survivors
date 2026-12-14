@@ -258,7 +258,7 @@ window.OLRaid = function (E) {
         h += '<div class="rmem">'
         for (let s = 0; s < mx; s++) {
             const m = rm.mem.find((x) => x.s === s)
-            h += m ? `<div class="rm${m.me ? ' me' : ''}"><span class="rn">${m.l ? '♛ ' : ''}${esc(m.n)}</span><span class="rc">${clsName(m.c)}</span><span class="rr ${m.r ? 'ok' : ''}">${m.r ? '已準備' : '未準備'}</span>${rm.lead && !m.me && !rm.auto ? `<button class="btn rk" data-a="kick" data-s="${m.s}">請離</button>` : ''}</div>` : '<div class="rm empty"><span class="rn">— 等待隊員 —</span></div>'
+            h += m ? `<div class="rm${m.me ? ' me' : ''}"><span class="rn${m.me || !E.peek ? '' : ' peek'}"${m.me || !E.peek ? '' : ` data-a="peek" data-n="${esc(m.n)}" title="查看角色資訊"`}>${m.l ? '♛ ' : ''}${esc(m.n)}</span><span class="rc">${clsName(m.c)}</span><span class="rr ${m.r ? 'ok' : ''}">${m.r ? '已準備' : '未準備'}</span>${rm.lead && !m.me && !rm.auto ? `<button class="btn rk" data-a="kick" data-s="${m.s}">請離</button>` : ''}</div>` : '<div class="rm empty"><span class="rn">— 等待隊員 —</span></div>'
         }
         h += '</div>'
         if (!rm.auto) h += '<div class="rjoin"><input id="raidInv" class="field" maxlength="24" placeholder="輸入勇者名稱邀請" autocomplete="off" spellcheck="false"><button class="btn" data-a="inv">邀請</button></div>'
@@ -274,6 +274,7 @@ window.OLRaid = function (E) {
     }
     async function act(a, el) {
         if (a === 'x') return close()
+        if (a === 'peek') { if (E.peek && el.dataset.n) E.peek(el.dataset.n); return } // 點隊員的名字：查看角色資訊（等待室留著）
         if (R.busy) return
         E.tone(700, 0.05, 'triangle', 0.04)
         if (a === 'match') await call('raid_match', { p_boss: R.boss })
