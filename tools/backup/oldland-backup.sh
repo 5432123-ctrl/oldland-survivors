@@ -68,11 +68,11 @@ notify() { # 外部通知（只在失敗與測試時；成功不吵人）。管�
     [ $sent = 1 ] || log "（沒有可用的外部通知管道）$msg"
 }
 
-psql_q() { # psql（容器）對正式資料庫：$1 = SQL；其餘參數原樣傳給 psql
+psql_q() { # psql（容器）對正式資料庫：$1 = SQL（從標準輸入送，才能用 :'變數'）；其餘參數原樣傳給 psql
     local sql=$1; shift
-    docker run --rm -i --network host -e PGPASSFILE=/pgpass -e PGSSLMODE=require -e PGCONNECT_TIMEOUT=20 \
+    printf '%s\n' "$sql" | docker run --rm -i --network host -e PGPASSFILE=/pgpass -e PGSSLMODE=require -e PGCONNECT_TIMEOUT=20 \
         -v "$PGPASS":/pgpass:ro "$PG_IMAGE" \
-        psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -X -At -v ON_ERROR_STOP=1 "$@" -c "$sql"
+        psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -X -At -v ON_ERROR_STOP=1 "$@" -f -
 }
 
 report() { # 回報到資料庫（best effort；資料庫連不上時由 _backup_watch 那邊發現逾時）
@@ -87,6 +87,7 @@ cleanup() {
 fail() {
     local why=$1
     log "失敗：$why（步驟 $STEP）"
+    [ -n "$WORK" ] && [ -f "$WORK/toc.txt" ] && cp "$WORK/toc.txt" "$ROOT/last-fail-toc.txt" 2>/dev/null || true
     report "{\"ok\": false, \"kind\": $(jstr "${KIND:-$MODE}"), \"label\": $(jstr "$LABEL"), \"host\": $(jstr "$HOST_TAG"), \"step\": $(jstr "$STEP"), \"err\": $(jstr "${why:0:400}"), \"total_s\": $(el "$T0")}"
     notify "❌ 備份失敗：$why（步驟 $STEP）。看 VPS 的 /var/log/oldland-backup.log"
     cleanup
@@ -177,7 +178,7 @@ for t in $REQ_TABLES; do
     grep -q "TABLE DATA $s $r " "$WORK/toc.txt" || MISSING="$MISSING $t"
 done
 [ -z "$MISSING" ] || fail "備份缺少資料表：$MISSING"
-for x in "FUNCTION public" "POLICY" "ACL" "SCHEMA - cron" "TABLE DATA cron job" "TABLE DATA vault secrets"; do
+for x in "FUNCTION public " "POLICY public " "ACL public " "TABLE DATA cron job " "TABLE DATA vault secrets "; do
     grep -q "$x" "$WORK/toc.txt" || fail "備份目錄裡沒有 $x"
 done
 
@@ -195,6 +196,7 @@ docker exec -i "$VC" psql -U postgres -X -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL
 create role anon nologin; create role authenticated nologin; create role service_role nologin;
 create role authenticator nologin; create role supabase_auth_admin nologin; create role supabase_admin nologin;
 create schema extensions; create extension pgcrypto with schema extensions; create extension "uuid-ossp" with schema extensions;
+create schema auth;   -- pg_restore -n 不會自己建立 schema
 SQL
 docker exec "$VC" pg_restore -U postgres -d postgres -n public -n auth --no-owner --no-privileges /w/db.dump 2> "$WORK/restore.err" || true
 RERR=$(grep -c 'ERROR' "$WORK/restore.err" || true)

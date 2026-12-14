@@ -137,7 +137,7 @@ PY
 }
 ANON=$(mint "" anon)
 rpc() { curl -sS -m 20 -o "$W/rpc.json" -w '%{http_code}' -X POST "$API/rpc/$1" -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -H 'x-ol-client: prod.226.0' -d "${3:-{\}}"; }
-jq_() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"d": d}))' "$W/rpc.json" "$1" 2>/dev/null; }
+jq_() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"d": d, "json": json}))' "$W/rpc.json" "$1" 2>/dev/null; }
 
 # 5a. 演練帳號：用正式服發給它的 refresh token 在新環境換登入（JWT 密鑰不同也要能換）
 if [ -n "$TOKF" ] && [ -s "$TOKF" ]; then
@@ -150,8 +150,8 @@ if [ -n "$TOKF" ] && [ -s "$TOKF" ]; then
     if [ -n "$AT" ]; then
         code=$(rpc account_bootstrap "$AT")
         ck "$([ "$code" = 200 ] && [ "$(jq_ 'd["name"]')" = "備份演練" ] && echo 1 || echo 0)" "演練帳號 account_bootstrap：同一個角色名稱與存檔" "HTTP $code $(head -c 200 "$W/rpc.json")"
-        R[probe_rev]=$(jq_ 'd["rev"]'); R[probe_gold]=$(jq_ 'd["data"]["gold"]'); R[probe_mark]=$(jq_ 'd["data"].get("drill","")')
-        ck "$([ "${R[probe_mark]}" = "${DRILL_MARK:-}" ] && [ -n "${DRILL_MARK:-}" ] && echo 1 || echo 0)" "演練帳號的存檔內容和備份前寫入的一致（標記 ${DRILL_MARK:-未提供}）"
+        R[probe_rev]=$(jq_ 'd["rev"]'); R[probe_save]=$(jq_ 'json.dumps(d["data"], sort_keys=True, ensure_ascii=False)' | md5sum | cut -c1-12)
+        ck "$([ "${R[probe_rev]}" = "${DRILL_REV:-x}" ] && [ "${R[probe_save]}" = "${DRILL_SAVE:-x}" ] && echo 1 || echo 0)" "演練帳號的存檔版本與內容和備份前一致（rev ${R[probe_rev]}／${R[probe_save]}，預期 ${DRILL_REV:-?}／${DRILL_SAVE:-?}）"
         code=$(rpc mail_list "$AT"); ck "$([ "$code" = 200 ] && echo 1 || echo 0)" "信箱（mail_list）" "HTTP $code"
         R[probe_mails]=$(jq_ 'len(d) if isinstance(d, list) else len(d.get("mails", d.get("list", [])))')
         code=$(rpc stall_list "$AT" '{"p_cfg": true}'); ck "$([ "$code" = 200 ] && echo 1 || echo 0)" "交易市場（stall_list）" "HTTP $code"

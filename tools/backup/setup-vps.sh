@@ -29,6 +29,8 @@ if [ ${#need[@]} -gt 0 ]; then
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${pk[@]}"
 fi
 docker pull -q postgres:17-alpine
+# VPS 每天有 docker image prune -af（清掉沒有容器在用的映像）：留一個不執行的容器，讓備份用的映像不被清掉（不必每天重新下載）
+docker container inspect olb-keep >/dev/null 2>&1 || docker create --name olb-keep --label oldland=backup postgres:17-alpine true >/dev/null
 
 echo "== 2. 資料夾"
 install -d -m 700 "$ETC" "$ROOT" "$ROOT/daily" "$ROOT/weekly" "$ROOT/pre"

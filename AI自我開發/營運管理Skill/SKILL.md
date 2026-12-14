@@ -12,7 +12,7 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 
 - 「**執行今日營運檢查**」：照〈三〉直接做完，不中途確認，目標 5～10 分鐘、一次 SQL。
 - 發生事故（玩家回報無法遊玩、資產異常、伺服器錯誤）時：照〈五、緊急處置〉。
-- 沒有全天候排程或自動通知（〈七〉）。**不可以把沒有串接的通知、沒有啟用的 AI 權限、沒有建立的排程說成已完成的自主營運能力。**
+- 除了資料庫外備份（每日備份、`backup-watch` 逾時檢查與備份事件的 Discord 通知），沒有全天候排程或自動通知（〈七〉）。**不可以把沒有串接的通知、沒有啟用的 AI 權限、沒有建立的排程說成已完成的自主營運能力。**
 
 ## 一、鐵則
 
@@ -36,6 +36,7 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 | `tools/test-ops.mjs`、`tools/test-ops-concurrency.mjs` | 伺服器測試（PGlite）與真實 PostgreSQL 並發測試 |
 | `supabase/patch-maint.sql`／`patch-maint-rollback.sql` | v1.18.2 停機維護與功能個別暫停的更新檔與還原檔（`node tools/gen-patch-maint.mjs` 產生；`tools/test-maint.mjs`、`tools/test-maint-upgrade.mjs`） |
 | `supabase/backup-v*.sql`、`supabase/restore-saves.sql` | 發布前備份；從備份還原指定玩家的存檔（預設只預覽）；`tools/test-restore-drill.mjs` 是隔離環境的備份還原演練 |
+| `tools/backup/`（VPS 的 `/opt/oldland-backup/`）、`supabase/patch-backup.sql` | 資料庫外備份（T-B22）：每日 pg_dump＋實際還原檢查＋age 加密、版本前備份、還原演練 `drill.sh`；資料庫的 `ops_backups`、`backup-watch` 逾時檢查、Discord 通知。操作與復原步驟在 `AI自我開發/災難復原/災難復原操作手冊.md` |
 | `AI自我開發/營運管理報告/<日期>.md` | 每日報告（精簡） |
 | 〈八、案例庫〉 | 處理過的事件類型與判斷方式；新案例處理完補一行 |
 
@@ -117,13 +118,16 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 | 剛發布的更新有問題（功能錯、不影響資料） | 局部暫停那個功能 → 撤回用戶端提交、`?v=` 加一部署 → 執行該次的 `*-rollback.sql`（每個更新檔都有，發布前已演練） |
 | 發布或維護途中出錯 | 不要提前結束維護。照上一列撤回，驗證後再結束維護；需要更久就延長並改說明 |
 | 少數玩家的存檔被弄壞（錯誤的更新、BUG） | 緊急維護或局部暫停止損 → 用 `supabase/restore-saves.sql` 從最近的備份還原**指定玩家**（下方步驟） |
-| 大範圍資料損毀、資料庫遺失 | 只能靠平台備份或資料庫外的備份——**目前沒有**（Free 方案不含排程備份，見待辦清單 T-B22）；`bak_v*` 備份 schema 在同一個資料庫裡，資料庫本身出事時一起消失 |
+| 大範圍資料損毀、資料庫遺失 | 用資料庫外備份（VPS），照〈災難復原操作手冊〉（`AI自我開發/災難復原/災難復原操作手冊.md`）還原到新專案；`bak_v*` 在同一個資料庫裡，資料庫本身出事時一起消失 |
 
 備份的層次（2026-12-14 盤點）：
 - `save_backups`：每位玩家每天第一次存檔、被覆蓋、GM 改檔、回收前自動留一份，最多 12 份。
 - `bak_v*` schema：每次會改資料庫結構的發布前，`supabase/backup-v*.sql` 把 public 每張表複製一份（同一個資料庫、不在 API 公開、開 RLS 撤權限）。
 - 各更新檔的 `*-rollback.sql`：還原函式與設定，不還原玩家資料。
-- 平台備份：**沒有**（Free 方案）。資料庫外的備份要有資料庫連線字串，由經營者在自己的電腦執行：`pg_dump "<連線字串>" -Fc -f oldland-<日期>.dump`（還原到新的專案或本機：`pg_restore --no-owner --no-privileges -d <目的地> oldland-<日期>.dump`）。這個流程在 `tools/test-restore-drill.mjs` 演練過。
+- 平台備份：**沒有**（Free 方案）。
+- **資料庫外備份（2026-12-14 起，T-B22）**：Hostinger VPS（`76.13.208.70`，和語音伺服器同一台）的 `/var/backups/oldland/`。每天 19:17 UTC（台灣 03:17）`pg_dump` 整個資料庫（專用唯讀角色 `oldland_backup`），存放前在拋棄式容器實際還原 public＋auth 並逐表比對筆數，age 公鑰加密（私鑰由經營者保管在 VPS 以外）；每日 7 份、每週 4 份、版本前 10 份。結果寫 `ops_backups`；失敗或超過 26 小時沒有成功（`backup-watch`，pg_cron 每小時）＝事件中心的緊急事件＋Discord 通知。
+- **會改資料庫結構的發布前**，除了 `backup-v*.sql`，也在 VPS 跑 `/opt/oldland-backup/oldland-backup.sh pre <版本>`，檔名寫進發布紀錄。
+- 每日營運檢查第 12 步順便看 `ops_backups` 最近一筆成功的時間；每季（或改了備份程式、Supabase 升級後）跑一次還原演練 `drill.sh`。
 
 **用 `restore-saves.sql` 還原指定玩家**：
 1. 止損：緊急維護，或至少讓那些玩家不能繼續操作（停機維護最單純：維護中一般玩家不能改資產）。
@@ -141,7 +145,8 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 | C 影響玩家或經濟 | 部分暫停、補償、回覆、回收、停權、規則門檻修改、寶物供應、攤位轉供應、GM 傳奇事件（指定玩家變身） | 只有人類 GM，經營者決定 |
 | 緊急 | 全服緊急維護與解除；正式站的停機維護（排定、延長、結束）；還原玩家存檔（`restore-saves.sql` 的 `apply = true`） | 只有人類 GM；經營者決定 |
 
-- 目前**沒有** AI 專用資料庫角色；AI 透過經營者的 SQL Editor 執行唯讀 SQL（`set transaction read only`）。未來若要讓 AI 自動檢查，先建立只有 SELECT 權限的唯讀角色（經營者同意後），不給 service_role 或擁有者權限。
+- 目前**沒有** AI 專用資料庫角色；AI 透過經營者的 SQL Editor 執行唯讀 SQL（`set transaction read only`）。資料庫外備份用的 `oldland_backup` 只給 VPS 的備份程式（唯讀＋只能呼叫 `ops_backup_report`），不拿來做別的事。
+- AI 可以透過營運專用的 SSH 金鑰（`~/.ssh/oldland_ops`）登入 VPS 執行備份相關的操作（狀態、版本前備份、演練）；不動 LiveKit（`/opt/oldland-livekit`、`oldland-livekit` 容器）與 n8n。未來若要讓 AI 自動檢查，先建立只有 SELECT 權限的唯讀角色（經營者同意後），不給 service_role 或擁有者權限。
 - 固定安全規則（伺服器強制，不能用設定關掉）：正式服不發測試補給、測試用裝備不能上正式市集、交易必須在伺服器結算、緊急模式下拒絕資產變更。
 - 可演進規則（`game_config` 的 `assets`、`stall` 門檻）：用「規則版本」表單修改，必填原因（5～500 字），自動留下修改前後、操作者與時間。
 
@@ -150,8 +155,9 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 ## 七、通知介面（尚未串接）
 
 - 事件有通知等級：none／digest（納入每日報告）／decide（需要經營者決定）／urgent（重大事故）。urgent 與 decide 進入待送（nstate = pending）。
+- **已接上的管道（2026-12-14）**：備份事件（`kind = 'backup'`）由 `_ops_notify_push` 經 pg_net 送到 Vault 的 `ops_notify_discord`（Discord webhook；6 小時內同一件事不重送）。其他種類的事件還沒接；要不要接由經營者決定。
 - `ops_notify_pending()`／`ops_notify_mark()` 只給 service_role：未來的通知程式取待送、送出後標記 sent 或 failed（記錯誤、次數，最多重試 5 次）。同一個 dkey 合併，不重複通知。
-- **目前沒有任何外部通道**（不申請外部服務、不硬編碼憑證）。待送不等於已通知；每日報告要把待送列在最上面。要接通道時先問經營者用什麼（例如 Email、LINE、Discord），憑證放 Supabase 的秘密設定，不進程式碼。
+- 除了備份事件之外沒有外部通道（不申請外部服務、不硬編碼憑證）。待送不等於已通知；每日報告要把待送列在最上面。要接通道時先問經營者用什麼（例如 Email、LINE、Discord），憑證放 Supabase 的秘密設定，不進程式碼。
 
 ## 八、案例庫
 
@@ -165,6 +171,8 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 | 統計出現 `[object Object]` | 設定是物件，畫面直接轉成文字 | 已修正（2026-12-08）；新畫面一律明確格式化 |
 
 ## 九、修訂紀錄
+
+- 2026-12-14（T-B22 資料庫外備份）：〈事故與還原〉改成有資料庫外備份（VPS、每日、實際還原檢查、加密、逾時與失敗通知）；新增《災難復原操作手冊》；版本前備份與每季演練納入流程；權限分級補上備份角色與營運 SSH 金鑰的範圍。
 
 - 2026-12-14（v1.18.2 正式發布）：線上 Beta 演練一次完整停機維護（排定→倒數→維護畫面→GM 驗證→結束並要求最新版）通過，正式站世代與最低版本全程不變；〈停機維護〉5 補上「最低版本跟著世代」；演練發現營運頁重畫跳回最上面、測試版 gm.html 網址變成正式站，發布前修正。紀錄：停機維護與緊急營運/正式發布紀錄-v1.18.2。
 - 2026-12-14（v1.18.2 停機維護與緊急營運控制，Beta）：〈五〉模式表改寫（11 項功能暫停、存檔與結算不受影響、暫停期間補回期限）；新增〈停機維護〉操作流程與〈事故與還原〉runbook（備份層次盤點：Free 方案沒有平台備份、`restore-saves.sql`、資料庫外備份指令）；權限分級把正式站停機維護與存檔還原列為經營者決定；檔案表補上更新檔與演練工具。
