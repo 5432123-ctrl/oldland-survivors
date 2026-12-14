@@ -2172,3 +2172,18 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 }
 @media (max-height: 420px) { .setfoot .btn { padding: 3px 22px; } .setsec .setchk { min-height: 34px; } }
 .setsec .sethint, .setadv .sethint { text-align: left; } .setadv .setbind { border: 0; padding-top: 0; }
+/* 社群安全（2026-12-14）：聊天名字可以點（封鎖／檢舉）、伺服器認證的 GM 標記、戰報、封鎖名單 */
+#chatLog b.who, #bcLog b.who { cursor: pointer; } #chat.open #chatLog b.who:hover, #bcLog b.who:hover { text-decoration: underline; }
+#chatLog .gmb, #bcLog .gmb { display: inline-block; font-style: normal; font-size: 10px; line-height: 1; padding: 2px 4px; margin-right: 4px; border-radius: 3px; background: #c8402e; color: #fff; vertical-align: 1px; }
+#chatLog .gm b, #bcLog .gm b { color: #ff9c7a; }
+#chatLog .bc.run { color: #b9e6a0; } #bcLog .bc.run { color: #b9ad90; }
+#socPop { position: fixed; z-index: 80; width: min(260px, calc(100vw - 16px)); padding: 10px 12px 9px; font-size: 14px; color: #e9dfc6; }
+#socPop .sph { font-weight: bold; color: #ffd98a; margin-bottom: 8px; overflow-wrap: anywhere; }
+#socPop .spb { display: flex; gap: 8px; justify-content: flex-end; } #socPop .spb.col { flex-direction: column; }
+#socPop .spw { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+#socPop .btn { min-width: 0; padding: 7px 12px; font-size: 14px; } #socPop .spw .btn.on { border-color: #ff9c7a; color: #ff9c7a; background: #ff9c7a22; }
+#infoBody .gmev { margin-top: 4px; font-size: 13px; } #infoBody .gmev > div { padding: 2px 0; overflow-wrap: anywhere; } #infoBody .gmev .hot { color: #ffb45a; }
+#socPop .btn[disabled] { opacity: .45; cursor: default; } #socPop .sphint { margin-top: 7px; font-size: 12px; color: #a99f88; }
+.setblk .blkl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; } .setblk .sethint { grid-column: 1 / -1; }
+.setblk .blki { display: inline-flex; align-items: center; gap: 6px; padding: 2px 2px 2px 8px; border: 1px solid #ffffff22; border-radius: 4px; }
+.setblk .blki .btn { min-width: 0; padding: 2px 8px; font-size: 12px; }

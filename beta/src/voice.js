@@ -6,8 +6,10 @@
 //   * 網路請求：人數只在城鎮裡、分頁在前景時查詢（每 30 秒；有人進出時另外提示一次）；戰鬥中不發出任何語音相關的請求
 //     （連線中斷時等回到城鎮或玩家自己點「重新連線」才重新要憑證）。語音本身的串流就是這個功能。
 //   * 不錄音、不保存任何語音內容；麥克風預設關閉，關閉時麥克風真的釋放（手機的錄音指示燈會熄滅）。
-//   * 每位玩家的音量、靜音、封鎖存在這台裝置（localStorage，依帳號分開）；語音總音量和遊戲的音樂、音效分開。
-// 遊戲本體（src/game.js）用 OL_VOICE.attach(host) 接上：host = { rpc, st, user, pub, sdk, touch }
+//   * 每位玩家的音量、靜音存在這台裝置（localStorage，依帳號分開）；語音總音量和遊戲的音樂、音效分開。
+//   * 封鎖名單（2026-12-14 起）和文字聊天共用，由遊戲本體保管（host.blk，存在帳號的設定裡、跟著帳號同步）；
+//     以前存在這台裝置的語音封鎖（pref.bl）在登入後自動併進共用名單。
+// 遊戲本體（src/game.js）用 OL_VOICE.attach(host) 接上：host = { rpc, st, user, pub, sdk, touch, blk: { has(vid), set(vid, name, on), ready() } }
 (function () {
     'use strict'
     const ROOM = 'tavern', COMBAT = { play: 1, pause: 1, levelup: 1, chest: 1, wheel: 1, over: 1 }
@@ -41,7 +43,14 @@
         try { localStorage.setItem(prefKey(), JSON.stringify(V.pref)) } catch (_) { }
     }
     const uPref = (id) => { const a = V.pref.u[id]; return { vol: Array.isArray(a) && Number.isFinite(+a[0]) ? Math.max(0, Math.min(200, +a[0])) : 100, mute: !!(Array.isArray(a) && a[1]) } }
-    const blocked = (id) => V.pref.bl.includes(id)
+    const blocked = (id) => V.pref.bl.includes(id) || !!(V.h && V.h.blk && V.h.blk.has(id))
+    const pName = (id) => { const p = V.room && V.room.remoteParticipants.get(id); return (p && p.name) || '' }
+    // 舊的本機語音封鎖併進共用名單（帳號存檔讀好之後一次）
+    function blkMigrate() {
+        if (!V.pref.bl.length || !V.h || !V.h.blk || !V.h.blk.ready()) return
+        for (const id of V.pref.bl) V.h.blk.set(id, pName(id) || '勇者', true)
+        V.pref.bl = []; prefSave()
+    }
     const silenced = (id) => blocked(id) || uPref(id).mute
 
     // ── 介面元素（第一次 attach 時建立；之後只改文字與 class）
@@ -81,7 +90,7 @@
         else if (a === 'audio') unlockAudio()
         else if (a === 'sel') { V.sel = V.sel === id ? '' : id; V.rep = null; draw() }
         else if (a === 'mute') { const u = uPref(id); V.pref.u[id] = [u.vol, u.mute ? 0 : 1]; prefSave(); applySub(id); draw() }
-        else if (a === 'block') { if (blocked(id)) V.pref.bl = V.pref.bl.filter((x) => x !== id); else V.pref.bl.push(id); prefSave(); applySub(id); draw() }
+        else if (a === 'block') { const on = !blocked(id); V.pref.bl = V.pref.bl.filter((x) => x !== id); if (V.h.blk) V.h.blk.set(id, pName(id), on); else if (on) V.pref.bl.push(id); prefSave(); applySub(id); draw() }
         else if (a === 'report') { V.rep = { id, why: '' }; draw() }
         else if (a === 'why') { if (V.rep) { V.rep.why = b.dataset.v; draw() } }
         else if (a === 'rsend') report()
@@ -387,6 +396,7 @@
         if (!V.h) return
         const u = V.h.user()
         if (u !== V.uid) { if (joined()) leave('account'); V.uid = u; V.st = null; V.stAt = 0; V.stNext = 0; prefLoad(); place() }
+        blkMigrate()
         const s = V.h.st(), m = s === 'town' ? 'town' : s === 'watch' ? 'wt' : COMBAT[s] ? 'cb' : ''
         if (m !== V.mode) {
             const prev = V.mode; V.mode = m
@@ -408,6 +418,7 @@
             document.addEventListener('visibilitychange', () => { if (!document.hidden && V.mode === 'town' && !live() && Date.now() - V.stAt > 10000) V.stAt = 0 })
         },
         hint,
+        blkSync: () => { if (!V.h || !UI.dock) return; applySubsAll(); draw() }, // 共用封鎖名單在別處（聊天、設定）改了：重新套用訂閱
         leave: (why) => { if (joined()) leave(why || 'menu') },
         // V 鍵：已加入語音時開關麥克風；回傳 true = 已處理
         key() { if (!live()) return false; if (V.needAudio) unlockAudio(); setMic(!V.mic); return true },
