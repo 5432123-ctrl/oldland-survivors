@@ -22,7 +22,7 @@ const mk = async (name, guest) => {
 // 正式服現況：團本已公開（v1.14.0），招募只開 Beta、最低版本只有 Beta 213
 await db.query(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'raid'`)
 const before = await cfg()
-ok(before.rec.on.prod === 'off' && before.cv.beta === 213 && before.cv.prod === undefined, '發布前：正式站招募關閉、沒有最低版本')
+ok(before.rec.on.prod === 'off' && before.cv.beta >= 213 && before.cv.prod === undefined, '發布前：正式站招募關閉、沒有最低版本')
 const G = await mk('訪客玩家', true), P = await mk('一般玩家')
 let r = await call(P, 'raid_state', {}, 'prod.212.0'); ok(r.ok && r.on, '發布前：正式站 212 可以進團本大廳', r.reason)
 

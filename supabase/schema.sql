@@ -125,8 +125,9 @@ declare
     nw  integer;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    -- v1.18.3：角色名單只認「已驗證」的信箱（Google 登入一定已驗證）；避免有人用未驗證的信箱註冊或改信箱冒用名單上的身分
     insert into public.profiles (id, role, guest)
-        select uid, coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid), 'player'), gst
+        select uid, coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid and u.email_confirmed_at is not null), 'player'), gst
         on conflict (id) do nothing;
     get diagnostics nw = row_count;
     select * into p from public.profiles where id = uid for update;
@@ -138,7 +139,7 @@ begin
             insert into public.audit_log (actor, action, target, detail) values (uid, 'link_google', uid, '{}'::jsonb);
             -- 綁定的 Google 信箱在角色名單（role_grants）上：和用 Google 直接登入的人一樣套用
             if p.role = 'player' then
-                update public.profiles set role = coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid), 'player') where id = uid;
+                update public.profiles set role = coalesce((select g.role from public.role_grants g join auth.users u on lower(u.email) = lower(g.email) where u.id = uid and u.email_confirmed_at is not null), 'player') where id = uid;
             end if;
         end if;
     end if;
@@ -208,6 +209,12 @@ begin
         return jsonb_build_object('ok', false, 'conflict', true, 'rev', s.rev, 'data', s.data);
     end if;
     d := public._enh_clamp(d, s.data); -- 強化等級只能由 enhance_item 提高
+    -- v1.18.3：道具識別碼的計數器（uid）只會增加：不能比雲端的計數器或雲端任何一件道具（含倉庫）的識別碼小。
+    -- 調低計數器會讓伺服器之後發給的新裝備沿用既有的識別碼，裝備守恆再把舊裝備的屬性（強化等級）套到新裝備上。
+    d := jsonb_set(d, '{uid}', to_jsonb(greatest(
+        coalesce(case when jsonb_typeof(d -> 'uid') = 'number' and (d ->> 'uid')::numeric between 0 and 2000000000 then floor((d ->> 'uid')::numeric)::integer end, 0),
+        coalesce(case when jsonb_typeof(s.data -> 'uid') = 'number' and (s.data ->> 'uid')::numeric between 0 and 2000000000 then floor((s.data ->> 'uid')::numeric)::integer end, 0),
+        coalesce((select max(public._ju(t.x)) from public._inv_all(s.data) t(x)), 0))));
     -- 倉庫（v1.0.3）只能由 wh_move 存取：存檔上的倉庫一律以雲端為準（不分嚴格模式，覆蓋雲端時也一樣），用戶端送來的內容不採用
     d := case when s.data ? 'wh' then jsonb_set(d, '{wh}', s.data -> 'wh') else d - 'wh' end;
     -- 鑽石只能由伺服器發放（郵件附件）：存檔上的鑽石不能比雲端多（不分嚴格模式，覆蓋雲端時也一樣）
@@ -247,6 +254,7 @@ begin
                 perform public._flag(uid, 'save_fix', case when coalesce((g ->> 'reset')::boolean, false) then 3 else 2 end, public._today(), jsonb_build_object('rev', s.rev, 'reset', coalesce((g ->> 'reset')::boolean, false), 'dia', diafix));
             end if;
             perform public._save_track(uid, s.data, d);
+            perform public._bl_owe(uid, d, s.data); -- v1.18.3：放不回背包的強化材料，存檔確定寫入時才寄信
             update public.saves set data = d, rev = s.rev + 1, updated_at = now() where user_id = uid;
             return jsonb_build_object('ok', true, 'rev', s.rev + 1, 'fixed', true, 'data', d);
         end if;
@@ -258,6 +266,7 @@ begin
         perform public._backup_save(uid, 'daily');
     end if;
     perform public._save_track(uid, s.data, d); -- 資產監控（v1.0.5）：只有金幣或道具欄有變動時才會寫入
+    perform public._bl_owe(uid, d, s.data); -- v1.18.3：放不回背包的強化材料，存檔確定寫入時才寄信
     update public.saves set data = d, rev = s.rev + 1, updated_at = now() where user_id = uid;
     if diafix or eqfix then return jsonb_build_object('ok', true, 'rev', s.rev + 1, 'fixed', true, 'data', d); end if;
     return jsonb_build_object('ok', true, 'rev', s.rev + 1);
@@ -1077,6 +1086,10 @@ begin
         return jsonb_build_object('ok', false, 'reason', 'cls');
     end if;
     delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
+    -- v1.18.3：一個帳號同一時間只有一場在進行。開新的一場時，還沒結算的舊場次記下「被取代」的時間（runs.sup）：
+    --   舊場次不能再擲掉落（_run_drop 拒絕），結算時的時間上限（金幣、擊殺）只算到被取代為止；已經擲到的戰利品照樣能結算或補領，正常玩家不受影響。
+    --   原本同時開很多場、各自累積時間與掉落判定，可以把獎勵成倍放大。
+    update public.runs set sup = now() where user_id = uid and settled_at is null and sup is null;
     insert into public.runs (user_id, dungeon, diff, cls, env, cv, pv) values (uid, p_dungeon, p_diff, left(coalesce(p_cls, ''), 12), coalesce(public._client() ->> 'ch', 'prod'), coalesce((public._client() ->> 'v')::integer, 0), public._pace_pv(dg)) returning id into rid; -- pv（v1.12.0）：這一場的時間軸規則，開場時決定、之後不變 -- env：這一場從哪一站開始（GM 傳奇事件只列出自己這一站的場次）
     return jsonb_build_object('ok', true, 'run', rid, 'sk', public._spec_rs(rid)); -- sk：這一場的觀戰密鑰（v1.4.1，見「觀戰金鑰」）
 end $$;
@@ -1166,6 +1179,13 @@ declare
 begin
     select * into r from public.runs where id = p_run and user_id = p_uid and settled_at is null for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    if r.sup is not null then -- v1.18.3：已經被同一個帳號的新場次取代（同時開好幾場）。不擲掉落；記異常，一天 3 次以上通知營運
+        perform public._flag(p_uid, 'run_sup', 2, public._today(), jsonb_build_object('run', p_run, 'src', left(p_src, 16), 'dg', r.dungeon, 'df', r.diff));
+        if coalesce((select f.n from public.asset_flags f where f.user_id = p_uid and f.kind = 'run_sup' and f.dkey = public._today()), 0) >= 3 then
+            perform public._sec_event('run_sup', p_uid, '同時進行多場副本並要求掉落', jsonb_build_object('msg', '已被新場次取代的副本仍在要求掉落（同一帳號同時開多場）；掉落已拒絕', 'dg', r.dungeon, 'df', r.diff), 3);
+        end if;
+        return jsonb_build_object('ok', false, 'reason', 'sup');
+    end if;
     dg := c -> 'dg' -> r.dungeon; its := c -> 'items';
     if r.pv = 2 and jsonb_typeof(dg -> 'p2') = 'object' then dg := dg || (dg -> 'p2'); end if; -- v1.12.0 新節奏的場次：王的出現時間與精英上限用 p2 的時間軸（舊制場次 pv 0 照舊用 6:00 的規則，不放寬）
     dg := public._gear_g2(dg, c); -- v1.13.0 裝備池擴充：新版用戶端（版本 ≥ gn.cv）的場次用新規則的掉落池 g2；舊版用戶端照舊（品質機率、判定次數都不變）
@@ -1386,7 +1406,7 @@ begin
         pecon := pecon || jsonb_build_object('pot_use:' || pk || dim, pn);
         pgold := pgold + pn * coalesce((c -> 'pot' -> 'buy' ->> pk)::numeric, 0);
     end loop;
-    el := extract(epoch from now() - r.started_at);
+    el := extract(epoch from coalesce(r.sup, now()) - r.started_at); -- v1.18.3：被新場次取代的舊場次只算到被取代為止
     tt := least(greatest(coalesce(p_t, 0), 0), 7200, el + 15);              -- 戰鬥時間不會比實際經過的時間長
     cap := floor(public._at(dg -> 'coin', r.diff) * (100 + 2.0 * tt));      -- 這段時間最多撿得到的金幣
     g := least(greatest(coalesce(p_gold, 0), 0), cap);
@@ -3099,21 +3119,31 @@ begin
     return jsonb_build_object('ch', m[1], 'v', m[2]::integer, 'gen', m[3]::bigint);
 end $$;
 
--- 頻道目前的世代與最低版本：最後一筆已執行（時間已到、沒被取消）的重啟。還沒重啟過 = { gen: 0, min_v: 0 }
+-- 頻道目前的世代與最低版本：世代＝最後一筆已執行（時間已到、沒被取消）的重啟。還沒重啟過 = { gen: 0, min_v: 0 }
+--   最低版本（v1.18.3，T-B24）＝這個頻道所有已執行重啟的 min_v 最大值：只會提高、不會因為新的重啟或停機維護沒填版本而降回 0。
+--   ?v= 永遠只遞增（撤回也是加一部署），所以不需要「降低最低版本」；真的填錯（太大）時由經營者在 SQL Editor 修正 restarts.min_v。
 create or replace function public._rs_now(p_ch text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select coalesce((select jsonb_build_object('gen', r.id, 'min_v', r.min_v) from public.restarts r
+    select coalesce((select jsonb_build_object('gen', r.id, 'min_v', (select coalesce(max(x.min_v), 0) from public.restarts x
+                where x.ch = p_ch and x.cancelled_at is null and x.at <= now())) from public.restarts r
         where r.ch = p_ch and r.cancelled_at is null and r.at <= now() order by r.at desc, r.id desc limit 1),
         jsonb_build_object('gen', 0, 'min_v', 0))
 $$;
 
 -- 這個請求是不是來自「重啟後還沒重新載入」或「版本過舊」的用戶端
+-- v1.18.3：這個請求是不是測試帳號或 GM（Beta 站的合法使用者）
+create or replace function public._staff() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('tester', 'gm'))
+$$;
 create or replace function public._rs_stale() returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare
     c jsonb := public._client();
     g jsonb := public._rs_now(c ->> 'ch');
 begin
+    -- v1.18.3：Beta 站只給測試帳號與 GM。一般玩家送 beta 標頭時，正式站的最低版本照樣要遵守（不能用 Beta 標頭讓舊版用戶端繼續玩）
+    if c ->> 'ch' = 'beta' and not public._staff() and (c ->> 'v')::integer < (public._rs_now('prod') ->> 'min_v')::integer then return true; end if;
     return (c ->> 'gen')::bigint < (g ->> 'gen')::bigint or (c ->> 'v')::integer < (g ->> 'min_v')::integer;
 end $$;
 
@@ -3121,7 +3151,7 @@ end $$;
 create or replace function public._rs_lock() returns bigint
 language sql stable security definer set search_path = '' as $$
     select floor(extract(epoch from min(r.at)) * 1000)::bigint from public.restarts r
-    where r.ch = public._client() ->> 'ch' and r.cancelled_at is null and r.at > now()
+    where (r.ch = public._client() ->> 'ch' or (r.ch = 'prod' and not public._staff())) and r.cancelled_at is null and r.at > now() -- v1.18.3：一般玩家送 beta 標頭也照正式站的停止入場
       and r.at <= now() + make_interval(secs => coalesce(r.lock_s, (select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720)::double precision)
 $$;
 
@@ -3145,7 +3175,7 @@ begin
             'eta', case when r.maint_eta is not null then floor(extract(epoch from r.maint_eta) * 1000)::bigint end) end); -- eta：這次是停機維護（預計恢復時間）；一般重啟沒有
 end $$;
 
--- GM：排定重啟。p_ch = 'beta' | 'prod'；p_minutes = 幾分鐘後（1～1440）；p_min_v = 重啟後要求的最低用戶端版本（0 = 不限）；
+-- GM：排定重啟。p_ch = 'beta' | 'prod'；p_minutes = 幾分鐘後（1～1440）；p_min_v = 重啟後要求的最低用戶端版本（0 = 沿用目前的限制；v1.18.3 起最低版本只會提高，見 _rs_now）；
 --   p_lock = 重啟前幾分鐘停止副本入場（0～p_minutes；0 = 不提前限制；沒給 = 5 或整段倒數，v1.2.1 之前的 GM 介面）。
 --   p_maint（v1.18.2）= 停機維護的預計時長（分鐘，5～2880）：歸零後進入維護（一般玩家不能進行任何遊戲操作，存檔與結算照常），直到 GM 結束維護；
 --     停機維護可以 p_minutes = 0（立即停機：馬上重新載入、進入維護，不倒數）。null = 一般重啟（歸零後重新載入就恢復）。
@@ -3353,7 +3383,7 @@ begin
             order by r.id desc limit 40) t), '[]'::jsonb));
 end $$;
 
-revoke execute on function public._client(), public._rs_now(text), public._rs_stale(), public._rs_lock(), public.restart_state(text),
+revoke execute on function public._client(), public._staff(), public._rs_now(text), public._rs_stale(), public._rs_lock(), public.restart_state(text),
     public.gm_restart_set(text, integer, text, text, integer, integer, integer), public.gm_restart_cancel(bigint), public.gm_restart_list() from public, anon, authenticated;
 grant execute on function public.restart_state(text) to anon, authenticated;
 grant execute on function public.gm_restart_set(text, integer, text, text, integer, integer, integer), public.gm_restart_cancel(bigint), public.gm_restart_list() to authenticated;
@@ -4315,10 +4345,12 @@ declare
     i     integer := 0;
     raw   bytea;
     rid   bigint;
+    shfull boolean;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if p.name is null then return jsonb_build_object('ok', false, 'reason', 'noname'); end if; -- v1.18.3：照註解的規則，要先有角色名稱（所有登入方式都一樣）
     if char_length(t) not between 2 and 40 then return jsonb_build_object('ok', false, 'reason', 'title'); end if;
     if char_length(b) not between 5 and 1000 then return jsonb_build_object('ok', false, 'reason', 'body'); end if;
     if p_shots is not null and (jsonb_typeof(p_shots) <> 'array' or jsonb_array_length(p_shots) > 2) then return jsonb_build_object('ok', false, 'reason', 'shot'); end if;
@@ -4345,6 +4377,14 @@ begin
             return jsonb_build_object('ok', false, 'reason', 'shot');
         end if;
     end loop;
+    -- v1.18.3：全服 24 小時內的截圖總量上限 50 MB（資料庫容量有限；大量建立帳號灌截圖會讓整個資料庫變成唯讀）。
+    --   超過時文字回報照收、截圖不存，並通知營運（安全事件）。
+    shfull := p_shots is not null and jsonb_array_length(p_shots) > 0 and coalesce((select sum(x.bytes) from public.bug_shots x join public.bug_reports r on r.id = x.report_id
+        where r.created_at > now() - interval '24 hours'), 0) > 52428800;
+    if shfull then
+        perform public._sec_event('bug_flood', null, '問題回報截圖量異常', jsonb_build_object('msg', '24 小時內的回報截圖超過 50 MB，之後的截圖暫不保存（文字照收）'), 2);
+        p_shots := '[]'::jsonb;
+    end if;
     insert into public.bug_reports (user_id, name, title, body, info, shots)
         values (uid, p.name, t, b, inf, coalesce(jsonb_array_length(p_shots), 0)) returning id into rid;
     for sh in select t2.x from jsonb_array_elements(coalesce(p_shots, '[]'::jsonb)) t2(x) loop
@@ -4642,6 +4682,7 @@ declare
     p   public.profiles;
     r   public.runs;
     nm  text;
+    vu  text;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -4653,7 +4694,9 @@ begin
         return jsonb_build_object('ok', false, 'reason', 'off');
     end if;
     nm := left(coalesce(p.name, (select s.data ->> 'name' from public.saves s where s.user_id = uid), '勇者'), 20);
-    return jsonb_build_object('ok', true, 'u', uid, 'n', nm, 'k', encode(sha256(convert_to(public._spec_rs(p_run) || '|' || uid::text || '|' || nm, 'UTF8')), 'hex'));
+    -- v1.18.3：觀眾身分 u 不再是帳號編號（觀眾的報到每 2 秒發在公開頻道上，任何人都收得到）：改成這一場專用的代號（同一場同一人固定、不同場不同，推不回帳號）。格式一樣是 36 字
+    vu := (md5(public._spec_rs(p_run) || ':viewer:' || uid::text))::uuid::text;
+    return jsonb_build_object('ok', true, 'u', vu, 'n', nm, 'k', encode(sha256(convert_to(public._spec_rs(p_run) || '|' || vu || '|' || nm, 'UTF8')), 'hex'));
 end $$;
 
 -- 舊版勇者榜退場（v1.4.1）：最速通關榜的公開查詢不再使用。clear_records 與 submit_clear 保留（資產監控的「異常快速通關」檢查仍在用）。
@@ -7449,7 +7492,9 @@ language sql stable security definer set search_path = '' as $$
     select coalesce((public._client() ->> 'ch') = 'beta' and p_role in ('tester', 'gm') and jsonb_typeof(public._cfg() -> 'bless') = 'object', false) and coalesce((
         select (g.v -> 'on' ->> 'beta') in ('all', 'tester') from public.game_config g where g.k = 'bless'), false)
 $$;
--- 存檔上的破碎精華／祝福強化石不能比雲端少（只有伺服器函式能減少）：少了就放回背包；背包與暫存箱都滿了就寄一封不會過期的信。回傳 { d, fixed }
+-- 存檔上的破碎精華／祝福強化石不能比雲端少（只有伺服器函式能減少）：少了就放回背包。回傳 { d, fixed }
+--   背包與暫存箱都滿、放不回去的部分（v1.18.3 起）不在這裡寄信：save_put 在存檔確定寫入時用 _bl_owe 比對「最後寫入的存檔」和雲端，
+--   少多少寄多少。原本在這裡寄信，存檔之後被拒收（裝備放不回去、版本不符）時信件仍然寄出，可以無限重複。
 create or replace function public._bl_keep(p_uid uuid, p_new jsonb, p_old jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -7469,10 +7514,6 @@ begin
         continue when n1 >= n0;
         r := public._bag_add(d, k, n0 - n1, coalesce(c, '{}'::jsonb) || jsonb_build_object('stack', coalesce(c -> 'stack', '{}'::jsonb) || jsonb_build_object(k, case k when 'shard' then 999 else 99 end)));
         d := r -> 'd'; fixed := true;
-        if coalesce((r ->> 'left')::integer, 0) > 0 then
-            insert into public.mails (user_id, to_name, sender, title, body, items)
-            values (p_uid, d ->> 'name', '鐵匠葛倫', '代為保管的強化材料', '背包放不下的強化材料先替你保管在這裡，記得領取。', jsonb_build_array(jsonb_build_object('k', k, 'n', (r ->> 'left')::integer)));
-        end if;
     end loop;
     return jsonb_build_object('d', d, 'fixed', fixed);
 end $$;
@@ -8252,7 +8293,8 @@ end $$;
 -- 給隊員看的房間內容
 create or replace function public._raid_view(p_room uuid, p_uid uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select jsonb_build_object('id', r.id, 'boss', r.boss, 'code', r.code, 'pub', r.pub, 'auto', r.auto, 'state', r.state, 'result', r.result, 'key', r.key,
+    select jsonb_build_object('id', r.id, 'boss', r.boss, 'code', r.code, 'pub', r.pub, 'auto', r.auto, 'state', r.state, 'result', r.result,
+        'key', case when r.state = 'run' then r.key end, -- v1.18.3：頻道金鑰只在開戰後給（開戰時重新產生，大廳階段離開或被踢的人拿不到）
         'lead', r.leader = p_uid, 'el', case when r.started_at is not null then round(extract(epoch from (clock_timestamp() - r.started_at))::numeric, 2) end,
         'idle', round(extract(epoch from (clock_timestamp() - (select max(m.joined_at) from public.raid_members m where m.room = r.id and m.live)))::numeric, 1),
         'me', (select m.slot from public.raid_members m where m.room = r.id and m.user_id = p_uid),
@@ -8506,7 +8548,9 @@ begin
         why := public._raid_can(m.user_id);
         if why is not null then return jsonb_build_object('ok', false, 'reason', why, 'who', m.name); end if;
     end loop;
-    update public.raid_rooms set state = 'run', started_at = now(), touched_at = now(), n = cnt where id = rid;
+    -- v1.18.3：開戰時換一把新的頻道金鑰（戰鬥封包的簽章用）。只有開戰當下的隊員拿得到；之前在大廳離開或被踢的人手上的舊金鑰無效
+    update public.raid_rooms set state = 'run', started_at = now(), touched_at = now(), n = cnt,
+        key = encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex') where id = rid;
     delete from public.raid_invites where room = rid;
     return public._raid_out(uid, false);
 end $$;
@@ -8570,7 +8614,11 @@ begin
         if wins > 0 and r.first_win is null then r.first_win := now(); update public.raid_rooms set first_win = now() where id = p_room; end if;
         if wins * 2 > nr or (wins > fails and r.first_win < now() - interval '10 seconds') then
             r.result := 'win';
-            if wins * 2 <= nr then perform public._flag(uid, 'raid_minority', 1, p_room::text, jsonb_build_object('wins', wins, 'fails', fails, 'n', nr)); end if;
+            if wins * 2 <= nr then perform public._flag(uid, 'raid_minority', 2, p_room::text, jsonb_build_object('wins', wins, 'fails', fails, 'n', nr)); end if; -- v1.18.3：1 → 2
+            -- v1.18.3：通關快得不合理（低於 log.fast 秒，預設 150；伺服器經過的秒數）→ 安全事件（事件中心＋營運警報；只記錄，不影響這一場的判定與獎勵）
+            if el < coalesce((c -> 'log' ->> 'fast')::numeric, 150) then
+                perform public._sec_event('raid_fast', uid, '團本通關快得不合理', jsonb_build_object('msg', '團本 ' || r.boss || ' 開戰 ' || round(el) || ' 秒就判定通關（' || wins || '/' || nr || ' 人回報通關）', 'room', p_room, 'boss', r.boss, 'el', round(el), 'wins', wins, 'n', nr), 2);
+            end if;
         elsif fails * 2 >= nr or el > coalesce((b ->> 'limit')::numeric, 480) + coalesce((b ->> 'grace')::numeric, 60) then r.result := 'fail';
         end if;
         if r.result is not null then update public.raid_rooms set result = r.result, state = 'done', ended_at = now() where id = p_room; end if;
@@ -10925,7 +10973,7 @@ begin
 end $$;
 
 -- 把待送的備份事件送到 Telegram。先檢查上一輪送出的回應：Telegram 沒回 2xx（token 錯、對方封鎖 bot、逾時）→ 標成 failed，這一輪重送（最多 8 次）。
--- 沒設定 Telegram：事件留在事件中心（待送），每日營運檢查會列在最上面。目前只送 kind = 'backup'；其他營運異常要接，另外決定。
+-- 沒設定 Telegram：事件留在事件中心（待送），每日營運檢查會列在最上面。送 kind = 'backup'，以及 v1.18.3 起的安全異常 kind = 'security'（只送 urgent）；其他營運異常在 T-B28。
 create or replace function public._ops_notify_push() returns integer
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -10934,6 +10982,7 @@ declare
     req bigint;
     n   integer := 0;
     tw  text;
+    sq  integer;
 begin
     if to_regclass('net._http_response') is not null then
         execute $q$
@@ -10944,9 +10993,27 @@ begin
         $q$;
     end if;
     if public._ops_tg() is null or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return 0; end if;
-    for e in select x.id, x.dkey, x.title, x.detail, x.n, x.last_at, x.state from public.ops_events x
-             where x.kind = 'backup' and x.notify <> 'none' and x.state <> 'closed' and (x.nstate = 'pending' or (x.nstate = 'failed' and x.ntries < 8)) order by x.id limit 5 loop
+    -- v1.18.3：安全異常（kind = 'security'，_sec_event）也推播；只推 urgent，每小時最多 6 則（大量帳號同時觸發時不洗版，其餘留在事件中心，下一輪再送）
+    sq := greatest(6 - (select count(*) from public.ops_events x where x.kind = 'security' and x.nsent_at > now() - interval '1 hour')::integer, 0);
+    for e in select x.id, x.kind, x.dkey, x.title, x.detail, x.n, x.last_at, x.state from public.ops_events x
+             where ((x.kind = 'backup' and x.notify <> 'none') or (x.kind = 'security' and x.notify = 'urgent')) and x.state <> 'closed'
+               and (x.nstate = 'pending' or (x.nstate = 'failed' and x.ntries < 8)) order by x.id limit 5 loop
         tw := to_char(e.last_at at time zone 'Asia/Taipei', 'MM-DD HH24:MI');
+        if e.kind = 'security' then
+            if sq <= 0 then continue; end if;
+            sq := sq - 1;
+            msg := '🚨 OLDLAND 安全警示：' || e.title
+                || E'\n時間：' || tw || '（台灣）'
+                || case when e.n > 1 then E'\n累計：第 ' || e.n || ' 次（同一帳號同一天合併）' else '' end
+                || coalesce(E'\n玩家：' || (e.detail ->> 'name'), '') || coalesce('（' || left(e.detail ->> 'uid', 8) || '）', '')
+                || coalesce(E'\n站別：' || (e.detail ->> 'ch'), '')
+                || coalesce(E'\n摘要：' || left(e.detail ->> 'msg', 300), '')
+                || E'\n處理：營運管理 → 事件中心（安全）。只是異常紀錄，不代表已確認作弊；處分由經營者決定。';
+            req := public._ops_tg_send(msg);
+            update public.ops_events set nstate = 'sent', ntries = ntries + 1, nsent_at = now(), nerr = null, nreq = req where id = e.id;
+            n := n + 1;
+            continue;
+        end if;
         msg := case when e.dkey like 'backup:ok:%' then '🟢 ' when e.dkey = 'backup:stale' then '🟠 ' else '🔴 ' end || 'OLDLAND ' || e.title
             || E'\n時間：' || tw || '（台灣）'
             || case when e.n > 1 then E'\n累計：第 ' || e.n || ' 次' else '' end
@@ -11004,3 +11071,69 @@ begin
     end if;
 end $c$;
 -- @backup-end
+
+-- @sec1183-begin ───────────────────────── v1.18.3 對外封測前安全稽核（2026-12-15） ─────────────────────────
+-- 報告：AI自我開發/安全稽核/。這一段放這次新增的內部函式與權限修正；改到既有函式的地方直接改原本的定義。
+
+-- 安全異常事件（內部）：kind = 'security'，同一種異常＋同一個帳號＋同一天合併成一筆（dkey），進事件中心；
+--   正式站（或非測試身分）的重要異常推播到營運警報 Telegram（_ops_notify_push，6 小時合併；每小時最多 6 則，超過的留在事件中心下一輪再送）。
+--   測試帳號／GM 在 Beta 的異常只進事件中心（測試玩家測漏洞不洗版）。寫入或推播失敗不影響玩家的請求；不自動封鎖、不回收（準則〈二〉：異常只記錄給 GM 判讀）。
+--   p_type：raid_dmg（團本回報傷害不合理）、raid_fast（團本討伐快得不合理）、gm_deny（非 GM 呼叫營運函式）… 見報告〈安全事件〉。
+create or replace function public._sec_event(p_type text, p_uid uuid, p_title text, p_detail jsonb, p_sev integer default 3) returns bigint
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    ch  text := coalesce(public._client() ->> 'ch', 'prod');
+    rl  text := (select p.role from public.profiles p where p.id = p_uid);
+    nt  text := case when ch = 'beta' and rl in ('tester', 'gm') then 'digest' else 'urgent' end;
+    eid bigint;
+begin
+    begin
+        eid := public._event('security', p_sev, left(p_title, 120),
+            coalesce(p_detail, '{}'::jsonb) || jsonb_build_object('type', p_type, 'uid', p_uid, 'ch', ch, 'role', coalesce(rl, '?'),
+                'name', (select p.name from public.profiles p where p.id = p_uid)),
+            'sec:' || p_type || ':' || coalesce(p_uid::text, '-') || ':' || to_char(now() at time zone 'Asia/Taipei', 'YYYYMMDD'),
+            nt, case when ch = 'beta' then 'beta' else 'prod' end, 'system');
+        if nt = 'urgent' then perform public._ops_notify_push(); end if;
+    exception when others then null;
+    end;
+    return eid;
+end $$;
+revoke execute on function public._sec_event(text, uuid, text, jsonb, integer) from public, anon, authenticated;
+
+-- 內部函式不對外（Supabase 的預設權限會明確授權給 anon／authenticated，只 revoke from public, anon 不夠；PostgREST 也不擋底線開頭的名稱）
+revoke execute on function public._staff() from public, anon, authenticated; -- 定義在 _rs_stale 前面（_rs_lock 用到它）
+revoke execute on function public._backup_save(uuid, text), public._enh_clamp(jsonb, jsonb) from public, anon, authenticated;
+-- 舊版訪客移植系統（v1.0.6，schema.sql 已經沒有；正式服殘留，T-A07）：撤銷執行權限，表與紀錄保留
+do $l$
+begin
+    if to_regprocedure('public.legacy_submit(jsonb)') is not null then revoke execute on function public.legacy_submit(jsonb) from public, anon, authenticated; end if;
+    if to_regprocedure('public.gm_legacy_list(text)') is not null then revoke execute on function public.gm_legacy_list(text) from public, anon, authenticated; end if;
+    if to_regprocedure('public.gm_legacy_get(bigint)') is not null then revoke execute on function public.gm_legacy_get(bigint) from public, anon, authenticated; end if;
+    if to_regprocedure('public.gm_legacy_decide(bigint, boolean, text, text)') is not null then revoke execute on function public.gm_legacy_decide(bigint, boolean, text, text) from public, anon, authenticated; end if;
+end $l$;
+-- 存檔確定寫入前（save_put）：最後要寫入的存檔 p_new 上的破碎精華／祝福強化石比雲端 p_old 少多少（_bl_keep 放不回背包的部分），就寄多少。
+-- 只在寫入的那條路徑呼叫，所以被拒收的存檔不會寄信；_save_guard 退回雲端版本時兩邊一樣多，也不會寄。
+create or replace function public._bl_owe(p_uid uuid, p_new jsonb, p_old jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+    k  text;
+    n0 integer;
+    n1 integer;
+begin
+    if jsonb_typeof(p_old) <> 'object' or jsonb_typeof(p_new) <> 'object' then return; end if;
+    foreach k in array array['shard', 'bstone'] loop
+        select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n0 from public._inv(p_old) t(x) where t.x ->> 'k' = k;
+        continue when n0 = 0;
+        select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n1 from public._inv(p_new) t(x) where t.x ->> 'k' = k;
+        continue when n1 >= n0;
+        insert into public.mails (user_id, to_name, sender, title, body, items)
+        values (p_uid, p_new ->> 'name', '鐵匠葛倫', '代為保管的強化材料', '背包放不下的強化材料先替你保管在這裡，記得領取。', jsonb_build_array(jsonb_build_object('k', k, 'n', n0 - n1)));
+    end loop;
+end $$;
+revoke execute on function public._bl_owe(uuid, jsonb, jsonb) from public, anon, authenticated;
+-- 團本封包簽章（v1.18.3）：Beta 站的團本要求用戶端版本 ≥ 227（同一隊都用簽章協定）。正式站在發布時另外提高 cv.prod（release-1183.sql）
+update public.game_config set v = jsonb_set(v, '{cv}', coalesce(v -> 'cv', '{}'::jsonb) || '{"beta":227}'::jsonb)
+ where k = 'raid' and coalesce((v -> 'cv' ->> 'beta')::integer, 0) < 227;
+-- 副本場次被同一個帳號的新場次取代的時間（run_start 寫入；見 run_start、_run_drop、_run_finish）
+alter table public.runs add column if not exists sup timestamptz;
+-- @sec1183-end

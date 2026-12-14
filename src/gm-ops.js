@@ -20,7 +20,7 @@ const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
 const FEAT = { dungeon: '新副本入場', raid: '團本入場', market: '玩家市場', enhance: '強化（含祝福、合成）', shop: '商店買賣', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職書與回溯', voice: '語音', chat: '聊天' } // v1.18.2 起每一項都由伺服器個別擋下
 const OC = { win: '通關', dead: '陣亡', retreat: '撤退', restart: '重啟中斷', end: '結束（舊版用戶端未回報方式）', claim: '斷線後補領', emg: '緊急維護前開始', void: '空場（沒有戰利品）', '（未記錄）': '（2026-12-08 之前，未記錄）' }
-const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', maint: '停機維護', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註' }
+const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', maint: '停機維護', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註', backup: '資料庫備份', security: '安全異常' }
 const NT = { none: '不通知', digest: '納入摘要', decide: '需要決策', urgent: '緊急' }, NS = { none: '—', pending: '等待送出（尚未串接通道）', sent: '已送達', failed: '送出失敗' }
 const EST = { open: '待處理', watch: '觀察中', closed: '已結案', all: '全部' }
 const SITE = { prod: '正式站', beta: 'Beta', all: '兩站' }
@@ -557,7 +557,7 @@ function render(body, tab, X) {
                 add(f, 'div', 'gmchk-t', '結束維護、恢復營運')
                 const ri = stop(add(f, 'input', 'field')); ri.maxLength = 200; ri.value = ME.why; ri.placeholder = '說明（必填，留在紀錄）'; ri.oninput = () => { ME.why = ri.value }; ri.style.width = '100%'
                 const l = add(f, 'label', 'gmck'), cb = add(l, 'input', ''); cb.type = 'checkbox'; cb.checked = ME.v; add(l, 'span', '', '要求玩家使用線上最新版本（維護期間有部署新版時勾選；舊版要更新後才能遊戲）')
-                add(f, 'div', 'gmnote', ME.v ? (ME.ver ? `線上版本 ${ME.ver}：結束後低於這個版本的用戶端不能出征、交易與強化，會自動更新。` : '正在讀取線上版本…') : '不提高版本要求（玩家照常繼續；線上有新版時，遊戲會在維護結束後自動存檔並更新）。')
+                add(f, 'div', 'gmnote', ME.v ? (ME.ver ? `線上版本 ${ME.ver}：結束後低於這個版本的用戶端不能出征、交易與強化，會自動更新。` : '正在讀取線上版本…') : '不再提高版本要求（維持維護前已生效的最低版本；玩家照常繼續；線上有新版時，遊戲會在維護結束後自動存檔並更新）。')
                 cb.onchange = async () => { ME.v = cb.checked; ME.ver = 0; go('ops'); if (ME.v && X.deployed) { ME.ver = await X.deployed(m.ch); go('ops') } }
                 add(f, 'div', 'gmnote warn', '結束後一般玩家立即可以遊戲；維護期間被擋住的時間會補回戰利品寄存信的領取期限與攤位營業時間。')
                 const b2 = add(f, 'div', 'gmbtns'); add(b2, 'button', 'btn', '返回').onclick = () => { S.me = null; go('ops') }
