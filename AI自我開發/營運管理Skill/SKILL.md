@@ -127,7 +127,7 @@ description: OLDLAND Survivors 的日常營運與事件處理：使用者說「�
 - 平台備份：**沒有**（Free 方案）。
 - **資料庫外備份（2026-12-14 起，T-B22）**：Hostinger VPS（`76.13.208.70`，和語音伺服器同一台）的 `/var/backups/oldland/`。每天 19:17 UTC（台灣 03:17）`pg_dump` 整個資料庫（專用唯讀角色 `oldland_backup`），存放前在拋棄式容器實際還原 public＋auth 並逐表比對筆數，age 公鑰加密（私鑰由經營者保管在 VPS 以外）；每日 7 份、每週 4 份、版本前 10 份。結果寫 `ops_backups`；失敗或超過 26 小時沒有成功（`backup-watch`，pg_cron 每小時）＝事件中心的緊急事件＋Discord 通知。
 - **會改資料庫結構的發布前**，除了 `backup-v*.sql`，也在 VPS 跑 `/opt/oldland-backup/oldland-backup.sh pre <版本>`，檔名寫進發布紀錄。
-- 每日營運檢查第 12 步順便看 `ops_backups` 最近一筆成功的時間；每季（或改了備份程式、Supabase 升級後）跑一次還原演練 `drill.sh`。
+- 每日營運檢查第 12 步順便看 `ops_backups` 最近一筆成功的時間；每季（或改了備份程式、Supabase 升級後）跑一次還原演練 `drill.sh`。真的要還原時一定照手冊〈三〉的順序：auth 的序號要一起還原、還原前先暫停 public 的預設權限（2026-12-14 演練踩過，後者不做會讓所有內部函式對未登入的人開放，但遊戲畫面看起來一切正常）。
 
 **用 `restore-saves.sql` 還原指定玩家**：
 1. 止損：緊急維護，或至少讓那些玩家不能繼續操作（停機維護最單純：維護中一般玩家不能改資產）。

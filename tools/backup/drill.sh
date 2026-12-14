@@ -10,7 +10,7 @@
 # 驗證：帳號登入（演練帳號用原本的 refresh token 換到新的登入）、存檔、新訪客註冊、GM 權限、一般玩家與未登入的權限邊界、
 #       交易市場、信件、團本、設定，以及函式／資料表權限與 RLS 政策和正式服一致（雜湊比對，正式服那一份由 SQL Editor 唯讀查詢）。
 # 結果：/var/backups/oldland/drill/<時間>/report.json（不含玩家資料：只有筆數、雜湊、耗時、通過與否）
-set -Eeuo pipefail
+set -Eeu   # 不用 pipefail：這是檢查程式，grep 沒找到（＝沒有錯誤）不能當成中斷；每一項都有明確的 ck 判定
 umask 077
 [ "$(id -u)" = 0 ] || { echo "請用 root 執行" >&2; exit 1; }
 ENC=${1:?用法：drill.sh <備份檔.dump.age> <age 私鑰檔> [refresh token 檔]}
@@ -32,7 +32,8 @@ T0=$(date +%s.%N)
 el() { awk -v a="$1" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }'; }
 log() { printf '%s %s\n' "$(date -u +%T)" "$*" | tee -a "$OUT/drill.log"; }
 down() { docker rm -f "$AUTH" "$REST" "$DB" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; }
-trap 'down; rm -rf "$W"' EXIT
+trap '[ -n "${DRILL_KEEP:-}" ] || down; rm -rf "$W"' EXIT
+trap 'log "✗ 演練中斷：第 $LINENO 行"' ERR
 latest_tag() { # Docker Hub 上符合前綴的最新標籤
     curl -fsS -m 20 "https://hub.docker.com/v2/repositories/$1/tags?page_size=100&ordering=last_updated&name=$2" \
         | python3 -c 'import json,sys,re; r=[t["name"] for t in json.load(sys.stdin)["results"] if re.fullmatch(sys.argv[1], t["name"])]; print(r[0] if r else "")' "$3"
@@ -46,8 +47,9 @@ ck() { if [ "$1" = 1 ]; then pass=$((pass + 1)); log "✓ $2"; else fail=$((fail
 
 # ── 1. 解密
 TD=$(date +%s.%N)
-sha256sum -c "$ENC.sha256" --status 2>/dev/null || (cd "$(dirname "$ENC")" && sha256sum -c "$(basename "$ENC").sha256" --status) || { log "加密檔 sha256 不符"; exit 1; }
+(cd "$(dirname "$ENC")" && sha256sum -c "$(basename "$ENC").sha256" --status) || { log "加密檔 sha256 不符"; exit 1; }
 age -d -i "$KEY" -o "$W/db.dump" "$ENC"
+chmod 755 "$W"; chmod 644 "$W/db.dump"   # 容器裡的 postgres 使用者要讀得到；上層 /var/backups/oldland 仍然只有 root 能進
 R[decrypt_s]=$(el "$TD")
 SHA_RAW=$(sha256sum "$W/db.dump" | cut -d' ' -f1)
 MAN="${ENC%.dump.age}.manifest.json"
@@ -86,7 +88,15 @@ R[stack_s]=$(el "$TS")
 TR=$(date +%s.%N)
 docker exec "$DB" pg_restore --list /w/db.dump > "$W/toc.txt"
 grep -v -E ' (auth|cron|vault|net|storage|realtime|graphql|graphql_public|extensions|supabase_functions|pgbouncer) ' "$W/toc.txt" | grep -E ' public |SCHEMA - public' > "$W/l_public.txt" || true
-grep -E 'TABLE DATA auth ' "$W/toc.txt" | grep -v -E ' schema_migrations | instances ' > "$W/l_auth.txt" || true
+grep -E '(TABLE DATA|SEQUENCE SET) auth ' "$W/toc.txt" | grep -v -E ' schema_migrations | instances ' > "$W/l_auth.txt" || true
+# 先暫停 Supabase 在 public 的「預設權限」（新物件自動開放給 anon／authenticated／service_role）。
+# 正式服是逐一 revoke 才收緊的；備份裡的權限只記錄「和 PostgreSQL 預設的差異」，不會再 revoke 一次，
+# 不暫停的話還原出來的內部函式與資料表會對所有人開放。備份最後的 DEFAULT ACL 會把預設權限放回去。
+DACL=""
+for r in postgres supabase_admin; do for o in TABLES FUNCTIONS SEQUENCES; do
+    DACL+="alter default privileges for role $r in schema public revoke all on $o from anon, authenticated, service_role;"
+done; done
+docker exec -i -e PGPASSWORD="$PW" "$DB" psql -h localhost -U supabase_admin -d postgres -qAt -v ON_ERROR_STOP=1 -c "$DACL" >/dev/null
 # 正式服的 public 結構（函式、表、RLS、權限）：用 supabase_admin（超級使用者）還原，保留擁有者與權限
 docker exec -i -e PGPASSWORD="$PW" "$DB" pg_restore -h localhost -U supabase_admin -d postgres --schema-only -L /dev/stdin /w/db.dump < <(grep -v 'TABLE DATA\|SEQUENCE SET' "$W/l_public.txt") 2> "$W/r_schema.err" || true
 # 資料：public＋auth，關掉觸發器（還原時不重算任何東西）
@@ -120,7 +130,7 @@ done
 # 正式服比對用的雜湊（同一段 SQL 在正式服 SQL Editor 唯讀執行，看 tools/backup/drill-compare.sql）
 CUT=$(basename "$ENC" | sed -E 's/^oldland-([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z.*/\1-\2-\3T\4:\5:\6Z/')
 R[cut]=$CUT
-SQ -v cut="$CUT" -f - < "$(dirname "$0")/drill-compare.sql" > "$OUT/hashes.txt" 2>"$W/h.err" || log "雜湊查詢失敗：$(head -c 300 "$W/h.err")"
+SQ -q -v cut="$CUT" -f - < "$(dirname "$0")/drill-compare.sql" > "$OUT/hashes.txt" 2>"$W/h.err" || log "雜湊查詢失敗：$(head -c 300 "$W/h.err")"
 
 # ── 5. 用真的帳號服務與 API 走一次遊戲會做的事
 A="http://127.0.0.1:$P_AUTH"; API="http://127.0.0.1:$P_REST"
@@ -159,8 +169,10 @@ if [ -n "$TOKF" ] && [ -s "$TOKF" ]; then
         code=$(rpc raid_rec "$AT" '{"p_ids": []}'); ck "$([ "$code" = 200 ] && echo 1 || echo 0)" "團本招募（raid_rec）" "HTTP $code"
         code=$(rpc restart_state "$AT" '{"p_ch": "prod"}'); ck "$([ "$code" = 200 ] && echo 1 || echo 0)" "營運狀態（restart_state）" "HTTP $code"
         code=$(rpc gm_overview "$AT"); ck "$([ "$code" = 403 ] || [ "$code" = 400 ] && echo 1 || echo 0)" "一般玩家不能用 GM 函式" "HTTP $code"
-        code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' "$API/saves?select=user_id&limit=1" -H "Authorization: Bearer $AT")
-        ck "$([ "$code" = 401 ] || [ "$code" = 403 ] || [ "$(cat "$W/rpc.json" 2>/dev/null | head -c 2)" = '[]' ] && echo 1 || echo 0)" "一般玩家不能直接讀資料表（RLS／權限）" "HTTP $code"
+        # 直接查存檔表：要嘛被拒（401／403），要嘛最多只看得到自己那一筆（RLS）
+        code=$(curl -sS -m 20 -o "$W/tbl.json" -w '%{http_code}' "$API/saves?select=user_id" -H "Authorization: Bearer $AT")
+        others=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for r in d if r.get("user_id")!=sys.argv[2]) if isinstance(d,list) else 0)' "$W/tbl.json" "$PUID" 2>/dev/null || echo err)
+        ck "$({ [ "$code" = 401 ] || [ "$code" = 403 ] || { [ "$code" = 200 ] && [ "$others" = 0 ]; }; } && echo 1 || echo 0)" "一般玩家直接查存檔表看不到別人的資料（RLS／權限）" "HTTP $code，別人的列 $others"
     fi
 else
     log "（沒有提供演練帳號的 refresh token：略過 5a）"
@@ -180,12 +192,18 @@ fi
 code=$(curl -sS -m 20 -o "$W/rpc.json" -w '%{http_code}' "$API/profiles?select=id&limit=1" -H "Authorization: Bearer $ANON")
 ck "$([ "$code" = 401 ] || [ "$code" = 403 ] || [ "$(head -c 2 "$W/rpc.json")" = '[]' ] && echo 1 || echo 0)" "未登入不能讀玩家資料表" "HTTP $code"
 code=$(rpc save_put "$ANON" '{"p_data": {}, "p_rev": 0}'); ck "$([ "$code" != 200 ] && echo 1 || echo 0)" "未登入不能寫存檔" "HTTP $code"
+# 資料庫層的權限（序號 sequence 在正式服本來就是 Supabase 預設開放，API 碰不到，不算）：還原後 anon 不能碰任何資料表、不能執行任何內部函式（_ 開頭），和正式服一樣
+n=$(SQ -c "select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p','v') and has_table_privilege('anon', c.oid, 'select,insert,update,delete')")
+ck "$([ "$n" = 0 ] && echo 1 || echo 0)" "anon 沒有任何 public 資料表權限（預設權限沒有被還原放大）" "$n 個"
+n=$(SQ -c "select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like '\_%' and has_function_privilege('anon', p.oid, 'execute')")
+ck "$([ "$n" = 0 ] && echo 1 || echo 0)" "anon 不能執行任何內部函式（_ 開頭）" "$n 個"
 # 5e. 正式服的排程與 Vault（新環境要重新建立，列出來給復原手冊用）
 docker exec "$DB" pg_restore -a -n cron -t job -f - /w/db.dump 2>/dev/null | awk '/^COPY /{f=1;next} /^\\\.$/{f=0} f' | cut -f2,3,4 > "$OUT/cron-jobs.txt" || true
 R[cron_jobs]=$(wc -l < "$OUT/cron-jobs.txt")
 R[vault_secrets]=$(docker exec "$DB" pg_restore -a -n vault -t secrets -f - /w/db.dump 2>/dev/null | awk '/^COPY /{f=1;next} /^\\\.$/{f=0} f{n++} END{print n+0}')
 docker exec "$DB" pg_restore -a -n vault -t secrets -f - /w/db.dump 2>/dev/null | awk '/^COPY /{f=1;next} /^\\\.$/{f=0} f' | cut -f2 > "$OUT/vault-names.txt" || true
 
+docker logs "$AUTH" 2>&1 | grep -iE 'error|"level":"warn"' | tail -30 > "$OUT/auth-errors.txt" || true
 R[total_s]=$(el "$T0")
 {
     echo "{"
@@ -197,4 +215,4 @@ R[total_s]=$(el "$T0")
 } > "$OUT/report.json"
 cp "$W/toc.txt" "$OUT/" 2>/dev/null || true
 log "演練結束：通過 $pass、失敗 $fail；解密 ${R[decrypt_s]}s、還原 ${R[restore_s]}s、從零到可服務 ${R[total_restore_s]}s、全程 ${R[total_s]}s；報告 $OUT/report.json"
-[ $fail = 0 ]
+[ $fail = 0 ] || exit 1

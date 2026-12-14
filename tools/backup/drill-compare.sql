@@ -1,6 +1,8 @@
 -- 災難復原演練的一致性比對（唯讀）。同一段在「演練環境」與「正式服 SQL Editor」各跑一次，逐行比對雜湊。
 -- :cut ＝ 備份開始的時間（UTC）。存檔、信件只比對這個時間之前就沒再變過的（之後玩家照常遊玩，會變是正常的）。
 -- 輸出：項目|雜湊|筆數；不含任何玩家資料本身。
+-- search_path 固定，政策條件裡的 auth.uid() 兩邊才會印成一樣的文字。
+set search_path = public;
 select 'functions_acl|' || md5(string_agg(p.oid::regprocedure::text || ' ' || coalesce(p.proacl::text, '-') || ' ' || p.prosecdef::text || ' ' || md5(p.prosrc), E'\n' order by p.oid::regprocedure::text)) || '|' || count(*)
   from pg_proc p where p.pronamespace = 'public'::regnamespace
 union all
