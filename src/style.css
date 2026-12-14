@@ -2275,3 +2275,44 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 #raidBody .rrecb { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border: 1px solid #ff8a4a66; border-radius: 4px; background: #3a160c66; color: #ffd9b8; font-size: 12.5px; }
 #raidBody .rrecb span { flex: 1; min-width: 0; } #raidBody .rrecb .btn { flex: none; padding: 4px 10px; font-size: 13px; }
 #chat.open #chatLog .bc.rrec { background: linear-gradient(90deg, #4a1a0ee0, #1c0f0ac0); } #chat.open #chatLog .bc.rrec.fin { background: #1c140ec0; opacity: .62; } #chat.open #chatLog .rrec div { background: none; }
+
+/* ---------- 戰友（v1.21.0）：城鎮右側「戰友」按鈕開的視窗；團本等待室的在線戰友、結算與勇者資訊的「加為戰友」 ---------- */
+#friend { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; background: #05050c66; }
+#frWin { width: min(440px, calc(100vw - 12px)); animation: winpop .14s backwards; display: flex; flex-direction: column; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+#frList { flex: 1; min-height: 60px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; font-size: 14px; color: #e9dfc6; }
+#frList .frhd { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #a99f88; padding: 0 2px; } #frList .frhd b { color: var(--gold); font-size: 15px; }
+#frList .frol { display: inline-flex; align-items: center; gap: 5px; }
+#frList .frsec { display: flex; flex-direction: column; gap: 3px; } #frList .frh { font-size: 13px; font-weight: bold; color: var(--gold); letter-spacing: 2px; }
+#frList .frsec.inc { padding: 6px 8px; border: 1px solid #d9b45a77; border-radius: 4px; background: #3a2a1266; }
+#frList .frr { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 3px 4px; border-bottom: 1px solid #ffffff10; }
+#frList .frr.off .frn, #frList .frr.off .frc { opacity: .55; }
+#frList .frd { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #5a5446; box-shadow: 0 0 0 1px #000; }
+#frList .frd.s0 { background: #6ee06a; box-shadow: 0 0 5px #6ee06a; } #frList .frd.s1 { background: #ffb04a; box-shadow: 0 0 5px #ffb04a; } #frList .frd.s2 { background: #ff5a4a; box-shadow: 0 0 5px #ff5a4a; }
+#frList .frn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; color: #ffe2a0; cursor: pointer; text-decoration: underline dotted #ffe2a066; text-underline-offset: 3px; }
+#frList .frc { flex: none; font-size: 12px; white-space: nowrap; } #frList .frc b { margin-left: 4px; color: #cfc4a8; font-weight: normal; }
+#frList .frs { flex: 1; min-width: 0; font-size: 12px; color: #a99f88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+#frList .frr:not(.off) .frs { color: #cfe8c0; }
+#frList .frb { flex: none; display: flex; gap: 5px; margin-left: auto; }
+#frList .frr .frs + .frb { margin-left: 0; }
+#frWin .btn { min-width: 0; padding: 5px 11px; font-size: 13.5px; }
+#frWin .btn.dim { border-color: var(--gold2); background: #1c160e; color: #cfc4a8; }
+#frWin .btn.red { border-color: #ff7a5a; background: linear-gradient(#7a2414, #3a0e08); }
+#frWin .btn.x { padding: 4px 8px; border-color: #5a4a30; background: #1c160e; color: #a99f88; }
+#frWin .btn.rv { background: linear-gradient(#7a2414, #3a0e08); }
+#frList .frnone { padding: 14px 6px; text-align: center; font-size: 13px; line-height: 1.6; color: #a99f88; }
+#frList .frtog { align-self: flex-start; padding: 4px 2px; font: inherit; font-size: 12.5px; color: #a99f88; background: none; border: 0; cursor: pointer; }
+#frFoot { flex: none; padding-top: 8px; margin-top: 6px; border-top: 1px solid #d9b45a33; }
+#frFoot .fradd { display: flex; gap: 7px; } #frFoot .field { flex: 1; min-width: 0; padding: 6px 8px; font-size: 14px; }
+#frMsg { min-height: 0; margin-top: 5px; font-size: 12.5px; color: #cfe8c0; } #frMsg:empty { display: none; } #frMsg.warn { color: #ffb07a; }
+@media (pointer: coarse) { #frList .frr { min-height: 44px; } #frWin .btn { min-height: 36px; padding: 6px 12px; font-size: 14px; } #frFoot .field { min-height: 40px; font-size: 16px; } #frWin .wx { width: 36px; height: 30px; right: -6px; top: -5px; font-size: 15px; } }
+#frWin.port .frc { display: none; }
+@media (max-height: 420px) { #townSide { flex-wrap: wrap-reverse; max-height: calc(100% - 96px); align-content: flex-start; column-gap: 6px; } }
+#raidBody .rfr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: #cfc4a8; }
+#raidBody .rfr .btn { min-width: 0; padding: 4px 10px; font-size: 13px; } #raidBody .rfr .btn.dim { border-color: var(--gold2); background: #1c160e; }
+#over.raid #overStats .rrow .btn.frmini { flex: none; width: auto; min-width: 0; min-height: 0; max-width: none; margin: 0 auto 0 -4px; padding: 3px 9px; font-size: 12.5px; letter-spacing: 0; align-self: center; white-space: nowrap; }
+#over.raid #overStats .rrow .btn.frmini.done { opacity: .6; border-color: var(--gold2); }
+@media (pointer: coarse) { #over.raid #overStats .rrow .btn.frmini { min-height: 32px; padding: 4px 11px; font-size: 13px; } }
+.cvfr { display: block; min-width: 0; margin: 5px auto 0; padding: 4px 12px; font-size: 13px; }
+span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px; background: none; box-shadow: none; text-align: center; width: fit-content; }
+#socPop .btn.done { opacity: .6; }
+#socPop span.btn.done { text-align: center; color: #9be08a; border-color: #9be08a66; background: none; }

@@ -267,6 +267,10 @@ window.OLRaid = function (E) {
             h += m ? `<div class="rm${m.me ? ' me' : ''}"><span class="rn${m.me || !E.peek ? '' : ' peek'}"${m.me || !E.peek ? '' : ` data-a="peek" data-n="${esc(m.n)}" title="查看角色資訊"`}>${m.l ? '♛ ' : ''}${esc(m.n)}</span><span class="rc">${clsName(m.c)}</span><span class="rr ${m.r ? 'ok' : ''}">${m.r ? '已準備' : '未準備'}</span>${rm.lead && !m.me && !rm.auto ? `<button class="btn rk" data-a="kick" data-s="${m.s}">請離</button>` : ''}</div>` : '<div class="rm empty"><span class="rn">— 等待隊員 —</span></div>'
         }
         h += '</div>'
+        if (!rm.auto && n < mx && E.friends) { // 在城鎮的在線戰友：一鍵邀請（v1.21.0）
+            const fl = E.friends().filter((f) => !rm.mem.some((m) => String(m.n || '').toLowerCase() === f.n.toLowerCase())).slice(0, 8)
+            if (fl.length) h += `<div class="rfr"><span>🤝 在線戰友</span>${fl.map((f) => E.frInvited(f.v) ? `<button class="btn dim" disabled>${esc(f.n)}・已邀請</button>` : `<button class="btn" data-a="finv" data-v="${f.v}" data-n="${esc(f.n)}" title="邀請加入討伐隊">☠ ${esc(f.n)}</button>`).join('')}</div>`
+        }
         if (!rm.auto) h += '<div class="rjoin"><input id="raidInv" class="field" maxlength="24" placeholder="輸入勇者名稱邀請" autocomplete="off" spellcheck="false"><button class="btn" data-a="inv">邀請</button></div>'
         h += '<div class="rrow3 ract">'
         if (rm.auto) h += '<button class="btn" data-a="leave">取消匹配</button>'
@@ -291,13 +295,15 @@ window.OLRaid = function (E) {
         else if (a === 'join') { const c = ($('#raidCode') || {}).value || ''; if (c.trim().length < 4) { R.msg = '請輸入隊伍代碼。'; return render() } await call('raid_join', { p_room: null, p_code: c.trim() }) }
         else if (a === 'joinr') await call('raid_join', { p_room: el.dataset.id, p_code: null })
         else if (a === 'invy' || a === 'invn') await call('raid_inv', { p_id: +el.dataset.id, p_yes: a === 'invy' })
-        else if (a === 'inv') { const i = $('#raidInv'), nm = ((i && i.value) || '').trim(); if (!nm) return; const r = await call('raid_invite', { p_name: nm }); if (r && r.ok) { R.msg = `已經向「${nm}」送出邀請（3 分鐘內有效）。`; if ($('#raidInv')) $('#raidInv').value = ''; render() } }
+        else if (a === 'inv') { const i = $('#raidInv'), nm = ((i && i.value) || '').trim(); if (!nm) return; const r = await invite(nm); if (r && r.ok && $('#raidInv')) $('#raidInv').value = '' }
+        else if (a === 'finv') { if (E.frInvite) await E.frInvite(el.dataset.v, el.dataset.n); render() } // 邀請在線戰友（另外送提示，對方的視窗馬上查邀請）
         else if (a === 'ready' || a === 'unready' || a === 'pub' || a === 'priv' || a === 'leave') { const r = await call('raid_set', { p_op: a, p_slot: null }); if (a === 'pub' && r && r.ok) recPost() } // 公開招募：同時在聊天室發招募訊息
         else if (a === 'rec') recPost()
         else if (a === 'kick') await call('raid_set', { p_op: 'kick', p_slot: +el.dataset.s })
         else if (a === 'start') await call('raid_start', {})
         else if (a === 'back') { const rm = room(); if (rm && rm.state === 'run') enter(rm) }
     }
+    async function invite(nm) { const r = await call('raid_invite', { p_name: nm }); if (r && r.ok) { R.msg = `已經向「${nm}」送出邀請（3 分鐘內有效）。`; render() } return r }
     // ───────────────────────── 聊天室的招募訊息（團本 1.20） ─────────────────────────
     // 公開招募的隊長發一則招募訊息到聊天室（伺服器檢查資格與防洗頻，寫進世界廣播 kind = raid）；大家在聊天室直接看到目標、隊長、人數與狀態，按「加入」就進隊。
     // 狀態（招募中／額滿／已出發／取消招募／已解散）在城鎮裡每 15 秒向伺服器查一次（raid_rec；只查畫面上還有效的訊息，戰鬥中不查）。
@@ -1230,7 +1236,7 @@ window.OLRaid = function (E) {
         const G = E.G, r = B.result, S = B.S, D = B.D; B.shown = true
         E.show('#raidCards', false); E.show('#raidMenu', false); B.cards = null
         let tot = 0; for (const s of B.slots) tot += (S.pl[s] && S.pl[s].dd) || 0
-        const rows = B.slots.map((s) => { const q = S.pl[s] || { dd: 0, mp: 0 }; return `<div class="rrow${s === B.me ? ' me' : ''}"><span>${esc((B.mem[s] || {}).n || '隊友')}${s === B.me ? '（你）' : ''}</span><b>輸出 ${tot > 0 ? Math.round(q.dd / tot * 100) : 0}%・合作 ${Math.floor(q.mp)} 次</b></div>` }).join('')
+        const rows = B.slots.map((s) => { const q = S.pl[s] || { dd: 0, mp: 0 }, nm = (B.mem[s] || {}).n || ''; return `<div class="rrow${s === B.me ? ' me' : ''}"><span>${esc(nm || '隊友')}${s === B.me ? '（你）' : ''}</span>${s !== B.me && nm && E.frBtn ? E.frBtn(nm) : ''}<b>輸出 ${tot > 0 ? Math.round(q.dd / tot * 100) : 0}%・合作 ${Math.floor(q.mp)} 次</b></div>` }).join('')
         $('#overTitle').textContent = r.win ? '討伐成功！' : '討伐失敗'
         $('#overStats').innerHTML = `<div><span>團隊討伐</span><b>${D.name}・${D.title}</b></div><div><span>戰鬥時間</span><b>${E.fmtTime(Math.max(0, (S.te || B.t) - (S.pz || 0)))}</b></div><div><span>到達階段</span><b>${D.phName[S.ph] || ''}</b></div>${rows}`
         let h = ''
@@ -1414,6 +1420,7 @@ window.OLRaid = function (E) {
     dom()
     return {
         R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
+        invite, why, poke: () => { R.pollT = 99 }, // 戰友：一鍵邀請、收到邀請提示時下一秒就查
         msg, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold,
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter }
     }
