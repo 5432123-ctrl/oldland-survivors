@@ -459,6 +459,10 @@ begin
     if coalesce(p_dungeon, '') !~ '^[a-z0-9_]{1,24}$' or p_diff is null or p_diff not between 0 and 9 or p_secs is null or p_secs not between 60 and 7200 then
         raise exception 'bad record' using errcode = '22023';
     end if;
+    -- v1.18.1：有「命危・死騎降臨」資格的場次（新手的第一次普通通關，runs.ng > 0）不進通關秒數紀錄（見 @ng 段落）
+    if coalesce((select x.ng from public.runs x where x.user_id = uid and x.dungeon = p_dungeon and x.diff = p_diff and x.started_at > now() - make_interval(secs => p_secs + 900) order by x.started_at desc limit 1), 0) > 0 then -- 這個副本・難度最近的一場
+        return jsonb_build_object('ok', true, 'ng', true);
+    end if;
     -- v1.12.0：紀錄依場次規則分開（pv：0 舊制／2 新節奏，和 run_start 同一個判斷），新舊時間軸的秒數不互相覆蓋
     insert into public.clear_records as r (dungeon, diff, user_id, secs, cls, pv) values (p_dungeon, p_diff, uid, p_secs, left(coalesce(p_cls, ''), 12), public._pace_pv((select g.v from public.game_config g where g.k = 'loot') -> 'dg' -> p_dungeon))
         on conflict (dungeon, diff, user_id, pv) do update set secs = excluded.secs, cls = excluded.cls, at = now() where excluded.secs < r.secs;
@@ -1653,7 +1657,7 @@ end $$;
 --   1. 受管制的道具（裝備、強化石等：不是有標價的消耗品）數量不能比雲端多——多出來的拿掉。
 --   2. 金幣＋有價道具（金幣袋、更名卷軸、補給箱，以及已移除的舊藥水）＋裝備賣價的總值不能增加——多出來的從金幣扣；
 --      允許的增加只有：第一次領初心者補給箱、王國強化退費。扣到金幣不夠就整份退回雲端的版本。
---   3. 初心者禮包（gift.novice）：第一次領的那次存檔，另外允許多 pot.gift 瓶紅色治癒藥水（設定有藥水時）；
+--   3. 初心者禮包（gift.novice）：第一次領的那次存檔，另外允許多 pot.gift 的治癒藥水（數字＝紅水瓶數；物件＝{ 藥水: 瓶數 }）；
 --      領過之後這個標記不能被用戶端清掉（清掉再領就能重複拿）。
 create or replace function public._save_guard(p_new jsonb, p_old jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -1690,8 +1694,13 @@ begin
         k := v ->> 'k';
         rem := rem || jsonb_build_object(k, coalesce((rem ->> k)::integer, 0) + greatest(case when jsonb_typeof(v -> 'n') = 'number' then floor((v ->> 'n')::numeric)::integer else 1 end, 1));
     end loop;
-    if nov1 and jsonb_typeof(c -> 'pot' -> 'gift') = 'number' then -- 初心者禮包的紅水
-        rem := rem || jsonb_build_object('pot_r', coalesce((rem ->> 'pot_r')::integer, 0) + least(greatest((c -> 'pot' ->> 'gift')::integer, 0), 999));
+    if nov1 and jsonb_typeof(c -> 'pot' -> 'gift') = 'number' then -- 初心者禮包的紅水（舊格式：數字＝紅水瓶數）
+        rem := rem || jsonb_build_object('pot_r', coalesce((rem ->> 'pot_r')::integer, 0) + least(greatest((c -> 'pot' ->> 'gift')::integer, 0), 99999));
+    elsif nov1 and jsonb_typeof(c -> 'pot' -> 'gift') = 'object' then -- v1.18.1：{ 藥水: 瓶數 }，只認設定裡的治癒藥水
+        for key in select x from jsonb_array_elements_text(coalesce(c -> 'pot' -> 'list', '[]'::jsonb)) t(x) loop
+            continue when jsonb_typeof(c -> 'pot' -> 'gift' -> key) <> 'number';
+            rem := rem || jsonb_build_object(key, coalesce((rem ->> key)::integer, 0) + least(greatest((c -> 'pot' -> 'gift' ->> key)::integer, 0), 99999));
+        end loop;
     end if;
     if jsonb_typeof(d -> 'bag') = 'array' then
         for i in 0 .. jsonb_array_length(d -> 'bag') - 1 loop
@@ -10506,3 +10515,74 @@ revoke execute on function public._fr_cfg(), public._fr_on(text, jsonb, text), p
 revoke execute on function public.friend_list(), public.friend_req(text), public.friend_act(text, text) from public, anon;
 grant execute on function public.friend_list(), public.friend_req(text), public.friend_act(text, text) to authenticated;
 -- @friend-end
+
+-- @ng-begin
+-- ───────────────────────── 命危・死騎降臨（v1.18.1：新手第一次普通通關的保護） ─────────────────────────
+-- 帳號還沒有任何普通難度的首次通關時，出征普通副本的那一場有「死騎降臨」的資格：角色快倒下時，死亡騎士的力量降臨救下他（用戶端演出，見 game.js 的 ngGo）。
+--   * 資格只由伺服器在開場時決定（ng_roll）：帳號沒有普通難度的首次通關（run_firsts diff 0，或存檔裡的通關數）、這一場是普通難度、不是測試場次、開場 2 分鐘內才問。
+--     以帳號為單位：換職業、換裝置、訪客綁定 Google 都是同一個帳號，不會重新拿到資格；通關後（run_firsts 有紀錄）永久結束。
+--   * 濫用上限：真的降臨過（ng = 2）的場次每個帳號最多 max 場（預設 3），之後的場次沒有資格——反覆半途離開不能無限拿到保護。
+--   * 這一場的戰利品、金幣、JOB 經驗照一般規則結算（保護只是不讓角色倒下，不加任何收益）；
+--     有資格的場次不寫通關秒數紀錄（submit_clear 跳過，最快通關與資產監控不受影響）。
+--   * 降臨時用戶端登記一次（ng_fire，不等回覆、不擋戰鬥、沒有全服廣播）。戰鬥在用戶端執行，伺服器只保證資格與次數。
+--   * 設定 game_config 'ng'：on（正式站／Beta 各自 off／tester／all）、max、form（變身）、secs（第一次降臨的秒數）、re（之後每次再臨的秒數）。
+alter table public.runs add column if not exists ng smallint not null default 0; -- 0 沒有資格／1 有資格／2 死騎降臨過
+insert into public.game_config (k, v) values ('ng', '{"on":{"prod":"off","beta":"all"},"max":3,"form":"dk","secs":90,"re":30}'::jsonb) on conflict (k) do nothing;
+create or replace function public._ng_cfg() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select g.v from public.game_config g where g.k = 'ng'), '{}'::jsonb)
+$$;
+
+-- 出征後呼叫一次。回傳 { ok: true, ng: { f 變身, secs, re } | null } 或 { ok: false, reason: banned | off | norun }
+create or replace function public.ng_roll(p_run uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    c   jsonb := public._ng_cfg();
+    r   public.runs;
+    sv  jsonb;
+    f   text := coalesce(nullif(c ->> 'form', ''), 'dk');
+    res jsonb;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not public._aw_on(p.role, c) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    select * into r from public.runs where id = p_run and user_id = uid for update;
+    if not found or r.settled_at is not null or r.is_test then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    res := jsonb_build_object('ok', true, 'ng', jsonb_build_object('f', f, 'secs', least(greatest(coalesce((c ->> 'secs')::integer, 90), 30), 180), 're', least(greatest(coalesce((c ->> 're')::integer, 30), 10), 90)));
+    if r.ng > 0 then return res; end if; -- 同一場重問（網路重送）：同樣的答案
+    if r.diff <> 0 or r.started_at < now() - interval '2 minutes' then return jsonb_build_object('ok', true, 'ng', null); end if;
+    if exists (select 1 from public.run_firsts x where x.user_id = uid and x.diff = 0) then return jsonb_build_object('ok', true, 'ng', null); end if;
+    select s.data into sv from public.saves s where s.user_id = uid;
+    if exists (select 1 from jsonb_each(case when jsonb_typeof(sv -> 'dg') = 'object' then sv -> 'dg' else '{}'::jsonb end) e
+               where jsonb_typeof(e.value) = 'object' and jsonb_typeof(e.value -> 'clear') = 'number' and (e.value ->> 'clear')::numeric > 0) then
+        return jsonb_build_object('ok', true, 'ng', null); -- 存檔裡已經有通關（首次通關紀錄之前的老玩家）
+    end if;
+    if (select count(*) from public.runs x where x.user_id = uid and x.ng = 2) >= greatest(coalesce((c ->> 'max')::integer, 3), 0) then return jsonb_build_object('ok', true, 'ng', null); end if;
+    update public.runs set ng = 1 where id = p_run;
+    return res;
+end $$;
+
+-- 降臨的當下登記一次（重送無害）。回傳 { ok: true } 或 { ok: false, reason: none }
+create or replace function public.ng_fire(p_run uuid, p_t integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    r   public.runs;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into r from public.runs where id = p_run and user_id = uid for update;
+    if not found or r.ng = 0 then
+        if found then perform public._flag(uid, 'ng_forge', 2, public._today(), jsonb_build_object('run', p_run)); end if; -- 沒有資格的場次要求登記：正常的用戶端不會發生
+        return jsonb_build_object('ok', false, 'reason', 'none');
+    end if;
+    if r.ng = 1 then update public.runs set ng = 2 where id = p_run; end if;
+    return jsonb_build_object('ok', true);
+end $$;
+
+revoke execute on function public._ng_cfg() from public, anon, authenticated;
+revoke execute on function public.ng_roll(uuid), public.ng_fire(uuid, integer) from public, anon;
+grant execute on function public.ng_roll(uuid), public.ng_fire(uuid, integer) to authenticated;
+-- @ng-end

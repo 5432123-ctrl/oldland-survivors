@@ -13,6 +13,7 @@
     // 裝備組合：tools/power-calc.mjs 用 src/loot.js 實際裝備算出的套裝能力（騎士；法師的數字相近）。atk 是固定攻擊力（v70 起）
     const GEAR = {
         none: {},                                                                                         // 新手：沒有裝備
+        wood: { atk: 4 }, // 新帳號：只有任務送的木製武器（木劍／木杖／木弓／木刀）
         white: { atk: 5, hp: 40, def: 2.5, spd: 2, regen: 0.05 },                                         // 一身白裝 +0
         green4: { atk: 15, hp: 80, def: 6, spd: 5, regen: 0.1, crit: 3, magnet: 10 },                    // 綠裝 +4（適度強化，v1.11.0 平衡校準用的估計值）
         blue5: { atk: 30, crit: 8, hp: 122, def: 12, regen: 0.18, spd: 9, dmg: 10, critd: 15, magnet: 20 }, // 藍裝 +5
@@ -247,7 +248,7 @@
             xpEff: T.xpD ? +(T.xpP / T.xpD * 100).toFixed(0) : 0, goldEff: T.cD ? +(T.cP / T.cD * 100).toFixed(0) : 0, goldDrop: T.cD | 0,
             pDrop: ['pot_r', 'pot_o', 'pot_w'].map((k) => pd[k] | 0).join('/'), pGot: ['pot_r', 'pot_o', 'pot_w'].map((k) => pp[k] | 0).join('/'),
             pLeft: potN && G.pot ? ['pot_r', 'pot_o', 'pot_w'].map((k) => (G.pot.have[k] - G.pot.used[k]) | 0).join('/') : '', pickDmg: Math.round(pickDmg), slowF: slow, // pLeft：帶出去的＋撿到的－喝掉的
-            tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0 })
+            tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0, lootK: (G.loot || []).map((x) => x[0] + (x[1] > 1 ? '*' + x[1] : '')).join(',') })
         void have0
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
         Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })

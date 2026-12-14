@@ -195,28 +195,56 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     r = await call(T, 'run_claim', { p_rev: (await getSave(T)).rev }); ok(r.ok && r.n === 0, '再補領一次不會重複給')
     ok(await econ('pot_got:pot_r', 'goblin@0') >= 12, '經濟統計：各副本・難度撿到的藥水（pot_got）')
 }
-// ── 初心者禮包：附送 pot.gift 瓶紅水（第一次領的那次存檔才放行），領過不能清掉標記重領
+// ── 初心者禮包：附送 pot.gift 的治癒藥水（v1.18.1：紅 3000・橙 500・白 200；每格最多 999 瓶，分成好幾格；第一次領的那次存檔才放行），領過不能清掉標記重領
 {
-    ok(PT.gift === 200, '初心者禮包附送 200 瓶紅水', PT.gift)
+    const G0 = { pot_r: 3000, pot_o: 500, pot_w: 200 }
+    ok(JSON.stringify(PT.gift) === JSON.stringify(G0), '初心者禮包附送 紅 3000・橙 500・白 200', PT.gift)
     const fresh = { ep: 1, gold: 0, bag: Array(C.bag).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {} }
-    const gifted = (n) => ({ ...fresh, uid: 2, gift: { novice: 1 }, bag: bagOf([{ u: 1, k: 'nb_box' }, { u: 2, k: 'pot_r', n }]) })
+    const split = (k, n, u0) => { const r = []; for (let m = n, i = 0; m > 0; m -= 999, i++) r.push({ u: u0 + i, k, n: Math.min(m, 999) }); return r }
+    const gifted = (r, o = 500, w = 200) => ({ ...fresh, uid: 40, gift: { novice: 1 }, bag: bagOf([{ u: 1, k: 'nb_box' }, ...split('pot_r', r, 2), ...split('pot_o', o, 20), ...split('pot_w', w, 30)]) })
+    const pots = (d) => [cnt(d, 'pot_r'), cnt(d, 'pot_o'), cnt(d, 'pot_w')].join('/')
+    ok(gifted(3000).bag.filter((o) => o && o.k === 'pot_r').map((o) => o.n).join(',') === '999,999,999,3', '紅 3000 瓶放成 4 格（999・999・999・3），每格不超過堆疊上限')
     for (const [who, uid] of [['Google 帳號', await user('newbie@example.com')], ['訪客帳號', await anon()]]) {
-        await call(uid, 'account_bootstrap', {}); await db.query(`update public.profiles set role = 'tester' where id = $1`, [uid])
+        await call(uid, 'account_bootstrap', {})
         await call(uid, 'save_put', { p_data: fresh, p_rev: 0 }); let s = await getSave(uid)
-        let r = await call(uid, 'save_put', { p_data: gifted(200), p_rev: s.rev }); s = await getSave(uid)
-        ok(r.ok && cnt(s.data, 'pot_r') === 200 && cnt(s.data, 'nb_box') === 1 && s.data.gift.novice === 1, `${who}：第一次領禮包：補給箱＋200 瓶紅水`, r)
-        r = await call(uid, 'save_put', { p_data: { ...s.data, gift: {}, bag: bagOf([{ u: 1, k: 'nb_box' }, { u: 2, k: 'pot_r', n: 400 }]) }, p_rev: s.rev }); s = await getSave(uid)
-        ok(cnt(s.data, 'pot_r') === 200 && s.data.gift.novice === 1, `${who}：清掉領取標記再領一次：標記改回、紅水不增加`, { r, n: cnt(s.data, 'pot_r') })
-        r = await call(uid, 'save_put', { p_data: { ...s.data, bag: bagOf([{ u: 1, k: 'nb_box' }, { u: 2, k: 'pot_r', n: 400 }]) }, p_rev: s.rev }); s = await getSave(uid)
-        ok(cnt(s.data, 'pot_r') === 200, `${who}：領過之後不能再多變出紅水`)
+        let r = await call(uid, 'save_put', { p_data: gifted(3000), p_rev: s.rev }); s = await getSave(uid)
+        ok(r.ok && pots(s.data) === '3000/500/200' && cnt(s.data, 'nb_box') === 1 && s.data.gift.novice === 1 && s.data.bag.every((o) => !o || (o.n || 1) <= 999), `${who}：第一次領禮包：補給箱＋紅 3000・橙 500・白 200`, r)
+        r = await call(uid, 'save_put', { p_data: { ...s.data, gift: {}, bag: gifted(5994, 999, 999).bag }, p_rev: s.rev }); s = await getSave(uid)
+        ok(pots(s.data) === '3000/500/200' && s.data.gift.novice === 1, `${who}：清掉領取標記再領一次：標記改回、藥水不增加`, { r, n: pots(s.data) })
+        r = await call(uid, 'save_put', { p_data: { ...s.data, bag: gifted(5994, 999, 999).bag }, p_rev: s.rev }); s = await getSave(uid)
+        ok(pots(s.data) === '3000/500/200', `${who}：領過之後不能再多變出藥水`)
+        r = await call(uid, 'save_put', { p_data: { ...s.data, set: { snd: 0 } }, p_rev: s.rev }); s = await getSave(uid)
+        ok(r.ok && pots(s.data) === '3000/500/200' && s.data.set && s.data.set.snd === 0, `${who}：領完後一般存檔照常（藥水不被誤刪）`, r)
     }
-    const U = await user('greedy@example.com'); await call(U, 'account_bootstrap', {}); await db.query(`update public.profiles set role = 'tester' where id = $1`, [U])
+    { // 背包放不下的部分放暫存箱（用戶端 lootStore）：伺服器把背包＋暫存箱一起算
+        const B = await anon(); await call(B, 'account_bootstrap', {}); await call(B, 'save_put', { p_data: fresh, p_rev: 0 }); let s = await getSave(B)
+        const g = gifted(3000); const bag = g.bag.slice(), box = []
+        for (let i = 0; i < bag.length; i++) if (bag[i] && bag[i].k === 'pot_r' && bag[i].n === 999 && box.length < 2) { box.push(bag[i]); bag[i] = null }
+        const r = await call(B, 'save_put', { p_data: { ...g, bag, box }, p_rev: s.rev }); s = await getSave(B)
+        ok(r.ok && pots(s.data) === '3000/500/200' && (s.data.box || []).length === 2, '一部分放在暫存箱：照樣全部放行', { r, n: pots(s.data) })
+    }
+    // 已經領過舊版禮包（紅 200 或 紅 500・橙 100・白 50）的帳號：不補發
+    {
+        const OLD = await user('veteran@example.com'); await call(OLD, 'account_bootstrap', {})
+        await call(OLD, 'save_put', { p_data: fresh, p_rev: 0 }); await setSave(OLD, { ...fresh, uid: 5, gift: { novice: 1 }, bag: bagOf([{ u: 2, k: 'pot_r', n: 120 }]) }); let s = await getSave(OLD)
+        const r = await call(OLD, 'save_put', { p_data: { ...s.data, bag: gifted(3000).bag }, p_rev: s.rev }); s = await getSave(OLD)
+        ok(pots(s.data) === '120/0/0' && cnt(s.data, 'nb_box') === 0, '已經領過舊版禮包的帳號：不會再收到新禮包的藥水', { r, n: pots(s.data) })
+    }
+    const U = await user('greedy@example.com'); await call(U, 'account_bootstrap', {})
     await call(U, 'save_put', { p_data: fresh, p_rev: 0 }); let s = await getSave(U)
-    await call(U, 'save_put', { p_data: gifted(999), p_rev: s.rev }); s = await getSave(U)
-    ok(cnt(s.data, 'pot_r') === 200, '第一次領時多報（999 瓶）：只給 200', cnt(s.data, 'pot_r'))
-    const Q = await user('public@example.com'); await call(Q, 'account_bootstrap', {}); await call(Q, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(Q)
-    await call(Q, 'save_put', { p_data: gifted(200), p_rev: s.rev }); s = await getSave(Q)
-    ok(cnt(s.data, 'pot_r') === 200 && cnt(s.data, 'nb_box') === 1, '公開後：一般玩家（正式設定）第一次領禮包也有 200 瓶紅水', cnt(s.data, 'pot_r'))
+    await call(U, 'save_put', { p_data: gifted(9990, 999, 999), p_rev: s.rev }); s = await getSave(U)
+    ok(pots(s.data) === '3000/500/200', '第一次領時多報（紅 9990・橙 999・白 999）：只給 3000/500/200', pots(s.data))
+    // 舊版用戶端（禮包只給 200 瓶紅水）在新設定下：照樣放行它給的量
+    const W = await anon(); await call(W, 'account_bootstrap', {}); await call(W, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(W)
+    await call(W, 'save_put', { p_data: { ...fresh, uid: 3, gift: { novice: 1 }, bag: bagOf([{ u: 1, k: 'nb_box' }, { u: 2, k: 'pot_r', n: 200 }]) }, p_rev: s.rev }); s = await getSave(W)
+    ok(pots(s.data) === '200/0/0' && cnt(s.data, 'nb_box') === 1 && s.data.gift.novice === 1, '舊版用戶端（禮包 200 瓶紅水）：照常領取', pots(s.data))
+    // 舊格式（數字＝紅水瓶數）仍然相容
+    const cfg0 = (await db.query(`select k, v from public.game_config where k in ('loot', 'loot_beta')`)).rows
+    await db.query(`update public.game_config set v = jsonb_set(v, '{pot,gift}', '200') where k in ('loot', 'loot_beta')`)
+    const O = await user('oldfmt@example.com'); await call(O, 'account_bootstrap', {}); await call(O, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(O)
+    await call(O, 'save_put', { p_data: gifted(3000), p_rev: s.rev }); s = await getSave(O)
+    ok(pots(s.data) === '200/0/0', '舊格式 pot.gift = 200：只放行 200 瓶紅水（所以正式站要先換設定、再換用戶端）', pots(s.data))
+    for (const x of cfg0) await db.query(`update public.game_config set v = $2 where k = $1`, [x.k, x.v])
 }
 // ── 經濟統計
 {
