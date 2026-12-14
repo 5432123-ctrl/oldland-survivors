@@ -1455,7 +1455,7 @@ const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.18.0'
+const BUILD = '1.19.0'
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -10090,7 +10090,7 @@ for (const id of ['#chatLog', '#bcLog']) {
 //    裝備能力、覺醒、道具說明用和自己的裝備視窗同一套程式算（itemSt／awCalc／itemTipHtml），不採信封包或用戶端自己說的。
 //    同一位勇者 60 秒內再開沿用上次的結果（最多記 20 位），不重複查詢。帳號 id、語音代號、背包、倉庫、金幣都不在回應裡。
 //    角色圖：畫面上本來就有的直接用；沒有的才下載，關閉時釋放（自己的職業、城鎮裡正在畫的人用到的不釋放）。
-const CV_WHY = { gone: '找不到這位勇者：可能已經改名，或這個角色目前無法查看。', bad: '找不到這位勇者。', banned: '目前無法查看勇者資訊。', off: '查看勇者資訊還在測試中，敬請期待。' }
+const CV_WHY = { gone: '找不到這位勇者：可能已經改名，或這個角色目前無法查看。', bad: '找不到這位勇者。', banned: '目前無法查看勇者資訊。', off: '查看勇者資訊還在測試中，敬請期待。', slow: '查看得太頻繁了，請稍等一分鐘再試。' }
 const cvOpenNow = () => CV.on
 function cvOpen(name) {
     name = cleanText(name, 20); if (!name) return
