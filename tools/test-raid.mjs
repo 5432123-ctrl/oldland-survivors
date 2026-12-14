@@ -8,7 +8,7 @@ import { boot } from './pg-mock.mjs'
 const { db, rpc, user, anon } = await boot()
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
-const BETA = 'beta.213.0', PROD = 'prod.155.0' // Beta 的團本最低用戶端版本 raid.cv.beta = 213（團本 1.20）
+const BETA = 'beta.227.0', PROD = 'prod.155.0' // Beta 的團本最低用戶端版本 raid.cv.beta = 227（v1.18.3 封包簽章；團本 1.20 時是 213）
 const call = async (uid, fn, args = {}, cl = BETA) => { const r = await rpc(uid, fn, args, cl); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
 const one = async (q, a) => (await db.query(q, a)).rows[0]
 const mkSave = (o = {}) => ({ ep: 1, gold: 100, dia: 0, bag: Array(48).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {}, ...o })
@@ -72,7 +72,7 @@ ok(tw.getUTCDay() === 1 && tw.getUTCHours() === 0 && tw.getUTCMinutes() === 0 &&
 // ── 2. 自行組隊 ──
 r = await call(A, 'raid_create', { p_boss: 'nope', p_pub: false }); ok(r.reason === 'bad', '不存在的 BOSS：bad', r)
 r = await call(A, 'raid_create', { p_boss: 'gobking', p_pub: false })
-ok(r.ok && r.room && r.room.lead && r.room.mem.length === 1 && r.room.mem[0].r && /^[0-9A-F]{6}$/.test(r.room.code) && r.room.key.length === 64, '建立隊伍：隊長、已準備、有代碼與頻道', r.room)
+ok(r.ok && r.room && r.room.lead && r.room.mem.length === 1 && r.room.mem[0].r && /^[0-9A-F]{6}$/.test(r.room.code) && r.room.key === null, '建立隊伍：隊長、已準備、有代碼；房間金鑰開戰前不發（v1.18.3）', r.room)
 const room1 = r.room.id, code1 = r.room.code
 r = await call(A, 'raid_start'); ok(r.reason === 'few', '一個人不能開戰', r)
 r = await call(B, 'raid_state', { p_list: true }); ok(r.list.length === 0, '不公開的隊伍不在清單上', r.list)

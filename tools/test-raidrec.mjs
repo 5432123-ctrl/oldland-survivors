@@ -8,7 +8,7 @@ import { boot } from './pg-mock.mjs'
 const { db, rpc, user, anon } = await boot()
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
-const BETA = 'beta.213.0', OLDB = 'beta.212.0', PROD = 'prod.212.0'
+const BETA = 'beta.227.0', OLDB = 'beta.226.0', PROD = 'prod.212.0' // v1.18.3：Beta 團本要求 227（封包簽章）
 const call = async (uid, fn, args = {}, cl = BETA) => { const r = await rpc(uid, fn, args, cl); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
 const one = async (q, a) => (await db.query(q, a)).rows[0]
 const mkSave = (o = {}) => ({ ep: 1, gold: 100, dia: 0, bag: Array(48).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {}, ...o })
@@ -27,10 +27,10 @@ const posts = async () => (await db.query(`select * from public.world_bc where k
 // ── 1. 設定與最低版本 ──
 let c0 = (await one(`select v from public.game_config where k = 'raid'`)).v
 ok(c0.rec && c0.rec.on.prod === 'off' && c0.rec.on.beta === 'tester' && c0.rec.gap === 60 && c0.rec.max === 4 && c0.rec.win === 600, '預設：招募訊息正式站關閉、Beta 測試玩家；60 秒／10 分鐘 4 則', c0.rec)
-ok(c0.cv && c0.cv.beta === 213 && c0.cv.prod === undefined, '最低用戶端版本只設定 Beta（213），正式站不限制', c0.cv)
+ok(c0.cv && c0.cv.beta === 227 && c0.cv.prod === undefined, '最低用戶端版本只設定 Beta（227），正式站不限制', c0.cv)
 let r = await call(A, 'raid_state', {}, OLDB)
 ok(r.ok === false && r.reason === 'cv', 'Beta 舊版用戶端（212）：團本大廳回 cv', r)
-r = await call(A, 'raid_state', {}, BETA); ok(r.ok && r.on, 'Beta 新版用戶端（213）：正常', r.reason)
+r = await call(A, 'raid_state', {}, BETA); ok(r.ok && r.on, 'Beta 新版用戶端（227）：正常', r.reason)
 await db.query(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'raid'`) // 正式站團本已公開（v1.14.0）
 r = await call(P, 'raid_state', {}, PROD); ok(r.ok && r.on, '正式站舊版用戶端（212）：不受影響', r.reason)
 r = await call(P, 'raid_state', {}, 'garbage'); ok(r.ok && r.on, '沒有版本標頭（當成 prod.0）：正式站不受影響', r.reason)
@@ -116,7 +116,8 @@ ok(!r.rows[0].a && r.rows[0].b, '權限：只有登入的帳號', r.rows[0])
     const fdef = `select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`
     const before = (await one(fdef)).h, cfg0 = (await one(`select v from public.game_config where k = 'raid'`)).v, bc0 = (await posts()).length
     const maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8') // v1.18.2 停機維護改了團本段落的函式：正式資料庫依序執行
-    await db.exec(patch); await db.exec(maint); await db.exec(patch); await db.exec(maint)
+    const sec = fs.readFileSync(new URL('../supabase/patch-1183.sql', import.meta.url), 'utf8') // v1.18.3 安全稽核也改了團本段落的函式（_raid_view、raid_start、raid_end）
+    await db.exec(patch); await db.exec(maint); await db.exec(sec); await db.exec(patch); await db.exec(maint); await db.exec(sec)
     const cfg1 = (await one(`select v from public.game_config where k = 'raid'`)).v
     ok((await one(fdef)).h === before && JSON.stringify(cfg1) === JSON.stringify(cfg0) && (await posts()).length === bc0, '更新檔重複執行兩次：函式、設定（不覆蓋已調整的值）、資料都不變')
     const rb = fs.readFileSync(new URL('../supabase/patch-raidrec-rollback.sql', import.meta.url), 'utf8')

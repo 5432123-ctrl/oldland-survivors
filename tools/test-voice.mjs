@@ -310,7 +310,7 @@ let tokT, vidT
     // 2026-12-14：社群安全（patch-social.sql）改了語音段落裡的 voice_report、gm_voice_list，並新增 voice_reports 的欄位——
     //   正式資料庫的順序是 patch-voice.sql → patch-social.sql，所以「更新檔」＝兩個依序執行（social 引用語音的資料表，必須在語音之後）
     //   2026-12-14 v1.18.2：停機維護（patch-maint.sql）改了 voice_status、voice_token（語音暫停）——接在最後
-    const social = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8'), maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8'), patch = patch0 + '\n' + social + '\n' + maint
+    const social = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8'), maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8'), sec1183 = fs.readFileSync(new URL('../supabase/patch-1183.sql', import.meta.url), 'utf8'), patch = patch0 + '\n' + social + '\n' + maint + '\n' + sec1183 // v1.18.3 安全稽核改了 spec_join 等函式，也接在最後
     const sec = schema.slice(schema.indexOf('-- @voice-begin'), schema.indexOf('-- @voice-end') + 13)
     const blocks = sec.split(/(?=\ncreate or replace function )/).map((b) => (b.startsWith('\ncreate') && b.includes('\nend $$;') ? b.slice(0, b.indexOf('\nend $$;') + 8) : b))
     ok(blocks.length > 20 && blocks.every((b) => patch0.includes(b) || social.includes(b.replace(/^\n/, '')) || maint.includes(b.replace(/^\n/, ''))), 'schema.sql 的語音段落：每一段都原樣出現在 patch-voice.sql 或之後的 patch-social.sql／patch-maint.sql（產生後沒有手改）', blocks.filter((b) => !patch0.includes(b) && !social.includes(b.replace(/^\n/, '')) && !maint.includes(b.replace(/^\n/, ''))).map((b) => b.slice(0, 80)))

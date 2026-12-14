@@ -19,7 +19,7 @@ export async function boot(opts = {}) {
     await db.exec(`
         create role anon nologin; create role authenticated nologin; create role service_role nologin;
         create schema auth;
-        create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false);
+        create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false, email_confirmed_at timestamptz default now());
         create table auth.refresh_tokens (id bigint generated always as identity primary key, session_id uuid, created_at timestamptz not null default now()); -- 訪客跨瀏覽器接續用：看某個登入工作階段有沒有換過憑證
         create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
         grant usage on schema auth, public to anon, authenticated;

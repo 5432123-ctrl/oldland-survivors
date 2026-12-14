@@ -240,5 +240,31 @@ await ago(r.id)
 await regen()
 ok((await call(null, 'ops_state', {})).mode === 'normal' && (await runStart(Q)).ok !== undefined, '一般重啟到點：不進入維護')
 
+// ── 12. v1.18.3（T-B24）：新世代的最低版本不會低於上一世代
+{
+    await db.query(`update public.restarts set min_v = 0 where ch in ('prod', 'beta')`) // 從乾淨的狀態開始
+    let r = await rsSet(GM, { p_minutes: 0, p_maint: 15, p_lock: 0, p_reason: '版本限制測試 1' }); await regen()
+    r = await call(GM, 'gm_maint_end', { p_id: r.id, p_reason: '完成', p_min_v: 230 }) // 勾「要求最新版本」
+    ok(r.ok && +(await call(null, 'restart_state', { p_ch: 'prod' })).min_v === 230, '結束維護時勾要求版本：最低版本提高到 230')
+    r = await rsSet(GM, { p_minutes: 0, p_maint: 15, p_lock: 0, p_reason: '版本限制測試 2' }); await regen() // 新世代，排定時沒填版本
+    ok(+(await call(null, 'restart_state', { p_ch: 'prod' })).min_v === 230, '新的停機維護（沒填版本）：新世代沿用 230，不會變成 0')
+    r = await call(GM, 'gm_maint_end', { p_id: r.id, p_reason: '完成' }) // 不勾
+    let st = await call(null, 'restart_state', { p_ch: 'prod' })
+    ok(r.ok && +st.min_v === 230, '結束維護時沒勾：保留維護前已生效的 230', st)
+    ok((await runStart(Q, cl('prod', 229))).reason === 'restart', '舊版（229）在維護後仍被擋')
+    ok((await runStart(Q, cl('prod', 230))).ok, '230 可以出征')
+    r = await call(GM, 'gm_restart_set', { p_ch: 'prod', p_minutes: 1, p_reason: '一般重啟', p_msg: '', p_min_v: 0, p_lock: 0 }); await ago(r.id); await regen()
+    ok(+(await call(null, 'restart_state', { p_ch: 'prod' })).min_v === 230, '一般重啟（版本 0）也不降低最低版本')
+    r = await call(GM, 'gm_restart_set', { p_ch: 'prod', p_minutes: 1, p_reason: '版本更新', p_msg: '', p_min_v: 232, p_lock: 0 }); await ago(r.id); await regen()
+    ok(+(await call(null, 'restart_state', { p_ch: 'prod' })).min_v === 232, '重啟時填更高的版本：提高到 232')
+    r = await call(GM, 'gm_restart_set', { p_ch: 'prod', p_minutes: 1, p_reason: '版本填低', p_msg: '', p_min_v: 100, p_lock: 0 }); await ago(r.id); await regen()
+    ok(+(await call(null, 'restart_state', { p_ch: 'prod' })).min_v === 232, '重啟時填了比較低的版本：不降低（取最大值）')
+    r = await call(GM, 'gm_restart_set', { p_ch: 'prod', p_minutes: 30, p_reason: '取消的重啟', p_msg: '', p_min_v: 999, p_lock: 0 })
+    await call(GM, 'gm_restart_cancel', { p_id: r.id })
+    ok(+(await call(null, 'restart_state', { p_ch: 'prod' })).min_v === 232, '取消的重啟不影響最低版本')
+    const b = await call(null, 'restart_state', { p_ch: 'beta' })
+    ok(+b.min_v === 0, 'Beta 的最低版本不受正式站影響', b)
+}
+
 console.log(`\n${n - fails}/${n} 通過`)
 process.exit(fails ? 1 : 0)
