@@ -18,12 +18,13 @@ let fails = 0; const ok = (c, m, x) => { if (!c) { fails++; console.log('✗ ' +
 const same = (a, b, k) => JSON.stringify(a[k]) === JSON.stringify(b[k])
 const CUR = await boot(), OLD = await boot({ sql: [old, loot] })
 const sCur = await snap(CUR.db), sOld0 = await snap(OLD.db)
-await OLD.db.exec(patch); await OLD.db.exec(patch)
+const ops = rd('../supabase/patch-opsdata.sql'), opsRb = rd('../supabase/patch-opsdata-rollback.sql') // 之後的營運數據接口 v1：正式資料庫依序執行，還原時倒過來
+await OLD.db.exec(patch); await OLD.db.exec(patch); await OLD.db.exec(ops); await OLD.db.exec(ops)
 const sUp = await snap(OLD.db)
 ok(!diff(sCur, sUp).length, 'v1.18.2 ＋ 更新檔（兩次）：函式與權限和現在的 schema.sql 完全相同', diff(sCur, sUp))
 ok(same(sUp, sCur, 'all'), '全部設定相同（含團本 cv.beta 227）', sUp.all.filter((x, i) => JSON.stringify(x) !== JSON.stringify(sCur.all[i])))
 ok(same(sUp, sCur, 'tb') && same(sUp, sCur, 'col'), '資料表、RLS、表權限、欄位（runs.sup）相同')
-await OLD.db.exec(rb); await OLD.db.exec(rb)
+await OLD.db.exec(opsRb); await OLD.db.exec(rb); await OLD.db.exec(rb)
 const sDown = await snap(OLD.db)
 const d = diff(sOld0, sDown)
 const keep = ['_backup_save(uuid,text)', '_enh_clamp(jsonb,jsonb)'] // 撤銷的權限刻意不還原

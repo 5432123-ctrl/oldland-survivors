@@ -299,20 +299,22 @@ alter role ops_reader noinherit nosuperuser nocreatedb nocreaterole noreplicatio
 alter role ops_reader set default_transaction_read_only = on;
 alter role ops_reader set statement_timeout = '90s';
 alter role ops_reader set idle_in_transaction_session_timeout = '60s';
-alter role ops_reader set idle_session_timeout = '10min';
 grant usage on schema public to ops_reader;
 grant execute on function public.ops_snapshot(), public.ops_attribution() to ops_reader;
--- 權限檢查：public 裡 ops_reader 只能執行這兩個函式、任何 schema 的資料表都不能讀寫、不屬於任何角色、沒有管理屬性。任何一項不成立 → 整份失敗（交易還原）
+-- 權限檢查：public 裡 ops_reader 只能執行這兩個函式、任何 schema 的資料表都不能讀寫、不能在任何 schema 建立物件、不屬於任何角色、沒有管理屬性。任何一項不成立 → 整份失敗（交易還原）
 do $$
 declare bad text;
 begin
     select string_agg(p.oid::regprocedure::text, ', ') into bad from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public' and has_function_privilege('ops_reader', p.oid, 'execute') and p.oid not in ('public.ops_snapshot()'::regprocedure, 'public.ops_attribution()'::regprocedure);
+        where n.nspname = 'public' and has_function_privilege('ops_reader', p.oid, 'execute') and p.oid not in ('public.ops_snapshot()'::regprocedure, 'public.ops_attribution()'::regprocedure)
+          and not (not p.prosecdef and exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')); -- 擴充套件的一般函式（例如本機 PostgreSQL 把 pgcrypto 裝在 public）以呼叫者權限執行，不算；Supabase 的擴充套件在 extensions
     if bad is not null then raise exception 'ops_reader 能執行預期外的函式（先 revoke from public 再套用）：%', bad; end if;
     select string_agg(c.oid::regclass::text, ', ') into bad from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast', 'extensions') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
           and (has_table_privilege('ops_reader', c.oid, 'select') or has_table_privilege('ops_reader', c.oid, 'insert') or has_table_privilege('ops_reader', c.oid, 'update') or has_table_privilege('ops_reader', c.oid, 'delete') or has_table_privilege('ops_reader', c.oid, 'truncate'));
     if bad is not null then raise exception 'ops_reader 能存取資料表：%', bad; end if;
+    select string_agg(n.nspname, ', ') into bad from pg_namespace n where n.nspname !~ '^pg_' and n.nspname <> 'information_schema' and has_schema_privilege('ops_reader', n.oid, 'create');
+    if bad is not null then raise exception 'ops_reader 能在 schema 建立物件（先 revoke create from public）：%', bad; end if;
     if exists (select 1 from pg_auth_members m where m.member = 'ops_reader'::regrole) then raise exception 'ops_reader 屬於其他角色'; end if;
     if exists (select 1 from pg_roles r where r.rolname = 'ops_reader' and (r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolreplication or r.rolbypassrls or r.rolinherit)) then raise exception 'ops_reader 有管理屬性'; end if;
 end $$;

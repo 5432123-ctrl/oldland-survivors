@@ -21,6 +21,9 @@ select c.oid::regclass as rel, c.relkind from pg_class c join pg_namespace n on 
 where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast') and c.relkind in ('r', 'p', 'v', 'm', 'f')
   and (has_table_privilege('public', c.oid, 'select') or has_table_privilege('public', c.oid, 'insert') or has_table_privilege('public', c.oid, 'update') or has_table_privilege('public', c.oid, 'delete')) order by 1;
 
+-- 【套用前】4b. PUBLIC 能建立物件的 schema（PostgreSQL 15 以後預設沒有；期望 0 列，否則更新檔最後的權限檢查會讓整份失敗）
+select n.nspname as schema from pg_namespace n where n.nspname !~ '^pg_' and n.nspname <> 'information_schema' and has_schema_privilege('public', n.oid, 'create') order by 1;
+
 -- 【套用前】5. 資料量（評估快照負載；只有數量與大小）
 select (select count(*) from public.profiles) as profiles, (select count(*) from public.saves) as saves,
     pg_size_pretty(pg_total_relation_size('public.saves')) as saves_size, (select count(*) from public.play_day) as play_day,
@@ -35,6 +38,9 @@ where n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privi
 select c.oid::regclass as rel from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
   and (has_table_privilege('ops_reader', c.oid, 'select') or has_table_privilege('ops_reader', c.oid, 'insert') or has_table_privilege('ops_reader', c.oid, 'update') or has_table_privilege('ops_reader', c.oid, 'delete')) order by 1;
+
+-- 【套用後】7b. ops_reader 能建立物件的 schema（期望 0 列）
+select n.nspname as schema from pg_namespace n where n.nspname !~ '^pg_' and n.nspname <> 'information_schema' and has_schema_privilege('ops_reader', n.oid, 'create') order by 1;
 
 -- 【套用後】8. 角色屬性、成員關係、預設值、密碼是否已設定（不顯示密碼）
 select r.rolname, r.rolsuper, r.rolinherit, r.rolcreaterole, r.rolcreatedb, r.rolreplication, r.rolbypassrls, r.rolconnlimit, r.rolcanlogin,

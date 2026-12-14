@@ -350,9 +350,9 @@
 - 2026-12-15（v1.18.3）：安全異常（`kind = 'security'`，`_sec_event`）已接上同一個推播（每小時最多 6 則），本機測試通過；**還沒實機收到**（等 Beta 上第一次觸發或用測試事件驗證）。其他種類（資產、交易、緊急維護）仍待接。
 
 #### T-B29 營運數據接口 v1 的正式部署與驗收 〔P2・等使用者決定〕
-- 背景：AI 營運部 OPS-001（含行銷部 XD-004）：玩家來源歸因（`profiles.ref／utm／ref_at`＋`account_ref`）、每日登入紀錄（`seen_day`）、唯讀角色 `ops_reader`（只能呼叫 `ops_snapshot`／`ops_attribution`）。2026-12-15 本機開發與測試完成（分支 `ops-data-v1`，未推送）：`tools/test-opsdata.mjs` 全部通過、權限稽核沒有新增可疑項目、瀏覽器實測歸因與登入紀錄。正式 migration 與用戶端部署**使用者還沒授權**（Beta 和正式服共用資料庫，上 Beta 也等於正式 migration）。
+- 背景：AI 營運部 OPS-001（含行銷部 XD-004）：玩家來源歸因（`profiles.ref／utm／ref_at`＋`account_ref`）、每日登入紀錄（`seen_day`）、唯讀角色 `ops_reader`（只能呼叫 `ops_snapshot`／`ops_attribution`）。2026-12-15 本機開發與測試完成（分支 `ops-data-v1`，未推送）：`tools/test-opsdata.mjs`（PGlite）與 `tools/test-opsdata-pg.mjs`（本機真的 PostgreSQL：真實密碼登入、角色切換、連線數、並行）全部通過、全部回歸測試沒有退步、權限稽核沒有新增可疑項目、瀏覽器實測歸因與登入紀錄。正式 migration 與用戶端部署**使用者還沒授權**（Beta 和正式服共用資料庫，上 Beta 也等於正式 migration）。
 - 做法：照交付報告〈七〉：唯讀查核【套用前】→ VPS `pre` 備份 → 核對 SHA-256 後套 `supabase/patch-opsdata.sql` → 查核【套用後】→ `?v=229`（內部更新，不升版、不發公告、不重啟）→ 經營者用 `tools/ops-reader-password.mjs` 設密碼並把連線字串交給營運部（不經 AI 對話與 Git）。
-- 沒有驗證到（部署時補）：真正的 Supabase／Supavisor 以 `ops_reader` 登入；正式服上 public 以外 schema 對 PUBLIC 開放的函式（查核第 3、6 段人工確認）；快照在正式服的實際耗時（查核第 11 段）；手機實機與 Google 登入流程中的歸因送出。
+- 沒有驗證到（部署時補）：真正的 Supabase／Supavisor 以 `ops_reader` 登入；正式服上 public 以外 schema 對 PUBLIC 開放的函式（查核第 3、6 段人工確認）；正式服有沒有 PUBLIC 能建立物件的 schema（查核第 4b 段；有的話更新檔會整份失敗，先回報）；快照在正式服的實際耗時（查核第 11 段）；手機實機與 Google 登入流程中的歸因送出。
 - 剩餘風險：憑證外洩可佔 2 條連線做耗 CPU 的查詢（緩解：建議鎖、停用指令 `alter role ops_reader nologin`、換密碼；可選 Network Restrictions，屬專案設定要使用者決定）；營運部沒放 Supabase 憑證檔時不驗證伺服器身分。
 - 上線後觀察：上線後第 2 天確認 `seen_day` 每日列數 ≈ 當天登入人數；第一個帶 `ref` 的新帳號出現後確認 `ref_at` 晚於 `created_at`（查核第 10 段）；上線後 7 天確認營運部每日自動取數成功、沒有 busy 或逾時。
 - 來源：`AI自我開發/營運數據接口/2026-12-15-營運數據接口v1-交付報告.md`。

@@ -310,7 +310,7 @@ let tokT, vidT
     // 2026-12-14：社群安全（patch-social.sql）改了語音段落裡的 voice_report、gm_voice_list，並新增 voice_reports 的欄位——
     //   正式資料庫的順序是 patch-voice.sql → patch-social.sql，所以「更新檔」＝兩個依序執行（social 引用語音的資料表，必須在語音之後）
     //   2026-12-14 v1.18.2：停機維護（patch-maint.sql）改了 voice_status、voice_token（語音暫停）——接在最後
-    const social = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8'), maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8'), sec1183 = fs.readFileSync(new URL('../supabase/patch-1183.sql', import.meta.url), 'utf8'), patch = patch0 + '\n' + social + '\n' + maint + '\n' + sec1183 // v1.18.3 安全稽核改了 spec_join 等函式，也接在最後
+    const social = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8'), maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8'), sec1183 = fs.readFileSync(new URL('../supabase/patch-1183.sql', import.meta.url), 'utf8'), patchOld = patch0 + '\n' + social + '\n' + maint + '\n' + sec1183, patch = patchOld + '\n' + fs.readFileSync(new URL('../supabase/patch-opsdata.sql', import.meta.url), 'utf8') // v1.18.3 安全稽核改了 spec_join 等函式，也接在最後；營運數據接口 v1（patch-opsdata.sql）改了 account_bootstrap，再接在後面（只用在現在的資料庫；下面「舊版資料庫」是截掉語音段落以後的人造版本，沒有備份段落，維持原本的更新檔順序）
     const sec = schema.slice(schema.indexOf('-- @voice-begin'), schema.indexOf('-- @voice-end') + 13)
     const blocks = sec.split(/(?=\ncreate or replace function )/).map((b) => (b.startsWith('\ncreate') && b.includes('\nend $$;') ? b.slice(0, b.indexOf('\nend $$;') + 8) : b))
     ok(blocks.length > 20 && blocks.every((b) => patch0.includes(b) || social.includes(b.replace(/^\n/, '')) || maint.includes(b.replace(/^\n/, ''))), 'schema.sql 的語音段落：每一段都原樣出現在 patch-voice.sql 或之後的 patch-social.sql／patch-maint.sql（產生後沒有手改）', blocks.filter((b) => !patch0.includes(b) && !social.includes(b.replace(/^\n/, '')) && !maint.includes(b.replace(/^\n/, ''))).map((b) => b.slice(0, 80)))
@@ -325,7 +325,7 @@ let tokT, vidT
     // 舊版資料庫（沒有語音段落）＋更新檔 ＝ 新版
     const old = schema.slice(0, schema.indexOf('-- @voice-begin'))
     const { db: db2 } = await boot({ sql: [old, fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')] })
-    await db2.exec(patch); await db2.exec(patch)
+    await db2.exec(patchOld); await db2.exec(patchOld)
     const d2 = (await db2.query(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname)) h, count(*)::int c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).rows[0]
     const cfg2 = (await db2.query(`select v from public.game_config where k = 'voice'`)).rows[0]
     ok(d2.h === d0.h && cfg2 && cfg2.v.on.prod === 'off' && cfg2.v.on.beta === 'tester', '舊版資料庫套兩次更新檔 ＝ 新版（正式站關閉、Beta 只開放測試玩家）', d2)
