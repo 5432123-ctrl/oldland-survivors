@@ -2237,7 +2237,7 @@ function killEnemy(e) {
     if (e.d.boss || e.elite) {
         const lordWin = G.gearOn && e.d.boss && e.tier === 2 && !G.won && !G.bd // 終局王：掉討伐寶箱（轉盤），不掉一般寶箱
         if (S && e.elite) S.ek++
-        if (!lordWin && (e.d.boss || e.ev || Math.random() < (F.ech ?? 1))) { dropAdd({ type: 'chest', x: e.x, y: e.y, t: 0 }); if (S) S.ch++ } // 戰地寶箱（只在這場有效的 BUFF，不是資產，伺服器不經手）：王與固定事件的精英（1:30、4:30 精英部隊，ev）必掉；混在怪群的隨機精英依難度的機率（ech）掉
+        if (!lordWin && (e.d.boss || e.ev || Math.random() < (F.ech ?? 1))) { dropAdd({ type: 'chest', x: e.x, y: e.y, t: 0, mag: false, ms: 0 }); if (S) S.ch++ } // 戰地寶箱（只在這場有效的 BUFF，不是資產，伺服器不經手）：王與固定事件的精英（1:30、4:30 精英部隊，ev）必掉；混在怪群的隨機精英依難度的機率（ech）掉
         for (let i = 0; i < (e.d.boss ? 10 : 3); i++) dropAdd({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
         if (S) S.cD += (e.d.boss ? 10 : 3) * 5 * F.coin
         if (G.gearOn) lootDrop(e) // 裝備與強化石：伺服器（帳號）或本機（訪客）擲骰
@@ -8129,6 +8129,13 @@ function updatePickups(dt) {
         if (it.hold) continue // 團本噴寶演出中：全部落地之前不吸、不撿
         const dx = p.x - it.x, dy = p.y - 14 - it.y, d = hyp(dx, dy) || 1
         if (it.pull && it.type === 'chest' && d < 30) it.pull = false // 吸收之卷吸過來的寶箱：到身邊就停（碰到就打開；選了「不開」的不會一直黏著）
+        // 戰地寶箱（菁英寶箱）的範圍吸取（2026-12-16）：和經驗寶石同一個拾取範圍（G.st.magnet）與同樣的加速度、最高速度；
+        // 掉落演出（0.5 秒）之後，玩家一進入範圍就開始往玩家飛，飛到身邊（30 以內）照原本的規則打開（只在戰鬥進行中、玩家活著）。
+        // 一旦開始吸就一直跟著玩家（和寶石一樣），不會吸到一半停在半路；打開時從清單移除，只會打開一次。討伐寶箱與其他道具的規則不變。
+        if (it.type === 'chest' && !it.pull && !p.dead && it.t > 0.5) {
+            if (!it.mag && d < mr) it.mag = true
+            if (it.mag && d > 0.5) { it.ms = Math.min((it.ms || 0) + dt * 1400, 760); const st = Math.min(it.ms * dt, Math.max(0, d - 6)); it.x += (dx / d) * st; it.y += (dy / d) * st }
+        }
         if (it.rest > 0) it.rest -= dt // 團本噴寶：剛開放拾取的戰利品先停在落點（走過去碰到仍可直接撿）
         else if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
         else if (((it.type === 'coin' || it.type === 'potion') && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
@@ -14341,7 +14348,7 @@ window.addEventListener('keydown', (e) => {
         return
     }
     if (Q.dlg) { Q.key(e); return }
-    if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); return }
+    if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); else if (e.code === 'KeyV' && !e.repeat && window.OL_VOICE) window.OL_VOICE.key(); return } // 職業公會裡語音照常：V 鍵開關麥克風
     if (setOpen()) { if (e.code === 'Escape' || e.code === 'KeyO') closeSet(); else if (e.code === 'KeyM') setMute(!save.mute); return } // 設定視窗開著：只處理關閉與靜音
     if (e.code === 'KeyO' && !e.repeat && v101On() && (state === 'town' ? !townBusy() : state === 'watch' || (!!G && !!BATTLE_ST[state]))) { openSet(); return }
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && BC.on) { e.preventDefault(); $('#bchatIn').focus(); return } // 聊天開著但輸入欄收起了：Enter 回到輸入欄
