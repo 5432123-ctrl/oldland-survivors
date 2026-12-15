@@ -2,7 +2,11 @@
 // 語音走自架的 LiveKit（wss://voice.oldland.tw）；進房憑證、人數、檢舉、禁言都由伺服器（supabase/schema.sql 的 @voice 段落）決定。
 //   * 這個檔案只有介面與連線控制（約 30 KB）；LiveKit SDK（src/livekit-client.umd.js，壓縮後約 170 KB）在玩家第一次按「加入語音」時才下載。
 //   * 和遊戲本體解耦：語音出任何問題（SDK 下載失敗、伺服器沒回應、麥克風被拒）都只影響語音自己，不擋登入、進城與戰鬥。
-//   * 打開語音面板不會暫停遊戲；收起面板、進入戰鬥都不會斷線（戰鬥中畫面右上角留一個小控制列：麥克風、人數、離開）。
+//   * 打開語音面板不會暫停遊戲；收起面板、進入戰鬥、轉職（職業公會／展示廳）都不會斷線（城鎮以外的畫面右上角留一個小控制列：麥克風、人數、離開）。
+//     語音的生命週期和角色、職業、場景分開（2026-12-16）：只有回到標題畫面、登出、換帳號、玩家自己按離開才會離開語音。
+//   * 手機鎖屏、切到其他 App 回來（2026-12-16）：自己管理語音的音訊環境（AudioContext），回到前景時檢查並恢復收聽；
+//     瀏覽器不讓自動恢復時，顯示「🔈 點此開聲音」並在玩家下一次點擊時恢復。恢復聲音不會碰麥克風（關著的麥克風不會被打開）。
+//   * 麥克風健康檢查：玩家開著的麥克風被系統停掉或中斷（iOS 來電、鎖屏、其他 App 搶麥克風）時，回到前景自動重新取得；玩家關掉的麥克風不會被打開。
 //   * 網路請求：人數只在城鎮裡、分頁在前景時查詢（每 30 秒；有人進出時另外提示一次）；戰鬥中不發出任何語音相關的請求
 //     （連線中斷時等回到城鎮或玩家自己點「重新連線」才重新要憑證）。語音本身的串流就是這個功能。
 //   * 不錄音、不保存任何語音內容；麥克風預設關閉，關閉時麥克風真的釋放（手機的錄音指示燈會熄滅）。
@@ -22,6 +26,7 @@
         h: null, uid: null, mode: '', open: false, st: null, stAt: 0, stBusy: false, stNext: 0, rqT: 0, hintAt: 0, hintT: 0,
         lk: null, room: null, phase: 'idle', want: false, mic: false, micBusy: false, deaf: false, micDeaf: false, me: null,
         speak: new Set(), needAudio: false, poor: false, retry: 0, retryAt: 0, msg: '', msgWarn: false, msgT: 0,
+        ac: null, acBad: false, acTry: 0, healAt: 0, micWant: false, micMuteAt: 0, micFixAt: 0, micFixN: 0,
         pref: { vol: 100, u: {}, bl: [] }, sel: '', rep: null, repBusy: false, drawQ: 0,
     }
     const COARSE = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches)
@@ -107,9 +112,9 @@
     function place() {
         const d = UI.dock; if (!d) return
         const avail = !!roomCfg() || joined()
-        const show = V.h && V.uid && ((V.mode === 'town' && avail) || ((V.mode === 'cb' || V.mode === 'wt') && joined()))
+        const show = V.h && V.uid && ((V.mode === 'town' && avail) || ((V.mode === 'cb' || V.mode === 'wt' || V.mode === 'ui') && joined()))
         d.classList.toggle('hidden', !show)
-        d.classList.toggle('town', V.mode === 'town'); d.classList.toggle('cb', V.mode === 'cb'); d.classList.toggle('wt', V.mode === 'wt')
+        d.classList.toggle('town', V.mode === 'town'); d.classList.toggle('cb', V.mode === 'cb'); d.classList.toggle('wt', V.mode === 'wt'); d.classList.toggle('ui', V.mode === 'ui')
         d.classList.toggle('on', joined())
         if (!show && V.open) close()
         dockDraw()
@@ -236,13 +241,17 @@
         s.onerror = () => { sdkP = null; s.remove(); rej(new Error('load')) }
         document.head.appendChild(s)
     }))
-    function setPhase(p) { V.phase = p; place(); draw() }
+    function setPhase(p) { V.phase = p; if (p === 'idle' && !V.room) acFree(); place(); draw() }
     async function join() {
         if (!V.h || !V.uid) { note('請先登入。', true); return }
         if (V.phase === 'loading' || V.phase === 'connecting' || live()) return
         if (V.mode !== 'town' && V.phase !== 'dropped') return
+        const auto = V.phase === 'dropped' && V.retry > 0 // 斷線後的自動重連（不是玩家自己按的）：連上後恢復原本開著的麥克風
+        if (!auto) V.micWant = false
         V.want = true; V.retryAt = 0; note('')
         setPhase('loading')
+        // 語音自己的音訊環境，在玩家按下「加入語音」的這一下建立並啟動（iOS 只允許在點擊裡開始播放）；鎖屏後由 heal() 恢復
+        acFree(); V.ac = newCtx(); V.acBad = false; V.acTry = 0; if (V.ac) { try { V.ac.resume().catch(() => { }) } catch (_) { } }
         let LK
         try { LK = await sdk() } catch (_) { return fail('語音元件下載失敗，請檢查網路後再試一次。') }
         if (!V.want) return setPhase('idle')
@@ -252,8 +261,9 @@
         try { t = await V.h.rpc('voice_token', { p_room: ROOM }) } catch (_) { return fail('連不上伺服器，請稍後再試。') }
         if (!V.want || V.h.user() !== V.uid) return setPhase('idle')
         if (!t || !t.ok) { const w = t && t.reason; if (w === 'vban') V.st = Object.assign({}, V.st, { ban: t.until }); return fail(w === 'vban' ? '你目前被禁止使用語音。' : (WHY[w] || '暫時無法加入語音。').replace('{max}', t && t.max || 20), true) }
+        if (!V.ac) V.ac = newCtx() // （LiveKit 自己只會恢復 suspended 的音訊環境；iOS 鎖屏後是 interrupted，所以由這裡管理）
         const room = new LK.Room({
-            adaptiveStream: false, dynacast: false, webAudioMix: true, disconnectOnPageLeave: true, stopLocalTrackOnUnpublish: true,
+            adaptiveStream: false, dynacast: false, webAudioMix: V.ac ? { audioContext: V.ac } : true, disconnectOnPageLeave: true, stopLocalTrackOnUnpublish: true,
             audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
             publishDefaults: { audioPreset: LK.AudioPresets.speech, dtx: true, red: true, stopMicTrackOnMute: true },
         })
@@ -267,15 +277,18 @@
         if (!V.want || V.h.user() !== V.uid) { leave('cancel'); return }
         V.retry = 0; setPhase('live')
         for (const p of room.remoteParticipants.values()) applySub(p.identity)
-        V.needAudio = !room.canPlaybackAudio; if (V.needAudio) unlockAudio()
+        V.needAudio = !room.canPlaybackAudio; heal(false)
         if (V.deaf) applySubsAll()
         V.h.pub() // 通知城鎮裡的其他人「酒館人數變了」（他們會向伺服器再查一次）
-        note(V.mode === 'town' ? '已加入冒險者酒館。麥克風目前關閉，按 🎙 開始說話。' : '語音已重新連線。', false, 6000)
+        const back = auto && V.micWant && !V.deaf
+        if (back) setMic(true)
+        note(!auto && V.mode === 'town' ? '已加入冒險者酒館。麥克風目前關閉，按 🎙 開始說話。' : back ? '語音已重新連線（麥克風維持開啟）。' : '語音已重新連線。', false, 6000)
     }
     // 加入失敗：玩家自己按的 → 回到未加入並說明；斷線後的自動重連失敗 → 照退避時間再試（最多 3 次）
     function fail(text, final) {
         if (V.want && !final && V.retry > 0 && backoff()) V.phase = 'dropped'
         else { V.phase = 'idle'; V.want = false; V.retry = 0 }
+        if (!V.room) acFree()
         if (text) note(text, true, 7000)
         place(); draw()
     }
@@ -293,15 +306,20 @@
             .on(E.ParticipantNameChanged, () => { if (mine()) draw() })
             .on(E.TrackSubscribed, (track, pub, p) => {
                 if (!mine() || track.kind !== 'audio') return
-                const el = track.attach(); el.dataset.id = p.identity; UI.audio.appendChild(el); applyVol(p.identity)
+                // 同一條音軌只留一個播放元素（重新連線、重新訂閱時不會疊出第二個聲音）
+                const el = (track.attachedElements || []).find((e) => e.parentNode === UI.audio) || track.attach()
+                el.dataset.id = p.identity; el.dataset.sid = pub.trackSid || ''
+                for (const o of [...UI.audio.children]) if (o !== el && o.dataset.sid && o.dataset.sid === el.dataset.sid) { try { o.srcObject = null } catch (_) { } o.remove() }
+                if (el.parentNode !== UI.audio) UI.audio.appendChild(el)
+                applyVol(p.identity)
             })
             .on(E.TrackUnsubscribed, (track) => { for (const el of track.detach()) el.remove() })
             .on(E.ActiveSpeakersChanged, (sp) => { if (!mine()) return; V.speak = new Set(sp.map((p) => p.identity)); drawSpeak() })
-            .on(E.AudioPlaybackStatusChanged, () => { if (!mine()) return; V.needAudio = !room.canPlaybackAudio; if (V.needAudio) unlockAudio(); draw() })
+            .on(E.AudioPlaybackStatusChanged, () => { if (!mine()) return; V.needAudio = !room.canPlaybackAudio; draw() }) // 不能自動播放：等玩家下一次點擊（heal(true)）
             .on(E.ConnectionQualityChanged, (q, p) => { if (mine() && p === room.localParticipant) { V.poor = q === LK.ConnectionQuality.Poor || q === LK.ConnectionQuality.Lost; dockDraw() } })
             .on(E.Reconnecting, () => { if (mine()) setPhase('reconnecting') })
             .on(E.SignalReconnecting, () => { if (mine() && V.phase === 'live') setPhase('reconnecting') })
-            .on(E.Reconnected, () => { if (mine()) setPhase('live') })
+            .on(E.Reconnected, () => { if (mine()) { setPhase('live'); heal(false) } }) // 網路恢復：順便確認聲音還在播
             .on(E.MediaDevicesError, (e) => { if (mine()) micErr(e) })
             .on(E.Disconnected, (reason) => { if (mine() && V.phase !== 'connecting') dropped(reason, LK) }) // 連線途中失敗交給 join() 的 catch（玩家自己按的不自動重試）
     }
@@ -324,20 +342,23 @@
         const r = V.room; V.room = null
         if (r) { try { r.removeAllListeners() } catch (_) { } }
         for (const el of [...UI.audio.children]) { try { el.srcObject = null } catch (_) { } el.remove() }
-        V.speak.clear(); V.mic = false; V.micBusy = false; V.needAudio = false; V.poor = false; V.sel = ''; V.rep = null
-        if (r) { try { r.disconnect() } catch (_) { } }
+        V.speak.clear(); V.mic = false; V.micBusy = false; V.needAudio = false; V.poor = false; V.sel = ''; V.rep = null; V.micMuteAt = 0; V.micFixN = 0
+        const a = V.ac; V.ac = null // 斷線完成後才關掉這一場的音訊環境（不能用 acFree：那時可能已經重新加入、換了新的）
+        const shut = () => { if (a) { a.onstatechange = null; try { a.close().catch(() => { }) } catch (_) { } } }
+        if (r) { try { Promise.resolve(r.disconnect()).finally(shut) } catch (_) { shut() } } else shut()
     }
     function leave(why) {
         const was = V.phase === 'live' || V.phase === 'reconnecting'
         V.want = false; V.retry = 0; cleanup()
-        V.phase = 'idle'; V.deaf = false; V.micDeaf = false
+        V.phase = 'idle'; V.deaf = false; V.micDeaf = false; V.micWant = false
         if (why === 'manual') note(was ? '已離開冒險者酒館。' : '')
         if (was && V.h) V.h.pub()
         V.stAt = Date.now(); V.stNext = 1500; V.stFresh = true; place(); draw() // 1.5 秒後再查人數（LiveKit 那邊需要一點時間更新）
     }
     // ── 麥克風、收聽、音量
-    async function setMic(on) {
+    async function setMic(on, auto) {
         if (!V.room || !live() || V.micBusy) return
+        if (!auto) V.micWant = on // 玩家自己的選擇（斷線重連、健康檢查只會照這個恢復，不會替玩家打開）
         if (on && V.deaf) setDeaf(false, true)
         if (on && !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { note('這個瀏覽器不能使用麥克風（需要 https 或較新的瀏覽器）。', true, 8000); return }
         V.micBusy = true; V.mic = on; if (V.msg && !V.msgWarn) note(''); draw()
@@ -374,11 +395,62 @@
     }
     function applyVolAll() { if (V.room) for (const id of V.room.remoteParticipants.keys()) applyVol(id) }
     // 瀏覽器要求「使用者點過」才能播放聲音：在下一次點擊（任何地方）時開啟
-    function unlockAudio() {
-        const r = V.room; if (!r) return
-        r.startAudio().then(() => { if (V.room === r) { V.needAudio = !r.canPlaybackAudio; draw() } }).catch(() => { })
+    function unlockAudio() { heal(true) }
+    for (const t of ['pointerup', 'keydown', 'touchend']) document.addEventListener(t, () => { if (V.room && live() && (V.needAudio || (V.ac && V.ac.state !== 'running'))) heal(true) }, { capture: true, passive: true })
+
+    // ── 收聽恢復（手機鎖屏、切到其他 App、來電、網路中斷之後）
+    //    iOS Safari 鎖屏後音訊環境是 interrupted（不是 suspended），LiveKit 的 startAudio 只會 resume suspended，所以一直沒有聲音；
+    //    Android Chrome 沒有 LiveKit 的回前景處理，被暫停的音訊環境也不會自己恢復。這裡統一處理：
+    //      1. 回到前景（visibilitychange／pageshow／focus）、音訊環境狀態改變、網路重連、每 0.4 秒的狀態檢查：音訊環境不是 running 就 resume；
+    //      2. 瀏覽器不讓自動恢復：顯示「🔈 點此開聲音」，玩家下一次點擊（任何地方）時在點擊裡恢復；
+    //      3. 點擊裡 resume 還是沒用（部分 iOS 版本中斷後會卡住）：下一次點擊換一個新的音訊環境，LiveKit 會把遠端聲音搬過去。
+    //    只處理「聽」：不呼叫任何麥克風函式，關著的麥克風不會被打開。同一條音軌只有一個播放元素（TrackSubscribed 去重），不會疊音。
+    function newCtx() { try { const C = window.AudioContext || window.webkitAudioContext; return C ? new C({ latencyHint: 'interactive' }) : null } catch (_) { return null } }
+    function acFree() { const a = V.ac; V.ac = null; if (a) { a.onstatechange = null; try { a.close().catch(() => { }) } catch (_) { } } }
+    let healT = 0
+    function heal(gesture) {
+        const r = V.room; if (!r || !live() || document.hidden) return
+        V.healAt = Date.now()
+        let ac = V.ac
+        if (ac && !ac.onstatechange) ac.onstatechange = () => { if (V.ac === ac && ac.state !== 'running' && !document.hidden) setTimeout(() => heal(false), 300) }
+        if (ac && ac.state !== 'running') {
+            if (gesture && V.acBad) { // 上一次在點擊裡恢復失敗：換新的音訊環境（必須在點擊裡建立，iOS 才允許它開始播放）
+                const nac = newCtx()
+                if (nac && r.options && typeof r.options.webAudioMix === 'object') { r.options.webAudioMix.audioContext = nac; V.ac = nac; V.acBad = false; try { ac.onstatechange = null; ac.close().catch(() => { }) } catch (_) { } ac = nac }
+            }
+            try { ac.resume().catch(() => { }) } catch (_) { }
+        }
+        for (const el of UI.audio.querySelectorAll('audio')) if (el.paused) { try { el.play().catch(() => { }) } catch (_) { } } // Chrome：遠端聲音要經過播放中的 <audio> 才會流進音訊環境
+        try { r.startAudio().catch(() => { }) } catch (_) { } // 換新音訊環境時把遠端聲音搬過去，並更新「能不能播放」
+        if (gesture) V.acTry++
+        const tried = gesture
+        clearTimeout(healT); healT = setTimeout(() => {
+            if (V.room !== r) return
+            const ok = !V.ac || V.ac.state === 'running'
+            if (ok) { V.acBad = false; V.acTry = 0; V.needAudio = !r.canPlaybackAudio; if (V.needAudio && tried) V.acBad = true }
+            else { V.needAudio = true; if (tried) V.acBad = true } // 要等玩家點一下；點了還是不行，下一次點擊換新的音訊環境
+            draw()
+        }, 800)
     }
-    for (const t of ['pointerup', 'keydown', 'touchend']) document.addEventListener(t, () => { if (V.needAudio && V.room) unlockAudio() }, { capture: true, passive: true })
+    // ── 麥克風健康檢查：只照顧玩家自己打開的麥克風（V.mic），音軌被系統停掉（ended）、LiveKit 恢復失敗而靜音、
+    //    或被中斷（muted）超過 1.5 秒時重新取得麥克風；最多連續 3 次，失敗就關掉並請玩家再按一次。玩家關掉的麥克風不會被打開。
+    async function micHeal() {
+        const r = V.room; if (!r || V.phase !== 'live' || !V.mic || V.micBusy || document.hidden || !V.lk) return
+        const lp = r.localParticipant, pub = lp.getTrackPublication && lp.getTrackPublication(V.lk.Track.Source.Microphone), t = pub && pub.track, mt = t && t.mediaStreamTrack
+        const now = Date.now()
+        if (mt && mt.readyState === 'live' && mt.muted) { if (!V.micMuteAt) V.micMuteAt = now } else V.micMuteAt = 0
+        const bad = !lp.isMicrophoneEnabled || !t || !mt || mt.readyState === 'ended' || (V.micMuteAt && now - V.micMuteAt > 1500)
+        if (!bad) { V.micFixN = 0; return }
+        if (now - V.micFixAt < 4000) return
+        if (V.micFixN >= 3) { V.micFixN = 0; V.micWant = false; await setMic(false, true); note('麥克風被系統中斷了，請再按一次 🎙 重新開啟。', true, 9000); return }
+        V.micFixAt = now; V.micFixN++; V.micBusy = true; draw()
+        try {
+            if (t && mt && lp.isMicrophoneEnabled && typeof t.restartTrack === 'function') await t.restartTrack()
+            else { await lp.setMicrophoneEnabled(false); if (V.room === r && V.mic) await lp.setMicrophoneEnabled(true) }
+            V.micMuteAt = 0
+        } catch (e) { }
+        V.micBusy = false; draw()
+    }
 
     // ── 檢舉
     async function report() {
@@ -397,13 +469,19 @@
         const u = V.h.user()
         if (u !== V.uid) { if (joined()) leave('account'); V.uid = u; V.st = null; V.stAt = 0; V.stNext = 0; prefLoad(); place() }
         blkMigrate()
-        const s = V.h.st(), m = s === 'town' ? 'town' : s === 'watch' ? 'wt' : COMBAT[s] ? 'cb' : ''
+        // 城鎮＝town、戰鬥＝cb、觀戰＝wt、標題畫面＝''；其他畫面（職業公會、展示廳、轉職儀式）＝ui：語音照常、只留小控制列。
+        // 只有標題畫面（登出、回主選單）會離開語音——轉職、換場景都不會斷線（2026-12-16 修正：以前進職業公會就離開語音，回來要重新加入、麥克風變回關閉）
+        const s = V.h.st(), m = s === 'town' ? 'town' : s === 'watch' ? 'wt' : COMBAT[s] ? 'cb' : s === 'menu' || !u ? '' : 'ui'
         if (m !== V.mode) {
             const prev = V.mode; V.mode = m
             if (V.open) close()
             if (!m && joined()) leave('menu') // 回到標題畫面、登出：離開語音
             if (m === 'town' && prev) V.stAt = 0
             place()
+        }
+        if (live() && !document.hidden) {
+            if (V.ac && V.ac.state !== 'running' && !V.needAudio && Date.now() - V.healAt > 3000) heal(false) // 聲音被暫停了（背景回來、其他 App、來電）：自動恢復
+            if (V.mic) micHeal()
         }
         if (UI.dock) UI.dock.classList.toggle('chat', m === 'town' && !!document.querySelector('#chat.open'))
         if (m === 'town' && V.uid && !document.hidden) {
@@ -415,13 +493,14 @@
         attach(host) {
             if (V.h) return
             V.h = host; build(); setInterval(tick, 400); tick()
-            document.addEventListener('visibilitychange', () => { if (!document.hidden && V.mode === 'town' && !live() && Date.now() - V.stAt > 10000) V.stAt = 0 })
+            document.addEventListener('visibilitychange', () => { if (!document.hidden && V.mode === 'town' && !live() && Date.now() - V.stAt > 10000) V.stAt = 0; if (!document.hidden) { heal(false); setTimeout(micHeal, 600) } })
+            window.addEventListener('pageshow', () => heal(false)); window.addEventListener('focus', () => heal(false))
         },
         hint,
         blkSync: () => { if (!V.h || !UI.dock) return; applySubsAll(); draw() }, // 共用封鎖名單在別處（聊天、設定）改了：重新套用訂閱
         leave: (why) => { if (joined()) leave(why || 'menu') },
         // V 鍵：已加入語音時開關麥克風；回傳 true = 已處理
         key() { if (!live()) return false; if (V.needAudio) unlockAudio(); setMic(!V.mic); return true },
-        get state() { return { phase: V.phase, mode: V.mode, mic: V.mic, deaf: V.deaf, n: count(), open: V.open, st: V.st } }, // 本機測試用
+        get state() { return { phase: V.phase, mode: V.mode, mic: V.mic, micWant: V.micWant, deaf: V.deaf, n: count(), open: V.open, st: V.st, need: V.needAudio, ac: V.ac ? V.ac.state : '', acBad: V.acBad, els: UI.audio ? UI.audio.children.length : 0 } }, // 本機測試用
     }
 })()

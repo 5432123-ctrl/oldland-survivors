@@ -24,6 +24,8 @@ const mk = async (name, role, guest, noHell) => {
     return u
 }
 const back = (room, s) => db.query(`update public.raid_rooms set started_at = now() - make_interval(secs => $2) where id = $1`, [room, s])
+// v3（2026-12-16）無獎勵參與：這支測試驗證的是舊規則（次數用完／付不起追加不能匹配與開戰、用完免費次數後自動扣追加鑽石），所以先把開關關掉；新規則在 tools/test-raid-norw.mjs
+await db.query(`update public.game_config set v = v || '{"norw":{"on":{"prod":"off","beta":"off"}}}'::jsonb where k = 'raid'`)
 const A = await mk('ra'), B = await mk('rb'), C = await mk('rc', 'tester', true), D = await mk('rd'), E = await mk('re'), P1 = await mk('rp', 'player')
 
 // ── 1. 開關 ──

@@ -118,7 +118,8 @@ ok(!r.rows[0].a && r.rows[0].b, '權限：只有登入的帳號', r.rows[0])
     const maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8') // v1.18.2 停機維護改了團本段落的函式：正式資料庫依序執行
     const sec = fs.readFileSync(new URL('../supabase/patch-1183.sql', import.meta.url), 'utf8') // v1.18.3 安全稽核也改了團本段落的函式（_raid_view、raid_start、raid_end）
     const ops = fs.readFileSync(new URL('../supabase/patch-opsdata.sql', import.meta.url), 'utf8') // 營運數據接口 v1 改了 account_bootstrap、_asset_prune（patch-1183 會把它們寫回舊版）：接在最後
-    await db.exec(patch); await db.exec(maint); await db.exec(sec); await db.exec(ops); await db.exec(patch); await db.exec(maint); await db.exec(sec); await db.exec(ops)
+    const norw = fs.readFileSync(new URL('../supabase/patch-raidnorw.sql', import.meta.url), 'utf8') // 團本無獎勵參與（v3）又改了團本段落的函式：接在最後
+    await db.exec(patch); await db.exec(maint); await db.exec(sec); await db.exec(ops); await db.exec(norw); await db.exec(patch); await db.exec(maint); await db.exec(sec); await db.exec(ops); await db.exec(norw)
     const cfg1 = (await one(`select v from public.game_config where k = 'raid'`)).v
     ok((await one(fdef)).h === before && JSON.stringify(cfg1) === JSON.stringify(cfg0) && (await posts()).length === bc0, '更新檔重複執行兩次：函式、設定（不覆蓋已調整的值）、資料都不變')
     const rb = fs.readFileSync(new URL('../supabase/patch-raidrec-rollback.sql', import.meta.url), 'utf8')

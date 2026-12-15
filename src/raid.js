@@ -97,8 +97,11 @@ window.OLRaid = function (E) {
         return WHY[k] || WHY.net
     }
 
-    // R：大廳（城鎮）狀態。B：進行中的戰鬥（沒有就是 null）
-    const R = { known: false, on: false, off: false, st: null, at: 0, open: false, busy: false, pollT: 0, msg: '', boss: 'gobking', next: null, html: '', seenInv: new Set(), entering: false, autoT: 0 }
+    // 無獎勵參與（v3，2026-12-16）：伺服器 cfg.norw＝這位玩家可以在沒有獎勵資格時照常參戰。獎勵資格（mem[].w：free｜paid｜none）由伺服器在開戰當下決定
+    const NORW = '本次為無獎勵挑戰，可正常參與戰鬥，但通關後不會獲得團本獎勵。'
+    const nw = (st) => !!(st && st.cfg && st.cfg.norw)
+    // R：大廳（城鎮）狀態。B：進行中的戰鬥（沒有就是 null）。R.pay＝這一場要不要用鑽石追加獎勵（玩家自己選；預設不用，系統不會自動扣鑽石）
+    const R = { pay: false, known: false, on: false, off: false, st: null, at: 0, open: false, busy: false, pollT: 0, msg: '', boss: 'gobking', next: null, html: '', seenInv: new Set(), entering: false, autoT: 0 }
     let B = null
 
     // ───────────────────────── 大廳：討伐團長葛蕾塔的視窗 ─────────────────────────
@@ -213,7 +216,7 @@ window.OLRaid = function (E) {
         const w = st && st.week, beta = st && st.env === 'beta'
         return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
             + '<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～5 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記、白色治癒藥水，以及〈哥布林之夜〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>'
-            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li><li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
+            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li>${nw(st) ? '<li>次數用完或不使用鑽石追加時，也能照常組隊與參戰（<b>無獎勵挑戰</b>，不扣次數也不扣鑽石）；鑽石追加只在你自己選擇時才扣</li>' : ''}<li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
             + (beta ? '<div class="hint rbeta">🧪 Beta：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
             + '<button class="btn" data-a="home" data-keep="1">返回</button></div>'
     }
@@ -295,7 +298,12 @@ window.OLRaid = function (E) {
             return h + '</div>'
         }
         const c = nextCost(st.week)
-        h += `<button class="btn big rgo" data-a="match" data-off="${can ? 0 : 1}" title="和其他勇者組成 2–4 人隊伍，人到齊就自動出發">${can ? '隨機匹配' : '本週次數已用完'}${c > 0 ? `<small>◆ ${c}</small>` : ''}</button>`
+        if (nw(st)) { // 沒有獎勵次數也能出發；有追加次數時由玩家自己決定要不要用鑽石換獎勵
+            const pay = R.pay && c > 0 && st.week.dia >= c
+            h += `<button class="btn big rgo" data-a="match" title="和其他勇者組成 2–4 人隊伍，人到齊就自動出發">隨機匹配${pay ? `<small>◆ ${c}</small>` : ''}</button>`
+            if (c > 0) h += `<button class="rpay${pay ? ' on' : ''}" data-a="paytg" data-off="${st.week.dia >= c ? 0 : 1}"><i>${pay ? '✓' : ''}</i>使用 ◆ ${c} 領取本場獎勵${st.week.dia >= c ? '' : '（鑽石不足）'}</button>`
+            if (c == null || !pay) h += `<div class="rnorw">${NORW}</div>`
+        } else h += `<button class="btn big rgo" data-a="match" data-off="${can ? 0 : 1}" title="和其他勇者組成 2–4 人隊伍，人到齊就自動出發">${can ? '隨機匹配' : '本週次數已用完'}${c > 0 ? `<small>◆ ${c}</small>` : ''}</button>`
         h += `<div class="rrow3"><button class="btn" data-a="create" title="用隊伍代碼或邀請找朋友，隊長決定何時出發">建立隊伍</button><button class="btn" data-a="list">隊伍列表${ls.length ? '（' + ls.length + '）' : ''}</button></div>`
         h += '<div class="rjoin"><input id="raidCode" class="field" maxlength="8" placeholder="隊伍代碼" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">加入</button></div>'
         return h + '</div>'
@@ -306,10 +314,11 @@ window.OLRaid = function (E) {
         if (rm.auto) h += `<div class="rhd"><b>隨機匹配中…</b><span>已找到 ${n} / ${mx} 人${n >= mn ? '，人到齊或再等一下就出發' : ''}</span></div>`
         else h += `<div class="rhd"><b>討伐隊</b><span>隊伍代碼 <i class="rcode">${esc(rm.code)}</i></span><span>${rm.pub ? '公開招募中' : '不公開'}</span>${rm.lead ? `<button class="btn" data-a="${rm.pub ? 'priv' : 'pub'}">${rm.pub ? '改為不公開' : '公開招募'}</button>` : ''}</div>`
             + (rm.lead && rm.pub && n < mx && R.recOn !== false ? recBar() : '')
+        if (nw(st) && me && me.w) h += rwHtml(me.w, st) // 自己這一場的獎勵資格：放在隊伍最上面，手機橫向不用捲動就看得到
         h += '<div class="rmem">'
         for (let s = 0; s < mx; s++) {
             const m = rm.mem.find((x) => x.s === s)
-            h += m ? `<div class="rm${m.me ? ' me' : ''}"><span class="rn${m.me || !E.peek ? '' : ' peek'}"${m.me || !E.peek ? '' : ` data-a="peek" data-n="${esc(m.n)}" title="查看角色資訊"`}>${m.l ? '♛ ' : ''}${esc(m.n)}</span><span class="rc">${clsName(m.c)}</span><span class="rr ${m.r ? 'ok' : ''}">${m.r ? '已準備' : '未準備'}</span>${rm.lead && !m.me && !rm.auto ? `<button class="btn rk" data-a="kick" data-s="${m.s}">請離</button>` : ''}</div>` : '<div class="rm empty"><span class="rn">— 等待隊員 —</span></div>'
+            h += m ? `<div class="rm${m.me ? ' me' : ''}"><span class="rn${m.me || !E.peek ? '' : ' peek'}"${m.me || !E.peek ? '' : ` data-a="peek" data-n="${esc(m.n)}" title="查看角色資訊"`}>${m.l ? '♛ ' : ''}${esc(m.n)}</span><span class="rc">${clsName(m.c)}</span>${m.w === 'none' && !m.me ? '<span class="rw0" title="這位隊員本場沒有團本獎勵（照常參戰）">無獎勵</span>' : ''}<span class="rr ${m.r ? 'ok' : ''}">${m.r ? '已準備' : '未準備'}</span>${rm.lead && !m.me && !rm.auto ? `<button class="btn rk" data-a="kick" data-s="${m.s}">請離</button>` : ''}</div>` : '<div class="rm empty"><span class="rn">— 等待隊員 —</span></div>'
         }
         h += '</div>'
         if (!rm.auto && n < mx && E.friends) { // 在城鎮的在線戰友：一鍵邀請（v1.21.0）
@@ -324,22 +333,37 @@ window.OLRaid = function (E) {
             else h += me && me.r ? '<button class="btn" data-a="unready">取消準備</button>' : '<button class="btn big" data-a="ready">準備完成</button>'
             h += '<button class="btn" data-a="leave">離開隊伍</button>'
         }
-        h += '</div>' + (st.week && st.week.cost > 0 ? `<div class="rcost">討伐成功時消耗 ◆ ${st.week.cost}${st.env === 'beta' ? '（測試鑽石）' : ''}</div>` : '') + '</div>'
+        h += '</div>' + (!(nw(st) && me && me.w) && st.week && st.week.cost > 0 ? `<div class="rcost">討伐成功時消耗 ◆ ${st.week.cost}${st.env === 'beta' ? '（測試鑽石）' : ''}</div>` : '') + '</div>'
         return h
+    }
+    // 等待室：自己這一場的獎勵資格（伺服器依次數、鑽石與自己的選擇估算；開戰當下定案）
+    function rwHtml(w, st) {
+        const c = st.week && st.week.cost, td = st.env === 'beta' ? '（測試鑽石）' : ''
+        if (w === 'free') return '<div class="rrw ok">🎁 本場有團本獎勵（使用免費次數）</div>'
+        if (w === 'paid') return `<div class="rrw dia">🎁 本場有團本獎勵・討伐成功時消耗 ◆ ${c}${td}<button class="btn" data-a="nopay">不使用</button></div>`
+        return `<div class="rrw no">${NORW}${c > 0 && st.week.dia >= c ? `<button class="btn" data-a="pay">使用 ◆ ${c} 領取獎勵</button>` : ''}</div>`
+    }
+    // 進入隊伍後：在大廳選了「使用鑽石領取獎勵」→ 帶進這個隊伍（只改自己的選擇；開戰時才判定、成功才扣）
+    async function payIn(r) {
+        const st = R.st, rm = st && st.room, me = rm && rm.mem.find((m) => m.me)
+        if (!r || !r.ok || !nw(st) || !R.pay || !me || me.w !== 'none' || !(st.week && st.week.cost > 0 && st.week.dia >= st.week.cost)) return
+        await call('raid_set', { p_op: 'pay', p_slot: null }, true)
     }
     async function act(a, el) {
         if (a === 'x') return close()
         if (a === 'peek') { if (E.peek && el.dataset.n) E.peek(el.dataset.n); return } // 點隊員的名字：查看角色資訊（等待室留著）
         if (R.busy) return
         E.tone(700, 0.05, 'triangle', 0.04)
-        if (a === 'match') await call('raid_match', { p_boss: R.boss })
+        if (a === 'match') await call('raid_match', nw(R.st) ? { p_boss: R.boss, p_pay: !!(R.pay && R.st.week && R.st.week.cost > 0) } : { p_boss: R.boss })
+        else if (a === 'paytg') { R.pay = !R.pay; render() }
+        else if (a === 'pay' || a === 'nopay') { R.pay = a === 'pay'; await call('raid_set', { p_op: a, p_slot: null }) }
         else if (a === 'info') { R.view = R.view === 'info' ? '' : 'info'; render() }
         else if (a === 'list' || a === 'home') { R.view = a === 'list' ? 'list' : ''; R.msg = ''; render(); if (a === 'list') poll(true) }
         else if (a === 'refresh') poll(true)
-        else if (a === 'create') await call('raid_create', { p_boss: R.boss, p_pub: false })
-        else if (a === 'join') { const c = ($('#raidCode') || {}).value || ''; if (c.trim().length < 4) { R.msg = '請輸入隊伍代碼。'; return render() } await call('raid_join', { p_room: null, p_code: c.trim() }) }
-        else if (a === 'joinr') await call('raid_join', { p_room: el.dataset.id, p_code: null })
-        else if (a === 'invy' || a === 'invn') await call('raid_inv', { p_id: +el.dataset.id, p_yes: a === 'invy' })
+        else if (a === 'create') await payIn(await call('raid_create', { p_boss: R.boss, p_pub: false }))
+        else if (a === 'join') { const c = ($('#raidCode') || {}).value || ''; if (c.trim().length < 4) { R.msg = '請輸入隊伍代碼。'; return render() } await payIn(await call('raid_join', { p_room: null, p_code: c.trim() })) }
+        else if (a === 'joinr') await payIn(await call('raid_join', { p_room: el.dataset.id, p_code: null }))
+        else if (a === 'invy' || a === 'invn') { const r = await call('raid_inv', { p_id: +el.dataset.id, p_yes: a === 'invy' }); if (a === 'invy') await payIn(r) }
         else if (a === 'inv') { const i = $('#raidInv'), nm = ((i && i.value) || '').trim(); if (!nm) return; const r = await invite(nm); if (r && r.ok && $('#raidInv')) $('#raidInv').value = '' }
         else if (a === 'finv') { if (E.frInvite) await E.frInvite(el.dataset.v, el.dataset.n); render() } // 邀請在線戰友（另外送提示，對方的視窗馬上查邀請）
         else if (a === 'ready' || a === 'unready' || a === 'pub' || a === 'priv' || a === 'leave') { const r = await call('raid_set', { p_op: a, p_slot: null }); if (a === 'pub' && r && r.ok) recPost() } // 公開招募：同時在聊天室發招募訊息
@@ -485,6 +509,7 @@ window.OLRaid = function (E) {
         E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; rage(0); $('#raidDn').textContent = ''; cdSet('')
         E.show('#btnRetry', true)
         E.playBgm('boss'); E.banner('討伐隊集結・' + D.name)
+        const mine = rm.mem.find((m) => m.me); B.norw = !!(mine && mine.w === 'none') // 無獎勵挑戰：開場選卡結束後提示一次（選卡畫面會擋住提示）
         bossEnt()
     }
     function bossEnt() {
@@ -1120,6 +1145,7 @@ window.OLRaid = function (E) {
             $('#raidCardBar').firstChild.style.width = clamp(left / all * 100, 0, 100) + '%'
             const sub = `第 ${Math.min(B.lvTot, B.lvDone + 1)} / ${B.lvTot} 張　・　剩 ${Math.ceil(left)} 秒`, se = $('#raidCardSub'); if (se.textContent !== sub) se.textContent = sub
         }
+        if (B.norw && !B.norwTip && !B.pick && !B.cards && !S.res) { B.norwTip = 1; tip(NORW, 6) }
         if (safe && !B.pick && S.ph > 1 && !B.waitTip) { B.waitTip = S.ph; tip('強化完成——等待隊友，戰鬥即將繼續', 3) } else if (!safe) B.waitTip = 0
     }
     function cardLayout() { const el = $('#raidCards'); el.style.zoom = ''; el.style.bottom = '' }
@@ -1287,11 +1313,12 @@ window.OLRaid = function (E) {
         E.show('#raidCards', false); E.show('#raidMenu', false); B.cards = null
         let tot = 0; for (const s of B.slots) tot += (S.pl[s] && S.pl[s].dd) || 0
         const rows = B.slots.map((s) => { const q = S.pl[s] || { dd: 0, mp: 0 }, nm = (B.mem[s] || {}).n || ''; return `<div class="rrow${s === B.me ? ' me' : ''}"><span>${esc(nm || '隊友')}${s === B.me ? '（你）' : ''}</span>${s !== B.me && nm && E.frBtn ? E.frBtn(nm) : ''}<b>輸出 ${tot > 0 ? Math.round(q.dd / tot * 100) : 0}%・合作 ${Math.floor(q.mp)} 次</b></div>` }).join('')
-        $('#overTitle').textContent = r.win ? '討伐成功！' : '討伐失敗'
+        $('#overTitle').textContent = r.win ? (r.norw ? '挑戰成功！' : '討伐成功！') : '討伐失敗'
         $('#overStats').innerHTML = `<div><span>團隊討伐</span><b>${D.name}・${D.title}</b></div><div><span>戰鬥時間</span><b>${E.fmtTime(Math.max(0, (S.te || B.t) - (S.pz || 0)))}</b></div><div><span>到達階段</span><b>${D.phName[S.ph] || ''}</b></div>${rows}`
         let h = ''
         if (r.err) h += `<div class="hint">${esc(r.err === 'net' ? '連不上伺服器，沒有取得結算結果。如果隊伍已經討伐成功，回到城鎮後會自動補領。' : WHY[r.err] || '這一場沒有結算。')}</div>`
         else if (!r.win) h += '<div class="hint">' + (S.res === 'win' ? '隊友回報的戰果不一致，伺服器判定這一場沒有通過。' : S.why === 'time' ? '沒有在時限內擊敗哥布林王，王進入最終狂暴。' : S.why === 'dead' ? `全隊的倒地額度（${D.deaths} 次）用完了。` : '全隊都倒下了。') + '失敗不會扣本週的討伐次數，整備好再來一次。</div>'
+        else if (r.norw) h += '<div class="hint rnorwr">本次為無獎勵挑戰。</div>'
         else if (r.afk) h += '<div class="hint">隊友回報你這一場沒有實際參與戰鬥：沒有獎勵，也沒有扣本週次數。</div>'
         else if (r.quota) h += '<div class="hint">本週的討伐次數已經用完：這一場沒有獎勵。</div>'
         else if (r.nodia) h += '<div class="hint">鑽石不夠支付這一場追加討伐：沒有獎勵，也沒有扣次數。</div>'
@@ -1320,7 +1347,7 @@ window.OLRaid = function (E) {
     function claim(rm) {
         if (R.claiming === rm.id) return; R.claiming = rm.id
         E.endRpc({ p_room: rm.id, p_res: rm.result === 'win' ? 'win' : 'fail', p_t: 0, p_act: [rm.me | 0] }).then((r) => {
-            if (r && r.ok && r.win && !r.afk && !r.quota && !r.nodia) { const it = (r.items || []).filter((k) => E.ITEMS[k]).map((k) => E.ITEMS[k].name).concat((Array.isArray(r.bag) ? r.bag : []).filter((x) => E.ITEMS[x[0]]).map(([k, n]) => E.ITEMS[k].name + (n > 1 ? ' ×' + n : ''))); E.chatLine('sys', '', `☠ 上一場團隊討伐成功：${it.length ? '獲得 ' + it.join('、') + (r.test ? '（Beta 測試，只作展示）' : '') : '這一次沒有掉落'}。`) }
+            if (r && r.ok && r.win && !r.afk && !r.quota && !r.nodia && !r.norw) { const it = (r.items || []).filter((k) => E.ITEMS[k]).map((k) => E.ITEMS[k].name).concat((Array.isArray(r.bag) ? r.bag : []).filter((x) => E.ITEMS[x[0]]).map(([k, n]) => E.ITEMS[k].name + (n > 1 ? ' ×' + n : ''))); E.chatLine('sys', '', `☠ 上一場團隊討伐成功：${it.length ? '獲得 ' + it.join('、') + (r.test ? '（Beta 測試，只作展示）' : '') : '這一次沒有掉落'}。`) }
             R.pollT = 99
         })
     }
