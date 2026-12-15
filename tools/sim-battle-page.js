@@ -271,5 +271,5 @@
         oldAI(false); window.__simDone = true
         return out
     }
-    window.simRun = simRun; window.simMatrix = simMatrix; window.simOldAI = oldAI; window.SIM = { GEAR, SKILL, pickCard }
+    window.simRun = simRun; window.simMatrix = simMatrix; window.simOldAI = oldAI; window.SIM = { GEAR, SKILL, pickCard, steer } // steer：tools/promo-scenes.js 的即時自動操作也用同一套走位
 })()

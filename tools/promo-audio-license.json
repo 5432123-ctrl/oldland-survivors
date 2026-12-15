@@ -1,0 +1,26 @@
+{
+  "about": "實機錄影音軌的聲音來源授權表（tools/promo-batch.mjs 讀取）。cleared＝已確認可公開商業使用；unconfirmed＝授權待確認（license pending）；blocked＝不可使用。只有經營者確認後才能改成 cleared，工具不會自行認定。依據：ASSETS.md 與 LineageWeb docs/ASSETS.md（2026-12-14）。",
+  "default": "unconfirmed",
+  "sources": {
+    "sample:hit": { "status": "unconfirmed", "note": "主要以 Suno 等 AI 音樂工具製作，此檔工具、日期、方案未確認" },
+    "sample:sword-fight": { "status": "unconfirmed", "note": "同上" },
+    "sample:hurt-man": { "status": "unconfirmed", "note": "同上" },
+    "sample:death-man": { "status": "unconfirmed", "note": "同上" },
+    "sample:monster-death": { "status": "unconfirmed", "note": "同上" },
+    "sample:monster-landing": { "status": "unconfirmed", "note": "同上" },
+    "sample:heavy-slash": { "status": "unconfirmed", "note": "同上" },
+    "sample:roll": { "status": "unconfirmed", "note": "同上" },
+    "sample:miss": { "status": "unconfirmed", "note": "同上" },
+    "sample:soul-0": { "status": "unconfirmed", "note": "PixelLab create_sound_effect 生成（2026-12-09），商業／再散佈條件待確認" },
+    "sample:soul-1": { "status": "unconfirmed", "note": "同上" },
+    "sample:soul-2": { "status": "unconfirmed", "note": "同上" },
+    "sample:soul-3": { "status": "unconfirmed", "note": "同上" },
+    "sample:soul-4": { "status": "unconfirmed", "note": "同上" },
+    "sample:unknown": { "status": "unconfirmed", "note": "認不出是哪一個音檔的取樣" },
+    "synth": { "status": "unconfirmed", "note": "遊戲程式即時合成（WebAudio 振盪器與雜訊）。屬遊戲自有程式，但對外商用仍待經營者確認" },
+    "bgm:lonely-wandering": { "status": "unconfirmed", "note": "Suno 等工具製作，方案未確認" },
+    "bgm:start-fight": { "status": "unconfirmed", "note": "同上" },
+    "bgm:scent-danger": { "status": "unconfirmed", "note": "同上" },
+    "bgm:soul-bgm": { "status": "blocked", "note": "沒有任何來源或授權紀錄" }
+  }
+}
