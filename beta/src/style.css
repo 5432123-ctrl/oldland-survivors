@@ -2146,8 +2146,9 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #vcd.cb .vcspk, #vcd.wt .vcspk { align-items: flex-end; }
 #vcd.wt { top: 66px; }
 /* 職業公會、展示廳、轉職儀式（全畫面，z-index 20）：語音不斷線，小控制列放在左下角、疊在畫面上面（2026-12-16） */
-#vcd.ui { left: max(8px, env(safe-area-inset-left, 0px)); bottom: 8px; z-index: 21; flex-direction: column-reverse; align-items: flex-start; }
-#vcd.ui .vcspk { align-items: flex-start; }
+#vcd.ui { right: max(104px, calc(env(safe-area-inset-right, 0px) + 96px)); top: 10px; z-index: 21; align-items: flex-end; } /* 職業公會／展示廳：放在右上角「返回」的左邊（下方是技能列與轉職預演列） */
+#vcd.ui .vcspk { align-items: flex-end; }
+@media (max-height: 500px) { #vcd.ui { top: 4px; } } /* 手機橫向：貼齊上緣，少擋職業列 */
 @media (pointer: coarse) { #vcd.cb { top: 114px; } #vcd .vcmic { width: 42px; height: 42px; } #vcd .vcroom { height: 36px; } #vcd .vcbye { width: 34px; height: 34px; } }
 @media (max-width: 720px) { #vcd.cb { top: 154px; } }
 html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時（手機鍵盤打開）先收起 */
@@ -2155,7 +2156,7 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 #vcp { position: fixed; z-index: 9; width: min(300px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
 #vcp.vc-town { right: 70px; top: 48px; max-height: calc(100vh - 110px); }
 #vcp.vc-cb, #vcp.vc-wt { right: 100px; top: 8px; max-height: calc(100vh - 130px); }
-#vcp.vc-ui { left: max(8px, env(safe-area-inset-left, 0px)); bottom: 56px; z-index: 21; max-height: calc(100vh - 80px); }
+#vcp.vc-ui { right: 8px; top: 58px; z-index: 21; max-height: calc(100vh - 80px); }
 @media (max-width: 540px) { #vcp.vc-town { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(180px + var(--kb, 0px)); max-height: min(60vh, calc(100vh - 240px)); } #vcp.vc-cb, #vcp.vc-wt { left: 8px; right: 8px; width: auto; top: 8px; max-height: 50vh; } }
 @media (max-height: 420px) { #vcp.vc-town { top: 46px; max-height: calc(100vh - 100px); } }
 #vcp .wtitle { flex: none; gap: 8px; letter-spacing: 2px; }
