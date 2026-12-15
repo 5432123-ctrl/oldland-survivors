@@ -1845,6 +1845,21 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidBody .btn.rgo { min-height: 56px; font-size: 22px; letter-spacing: 6px; display: flex; align-items: center; justify-content: center; gap: 12px; }
 #raidBody .btn.rgo small { font-size: 15px; letter-spacing: 1px; color: #8fd0ff; }
 #raidBody .rcost { font-size: 14px; color: #8fd0ff; text-align: center; }
+/* 無獎勵參與（v3）：大廳的追加獎勵選擇、無獎勵說明、等待室裡自己的獎勵資格、隊友的「無獎勵」小標 */
+#raidBody .rpay { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 40px; margin-top: 6px; padding: 6px 10px; border: 1px solid #3a5a7a; border-radius: 8px; background: rgba(20, 40, 60, 0.55); color: #cfe6ff; font: inherit; font-size: 14px; cursor: pointer; }
+#raidBody .rpay i { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1px solid #8fd0ff; border-radius: 4px; font-style: normal; font-size: 13px; color: #fff; }
+#raidBody .rpay.on { border-color: #8fd0ff; background: rgba(40, 90, 140, 0.6); } #raidBody .rpay.on i { background: #3f8fd0; }
+#raidBody .rpay:disabled { opacity: 0.5; cursor: default; }
+#raidBody .rnorw { margin-top: 6px; font-size: 13.5px; line-height: 1.55; color: #e8d6a8; text-align: center; }
+#raidBody .rrw { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin-top: 8px; padding: 7px 10px; border-radius: 8px; font-size: 13.5px; line-height: 1.5; text-align: center; }
+#raidBody .rrw.ok { color: #9be08a; background: rgba(60, 110, 50, 0.25); } #raidBody .rrw.dia { color: #8fd0ff; background: rgba(30, 70, 110, 0.3); } #raidBody .rrw.no { color: #e8d6a8; background: rgba(110, 80, 30, 0.25); }
+#raidBody .rrw .btn { min-height: 34px; padding: 4px 12px; font-size: 13.5px; }
+#raidBody .rm .rw0 { flex: none; padding: 1px 6px; border-radius: 4px; background: rgba(120, 110, 90, 0.35); color: #cbbf9f; font-size: 12px; }
+#raidWin.land .rm:has(.rw0) .rc, #raidWin.port .rm:has(.rw0) .rc { display: none; } /* 手機：有「無獎勵」小標時把職業名稱讓位給隊員名字 */
+#raidWin.land #raidBody .rm:has(.rw0) { flex-wrap: wrap; row-gap: 0; padding-top: 3px; padding-bottom: 3px; } #raidWin.land #raidBody .rm:has(.rw0) .rn { flex: 1 1 100%; font-size: 15px; } /* 手機橫向的兩欄隊員格太窄：名字自成一行，小標與準備狀態放第二行 */
+#raidWin.land #raidBody .rrw { flex-wrap: nowrap; justify-content: space-between; margin: 0 0 6px; padding: 4px 8px; font-size: 12px; line-height: 1.4; text-align: left; }
+#raidWin.land #raidBody .rrw .btn { flex: none; min-height: 30px; padding: 2px 10px; font-size: 12.5px; }
+#overLoot .rnorwr { color: #e8d6a8; font-size: 15px; }
 #raidBody .rempty { text-align: center; padding: 20px 0; }
 #raidBody .rinfoP .rbl { font-size: 14.5px; line-height: 1.6; } #raidBody .rtips { margin: 0 0 0 18px; padding: 0; font-size: 14.5px; line-height: 1.65; color: #e2d8bd; } #raidBody .rtips b, #raidBody .rinfoP .rbl b { color: #ffe2a8; }
 #raidBody .rinfoP .btn { align-self: center; min-width: 140px; }
@@ -2130,6 +2145,10 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #vcd.cb, #vcd.wt { right: 8px; top: 106px; align-items: flex-end; }
 #vcd.cb .vcspk, #vcd.wt .vcspk { align-items: flex-end; }
 #vcd.wt { top: 66px; }
+/* 職業公會、展示廳、轉職儀式（全畫面，z-index 20）：語音不斷線，小控制列放在左下角、疊在畫面上面（2026-12-16） */
+#vcd.ui { right: max(104px, calc(env(safe-area-inset-right, 0px) + 96px)); top: 10px; z-index: 21; align-items: flex-end; } /* 職業公會／展示廳：放在右上角「返回」的左邊（下方是技能列與轉職預演列） */
+#vcd.ui .vcspk { align-items: flex-end; }
+@media (max-height: 500px) { #vcd.ui { top: 4px; } } /* 手機橫向：貼齊上緣，少擋職業列 */
 @media (pointer: coarse) { #vcd.cb { top: 114px; } #vcd .vcmic { width: 42px; height: 42px; } #vcd .vcroom { height: 36px; } #vcd .vcbye { width: 34px; height: 34px; } }
 @media (max-width: 720px) { #vcd.cb { top: 154px; } }
 html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時（手機鍵盤打開）先收起 */
@@ -2137,6 +2156,7 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 #vcp { position: fixed; z-index: 9; width: min(300px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
 #vcp.vc-town { right: 70px; top: 48px; max-height: calc(100vh - 110px); }
 #vcp.vc-cb, #vcp.vc-wt { right: 100px; top: 8px; max-height: calc(100vh - 130px); }
+#vcp.vc-ui { right: 8px; top: 58px; z-index: 21; max-height: calc(100vh - 80px); }
 @media (max-width: 540px) { #vcp.vc-town { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(180px + var(--kb, 0px)); max-height: min(60vh, calc(100vh - 240px)); } #vcp.vc-cb, #vcp.vc-wt { left: 8px; right: 8px; width: auto; top: 8px; max-height: 50vh; } }
 @media (max-height: 420px) { #vcp.vc-town { top: 46px; max-height: calc(100vh - 100px); } }
 #vcp .wtitle { flex: none; gap: 8px; letter-spacing: 2px; }

@@ -8171,6 +8171,16 @@ create table if not exists public.raid_members (
     primary key (room, user_id)
 );
 create unique index if not exists raid_members_one on public.raid_members (user_id, env) where live;
+-- @raidnorw-cols-begin
+-- v3（2026-12-16，無獎勵參與）：「能不能參加」和「有沒有獎勵」分開記錄。
+--   pay ＝ 玩家自己選擇這一場要用鑽石追加獎勵（預設否：系統不會自動扣鑽石）；在等待室裡可以切換，隨機匹配時一起送出。
+--   rw  ＝ 開戰的那一刻由伺服器決定、之後不再改變的獎勵資格：free 用免費次數｜paid 用鑽石追加｜none 無獎勵挑戰（照常參戰，通關沒有團本獎勵）；
+--         null ＝ 這位玩家的站別沒有開啟無獎勵參與（舊規則）。斷線重連、主控交接、重返戰場都不會改變它。
+--   rwc ＝ rw = paid 時，開戰當下顯示給玩家的追加價格（結算時不會扣得比這個多）。
+alter table public.raid_members add column if not exists pay boolean not null default false;
+alter table public.raid_members add column if not exists rw text;
+alter table public.raid_members add column if not exists rwc numeric;
+-- @raidnorw-cols-end
 create table if not exists public.raid_week (
     user_id uuid not null,
     env     text not null,
@@ -8240,6 +8250,23 @@ begin
     if (w ->> 'cost')::numeric > (w ->> 'dia')::numeric then return 'dia'; end if;
     return null;
 end $$;
+-- 無獎勵參與（v3，2026-12-16）：本週獎勵次數用完、或不想花鑽石追加的玩家，仍然可以建立／加入隊伍、接受邀請、用代碼、隨機匹配、完整參戰，
+--   只是通關後沒有團本獎勵（不發戰利品與金幣袋、不扣次數、不扣鑽石）。開關 raid.norw.on ＝ { prod, beta }（off／tester／all），依玩家的角色判斷；
+--   關閉＝舊規則（次數用完或付不起追加的人不能匹配、隊長不能開戰；用完免費次數後通關自動扣追加鑽石）。所有團本 BOSS 共用，不寫死在個別副本。
+create or replace function public._raid_norw(p_uid uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce(public._aw_on((select p.role from public.profiles p where p.id = p_uid), public._raid_cfg() -> 'norw'), false)
+$$;
+-- 這位玩家這一場的獎勵資格：free 免費次數｜paid 鑽石追加（玩家自己選了 p_pay、還有追加次數、付得起）｜none 無獎勵挑戰
+create or replace function public._raid_rw(p_uid uuid, p_pay boolean) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare w jsonb := public._raid_week(p_uid);
+begin
+    if (w ->> 'cost') is null then return 'none'; end if;
+    if (w ->> 'cost')::numeric <= 0 then return 'free'; end if;
+    if coalesce(p_pay, false) and (w ->> 'cost')::numeric <= (w ->> 'dia')::numeric then return 'paid'; end if;
+    return 'none';
+end $$;
 -- 入場資格（v2）：boss.<id>.need ＝ { dg, df }（或多個條件的陣列，全部都要符合）：曾經通關 dg 副本的 df 難度（或更高難度）。
 --   以伺服器的通關紀錄 run_firsts 為準（v1.0.3 起已把存檔裡的舊紀錄補進來），永久保留、不受每週重置影響。沒有設定 need＝不限制。
 create or replace function public._raid_need(p_uid uuid, p_boss text) returns boolean
@@ -8307,7 +8334,10 @@ language sql stable security definer set search_path = '' as $$
         'lead', r.leader = p_uid, 'el', case when r.started_at is not null then round(extract(epoch from (clock_timestamp() - r.started_at))::numeric, 2) end,
         'idle', round(extract(epoch from (clock_timestamp() - (select max(m.joined_at) from public.raid_members m where m.room = r.id and m.live)))::numeric, 1),
         'me', (select m.slot from public.raid_members m where m.room = r.id and m.user_id = p_uid),
-        'mem', coalesce((select jsonb_agg(jsonb_build_object('s', m.slot, 'n', m.name, 'c', m.cls, 'r', m.ready, 'l', m.user_id = r.leader, 'me', m.user_id = p_uid, 'on', m.live) order by m.slot)
+        'mem', coalesce((select jsonb_agg(jsonb_build_object('s', m.slot, 'n', m.name, 'c', m.cls, 'r', m.ready, 'l', m.user_id = r.leader, 'me', m.user_id = p_uid, 'on', m.live,
+                -- v3 獎勵資格 w：等待中＝照目前的次數與選擇預估；開戰後＝開戰時記下的（不再改變）。null＝這位玩家沒有開啟無獎勵參與（舊規則）
+                'w', case when r.state = 'open' then case when public._raid_norw(m.user_id) then public._raid_rw(m.user_id, m.pay) end else m.rw end,
+                'pay', case when m.user_id = p_uid then m.pay end) order by m.slot)
             from public.raid_members m where m.room = r.id and (m.live or (r.state <> 'open' and m.left_at is null))), '[]'::jsonb))
     from public.raid_rooms r where r.id = p_room
 $$;
@@ -8342,7 +8372,7 @@ begin
     select g into sl from generate_series(0, mx - 1) g where not exists (select 1 from public.raid_members m where m.room = p_room and m.live and m.slot = g) order by g limit 1;
     select coalesce(nullif(p.name, ''), s.data ->> 'name', '勇者'), s.data ->> 'cls' into nm, cl from public.profiles p left join public.saves s on s.user_id = p.id where p.id = p_uid;
     insert into public.raid_members (room, user_id, env, name, cls, slot, ready) values (p_room, p_uid, r.env, left(coalesce(nm, '勇者'), 20), cl, sl, p_ready)
-        on conflict (room, user_id) do update set live = true, left_at = null, slot = excluded.slot, ready = excluded.ready, seen_at = now(), joined_at = now(), name = excluded.name, cls = excluded.cls, vote = null, voted_at = null, act = null, res = null;
+        on conflict (room, user_id) do update set live = true, left_at = null, slot = excluded.slot, ready = excluded.ready, seen_at = now(), joined_at = now(), name = excluded.name, cls = excluded.cls, vote = null, voted_at = null, act = null, res = null, pay = false, rw = null, rwc = null;
     update public.raid_rooms set touched_at = now() where id = p_room;
     delete from public.raid_invites where room = p_room and to_uid = p_uid;
     return null;
@@ -8384,7 +8414,7 @@ begin
             order by r.created_at limit 20) x;
     end if;
     return jsonb_build_object('ok', true, 'on', true, 'env', env0, 'now', floor(extract(epoch from clock_timestamp()) * 1000),
-        'cfg', jsonb_build_object('free', c -> 'free', 'extra', c -> 'extra', 'price', c -> 'price',
+        'cfg', jsonb_build_object('free', c -> 'free', 'extra', c -> 'extra', 'price', c -> 'price', 'norw', public._raid_norw(p_uid),
             'boss', (select coalesce(jsonb_object_agg(t.key, jsonb_build_object('min', t.value -> 'min', 'max', t.value -> 'max', 'limit', t.value -> 'limit', 'pq', t.value -> 'pq', 'need', t.value -> 'need', 'bag', t.value -> 'bag')), '{}'::jsonb) from jsonb_each(c -> 'boss') t)),
         'unl', (select coalesce(jsonb_object_agg(t.key, public._raid_need(p_uid, t.key)), '{}'::jsonb) from jsonb_each(c -> 'boss') t),
         'week', public._raid_week(p_uid), 'room', case when rm is not null then public._raid_view(rm, p_uid) end, 'list', ls,
@@ -8438,7 +8468,9 @@ begin
     return public._raid_out(uid, false);
 end $$;
 -- 隨機匹配：找一個還有空位的匹配房間，沒有就開一個新的等人。匹配房間的隊員一律算已準備。
-create or replace function public.raid_match(p_boss text) returns jsonb
+--   v3：p_pay＝這一場要用鑽石追加獎勵（玩家在按下匹配時自己選的；匹配房間人到齊就自動出發，所以和匹配一起送出）。開啟無獎勵參與時，次數用完也能匹配（無獎勵挑戰）。
+drop function if exists public.raid_match(text);
+create or replace function public.raid_match(p_boss text, p_pay boolean default false) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid(); g jsonb := public._raid_gate(uid);
@@ -8448,11 +8480,14 @@ begin
     if g is not null then return g; end if;
     if p_boss is null or jsonb_typeof(c -> 'boss' -> p_boss) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     if not public._raid_need(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'need'); end if;
-    why := public._raid_can(uid);
+    why := case when public._raid_norw(uid) then null else public._raid_can(uid) end;
     if why is not null then return jsonb_build_object('ok', false, 'reason', why); end if;
     old := public._raid_my(uid);
     if old is not null and (select o.state from public.raid_rooms o where o.id = old) = 'run' then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
-    if old is not null and (select o.auto and o.boss = p_boss from public.raid_rooms o where o.id = old) then return public._raid_out(uid, false); end if;
+    if old is not null and (select o.auto and o.boss = p_boss from public.raid_rooms o where o.id = old) then
+        update public.raid_members set pay = coalesce(p_pay, false) where room = old and user_id = uid and live;
+        return public._raid_out(uid, false);
+    end if;
     for x in select r.id from public.raid_rooms r where r.env = public._raid_env() and r.boss = p_boss and r.state = 'open' and r.auto and r.touched_at > now() - interval '2 minutes'
         order by r.created_at limit 5 for update skip locked loop
         perform public._raid_sweep(x.id);
@@ -8465,9 +8500,10 @@ begin
         why := public._raid_enter(rid, uid, true);
         if why is not null then return jsonb_build_object('ok', false, 'reason', why); end if;
     end if;
+    update public.raid_members set pay = coalesce(p_pay, false) where room = rid and user_id = uid and live;
     return public._raid_out(uid, false);
 end $$;
--- 等待室裡的操作：p_op＝ready｜unready｜pub｜priv｜leave｜kick（p_slot）
+-- 等待室裡的操作：p_op＝ready｜unready｜pub｜priv｜leave｜kick（p_slot）｜pay／nopay（v3：這一場要不要用鑽石追加獎勵；只改自己的選擇，開戰時才決定與扣款）
 create or replace function public.raid_set(p_op text, p_slot integer default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -8489,6 +8525,8 @@ begin
         update public.raid_rooms set pub = (p_op = 'pub'), touched_at = now() where id = rid;
     elsif p_op = 'kick' and r.leader = uid and not r.auto and p_slot is not null then
         update public.raid_members set live = false, left_at = now() where room = rid and slot = p_slot and live and user_id <> uid;
+    elsif p_op in ('pay', 'nopay') then
+        update public.raid_members set pay = (p_op = 'pay') where room = rid and user_id = uid and live;
     else return jsonb_build_object('ok', false, 'reason', 'bad');
     end if;
     if g is not null then return jsonb_build_object('ok', true); end if;
@@ -8533,7 +8571,9 @@ begin
     end if;
     return public._raid_out(uid, false);
 end $$;
--- 開戰（隊長）：人數夠、全員準備、每個人都還有次數（追加次數要付得起）。回傳房間內容（含中繼頻道）。
+-- 開戰（隊長）：人數夠、全員準備、入場資格。回傳房間內容（含中繼頻道）。
+--   沒有開啟無獎勵參與的隊員（舊規則）：每個人都要還有次數、追加次數要付得起。開啟的隊員：次數用完或沒選擇追加也能出發（無獎勵挑戰），不擋全隊。
+--   每位隊員這一場的獎勵資格（raid_members.rw）在這裡決定並記下來，之後不再改變。
 create or replace function public.raid_start() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -8554,13 +8594,19 @@ begin
     for m in select x.user_id, x.name, x.ready from public.raid_members x where x.room = rid and x.live order by x.slot loop
         if not m.ready then return jsonb_build_object('ok', false, 'reason', 'unready', 'who', m.name); end if;
         if not public._raid_need(m.user_id, r.boss) then return jsonb_build_object('ok', false, 'reason', 'need', 'who', m.name); end if;
-        why := public._raid_can(m.user_id);
-        if why is not null then return jsonb_build_object('ok', false, 'reason', why, 'who', m.name); end if;
+        if not public._raid_norw(m.user_id) then
+            why := public._raid_can(m.user_id);
+            if why is not null then return jsonb_build_object('ok', false, 'reason', why, 'who', m.name); end if;
+        end if;
     end loop;
     -- v1.18.3：開戰時換一把新的頻道金鑰（戰鬥封包的簽章用）。只有開戰當下的隊員拿得到；之前在大廳離開或被踢的人手上的舊金鑰無效
     update public.raid_rooms set state = 'run', started_at = now(), touched_at = now(), n = cnt,
         key = encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex') where id = rid;
     delete from public.raid_invites where room = rid;
+    -- v3：獎勵資格在開戰的這一刻決定（伺服器依本週次數、鑽石與玩家自己的選擇），記在隊員紀錄上；結算只照這份紀錄
+    update public.raid_members x set rw = y.rw, rwc = case when y.rw = 'paid' then (public._raid_week(x.user_id) ->> 'cost')::numeric end
+      from (select z.user_id, case when public._raid_norw(z.user_id) then public._raid_rw(z.user_id, z.pay) end as rw from public.raid_members z where z.room = rid and z.live) y
+     where x.room = rid and x.user_id = y.user_id and x.live;
     return public._raid_out(uid, false);
 end $$;
 -- 結算（每位隊員各自呼叫；p_res＝win｜fail、p_act＝我看到有實際參與的隊員位置 [0..3]、p_rev＝存檔版本（正式站發裝備時用））。
@@ -8638,6 +8684,12 @@ begin
         update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
         return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
     end if;
+    -- v3 無獎勵挑戰：開戰時就決定這一場沒有團本獎勵——照常參與通關判定、傷害統計與異常標記，不發戰利品與金幣袋、不扣次數、不扣鑽石
+    if m.rw = 'none' then
+        res := jsonb_build_object('win', true, 'norw', true, 'items', '[]'::jsonb);
+        update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
+        return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
+    end if;
     -- 通關：有沒有實際參與（回報通關的隊員裡，過半數看到這個人有參與；自己那一票也算）
     select count(*) filter (where x.act @> to_jsonb(m.slot::integer)) into okv from public.raid_members x where x.room = p_room and x.vote = 'win';
     if okv * 2 <= wins and wins > 0 then
@@ -8651,7 +8703,7 @@ begin
     insert into public.raid_week (user_id, env, wk) values (uid, env0, public._raid_wk()) on conflict do nothing;
     select * into w from public.raid_week where user_id = uid and env = env0 and wk = public._raid_wk() for update;
     if w.free >= fr then
-        if w.paid >= ex then
+        if w.paid >= ex or m.rw = 'free' then -- v3：開戰時用免費次數的人，不會因為結算時免費次數不夠而自動改扣鑽石
             res := jsonb_build_object('win', true, 'quota', true, 'items', '[]'::jsonb);
             update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
             return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
@@ -8659,7 +8711,7 @@ begin
         cost := (c -> 'price' ->> w.paid)::numeric;
         if cost is null or cost <= 0 then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
         bal := public._raid_dia(uid);
-        if bal < cost then -- 開戰後把鑽石花掉了：這一場沒有獎勵、不扣次數
+        if bal < cost or (m.rw = 'paid' and cost > coalesce(m.rwc, 0)) then -- 開戰後把鑽石花掉了（或追加價格比開戰時高）：這一場沒有獎勵、不扣次數
             res := jsonb_build_object('win', true, 'nodia', true, 'items', '[]'::jsonb);
             update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
             return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
@@ -8694,7 +8746,7 @@ begin
         where user_id = uid and env = env0 and wk = public._raid_wk();
     res := jsonb_build_object('win', true, 'items', case when it is null then '[]'::jsonb else jsonb_build_array(it) end, 'bag', bag, 'cost', cost, 'cur', cur, 'test', env0 = 'beta', 'mail', ml, 'bc', bc, 't', round(el));
     update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'raid_end', uid, jsonb_build_object('room', p_room, 'boss', r.boss, 'env', env0, 'item', it, 'q', q, 'bag', bag, 'cost', cost, 'cur', cur, 'el', round(el), 't', p_t, 'n', r.n));
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'raid_end', uid, jsonb_build_object('room', p_room, 'boss', r.boss, 'env', env0, 'item', it, 'q', q, 'bag', bag, 'cost', cost, 'cur', cur, 'el', round(el), 't', p_t, 'n', r.n, 'rw', m.rw));
     perform public._econ(uid, jsonb_build_object('raid|' || r.boss, 1) || case when cur is not null then jsonb_build_object(cur || '_out:raid', cost) else '{}'::jsonb end
         || case when it is not null and env0 = 'prod' then jsonb_build_object('gear:q' || q || ':0|raid:' || r.boss, 1) else '{}'::jsonb end
         || case when env0 = 'prod' then bec else '{}'::jsonb end);
@@ -8702,12 +8754,12 @@ begin
 end $$;
 -- @raidend-end
 
-revoke execute on function public._raid_need(uuid, text), public._raid_bag(jsonb) from public, anon, authenticated;
+revoke execute on function public._raid_need(uuid, text), public._raid_bag(jsonb), public._raid_norw(uuid), public._raid_rw(uuid, boolean) from public, anon, authenticated;
 revoke execute on function public._raid_cfg(), public._raid_env(), public._raid_wk(), public._raid_dia(uuid), public._raid_week(uuid), public._raid_can(uuid), public._raid_sweep(uuid),
     public._raid_view(uuid, uuid), public._raid_my(uuid), public._raid_enter(uuid, uuid, boolean), public._raid_gate(uuid), public._raid_out(uuid, boolean) from public, anon, authenticated;
-revoke execute on function public.raid_state(boolean), public.raid_create(text, boolean), public.raid_join(uuid, text), public.raid_match(text), public.raid_set(text, integer),
+revoke execute on function public.raid_state(boolean), public.raid_create(text, boolean), public.raid_join(uuid, text), public.raid_match(text, boolean), public.raid_set(text, integer),
     public.raid_invite(text), public.raid_inv(bigint, boolean), public.raid_start(), public.raid_end(uuid, text, integer, jsonb, integer) from public, anon;
-grant execute on function public.raid_state(boolean), public.raid_create(text, boolean), public.raid_join(uuid, text), public.raid_match(text), public.raid_set(text, integer),
+grant execute on function public.raid_state(boolean), public.raid_create(text, boolean), public.raid_join(uuid, text), public.raid_match(text, boolean), public.raid_set(text, integer),
     public.raid_invite(text), public.raid_inv(bigint, boolean), public.raid_start(), public.raid_end(uuid, text, integer, jsonb, integer) to authenticated;
 -- @raidlog-begin
 -- ── 團本結算紀錄與異常標記（2026-12-11；收集真人 Beta 測試數據用）
@@ -8871,6 +8923,10 @@ end $$;
 revoke execute on function public.raid_rec_post(), public.raid_rec(uuid[]) from public, anon;
 grant execute on function public.raid_rec_post(), public.raid_rec(uuid[]) to authenticated;
 -- @raidrec-end
+-- @raidnorw-cfg-begin
+-- 無獎勵參與（v3，2026-12-16 Beta）的開關：正式站 off（舊規則不變）、Beta 測試玩家。已經有設定的不覆蓋
+update public.game_config set v = v || '{"norw":{"on":{"prod":"off","beta":"tester"}}}'::jsonb where k = 'raid' and not (v ? 'norw');
+-- @raidnorw-cfg-end
 -- @raid-end
 
 -- @handoff-begin

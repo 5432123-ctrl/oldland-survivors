@@ -1456,7 +1456,7 @@ const isTestDg = (D) => !!(D && D.test)
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.18.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.3＝對外封測前安全強化（內部修正，不發公告）
+const BUILD = '1.18.4' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -2237,7 +2237,7 @@ function killEnemy(e) {
     if (e.d.boss || e.elite) {
         const lordWin = G.gearOn && e.d.boss && e.tier === 2 && !G.won && !G.bd // 終局王：掉討伐寶箱（轉盤），不掉一般寶箱
         if (S && e.elite) S.ek++
-        if (!lordWin && (e.d.boss || e.ev || Math.random() < (F.ech ?? 1))) { dropAdd({ type: 'chest', x: e.x, y: e.y, t: 0 }); if (S) S.ch++ } // 戰地寶箱（只在這場有效的 BUFF，不是資產，伺服器不經手）：王與固定事件的精英（1:30、4:30 精英部隊，ev）必掉；混在怪群的隨機精英依難度的機率（ech）掉
+        if (!lordWin && (e.d.boss || e.ev || Math.random() < (F.ech ?? 1))) { dropAdd({ type: 'chest', x: e.x, y: e.y, t: 0, mag: false, ms: 0 }); if (S) S.ch++ } // 戰地寶箱（只在這場有效的 BUFF，不是資產，伺服器不經手）：王與固定事件的精英（1:30、4:30 精英部隊，ev）必掉；混在怪群的隨機精英依難度的機率（ech）掉
         for (let i = 0; i < (e.d.boss ? 10 : 3); i++) dropAdd({ type: 'coin', x: e.x + rnd(-50, 50), y: e.y + rnd(-40, 40), t: 0, v: 5 * F.coin })
         if (S) S.cD += (e.d.boss ? 10 : 3) * 5 * F.coin
         if (G.gearOn) lootDrop(e) // 裝備與強化石：伺服器（帳號）或本機（訪客）擲骰
@@ -8129,6 +8129,13 @@ function updatePickups(dt) {
         if (it.hold) continue // 團本噴寶演出中：全部落地之前不吸、不撿
         const dx = p.x - it.x, dy = p.y - 14 - it.y, d = hyp(dx, dy) || 1
         if (it.pull && it.type === 'chest' && d < 30) it.pull = false // 吸收之卷吸過來的寶箱：到身邊就停（碰到就打開；選了「不開」的不會一直黏著）
+        // 戰地寶箱（菁英寶箱）的範圍吸取（2026-12-16）：和經驗寶石同一個拾取範圍（G.st.magnet）與同樣的加速度、最高速度；
+        // 掉落演出（0.5 秒）之後，玩家一進入範圍就開始往玩家飛，飛到身邊（30 以內）照原本的規則打開（只在戰鬥進行中、玩家活著）。
+        // 一旦開始吸就一直跟著玩家（和寶石一樣），不會吸到一半停在半路；打開時從清單移除，只會打開一次。討伐寶箱與其他道具的規則不變。
+        if (it.type === 'chest' && !it.pull && !p.dead && it.t > 0.5) {
+            if (!it.mag && d < mr) it.mag = true
+            if (it.mag && d > 0.5) { it.ms = Math.min((it.ms || 0) + dt * 1400, 760); const st = Math.min(it.ms * dt, Math.max(0, d - 6)); it.x += (dx / d) * st; it.y += (dy / d) * st }
+        }
         if (it.rest > 0) it.rest -= dt // 團本噴寶：剛開放拾取的戰利品先停在落點（走過去碰到仍可直接撿）
         else if ((G.vac && VAC[it.type]) || it.pull) { it.vs = Math.min((it.vs || 160) + dt * 1300, 980); it.x += (dx / d) * Math.min(it.vs * dt, d); it.y += (dy / d) * Math.min(it.vs * dt, d) } // 討伐完成：全場戰利品自動吸過來
         else if (((it.type === 'coin' || it.type === 'potion') && d < mr) || (it.type === 'gear' && d < mr * 1.8)) { it.x += (dx / d) * 420 * dt; it.y += (dy / d) * 420 * dt }
@@ -8729,6 +8736,7 @@ async function tfEnter(D, dfi, k) {
     const key = old || tfNewKey()
     TFS.key = { id, key, at: Date.now() }
     let r = null
+    await claimGate()
     for (let a = 0; a < 3; a++) {
         r = await tfCall('tf_run_start', { p_dungeon: D.id, p_diff: dfi, p_cls: clsOf(save.cls), p_form: k, p_key: key })
         if (r.ok || !['net', 'offline', 'stale'].includes(r.reason)) { TFS.key = null; return r }
@@ -9246,6 +9254,9 @@ const awOf = (o) => { const a = o && o.tf && o.rid && AW.live.get(o.rid); return
 let LOOT_LOCAL = false // 伺服器還沒有 run_* 函式（schema 還沒更新）時改成本機結算
 const lootSrv = () => !!OLA && forgeAcct() && ACCT.ready && !ACCT.banned && !LOOT_LOCAL
 const noFn = (e) => !!e && (e.status === 404 || e.code === 'PGRST202' || e.code === '42883')
+// T-A24：補領（run_claim）會結束所有還沒結算的場次，所以不能和開新場次交錯。RUN_GEN＝這個分頁準備開場的次數；CLAIM＝送出中的補領
+let RUN_GEN = 0, CLAIM = null
+async function claimGate() { RUN_GEN++; if (CLAIM) await Promise.race([CLAIM.catch(() => { }), wait(15000)]) } // 開場前：先等送出中的補領回來（最多 15 秒），之後開始的補領會看到 RUN_GEN 變了而跳過
 function runBegin() {
     const R = (G.run = { srv: lootSrv(), id: null, sk: '', q: Promise.resolve(), wheel: null, dg: G.dg.id, df: G.dfi })
     const pre = TFS.pre; TFS.pre = null // 帶變身出征：伺服器已經開好這一場並扣了卷軸（startGame → tfEnter）
@@ -9255,7 +9266,7 @@ function runBegin() {
 }
 function runEnsure(R) {
     if (R.id || !R.srv) return Promise.resolve()
-    return OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls }).then((r) => { if (r && r.ok) { R.id = r.run; R.sk = typeof r.sk === 'string' && /^[0-9a-f]{64}$/.test(r.sk) ? r.sk : ''; if (G && G.run === R) { awRoll(R); ngRoll(R) } } else if (r && r.reason === 'locked' && !R.locked) { R.locked = true; acctNote('伺服器還沒有你通關前一個難度（或前一章）的紀錄：這場不會有戰利品，請先通關解鎖', 8000) } else if (r && (r.reason === 'rslock' || r.reason === 'restart') && !R.locked) { R.locked = R.rs = true; acctNote('📢 伺服器即將重啟，已暫停出征：這場不會有戰利品，請等重啟完成後再出發。', 8000) } }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
+    return claimGate().then(() => OLA.rpc('run_start', { p_dungeon: R.dg, p_diff: R.df, p_cls: G.cls })).then((r) => { if (r && r.ok) { R.id = r.run; R.sk = typeof r.sk === 'string' && /^[0-9a-f]{64}$/.test(r.sk) ? r.sk : ''; if (G && G.run === R) { awRoll(R); ngRoll(R) } } else if (r && r.reason === 'locked' && !R.locked) { R.locked = true; acctNote('伺服器還沒有你通關前一個難度（或前一章）的紀錄：這場不會有戰利品，請先通關解鎖', 8000) } else if (r && (r.reason === 'rslock' || r.reason === 'restart') && !R.locked) { R.locked = R.rs = true; acctNote('📢 伺服器即將重啟，已暫停出征：這場不會有戰利品，請等重啟完成後再出發。', 8000) } }).catch((e) => { if (noFn(e)) { LOOT_LOCAL = true; R.srv = false } else console.warn('run_start', e) })
 }
 function lootDrop(e) {
     const R = G.run; if (!R || R.void) return // void：GM 的變身測試場次，不擲掉落
@@ -9628,7 +9639,7 @@ async function ckRecover(srvOk) {
 async function runRecover() {
     if (SETTLE.busy || (state !== 'town' && state !== 'menu')) return
     if (!lootSrv()) { SETTLE.busy = true; try { await ckRecover(false) } catch (e) { console.warn('ck recover', e) } finally { SETTLE.busy = false } return }
-    SETTLE.busy = true
+    SETTLE.busy = true; const gen = RUN_GEN
     try {
         await ckRecover(true)
         const q = readJSON(PEND_KEY()), list = (q && Array.isArray(q.list) && q.list) || []
@@ -9636,7 +9647,8 @@ async function runRecover() {
         for (const a of list) { try { const r = await settleSrv(a.p_won, a); if (r.ok) { got += ((r.sum || {}).items || []).length + 1; if (r.sum && r.sum.mail) mailed++ } } catch (e) { if (!e.reason && e.message !== 'stale') throw e } }
         localStorage.removeItem(PEND_KEY())
         for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
-        if (!ACCT.dirty) { const r = await OLA.rpc('run_claim', { p_rev: ACCT.rev }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n; mailed += r.mailed | 0 } }
+        // T-A24：等存檔的這段時間玩家已經出征（RUN_GEN 變了）就這次不補領，否則會連新場次一起結束；回城時再補
+        if (!ACCT.dirty && gen === RUN_GEN && (state === 'town' || state === 'menu')) { const r = await (CLAIM = OLA.rpc('run_claim', { p_rev: ACCT.rev })).finally(() => { CLAIM = null }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n; mailed += r.mailed | 0 } }
         if (got) { acctNote(mailed ? '🎁 上一場戰鬥的戰利品已發放；背包放不下的已寄至信箱，請於 48 小時內領取。' : '🎁 上一場戰鬥的戰利品已發放到背包。', 9000); refreshMenu(); if (state === 'town') { renderGear(); if (mailed) mailPoll(true) } }
     } catch (e) { if (noFn(e)) LOOT_LOCAL = true; else console.warn('run recover', e) }
     finally { SETTLE.busy = false }
@@ -14336,7 +14348,7 @@ window.addEventListener('keydown', (e) => {
         return
     }
     if (Q.dlg) { Q.key(e); return }
-    if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); return }
+    if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); else if (e.code === 'KeyV' && !e.repeat && window.OL_VOICE) window.OL_VOICE.key(); return } // 職業公會裡語音照常：V 鍵開關麥克風
     if (setOpen()) { if (e.code === 'Escape' || e.code === 'KeyO') closeSet(); else if (e.code === 'KeyM') setMute(!save.mute); return } // 設定視窗開著：只處理關閉與靜音
     if (e.code === 'KeyO' && !e.repeat && v101On() && (state === 'town' ? !townBusy() : state === 'watch' || (!!G && !!BATTLE_ST[state]))) { openSet(); return }
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && BC.on) { e.preventDefault(); $('#bchatIn').focus(); return } // 聊天開著但輸入欄收起了：Enter 回到輸入欄

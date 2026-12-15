@@ -117,7 +117,7 @@ ok(!r.a && !r.b && !r.c, '內部函式與資料表不對玩家開放', r)
     const others = async () => (await one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and p.proname <> 'raid_end'`)).h
     const cfg = async () => (await one(`select md5((v #- '{boss,gobking,grace}')::text) h, v #>> '{boss,gobking,grace}' g from public.game_config where k = 'raid'`))
     const d0 = await def(), o0 = await others(), c0 = await cfg()
-    await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-v2.sql')) // v2 之後的 schema 才是現行版本：歷史更新檔再疊上 v2
+    await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-v2.sql')); await db.exec(rd('patch-raidnorw.sql')) /* 再疊上無獎勵參與（v3） */ // v2 之後的 schema 才是現行版本：歷史更新檔再疊上 v2
     let c1 = await cfg(); ok((await def()) === d0 && (await others()) === o0 && c1.g === '140' && c1.h === c0.h, '緩衝更新檔：和 schema.sql 一致、可重複執行，只多一個 grace，其他設定與函式不變', c1)
     await db.query(`update public.game_config set v = jsonb_set(v, '{boss,gobking,grace}', '100') where k = 'raid'`); await db.exec(rd('patch-raid-grace.sql'))
     ok((await cfg()).g === '100', '重複執行不會蓋掉已經調過的緩衝')
@@ -127,7 +127,7 @@ ok(!r.a && !r.b && !r.c, '內部函式與資料表不對玩家開放', r)
     const cur = await def(); await db.exec(oldFn); const ref = await def(); c1 = await cfg()
     ok(cur === ref && c1.g === null && c1.h === c0.h && (await others()) === o0, '緩衝還原檔：raid_end 回到套用前、grace 移除，其他不變', c1)
     rm = await fight([A, B], 300); await end(A, rm, 'win', 300, [0, 1, st()]); r = await end(B, rm, 'win', 300, [0, 1, st({ me: 1 })]); ok(r.ok && r.win, '還原後照常結算', r)
-    await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-v2.sql')) // v2 之後的 schema 才是現行版本：歷史更新檔再疊上 v2
+    await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-v2.sql')); await db.exec(rd('patch-raidnorw.sql')) /* 再疊上無獎勵參與（v3） */ // v2 之後的 schema 才是現行版本：歷史更新檔再疊上 v2
 }
 {
     const rd = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8')
@@ -151,7 +151,7 @@ ok(!r.a && !r.b && !r.c, '內部函式與資料表不對玩家開放', r)
     const patch = rd('patch-raid-log.sql'), rb = rd('patch-raid-log-rollback.sql')
     const others = () => one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and p.proname not in ('raid_end', '_raid_st', '_raid_flags', 'gm_raid_log')`)
     const f0 = await fdef(), o0 = await others(), wk = (await one(`select md5(string_agg(t::text, '' order by t::text)) h from public.raid_week t`)).h
-    await db.exec(patch); await db.exec(patch); await db.exec(rd('patch-raid-v2.sql')) // v2 之後的 schema 才是現行版本：歷史更新檔再疊上 v2
+    await db.exec(patch); await db.exec(patch); await db.exec(rd('patch-raid-v2.sql')); await db.exec(rd('patch-raidnorw.sql')) /* 再疊上無獎勵參與（v3） */ // v2 之後的 schema 才是現行版本：歷史更新檔再疊上 v2
     const f1 = await fdef()
     ok(f0.h === f1.h && f0.c === f1.c, '更新檔和 schema.sql 一致、可重複執行', [f0, f1])
     await db.query(`update public.game_config set v = jsonb_set(v, '{log,fast}', '99') where k = 'raid'`); await db.exec(patch)
@@ -172,13 +172,13 @@ ok(!r.a && !r.b && !r.c, '內部函式與資料表不對玩家開放', r)
     const rd = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8')
     const fdef = () => one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h, count(*)::int c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f'`)
     const gk = async () => (await one(`select v -> 'boss' -> 'gobking' g from public.game_config where k = 'raid'`)).g
-    await db.exec(rd('patch-raid-log.sql')); await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-v2.sql')) // 上一段還原過結算紀錄：依上線順序疊回現行版本
+    await db.exec(rd('patch-raid-log.sql')); await db.exec(rd('patch-raid-grace.sql')); await db.exec(rd('patch-raid-v2.sql')); await db.exec(rd('patch-raidnorw.sql')) /* 再疊上無獎勵參與（v3） */ // 上一段還原過結算紀錄：依上線順序疊回現行版本
     const f0 = await fdef(), g0 = await gk()
     await db.exec(rd('patch-raid-v2-rollback.sql')); await db.exec(rd('patch-raid-v2-rollback.sql'))
     const g1 = await gk(), f1 = await fdef()
     ok(!('need' in g1) && !('bag' in g1) && g1.grace === 140 && f1.c === f0.c - 2 && !(await one(`select to_regprocedure('public._raid_need(uuid, text)') x`)).x, 'v2 還原檔：need／bag 移除、兩個新函式移除、其他設定保留（可重複執行）', g1)
     const rm4 = await fight([A, B], 300); await end(A, rm4, 'win', 300, [0, 1, st()]); r = await end(B, rm4, 'win', 300, [0, 1, st({ me: 1 })]); ok(r.ok && r.win && !('bag' in r), '還原後照舊結算（只有裝備）', r)
-    await db.exec(rd('patch-raid-v2.sql')); await db.exec(rd('patch-raid-v2.sql'))
+    await db.exec(rd('patch-raid-v2.sql')); await db.exec(rd('patch-raid-v2.sql')); await db.exec(rd('patch-raidnorw.sql'))
     const f2 = await fdef(), g2 = await gk()
     ok(f2.h === f0.h && JSON.stringify(g2) === JSON.stringify(g0) && g2.need.df === 2 && g2.bag[0][0] === 100, 'v2 更新檔重新套用（兩次）：和 schema.sql 一致', g2)
     const rm5 = await fight([A, B], 300); await end(A, rm5, 'win', 300, [0, 1, st()]); r = await end(B, rm5, 'win', 300, [0, 1, st({ me: 1 })]); ok(r.ok && r.win && r.bag.length >= 1, '套用後通關有道具', r.bag)
