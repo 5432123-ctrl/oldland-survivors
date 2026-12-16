@@ -174,7 +174,7 @@ function fetchImg(url) {
     let pr = LD.p.get(url); if (pr) return pr
     pr = (async () => {
         for (let a = 0; ; a++) {
-            try { return await tryImg(a ? url + (url.includes('?') ? '&' : '?') + 'r=' + a : url, a < 2 ? 30000 : 60000) }
+            try { const im = await tryImg(a ? url + (url.includes('?') ? '&' : '?') + 'r=' + a : url, a < 2 ? 30000 : 60000); im._u = url; return im } // _u：LD.p 的鍵（相對網址；im.src 是絕對網址，對不上）
             catch (e) { if (a >= 4) throw e; LD.fails++; LD.note = '網路不穩，正在重試…'; ldTell(); await waitOnline(); await wait([800, 2000, 4000, 8000][a]) }
         }
     })()
@@ -235,12 +235,16 @@ const ldText = (t) => t + (LD.total ? `（${Math.min(LD.done, LD.total)} / ${LD.
 const wanted = new Set()
 function want(g) { if (wanted.has(g) || PG[g]) return; wanted.add(g); need([g], true).then((ok) => { wanted.delete(g); if (!ok) setTimeout(() => wanted.delete(g), 10000) }) }
 const atlOk = (k) => { const a = ATL[k]; return !!(a && PG[a.g]) }
-// 釋放素材組（換副本、出征時用不到的其他職業）：拿掉參照，瀏覽器就能回收解碼後的記憶體
+// 釋放素材組（換副本、出征時用不到的其他職業）：拿掉參照，瀏覽器就能回收解碼後的記憶體。
+// 2026-12-17 手機效能：同時把 <img> 的 src 換成 1×1 空圖——iOS Safari 要等那個 Image 物件被垃圾回收後才丟掉解碼後的點陣圖（一組副本約 100 MB），
+// 換掉 src 會立刻釋放；之後要用時 need() 會建新的 Image（瀏覽器快取裡還有檔案，不必重新下載）。
+const IMG_NIL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 function drop(names) {
     for (const name of names) {
-        const kill = (url) => LD.p.delete(url)
-        if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (!S) continue; for (const k of S.img) { if (IMG[k]) kill(IMG[k].src); delete IMG[k] } for (const g of S.pg) if (g !== 'fx' && !g.startsWith('goblin')) drop([g]); setDone[name.slice(4)] = false; delete setLoad[name.slice(4)]; continue }
-        if (PG[name]) { for (const im of PG[name]) kill(im.src); delete PG[name] }
+        // 以前用 im.src（絕對網址）去刪 LD.p（鍵是相對網址），永遠對不上：每張下載過的圖都一直被 LD.p 留著，整個遊玩期間不會釋放。改用 im._u
+        const kill = (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL }
+        if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (!S) continue; for (const k of S.img) { kill(IMG[k]); delete IMG[k] } for (const g of S.pg) if (g !== 'fx' && !g.startsWith('goblin')) drop([g]); setDone[name.slice(4)] = false; delete setLoad[name.slice(4)]; continue }
+        if (PG[name]) { for (const im of PG[name]) kill(im); delete PG[name] }
     }
 }
 const setLoad = {}, setDone = {}
@@ -357,18 +361,29 @@ function initAudio() {
         for (const n of SFX) fetch(`assets/audio/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf[n] = buf }).catch(() => {})
     } catch (e) { ac = null }
 }
+// 音效節點的生命週期（2026-12-17 手機效能）：每個音效是 來源→音量→master 兩三個節點，播完要 disconnect，
+// 否則它們一直掛在 master 上（每小時 4～5 萬個；iOS Safari 回收連著的節點特別慢，是「越打越頓、重開就好」的嫌疑之一）。
+// 同時最多 AU_MAX 個在響：超過就略過新的（那一瞬間已經很吵，聽不出少了一個），避免大量怪物同時死亡時音訊執行緒塞爆。
+const AU_MAX = 28
+let auLive = 0, auT = 0
+function auEnd() { if (auLive > 0) auLive--; this.disconnect(); if (this._g) this._g.disconnect() }
+function auFull() { // 保險：滿了而且最近一次開始已經過了 6 秒（音效都不到 6 秒）→ 計數一定錯了（例如背景暫停時的事件遺失），歸零，永遠不會因為計數卡住而沒聲音
+    if (auLive < AU_MAX) return false
+    if (ac.currentTime - auT > 6) { auLive = 0; return false }
+    return true
+}
 function sfx(name, vol = 1, gap = 0.06, rate = 1) {
-    if (!ac || !sfxBuf[name]) return
+    if (!ac || !sfxBuf[name] || auFull()) return
     const now = ac.currentTime; if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now
     PL.an += 2; const s = ac.createBufferSource(); s.buffer = sfxBuf[name]; s.playbackRate.value = rate * rnd(0.94, 1.06)
-    const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s.start()
+    const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s._g = g; s.onended = auEnd; auLive++; auT = now; s.start()
 }
 function tone(freq, dur, type = 'sine', vol = 0.15, slide = 0, delay = 0) {
-    if (!ac) return
+    if (!ac || auFull()) return
     PL.an += 2; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain()
     o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur)
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02)
+    o.connect(g); g.connect(master); o._g = g; o.onended = auEnd; auLive++; auT = ac.currentTime; o.start(t); o.stop(t + dur + 0.02)
 }
 let gemPitch = 0, gemT = 0
 function gemSound() { if (!ac) return; if (ac.currentTime - gemT > 0.6) gemPitch = 0; if (ac.currentTime - gemT < 0.03) return; gemT = ac.currentTime; tone(700 + gemPitch * 40, 0.07, 'triangle', 0.07); gemPitch = Math.min(gemPitch + 1, 14) }
@@ -13402,18 +13417,19 @@ function fgxShow(o, k) {
     FGX.rs.push(now); fgxSnd(k, v * 0.7)
 }
 // 程序合成的金屬聲（跟著遊戲音效音量）
-function fgxOut(vol) { const g = ac.createGain(); g.gain.value = vol; g.connect(master); return g }
+function fgxOut(vol) { const g = ac.createGain(); g.gain.value = vol; g.connect(master); setTimeout(() => g.disconnect(), 4000); return g } // 強化聲最長約 1.5 秒；之後把這個匯流的音量節點拆掉
 function fgxOsc(out, f, dur, type, vol, slide, dl) {
     const t = ac.currentTime + dl, o = ac.createOscillator(), g = ac.createGain()
     o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + dur)
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + dur)
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.03)
+    o.connect(g); g.connect(out); o._g = g; o.onended = fgxEnd; o.start(t); o.stop(t + dur + 0.03)
 }
+function fgxEnd() { this.disconnect(); this._g.disconnect(); if (this._f) this._f.disconnect() }
 function fgxNoise(out, dur, ftype, fq, vol, dl) {
     if (!FGX.nz || FGX.nz.sampleRate !== ac.sampleRate) { const b = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.5), ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; FGX.nz = b }
     const t = ac.currentTime + dl, s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain()
     s.buffer = FGX.nz; fl.type = ftype; fl.frequency.value = fq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur)
-    s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + dur + 0.03)
+    s.connect(fl); fl.connect(g); g.connect(out); s._g = g; s._f = fl; s.onended = fgxEnd; s.start(t); s.stop(t + dur + 0.03)
 }
 function fgxClang(out, p, vol, dl) { // 鎚子打在鐵上：不成倍數的泛音（金屬感）＋一下短促的撞擊噪音
     const b = 560 * p; [[1, 0.5, 0.5], [2.76, 0.3, 0.32], [5.4, 0.16, 0.2], [8.93, 0.08, 0.12]].forEach(([m, a, d]) => fgxOsc(out, b * m * rnd(0.99, 1.01), d, 'sine', a * vol, 0, dl))
@@ -14876,22 +14892,42 @@ if (window.createImageBitmap) for (const k in ST) {
 // 以中心點 (cx, cy)、半徑 rx／ry 貼上橢圓 stamp
 const oval = (im, cx, cy, rx, ry) => ctx.drawImage(im, cx - rx, cy - ry, rx * 2, ry * 2)
 const glowAt = (im, x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.drawImage(im, -36, -24, 72, 48); ctx.restore() }
-// 傷害數字：同樣的字、顏色、大小只排一次字（Georgia 粗體＋黑色描邊），之後貼圖。最多快取 300 種
+// 傷害數字：同樣的字、顏色、大小只排一次字（Georgia 粗體＋黑色描邊），之後貼圖。
 // 排字的解析度跟著畫面走（全遊戲效能優化）：R = 世界縮放 × 1.5（數字跳出來時最大放大 1.5 倍也一樣清楚），以 0.25 為一級。
 // 以前固定 3 倍：手機（縮放約 1.3）每張多畫 2～2.5 倍的像素，300 張約 12 MB。上限仍是 3（平板、4K 螢幕和以前一樣），任何裝置都不會比以前多用記憶體。畫面縮放改變時整批重排。
-const numCache = new Map()
+// 2026-12-17 手機效能：改成「圖集」—— 數字排進固定的格子裡，格子滿了就把最久沒用的那格擦掉重排，不再每種數字建一張新畫布
+// （以前每小時新建再丟掉 3,000～6,000 張畫布，每張附帶一個 2D 繪圖環境與字型快取；iOS 回收畫布很慢，是「越打越頓」的嫌疑之一）。
+// 格子依字的寬度分三種（40／72／120 邏輯像素），每 16 格一頁（一張畫布），用到才建新頁；整場最多約 17 頁，之後只重複使用。
+// 字、描邊、位置、縮放、每個數字一次 drawImage 都和以前完全一樣，畫面不變。比 120 還寬的字（少見，例如長物品名）才單獨建畫布，最多留 24 張，淘汰時歸零釋放。
 let numR = 0
+const NUMA = []
+for (const [b, s] of [[0, 12], [1, 17]]) for (const [sw, n] of b ? [[40, 64], [72, 64], [120, 16]] : [[40, 64], [72, 48], [120, 16]]) NUMA.push({ b, s, sw, n, h: Math.ceil(s * 1.45) + 4, map: new Map(), pg: [], used: 0 })
+const numWide = new Map()
 function numStamp(txt, c, big) {
-    const R0 = Math.min(3, Math.max(1.5, Math.ceil(ZOOM * DPR * 6) / 4)); if (R0 !== numR) { numR = R0; numCache.clear() }
-    const key = txt + '|' + c + '|' + (big ? 1 : 0); let o = numCache.get(key)
-    if (o) { numCache.delete(key); numCache.set(key, o); return o }
+    const R0 = Math.min(3, Math.max(1.5, Math.ceil(ZOOM * DPR * 6) / 4))
+    if (R0 !== numR) { numR = R0; for (const A of NUMA) { A.map.clear(); A.used = 0; for (const p of A.pg) p.c.width = 0; A.pg = [] } for (const o of numWide.values()) o.c.width = 0; numWide.clear() } // 畫面縮放改變：整批重排
+    const key = txt + '|' + c + '|' + (big ? 1 : 0); let o = numWide.get(key)
+    if (o) { numWide.delete(key); numWide.set(key, o); return o }
+    for (let i = big ? 3 : 0, e = i + 3; i < e; i++) { o = NUMA[i].map.get(key); if (o) { const M = NUMA[i].map; M.delete(key); M.set(key, o); return o } }
     const s = big ? 17 : 12, R = numR, m = numCtx; m.font = `bold ${s * R}px Georgia, serif`
-    const w = Math.ceil(m.measureText(txt).width / R) + 6, h = Math.ceil(s * 1.45) + 4
-    PL.cv++; const cv2 = document.createElement('canvas'); cv2.width = Math.ceil(w * R); cv2.height = Math.ceil(h * R)
-    const x = cv2.getContext('2d'); x.scale(R, R); x.font = `bold ${s}px Georgia, serif`; x.textAlign = 'center'; x.lineJoin = 'round'
-    const by = Math.round(s * 1.1) + 2; x.lineWidth = 3; x.strokeStyle = '#000'; x.strokeText(txt, w / 2, by); x.fillStyle = c; x.fillText(txt, w / 2, by)
-    o = { c: cv2, w, h, by }; numCache.set(key, o)
-    if (numCache.size > 300) numCache.delete(numCache.keys().next().value)
+    const w = Math.ceil(m.measureText(txt).width / R) + 6, h = Math.ceil(s * 1.45) + 4, by = Math.round(s * 1.1) + 2, pw = Math.ceil(w * R), ph = Math.ceil(h * R)
+    let A = null; for (let i = big ? 3 : 0, e = i + 3; i < e; i++) if (w <= NUMA[i].sw) { A = NUMA[i]; break }
+    let x, ox = 0, oy = 0
+    if (!A) { // 太長：單獨一張畫布（少見）
+        PL.cv++; const cv2 = document.createElement('canvas'); cv2.width = pw; cv2.height = ph; x = cv2.getContext('2d')
+        o = { c: cv2, sx: 0, sy: 0, pw, ph, w, h, by }; numWide.set(key, o)
+        if (numWide.size > 24) { const k0 = numWide.keys().next().value; numWide.get(k0).c.width = 0; numWide.delete(k0) }
+    } else {
+        const SW = Math.ceil(A.sw * R) + 2, SH = ph + 2 // 每格之間留 2px 空白，縮放取樣時不會沾到隔壁格
+        let slot
+        if (A.used < A.n) { slot = A.used++; if (!(slot & 15)) { PL.cv++; const c2 = document.createElement('canvas'); c2.width = SW * 4; c2.height = SH * 4; A.pg.push({ c: c2, x: c2.getContext('2d') }) } }
+        else { const k0 = A.map.keys().next().value; slot = A.map.get(k0).slot; A.map.delete(k0) } // 最久沒用的那格
+        const P = A.pg[slot >> 4], l = slot & 15; ox = (l & 3) * SW; oy = (l >> 2) * SH; x = P.x
+        x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(ox, oy, SW, SH)
+        o = { c: P.c, sx: ox, sy: oy, pw, ph, w, h, by, slot }; A.map.set(key, o)
+    }
+    x.setTransform(R, 0, 0, R, ox, oy); x.font = `bold ${s}px Georgia, serif`; x.textAlign = 'center'; x.lineJoin = 'round'
+    x.lineWidth = 3; x.strokeStyle = '#000'; x.strokeText(txt, w / 2, by); x.fillStyle = c; x.fillText(txt, w / 2, by)
     return o
 }
 const numCtx = document.createElement('canvas').getContext('2d')
@@ -15327,7 +15363,7 @@ function render() {
     for (let i = n0; i < nums.length; i++) {
         const n = nums[i], k = n.t / 0.7, s = n.big ? 17 : 12, z2 = (s + (k < 0.12 ? (0.12 - k) * 50 : 0)) / s, o = numStamp(String(n.txt), n.c, n.big)
         ctx.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1
-        const y = n.y - k * 26; ctx.drawImage(o.c, n.x - (o.w / 2) * z2, y - o.by * z2, o.w * z2, o.h * z2)
+        const y = n.y - k * 26; ctx.drawImage(o.c, o.sx, o.sy, o.pw, o.ph, n.x - (o.w / 2) * z2, y - o.by * z2, o.w * z2, o.h * z2)
     }
     ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false
     // dusk: the night deepens as the run goes on
