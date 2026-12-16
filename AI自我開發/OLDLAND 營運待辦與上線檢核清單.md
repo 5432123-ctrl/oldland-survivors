@@ -865,10 +865,13 @@
 
 #### T-J01 公開測試服開服前還沒完成的設定 〔P0・進行中〕〔擋：對外封測〕
 - 背景：2026-12-16 已建立專案與倉庫、套用 schema／loot／env-public-init、部署 v1.18.4（?v=234）、啟用 GitHub Pages、設定訪客登入／帳號綁定／轉址白名單、Google 用戶端加上新專案的回呼網址、預先授權經營者為 GM。開服閘門（停機維護 #1）已上鎖並用真實 API 驗過。
-- 還沒做：(1) Cloudflare DNS `play` CNAME → `5432123-ctrl.github.io`（DNS only），之後 GitHub Pages 勾 Enforce HTTPS；(2) 新專案的 Google 登入（Client ID／Secret 由經營者貼上）；(3) 經營者用 Google 登入一次，確認是 GM、維護中可進入驗證；(4) 在 `play.oldland.tw` 實際驗證：一般帳號只看到維護畫面、大廳頻道與內測服互不可見、手機實機、Service Worker 更新。
+- 2026-12-16 續：DNS（經營者）、HTTPS 憑證與 Enforce HTTPS、Google 登入（經營者貼上金鑰）都完成；`play.oldland.tw` 未登入訪客看到維護畫面、設定指向新資料庫與 `pub1`、沒有 `/beta/`。
+- 還沒做：(1) 經營者用 Google 登入一次，確認是 GM、維護中可進入驗證；(2) 之後暫時關閉新專案的註冊（T-J04）；(3) 手機實機與 Service Worker 更新沒有驗證。
+- 小問題：維護畫面「預計恢復時間」依本機時鐘誤差換算後捨去秒數，可能顯示 19:59 而不是 20:00（內測服同樣行為）。
 - 開服：經營者在 GM 管理按「結束維護」（預計時間到了不會自動開放）。開服前先看 `profiles` 有沒有非預期的帳號（T-J04）。
 
-#### T-J02 內測服與 Beta 開發服還沒部署「內測服」標示 〔P1・等使用者授權〕
+#### T-J02 內測服與 Beta 開發服的「內測服」標示 〔已完成 2026-12-16〕
+- 使用者授權後合併 main 並部署（內測服與 Beta ?v=234，commit bf06694）；標題顯示「v1.18.4・內測服」。`OLDLAND-main` 工作目錄落後 main 61 個版本且有未提交的修改，沒有動它，改用暫時工作目錄部署。
 - 背景：分支 `env-split` 含 `src/config.js` 的 env／lobby／label（標題顯示「v1.18.4・內測服」）與 `_client()` 的單一站台判斷。尚未合併 `main`，內測服與 Beta 仍是 ?v=233。
 - 建議：使用者同意後合併並部署（?v=234，不需重啟、不改資料庫）。內測服資料庫的 `_client()` 不必更新（沒有 `site` 設定時行為相同）。
 
@@ -880,9 +883,10 @@
 - 背景：維護閘門擋出征、交易與所有資產操作，不擋建立帳號與第一次取名。
 - 建議：開服前查一次 `profiles`；要完全擋掉可在開服前暫時關閉新專案的 Allow new users to sign up（經營者的 Google 帳號先登入一次之後）。
 
-#### T-J05 公開測試服沒有資料庫外備份與營運警報 〔P0〕〔擋：對外封測〕
-- 背景：Free 方案沒有平台備份；VPS 每日備份（T-B22）、`ops_notify_telegram`、`ops_api` 憑證都只接內測服專案。新專案的 `backup-watch` 排程存在但沒有備份來源，Vault 是空的。
-- 建議：VPS 備份腳本加第二個目標（新專案的 `oldland_backup` 角色密碼由經營者設定）；Telegram 通知的 Vault 設定由經營者貼上。七日刪檔封測可接受的最低限度由使用者決定。
+#### T-J05 公開測試服的資料庫外備份與營運警報 〔P0・剩 Vault〕〔擋：對外封測〕
+- 2026-12-16 完成：VPS 備份腳本支援第二套資料庫（`/etc/oldland-backup/public/`，連線池 aws-0，備份放 `/var/backups/oldland-public`，每天 19:47 UTC，log `/var/log/oldland-backup-public.log`）；新專案 `oldland_backup` 角色已設 SCRAM 驗證碼；第一次備份 `pre-env-init` 成功（還原檢查通過、已回報資料庫）。VPS 直接送的 Telegram 標題是「OLDLAND 公開測試服」；資料庫送的通知用 `game_config.env_name` 換標題（`supabase/patch-env-name.sql`，已套用公開測試服）。
+- 剩：新專案 Vault 的 `ops_notify_telegram`（token|chat id）由經營者貼上，之後 `select public._ops_notify_test();` 測試。沒設定前，資料庫端的逾時與恢復通知只留在事件中心（VPS 端失敗通知照常送）。
+- 設定過程送出了一則「公開測試服備份失敗」與一則恢復通知（第一次用錯連線池主機），不是事故。
 
 #### T-J06 公開測試服的容量 〔P1・觀察〕
 - 背景：Free 方案資料庫 500 MB、流量與同時連線有上限；公開 MQTT 中繼沒有流量保證。自架 MQTT 已排到環境分離驗收之後（使用者 2026-12-16 決定）。
@@ -973,3 +977,4 @@
 - 2026-12-14：v1.18.1 第二輪：初心者藥水價上 Beta（之後使用者決定不採用）。
 - 2026-12-14：v1.18.1 新手體驗上 Beta：新增 T-C10（新手負收益，等使用者決定）、T-H05（部署與公告等授權）；T-C06 新手項目移到 T-C10；T-E01 加入死騎降臨演出的真機檢查；〈二〉更新。
 - 2026-12-16：三套環境。新增〈J〉T-J01～T-J07；公開測試服（play.oldland.tw／oldland-public）已建立、初始化並上鎖，剩 DNS、Google 登入與實機驗證；內測服標示等使用者授權；自架 MQTT 排到驗收之後。
+- 2026-12-16：三套環境續。T-J02 完成（內測服與 Beta ?v=234）；T-J01 剩 GM 登入、暫停註冊與實機；T-J05 剩新專案 Vault 的 Telegram。
