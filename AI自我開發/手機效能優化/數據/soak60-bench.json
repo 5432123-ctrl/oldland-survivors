@@ -1,0 +1,312 @@
+[
+ {
+  "label": "0m",
+  "scene": "k1_300",
+  "at": "2026-12-16T07:36:46.252Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.077,
+   "p50": 0.1,
+   "p95": 0.2,
+   "max": 0.5
+  },
+  "ren": {
+   "avg": 1.075,
+   "p50": 0.9,
+   "p95": 2.6,
+   "max": 16.8
+  },
+  "tot": {
+   "avg": 1.152,
+   "p50": 0.9,
+   "p95": 2.7,
+   "max": 16.9
+  },
+  "first": {
+   "avg": 1.397,
+   "p50": 1,
+   "p95": 2.7,
+   "max": 29.4
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.335,
+   "p50": 13.3,
+   "p95": 13.4,
+   "max": 13.9,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 8.1,
+   "imgMB": 82.7,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 5,
+   "totMB": 5.6,
+   "nodes": 1164,
+   "listeners": 191,
+   "docs": 1
+  }
+ },
+ {
+  "label": "15m",
+  "scene": "k1_300",
+  "at": "2026-12-16T07:54:07.257Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.118,
+   "p50": 0.1,
+   "p95": 0.2,
+   "max": 0.3
+  },
+  "ren": {
+   "avg": 1.096,
+   "p50": 1,
+   "p95": 2,
+   "max": 13.7
+  },
+  "tot": {
+   "avg": 1.215,
+   "p50": 1.1,
+   "p95": 2.1,
+   "max": 13.8
+  },
+  "first": {
+   "avg": 1.338,
+   "p50": 1.1,
+   "p95": 2.3,
+   "max": 13.9
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.334,
+   "p50": 13.3,
+   "p95": 13.5,
+   "max": 13.7,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 10.9,
+   "imgMB": 82.7,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 7.5,
+   "totMB": 8.6,
+   "nodes": 2035,
+   "listeners": 205,
+   "docs": 1
+  }
+ },
+ {
+  "label": "30m",
+  "scene": "k1_300",
+  "at": "2026-12-16T08:08:02.333Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.12,
+   "p50": 0.1,
+   "p95": 0.2,
+   "max": 0.4
+  },
+  "ren": {
+   "avg": 1.049,
+   "p50": 1,
+   "p95": 2,
+   "max": 14.1
+  },
+  "tot": {
+   "avg": 1.169,
+   "p50": 1.1,
+   "p95": 2.1,
+   "max": 14.2
+  },
+  "first": {
+   "avg": 1.333,
+   "p50": 1,
+   "p95": 2.4,
+   "max": 15.1
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.334,
+   "p50": 13.3,
+   "p95": 13.5,
+   "max": 15.2,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 12.4,
+   "imgMB": 82.7,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 7.8,
+   "totMB": 8.9,
+   "nodes": 2040,
+   "listeners": 205,
+   "docs": 1
+  }
+ },
+ {
+  "label": "60m",
+  "scene": "k1_300",
+  "at": "2026-12-16T08:39:11.822Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.127,
+   "p50": 0.1,
+   "p95": 0.3,
+   "max": 0.5
+  },
+  "ren": {
+   "avg": 1.063,
+   "p50": 1,
+   "p95": 1.6,
+   "max": 15
+  },
+  "tot": {
+   "avg": 1.189,
+   "p50": 1.1,
+   "p95": 1.7,
+   "max": 15
+  },
+  "first": {
+   "avg": 1.315,
+   "p50": 1.1,
+   "p95": 2.5,
+   "max": 14
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.335,
+   "p50": 13.3,
+   "p95": 13.5,
+   "max": 13.5,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 12.5,
+   "imgMB": 82.7,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 7.9,
+   "totMB": 8.9,
+   "nodes": 2044,
+   "listeners": 205,
+   "docs": 1
+  }
+ },
+ {
+  "label": "reload",
+  "scene": "k1_300",
+  "at": "2026-12-16T08:39:30.361Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.069,
+   "p50": 0.1,
+   "p95": 0.2,
+   "max": 0.5
+  },
+  "ren": {
+   "avg": 0.937,
+   "p50": 0.8,
+   "p95": 1.5,
+   "max": 13.7
+  },
+  "tot": {
+   "avg": 1.006,
+   "p50": 0.8,
+   "p95": 1.6,
+   "max": 13.7
+  },
+  "first": {
+   "avg": 1.337,
+   "p50": 1,
+   "p95": 2.5,
+   "max": 29.8
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.335,
+   "p50": 13.3,
+   "p95": 13.5,
+   "max": 14.3,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 8.4,
+   "imgMB": 82.7,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 5,
+   "totMB": 5.6,
+   "nodes": 1163,
+   "listeners": 191,
+   "docs": 1
+  }
+ }
+]
