@@ -21,6 +21,10 @@ if (!html.includes('<head>')) throw new Error('index.html 沒有 <head>')
 html = html.replace('<head>', '<head>\n<base href="../">').replace(/(href|src)="src\//g, '$1="beta/src/')
 const build = (fs.readFileSync(path.join(src, 'src', 'game.js'), 'utf8').match(/const BUILD = '([^']+)'/) || [])[1] || '?' // 測試版的版本號跟著 game.js 的 BUILD
 html = html.replace(/<title>([^<]*)<\/title>/, `<title>$1（v${build} 測試版）</title>`)
+// 放到桌面（PWA）的名稱：三套環境各自不同，裝了也不會互相覆蓋（正式服「奧蘭德」tools/play.mjs、內測服「奧蘭德・內測」＝來源、Beta「奧蘭德 Beta」）
+const APP_TITLE = 'name="apple-mobile-web-app-title" content="奧蘭德・內測"'
+if (!html.includes(APP_TITLE)) throw new Error('index.html 找不到 apple-mobile-web-app-title（放到桌面的名稱）')
+html = html.replace(APP_TITLE, 'name="apple-mobile-web-app-title" content="奧蘭德 Beta"')
 fs.writeFileSync(path.join(beta, 'index.html'), html)
 // gm.html（營運管理的獨立入口，不載入遊戲本體）：同樣用 <base href="../">，程式指到 beta/src/，「回到遊戲」指回測試版
 if (fs.existsSync(path.join(src, 'gm.html'))) {
@@ -34,6 +38,10 @@ if (fs.existsSync(path.join(src, 'gm.html'))) {
 for (const f of fs.readdirSync(path.join(src, 'src'))) {
     let s = fs.readFileSync(path.join(src, 'src', f))
     if (f.endsWith('.css')) s = Buffer.from(s.toString('utf8').replace(/url\(\.\.\/assets\//g, 'url(../../assets/'))
+    // 加到主畫面（PWA）：測試版是另一個 App（start_url／scope 相對於 beta/src/，自然落在 beta/），名稱標上 Beta；圖示共用根目錄的素材（多一層 ../）
+    // App 身分（id）＝start_url：內測服 …/oldland-survivors/、Beta …/beta/、正式服 play.oldland.tw/，三個都不同。manifest 不要寫 "id": "./"——
+    //   id 是相對於網域根目錄解析的，內測服和 Beta 會變成同一個 App、互相覆蓋（2026-12-17 用真的 Chrome 驗出來）。之後改 start_url 前要先補上原本的 id
+    if (f === 'manifest.webmanifest') { const m = JSON.parse(s.toString('utf8')); m.name = 'OLDLAND 奧蘭德：倖存者（Beta 測試版）'; m.short_name = '奧蘭德 Beta'; for (const i of m.icons || []) i.src = i.src.replace(/^\.\.\/assets\//, '../../assets/'); s = Buffer.from(JSON.stringify(m, null, 2) + '\n') }
     fs.writeFileSync(path.join(beta, 'src', f), s)
 }
 fs.copyFileSync(path.join(src, 'sw.js'), path.join(beta, 'sw.js'))

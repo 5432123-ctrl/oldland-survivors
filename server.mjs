@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const port = Number(process.argv[2] || process.env.PORT || 5273)
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.mp3': 'audio/mpeg', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.mp3': 'audio/mpeg', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
 
 const BRIDGE = `<script>addEventListener('message', async (e) => { if (!e.origin.startsWith('http://localhost:') || !e.data || e.data.br !== 1) return; let r; try { r = await (0, eval)(e.data.code) } catch (x) { r = 'ERR ' + x } try { r = JSON.parse(JSON.stringify(r === undefined ? null : r)) } catch (_) { r = String(r) } e.source.postMessage({ br: 2, id: e.data.id, r }, e.origin) })</script>`
 http.createServer((req, res) => {

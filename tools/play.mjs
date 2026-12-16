@@ -50,6 +50,14 @@ const dst = path.resolve(dstArg)
 if (!fs.existsSync(path.join(dst, '.git'))) die('目標不是 Git 倉庫的工作目錄：' + dst)
 if (dst === src || fs.existsSync(path.join(dst, 'supabase', 'schema.sql')) || fs.existsSync(path.join(dst, 'beta'))) die('目標看起來是遊戲的開發倉庫（內測服），不是公開測試服的倉庫：' + dst)
 
+// 放到桌面（PWA）的名稱：三套環境各自不同，裝了也不會互相覆蓋。來源（＝內測服）是「奧蘭德・內測」，正式服是「奧蘭德」；Beta 見 tools/beta.mjs。
+//   正式服在自己的網域（play.oldland.tw），App 身分（manifest id）本來就和內測服、Beta 分開；這裡只改名稱。
+const APP_IN = 'name="apple-mobile-web-app-title" content="奧蘭德・內測"', APP_OUT = 'name="apple-mobile-web-app-title" content="奧蘭德"'
+function appName(f, buf) {
+    if (f === 'index.html') { const h = buf.toString('utf8'); if (!h.includes(APP_IN)) die('index.html 找不到 apple-mobile-web-app-title（放到桌面的名稱）'); return Buffer.from(h.replace(APP_IN, APP_OUT)) }
+    if (f === 'src/manifest.webmanifest') { const m = JSON.parse(buf.toString('utf8')); m.name = 'OLDLAND 奧蘭德：倖存者'; m.short_name = '奧蘭德'; return Buffer.from(JSON.stringify(m, null, 2) + '\n') }
+    return buf
+}
 // 同步：assets/v2 只新增；其他由這支工具管理的路徑，目標多出來的檔案刪掉
 const want = new Set(files)
 const walk = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, out); else out.push(p) } return out }
@@ -59,7 +67,7 @@ for (const top of ['src', 'assets', 'updates']) {
     for (const p of walk(d)) { const r = path.relative(dst, p).split(path.sep).join('/'); if (!want.has(r) && !r.startsWith('assets/v2/')) { fs.rmSync(p); del++ } }
 }
 for (const f of files) {
-    const a = path.join(src, f), b = path.join(dst, f), data = f === 'src/config.js' ? Buffer.from(cfgText) : fs.readFileSync(a)
+    const a = path.join(src, f), b = path.join(dst, f), data = f === 'src/config.js' ? Buffer.from(cfgText) : appName(f, fs.readFileSync(a))
     if (fs.existsSync(b) && fs.readFileSync(b).equals(data)) continue
     fs.mkdirSync(path.dirname(b), { recursive: true }); fs.writeFileSync(b, data); put++
 }
@@ -77,6 +85,7 @@ for (const p of walk(dst)) {
 }
 const out = (() => { const window = {}; new Function('window', fs.readFileSync(path.join(dst, 'src', 'config.js'), 'utf8'))(window); return window.OL_CONFIG || {} })()
 if (out.supabaseUrl !== C.supabaseUrl || out.lobby !== C.lobby || out.env !== 'public') bad.push('部署裡的 src/config.js 不是公開測試服的設定')
+if (fs.existsSync(path.join(src, 'src', 'manifest.webmanifest')) && (!fs.readFileSync(path.join(dst, 'index.html'), 'utf8').includes(APP_OUT) || JSON.parse(fs.readFileSync(path.join(dst, 'src', 'manifest.webmanifest'), 'utf8')).short_name !== '奧蘭德')) bad.push('放到桌面的名稱不是正式服的「奧蘭德」')
 if (bad.length) die('隔離檢查沒過：\n  ' + bad.slice(0, 20).join('\n  '))
 const size = walk(dst).filter((p) => !path.relative(dst, p).startsWith('.git')).reduce((n, p) => n + fs.statSync(p).size, 0)
 console.log(`✓ 寫入 ${put} 個檔案、刪除 ${del} 個舊檔，共 ${(size / 1048576).toFixed(1)} MB → ${dst}\n  隔離檢查通過：沒有 beta/、沒有內測服的專案代號、設定是公開測試服的。\n  接著在目標資料夾提交並推送（GitHub Pages 約 1 分鐘生效）。`)
