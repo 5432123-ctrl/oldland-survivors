@@ -9893,6 +9893,7 @@ function netMsg(sub, bytes) {
     if (sub.startsWith('f/')) { if (FR && bytes.length <= 4) FR.msg(sub, tdec.decode(bytes)); return } // 戰友的提示（沒有內容，只是「去問伺服器」）
     if (sub === 'rs') { rsPoll(); return } // GM 排定／取消了全服重啟：向伺服器再查一次（內容以伺服器為準）
     if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
+    if (bytes.length > 4096) return // 位置、聊天、提示、觀眾報到都在 1 KB 以內（中繼也擋在 2 KB）：過大的不解碼、不解析
     const txt = tdec.decode(bytes)
     if (sub === 'b') { if (txt.length <= 16) { if (txt[0] === 'L') lgHint(txt.slice(1)); else if (txt === 'X') whoStale(); else bcHint(txt) } return } // 世界廣播的提示（只有編號）；X = GM 剛禁言／解除禁言，重新查一次大家的金鑰
     if (sub.startsWith('w/')) { if (sub.slice(2) === NET.id && txt) specIn(txt).catch(() => { }); return } // 觀眾的報到／互動彈幕（要驗證簽名）
@@ -10723,6 +10724,8 @@ async function specIn(txt) {
     const vw = SPEC.viewers.get(m.u)
     if (vw && m.t <= vw.t) return // 舊訊息重送
     if (!vw && SPEC.viewers.size >= 30) return
+    // 驗簽的預算：每秒最多 40 次（30 位觀眾每 2 秒報到＋彈幕約 22 次／秒）；有人灌假的報到時，不讓驗簽吃掉戰鬥的效能
+    const vt = performance.now(); if (vt - (SPEC.vt || 0) >= 1000) { SPEC.vt = vt; SPEC.vn = 0 } if ((SPEC.vn = (SPEC.vn | 0) + 1) > 40) return
     let okSig = false
     try { okSig = await crypto.subtle.verify('HMAC', await specVKey(sk, m.u, m.n), hexBytes(m.m), tenc.encode((cheer ? `c|${m.c}|${i}|` : 'w|') + m.t)) } catch (_) { }
     if (!okSig || !G || G.run !== R) return
@@ -14677,7 +14680,7 @@ function fxSafe(r) {
     return f
 }
 function specRecv(u8) {
-    if (u8.length < 4) return
+    if (u8.length < 4 || u8.length > 32768) return // 快照最大 32 KB（SPEC.buf）：過大的不解析
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), hl = dv.getUint16(0)
     if (2 + hl > u8.length) return
     const h = JSON.parse(tdec.decode(u8.subarray(2, 2 + hl)))

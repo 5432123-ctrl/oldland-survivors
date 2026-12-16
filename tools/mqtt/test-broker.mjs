@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 globalThis.window = globalThis
 new Function(fs.readFileSync(new URL('./net.js', import.meta.url), 'utf8'))()
-const INT = 'ws://127.0.0.1:9011/int', PUB = 'ws://127.0.0.1:9013/pub', R = 'oldland-survivors/v1/'
+const E = process.env, INT = `ws://127.0.0.1:${E.OLM_INT || 9011}/int`, PUB = `ws://127.0.0.1:${E.OLM_PUB || 9013}/pub`, R = 'oldland-survivors/v1/' // 埠可用環境變數換（test-limit.sh 的隔離 broker）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let n = 0, bad = 0
 const ok = (c, name, got) => { n++; if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + name + (c ? '' : '  → ' + JSON.stringify(got))) }
@@ -47,12 +47,12 @@ const big = client(INT, R + 'town1', ['k']); await online(big); const nb = b.got
 big.pub('c', 'x'.repeat(70000)); await sleep(800)
 ok(!b.got.slice(nb).some((x) => x[1].length > 65536), '超過大小上限（64 KB）的封包：不會轉送給別人', { online: big.online, got: b.got.slice(nb).map((x) => x[1].length) })
 const ok32 = client(INT, R + 'town1', ['k']); await online(ok32); const n32 = b.got.length
-ok32.pub('s/zz', 'y'.repeat(33000)); await sleep(500)
-ok(ok32.online && b.got.slice(n32).some((x) => x[0] === 's/zz' && x[1].length === 33000) === false, '觀戰快照大小（32 KB）：送得出去（b 沒訂 s/ 所以收不到）')
+ok32.pub('s/zz', 'y'.repeat(32768)); await sleep(500)
+ok(ok32.online && b.got.slice(n32).some((x) => x[0] === 's/zz' && x[1].length === 32768) === false, '觀戰快照大小（32 KB）：送得出去（b 沒訂 s/ 所以收不到）')
 
 // 監控 listener（TCP 1883）：讀得到 $SYS，不能發遊戲主題
 const mon = await new Promise((res) => {
-    const s = net.connect(1883, '127.0.0.1'), chunks = []
+    const s = net.connect(+(E.OLM_MON || 1883), '127.0.0.1'), chunks = []
     const str = (t) => { const b = Buffer.from(t); return Buffer.concat([Buffer.from([b.length >> 8, b.length & 255]), b]) }
     const pkt = (h, body) => { const len = []; let m = body.length; do { let d = m % 128; m = Math.floor(m / 128); if (m) d |= 128; len.push(d) } while (m); return Buffer.concat([Buffer.from([h, ...len]), body]) }
     s.on('data', (d) => chunks.push(d))
