@@ -5763,7 +5763,7 @@ begin
         if (ps ? 'voice' and not coalesce((o0 -> s -> 'pause') ? 'voice', false)) or (p_mode = 'emergency' and coalesce(o0 -> s ->> 'mode', 'normal') <> 'emergency') then
             for x in select unnest(case when s = 'prod' then array['prod', 'beta'] else array['beta'] end) loop
                 for rk in select jsonb_object_keys(coalesce(public._voice_cfg() -> 'rooms', '{}'::jsonb)) loop
-                    vc := vc || to_jsonb(x || '-' || rk || ':' || coalesce(public._voice_api('DeleteRoom', x || '-' || rk, jsonb_build_object('room', x || '-' || rk))::text, 'nokey'));
+                    vc := vc || to_jsonb(public._voice_lk(x, rk) || ':' || coalesce(public._voice_api('DeleteRoom', public._voice_lk(x, rk), jsonb_build_object('room', public._voice_lk(x, rk)))::text, 'nokey'));
                     update public.voice_rooms vr set n = 0, ps = '[]'::jsonb, at = now(), rq = null, rq_at = null where vr.env = x and vr.room = rk;
                 end loop;
             end loop;
@@ -9828,6 +9828,12 @@ create or replace function public._voice_cfg() returns jsonb
 language sql stable security definer set search_path = '' as $$
     select coalesce((select gc.v from public.game_config gc where gc.k = 'voice'), '{}'::jsonb)
 $$;
+-- LiveKit 房名（2026-12-16 三套環境）：同一台 LiveKit 的房名是全伺服器共用的，任何有效憑證都進得去任何房名，所以環境隔離只靠房名。
+--   <ns>-<站>-<房>；ns = game_config.voice.ns（公開測試服 'pub'；內測服不設＝房名照舊 prod-tavern／beta-tavern）。所有組房名的地方都經過這裡。
+create or replace function public._voice_lk(p_env text, p_room text) returns text
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select (gc.v ->> 'ns') || '-' from public.game_config gc where gc.k = 'voice' and (gc.v ->> 'ns') ~ '^[a-z0-9]{1,8}$'), '') || p_env || '-' || p_room
+$$;
 -- 站別：prod｜beta（用戶端標頭 x-ol-client 的頻道；沒有標頭 = prod）
 create or replace function public._voice_env() returns text
 language sql stable set search_path = '' as $$
@@ -9865,7 +9871,7 @@ declare
                            when 'RemoveParticipant' then jsonb_build_object('room', p_lkroom, 'roomAdmin', true)
                            when 'DeleteRoom' then jsonb_build_object('roomCreate', true) end;
 begin
-    if k is null or g is null or coalesce(p_lkroom, '') !~ '^(prod|beta)-[a-z0-9]{1,16}$' or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return null; end if;
+    if k is null or g is null or coalesce(p_lkroom, '') !~ '^([a-z0-9]{1,8}-)?(prod|beta)-[a-z0-9]{1,16}$' or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return null; end if;
     tok := public._jwt_hs256(jsonb_build_object('iss', k[1], 'sub', 'oldland-db', 'nbf', t - 10, 'exp', t + 60, 'video', g), k[2]);
     execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 4000)' into rid
         using coalesce(c ->> 'api', 'https://voice.oldland.tw') || '/twirp/livekit.RoomService/' || p_fn, p_body,
@@ -9884,7 +9890,7 @@ begin
     if v is null then return 0; end if;
     for ev in select unnest(array['prod', 'beta']) loop
         for rk in select jsonb_object_keys(coalesce(public._voice_cfg() -> 'rooms', '{}'::jsonb)) loop
-            if public._voice_api('RemoveParticipant', ev || '-' || rk, jsonb_build_object('room', ev || '-' || rk, 'identity', v)) is not null then n := n + 1; end if;
+            if public._voice_api('RemoveParticipant', public._voice_lk(ev, rk), jsonb_build_object('room', public._voice_lk(ev, rk), 'identity', v)) is not null then n := n + 1; end if;
         end loop;
     end loop;
     return n;
@@ -9896,7 +9902,7 @@ create or replace function public._voice_sync(p_env text, p_room text, p_age num
 language plpgsql volatile security definer set search_path = '' as $$
 declare
     r    public.voice_rooms;
-    lk   text := p_env || '-' || p_room;
+    lk   text := public._voice_lk(p_env, p_room);
     code integer;
     body text;
     tout boolean;
@@ -10031,7 +10037,7 @@ begin
         return jsonb_build_object('ok', false, 'reason', 'slow', 'sec', greatest(1, ceil(extract(epoch from (v.last_tok + make_interval(secs => (rl ->> 0)::numeric) - now()))))::integer);
     end if;
     if v.hr_at > now() - interval '1 hour' and v.hr_n >= (rl ->> 1)::integer then return jsonb_build_object('ok', false, 'reason', 'many'); end if;
-    lk := ve || '-' || p_room;
+    lk := public._voice_lk(ve, p_room);
     mx := coalesce((rc ->> 'max')::integer, 20);
     -- 客滿（30 秒內的快取；自己已經在裡面＝重新連線，不算）。LiveKit 本身也會依房間上限拒絕
     select * into vr from public.voice_rooms x where x.env = ve and x.room = p_room;
@@ -10157,7 +10163,7 @@ declare rid bigint;
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     if p_env is null or p_env not in ('prod', 'beta') or coalesce(p_room, '') !~ '^[a-z0-9]{1,16}$' or nullif(btrim(coalesce(p_reason, '')), '') is null or char_length(p_reason) > 200 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
-    rid := public._voice_api('DeleteRoom', p_env || '-' || p_room, jsonb_build_object('room', p_env || '-' || p_room));
+    rid := public._voice_api('DeleteRoom', public._voice_lk(p_env, p_room), jsonb_build_object('room', public._voice_lk(p_env, p_room)));
     update public.voice_rooms vr set n = 0, ps = '[]'::jsonb, at = now(), rq = null, rq_at = null where vr.env = p_env and vr.room = p_room;
     insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'voice_close', null, jsonb_build_object('env', p_env, 'room', p_room, 'reason', btrim(p_reason), 'sent', rid is not null));
     return jsonb_build_object('ok', rid is not null, 'reason', case when rid is null then 'nokey' end);
@@ -10221,7 +10227,7 @@ end $$;
 drop function if exists public.gm_voice_test_tokens(text, integer);
 
 revoke execute on function public._b64u(bytea), public._hmac256(bytea, bytea), public._jwt_hs256(jsonb, text), public._voice_key(), public._voice_cfg(), public._voice_env(),
-    public._voice_on(text, jsonb), public._voice_can(uuid, text, jsonb), public._voice_ban(uuid), public._voice_api(text, text, jsonb), public._voice_kick(uuid), public._voice_guard(), public._voice_sync(text, text, numeric) from public, anon, authenticated;
+    public._voice_on(text, jsonb), public._voice_can(uuid, text, jsonb), public._voice_ban(uuid), public._voice_api(text, text, jsonb), public._voice_lk(text, text), public._voice_kick(uuid), public._voice_guard(), public._voice_sync(text, text, numeric) from public, anon, authenticated;
 revoke execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
     public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) from public, anon;
 grant execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
