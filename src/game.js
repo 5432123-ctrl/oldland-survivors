@@ -363,27 +363,26 @@ function initAudio() {
 }
 // 音效節點的生命週期（2026-12-17 手機效能）：每個音效是 來源→音量→master 兩三個節點，播完要 disconnect，
 // 否則它們一直掛在 master 上（每小時 4～5 萬個；iOS Safari 回收連著的節點特別慢，是「越打越頓、重開就好」的嫌疑之一）。
-// 同時最多 AU_MAX 個在響：超過就略過新的（那一瞬間已經很吵，聽不出少了一個），避免大量怪物同時死亡時音訊執行緒塞爆。
-const AU_MAX = 28
-let auLive = 0, auT = 0
-function auEnd() { if (auLive > 0) auLive--; this.disconnect(); if (this._g) this._g.disconnect() }
-function auFull() { // 保險：滿了而且最近一次開始已經過了 6 秒（音效都不到 6 秒）→ 計數一定錯了（例如背景暫停時的事件遺失），歸零，永遠不會因為計數卡住而沒聲音
-    if (auLive < AU_MAX) return false
-    if (ac.currentTime - auT > 6) { auLive = 0; return false }
-    return true
+// 同時最多 AU_MAX 個在響：超過時停掉最早開始的那個，新的照常播（新的才是剛發生的事：預警、王的招式、受傷提示永遠不會被略過），
+// 避免大量怪物同時死亡時音訊執行緒塞爆。
+const AU_MAX = 48, auQ = [] // 實測最忙的戰鬥每秒約 23 個新音效、多數不到 1 秒，平常同時響的不到 24 個；48 只在極端時才會用到
+function auEnd() { const i = auQ.indexOf(this); if (i >= 0) auQ.splice(i, 1); this.disconnect(); if (this._g) this._g.disconnect() }
+function auAdd(n) {
+    if (auQ.length >= AU_MAX) { const o = auQ.shift(); try { o.stop() } catch (_) { } } // stop 之後 onended 會照常觸發並斷開
+    auQ.push(n)
 }
 function sfx(name, vol = 1, gap = 0.06, rate = 1) {
-    if (!ac || !sfxBuf[name] || auFull()) return
+    if (!ac || !sfxBuf[name]) return
     const now = ac.currentTime; if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now
     PL.an += 2; const s = ac.createBufferSource(); s.buffer = sfxBuf[name]; s.playbackRate.value = rate * rnd(0.94, 1.06)
-    const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s._g = g; s.onended = auEnd; auLive++; auT = now; s.start()
+    const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s._g = g; s.onended = auEnd; auAdd(s); s.start()
 }
 function tone(freq, dur, type = 'sine', vol = 0.15, slide = 0, delay = 0) {
-    if (!ac || auFull()) return
+    if (!ac) return
     PL.an += 2; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain()
     o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur)
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-    o.connect(g); g.connect(master); o._g = g; o.onended = auEnd; auLive++; auT = ac.currentTime; o.start(t); o.stop(t + dur + 0.02)
+    o.connect(g); g.connect(master); o._g = g; o.onended = auEnd; auAdd(o); o.start(t); o.stop(t + dur + 0.02)
 }
 let gemPitch = 0, gemT = 0
 function gemSound() { if (!ac) return; if (ac.currentTime - gemT > 0.6) gemPitch = 0; if (ac.currentTime - gemT < 0.03) return; gemT = ac.currentTime; tone(700 + gemPitch * 40, 0.07, 'triangle', 0.07); gemPitch = Math.min(gemPitch + 1, 14) }
