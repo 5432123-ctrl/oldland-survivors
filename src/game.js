@@ -15379,9 +15379,9 @@ function render() {
     if (G.baDk > 0.02 || G.baVig > 0.02 || G.baFlash > 0.02) { baScreen(L, T, z); if (G.baDk > 0.05) for (const f of G.fx) if (f.type === 'spr' && !f.g && f.key[0] === 'b' && f.key[1] === '_') drawSprFx(f) } // 血弓使：世界轉暗、血的特效在暗色上面發光
     // damage numbers
     ctx.imageSmoothingEnabled = true
-    const nums = G.nums, n0 = QL.lite && nums.length > 40 ? nums.length - 40 : 0, lnS = QL.lite && nums.length > 20 // 精簡特效：同時最多畫最新的 40 個；畫面上超過 20 個時只畫重要的（大字：暴擊、大傷害、受傷、補血、技能提示）
+    const nums = G.nums, n0 = QL.lite && nums.length > 40 ? nums.length - 40 : 0, lnS = QL.lite && nums.length > 20 // 精簡特效：同時最多畫最新的 40 個；畫面上超過 20 個時，小字的純數字不畫（大字的暴擊、大傷害、受傷與所有文字提示照畫）
     for (let i = n0; i < nums.length; i++) {
-        const n = nums[i]; if (lnS && !n.big) continue
+        const n = nums[i]; if (lnS && !n.big) { const c0 = String(n.txt).charCodeAt(0); if ((c0 >= 48 && c0 <= 57) || c0 === 43 || c0 === 45) continue } // 只省略小的純數字（一般傷害、小補血）；免疫、處決、格擋等文字提示照畫
         const k = n.t / 0.7, s = n.big ? 17 : 12, z2 = (s + (k < 0.12 ? (0.12 - k) * 50 : 0)) / s, o = numStamp(String(n.txt), n.c, n.big)
         ctx.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1
         const y = n.y - k * 26; ctx.drawImage(o.c, o.sx, o.sy, o.pw, o.ph, n.x - (o.w / 2) * z2, y - o.by * z2, o.w * z2, o.h * z2)
