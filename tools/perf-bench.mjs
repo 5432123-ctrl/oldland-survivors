@@ -178,6 +178,7 @@ if (cmd === 'up') {
     await c.send('Network.enable'); await c.send('Network.clearBrowserCache')
     await openGame(c, `http://127.0.0.1:${WEB_PORT}/index.html?pb=${Date.now()}`)
     await evaluate(c, fs.readFileSync(path.join(HERE, 'perf-bench-page.js'), 'utf8'))
+    if (arg('q', '')) { await evaluate(c, `((window.__game.save.set = window.__game.save.set || {}).q = ${JSON.stringify(arg('q'))}, true)`); await sleep(1500) } // --q fast：拍流暢模式的畫面
     const list = arg('only', '') ? arg('only').split(',') : await evaluate(c, 'pb.list()')
     for (const name of list) {
         await evaluate(c, `pb.setup(${JSON.stringify(name)})`)
