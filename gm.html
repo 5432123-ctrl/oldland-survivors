@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <script>/* v1.18.3：管理頁不能被其他網站嵌入（點擊劫持） */ if (window.top !== window.self) { document.documentElement.style.display = 'none'; try { window.top.location = window.location.href } catch (_) { } }</script>
 <title>OLDLAND 營運管理（獨立入口）</title>
-<link rel="stylesheet" href="src/style.css?v=233">
+<link rel="stylesheet" href="src/style.css?v=234">
 <style>
 /* 獨立管理入口：不載入遊戲（game.js）。遊戲用戶端壞掉、或全服緊急維護時，GM 仍然可以從這裡查看與處置。 */
 html, body { position: static; height: auto; min-height: 100%; overflow: auto; background: #0d0b10; color: #cfc4a8; }
@@ -23,10 +23,10 @@ body { margin: 0; font-family: system-ui, "Noto Sans TC", sans-serif; }
 <div id="gmTop"><h1>OLDLAND 營運管理</h1><span class="who" id="gmWho">連線中…</span><a class="btn" id="gmGame" href="./">回到遊戲</a><button class="btn hidden" id="gmOut">登出</button></div>
 <div id="gmMain"><div id="gmGate">載入中…</div><div id="infoBody" class="hidden"></div></div>
 <div id="gmNote" class="hidden"></div>
-<script src="src/config.js?v=233"></script>
-<script src="src/account.js?v=233"></script>
-<script src="src/loot.js?v=233"></script>
-<script src="src/social.js?v=233"></script>
+<script src="src/config.js?v=234"></script>
+<script src="src/account.js?v=234"></script>
+<script src="src/loot.js?v=234"></script>
+<script src="src/social.js?v=234"></script>
 <script>
 // 獨立管理入口：只載入帳號連線（account.js）、道具名稱（loot.js）與管理畫面（gm-ops.js、gm-assets.js）。不載入遊戲本體。
 // 權限完全由伺服器判斷（每個 gm_* 函式都檢查 GM 身分）；不是 GM 的帳號在這裡什麼都查不到。
@@ -48,13 +48,14 @@ const stop = (el) => el
 const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src + '?v=' + V; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s) })
 // 傳奇事件、文字禁言的即時通知：和遊戲內同一個大廳中繼。只有 GM 按下的那一刻才載入連線程式、連上、發一則提示就關掉——
 // 這一頁平常沒有任何長駐連線。提示誰都能發，內容只以伺服器為準；沒送到的有各自的備援（run_drop 的 lg 記號、聊天金鑰 5 分鐘重查）。
-// 正式站（town1）與 Beta（beta1）的大廳分開（2026-12-14）：GM 的操作可能針對任一站，兩邊都送
+// 這一套環境的大廳（config.js 的 lobby；內測服 town1）與它的 Beta（beta1）分開（2026-12-14）：GM 的操作可能針對任一站，兩邊都送；沒有 /beta/ 的環境（公開測試服）只送自己的
 let netLoad = null
 function hint(sub, m) {
     netLoad = netLoad || load('src/net.js')
     netLoad.then(() => {
         const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
-        for (const t of dev ? ['dev'] : ['town1', 'beta1']) {
+        const C = window.OL_CONFIG || {}, lobby = /^[a-z][a-z0-9]{1,11}$/.test(C.lobby || '') && C.lobby !== 'beta1' && C.lobby !== 'dev' ? C.lobby : 'town1' // 和 game.js 的 NET_LOBBY 同一條規則
+        for (const t of dev ? ['dev'] : C.beta ? [lobby, 'beta1'] : [lobby]) {
             const c = window.OLNet.create({ base: 'oldland-survivors/v1/' + t, id: 'gm' + Math.random().toString(36).slice(2, 10), subs: ['rs'], onMsg() { }, onStatus: (s) => { if (s === 'online') { c.pub(sub, m); setTimeout(() => c.close(), 1000) } } })
             setTimeout(() => c.close(), 12000)
         }

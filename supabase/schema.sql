@@ -3112,8 +3112,12 @@ insert into public.game_config (k, v) values ('restart', '{"lock": 720, "prod": 
 update public.game_config set v = v || '{"prod": true}'::jsonb where k = 'restart' and coalesce((v ->> 'prod')::boolean, false) = false; -- v1.0.4（2026-12-06）正式公開：開放正式服的重啟
 
 -- 這個請求的用戶端：{ ch, v, gen }（來自請求標頭 x-ol-client；沒有或格式不對 = 舊版用戶端 prod.0.0）
+-- 三套環境（2026-12-16）：沒有 Beta 開發服的資料庫（公開測試服 play.oldland.tw）設定 game_config 'site' = '"single"'：
+--   這套資料庫的所有請求一律當正式站，beta 標頭無效（版本與世代照常讀）。只認 beta 頻道的東西——測試補給、Beta 專屬功能與測試錢包、
+--   Beta 的開放設定（on.beta）、Beta 市集——在這套資料庫因此完全用不到，GM 與測試帳號也一樣。沒有這個設定（內測服／Beta 開發服共用的資料庫）行為不變。
+--   security definer：讀設定表不看呼叫者的權限（這個函式不對用戶端開放，只被其他伺服器函式呼叫）。
 create or replace function public._client() returns jsonb
-language plpgsql stable set search_path = '' as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare
     h text;
     m text[];
@@ -3124,6 +3128,7 @@ begin
     end;
     m := regexp_match(coalesce(h, ''), '^(prod|beta)\.([0-9]{1,6})\.([0-9]{1,15})$');
     if m is null then return jsonb_build_object('ch', 'prod', 'v', 0, 'gen', 0); end if;
+    if m[1] = 'beta' and exists (select 1 from public.game_config gc where gc.k = 'site' and gc.v = '"single"'::jsonb) then m[1] := 'prod'; end if;
     return jsonb_build_object('ch', m[1], 'v', m[2]::integer, 'gen', m[3]::bigint);
 end $$;
 

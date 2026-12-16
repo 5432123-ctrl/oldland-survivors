@@ -9,5 +9,15 @@ window.OL_CONFIG = {
     accountsPublic: true,
     // epoch：資料世代（封測換版重置用）。和伺服器 game_config.epoch 一致；執行 supabase/reset-season.sql 重置之後改成新的世代。
     //   這台裝置上世代不同的訪客存檔與帳號快取會被封存（留在 localStorage 的 …-ep<舊世代>，遊戲不再讀取），不能轉移成新角色。
-    epoch: 2
+    epoch: 2,
+    // 環境（2026-12-16 起三套：Beta 開發服／內測服／公開測試服）。同一份程式部署到不同站台時，只有這個檔案不同：
+    //   env：'internal' 內測服（原正式服：原網址、原帳號與資料；/beta/ 開發服共用這份設定與資料庫）／'public' 公開測試服（play.oldland.tw，獨立資料庫；設定在 env/public.config.js，由 tools/play.mjs 寫進部署）。
+    //   lobby：大廳即時頻道代號（城鎮、聊天、提示、觀戰、團本都走它）。每一套資料庫要用不同的代號，玩家才不會看到另一套伺服器的人；/beta/ 固定用 beta1。
+    //   label：標題畫面版本號後面顯示的伺服器名稱（空字串＝不顯示）。
+    //   beta：這一站有沒有 /beta/ 開發服（GM 的全服提示要不要同時送到 beta1）。公開測試服沒有。
+    //   之後增加正式伺服器或同服分流：每一台伺服器＝一份這樣的設定（資料庫＋頻道代號）；選服介面與分流系統尚未開發。
+    env: 'internal',
+    lobby: 'town1',
+    label: '內測服',
+    beta: true
 }

@@ -9859,13 +9859,17 @@ const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) =
 //    （之後追加：df 目前難度、top 通關過的最高難度）
 //    聊天 c = { v: 2, k 金鑰代號, i, t, m, n, s 簽章 }（2026-12-14 起；見「社群安全」）；戰報改由伺服器寫進世界廣播（run_bc）；觀戰：w/<對象 id> = 觀眾 id（每 2 秒一次），s/<id> = 戰鬥畫面快照（二進位，見 spectate 區段）
 const NET = { c: null, id: Math.random().toString(36).slice(2, 10), others: new Map(), acc: 0, last: '', since: 0 }
-// 大廳頻道：正式站 town1、Beta beta1（2026-12-14 起分開：城鎮、聊天、廣播提示、在線狀態互不相通）、本機開發（localhost）dev
+// 大廳頻道：內測服（原正式站）town1、Beta beta1（2026-12-14 起分開：城鎮、聊天、廣播提示、在線狀態互不相通）、本機開發（localhost）dev
+//   2026-12-16 三套環境：頻道代號來自 src/config.js 的 lobby（每一套資料庫一個代號；公開測試服 pub1）。代號不合規則就退回 town1；/beta/ 固定 beta1。
 const NET_DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
-const NET_BASE = 'oldland-survivors/v1/' + (NET_DEV ? 'dev' : BETA ? 'beta1' : 'town1')
+const ENV_CFG = window.OL_CONFIG || {}
+const NET_LOBBY = /^[a-z][a-z0-9]{1,11}$/.test(ENV_CFG.lobby || '') && ENV_CFG.lobby !== 'beta1' && ENV_CFG.lobby !== 'dev' ? ENV_CFG.lobby : 'town1'
+const NET_ROOT = 'oldland-survivors/v1/'
+const NET_BASE = NET_ROOT + (NET_DEV ? 'dev' : BETA ? 'beta1' : NET_LOBBY)
 // 不在大廳時臨時連一下、送一則就關掉（全服重啟、傳奇事件、禁言的提示）。all：正式站與 Beta 兩個頻道都送（GM 的操作可能針對任一站）
 function netOnce(sub, msg, all) {
     if (!window.OLNet) return
-    const bases = NET_DEV ? [NET_BASE] : all ? ['oldland-survivors/v1/town1', 'oldland-survivors/v1/beta1'] : [NET_BASE]
+    const bases = NET_DEV ? [NET_BASE] : all && ENV_CFG.beta ? [NET_ROOT + NET_LOBBY, NET_ROOT + 'beta1'] : all ? [NET_ROOT + NET_LOBBY] : [NET_BASE] // 沒有 /beta/ 的環境（公開測試服）只送自己的頻道
     for (const base of bases) {
         if (base === NET_BASE && NET.c && NET.c.online) { NET.c.pub(sub, msg); continue }
         const c = window.OLNet.create({ base, id: 'g' + NET.id, subs: ['rs'], onMsg() { }, onStatus: (s) => { if (s === 'online') { c.pub(sub, msg); setTimeout(() => c.close(), 1000) } } })
@@ -17496,7 +17500,7 @@ if (OLA) {
 }
 $('#lgNews').onclick = openNews
 $('#lgMute').onclick = () => { initAudio(); setMute(!save.mute); acctUI() }
-$('#lgVer').textContent = 'v' + BUILD + (BETA ? ' 測試版' : '') // 標題畫面顯示實際的遊戲版本（不是最新公告的版本）
+$('#lgVer').textContent = 'v' + BUILD + (BETA ? ' 測試版' : (window.OL_CONFIG || {}).label ? '・' + String(window.OL_CONFIG.label).slice(0, 12) : '') // 伺服器名稱（內測服…）來自 src/config.js； 標題畫面顯示實際的遊戲版本（不是最新公告的版本）
 acctUI()
 
 // ───────────────────────── 全服重啟（GM 排定；狀態由伺服器管理） ─────────────────────────
