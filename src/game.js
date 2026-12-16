@@ -1470,7 +1470,7 @@ const isTestDg = (D) => !!(D && D.test)
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.18.6' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）
+const BUILD = '1.18.7' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -16335,7 +16335,7 @@ function pwaOpen(auto) {
     if (auto) { const n = (pwaRec().n | 0) + 1; pwaPut({ n, at: Date.now() + (PWA_GAP[n - 1] || 0) * 864e5 }) }
     hideTip(); joyStop()
     openInfo('把奧蘭德放到桌面', (body) => {
-        const ico = 'assets/ui/app/icon-192.png', guest = acctGuest()
+        const ico = (document.querySelector('link[rel="apple-touch-icon"]') || { href: '' }).href, guest = acctGuest() // 圖示檔名帶雜湊（tools/gen-app-icons.py），跟著 index.html 走
         const right = way === 'bip'
             ? '<div class="pwabtns"><button type="button" class="btn big pwago">安裝奧蘭德</button><button type="button" class="btn pwalater">稍後再說</button></div>'
             : `<ol class="pwasteps"><li><i>${PWA_SHARE}</i><span>點「分享」</span></li><li class="pwaar" aria-hidden="true">›</li><li><i>${PWA_ADD}</i><span>加入主畫面</span></li><li class="pwaar" aria-hidden="true">›</li><li><i><img src="${ico}" alt=""></i><span>從桌面開啟</span></li></ol>`
