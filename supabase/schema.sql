@@ -10297,6 +10297,14 @@ revoke execute on function public.voice_status(boolean), public.voice_token(text
     public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) from public, anon;
 grant execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
     public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) to authenticated;
+-- v1.18.5 T-A29：自架 MQTT 的驗證服務（tools/mqtt/oldland-mqtt-auth.py）在玩家建立大廳連線時，用玩家自己的登入憑證問「這個帳號可以連線嗎」（停權＝不行）。
+--   沒有個人資料（剛建立、還沒 bootstrap）＝可以；驗證服務把結果快取 1 分鐘、查不到時放行。不回傳任何其他資料。
+create or replace function public.mqtt_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select not p.banned from public.profiles p where p.id = auth.uid()), auth.uid() is not null)
+$$;
+revoke execute on function public.mqtt_ok() from public, anon;
+grant execute on function public.mqtt_ok() to authenticated;
 -- 守門排程（pg_cron，Supabase 內建、免費；沒有 pg_cron 的環境例如本機測試資料庫就略過）。同名排程會覆蓋，重複執行沒關係。
 --   voice-ban-guard：每 15 秒呼叫 _voice_guard（平常只做一次索引查詢）；voice-ban-guard-clean：每天清掉兩天前的執行紀錄（cron.job_run_details）
 do $$ begin

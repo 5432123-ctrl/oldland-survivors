@@ -30,7 +30,7 @@ cron 每 5 分鐘 ▶ oldland-mqtt-mon.sh ▶ /var/log/oldland-mqtt-mon.log，�
 
 不需要任何私密金鑰；Telegram 共用 `/etc/oldland-backup/telegram.env`（由經營者設定，腳本只讀取）。
 
-## 流量保護（oldland-limit 外掛，待辦 T-A29；2026-12-16 實作，尚未套用到正式的 VPS）
+## 流量保護（oldland-limit 外掛，待辦 T-A29；2026-12-16 觀察模式已套用到 VPS，開服前正式啟用）
 
 任何拿到登入憑證的人（訪客也是）都能連進來。沒有保護時，一條連線就能用大量小訊息或大訊息灌大廳頻道，broker 會轉送給每一個訂閱者（城鎮約 100 人都訂 `p/#`、`c`…），拖垮手機的流量／電量和 VPS（2 核心，和 LiveKit 語音共用）。
 
@@ -77,6 +77,13 @@ cron 每 5 分鐘 ▶ oldland-mqtt-mon.sh ▶ /var/log/oldland-mqtt-mon.log，�
 9. 還原：把備份的 `oldland.conf` 放回去、`systemctl restart mosquitto`（`.so` 留著沒有影響）。
 
 用戶端（`src/game.js` netMsg／specRecv／specIn、`src/raid.js` msg）另外先檢查長度再解碼／驗簽、觀眾報到每秒最多驗 40 次：跟著下一次網站部署出去，和 broker 的套用互不相依。
+
+### 驗證服務：每帳號連線上限與停權檢查（T-A29，2026-12-16）
+- 同一個帳號（環境＋sub）每分鐘最多 `OLM_SUB_RATE`（預設 20）條新連線，超過回 429（換 IP 也算同一個帳號）。用戶端重連是 1、2、4、8、15 秒退避，正常一分鐘最多約 6 次。
+- `auth.json` 的環境有 `key`（該專案公開的 publishable key）時，連線前用玩家自己的憑證呼叫 `rpc/mqtt_ok`（`supabase/patch-mqtt-ban.sql`）：停權回 403。結果快取 `OLM_BAN_TTL`（60）秒；逾時（`OLM_BAN_TIMEOUT` 2 秒）、函式還沒套用（404）、服務暫停＝放行且不快取。從 VPS 到 Supabase 一次約 0.6～1.2 秒，每個帳號每分鐘最多多等一次。
+- 只影響新連線：已連上的停權帳號要到下一次重連才擋（最多等登入憑證到期約 1 小時）。統計：`/run/oldland-mqtt/auth.json` 的 `deny.subrate`、`deny.banned`、`ban.err`。
+- 測試：`python3 test-auth.py`（VPS 上、同目錄放 `oldland-mqtt-auth.py`；用假的 rpc 服務，不碰正式服務）。
+- 套用順序：兩個資料庫套 `patch-mqtt-ban.sql` → 更新 `/opt/oldland-mqtt/oldland-mqtt-auth.py` 與 `/etc/oldland-mqtt/auth.json`（先備份）→ `systemctl restart oldland-mqtt-auth`（只影響建立中的連線，已連上的不受影響）→ `python3 oldland-mqtt-auth.py check`。還原：放回備份、重啟；資料庫用 `patch-mqtt-ban-rollback.sql`（驗證服務查不到會放行，先後都可以）。
 
 ### 新增 MQTT 頻道時
 
