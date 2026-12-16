@@ -215,7 +215,7 @@ r = await call(D, 'raid_match', { p_boss: 'gobking' }); r = await call(E, 'raid_
 ok(r.ok && r.room.id === mroom && r.room.mem.length === 4, '配滿 4 人', r.room.mem.length)
 r = await call(B, 'raid_match', { p_boss: 'gobking' }); ok(r.ok && r.room.id !== mroom && r.room.mem.length === 1, '第 5 個人開新房間')
 await call(B, 'raid_set', { p_op: 'leave' })
-r = await call(D, 'raid_start'); ok(r.reason === 'gone', '匹配房間也只有隊長能開戰', r)
+r = await call(D, 'raid_start'); ok(r.ok && r.room && r.room.state === 'run', '匹配房間配滿 4 人：伺服器自動開戰（v1.18.5 T-A28，不再只靠隊長）', r)
 r = await call(C, 'raid_start'); ok(r.ok && r.room.state === 'run' && r.room.mem.length === 4, '4 人開戰'); await back(mroom, 300)
 // 4 人：3 票才過半
 r = await call(C, 'raid_end', { p_room: mroom, p_res: 'win', p_t: 300, p_act: [0, 1, 2, 3], p_rev: 0 }); ok(r.wait, '4 人：1 票等')

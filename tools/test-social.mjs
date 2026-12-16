@@ -30,7 +30,7 @@ ok(!!G, '訪客（匿名帳號）建立')
 // ── 世界廣播：掉寶
 const killKing = async (uid, client = 'prod.100.0') => {
     const r = await call(uid, 'run_start', { p_dungeon: 'goblin', p_diff: 2, p_cls: 'knight' }, client)
-    await db.query(`update public.runs set started_at = now() - interval '400 seconds' where id = $1`, [r.run])
+    await db.query(`update public.runs set started_at = now() - interval '660 seconds' where id = $1`, [r.run]) // 開過的場次移到 10 分鐘前（v1.18.5 起 10 分鐘最多開 12 場）
     return { run: r.run, sk: r.sk, d: await call(uid, 'run_drop', { p_run: r.run, p_src: 'king' }, client) }
 }
 let got = null, low = null, tries = 0, match = true
