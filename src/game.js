@@ -236,7 +236,7 @@ const wanted = new Set()
 function want(g) { if (wanted.has(g) || PG[g]) return; wanted.add(g); need([g], true).then((ok) => { wanted.delete(g); if (!ok) setTimeout(() => wanted.delete(g), 10000) }) }
 const atlOk = (k) => { const a = ATL[k]; return !!(a && PG[a.g]) }
 // 釋放素材組（換副本、出征時用不到的其他職業）：拿掉參照，瀏覽器就能回收解碼後的記憶體。
-// 2026-12-17 手機效能：同時把 <img> 的 src 換成 1×1 空圖——iOS Safari 要等那個 Image 物件被垃圾回收後才丟掉解碼後的點陣圖（一組副本約 100 MB），
+// 2026-12-16 手機效能：同時把 <img> 的 src 換成 1×1 空圖——iOS Safari 要等那個 Image 物件被垃圾回收後才丟掉解碼後的點陣圖（一組副本約 100 MB），
 // 換掉 src 會立刻釋放；之後要用時 need() 會建新的 Image（瀏覽器快取裡還有檔案，不必重新下載）。
 const IMG_NIL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 function drop(names) {
@@ -361,7 +361,7 @@ function initAudio() {
         for (const n of SFX) fetch(`assets/audio/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf[n] = buf }).catch(() => {})
     } catch (e) { ac = null }
 }
-// 音效節點的生命週期（2026-12-17 手機效能）：每個音效是 來源→音量→master 兩三個節點，播完要 disconnect，
+// 音效節點的生命週期（2026-12-16 手機效能）：每個音效是 來源→音量→master 兩三個節點，播完要 disconnect，
 // 否則它們一直掛在 master 上（每小時 4～5 萬個；iOS Safari 回收連著的節點特別慢，是「越打越頓、重開就好」的嫌疑之一）。
 // 同時最多 AU_MAX 個在響：超過時停掉最早開始的那個，新的照常播（新的才是剛發生的事：預警、王的招式、受傷提示永遠不會被略過），
 // 避免大量怪物同時死亡時音訊執行緒塞爆。
@@ -14894,7 +14894,7 @@ const glowAt = (im, x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a)
 // 傷害數字：同樣的字、顏色、大小只排一次字（Georgia 粗體＋黑色描邊），之後貼圖。
 // 排字的解析度跟著畫面走（全遊戲效能優化）：R = 世界縮放 × 1.5（數字跳出來時最大放大 1.5 倍也一樣清楚），以 0.25 為一級。
 // 以前固定 3 倍：手機（縮放約 1.3）每張多畫 2～2.5 倍的像素，300 張約 12 MB。上限仍是 3（平板、4K 螢幕和以前一樣），任何裝置都不會比以前多用記憶體。畫面縮放改變時整批重排。
-// 2026-12-17 手機效能：改成「圖集」—— 數字排進固定的格子裡，格子滿了就把最久沒用的那格擦掉重排，不再每種數字建一張新畫布
+// 2026-12-16 手機效能：改成「圖集」—— 數字排進固定的格子裡，格子滿了就把最久沒用的那格擦掉重排，不再每種數字建一張新畫布
 // （以前每小時新建再丟掉 3,000～6,000 張畫布，每張附帶一個 2D 繪圖環境與字型快取；iOS 回收畫布很慢，是「越打越頓」的嫌疑之一）。
 // 格子依字的寬度分三種（40／72／120 邏輯像素），每 16 格一頁（一張畫布），用到才建新頁；整場最多約 17 頁，之後只重複使用。
 // 字、描邊、位置、縮放、每個數字一次 drawImage 都和以前完全一樣，畫面不變。比 120 還寬的字（少見，例如長物品名）才單獨建畫布，最多留 24 張，淘汰時歸零釋放。
@@ -14946,7 +14946,7 @@ function sortY(list) {
     for (let i = 0; i < n; i++) list[i] = DLT[DLI[i]]
     for (let i = 0; i < n; i++) DLT[i] = null
 }
-// 精簡特效的經驗寶石（2026-12-17）：只合併「畫」—— 畫面切成 16×16 的格子，同一格裡的寶石只畫一顆（畫那一格裡最大的種類，位置用格子裡第一顆）。
+// 精簡特效的經驗寶石（2026-12-16）：只合併「畫」—— 畫面切成 16×16 的格子，同一格裡的寶石只畫一顆（畫那一格裡最大的種類，位置用格子裡第一顆）。
 // 寶石本身（G.gems 的數量、經驗值、位置、吸取範圍與拾取判定）完全不動；擠在 16 單位內的寶石本來就疊在一起看不出差別。
 // 每幀不配置物件：格子用固定大小的陣列，以幀編號標記（不必清空）。
 const GL = { st: new Uint32Array(16384), tv: new Uint8Array(16384), gi: new Int32Array(16384), f: 0, list: new Int32Array(16384), n: 0 } // 16384 格：手機橫向畫面約 90×50 格，不會繞回重疊
@@ -15080,7 +15080,7 @@ function render() {
     baGround()
     // shadows
     ctx.imageSmoothingEnabled = true
-    // 精簡特效（2026-12-17）：一般怪物不畫影子（300 隻怪就是每幀 300 次貼圖，約佔繪圖的一半）；精英、王、團本王照畫
+    // 精簡特效（2026-12-16）：一般怪物不畫影子（300 隻怪就是每幀 300 次貼圖，約佔繪圖的一半）；精英、王、團本王照畫
     const shLite = QL.lite
     for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; if (shLite && !e.elite && !(e.d && (e.d.boss || e.d.ai || e.d.mb || e.d.raid))) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
     oval(ST.shadow, p.x, p.y, 15, 6)
@@ -18059,7 +18059,7 @@ function gmRsConfirm(wrap, add) {
 
 // ───────────────────────── 畫質自動調整 ─────────────────────────
 function qlApply(lvl) { if (lvl === QL.lvl && QL.mode) return; QL.lvl = lvl; QL.lite = lvl >= 2; resize(); if (G && state !== 'town') { ctx.setTransform(1, 0, 0, 1, 0, 0) } }
-// 2026-12-17 手機效能：流暢 = 等級 3（解析度 1x＋精簡特效）。以前是等級 2（1.25x），CPU 幾乎沒省到。
+// 2026-12-16 手機效能：流暢 = 等級 3（解析度 1x＋精簡特效）。以前是等級 2（1.25x），CPU 幾乎沒省到。
 // 自動模式記住這台裝置上次的等級（localStorage ol-ql，只存在本機）：中低階手機不用每次開場先卡幾秒才降；開場 60 秒內不往上調，之後順的話一樣會慢慢升回來。
 function qlReset() {
     const m = setOf().q; QL.mode = m; QL.acc = QL.n = QL.bad = QL.good = 0; QL.lvl = -1
@@ -18082,7 +18082,7 @@ function perfHud() {
     const el = $('#perf'), on = (setOf().fps || PL.on) && (state === 'play' || state === 'watch' || state === 'town')
     el.classList.toggle('hidden', !on); if (on) el.textContent = `${QL.fps || '--'} FPS・${QL_NAME[QL.lvl]}${QL.mode === 'auto' ? '（自動）' : ''}${PL.on ? `・紀錄 ${PL.rows.length}` : ''}`
 }
-// ── 真機效能紀錄（2026-12-17，手機效能優化；只有測試帳號看得到）──
+// ── 真機效能紀錄（2026-12-16，手機效能優化；只有測試帳號看得到）──
 // 用途：在 iPhone／Android 實機上連續玩 30～60 分鐘，找「越打越頓、重開就好」的原因，並驗證每個優化。
 // 每分鐘在這台裝置記一筆（幀間隔分布、每幀工作時間、畫質等級、場上物件數、解碼圖片、傷害數字畫布與音效節點的新建數、Android 的 JS heap）；
 // 只存在本機 localStorage（ol-plog，最多 240 筆＝4 小時），不發任何網路請求、不寫存檔、不影響玩法。設定 → 進階 → 效能紀錄：開關、複製、清除。
@@ -18182,7 +18182,7 @@ async function bootLoad() {
     for (;;) { if (await need(['core', heroG(mySpr())].filter(Boolean))) break; LD.note = '網路不穩，正在重新下載…'; ldTell(); await wait(3000) }
     loaded = true
     // 登入背景影片：等遊戲素材載完才下載；一般螢幕用 720p。
-    // 2026-12-17 手機效能：畫質選「流暢」，或玩家在瀏覽器／系統開了「節省數據」（Save-Data）時，只顯示靜態背景圖（影片的封面），不下載也不播放影片（省 0.7～1.8 MB 與持續的影片解碼）。
+    // 2026-12-16 手機效能：畫質選「流暢」，或玩家在瀏覽器／系統開了「節省數據」（Save-Data）時，只顯示靜態背景圖（影片的封面），不下載也不播放影片（省 0.7～1.8 MB 與持續的影片解碼）。
     if (!loginBgStill()) { const v = $('#loginVid'), big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' }
     $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu(); LG.phase = ''; acctUI() // 重建面板：職業頭像要等圖片載完
     if (bgmWant) { const k = bgmWant; bgmWant = null; bgmNow = null; playBgm(k) }
