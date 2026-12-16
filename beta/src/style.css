@@ -2354,3 +2354,32 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 .setplog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .setplog .setchk { flex: 1 1 100%; }
 .setplog .btn { padding: 4px 10px; font-size: 12px; }
+/* 加到主畫面（PWA，2026-12-17 Beta）：焦點＝桌面圖示的樣子 → 一個主要動作（Android 安裝／iPhone 三步驟）→ 稍後再說。手機橫向（矮螢幕）改左右兩欄，不縮放 */
+#info .box:has(.pwa) { width: min(94vw, 400px); gap: 8px; } #info .box:has(.pwa) > #btnInfoClose { display: none; } #info .box:has(.pwa) > h2 { margin: 0; padding: 0 38px; font-size: 20px; letter-spacing: 2px; } /* 標題不跑到右上角的 ✕ 底下 */
+.pwa { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pwaL, .pwaR { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pwaicon { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pwaicon img { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 0 0 1px #ffd76655, 0 6px 20px #000c, 0 0 26px #ffcf6a2e; animation: pwaBob 3.2s ease-in-out infinite; }
+.pwaicon b { font-size: 14px; font-weight: normal; color: #fff3cf; letter-spacing: 2px; }
+@keyframes pwaBob { 50% { transform: translateY(-3px); } }
+.pwalead { margin: 0; font-size: 15px; color: #e9dfc6; }
+.pwasteps { list-style: none; display: flex; align-items: flex-start; justify-content: center; gap: 4px; margin: 0; padding: 0; }
+.pwasteps li { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 84px; font-size: 13px; line-height: 1.3; color: #e9dfc6; }
+.pwasteps li.pwaar { width: auto; padding-top: 12px; font-size: 20px; color: var(--gold); }
+.pwasteps i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: #1d2029; border: 1px solid #ffffff26; color: #4fa5ff; font-style: normal; }
+.pwasteps i img { width: 40px; height: 40px; border-radius: 9px; }
+.pwafind { margin-top: -4px; }
+.pwawarn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #c9a24a66; border-radius: 6px; background: #2a210f99; color: #ffe9a8; font-size: 13px; line-height: 1.5; }
+.pwawarn .btn { min-width: 0; padding: 6px 16px; font-size: 14px; background: linear-gradient(#2a2f3a, #14171d); }
+.pwabtns { display: flex; flex-direction: column; gap: 8px; width: min(260px, 100%); }
+.pwabtns .btn { min-width: 0; min-height: 44px; }
+.pwabtns .pwalater { font-size: 14px; border-color: var(--gold2); background: none; color: #cfc4a8; }
+.setpwa .sl small { display: block; color: #a99f88; font-size: 11.5px; line-height: 1.4; }
+.setpwa .btn { min-width: 0; padding: 6px 16px; font-size: 14px; }
+.lgNote.pwanote { color: #ffe9a8; }
+@media (max-height: 480px) and (orientation: landscape) {
+  #info .box:has(.pwa) { width: min(96vw, 620px); padding: 12px 16px; max-height: 96dvh; } #info .box:has(.pwa) > h2 { margin: 0; font-size: 18px; }
+  .pwa { flex-direction: row; align-items: center; gap: 18px; }
+  .pwaL { flex: 0 0 150px; } .pwaR { flex: 1; gap: 8px; }
+  .pwaicon img { width: 72px; height: 72px; border-radius: 17px; }
+}
