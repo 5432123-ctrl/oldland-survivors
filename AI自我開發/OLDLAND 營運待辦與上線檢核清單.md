@@ -879,12 +879,13 @@
 - 背景：分支 `env-split` 含 `src/config.js` 的 env／lobby／label（標題顯示「v1.18.4・內測服」）與 `_client()` 的單一站台判斷。尚未合併 `main`，內測服與 Beta 仍是 ?v=233。
 - 建議：使用者同意後合併並部署（?v=234，不需重啟、不改資料庫）。內測服資料庫的 `_client()` 不必更新（沒有 `site` 設定時行為相同）。
 
-#### T-J03 公開測試服語音關閉 〔P1・等使用者決定〕
+#### T-J03 公開測試服語音關閉 〔P1・房名隔離已完成，剩金鑰與開關（使用者決定）〕
 - 背景：語音房名沒有分環境，直接開會讓兩套伺服器的玩家進同一間酒館。`voice.on.prod = off`。
 - 建議：要開時房名加環境前綴（伺服器小改），並由經營者把 LiveKit 金鑰放進新專案的 Vault。不碰 LiveKit 伺服器設定。
 - 2026-12-16 評估：LiveKit 是同一台（voice.oldland.tw），房間名稱是全伺服器共用的命名空間，任何有效金鑰簽的憑證都能進任何房名——隔離只能靠房名。伺服器組房名的地方：`_voice_sync`、`voice_join`（`ve || '-' || p_room`）、`_voice_kick`（固定迴圈 prod／beta）、`gm_voice_close`、緊急維護關房（`x || '-' || rk`），`_voice_api` 只接受 `^(prod|beta)-…`。公開測試服是單一站台，會組出和內測服一樣的 `prod-tavern`：玩家會串房，**公開測試服 GM 的關房、踢人也會打到內測服的房間**。用戶端的房名一律來自伺服器的憑證，只要改伺服器。
 - 目前沒有風險：公開測試服 `voice.on.prod = off`，Vault 也沒有 LiveKit 金鑰（`voice_join` 回 nokey）。
-- 開語音前要做（約半天＋測試）：`game_config.voice.ns`（公開測試服設 `pub`，內測服不設＝房名不變）→ 統一用一個 `_voice_lk(env, room)` 組房名（`pub-prod-tavern`），`_voice_api` 的檢查改成允許前綴，`_voice_kick`／關房只處理自己的前綴；兩個資料庫都套用、內測服行為不變；再由經營者把金鑰放進新專案 Vault。可選：LiveKit 另發一組公開測試服專用金鑰（改 livekit.yaml，經營者操作），出事時可單獨作廢，但不能取代房名隔離。
+- 2026-12-16 已完成房名隔離：所有組房名的地方改用 `_voice_lk(站, 房)`，`game_config.voice.ns`（公開測試服 `pub`，內測服不設）；`supabase/patch-voice-ns.sql`（sha256 a2b1cfb5…f5d3，commit e8ea512）兩個專案都已套用：公開測試服 `pub-prod-tavern`／`pub-beta-tavern`，內測服仍是 `prod-tavern`／`beta-tavern`；`env-public-init.sql` 也會設定；`test-env-public` 38/38。Beta 實測語音仍正常。**公開測試服開語音只剩**：經營者把 LiveKit 金鑰放進新專案 Vault、GM 打開 `voice.on.prod`。
+- （原規劃）開語音前要做（約半天＋測試）：`game_config.voice.ns`（公開測試服設 `pub`，內測服不設＝房名不變）→ 統一用一個 `_voice_lk(env, room)` 組房名（`pub-prod-tavern`），`_voice_api` 的檢查改成允許前綴，`_voice_kick`／關房只處理自己的前綴；兩個資料庫都套用、內測服行為不變；再由經營者把金鑰放進新專案 Vault。可選：LiveKit 另發一組公開測試服專用金鑰（改 livekit.yaml，經營者操作），出事時可單獨作廢，但不能取代房名隔離。
 
 #### T-J04 開服前可以建立帳號與佔名 〔已處理 2026-12-16・開服時要重新打開註冊〕
 - 背景：維護閘門擋出征、交易與所有資產操作。2026-12-16 起也擋第一次取名與第一份存檔（建立角色；見 T-J08），所以維護中不能佔名；仍可以建立 Supabase 帳號（訪客或 Google），只是什麼都做不了。
@@ -906,12 +907,15 @@
 - 背景：Free 方案資料庫 500 MB、流量與同時連線有上限；公開 MQTT 中繼沒有流量保證。自架 MQTT 見 T-J09。
 - 觸發條件：開服後每日看資料庫大小與 API 用量；接近上限先回報。
 
-#### T-J09 自架 MQTT（mqtt.oldland.tw） 〔P0・剩 DNS 與切換〕〔擋：對外封測（公開測試服用它）〕
-- 2026-12-16 已完成（VPS 76.13.208.70，不新增付費資源）：mosquitto 2.0.22（apt）只聽 127.0.0.1——內測服＋Beta `:9011`（mount_point `int/`）、公開測試服 `:9013`（`pub/`）、本機監控 `:1883`（只能讀 `$SYS`）；連線驗證服務 `oldland-mqtt-auth`（`127.0.0.1:9100`，systemd DynamicUser）用各專案公開的 ES256 公鑰驗證 Supabase 登入憑證（簽章、發行者、角色 authenticated、到期）＋網頁來源（內測服只收 github.io 與 localhost、公開測試服只收 play.oldland.tw）＋每 IP 每分鐘 30 次；不需要任何私密金鑰、不記錄憑證。負載監控 `/etc/cron.d/oldland-mqtt` 每 5 分鐘寫 `/var/log/oldland-mqtt-mon.log`，服務停止、連線 > 800、送出 > 900 MB/分鐘、負載 > 1.6 才送 Telegram（6 小時不重送，恢復通知）。檔案與安裝步驟：`tools/mqtt/`。
-- 用戶端（還沒部署）：`src/config.js` 的 `mqtt`／`mqttOn`（內測服 `'beta'`＝只有 Beta 與本機開發用自架；公開測試服 `'all'`），`src/net.js` 用帳號的登入憑證連線、不退回公共 broker；空的 SUBSCRIBE 不送。
-- 測試：驗證 21/21（`tools/mqtt/test-auth.py`：跨環境憑證、竄改、過期、anon／service_role、alg none、來源）；broker 隔離 12/12（`test-broker.mjs`：mount_point 隔離、非遊戲主題不能中繼、讀不到 `$SYS`、監控埠不能發遊戲主題、超過 60 KB 的訊息不轉送；`max_packet_size` 對 WebSocket 上的 3.1.1 沒作用，改用 `message_size_limit`）；壓力（`test-load.mjs`，產生負載的程式在同一台）：100 人同城每人 3 次/秒＝每秒轉送 2.8 萬則、送達 101%（含重送前就訂閱的）、延遲中位數 22 ms／p95 53 ms、mosquitto 29% 單核、12 MB；200 人＝每秒 10 萬則、送達 99.7%、中位數 339 ms（產生負載的程式已飽和）、mosquitto 75% 單核。
-- 剩：(1) 經營者在 Cloudflare 加 `mqtt` A 紀錄 → 76.13.208.70（DNS only）；(2) Caddy 加 `tools/mqtt/Caddyfile.mqtt`（備份原檔、validate、reload，不動 voice 站台），經過 Caddy＋TLS 的實際連線與驗證測試；(3) 部署 Beta 與公開測試服用戶端並在瀏覽器驗證；(4) 使用者在 Beta 測過、同意後，內測服 `mqttOn` 改 `'all'`（內測服玩家從公共 broker 換到自架）。
-- 風險：單一 VPS、單一 mosquitto 程序（單核）——VPS 或服務停了大廳、聊天、團本同步全部中斷（遊戲與資料不受影響），監控會通知；同城人數上限估約 150～200 人同時走動（mosquitto 單核＋Caddy TLS 同一台 2 核，還有 LiveKit），超過要分城鎮頻道；流量：100 人同城約 6～7 MB/秒（每小時約 23 GB），要對照 Hostinger 方案的月流量；位置封包仍可偽造（登入才能連，但內容沒有逐則驗證，聊天有伺服器簽章不受影響）；切換期間內測服（公共 broker）與 Beta（自架）的 GM 全服提示互相收不到（玩家端也會定時查伺服器，影響小）。
+#### T-J09 自架 MQTT（mqtt.oldland.tw） 〔進行中・Beta 與公開測試服已切換；內測服等使用者決定〕
+- 架構（2026-12-16，VPS 76.13.208.70，不新增付費資源）：玩家 → `wss://mqtt.oldland.tw/int`（內測服＋Beta）或 `/pub`（公開測試服）→ Caddy（HTTPS，Let's Encrypt）→ forward_auth `oldland-mqtt-auth`（127.0.0.1:9100：用各專案公開的 ES256 公鑰驗 Supabase 登入憑證的簽章／發行者／角色 authenticated／到期，網頁來源要是該環境的網站，每 IP 每分鐘 30 次）→ mosquitto 2.0.22 只聽 127.0.0.1（`:9011` mount_point `int/`、`:9013` `pub/`、`:1883` 只能讀 `$SYS`）。不需要任何私密金鑰、不記錄憑證、Caddy 不寫存取紀錄。監控 `/etc/cron.d/oldland-mqtt` 每 5 分鐘一行到 `/var/log/oldland-mqtt-mon.log`，服務停止／連線 > 800／送出 > 900 MB/分鐘／負載 > 1.6 才送 Telegram。檔案與安裝：`tools/mqtt/`。Caddyfile 原檔備份 `/etc/caddy/Caddyfile.backup-20261216-mqtt`。
+- 部署：Beta 與公開測試服 ?v=236（`mqttOn`：內測服 `'beta'`、公開測試服 `'all'`）；內測服本體仍 ?v=234、仍用公共 broker（使用者指示暫不切換）。公開測試服維持停機維護。
+- 實測（2026-12-16，Beta，經營者的 GM 帳號＋同頁面的測試連線，全程經過 Caddy＋TLS＋憑證驗證）：遊戲連線上線、城鎮顯示在線；第二個連線送的位置讓遊戲看到另一個人（others = 1），遊戲送的位置測試連線收得到；聊天主題、觀戰快照 32 KB、團本房間主題 `r/<房>/…`、觀眾主題 `w/<id>` 都經自架送達；重啟 mosquitto：連線歸 0，20 秒內全部自動重連（重新取憑證）；內測服的登入去連 `/pub` 被拒。語音：Beta 酒館實際連上 LiveKit（1/20，麥克風關）後離開，房名仍是 `beta-tavern`。
+- 權限（外部探測）：`/pub` 無憑證 401、github.io 來源 403；`/int` 從 play.oldland.tw 或其他網站 403、假憑證 401；其他路徑 404；http 308 轉 https；9011／9013／1883／9100／7880 從外面都連不到。單元測試：驗證 21/21、broker 隔離 12/12、`test-env-public` 38/38。
+- 沒有實測：兩個真人帳號在遊戲畫面裡互相觀戰、組團本（只驗了訊息傳遞層；需要兩台裝置或兩個測試帳號，併 T-E12 實機測試）；公開測試服的實際連線（要 GM 登入才進得了城鎮；伺服器端憑證驗證已用單元測試涵蓋）；經過 Caddy 的壓力測試（只測了直連 mosquitto）。
+- 資源（2026-12-16 量測）：待機 mosquitto 2 MB、驗證服務 14 MB、Caddy 12 MB、LiveKit 48 MB，可用記憶體 6.5 GB、磁碟 90 GB 可用、負載 0.0x；壓力測試 100 人同城每人 3 次/秒＝每秒 2.8 萬則、中位延遲 22 ms、mosquitto 29% 單核；200 人＝每秒 10 萬則、mosquitto 75% 單核。流量估算：100 人同時在城鎮走動約 6.5 MB/秒（每小時約 23 GB）；封測 7 天每天尖峰 4 小時都滿 100 人也約 0.65 TB，Hostinger KVM 2 方案規格每月 8 TB（請在 hPanel 確認實際額度）；開機 59 天累計送出 1.9 GB。
+- 剩：(1) 使用者在 Beta 測過、同意後，內測服 `mqttOn` 改 `'all'` 並部署（內測服 ?v 遞增）；(2) 開服後看 `/var/log/oldland-mqtt-mon.log` 的連線數與流量；(3) 兩個帳號的觀戰／團本實機測試（T-E12）。
+- 風險：單一 VPS、mosquitto 單一程序（單核）——VPS 或服務停了城鎮、聊天、團本同步中斷（遊戲資料不受影響），監控會通知、已驗證自動重連；同城上限估 150～200 人同時走動（mosquitto 單核＋Caddy TLS 與 LiveKit 同一台 2 核），超過要分城鎮頻道；位置與團本封包仍可偽造（登入才能連，內容沒有逐則驗證；聊天有伺服器簽章不受影響）；網頁來源檢查只擋別的網站，自己寫程式的人可以偽造來源（仍需要有效的登入憑證）；登入憑證放在連線網址上（Caddy 不寫紀錄、只走 HTTPS）；切換期間內測服（公共 broker）與 Beta（自架）的 GM 全服提示互相收不到。
 
 #### T-J07 schema.sql 與內測服資料庫的已知差異 〔P2〕
 - 背景：2026-12-16 逐函式比對（去掉空白後）：只有 `_client()`（本次修改）與 `ops_backup_report`（內容不同）不一樣；內測服多了舊的 legacy 函式 10 個、資料表 3 張；內測服的 `name_problem`／`name_problem_for` 仍可由登入者執行，schema.sql 已收回。
@@ -1001,3 +1005,4 @@
 - 2026-12-16：三套環境續。T-J02 完成（內測服與 Beta ?v=234）；T-J01 剩 GM 登入、暫停註冊與實機；T-J05 剩新專案 Vault 的 Telegram。
 - 2026-12-16：維護畫面「管理員登入」（T-J08，長期功能）；維護中一般帳號不能取名、不能建立第一份存檔（兩個資料庫都已套用）；公開測試服與 Beta ?v=235。
 - 2026-12-16：三套環境最後驗收（T-J01：經營者 GM 登入、存檔正常、只有 1 個帳號；註冊已關閉；隔離檢查）。自架 MQTT（T-J09）伺服器端完成並測試，等 DNS；語音隔離評估寫入 T-J03。
+- 2026-12-16：自架 MQTT 上線到 Beta 與公開測試服（?v=236，T-J09），實測連線、互見、聊天／觀戰／團本主題、重連、權限；語音房名環境前綴完成（T-J03，兩個專案都套用）。內測服暫不切換。
