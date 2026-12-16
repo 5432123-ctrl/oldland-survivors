@@ -1,0 +1,27 @@
+# /etc/systemd/system/oldland-mqtt-auth.service：自架 MQTT 的登入憑證驗證（Caddy forward_auth → 127.0.0.1:9100）
+[Unit]
+Description=OLDLAND MQTT connect auth (Supabase JWT, ES256/JWKS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/oldland-mqtt/oldland-mqtt-auth.py
+Environment=OLM_CONF=/etc/oldland-mqtt/auth.json OLM_STATS=/run/oldland-mqtt/auth.json
+DynamicUser=yes
+RuntimeDirectory=oldland-mqtt
+RuntimeDirectoryMode=0755
+Restart=always
+RestartSec=2
+MemoryMax=200M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

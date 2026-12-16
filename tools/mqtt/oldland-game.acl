@@ -1,0 +1,5 @@
+# /etc/mosquitto/oldland-game.acl：遊戲連線（經過 Caddy 驗證）只能用遊戲的主題，不能讀 $SYS、不能當通用中繼。
+# mount_point（int/、pub/）由 broker 自動加在前面，所以這裡兩種寫法都放：玩家看到的主題、加上前綴後的主題。
+topic readwrite oldland-survivors/v1/#
+topic readwrite int/oldland-survivors/v1/#
+topic readwrite pub/oldland-survivors/v1/#

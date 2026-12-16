@@ -9866,20 +9866,24 @@ const ENV_CFG = window.OL_CONFIG || {}
 const NET_LOBBY = /^[a-z][a-z0-9]{1,11}$/.test(ENV_CFG.lobby || '') && ENV_CFG.lobby !== 'beta1' && ENV_CFG.lobby !== 'dev' ? ENV_CFG.lobby : 'town1'
 const NET_ROOT = 'oldland-survivors/v1/'
 const NET_BASE = NET_ROOT + (NET_DEV ? 'dev' : BETA ? 'beta1' : NET_LOBBY)
+// 2026-12-16 自架 MQTT（mqtt.oldland.tw，每個環境一個入口、要登入憑證）：src/config.js 的 mqtt＝入口網址，mqttOn＝'beta'（只有 Beta 與本機開發）或 'all'（整個環境）。
+//   沒設定＝照舊用公共 broker。拿憑證用帳號的 token()（訪客也有帳號）；還沒登入就等登入後重試。
+const NET_URL = /^wss:\/\/[a-z0-9.-]+\/[a-z]{2,8}$/.test(ENV_CFG.mqtt || '') && (ENV_CFG.mqttOn === 'all' || (ENV_CFG.mqttOn === 'beta' && (BETA || NET_DEV))) ? ENV_CFG.mqtt : ''
+const netAuth = NET_URL ? { url: NET_URL, token: () => (OLA && OLA.user ? OLA.token() : Promise.reject(new Error('signed out'))) } : {}
 // 不在大廳時臨時連一下、送一則就關掉（全服重啟、傳奇事件、禁言的提示）。all：正式站與 Beta 兩個頻道都送（GM 的操作可能針對任一站）
 function netOnce(sub, msg, all) {
     if (!window.OLNet) return
     const bases = NET_DEV ? [NET_BASE] : all && ENV_CFG.beta ? [NET_ROOT + NET_LOBBY, NET_ROOT + 'beta1'] : all ? [NET_ROOT + NET_LOBBY] : [NET_BASE] // 沒有 /beta/ 的環境（公開測試服）只送自己的頻道
     for (const base of bases) {
         if (base === NET_BASE && NET.c && NET.c.online) { NET.c.pub(sub, msg); continue }
-        const c = window.OLNet.create({ base, id: 'g' + NET.id, subs: ['rs'], onMsg() { }, onStatus: (s) => { if (s === 'online') { c.pub(sub, msg); setTimeout(() => c.close(), 1000) } } })
+        const c = window.OLNet.create({ ...netAuth, base, id: 'g' + NET.id, subs: ['rs'], onMsg() { }, onStatus: (s) => { if (s === 'online') { c.pub(sub, msg); setTimeout(() => c.close(), 1000) } } })
         setTimeout(() => c.close(), 12000)
     }
 }
 function netStart() {
     if (NET.c || !window.OLNet) return
     NET.since = performance.now(); NET.last = ''
-    NET.c = window.OLNet.create({ base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
+    NET.c = window.OLNet.create({ ...netAuth, base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {

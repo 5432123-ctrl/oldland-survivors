@@ -1,0 +1,26 @@
+# 加在 /etc/caddy/Caddyfile 後面（不動其他站台）。mqtt.oldland.tw 的 DNS 要指到 VPS（Cloudflare：DNS only，灰色雲）。
+# /int、/pub：先問 oldland-mqtt-auth（登入憑證＋網頁來源），通過才轉給 mosquitto 對應環境的 listener。
+# 沒有 log 指令＝不寫存取紀錄（網址上有登入憑證）。
+mqtt.oldland.tw {
+	@int path /int
+	handle @int {
+		forward_auth 127.0.0.1:9100 {
+			uri /check/int
+			header_up -Connection
+			header_up -Upgrade
+		}
+		reverse_proxy 127.0.0.1:9011
+	}
+	@pub path /pub
+	handle @pub {
+		forward_auth 127.0.0.1:9100 {
+			uri /check/pub
+			header_up -Connection
+			header_up -Upgrade
+		}
+		reverse_proxy 127.0.0.1:9013
+	}
+	handle {
+		respond 404
+	}
+}

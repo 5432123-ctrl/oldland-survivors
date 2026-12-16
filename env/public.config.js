@@ -12,5 +12,8 @@ window.OL_CONFIG = {
     env: 'public',
     lobby: 'pub1',
     label: '',
-    beta: false
+    beta: false,
+    // mqtt／mqttOn：自架大廳中繼（見 src/config.js 的說明）。公開測試服整個環境都用自架。
+    mqtt: 'wss://mqtt.oldland.tw/pub',
+    mqttOn: 'all'
 }
