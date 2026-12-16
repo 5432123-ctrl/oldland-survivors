@@ -38,7 +38,9 @@ if (fs.existsSync(path.join(src, 'gm.html'))) {
 for (const f of fs.readdirSync(path.join(src, 'src'))) {
     let s = fs.readFileSync(path.join(src, 'src', f))
     if (f.endsWith('.css')) s = Buffer.from(s.toString('utf8').replace(/url\(\.\.\/assets\//g, 'url(../../assets/'))
-    // 加到主畫面（PWA）：測試版是另一個 App（start_url／scope／id 相對於 beta/src/，自然落在 beta/），名稱標上 Beta；圖示共用根目錄的素材（多一層 ../）
+    // 加到主畫面（PWA）：測試版是另一個 App（start_url／scope 相對於 beta/src/，自然落在 beta/），名稱標上 Beta；圖示共用根目錄的素材（多一層 ../）
+    // App 身分（id）＝start_url：內測服 …/oldland-survivors/、Beta …/beta/、正式服 play.oldland.tw/，三個都不同。manifest 不要寫 "id": "./"——
+    //   id 是相對於網域根目錄解析的，內測服和 Beta 會變成同一個 App、互相覆蓋（2026-12-17 用真的 Chrome 驗出來）。之後改 start_url 前要先補上原本的 id
     if (f === 'manifest.webmanifest') { const m = JSON.parse(s.toString('utf8')); m.name = 'OLDLAND 奧蘭德：倖存者（Beta 測試版）'; m.short_name = '奧蘭德 Beta'; for (const i of m.icons || []) i.src = i.src.replace(/^\.\.\/assets\//, '../../assets/'); s = Buffer.from(JSON.stringify(m, null, 2) + '\n') }
     fs.writeFileSync(path.join(beta, 'src', f), s)
 }
