@@ -20,6 +20,8 @@
 #      VPS 整台停擺、cron 沒跑的情況由資料庫那邊的排程 _backup_watch 每小時檢查（超過 26 小時沒有成功的備份＝緊急事件＋通知）。
 #
 # 設定檔：/etc/oldland-backup/backup.env（root、0600，不進 git）；連線密碼在 /etc/oldland-backup/pgpass（0600）。
+# 第二套資料庫（2026-12-16 起：公開測試服）：OLB_CONF／OLB_ETC 指到 /etc/oldland-backup/public/，設定檔裡給不同的
+#   BACKUP_ROOT、SITE_NAME、OLB_LOCK；Telegram 共用 /etc/oldland-backup/telegram.env（OLB_TG_ENV 可改）。
 # 這個檔案在公開的 repo 裡：不可以寫入任何密碼、金鑰、連線字串的密碼部分或玩家資料。
 set -Eeuo pipefail
 umask 077
@@ -58,7 +60,7 @@ log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 el() { awk -v a="$1" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }'; }
 jstr() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
 
-TG_ENV=$ETC/telegram.env
+TG_ENV=${OLB_TG_ENV:-/etc/oldland-backup/telegram.env}
 [ -r "$TG_ENV" ] && . "$TG_ENV"
 DIRECT_FLAG=$ROOT/.direct-alert                      # VPS 直接送過警報的時間（資料庫連不上時）；恢復時用
 tg_send() { # Telegram 私訊。token 不放在指令列與紀錄裡（curl 從標準輸入讀網址）；成功回 0
@@ -102,7 +104,7 @@ fail() {
     if report "{\"ok\": false, \"kind\": $(jstr "${KIND:-$MODE}"), \"label\": $(jstr "$LABEL"), \"host\": $(jstr "$HOST_TAG"), \"step\": $(jstr "$STEP"), \"err\": $(jstr "${why:0:400}"), \"total_s\": $(el "$T0")}"; then
         log "已回報資料庫（Telegram 通知由資料庫送，6 小時內合併）"
     else
-        notify_direct "🔴 OLDLAND 資料庫外備份失敗（資料庫也連不上，由 VPS 直接通知）"$'\n'"主機：$HOST_TAG"$'\n'"步驟：$STEP"$'\n'"原因：${why:0:300}"$'\n'"紀錄：VPS /var/log/oldland-backup.log"
+        notify_direct "🔴 $SITE 資料庫外備份失敗（資料庫也連不上，由 VPS 直接通知）"$'\n'"主機：$HOST_TAG"$'\n'"步驟：$STEP"$'\n'"原因：${why:0:300}"$'\n'"紀錄：VPS /var/log/oldland-backup.log"
     fi
     cleanup
     exit 1
@@ -146,7 +148,7 @@ case "$MODE" in
          KIND=pre; DEST=$ROOT/pre ;;
     status) do_status; exit 0 ;;
     test-notify)
-        if tg_send "🔔 OLDLAND 營運通知測試（VPS 端，$HOST_TAG）"$'\n'"時間：$(TZ=$TZ_LOCAL date '+%m-%d %H:%M:%S')（台灣）"$'\n'"收到這則＝資料庫連不上時，VPS 也能直接通知你。"; then
+        if tg_send "🔔 $SITE 營運通知測試（VPS 端，$HOST_TAG）"$'\n'"時間：$(TZ=$TZ_LOCAL date '+%m-%d %H:%M:%S')（台灣）"$'\n'"收到這則＝資料庫連不上時，VPS 也能直接通知你。"; then
             echo "已送出（Telegram 回 200）"; exit 0
         else echo "送出失敗：沒有 $TG_ENV，或 Telegram 沒收下（token／chat id 錯、還沒對 bot 按 /start）" >&2; exit 1; fi ;;
     *) echo "用法：$0 daily | pre <標籤> | status | test-notify" >&2; exit 2 ;;
@@ -157,7 +159,7 @@ trap cleanup EXIT
 
 # ── 0. 前置檢查
 STEP=lock
-exec 9>/run/oldland-backup.lock
+exec 9>"${OLB_LOCK:-/run/oldland-backup.lock}"
 flock -n 9 || fail "上一次備份還在執行"
 STEP=precheck
 for b in docker age python3 curl flock sha256sum; do command -v $b >/dev/null || fail "缺少指令 $b"; done
@@ -287,11 +289,11 @@ rotate "$ROOT/pre" "$KEEP_PRE"
 STEP=report
 if report "$(echo "$MANIFEST" | tr '\n' ' ')"; then
     if [ -f "$DIRECT_FLAG" ]; then                     # 之前資料庫連不上、VPS 直接送過警報 → 補一則恢復（資料庫已經送過恢復就不重複）
-        case "$REPORT_OUT" in *'"recovered": true'*) ;; *) tg_send "🟢 OLDLAND 資料庫外備份恢復正常（$HOST_TAG）"$'\n'"$(TZ=$TZ_LOCAL date '+%m-%d %H:%M')（台灣）備份成功、已回報資料庫。" || true ;; esac
+        case "$REPORT_OUT" in *'"recovered": true'*) ;; *) tg_send "🟢 $SITE 資料庫外備份恢復正常（$HOST_TAG）"$'\n'"$(TZ=$TZ_LOCAL date '+%m-%d %H:%M')（台灣）備份成功、已回報資料庫。" || true ;; esac
         rm -f "$DIRECT_FLAG"
     fi
 else
-    notify_direct "🟠 OLDLAND 備份成功，但回報資料庫失敗（$HOST_TAG）"$'\n'"備份檔在 VPS；資料庫那邊 26 小時後會判定逾時。請檢查資料庫連線。"
+    notify_direct "🟠 $SITE 備份成功，但回報資料庫失敗（$HOST_TAG）"$'\n'"備份檔在 VPS；資料庫那邊 26 小時後會判定逾時。請檢查資料庫連線。"
 fi
 log "完成 $NAME：加密後 $BYTES bytes、pg_dump ${DUMP_S}s、還原檢查 ${VERIFY_S}s、合計 ${TOTAL_S}s"
 trap - ERR

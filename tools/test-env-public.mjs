@@ -39,13 +39,14 @@ const BACK = `
     ok(C.raid.cv.prod === 233 && C.raid.rec.on.prod === 'all' && C.raid.norw.on.prod === 'all' && JSON.stringify(C.stall.env) === '["prod"]', '團本最低版本 233、招募卡與無獎勵挑戰開放、攤位只有正式站')
     ok(/^2026-|^20\d\d-/.test(C.quest.since.prod) && !('beta' in C.quest.since) && Math.abs(Date.parse(C.quest.since.prod) - Date.now()) < 120000, '新手任務獎勵從初始化當下開始', C.quest.since)
     ok(!('loot_beta' in C) && !('obs_rel' in C), '沒有測試設定（loot_beta）與內測服的觀察紀錄')
+    ok(C.env_name === 'OLDLAND 公開測試服', '營運通知標題帶環境名稱（和內測服共用 Telegram 時分得出來）', C.env_name)
     const cnt = async (t) => (await db.query(`select count(*)::int n from ${t}`)).rows[0].n
     ok(await cnt('public.profiles') === 0 && await cnt('public.saves') === 0 && await cnt('public.role_grants') === 0 && await cnt('public.mails') === 0, '沒有任何帳號、存檔、角色名單、信件')
 
     // 和內測服正式站逐鍵比對
     const since = C.quest.since.prod
     await db.exec('begin;' + BACK)
-    const rows = (await db.query(`select k, md5(v::text) m from public.game_config where k not in ('spec', 'site')`)).rows
+    const rows = (await db.query(`select k, md5(v::text) m from public.game_config where k not in ('spec', 'site', 'env_name')`)).rows
     const bad = rows.filter((r) => REF[r.k] !== r.m).map((r) => r.k), miss = Object.keys(REF).filter((k) => !rows.some((r) => r.k === k))
     await db.exec('rollback')
     ok(!bad.length && !miss.length && rows.length === Object.keys(REF).length, `設定逐鍵等於內測服正式站（${rows.length} 鍵；刻意不同的欄位換回後 md5 相同）`, { bad, miss })

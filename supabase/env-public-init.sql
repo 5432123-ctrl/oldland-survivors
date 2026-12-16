@@ -32,6 +32,8 @@ select set_config('ol.actor', 'tool', true);
 
 -- 1. 單一站台
 insert into public.game_config (k, v) values ('site', '"single"'::jsonb) on conflict (k) do update set v = excluded.v, updated_at = now();
+-- 營運通知（Telegram）標題用的環境名稱：和內測服共用同一個 Telegram 時分得出是哪一套（_ops_tg_send）
+insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"'::jsonb) on conflict (k) do update set v = excluded.v, updated_at = now();
 
 -- 2. 功能開關（和內測服正式站一致；beta 那一格在這套資料庫用不到，寫成 off）
 update public.game_config set v = '"all"'::jsonb, updated_at = now() where k = 'loot_strict' and v is distinct from '"all"'::jsonb;
