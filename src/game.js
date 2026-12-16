@@ -360,12 +360,12 @@ function initAudio() {
 function sfx(name, vol = 1, gap = 0.06, rate = 1) {
     if (!ac || !sfxBuf[name]) return
     const now = ac.currentTime; if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now
-    const s = ac.createBufferSource(); s.buffer = sfxBuf[name]; s.playbackRate.value = rate * rnd(0.94, 1.06)
+    PL.an += 2; const s = ac.createBufferSource(); s.buffer = sfxBuf[name]; s.playbackRate.value = rate * rnd(0.94, 1.06)
     const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s.start()
 }
 function tone(freq, dur, type = 'sine', vol = 0.15, slide = 0, delay = 0) {
     if (!ac) return
-    const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain()
+    PL.an += 2; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain()
     o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur)
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur)
     o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02)
@@ -10862,6 +10862,7 @@ function renderSet() {
     const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
     const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '降低解析度、精簡特效，換取流暢；怪物與預警圈不受影響' }[c.q]
     const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
+        + (isTester() ? `<div class="setrow setplog"><label class="setchk"><input type="checkbox" data-plog${PL.on ? ' checked' : ''}><span>效能紀錄（測試）<small>每分鐘在這台裝置記一筆，不上傳；目前 ${PL.rows.filter((r) => !r.ev).length} 筆</small></span></label><button type="button" class="btn" data-plcopy>複製紀錄</button><button type="button" class="btn" data-plclr>清除</button></div>` : '')
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
     body.innerHTML = '<div class="setcols"><div class="setcol">'
         + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
@@ -10883,6 +10884,7 @@ function renderSet() {
     }
     for (const k of ['dm', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
+    { const pc = body.querySelector('[data-plog]'); if (pc) { pc.onchange = (e) => { PL.on = e.target.checked; PL.t0 = 0; try { localStorage.setItem('ol-plog-on', PL.on ? '1' : '0') } catch (_) { } perfHud() }; body.querySelector('[data-plcopy]').onclick = (e) => plCopy(e.currentTarget); body.querySelector('[data-plclr]').onclick = () => { PL.rows = []; try { localStorage.removeItem('ol-plog') } catch (_) { } renderSet() } } }
     for (const b of body.querySelectorAll('[data-q]')) b.onclick = () => { setPut('q', b.dataset.q); persist(); renderSet() }
     for (const b of body.querySelectorAll('[data-ub]')) b.onclick = () => { blkSet(b.dataset.ub, '', false); renderSet() }
     body.querySelector('[data-close]').onclick = closeSet
@@ -13016,7 +13018,7 @@ function startGame(dgi, dfi) {
     if (ngP && !PG[ng]) PG[ng] = ngP // 這一場的變身圖頁留著
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
     if (!startGame.raid) for (const g in PG) if (g.startsWith('fx_') && g !== xg) drop([g]) // 單人出征只畫得到自己的二轉特效（團本留著，隊友的特效要用）
-    initAudio(); newGame(dgi, dfi | 0); state = 'play'
+    initAudio(); newGame(dgi, dfi | 0); state = 'play'; PL.runs++
     hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', !!(G.raid && G.boss)); v101Leave(); v101Hud() // 團本：王一開始就在場上，血條要留著（原本這裡一律收起，團本整場都沒有王血條）
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
@@ -14885,7 +14887,7 @@ function numStamp(txt, c, big) {
     if (o) { numCache.delete(key); numCache.set(key, o); return o }
     const s = big ? 17 : 12, R = numR, m = numCtx; m.font = `bold ${s * R}px Georgia, serif`
     const w = Math.ceil(m.measureText(txt).width / R) + 6, h = Math.ceil(s * 1.45) + 4
-    const cv2 = document.createElement('canvas'); cv2.width = Math.ceil(w * R); cv2.height = Math.ceil(h * R)
+    PL.cv++; const cv2 = document.createElement('canvas'); cv2.width = Math.ceil(w * R); cv2.height = Math.ceil(h * R)
     const x = cv2.getContext('2d'); x.scale(R, R); x.font = `bold ${s}px Georgia, serif`; x.textAlign = 'center'; x.lineJoin = 'round'
     const by = Math.round(s * 1.1) + 2; x.lineWidth = 3; x.strokeStyle = '#000'; x.strokeText(txt, w / 2, by); x.fillStyle = c; x.fillText(txt, w / 2, by)
     o = { c: cv2, w, h, by }; numCache.set(key, o)
@@ -18012,9 +18014,50 @@ function qlTick(ms) {
 }
 const QL_NAME = ['原生解析度', '解析度 1.5x', '解析度 1.25x・精簡特效', '解析度 1x・精簡特效']
 function perfHud() {
-    const el = $('#perf'), on = setOf().fps && (state === 'play' || state === 'watch' || state === 'town')
-    el.classList.toggle('hidden', !on); if (on) el.textContent = `${QL.fps || '--'} FPS・${QL_NAME[QL.lvl]}${QL.mode === 'auto' ? '（自動）' : ''}`
+    const el = $('#perf'), on = (setOf().fps || PL.on) && (state === 'play' || state === 'watch' || state === 'town')
+    el.classList.toggle('hidden', !on); if (on) el.textContent = `${QL.fps || '--'} FPS・${QL_NAME[QL.lvl]}${QL.mode === 'auto' ? '（自動）' : ''}${PL.on ? `・紀錄 ${PL.rows.length}` : ''}`
 }
+// ── 真機效能紀錄（2026-12-17，手機效能優化；只有測試帳號看得到）──
+// 用途：在 iPhone／Android 實機上連續玩 30～60 分鐘，找「越打越頓、重開就好」的原因，並驗證每個優化。
+// 每分鐘在這台裝置記一筆（幀間隔分布、每幀工作時間、畫質等級、場上物件數、解碼圖片、傷害數字畫布與音效節點的新建數、Android 的 JS heap）；
+// 只存在本機 localStorage（ol-plog，最多 240 筆＝4 小時），不發任何網路請求、不寫存檔、不影響玩法。設定 → 進階 → 效能紀錄：開關、複製、清除。
+// 每幀只做幾次加法與一次陣列寫入（Uint16Array 直方圖），不建立物件。
+const PL = { on: false, t0: 0, n: 0, sum: 0, h: new Uint16Array(101), g33: 0, g50: 0, g100: 0, wk: 0, wkMax: 0, cv: 0, an: 0, runs: 0, rows: [], tick: 0 }
+try { PL.on = localStorage.getItem('ol-plog-on') === '1'; PL.rows = JSON.parse(localStorage.getItem('ol-plog') || '[]') || [] } catch (_) { PL.rows = [] }
+PL.rows.push({ ev: 'load', at: new Date().toISOString().slice(0, 16), v: BUILD }) // 每次開頁留一個分隔，才分得出「重新整理前後」
+const plOn = () => PL.on && isTester()
+function plFrame(gap, work) { // frame() 每一次真的跑遊戲時呼叫
+    if (!plOn()) return
+    const now = performance.now(); if (!PL.t0) PL.t0 = now
+    if (gap > 0 && gap < 1000) { PL.n++; PL.sum += gap; PL.h[Math.min(100, gap | 0)]++; if (gap > 33.4) PL.g33++; if (gap > 50) PL.g50++; if (gap > 100) PL.g100++ }
+    PL.wk += work; if (work > PL.wkMax) PL.wkMax = work
+    if (now - PL.t0 >= 60000) plRow(now)
+}
+function plRow(now) {
+    const q = (p) => { let k = PL.n * p, i = 0; for (; i < 100; i++) { k -= PL.h[i]; if (k <= 0) break } return i }
+    let ipx = 0; const seen = new Set(), add = (im) => { if (im && !seen.has(im)) { seen.add(im); ipx += (im.naturalWidth || im.width || 0) * (im.naturalHeight || im.height || 0) } }
+    for (const k in IMG) add(IMG[k]); for (const k in PG) for (const im of PG[k] || []) add(im)
+    const pm = performance.memory, g = BATTLE_ST[state] && G ? G : null
+    PL.rows.push({
+        m: Math.round(now / 60000), st: state, fps: PL.n ? Math.round(1000 * PL.n / PL.sum) : 0, p50: q(0.5), p95: q(0.95), g33: PL.g33, g50: PL.g50, g100: PL.g100,
+        wk: PL.n ? +(PL.wk / PL.n).toFixed(1) : 0, wkMax: Math.round(PL.wkMax), ql: QL.lvl, dpr: +DPR.toFixed(2), hz: Math.round(1000 / FP.iv), runs: PL.runs,
+        en: g ? g.enemies.length : 0, gm: g ? g.gems.length : 0, fx: g ? g.fx.length : 0, nu: g ? g.nums.length : 0, co: g ? g.corpses.length : 0, sh: g ? g.shots.length + g.eshots.length : 0,
+        img: Math.round(ipx * 4 / 1048576), heap: pm ? Math.round(pm.usedJSHeapSize / 1048576) : -1, cv: PL.cv, an: PL.an, ot: NET.others.size, hid: document.hidden ? 1 : 0
+    })
+    if (PL.rows.length > 240) PL.rows.splice(0, PL.rows.length - 240)
+    PL.t0 = now; PL.n = PL.sum = PL.g33 = PL.g50 = PL.g100 = PL.wk = PL.wkMax = PL.cv = PL.an = 0; PL.h.fill(0)
+    try { localStorage.setItem('ol-plog', JSON.stringify(PL.rows)) } catch (_) { }
+}
+function plText() { // 複製用：第一行裝置資訊，之後每分鐘一行（欄位名在第二行）
+    const n = navigator, s = screen, head = `OLDLAND 效能紀錄 v${BUILD}（?v=${((document.querySelector('script[src*="game.js?v="]') || {}).src || '').split('v=')[1] || ''}） ${n.userAgent} | 螢幕 ${s.width}x${s.height}@${devicePixelRatio} | 記憶體 ${n.deviceMemory || '?'}GB | 核心 ${n.hardwareConcurrency || '?'} | 畫質 ${setOf().q}`
+    const cols = ['m', 'st', 'fps', 'p50', 'p95', 'g33', 'g50', 'g100', 'wk', 'wkMax', 'ql', 'dpr', 'hz', 'runs', 'en', 'gm', 'fx', 'nu', 'co', 'sh', 'img', 'heap', 'cv', 'an', 'ot', 'hid']
+    return [head, cols.join(',')].concat(PL.rows.map((r) => (r.ev ? `# ${r.ev} ${r.at} v${r.v}` : cols.map((k) => r[k]).join(',')))).join('\n')
+}
+function plCopy(btn) {
+    const t = plText(), done = (ok) => { btn.textContent = ok ? '已複製 ✓' : '複製失敗'; setTimeout(() => { btn.textContent = '複製紀錄' }, 1800) }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => done(true), () => plCopyOld(t, done)); else plCopyOld(t, done)
+}
+function plCopyOld(t, done) { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:0;top:0;opacity:0'; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (_) { } a.remove(); done(ok) }
 // ───────────────────────── 錯誤保護 ─────────────────────────
 // 主迴圈任何一幀出錯都不會讓畫面停住（下一幀照常排程）；記下最近的錯誤（測試用：localStorage oldland-survivors-err）。
 // 戰鬥中短時間內一直出錯 → 結束這場戰鬥並照常結算，已經拿到的戰利品不會不見。
@@ -18051,6 +18094,7 @@ function frame(now) {
     if (gap > 0 && gap < 100) { FP.r[FP.i] = gap; FP.i = (FP.i + 1) & 31; if (FP.n < 32) FP.n++ }
     if (FP.div > 1 && (++FP.k % FP.div)) return // 高更新率螢幕：這一次螢幕更新不跑遊戲（畫面保留上一幀）
     const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now
+    const w0 = PL.on ? performance.now() : 0 // 效能紀錄：這一幀實際的工作時間（rAF 的 now 是畫面節拍的時間，不是回呼開始的時間）
     try {
         if (++QL.chk >= 30) { QL.chk = 0; if (setOf().q !== QL.mode) qlReset(); fpRate(); perfHud() }
         if ((QL.chk & 15) === 0) { soulBgmSync(); if (CV.on && state !== 'town') cvClose() } // 角色資訊只在城鎮：團本開戰、重啟等離開城鎮時收起
@@ -18065,6 +18109,7 @@ function frame(now) {
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
         else if (state !== 'menu') { render(); if (state === 'create' && RIT.on) ritDraw(); else if (G && G.ngc && !G.ngNoDraw) { try { ngDraw() } catch (e) { G.ngNoDraw = true; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; console.warn('ngDraw', e) } } }
+        if (PL.on) plFrame(raw, performance.now() - w0)
     } catch (e) { loopErr(e) }
 }
 // 開頁：先載城鎮用的小圖＋自己職業的圖集（失敗就一直重試），之後在背景預載最近選的副本
@@ -18128,7 +18173,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { PL, plText, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
