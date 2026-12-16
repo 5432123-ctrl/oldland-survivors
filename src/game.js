@@ -10875,7 +10875,7 @@ function renderSet() {
     const sl = (k, name) => `<label class="setrow one"><span class="sl">${name}</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"><span class="sv" data-v="${k}">${c[k]}%</span></label>`
     const ck = (k, name, tip) => `<label class="setchk"><input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}><span>${name}${tip ? `<small>${tip}</small>` : ''}</span></label>`
     const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
-    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '降低解析度、精簡特效，換取流暢；怪物與預警圈不受影響' }[c.q]
+    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '解析度 1x，省略地面裝飾、一般怪物影子與屍體動畫，換取流暢；預警、精英、掉寶光柱與操作不受影響' }[c.q]
     const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
         + (isTester() ? `<div class="setrow setplog"><label class="setchk"><input type="checkbox" data-plog${PL.on ? ' checked' : ''}><span>效能紀錄（測試）<small>每分鐘在這台裝置記一筆，不上傳；目前 ${PL.rows.filter((r) => !r.ev).length} 筆</small></span></label><button type="button" class="btn" data-plcopy>複製紀錄</button><button type="button" class="btn" data-plclr>清除</button></div>` : '')
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
@@ -14947,6 +14947,23 @@ function sortY(list) {
     for (let i = 0; i < n; i++) list[i] = DLT[DLI[i]]
     for (let i = 0; i < n; i++) DLT[i] = null
 }
+// 精簡特效的經驗寶石（2026-12-17）：只合併「畫」—— 畫面切成 16×16 的格子，同一格裡的寶石只畫一顆（畫那一格裡最大的種類，位置用格子裡第一顆）。
+// 寶石本身（G.gems 的數量、經驗值、位置、吸取範圍與拾取判定）完全不動；擠在 16 單位內的寶石本來就疊在一起看不出差別。
+// 每幀不配置物件：格子用固定大小的陣列，以幀編號標記（不必清空）。
+const GL = { st: new Uint32Array(16384), tv: new Uint8Array(16384), gi: new Int32Array(16384), f: 0, list: new Int32Array(16384), n: 0 } // 16384 格：手機橫向畫面約 90×50 格，不會繞回重疊
+function gemsLite(L, T, vw, vh) {
+    const gs = G.gems, f = ++GL.f, cw = Math.ceil((vw + 20) / 16) + 1
+    GL.n = 0
+    for (let i = 0; i < gs.length; i++) {
+        const g = gs[i]; if (g.x < L - 10 || g.x > L + vw + 10 || g.y < T - 10 || g.y > T + vh + 10) continue
+        const c = ((((g.y - T + 10) / 16) | 0) * cw + (((g.x - L + 10) / 16) | 0)) & 16383, tv = g.v >= 20 ? 2 : g.v >= 5 ? 1 : 0
+        if (GL.st[c] !== f) { GL.st[c] = f; GL.tv[c] = tv; GL.gi[c] = i; GL.list[GL.n++] = c } else if (tv > GL.tv[c]) GL.tv[c] = tv
+    }
+    for (let j = 0; j < GL.n; j++) {
+        const c = GL.list[j], g = gs[GL.gi[c]], tv = GL.tv[c], s = tv === 2 ? 7 : tv === 1 ? 6 : 4.5
+        ctx.drawImage(ST.gem[tv], g.x - s - 1, g.y - s * 1.3 - 1, s * 2 + 2, s * 2.6 + 2)
+    }
+}
 const TG_COL = ['255,60,30', '90,190,255', '120,230,110', '190,110,255'] // 紅：會受傷　藍：安全區　綠：凋零　紫：死亡漩渦
 const ITEM_SZ = { coin: 24, scroll: 40, chest: 52, stone: 30, gear: 34, bchest: 72 }
 function render() {
@@ -14966,7 +14983,7 @@ function render() {
     const gi = img(G.dg.ground || 'grass')
     if (gi) { const S = gi.width * (G.dg.gs || 1); for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(T / S) * S; gy < T + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
     if (G.dg.floor) drawFloor(G.dg.floor, L, T, vw, vh)
-    if (F.decal) drawDecals(F.decal, L, T, vw, vh, G.t)
+    if (F.decal && !QL.lite) drawDecals(F.decal, L, T, vw, vh, G.t) // 地面法陣、血泊、裂痕：純裝飾（沒有判定），精簡特效時不畫
     ctx.imageSmoothingEnabled = false
 
     // ground-level effects
@@ -15064,10 +15081,13 @@ function render() {
     baGround()
     // shadows
     ctx.imageSmoothingEnabled = true
-    for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
+    // 精簡特效（2026-12-17）：一般怪物不畫影子（300 隻怪就是每幀 300 次貼圖，約佔繪圖的一半）；精英、王、團本王照畫
+    const shLite = QL.lite
+    for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; if (shLite && !e.elite && !(e.d && (e.d.boss || e.d.ai || e.d.mb || e.d.raid))) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
     oval(ST.shadow, p.x, p.y, 15, 6)
     // gems & items
-    for (const g of G.gems) {
+    if (QL.lite && G.gems.length > 40) gemsLite(L, T, vw, vh)
+    else for (const g of G.gems) {
         if (g.x < L - 10 || g.x > L + vw + 10 || g.y < T - 10 || g.y > T + vh + 10) continue
         const s = g.v >= 20 ? 7 : g.v >= 5 ? 6 : 4.5, gi = ST.gem[g.v >= 20 ? 2 : g.v >= 5 ? 1 : 0]
         ctx.drawImage(gi, g.x - s - 1, g.y - s * 1.3 - 1, s * 2 + 2, s * 2.6 + 2)
@@ -15114,7 +15134,8 @@ function render() {
     // y-sorted entities
     drawList.length = 0
     for (const e of G.enemies) { if (e.x < L - 150 || e.x > L + vw + 150 || e.y < T - 60 || e.y > T + vh + 260) continue; drawList.push(e) }
-    for (const c of G.corpses) drawList.push(c)
+    // 死亡動畫：精簡特效時一般怪物只畫最新的 12 具（王、精英的死亡演出 L > 1 照畫）
+    for (let i = 0, cs = G.corpses, i0 = QL.lite ? cs.length - 12 : 0; i < cs.length; i++) if (i >= i0 || cs[i].L > 1) drawList.push(cs[i])
     const c0x = Math.floor((L - 200) / CHUNK), c1x = Math.floor((L + vw + 200) / CHUNK), c0y = Math.floor((T - 100) / CHUNK), c1y = Math.floor((T + vh + 320) / CHUNK)
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
     p.k = 0; drawList.push(p)
@@ -15168,9 +15189,9 @@ function render() {
             const h = o.t.h || o.t.w, behind = p.y < o.y && p.y > o.y - h * 0.7 && Math.abs(p.x - o.x) < o.t.w * 0.35
             if (behind) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = !o.t.h
-            if (SCN.on && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h)
+            if (SCN.on && !QL.lite && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h) // 精簡特效：樹不擺動、火盆燭光不畫（戰鬥中）
             ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
-            if (SCN.on) scnProp(o, F, sct)
+            if (SCN.on && !QL.lite) scnProp(o, F, sct)
         } else if (o.k === 7) RAID.mate(o)
         else drawPlayer(p)
     }
@@ -15359,9 +15380,10 @@ function render() {
     if (G.baDk > 0.02 || G.baVig > 0.02 || G.baFlash > 0.02) { baScreen(L, T, z); if (G.baDk > 0.05) for (const f of G.fx) if (f.type === 'spr' && !f.g && f.key[0] === 'b' && f.key[1] === '_') drawSprFx(f) } // 血弓使：世界轉暗、血的特效在暗色上面發光
     // damage numbers
     ctx.imageSmoothingEnabled = true
-    const nums = G.nums, n0 = QL.lite && nums.length > 40 ? nums.length - 40 : 0 // 流暢模式：同時最多畫最新的 40 個
+    const nums = G.nums, n0 = QL.lite && nums.length > 40 ? nums.length - 40 : 0, lnS = QL.lite && nums.length > 20 // 精簡特效：同時最多畫最新的 40 個；畫面上超過 20 個時只畫重要的（大字：暴擊、大傷害、受傷、補血、技能提示）
     for (let i = n0; i < nums.length; i++) {
-        const n = nums[i], k = n.t / 0.7, s = n.big ? 17 : 12, z2 = (s + (k < 0.12 ? (0.12 - k) * 50 : 0)) / s, o = numStamp(String(n.txt), n.c, n.big)
+        const n = nums[i]; if (lnS && !n.big) continue
+        const k = n.t / 0.7, s = n.big ? 17 : 12, z2 = (s + (k < 0.12 ? (0.12 - k) * 50 : 0)) / s, o = numStamp(String(n.txt), n.c, n.big)
         ctx.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1
         const y = n.y - k * 26; ctx.drawImage(o.c, o.sx, o.sy, o.pw, o.ph, n.x - (o.w / 2) * z2, y - o.by * z2, o.w * z2, o.h * z2)
     }
@@ -18037,7 +18059,14 @@ function gmRsConfirm(wrap, add) {
 
 // ───────────────────────── 畫質自動調整 ─────────────────────────
 function qlApply(lvl) { if (lvl === QL.lvl && QL.mode) return; QL.lvl = lvl; QL.lite = lvl >= 2; resize(); if (G && state !== 'town') { ctx.setTransform(1, 0, 0, 1, 0, 0) } }
-function qlReset() { const m = setOf().q; QL.mode = m; QL.acc = QL.n = QL.bad = QL.good = 0; QL.lvl = -1; qlApply(m === 'fast' ? 2 : 0) }
+// 2026-12-17 手機效能：流暢 = 等級 3（解析度 1x＋精簡特效）。以前是等級 2（1.25x），CPU 幾乎沒省到。
+// 自動模式記住這台裝置上次的等級（localStorage ol-ql，只存在本機）：中低階手機不用每次開場先卡幾秒才降；開場 60 秒內不往上調，之後順的話一樣會慢慢升回來。
+function qlReset() {
+    const m = setOf().q; QL.mode = m; QL.acc = QL.n = QL.bad = QL.good = 0; QL.lvl = -1
+    let lv = 0; if (m === 'fast') lv = 3; else if (m === 'auto') { try { lv = Math.max(0, Math.min(3, +localStorage.getItem('ol-ql') || 0)) } catch (_) { } if (lv > 0) QL.block[lv - 1] = performance.now() + 60000 }
+    qlApply(lv)
+}
+function qlKeep() { if (QL.mode === 'auto') try { localStorage.setItem('ol-ql', String(QL.lvl)) } catch (_) { } }
 function qlTick(ms) {
     if (ms > 250) return // 切出去、卡住一下：不算
     QL.acc += ms; QL.n++
@@ -18045,8 +18074,8 @@ function qlTick(ms) {
     const avg = QL.acc / QL.n, now = performance.now(); QL.fps = Math.round(1000 / avg); QL.acc = QL.n = 0
     if (QL.mode !== 'auto') return
     if (avg > 21) { QL.bad++; QL.good = 0 } else if (avg < 17.6) { QL.good++; QL.bad = 0 } else { QL.bad = 0; QL.good = 0 }
-    if (QL.bad >= 2 && QL.lvl < 3) { QL.block[QL.lvl] = now + QL.wait[QL.lvl]; QL.wait[QL.lvl] = Math.min(600000, QL.wait[QL.lvl] * 2); qlApply(QL.lvl + 1); QL.bad = 0 }
-    else if (QL.good >= 5 && QL.lvl > 0 && now > QL.block[QL.lvl - 1]) { qlApply(QL.lvl - 1); QL.good = 0 }
+    if (QL.bad >= 2 && QL.lvl < 3) { QL.block[QL.lvl] = now + QL.wait[QL.lvl]; QL.wait[QL.lvl] = Math.min(600000, QL.wait[QL.lvl] * 2); qlApply(QL.lvl + 1); QL.bad = 0; qlKeep() }
+    else if (QL.good >= 5 && QL.lvl > 0 && now > QL.block[QL.lvl - 1]) { qlApply(QL.lvl - 1); QL.good = 0; qlKeep() }
 }
 const QL_NAME = ['原生解析度', '解析度 1.5x', '解析度 1.25x・精簡特效', '解析度 1x・精簡特效']
 function perfHud() {

@@ -117,6 +117,22 @@ if (cmd === 'run') {
         fs.writeFileSync(path.join(out, 'bench.json'), JSON.stringify(benches, null, 1))
     } finally { stop = true; c.close() }
     console.log('done', out); process.exit(0)
+} else if (cmd === 'late') { // 單場後期：固定種子、固定 300 隻怪繞圈打，模擬推進到各時間點（遊戲秒），每點量 120 幀的 update／render（地上寶石會一路累積）
+    // node tools/perf-soak.mjs late <out.json> [--vp mobile] [--cpu 4] [--q auto|fast] [--scene k1_300] [--at 10,205,400,725]
+    const c = await connect(); const vp = arg('vp', 'mobile'), cpu = +arg('cpu', 1), q = arg('q', ''), scene = arg('scene', 'k1_300'), at = arg('at', '10,205,400,725').split(',').map(Number)
+    await open(c, vp)
+    if (q) { await ev(c, `((window.__game.save.set = window.__game.save.set || {}).q = ${JSON.stringify(q)}, true)`); await sleep(1500) }
+    await c.send('Emulation.setCPUThrottlingRate', { rate: cpu })
+    await ev(c, `pb.setup(${JSON.stringify(scene)}).then(() => true)`, 120000)
+    const res = { at: new Date().toISOString(), vp, cpu, q, scene, dpr: await ev(c, `+(document.getElementById('game').width / document.getElementById('game').clientWidth).toFixed(2)`), pts: [] }
+    let tg = 5 // setup 暖身 5 秒
+    for (const t of at) {
+        const n = Math.max(0, Math.round((t - tg) * 60)); for (let k = 0; k < n; k += 600) await ev(c, `pb.step(${Math.min(600, n - k)})`, 600000); tg = t
+        const r = await ev(c, `(() => { const r = pb.time(120), G = window.__game.Gx; return { t: ${t}, upd: r.upd.avg, ren: r.ren.avg, tot: r.tot.avg, p95: r.tot.p95, gems: G.gems.length, items: G.items.length, co: G.corpses.length, fx: G.fx.length, nums: G.nums.length } })()`, 600000)
+        res.pts.push(r); console.log(JSON.stringify(r)); tg += 2
+    }
+    await c.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    fs.writeFileSync(rest[0], JSON.stringify(res, null, 1)); c.close(); process.exit(0)
 } else if (cmd === 'open') { // 只開頁進城鎮（之後用 eval 檢查）：node tools/perf-soak.mjs open [mobile|desktop]
     const c = await connect(); await open(c, rest[0] || 'mobile'); console.log('opened'); c.close(); process.exit(0)
 } else if (cmd === 'eval') {
