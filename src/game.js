@@ -16285,7 +16285,9 @@ function bindTip() {
     if (!acctGuest() || !ACCT.ready || !hasProgress(save) || !((save.wins | 0) > 0)) return
     const last = +localStorage.getItem(BINDTIP_KEY) || 0; if (Date.now() - last < 7 * 864e5) return
     localStorage.setItem(BINDTIP_KEY, String(Date.now()))
-    acctNote('💾 你目前使用訪客帳號，進度保存在伺服器。到「設定」綁定 Google，換手機或清除瀏覽器資料也找得回來。', 9000)
+    acctNote(pwaStandalone() && pwaIOS() // iPhone 桌面版：訪客的登入只存在這個桌面圖示裡（iOS 的規則），刪掉圖示就回不到這個角色
+        ? '💾 你目前使用訪客帳號。桌面版的登入只存在這個桌面圖示裡，刪除圖示就回不到這個角色：到「設定」綁定 Google 最保險。'
+        : '💾 你目前使用訪客帳號，進度保存在伺服器。到「設定」綁定 Google，換手機或清除瀏覽器資料也找得回來。', 9000)
 }
 // ───────────────────────── 加到主畫面（PWA，2026-12-17 Beta）─────────────────────────
 // 讓玩家把遊戲放到手機桌面、從圖示直接開啟（全螢幕、沒有網址列）。仍然是線上遊戲：Service Worker 的快取與版本更新照舊
@@ -16297,7 +16299,9 @@ function bindTip() {
 // 紀錄只存在這台裝置（localStorage）：安裝是裝置的事，不跟帳號走；訪客與 Google 帳號規則相同。
 // iPhone 的桌面版和 Safari 的登入是分開的（iOS 的規則；Android 共用瀏覽器的登入）：Google 帳號在桌面版再登入一次；
 //   訪客要先綁定 Google 才能在桌面版接續同一個角色——這段是帳號管理的提醒（準則〈一〉允許看登入方式的地方），遊戲規則沒有任何差別。
-const PWA_KEY = 'oldland-survivors-pwa'
+const PWA_KEY = 'oldland-survivors-pwa' + (BETA ? '-beta' : '') // 內測服與 Beta 同一個網域（localStorage 共用），是兩個不同的 App：紀錄分開
+// 桌面上的名稱（各環境不同：正式服「奧蘭德」、內測服「奧蘭德・內測」、Beta「奧蘭德 Beta」；index.html 的 apple-mobile-web-app-title，由 tools/beta.mjs／play.mjs 改寫）
+const pwaName = () => { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); return (m && m.content) || '奧蘭德' }
 const PWA_GAP = [3, 7] // 第 2、3 次自動提示前要隔的天數
 const PWA = { shown: false, t: 0 }
 const pwaStandalone = () => navigator.standalone === true || ['fullscreen', 'standalone', 'minimal-ui'].some((m) => matchMedia(`(display-mode: ${m})`).matches)
@@ -16307,7 +16311,7 @@ const pwaRec = () => { try { return JSON.parse(localStorage.getItem(PWA_KEY) || 
 const pwaPut = (o) => { try { localStorage.setItem(PWA_KEY, JSON.stringify({ ...pwaRec(), ...o })) } catch (_) { } }
 // 這台裝置現在能怎麼裝：'bip' 瀏覽器的安裝視窗｜'ios' 分享 → 加入主畫面｜'' 不能（已經是桌面版、App 內建瀏覽器、不支援的瀏覽器）
 const pwaWay = () => (pwaStandalone() || pwaInApp() ? '' : window.OL_BIP ? 'bip' : pwaIOS() ? 'ios' : '')
-window.addEventListener('appinstalled', () => { window.OL_BIP = null; pwaPut({ done: 1 }); if (PWA.shown && !$('#info').classList.contains('hidden') && $('#infoBody .pwa')) show('#info', false); acctNote('✅ 奧蘭德已經放到桌面，之後從桌面圖示直接開啟。', 7000) })
+window.addEventListener('appinstalled', () => { window.OL_BIP = null; pwaPut({ done: 1 }); if (PWA.shown && !$('#info').classList.contains('hidden') && $('#infoBody .pwa')) show('#info', false); acctNote('✅ 「' + pwaName() + '」已經放到桌面，之後從桌面圖示直接開啟。', 7000) })
 if (pwaStandalone()) { pwaPut({ done: 1 }); document.documentElement.classList.add('pwa-app') } // 從桌面圖示開啟的：這台裝置不用再提示（Android 的瀏覽器與桌面版共用這份紀錄）
 // 出征回到城鎮時（enterTown）：手機、可以安裝、還沒裝、沒到次數上限、畫面安靜，才跳出引導
 const pwaQuiet = () => state === 'town' && loaded && !townBusy() && !(Q.busy && Q.busy()) && !RIT.on && !$('#advNote') && !$('#ann') && !ANN.t && !STALL.place && document.visibilityState !== 'hidden'
@@ -16338,7 +16342,7 @@ function pwaOpen(auto) {
               + '<div class="hint pwafind">找不到「分享」？先點網址列旁的「⋯」</div>'
               + (guest ? `<div class="pwawarn">⚠ 桌面版要重新登入：先綁定 Google，就能在桌面版接續這個角色${state === 'town' ? '<button type="button" class="btn google pwabind"><b>G</b>綁定 Google</button>' : ''}</div>` : '<div class="hint">第一次從桌面開啟時，用 Google 再登入一次</div>')
               + '<div class="pwabtns"><button type="button" class="btn pwadone">已經加入了</button><button type="button" class="btn pwalater">稍後再說</button></div>'
-        body.innerHTML = `<div class="pwa ${way}"><div class="pwaL"><div class="pwaicon"><img src="${ico}" alt=""><b>奧蘭德</b></div><p class="pwalead">從桌面一點就開<br>全螢幕出征</p></div><div class="pwaR">${right}</div></div>`
+        body.innerHTML = `<div class="pwa ${way}"><div class="pwaL"><div class="pwaicon"><img src="${ico}" alt=""><b>${fgEsc(pwaName())}</b></div><p class="pwalead">從桌面一點就開<br>全螢幕出征</p></div><div class="pwaR">${right}</div></div>`
         const close = () => show('#info', false)
         body.querySelector('.pwalater').onclick = close
         const go = body.querySelector('.pwago')
@@ -16889,9 +16893,19 @@ function lgBuild(ph) {
         if (mv) { const m = btn(el, 'homoved', '', hoMovedInfo); m.textContent = '📱 ' + (mv.name ? '「' + cleanText(mv.name, 14) + '」' : '你的角色') + '已移到手機的瀏覽器 ›' }
         if (OLA) { const g = btn(el, 'big google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
         const pk = OLA && OLA.parked
-        const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => lgGuest(gb))
+        const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => (OLA && !pk && pwaStandalone() && pwaIOS() ? lgBuild('pwaguest') : lgGuest(gb)))
         add(el, 'p', 'lgNote', OLA ? '兩種方式的角色與進度都保存在伺服器，遊戲內容完全相同。訪客不用註冊，之後可以隨時綁定 Google；綁定後換手機或電腦也能接著玩。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
         if (OLA && pwaStandalone() && pwaIOS()) add(el, 'p', 'lgNote pwanote', '📲 iPhone 桌面版的登入和 Safari 分開：用綁定過的 Google 登入，就能接續原本的角色。') // PWA：iOS 的桌面版不共用 Safari 的登入
+    } else if (ph === 'pwaguest') {
+        // iPhone 桌面版（登入和 Safari 分開）：這裡還沒有訪客，「以訪客身分遊玩」會建立一個全新的角色。
+        // 在 Safari 玩過的訪客最容易在這一步以為「角色不見了」：先說清楚 Safari 的角色還在、怎麼接過來（綁定 Google → 這裡用 Google 登入）。
+        // 只是多一步確認，帳號與存檔的做法都不變；LG.phase 仍是 choose，帳號狀態一變（例如登入完成）就照常換畫面
+        add(el, 'h2', 'lgTitle', '建立新角色？')
+        add(el, 'p', 'lgSub', '桌面版看不到 Safari 裡的訪客角色')
+        add(el, 'p', 'lgNote pwanote', '📱 在 Safari 玩過？角色還在，不會不見：回 Safari 到「設定」綁定 Google，再回這裡用 Google 登入，就能接著玩。')
+        const g = btn(el, 'big google', '', lgGoogle); g.innerHTML = '<b>G</b>使用 Google 帳號登入'
+        const nb = btn(el, '', '建立新的訪客角色', () => lgGuest(nb))
+        btn(el, 'pwaback', '返回', () => lgBuild('choose'))
     } else if (ph === 'sync') {
         add(el, 'h2', 'lgTitle', '連線中')
         add(el, 'div', 'lgSpin')
