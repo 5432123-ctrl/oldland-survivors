@@ -4,44 +4,45 @@
 <base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>OLDLAND Survivors 奧蘭德：倖存者（v1.18.6 測試版）</title>
+<title>OLDLAND Survivors 奧蘭德：倖存者（v1.18.7 測試版）</title>
 <!-- 加到主畫面（PWA，2026-12-17）：圖示、名稱與獨立視窗的設定。只在從桌面圖示開啟時才有作用，瀏覽器裡遊玩不受影響 -->
 <link rel="manifest" href="beta/src/manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="64x64" href="assets/ui/app/icon-64.png">
-<link rel="apple-touch-icon" href="assets/ui/app/apple-touch-icon.png">
-<!-- iPhone 從桌面開啟時的啟動畫面（盾徽＋遊戲底色；每種螢幕直橫各一張，只有尺寸相符的那一張會被用到）：tools/gen-app-icons.py --links -->
-<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1320x2868.png">
-<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2868x1320.png">
-<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1290x2796.png">
-<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2796x1290.png">
-<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1284x2778.png">
-<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2778x1284.png">
-<link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1260x2736.png">
-<link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2736x1260.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1242x2688.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2688x1242.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/ui/app/splash/splash-828x1792.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="assets/ui/app/splash/splash-1792x828.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1242x2208.png">
-<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2208x1242.png">
-<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1206x2622.png">
-<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2622x1206.png">
-<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1179x2556.png">
-<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2556x1179.png">
-<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1170x2532.png">
-<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2532x1170.png">
-<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1125x2436.png">
-<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2436x1125.png">
-<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/ui/app/splash/splash-750x1334.png">
-<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="assets/ui/app/splash/splash-1334x750.png">
-<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/ui/app/splash/splash-640x1136.png">
-<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="assets/ui/app/splash/splash-1136x640.png">
+<!-- app-icons:start --><!-- 由 tools/gen-app-icons.py 產生，不要手改：分頁圖示、iPhone 主畫面圖示、iPhone 啟動畫面（每種螢幕直橫各一張，只有尺寸相符的那一張會被下載） -->
+<link rel="icon" type="image/png" sizes="64x64" href="assets/ui/app/icon-64.a2f929f8.png">
+<link rel="apple-touch-icon" href="assets/ui/app/apple-touch-icon.bee45f54.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1320x2868.5475f8c5.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2868x1320.40a57694.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1290x2796.c3cb1d18.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2796x1290.7e925ed4.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1284x2778.18448f66.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2778x1284.7e6d41c9.png">
+<link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1260x2736.3aec142d.png">
+<link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2736x1260.1708ac64.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1242x2688.f2831410.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2688x1242.dd1b53fe.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/ui/app/splash/splash-828x1792.f9315f33.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="assets/ui/app/splash/splash-1792x828.03eaef42.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1242x2208.4c923957.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2208x1242.c7e3b3c7.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1206x2622.8f471b6f.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2622x1206.804ac270.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1179x2556.2874cbdd.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2556x1179.d54791fc.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1170x2532.ea0aa7b9.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2532x1170.e93d89b9.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/ui/app/splash/splash-1125x2436.65967b24.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="assets/ui/app/splash/splash-2436x1125.4a2b1d4b.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/ui/app/splash/splash-750x1334.3d5eb044.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="assets/ui/app/splash/splash-1334x750.acb2d0c1.png">
+<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/ui/app/splash/splash-640x1136.720d8b1d.png">
+<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="assets/ui/app/splash/splash-1136x640.029bc984.png">
+<!-- app-icons:end -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="奧蘭德 Beta">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="beta/src/style.css?v=243">
+<link rel="stylesheet" href="beta/src/style.css?v=244">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -370,19 +371,19 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=243"></script>
-<script src="beta/src/atlas.js?v=243"></script>
-<script src="beta/src/config.js?v=243"></script>
-<script src="beta/src/account.js?v=243"></script>
-<script src="beta/src/names.js?v=243"></script>
-<script src="beta/src/net.js?v=243"></script>
-<script src="beta/src/loot.js?v=243"></script>
-<script src="beta/src/quest.js?v=243"></script>
-<script src="beta/src/raid.js?v=243"></script>
-<script src="beta/src/jobadv.js?v=243"></script>
-<script src="beta/src/voice.js?v=243"></script>
-<script src="beta/src/social.js?v=243"></script>
-<script src="beta/src/friend.js?v=243"></script>
-<script src="beta/src/game.js?v=243"></script>
+<script src="beta/src/news.js?v=244"></script>
+<script src="beta/src/atlas.js?v=244"></script>
+<script src="beta/src/config.js?v=244"></script>
+<script src="beta/src/account.js?v=244"></script>
+<script src="beta/src/names.js?v=244"></script>
+<script src="beta/src/net.js?v=244"></script>
+<script src="beta/src/loot.js?v=244"></script>
+<script src="beta/src/quest.js?v=244"></script>
+<script src="beta/src/raid.js?v=244"></script>
+<script src="beta/src/jobadv.js?v=244"></script>
+<script src="beta/src/voice.js?v=244"></script>
+<script src="beta/src/social.js?v=244"></script>
+<script src="beta/src/friend.js?v=244"></script>
+<script src="beta/src/game.js?v=244"></script>
 </body>
 </html>
