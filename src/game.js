@@ -16940,6 +16940,7 @@ function acctUI() {
     if (ph !== LG.phase) { LG.phase = ph; lgBuild(ph) }
     lgStatus()
 }
+const loginBgStill = () => setOf().q === 'fast' || !!(navigator.connection && navigator.connection.saveData)
 function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause() }
 // GM 管理面板：玩家（查玩家、設定角色、改名、停權）、寄送郵件、發送紀錄。權限由伺服器檢查，這裡只是介面。
 // GMS：面板開著期間的狀態（切換分頁、確認畫面時不會弄丟寫到一半的信）
@@ -18181,7 +18182,9 @@ function frame(now) {
 async function bootLoad() {
     for (;;) { if (await need(['core', heroG(mySpr())].filter(Boolean))) break; LD.note = '網路不穩，正在重新下載…'; ldTell(); await wait(3000) }
     loaded = true
-    { const v = $('#loginVid'), big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' } // 登入背景影片：等遊戲素材載完才下載；一般螢幕用 720p
+    // 登入背景影片：等遊戲素材載完才下載；一般螢幕用 720p。
+    // 2026-12-17 手機效能：畫質選「流暢」，或玩家在瀏覽器／系統開了「節省數據」（Save-Data）時，只顯示靜態背景圖（影片的封面），不下載也不播放影片（省 0.7～1.8 MB 與持續的影片解碼）。
+    if (!loginBgStill()) { const v = $('#loginVid'), big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' }
     $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu(); LG.phase = ''; acctUI() // 重建面板：職業頭像要等圖片載完
     if (bgmWant) { const k = bgmWant; bgmWant = null; bgmNow = null; playBgm(k) }
     const D = DUNGEONS[save.dgSel | 0]; setTimeout(() => { loadSet((D && D.open && D.set) || 'goblin'); need(['img:grass'], true) }, 300) // 草地：城鎮在超寬螢幕的邊緣也會用到
