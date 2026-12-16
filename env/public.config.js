@@ -1,7 +1,7 @@
 // OLDLAND Survivors — 公開測試服（https://play.oldland.tw/）的後台設定。
 // tools/play.mjs 部署時把這個檔案寫成公開測試服的 src/config.js；內測服／Beta 開發服用的是 src/config.js（另一套資料庫）。
 // supabaseUrl / supabaseKey：公開測試服「專用」Supabase 專案的網址與 publishable key（公開值；service_role / secret key 絕對不能放進來）。
-//   專案 oldland-public（hgtxlzpjnnsxakbiwycr，OLDLAND Survivors 組織，Free，Seoul；2026-12-16 建立）。絕對不能填內測服的專案（odnhsczwyzajolgubmgg），tools/play.mjs 也會擋。
+//   專案 oldland-public（hgtxlzpjnnsxakbiwycr，OLDLAND Survivors 組織，Free，Seoul；2026-12-16 建立）。絕對不能填內測服的專案，tools/play.mjs 也會擋。
 window.OL_CONFIG = {
     supabaseUrl: 'https://hgtxlzpjnnsxakbiwycr.supabase.co',
     supabaseKey: 'sb_publishable_BKeYA4OggIG3uJbAovr1rQ_Leiq1Siy',
