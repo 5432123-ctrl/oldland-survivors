@@ -2350,3 +2350,7 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px; background: none; box-shadow: none; text-align: center; width: fit-content; }
 #socPop .btn.done { opacity: .6; }
 #socPop span.btn.done { text-align: center; color: #9be08a; border-color: #9be08a66; background: none; }
+/* 效能紀錄（測試帳號，設定 → 進階）：開關＋複製＋清除排成一列，手機窄畫面自動換行 */
+.setplog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.setplog .setchk { flex: 1 1 100%; }
+.setplog .btn { padding: 4px 10px; font-size: 12px; }

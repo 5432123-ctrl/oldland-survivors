@@ -174,7 +174,7 @@ function fetchImg(url) {
     let pr = LD.p.get(url); if (pr) return pr
     pr = (async () => {
         for (let a = 0; ; a++) {
-            try { return await tryImg(a ? url + (url.includes('?') ? '&' : '?') + 'r=' + a : url, a < 2 ? 30000 : 60000) }
+            try { const im = await tryImg(a ? url + (url.includes('?') ? '&' : '?') + 'r=' + a : url, a < 2 ? 30000 : 60000); im._u = url; return im } // _u：LD.p 的鍵（相對網址；im.src 是絕對網址，對不上）
             catch (e) { if (a >= 4) throw e; LD.fails++; LD.note = '網路不穩，正在重試…'; ldTell(); await waitOnline(); await wait([800, 2000, 4000, 8000][a]) }
         }
     })()
@@ -235,12 +235,16 @@ const ldText = (t) => t + (LD.total ? `（${Math.min(LD.done, LD.total)} / ${LD.
 const wanted = new Set()
 function want(g) { if (wanted.has(g) || PG[g]) return; wanted.add(g); need([g], true).then((ok) => { wanted.delete(g); if (!ok) setTimeout(() => wanted.delete(g), 10000) }) }
 const atlOk = (k) => { const a = ATL[k]; return !!(a && PG[a.g]) }
-// 釋放素材組（換副本、出征時用不到的其他職業）：拿掉參照，瀏覽器就能回收解碼後的記憶體
+// 釋放素材組（換副本、出征時用不到的其他職業）：拿掉參照，瀏覽器就能回收解碼後的記憶體。
+// 2026-12-16 手機效能：同時把 <img> 的 src 換成 1×1 空圖——iOS Safari 要等那個 Image 物件被垃圾回收後才丟掉解碼後的點陣圖（一組副本約 100 MB），
+// 換掉 src 會立刻釋放；之後要用時 need() 會建新的 Image（瀏覽器快取裡還有檔案，不必重新下載）。
+const IMG_NIL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 function drop(names) {
     for (const name of names) {
-        const kill = (url) => LD.p.delete(url)
-        if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (!S) continue; for (const k of S.img) { if (IMG[k]) kill(IMG[k].src); delete IMG[k] } for (const g of S.pg) if (g !== 'fx' && !g.startsWith('goblin')) drop([g]); setDone[name.slice(4)] = false; delete setLoad[name.slice(4)]; continue }
-        if (PG[name]) { for (const im of PG[name]) kill(im.src); delete PG[name] }
+        // 以前用 im.src（絕對網址）去刪 LD.p（鍵是相對網址），永遠對不上：每張下載過的圖都一直被 LD.p 留著，整個遊玩期間不會釋放。改用 im._u
+        const kill = (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL }
+        if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (!S) continue; for (const k of S.img) { kill(IMG[k]); delete IMG[k] } for (const g of S.pg) if (g !== 'fx' && !g.startsWith('goblin')) drop([g]); setDone[name.slice(4)] = false; delete setLoad[name.slice(4)]; continue }
+        if (PG[name]) { for (const im of PG[name]) kill(im); delete PG[name] }
     }
 }
 const setLoad = {}, setDone = {}
@@ -357,18 +361,28 @@ function initAudio() {
         for (const n of SFX) fetch(`assets/audio/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf[n] = buf }).catch(() => {})
     } catch (e) { ac = null }
 }
+// 音效節點的生命週期（2026-12-16 手機效能）：每個音效是 來源→音量→master 兩三個節點，播完要 disconnect，
+// 否則它們一直掛在 master 上（每小時 4～5 萬個；iOS Safari 回收連著的節點特別慢，是「越打越頓、重開就好」的嫌疑之一）。
+// 同時最多 AU_MAX 個在響：超過時停掉最早開始的那個，新的照常播（新的才是剛發生的事：預警、王的招式、受傷提示永遠不會被略過），
+// 避免大量怪物同時死亡時音訊執行緒塞爆。
+const AU_MAX = 48, auQ = [] // 實測最忙的戰鬥每秒約 23 個新音效、多數不到 1 秒，平常同時響的不到 24 個；48 只在極端時才會用到
+function auEnd() { const i = auQ.indexOf(this); if (i >= 0) auQ.splice(i, 1); this.disconnect(); if (this._g) this._g.disconnect() }
+function auAdd(n) {
+    if (auQ.length >= AU_MAX) { const o = auQ.shift(); try { o.stop() } catch (_) { } } // stop 之後 onended 會照常觸發並斷開
+    auQ.push(n)
+}
 function sfx(name, vol = 1, gap = 0.06, rate = 1) {
     if (!ac || !sfxBuf[name]) return
     const now = ac.currentTime; if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now
-    const s = ac.createBufferSource(); s.buffer = sfxBuf[name]; s.playbackRate.value = rate * rnd(0.94, 1.06)
-    const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s.start()
+    PL.an += 2; const s = ac.createBufferSource(); s.buffer = sfxBuf[name]; s.playbackRate.value = rate * rnd(0.94, 1.06)
+    const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s._g = g; s.onended = auEnd; auAdd(s); s.start()
 }
 function tone(freq, dur, type = 'sine', vol = 0.15, slide = 0, delay = 0) {
     if (!ac) return
-    const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain()
+    PL.an += 2; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain()
     o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur)
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02)
+    o.connect(g); g.connect(master); o._g = g; o.onended = auEnd; auAdd(o); o.start(t); o.stop(t + dur + 0.02)
 }
 let gemPitch = 0, gemT = 0
 function gemSound() { if (!ac) return; if (ac.currentTime - gemT > 0.6) gemPitch = 0; if (ac.currentTime - gemT < 0.03) return; gemT = ac.currentTime; tone(700 + gemPitch * 40, 0.07, 'triangle', 0.07); gemPitch = Math.min(gemPitch + 1, 14) }
@@ -10860,8 +10874,9 @@ function renderSet() {
     const sl = (k, name) => `<label class="setrow one"><span class="sl">${name}</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"><span class="sv" data-v="${k}">${c[k]}%</span></label>`
     const ck = (k, name, tip) => `<label class="setchk"><input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}><span>${name}${tip ? `<small>${tip}</small>` : ''}</span></label>`
     const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
-    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '降低解析度、精簡特效，換取流暢；怪物與預警圈不受影響' }[c.q]
+    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '解析度 1x，省略地面裝飾、一般怪物影子與屍體動畫，換取流暢；預警、精英、掉寶光柱與操作不受影響' }[c.q]
     const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
+        + (isTester() ? `<div class="setrow setplog"><label class="setchk"><input type="checkbox" data-plog${PL.on ? ' checked' : ''}><span>效能紀錄（測試）<small>每分鐘在這台裝置記一筆，不上傳；目前 ${PL.rows.filter((r) => !r.ev).length} 筆</small></span></label><button type="button" class="btn" data-plcopy>複製紀錄</button><button type="button" class="btn" data-plclr>清除</button></div>` : '')
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
     body.innerHTML = '<div class="setcols"><div class="setcol">'
         + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
@@ -10883,6 +10898,7 @@ function renderSet() {
     }
     for (const k of ['dm', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
+    { const pc = body.querySelector('[data-plog]'); if (pc) { pc.onchange = (e) => { PL.on = e.target.checked; PL.t0 = 0; try { localStorage.setItem('ol-plog-on', PL.on ? '1' : '0') } catch (_) { } perfHud() }; body.querySelector('[data-plcopy]').onclick = (e) => plCopy(e.currentTarget); body.querySelector('[data-plclr]').onclick = () => { PL.rows = []; try { localStorage.removeItem('ol-plog') } catch (_) { } renderSet() } } }
     for (const b of body.querySelectorAll('[data-q]')) b.onclick = () => { setPut('q', b.dataset.q); persist(); renderSet() }
     for (const b of body.querySelectorAll('[data-ub]')) b.onclick = () => { blkSet(b.dataset.ub, '', false); renderSet() }
     body.querySelector('[data-close]').onclick = closeSet
@@ -13016,7 +13032,7 @@ function startGame(dgi, dfi) {
     if (ngP && !PG[ng]) PG[ng] = ngP // 這一場的變身圖頁留著
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
     if (!startGame.raid) for (const g in PG) if (g.startsWith('fx_') && g !== xg) drop([g]) // 單人出征只畫得到自己的二轉特效（團本留著，隊友的特效要用）
-    initAudio(); newGame(dgi, dfi | 0); state = 'play'
+    initAudio(); newGame(dgi, dfi | 0); state = 'play'; PL.runs++
     hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', !!(G.raid && G.boss)); v101Leave(); v101Hud() // 團本：王一開始就在場上，血條要留著（原本這裡一律收起，團本整場都沒有王血條）
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
@@ -13400,18 +13416,19 @@ function fgxShow(o, k) {
     FGX.rs.push(now); fgxSnd(k, v * 0.7)
 }
 // 程序合成的金屬聲（跟著遊戲音效音量）
-function fgxOut(vol) { const g = ac.createGain(); g.gain.value = vol; g.connect(master); return g }
+function fgxOut(vol) { const g = ac.createGain(); g.gain.value = vol; g.connect(master); setTimeout(() => g.disconnect(), 4000); return g } // 強化聲最長約 1.5 秒；之後把這個匯流的音量節點拆掉
 function fgxOsc(out, f, dur, type, vol, slide, dl) {
     const t = ac.currentTime + dl, o = ac.createOscillator(), g = ac.createGain()
     o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + dur)
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + dur)
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.03)
+    o.connect(g); g.connect(out); o._g = g; o.onended = fgxEnd; o.start(t); o.stop(t + dur + 0.03)
 }
+function fgxEnd() { this.disconnect(); this._g.disconnect(); if (this._f) this._f.disconnect() }
 function fgxNoise(out, dur, ftype, fq, vol, dl) {
     if (!FGX.nz || FGX.nz.sampleRate !== ac.sampleRate) { const b = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.5), ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; FGX.nz = b }
     const t = ac.currentTime + dl, s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain()
     s.buffer = FGX.nz; fl.type = ftype; fl.frequency.value = fq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur)
-    s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + dur + 0.03)
+    s.connect(fl); fl.connect(g); g.connect(out); s._g = g; s._f = fl; s.onended = fgxEnd; s.start(t); s.stop(t + dur + 0.03)
 }
 function fgxClang(out, p, vol, dl) { // 鎚子打在鐵上：不成倍數的泛音（金屬感）＋一下短促的撞擊噪音
     const b = 560 * p; [[1, 0.5, 0.5], [2.76, 0.3, 0.32], [5.4, 0.16, 0.2], [8.93, 0.08, 0.12]].forEach(([m, a, d]) => fgxOsc(out, b * m * rnd(0.99, 1.01), d, 'sine', a * vol, 0, dl))
@@ -14874,22 +14891,42 @@ if (window.createImageBitmap) for (const k in ST) {
 // 以中心點 (cx, cy)、半徑 rx／ry 貼上橢圓 stamp
 const oval = (im, cx, cy, rx, ry) => ctx.drawImage(im, cx - rx, cy - ry, rx * 2, ry * 2)
 const glowAt = (im, x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.drawImage(im, -36, -24, 72, 48); ctx.restore() }
-// 傷害數字：同樣的字、顏色、大小只排一次字（Georgia 粗體＋黑色描邊），之後貼圖。最多快取 300 種
+// 傷害數字：同樣的字、顏色、大小只排一次字（Georgia 粗體＋黑色描邊），之後貼圖。
 // 排字的解析度跟著畫面走（全遊戲效能優化）：R = 世界縮放 × 1.5（數字跳出來時最大放大 1.5 倍也一樣清楚），以 0.25 為一級。
 // 以前固定 3 倍：手機（縮放約 1.3）每張多畫 2～2.5 倍的像素，300 張約 12 MB。上限仍是 3（平板、4K 螢幕和以前一樣），任何裝置都不會比以前多用記憶體。畫面縮放改變時整批重排。
-const numCache = new Map()
+// 2026-12-16 手機效能：改成「圖集」—— 數字排進固定的格子裡，格子滿了就把最久沒用的那格擦掉重排，不再每種數字建一張新畫布
+// （以前每小時新建再丟掉 3,000～6,000 張畫布，每張附帶一個 2D 繪圖環境與字型快取；iOS 回收畫布很慢，是「越打越頓」的嫌疑之一）。
+// 格子依字的寬度分三種（40／72／120 邏輯像素），每 16 格一頁（一張畫布），用到才建新頁；整場最多約 17 頁，之後只重複使用。
+// 字、描邊、位置、縮放、每個數字一次 drawImage 都和以前完全一樣，畫面不變。比 120 還寬的字（少見，例如長物品名）才單獨建畫布，最多留 24 張，淘汰時歸零釋放。
 let numR = 0
+const NUMA = []
+for (const [b, s] of [[0, 12], [1, 17]]) for (const [sw, n] of b ? [[40, 64], [72, 64], [120, 16]] : [[40, 64], [72, 48], [120, 16]]) NUMA.push({ b, s, sw, n, h: Math.ceil(s * 1.45) + 4, map: new Map(), pg: [], used: 0 })
+const numWide = new Map()
 function numStamp(txt, c, big) {
-    const R0 = Math.min(3, Math.max(1.5, Math.ceil(ZOOM * DPR * 6) / 4)); if (R0 !== numR) { numR = R0; numCache.clear() }
-    const key = txt + '|' + c + '|' + (big ? 1 : 0); let o = numCache.get(key)
-    if (o) { numCache.delete(key); numCache.set(key, o); return o }
+    const R0 = Math.min(3, Math.max(1.5, Math.ceil(ZOOM * DPR * 6) / 4))
+    if (R0 !== numR) { numR = R0; for (const A of NUMA) { A.map.clear(); A.used = 0; for (const p of A.pg) p.c.width = 0; A.pg = [] } for (const o of numWide.values()) o.c.width = 0; numWide.clear() } // 畫面縮放改變：整批重排
+    const key = txt + '|' + c + '|' + (big ? 1 : 0); let o = numWide.get(key)
+    if (o) { numWide.delete(key); numWide.set(key, o); return o }
+    for (let i = big ? 3 : 0, e = i + 3; i < e; i++) { o = NUMA[i].map.get(key); if (o) { const M = NUMA[i].map; M.delete(key); M.set(key, o); return o } }
     const s = big ? 17 : 12, R = numR, m = numCtx; m.font = `bold ${s * R}px Georgia, serif`
-    const w = Math.ceil(m.measureText(txt).width / R) + 6, h = Math.ceil(s * 1.45) + 4
-    const cv2 = document.createElement('canvas'); cv2.width = Math.ceil(w * R); cv2.height = Math.ceil(h * R)
-    const x = cv2.getContext('2d'); x.scale(R, R); x.font = `bold ${s}px Georgia, serif`; x.textAlign = 'center'; x.lineJoin = 'round'
-    const by = Math.round(s * 1.1) + 2; x.lineWidth = 3; x.strokeStyle = '#000'; x.strokeText(txt, w / 2, by); x.fillStyle = c; x.fillText(txt, w / 2, by)
-    o = { c: cv2, w, h, by }; numCache.set(key, o)
-    if (numCache.size > 300) numCache.delete(numCache.keys().next().value)
+    const w = Math.ceil(m.measureText(txt).width / R) + 6, h = Math.ceil(s * 1.45) + 4, by = Math.round(s * 1.1) + 2, pw = Math.ceil(w * R), ph = Math.ceil(h * R)
+    let A = null; for (let i = big ? 3 : 0, e = i + 3; i < e; i++) if (w <= NUMA[i].sw) { A = NUMA[i]; break }
+    let x, ox = 0, oy = 0
+    if (!A) { // 太長：單獨一張畫布（少見）
+        PL.cv++; const cv2 = document.createElement('canvas'); cv2.width = pw; cv2.height = ph; x = cv2.getContext('2d')
+        o = { c: cv2, sx: 0, sy: 0, pw, ph, w, h, by }; numWide.set(key, o)
+        if (numWide.size > 24) { const k0 = numWide.keys().next().value; numWide.get(k0).c.width = 0; numWide.delete(k0) }
+    } else {
+        const SW = Math.ceil(A.sw * R) + 2, SH = ph + 2 // 每格之間留 2px 空白，縮放取樣時不會沾到隔壁格
+        let slot
+        if (A.used < A.n) { slot = A.used++; if (!(slot & 15)) { PL.cv++; const c2 = document.createElement('canvas'); c2.width = SW * 4; c2.height = SH * 4; A.pg.push({ c: c2, x: c2.getContext('2d') }) } }
+        else { const k0 = A.map.keys().next().value; slot = A.map.get(k0).slot; A.map.delete(k0) } // 最久沒用的那格
+        const P = A.pg[slot >> 4], l = slot & 15; ox = (l & 3) * SW; oy = (l >> 2) * SH; x = P.x
+        x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(ox, oy, SW, SH)
+        o = { c: P.c, sx: ox, sy: oy, pw, ph, w, h, by, slot }; A.map.set(key, o)
+    }
+    x.setTransform(R, 0, 0, R, ox, oy); x.font = `bold ${s}px Georgia, serif`; x.textAlign = 'center'; x.lineJoin = 'round'
+    x.lineWidth = 3; x.strokeStyle = '#000'; x.strokeText(txt, w / 2, by); x.fillStyle = c; x.fillText(txt, w / 2, by)
     return o
 }
 const numCtx = document.createElement('canvas').getContext('2d')
@@ -14908,6 +14945,23 @@ function sortY(list) {
     DLI.length = n; DLI.sort(byK) // 穩定排序：同 y 保持原順序（和原本的 sort 結果完全相同）
     for (let i = 0; i < n; i++) list[i] = DLT[DLI[i]]
     for (let i = 0; i < n; i++) DLT[i] = null
+}
+// 精簡特效的經驗寶石（2026-12-16）：只合併「畫」—— 畫面切成 16×16 的格子，同一格裡的寶石只畫一顆（畫那一格裡最大的種類，位置用格子裡第一顆）。
+// 寶石本身（G.gems 的數量、經驗值、位置、吸取範圍與拾取判定）完全不動；擠在 16 單位內的寶石本來就疊在一起看不出差別。
+// 每幀不配置物件：格子用固定大小的陣列，以幀編號標記（不必清空）。
+const GL = { st: new Uint32Array(16384), tv: new Uint8Array(16384), gi: new Int32Array(16384), f: 0, list: new Int32Array(16384), n: 0 } // 16384 格：手機橫向畫面約 90×50 格，不會繞回重疊
+function gemsLite(L, T, vw, vh) {
+    const gs = G.gems, f = ++GL.f, cw = Math.ceil((vw + 20) / 16) + 1
+    GL.n = 0
+    for (let i = 0; i < gs.length; i++) {
+        const g = gs[i]; if (g.x < L - 10 || g.x > L + vw + 10 || g.y < T - 10 || g.y > T + vh + 10) continue
+        const c = ((((g.y - T + 10) / 16) | 0) * cw + (((g.x - L + 10) / 16) | 0)) & 16383, tv = g.v >= 20 ? 2 : g.v >= 5 ? 1 : 0
+        if (GL.st[c] !== f) { GL.st[c] = f; GL.tv[c] = tv; GL.gi[c] = i; GL.list[GL.n++] = c } else if (tv > GL.tv[c]) GL.tv[c] = tv
+    }
+    for (let j = 0; j < GL.n; j++) {
+        const c = GL.list[j], g = gs[GL.gi[c]], tv = GL.tv[c], s = tv === 2 ? 7 : tv === 1 ? 6 : 4.5
+        ctx.drawImage(ST.gem[tv], g.x - s - 1, g.y - s * 1.3 - 1, s * 2 + 2, s * 2.6 + 2)
+    }
 }
 const TG_COL = ['255,60,30', '90,190,255', '120,230,110', '190,110,255'] // 紅：會受傷　藍：安全區　綠：凋零　紫：死亡漩渦
 const ITEM_SZ = { coin: 24, scroll: 40, chest: 52, stone: 30, gear: 34, bchest: 72 }
@@ -14928,7 +14982,7 @@ function render() {
     const gi = img(G.dg.ground || 'grass')
     if (gi) { const S = gi.width * (G.dg.gs || 1); for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(T / S) * S; gy < T + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
     if (G.dg.floor) drawFloor(G.dg.floor, L, T, vw, vh)
-    if (F.decal) drawDecals(F.decal, L, T, vw, vh, G.t)
+    if (F.decal && !QL.lite) drawDecals(F.decal, L, T, vw, vh, G.t) // 地面法陣、血泊、裂痕：純裝飾（沒有判定），精簡特效時不畫
     ctx.imageSmoothingEnabled = false
 
     // ground-level effects
@@ -15026,10 +15080,13 @@ function render() {
     baGround()
     // shadows
     ctx.imageSmoothingEnabled = true
-    for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
+    // 精簡特效（2026-12-16）：一般怪物不畫影子（300 隻怪就是每幀 300 次貼圖，約佔繪圖的一半）；精英、王、團本王照畫
+    const shLite = QL.lite
+    for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; if (shLite && !e.elite && !(e.d && (e.d.boss || e.d.ai || e.d.mb || e.d.raid))) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
     oval(ST.shadow, p.x, p.y, 15, 6)
     // gems & items
-    for (const g of G.gems) {
+    if (QL.lite && G.gems.length > 40) gemsLite(L, T, vw, vh)
+    else for (const g of G.gems) {
         if (g.x < L - 10 || g.x > L + vw + 10 || g.y < T - 10 || g.y > T + vh + 10) continue
         const s = g.v >= 20 ? 7 : g.v >= 5 ? 6 : 4.5, gi = ST.gem[g.v >= 20 ? 2 : g.v >= 5 ? 1 : 0]
         ctx.drawImage(gi, g.x - s - 1, g.y - s * 1.3 - 1, s * 2 + 2, s * 2.6 + 2)
@@ -15076,7 +15133,8 @@ function render() {
     // y-sorted entities
     drawList.length = 0
     for (const e of G.enemies) { if (e.x < L - 150 || e.x > L + vw + 150 || e.y < T - 60 || e.y > T + vh + 260) continue; drawList.push(e) }
-    for (const c of G.corpses) drawList.push(c)
+    // 死亡動畫：精簡特效時一般怪物只畫最新的 12 具（王、精英的死亡演出 L > 1 照畫）
+    for (let i = 0, cs = G.corpses, i0 = QL.lite ? cs.length - 12 : 0; i < cs.length; i++) if (i >= i0 || cs[i].L > 1) drawList.push(cs[i])
     const c0x = Math.floor((L - 200) / CHUNK), c1x = Math.floor((L + vw + 200) / CHUNK), c0y = Math.floor((T - 100) / CHUNK), c1y = Math.floor((T + vh + 320) / CHUNK)
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
     p.k = 0; drawList.push(p)
@@ -15130,9 +15188,9 @@ function render() {
             const h = o.t.h || o.t.w, behind = p.y < o.y && p.y > o.y - h * 0.7 && Math.abs(p.x - o.x) < o.t.w * 0.35
             if (behind) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = !o.t.h
-            if (SCN.on && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h)
+            if (SCN.on && !QL.lite && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h) // 精簡特效：樹不擺動、火盆燭光不畫（戰鬥中）
             ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
-            if (SCN.on) scnProp(o, F, sct)
+            if (SCN.on && !QL.lite) scnProp(o, F, sct)
         } else if (o.k === 7) RAID.mate(o)
         else drawPlayer(p)
     }
@@ -15321,11 +15379,12 @@ function render() {
     if (G.baDk > 0.02 || G.baVig > 0.02 || G.baFlash > 0.02) { baScreen(L, T, z); if (G.baDk > 0.05) for (const f of G.fx) if (f.type === 'spr' && !f.g && f.key[0] === 'b' && f.key[1] === '_') drawSprFx(f) } // 血弓使：世界轉暗、血的特效在暗色上面發光
     // damage numbers
     ctx.imageSmoothingEnabled = true
-    const nums = G.nums, n0 = QL.lite && nums.length > 40 ? nums.length - 40 : 0 // 流暢模式：同時最多畫最新的 40 個
+    const nums = G.nums, n0 = QL.lite && nums.length > 40 ? nums.length - 40 : 0, lnS = QL.lite && nums.length > 20 // 精簡特效：同時最多畫最新的 40 個；畫面上超過 20 個時，小字的純數字不畫（大字的暴擊、大傷害、受傷與所有文字提示照畫）
     for (let i = n0; i < nums.length; i++) {
-        const n = nums[i], k = n.t / 0.7, s = n.big ? 17 : 12, z2 = (s + (k < 0.12 ? (0.12 - k) * 50 : 0)) / s, o = numStamp(String(n.txt), n.c, n.big)
+        const n = nums[i]; if (lnS && !n.big) { const c0 = String(n.txt).charCodeAt(0); if ((c0 >= 48 && c0 <= 57) || c0 === 43 || c0 === 45) continue } // 只省略小的純數字（一般傷害、小補血）；免疫、處決、格擋等文字提示照畫
+        const k = n.t / 0.7, s = n.big ? 17 : 12, z2 = (s + (k < 0.12 ? (0.12 - k) * 50 : 0)) / s, o = numStamp(String(n.txt), n.c, n.big)
         ctx.globalAlpha = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1
-        const y = n.y - k * 26; ctx.drawImage(o.c, n.x - (o.w / 2) * z2, y - o.by * z2, o.w * z2, o.h * z2)
+        const y = n.y - k * 26; ctx.drawImage(o.c, o.sx, o.sy, o.pw, o.ph, n.x - (o.w / 2) * z2, y - o.by * z2, o.w * z2, o.h * z2)
     }
     ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false
     // dusk: the night deepens as the run goes on
@@ -16880,6 +16939,7 @@ function acctUI() {
     if (ph !== LG.phase) { LG.phase = ph; lgBuild(ph) }
     lgStatus()
 }
+const loginBgStill = () => setOf().q === 'fast' || !!(navigator.connection && navigator.connection.saveData)
 function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause() }
 // GM 管理面板：玩家（查玩家、設定角色、改名、停權）、寄送郵件、發送紀錄。權限由伺服器檢查，這裡只是介面。
 // GMS：面板開著期間的狀態（切換分頁、確認畫面時不會弄丟寫到一半的信）
@@ -17999,7 +18059,14 @@ function gmRsConfirm(wrap, add) {
 
 // ───────────────────────── 畫質自動調整 ─────────────────────────
 function qlApply(lvl) { if (lvl === QL.lvl && QL.mode) return; QL.lvl = lvl; QL.lite = lvl >= 2; resize(); if (G && state !== 'town') { ctx.setTransform(1, 0, 0, 1, 0, 0) } }
-function qlReset() { const m = setOf().q; QL.mode = m; QL.acc = QL.n = QL.bad = QL.good = 0; QL.lvl = -1; qlApply(m === 'fast' ? 2 : 0) }
+// 2026-12-16 手機效能：流暢 = 等級 3（解析度 1x＋精簡特效）。以前是等級 2（1.25x），CPU 幾乎沒省到。
+// 自動模式記住這台裝置上次的等級（localStorage ol-ql，只存在本機）：中低階手機不用每次開場先卡幾秒才降；開場 60 秒內不往上調，之後順的話一樣會慢慢升回來。
+function qlReset() {
+    const m = setOf().q; QL.mode = m; QL.acc = QL.n = QL.bad = QL.good = 0; QL.lvl = -1
+    let lv = 0; if (m === 'fast') lv = 3; else if (m === 'auto') { try { lv = Math.max(0, Math.min(3, +localStorage.getItem('ol-ql') || 0)) } catch (_) { } if (lv > 0) QL.block[lv - 1] = performance.now() + 60000 }
+    qlApply(lv)
+}
+function qlKeep() { if (QL.mode === 'auto') try { localStorage.setItem('ol-ql', String(QL.lvl)) } catch (_) { } }
 function qlTick(ms) {
     if (ms > 250) return // 切出去、卡住一下：不算
     QL.acc += ms; QL.n++
@@ -18007,14 +18074,55 @@ function qlTick(ms) {
     const avg = QL.acc / QL.n, now = performance.now(); QL.fps = Math.round(1000 / avg); QL.acc = QL.n = 0
     if (QL.mode !== 'auto') return
     if (avg > 21) { QL.bad++; QL.good = 0 } else if (avg < 17.6) { QL.good++; QL.bad = 0 } else { QL.bad = 0; QL.good = 0 }
-    if (QL.bad >= 2 && QL.lvl < 3) { QL.block[QL.lvl] = now + QL.wait[QL.lvl]; QL.wait[QL.lvl] = Math.min(600000, QL.wait[QL.lvl] * 2); qlApply(QL.lvl + 1); QL.bad = 0 }
-    else if (QL.good >= 5 && QL.lvl > 0 && now > QL.block[QL.lvl - 1]) { qlApply(QL.lvl - 1); QL.good = 0 }
+    if (QL.bad >= 2 && QL.lvl < 3) { QL.block[QL.lvl] = now + QL.wait[QL.lvl]; QL.wait[QL.lvl] = Math.min(600000, QL.wait[QL.lvl] * 2); qlApply(QL.lvl + 1); QL.bad = 0; qlKeep() }
+    else if (QL.good >= 5 && QL.lvl > 0 && now > QL.block[QL.lvl - 1]) { qlApply(QL.lvl - 1); QL.good = 0; qlKeep() }
 }
 const QL_NAME = ['原生解析度', '解析度 1.5x', '解析度 1.25x・精簡特效', '解析度 1x・精簡特效']
 function perfHud() {
-    const el = $('#perf'), on = setOf().fps && (state === 'play' || state === 'watch' || state === 'town')
-    el.classList.toggle('hidden', !on); if (on) el.textContent = `${QL.fps || '--'} FPS・${QL_NAME[QL.lvl]}${QL.mode === 'auto' ? '（自動）' : ''}`
+    const el = $('#perf'), on = (setOf().fps || PL.on) && (state === 'play' || state === 'watch' || state === 'town')
+    el.classList.toggle('hidden', !on); if (on) el.textContent = `${QL.fps || '--'} FPS・${QL_NAME[QL.lvl]}${QL.mode === 'auto' ? '（自動）' : ''}${PL.on ? `・紀錄 ${PL.rows.length}` : ''}`
 }
+// ── 真機效能紀錄（2026-12-16，手機效能優化；只有測試帳號看得到）──
+// 用途：在 iPhone／Android 實機上連續玩 30～60 分鐘，找「越打越頓、重開就好」的原因，並驗證每個優化。
+// 每分鐘在這台裝置記一筆（幀間隔分布、每幀工作時間、畫質等級、場上物件數、解碼圖片、傷害數字畫布與音效節點的新建數、Android 的 JS heap）；
+// 只存在本機 localStorage（ol-plog，最多 240 筆＝4 小時），不發任何網路請求、不寫存檔、不影響玩法。設定 → 進階 → 效能紀錄：開關、複製、清除。
+// 每幀只做幾次加法與一次陣列寫入（Uint16Array 直方圖），不建立物件。
+const PL = { on: false, t0: 0, n: 0, sum: 0, h: new Uint16Array(101), g33: 0, g50: 0, g100: 0, wk: 0, wkMax: 0, cv: 0, an: 0, runs: 0, rows: [], tick: 0 }
+try { PL.on = localStorage.getItem('ol-plog-on') === '1'; PL.rows = JSON.parse(localStorage.getItem('ol-plog') || '[]') || [] } catch (_) { PL.rows = [] }
+PL.rows.push({ ev: 'load', at: new Date().toISOString().slice(0, 16), v: BUILD }) // 每次開頁留一個分隔，才分得出「重新整理前後」
+const plOn = () => PL.on && isTester()
+function plFrame(gap, work) { // frame() 每一次真的跑遊戲時呼叫
+    if (!plOn()) return
+    const now = performance.now(); if (!PL.t0) PL.t0 = now
+    if (gap > 0 && gap < 1000) { PL.n++; PL.sum += gap; PL.h[Math.min(100, gap | 0)]++; if (gap > 33.4) PL.g33++; if (gap > 50) PL.g50++; if (gap > 100) PL.g100++ }
+    PL.wk += work; if (work > PL.wkMax) PL.wkMax = work
+    if (now - PL.t0 >= 60000) plRow(now)
+}
+function plRow(now) {
+    const q = (p) => { let k = PL.n * p, i = 0; for (; i < 100; i++) { k -= PL.h[i]; if (k <= 0) break } return i }
+    let ipx = 0; const seen = new Set(), add = (im) => { if (im && !seen.has(im)) { seen.add(im); ipx += (im.naturalWidth || im.width || 0) * (im.naturalHeight || im.height || 0) } }
+    for (const k in IMG) add(IMG[k]); for (const k in PG) for (const im of PG[k] || []) add(im)
+    const pm = performance.memory, g = BATTLE_ST[state] && G ? G : null
+    PL.rows.push({
+        m: Math.round(now / 60000), st: state, fps: PL.n ? Math.round(1000 * PL.n / PL.sum) : 0, p50: q(0.5), p95: q(0.95), g33: PL.g33, g50: PL.g50, g100: PL.g100,
+        wk: PL.n ? +(PL.wk / PL.n).toFixed(1) : 0, wkMax: Math.round(PL.wkMax), ql: QL.lvl, dpr: +DPR.toFixed(2), hz: Math.round(1000 / FP.iv), runs: PL.runs,
+        en: g ? g.enemies.length : 0, gm: g ? g.gems.length : 0, fx: g ? g.fx.length : 0, nu: g ? g.nums.length : 0, co: g ? g.corpses.length : 0, sh: g ? g.shots.length + g.eshots.length : 0,
+        img: Math.round(ipx * 4 / 1048576), heap: pm ? Math.round(pm.usedJSHeapSize / 1048576) : -1, cv: PL.cv, an: PL.an, ot: NET.others.size, hid: document.hidden ? 1 : 0
+    })
+    if (PL.rows.length > 240) PL.rows.splice(0, PL.rows.length - 240)
+    PL.t0 = now; PL.n = PL.sum = PL.g33 = PL.g50 = PL.g100 = PL.wk = PL.wkMax = PL.cv = PL.an = 0; PL.h.fill(0)
+    try { localStorage.setItem('ol-plog', JSON.stringify(PL.rows)) } catch (_) { }
+}
+function plText() { // 複製用：第一行裝置資訊，之後每分鐘一行（欄位名在第二行）
+    const n = navigator, s = screen, head = `OLDLAND 效能紀錄 v${BUILD}（?v=${((document.querySelector('script[src*="game.js?v="]') || {}).src || '').split('v=')[1] || ''}） ${n.userAgent} | 螢幕 ${s.width}x${s.height}@${devicePixelRatio} | 記憶體 ${n.deviceMemory || '?'}GB | 核心 ${n.hardwareConcurrency || '?'} | 畫質 ${setOf().q}`
+    const cols = ['m', 'st', 'fps', 'p50', 'p95', 'g33', 'g50', 'g100', 'wk', 'wkMax', 'ql', 'dpr', 'hz', 'runs', 'en', 'gm', 'fx', 'nu', 'co', 'sh', 'img', 'heap', 'cv', 'an', 'ot', 'hid']
+    return [head, cols.join(',')].concat(PL.rows.map((r) => (r.ev ? `# ${r.ev} ${r.at} v${r.v}` : cols.map((k) => r[k]).join(',')))).join('\n')
+}
+function plCopy(btn) {
+    const t = plText(), done = (ok) => { btn.textContent = ok ? '已複製 ✓' : '複製失敗'; setTimeout(() => { btn.textContent = '複製紀錄' }, 1800) }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => done(true), () => plCopyOld(t, done)); else plCopyOld(t, done)
+}
+function plCopyOld(t, done) { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:0;top:0;opacity:0'; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy') } catch (_) { } a.remove(); done(ok) }
 // ───────────────────────── 錯誤保護 ─────────────────────────
 // 主迴圈任何一幀出錯都不會讓畫面停住（下一幀照常排程）；記下最近的錯誤（測試用：localStorage oldland-survivors-err）。
 // 戰鬥中短時間內一直出錯 → 結束這場戰鬥並照常結算，已經拿到的戰利品不會不見。
@@ -18051,6 +18159,7 @@ function frame(now) {
     if (gap > 0 && gap < 100) { FP.r[FP.i] = gap; FP.i = (FP.i + 1) & 31; if (FP.n < 32) FP.n++ }
     if (FP.div > 1 && (++FP.k % FP.div)) return // 高更新率螢幕：這一次螢幕更新不跑遊戲（畫面保留上一幀）
     const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now
+    const w0 = PL.on ? performance.now() : 0 // 效能紀錄：這一幀實際的工作時間（rAF 的 now 是畫面節拍的時間，不是回呼開始的時間）
     try {
         if (++QL.chk >= 30) { QL.chk = 0; if (setOf().q !== QL.mode) qlReset(); fpRate(); perfHud() }
         if ((QL.chk & 15) === 0) { soulBgmSync(); if (CV.on && state !== 'town') cvClose() } // 角色資訊只在城鎮：團本開戰、重啟等離開城鎮時收起
@@ -18065,13 +18174,16 @@ function frame(now) {
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
         else if (state !== 'menu') { render(); if (state === 'create' && RIT.on) ritDraw(); else if (G && G.ngc && !G.ngNoDraw) { try { ngDraw() } catch (e) { G.ngNoDraw = true; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; console.warn('ngDraw', e) } } }
+        if (PL.on) plFrame(raw, performance.now() - w0)
     } catch (e) { loopErr(e) }
 }
 // 開頁：先載城鎮用的小圖＋自己職業的圖集（失敗就一直重試），之後在背景預載最近選的副本
 async function bootLoad() {
     for (;;) { if (await need(['core', heroG(mySpr())].filter(Boolean))) break; LD.note = '網路不穩，正在重新下載…'; ldTell(); await wait(3000) }
     loaded = true
-    { const v = $('#loginVid'), big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' } // 登入背景影片：等遊戲素材載完才下載；一般螢幕用 720p
+    // 登入背景影片：等遊戲素材載完才下載；一般螢幕用 720p。
+    // 2026-12-16 手機效能：畫質選「流暢」，或玩家在瀏覽器／系統開了「節省數據」（Save-Data）時，只顯示靜態背景圖（影片的封面），不下載也不播放影片（省 0.7～1.8 MB 與持續的影片解碼）。
+    if (!loginBgStill()) { const v = $('#loginVid'), big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' }
     $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu(); LG.phase = ''; acctUI() // 重建面板：職業頭像要等圖片載完
     if (bgmWant) { const k = bgmWant; bgmWant = null; bgmNow = null; playBgm(k) }
     const D = DUNGEONS[save.dgSel | 0]; setTimeout(() => { loadSet((D && D.open && D.set) || 'goblin'); need(['img:grass'], true) }, 300) // 草地：城鎮在超寬螢幕的邊緣也會用到
@@ -18128,7 +18240,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { PL, plText, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
