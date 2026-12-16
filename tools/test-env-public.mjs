@@ -71,8 +71,15 @@ const BACK = `
     }
     for (const h of [PROD, BETA]) { const r = await call(T, 'tester_supply', { p_rev: 0 }, h); ok(r.ok === false && r.reason === 'prod', `測試補給在這套資料庫一律拒絕（標頭 ${h.slice(0, 4)}）`, r) }
     { const r = await call(GM, 'tester_supply', { p_rev: 0 }, BETA); ok(r.ok === false && r.reason === 'prod', 'GM 帶 beta 標頭也領不到測試補給', r) }
-    await call(GM, 'claim_name', { p_name: '營運官' })
-    await call(GM, 'save_put', { p_data: { name: '營運官', cls: 'knight' }, p_rev: 0 })
+    // 維護中不能建立角色（2026-12-16：管理員登入後，一般帳號即使完成 Google 登入也不能取名、不能建立第一份存檔）
+    for (const [who, u] of [['Google 玩家', P], ['訪客', A]]) {
+        const c = await call(u, 'claim_name', { p_name: who === '訪客' ? '先佔名訪客' : '先佔名玩家' })
+        const sp = await call(u, 'save_put', { p_data: { gold: 0, ep: 1 }, p_rev: 0 })
+        ok(c.ok === false && c.reason === 'ops' && sp._err && sp.ok !== true, `維護中 ${who} 不能取名、不能建立第一份存檔`, { c, sp })
+    }
+    ok(await cnt('public.saves') === 0 && (await db.query(`select count(*)::int n from public.profiles where name is not null`)).rows[0].n === 0, '維護中沒有任何角色或名稱被建立')
+    { const c = await call(GM, 'claim_name', { p_name: '營運官' }); ok(c.ok === true, '維護中 GM 可以取名（驗證）', c) }
+    { const sp = await call(GM, 'save_put', { p_data: { gold: 0, ep: 1, name: '營運官', cls: 'knight' }, p_rev: 0 }); ok(sp.ok === true, '維護中 GM 可以建立存檔（驗證）', sp) }
     { const r = await call(GM, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); ok(r.ok === true && !!r.run, '停機維護中 GM 可以出征（驗證模式）', r) }
 
     // 重跑：不重複建立閘門、設定不變
@@ -84,8 +91,8 @@ const BACK = `
     const rid = (await db.query(`select id from public.restarts`)).rows[0].id
     { const r = await call(P, 'gm_maint_end', { p_id: rid, p_reason: '封測開放' }); ok(r._err, '一般玩家不能結束維護', r) }
     { const r = await call(GM, 'gm_maint_end', { p_id: rid, p_reason: '封測開放' }); ok(r.ok === true, 'GM 結束維護（開服）', r) }
-    await call(P, 'claim_name', { p_name: '封測勇者' }, 'prod.233.' + rid)
-    await call(P, 'save_put', { p_data: { name: '封測勇者', cls: 'knight' }, p_rev: 0 }, 'prod.233.' + rid)
+    { const c = await call(P, 'claim_name', { p_name: '封測勇者' }, 'prod.233.' + rid); ok(c.ok === true, '開服後玩家可以取名', c) }
+    { const sp = await call(P, 'save_put', { p_data: { gold: 0, ep: 1, name: '封測勇者', cls: 'knight' }, p_rev: 0 }, 'prod.233.' + rid); ok(sp.ok === true, '開服後玩家可以建立存檔', sp) }
     { const r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'prod.233.' + rid); ok(r.ok === true && !!r.run, '開服後玩家可以出征', r) }
     await db.exec(INIT)
     ok((await db.query(`select public._maint_now('prod') m`)).rows[0].m === null && await cnt('public.restarts') === 1, '開服後重跑初始化：不會再把伺服器關起來')

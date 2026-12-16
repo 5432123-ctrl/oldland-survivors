@@ -203,6 +203,8 @@ begin
 
     select * into s from public.saves where user_id = uid for update;
     if not found then
+        -- 2026-12-16：停機維護中不建立新角色（第一份存檔）；GM 照常（維護中驗證）。已有存檔的玩家照常存檔（_ops_gate('save') 停機維護不擋）
+        if public._ops_gate('newchar', null) is not null then raise exception 'ops maint' using errcode = 'P0001', hint = 'ops'; end if;
         if is_strict then -- 嚴格模式：第一份存檔一律是新角色（訪客存檔、改過的本機存檔都不能帶進帳號）
             d := public._fresh_save(d);
             insert into public.saves (user_id, data, rev) values (uid, d, 1);
@@ -317,6 +319,7 @@ begin
     if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if p.name = n then return jsonb_build_object('ok', true, 'name', n); end if;
     if p.name is not null then return jsonb_build_object('ok', false, 'reason', 'named'); end if; -- 之後改名要用更名卷軸（rename_with_item）
+    if public._ops_gate('name', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 2026-12-16：停機維護／緊急維護中不能建立角色（第一次取名；GM 照常），開服前不能先佔名
     prob := public.name_problem_for(n, p.role);
     if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
     begin
@@ -5575,6 +5578,7 @@ end $$;
 -- p_feat（v1.18.2 起每個呼叫的地方都有名字，可以個別暫停）：
 --   dungeon 出征／raid 團本入場／market 市場／enhance 強化（含祝福強化與合成）／shop 商店／mail 領信／soul 招魂（招魂、融合、招魂幡）／wh 倉庫／job 轉職書與回溯
 --   ／voice 語音／chat 聊天／rename 改名／quest 任務獎勵／play 戰鬥中的掉落與轉盤／test 測試補給
+--   ／name 第一次取名、newchar 第一份存檔（2026-12-16：停機維護中一般玩家不能建立角色）
 --   save 存檔／settle 結算（一般副本、團本）／claim 補領：停機維護中照常（玩家被擋在維護畫面外，這三種只是把維護開始前的進度與戰利品收好）；全服緊急維護一律擋。
 -- 停機維護擋一般玩家，不擋 GM（GM 在維護期間進遊戲驗證）；全服緊急維護連 GM 的遊戲操作也擋（GM 管理函式 gm_* 不經過這裡）。
 create or replace function public._ops_gate(p_feat text, p_dg text) returns text

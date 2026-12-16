@@ -1189,7 +1189,7 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 #rsCard.mini .wx { right: 4px; top: 4px; width: 26px; height: 24px; font-size: 12px; }
 #rsBlock { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: rgba(5, 5, 12, .9); backdrop-filter: blur(3px); touch-action: none; }
 #rsBlock h2 { font-size: 26px; letter-spacing: 5px; } #rsStep { font-size: 16px; color: #fff3cf; min-height: 1.5em; } #rsNote { line-height: 1.6; } #rsNote:empty { display: none; }
-#rsBlock .btn { min-width: 0; padding: 7px 20px; }
+#rsBlock .btn { min-width: 0; padding: 7px 20px; } #rsBlock #rsAdmin { display: block; margin: 14px auto 0; padding: 5px 16px; font-size: 13px; opacity: .78; } #rsBlock #rsAdmin.hidden { display: none; } #rsAdminN { margin-top: 12px; font-size: 13px; }
 /* v1.18.2 停機維護畫面：齒輪動畫取代轉圈、預計恢復時間的大倒數；GM 驗證模式的提示條 */
 #rsBlock .rsTool { display: none; position: relative; width: 74px; height: 58px; }
 #rsBlock.maint .rsSpin { display: none; } #rsBlock.maint .rsTool { display: block; }

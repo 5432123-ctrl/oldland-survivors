@@ -16027,7 +16027,7 @@ async function acctSync(fresh) {
     try {
         const r = await OLA.rpc('account_bootstrap')
         if (!OLA.user || OLA.user.id !== u.id) return
-        ACCT.role = r.role || 'player'; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null
+        ACCT.role = r.role || 'player'; ACCT.roleOf = u.id; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
         let cache = readJSON(key)
         // 舊世代（重置前）的帳號快取：封存不用
@@ -17575,6 +17575,7 @@ function maintBlock() {
     $('#rsBlock').classList.add('maint'); $('#rsEtaR').textContent = M.reason && M.msg ? M.reason : ''; show('#rsEta', true); maintTick()
 }
 function maintTick() {
+    rsAdminSync()
     if (OPS.mode === 'emergency' && !RS.wait && !RS.pass) { const g = $('#rsGM'), gm = ACCT.role === 'gm'; if (g.classList.contains('hidden') === gm) g.classList.toggle('hidden', !gm) } // 帳號身分可能比維護狀態晚載入（重新整理後）
     const M = OPS.maint; if (!M || $('#rsEta').classList.contains('hidden')) return
     const left = M.eta ? (M.eta - Date.now() - RS.skew) / 1000 : 0
@@ -17588,6 +17589,30 @@ async function maintOver() {
     acctNote('✅ 停機維護已結束，歡迎回來！', 7000); tone(660, 0.15, 'triangle', 0.06); tone(990, 0.22, 'triangle', 0.06, 0, 0.16)
     const v = await rsDeployed(RS.ch)
     if (v > CLIENT_V && upCalm() && !OPS.maint) { UP.v = Math.max(UP.v, v); upGo(true) }
+}
+// 維護畫面的「管理員登入」（2026-12-16，長期功能：停機維護與緊急維護都用）。維護畫面蓋住登入畫面，GM 從這裡用 Google 登入。
+//   只負責登入：是不是 GM 由伺服器決定（profiles.role，account_bootstrap 回傳；role_grants 預先授權的信箱第一次登入就是 GM）。
+//   伺服器確認是 GM → 出現「進入驗證模式（GM）」；不是 GM → 留在維護畫面並說明。一般帳號的遊戲操作、取名、建立第一份存檔，伺服器在維護中一律擋（_ops_gate）。
+function rsAdminSync() {
+    const b = $('#rsAdmin'), n = $('#rsAdminN'); if (!b || !n) return
+    const on = !!OLA && OPS.mode === 'emergency' && !RS.firing && !RS.wait && !RS.pass && ACCT.role !== 'gm'
+    const u = ACCT.user, google = !!u && !u.anon, known = google && ACCT.roleOf === u.id
+    const t = !on ? '' : known ? '目前登入的帳號沒有管理權限，維護結束後才能進入遊戲。' : google ? '正在向伺服器確認管理權限…' : ''
+    if (n.textContent !== t) n.textContent = t
+    n.classList.toggle('hidden', !t)
+    const lb = google ? '改用其他管理員帳號登入' : '管理員登入'
+    if (b.textContent !== lb) b.textContent = lb
+    b.classList.toggle('hidden', !on || (google && !known))
+}
+async function rsAdminGo() {
+    if (!OLA) return
+    if (OLA.inApp) { acctNote('Google 不允許在 LINE／Facebook 等 App 內建的瀏覽器登入。請改用 Chrome 或 Safari 開啟這個頁面。', 9000); return }
+    const b = $('#rsAdmin'); b.disabled = true
+    try {
+        if (ACCT.user && !ACCT.user.anon) await OLA.signOut() // 已經用沒有權限的 Google 帳號登入：先登出，再選管理員帳號
+        if (acctGuest()) OLA.parkGuest({ name: ACCT.name || save.name || '' }) // 這台裝置的訪客帳號收起來，之後可以回來
+        await OLA.signIn()
+    } catch (e) { b.disabled = false; acctNote('無法前往登入：' + e.message) }
 }
 // GM 在維護期間進遊戲驗證：畫面上方一直顯示（點一下回到營運管理）
 function maintBadge() {
@@ -17820,6 +17845,7 @@ function rsInit() {
     OLA.onOps = () => { RS.last = 0; rsPoll(); setTimeout(() => acctNote('⛔ ' + opsWhy(), 6000), 60) } // 晚一點顯示：蓋過各功能自己的失敗訊息
     $('#rsBar').onclick = () => { if ($('#rsCard').classList.contains('hidden')) rsCard(false); else rsCardHide() }
     $('#rsOk').onclick = rsCardHide; $('#rsX').onclick = rsCardHide
+    $('#rsAdmin').onclick = rsAdminGo
     $('#rsGM').onclick = () => { RS.pass = true; show('#rsBlock', false); maintBadge(); if (state === 'menu' || state === 'town') openGM(OPS.mode === 'emergency' ? 'ops' : 'restart') } // GM：緊急維護時打開營運管理；停機維護時進入驗證模式
     $('#rsCard').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) rsCardHide() })
     // 遮罩或公告視窗開著的時候，按鍵不要傳到遊戲
