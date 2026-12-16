@@ -578,7 +578,7 @@ window.OLRaid = function (E) {
     function msg(sub, bytes) {
         if (!B || !sub.startsWith('r/' + B.tk + '/')) return
         const k = sub.slice(B.tk.length + 3)
-        if (k !== 'p' && k !== 's') return
+        if ((k !== 'p' && k !== 's') || bytes.length > 32768) return // 正常的團本封包遠小於 32 KB（中繼也擋在 32 KB）：過大的不解碼、不驗簽
         const str = tdec.decode(bytes), body = str.slice(16)
         if (str.length < 18 || str.slice(0, 16) !== mac(B.mk, k + '|' + body)) { B.bad++; return } // 簽章不對：不是隊員送的（或被竄改），丟掉
         let a; try { a = JSON.parse(body) } catch (_) { return }

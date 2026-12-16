@@ -110,6 +110,7 @@ const api = {
         catch (_) { } finally { refBusy = false }
     },
     get user() { return session ? session.user : null },
+    token, // 目前的登入憑證（快過期會先換新）；自架 MQTT 連線時用（src/net.js）
     onChange(f) { subs.push(f) },
     // Google 會擋掉 LINE／Facebook 等 App 內建瀏覽器的登入
     get inApp() { return /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent) },

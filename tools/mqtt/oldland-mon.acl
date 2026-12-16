@@ -1,0 +1,2 @@
+# /etc/mosquitto/oldland-mon.acl：本機監控（127.0.0.1:1883）只能讀 broker 的統計，不能讀寫遊戲主題。
+topic read $SYS/#

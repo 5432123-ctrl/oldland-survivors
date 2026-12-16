@@ -29,7 +29,7 @@ const PROFILE = path.join(os.tmpdir(), 'oldland-perf-profile')
 const STATE = path.join(os.tmpdir(), 'oldland-perf-state.json')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d }
-const BLOCK = ['odnhsczwyzajolgubmgg.supabase.co', '*.supabase.co', 'broker.emqx.io', 'broker.hivemq.com']
+const BLOCK = ['odnhsczwyzajolgubmgg.supabase.co', '*.supabase.co', 'broker.emqx.io', 'broker.hivemq.com', 'oldland.tw', '*.oldland.tw', '5432123-ctrl.github.io'] // 2026-12-16：加上自架 MQTT（mqtt.oldland.tw）與官網／公開測試服的網域
 
 // ── 靜態伺服器：和 GitHub Pages 一樣壓縮文字檔、Cache-Control: max-age=600 ──
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.ogg': 'audio/ogg', '.woff2': 'font/woff2' }
@@ -137,7 +137,9 @@ if (cmd === 'up') {
     await evaluate(c, fs.readFileSync(path.join(HERE, 'perf-bench-page.js'), 'utf8'))
     const ver = await evaluate(c, `(document.querySelector('script[src*="game.js?v="]') || {}).src`)
     const list = await evaluate(c, 'pb.list()'), only = arg('only', '') ? arg('only').split(',') : null
-    const res = { at: new Date().toISOString(), ver, vp: V, cpu, frames, scenes: {} }
+    const q = arg('q', '') // 畫質：auto／high／fast（流暢）。主迴圈每 30 幀檢查一次設定，等它套用（DPR 變了會重設畫布）
+    if (q) { await evaluate(c, `((window.__game.save.set = window.__game.save.set || {}).q = ${JSON.stringify(q)}, true)`); await sleep(1500) }
+    const res = { at: new Date().toISOString(), ver, vp: V, cpu, frames, q, dpr: await evaluate(c, `(() => { const g = document.getElementById('game'); return +(g.width / g.clientWidth).toFixed(2) })()`), scenes: {} }
     if (cpu > 1) await c.send('Emulation.setCPUThrottlingRate', { rate: cpu })
     for (const name of list) {
         if (only && !only.includes(name)) continue
@@ -176,6 +178,7 @@ if (cmd === 'up') {
     await c.send('Network.enable'); await c.send('Network.clearBrowserCache')
     await openGame(c, `http://127.0.0.1:${WEB_PORT}/index.html?pb=${Date.now()}`)
     await evaluate(c, fs.readFileSync(path.join(HERE, 'perf-bench-page.js'), 'utf8'))
+    if (arg('q', '')) { await evaluate(c, `((window.__game.save.set = window.__game.save.set || {}).q = ${JSON.stringify(arg('q'))}, true)`); await sleep(1500) } // --q fast：拍流暢模式的畫面
     const list = arg('only', '') ? arg('only').split(',') : await evaluate(c, 'pb.list()')
     for (const name of list) {
         await evaluate(c, `pb.setup(${JSON.stringify(name)})`)

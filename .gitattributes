@@ -1,2 +1,3 @@
 tools/backup/*.sh text eol=lf
 tools/backup/*.sql text eol=lf
+tools/mqtt/** text eol=lf

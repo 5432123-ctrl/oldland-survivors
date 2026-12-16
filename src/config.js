@@ -19,5 +19,8 @@ window.OL_CONFIG = {
     env: 'internal',
     lobby: 'town1',
     label: '內測服',
-    beta: true
+    beta: true,
+    // mqtt：自架大廳中繼的入口（2026-12-16，tools/mqtt/；要登入憑證、每個環境一個入口）。mqttOn：'beta'＝只有 /beta/ 與本機開發用自架（內測服照舊用公共 broker）／'all'＝整個環境都用。
+    mqtt: 'wss://mqtt.oldland.tw/int',
+    mqttOn: 'beta'
 }

@@ -13,7 +13,7 @@ const BETA = 'beta.233.1', PROD = 'prod.233.1'
 
 // 內測服（odnhsczwyzajolgubmgg）正式設定的逐鍵 md5（2026-12-16 唯讀查詢；不含觀戰密鑰 spec 與觀察紀錄 obs_rel）
 const REF = Object.fromEntries('assets:17b6f384ba7aa4e7614af63ea3bc9e2b awaken:481a95c104796300541f93ae7930ae2f awk:bf508c944c4519042fc4c5cfe758de32 bless:bf508c944c4519042fc4c5cfe758de32 chat:7d5ce7a30f05f801194a42db1f4ba16f epoch:c81e728d9d4c2f636f067f89cc14862c friend:f040a1b7372e9d4595100e8c44a34a34 keep:cc42010ec8e7f4ed274d8ebeb2f24eb2 loot:a80bf5103a8a67a0a3f9edb79f211376 loot_strict:cc42010ec8e7f4ed274d8ebeb2f24eb2 ng:98d50da0e9d85f51b007fb8376e1f863 ops:da0989e0dccb99905d8ad2f9c6071099 peek:bf508c944c4519042fc4c5cfe758de32 quest:871b486e9a734d87e31d76fd92b6c103 raid:451ccbed8ce5bc93de8f2a9122721e0b restart:f46aa613963bf1052577fd50b2d6e85e stall:795b2e9c0e80226448768e352d80a036 tf:bf508c944c4519042fc4c5cfe758de32 voice:987ca553957eef0b9b6666b76d498eba'.split(' ').map((x) => x.split(':')))
-// 把公開測試服刻意不同的欄位換回內測服的值（用不到的 beta 欄位、since、epoch、語音開關），其餘原樣
+// 把公開測試服刻意不同的欄位換回內測服的值（用不到的 beta 欄位、since、epoch、語音開關與房名前綴），其餘原樣
 const BACK = `
     update public.game_config set v = jsonb_set(v, '{on,beta}', '"tester"') where k in ('tf', 'awk', 'bless', 'peek', 'friend');
     update public.game_config set v = jsonb_set(v, '{on,beta}', '"all"') where k = 'ng';
@@ -21,7 +21,7 @@ const BACK = `
     update public.game_config set v = jsonb_set(jsonb_set(v, '{on,beta}', '"tester"'), '{env}', '["prod","beta"]') where k = 'stall';
     update public.game_config set v = jsonb_set(jsonb_set(v, '{on,beta}', '"tester"'), '{since}', '{"beta":"2026-12-08T10:47:00+00:00","prod":"2026-12-08T11:25:21.339995+00:00"}') where k = 'quest';
     update public.game_config set v = jsonb_set(jsonb_set(jsonb_set(v, '{on,beta}', '"tester"'), '{rec,on,beta}', '"tester"'), '{norw,on,beta}', '"all"') where k = 'raid';
-    update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"all","beta":"tester"}') where k = 'voice';
+    update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"all","beta":"tester"}') - 'ns' where k = 'voice';
     update public.game_config set v = '2'::jsonb where k = 'epoch';
 `
 {
@@ -55,6 +55,9 @@ const BACK = `
     // 單一站台：beta 標頭一律當正式站
     ok((await cl(BETA)).ch === 'prod' && (await cl(BETA)).v === 233 && (await cl('beta.240.5')).gen === 5 && (await cl(PROD)).ch === 'prod', '單一站台：beta 標頭 → 正式站（版本與世代照常）')
 
+    // 語音房名前綴（2026-12-16）：公開測試服 pub-prod-tavern，和內測服的 prod-tavern 分開
+    { const r = (await db.query(`select public._voice_lk('prod', 'tavern') a, public._voice_lk('beta', 'tavern') b, (select v ->> 'ns' from public.game_config where k = 'voice') ns`)).rows[0]
+      ok(r.a === 'pub-prod-tavern' && r.b === 'pub-beta-tavern' && r.ns === 'pub', '語音房名有公開測試服前綴（pub-prod-tavern）', r) }
     // 開服閘門
     const g = (await db.query(`select public._maint_now('prod') m, (select count(*)::int from public.restarts) n`)).rows[0]
     ok(g.n === 1 && g.m && g.m.site === 'prod' && g.m.reason === '封閉測試準備中' && g.m.eta === Date.parse('2026-12-18T20:00:00+08:00'), '開服閘門：一筆進行中的停機維護，預計 12/18 20:00（台灣）', g)
@@ -71,8 +74,15 @@ const BACK = `
     }
     for (const h of [PROD, BETA]) { const r = await call(T, 'tester_supply', { p_rev: 0 }, h); ok(r.ok === false && r.reason === 'prod', `測試補給在這套資料庫一律拒絕（標頭 ${h.slice(0, 4)}）`, r) }
     { const r = await call(GM, 'tester_supply', { p_rev: 0 }, BETA); ok(r.ok === false && r.reason === 'prod', 'GM 帶 beta 標頭也領不到測試補給', r) }
-    await call(GM, 'claim_name', { p_name: '營運官' })
-    await call(GM, 'save_put', { p_data: { name: '營運官', cls: 'knight' }, p_rev: 0 })
+    // 維護中不能建立角色（2026-12-16：管理員登入後，一般帳號即使完成 Google 登入也不能取名、不能建立第一份存檔）
+    for (const [who, u] of [['Google 玩家', P], ['訪客', A]]) {
+        const c = await call(u, 'claim_name', { p_name: who === '訪客' ? '先佔名訪客' : '先佔名玩家' })
+        const sp = await call(u, 'save_put', { p_data: { gold: 0, ep: 1 }, p_rev: 0 })
+        ok(c.ok === false && c.reason === 'ops' && sp._err && sp.ok !== true, `維護中 ${who} 不能取名、不能建立第一份存檔`, { c, sp })
+    }
+    ok(await cnt('public.saves') === 0 && (await db.query(`select count(*)::int n from public.profiles where name is not null`)).rows[0].n === 0, '維護中沒有任何角色或名稱被建立')
+    { const c = await call(GM, 'claim_name', { p_name: '營運官' }); ok(c.ok === true, '維護中 GM 可以取名（驗證）', c) }
+    { const sp = await call(GM, 'save_put', { p_data: { gold: 0, ep: 1, name: '營運官', cls: 'knight' }, p_rev: 0 }); ok(sp.ok === true, '維護中 GM 可以建立存檔（驗證）', sp) }
     { const r = await call(GM, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); ok(r.ok === true && !!r.run, '停機維護中 GM 可以出征（驗證模式）', r) }
 
     // 重跑：不重複建立閘門、設定不變
@@ -84,8 +94,8 @@ const BACK = `
     const rid = (await db.query(`select id from public.restarts`)).rows[0].id
     { const r = await call(P, 'gm_maint_end', { p_id: rid, p_reason: '封測開放' }); ok(r._err, '一般玩家不能結束維護', r) }
     { const r = await call(GM, 'gm_maint_end', { p_id: rid, p_reason: '封測開放' }); ok(r.ok === true, 'GM 結束維護（開服）', r) }
-    await call(P, 'claim_name', { p_name: '封測勇者' }, 'prod.233.' + rid)
-    await call(P, 'save_put', { p_data: { name: '封測勇者', cls: 'knight' }, p_rev: 0 }, 'prod.233.' + rid)
+    { const c = await call(P, 'claim_name', { p_name: '封測勇者' }, 'prod.233.' + rid); ok(c.ok === true, '開服後玩家可以取名', c) }
+    { const sp = await call(P, 'save_put', { p_data: { gold: 0, ep: 1, name: '封測勇者', cls: 'knight' }, p_rev: 0 }, 'prod.233.' + rid); ok(sp.ok === true, '開服後玩家可以建立存檔', sp) }
     { const r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'prod.233.' + rid); ok(r.ok === true && !!r.run, '開服後玩家可以出征', r) }
     await db.exec(INIT)
     ok((await db.query(`select public._maint_now('prod') m`)).rows[0].m === null && await cnt('public.restarts') === 1, '開服後重跑初始化：不會再把伺服器關起來')

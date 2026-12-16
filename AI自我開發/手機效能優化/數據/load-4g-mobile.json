@@ -1,0 +1,217 @@
+{
+ "at": "2026-12-16T08:56:44.470Z",
+ "net": "4g",
+ "vp": "mobile",
+ "cpu": 1,
+ "runs": {
+  "cold": {
+   "readyMs": 7121,
+   "lobbyMs": 4277,
+   "lobbyKB": 3799,
+   "lobbyReq": 69,
+   "dcl": 1634,
+   "load": 7109,
+   "requests": 87,
+   "kb": 5848,
+   "compileMs": 1,
+   "scriptRunMs": 64,
+   "decodeMs": 0,
+   "gcMs": 118,
+   "parseHtmlMs": 5,
+   "byScript": {
+    "news.js": {
+     "compile": 147,
+     "run": 0
+    },
+    "atlas.js": {
+     "compile": 410,
+     "run": 0
+    },
+    "config.js": {
+     "compile": 2,
+     "run": 0
+    },
+    "account.js": {
+     "compile": 46,
+     "run": 0
+    },
+    "names.js": {
+     "compile": 1,
+     "run": 0
+    },
+    "net.js": {
+     "compile": 1,
+     "run": 0
+    },
+    "loot.js": {
+     "compile": 124,
+     "run": 2
+    },
+    "quest.js": {
+     "compile": 46,
+     "run": 0
+    },
+    "raid.js": {
+     "compile": 193,
+     "run": 0
+    },
+    "jobadv.js": {
+     "compile": 66,
+     "run": 0
+    },
+    "voice.js": {
+     "compile": 58,
+     "run": 0
+    },
+    "social.js": {
+     "compile": 2,
+     "run": 0
+    },
+    "friend.js": {
+     "compile": 22,
+     "run": 0
+    },
+    "game.js": {
+     "compile": 860,
+     "run": 123
+    }
+   },
+   "biggest": [
+    [
+     "assets/v2/img/ground/grass-1.538a1976.webp",
+     664
+    ],
+    [
+     "assets/v2/pk/hero_knight-0.7068e8ed.webp",
+     620
+    ],
+    [
+     "assets/v2/img/town/ground.926e0c30.webp",
+     598
+    ],
+    [
+     "src/game.js?v=237",
+     589
+    ],
+    [
+     "assets/ui/login-bg.jpg",
+     362
+    ],
+    [
+     "assets/v2/pk/mb_gmage-0.076fa37c.webp",
+     305
+    ],
+    [
+     "assets/v2/pk/goblin_king-0.96e2c454.webp",
+     274
+    ],
+    [
+     "assets/v2/pk/fx-0.c7bcccd3.webp",
+     238
+    ],
+    [
+     "assets/v2/pk/hero_knight-1.e0f04af0.webp",
+     177
+    ],
+    [
+     "assets/v2/pk/goblin_warrior-0.63bbbf20.webp",
+     142
+    ],
+    [
+     "assets/v2/pk/goblin_archer-0.b52f0a04.webp",
+     119
+    ],
+    [
+     "assets/v2/pk/goblin_goblin-0.172c20cf.webp",
+     113
+    ],
+    [
+     "src/atlas.js?v=237",
+     105
+    ],
+    [
+     "assets/v2/img/props/oldland-central-hall-274x274.9f5c093d.webp",
+     70
+    ],
+    [
+     "assets/v2/img/props/oldland-central-mixedgrove-281x281.86d74613.webp",
+     68
+    ]
+   ]
+  },
+  "warm": {
+   "readyMs": 880,
+   "lobbyMs": 161,
+   "lobbyKB": 0,
+   "lobbyReq": 74,
+   "dcl": 141,
+   "load": 875,
+   "requests": 86,
+   "kb": 6,
+   "compileMs": 0,
+   "scriptRunMs": 35,
+   "decodeMs": 0,
+   "gcMs": 8,
+   "parseHtmlMs": 40,
+   "byScript": {
+    "news.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "atlas.js": {
+     "compile": 0,
+     "run": 6
+    },
+    "config.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "account.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "names.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "net.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "loot.js": {
+     "compile": 0,
+     "run": 3
+    },
+    "quest.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "raid.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "jobadv.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "voice.js": {
+     "compile": 0,
+     "run": 1
+    },
+    "social.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "friend.js": {
+     "compile": 0,
+     "run": 0
+    },
+    "game.js": {
+     "compile": 0,
+     "run": 29
+    }
+   },
+   "biggest": []
+  }
+ }
+}

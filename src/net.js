@@ -3,6 +3,8 @@
 // 每個玩家把自己的位置 / 聊天發佈到同一組 topic，所有人訂閱它。
 // 這裡是一個最小的 MQTT 3.1.1 over WebSocket 用戶端（只做 QoS 0），沒有相依套件。
 // 之後若改用自己的伺服器，只要換掉這個檔案、維持 create() 的介面即可。
+// 2026-12-16 自架 broker（mqtt.oldland.tw）：opts.url 指定時只連這一台（不退回公共 broker：各環境的頻道與身分驗證都在自架的那台），
+//   連線時把登入憑證（Supabase access token）放在網址上，由 VPS 的 Caddy 先驗證（tools/mqtt/）；拿不到憑證就稍後重試。
 (() => {
 'use strict'
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt']
@@ -20,14 +22,22 @@ function packet(head, body) {
 function create(opts) {
     const base = opts.base + '/', subs = new Set(opts.subs || ['#'])
     const subPacket = (head, topics) => { const body = [0, 1]; for (const t of topics) { body.push(...str(base + t)); if (head === 0x82) body.push(0) } return packet(head, body) }
-    let ws = null, ready = false, closed = false, buf = new Uint8Array(0), pingT = null, retryT = null, fails = 0, broker = 0, lastRx = 0
+    let ws = null, ready = false, closed = false, buf = new Uint8Array(0), pingT = null, retryT = null, fails = 0, broker = 0, lastRx = 0, opening = 0
     const status = (s) => { api.status = s; try { opts.onStatus && opts.onStatus(s) } catch (_) { } }
 
     function open() {
         if (closed) return
         status('connecting'); ready = false; buf = new Uint8Array(0)
+        if (opts.url) { // 自架：先拿登入憑證（可能要先換新），拿到後再連
+            const at = ++opening
+            Promise.resolve().then(() => opts.token && opts.token()).then((t) => { if (at === opening && !closed) dial(opts.url + (t ? '?t=' + encodeURIComponent(t) : '')) }, () => { if (at === opening && !closed) retry() })
+            return
+        }
+        dial(BROKERS[broker % BROKERS.length])
+    }
+    function dial(url) {
         let sock
-        try { sock = new WebSocket(BROKERS[broker % BROKERS.length], 'mqtt') } catch (_) { return retry() }
+        try { sock = new WebSocket(url, 'mqtt') } catch (_) { return retry() }
         ws = sock; sock.binaryType = 'arraybuffer'
         const guard = setTimeout(() => { if (!ready && ws === sock) sock.close() }, 8000)
         sock.onopen = () => {
@@ -49,7 +59,7 @@ function create(opts) {
                 if (type === 2) { // CONNACK
                     if (body[1] !== 0) { sock.close(); return }
                     clearTimeout(guard); ready = true; fails = 0
-                    sock.send(subPacket(0x82, [...subs]))
+                    if (subs.size) sock.send(subPacket(0x82, [...subs])) // 空的 SUBSCRIBE 違反協定（自架的 mosquitto 會斷線）
                     clearInterval(pingT); pingT = setInterval(() => {
                         if (ws !== sock) return
                         if (Date.now() - lastRx > 50000) return sock.close() // 半開連線：太久沒收到任何東西
@@ -92,7 +102,7 @@ function create(opts) {
         sub(t) { if (subs.has(t)) return; subs.add(t); if (ready && ws) try { ws.send(subPacket(0x82, [t])) } catch (_) { } },
         unsub(t) { if (!subs.delete(t)) return; if (ready && ws) try { ws.send(subPacket(0xA2, [t])) } catch (_) { } },
         close() {
-            closed = true; clearTimeout(retryT); clearInterval(pingT)
+            closed = true; opening++; clearTimeout(retryT); clearInterval(pingT)
             const s = ws; ws = null
             if (s) { try { if (ready) { s.send(packet(0x30, [...str(base + 'p/' + opts.id)])); s.send(new Uint8Array([0xE0, 0])) } s.close() } catch (_) { } }
             ready = false; status('offline')

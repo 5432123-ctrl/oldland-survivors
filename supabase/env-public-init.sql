@@ -32,6 +32,8 @@ select set_config('ol.actor', 'tool', true);
 
 -- 1. 單一站台
 insert into public.game_config (k, v) values ('site', '"single"'::jsonb) on conflict (k) do update set v = excluded.v, updated_at = now();
+-- 語音房名前綴（2026-12-16）：LiveKit 和內測服共用一台，房名加 pub- 才不會和內測服的 prod-tavern 串房（_voice_lk）
+update public.game_config set v = jsonb_set(v, '{ns}', '"pub"'), updated_at = now() where k = 'voice' and (v ->> 'ns') is distinct from 'pub';
 -- 營運通知（Telegram）標題用的環境名稱：和內測服共用同一個 Telegram 時分得出是哪一套（_ops_tg_send）
 insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"'::jsonb) on conflict (k) do update set v = excluded.v, updated_at = now();
 

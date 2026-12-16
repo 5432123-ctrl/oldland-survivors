@@ -203,6 +203,8 @@ begin
 
     select * into s from public.saves where user_id = uid for update;
     if not found then
+        -- 2026-12-16：停機維護中不建立新角色（第一份存檔）；GM 照常（維護中驗證）。已有存檔的玩家照常存檔（_ops_gate('save') 停機維護不擋）
+        if public._ops_gate('newchar', null) is not null then raise exception 'ops maint' using errcode = 'P0001', hint = 'ops'; end if;
         if is_strict then -- 嚴格模式：第一份存檔一律是新角色（訪客存檔、改過的本機存檔都不能帶進帳號）
             d := public._fresh_save(d);
             insert into public.saves (user_id, data, rev) values (uid, d, 1);
@@ -317,6 +319,7 @@ begin
     if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if p.name = n then return jsonb_build_object('ok', true, 'name', n); end if;
     if p.name is not null then return jsonb_build_object('ok', false, 'reason', 'named'); end if; -- 之後改名要用更名卷軸（rename_with_item）
+    if public._ops_gate('name', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 2026-12-16：停機維護／緊急維護中不能建立角色（第一次取名；GM 照常），開服前不能先佔名
     prob := public.name_problem_for(n, p.role);
     if prob is not null then return jsonb_build_object('ok', false, 'reason', prob); end if;
     begin
@@ -1094,6 +1097,11 @@ begin
         return jsonb_build_object('ok', false, 'reason', 'cls');
     end if;
     delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
+    -- v1.18.5 T-A25：開場次數上限（10 分鐘 12 場；正式服 60 天的實際最多 4 場）。超過的不開場（這場沒有戰利品）並記錄異常
+    if (select count(*) from public.runs x where x.user_id = uid and x.started_at > now() - interval '10 minutes') >= 12 then
+        perform public._flag(uid, 'run_rate', 1, public._today(), jsonb_build_object('dg', p_dungeon, 'diff', p_diff));
+        return jsonb_build_object('ok', false, 'reason', 'busy');
+    end if;
     -- v1.18.3：一個帳號同一時間只有一場在進行。開新的一場時，還沒結算的舊場次記下「被取代」的時間（runs.sup）：
     --   舊場次不能再擲掉落（_run_drop 拒絕），結算時的時間上限（金幣、擊殺）只算到被取代為止；已經擲到的戰利品照樣能結算或補領，正常玩家不受影響。
     --   原本同時開很多場、各自累積時間與掉落判定，可以把獎勵成倍放大。
@@ -1144,7 +1152,8 @@ begin
             end if;
         end loop;
         lam := lam * coalesce(public._at(p_dg -> 'en', p_diff), 1) * ep;
-        return fx + floor(lam + 5 * sqrt(lam) + 10);
+        -- v1.18.5 T-A26：寬限從 +10 降到 +4（仍保留 5 個標準差）。正式服 60 天的實際通關：地獄最多 24 隻（上限 39 → 33）、困難最多 15 隻（30 → 24）
+        return fx + floor(lam + 5 * sqrt(lam) + 4);
     end if;
     return fx;
 end $$;
@@ -1415,8 +1424,10 @@ begin
         pgold := pgold + pn * coalesce((c -> 'pot' -> 'buy' ->> pk)::numeric, 0);
     end loop;
     el := extract(epoch from coalesce(r.sup, now()) - r.started_at); -- v1.18.3：被新場次取代的舊場次只算到被取代為止
-    tt := least(greatest(coalesce(p_t, 0), 0), 7200, el + 15);              -- 戰鬥時間不會比實際經過的時間長
-    cap := floor(public._at(dg -> 'coin', r.diff) * (100 + 2.0 * tt));      -- 這段時間最多撿得到的金幣
+    -- 戰鬥時間不會比實際經過的時間長（v1.18.5 T-A25：寬限最多 15 秒且不超過經過時間的一成；固定額度 100 隨經過時間在前 300 秒內長滿）。
+    --   正式服 60 天的實際場次：撿到的金幣最多只到舊上限的 32%，新上限不會裁到任何正常場次；開場立刻結算不再有收入。
+    tt := least(greatest(coalesce(p_t, 0), 0), 7200, el + least(15, el * 0.1));
+    cap := floor(public._at(dg -> 'coin', r.diff) * (100 * least(1, el / 300) + 2.0 * tt)); -- 這段時間最多撿得到的金幣
     g := least(greatest(coalesce(p_gold, 0), 0), cap);
     won := coalesce(p_won, false) and r.lords >= 1;
     st := r.stones;
@@ -1480,7 +1491,17 @@ begin
             select case when (c -> 'items' -> (x.v ->> 0)) ? 'sell' then 'gear:q' || coalesce(c -> 'items' -> (x.v ->> 0) ->> 'q', '0') || ':' || (x.v ->> 2)
                         else case when (x.v ->> 2)::integer > 0 then 'wheel_out:' else 'drop_out:' end || (x.v ->> 0) end || dim as kk, sum((x.v ->> 1)::numeric) as amt
             from jsonb_array_elements(r.loot) x(v) group by 1) z), '{}'::jsonb));
-    if coalesce(p_gold, 0) > cap then perform public._flag(r.user_id, 'gold_cap', 1, public._today(), jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 'gold', p_gold, 'cap', cap, 't', tt)); end if;
+    if coalesce(p_gold, 0) > cap then perform public._flag(r.user_id, 'gold_cap', 1, public._today(), jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 'gold', p_gold, 'cap', cap, 't', tt));
+    elsif cap > 0 and g >= cap * 0.6 then -- v1.18.5：貼著上限回報（正常場次最多 32%）只記錄，不裁、不處分
+        perform public._flag(r.user_id, 'gold_hi', 1, public._today(), jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 'gold', p_gold, 'cap', cap, 't', tt, 'el', round(el)));
+    end if;
+    -- v1.18.5 T-A26：精英判定數貼著上限（正常通關遠低於此：地獄最多 24／上限 33）只記錄，給 GM 查核
+    declare ec numeric := public._elite_cap(case when r.pv = 2 and jsonb_typeof(dg -> 'p2') = 'object' then dg || (dg -> 'p2') else dg end, r.diff, el);
+    begin
+        if ec >= 10 and r.elites >= ec - 3 then
+            perform public._flag(r.user_id, 'elite_hi', 1, public._today(), jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 'elites', r.elites, 'cap', ec, 'el', round(el), 'won', won));
+        end if;
+    end;
     if mobs > least(public._at(c -> 'job' -> 'cap', r.diff), floor(tt * public._at(c -> 'job' -> 'mps', r.diff))) then
         perform public._flag(r.user_id, 'kills_cap', 1, public._today(), jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 'kills', mobs, 't', tt));
     end if;
@@ -5575,6 +5596,7 @@ end $$;
 -- p_feat（v1.18.2 起每個呼叫的地方都有名字，可以個別暫停）：
 --   dungeon 出征／raid 團本入場／market 市場／enhance 強化（含祝福強化與合成）／shop 商店／mail 領信／soul 招魂（招魂、融合、招魂幡）／wh 倉庫／job 轉職書與回溯
 --   ／voice 語音／chat 聊天／rename 改名／quest 任務獎勵／play 戰鬥中的掉落與轉盤／test 測試補給
+--   ／name 第一次取名、newchar 第一份存檔（2026-12-16：停機維護中一般玩家不能建立角色）
 --   save 存檔／settle 結算（一般副本、團本）／claim 補領：停機維護中照常（玩家被擋在維護畫面外，這三種只是把維護開始前的進度與戰利品收好）；全服緊急維護一律擋。
 -- 停機維護擋一般玩家，不擋 GM（GM 在維護期間進遊戲驗證）；全服緊急維護連 GM 的遊戲操作也擋（GM 管理函式 gm_* 不經過這裡）。
 create or replace function public._ops_gate(p_feat text, p_dg text) returns text
@@ -5759,7 +5781,7 @@ begin
         if (ps ? 'voice' and not coalesce((o0 -> s -> 'pause') ? 'voice', false)) or (p_mode = 'emergency' and coalesce(o0 -> s ->> 'mode', 'normal') <> 'emergency') then
             for x in select unnest(case when s = 'prod' then array['prod', 'beta'] else array['beta'] end) loop
                 for rk in select jsonb_object_keys(coalesce(public._voice_cfg() -> 'rooms', '{}'::jsonb)) loop
-                    vc := vc || to_jsonb(x || '-' || rk || ':' || coalesce(public._voice_api('DeleteRoom', x || '-' || rk, jsonb_build_object('room', x || '-' || rk))::text, 'nokey'));
+                    vc := vc || to_jsonb(public._voice_lk(x, rk) || ':' || coalesce(public._voice_api('DeleteRoom', public._voice_lk(x, rk), jsonb_build_object('room', public._voice_lk(x, rk)))::text, 'nokey'));
                     update public.voice_rooms vr set n = 0, ps = '[]'::jsonb, at = now(), rq = null, rq_at = null where vr.env = x and vr.room = rk;
                 end loop;
             end loop;
@@ -8409,6 +8431,7 @@ begin
         update public.raid_members set seen_at = now() where room = rm and user_id = p_uid;
         perform public._raid_sweep(rm);
         rm := public._raid_my(p_uid);
+        if rm is not null then perform public._raid_auto(rm); end if; -- v1.18.5 T-A28
     end if;
     if p_list then
         select coalesce(jsonb_agg(x.o order by x.at), '[]'::jsonb) into ls from (
@@ -8594,6 +8617,21 @@ begin
     select * into r from public.raid_rooms where id = rid for update;
     if r.state = 'run' then return public._raid_out(uid, false); end if;
     if r.state <> 'open' or r.leader <> uid then return jsonb_build_object('ok', false, 'reason', 'gone'); end if;
+    g := public._raid_go(rid);
+    if g is not null then return g; end if;
+    return public._raid_out(uid, false);
+end $$;
+
+-- v1.18.5 T-A28：開戰（檢查人數、準備、資格 → 換金鑰、記獎勵資格）。成功回 null，否則回 { ok: false, reason, who? }。
+--   raid_start（隊長按開戰）與 _raid_auto（匹配房間由伺服器自動開戰）共用；呼叫前房間已鎖定且是 open
+create or replace function public._raid_go(rid uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    c   jsonb := public._raid_cfg();
+    r   public.raid_rooms; cnt integer; m record; why text;
+begin
+    select * into r from public.raid_rooms where id = rid for update;
+    if not found or r.state <> 'open' then return jsonb_build_object('ok', false, 'reason', 'gone'); end if;
     select count(*) into cnt from public.raid_members x where x.room = rid and x.live;
     if cnt < coalesce((c -> 'boss' -> r.boss ->> 'min')::integer, 2) then return jsonb_build_object('ok', false, 'reason', 'few'); end if;
     for m in select x.user_id, x.name, x.ready from public.raid_members x where x.room = rid and x.live order by x.slot loop
@@ -8612,8 +8650,26 @@ begin
     update public.raid_members x set rw = y.rw, rwc = case when y.rw = 'paid' then (public._raid_week(x.user_id) ->> 'cost')::numeric end
       from (select z.user_id, case when public._raid_norw(z.user_id) then public._raid_rw(z.user_id, z.pay) end as rw from public.raid_members z where z.room = rid and z.live) y
      where x.room = rid and x.user_id = y.user_id and x.live;
-    return public._raid_out(uid, false);
+    return null;
 end $$;
+revoke execute on function public._raid_go(uuid) from public, anon, authenticated;
+
+-- v1.18.5 T-A28：匹配房間由伺服器開戰——人到齊，或已達最少人數且 12 秒沒有新隊員（和用戶端 autoStart 同一條規則）。
+--   任何隊員的輪詢都會觸發，隊長的用戶端不開戰也不能把被配進來的人扣住。條件不符或有人不符資格就照舊等
+create or replace function public._raid_auto(p_room uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+    c  jsonb := public._raid_cfg();
+    r  public.raid_rooms; n integer; idle numeric;
+begin
+    select * into r from public.raid_rooms where id = p_room;
+    if not found or r.state <> 'open' or not r.auto or public._rs_lock() is not null then return; end if;
+    select count(*), extract(epoch from clock_timestamp() - max(m.joined_at)) into n, idle from public.raid_members m where m.room = p_room and m.live;
+    if n >= coalesce((c -> 'boss' -> r.boss ->> 'max')::integer, 4) or (n >= coalesce((c -> 'boss' -> r.boss ->> 'min')::integer, 2) and idle >= 12) then
+        perform public._raid_go(p_room);
+    end if;
+end $$;
+revoke execute on function public._raid_auto(uuid) from public, anon, authenticated;
 -- 結算（每位隊員各自呼叫；p_res＝win｜fail、p_act＝我看到有實際參與的隊員位置 [0..3]、p_rev＝存檔版本（正式站發裝備時用））。
 --   回傳 { ok, wait:true }＝還在等其他隊員回報（1～2 秒後重送）；{ ok, win, items, cost, week, … }＝這個人的最終結果（重送回傳同一份）。
 -- @raidend-begin
@@ -8630,7 +8686,7 @@ declare
     b    jsonb;
     env0 text := public._raid_env();
     el   numeric;
-    nr   integer; wins integer; fails integer; okv integer;
+    nr   integer; wins integer; fails integer; okv integer; nt integer; eq integer;
     d    jsonb; rv integer;
     w    public.raid_week;
     fr   integer; ex integer;
@@ -8669,19 +8725,31 @@ begin
             where room = p_room and user_id = uid;
         m.vote := p_res;
     end if;
-    select count(*) filter (where x.left_at is null), count(*) filter (where x.vote = 'win'), count(*) filter (where x.vote = 'fail') into nr, wins, fails from public.raid_members x where x.room = p_room and (x.left_at is null or x.vote is not null);
+    select count(*) filter (where x.left_at is null), count(*) filter (where x.vote = 'win'), count(*) filter (where x.vote = 'fail'), count(*),
+           count(*) filter (where x.vote = 'fail' and x.voted_at < r.started_at + make_interval(secs => coalesce((b ->> 'tmin')::numeric, 60)))
+        into nr, wins, fails, nt, eq from public.raid_members x where x.room = p_room and (x.left_at is null or x.vote is not null);
+    nt := nt - eq; fails := fails - eq; -- v1.18.5 T-A27：還不可能通關之前就回報失敗＝放棄（等同離開），不再算票
     if r.result is null then
         if wins > 0 and r.first_win is null then r.first_win := now(); update public.raid_rooms set first_win = now() where id = p_room; end if;
-        if wins * 2 > nr or (wins > fails and r.first_win < now() - interval '10 seconds') then
+        -- v1.18.5 T-A27：nt＝還在隊上的人＋已經回報的人（回報後才離開的也算一票；提早放棄的不算）。
+        --   過半數回報失敗才失敗；過半數回報通關才通關；沒有人回報失敗時的平手（例如兩人隊另一人當掉）等 10 秒算通關；
+        --   通關與失敗票數相同（說法衝突）算失敗：不發獎勵、也不扣次數——寧可這一場白打，也不讓一個人的說法換到獎勵
+        if nt <= 0 or fails * 2 > nt or (fails > 0 and wins = fails and wins + fails = nt) then r.result := 'fail';
+        elsif wins * 2 > nt or (fails = 0 and wins * 2 >= nt and r.first_win < now() - interval '10 seconds') then
             r.result := 'win';
             if wins * 2 <= nr then perform public._flag(uid, 'raid_minority', 2, p_room::text, jsonb_build_object('wins', wins, 'fails', fails, 'n', nr)); end if; -- v1.18.3：1 → 2
             -- v1.18.3：通關快得不合理（低於 log.fast 秒，預設 150；伺服器經過的秒數）→ 安全事件（事件中心＋營運警報；只記錄，不影響這一場的判定與獎勵）
             if el < coalesce((c -> 'log' ->> 'fast')::numeric, 150) then
                 perform public._sec_event('raid_fast', uid, '團本通關快得不合理', jsonb_build_object('msg', '團本 ' || r.boss || ' 開戰 ' || round(el) || ' 秒就判定通關（' || wins || '/' || nr || ' 人回報通關）', 'room', p_room, 'boss', r.boss, 'el', round(el), 'wins', wins, 'n', nr), 2);
             end if;
-        elsif fails * 2 >= nr or el > coalesce((b ->> 'limit')::numeric, 480) + coalesce((b ->> 'grace')::numeric, 60) then r.result := 'fail';
+        elsif el > coalesce((b ->> 'limit')::numeric, 480) + coalesce((b ->> 'grace')::numeric, 60) then r.result := 'fail';
         end if;
         if r.result is not null then update public.raid_rooms set result = r.result, state = 'done', ended_at = now() where id = p_room; end if;
+    end if;
+    if r.result is null and m.vote = 'fail' then -- v1.18.5 T-A27：放棄的人自己先結算（失敗），隊伍照常繼續
+        res := jsonb_build_object('win', false);
+        update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
+        return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
     end if;
     if r.result is null then return jsonb_build_object('ok', true, 'wait', true); end if;
     if r.result = 'fail' then
@@ -8695,9 +8763,10 @@ begin
         update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
         return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
     end if;
-    -- 通關：有沒有實際參與（回報通關的隊員裡，過半數看到這個人有參與；自己那一票也算）
-    select count(*) filter (where x.act @> to_jsonb(m.slot::integer)) into okv from public.raid_members x where x.room = p_room and x.vote = 'win';
-    if okv * 2 <= wins and wins > 0 then
+    -- 通關：有沒有實際參與。v1.18.5 T-A27：只看「其他」回報通關的隊員，至少 2 人、而且不到一半看到這個人有參與才算掛機
+    --   （兩人隊裡一個人的說法不能讓隊友拿不到獎勵；自己那一票不算）
+    select count(*) filter (where x.act @> to_jsonb(m.slot::integer)), count(*) into okv, ex from public.raid_members x where x.room = p_room and x.vote = 'win' and x.user_id <> uid;
+    if ex >= 2 and okv * 2 < ex then
         res := jsonb_build_object('win', true, 'afk', true, 'items', '[]'::jsonb);
         update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
         return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
@@ -9824,6 +9893,12 @@ create or replace function public._voice_cfg() returns jsonb
 language sql stable security definer set search_path = '' as $$
     select coalesce((select gc.v from public.game_config gc where gc.k = 'voice'), '{}'::jsonb)
 $$;
+-- LiveKit 房名（2026-12-16 三套環境）：同一台 LiveKit 的房名是全伺服器共用的，任何有效憑證都進得去任何房名，所以環境隔離只靠房名。
+--   <ns>-<站>-<房>；ns = game_config.voice.ns（公開測試服 'pub'；內測服不設＝房名照舊 prod-tavern／beta-tavern）。所有組房名的地方都經過這裡。
+create or replace function public._voice_lk(p_env text, p_room text) returns text
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select (gc.v ->> 'ns') || '-' from public.game_config gc where gc.k = 'voice' and (gc.v ->> 'ns') ~ '^[a-z0-9]{1,8}$'), '') || p_env || '-' || p_room
+$$;
 -- 站別：prod｜beta（用戶端標頭 x-ol-client 的頻道；沒有標頭 = prod）
 create or replace function public._voice_env() returns text
 language sql stable set search_path = '' as $$
@@ -9861,7 +9936,7 @@ declare
                            when 'RemoveParticipant' then jsonb_build_object('room', p_lkroom, 'roomAdmin', true)
                            when 'DeleteRoom' then jsonb_build_object('roomCreate', true) end;
 begin
-    if k is null or g is null or coalesce(p_lkroom, '') !~ '^(prod|beta)-[a-z0-9]{1,16}$' or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return null; end if;
+    if k is null or g is null or coalesce(p_lkroom, '') !~ '^([a-z0-9]{1,8}-)?(prod|beta)-[a-z0-9]{1,16}$' or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return null; end if;
     tok := public._jwt_hs256(jsonb_build_object('iss', k[1], 'sub', 'oldland-db', 'nbf', t - 10, 'exp', t + 60, 'video', g), k[2]);
     execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 4000)' into rid
         using coalesce(c ->> 'api', 'https://voice.oldland.tw') || '/twirp/livekit.RoomService/' || p_fn, p_body,
@@ -9880,7 +9955,7 @@ begin
     if v is null then return 0; end if;
     for ev in select unnest(array['prod', 'beta']) loop
         for rk in select jsonb_object_keys(coalesce(public._voice_cfg() -> 'rooms', '{}'::jsonb)) loop
-            if public._voice_api('RemoveParticipant', ev || '-' || rk, jsonb_build_object('room', ev || '-' || rk, 'identity', v)) is not null then n := n + 1; end if;
+            if public._voice_api('RemoveParticipant', public._voice_lk(ev, rk), jsonb_build_object('room', public._voice_lk(ev, rk), 'identity', v)) is not null then n := n + 1; end if;
         end loop;
     end loop;
     return n;
@@ -9892,7 +9967,7 @@ create or replace function public._voice_sync(p_env text, p_room text, p_age num
 language plpgsql volatile security definer set search_path = '' as $$
 declare
     r    public.voice_rooms;
-    lk   text := p_env || '-' || p_room;
+    lk   text := public._voice_lk(p_env, p_room);
     code integer;
     body text;
     tout boolean;
@@ -10027,7 +10102,7 @@ begin
         return jsonb_build_object('ok', false, 'reason', 'slow', 'sec', greatest(1, ceil(extract(epoch from (v.last_tok + make_interval(secs => (rl ->> 0)::numeric) - now()))))::integer);
     end if;
     if v.hr_at > now() - interval '1 hour' and v.hr_n >= (rl ->> 1)::integer then return jsonb_build_object('ok', false, 'reason', 'many'); end if;
-    lk := ve || '-' || p_room;
+    lk := public._voice_lk(ve, p_room);
     mx := coalesce((rc ->> 'max')::integer, 20);
     -- 客滿（30 秒內的快取；自己已經在裡面＝重新連線，不算）。LiveKit 本身也會依房間上限拒絕
     select * into vr from public.voice_rooms x where x.env = ve and x.room = p_room;
@@ -10153,7 +10228,7 @@ declare rid bigint;
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     if p_env is null or p_env not in ('prod', 'beta') or coalesce(p_room, '') !~ '^[a-z0-9]{1,16}$' or nullif(btrim(coalesce(p_reason, '')), '') is null or char_length(p_reason) > 200 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
-    rid := public._voice_api('DeleteRoom', p_env || '-' || p_room, jsonb_build_object('room', p_env || '-' || p_room));
+    rid := public._voice_api('DeleteRoom', public._voice_lk(p_env, p_room), jsonb_build_object('room', public._voice_lk(p_env, p_room)));
     update public.voice_rooms vr set n = 0, ps = '[]'::jsonb, at = now(), rq = null, rq_at = null where vr.env = p_env and vr.room = p_room;
     insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'voice_close', null, jsonb_build_object('env', p_env, 'room', p_room, 'reason', btrim(p_reason), 'sent', rid is not null));
     return jsonb_build_object('ok', rid is not null, 'reason', case when rid is null then 'nokey' end);
@@ -10217,11 +10292,19 @@ end $$;
 drop function if exists public.gm_voice_test_tokens(text, integer);
 
 revoke execute on function public._b64u(bytea), public._hmac256(bytea, bytea), public._jwt_hs256(jsonb, text), public._voice_key(), public._voice_cfg(), public._voice_env(),
-    public._voice_on(text, jsonb), public._voice_can(uuid, text, jsonb), public._voice_ban(uuid), public._voice_api(text, text, jsonb), public._voice_kick(uuid), public._voice_guard(), public._voice_sync(text, text, numeric) from public, anon, authenticated;
+    public._voice_on(text, jsonb), public._voice_can(uuid, text, jsonb), public._voice_ban(uuid), public._voice_api(text, text, jsonb), public._voice_lk(text, text), public._voice_kick(uuid), public._voice_guard(), public._voice_sync(text, text, numeric) from public, anon, authenticated;
 revoke execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
     public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) from public, anon;
 grant execute on function public.voice_status(boolean), public.voice_token(text), public.voice_report(text, text, text), public.gm_voice_list(), public.gm_voice_ban(uuid, integer, text),
     public.gm_voice_kick(uuid, text), public.gm_voice_close(text, text, text), public.gm_voice_set(text, text, text), public.gm_voice_report_set(bigint, text, text) to authenticated;
+-- v1.18.5 T-A29：自架 MQTT 的驗證服務（tools/mqtt/oldland-mqtt-auth.py）在玩家建立大廳連線時，用玩家自己的登入憑證問「這個帳號可以連線嗎」（停權＝不行）。
+--   沒有個人資料（剛建立、還沒 bootstrap）＝可以；驗證服務把結果快取 1 分鐘、查不到時放行。不回傳任何其他資料。
+create or replace function public.mqtt_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select not p.banned from public.profiles p where p.id = auth.uid()), auth.uid() is not null)
+$$;
+revoke execute on function public.mqtt_ok() from public, anon;
+grant execute on function public.mqtt_ok() to authenticated;
 -- 守門排程（pg_cron，Supabase 內建、免費；沒有 pg_cron 的環境例如本機測試資料庫就略過）。同名排程會覆蓋，重複執行沒關係。
 --   voice-ban-guard：每 15 秒呼叫 _voice_guard（平常只做一次索引查詢）；voice-ban-guard-clean：每天清掉兩天前的執行紀錄（cron.job_run_details）
 do $$ begin
