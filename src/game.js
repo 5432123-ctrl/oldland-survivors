@@ -9800,24 +9800,27 @@ TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img]
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
 // 互動點：走近後按 E／空白鍵／畫面上的按鈕
 // 城鎮 NPC（素材：素材包/NPC，8 方向站姿橫排成一張 512×64）。走近會轉身面向玩家並打招呼。
+// 六位新版 NPC（巴洛克、葛倫、葛蕾塔、雷恩、莉娜、班洛）和酷酷虎同一套：80px 畫布、約 72px 高的 8 方向待機動畫（tools/npc_sheet.py）；
+// 統一用 NPC_AS 倍率顯示，頭身比例、渲染高度與腳底定位一致（酷酷虎的 0.904 是基準）
+const NPC_AS = 0.904
 const NPCS = [
-    { id: 'hunt', img: 'npcHunt', name: '巴洛克', title: '副本討伐官', x: 1108, y: 706, hi: '有新的討伐委託。敢接嗎，勇者？', act: '⚔ 巴洛克：副本出征', fn: () => openExpedition() },
-    { id: 'smith', img: 'npcSmith', name: '葛倫', title: '強化鐵匠', x: 1632, y: 308,
+    { id: 'hunt', img: 'npcHunt', fw: 68, fh: 76, ax: 34, ay: 72, nf: 8, s: NPC_AS, name: '巴洛克', title: '副本討伐官', x: 1108, y: 706, hi: '有新的討伐委託。敢接嗎，勇者？', act: '⚔ 巴洛克：副本出征', fn: () => openExpedition() },
+    { id: 'smith', img: 'npcSmith', fw: 78, fh: 77, ax: 39, ay: 72, nf: 8, s: NPC_AS, name: '葛倫', title: '強化鐵匠', x: 1632, y: 308,
         get hi() { return enhOn() ? '帶裝備和強化石來，我替你再淬一次火！' : '帶金幣來，我替王國的軍備再淬一次火！' },
         get act() { return enhOn() ? '⚒ 葛倫：裝備強化' : '⚒ 葛倫：王國強化' },
         fn: () => { if (enhOn()) return openForge(); renderShop(); refreshMenu(); show('#shop', true) } },
     // 多人團本（Beta）：風車旁的討伐團長。功能開放的玩家才看得到（開關在伺服器 game_config 'raid'）
-    { id: 'raid', img: 'npcRaid', name: '葛蕾塔', title: '討伐團長', x: 1500, y: 668, on: () => !!RAID && RAID.show(), lines: () => RAID_SAY, act: '☠ 葛蕾塔：團隊討伐', fn: () => RAID.open() },
-    { id: 'guild', img: 'npcGuild', name: '雷恩', title: '公會會長', x: 306, y: 300, // 二轉資格剛到：頭上亮 ✦、台詞與互動鈕換成「二轉之路」
+    { id: 'raid', img: 'npcRaid', fw: 68, fh: 76, ax: 34, ay: 72, nf: 8, s: NPC_AS, name: '葛蕾塔', title: '討伐團長', x: 1500, y: 668, on: () => !!RAID && RAID.show(), lines: () => RAID_SAY, act: '☠ 葛蕾塔：團隊討伐', fn: () => RAID.open() },
+    { id: 'guild', img: 'npcGuild', fw: 64, fh: 76, ax: 32, ay: 72, nf: 8, s: NPC_AS, name: '雷恩', title: '公會會長', x: 306, y: 300, // 二轉資格剛到：頭上亮 ✦、台詞與互動鈕換成「二轉之路」
       get hi() { return advPendBase() ? '你的氣息變了……過來，我有話要對你說。' : '想換一條路走？公會隨時為你敞開。' },
       get act() { return advPendBase() ? '✦ 雷恩：二轉之路' : '✦ 雷恩：職業切換' }, fn: () => guildTalk() },
     // 招魂師：招魂祭壇、魂魄、融合、收藏與招魂幡。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
     // v1.8.0：搬到村莊西側的招魂祭壇（原教堂的位置），站在台階右前方
     { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 238, y: 962, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
-    { id: 'item', img: 'npcItem', name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
+    { id: 'item', img: 'npcItem', fw: 52, fh: 73, ax: 26, ay: 69, nf: 8, s: NPC_AS, name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
-    { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 84, fh: 97, ax: 42, ay: 89, nf: 8, s: 0.75, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
+    { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 58, fh: 76, ax: 29, ay: 72, nf: 8, s: NPC_AS, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
     { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 792, y: 706, // 和巴洛克（1108, 706）以出生點 x = 950 左右對稱
       fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
@@ -11576,7 +11579,7 @@ const JW = { cls: 'knight', sel: '', lastId: '', lastT: 0, rs: 0 }
 const jobOpen = () => !$('#job').classList.contains('hidden')
 // 城鎮右側的「技能」按鈕：有沒用完的技能點時亮紅點。技能樹開放後，「裝備」按鈕改用素材包的 equip 圖示，原本的獅首圖示（素材包的 skill）還給技能按鈕。
 function jobHud() {
-    const on = jobOn(); show('#btnSkill', on); $('#btnEquip img').src = on ? 'assets/ui/btn-gear.png' : 'assets/ui/btn-equip.png'
+    const on = jobOn(); show('#btnSkill', on); $('#btnEquip img').src = on ? 'assets/ui/btn-gear2.png' : 'assets/ui/btn-equip2.png'
     if (on) $('#btnSkill').classList.toggle('unread', jobLine(myRunCls()).some((k) => jobFree(k) > 0))
 }
 // 打開技能視窗。o.tab：'load'（出征配置）或技能樹的職業；o.sk：出征配置裡先選好的技能；o.coach：二轉剛完成的引導
