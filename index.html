@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OLDLAND Survivors 奧蘭德：倖存者</title>
-<link rel="stylesheet" href="src/style.css?v=241">
+<!-- 加到主畫面（PWA，2026-12-17）：圖示、名稱與獨立視窗的設定。只在從桌面圖示開啟時才有作用，瀏覽器裡遊玩不受影響 -->
+<link rel="manifest" href="src/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/ui/app/icon-64.png">
+<link rel="apple-touch-icon" href="assets/ui/app/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="奧蘭德">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
+<link rel="stylesheet" href="src/style.css?v=242">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -333,19 +342,19 @@
   </div>
 </div>
 
-<script src="src/news.js?v=241"></script>
-<script src="src/atlas.js?v=241"></script>
-<script src="src/config.js?v=241"></script>
-<script src="src/account.js?v=241"></script>
-<script src="src/names.js?v=241"></script>
-<script src="src/net.js?v=241"></script>
-<script src="src/loot.js?v=241"></script>
-<script src="src/quest.js?v=241"></script>
-<script src="src/raid.js?v=241"></script>
-<script src="src/jobadv.js?v=241"></script>
-<script src="src/voice.js?v=241"></script>
-<script src="src/social.js?v=241"></script>
-<script src="src/friend.js?v=241"></script>
-<script src="src/game.js?v=241"></script>
+<script src="src/news.js?v=242"></script>
+<script src="src/atlas.js?v=242"></script>
+<script src="src/config.js?v=242"></script>
+<script src="src/account.js?v=242"></script>
+<script src="src/names.js?v=242"></script>
+<script src="src/net.js?v=242"></script>
+<script src="src/loot.js?v=242"></script>
+<script src="src/quest.js?v=242"></script>
+<script src="src/raid.js?v=242"></script>
+<script src="src/jobadv.js?v=242"></script>
+<script src="src/voice.js?v=242"></script>
+<script src="src/social.js?v=242"></script>
+<script src="src/friend.js?v=242"></script>
+<script src="src/game.js?v=242"></script>
 </body>
 </html>

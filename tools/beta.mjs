@@ -21,6 +21,7 @@ if (!html.includes('<head>')) throw new Error('index.html 沒有 <head>')
 html = html.replace('<head>', '<head>\n<base href="../">').replace(/(href|src)="src\//g, '$1="beta/src/')
 const build = (fs.readFileSync(path.join(src, 'src', 'game.js'), 'utf8').match(/const BUILD = '([^']+)'/) || [])[1] || '?' // 測試版的版本號跟著 game.js 的 BUILD
 html = html.replace(/<title>([^<]*)<\/title>/, `<title>$1（v${build} 測試版）</title>`)
+html = html.replace('name="apple-mobile-web-app-title" content="奧蘭德"', 'name="apple-mobile-web-app-title" content="奧蘭德 Beta"') // 加到主畫面：和正式版的圖示分得出來
 fs.writeFileSync(path.join(beta, 'index.html'), html)
 // gm.html（營運管理的獨立入口，不載入遊戲本體）：同樣用 <base href="../">，程式指到 beta/src/，「回到遊戲」指回測試版
 if (fs.existsSync(path.join(src, 'gm.html'))) {
@@ -34,6 +35,8 @@ if (fs.existsSync(path.join(src, 'gm.html'))) {
 for (const f of fs.readdirSync(path.join(src, 'src'))) {
     let s = fs.readFileSync(path.join(src, 'src', f))
     if (f.endsWith('.css')) s = Buffer.from(s.toString('utf8').replace(/url\(\.\.\/assets\//g, 'url(../../assets/'))
+    // 加到主畫面（PWA）：測試版是另一個 App（start_url／scope 相對於 beta/src/，自然落在 beta/），名稱標上 Beta；圖示共用根目錄的素材（多一層 ../）
+    if (f === 'manifest.webmanifest') { const m = JSON.parse(s.toString('utf8')); m.name += '（Beta 測試版）'; m.short_name += ' Beta'; for (const i of m.icons || []) i.src = i.src.replace(/^\.\.\/assets\//, '../../assets/'); s = Buffer.from(JSON.stringify(m, null, 2) + '\n') }
     fs.writeFileSync(path.join(beta, 'src', f), s)
 }
 fs.copyFileSync(path.join(src, 'sw.js'), path.join(beta, 'sw.js'))

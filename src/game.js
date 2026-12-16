@@ -10887,7 +10887,8 @@ function renderSet() {
         + '</div><div class="setcol">'
         + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
             + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
-            + `<div class="setchk two"><span>👑 王者稱號<small>只影響你的畫面，別人仍看得到你的</small></span><label><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}>自己</label><label><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}>其他勇者</label></div>`)
+            + `<div class="setchk two"><span>👑 王者稱號<small>只影響你的畫面，別人仍看得到你的</small></span><label><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}>自己</label><label><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}>其他勇者</label></div>`
+            + ((state === 'town' || state === 'menu') && pwaWay() ? '<div class="setrow setpwa"><span class="sl">📲 放到桌面<small>從桌面一點就開，全螢幕遊玩</small></span><button type="button" class="btn" data-pwa>安裝</button></div>' : ''))
         + sec('觀戰', ck('spec', '允許別人觀戰', '關閉後不出現在千里魔鏡，正在看的人立刻結束') + ck('cheer', '觀眾的 👍 👎 彈幕', '關閉後仍可被觀戰，只是不顯示'))
         + (acctGuest() ? sec('帳號', `<div class="setrow setbind"><span class="sethint">訪客進度一樣保存在伺服器。綁定 Google 後換手機、清除瀏覽器資料也找得回來${state === 'town' ? '' : '（回到城鎮後可以綁定）'}。</span>${state === 'town' ? '<button class="btn google" data-bind><b>G</b>綁定 Google</button>' : ''}</div>`) : '')
         + `<details class="setadv"${SETW.adv ? ' open' : ''}><summary>進階</summary>${adv}</details>`
@@ -10906,6 +10907,7 @@ function renderSet() {
     for (const b of body.querySelectorAll('[data-ub]')) b.onclick = () => { blkSet(b.dataset.ub, '', false); renderSet() }
     body.querySelector('[data-close]').onclick = closeSet
     const bd = body.querySelector('[data-bind]'); if (bd) bd.onclick = () => acctLink(bd)
+    const pw = body.querySelector('[data-pwa]'); if (pw) pw.onclick = () => { closeSet(); pwaOpen(false) }
 }
 
 function townHud() {
@@ -12401,6 +12403,7 @@ function enterTown(fromBattle) {
     Q.emit('town', fromBattle)
     setTimeout(() => { if (state === 'town') { const b = advPendBase(); if (b) advNotice(b) } }, 1200) // 二轉資格：每條職業線提示一次
     annCheck() // 大型改版公告（每個帳號每份專題一次）
+    if (fromBattle && G && !G.ghost && !G.demo) pwaCheck() // 出征回來：手機玩家引導把遊戲放到桌面（PWA；最多 3 次）
 }
 function updateTown(dt) {
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
@@ -16284,6 +16287,71 @@ function bindTip() {
     localStorage.setItem(BINDTIP_KEY, String(Date.now()))
     acctNote('💾 你目前使用訪客帳號，進度保存在伺服器。到「設定」綁定 Google，換手機或清除瀏覽器資料也找得回來。', 9000)
 }
+// ───────────────────────── 加到主畫面（PWA，2026-12-17 Beta）─────────────────────────
+// 讓玩家把遊戲放到手機桌面、從圖示直接開啟（全螢幕、沒有網址列）。仍然是線上遊戲：Service Worker 的快取與版本更新照舊
+// （sw.js 的遊戲頁一律先問網路；upCheck 在登入畫面／城鎮、每 10 分鐘、從背景回來時查新版），桌面版和瀏覽器走同一套。
+// 怎麼裝：Android（Chrome、Edge、Samsung 等）用瀏覽器自己的安裝視窗（beforeinstallprompt：index.html 開頭先收下，不讓它第一次進來就自己跳出）；
+//   iPhone／iPad 沒有安裝 API，只能「分享 → 加入主畫面」，所以給圖示步驟。LINE／Facebook 等 App 內建的瀏覽器不能安裝，不提示。
+// 什麼時候問：不在第一次進來時跳。手機上出征回到城鎮、畫面安靜時才問；同一台裝置自動問最多 3 次（之後各隔 3、7 天），
+//   安裝了、按「已經加入了」、或已經從桌面圖示開啟過，就不再問。設定的「畫面」裡隨時可以自己打開。
+// 紀錄只存在這台裝置（localStorage）：安裝是裝置的事，不跟帳號走；訪客與 Google 帳號規則相同。
+// iPhone 的桌面版和 Safari 的登入是分開的（iOS 的規則；Android 共用瀏覽器的登入）：Google 帳號在桌面版再登入一次；
+//   訪客要先綁定 Google 才能在桌面版接續同一個角色——這段是帳號管理的提醒（準則〈一〉允許看登入方式的地方），遊戲規則沒有任何差別。
+const PWA_KEY = 'oldland-survivors-pwa'
+const PWA_GAP = [3, 7] // 第 2、3 次自動提示前要隔的天數
+const PWA = { shown: false, t: 0 }
+const pwaStandalone = () => navigator.standalone === true || ['fullscreen', 'standalone', 'minimal-ui'].some((m) => matchMedia(`(display-mode: ${m})`).matches)
+const pwaIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const pwaInApp = () => !!(OLA && OLA.inApp) || /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent)
+const pwaRec = () => { try { return JSON.parse(localStorage.getItem(PWA_KEY) || 'null') || {} } catch (_) { return {} } }
+const pwaPut = (o) => { try { localStorage.setItem(PWA_KEY, JSON.stringify({ ...pwaRec(), ...o })) } catch (_) { } }
+// 這台裝置現在能怎麼裝：'bip' 瀏覽器的安裝視窗｜'ios' 分享 → 加入主畫面｜'' 不能（已經是桌面版、App 內建瀏覽器、不支援的瀏覽器）
+const pwaWay = () => (pwaStandalone() || pwaInApp() ? '' : window.OL_BIP ? 'bip' : pwaIOS() ? 'ios' : '')
+window.addEventListener('appinstalled', () => { window.OL_BIP = null; pwaPut({ done: 1 }); if (PWA.shown && !$('#info').classList.contains('hidden') && $('#infoBody .pwa')) show('#info', false); acctNote('✅ 奧蘭德已經放到桌面，之後從桌面圖示直接開啟。', 7000) })
+if (pwaStandalone()) { pwaPut({ done: 1 }); document.documentElement.classList.add('pwa-app') } // 從桌面圖示開啟的：這台裝置不用再提示（Android 的瀏覽器與桌面版共用這份紀錄）
+// 出征回到城鎮時（enterTown）：手機、可以安裝、還沒裝、沒到次數上限、畫面安靜，才跳出引導
+const pwaQuiet = () => state === 'town' && loaded && !townBusy() && !(Q.busy && Q.busy()) && !RIT.on && !$('#advNote') && !$('#ann') && !ANN.t && !STALL.place && document.visibilityState !== 'hidden'
+function pwaCheck(tries = 0) {
+    if (PWA.shown || PWA.t || !hasTouch) return
+    const r = pwaRec(); if (r.done || (r.n | 0) > PWA_GAP.length || Date.now() < (r.at || 0) || !pwaWay()) return
+    PWA.t = setTimeout(() => {
+        PWA.t = 0
+        if (state !== 'town') return // 又出征了：等下次回城
+        if (!pwaQuiet()) { if (tries < 6) pwaCheck(tries + 1); return } // 正在做別的事（對話、視窗、改版專題）：稍後再試幾次
+        pwaOpen(true)
+    }, tries ? 8000 : 6000)
+}
+const PWA_SHARE = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M8.5 10H6.5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5h-2"/></svg>'
+const PWA_ADD = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>'
+// 安裝引導視窗。auto = 出征回城自動跳出（算一次提示）；手動（設定）不計次數
+function pwaOpen(auto) {
+    const way = pwaWay()
+    if (!way) { acctNote(pwaStandalone() ? '你現在就是從桌面圖示開啟的奧蘭德。' : '這個瀏覽器不能把遊戲放到桌面，請用 Chrome（Android）或 Safari（iPhone）開啟遊戲。', 7000); return }
+    PWA.shown = true
+    if (auto) { const n = (pwaRec().n | 0) + 1; pwaPut({ n, at: Date.now() + (PWA_GAP[n - 1] || 0) * 864e5 }) }
+    hideTip(); joyStop()
+    openInfo('把奧蘭德放到桌面', (body) => {
+        const ico = 'assets/ui/app/icon-192.png', guest = acctGuest()
+        const right = way === 'bip'
+            ? '<div class="pwabtns"><button type="button" class="btn big pwago">安裝奧蘭德</button><button type="button" class="btn pwalater">稍後再說</button></div>'
+            : `<ol class="pwasteps"><li><i>${PWA_SHARE}</i><span>點「分享」</span></li><li class="pwaar" aria-hidden="true">›</li><li><i>${PWA_ADD}</i><span>加入主畫面</span></li><li class="pwaar" aria-hidden="true">›</li><li><i><img src="${ico}" alt=""></i><span>從桌面開啟</span></li></ol>`
+              + '<div class="hint pwafind">找不到「分享」？先點網址列旁的「⋯」</div>'
+              + (guest ? `<div class="pwawarn">⚠ 桌面版要重新登入：先綁定 Google，就能在桌面版接續這個角色${state === 'town' ? '<button type="button" class="btn google pwabind"><b>G</b>綁定 Google</button>' : ''}</div>` : '<div class="hint">第一次從桌面開啟時，用 Google 再登入一次</div>')
+              + '<div class="pwabtns"><button type="button" class="btn pwadone">已經加入了</button><button type="button" class="btn pwalater">稍後再說</button></div>'
+        body.innerHTML = `<div class="pwa ${way}"><div class="pwaL"><div class="pwaicon"><img src="${ico}" alt=""><b>奧蘭德</b></div><p class="pwalead">從桌面一點就開<br>全螢幕出征</p></div><div class="pwaR">${right}</div></div>`
+        const close = () => show('#info', false)
+        body.querySelector('.pwalater').onclick = close
+        const go = body.querySelector('.pwago')
+        if (go) go.onclick = async () => {
+            const e = window.OL_BIP; if (!e) { close(); acctNote('瀏覽器暫時不能安裝，請稍後從設定再試一次。', 6000); return }
+            go.disabled = true; window.OL_BIP = null // 同一個安裝提示只能用一次（瀏覽器之後會再給新的）
+            try { await e.prompt(); const c = await e.userChoice; if (c && c.outcome === 'accepted') pwaPut({ done: 1 }) } catch (x) { console.warn('pwa', x) }
+            close()
+        }
+        const dn = body.querySelector('.pwadone'); if (dn) dn.onclick = () => { pwaPut({ done: 1 }); close() }
+        const bd = body.querySelector('.pwabind'); if (bd) bd.onclick = () => acctLink(bd)
+    })
+}
 // 綁定時這個 Google 帳號已經有自己的遊戲帳號：兩份不合併，讓玩家選
 function linkConflict() {
     openInfo('這個 Google 帳號已經有角色', (body) => {
@@ -16823,6 +16891,7 @@ function lgBuild(ph) {
         const pk = OLA && OLA.parked
         const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => lgGuest(gb))
         add(el, 'p', 'lgNote', OLA ? '兩種方式的角色與進度都保存在伺服器，遊戲內容完全相同。訪客不用註冊，之後可以隨時綁定 Google；綁定後換手機或電腦也能接著玩。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        if (OLA && pwaStandalone() && pwaIOS()) add(el, 'p', 'lgNote pwanote', '📲 iPhone 桌面版的登入和 Safari 分開：用綁定過的 Google 登入，就能接續原本的角色。') // PWA：iOS 的桌面版不共用 Safari 的登入
     } else if (ph === 'sync') {
         add(el, 'h2', 'lgTitle', '連線中')
         add(el, 'div', 'lgSpin')
