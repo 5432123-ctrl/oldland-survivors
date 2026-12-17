@@ -42,7 +42,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德 Beta">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="beta/src/style.css?v=258">
+<link rel="stylesheet" href="beta/src/style.css?v=260">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -131,7 +131,7 @@
 <!-- 登入大廳（新版標題畫面）：影片背景，介面放在影片裡的兩個金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
 <div id="login" class="screen hidden">
   <div class="lstage">
-    <video id="loginVid" muted loop playsinline preload="none" poster="assets/ui/login-bg.jpg" disablepictureinpicture></video>
+    <video id="loginVid" muted loop playsinline preload="none" poster="assets/v2/ui/login-bg.e26c6ad1.jpg" disablepictureinpicture></video>
     <div class="lpanel lp1"><div id="lgMain"></div></div>
     <div class="lpanel lp2">
       <div id="lgFoot">
@@ -380,19 +380,19 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=258"></script>
-<script src="beta/src/atlas.js?v=258"></script>
-<script src="beta/src/config.js?v=258"></script>
-<script src="beta/src/account.js?v=258"></script>
-<script src="beta/src/names.js?v=258"></script>
-<script src="beta/src/net.js?v=258"></script>
-<script src="beta/src/loot.js?v=258"></script>
-<script src="beta/src/quest.js?v=258"></script>
-<script src="beta/src/raid.js?v=258"></script>
-<script src="beta/src/jobadv.js?v=258"></script>
-<script src="beta/src/voice.js?v=258"></script>
-<script src="beta/src/social.js?v=258"></script>
-<script src="beta/src/friend.js?v=258"></script>
-<script src="beta/src/game.js?v=258"></script>
+<script src="beta/src/news.js?v=260"></script>
+<script src="beta/src/atlas.js?v=260"></script>
+<script src="beta/src/config.js?v=260"></script>
+<script src="beta/src/account.js?v=260"></script>
+<script src="beta/src/names.js?v=260"></script>
+<script src="beta/src/net.js?v=260"></script>
+<script src="beta/src/loot.js?v=260"></script>
+<script src="beta/src/quest.js?v=260"></script>
+<script src="beta/src/raid.js?v=260"></script>
+<script src="beta/src/jobadv.js?v=260"></script>
+<script src="beta/src/voice.js?v=260"></script>
+<script src="beta/src/social.js?v=260"></script>
+<script src="beta/src/friend.js?v=260"></script>
+<script src="beta/src/game.js?v=260"></script>
 </body>
 </html>

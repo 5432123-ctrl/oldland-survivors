@@ -239,11 +239,14 @@ def main():
             im = Image.open(os.path.join(SRC, rel)).convert('RGBA')
             files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(im, 'WEBP', lossless=True, quality=100, method=6, exact=True), 'webp')
     for n in BGM: files['audio/' + n + '.mp3'] = enc_bgm(n)
-    # 登入影片：手機用 720p
+    # 登入影片（2026-12-18 換新片）：assets/ui/login-bg.mp4 是 720p 成品（來源 素材包/Login/login_blackground.mp4，已去音軌）；
+    # 一般手機用 854×480 版。兩支與封面圖都用雜湊檔名，換片後不會被舊快取蓋住。
+    files['ui/login-bg.mp4'] = save_hashed('ui/login-bg', open(os.path.join(SRC, 'ui', 'login-bg.mp4'), 'rb').read(), 'mp4')
+    files['ui/login-bg.jpg'] = save_hashed('ui/login-bg', open(os.path.join(SRC, 'ui', 'login-bg.jpg'), 'rb').read(), 'jpg')
     src = os.path.join(SRC, 'ui', 'login-bg.mp4'); tmp = os.path.join(OUT, 'tmp.mp4')
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vf', 'scale=1280:-2', '-c:v', 'libx264', '-profile:v', 'main', '-crf', '26', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart', tmp], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vf', 'scale=854:-2', '-c:v', 'libx264', '-profile:v', 'main', '-crf', '27', '-preset', 'veryslow', '-pix_fmt', 'yuv420p', '-r', '30', '-g', '30', '-an', '-movflags', '+faststart', tmp], check=True)
     data = open(tmp, 'rb').read(); os.remove(tmp)
-    files['ui/login-bg-720.mp4'] = save_hashed('ui/login-bg-720', data, 'mp4')
+    files['ui/login-bg-480.mp4'] = save_hashed('ui/login-bg-480', data, 'mp4')
     # 清掉這次沒有產生的舊檔（雜湊變了的舊版本）
     keep = {n for pages in groups.values() for p in pages for n in p[:2]} | set(files.values())
     for dp, _, fns in os.walk(OUT):

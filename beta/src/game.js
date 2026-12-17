@@ -17222,8 +17222,8 @@ function acctUI() {
 }
 const loginBgStill = () => setOf().q === 'fast' || !!(navigator.connection && navigator.connection.saveData)
 // 登入背景影片（2026-12-17 iOS 穩定性）：離開標題畫面時連來源一起放掉（以前只暫停，影片的解碼器與畫面緩衝整場遊戲都留著；
-// iPhone 的螢幕寬 × 像素比超過 2400，載的是大尺寸版）。回到登入畫面時再接上（檔案在瀏覽器快取裡），封面圖照常顯示。
-function loginVidOn(v) { v._off = false; if (loginBgStill()) return; const big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' }
+// iPhone 的螢幕寬 × 像素比超過 2400，載的是大尺寸版；2026-12-18 換新片：大版 1278×720、小版 854×480，皆去音軌、雜湊檔名）。回到登入畫面時再接上（檔案在瀏覽器快取裡），封面圖照常顯示。
+function loginVidOn(v) { v._off = false; if (loginBgStill()) return; const big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = aurl(big ? 'ui/login-bg.mp4' : 'ui/login-bg-480.mp4'); v.preload = 'auto' }
 function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause(); if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); v._off = true } }
 // GM 管理面板：玩家（查玩家、設定角色、改名、停權）、寄送郵件、發送紀錄。權限由伺服器檢查，這裡只是介面。
 // GMS：面板開著期間的狀態（切換分頁、確認畫面時不會弄丟寫到一半的信）
