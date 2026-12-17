@@ -1,0 +1,7 @@
+{"n":1,"t":2.57,"dg":0,"df":2,"cls":"knight","t0":1797512231743,"load":8,"gt":115,"kills":359,"lvl":14,"end":"town","ms":146304,"gc":{"heapMB":5.6,"totMB":6.4,"nodes":1731,"listeners":204,"docs":1}}
+{"n":2,"t":5.01,"dg":1,"df":2,"cls":"archmage","t0":1797512378383,"load":112,"gt":115,"kills":379,"lvl":15,"end":"town","ms":146428,"gc":{"heapMB":6.1,"totMB":7.2,"nodes":1805,"listeners":207,"docs":1}}
+{"n":3,"t":7.46,"dg":2,"df":2,"cls":"asura","t0":1797512525134,"load":115,"gt":115,"kills":385,"lvl":16,"end":"town","ms":146589,"gc":{"heapMB":7,"totMB":7.9,"nodes":1813,"listeners":207,"docs":1}}
+{"n":4,"t":9.91,"dg":0,"df":2,"cls":"sharpshooter","t0":1797512672057,"load":113,"gt":115,"kills":399,"lvl":14,"end":"town","ms":146430,"gc":{"heapMB":7,"totMB":8.2,"nodes":1788,"listeners":207,"docs":1}}
+{"n":5,"t":12.36,"dg":1,"df":2,"cls":"paladin","t0":1797512818815,"load":113,"gt":115,"kills":378,"lvl":16,"end":"town","ms":146392,"gc":{"heapMB":7.1,"totMB":8.2,"nodes":1809,"listeners":207,"docs":1}}
+{"n":6,"t":14.8,"dg":2,"df":2,"cls":"mage","t0":1797512965544,"load":102,"gt":116,"kills":345,"lvl":14,"end":"town","ms":146349,"gc":{"heapMB":7.4,"totMB":8.4,"nodes":1802,"listeners":207,"docs":1}}
+{"n":7,"t":17.24,"dg":0,"df":2,"cls":"knight","t0":1797513112229,"load":108,"gt":116,"kills":332,"lvl":14,"end":"town","ms":146198,"gc":{"heapMB":7.4,"totMB":8.2,"nodes":1780,"listeners":207,"docs":1}}

@@ -1,0 +1,188 @@
+[
+ {
+  "label": "0m",
+  "scene": "k1_300",
+  "at": "2026-12-17T12:57:11.741Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.065,
+   "p50": 0.1,
+   "p95": 0.1,
+   "max": 0.7
+  },
+  "ren": {
+   "avg": 0.697,
+   "p50": 0.6,
+   "p95": 1.2,
+   "max": 15.8
+  },
+  "tot": {
+   "avg": 0.763,
+   "p50": 0.6,
+   "p95": 1.4,
+   "max": 15.9
+  },
+  "first": {
+   "avg": 1.046,
+   "p50": 0.7,
+   "p95": 1.9,
+   "max": 29.3
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.334,
+   "p50": 13.3,
+   "p95": 13.4,
+   "max": 13.5,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 15.7,
+   "imgMB": 87.2,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 5.2,
+   "totMB": 5.9,
+   "nodes": 1230,
+   "listeners": 193,
+   "docs": 1
+  }
+ },
+ {
+  "label": "15m",
+  "scene": "k1_300",
+  "at": "2026-12-17T13:14:26.291Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.128,
+   "p50": 0.1,
+   "p95": 0.3,
+   "max": 0.4
+  },
+  "ren": {
+   "avg": 0.876,
+   "p50": 0.8,
+   "p95": 1.5,
+   "max": 16.9
+  },
+  "tot": {
+   "avg": 1.004,
+   "p50": 0.9,
+   "p95": 1.6,
+   "max": 17
+  },
+  "first": {
+   "avg": 1.123,
+   "p50": 0.9,
+   "p95": 2,
+   "max": 16.6
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.334,
+   "p50": 13.3,
+   "p95": 13.4,
+   "max": 13.6,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 11.1,
+   "imgMB": 87.2,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 7.6,
+   "totMB": 8.7,
+   "nodes": 1768,
+   "listeners": 207,
+   "docs": 1
+  }
+ },
+ {
+  "label": "reload",
+  "scene": "k1_300",
+  "at": "2026-12-17T13:14:54.042Z",
+  "setup": {
+   "state": "freeze",
+   "cls": "knight",
+   "weapons": {
+    "sword": 10,
+    "flame": 10,
+    "kice": 10,
+    "guard": 10
+   },
+   "enemies": 300
+  },
+  "upd": {
+   "avg": 0.061,
+   "p50": 0.1,
+   "p95": 0.2,
+   "max": 0.2
+  },
+  "ren": {
+   "avg": 0.69,
+   "p50": 0.6,
+   "p95": 1.2,
+   "max": 16.4
+  },
+  "tot": {
+   "avg": 0.751,
+   "p50": 0.6,
+   "p95": 1.2,
+   "max": 16.4
+  },
+  "first": {
+   "avg": 1.075,
+   "p50": 0.8,
+   "p95": 2.2,
+   "max": 30.2
+  },
+  "raf": {
+   "frames": 375,
+   "avg": 13.334,
+   "p50": 13.3,
+   "p95": 13.4,
+   "max": 13.5,
+   "over20": 0,
+   "over33": 0
+  },
+  "mem": {
+   "heapMB": 18.1,
+   "imgMB": 87.2,
+   "pages": 11,
+   "canvas": null
+  },
+  "gc": {
+   "heapMB": 5,
+   "totMB": 5.7,
+   "nodes": 1232,
+   "listeners": 193,
+   "docs": 1
+  }
+ }
+]
