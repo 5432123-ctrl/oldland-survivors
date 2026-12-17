@@ -173,6 +173,16 @@
     <button id="btnTownSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
     <button id="btnTownExit" class="hudbtn" title="返回標題">⌂</button>
   </div>
+  <!-- 大廳角色 HUD：game.js 的 chHud（只讀存檔：職業、JOB、最大生命、金幣、鑽石） -->
+  <div id="chud">
+    <div class="ch-face"><canvas width="64" height="64"></canvas><b class="ch-lv">Lv<span>1</span></b></div>
+    <div class="ch-main">
+      <div class="ch-id"><b class="ch-nm"></b><span class="ch-cls"></span></div>
+      <div class="ch-bar ch-hp"><i></i><em>HP</em><span></span></div>
+      <div class="ch-bar ch-xp"><i></i><em>JOB</em><span></span></div>
+      <div class="ch-cur"><span class="ch-g"><i></i><b>0</b></span><span class="ch-d"><i></i><b>0</b></span></div>
+    </div>
+  </div>
   <div id="townSide">
     <button id="btnBag" class="icobtn" title="道具背包 (I)"><img src="assets/ui/btn-bag.png" alt=""><span>背包</span><i></i></button>
     <button id="btnEquip" class="icobtn" title="角色裝備 (C)"><img src="assets/ui/btn-equip2.png" alt=""><span>裝備</span></button>
