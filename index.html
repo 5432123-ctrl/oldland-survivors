@@ -41,7 +41,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德・內測">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="src/style.css?v=249">
+<link rel="stylesheet" href="src/style.css?v=253">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -172,6 +172,16 @@
     <button id="btnTownMute" class="hudbtn" title="靜音 (M)">♪</button>
     <button id="btnTownSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
     <button id="btnTownExit" class="hudbtn" title="返回標題">⌂</button>
+  </div>
+  <!-- 大廳角色 HUD：game.js 的 chHud（只讀存檔：職業、JOB、最大生命、金幣、鑽石） -->
+  <div id="chud">
+    <div class="ch-face"><canvas width="64" height="64"></canvas><b class="ch-lv">Lv<span>1</span></b></div>
+    <div class="ch-main">
+      <div class="ch-id"><b class="ch-nm"></b><span class="ch-cls"></span></div>
+      <div class="ch-bar ch-hp"><i></i><em>HP</em><span></span></div>
+      <div class="ch-bar ch-xp"><i></i><em>JOB</em><span></span></div>
+      <div class="ch-cur"><span class="ch-g"><i></i><b>0</b></span><span class="ch-d"><i></i><b>0</b></span></div>
+    </div>
   </div>
   <div id="townSide">
     <button id="btnBag" class="icobtn" title="道具背包 (I)"><img src="assets/ui/btn-bag.png" alt=""><span>背包</span><i></i></button>
@@ -370,19 +380,19 @@
   </div>
 </div>
 
-<script src="src/news.js?v=249"></script>
-<script src="src/atlas.js?v=249"></script>
-<script src="src/config.js?v=249"></script>
-<script src="src/account.js?v=249"></script>
-<script src="src/names.js?v=249"></script>
-<script src="src/net.js?v=249"></script>
-<script src="src/loot.js?v=249"></script>
-<script src="src/quest.js?v=249"></script>
-<script src="src/raid.js?v=249"></script>
-<script src="src/jobadv.js?v=249"></script>
-<script src="src/voice.js?v=249"></script>
-<script src="src/social.js?v=249"></script>
-<script src="src/friend.js?v=249"></script>
-<script src="src/game.js?v=249"></script>
+<script src="src/news.js?v=253"></script>
+<script src="src/atlas.js?v=253"></script>
+<script src="src/config.js?v=253"></script>
+<script src="src/account.js?v=253"></script>
+<script src="src/names.js?v=253"></script>
+<script src="src/net.js?v=253"></script>
+<script src="src/loot.js?v=253"></script>
+<script src="src/quest.js?v=253"></script>
+<script src="src/raid.js?v=253"></script>
+<script src="src/jobadv.js?v=253"></script>
+<script src="src/voice.js?v=253"></script>
+<script src="src/social.js?v=253"></script>
+<script src="src/friend.js?v=253"></script>
+<script src="src/game.js?v=253"></script>
 </body>
 </html>

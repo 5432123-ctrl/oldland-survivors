@@ -10927,7 +10927,153 @@ function townHud() {
     let n = 1; for (const o of NET.others.values()) if (o.name !== undefined) n++
     el.textContent = on ? `● 在線 ${n} 人` : (NET.c ? '○ 連線中…（可先單人遊玩）' : '○ 離線')
     el.classList.toggle('off', !on)
+    chHud()
 }
+// ───────────────────────── 大廳角色 HUD（城鎮左上角的角色狀態） ─────────────────────────
+// 只讀既有的存檔資料：職業（myRunCls）、JOB 紀錄（jobRec）、最大生命（和裝備視窗同一個算法 heroHpMax）、save.gold／save.dia。
+// OLDLAND 的永久角色等級就是目前職業的 JOB 等級（頭像上的 Lv）；二轉職業另外列出一轉的等級（提示裡）。
+// 更新：跟著 townHud 每 0.5 秒核對一次，數值有變才動 DOM；只在城鎮裡跑，戰鬥中零成本。
+// 經驗／金幣增加時用補間動畫（自己的 rAF，動完就停）；出征回來進城後延遲一下再播，讓玩家看到經驗條漲上去、升級的那一刻。
+const heroHpMax = (cls) => Math.round(CLASSES[cls].hp + metaLv('hp') * 10 + (gearTotal(cls).st.hp || 0))
+const CH = { el: null, cls: '', spr: '', face: false, nm: '', lv: 0, xp: 0, p: 0, g: -1, d: -1, hp: -1, mx: false, an: null, raf: 0, wait: 0, gs: 0, ds: 0, sig: '' }
+function chInit() {
+    const el = CH.el = $('#chud'); if (!el) return
+    CH.q = (s) => el.querySelector(s)
+    el.onclick = () => { if (state === 'town' && !townBusy()) toggleGear('eq', true) }
+}
+// 頭像：目前外觀（含二轉、王族造型）的站姿第一格，放大到胸像。只在職業／外觀改變或圖集下載完時重畫一次
+function chFace() {
+    const spr = mySpr(), cv = CH.q('canvas'); if (!cv) return
+    if (CH.spr === spr && CH.face) return
+    CH.spr = spr; CH.face = false
+    const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height)
+    if (!atlOk(spr)) { want(heroG(spr)); return }
+    // 每個職業的頭身與帽子高度不同：先把站姿畫到暫存畫布，量出身體中線上的頭頂，再讓頭頂對齊頭像上緣（武器、帽尖伸出中線之外不算）
+    const d = SPR[spr], m = 1.38, s = d.s * m, t = document.createElement('canvas'); t.width = t.height = 160
+    const tc = t.getContext('2d', { willReadFrequently: true }); tc.imageSmoothingEnabled = false
+    if (!blit(tc, spr, 0, 80 - d.ax * d.s, 140 - d.ay * d.s, d.s)) return
+    const px = tc.getImageData(72, 0, 16, 140).data; let top = 70
+    for (let y = 0; y < 140; y++) { let n = 0; for (let x = 0; x < 16; x++) if (px[(y * 16 + x) * 4 + 3] > 120) n++; if (n >= 4) { top = y; break } }
+    const ay = 5 + (140 - top) * m // 腳底在頭像裡的位置
+    c.imageSmoothingEnabled = false
+    CH.face = blit(c, spr, 0, 32 - d.ax * s, ay - d.ay * s, s)
+}
+const chFmt = (n) => Math.max(0, Math.floor(n)).toLocaleString()
+function chHud() {
+    if (state !== 'town' || !save || !save.name) return
+    if (!CH.el) chInit(); if (!CH.el) return
+    const cls = myRunCls(), on = jobOn(), r = on ? jobRec(cls) : null, C = CLASSES[cls]
+    const mx = on && r.lv >= jobMax(cls), need = on ? Math.max(1, jobNeed(r.lv, cls)) : 1
+    const p = on ? r.lv + (mx ? 0 : Math.min(0.999, r.xp / need)) : 0
+    const g = save.gold | 0, d = save.dia | 0, hp = heroHpMax(cls)
+    if (!CH.face || CH.spr !== mySpr()) chFace()
+    // 職業或名字換了（轉職、換帳號）：直接換成新的，不播動畫
+    const swap = CH.cls !== cls || CH.nm !== save.name || CH.g < 0
+    if (swap) {
+        if (CH.an) chAnimEnd()
+        CH.cls = cls; CH.nm = save.name; CH.p = p; CH.lv = on ? r.lv : 0; CH.rl = on ? r.lv : 0; CH.rx = on ? r.xp : 0; CH.mx = mx; CH.g = CH.gs = g; CH.d = CH.ds = d
+        CH.q('.ch-nm').textContent = save.name
+        const ce = CH.q('.ch-cls'); ce.textContent = C.name; ce.style.color = C.c
+        CH.q('.ch-xp').classList.toggle('hidden', !on); CH.q('.ch-lv').classList.toggle('hidden', !on)
+        CH.hp = -1; chDraw(p, mx); chCur(g, d)
+    }
+    if (hp !== CH.hp) { CH.hp = hp; CH.q('.ch-hp span').textContent = hp.toLocaleString() + ' / ' + hp.toLocaleString() }
+    // 提示（桌機滑過）：確切的經驗值與距離下一級
+    const sig = on ? cls + '|' + r.lv + '|' + Math.floor(r.xp) : ''
+    if (sig !== CH.sig) {
+        CH.sig = sig
+        const b0 = C.base && on ? jobRec(C.base) : null
+        CH.el.title = '角色（C）' + (on ? `\n${C.name} JOB Lv ${r.lv}${mx ? '（MAX）' : `\nJOB 經驗 ${chFmt(r.xp)} / ${need.toLocaleString()}（距離下一級 ${chFmt(need - r.xp)}）`}` : '') + (b0 ? `\n一轉 ${CLASSES[C.base].name} JOB Lv ${b0.lv}` : '')
+    }
+    if (swap) return
+    // 經驗增加：補間；金幣、鑽石：數字滾動
+    if (on && p > CH.p + 1e-6) chAnim({ p0: CH.an ? CH.an.cur : CH.p, p1: p, mx, gain: jobXpSpan(cls, CH.rl, CH.rx, r.lv, r.xp) })
+    else if (on && p < CH.p - 1e-6) { if (CH.an) chAnimEnd(); CH.lv = r.lv; chDraw(p, mx) } // 經驗變少（伺服器修正、換存檔）：直接顯示
+    CH.p = p; CH.mx = mx; if (on) { CH.rl = r.lv; CH.rx = r.xp }
+    if (g !== CH.g || d !== CH.d) { chCurAnim(g, d); CH.g = g; CH.d = d }
+}
+// 畫出某個「等級＋進度」（p = 等級 + 這一級的比例）
+function chDraw(p, mx) {
+    const lv = Math.floor(p), f = mx ? 1 : p - lv
+    CH.q('.ch-lv span').textContent = lv
+    CH.q('.ch-xp i').style.width = (f * 100).toFixed(2) + '%'
+    CH.q('.ch-xp span').textContent = mx ? 'MAX' : (Math.floor(f * 1000) / 10).toFixed(1) + '%'
+    CH.el.classList.toggle('max', !!mx)
+}
+function chCur(g, d) { CH.q('.ch-g b').textContent = chFmt(g); CH.q('.ch-d b').textContent = chFmt(d) }
+// 飄字（+經驗、+金幣、+鑽石）：從 HUD 右側、對齊那一列飄出，不蓋住 HUD 裡的其他數字；LEVEL UP 在頭像上。動畫結束就移除
+function chPop(sel, html, cls) {
+    const row = CH.q(sel); if (!row) return
+    const e = document.createElement('b'); e.className = 'ch-pop ' + (cls || ''); e.innerHTML = html
+    if (cls === 'lv') row.appendChild(e)
+    else { e.style.top = (row.offsetTop + row.offsetHeight / 2) + 'px'; CH.el.appendChild(e) }
+    setTimeout(() => e.remove(), 1700)
+}
+function chAnim(o) {
+    const now = performance.now(), delay = Math.max(0, CH.wait - now)
+    const ups = Math.floor(o.p1) - Math.floor(o.p0)
+    CH.an = { p0: o.p0, p1: o.p1, cur: o.p0, mx: o.mx, t0: now + delay, dur: Math.min(3200, 1100 + ups * 650), lv: Math.floor(o.p0), popped: false, gain: (CH.an && !CH.an.popped ? CH.an.gain : 0) + o.gain }
+    chDraw(o.p0, false)
+    if (!CH.raf) CH.raf = requestAnimationFrame(chStep)
+}
+function chStep(t) {
+    CH.raf = 0
+    const a = CH.an; if (!a) return
+    if (state !== 'town') return chAnimEnd()
+    if (t >= a.t0) {
+        if (!a.popped) { // 開始漲的那一刻：飄出這次增加的經驗
+            a.popped = true; CH.el.classList.add('gain')
+            const gained = Math.floor(a.gain)
+            if (gained > 0) chPop('.ch-xp', '+' + gained.toLocaleString() + ' <small>JOB EXP</small>', 'xp')
+            initAudio(); tone(520, 0.12, 'triangle', 0.04, 260)
+        }
+        const k = Math.min(1, (t - a.t0) / a.dur), e = 1 - (1 - k) ** 3
+        const cur = a.cur = a.p0 + (a.p1 - a.p0) * e, lv = Math.floor(cur)
+        if (lv > a.lv) { a.lv = lv; chLvUp(lv) }
+        chDraw(cur, a.mx && k >= 1)
+        if (k >= 1) return chAnimEnd()
+    }
+    CH.raf = requestAnimationFrame(chStep)
+}
+function chAnimEnd() {
+    if (CH.raf) cancelAnimationFrame(CH.raf); CH.raf = 0
+    const a = CH.an; CH.an = null; if (!CH.el) return
+    CH.el.classList.remove('gain')
+    if (a) chDraw(a.p1, a.mx)
+}
+// 從（lv0, xp0）到（lv1, xp1）實際增加了多少 JOB 經驗（飄字用；跨級時把中間每一級的需求加起來）
+function jobXpSpan(cls, lv0, xp0, lv1, xp1) {
+    if (lv1 === lv0) return Math.max(0, xp1 - xp0)
+    let s = jobNeed(lv0, cls) - xp0 + xp1
+    for (let l = lv0 + 1; l < lv1; l++) s += jobNeed(l, cls)
+    return Math.max(0, s)
+}
+function chLvUp(lv) {
+    const b = CH.q('.ch-lv'); b.classList.remove('up'); void b.offsetWidth; b.classList.add('up')
+    CH.el.classList.remove('lvup'); void CH.el.offsetWidth; CH.el.classList.add('lvup')
+    chPop('.ch-face', 'LEVEL UP', 'lv')
+    initAudio(); tone(660, 0.1, 'triangle', 0.07); tone(880, 0.1, 'triangle', 0.07, 0, 0.09); tone(1320, 0.28, 'triangle', 0.07, 0, 0.18)
+}
+// 金幣、鑽石：數字滾到新值（增加時飄出 +N，減少時數字閃一下）
+function chCurAnim(g, d) {
+    const dg = g - CH.g, dd = d - CH.d, now = performance.now(), delay = Math.max(0, CH.wait - now)
+    const go = () => {
+        if (!CH.el) return
+        const up = (dg > 0 ? `<span class="g"><i></i>+${dg.toLocaleString()}</span>` : '') + (dd > 0 ? `<span class="d"><i></i>+${dd.toLocaleString()}</span>` : '')
+        if (up) chPop('.ch-cur', up, 'cur')
+        if (dg < 0) chFlash('.ch-g'); if (dd < 0) chFlash('.ch-d')
+        if (dg > 0 || dd > 0) { initAudio(); tone(1500, 0.05, 'square', 0.025); tone(1900, 0.07, 'square', 0.025, 0, 0.06) }
+        const g0 = CH.gs, d0 = CH.ds, t0 = performance.now(), dur = 700
+        const step = (t) => {
+            const k = Math.min(1, (t - t0) / dur), e = 1 - (1 - k) ** 3
+            CH.gs = g0 + (g - g0) * e; CH.ds = d0 + (d - d0) * e; chCur(CH.gs, CH.ds)
+            if (k < 1 && state === 'town' && CH.g === g && CH.d === d) requestAnimationFrame(step); else if (k >= 1 || state !== 'town') { CH.gs = g; CH.ds = d; chCur(g, d) }
+        }
+        requestAnimationFrame(step)
+    }
+    if (delay) setTimeout(go, delay); else go()
+}
+function chFlash(sel) { const e = CH.q(sel); e.classList.remove('spend'); void e.offsetWidth; e.classList.add('spend') }
 function openInfo(title, build) {
     $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; body.classList.remove('hobox'); build(body); show('#btnInfoX', v101On()); show('#info', true)
 }
@@ -11940,7 +12086,7 @@ function awTownTick() { if (AWT.dirty && !ACCT.dirty && performance.now() - AWT.
 function charStatsHtml(cls) {
     const C = CLASSES[cls], { st: g } = gearTotal(cls), v = (k) => g[k] || 0
     const row = (n, t, gv) => `<div><span>${n}</span><b>${t}${gv ? `<em>(${gv})</em>` : ''}</b></div>`
-    let h = row('最大生命', Math.round(C.hp + metaLv('hp') * 10 + v('hp')), v('hp') ? '+' + v('hp') : '')
+    let h = row('最大生命', heroHpMax(cls), v('hp') ? '+' + v('hp') : '')
         + row('攻擊力', fmtSt(CLS_ATK + v('atk')), v('atk') ? '+' + v('atk') : '')
         + row('傷害', '+' + fmtSt(metaLv('might') * 5 + v('dmg') + (bcOf(cls) === 'mage' && jobOn() ? jobRec('mage').lv : 0)) + '%', v('dmg') ? '+' + v('dmg') + '%' : '')
         + row('防禦', fmtSt(v('def'))) + row('傷害減免', fmtSt(Math.min(50, (CLS_DR[cls] ?? CLS_DR[bcOf(cls)] ?? 0) * 100 + v('dr'))) + '%', v('dr') ? '+' + v('dr') + '%' : '')
@@ -12405,6 +12551,7 @@ function enterTown(fromBattle) {
     const rf = metaRefund(); boxClaim()
     tfSync(); tfPvStop(); awSync()
     if (RAID) RAID.town()
+    CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     playBgm('menu'); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500); refTry()
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
@@ -14495,7 +14642,7 @@ window.addEventListener('pagehide', () => { joyStop(); ckSave() })
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
 // 例外名單裡的元素要自己能點：觸控的 touchstart／touchend 被取消時，手機瀏覽器不會產生 click（團本選卡曾因此在手機上點不動，只能等時間到自動選）
-const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards, #vcd, #vcp')) e.preventDefault() }
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards, #vcd, #vcp, #chud')) e.preventDefault() }
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
@@ -18374,7 +18521,7 @@ if (window.OLFriend) FR = window.OLFriend({
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
 window.__game = { PL, plText, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
-    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 })()
