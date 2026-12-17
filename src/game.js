@@ -248,9 +248,21 @@ function drop(names) {
     }
 }
 const setLoad = {}, setDone = {}
+// 2026-12-17 iOS 穩定性（iPhone Safari「重複發生問題」）：要載一組副本素材之前，先放掉其他副本的素材。
+// 以前是新副本載完、出征那一刻才釋放舊的：在城鎮切換討伐委託的副本、觀戰、換副本出征時，兩組副本圖（解碼後各約 85～95 MB）同時留在記憶體，
+// 加上城鎮其他玩家的職業圖，實測尖峰 373 MB；iOS 會直接結束網頁程序。正在戰鬥用的那一組不動；哥布林的圖頁本來就常駐（城鎮、團本共用），
+// 團本（raid）和哥布林是一起載的，載其中一組時不放另一組。放掉的素材之後要用時 need() 會重新建圖（檔案還在瀏覽器快取裡，不必重新下載）。
+function setTrim(keep) {
+    const cur = G && BATTLE_ST[state] && G.dg && G.dg.set
+    for (const s in DSETS) {
+        if (s === keep || s === 'goblin' || s === cur || (s === 'raid' && keep === 'goblin')) continue
+        if (setDone[s] || setLoad[s]) drop(['set:' + s])
+    }
+}
 // 副本素材（D.set）：出征、觀戰、討伐委託的怪物頭像都會用到
 function loadSet(id) {
     if (!id || !DSETS[id]) return Promise.resolve(true)
+    setTrim(id)
     if (setDone[id]) return Promise.resolve(true)
     return setLoad[id] || (setLoad[id] = need(['set:' + id]).then((ok) => { delete setLoad[id]; if (ok) setDone[id] = true; return ok }))
 }
@@ -12405,7 +12417,26 @@ function enterTown(fromBattle) {
     annCheck() // 大型改版公告（每個帳號每份專題一次）
     if (fromBattle && G && !G.ghost && !G.demo) pwaCheck() // 出征回來：手機玩家引導把遊戲放到桌面（PWA；最多 3 次）
 }
+// 城鎮裡其他玩家的職業圖頁（2026-12-17 iOS 穩定性）：只留「現在城鎮裡有人在用」的職業圖。
+// 以前別人的職業圖要等自己下次出征才釋放：城鎮待久了，看過的職業圖全部留著（13 種職業解碼後約 100 MB）。
+// 現在：沒有任何在城鎮的玩家用到、而且已經 30 秒沒人用的職業圖頁才放掉（出征、下線、換職業的人）；他回到城鎮時，畫的時候會自己背景再載（瀏覽器快取裡還有檔案）。
+// 自己的職業、職業展示廳正在預覽的、勇者資訊正在看的一律保留。每 5 秒檢查一次，只在城鎮裡跑。
+const HGC = { t: 0, idle: new Map() }
+function heroGc(now) {
+    if (now - HGC.t < 5000) return
+    HGC.t = now
+    const use = new Set([heroG(mySpr())])
+    if (crOpenNow() && CR.cls) use.add(heroG(CLASSES[CR.cls].spr))
+    if (CV.on && CV.g) use.add(CV.g)
+    for (const o of NET.others.values()) if (!o.st) use.add(heroG(sprOf(clsAt(o.cls), o.skin)))
+    for (const g in PG) {
+        if (!g.startsWith('hero_') || use.has(g)) { HGC.idle.delete(g); continue }
+        const t0 = HGC.idle.get(g)
+        if (!t0) HGC.idle.set(g, now); else if (now - t0 >= 30000) { HGC.idle.delete(g); drop([g]) }
+    }
+}
 function updateTown(dt) {
+    heroGc(performance.now())
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
     let mx = 0, my = 0, l = 0
     if (!townBusy()) [mx, my, l] = readMove()
@@ -17017,7 +17048,7 @@ function acctUI() {
     const nl = newLogin()
     if (state === 'menu') {
         show('#menu', !nl); show('#login', nl)
-        const v = $('#loginVid'); if (nl && v.paused) v.play().catch(() => { }); else if (!nl && !v.paused) v.pause()
+        const v = $('#loginVid'); if (nl && v.paused) { if (v._off && loaded) loginVidOn(v); v.play().catch(() => { }) } else if (!nl && !v.paused) v.pause()
     }
     if (!nl) return
     const ph = lgPhase()
@@ -17026,7 +17057,10 @@ function acctUI() {
     lgStatus()
 }
 const loginBgStill = () => setOf().q === 'fast' || !!(navigator.connection && navigator.connection.saveData)
-function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause() }
+// 登入背景影片（2026-12-17 iOS 穩定性）：離開標題畫面時連來源一起放掉（以前只暫停，影片的解碼器與畫面緩衝整場遊戲都留著；
+// iPhone 的螢幕寬 × 像素比超過 2400，載的是大尺寸版）。回到登入畫面時再接上（檔案在瀏覽器快取裡），封面圖照常顯示。
+function loginVidOn(v) { v._off = false; if (loginBgStill()) return; const big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' }
+function hideTitle() { show('#menu', false); show('#login', false); const v = $('#loginVid'); if (!v.paused) v.pause(); if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); v._off = true } }
 // GM 管理面板：玩家（查玩家、設定角色、改名、停權）、寄送郵件、發送紀錄。權限由伺服器檢查，這裡只是介面。
 // GMS：面板開著期間的狀態（切換分頁、確認畫面時不會弄丟寫到一半的信）
 const GMX_SRC = ((document.currentScript && document.currentScript.src) || 'src/game.js').replace(/game.js/, 'gm-assets.js') // 和 game.js 同一個目錄、同一個 ?v=
@@ -18180,20 +18214,33 @@ const plOn = () => PL.on && isTester()
 function plFrame(gap, work) { // frame() 每一次真的跑遊戲時呼叫
     if (!plOn()) return
     const now = performance.now(); if (!PL.t0) PL.t0 = now
+    if (state !== PL.lst) plMark(now)
     if (gap > 0 && gap < 1000) { PL.n++; PL.sum += gap; PL.h[Math.min(100, gap | 0)]++; if (gap > 33.4) PL.g33++; if (gap > 50) PL.g50++; if (gap > 100) PL.g100++ }
     PL.wk += work; if (work > PL.wkMax) PL.wkMax = work
     if (now - PL.t0 >= 60000) plRow(now)
 }
-function plRow(now) {
-    const q = (p) => { let k = PL.n * p, i = 0; for (; i < 100; i++) { k -= PL.h[i]; if (k <= 0) break } return i }
+// 解碼後的遊戲圖片（MB，寬 × 高 × 4）
+function plImg() {
     let ipx = 0; const seen = new Set(), add = (im) => { if (im && !seen.has(im)) { seen.add(im); ipx += (im.naturalWidth || im.width || 0) * (im.naturalHeight || im.height || 0) } }
     for (const k in IMG) add(IMG[k]); for (const k in PG) for (const im of PG[k] || []) add(im)
+    return Math.round(ipx * 4 / 1048576)
+}
+// 換畫面（城鎮、出征、觀戰、結算…）時立刻寫一筆（2026-12-17 iOS 穩定性）：頁面被 iOS 結束時，每分鐘那一筆可能來不及寫，
+// 有這一筆才看得出「當掉前在哪個畫面、圖片記憶體多少、城鎮有幾個人」。只有開了效能紀錄的測試帳號會寫。
+function plMark(now) {
+    PL.lst = state
+    PL.rows.push({ ev: 'st', at: new Date().toISOString().slice(11, 19), v: state + ' img ' + plImg() + 'MB ot ' + NET.others.size + ' pg ' + Object.keys(PG).length + ' m ' + Math.round(now / 60000) })
+    if (PL.rows.length > 240) PL.rows.splice(0, PL.rows.length - 240)
+    try { localStorage.setItem('ol-plog', JSON.stringify(PL.rows)) } catch (_) { }
+}
+function plRow(now) {
+    const q = (p) => { let k = PL.n * p, i = 0; for (; i < 100; i++) { k -= PL.h[i]; if (k <= 0) break } return i }
     const pm = performance.memory, g = BATTLE_ST[state] && G ? G : null
     PL.rows.push({
         m: Math.round(now / 60000), st: state, fps: PL.n ? Math.round(1000 * PL.n / PL.sum) : 0, p50: q(0.5), p95: q(0.95), g33: PL.g33, g50: PL.g50, g100: PL.g100,
         wk: PL.n ? +(PL.wk / PL.n).toFixed(1) : 0, wkMax: Math.round(PL.wkMax), ql: QL.lvl, dpr: +DPR.toFixed(2), hz: Math.round(1000 / FP.iv), runs: PL.runs,
         en: g ? g.enemies.length : 0, gm: g ? g.gems.length : 0, fx: g ? g.fx.length : 0, nu: g ? g.nums.length : 0, co: g ? g.corpses.length : 0, sh: g ? g.shots.length + g.eshots.length : 0,
-        img: Math.round(ipx * 4 / 1048576), heap: pm ? Math.round(pm.usedJSHeapSize / 1048576) : -1, cv: PL.cv, an: PL.an, ot: NET.others.size, hid: document.hidden ? 1 : 0
+        img: plImg(), heap: pm ? Math.round(pm.usedJSHeapSize / 1048576) : -1, cv: PL.cv, an: PL.an, ot: NET.others.size, hid: document.hidden ? 1 : 0
     })
     if (PL.rows.length > 240) PL.rows.splice(0, PL.rows.length - 240)
     PL.t0 = now; PL.n = PL.sum = PL.g33 = PL.g50 = PL.g100 = PL.wk = PL.wkMax = PL.cv = PL.an = 0; PL.h.fill(0)
@@ -18202,7 +18249,7 @@ function plRow(now) {
 function plText() { // 複製用：第一行裝置資訊，之後每分鐘一行（欄位名在第二行）
     const n = navigator, s = screen, head = `OLDLAND 效能紀錄 v${BUILD}（?v=${((document.querySelector('script[src*="game.js?v="]') || {}).src || '').split('v=')[1] || ''}） ${n.userAgent} | 螢幕 ${s.width}x${s.height}@${devicePixelRatio} | 記憶體 ${n.deviceMemory || '?'}GB | 核心 ${n.hardwareConcurrency || '?'} | 畫質 ${setOf().q}`
     const cols = ['m', 'st', 'fps', 'p50', 'p95', 'g33', 'g50', 'g100', 'wk', 'wkMax', 'ql', 'dpr', 'hz', 'runs', 'en', 'gm', 'fx', 'nu', 'co', 'sh', 'img', 'heap', 'cv', 'an', 'ot', 'hid']
-    return [head, cols.join(',')].concat(PL.rows.map((r) => (r.ev ? `# ${r.ev} ${r.at} v${r.v}` : cols.map((k) => r[k]).join(',')))).join('\n')
+    return [head, cols.join(',')].concat(PL.rows.map((r) => (r.ev === 'st' ? `# ${r.at} ${r.v}` : r.ev ? `# ${r.ev} ${r.at} v${r.v}` : cols.map((k) => r[k]).join(',')))).join('\n')
 }
 function plCopy(btn) {
     const t = plText(), done = (ok) => { btn.textContent = ok ? '已複製 ✓' : '複製失敗'; setTimeout(() => { btn.textContent = '複製紀錄' }, 1800) }
@@ -18269,7 +18316,7 @@ async function bootLoad() {
     loaded = true
     // 登入背景影片：等遊戲素材載完才下載；一般螢幕用 720p。
     // 2026-12-16 手機效能：畫質選「流暢」，或玩家在瀏覽器／系統開了「節省數據」（Save-Data）時，只顯示靜態背景圖（影片的封面），不下載也不播放影片（省 0.7～1.8 MB 與持續的影片解碼）。
-    if (!loginBgStill()) { const v = $('#loginVid'), big = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) > 2400; v.src = big ? 'assets/ui/login-bg.mp4' : aurl('ui/login-bg-720.mp4'); v.preload = 'auto' }
+    loginVidOn($('#loginVid'))
     $('#loading').textContent = '按 Enter 或點擊「進入城鎮」'; refreshMenu(); LG.phase = ''; acctUI() // 重建面板：職業頭像要等圖片載完
     if (bgmWant) { const k = bgmWant; bgmWant = null; bgmNow = null; playBgm(k) }
     const D = DUNGEONS[save.dgSel | 0]; setTimeout(() => { loadSet((D && D.open && D.set) || 'goblin'); need(['img:grass'], true) }, 300) // 草地：城鎮在超寬螢幕的邊緣也會用到
@@ -18326,7 +18373,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { PL, plText, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { PL, plText, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
