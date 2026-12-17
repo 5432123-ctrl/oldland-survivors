@@ -1,0 +1,88 @@
+{
+ "N": 50,
+ "SEC": 30,
+ "url": "ws://127.0.0.1:18883/mqtt",
+ "connected": 50,
+ "failed": 0,
+ "droppedDuring": 0,
+ "connectMs": {
+  "p50": 3,
+  "p95": 5.5,
+  "max": 5.6
+ },
+ "totalRecvPerSec": 6328,
+ "totalRecvMBps": 2.1,
+ "perPlayerRecvKBps": {
+  "p50": 41.3,
+  "p95": 57.5,
+  "max": 66.4
+ },
+ "perPlayerRecvMsgs": {
+  "p50": 125.9,
+  "max": 155.1
+ },
+ "kinds": {
+  "town_p": {
+   "sentPerSec": 126.1,
+   "recvPerSec": 6177,
+   "deliveryPct": 100,
+   "latP50": 4.4,
+   "latP95": 7.8,
+   "latP99": 9.5,
+   "latMax": 13.2
+  },
+  "raid_p": {
+   "sentPerSec": 43.6,
+   "recvPerSec": 102,
+   "deliveryPct": 77.78,
+   "latP50": 6.3,
+   "latP95": 9.5,
+   "latP99": 10.6,
+   "latMax": 12.7
+  },
+  "raid_s": {
+   "sentPerSec": 14.5,
+   "recvPerSec": 29,
+   "deliveryPct": 66.67,
+   "latP50": 6.5,
+   "latP95": 9,
+   "latP99": 10,
+   "latMax": 11.1
+  },
+  "s": {
+   "sentPerSec": 4.5,
+   "recvPerSec": 9,
+   "deliveryPct": 100,
+   "latP50": 5.9,
+   "latP95": 9.5,
+   "latP99": 10.4,
+   "latMax": 10.4
+  },
+  "c": {
+   "sentPerSec": 0.2,
+   "recvPerSec": 11,
+   "deliveryPct": 100,
+   "latP50": 6.1,
+   "latP95": 8.5,
+   "latP99": 8.6,
+   "latMax": 8.6
+  },
+  "w": {
+   "sentPerSec": 0.2,
+   "recvPerSec": 0,
+   "deliveryPct": 100,
+   "latP50": null,
+   "latP95": null,
+   "latP99": null,
+   "latMax": null
+  }
+ },
+ "perSecTotalMin": 5379,
+ "roles": {
+  "walk": 15,
+  "idle": 15,
+  "dg": 13,
+  "raid": 6,
+  "spec": 1
+ }
+}

@@ -7,10 +7,12 @@
 //   node tools/raid-lag/broker.mjs [port=18883]
 import http from 'node:http'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 
 const PORT = +(process.argv[2] || 18883)
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 const conns = new Set()
+let trace = null, cidN = 0 // 壓力測試的發佈紀錄（GET /trace?file=…）
 const profiles = new Map() // inst → { up, down, jit, stall, stallms }
 const prof = (inst) => profiles.get(inst) || { up: 0, down: 0, jit: 0, stall: 0, stallms: 0, lim: 0, burst: 0 }
 let stats = {}
@@ -70,6 +72,7 @@ function onPacket(c, d) {
     } else if (type === 12) sendFrame(c, Buffer.from([0xD0, 0]))
     else if (type === 3) {
         const tl = (d[i] << 8) | d[i + 1], topic = d.toString('utf8', i + 2, i + 2 + tl)
+        if (trace) trace.write(JSON.stringify([Date.now(), c.cid, c.inst, topic, len - 2 - tl - (((d[0] >> 1) & 3) ? 2 : 0), d[0] & 1]) + '\n') // 壓力測試：記下每則發佈（tools/loadtest/limit-sim.mjs 用流量保護外掛的規則重放）
         const pkt = Buffer.from(d) // 原封不動轉送（QoS 0：標頭一樣）
         const pf = prof(c.inst); if (pf.lim) { // 每條連線發佈頻率上限（模擬公共 broker：超過就丟掉，不排隊）
             const now = Date.now(), cap = pf.burst || pf.lim; c.tok = Math.min(cap, (c.tok == null ? cap : c.tok) + ((now - (c.tokT || now)) / 1000) * pf.lim); c.tokT = now
@@ -82,6 +85,7 @@ const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x')
     if (u.pathname === '/stats') { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ stats, conns: conns.size })) }
     if (u.pathname === '/reset') { stats = {}; return res.end('ok') }
+    if (u.pathname === '/trace') { if (trace) { trace.end(); trace = null } const f = u.searchParams.get('file'); if (f) trace = fs.createWriteStream(f); return res.end('ok') } // ?file=路徑 開始記錄每則發佈；不帶參數＝停止
     if (u.pathname === '/profile') { const q = u.searchParams; profiles.set(q.get('inst'), { up: +q.get('up') || 0, down: +q.get('down') || 0, jit: +q.get('jit') || 0, stall: +q.get('stall') || 0, stallms: +q.get('stallms') || 0, lim: +q.get('lim') || 0, burst: +q.get('burst') || 0 }); return res.end('ok') }
     if (u.pathname === '/hold') { const ms = +u.searchParams.get('ms') || 3000; for (const c of conns) if (c.inst === u.searchParams.get('inst')) c.holdUntil = Date.now() + ms; return res.end('ok') }
     if (u.pathname === '/town') { townBots(+u.searchParams.get('n') || 100, +u.searchParams.get('hz') || 8, +u.searchParams.get('sec') || 60); return res.end('ok') }
@@ -91,7 +95,7 @@ srv.on('upgrade', (req, sock) => {
     const u = new URL(req.url, 'http://x'), key = req.headers['sec-websocket-key']
     sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(key + GUID).digest('base64') + '\r\n' + (req.headers['sec-websocket-protocol'] ? 'Sec-WebSocket-Protocol: mqtt\r\n' : '') + '\r\n')
     sock.setNoDelay(true)
-    const c = { sock, subs: new Set(), inst: u.searchParams.get('inst') || '?', lastUp: 0, lastDn: 0, stallUntil: 0, holdUntil: 0 }
+    const c = { cid: ++cidN, sock, subs: new Set(), inst: u.searchParams.get('inst') || '?', lastUp: 0, lastDn: 0, stallUntil: 0, holdUntil: 0 }
     conns.add(c)
     let buf = Buffer.alloc(0)
     sock.on('data', (chunk) => {
@@ -112,14 +116,14 @@ srv.on('upgrade', (req, sock) => {
 // 假的城鎮玩家（模擬大廳上其他人在城鎮裡跑動）：和遊戲送的 p/<id> 一樣的 JSON 陣列，約 300 位元組
 function townBots(n, hz, sec) {
     const base = 'oldland-survivors/v1/dev/p/'
-    const bots = Array.from({ length: n }, (_, i) => ({ id: 'bot' + i.toString(36) + 'x', x: 400 + Math.random() * 1200, y: 400 + Math.random() * 800, a: Math.random() * 6.28 }))
+    const bots = Array.from({ length: n }, (_, i) => ({ id: 'bot' + i.toString(36) + 'x', kid: 'k' + i.toString(16).padStart(15, '0'), x: 400 + Math.random() * 1200, y: 400 + Math.random() * 800, a: Math.random() * 6.28 }))
     const pad = ['', 0, 0, 0, 0, 0, 0, '', 0, 0, 0, 0, 0, 0, '', '', 0, 0, '', 0, 0, '', 0, '', '', '', 'k0123456789abcde']
     const t0 = Date.now(), tm = setInterval(() => {
         if (Date.now() - t0 > sec * 1000) return clearInterval(tm)
         for (const b of bots) {
             if (Math.random() > hz / 10) continue
             b.a += (Math.random() - 0.5) * 0.4; b.x += Math.cos(b.a) * 12; b.y += Math.sin(b.a) * 9
-            const a = [Math.round(b.x), Math.round(b.y), (b.a * 1.27) & 7, 1, 0, '勇者' + b.id, 0, 0, 0, b.id.length % 4, 0, 0, 0, 0, '', '', 12, 0, '', 0, 0, '', 0, '', '', '', 'k0123456789abcde']
+            const a = [Math.round(b.x), Math.round(b.y), (b.a * 1.27) & 7, 1, 0, '勇者' + b.id, 0, 0, 0, b.id.length % 4, 0, 0, 0, 0, '', '', 12, 0, '', 0, 0, '', 0, '', '', '', b.kid]
             const topic = Buffer.from(base + b.id), body = Buffer.from(JSON.stringify(a)), rl = []; let r = 2 + topic.length + body.length
             do { let d = r % 128; r = (r / 128) | 0; if (r) d |= 128; rl.push(d) } while (r)
             const pkt = Buffer.concat([Buffer.from([0x30, ...rl, topic.length >> 8, topic.length & 255]), topic, body])

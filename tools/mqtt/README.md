@@ -30,7 +30,7 @@ cron 每 5 分鐘 ▶ oldland-mqtt-mon.sh ▶ /var/log/oldland-mqtt-mon.log，�
 
 不需要任何私密金鑰；Telegram 共用 `/etc/oldland-backup/telegram.env`（由經營者設定，腳本只讀取）。
 
-## 流量保護（oldland-limit 外掛，待辦 T-A29；2026-12-16 觀察模式已套用到 VPS，開服前正式啟用）
+## 流量保護（oldland-limit 外掛，待辦 T-A29；2026-12-16 觀察模式、2026-12-17 05:38 UTC 正式啟用，備份 `/root/mqtt-backup/oldland.conf.observe-20261217T053811Z`）
 
 任何拿到登入憑證的人（訪客也是）都能連進來。沒有保護時，一條連線就能用大量小訊息或大訊息灌大廳頻道，broker 會轉送給每一個訂閱者（城鎮約 100 人都訂 `p/#`、`c`…），拖垮手機的流量／電量和 VPS（2 核心，和 LiveKit 語音共用）。
 
