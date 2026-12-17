@@ -2447,8 +2447,17 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 /* 手機直向：城鎮名稱留在左上，HUD 接在下面（右邊是功能按鈕欄） */
 @media (max-width: 620px) and (orientation: portrait) {
   #townTop #townName { position: static; transform: none; text-align: left; }
-  #chud { top: 48px; left: 4px; width: min(262px, calc(100vw - 66px)); }
-  #town #qtrack { top: 140px; } #town #raidChip { top: 140px; left: 4px; }
+  /* 直向空間最少：薄一號的橫條（2026-12-18 創辦人 iPhone 回饋：原尺寸太大、擋住上方村名與在線人數）——頭像縮小、HP 與 JOB 兩條並排、外框變細，放在在線人數下面 */
+  #chud { top: 58px; left: 4px; width: min(236px, calc(100vw - 66px)); gap: 6px; padding: 1px 6px 2px 0; border-width: 6px; border-image-width: 16px; }
+  #chud .ch-face { width: 40px; height: 40px; padding: 3px; } #chud .ch-face canvas { width: 34px; height: 34px; }
+  #chud .ch-lv { bottom: -6px; padding: 0 3px; line-height: 11px; font-size: 8px; } #chud .ch-lv span { margin-left: 1px; font-size: 10px; }
+  #chud .ch-main { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; }
+  #chud .ch-id, #chud .ch-cur { grid-column: 1 / -1; }
+  #chud .ch-id { line-height: 14px; gap: 5px; } #chud .ch-nm { font-size: 12px; letter-spacing: .5px; } #chud .ch-cls { font-size: 10px; letter-spacing: .5px; }
+  #chud .ch-bar { height: 11px; } #chud .ch-bar em, #chud .ch-bar span { font-size: 9px; } #chud .ch-bar em { left: 3px; } #chud .ch-bar span { right: 3px; }
+  #chud .ch-cur { margin-top: 0; gap: 10px; font-size: 11px; line-height: 13px; } #chud .ch-cur > span { gap: 3px; } #chud .ch-cur i { width: 12px; height: 12px; }
+  #chud .ch-pop.lv { font-size: 9px; letter-spacing: 0; }
+  #town #qtrack { top: 124px; } #town #raidChip { top: 124px; left: 4px; }
   /* 右邊是功能按鈕欄：+經驗、+金幣改從 HUD 下方飄出（播放期間 HUD 疊在任務面板上面） */
   #chud .ch-pop.xp, #chud .ch-pop.cur { left: 10px; margin-top: 0; top: calc(100% + 9px) !important; padding: 3px 8px; border: 1px solid var(--gold2); border-radius: 3px; background: #0d0b10e8; box-shadow: 0 2px 6px #000a; } #chud .ch-pop.cur { top: calc(100% + 33px) !important; }
   #chud.gain, #chud:has(.ch-pop) { z-index: 3; }
