@@ -124,14 +124,16 @@ async function run() {
         await sleep(2500)
         if (TOWN) { await fetch(`http://127.0.0.1:${BR}/town?n=${TOWN}&hz=8&sec=${SEC + 120}`); log('town bots', TOWN) }
         // 組隊：1 號建房，其他人用代碼加入並準備，1 號開戰
-        for (const c of inst) await c.ev(`__game.RAID.open()`)
-        await sleep(2500)
-        for (const c of inst) { const left = await c.ev(`(()=>{const b=document.querySelector('[data-a=leave]');if(b){b.click();return 1}return 0})()`).catch(() => 0); if (left) { log('left old room', c.i); await sleep(2500) } } // 上一次中斷留下的隊伍：先離開
-        for (let k = 0; k < 8; k++) { const ok = await inst[0].ev(`(()=>{const b=document.querySelector('[data-a=create]');if(b){b.click();return 1}return 0})()`); if (ok) break; log('no create button', JSON.stringify(await inst[0].ev(`JSON.stringify({msg:__game.RAID.R.msg,room:__game.RAID.R.st&&__game.RAID.R.st.room&&__game.RAID.R.st.room.state,txt:(document.querySelector('#raid')||{}).innerText?.slice(0,240)})`))); await inst[0].shot('nocreate-' + k + '.jpg'); await inst[0].ev(`__game.RAID.open()`).catch(() => { }); await sleep(2500) }
-        await sleep(1500)
-        const code = await inst[0].ev(`__game.RAID.R.st.room.code`); log('room', code)
-        for (const c of inst.slice(1)) { let ok = false; for (let k = 0; k < 6 && !ok; k++) { await c.ev(`(()=>{const i=document.querySelector('#raidCode'),j=document.querySelector('[data-a=join]');if(i&&j){i.value='${code}';j.click()}})()`); await sleep(3500); ok = await c.ev(`(()=>{const b=document.querySelector('[data-a=ready]');if(b){b.click();return true}return !!document.querySelector('[data-a=unready]')})()`); if (!ok) { log('join retry', c.i, await c.ev(`JSON.stringify({msg:__game.RAID.R.msg,room:!!(__game.RAID.R.st&&__game.RAID.R.st.room),txt:(document.querySelector('#raid')||{}).innerText?.slice(0,200)})`)); await c.shot('join-' + c.i + '-' + k + '.jpg') } } }
-        await sleep(3000); await inst[0].ev(`document.querySelector('[data-a=start]').click()`)
+        await sleep(SITE ? 6000 : 0); const inRun = SITE && (await Promise.all(inst.map((c) => c.ev(`!!__game.RAID.B`).catch(() => false)))).every(Boolean)
+        if (inRun) log('rejoined running raid')
+        if (!inRun) for (const c of inst) await c.ev(`__game.RAID.open()`)
+        if (!inRun) await sleep(2500)
+        if (!inRun) for (const c of inst) { const left = await c.ev(`(()=>{const b=document.querySelector('[data-a=leave]');if(b){b.click();return 1}return 0})()`).catch(() => 0); if (left) { log('left old room', c.i); await sleep(2500) } } // 上一次中斷留下的隊伍：先離開
+        if (!inRun) for (let k = 0; k < 8; k++) { const ok = await inst[0].ev(`(()=>{const b=document.querySelector('[data-a=create]');if(b){b.click();return 1}return 0})()`); if (ok) break; log('no create button', JSON.stringify(await inst[0].ev(`JSON.stringify({msg:__game.RAID.R.msg,room:__game.RAID.R.st&&__game.RAID.R.st.room&&__game.RAID.R.st.room.state,txt:(document.querySelector('#raid')||{}).innerText?.slice(0,240)})`))); await inst[0].shot('nocreate-' + k + '.jpg'); await inst[0].ev(`__game.RAID.open()`).catch(() => { }); await sleep(2500) }
+        if (!inRun) await sleep(1500)
+        const code = inRun ? '' : await inst[0].ev(`__game.RAID.R.st.room.code`); if (!inRun) log('room', code)
+        if (!inRun) for (const c of inst.slice(1)) { let ok = false; for (let k = 0; k < 6 && !ok; k++) { await c.ev(`(()=>{const i=document.querySelector('#raidCode'),j=document.querySelector('[data-a=join]');if(i&&j){i.value='${code}';j.click()}})()`); await sleep(3500); ok = await c.ev(`(()=>{const b=document.querySelector('[data-a=ready]');if(b){b.click();return true}return !!document.querySelector('[data-a=unready]')})()`); if (!ok) { log('join retry', c.i, await c.ev(`JSON.stringify({msg:__game.RAID.R.msg,room:!!(__game.RAID.R.st&&__game.RAID.R.st.room),txt:(document.querySelector('#raid')||{}).innerText?.slice(0,200)})`)); await c.shot('join-' + c.i + '-' + k + '.jpg') } } }
+        if (!inRun) { await sleep(3000); await inst[0].ev(`document.querySelector('[data-a=start]').click()`) }
         let ok = false; for (let k = 0; k < 60 && !ok; k++) { await sleep(500); ok = (await Promise.all(inst.map((c) => c.ev(`!!__game.RAID.B`).catch(() => false)))).every(Boolean) }
         if (!ok) { for (const c of inst) await c.shot('fail-raid-' + c.i + '.jpg'); throw new Error('raid did not start') }
         log('raid started'); if (NORW) log('rw', JSON.stringify(await Promise.all(inst.map((c) => c.ev(`(__game.RAID.R.st && __game.RAID.R.st.room && __game.RAID.R.st.room.mem || []).map((m) => (m.me ? '*' : '') + m.s + ':' + m.w).join(' ')`).catch(() => '?')))))
@@ -163,6 +165,7 @@ async function run() {
         fs.writeFileSync(path.join(outDir, name + '.json'), JSON.stringify(res))
         log('saved', path.join(outDir, name + '.json'), 'final', JSON.stringify(final))
         for (const c of inst) await c.shot('end-' + name + '-' + c.i + '.jpg').catch(() => { })
+        if (SITE) { for (let k = 0; k < 72; k++) { const res = await inst[0].ev(`(()=>{const B=__game.RAID.B;return B&&B.S?B.S.res||'':__game.gstate})()`).catch(() => '?'); if (res && res !== '?') { log('fight end', res); break } await sleep(5000) } await sleep(10000); log('after end', JSON.stringify(await Promise.all(inst.map((c) => c.ev(`__game.gstate`).catch(() => '?'))))) }
     } finally { for (const c of inst) c.close() }
     process.exit(0)
 }
