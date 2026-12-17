@@ -9256,6 +9256,7 @@ function voidOver(won) {
         + (won && G.run && G.run.board && WH.got.length ? '<div class="hint">討伐寶箱演習結果（未發放）：' + WH.got.map(([k, n]) => { const I = ITEMS[k]; return I ? `<span style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}${n > 1 ? ' ×' + n : ''}</span>` : '' }).filter(Boolean).join('、') + '</div>' : '')
     if (G.bd) $('#overLoot').innerHTML += '<div class="hint" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><span style="align-self:center">再打一次：</span>' + (G.bd.full ? '<button class="btn" data-bd="3">完整副本</button>' : '') + '<button class="btn" data-bd="2">新版王戰</button>' + (G.dg.id === 'goblin' ? '<button class="btn" data-bd="1">AI 版</button>' : '') + '<button class="btn" data-bd="0">原版</button></div>'
     G.gold = 0; show('#btnEndless', false); show('#over', true); playBgm('menu')
+    overAuto(G.bd ? 0 : won ? 10 : G.quit ? 3 : 6) // BOSS 演習（測試工具）有「再打一次」：不自動回城
 }
 function bdStats() {
     const b = G.bd, S = G.stat || {}, m = b.m || (G.boss && G.boss.m), sec = b.t0 ? Math.max(0, (b.t1 || G.t) - b.t0) : 0
@@ -9360,6 +9361,7 @@ function spinCost(pay, i) {
 }
 const spinLeft = () => Math.max(0, spinMax() - (G.run.spins | 0)) // 還能付費轉動幾次
 const canSpin = () => spinLeft() > 0 && (spinCost('gold') > 0 || spinCost('dia') > 0)
+const canAfford = () => canSpin() && ['gold', 'dia'].some((k) => { const c = spinCost(k); return c > 0 && (save[k] | 0) >= c }) // 付得起再轉一次（付不起就不算「要做決定」：轉盤結束直接結算）
 const WH_WHY = { gold: '金幣不足。', dia: '鑽石不足。', stale: '存檔正在同步，請再按一次。', limit: '這一場已經不能再轉了。', noboard: '找不到這一場的盤面，請稍後再試。', norun: '這一場已經結算了。', off: '目前不開放這種轉動方式。', banned: '帳號已被停權。', net: '連線中斷，沒有扣款，請再試一次。' }
 const WH_N = LOOT.BOARD_N, WH_SIDE = 6
 const DIA_IMG = '<img class="dic" src="assets/items/dia.png" alt="鑽石">'
@@ -9379,6 +9381,7 @@ function openWheel(auto) {
     // 伺服器還沒回覆盤面（連線慢或中斷）：再問一次（伺服器對同一場的終局王只會擲一次，盤面也不會變）
     else if (R.srv) R.q = R.q.then(() => runEnsure(R)).then(() => (R.id ? OLA.rpc('run_drop', potArg({ p_run: R.id, p_src: 'lord' })) : null)).then((r) => { if (r && r.ok) boardSet(R, r) }).catch((e) => console.warn('wheel', e))
     if (auto) WH.n = 1, whStep() // 時間到自動開：盤面到了就直接轉
+    else if (!WH.drawn) { const tok = WH.tok; WH.timer = setTimeout(() => { if (WH.on && !WH.drawn && WH.tok === tok) whClose(true) }, 15000) } // 手動打開但盤面一直沒到（約 15 秒）：和自動開一樣先結算，獎勵由伺服器在結算時補發（不會卡在寶箱畫面）
 }
 function whDraw() {
     const R = G.run, cells = R.board; if (!WH.on || !cells) return
@@ -9394,12 +9397,11 @@ function whDraw() {
     h += `<div class="wmid"><img src="assets/items/bchest.png" alt=""><div class="wt">討伐寶箱</div><div class="wb">${G.df.names.lord}・${R.void ? '演習盤面（不發放）' : '這一場的盤面'}</div>`
         + `<div class="wodds">${sum.join('')}${mis.join('')}</div>`
         + `<div id="whRes" class="wres">每格下方是每次轉動的取得機率</div><div id="whGot" class="wgot"></div>`
-        + `<div class="wbtns"><button id="whBtn" class="btn big">${WH.n ? '轉動中…' : '免費開啟'}</button><button id="whEnd" class="btn big wend hidden">${R.void ? '前往結算' : '領取並結算'}</button></div>`
+        + `<div class="wbtns"><button id="whBtn" class="btn big">${WH.n ? '轉動中…' : '免費開啟'}</button></div>`
         + `<div id="whPays" class="wbtns wpays hidden"></div>`
         + `<small id="whNote" class="wfree">${whNote()}</small></div>`
     $('#wheelGrid').innerHTML = h
     const b = $('#whBtn'); b.onclick = whGo; if (WH.n) b.disabled = true
-    $('#whEnd').onclick = whEnd
     whLight()
 }
 // 轉動規則與狀態（盤面下方）：價格、剩餘次數、持有的金幣與鑽石
@@ -9441,13 +9443,14 @@ function whStopAt() {
     const el = document.querySelector(`#wheelGrid .wc[data-i="${WH.stop}"]`); if (el) el.classList.add('win')
     $('#whRes').innerHTML = `第 ${WH.k} 次・獲得 <b style="color:${RARITY[q][1]}">${I.name}${c[1] > 1 ? ' ×' + c[1] : ''}</b> <small>（機率 ${whPct(c[2])}）</small>`
     whGotHtml()
-    const b = $('#whBtn'); b.disabled = false; b.textContent = canSpin() ? '收下，回到戰場' : '收下'; b.onclick = () => whClose(false)
-    show('#whEnd', true)
+    // 2026-12-18 離場簡化：轉盤結束就直接結算（不再回到戰場等倒數）。還能付費再轉＝玩家真的要做決定：留「再轉」與「收下並結算」；
+    // 不能再轉：短暫停留讓玩家看清楚轉到什麼，自動前往結算（按「收下」可以立刻走）
+    const more = canAfford(), b = $('#whBtn'); b.disabled = false; b.textContent = more ? '收下並結算' : '收下'; b.onclick = () => whClose(false)
     whPayBtn()
     const hi = q >= 3
     tone(523, 0.14, 'triangle', 0.1); tone(659, 0.14, 'triangle', 0.1, 0, 0.1); tone(784, 0.14, 'triangle', 0.1, 0, 0.2); tone(1047, hi ? 0.2 : 0.5, 'triangle', 0.1, 0, 0.3)
     if (hi) { tone(1319, 0.2, 'triangle', 0.1, 0, 0.45); tone(1568, 0.7, 'triangle', 0.1, 0, 0.6); sfx('monster-landing', 0.5, 0) }
-    if (WH.auto) { const tok = ++WH.tok; setTimeout(() => { if (WH.on && WH.done && WH.tok === tok) whClose(false) }, canSpin() ? 12000 : 2600) } // 時間到自動開：可以再轉時多留一點時間
+    if (WH.auto || !more) { const tok = ++WH.tok; setTimeout(() => { if (WH.on && WH.done && !WH.paying && WH.tok === tok) whClose(false) }, more ? 12000 : 2600) } // 不能再轉：2.6 秒後自動結算；時間到自動開的：可以再轉時多留一點時間
 }
 // 這一場轉盤累積的獎勵
 function whGotHtml() {
@@ -9470,7 +9473,7 @@ async function whPay(pay) {
     const R = G.run
     if (!WH.on || !WH.done || !canSpin() || WH.paying || R.void) return // 演習場次不能付費再轉（不扣真實金幣或鑽石）
     const c = spinCost(pay); if (!c || (save[pay] | 0) < c) return
-    WH.paying = true; WH.tok++; whPayBtn(pay); $('#whBtn').disabled = true; $('#whEnd').disabled = true
+    WH.paying = true; WH.tok++; whPayBtn(pay); $('#whBtn').disabled = true
     let r, err = ''
     if (R.srv) {
         try {
@@ -9485,25 +9488,21 @@ async function whPay(pay) {
     } else { save[pay] = (save[pay] | 0) - c; persist(); R.wheelP = LOOT.rollBoard(R.board) } // 訪客：本機扣款、本機擲骰
     WH.paying = false
     if (!WH.on) return
-    $('#whEnd').disabled = false
     if (err) { $('#whRes').innerHTML = `<span class="wbad">${err}</span>`; $('#whBtn').disabled = false; whPayBtn(); return }
     R.spins = (R.spins | 0) + 1
     tone(988, 0.08, 'square', 0.05); tone(1319, 0.12, 'square', 0.05, 0, 0.07)
     Object.assign(WH, { k: WH.k + 1, stop: -1, left: -1, done: false, n: 1 })
-    const b = $('#whBtn'); b.textContent = '轉動中…'; b.disabled = true; show('#whEnd', false); $('#whPays').classList.add('hidden'); $('#whRes').textContent = '　'
+    const b = $('#whBtn'); b.textContent = '轉動中…'; b.disabled = true; $('#whPays').classList.add('hidden'); $('#whRes').textContent = '　'
     const n = $('#whNote'); if (n) n.innerHTML = whNote()
     whStep()
 }
-// 領取並結算：收下這場轉到的所有獎勵，直接結算（結算畫面可以返回城鎮）
-function whEnd() {
-    if (!WH.on || !WH.done || WH.paying) return
-    whClose(false); if (state === 'play' && !G.over) endRun()
-}
+// 收下並結算：轉盤一結束就結算（2026-12-18 起不回到戰場）。等不到盤面（lost）也一樣結算：獎勵由伺服器在結算時補發（wheelLate）
 function whClose(lost) {
-    if (!WH.on) return
+    if (!WH.on || WH.paying) return
     clearTimeout(WH.timer); WH.on = false; show('#wheel', false); state = 'play'
     if (lost) { G.wheelDone = true; G.wheelLate = true }
-    if (WH.auto || G.endT <= 0) victory()
+    G.endT = 0; show('#endbar', false)
+    if (G.won && !G.over) victory()
 }
 
 // ── 結算
@@ -9520,6 +9519,22 @@ function lootMailHtml(items) {
     return `<div class="lootmail"><b>📮 背包空間不足，部分戰利品已寄至信箱，請於 48 小時內領取。</b><small>逾期未領取的附件將會消失。</small><div class="lmi">`
         + [...m].map(([k, n]) => { const I = ITEMS[k]; return `<span style="color:${RARITY[I.q || 0][1]}">${I.name}${n > 1 ? ' ×' + n : ''}</span>` }).join('') + '</div></div>'
 }
+// ── 結算畫面的離場（2026-12-18 簡化戰鬥結算與離場流程）
+// 結算畫面只有一個動作「返回城鎮」（不再有「再戰一場」）；結算完成（按鈕可以按）之後自動倒數回城：
+// 撤退 3 秒、倒下 6 秒、勝利 10 秒、團本 20 秒（有隊友名單與加戰友）。碰一下結算視窗（看戰利品、捲動、加戰友）就停止倒數，改由玩家自己按。
+// 結算還沒完成、分頁在背景、新手指引的說明條在畫面上時不數；倒數只決定「什麼時候回城」，不影響結算內容。
+const OVR = { n: 0, tm: 0 }
+function overAuto(secs) { overStop(); if (secs > 0) { OVR.n = secs | 0; OVR.tm = setInterval(overTick, 1000) } overBtn() }
+function overTick() {
+    if (state !== 'over' || $('#over').classList.contains('hidden')) return overStop()
+    if ($('#btnMenu').disabled || SETTLE.busy || document.hidden || document.querySelector('#over .qstrip')) return overBtn()
+    if (--OVR.n <= 0) overLeave(); else overBtn()
+}
+function overStop() { clearInterval(OVR.tm); OVR.tm = 0; overBtn() }
+function overBtn() { const b = $('#btnMenu'); if (b) b.textContent = OVR.tm && !b.disabled && !document.querySelector('#over .qstrip') ? `返回城鎮（${OVR.n}）` : '返回城鎮' }
+function overLeave() { overStop(); if (!$('#btnMenu').disabled) enterTown(true) }
+$('#over').addEventListener('pointerdown', (e) => { if (OVR.tm && !e.target.closest('#btnMenu')) overStop() })
+$('#over').addEventListener('wheel', () => { if (OVR.tm) overStop() }, { passive: true })
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
@@ -9553,7 +9568,7 @@ async function settleSrv(won, args) {
 function settle(won) {
     const R = G.run, el = $('#overLoot'); G.over = true; show('#endbar', false)
     if (!R) { el.innerHTML = ''; return }
-    const btns = (on) => { $('#btnRetry').disabled = !on; $('#btnMenu').disabled = !on }
+    const btns = (on) => { $('#btnMenu').disabled = !on; overBtn() }
     if (!R.srv) {
         const r = settleLocal(); persist()
         el.innerHTML = lootHtml(G.lootDone, (r.boxed ? `背包已滿：${r.boxed} 件放進暫存箱` : '') + (r.sold ? `　放不下的已折成 ◉ ${r.sold}` : ''))
@@ -13281,10 +13296,22 @@ function gameOver() {
     show('#pause', false); show('#chest', false); show('#levelup', false)
     jobGain(); if (!G.gearOn) bankStones(); $('#overStats').innerHTML = statsHtml(); if (G.gearOn && !G.ghost) settle(false); bankRun()
     show('#btnEndless', false); show('#over', true); playBgm('menu'); Q.emit('run:end', false)
+    overAuto(G.quit ? 3 : 6) // 撤退：結算完成就回城；倒下：多留一點時間看戰利品
+}
+// 討伐完成後全場戰利品本來就會自動吸過來（G.vac）：轉盤結束就直接結算時，還在地上或飛行中的金幣、藥水照撿起來的規則收下，
+// 不會因為提早結算而少拿（裝備與強化石在掉落時伺服器就記好了）
+function vacSweep() {
+    if (!G || !G.vac || !G.items) return
+    for (let i = G.items.length - 1; i >= 0; i--) {
+        const it = G.items[i]
+        if (it.type === 'coin') { G.items.splice(i, 1); G.gold += Math.ceil(it.v * G.st.greed); if (G.stat) G.stat.cP += it.v }
+        else if (it.type === 'potion') { G.items.splice(i, 1); potPick(it) }
+    }
 }
 function victory() {
     if (state !== 'play' && state !== 'levelup') return
     if (G.run && G.run.void) return voidOver(true)
+    vacSweep()
     ckEnd()
     show('#levelup', false)
     state = 'over'; save.wins++
@@ -13308,6 +13335,7 @@ function victory() {
     if (G.run && G.run.ng && G.run.ng.n > 0) $('#overStats').innerHTML += `<div class="ngwin"><span>死騎降臨</span><b style="color:#ffb070">死亡騎士守護了你的第一場討伐。下一次，靠你自己。</b></div>`
     if (G.gearOn && !G.ghost) settle(true); bankRun()
     show('#btnEndless', !G.gearOn); show('#over', true); Q.emit('run:end', true) // 掉落系統：擊敗終局王 60 秒後結算，沒有無盡模式
+    overAuto(G.gearOn ? 10 : 0) // 舊制（沒有掉落系統）還能選無盡模式：不自動回城
     tone(523, 0.2, 'triangle', 0.12); tone(659, 0.2, 'triangle', 0.12, 0, 0.18); tone(784, 0.2, 'triangle', 0.12, 0, 0.36); tone(1047, 0.6, 'triangle', 0.12, 0, 0.54)
 }
 function togglePause() {
@@ -14489,7 +14517,6 @@ function openRename() {
 // 舊標題畫面（帳號系統公開前，一般玩家看到的）：名字直接從輸入框拿
 function oldStart() { save.name = cleanText($('#nameIn').value, 12) || save.name || '勇者' + String(1000 + ((Math.random() * 9000) | 0)); $('#nameIn').value = save.name; persist(); enterTown(false) }
 $('#btnStart').onclick = oldStart
-$('#btnRetry').onclick = () => (G && G.run && G.run.bd ? bossDrill(G.bd.full ? 3 : bdVer(G.bd), G.dfi, G.dgi) : startGame())
 // GM 觀戰時的傳奇事件入口：和營運管理的「傳奇事件」分頁走同一個伺服器函式（立即觸發、死亡騎士 90 秒、發廣播）；要改設定或取消到分頁裡操作
 $('#btnWatchLg').onclick = () => {
     const run = WATCH.rid, name = WATCH.name; if (!isGM() || !run || state !== 'watch') return
@@ -14501,7 +14528,7 @@ $('#btnWatchLg').onclick = () => {
 }
 $('#btnWatchExit').onclick = () => { if (performance.now() - WATCH.t0 > 500) watchStop('') }
 for (const b of document.querySelectorAll('#watchBar [data-cheer]')) b.onclick = () => cheerSend(+b.dataset.cheer)
-$('#btnMenu').onclick = () => enterTown(true)
+$('#btnMenu').onclick = () => overLeave()
 $('#btnTfTest').onclick = () => tfTest()
 $('#btnBeamPv').onclick = () => { togglePause(); beamPreview() }
 $('#btnQuit').onclick = () => { if (G.run && G.run.void) { G.quit = true; voidOver(false); return } if (G.gearOn && !G.ghost) { G.quit = true; gameOver(); return } jobGain(); bankRun(); enterTown(true) } // 掉落系統：撤退也要結算（已經掉的戰利品照樣帶回）
@@ -18508,6 +18535,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     sprTo: (c, key, act, dir, frame, x, y, scale = 1) => { const d = SPR[key]; if (!d) return false; const k = d.split ? key + '_' + act : key, a = ATL[k], s = d.s * scale; if (!a) return false; return blit(c, k, ((d.split ? 0 : ROW[act]) + dir) * a.cols + frame, x - d.ax * s, y - d.ay * s, s) }, // 團本入口：把角色／BOSS 畫到別的畫布
     dgName: (id, df) => { const D = DUNGEONS.find((x) => x.id === id); return (D ? D.name : id) + '・' + (DFN3[df] || '') }, enterTown, chatLine, initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), peek: (n) => cvOpen(n), clean: (t) => cleanText(t, 20), blocked: (v) => socBlocked(v),
+    overAuto, // 結算畫面自動倒數回城（團本結算也用）
     friends: () => (FR ? FR.onlineTown() : []), frInvited: (v) => !!FR && FR.invited(v), frInvite: (v, n) => (FR ? FR.raidInvite(v, n) : null), frBtn: (n) => (FR && FR.rel(n) !== 'fr' ? FR.btnHtml(n, 'btn frmini') : ''), // 戰友：等待室邀請在線戰友、結算畫面加戰友
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }

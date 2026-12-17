@@ -507,7 +507,6 @@ window.OLRaid = function (E) {
         const c = E.net(); if (c) c.sub('r/' + B.tk + '/#')
         fxHook()
         E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; rage(0); $('#raidDn').textContent = ''; cdSet('')
-        E.show('#btnRetry', true)
         E.playBgm('boss'); E.banner('討伐隊集結・' + D.name)
         const mine = rm.mem.find((m) => m.me); B.norw = !!(mine && mine.w === 'none') // 無獎勵挑戰：開場選卡結束後提示一次（選卡畫面會擋住提示）
         bossEnt()
@@ -558,7 +557,6 @@ window.OLRaid = function (E) {
         B = null; R.next = null
         if ($('#raidHud')) { E.show('#raidHud', false); E.show('#raidMenu', false); rage(0) }
         if ($('#over')) $('#over').classList.remove('raid')
-        if ($('#btnRetry')) E.show('#btnRetry', true)
         if (R.open) close()
     }
     function town() { stop(); R.pollT = 99; R.known = R.known && R.on; chip() }
@@ -1332,9 +1330,9 @@ window.OLRaid = function (E) {
         }
         if (r.week) h += `<div class="hint">本週討伐：${r.week.fu + r.week.pu} / ${r.week.free + r.week.extra} 次${r.week.cost == null ? '（已達上限）' : +r.week.cost > 0 ? `，下一次需要 ◆ ${r.week.cost}` : `，還有 ${r.week.free - r.week.fu} 次免費`}</div>`
         $('#overLoot').innerHTML = h
-        E.show('#btnRetry', false); E.show('#btnEndless', false); E.show('#pause', false)
+        E.show('#btnEndless', false); E.show('#pause', false)
         $('#over').classList.add('raid')
-        E.state = 'over'; G.over = true; E.joyStop(); E.show('#over', true); E.playBgm('menu')
+        E.state = 'over'; G.over = true; E.joyStop(); E.show('#over', true); E.playBgm('menu'); if (E.overAuto) E.overAuto(20) // 結算畫面只有「返回城鎮」：自動倒數回城（碰一下畫面就停，方便加戰友、慢慢看）
     }
     function menu() { const m = $('#raidMenu'); if (!m || !B || B.shown) return; E.show('#raidMenu', m.classList.contains('hidden')) }
     function leaveFight() {
