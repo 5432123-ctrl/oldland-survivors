@@ -191,16 +191,16 @@ ok(lg.find((x) => x.ev === 'fuse').c === tot + 2 && lg.find((x) => x.ev === 'sum
 ok((await db.query(`select count(*)::int c from public.audit_log where action in ('soul_summon', 'soul_fuse') and actor = $1`, [T])).rows[0].c >= tot + 2 + 5, '招魂與融合都有稽核紀錄')
 
 // ── 5. 買卷軸
-await setSave(T, mkSave({ gold: 1e6, uid: 900, bag: bagOf([{ u: 1, k: 'tfscroll', n: 1 }]) })); await setTw(T, { gold: 1000, sc: 1 }); s = await sv(T)
+await setSave(T, mkSave({ gold: 1e6, uid: 900, bag: bagOf([{ u: 1, k: 'tfscroll', n: 1 }]) })); await setTw(T, { gold: 10 * TF.price, sc: 1 }); s = await sv(T)
 r = await call(T, 'tf_buy', { p_n: 0, p_rev: s.rev }); ok(!r.ok && r.reason === 'bad', '買 0 張：拒絕', r)
 r = await call(T, 'tf_buy', { p_n: 100, p_rev: s.rev }); ok(!r.ok && r.reason === 'bad', '一次買超過上限：拒絕', r)
 r = await call(T, 'tf_buy', { p_n: 11, p_rev: s.rev }); ok(!r.ok && r.reason === 'gold' && (await sv(T)).data.gold === 1e6, '測試金幣不夠：拒絕（存檔有錢也不扣）', r)
 r = await call(T, 'tf_buy', { p_n: 3, p_rev: s.rev })
-ok(r.ok && r.tw.gold === 1000 - 3 * TF.price && r.tw.sc === 4 && cnt(r.data, 'tfscroll') === 1 && r.data.gold === 1e6 && r.rev === s.rev + 1 && JSON.stringify((await sv(T)).data) === JSON.stringify(s.data), '買 3 張招魂幡（Beta）：扣測試金幣、招魂幡進測試錢包；存檔金幣與背包不變', r)
+ok(r.ok && r.tw.gold === 7 * TF.price && r.tw.sc === 4 && cnt(r.data, 'tfscroll') === 1 && r.data.gold === 1e6 && r.rev === s.rev + 1 && JSON.stringify((await sv(T)).data) === JSON.stringify(s.data), '買 3 張招魂幡（Beta）：扣測試金幣、招魂幡進測試錢包；存檔金幣與背包不變', r)
 r = await call(T, 'tf_buy', { p_n: 3, p_rev: s.rev }); ok(!r.ok && r.reason === 'stale', '重送：stale', r)
 await db.query(`update public.soul_tdia set g = 1e6, sc = 998 where user_id = $1`, [T]); s = await sv(T)
 r = await call(T, 'tf_buy', { p_n: 2, p_rev: s.rev }); ok(!r.ok && r.reason === 'full' && (await tw(T)).sc === 998, '測試招魂幡上限 999：超過就拒絕', r)
-await setTw(T, { gold: 1000 - 3 * TF.price, sc: 4 })
+await setTw(T, { gold: 7 * TF.price, sc: 4 })
 
 // ── 6. 帶變身出征
 const runs = async (u) => (await db.query(`select id, tf, tfk, env from public.runs where user_id = $1 order by started_at`, [u])).rows
@@ -363,7 +363,7 @@ await db.query(`update public.stalls set closed_at = now() where id = $1`, [stl]
 // ── 9. GM 統計與開關
 r = await call(G, 'gm_tf_stats', { p_days: 7 })
 const sp = (k) => r.spend.filter((x) => x.kind === k && x.role === 'tester').reduce((a, x) => ({ ops: a.ops + x.ops, pulls: a.pulls + x.pulls, gold: a.gold + x.gold, dia: a.dia + x.dia, tdia: a.tdia + (x.tdia || 0), tgold: a.tgold + (x.tgold || 0) }), { ops: 0, pulls: 0, tdia: 0, tgold: 0, gold: 0, dia: 0 })
-ok(r.on.prod === 'off' && r.pub === false && r.own.slime === 2 && r.users === 2 && r.log.some((x) => x.ev === 'fuse' && x.q === 0 && x.c === tot + 2) && r.log.some((x) => x.ev === 'buy' && x.gold === 300) && r.runs.find((x) => x.env === 'beta').tf === 2
+ok(r.on.prod === 'off' && r.pub === false && r.own.slime === 2 && r.users === 2 && r.log.some((x) => x.ev === 'fuse' && x.q === 0 && x.c === tot + 2) && r.log.some((x) => x.ev === 'buy' && x.gold === 3 * TF.price) && r.runs.find((x) => x.env === 'beta').tf === 2
     && r.held.tc_glord >= 3 && r.held.tfscroll === 5 && r.top.some((x) => x.name === 'tt') && r.fuse.length > 0 && r.forms.slime >= 2 && r.tier['0'] === 2 && r.tier['4'] >= 1, 'GM 統計：開關、流水、融合分布、收藏、魂魄庫存量、招魂幡存量、使用率、集中度', { users: r.users, forms: r.forms, fuse0: r.log.filter((x) => x.ev === 'fuse'), tot, buy: r.log.filter((x) => x.ev === 'buy'), runs: r.runs, top: r.top.map((x) => x.name), nf: r.fuse.length, tier: r.tier, glord: r.held.tc_glord, sc: r.held.tfscroll, on: r.on, pub: r.pub, slime: r.own.slime })
 ok(r.spend.every((x) => 'tgold' in x) && sp('n').pulls === 1500 + 5 && sp('n').tgold === 1504 * 10000 && sp('n').gold === 10000 && sp('n').dia === 0 && sp('h').pulls === 4000 + 10 + 11 + 1 && sp('h').tdia === 400 * 1000 + 1000 + 1000 + 100 + 100 && sp('h').dia === 0 && sp('h').gold === 0 && sp('h').tgold === 0 && sp('f').ops === tot + 4
     && r.spend.filter((x) => x.env === 'beta').every((x) => x.gold === 0 && x.dia === 0)
@@ -379,7 +379,7 @@ r = await call(G, 'gm_tf_set', { p_site: 'prod', p_mode: 'off' }); ok(r.ok && r.
 ok((await db.query(`select count(*)::int c from public.audit_log where action = 'gm_tf_set'`)).rows[0].c === 2, '開關操作有履歷')
 const ec = (await db.query(`select m, dim, sum(v)::bigint v, public._econ_kind(m) kd from public.econ_daily where m like 'gold_out:tf%' or m like 'tf_%' or m like '%soul%' or m like 'tgold_out:%' group by 1, 2 order by 1, 2`)).rows.map((x) => ({ ...x, v: Number(x.v) }))
 const es = (m) => ec.filter((x) => x.m === m).reduce((a, x) => a + x.v, 0)
-ok(es('tgold_out:tfscroll') === 300 && es('gold_out:tfscroll') === TF.price && es('gold_out:tf_fuse') === TF.fuse.fee[TF.forms.goblin.q] && ec.some((x) => x.m === 'gold_out:tf_fuse' && x.kd === 'sink') && es('tgold_out:tf_fuse') === (700 + 2) * TF.fuse.fee[0] + TF.fuse.fee[3] && es('tf_scroll_use') === 3
+ok(es('tgold_out:tfscroll') === 3 * TF.price && es('gold_out:tfscroll') === TF.price && es('gold_out:tf_fuse') === TF.fuse.fee[TF.forms.goblin.q] && ec.some((x) => x.m === 'gold_out:tf_fuse' && x.kd === 'sink') && es('tgold_out:tf_fuse') === (700 + 2) * TF.fuse.fee[0] + TF.fuse.fee[3] && es('tf_scroll_use') === 3
     && es('gold_out:soul_sum') === 10000 && ec.find((x) => x.m === 'gold_out:soul_sum').kd === 'sink' && es('tgold_out:soul_sum') === 1504 * 10000 && es('dia_out:soul_sum') === 0 && es('tdia_out:soul_sum') === 402200
     && ec.filter((x) => x.m.startsWith('tgold_out:') || x.m.startsWith('tdia_out:')).every((x) => x.kd !== 'sink' && x.kd !== 'faucet')
     && ec.filter((x) => x.m === 'soul_sum' && x.dim === 'h').reduce((a, x) => a + x.v, 0) === 4022 && ec.some((x) => x.m === 'soul_got' && /^q[0-4]$/.test(x.dim)), '每日經濟彙總：Beta 的測試金幣／測試鑽石另記 tgold_out／tdia_out（不算回收），真實金幣回收只來自正式站；次數與各品質產出；招魂幡與融合手續費', ec.map((x) => [x.m, x.dim, x.v]))

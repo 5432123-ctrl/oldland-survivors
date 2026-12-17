@@ -972,7 +972,7 @@ const ITEMS = {
     nb_box: { name: '初心者補給箱', icon: 12, use: 'box', q: 1, desc: '討伐官巴洛克發給每位勇者的補給。打開可獲得一袋金幣。',
         give: [['purse', 1]] },
     purse: { name: '金幣袋', icon: 14, use: 'gold', v: 200, stack: 99, desc: '沉甸甸的小錢袋。使用後獲得 200 金幣。' },
-    rename: { name: '更名卷軸', icon: 15, use: 'rename', q: 2, stack: 99, price: 300, desc: '王國書記官簽發的更名文書。使用後可以更改角色名稱（新名稱同樣要符合命名規則），使用後消失。可在莉娜的道具商店購買。' },
+    rename: { name: '更名卷軸', icon: 15, use: 'rename', q: 2, stack: 99, desc: '王國書記官簽發的更名文書。使用後可以更改角色名稱（新名稱同樣要符合命名規則），使用後消失。可在莉娜的道具商店用鑽石購買。' },
     // 測試用裝備（只有測試玩家能從鐵匠的「測試補給」領取），用來試強化系統；st 是基礎能力（會隨強化成長），ex 是固定附加能力（不受強化影響）
     t_blade: { name: '試煉之劍', icon: 10, slot: 'weapon', q: 2, test: true, st: { atk: 40 }, ex: { crit: 5 }, desc: '鐵匠葛倫打來試火候的長劍。測試用裝備。' },
     t_guard: { name: '試煉護手', icon: 1, slot: 'hand', q: 2, test: true, st: { hp: 40, def: 2 }, ex: { spd: 3 }, desc: '鐵匠葛倫打來試火候的護手。測試用裝備。' },
@@ -8668,7 +8668,7 @@ function townSoulEmit() {
 }
 const TFS = { key: null, on: false, off: false, got: false, kit: false, un: new Set(), bank: {}, tdia: 0, tw: null, vt: {}, busy: false, pre: null, tab: 'sum', sel: '', fq: 0, fuse: {}, last: null, odds: false, pvT: 0 }
 const TF_WHY = { off: '招魂系統目前沒有開放。', bad: '這個操作無法完成，請重新整理後再試。', noitem: '魂魄庫裡沒有足夠的重複魂魄。', gold: '金幣不夠。', dia: '鑽石不夠。', full: '背包放不下了，請先整理背包。',
-    top: '紅色魂魄已經是目前最高的品質，不能再融合。', tflock: '這個魂魄還沒有收服。', noscroll: '沒有招魂幡了，可以向招魂師莫迪恩購買。', stale: '存檔正在同步，請再試一次。', net: '網路不穩，請再試一次。', offline: '網路不穩，進度還沒同步完成，請稍後再試。',
+    top: '紅色魂魄已經是目前最高的品質，不能再融合。', tflock: '這個魂魄還沒有收服。', noscroll: '沒有招魂幡了，可以在莉娜的道具商店購買。', stale: '存檔正在同步，請再試一次。', net: '網路不穩，請再試一次。', offline: '網路不穩，進度還沒同步完成，請稍後再試。',
     cooldown: '測試補給每小時可以領一次。', role: '只有測試帳號可以領取。', prod: '測試補給只在 Beta 站發放。', restart: '伺服器即將重啟，請稍後再試。', ops: '這項功能暫時維護中。', banned: '這個帳號目前無法使用這項功能。',
     locked: '這個難度還沒有解鎖。', dungeon: '這個副本目前無法出征。', rslock: '伺服器即將重啟，已暫停出征。', pend: '上一次的儀式還沒有收到伺服器的回應。重新打開招魂師會自動查詢結果，不會重複扣除。' }
 let tfPk = null // 選擇的出征魂魄（也是村莊展示的魂魄）：讀一次就快取，村莊每一幀都會用到
@@ -8782,7 +8782,7 @@ function nfHp(on) {
     const nf = G && G.nf, p = G && G.p; if (!nf || G.ghost || !nf.hpx || nf.hpOn === on) return
     nf.hpOn = on; p.maxHp += on ? nf.hpx : -nf.hpx; p.hp = Math.min(p.hp, p.maxHp)
 }
-// ── 招魂師的視窗（招魂／魂魄／融合／收藏／招魂幡）：沿用共用的說明視窗（#info）
+// ── 招魂師的視窗（招魂／魂魄／融合／收藏；招魂幡 2026-12-18 起改由道具商店販售）：沿用共用的說明視窗（#info）
 const tfOpen = () => !$('#info').classList.contains('hidden') && !!$('#infoBody .tfw')
 const tfIco = (I, cls) => `<span class="slot q${I.q || 0}${cls || ''}"><i class="ico" style="${icoPos(I)}"></i></span>`
 const soulIco = (f, cls) => tfIco(ITEMS['tc_' + f], cls)
@@ -8976,9 +8976,9 @@ function tfRender(body) {
     body = body || $('#infoBody'); if (!body || !TFC) return
     const keys = Object.keys(TFC.forms), sc = tfScrolls(), pick = tfPickGet(), cb = tfBonus(), busyA = TFS.busy || ALT.ph === 'charge' || ALT.ph === 'reveal'
     if (!TFS.sel || !TFC.forms[TFS.sel]) TFS.sel = keys[0]
-    if (!['sum', 'souls', 'fuse', 'sets', 'shop'].includes(TFS.tab)) TFS.tab = 'sum'
+    if (!['sum', 'souls', 'fuse', 'sets'].includes(TFS.tab)) TFS.tab = 'sum'
     if (ALT.ph !== 'idle') { body.innerHTML = tfStageHtml(); tfPvStop(); altarMount(); body.firstChild.addEventListener('click', tfClick); return } // 儀式進行中與結果：接近全畫面的祭壇演出
-    let h = '<div class="tfw"><div class="tftabs">' + [['sum', '招魂'], ['souls', '魂魄'], ['fuse', '融合'], ['sets', '收藏'], ['shop', '招魂幡']].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}"${busyA ? ' disabled' : ''}>${n}</button>`).join('')
+    let h = '<div class="tfw"><div class="tftabs">' + [['sum', '招魂'], ['souls', '魂魄'], ['fuse', '融合'], ['sets', '收藏']].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}"${busyA ? ' disabled' : ''}>${n}</button>`).join('')
         + `<span class="tfmy">${TFS.tw ? `<span class="tdia" title="Beta 站的招魂、融合與招魂幡只用測試錢包，不會動到存檔裡的金幣、鑽石與背包">Beta 測試錢包　◉ ${tfGold().toLocaleString()}　◆ ${tfDia().toLocaleString()}</span>` : `◉ ${(save.gold | 0).toLocaleString()}<span class="bdia"><i></i>${(save.dia | 0).toLocaleString()}</span>`}　招魂幡 ×${sc}　已收服 ${keys.filter((k) => TFS.un.has(k)).length} / ${keys.length}</span></div>`
     if (TFS.tab === 'sum') {
         const S = TFC.sum
@@ -8991,6 +8991,7 @@ function tfRender(body) {
                 + `<div class="tfbtn"><button class="fbtn" data-tfa="odds">📜 ${TFS.odds ? '收起機率' : '機率公開'}</button></div>`
         }
         h += '</div></div>' + (TFS.odds ? soulOddsHtml() : '')
+        if (TFS.kit) h += `<div class="tfkit"><button class="fbtn" data-tfa="kit"${TFS.busy ? ' disabled' : ''}>🧪 領取 Beta 測試補給</button><small>測試用：各種魂魄數個，測試錢包補到 ◉ 200,000、◆ 3,000、招魂幡 20 張（不進存檔與背包），每小時一次（只在 Beta 站，只有測試帳號）</small></div>`
     } else if (TFS.tab === 'souls') {
         const k = TFS.sel, F = FORMS[k], I = ITEMS['tc_' + k], q = RARITY[I.q], has = TFS.un.has(k), n = bankN(k)
         h += '<div class="tfbook"><div class="tfgrid">' + keys.map((f) => { const m = bankN(f); return `<button class="tfc${f === k ? ' on' : ''}${TFS.un.has(f) ? '' : ' lock'}" data-tff="${f}">${soulIco(f)}${TFS.un.has(f) ? '<b>✔</b>' : ''}${m ? `<em>×${m}</em>` : ''}${pick === f && TFS.un.has(f) ? '<u>入體</u>' : ''}</button>` }).join('') + '</div>'
@@ -9012,11 +9013,6 @@ function tfRender(body) {
         h += `<div class="tfsum"><b>目前累積的永久能力</b>${tfBText(cb) || '還沒有完成任何收藏'}</div><div class="tfsets">`
         for (const id in TFC.sets) { const S = TFC.sets[id], done = S.f.every((f) => TFS.un.has(f)); h += `<div class="tfset${done ? ' ok' : ''}"><div class="tt"><b>${fgEsc(S.name)}</b><em>${done ? '✔ 已完成' : S.f.filter((f) => TFS.un.has(f)).length + ' / ' + S.f.length}</em></div><div class="ff">${S.f.map((f) => `<span class="${TFS.un.has(f) ? '' : 'lock'}" title="${fgEsc(FORMS[f].name)}">${soulIco(f)}</span>`).join('')}</div><div class="bb">${tfBText(S.b)}</div></div>` }
         h += '</div><div class="fnote">收藏以「已收服的魂魄」計算，完成後的能力永久有效、所有職業共用，不需要魂魄入體。同一個魂魄可以同時算進多個組合；每個組合只計算一次。</div>'
-    } else {
-        const pr = TFC.price
-        h += `<div class="tfshop">${tfIco(ITEMS[TFC.scroll])}<div><b>招魂幡</b><small>出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。沒有選擇魂魄就不會消耗。</small><em>每張 ◉ ${pr}　持有 ${sc} 張</em>${TFS.tw ? '<small>Beta：用測試金幣購買，招魂幡存在 Beta 測試錢包，不進背包。</small>' : ''}</div></div><div class="tfbtn">`
-            + [1, 5, 10].map((n) => `<button class="btn" data-tfb="${n}"${tfGold() >= pr * n && !TFS.busy ? '' : ' disabled'}>買 ${n} 張　◉ ${pr * n}</button>`).join('') + '</div>'
-        if (TFS.kit) h += `<div class="tfkit"><button class="fbtn" data-tfa="kit"${TFS.busy ? ' disabled' : ''}>🧪 領取 Beta 測試補給</button><small>測試用：各種魂魄數個，測試錢包補到 ◉ 200,000、◆ 3,000、招魂幡 20 張（不進存檔與背包），每小時一次（只在 Beta 站，只有測試帳號）</small></div>`
     }
     h += '</div>'; body.innerHTML = h
     tfPvStop(); if (TFS.tab === 'souls') tfPvGo()
@@ -9036,7 +9032,6 @@ async function tfClick(e) {
         if (tot >= TFC.fuse.n || cur >= have) delete TFS.fuse[f]; else TFS.fuse[f] = cur + 1
         tone(700, 0.04, 'triangle', 0.04); return tfRender()
     }
-    if ((el = q('[data-tfb]'))) { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_buy', { p_n: +el.dataset.tfb }); TFS.busy = false; if (r.ok) coinSfx(); else gearToast(TF_WHY[r.reason] || TF_WHY.net, true); return tfOpen() && tfRender() }
     if (!(el = q('[data-tfa]')) || el.disabled) return
     const a = el.dataset.tfa
     if (a === 'skip') { ALT.skip = true; el.disabled = true } // 略過只跳過演出；結果是伺服器已經決定（或正在決定）的那一個
@@ -9841,10 +9836,10 @@ const NPCS = [
     { id: 'guild', img: 'npcGuild', fw: 64, fh: 76, ax: 32, ay: 72, nf: 8, s: NPC_AS, name: '雷恩', title: '公會會長', x: 306, y: 300, // 二轉資格剛到：頭上亮 ✦、台詞與互動鈕換成「二轉之路」
       get hi() { return advPendBase() ? '你的氣息變了……過來，我有話要對你說。' : '想換一條路走？公會隨時為你敞開。' },
       get act() { return advPendBase() ? '✦ 雷恩：二轉之路' : '✦ 雷恩：職業切換' }, fn: () => guildTalk() },
-    // 招魂師：招魂祭壇、魂魄、融合、收藏與招魂幡。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
+    // 招魂師：招魂祭壇、魂魄、融合與收藏（招魂幡在道具商店）。沿用亡靈術士的怪物圖集（只載入那一隻），功能開放的玩家才看得到
     // v1.8.0：搬到村莊西側的招魂祭壇（原教堂的位置），站在台階右前方
     { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 238, y: 962, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
-    { id: 'item', img: 'npcItem', fw: 52, fh: 73, ax: 26, ay: 69, nf: 8, s: NPC_AS, name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～啊，貨還在路上啦！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
+    { id: 'item', img: 'npcItem', fw: 52, fh: 73, ax: 26, ay: 69, nf: 8, s: NPC_AS, name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～藥水、招魂幡都有貨喔！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
     { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 58, fh: 76, ax: 29, ay: 72, nf: 8, s: NPC_AS, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
@@ -11294,7 +11289,7 @@ function renderExp() {
         if (tfOn) { // 魂魄入體：選一個已收服的魂魄，出征時消耗 1 張招魂幡
             const un = Object.keys(TFC.forms).filter((k) => TFS.un.has(k)), pk = tfPickGet(), cur = un.includes(pk) ? pk : '', sc = tfScrolls()
             h += '<div class="xtf"><span class="t">魂魄</span>' + (un.length ? `<span class="tfl"><button class="tfc${cur ? '' : ' on'}" data-tf="" title="不帶魂魄"><i class="no">✕</i></button>` + un.map((k) => `<button class="tfc${cur === k ? ' on' : ''}" data-tf="${k}" title="${esc(FORMS[k].name)}">${tfIco(ITEMS['tc_' + k])}</button>`).join('') + '</span>' : '<small>還沒有收服任何魂魄。到招魂師莫迪恩的祭壇招魂。</small>')
-                + (un.length ? `<small class="${cur && !sc ? 'no' : cur ? '' : 'none'}">${cur ? `<b>${esc(FORMS[cur].name)}</b>　${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征消耗招魂幡 1（持有 ${sc}）` : '沒有招魂幡，這次不會入體（招魂師莫迪恩有賣）'}` : '不帶魂魄（不消耗招魂幡）'}</small>` : '') + '</div>'
+                + (un.length ? `<small class="${cur && !sc ? 'no' : cur ? '' : 'none'}">${cur ? `<b>${esc(FORMS[cur].name)}</b>　${tfLines(FORMS[cur]).join('、')}<br>${sc ? `出征消耗招魂幡 1（持有 ${sc}）` : '沒有招魂幡，這次不會入體（莉娜的道具商店有賣）'}` : '不帶魂魄（不消耗招魂幡）'}</small>` : '') + '</div>'
         }
         h += '</div>'
     }
@@ -11476,28 +11471,13 @@ ${F.sections ? secs : `<h3>九條道路</h3><div class="alines">${chips}</div>
     hideTip(); joyStop(); for (const k in keys) keys[k] = false
     initAudio(); tone(523, 0.16, 'triangle', 0.06); tone(784, 0.22, 'triangle', 0.06, 0, 0.12)
 }
-function openStore() {
+function openStore(keep) {
+    if (!keep) STORE.n = {} // 每次打開商店，購買數量都從 1 開始；買完重畫時保留剛剛調整的數量
     openInfo('道具商店', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
-        const sell = newLogin() // 更名卷軸屬於帳號系統：公開前只有新登入大廳（測試）的瀏覽器看得到
-        add(body, 'p', 'quote', sell ? '莉娜：「歡迎光臨～治癒藥水到貨囉！出征前記得帶上幾瓶，戰場上可沒有地方補給。其他的貨等商隊的路通了再來看看吧！」' : '莉娜：「歡迎光臨～啊，抱歉抱歉！商隊被哥布林堵在邊境，貨還沒到呢。等路通了再來光顧我吧！」')
-        for (const k in ITEMS) { // 有標價的道具
-            const I = ITEMS[k]; if (!I.price || !sell) continue
-            const row = add(body, 'div', 'sitem'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
-            const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `${I.desc.split('。')[0]}。持有 ${bagCount(k)}`)
-            const b = add(row, 'button', 'btn', '◉ ' + I.price); b.disabled = save.gold < I.price
-            b.onclick = () => {
-                if (save.gold < I.price) return
-                if (!giveItem(k)) { gearToast('背包已滿，無法購買。', true); return }
-                save.gold -= I.price; save.bagNew = true; persist(); initAudio(); tone(1250, 0.09, 'square', 0.05); tone(1660, 0.15, 'square', 0.05, 0, 0.07)
-                gearToast(`購買【${I.name}】，已放進背包。`); refreshMenu(); renderGear(); openStore()
-            }
-        }
-        potStore(body, add)
-        for (const [n, d] of [['磁力卷軸', '開場吸收四周的經驗寶石'], ['旅人護符', '來自商隊的稀有護身符']]) {
-            const row = add(body, 'div', 'sitem soon'); const t = add(row, 'div', 'txt', n); add(t, 'small', '', d); add(row, 'span', 'pips', '尚未到貨')
-        }
-        add(body, 'div', 'hint', '治癒藥水放在背包裡帶出征，戰鬥中依「設定 → 自動喝水」自動使用；沒喝完的全部留著。')
+        add(body, 'p', 'quote', '莉娜：「歡迎光臨～治癒藥水、招魂幡都到貨囉！出征前記得帶上幾瓶，戰場上可沒有地方補給。」')
+        storeRows(body, add)
+        add(body, 'div', 'hint', '治癒藥水放在背包裡帶出征，戰鬥中依「設定 → 自動喝水」自動使用；沒喝完的全部留著。招魂幡在出征時選擇魂魄入體才會消耗。')
     })
 }
 // 職業公會（v1.4.6）：直接開共用的職業預覽（職業展示廳的 guild 模式）——四個職業共用同一個預覽舞台，用職業按鈕切換，不用往下捲；
@@ -12512,33 +12492,42 @@ function potSetBind(body) {
     }
 }
 // 莉娜的道具商店：治癒藥水（可一次買多瓶；v1.4.6 加 +100，上限仍是 POT.max）。購買由伺服器結算（shop_buy）
-const POT_BUY = { busy: false, n: {} }
-function potStore(body, add) {
-    if (!gearOn()) return
-    for (const k of POT.list) {
-        const I = ITEMS[k], price = POT.buy[k], row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
-        const t = add(row, 'div', 'txt', I.name); add(t, 'small', '', `回復 ${POT.heal[k]} 生命・單價 ◉ ${price}・持有 ${bagCount(k)}`)
-        const qty = add(row, 'div', 'qty'), cur = () => clamp(POT_BUY.n[k] | 0 || 10, 1, POT.max)
+// 道具商店的商品（2026-12-18 使用者指定的品項、單價與順序）：紅色 ◉ 20、橙色 ◉ 50、白色治癒藥水 ◉ 150、招魂幡 ◉ 500、更名卷軸 ◆ 500；預設數量 1。
+//   這裡的價格只用來顯示；扣款與發放都由伺服器照 game_config 的同一份設定（loot.js → loot.sql）結算：藥水與更名卷軸 shop_buy、招魂幡 tf_buy。
+//   招魂幡沿用 tf_buy（招魂系統開放才賣；Beta 站照招魂系統的規則用 Beta 測試錢包）。更名卷軸屬於帳號系統：新登入大廳開放的瀏覽器才看得到。
+const STORE = { busy: false, n: {} }
+const SHOP_DIA = (LOOT.CFG.shop && LOOT.CFG.shop.dia) || {}
+function storeRows(body, add) {
+    const L = []
+    if (gearOn()) for (const k of POT.list) L.push({ k, cur: 'gold', price: POT.buy[k], max: POT.max, sub: `回復 ${POT.heal[k]} 生命`, have: () => bagCount(k), wallet: () => save.gold | 0, buy: (n) => (forgeAcct() ? townRpc('shop_buy', { p_k: k, p_n: n }) : shopBuyLocal(k, n, 'gold', POT.buy[k])) })
+    if (TFC && TFS.on && ITEMS[TFC.scroll]) L.push({ k: TFC.scroll, cur: 'gold', price: TFC.price, max: TFC.max || 99, sub: '魂魄入體出征時消耗 1 張', have: tfScrolls, wallet: tfGold, tf: true, buy: (n) => tfCall('tf_buy', { p_n: n }) })
+    if (newLogin()) for (const k in SHOP_DIA) if (ITEMS[k] && SHOP_DIA[k] > 0) L.push({ k, cur: 'dia', price: SHOP_DIA[k], max: ITEMS[k].stack || 1, sub: ITEMS[k].desc.split('。')[0], have: () => bagCount(k), wallet: () => save.dia | 0, buy: (n) => (forgeAcct() ? townRpc('shop_buy', { p_k: k, p_n: n }) : shopBuyLocal(k, n, 'dia', SHOP_DIA[k])) })
+    for (const o of L) {
+        const I = ITEMS[o.k], row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
+        const money = (v) => (o.cur === 'dia' ? `<span class="bdia" title="鑽石"><i></i>${v.toLocaleString()}</span>` : '◉ ' + v.toLocaleString()) // 鑽石用和背包、招魂祭壇同一個鑽石圖示
+        const t = add(row, 'div', 'txt', I.name); add(t, 'small', '').innerHTML = `${o.sub}・單價 ${money(o.price)}・持有 ${o.have()}`
+        if (o.tf && TFS.tw) add(t, 'small', '', 'Beta：用測試金幣購買，招魂幡存在 Beta 測試錢包，不進背包。')
+        const qty = add(row, 'div', 'qty'), cur = () => clamp(STORE.n[o.k] | 0 || 1, 1, o.max)
         const b = document.createElement('button'); b.className = 'btn'
-        const sync = () => { const n = cur(); num.textContent = '×' + n; b.textContent = '◉ ' + (n * price).toLocaleString(); b.disabled = POT_BUY.busy || save.gold < n * price }
-        for (const d of [-10, -1]) { const m = add(qty, 'button', 'qb', String(d)); m.onclick = () => { POT_BUY.n[k] = clamp(cur() + d, 1, POT.max); sync() } }
-        const num = add(qty, 'span', 'qn')
-        for (const d of [1, 10, 100]) { const m = add(qty, 'button', 'qb' + (d === 100 ? ' q100' : ''), '+' + d); m.onclick = () => { POT_BUY.n[k] = clamp(cur() + d, 1, POT.max); sync() } }
+        const sync = () => { const n = cur(); num.textContent = '×' + n; b.innerHTML = money(n * o.price); b.disabled = STORE.busy || o.wallet() < n * o.price }
+        const step = (d) => { const m = add(qty, 'button', 'qb' + (d === 100 ? ' q100' : ''), (d > 0 ? '+' : '') + d); m.onclick = () => { STORE.n[o.k] = clamp(cur() + d, 1, o.max); sync() } }
+        step(-10); step(-1); const num = add(qty, 'span', 'qn'); step(1); step(10); if (o.max >= 100) step(100)
         row.appendChild(b); sync()
         b.onclick = async () => {
-            const n = cur(); if (POT_BUY.busy || save.gold < n * price) return
-            POT_BUY.busy = true; b.disabled = true; initAudio()
-            const r = forgeAcct() ? await townRpc('shop_buy', { p_k: k, p_n: n }) : potBuyLocal(k, n)
-            POT_BUY.busy = false
-            if (r.ok) { coinSfx(); save.bagNew = true; gearToast(`購買【${I.name}】×${n}，花費 ◉ ${(r.price | 0).toLocaleString()}，已放進背包。`) } else gearToast(TOWN_WHY[r.reason] || '購買失敗，請再試一次。', true)
-            refreshMenu(); renderGear(); if (!$('#info').classList.contains('hidden') && $('#infoTitle').textContent === '道具商店') openStore()
+            const n = cur(); if (STORE.busy || o.wallet() < n * o.price) return
+            STORE.busy = true; b.disabled = true; initAudio()
+            const r = await o.buy(n)
+            STORE.busy = false
+            if (r.ok) { coinSfx(); save.bagNew = true; gearToast(`購買【${I.name}】×${n}，花費 ${o.cur === 'dia' ? '鑽石 ' : '◉ '}${(+(r.price != null ? r.price : r.gold) || 0).toLocaleString()}，${o.tf && TFS.tw ? '已放進 Beta 測試錢包' : '已放進背包'}。`) }
+            else gearToast((o.tf ? TF_WHY[r.reason] : TOWN_WHY[r.reason]) || '購買失敗，請再試一次。', true)
+            refreshMenu(); renderGear(); if (!$('#info').classList.contains('hidden') && $('#infoTitle').textContent === '道具商店') openStore(true)
         }
     }
 }
-function potBuyLocal(k, n) { // 沒有連上帳號伺服器時的備援（本機開發）：和伺服器同一套規則
-    const price = POT.buy[k] * n; if (save.gold < price) return { ok: false, reason: 'gold' }
+function shopBuyLocal(k, n, cur, each) { // 沒有連上帳號伺服器時的備援（本機開發）：和伺服器同一套規則
+    const price = each * n; if ((save[cur] | 0) < price) return { ok: false, reason: cur }
     if (bagRoom(k) < n) return { ok: false, reason: 'full' }
-    giveItem(k, n); save.gold -= price; persist(); return { ok: true, price, n }
+    giveItem(k, n); save[cur] -= price; persist(); return { ok: true, price, n }
 }
 const HPH = { txt: '', w: -1, low: null }
 function hpHud() {
@@ -13803,7 +13792,7 @@ function testKit() {
 const DEPOT_N = LCFG.wh || 96, DEPOT_PG = 48
 const SHOP_BUY = (LCFG.shop && LCFG.shop.buy) || {}
 const TOWN_WHY = { full: '背包放不下這麼多，先整理背包或少買一些。', frozen: '這件裝備正由營運團隊處理中，暫時不能販售。', banned: '帳號已被停權。', off: '這項服務還沒有開放。', old: '伺服器還在更新，這項服務暫時不能使用，請稍後再試。', bad: '操作有誤，請再試一次。', stale: '存檔正在同步，請再試一次。',
-    net: '連不上伺服器，這次沒有成功（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再試。', noitem: '找不到這件道具（可能在其他裝置被移動過）。', gold: '金幣不足。' }
+    net: '連不上伺服器，這次沒有成功（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再試。', noitem: '找不到這件道具（可能在其他裝置被移動過）。', gold: '金幣不足。', dia: '鑽石不足。' }
 const TOWNQ = { busy: false }
 // 不重複上一句的隨機挑選
 const sayPick = (o, list) => { let s = pick(list); if (list.length > 1) while (s === o.say) s = pick(list); o.say = s; return s }

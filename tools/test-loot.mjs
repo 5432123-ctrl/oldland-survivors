@@ -152,12 +152,11 @@ s = (await getSave(A)).data
 // 合法操作：賣掉暫存箱裡的一件裝備
 t = JSON.parse(JSON.stringify(s)); const bi = t.box.findIndex((o) => o && L.GEAR[o.k])
 if (bi >= 0) { const o = t.box.splice(bi, 1)[0]; t.gold += C.items[o.k].sell; r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '賣裝備換金幣 → 通過', r); rev = r.rev; s = t } else ok(true, '（暫存箱沒有裝備可賣，略過）')
-// 合法操作：穿上暫存箱的裝備、花金幣買更名卷軸、領初心者補給箱、王國強化退費
+// 合法操作：穿上暫存箱的裝備、領初心者補給箱、王國強化退費（更名卷軸 2026-12-18 起只能用鑽石向伺服器買，見 test-shop.mjs）
 t = JSON.parse(JSON.stringify(s)); const bj = t.box.findIndex((o) => o && L.GEAR[o.k])
 if (bj >= 0) { const o = t.box.splice(bj, 1)[0]; t.eq[L.GEAR[o.k].slot] = o }
-if (t.gold >= 300) { t.gold -= 300; put(t, { u: 5555, k: 'rename', n: 1 }) } // 放空格（patch-keep 起，蓋掉背包裡的裝備會被伺服器放回）
 t.gift = { novice: 1 }; put(t, { u: 5556, k: 'nb_box' })
-r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '穿裝備／買更名卷軸／領補給箱 → 通過', r); rev = r.rev; s = t
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '穿裝備／領補給箱 → 通過', r); rev = r.rev; s = t
 t = JSON.parse(JSON.stringify(s)); put(t, { u: 5557, k: 'nb_box' })
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed, '補給箱領第二次 → 擋下', r.fixed); rev = r.rev
 // 強化等級仍由 enhance_item 管

@@ -27,7 +27,7 @@ await db.query(`update public.profiles set role = 'tester' where id in ($1, $2)`
 // ── 設定
 const PT = C.pot
 ok(PT && PT.cd === 1 && JSON.stringify(PT.list) === '["pot_r","pot_o","pot_w"]', '三種藥水共用 1 秒冷卻', PT)
-ok(PT.heal.pot_r === 5 && PT.heal.pot_o === 10 && PT.heal.pot_w === 20 && PT.buy.pot_r === 20 && PT.buy.pot_o === 60 && PT.buy.pot_w === 180, '恢復 5／10／20、價格 20／60／180（使用者指定的初步數值）')
+ok(PT.heal.pot_r === 5 && PT.heal.pot_o === 10 && PT.heal.pot_w === 20 && PT.buy.pot_r === 20 && PT.buy.pot_o === 50 && PT.buy.pot_w === 150, '恢復 5／10／20、價格 20／50／150（使用者 2026-12-18 指定）')
 ok(PT.buy.pot_r / PT.heal.pot_r < PT.buy.pot_o / PT.heal.pot_o && PT.buy.pot_o / PT.heal.pot_o < PT.buy.pot_w / PT.heal.pot_w, '越高階的藥水，每點生命越貴')
 ok(PT.list.every((k) => !(k in C.val) && C.stack[k] === 999 && C.items[k] && !('sell' in C.items[k]) && L.MISC[k]), '藥水是受管制的可堆疊道具（不在 val、沒有賣價）')
 
@@ -39,10 +39,10 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     const again = await call(uid, 'shop_buy', { p_k: 'pot_r', p_n: 30, p_rev: s.rev })
     ok(again.ok === false && again.reason === 'stale' && cnt((await getSave(uid)).data, 'pot_r') === 30, `${who}：重送同一個請求不會重複購買`, again)
     r = await call(uid, 'shop_buy', { p_k: 'pot_w', p_n: 10, p_rev: r.rev })
-    ok(r.ok && r.price === 1800 && r.data.gold === 7600 && cnt(r.data, 'pot_w') === 10, `${who}：買 10 瓶白水，扣 1800 金幣`, r)
+    ok(r.ok && r.price === 1500 && r.data.gold === 7900 && cnt(r.data, 'pot_w') === 10, `${who}：買 10 瓶白水，扣 1500 金幣`, r)
     r = await call(uid, 'shop_buy', { p_k: 'pot_o', p_n: 200, p_rev: r.rev })
     ok(r.ok === false && r.reason === 'gold', `${who}：金幣不足不能買`, r)
-    s = await getSave(uid); ok(s.data.gold === 7600 && cnt(s.data, 'pot_o') === 0, `${who}：被拒絕時存檔沒變`)
+    s = await getSave(uid); ok(s.data.gold === 7900 && cnt(s.data, 'pot_o') === 0, `${who}：被拒絕時存檔沒變`)
 }
 {
     await setSave(T, mkSave({ gold: 1e6 })); let s = await getSave(T)
@@ -82,7 +82,7 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     let run = await startRun(uid); await age(run, 320)
     let r = await settle(uid, run, { p_pots: { pot_r: 12, pot_o: 3, pot_w: 0 } })
     ok(r.ok && cnt(r.data, 'pot_r') === 28 && cnt(r.data, 'pot_o') === 7 && cnt(r.data, 'pot_w') === 5 && r.data.gold === 200, `${who}：陣亡／撤退結算扣掉用掉的藥水（紅 12、橙 3），沒用的完整保留`, r.sum)
-    ok(r.sum.pots.pot_r === 12 && r.sum.pots.pot_o === 3 && !('pot_w' in r.sum.pots) && r.sum.potgold === 12 * 20 + 3 * 60, `${who}：結算摘要列出消耗與等值金幣`, r.sum)
+    ok(r.sum.pots.pot_r === 12 && r.sum.pots.pot_o === 3 && !('pot_w' in r.sum.pots) && r.sum.potgold === 12 * 20 + 3 * 50, `${who}：結算摘要列出消耗與等值金幣`, r.sum)
     const dup = await settle(uid, run, { p_pots: { pot_r: 12, pot_o: 3 } })
     ok(dup.ok === false && dup.reason === 'done' && cnt((await getSave(uid)).data, 'pot_r') === 28, `${who}：同一場重複結算不會再扣一次`, dup)
     // 回報超過持有量

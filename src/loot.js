@@ -340,7 +340,7 @@ const CFG = {
         }
     },
     // 存檔檢查（save_put）用的金幣價值：val = 這個道具值多少金幣（使用／購買時等值轉換）
-    val: { purse: 200, purse2: 1000, rename: 300, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）
+    val: { purse: 200, purse2: 1000, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）。更名卷軸 2026-12-18 起改賣鑽石（shop.dia），不再是可由用戶端用金幣換的有價道具
     stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, jobreset: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
     // ───── 治癒藥水（2026-12 使用者指定的初步數值）：固定恢復量（不看最大生命），三種共用 cd 秒的使用冷卻。
     //   heal 每瓶恢復的生命　buy 商店價格（莉娜；伺服器 shop_buy 批量購買，一次最多 max 瓶）
@@ -349,7 +349,7 @@ const CFG = {
     //   list 的順序 = 恢復量由低到高（自動喝水同時符合多種時，優先用恢復量高的）。
     // drop：精英掉落的治癒藥水（和裝備、寶箱各自獨立；伺服器 _run_drop 擲骰）。[[藥水, 機率, 瓶數], …]，剩下的機率不掉（紅 35%、橙 20%、白 5%、不掉 40%）。
     //   撿到才放進這場的藥水庫存（自動喝水會用），沒喝完的結算時放進背包；沒撿到的不算
-    pot: { cd: 1, max: 999, list: ['pot_r', 'pot_o', 'pot_w'], heal: { pot_r: 5, pot_o: 10, pot_w: 20 }, buy: { pot_r: 20, pot_o: 60, pot_w: 180 },
+    pot: { cd: 1, max: 999, list: ['pot_r', 'pot_o', 'pot_w'], heal: { pot_r: 5, pot_o: 10, pot_w: 20 }, buy: { pot_r: 20, pot_o: 50, pot_w: 150 },
         drop: [['pot_r', 0.35, 3], ['pot_o', 0.2, 2], ['pot_w', 0.05, 1]],
         gift: { pot_r: 3000, pot_o: 500, pot_w: 200 } }, // gift：初心者禮包附送的治癒藥水 { 藥水: 瓶數 }（v1.18.1：紅 200 → 紅 3000＋橙 500＋白 200，每格最多 999 瓶、分成好幾格；和補給箱同一次領取，伺服器 _save_guard 只在第一次領的那次存檔放行；舊格式是一個數字＝紅水瓶數）
     // ───── JOB 經驗（第 2 版，2026-12-05 使用者定案）：帳號玩家由伺服器結算（run_settle／use_jobbook），訪客在本機照同一份算。
@@ -389,7 +389,7 @@ const CFG = {
     //   shop.sell 班洛的收購價（SELL2，下面自動填）。shop_sell 用這份；公開前 items[k].sell 仍是舊價（SELL）。
     town: { on: 'all' }, // v1.0.3 正式公開（2026-12-06）
     wh: 96,
-    shop: { buy: {}, sell: {} }
+    shop: { buy: {}, sell: {}, dia: { rename: 500 } } // dia：道具商店用鑽石賣的道具（伺服器 shop_buy 扣鑽石；2026-12-18 使用者指定 更名卷軸 ◆ 500）
 }
 // 商店售價：[木製（1 階）, 皮革（2 階）]。依 2026-12 的金幣產出訂的：普通難度一場大約撿 300～600 金幣＋通關 100～150，
 // 強化到安定值一件約 750～1050 金幣、討伐寶箱第 2 轉 1000 起。木製一整套（武器＋6 件防具）710、皮革一整套 2840——
@@ -417,7 +417,7 @@ const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warr
 const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王', gmage: '哥布林法師', knell: '喪鐘守墓人', kfoot: '詛咒步兵', kxbow: '王城弩手', klance: '突擊槍兵', kshield: '皇家盾衛', kbanner: '詛咒旗手', kexec: '王城處刑人', fking: '墮落之王' }
 const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt', gmage: 'goblin', knell: 'crypt', kfoot: 'castle', kxbow: 'castle', klance: 'castle', kshield: 'castle', kbanner: 'castle', kexec: 'castle', fking: 'castle' }
 CFG.tf = {
-    scroll: 'tfscroll', price: 100, max: 99,
+    scroll: 'tfscroll', price: 500, max: 99, // 2026-12-18 使用者指定：◉ 500，改在道具商店販售（招魂師不再賣）
     sum: { n: { cur: 'gold', cost: 10000, p: [85, 14.5, 0.5] }, h: { cur: 'dia', cost: 100, n10: 1000, p: [65, 29, 5.7, 0.29, 0.01] } },
     forms: {},
     fuse: { n: 4, up: [0.20, 0.10, 0.05, 0.03], fee: [100, 300, 1000, 3000] },
@@ -453,7 +453,7 @@ for (const f in TFQ) {
     MISC['tc_' + f] = { name: '魂魄：' + TFN[f], tc: f, ti: ti < 13 ? ti : ti + 1, use: 'tfcard', q: TFQ[f], stack: 99, desc: '「' + TFN[f] + '」的魂魄。只能透過招魂師莫迪恩的招魂與魂魄融合取得（或營運活動發放）；第一次取得永久收服，重複取得的存進魂魄庫，可以拿來融合。' }
     CFG.items['tc_' + f] = { q: TFQ[f], tc: f }; CFG.stack['tc_' + f] = 99
 }
-MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。可以向招魂師莫迪恩購買。' }
+MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。可以在莉娜的道具商店購買。' }
 CFG.items.tfscroll = { q: 1 }; CFG.stack.tfscroll = 99
 // ───── 破碎精華・祝福強化石（v1.9.0，Beta）。伺服器函式在 schema.sql 的「破碎精華・祝福強化石」；開關在 game_config 'bless'（正式站預設 off）。
 //   sh      破碎精華：一般強化失敗、裝備真的破碎時才產生，數量 = base[品質] × lv[破碎前的強化等級]（白綠藍紫紅；金裝尚未開放 = 0）。

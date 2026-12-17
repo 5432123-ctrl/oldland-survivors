@@ -2793,6 +2793,7 @@ grant execute on function public.mail_count(), public.mail_list(), public.mail_r
 --   wh_move    背包 ⇄ 倉庫。倉庫是存檔裡的 wh 陣列（緊密排列，沒有空格），同一個帳號的所有職業共用，最多 game_config.loot 的 wh 格。
 --              可堆疊的道具會先補滿對面現有的堆疊；放不下的部分留在原處（不會消失、不會折成金幣）。身上穿著的裝備要先卸下才能存。
 --   shop_buy   用金幣買一件商店販售的裝備（loot 的 shop.buy：道具 → 價格，只有白色基礎裝備），直接放進背包空格；背包滿了不能買。
+--              同一個函式也賣道具商店的治癒藥水（pot.buy，金幣）與用鑽石賣的道具（shop.dia，2026-12-18 起 更名卷軸）。
 --   shop_sell  把背包裡的裝備賣掉，每件得到 loot 的 shop.sell[k]（班洛的收購價；沒有列的照 items[k].sell）。強化過或紫色以上的會留營運紀錄。
 -- 防複製／重複交易：每個函式都先鎖住存檔那一列，而且 p_rev 必須等於目前的存檔版本（成功後版本 +1）——
 --   同一個請求重送、兩台裝置同時操作，第二個都會拿到 stale，不會重複扣款或複製道具。
@@ -2978,6 +2979,7 @@ declare
     n     integer := coalesce(p_n, 1);
     stack integer;
     room  integer;
+    dia   numeric;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -3006,6 +3008,25 @@ begin
         update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
         perform public._econ(uid, jsonb_build_object('gold_out:potion', price * n, 'pot_buy:' || p_k, n)); -- 資產監控：藥水購買量與金幣支出
         return jsonb_build_object('ok', true, 'price', price * n, 'n', n, 'rev', rv + 1, 'data', d);
+    end if;
+    -- 用鑽石賣的道具（loot 的 shop.dia：道具 → 單價；2026-12-18 起 更名卷軸 ◆ 500）。鑽石只由伺服器扣，用戶端的存檔不能改鑽石
+    price := case when p_k is not null and jsonb_typeof(c -> 'shop' -> 'dia' -> p_k) = 'number' then (c -> 'shop' -> 'dia' ->> p_k)::numeric end;
+    if price is not null then
+        stack := (c -> 'stack' ->> p_k)::integer;
+        if price <= 0 or stack is null or (c -> 'val') ? p_k then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if; -- 有金幣價值（val）的道具用戶端可以自己換，不能同時用鑽石賣
+        if n < 1 or n > stack then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+        dia := case when jsonb_typeof(d -> 'dia') = 'number' then (d ->> 'dia')::numeric else 0 end;
+        if dia < price * n then return jsonb_build_object('ok', false, 'reason', 'dia'); end if;
+        select coalesce(sum(case when jsonb_typeof(t.x) = 'null' then stack
+                                 when jsonb_typeof(t.x) = 'object' and t.x ->> 'k' = p_k then greatest(stack - greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1), 0)
+                                 else 0 end), 0)::integer into room from jsonb_array_elements(bag) t(x);
+        if room < n then return jsonb_build_object('ok', false, 'reason', 'full'); end if;
+        d := public._bag_add(d || jsonb_build_object('bag', bag), p_k, n, c) -> 'd';
+        d := d || jsonb_build_object('dia', dia - price * n, 'bagNew', true);
+        update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+        perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'buy', 'k', p_k, 'ref', jsonb_build_object('dia', price * n, 'n', n))));
+        perform public._econ(uid, jsonb_build_object('dia_out:shop_buy', price * n, 'shop_dia|' || p_k, n)); -- 資產監控：鑽石支出與購買量
+        return jsonb_build_object('ok', true, 'price', price * n, 'cur', 'dia', 'n', n, 'rev', rv + 1, 'data', d);
     end if;
     -- 裝備
     price := case when p_k is not null and jsonb_typeof(c -> 'shop' -> 'buy' -> p_k) = 'number' then (c -> 'shop' -> 'buy' ->> p_k)::numeric end;
