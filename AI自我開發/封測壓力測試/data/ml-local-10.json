@@ -1,0 +1,61 @@
+{
+ "N": 10,
+ "SEC": 30,
+ "url": "ws://127.0.0.1:18883/mqtt",
+ "connected": 10,
+ "failed": 0,
+ "droppedDuring": 0,
+ "connectMs": {
+  "p50": 3.8,
+  "p95": 6.8,
+  "max": 6.8
+ },
+ "totalRecvPerSec": 222,
+ "totalRecvMBps": 0.07,
+ "perPlayerRecvKBps": {
+  "p50": 8,
+  "p95": 8.1,
+  "max": 8.1
+ },
+ "perPlayerRecvMsgs": {
+  "p50": 24.3,
+  "max": 24.5
+ },
+ "kinds": {
+  "town_p": {
+   "sentPerSec": 24.7,
+   "recvPerSec": 222,
+   "deliveryPct": 100,
+   "latP50": 1.2,
+   "latP95": 5,
+   "latP99": 6.5,
+   "latMax": 7.5
+  },
+  "raid_p": {
+   "sentPerSec": 7.2,
+   "recvPerSec": 0,
+   "deliveryPct": 0,
+   "latP50": null,
+   "latP95": null,
+   "latP99": null,
+   "latMax": null
+  },
+  "raid_s": {
+   "sentPerSec": 7.2,
+   "recvPerSec": 0,
+   "deliveryPct": 0,
+   "latP50": null,
+   "latP95": null,
+   "latP99": null,
+   "latMax": null
+  }
+ },
+ "perSecTotalMin": 135,
+ "roles": {
+  "walk": 3,
+  "idle": 3,
+  "dg": 3,
+  "raid": 1,
+  "spec": 0
+ }
+}

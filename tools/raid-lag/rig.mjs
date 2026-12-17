@@ -21,6 +21,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(H
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p))
 const SITE = (process.argv.includes('--site') ? process.argv[process.argv.indexOf('--site') + 1] : '') // 真實站台（例 Beta）：不用本機後台與中繼，帳號留在固定的設定檔資料夾
 const WEB = +(process.argv.includes('--web') ? process.argv[process.argv.indexOf('--web') + 1] : 5280), PG = 54500, BR = 18883, CDP0 = 9410
+// --bport：改連另一個中繼埠（例：SSH 通道到 VPS 上正式 mosquitto 的本機埠，用來驗證正式中繼；頻道仍是本機開發的 dev，玩家看不到）。不呼叫本機中繼的管理介面
+const EXT = +(process.argv.includes('--bport') ? process.argv[process.argv.indexOf('--bport') + 1] : 0)
 const STATE = path.join(os.tmpdir(), 'oldland-raidlag-state.json')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d }
@@ -72,15 +74,15 @@ async function run() {
     const probeSrc = fs.readFileSync(path.join(HERE, 'probe.js'), 'utf8'), botSrc = fs.readFileSync(path.join(REPO, 'tools/raid-bot.js'), 'utf8')
     const SUF = Date.now().toString(36).slice(-4).replace(/[0-9]/g, (d) => 'abcdefghij'[d]), NAMES = ['甲', '乙', '丙', '丁'].map((x) => 'Bot' + x.charCodeAt(0).toString(36).slice(-1) + SUF), CLS = ['騎士', '法師', '弓手', '武士']
     log('run', name, { N, cpu, vps, nets, SEC, TOWN, voice })
-    if (!SITE) await fetch(`http://127.0.0.1:${BR}/reset`)
+    if (!SITE && !EXT) await fetch(`http://127.0.0.1:${BR}/reset`)
     const inst = []
     try {
         for (let i = 0; i < N; i++) {
             const c = await launch(i, vps[i] || 'd'); inst.push(c)
             await c.send('Page.enable'); await c.send('Runtime.enable'); await c.send('Performance.enable'); await c.send('Emulation.setFocusEmulationEnabled', { enabled: true }) // 每個視窗都當成有焦點（輸入文字、遊戲不會因失焦暫停）
             await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false }) // 建角與組隊都在桌機尺寸（手機版面的建角畫面要捲動）；進戰鬥後才換成手機尺寸
-            await c.send('Page.addScriptToEvaluateOnNewDocument', { source: probeSrc.replaceAll('__INST__', 'I' + i).replaceAll('__BPORT__', arg('real', '') || SITE ? '0' : String(BR)) })
-            const n = NETS[nets[i] || 'lan']; if (!SITE) await fetch(`http://127.0.0.1:${BR}/profile?inst=I${i}&up=${n.up || 0}&down=${n.down || 0}&jit=${n.jit || 0}&stall=${n.stall || 0}&stallms=${n.stallms || 0}&lim=${n.lim || 0}&burst=${n.burst || 0}`)
+            await c.send('Page.addScriptToEvaluateOnNewDocument', { source: probeSrc.replaceAll('__INST__', 'I' + i).replaceAll('__BPORT__', arg('real', '') || SITE ? '0' : String(EXT || BR)) })
+            const n = NETS[nets[i] || 'lan']; if (!SITE && !EXT) await fetch(`http://127.0.0.1:${BR}/profile?inst=I${i}&up=${n.up || 0}&down=${n.down || 0}&jit=${n.jit || 0}&stall=${n.stall || 0}&stallms=${n.stallms || 0}&lim=${n.lim || 0}&burst=${n.burst || 0}`)
             c.shot = async (f) => { const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 60 }); fs.writeFileSync(path.join(outDir, f), Buffer.from(r.data, 'base64')) }
         }
         log('chrome up', N)
@@ -150,15 +152,15 @@ async function run() {
         const prof = arg('profile', ''); if (prof) { for (const k of prof.split(',').map(Number)) { await inst[k].send('Profiler.enable'); await inst[k].send('Profiler.setSamplingInterval', { interval: 1000 }); await inst[k].send('Profiler.start') } await sleep(8000) }
         const m0 = await Promise.all(inst.map((c) => c.send('Performance.getMetrics')))
         await Promise.all(inst.map((c) => c.ev(`__probe.reset()`)))
-        if (!SITE) await fetch(`http://127.0.0.1:${BR}/reset`)
+        if (!SITE && !EXT) await fetch(`http://127.0.0.1:${BR}/reset`)
         const t0 = Date.now()
         for (const h of arg('hold', '').split(';').filter(Boolean)) { const [hi, at, ms] = h.split(':').map(Number); setTimeout(() => { log('  hold I' + hi + ' ' + ms + 'ms (網路完全中斷)'); fetch(`http://127.0.0.1:${BR}/hold?inst=I${hi}&ms=${ms}`) }, at * 1000) } // --hold 實例:第幾秒:毫秒;…　模擬某位隊員的網路完全中斷（換基地台、進電梯）
         log('measuring', SEC, 's')
-        for (let s = 0; s < SEC; s += 15) { await sleep(Math.min(15000, SEC * 1000 - s * 1000)); const st = await Promise.all(inst.map((c) => c.ev(`(()=>{const B=__game.RAID.B,S=B&&B.S;return S?[B.host?'H':'-','ph'+S.ph,'hp'+Math.round(S.hp),S.res||'',__game.Gx.p.dead?'D':'', 'fps'+Math.round(1000/(__probe.fr.slice(-60).reduce((a,b)=>a+b,0)/Math.max(1,__probe.fr.slice(-60).length)))].join(','):__game.gstate})()`).catch((e) => 'err'))); log('  +' + Math.round((Date.now() - t0) / 1000) + 's', st.join(' | ')) }
+        for (let s = 0; s < SEC; s += 15) { await sleep(Math.min(15000, SEC * 1000 - s * 1000)); const st = await Promise.all(inst.map((c) => c.ev(`(()=>{const B=__game.RAID.B,S=B&&B.S;return S?[B.host?'H':'-','ph'+S.ph,'hp'+Math.round(S.hp),S.res||'',__game.Gx.p.dead?'D':'',__game.NET.c&&__game.NET.c.online?'on':'OFF','bad'+B.bad, 'fps'+Math.round(1000/(__probe.fr.slice(-60).reduce((a,b)=>a+b,0)/Math.max(1,__probe.fr.slice(-60).length)))].join(','):__game.gstate})()`).catch((e) => 'err'))); log('  +' + Math.round((Date.now() - t0) / 1000) + 's', st.join(' | ')) }
         const m1 = await Promise.all(inst.map((c) => c.send('Performance.getMetrics')))
         const probes = await Promise.all(inst.map((c) => c.ev(`(()=>{__probe.stop();return JSON.stringify({inst:__probe.inst,fr:__probe.fr,cost:__probe.cost,lag:__probe.lag,long:__probe.long,rx:__probe.rx,tx:__probe.tx,st:__probe.st,fetch:__probe.fetch,heap:__probe.heap,cnt:__probe.cnt,ms:__probe.ms})})()`).then(JSON.parse)))
         const profs = {}; if (prof) for (const k of prof.split(',').map(Number)) { const r = await inst[k].send('Profiler.stop'); profs[k] = r.profile }
-        const bstats = SITE ? { stats: {} } : await (await fetch(`http://127.0.0.1:${BR}/stats`)).json()
+        const bstats = SITE || EXT ? { stats: {} } : await (await fetch(`http://127.0.0.1:${BR}/stats`)).json()
         const final = await Promise.all(inst.map((c) => c.ev(`(()=>{const B=__game.RAID.B,S=B&&B.S;return S?{res:S.res,why:S.why,ph:S.ph,hp:S.hp,dn:S.dn,host:B.host?1:0,bad:B.bad}:__game.gstate})()`).catch(() => null)))
         const met = (a, b) => { const o = {}; for (const x of a.metrics) o[x.name] = [x.value]; for (const x of b.metrics) o[x.name].push(x.value); return Object.fromEntries(Object.entries(o).filter(([k]) => /Duration|JSHeapUsed|Nodes|Documents/.test(k)).map(([k, [x, y]]) => [k, /Duration/.test(k) ? +(y - x).toFixed(3) : y])) }
         const res = { name, args: { N, cpu, vps, nets, SEC, TOWN, voice, root: arg('root', ''), norw: arg('norw', ''), real: arg('real', ''), web: arg('web', ''), site: SITE }, t0, probes, cdp: inst.map((c, i) => met(m0[i], m1[i])), broker: bstats, final, profiles: Object.fromEntries(Object.entries(profs).map(([k, p]) => [k, topFns(p)])) }

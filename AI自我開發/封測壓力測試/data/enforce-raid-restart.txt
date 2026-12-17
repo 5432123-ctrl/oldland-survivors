@@ -1,0 +1,4 @@
+I0 ws.open undefined rx 5386 maxGap 2.42s at+ 36.9s kinds {"tx_raid_p":1077,"txB_raid_p":186627,"tx_raid_s":1077,"txB_raid_s":1292516,"rx_raid_p":4309,"rx_raid_s":1077,"tx_town_p":60,"txB_town_p":7948,"rx_town_p":239}
+I1 ws.open undefined rx 5386 maxGap 2.42s at+ 36.9s kinds {"tx_raid_p":1077,"txB_raid_p":249961,"rx_raid_p":4309,"rx_raid_s":1077,"rx_town_p":239,"tx_town_p":59,"txB_town_p":7815}
+I2 ws.open undefined rx 5386 maxGap 2.39s at+ 36.9s kinds {"tx_raid_p":1078,"txB_raid_p":215765,"rx_raid_p":4309,"rx_raid_s":1077,"rx_town_p":239,"tx_town_p":60,"txB_town_p":7948}
+I3 ws.open undefined rx 5386 maxGap 2.41s at+ 37.0s kinds {"tx_raid_p":1078,"txB_raid_p":266040,"rx_raid_p":4309,"rx_raid_s":1077,"rx_town_p":239,"tx_town_p":60,"txB_town_p":8008}

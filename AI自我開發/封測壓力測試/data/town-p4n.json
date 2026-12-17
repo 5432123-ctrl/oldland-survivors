@@ -1,0 +1,199 @@
+{
+ "name": "town-p4n",
+ "cpu": 4,
+ "vp": "p",
+ "hz": 8,
+ "sec": 30,
+ "levels": [
+  {
+   "N": 0,
+   "others": 0,
+   "named": 0,
+   "fps": 75,
+   "frameP50": 13.3,
+   "frameP95": 13.8,
+   "frameP99": 14.2,
+   "jsPerFrameP50": 2.4,
+   "jsPerFrameP95": 3.3,
+   "lagP95": 6.8,
+   "longTasks": 0,
+   "longMs": 0,
+   "mainBusyPct": 30.7,
+   "scriptPct": 16.7,
+   "rxPerSec": 0,
+   "rxHandleMsPerSec": 0,
+   "heapMB": 7.9,
+   "rpc": 0,
+   "txTown": 243,
+   "txChat": 7,
+   "broker": {
+    "town_p": {
+     "in": 291,
+     "inB": 37999,
+     "out": 0,
+     "outB": 0,
+     "max": 131
+    },
+    "c": {
+     "in": 8,
+     "inB": 1792,
+     "out": 0,
+     "outB": 0,
+     "max": 224
+    }
+   }
+  },
+  {
+   "N": 25,
+   "others": 25,
+   "named": 25,
+   "fps": 75,
+   "frameP50": 13.3,
+   "frameP95": 13.8,
+   "frameP99": 14.6,
+   "jsPerFrameP50": 2.7,
+   "jsPerFrameP95": 3.6,
+   "lagP95": 7.1,
+   "longTasks": 0,
+   "longMs": 0,
+   "mainBusyPct": 34.7,
+   "scriptPct": 19.2,
+   "rxPerSec": 188.2,
+   "rxHandleMsPerSec": 7.2,
+   "heapMB": 10.4,
+   "rpc": 2,
+   "txTown": 241,
+   "txChat": 8,
+   "broker": {
+    "town_p": {
+     "in": 7041,
+     "inB": 943331,
+     "out": 6751,
+     "outB": 905391,
+     "max": 136
+    },
+    "c": {
+     "in": 9,
+     "inB": 2025,
+     "out": 0,
+     "outB": 0,
+     "max": 225
+    }
+   }
+  },
+  {
+   "N": 50,
+   "others": 50,
+   "named": 50,
+   "fps": 75,
+   "frameP50": 13.3,
+   "frameP95": 13.9,
+   "frameP99": 15.5,
+   "jsPerFrameP50": 2.9,
+   "jsPerFrameP95": 4.2,
+   "lagP95": 6.9,
+   "longTasks": 0,
+   "longMs": 0,
+   "mainBusyPct": 37.5,
+   "scriptPct": 21.9,
+   "rxPerSec": 376.9,
+   "rxHandleMsPerSec": 12.1,
+   "heapMB": 8.6,
+   "rpc": 1,
+   "txTown": 241,
+   "txChat": 7,
+   "broker": {
+    "town_p": {
+     "in": 13862,
+     "inB": 1867307,
+     "out": 13572,
+     "outB": 1829477,
+     "max": 138
+    },
+    "c": {
+     "in": 9,
+     "inB": 2025,
+     "out": 0,
+     "outB": 0,
+     "max": 225
+    }
+   }
+  },
+  {
+   "N": 100,
+   "others": 80,
+   "named": 80,
+   "fps": 75,
+   "frameP50": 13.3,
+   "frameP95": 14,
+   "frameP99": 17.5,
+   "jsPerFrameP50": 3,
+   "jsPerFrameP95": 4.1,
+   "lagP95": 7.4,
+   "longTasks": 0,
+   "longMs": 0,
+   "mainBusyPct": 40.2,
+   "scriptPct": 23,
+   "rxPerSec": 752.6,
+   "rxHandleMsPerSec": 19.2,
+   "heapMB": 10.9,
+   "rpc": 1,
+   "txTown": 244,
+   "txChat": 7,
+   "broker": {
+    "town_p": {
+     "in": 27354,
+     "inB": 3705744,
+     "out": 27061,
+     "outB": 3667419,
+     "max": 138
+    },
+    "c": {
+     "in": 9,
+     "inB": 2025,
+     "out": 0,
+     "outB": 0,
+     "max": 225
+    }
+   }
+  },
+  {
+   "N": 150,
+   "others": 80,
+   "named": 80,
+   "fps": 75,
+   "frameP50": 13.3,
+   "frameP95": 14.7,
+   "frameP99": 18.6,
+   "jsPerFrameP50": 2.7,
+   "jsPerFrameP95": 3.9,
+   "lagP95": 7.2,
+   "longTasks": 0,
+   "longMs": 0,
+   "mainBusyPct": 39.6,
+   "scriptPct": 22.5,
+   "rxPerSec": 1120.8,
+   "rxHandleMsPerSec": 25.1,
+   "heapMB": 8,
+   "rpc": 3,
+   "txTown": 245,
+   "txChat": 8,
+   "broker": {
+    "town_p": {
+     "in": 40668,
+     "inB": 5518451,
+     "out": 40373,
+     "outB": 5479806,
+     "max": 138
+    },
+    "c": {
+     "in": 9,
+     "inB": 2025,
+     "out": 0,
+     "outB": 0,
+     "max": 225
+    }
+   }
+  }
+ ]
+}
