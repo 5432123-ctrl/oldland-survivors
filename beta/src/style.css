@@ -2385,3 +2385,71 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
   .pwaL { flex: 0 0 150px; } .pwaR { flex: 1; gap: 8px; }
   .pwaicon img { width: 72px; height: 72px; border-radius: 17px; }
 }
+/* ---------- 大廳角色 HUD（城鎮左上角：頭像、名字、職業、Lv、HP、JOB 經驗、金幣、鑽石；game.js 的 chHud） ---------- */
+/* 外框沿用視窗的 win.png（細一號）、頭像框沿用道具格 slot.png、HP／經驗的顏色和戰鬥 HUD 相同；點一下打開角色裝備 */
+#chud { position: absolute; z-index: 2; left: 8px; top: 6px; width: 262px; display: flex; align-items: center; gap: 9px; padding: 4px 8px 5px 3px; pointer-events: auto; cursor: pointer; touch-action: manipulation;
+  border: 8px solid transparent; border-image: url(../../assets/ui/win.png) 24 fill / 22px / 0 stretch; image-rendering: pixelated; filter: drop-shadow(0 3px 6px #000b); transition: filter .2s; }
+#chud:hover { filter: drop-shadow(0 3px 6px #000b) brightness(1.08); }
+#chud .ch-face { position: relative; flex: none; width: 58px; height: 58px; padding: 4px; background: url(../../assets/ui/slot.png) center / 100% 100% no-repeat; }
+#chud .ch-face canvas { display: block; width: 50px; height: 50px; border-radius: 2px; image-rendering: pixelated; background: radial-gradient(circle at 50% 30%, #4a3c26, #1a150e 70%); }
+#chud .ch-lv { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); padding: 0 5px; border: 1px solid var(--gold); border-radius: 3px; background: linear-gradient(#2a2216, #14110d); white-space: nowrap;
+  font: bold 10px/14px "Trebuchet MS", "Microsoft JhengHei", sans-serif; color: #c9b27a; text-shadow: 0 1px 1px #000; box-shadow: 0 1px 3px #000c; }
+#chud .ch-lv span { margin-left: 2px; font-size: 13px; color: #ffe2a0; font-variant-numeric: tabular-nums; }
+#chud .ch-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#chud .ch-id { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; line-height: 18px; }
+#chud .ch-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; color: #ffe2a0; letter-spacing: 1px; text-shadow: 0 1px 2px #000; }
+#chud .ch-cls { flex: none; font-size: 12px; font-weight: bold; letter-spacing: 1px; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+#chud .ch-bar { position: relative; height: 13px; border: 1px solid var(--gold2); border-radius: 3px; background: #0b0a10; box-shadow: inset 0 1px 3px #000, 0 0 0 1px #0009; }
+#chud .ch-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 2px; }
+#chud .ch-hp i { background: linear-gradient(#ff6a5a, #d92b2b 45%, #8c1218); box-shadow: inset 0 1px 0 #ffffff40; }
+#chud .ch-xp i { width: 0; background: linear-gradient(#8fd2ff, #3d8ef0 50%, #1f4fa8); box-shadow: inset 0 1px 0 #ffffff50; }
+#chud.max .ch-xp i { background: linear-gradient(#ffeaa8, #d9b45a 50%, #8a6a2a); }
+#chud .ch-bar em, #chud .ch-bar span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; font: bold 10px/1 "Trebuchet MS", "Microsoft JhengHei", sans-serif; font-style: normal; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
+#chud .ch-bar em { left: 4px; color: #ffe9b0; letter-spacing: .5px; } #chud .ch-bar span { right: 4px; color: #fff; font-variant-numeric: tabular-nums; }
+#chud .ch-cur { display: flex; gap: 14px; margin-top: 1px; font: bold 13px/16px "Trebuchet MS", "Microsoft JhengHei", sans-serif; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
+#chud .ch-cur > span { position: relative; display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+#chud .ch-cur i { flex: none; width: 15px; height: 15px; background: url(../../assets/items/coin.png) center / 100% 100% no-repeat; image-rendering: pixelated; }
+#chud .ch-d i { background-image: url(../../assets/items/dia.png); }
+#chud .ch-g b { color: #ffd766; } #chud .ch-d b { color: #a8e4ff; }
+#chud .spend b { animation: chspend .6s; } @keyframes chspend { 0%, 40% { color: #ff9a8a; } }
+/* 經驗增加中：經驗條發光、前緣一道亮光 */
+#chud.gain .ch-xp { box-shadow: inset 0 1px 3px #000, 0 0 0 1px #0009, 0 0 7px #4aa3ffaa; }
+#chud.gain .ch-xp i::after { content: ""; position: absolute; right: -3px; top: -3px; bottom: -3px; width: 7px; border-radius: 50%; background: radial-gradient(#ffffff, #bfe6ff99 45%, #9fdcff00 72%); }
+/* 升級：外框一圈金光、Lv 牌放大閃一下 */
+#chud.lvup { animation: chlvup 1s ease-out; }
+@keyframes chlvup { 0% { filter: drop-shadow(0 3px 6px #000b) drop-shadow(0 0 0 #ffd76600); } 25% { filter: drop-shadow(0 3px 6px #000b) drop-shadow(0 0 10px #ffd766) brightness(1.35); } 100% { filter: drop-shadow(0 3px 6px #000b) drop-shadow(0 0 0 #ffd76600); } }
+#chud .ch-lv.up { animation: chlvb .7s ease-out; } @keyframes chlvb { 0% { transform: translateX(-50%) scale(1); } 30% { transform: translateX(-50%) scale(1.55); border-color: #fff3c0; box-shadow: 0 0 10px #ffd766; } 100% { transform: translateX(-50%) scale(1); } }
+/* 飄字：+經驗、+金幣、+鑽石、LEVEL UP（不擋點擊，1.6 秒後移除） */
+#chud .ch-pop { position: absolute; z-index: 3; pointer-events: none; white-space: nowrap; font: bold 13px/1 "Trebuchet MS", "Microsoft JhengHei", sans-serif; letter-spacing: .5px;
+  text-shadow: 0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 0 6px #000; animation: chpop 1.6s ease-out forwards; }
+#chud .ch-pop.xp, #chud .ch-pop.cur { left: calc(100% + 6px); margin-top: -8px; display: flex; align-items: center; gap: 8px; font-size: 14px; }
+#chud .ch-pop.xp { color: #a9e0ff; } #chud .ch-pop.xp small { font-size: 10px; margin-left: 3px; color: #d8efff; }
+#chud .ch-pop.cur span { display: flex; align-items: center; gap: 3px; } #chud .ch-pop .g { color: #ffd766; } #chud .ch-pop .d { color: #a8e4ff; }
+#chud .ch-pop.cur i { width: 15px; height: 15px; background: url(../../assets/items/coin.png) center / 100% 100% no-repeat; } #chud .ch-pop .d i { background-image: url(../../assets/items/dia.png); }
+#chud .ch-pop.lv { left: -6px; right: -6px; top: 40%; text-align: center; font-size: 12px; color: #fff0b8; text-shadow: 0 0 2px #000, 0 1px 0 #000, 0 0 8px #ffb52a; animation-name: chpoplv; }
+@keyframes chpop { 0% { opacity: 0; transform: translateY(5px) scale(.85); } 14% { opacity: 1; transform: translateY(0) scale(1.12); } 28% { transform: translateY(-1px) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+@keyframes chpoplv { 0% { opacity: 0; transform: scale(.6); } 15% { opacity: 1; transform: scale(1.25); } 30% { transform: scale(1); } 80% { opacity: 1; transform: translateY(-10px); } 100% { opacity: 0; transform: translateY(-16px); } }
+/* 城鎮名稱移到上方中央（地名標示），左上角讓給角色 HUD；任務追蹤面板接在 HUD 下面 */
+#townTop #townName { position: absolute; left: 50%; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; pointer-events: none; }
+#town #qtrack { top: 96px; } #town #raidChip { top: 98px; left: 8px; } /* 團本隊伍的小鈕也接在 HUD 下面 */
+/* 手機橫向（矮螢幕）：縮小一號 */
+@media (max-height: 460px) {
+  #chud { left: 4px; top: 3px; width: 224px; gap: 7px; padding: 2px 6px 3px 1px; border-width: 7px; border-image-width: 19px; }
+  #chud .ch-face { width: 48px; height: 48px; padding: 3px; } #chud .ch-face canvas { width: 42px; height: 42px; }
+  #chud .ch-lv { bottom: -6px; line-height: 12px; font-size: 9px; } #chud .ch-lv span { font-size: 11px; }
+  #chud .ch-main { gap: 2px; } #chud .ch-id { line-height: 15px; } #chud .ch-nm { font-size: 13px; } #chud .ch-cls { font-size: 11px; }
+  #chud .ch-bar { height: 11px; } #chud .ch-bar em, #chud .ch-bar span { font-size: 9px; }
+  #chud .ch-cur { font-size: 12px; line-height: 14px; gap: 12px; } #chud .ch-cur i { width: 13px; height: 13px; }
+  #townName { font-size: 16px; } #townName small { font-size: 12px; }
+  #town #qtrack { top: 80px; } #town #raidChip { top: 80px; left: 4px; }
+}
+/* 手機直向：城鎮名稱留在左上，HUD 接在下面（右邊是功能按鈕欄） */
+@media (max-width: 620px) and (orientation: portrait) {
+  #townTop #townName { position: static; transform: none; text-align: left; }
+  #chud { top: 48px; left: 4px; width: min(262px, calc(100vw - 66px)); }
+  #town #qtrack { top: 140px; } #town #raidChip { top: 140px; left: 4px; }
+  /* 右邊是功能按鈕欄：+經驗、+金幣改從 HUD 下方飄出（播放期間 HUD 疊在任務面板上面） */
+  #chud .ch-pop.xp, #chud .ch-pop.cur { left: 10px; margin-top: 0; top: calc(100% + 9px) !important; padding: 3px 8px; border: 1px solid var(--gold2); border-radius: 3px; background: #0d0b10e8; box-shadow: 0 2px 6px #000a; } #chud .ch-pop.cur { top: calc(100% + 33px) !important; }
+  #chud.gain, #chud:has(.ch-pop) { z-index: 3; }
+}
