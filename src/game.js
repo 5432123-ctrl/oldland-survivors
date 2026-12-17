@@ -353,6 +353,10 @@ const KSK = {
 }
 const KSKK = ['fire', 'giant', 'gold']
 const SPIN_DUR = 5 // 迴旋斬持續秒數
+// 迴旋精通（2026-12-18，一轉騎士平衡）：迴旋斬不再吸怪，改成隨騎士的 JOB 等級成長——每級 範圍 +SPIN_MR、傷害 +SPIN_MD（JOB 50 時各 +30%）。
+//   只作用在一轉騎士的迴旋斬（二轉的鬥氣技取代迴旋斬，不受影響），不加進職業精通的永久傷害乘區，所以聖騎士／闇騎士的戰力不變。
+const SPIN_MR = 0.006, SPIN_MD = 0.006, SPIN_DR = 0.7, SPIN_DRI = 0.6 // SPIN_DR：迴旋期間碰觸傷害 ×0.7（-30%）；鋼鐵旋風 ×0.6（-40%）
+const spinTxt = (lv) => `迴旋斬範圍 +${fmtSt(+(SPIN_MR * lv * 100).toFixed(1))}%、傷害 +${fmtSt(+(SPIN_MD * lv * 100).toFixed(1))}%`
 
 // ───────────────────────── audio ─────────────────────────
 let ac = null, master = null
@@ -510,7 +514,7 @@ const MAXW = 10, SLOTS = 5 // v1.11.0：每招技能最高 Lv10；升級卡只�
 // 職業：各有自己的武器池、起始武器、閃避方式與專屬機制
 const CLASSES = {
     knight: { name: '騎士', spr: 'knight', hp: 120, start: 'sword', dash: '翻滾', dashCd: 2.2, c: '#9cd0ff',
-        tag: '近戰・割草', lines: ['生命 120，以聖堂之劍近身斬擊；鋼鐵意志：受到的傷害 -15%', '翻滾：無敵閃避，冷卻 2.2 秒', '鬥氣：擊殺、斬中敵人與受傷都會累積，滿了就施放「迴旋斬」', '迴旋斬：5 秒內持續旋轉攻擊並把怪物吸到身邊，可自由移動，碰觸傷害 -60%', '技能：烈火斬、超巨斬、冰凍斬、金身強化、保護罩'] },
+        tag: '近戰・割草', lines: ['生命 120，以聖堂之劍近身斬擊；鋼鐵意志：受到的傷害 -15%', '翻滾：無敵閃避，冷卻 2.2 秒', '鬥氣：擊殺、斬中敵人與受傷都會累積，滿了就施放「迴旋斬」', '迴旋斬：5 秒內持續旋轉斬擊身邊的敵人，可自由移動，碰觸傷害 -30%', '迴旋精通：JOB 每 1 級，迴旋斬的範圍 +0.6%、傷害 +0.6%（永久）', '技能：烈火斬、超巨斬、冰凍斬、金身強化、保護罩'] },
     mage: { name: '法師', spr: 'mage', hp: 80, start: 'orb', dash: '閃現', dashCd: 2.6, c: '#c79bff',
         tag: '遠程・爆發', lines: ['生命 80，以奧術飛彈遠距離轟炸', '閃現：瞬間傳送，落點引發奧術爆裂', '魔力護盾：每 12 秒抵擋一次傷害；奧術屏障：受到的傷害 -10%', '魔力過載：擊殺累積魔力，滿溢後 7 秒內冷卻 -40%、落雷不斷', '奧術精通：JOB 每 1 級，傷害 +1%（永久）', '法術：飛彈、連鎖閃電、烈焰爆破、冰刺、毒霧、光束、黑洞'] },
     // test: true = 測試中的職業（見 classOn）；wear：沒有自己的職業限定裝備時，可以穿戴哪個職業的（弓、輕甲等專屬裝備之後再加）
@@ -564,7 +568,7 @@ const WEAPONS = {
     gold: { cls: 'knight', name: '金身強化', g: '金', c: '#ffe27a', desc: ['每 20 秒化為金身 8 秒，傷害 +30%'] },
     // job: true = 隨職業技能樹一起推出的技能；技能樹系統還沒對該玩家開放時（見 jobOn）不會出現在升級選項裡
     judge: { cls: 'knight', job: true, name: '聖光審判', g: '聖', c: '#fff0a8', desc: ['召喚聖光轟擊視野內生命最高的敵人，造成範圍傷害'] },
-    guard: { cls: 'knight', name: '保護罩', g: '盾', c: '#8fd0ff', desc: ['每 12 秒展開保護罩 5 秒，受到的傷害 -30%'] },
+    guard: { cls: 'knight', name: '保護罩', g: '盾', c: '#8fd0ff', desc: ['每 12 秒展開保護罩 5 秒，受到的傷害 -15%'] },
     // 聖騎士（二轉）
     pblade: { cls: 'paladin', name: '聖裁劍', g: '裁', c: '#ffe9a8', desc: ['三段連擊：兩記聖光斬之後，第三擊「聖裁」轟擊敵人腳下的地面，範圍傷害並烙上聖印'] },
     hsword: { cls: 'paladin', job: true, name: '聖劍光刃', g: '光', c: '#ffe9a8', desc: ['揮出貫穿敵陣的聖光劍氣，並烙上聖印：有聖印的敵人受到你的傷害 +6%'] },
@@ -678,7 +682,7 @@ const SG = {
     grasp: { l: [sgD, sgC(), sgA('裂隙範圍'), sgT('裂隙持續', 60)], sig: ['蝕魂', '裂隙裡的敵人受到的所有傷害 +15%'], gx: ['雙重深淵', '同時在另一個強敵腳下撕開第二道較小的裂隙'] },
     reap: { l: [sgD, sgC(), sgA('斬擊範圍'), sgN('魂火上限', 3)], sig: ['魂爆', '魂火命中時爆裂，對周圍造成 50% 傷害'], gx: ['亡者之舞', '連續橫掃兩圈（第二圈 60% 傷害，同樣放出魂火）'] },
     doom: { l: [sgD, sgC(), sgE, ['t', '魔人化持續', [0.5, 0.8, 1.1, 1.5, 2], 4, 's']], sig: ['魔人降臨', '魔人化期間，闇騎士技能的冷卻 -20%'], gx: ['千刃血祭', '魔劍貫穿後向四周射出 6 道血刃（各 40% 傷害）'] },
-    guard: { l: [['p', '減傷', [3, 4, 6, 8, 11], 30, 'p'], ['t', '保護罩持續', [0.5, 0.7, 1, 1.4, 2], 3, 's'], sgC('冷卻', 40), ['h', '展開時回復生命', [1, 1.5, 2, 3, 4], 6, 'p']], sig: ['聖盾反震', '保護罩結束時爆出衝擊波，並回復 8% 生命'], gx: ['聖域展開', '保護罩展開時震開周圍敵人並凍結 1.5 秒'] },
+    guard: { l: [['p', '減傷', [2, 2, 3, 4, 6], 15, 'p'], ['t', '保護罩持續', [0.5, 0.7, 1, 1.4, 2], 3, 's'], sgC('冷卻', 40), ['h', '展開時回復生命', [1, 1.5, 2, 3, 4], 6, 'p']], sig: ['聖盾反震', '保護罩結束時爆出衝擊波，並回復 8% 生命'], gx: ['聖域展開', '保護罩展開時震開周圍敵人並凍結 1.5 秒'] },
     // 魔導士（二轉）
     aorb: { l: [sgD, sgC('施法間隔'), sgA('爆裂範圍'), ['p', '元素反應傷害', [8, 12, 17, 24, 33], 100, 'p']], sig: ['元素調和', '每顆法球同時烙下兩種元素（本身與下一種），單發就能引發元素反應'], gx: ['元素守護', '三顆火、冰、雷元素結晶繞著你旋轉，碰到的敵人受到 40% 傷害並烙上該元素'] },
     atorn: { l: [sgD, sgC(), sgA('龍捲範圍'), sgT('龍捲持續', 80)], sig: ['烈焰旋渦', '龍捲的吸力加倍，並每秒向附近的敵人射出 2 顆火球'], gx: ['炎龍雙捲', '同時在另一處捲起第二道龍捲（70% 傷害）'] },
@@ -1568,7 +1572,7 @@ const JT = {
         pas: [
             ['kp_vit', '體', '鋼鐵體魄', 5, 1, 0, '最大生命 +{4}%'], ['kp_fury', '怒', '戰意', 5, 1, 0, '鬥氣累積速度 +{6}%'],
             ['kp_sword', '劍', '劍術精通', 3, 1, 1, '聖堂之劍傷害 +{8}%'], ['kp_roll', '滾', '戰鬥翻滾', 3, 1, 1, '翻滾冷卻 -{8}%'],
-            ['kp_storm', '嵐', '劍刃風暴', 1, 3, 2, '迴旋斬持續時間 +2 秒，吸怪範圍 +20%', 'kp_iron'], ['kp_iron', '鋼', '鋼鐵旋風', 1, 3, 2, '迴旋斬期間碰觸傷害減免提高到 80%，收招橫掃的傷害加倍', 'kp_storm']
+            ['kp_storm', '嵐', '劍刃風暴', 1, 3, 2, '迴旋斬持續時間 +2 秒，旋轉範圍 +15%', 'kp_iron'], ['kp_iron', '鋼', '鋼鐵旋風', 1, 3, 2, '迴旋斬期間碰觸傷害減免提高到 40%，收招橫掃的傷害加倍', 'kp_storm']
         ]
     },
     mage: {
@@ -2314,7 +2318,7 @@ function hurtPlayer(dmg, kind = '') {
     if (G.C.ult) { const kit = advKit(); if (kit && kit.hurtX) dmg *= kit.hurtX(kind) } // 二轉：神聖領域、聖域、不滅誓約
     if (G.blessT > G.t) dmg *= G.blessK // 團本：站在隊友聖騎士的聖域裡
     if (G.hbT > G.t) dmg *= 0.8 // 神佑（聖靈使：自己或隊友）
-    if (kind === 'touch' && G.bc === 'knight' && !G.C.ult && G.ovT > 0) dmg *= G.jn.kp_iron ? 0.2 : 0.4 // 迴旋斬：碰觸傷害 -60%（鋼鐵旋風：-80%）
+    if (kind === 'touch' && G.bc === 'knight' && !G.C.ult && G.ovT > 0) dmg *= G.jn.kp_iron ? SPIN_DRI : SPIN_DR // 迴旋斬：碰觸傷害 -30%（鋼鐵旋風：-40%）
     if (p.bub > 0) dmg *= 1 - G.bubDR // 保護罩：所有傷害按比例減免
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
     if (G.tf || G.nf) dmg *= 1 - afOf(G).F.dr // 變身
@@ -2593,13 +2597,15 @@ function addFury(n) {
     G.ovC += n * enMul(0.06 * J('kp_fury') + (kit ? 0.06 * J(kit.fury) : 0)) * (G.p.gold > 0 && J('gold_x') ? 2 : 1) // 戰意／鬥神／裝備（相加，有上限）；金身奧義期間 ×2
     if (G.ovC >= G.ovNeed) { G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: kit ? kit.ult : whirl }) } // 二轉：專屬鬥氣技取代迴旋斬
 }
-// 迴旋斬：SPIN_DUR 秒內持續旋轉攻擊、把怪物吸到身邊（範圍跟著角色走），可自由移動；碰觸傷害 -60%（見 hurtPlayer）
+// 迴旋斬：SPIN_DUR 秒內持續旋轉斬擊身邊的敵人（範圍跟著角色走），可自由移動；碰觸傷害 -30%（見 hurtPlayer）。
+//   2026-12-18 起不再吸怪：範圍與傷害改由迴旋精通（騎士的 JOB 等級）成長，見 SPIN_MR／SPIN_MD
 function whirl() {
     const p = G.p; G.fury = 0; G.ovC = 0; if (p.dead) return
     G.ovN++; G.ovNeed = OV_X * Math.min(120, 30 + G.ovN * 12); G.ovT = G.spinDur; G.ovBolt = 0.3; G.spinA = 0
-    G.spinR = 125 * G.st.area; G.spinPR = 300 * G.st.area * (J('kp_storm') ? 1.2 : 1); p.skT = 0
+    const ml = G.cls === 'knight' ? Math.min(50, G.jobLv0 || 0) : 0 // 迴旋精通：一轉騎士的 JOB 等級
+    G.spinR = 125 * G.st.area * (1 + SPIN_MR * ml) * (J('kp_storm') ? 1.15 : 1); G.spinK = 1 + SPIN_MD * ml; p.skT = 0
     banner('迴旋斬'); G.shake = Math.max(G.shake, 8)
-    G.fx.push({ type: 'ring', x: p.x, y: p.y, R: G.spinPR, t: 0, life: 0.5, s: -1, g: 0, fol: 1 })
+    G.fx.push({ type: 'ring', x: p.x, y: p.y, R: G.spinR * 1.2, t: 0, life: 0.5, s: 1, g: 0, fol: 1 })
     sfx('heavy-slash', 0.9, 0); tone(140, 0.5, 'sawtooth', 0.08, 300)
 }
 function slash(ang, k = 1) {
@@ -2634,14 +2640,8 @@ function updateKnight(dt) {
     }
     const kit = advKit(); if (kit) { kit.tick(dt); if (G.ovT > 0) kit.ultTick(dt) }
     else if (G.ovT > 0) {
-        const R = G.spinR, PR = G.spinPR, dmg = 7 + p.pl * 0.7 + (G.weapons[G.C.start] || 1) * 0.9
+        const R = G.spinR, dmg = (7 + p.pl * 0.7 + (G.weapons[G.C.start] || 1) * 0.9) * (G.spinK || 1) // 迴旋精通的傷害加成
         G.ovT -= dt; G.ovBolt -= dt; G.spinA += dt * 13
-        // 吸怪：範圍內的怪物被拉向角色（精英較慢、王不受影響）
-        for (const e of G.enemies) {
-            if (e.hp <= 0 || e.d.boss) continue
-            const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy)
-            if (d < PR + e.r && d > 44) { const v = Math.min(d - 44, (e.elite ? 80 : 210) * dt); e.x += (dx / d) * v; e.y += (dy / d) * v; e.fixed = null }
-        }
         if (G.ovBolt <= 0) { G.ovBolt = 0.22; aoe(p.x, p.y - 8, R, dmg, 0); sfx('sword-fight', 0.3, 0.1, 1.5); G.shake = Math.max(G.shake, 2) }
         if (G.ovT <= 0) { // 收招：一記大範圍橫掃把怪群震開
             G.ovT = 0
@@ -2770,7 +2770,7 @@ function knightWeapons() {
     }
     // 保護罩：一段時間內按比例減傷（結束後才開始算下一次，至少間隔 2 秒）
     lv = Wp.guard; g = gwOf('guard')
-    if (lv) G.bubDR = Math.min(0.6, 0.3 + g.p / 100)
+    if (lv) G.bubDR = Math.min(0.3, 0.15 + g.p / 100) // 2026-12-18：基礎 30% → 15%，卡片成長上限 30 → 15（最多 60% → 30%）
     if (lv && cd.guard <= 0) {
         const dur = 5 + g.t
         cd.guard = Math.max(dur + 2, 12 * gC(g) * cdm * (1 - 0.04 * J('guard_m'))); p.bub = dur
@@ -11825,6 +11825,7 @@ function renderJob() {
         + `<div class="jsp${free > 0 ? ' has' : ''}"><b>${free}</b><small>可用技能點</small></div></div>`
     if (r.rf) h += '<div class="jadv warn">技能樹已經改版：這個職業的技能點全部退回，請重新分配（JOB 等級與經驗不變）</div>'
     if (JOB_MASTERY[cls]) h += `<div class="jadv ok">✦ ${JOB_MASTERY[cls][2]}（隨 JOB 等級自動成長，不需要技能點）：目前 ${masteryTxt(cls, r.lv)}　JOB ${jobMax(cls)} 時 ${masteryTxt(cls, jobMax(cls))}</div>`
+    if (cls === 'knight') h += `<div class="jadv ok">✦ 迴旋精通（隨 JOB 等級自動成長，不需要技能點）：目前 ${spinTxt(r.lv)}　JOB ${jobMax(cls)} 時 ${spinTxt(jobMax(cls))}</div>`
     h += jobAdvRow(cls, r)
     if (Tr.adv) { $('#jobBody').innerHTML = h + jobAdvTree(cls, r); renderJobTip(); return } // 二轉：一次看一條養成路線
     // 技能的分支（一轉六招）
@@ -15186,14 +15187,14 @@ function render() {
     ctx.imageSmoothingEnabled = false
 
     // ground-level effects
-    if (G.bc === 'knight' && !G.C.ult && G.ovT > 0) { // 迴旋斬：吸怪範圍的旋風
-        const R = G.spinR || 125, PR = G.spinPR || 300, a = Math.min(1, G.ovT * 2), t = G.t
+    if (G.bc === 'knight' && !G.C.ult && G.ovT > 0) { // 迴旋斬：斬擊範圍的旋風（2026-12-18 起不吸怪：氣流繞著角色轉、不往內捲，範圍＝實際的斬擊範圍）
+        const R = G.spinR || 125, PR = R * 1.15, a = Math.min(1, G.ovT * 2), t = G.t
         ctx.save(); ctx.translate(p.x, p.y - 4); ctx.scale(1, 0.7)
         const g = ctx.createRadialGradient(0, 0, R * 0.3, 0, 0, PR); g.addColorStop(0, `rgba(90,190,255,${0.22 * a})`); g.addColorStop(0.45, `rgba(70,150,255,${0.1 * a})`); g.addColorStop(1, 'rgba(60,140,255,0)')
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, PR, 0, TAU); ctx.fill()
         ctx.lineCap = 'round'; ctx.lineWidth = 2.5
-        for (let i = 0; i < 16; i++) { // 往內捲的氣流
-            const ph = (t * 0.9 + i / 16) % 1, r = PR * (1 - ph * 0.82), an = i * 2.4 + t * 2.2 + ph * 2.6
+        for (let i = 0; i < 16; i++) { // 繞著角色轉的氣流（半徑固定，不往內捲）
+            const ph = (t * 0.9 + i / 16) % 1, r = R * (0.45 + 0.6 * ((i * 0.618) % 1)), an = i * 2.4 + t * 4.4
             ctx.strokeStyle = `rgba(170,228,255,${a * 0.55 * Math.sin(ph * Math.PI)})`; ctx.beginPath(); ctx.arc(0, 0, r, an, an + 0.55); ctx.stroke()
         }
         ctx.strokeStyle = `rgba(140,215,255,${a * 0.4})`; ctx.lineWidth = 2; ctx.setLineDash([14, 10]); ctx.lineDashOffset = t * 60; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke(); ctx.setLineDash([])
@@ -16647,7 +16648,7 @@ const classOn = (k) => !!CLASSES[k] && (!CLASSES[k].test || CLASS_PUBLIC || isTe
 const CINFO = {
     knight: { en: 'KNIGHT', role: '前線坦克', desc: '身披重甲的聖堂騎士。站在怪群正中央，用大範圍的劍技一次清掉一整圈敵人，再靠金身與保護罩硬吃傷害。', st: [3, 5, 2, 2, 4], diff: 1,
         pts: [['最硬的身板', '生命最高，還有保護罩減傷與金身強化，容錯空間最大'], ['近身大範圍', '斬擊、烈焰、冰封都是繞著自己展開，怪越多打得越痛快'], ['越戰越勇', '擊殺、命中、受傷都會累積鬥氣，適合第一次玩的勇者']],
-        ult: { name: '迴旋斬', g: '旋', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：5 秒內持續旋轉斬擊，並把四周的敵人吸到身邊；期間可以自由移動，碰觸傷害 -60%。' },
+        ult: { name: '迴旋斬', g: '旋', gauge: '鬥氣', txt: '鬥氣集滿後自動施放：5 秒內持續旋轉斬擊身邊的敵人，收招時一記大範圍橫掃把怪群震開；期間可以自由移動，碰觸傷害 -30%。迴旋精通讓範圍與傷害隨 JOB 等級成長。' },
         dash: '無敵翻滾，穿過怪群脫離包圍。冷卻 2.2 秒。' },
     mage: { en: 'MAGE', role: '遠程法術砲台', desc: '頭戴紫金法帽、手持星晶法杖的奧術師。身體脆弱，但每一道法術都是成片的轟炸；用閃現與護盾保住自己，再把整個畫面炸乾淨。', st: [5, 2, 4, 3, 5], diff: 2,
         pts: [['最強的清場火力', '閃電連鎖、火焰爆破、黑洞，範圍與傷害都是四職之冠'], ['元素控場', '冰刺緩速與凍結、毒霧封路，讓敵人走不到你面前'], ['越升級越強', '每升 1 級傷害 +1.5%，魔力護盾每 12 秒擋下一次傷害']],
