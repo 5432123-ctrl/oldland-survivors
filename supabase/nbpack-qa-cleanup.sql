@@ -10,7 +10,7 @@ select set_config('ol.reason', 'T-I09 Beta 驗收帳號清理（nbpack-qa-cleanu
 create temp table _qa_ids on commit drop as
     select p.id from public.profiles p
     where p.id in ('7b93bac9-50e2-4daf-a776-4b4fe386e456', '888a9bfe-e6e3-4795-972b-5407f77445dd')
-       or (p.name = any (array['手機禮包']::text[]) and p.created_at > now() - interval '30 days' and p.role in ('player', 'tester'));
+       or (p.name = any (array['手機禮包', '引導驗收', '引導驗收二', '引導驗收三']::text[]) and p.created_at > now() - interval '30 days' and p.role in ('player', 'tester'));
 update public.game_config set v = jsonb_set(v, '{only}', coalesce((select jsonb_agg(x) from jsonb_array_elements_text(v -> 'only') x where x not in (select id::text from _qa_ids)), '[]'::jsonb))
     where k = 'nbpack' and jsonb_typeof(v -> 'only') = 'array';
 update public.profiles set banned = true where id in (select id from _qa_ids) and not banned and role <> 'gm';
