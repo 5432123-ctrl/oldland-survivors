@@ -559,7 +559,7 @@ begin
     if c is null or not public._quest_on(p.role, qc) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     -- 功能開放之前就存在的帳號是既有玩家：不補發新手獎勵（since 沒設定的站別一律不發）
     if p.created_at < coalesce((qc -> 'since' ->> (public._client() ->> 'ch'))::timestamptz, 'infinity'::timestamptz) then return jsonb_build_object('ok', false, 'reason', 'old'); end if;
-    qd := coalesce(case when public._client() ->> 'ch' = 'beta' then qc -> 'qbeta' -> p_q end, qc -> 'q' -> p_q); -- T-I09：Beta 先試新的任務獎勵（qbeta），正式上線時併回 q
+    qd := coalesce(case when public._client() ->> 'ch' = 'beta' and public._nbpack_on(uid, p.role, coalesce((select gc.v from public.game_config gc where gc.k = 'nbpack'), '{}'::jsonb)) then qc -> 'qbeta' -> p_q end, qc -> 'q' -> p_q); -- T-I09：Beta 上看得到新手禮包的帳號才用新的任務獎勵（qbeta），其他帳號照舊（新手武器＋補給箱），正式上線時併回 q
     if p_q is null or jsonb_typeof(qd) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'noquest'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
@@ -1211,9 +1211,12 @@ $$;
 -- 用戶端顯示用（account_bootstrap 一起回傳，不另外發請求）：{ on, lv, st, got: { 階: { at, pick, items, ded } }, left }
 -- 開放對象：game_config 'nbpack' 的 on（all／tester／off，依站別）；另外可以設 only = [帳號 id, …]：有設定時只有清單裡的帳號看得到、領得到
 -- （Beta 驗收用專用測試帳號，避免既有的測試玩家在共用存檔上提前領到真的道具；沒有 only 時行為不變）
+-- fresh = 時間：這個時間之後建立的帳號也算在 only 裡（Beta 新建的角色一律走新的新手流程；之前就在的測試帳號不受影響）
+-- 新手任務的 Beta 獎勵（qbeta）也照這個判斷：任務獎勵和禮包永遠同一套，不會出現「任務改發禮包、禮包卻看不到」的帳號
 create or replace function public._nbpack_on(p_uid uuid, p_role text, p_c jsonb) returns boolean
 language sql stable set search_path = '' as $$
-    select public._quest_on(p_role, p_c) and (jsonb_typeof(p_c -> 'only') is distinct from 'array' or (p_c -> 'only') ? p_uid::text)
+    select public._quest_on(p_role, p_c) and (jsonb_typeof(p_c -> 'only') is distinct from 'array' or (p_c -> 'only') ? p_uid::text
+        or (jsonb_typeof(p_c -> 'fresh') = 'string' and exists (select 1 from public.profiles pf where pf.id = p_uid and pf.created_at >= (p_c ->> 'fresh')::timestamptz)))
 $$;
 
 create or replace function public._nbpack_view(p_uid uuid, p_role text, p_d jsonb) returns jsonb

@@ -86,7 +86,8 @@ do $$ begin
 end $$;
 update public.game_config set v = v #- '{pot,gift}' where k in ('loot', 'loot_beta') and v -> 'pot' ? 'gift';
 update public.game_config set v = jsonb_set(v - 'qbeta', '{q}', ${lit(qNew)}) where k = 'quest';
-update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"'::jsonb) where k = 'nbpack';
+-- Beta 驗收用的 only／fresh 一起拿掉：留著的話正式站只有清單裡的帳號看得到禮包
+update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"'::jsonb) - 'only' - 'fresh' where k = 'nbpack';
 commit;
 `
 const releaseRb = `-- OLDLAND Survivors 資料庫還原：新手階段禮包第二步。由 tools/gen-patch-nbpack.mjs 產生，請勿手動修改。可重複執行。
@@ -100,7 +101,35 @@ update public.game_config set v = jsonb_set(v, '{q}', ${lit(qOld)}) || jsonb_bui
 update public.game_config set v = jsonb_set(v, '{on,prod}', '"off"'::jsonb) where k = 'nbpack';
 commit;
 `
-for (const [f, t] of [['patch-nbpack.sql', patch], ['patch-nbpack-rollback.sql', rollback], ['release-nbpack.sql', release], ['release-nbpack-rollback.sql', releaseRb]]) fs.writeFileSync(new URL('supabase/' + f, root), t)
+// 第一步之後的修正（2026-12-18，Beta 新手引導卡關）：新手任務的 Beta 獎勵（qbeta）改成和禮包同一個開放判斷；fresh＝這之後建立的帳號也算在 only 裡
+//   線上第一步是 eadc2b9 的版本；這份只換兩個函式＋設定 fresh，不動存檔
+const LIVE = new Map([...fns(execSync('git show eadc2b9:supabase/schema.sql', { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n'))])
+const GATE_F = ['_nbpack_on', 'quest_claim'], FRESH = '2026-12-18T03:25:46Z'
+for (const k of GATE_F) if (LIVE.get(k) === newF.get(k)) throw new Error('修正沒有變動：' + k)
+const gate = `-- OLDLAND Survivors 資料庫更新：新手階段禮包第一步之後的修正（Beta 新手引導卡關）。由 tools/gen-patch-nbpack.mjs 產生，請勿手動修改。可重複執行。
+-- 問題：Beta 的新手任務一律用新獎勵（qbeta：nb1 只發 ◉200，武器改由禮包發），但禮包只開放 only 清單裡的帳號；
+--   不在清單裡的新測試帳號兩邊都拿不到（沒有武器、沒有補給箱），新手引導卡在「打開初心者補給箱」。
+-- 修正：qbeta 只給看得到禮包的帳號（其他帳號照舊：新手武器＋補給箱）；nbpack 加上 fresh（第一步上線之後建立的帳號也算在 only 裡）。
+-- 只換 ${GATE_F.join('、')} 兩個函式＋設定 fresh；不改存檔、不補發、不收回。正式站（內測服）不受影響：qbeta 只在 Beta 頻道、禮包 on.prod off。
+-- 回退：supabase/patch-nbpack-gate-rollback.sql。
+begin;
+select set_config('ol.reason', 'T-I09 新手階段禮包：Beta 新手任務與禮包同一個開放判斷', true);
+${GATE_F.map((k) => newF.get(k)).join('\n\n')}
+
+update public.game_config set v = v || jsonb_build_object('fresh', '${FRESH}') where k = 'nbpack';
+select v - 'st' as nbpack from public.game_config where k = 'nbpack';
+commit;
+`
+const gateRb = `-- OLDLAND Survivors 資料庫還原：patch-nbpack-gate.sql。由 tools/gen-patch-nbpack.mjs 產生，請勿手動修改。可重複執行。
+-- 兩個函式回到第一步（eadc2b9）的版本、拿掉 fresh。已領的禮包與任務獎勵保留。
+begin;
+select set_config('ol.reason', 'T-I09 新手階段禮包：還原 Beta 開放判斷修正', true);
+${GATE_F.map((k) => LIVE.get(k)).join('\n\n')}
+
+update public.game_config set v = v - 'fresh' where k = 'nbpack';
+commit;
+`
+for (const [f, t] of [['patch-nbpack.sql', patch], ['patch-nbpack-rollback.sql', rollback], ['release-nbpack.sql', release], ['release-nbpack-rollback.sql', releaseRb], ['patch-nbpack-gate.sql', gate], ['patch-nbpack-gate-rollback.sql', gateRb]]) fs.writeFileSync(new URL('supabase/' + f, root), t)
 
 // ── PGlite 演練
 const CR = String.fromCharCode(13)
@@ -172,6 +201,14 @@ const keep = /^col:nbpack_(log|credit)\.|^idx:nbpack_(log|credit)|^acl:nbpack_(l
 const keepFn = new RegExp('^(' + KEEP.join('|') + ')\\(')
 const d2 = diff(await sig(A.db), sigOld).filter((k) => !keep.test(k) && !keepFn.test(k))
 const q4 = await cfg(A.db, 'quest'), rb1 = !q4.qbeta && canon(q4.q) === canon(cfgOld.quest.q)
+// 4. 線上（eadc2b9 的第一步）＋修正（兩次）＝ 新版 schema；修正還原（兩次）＝ 線上
+const LP = execSync('git show eadc2b9:supabase/patch-nbpack.sql', { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n')
+const G = await boot({ sql: [O, OL] }); await G.db.exec(LP); await G.refresh()
+const sigLive = await sig(G.db), sG0 = await snap(G)
+await G.db.exec(gate); await G.db.exec(gate); await G.refresh()
+const d3 = diff(await sig(G.db), await sig(B.db)), fr = (await cfg(G.db, 'nbpack')).fresh === FRESH, k3 = (await snap(G)) === sG0
+await G.db.exec(gateRb); await G.db.exec(gateRb); await G.refresh()
+const d4 = diff(await sig(G.db), sigLive), fr0 = !('fresh' in (await cfg(G.db, 'nbpack')))
 const ok = (c) => (c ? '✓' : '✗')
 console.log(`patch-nbpack.sql ${(patch.length / 1024).toFixed(1)} KB；新增 ${added}；變更 ${changed}`)
 console.log(`1. ${ref}＋第一步（兩次） vs 新版 schema：${d1.length ? '不同 ✗ ' + d1.join('、') : '函式／資料表／權限／索引完全相同 ✓'}；既有資料${k1 ? '沒變 ✓' : '被改動 ✗'}`)
@@ -180,4 +217,5 @@ console.log(`   第一步之後舊補給照常發放並記下 live 額度 ${ok(l
 console.log(`2. ＋第二步（兩次）：設定 = 新版（pot.gift 移除、新任務獎勵、正式站開放）${ok(phase2)}；舊版用戶端的補給箱與藥水被拿掉、不記額度 ${ok(strip)}；新帳號完整領 Lv.1、舊帳號抵扣紅 200 ${ok(claimOk)}`)
 console.log(`3. 第二步還原（兩次）：舊補給恢復、任務恢復、正式站關閉 ${ok(rb2)}；已領紀錄保留 ${ok(keptLog)}`)
 console.log(`   第一步還原（兩次） vs ${ref}：${d2.length ? '不同 ✗ ' + d2.join('、') : '完全相同 ✓（保留：nbpack 資料表與設定、綁定檢查 ' + KEEP.join('／') + '）'}；任務設定 ${ok(rb1)}`)
-process.exit(!d1.length && k1 && credOk && phase1 && off && liveOk && phase2 && strip && claimOk && rb2 && keptLog && !d2.length && rb1 ? 0 : 1)
+console.log(`4. 線上第一步（eadc2b9）＋修正（兩次） vs 新版 schema：${d3.length ? '不同 ✗ ' + d3.join('、') : '完全相同 ✓'}；fresh ${ok(fr)}；存檔沒變 ${ok(k3)}；修正還原（兩次） vs 線上：${d4.length ? '不同 ✗ ' + d4.join('、') : '完全相同 ✓'}；fresh 拿掉 ${ok(fr0)}`)
+process.exit(!d3.length && fr && k3 && !d4.length && fr0 && !d1.length && k1 && credOk && phase1 && off && liveOk && phase2 && strip && claimOk && rb2 && keptLog && !d2.length && rb1 ? 0 : 1)

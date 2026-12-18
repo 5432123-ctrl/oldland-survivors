@@ -291,5 +291,29 @@ ok((await db.query(`select public._econ_kind('nbpack_out:pot_r') k`)).rows[0].k 
     ok((await rpc(T1, '_nbpack_on', { p_uid: T1, p_role: 'tester', p_c: {} }, BETA)).status === 404, '內部函式 _nbpack_on 不能從外面呼叫')
 }
 
+// ── 新手任務與禮包同一套開放對象（2026-12-18 卡關修正）：Beta 上看不到禮包的帳號不能拿到 qbeta（只有金幣、沒有武器也沒有補給箱）
+{
+    await setOn('off', 'tester')
+    await db.query(`update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"all","beta":"tester"}') where k = 'quest'`)
+    const O1 = await mk('gate-in@x', 'tester'), O2 = await mk('gate-out@x', 'tester')
+    await db.query(`update public.game_config set v = v || jsonb_build_object('only', jsonb_build_array($1::text)) - 'fresh' where k = 'nbpack'`, [O1])
+    let r1 = await call(O1, 'quest_claim', { p_q: 'nb1', p_rev: (await sv(O1)).rev }, BETA), r2 = await call(O2, 'quest_claim', { p_q: 'nb1', p_rev: (await sv(O2)).rev }, BETA)
+    ok(r1.ok && r1.gold === 200 && r1.got.length === 0, '看得到禮包的帳號：nb1 用 qbeta（◉200，武器在禮包）', r1)
+    ok(r2.ok && r2.got.length === 1 && (await call(O2, 'account_bootstrap', {}, BETA)).nbpack.on === false, '看不到禮包的帳號：nb1 照舊給新手武器（不會兩頭落空）', r2)
+    // fresh：這個時間之後建立的帳號也算在 only 裡
+    await db.query(`update public.profiles set created_at = now() - interval '2 days' where id = $1`, [O2])
+    await db.query(`update public.game_config set v = v || jsonb_build_object('fresh', (now() - interval '1 day')::text) where k = 'nbpack'`)
+    const O3 = await mk('gate-new@x', 'tester'), O4 = await mk('gate-newp@x', 'player')
+    const bo = (u) => call(u, 'account_bootstrap', {}, BETA).then((b) => b.nbpack.on)
+    const v = [await bo(O1), await bo(O2), await bo(O3), await bo(O4)]
+    ok(v.join() === 'true,false,true,false', 'fresh：之後建立的測試帳號看得到；之前的（不在 only）看不到；一般玩家仍看不到（Beta 只開放測試帳號）', v)
+    r1 = await call(O3, 'quest_claim', { p_q: 'nb1', p_rev: (await sv(O3)).rev }, BETA); ok(r1.ok && r1.gold === 200 && r1.got.length === 0, 'fresh 帳號 nb1：qbeta', r1)
+    r1 = await claim(O3, 1, 'w_sword2', BETA); ok(r1.ok, 'fresh 帳號領得到 Lv1 禮包', r1.reason)
+    r1 = await claim(O3, 5, null, PROD); ok(!r1.ok && r1.reason === 'off', 'fresh 不會打開正式站', r1)
+    const Q5 = await mk('gate-prod@x', 'tester'); r1 = await call(Q5, 'quest_claim', { p_q: 'nb1', p_rev: (await sv(Q5)).rev }, PROD)
+    ok(r1.ok && r1.got.length === 1, '正式站一律用 q（fresh 不影響內測服）', r1)
+    await db.query(`update public.game_config set v = v - 'only' - 'fresh' where k = 'nbpack'`)
+}
+
 console.log(`\n${n - fails}/${n} 通過`)
 process.exit(fails ? 1 : 0)

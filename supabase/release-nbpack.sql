@@ -11,5 +11,6 @@ do $$ begin
 end $$;
 update public.game_config set v = v #- '{pot,gift}' where k in ('loot', 'loot_beta') and v -> 'pot' ? 'gift';
 update public.game_config set v = jsonb_set(v - 'qbeta', '{q}', '{"nb1":{"gold":200,"nov0":true},"nb3":{"pre":"nb1","need":"run","secs":20,"gold":300},"nb4":{"pre":"nb3","give":[["jobbook",1]]},"nb5":{"pre":"nb4","need":"enh","gold":500}}'::jsonb) where k = 'quest';
-update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"'::jsonb) where k = 'nbpack';
+-- Beta 驗收用的 only／fresh 一起拿掉：留著的話正式站只有清單裡的帳號看得到禮包
+update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"'::jsonb) - 'only' - 'fresh' where k = 'nbpack';
 commit;
