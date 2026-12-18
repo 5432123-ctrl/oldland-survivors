@@ -12374,6 +12374,18 @@ function nbpPlan(s) {
     for (const [k, n] of NBP.st[s].give || []) { if (!ITEMS[k]) continue; const d = Math.min(n, lft[k] | 0); if (d > 0) { ded[k] = d; lft[k] -= d } if (n - d > 0) give.push([k, n - d]) }
     return { give, ded }
 }
+// 開頁時已登入：登入回應（account_bootstrap）可能比「伺服器世代」（rsApply）早送出，那時請求還沒帶 x-ol-client，
+// 伺服器當成正式站回答（禮包 off）。頻道確定後再問一次禮包狀態；問到之前不發舊補給（giftCheck 等 NBP.hdr）
+function nbpRefetch() {
+    if (NBP.busyF || !OLA || !OLA.user || !OLA.client) return
+    NBP.busyF = true
+    OLA.rpc('nbpack_state').then((v) => {
+        if (!v || typeof v !== 'object') return
+        nbpSet(v); NBP.hdr = true
+        if (Q._) Q._.refresh()
+        if (state === 'town') { if (!Q.hold()) giftCheck(); nbpTell() }
+    }).catch(() => { }).finally(() => { NBP.busyF = false })
+}
 function nbpTell() { // 進城時：有新的一階可以領，聊天室提示一次（這次登入）
     const L = nbpReadyList(); if (!L.length || state !== 'town') return
     const s = L[L.length - 1]; if (s <= NBP.told) return; NBP.told = s
@@ -12460,6 +12472,7 @@ const giftPots = () => { const g = POT && POT.gift; if (!g) return []; if (typeo
 let giftFullTold = false
 function giftCheck() {
     if (save.gift.novice || !ITEMS.nb_box) return
+    if (NBP.hdr !== true && !RS.off) return // 還不知道這個頻道的禮包狀態（見 nbpRefetch）
     if (!(POT && POT.gift) || NBP.on) return // T-I09：改發新手階段禮包；舊補給箱與附送藥水停發（伺服器 _save_guard 同步：設定沒有 pot.gift 就不放行）
     // 補給箱＋藥水（每格最多一個堆疊上限，紅 3000 瓶要 4 格）：先確認背包＋暫存箱放得下全部，放不下就整份留到下次進城（不會只領到一半）
     const pg = giftPots(), parts = [['nb_box', 1]]
@@ -16396,9 +16409,11 @@ async function acctSync(fresh) {
     if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: 'player', name: m0.name || null, banned: false }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
+        const hdr0 = !!OLA.client // 這次登入回應是不是帶著頻道問的（沒帶：禮包狀態要在頻道確定後重問）
         const r = await OLA.rpc('account_bootstrap')
         if (!OLA.user || OLA.user.id !== u.id) return
-        ACCT.role = r.role || 'player'; ACCT.roleOf = u.id; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null; nbpSet(r.nbpack)
+        NBP.hdr = hdr0
+        ACCT.role = r.role || 'player'; ACCT.roleOf = u.id; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null; nbpSet(r.nbpack); if (!hdr0 && OLA.client) nbpRefetch()
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
         let cache = readJSON(key)
         // 舊世代（重置前）的帳號快取：封存不用
@@ -18082,6 +18097,7 @@ function rsApply(r) {
     const lk = r.next && typeof r.next.lock === 'number' ? r.next.lock : r.lock; RS.lock = typeof lk === 'number' && lk >= 0 ? lk : 720; RS.minV = r.min_v | 0 // 停止入場秒數：這次重啟的設定（0 也是有效值）
     if (RS.gen === null) { // 這次開頁第一次問到：記下開頁時的世代，之後每個請求都帶著（伺服器用它分辨重啟後有沒有重新載入）
         RS.gen = r.gen; OLA.client = `${RS.ch}.${CLIENT_V}.${RS.gen}`
+        if (NBP.hdr === false) nbpRefetch() // 登入回應比頻道早：重問禮包狀態
         let back = false; try { back = !!sessionStorage.getItem(RS_KEY) } catch (_) { }
         if (RS.minV > CLIENT_V) rsOutdated()
         else if (back) { try { sessionStorage.removeItem(RS_KEY); sessionStorage.removeItem(RS_KEY + '-n') } catch (_) { } if (!OPS.maint) setTimeout(() => acctNote('✅ 伺服器重啟完成，已載入最新版本。', 7000), 800) }
