@@ -275,5 +275,21 @@ const ec = (await db.query(`select coalesce(jsonb_object_agg(m, n), '{}'::jsonb)
 ok(ec === null || (ec['nbpack|1'] >= 1 && ec['stone_in|nbpack'] >= 10), '經濟統計記下禮包領取與產出（若 econ_daily 格式相同）', ec)
 ok((await db.query(`select public._econ_kind('nbpack_out:pot_r') k`)).rows[0].k === 'faucet', '經濟分類：禮包道具算產出（faucet）')
 
+// ── 只開放指定帳號（only）：Beta 驗收用專用測試帳號，既有的測試玩家看不到、領不到；拿掉 only 恢復原本的開放對象
+{
+    await setOn('off', 'tester')
+    const T1 = await mk('only-a@x', 'tester'), T2 = await mk('only-b@x', 'tester'), G1 = await mk('only-gm@x', 'gm')
+    await db.query(`update public.game_config set v = v || jsonb_build_object('only', jsonb_build_array($1::text)) where k = 'nbpack'`, [T1])
+    const b1 = await call(T1, 'account_bootstrap', {}, BETA), b2 = await call(T2, 'account_bootstrap', {}, BETA), b3 = await call(G1, 'account_bootstrap', {}, BETA)
+    ok(b1.nbpack.on === true && b2.nbpack.on === false && b3.nbpack.on === false, 'only：清單裡的測試帳號看得到；其他測試帳號與 GM 看不到', [b1.nbpack.on, b2.nbpack.on, b3.nbpack.on])
+    let r1 = await claim(T1, 1, 'w_sword2', BETA), r2 = await claim(T2, 1, 'w_sword2', BETA)
+    const r3 = await claim(G1, 1, 'w_sword2', BETA)
+    ok(r1.ok && !r2.ok && r2.reason === 'off' && !r3.ok && r3.reason === 'off' && !(await db.query(`select 1 from public.nbpack_log where user_id in ($1, $2)`, [T2, G1])).rows.length, 'only：只有清單裡的帳號領得到，其他帳號 off 且不留紀錄', [r1.reason || 'ok', r2.reason, r3.reason])
+    r1 = await claim(T1, 5, null, PROD); ok(!r1.ok && r1.reason === 'off', 'only 不會打開正式站（站別開關仍然先判斷）', r1)
+    await db.query(`update public.game_config set v = v - 'only' where k = 'nbpack'`)
+    r2 = await claim(T2, 1, 'w_sword2', BETA); ok(r2.ok, '拿掉 only：回到「Beta 只開放測試帳號」', r2.reason)
+    ok((await rpc(T1, '_nbpack_on', { p_uid: T1, p_role: 'tester', p_c: {} }, BETA)).status === 404, '內部函式 _nbpack_on 不能從外面呼叫')
+}
+
 console.log(`\n${n - fails}/${n} 通過`)
 process.exit(fails ? 1 : 0)

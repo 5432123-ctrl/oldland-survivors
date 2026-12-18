@@ -743,6 +743,7 @@ drop function if exists public.nbpack_state();
 drop function if exists public._nbpack_view(uuid, text, jsonb);
 drop function if exists public._nbpack_left(uuid);
 drop function if exists public._nbpack_lv(jsonb);
+drop function if exists public._nbpack_on(uuid, text, jsonb);
 drop function if exists public._nbpack_live(uuid, jsonb, jsonb);
 drop function if exists public._nbpack_credit_fill();
 commit;

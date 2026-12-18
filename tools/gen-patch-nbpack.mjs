@@ -22,7 +22,7 @@ const fns = (src) => { const m = new Map(), re = /^create or replace function pu
 const oldF = fns(O), newF = fns(S)
 const changed = [...newF.keys()].filter((k) => oldF.has(k) && oldF.get(k) !== newF.get(k)), added = [...newF.keys()].filter((k) => !oldF.has(k)), removed = [...oldF.keys()].filter((k) => !newF.has(k))
 const EXP_C = '_econ_kind,_gear_keep,_gear_sig,_recall_match,_save_guard,account_bootstrap,enhance_bless,gm_assets,ops_snapshot,quest_claim,save_put,shop_sell,stall_open'
-const EXP_A = '_nbpack_credit_fill,_nbpack_left,_nbpack_live,_nbpack_lv,_nbpack_view,nbpack_claim,nbpack_state'
+const EXP_A = '_nbpack_credit_fill,_nbpack_left,_nbpack_live,_nbpack_lv,_nbpack_on,_nbpack_view,nbpack_claim,nbpack_state'
 if (changed.slice().sort().join() !== EXP_C || added.slice().sort().join() !== EXP_A || removed.length) throw new Error(`函式變動和預期不同：新增 ${added} 變更 ${changed} 刪除 ${removed}`)
 // 新手綁定的四道檢查：還原時保留（已經發出去的 nb 裝備仍然不能交易、不能換成精華、不能被存檔拿掉綁定）
 const KEEP = ['_gear_sig', '_gear_keep', 'shop_sell', 'stall_open', 'enhance_bless']
@@ -49,6 +49,8 @@ ${changed.map((k) => newF.get(k)).join('\n\n')}
 ${sec}
 
 update public.game_config set v = v || jsonb_build_object('qbeta', ${lit(qNew)}) where k = 'quest';
+-- 還原（patch-nbpack-rollback.sql）會把兩站都關掉；再套用第一步時把 Beta 恢復成只開放測試帳號（正式站的開關不動：第二步上線後重跑也不會關掉正式站）
+update public.game_config set v = jsonb_set(v, '{on,beta}', '"tester"'::jsonb) where k = 'nbpack' and coalesce(v -> 'on' ->> 'beta', 'off') = 'off';
 select public._nbpack_credit_fill() as nbpack_credit;
 commit;
 `
@@ -66,6 +68,7 @@ drop function if exists public.nbpack_state();
 drop function if exists public._nbpack_view(uuid, text, jsonb);
 drop function if exists public._nbpack_left(uuid);
 drop function if exists public._nbpack_lv(jsonb);
+drop function if exists public._nbpack_on(uuid, text, jsonb);
 drop function if exists public._nbpack_live(uuid, jsonb, jsonb);
 drop function if exists public._nbpack_credit_fill();
 commit;

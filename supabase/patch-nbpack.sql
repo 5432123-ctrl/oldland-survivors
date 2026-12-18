@@ -1209,11 +1209,18 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- 用戶端顯示用（account_bootstrap 一起回傳，不另外發請求）：{ on, lv, st, got: { 階: { at, pick, items, ded } }, left }
+-- 開放對象：game_config 'nbpack' 的 on（all／tester／off，依站別）；另外可以設 only = [帳號 id, …]：有設定時只有清單裡的帳號看得到、領得到
+-- （Beta 驗收用專用測試帳號，避免既有的測試玩家在共用存檔上提前領到真的道具；沒有 only 時行為不變）
+create or replace function public._nbpack_on(p_uid uuid, p_role text, p_c jsonb) returns boolean
+language sql stable set search_path = '' as $$
+    select public._quest_on(p_role, p_c) and (jsonb_typeof(p_c -> 'only') is distinct from 'array' or (p_c -> 'only') ? p_uid::text)
+$$;
+
 create or replace function public._nbpack_view(p_uid uuid, p_role text, p_d jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$
     with nc as (select coalesce((select gc.v from public.game_config gc where gc.k = 'nbpack'), '{}'::jsonb) as v)
     select jsonb_build_object(
-        'on', public._quest_on(p_role, nc.v),
+        'on', public._nbpack_on(p_uid, p_role, nc.v),
         'lv', public._nbpack_lv(p_d),
         'st', nc.v -> 'st',
         'got', coalesce((select jsonb_object_agg(g.stage::text, jsonb_build_object('at', g.at, 'pick', g.pick, 'items', g.got -> 'items', 'ded', g.got -> 'ded')) from public.nbpack_log g where g.user_id = p_uid), '{}'::jsonb),
@@ -1271,7 +1278,7 @@ begin
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
     if public._ops_gate('quest', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
-    if c is null or not public._quest_on(p.role, nc) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if c is null or not public._nbpack_on(uid, p.role, nc) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     sd := nc -> 'st' -> (p_stage::text);
     if p_stage is null or jsonb_typeof(sd) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'nostage'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update;
@@ -1398,10 +1405,12 @@ begin
     end;
 end $$;
 
-revoke execute on function public._nbpack_lv(jsonb), public._nbpack_left(uuid), public._nbpack_view(uuid, text, jsonb), public._nbpack_credit_fill(), public._nbpack_live(uuid, jsonb, jsonb),
+revoke execute on function public._nbpack_lv(jsonb), public._nbpack_on(uuid, text, jsonb), public._nbpack_left(uuid), public._nbpack_view(uuid, text, jsonb), public._nbpack_credit_fill(), public._nbpack_live(uuid, jsonb, jsonb),
     public.nbpack_state(), public.nbpack_claim(integer, text, integer) from public, anon, authenticated;
 grant execute on function public.nbpack_state(), public.nbpack_claim(integer, text, integer) to authenticated;
 
 update public.game_config set v = v || jsonb_build_object('qbeta', '{"nb1":{"gold":200,"nov0":true},"nb3":{"pre":"nb1","need":"run","secs":20,"gold":300},"nb4":{"pre":"nb3","give":[["jobbook",1]]},"nb5":{"pre":"nb4","need":"enh","gold":500}}'::jsonb) where k = 'quest';
+-- 還原（patch-nbpack-rollback.sql）會把兩站都關掉；再套用第一步時把 Beta 恢復成只開放測試帳號（正式站的開關不動：第二步上線後重跑也不會關掉正式站）
+update public.game_config set v = jsonb_set(v, '{on,beta}', '"tester"'::jsonb) where k = 'nbpack' and coalesce(v -> 'on' ->> 'beta', 'off') = 'off';
 select public._nbpack_credit_fill() as nbpack_credit;
 commit;
