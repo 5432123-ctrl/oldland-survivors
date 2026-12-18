@@ -17,21 +17,23 @@ const PROD = 'prod.170.0', OLDCL = 'prod.144.0'
 if (fs.existsSync(DATA)) { spawnSync(BIN + '/pg_ctl', ['-D', DATA, '-m', 'immediate', 'stop'], { stdio: 'ignore' }); fs.rmSync(DATA, { recursive: true, force: true }) }
 let r0 = spawnSync(BIN + '/initdb', ['-D', DATA, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8', '--no-locale'], { encoding: 'utf8' })
 if (r0.status !== 0) throw new Error('initdb：' + r0.stderr)
-r0 = spawnSync(BIN + '/pg_ctl', ['-D', DATA, '-o', `-p ${PORT} -c max_connections=80`, '-l', path.join(DATA, 'log.txt'), '-w', 'start'], { stdio: 'ignore' })
+r0 = spawnSync(BIN + '/pg_ctl', ['-D', DATA, '-o', `-p ${PORT} -c max_connections=80 -c allow_system_table_mods=on`, '-l', path.join(DATA, 'log.txt'), '-w', 'start'], { stdio: 'ignore' })
 if (r0.status !== 0) throw new Error('pg_ctl start 失敗（看 ' + path.join(DATA, 'log.txt') + '）')
 const stop = () => spawnSync(BIN + '/pg_ctl', ['-D', DATA, '-m', 'fast', 'stop'], { stdio: 'ignore' })
 const run = (sql) => new Promise((res) => {
     const p = spawn(PSQL, ['-h', 'localhost', '-p', PORT, '-U', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { env: { ...process.env, PGCLIENTENCODING: 'UTF8' } })
-    let out = '', err = ''; p.stdout.on('data', (d) => { out += d }); p.stderr.on('data', (d) => { err += d })
-    p.on('close', () => res({ out: out.split(String.fromCharCode(13)).join(''), err, t: Date.now() })); p.stdin.end(sql)
+    const ob = [], eb = []; p.stdout.on('data', (d) => ob.push(d)); p.stderr.on('data', (d) => eb.push(d)); p.stdin.on('error', () => {}) // 整段收完再解碼（分段解碼會切斷中文字）
+    p.on('close', () => res({ out: Buffer.concat(ob).toString('utf8').split(String.fromCharCode(13)).join(''), err: Buffer.concat(eb).toString('utf8'), t: Date.now() })); p.stdin.end(sql)
 })
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR')) throw new Error(r.err.split('\n').filter((l) => /ERROR|LINE|\^|CONTEXT/.test(l)).join('\n').slice(0, 1500)); return r.out.trim() }
 const qj = async (sql) => JSON.parse((await q(`select coalesce(json_agg(t), '[]')::text from (${sql}) t`)) || '[]')
-const fix10 = (s) => s.replace(/execute function public\._cfg_log\(\)/g, 'execute procedure public._cfg_log()')
+const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ') // PostgreSQL 10：觸發器要寫 execute procedure
 const S = fix10((OLD || PATCH) ? execSync(`git show ${OLD || PATCH}:supabase/schema.sql`, { encoding: 'utf8', maxBuffer: 1 << 26 }) : fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'))
 const L = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')
-await q(`create extension if not exists pgcrypto;
-create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select public.digest($1, 'sha256') $$;
+// PostgreSQL 10 沒有內建 sha256()／gen_random_uuid()：pgcrypto 放在獨立 schema（放 public 會被 schema.sql 的「對 PUBLIC 開放的函式」檢查擋下），再補兩個 pg_catalog 包裝
+await q(`create schema ext; create extension if not exists pgcrypto schema ext;
+create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select ext.digest($1, 'sha256') $$;
+create function pg_catalog.gen_random_uuid() returns uuid language sql volatile as $$ select ext.gen_random_uuid() $$;
 create role anon nologin; create role authenticated nologin; create role service_role nologin;
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false, email_confirmed_at timestamptz default now());

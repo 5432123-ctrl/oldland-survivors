@@ -13,7 +13,7 @@
 // 一次性獎勵由伺服器發（quest_claim，每個帳號每個任務只發一次）；這裡只負責流程與畫面。
 // game.js 是一個封閉的函式，這裡用到的東西由它在最後呼叫 window.OL_QUEST(X) 時交進來（X.state／X.G／X.W／X.H 是會變的值，每次現讀）。
 window.OL_QUEST = (X) => {
-    const { Q, $, BETA, forgeAcct, save, persist, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText } = X
+    const { Q, $, BETA, forgeAcct, save, persist, nbp, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText } = X
     const QV = 1
     const QUEST_PUBLIC = true // v1.6.0 正式公開：正式站所有新帳號（伺服器 game_config 'quest' 的 on.prod = all、since.prod = 開放時間）；Beta 站仍只有測試玩家領得到獎勵
     const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
@@ -26,19 +26,21 @@ window.OL_QUEST = (X) => {
     const npcOf = (id) => NPCS.find((n) => n.id === id)
     const WHERE = { hunt: '中央廣場東側', guild: '村子西北・職業公會', smith: '村子東北・鐵匠鋪' }
     const LINE = '冒險者的第一步'
+    const NB = () => !!(nbp && nbp.on()) // T-I09 新手階段禮包開放：武器、藥水、強化石改由禮包發；任務只發金幣與勇者手記
 
     // ── 任務資料 ──
     // goal：k 代號　txt 追蹤面板上的文字　ev 完成它的事件　ok() 已經做過的檢查　npc 目標 NPC（頭上標記＋方向指引）　mark 標記（! 新對話／? 回報）
     //       talk 和 npc 對話完成（對白在 TALKS）　hl 要提示的按鈕　slot() 要提示的背包格（道具代號）
     const QUESTS = {
-        nb1: { name: '初入奧蘭德', rw: '新手武器・初心者補給箱', next: 'nb2',
+        nb1: { name: '初入奧蘭德', rw: () => (NB() ? '◉ 200・新手禮包（自選武器）' : '新手武器・初心者補給箱'), next: 'nb2',
             goals: [{ k: 'talk', txt: '和討伐官巴洛克談談', npc: 'hunt', mark: '!', talk: 1 }] },
         nb2: { name: '出征前準備', next: 'nb3',
             goals: [
                 { k: 'bag', txt: () => `打開背包（${hasTouch ? '右側「背包」' : '右側「背包」或按 I'}）`, ev: 'open:bag', hl: '#btnBag' },
-                { k: 'box', txt: '點兩下打開【初心者補給箱】', ev: 'use:box', ok: () => !!save.gift.novice && !hasItem('nb_box'), slot: () => 'nb_box', hl: '#btnBag' },
-                { k: 'eq', txt: '點兩下穿上你的武器', ev: 'equip', ok: () => !!(save.eq && save.eq.weapon) || !wpKey(), slot: () => wpKey(), hl: '#btnBag' }] },
-        nb3: { name: '第一次出征', rw: '◉ 300・強化石 ×3', next: 'nb4', claim: 'nb3',
+                { k: 'box', txt: () => (NB() ? '向巴洛克領取新手禮包（自選一把武器）' : '點兩下打開【初心者補給箱】'), ok: () => (NB() ? nbp.got(1) : !!save.gift.novice && !hasItem('nb_box')), // T-I09：新手階段禮包開放時，改成向巴洛克領禮包（伺服器狀態在登入後才知道，所以每次現算）
+                    get ev() { return NB() ? 'nbpack' : 'use:box' }, get npc() { return NB() ? 'hunt' : undefined }, get mark() { return NB() ? '!' : undefined }, get slot() { return NB() ? undefined : () => 'nb_box' }, get hl() { return NB() ? undefined : '#btnBag' } },
+                { k: 'eq', txt: '點兩下穿上你的武器', ev: 'equip', ok: () => !!(save.eq && save.eq.weapon) || (!wpKey() && (!NB() || nbp.got(1))), slot: () => wpKey(), hl: '#btnBag' }] },
+        nb3: { name: '第一次出征', rw: () => (NB() ? '◉ 300' : '◉ 300・強化石 ×3'), next: 'nb4', claim: 'nb3',
             goals: [
                 { k: 'go', txt: '找巴洛克接下「哥布林之夜」出征', npc: 'hunt', mark: '!', ev: 'run:start' },
                 { k: 'run', txt: '打完一場副本（勝敗都算）', ev: 'run:done', npc: 'hunt', mark: '' },
@@ -47,7 +49,7 @@ window.OL_QUEST = (X) => {
             goals: [
                 { k: 'talk', txt: '到職業公會找會長雷恩', npc: 'guild', mark: '!', talk: 1 },
                 { k: 'job', txt: () => `打開技能樹看看（${hasTouch ? '右側「技能」' : '右側「技能」或按 K'}）`, ev: 'open:job', hl: '#btnSkill' }] },
-        nb5: { name: '打造更強的自己', rw: '◉ 500・強化石 ×2', next: null, claim: 'nb5',
+        nb5: { name: '打造更強的自己', rw: () => (NB() ? '◉ 500' : '◉ 500・強化石 ×2'), next: null, claim: 'nb5',
             goals: [
                 { k: 'talk', txt: '找強化鐵匠葛倫', npc: 'smith', mark: '!', talk: 1 },
                 { k: 'enh', txt: '把一件裝備強化到 +1', ev: 'enh', ok: anyEnh, npc: 'smith', mark: '' },
@@ -62,8 +64,8 @@ window.OL_QUEST = (X) => {
         'nb1.talk': () => ({ npc: 'hunt',
             lines: ['新面孔？我是巴洛克，奧蘭德的副本討伐官。',
                 '哥布林王的大軍越過邊境了。想幫忙，就從我這裡接委託出征。',
-                `空手可不行——這把${wpName()}和補給箱拿去。打開背包穿好裝備，再回來找我。`],
-            after: async () => { const r = await claim('nb1'); if (r) giftCheck(); return !!r } }),
+                NB() ? '空手可不行——這份新手禮包拿去，挑一把順手的武器。打開背包穿好裝備，再回來找我。' : `空手可不行——這把${wpName()}和補給箱拿去。打開背包穿好裝備，再回來找我。`],
+            after: async () => { const r = await claim('nb1'); if (r) { if (NB()) { if (!nbp.got(1)) setTimeout(() => nbp.open(1), 250) } else giftCheck() } return !!r } }),
         'nb3.go': () => ({ npc: 'hunt', once: 1,
             lines: ['準備好了？第一份委託是「哥布林之夜」，難度選【普通】就好。',
                 '武器會自己攻擊，你只管走位。撐不住就撤退——活著回來，打到的戰利品照樣算你的。'],
@@ -98,7 +100,7 @@ window.OL_QUEST = (X) => {
         { id: 'hard', ev: 'town', when: () => !!(save.dg && save.dg.goblin && save.dg.goblin.clear > 0), txt: '你通關了普通難度！討伐委託可以選更高的難度：怪物更強，戰利品也更好——裝備跟上了再去挑戰。' },
         { id: 'depot', ev: 'open:depot', txt: '倉庫：把暫時用不到的裝備與道具寄放在這裡，騰出背包空間。' },
         { id: 'mirror', ev: 'open:mirror', txt: '千里魔鏡：名單上是正在出征的勇者，點一下就能觀看他的戰鬥，學學別人怎麼打。' },
-        { id: 'potlow', ev: 'town', when: () => !!(save.gift && save.gift.novice) && ['pot_r', 'pot_o', 'pot_w'].reduce((n, k) => n + bagCnt(k), 0) < 60, txt: '治癒藥水剩不多了：道具商人莉娜有賣。紅色最便宜、適合平常補血；橙色、白色回得多，留給危急的時候。' },
+        { id: 'potlow', ev: 'town', when: () => !!((save.gift && save.gift.novice) || (nbp && nbp.got(1))) && ['pot_r', 'pot_o', 'pot_w'].reduce((n, k) => n + bagCnt(k), 0) < 60, txt: '治癒藥水剩不多了：道具商人莉娜有賣。紅色最便宜、適合平常補血；橙色、白色回得多，留給危急的時候。' },
         { id: 'stall', ev: 'open:stall', txt: '攤位是其他玩家開的，看中的裝備用金幣直接買。你也可以按右側的「擺攤」賣自己的裝備。' }
     ]
 
@@ -184,7 +186,7 @@ window.OL_QUEST = (X) => {
             h += '</ul>'
             if (busy) h += '<div class="qt-go">領取獎勵中…</div>'
             else if (target) h += `<div class="qt-go">➜ ${esc(target.name)}・${WHERE[target.id] || ''}</div>`
-            if (d.rw) h += `<div class="qt-rw">獎勵：${esc(d.rw)}</div>`
+            if (d.rw) h += `<div class="qt-rw">獎勵：${esc(typeof d.rw === 'function' ? d.rw() : d.rw)}</div>`
             h += skipArm ? '<div class="qt-ask">跳過新手指引？跳過後不能再開啟，也領不到剩下的任務獎勵。<span><button type="button" data-skip="1">跳過</button><button type="button" data-skip="0">繼續指引</button></span></div>' : '<button type="button" class="qt-skip" data-skip="ask">跳過指引</button>'
             h += '</div>'
         }
@@ -282,7 +284,7 @@ window.OL_QUEST = (X) => {
             const [, g] = cur(q)
             if (ev === 'equip') stamp(q, 'eq'); if (ev === 'enh') stamp(q, 'enh')
             if (g && g.ev === ev) goalDone(q, g)
-            else if (ev === 'open:bag' || ev === 'open:eq' || ev === 'use:box' || ev === 'equip' || ev === 'unequip' || ev === 'enh' || ev === 'close:forge' || ev === 'town' || ev === 'settled') { advance(q) }
+            else if (ev === 'open:bag' || ev === 'open:eq' || ev === 'use:box' || ev === 'nbpack' || ev === 'equip' || ev === 'unequip' || ev === 'enh' || ev === 'close:forge' || ev === 'town' || ev === 'settled') { advance(q) }
             if (ev === 'open:bag') { const [, g2] = cur(q); if (g2 && g2.slot) setTimeout(refresh, 0) }
         }
         if (ev === 'town') refresh()
