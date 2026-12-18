@@ -12422,7 +12422,10 @@ function nbpRender(body) {
         h += '<div class="nbnote lock">🔒 禮包裡的裝備無法交易：不能擺攤、班洛只收 ◉1、強化碎裂不留破碎精華。藥水、強化石、招魂幡照常使用。</div>'
     }
     h += '</div><div class="nbact">'
-    if (got) h += '<button type="button" class="btn" data-nbx="exp">⚔ 副本出征</button>'
+    // 剛領到、還沒穿上的武器（身上沒有武器）：先帶去背包穿上，不讓新手空手出征
+    const wear = got && !(save.eq && save.eq.weapon) && save.bag.some((o) => o && ITEMS[o.k] && ITEMS[o.k].slot === 'weapon' && canWear(ITEMS[o.k], cls))
+    if (wear) h += '<button type="button" class="btn big" data-nbx="bag">🎒 打開背包穿上武器</button>'
+    else if (got) h += '<button type="button" class="btn" data-nbx="exp">⚔ 副本出征</button>'
     else if (!ready) h += `<button type="button" class="btn" disabled>JOB Lv ${s} 才能領取（目前 Lv ${lv}）</button><button type="button" class="btn" data-nbx="exp">⚔ 副本出征</button>`
     else {
         const need = !!sd.pick && !NBP.pick, pk = NBP.pick && ITEMS[NBP.pick]
@@ -12464,7 +12467,7 @@ $('#infoBody').addEventListener('click', (e) => {
     let el
     if ((el = e.target.closest('[data-nbs]'))) { const s = +el.dataset.nbs; if (s !== NBP.sel && !NBP.busy) { NBP.sel = s; NBP.pick = ''; NBP.arm = false; tone(720, 0.05, 'triangle', 0.04); nbpRender() } }
     else if ((el = e.target.closest('[data-nbp]'))) { if (NBP.busy) return; NBP.pick = el.dataset.nbp; NBP.arm = false; tone(880, 0.05, 'triangle', 0.05); nbpRender() }
-    else if ((el = e.target.closest('[data-nbx]'))) { if (el.dataset.nbx === 'claim') nbpClaim(); else { show('#info', false); openExpedition() } }
+    else if ((el = e.target.closest('[data-nbx]'))) { if (el.dataset.nbx === 'claim') nbpClaim(); else if (el.dataset.nbx === 'bag') { show('#info', false); toggleGear('bag', true) } else { show('#info', false); openExpedition() } }
 })
 // 初心者補給箱：每個存檔領一次（既有玩家進城時也會收到）
 // 禮包附送的治癒藥水：設定 pot.gift 是 { 藥水: 瓶數 }（v1.18.1）；舊格式的數字＝紅水瓶數
