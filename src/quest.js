@@ -284,7 +284,7 @@ window.OL_QUEST = (X) => {
             const [, g] = cur(q)
             if (ev === 'equip') stamp(q, 'eq'); if (ev === 'enh') stamp(q, 'enh')
             if (g && g.ev === ev) goalDone(q, g)
-            else if (ev === 'open:bag' || ev === 'open:eq' || ev === 'use:box' || ev === 'equip' || ev === 'unequip' || ev === 'enh' || ev === 'close:forge' || ev === 'town' || ev === 'settled') { advance(q) }
+            else if (ev === 'open:bag' || ev === 'open:eq' || ev === 'use:box' || ev === 'nbpack' || ev === 'equip' || ev === 'unequip' || ev === 'enh' || ev === 'close:forge' || ev === 'town' || ev === 'settled') { advance(q) }
             if (ev === 'open:bag') { const [, g2] = cur(q); if (g2 && g2.slot) setTimeout(refresh, 0) }
         }
         if (ev === 'town') refresh()
