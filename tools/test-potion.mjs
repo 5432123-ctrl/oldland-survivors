@@ -196,9 +196,11 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     ok(await econ('pot_got:pot_r', 'goblin@0') >= 12, '經濟統計：各副本・難度撿到的藥水（pot_got）')
 }
 // ── 初心者禮包：附送 pot.gift 的治癒藥水（v1.18.1：紅 3000・橙 500・白 200；每格最多 999 瓶，分成好幾格；第一次領的那次存檔才放行），領過不能清掉標記重領
+// T-I09 起停發（改由新手階段禮包，見 tools/test-nbpack.mjs）：設定 loot.pot.gift 已移除。下面在「設定還有 pot.gift 的過渡期」（Beta 階段、內測服正式切換前）驗證舊規則，最後驗證停發後的行為。
 {
     const G0 = { pot_r: 3000, pot_o: 500, pot_w: 200 }
-    ok(JSON.stringify(PT.gift) === JSON.stringify(G0), '初心者禮包附送 紅 3000・橙 500・白 200', PT.gift)
+    ok(!PT.gift, 'T-I09：用戶端設定已不含初心者禮包藥水（改由新手階段禮包分階段發放）', PT.gift)
+    await db.query(`update public.game_config set v = jsonb_set(v, '{pot,gift}', $1::jsonb) where k in ('loot', 'loot_beta')`, [JSON.stringify(G0)]) // 過渡期
     const fresh = { ep: 1, gold: 0, bag: Array(C.bag).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {} }
     const split = (k, n, u0) => { const r = []; for (let m = n, i = 0; m > 0; m -= 999, i++) r.push({ u: u0 + i, k, n: Math.min(m, 999) }); return r }
     const gifted = (r, o = 500, w = 200) => ({ ...fresh, uid: 40, gift: { novice: 1 }, bag: bagOf([{ u: 1, k: 'nb_box' }, ...split('pot_r', r, 2), ...split('pot_o', o, 20), ...split('pot_w', w, 30)]) })
@@ -245,6 +247,11 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     await call(O, 'save_put', { p_data: gifted(3000), p_rev: s.rev }); s = await getSave(O)
     ok(pots(s.data) === '200/0/0', '舊格式 pot.gift = 200：只放行 200 瓶紅水（所以正式站要先換設定、再換用戶端）', pots(s.data))
     for (const x of cfg0) await db.query(`update public.game_config set v = $2 where k = $1`, [x.k, x.v])
+    // 停發之後（設定沒有 pot.gift）：舊版用戶端照舊發的補給箱與藥水都不放行，但這份存檔的其他進度照常寫入（不會整份被拒收）
+    await db.query(`update public.game_config set v = v #- '{pot,gift}' where k in ('loot', 'loot_beta')`)
+    const Z = await anon(); await call(Z, 'account_bootstrap', {}); await call(Z, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(Z)
+    const zr = await call(Z, 'save_put', { p_data: { ...gifted(3000), set: { snd: 0 } }, p_rev: s.rev }); s = await getSave(Z)
+    ok(zr.ok && pots(s.data) === '0/0/0' && cnt(s.data, 'nb_box') === 0 && s.data.set && s.data.set.snd === 0, 'T-I09 停發後：舊版用戶端的補給箱與藥水被拿掉，其他進度照常寫入', { zr: zr.ok, n: pots(s.data), box: cnt(s.data, 'nb_box') })
 }
 // ── 經濟統計
 {
