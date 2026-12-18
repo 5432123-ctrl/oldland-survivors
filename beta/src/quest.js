@@ -39,7 +39,7 @@ window.OL_QUEST = (X) => {
                 { k: 'bag', txt: () => `打開背包（${hasTouch ? '右側「背包」' : '右側「背包」或按 I'}）`, ev: 'open:bag', hl: '#btnBag' },
                 { k: 'box', txt: () => (NB() ? '向巴洛克領取新手禮包（自選一把武器）' : '點兩下打開【初心者補給箱】'), ok: () => (NB() ? nbp.got(1) : !!save.gift.novice && !hasItem('nb_box')), // T-I09：新手階段禮包開放時，改成向巴洛克領禮包（伺服器狀態在登入後才知道，所以每次現算）
                     get ev() { return NB() ? 'nbpack' : 'use:box' }, get npc() { return NB() ? 'hunt' : undefined }, get mark() { return NB() ? '!' : undefined }, get slot() { return NB() ? undefined : () => 'nb_box' }, get hl() { return NB() ? undefined : '#btnBag' } },
-                { k: 'eq', txt: '點兩下穿上你的武器', ev: 'equip', ok: () => !!(save.eq && save.eq.weapon) || !wpKey(), slot: () => wpKey(), hl: '#btnBag' }] },
+                { k: 'eq', txt: '點兩下穿上你的武器', ev: 'equip', ok: () => !!(save.eq && save.eq.weapon) || (!wpKey() && (!NB() || nbp.got(1))), slot: () => wpKey(), hl: '#btnBag' }] },
         nb3: { name: '第一次出征', rw: () => (NB() ? '◉ 300' : '◉ 300・強化石 ×3'), next: 'nb4', claim: 'nb3',
             goals: [
                 { k: 'go', txt: '找巴洛克接下「哥布林之夜」出征', npc: 'hunt', mark: '!', ev: 'run:start' },
