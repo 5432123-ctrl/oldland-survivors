@@ -7,6 +7,7 @@
 //   node tools/raid-lag/rig.mjs run --name <名稱> [--n 4] [--cpu 1,1,1,1] [--vp d,d,d,d] [--net lan,lan,lan,lan] [--sec 90] [--town 0] [--voice 0,0,0,0] [--out <資料夾>]
 //        --cpu：每位隊員的 CPU 降速倍率（1＝不降；4、6＝近似中、低階手機）　--vp：d＝桌機 1280×720×1、p＝手機 844×390×3
 //        --net：lan／wifi／4g／bad（上下行延遲、抖動、偶發卡頓；見 NETS）　--town：同時有幾個假的城鎮玩家（模擬大廳流量，每人 8 Hz）　--voice：該隊員開語音代理負載
+//        --ofx：每位隊員的「其他玩家技能特效」設定 full／lite／off（例 off,full,full,full；多人戰鬥特效管理，2026-12-19）
 //        第 1 位隊員是房主（通常也是主控端）。
 //   node tools/raid-lag/rig.mjs down                                                    關掉全部
 // 量測限制：無頭 Chrome 在桌機上；CPU 降速只是近似手機（同一點兩次可差到 2 倍，所以每個情境重複並取中位數）；本機網路是回環，網路輪廓由中繼模擬；
@@ -141,6 +142,7 @@ async function run() {
         log('raid started'); if (NORW) log('rw', JSON.stringify(await Promise.all(inst.map((c) => c.ev(`(__game.RAID.R.st && __game.RAID.R.st.room && __game.RAID.R.st.room.mem || []).map((m) => (m.me ? '*' : '') + m.s + ':' + m.w).join(' ')`).catch(() => '?')))))
         await sleep(2500)
         for (const c of inst) { await c.ev(botSrc); await c.ev(SITE ? `(()=>{__bot.mode='good';__bot.on=true})()` : `(()=>{__bot.gear='purple7';__bot.job=15;__bot.mode='good';__bot.on=true})()`) }
+        const OFXA = arg('ofx', ''); if (OFXA) { const ms = OFXA.split(','); for (const c of inst) log('ofx', c.i, await c.ev(`(()=>{__game.setPut('ofx',${JSON.stringify(ms[c.i] || 'full')});__game.OFX.st.in=__game.OFX.st.keep=__game.OFX.st.drop=0;return __game.OFX.m})()`)) }
         // 語音代理負載（選用）
         for (const c of inst) if (voice[c.i]) log('voice proxy', c.i, await c.ev(VOICE_PROXY))
         // 手機實例換成手機視窗（844×390、DPR 3、觸控）；暖機後開始量測
@@ -161,7 +163,7 @@ async function run() {
         const probes = await Promise.all(inst.map((c) => c.ev(`(()=>{__probe.stop();return JSON.stringify({inst:__probe.inst,fr:__probe.fr,cost:__probe.cost,lag:__probe.lag,long:__probe.long,rx:__probe.rx,tx:__probe.tx,st:__probe.st,fetch:__probe.fetch,heap:__probe.heap,cnt:__probe.cnt,ms:__probe.ms})})()`).then(JSON.parse)))
         const profs = {}; if (prof) for (const k of prof.split(',').map(Number)) { const r = await inst[k].send('Profiler.stop'); profs[k] = r.profile }
         const bstats = SITE || EXT ? { stats: {} } : await (await fetch(`http://127.0.0.1:${BR}/stats`)).json()
-        const final = await Promise.all(inst.map((c) => c.ev(`(()=>{const B=__game.RAID.B,S=B&&B.S;return S?{res:S.res,why:S.why,ph:S.ph,hp:S.hp,dn:S.dn,host:B.host?1:0,bad:B.bad}:__game.gstate})()`).catch(() => null)))
+        const final = await Promise.all(inst.map((c) => c.ev(`(()=>{const B=__game.RAID.B,S=B&&B.S,G=__game.Gx;return S?{res:S.res,why:S.why,ph:S.ph,hp:S.hp,dn:S.dn,host:B.host?1:0,bad:B.bad,ofx:__game.OFX.m,ofxSt:{...__game.OFX.st},fx:G.fx.length,mir:G.fx.filter(f=>f.mir).length,pages:Object.keys(__game.PG).filter(k=>k.startsWith('fx_'))}:__game.gstate})()`).catch(() => null)))
         const met = (a, b) => { const o = {}; for (const x of a.metrics) o[x.name] = [x.value]; for (const x of b.metrics) o[x.name].push(x.value); return Object.fromEntries(Object.entries(o).filter(([k]) => /Duration|JSHeapUsed|Nodes|Documents/.test(k)).map(([k, [x, y]]) => [k, /Duration/.test(k) ? +(y - x).toFixed(3) : y])) }
         const res = { name, args: { N, cpu, vps, nets, SEC, TOWN, voice, root: arg('root', ''), norw: arg('norw', ''), real: arg('real', ''), web: arg('web', ''), site: SITE }, t0, probes, cdp: inst.map((c, i) => met(m0[i], m1[i])), broker: bstats, final, profiles: Object.fromEntries(Object.entries(profs).map(([k, p]) => [k, topFns(p)])) }
         fs.writeFileSync(path.join(outDir, name + '.json'), JSON.stringify(res))
