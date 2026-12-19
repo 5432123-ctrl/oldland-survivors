@@ -111,6 +111,7 @@ window.OLFriend = function (E) {
     const stOf = (o) => (!o ? 3 : o.st === 0 ? 0 : o.rd ? 2 : 1) // 0 城鎮／1 出征／2 團本／3 離線
     function stText(o, seen) {
         const s = stOf(o)
+        if (o && o.afk) return '💤 暫離' + (s === 2 ? '・團本' : s === 1 ? '・出征' : '') // 背景或斷線寬限中（最多 60 秒，之後才算離線）
         if (s === 0) return '城鎮'
         if (s === 2) return '☠ 團本中'
         if (s === 1) return '⚔ 出征・' + E.dgName(o.dg)
@@ -148,7 +149,7 @@ window.OLFriend = function (E) {
     function onlineTown() {
         if (!ok()) return []
         const w = where(), out = []
-        for (const x of list()) { const o = w.get(x[0]); if (o && stOf(o) === 0) out.push({ v: x[0], n: E.clean(o.name) || E.clean(x[1]) || '勇者' }) }
+        for (const x of list()) { const o = w.get(x[0]); if (o && stOf(o) === 0 && !o.afk) out.push({ v: x[0], n: E.clean(o.name) || E.clean(x[1]) || '勇者' }) }
         return out
     }
     // 自己正在隊伍等待室（可以邀請人）
