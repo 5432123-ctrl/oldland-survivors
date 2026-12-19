@@ -78,7 +78,7 @@ description: OLDLAND Survivors 的官網（oldland-web）與遊戲公告的同�
 **使用者說可以之後（和遊戲正式發布同一個時段）**
 
 4. 遊戲：把 `OL_NEWS_DRAFT` 的那一筆搬到 `OL_NEWS` 最前面（確認 `v`、`date`），草稿清成 `[]`；依準則〈三〉合併、加 `?v=`。`updates/<id>/` 跟著進正式站根目錄。多份草稿整合成一次正式改版時：寫成一篇（不漏掉任何對玩家不利的調整）、`BUILD`／`package.json` 改成正式版本、在 `src/news.js` 的已公開註解與發布紀錄寫上「內部開發版本 → 正式版本」的對應。Beta 同步後 `beta/src/news.js` 會和根目錄相同（草稿清空）。
-5. 官網：預覽分支合併回 main、刪掉 `preview/`、`node tools/sync-news.mjs`（更新 `data/news.js`、`data/features.js`）、HTML 的 `?v=` 加一（**包括 `data/news.js`、`data/features.js` 的引用**：快照內容變了，版本號也要變），推送。
+5. 官網：預覽分支合併回 main、刪掉 `preview/`、`node tools/sync-news.mjs`（更新 `data/news.js`、`data/features.js`）、HTML 的 `?v=` 加一（**包括 `data/news.js`、`data/features.js` 的引用**：快照內容變了，版本號也要變），推送。**推送前先 `git branch --show-current`：官網資料夾可能停在別的工作分支上；GitHub Pages 只從 main 發布，推到別的分支官網不會變**（推完用 `https://oldland.tw/` 確認首頁引用的 `data/news.js?v=` 已經是新的）。
 
 **發布後驗證**
 
@@ -118,6 +118,7 @@ const g = fs.readFileSync('src/game.js', 'utf8'); const i = g.indexOf('const CIN
 
 ## 修訂紀錄
 
+- 2026-12-19：v1.18.9「手機操作升級・甩動翻滾與首領方向提示」（PATCH、`update`）照〈六〉同步官網（`data/*.js` 的 `?v=13`）。官網資料夾當時停在另一個工作階段的 `feature/privacy-pages` 分支，第一次推送沒上線；確認該分支只比 main 多這一筆後快轉 main。〈六〉第 5 步補上「推送前確認分支、推完看正式網址」。
 - 2026-12-15：〈七〉補上行銷素材（12-14 音訊與批次錄影；12-15 XD-006 新手階段的演出腳本、真實出征與掉落、隔離後台準備資產的方式、回城補領的時序問題、配樂分軌、逐格驗收）。
 - 2026-12-14：v1.18.0「冒險同行・社群功能全面進化」正式發布（內部 1.18.0～1.21.0 四份草稿整合為一篇，`major` 不跳窗）。照〈六〉同步官網（`sync-news`、`data/*.js` 的 `?v=9`、連結全檢 36 個）。〈三〉補上版本與 tier 的對應、標題不寫版本號、標題畫面顯示 `BUILD`；〈六〉4 補上多份草稿整合的做法。
 - 2026-12-13：v1.16.0〈失落的王城〉正式發布。新增副本型專題（`sections`），遊戲內視窗、官網專題頁與首頁橫幅都支援；首頁二轉列改為只取職業型專題（最新大型改版不再是職業型時不會壞掉）。主視覺改用實機截圖：在本機演習戰用 CSS 隱藏 DOM 介面、每幀清空傷害數字、玩家無敵（`p.god`），HUD 一律裁掉。官網首頁同步：副本數 3×3、魂魄 20 種、各副本 2:30 小王名稱、新增王城副本卡（`build-assets.py` 加入王城怪物動畫條與地面）。
