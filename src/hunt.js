@@ -358,8 +358,10 @@ window.OL_HUNT_MK = (E) => {
             const ok = await Promise.all([D.set ? loadSet(D.set) : true, hg ? need(xg ? [hg, xg] : [hg]) : true])
             if (!ok[0] || !ok[1]) why = 'net'
             else {
-                for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+                // 存檔還在送出、或帳號正在重新同步（例如另一個動作剛改過伺服器存檔）：等它完成。沒就緒就開場會變成沒有伺服器場次的一場
+                for (let i = 0; i < 60 && (ACCT.dirty || ACCT.busy || ACCT.syncing || !ACCT.ready); i++) { if (ACCT.ready && !ACCT.busy && !ACCT.syncing && ACCT.dirty) cloudPush(); await fgWait(200) }
                 await claimGate()
+                if (!ACCT.ready || ACCT.syncing) why = 'net'; else
                 r = await OLA.rpc('hunt_run_start', { p_dungeon: D.id, p_diff: dfi, p_cls: cls })
                 if (r && r.hunt) setView(r.hunt)
                 if (!r || !r.ok) why = (r && r.reason) || 'net'
@@ -370,10 +372,11 @@ window.OL_HUNT_MK = (E) => {
         if (why === 'quota' && HN.view && HN.view.card && HN.view.card.until && !HN.view.card.on && HN.runs) why = 'card'
         if (why) return stop(why)
         if (E.state !== 'town' || townBusy()) { return stop('manual') }
+        if (!ACCT.ready || ACCT.syncing || ACCT.banned) return stop('net') // 開場回來的這一刻帳號不在就緒狀態：不進場（開好的場次下次開場時伺服器會結清）
         HN.pre = { run: r.run, sk: r.sk, dg: D.id, df: dfi, at: Date.now() }
         HN.run = r.run; HN.runSecs = 0; HN.free = !unl(); HN.lu = 0; HN.ai = true; aiReset(cfg().st)
         startGame(dgi, dfi)
-        if (E.state !== 'play') { HN.pre = null; return stop('net') }
+        if (E.state !== 'play' || !battle()) { HN.pre = null; return stop('net') }
         hud()
     }
     // game.js 的 runBegin 呼叫：這一場已經由 hunt_run_start 開好了
@@ -471,7 +474,7 @@ window.OL_HUNT_MK = (E) => {
 
     // ───────────────────────── 三、介面 ─────────────────────────
     const CSS = `
-#hunthud{position:absolute;top:64px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border:1px solid var(--gold2,#8a6a2a);border-radius:16px;background:#14110dd9;color:#e9dfc6;font-size:13px;white-space:nowrap;pointer-events:auto;z-index:3;box-shadow:0 2px 8px #000a}
+#hunthud{position:absolute;bottom:calc(66px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border:1px solid var(--gold2,#8a6a2a);border-radius:16px;background:#14110dd9;color:#e9dfc6;font-size:13px;white-space:nowrap;pointer-events:auto;z-index:3;box-shadow:0 2px 8px #000a}
 #hunthud.man{border-color:#7a7466;color:#b9b09a}
 #hunthud .hs{display:flex;align-items:center;gap:6px}
 #hunthud .dot{width:8px;height:8px;border-radius:50%;background:#7ee08a;box-shadow:0 0 6px #7ee08a;animation:hnp 1.6s infinite}
@@ -484,7 +487,7 @@ window.OL_HUNT_MK = (E) => {
 #hunthud button.on{background:#5a2a14;border-color:#ffb070;color:#ffd9a8}
 #hunthud button:hover{filter:brightness(1.3)}
 @keyframes hnp{50%{opacity:.35}}
-#huntbar{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;border:1px solid var(--gold,#d9b45a);border-radius:8px;background:#14110df2;color:#ffe9a8;font-size:14px;white-space:nowrap;box-shadow:0 4px 14px #000c}
+#huntbar{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;border:1px solid var(--gold,#d9b45a);border-radius:8px;background:#14110df2;color:#ffe9a8;font-size:14px;white-space:nowrap;box-shadow:0 4px 14px #000c}
 #huntbar button{font:inherit;font-size:13px;color:#f6e7bd;cursor:pointer;padding:4px 12px;border:1px solid var(--gold2,#8a6a2a);border-radius:4px;background:#2a2219}
 #huntwrap{position:fixed;inset:0;z-index:12;display:flex;align-items:center;justify-content:center;background:#05050c99}
 #huntWin{width:380px;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);display:flex;flex-direction:column;animation:winpop .14s backwards}
@@ -513,8 +516,8 @@ window.OL_HUNT_MK = (E) => {
 .xgo .xgr{display:flex;gap:6px}.xgo .xgr .btn.big{flex:1 1 0}
 .xgo .btn.hbtn{flex:0 0 auto;min-width:0;padding:5px 10px;font-size:13px;letter-spacing:0;line-height:1.2;background:linear-gradient(#27405a,#0f1c2a);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .xgo .btn.hbtn small{font-size:10.5px;color:#bcd7f0;font-variant-numeric:tabular-nums}
-@media (max-height:520px){#hunthud{top:52px;font-size:12px}#hunthud em.x{display:none}}
-@media (max-width:520px){#hunthud{top:74px;gap:5px;padding-left:8px}#hunthud em.x{display:none}}
+@media (max-height:520px){#hunthud{bottom:calc(5px + env(safe-area-inset-bottom,0px));left:57%;font-size:12px}#hunthud em.x{display:none}}
+@media (max-width:520px){#hunthud{bottom:auto;top:calc(146px + env(safe-area-inset-top,0px));gap:5px;padding-left:8px}#hunthud em.x{display:none}}
 `
     function mount() {
         if (HN.init) return; HN.init = true
