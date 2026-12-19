@@ -14790,10 +14790,11 @@ const joyOK = () => state === 'play' || (state === 'town' && !townBusy())
 function joyStart(id, x, y, touch) { joy.on = true; joy.touch = touch; joy.id = id; joy.ox = joy.x = x; joy.oy = joy.y = y }
 function joyStop() { joy.on = false; joy.id = -1 }
 // 手機直向的搖桿（2026-12-19 封測回饋：直向左右空間窄，搖桿的移動幅度太小）：推滿只要 34px（橫向 46）、死區 5px（橫向 8），
-// 一碰就有兩成速度、推到一半約七成；手指拉出圈外時圓心跟著手指走——反向不必先拉回原點，貼近螢幕邊緣起手也推得滿。
+// 一碰就有兩成速度、推到一半約七成。
+// 圓心固定（2026-12-19 創辦人決定，取代同日的「圓心跟著手指走」）：手指碰下去的位置就是圓心，直到放開都不移動；拖出圈外只是維持全速、方向照手指，不重新定位。
 // 搖桿靈敏度（設定 → 戰鬥「🕹 搖桿靈敏度」，save.set.joy 1～10、預設 5，跟著帳號同步；手機直向、橫向都適用）：
 //   只改「手指推多遠就全速」＝基準距離 × JOY_K（5＝原本的手感；10＝三成距離：直向約 10px、橫向約 14px；1＝1.5 倍）。死區跟著縮（最少 3px）。
-//   角色的移動速度上限不變，只是更快達到。靈敏度 6 以上的橫向也讓圓心跟著手指走（距離很短時，不跟著走就很難反向）。
+//   角色的移動速度上限不變，只是更快達到。
 //   桌機滑鼠拖曳的搖桿不受影響（46px 線性）。每幀只讀數字，不建立物件。
 const JOY_P = { r: 34, dz: 5, m0: 0.2, ex: 0.8 }
 const JOY_K = [1.5, 1.35, 1.22, 1.1, 1, 0.85, 0.7, 0.56, 0.43, 0.3]
@@ -14801,11 +14802,10 @@ const joyLv = () => joyOf(save && save.set ? save.set.joy : 5)
 const joyPort = () => joy.touch && innerHeight > innerWidth
 const joyR = () => (joy.touch ? (joyPort() ? JOY_P.r : 46) * JOY_K[joyLv() - 1] : 46)
 const joyDz = () => (joy.touch ? Math.max(3, (joyPort() ? JOY_P.dz : 8) * JOY_K[joyLv() - 1]) : 8)
-function joyFollow() { const r = joyR(), dx = joy.x - joy.ox, dy = joy.y - joy.oy, d = Math.hypot(dx, dy); if (d > r) { joy.ox = joy.x - (dx / d) * r; joy.oy = joy.y - (dy / d) * r } }
 const touchSync = (e) => {
     if (!joy.on || !joy.touch) return
     let t = null; for (const x of e.touches) if (x.identifier === joy.id) t = x
-    if (t) { joy.x = t.clientX; joy.y = t.clientY; if (joyPort() || joyLv() > 5) joyFollow() } else joyStop()
+    if (t) { joy.x = t.clientX; joy.y = t.clientY } else joyStop()
 }
 for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(t, touchSync, { capture: true, passive: true })
 cv.addEventListener('touchstart', (e) => {
