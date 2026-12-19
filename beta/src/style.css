@@ -2236,6 +2236,7 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 .setchk.two label { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
 .setchk.two input { width: 20px; height: 20px; accent-color: #d9b45a; cursor: pointer; }
 .setsec .setq .qhint { grid-column: 1 / -1; margin: 0; text-align: left; }
+.setofx .sl { grid-column: 1 / -1; white-space: nowrap; } .setofx .seg { grid-column: 1 / -1; justify-self: start; margin-left: 0; }
 .setsec .potset { padding: 0; border: 0; background: none; }
 .setsec .setbind { border: 0; padding: 0; }
 .setadv { padding: 0 10px; border: 1px solid #d9b45a2a; border-radius: 6px; background: #00000026; }

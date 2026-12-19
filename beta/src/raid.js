@@ -591,7 +591,7 @@ window.OLRaid = function (E) {
             m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.dv = a[12] == null ? null : clamp(+a[12] || 0, 0, m.dc); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
             if (E.CLSK[a[9] | 0]) m.cls = E.CLSK[a[9] | 0]; m.skin = a[10] === 'royal' ? 'royal' : ''
             if (!m.seen) { m.x = m.tx; m.y = m.ty } m.seen = performance.now()
-            if (a[11]) { try { fxTake(s, a[11]) } catch (e) { console.warn('raid fx', e) } }
+            if (a[11]) { try { E.ofxTake(s, a[11]) } catch (e) { console.warn('raid fx', e) } }
         } else if (k === 's') {
             if (!a || typeof a !== 'object' || !isFinite(a.ep) || !isFinite(a.h)) return
             const S = B.S
@@ -603,19 +603,7 @@ window.OLRaid = function (E) {
             if (Math.abs(a.t - B.t) > 1.5) B.t = a.t; else B.t += (a.t - B.t) * 0.25
         }
     }
-    const AP = Array.prototype.push, FX_SKIP = { t: 1, dmg: 1, burnD: 1, tick: 1, hit: 1, pierce: 1, burst: 1, done: 1, tgt: 1, only: 1, home: 1, nohit: 1, mir: 1, ms: 1 }
-    function fxPack(f) {
-        const o = {}; let n = 0
-        for (const k in f) {
-            if (FX_SKIP[k]) continue
-            const v = f[k], t = typeof v
-            if (t === 'number') { if (isFinite(v)) o[k] = Math.round(v * 100) / 100 } else if (t === 'string') { if (v.length <= 24) o[k] = v } else if (t === 'boolean') o[k] = v ? 1 : 0
-            else if (k === 'pts' && Array.isArray(v)) o[k] = v.slice(0, 12).map((q) => [Math.round(Array.isArray(q) ? q[0] : q.x) || 0, Math.round(Array.isArray(q) ? q[1] : q.y) || 0])
-            else continue
-            if (++n >= 26) break
-        }
-        return o
-    }
+    const AP = Array.prototype.push, fxPack = E.ofxPack // 特效封包的格式與收下（分類、其他玩家技能特效的設定）都在 game.js 的「多人戰鬥特效管理」（OFX），之後的大型多人內容共用
     // 接上這一場的特效與投射物陣列：我自己放出來的（不是王的、不是隊友的）記下來，下一次回報位置時一起送
     function fxHook() {
         const G = E.G, my = B
@@ -624,26 +612,6 @@ window.OLRaid = function (E) {
             return AP.apply(this, arguments)
         }
         G.fx.push = mk(0); G.shots.push = mk(1)
-    }
-    function fxTake(slot, list) {
-        if (!Array.isArray(list)) return
-        const G = E.G; let n = 0; for (const f of G.fx) if (f.mir) n++
-        for (const it of list.slice(0, 14)) {
-            if (!Array.isArray(it) || !it[1] || typeof it[1] !== 'object' || typeof it[1].type !== 'string') continue
-            const o = {}; for (const k in it[1]) { const v = it[1][k]; if (typeof v === 'number' ? isFinite(v) : typeof v === 'string' ? v.length <= 24 : k === 'pts' && Array.isArray(v)) o[k] = v }
-            if (o.pts) { o.pts = o.pts.slice(0, 12).filter((q) => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])); if (o.pts.length < 2) continue }
-            o.x = clamp(+o.x || 0, -1200, 1200); o.y = clamp(+o.y || 0, -1000, 1000); o.t = 0; o.mir = 1; o.ms = slot
-            if (o.R !== undefined) o.R = clamp(o.R, 0, 700); if (o.len !== undefined) o.len = clamp(o.len, 0, 1400)
-            if (it[0] === 1) {
-                if (!isFinite(o.vx) || !isFinite(o.vy) || G.shots.length > 160) continue
-                o.life = clamp(+o.life || 0.5, 0.05, 4); o.r = clamp(+o.r || 8, 1, 260); o.nohit = 1; o.hit = new Set(); o.pierce = 0
-                AP.call(G.shots, o)
-            } else {
-                if (n++ > 70 || (o.type === 'spr' && !E.FXD[o.key])) continue
-                o.life = clamp(+o.life || 0.3, 0.05, 6); if (o.fol) { delete o.fol; o.mfol = 1 }
-                AP.call(G.fx, o)
-            }
-        }
     }
     // 隊伍聊天：用團本房間的頻道（隊員才有房間金鑰），內容是簽章過的聊天訊息（名字、禁言、封鎖照聊天的規則）
     function say(m) { const c = E.net(); if (!B || !B.tk || !c || !c.online) return false; sealPub(c, 'p', JSON.stringify({ c: m })); return true }

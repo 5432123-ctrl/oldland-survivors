@@ -494,7 +494,7 @@ const CH_ALL0 = { world: 1, party: 1, dm: 1, combat: 1, hf: 0, loot: 1, cm: 0, s
 function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), hunt: window.OL_HUNT_CFG ? window.OL_HUNT_CFG(s.hunt) : s.hunt, spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), chat: chatPrefOf(s.chat), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), hunt: window.OL_HUNT_CFG ? window.OL_HUNT_CFG(s.hunt) : s.hunt, spec: s.spec !== false, ofx: ofxOf(s.ofx), cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), chat: chatPrefOf(s.chat), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 // 封鎖名單（2026-12-14）：[[語音代號 vid, 封鎖時的名字], …]，最多 100 人；文字聊天與語音共用同一份，跟著帳號同步（見「社群安全」）
 function blkOf(b) {
@@ -11307,7 +11307,7 @@ function closeSet() {
     SETW.paused = false
 }
 function setPut(k, v) {
-    const c = setOf(); c[k] = v; save.set = c; applyVol(); if (k === 'dm') dmApply(); if (k === 'q') qlReset(); if (k === 'fps') perfHud()
+    const c = setOf(); c[k] = v; save.set = c; applyVol(); if (k === 'dm') dmApply(); if (k === 'q') qlReset(); if (k === 'fps') perfHud(); if (k === 'ofx') ofxSync()
     if (k === 'spec' && !v) { SPEC.viewers.clear(); SPEC.on = false; NET.acc = 9 } // 關閉允許觀戰：立刻停止送快照、通知大廳（觀眾那邊會結束觀戰）
     if (k === 'cheer' && !v) for (const e of document.querySelectorAll('#danmu .cheer')) e.remove()
 }
@@ -11319,6 +11319,7 @@ function renderSet() {
     const ck = (k, name, tip) => `<label class="setchk"><input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}><span>${name}${tip ? `<small>${tip}</small>` : ''}</span></label>`
     const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
     const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '解析度 1x，省略地面裝飾、一般怪物影子與屍體動畫，換取流暢；預警、精英、掉寶光柱與操作不受影響' }[c.q]
+    const ofxTip = { full: '隊友的技能特效全部顯示', lite: '只留隊友的能量技、主要招式與治療範圍，省略命中火花與拖尾，畫面更清楚也更省電', off: '只留隊友的治療與保護範圍；王的預警、敵人的攻擊和你自己的特效不受影響' }
     const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
         + (isTester() ? `<div class="setrow setplog"><label class="setchk"><input type="checkbox" data-plog${PL.on ? ' checked' : ''}><span>效能紀錄（測試）<small>每分鐘在這台裝置記一筆，不上傳；目前 ${PL.rows.filter((r) => !r.ev).length} 筆</small></span></label><button type="button" class="btn" data-plcopy>複製紀錄</button><button type="button" class="btn" data-plclr>清除</button></div>` : '')
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
@@ -11327,6 +11328,7 @@ function renderSet() {
         + (gearOn() || hasTouch ? sec('戰鬥', (hasTouch ? `<label class="setrow one setjoy"><span class="sl">🕹 搖桿靈敏度</span><input type="range" min="1" max="10" step="1" value="${c.joy}" data-joy style="--p:${(c.joy - 1) / 9 * 100}%" aria-label="搖桿靈敏度"><span class="sv" data-v="joy">${c.joy}</span></label><span class="sethint">越大越靈敏，手指推一點點就全速；不改變移動速度（預設 5）</span>` + ck('flick', '甩動翻滾', '按著搖桿往想去的方向快速一甩就翻滾，不用放開手指') : '') + (gearOn() ? potSetHtml(c) : '')) : '')
         + '</div><div class="setcol">'
         + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
+            + `<div class="setrow setq setofx"><span class="sl">👥 其他玩家技能特效</span><div class="seg">${OFX.M.map((k) => `<button type="button" class="${c.ofx === k ? 'on' : ''}" data-ofx="${k}">${OFX.NAME[k]}</button>`).join('')}</div><span class="sethint qhint">${ofxTip[c.ofx]}</span></div>`
             + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
             + `<div class="setchk two"><span>👑 王者稱號<small>只影響你的畫面，別人仍看得到你的</small></span><label><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}>自己</label><label><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}>其他勇者</label></div>`
             + ((state === 'town' || state === 'menu') && pwaWay() ? '<div class="setrow setpwa"><span class="sl">📲 放到桌面<small>從桌面一點就開，全螢幕遊玩</small></span><button type="button" class="btn" data-pwa>安裝</button></div>' : ''))
@@ -11347,6 +11349,7 @@ function renderSet() {
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
     { const pc = body.querySelector('[data-plog]'); if (pc) { pc.onchange = (e) => { PL.on = e.target.checked; PL.t0 = 0; try { localStorage.setItem('ol-plog-on', PL.on ? '1' : '0') } catch (_) { } perfHud() }; body.querySelector('[data-plcopy]').onclick = (e) => plCopy(e.currentTarget); body.querySelector('[data-plclr]').onclick = () => { PL.rows = []; try { localStorage.removeItem('ol-plog') } catch (_) { } renderSet() } } }
     for (const b of body.querySelectorAll('[data-q]')) b.onclick = () => { setPut('q', b.dataset.q); persist(); renderSet() }
+    for (const b of body.querySelectorAll('[data-ofx]')) b.onclick = () => { setPut('ofx', b.dataset.ofx); persist(); renderSet() } // 戰鬥中切換立刻生效（場上已有的別人特效當場拿掉）
     for (const b of body.querySelectorAll('[data-ub]')) b.onclick = () => { blkSet(b.dataset.ub, '', false); renderSet() }
     body.querySelector('[data-close]').onclick = closeSet
     const bd = body.querySelector('[data-bind]'); if (bd) bd.onclick = () => acctLink(bd)
@@ -13729,6 +13732,7 @@ function refreshMenu() {
 }
 function startGame(dgi, dfi) {
     if (!loaded) return
+    ofxSync(); OFX.pgs.clear() // 其他玩家技能特效：用帳號目前的設定（雲端同步過來的也算）；簡化模式的圖頁名額每場重算
     if (rsLocked()) return rsDeny() // 全服重啟前的最後一段時間不開新副本
     if (RAID && !startGame.raid) RAID.solo() // 單人出征：離開等待中的討伐隊
     if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
@@ -17512,6 +17516,121 @@ function fxKeep(cls2) {
     const kit = (c) => (c && ADV_KIT[c] ? ADV_KIT[c].fx : null), own = kit(myRunCls()), also = kit(cls2)
     for (const g in PG) if (g.startsWith('fx_') && g !== own && g !== also) drop([g])
 }
+
+// ───────────────────────── 多人戰鬥特效管理：其他玩家的技能特效（2026-12-19） ─────────────────────────
+// 設定 save.set.ofx（設定 → 畫面 →「其他玩家技能特效」）：full 完整／lite 簡化／off 關閉；戰鬥中切換立刻生效、跟著帳號同步。
+// 所有「別人放的技能特效」都從 ofxTake 進場（團本隊友；之後的世界 BOSS、公會戰、攻城戰、PVP 照用，不必重寫）：
+//   決定收不收在進場的那一刻——沒收的特效不進 G.fx／G.shots，所以不更新、不繪製、也不會為它下載二轉特效圖頁（解碼後每組 5～27 MB），
+//   不是畫成透明。自己的特效、王與怪物的攻擊、預警、投射物、副本機制都是本機產生的，從來不經過這裡，三種模式都一樣。
+// 分類（ofxCls）：
+//   need 必要：會影響你的隊友效果（聖騎士的聖域、聖靈使的治癒／祝福範圍）與標了 need 的機制提示 → 三種模式都保留（它們帶有判定，拿掉會改變戰鬥）
+//   ult  招牌：能量技的長時間特效（pr）、地面上的持續領域與光環 → 簡化保留（每人最多 2 個），關閉不畫
+//   spark 命中火花：短暫的小特效（命中、暴擊、血花、魂火），二轉每人每秒 5～30 個、佔大多數 → 簡化與關閉都不畫
+//   skill 其他技能特效（刀光、飛行的法術、落雷）與投射物 → 簡化：每人同時最多 4 個特效＋6 發投射物、不畫拖尾；關閉不畫
+// 簡化另有全場預算（人越多每人分到越少，實測 16～32 人時每人上限加起來會頂到總上限、等於沒簡化）：別人的特效最多 24 個、投射物 24 發；
+//   別人職業的二轉特效圖頁最多載 3 組（四人團本的三位隊友都看得到；解碼後每組 5～27 MB；九種二轉全載約 150 MB），其他職業只顯示不需要圖頁的特效。必要的不受這些限制。
+// 敵對玩家（opt.foe，PVP 預留）：至少用簡化，投射物與地面範圍一律保留——影響判斷的敵方技能資訊不能被玩家自己的設定藏掉。
+// 傷害數字：別人造成的傷害數字一律先問 ofxNum()（關閉時不顯示）；目前團本只顯示自己的數字。
+const OFX = { M: ['full', 'lite', 'off'], NAME: { full: '完整', lite: '簡化', off: '關閉' }, m: 'full', DEF: 'full', NEED: { p_sigil: 1, p_domain: 1 }, LIM: { skill: 4, ult: 2, shot: 6 }, BUD: { fx: 24, shot: 24 }, PGMAX: 3, pgs: new Set(), st: { in: 0, keep: 0, drop: 0 }, n: new Map() }
+function ofxOf(v) { return v === 'full' || v === 'lite' || v === 'off' ? v : OFX.DEF }
+function ofxSync() { const m = setOf().ofx, was = OFX.m; OFX.m = m; if (m !== was && G && G.fx) ofxApply(); return m } // 設定改了（或換帳號、雲端設定同步）時呼叫
+const ofxNum = () => OFX.m !== 'off'
+function ofxCls(f, kind) { // kind 1＝投射物
+    if (kind === 1) return 'shot'
+    if (f.need || OFX.NEED[f.key] || f.ah || f.ahs || f.ab || f.adm || f.ahx) return 'need'
+    if (f.pr || (f.g && (f.loop || f.hold || f.ls))) return 'ult'
+    if (f.type === 'spr' && !f.g && f.life <= 0.4 && !f.vx && !f.vy && (f.s || 1) < 1.6) return 'spark'
+    return 'skill'
+}
+// 這個分類在目前的模式下能不能進場（n：這位施放者現在場上同類的數量）
+function ofxOk(c, n, foe) {
+    const m = foe && OFX.m === 'off' ? 'lite' : OFX.m
+    if (c === 'need' || m === 'full') return true
+    if (m === 'off') return false
+    if (foe && c === 'shot') return true
+    if (c === 'spark') return false
+    return n < OFX.LIM[c]
+}
+// 封包裡的一個特效／投射物 → 可以傳送的小物件（數字取兩位小數、字串最長 24、最多 26 個欄位；判定用的欄位不送）
+const OFX_SKIP = { t: 1, dmg: 1, burnD: 1, tick: 1, hit: 1, pierce: 1, burst: 1, done: 1, tgt: 1, only: 1, home: 1, nohit: 1, mir: 1, ms: 1, oc: 1 }
+function ofxPack(f) {
+    const o = {}; let n = 0
+    for (const k in f) {
+        if (OFX_SKIP[k]) continue
+        const v = f[k], t = typeof v
+        if (t === 'number') { if (isFinite(v)) o[k] = Math.round(v * 100) / 100 } else if (t === 'string') { if (v.length <= 24) o[k] = v } else if (t === 'boolean') o[k] = v ? 1 : 0
+        else if (k === 'pts' && Array.isArray(v)) o[k] = v.slice(0, 12).map((q) => [Math.round(Array.isArray(q) ? q[0] : q.x) || 0, Math.round(Array.isArray(q) ? q[1] : q.y) || 0])
+        else continue
+        if (++n >= 26) break
+    }
+    return o
+}
+// 收下別人送來的一批特效：src＝施放者（團本的位置編號；之後的大型內容用自己的編號，同一個人要固定）、list＝[[0 特效｜1 投射物, 小物件], …]
+// opt.foe：敵對玩家（PVP）。內容一律重新驗證（公開中繼上的東西都能偽造：數字範圍、字串長度、認得的特效）。
+function ofxTake(src, list, opt) {
+    if (!G || !Array.isArray(list)) return
+    const foe = !!(opt && opt.foe), cnt = OFX.n; cnt.clear()
+    let n = 0
+    for (const f of G.fx) if (f.mir) { n++; if (f.ms === src && f.oc) cnt.set(f.oc, (cnt.get(f.oc) | 0) + 1) }
+    let ns = 0, nsAll = 0, nfx = 0; for (const s of G.shots) if (s.mir) { nsAll++; if (s.ms === src) ns++ }
+    if (OFX.m === 'lite') for (const f of G.fx) if (f.mir && f.oc !== 'need') nfx++
+    cnt.set('shot', ns)
+    const own = OFX.m === 'lite' && ADV_KIT[myRunCls()] ? ADV_KIT[myRunCls()].fx : null
+    for (const it of list.slice(0, 14)) {
+        if (!Array.isArray(it) || !it[1] || typeof it[1] !== 'object' || typeof it[1].type !== 'string') continue
+        const kind = it[0] === 1 ? 1 : 0, c = ofxCls(it[1], kind); OFX.st.in++
+        if (!ofxOk(c, cnt.get(c) | 0, foe)) { OFX.st.drop++; continue }
+        if (OFX.m === 'lite' && c !== 'need') { // 簡化的全場預算
+            if (kind === 1 ? nsAll >= OFX.BUD.shot : nfx >= OFX.BUD.fx) { OFX.st.drop++; continue }
+            const a = it[1].type === 'spr' && ATL['fx_' + it[1].key], pg = a ? a.g : null
+            if (pg && pg !== own && !OFX.pgs.has(pg)) { if (OFX.pgs.size >= OFX.PGMAX) { OFX.st.drop++; continue } OFX.pgs.add(pg) }
+            if (kind === 1) nsAll++; else nfx++
+        }
+        const o = {}; for (const k in it[1]) { const v = it[1][k]; if (typeof v === 'number' ? isFinite(v) : typeof v === 'string' ? v.length <= 24 : k === 'pts' && Array.isArray(v)) o[k] = v }
+        if (o.pts) { o.pts = o.pts.slice(0, 12).filter((q) => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])); if (o.pts.length < 2) continue }
+        o.x = clamp(+o.x || 0, -1200, 1200); o.y = clamp(+o.y || 0, -1000, 1000); o.t = 0; o.mir = 1; o.ms = src; o.oc = c
+        if (o.R !== undefined) o.R = clamp(o.R, 0, 700); if (o.len !== undefined) o.len = clamp(o.len, 0, 1400)
+        if (OFX.m === 'lite' && c !== 'need') delete o.tr // 簡化：不畫拖尾
+        if (kind === 1) {
+            if (!isFinite(o.vx) || !isFinite(o.vy) || G.shots.length > 160) continue
+            o.life = clamp(+o.life || 0.5, 0.05, 4); o.r = clamp(+o.r || 8, 1, 260); o.nohit = 1; o.hit = new Set(); o.pierce = 0
+            Array.prototype.push.call(G.shots, o)
+        } else {
+            if ((c === 'need' ? (cnt.get(c) | 0) >= 8 : n++ > 70) || (o.type === 'spr' && !FXD[o.key])) continue // 必要的（治療、保護範圍）不和其他特效搶總數上限：命中火花再多也不會把隊友的聖域擠掉（每人最多 8 個）
+            o.life = clamp(+o.life || 0.3, 0.05, 6); if (o.fol) { delete o.fol; o.mfol = 1 }
+            Array.prototype.push.call(G.fx, o)
+        }
+        cnt.set(c, (cnt.get(c) | 0) + 1); OFX.st.keep++
+    }
+}
+// 戰鬥中切換模式：已經在場上、新模式不收的別人特效立刻拿掉（不等它播完），用不到的二轉特效圖頁也放掉
+function ofxApply() {
+    if (!G || !G.fx) return
+    const m = OFX.m; OFX.pgs.clear(); if (m === 'full') return
+    const per = new Map(), own = ADV_KIT[myRunCls()] ? ADV_KIT[myRunCls()].fx : null; let nfx = 0, nsh = 0
+    for (let i = 0; i < G.fx.length; i++) {
+        const f = G.fx[i]; if (!f.mir) continue
+        const c = f.oc || ofxCls(f, 0), k = f.ms + '|' + c, n = per.get(k) | 0
+        const a = m === 'lite' && c !== 'need' && f.type === 'spr' && ATL['fx_' + f.key], pg = a ? a.g : null
+        const pgOk = !pg || pg === own || OFX.pgs.has(pg) || (OFX.pgs.size < OFX.PGMAX && OFX.pgs.add(pg))
+        if (pgOk && ofxOk(c, n, false) && (c === 'need' || m !== 'lite' || nfx < OFX.BUD.fx)) { per.set(k, n + 1); if (m === 'lite' && c !== 'need') { delete f.tr; nfx++ } continue }
+        G.fx.splice(i--, 1)
+    }
+    for (let i = 0; i < G.shots.length; i++) {
+        const s = G.shots[i]; if (!s.mir) continue
+        const k = s.ms + '|shot', n = per.get(k) | 0
+        if (ofxOk('shot', n, false) && nsh < OFX.BUD.shot) { per.set(k, n + 1); nsh++; continue }
+        G.shots.splice(i--, 1)
+    }
+    ofxTrim()
+}
+// 放掉現在沒有任何特效在用的「別人的」二轉特效圖頁（自己職業的保留）；之後又收到才在畫的時候背景載入
+function ofxTrim() {
+    const own = ADV_KIT[myRunCls()] ? ADV_KIT[myRunCls()].fx : null, use = new Set([own])
+    for (const f of G.fx) if (f.type === 'spr' && FXD[f.key] && ATL['fx_' + f.key]) use.add(ATL['fx_' + f.key].g)
+    for (const g in PG) if (g.startsWith('fx_') && !use.has(g)) drop([g])
+    if (OFX.m === 'lite') for (const g of use) if (g && g !== own && OFX.pgs.size < OFX.PGMAX) OFX.pgs.add(g)
+}
 function crClose() {
     if (!crOpenNow()) return
     if (RIT.on) ritEnd()
@@ -19283,6 +19402,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     dgName: (id, df) => { const D = DUNGEONS.find((x) => x.id === id); return (D ? D.name : id) + '・' + (DFN3[df] || '') }, enterTown, chatLine, partyIn: (m) => socIn(m, 'p'), initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), peek: (n) => cvOpen(n), clean: (t) => cleanText(t, 20), blocked: (v) => socBlocked(v),
     overAuto, // 結算畫面自動倒數回城（團本結算也用）
+    ofxTake, ofxPack, ofxNum, // 多人戰鬥特效管理：其他玩家的技能特效（隊友的特效從 ofxTake 進場）
     friends: () => (FR ? FR.onlineTown() : []), frInvited: (v) => !!FR && FR.invited(v), frInvite: (v, n) => (FR ? FR.raidInvite(v, n) : null), frBtn: (n) => (FR && FR.rel(n) !== 'fr' ? FR.btnHtml(n, 'btn frmini') : ''), // 戰友：等待室邀請在線戰友、結算畫面加戰友
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
@@ -19295,7 +19415,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY }) // 暫離寬限的本機測試用（瀏覽器檢查）
 // 自動狩獵（src/hunt.js，排在這支前面載入）：把它需要的東西交過去
