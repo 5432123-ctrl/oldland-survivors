@@ -487,9 +487,10 @@ function potSet(s) {
     return o
 }
 // 玩家設定（v1.0.1）：save.set = { bgm: 背景音樂 0–100, sfx: 遊戲音效 0–100, dm: 顯示戰鬥彈幕, pot: 自動喝水 }。存在存檔裡，跟著帳號同步
+function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 // 封鎖名單（2026-12-14）：[[語音代號 vid, 封鎖時的名字], …]，最多 100 人；文字聊天與語音共用同一份，跟著帳號同步（見「社群安全」）
 function blkOf(b) {
@@ -8078,8 +8079,9 @@ function readMove() {
     let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)
     if (joy.on) {
         const jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.hypot(jx, jy)
-        if (joyPort()) { if (jl > JOY_P.dz) { const k = Math.min(1, (jl - JOY_P.dz) / (JOY_P.r - JOY_P.dz)), m = JOY_P.m0 + (1 - JOY_P.m0) * Math.pow(k, JOY_P.ex); mx = (jx / jl) * m; my = (jy / jl) * m } }
-        else if (jl > 8) { const m = Math.min(1, jl / 46); mx = (jx / jl) * m; my = (jy / jl) * m }
+        const R = joyR(), dz = joyDz()
+        if (joyPort()) { if (jl > dz) { const k = Math.min(1, (jl - dz) / (R - dz)), m = JOY_P.m0 + (1 - JOY_P.m0) * Math.pow(k, JOY_P.ex); mx = (jx / jl) * m; my = (jy / jl) * m } }
+        else if (jl > dz) { const m = Math.min(1, jl / R); mx = (jx / jl) * m; my = (jy / jl) * m }
     }
     let l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; l = 1 }
     return [mx, my, l]
@@ -10911,7 +10913,7 @@ function renderSet() {
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
     body.innerHTML = '<div class="setcols"><div class="setcol">'
         + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
-        + (gearOn() ? sec('戰鬥', potSetHtml(c)) : '')
+        + (gearOn() || hasTouch ? sec('戰鬥', (hasTouch ? `<label class="setrow one setjoy"><span class="sl">🕹 搖桿靈敏度</span><input type="range" min="1" max="10" step="1" value="${c.joy}" data-joy style="--p:${(c.joy - 1) / 9 * 100}%" aria-label="搖桿靈敏度"><span class="sv" data-v="joy">${c.joy}</span></label><span class="sethint">越大越靈敏，手指推一點點就全速；不改變移動速度（預設 5）</span>` : '') + (gearOn() ? potSetHtml(c) : '')) : '')
         + '</div><div class="setcol">'
         + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
             + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
@@ -10928,6 +10930,7 @@ function renderSet() {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
         r.onchange = () => { persist(); if (r.dataset.k === 'sfx') { initAudio(); tone(880, 0.09, 'triangle', 0.12); tone(1320, 0.12, 'triangle', 0.1, 0, 0.07) } }
     }
+    { const j = body.querySelector('[data-joy]'); if (j) { j.oninput = () => { const v = +j.value; j.style.setProperty('--p', (v - 1) / 9 * 100 + '%'); body.querySelector('[data-v="joy"]').textContent = v; setPut('joy', v) }; j.onchange = () => persist() } }
     for (const k of ['dm', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
     { const pc = body.querySelector('[data-plog]'); if (pc) { pc.onchange = (e) => { PL.on = e.target.checked; PL.t0 = 0; try { localStorage.setItem('ol-plog-on', PL.on ? '1' : '0') } catch (_) { } perfHud() }; body.querySelector('[data-plcopy]').onclick = (e) => plCopy(e.currentTarget); body.querySelector('[data-plclr]').onclick = () => { PL.rows = []; try { localStorage.removeItem('ol-plog') } catch (_) { } renderSet() } } }
@@ -12764,7 +12767,7 @@ function bubble(txt, x, y) {
 function drawJoy() {
     if (!joy.on) return
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
-    const R = joyPort() ? JOY_P.r : 46
+    const R = joyR()
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, R, 0, TAU); ctx.stroke()
     let jx = joy.x - joy.ox, jy = joy.y - joy.oy; const jl = Math.hypot(jx, jy); if (jl > R) { jx *= R / jl; jy *= R / jl }
     ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(joy.ox + jx, joy.oy + jy, 20, 0, TAU); ctx.fill()
@@ -14786,16 +14789,23 @@ const hasTouch = 'ontouchstart' in window
 const joyOK = () => state === 'play' || (state === 'town' && !townBusy())
 function joyStart(id, x, y, touch) { joy.on = true; joy.touch = touch; joy.id = id; joy.ox = joy.x = x; joy.oy = joy.y = y }
 function joyStop() { joy.on = false; joy.id = -1 }
-// 手機直向的搖桿（2026-12-19 封測回饋：直向左右空間窄，搖桿的移動幅度太小）：推滿只要 34px（原本 46）、死區 5px（原本 8），
+// 手機直向的搖桿（2026-12-19 封測回饋：直向左右空間窄，搖桿的移動幅度太小）：推滿只要 34px（橫向 46）、死區 5px（橫向 8），
 // 一碰就有兩成速度、推到一半約七成；手指拉出圈外時圓心跟著手指走——反向不必先拉回原點，貼近螢幕邊緣起手也推得滿。
-// 只在觸控＋直向（高 > 寬）生效：桌機滑鼠與手機橫向維持原本的 46px 線性搖桿。
+// 搖桿靈敏度（設定 → 戰鬥「🕹 搖桿靈敏度」，save.set.joy 1～10、預設 5，跟著帳號同步；手機直向、橫向都適用）：
+//   只改「手指推多遠就全速」＝基準距離 × JOY_K（5＝原本的手感；10＝三成距離：直向約 10px、橫向約 14px；1＝1.5 倍）。死區跟著縮（最少 3px）。
+//   角色的移動速度上限不變，只是更快達到。靈敏度 6 以上的橫向也讓圓心跟著手指走（距離很短時，不跟著走就很難反向）。
+//   桌機滑鼠拖曳的搖桿不受影響（46px 線性）。每幀只讀數字，不建立物件。
 const JOY_P = { r: 34, dz: 5, m0: 0.2, ex: 0.8 }
+const JOY_K = [1.5, 1.35, 1.22, 1.1, 1, 0.85, 0.7, 0.56, 0.43, 0.3]
+const joyLv = () => joyOf(save && save.set ? save.set.joy : 5)
 const joyPort = () => joy.touch && innerHeight > innerWidth
-function joyFollow() { const dx = joy.x - joy.ox, dy = joy.y - joy.oy, d = Math.hypot(dx, dy); if (d > JOY_P.r) { joy.ox = joy.x - (dx / d) * JOY_P.r; joy.oy = joy.y - (dy / d) * JOY_P.r } }
+const joyR = () => (joy.touch ? (joyPort() ? JOY_P.r : 46) * JOY_K[joyLv() - 1] : 46)
+const joyDz = () => (joy.touch ? Math.max(3, (joyPort() ? JOY_P.dz : 8) * JOY_K[joyLv() - 1]) : 8)
+function joyFollow() { const r = joyR(), dx = joy.x - joy.ox, dy = joy.y - joy.oy, d = Math.hypot(dx, dy); if (d > r) { joy.ox = joy.x - (dx / d) * r; joy.oy = joy.y - (dy / d) * r } }
 const touchSync = (e) => {
     if (!joy.on || !joy.touch) return
     let t = null; for (const x of e.touches) if (x.identifier === joy.id) t = x
-    if (t) { joy.x = t.clientX; joy.y = t.clientY; if (joyPort()) joyFollow() } else joyStop()
+    if (t) { joy.x = t.clientX; joy.y = t.clientY; if (joyPort() || joyLv() > 5) joyFollow() } else joyStop()
 }
 for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(t, touchSync, { capture: true, passive: true })
 cv.addEventListener('touchstart', (e) => {

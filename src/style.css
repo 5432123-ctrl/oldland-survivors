@@ -2227,6 +2227,7 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 .setsec { display: flex; flex-direction: column; gap: 4px; padding: 7px 10px 8px; border: 1px solid #d9b45a2a; border-radius: 6px; background: #00000026; }
 .setsec h4 { margin: 0 0 2px; font-size: 12px; letter-spacing: .25em; color: var(--gold); }
 .setrow.one { grid-template-columns: 4.6em 1fr 44px; }
+.setrow.one.setjoy { grid-template-columns: auto 1fr 28px; } .setrow.setjoy .sv { min-width: 0; } .setrow.setjoy + .sethint { display: block; margin: -2px 0 4px; } /* 搖桿靈敏度（2026-12-19）：名稱較長，不換行 */
 .setrow.one input[type=range] { grid-column: auto; }
 .setsec .setchk { min-height: 38px; padding: 2px 0; border: 0; background: none; }
 .setsec .setchk small { font-size: 11px; }
