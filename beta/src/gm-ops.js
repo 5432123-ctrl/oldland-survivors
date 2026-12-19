@@ -18,7 +18,7 @@ const GROUPS = [
 const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
 const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
-const FEAT = { dungeon: '新副本入場', raid: '團本入場', market: '玩家市場', enhance: '強化（含祝福、合成）', shop: '商店買賣', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職書與回溯', voice: '語音', chat: '聊天' } // v1.18.2 起每一項都由伺服器個別擋下
+const FEAT = { dungeon: '新副本入場', raid: '團本入場', market: '玩家市場', enhance: '強化（含祝福、合成）', shop: '商店買賣', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職書與回溯', voice: '語音', chat: '聊天', hunt: '自動狩獵・月卡' } // v1.18.2 起每一項都由伺服器個別擋下
 const OC = { win: '通關', dead: '陣亡', retreat: '撤退', restart: '重啟中斷', end: '結束（舊版用戶端未回報方式）', claim: '斷線後補領', emg: '緊急維護前開始', void: '空場（沒有戰利品）', '（未記錄）': '（2026-12-08 之前，未記錄）' }
 const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', maint: '停機維護', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註', backup: '資料庫備份', security: '安全異常' }
 const NT = { none: '不通知', digest: '納入摘要', decide: '需要決策', urgent: '緊急' }, NS = { none: '—', pending: '等待送出（尚未串接通道）', sent: '已送達', failed: '送出失敗' }

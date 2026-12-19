@@ -2514,3 +2514,5 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 #tip .tnb { margin-top: 5px; padding: 3px 6px; font-size: 12px; color: #ffd8a0; background: #3a2a1280; border-left: 2px solid #d9b45a; } #tip .tnb small { display: block; font-size: 11px; color: #9a9078; }
 @media (max-width: 520px) { .nbst .ico { width: 28px; height: 28px; } .nbst b { font-size: 12px; } .nbst small { font-size: 10px; } .nbtrack::before { top: 20px; } .nbi { width: 58px; } .nbpk { grid-template-columns: repeat(2, 1fr); max-height: 220px; } .nbcard { grid-template-columns: 40px 1fr; } .nbcard .gbig { width: 40px; height: 42px; } .nbcard .gbig .ico { width: 30px; height: 30px; } }
 @media (max-height: 420px) { .nbpk { max-height: 150px; } #infoBody.nbpw .quote { display: none; } }
+/* 自動狩獵（2026-12-19）：查看角色視窗的狀態標記（其餘樣式在 src/hunt.js） */
+.cvah { display: block; margin-top: 2px; font-style: normal; font-size: 11px; color: #9fd0ff; text-align: center; }
