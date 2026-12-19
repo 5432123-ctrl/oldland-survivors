@@ -1,6 +1,7 @@
 // 自動狩獵：記憶體與長時間掛機測試（本機、無頭 Chrome；不連任何正式環境）。
 //   node tools/test-hunt-soak.mjs --mode leak --runs 20            加速連跑，每場後強制回收並量記憶體；--prof 另外列出「還活著的配置」來源
 //   node tools/test-hunt-soak.mjs --mode soak --minutes 60         真實時間掛機（一場約 5～6 分鐘），每場記錄戰鬥、結算、資源與記憶體
+//   node tools/test-hunt-soak.mjs --mode reload --quota           戰鬥中重新整理頁面，看回來後的狀態與額度
 //   其他：--quota（不開不限時，用每日免費 60 分鐘）、--net（soak 時每隔幾場模擬斷線 20 秒）、--cls knight、--st atk、--nogear（不給測試裝備）
 // 做法：tools/pg-mock.mjs（PGlite 跑正式的 schema.sql）＋server.mjs＋tools/cdp.mjs，頁面裡載入 tools/sim-hunt-live.js 跑完整流程。
 import fs from 'node:fs'
@@ -46,6 +47,11 @@ async function boot() {
     await evaluate(c, `(async () => { const g = window.__game; g.crPick(${JSON.stringify(opt('cls', 'knight'))}); const i = document.querySelector('#crName'); i.value = '巡路人甲'; i.dispatchEvent(new Event('input', { bubbles: true })); if (g.CR.upd) g.CR.upd(); await g.CR.submit(); return true })()`)
     if (!(await until(c, `window.__game.gstate === 'town'`, 30000))) throw new Error('建立角色後沒有進城')
     await evaluate(c, `(() => { const g = window.__game; g.save.q = Object.assign(g.save.q || {}, { done: 1, old: 1 }); return 1 })()`); await sleep(4000)
+    // 還沒通關過：用戶端不讓開始（伺服器的同一項檢查在 tools/test-hunt.mjs）
+    await SQL(`update public.profiles set role = 'tester' where id is not null`); await SQL(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'hunt'`)
+    const pre = await evaluate(c, `(async () => { const g = window.__game, H = g.HUNT; await H.sync(true); await H.start(); const on = H.HN.on; const r = await window.OLAccount.rpc('hunt_run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); return { on, view: !!(H.HN.view && H.HN.view.on), srv: r && r.reason } })()`)
+    say('沒通關過就開始：', JSON.stringify(pre), pre.on === false && pre.view && pre.srv === 'hunt_clear' ? '✓ 用戶端與伺服器都擋下' : '✗')
+    if (!(pre.on === false && pre.view && pre.srv === 'hunt_clear')) throw new Error('通關限制沒有生效')
     await evaluate(c, `(async () => { await import('/tools/sim-hunt-live.js'); await huntLive.setup({ card: ${!has('quota')} }); return 1 })()`) // --quota：不開不限時，用每日免費額度（驗證額度用完會停）
     return c
 }
@@ -70,6 +76,20 @@ const oneRun = (c, fast) => page(c, `(async () => { const L = await huntLive.run
 let c
 try {
     c = await boot(); say('準備完成：', MODE, MODE === 'leak' ? RUNS + ' 場' : MINUTES + ' 分鐘')
+    if (MODE === 'reload') { // 戰鬥中重新整理（當機、誤關分頁）：回來後上一場要被補結算或作廢、自動狩獵不會自己重開、額度照實際經過時間計
+        await page(c, `(async () => { const g = window.__game; g.setPut('hunt', { ...(g.setOf().hunt || {}), st: 'atk', runs: 0, min: 0, pot: false, nf: false }); g.HUNT.start(); return 1 })()`)
+        if (!(await until(c, `window.__game.state === 'play' && !!window.__game.G.run.id`, 30000))) throw new Error('沒有開場')
+        await sleep(45000)
+        const before = await page(c, `(() => { const g = window.__game; return { t: Math.round(g.G.t), kills: g.G.kills, on: g.HUNT.HN.on } })()`)
+        const d = new Promise((r) => c.on('Page.loadEventFired', r)); await c.send('Page.reload'); await Promise.race([d, sleep(20000)])
+        await until(c, `window.__game && (window.__game.gstate === 'town' || window.__game.gstate === 'menu')`, 30000); await sleep(1000)
+        await page(c, `(async () => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('進入遊戲')); if (b) b.click(); return 1 })()`); await until(c, `window.__game.gstate === 'town'`, 20000); await sleep(8000)
+        const after = await page(c, `(() => { const g = window.__game, H = g.HUNT.HN; return { state: g.state, on: H.on, view: H.view && { used: H.view.used_s, left: H.view.left_s }, notes: [...document.querySelectorAll('#clog div, #chatLog div')].slice(-3).map((e) => e.textContent.slice(0, 50)) } })()`)
+        const db = (await SQL(`select (select count(*) from public.runs) runs, (select count(*) from public.runs where settled_at is null) open, (select coalesce(sum(used_s), 0) from public.hunt_day) used, (select count(*) from public.hunt_runs where secs is null) unreported`).catch((e) => [{ err: String(e) }]))[0]
+        say('重新整理前', JSON.stringify(before)); say('重新整理後', JSON.stringify(after)); say('資料庫', JSON.stringify(db))
+        say(after.state === 'town' && after.on === false ? '✓ 回到城鎮、自動狩獵沒有自己重開' : '✗ 狀態不對')
+        throw { done: true }
+    }
     const rows = [], t0 = Date.now(); let profOn = false
     say('開始前', JSON.stringify(await mem(c)))
     for (let i = 0; MODE === 'leak' ? i < RUNS : Date.now() - t0 < MINUTES * 60000; i++) {
@@ -86,7 +106,7 @@ try {
     const ok = rows.filter((r) => r.used), a = ok[Math.min(2, ok.length - 1)], b = ok[ok.length - 1]
     if (a && b && b.i > a.i) say(`記憶體：第 ${a.i} 場後 ${a.used} MB → 第 ${b.i} 場後 ${b.used} MB，每場 ${Math.round((b.used - a.used) / (b.i - a.i) * 100) / 100} MB；畫面元素 ${a.nodes} → ${b.nodes}；事件監聽 ${a.lis} → ${b.lis}`)
     say('錯誤：', rows.reduce((n, r) => n + (r.errs || []).length, 0), '；通關', rows.filter((r) => r.res === '通關').length, '／', rows.length, '；耗時', Math.round((Date.now() - t0) / 60000), '分鐘')
-} catch (e) { console.error('失敗：', e.stack || e); process.exitCode = 1 } finally {
+} catch (e) { if (!(e && e.done)) { console.error('失敗：', e.stack || e); process.exitCode = 1 } } finally {
     try { c && c.close() } catch (_) { }
     for (const k of kids) try { k.kill() } catch (_) { }
 }
