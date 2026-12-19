@@ -315,7 +315,7 @@ window.OL_QUEST = (X) => {
         if (!first) return
         seen(q, 'b_move')
         B.timers.push(setTimeout(() => { if (X.state === 'play') tipCard(hasTouch ? '拖曳畫面任何位置移動。武器會自動攻擊附近的敵人，你只要專心走位。' : '用 WASD 或方向鍵移動。武器會自動攻擊附近的敵人，你只要專心走位。', 7) }, 2800))
-        B.timers.push(setTimeout(() => { if (X.state === 'play') tipCard(hasTouch ? `被包圍時按右下角的「${X.G.C.dash}」，或移動中用另一根手指點一下畫面，就能脫身。打倒怪物掉的經驗寶石，走過去就會撿起來。` : `被包圍時按空白鍵「${X.G.C.dash}」脫身。打倒怪物掉的經驗寶石，走過去就會撿起來。`, 7) }, 13000))
+        B.timers.push(setTimeout(() => { if (X.state === 'play') tipCard(hasTouch ? `被包圍時按右下角的「${X.G.C.dash}」，或按著搖桿往想去的方向快速一甩，就能脫身。打倒怪物掉的經驗寶石，走過去就會撿起來。` : `被包圍時按空白鍵「${X.G.C.dash}」脫身。打倒怪物掉的經驗寶石，走過去就會撿起來。`, 7) }, 13000))
     }
     function battleHurt() {
         const p = X.G && X.G.p; if (!B.on || !p || X.state !== 'play' || p.hp > p.maxHp * 0.7) return
