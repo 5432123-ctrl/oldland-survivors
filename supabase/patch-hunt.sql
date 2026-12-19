@@ -354,6 +354,8 @@ begin
     if not public._hunt_mode(c, 'on', p.role, en) then return jsonb_build_object('ok', false, 'reason', 'hunt_off'); end if;
     if public._ops_gate('hunt', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
     if jsonb_typeof(c -> 'dg') = 'array' and not (c -> 'dg') ? coalesce(p_dungeon, '') then return jsonb_build_object('ok', false, 'reason', 'hunt_dg'); end if;
+    -- 只有這個帳號通關過的副本・難度才能自動狩獵（2026-12-19 創辦人指定；看伺服器的首次通關紀錄 run_firsts，不看用戶端）。手動出征不受影響
+    if not exists (select 1 from public.run_firsts f where f.user_id = uid and f.dungeon = p_dungeon and f.diff = p_diff) then return jsonb_build_object('ok', false, 'reason', 'hunt_clear'); end if;
     v := public._hunt_view(uid, p.role, en);
     fr := not (coalesce((v -> 'card' ->> 'on')::boolean, false) or coalesce((v ->> 'unl')::boolean, false));
     if fr and coalesce((v ->> 'left_s')::integer, 0) <= 0 then return jsonb_build_object('ok', false, 'reason', 'quota', 'hunt', v); end if;

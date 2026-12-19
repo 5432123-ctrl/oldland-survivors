@@ -18,6 +18,7 @@ const mk = async (email, role = 'player') => {
     const u = email ? await user(email) : await anon(); await call(u, 'account_bootstrap')
     await db.query(`update public.profiles set role = $2 where id = $1`, [u, role])
     await call(u, 'save_put', { p_data: mkSave(), p_rev: 0 })
+    await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, $2, 0) on conflict do nothing`, [u, Object.keys(C.dg)[0]]) // 自動狩獵只開放通關過的副本・難度：測試帳號先當作通關過第一個副本的普通
     return u
 }
 const q1 = async (sql, a = []) => (await db.query(sql, a)).rows[0]
@@ -207,8 +208,9 @@ ml = await call(t2, 'mail_list', {}, BETA); { const m7 = (Array.isArray(ml) ? ml
     await db.query(`update public.hunt_acct set card_until = now() + interval '1 hour' where user_id = $1 and env = 'beta'`, [t2])
     await clearRate(t2); r = await start(t2); const rx = r.run; ok(r.ok === true && (await q1(`select free from public.hunt_runs where run = $1`, [rx])).free === false, '月卡有效時開場：記成月卡場次')
     await db.query(`update public.hunt_acct set card_until = now() - interval '1 second' where user_id = $1 and env = 'beta'`, [t2])
+    const u0 = (await q1(`select coalesce(sum(used_s), 0)::int n from public.hunt_day where user_id = $1 and env = 'beta'`, [t2])).n // 之前的場次可能已經用掉幾秒（電腦忙的時候不是 0），所以比前後差
     await back(rx, 500); await settle(rx); r = await call(t2, 'hunt_report', { p_run: rx, p_secs: 450 }, BETA)
-    ok(r.ok === true && r.hunt.used_s === 0 && r.hunt.card.on === false, '場次進行中月卡到期：這一場不扣免費額度，之後恢復每日免費額度', r.hunt) }
+    ok(r.ok === true && r.hunt.used_s === u0 && r.hunt.card.on === false, '場次進行中月卡到期：這一場不扣免費額度，之後恢復每日免費額度', r.hunt) }
 // 台灣時間換日的界線（伺服器用 Asia/Taipei 的日期）：15:59:59 UTC 還是當天，16:00:00 UTC 是隔天
 ok((await q1(`select (timestamptz '2026-12-19 15:59:59+00' at time zone 'Asia/Taipei')::date::text a, (timestamptz '2026-12-19 16:00:00+00' at time zone 'Asia/Taipei')::date::text b`)).a === '2026-12-19', '換日界線：台灣時間 23:59:59 屬於當天')
 ok((await q1(`select (timestamptz '2026-12-19 16:00:00+00' at time zone 'Asia/Taipei')::date::text b`)).b === '2026-12-20', '換日界線：台灣時間 00:00:00 屬於隔天')
@@ -297,6 +299,23 @@ for (const t of ['hunt_acct', 'hunt_day', 'hunt_runs', 'mcard_log']) {
     ok(x && x.r && !x.a && !x.b, '資料表開 RLS、用戶端不能直接讀：' + t, x)
 }
 r = await rpc(null, 'hunt_state', {}, BETA); ok(r.status !== 200, '沒登入：不能呼叫')
+
+// ── 只有通關過的副本・難度才能自動狩獵（伺服器看 run_firsts）
+{
+    const nu = await mk('fresh@example.com', 'tester'); await db.query(`delete from public.run_firsts where user_id = $1`, [nu])
+    const before = await q1(`select count(*)::int n from public.runs where user_id = $1`, [nu])
+    r = await start(nu); ok(r.ok === false && r.reason === 'hunt_clear', '沒通關過：不能自動狩獵', r)
+    ok((await q1(`select count(*)::int n from public.runs where user_id = $1`, [nu])).n === before.n && !(await q1(`select 1 x from public.hunt_runs where user_id = $1`, [nu])), '被擋下時沒有開場次、沒有扣額度')
+    r = await call(nu, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }, BETA); ok(r.ok === true, '手動出征不受影響', r)
+    await db.query(`update public.runs set settled_at = now() where user_id = $1`, [nu]); await clearRate(nu)
+    await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, $2, 0)`, [nu, DG])
+    r = await start(nu); ok(r.ok === true, '通關過普通：可以自動狩獵普通', r.reason)
+    await settle(r.run); await clearRate(nu)
+    r = await call(nu, 'hunt_run_start', { p_dungeon: DG, p_diff: 1, p_cls: 'knight' }, BETA); ok(r.ok === false && r.reason === 'hunt_clear', '還沒通關過的難度：不能自動狩獵', r)
+    const DG2 = Object.keys(C.dg)[1]
+    if (DG2) { r = await call(nu, 'hunt_run_start', { p_dungeon: DG2, p_diff: 0, p_cls: 'knight' }, BETA); ok(r.ok === false && r.reason === 'hunt_clear', '還沒通關過的副本：不能自動狩獵', r) }
+    r = await call(nu, 'hunt_run_start', { p_dungeon: null, p_diff: 0, p_cls: 'knight' }, BETA); ok(r.ok === false, '副本代號是空的：擋下', r)
+}
 
 console.log(`\n${n - fails} / ${n}`)
 process.exit(fails ? 1 : 0)
