@@ -5,12 +5,12 @@
 //   三、介面：討伐委託裡的「自動狩獵」視窗、戰鬥中的狀態列、停止原因。
 // 伺服器：出征前 hunt_run_start（檢查開放對象與每日額度，同一個請求開場）、結算後 hunt_report（回報這一場 AI 操作的秒數）；
 //   戰鬥中不發任何請求。月卡：mcard_use／mcard_daily。規則與數字都在伺服器（supabase/schema.sql 的 @hunt 段落）。
-window.OL_HUNT_CFG = (c) => { c = c && typeof c === 'object' ? c : {}; const n = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : a), q = n(c.q, 0, 5); return { st: c.st === 'atk' || c.st === 'bal' || c.st === 'eva' ? c.st : '', sp: n(c.sp, 1, 3), pot: !!c.pot, nf: !!c.nf, runs: n(c.runs, 0, 999), min: n(c.min, 0, 1440), q: q < 2 ? 0 : q } } // 設定的格式檢查（game.js 的 setOf 用）
+window.OL_HUNT_CFG = (c) => { c = c && typeof c === 'object' ? c : {}; const n = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : a); return { st: c.st === 'atk' || c.st === 'bal' || c.st === 'eva' ? c.st : '', sp: n(c.sp, 1, 3), pot: !!c.pot, nf: !!c.nf, runs: n(c.runs, 0, 999), min: n(c.min, 0, 1440) } } // 設定的格式檢查（game.js 的 setOf 用）
 // game.js 在自己的作用域裡，所以由它呼叫 OL_HUNT_MK(E) 把需要的東西交過來（和任務系統 OL_QUEST 相同的做法）。E.G、E.state、E.save… 是會變動的，每次都重新讀
 window.OL_HUNT_MK = (E) => {
     'use strict'
     const TF = E.tf || null // 魂魄入體（game.js 交過來的小介面；沒有＝這個版本沒有招魂系統）
-    const { VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, saveKey, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag } = E
+    const { VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag } = E
     const TAU = Math.PI * 2, ND = 16, DX = [], DY = []
     for (let i = 0; i < ND; i++) { DX.push(Math.cos((i / ND) * TAU)); DY.push(Math.sin((i / ND) * TAU)) }
     DX.push(0); DY.push(0) // 第 ND 個候選＝站著不動
@@ -278,12 +278,11 @@ window.OL_HUNT_MK = (E) => {
         on: false, ai: false, after: false, view: null, vAt: 0, busy: false, pre: null,
         t0: 0, runs: 0, wins: 0, secs: 0, run: null, runSecs: 0, free: true, acc: 0, lu: 0, next: 0, why: '', end: null, lock: null, dbg: false, daily: 0, init: false
     }
-    const QN = ['', '', '藍色', '紫色', '紅色', '金色']
     const cfgOf = window.OL_HUNT_CFG
     const cfg = () => { const c = cfgOf(E.save.set && E.save.set.hunt); if (!c.st) c.st = (CLS[bcOf(myRunCls())] || CLS.knight).def; return c } // 沒選過策略：照職業的建議
     const cfgPut = (k, v) => { const c = cfgOf(E.save.set && E.save.set.hunt); c[k] = v; setPut('hunt', cfgOf(c)) }
     const WHY = {
-        dead: '角色倒下了', manual: '你已接手操作', user: '已依你的指示停止', bag: '背包已滿', pot: '治癒藥水用完了', runs: '已完成設定的場數', time: '已達到設定的時間', loot: '打到指定品質的裝備',
+        dead: '角色倒下了', manual: '你已接手操作', user: '已依你的指示停止', bag: '背包已滿', pot: '治癒藥水用完了', runs: '已完成設定的場數', time: '已達到設定的時間',
         quota: '今日免費時間已用完', card: '冒險者月卡已到期，今日免費時間也已用完', hunt_off: '自動狩獵目前沒有開放', ops: '自動狩獵暫停中（營運維護）', restart: '伺服器即將維護', rslock: '伺服器即將維護', banned: '帳號無法出征',
         locked: '這個難度還沒解鎖', dungeon: '這個副本目前不能出征', hunt_dg: '這個副本不能自動狩獵', busy: '出征太頻繁，請稍後再開始', net: '連線中斷，無法確認下一場', settle: '這一場還沒完成結算', quit: '你已撤退', cls: '職業資料異常'
     }
@@ -306,7 +305,7 @@ window.OL_HUNT_MK = (E) => {
                 for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
                 if (ACCT.dirty) return
                 const r = await OLA.rpc('mcard_daily', { p_rev: ACCT.rev })
-                if (r && r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); setView(r.hunt); acctNote(`冒險者月卡：今天的 ${r.n} 鑽石已送達`, 5000); if (refreshMenu) refreshMenu() }
+                if (r && r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(E.saveKey, r.data); putMeta(); setView(r.hunt); acctNote(`冒險者月卡：今天的 ${r.n} 鑽石已送達`, 5000); if (refreshMenu) refreshMenu() }
                 else if (r && r.hunt) setView(r.hunt)
             } catch (e) { console.warn('mcard_daily', e) }
         }
@@ -321,7 +320,7 @@ window.OL_HUNT_MK = (E) => {
             for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
             const r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('mcard_use', k === 'mcard' ? { p_rev: ACCT.rev } : { p_rev: ACCT.rev, p_k: k })
             if (r && r.ok) {
-                ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); setView(r.hunt)
+                ACCT.rev = r.rev; ACCT.dirty = false; useSave(E.saveKey, r.data); putMeta(); setView(r.hunt)
                 const u = new Date(r.hunt.card.until); acctNote(`冒險者月卡已生效：自動狩獵不限時，到期時間 ${dstr(u)}`, 7000); tone(784, 0.14, 'triangle', 0.09); tone(1047, 0.3, 'triangle', 0.09, 0, 0.12)
                 if (refreshMenu) refreshMenu(); townSync()
             } else acctNote({ off: '冒險者月卡目前還不能使用', ops: '這個功能暫停中（營運維護）', noitem: '背包裡沒有冒險者月卡', stale: '資料同步中，請再試一次', restart: '伺服器即將維護，請稍後再使用', banned: '帳號無法使用' }[r && r.reason] || '使用失敗，請稍後再試', 5000)
@@ -464,14 +463,12 @@ window.OL_HUNT_MK = (E) => {
         if (ok) { try { const r = await OLA.rpc('hunt_report', { p_run: HN.run, p_secs: secs }); if (r && r.hunt) setView(r.hunt) } catch (e) { console.warn('hunt_report', e) } }
         HN.run = null; HN.runSecs = 0; HN.pend = false
         if (!HN.on) return
-        const c = cfg(), list = (g.lootDone || []).filter((x) => ITEMS[x[0]] && ITEMS[x[0]].slot && (ITEMS[x[0]].q | 0) >= c.q)
         if (dead) why = 'dead'; else if (quit) why = 'quit'; else if (!ok) why = 'settle'; else if (manual) why = 'manual'; else if (HN.after) why = 'user'
         else if (sum && sum.mail && Array.isArray(sum.mail.items) && sum.mail.items.length) why = 'bag'
-        else if (c.q && list.length) why = 'loot'
         else why = preWhy(false)
         if (!why && HN.view && !HN.view.on) why = 'hunt_off'
         if (!why && HN.view && !unl() && HN.view.left_s <= 0) why = HN.view.card && HN.view.card.until ? 'card' : 'quota'
-        if (why) { stop(why, true); HN.end.loot = why === 'loot' ? list.map((x) => x[0]) : null; if (E.state === 'town') endShow(); return } // 停止原因在回城後顯示（結算畫面照常）
+        if (why) { stop(why, true); if (E.state === 'town') endShow(); return } // 停止原因在回城後顯示（結算畫面照常）
         if (E.state === 'town') HN.next = Date.now() + 3500
         else { HN.next = -1; setTimeout(() => { if (HN.on && HN.next === -1 && E.state === 'over') overLeave() }, 3000) } // 繼續狩獵：結算畫面停 3 秒就回城（碰過結算視窗＝玩家想看，就等玩家自己按）
         hud()
@@ -513,7 +510,7 @@ window.OL_HUNT_MK = (E) => {
 #huntBody .hq{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #d9b45a44;border-radius:6px;background:#0f0c09}
 #huntBody .hq .big{font-size:22px;font-weight:bold;color:#ffe9a8;font-variant-numeric:tabular-nums;line-height:1.1}
 #huntBody .hq small{display:block;color:#a99f88;font-size:11px;margin-top:2px}
-#huntBody .hq .hcard{margin-left:auto;text-align:right;font-size:12px;color:#cdbf9c}
+#huntBody .hq .hcard{margin-left:auto;text-align:right;white-space:nowrap;padding-left:8px;font-size:12px;color:#cdbf9c}
 #huntBody .hq .hcard b{color:#9be36a}
 #huntBody .hq .big.low{color:#ff9a7a}
 #huntBody .hq.unl .big{color:#9be36a;font-size:18px}
@@ -556,7 +553,7 @@ window.OL_HUNT_MK = (E) => {
             if (a === 'x') return closeWin()
             if (a === 'go') return start()
             tone(760, 0.05, 'sine', 0.04)
-            if (a === 'st') cfgPut('st', v); else if (a === 'sp') cfgPut('sp', +v); else if (a === 'pot') cfgPut('pot', !cfg().pot); else if (a === 'runs') cfgPut('runs', +v); else if (a === 'min') cfgPut('min', +v); else if (a === 'q') cfgPut('q', +v); else if (a === 'nf') cfgPut('nf', !cfg().nf)
+            if (a === 'st') cfgPut('st', v); else if (a === 'sp') cfgPut('sp', +v); else if (a === 'pot') cfgPut('pot', !cfg().pot); else if (a === 'runs') cfgPut('runs', +v); else if (a === 'min') cfgPut('min', +v); else if (a === 'nf') cfgPut('nf', !cfg().nf)
             renderWin()
         })
         setInterval(drive, 300)
@@ -592,16 +589,15 @@ window.OL_HUNT_MK = (E) => {
         const g2 = lc && lc.spin && (L.respin | 0) > 0 ? E.LOOT.at(lc.spin, dj) | 0 : 0, d3 = dOn && lc && lc.spind && lc.spind[1] ? E.LOOT.at(lc.spind[1], dj) | 0 : 0
         const mx = 1 + (dOn ? Math.max(L.dia.n | 0, L.respin | 0) : L.respin | 0)
         h += '<div class="hop"><span>討伐寶箱</span>'
-            + `<button data-a="sp" data-v="1"${on(c.sp === 1 || mx < 2)}>免費 1 轉</button>`
-            + (mx >= 2 && g2 ? `<button data-a="sp" data-v="2"${on(c.sp === 2 || (c.sp === 3 && mx < 3))}>轉 2 次 ◉${g2.toLocaleString()}</button>` : '')
-            + (mx >= 3 && d3 ? `<button data-a="sp" data-v="3"${on(c.sp === 3)}>轉 3 次 ${DIA_IMG}${d3}</button>` : '') + '</div>'
+            + `<button data-a="sp" data-v="1"${on(c.sp === 1 || mx < 2)}>1 轉</button>`
+            + (mx >= 2 && g2 ? `<button data-a="sp" data-v="2"${on(c.sp === 2 || (c.sp === 3 && mx < 3))}>2 轉 ◉${g2.toLocaleString()}</button>` : '')
+            + (mx >= 3 && d3 ? `<button data-a="sp" data-v="3"${on(c.sp === 3)}>3 轉 ${DIA_IMG}${d3}</button>` : '') + '</div>'
         // 魂魄入體：只在招魂系統開放時顯示；用的是討伐委託裡選好的魂魄，每場 1 張招魂幡（和手動出征相同），用完就不帶、不會自動購買
         if (TF && TF.on()) { const k = TF.pick(), n = TF.sc(); h += `<div class="hop"><span>魂魄入體</span><button data-a="nf"${on(c.nf)}>${c.nf ? '使用 ✔' : '不使用'}</button><em class="hx${c.nf && (!k || n <= 0) ? ' warn' : ''}">${!k ? '還沒選魂魄' : esc(TF.name(k)) + '・招魂幡 ' + n}</em></div>` }
         h += '<div class="hl">自動停止</div>'
             + `<div class="hop"><span>藥水用完</span><button data-a="pot"${on(c.pot)}>${c.pot ? '停止 ✔' : '不停止'}</button></div>`
             + '<div class="hop"><span>場數上限</span>' + [0, 5, 10, 30].map((n) => `<button data-a="runs" data-v="${n}"${on(c.runs === n)}>${n || '不限'}</button>`).join('') + '</div>'
             + '<div class="hop"><span>時間上限</span>' + [0, 30, 60, 120].map((n) => `<button data-a="min" data-v="${n}"${on(c.min === n)}>${n ? n + ' 分' : '不限'}</button>`).join('') + '</div>'
-            + '<div class="hop"><span>打到裝備</span>' + [0, 2, 3, 4].map((n) => `<button data-a="q" data-v="${n}"${on(c.q === n)}${n ? ` style="color:${RARITY[n][1]}"` : ''}>${n ? QN[n][0] + '以上' : '不停止'}</button>`).join('') + '</div>'
         h += '<div class="hnote">倒下、背包滿、時間用完時，打完這一場就停。畫面切到背景會暫停。</div>'
         const w = !v ? '' : !v.on ? WHY.hunt_off : !unl() && left() <= 0 ? WHY.quota : preWhy(true) ? WHY[preWhy(true)] : ''
         h += `<div class="hgo">${w ? `<div class="hwarn">${esc(w)}</div>` : ''}<button class="btn big" data-a="go"${!v || w ? ' disabled' : ''}>開始自動狩獵${D && F ? `<small style="display:block;font-size:12px;letter-spacing:0;color:#e9c9a0">${esc(D.name)}${diffsOf(D).length > 1 ? '・' + esc(F.name) : ''}</small>` : ''}</button></div>`
@@ -629,8 +625,7 @@ window.OL_HUNT_MK = (E) => {
     function endShow() {
         const e = HN.end, bar = $q('#huntbar'); if (!e || !bar || E.state !== 'town') return
         e.shown = 1; bar.classList.remove('hidden')
-        const lt = e.loot && e.loot.length ? '：' + e.loot.slice(0, 2).map((k) => `<b style="color:${RARITY[ITEMS[k].q | 0][1]}">${esc(ITEMS[k].name)}</b>`).join('、') : ''
-        bar.innerHTML = `<span>自動狩獵已停止｜${esc(WHY[e.why] || '已停止')}${lt}　<small style="color:#a99f88">${e.runs} 場・${mmss(e.secs)}</small></span><button data-a="ok">知道了</button>`
+        bar.innerHTML = `<span>自動狩獵已停止｜${esc(WHY[e.why] || '已停止')}　<small style="color:#a99f88">${e.runs} 場・${mmss(e.secs)}</small></span><button data-a="ok">知道了</button>`
         if (e.why !== 'user' && e.why !== 'manual') { tone(440, 0.18, 'triangle', 0.07); tone(330, 0.3, 'triangle', 0.07, 0, 0.16) }
     }
     function endHide() { if (HN.end) HN.end.shown = 2; const bar = $q('#huntbar'); if (bar) bar.classList.add('hidden') }
