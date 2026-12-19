@@ -151,7 +151,7 @@ let ev1
     r = await call(T, 'chat_report', { p_kid: kQ, p_reason: 'abuse', p_note: null, p_ev: ev1 }, 'beta.300.1'); ok(r.reason === 'gone', '從 Beta 站檢舉正式站的金鑰：找不到', r)
     const X = await mk('c-x@example.com', '路人戊')
     r = await call(X, 'chat_report', { p_kid: kQ, p_reason: 'abuse', p_note: null, p_ev: ev1 }); ok(r.reason === 'gone', '自己沒在這一站登記過金鑰（看不到聊天的人）不能檢舉', r)
-    const badEv = [[], Array(7).fill(ev1[0]), [{ ...ev1[0], k: kG }], [{ ...ev1[0], m: 'x'.repeat(61) }], [{ ...ev1[0], s: '!' }], [{ ...ev1[0], extra: 1 }], [{ ...ev1[0], t: '1' }], 'x']
+    const badEv = [[], Array(7).fill(ev1[0]), [{ ...ev1[0], k: kG }], [{ ...ev1[0], m: 'x'.repeat(101) }], [{ ...ev1[0], s: '!' }], [{ ...ev1[0], extra: 1 }], [{ ...ev1[0], t: '1' }], 'x']
     await reg(X, 'nx01')
     for (const e of badEv) { r = await call(X, 'chat_report', { p_kid: kQ, p_reason: 'abuse', p_note: null, p_ev: e }); ok(r.reason === 'bad' || r._err === 400, `證據格式不對被拒絕（${JSON.stringify(e).slice(0, 40)}）`, r) }
     for (const [why, note] of [['noise', null], ['abuse', 'x'.repeat(201)]]) { r = await call(X, 'chat_report', { p_kid: kQ, p_reason: why, p_note: note, p_ev: ev1 }); ok(r.reason === 'bad', `原因／說明不合法被拒絕（${why}）`, r) }

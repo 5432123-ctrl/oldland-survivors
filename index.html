@@ -41,7 +41,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德・內測">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="src/style.css?v=279">
+<link rel="stylesheet" href="src/style.css?v=281">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -83,9 +83,12 @@
 <!-- 戰鬥中聊天：打開時單人戰鬥暫停；送出只送訊息，按「回到戰鬥」才關閉並恢復 -->
 <div id="bchat" class="hidden">
   <span class="bctag">⏸ 聊天中・遊戲暫停</span>
+  <div id="bcTabs" class="ctabs" role="tablist" aria-label="聊天頻道"></div>
+  <div id="bcDm" class="dmbar hidden"></div>
   <div id="bcLog" aria-live="polite"></div>
   <form class="bcrow" id="bchatForm" action="javascript:void 0" autocomplete="off">
-    <input id="bchatIn" class="field" maxlength="60" placeholder="輸入訊息，Enter 送出" autocomplete="off" spellcheck="false" enterkeyhint="send">
+    <button id="bchatTo" class="cto t-world" type="button" aria-label="發送對象">世界<i></i></button>
+    <input id="bchatIn" class="field" maxlength="84" placeholder="輸入訊息，Enter 送出" autocomplete="off" spellcheck="false" enterkeyhint="send">
     <button id="bchatSend" class="btn" type="button">送出</button>
     <button id="bchatX" class="btn" type="button" title="關閉聊天並恢復戰鬥">回到戰鬥</button>
   </form>
@@ -234,9 +237,12 @@
   <div id="gtoast"></div>
   <button id="btnAct" class="btn big hidden"></button>
   <div id="chat">
+    <div id="chatTabs" class="ctabs" role="tablist" aria-label="聊天頻道"></div>
+    <div id="dmBar" class="dmbar hidden"></div>
     <div id="chatLog"></div>
     <div id="chatRow">
-      <input id="chatIn" class="field" maxlength="60" placeholder="按 Enter 聊天（公開頻道）" autocomplete="off" spellcheck="false" enterkeyhint="send">
+      <button id="chatTo" class="cto t-world" type="button" aria-label="發送對象">世界<i></i></button>
+      <input id="chatIn" class="field" maxlength="84" placeholder="按 Enter 聊天（公開頻道）" autocomplete="off" spellcheck="false" enterkeyhint="send">
       <button id="btnSend" class="btn">送出</button>
     </div>
   </div>
@@ -379,20 +385,20 @@
   </div>
 </div>
 
-<script src="src/news.js?v=279"></script>
-<script src="src/atlas.js?v=279"></script>
-<script src="src/config.js?v=279"></script>
-<script src="src/account.js?v=279"></script>
-<script src="src/names.js?v=279"></script>
-<script src="src/net.js?v=279"></script>
-<script src="src/loot.js?v=279"></script>
-<script src="src/quest.js?v=279"></script>
-<script src="src/raid.js?v=279"></script>
-<script src="src/jobadv.js?v=279"></script>
-<script src="src/voice.js?v=279"></script>
-<script src="src/social.js?v=279"></script>
-<script src="src/friend.js?v=279"></script>
-<script src="src/hunt.js?v=279"></script>
-<script src="src/game.js?v=279"></script>
+<script src="src/news.js?v=281"></script>
+<script src="src/atlas.js?v=281"></script>
+<script src="src/config.js?v=281"></script>
+<script src="src/account.js?v=281"></script>
+<script src="src/names.js?v=281"></script>
+<script src="src/net.js?v=281"></script>
+<script src="src/loot.js?v=281"></script>
+<script src="src/quest.js?v=281"></script>
+<script src="src/raid.js?v=281"></script>
+<script src="src/jobadv.js?v=281"></script>
+<script src="src/voice.js?v=281"></script>
+<script src="src/social.js?v=281"></script>
+<script src="src/friend.js?v=281"></script>
+<script src="src/hunt.js?v=281"></script>
+<script src="src/game.js?v=281"></script>
 </body>
 </html>
