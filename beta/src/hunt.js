@@ -98,7 +98,7 @@ window.OL_HUNT_MK = (E) => {
             return finish(p, wantDash, dt)
         }
         // 2. 蒐集附近的怪、預警、投射物
-        NE.length = TG.length = SH.length = GO.length = 0
+        NE.length = NX.length = NY.length = NR.length = NW.length = TG.length = SH.length = GO.length = 0 // NX／NY／NR／NW 和 NE 同步清空（原本漏清：每次判斷都往後加，連續狩獵每場多佔約 10 MB）
         const b = E.G.boss, t1 = 0.24
         let nd = 1e9, ne = null, sx = 0, sy = 0, sn = 0, touchN = 0, pri = null, prd = 1e9, prk = 0
         for (const e of E.G.enemies) {
@@ -284,7 +284,7 @@ window.OL_HUNT_MK = (E) => {
     const WHY = {
         dead: '角色倒下了', manual: '你已接手操作', user: '已依你的指示停止', bag: '背包已滿', pot: '治癒藥水用完了', runs: '已完成設定的場數', time: '已達到設定的時間',
         quota: '今日免費時間已用完', card: '冒險者月卡已到期，今日免費時間也已用完', hunt_off: '自動狩獵目前沒有開放', ops: '自動狩獵暫停中（營運維護）', restart: '伺服器即將維護', rslock: '伺服器即將維護', banned: '帳號無法出征',
-        locked: '這個難度還沒解鎖', dungeon: '這個副本目前不能出征', hunt_dg: '這個副本不能自動狩獵', busy: '出征太頻繁，請稍後再開始', net: '連線中斷，無法確認下一場', settle: '這一場還沒完成結算', quit: '你已撤退', cls: '職業資料異常'
+        locked: '這個難度還沒解鎖', dungeon: '這個副本目前不能出征', hunt_dg: '這個副本不能自動狩獵', hunt_clear: '要先手動通關這個副本與難度一次', busy: '出征太頻繁，請稍後再開始', net: '連線中斷，無法確認下一場', settle: '這一場還沒完成結算', quit: '你已撤退', cls: '職業資料異常'
     }
     const left = () => { const v = HN.view; if (!v) return 0; return Math.max(0, v.left_s - (HN.on && HN.run && HN.free ? Math.floor(HN.runSecs) : 0)) }
     const unl = () => !!(HN.view && (HN.view.unl || (HN.view.card && HN.view.card.on)))
@@ -331,9 +331,11 @@ window.OL_HUNT_MK = (E) => {
     const dstr = (d) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
     const potsBag = () => POT.list.reduce((a, k) => a + bagCount(k), 0)
     // 出征前的檢查（不能出征的原因；空字串＝可以）
+    const curDf = (i, D) => { let f = dfOf(D, E.save.dfSel | 0); while (f > 0 && !dfUnlocked(i, f)) f--; return f } // 實際會出征的難度（和 go() 相同的算法）
     function preWhy(first) {
         const c = cfg(), i = E.save.dgSel | 0, D = DUNGEONS[i]
         if (!D || !dgCan(i) || isTestDg(D)) return 'dungeon'
+        if (!E.cleared(D.id, curDf(i, D))) return 'hunt_clear' // 只有通關過的副本・難度才能自動狩獵（伺服器開場時也會檢查）
         if (rsLocked()) return 'restart'
         if (bagFree() <= 0) return 'bag'
         if (c.pot && potsBag() <= 0) return 'pot'
