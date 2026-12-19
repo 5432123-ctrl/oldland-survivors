@@ -155,10 +155,12 @@ if (bi >= 0) { const o = t.box.splice(bi, 1)[0]; t.gold += C.items[o.k].sell; r 
 // 合法操作：穿上暫存箱的裝備、領初心者補給箱、王國強化退費（更名卷軸 2026-12-18 起只能用鑽石向伺服器買，見 test-shop.mjs）
 t = JSON.parse(JSON.stringify(s)); const bj = t.box.findIndex((o) => o && L.GEAR[o.k])
 if (bj >= 0) { const o = t.box.splice(bj, 1)[0]; t.eq[L.GEAR[o.k].slot] = o }
-t.gift = { novice: 1 }; put(t, { u: 5556, k: 'nb_box' })
-r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '穿裝備／領補給箱 → 通過', r); rev = r.rev; s = t
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '穿裝備 → 通過', r.fixed); rev = r.rev; s = t
+// 初心者補給箱 v1.18.8 起停發（設定沒有 pot.gift，T-I09）：舊版用戶端自己放進來的補給箱會被拿掉（新手禮包見 test-nbpack.mjs）
+t = JSON.parse(JSON.stringify(s)); t.gift = { novice: 1 }; put(t, { u: 5556, k: 'nb_box' })
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && count(r.data, 'nb_box') === 0, '舊補給箱已停發 → 被拿掉', r.fixed); rev = r.rev; s = (await getSave(A)).data
 t = JSON.parse(JSON.stringify(s)); put(t, { u: 5557, k: 'nb_box' })
-r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed, '補給箱領第二次 → 擋下', r.fixed); rev = r.rev
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed, '補給箱再放一次 → 一樣擋下', r.fixed); rev = r.rev
 // 強化等級仍由 enhance_item 管
 s = (await getSave(A)).data
 r = await call(A, 'tester_supply', { p_rev: rev }); ok(r.ok === false && r.reason === 'prod', '正式站（或沒帶站別的請求）不能領測試補給', r)
