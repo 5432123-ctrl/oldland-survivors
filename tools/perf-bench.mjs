@@ -124,7 +124,7 @@ if (cmd === 'up') {
 } else if (cmd === 'eval') {
     const c = await connect()
     const here = await evaluate(c, 'location.href').catch(() => '')
-    if (!here.includes(':' + WEB_PORT)) { await setVp(c, arg('vp', 'desktop')); await openGame(c, `http://127.0.0.1:${WEB_PORT}/index.html`) }
+    if (!here.includes(':' + WEB_PORT) || process.argv.includes('--fresh')) { await setVp(c, arg('vp', 'desktop')); await c.send('Network.enable'); await c.send('Network.clearBrowserCache'); await openGame(c, `http://127.0.0.1:${WEB_PORT}/index.html?pb=${Date.now()}`) } // --fresh：清快取重開（改過程式後）
     if (!(await evaluate(c, '!!window.pb'))) await evaluate(c, fs.readFileSync(path.join(HERE, 'perf-bench-page.js'), 'utf8'))
     const v = await evaluate(c, rest[0]); console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 1)); c.close()
 } else if (cmd === 'run') {
@@ -149,6 +149,7 @@ if (cmd === 'up') {
         r.calls = await evaluate(c, `pb.calls(60)`)
         r.cover = await evaluate(c, `pb.cover(60)`)
         r.js = await evaluate(c, `pb.jsTime(${frames})`) // 遊戲 JS 本身（繪圖指令換成空函式）
+        if (process.argv.includes('--quick')) { r.mem = await evaluate(c, 'pb.mem()'); await evaluate(c, 'pb.teardown()'); res.scenes[name] = r; console.log(`update ${r.time.upd.avg} / render ${r.time.ren.avg} ms (js ${r.js.ren.avg}), cover ${r.cover.screens}, fx ${r.mem.fxMB} MB`); continue } // --quick：只量每幀時間、繪圖呼叫、覆蓋與記憶體（重複多輪取中位數時用）
         // 每幀配置的記憶體（取樣式配置分析，含之後被回收的）：GC 壓力
         await c.send('HeapProfiler.enable')
         await evaluate(c, 'pb.reseed()')
