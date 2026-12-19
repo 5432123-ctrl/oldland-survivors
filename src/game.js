@@ -15781,7 +15781,50 @@ function render() {
         if (left <= 0) G.say = null
         else { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = Math.min(1, left / 300); if (q.by === undefined) q.by = $('#banner').getBoundingClientRect().bottom + 50; bubble(q.s, clamp((q.x - L) * z / DPR, 96, W - 96), clamp((q.y - T) * z / DPR, performance.now() < bannerEnd ? Math.max(150, q.by) : 150, H - 150)); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; ctx.setTransform(1, 0, 0, 1, 0, 0) }
     }
+    if (state === 'play' || state === 'watch') bossPoint(L, T)
     if (state === 'play') drawJoy()
+}
+// 王的畫面外方向提示（2026-12-19 封測回饋：跑太遠找不到 2:30 的小王、5:00 的大王）
+// 王還活著、而且不在畫面裡時，在畫面邊緣（避開上方血條、下方操作鍵）畫一枚指向王的徽章：
+//   大王＝金框紅底、金色王冠，小王＝銀框暗紅底、銀色王冠；外側的箭頭指著王，會輕輕往外推、徽章脈動。王走進畫面或倒下就不畫。
+// 只影響畫面：不改王的出現時間、移動與數值；每幀只算座標，不建立物件、不發網路請求。團本王有自己的介面，不畫。
+function bossPoint(L, T) {
+    let n = 0
+    for (const e of G.enemies) {
+        if (!e.d || !e.d.boss || e.d.raid || e.hp <= 0) continue
+        const bx = (e.x - L) * ZOOM, by = (e.y - T) * ZOOM, top = by - 60 * ZOOM * (e.scale || 1)
+        if (bx > -10 && bx < W + 10 && by > 0 && top < H) continue // 王身上任何一塊在畫面裡就不提示
+        if (!n++) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.imageSmoothingEnabled = true }
+        const big = e.tier === 2, tt = performance.now() / 1000
+        // 可以放徽章的範圍：上方留給血條與王的血條、下方留給搖桿／技能鍵
+        const x0 = 52, x1 = W - 52, y0 = Math.min(128, H * 0.24), y1 = H - Math.min(hasTouch ? 132 : 104, H * 0.22) // 橫向手機高度只有 360 左右：上下的留白跟著畫面高度縮
+        const cx = W / 2, cy = H / 2, dx = bx - cx, dy = (by - 30 * ZOOM) - cy
+        let k = Infinity
+        if (dx) k = Math.min(k, ((dx > 0 ? x1 : x0) - cx) / dx)
+        if (dy) k = Math.min(k, ((dy > 0 ? y1 : y0) - cy) / dy)
+        if (!(k > 0) || k === Infinity) continue
+        const px = cx + dx * k, py = cy + dy * k, a = Math.atan2(dy, dx)
+        const r = big ? 19 : 16, pul = 1 + 0.07 * Math.sin(tt * 6), push = 3 + 3 * Math.sin(tt * 6)
+        const rim = big ? '#f3c75a' : '#c9ced6', fill = big ? '#7a1712' : '#4a1d1a'
+        ctx.save(); ctx.translate(px, py)
+        // 箭頭（徽章外側）
+        ctx.save(); ctx.rotate(a); ctx.translate(r + 4 + push, 0)
+        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.moveTo(13, 1.5); ctx.lineTo(-1, -9); ctx.lineTo(-1, 12); ctx.closePath(); ctx.fill()
+        ctx.fillStyle = big ? '#ff5a3c' : '#e8834a'; ctx.strokeStyle = '#2a0d08'; ctx.lineWidth = 2
+        ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-2, -10); ctx.lineTo(-2, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore()
+        // 光暈＋徽章
+        ctx.scale(pul, pul)
+        ctx.fillStyle = big ? 'rgba(255,90,40,0.28)' : 'rgba(255,140,90,0.18)'; ctx.beginPath(); ctx.arc(0, 0, r + 7 + 2 * Math.sin(tt * 6), 0, TAU); ctx.fill()
+        ctx.fillStyle = fill; ctx.strokeStyle = '#1a0d06'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); ctx.fill()
+        ctx.strokeStyle = rim; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r - 1, 0, TAU); ctx.stroke()
+        // 王冠
+        const s = r / 19
+        ctx.fillStyle = rim; ctx.strokeStyle = '#2a1408'; ctx.lineWidth = 1.5
+        ctx.beginPath(); ctx.moveTo(-10 * s, 6 * s); ctx.lineTo(-11 * s, -6 * s); ctx.lineTo(-5 * s, 0); ctx.lineTo(0, -9 * s); ctx.lineTo(5 * s, 0); ctx.lineTo(11 * s, -6 * s); ctx.lineTo(10 * s, 6 * s); ctx.closePath(); ctx.fill(); ctx.stroke()
+        ctx.fillStyle = big ? '#ff4636' : '#8fd0ff'; ctx.beginPath(); ctx.arc(0, 2 * s, 2.2 * s, 0, TAU); ctx.fill()
+        ctx.restore()
+    }
+    if (n) ctx.imageSmoothingEnabled = false
 }
 // 巫妖王的狀態：儀式中的無敵（腳下魂火環＋護罩）、破綻（金色閃框）。觀戰端從快照的王旗標讀
 const lichSh = (o) => (G.ghost ? !!(G.boss && G.boss.sh) : !!o.shield)
