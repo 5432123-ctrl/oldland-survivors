@@ -5,6 +5,8 @@
 // 分頁的實作：本檔（總覽、營運事件、玩家檔案、營運狀態與緊急、紀錄）／gm-assets.js（資產、異常、市場、回收、經濟、BUG）／遊戲內（角色與停權、寄送郵件、發送紀錄、全服重啟）
 (() => {
 'use strict'
+// 聊天檢舉證據的原文：私訊、隊伍的簽章文字前面有看不見的用途前綴（\x01d:<收件人代號>:／\x01p:），顯示成標籤
+const chEvText = (t) => { t = String(t || ''); const d = /^\x01d:[a-z0-9]{1,16}:/.exec(t); return d ? '［私訊］' + t.slice(d[0].length) : t.startsWith('\x01p:') ? '［隊伍］' + t.slice(3) : t }
 // 分區 → 分頁。舊分頁的代碼不變（GMS.tab 沿用），只是重新分組
 const GROUPS = [
     ['home', '總覽', [['home', '營運總覽']]],
@@ -446,7 +448,7 @@ function render(body, tab, X) {
             const box = add(d, 'div', 'gmev')
             Promise.all(ev.msgs.map((m) => (S && S.ready() && S.shape(m) && m.k === ev.kid && m.i === ev.nid ? S.verify(ev.pub, ev.env, m) : Promise.resolve(false)))).then((oks) => {
                 const n = oks.filter(Boolean).length; sm.textContent = `${n}／${ev.msgs.length} 則 ${n === ev.msgs.length ? '✔' : '⚠'}`
-                ev.msgs.forEach((m, i) => { const r = add(box, 'div', oks[i] ? '' : 'hot'); add(r, 'span', '', `${oks[i] ? '✔' : '✘ 簽章不符'}　${day(m.t)}　`); add(r, 'b', '', String(m.m || '')) })
+                ev.msgs.forEach((m, i) => { const r = add(box, 'div', oks[i] ? '' : 'hot'); add(r, 'span', '', `${oks[i] ? '✔' : '✘ 簽章不符'}　${day(m.t)}　`); add(r, 'b', '', chEvText(m.m)) })
                 if (!S) add(box, 'div', 'hint', '（這一頁沒有載入驗章工具，請重新整理）')
             })
             return d
