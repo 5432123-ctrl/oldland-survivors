@@ -49,7 +49,7 @@ export async function boot(opts = {}) {
         } catch (e) {
             const code = e.code || ''
             if (code === '42883') return { status: 404, body: { code: 'PGRST202', message: e.message } }
-            return { status: code === '42501' ? 403 : code === '28000' ? 401 : 400, body: { code, message: e.message } }
+            return { status: code === '42501' ? 403 : code === '28000' ? 401 : 400, body: { code, message: e.message, ...(e.hint ? { hint: e.hint } : {}), ...(e.detail ? { details: e.detail } : {}) } } // 和 PostgREST 一樣帶 hint／details（例：單一操作權的 'moved'）
         }
     }
     const user = async (email) => {
