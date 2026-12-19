@@ -17208,11 +17208,26 @@ function lgBuild(ph) {
         add(el, 'p', 'lgSub', '選擇進入奧蘭德的方式')
         const mv = HO_ON && OLA && OLA.moved
         if (mv) { const m = btn(el, 'homoved', '', hoMovedInfo); m.textContent = '📱 ' + (mv.name ? '「' + cleanText(mv.name, 14) + '」' : '你的角色') + '已移到手機的瀏覽器 ›' }
-        if (OLA) { const g = btn(el, 'big google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
         const pk = OLA && OLA.parked
+        if (OLA) { const g = btn(el, 'big google', '', () => (pk ? lgBuild('parkgoogle') : lgGoogle())); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
         const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => (OLA && !pk && pwaStandalone() && pwaIOS() ? lgBuild('pwaguest') : lgGuest(gb)))
-        add(el, 'p', 'lgNote', OLA ? '兩種方式的角色與進度都保存在伺服器，遊戲內容完全相同。訪客不用註冊，之後可以隨時綁定 Google；綁定後換手機或電腦也能接著玩。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        add(el, 'p', 'lgNote', OLA ? '兩種方式的遊戲內容完全相同，進度都保存在伺服器。訪客不用註冊，之後可以隨時綁定 Google。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        if (OLA) add(el, 'p', 'lgNote lgWarn', '⚠ 訪客的登入只留在這個瀏覽器：無痕／私密視窗關閉、清除瀏覽器資料或換手機，就回不到訪客角色。想長期玩，請用 Google 登入，或進遊戲後綁定。') // 2026-12-19：訪客遺失風險（見 lgBuild 的說明）
         if (OLA && pwaStandalone() && pwaIOS()) add(el, 'p', 'lgNote pwanote', '📲 iPhone 桌面版的登入和 Safari 分開：用綁定過的 Google 登入，就能接續原本的角色。') // PWA：iOS 的桌面版不共用 Safari 的登入
+    } else if (ph === 'parkgoogle') {
+        // 2026-12-19 防止誤建新帳號：這台裝置有還沒綁定的訪客角色，玩家卻按了「使用 Google 帳號登入」。
+        // 直接用 Google 登入，如果那個 Google 帳號還沒玩過，會建立一個全新的帳號；之後訪客角色就不能再綁定到這個 Google 帳號（兩份不能合併）。
+        // 所以只在這個情況多問一次：要保存訪客角色，就先回到訪客再綁定（回到訪客後自動帶去綁定）；本來就有 Google 角色的玩家照常登入。
+        const pk = OLA.parked, nm = pk && pk.name ? '「' + cleanText(pk.name, 14) + '」' : '訪客角色'
+        add(el, 'h2', 'lgTitle', '保存訪客角色？')
+        add(el, 'p', 'lgNote pwanote', '這台裝置有還沒綁定的訪客角色' + (pk && pk.name ? nm : '') + '。先回到它再綁定 Google，角色、裝備與進度都會保留；直接登入沒玩過的 Google 帳號，會變成另一個新角色。')
+        const bk = btn(el, 'big google', '', async () => {
+            bk.disabled = true; LG.bindNext = true
+            try { if (!(await OLA.resumeGuest())) { LG.bindNext = false; acctNote('這個訪客角色的登入已經失效，無法回到它。'); lgBuild('choose') } } catch (e) { LG.bindNext = false; bk.disabled = false; acctNote('連不上伺服器，請稍後再試。') }
+        })
+        bk.innerHTML = '<b>G</b>回到訪客角色並綁定'
+        btn(el, '', '用 Google 登入已有的角色', lgGoogle)
+        btn(el, 'pwaback', '返回', () => lgBuild('choose'))
     } else if (ph === 'pwaguest') {
         // iPhone 桌面版（登入和 Safari 分開）：這裡還沒有訪客，「以訪客身分遊玩」會建立一個全新的角色。
         // 在 Safari 玩過的訪客最容易在這一步以為「角色不見了」：先說清楚 Safari 的角色還在、怎麼接過來（綁定 Google → 這裡用 Google 登入）。
@@ -17290,13 +17305,16 @@ function lgBuild(ph) {
         const cv = add(card, 'canvas'); cv.width = cv.height = 112; LG.hero = cv
         add(card, 'div', 'nm', save.name)
         const cl = add(card, 'div', 'cl', mySkin() ? '王族' : C.name); cl.style.color = mySkin() ? '#ffd76a' : C.c
-        add(card, 'div', 'tag', acctGuest() ? '👤 訪客帳號・進度保存在伺服器' : '☁ 帳號角色・進度保存在雲端')
+        add(card, 'div', 'tag', acctGuest() ? '👤 訪客帳號・還沒綁定 Google' : '☁ 帳號角色・進度保存在雲端')
         const go = btn(el, 'big', loaded ? '進入遊戲' : '載入中…', lgEnter); go.id = 'lgGo'; go.disabled = !loaded
         if (createOn()) btn(el, '', '✦ 職業展示廳', () => crOpen('switch'))
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
             if (ACCT.ready && ACCT.role === 'gm') btn(row, '', '營運管理', () => openGM())
-            if (acctGuest() && ACCT.ready) { const g = btn(row, 'google', '', () => acctLink(g)); g.innerHTML = '<b>G</b>綁定 Google' }
+            if (acctGuest() && ACCT.ready) {
+                const g = btn(row, 'google', '', () => acctLink(g)); g.innerHTML = '<b>G</b>綁定 Google'
+                if (LG.bindNext) { LG.bindNext = false; setTimeout(() => acctLink(g), 400) } // 從「要保存訪客角色嗎？」回來：直接帶去綁定
+            }
             const pk = OLA.parked; if (!acctGuest() && pk && pk.id !== ACCT.user.id) btn(row, '', '回到訪客進度', async () => { // 綁定衝突後改用 Google 帳號查看：可以切回訪客
                 if (!confirm('切換回訪客帳號' + (pk.name ? '「' + pk.name + '」' : '') + '？\n目前這個 Google 帳號的進度會保留，之後用 Google 登入就能回來。')) return
                 await acctSignOut(); try { if (!(await OLA.resumeGuest())) acctNote('這個訪客帳號的登入已經失效，無法切回。') } catch (e) { acctNote('連不上伺服器，請稍後再試。') }
@@ -17322,6 +17340,7 @@ function lgStatus() {
     if (u) {
         t = ACCT.banned ? '此帳號已被停權' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
         cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
+        if (cls === 'ok' && u.anon && ACCT.name) { t = '⚠ 還沒綁定 Google：無痕視窗關閉、清除瀏覽器資料或換手機，就找不回這個角色'; cls = 'warn' } // 2026-12-19 訪客遺失風險：已同步時改顯示這句（綁定鈕就在上面）
     } else t = OLA ? '可使用 Google 帳號或訪客身分進入' : '連不上帳號伺服器'
     if (!loaded) t += ldText('・正在載入遊戲資源')
     st.textContent = t; st.className = cls

@@ -421,7 +421,7 @@ button { touch-action: manipulation; }
 @keyframes lgSpin { to { transform: rotate(360deg); } }
 #lgFoot { gap: .45cqw; }
 #lgWho { font-size: 1.15cqw; color: #fff3cf; } #lgWho .role { margin-left: .4em; font-size: .85cqw; padding: 0 .4em; border: 1px solid currentColor; border-radius: 3px; color: #ffd766; }
-#lgState { font-size: .9cqw; color: #a99f88; } #lgState.ok { color: #9be08a; } #lgState.bad { color: #ff9a7a; }
+#lgState { font-size: .9cqw; color: #a99f88; } #lgState.ok { color: #9be08a; } #lgState.bad { color: #ff9a7a; } #lgState.warn { color: #e8c27a; line-height: 1.5; }
 .lgBar { display: flex; align-items: center; gap: .5cqw; width: 100%; margin-top: .2cqw; }
 .lgmini { position: relative; font: inherit; font-size: .9cqw; color: #e9dfc6; cursor: pointer; padding: .25cqw .7cqw; background: #0c0b10cc; border: 1px solid var(--gold2); border-radius: 4px; }
 .lgmini:hover { filter: brightness(1.3); } .lgmini.off { opacity: .5; text-decoration: line-through; }
@@ -2379,6 +2379,7 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 .setpwa .sl small { display: block; color: #a99f88; font-size: 11.5px; line-height: 1.4; }
 .setpwa .btn { min-width: 0; padding: 6px 16px; font-size: 14px; }
 .lgNote.pwanote { color: #ffe9a8; }
+.lgNote.lgWarn { color: #e8c27a; background: rgba(60,30,10,.45); border: 1px solid #6a4a22; border-radius: 6px; padding: .35em .7em; margin-top: .4em; } /* 訪客遺失風險（2026-12-19） */
 .lstage .btn.pwaback { background: none; border-color: transparent; box-shadow: none; color: #cfc4a8; font-size: 1.15cqw; padding: .5cqw 1cqw; text-decoration: underline; text-underline-offset: .25em; }
 @media (max-aspect-ratio: 13/10) { .lstage .btn.pwaback { font-size: 14px; padding: 4px 12px; } }
 @media (max-height: 480px) and (orientation: landscape) {
