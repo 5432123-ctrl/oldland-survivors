@@ -10806,7 +10806,7 @@ begin
     if coalesce(p_reason, '') not in ('abuse', 'harass', 'spam', 'other') or char_length(coalesce(nt, '')) > 200 or coalesce(p_kid, '') !~ '^k[0-9a-f]{15}$'
        or jsonb_typeof(p_ev) <> 'array' or jsonb_array_length(p_ev) not between 1 and 6
        or exists (select 1 from jsonb_array_elements(p_ev) e(m) where jsonb_typeof(m) <> 'object' or m ->> 'k' is distinct from p_kid
-                  or coalesce(m ->> 'i', '') !~ '^[a-z0-9]{1,16}$' or jsonb_typeof(m -> 't') <> 'number' or jsonb_typeof(m -> 'm') <> 'string' or char_length(m ->> 'm') > 60
+                  or coalesce(m ->> 'i', '') !~ '^[a-z0-9]{1,16}$' or jsonb_typeof(m -> 't') <> 'number' or jsonb_typeof(m -> 'm') <> 'string' or char_length(m ->> 'm') > 100
                   or coalesce(m ->> 's', '') !~ '^[A-Za-z0-9_-]{40,120}$' or exists (select 1 from jsonb_object_keys(m) x where x not in ('v', 'k', 'i', 't', 'm', 's'))) then
         return jsonb_build_object('ok', false, 'reason', 'bad');
     end if;

@@ -40,5 +40,17 @@ ok(/else if \(body\[0\] === '\\x01'\) return/.test(g), '③ 世界頻道丟掉 \
 { const line = g.split('\n').find((l) => l.startsWith('const cleanText = ')); const cleanText = line && vm.runInNewContext(line.replace('const cleanText = ', '(') .replace(/\r$/, '') + ')'); ok(cleanText && cleanText('\x01d:abc:嗨', 60) === 'd:abc:嗨' && cleanText('\x01p:隊伍', 60) === 'p:隊伍', '③ cleanText 會拿掉控制字元（打字打不出隊伍、私訊的前綴）') }
 ok(/NET\.c\.pub\('w\/' \+ to,/.test(g) && /NET\.c\.pub\('w\/' \+ P\.nid,/.test(g), '④ 私訊與金鑰交換只送到對方的 w/<代號>')
 ok(/sealPub\(c, 'p', JSON\.stringify\(\{ c: m \}\)\)/.test(fs.readFileSync(new URL('../src/raid.js', import.meta.url), 'utf8')), '④ 隊伍聊天走團本房間頻道（房間金鑰簽章）')
-ok(/if \(BATTLE_ST\[state\]\) return \/\/ 戰鬥中不連伺服器/.test(g) && /dmTick\(now\)\n    if \(BATTLE_ST\[state\]\) return/.test(g.replace(/\r/g, '')), '④ socTick：私訊的逾時檢查在戰鬥中照跑，查詢（chat_who）仍然只在戰鬥以外')
+{ const G = g.replace(/\r/g, ''), tick = G.slice(G.indexOf('function socTick('), G.indexOf('function skEnsure('))
+  ok(/dmTick\(now\)\n    if \(BATTLE_ST\[state\]\) \{ whoParty\(\); return \}/.test(tick) && !/whoFlush\(\)\n/.test(tick.slice(0, tick.indexOf('whoParty'))), '④ socTick：戰鬥中只做私訊逾時與隊伍查詢（whoParty），其他查詢等回城')
+  const wp = G.slice(G.indexOf('function whoParty('), G.indexOf('function whoNeed('))
+  ok(/8 - WHO\.pn/.test(wp) && /RAID\.B\.tk/.test(wp) && /now - WHO\.t < 1200/.test(wp), '⑤ 戰鬥中的查詢只給團本房間的隊伍訊息：每場最多 8 把金鑰、間隔 1.2 秒、離開團本就清掉')
+  ok(/if \(m\.via === 'p' && BATTLE_ST\[state\] && partyOn\(\)\) \{ WHO\.pq\.add\(m\.k\)/.test(G), '⑤ 只有隊伍（via p）的陌生金鑰會在戰鬥中查；世界頻道、私訊照舊等回城')
+  ok(/if \(r\.imp \|\| r\.fb\) return true/.test(G) && (G.slice(G.indexOf('function sendChat('), G.indexOf('// ── 社群安全')).match(/chatLine\('warn'/g) || []).length === 0, '⑥ 送出失敗的提示（chFb）在每個分頁都看得到')
+  const ds = G.slice(G.indexOf('function dmSend('), G.indexOf('async function dmFlush('))
+  ok(/socBlocked\(vid\)/.test(ds) && /if \(!o\) return no\(/.test(ds), '⑥ 私訊：封鎖中、對方不在線上都不送，並說明原因') }
+{ const sch = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), pt = fs.readFileSync(new URL('../supabase/patch-chat-dm.sql', import.meta.url), 'utf8')
+  const fn = (t) => t.replace(/\r/g, '').slice(t.replace(/\r/g, '').indexOf('create or replace function public.chat_report'), t.replace(/\r/g, '').indexOf('end $$;', t.replace(/\r/g, '').indexOf('create or replace function public.chat_report')) + 7)
+  ok(fn(sch) === fn(pt) && /char_length\(m ->> 'm'\) > 100/.test(fn(pt)), '⑦ 檢舉證據上限 100 字（私訊前綴＋60 字）：patch-chat-dm.sql 與 schema.sql 相同') }
+{ const gm = fs.readFileSync(new URL('../src/gm-ops.js', import.meta.url), 'utf8'), line = gm.split('\n').find((l) => l.startsWith('const chEvText = ')), f = line && vm.runInNewContext('(' + line.replace('const chEvText = ', '').replace(/\r$/, '') + ')')
+  ok(f && f('\x01d:n432mo3c:你好') === '［私訊］你好' && f('\x01p:集合') === '［隊伍］集合' && f('世界') === '世界', '⑦ GM 檢舉證據把私訊、隊伍的前綴顯示成標籤') }
 console.log(`\n${pass}/${pass + fail} 通過`); process.exit(fail ? 1 : 0)

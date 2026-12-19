@@ -1493,7 +1493,7 @@ const isTestDg = (D) => !!(D && D.test)
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.19.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）
+const BUILD = '1.19.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -10038,6 +10038,8 @@ function chatLine(cls, name, text, who, ch, x) {
     if (ch === 'sys' && !name && !(x && x.imp)) { const now = performance.now(); if (CT.last.x === text && now - CT.last.t < 3000) return; CT.last.x = text; CT.last.t = now } // 同一句系統提示 3 秒內不重複
     return chAdd(Object.assign({ ch, cls, name, text, who }, x))
 }
+// 玩家自己的動作的直接回應（沒送出、說太快、禁言中、私訊沒送達）：不管正在看哪個分頁都要看得到，不然像是訊息被吞掉
+const chFb = (text, ch, x) => chatLine('warn', '', text, null, ch || 'sys', Object.assign({ fb: 1 }, x))
 const chatImp = (text) => chatLine('warn', '', /^[📢✅]/u.test(text) ? text : '📢 ' + text, null, 'sys', { imp: 1, fade: 60000 }) // 重要公告（維護、重啟、禁言）：所有分頁都看得到，不受篩選
 
 // ── 聊天頻道與訊息分類（2026-12-19 Beta）
@@ -10062,7 +10064,7 @@ function chPrefSet(fn, soon) { // 改偏好：馬上生效；存檔延後幾秒�
 }
 // 這則訊息在這個分頁看不看得到
 function chPass(r, tab, P) {
-    if (r.imp) return true
+    if (r.imp || r.fb) return true
     if (tab === 'all') { const a = P.a; return !!a[r.ch] && !(r.hf && !a.hf) && !(r.cm && !a.cm) }
     if (r.ch !== tab) return false
     if (tab === 'combat' && r.hf && !P.ch) return false
@@ -10099,7 +10101,7 @@ function chAdd(r) {
     const L = CT.L[r.ch]
     if (r.node && r.node.dataset && r.node.dataset.rr) { const rr = r.node.dataset.rr; for (let i = L.length - 1; i >= 0; i--) if (L[i].node && L[i].node.dataset.rr === rr) L.splice(i, 1) } // 團本招募：同一個隊伍只留最新的一則
     L.push(r); while (L.length > CH_CAP[r.ch]) L.shift()
-    const P = chPref(), ok = chPass(r, P.t, P), mine = r.cls === 'me'
+    const P = chPref(), ok = chPass(r, P.t, P), mine = r.cls === 'me' || !!r.fb // 自己的動作的回應：捲到最新、不算未讀
     let seen = false
     if (ok && chTownOn()) { const d = chNode(r); chatPut($('#chatLog'), d, 40, mine, !$('#chat').classList.contains('open')); chAge(d, r); seen = chOpenNow() }
     else if (!chTownOn()) CT.dirty = true
@@ -10277,10 +10279,10 @@ function sendChat(inp) {
         const c = cmd[1].toLowerCase(); text = cmd[2]
         if (c === 's') to = 'world'
         else if (c === 'p') to = 'party'
-        else if (c === 'r') { if (!CT.lastIn || !DMS.peers.get(CT.lastIn)) { chatLine('warn', '', '（還沒有人私訊你）'); return false } to = 'dm'; peer = CT.lastIn }
+        else if (c === 'r') { if (!CT.lastIn || !DMS.peers.get(CT.lastIn)) { chFb('（還沒有人私訊你）'); return false } to = 'dm'; peer = CT.lastIn }
         else {
             const sp = text.indexOf(' '), nm = cleanText(sp > 0 ? text.slice(0, sp) : text, 20); text = sp > 0 ? text.slice(sp + 1) : ''
-            const x = dmFind(nm); if (!x) { chatLine('warn', '', `（找不到線上的勇者「${nm}」：私訊只能送給現在在線上的勇者）`); return false }
+            const x = dmFind(nm); if (!x) { chFb(`（找不到線上的勇者「${nm}」：私訊只能送給現在在線上的勇者）`); return false }
             const P = dmTo(x); to = 'dm'; peer = P.vid
         }
         CT.to = to; if (to === 'dm') CT.peer = peer; chToPaint()
@@ -10289,17 +10291,17 @@ function sendChat(inp) {
     text = cleanText(text, 60)
     const now = performance.now(); if (now - chatT < 700) return false; chatT = now
     CHAT.sent = CHAT.sent.filter((x) => now - x.t < 30000)
-    if (CHAT.sent.filter((x) => now - x.t < 10000).length >= 5) { chatLine('warn', '', '（說得太快了，請稍等幾秒再說）'); return false }
-    if (CHAT.sent.some((x) => x.x === text && x.to === to + peer)) { chatLine('warn', '', '（同一句話 30 秒內只送一次）'); inp.value = ''; return false }
-    if (to === 'party' && !partyOn()) { chatLine('warn', '', '（目前沒有隊伍：加入團本討伐隊、開戰之後就能在這裡和隊友說話）', null, 'party'); return false }
-    const why = skWhy(); if (why) { chatLine('warn', '', why); skEnsure(); return false }
+    if (CHAT.sent.filter((x) => now - x.t < 10000).length >= 5) { chFb('（說得太快了，請稍等幾秒再說）'); return false }
+    if (CHAT.sent.some((x) => x.x === text && x.to === to + peer)) { chFb('（同一句話 30 秒內只送一次）'); inp.value = ''; return false }
+    if (to === 'party' && !partyOn()) { chFb('（目前沒有隊伍：加入團本討伐隊、開戰之後就能在這裡和隊友說話）', 'party'); return false }
+    const why = skWhy(); if (why) { chFb(why); skEnsure(); return false }
     CHAT.sent.push({ t: now, x: text, to: to + peer }); inp.value = ''
     const shown = CHAT.mask(SOC ? SOC.collapse(text) : text) // 自己看到的和別人看到的一樣（不雅字遮罩在收訊端做，改過的用戶端也繞不過）
     const online = !!NET.c && NET.c.online
     if (to === 'dm') { dmSend(peer, text, shown, online); return true }
     if (to === 'party') { chatLine('me', save.name, shown, SK.g ? { g: 1 } : null, 'party'); partySend(text); if (dmHere()) dmPush(save.name, shown, true, '⚔ ', 'pt'); return true }
     chatLine('me', save.name, shown, SK.g ? { g: 1 } : null, 'world'); T.p.say = shown; T.p.sayT = 5.5
-    if (online) socSend(text); else chatLine('warn', '', '（目前離線，其他人看不到這則訊息）')
+    if (online) socSend(text); else chFb('（目前離線，其他人看不到這則訊息）')
     if (dmHere()) dmPush(save.name, online ? shown : shown + '（離線，未送出）', true)
     return true
 }
@@ -10314,7 +10316,7 @@ function sendChat(inp) {
 //    * 檢舉：附上對方最近的簽章訊息（最多 6 則；伺服器另外記下他登記的公鑰，GM 驗章，檢舉人捏造不了內容）。伺服器平常不存任何聊天內容。
 const SOC = window.OL_SOC || null, SOC_ENV = BETA ? 'beta' : 'prod'
 const SK = { key: null, kid: '', vid: '', n: '', g: 0, m: 0, exp: 0, skew: 0, busy: false, next: 0, why: '', uid: '', chk: 0, tick: 0, told: 0 }
-const WHO = { m: new Map(), q: new Set(), busy: false, t: -1e9, back: 0, pend: [], flush: 0, flushT: -1e9 }
+const WHO = { m: new Map(), q: new Set(), busy: false, t: -1e9, back: 0, pend: [], flush: 0, flushT: -1e9, pq: new Set(), pn: 0, ptk: '' }
 const CHAT = { mask: (t) => t, wT: -1e9, wBusy: false, sent: [], ev: new Map(), flood: new Map(), dup: new Map(), last: new Map() }
 try { const w = JSON.parse(localStorage.getItem('ol_cw') || 'null'); if (SOC && w && Array.isArray(w.w)) CHAT.mask = SOC.masker(w.w) } catch (_) { } // 上次抓到的不雅字清單（之後每 30 分鐘更新）
 const socNow = () => Date.now() + (SK.skew || 0) // 伺服器時間（登記時順便校正）
@@ -10323,7 +10325,7 @@ function socTick(now) {
     for (const [k, t] of CHAT.dup) { if (now - t < 180000) break; CHAT.dup.delete(k) }
     if (WHO.pend.length && now - WHO.pend[0].pt > 180000) WHO.pend = WHO.pend.filter((m) => now - m.pt < 180000)
     dmTick(now)
-    if (BATTLE_ST[state]) return // 戰鬥中不連伺服器
+    if (BATTLE_ST[state]) { whoParty(); return } // 戰鬥中不連伺服器（唯一的例外：隊伍裡還不認得的隊友，見 whoParty）
     skEnsure(); wordsEnsure()
     if (SK.kid && now - SK.chk > 300000) { SK.chk = now; WHO.q.add(SK.kid) } // 自己的登記也定期查：被禁言／解除時更新自己的狀態
     whoFlush()
@@ -10378,6 +10380,19 @@ function socIn(m, via) {
     if (e && !e.rec && whoFresh(e)) return // 查過，不是有效的金鑰
     if (WHO.pend.length >= 40) WHO.pend.shift()
     WHO.pend.push(m); whoNeed(m.k)
+    if (m.via === 'p' && BATTLE_ST[state] && partyOn()) { WHO.pq.add(m.k); whoParty() } // 隊伍訊息不等回城：馬上查這位隊友
+}
+// 戰鬥中唯一的查詢（創辦人 2026-12-19：隊伍訊息不能因為還沒查過隊友而延到回城或結算）：
+//   只查「團本房間頻道送來、還不認得的金鑰」（房間金鑰已經擋掉房外的人），一次合併查、每場團本最多 8 把、間隔 1.2 秒；
+//   隊友在城鎮裡多半早就查過，這只在隊友重新整理後回到團本之類的情況發生，一場通常 0～1 次。
+function whoParty() {
+    if (!WHO.pq.size) return
+    const tk = (RAID && RAID.B && RAID.B.tk) || ''; if (!tk) { WHO.pq.clear(); return }
+    if (WHO.ptk !== tk) { WHO.ptk = tk; WHO.pn = 0 }
+    const now = performance.now(); if (WHO.busy || now - WHO.t < 1200 || now < WHO.back || !OLA || !ACCT.user || !OLA.client) return
+    const list = [...WHO.pq].filter((k) => { const e = WHO.m.get(k); return !(e && (e.rec || whoFresh(e))) }).slice(0, Math.max(0, 8 - WHO.pn)); WHO.pq.clear()
+    if (!list.length) return
+    WHO.pn += list.length; whoFlush(list)
 }
 // 簽章的文字前面加上看不見的前綴，區分用途：世界頻道沒有前綴；隊伍「\x01p:」；私訊「\x01d:<收件人的大廳代號>:」；私訊的金鑰交換「\x01h:」。
 //   打字打不出控制字元（cleanText 會拿掉），所以別人不能把世界頻道的話偽裝成隊伍或私訊；把私訊轉貼到世界頻道也不會被當成公開發言顯示。
@@ -10408,9 +10423,9 @@ async function socShow(rec, m) {
 const whoFresh = (e) => (e.rec ? performance.now() - e.t < 300000 && e.t > WHO.flush : performance.now() - e.t < 600000)
 function whoNeed(kid) { if (!kid) return; const e = WHO.m.get(kid); if ((!e || !whoFresh(e)) && WHO.q.size < 60) WHO.q.add(kid) }
 function whoStale() { const now = performance.now(); if (now - WHO.flushT < 60000) return; WHO.flushT = now; WHO.flush = now; SK.chk = 0 } // GM 的 X 提示（任何人都能送，所以 1 分鐘最多理一次）
-function whoFlush() {
-    const now = performance.now(); if (WHO.busy || !WHO.q.size || now - WHO.t < 1200 || now < WHO.back || !OLA || !ACCT.user || !OLA.client) return
-    const list = [...WHO.q].slice(0, 24); for (const k of list) WHO.q.delete(k)
+function whoFlush(only) {
+    const now = performance.now(); if (WHO.busy || !(only || WHO.q.size) || now - WHO.t < 1200 || now < WHO.back || !OLA || !ACCT.user || !OLA.client) return
+    const list = only || [...WHO.q].slice(0, 24); for (const k of list) WHO.q.delete(k)
     WHO.busy = true; WHO.t = now
     OLA.rpc('chat_who', { p_kids: list }).then((r) => {
         if (!Array.isArray(r)) throw new Error('who')
@@ -10478,9 +10493,13 @@ function dmSend(vid, text, shown, online) {
     const o = dmOther(vid); if (o) dmTo({ v: vid, n: o.name, k: o.kid, i: o.id })
     chatLine('me', P.n, shown, P.kid ? { k: P.kid, v: vid } : null, 'dm', { peer: vid, dir: 'out' })
     if (dmHere()) dmPush('→ ' + P.n, shown, true, '✉ ', 'pm')
-    if (!online) { chatLine('warn', '', '（目前離線，私訊沒有送出）', null, 'dm', { peer: vid }); return }
-    if (!o && !P.key) { chatLine('warn', '', `（${P.n} 目前不在線上，私訊沒有送出）`, null, 'dm', { peer: vid }); return }
+    const no = (t) => chFb(t, 'dm', { peer: vid })
+    if (!online) return no('（你目前離線，私訊沒有送出：連線恢復後再送一次）')
+    if (socBlocked(vid)) return no(`（你封鎖了 ${P.n}，私訊沒有送出：到設定的封鎖名單解除後才能私訊）`)
+    if (!o) return no(`（${P.n} 目前不在線上，私訊沒有送出：私訊不會保留，等對方上線再送）`)
     P.q.push(text); if (P.q.length > 5) P.q.shift()
+    P.fight = o.st === 1
+    if (!P.key && P.st !== 1 && P.fight) no(`（${P.n} 正在${o.ah ? '自動狩獵' : '戰鬥'}中：對方到結算畫面或回到城鎮時才會收到，最多等 3 分鐘）`)
     dmFlush(P)
 }
 async function dmFlush(P) {
@@ -10489,7 +10508,9 @@ async function dmFlush(P) {
     const q = P.q.splice(0), to = P.nid, key = P.key
     for (const text of q) {
         const m = { v: 2, k: SK.kid, i: NET.id, t: socNow(), m: DM_PRE(to) + text }
-        try { m.s = await SOC.sign(SK.key.priv, SOC_ENV, m); const e = await SOC.seal(key, JSON.stringify(m)); if (NET.c) NET.c.pub('w/' + to, JSON.stringify({ d: 2, k: m.k, iv: e.iv, c: e.c })) } catch (_) { }
+        let ok = false
+        try { m.s = await SOC.sign(SK.key.priv, SOC_ENV, m); const e = await SOC.seal(key, JSON.stringify(m)); if (NET.c) { NET.c.pub('w/' + to, JSON.stringify({ d: 2, k: m.k, iv: e.iv, c: e.c })); ok = true } } catch (_) { }
+        if (!ok) { chFb('（私訊沒有送出：連線中斷，請稍後再送一次）', 'dm', { peer: P.vid }); break }
     }
 }
 // 金鑰交換：{ d: 1, h: 簽章訊息（文字＝\x01h:<我的 ECDH 公鑰>:<收件人代號>）, r: 1＝回覆 }
@@ -10547,7 +10568,13 @@ function dmGot(rec, m, name, text, who) {
 function dmTick(now) {
     const uid = ACCT.user ? ACCT.user.id : ''
     if (DMS.uid !== uid) { if (DMS.uid !== undefined) dmReset(); DMS.uid = uid }
-    for (const P of DMS.peers.values()) if (P.st === 1 && now - P.hT > 7000) { P.st = 0; if (P.q.length) { P.q = []; chatLine('warn', '', `（私訊沒有送達：${P.n} 可能已經離線，或正在戰鬥中）`, null, 'dm', { peer: P.vid }) } }
+    // 對方正在戰鬥（自動狩獵）時，金鑰交換要等他到結算畫面或回城才處理（戰鬥中不查陌生人）：最多等 170 秒，和對方排隊的期限（180 秒）一致
+    for (const P of DMS.peers.values()) if (P.st === 1 && now - P.hT > (P.fight ? 170000 : 7000)) {
+        P.st = 0; if (!P.q.length) continue
+        const n = P.q.length; P.q = []
+        const o = dmOther(P.vid), why = !o ? '對方已經離線' : P.fight ? '對方一直在戰鬥中，請等對方回到城鎮再試' : '對方沒有回應：可能剛離線，或目前不接收你的私訊'
+        chFb(`（${n > 1 ? n + ' 則' : ''}私訊沒有送達 ${P.n}：${why}）`, 'dm', { peer: P.vid })
+    }
 }
 function dmReset() {
     DMS.peers.clear(); DMS.byKid.clear(); DMS.pend = []; DMS.hl.clear()
@@ -10560,7 +10587,7 @@ async function partySend(text) {
     if (!SK.kid || !SK.key) return
     const m = { v: 2, k: SK.kid, i: NET.id, t: socNow(), m: '\x01p:' + text }
     try { m.s = await SOC.sign(SK.key.priv, SOC_ENV, m) } catch (_) { return }
-    if (!RAID || !RAID.say(m)) chatLine('warn', '', '（隊伍訊息沒有送出：連線中斷）', null, 'party')
+    if (!RAID || !RAID.say(m)) chFb('（隊伍訊息沒有送出：連線中斷）', 'party')
 }
 
 // 聊天的不雅字清單（伺服器的 banned_words，和角色名稱共用）：登入後抓一次，之後每 30 分鐘
