@@ -5,10 +5,38 @@
 // 之後若改用自己的伺服器，只要換掉這個檔案、維持 create() 的介面即可。
 // 2026-12-16 自架 broker（mqtt.oldland.tw）：opts.url 指定時只連這一台（不退回公共 broker：各環境的頻道與身分驗證都在自架的那台），
 //   連線時把登入憑證（Supabase access token）放在網址上，由 VPS 的 Caddy 先驗證（tools/mqtt/）；拿不到憑證就稍後重試。
+// 2026-12-19 暫離寬限（背景切換）：「連線斷了」和「人離開了」分開。
+//   · 每一次撥號有自己的連線序號（整個頁面只增不減，換新的 create() 也接著數）；遺囑＝「A<序號>」（暫離），不再是空字串（離開）。
+//   · 只有主動關閉（登出、回標題、關掉頁面）才送空字串＝真的離開；close(true)（頁面進入瀏覽器快取）送暫離。
+//   · 收到暫離或太久沒消息的人，畫面上保留最多 AWAY_MS（從最後一次真的收到位置算起），之後才清掉——不會因為舊連線的遺囑晚到而蓋掉新連線（序號比較舊的不採用）。
+//   · wake()：回到前景、網路恢復、頁面從快取恢復時立刻重連（不等退避的計時器），連線看起來還在但可能已經死掉時先測一次。
 (() => {
 'use strict'
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt']
 const enc = new TextEncoder(), dec = new TextDecoder()
+let CONN = 0 // 這個頁面撥過幾次號（所有連線共用，只增不減）
+
+// ── 大廳在線狀態的規則（game.js 的城鎮、戰友、觀戰共用；tools/test-net-away.mjs 直接測這一段）
+const AWAY_MS = 60000, QUIET_MS = 9000
+const lobby = {
+    AWAY_MS, QUIET_MS,
+    // 位置頻道的非 JSON 內容：'' ＝離開；'A<序號>'＝暫離（那條連線的遺囑，或自己進背景時送的）
+    mark(txt) { if (!txt) return { k: 'leave' }; if (txt[0] === 'A' && txt.length <= 12) { const c = +txt.slice(1); return Number.isInteger(c) && c >= 0 ? { k: 'away', c } : null } return null },
+    // 對某位玩家套用一則暫離／位置：舊連線的消息（序號比目前小）不採用，回傳 false
+    away(o, c, now) { if (!o || (o.conn && c < o.conn)) return false; if (!o.away) { o.away = true; o.awAt = now } o.moving = false; return true },
+    live(o, c, now) { if (o.conn && c && c < o.conn) return false; if (c) o.conn = c; o.away = false; o.seen = now; return true },
+    // 每幀：更新暫離顯示（明確暫離，或安靜超過 QUIET_MS）、清掉過了寬限期的人；同一個帳號（vid）重新整理後只留最新的那位
+    prune(map, now, vidOf) {
+        let vids = null
+        for (const [id, o] of map) {
+            if (now - o.seen > AWAY_MS) { map.delete(id); continue }
+            const q = o.away || now - o.seen > QUIET_MS
+            if (q !== !!o.afk) { o.afk = q; if (q && !o.awAt) o.awAt = now; if (!q) o.awAt = 0 }
+            const v = vidOf ? vidOf(o) : ''
+            if (v) { vids = vids || new Map(); const p = vids.get(v); if (!p) vids.set(v, [id, o]); else { const keepNew = o.seen >= p[1].seen; map.delete(keepNew ? p[0] : id); if (keepNew) vids.set(v, [id, o]) } }
+        }
+    },
+}
 
 function str(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b] }
 function packet(head, body) {
@@ -22,28 +50,31 @@ function packet(head, body) {
 function create(opts) {
     const base = opts.base + '/', subs = new Set(opts.subs || ['#'])
     const subPacket = (head, topics) => { const body = [0, 1]; for (const t of topics) { body.push(...str(base + t)); if (head === 0x82) body.push(0) } return packet(head, body) }
-    let ws = null, ready = false, closed = false, buf = new Uint8Array(0), pingT = null, retryT = null, fails = 0, broker = 0, lastRx = 0, opening = 0
+    let ws = null, ready = false, closed = false, buf = new Uint8Array(0), pingT = null, retryT = null, fails = 0, broker = 0, lastRx = 0, opening = 0, conn = 0, probeT = null, waiting = false
     const status = (s) => { api.status = s; try { opts.onStatus && opts.onStatus(s) } catch (_) { } }
 
     function open() {
         if (closed) return
-        status('connecting'); ready = false; buf = new Uint8Array(0)
+        clearTimeout(retryT); retryT = null
+        status('connecting'); ready = false; buf = new Uint8Array(0); waiting = true
         if (opts.url) { // 自架：先拿登入憑證（可能要先換新），拿到後再連
             const at = ++opening
-            Promise.resolve().then(() => opts.token && opts.token()).then((t) => { if (at === opening && !closed) dial(opts.url + (t ? '?t=' + encodeURIComponent(t) : '')) }, () => { if (at === opening && !closed) retry() })
+            Promise.resolve().then(() => opts.token && opts.token()).then((t) => { if (at === opening && !closed) dial(opts.url + (t ? '?t=' + encodeURIComponent(t) : '')) }, () => { if (at === opening && !closed) { waiting = false; retry() } })
             return
         }
         dial(BROKERS[broker % BROKERS.length])
     }
     function dial(url) {
         let sock
+        waiting = false
         try { sock = new WebSocket(url, 'mqtt') } catch (_) { return retry() }
         ws = sock; sock.binaryType = 'arraybuffer'
+        const my = ++CONN
         const guard = setTimeout(() => { if (!ready && ws === sock) sock.close() }, 8000)
         sock.onopen = () => {
-            // CONNECT：clean session + 遺囑（斷線時 broker 代發空的狀態 = 離開大廳）
+            // CONNECT：clean session + 遺囑（斷線時 broker 代發「A<這條連線的序號>」＝暫離；寬限期過了別人自己清掉）
             const cid = 'ols-' + opts.id + '-' + Math.random().toString(36).slice(2, 6)
-            sock.send(packet(0x10, [...str('MQTT'), 4, 0x06, 0, 30, ...str(cid), ...str(base + 'p/' + opts.id), 0, 0]))
+            sock.send(packet(0x10, [...str('MQTT'), 4, 0x06, 0, 30, ...str(cid), ...str(base + 'p/' + opts.id), ...str('A' + my)]))
         }
         sock.onmessage = (ev) => {
             if (ws !== sock) return
@@ -58,7 +89,7 @@ function create(opts) {
                 buf = buf.slice(i + len)
                 if (type === 2) { // CONNACK
                     if (body[1] !== 0) { sock.close(); return }
-                    clearTimeout(guard); ready = true; fails = 0
+                    clearTimeout(guard); ready = true; fails = 0; conn = my
                     if (subs.size) sock.send(subPacket(0x82, [...subs])) // 空的 SUBSCRIBE 違反協定（自架的 mosquitto 會斷線）
                     clearInterval(pingT); pingT = setInterval(() => {
                         if (ws !== sock) return
@@ -73,17 +104,31 @@ function create(opts) {
                 }
             }
         }
-        sock.onclose = () => { clearTimeout(guard); if (ws !== sock) return; clearInterval(pingT); ws = null; ready = false; if (!closed) retry() }
+        sock.onclose = () => { clearTimeout(guard); if (ws !== sock) return; clearInterval(pingT); clearTimeout(probeT); ws = null; ready = false; if (!closed) retry() }
         sock.onerror = () => { }
     }
+    let quick = false
     function retry() {
-        fails++; if (fails % 2 === 0) broker++ // 連兩次失敗才換備援 broker，避免玩家被分散到不同中繼
+        const q = quick; quick = false
+        if (!q) { fails++; if (fails % 2 === 0) broker++ } // 連兩次失敗才換備援 broker，避免玩家被分散到不同中繼
         status('offline')
-        clearTimeout(retryT); retryT = setTimeout(open, Math.min(15000, 1000 * 2 ** Math.min(fails, 4)))
+        clearTimeout(retryT); retryT = setTimeout(open, q ? 300 : Math.min(15000, 1000 * 2 ** Math.min(fails, 4)))
+    }
+    // 回到前景／網路恢復：斷著就馬上重連（退避重來）；連著但很久沒收到東西（手機在背景時被系統切斷、連線變成半開）就送一次心跳，3 秒內沒回應就重連
+    function wake() {
+        if (closed) return
+        if (!ws) { if (waiting) return; fails = 0; open(); return } // 正在拿憑證的就等它
+        if (!ready) return // 正在撥號（8 秒內會有結果）
+        if (Date.now() - lastRx < 5000) return
+        const s = ws, t0 = lastRx
+        try { s.send(new Uint8Array([0xC0, 0])) } catch (_) { }
+        clearTimeout(probeT); probeT = setTimeout(() => { if (ws === s && lastRx === t0) { fails = 0; quick = true; s.close() } }, 3000)
     }
     const api = {
         status: 'offline',
         get online() { return ready },
+        get conn() { return conn }, // 目前這條連線的序號（位置封包帶著它，別人才分得出新舊連線）
+        wake,
         // 還在瀏覽器裡排隊、沒送出去的位元組（網路塞住時會變大）：觀戰快照用它判斷要不要丟掉過期的畫面
         get buffered() { return ws ? ws.bufferedAmount : 0 },
         // data：字串或 Uint8Array（二進位）
@@ -101,15 +146,16 @@ function create(opts) {
         },
         sub(t) { if (subs.has(t)) return; subs.add(t); if (ready && ws) try { ws.send(subPacket(0x82, [t])) } catch (_) { } },
         unsub(t) { if (!subs.delete(t)) return; if (ready && ws) try { ws.send(subPacket(0xA2, [t])) } catch (_) { } },
-        close() {
-            closed = true; opening++; clearTimeout(retryT); clearInterval(pingT)
+        // soft：頁面只是被收進瀏覽器快取（可能還會回來）＝送暫離；平常（登出、回標題、關掉頁面）＝送空的狀態，大家馬上移除
+        close(soft) {
+            closed = true; opening++; clearTimeout(retryT); clearInterval(pingT); clearTimeout(probeT)
             const s = ws; ws = null
-            if (s) { try { if (ready) { s.send(packet(0x30, [...str(base + 'p/' + opts.id)])); s.send(new Uint8Array([0xE0, 0])) } s.close() } catch (_) { } }
+            if (s) { try { if (ready) { s.send(packet(0x30, [...str(base + 'p/' + opts.id), ...(soft ? [...enc.encode('A' + conn)] : [])])); s.send(new Uint8Array([0xE0, 0])) } s.close() } catch (_) { } }
             ready = false; status('offline')
         }
     }
     open()
     return api
 }
-window.OLNet = { create }
+window.OLNet = { create, lobby }
 })()

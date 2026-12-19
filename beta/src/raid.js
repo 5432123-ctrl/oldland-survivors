@@ -566,7 +566,8 @@ window.OLRaid = function (E) {
     function pos(s) {
         if (s === B.me) { const p = E.G.p; return { x: p.x, y: p.y, down: !!p.dead, on: true, dc: B.dc, dv: B.dv, adc: B.adc, pick: !!B.pick } }
         const m = B.mates[s]; if (!m) return { x: 0, y: 0, down: true, on: false, dc: 0, adc: {} }
-        return { x: m.tx, y: m.ty, down: m.down, on: performance.now() - m.seen < 6000, dc: m.dc, dv: m.dv, adc: m.adc, pick: !!m.pick }
+        const q = performance.now() - m.seen
+        return { x: m.tx, y: m.ty, down: m.down, on: q < 6000, near: !!m.seen && q < AWAY_MS, dc: m.dc, dv: m.dv, adc: m.adc, pick: !!m.pick } // near：暫離寬限內（還算在隊伍的人數裡）
     }
     const alive = () => B.slots.filter((s) => { const o = pos(s); return o.on && !o.down })
     const inArena = (x, y, pad) => { const R0 = B.D.R - (pad || 0), d = Math.hypot(x, y / 0.7); return d > R0 ? [x * R0 / d, y * R0 / d] : [x, y] }
@@ -665,7 +666,7 @@ window.OLRaid = function (E) {
     const ev = (...a) => { const S = B.S; S.ev.push([S.ei++, +S.t.toFixed(2), ...a]) }
     const tele = (sh, x, y, Rr, life, dmg, o) => ev('tg', sh, Math.round(x), Math.round(y), Math.round(Rr), +life.toFixed(2), Math.round(dmg), o || 0)
     const pickNot = (list, no) => { const c = list.filter((s) => s !== no); return c.length ? c[(Math.random() * c.length) | 0] : list[0] }
-    const nOn = () => clamp(B.slots.filter((s) => pos(s).on).length, 1, 4) // 場上（連線中）的人數
+    const nOn = () => clamp(B.slots.filter((s) => s === B.me || pos(s).near).length, 1, 4) // 場上的人數：暫離（背景、斷線）60 秒內仍然算——不能靠切背景讓王的出手變慢
     function addSpawn(ty, x, y) {
         const S = B.S, D = B.D; if (S.ad.length >= 10) return
         const hp = Math.round(D.addHp[ty] * (0.55 + 0.45 * B.n0)), [ax, ay] = inArena(x, y, 30)
@@ -902,13 +903,48 @@ window.OLRaid = function (E) {
             else if (S.t >= m.t1) { ev('rnx', 0); S.arm = 0; en(2); S.a = { k: 'rec', t: 0, dur: 1.5 }; S.m = null }
         }
     }
+    // ── 暫離（2026-12-19）：切到背景、畫面被凍結、自己的網路斷線時，這台裝置不在場——不能因此躲掉王的攻擊或合作機制。
+    //    · 隊友那邊：60 秒內仍算在隊伍人數裡（nOn），王的出手頻率不變；隊伍列顯示「暫離」。
+    //    · 自己回來時：期間的戰況事件（主控端保留最近 3 秒）照樣結算——已經落地的攻擊在原地立刻判定（catchUp）；
+    //      扣掉安全時間（選卡、階段轉換）後缺席超過 ABS_LIM 秒，錯過的攻擊已經無從補算，直接倒地（佔全隊倒地額度，隊友可以救起）。
+    //    · 例外：自己是主控端而且畫面一直在跑（只是網路斷了）＝王也在自己的畫面上繼續打，沒有躲掉什麼。
+    //    這是對「正常用戶端」的規則；改過的用戶端屬於主控端權威的問題（待辦 T-A03）。
+    const AWAY_MS = 60000, ABS_GAP = 1, ABS_LIM = 3
+    const pausedRaw = (S) => (S.pz || 0) + (S.res ? 0 : S.sf ? Math.max(0, S.t - S.s0) : S.ph === 0 ? Math.max(0, S.t - (S.z0 || 0)) : 0) // 不設上限的安全時間累計
+    function absStart(gap, online) {
+        const S = B.S, out = gap > ABS_GAP || !online, a = B.abs
+        if (a) { if (out) { a.end = 0; if (gap > ABS_GAP) a.gap = true } return }
+        if (!S) return
+        if (out && B.sT !== undefined) { B.abs = { t: B.sT, pz: B.sPz, end: 0, host: B.host, gap: gap > ABS_GAP }; B.catchUp = true }
+        else if (!out) { B.sT = S.t; B.sPz = pausedRaw(S) }
+    }
+    function absEnd(nowT) {
+        const a = B.abs; if (!a) return
+        if (!a.end) { a.end = nowT; return } // 這一幀剛回來：先套用手上的戰況事件，再等回來之後的第一份戰況（主控端可能已經換人）
+        if (B.lastS <= a.end && nowT - a.end < 2500) return
+        B.abs = null; B.catchUp = false
+        const S = B.S, p = E.G.p
+        if (!S || S.res || B.ended || p.dead) return
+        if (a.host && B.host && !a.gap) return
+        const lost = (S.t - a.t) - Math.max(0, pausedRaw(S) - a.pz)
+        B.sT = S.t; B.sPz = pausedRaw(S)
+        if (lost > ABS_LIM) awayDown(lost)
+    }
+    function awayDown(lost) {
+        const p = E.G.p; if (p.dead) return
+        p.hp = 0; p.dead = 0.0001; p.god = 0; p.inv = 0; B.bound = false; B.awDn = (B.awDn || 0) + 1
+        E.addNum(p.x, p.y - 60, '暫離倒地', '#c8c0b0', true); E.sfx('death-man', 0.9, 0)
+        tip(`離開戰場 ${Math.round(lost)} 秒——倒地了，等隊友來救`, 4)
+    }
     // ───────────────────────── 戰鬥：每一幀（所有人） ─────────────────────────
     function tick(dt) {
         if (!B) return
         const c = E.net(), online = !!(c && c.online), nowT = performance.now()
         // 團本的時間走真實經過時間（不是被夾住的畫面 dt）：掉幀或分頁被降速的人，時鐘與王的行動都不會變慢
         B.noCap = true
+        const gap = B.lastT ? (nowT - B.lastT) / 1000 : 0
         const fdt = dt; dt = clamp((nowT - (B.lastT || nowT)) / 1000, 0, 1.5) || fdt; B.lastT = nowT
+        absStart(gap, online)
         B.t += dt
         // 主控端：沒有人在廣播戰況時依位置順序接手
         if (!B.host && online) {
@@ -924,6 +960,7 @@ window.OLRaid = function (E) {
         }
         for (const s in B.mates) { const m = B.mates[s], k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0 }
         applyS(dt)
+        absEnd(nowT)
         lvTick(dt)
         endTick(dt)
         holdTick(dt)
@@ -1013,7 +1050,7 @@ window.OLRaid = function (E) {
     function heal(pct) { const p = E.G.p; if (p.dead) return; const v = Math.round(p.maxHp * pct); p.hp = Math.min(p.maxHp, p.hp + v); E.addNum(p.x, p.y - 70, '+' + v, '#8fe08a', true) }
     function teleDo(v) {
         const G = E.G, sh = v[3], x = v[4], y = v[5], Rr = v[6], dmg = v[8], o = v[9] || {}, left = v[1] + v[7] - B.t
-        if (left < -0.4) return
+        if (left < -0.4 && !B.catchUp) return // 剛從背景／斷線回來（catchUp）：期間已經落地的攻擊照樣在原地結算，不會因為不在場而躲掉
         const life = Math.max(0.05, left), my = B
         E.tgAdd(x, y, Rr || 60, life, 0, sh === 1 ? { k: 1, a: o.a, w: o.w } : sh === 2 ? { k: 2, a: o.a, w: o.w, len: o.len } : null)
         G.pending.push({ t: life, fn: () => {
@@ -1334,7 +1371,7 @@ window.OLRaid = function (E) {
         $('#over').classList.add('raid')
         E.state = 'over'; G.over = true; E.joyStop(); E.show('#over', true); E.playBgm('menu'); if (E.overAuto) E.overAuto(20) // 結算畫面只有「返回城鎮」：自動倒數回城（碰一下畫面就停，方便加戰友、慢慢看）
     }
-    function menu() { const m = $('#raidMenu'); if (!m || !B || B.shown) return; E.show('#raidMenu', m.classList.contains('hidden')) }
+    function menu(open) { const m = $('#raidMenu'); if (!m || !B || B.shown) return; E.show('#raidMenu', !!open || m.classList.contains('hidden')) } // open：只打開不關（進背景時）
     function leaveFight() {
         if (!B) return
         if (!B.result) E.rpc('raid_set', { p_op: 'leave', p_slot: null }).catch(() => { })
@@ -1485,7 +1522,7 @@ window.OLRaid = function (E) {
         let h = ''
         for (const s of B.slots) {
             const me = s === B.me, m = B.mates[s], o = pos(s), hp = me ? Math.round(clamp(G.p.hp / G.p.maxHp, 0, 1) * 100) : m.hp, lv = me ? G.p.lvl : m.lvl
-            const tag = !o.on ? '離線' : o.down ? '倒地' : S && S.m && S.m.k === 'chain' && S.m.s === s ? '束縛' : S && S.m && S.m.k === 'stk' && S.m.s === s ? '集合' : ''
+            const tag = !o.on ? (o.near ? '暫離' : '離線') : o.down ? '倒地' : S && S.m && S.m.k === 'chain' && S.m.s === s ? '束縛' : S && S.m && S.m.k === 'stk' && S.m.s === s ? '集合' : ''
             h += `<div class="rt${me ? ' me' : ''}${!o.on ? ' off' : o.down ? ' dn' : ''}"><span class="n">${esc((B.mem[s] || {}).n || '')}</span><span class="l">Lv ${lv}</span><span class="b"><i style="width:${o.on ? hp : 0}%"></i></span>${tag ? `<span class="t">${tag}</span>` : ''}</div>`
         }
         if (h !== B.teamH) { B.teamH = h; $('#raidTeam').innerHTML = h }
@@ -1496,7 +1533,7 @@ window.OLRaid = function (E) {
     return {
         R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
         invite, why, poke: () => { R.pollT = 99 }, // 戰友：一鍵邀請、收到邀請提示時下一秒就查
-        msg, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold,
+        msg, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold, crew: () => (B ? nOn() : 0),
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter }
     }
 }
