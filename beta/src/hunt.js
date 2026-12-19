@@ -283,7 +283,7 @@ window.OL_HUNT_MK = (E) => {
     const cfgPut = (k, v) => { const c = cfgOf(E.save.set && E.save.set.hunt); c[k] = v; setPut('hunt', cfgOf(c)) }
     const WHY = {
         dead: '角色倒下了', manual: '你已接手操作', user: '已依你的指示停止', bag: '背包已滿', pot: '治癒藥水用完了', runs: '已完成設定的場數', time: '已達到設定的時間',
-        quota: '今日免費時間已用完', card: '冒險者月卡已到期，今日免費時間也已用完', hunt_off: '自動狩獵目前沒有開放', ops: '自動狩獵暫停中（營運維護）', restart: '伺服器即將維護', rslock: '伺服器即將維護', banned: '帳號無法出征',
+        seat: '您的帳號已於其他裝置登入', quota: '今日免費時間已用完', card: '冒險者月卡已到期，今日免費時間也已用完', hunt_off: '自動狩獵目前沒有開放', ops: '自動狩獵暫停中（營運維護）', restart: '伺服器即將維護', rslock: '伺服器即將維護', banned: '帳號無法出征',
         locked: '這個難度還沒解鎖', dungeon: '這個副本目前不能出征', hunt_dg: '這個副本不能自動狩獵', hunt_clear: '要先手動通關這個副本與難度一次', busy: '出征太頻繁，請稍後再開始', net: '連線中斷，無法確認下一場', settle: '這一場還沒完成結算', quit: '你已撤退', cls: '職業資料異常'
     }
     const left = () => { const v = HN.view; if (!v) return 0; return Math.max(0, v.left_s - (HN.on && HN.run && HN.free ? Math.floor(HN.runSecs) : 0)) }

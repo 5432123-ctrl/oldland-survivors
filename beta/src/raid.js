@@ -584,7 +584,9 @@ window.OLRaid = function (E) {
         if (k === 'p') {
             if (a && !Array.isArray(a) && typeof a === 'object') { if (a.c && typeof a.c === 'object' && E.partyIn) E.partyIn(a.c); return } // 隊伍聊天（2026-12-19）：裡面是一則簽章的聊天訊息，交給聊天的驗章流程；舊版只收陣列，會略過
             if (!Array.isArray(a)) return
-            const s = a[0] | 0, m = B.mates[s]; if (!m || s === B.me) return
+            const s = a[0] | 0, m = B.mates[s]
+            if (s === B.me) { if (typeof a[14] === 'string' && a[14] && E.seatLoad && a[14] !== E.seatLoad() && E.seatDup) E.seatDup(); return } // a[14]：送出的那一次載入。自己的位置出現另一次載入送的封包 = 同一個角色在別的裝置／分頁也進了這場（單一操作權：向伺服器確認，被取代的一方回到登入畫面）
+            if (!m) return
             const sq = +a[13] || 0; if (sq <= (m.sq || 0)) return; m.sq = sq // 序號只會遞增：重播的舊封包無效
             const fl = a[4] | 0
             m.tx = clamp(+a[1] || 0, -900, 900); m.ty = clamp(+a[2] || 0, -700, 700); m.dir = (a[3] | 0) & 7; m.moving = !!(fl & 1); m.atk = !!(fl & 2); m.down = !!(fl & 4); m.pick = !!(fl & 8)
@@ -618,7 +620,7 @@ window.OLRaid = function (E) {
     function pubMe() {
         const c = E.net(); if (!c || !c.online) return
         const G = E.G, p = G.p
-        sealPub(c, 'p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv), ++B.sq]))
+        sealPub(c, 'p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv), ++B.sq, E.seatLoad ? E.seatLoad() : '']))
         B.cast = []
     }
 
