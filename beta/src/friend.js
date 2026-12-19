@@ -189,6 +189,7 @@ window.OLFriend = function (E) {
         if (a === 'outs') { F.outs = !F.outs; F.html = ''; return render() }
         if (a === 'del') { F.conf = v; F.confT = performance.now(); F.html = ''; return render() }
         if (a === 'raid') { el.disabled = true; return raidInvite(v, n) }
+        if (a === 'dm') { close(); return E.dm(v, n) }
         E.tone(700, 0.05, 'triangle', 0.04)
         if (a === 'add') {
             const i = $('#frIn'), nm = E.clean(i && i.value); if (!nm) return
@@ -224,6 +225,7 @@ window.OLFriend = function (E) {
                     const name = o ? E.clean(o.name) || x[1] : x[1], k = o ? E.CLSK[o.cls] || x[2] : x[2], lv = o && o.jl ? o.jl : x[3]
                     let b = ''
                     if (rm && s === 0 && !inRoom.has(low(name))) b += invited(x[0]) ? '<button class="btn dim" disabled>已邀請</button>' : `<button class="btn rv" data-a="raid" data-v="${x[0]}" data-n="${E.esc(name)}" title="邀請加入討伐隊">☠ 邀請</button>`
+                    if (o && s !== 3 && E.dm) b += `<button class="btn" data-a="dm" data-v="${x[0]}" data-n="${E.esc(name)}" title="私訊" aria-label="私訊 ${E.esc(name)}">✉</button>`
                     b += F.conf === x[0] ? `<button class="btn red" data-a="del2" data-v="${x[0]}" data-n="${E.esc(name)}">解除？</button>` : `<button class="btn x" data-a="del" data-v="${x[0]}" title="解除戰友" aria-label="解除戰友">✕</button>`
                     h += `<div class="frr${s === 3 ? ' off' : ''}"><i class="frd s${s}"></i><span class="frn" data-a="peek" data-n="${E.esc(name)}">${E.esc(E.clean(name) || '勇者')}</span>${clsTag(k, lv)}<span class="frs">${E.esc(stText(o, Math.max(+x[4] || 0, F.lastOn.get(x[0]) || 0)))}</span><span class="frb">${b}</span></div>`
                 }

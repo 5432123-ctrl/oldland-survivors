@@ -169,7 +169,7 @@ button { touch-action: manipulation; }
 #btnAct:hover { transform: translateX(-50%) translateY(-1px); }
 @keyframes actpop { from { opacity: 0; transform: translateX(-50%) translateY(10px); } }
 #chat { position: absolute; left: 8px; bottom: calc(8px + var(--kb, 0px)); width: min(380px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; }
-#chat.open { z-index: 2; } /* 團本 1.20：收起時，互動按鈕（出征之門等）在聊天訊息與招募卡上面；打開聊天室時聊天室在上面 */
+#chat.open { z-index: 3; } /* 團本 1.20：收起時，互動按鈕（出征之門等）在聊天訊息與招募卡上面；打開聊天室時聊天室在上面 */
 #chatLog { display: flex; flex-direction: column; gap: 2px; max-height: 32vh; overflow: hidden; font-size: 14px; line-height: 1.45; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 #chatLog div { flex: none; padding: 1px 6px; border-radius: 3px; background: #0008; width: fit-content; max-width: 100%; overflow-wrap: anywhere; transition: opacity 2s; }
 #chatLog div.old { opacity: 0; } /* v1.13.1：淡出用狀態類別（chatAge），不用動畫——動畫在介面重新顯示時會重播，舊訊息會重新跳出 */
@@ -2516,3 +2516,60 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 @media (max-height: 420px) { .nbpk { max-height: 150px; } #infoBody.nbpw .quote { display: none; } }
 /* 自動狩獵（2026-12-19）：查看角色視窗的狀態標記（其餘樣式在 src/hunt.js） */
 .cvah { display: block; margin-top: 2px; font-style: normal; font-size: 11px; color: #9fd0ff; text-align: center; }
+/* ── 聊天頻道與訊息分類（2026-12-19 Beta）：分頁（只在打開聊天室時出現）、發送對象按鈕、私訊對象列、各類訊息的顏色、訊息篩選與發送對象選單 */
+.ctabs { display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; touch-action: pan-x; flex: none; }
+.ctabs::-webkit-scrollbar { display: none; }
+#chat .ctabs { display: none; } #chat.open .ctabs { display: flex; }
+.ctab { position: relative; flex: none; padding: 3px 7px; font: inherit; font-size: 12.5px; line-height: 1.35; color: #cfc4a8; background: #0b0a08d0; border: 1px solid #ffffff26; border-radius: 11px; cursor: pointer; touch-action: manipulation; }
+.ctab.on { color: #1a140c; background: linear-gradient(#ffe08a, #d9b45a); border-color: #fff3c4; font-weight: bold; }
+.ctab.cflt { padding: 3px 8px; margin-left: auto; }
+.ctab > i, .cto > i, .dmchip > i { display: none; }
+.ctab.un > i, .dmchip.un > i { display: inline-block; width: 7px; height: 7px; margin-left: 3px; vertical-align: 5px; border-radius: 50%; background: #ff4a3a; box-shadow: 0 0 4px #ff4a3a; }
+.cto { position: relative; flex: none; min-width: 0; max-width: 7.5em; padding: 0 10px; font: inherit; font-size: 13px; font-weight: bold; color: #e9dfc6; background: #14110de0; border: 1px solid #d9b45a88; border-radius: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation; pointer-events: auto; }
+.cto.t-party { color: #8fe6ff; border-color: #5cc6e888; } .cto.t-dm { color: #ffa8e0; border-color: #e87cc488; }
+.cto.un > i { display: block; position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: #ff4a3a; box-shadow: 0 0 4px #ff4a3a; }
+#btnChat.un::after { content: ''; position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: #ff4a3a; box-shadow: 0 0 4px #ff4a3a; }
+.dmbar { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; flex: none; } .dmbar::-webkit-scrollbar { display: none; } .dmbar.hidden { display: none; }
+#chat .dmbar { display: none; } #chat.open .dmbar:not(.hidden) { display: flex; }
+.dmchip { flex: none; padding: 2px 9px; font: inherit; font-size: 12px; color: #ffc8ec; background: #2a0f22d0; border: 1px solid #e87cc466; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+.dmchip.on { color: #fff; background: #7a2a62; border-color: #ffa8e0; }
+#chatRow .cto { height: auto; opacity: .85; } #chat.open #chatRow .cto { opacity: 1; }
+.bcrow .cto { height: 40px; }
+/* 各類訊息的顏色（裝備名稱照品質顏色，寫在行內） */
+#chatLog .c-party, #bcLog .c-party { color: #a8ecff; } #chatLog .c-party b, #bcLog .c-party b { color: #5fd4ff; }
+#chatLog .c-dm, #bcLog .c-dm { color: #ffc8ec; } #chatLog .c-dm b, #bcLog .c-dm b { color: #ff8fd6; }
+#chatLog .c-combat, #bcLog .c-combat { color: #f0d8c0; } #chatLog .c-combat.hf, #bcLog .c-combat.hf { color: #bfb39a; font-size: .92em; }
+#chatLog .c-loot, #bcLog .c-loot { color: #e9dfc6; } #chatLog .c-loot.cm, #bcLog .c-loot.cm { font-size: .92em; }
+#chatLog b.it, #bcLog b.it { margin: 0; font-weight: bold; }
+#chatLog .c-dm.warn, #bcLog .c-dm.warn, #chatLog .c-party.warn, #bcLog .c-party.warn { color: #ffb07a; }
+.ctag { display: inline-block; font-style: normal; font-size: 10.5px; line-height: 1; padding: 2px 4px; margin-right: 5px; border-radius: 3px; vertical-align: 1px; color: #0b0a08; }
+.c-party > .ctag { background: #5fd4ff; } .c-dm > .ctag { background: #ff8fd6; }
+.ctm { margin-right: 5px; font-size: 11px; color: #8f8670; font-variant-numeric: tabular-nums; }
+/* 重要公告：金框，所有分頁都看得到、不受篩選 */
+#chatLog .imp, #bcLog .imp { color: #ffe9a8; font-weight: bold; border-left: 3px solid #ffd04a; background: #3a2a0ad8 !important; padding-left: 6px; }
+#chat.open #chatLog .imp { background: #3a2a0ad8 !important; }
+/* 發送對象選單、訊息篩選 */
+#chToPop, #chFlt { position: fixed; z-index: 80; width: min(250px, calc(100vw - 16px)); padding: 10px 12px 9px; font-size: 14px; color: #e9dfc6; display: flex; flex-direction: column; gap: 6px; }
+#chToPop.hidden, #chFlt.hidden { display: none; }
+#chToPop .sph, #chFlt .sph { font-weight: bold; color: #ffd98a; display: flex; align-items: center; justify-content: space-between; }
+#chToPop .btn { min-width: 0; padding: 7px 12px; font-size: 14px; text-align: left; position: relative; }
+#chToPop .btn.on { border-color: #ffd766; color: #ffd766; background: #ffd76622; }
+#chToPop .btn.t-party:not(:disabled) { color: #8fe6ff; } #chToPop .btn.t-dm { color: #ffb8e6; }
+#chToPop .btn small { display: block; font-size: 11px; color: #a99f88; font-weight: normal; }
+#chToPop .udot { position: absolute; top: 50%; right: 10px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #ff4a3a; }
+#chToPop .sphint, #chFlt .sphint { font-size: 12px; color: #a99f88; line-height: 1.5; }
+#chFlt { width: min(290px, calc(100vw - 16px)); }
+#chFlt .wx { position: static; width: 26px; height: 26px; font-size: 14px; }
+#chFlt .cfh { font-size: 12px; color: #a99f88; margin-top: 2px; }
+#chFlt .cfg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#chFlt .cf { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font: inherit; font-size: 13px; text-align: left; color: #cfc4a8; background: #0b0a08a0; border: 1px solid #ffffff1c; border-radius: 6px; cursor: pointer; touch-action: manipulation; }
+#chFlt .cf > i { flex: none; width: 14px; height: 14px; border: 2px solid #8a7d5e; border-radius: 3px; }
+#chFlt .cf.on { color: #fff3cf; border-color: #d9b45a88; } #chFlt .cf.on > i { border-color: #ffd766; background: #ffd766; box-shadow: inset 0 0 0 2px #14110d; }
+#chFlt .cfg .cf:only-child, #chFlt .cfg > .cf:nth-child(n+1):last-child:nth-child(odd) { grid-column: span 2; }
+#socPop .btn.t-dm { color: #ffb8e6; }
+.dm.pm { border: 1px solid #e87cc499; background: #3a0f2a80; } .dm.pm b { color: #ff9ce0; } .dm.pt { border: 1px solid #5cc6e899; background: #0a2a3a80; } .dm.pt b { color: #8fe6ff; }
+#bchat .ctabs { margin: 0 -2px; } #bchat .ctab { font-size: 12px; padding: 2px 8px; }
+#bcLog { max-height: 7em; }
+@media (pointer: coarse) { .ctab { padding: 5px 8px; font-size: 13px; } .dmchip { padding: 4px 10px; } #chFlt .cf { padding: 8px; } }
+@media (max-width: 620px) { .ctab { padding: 4px 6px; font-size: 12px; } .cto { max-width: 6em; padding: 0 8px; font-size: 12px; } }
+@media (max-height: 460px) { #chat.open #chatLog { max-height: 34vh; } #bchat .ctab { padding: 2px 7px; font-size: 11.5px; } #bchat.w .ctabs { display: none; } .bcrow .cto { height: 34px; } }
