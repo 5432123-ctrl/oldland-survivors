@@ -490,7 +490,7 @@ function potSet(s) {
 function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), hunt: window.OL_HUNT_CFG ? window.OL_HUNT_CFG(s.hunt) : s.hunt, spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 // 封鎖名單（2026-12-14）：[[語音代號 vid, 封鎖時的名字], …]，最多 100 人；文字聊天與語音共用同一份，跟著帳號同步（見「社群安全」）
 function blkOf(b) {
@@ -1981,6 +1981,7 @@ function beamPreview() {
 }
 
 // ───────────────────────── game state ─────────────────────────
+let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立（它需要的函式都定義好之後）
 let G = null, state = 'menu', loaded = false
 const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
@@ -8076,6 +8077,7 @@ function lkDrawSip(o, c) {
 // 鍵盤 + 虛擬搖桿 → 移動向量（長度 0..1）。戰鬥與城鎮共用。
 function readMove() {
     if (G && G.demo) return G.dmv // 選角畫面的示範：角色由 crTick 操控
+    if (HUNT && HUNT.driving()) { const m = HUNT.move(joy.on || keys.KeyD || keys.ArrowRight || keys.KeyA || keys.ArrowLeft || keys.KeyS || keys.ArrowDown || keys.KeyW || keys.ArrowUp); if (m) return m } // 自動狩獵：AI 給移動向量；玩家一動搖桿或方向鍵就接手
     let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)
     if (joy.on) {
         const jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.hypot(jx, jy)
@@ -9290,7 +9292,8 @@ async function claimGate() { RUN_GEN++; if (CLAIM) await Promise.race([CLAIM.cat
 function runBegin() {
     const R = (G.run = { srv: lootSrv(), id: null, sk: '', q: Promise.resolve(), wheel: null, dg: G.dg.id, df: G.dfi })
     const pre = TFS.pre; TFS.pre = null // 帶變身出征：伺服器已經開好這一場並扣了卷軸（startGame → tfEnter）
-    if (pre && R.srv && pre.dg === R.dg && pre.df === R.df && pre.run) { R.id = pre.run; R.sk = typeof pre.sk === 'string' && /^[0-9a-f]{64}$/.test(pre.sk) ? pre.sk : ''; R.tf = pre.k; nfBegin(pre.k); awRoll(R); ngRoll(R) }
+    if (HUNT && HUNT.takePre(R)) { awRoll(R); ngRoll(R) } // 自動狩獵：這一場已經由 hunt_run_start 開好（伺服器檢查過每日額度）
+    else if (pre && R.srv && pre.dg === R.dg && pre.df === R.df && pre.run) { R.id = pre.run; R.sk = typeof pre.sk === 'string' && /^[0-9a-f]{64}$/.test(pre.sk) ? pre.sk : ''; R.tf = pre.k; nfBegin(pre.k); awRoll(R); ngRoll(R) }
     SPEC.viewers.clear(); SPEC.cheers = 0; SPEC.cs.length = 0; SPK.clear() // 新的一場：觀眾要重新取得這一場的觀戰資格
     if (R.srv) R.q = runEnsure(R)
 }
@@ -9590,7 +9593,7 @@ function settle(won) {
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
             + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '')
             + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}</div>`
-        refreshMenu(); Q.emit('settled', s)
+        refreshMenu(); Q.emit('settled', s); if (HUNT) HUNT.runDone(!!r.ok || r.reason === 'done', s)
     }).catch((e) => {
         console.warn('settle', e)
         if (G !== g) return
@@ -9599,7 +9602,7 @@ function settle(won) {
         if (e.reason || R.id) ckClear(ckid) // 已排進補結算佇列（或被伺服器拒絕）：檢查點不用再留
         g.jobSet = true; const jb = document.querySelector('#overStats .jobbox'); if (jb && jobOn()) jb.innerHTML = e.reason ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>連線後自動發放</b></div>'
         el.innerHTML = lootHtml(known, e.reason === 'locked' ? (R.rs ? '伺服器重啟前已暫停出征：這場沒有戰利品' : '這個難度在伺服器上還沒解鎖：這場沒有戰利品') : e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
-    }).finally(() => { SETTLE.busy = false; if (G === g) btns(true) })
+    }).finally(() => { SETTLE.busy = false; if (G === g) { btns(true); if (HUNT) HUNT.runDone(false, null) } }) // 結算失敗時也通知自動狩獵（成功時上面已經通知過，這裡不會重複）
 }
 // 伺服器結算回來的 JOB 經驗（sum.job = { cls, xp, lv0, lv1 }）顯示在結算畫面
 function jobShow(g, j, old) {
@@ -9960,7 +9963,7 @@ function netMsg(sub, bytes) {
         }
         if (!o.seen) LOBBY.live(o, a[27] | 0, performance.now()) // 新來的人：記下連線序號
         const first = !o.pk; if (first) { o.pk = 1; o.first = performance.now() }
-        o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] ? 1 : 0; o.rd = a[4] === 2 // a[4]：0 城鎮／1 出征／2 團本（v1.21.0 起；戰友的在線狀態用）
+        o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] === 3 ? (a[18] || a[8] ? 1 : 0) : a[4] ? 1 : 0; o.rd = a[4] === 2; o.ah = a[4] === 3 // a[4] 3＝自動狩獵中（2026-12-19；舊版用戶端當成出征）； a[4]：0 城鎮／1 出征／2 團本（v1.21.0 起；戰友的在線狀態用）
         // 名字只用伺服器登記的（a[26] 金鑰代號 → chat_who）；a[5] 是對方自己送的名字，只給舊版用戶端看。查到之前這個人不顯示、不計人數
         o.kid = typeof a[26] === 'string' && /^k[0-9a-f]{15}$/.test(a[26]) ? a[26] : ''; whoNeed(o.kid); whoName(o)
         o.t = Math.max(0, +a[8] | 0); o.jl = clamp(a[16] | 0, 0, 99); o.vw = clamp(a[17] | 0, 0, 99); o.rid = typeof a[18] === 'string' && /^[0-9a-f-]{36}$/.test(a[18]) ? a[18] : ''; o.cls = CLSK[a[9]] ? a[9] | 0 : 0; o.sv = a[10] === 1 && !!o.rid; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.skin = a[15] === 'royal' ? 'royal' : ''; o.tf = FORMK[(a[19] | 0) - 1] || ''; o.seen = performance.now()
@@ -9984,7 +9987,7 @@ function netTick(dt) {
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown)))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown)))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
@@ -10325,7 +10328,7 @@ function cvRender() {
     // 左：紙娃娃（和自己的裝備視窗同一個排法）
     let h = '<div class="cvdoll"><div class="doll">'
         + `<div class="eqcol">${GEAR_SLOTS.slice(0, 5).map(([s]) => cvSlot(s, eq[s], cls)).join('')}</div>`
-        + `<div class="hero"><canvas id="cvHero" width="112" height="112"></canvas><div class="cvnm">${d.g ? '<i class="gmb">GM</i>' : ''}${fgEsc(cleanText(d.n, 20) || '勇者')}</div>`
+        + `<div class="hero"><canvas id="cvHero" width="112" height="112"></canvas><div class="cvnm">${d.g ? '<i class="gmb">GM</i>' : ''}${fgEsc(cleanText(d.n, 20) || '勇者')}</div>${[...NET.others.values()].some((o) => o.ah && o.name !== undefined && o.name === d.n) ? '<em class="cvah">🤖 自動狩獵中</em>' : ''}`
         + (T1 ? `<em class="cvttl" style="--c:${T1.c};--c2:${T1.c2};--e:${T1.e};--b0:${T1.bg[0]};--b1:${T1.bg[1]}">${T1.ic}${T1.n}</em>` : '')
         + `<div class="cvcls" style="color:${C.c}">${C.name}<b${my[1] ? ' class="mx"' : ''}>${my[1] ? '<i>MAX</i>' : ''}Lv ${my[0] | 0}</b></div>${FR ? FR.btnHtml(d.n, 'btn cvfr') : ''}</div>`
         + `<div class="eqcol">${GEAR_SLOTS.slice(5).map(([s]) => cvSlot(s, eq[s], cls)).join('')}</div></div>`
@@ -11329,7 +11332,7 @@ function renderExp() {
     if (!unl && D.need) req = `解鎖條件：通關〈${esc(DUNGEONS.find((x) => x.id === D.need).name)}〉`
     else if (D.open && !dfUnl) req = `解鎖條件：以「${esc(diffs[dfi - 1].name)}」難度通關〈${esc(D.name)}〉` + (srvLock() && dgRec(D.id, dfi - 1).clear > 0 ? '<br><small>帳號的通關以伺服器紀錄為準：請用這個帳號再通關一次</small>' : '')
     else if (can && D.adv && bcOf(clsOf(save.cls)) === clsOf(save.cls)) req = '<span style="color:#e6c070">建議完成二轉再挑戰</span>' // 第三章起以二轉戰力設計：只提醒、不擋
-    h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button></div></div></div>`
+    h += `<div class="xgo">${req ? `<div class="xreq">${req}</div>` : ''}<div class="xgr"><button class="btn big" data-go="1"${can ? '' : ' disabled'}>${can ? `⚔ 出征${diffs.length > 1 ? '・' + esc(F.name) : ''}` : unl && !D.open ? '即將開放' : '🔒 尚未解鎖'}</button>${HUNT ? HUNT.expBtn(can && !isTestDg(D)) : ''}</div></div></div></div>`
     show('#tip', false); $('#expBody').innerHTML = h
     drawBanner($('#expBody .xban canvas'), D, F, shut)
 }
@@ -11338,7 +11341,8 @@ function renderExp() {
     box.addEventListener('click', (e) => {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
-        if ((el = q('[data-nav]'))) expPick(EX.dgi + +el.dataset.nav)
+        if ((el = q('[data-hunt]'))) { if (HUNT) HUNT.openWin() }
+        else if ((el = q('[data-nav]'))) expPick(EX.dgi + +el.dataset.nav)
         else if ((el = q('[data-dg]'))) expPick(+el.dataset.dg)
         else if ((el = q('[data-df]'))) { const j = +el.dataset.df; if (j !== save.dfSel) { save.dfSel = j; persist(); tone(700 + j * 120, 0.08, 'triangle', 0.06); renderExp() } }
         else if ((el = q('[data-src]'))) { EX.src = el.dataset.src; EX.drop = ''; tone(820, 0.05, 'sine', 0.04); renderExp() }
@@ -12034,7 +12038,7 @@ const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 const LOOT_ROWS = 17 // v1.13.0：loot2.png 10 欄 × 14 列（0–97 和舊的 loot.png 相同，98–138 是新裝備；舊版用戶端繼續用 loot.png）；第三章起 17 列（139–169 王城裝備）
 const lootUrl = () => aurl('items/loot2.png?v=2') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
 const TFC_ROWS = 4 // 魂魄圖示 items/tfcards.png：7 欄 × 4 列（2026-12-13 起；第 13 格是招魂幡）
-const icoPos = (i) => (i && typeof i === 'object' ? (i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=3')});background-size:700% ${TFC_ROWS * 100}%;background-position:${((i.ti % 7) / 6) * 100}% ${(Math.floor(i.ti / 7) / (TFC_ROWS - 1)) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
+const icoPos = (i) => (i && typeof i === 'object' ? (i.img ? `background-image:url(${aurl(i.img)});background-size:100% 100%;background-position:0 0` : i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=3')});background-size:700% ${TFC_ROWS * 100}%;background-position:${((i.ti % 7) / 6) * 100}% ${(Math.floor(i.ti / 7) / (TFC_ROWS - 1)) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
     t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
@@ -12230,6 +12234,7 @@ function gearAct(key) {
         bookLocal(cls, key)
     }
     else if (I.use === 'tfscroll') return gearToast('招魂幡會在出征時自動使用：在討伐委託選好魂魄再出征，就會消耗 1 張。')
+    else if (I.use === 'mcard') { hideTip(); if (!HUNT) return gearToast('冒險者月卡目前還不能使用。', true); HUNT.useCard(); return } // 冒險者月卡：伺服器扣道具並開始／延長 30 天
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     else if (I.use === 'jobreset') { if (ADVT.on) return gearToast('二轉試玩中不能使用回溯沙漏，請先到職業公會結束試玩。', true); hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
@@ -12714,6 +12719,7 @@ function enterTown(fromBattle) {
     Q.emit('town', fromBattle)
     setTimeout(() => { if (state === 'town') { const b = advPendBase(); if (b) advNotice(b) } }, 1200) // 二轉資格：每條職業線提示一次
     annCheck() // 大型改版公告（每個帳號每份專題一次）
+    if (HUNT) HUNT.onTown() // 自動狩獵：排下一場或顯示停止原因；順便確認每日額度與月卡的每日鑽石
     if (fromBattle && G && !G.ghost && !G.demo) pwaCheck() // 出征回來：手機玩家引導把遊戲放到桌面（PWA；最多 3 次）
 }
 // 城鎮裡其他玩家的職業圖頁（2026-12-17 iOS 穩定性）：只留「現在城鎮裡有人在用」的職業圖。
@@ -13342,7 +13348,7 @@ function startGame(dgi, dfi) {
     const D = DUNGEONS[dgi], hg = heroG(sprOf(myRunCls(), mySkin())), xg = ADV_KIT[myRunCls()] ? ADV_KIT[myRunCls()].fx : null
     // 魂魄入體：出征前選好的魂魄（有招魂幡才算）。pre = 伺服器已經開好場、扣了招魂幡，等著進場
     const pre = D && TFS.pre && TFS.pre.dg === D.id && Date.now() - TFS.pre.at < 60000 ? TFS.pre : (TFS.pre = null)
-    const nfk = BD.next || startGame.raid || ADVT.on ? '' : pre ? pre.k : D && dgCan(dgi) && (state === 'town' || state === 'over') ? tfWant(D) : '', ng = null // 魂魄只用待機小圖集，不必先載怪物圖頁
+    const nfk = BD.next || startGame.raid || ADVT.on || (HUNT && HUNT.on()) ? '' : pre ? pre.k : D && dgCan(dgi) && (state === 'town' || state === 'over') ? tfWant(D) : '', ng = null // 魂魄只用待機小圖集，不必先載怪物圖頁
     if (D && ((D.set && !setDone[D.set]) || (hg && !PG[hg]) || (xg && !PG[xg] && !startGame.raid) || (ng && !PG[ng] && !startGame.ngTried))) { // 副本素材還沒下載完：先載完再出征（顯示進度，避免重複點）；網路斷掉會自動重試，最後還是失敗就不進場
         if (startGame.wait || startGame.raid) return // 團本：素材由 raid.js 先載好，這裡不排隊重進（否則會變成單人出征）
         startGame.wait = D; banner(ldText('正在前往' + D.name))
@@ -14889,7 +14895,7 @@ const joyEnd = (e) => { if (joy.on && !joy.touch && e.pointerId === joy.id) joyS
 window.addEventListener('pointerup', joyEnd); window.addEventListener('pointercancel', joyEnd); cv.addEventListener('lostpointercapture', joyEnd)
 // 手機瀏覽器在滑動、網址列伸縮、系統手勢時常會送出 window blur，但頁面其實還在前景；
 // 觸控操作時只在頁面真的被隱藏（切到別的分頁／App）才自動暫停，鍵鼠操作維持失焦即暫停。
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (touchMode) return; joyStop(); if (state === 'play' && !(G && G.raid)) togglePause() })
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (touchMode) return; joyStop(); if (state === 'play' && !(G && G.raid) && !(HUNT && HUNT.driving())) togglePause() }) // 自動狩獵中：視窗失去焦點不暫停（分頁還看得到就繼續打；真的切到背景仍會暫停）
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (state === 'watch') { WATCH.last = performance.now(); WATCH.ping = 0 } return } for (const k in keys) keys[k] = false; joyStop(); ckSave(); if (state === 'play') { if (G && G.raid) { if (RAID) RAID.menu(true) } else togglePause() } }) // 團本不能暫停：進背景只「打開」選單（以前是切換，選單本來開著會被關掉）
 window.addEventListener('pagehide', () => { joyStop(); ckSave() })
 window.addEventListener('keydown', () => { touchMode = false }, true)
@@ -14907,6 +14913,7 @@ let hudAcc = 0
 function update(dt) {
     if (G.ngc) dt = ngTick(dt) // 命危・死騎降臨的演出：世界幾乎靜止
     G.t += dt
+    if (HUNT) HUNT.tick(dt)
     updatePlayer(dt)
     if (G.raid) RAID.tick(dt)
     if (G.pot) potTick(dt); else if (G.raid) potBanTick()
@@ -18199,7 +18206,7 @@ async function rsPoll() {
 //   維護結束：線上有新版就自動存檔並更新；伺服器要求的版本比這一頁新就等新版上線（rsOutdated）；否則關閉維護畫面。
 //   v1.18.2 之前的用戶端：伺服器在停機維護時 mode 也回 emergency，舊版顯示緊急維護畫面（一樣擋住）。
 const OPS = { mode: 'normal', emg: false, maint: null, pause: [], msg: '' }
-const OPS_FEAT = { dungeon: '出征', raid: '團本', market: '玩家市場', enhance: '強化', shop: '商店', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職', voice: '語音', chat: '聊天' }
+const OPS_FEAT = { dungeon: '出征', raid: '團本', market: '玩家市場', enhance: '強化', shop: '商店', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職', voice: '語音', chat: '聊天', hunt: '自動狩獵' }
 const opsWhy = () => OPS.maint && !OPS.emg ? '伺服器停機維護中，暫時無法進行遊戲操作。' : OPS.mode === 'emergency' ? '伺服器緊急維護中，暫時無法進行遊戲操作。' : (OPS.pause.length ? '暫停中：' + OPS.pause.map((p) => OPS_FEAT[p] || (String(p).startsWith('dg:') ? '部分副本入場' : p)).join('、') + '。' : '這項功能暫停中。') + (OPS.msg ? OPS.msg : '請稍後再試。')
 function opsApply(o) {
     if (!o || typeof o !== 'object') return
@@ -18842,6 +18849,12 @@ if (FR) $('#btnFriend').onclick = () => FR.toggle()
 window.__game = { PL, plText, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY }) // 暫離寬限的本機測試用（瀏覽器檢查）
+// 自動狩獵（src/hunt.js，排在這支前面載入）：把它需要的東西交過去
+if (window.OL_HUNT_MK) try {
+    HUNT = window.OL_HUNT_MK({ get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
+        VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, saveKey, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear })
+    HUNT.init(); window.__game.HUNT = HUNT
+} catch (e) { console.warn('hunt', e); HUNT = null }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, nbp: { on: () => NBP.on && !!NBP.st, got: nbpGot, open: openNbp }, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 })()

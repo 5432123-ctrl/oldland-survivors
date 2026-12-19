@@ -112,6 +112,7 @@ window.OLFriend = function (E) {
     function stText(o, seen) {
         const s = stOf(o)
         if (o && o.afk) return '💤 暫離' + (s === 2 ? '・團本' : s === 1 ? '・出征' : '') // 背景或斷線寬限中（最多 60 秒，之後才算離線）
+        if (o && o.ah) return '🤖 自動狩獵中' // 只顯示狀態，不透露是否持有月卡、剩餘時間或期限
         if (s === 0) return '城鎮'
         if (s === 2) return '☠ 團本中'
         if (s === 1) return '⚔ 出征・' + E.dgName(o.dg)
