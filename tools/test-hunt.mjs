@@ -317,5 +317,29 @@ r = await rpc(null, 'hunt_state', {}, BETA); ok(r.status !== 200, '沒登入：�
     r = await call(nu, 'hunt_run_start', { p_dungeon: null, p_diff: 0, p_cls: 'knight' }, BETA); ok(r.ok === false, '副本代號是空的：擋下', r)
 }
 
+// ── v1.19.0 正式開放（supabase/release-1190.sql，再執行一次＝冪等；最後用還原檔關回去）
+{
+    const fs = await import('node:fs'), rel = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8')
+    const mails0 = (await q1(`select count(*)::int n from public.mail_batches`)).n, logs0 = (await q1(`select count(*)::int n from public.mcard_log`)).n
+    await db.exec(rel('release-1190.sql')); await db.exec(rel('release-1190.sql'))
+    const H2 = (await q1(`select v from public.game_config where k = 'hunt'`)).v
+    ok(H2.on.prod === 'all' && H2.unl.prod === 'off' && H2.unl.beta === 'off' && H2.free_s === 3600 && H2.card.days === 30 && H2.card.dia === 200 && H2.card.d7 === 7, '正式開放：所有玩家可用、仍然沒有全員不限時、免費 60 分鐘與月卡設定不變', H2)
+    ok((await q1(`select count(*)::int n from public.mail_batches`)).n === mails0 && (await q1(`select count(*)::int n from public.mcard_log`)).n === logs0, '正式開放不寄信、不發月卡')
+    const np = await mk('np@example.com'), ng = await mk(null) // 一般玩家、訪客（mk 已記下第一個副本普通難度通關）
+    for (const [u, who] of [[np, 'Google 登入的一般玩家'], [ng, '訪客']]) {
+        r = await call(u, 'hunt_state'); ok(r.on === true && r.env === 'prod' && r.left_s === 3600 && r.unl === false && r.card.on === false, who + '：開放，每日免費 60 分鐘', r)
+        r = await start(u, PROD); ok(r.ok === true && r.hunt.left_s === 3600, who + '：通關過的副本可以自動狩獵', r.reason)
+        await back(r.run, 300); await settle(r.run); r = await call(u, 'hunt_report', { p_run: r.run, p_secs: 120 }); ok(r.ok === true && r.hunt.left_s <= 3480, who + '：回報後扣免費時間', r.hunt && r.hunt.left_s)
+        await clearRate(u)
+        r = await call(u, 'hunt_run_start', { p_dungeon: DG, p_diff: 1, p_cls: 'knight' }); ok(r.ok === false && r.reason === 'hunt_clear', who + '：沒通關過的難度仍然擋下', r)
+    }
+    r = await call(gm, 'gm_mail_send', { p_target: 'one', p_user: np, p_sender: '', p_title: '月卡', p_body: '', p_items: [{ k: 'mcard7', n: 1 }] }); ok(r.ok === true || (!r._err && r.id), '正式開放後：GM 可以把七日月卡寄給一般玩家', r)
+    r = await call(np, 'hunt_state'); ok(r.card.on === false, '寄出的月卡要玩家自己領信、使用才生效')
+    await db.exec(rel('release-1190-rollback.sql'))
+    r = await call(np, 'hunt_state'); ok(r.on === false, '還原：正式站關閉', r)
+    r = await start(np, PROD); ok(r.ok === false && r.reason === 'hunt_off', '還原後不能再開始自動狩獵', r)
+    r = await call(np, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }); ok(r.ok === true, '還原後手動出征不受影響', r.reason)
+}
+
 console.log(`\n${n - fails} / ${n}`)
 process.exit(fails ? 1 : 0)
