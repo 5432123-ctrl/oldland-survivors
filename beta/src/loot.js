@@ -456,8 +456,11 @@ MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, d
 CFG.items.tfscroll = { q: 1 }; CFG.stack.tfscroll = 99
 // ───── 冒險者月卡（自動狩獵，2026-12-19 Beta）。伺服器函式在 schema.sql 的「自動狩獵・冒險者月卡」；開關、天數與每日鑽石在 game_config 'hunt'。
 //   受管制的道具（不在 val 裡）：只由信件發放，使用（mcard_use）由伺服器扣除並啟用；沒有賣價＝不能賣給商人、不能擺攤；存檔上少了會被伺服器補回（_bl_keep）。
-MISC.mcard = { name: '冒險者月卡', img: 'items/mcard.png?v=1', use: 'mcard', q: 3, stack: 99, desc: '冒險者公會簽發的通行憑證。使用後 30 天內自動狩獵不限時間，每天登入另外贈送鑽石；已經有效時再使用一張，期限往後延長。尚未使用的月卡不會開始計算期限。不能交易、出售或丟棄。' }
+MISC.mcard = { name: '冒險者月卡', img: 'items/mcard.png?v=2', use: 'mcard', q: 3, stack: 99, desc: '冒險者公會簽發的通行憑證。使用後 30 天內自動狩獵不限時間，每天登入另外贈送鑽石；已經有效時再使用一張，期限往後延長。尚未使用的月卡不會開始計算期限。不能交易、出售或丟棄。' }
 CFG.items.mcard = { q: 3 }; CFG.stack.mcard = 99
+// 封測用七日月卡：效果和冒險者月卡相同（不限時自動狩獵＋每日鑽石），只有 7 天；同樣受管制（只由信件發放、不能賣、不能擺攤、不能丟）
+MISC.mcard7 = { name: '冒險者月卡（七日）', img: 'items/mcard7.png?v=1', use: 'mcard', q: 2, stack: 99, desc: '封測期間發放的七日通行憑證。使用後 7 天內自動狩獵不限時間，每天登入另外贈送鑽石；已經有效時再使用會延長 7 天。尚未使用的月卡不會開始計算期限。不能交易、出售或丟棄。' }
+CFG.items.mcard7 = { q: 2 }; CFG.stack.mcard7 = 99
 // ───── 破碎精華・祝福強化石（v1.9.0，Beta）。伺服器函式在 schema.sql 的「破碎精華・祝福強化石」；開關在 game_config 'bless'（正式站預設 off）。
 //   sh      破碎精華：一般強化失敗、裝備真的破碎時才產生，數量 = base[品質] × lv[破碎前的強化等級]（白綠藍紫紅；金裝尚未開放 = 0）。
 //           回收永遠補不回裝備與強化成本；出售、丟棄、祝福強化失敗都不產生；沒有分解。
