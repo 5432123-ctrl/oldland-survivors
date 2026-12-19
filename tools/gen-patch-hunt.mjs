@@ -47,6 +47,9 @@ ${changed.map((k) => newF.get(k)).join('\n\n')}
 ${sec}
 
 update public.game_config set v = jsonb_set(jsonb_set(v, '{stack,mcard}', '99'::jsonb), '{items,mcard}', '{"q":3}'::jsonb) where k in ('loot', 'loot_beta') and v ? 'items' and v ? 'stack';
+update public.game_config set v = jsonb_set(jsonb_set(v, '{stack,mcard7}', '99'::jsonb), '{items,mcard7}', '{"q":2}'::jsonb) where k in ('loot', 'loot_beta') and v ? 'items' and v ? 'stack';
+-- 封測用七日月卡的天數（設定已經存在的資料庫補上；已經有就不動）
+update public.game_config set v = jsonb_set(v, '{card,d7}', '7'::jsonb) where k = 'hunt' and v ? 'card' and not (v -> 'card') ? 'd7';
 -- 還原（patch-hunt-rollback.sql）會把兩站都關掉；再套用時把 Beta 恢復成只開放測試帳號（正式站的開關不動）
 update public.game_config set v = jsonb_set(v, '{on,beta}', '"tester"'::jsonb) where k = 'hunt' and coalesce(v -> 'on' ->> 'beta', 'off') = 'off';
 select v as hunt from public.game_config where k = 'hunt';
@@ -96,7 +99,7 @@ const s0 = await snap(A), sigOld = await sig(A.db), lootOld = await cfg(A.db, 'l
 await A.db.exec(patch); await A.db.exec(patch); await A.refresh()
 const d1 = diff(await sig(A.db), await sig(B.db)), k1 = (await snap(A)) === s0
 const lootA = await cfg(A.db, 'loot'), lbA = await cfg(A.db, 'loot_beta')
-const strip = (v) => { const x = JSON.parse(JSON.stringify(v)); delete x.stack.mcard; delete x.items.mcard; return x }
+const strip = (v) => { const x = JSON.parse(JSON.stringify(v)); delete x.stack.mcard; delete x.items.mcard; delete x.stack.mcard7; delete x.items.mcard7; return x }
 const lootOk = canon(lootA) === canon(await cfg(B.db, 'loot')) && canon(strip(lootA)) === canon(lootOld) && lbA.items.mcard.q === 3 && lbA.stack.mcard === 99 && canon(strip(lbA)) === canon(lbOld) /* 線上的 loot-beta.sql 比 loot.js 舊，只比「除了 mcard 之外沒變」 */
 const hA = await cfg(A.db, 'hunt'), cfgOk = canon(hA) === canon(await cfg(B.db, 'hunt')) && hA.on.prod === 'off' && hA.on.beta === 'tester' && canon(await cfg(A.db, 'ops')) === canon(opsOld)
 // 套用後：內測服一般玩家不受影響（關閉、手動出征照常、存檔沒變）；Beta 測試帳號可用
@@ -141,4 +144,11 @@ console.log(`   內測服一般玩家：關閉、手動出征照常、存檔沒�
 console.log(`2. 還原（兩次） vs ${ref}：${d2.length ? '不同 ✗ ' + d2.join('、') : '完全相同 ✓（保留：資料表與設定、' + KEEP.join('／') + '）'}；兩站關閉、資料沒變 ${ok(rbOk)}；函式已移除 ${ok(gone)}`)
 console.log(`   還原後：沒用的月卡與已領的鑽石都還在（舊版用戶端存檔拿不掉）${ok(kept)}；鑽石對帳不誤報 ${ok(noAlarm)}；月卡不能再寄 ${ok(lock)}`)
 console.log(`3. 還原後再套用：回到新版、Beta 恢復只開放測試帳號、月卡期限與每日紀錄接續 ${ok(again)}`)
-process.exit(!d1.length && k1 && lootOk && cfgOk && prodOk && betaOk && useOk && !d2.length && rbOk && gone && kept && noAlarm && lock && again ? 0 : 1)
+// 4. 內測服＋Beta 共用的資料庫已經套用過第一版更新檔（918f1ea，Beta ?v=276）：在那之上套用這一版，結果也要和新版 schema 完全相同（舊的 mcard_use(integer) 要被移除）
+const P1 = execSync('git show 918f1ea:supabase/patch-hunt.sql', { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n')
+const C = await boot({ sql: [O, OL, OLB] })
+await C.db.exec(P1); await C.db.exec(patch); await C.db.exec(patch)
+const d4 = diff(await sig(C.db), await sig(B.db)), h4 = await cfg(C.db, 'hunt'), l4 = await cfg(C.db, 'loot')
+const up4 = !d4.length && h4.card.d7 === 7 && h4.on.prod === 'off' && l4.items.mcard7.q === 2 && l4.stack.mcard7 === 99
+console.log(`4. ${ref}＋第一版更新檔（918f1ea）＋這一版（兩次） vs 新版 schema：${d4.length ? '不同 ✗ ' + d4.join('、') : '完全相同 ✓'}；七日月卡設定與道具登記 ${ok(up4)}`)
+process.exit(up4 && !d1.length && k1 && lootOk && cfgOk && prodOk && betaOk && useOk && !d2.length && rbOk && gone && kept && noAlarm && lock && again ? 0 : 1)

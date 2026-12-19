@@ -9292,7 +9292,7 @@ async function claimGate() { RUN_GEN++; if (CLAIM) await Promise.race([CLAIM.cat
 function runBegin() {
     const R = (G.run = { srv: lootSrv(), id: null, sk: '', q: Promise.resolve(), wheel: null, dg: G.dg.id, df: G.dfi })
     const pre = TFS.pre; TFS.pre = null // 帶變身出征：伺服器已經開好這一場並扣了卷軸（startGame → tfEnter）
-    if (HUNT && HUNT.takePre(R)) { awRoll(R); ngRoll(R) } // 自動狩獵：這一場已經由 hunt_run_start 開好（伺服器檢查過每日額度）
+    if (HUNT && HUNT.takePre(R)) { if (R.tf) nfBegin(R.tf); awRoll(R); ngRoll(R) } // 自動狩獵：這一場已經由 hunt_run_start 開好（伺服器檢查過每日額度）
     else if (pre && R.srv && pre.dg === R.dg && pre.df === R.df && pre.run) { R.id = pre.run; R.sk = typeof pre.sk === 'string' && /^[0-9a-f]{64}$/.test(pre.sk) ? pre.sk : ''; R.tf = pre.k; nfBegin(pre.k); awRoll(R); ngRoll(R) }
     SPEC.viewers.clear(); SPEC.cheers = 0; SPEC.cs.length = 0; SPK.clear() // 新的一場：觀眾要重新取得這一場的觀戰資格
     if (R.srv) R.q = runEnsure(R)
@@ -12234,7 +12234,7 @@ function gearAct(key) {
         bookLocal(cls, key)
     }
     else if (I.use === 'tfscroll') return gearToast('招魂幡會在出征時自動使用：在討伐委託選好魂魄再出征，就會消耗 1 張。')
-    else if (I.use === 'mcard') { hideTip(); if (!HUNT) return gearToast('冒險者月卡目前還不能使用。', true); HUNT.useCard(); return } // 冒險者月卡：伺服器扣道具並開始／延長 30 天
+    else if (I.use === 'mcard') { hideTip(); if (!HUNT) return gearToast('冒險者月卡目前還不能使用。', true); HUNT.useCard(o.k); return } // 冒險者月卡：伺服器扣道具並開始／延長 30 天
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     else if (I.use === 'jobreset') { if (ADVT.on) return gearToast('二轉試玩中不能使用回溯沙漏，請先到職業公會結束試玩。', true); hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
@@ -18851,7 +18851,7 @@ window.__game = { PL, plText, get FR() { return FR }, get RAID() { return RAID }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY }) // 暫離寬限的本機測試用（瀏覽器檢查）
 // 自動狩獵（src/hunt.js，排在這支前面載入）：把它需要的東西交過去
 if (window.OL_HUNT_MK) try {
-    HUNT = window.OL_HUNT_MK({ get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
+    HUNT = window.OL_HUNT_MK({ tf: TFC ? { on: () => !!TFS.on, want: tfWant, pick: () => { const k = tfPickGet(); return k && tfHas(k) ? k : '' }, sc: tfScrolls, name: (k) => (FORMS[k] ? FORMS[k].name : ''), key: tfNewKey, done: (r) => { if (r && r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() } if (r && 'tw' in r) TFS.tw = r.tw || null } } : null, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
         VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, saveKey, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear })
     HUNT.init(); window.__game.HUNT = HUNT
 } catch (e) { console.warn('hunt', e); HUNT = null }

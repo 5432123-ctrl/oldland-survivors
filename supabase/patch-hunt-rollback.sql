@@ -35,5 +35,5 @@ drop function if exists public.hunt_report(p_run uuid, p_secs integer);
 drop function if exists public.hunt_run_start(p_dungeon text, p_diff integer, p_cls text, p_form text, p_rev integer, p_key text);
 drop function if exists public.hunt_state();
 drop function if exists public.mcard_daily(p_rev integer);
-drop function if exists public.mcard_use(p_rev integer);
+drop function if exists public.mcard_use(p_rev integer, p_k text);
 commit;

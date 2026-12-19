@@ -172,6 +172,74 @@ ok((await q1(`select coalesce(sum(v), 0)::int c from public.econ_daily where m =
 // 沒登入的那一天不補發：只有今天能領（沒有「補領昨天」的參數與路徑）
 ok((await q1(`select count(*)::int c from public.mcard_log where user_id = $1 and ev = 'daily'`, [t1])).c === 2, '每日紀錄 2 筆（昨天、今天）')
 
+// ── 8b. 封測用七日月卡（mcard7）：同樣受管制，效果相同、只有 7 天，期限和 30 天月卡接在一起算
+r = await call(gm, 'gm_mail_send', { p_target: 'one', p_user: pl, p_sender: '', p_title: '七日月卡', p_body: '', p_items: [{ k: 'mcard7', n: 1 }] }); ok(r._err && /mcard locked/.test(r.message), '七日月卡：還沒對所有玩家開放時不能寄給一般玩家', r)
+r = await call(gm, 'gm_mail_send', { p_target: 'all', p_user: null, p_sender: '', p_title: '七日月卡', p_body: '', p_items: [{ k: 'mcard7', n: 1 }] }); ok(r._err && /mcard locked/.test(r.message), '七日月卡：不能全服發送')
+r = await call(gm, 'gm_mail_send', { p_target: 'one', p_user: t1, p_sender: '', p_title: '七日月卡', p_body: '封測', p_items: [{ k: 'mcard7', n: 2 }] }); ok(!r._err, '七日月卡：GM 寄給單一測試帳號', r)
+ml = await call(t1, 'mail_list', {}, BETA); { const m7 = (Array.isArray(ml) ? ml : ml.list || ml.mails || []).find((m) => !m.claimed_at && JSON.stringify(m.items || '').includes('mcard7'))
+    r = await call(t1, 'mail_claim', { p_ids: [m7.id], p_rev: (await sv(t1)).rev }, BETA); ok(r.ok === true && cnt(r.data, 'mcard7') === 2, '領信：背包有 2 張七日月卡', r.reason) }
+s = await sv(t1); d2 = JSON.parse(JSON.stringify(s.data)); d2.bag = d2.bag.map((o) => (o && o.k === 'mcard7' ? null : o))
+await call(t1, 'save_put', { p_data: d2, p_rev: s.rev }, BETA); ok(cnt((await sv(t1)).data, 'mcard7') === 2, '用戶端存檔把七日月卡拿掉：伺服器放回去')
+s = await sv(pl); d2 = JSON.parse(JSON.stringify(s.data)); d2.bag = [{ k: 'mcard7', n: 3 }]
+await call(pl, 'save_put', { p_data: d2, p_rev: s.rev }); ok(cnt((await sv(pl)).data, 'mcard7') === 0, '一般玩家憑空放七日月卡：被拿掉')
+r = await call(t1, 'shop_sell', { p_items: [{ k: 'mcard7', n: 1 }], p_rev: (await sv(t1)).rev }, BETA); ok(!(r && r.ok === true) && cnt((await sv(t1)).data, 'mcard7') === 2, '七日月卡不能賣給商人', r)
+{ const u0 = (await call(t1, 'hunt_state', {}, BETA)).card.until
+    r = await call(t1, 'mcard_use', { p_rev: (await sv(t1)).rev, p_k: 'mcard7' }, BETA); ok(r.ok === true && cnt(r.data, 'mcard7') === 1 && Math.abs(r.hunt.card.until - (u0 + 7 * 86400000)) < 2000, '使用七日月卡：期限接在現有月卡後面延長 7 天', r)
+    r = await call(t1, 'mcard_use', { p_rev: (await sv(t1)).rev, p_k: 'mcard' }, BETA); ok(r.ok === false && r.reason === 'noitem' && cnt((await sv(t1)).data, 'mcard7') === 1, '指定 30 天月卡但背包只有七日月卡：不會拿七日的去抵')
+    r = await call(t1, 'mcard_use', { p_rev: (await sv(t1)).rev, p_k: 'pot_r' }, BETA); ok(r.ok === false && r.reason === 'noitem', '亂填道具代號：當成 30 天月卡處理，不會扣別的道具', r)
+    r = await call(t1, 'mcard_daily', { p_rev: (await sv(t1)).rev }, BETA); ok(r.reason === 'done', '七日月卡不會讓今天的每日鑽石多領一次')
+    ok((await q1(`select detail ->> 'k' k, n from public.mcard_log where user_id = $1 and ev = 'use' order by at desc limit 1`, [t1])).k === 'mcard7', '使用紀錄記下是哪一種月卡（7 天）') }
+// 沒有月卡的帳號只靠一張七日月卡：7 天、每日鑽石照發
+r = await call(gm, 'gm_mail_send', { p_target: 'one', p_user: t2, p_sender: '', p_title: '七日月卡', p_body: '', p_items: [{ k: 'mcard7', n: 1 }] })
+ml = await call(t2, 'mail_list', {}, BETA); { const m7 = (Array.isArray(ml) ? ml : ml.list || ml.mails || []).find((m) => !m.claimed_at && JSON.stringify(m.items || '').includes('mcard7'))
+    await call(t2, 'mail_claim', { p_ids: [m7.id], p_rev: (await sv(t2)).rev }, BETA)
+    const t0 = Date.now(), dia2 = (await sv(t2)).data.dia || 0
+    r = await call(t2, 'mcard_use', { p_rev: (await sv(t2)).rev, p_k: 'mcard7' }, BETA); ok(r.ok === true && r.hunt.card.on === true && Math.abs(r.hunt.card.until - (t0 + 7 * 86400000)) < 5000, '只用一張七日月卡：7 天不限時', r)
+    r = await call(t2, 'mcard_daily', { p_rev: (await sv(t2)).rev }, BETA); ok(r.ok === true && r.n === 200 && r.data.dia === dia2 + 200, '七日月卡：每日 200 鑽石')
+    // 邊界：月卡還剩 1 秒＝今天還能領；過期 1 秒＝不能領（當天沒登入不補發）
+    await db.query(`update public.mcard_log set day = day - 1 where user_id = $1 and ev = 'daily'`, [t2])
+    await db.query(`update public.hunt_acct set card_until = now() + interval '2 seconds' where user_id = $1 and env = 'beta'`, [t2])
+    r = await call(t2, 'mcard_daily', { p_rev: (await sv(t2)).rev }, BETA); ok(r.ok === true, '邊界：月卡到期前最後一刻登入，當天的鑽石照發')
+    await db.query(`update public.mcard_log set day = day - 1 where user_id = $1 and ev = 'daily'`, [t2])
+    await db.query(`update public.hunt_acct set card_until = now() - interval '1 second' where user_id = $1 and env = 'beta'`, [t2])
+    r = await call(t2, 'mcard_daily', { p_rev: (await sv(t2)).rev }, BETA); ok(r.ok === false && r.reason === 'nocard' && (await sv(t2)).data.dia === dia2 + 400, '邊界：月卡過期 1 秒後登入，不發（不補發過期前沒領的那一天）', r)
+    // 邊界：月卡有效時開的場次，打到一半月卡到期——這一場仍算月卡時間，不回頭扣免費額度；下一場才看免費額度
+    await db.query(`update public.hunt_acct set card_until = now() + interval '1 hour' where user_id = $1 and env = 'beta'`, [t2])
+    await clearRate(t2); r = await start(t2); const rx = r.run; ok(r.ok === true && (await q1(`select free from public.hunt_runs where run = $1`, [rx])).free === false, '月卡有效時開場：記成月卡場次')
+    await db.query(`update public.hunt_acct set card_until = now() - interval '1 second' where user_id = $1 and env = 'beta'`, [t2])
+    await back(rx, 500); await settle(rx); r = await call(t2, 'hunt_report', { p_run: rx, p_secs: 450 }, BETA)
+    ok(r.ok === true && r.hunt.used_s === 0 && r.hunt.card.on === false, '場次進行中月卡到期：這一場不扣免費額度，之後恢復每日免費額度', r.hunt) }
+// 台灣時間換日的界線（伺服器用 Asia/Taipei 的日期）：15:59:59 UTC 還是當天，16:00:00 UTC 是隔天
+ok((await q1(`select (timestamptz '2026-12-19 15:59:59+00' at time zone 'Asia/Taipei')::date::text a, (timestamptz '2026-12-19 16:00:00+00' at time zone 'Asia/Taipei')::date::text b`)).a === '2026-12-19', '換日界線：台灣時間 23:59:59 屬於當天')
+ok((await q1(`select (timestamptz '2026-12-19 16:00:00+00' at time zone 'Asia/Taipei')::date::text b`)).b === '2026-12-20', '換日界線：台灣時間 00:00:00 屬於隔天')
+
+// ── 8c. 自動狩獵帶魂魄入體（選項）：和手動出征同一條規則（tf_run_start）——每場 1 張招魂幡，同一個識別碼只開一場、只扣一張；不能用時不開場、不扣
+{   const tfc = (await q1(`select v -> 'tf' as tf from public.game_config where k = 'loot'`)).tf, sk = tfc && tfc.scroll, form = tfc && Object.keys(tfc.forms || {}).find((f) => f !== 'gking' && f !== 'warden')
+    const tfOn = (await call(t1, 'tf_state', {}, BETA)).on === true
+    if (!sk || !form || !tfOn) ok(false, '測試環境的招魂系統沒有開（無法驗證魂魄入體）', { sk, form, tfOn })
+    else {
+        await db.query(`insert into public.tf_unlocks (user_id, form, env) values ($1, $2, 'beta'), ($1, $2, 'prod') on conflict do nothing`, [t1, form])
+        const give = async (n) => { await db.query(`insert into public.soul_tdia (user_id, sc) values ($1, $2) on conflict (user_id) do update set sc = excluded.sc`, [t1, n]) } // Beta 站只扣測試錢包裡的招魂幡
+        const sc = async () => { const st = await call(t1, 'tf_state', {}, BETA); return st.tw ? +st.tw.sc || 0 : cnt((await sv(t1)).data, sk) }
+        await give(2); const sc0 = await sc()
+        await clearRate(t1); const hr0 = (await q1(`select count(*)::int c from public.hunt_runs where user_id = $1`, [t1])).c
+        r = await call(t1, 'hunt_run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight', p_form: form, p_rev: (await sv(t1)).rev, p_key: 'hunt-tf-key-0001' }, BETA)
+        const run1 = r.run
+        ok(r.ok === true && r.tf === form && (await sc()) === sc0 - 1 && !!r.hunt, '帶魂魄開場：扣 1 張招魂幡、回傳額度狀態', r.reason || r)
+        ok((await q1(`select count(*)::int c from public.hunt_runs where run = $1`, [run1])).c === 1 && (await q1(`select tf from public.runs where id = $1`, [run1])).tf === form, '這一場同時是自動狩獵場次與魂魄入體場次')
+        r = await call(t1, 'hunt_run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight', p_form: form, p_rev: 0, p_key: 'hunt-tf-key-0001' }, BETA)
+        ok(r.ok === true && r.run === run1 && (await sc()) === sc0 - 1 && (await q1(`select count(*)::int c from public.hunt_runs where user_id = $1`, [t1])).c === hr0 + 1, '同一個識別碼重送：同一場、不再扣招魂幡、不多記一場')
+        await settle(run1); await call(t1, 'hunt_report', { p_run: run1, p_secs: 10 }, BETA)
+        r = await call(t1, 'hunt_run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight', p_form: form, p_rev: 0, p_key: 'hunt-tf-key-0002' }, BETA)
+        ok(r.ok === false && r.reason === 'stale' && (await sc()) === sc0 - 1, '存檔版本不對：不開場、不扣招魂幡', r)
+        await give(0); await clearRate(t1); const hr1 = (await q1(`select count(*)::int c from public.hunt_runs where user_id = $1`, [t1])).c
+        r = await call(t1, 'hunt_run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight', p_form: form, p_rev: (await sv(t1)).rev, p_key: 'hunt-tf-key-0003' }, BETA)
+        ok(r.ok === false && (await q1(`select count(*)::int c from public.hunt_runs where user_id = $1`, [t1])).c === hr1, '招魂幡用完：伺服器不開場（用戶端改成不帶魂魄出征，不會自動購買）', r)
+        r = await start(t1); ok(r.ok === true && !r.tf, '不帶魂魄照常出征'); await settle(r.run); await call(t1, 'hunt_report', { p_run: r.run, p_secs: 5 }, BETA)
+        r = await call(pl, 'hunt_run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight', p_form: form, p_rev: (await sv(pl)).rev, p_key: 'hunt-tf-key-0004' })
+        ok(r.ok === false && r.reason === 'hunt_off', '沒開放自動狩獵的玩家：帶魂魄也一樣被擋下，不扣東西')
+    } }
+
 // 到期
 r = await call(gm, 'gm_hunt_set', { p_user: t1, p_env: 'beta', p_patch: { card_days: 0 }, p_reason: '測試：月卡到期' }); ok(r.ok === true, 'GM 讓月卡立刻到期')
 r = await call(t1, 'hunt_state', {}, BETA); ok(r.card.on === false && r.left_s === 3600, '到期後回到一般權限，當天免費時間還在', r)

@@ -82,7 +82,7 @@ declare
     fixed boolean := false;
 begin
     if jsonb_typeof(p_old) <> 'object' or jsonb_typeof(d) <> 'object' then return jsonb_build_object('d', d, 'fixed', false); end if;
-    foreach k in array array['shard', 'bstone', 'mcard'] loop
+    foreach k in array array['shard', 'bstone', 'mcard', 'mcard7'] loop
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n0 from public._inv(p_old) t(x) where t.x ->> 'k' = k;
         continue when n0 = 0;
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n1 from public._inv(d) t(x) where t.x ->> 'k' = k;
@@ -101,14 +101,14 @@ declare
     n1 integer;
 begin
     if jsonb_typeof(p_old) <> 'object' or jsonb_typeof(p_new) <> 'object' then return; end if;
-    foreach k in array array['shard', 'bstone', 'mcard'] loop
+    foreach k in array array['shard', 'bstone', 'mcard', 'mcard7'] loop
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n0 from public._inv(p_old) t(x) where t.x ->> 'k' = k;
         continue when n0 = 0;
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n1 from public._inv(p_new) t(x) where t.x ->> 'k' = k;
         continue when n1 >= n0;
         insert into public.mails (user_id, to_name, sender, title, body, items)
-        values (p_uid, p_new ->> 'name', case when k = 'mcard' then '奧蘭德營運團隊' else '鐵匠葛倫' end, case when k = 'mcard' then '代為保管的冒險者月卡' else '代為保管的強化材料' end,
-                case when k = 'mcard' then '背包放不下的冒險者月卡先替你保管在這裡，記得領取。' else '背包放不下的強化材料先替你保管在這裡，記得領取。' end, jsonb_build_array(jsonb_build_object('k', k, 'n', n0 - n1)));
+        values (p_uid, p_new ->> 'name', case when k in ('mcard', 'mcard7') then '奧蘭德營運團隊' else '鐵匠葛倫' end, case when k in ('mcard', 'mcard7') then '代為保管的冒險者月卡' else '代為保管的強化材料' end,
+                case when k in ('mcard', 'mcard7') then '背包放不下的冒險者月卡先替你保管在這裡，記得領取。' else '背包放不下的強化材料先替你保管在這裡，記得領取。' end, jsonb_build_array(jsonb_build_object('k', k, 'n', n0 - n1)));
     end loop;
 end $$;
 
@@ -145,7 +145,7 @@ begin
         end if;
     end if;
     -- 冒險者月卡（自動狩獵）：兩站都沒開放時不能寄；還沒對正式站所有玩家開放（hunt.on.prod <> all）之前，只能寄給單一測試帳號或 GM
-    if exists (select 1 from jsonb_array_elements(its) t(x) where t.x ->> 'k' = 'mcard') then
+    if exists (select 1 from jsonb_array_elements(its) t(x) where t.x ->> 'k' in ('mcard', 'mcard7')) then
         if coalesce((select g.v -> 'on' ->> 'prod' from public.game_config g where g.k = 'hunt'), 'off') <> 'all'
            and ((coalesce((select g.v -> 'on' ->> 'prod' from public.game_config g where g.k = 'hunt'), 'off') = 'off' and coalesce((select g.v -> 'on' ->> 'beta' from public.game_config g where g.k = 'hunt'), 'off') = 'off')
                or p_target <> 'one' or not exists (select 1 from public.profiles pp where pp.id = p_user and pp.role in ('tester', 'gm'))) then
@@ -200,7 +200,7 @@ end $$;
 --   on    開放對象，依站別 {"prod": "off"|"tester"|"all", "beta": …}；沒有設定＝關閉
 --   unl   這一站「所有人不限時」的對象（封測期間的營運開關，同樣 off／tester／all）
 --   free_s 每日免費秒數　dg 可選：只開放清單裡的副本（沒有＝全部單人副本；團本不走 run_start，本來就不能用）
---   card  { days: 一張月卡的天數, dia: 每日登入鑽石 }
+--   card  { days: 一張月卡的天數, dia: 每日登入鑽石, d7: 封測用七日月卡（mcard7）的天數 }
 -- 冒險者月卡是背包裡的道具（mcard）：只由信件發放（GM 信件；之後官網付款成功也是寄信），不能賣、不能擺攤，存檔上少了會被補回（_bl_keep）。
 --   使用（mcard_use）才開始計算期限；已經有效時再用一張＝延長；每日鑽石（mcard_daily）一個帳號一個台灣日期只有一次，不因為多張月卡或多個站別疊加，當天沒登入不補發。
 -- Beta 與內測服共用資料庫與存檔：額度、月卡期限各站分開記（env）；每日鑽石直接進存檔（和正式流程完全相同），所以月卡只能由 GM 寄給單一測試帳號或 GM（gm_mail_send）。
@@ -249,7 +249,7 @@ alter table public.hunt_day enable row level security;
 alter table public.hunt_runs enable row level security;
 alter table public.mcard_log enable row level security;
 revoke all on public.hunt_acct, public.hunt_day, public.hunt_runs, public.mcard_log from anon, authenticated;
-insert into public.game_config (k, v) values ('hunt', '{"on":{"prod":"off","beta":"tester"},"unl":{"prod":"off","beta":"off"},"free_s":3600,"card":{"days":30,"dia":200}}'::jsonb)
+insert into public.game_config (k, v) values ('hunt', '{"on":{"prod":"off","beta":"tester"},"unl":{"prod":"off","beta":"off"},"free_s":3600,"card":{"days":30,"dia":200,"d7":7}}'::jsonb)
     on conflict (k) do nothing;
 
 create or replace function public._hunt_cfg() returns jsonb
@@ -393,8 +393,10 @@ begin
 end $$;
 
 -- 使用背包裡的一張冒險者月卡：扣道具、啟用或延長期限，一個交易完成。p_rev：用戶端手上的存檔版本（先把待上傳的進度送出再呼叫）。
+-- p_k：mcard（30 天）或 mcard7（封測用七日月卡）；兩種的效果相同（不限時自動狩獵＋每日鑽石），只有天數不同，期限接在一起算。
 -- 回傳 { ok: true, rev, data, hunt } 或 { ok: false, reason: banned | restart | ops | off | stale（附 rev）| noitem }
-create or replace function public.mcard_use(p_rev integer) returns jsonb
+drop function if exists public.mcard_use(integer);
+create or replace function public.mcard_use(p_rev integer, p_k text default 'mcard') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid  uuid := auth.uid();
@@ -404,7 +406,8 @@ declare
     d    jsonb;
     rv   integer;
     res  jsonb;
-    days integer := greatest(coalesce((c -> 'card' ->> 'days')::integer, 0), 0);
+    kk   text := case when p_k = 'mcard7' then 'mcard7' else 'mcard' end;
+    days integer := greatest(coalesce(case when p_k = 'mcard7' then coalesce((c -> 'card' ->> 'd7')::integer, 7) else (c -> 'card' ->> 'days')::integer end, 0), 0);
     til  timestamptz;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
@@ -416,16 +419,16 @@ begin
     if days <= 0 or not public._hunt_mode(c, 'on', p.role, en) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
-    res := public._bag_take(d, 'mcard', 1);
+    res := public._bag_take(d, kk, 1);
     if (res ->> 'n')::integer < 1 then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
     d := res -> 'd';
     insert into public.hunt_acct (user_id, env, card_until, card_n) values (uid, en, now() + make_interval(days => days), 1)
         on conflict (user_id, env) do update set card_until = greatest(coalesce(public.hunt_acct.card_until, now()), now()) + make_interval(days => days), card_n = public.hunt_acct.card_n + 1, updated_at = now()
         returning card_until into til;
     update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
-    insert into public.mcard_log (user_id, env, ev, day, n, detail) values (uid, en, 'use', (now() at time zone 'Asia/Taipei')::date, days, jsonb_build_object('until', til));
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'mcard_use', uid, jsonb_build_object('env', en, 'days', days, 'until', til));
-    perform public._alog(uid, jsonb_build_array(jsonb_build_object('k', 'mcard', 'ev', 'use', 'ref', jsonb_build_object('until', til))));
+    insert into public.mcard_log (user_id, env, ev, day, n, detail) values (uid, en, 'use', (now() at time zone 'Asia/Taipei')::date, days, jsonb_build_object('until', til, 'k', kk));
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'mcard_use', uid, jsonb_build_object('env', en, 'k', kk, 'days', days, 'until', til));
+    perform public._alog(uid, jsonb_build_array(jsonb_build_object('k', kk, 'ev', 'use', 'ref', jsonb_build_object('until', til))));
     perform public._econ(uid, jsonb_build_object('mcard_use', 1));
     return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', d, 'hunt', public._hunt_view(uid, p.role, en));
 end $$;
@@ -545,13 +548,16 @@ begin
 end $$;
 
 revoke all on function public._hunt_cfg(), public._hunt_env(text), public._hunt_mode(jsonb, text, text, text), public._hunt_el(timestamptz, uuid), public._hunt_charge(uuid, integer), public._hunt_close(uuid),
-    public._hunt_view(uuid, text, text), public.hunt_state(), public.hunt_run_start(text, integer, text, text, integer, text), public.hunt_report(uuid, integer), public.mcard_use(integer), public.mcard_daily(integer),
+    public._hunt_view(uuid, text, text), public.hunt_state(), public.hunt_run_start(text, integer, text, text, integer, text), public.hunt_report(uuid, integer), public.mcard_use(integer, text), public.mcard_daily(integer),
     public.gm_hunt_get(uuid), public.gm_hunt_set(uuid, text, jsonb, text), public.gm_hunt_cfg(jsonb, text) from public, anon, authenticated;
-grant execute on function public.hunt_state(), public.hunt_run_start(text, integer, text, text, integer, text), public.hunt_report(uuid, integer), public.mcard_use(integer), public.mcard_daily(integer),
+grant execute on function public.hunt_state(), public.hunt_run_start(text, integer, text, text, integer, text), public.hunt_report(uuid, integer), public.mcard_use(integer, text), public.mcard_daily(integer),
     public.gm_hunt_get(uuid), public.gm_hunt_set(uuid, text, jsonb, text), public.gm_hunt_cfg(jsonb, text) to authenticated;
 -- @hunt-end
 
 update public.game_config set v = jsonb_set(jsonb_set(v, '{stack,mcard}', '99'::jsonb), '{items,mcard}', '{"q":3}'::jsonb) where k in ('loot', 'loot_beta') and v ? 'items' and v ? 'stack';
+update public.game_config set v = jsonb_set(jsonb_set(v, '{stack,mcard7}', '99'::jsonb), '{items,mcard7}', '{"q":2}'::jsonb) where k in ('loot', 'loot_beta') and v ? 'items' and v ? 'stack';
+-- 封測用七日月卡的天數（設定已經存在的資料庫補上；已經有就不動）
+update public.game_config set v = jsonb_set(v, '{card,d7}', '7'::jsonb) where k = 'hunt' and v ? 'card' and not (v -> 'card') ? 'd7';
 -- 還原（patch-hunt-rollback.sql）會把兩站都關掉；再套用時把 Beta 恢復成只開放測試帳號（正式站的開關不動）
 update public.game_config set v = jsonb_set(v, '{on,beta}', '"tester"'::jsonb) where k = 'hunt' and coalesce(v -> 'on' ->> 'beta', 'off') = 'off';
 select v as hunt from public.game_config where k = 'hunt';
