@@ -490,7 +490,7 @@ function potSet(s) {
 function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 // 封鎖名單（2026-12-14）：[[語音代號 vid, 封鎖時的名字], …]，最多 100 人；文字聊天與語音共用同一份，跟著帳號同步（見「社群安全」）
 function blkOf(b) {
@@ -10913,7 +10913,7 @@ function renderSet() {
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
     body.innerHTML = '<div class="setcols"><div class="setcol">'
         + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
-        + (gearOn() || hasTouch ? sec('戰鬥', (hasTouch ? `<label class="setrow one setjoy"><span class="sl">🕹 搖桿靈敏度</span><input type="range" min="1" max="10" step="1" value="${c.joy}" data-joy style="--p:${(c.joy - 1) / 9 * 100}%" aria-label="搖桿靈敏度"><span class="sv" data-v="joy">${c.joy}</span></label><span class="sethint">越大越靈敏，手指推一點點就全速；不改變移動速度（預設 5）</span>` : '') + (gearOn() ? potSetHtml(c) : '')) : '')
+        + (gearOn() || hasTouch ? sec('戰鬥', (hasTouch ? `<label class="setrow one setjoy"><span class="sl">🕹 搖桿靈敏度</span><input type="range" min="1" max="10" step="1" value="${c.joy}" data-joy style="--p:${(c.joy - 1) / 9 * 100}%" aria-label="搖桿靈敏度"><span class="sv" data-v="joy">${c.joy}</span></label><span class="sethint">越大越靈敏，手指推一點點就全速；不改變移動速度（預設 5）</span>` + ck('flick', '甩動翻滾', '按著搖桿往想去的方向快速一甩就翻滾，不用放開手指') : '') + (gearOn() ? potSetHtml(c) : '')) : '')
         + '</div><div class="setcol">'
         + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
             + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
@@ -10931,6 +10931,7 @@ function renderSet() {
         r.onchange = () => { persist(); if (r.dataset.k === 'sfx') { initAudio(); tone(880, 0.09, 'triangle', 0.12); tone(1320, 0.12, 'triangle', 0.1, 0, 0.07) } }
     }
     { const j = body.querySelector('[data-joy]'); if (j) { j.oninput = () => { const v = +j.value; j.style.setProperty('--p', (v - 1) / 9 * 100 + '%'); body.querySelector('[data-v="joy"]').textContent = v; setPut('joy', v) }; j.onchange = () => persist() } }
+    { const f = body.querySelector('[data-k=flick]'); if (f) f.onchange = (e) => { setPut('flick', e.target.checked); persist() } }
     for (const k of ['dm', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
     { const pc = body.querySelector('[data-plog]'); if (pc) { pc.onchange = (e) => { PL.on = e.target.checked; PL.t0 = 0; try { localStorage.setItem('ol-plog-on', PL.on ? '1' : '0') } catch (_) { } perfHud() }; body.querySelector('[data-plcopy]').onclick = (e) => plCopy(e.currentTarget); body.querySelector('[data-plclr]').onclick = () => { PL.rows = []; try { localStorage.removeItem('ol-plog') } catch (_) { } renderSet() } } }
@@ -14787,7 +14788,7 @@ window.addEventListener('keyup', (e) => { keys[e.code] = false })
 let touchMode = false
 const hasTouch = 'ontouchstart' in window
 const joyOK = () => state === 'play' || (state === 'town' && !townBusy())
-function joyStart(id, x, y, touch) { joy.on = true; joy.touch = touch; joy.id = id; joy.ox = joy.x = x; joy.oy = joy.y = y }
+function joyStart(id, x, y, touch) { joy.on = true; joy.touch = touch; joy.id = id; joy.ox = joy.x = x; joy.oy = joy.y = y; FL.n = 0; if (touch) flPut(performance.now(), x, y) }
 function joyStop() { joy.on = false; joy.id = -1 }
 // 手機直向的搖桿（2026-12-19 封測回饋：直向左右空間窄，搖桿的移動幅度太小）：推滿只要 34px（橫向 46）、死區 5px（橫向 8），
 // 一碰就有兩成速度、推到一半約七成。
@@ -14805,7 +14806,39 @@ const joyDz = () => (joy.touch ? Math.max(3, (joyPort() ? JOY_P.dz : 8) * JOY_K[
 const touchSync = (e) => {
     if (!joy.on || !joy.touch) return
     let t = null; for (const x of e.touches) if (x.identifier === joy.id) t = x
-    if (t) { joy.x = t.clientX; joy.y = t.clientY } else joyStop()
+    if (t) { joy.x = t.clientX; joy.y = t.clientY; if (e.type === 'touchmove') flickChk(e.timeStamp || performance.now()) } else joyStop()
+}
+// ── 甩動翻滾（2026-12-19 創辦人需求）：按著搖桿的那根手指往一個方向快速一甩＝往那個方向翻滾，不用放開手指；放開前圓心照樣固定。
+// 判定（只看最近 FL_T 毫秒內手指的位移，觸控事件的時間戳）：
+//   ① 位移夠長：≥ FL_D＝clamp(2×推滿距離 + 20, 60, 100)px。快速轉向是從圈的一邊拉到另一邊（約 2×推滿距離），門檻一定比它長，
+//      所以靈敏度高（推滿距離短）時門檻低、靈敏度低時門檻高，但最低 60px（一般走位不會在 0.16 秒內推這麼遠）、最高 100px（手機上甩得出來）。
+//   ② 速度夠快：位移 ÷ 時間 ≥ 0.9 px/ms（100px 要在約 110ms 內完成；一般拖動約 0.1～0.4、快速轉向約 0.5～0.7）。
+//   ③ 甩完手指在圈外（≥ 推滿距離）：翻滾完角色就照手指的方向繼續全速移動，不用再調整。
+//   ①' 這段軌跡切進圈內（離圓心 < 0.85×推滿距離，含直角轉向）＝像快速轉向：門檻提高到 2×推滿距離 + 40（低靈敏度時整圈轉向就超過 100px，只看長度會誤判）。
+//   ④ 防連發：觸發後清空軌跡、0.5 秒內不再判定；翻滾冷卻中（dashCd）甩了也不翻（冷卻規則照舊），但一樣清空，冷卻結束不會補發。
+// 方向＝這段位移的方向（不是搖桿目前的方向）。設定 → 戰鬥「甩動翻滾」可以關（save.set.flick，預設開）。滑鼠拖曳沒有甩動。
+// 軌跡用固定大小的陣列，不建立物件。
+const FL = { n: 0, i: 0, t: new Float64Array(16), x: new Float32Array(16), y: new Float32Array(16), gap: 0 }
+const FL_T = 160, FL_V = 0.9, FL_GAP = 500
+const flD = () => clamp(2 * joyR() + 20, 60, 100)
+function flPut(t, x, y) { FL.i = (FL.i + 1) & 15; FL.t[FL.i] = t; FL.x[FL.i] = x; FL.y[FL.i] = y; if (FL.n < 16) FL.n++ }
+function flickChk(now) {
+    flPut(now, joy.x, joy.y)
+    if (state !== 'play' || !G || G.demo || (save.set && save.set.flick === false) || now < FL.gap) return
+    const R = joyR()
+    let k = FL.i, ok = false, bx = 0, by = 0
+    for (let j = 1; j < FL.n; j++) { // 往回找：時間窗內符合條件的起點
+        k = (k + 15) & 15; const dt = now - FL.t[k]; if (dt > FL_T) break
+        const sx = FL.x[k], sy = FL.y[k], dx = joy.x - sx, dy = joy.y - sy, d = Math.hypot(dx, dy)
+        if (dt <= 0 || d / dt < FL_V) continue
+        // 這段軌跡離圓心最近的距離：穿過圓心附近＝像是快速轉向（從圈的一邊拉到另一邊），要甩得比整圈轉向明顯更長才算
+        const u = clamp(((joy.ox - sx) * dx + (joy.oy - sy) * dy) / (d * d || 1), 0, 1), near = Math.hypot(sx + dx * u - joy.ox, sy + dy * u - joy.oy)
+        if (d >= (near < R * 0.85 ? Math.max(flD(), 2 * R + 40) : flD())) { ok = true; bx = dx; by = dy; break }
+    }
+    if (!ok || Math.hypot(joy.x - joy.ox, joy.y - joy.oy) < R) return
+    FL.n = 0; FL.gap = now + FL_GAP; flPut(now, joy.x, joy.y)
+    const p = G.p; if (!p || p.dead || p.dashCd > 0) return
+    p.fa = Math.atan2(by, bx); dash()
 }
 for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(t, touchSync, { capture: true, passive: true })
 cv.addEventListener('touchstart', (e) => {
@@ -17312,11 +17345,26 @@ function lgBuild(ph) {
         add(el, 'p', 'lgSub', '選擇進入奧蘭德的方式')
         const mv = HO_ON && OLA && OLA.moved
         if (mv) { const m = btn(el, 'homoved', '', hoMovedInfo); m.textContent = '📱 ' + (mv.name ? '「' + cleanText(mv.name, 14) + '」' : '你的角色') + '已移到手機的瀏覽器 ›' }
-        if (OLA) { const g = btn(el, 'big google', '', lgGoogle); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
         const pk = OLA && OLA.parked
+        if (OLA) { const g = btn(el, 'big google', '', () => (pk ? lgBuild('parkgoogle') : lgGoogle())); g.id = 'lgGoogle'; g.innerHTML = '<b>G</b>使用 Google 帳號登入' }
         const gb = btn(el, OLA ? '' : 'big', pk ? '回到訪客進度' + (pk.name ? '（' + cleanText(pk.name, 14) + '）' : '') : '以訪客身分遊玩', () => (OLA && !pk && pwaStandalone() && pwaIOS() ? lgBuild('pwaguest') : lgGuest(gb)))
-        add(el, 'p', 'lgNote', OLA ? '兩種方式的角色與進度都保存在伺服器，遊戲內容完全相同。訪客不用註冊，之後可以隨時綁定 Google；綁定後換手機或電腦也能接著玩。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        add(el, 'p', 'lgNote', OLA ? '兩種方式的遊戲內容完全相同，進度都保存在伺服器。訪客不用註冊，之後可以隨時綁定 Google。' : '目前只開放訪客遊玩，進度保存在這台裝置。')
+        if (OLA) add(el, 'p', 'lgNote lgWarn', '⚠ 訪客的登入只留在這個瀏覽器：無痕／私密視窗關閉、清除瀏覽器資料或換手機，就回不到訪客角色。想長期玩，請用 Google 登入，或進遊戲後綁定。') // 2026-12-19：訪客遺失風險（見 lgBuild 的說明）
         if (OLA && pwaStandalone() && pwaIOS()) add(el, 'p', 'lgNote pwanote', '📲 iPhone 桌面版的登入和 Safari 分開：用綁定過的 Google 登入，就能接續原本的角色。') // PWA：iOS 的桌面版不共用 Safari 的登入
+    } else if (ph === 'parkgoogle') {
+        // 2026-12-19 防止誤建新帳號：這台裝置有還沒綁定的訪客角色，玩家卻按了「使用 Google 帳號登入」。
+        // 直接用 Google 登入，如果那個 Google 帳號還沒玩過，會建立一個全新的帳號；之後訪客角色就不能再綁定到這個 Google 帳號（兩份不能合併）。
+        // 所以只在這個情況多問一次：要保存訪客角色，就先回到訪客再綁定（回到訪客後自動帶去綁定）；本來就有 Google 角色的玩家照常登入。
+        const pk = OLA.parked, nm = pk && pk.name ? '「' + cleanText(pk.name, 14) + '」' : '訪客角色'
+        add(el, 'h2', 'lgTitle', '保存訪客角色？')
+        add(el, 'p', 'lgNote pwanote', '這台裝置有還沒綁定的訪客角色' + (pk && pk.name ? nm : '') + '。先回到它再綁定 Google，角色、裝備與進度都會保留；直接登入沒玩過的 Google 帳號，會變成另一個新角色。')
+        const bk = btn(el, 'big google', '', async () => {
+            bk.disabled = true; LG.bindNext = true
+            try { if (!(await OLA.resumeGuest())) { LG.bindNext = false; acctNote('這個訪客角色的登入已經失效，無法回到它。'); lgBuild('choose') } } catch (e) { LG.bindNext = false; bk.disabled = false; acctNote('連不上伺服器，請稍後再試。') }
+        })
+        bk.innerHTML = '<b>G</b>回到訪客角色並綁定'
+        btn(el, '', '用 Google 登入已有的角色', lgGoogle)
+        btn(el, 'pwaback', '返回', () => lgBuild('choose'))
     } else if (ph === 'pwaguest') {
         // iPhone 桌面版（登入和 Safari 分開）：這裡還沒有訪客，「以訪客身分遊玩」會建立一個全新的角色。
         // 在 Safari 玩過的訪客最容易在這一步以為「角色不見了」：先說清楚 Safari 的角色還在、怎麼接過來（綁定 Google → 這裡用 Google 登入）。
@@ -17394,13 +17442,16 @@ function lgBuild(ph) {
         const cv = add(card, 'canvas'); cv.width = cv.height = 112; LG.hero = cv
         add(card, 'div', 'nm', save.name)
         const cl = add(card, 'div', 'cl', mySkin() ? '王族' : C.name); cl.style.color = mySkin() ? '#ffd76a' : C.c
-        add(card, 'div', 'tag', acctGuest() ? '👤 訪客帳號・進度保存在伺服器' : '☁ 帳號角色・進度保存在雲端')
+        add(card, 'div', 'tag', acctGuest() ? '👤 訪客帳號・還沒綁定 Google' : '☁ 帳號角色・進度保存在雲端')
         const go = btn(el, 'big', loaded ? '進入遊戲' : '載入中…', lgEnter); go.id = 'lgGo'; go.disabled = !loaded
         if (createOn()) btn(el, '', '✦ 職業展示廳', () => crOpen('switch'))
         const row = add(el, 'div', 'lgRow')
         if (ACCT.user) {
             if (ACCT.ready && ACCT.role === 'gm') btn(row, '', '營運管理', () => openGM())
-            if (acctGuest() && ACCT.ready) { const g = btn(row, 'google', '', () => acctLink(g)); g.innerHTML = '<b>G</b>綁定 Google' }
+            if (acctGuest() && ACCT.ready) {
+                const g = btn(row, 'google', '', () => acctLink(g)); g.innerHTML = '<b>G</b>綁定 Google'
+                if (LG.bindNext) { LG.bindNext = false; setTimeout(() => acctLink(g), 400) } // 從「要保存訪客角色嗎？」回來：直接帶去綁定
+            }
             const pk = OLA.parked; if (!acctGuest() && pk && pk.id !== ACCT.user.id) btn(row, '', '回到訪客進度', async () => { // 綁定衝突後改用 Google 帳號查看：可以切回訪客
                 if (!confirm('切換回訪客帳號' + (pk.name ? '「' + pk.name + '」' : '') + '？\n目前這個 Google 帳號的進度會保留，之後用 Google 登入就能回來。')) return
                 await acctSignOut(); try { if (!(await OLA.resumeGuest())) acctNote('這個訪客帳號的登入已經失效，無法切回。') } catch (e) { acctNote('連不上伺服器，請稍後再試。') }
@@ -17426,6 +17477,7 @@ function lgStatus() {
     if (u) {
         t = ACCT.banned ? '此帳號已被停權' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
         cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
+        if (cls === 'ok' && u.anon && ACCT.name) { t = '⚠ 還沒綁定 Google：無痕視窗關閉、清除瀏覽器資料或換手機，就找不回這個角色'; cls = 'warn' } // 2026-12-19 訪客遺失風險：已同步時改顯示這句（綁定鈕就在上面）
     } else t = OLA ? '可使用 Google 帳號或訪客身分進入' : '連不上帳號伺服器'
     if (!loaded) t += ldText('・正在載入遊戲資源')
     st.textContent = t; st.className = cls
