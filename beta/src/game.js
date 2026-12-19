@@ -487,9 +487,10 @@ function potSet(s) {
     return o
 }
 // 玩家設定（v1.0.1）：save.set = { bgm: 背景音樂 0–100, sfx: 遊戲音效 0–100, dm: 顯示戰鬥彈幕, pot: 自動喝水 }。存在存檔裡，跟著帳號同步
+function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), spec: s.spec !== false, cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 // 封鎖名單（2026-12-14）：[[語音代號 vid, 封鎖時的名字], …]，最多 100 人；文字聊天與語音共用同一份，跟著帳號同步（見「社群安全」）
 function blkOf(b) {
@@ -8076,7 +8077,12 @@ function lkDrawSip(o, c) {
 function readMove() {
     if (G && G.demo) return G.dmv // 選角畫面的示範：角色由 crTick 操控
     let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)
-    if (joy.on) { const jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.hypot(jx, jy); if (jl > 8) { const m = Math.min(1, jl / 46); mx = (jx / jl) * m; my = (jy / jl) * m } }
+    if (joy.on) {
+        const jx = joy.x - joy.ox, jy = joy.y - joy.oy, jl = Math.hypot(jx, jy)
+        const R = joyR(), dz = joyDz()
+        if (joyPort()) { if (jl > dz) { const k = Math.min(1, (jl - dz) / (R - dz)), m = JOY_P.m0 + (1 - JOY_P.m0) * Math.pow(k, JOY_P.ex); mx = (jx / jl) * m; my = (jy / jl) * m } }
+        else if (jl > dz) { const m = Math.min(1, jl / R); mx = (jx / jl) * m; my = (jy / jl) * m }
+    }
     let l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; l = 1 }
     return [mx, my, l]
 }
@@ -10907,7 +10913,7 @@ function renderSet() {
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
     body.innerHTML = '<div class="setcols"><div class="setcol">'
         + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
-        + (gearOn() ? sec('戰鬥', potSetHtml(c)) : '')
+        + (gearOn() || hasTouch ? sec('戰鬥', (hasTouch ? `<label class="setrow one setjoy"><span class="sl">🕹 搖桿靈敏度</span><input type="range" min="1" max="10" step="1" value="${c.joy}" data-joy style="--p:${(c.joy - 1) / 9 * 100}%" aria-label="搖桿靈敏度"><span class="sv" data-v="joy">${c.joy}</span></label><span class="sethint">越大越靈敏，手指推一點點就全速；不改變移動速度（預設 5）</span>` : '') + (gearOn() ? potSetHtml(c) : '')) : '')
         + '</div><div class="setcol">'
         + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
             + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
@@ -10924,6 +10930,7 @@ function renderSet() {
         r.oninput = () => { const v = +r.value; r.style.setProperty('--p', v + '%'); body.querySelector(`[data-v="${r.dataset.k}"]`).textContent = v + '%'; setPut(r.dataset.k, v) }
         r.onchange = () => { persist(); if (r.dataset.k === 'sfx') { initAudio(); tone(880, 0.09, 'triangle', 0.12); tone(1320, 0.12, 'triangle', 0.1, 0, 0.07) } }
     }
+    { const j = body.querySelector('[data-joy]'); if (j) { j.oninput = () => { const v = +j.value; j.style.setProperty('--p', (v - 1) / 9 * 100 + '%'); body.querySelector('[data-v="joy"]').textContent = v; setPut('joy', v) }; j.onchange = () => persist() } }
     for (const k of ['dm', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
     { const pc = body.querySelector('[data-plog]'); if (pc) { pc.onchange = (e) => { PL.on = e.target.checked; PL.t0 = 0; try { localStorage.setItem('ol-plog-on', PL.on ? '1' : '0') } catch (_) { } perfHud() }; body.querySelector('[data-plcopy]').onclick = (e) => plCopy(e.currentTarget); body.querySelector('[data-plclr]').onclick = () => { PL.rows = []; try { localStorage.removeItem('ol-plog') } catch (_) { } renderSet() } } }
@@ -12760,8 +12767,9 @@ function bubble(txt, x, y) {
 function drawJoy() {
     if (!joy.on) return
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 46, 0, TAU); ctx.stroke()
-    let jx = joy.x - joy.ox, jy = joy.y - joy.oy; const jl = Math.hypot(jx, jy); if (jl > 46) { jx *= 46 / jl; jy *= 46 / jl }
+    const R = joyR()
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(joy.ox, joy.oy, R, 0, TAU); ctx.stroke()
+    let jx = joy.x - joy.ox, jy = joy.y - joy.oy; const jl = Math.hypot(jx, jy); if (jl > R) { jx *= R / jl; jy *= R / jl }
     ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(joy.ox + jx, joy.oy + jy, 20, 0, TAU); ctx.fill()
 }
 // 千里魔鏡的鏡面微光：有勇者在出征（可以觀看）時亮一些
@@ -14588,40 +14596,71 @@ function openRename() {
     if (acct && !ACCT.ready) return gearToast('帳號還沒連上伺服器，連上後再使用。', true)
     openInfo('更名卷軸', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
-        add(body, 'div', 'hint', `目前名稱：${save.name}`)
-        const inp = add(body, 'input', 'field'); inp.maxLength = gm ? 20 : 14; inp.placeholder = '輸入新的角色名稱'; inp.autocomplete = 'off'; inp.spellcheck = false
-        const tip = add(body, 'div', 'lgTip')
-        add(body, 'div', 'lgRules', (gm ? 'GM 帳號不受命名規則限制（最多 20 字）' : '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字') + (acct ? '，名稱全服唯一。' : '。') + '改名會消耗 1 張更名卷軸。')
-        const ok = add(body, 'button', 'btn big', '確定改名')
-        let busy = false
+        // 兩步：①輸入新名稱 →「下一步」②確認畫面（更名前 → 更名後、會消耗 1 張卷軸）→「確認改名」才送出。
+        //   卷軸只在伺服器改名成功的同一筆交易裡扣（rename_with_item）；返回修改、關閉視窗、名稱被搶走、連線失敗都不會消耗。（2026-12-19 封測回饋）
+        const step1 = add(body, 'div', 'rnStep')
+        add(step1, 'div', 'hint', `目前名稱：${save.name}`)
+        const inp = add(step1, 'input', 'field'); inp.maxLength = gm ? 20 : 14; inp.placeholder = '輸入新的角色名稱'; inp.autocomplete = 'off'; inp.spellcheck = false
+        const tip = add(step1, 'div', 'lgTip')
+        add(step1, 'div', 'lgRules', (gm ? 'GM 帳號不受命名規則限制（最多 20 字）' : '2–7 個中文字或 4–14 個英數字，不可使用符號、空白、不雅字詞與保留字') + (acct ? '，名稱全服唯一。' : '。') + '改名會消耗 1 張更名卷軸。')
+        const next = add(step1, 'button', 'btn big', '下一步')
+        const step2 = add(body, 'div', 'rnStep rnCf hidden')
+        add(step2, 'div', 'rnQ', '確定要更改角色名稱嗎？')
+        const pair = add(step2, 'div', 'rnPair')
+        const fromB = add(add(pair, 'div', 'rnN old'), 'b'); add(pair, 'i', null, '→'); const toB = add(add(pair, 'div', 'rnN new'), 'b')
+        fromB.parentNode.insertBefore(Object.assign(document.createElement('small'), { textContent: '更名前' }), fromB); toB.parentNode.insertBefore(Object.assign(document.createElement('small'), { textContent: '更名後' }), toB)
+        const cost = add(step2, 'div', 'rnCost')
+        const tip2 = add(step2, 'div', 'lgTip')
+        const btns = add(step2, 'div', 'rnBtns')
+        const back = add(btns, 'button', 'btn', '返回修改'), ok = add(btns, 'button', 'btn big', '確認改名')
+        let busy = false, want = ''
         const upd = (msg) => {
             const c = chk(inp.value), same = c.ok && c.name === save.name
             tip.textContent = msg || (!inp.value ? '' : same ? NAME_WHY.same : c.ok ? '✓ 這個名稱可以使用' : c.msg)
             tip.className = 'lgTip' + (msg || (inp.value && (!c.ok || same)) ? ' bad' : c.ok ? ' ok' : '')
-            ok.disabled = busy || !c.ok || same
+            next.disabled = busy || !c.ok || same
+        }
+        const toStep = (n, msg) => { // n = 1 輸入、2 確認；從確認畫面退回時保留輸入的名稱，錯誤訊息顯示在輸入框下
+            step1.classList.toggle('hidden', n !== 1); step2.classList.toggle('hidden', n !== 2)
+            if (n === 1) { upd(msg); setTimeout(() => inp.focus(), 30) } else { tip2.textContent = ''; tip2.className = 'lgTip'; ok.disabled = false; ok.textContent = '確認改名'; back.disabled = false; setTimeout(() => ok.focus(), 30) }
         }
         inp.oninput = () => upd()
-        inp.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter' && !ok.disabled) ok.onclick() }
-        ok.onclick = async () => {
+        inp.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter' && !e.isComposing && !next.disabled) next.onclick() }
+        next.onclick = () => {
             const c = chk(inp.value); if (!c.ok || c.name === save.name) return upd()
+            want = c.name; fromB.textContent = save.name; toB.textContent = c.name
+            cost.textContent = `將消耗 1 張更名卷軸（目前持有 ${bagCount('rename')} 張）。按「返回修改」或關閉視窗不會消耗。`
+            inp.blur(); toStep(2)
+        }
+        back.onclick = () => { if (!busy) toStep(1) }
+        step2.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Escape' && !busy) { e.preventDefault(); toStep(1) } }
+        ok.onclick = async () => {
+            if (busy) return
+            const c = chk(want); if (!c.ok || c.name === save.name) return toStep(1)
+            if (!bagCount('rename')) return toStep(1, NAME_WHY.noitem)
             const old = save.name
-            if (!acct) { if (!takeItem('rename', 1)) return upd(NAME_WHY.noitem); save.name = c.name; persist() }
+            if (!acct) { if (!takeItem('rename', 1)) return toStep(1, NAME_WHY.noitem); save.name = c.name; persist() }
             else {
-                busy = true; ok.textContent = '改名中…'; upd()
+                busy = true; ok.textContent = '改名中…'; ok.disabled = back.disabled = true
                 let r
                 try {
                     for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await new Promise((f) => setTimeout(f, 200)) }
                     r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('rename_with_item', { p_name: c.name, p_rev: ACCT.rev })
                 } catch (e) { console.warn('rename', e); r = { ok: false, reason: 'net' } }
-                busy = false; ok.textContent = '確定改名'
-                if (!r.ok) { upd(r.reason === 'taken' ? `「${c.name}」已經有人使用了，請換一個` : NAME_WHY[r.reason] || NAME_WHY.net); if (r.reason === 'stale') cloudPush(); return }
+                busy = false
+                if (!r.ok) { // 沒有改名成功＝伺服器沒有扣卷軸：名稱類的問題回到輸入畫面重填；連線、同步這類暫時的問題留在確認畫面再按一次
+                    const msg = r.reason === 'taken' ? `「${c.name}」已經有人使用了，請換一個` : NAME_WHY[r.reason] || NAME_WHY.net
+                    if (r.reason === 'stale') cloudPush()
+                    if (r.reason === 'net' || r.reason === 'stale' || r.reason === 'restart' || r.reason === 'ops') { toStep(2); tip2.textContent = msg + '（更名卷軸沒有消耗）'; tip2.className = 'lgTip bad'; return }
+                    return toStep(1, msg)
+                }
                 takeItem('rename', 1); save.name = r.name; ACCT.name = r.name; ACCT.rev = r.rev; persist(); putMeta()
             }
             show('#info', false); $('#nameIn').value = save.name
             tone(523, 0.12, 'triangle', 0.09); tone(784, 0.25, 'triangle', 0.09, 0, 0.12)
             gearToast(`角色名稱已從「${old}」改為「${save.name}」。`); renderGear(); NET.acc = Math.max(NET.acc, 0)
         }
-        upd(); setTimeout(() => inp.focus(), 50)
+        toStep(1)
     })
 }
 // 舊標題畫面（帳號系統公開前，一般玩家看到的）：名字直接從輸入框拿
@@ -14683,7 +14722,13 @@ for (const id of ['#bchatSend', '#bchatX']) $(id).addEventListener('pointerdown'
 $('#btnMute').onclick = () => setMute(!save.mute)
 $('#btnShopClose').onclick = () => show('#shop', false)
 $('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over', false); playBgm('battle'); banner('無盡模式') }
-$('#btnDash').addEventListener('pointerdown', (e) => { e.preventDefault(); dash() })
+// 翻滾鍵（2026-12-19 封測回饋：iPhone 15 橫向點不到）：觸控直接聽按鈕自己的 touchstart（另一根手指正按著搖桿時，
+// iOS 不一定把第二根手指轉成 pointerdown），滑鼠、觸控筆走 pointerdown；兩個都到的話同一下只算一次。點擊範圍見 style.css 的 #btnDash::before。
+let dashTap = 0
+const dashGo = () => { const n = performance.now(); if (n - dashTap < 250) return; dashTap = n; dash() }
+const dashPress = (e) => { if (e.cancelable) e.preventDefault(); dashGo() }
+$('#btnDash').addEventListener('touchstart', dashPress, { passive: false })
+$('#btnDash').addEventListener('pointerdown', dashPress)
 $('#btnMute').classList.toggle('off', save.mute)
 
 window.addEventListener('keydown', (e) => {
@@ -14744,6 +14789,19 @@ const hasTouch = 'ontouchstart' in window
 const joyOK = () => state === 'play' || (state === 'town' && !townBusy())
 function joyStart(id, x, y, touch) { joy.on = true; joy.touch = touch; joy.id = id; joy.ox = joy.x = x; joy.oy = joy.y = y }
 function joyStop() { joy.on = false; joy.id = -1 }
+// 手機直向的搖桿（2026-12-19 封測回饋：直向左右空間窄，搖桿的移動幅度太小）：推滿只要 34px（橫向 46）、死區 5px（橫向 8），
+// 一碰就有兩成速度、推到一半約七成。
+// 圓心固定（2026-12-19 創辦人決定，取代同日的「圓心跟著手指走」）：手指碰下去的位置就是圓心，直到放開都不移動；拖出圈外只是維持全速、方向照手指，不重新定位。
+// 搖桿靈敏度（設定 → 戰鬥「🕹 搖桿靈敏度」，save.set.joy 1～10、預設 5，跟著帳號同步；手機直向、橫向都適用）：
+//   只改「手指推多遠就全速」＝基準距離 × JOY_K（5＝原本的手感；10＝三成距離：直向約 10px、橫向約 14px；1＝1.5 倍）。死區跟著縮（最少 3px）。
+//   角色的移動速度上限不變，只是更快達到。
+//   桌機滑鼠拖曳的搖桿不受影響（46px 線性）。每幀只讀數字，不建立物件。
+const JOY_P = { r: 34, dz: 5, m0: 0.2, ex: 0.8 }
+const JOY_K = [1.5, 1.35, 1.22, 1.1, 1, 0.85, 0.7, 0.56, 0.43, 0.3]
+const joyLv = () => joyOf(save && save.set ? save.set.joy : 5)
+const joyPort = () => joy.touch && innerHeight > innerWidth
+const joyR = () => (joy.touch ? (joyPort() ? JOY_P.r : 46) * JOY_K[joyLv() - 1] : 46)
+const joyDz = () => (joy.touch ? Math.max(3, (joyPort() ? JOY_P.dz : 8) * JOY_K[joyLv() - 1]) : 8)
 const touchSync = (e) => {
     if (!joy.on || !joy.touch) return
     let t = null; for (const x of e.touches) if (x.identifier === joy.id) t = x
@@ -14753,8 +14811,11 @@ for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.a
 cv.addEventListener('touchstart', (e) => {
     touchMode = true
     const ae = document.activeElement; if (ae && ae.tagName === 'INPUT') ae.blur()
+    const t = e.changedTouches[0]
+    // 戰鬥中一根手指按著搖桿時，另一根手指點一下戰場＝翻滾（2026-12-19 封測回饋：手機不必伸到右下角找按鈕，直向、橫向都一樣）
+    if (joy.on && joy.touch) { if (state === 'play' && t && t.identifier !== joy.id) dashGo(); return }
     if (!joyOK() || joy.on) return // 第二根手指不搶走搖桿（過期的搖桿已在上面的 touchSync 被清掉）
-    const t = e.changedTouches[0]; joyStart(t.identifier, t.clientX, t.clientY, true)
+    joyStart(t.identifier, t.clientX, t.clientY, true)
 }, { passive: true })
 cv.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' && hasTouch) return // 觸控交給上面的 Touch 事件
@@ -15720,7 +15781,50 @@ function render() {
         if (left <= 0) G.say = null
         else { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = Math.min(1, left / 300); if (q.by === undefined) q.by = $('#banner').getBoundingClientRect().bottom + 50; bubble(q.s, clamp((q.x - L) * z / DPR, 96, W - 96), clamp((q.y - T) * z / DPR, performance.now() < bannerEnd ? Math.max(150, q.by) : 150, H - 150)); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; ctx.setTransform(1, 0, 0, 1, 0, 0) }
     }
+    if (state === 'play' || state === 'watch') bossPoint(L, T)
     if (state === 'play') drawJoy()
+}
+// 王的畫面外方向提示（2026-12-19 封測回饋：跑太遠找不到 2:30 的小王、5:00 的大王）
+// 王還活著、而且不在畫面裡時，在畫面邊緣（避開上方血條、下方操作鍵）畫一枚指向王的徽章：
+//   大王＝金框紅底、金色王冠，小王＝銀框暗紅底、銀色王冠；外側的箭頭指著王，會輕輕往外推、徽章脈動。王走進畫面或倒下就不畫。
+// 只影響畫面：不改王的出現時間、移動與數值；每幀只算座標，不建立物件、不發網路請求。團本王有自己的介面，不畫。
+function bossPoint(L, T) {
+    let n = 0
+    for (const e of G.enemies) {
+        if (!e.d || !e.d.boss || e.d.raid || e.hp <= 0) continue
+        const bx = (e.x - L) * ZOOM, by = (e.y - T) * ZOOM, top = by - 60 * ZOOM * (e.scale || 1)
+        if (bx > -10 && bx < W + 10 && by > 0 && top < H) continue // 王身上任何一塊在畫面裡就不提示
+        if (!n++) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.imageSmoothingEnabled = true }
+        const big = e.tier === 2, tt = performance.now() / 1000
+        // 可以放徽章的範圍：上方留給血條與王的血條、下方留給搖桿／技能鍵
+        const x0 = 52, x1 = W - 52, y0 = Math.min(128, H * 0.24), y1 = H - Math.min(hasTouch ? 132 : 104, H * 0.22) // 橫向手機高度只有 360 左右：上下的留白跟著畫面高度縮
+        const cx = W / 2, cy = H / 2, dx = bx - cx, dy = (by - 30 * ZOOM) - cy
+        let k = Infinity
+        if (dx) k = Math.min(k, ((dx > 0 ? x1 : x0) - cx) / dx)
+        if (dy) k = Math.min(k, ((dy > 0 ? y1 : y0) - cy) / dy)
+        if (!(k > 0) || k === Infinity) continue
+        const px = cx + dx * k, py = cy + dy * k, a = Math.atan2(dy, dx)
+        const r = big ? 19 : 16, pul = 1 + 0.07 * Math.sin(tt * 6), push = 3 + 3 * Math.sin(tt * 6)
+        const rim = big ? '#f3c75a' : '#c9ced6', fill = big ? '#7a1712' : '#4a1d1a'
+        ctx.save(); ctx.translate(px, py)
+        // 箭頭（徽章外側）
+        ctx.save(); ctx.rotate(a); ctx.translate(r + 4 + push, 0)
+        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.moveTo(13, 1.5); ctx.lineTo(-1, -9); ctx.lineTo(-1, 12); ctx.closePath(); ctx.fill()
+        ctx.fillStyle = big ? '#ff5a3c' : '#e8834a'; ctx.strokeStyle = '#2a0d08'; ctx.lineWidth = 2
+        ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-2, -10); ctx.lineTo(-2, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore()
+        // 光暈＋徽章
+        ctx.scale(pul, pul)
+        ctx.fillStyle = big ? 'rgba(255,90,40,0.28)' : 'rgba(255,140,90,0.18)'; ctx.beginPath(); ctx.arc(0, 0, r + 7 + 2 * Math.sin(tt * 6), 0, TAU); ctx.fill()
+        ctx.fillStyle = fill; ctx.strokeStyle = '#1a0d06'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); ctx.fill()
+        ctx.strokeStyle = rim; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r - 1, 0, TAU); ctx.stroke()
+        // 王冠
+        const s = r / 19
+        ctx.fillStyle = rim; ctx.strokeStyle = '#2a1408'; ctx.lineWidth = 1.5
+        ctx.beginPath(); ctx.moveTo(-10 * s, 6 * s); ctx.lineTo(-11 * s, -6 * s); ctx.lineTo(-5 * s, 0); ctx.lineTo(0, -9 * s); ctx.lineTo(5 * s, 0); ctx.lineTo(11 * s, -6 * s); ctx.lineTo(10 * s, 6 * s); ctx.closePath(); ctx.fill(); ctx.stroke()
+        ctx.fillStyle = big ? '#ff4636' : '#8fd0ff'; ctx.beginPath(); ctx.arc(0, 2 * s, 2.2 * s, 0, TAU); ctx.fill()
+        ctx.restore()
+    }
+    if (n) ctx.imageSmoothingEnabled = false
 }
 // 巫妖王的狀態：儀式中的無敵（腳下魂火環＋護罩）、破綻（金色閃框）。觀戰端從快照的王旗標讀
 const lichSh = (o) => (G.ghost ? !!(G.boss && G.boss.sh) : !!o.shield)
@@ -16752,7 +16856,7 @@ const NAME_WHY = {
     empty: '請輸入角色名稱', space: '名稱不能有空白', charset: '只能使用中文、英文字母與數字', short: '名稱太短：至少 2 個中文字或 4 個英數字',
     long: '名稱太長：最多 7 個中文字或 14 個英數字', digits: '名稱不能只有數字', gm: '名稱不能以 GM 開頭或結尾', reserved: '名稱包含系統保留字',
     bad: '名稱包含不雅或不當的字詞', taken: '這個名稱已經有人使用了，請換一個', named: '這個帳號已經有角色名稱，改名請聯絡 GM', banned: '此帳號已被停權', net: '連不上伺服器，請稍後再試', same: '新名稱和現在的名稱一樣', noitem: '背包裡沒有【更名卷軸】',
-    stale: '進度還在同步，請稍等幾秒再試一次', unnamed: '請先建立角色名稱'
+    stale: '進度還在同步，請稍等幾秒再試一次', unnamed: '請先建立角色名稱', restart: '遊戲已更新，請重新整理頁面後再試', ops: '這項功能暫時維護中，請稍後再試'
 }
 // ───────────────────────── character creation / class showcase（選角畫面・職業展示廳） ─────────────────────────
 // 新玩家第一次進遊戲的建立角色畫面，同時也是職業展示廳：背景就是真正的戰鬥引擎（G.demo = true），
