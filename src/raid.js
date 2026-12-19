@@ -582,6 +582,7 @@ window.OLRaid = function (E) {
         if (str.length < 18 || str.slice(0, 16) !== mac(B.mk, k + '|' + body)) { B.bad++; return } // 簽章不對：不是隊員送的（或被竄改），丟掉
         let a; try { a = JSON.parse(body) } catch (_) { return }
         if (k === 'p') {
+            if (a && !Array.isArray(a) && typeof a === 'object') { if (a.c && typeof a.c === 'object' && E.partyIn) E.partyIn(a.c); return } // 隊伍聊天（2026-12-19）：裡面是一則簽章的聊天訊息，交給聊天的驗章流程；舊版只收陣列，會略過
             if (!Array.isArray(a)) return
             const s = a[0] | 0, m = B.mates[s]; if (!m || s === B.me) return
             const sq = +a[13] || 0; if (sq <= (m.sq || 0)) return; m.sq = sq // 序號只會遞增：重播的舊封包無效
@@ -644,6 +645,8 @@ window.OLRaid = function (E) {
             }
         }
     }
+    // 隊伍聊天：用團本房間的頻道（隊員才有房間金鑰），內容是簽章過的聊天訊息（名字、禁言、封鎖照聊天的規則）
+    function say(m) { const c = E.net(); if (!B || !B.tk || !c || !c.online) return false; sealPub(c, 'p', JSON.stringify({ c: m })); return true }
     function pubMe() {
         const c = E.net(); if (!c || !c.online) return
         const G = E.G, p = G.p
@@ -1533,7 +1536,7 @@ window.OLRaid = function (E) {
     return {
         R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
         invite, why, poke: () => { R.pollT = 99 }, // 戰友：一鍵邀請、收到邀請提示時下一秒就查
-        msg, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold, crew: () => (B ? nOn() : 0),
+        msg, say, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold, crew: () => (B ? nOn() : 0),
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter }
     }
 }

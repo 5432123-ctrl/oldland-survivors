@@ -60,5 +60,19 @@ function masker(words) {
 // 同一個字連續超過 6 個只留 6 個（「啊啊啊啊……」「！！！！！」這類洗版）
 function collapse(text) { return Array.from(String(text)).reduce((a, ch) => { const n = a.length; if (n >= 6 && a.slice(n - 6).every((x) => x === ch)) return a; a.push(ch); return a }, []).join('') }
 
-W.OL_SOC = { ready, genKey, sign, verify, shape, fits, check, masker, normWord, collapse, b64u, ub64u }
+// ── 私訊加密（2026-12-19）：每次開頁另外產生一把 ECDH P-256 金鑰（私鑰不能匯出）。公鑰用聊天簽章背書後交給對方（game.js 的 dmHello），
+//    雙方各自算出同一把 AES-GCM 金鑰：私訊只有兩個人解得開，中繼與旁人只看得到「有人傳了一則私訊給某個大廳代號」。
+const DH = { name: 'ECDH', namedCurve: 'P-256' }
+async function genDh() {
+    const k = await subtle().generateKey(DH, false, ['deriveKey'])
+    return { priv: k.privateKey, pub: b64u(new Uint8Array(await subtle().exportKey('raw', k.publicKey))) }
+}
+async function dhKey(priv, pub) {
+    const p = await subtle().importKey('raw', ub64u(pub), DH, false, [])
+    return subtle().deriveKey({ name: 'ECDH', public: p }, priv, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+}
+async function seal(key, str) { const iv = W.crypto.getRandomValues(new Uint8Array(12)); return { iv: b64u(iv), c: b64u(new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, key, enc.encode(str)))) } }
+async function unseal(key, iv, c) { try { return new TextDecoder().decode(await subtle().decrypt({ name: 'AES-GCM', iv: ub64u(iv) }, key, ub64u(c))) } catch (_) { return null } }
+
+W.OL_SOC = { ready, genKey, sign, verify, shape, fits, check, masker, normWord, collapse, b64u, ub64u, genDh, dhKey, seal, unseal }
 })()
