@@ -47,6 +47,14 @@ node tools/test-wb.mjs                              # 資料庫（PGlite）：�
 - 數值：v2 只採用 `'wb'.sim` 的排程欄位（gather、intro、limit、late、cap、bots、botDps），自己的數值放 `'wb'.sim.v2`（因為 Beta 與內測服共用資料庫，而內測服還是 v1.20.0）。Beta 的測試場可以指定 `perHp`。
 - VPS：只有 Beta 用新程式——`/opt/oldland-wb-beta`（四個檔案）＋ `/etc/systemd/system/oldland-wb@beta.service.d/v2.conf`（ExecStart 改掛這個資料夾）。int／play 仍是 `/opt/oldland-wb`。換正式版時：把四個檔案放進 `/opt/oldland-wb`、刪掉 drop-in、三個服務分別在沒有場次時重啟。
 
+### v2.1（2026-12-20，Beta ?v=294）
+
+- 吐息：動作圖裡的火焰已經拿掉（`build-drg2.py` 的 `FIRE` 方框＋`unfire`），`drg2.json` 的 `mouth` 是五個方向的嘴（相對腳底）；用戶端 `mouth()` 算出世界座標，`fx_jet` 從嘴接到判定範圍的盡頭。噴火時伺服器每拍把古龍朝向轉到火焰的方向（`brTick`），快照的方向＝火焰。`'br'` 事件第 13、14 個值＝判定半寬（弧度）、是否旋轉噴火。
+- 旋轉噴火 `spin`：第二階段起，人散在四周（近身＋遠處 < 全體）才用；冷卻見 `cd0.spin`／`cdk.spin`、傷害 `dmg.spin`。
+- 討伐輪次：`wave`（預設 900 秒）一到古龍退回崖邊 `rest`（60 秒）癒合後再戰，`limit`（3275）內打幾次算幾次；休息中傷害不採計。快照 `wv: [第幾次, 開始秒數, wave]`、事件 `wv`／`wvs`／`wwarn`。資料庫 `'wb'.sim2` 只給 Beta（活動時段 limit 3275、最後進場 late 3200），內測服的每週場仍是 `'wb'.sim`。
+- 特效：`python -I tools/worldboss/build-vfx.py`（PixelLab vfx_workbench 的匯出 → `assets/v2/wb/fx_*.png`＋`fx.json`）；音效 `assets/audio/wb-*.mp3`、戰場音樂 `wb-dragon.mp3`（BGM 鍵 `wb`）。
+- 本機：`/__wb/go?...&wave=100&rest=25` 可以把一次討伐縮短來看輪次。
+
 ## VPS 上的服務（Beta）——2026-12-20 創辦人同意後安裝
 
 服務和 mosquitto 在同一台主機，直接連本機入口（`ws://127.0.0.1:9011`，mount_point `int/`），**不改 mosquitto、Caddy 的設定，不碰 LiveKit 與 n8n**。主題形狀沿用團本的 `r/<代號>/p|s`，流量保護外掛原本就放行。用 `node:22-alpine` 容器執行（主機不安裝 Node）：記憶體上限 256 MB、CPU 半顆、唯讀檔案系統、不帶任何權限（`--cap-drop ALL`）。
