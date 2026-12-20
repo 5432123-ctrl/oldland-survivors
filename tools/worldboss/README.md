@@ -40,6 +40,13 @@ node tools/test-wb-sim.mjs [人數] [每人每秒傷害]   # 模擬快轉：節�
 node tools/test-wb.mjs                              # 資料庫（PGlite）：排程、進場、結算、領獎
 ```
 
+## v2（2026-12-20，Beta 演練中）
+
+- 古龍會走動：快照多一個 `b: [x, y, 方向 0–7, 動作, 動作已進行秒數, 動作長度, 目標]`；動作名稱在 `src/wbdef.js` 的 `D.ACT`，障礙物在 `D.OBS`（`[x, y, 半徑, 圖]`，伺服器的古龍與用戶端的走位都避開）。
+- 古龍動作圖：`python -I tools/worldboss/build-drg2.py 素材包/世界BOSS/drg/Idle assets/v2/wb`（PixelLab 角色 `0774e7f1-…`）；預覽 `drg-preview.py`。
+- 數值：v2 只採用 `'wb'.sim` 的排程欄位（gather、intro、limit、late、cap、bots、botDps），自己的數值放 `'wb'.sim.v2`（因為 Beta 與內測服共用資料庫，而內測服還是 v1.20.0）。Beta 的測試場可以指定 `perHp`。
+- VPS：只有 Beta 用新程式——`/opt/oldland-wb-beta`（四個檔案）＋ `/etc/systemd/system/oldland-wb@beta.service.d/v2.conf`（ExecStart 改掛這個資料夾）。int／play 仍是 `/opt/oldland-wb`。換正式版時：把四個檔案放進 `/opt/oldland-wb`、刪掉 drop-in、三個服務分別在沒有場次時重啟。
+
 ## VPS 上的服務（Beta）——2026-12-20 創辦人同意後安裝
 
 服務和 mosquitto 在同一台主機，直接連本機入口（`ws://127.0.0.1:9011`，mount_point `int/`），**不改 mosquitto、Caddy 的設定，不碰 LiveKit 與 n8n**。主題形狀沿用團本的 `r/<代號>/p|s`，流量保護外掛原本就放行。用 `node:22-alpine` 容器執行（主機不安裝 Node）：記憶體上限 256 MB、CPU 半顆、唯讀檔案系統、不帶任何權限（`--cap-drop ALL`）。
