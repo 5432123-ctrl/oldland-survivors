@@ -283,7 +283,8 @@ begin
                 insert into public.wb_events (env, kind, t0, cfg) values (env0, 'weekly', t, coalesce(c -> 'sim', '{}'::jsonb)) on conflict (env, t0) do nothing;
             end if;
         end if;
-        select * into e from public.wb_events where env = env0 and state = 'sched' order by t0 limit 1;
+        -- 'open' 但還沒有人進場、開場不到 4 分鐘：服務在「登記金鑰鏈 → 裂隙打開」之間重啟（沒有存檔點），可以重新接手，不要讓這一場作廢
+        select * into e from public.wb_events w where w.env = env0 and (w.state = 'sched' or (w.state = 'open' and w.t0 > now() - interval '4 minutes' and not exists (select 1 from public.wb_joins j where j.ev = w.id))) order by w.t0 limit 1;
         if not found then return jsonb_build_object('ok', true, 'ev', null); end if;
         return jsonb_build_object('ok', true, 'ev', jsonb_build_object('id', e.id, 'left', round(extract(epoch from e.t0 - clock_timestamp())::numeric, 1), 'kind', e.kind), 'sim', e.cfg);
     end if;
@@ -291,7 +292,7 @@ begin
     select * into e from public.wb_events where id = id0 and env = env0 for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
     if p_what = 'open' then
-        if e.state <> 'sched' then return jsonb_build_object('ok', false, 'reason', 'state'); end if;
+        if e.state <> 'sched' and not (e.state = 'open' and e.t0 > now() - interval '4 minutes' and not exists (select 1 from public.wb_joins j where j.ev = e.id)) then return jsonb_build_object('ok', false, 'reason', 'state'); end if;
         if coalesce(p_arg ->> 'secret', '') !~ '^[0-9a-f]{32,96}$' or coalesce(p_arg ->> 'anchor', '') !~ '^[0-9a-f]{32}$' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
         update public.wb_events set state = 'open', secret = p_arg ->> 'secret', anchor = p_arg ->> 'anchor', hz = least(greatest(coalesce((p_arg ->> 'hz')::integer, 8), 1), 30), st_at = now() where id = e.id;
         return jsonb_build_object('ok', true, 'left', round(extract(epoch from e.t0 - clock_timestamp())::numeric, 1));
