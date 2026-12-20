@@ -221,6 +221,7 @@ export class WbSim {
         const wings = (this.pt[2] <= 0 ? 1 : 0) + (this.pt[3] <= 0 ? 1 : 0)
         this.airMax = this.C.air - wings * this.C.airWing
         this.bzN = Math.max(1, Math.ceil(this.targets().length / this.C.bzPer))
+        this.bzK = clamp(this.targets().length, 1, 4) // 人很少的場次（不到 4 人）：要充滿的座數＝人數，一個人也拉得下來
         this.emit('fly', this.airMax, this.bzN)
     }
     air(dt) {
@@ -245,7 +246,7 @@ export class WbSim {
             if (c >= need) { this.bz[i] = Math.min(1, this.bz[i] + dt / C.bzSec); for (const p of who) p.bzS += dt; if (this.bz[i] >= 1) { this.emit('bzf', i); if (!this.bzW) this.bzW = this.t + C.bzWin } }
             else this.bz[i] = Math.max(0, this.bz[i] - dt * 0.05)
         }
-        if (this.bz.every((v) => v >= 1)) return this.crash()
+        if (this.bz.filter((v) => v >= 1).length >= (this.bzK || 4)) return this.crash()
         if (this.bzW && this.t >= this.bzW) { this.bz = [0, 0, 0, 0]; this.bzW = 0; this.emit('bzx') } // 沒趕上：鎖鏈鬆脫，全部重來
         if (this.modeT >= this.airMax) { this.setMode('j'); this.bz = [0, 0, 0, 0]; this.bzW = 0; this.emit('judge', 4, C.dmg.judge) }
     }
@@ -268,7 +269,7 @@ export class WbSim {
             q: ++this.q, st: this.st, t: +this.t.toFixed(2), hp: Math.max(0, Math.round(this.hp)), mx: Math.round(this.mx), ph: this.ph, m: this.mode, mt: +this.modeT.toFixed(1),
             pt: [Math.round(this.pt[1] * 1000), Math.round(this.pt[2] * 1000), Math.round(this.pt[3] * 1000)], pl, ev: this.ev
         }
-        if (this.mode === 'a') { s.bz = this.bz.map((v) => Math.round(v * 100)); s.bw = this.bzW ? +(this.bzW - this.t).toFixed(1) : 0; s.bn = this.bzN; s.am = this.airMax }
+        if (this.mode === 'a') { s.bz = this.bz.map((v) => Math.round(v * 100)); s.bw = this.bzW ? +(this.bzW - this.t).toFixed(1) : 0; s.bn = this.bzN; s.bk = this.bzK || 4; s.am = this.airMax }
         if (this.vuT > this.t) s.vu = [this.vu, +(this.vuT - this.t).toFixed(1)]
         if (this.heartT > this.t) s.ht = +(this.heartT - this.t).toFixed(1)
         return s

@@ -37,7 +37,7 @@ sp(['tools/worldboss/wb-server.mjs', '--mqtt', `ws://127.0.0.1:${MQ}`, '--base',
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.woff2': 'font/woff2' }
 const CFG = `window.OL_CONFIG = { supabaseUrl: 'http://localhost:${PG}', supabaseKey: 'mock', accountsPublic: true, epoch: 2, env: 'internal', lobby: 'town1', label: '本機', beta: true, mqtt: '', mqttOn: '' }
 ;(function () { const WS = window.WebSocket; window.WebSocket = function (u, p) { if (/emqx|hivemq|mqtt\\.oldland/.test(u)) u = 'ws://localhost:${MQ}/mqtt?inst=web'; return p ? new WS(u, p) : new WS(u) }; window.WebSocket.prototype = WS.prototype; for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) window.WebSocket[k] = WS[k] })()`
-let botProc = null
+let botProc = null; const BOT = {} // 機器人帳號（位置 → 帳號），每一場重複使用
 async function go(q) {
     const out = {}
     await fetch(`http://127.0.0.1:${PG}/__role?email=tester@example.com&role=tester`).catch(() => { })
@@ -55,8 +55,8 @@ async function go(q) {
             if (!secret) { return log('[dev] 場次沒有打開（服務沒有在跑？）') }
             const CLS = ['knight', 'mage', 'archer', 'samurai', 'paladin', 'darkknight', 'archmage', 'warlock', 'sharpshooter', 'kensei'], map = {}
             for (let i = 0; i < bots; i++) {
-                const slot = 50 - bots + i, id = (await sql(`insert into auth.users (email, is_anonymous) values ('', true) returning id`))[0].id
-                await sql(`insert into public.profiles (id, name) values ('${id}', '勇者${String(slot).padStart(2, '0')}') on conflict (id) do update set name = excluded.name`)
+                const slot = 50 - bots + i, id = BOT[slot] || (BOT[slot] = (await sql(`insert into auth.users (email, is_anonymous) values ('', true) returning id`))[0].id)
+                await sql(`insert into public.profiles (id, name) values ('${id}', '勇者${String(slot).padStart(2, '0')}') on conflict (id) do nothing`)
                 await sql(`insert into public.wb_joins (ev, user_id, slot, name, cls, skin, sg) values ('${ev}', '${id}', ${slot}, '勇者${String(slot).padStart(2, '0')}', '${CLS[i % CLS.length]}', '', 0)`)
                 map[slot] = id
             }

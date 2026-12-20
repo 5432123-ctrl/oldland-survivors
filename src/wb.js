@@ -10,7 +10,7 @@
         const { D, ed, macKey, mac, chainStep, packIn } = DEF, ST = D.ST, $ = E.$, clamp = E.clamp, TAU = Math.PI * 2, tdec = new TextDecoder()
         const lerp = (a, b, k) => a + (b - a) * k, smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }, fr = (x) => x - Math.floor(x), hsh = (i) => fr(Math.sin(i * 127.1 + 3.7) * 43758.5453)
         const BX = D.boss[0], BY = D.boss[1], SC = D.SC
-        const ZF = 0.7 // 戰鬥中的鏡頭倍率（拉遠：古龍很大）
+        let ZF = 0.7 // 戰鬥中的鏡頭倍率（拉遠：古龍很大；手機橫向畫面矮，拉遠少一點，自己的角色才不會太小）
         const RIFT = { x: 950, y: 700 } // 村莊廣場（噴水池南側）
         const TIER = ['', '討伐者', '勇者', '英雄'], TITLE = { dmg: '破軍', mech: '鎮龍者', res: '不倒者', last: '最後一擊' }
         const WHY = { banned: '帳號已被停權。', restart: '伺服器已經更新，請重新整理頁面。', ops: '活動維護中，暫時不能進入。', off: '血月降臨目前沒有開放。', need: '要先通關「哥布林之夜・普通」才能參加血月降臨。',
@@ -43,7 +43,7 @@
         function phase() {
             const s = sched(); if (!s) return 'none'
             const t = now(), end = s.t0 + (s.gather + s.intro + s.late) * 1000
-            if (t < s.t0 - 86400000) return 'none'
+            if (t < s.t0 - 115200000) return 'none' // 前一天中午（開場前 32 小時）起，活動徽章顯示倒數
             if (t < s.t0 - s.pre * 1000) return 'far'
             if (t < s.t0) return 'pre'
             if (t < end && (s.live ? s.state !== 'sched' || t < s.t0 + 90000 : t < s.t0 + 90000)) return 'open'
@@ -69,10 +69,10 @@
         function dom() {
             if ($('#wbChip')) return
             const st = document.createElement('style')
-            st.textContent = `#wbChip{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);z-index:6;padding:7px 16px;min-height:38px;border-radius:19px;border:1px solid #a3262a;background:linear-gradient(#3a0b10e8,#1a0508e8);color:#ffd9c8;font:bold 14px/1.2 inherit;letter-spacing:1px;box-shadow:0 0 14px #c8202a66;cursor:pointer;white-space:nowrap}
+            st.textContent = `#wbChip{position:absolute;pointer-events:auto;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);z-index:6;padding:7px 16px;min-height:38px;border-radius:19px;border:1px solid #a3262a;background:linear-gradient(#3a0b10e8,#1a0508e8);color:#ffd9c8;font:bold 14px/1.2 inherit;letter-spacing:1px;box-shadow:0 0 14px #c8202a66;cursor:pointer;white-space:nowrap}
 #wbChip.open{animation:wbPulse 1.6s infinite;border-color:#ff5a4a;color:#fff}#wbChip b{color:#ff8a70;margin-left:6px;font-variant-numeric:tabular-nums}
 @keyframes wbPulse{50%{box-shadow:0 0 26px #ff3a3acc}}
-#wbEnter{position:absolute;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-width:220px;min-height:52px;padding:10px 26px;border-radius:10px;border:2px solid #ff6a5a;background:linear-gradient(#7a1418,#3a070b);color:#fff;font:bold 18px inherit;letter-spacing:2px;box-shadow:0 0 22px #ff2a2a88;cursor:pointer}
+#wbEnter{position:absolute;pointer-events:auto;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-width:220px;min-height:52px;padding:10px 26px;border-radius:10px;border:2px solid #ff6a5a;background:linear-gradient(#7a1418,#3a070b);color:#fff;font:bold 18px inherit;letter-spacing:2px;box-shadow:0 0 22px #ff2a2a88;cursor:pointer}
 #wbCard{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#000a}
 #wbCard .wbc{position:relative;width:min(92vw,430px);max-height:92vh;overflow:auto;padding:18px 18px 16px;border:1px solid #8a2024;border-radius:12px;background:radial-gradient(circle at 50% 22%,#5a0d12,#16060a 72%);color:#f1dccb;text-align:center;box-shadow:0 0 50px #c8101888}
 #wbCard canvas{display:block;margin:0 auto 4px;width:min(60vw,240px);height:auto}#wbCard h2{margin:2px 0 4px;font-size:26px;letter-spacing:6px;color:#ffd0c0;text-shadow:0 0 14px #ff2a2a}
@@ -87,7 +87,7 @@
 #wbRes .loot{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}#wbRes .loot span{padding:5px 10px;border-radius:6px;background:#1c0c0e;border:1px solid #5a2a2a;font-size:13.5px}
 #wbRes .heart{margin:8px 0;padding:8px;border-radius:8px;background:radial-gradient(#6a0a12,#2a0508);color:#ffd0c0;font-weight:bold}#wbRes .note{font-size:12.5px;color:#b9988a;margin-top:6px}
 #wbRes button{margin-top:12px;min-height:48px;min-width:200px;border-radius:8px;border:1px solid #ff8a70;background:linear-gradient(#b0262a,#6a1014);color:#fff;font:bold 16px inherit;cursor:pointer}
-#wbCamp{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-height:50px;padding:8px 22px;border-radius:9px;border:1px solid #c9b48a;background:#2a2016ee;color:#ffe9c0;font:bold 16px inherit;cursor:pointer}
+#wbCamp{position:absolute;pointer-events:auto;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-height:50px;padding:8px 22px;border-radius:9px;border:1px solid #c9b48a;background:#2a2016ee;color:#ffe9c0;font:bold 16px inherit;cursor:pointer}
 @media (max-height:420px){#wbCard canvas{width:120px}#wbCard h2{font-size:20px}#wbCard .cd{font-size:26px}#wbCard p{font-size:13px;margin:3px 0}#wbEnter{bottom:calc(70px + env(safe-area-inset-bottom))}}`
             document.head.appendChild(st)
             const town = $('#town'), hud = $('#hud')
@@ -215,7 +215,7 @@
         // ───────────────────────── 戰場 ─────────────────────────
         function setup() {
             const G = E.G, J = W.next; W.next = null; dom()
-            G.raid = true; G.wb = true; G.pk = 0; G.gk = null
+            G.raid = true; G.wb = true; G.pk = 0; G.gk = null; ZF = E.H < 520 ? 0.84 : 0.7
             G.dg = Object.assign({}, G.dg, { name: '血月降臨・月蝕裂谷', ground: 'wb-none', props: [], floor: null, raid: true })
             G.df = Object.assign({}, G.df, { bg: '#0b0406', decal: null })
             B = {
@@ -451,8 +451,8 @@
                 tip('月蝕咆哮！衝擊波碰到你的瞬間翻滾', 2.4)
                 for (let i = 0; i < v[5]; i++) later(left + i * 0.9, () => { G.shake = Math.max(G.shake, 13); B.flash = Math.max(B.flash, 0.35); E.tone(55, 0.5, 'sawtooth', 0.16, -20); if (!p.dead && !B.ended) E.hurtPlayer(v[4], 'env') })
             }
-            else if (k === 'fly') { if (age > 4) return; tip(`古龍升空！四座鎮龍弩各站 ${v[4]} 人、撐滿 6 秒，把牠拉下來`, 6); B.anim = { k: 'roar', t: 0, dur: 1.4 }; E.tone(220, 1.2, 'sawtooth', 0.07, 300) }
-            else if (k === 'bzf') { if (age > 2) return; E.tone(660, 0.2, 'triangle', 0.08); E.tone(990, 0.35, 'triangle', 0.07, 0, 0.1); tip('鎮龍弩充滿一座！20 秒內充滿另外幾座', 2.5) }
+            else if (k === 'fly') { if (age > 4) return; tip(`古龍升空！到鎮龍弩的圈裡${v[4] > 1 ? '（每座 ' + v[4] + ' 人）' : ''}撐滿 6 秒，把牠拉下來`, 6); B.anim = { k: 'roar', t: 0, dur: 1.4 }; E.tone(220, 1.2, 'sawtooth', 0.07, 300) }
+            else if (k === 'bzf') { if (age > 2) return; E.tone(660, 0.2, 'triangle', 0.08); E.tone(990, 0.35, 'triangle', 0.07, 0, 0.1); if (B.S && (B.S.bk || 4) > 1) tip('鎮龍弩充滿一座！20 秒內充滿其他幾座', 2.5) }
             else if (k === 'bzx') { if (age > 2) return; tip('鎖鏈鬆脫了——四座鎮龍弩重新充能', 3) }
             else if (k === 'crash') { if (age > 3) return; B.dive = null; tip('', 0.1); E.banner('古龍墜地！全力輸出'); G.shake = Math.max(G.shake, 22); B.flash = Math.max(B.flash, 0.7); E.sfx('monster-landing', 1, 0); E.tone(50, 0.9, 'sawtooth', 0.18, -10); for (let i = 0; i < 5; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 520, y: BY + 30 + hsh(i + 3) * 60, t: -i * 0.06, k: 'claw' }) }
             else if (k === 'judge') { // 血月審判：[預警秒, 傷害]——只有月石柱的影子裡安全
@@ -646,7 +646,7 @@
             // 月蝕咆哮：從古龍擴散到全場的衝擊波
             if (B.roar) { const R = B.roar; let any = false; for (let i = 0; i < R.n; i++) { const u = (B.t - (R.at + i * R.gap) + 0.5) / 0.6; if (u < 0 || u > 1.2) { if (u < 0) any = true; continue } any = true; c.save(); c.translate(BX, BY); c.scale(1, D.YS); c.strokeStyle = `rgba(190,90,255,${0.75 * (1 - u / 1.2)})`; c.lineWidth = 30; c.beginPath(); c.arc(0, 0, u * 1500, 0, TAU); c.stroke(); c.restore() } if (!any) B.roar = null }
             // 俯衝：古龍沿著預警線掠過
-            if (B.dive) { const d = B.dive, u = (B.t - d.at + 0.25) / 1.5; if (u > 1.3) B.dive = null; else if (u >= 0 && u <= 1) { const ux = Math.cos(d.a), uy = Math.sin(d.a) * D.YS, x = d.x + ux * d.len * u, y = d.y + uy * d.len * u; c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(x, y, 190, 60, 0, 0, TAU); c.fill(); c.save(); c.translate(x, y - 90); c.rotate(Math.atan2(uy, ux) - Math.PI / 2); c.imageSmoothingEnabled = false; const z0 = B.pose.z; dragon(c, 0, 200, SC * 0.9, { wsx: 1 }); c.restore(); c.imageSmoothingEnabled = true; if (!d.sh) { d.sh = 1; G.shake = Math.max(G.shake, 8) } } }
+            if (B.dive) { const d = B.dive, u = (B.t - d.at + 0.25) / 1.5; if (u > 1.3) B.dive = null; else if (u >= 0 && u <= 1) { const ux = Math.cos(d.a), uy = Math.sin(d.a) * D.YS, x = d.x + ux * d.len * u, y = d.y + uy * d.len * u; c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(x, y, 190, 60, 0, 0, TAU); c.fill(); c.globalCompositeOperation = 'lighter'; for (let i = 1; i <= 4; i++) { c.fillStyle = `rgba(255,70,40,${0.1 - i * 0.02})`; c.beginPath(); c.ellipse(x - ux * i * 70, y - uy * i * 70 - 150, 210, 120, 0, 0, TAU); c.fill() } c.globalCompositeOperation = 'source-over'; c.imageSmoothingEnabled = false; dragon(c, x, y - 40, SC * 0.9, { wsx: 1 }); c.imageSmoothingEnabled = true; if (!d.sh) { d.sh = 1; G.shake = Math.max(G.shake, 8) } } }
             // 鎮龍弩與鎖鏈、月石柱
             if (S && S.st === ST.FIGHT) {
                 c.imageSmoothingEnabled = true
@@ -783,7 +783,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             const c = E.ctx, t = E.G.t
             if (o.drg) return draw()
             if (o.pil !== undefined && IM.pil) { c.imageSmoothingEnabled = false; const w = IM.pil.width * 1.15, h = IM.pil.height * 1.15; c.drawImage(IM.pil, o.x - w / 2, o.y - h + 26, w, h); if (B.judge) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.35 + 0.25 * Math.sin(t * 8); c.drawImage(IM.pil, o.x - w / 2, o.y - h + 26, w, h); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over' } return }
-            if (o.bz !== undefined && IM.bz) { c.imageSmoothingEnabled = false; const w = IM.bz.width, h = IM.bz.height; c.drawImage(IM.bz, o.x - w / 2, o.y - h + 34, w, h); return }
+            if (o.bz !== undefined && IM.bz) { c.imageSmoothingEnabled = false; const w = IM.bz.width, h = IM.bz.height; c.drawImage(IM.bz, o.x - w / 2, o.y - h + 16, w, h); return }
             if (o.pil !== undefined) { // 月石柱
                 c.fillStyle = '#2a2530'; c.fillRect(o.x - 20, o.y - 120, 40, 124); c.fillStyle = '#4a4458'; c.fillRect(o.x - 20, o.y - 120, 12, 124); c.fillStyle = '#8fb8ff'; c.globalAlpha = 0.5 + 0.3 * Math.sin(t * 2 + o.pil); c.fillRect(o.x - 5, o.y - 100, 10, 26); c.fillRect(o.x - 5, o.y - 62, 10, 12); c.globalAlpha = 1; c.fillStyle = '#1a1620'; c.fillRect(o.x - 26, o.y - 6, 52, 12); return
             }
@@ -821,7 +821,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
                 const n = S.pl.length / 5
                 if (S.st === ST.GATHER) info = `營地集結・${n} 人　${Math.max(0, Math.ceil(-B.t - B.intro))} 秒後古龍降臨`
                 else if (S.st === ST.INTRO) info = '血月降臨……'
-                else if (S.st === ST.FIGHT) info = (S.m === 'a' ? `升空中：鎮龍弩 ${S.bz ? S.bz.filter((v) => v >= 100).length : 0} / 4` + (S.bw > 0 ? `　剩 ${Math.ceil(S.bw)} 秒` : '') : S.m === 'c' ? '古龍墜地！虛弱 ×1.5' : S.m === 'j' ? '血月審判' : ['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][S.ph]) + `　・　${n} 人` + (B.limit - B.t < 60 ? '　⚠ 時間快到了' : '')
+                else if (S.st === ST.FIGHT) info = (S.m === 'a' ? `升空中：鎮龍弩 ${S.bz ? S.bz.filter((v) => v >= 100).length : 0} / ${S.bk || 4}` + (S.bw > 0 ? `　剩 ${Math.ceil(S.bw)} 秒` : '') : S.m === 'c' ? '古龍墜地！虛弱 ×1.5' : S.m === 'j' ? '血月審判' : ['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][S.ph]) + `　・　${n} 人` + (B.limit - B.t < 60 ? '　⚠ 時間快到了' : '')
                 else info = S.st === ST.WIN ? '討伐成功' : '古龍離去'
             }
             if (!c || !c.online) info = '⚠ 連線中斷，正在重新連線…'; else if (S && performance.now() - B.lastS > 4000 && !B.ended) info = '⚠ 戰場訊號中斷，等待恢復…'
@@ -831,6 +831,6 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
         function menu() { if (!B) return; if (B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開血月降臨？\n離開後可以在進場時間內從裂隙回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
         dom()
-        return { W, get B() { return B }, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv } }
+        return { W, get B() { return B }, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
     }
 })()
