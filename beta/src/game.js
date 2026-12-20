@@ -9955,7 +9955,7 @@ function netStart() {
     if (SEAT.kicked) return // 單一操作權：已被另一台裝置取代，不再連回大廳
     if (NET.c || !window.OLNet) return
     NET.since = performance.now(); NET.last = ''
-    NET.c = window.OLNet.create({ ...netAuth, base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
+    NET.c = window.OLNet.create({ ...netAuth, base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; seatListen(); seatTell(); if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {
@@ -10361,7 +10361,7 @@ function skEnsure() {
             if (r && r.ok && typeof r.kid === 'string') {
                 Object.assign(SK, { kid: r.kid, vid: String(r.vid || ''), n: String(r.n || ''), g: r.g | 0, m: +r.m || 0, exp: +r.exp || 0, skew: (+r.now || Date.now()) - Date.now(), why: '', chk: performance.now() })
                 NET.acc = 9 // 馬上送一次位置（帶新的金鑰代號）
-                seatTell() // 單一操作權：剛取代了另一個操作階段 → 通知舊裝置
+                seatListen(); seatTell() // 單一操作權：訂閱自己的提示頻道（被取代時收得到通知）；剛取代了另一個操作階段 → 通知舊裝置
                 if (SK.m && !SK.told) { SK.told = 1; chatImp(skWhy()) } else if (!SK.m) SK.told = 0
             } else {
                 const why = (r && r.reason) || 'err'; SK.why = why; SK.kid = ''
@@ -17376,7 +17376,10 @@ async function seatClaim(take) {
     SEAT.on = r.on !== false; SEAT.pend = false
     if (!SEAT.on) { SEAT.mine = false; return r }
     SEAT.mine = true; SEAT.kicked = false; SEAT.gen = r.gen | 0; SEAT.chkT = Date.now()
-    if (r.took) SEAT.tell = SEAT.gen // 取代了另一個操作階段：大廳連上後通知它
+    if (r.took) { // 取代了另一個操作階段：大廳連上後通知它。伺服器已讓這個帳號之前的聊天金鑰全部失效（包括這台之前登記的）→ 重新登記一把（登記成功時順便送出通知）
+        SEAT.tell = SEAT.gen; SEAT.tellN = 3 // 中繼不保證送達（QoS 0）：每 15 秒再送一次，共 3 次（舊裝置用世代去重）
+        if (SK.uid === ACCT.user.id) Object.assign(SK, { kid: '', exp: 0, next: 0 })
+    }
     return r
 }
 // 向伺服器確認操作權（最多 5 秒一次）；不是自己的就回到登入畫面
@@ -17411,17 +17414,20 @@ function seatKick(gen) {
     acctUI()
 }
 // 收到「這個帳號在別的地方進入遊戲了」的提示（大廳 f/<語音代號>）：世代比我新才向伺服器確認
-function seatHint(gen) { if (SEAT.mine && gen > SEAT.gen && Date.now() - SEAT.hintT > 3000) { SEAT.hintT = Date.now(); seatCheck() } }
+function seatHint(gen) { SEAT.hn = (SEAT.hn | 0) + 1; if (SEAT.mine && gen > SEAT.gen && Date.now() - SEAT.hintT > 3000) { SEAT.hintT = Date.now(); seatCheck() } } // hn：收到幾次（測試與排查用）
+// 訂閱自己的提示頻道 f/<語音代號>（戰友名單也會訂閱同一個；這裡不依賴戰友名單有沒有載入，被取代的通知一定收得到）。重新連線時連線會自己重訂
+function seatListen() { if (SEAT.on && NET.c && SK.vid) NET.c.sub('f/' + SK.vid) }
 // 通知舊裝置：大廳連上、知道自己的語音代號以後送一次（城鎮的 15 秒檢查也會補送）
 function seatTell() {
     if (!SEAT.tell || !SEAT.mine || !NET.c || !NET.c.online || !SK.vid) return
-    NET.c.pub('f/' + SK.vid, 'k' + SEAT.tell); SEAT.tell = 0
+    if (Date.now() - (SEAT.tellT || 0) < 10000) return // 剛送過（大廳連上與金鑰登記可能前後腳）
+    NET.c.pub('f/' + SK.vid, 'k' + SEAT.tell); SEAT.tellT = Date.now(); if (--SEAT.tellN <= 0) SEAT.tell = 0
 }
 if (OLA) {
     OLA.onMoved = (e) => { if (SEAT.mine || state !== 'menu') seatKick(e.gen) } // 登入畫面上（還沒進入遊戲）的請求被拒：這台本來就沒有操作權，不提示
     setInterval(() => {
         if (!SEAT.on || !SEAT.mine || document.hidden) return
-        seatTell()
+        seatListen(); seatTell()
         if (state === 'town' && Date.now() - (OLA.lastOk || 0) > 60000 && Date.now() - SEAT.chkT > 60000) seatCheck() // 城鎮閒置：一分鐘沒有任何請求才另外確認
     }, 15000)
     document.addEventListener('visibilitychange', () => { if (!document.hidden && SEAT.mine) { SEAT.chkT = 0; seatCheck() } }) // 從背景回來：確認一次（被取代就回到登入畫面，不會搶回來）
