@@ -66,7 +66,7 @@
         const omen = () => { const s = sched(), p = phase(); return !s ? 0 : p === 'pre' ? clamp(1 - (s.t0 - now()) / (s.pre * 1000), 0.08, 1) : p === 'open' || p === 'shut' ? 1 : 0 }
         function poll(force) {
             if (W.busy || !acct()) return
-            const p = phase(), every = p === 'open' || p === 'shut' ? 12000 : p === 'pre' ? 30000 : 300000
+            const p = phase(), every = (p === 'open' || p === 'shut' ? 20000 : p === 'pre' ? 30000 : 300000) * (W.jit || (W.jit = 0.85 + Math.random() * 0.3)) // 活動中 20 秒一次（T-W02 前 12 秒），每個人的間隔略有不同，不會同時問
             if (!force && performance.now() - W.at < every) return
             W.busy = true; W.at = performance.now()
             const t0 = Date.now()
@@ -885,9 +885,11 @@
                 if (X.heartAt && el > X.heartAt + 3.4) G.camO = null
             } else if (el > 3) G.camO = null
             // 領獎（戰鬥結束後才呼叫，一次）
-            if (!B.claimed && B.res && B.res.rw && el > (X.res === 'win' ? 4 : 2)) { B.claimed = true; E.wbClaim(B.id).then((r) => { if (B) { B.rw = r && r.ok ? r : { ok: false, reason: (r && r.reason) || 'net' }; if (r && r.ok && r.gear) r.gear.forEach((k, i) => { const it = E.ITEMS[k]; if (it) G.items.push({ type: 'fxbeam', q: clamp(it.q | 0, 0, 5), x: p.x + (i - (r.gear.length - 1) / 2) * 44, y: p.y + 60, t: -i * 0.25 }) }) } }) }
+            // 領獎排隊（T-W02）：伺服器給的間隔 × 自己在得獎名單裡的順序（再加一點隨機），大家錯開幾秒領，不要同一秒一起寫資料庫
+            if (B.res && B.res.rw && B.cqD == null) { const g = +B.res.cq || 0, i = (B.res.rows || []).filter((x) => x[1] > 0).findIndex((x) => x[0] === B.me); B.cqD = g > 0 && i > 0 ? Math.round(i * g + Math.random() * g) : 0; if (g > 0 && E.calm) E.calm(B.cqD + 12000) }
+            if (!B.claimed && B.res && B.res.rw && el > (X.res === 'win' ? 4 : 2) + B.cqD / 1000) { B.claimed = true; E.wbClaim(B.id).then((r) => { if (B) { B.rw = r && r.ok ? r : { ok: false, reason: (r && r.reason) || 'net' }; if (B.shown && document.querySelector('#wbRes')) { document.querySelector('#wbRes').remove(); result() } if (r && r.ok && r.gear) r.gear.forEach((k, i) => { const it = E.ITEMS[k]; if (it) G.items.push({ type: 'fxbeam', q: clamp(it.q | 0, 0, 5), x: p.x + (i - (r.gear.length - 1) / 2) * 44, y: p.y + 60, t: -i * 0.25 }) }) } }) }
             const wait = X.res === 'win' ? (B.heartSlot >= 0 ? 11 : 9) : 5
-            if (!B.shown && ((B.rw && el > wait) || el > 24)) { B.shown = true; result() }
+            if (!B.shown && ((B.rw && el > wait) || el > 24 + (B.cqD || 0) / 1000)) { B.shown = true; result() }
         }
         function endDraw(c, L, T, vw, vh, cx, cy, t) {
             const X = B.ended; if (!X || X.res !== 'win') return

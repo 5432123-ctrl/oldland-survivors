@@ -8755,7 +8755,7 @@ function tfSync(force) {
 // 會改到存檔的請求：先把待上傳的進度送出，帶目前的存檔版本；成功就換上伺服器回傳的存檔
 async function tfCall(fn, args) {
     try {
-        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
         if (ACCT.dirty) return { ok: false, reason: 'offline' }
         const r = await OLA.rpc(fn, Object.assign({}, args, { p_rev: ACCT.rev }))
         if (r && r.ok && r.data) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() }
@@ -9521,7 +9521,7 @@ async function whPay(pay) {
         try {
             if (!R.id || !ACCT.ready) r = { ok: false, reason: 'net' }
             else {
-                for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出
+                for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試 // 先把待上傳的進度送出
                 r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('run_respin', { p_run: R.id, p_rev: ACCT.rev, p_pay: pay })
             }
         } catch (x) { console.warn('respin', x); r = { ok: false, reason: noFn(x) ? 'off' : 'net' } }
@@ -9595,7 +9595,7 @@ function settleLocal() {
 }
 async function settleSrv(won, args) {
     for (let k = 0; k < 4; k++) {
-        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試 // 先把待上傳的進度送出
         if (ACCT.dirty) throw new Error('offline')
         let r
         try { r = await OLA.rpc('run_settle', { ...args, p_rev: ACCT.rev }) } catch (e) { if (!args.p_sg || !noFn(e)) throw e; delete args.p_sg; r = await OLA.rpc('run_settle', { ...args, p_rev: ACCT.rev }) } // 伺服器還不認得 p_sg（營運觀察摘要）：不帶摘要照常結算
@@ -9729,7 +9729,7 @@ async function runRecover() {
         let got = 0, mailed = 0
         for (const a of list) { try { delete a.p_pr; const r = await settleSrv(a.p_won, a); if (r.ok) { got += ((r.sum || {}).items || []).length + 1; if (r.sum && r.sum.mail) mailed++ } } catch (e) { if (!e.reason && e.message !== 'stale') throw e } }
         localStorage.removeItem(PEND_KEY())
-        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
         // T-A24：等存檔的這段時間玩家已經出征（RUN_GEN 變了）就這次不補領，否則會連新場次一起結束；回城時再補
         if (!ACCT.dirty && gen === RUN_GEN && (state === 'town' || state === 'menu')) { const r = await (CLAIM = OLA.rpc('run_claim', { p_rev: ACCT.rev })).finally(() => { CLAIM = null }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n; mailed += r.mailed | 0 } }
         if (got) { acctNote(mailed ? '🎁 上一場戰鬥的戰利品已發放；背包放不下的已寄至信箱，請於 48 小時內領取。' : '🎁 上一場戰鬥的戰利品已發放到背包。', 9000); refreshMenu(); if (state === 'town') { renderGear(); if (mailed) mailPoll(true) } }
@@ -12685,7 +12685,7 @@ async function useJobBook(cls) {
     const l0 = jobRec(cls).lv
     let r
     try {
-        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
         r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('use_jobbook', { p_cls: cls, p_rev: ACCT.rev })
     } catch (x) { console.warn('use_jobbook', x); r = { ok: false, reason: noFn(x) ? 'old' : 'net' } }
     BOOK.busy = false
@@ -12703,7 +12703,7 @@ const RESET_WHY = {
 }
 const JR = { busy: false }
 async function jrPreview() {
-    for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出，預覽才是最新的
+    for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試 // 先把待上傳的進度送出，預覽才是最新的
     if (ACCT.dirty) return { ok: false, reason: 'net' }
     try { return await OLA.rpc('jobreset_preview', {}) } catch (x) { console.warn('jobreset_preview', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
@@ -14089,7 +14089,7 @@ async function doCraft() {
     try {
         if (fgTest()) r = await OLA.rpc('bless_t_craft', { p_n: n, p_rev: BL.tw.rev })
         else {
-            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
             r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('bless_craft', { p_n: n, p_rev: ACCT.rev })
         }
     } catch (x) { console.warn('bless_craft', x); r = { ok: false, reason: 'net' } }
@@ -14296,7 +14296,7 @@ async function doEnhance() {
     } else if (forgeAcct()) {
         let r
         try {
-            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 先把待上傳的進度送出
+            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試 // 先把待上傳的進度送出
             r = ACCT.dirty ? { ok: false, reason: 'stale' } : BL.real ? await OLA.rpc('enhance_bless', { p_uid: o.u, p_rev: ACCT.rev, p_mode: mode }) : await OLA.rpc('enhance_item', { p_uid: o.u, p_rev: ACCT.rev })
         } catch (x) { console.warn('enhance', x); r = { ok: false, reason: 'net' } }
         if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); win = !!r.success; bcid = r.bc | 0; sh = r.sh | 0 }
@@ -14334,7 +14334,7 @@ function testKit() {
     if (lootSrv()) { // 帳號：由伺服器發放（存檔檢查不允許用戶端自己變出道具）
         (async () => {
             try {
-                for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+                for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
                 const r = await OLA.rpc('tester_supply', { p_rev: ACCT.rev })
                 if (!r.ok) return gearToast(({ stale: '存檔同步中，請再按一次。', prod: '測試補給只在 Beta 測試站發放。', cooldown: '測試補給 20 小時只能領一次。', ops: '伺服器維護中，暫時不能領取。' })[r.reason] || '只有測試玩家可以領取。', true)
                 ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu(); renderGear(); renderForge(); tone(784, 0.2, 'triangle', 0.08)
@@ -14388,7 +14388,7 @@ async function townRpc(fn, args) {
     if (!OLA || !ACCT.ready) return { ok: false, reason: 'offline' }
     if (ACCT.banned) return { ok: false, reason: 'banned' }
     try {
-        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
         if (ACCT.dirty || ACCT.busy) return { ok: false, reason: 'stale' }
         const r = await OLA.rpc(fn, { ...args, p_rev: ACCT.rev })
         if (r && r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); return r }
@@ -15102,7 +15102,7 @@ function openRename() {
                 busy = true; ok.textContent = '改名中…'; ok.disabled = back.disabled = true
                 let r
                 try {
-                    for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await new Promise((f) => setTimeout(f, 200)) }
+                    for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await new Promise((f) => setTimeout(f, 200)) }
                     r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('rename_with_item', { p_name: c.name, p_rev: ACCT.rev })
                 } catch (e) { console.warn('rename', e); r = { ok: false, reason: 'net' } }
                 busy = false
@@ -17040,12 +17040,16 @@ async function cloudPush(keepalive) { // keepalive：true = 關頁前的最後�
     if (!ACCT.ready || !ACCT.dirty || ACCT.banned || !ACCT.user || SEAT.kicked) return // SEAT.kicked：已被另一台裝置取代（伺服器也會拒絕）
     if (ACCT.busy) { ACCT.again = true; return }
     ACCT.busy = true; ACCT.again = false
-    const seq = ACCT.seq, uid = ACCT.user.id
+    const seq = ACCT.seq, uid = ACCT.user.id, wid = Math.random().toString(36).slice(2, 10), rev0 = ACCT.rev
+    save._wid = wid // 這次上傳的記號（T-W02）：上傳逾時但其實已經寫入時，下一次的版本衝突可以認出「伺服器上那份就是自己剛送的」
     try {
         const r = await OLA.rpc('save_put', { p_data: save, p_rev: ACCT.rev }, { keepalive: keepalive === true, src: keepalive === true ? 'unload' : typeof keepalive === 'string' ? keepalive : 'auto', seq })
         if (!ACCT.user || ACCT.user.id !== uid) return
         ACCT.err = ''; ACCT.fails = 0
-        if (r.ok && r.fixed) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') }
+        const mine = ACCT.pend && r.conflict && !r.keep && r.data && r.rev === ACCT.pend.rev + 1 && ACCT.pend.w.includes(r.data._wid)
+        ACCT.pend = null
+        if (mine) { ACCT.rev = r.rev; ACCT.dirty = true; ACCT.again = true } // 上一次逾時的上傳其實寫進去了，之後也沒有別人改過：本機的進度比它新，換成新版本號再送一次（不拿雲端覆蓋本機）
+        else if (r.ok && r.fixed) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') }
         else if (r.conflict && r.keep) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') } // 裝備守恆：少了的裝備放不回去（背包、暫存箱都滿），整份改用雲端 // 伺服器的存檔檢查修正了內容（裝備／金幣只能由伺服器發放）
         else if (r.ok) { ACCT.rev = r.rev; if (ACCT.seq === seq) ACCT.dirty = false }
         else if (r.conflict) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote(WBOSS && WBOSS.recent && WBOSS.recent() ? '☁ 已同步血月降臨的結算（戰鬥中喝掉的藥水已從背包扣除）。' : '☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。') }
@@ -17054,10 +17058,14 @@ async function cloudPush(keepalive) { // keepalive：true = 關頁前的最後�
             ACCT.dirty = false; epArchive(ACCT_KEY(uid), save); acctNote('☁ 封測資料已重置，正在載入新版角色…', 6000); setTimeout(() => acctSync(false), 300)
         }
         putMeta()
-    } catch (e) { console.warn('cloud save', e); ACCT.err = '離線'; ACCT.fails++ }
+    } catch (e) {
+        console.warn('cloud save', e); ACCT.err = '離線'; ACCT.fails++
+        if (!e.moved && !(e.status >= 400 && e.status < 500)) ACCT.pend = ACCT.pend && ACCT.pend.rev === rev0 ? { rev: rev0, w: [...ACCT.pend.w.slice(-7), wid] } : { rev: rev0, w: [wid] } // 逾時／連線中斷：不知道有沒有寫進去（4xx 是確定沒寫入）
+    }
     finally {
         ACCT.busy = false
-        if (ACCT.user && ACCT.dirty && ACCT.ready && !SEAT.kicked) ACCT.timer = setTimeout(cloudPush, ACCT.err ? Math.min(60000, 4000 * 2 ** Math.min(ACCT.fails, 4)) : ACCT.again ? 300 : 2500)
+        // 失敗後的重試：指數退避再加上隨機（T-W02：大家同時逾時，不要同一秒一起重送）
+        if (ACCT.user && ACCT.dirty && ACCT.ready && !SEAT.kicked) ACCT.timer = setTimeout(cloudPush, ACCT.err ? Math.min(60000, 4000 * 2 ** Math.min(ACCT.fails, 4)) * (0.6 + Math.random() * 0.8) : ACCT.again ? 300 : 2500)
         acctUI()
     }
 }
@@ -18366,7 +18374,7 @@ async function mailClaim(ids) {
     try {
         let r
         for (let tries = 0; tries < 2; tries++) {
-            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+            for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
             r = await OLA.rpc('mail_claim', { p_ids: ids, p_rev: ACCT.rev })
             if (r.ok || r.reason !== 'stale') break
             await acctSync(false) // 雲端的存檔比手上的新（例如在別的裝置玩過）：先同步再試一次
@@ -19511,7 +19519,7 @@ requestAnimationFrame(frame)
 async function raidEndRpc(args) { // 結算：先把待上傳的進度送出；正式站的結果會帶回新的存檔（裝備、鑽石）
     if (!OLA || !ACCT.ready) return { ok: false, reason: 'offline' }
     try {
-        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
         const r = await OLA.rpc('raid_end', { ...args, p_rev: ACCT.rev })
         if (r && r.ok && r.data && typeof r.rev === 'number') { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() }
         else if (r && r.reason === 'stale') { cloudTouch(); cloudPush() }
@@ -19535,10 +19543,10 @@ if (window.OLRaid) RAID = window.OLRaid({
 async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公開站的結果會帶回新的存檔
     if (!OLA || !ACCT.ready) return { ok: false, reason: 'offline' }
     try {
-        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
         // 藥水：戰鬥中回報給服務，場次結算時由資料庫直接從存檔扣（不領獎也照扣）；結算改了存檔版本，這裡就先同步成伺服器的存檔再領
         let r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev })
-        if (r && r.reason === 'stale') { ACCT.dirty = true; cloudPush('wb'); for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) await fgWait(200); r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev }) }
+        if (r && r.reason === 'stale') { ACCT.dirty = true; cloudPush('wb'); for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy) && !ACCT.fails; i++) await fgWait(200); if (ACCT.fails) return { ok: false, reason: 'net' }; r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev }) }
         if (r && r.ok && r.data && typeof r.rev === 'number') { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() }
         else if (r && r.reason === 'stale') { cloudTouch(); cloudPush() }
         return r || { ok: false, reason: 'net' }
@@ -19546,7 +19554,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
     $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
-    enterTown, chatLine, noFn, isTester, FONT, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
+    enterTown, chatLine, noFn, isTester, FONT, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
     get G() { return G }, get state() { return state }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
