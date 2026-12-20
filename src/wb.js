@@ -141,7 +141,7 @@
                 if (sec > s.pre || W.said[k] || t < at || t > at + 60000) continue
                 W.said[k] = 1
                 E.chatLine('sys', '', '🌑 ' + tx)
-                if (E.state === 'town' || sec <= 300) { E.banner('🌑 ' + (sec === 0 ? '血月裂隙已開啟' : sec >= 60 ? `血月降臨・${sec / 60} 分鐘後` : '血月降臨')); E.tone(98, 1.2, 'sawtooth', 0.06, -30); E.tone(196, 0.9, 'sine', 0.05, -40, 0.15) }
+                { E.banner('🌑 ' + (sec === 0 ? '血月裂隙已開啟' : sec >= 60 ? `血月降臨・${sec / 60} 分鐘後` : '血月降臨')); E.tone(98, 1.2, 'sawtooth', 0.06, -30); E.tone(196, 0.9, 'sine', 0.05, -40, 0.15) }
             }
         }
         setInterval(() => { try { marks(); if (E.state === 'town') chip() } catch (e) { } }, 1000)
