@@ -22,8 +22,8 @@ const fns = (src) => { const m = new Map(), re = /^create or replace function pu
     return m }
 const oldF = fns(O), newF = fns(S)
 const changed = [...newF.keys()].filter((k) => oldF.has(k) && oldF.get(k) !== newF.get(k)).sort(), added = [...newF.keys()].filter((k) => !oldF.has(k)).sort(), removed = [...oldF.keys()].filter((k) => !newF.has(k))
-const EXP_C = '_ops_gate,_run_drop,awaken_claim,awaken_roll,awaken_test,awk_test_set,bless_t_craft,bless_t_enh,friend_act,friend_req,hunt_report,job_adv_bc,legend_fire,legend_take,mail_delete,mail_read,ng_fire,ng_roll,quest_skip,raid_create,raid_inv,raid_invite,raid_join,raid_match,raid_rec_post,raid_set,raid_start,raid_state,run_bc,run_claim,run_drop,run_start,spec_join,tf_run_start'
-const EXP_A = '_jnum,_seat_chk,_seat_gen,_seat_me,_seat_on,_seat_on_ch,seat_claim,seat_state'
+const EXP_C = '_ops_gate,_run_drop,awaken_claim,awaken_roll,awaken_test,awk_test_set,bless_t_craft,bless_t_enh,friend_act,friend_req,hunt_report,job_adv_bc,legend_fire,legend_take,mail_delete,mail_read,ng_fire,ng_roll,quest_skip,raid_create,raid_inv,raid_invite,raid_join,raid_match,raid_rec_post,raid_set,raid_start,raid_state,restart_state,run_bc,run_claim,run_drop,run_settle,run_start,spec_join,tf_run_start'
+const EXP_A = '_jnum,_seat_chk,_seat_gen,_seat_me,_seat_minv,_seat_on,_seat_on_ch,seat_claim,seat_state'
 if (changed.join() !== EXP_C || added.join() !== EXP_A || removed.length) throw new Error(`函式變動和預期不同：\n新增 ${added}\n變更 ${changed}\n刪除 ${removed}`)
 const a = S.indexOf('-- @seat-begin'), b = S.indexOf('-- @seat-end')
 if (a < 0 || b < a) throw new Error('找不到單一操作權段落')
@@ -39,7 +39,9 @@ if (drops.length !== added.length) throw new Error('drop 清單數量不對')
 const patch = `-- OLDLAND Survivors 資料庫更新：單一操作權（T-A32～T-A35）。由 tools/gen-patch-seat.mjs 產生，請勿手動修改。
 -- 在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行（可重複執行）。不改任何存檔、信件、帳號資料。
 -- 內容：play_seats 資料表、runs 新欄位（sg／cx／last_at／prog／supq）、seat_claim／seat_state 與內部檢查（_seat_*）、
---   營運閘門（_ops_gate）與 ${changed.length - 5} 個沒走營運閘門但會改變狀態的函式加上操作權檢查、run_claim 只補領已經結束的場次（T-A32）、
+--   營運閘門（_ops_gate）與 ${changed.length - 7} 個沒走營運閘門但會改變狀態的函式加上操作權檢查、run_claim 只補領已經結束的場次（T-A32）、
+--   還沒有操作權紀錄的帳號：第一個改變狀態的請求取得（舊版用戶端不會呼叫 seat_claim，也繞不過）；restart_state 回報開啟時要求的版本（seat.minv，只提示舊版更新）；
+--   run_settle：被取代的舊裝置之後補送結算（新的裝置已補領）不記 dup_settle 異常、
 --   被取代場次的安全通報改成「不同的 3 場」（T-A33）、run_drop 多一個選填參數 p_pr（途中進度，補領時使用）。
 -- 開放範圍：game_config 'seat' = { on: { prod: off, beta: all } }。內測服（正式站標頭）的請求完全照舊。
 -- 回退：supabase/patch-seat-rollback.sql。
@@ -131,10 +133,21 @@ await A.db.exec(patch); await A.refresh()
 const d3 = diff(await sig(A.db), await sig(B.db)), sc3 = await cfg(A.db, 'seat')
 const r5 = await call(us[1], D1, 'seat_claim', {}, BETA)
 const again = !d3.length && sc3.on.beta === 'all' && sc3.on.prod === 'off' && r5.ok && r5.gen === 3
+// 4. 已經套用過上一版更新檔（PREV，Beta 首次部署 2026-12-20）的資料庫：再套這一版 → 新版 schema；既有的操作權紀錄與世代保留
+const PREV = process.env.SEAT_PREV || '9df01c9'
+const C = await boot({ sql: [O, OL] })
+const pu = await C.user('q@x'); await C.rpc(pu, 'account_bootstrap', {}, PROD)
+await C.db.exec(execSync(`git show ${PREV}:supabase/patch-seat.sql`, { encoding: 'utf8', cwd: root, maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n')); await C.refresh()
+const E1 = dv(); await C.rpc(pu, 'seat_claim', {}, BETA, E1.sid, E1.ctx); await C.rpc(pu, 'seat_claim', {}, BETA, E1.sid, E1.ctx)
+const seat0 = canon((await C.db.query('select user_id, gen, sess, tab from public.play_seats order by user_id')).rows), cs0 = await snap(C)
+await C.db.exec(patch); await C.refresh()
+const d4 = diff(await sig(C.db), await sig(B.db)), seat1 = canon((await C.db.query('select user_id, gen, sess, tab from public.play_seats order by user_id')).rows)
+const sc4 = await cfg(C.db, 'seat'), upOk = !d4.length && seat0 === seat1 && (await snap(C)) === cs0 && sc4.on.prod === 'off' && sc4.on.beta === 'all'
 const ok = (c) => (c ? '✓' : '✗')
 console.log(`patch-seat.sql ${(patch.length / 1024).toFixed(1)} KB（SHA-256 ${crypto.createHash('sha256').update(patch).digest('hex').slice(0, 16)}…）；新增 ${added.length} 個函式；變更 ${changed.length} 個`)
 console.log(`1. ${ref}＋更新檔（兩次） vs 新版 schema：${d1.length ? '不同 ✗ ' + d1.join('、') : '函式／資料表／權限／索引完全相同 ✓'}；既有資料${k1 ? '沒變 ✓' : '被改動 ✗'}；seat 設定（正式站 off、Beta all）、其他設定沒動 ${ok(cfgOk)}`)
 console.log(`   內測服（prod 標頭）：不建立操作權、別的裝置照常存檔、線上留下的舊場次照舊補領 ${ok(prodOk)}；Beta：後登入者取得、前一個被拒 ${ok(betaOk)}`)
 console.log(`2. 還原（兩次） vs ${ref}：${d2.length ? '不同 ✗ ' + d2.join('、') : '完全相同 ✓（保留：play_seats、runs 新欄位、seat 設定）'}；兩站關閉、資料沒變 ${ok(rbOk)}；操作權函式已移除 ${ok(gone)}；Beta 照舊可以操作 ${ok(free)}`)
 console.log(`3. 還原後再套用：回到新版、Beta 恢復、操作權世代接續 ${ok(again)}`)
-process.exit(!d1.length && k1 && cfgOk && prodOk && betaOk && !d2.length && rbOk && gone && free && again ? 0 : 1)
+console.log(`4. 已套用 ${PREV} 版更新檔的資料庫＋這一版：${d4.length ? '不同 ✗ ' + d4.join('、') : '和新版 schema 完全相同 ✓'}；操作權紀錄與世代保留、資料沒變、內測服仍關閉 ${ok(upOk)}`)
+process.exit(!d1.length && k1 && cfgOk && prodOk && betaOk && !d2.length && rbOk && gone && free && again && upOk ? 0 : 1)

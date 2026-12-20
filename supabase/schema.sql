@@ -1565,7 +1565,11 @@ begin
     select * into r from public.runs where id = p_run and user_id = uid for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
     if r.settled_at is not null then
-        perform public._flag(uid, 'dup_settle', 1, public._today(), jsonb_build_object('run', p_run)); -- 資產監控（v1.0.5）：同一場重複要求結算（多半是網路重送；已擋下）
+        -- 資產監控（v1.0.5）：同一場重複要求結算（多半是網路重送；已擋下）。單一操作權（T-A33）：比目前操作權世代舊的場次＝換過裝置，
+        -- 被取代的那一台之後回來補送中斷戰鬥的結算是正常的（新的裝置已經補領過）→ 不記異常
+        if not (public._seat_on() and r.sg < public._seat_gen(uid)) then
+            perform public._flag(uid, 'dup_settle', 1, public._today(), jsonb_build_object('run', p_run));
+        end if;
         return jsonb_build_object('ok', false, 'reason', 'done');
     end if;
     if r.is_test then -- GM 的變身測試場次：直接結案，不發戰利品、金幣、經驗，不記遊玩摘要（見「變身・絕境覺醒」）
@@ -3284,7 +3288,8 @@ declare
     r  public.restarts;
 begin
     select * into r from public.restarts x where x.ch = c0 and x.cancelled_at is null and x.at > now() order by x.at limit 1;
-    return jsonb_build_object('now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint, 'gen', g -> 'gen', 'min_v', g -> 'min_v',
+    return jsonb_build_object('now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint, 'gen', g -> 'gen',
+        'min_v', greatest((g ->> 'min_v')::integer, public._seat_minv(c0)), -- 單一操作權開啟時要求的版本（只提示舊版用戶端更新，不影響結算：見 _seat_minv）
         'ops', public._ops_now(c0), -- 營運狀態（2026-12-08，見「營運管理中心」）：舊版用戶端忽略這個欄位；v1.18.2 起含進行中的停機維護（maint）
         'lock', coalesce(r.lock_s, (select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720),
         'next', case when r.id is null then null else jsonb_build_object('id', r.id, 'at', floor(extract(epoch from r.at) * 1000)::bigint,
@@ -12122,21 +12127,39 @@ create or replace function public._seat_gen(p_uid uuid) returns bigint
 language sql stable security definer set search_path = '' as $$ select coalesce((select s.gen from public.play_seats s where s.user_id = p_uid), 0) $$;
 
 -- 檢查：這個請求是不是這個帳號目前的操作階段。不是 → 例外 'moved'（hint 'moved'，detail = 目前的世代），整個請求不生效。
---   沒有登入（伺服器排程、營運接口）、這一站沒開、第一次取名（p_feat = 'name'）、還沒有人取得過操作權 → 不檢查。
+--   沒有登入（伺服器排程、營運接口）、這一站沒開、第一次取名（p_feat = 'name'）→ 不檢查。
+--   這個帳號還沒有人取得過操作權（例如開啟當下還在玩的舊版用戶端，或從不呼叫 seat_claim 的用戶端）：第一個會改變狀態的請求就取得
+--   （和空位時的 seat_claim 相同）；之後其他操作階段一律被拒——不呼叫 seat_claim 也繞不過單一操作權。沒有工作階段或分頁識別的請求一律拒絕。
 create or replace function public._seat_chk(p_feat text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare uid uuid := auth.uid(); s public.play_seats; me jsonb;
 begin
     if uid is null or p_feat is not distinct from 'name' or not public._seat_on() then return; end if;
-    select * into s from public.play_seats where user_id = uid;
-    if not found then return; end if;
     me := public._seat_me();
+    select * into s from public.play_seats where user_id = uid;
+    if not found then
+        if me ->> 'sess' is null or me ->> 'tab' is null then raise exception 'moved' using errcode = 'P0001', hint = 'moved', detail = '0'; end if;
+        insert into public.play_seats (user_id, sess, tab, dev, ch) values (uid, (me ->> 'sess')::uuid, me ->> 'tab', me ->> 'dev', public._client() ->> 'ch')
+            on conflict (user_id) do nothing;
+        if found then return; end if;
+        select * into s from public.play_seats where user_id = uid; -- 同時有另一個請求先取得了
+    end if;
     if s.sess::text = me ->> 'sess' and s.tab = me ->> 'tab' then
         if s.at < now() - interval '60 seconds' then update public.play_seats set at = now() where user_id = uid; end if;
         return;
     end if;
     raise exception 'moved' using errcode = 'P0001', hint = 'moved', detail = s.gen::text;
 end $$;
+
+-- 開啟單一操作權時要求的最低用戶端版本（game_config 'seat'.minv = { prod: N, beta: N }，各站分開；這一站沒開或沒設 = 0）。restart_state 回報給用戶端：
+--   舊版用戶端（不認得「被取代」）在城鎮／登入畫面輪詢時看到就自動更新到新版；戰鬥中不輪詢，打完這一場才更新（不影響正在戰鬥的玩家）。
+--   只用來提示更新（版本是用戶端自己報的）；真正的限制是 _seat_chk。各站分開：內測服與 Beta 共用資料庫但 ?v 各自部署，
+--   一個共用的數字會讓版本比較低的那一站要求一個它沒有的版本（一直顯示更新畫面）。
+create or replace function public._seat_minv(p_ch text) returns integer
+language sql stable security definer set search_path = '' as $$
+    select case when public._seat_on_ch(p_ch) then coalesce((select case when jsonb_typeof(g.v -> 'minv' -> p_ch) = 'number' then (g.v -> 'minv' ->> p_ch)::integer end
+        from public.game_config g where g.k = 'seat'), 0) else 0 end
+$$;
 
 -- 取得操作權（按下「進入遊戲」、建立角色後啟程）。p_take = false：自動補取得（離線先進城、之後才連上），只在沒有人持有或對方 10 分鐘沒有動靜時成功。
 -- 回傳 { ok: true, on, gen, took（取代了別的操作階段）, rev（雲端存檔版本：和用戶端手上的不同就先重新同步再進城） }
@@ -12195,7 +12218,7 @@ begin
     return jsonb_build_object('ok', true, 'on', true, 'mine', mine, 'gen', s.gen);
 end $$;
 
-revoke execute on function public._jnum(jsonb), public._seat_on_ch(text), public._seat_on(), public._seat_me(), public._seat_gen(uuid), public._seat_chk(text) from public, anon, authenticated;
+revoke execute on function public._jnum(jsonb), public._seat_on_ch(text), public._seat_on(), public._seat_me(), public._seat_gen(uuid), public._seat_chk(text), public._seat_minv(text) from public, anon, authenticated;
 revoke execute on function public.seat_claim(boolean), public.seat_state() from public, anon;
 grant execute on function public.seat_claim(boolean), public.seat_state() to authenticated;
 -- @seat-end

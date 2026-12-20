@@ -101,20 +101,39 @@ await seatCfg({ on: { prod: 'off', beta: 'all' } })
     r = await call(u, B, 'run_claim', { p_rev: s.rev }); ok(r.ok && r.n === 0, '再補領一次：沒有東西（不重複發獎）', r)
 }
 
-// ── 4. T-A32：同一個操作權底下（例如還沒有人取得過），別的分頁還在打的那一場不會被補領結束
+// ── 4. 沒有呼叫 seat_claim 的用戶端（開啟當下還在玩的舊版、或刻意不呼叫的）：第一個會改變狀態的請求就取得，別的操作階段一律被拒
 {
-    const u = await mk(), A = dev(), T2 = A.tab2()
-    let r = await call(u, A, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }); const run = r.run; await back(run, 200)
-    await call(u, A, 'run_drop', { p_run: run, p_src: MOB })
-    r = await call(u, T2, 'run_claim', { p_rev: (await sv(u)).rev }); ok(r.ok && r.n === 0 && r.live === 1, '另一個分頁進城補領：還在打的那一場保留（live 1）', r)
-    r = await call(u, A, 'run_drop', { p_run: run, p_src: MOB }); ok(r.ok === true || r.reason === 'limit', 'A 那一場還能繼續', r)
-    // 15 分鐘沒有動靜 → 當成已經結束
+    const u = await mk(), A = dev(), T2 = A.tab2(), C = dev(), OLD = 'beta.283.0'
+    let r = await call(u, A, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }, OLD); const run = r.run; await back(run, 200)
+    const s1 = await q1(`select gen, tab from public.play_seats where user_id = $1`, [u])
+    ok(r.ok && s1 && s1.gen === 1 && s1.tab === A.tab, '舊版用戶端（沒有 seat_claim）開場：這個操作階段直接取得操作權（gen 1）', { r, s1 })
+    await call(u, A, 'run_drop', { p_run: run, p_src: MOB }, OLD)
+    r = await call(u, T2, 'run_claim', { p_rev: (await sv(u)).rev }, OLD); ok(moved(r), '同一個瀏覽器的另一個分頁（舊版）：補領被拒，A 那一場不會被結束', r)
+    r = await call(u, C, 'save_put', { p_data: mkSave({ gold: 1 }), p_rev: (await sv(u)).rev }, OLD); ok(moved(r), '另一台裝置（舊版，不呼叫 seat_claim）：存檔被拒——不呼叫 seat_claim 也繞不過', r)
+    r = await call(u, C, 'save_put', { p_data: mkSave({ gold: 1 }), p_rev: (await sv(u)).rev }, PROD.replace('prod', 'beta').replace('284', '999')); ok(moved(r), '改版本號假裝新版也一樣被拒', r)
+    r = await call(u, A, 'run_drop', { p_run: run, p_src: MOB }, OLD); ok(r.ok === true || r.reason === 'limit', 'A 那一場照常繼續', r)
+    r = await call(u, T2, 'seat_claim', { p_take: false }); ok(r.ok === false && r.reason === 'moved', '另一個分頁的自動補取得：A 還在用，不搶', r)
+    // 15 分鐘沒有動靜 → 新版的分頁按「進入遊戲」取代，上一場補領
     await db.query(`update public.runs set last_at = now() - interval '16 minutes', started_at = started_at - interval '16 minutes' where id = $1`, [run])
-    r = await call(u, T2, 'run_claim', { p_rev: (await sv(u)).rev }); ok(r.ok && r.n === 1, '15 分鐘沒有動靜的場次：補領', r)
+    r = await call(u, T2, 'seat_claim', {}); ok(r.ok && r.took && r.gen === 2, '新版分頁按「進入遊戲」：取代（gen 2）', r)
+    r = await call(u, T2, 'run_claim', { p_rev: (await sv(u)).rev }); ok(r.ok && r.n === 1, '取代後補領 A 那一場（依安全中斷規則，只一次）', r)
+    r = await call(u, A, 'run_drop', { p_run: run, p_src: MOB }, OLD); ok(moved(r), '舊版的 A 之後的請求被拒', r)
     // 同一個分頁留下的（重新整理、閃退）→ 立刻補領
-    r = await call(u, A, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }); const run2 = r.run; await back(run2, 200)
-    await call(u, A, 'run_drop', { p_run: run2, p_src: MOB })
-    A.load(); r = await call(u, A, 'run_claim', { p_rev: (await sv(u)).rev }); ok(r.ok && r.n === 1, '同一個分頁重新整理後進城：上一場立刻補領（閃退復原照舊）', r)
+    r = await call(u, T2, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }); const run2 = r.run; await back(run2, 200)
+    await call(u, T2, 'run_drop', { p_run: run2, p_src: MOB })
+    T2.load(); r = await call(u, T2, 'run_claim', { p_rev: (await sv(u)).rev }); ok(r.ok && r.n === 1, '同一個分頁重新整理後進城：上一場立刻補領（閃退復原照舊）', r)
+    // 沒有分頁識別或工作階段（更舊的用戶端、自製請求）：帳號還沒有操作權時也不能取得，一律拒絕
+    const u2 = await mk(), N = dev()
+    const raw = await rpc(u2, 'save_put', { p_data: mkSave({ gold: 2 }), p_rev: (await sv(u2)).rev }, BETA, N.sid, '')
+    const raw2 = await rpc(u2, 'save_put', { p_data: mkSave({ gold: 2 }), p_rev: (await sv(u2)).rev }, BETA, null, N.ctx())
+    ok(raw.status === 400 && raw.body.hint === 'moved' && raw2.status === 400 && raw2.body.hint === 'moved' && !(await q1(`select 1 x from public.play_seats where user_id = $1`, [u2])),
+        '沒有分頁識別／沒有工作階段的請求：拒絕，也不會取得操作權', { a: raw.status, b: raw2.status })
+    // 開啟時要求的最低版本：restart_state 回報給用戶端（舊版在城鎮輪詢時自動更新）；沒開的站不受影響
+    await seatCfg({ on: { prod: 'off', beta: 'all' }, minv: { prod: 999, beta: 284 } }) // 各站分開：沒開的站即使設了也不要求
+    const rb = (await rpc(null, 'restart_state', { p_ch: 'beta' })).body, rp = (await rpc(null, 'restart_state', { p_ch: 'prod' })).body
+    ok(rb.min_v === 284 && rp.min_v === 0, 'restart_state：開啟的站回報自己的 seat.minv（284），沒開的站照舊（0，即使設了 999）', { beta: rb.min_v, prod: rp.min_v })
+    r = await call(u, T2, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }, OLD); ok(r.ok === true, '最低版本只是提示更新：正在玩的舊版（持有操作權）結算不受影響', r)
+    await seatCfg({ on: { prod: 'off', beta: 'all' } })
 }
 
 // ── 5. 內測服（prod 站沒開）：完全照舊

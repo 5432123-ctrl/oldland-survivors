@@ -19,6 +19,7 @@ const node = (args, env = {}) => { const p = spawn(process.execPath, args, { cwd
 const waitHttp = async (u) => { for (let i = 0; i < 80; i++) { try { await fetch(u); return } catch (_) { await sleep(250) } } throw new Error('timeout ' + u) }
 const SQL = (q) => fetch(`http://localhost:${P.db}/__sql`, { method: 'POST', body: JSON.stringify({ q }) }).then((r) => r.json())
 const cfg = fs.readFileSync(path.join(ROOT, 'src/config.js'), 'utf8').replace(/supabaseUrl:\s*'[^']*'/, `supabaseUrl: 'http://localhost:${P.db}'`).replace(/supabaseKey:\s*'[^']*'/, "supabaseKey: 'mock'")
+    .replace(/mqtt:\s*'[^']*'/, "mqtt: ''") // 不連自架的內測服中繼（2026-12-20 發現：之前會拿假的登入憑證去連，被入口拒絕、沒有資料變動）
 const js = (body) => ({ responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript; charset=utf-8' }], body: Buffer.from(body).toString('base64') })
 async function attach(port, targetId, fresh) {
     const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
@@ -46,7 +47,7 @@ const enter = (c) => evaluate(c, `window.__game.lgEnter().then(() => 1)`)
 const resume = (c) => evaluate(c, `(() => { document.dispatchEvent(new Event('visibilitychange')); return 1 })()`)
 async function login(c, first) {
     await nav(c, `http://localhost:${P.web}/`)
-    if ((await evaluate(c, 'window.OL_CONFIG.supabaseUrl')) !== `http://localhost:${P.db}`) throw new Error('隔離檢查失敗')
+    if ((await evaluate(c, 'window.OL_CONFIG.supabaseUrl')) !== `http://localhost:${P.db}` || (await evaluate(c, 'window.OL_CONFIG.mqtt')) !== '') throw new Error('隔離檢查失敗')
     await evaluate(c, 'window.OLAccount.signIn()'); await sleep(5000)
     if (!(await until(c, 'window.OLAccount.user && window.__game && window.__game.ACCT.ready'))) throw new Error('登入失敗')
     if (first) {

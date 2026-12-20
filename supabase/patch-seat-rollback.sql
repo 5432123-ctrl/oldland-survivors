@@ -793,6 +793,23 @@ begin
     return public._raid_out(uid, coalesce(p_list, false));
 end $$;
 
+create or replace function public.restart_state(p_ch text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    c0 text := case when p_ch = 'beta' then 'beta' else 'prod' end;
+    g  jsonb := public._rs_now(c0);
+    r  public.restarts;
+begin
+    select * into r from public.restarts x where x.ch = c0 and x.cancelled_at is null and x.at > now() order by x.at limit 1;
+    return jsonb_build_object('now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint, 'gen', g -> 'gen', 'min_v', g -> 'min_v',
+        'ops', public._ops_now(c0), -- 營運狀態（2026-12-08，見「營運管理中心」）：舊版用戶端忽略這個欄位；v1.18.2 起含進行中的停機維護（maint）
+        'lock', coalesce(r.lock_s, (select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720),
+        'next', case when r.id is null then null else jsonb_build_object('id', r.id, 'at', floor(extract(epoch from r.at) * 1000)::bigint,
+            'set', floor(extract(epoch from r.created_at) * 1000)::bigint, 'reason', r.reason, 'msg', r.msg,
+            'lock', coalesce(r.lock_s, (select (gc.v ->> 'lock')::integer from public.game_config gc where gc.k = 'restart'), 720),
+            'eta', case when r.maint_eta is not null then floor(extract(epoch from r.maint_eta) * 1000)::bigint end) end); -- eta：這次是停機維護（預計恢復時間）；一般重啟沒有
+end $$;
+
 create or replace function public.run_bc(p_run uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -877,6 +894,55 @@ begin
     -- GM 傳奇事件：這一場有等待觸發的事件時順便帶一個記號（沒收到中繼提示的用戶端靠它；不增加請求）
     if jsonb_typeof(res) = 'object' and exists (select 1 from public.legend_events e where e.run = p_run and e.user_id = uid and e.status = 'pending') then res := res || jsonb_build_object('lg', true); end if;
     return res;
+end $$;
+
+create or replace function public.run_settle(p_run uuid, p_rev integer, p_t integer, p_gold integer, p_kills integer, p_won boolean, p_hp50 boolean, p_king boolean, p_first boolean, p_pots jsonb default null, p_pgot jsonb default null, p_end text default null, p_sg jsonb default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+    r   public.runs;
+    d   jsonb;
+    rv  integer;
+    res jsonb;
+    won boolean := coalesce(p_won, false);
+    oc  text;
+    emg timestamptz;
+    g   integer := p_gold;
+    kl  integer := p_kills;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found then raise exception 'no profile' using errcode = '28000'; end if;
+    if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if public._ops_gate('settle', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 全服緊急維護中不結算（場次保留，恢復營運後照下面的規則結算）
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    select * into r from public.runs where id = p_run and user_id = uid for update;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
+    if r.settled_at is not null then
+        perform public._flag(uid, 'dup_settle', 1, public._today(), jsonb_build_object('run', p_run)); -- 資產監控（v1.0.5）：同一場重複要求結算（多半是網路重送；已擋下）
+        return jsonb_build_object('ok', false, 'reason', 'done');
+    end if;
+    if r.is_test then -- GM 的變身測試場次：直接結案，不發戰利品、金幣、經驗，不記遊玩摘要（見「變身・絕境覺醒」）
+        update public.runs set settled_at = now(), outcome = 'void' where id = p_run;
+        return jsonb_build_object('ok', false, 'reason', 'void');
+    end if;
+    oc := case when won then 'win' when p_end in ('dead', 'retreat', 'restart') then p_end else 'end' end; -- 結束方式（2026-12-08 起；舊版用戶端不帶 = end）
+    -- 通關了但終局王的掉落沒送到伺服器（當下斷線）：時間夠就在這裡補擲，討伐寶箱不會因此消失
+    -- 全服重啟後才送來的結算（還沒重新載入的分頁、斷線後補結算）：已記錄的戰利品、金幣與經驗照常發放；
+    -- 終局王沒有在重啟前倒下（伺服器沒有紀錄）就不算通關——不補擲終局王掉落、不發通關獎勵
+    if won and r.lords = 0 and public._rs_stale() then won := false; oc := 'restart'; end if;
+    -- 全服緊急維護前就開始的場次（緊急維護期間沒有結算、恢復後才送來）：只承認伺服器已經記錄的戰利品與終局王，
+    -- 用戶端回報的金幣與擊殺數不採用（時間跨過維護期間，無法驗證）、不補擲終局王掉落
+    emg := public._ops_emg_at();
+    if emg is not null and r.started_at < emg then g := 0; kl := 0; won := r.lords >= 1; oc := 'emg'; end if;
+    if won and r.lords = 0 then perform public._run_drop(uid, p_run, 'lord'); end if;
+    res := public._run_finish(p_run, d, g, p_t, won, p_first, kl, p_pots, p_pgot);
+    update public.saves set data = res -> 'd', rev = rv + 1, updated_at = now() where user_id = uid;
+    perform public._play_note(uid, r, oc, coalesce((res -> 'sum' ->> 'secs')::integer, 0), res -> 'sum');
+    perform public._run_obs(uid, p_run, p_sg, res -> 'sum'); -- v1.11.0 營運觀察：逐場摘要（寫入失敗不影響結算）
+    return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', res -> 'd', 'sum', res -> 'sum');
 end $$;
 
 create or replace function public.run_start(p_dungeon text, p_diff integer, p_cls text) returns jsonb
@@ -997,6 +1063,7 @@ drop function if exists public._jnum(p jsonb);
 drop function if exists public._seat_chk(p_feat text);
 drop function if exists public._seat_gen(p_uid uuid);
 drop function if exists public._seat_me();
+drop function if exists public._seat_minv(p_ch text);
 drop function if exists public._seat_on();
 drop function if exists public._seat_on_ch(p_ch text);
 drop function if exists public.seat_claim(p_take boolean);
