@@ -40,7 +40,7 @@ function act(b) {
     if (fight && !b.dead) {
         let tgt = b.tgt
         if (w.m === 'a' && b.slot % 2) { const z = D.BZ[(b.slot >> 1) % 4]; b.x += (z[0] - b.x) * 0.25; b.y += (z[1] - b.y) * 0.25 }
-        else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] - b.x) * 0.06 + (Math.random() - 0.5) * 24; b.y += (D.boss[1] + P[1] + 150 - b.y) * 0.06 + (Math.random() - 0.5) * 10 }
+        else { const B = w.b || [D.boss[0], D.boss[1]], ang = b.slot * 2.39996, r = b.slot % 3 ? 230 : 430; b.x += (B[0] + Math.cos(ang) * r - b.x) * 0.06 + (Math.random() - 0.5) * 24; b.y += (B[1] + Math.sin(ang) * r * D.YS - b.y) * 0.06 + (Math.random() - 0.5) * 10 }
         if (w.ht) tgt = 4
         b.dc[tgt] += DPS * (0.6 + Math.random() * 0.8) / D.IN_HZ
         if (Math.random() < 0.05) b.k++

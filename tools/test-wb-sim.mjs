@@ -18,7 +18,7 @@ function run(n, dps, mech, cheat, restarts = []) {
             if (sim.st === D.ST.FIGHT && !b.dead) {
                 let tgt = b.tgt
                 if (snap.m === 'a' && mech && b.s % 2) { const z = D.BZ[(b.s >> 1) % 4]; b.x += (z[0] - b.x) * 0.2; b.y += (z[1] - b.y) * 0.2 } // 近戰去拉弩
-                else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] - b.x) * 0.05 + (rnd() - 0.5) * 20; b.y += (D.boss[1] + P[1] + 150 - b.y) * 0.05 }
+                else { const B = snap.b, ang = b.s * 2.39996, r = b.s % 3 ? 220 : 420; b.x += (B[0] + Math.cos(ang) * r - b.x) * 0.05 + (rnd() - 0.5) * 20; b.y += (B[1] + Math.sin(ang) * r * 0.7 - b.y) * 0.05 } // 圍著會移動的古龍（近戰貼近、遠程拉開）
                 if (snap.ht) tgt = 4
                 b.dc[tgt] += (cheat && b.s === 0 ? 50000 : dps * (0.6 + rnd() * 0.8)) * DT
                 if (rnd() < 0.3 * DT) b.k++
@@ -42,4 +42,28 @@ const b = run(20, DPS, true), b2 = run(10, DPS, true); console.log(`20 人：${b
 const c = run(20, DPS, true, true); { const r0 = c.r.rows.find((r) => r.slot === 0), avg = c.r.rows.reduce((s, r) => s + r.dmg, 0) / c.r.rows.length; console.log('作弊者被採計', r0.dmg, '平均', Math.round(avg), '超出', r0.over, c.r.flags); ok(r0.dmg < avg * 8, '改封包的人最多是一般玩家的幾倍（中位數 × 4 的上限）', +(r0.dmg / avg).toFixed(1)); ok(c.r.flags.length === 1, '留下異常紀錄') }
 const d = run(6, 60, false); console.log(`弱隊 6 人：${d.r.res} ${d.r.t} 秒 階段 ${d.r.ph}`); ok(d.r.res === 'fail' && d.r.t >= 899, '打不完＝時間到失敗（沒有全滅機制）')
 const e = run(N, DPS, MECH, false, [-1, 150, 460]); console.log(`重啟 3 次（集結中、第一階段、第三階段）：${e.r.res} ${e.r.t} 秒 斷 ${e.r.brk} 墜地 ${e.r.crash}`); { const t0 = a.r.rows.filter((r) => r.tier >= 1).length, t1 = e.r.rows.filter((r) => r.tier >= 1).length; ok(e.r.res === 'win' && Math.abs(e.r.t - a.r.t) < 120 && e.r.rows.length === N && t1 >= t0 - 2, '服務重啟後接回同一場：打得完、每個人的貢獻都還在', [e.r.t, e.r.rows.length, t0, t1]) }
+// v2：古龍會走動，而且「站在任何一個固定位置不動」都會被打到（沒有安全死角）。站著不動的假人：營地前、中央、崖邊、四根柱子旁
+{
+    const inS = (x, y, v) => { const k = v[2]; if (k === 'tg') { const sh = v[3], X = v[4], Y = v[5], R = v[6], o = v[9] || {}; if (sh === 0) return ed(x, y, X, Y) < R; if (sh === 1) { const sx = x - X, sy = (y - Y) / D.YS; let da = Math.atan2(sy, sx) - o.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.hypot(sx, sy) < R && Math.abs(da) < o.w } const ux = Math.cos(o.a), uy = Math.sin(o.a) * D.YS, ul = Math.hypot(ux, uy), rx = x - X, ry = y - Y, al = (rx * ux + ry * uy) / ul, pe = Math.abs(rx * uy - ry * ux) / ul; return al > -10 && al < o.len && pe < o.w }
+        if (k === 'ring') { const d = ed(x, y, v[3], v[4]); return d > v[5] && d < v[5] + v[6] } if (k === 'roar') return true
+        if (k === 'br') { const sx = x - v[3], sy = (y - v[4]) / D.YS; if (Math.hypot(sx, sy) > v[5]) return false; let a = Math.atan2(sy, sx); const lo = Math.min(v[6], v[7]) - 0.3, hi = Math.max(v[6], v[7]) + 0.3; while (a < lo) a += Math.PI * 2; return a <= hi } return false }
+    const SPOTS = [[0, 330, '營地前'], [0, 0, '中央'], [0, -300, '崖邊前'], [-300, 110, '左柱旁'], [300, 110, '右柱旁'], [-500, -120, '左側'], [500, -120, '右側'], [-400, -330, '岩石後'], [400, -322, '龍骨後'], [-672, -30, '晶柱外側'], [0, 520, '營地最南']]
+    let sim = new WbSim({ gather: 2, intro: 1 }, rnd); const bots = []
+    for (let i = 0; i < 20; i++) { sim.join(i, { name: 'b' + i, cls: 'mage', lv: 50, cap: 4000, uid: 'u' + i }); bots.push({ s: i, sq: 0, x: 0, y: 300, dc: [0, 0, 0, 0, 0] }) }
+    SPOTS.forEach((q, j) => { const s = 20 + j; sim.join(s, { name: 'st' + j, cls: 'mage', lv: 50, uid: 'st' + j }); bots.push({ s, sq: 0, x: q[0], y: q[1], dc: [0, 0, 0, 0, 0], stat: j, hits: [], lastHit: 0, maxGap: 0 }) })
+    let wall = 0, evSeen = 0, overlap = 0; const DT = 1 / 8, pos = []
+    while (sim.st < D.ST.WIN && wall < 1000) {
+        wall += DT; const snap = sim.snapshot()
+        if (snap.b && sim.st === D.ST.FIGHT) { pos.push([snap.b[0], snap.b[1], snap.b[2]]); if (snap.b[3] !== D.ACT.indexOf('fly') && sim.mode === 'g' && !sim.jump) for (const o of D.OBS) { const d = ed(snap.b[0], snap.b[1], o[0], o[1]); if (d < o[2] + D.BR + 14 + 20) overlap = Math.max(overlap, o[2] + D.BR + 34 - d) } }
+        for (const v of snap.ev) { if (v[0] <= evSeen) continue; evSeen = v[0]; if (sim.st !== D.ST.FIGHT) continue; for (const b of bots) if (b.stat != null && inS(b.x, b.y, v)) b.hits.push(sim.t) }
+        for (const b of bots) { if (sim.st === D.ST.FIGHT && b.stat == null) { const B = snap.b, ang = b.s * 2.39996, r = b.s % 3 ? 220 : 420; b.x += (B[0] + Math.cos(ang) * r - b.x) * 0.05; b.y += (B[1] + Math.sin(ang) * r * 0.7 - b.y) * 0.05; b.dc[b.s % 4] += 290 * DT } if (b.stat != null && sim.st === D.ST.FIGHT) b.dc[0] += 290 * DT; sim.input(b.s, [++b.sq, b.x, b.y, 0, 1, 80, b.dc.map(Math.round), 0, 0, 1], wall) }
+        sim.step(DT, wall)
+    }
+    const T = sim.endAt || sim.t
+    const dirs = new Set(pos.map((q) => q[2])), xs = pos.map((q) => q[0]), ys = pos.map((q) => q[1])
+    console.log(`v2 走動：方向 ${[...dirs].sort().join(',')}　x ${Math.min(...xs)}～${Math.max(...xs)}　y ${Math.min(...ys)}～${Math.max(...ys)}　（${Math.round(T)} 秒）`)
+    ok(dirs.size === 8, '古龍八個方向都用到（會轉身追擊）', dirs.size); ok(Math.max(...xs) - Math.min(...xs) > 500 && Math.max(...ys) - Math.min(...ys) > 300, '古龍在戰場上移動（不是固定在上方）')
+    ok(overlap === 0, '古龍在地面時不會擠進障礙物（玩家不會被夾住）', Math.round(overlap))
+    for (const b of bots) if (b.stat != null) { const h = [0, ...b.hits, T]; let g = 0; for (let i = 1; i < h.length; i++) g = Math.max(g, h[i] - h[i - 1]); const q = SPOTS[b.stat]; console.log(`  站著不動・${q[2]}：被打 ${b.hits.length} 次、最長 ${Math.round(g)} 秒沒事`); ok(b.hits.length >= T / 30 && g < 75, `站在${q[2]}不動不安全`, [b.hits.length, Math.round(g)]) }
+}
 process.exit(fail ? 1 : 0)

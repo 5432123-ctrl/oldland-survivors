@@ -62,7 +62,13 @@
     const D = {
         YS: 0.7,
         R: 760, R3: 560,             // 戰場半徑（橢圓，中心在原點）；第三階段邊緣崩落後
-        boss: [0, -470],             // 古龍的腳（北側崖邊，固定朝南；身體在崖上，玩家繞不到背後）
+        boss: [0, -470],             // 古龍的「家」：北側崖邊。開場與每次轉階段，古龍回到這裡演出；其他時間在戰場中央自由走動（位置、朝向跟著快照送）
+        BR: 125,                     // 古龍身體的碰撞半徑（地面距離；在半空時沒有碰撞）
+        BB: 470, BB3: 360,           // 古龍能走到的範圍（離中心的地面距離；第三階段邊緣崩落後縮小）
+        // 古龍的動作（快照裡的代號）。朝向用全遊戲同一套 8 方向：0 下 1 左下 2 左 3 左上 4 上 5 右上 6 右 7 右下
+        ACT: ['idle', 'walk', 'claw', 'tail', 'breath', 'roar', 'wing', 'pounce', 'hurt', 'fly', 'dead'],
+        // 有碰撞的障礙物 [x, y, 半徑（地面距離）, 種類]：都是圓的、彼此和邊緣至少留 70 以上的通道，不會卡人；招式不會被擋（沒有安全死角）
+        OBS: [[-300, 60, 30, 'pil'], [300, 60, 30, 'pil'], [-170, 330, 30, 'pil'], [170, 330, 30, 'pil'], [-400, -270, 62, 'rock'], [400, -260, 70, 'ribs'], [-610, -30, 44, 'spire'], [612, -20, 44, 'spire']],
         SC: 1.25,                    // 古龍的繪製倍率（母圖 512，腳在 (256, 440)）
         // 部位：相對古龍腳下的命中圓 [dx, dy, r]（地面座標）。索引就是封包裡的目標代號
         PARTS: [[0, -70, 100], [0, 12, 70], [-235, -25, 110], [235, -25, 110], [0, -28, 60]], // 0 身體 1 頭（角）2 左翼 3 右翼 4 心臟（只在顯露時）
@@ -76,5 +82,9 @@
         IN_HZ: 6                     // 玩家每秒送幾次自己的狀態
     }
     const ed = (ax, ay, bx, by) => Math.hypot(ax - bx, (ay - by) / D.YS)
-    root.OL_WBDEF = { D, ed, sha256, hex, unhex, macKey, mac, chainStep, chainMake, topicOf, playerKey, packIn, packOut, KL }
+    // 畫面上的角度（y 向下）→ 8 方向代號；地面上的角度（招式範圍用）。兩邊都用同一個朝向，畫面、動畫與判定才一致
+    const dir8 = (a) => (Math.round(a / (Math.PI / 4)) + 14) % 8
+    const dirAng = (d) => [Math.PI / 2, Math.PI * 3 / 4, Math.PI, -Math.PI * 3 / 4, -Math.PI / 2, -Math.PI / 4, 0, Math.PI / 4][d & 7]
+    const gAng = (a) => Math.atan2(Math.sin(a) / D.YS, Math.cos(a))
+    root.OL_WBDEF = { D, ed, dir8, dirAng, gAng, sha256, hex, unhex, macKey, mac, chainStep, chainMake, topicOf, playerKey, packIn, packOut, KL }
 })(typeof window !== 'undefined' ? window : globalThis)
