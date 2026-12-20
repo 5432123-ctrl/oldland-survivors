@@ -10,10 +10,10 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 // 候選數值（PLAN-006：全部要用機器人與真人試玩再調；正式值放資料庫 game_config 'wb'.sim，服務啟動時蓋過這裡）
 export const SIM_DEF = {
     gather: 300, intro: 25, limit: 900, late: 600, cap: 50,
-    perHp: 189200, minN: 5,          // 生命＝每人份額 × max(minN, 開戰人數)；中途加入每人再加一份
+    perHp: 200000, hpN: 20, hpExp: 0.5, minN: 10, // 生命＝perHp × hpN × (max(minN, 人數) ÷ hpN)^hpExp：以 20 人為基準（2026-12-20 創辦人）；人少不會無限降低（至少按 10 人算），人多也不等比例加血——多找戰友真的會比較好打
     partK: 0.06,                     // 每個部位的耐久＝總生命的 6%
     ph2: 0.7, ph3: 0.4, heartAt: 0.15, heartDur: 20,
-    vuK: 1.5, vuHead: 3, vuCrash: 8, airMelee: 0.25,
+    vuK: 1.5, vuHead: 3, vuCrash: 12, airMelee: 0.25,
     air: 60, airWing: 15, ground2: 25, // 升空最久 60 秒（每斷一翼 −15 秒）；墜地／審判後在地面待 25 秒
     bzSec: 6, bzWin: 20, bzPer: 12,  // 鎮龍弩：每座 ceil(人數/12) 人、充能 6 秒；第一座充滿後 20 秒內四座都要充滿
     crashWing: 0.25,                 // 墜地：雙翼各受到自身耐久 25% 的傷害
@@ -25,6 +25,7 @@ export const SIM_DEF = {
     capK: 4, capFloor: 400, capMax: 20000 // 每人每秒傷害上限＝全場中位數 × capK（至少 capFloor、最多 capMax）：一個人再怎麼改封包也只能是一般玩家的幾倍
 }
 
+const POTS = ['pot_r', 'pot_o', 'pot_w']
 export class WbSim {
     constructor(cfg = {}, rand = Math.random) {
         this.C = { ...SIM_DEF, ...cfg, dmg: { ...SIM_DEF.dmg, ...(cfg.dmg || {}) } }
@@ -59,7 +60,7 @@ export class WbSim {
             p = { s: slot, x: D.CAMP[0], y: D.CAMP[1], d: 0, fl: 0, hp: 100, sq: -1, ep: 0, seen: -1e9, actAt: -1e9, dc: [0, 0, 0, 0, 0], kc: 0, capT: null, dead: false, dnAt: 0, rv: 0, rvBy: -1, away: false,
                 dmg: 0, raw: 0, part: 0, heart: 0, bzS: 0, res: 0, kills: 0, act: 0, downs: 0, over: 0, at: this.t, late: false }
             this.pl.set(slot, p)
-            if (this.st === ST.FIGHT) { p.late = true; const add = this.C.perHp; this.mx += add; this.hp += add; this.ptMx = this.mx * this.C.partK } // 中途加入：多一份生命
+            if (this.st === ST.FIGHT) { p.late = true; this.nHp = (this.nHp || 0) + 1; const add = Math.max(0, this.hpFor(this.nHp) - this.mx); this.mx += add; this.hp += add; this.ptMx = this.mx * this.C.partK } // 中途加入：照同一條曲線補上差額
         }
         Object.assign(p, { name: info.name || '', cls: info.cls || 'knight', melee: !!D.MELEE[info.cls], skin: info.skin || '', lv: info.lv | 0, cap: p.cap || this.capNow || this.C.capMax / 2, party: info.party || 0, uid: info.uid })
         this.roDirty = true
@@ -75,10 +76,11 @@ export class WbSim {
         const p = this.pl.get(slot); if (!p || !Array.isArray(a)) return false
         const sq = +a[0] || 0; if (!(sq > p.sq)) return false; p.sq = sq
         const ep = a[9] | 0 // 這次載入的代號：重新整理頁面後累計值從頭算 → 第一份只當起點、不計傷害
-        if (ep !== p.ep) { p.ep = ep; p.capT = null; if (Array.isArray(a[6])) for (let i = 0; i < 5; i++) p.dc[i] = Math.max(0, Math.floor(+a[6][i] || 0)); p.kc = Math.max(0, a[7] | 0) }
+        if (ep !== p.ep) { const pb = p.potB || (p.potB = {}); for (const k in p.potC || {}) pb[k] = (pb[k] || 0) + p.potC[k]; p.potC = {}; p.ep = ep; p.capT = null; if (Array.isArray(a[6])) for (let i = 0; i < 5; i++) p.dc[i] = Math.max(0, Math.floor(+a[6][i] || 0)); p.kc = Math.max(0, a[7] | 0) }
         const x = clamp(+a[1] || 0, -D.R - 40, D.R + 40), y = clamp(+a[2] || 0, -D.R * D.YS - 60, D.R * D.YS + 60), fl = a[4] | 0
         const moved = Math.abs(x - p.x) + Math.abs(y - p.y) > 2 || (fl & 3)
         const dtIn = p.capT == null ? 0 : clamp(wall - p.capT, 0, 3); p.capT = wall
+        if (a[10] && typeof a[10] === 'object') { const pc = p.potC || (p.potC = {}); for (const k of POTS) { const v = Math.min(999, Math.max(0, a[10][k] | 0)); if (v > (pc[k] || 0)) pc[k] = v } } // 這次載入以來喝掉的藥水（累計值）：結算時由資料庫從背包扣
         p.x = x; p.y = y; p.d = (a[3] | 0) & 7; p.fl = fl; p.hp = clamp(a[5] | 0, 0, 100); p.seen = wall
         if (moved) p.actAt = wall
         p.away = !!(fl & 16) || wall - p.actAt > this.C.awaySec
@@ -131,9 +133,11 @@ export class WbSim {
         this.emit('rev', p.s, by, by < 0 ? 1 : 0) // 第三欄 1＝在營地重生
     }
 
+    potsOf(p) { const o = {}; let any = false; for (const k of POTS) { const v = ((p.potB || {})[k] || 0) + ((p.potC || {})[k] || 0); if (v > 0) { o[k] = v; any = true } } return any ? o : undefined }
+    hpFor(n) { const C = this.C; return Math.round(C.perHp * C.hpN * Math.pow(Math.max(C.minN, n) / C.hpN, C.hpExp)) }
     start() { // 集結結束：依在場人數決定生命，進入登場演出
-        const n = Math.max(this.C.minN, this.n)
-        this.mx = this.hp = this.C.perHp * n; this.ptMx = this.mx * this.C.partK; this.n0 = this.n
+        this.nHp = this.n
+        this.mx = this.hp = this.hpFor(this.n); this.ptMx = this.mx * this.C.partK; this.n0 = this.n
         this.st = ST.INTRO; this.t = -this.C.intro; this.emit('intro', this.C.intro)
     }
     step(dt, wall) {
@@ -296,7 +300,7 @@ export class WbSim {
         const rows = all.map((p) => {
             const sD = Math.min(3, p.dmg / mD), sM = Math.min(3, p.bzS / 8 + (p.part + p.heart) / mD), sR = Math.min(3, p.res * 0.75), sG = Math.min(1, p.kills / 60), sP = Math.min(1, p.act / dur)
             const any = p.dmg > 0 || p.bzS > 0 || p.res > 0 || p.kills > 0
-            return { slot: p.s, uid: p.uid, name: p.name, ok: p.act >= need && any, sc: +(sD + sM + sR + sG + sP).toFixed(3), sD, sM, sR, dmg: Math.round(p.dmg), part: Math.round(p.part), heart: Math.round(p.heart), bz: +p.bzS.toFixed(1), res: p.res, kills: p.kills, act: Math.round(p.act), downs: p.downs, late: p.late, over: Math.round(p.over) }
+            return { slot: p.s, uid: p.uid, name: p.name, ok: p.act >= need && any, sc: +(sD + sM + sR + sG + sP).toFixed(3), sD, sM, sR, dmg: Math.round(p.dmg), part: Math.round(p.part), heart: Math.round(p.heart), bz: +p.bzS.toFixed(1), res: p.res, kills: p.kills, act: Math.round(p.act), downs: p.downs, late: p.late, over: Math.round(p.over), pots: this.potsOf(p) }
         })
         const ok = rows.filter((r) => r.ok).sort((a, b) => b.sc - a.sc)
         const top = (f, min) => { let b = null; for (const r of ok) if (f(r) > min && (!b || f(r) > f(b))) b = r; return b ? b.slot : -1 }

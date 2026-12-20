@@ -134,17 +134,26 @@ let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomB
     await db.query(`update public.game_config set v = v || jsonb_build_object('dow', $1::int, 'hh', $2::int, 'mm', $3::int) where k = 'wb'`, [t.d, t.h, t.m])
     let s = await svc(KP, 'sched'); ok(s.ok && s.ev && s.ev.kind === 'weekly' && s.ev.left > 180 && s.ev.left <= 300, '開場前 10 分鐘內自動建立每週場', s.ev)
     const s1 = await svc(KP, 'sched'); ok(s1.ev.id === s.ev.id, '重複詢問不會多建')
+    { const t = await call(A.u, A.d, 'wb_test', { p_in: 20, p_gather: 10 }, BETA); ok(t.reason === 'soon' || t.reason === 'busy', '正式場次快開始時不能排演練場（不影響正式排程）', t) }
     const E2 = s.ev.id, sec2 = crypto.randomBytes(24).toString('hex')
     await svc(KP, 'open', { id: E2, secret: sec2, anchor: ANCHOR, hz: 8 })
     await db.query(`update public.wb_events set t0 = now() - interval '1 second' where id = $1`, [E2])
     let r = await call(P.u, P.d, 'wb_join', {}, PROD); ok(r.ok && r.slot === 0 && r.key === playerKey(sec2, 0, P.u), '一般玩家在正式站進場')
     r = await call(A.u, A.d, 'wb_join', {}, PROD); ok(r.ok && r.slot === 1, '測試玩家也可以')
-    s = await svc(KP, 'end', { id: E2, result: { res: 'win', t: 600, n: 2, brk: [], titles: { dmg: 0 }, rows: [{ slot: 0, tier: 1, sc: 2 }, { slot: 1, tier: 3, sc: 5 }] } }); ok(s.ok && s.n === 2, '正式站結算', s)
-    await db.query(`update public.saves set data = jsonb_set(data, '{bag}', coalesce(data -> 'bag', '[]'::jsonb) || '[{"k":"pot_r","n":5}]'::jsonb) where user_id = $1`, [P.u])
+    const addPot = (u, k, n) => db.query(`update public.saves set data = jsonb_set(data, '{bag}', coalesce(data -> 'bag', '[]'::jsonb) || jsonb_build_array(jsonb_build_object('k', $2::text, 'n', $3::int))) where user_id = $1`, [u, k, n])
+    await addPot(P.u, 'pot_r', 5); await addPot(A.u, 'pot_o', 4)
+    const rp0 = (await sv(P.u)).rev, ra0 = (await sv(A.u)).rev
+    s = await svc(KP, 'end', { id: E2, result: { res: 'win', t: 600, n: 3, brk: [], titles: { dmg: 0 }, rows: [{ slot: 0, tier: 1, sc: 2, pots: { pot_r: 9, pot_w: 3, hack: 5 } }, { slot: 1, tier: 3, sc: 5 }, { slot: 1, tier: 0, sc: 0, pots: { pot_o: 2 } }] } }); ok(s.ok && s.n === 2, '正式站結算', s)
+    {
+        const cnt = (d, k) => (d.bag || []).filter((x) => x && x.k === k).reduce((n, x) => n + (x.n || 1), 0), bp = await sv(P.u), ba = await sv(A.u)
+        const jp = await q1(`select pots from public.wb_joins where ev = $1 and user_id = $2`, [E2, P.u]), ja = await q1(`select pots from public.wb_joins where ev = $1 and user_id = $2`, [E2, A.u])
+        ok(cnt(bp.data, 'pot_r') === 0 && bp.rev === rp0 + 1 && jp.pots.pot_r === 5 && !jp.pots.pot_w && !jp.pots.hack, '藥水在結算時就從存檔扣（最多扣到背包裡有的、沒有的與不存在的道具不扣），不必等領獎', [cnt(bp.data, 'pot_r'), jp.pots])
+        ok(cnt(ba.data, 'pot_o') === 2 && ba.rev === ra0 + 1 && ja.pots.pot_o === 2, '沒有獎勵的那一列也照扣', [cnt(ba.data, 'pot_o'), ja.pots])
+    }
     const b0 = await sv(P.u)
     r = await call(P.u, P.d, 'wb_claim', { p_ev: E2, p_rev: b0.rev + 5 }, PROD); ok(r.reason === 'stale', '存檔版本不對：先同步', r)
-    r = await call(P.u, P.d, 'wb_claim', { p_ev: E2, p_rev: b0.rev, p_pots: { pot_r: 9, pot_w: 3, hack: 5 } }, PROD)
-    { const left = (await sv(P.u)).data.bag.filter((x) => x && x.k === 'pot_r').reduce((n, x) => n + (x.n || 1), 0); ok(r.ok && r.pots && r.pots.pot_r === 5 && !r.pots.pot_w && !r.pots.hack && left === 0, '藥水在領獎時扣：最多扣到背包裡有的、沒有的與不存在的道具不扣', [r.pots, left]) }
+    r = await call(P.u, P.d, 'wb_claim', { p_ev: E2, p_rev: b0.rev, p_pots: { pot_r: 9 } }, PROD)
+    ok(r.ok && r.pots && r.pots.pot_r === 5, '領獎只顯示結算時扣了多少（舊用戶端帶的藥水參數不再扣）', r.pots)
     ok(r.ok && r.test === false && r.gear.length === 1 && r.rev === b0.rev + 1 && r.data, '領獎：寫進存檔', { gear: r.gear, bag: r.bag })
     const b1 = await sv(P.u), inBag = b1.data.bag.filter((x) => x && x.k === r.gear[0]).length
     ok(inBag === 1, '裝備進了背包（一件）', inBag)

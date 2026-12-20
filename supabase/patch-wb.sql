@@ -13,9 +13,13 @@
 --   * 開關：game_config 'wb'.on = { prod, beta }（off／tester／all），預設正式站關閉。數值全部是候選值（PLAN-006），放在 'wb'。
 --   這一段（@wb-begin～@wb-end）可以整段重複執行，也就是更新檔 supabase/patch-wb.sql 的全部內容；還原用 supabase/patch-wb-rollback.sql。
 insert into public.game_config (k, v) values ('wb', '{"on":{"prod":"off","beta":"tester"},"dow":0,"hh":20,"mm":0,"pre":3600,"cap":50,"need":{"dg":"goblin","df":0},
-  "sim":{"gather":300,"intro":25,"limit":900,"late":600,"perHp":189200},
+  "sim":{"gather":300,"intro":25,"limit":900,"late":600,"perHp":200000,"hpN":20,"hpExp":0.5,"minN":10,"vuCrash":12},"testBots":24,
   "rw":{"dg":"castle","src":"lord","pq":[0,0,55,15,3,0],"ppq":[0,40,15,3,0,0],"fpq":[0,40,15,3,0,0],
         "bag":[[100,[["purse2",1,1,1]]]],"pbag":[[100,[["stone",1,3,5]]]],"fbag":[[100,[["stone",1,2,3]]],[100,[["purse1",1,1,1]]]],"heart":null}}'::jsonb) on conflict (k) do nothing;
+
+-- 2026-12-20 難度基準改為「約 20 名正常裝備的玩家認真打」（創辦人）：生命＝perHp × 20 × (人數 ÷ 20)^0.5，至少按 10 人算；已有設定的資料庫在這裡更新這幾個值
+update public.game_config set v = jsonb_set(v, '{sim}', coalesce(v -> 'sim', '{}'::jsonb) || '{"perHp":200000,"hpN":20,"hpExp":0.5,"minN":10,"vuCrash":12}'::jsonb)
+    where k = 'wb' and coalesce((v -> 'sim' ->> 'hpN')::integer, 0) <> 20;
 
 create table if not exists public.wb_keys (
     id         bigint generated always as identity primary key,
@@ -49,6 +53,7 @@ create table if not exists public.wb_joins (
     joined_at timestamptz not null default now(),
     primary key (ev, user_id), unique (ev, slot)
 );
+alter table public.wb_joins add column if not exists pots jsonb not null default '{}'::jsonb; -- 結算時從存檔扣掉的藥水（正式站）／回報的藥水（Beta 只記錄）
 create table if not exists public.wb_rewards (
     ev        uuid not null references public.wb_events (id) on delete cascade,
     user_id   uuid not null references auth.users (id) on delete cascade,
@@ -194,7 +199,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
     e public.wb_events; r jsonb; j public.wb_joins; res text; tier integer; brk integer; rl jsonb; tt jsonb; hs integer := null; hu uuid; tot numeric := 0; x numeric; lc jsonb := public._cfg();
-    beams jsonb := '[]'::jsonb; bq integer; n integer := 0; ins integer; h record; bc bigint;
+    beams jsonb := '[]'::jsonb; bq integer; n integer := 0; ins integer; h record; bc bigint; pu jsonb; pt jsonb; sd jsonb; srv integer; put jsonb; pk text; pn integer;
 begin
     select * into e from public.wb_events where id = p_ev for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
@@ -204,9 +209,30 @@ begin
     brk := least(coalesce(jsonb_array_length(case when jsonb_typeof(p_result -> 'brk') = 'array' then p_result -> 'brk' else '[]'::jsonb end), 0), 3);
     for r in select y from jsonb_array_elements(case when jsonb_typeof(p_result -> 'rows') = 'array' then p_result -> 'rows' else '[]'::jsonb end) t(y) loop
         tier := least(greatest(coalesce((r ->> 'tier')::integer, 0), 0), 3);
-        continue when tier < 1;
         select * into j from public.wb_joins where ev = p_ev and slot = (r ->> 'slot')::integer;
         continue when not found;
+        -- 藥水（2026-12-20 創辦人：由伺服器在場次結算時處理，不能靠不領獎躲掉）：不論有沒有獎勵，正式站直接從存檔扣（最多扣到背包裡有的）；Beta 只記錄
+        pu := public._pots_max(null, r -> 'pots', lc);
+        if pu <> '{}'::jsonb then
+            if e.env = 'prod' then
+                pt := '{}'::jsonb;
+                select data, rev into sd, srv from public.saves where user_id = j.user_id for update;
+                if found then
+                    for pk, pn in select t.key, (t.value #>> '{}')::integer from jsonb_each(pu) t order by t.key loop
+                        continue when pn <= 0;
+                        put := public._bag_take(sd, pk, pn); sd := put -> 'd'; pn := (put ->> 'n')::integer;
+                        if pn > 0 then pt := pt || jsonb_build_object(pk, pn); end if;
+                    end loop;
+                    if pt <> '{}'::jsonb then
+                        update public.saves set data = sd, rev = srv + 1, updated_at = now() where user_id = j.user_id;
+                        perform public._econ(j.user_id, (select jsonb_object_agg('pot_use:' || t.key || '|wb', t.value) from jsonb_each(pt) t));
+                    end if;
+                end if;
+                pu := pt;
+            end if;
+            update public.wb_joins set pots = pu where ev = p_ev and user_id = j.user_id;
+        end if;
+        continue when tier < 1;
         rl := public._wb_roll(res, tier, brk, j.cls);
         tt := (select coalesce(jsonb_agg(z.k), '[]'::jsonb) from jsonb_each(case when jsonb_typeof(p_result -> 'titles') = 'object' then p_result -> 'titles' else '{}'::jsonb end) z(k, v) where jsonb_typeof(z.v) = 'number' and (z.v #>> '{}')::integer = j.slot);
         insert into public.wb_rewards (ev, user_id, tier, score, titles, gear, bag, stat) values (p_ev, j.user_id, tier, coalesce((r ->> 'sc')::numeric, 0), tt, rl -> 'gear', rl -> 'bag',
@@ -283,14 +309,14 @@ end $$;
 
 -- 玩家：領取一場的獎勵（每場每人一次）。Beta 站：只回傳內容、不寫存檔。正式站：寫進背包（放不下寄 48 小時信件）。
 --   回傳 { ok, res, tier, titles, gear, bag, heart, test, mail, rev, data } 或 { ok:false, reason: banned｜ops｜none｜stale }
--- p_pots（選填）：這一場喝掉的治癒藥水 { 藥水: 瓶數 }，和單人副本一樣由用戶端回報、領獎時一次從背包扣（最多扣到背包裡有的數量）；Beta 測試場不扣。
+-- p_pots：保留給 ?v=289 的用戶端，不使用。藥水改在場次結算（_wb_settle）時由資料庫直接扣，領獎時只顯示扣了多少。
 drop function if exists public.wb_claim(uuid, integer);
 create or replace function public.wb_claim(p_ev uuid, p_rev integer, p_pots jsonb default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
     uid uuid := auth.uid(); p public.profiles; env0 text := public._raid_env(); e public.wb_events; w public.wb_rewards; lc jsonb := public._cfg();
-    d jsonb; rv integer; put jsonb; mi jsonb := '[]'::jsonb; ml jsonb; it text; bx jsonb; q integer; bec jsonb := '{}'::jsonb; res jsonb; pk text; pn integer; psum jsonb := '{}'::jsonb;
+    d jsonb; rv integer; put jsonb; mi jsonb := '[]'::jsonb; ml jsonb; it text; bx jsonb; q integer; bec jsonb := '{}'::jsonb; res jsonb;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -307,13 +333,6 @@ begin
     res := jsonb_build_object('res', e.res, 'tier', w.tier, 'titles', w.titles, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart, 'test', env0 = 'beta', 'stat', w.stat);
     if env0 = 'prod' then
         if rv is distinct from p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
-        for pk, pn in select t.key, (t.value #>> '{}')::integer from jsonb_each(public._pots_max(null, p_pots, lc)) t order by t.key loop -- 先扣藥水，戰利品才放進背包
-            continue when pn <= 0;
-            put := public._bag_take(d, pk, pn); d := put -> 'd'; pn := (put ->> 'n')::integer;
-            continue when pn <= 0;
-            psum := psum || jsonb_build_object(pk, pn);
-            bec := bec || jsonb_build_object('pot_use:' || pk || '|wb', pn);
-        end loop;
         for it in select g #>> '{}' from jsonb_array_elements(w.gear) t(g) loop
             put := public._loot_put(d, it, 1, lc, mi); d := put -> 'd'; mi := put -> 'mi';
             q := coalesce((lc -> 'items' -> it ->> 'q')::integer, 0);
@@ -331,7 +350,7 @@ begin
         rv := rv + 1;
         perform public._econ(uid, jsonb_build_object('wb|' || e.res, 1) || bec);
     end if;
-    res := res || jsonb_build_object('mail', ml, 'pots', psum);
+    res := res || jsonb_build_object('mail', ml, 'pots', (select jj.pots from public.wb_joins jj where jj.ev = p_ev and jj.user_id = uid));
     update public.wb_rewards set claimed_at = now(), res = res where ev = p_ev and user_id = uid;
     insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_claim', uid, jsonb_build_object('ev', p_ev, 'env', env0, 'tier', w.tier, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart));
     return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end);
@@ -349,6 +368,10 @@ begin
     if public._wb_mode('beta') = 'off' then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     perform pg_advisory_xact_lock(7742006);
     if public._wb_cur('beta') is not null then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
+    -- 不影響每週的正式場次：演練場整場（集結＋登場＋15 分鐘＋結算）要在下一場正式場次的預告開始前結束
+    if public._wb_next(now()) - make_interval(secs => coalesce((c ->> 'pre')::integer, 3600)) < now() + make_interval(secs => least(greatest(coalesce(p_in, 60), 20), 900) + least(greatest(coalesce(p_gather, 30), 10), 300) + 25 + coalesce((c -> 'sim' ->> 'limit')::integer, 900) + 120) then
+        return jsonb_build_object('ok', false, 'reason', 'soon');
+    end if;
     insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + make_interval(secs => least(greatest(coalesce(p_in, 60), 20), 900)),
         coalesce(c -> 'sim', '{}'::jsonb) || jsonb_build_object('gather', least(greatest(coalesce(p_gather, 30), 10), 300),
             'bots', least(greatest(coalesce((c ->> 'testBots')::integer, 0), 0), 45)), uid) returning id into e; -- bots：演練同伴（服務扮演的玩家，不會有獎勵），人數在設定的 testBots

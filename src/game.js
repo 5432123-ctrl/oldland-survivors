@@ -17043,7 +17043,7 @@ async function cloudPush(keepalive) { // keepalive：true = 關頁前的最後�
         if (r.ok && r.fixed) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') }
         else if (r.conflict && r.keep) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 存檔和伺服器的紀錄不一致，已同步成伺服器上的進度。') } // 裝備守恆：少了的裝備放不回去（背包、暫存箱都滿），整份改用雲端 // 伺服器的存檔檢查修正了內容（裝備／金幣只能由伺服器發放）
         else if (r.ok) { ACCT.rev = r.rev; if (ACCT.seq === seq) ACCT.dirty = false }
-        else if (r.conflict) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote('☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。') }
+        else if (r.conflict) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); acctNote(WBOSS && WBOSS.recent && WBOSS.recent() ? '☁ 已同步血月降臨的結算（戰鬥中喝掉的藥水已從背包扣除）。' : '☁ 這個帳號在其他裝置有較新的進度，已同步成最新的進度。') }
         else if (r.banned) { ACCT.banned = true; ACCT.dirty = false }
         else if (r.epoch) { // 伺服器已經換到新的世代（資料重置）：這份是舊資料，不上傳，重新同步
             ACCT.dirty = false; epArchive(ACCT_KEY(uid), save); acctNote('☁ 封測資料已重置，正在載入新版角色…', 6000); setTimeout(() => acctSync(false), 300)
@@ -19531,9 +19531,9 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
     if (!OLA || !ACCT.ready) return { ok: false, reason: 'offline' }
     try {
         for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
-        const pots = WBOSS && WBOSS.pots ? WBOSS.pots(ev) : null // 這一場喝掉的藥水：領獎時由伺服器一次扣（Beta 測試場不扣）
-        const r = await OLA.rpc('wb_claim', pots ? { p_ev: ev, p_rev: ACCT.rev, p_pots: pots } : { p_ev: ev, p_rev: ACCT.rev })
-        if (r && r.ok && WBOSS && WBOSS.potsDone) WBOSS.potsDone(ev)
+        // 藥水：戰鬥中回報給服務，場次結算時由資料庫直接從存檔扣（不領獎也照扣）；結算改了存檔版本，這裡就先同步成伺服器的存檔再領
+        let r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev })
+        if (r && r.reason === 'stale') { ACCT.dirty = true; cloudPush('wb'); for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) await fgWait(200); r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev }) }
         if (r && r.ok && r.data && typeof r.rev === 'number') { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() }
         else if (r && r.reason === 'stale') { cloudTouch(); cloudPush() }
         return r || { ok: false, reason: 'net' }

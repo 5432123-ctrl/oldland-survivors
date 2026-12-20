@@ -304,7 +304,7 @@
         function pubMe() {
             const c = E.net(); if (!c || !c.online) return
             const p = E.G.p, fl = (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.cards ? 8 : 0) | (document.hidden ? 16 : 0) | (B.camp ? 32 : 0)
-            const json = JSON.stringify([Math.floor(now()), Math.round(p.x), Math.round(p.y), p.dir, fl, Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), B.dc.map(Math.round), B.kc, B.cast, B.ep])
+            const json = JSON.stringify([Math.floor(now()), Math.round(p.x), Math.round(p.y), p.dir, fl, Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), B.dc.map(Math.round), B.kc, B.cast, B.ep, E.potUsed() || 0])
             c.pub(B.inT, packIn(B.K, B.me, json)); B.cast = 0
         }
 
@@ -479,15 +479,9 @@
         }
 
         // ── 每一幀
-        // 這一場喝掉的藥水：領獎時回報給伺服器一次扣（和單人副本一樣）。記在這台裝置上，斷線、關掉頁面後回來補領也帶得到
-        const POTK = 'ol_wb_pot'
-        function potKeep() { if (!B) return; const u = E.potUsed(), s = u ? JSON.stringify({ ev: B.id, u }) : ''; if (s && s !== B.potS) { B.potS = s; try { localStorage.setItem(POTK, s) } catch (e) { } } }
-        function pots(ev) { if (B && B.id === ev) { potKeep(); const u = E.potUsed(); if (u) return u } try { const o = JSON.parse(localStorage.getItem(POTK) || 'null'); return o && o.ev === ev && o.u && typeof o.u === 'object' ? o.u : null } catch (e) { return null } }
-        function potsDone(ev) { try { const o = JSON.parse(localStorage.getItem(POTK) || 'null'); if (o && o.ev === ev) localStorage.removeItem(POTK) } catch (e) { } }
         function tick(dt) {
             if (!B) return
             const G = E.G, p = G.p, nowT = performance.now()
-            if ((B.potT = (B.potT || 0) + dt) > 5) { B.potT = 0; potKeep() }
             const real = clamp((nowT - (B.lastT || nowT)) / 1000, 0, 1.5) || dt; B.lastT = nowT; dt = real
             B.t += dt
             B.pubT += dt; if (B.pubT >= 1 / D.IN_HZ) { B.pubT = 0; pubMe() }
@@ -705,6 +699,7 @@
 
         // ── 結束：擊殺演出（滿地光柱、血月之心）或古龍離去 → 領獎 → 結算畫面
         function endGo(res, last) {
+            W.endAt = Date.now()
             const G = E.G
             B.ended = { res, at: performance.now(), last, beamsAt: 0, heartAt: 0 }
             G.telegraphs.length = 0; B.breath = null; B.mets.length = 0; B.judge = null; B.roar = null; B.dive = null
@@ -837,6 +832,6 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
         function menu() { if (!B) return; if (B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開血月降臨？\n離開後可以在進場時間內從裂隙回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
         dom()
-        return { W, get B() { return B }, pots, potsDone, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
+        return { W, get B() { return B }, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
     }
 })()

@@ -15,8 +15,8 @@ const { D, macKey, mac, chainMake, topicOf, playerKey, packOut } = globalThis.OL
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1] }
 const MQTT = arg('mqtt', 'ws://127.0.0.1:18883'), BASE = arg('base', 'wbtest'), DB = arg('db', ''), ANON = arg('anon', ''), ENV = arg('env', 'beta'), NODB = !!arg('nodb', false)
 const KEY = process.env.WB_KEY || ''
-const STATE = arg('state', '') // 存檔點目錄（有設定才啟用）：戰鬥中每 2 秒寫一次，服務被重啟時 4 分鐘內接回同一場
-const ckFile = () => STATE + '/' + ENV + '.json'
+const STATE = arg('state', ''), SID = String(arg('id', ENV)).replace(/[^a-z0-9_-]/gi, '') || ENV // 存檔點目錄（有設定才啟用）：戰鬥中每 2 秒寫一次，服務被重啟時 4 分鐘內接回同一場
+const ckFile = () => STATE + '/' + SID + '.json' // 一個服務一個檔（內測服與公開測試服的站別都是 prod）
 function ckSave(E) { if (!STATE) return; try { fs.writeFileSync(ckFile() + '.tmp', JSON.stringify({ v: 1, id: E.id, secret: E.secret, at: Date.now(), sim: E.sim.dump(), full: E.full || null }), { mode: 0o600 }); fs.renameSync(ckFile() + '.tmp', ckFile()) } catch (e) { if (!ckSave.warned) { ckSave.warned = true; log('ALERT 存檔點寫入失敗（服務重啟時這一場接不回來）', String(e.message || e)) } } }
 function ckDrop() { if (STATE) try { fs.rmSync(ckFile(), { force: true }) } catch (_) { } }
 function ckLoad() { if (!STATE) return null; try { const o = JSON.parse(fs.readFileSync(ckFile(), 'utf8')); return o && o.v === 1 && Date.now() - o.at < 240000 ? o : null } catch (_) { return null } }
