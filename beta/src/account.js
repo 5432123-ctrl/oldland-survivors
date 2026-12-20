@@ -277,6 +277,9 @@ const api = {
     // 伺服器回 { ok: false, reason: 'restart' | 'rslock' } 時通知遊戲端（立刻重新查詢重啟狀態）
     onRestart: null,
     onOps: null,
+    // 單一操作權（T-A35）：伺服器回例外 'moved'（這個帳號已經在別的裝置／分頁進入遊戲）時通知遊戲端；lastOk = 最後一次請求成功的時間（城鎮閒置時才另外確認操作權）
+    onMoved: null,
+    lastOk: 0,
     // 呼叫資料庫函式。keepalive：頁面關閉時送出最後一次存檔用。anon：沒登入時也呼叫（只帶 publishable key，例如讀取最速通關紀錄）
     // pub：公開資料，一律不帶登入憑證（不會因為換 token 失敗而查不到，例如重啟狀態）
     async rpc(fn, args, opt) {
@@ -285,7 +288,12 @@ const api = {
             const r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, ...(t ? { Authorization: 'Bearer ' + t } : {}), 'Content-Type': 'application/json', ...(api.client ? { 'x-ol-client': api.client } : {}), ...(api.ctx ? { 'x-ol-ctx': api.ctx + (opt && opt.src ? '.' + opt.src + (opt.seq != null ? '.' + (opt.seq | 0) : '') : '') } : {}) }, body: JSON.stringify(args || {}) })
             if (r.status === 401 && !attempt) { await refresh(true); continue } // token 被伺服器判定過期：換一次再試
             let j = null; try { j = await r.json() } catch (_) { }
-            if (!r.ok) { const e = new Error((j && (j.message || j.error)) || 'rpc ' + r.status); e.status = r.status; e.code = j && j.code; throw e }
+            if (!r.ok) {
+                const e = new Error((j && (j.message || j.error)) || 'rpc ' + r.status); e.status = r.status; e.code = j && j.code
+                if (j && j.hint === 'moved') { e.moved = true; e.gen = +j.details || 0; if (api.onMoved) try { api.onMoved(e, fn) } catch (_) { } } // 這個請求被伺服器拒絕：不是這個帳號目前的操作階段
+                throw e
+            }
+            api.lastOk = Date.now()
             if (j && j.ok === false && (j.reason === 'restart' || j.reason === 'rslock') && api.onRestart) try { api.onRestart(j) } catch (_) { }
             if (j && j.ok === false && j.reason === 'ops' && api.onOps && !(opt && opt.quiet)) try { api.onOps(j) } catch (_) { } // 功能暫停／緊急維護：遊戲端提示原因並立刻重新查詢營運狀態（opt.quiet：背景查詢不提示，例如聊天金鑰、語音人數）
             return j
