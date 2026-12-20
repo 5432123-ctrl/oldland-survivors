@@ -77,7 +77,7 @@ async function roster(E) {
     for (const p of r.rows || []) { if (p.ok === false) { const q = sim.pl.get(p.slot); if (q) q.gone = true } else if (!sim.pl.has(p.slot) || sim.pl.get(p.slot).gone) { addPlayer(E, p); const q = sim.pl.get(p.slot); if (q) q.gone = false } }
 }
 async function runEvent(E) {
-    EV = E; net.sub(E.inT)
+    EV = E; net.sub(E.inT.replace(/p$/, '#'))
     log('場次開始', E.id, '集結', E.sim.C.gather, '秒', E.inT, E.outT)
     let last = performance.now(), acc = 0
     while (EV === E) {
@@ -94,7 +94,7 @@ async function runEvent(E) {
         if (!NODB && sim.st < D.ST.WIN && (E.wantRoster ? Date.now() - E.rosterAt > 500 : Date.now() - E.rosterAt > (sim.st === D.ST.FIGHT ? 4000 : 2000))) roster(E)
         if ((acc += dt) >= 10) { acc = 0; log(`st ${sim.st} t ${sim.t.toFixed(0)} hp ${(sim.hp / sim.mx * 100).toFixed(1)}% ph ${sim.ph}${sim.mode} n ${sim.n} | 收 ${(ST.rx / 10).toFixed(0)}/s 壞 ${ST.bad} 送 ${(ST.tx / 10).toFixed(1)}/s ${(ST.txB / ST.tx | 0)}B | tick ${(ST.tickMs / ST.tickN).toFixed(2)}ms 最大 ${ST.tickMax.toFixed(1)}ms`); ST.rx = ST.tx = ST.txB = ST.tickMs = ST.tickN = ST.tickMax = 0 }
     }
-    net.unsub(E.inT); if (EV === E) EV = null
+    net.unsub(E.inT.replace(/p$/, '#')); if (EV === E) EV = null
     log('場次關閉', E.id)
 }
 async function sendEnd(E) { // 交出戰鬥結果：資料庫只收一次（重送安全），失敗就一直重試到成功

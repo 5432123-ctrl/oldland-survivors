@@ -1,0 +1,18 @@
+# 世界 BOSS 服務（tools/worldboss/README.md）。一個環境一個實例：oldland-wb@beta、oldland-wb@prod。
+# /etc/oldland-wb/<環境>.env（600）：WB_KEY=…　WB_DB=https://<專案>.supabase.co　WB_ANON=<publishable key>　WB_MQTT=ws://127.0.0.1:9011　WB_BASE=oldland-survivors/v1/beta1
+# 不改 mosquitto／Caddy；只連本機的中繼入口。記憶體上限 256 MB、CPU 半顆（同一台還有 LiveKit 與 n8n）。
+[Unit]
+Description=OLDLAND world boss service (%i)
+After=network-online.target mosquitto.service docker.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/oldland-wb/%i.env
+ExecStartPre=-/usr/bin/docker rm -f oldland-wb-%i
+ExecStart=/usr/bin/docker run --rm --name oldland-wb-%i --network host --memory 256m --cpus 0.5 --read-only -e WB_KEY -v /opt/oldland-wb:/app:ro -w /app node:22-alpine node wb-server.mjs --mqtt ${WB_MQTT} --base ${WB_BASE} --db ${WB_DB} --anon ${WB_ANON} --env %i
+ExecStop=/usr/bin/docker stop oldland-wb-%i
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

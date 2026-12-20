@@ -2,7 +2,7 @@
 // 伺服器決定：古龍的生命、階段、部位、出招、鎮龍弩、心臟、倒地救援、勝負、每個人的貢獻。
 // 用戶端只送自己的狀態（位置、生命、對各部位的「累計」傷害…），伺服器在上限內採用；招式有沒有打中自己由各自的用戶端依預警判定（和全遊戲一樣）。
 import fs from 'node:fs'
-if (!globalThis.OL_WBDEF) new Function(fs.readFileSync(new URL('../../src/wbdef.js', import.meta.url), 'utf8'))()
+if (!globalThis.OL_WBDEF) { const here = (f) => new URL(f, import.meta.url); new Function(fs.readFileSync(fs.existsSync(here('./wbdef.js')) ? here('./wbdef.js') : here('../../src/wbdef.js'), 'utf8'))() } // VPS：四個檔案放同一層
 const { D, ed } = globalThis.OL_WBDEF
 const ST = D.ST, TAU = Math.PI * 2
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
