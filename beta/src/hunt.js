@@ -10,7 +10,7 @@ window.OL_HUNT_CFG = (c) => { c = c && typeof c === 'object' ? c : {}; const n =
 window.OL_HUNT_MK = (E) => {
     'use strict'
     const TF = E.tf || null // 魂魄入體（game.js 交過來的小介面；沒有＝這個版本沒有招魂系統）
-    const { VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag } = E
+    const { persist, VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag } = E
     const TAU = Math.PI * 2, ND = 16, DX = [], DY = []
     for (let i = 0; i < ND; i++) { DX.push(Math.cos((i / ND) * TAU)); DY.push(Math.sin((i / ND) * TAU)) }
     DX.push(0); DY.push(0) // 第 ND 個候選＝站著不動
@@ -280,7 +280,7 @@ window.OL_HUNT_MK = (E) => {
     }
     const cfgOf = window.OL_HUNT_CFG
     const cfg = () => { const c = cfgOf(E.save.set && E.save.set.hunt); if (!c.st) c.st = (CLS[bcOf(myRunCls())] || CLS.knight).def; return c } // 沒選過策略：照職業的建議
-    const cfgPut = (k, v) => { const c = cfgOf(E.save.set && E.save.set.hunt); c[k] = v; setPut('hunt', cfgOf(c)) }
+    const cfgPut = (k, v) => { const c = cfgOf(E.save.set && E.save.set.hunt); c[k] = v; setPut('hunt', cfgOf(c)); persist() } // persist：存檔並排程上傳（只在城鎮的狩獵視窗改；go() 開場前會先把它送出）。沒存檔的話，開帶魂魄場次時伺服器回來的存檔會蓋掉這個設定 → 第 2 場起不再招魂
     const WHY = {
         dead: '角色倒下了', manual: '你已接手操作', user: '已依你的指示停止', bag: '背包已滿', pot: '治癒藥水用完了', runs: '已完成設定的場數', time: '已達到設定的時間',
         seat: '您的帳號已於其他裝置登入', quota: '今日免費時間已用完', card: '冒險者月卡已到期，今日免費時間也已用完', hunt_off: '自動狩獵目前沒有開放', ops: '自動狩獵暫停中（營運維護）', restart: '伺服器即將維護', rslock: '伺服器即將維護', banned: '帳號無法出征',
