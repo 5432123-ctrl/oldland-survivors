@@ -24,12 +24,28 @@ const HZ = D.HZ, log = (...a) => console.log(new Date().toISOString().slice(11, 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function svc(what, a = {}) { // 資料庫接口（HTTPS、專用金鑰；失敗回 null，由呼叫的地方決定要不要重試）
+    const t0 = Date.now()
     try {
         const r = await fetch(DB + '/rest/v1/rpc/wb_svc', { method: 'POST', headers: { 'content-type': 'application/json', apikey: ANON, authorization: 'Bearer ' + ANON, 'x-ol-wb-key': KEY, 'x-ol-client': ENV + '.0.0' }, body: JSON.stringify({ p_what: what, p_arg: { ...a, env: ENV } }), signal: AbortSignal.timeout(8000) })
         const j = await r.json().catch(() => null)
+        dbHealth(r.status < 500 && !!j, t0)
         if (!r.ok || !j || j.ok === false) { svc.why = (j && j.reason) || ''; log('wb_svc', what, r.status, j && (j.reason || j.message)); return null }
         return j
-    } catch (e) { log('wb_svc', what, String(e.message || e)); return null }
+    } catch (e) { dbHealth(false, t0); log('wb_svc', what, String(e.message || e)); return null }
+}
+// 資料庫健康（T-W02）：看最近 5 分鐘所有呼叫的失敗與緩慢比例，不看「連續失敗幾次」。
+//   事故當晚資料庫斷斷續續逾時，中間偶爾成功一次就把連續計數歸零，告警一直沒有送出。
+//   最近 5 分鐘至少 6 次呼叫、其中 30% 以上失敗或超過 5 秒 → ALERT（15 分鐘內不重複）；之後連續 5 分鐘正常 → 送一次恢復。
+const DBH = { w: [], bad: false, at: 0 }
+function dbHealth(ok, t0) {
+    const now = Date.now(), ms = now - t0
+    DBH.w.push([now, ok && ms < 5000]); while (DBH.w.length && now - DBH.w[0][0] > 300000) DBH.w.shift()
+    const n = DBH.w.length, bad = DBH.w.filter((x) => !x[1]).length
+    if (n >= 6 && bad / n >= 0.3) {
+        if (!DBH.bad || now - DBH.at > 900000) log(`ALERT 資料庫異常：最近 5 分鐘 ${n} 次呼叫有 ${bad} 次失敗或超過 5 秒（${svc.why || (ok ? '緩慢 ' + ms + 'ms' : '逾時／連線失敗')}）`)
+        if (!DBH.bad || now - DBH.at > 900000) DBH.at = now
+        DBH.bad = true
+    } else if (DBH.bad && bad === 0 && n >= 6 && now - DBH.at > 300000) { DBH.bad = false; log('ALERT 已恢復：資料庫最近 5 分鐘的呼叫都正常') }
 }
 
 let net = null, online = false, offAt = 0
@@ -131,8 +147,11 @@ async function runEvent(E) {
     if (!E.full || E.endOk || NODB) ckDrop() // 結算還沒寫進資料庫就留著存檔點：服務重啟後會再送一次
     log('場次關閉', E.id)
 }
+// 領獎排隊（T-W02）：伺服器決定每個人領獎的先後間隔（毫秒），用戶端照自己在名單裡的順序等 順序 × 間隔 再領；
+//   人越多間隔越短，最後一位最多約 25 秒。舊版用戶端不看這個欄位（照舊立刻領）。
+const claimGap = (res) => { const n = (res.rows || []).filter((x) => x[1] > 0).length; return n <= 1 ? 0 : Math.round(Math.min(400, 25000 / n)) }
 async function sendEnd(E) { // 交出戰鬥結果：資料庫只收一次（重送安全），失敗就一直重試到成功
-    for (let i = 0; i < 40; i++) { const r = await svc('end', { id: E.id, result: E.full }); if (r) { if (E.res) { E.res.heart = r.heart ?? -1; E.res.beams = r.beams || []; E.res.rw = 1 } E.endOk = true; ckDrop(); if (r.bc > 0) net.pub('b', String(r.bc)); log('結算已寫入', JSON.stringify(r).slice(0, 200)); return } await sleep(3000 + i * 500) }
+    for (let i = 0; i < 40; i++) { const r = await svc('end', { id: E.id, result: E.full }); if (r) { if (E.res) { E.res.heart = r.heart ?? -1; E.res.beams = r.beams || []; E.res.cq = claimGap(E.res); E.res.rw = 1 } E.endOk = true; ckDrop(); if (r.bc > 0) net.pub('b', String(r.bc)); log('結算已寫入', JSON.stringify(r).slice(0, 200)); return } await sleep(3000 + i * 500) }
     log('ALERT 結算寫入失敗：這一場的獎勵還沒產生，請人工處理場次', E.id)
 }
 
@@ -153,11 +172,9 @@ if (!KEY || !DB) { console.error('需要 WB_KEY 與 --db'); process.exit(1) }
         await runEvent(E)
     } else ckDrop()
 }
-let dbBad = 0
 // 排程：平常每 20 秒問一次資料庫「下一場是什麼時候」；距離開場 2 分鐘內就準備好金鑰鏈並登記，時間到開始集結
 for (;;) {
     const s = await svc('sched', {})
-    if (!s) { if (++dbBad === 9) log('ALERT 連續 3 分鐘問不到資料庫（金鑰失效或資料庫連不上）：' + (svc.why || '連線失敗')) } else dbBad = 0
     if (s && s.ev && s.ev.left <= 120) {
         const cfg = s.sim || {}; if (ENV === 'beta' && s.ev.kind === 'test' && cfg.perHp > 0) cfg.v2 = { ...(cfg.v2 || {}), perHp: Math.max(5000, +cfg.perHp) } // Beta 的測試場可以把血量調小（排測試場時指定）；正式活動一律用 v2 的數值
         const secret = crypto.randomBytes(24).toString('hex'), E = openEvent(s.ev.id, secret, cfg)

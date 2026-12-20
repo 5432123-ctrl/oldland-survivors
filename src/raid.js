@@ -157,11 +157,11 @@ window.OLRaid = function (E) {
         R.pollT = 0
         call('raid_state', { p_list: R.open && !room() }, true)
     }
-    // 城鎮裡每秒檢查一次：視窗開著或在隊伍裡 → 每 2 秒輪詢（也是在告訴伺服器「我還在」）；其他時候每 20 秒看一次有沒有邀請
+    // 城鎮裡每秒檢查一次：視窗開著或在隊伍裡 → 每 2 秒輪詢（也是在告訴伺服器「我還在」）；其他時候每 30 秒看一次有沒有邀請
     setInterval(() => {
         if (E.state !== 'town' || B || document.hidden) return
         R.pollT++; autoStart()
-        if (!R.known ? R.pollT >= 2 : (R.open || room()) ? R.pollT >= 2 : R.on && R.pollT >= 20) poll()
+        if (!R.known ? R.pollT >= 2 : (R.open || room()) ? R.pollT >= 2 : R.on && R.pollT >= 30) poll() // 只等邀請：30 秒一次（邀請 3 分鐘內有效；T-W02 前是 20 秒，全服最常呼叫的函式）
         R.recPT = (R.recPT || 0) + 1; if (R.recPT >= 15 && REC.size) recPoll() // 聊天室的招募訊息：每 15 秒更新一次狀態（沒有有效的訊息就不查）
         if (R.open && R.recT && R.recT > performance.now() - 1500) render() // 再次招募的倒數
     }, 1000)

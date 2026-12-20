@@ -220,7 +220,7 @@
         try {
             const r = await V.h.rpc('voice_status', { p_fresh: !!fresh }, { quiet: true })
             V.st = r && typeof r === 'object' ? r : null; V.stAt = Date.now()
-            V.stNext = V.st && V.st.ok ? (V.open ? 10000 : 30000) : V.st && V.st.reason === 'ops' ? 120000 : 300000 // 沒開放：5 分鐘後再看（GM 可能剛開放）；營運暫停：2 分鐘
+            V.stNext = V.st && V.st.ok ? (V.open ? 10000 : 60000) : V.st && V.st.reason === 'ops' ? 120000 : 300000 // 沒開放：5 分鐘後再看（GM 可能剛開放）；營運暫停：2 分鐘
             const rc = roomCfg(); clearTimeout(V.rqT)
             if (rc && rc.rq && !follow) V.rqT = setTimeout(() => poll(false, true), 1500) // 伺服器剛向 LiveKit 查詢：1.5 秒後拿一次結果（只追一次；語音伺服器異常時不會連續查）
         } catch (_) { V.stAt = Date.now(); V.stNext = 60000 }
