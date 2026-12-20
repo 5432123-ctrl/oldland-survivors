@@ -13,7 +13,7 @@ import { launch, evaluate } from './cdp.mjs'
 
 const HERE = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..')
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d }
-const ROOT = path.resolve(arg('--root', HERE)), OFF = process.argv.includes('--prod-off')
+const ROOT = path.resolve(arg('--root', HERE)), OFF = process.argv.includes('--prod-off'), SOUL = process.argv.includes('--soul') // --soul：只跑帶魂魄的自動狩獵（排查用）
 const P = { db: 54795, web: 5795, a: 9795 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const kids = []
@@ -61,12 +61,13 @@ const FAST = `async (secs) => { const g = window.__game, G = g.G, tick = () => n
     while (g.G === G && !G.over && g.state !== 'over' && Date.now() - t0 < 600000) {
         if (g.state === 'levelup') lock(() => g.choose(g.HUNT.pickCard(g.choices)))
         else if (g.state === 'chest') lock(() => g.chestPick(g.HUNT.pickBuff(g.choices)))
-        else if (g.state === 'wheel' || g.state === 'pause') { await new Promise((r) => setTimeout(r, 250)); continue }
+        else if (g.state === 'wheel') { const W = g.WH; if (W.drawn && !W.n && !W.done) g.whGo(); else if (W.done && !W.paying) { const b = document.querySelector('#whBtn'); if (b && !b.disabled) b.click() } await new Promise((r) => setTimeout(r, 250)); continue } // 討伐寶箱：轉一次就收下（手動出征沒有自動狩獵幫忙按）
+        else if (g.state === 'pause') { await new Promise((r) => setTimeout(r, 250)); continue }
         else g.update(1 / 30)
         if (secs && G.t > secs && !G.over) { G.p.hp = 0 } else if (!secs) { G.p.hp = Math.max(G.p.hp, G.p.maxHp * 0.6) } // secs：打到指定秒數讓這一場陣亡結束（陣亡也要正常結算）；0＝打到通關（自動狩獵陣亡會停止）
         if (++n % 60 === 0) await tick()
     }
-    return { id: G.run.id, won: !!G.won, over: !!G.over || g.state === 'over', t: Math.round(G.t), tf: G.run.tf || '', nf: G.nf ? G.nf.k : '' } }`
+    return { id: G.run.id, won: !!G.won, over: !!G.won || !!(G.p && G.p.dead) || !!G.over || !!G.quit, t: Math.round(G.t), tf: G.run.tf || '', nf: G.nf ? G.nf.k : '' } }`
 
 try {
     node(['tools/pg-mock.mjs', String(P.db)], ROOT, { MOCK_EMAIL: 'seat-settle@example.test' }); node(['server.mjs', String(P.web)], ROOT)
@@ -106,6 +107,15 @@ try {
     }
     const toTown = async () => { await evaluate(A, `(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(A, `window.__game.gstate === 'town'`, 20000); await sleep(2500); await until(A, '!window.__game.ACCT.dirty && !window.__game.ACCT.busy', 15000) }
 
+    const huntOne = async (label, tf) => {
+        if (!(await until(A, `window.__game.gstate === 'play' && !!(window.__game.Gx && window.__game.Gx.run && window.__game.Gx.run.id) && window.__game.Gx.run.hunt === 1`, 45000))) { ok(false, `${label}：自動狩獵開場`, await evaluate(A, '({ st: window.__game.gstate, why: window.__game.HUNT.HN.why, on: window.__game.HUNT.HN.on, ll: window.__game.LOOT_LOCAL })')); return null }
+        const r = await evaluate(A, `(${FAST})(0)`)
+        if (tf || SOUL) console.log('  　招魂條件', JSON.stringify(await evaluate(A, `(() => { const g = window.__game; return { tw: g.TFS.tw, on: g.TFS.on, un: [...g.TFS.un], pick: (g.save.set || {}).soul, ll: g.LOOT_LOCAL, hunt: (g.setOf().hunt || {}).nf, runTf: g.G && g.G.run && g.G.run.tf } })()`)))
+        const row = await after(label, r, tf ? { [`魂魄入體（${tf}）、伺服器這一場記了魂魄`]: r.nf === tf && r.tf === tf } : { '伺服器開的就是這一場（自動狩獵場次）': true })
+        if (tf) ok(row && row.tf === tf, `${label}：runs.tf = ${tf}`, row)
+        return r
+    }
+    if (!SOUL) {
     // ── 1. 手動出征，連續兩場（第 1 場打到通關、第 2 場陣亡）
     for (let i = 1; i <= 2; i++) {
         await evaluate(A, `(() => { window.__game.startGame(0, 0); return 1 })()`); await until(A, `window.__game.gstate === 'play'`, 20000)
@@ -118,16 +128,11 @@ try {
     // ── 2. 自動狩獵，連續三場（不帶魂魄）
     await evaluate(A, `(async () => { await import('/tools/sim-hunt-live.js'); await huntLive.setup({ card: true }); return 1 })()`)
     await evaluate(A, `(() => { const g = window.__game; g.setPut('hunt', { ...(g.setOf().hunt || {}), st: 'atk', runs: 0, min: 0, pot: false, nf: false }); g.HUNT.start(); return 1 })()`)
-    const huntOne = async (label, tf) => {
-        if (!(await until(A, `window.__game.gstate === 'play' && !!(window.__game.Gx && window.__game.Gx.run && window.__game.Gx.run.id) && window.__game.Gx.run.hunt === 1`, 45000))) { ok(false, `${label}：自動狩獵開場`, await evaluate(A, '({ st: window.__game.gstate, why: window.__game.HUNT.HN.why, on: window.__game.HUNT.HN.on, ll: window.__game.LOOT_LOCAL })')); return null }
-        const r = await evaluate(A, `(${FAST})(0)`)
-        const row = await after(label, r, tf ? { [`魂魄入體（${tf}）、伺服器這一場記了魂魄`]: r.nf === tf && r.tf === tf } : { '伺服器開的就是這一場（自動狩獵場次）': true })
-        if (tf) ok(row && row.tf === tf, `${label}：runs.tf = ${tf}`, row)
-        return r
-    }
     for (let i = 1; i <= 3; i++) await huntOne(`自動狩獵第 ${i} 場`)
     await evaluate(A, `(() => { window.__game.HUNT.stop('manual'); return 1 })()`); await toTown()
+    }
 
+    if (SOUL) await evaluate(A, `(async () => { await import('/tools/sim-hunt-live.js'); await huntLive.setup({ card: true }); return 1 })()`)
     // ── 3. 自動狩獵帶魂魄（招魂）：收服一個魂魄、給 3 張招魂幡，連續兩場，每場扣 1 張、戰鬥中魂魄入體
     const tfc = (await SQL(`select v from public.game_config where k = 'tf'`))[0]
     await SQL(`insert into public.game_config (k, v) values ('tf', '{"on":{"prod":"all","beta":"all"}}'::jsonb) on conflict (k) do update set v = coalesce(public.game_config.v, '{}'::jsonb) || '{"on":{"prod":"all","beta":"all"}}'::jsonb`)
@@ -145,8 +150,12 @@ try {
     ok(sc0.on && sc0.has && ((sc0.tw && sc0.tw.sc >= 2) || sc0.bag >= 2), `招魂開放、已收服 ${form}、有招魂幡`, { sc0, env })
     const scN = async () => { const t = await evaluate(A, `window.__game.TFS.tw`); return t ? +t.sc : (await SQL(`select coalesce((select sum(coalesce((x->>'n')::int, 1)) from jsonb_array_elements(data -> 'bag') x where x->>'k' = '${scK}'), 0)::int n from public.saves where user_id = '${uid}'`))[0].n }
     const before = await scN()
-    await evaluate(A, `(() => { const g = window.__game; g.setPut('hunt', { ...(g.setOf().hunt || {}), st: 'atk', runs: 0, min: 0, pot: false, nf: true }); g.HUNT.start(); return 1 })()`)
-    for (let i = 1; i <= 2; i++) await huntOne(`自動狩獵帶魂魄第 ${i} 場`, form)
+    // 照玩家的操作：在狩獵視窗按「帶魂魄」再按開始（不直接改設定：v1.19.3 前這個按鈕只改記憶體，第一場帶魂魄開場時伺服器回來的存檔會把它蓋掉）
+    await evaluate(A, `(() => { const g = window.__game; g.setPut('hunt', { ...(g.setOf().hunt || {}), st: 'atk', runs: 0, min: 0, pot: false, nf: false }); g.persist(); g.HUNT.openWin(); return 1 })()`)
+    await until(A, '!window.__game.ACCT.dirty && !window.__game.ACCT.busy', 15000); await sleep(500)
+    ok(await evaluate(A, `(() => { const b = document.querySelector('#huntwrap [data-a="nf"]'); if (!b) return false; b.click(); return window.__game.setOf().hunt.nf === true })()`), '狩獵視窗按下「帶魂魄」')
+    await evaluate(A, `(() => { document.querySelector('#huntwrap [data-a="go"]').click(); return 1 })()`)
+    for (let i = 1; i <= 2; i++) { await huntOne(`自動狩獵帶魂魄第 ${i} 場`, form); ok(await evaluate(A, 'window.__game.setOf().hunt.nf === true'), `自動狩獵帶魂魄第 ${i} 場之後：「帶魂魄」設定還在（沒有被伺服器回來的存檔蓋掉）`) }
     await evaluate(A, `(() => { window.__game.HUNT.stop('manual'); return 1 })()`); await toTown()
     const used = before - await scN()
     ok(used === 2, `兩場各扣 1 張招魂幡（共 ${used} 張；沒有多扣、沒有作廢的場次）`, { before, used })
