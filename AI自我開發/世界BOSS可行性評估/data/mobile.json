@@ -1,0 +1,1021 @@
+{
+ "vp": "mobile",
+ "cpu": 4,
+ "frames": 240,
+ "at": "2026-12-20T01:30:53.507Z",
+ "rows": [
+  {
+   "n": 1,
+   "mode": "full",
+   "mates": 0,
+   "upd": {
+    "avg": 0.292,
+    "p50": 0.3,
+    "p95": 0.6,
+    "max": 2.3
+   },
+   "ren": {
+    "avg": 2.341,
+    "p50": 2,
+    "p95": 4.6,
+    "max": 28.7
+   },
+   "tot": {
+    "avg": 2.633,
+    "p50": 2.3,
+    "p95": 4.9,
+    "max": 29.6
+   },
+   "fx": 0,
+   "mir": 0,
+   "ofx": {
+    "in": 0,
+    "keep": 0,
+    "drop": 0
+   },
+   "recv": {
+    "n": 1,
+    "msgsPerSec": 8,
+    "pMsPerSec": 0,
+    "sMsPerSec": 3.8,
+    "sBytes": 679,
+    "ok": 8
+   },
+   "mem": {
+    "heapMB": 10.8,
+    "imgMB": 87.2,
+    "fxMB": 0,
+    "fxPages": [],
+    "pages": 11,
+    "canvas": null
+   },
+   "sec": 4.373
+  },
+  {
+   "n": 10,
+   "mode": "full",
+   "mates": 9,
+   "upd": {
+    "avg": 0.437,
+    "p50": 0.4,
+    "p95": 0.9,
+    "max": 1.9
+   },
+   "ren": {
+    "avg": 11.782,
+    "p50": 4.1,
+    "p95": 69.2,
+    "max": 259.1
+   },
+   "tot": {
+    "avg": 12.219,
+    "p50": 4.6,
+    "p95": 70.1,
+    "max": 259.9
+   },
+   "fx": 71,
+   "mir": 71,
+   "ofx": {
+    "in": 2975,
+    "keep": 1892,
+    "drop": 0
+   },
+   "recv": {
+    "n": 10,
+    "msgsPerSec": 80,
+    "pMsPerSec": 5,
+    "sMsPerSec": 1.3,
+    "sBytes": 1498,
+    "ok": 80
+   },
+   "mem": {
+    "heapMB": 37.2,
+    "imgMB": 314.3,
+    "fxMB": 150.3,
+    "fxPages": [
+     "fx_dk",
+     "fx_pal",
+     "fx_wlk",
+     "fx_ssh",
+     "fx_cle",
+     "fx_arc",
+     "fx_bla",
+     "fx_asu",
+     "fx_ken"
+    ],
+    "pages": 35,
+    "canvas": null
+   },
+   "sec": 11.964
+  },
+  {
+   "n": 10,
+   "mode": "lite",
+   "mates": 9,
+   "upd": {
+    "avg": 0.405,
+    "p50": 0.4,
+    "p95": 0.8,
+    "max": 1.6
+   },
+   "ren": {
+    "avg": 3.666,
+    "p50": 3.1,
+    "p95": 5.2,
+    "max": 69.1
+   },
+   "tot": {
+    "avg": 4.072,
+    "p50": 3.5,
+    "p95": 5.8,
+    "max": 69.7
+   },
+   "fx": 15,
+   "mir": 15,
+   "ofx": {
+    "in": 2975,
+    "keep": 410,
+    "drop": 2565
+   },
+   "recv": {
+    "n": 10,
+    "msgsPerSec": 80,
+    "pMsPerSec": 4.9,
+    "sMsPerSec": 1,
+    "sBytes": 1498,
+    "ok": 80
+   },
+   "mem": {
+    "heapMB": 23.9,
+    "imgMB": 237.7,
+    "fxMB": 73.7,
+    "fxPages": [
+     "fx_pal",
+     "fx_ssh",
+     "fx_arc",
+     "fx_bla",
+     "fx_cle"
+    ],
+    "pages": 28,
+    "canvas": null
+   },
+   "sec": 8.282
+  },
+  {
+   "n": 10,
+   "mode": "off",
+   "mates": 9,
+   "upd": {
+    "avg": 0.333,
+    "p50": 0.3,
+    "p95": 0.6,
+    "max": 1.3
+   },
+   "ren": {
+    "avg": 2.93,
+    "p50": 2.6,
+    "p95": 4.9,
+    "max": 5.8
+   },
+   "tot": {
+    "avg": 3.263,
+    "p50": 3,
+    "p95": 5.1,
+    "max": 6.2
+   },
+   "fx": 1,
+   "mir": 1,
+   "ofx": {
+    "in": 2975,
+    "keep": 10,
+    "drop": 2965
+   },
+   "recv": {
+    "n": 10,
+    "msgsPerSec": 80,
+    "pMsPerSec": 5,
+    "sMsPerSec": 2.6,
+    "sBytes": 1498,
+    "ok": 80
+   },
+   "mem": {
+    "heapMB": 32.1,
+    "imgMB": 202.5,
+    "fxMB": 38.5,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle"
+    ],
+    "pages": 24,
+    "canvas": null
+   },
+   "sec": 8.015
+  },
+  {
+   "n": 20,
+   "mode": "full",
+   "mates": 19,
+   "upd": {
+    "avg": 0.506,
+    "p50": 0.4,
+    "p95": 1,
+    "max": 1.5
+   },
+   "ren": {
+    "avg": 11,
+    "p50": 5.3,
+    "p95": 67.8,
+    "max": 121
+   },
+   "tot": {
+    "avg": 11.506,
+    "p50": 5.8,
+    "p95": 68.9,
+    "max": 121.4
+   },
+   "fx": 71,
+   "mir": 71,
+   "ofx": {
+    "in": 5987,
+    "keep": 1832,
+    "drop": 0
+   },
+   "recv": {
+    "n": 20,
+    "msgsPerSec": 160,
+    "pMsPerSec": 10.8,
+    "sMsPerSec": 1.5,
+    "sBytes": 2418,
+    "ok": 160
+   },
+   "mem": {
+    "heapMB": 34.2,
+    "imgMB": 314.3,
+    "fxMB": 150.3,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle",
+     "fx_ssh",
+     "fx_wlk",
+     "fx_arc",
+     "fx_asu",
+     "fx_ken",
+     "fx_dk",
+     "fx_bla"
+    ],
+    "pages": 35,
+    "canvas": null
+   },
+   "sec": 10.205
+  },
+  {
+   "n": 20,
+   "mode": "lite",
+   "mates": 19,
+   "upd": {
+    "avg": 0.392,
+    "p50": 0.4,
+    "p95": 0.8,
+    "max": 1.5
+   },
+   "ren": {
+    "avg": 4.39,
+    "p50": 3.8,
+    "p95": 6.2,
+    "max": 66.9
+   },
+   "tot": {
+    "avg": 4.783,
+    "p50": 4.2,
+    "p95": 6.6,
+    "max": 67.7
+   },
+   "fx": 30,
+   "mir": 30,
+   "ofx": {
+    "in": 5987,
+    "keep": 719,
+    "drop": 5268
+   },
+   "recv": {
+    "n": 20,
+    "msgsPerSec": 160,
+    "pMsPerSec": 8.7,
+    "sMsPerSec": 1.2,
+    "sBytes": 2418,
+    "ok": 160
+   },
+   "mem": {
+    "heapMB": 41.8,
+    "imgMB": 237.7,
+    "fxMB": 73.7,
+    "fxPages": [
+     "fx_pal",
+     "fx_ssh",
+     "fx_arc",
+     "fx_bla",
+     "fx_cle"
+    ],
+    "pages": 28,
+    "canvas": null
+   },
+   "sec": 8.433
+  },
+  {
+   "n": 20,
+   "mode": "off",
+   "mates": 19,
+   "upd": {
+    "avg": 0.391,
+    "p50": 0.4,
+    "p95": 0.8,
+    "max": 1.6
+   },
+   "ren": {
+    "avg": 3.908,
+    "p50": 3.7,
+    "p95": 5.9,
+    "max": 6.8
+   },
+   "tot": {
+    "avg": 4.298,
+    "p50": 4.1,
+    "p95": 6.5,
+    "max": 7.2
+   },
+   "fx": 6,
+   "mir": 6,
+   "ofx": {
+    "in": 5987,
+    "keep": 30,
+    "drop": 5957
+   },
+   "recv": {
+    "n": 20,
+    "msgsPerSec": 160,
+    "pMsPerSec": 9.9,
+    "sMsPerSec": 1.6,
+    "sBytes": 2418,
+    "ok": 160
+   },
+   "mem": {
+    "heapMB": 28.4,
+    "imgMB": 202.5,
+    "fxMB": 38.5,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle"
+    ],
+    "pages": 24,
+    "canvas": null
+   },
+   "sec": 8.291
+  },
+  {
+   "n": 30,
+   "mode": "full",
+   "mates": 29,
+   "upd": {
+    "avg": 0.621,
+    "p50": 0.5,
+    "p95": 1.4,
+    "max": 2.6
+   },
+   "ren": {
+    "avg": 7.783,
+    "p50": 6.8,
+    "p95": 12.1,
+    "max": 83.4
+   },
+   "tot": {
+    "avg": 8.404,
+    "p50": 7.3,
+    "p95": 12.8,
+    "max": 84.4
+   },
+   "fx": 71,
+   "mir": 71,
+   "ofx": {
+    "in": 9041,
+    "keep": 1815,
+    "drop": 0
+   },
+   "recv": {
+    "n": 30,
+    "msgsPerSec": 240,
+    "pMsPerSec": 15.8,
+    "sMsPerSec": 1.9,
+    "sBytes": 3338,
+    "ok": 240
+   },
+   "mem": {
+    "heapMB": 35.5,
+    "imgMB": 314.3,
+    "fxMB": 150.3,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle",
+     "fx_ssh",
+     "fx_wlk",
+     "fx_arc",
+     "fx_dk",
+     "fx_asu",
+     "fx_bla",
+     "fx_ken"
+    ],
+    "pages": 35,
+    "canvas": null
+   },
+   "sec": 9.418
+  },
+  {
+   "n": 30,
+   "mode": "lite",
+   "mates": 29,
+   "upd": {
+    "avg": 0.527,
+    "p50": 0.4,
+    "p95": 1.2,
+    "max": 5.8
+   },
+   "ren": {
+    "avg": 6.911,
+    "p50": 5.3,
+    "p95": 18.1,
+    "max": 69.3
+   },
+   "tot": {
+    "avg": 7.438,
+    "p50": 5.8,
+    "p95": 19.5,
+    "max": 70.1
+   },
+   "fx": 33,
+   "mir": 33,
+   "ofx": {
+    "in": 9041,
+    "keep": 735,
+    "drop": 8306
+   },
+   "recv": {
+    "n": 30,
+    "msgsPerSec": 240,
+    "pMsPerSec": 44.9,
+    "sMsPerSec": 7.2,
+    "sBytes": 3338,
+    "ok": 240
+   },
+   "mem": {
+    "heapMB": 38.9,
+    "imgMB": 237.7,
+    "fxMB": 73.7,
+    "fxPages": [
+     "fx_pal",
+     "fx_ssh",
+     "fx_cle",
+     "fx_arc",
+     "fx_bla"
+    ],
+    "pages": 28,
+    "canvas": null
+   },
+   "sec": 9.222
+  },
+  {
+   "n": 30,
+   "mode": "off",
+   "mates": 29,
+   "upd": {
+    "avg": 0.539,
+    "p50": 0.4,
+    "p95": 1.7,
+    "max": 4.4
+   },
+   "ren": {
+    "avg": 9.004,
+    "p50": 8.8,
+    "p95": 17.8,
+    "max": 25.3
+   },
+   "tot": {
+    "avg": 9.543,
+    "p50": 9.5,
+    "p95": 18.8,
+    "max": 25.5
+   },
+   "fx": 10,
+   "mir": 10,
+   "ofx": {
+    "in": 9041,
+    "keep": 52,
+    "drop": 8989
+   },
+   "recv": {
+    "n": 30,
+    "msgsPerSec": 240,
+    "pMsPerSec": 8.1,
+    "sMsPerSec": 0.6,
+    "sBytes": 3338,
+    "ok": 240
+   },
+   "mem": {
+    "heapMB": 30.5,
+    "imgMB": 202.5,
+    "fxMB": 38.5,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle"
+    ],
+    "pages": 24,
+    "canvas": null
+   },
+   "sec": 9.949
+  },
+  {
+   "n": 50,
+   "mode": "full",
+   "mates": 49,
+   "upd": {
+    "avg": 0.927,
+    "p50": 0.6,
+    "p95": 2.8,
+    "max": 7.3
+   },
+   "ren": {
+    "avg": 16.251,
+    "p50": 16.3,
+    "p95": 25.6,
+    "max": 155.4
+   },
+   "tot": {
+    "avg": 17.178,
+    "p50": 17.5,
+    "p95": 27,
+    "max": 157.8
+   },
+   "fx": 71,
+   "mir": 71,
+   "ofx": {
+    "in": 15837,
+    "keep": 1723,
+    "drop": 0
+   },
+   "recv": {
+    "n": 50,
+    "msgsPerSec": 400,
+    "pMsPerSec": 62.8,
+    "sMsPerSec": 11.2,
+    "sBytes": 5178,
+    "ok": 400
+   },
+   "mem": {
+    "heapMB": 39.6,
+    "imgMB": 314.3,
+    "fxMB": 150.3,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle",
+     "fx_ssh",
+     "fx_asu",
+     "fx_wlk",
+     "fx_arc",
+     "fx_dk",
+     "fx_bla",
+     "fx_ken"
+    ],
+    "pages": 35,
+    "canvas": null
+   },
+   "sec": 12.449
+  },
+  {
+   "n": 50,
+   "mode": "lite",
+   "mates": 49,
+   "upd": {
+    "avg": 0.605,
+    "p50": 0.5,
+    "p95": 1.9,
+    "max": 4.8
+   },
+   "ren": {
+    "avg": 12.167,
+    "p50": 12.8,
+    "p95": 23.3,
+    "max": 42.3
+   },
+   "tot": {
+    "avg": 12.772,
+    "p50": 13.3,
+    "p95": 23.9,
+    "max": 42.4
+   },
+   "fx": 38,
+   "mir": 38,
+   "ofx": {
+    "in": 15837,
+    "keep": 758,
+    "drop": 15079
+   },
+   "recv": {
+    "n": 50,
+    "msgsPerSec": 400,
+    "pMsPerSec": 18.3,
+    "sMsPerSec": 1.8,
+    "sBytes": 5178,
+    "ok": 400
+   },
+   "mem": {
+    "heapMB": 12.9,
+    "imgMB": 237.7,
+    "fxMB": 73.7,
+    "fxPages": [
+     "fx_pal",
+     "fx_ssh",
+     "fx_cle",
+     "fx_arc",
+     "fx_bla"
+    ],
+    "pages": 28,
+    "canvas": null
+   },
+   "sec": 11.325
+  },
+  {
+   "n": 50,
+   "mode": "off",
+   "mates": 49,
+   "upd": {
+    "avg": 0.815,
+    "p50": 0.6,
+    "p95": 1.9,
+    "max": 4.5
+   },
+   "ren": {
+    "avg": 14.407,
+    "p50": 14.3,
+    "p95": 18.6,
+    "max": 33.8
+   },
+   "tot": {
+    "avg": 15.221,
+    "p50": 15.1,
+    "p95": 19.7,
+    "max": 34.6
+   },
+   "fx": 15,
+   "mir": 15,
+   "ofx": {
+    "in": 15837,
+    "keep": 80,
+    "drop": 15757
+   },
+   "recv": {
+    "n": 50,
+    "msgsPerSec": 400,
+    "pMsPerSec": 49.5,
+    "sMsPerSec": 1.4,
+    "sBytes": 5178,
+    "ok": 400
+   },
+   "mem": {
+    "heapMB": 28.4,
+    "imgMB": 202.5,
+    "fxMB": 38.5,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle"
+    ],
+    "pages": 24,
+    "canvas": null
+   },
+   "sec": 11.757
+  },
+  {
+   "n": 100,
+   "mode": "full",
+   "mates": 99,
+   "upd": {
+    "avg": 1.013,
+    "p50": 0.5,
+    "p95": 4.9,
+    "max": 8.4
+   },
+   "ren": {
+    "avg": 20.512,
+    "p50": 19.7,
+    "p95": 41.6,
+    "max": 133.6
+   },
+   "tot": {
+    "avg": 21.525,
+    "p50": 21.6,
+    "p95": 41.8,
+    "max": 133.8
+   },
+   "fx": 71,
+   "mir": 71,
+   "ofx": {
+    "in": 32172,
+    "keep": 1548,
+    "drop": 0
+   },
+   "recv": {
+    "n": 100,
+    "msgsPerSec": 800,
+    "pMsPerSec": 79.5,
+    "sMsPerSec": 12.5,
+    "sBytes": 9778,
+    "ok": 800
+   },
+   "mem": {
+    "heapMB": 46.7,
+    "imgMB": 314.3,
+    "fxMB": 150.3,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle",
+     "fx_arc",
+     "fx_wlk",
+     "fx_ssh",
+     "fx_asu",
+     "fx_dk",
+     "fx_ken",
+     "fx_bla"
+    ],
+    "pages": 35,
+    "canvas": null
+   },
+   "sec": 14.165
+  },
+  {
+   "n": 100,
+   "mode": "lite",
+   "mates": 99,
+   "upd": {
+    "avg": 0.748,
+    "p50": 0.5,
+    "p95": 2.7,
+    "max": 8
+   },
+   "ren": {
+    "avg": 15.013,
+    "p50": 14.6,
+    "p95": 30.6,
+    "max": 42.3
+   },
+   "tot": {
+    "avg": 15.761,
+    "p50": 15.4,
+    "p95": 31.7,
+    "max": 42.5
+   },
+   "fx": 50,
+   "mir": 50,
+   "ofx": {
+    "in": 32172,
+    "keep": 824,
+    "drop": 31348
+   },
+   "recv": {
+    "n": 100,
+    "msgsPerSec": 800,
+    "pMsPerSec": 53.4,
+    "sMsPerSec": 1.7,
+    "sBytes": 9778,
+    "ok": 800
+   },
+   "mem": {
+    "heapMB": 34.4,
+    "imgMB": 237.7,
+    "fxMB": 73.7,
+    "fxPages": [
+     "fx_pal",
+     "fx_ssh",
+     "fx_cle",
+     "fx_arc",
+     "fx_bla"
+    ],
+    "pages": 28,
+    "canvas": null
+   },
+   "sec": 12.235
+  },
+  {
+   "n": 100,
+   "mode": "off",
+   "mates": 99,
+   "upd": {
+    "avg": 0.28,
+    "p50": 0.1,
+    "p95": 0.9,
+    "max": 2
+   },
+   "ren": {
+    "avg": 8.824,
+    "p50": 7.1,
+    "p95": 18.9,
+    "max": 31
+   },
+   "tot": {
+    "avg": 9.104,
+    "p50": 7.4,
+    "p95": 19,
+    "max": 32
+   },
+   "fx": 27,
+   "mir": 27,
+   "ofx": {
+    "in": 32172,
+    "keep": 146,
+    "drop": 32026
+   },
+   "recv": {
+    "n": 100,
+    "msgsPerSec": 800,
+    "pMsPerSec": 25.1,
+    "sMsPerSec": 1.8,
+    "sBytes": 9778,
+    "ok": 800
+   },
+   "mem": {
+    "heapMB": 18.9,
+    "imgMB": 202.5,
+    "fxMB": 38.5,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle"
+    ],
+    "pages": 24,
+    "canvas": null
+   },
+   "sec": 10.208
+  },
+  {
+   "n": 200,
+   "mode": "full",
+   "mates": 199,
+   "upd": {
+    "avg": 0.561,
+    "p50": 0.2,
+    "p95": 2.5,
+    "max": 6.4
+   },
+   "ren": {
+    "avg": 14.902,
+    "p50": 12.5,
+    "p95": 29.6,
+    "max": 41.7
+   },
+   "tot": {
+    "avg": 15.463,
+    "p50": 12.7,
+    "p95": 31.1,
+    "max": 42.5
+   },
+   "fx": 70,
+   "mir": 70,
+   "ofx": {
+    "in": 64655,
+    "keep": 984,
+    "drop": 0
+   },
+   "recv": {
+    "n": 200,
+    "msgsPerSec": 1600,
+    "pMsPerSec": 152.6,
+    "sMsPerSec": 7.7,
+    "sBytes": 19078,
+    "ok": 1600
+   },
+   "mem": {
+    "heapMB": 12.9,
+    "imgMB": 301.7,
+    "fxMB": 137.7,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle",
+     "fx_ssh",
+     "fx_wlk",
+     "fx_asu",
+     "fx_arc",
+     "fx_dk",
+     "fx_bla"
+    ],
+    "pages": 34,
+    "canvas": null
+   },
+   "sec": 12.661
+  },
+  {
+   "n": 200,
+   "mode": "lite",
+   "mates": 199,
+   "upd": {
+    "avg": 0.737,
+    "p50": 0.2,
+    "p95": 3,
+    "max": 17.4
+   },
+   "ren": {
+    "avg": 15.256,
+    "p50": 9.7,
+    "p95": 43.1,
+    "max": 63.5
+   },
+   "tot": {
+    "avg": 15.993,
+    "p50": 10.2,
+    "p95": 43.3,
+    "max": 65.4
+   },
+   "fx": 69,
+   "mir": 69,
+   "ofx": {
+    "in": 64655,
+    "keep": 787,
+    "drop": 50212
+   },
+   "recv": {
+    "n": 200,
+    "msgsPerSec": 1600,
+    "pMsPerSec": 91.1,
+    "sMsPerSec": 4.7,
+    "sBytes": 19078,
+    "ok": 1600
+   },
+   "mem": {
+    "heapMB": 13,
+    "imgMB": 237.7,
+    "fxMB": 73.7,
+    "fxPages": [
+     "fx_pal",
+     "fx_ssh",
+     "fx_cle",
+     "fx_arc",
+     "fx_bla"
+    ],
+    "pages": 28,
+    "canvas": null
+   },
+   "sec": 13.418
+  },
+  {
+   "n": 200,
+   "mode": "off",
+   "mates": 199,
+   "upd": {
+    "avg": 0.536,
+    "p50": 0.2,
+    "p95": 1,
+    "max": 22.4
+   },
+   "ren": {
+    "avg": 15.487,
+    "p50": 7.4,
+    "p95": 56.7,
+    "max": 164.9
+   },
+   "tot": {
+    "avg": 16.023,
+    "p50": 7.9,
+    "p95": 56.9,
+    "max": 165.1
+   },
+   "fx": 54,
+   "mir": 54,
+   "ofx": {
+    "in": 64655,
+    "keep": 295,
+    "drop": 64360
+   },
+   "recv": {
+    "n": 200,
+    "msgsPerSec": 1600,
+    "pMsPerSec": 99.7,
+    "sMsPerSec": 5,
+    "sBytes": 19078,
+    "ok": 1600
+   },
+   "mem": {
+    "heapMB": 12.9,
+    "imgMB": 202.5,
+    "fxMB": 38.5,
+    "fxPages": [
+     "fx_pal",
+     "fx_cle"
+    ],
+    "pages": 24,
+    "canvas": null
+   },
+   "sec": 13.013
+  }
+ ],
+ "sizes": {
+  "n": 5000,
+  "avg": 420,
+  "p50": 249,
+  "p95": 1192,
+  "max": 2162
+ }
+}
