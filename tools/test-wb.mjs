@@ -7,6 +7,7 @@ import { boot } from './pg-mock.mjs'
 new Function(fs.readFileSync(new URL('../src/wbdef.js', import.meta.url), 'utf8'))()
 const { playerKey, topicOf } = globalThis.OL_WBDEF
 const { db, rpc, user } = await boot()
+const W = {}
 const BETA = 'beta.287.0', PROD = 'prod.287.0'
 let fail = 0
 const ok = (c, m, x) => { console.log(`${c ? '✓' : '✗'} ${m}`, x === undefined ? '' : JSON.stringify(x).slice(0, 260)); if (!c) fail++ }
@@ -72,8 +73,10 @@ let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomB
     await db.query(`update public.wb_events set t0 = now() - interval '1 second' where id = $1`, [EV])
     r = await call(A.u, A.d, 'wb_join'); ok(r.reason === 'wait', '服務還沒準備好：稍後再試', r)
     s = await svc(KB, 'open', { id: EV, secret: SECRET, anchor: ANCHOR, hz: 8 }); ok(s.ok, '服務登記金鑰鏈', s)
-    ok((await svc(KB, 'open', { id: EV, secret: SECRET, anchor: ANCHOR })).reason === 'state', '不能重複開場')
+    ok((await svc(KB, 'open', { id: EV, secret: SECRET, anchor: ANCHOR })).ok, '還沒有人進場：同一場可以重新登記（服務重啟接手）')
+    W.dupOpen = () => svc(KB, 'open', { id: EV, secret: SECRET, anchor: ANCHOR })
     r = await call(A.u, A.d, 'wb_join')
+    ok((await W.dupOpen()).reason === 'state', '有人進場之後不能重新開場（金鑰鏈不會被換掉）')
     ok(r.ok && r.slot === 0 && r.anchor === ANCHOR && r.hz === 8 && r.gather === 10, 'A 進場：位置 0', { slot: r.slot, hz: r.hz })
     ok(r.key === playerKey(SECRET, 0, A.u) && r.tin === topicOf(SECRET, 'in') && r.tout === topicOf(SECRET, 'out'), '資料庫算的金鑰與頻道＝服務算的（同一條式子）')
     const r2 = await call(B.u, B.d, 'wb_join'); ok(r2.ok && r2.slot === 1 && r2.key !== r.key, 'B 進場：位置 1、金鑰不同')
@@ -134,6 +137,7 @@ let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomB
     await db.query(`update public.game_config set v = v || jsonb_build_object('dow', $1::int, 'hh', $2::int, 'mm', $3::int) where k = 'wb'`, [t.d, t.h, t.m])
     let s = await svc(KP, 'sched'); ok(s.ok && s.ev && s.ev.kind === 'weekly' && s.ev.left > 180 && s.ev.left <= 300, '開場前 10 分鐘內自動建立每週場', s.ev)
     const s1 = await svc(KP, 'sched'); ok(s1.ev.id === s.ev.id, '重複詢問不會多建')
+    { const o1 = await svc(KP, 'open', { id: s.ev.id, secret: 'ab'.repeat(24), anchor: 'cd'.repeat(16), hz: 8 }); const s2 = await svc(KP, 'sched'); ok(o1.ok && s2.ev && s2.ev.id === s.ev.id, '服務在裂隙打開前重啟：還沒有人進場的場次可以重新接手', s2.ev) }
     { const t = await call(A.u, A.d, 'wb_test', { p_in: 20, p_gather: 10 }, BETA); ok(t.reason === 'soon' || t.reason === 'busy', '正式場次快開始時不能排演練場（不影響正式排程）', t) }
     const E2 = s.ev.id, sec2 = crypto.randomBytes(24).toString('hex')
     await svc(KP, 'open', { id: E2, secret: sec2, anchor: ANCHOR, hz: 8 })
