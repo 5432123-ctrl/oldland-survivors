@@ -59,6 +59,21 @@ const CTX = (() => {
     return { dev, tab, sid: r(), w: '' } // w：畫面上這份存檔是哪一次載入寫進本機的（見 saveW）
 })()
 if (window.OLAccount) window.OLAccount.ctx = CTX.dev + '.' + CTX.tab + '.' + CTX.sid
+// 複製分頁（瀏覽器的「複製分頁」連 sessionStorage 一起複製，兩個分頁的 tab 相同 = 伺服器會當成同一個操作階段）：開頁時問一次，
+// 同一個 tab 已經有別的頁面在用，就換一個新的（單一操作權 T-A35；重新整理是同一個頁面離開後才載入，問不到，tab 照舊）
+try {
+    const bc = new BroadcastChannel('oldland-tab')
+    bc.onmessage = (e) => {
+        const d = e.data || {}
+        if (d.q === CTX.tab && d.sid !== CTX.sid) bc.postMessage({ a: CTX.tab, to: d.sid })
+        else if (d.a === CTX.tab && d.to === CTX.sid) {
+            CTX.tab = (Math.random().toString(36).slice(2) + '00000000').slice(0, 8)
+            try { sessionStorage.setItem('oldland-tab', CTX.tab) } catch (_) { }
+            if (window.OLAccount) window.OLAccount.ctx = CTX.dev + '.' + CTX.tab + '.' + CTX.sid
+        }
+    }
+    bc.postMessage({ q: CTX.tab, sid: CTX.sid })
+} catch (_) { }
 // 本機的帳號存檔是誰寫的（-w）：和 -meta 的 w 不同 = 存檔與版本標記出自不同分頁（例：舊分頁後來又寫了一次存檔）。
 // 這時本機存檔的內容和版本號對不上：不當成「還沒上傳的進度」，版本號當成未知（0），同步時一律改用雲端的存檔
 const saveW = (k) => { try { return localStorage.getItem(k + '-w') || '' } catch (_) { return '' } }
@@ -1493,7 +1508,7 @@ const isTestDg = (D) => !!(D && D.test)
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.19.2' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）
+const BUILD = '1.19.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -9937,16 +9952,17 @@ function netOnce(sub, msg, all) {
     }
 }
 function netStart() {
+    if (SEAT.kicked) return // 單一操作權：已被另一台裝置取代，不再連回大廳
     if (NET.c || !window.OLNet) return
     NET.since = performance.now(); NET.last = ''
-    NET.c = window.OLNet.create({ ...netAuth, base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
+    NET.c = window.OLNet.create({ ...netAuth, base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.last = ''; NET.acc = 9; seatListen(); seatTell(); if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') NET.was = 1; townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
 }
 function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); townHud() }
 function netMsg(sub, bytes) {
     if (sub === 'k') { stallHint(); return } // 擺攤：有攤位開張／成交／收攤（只是提示，內容以伺服器為準）
     if (sub === 'v') { if (window.OL_VOICE) window.OL_VOICE.hint(); return } // 語音：有人進出冒險者酒館（只是提示，人數以伺服器為準）
     if (sub.startsWith('r/')) { if (RAID) RAID.msg(sub, bytes); return } // 多人團本的房間頻道
-    if (sub.startsWith('f/')) { if (FR && bytes.length <= 4) FR.msg(sub, tdec.decode(bytes)); return } // 戰友的提示（沒有內容，只是「去問伺服器」）
+    if (sub.startsWith('f/')) { const t = bytes.length <= 16 ? tdec.decode(bytes) : ''; if (/^k[0-9]{1,12}$/.test(t)) { if (SK.vid && sub === 'f/' + SK.vid) seatHint(+t.slice(1)); return } if (FR && bytes.length <= 4) FR.msg(sub, t); return } // k<世代>：這個帳號在別的裝置進入遊戲了（單一操作權） // 戰友的提示（沒有內容，只是「去問伺服器」）
     if (sub === 'rs') { rsPoll(); return } // GM 排定／取消了全服重啟：向伺服器再查一次（內容以伺服器為準）
     if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
     if (bytes.length > 4096) return // 位置、聊天、提示、觀眾報到都在 1 KB 以內（中繼也擋在 2 KB）：過大的不解碼、不解析
@@ -10345,6 +10361,7 @@ function skEnsure() {
             if (r && r.ok && typeof r.kid === 'string') {
                 Object.assign(SK, { kid: r.kid, vid: String(r.vid || ''), n: String(r.n || ''), g: r.g | 0, m: +r.m || 0, exp: +r.exp || 0, skew: (+r.now || Date.now()) - Date.now(), why: '', chk: performance.now() })
                 NET.acc = 9 // 馬上送一次位置（帶新的金鑰代號）
+                seatListen(); seatTell() // 單一操作權：訂閱自己的提示頻道（被取代時收得到通知）；剛取代了另一個操作階段 → 通知舊裝置
                 if (SK.m && !SK.told) { SK.told = 1; chatImp(skWhy()) } else if (!SK.m) SK.told = 0
             } else {
                 const why = (r && r.reason) || 'err'; SK.why = why; SK.kid = ''
@@ -12952,7 +12969,7 @@ function potInit() {
 function potUsed() { const P = G && G.pot; if (!P) return null; let o = null; for (const k of POT.list) if (P.used[k] > 0) (o = o || {})[k] = P.used[k]; return o }
 function potGot() { const P = G && G.pot; if (!P || !P.got) return null; let o = null; for (const k of POT.list) if (P.got[k] > 0) (o = o || {})[k] = P.got[k]; return o }
 // 掉落請求順便回報：用掉的（p_pots）與撿到的（p_pgot）。伺服器只承認它自己擲出來的數量以內
-const potArg = (a) => { const u = potUsed(), g2 = potGot(); if (u) a.p_pots = u; if (g2) a.p_pgot = g2; return a }
+const potArg = (a) => { const u = potUsed(), g2 = potGot(); if (u) a.p_pots = u; if (g2) a.p_pgot = g2; if (SEAT.on && G && !G.ghost) a.p_pr = { g: Math.max(0, Math.floor(G.gold)), t: Math.floor(G.t), k: G.kills | 0 }; return a } // p_pr（T-A32）：到目前為止的金幣、秒數、擊殺；這一場沒有由這台結算時（被另一台裝置取代、閃退沒有檢查點），補領照這份算
 // 本機結算（伺服器沒有 run_* 函式時的備援）：撿到的先抵用掉的，多的放進背包、不夠的從背包扣
 function potTakeLocal(u, got) { for (const k of POT.list) { const n = ((u && u[k]) | 0) - ((got && got[k]) | 0); if (n > 0) takeItem(k, Math.min(n, bagCount(k))); else if (n < 0) lootStore(k, -n) } }
 // 菁英掉落的藥水（伺服器擲骰的結果，或本機備援）：掉在地上，撿到才算
@@ -16999,7 +17016,7 @@ cloudTouch = () => {
 }
 async function cloudPush(keepalive) { // keepalive：true = 關頁前的最後一次；字串 = 送出的時機（記在 x-ol-ctx，追查用）
     clearTimeout(ACCT.timer)
-    if (!ACCT.ready || !ACCT.dirty || ACCT.banned || !ACCT.user) return
+    if (!ACCT.ready || !ACCT.dirty || ACCT.banned || !ACCT.user || SEAT.kicked) return // SEAT.kicked：已被另一台裝置取代（伺服器也會拒絕）
     if (ACCT.busy) { ACCT.again = true; return }
     ACCT.busy = true; ACCT.again = false
     const seq = ACCT.seq, uid = ACCT.user.id
@@ -17019,7 +17036,7 @@ async function cloudPush(keepalive) { // keepalive：true = 關頁前的最後�
     } catch (e) { console.warn('cloud save', e); ACCT.err = '離線'; ACCT.fails++ }
     finally {
         ACCT.busy = false
-        if (ACCT.user && ACCT.dirty && ACCT.ready) ACCT.timer = setTimeout(cloudPush, ACCT.err ? Math.min(60000, 4000 * 2 ** Math.min(ACCT.fails, 4)) : ACCT.again ? 300 : 2500)
+        if (ACCT.user && ACCT.dirty && ACCT.ready && !SEAT.kicked) ACCT.timer = setTimeout(cloudPush, ACCT.err ? Math.min(60000, 4000 * 2 ** Math.min(ACCT.fails, 4)) : ACCT.again ? 300 : 2500)
         acctUI()
     }
 }
@@ -17067,7 +17084,7 @@ async function acctSync(fresh) {
     } catch (e) {
         console.warn('account sync', e)
         if (OLA.user) { ACCT.err = '連不上帳號伺服器'; ACCT.timer = setTimeout(() => acctSync(false), 20000) } // 有快取就先玩，連上後補同步
-    } finally { ACCT.syncing = false; acctUI(); v101Hud(); if (state === 'town') { mailHud(); mailPoll(true) } refTry() }
+    } finally { ACCT.syncing = false; acctUI(); v101Hud(); if (state === 'town') { mailHud(); mailPoll(true) } refTry(); if (SEAT.pend && ACCT.ready && state !== 'menu' && !SEAT.kicked) seatClaim(false) }
 }
 // 玩家來源歸因（營運數據 v1）：帳號就緒、在城鎮或登入畫面時送一次暫存的 ref／utm（沒有暫存就什麼都不做；戰鬥中不送）。見 src/account.js refSend
 const refTry = () => { if (OLA && OLA.refSend && ACCT.ready && (state === 'town' || state === 'menu')) OLA.refSend() }
@@ -17338,6 +17355,82 @@ function acctDrop() { // 登出／登入失效：回到登入畫面
     ACCT.leaving = false; show('#info', false)
     if (mv && Date.now() - mv.at < 15000) setTimeout(hoMovedInfo, 250)
     useSave(SAVE_KEY, readJSON(SAVE_KEY)); acctUI()
+}
+// ── 單一操作權（T-A32～T-A35，2026-12-20）：傳統 MMORPG 的單一登入，後登入者直接取得操作權，不詢問 ──
+// 伺服器只承認這個帳號「最後按下進入遊戲」的那個操作階段（登入工作階段＋分頁；見 schema.sql〈單一操作權〉）。其他裝置／分頁的任何遊戲操作都會被拒絕（例外 moved），
+// 這台收到就回到登入畫面並顯示「您的帳號已於其他裝置登入」：戰鬥、自動狩獵、團本、大廳、語音一律停下，不再自動重連；戰鬥中途的戰利品由新的裝置進城時補領。
+//   * 重新整理、手機切到背景再回來、短暫斷線：同一個分頁，不受影響。只有明確按下「進入遊戲」才會取得操作權（背景恢復、自動重連都不會）。
+//   * 被取代的通知：新裝置進城後在大廳送一個提示（f/<語音代號> 'k<世代>'，只是「去問伺服器」）；收到的裝置向伺服器確認一次。
+//     另外：戰鬥中下一次掉落請求、城鎮的輪詢、從背景回來、城鎮閒置 60 秒都會發現；團本裡看到自己的位置被另一個連線使用也會確認一次。
+// SEAT.on：這一站有開（伺服器回 on: false = 沒開，一切照舊）；mine：這個分頁持有操作權；kicked：被取代、回到登入畫面了；tell：要通知舊裝置的世代
+const SEAT = { on: false, mine: false, gen: 0, kicked: false, pend: false, tell: 0, chkT: 0, chkP: null, hintT: 0 }
+async function seatClaim(take) {
+    if (!OLA || !ACCT.user) return { ok: true }
+    let r
+    try { r = await OLA.rpc('seat_claim', { p_take: !!take }) } catch (e) {
+        if (noFn(e)) { SEAT.on = false; return { ok: true } } // 伺服器還沒有這個功能
+        if (!e.moved) SEAT.pend = true // 連不上：先進遊戲（有快取時），連上後再補取得（不搶別人的）
+        return { ok: false, net: !e.moved }
+    }
+    if (!r || !r.ok) { if (r && r.reason === 'moved') seatKick(r.gen); return r || { ok: false } }
+    SEAT.on = r.on !== false; SEAT.pend = false
+    if (!SEAT.on) { SEAT.mine = false; return r }
+    SEAT.mine = true; SEAT.kicked = false; SEAT.gen = r.gen | 0; SEAT.chkT = Date.now()
+    if (r.took) { // 取代了另一個操作階段：大廳連上後通知它。伺服器已讓這個帳號之前的聊天金鑰全部失效（包括這台之前登記的）→ 重新登記一把（登記成功時順便送出通知）
+        SEAT.tell = SEAT.gen; SEAT.tellN = 3 // 中繼不保證送達（QoS 0）：每 15 秒再送一次，共 3 次（舊裝置用世代去重）
+        if (SK.uid === ACCT.user.id) Object.assign(SK, { kid: '', exp: 0, next: 0 })
+    }
+    return r
+}
+// 向伺服器確認操作權（最多 5 秒一次）；不是自己的就回到登入畫面
+function seatCheck() {
+    if (!OLA || !SEAT.on || !SEAT.mine || SEAT.kicked) return Promise.resolve()
+    if (SEAT.chkP || Date.now() - SEAT.chkT < 5000) return SEAT.chkP || Promise.resolve()
+    SEAT.chkT = Date.now()
+    SEAT.chkP = OLA.rpc('seat_state', {}, { quiet: true }).then((r) => {
+        if (!r || !r.ok) return
+        if (r.on === false) { SEAT.on = false; SEAT.mine = false; return }
+        if (!r.mine) seatKick(r.gen); else SEAT.gen = Math.max(SEAT.gen, r.gen | 0)
+    }).catch(() => { }).finally(() => { SEAT.chkP = null })
+    return SEAT.chkP
+}
+// 被另一個裝置／分頁取代：停下一切，回到登入畫面
+function seatKick(gen) {
+    if (SEAT.kicked) return
+    SEAT.kicked = true; SEAT.mine = false; SEAT.tell = 0; SEAT.gen = Math.max(SEAT.gen, gen | 0)
+    clearTimeout(ACCT.timer) // 存檔不再上傳（伺服器也會拒絕）；還沒上傳的進度留在這台，下次在這台進入遊戲時，雲端沒被動過才會補上傳
+    if (HUNT) try { HUNT.stop('seat', true) } catch (_) { }
+    if (state === 'watch') watchStop('')
+    if (state !== 'menu') toMenu(); else { if (RAID) RAID.stop(); if (window.OL_VOICE) window.OL_VOICE.leave('menu'); netStop() }
+    tone(330, 0.18, 'triangle', 0.06)
+    acctNote('您的帳號已於其他裝置登入', 15000)
+    openInfo('您的帳號已於其他裝置登入', (body) => {
+        const t = (cls, x) => { const e = document.createElement('div'); e.className = cls; e.textContent = x; body.appendChild(e) }
+        // 擋住玩家的畫面回答三件事（產品與介面設計 Skill）：為什麼、我的東西還在不在、怎麼繼續；按「進入遊戲」時這個視窗自己關掉
+        t('hint hotxt', '這個角色已在另一台裝置或分頁進入遊戲。')
+        t('hint', '戰鬥中已取得的戰利品都保存在伺服器。要改回這裡玩，按「進入遊戲」。')
+        if (!acctGuest()) t('hint', '不是你本人登入？請盡快更換 Google 帳號密碼。')
+    })
+    acctUI()
+}
+// 收到「這個帳號在別的地方進入遊戲了」的提示（大廳 f/<語音代號>）：世代比我新才向伺服器確認
+function seatHint(gen) { SEAT.hn = (SEAT.hn | 0) + 1; if (SEAT.mine && gen > SEAT.gen && Date.now() - SEAT.hintT > 3000) { SEAT.hintT = Date.now(); seatCheck() } } // hn：收到幾次（測試與排查用）
+// 訂閱自己的提示頻道 f/<語音代號>（戰友名單也會訂閱同一個；這裡不依賴戰友名單有沒有載入，被取代的通知一定收得到）。重新連線時連線會自己重訂
+function seatListen() { if (SEAT.on && NET.c && SK.vid) NET.c.sub('f/' + SK.vid) }
+// 通知舊裝置：大廳連上、知道自己的語音代號以後送一次（城鎮的 15 秒檢查也會補送）
+function seatTell() {
+    if (!SEAT.tell || !SEAT.mine || !NET.c || !NET.c.online || !SK.vid) return
+    if (Date.now() - (SEAT.tellT || 0) < 10000) return // 剛送過（大廳連上與金鑰登記可能前後腳）
+    NET.c.pub('f/' + SK.vid, 'k' + SEAT.tell); SEAT.tellT = Date.now(); if (--SEAT.tellN <= 0) SEAT.tell = 0
+}
+if (OLA) {
+    OLA.onMoved = (e) => { if (SEAT.mine || state !== 'menu') seatKick(e.gen) } // 登入畫面上（還沒進入遊戲）的請求被拒：這台本來就沒有操作權，不提示
+    setInterval(() => {
+        if (!SEAT.on || !SEAT.mine || document.hidden) return
+        seatListen(); seatTell()
+        if (state === 'town' && Date.now() - (OLA.lastOk || 0) > 60000 && Date.now() - SEAT.chkT > 60000) seatCheck() // 城鎮閒置：一分鐘沒有任何請求才另外確認
+    }, 15000)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && SEAT.mine) { SEAT.chkT = 0; seatCheck() } }) // 從背景回來：確認一次（被取代就回到登入畫面，不會搶回來）
 }
 async function acctSignOut() {
     if (state !== 'menu' || !ACCT.user) return
@@ -17914,8 +18007,16 @@ async function autoClaim() {
     const n = save.name, r = await claimName(n)
     if (!r.ok) { LG.draft = n; LG.msg = r.reason === 'taken' ? `「${n}」已經有人使用了，請換一個名稱` : NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI() }
 }
-function lgEnter() {
-    if (!loaded || lgPhase() !== 'ready' || acctBlocked()) return
+async function lgEnter() {
+    if (!loaded || lgPhase() !== 'ready' || acctBlocked() || LG.entering) return
+    if (OLA && ACCT.user && ACCT.ready && !(BETA && !isTester())) { // 單一操作權：按下「進入遊戲」就取得（另一台裝置會回到登入畫面）；雲端存檔比手上的新（另一台剛玩過）就先同步
+        LG.entering = true; lgStatus()
+        try {
+            const r = await seatClaim(true)
+            if (r && r.ok && SEAT.mine && r.rev != null && r.rev !== ACCT.rev) await acctSync(false)
+        } finally { LG.entering = false; lgStatus() }
+        if (!loaded || state !== 'menu' || lgPhase() !== 'ready' || acctBlocked()) return
+    } else if (OLA && ACCT.user) SEAT.pend = true // 離線先玩：連上之後再補取得（不搶正在用的那一邊）
     if (!save.name) { save.name = '勇者' + String(1000 + ((Math.random() * 9000) | 0)); persist() }
     initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
     enterTown(false)
@@ -18074,11 +18175,12 @@ function lgStatus() {
     if (u) {
         t = ACCT.banned ? '此帳號已被停權' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
         cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
-        if (cls === 'ok' && u.anon && ACCT.name) { t = '⚠ 還沒綁定 Google：無痕視窗關閉、清除瀏覽器資料或換手機，就找不回這個角色'; cls = 'warn' } // 2026-12-19 訪客遺失風險：已同步時改顯示這句（綁定鈕就在上面）
+        if (SEAT.kicked && ACCT.ready) { t = '⚠ 您的帳號已於其他裝置登入。按「進入遊戲」可改回這台裝置'; cls = 'bad' } // 單一操作權：被另一台裝置取代
+        else if (cls === 'ok' && u.anon && ACCT.name) { t = '⚠ 還沒綁定 Google：無痕視窗關閉、清除瀏覽器資料或換手機，就找不回這個角色'; cls = 'warn' } // 2026-12-19 訪客遺失風險：已同步時改顯示這句（綁定鈕就在上面）
     } else t = OLA ? '可使用 Google 帳號或訪客身分進入' : '連不上帳號伺服器'
     if (!loaded) t += ldText('・正在載入遊戲資源')
     st.textContent = t; st.className = cls
-    const go = $('#lgGo'); if (go) { go.disabled = !loaded; go.textContent = loaded ? '進入遊戲' : '載入中…' }
+    const go = $('#lgGo'); if (go) { go.disabled = !loaded || !!LG.entering; go.textContent = !loaded ? '載入中…' : LG.entering ? '進入中…' : '進入遊戲' }
     $('#lgMute').classList.toggle('off', !!save.mute)
     $('#lgNews').classList.toggle('unread', newsUnread())
 }
@@ -19402,6 +19504,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     dgName: (id, df) => { const D = DUNGEONS.find((x) => x.id === id); return (D ? D.name : id) + '・' + (DFN3[df] || '') }, enterTown, chatLine, partyIn: (m) => socIn(m, 'p'), initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), peek: (n) => cvOpen(n), clean: (t) => cleanText(t, 20), blocked: (v) => socBlocked(v),
     overAuto, // 結算畫面自動倒數回城（團本結算也用）
+    seatLoad: () => CTX.sid, seatDup: () => seatCheck(), // 單一操作權：團本封包帶「這次載入」，看到自己的位置被另一次載入使用就向伺服器確認一次
     ofxTake, ofxPack, ofxNum, // 多人戰鬥特效管理：其他玩家的技能特效（隊友的特效從 ofxTake 進場）
     friends: () => (FR ? FR.onlineTown() : []), frInvited: (v) => !!FR && FR.invited(v), frInvite: (v, n) => (FR ? FR.raidInvite(v, n) : null), frBtn: (n) => (FR && FR.rel(n) !== 'fr' ? FR.btnHtml(n, 'btn frmini') : ''), // 戰友：等待室邀請在線戰友、結算畫面加戰友
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
@@ -19417,7 +19520,8 @@ if (window.OLFriend) FR = window.OLFriend({
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
 window.__game = { OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
-Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY }) // 暫離寬限的本機測試用（瀏覽器檢查）
+Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
+Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）
 // 自動狩獵（src/hunt.js，排在這支前面載入）：把它需要的東西交過去
 if (window.OL_HUNT_MK) try {
     HUNT = window.OL_HUNT_MK({ tf: TFC ? { on: () => !!TFS.on, want: tfWant, pick: () => { const k = tfPickGet(); return k && tfHas(k) ? k : '' }, sc: tfScrolls, name: (k) => (FORMS[k] ? FORMS[k].name : ''), key: tfNewKey, done: (r) => { if (r && r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() } if (r && 'tw' in r) TFS.tw = r.tw || null } } : null, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
