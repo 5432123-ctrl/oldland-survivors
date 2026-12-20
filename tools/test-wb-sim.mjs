@@ -6,7 +6,7 @@ const N = +(process.argv[2] || 50), DPS = +(process.argv[3] || 290), MECH = !pro
 let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
 function run(n, dps, mech, cheat) {
     const sim = new WbSim({ gather: 2, intro: 1 }, rnd), bots = []
-    for (let i = 0; i < n; i++) { sim.join(i, { name: 'b' + i, cls: i % 9, base: i % 2 ? 'knight' : 'mage', lv: 50, cap: 4000, uid: 'u' + i }); bots.push({ s: i, sq: 0, x: (rnd() - 0.5) * 600, y: 250 + rnd() * 200, dc: [0, 0, 0, 0, 0], k: 0, dead: 0, tgt: i % 5 === 0 ? 2 : i % 5 === 1 ? 3 : i % 5 === 2 ? 1 : 0, late: i >= n - 3 }) }
+    for (let i = 0; i < n; i++) { sim.join(i, { name: 'b' + i, cls: i % 2 ? 'knight' : 'mage', lv: 50, cap: 4000, uid: 'u' + i }); bots.push({ s: i, sq: 0, x: (rnd() - 0.5) * 600, y: 300 + rnd() * 120, dc: [0, 0, 0, 0, 0], k: 0, dead: 0, tgt: i % 5 === 0 ? 2 : i % 5 === 1 ? 3 : i % 5 === 2 ? 1 : 0, late: i >= n - 3 }) }
     let wall = 0, evSeen = 0; const DT = 1 / 8, log = []
     while (sim.st < D.ST.WIN && wall < 1200) {
         wall += DT
@@ -17,13 +17,13 @@ function run(n, dps, mech, cheat) {
             if (sim.st === D.ST.FIGHT && !b.dead) {
                 let tgt = b.tgt
                 if (snap.m === 'a' && mech && b.s % 2) { const z = D.BZ[(b.s >> 1) % 4]; b.x += (z[0] - b.x) * 0.2; b.y += (z[1] - b.y) * 0.2 } // 近戰去拉弩
-                else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] - b.x) * 0.05 + (rnd() - 0.5) * 20; b.y += (D.boss[1] + P[1] + 120 - b.y) * 0.05 }
+                else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] - b.x) * 0.05 + (rnd() - 0.5) * 20; b.y += (D.boss[1] + P[1] + 150 - b.y) * 0.05 }
                 if (snap.ht) tgt = 4
                 b.dc[tgt] += (cheat && b.s === 0 ? 50000 : dps * (0.6 + rnd() * 0.8)) * DT
                 if (rnd() < 0.3 * DT) b.k++
                 if (rnd() < 0.004 * DT * (snap.ph + 1)) b.dead = 1
             }
-            sim.input(b.s, [++b.sq, b.x, b.y, 0, (b.dead ? 4 : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0], wall)
+            sim.input(b.s, [++b.sq, b.x, b.y, 0, (b.dead ? 4 : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1], wall)
         }
         sim.step(DT, wall)
     }

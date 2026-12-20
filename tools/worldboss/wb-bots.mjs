@@ -7,11 +7,12 @@ new Function(fs.readFileSync(new URL('../../src/wbdef.js', import.meta.url), 'ut
 const { D, macKey, mac, chainStep, topicOf, playerKey, packIn } = globalThis.OL_WBDEF
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] }
 const N = +(process.argv[2] || 50), MQTT = arg('mqtt', 'ws://127.0.0.1:18883'), BASE = arg('base', 'wbtest'), SECRET = arg('secret', 'test'), DPS = +arg('dps', 290), SEC = +arg('sec', 0), FROM = +arg('from', 0)
+const UIDS = arg('uids', '') ? JSON.parse(fs.readFileSync(arg('uids', ''), 'utf8')) : {} // 接資料庫的場次：位置 → 帳號（wb-dev.mjs 產生）
 const inT = 'r/' + topicOf(SECRET, 'in') + '/p', outT = 'r/' + topicOf(SECRET, 'out') + '/s', sleep = (ms) => new Promise((r) => setTimeout(r, ms)), dec = new TextDecoder()
 const M = { rx: 0, rxB: 0, ok: 0, bad: 0, late: 0, gap: 0, vms: 0, lat: [], tx: 0 }
 let world = null // 第一個機器人解出來的最新快照（大家共用來決定行動）
 function mkBot(i) {
-    const slot = FROM + i, b = { slot, sq: 0, x: (Math.random() - 0.5) * 500, y: 380 + Math.random() * 150, dc: [0, 0, 0, 0, 0], k: 0, dead: 0, tgt: [0, 2, 3, 1, 0][i % 5], K: macKey(playerKey(SECRET, slot, 'bot' + slot)), kq: -1, key: '', buf: new Map(), evSeen: 0 }
+    const slot = FROM + i, b = { slot, sq: 0, x: (Math.random() - 0.5) * 500, y: 300 + Math.random() * 120, dc: [0, 0, 0, 0, 0], k: 0, dead: 0, tgt: [0, 2, 3, 1, 0][i % 5], K: macKey(playerKey(SECRET, slot, UIDS[slot] || 'bot' + slot)), kq: -1, key: '', buf: new Map(), evSeen: 0 }
     b.c = window.OLNet.create({ url: MQTT, base: BASE, id: 'B' + slot, subs: [outT.replace(/s$/, '#')], onMsg: (sub, bytes) => { if (sub === outT) recv(b, bytes) } })
     return b
 }
@@ -39,13 +40,13 @@ function act(b) {
     if (fight && !b.dead) {
         let tgt = b.tgt
         if (w.m === 'a' && b.slot % 2) { const z = D.BZ[(b.slot >> 1) % 4]; b.x += (z[0] - b.x) * 0.25; b.y += (z[1] - b.y) * 0.25 }
-        else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] - b.x) * 0.06 + (Math.random() - 0.5) * 24; b.y += (D.boss[1] + P[1] + 130 - b.y) * 0.06 + (Math.random() - 0.5) * 10 }
+        else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] - b.x) * 0.06 + (Math.random() - 0.5) * 24; b.y += (D.boss[1] + P[1] + 150 - b.y) * 0.06 + (Math.random() - 0.5) * 10 }
         if (w.ht) tgt = 4
         b.dc[tgt] += DPS * (0.6 + Math.random() * 0.8) / D.IN_HZ
         if (Math.random() < 0.05) b.k++
         if (Math.random() < 0.0008 * (w.ph + 1)) b.dead = 1
     }
-    const json = JSON.stringify([++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0])
+    const json = JSON.stringify([++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1])
     if (b.c.pub(inT, packIn(b.K, b.slot, json))) M.tx++
 }
 const bots = []

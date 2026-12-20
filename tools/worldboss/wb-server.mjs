@@ -22,7 +22,7 @@ async function svc(what, a = {}) { // 資料庫接口（HTTPS、專用金鑰；�
     try {
         const r = await fetch(DB + '/rest/v1/rpc/wb_svc', { method: 'POST', headers: { 'content-type': 'application/json', apikey: ANON, authorization: 'Bearer ' + ANON, 'x-ol-wb-key': KEY, 'x-ol-client': ENV + '.0.0' }, body: JSON.stringify({ p_what: what, p_arg: { ...a, env: ENV } }), signal: AbortSignal.timeout(8000) })
         const j = await r.json().catch(() => null)
-        if (!r.ok || !j || j.ok === false) { log('wb_svc', what, r.status, j && (j.reason || j.message)); return null }
+        if (!r.ok || !j || j.ok === false) { svc.why = (j && j.reason) || ''; log('wb_svc', what, r.status, j && (j.reason || j.message)); return null }
         return j
     } catch (e) { log('wb_svc', what, String(e.message || e)); return null }
 }
@@ -49,12 +49,12 @@ function addPlayer(E, r) { // r：{ slot, uid, name, cls, base, skin, lv, party 
     E.sim.wall = performance.now() / 1000
     E.sim.join(r.slot, r)
 }
-function addBot(E, slot) { addPlayer(E, { slot, uid: 'bot' + slot, name: '測試' + slot, cls: slot % 13, base: ['knight', 'mage', 'archer', 'swordsman'][slot % 4], skin: '', lv: 50, party: 0 }) }
+function addBot(E, slot) { addPlayer(E, { slot, uid: 'bot' + slot, name: '測試' + slot, cls: ['knight', 'mage', 'archer', 'swordsman'][slot % 4], skin: '', lv: 50, party: 0 }) }
 
 function openEvent(id, secret, simCfg) {
     const sim = new WbSim(simCfg), n = Math.ceil((sim.C.gather + sim.C.intro + sim.C.limit + 150) * HZ)
     const chain = chainMake(crypto.createHash('sha256').update('oldland-wb-chain|' + secret).digest('hex'), n)
-    return { id, secret, sim, chain, n, inT: 'r/' + topicOf(secret, 'in') + '/p', outT: 'r/' + topicOf(secret, 'out') + '/s', keys: new Map(), ro: 0, endSent: false, endTicks: 0, wantRoster: true, rosterAt: 0, res: null }
+    return { id, secret, sim, chain, n, inT: 'r/' + topicOf(secret, 'in') + '/p', outT: 'r/' + topicOf(secret, 'out') + '/s', keys: new Map(), ro: 0, endSent: false, endTicks: 0, gone: 0, wantRoster: true, rosterAt: 0, res: null }
 }
 function publish(E) {
     const sim = E.sim, s = sim.snapshot()
@@ -72,7 +72,8 @@ const summary = (r) => ({ res: r.res, t: r.t, n: r.n, titles: r.titles, brk: r.b
 async function roster(E) {
     E.wantRoster = false; E.rosterAt = Date.now()
     const sim = E.sim, r = await svc('roster', { id: E.id, st: sim.st, hp: Math.round(sim.hp / sim.mx * 1000), n: sim.n, t: Math.round(sim.t) })
-    if (!r || EV !== E) return
+    if (!r) { if (svc.why === 'state' && EV === E && ++E.gone >= 2) { log('場次已被資料庫取消（營運作廢或逾時）：停止', E.id); EV = null } return } // 連不上資料庫不算（繼續打，結算會重試）
+    E.gone = 0; if (EV !== E) return
     for (const p of r.rows || []) { if (p.ok === false) { const q = sim.pl.get(p.slot); if (q) q.gone = true } else if (!sim.pl.has(p.slot) || sim.pl.get(p.slot).gone) { addPlayer(E, p); const q = sim.pl.get(p.slot); if (q) q.gone = false } }
 }
 async function runEvent(E) {
@@ -97,7 +98,7 @@ async function runEvent(E) {
     log('場次關閉', E.id)
 }
 async function sendEnd(E) { // 交出戰鬥結果：資料庫只收一次（重送安全），失敗就一直重試到成功
-    for (let i = 0; i < 40; i++) { const r = await svc('end', { id: E.id, result: E.full }); if (r) { log('結算已寫入', JSON.stringify(r).slice(0, 200)); return } await sleep(3000 + i * 500) }
+    for (let i = 0; i < 40; i++) { const r = await svc('end', { id: E.id, result: E.full }); if (r) { if (E.res) { E.res.heart = r.heart ?? -1; E.res.beams = r.beams || []; E.res.rw = 1 } log('結算已寫入', JSON.stringify(r).slice(0, 200)); return } await sleep(3000 + i * 500) }
     log('!! 結算寫入失敗：請人工處理場次', E.id)
 }
 

@@ -16,7 +16,7 @@ const fmtTime = (t) => `${String((t / 60) | 0).padStart(2, '0')}:${String((t % 6
 function hash(x, y, s) { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041); n = Math.imul(n ^ (n >>> 13), 1274126177); n ^= n >>> 16; return (n >>> 0) / 4294967296 }
 
 const cv = $('#game'), ctx = cv.getContext('2d')
-let W = 0, H = 0, ZOOM = 1, DPR = 1
+let W = 0, H = 0, ZOOM = 1, DPR = 1, ZK = 1 // ZK：鏡頭倍率（世界 BOSS 拉遠才看得到整隻古龍；其他時候是 1）
 // 畫質（v1.0.2，設定視窗的「畫質」：save.set.q = auto 自動 | high 高畫質 | fast 流暢）
 //   lvl 0：畫面解析度最高 2 倍（和以前一樣）　1：1.5 倍　2：1.25 倍＋精簡非必要特效　3：1 倍＋精簡非必要特效
 //   自動：戰鬥中每 2 秒看一次實際的幀時間，連續太慢就降一級，順暢一段時間再升回去（剛降過的等級要等更久才會再試）
@@ -26,7 +26,7 @@ function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, QL_DPR[QL.lvl])
     W = window.innerWidth; H = window.innerHeight
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR)
-    ZOOM = Math.min(H / 620, W / 540)
+    ZOOM = Math.min(H / 620, W / 540) * ZK
 }
 window.addEventListener('resize', resize); resize()
 
@@ -1239,6 +1239,8 @@ const ET = {
     warrior: { spr: 'warrior', hp: 95, dmg: 14, spd: 48, xp: 10, r: 17 },
     king: { spr: 'king', hp: 2600, dmg: 22, spd: 74, xp: 150, r: 34, boss: true },
     // 多人團本（src/raid.js）：位置、血量與行動由主控端同步，不走一般的怪物 AI；不掉經驗與戰利品
+    // 世界 BOSS（src/wb.js）：古龍的身體與部位只是「可以被技能打到的目標」，畫面由 wb.js 畫；眷屬是本機的小怪（不同步、不掉落）
+    wbdrg: { spr: 'king', hp: 1, dmg: 0, spd: 0, xp: 0, r: 100, boss: true, raid: 1, wb: 1 }, wbpart: { spr: 'king', hp: 1, dmg: 0, spd: 0, xp: 0, r: 70, raid: 1, wb: 1 }, wbmob: { spr: 'goblin', hp: 150, dmg: 10, spd: 62, xp: 0, r: 13 },
     rking: { spr: 'king', hp: 1, dmg: 20, spd: 0, xp: 0, r: 34, boss: true, raid: 1 }, rgob: { spr: 'goblin', hp: 1, dmg: 12, spd: 0, xp: 0, r: 13, raid: 1 }, rwar: { spr: 'warrior', hp: 1, dmg: 20, spd: 0, xp: 0, r: 17, raid: 1 },
     // 亡骨墓穴（觀戰封包的怪物種類只有 4 bits：最多 16 種，新增時注意）
     skel: { spr: 'cskel', hp: 12, dmg: 6, spd: 50, xp: 1, r: 13 },
@@ -1505,6 +1507,9 @@ webpReady.then(() => { for (const D of DUNGEONS) if (D.icon) { const im = new Im
 const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475d563e'
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
+let WBOSS = null // 世界 BOSS「血月降臨」（src/wb.js）：和 RAID 一樣在檔案最後才建立
+const MPB = () => (G && G.wb && WBOSS ? WBOSS : RAID) // 這一場多人戰鬥由誰處理：世界 BOSS 或團本（兩者的掛點相同）
+function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
@@ -2032,7 +2037,8 @@ function newGame(dgi = 0, dfi = 0) {
     calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
     useTheme(G.df); setAtmos(G.df)
     show('#endbar', false); $('#overLoot').innerHTML = ''
-    if (RAID && RAID.pre()) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, raid: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // 多人團本：不開單人場次（次數、掉落、結算都走 raid_*）
+    if (WBOSS && WBOSS.pre()) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, raid: true, wb: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // 世界 BOSS：不開單人場次（進場、結算都走 wb_*）
+    else if (RAID && RAID.pre()) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, raid: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // 多人團本：不開單人場次（次數、掉落、結算都走 raid_*）
     else if (G.gearOn) { const bd = bdTake(), tr = !bd && awTrial(); if (bd || tr || sgDrill() || ADVT.on) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: tr, sg: !tr && !bd && !ADVT.on, adv: ADVT.on, bd: !!bd, dg: G.dg.id, df: G.dfi }; G.ckId = null; if (bd) G.bd = bd } else runBegin() } // Beta 試穿：演練場次（不開伺服器場次、不擲掉落、不結算）
     potInit()
     // v1.12.0：這一場的時間軸與霸王。正式場次：有新節奏規則的副本（哥布林之夜）＝ 5:00 終局王＋新版霸王（自主戰鬥 AI）。
@@ -2041,7 +2047,8 @@ function newGame(dgi = 0, dfi = 0) {
     if (G.bd && G.bd.ng) { G.run.ng = { form: 'dk', secs: 90, re: 30, n: 0, fired: true }; tfLoad(tfSpr(FORMS.dk, G.cls)); G.pending.push({ t: 0.2, fn: () => banner('🧪 命危演習：20 秒後模擬致命一擊') }, { t: 20, fn: () => { if (G.p && !G.p.dead && !G.ngc) { G.p.hp = 1; if (!ngGo()) hurtPlayer(G.p.maxHp * 9, 'env') } } }) } // 演習：不開伺服器場次（fired：不登記）。直接觸發降臨：一般的受傷流程會被見切、心眼、護盾、閃避擋掉
     else if (G.bd && G.bd.full) { G.pending.push({ t: 0.2, fn: () => banner('🧪 完整副本演習・' + fmtTime(LORD_T / G.pk) + ' 終局王') }) }
     else if (G.bd) bdSetup()
-    if (G.run && G.run.raid) { RAID.setup(); potHud() } // 團本禁用藥水：藥水列換成「禁用」狀態
+    if (G.run && G.run.wb) { WBOSS.setup(); potHud() } // 世界 BOSS：可以喝藥水
+    else if (G.run && G.run.raid) { RAID.setup(); potHud() } // 團本禁用藥水：藥水列換成「禁用」狀態
 }
 // ── BOSS 演習（Beta 站、測試玩家）：直接從終局王開打，原版與 AI 版可以反覆對照。
 //   演習場次（run.void）：不開伺服器場次、不擲掉落、不結算——沒有戰利品、金幣、JOB 經驗、通關紀錄，也不會送出營運觀察資料。
@@ -2255,7 +2262,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     const cr = st.crit + (G.focC || 0) + (p.gold > 0 ? G.goldCrit || 0 : 0) + (kit && kit.critC ? kit.critC(e) : 0), crit = G.sureCrit || (cr > 0 && Math.random() < cr) // 暴擊：傷害 ×1.5（裝備的暴擊傷害再往上加）；focC：弓手專注帶來的暴擊率
     dmg = Math.max(1, Math.round(dmg * st.might * rnd(0.9, 1.1) * (crit ? st.critd + (kit && kit.critD ? kit.critD(e) : 0) : 1))); G.hitCrit = crit ? 1 : 0 // 弓手二轉：暴擊率／暴擊傷害加成（鷹眼、精準、致命一擊）
     if (kit && kit.onHit) kit.onHit(e, dmg)
-    if (G.raid) { RAID.hit(e, dmg, crit, col); return } // 多人團本：傷害交給主控端結算
+    if (G.raid) { MPB().hit(e, dmg, crit, col); return } // 多人團本：傷害交給主控端結算
     if (e.m) { if (e.gd) dmg = gkGuardHit(e, dmg); else if (e.bar) dmg = lkWardHit(e, dmg); e.m.dmT += dmg }
     if (e.d.guard && (kx || ky) && !(e.vuln > 0)) { const l = hyp(kx, ky) || 1; if ((kx * Math.cos(e.ga) + ky * Math.sin(e.ga)) / l < -0.34) { dmg = Math.max(1, Math.round(dmg * (1 - e.d.guard))); col = '#9fc8ff' } } // 皇家盾衛：從盾的正面打進來的傷害減半（繞到側面、背後，或範圍技的持續傷害不受影響）
     if (e.bnr > G.t) dmg = Math.max(1, Math.round(dmg * 0.8)) // 詛咒軍旗的光環：受到的傷害 −20%
@@ -6367,7 +6374,7 @@ function updateEnemies(dt) {
         let vx = (dx / d) * mv, vy = (dy / d) * mv
         if (e.freeze > 0) { e.freeze -= dt; vx = vy = 0 }
         else if (e.fixed) { vx = e.fixed.vx; vy = e.fixed.vy; e.fixed.life -= dt; if (e.fixed.life <= 0) e.fixed = null }
-        else if (e.d.raid) { vx = vy = 0; RAID.ent(e, dt) } // 多人團本：位置由主控端同步
+        else if (e.d.raid) { vx = vy = 0; MPB().ent(e, dt) } // 多人團本：位置由主控端同步
         else if (e.d.ai === 'lich') [vx, vy] = lichAI(e, dt, d, vx, vy)
         else if (e.fk) [vx, vy] = fkAI(e, dt, d, dx, dy, vx, vy)
         else if (e.mb) [vx, vy] = mbAI(e, dt, d, dx, dy, vx, vy)
@@ -8135,7 +8142,7 @@ function updatePlayer(dt) {
         const dx = p.x - o.x, dy = (p.y - o.y) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = o.t.r + 10
         if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 }
     }
-    if (G.raid) RAID.move(p)
+    if (G.raid) MPB().move(p)
     if (G.st.regen && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + G.st.regen * dt)
     $('#btnDash').classList.toggle('cd', p.dashCd > 0)
 }
@@ -9273,7 +9280,7 @@ async function tfTest() {
 }
 // 測試場次的結束畫面：不結算、不記錄、不回報
 function voidOver(won) {
-    if (G.raid) return RAID.quit() // 多人團本：放棄這一場（結算走 raid_end）
+    if (G.raid) return MPB().quit() // 多人團本：放棄這一場（結算走 raid_end）
     state = 'over'; G.over = true; ckClear()
     show('#pause', false); show('#chest', false); show('#levelup', false); show('#endbar', false)
     $('#overTitle').textContent = G.run && G.run.bd ? (won ? '演習：討伐成功' : '演習結束') : G.run && G.run.trial ? '試穿演練結束' : G.run && G.run.sg ? (won ? '演習通關' : '演習結束') : 'GM 測試場次結束'
@@ -9961,7 +9968,7 @@ function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear
 function netMsg(sub, bytes) {
     if (sub === 'k') { stallHint(); return } // 擺攤：有攤位開張／成交／收攤（只是提示，內容以伺服器為準）
     if (sub === 'v') { if (window.OL_VOICE) window.OL_VOICE.hint(); return } // 語音：有人進出冒險者酒館（只是提示，人數以伺服器為準）
-    if (sub.startsWith('r/')) { if (RAID) RAID.msg(sub, bytes); return } // 多人團本的房間頻道
+    if (sub.startsWith('r/')) { if (WBOSS && WBOSS.msg(sub, bytes)) return; if (RAID) RAID.msg(sub, bytes); return } // 多人團本的房間頻道
     if (sub.startsWith('f/')) { const t = bytes.length <= 16 ? tdec.decode(bytes) : ''; if (/^k[0-9]{1,12}$/.test(t)) { if (SK.vid && sub === 'f/' + SK.vid) seatHint(+t.slice(1)); return } if (FR && bytes.length <= 4) FR.msg(sub, t); return } // k<世代>：這個帳號在別的裝置進入遊戲了（單一操作權） // 戰友的提示（沒有內容，只是「去問伺服器」）
     if (sub === 'rs') { rsPoll(); return } // GM 排定／取消了全服重啟：向伺服器再查一次（內容以伺服器為準）
     if (sub.startsWith('s/')) { if (state === 'watch' && sub.slice(2) === WATCH.id) specRecv(bytes); return }
@@ -13038,7 +13045,7 @@ function potSetHtml(c) {
     if (!gearOn()) return ''
     const P = G && G.pot && BATTLE_ST[state] ? G.pot : null
     return '<div class="potset"><div class="pt">🧪 自動喝水<small>生命低於門檻時自動喝（1 秒一瓶，先喝回復量高的）</small></div>'
-        + (G && G.raid && BATTLE_ST[state] ? '<div class="potban">🚫 團本中禁用藥水：這一場不會喝、也不會消耗；離開團本就恢復</div>' : '')
+        + (G && G.raid && !G.wb && BATTLE_ST[state] ? '<div class="potban">🚫 團本中禁用藥水：這一場不會喝、也不會消耗；離開團本就恢復</div>' : '')
         + POTK.map((k) => { const s = c.pot[k], I = ITEMS[k], n = P ? P.have[k] - P.used[k] : bagCount(k)
             return `<div class="prow${s[0] ? '' : ' off'}" data-pot="${k}"><label class="pon"><input type="checkbox"${s[0] ? ' checked' : ''} aria-label="啟用${I.name}"><i class="ico" style="${icoPos(I)}"></i><span>${I.name}<small>回復 ${POT.heal[k]}・持有 ${n}</small></span></label><span class="sv">${s[1]}%</span><input type="range" min="5" max="95" step="5" value="${s[1]}" style="--p:${s[1]}%" aria-label="${I.name}的生命門檻"></div>` }).join('')
         + '</div>'
@@ -13116,6 +13123,7 @@ function enterTown(fromBattle) {
     const rf = metaRefund(); boxClaim()
     tfSync(); tfPvStop(); awSync()
     if (RAID) RAID.town()
+    if (WBOSS) WBOSS.town()
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     chShowTown(); playBgm('menu'); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500); refTry()
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
@@ -13149,6 +13157,7 @@ function heroGc(now) {
     }
 }
 function updateTown(dt) {
+    if (WBOSS) WBOSS.townTick(dt)
     heroGc(performance.now())
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
     let mx = 0, my = 0, l = 0
@@ -13696,6 +13705,7 @@ function renderTown() {
     if (DN.on) dnUpdate()
     if (SCN.on && DN.day > 0) scnFlies(L, Tp, vw, vh, st)
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
+    if (WBOSS) WBOSS.townDraw(L, Tp, vw, vh, performance.now() / 1000) // 血月降臨的預告：天色、血月、裂隙
     if (SHRINE.o) { shrineFx(SHRINE.o, st); SHRINE.o = null }
     if (VSE.length) townSoulEmit()
     if (AWE.length) awEmit()
@@ -13796,7 +13806,8 @@ function startGame(dgi, dfi) {
 }
 // 多人團本進場（raid.js 呼叫）：不經過單人出征的流程（不開單人場次、不帶魂魄、不計單人紀錄）
 function raidGo() { startGame.raid = true; try { startGame(0, 0) } finally { startGame.raid = false } return !!(G && G.raid) }
-function toMenu() { if (RAID) RAID.stop(); if (window.OL_VOICE) window.OL_VOICE.leave('menu'); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { ritEnd(); show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
+function wbGo() { if (RAID) RAID.solo(); if (HUNT && HUNT.on && HUNT.on()) return false; startGame.raid = true; try { startGame(0, 0) } finally { startGame.raid = false } return !!(G && G.wb) } // 世界 BOSS 進場（wb.js 呼叫；素材由 wb.js 先載好）
+function toMenu() { if (WBOSS) WBOSS.stop(); if (RAID) RAID.stop(); if (window.OL_VOICE) window.OL_VOICE.leave('menu'); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { ritEnd(); show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
 function statsHtml() {
     const rec = dgRec(G.dg.id, G.dfi), mk = G.mk.map((v, i) => v || rec.m[i])
     // 結算／暫停共用（設計依據：產品與介面設計 Skill〈五〉資訊層級）：副本與印記一列 → 四格重點數字 → 其餘才是明細列
@@ -13897,7 +13908,7 @@ function victory() {
 function togglePause() {
     if (setOpen()) return closeSet()
     if (BC.on) closeBattleChat()
-    if (G && G.raid && state === 'play') return RAID.menu() // 團本不能暫停：只開選單
+    if (G && G.raid && state === 'play') return MPB().menu() // 團本不能暫停：只開選單
     if (state === 'play') { state = 'pause'; $('#pauseStats').innerHTML = statsHtml(); show('#btnTfTest', tfTestOk()); show('#btnBeamPv', beamPreviewOk()); show('#pause', true) }
     else if (state === 'pause') { state = 'play'; show('#pause', false) }
 }
@@ -15193,7 +15204,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyM') setMute(!save.mute)
     if (e.code === 'KeyV' && !e.repeat && window.OL_VOICE) window.OL_VOICE.key() // 語音：已加入時開關麥克風
     if (state === 'levelup' && /^(Digit|Numpad)[123]$/.test(e.code)) choose(+e.code.slice(-1) - 1)
-    if (state === 'play' && G && G.raid && !e.repeat && /^(Digit|Numpad)[123]$/.test(e.code)) RAID.key(+e.code.slice(-1) - 1)
+    if (state === 'play' && G && G.raid && !e.repeat && /^(Digit|Numpad)[123]$/.test(e.code)) MPB().key(+e.code.slice(-1) - 1)
     if (state === 'chest' && !e.repeat) { const n = /^(Digit|Numpad)[123]$/.test(e.code) ? +e.code.slice(-1) : 0; if (n && chestIt) chestPick(n - 1) }
     if (state === 'wheel' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { const b = $('#whBtn'); if (b && !b.disabled) b.click() }
     if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
@@ -15385,9 +15396,9 @@ function update(dt) {
     if (HUNT) HUNT.tick(dt)
     updatePlayer(dt)
     cbTick()
-    if (G.raid) RAID.tick(dt)
+    if (G.raid) MPB().tick(dt)
     if (G.pot) potTick(dt); else if (G.raid) potBanTick()
-    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); if (!(G.raid && RAID.hold())) updateWeapons(dt); if (G.gearOn) buffTick(dt) } // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
+    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); if (!(G.raid && MPB().hold())) updateWeapons(dt); if (G.gearOn) buffTick(dt) } // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
     { const on = G.ovT > 0; if (G.ovWas && !on) G.enLock = G.t + EN_AFTER; G.ovWas = on } // 能量技結束：EN_AFTER 秒內不累積能量
     endTick(dt)
     updateEnemies(dt); updateShots(dt); updatePickups(dt)
@@ -15433,7 +15444,7 @@ function update(dt) {
 let hudWn = -1 // 觀戰人數：只有變了才改 DOM
 function hudDraw(xpPct) {
     $('#xpfill').style.width = clamp(xpPct, 0, 100) + '%'
-    $('#lvl').textContent = 'Lv ' + G.p.lvl; $('#timer').textContent = G.raid ? RAID.clock() : fmtTime(G.t)
+    $('#lvl').textContent = 'Lv ' + G.p.lvl; $('#timer').textContent = G.raid ? MPB().clock() : fmtTime(G.t)
     $('#kills').textContent = '☠ ' + G.kills; $('#gold').textContent = '◉ ' + G.gold
     $('#lootc').textContent = G.loot && G.loot.length ? '⚔ ' + G.loot.length : ''
     if (G.boss) $('#bossfill').style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%'
@@ -15888,7 +15899,7 @@ function render() {
     const p = G.p, z = ZOOM * DPR
     const sk = state === 'play' || state === 'create' || (state === 'watch' && G.st !== 1 && G.st !== 2) ? G.shake : 0 // 升級／暫停畫面不要繼續抖
     const sx = sk ? rnd(-sk, sk) : 0, sy = sk ? rnd(-sk, sk) : 0
-    const camX = (G.demo ? G.cox : p.x) + sx, camY = (G.demo ? G.coy : p.y) - 20 + sy, // 選角畫面：鏡頭固定在場中央（偏移到面板之間的空位）
+    const camX = (G.demo ? G.cox : G.camO ? G.camO.x : p.x) + sx, camY = (G.demo ? G.coy : G.camO ? G.camO.y : p.y) - 20 + sy, // 選角畫面：鏡頭固定在場中央（偏移到面板之間的空位）
           vw = W / ZOOM, vh = H / ZOOM, L = camX - vw / 2, T = camY - vh / 2
     ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z))
     // ground
@@ -15919,7 +15930,7 @@ function render() {
         const g = ctx.createRadialGradient(0, 0, 4, 0, 0, R); g.addColorStop(0, 'rgba(255,225,120,0.5)'); g.addColorStop(0.7, 'rgba(255,190,60,0.22)'); g.addColorStop(1, 'rgba(255,170,40,0)')
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.restore()
     }
-    if (G.raid) RAID.ground(L, T, vw, vh)
+    if (G.raid) MPB().ground(L, T, vw, vh)
     if (G.graves && G.graves.length) drawGraves() // 喪鐘守墓人：打開的墓穴
     if (G.duel) drawDuel() // 墮落之王：決鬥的槍陣
     drawBeams(L, T, vw, vh) // v1.13.0 掉落光束（在預警圈、怪物、角色底下）
@@ -15996,7 +16007,7 @@ function render() {
     ctx.imageSmoothingEnabled = true
     // 精簡特效（2026-12-16）：一般怪物不畫影子（300 隻怪就是每幀 300 次貼圖，約佔繪圖的一半）；精英、王、團本王照畫
     const shLite = QL.lite
-    for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; if (shLite && !e.elite && !(e.d && (e.d.boss || e.d.ai || e.d.mb || e.d.raid))) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
+    for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; if (shLite && !e.elite && !(e.d && (e.d.boss || e.d.ai || e.d.mb || e.d.raid))) continue; if (e.d.wb) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
     oval(ST.shadow, p.x, p.y, 15, 6)
     // gems & items
     if (QL.lite && G.gems.length > 40) gemsLite(L, T, vw, vh)
@@ -16052,13 +16063,14 @@ function render() {
     const c0x = Math.floor((L - 200) / CHUNK), c1x = Math.floor((L + vw + 200) / CHUNK), c0y = Math.floor((T - 100) / CHUNK), c1y = Math.floor((T + vh + 320) / CHUNK)
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
     p.k = 0; drawList.push(p)
-    if (G.raid) RAID.list(drawList) // 團本：隊友與戰場物件
+    if (G.raid) MPB().list(drawList) // 團本：隊友與戰場物件
     sortY(drawList)
     const sct = scnQ(G.t || 0) // 場景動畫用戰鬥時間：暫停、升級選卡時一起停
     SCN.night = Math.min(1, Math.max(0, (Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0)) - 0.1) / 0.2)) // 夜色（同下面的 dusk）：螢火蟲跟著天色變暗才出現
     for (const o of drawList) {
         if (o.k === 1) {
             const d = o.d
+            if (d.wb) continue // 世界 BOSS 的古龍由 wb.js 畫（MPB().mate）
             if (!d.spr) { drawPhyl(o); continue }
             const na = SPR[d.spr].nf ? SPR[d.spr].nf.attack : 6, nw = nfOf(d.spr, 'walk'), half = na >> 1 // 8 幀的攻擊：前半蓄力、後半出手
             let act = 'walk', fr = Math.floor(o.at * (d.spr === 'rabbit' ? 12 : 8) * nw / 6) % nw
@@ -16068,13 +16080,13 @@ function render() {
             else if (o.state === 'recover') { act = 'attack'; fr = Math.min(na - 1, half + Math.floor(o.stT / (0.5 / (na - half)))) }
             else if (o.atk > 0) { act = 'attack'; fr = Math.min(na - 1, Math.floor((1 - o.atk / 0.4) * na)) }
             else if (o.freeze > 0) { act = 'idle'; fr = 0 }
-            if (d.raid) RAID.under(o); else if (d.ai === 'lich') lichUnder(o); else if (d.ai === 'fking') fkUnder(o); else if (d.mb) mbUnder(o); else if (d.boss) lordUnder(o)
+            if (d.raid) MPB().under(o); else if (d.ai === 'lich') lichUnder(o); else if (d.ai === 'fking') fkUnder(o); else if (d.mb) mbUnder(o); else if (d.boss) lordUnder(o)
             if (d.banner) bannerAura(o); else if (o.bnr > G.t) { ctx.fillStyle = 'rgba(170,90,255,0.26)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.3, o.r * 0.55, 0, 0, TAU); ctx.fill() } // 詛咒軍旗：旗手腳下的光環範圍、被強化的怪腳下的紫光
             if (d.guard && !G.ghost) shieldArc(o)
             if (o.fren > 0) { ctx.fillStyle = 'rgba(255,70,40,0.3)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.35, o.r * 0.6, 0, 0, TAU); ctx.fill() } // 國王號令：被激勵的部下
             if (o.elite) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.6, o.r * 0.7, 0, 0, TAU); ctx.fill() }
             drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale)
-            if (d.raid) RAID.over(o); else if (d.ai === 'lich') lichOver(o); else if (d.ai === 'fking') fkOver(o); else if (d.mb) mbOver(o); else if (d.boss) lordOver(o)
+            if (d.raid) MPB().over(o); else if (d.ai === 'lich') lichOver(o); else if (d.ai === 'fking') fkOver(o); else if (d.mb) mbOver(o); else if (d.boss) lordOver(o)
             if (o.burn > 0 || o.slow > 0 || o.freeze > 0) ctx.imageSmoothingEnabled = true
             if (o.burn > 0) { // 燃燒中
                 const fl = Math.sin(o.at * 22) * 2, hh = (22 + fl) * o.scale
@@ -16105,10 +16117,10 @@ function render() {
             if (SCN.on && !QL.lite && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h) // 精簡特效：樹不擺動、火盆燭光不畫（戰鬥中）
             ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
             if (SCN.on && !QL.lite) scnProp(o, F, sct)
-        } else if (o.k === 7) RAID.mate(o)
+        } else if (o.k === 7) MPB().mate(o)
         else drawPlayer(p)
     }
-    if (G.raid) RAID.top()
+    if (G.raid) MPB().top()
 
     // projectiles & air effects
     ctx.globalCompositeOperation = 'lighter'
@@ -17401,7 +17413,7 @@ function seatKick(gen) {
     clearTimeout(ACCT.timer) // 存檔不再上傳（伺服器也會拒絕）；還沒上傳的進度留在這台，下次在這台進入遊戲時，雲端沒被動過才會補上傳
     if (HUNT) try { HUNT.stop('seat', true) } catch (_) { }
     if (state === 'watch') watchStop('')
-    if (state !== 'menu') toMenu(); else { if (RAID) RAID.stop(); if (window.OL_VOICE) window.OL_VOICE.leave('menu'); netStop() }
+    if (state !== 'menu') toMenu(); else { if (WBOSS) WBOSS.stop(); if (RAID) RAID.stop(); if (window.OL_VOICE) window.OL_VOICE.leave('menu'); netStop() }
     tone(330, 0.18, 'triangle', 0.06)
     acctNote('您的帳號已於其他裝置登入', 15000)
     openInfo('您的帳號已於其他裝置登入', (body) => {
@@ -19510,6 +19522,24 @@ if (window.OLRaid) RAID = window.OLRaid({
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
 })
+// 世界 BOSS「血月降臨」（src/wb.js）
+async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公開站的結果會帶回新的存檔
+    if (!OLA || !ACCT.ready) return { ok: false, reason: 'offline' }
+    try {
+        for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+        const r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev })
+        if (r && r.ok && r.data && typeof r.rev === 'number') { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() }
+        else if (r && r.reason === 'stale') { cloudTouch(); cloudPush() }
+        return r || { ok: false, reason: 'net' }
+    } catch (x) { console.warn('wb_claim', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
+}
+if (window.OLWBoss) WBOSS = window.OLWBoss({
+    $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
+    enterTown, chatLine, noFn, isTester, FONT, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, setZK,
+    rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
+    acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
+    get G() { return G }, get state() { return state }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
+})
 // 戰友（src/friend.js）
 if (window.OLFriend) FR = window.OLFriend({
     $, show, esc: fgEsc, clean: (t) => cleanText(t, 20), chatLine, tone, initAudio, hideTip, joyStop, noFn, CLASSES, CLSK,
@@ -19518,7 +19548,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）

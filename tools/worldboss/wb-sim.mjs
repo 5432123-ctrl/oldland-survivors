@@ -47,12 +47,12 @@ export class WbSim {
     join(slot, info) { // info：{ name, cls, base, skin, lv, cap, party }
         let p = this.pl.get(slot)
         if (!p) {
-            p = { s: slot, x: D.CAMP[0], y: D.CAMP[1], d: 0, fl: 0, hp: 100, sq: -1, seen: -1e9, actAt: -1e9, dc: [0, 0, 0, 0, 0], kc: 0, capT: null, dead: false, dnAt: 0, rv: 0, rvBy: -1, away: false,
+            p = { s: slot, x: D.CAMP[0], y: D.CAMP[1], d: 0, fl: 0, hp: 100, sq: -1, ep: 0, seen: -1e9, actAt: -1e9, dc: [0, 0, 0, 0, 0], kc: 0, capT: null, dead: false, dnAt: 0, rv: 0, rvBy: -1, away: false,
                 dmg: 0, raw: 0, part: 0, heart: 0, bzS: 0, res: 0, kills: 0, act: 0, downs: 0, over: 0, at: this.t, late: false }
             this.pl.set(slot, p)
             if (this.st === ST.FIGHT) { p.late = true; const add = this.C.perHp; this.mx += add; this.hp += add; this.ptMx = this.mx * this.C.partK } // 中途加入：多一份生命
         }
-        Object.assign(p, { name: info.name || '', cls: info.cls | 0, melee: !!D.MELEE[info.base], skin: info.skin || '', lv: info.lv | 0, cap: p.cap || this.capNow || this.C.capMax / 2, party: info.party || 0, uid: info.uid })
+        Object.assign(p, { name: info.name || '', cls: info.cls || 'knight', melee: !!D.MELEE[info.cls], skin: info.skin || '', lv: info.lv | 0, cap: p.cap || this.capNow || this.C.capMax / 2, party: info.party || 0, uid: info.uid })
         this.roDirty = true
         return p
     }
@@ -64,8 +64,10 @@ export class WbSim {
     //   旗標：1 移動中　2 攻擊中　4 倒地　8 選卡中　16 暫離（切到背景）　32 要求退回營地
     input(slot, a, wall) {
         const p = this.pl.get(slot); if (!p || !Array.isArray(a)) return false
-        const sq = a[0] | 0; if (!(sq > p.sq)) return false; p.sq = sq
-        const x = clamp(+a[1] || 0, -D.R - 80, D.R + 80), y = clamp(+a[2] || 0, -D.R, D.R), fl = a[4] | 0
+        const sq = +a[0] || 0; if (!(sq > p.sq)) return false; p.sq = sq
+        const ep = a[9] | 0 // 這次載入的代號：重新整理頁面後累計值從頭算 → 第一份只當起點、不計傷害
+        if (ep !== p.ep) { p.ep = ep; p.capT = null; if (Array.isArray(a[6])) for (let i = 0; i < 5; i++) p.dc[i] = Math.max(0, Math.floor(+a[6][i] || 0)); p.kc = Math.max(0, a[7] | 0) }
+        const x = clamp(+a[1] || 0, -D.R - 40, D.R + 40), y = clamp(+a[2] || 0, -D.R * D.YS - 60, D.R * D.YS + 60), fl = a[4] | 0
         const moved = Math.abs(x - p.x) + Math.abs(y - p.y) > 2 || (fl & 3)
         const dtIn = p.capT == null ? 0 : clamp(wall - p.capT, 0, 3); p.capT = wall
         p.x = x; p.y = y; p.d = (a[3] | 0) & 7; p.fl = fl; p.hp = clamp(a[5] | 0, 0, 100); p.seen = wall
@@ -183,29 +185,29 @@ export class WbSim {
         if (this.ph === 2 && this.modeT >= C.ground2) { this.takeoff(); return }
         if ((this.gcdT -= dt) > 0 || !T.length) return
         const bx = D.boss[0], by = D.boss[1]
-        const behind = T.filter((p) => p.y < by - 90).length
+        const close = T.filter((p) => ed(p.x, p.y, bx, by) < 330).length
         let k
         if (this.ph === 3 && this.cd.roar <= 0) k = 'roar'
         else if (this.cd.breath <= 0) k = 'breath'
         else if (this.cd.quake <= 0) k = 'quake'
-        else if (this.cd.tail <= 0 && behind >= Math.max(1, T.length * 0.25)) k = 'tail'
+        else if (this.cd.tail <= 0 && close >= Math.max(1, T.length * 0.25)) k = 'tail'
         else k = 'claw'
         this.gcdT = C.gcd * k3
         if (k === 'claw') {
             const n = T.length >= 20 ? 2 : 1, used = []
             for (let i = 0; i < n; i++) { let p = this.pick(T); for (let j = 0; j < 4 && used.some((u) => ed(u.x, u.y, p.x, p.y) < 260); j++) p = this.pick(T); used.push(p); this.tg(0, p.x, p.y, 175, 1.4, C.dmg.claw, { n: 'claw', side: p.x < bx ? 0 : 1 }) }
         } else if (k === 'tail') {
-            this.cd.tail = 9 * k3; this.tg(1, bx, by - 60, 560, 1.5, C.dmg.tail, { a: -Math.PI / 2, w: 1.05, n: 'tail' })
+            this.cd.tail = 9 * k3; this.tg(1, bx, by - 20, 430, 1.5, C.dmg.tail, { a: Math.PI / 2, w: 1.3, n: 'tail' }) // 尾掃：腳邊一大片扇形（貼著打的人要翻滾出去）
         } else if (k === 'breath') {
             // 血焰吐息：從一側掃到另一側的錐形。角斷了範圍變小。結束後頭部低垂 → 打頭 ×1.5
             this.cd.breath = 20 * k3; this.gcdT = 6.2
-            const dir = this.rnd() < 0.5 ? 1 : -1, horn = this.pt[1] > 0, half = horn ? 1.15 : 0.8, R = horn ? 900 : 700
+            const dir = this.rnd() < 0.5 ? 1 : -1, horn = this.pt[1] > 0, half = horn ? 1.05 : 0.75, R = horn ? 1020 : 800
             const a0 = Math.PI / 2 - dir * half, a1 = Math.PI / 2 + dir * half
-            this.emit('br', bx, by + 150, R, +a0.toFixed(3), +a1.toFixed(3), 2.5, 2.4, C.dmg.breath, 0.2)
+            this.emit('br', bx, by + 20, R, +a0.toFixed(3), +a1.toFixed(3), 2.5, 2.4, C.dmg.breath, 0.2)
             this.vuAt = this.t + 4.9; this.vuK2 = 1
         } else if (k === 'quake') {
             this.cd.quake = 24 * k3; this.gcdT = 4.2
-            for (let i = 0; i < 3; i++) this.emit('ring', bx, by + 40, 240 + i * 250, 250, 1.3 + i * 0.75, C.dmg.quake) // 三圈依序擴散：每圈一個環形預警
+            for (let i = 0; i < 3; i++) this.emit('ring', bx, by, 240 + i * 250, 250, 1.3 + i * 0.75, C.dmg.quake) // 三圈依序擴散：每圈一個環形預警
         } else if (k === 'roar') {
             this.cd.roar = 28; this.gcdT = 4; this.emit('roar', 2.6, C.dmg.roar, 2)
         }
@@ -231,7 +233,7 @@ export class WbSim {
         }
         if (this.cd.dive <= 0 && T.length) {
             this.cd.dive = 10
-            const p = this.pick(T), a = this.rnd() * TAU, L = D.R * 2.1, x0 = p.x - Math.cos(a) * L / 2, y0 = p.y - Math.sin(a) * L / 2 * D.YS
+            const p = this.pick(T), a = (this.rnd() < 0.5 ? 0 : Math.PI) + (this.rnd() - 0.5) * 0.9, L = D.R * 2.3, x0 = p.x - Math.cos(a) * L / 2, y0 = p.y - Math.sin(a) * L / 2 * D.YS // 俯衝：大致橫向掃過戰場
             this.tg(2, x0, y0, 0, 2, C.dmg.dive, { a: +a.toFixed(3), len: L, w: 120, n: 'dive' }); this.diveAt = this.t + 2; this.diveT = this.t + 3.6 // 俯衝通過的 1.6 秒內近戰也打得到
         }
         // 鎮龍弩
