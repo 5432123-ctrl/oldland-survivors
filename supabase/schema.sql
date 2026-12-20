@@ -12786,7 +12786,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
     e public.wb_events; r jsonb; j public.wb_joins; res text; tier integer; brk integer; rl jsonb; tt jsonb; hs integer := null; hu uuid; tot numeric := 0; x numeric; lc jsonb := public._cfg();
-    beams jsonb := '[]'::jsonb; bq integer; n integer := 0; ins integer; h record;
+    beams jsonb := '[]'::jsonb; bq integer; n integer := 0; ins integer; h record; bc bigint;
 begin
     select * into e from public.wb_events where id = p_ev for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
@@ -12816,9 +12816,17 @@ begin
         end loop;
         update public.wb_rewards set heart = true where ev = p_ev and user_id = hu;
     end if;
+    if res = 'win' then -- 全服廣播（world_bc，只有伺服器能寫）：幾個人、多久、血月之心落在誰身上。只在這一場所屬的站顯示；寫不進去不影響結算
+        begin
+            insert into public.world_bc (env, kind, ukey, user_id, data) values (case when e.env = 'beta' then 'beta' else 'prod' end, 'wb', 'wb:' || p_ev::text, hu,
+                jsonb_build_object('c', n, 't', least(greatest(coalesce(floor((p_result ->> 't')::numeric), 0), 0), 86400)::integer, 'n', (select pf.name from public.profiles pf where pf.id = hu)))
+                on conflict (ukey) do nothing returning id into bc;
+        exception when others then bc := null;
+        end;
+    end if;
     update public.wb_events set state = 'done', res = res, result = (p_result - 'rows') || jsonb_build_object('beams', beams, 'n_rw', n), heart = hu, ended_at = now(), secret = null where id = p_ev;
     insert into public.audit_log (actor, action, target, detail) values (null, 'wb_end', hu, jsonb_build_object('ev', p_ev, 'env', e.env, 'kind', e.kind, 'res', res, 't', p_result -> 't', 'n', p_result -> 'n', 'rewarded', n, 'brk', brk, 'titles', p_result -> 'titles', 'flags', p_result -> 'flags'));
-    return jsonb_build_object('ok', true, 'heart', hs, 'beams', beams, 'n', n);
+    return jsonb_build_object('ok', true, 'heart', hs, 'beams', beams, 'n', n, 'bc', bc);
 end $$;
 
 -- 伺服器服務的接口（HTTPS＋專用金鑰；玩家沒有金鑰）。p_what：sched｜open｜roster｜end
@@ -12867,12 +12875,14 @@ end $$;
 
 -- 玩家：領取一場的獎勵（每場每人一次）。Beta 站：只回傳內容、不寫存檔。正式站：寫進背包（放不下寄 48 小時信件）。
 --   回傳 { ok, res, tier, titles, gear, bag, heart, test, mail, rev, data } 或 { ok:false, reason: banned｜ops｜none｜stale }
-create or replace function public.wb_claim(p_ev uuid, p_rev integer) returns jsonb
+-- p_pots（選填）：這一場喝掉的治癒藥水 { 藥水: 瓶數 }，和單人副本一樣由用戶端回報、領獎時一次從背包扣（最多扣到背包裡有的數量）；Beta 測試場不扣。
+drop function if exists public.wb_claim(uuid, integer);
+create or replace function public.wb_claim(p_ev uuid, p_rev integer, p_pots jsonb default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
     uid uuid := auth.uid(); p public.profiles; env0 text := public._raid_env(); e public.wb_events; w public.wb_rewards; lc jsonb := public._cfg();
-    d jsonb; rv integer; put jsonb; mi jsonb := '[]'::jsonb; ml jsonb; it text; bx jsonb; q integer; bec jsonb := '{}'::jsonb; res jsonb;
+    d jsonb; rv integer; put jsonb; mi jsonb := '[]'::jsonb; ml jsonb; it text; bx jsonb; q integer; bec jsonb := '{}'::jsonb; res jsonb; pk text; pn integer; psum jsonb := '{}'::jsonb;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -12889,6 +12899,13 @@ begin
     res := jsonb_build_object('res', e.res, 'tier', w.tier, 'titles', w.titles, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart, 'test', env0 = 'beta', 'stat', w.stat);
     if env0 = 'prod' then
         if rv is distinct from p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+        for pk, pn in select t.key, (t.value #>> '{}')::integer from jsonb_each(public._pots_max(null, p_pots, lc)) t order by t.key loop -- 先扣藥水，戰利品才放進背包
+            continue when pn <= 0;
+            put := public._bag_take(d, pk, pn); d := put -> 'd'; pn := (put ->> 'n')::integer;
+            continue when pn <= 0;
+            psum := psum || jsonb_build_object(pk, pn);
+            bec := bec || jsonb_build_object('pot_use:' || pk || '|wb', pn);
+        end loop;
         for it in select g #>> '{}' from jsonb_array_elements(w.gear) t(g) loop
             put := public._loot_put(d, it, 1, lc, mi); d := put -> 'd'; mi := put -> 'mi';
             q := coalesce((lc -> 'items' -> it ->> 'q')::integer, 0);
@@ -12906,7 +12923,7 @@ begin
         rv := rv + 1;
         perform public._econ(uid, jsonb_build_object('wb|' || e.res, 1) || bec);
     end if;
-    res := res || jsonb_build_object('mail', ml);
+    res := res || jsonb_build_object('mail', ml, 'pots', psum);
     update public.wb_rewards set claimed_at = now(), res = res where ev = p_ev and user_id = uid;
     insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_claim', uid, jsonb_build_object('ev', p_ev, 'env', env0, 'tier', w.tier, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart));
     return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end);
@@ -12925,14 +12942,16 @@ begin
     perform pg_advisory_xact_lock(7742006);
     if public._wb_cur('beta') is not null then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
     insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + make_interval(secs => least(greatest(coalesce(p_in, 60), 20), 900)),
-        coalesce(c -> 'sim', '{}'::jsonb) || jsonb_build_object('gather', least(greatest(coalesce(p_gather, 30), 10), 300)), uid) returning id into e;
+        coalesce(c -> 'sim', '{}'::jsonb) || jsonb_build_object('gather', least(greatest(coalesce(p_gather, 30), 10), 300),
+            'bots', least(greatest(coalesce((c ->> 'testBots')::integer, 0), 0), 45)), uid) returning id into e; -- bots：演練同伴（服務扮演的玩家，不會有獎勵），人數在設定的 testBots
+
     insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_test', uid, jsonb_build_object('ev', e, 'in', p_in, 'gather', p_gather));
     return jsonb_build_object('ok', true, 'id', e);
 end $$;
 
 revoke all on function public._wb_cfg(), public._wb_mode(text), public._wb_next(timestamptz), public._wb_need(uuid), public._wb_cur(text), public._wb_hex(text), public._wb_roll(text, integer, integer, text), public._wb_settle(uuid, jsonb),
-    public.wb_info(), public.wb_join(), public.wb_svc(text, jsonb), public.wb_claim(uuid, integer), public.wb_test(integer, integer) from public, anon, authenticated;
-grant execute on function public.wb_info(), public.wb_join(), public.wb_claim(uuid, integer), public.wb_test(integer, integer) to authenticated;
+    public.wb_info(), public.wb_join(), public.wb_svc(text, jsonb), public.wb_claim(uuid, integer, jsonb), public.wb_test(integer, integer) from public, anon, authenticated;
+grant execute on function public.wb_info(), public.wb_join(), public.wb_claim(uuid, integer, jsonb), public.wb_test(integer, integer) to authenticated;
 grant execute on function public.wb_svc(text, jsonb) to anon; -- 伺服器服務用 publishable key 呼叫；真正的身分是請求標頭裡的專用金鑰
 do $$
 begin

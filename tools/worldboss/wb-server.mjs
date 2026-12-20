@@ -15,6 +15,11 @@ const { D, macKey, mac, chainMake, topicOf, playerKey, packOut } = globalThis.OL
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1] }
 const MQTT = arg('mqtt', 'ws://127.0.0.1:18883'), BASE = arg('base', 'wbtest'), DB = arg('db', ''), ANON = arg('anon', ''), ENV = arg('env', 'beta'), NODB = !!arg('nodb', false)
 const KEY = process.env.WB_KEY || ''
+const STATE = arg('state', '') // 存檔點目錄（有設定才啟用）：戰鬥中每 2 秒寫一次，服務被重啟時 4 分鐘內接回同一場
+const ckFile = () => STATE + '/' + ENV + '.json'
+function ckSave(E) { if (!STATE) return; try { fs.writeFileSync(ckFile() + '.tmp', JSON.stringify({ v: 1, id: E.id, secret: E.secret, at: Date.now(), sim: E.sim.dump(), full: E.full || null }), { mode: 0o600 }); fs.renameSync(ckFile() + '.tmp', ckFile()) } catch (e) { if (!ckSave.warned) { ckSave.warned = true; log('ALERT 存檔點寫入失敗（服務重啟時這一場接不回來）', String(e.message || e)) } } }
+function ckDrop() { if (STATE) try { fs.rmSync(ckFile(), { force: true }) } catch (_) { } }
+function ckLoad() { if (!STATE) return null; try { const o = JSON.parse(fs.readFileSync(ckFile(), 'utf8')); return o && o.v === 1 && Date.now() - o.at < 240000 ? o : null } catch (_) { return null } }
 const HZ = D.HZ, log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -27,9 +32,9 @@ async function svc(what, a = {}) { // 資料庫接口（HTTPS、專用金鑰；�
     } catch (e) { log('wb_svc', what, String(e.message || e)); return null }
 }
 
-let net = null, online = false
+let net = null, online = false, offAt = 0
 function connect() {
-    net = window.OLNet.create({ url: MQTT, base: BASE, id: 'wbsrv', subs: [], onMsg, onStatus: (s) => { online = s === 'online'; log('mqtt', s) } })
+    net = window.OLNet.create({ url: MQTT, base: BASE, id: 'wbsrv', subs: [], onMsg, onStatus: (s) => { online = s === 'online'; if (!online && !offAt) offAt = Date.now(); if (online) offAt = 0; log('mqtt', s) } })
 }
 let EV = null // 進行中的場次：{ id, secret, tin, tout, chain, sim, keys, … }
 const ST = { rx: 0, bad: 0, tx: 0, txB: 0, tickMs: 0, tickN: 0, tickMax: 0 }
@@ -51,6 +56,31 @@ function addPlayer(E, r) { // r：{ slot, uid, name, cls, base, skin, lv, party 
 }
 function addBot(E, slot) { addPlayer(E, { slot, uid: 'bot' + slot, name: '測試' + slot, cls: ['knight', 'mage', 'archer', 'swordsman'][slot % 4], skin: '', lv: 50, party: 0 }) }
 
+// 演練同伴（只有 Beta 的測試場，場次設定帶 bots）：服務自己扮演 N 位玩家，讓一個人也能看到多人討伐的畫面。
+//   它們不在資料庫的名單上：結算時資料庫找不到這些位置，不會產生任何獎勵。位置從 49 往回排；真的玩家被分到同一個位置就讓位。
+const TB_CLS = ['knight', 'mage', 'archer', 'swordsman']
+function botsInit(E, n) {
+    E.bots = []
+    for (let i = 0; i < Math.min(n | 0, 45); i++) { const slot = 49 - i; addPlayer(E, { slot, uid: 'tb' + slot, name: '演練兵' + String(i + 1).padStart(2, '0'), cls: TB_CLS[i % 4], skin: '', lv: 50, party: 0 }); E.bots.push({ slot, sq: 0, x: (Math.random() - 0.5) * 500, y: 300 + Math.random() * 120, dc: [0, 0, 0, 0, 0], k: 0, dead: 0, dnT: 0, tgt: [0, 2, 3, 1, 0][i % 5], ox: (Math.random() - 0.5) * 260, oy: (Math.random() - 0.5) * 120 }) }
+}
+function botsBack(E) { E.bots = []; for (const p of E.sim.pl.values()) if (String(p.uid).startsWith('tb')) E.bots.push({ slot: p.s, sq: p.sq, x: p.x, y: p.y, dc: p.dc.slice(), k: p.kc, dead: p.dead ? 1 : 0, dnT: p.dnAt || 0, tgt: [0, 2, 3, 1, 0][p.s % 5], ox: (Math.random() - 0.5) * 260, oy: (Math.random() - 0.5) * 120 }) }
+function botsTick(E, dt, wall) {
+    const sim = E.sim, fight = sim.st === D.ST.FIGHT, dps = +sim.C.botDps || 290
+    for (const b of E.bots) {
+        const p = sim.pl.get(b.slot); if (!p) continue
+        if (b.dead && !p.dead && (p.rvAt ?? -9) >= b.dnT) { b.dead = 0; if (sim.t - b.dnT > sim.C.campAfter) { b.x = D.CAMP[0] + (Math.random() - 0.5) * 200; b.y = D.CAMP[1] } }
+        if (fight && !b.dead) {
+            let tgt = b.tgt
+            if (sim.mode === 'a' && b.slot % 2) { const z = D.BZ[(b.slot >> 1) % 4]; b.x += (z[0] + b.ox * 0.25 - b.x) * 0.2; b.y += (z[1] + b.oy * 0.25 - b.y) * 0.2 }
+            else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] + b.ox - b.x) * 0.05 + (Math.random() - 0.5) * 14; b.y += (D.boss[1] + P[1] + 170 + b.oy - b.y) * 0.05 + (Math.random() - 0.5) * 6 }
+            if (sim.heartT > sim.t) tgt = 4
+            b.dc[tgt] += dps * (0.6 + Math.random() * 0.8) * dt
+            if (Math.random() < 0.3 * dt) b.k++
+            if (Math.random() < 0.005 * dt * (sim.ph + 1)) { b.dead = 1; b.dnT = sim.t }
+        }
+        sim.input(b.slot, [++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 | (sim.t - b.dnT > sim.C.campAfter + 3 ? 32 : 0) : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1], wall)
+    }
+}
 function openEvent(id, secret, simCfg) {
     const sim = new WbSim(simCfg), n = Math.ceil((sim.C.gather + sim.C.intro + sim.C.limit + 150) * HZ)
     const chain = chainMake(crypto.createHash('sha256').update('oldland-wb-chain|' + secret).digest('hex'), n)
@@ -74,32 +104,36 @@ async function roster(E) {
     const sim = E.sim, r = await svc('roster', { id: E.id, st: sim.st, hp: Math.round(sim.hp / sim.mx * 1000), n: sim.n, t: Math.round(sim.t) })
     if (!r) { if (svc.why === 'state' && EV === E && ++E.gone >= 2) { log('場次已被資料庫取消（營運作廢或逾時）：停止', E.id); EV = null } return } // 連不上資料庫不算（繼續打，結算會重試）
     E.gone = 0; if (EV !== E) return
-    for (const p of r.rows || []) { if (p.ok === false) { const q = sim.pl.get(p.slot); if (q) q.gone = true } else if (!sim.pl.has(p.slot) || sim.pl.get(p.slot).gone) { addPlayer(E, p); const q = sim.pl.get(p.slot); if (q) q.gone = false } }
+    for (const p of r.rows || []) { if (E.bots && p.ok !== false) { const i = E.bots.findIndex((b) => b.slot === p.slot); if (i >= 0) { E.bots.splice(i, 1); sim.pl.delete(p.slot); E.keys.delete(p.slot) } } if (p.ok === false) { const q = sim.pl.get(p.slot); if (q) q.gone = true } else if (!sim.pl.has(p.slot) || sim.pl.get(p.slot).gone) { addPlayer(E, p); const q = sim.pl.get(p.slot); if (q) q.gone = false } }
 }
 async function runEvent(E) {
     EV = E; net.sub(E.inT.replace(/p$/, '#'))
     log('場次開始', E.id, '集結', E.sim.C.gather, '秒', E.inT, E.outT)
-    let last = performance.now(), acc = 0
+    let last = performance.now(), acc = 0, ck = 0, offWarn = false
     while (EV === E) {
         await sleep(Math.max(1, 1000 / HZ - (performance.now() - last) % (1000 / HZ)))
         const now = performance.now(), dt = Math.min(0.5, (now - last) / 1000); last = now
         const sim = E.sim, t0 = performance.now()
+        if (E.bots && E.bots.length) botsTick(E, dt, now / 1000)
         sim.step(dt, now / 1000)
         if (sim.st >= D.ST.WIN) {
-            if (!E.res) { const r = sim.result(); E.res = summary(r); E.full = r; log('結束', r.res, r.t, '秒', '人數', r.n); if (!NODB) sendEnd(E) }
+            if (!E.res) { const r = E.full || sim.result(); E.res = summary(r); E.full = r; log('結束', r.res, r.t, '秒', '人數', r.n); ckSave(E); if (!NODB) sendEnd(E) }
             if (++E.endTicks > 90 * HZ) break
             if (E.endTicks % 4 === 0 && !publish(E)) break // 結束後每秒 2 份，送 90 秒（晚回來的人也看得到結果）
         } else if (!publish(E)) break
+        if ((ck += dt) >= 2 && sim.st < D.ST.WIN) { ck = 0; ckSave(E) }
+        if (offAt && Date.now() - offAt > 20000 && !offWarn) { offWarn = true; log('ALERT 戰鬥中和中繼斷線超過 20 秒', E.id) }
         const ms = performance.now() - t0; ST.tickMs += ms; ST.tickN++; if (ms > ST.tickMax) ST.tickMax = ms
         if (!NODB && sim.st < D.ST.WIN && (E.wantRoster ? Date.now() - E.rosterAt > 500 : Date.now() - E.rosterAt > (sim.st === D.ST.FIGHT ? 4000 : 2000))) roster(E)
         if ((acc += dt) >= 10) { acc = 0; log(`st ${sim.st} t ${sim.t.toFixed(0)} hp ${(sim.hp / sim.mx * 100).toFixed(1)}% ph ${sim.ph}${sim.mode} n ${sim.n} | 收 ${(ST.rx / 10).toFixed(0)}/s 壞 ${ST.bad} 送 ${(ST.tx / 10).toFixed(1)}/s ${(ST.txB / ST.tx | 0)}B | tick ${(ST.tickMs / ST.tickN).toFixed(2)}ms 最大 ${ST.tickMax.toFixed(1)}ms`); ST.rx = ST.tx = ST.txB = ST.tickMs = ST.tickN = ST.tickMax = 0 }
     }
     net.unsub(E.inT.replace(/p$/, '#')); if (EV === E) EV = null
+    if (!E.full || E.endOk || NODB) ckDrop() // 結算還沒寫進資料庫就留著存檔點：服務重啟後會再送一次
     log('場次關閉', E.id)
 }
 async function sendEnd(E) { // 交出戰鬥結果：資料庫只收一次（重送安全），失敗就一直重試到成功
-    for (let i = 0; i < 40; i++) { const r = await svc('end', { id: E.id, result: E.full }); if (r) { if (E.res) { E.res.heart = r.heart ?? -1; E.res.beams = r.beams || []; E.res.rw = 1 } log('結算已寫入', JSON.stringify(r).slice(0, 200)); return } await sleep(3000 + i * 500) }
-    log('!! 結算寫入失敗：請人工處理場次', E.id)
+    for (let i = 0; i < 40; i++) { const r = await svc('end', { id: E.id, result: E.full }); if (r) { if (E.res) { E.res.heart = r.heart ?? -1; E.res.beams = r.beams || []; E.res.rw = 1 } E.endOk = true; ckDrop(); if (r.bc > 0) net.pub('b', String(r.bc)); log('結算已寫入', JSON.stringify(r).slice(0, 200)); return } await sleep(3000 + i * 500) }
+    log('ALERT 結算寫入失敗：這一場的獎勵還沒產生，請人工處理場次', E.id)
 }
 
 connect()
@@ -109,13 +143,25 @@ if (NODB) {
     await runEvent(E); net.close(); process.exit(0)
 }
 if (!KEY || !DB) { console.error('需要 WB_KEY 與 --db'); process.exit(1) }
+{ // 服務被重啟：4 分鐘內的存檔點＝接回同一場（快照編號往前跳，用戶端沿著金鑰鏈接得上；重啟那幾秒戰鬥時間不走）
+    const c = ckLoad()
+    if (c) {
+        const E = openEvent(c.id, c.secret, c.sim.C); E.sim = WbSim.load(c.sim, performance.now() / 1000); E.sim.q += HZ * 8; E.full = c.full || null
+        for (const p of E.sim.pl.values()) E.keys.set(p.s, macKey(playerKey(E.secret, p.s, p.uid)))
+        botsBack(E)
+        log('ALERT 服務重啟，接回場次', c.id, '中斷', ((Date.now() - c.at) / 1000).toFixed(0), '秒，階段', E.sim.st, '人數', E.sim.pl.size)
+        await runEvent(E)
+    } else ckDrop()
+}
+let dbBad = 0
 // 排程：平常每 20 秒問一次資料庫「下一場是什麼時候」；距離開場 2 分鐘內就準備好金鑰鏈並登記，時間到開始集結
 for (;;) {
     const s = await svc('sched', {})
+    if (!s) { if (++dbBad === 9) log('ALERT 連續 3 分鐘問不到資料庫（金鑰失效或資料庫連不上）：' + (svc.why || '連線失敗')) } else dbBad = 0
     if (s && s.ev && s.ev.left <= 120) {
         const secret = crypto.randomBytes(24).toString('hex'), E = openEvent(s.ev.id, secret, s.sim || {})
         const o = await svc('open', { id: s.ev.id, secret, anchor: E.chain[0], hz: HZ })
-        if (o) { await sleep(Math.max(0, (o.left ?? s.ev.left) * 1000)); await runEvent(E); continue }
+        if (o) { if (ENV === 'beta' && s.ev.kind === 'test' && E.sim.C.bots > 0) botsInit(E, E.sim.C.bots); await sleep(Math.max(0, (o.left ?? s.ev.left) * 1000)); await runEvent(E); continue }
     }
     await sleep(20000)
 }

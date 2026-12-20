@@ -40,6 +40,15 @@ export class WbSim {
         this.last = null; this.res = null; this.endT = 0; this.brk = []; this.phT = [0, 0, 0, 0]; this.flags = []
         this.nCurve = []; this.curveT = 0
     }
+    // ── 存檔點（服務重啟後接回同一場）：全部是純資料；時間戳記是服務的單調時鐘，載入時平移到新的時鐘
+    dump() { const o = {}; for (const k of Object.keys(this)) if (k !== 'rnd' && k !== 'pl') o[k] = this[k]; o.pl = [...this.pl.values()]; return o }
+    static load(o, wall, rand = Math.random) {
+        const s = new WbSim(o.C, rand), d = wall - (o.wall || 0)
+        for (const k of Object.keys(o)) if (k !== 'pl') s[k] = o[k]
+        s.pl = new Map(o.pl.map((p) => [p.s, p])); s.wall = wall
+        for (const p of s.pl.values()) { p.seen = wall; p.actAt = (p.actAt || 0) + d; if (p.capT != null) p.capT = wall } // 重啟那幾秒不算離線、也不補算傷害額度
+        return s
+    }
     // ── 事件：[編號, 時間, 種類, …]，跟著快照送 4 秒（封包掉幾份也收得到）
     emit(kind, ...a) { const v = [++this.ei, +this.t.toFixed(2), kind, ...a]; this.ev.push(v); return v }
     tg(shape, x, y, R, life, dmg, o) { return this.emit('tg', shape, Math.round(x), Math.round(y), Math.round(R), life, dmg, o || 0) }
@@ -270,6 +279,7 @@ export class WbSim {
             pt: [Math.round(this.pt[1] * 1000), Math.round(this.pt[2] * 1000), Math.round(this.pt[3] * 1000)], pl, ev: this.ev
         }
         if (this.mode === 'a') { s.bz = this.bz.map((v) => Math.round(v * 100)); s.bw = this.bzW ? +(this.bzW - this.t).toFixed(1) : 0; s.bn = this.bzN; s.bk = this.bzK || 4; s.am = this.airMax }
+        if (this.C.limit !== 900) s.lm = this.C.limit // 時限不是預設值（測試場）才帶
         if (this.vuT > this.t) s.vu = [this.vu, +(this.vuT - this.t).toFixed(1)]
         if (this.heartT > this.t) s.ht = +(this.heartT - this.t).toFixed(1)
         return s

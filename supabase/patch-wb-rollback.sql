@@ -10,7 +10,7 @@ drop function if exists public._wb_need(p_uid uuid);
 drop function if exists public._wb_next(p_now timestamp with time zone);
 drop function if exists public._wb_roll(p_res text, p_tier integer, p_brk integer, p_cls text);
 drop function if exists public._wb_settle(p_ev uuid, p_result jsonb);
-drop function if exists public.wb_claim(p_ev uuid, p_rev integer);
+drop function if exists public.wb_claim(p_ev uuid, p_rev integer, p_pots jsonb);
 drop function if exists public.wb_info();
 drop function if exists public.wb_join();
 drop function if exists public.wb_svc(p_what text, p_arg jsonb);

@@ -32,7 +32,9 @@ for (let i = 0; i < 200; i++) { try { await sql('select 1'); await fetch(`http:/
 const KEY = 'olw_' + crypto.randomBytes(32).toString('base64url')
 await sql(`insert into public.wb_keys (label, hash, env) values ('dev', decode('${crypto.createHash('sha256').update(KEY).digest('hex')}', 'hex'), 'beta')`)
 await sql(`update public.game_config set v = v - 'need' where k = 'wb'`) // 本機：不檢查通關條件
-sp(['tools/worldboss/wb-server.mjs', '--mqtt', `ws://127.0.0.1:${MQ}`, '--base', 'oldland-survivors/v1/dev', '--db', `http://127.0.0.1:${PG}`, '--anon', 'mock', '--env', 'beta', ...(PERHP ? ['--perhp', PERHP] : [])], 'svc', { WB_KEY: KEY })
+const STATE = fs.mkdtempSync(path.join(os.tmpdir(), 'wbdev-'))
+const svcUp = () => sp(['tools/worldboss/wb-server.mjs', '--mqtt', `ws://127.0.0.1:${MQ}`, '--base', 'oldland-survivors/v1/dev', '--db', `http://127.0.0.1:${PG}`, '--anon', 'mock', '--env', 'beta', '--state', STATE, ...(PERHP ? ['--perhp', PERHP] : [])], 'svc', { WB_KEY: KEY })
+let SVC = svcUp()
 
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.woff2': 'font/woff2' }
 const CFG = `window.OL_CONFIG = { supabaseUrl: 'http://localhost:${PG}', supabaseKey: 'mock', accountsPublic: true, epoch: 2, env: 'internal', lobby: 'town1', label: '本機', beta: true, mqtt: '', mqttOn: '' }
@@ -72,6 +74,7 @@ http.createServer(async (req, res) => {
     const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)) }
     try {
         if (p === '/__wb/go') return json(await go(u.searchParams))
+        if (p === '/__wb/kill') { SVC.kill('SIGKILL'); await sleep(+u.searchParams.get('down') || 6000); SVC = svcUp(); return json({ ok: true }) } // 模擬服務當掉：強制結束、幾秒後重啟（應該接回同一場）
         if (p === '/__wb/sql') return json(await sql(u.searchParams.get('q')))
         if (p === '/__wb/log') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(LOG.slice(-(+u.searchParams.get('n') || 60)).join('\n')) }
     } catch (e) { return json({ ok: false, why: e.message }) }

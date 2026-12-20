@@ -286,7 +286,7 @@
         }
         function take(S) {
             if (B.S && S.q <= B.S.q) return
-            B.S = S; B.lastS = performance.now(); B.st = S.st
+            B.S = S; B.lastS = performance.now(); B.st = S.st; if (S.lm > 0) B.limit = S.lm
             if (Math.abs(S.t - B.t) > 1.2) B.t = S.t; else B.t += (S.t - B.t) * 0.2
             if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: r[3] === 'royal' ? 'royal' : '' })
             const pl = S.pl, tnow = performance.now()
@@ -363,7 +363,7 @@
             const G = E.G, S = B.S; if (!S) return
             const ph = S.st < ST.FIGHT ? 0 : S.ph
             if (!B.lvInit) { B.lvInit = true; B.lvPh = Math.max(1, ph); let n = PICKS[0]; for (let i = 2; i <= ph; i++) n += PICKS[i]; grant(n) }
-            else if (ph > B.lvPh) { for (let i = B.lvPh + 1; i <= ph; i++) grant(PICKS[i] || 0); B.lvPh = ph }
+            else if (ph > B.lvPh) { if (!B.lvWait) B.lvWait = B.t + 7; if (B.t >= B.lvWait) { B.lvWait = 0; for (let i = B.lvPh + 1; i <= ph; i++) grant(PICKS[i] || 0); B.lvPh = ph } } // 換階段：先讓古龍的轉場演出（升空、咆哮）播完 7 秒才出卡，選卡畫面不蓋住演出
             if (B.ended || G.p.dead) { if (B.cards || G.lvlQueue > 0) autoAll(); return }
             if (!B.cards && G.lvlQueue > 0 && !G.sgMax) {
                 const list = E.rollChoices()
@@ -380,9 +380,9 @@
             if (B.cards) {
                 B.cardT += dt; B.cardT0 += dt
                 if (ph > 0) G.p.god = Math.max(G.p.god || 0, 0.4) // 戰鬥中選卡：這段時間不會受傷（也不會攻擊，見 hold）
-                const all = ph === 0 ? Math.max(8, Math.min(40, -B.t - 1)) : 20, left = ph === 0 ? Math.max(0, -B.t - 1) : Math.max(0, 20 - B.cardT)
+                const pre = -B.t - B.intro - 1, all = ph === 0 ? Math.max(8, Math.min(40, pre)) : 20, left = ph === 0 ? Math.max(0, pre) : Math.max(0, 20 - B.cardT) // 開戰前：古龍登場演出開始前就選完（演出不能被選卡畫面蓋住）
                 $('#raidCardBar').firstChild.style.width = clamp(left / Math.max(1, all) * 100, 0, 100) + '%'
-                const sub = `第 ${Math.min(B.lvTot, B.lvDone + 1)} / ${B.lvTot} 張` + (ph === 0 ? `　・　${Math.ceil(left)} 秒後開戰` : `　・　${Math.ceil(left)} 秒後自動選擇`), se = $('#raidCardSub'); if (se.textContent !== sub) se.textContent = sub
+                const sub = `第 ${Math.min(B.lvTot, B.lvDone + 1)} / ${B.lvTot} 張` + (ph === 0 ? `　・　${Math.ceil(left)} 秒後古龍降臨` : `　・　${Math.ceil(left)} 秒後自動選擇`), se = $('#raidCardSub'); if (se.textContent !== sub) se.textContent = sub
                 if (left <= 0) autoAll()
             }
         }
@@ -479,9 +479,15 @@
         }
 
         // ── 每一幀
+        // 這一場喝掉的藥水：領獎時回報給伺服器一次扣（和單人副本一樣）。記在這台裝置上，斷線、關掉頁面後回來補領也帶得到
+        const POTK = 'ol_wb_pot'
+        function potKeep() { if (!B) return; const u = E.potUsed(), s = u ? JSON.stringify({ ev: B.id, u }) : ''; if (s && s !== B.potS) { B.potS = s; try { localStorage.setItem(POTK, s) } catch (e) { } } }
+        function pots(ev) { if (B && B.id === ev) { potKeep(); const u = E.potUsed(); if (u) return u } try { const o = JSON.parse(localStorage.getItem(POTK) || 'null'); return o && o.ev === ev && o.u && typeof o.u === 'object' ? o.u : null } catch (e) { return null } }
+        function potsDone(ev) { try { const o = JSON.parse(localStorage.getItem(POTK) || 'null'); if (o && o.ev === ev) localStorage.removeItem(POTK) } catch (e) { } }
         function tick(dt) {
             if (!B) return
             const G = E.G, p = G.p, nowT = performance.now()
+            if ((B.potT = (B.potT || 0) + dt) > 5) { B.potT = 0; potKeep() }
             const real = clamp((nowT - (B.lastT || nowT)) / 1000, 0, 1.5) || dt; B.lastT = nowT; dt = real
             B.t += dt
             B.pubT += dt; if (B.pubT >= 1 / D.IN_HZ) { B.pubT = 0; pubMe() }
@@ -745,7 +751,7 @@
             let loot = ''
             if (rw) { loot = (rw.gear || []).map(itn).join('') + (rw.bag || []).map((b) => { const it = E.ITEMS[b[0]]; return `<span>${esc(it ? it.name || b[0] : b[0])} ×${b[1]}</span>` }).join('') }
             const w = document.createElement('div'); w.id = 'wbRes'
-            w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? '用時 ' + E.fmtTime(R.t || 0) : '15 分鐘內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}</div>
+            w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? '用時 ' + E.fmtTime(R.t || 0) : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}</div>
 <div class="tier">${tier ? '你的評價：' + TIER[tier] : '這一場沒有達到領獎條件（在場 3 分鐘以上並有貢獻）'}</div>${mine ? `<div class="note">輸出 ${mine[3].toLocaleString()}　救援 ${mine[4]}　鎮龍弩 ${mine[5]} 秒</div>` : ''}
 <div class="tt">${tl}</div>${win && B.heartSlot >= 0 ? `<div class="heart">血月之心 → ${esc(nameOf(B.heartSlot))}</div>` : ''}
 ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">獎勵稍後可以在村莊領取（連線恢復後自動領取）。</div>' : ''}${rw && rw.test ? '<div class="note">測試場：獎勵只顯示，不會進背包。</div>' : rw && rw.mail ? '<div class="note">背包放不下的戰利品已寄到信箱（保留 48 小時）。</div>' : ''}
@@ -831,6 +837,6 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
         function menu() { if (!B) return; if (B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開血月降臨？\n離開後可以在進場時間內從裂隙回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
         dom()
-        return { W, get B() { return B }, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
+        return { W, get B() { return B }, pots, potsDone, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
     }
 })()

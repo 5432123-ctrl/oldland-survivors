@@ -10865,6 +10865,7 @@ function bcParts(x) {
         const f = dfOf(D, d.df), dn = D.name + (f ? '・' + diffsOf(D)[f].name : ''), t = fmtTime(clamp(d.t | 0, 0, 359999)), who = cleanText(d.n, 20) || '勇者'
         return d.w ? ['🏆', 'run', `${who} 通關了〈${dn}〉！（${t}）`] : ['⚔', 'run', `${who} 在〈${dn}〉撐了 ${t}`]
     }
+    if (x.kind === 'wb') { const who = cleanText(d.n, 20); return ['🌑', 'aw', '血月降臨！', `${clamp(d.c | 0, 1, 999)} 名勇者以 ${fmtTime(clamp(d.t | 0, 0, 86400))} 討伐了`, ['血月古龍', '#ff5a4a'], ...(who ? ['，血月之心落在 ', [who, '#fff'], ' 身上！'] : ['！'])] } // 世界 BOSS 擊殺（伺服器結算時寫入）
     if (x.kind === 'adv') { const C = CLASSES[d.c]; if (!C || !C.base) return null; return ['✦', 'awk1', '二轉達成！', [cleanText(d.n, 20) || '勇者', '#fff'], ' 完成了二轉，成為', [C.name, C.c], '！'] } // 二轉達成（job_adv_bc；每個帳號每條職業線一則）
     const I = ITEMS[d.k]; if (!I) return null
     const q = clamp(d.q | 0, 0, RARITY.length - 1), it = [I.name, RARITY[q][1]], name = cleanText(d.n, 20) || '勇者'
@@ -19530,7 +19531,9 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
     if (!OLA || !ACCT.ready) return { ok: false, reason: 'offline' }
     try {
         for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
-        const r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev })
+        const pots = WBOSS && WBOSS.pots ? WBOSS.pots(ev) : null // 這一場喝掉的藥水：領獎時由伺服器一次扣（Beta 測試場不扣）
+        const r = await OLA.rpc('wb_claim', pots ? { p_ev: ev, p_rev: ACCT.rev, p_pots: pots } : { p_ev: ev, p_rev: ACCT.rev })
+        if (r && r.ok && WBOSS && WBOSS.potsDone) WBOSS.potsDone(ev)
         if (r && r.ok && r.data && typeof r.rev === 'number') { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() }
         else if (r && r.reason === 'stale') { cloudTouch(); cloudPush() }
         return r || { ok: false, reason: 'net' }
@@ -19538,7 +19541,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
     $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
-    enterTown, chatLine, noFn, isTester, FONT, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, setZK,
+    enterTown, chatLine, noFn, isTester, FONT, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, setZK, potUsed,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
     get G() { return G }, get state() { return state }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }

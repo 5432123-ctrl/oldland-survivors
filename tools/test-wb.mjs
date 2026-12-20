@@ -115,6 +115,7 @@ let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomB
     ok(JSON.stringify(rw[0].titles.sort()) === '["dmg","last"]' && JSON.stringify(rw[1].titles.sort()) === '["mech","res"]', '稱號記在對的人身上', rw.map((x) => x.titles))
     ok(rw.every((x) => x.bag.some((b) => b[0] === 'stone' && b[1] >= 6 && b[1] <= 10) && x.bag.some((b) => b[0] === 'purse2')), '兩個部位寶箱的強化石（各 3～5）＋錢袋', rw[0].bag)
     ok(rw.filter((x) => x.heart).length === 1, '血月之心只有一件')
+    { const b = (await db.query(`select env, kind, data from public.world_bc where ukey = $1`, ['wb:' + EV])).rows; ok(b.length === 1 && b[0].env === 'beta' && b[0].kind === 'wb' && b[0].data.c === 2 && b[0].data.t === 640 && typeof b[0].data.n === 'string' && s.bc > 0 && s2.bc == null, '擊殺的全服廣播：一則、只在這一站、帶人數／時間／血月之心得主', b[0]) }
     ok((await q1(`select secret from public.wb_events where id = $1`, [EV])).secret === null, '結束後清掉場次密鑰')
     const b0 = await sv(A.u)
     let r = await call(A.u, A.d, 'wb_claim', { p_ev: EV, p_rev: b0.rev }); ok(r.ok && r.test === true && r.tier === 3 && r.res === 'win' && r.data == null, 'A 領獎（Beta：只顯示）', { gear: r.gear, bag: r.bag, heart: r.heart })
@@ -139,9 +140,11 @@ let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomB
     let r = await call(P.u, P.d, 'wb_join', {}, PROD); ok(r.ok && r.slot === 0 && r.key === playerKey(sec2, 0, P.u), '一般玩家在正式站進場')
     r = await call(A.u, A.d, 'wb_join', {}, PROD); ok(r.ok && r.slot === 1, '測試玩家也可以')
     s = await svc(KP, 'end', { id: E2, result: { res: 'win', t: 600, n: 2, brk: [], titles: { dmg: 0 }, rows: [{ slot: 0, tier: 1, sc: 2 }, { slot: 1, tier: 3, sc: 5 }] } }); ok(s.ok && s.n === 2, '正式站結算', s)
+    await db.query(`update public.saves set data = jsonb_set(data, '{bag}', coalesce(data -> 'bag', '[]'::jsonb) || '[{"k":"pot_r","n":5}]'::jsonb) where user_id = $1`, [P.u])
     const b0 = await sv(P.u)
     r = await call(P.u, P.d, 'wb_claim', { p_ev: E2, p_rev: b0.rev + 5 }, PROD); ok(r.reason === 'stale', '存檔版本不對：先同步', r)
-    r = await call(P.u, P.d, 'wb_claim', { p_ev: E2, p_rev: b0.rev }, PROD)
+    r = await call(P.u, P.d, 'wb_claim', { p_ev: E2, p_rev: b0.rev, p_pots: { pot_r: 9, pot_w: 3, hack: 5 } }, PROD)
+    { const left = (await sv(P.u)).data.bag.filter((x) => x && x.k === 'pot_r').reduce((n, x) => n + (x.n || 1), 0); ok(r.ok && r.pots && r.pots.pot_r === 5 && !r.pots.pot_w && !r.pots.hack && left === 0, '藥水在領獎時扣：最多扣到背包裡有的、沒有的與不存在的道具不扣', [r.pots, left]) }
     ok(r.ok && r.test === false && r.gear.length === 1 && r.rev === b0.rev + 1 && r.data, '領獎：寫進存檔', { gear: r.gear, bag: r.bag })
     const b1 = await sv(P.u), inBag = b1.data.bag.filter((x) => x && x.k === r.gear[0]).length
     ok(inBag === 1, '裝備進了背包（一件）', inBag)

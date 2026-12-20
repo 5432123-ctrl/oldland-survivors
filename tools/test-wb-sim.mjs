@@ -4,12 +4,13 @@ import { WbSim } from './worldboss/wb-sim.mjs'
 const { D, ed } = globalThis.OL_WBDEF
 const N = +(process.argv[2] || 50), DPS = +(process.argv[3] || 290), MECH = !process.argv.includes('--mech') || process.argv[process.argv.indexOf('--mech') + 1] !== '0', V = process.argv.includes('--v')
 let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
-function run(n, dps, mech, cheat) {
-    const sim = new WbSim({ gather: 2, intro: 1 }, rnd), bots = []
+function run(n, dps, mech, cheat, restarts = []) {
+    let sim = new WbSim({ gather: 2, intro: 1 }, rnd), ri = 0; const bots = []
     for (let i = 0; i < n; i++) { sim.join(i, { name: 'b' + i, cls: i % 2 ? 'knight' : 'mage', lv: 50, cap: 4000, uid: 'u' + i }); bots.push({ s: i, sq: 0, x: (rnd() - 0.5) * 600, y: 300 + rnd() * 120, dc: [0, 0, 0, 0, 0], k: 0, dead: 0, tgt: i % 5 === 0 ? 2 : i % 5 === 1 ? 3 : i % 5 === 2 ? 1 : 0, late: i >= n - 3 }) }
     let wall = 0, evSeen = 0; const DT = 1 / 8, log = []
     while (sim.st < D.ST.WIN && wall < 1200) {
         wall += DT
+        if (ri < restarts.length && sim.t >= restarts[ri]) { ri++; const q = sim.q; wall += 7; sim = WbSim.load(JSON.parse(JSON.stringify(sim.dump())), wall, rnd); sim.q = q + 64 } // 服務被重啟 7 秒：從存檔點接回
         const snap = sim.snapshot()
         for (const v of snap.ev) { if (v[0] <= evSeen) continue; evSeen = v[0]; if (V || ['ph', 'fly', 'crash', 'judge', 'brk', 'heart', 'end', 'shrink'].includes(v[2])) log.push(v.slice(1).join(' ')); if (v[2] === 'rev') bots[v[3]].dead = 0 }
         for (const b of bots) {
@@ -40,4 +41,5 @@ ok(a.r.rows.reduce((s, r) => s + r.res, 0) > 0, '有人被救起')
 const b = run(10, DPS, true); console.log(`10 人：${b.r.res} ${b.r.t} 秒　墜地 ${b.r.crash}　斷 ${b.r.brk}`); ok(b.r.res === 'win', '10 人場打得完（鎮龍弩每座 1 人）', b.r.t); ok(b.r.crash >= 1, '10 人拉得下古龍', b.r.crash)
 const c = run(20, DPS, true, true); { const r0 = c.r.rows.find((r) => r.slot === 0), avg = c.r.rows.reduce((s, r) => s + r.dmg, 0) / c.r.rows.length; console.log('作弊者被採計', r0.dmg, '平均', Math.round(avg), '超出', r0.over, c.r.flags); ok(r0.dmg < avg * 8, '改封包的人最多是一般玩家的幾倍（中位數 × 4 的上限）', +(r0.dmg / avg).toFixed(1)); ok(c.r.flags.length === 1, '留下異常紀錄') }
 const d = run(6, 60, false); console.log(`弱隊 6 人：${d.r.res} ${d.r.t} 秒 階段 ${d.r.ph}`); ok(d.r.res === 'fail' && d.r.t >= 899, '打不完＝時間到失敗（沒有全滅機制）')
+const e = run(N, DPS, MECH, false, [-1, 150, 460]); console.log(`重啟 3 次（集結中、第一階段、第三階段）：${e.r.res} ${e.r.t} 秒 斷 ${e.r.brk} 墜地 ${e.r.crash}`); { const t0 = a.r.rows.filter((r) => r.tier >= 1).length, t1 = e.r.rows.filter((r) => r.tier >= 1).length; ok(e.r.res === 'win' && Math.abs(e.r.t - a.r.t) < 120 && e.r.rows.length === N && t1 >= t0 - 2, '服務重啟後接回同一場：打得完、每個人的貢獻都還在', [e.r.t, e.r.rows.length, t0, t1]) }
 process.exit(fail ? 1 : 0)
