@@ -8,3 +8,4 @@ node_modules/
 AI自我開發/**/raw/
 # 安全稽核的詳細報告（含重現步驟）只留在本機，不進公開倉庫；公開倉庫只放摘要
 AI自我開發/安全稽核/機密/
+tools/worldboss/key-insert-*.sql
