@@ -147,6 +147,16 @@ try {
     await evaluate(A, `(async () => { const g = window.__game; g.save.gold = (g.save.gold | 0) + 7; g.persist(); await g.cloudPush(); return 1 })()`); await sleep(3000)
     const r2 = await sv(uid), puts = (await rl(A, t3)).filter((e) => e.fn === 'save_put')
     ok(r2.rev === r1.rev && puts.length === 0, 'A 被取代後：存檔不再上傳（沒有送出 save_put，雲端版本沒變）', { r1, r2, puts })
+    await evaluate(A, `(() => { const g = window.__game; g.save.gold = (g.save.gold | 0) - 7; g.persist(); return 1 })()`) // 收回測試自己加的 7 金幣（不收回的話，A 之後再進入遊戲會上傳這份被改過的存檔，伺服器修正並記 save_fix——那是防作弊正常運作，不是誤判）
+    // 被取代後：聊天金鑰、語音憑證、補領、存檔都拿不到（就算被改過的用戶端直接呼叫）；大廳不會自己重連（位置不再同步）
+    const vc0 = (await SQL(`select v from public.game_config where k = 'voice'`))[0]
+    await SQL(`insert into public.game_config (k, v) values ('voice', '{"on":{"prod":"all","beta":"all"}}'::jsonb) on conflict (k) do update set v = coalesce(public.game_config.v, '{}'::jsonb) || excluded.v`) // 只在這幾個呼叫期間開語音：A 已被取代，伺服器在發憑證之前就拒絕（不會連到語音伺服器）
+    const kTry = await evaluate(A, `(async () => { const O = window.OLAccount, out = {}
+        for (const [fn, a] of [['chat_key', { p_pub: 'x'.repeat(44), p_nid: 'zzzzzzzz' }], ['voice_token', { p_room: 'tavern' }], ['run_claim', { p_rev: window.__game.ACCT.rev }], ['save_put', { p_data: window.__game.save, p_rev: window.__game.ACCT.rev }]])
+            out[fn] = await O.rpc(fn, a, { quiet: true }).then((r) => 'ok:' + JSON.stringify(r).slice(0, 60), (e) => e.moved ? 'moved' : 'err:' + String(e.message).slice(0, 40)); return out })()`)
+    if (vc0) await SQL(`update public.game_config set v = '${JSON.stringify(vc0.v)}'::jsonb where k = 'voice'`); else await SQL(`delete from public.game_config where k = 'voice'`)
+    await sleep(8000); const kNet = await evaluate(A, '!!window.__game.NET.c')
+    ok(Object.values(kTry).every((v) => v === 'moved') && !kNet, '被取代的 A：聊天金鑰、語音憑證、補領、存檔全部被伺服器拒絕；大廳沒有重連（不再送位置）', { kTry, kNet })
     // 重新整理被取代的頁面：停在登入畫面，不會自己取回
     const sB = await seat(uid)
     await nav(A, `http://localhost:${P.web}/`); await until(A, 'window.__game && window.__game.ACCT.ready'); await sleep(6000)
@@ -190,9 +200,20 @@ try {
     const oTxt = await evaluate(O, `document.querySelector('#rsBlock').innerText.replace(/\\s+/g, ' ').slice(0, 80)`)
     ok(upd && /更新/.test(oTxt), `舊版（?v=${oldV}）收到版本要求 ${newV} → 顯示更新畫面「${oTxt}」`, { upd, oTxt })
     ok(await evaluate(B, `document.querySelector('#rsBlock').classList.contains('hidden') && window.__game.gstate === 'town'`), `新版（?v=${newV}）不受影響`)
+    // ── 6. 持有操作權的裝置：短暫斷線＋切到背景再回來 → 不會被踢、照常存檔
+    const s6 = await seat(uid), b6 = await ST(B)
+    await B.send('Network.enable'); await B.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+    await evaluate(B, `(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('offline')); return 1 })()`)
+    await sleep(20000)
+    await B.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+    await evaluate(B, `(() => { delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })); return 1 })()`)
+    await sleep(8000); const t6 = Date.now(), rv6 = (await sv(uid)).rev
+    await evaluate(B, `(async () => { const g = window.__game; g.setPut('set_test', Date.now()); g.persist(); await g.cloudPush(); return 1 })()`).catch(() => 0); await sleep(3000)
+    const a6 = await ST(B), sAfter = await seat(uid), rv7 = (await sv(uid)).rev, net6 = await until(B, '!!(window.__game.NET.c && window.__game.NET.c.online)', 20000)
+    ok(b6.mine && a6.mine && !a6.kicked && a6.st === b6.st && sAfter.gen === s6.gen && sAfter.tab === s6.tab && rv7 > rv6 && net6, '持有操作權的 B：斷線 20 秒＋切到背景再回來 → 沒被踢、操作權世代不變、存檔照常上傳、大廳重新連上', { b6, a6, s6, sAfter, rv6, rv7, net6 })
+
     const fl = await SQL(`select kind, sum(n)::int n, jsonb_agg(detail) d from public.asset_flags where user_id = '${uid}' group by kind`)
-    ok(!fl.some((f) => /dup_settle|run_sup/.test(f.kind)), '整個過程沒有誤記的資產異常（dup_settle、run_sup）', fl)
-    console.log('  （這個帳號的所有資產標記：', JSON.stringify(fl).slice(0, 600), '）')
+    ok(!fl.length, '整個過程沒有任何資產異常標記（換裝置、被取代、補領、重新整理都不算異常；dup_settle、run_sup、save_fix 都沒有）', fl)
 } catch (e) { fail++; console.log('✗ 例外', String(e.stack || e).slice(0, 800)) } finally {
     for (const k of kids) try { k.kill() } catch (_) { }
     if (tmpWt) { await sleep(1500); try { execSync(`git worktree remove --force "${tmpWt}"`, { cwd: ROOT, stdio: 'ignore' }) } catch (_) { } }
