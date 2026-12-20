@@ -72,7 +72,7 @@ function botsTick(E, dt, wall) {
         if (fight && !b.dead) {
             let tgt = b.tgt
             if (sim.mode === 'a' && b.slot % 2) { const z = D.BZ[(b.slot >> 1) % 4]; b.x += (z[0] + b.ox * 0.25 - b.x) * 0.2; b.y += (z[1] + b.oy * 0.25 - b.y) * 0.2 }
-            else { const P = D.PARTS[tgt]; b.x += (D.boss[0] + P[0] + b.ox - b.x) * 0.05 + (Math.random() - 0.5) * 14; b.y += (D.boss[1] + P[1] + 170 + b.oy - b.y) * 0.05 + (Math.random() - 0.5) * 6 }
+            else { const B = sim.b, ang = b.slot * 2.39996, r = b.slot % 3 ? 230 : 430; b.x += (B.x + Math.cos(ang) * r + b.ox * 0.3 - b.x) * 0.04 + (Math.random() - 0.5) * 14; b.y += (B.y + Math.sin(ang) * r * D.YS + b.oy * 0.3 - b.y) * 0.04 + (Math.random() - 0.5) * 6 } // 圍著會移動的古龍（近戰貼近、遠程拉開）
             if (sim.heartT > sim.t) tgt = 4
             b.dc[tgt] += dps * (0.6 + Math.random() * 0.8) * dt
             if (Math.random() < 0.3 * dt) b.k++
@@ -159,7 +159,8 @@ for (;;) {
     const s = await svc('sched', {})
     if (!s) { if (++dbBad === 9) log('ALERT 連續 3 分鐘問不到資料庫（金鑰失效或資料庫連不上）：' + (svc.why || '連線失敗')) } else dbBad = 0
     if (s && s.ev && s.ev.left <= 120) {
-        const secret = crypto.randomBytes(24).toString('hex'), E = openEvent(s.ev.id, secret, s.sim || {})
+        const cfg = s.sim || {}; if (ENV === 'beta' && s.ev.kind === 'test' && cfg.perHp > 0) cfg.v2 = { ...(cfg.v2 || {}), perHp: Math.max(5000, +cfg.perHp) } // Beta 的測試場可以把血量調小（排測試場時指定）；正式活動一律用 v2 的數值
+        const secret = crypto.randomBytes(24).toString('hex'), E = openEvent(s.ev.id, secret, cfg)
         const o = await svc('open', { id: s.ev.id, secret, anchor: E.chain[0], hz: HZ })
         if (o) { if (ENV === 'beta' && s.ev.kind === 'test' && E.sim.C.bots > 0) botsInit(E, E.sim.C.bots); await sleep(Math.max(0, (o.left ?? s.ev.left) * 1000)); await runEvent(E); continue }
     }

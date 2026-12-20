@@ -1,7 +1,7 @@
 // 世界 BOSS 的本機整合環境（只給開發用，不會部署）：一個指令把「測試後台（PGlite，真的 SQL）＋本機中繼＋世界 BOSS 服務＋遊戲網頁」串起來。
 //   node tools/worldboss/wb-dev.mjs [--web 5391] [--pg 54551] [--mq 18893] [--perhp 189200]
 //   開 http://localhost:5391/beta/ → 「Google 登入」（本機後台直接登入 tester@example.com）→ 建角色 → 進村莊
-//   GET /__wb/go?in=20&gather=40&bots=49&dps=290   把登入的帳號設成測試玩家、排一場測試場，裂隙打開後放 N 個機器人進場
+//   GET /__wb/go?in=20&gather=40&bots=49&dps=290[&wave=120&rest=30]   （wave／rest：討伐與休息秒數，快速演練輪次）把登入的帳號設成測試玩家、排一場測試場，裂隙打開後放 N 個機器人進場
 //   GET /__wb/sql?q=…   查本機資料庫　GET /__wb/log   看服務與機器人的輸出
 // 遊戲的 src/config.js 在這裡被換成本機版（指向本機後台，並把大廳中繼的連線改到本機中繼），倉庫裡的檔案不動。
 import http from 'node:http'
@@ -47,7 +47,7 @@ async function go(q) {
     const uid = u[0].id, tin = Math.max(20, +q.get('in') || 20), gather = Math.max(10, +q.get('gather') || 40), bots = Math.min(49, Math.max(0, +(q.get('bots') ?? 49))), dps = +q.get('dps') || 290
     await sql(`update public.wb_events set state = 'void' where state in ('sched', 'open', 'run')`)
     const c = (await sql(`select v from public.game_config where k = 'wb'`))[0].v
-    const ev = (await sql(`insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + interval '${tin} seconds', '${JSON.stringify({ ...(c.sim || {}), gather, ...(q.get('limit') ? { limit: +q.get('limit') } : {}), ...(q.get('intro') ? { intro: +q.get('intro') } : {}), ...(q.get('perhp') ? { perHp: +q.get('perhp') } : {}) })}'::jsonb, '${uid}') returning id`))[0].id
+    const ev = (await sql(`insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + interval '${tin} seconds', '${JSON.stringify({ ...(c.sim || {}), ...(c.sim2 || {}), gather, ...(q.get('wave') ? { v2: { wave: +q.get('wave'), rest: +(q.get('rest') || 30) } } : {}), ...(q.get('limit') ? { limit: +q.get('limit') } : {}), ...(q.get('intro') ? { intro: +q.get('intro') } : {}), ...(q.get('perhp') ? { perHp: +q.get('perhp') } : {}) })}'::jsonb, '${uid}') returning id`))[0].id
     out.ev = ev; out.ok = true; log('[dev] event', ev, 'in', tin, 'gather', gather, 'bots', bots)
     if (botProc) { try { botProc.kill() } catch (e) { } botProc = null }
     if (bots > 0) {

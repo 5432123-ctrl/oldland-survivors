@@ -56,6 +56,11 @@
 | `assets/ground/raid-1.png`、`assets/props/raid-{palisade-192x160,totem-128x176,brazier-112x128}.png` | PixelLab 生成（2026-12-11）：團本「王座討伐戰」的地面（896×896，四邊接縫用 seamless 處理）與圍場物件（尖木柵欄、骷髏圖騰、火盆；`create_map_object`）。原圖在 `素材包/Map/`。只在進團本時下載 | PixelLab 生成，條款同上 |
 | `assets/ui/btn-set.png` | `素材包/UI/buttons/setting.png`（齒輪按鈕，裁掉透明邊、縮成 24×24）。城鎮與戰鬥中的「設定」按鈕 | 使用者提供的 OLDLAND UI 素材 |
 | `assets/items/dia.png` | `tools/gen-dia-icon.py` 程式繪製的鑽石圖示（32×32），郵件附件與背包的鑽石數量使用 | 自行生成 |
+| `assets/v2/wb/drg2_*.png`、`assets/v2/wb/drg2.json` | PixelLab `create_character`（id `0774e7f1-091b-45aa-aa82-d7db13c8fbd2`，2026-12-20，以第一版古龍 `tools/worldboss/art/dragon-master.png` 為參考，256px 八方向）與 `animate_character`：待機、走動、爪擊、甩尾、吐息、咆哮、振翅、撲擊、受擊、死亡。`tools/worldboss/build-drg2.py` 每個動作排成一張（列＝下／右下／右／右上／上，左側方向在遊戲裡水平翻轉；每幀裁掉透明邊、160 色），未修改像素。原圖在 `素材包/世界BOSS/drg/`。世界 BOSS v2 的血月古龍，進場前才下載 | PixelLab 生成，條款同上 |
+| `assets/v2/wb/wb_{rock,ribs,spire,brazier,skull,arms,banner}.png` | PixelLab `create_map_object`（2026-12-20）：月蝕裂谷的障礙物（熔岩岩堆、巨龍肋骨、血晶岩柱）與裝飾（火盆、龍頭骨、殘兵器、破軍旗）。裁掉透明邊、128 色，原圖在 `素材包/世界BOSS/props/` | PixelLab 生成，條款同上 |
+| `assets/v2/wb/fx_*.png`、`assets/v2/wb/fx.json` | PixelLab `vfx_workbench`（2026-12-20，存在創辦人的 My effects）：吐息火柱、血焰彈、爆炸、龍爪、撲擊衝擊與地裂、焦痕、隕石、吐息蓄力、尾掃、振翅風壓、落地塵土、地火。`tools/worldboss/build-vfx.py` 複製成一張一個特效、記下幀數與錨點，未修改像素。原檔在 `素材包/世界BOSS/vfx/`。世界 BOSS 的招式特效，進場前才下載 | PixelLab 生成，條款同上 |
+| `assets/audio/wb-{roar,breath,boom,slam,wing,claw,meteor}.mp3` | PixelLab `create_sound_effect` 生成（2026-12-20）：古龍咆哮、噴火、爆炸、重擊落地、振翅、爪擊、隕石；WAV（`素材包/世界BOSS/sfx/`）以 ffmpeg 音量標準化後轉成 96 kbps 單聲道 mp3。世界 BOSS 進場前才下載 | PixelLab 生成，條款同上 |
+| `assets/audio/wb-dragon.mp3` | 創辦人提供的「Dragon's Desperation」（`素材包/音檔/Dragon's Desperation.mp3`，2026-12-20 指定為世界 BOSS 戰場內的循環音樂），以 ffmpeg 轉成 128 kbps、去掉中繼資料 | 創辦人提供，**來源與使用授權由創辦人確認** |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
 
 升級、拾取、落雷等其餘音效由 WebAudio 即時合成；劍氣、火海、旋風等其餘特效與經驗寶石由 Canvas 繪製。
