@@ -40,24 +40,41 @@ node tools/test-wb-sim.mjs [人數] [每人每秒傷害]   # 模擬快轉：節�
 node tools/test-wb.mjs                              # 資料庫（PGlite）：排程、進場、結算、領獎
 ```
 
-## 安裝到 VPS（Beta）——要先取得創辦人同意
+## VPS 上的服務（Beta）——2026-12-20 創辦人同意後安裝
 
-服務和 mosquitto 在同一台主機，直接連本機入口（`ws://127.0.0.1:9011`，mount_point `int/`），**不改 mosquitto、Caddy 的設定，不碰 LiveKit 與 n8n**。主題形狀沿用團本的 `r/<代號>/p|s`，流量保護外掛原本就放行。
+服務和 mosquitto 在同一台主機，直接連本機入口（`ws://127.0.0.1:9011`，mount_point `int/`），**不改 mosquitto、Caddy 的設定，不碰 LiveKit 與 n8n**。主題形狀沿用團本的 `r/<代號>/p|s`，流量保護外掛原本就放行。用 `node:22-alpine` 容器執行（主機不安裝 Node）：記憶體上限 256 MB、CPU 半顆、唯讀檔案系統、不帶任何權限（`--cap-drop ALL`）。
 
-1. 金鑰（在創辦人自己的終端機，不經過 AI 對話）：`node tools/worldboss/wb-key.mjs beta` → 把印出來的 `insert` 貼到內測服專案的 SQL Editor；`WB_KEY=…` 那一行放進 VPS 的 `/etc/oldland-wb/beta.env`（`chmod 600`）。同一個檔案再加兩行：`WB_DB=https://<專案代號>.supabase.co`、`WB_ANON=<publishable key，和 src/config.js 相同>`。
-2. 程式：把 `tools/worldboss/wb-server.mjs`、`wb-sim.mjs`、`src/wbdef.js`、`src/net.js` 複製到 `/opt/oldland-wb/`（四個檔案放同一層）。
-3. 服務：`deploy/oldland-wb@.service` → `/etc/systemd/system/`，`systemctl enable --now oldland-wb@beta`（用 node:22-alpine 容器執行，和 tools/mqtt 的測試一樣；主機不必安裝 Node）。
-4. 開關：`game_config 'wb'.on.beta` 改成 `tester`（patch-wb 套用後我們先設成 `off`，服務裝好才打開）。
-5. 看紀錄：`journalctl -u oldland-wb@beta -f`。每 10 秒一行：狀態、人數、收發量、每次模擬耗時。
+| 位置 | 內容 |
+|---|---|
+| `/opt/oldland-wb/` | `wb-server.mjs`、`wb-sim.mjs`、`wbdef.js`、`net.js`（四個檔案同一層）、`oldland-wb-mon.sh` |
+| `/etc/oldland-wb/beta.env`（600） | `WB_DB`、`WB_ANON`（publishable key，和 `src/config.js` 相同）、`WB_MQTT`、`WB_BASE`——沒有機密 |
+| `/etc/oldland-wb/beta.key`（600） | `WB_KEY=…`：**只由經營者的電腦寫入**（見下），AI 不讀取 |
+| `/etc/systemd/system/oldland-wb@.service` | `deploy/oldland-wb@.service`；沒有金鑰檔就不啟動 |
+| `/var/lib/oldland-wb/` | 戰鬥中的存檔點（每 2 秒；服務被重啟時 4 分鐘內接回同一場）與監控的狀態 |
+| `/etc/cron.d/oldland-wb` | 每 2 分鐘跑 `oldland-wb-mon.sh`：服務沒在跑、或紀錄出現 `ALERT` 才送 Telegram |
 
-停用：`systemctl disable --now oldland-wb@beta`；把 `on.beta` 改回 `off`。
+金鑰（經營者在自己的終端機執行一次；金鑰不顯示、不存在電腦上、不經過 AI 對話）：
+
+```
+node tools/worldboss/wb-key.mjs beta --install root@<VPS>
+```
+
+它把金鑰經 SSH 直接寫進 VPS 的 `beta.key`，並把資料庫登記用的那一行（只有 SHA-256 雜湊，不是機密）寫到 `tools/worldboss/key-insert-beta.sql`（不進 Git）。把那一行套到內測服專案的 SQL Editor 後：`systemctl enable --now oldland-wb@beta`，再把 `game_config 'wb'.on.beta` 改成 `tester`。
+
+更新程式：複製四個檔案到 `/opt/oldland-wb/` → `systemctl restart oldland-wb@beta`（戰鬥中重啟會接回同一場，但還是避開活動時間）。
+看紀錄：`journalctl -u oldland-wb@beta -f`。每 10 秒一行：狀態、人數、收發量、每次模擬耗時。
+停用：`systemctl disable --now oldland-wb@beta`；把 `on.beta` 改回 `off`。換金鑰：再跑一次上面的指令、套用新的那一行、撤銷舊的、重啟服務。
+
+### Beta 測試場與演練同伴
+
+Beta 的測試玩家／GM 在村莊的血月預告卡上可以「排一場測試場」（`wb_test`）。測試場會帶 `game_config 'wb'.testBots` 位**演練同伴**（目前 35）：由服務自己扮演的玩家，會輸出、拉鎮龍弩、倒地與重生，讓一個人也看得到多人討伐的畫面。它們不在資料庫的名單上，結算時不會產生任何獎勵；真的玩家被分到同一個位置時同伴會讓位。每週的正式場次沒有同伴。
 
 ## 出事的時候
 
 | 狀況 | 現在的行為 |
 |---|---|
 | 服務開場前沒有在跑 | 裂隙不會打開（`wb_join` 回「正在成形」）；5 分鐘後場次作廢，沒有人有損失 |
-| 戰鬥中服務當掉 | 玩家看到「戰場訊號中斷」；場次 5 分鐘後作廢，**這一場沒有獎勵**（補償由創辦人決定）。待辦：接 Telegram 通報 |
-| 資料庫暫時連不上 | 戰鬥照打；結算每幾秒重試（約 6 分鐘） |
+| 戰鬥中服務當掉或被重啟 | systemd 5 秒內重啟，讀存檔點接回同一場（玩家看到幾秒「戰場訊號中斷」，貢獻都還在；重啟那幾秒戰鬥時間不走），並送 Telegram。超過 4 分鐘沒接回：場次 5 分鐘後作廢，**這一場沒有獎勵**（補償由創辦人決定） |
+| 資料庫暫時連不上 | 戰鬥照打；結算每幾秒重試（約 6 分鐘），還是失敗就送 Telegram；服務重啟後會再送一次（資料庫只收一次） |
 | 營運把場次作廢 | 服務 10 秒內停止這一場 |
 | 中繼斷線 | 用戶端與服務各自重連；斷線期間的傷害是累計值，重連後補上（單次上限照算） |
