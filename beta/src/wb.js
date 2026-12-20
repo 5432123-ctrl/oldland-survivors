@@ -15,7 +15,7 @@
         const RIFT = { x: 950, y: 700 } // 村莊廣場（噴水池南側）
         const TIER = ['', '討伐者', '勇者', '英雄'], TITLE = { dmg: '破軍', mech: '鎮龍者', res: '不倒者', last: '最後一擊' }
         const WHY = { banned: '帳號已被停權。', restart: '伺服器已經更新，請重新整理頁面。', ops: '活動維護中，暫時不能進入。', off: '血月降臨目前沒有開放。', need: '要先通關「哥布林之夜・普通」才能參加血月降臨。',
-            none: '裂隙已經關閉了。', early: '裂隙還沒有打開。', late: '已經超過進場時間（開戰 10 分鐘後不能再加入）。', full: '戰場已經滿了。', wait: '裂隙正在成形，請稍等幾秒再進入。', net: '連不上伺服器，請再試一次。', busy: '已經有一場還沒結束的場次。' }
+            none: '裂隙已經關閉了。', early: '裂隙還沒有打開。', late: '已經超過這一場的進場時間。', full: '戰場已經滿了。', wait: '裂隙正在成形，請稍等幾秒再進入。', net: '連不上伺服器，請再試一次。', busy: '已經有一場還沒結束的場次。' }
 
         // ───────────────────────── 美術：古龍的圖層（tools/worldboss/cut-dragon.py 切出來的；座標是 512×512 母圖上的位置） ─────────────────────────
         // v2（2026-12-20）：古龍是 PixelLab 八方向精靈（tools/worldboss/build-drg2.py：每個動作一張圖，列＝下／右下／右／右上／上，左側三個方向水平翻轉；
@@ -23,14 +23,20 @@
         const PROP = { bz: 'prop_ballista', pil: 'prop_pillar', rock: 'wb_rock', ribs: 'wb_ribs', spire: 'wb_spire', brazier: 'wb_brazier', skull: 'wb_skull', arms: 'wb_arms', banner: 'wb_banner' }
         const ART = { sil: [5, 50] }
         const DACT = ['idle', 'walk', 'claw', 'tail', 'breath', 'roar', 'wing', 'pounce', 'hurt', 'death']
-        const IM = {}; let artReq = null, DM = null
+        // v2.1（2026-12-20）：古龍招式的獨立特效（PixelLab VFX，tools/worldboss/build-vfx.py → fx_<名>.png＋fx.json）與音效（PixelLab，assets/audio/wb-*.mp3）
+        //   火焰不再畫在古龍的動作圖裡（256 圖格會切掉）：吐息時從「嘴」（drg2.json 的 mouth）另外畫，任何角度、任何長度都完整
+        const FXK = ['jet', 'orb', 'boom', 'claw', 'slam', 'scorch', 'meteor', 'charge', 'tail', 'gust', 'dust', 'gfire']
+        const SND = ['wb-roar', 'wb-breath', 'wb-boom', 'wb-slam', 'wb-wing', 'wb-claw', 'wb-meteor']
+        const IM = {}; let artReq = null, DM = null, FXM = null
         const aV = () => ((document.querySelector('script[src*="wb.js?v="]') || {}).src || '').split('?v=')[1] || ''
         const img = (f, k) => new Promise((ok) => { const im = new Image(); im.onload = () => { IM[k] = im; ok(true) }; im.onerror = () => ok(false); const v = aV(); im.src = 'assets/v2/wb/' + f + '.png' + (v ? '?v=' + v : '') })
         function art() { // 進場前下載（古龍 10 張動作圖約 3 MB＋場景物件）；戰鬥中不再下載任何東西
             if (artReq) return artReq
             const v = aV()
             const meta = DM ? Promise.resolve(true) : fetch('assets/v2/wb/drg2.json' + (v ? '?v=' + v : '')).then((r) => r.json()).then((j) => { DM = j; return true }, () => false)
-            artReq = Promise.all([meta].concat(Object.keys(ART).map((k) => img('drg_' + k, k)), Object.keys(PROP).map((k) => img(PROP[k], k)), DACT.map((a) => img('drg2_' + a, 'd_' + a)))).then((a) => { const all = a.every(Boolean); if (!all) artReq = null; return all })
+            const fxm = FXM ? Promise.resolve(true) : fetch('assets/v2/wb/fx.json' + (v ? '?v=' + v : '')).then((r) => r.json()).then((j) => { FXM = j; return true }, () => false)
+            if (E.sfxLoad) E.sfxLoad(SND)
+            artReq = Promise.all([meta, fxm].concat(FXK.map((k) => img('fx_' + k, 'fx_' + k)), Object.keys(ART).map((k) => img('drg_' + k, k)), Object.keys(PROP).map((k) => img(PROP[k], k)), DACT.map((a) => img('drg2_' + a, 'd_' + a)))).then((a) => { const all = a.every(Boolean); if (!all) artReq = null; return all })
             return artReq
         }
 
@@ -42,9 +48,9 @@
         // 目前相關的場次時間：{ t0, gather, intro, late, pre, live（伺服器已經有這一場）, kind }
         function sched() {
             const I = W.info; if (!I || !I.on) return null
-            if (I.ev) return { t0: I.ev.t0, gather: I.ev.gather, intro: I.ev.intro, late: I.ev.late, pre: I.ev.kind === 'test' ? 600 : I.pre, live: true, kind: I.ev.kind, state: I.ev.state, st: I.ev.st }
+            if (I.ev) return { t0: I.ev.t0, gather: I.ev.gather, intro: I.ev.intro, late: I.ev.late, limit: I.ev.limit || 900, pre: I.ev.kind === 'test' ? 600 : I.pre, live: true, kind: I.ev.kind, state: I.ev.state, st: I.ev.st }
             if (!I.next) return null
-            return { t0: I.next, gather: 300, intro: 25, late: 600, pre: I.pre, live: false, kind: 'weekly', state: '' }
+            return { t0: I.next, gather: 300, intro: 25, late: 600, limit: 900, pre: I.pre, live: false, kind: 'weekly', state: '' }
         }
         // none 還早｜far（24 小時內：徽章顯示倒數）｜pre（預告期間：天色變紅）｜open（裂隙開著，可以進場）｜shut（戰鬥中但不能再加入）
         function phase() {
@@ -54,7 +60,7 @@
             if (t < s.t0 - s.pre * 1000) return 'far'
             if (t < s.t0) return 'pre'
             if (t < end && (s.live ? s.state !== 'sched' || t < s.t0 + 90000 : t < s.t0 + 90000)) return 'open'
-            if (t < s.t0 + (s.gather + s.intro + 900) * 1000 && s.live) return 'shut'
+            if (t < s.t0 + (s.gather + s.intro + (s.limit || 900)) * 1000 && s.live) return 'shut'
             return 'none'
         }
         const omen = () => { const s = sched(), p = phase(); return !s ? 0 : p === 'pre' ? clamp(1 - (s.t0 - now()) / (s.pre * 1000), 0.08, 1) : p === 'open' || p === 'shut' ? 1 : 0 }
@@ -237,14 +243,15 @@
                 lvInit: false, tip: '', tipT: 0, hudT: 0,
                 bx: D.boss[0], by: D.boss[1], bd: 0, ba: 0, baT: 0, bdur: 1, btx: D.boss[0], bty: D.boss[1], bz: 0, tr: null, orbs: [], obs: [], kb: null,
                 pose: { z: 0, act: 'idle', f: 0, dir: 0, glow: 0, white: 0, alpha: 1 }, breath: null, mets: [], rings: [], dive: null, roar: null, judge: null, brkFx: [], dust: [],
-                cin: null, ended: null, res: null, claimed: false, shown: false, zk: 1, lastT: 0, groundCv: null, heartSlot: -1, beams: null, flash: 0
+                cin: null, ended: null, res: null, claimed: false, shown: false, zk: 1, lastT: 0, groundCv: null, heartSlot: -1, beams: null, flash: 0,
+                vfx: [], gfx: [], wv: null, restEnd: 0, low: 0, ftA: 1 / 60, lowT: 0, stepT: 0, stepL: 0
             }
             G.p.x = D.CAMP[0] + (hsh(B.me) - 0.5) * 420; G.p.y = D.CAMP[1] - 30 + hsh(B.me + 7) * 60; G.p.dir = 4
             ground0()
             const c = E.net(); if (c) c.sub('r/' + J.tout + '/#')
             E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; $('#raidDn').textContent = ''; $('#raidTeam').innerHTML = ''; $('#raidCd').textContent = ''; $('#raidCd').className = ''
             E.setZK(ZF)
-            E.playBgm('boss'); E.banner('月蝕裂谷・營地')
+            E.playBgm('wb'); E.banner('月蝕裂谷・營地')
             closeCard(); E.show('#wbChip', false)
         }
         function stop() {
@@ -317,7 +324,7 @@
         }
         function take(S) {
             if (B.S && S.q <= B.S.q) return
-            B.S = S; B.lastS = performance.now(); B.st = S.st; if (S.lm > 0) B.limit = S.lm
+            B.S = S; B.lastS = performance.now(); B.st = S.st; if (S.lm > 0) B.limit = S.lm; if (S.wv) B.wv = S.wv
             if (Math.abs(S.t - B.t) > 1.2) B.t = S.t; else B.t += (S.t - B.t) * 0.2
             if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: r[3] === 'royal' ? 'royal' : '' })
             const pl = S.pl, tnow = performance.now()
@@ -377,7 +384,7 @@
                 if (e.hp <= 0) { const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale }); B.kc++; G.kills++ }
                 return
             }
-            if (S.st !== ST.FIGHT || S.hp <= 0) return
+            if (S.st !== ST.FIGHT || S.hp <= 0 || S.m === 'w') return // 休息中（古龍在崖邊癒合）：伺服器不採計
             let i = e.pi | 0; if (i >= 1 && i <= 3 && S.pt[i - 1] <= 0) i = 0
             let k = 1; const air = S.m === 'a' && D.MELEE[G.cls] && !(B.dive && B.t > B.dive.at && B.t < B.dive.at + 1.6)
             if (air) k *= 0.25
@@ -390,7 +397,8 @@
             E.sfx('hit', 0.3, 0.07)
         }
         const hold = () => !B || B.st !== ST.FIGHT || !!B.ended
-        const clock = () => (B ? (B.st === ST.FIGHT ? E.fmtTime(Math.max(0, B.limit - B.t)) : B.st < ST.FIGHT ? E.fmtTime(Math.max(0, -B.t)) : '') : '')
+        const waveLeft = () => (B.wv ? Math.min(B.wv[1] + B.wv[2], B.limit) - B.t : B.limit - B.t)
+        const clock = () => (B ? (B.st === ST.FIGHT ? E.fmtTime(Math.max(0, B.S && B.S.m === 'w' ? B.restEnd - B.t : waveLeft())) : B.st < ST.FIGHT ? E.fmtTime(Math.max(0, -B.t)) : '') : '')
 
         // ── 戰力（v2，2026-12-20 創辦人：世界 BOSS 取消技能卡片選擇）：進場時出征配置裡的技能直接全部就緒——
         //   成長次數固定（和第一版整場拿到的張數相同），每次自動取最好的一張，不開選卡畫面；開戰後不再成長，戰鬥從頭到尾連貫。
@@ -415,6 +423,33 @@
             const ux = Math.cos(o.a), uy = Math.sin(o.a) * D.YS, ul = Math.hypot(ux, uy), rx = p.x - x, ry = p.y - y, al = (rx * ux + ry * uy) / ul, pe = Math.abs(rx * uy - ry * ux) / ul
             return al > -10 && al < o.len && pe < o.w
         }
+        // 獨立特效：fx.json { 名: [寬, 高, 幀數, 欄數, fps, 錨點x, 錨點y, 循環] }。f 是幀（循環的會繞回）；add＝疊加發光
+        function fxd(c, k, f, x, y, sx, sy, rot, al, add) {
+            const M = FXM && FXM[k], im = IM['fx_' + k]; if (!M || !im) return false
+            const n = M[2], i = M[7] ? (((f | 0) % n) + n) % n : clamp(f | 0, 0, n - 1)
+            c.save(); c.translate(x, y); if (rot) c.rotate(rot); c.scale(sx, sy == null ? sx : sy); if (al != null) c.globalAlpha = clamp(al, 0, 1); if (add) c.globalCompositeOperation = 'lighter'
+            c.drawImage(im, (i % M[3]) * M[0], Math.floor(i / M[3]) * M[1], M[0], M[1], -M[5], -M[6], M[0], M[1]); c.restore(); return true
+        }
+        const fxLife = (k) => (FXM && FXM[k] ? FXM[k][2] / FXM[k][4] : 0.6)
+        // 特效清單：B.vfx 畫在所有東西上面；B.gfx（gr）是地面殘留（焦痕、地火、裂痕），畫在人物底下。o：{ t 負數＝延後開始, life, f0 固定幀, sx, sy, rot, add, lt 光半徑 }
+        function vfx(k, x, y, o) { if (!B) return; const gr = o && o.gr, a = gr ? B.gfx : B.vfx; if (a.length >= (gr ? 80 : 110)) a.shift(); a.push(Object.assign({ k, x, y, t: 0, sx: 1, rot: 0, life: fxLife(k) }, o)) }
+        // 光：預先畫好一張暖色光暈，疊加貼上（不在每一幀建立漸層）
+        let GLW = null
+        function glow(c, x, y, r, a, col) {
+            if (!GLW) { GLW = {}; for (const [k, rgb] of [['f', '255,140,60'], ['w', '255,236,200'], ['r', '255,40,30']]) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gg = g.createRadialGradient(64, 64, 0, 64, 64, 64); gg.addColorStop(0, `rgba(${rgb},1)`); gg.addColorStop(0.35, `rgba(${rgb},0.45)`); gg.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gg; g.fillRect(0, 0, 128, 128); GLW[k] = cv } }
+            if (a <= 0.01) return; const o = c.globalCompositeOperation, ga = c.globalAlpha; c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(a, 0, 1); c.drawImage(GLW[col || 'f'], x - r, y - r, r * 2, r * 2); c.globalAlpha = ga; c.globalCompositeOperation = o
+        }
+        function fxList(c, a) {
+            for (const v of a) {
+                if (v.t < 0) continue
+                const M = FXM && FXM[v.k], fps = M ? M[4] : 12, f = v.f0 != null ? v.f0 : v.t * fps, al = (v.al == null ? 1 : v.al) * (v.f0 != null || (M && M[7]) ? clamp((v.life - v.t) / Math.min(1.2, v.life * 0.4), 0, 1) * clamp(v.t / 0.15, 0, 1) : 1)
+                if (v.lt) glow(c, v.x, v.y - (v.ly || 0), v.lt * (0.85 + 0.15 * Math.sin(v.t * 13 + v.x)), al * (v.la || 0.5) * (v.f0 != null || (M && M[7]) ? 1 : clamp(1 - v.t / v.life, 0, 1)))
+                fxd(c, v.k, f, v.x, v.y, v.sx, v.sy, v.rot, al, v.add)
+            }
+        }
+        // 嘴的位置（世界座標）：目前畫的那一列（方向）的嘴，左邊三個方向是翻轉的；和古龍的高度、縮放一致
+        function mouth() { const P = B.pose, rw = DROW[P.dir & 7], m = (DM && DM.mouth && DM.mouth[rw[0]]) || [0, -120], k = (1 - clamp(P.z / 2600, 0, 0.14)) * DS; return [BX + m[0] * k * (rw[1] ? -1 : 1), BY - P.z + m[1] * k] }
+        const scrA = (g) => Math.atan2(Math.sin(g) * D.YS, Math.cos(g)) // 地面角度 → 畫面角度
         function later(sec, fn) { const my = B; E.G.pending.push({ t: Math.max(0.02, sec), fn: () => { if (B === my) fn() } }) }
         function teleDo(v) {
             const G = E.G, sh = v[3], x = v[4], y = v[5], Rr = v[6], dmg = v[8], o = v[9] || {}, left = v[1] + v[7] - B.t
@@ -427,17 +462,17 @@
             else if (n === 'pounce') B.imp = { k: 'pounce', at: B.t + life, w: life }
             else if (n === 'orb') B.orbs.push({ fx: o.fx, fy: o.fy, x, y, t: -0.1 * B.orbs.length, life: Math.max(0.3, life) })
             else if (n === 'wing') B.gust = { at: B.t + life, x, y, R: Rr }
-            else if (n === 'met') B.mets.push({ x, y, t: 0, life })
+            else if (n === 'met') { B.mets.push({ x, y, t: 0, life }); vfx('meteor', x, y, { t: -(life - 8 / 18), sx: 1.7, lt: 120, la: 0.5, ly: 60 }); later(Math.max(0, life - 0.75), () => E.sfx('wb-meteor', 0.55, 0.12)) }
             else if (n === 'dive') B.dive = { x, y, a: o.a, len: o.len, at: v[1] + v[7], t0: v[1] }
             later(life, () => {
                 const p = G.p
-                if (n === 'met') { E.sprFx && G.fx.push({ type: 'quake', x, y, R: Rr, t: 0, life: 0.4, nc: 1 }); E.sfx('monster-landing', 0.3, 0.1); G.shake = Math.max(G.shake, 3) }
-                else if (n === 'claw' || n === 'claw2') { const ga = o.a, cx = x + Math.cos(ga) * Rr * 0.55, cy = y + Math.sin(ga) * Rr * 0.55 * D.YS; B.dust.push({ x: cx, y: cy, t: 0, k: 'claw', a: ga }); E.sfx('heavy-slash', 0.8, 0.1); G.shake = Math.max(G.shake, 10) }
-                else if (n === 'tail') { B.dust.push({ x, y, t: 0, k: 'tail', a: o.a, R: Rr }); E.sfx('heavy-slash', 0.9, 0.1); G.shake = Math.max(G.shake, 12) }
-                else if (n === 'pounce') { G.fx.push({ type: 'quake', x, y, R: Rr, t: 0, life: 0.5, nc: 1 }); B.rings.push({ x, y, ri: 0, ro: Rr * 1.6, t: 0, cin: 1 }); for (let i = 0; i < 6; i++) B.dust.push({ x: x + (hsh(i + x) - 0.5) * Rr * 1.4, y: y + (hsh(i + 3 + y) - 0.5) * Rr * 0.8, t: -i * 0.04, k: 'puff' }); E.sfx('monster-landing', 1, 0); G.shake = Math.max(G.shake, 18) }
-                else if (n === 'orb') { G.fx.push({ type: 'quake', x, y, R: Rr, t: 0, life: 0.4, nc: 1 }); B.rings.push({ x, y, ri: 0, ro: Rr, t: 0, cin: 1 }); E.sfx('monster-landing', 0.45, 0.1); G.shake = Math.max(G.shake, 5) }
-                else if (n === 'wing') { B.rings.push({ x, y, ri: 0, ro: Rr * 1.15, t: 0, cin: 1 }); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; B.dust.push({ x: x + Math.cos(a) * Rr * 0.8, y: y + Math.sin(a) * Rr * 0.8 * D.YS, t: -0.02 * i, k: 'puff' }) } E.sfx('roll', 1, 0); G.shake = Math.max(G.shake, 9) }
-                else if (n === 'dive') { E.sfx('monster-landing', 0.9, 0.1); G.shake = Math.max(G.shake, 14) }
+                if (n === 'met') { vfx('scorch', x, y, { gr: 1, life: 6, sx: 2, al: 0.9 }); vfx('gfire', x, y + 4, { gr: 1, life: 2.2, sx: 1.3, lt: 110, la: 0.45, ly: 30 }); vfx('dust', x, y - 10, { sx: 1.4, al: 0.8 }); E.sfx('wb-boom', 0.35, 0.08); G.shake = Math.max(G.shake, 4) }
+                else if (n === 'claw' || n === 'claw2') { const ga = o.a, cx = x + Math.cos(ga) * Rr * 0.55, cy = y + Math.sin(ga) * Rr * 0.55 * D.YS, sa = scrA(ga); B.dust.push({ x: cx, y: cy, t: 0, k: 'claw', a: ga }); vfx('claw', cx, cy - 30, { sx: 2.6, rot: sa - Math.PI / 4, lt: 150, la: 0.35 }); vfx('dust', cx, cy, { gr: 1, sx: 2 }); E.sfx('wb-claw', 0.9, 0.08); E.sfx('heavy-slash', 0.5, 0.1); G.shake = Math.max(G.shake, 10) }
+                else if (n === 'tail') { B.dust.push({ x, y, t: 0, k: 'tail', a: o.a, R: Rr }); for (let i = -1; i <= 1; i++) { const ga = o.a + i * 0.55, sa = scrA(ga); vfx('tail', x + Math.cos(ga) * Rr * 0.55, y + Math.sin(ga) * Rr * 0.55 * D.YS - 30, { t: -0.06 * (i + 1), sx: 2.7, rot: sa }) } vfx('dust', x + Math.cos(o.a) * Rr * 0.6, y + Math.sin(o.a) * Rr * 0.6 * D.YS, { gr: 1, sx: 2.4 }); E.sfx('wb-wing', 0.6, 0.08); E.sfx('heavy-slash', 0.8, 0.1); G.shake = Math.max(G.shake, 12) }
+                else if (n === 'pounce') { const k = Rr / 100; B.rings.push({ x, y, ri: 0, ro: Rr * 1.6, t: 0, cin: 1 }); vfx('slam', x, y, { sx: Math.min(2.4, k * 1.05), add: 1, al: 0.9, lt: Rr * 1.3, la: 0.5 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 5, sx: k * 0.95, al: 0.85 }); for (let i = 0; i < 5; i++) vfx('dust', x + (hsh(i + x) - 0.5) * Rr * 1.6, y + (hsh(i + 3 + y) - 0.5) * Rr * 0.9, { t: -i * 0.05, sx: 1.8 + hsh(i) }); E.sfx('wb-slam', 1, 0); E.sfx('monster-landing', 0.6, 0); G.shake = Math.max(G.shake, 20) }
+                else if (n === 'orb') { vfx('boom', x, y - 26, { sx: 1.7, lt: 170, la: 0.6 }); vfx('scorch', x, y, { gr: 1, life: 5, sx: 2.2 }); vfx('gfire', x, y + 4, { gr: 1, life: 2.4, sx: 1.2, lt: 100, la: 0.4, ly: 30 }); B.rings.push({ x, y, ri: 0, ro: Rr, t: 0, cin: 1 }); E.sfx('wb-boom', 0.7, 0.06); G.shake = Math.max(G.shake, 6) }
+                else if (n === 'wing') { B.rings.push({ x, y, ri: 0, ro: Rr * 1.15, t: 0, cin: 1 }); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; vfx('dust', x + Math.cos(a) * Rr * 0.8, y + Math.sin(a) * Rr * 0.8 * D.YS, { t: -0.02 * i, sx: 1.9 }) } E.sfx('wb-wing', 1, 0); G.shake = Math.max(G.shake, 10) }
+                else if (n === 'dive') { vfx('boom', x, y - 30, { sx: 2.2, lt: 220, la: 0.6 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 5, sx: 1.8 }); E.sfx('wb-slam', 1, 0.1); G.shake = Math.max(G.shake, 16) }
                 if (p.dead || B.ended) return
                 if (inShape(p, sh, x, y, Rr, o)) { E.hurtPlayer(dmg, 'slam'); if (o.kb && !p.dead) { const dx = p.x - x, dy = (p.y - y) / D.YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * o.kb * 4, vy: dy / d * o.kb * 4 * D.YS, t: 0.25 } } } // 振翅：被吹開
             })
@@ -449,24 +484,25 @@
             else if (k === 'ph') {
                 const ph = v[3]; if (age > 3 || ph > 1) return // 第二、三階段的名號在轉階段演出裡（'tr'）
                 E.banner(['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][ph] || ''); G.shake = Math.max(G.shake, ph > 1 ? 16 : 8); B.flash = Math.max(B.flash, ph > 1 ? 0.6 : 0.3)
-                E.tone(70, 1.4, 'sawtooth', 0.13, -28); E.tone(140, 0.9, 'square', 0.05, -60, 0.1); E.sfx('monster-landing', 1, 0)
+                E.tone(70, 1.4, 'sawtooth', 0.13, -28); E.sfx('wb-roar', 0.9, 0.5); E.sfx('monster-landing', 1, 0)
 
             }
-            else if (k === 'br') { // 血焰吐息：[x, y, R, a0, a1, 預警秒, 掃射秒, 傷害, 間隔]
+            else if (k === 'br') { // 血焰吐息：[x, y, R, a0, a1, 預警秒, 掃射秒, 傷害, 間隔, 半寬, 旋轉]（地面角度；旋轉＝原地轉一整圈）
                 const t0 = v[1] + v[8]; if (B.t > t0 + v[9] + 0.5) return
-                B.breath = { x: v[3], y: v[4], R: v[5], a0: v[6], a1: v[7], t0, dur: v[9], dmg: v[10], tick: v[11], next: 0, warn: v[8] }
-                E.tgAdd(v[3], v[4], v[5], Math.max(0.1, t0 - B.t), 0, { k: 1, a: v[6], w: 0.3 }); E.tone(60, v[8], 'sawtooth', 0.08, 60)
-                tip('血焰吐息！順著掃射的方向跑，或翻滾穿過去', 2.6)
+                const w = v[12] || 0.3, spin = !!v[13]
+                B.breath = { x: v[3], y: v[4], R: v[5], a0: v[6], a1: v[7], t0, dur: v[9], dmg: v[10], tick: v[11], next: 0, warn: v[8], w, spin, snd: 0, resT: 0 }
+                E.tgAdd(v[3], v[4], v[5], Math.max(0.1, t0 - B.t), 0, { k: 1, a: v[6], w }); E.tone(60, v[8], 'sawtooth', 0.06, 60)
+                tip(spin ? '旋轉噴火！跑出火焰範圍，或跟在火焰後面跑' : '血焰吐息！順著掃射的方向跑，或翻滾穿過去', 2.8)
             }
             else if (k === 'ring') { // 震地：[x, y, 內徑, 寬, 幾秒後, 傷害]
                 const left = v[1] + v[7] - B.t; if (left < -0.3) return
                 const x = v[3], y = v[4], ri = v[5], ro = v[5] + v[6], dmg = v[8]
                 E.tgAdd(x, y, ro, Math.max(0.05, left), 0, { k: 5, ri })
-                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); E.sfx('monster-landing', 0.8, 0.1); G.shake = Math.max(G.shake, 11); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) E.hurtPlayer(dmg, 'slam') })
+                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 3.5, sx: Math.min(2.6, ri / 90 + 0.6), al: 0.7 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, r = lerp(ri, ro, 0.4 + 0.4 * hsh(i + x)); vfx('dust', x + Math.cos(a) * r, y + Math.sin(a) * r * D.YS, { t: -0.03 * i, sx: 1.8 }) } E.sfx('wb-slam', 0.9, 0.1); G.shake = Math.max(G.shake, 13); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) E.hurtPlayer(dmg, 'slam') })
             }
             else if (k === 'roar') { // 月蝕咆哮：[預警秒, 傷害, 次數]——全場的衝擊波，抓準時機翻滾可以躲開
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
-                B.roar = { at: v[1] + v[3], n: v[5], gap: 0.9, x: BX, y: BY }
+                B.roar = { at: v[1] + v[3], n: v[5], gap: 0.9, x: BX, y: BY }; E.sfx('wb-roar', 1, 0.5)
                 tip('月蝕咆哮！衝擊波碰到你的瞬間翻滾', 2.4)
                 for (let i = 0; i < v[5]; i++) later(left + i * 0.9, () => { G.shake = Math.max(G.shake, 13); B.flash = Math.max(B.flash, 0.35); E.tone(55, 0.5, 'sawtooth', 0.16, -20); if (!p.dead && !B.ended) E.hurtPlayer(v[4], 'env') })
             }
@@ -479,24 +515,33 @@
             else if (k === 'fly') { if (age > 4) return; tip(`古龍升空！到鎮龍弩的圈裡${v[4] > 1 ? '（每座 ' + v[4] + ' 人）' : ''}撐滿 6 秒，把牠拉下來`, 6); E.tone(220, 1.2, 'sawtooth', 0.07, 300) }
             else if (k === 'bzf') { if (age > 2) return; E.tone(660, 0.2, 'triangle', 0.08); E.tone(990, 0.35, 'triangle', 0.07, 0, 0.1); if (B.S && (B.S.bk || 4) > 1) tip('鎮龍弩充滿一座！20 秒內充滿其他幾座', 2.5) }
             else if (k === 'bzx') { if (age > 2) return; tip('鎖鏈鬆脫了——四座鎮龍弩重新充能', 3) }
-            else if (k === 'crash') { if (age > 3) return; B.dive = null; tip('', 0.1); E.banner('古龍墜地！全力輸出'); G.shake = Math.max(G.shake, 22); B.flash = Math.max(B.flash, 0.7); E.sfx('monster-landing', 1, 0); E.tone(50, 0.9, 'sawtooth', 0.18, -10); for (let i = 0; i < 5; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 520, y: BY + 30 + hsh(i + 3) * 60, t: -i * 0.06, k: 'claw' }) }
+            else if (k === 'crash') { if (age > 3) return; B.dive = null; tip('', 0.1); E.banner('古龍墜地！全力輸出'); G.shake = Math.max(G.shake, 22); B.flash = Math.max(B.flash, 0.7); E.sfx('wb-slam', 1, 0); E.sfx('monster-landing', 1, 0); vfx('slam', BX, BY, { sx: 2.4, add: 1, al: 0.85, lt: 420, la: 0.5 }); vfx('slam', BX, BY, { gr: 1, f0: 9, life: 6, sx: 3 }); E.tone(50, 0.9, 'sawtooth', 0.18, -10); for (let i = 0; i < 5; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 520, y: BY + 30 + hsh(i + 3) * 60, t: -i * 0.06, k: 'claw' }) }
             else if (k === 'judge') { // 血月審判：[預警秒, 傷害]——只有月石柱的影子裡安全
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
                 B.judge = { at: v[1] + v[3], warn: v[3] }; tip('血月審判！只有月石柱前的藍圈裡安全', 4)
                 for (const q of D.PIL) E.tgAdd(q[0], q[1] + 50, D.PILR, Math.max(0.1, left), 1)
                 later(left, () => { G.shake = Math.max(G.shake, 20); B.flash = 1; E.tone(40, 1.2, 'sawtooth', 0.2, -10); if (p.dead || B.ended) return; if (!D.PIL.some((q) => ed(p.x, p.y, q[0], q[1] + 50) < D.PILR)) E.hurtPlayer(v[4], 'env') })
             }
-            else if (k === 'shrink') { if (B.R !== v[3]) { B.R = v[3]; if (age < 3) { E.banner('戰場邊緣崩落！'); G.shake = Math.max(G.shake, 14) } } }
+            else if (k === 'shrink') { if (B.R !== v[3]) { const sh = v[3] < B.R; B.R = v[3]; if (age < 3 && sh) { E.banner('戰場邊緣崩落！'); G.shake = Math.max(G.shake, 14) } } }
+            else if (k === 'wv') { // 這一次討伐時間到：古龍退回崖邊、吸收血月之力癒合（生命與部位全部恢復），休息後下一次討伐
+                B.restEnd = v[1] + v[4]; if (age > v[4]) return
+                B.breath = null; B.imp = null; B.mets.length = 0; B.judge = null; B.roar = null; B.dive = null; B.gust = null; G.telegraphs.length = 0
+                E.banner('古龍退回崖邊——血月之力正在治癒牠的傷口'); tip(`第 ${v[3]} 次討伐即將開始：古龍的生命與部位會全部恢復。重整隊伍、補好藥水`, 6)
+                G.shake = Math.max(G.shake, 10); B.flash = Math.max(B.flash, 0.4); E.sfx('wb-roar', 0.8, 0); E.tone(110, 1.4, 'sine', 0.1, -40)
+            }
+            else if (k === 'wvs') { if (age > 4) return; E.banner(`第 ${v[3]} 次討伐・開始`); tip('新加入的勇者也一起！一次討伐 15 分鐘，時間內打倒古龍', 4); G.shake = Math.max(G.shake, 16); B.flash = Math.max(B.flash, 0.5); E.sfx('wb-roar', 1, 0); vfx('slam', BX, BY, { sx: 2.2, add: 1, al: 0.8, lt: 400, la: 0.4 }) }
+            else if (k === 'wwarn') { if (age > 3) return; tip('再 60 秒，古龍就會退回崖邊癒合——全力輸出！', 4); E.tone(330, 0.3, 'square', 0.06); E.tone(330, 0.3, 'square', 0.06, 0, 0.4) }
             else if (k === 'heart') { if (age < v[3]) { tip('', 0.1); E.banner('血月之心顯露！集中攻擊胸口'); B.flash = Math.max(B.flash, 0.5) } }
             else if (k === 'vu') { if (age < 2 && !(B.S && B.S.m === 'a')) tip(v[3] === 1 ? '龍首低垂——攻擊頭部！傷害 ×1.5' : '古龍虛弱中！傷害 ×1.5', 2.6) }
-            else if (k === 'brk') { if (age > 4) return; const i = v[3], at = partAt(i); E.banner(['', '龍角斷裂！', '左翼折斷！', '右翼折斷！'][i] + '全員多一個部位寶箱'); G.shake = Math.max(G.shake, 18); B.flash = Math.max(B.flash, 0.55); B.brkFx.push({ i, t: 0, x: at[0], y: at[1] - B.pose.z - (i === 1 ? 160 : 200) }); B.pose.white = 1; E.sfx('monster-landing', 1, 0); E.tone(880, 0.5, 'square', 0.06, -600) }
+            else if (k === 'brk') { if (age > 4) return; const i = v[3], at = partAt(i); E.banner(['', '龍角斷裂！', '左翼折斷！', '右翼折斷！'][i] + '全員多一個部位寶箱'); G.shake = Math.max(G.shake, 18); B.flash = Math.max(B.flash, 0.55); B.brkFx.push({ i, t: 0, x: at[0], y: at[1] - B.pose.z - (i === 1 ? 160 : 200) }); vfx('boom', at[0], at[1] - B.pose.z - (i === 1 ? 160 : 200), { sx: 2, lt: 200, la: 0.6 }); B.pose.white = 1; E.sfx('wb-boom', 1, 0); E.sfx('monster-landing', 1, 0); E.tone(880, 0.5, 'square', 0.06, -600) }
             else if (k === 'dn') { if (age < 2 && v[3] !== B.me) { const m = B.mates.get(v[3]); if (m && m.d2 < 500 * 500) E.addNum(m.x, m.y - 70, '倒地！', '#ff9a7a', true) } }
             else if (k === 'rev') {
-                if (v[3] === B.me) {
+                if (v[3] === B.me && v[4] === -2) { if (age > 6) return; p.dead = 0; p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.6)); p.god = Math.max(p.god || 0, 2.5); B.camp = false; E.show('#wbCamp', false); E.addNum(p.x, p.y - 70, '血月退潮——你站了起來', '#ffb08a', true); E.playBgm('wb') }
+                else if (v[3] === B.me) {
                     if (age > 6) return
                     p.dead = 0; p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.3)); p.god = Math.max(p.god || 0, 2.5); B.camp = false; E.show('#wbCamp', false)
                     if (v[5]) { p.x = D.CAMP[0] + (Math.random() - 0.5) * 200; p.y = D.CAMP[1]; E.banner('在營地重生') } else { E.addNum(p.x, p.y - 70, nameOf(v[4]) + ' 救起了你', '#8fe08a', true); E.tone(660, 0.2, 'sine', 0.08, 300) }
-                    E.playBgm('boss')
+                    E.playBgm('wb')
                 } else if (v[4] === B.me && age < 3) { E.addNum(p.x, p.y - 80, '救起 ' + nameOf(v[3]), '#8fe08a', true); E.tone(784, 0.18, 'triangle', 0.08) }
             }
             else if (k === 'fx') { const m = B.mates.get(v[3]); if (m && age < 1.5) m.cast = 1.2 }
@@ -525,12 +570,16 @@
             if (S && S.st === ST.FIGHT && B.R < D.R && !p.dead && !B.ended && Math.hypot(p.x, p.y / D.YS) > B.R) { B.edgeT = (B.edgeT || 0) + dt; if (B.edgeT >= 0.5) { B.edgeT = 0; E.hurtPlayer(22, 'dot') } }
             // 吐息掃射中的判定
             const br = B.breath
-            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: 0.3 })) E.hurtPlayer(br.dmg, 'slam') } } }
+            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: br.w })) E.hurtPlayer(br.dmg, 'slam') } } }
             // 能量技：告訴其他人（只送一個代號）
             if (G.ovT > 0 && !B.ovWas) B.cast = 1; B.ovWas = G.ovT > 0
             if (B.kb) { p.x += B.kb.vx * dt; p.y += B.kb.vy * dt; B.kb.t -= dt; if (B.kb.t <= 0) B.kb = null; move(p) } // 被振翅吹開
             mobTick(dt); lvTick(dt); poseTick(dt); partsTick(); trTick(dt); cinTick(dt); endTick(dt); camTick(dt)
             for (const a of [B.mets, B.rings, B.brkFx, B.dust, B.orbs]) for (let i = a.length - 1; i >= 0; i--) { a[i].t += dt; if (a[i].t > (a[i].life || 0) + 1.2) a.splice(i, 1) }
+            for (const a of [B.vfx, B.gfx]) for (let i = a.length - 1; i >= 0; i--) { a[i].t += dt; if (a[i].t > a[i].life) a.splice(i, 1) }
+            // 效能：畫面持續變慢（平均低於約 38 fps 三秒）→ 先簡化其他玩家（人影、名字、施放光圈），古龍的特效與演出不降級；恢復順暢 8 秒後還原
+            B.ftA += (real - B.ftA) * 0.05
+            if (!B.low && B.ftA > 1 / 38) { B.lowT += dt; if (B.lowT > 3) { B.low = 1; B.lowT = 0; B.lodT = 0 } } else if (B.low && B.ftA < 1 / 52) { B.lowT += dt; if (B.lowT > 8) { B.low = 0; B.lowT = 0; B.lodT = 0 } } else B.lowT = 0
             if (B.flash > 0) B.flash = Math.max(0, B.flash - dt * 1.6)
             if (B.tipT > 0) { B.tipT -= dt; if (B.tipT <= 0) $('#raidTip').textContent = '' }
             B.hudT += dt; if (B.hudT > 0.25) { B.hudT = 0; hud() }
@@ -544,8 +593,8 @@
             if (el > T.dur + 0.2 || B.ended) { B.tr = null; G.camO = null; E.setZK(ZF); return }
             const w = el < 0.7 ? smooth(el / 0.7) : el > T.dur - 0.9 ? 1 - smooth((el - T.dur + 0.9) / 0.9) : 1
             G.camO = { x: lerp(p.x, D.boss[0], w), y: lerp(p.y, D.boss[1] - 150, w) }; E.setZK(lerp(ZF, 0.58, w))
-            if (!T.land && el >= T.fly) { T.land = true; G.shake = Math.max(G.shake, 20); B.flash = Math.max(B.flash, 0.45); E.sfx('monster-landing', 1, 0); E.tone(45, 1.2, 'sawtooth', 0.18, -8); for (let i = 0; i < 8; i++) B.dust.push({ x: D.boss[0] + (hsh(i) - 0.5) * 560, y: D.boss[1] + 10 + hsh(i + 3) * 100, t: -i * 0.05, k: 'puff' }) }
-            if (!T.title && el >= T.fly + 0.6) { T.title = true; T.titleAt = B.t; G.shake = Math.max(G.shake, 24); B.flash = Math.max(B.flash, T.ph === 3 ? 1 : 0.7); B.rings.push({ x: D.boss[0], y: D.boss[1], ri: 0, ro: 1500, t: 0, cin: 1 }); E.tone(62, 2.2, 'sawtooth', 0.2, -30); E.tone(124, 1.8, 'square', 0.07, -60, 0.1); E.tone(31, 2.4, 'sine', 0.18, 0, 0.05); E.sfx('monster-landing', 1, 0) }
+            if (!T.land && el >= T.fly) { T.land = true; G.shake = Math.max(G.shake, 20); B.flash = Math.max(B.flash, 0.45); E.sfx('wb-slam', 1, 0); vfx('slam', D.boss[0], D.boss[1], { sx: 2.4, add: 1, al: 0.8, lt: 380, la: 0.4 }); E.tone(45, 1.2, 'sawtooth', 0.18, -8); for (let i = 0; i < 8; i++) B.dust.push({ x: D.boss[0] + (hsh(i) - 0.5) * 560, y: D.boss[1] + 10 + hsh(i + 3) * 100, t: -i * 0.05, k: 'puff' }) }
+            if (!T.title && el >= T.fly + 0.6) { T.title = true; T.titleAt = B.t; G.shake = Math.max(G.shake, 24); B.flash = Math.max(B.flash, T.ph === 3 ? 1 : 0.7); B.rings.push({ x: D.boss[0], y: D.boss[1], ri: 0, ro: 1500, t: 0, cin: 1 }); E.tone(31, 2.4, 'sine', 0.18, 0, 0.05); E.sfx('wb-roar', 1, 0); E.sfx('monster-landing', 1, 0) }
         }
         function trDraw(c, T0, vh, vw, cx) {
             const T = B.tr; if (!T || !T.title) return
@@ -586,7 +635,7 @@
             const pages = new Set()
             a.forEach((m, i) => {
                 const nm = B.names.get(m.s); m.name = nm ? nm.n : ''; m.cls = nm ? nm.c : 'knight'; m.skin = nm ? nm.sk : ''
-                m.lod = i < 30 ? 0 : 1; m.nm = i < 10
+                m.lod = i < (B.low ? 12 : 30) ? 0 : 1; m.nm = i < (B.low ? 5 : 10)
                 if (m.lod === 0) { const g = E.heroG(E.sprOf(m.cls, m.skin)); if (g) { if (pages.size < 5 || pages.has(g)) { pages.add(g); E.want(g) } else m.lod = 1 } } // 其他職業的圖頁最多載 5 組（記憶體）
             })
             B.near = a
@@ -612,9 +661,9 @@
             BX = B.bx; BY = B.by
             const an = D.ACT[B.ba] || 'idle', u = clamp(B.baT / Math.max(0.1, B.bdur), 0, 1)
             let act = 'idle', f = Math.floor(t * 6) % 8, dir = B.bd, z = 0, alpha = 1
-            if (an === 'walk') { act = 'walk'; f = Math.floor(t * 9) % 8 }
+            if (an === 'walk') { act = 'walk'; f = Math.floor(t * 9) % 8; B.stepT -= dt; if (B.stepT <= 0 && fight) { B.stepT = 0.44; B.stepL = 1 - B.stepL; const sd = (B.stepL ? -1 : 1) * 70; vfx('dust', BX + sd, BY + 8, { gr: 1, sx: 1.3, al: 0.75 }); const pp = E.G.p; if (ed(pp.x, pp.y, BX, BY) < 520) { E.G.shake = Math.max(E.G.shake, 2.5); E.sfx('monster-landing', 0.12, 0.3) } } }
             else if (an === 'claw' || an === 'tail' || an === 'pounce') { const ff = impFrame(an); if (ff >= 0) { act = an; f = ff } else if (an === 'pounce') { act = 'pounce'; f = 0 } }
-            else if (an === 'breath') { const w = B.bdur > 3 ? 2.3 : 1.0, h = B.bdur > 3 ? 2.4 : 0.45, e = B.baT; act = 'breath'; f = e < w ? Math.floor(e / w * 3.99) : e < w + h ? 4 + Math.floor((e - w) * 8) % 3 : 7 }
+            else if (an === 'breath') { const br = B.breath; let w, h, e; if (br && B.t < br.t0 + br.dur + 0.8) { w = br.warn; h = br.dur; e = B.t - (br.t0 - br.warn); const g = lerp(br.a0, br.a1, clamp((B.t - br.t0) / br.dur, 0, 1)); dir = dir8(scrA(g)) } else { w = B.bdur > 3 ? 2.3 : 1.0; h = B.bdur > 3 ? 2.4 : 0.45; e = B.baT } act = 'breath'; f = e < w ? Math.floor(clamp(e / w, 0, 0.999) * 4) : e < w + h ? 4 + Math.floor((e - w) * 8) % 3 : 7 }
             else if (an === 'roar') { const e = B.baT, d = B.bdur; act = 'roar'; f = e < 0.35 ? Math.floor(e / 0.35 * 2) : e > d - 0.35 ? 6 + Math.min(1, Math.floor((e - d + 0.35) / 0.35 * 2)) : 2 + Math.floor(e * 8) % 4 }
             else if (an === 'wing' || an === 'fly') { act = 'wing'; f = Math.floor(t * (an === 'fly' ? 11 : 9)) % 8 }
             else if (an === 'hurt') { act = 'hurt'; f = B.bdur > 2 ? (B.baT < 0.5 ? Math.floor(B.baT / 0.5 * 4) : 3 - Math.floor(t * 2.5) % 2) : Math.floor(u * 3.99) }
@@ -622,7 +671,7 @@
             // 高度：升空／審判／飛回崖邊／撲擊的跳躍
             if (m === 'a') z = 190 + Math.sin(t * 2.2) * 12
             else if (m === 'j') z = 250
-            else if (an === 'fly' && m === 'r') z = 210 * Math.sin(u * Math.PI)
+            else if (an === 'fly' && (m === 'r' || m === 'w')) z = 210 * Math.sin(u * Math.PI)
             else if (an === 'pounce' && B.imp && B.imp.k === 'pounce') { const J = B.imp, a0 = J.at - J.w * 0.65; if (B.t > a0 && B.t < J.at) z = 130 * Math.sin((B.t - a0) / (J.at - a0) * Math.PI) }
             // 演出覆寫：登場、結束
             if (B.cin) { const C = B.cin, cu = C.u || 0, hitU = 0.52; dir = 0
@@ -675,10 +724,63 @@
             // 鏡頭：拉遠並移向古龍，最後回到自己
             const w = u < 0.08 ? smooth(u / 0.08) : u > 0.88 ? 1 - smooth((u - 0.88) / 0.12) : 1, p = G.p
             G.camO = { x: lerp(p.x, BX, w), y: lerp(p.y, BY - 60, w) }; E.setZK(lerp(ZF, 0.58, w))
-            if (!C.hit && u >= hitU) { C.hit = true; G.shake = 26; B.flash = 1; E.sfx('monster-landing', 1, 0); E.tone(45, 1.4, 'sawtooth', 0.2, -8); for (let i = 0; i < 9; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 640, y: BY + 10 + hsh(i + 3) * 120, t: -i * 0.05, k: 'claw' }); B.rings.push({ x: BX, y: BY, ri: 0, ro: 700, t: 0, cin: 1 }) }
-            if (!C.roar && u >= hitU + 0.2) { C.roar = true; G.shake = 16; E.tone(70, 2, 'sawtooth', 0.16, -30); E.tone(140, 1.6, 'square', 0.06, -60, 0.1) }
+            if (!C.hit && u >= hitU) { C.hit = true; G.shake = 26; B.flash = 1; E.sfx('wb-slam', 1, 0); E.sfx('monster-landing', 1, 0); vfx('slam', BX, BY, { sx: 2.4, add: 1, al: 0.9, lt: 500, la: 0.5 }); vfx('slam', BX, BY, { gr: 1, f0: 9, life: 8, sx: 3.4 }); E.tone(45, 1.4, 'sawtooth', 0.2, -8); for (let i = 0; i < 9; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 640, y: BY + 10 + hsh(i + 3) * 120, t: -i * 0.05, k: 'claw' }); B.rings.push({ x: BX, y: BY, ri: 0, ro: 700, t: 0, cin: 1 }) }
+            if (!C.roar && u >= hitU + 0.2) { C.roar = true; G.shake = 16; E.sfx('wb-roar', 1, 0); E.tone(70, 2, 'sawtooth', 0.1, -30) }
             if (u < hitU && u > 0.3) G.shake = Math.max(G.shake, 2 + 4 * (u - 0.3) / (hitU - 0.3))
             const n = Math.ceil(left); if (left <= 3.2 && left > 0) { const el = $('#raidCd'); if (el.textContent !== String(n)) { el.textContent = n; el.className = 'go'; E.tone(523, 0.12, 'square', 0.07) } }
+        }
+        // 血焰吐息／旋轉噴火：火焰從嘴裡噴出（fx_jet 沿著火焰方向接成一道，越遠越寬），地上是判定範圍的光；掃過的地方留下地火與焦痕。
+        //   嘴、古龍的朝向（poseTick 依火焰角度選 8 方向）、火焰、傷害範圍用同一個角度
+        function breathDraw(c, br, t) {
+            const G = E.G, u = (B.t - br.t0) / br.dur, M = mouth()
+            if (u < 0) { // 蓄力：嘴邊聚火，光越來越亮；旋轉噴火另外在地上畫出整圈範圍與旋轉方向
+                const k = clamp(1 + u * br.dur / br.warn, 0, 1)
+                glow(c, M[0], M[1], 70 + 110 * k, 0.35 + 0.5 * k); glow(c, M[0], M[1], 26 + 20 * k, 0.6 + 0.4 * k, 'w')
+                fxd(c, 'charge', k * 11.99, M[0], M[1], 1.2 + 0.9 * k, null, 0, 1, true)
+                if (br.spin) spinWarn(c, br, br.a0, 0.35 + 0.45 * k, t)
+                return
+            }
+            if (u > 1) return
+            if (!br.snd) { br.snd = 1; E.sfx('wb-breath', 1, 0); if (br.spin) later(2.3, () => E.sfx('wb-breath', 0.9, 0)) }
+            const a = lerp(br.a0, br.a1, u), ca = Math.cos(a), sa = Math.sin(a), ex = br.x + ca * br.R, ey = br.y + sa * br.R * D.YS
+            if (br.spin) spinWarn(c, br, a, 0.3, t)
+            // 地上：判定範圍（扇形）的熱光
+            c.save(); c.translate(br.x, br.y); c.scale(1, D.YS); c.globalCompositeOperation = 'lighter'
+            const g = c.createRadialGradient(0, 0, 20, 0, 0, br.R); g.addColorStop(0, 'rgba(255,170,90,0.45)'); g.addColorStop(0.3, 'rgba(255,100,40,0.38)'); g.addColorStop(0.8, 'rgba(210,30,20,0.3)'); g.addColorStop(1, 'rgba(120,0,0,0)')
+            c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, br.R, a - br.w, a + br.w); c.closePath(); c.fill()
+            for (let i = 0; i < 34; i++) { const w = fr(t * 1.6 + hsh(i)), r = w * br.R, an = a + (hsh(i + 7) - 0.5) * br.w * 1.8, s = 6 + w * 16; c.fillStyle = `rgba(255,${210 - 170 * w | 0},${100 - 90 * w | 0},${0.7 * (1 - w)})`; c.fillRect(Math.cos(an) * r - s / 2, Math.sin(an) * r - s / 2, s, s) }
+            c.restore()
+            // 火柱：從嘴到判定範圍的盡頭，4 段 fx_jet 接起來（每段越來越寬、幀錯開）
+            const dx = ex - M[0], dy = ey - M[1], L = Math.hypot(dx, dy) || 1, rot = Math.atan2(dy, dx), N = 4
+            c.imageSmoothingEnabled = false
+            for (let i = 0; i < N; i++) {
+                const q = i / N * 0.92, x = M[0] + dx * q, y = M[1] + dy * q, wide = Math.max(1.3, (2 * br.R * (q + 0.5 / N) * Math.sin(br.w) * 0.9) / 81)
+                fxd(c, 'jet', t * 14 + i * 3, x, y, (L / N) / 150 * 1.45, Math.min(wide, 1.3 + i * 0.75, 3.4), rot, 1)
+            }
+            glow(c, M[0], M[1], 120, 0.8); glow(c, M[0], M[1], 46, 0.9, 'w')
+            for (let i = 1; i <= 3; i++) glow(c, M[0] + dx * i / 3.3, M[1] + dy * i / 3.3, 150 + 60 * i, 0.4)
+            c.imageSmoothingEnabled = true
+            // 掃過的地方：地火（短）＋焦痕（長）；只是畫面，沒有傷害
+            br.resT -= 1 / 60; if (br.resT <= 0) { br.resT = br.spin ? 0.09 : 0.12; const r = br.R * (0.3 + 0.62 * Math.random()), an = a + (Math.random() - 0.5) * br.w, gx = br.x + Math.cos(an) * r, gy = br.y + Math.sin(an) * r * D.YS; vfx('gfire', gx, gy, { gr: 1, life: 2.2 + Math.random(), sx: 1 + Math.random() * 0.7, t: Math.random() * 0.4, lt: 90, la: 0.35, ly: 30 }); if (Math.random() < 0.6) vfx('scorch', gx, gy, { gr: 1, life: 7, sx: 1.8 + Math.random() }) }
+            const pp = G.p; if (ed(pp.x, pp.y, br.x, br.y) < br.R + 200) G.shake = Math.max(G.shake, br.spin ? 5 : 3.5)
+        }
+        // 旋轉噴火的地面預警：整圈範圍的虛線圈、旋轉方向的箭頭、火焰接下來 0.6 秒會掃到的地方
+        function spinWarn(c, br, a, al, t) {
+            const dir = Math.sign(br.a1 - br.a0) || 1, sp = (br.a1 - br.a0) / br.dur
+            c.save(); c.translate(br.x, br.y); c.scale(1, D.YS)
+            c.strokeStyle = `rgba(255,90,60,${al})`; c.lineWidth = 6; c.setLineDash([22, 14]); c.lineDashOffset = -t * 60 * dir; c.beginPath(); c.arc(0, 0, br.R, 0, TAU); c.stroke(); c.setLineDash([])
+            c.fillStyle = `rgba(255,60,30,${al * 0.45})`; c.beginPath(); c.moveTo(0, 0); const b0 = a + dir * br.w, b1 = a + sp * 0.6 + dir * br.w; c.arc(0, 0, br.R, Math.min(b0, b1), Math.max(b0, b1)); c.closePath(); c.fill()
+            c.fillStyle = `rgba(255,200,150,${Math.min(1, al * 1.6)})`
+            for (let i = 0; i < 6; i++) { const q = a + dir * (0.5 + i * TAU / 6), r = br.R * 0.82; c.save(); c.translate(Math.cos(q) * r, Math.sin(q) * r); c.rotate(q + dir * Math.PI / 2); c.beginPath(); c.moveTo(26, 0); c.lineTo(-14, -18); c.lineTo(-4, 0); c.lineTo(-14, 18); c.closePath(); c.fill(); c.restore() }
+            c.restore()
+        }
+        // 討伐之間的休息：古龍在崖邊吸收血月之力（紅光往牠身上聚集）
+        function restDraw(c, t) {
+            const k = 0.6 + 0.4 * Math.sin(t * 3), y = BY - B.pose.z - 150
+            glow(c, BX, y, 360 + 40 * k, 0.35 * k, 'r'); glow(c, BX, y, 160, 0.35, 'f')
+            c.globalCompositeOperation = 'lighter'
+            for (let i = 0; i < 40; i++) { const w = fr(t * 0.5 + hsh(i)), a = hsh(i + 3) * TAU, r = 620 * (1 - w); c.fillStyle = `rgba(255,${50 + 80 * hsh(i + 5) | 0},40,${0.8 * w})`; c.fillRect(BX + Math.cos(a) * r, y + Math.sin(a) * r * 0.6, 6, 6) }
+            c.globalCompositeOperation = 'source-over'
         }
         // 演出與全場特效：畫在所有東西上面（世界座標）
         function top() {
@@ -686,7 +788,7 @@
             const c = E.ctx, G = E.G, p = G.p, t = G.t, S = B.S, vw = E.W / E.ZOOM, vh = E.H / E.ZOOM, cx = G.camO ? G.camO.x : p.x, cy = (G.camO ? G.camO.y : p.y) - 20, L = cx - vw / 2, T = cy - vh / 2
             c.imageSmoothingEnabled = true
             // 隕石
-            for (const m of B.mets) { const u = clamp(m.t / m.life, 0, 1); if (u >= 1) continue; const x = m.x + (1 - u) * 190, y = m.y - (1 - u) * 620; c.globalCompositeOperation = 'lighter'; const g = c.createLinearGradient(x + 60, y - 190, x, y); g.addColorStop(0, 'rgba(255,60,20,0)'); g.addColorStop(1, 'rgba(255,170,80,0.85)'); c.strokeStyle = g; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 58, y - 186); c.lineTo(x, y); c.stroke(); c.fillStyle = '#fff2c8'; c.beginPath(); c.arc(x, y, 13, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,90,30,0.6)'; c.beginPath(); c.arc(x, y, 24, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over' }
+            for (const m of B.mets) { const u = clamp(m.t / m.life, 0, 1); if (u >= 1 || IM.fx_meteor) continue; const x = m.x + (1 - u) * 190, y = m.y - (1 - u) * 620; c.globalCompositeOperation = 'lighter'; const g = c.createLinearGradient(x + 60, y - 190, x, y); g.addColorStop(0, 'rgba(255,60,20,0)'); g.addColorStop(1, 'rgba(255,170,80,0.85)'); c.strokeStyle = g; c.lineWidth = 16; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 58, y - 186); c.lineTo(x, y); c.stroke(); c.fillStyle = '#fff2c8'; c.beginPath(); c.arc(x, y, 13, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,90,30,0.6)'; c.beginPath(); c.arc(x, y, 24, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over' }
             // 震地的衝擊波
             for (const r of B.rings) { const u = clamp(r.t / 0.55, 0, 1); if (u >= 1) continue; c.save(); c.translate(r.x, r.y); c.scale(1, D.YS); c.strokeStyle = `rgba(255,${r.cin ? 200 : 120},${r.cin ? 160 : 60},${0.8 * (1 - u)})`; c.lineWidth = 26 * (1 - u) + 4; c.beginPath(); c.arc(0, 0, lerp(r.ri, r.ro, r.cin ? u : 0.5 + u * 0.5), 0, TAU); c.stroke(); c.restore() }
             // 爪擊／尾掃的塵煙與爪痕
@@ -694,21 +796,21 @@
                 if (d.k === 'claw' && u < 0.6) { const a = d.a == null ? Math.PI / 2 : d.a, px = -Math.sin(a), py = Math.cos(a) * D.YS, fx = Math.cos(a), fy = Math.sin(a) * D.YS; c.strokeStyle = `rgba(255,220,190,${0.9 * (1 - u / 0.6)})`; c.lineWidth = 8; c.lineCap = 'round'; for (let i = -1; i <= 1; i++) { const ox = d.x + px * i * 46, oy = d.y + py * i * 46; c.beginPath(); c.moveTo(ox - fx * 90 - px * 26, oy - fy * 90 - py * 26); c.quadraticCurveTo(ox + px * 8, oy + py * 8, ox + fx * 90 + px * 26, oy + fy * 90 + py * 26); c.stroke() } }
                 if (d.k === 'tail' && u < 0.5) { c.save(); c.translate(d.x, d.y); c.scale(1, D.YS); c.strokeStyle = `rgba(255,120,90,${0.8 * (1 - u * 2)})`; c.lineWidth = 60 * (1 - u); c.beginPath(); const a = d.a || 0; c.arc(0, 0, (d.R || 400) * 0.8, a - 1.25 + u * 2.5 - 0.9, a - 1.25 + u * 2.5); c.stroke(); c.restore() } }
             // 血焰彈：從古龍口中拋出、落在預警圈上
-            for (const o of B.orbs) { const u = o.t / o.life; if (u < 0 || u >= 1) continue; const x = lerp(o.fx, o.x, u), y = lerp(o.fy - 180 - B.pose.z, o.y, u) - Math.sin(u * Math.PI) * 260; c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(x, y, 2, x, y, 46); g.addColorStop(0, 'rgba(255,245,210,0.95)'); g.addColorStop(0.35, 'rgba(255,120,40,0.8)'); g.addColorStop(1, 'rgba(200,20,10,0)'); c.fillStyle = g; c.fillRect(x - 46, y - 46, 92, 92); for (let i = 1; i <= 5; i++) { const uu = Math.max(0, u - i * 0.03), xx = lerp(o.fx, o.x, uu), yy = lerp(o.fy - 180 - B.pose.z, o.y, uu) - Math.sin(uu * Math.PI) * 260; c.fillStyle = `rgba(255,${120 - i * 15},40,${0.4 - i * 0.07})`; c.beginPath(); c.arc(xx, yy, 18 - i * 2, 0, TAU); c.fill() } c.globalCompositeOperation = 'source-over' }
+            for (const o of B.orbs) { const u = o.t / o.life; if (u < 0 || u >= 1) continue; if (!o.m) o.m = mouth(); const x = lerp(o.m[0], o.x, u), y = lerp(o.m[1], o.y, u) - Math.sin(u * Math.PI) * 260, u2 = Math.min(1, u + 0.04), x2 = lerp(o.m[0], o.x, u2), y2 = lerp(o.m[1], o.y, u2) - Math.sin(u2 * Math.PI) * 260
+                if (IM.fx_orb) { glow(c, x, y, 90, 0.55); fxd(c, 'orb', o.t * 12 + o.x, x, y, 1.5, null, Math.atan2(y2 - y, x2 - x), 1); continue }
+                c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(x, y, 2, x, y, 46); g.addColorStop(0, 'rgba(255,245,210,0.95)'); g.addColorStop(0.35, 'rgba(255,120,40,0.8)'); g.addColorStop(1, 'rgba(200,20,10,0)'); c.fillStyle = g; c.fillRect(x - 46, y - 46, 92, 92); for (let i = 1; i <= 5; i++) { const uu = Math.max(0, u - i * 0.03), xx = lerp(o.fx, o.x, uu), yy = lerp(o.fy - 180 - B.pose.z, o.y, uu) - Math.sin(uu * Math.PI) * 260; c.fillStyle = `rgba(255,${120 - i * 15},40,${0.4 - i * 0.07})`; c.beginPath(); c.arc(xx, yy, 18 - i * 2, 0, TAU); c.fill() } c.globalCompositeOperation = 'source-over' }
             // 振翅蓄力：古龍腳下的風壓越轉越快
-            if (B.gust) { const left = B.gust.at - B.t; if (left < -0.3) B.gust = null; else if (left > 0) { c.save(); c.translate(B.gust.x, B.gust.y); c.scale(1, D.YS); c.strokeStyle = `rgba(220,200,190,${0.35 + 0.3 * (1 - left)})`; c.lineWidth = 5; for (let i = 0; i < 6; i++) { const a = t * 6 + i * TAU / 6, r = B.gust.R * (0.4 + 0.5 * fr(t * 1.5 + i / 6)); c.beginPath(); c.arc(0, 0, r, a, a + 0.7); c.stroke() } c.restore() } }
+            if (B.gust) { const left = B.gust.at - B.t; if (left < -0.3) B.gust = null; else if (left > 0 && IM.fx_gust) { const R = B.gust.R; for (let i = 0; i < 6; i++) { const a = t * 2.4 + i * TAU / 6; fxd(c, 'gust', t * 12 + i * 2, B.gust.x + Math.cos(a) * R * 0.45, B.gust.y + Math.sin(a) * R * 0.45 * D.YS, 1.3, null, a + Math.PI / 2, 0.45 + 0.4 * (1 - left), true) } } else if (left > 0) { c.save(); c.translate(B.gust.x, B.gust.y); c.scale(1, D.YS); c.strokeStyle = `rgba(220,200,190,${0.35 + 0.3 * (1 - left)})`; c.lineWidth = 5; for (let i = 0; i < 6; i++) { const a = t * 6 + i * TAU / 6, r = B.gust.R * (0.4 + 0.5 * fr(t * 1.5 + i / 6)); c.beginPath(); c.arc(0, 0, r, a, a + 0.7); c.stroke() } c.restore() } }
             // 血焰吐息
             const br = B.breath
-            if (br) { const u = (B.t - br.t0) / br.dur; if (u >= 0 && u <= 1) { const a = lerp(br.a0, br.a1, u); c.save(); c.translate(br.x, br.y); c.scale(1, D.YS); c.globalCompositeOperation = 'lighter'
-                const g = c.createRadialGradient(0, 0, 20, 0, 0, br.R); g.addColorStop(0, 'rgba(255,240,200,0.75)'); g.addColorStop(0.25, 'rgba(255,120,50,0.55)'); g.addColorStop(0.7, 'rgba(200,20,20,0.35)'); g.addColorStop(1, 'rgba(120,0,0,0)')
-                c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, br.R, a - 0.3, a + 0.3); c.closePath(); c.fill()
-                for (let i = 0; i < 46; i++) { const w = fr(t * 1.5 + hsh(i)), r = w * br.R, an = a + (hsh(i + 7) - 0.5) * 0.56, s = 12 + w * 52; c.fillStyle = `rgba(255,${200 - 170 * w | 0},${90 - 80 * w | 0},${0.55 * (1 - w)})`; c.beginPath(); c.arc(Math.cos(an) * r, Math.sin(an) * r, s, 0, TAU); c.fill() }
-                c.restore(); c.globalCompositeOperation = 'source-over' }
-                else if (u < 0) { const hd = partAt(1), hx = hd[0], hy = hd[1] - 120 - B.pose.z; c.globalCompositeOperation = 'lighter'; const r = 30 + 40 * clamp(1 + u * br.dur / br.warn, 0, 1); const g = c.createRadialGradient(hx, hy, 2, hx, hy, r); g.addColorStop(0, 'rgba(255,240,200,0.9)'); g.addColorStop(1, 'rgba(255,60,20,0)'); c.fillStyle = g; c.fillRect(hx - r, hy - r, r * 2, r * 2); c.globalCompositeOperation = 'source-over' } }
+            if (br) breathDraw(c, br, t)
             // 月蝕咆哮：從古龍擴散到全場的衝擊波
             if (B.roar) { const R = B.roar; let any = false; for (let i = 0; i < R.n; i++) { const u = (B.t - (R.at + i * R.gap) + 0.5) / 0.6; if (u < 0 || u > 1.2) { if (u < 0) any = true; continue } any = true; c.save(); c.translate(R.x, R.y); c.scale(1, D.YS); c.strokeStyle = `rgba(190,90,255,${0.75 * (1 - u / 1.2)})`; c.lineWidth = 30; c.beginPath(); c.arc(0, 0, u * 1500, 0, TAU); c.stroke(); c.restore() } if (!any) B.roar = null }
             // 俯衝：古龍沿著預警線掠過
             if (B.dive) { const d = B.dive, u = (B.t - d.at + 0.25) / 1.5; if (u > 1.3) B.dive = null; else if (u >= 0 && u <= 1) { const ux = Math.cos(d.a), uy = Math.sin(d.a) * D.YS, x = d.x + ux * d.len * u, y = d.y + uy * d.len * u; c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(x, y, 190, 60, 0, 0, TAU); c.fill(); c.globalCompositeOperation = 'lighter'; for (let i = 1; i <= 4; i++) { c.fillStyle = `rgba(255,70,40,${0.1 - i * 0.02})`; c.beginPath(); c.ellipse(x - ux * i * 70, y - uy * i * 70 - 150, 210, 120, 0, 0, TAU); c.fill() } c.globalCompositeOperation = 'source-over'; c.imageSmoothingEnabled = false; dragon(c, x, y - 140, SC * 0.9, { act: 'wing', dir: dir8(Math.atan2(uy, ux)), f: Math.floor(t * 12) % 8, alpha: 1 }); c.imageSmoothingEnabled = true; if (!d.sh) { d.sh = 1; G.shake = Math.max(G.shake, 8) } } }
+            // 獨立特效（爪擊、尾掃、撲擊、爆炸、隕石、塵土…）
+            fxList(c, B.vfx); c.imageSmoothingEnabled = true
+            if (S && S.st === ST.FIGHT && S.m === 'w' && !B.ended) restDraw(c, t)
             // 鎮龍弩與鎖鏈、月石柱
             if (S && S.st === ST.FIGHT) {
                 c.imageSmoothingEnabled = true
@@ -765,11 +867,11 @@
             W.endAt = Date.now()
             const G = E.G
             B.ended = { res, at: performance.now(), last, beamsAt: 0, heartAt: 0 }
-            G.telegraphs.length = 0; B.breath = null; B.mets.length = 0; B.judge = null; B.roar = null; B.dive = null
+            G.telegraphs.length = 0; B.breath = null; B.mets.length = 0; B.judge = null; B.roar = null; B.dive = null; B.vfx.length = 0
             for (const e of G.enemies.slice()) if (e.wbm) { const i = G.enemies.indexOf(e); G.enemies.splice(i, 1) }
             G.p.god = 99; G.boss = null; $('#bossbar').classList.add('hidden')
             if (res === 'win') { G.shake = 24; B.flash = 1; E.banner('血月古龍・討伐成功'); E.tone(60, 2.4, 'sawtooth', 0.18, -30); E.sfx('monster-landing', 1, 0); G.camO = { x: BX, y: BY - 200 }; E.setZK(0.6) }
-            else { E.banner('時間到——古龍振翅離去'); E.tone(110, 1.6, 'sine', 0.1, -60) }
+            else { E.banner('血月沉落——古龍振翅離去'); E.tone(110, 1.6, 'sine', 0.1, -60) }
         }
         function endTick(dt) {
             const X = B.ended; if (!X) return
@@ -809,7 +911,7 @@
             let loot = ''
             if (rw) { loot = (rw.gear || []).map(itn).join('') + (rw.bag || []).map((b) => { const it = E.ITEMS[b[0]]; return `<span>${esc(it ? it.name || b[0] : b[0])} ×${b[1]}</span>` }).join('') }
             const w = document.createElement('div'); w.id = 'wbRes'
-            w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? '用時 ' + E.fmtTime(R.t || 0) : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}</div>
+            w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? (R.wave > 1 ? `第 ${R.wave} 次討伐成功・` : '') + '用時 ' + E.fmtTime(R.t || 0) : R.wave > 1 ? `${R.wave} 次討伐都沒能打倒古龍` : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}</div>
 <div class="tier">${tier ? '你的評價：' + TIER[tier] : '這一場沒有達到領獎條件（在場 3 分鐘以上並有貢獻）'}</div>${mine ? `<div class="note">輸出 ${mine[3].toLocaleString()}　救援 ${mine[4]}　鎮龍弩 ${mine[5]} 秒</div>` : ''}
 <div class="tt">${tl}</div>${win && B.heartSlot >= 0 ? `<div class="heart">血月之心 → ${esc(nameOf(B.heartSlot))}<small style="display:block;opacity:.7;font-size:11px">得主已記錄；血月之心的道具會在之後的改版發放</small></div>` : ''}
 ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">獎勵稍後可以在村莊領取（連線恢復後自動領取）。</div>' : ''}${rw && rw.test ? '<div class="note">測試場：獎勵只顯示，不會進背包。</div>' : rw && rw.mail ? '<div class="note">背包放不下的戰利品已寄到信箱（保留 48 小時）。</div>' : ''}
@@ -842,6 +944,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             c.imageSmoothingEnabled = false
             // 平的裝飾（龍骨、殘兵器）與所有東西的影子
             for (const d of DECO) { const im = IM[d[0]]; if (!im) continue; const w = im.width * d[3], h = im.height * d[3]; if (d[4]) c.drawImage(im, d[1] - w / 2, d[2] - h / 2, w, h); else { c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(d[1], d[2], w * 0.42, w * 0.15, 0, 0, TAU); c.fill() } }
+            fxList(c, B.gfx)
             for (const o of D.OBS) { const r = o[2]; c.fillStyle = 'rgba(0,0,0,0.42)'; c.beginPath(); c.ellipse(o[0] + r * 0.25, o[1] + 4, r * 1.25, r * D.YS * 1.1, 0, 0, TAU); c.fill() }
             for (const q of D.PIL) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(q[0], q[1] + 44, 60, 30, 0, 0, TAU); c.fill() }
         }
@@ -879,7 +982,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             if (o.down) { act = 'death'; const n = E.nfOf(spr, 'death'); frm = Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) }
             else if (o.atk && !hold()) { act = o.moving && E.nfOf(spr, 'runatk') ? 'runatk' : 'attack'; const n = E.nfOf(spr, act); frm = Math.floor(o.at * n / 0.3) % n }
             else { act = o.moving ? 'walk' : 'idle'; const n = E.nfOf(spr, act); frm = Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n }
-            if (o.cast > 0) { c.globalCompositeOperation = 'lighter'; const col = (E.CLASSES[o.cls] || {}).c || '#fff', r = 30 + (1.2 - o.cast) * 70; c.strokeStyle = col; c.globalAlpha = clamp(o.cast, 0, 1) * 0.8; c.lineWidth = 5; c.beginPath(); c.ellipse(o.x, o.y - 6, r, r * 0.6, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over' }
+            if (o.cast > 0 && !B.low) { c.globalCompositeOperation = 'lighter'; const col = (E.CLASSES[o.cls] || {}).c || '#fff', r = 30 + (1.2 - o.cast) * 70; c.strokeStyle = col; c.globalAlpha = clamp(o.cast, 0, 1) * 0.8; c.lineWidth = 5; c.beginPath(); c.ellipse(o.x, o.y - 6, r, r * 0.6, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over' }
             E.drawSpr(spr, act, o.dir, frm, o.x, o.y)
             if (o.down) { // 倒地：救援進度圈（伺服器的進度）
                 c.strokeStyle = '#000a'; c.lineWidth = 6; c.beginPath(); c.arc(o.x, o.y - 66, 12, 0, TAU); c.stroke(); c.strokeStyle = '#8fe08a'; c.lineWidth = 4; c.beginPath(); c.arc(o.x, o.y - 66, 12, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(o.hp / 100, 0, 1)); c.stroke()
@@ -899,7 +1002,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
                 const n = S.pl.length / 5
                 if (S.st === ST.GATHER) info = `營地集結・${n} 人　${Math.max(0, Math.ceil(-B.t - B.intro))} 秒後古龍降臨`
                 else if (S.st === ST.INTRO) info = '血月降臨……'
-                else if (S.st === ST.FIGHT) info = (S.m === 'a' ? `升空中：鎮龍弩 ${S.bz ? S.bz.filter((v) => v >= 100).length : 0} / ${S.bk || 4}` + (S.bw > 0 ? `　剩 ${Math.ceil(S.bw)} 秒` : '') : S.m === 'c' ? '古龍墜地！虛弱 ×1.5' : S.m === 'j' ? '血月審判' : S.m === 'r' ? '古龍回到崖邊……' : ['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][S.ph]) + `　・　${n} 人` + (B.limit - B.t < 60 ? '　⚠ 時間快到了' : '')
+                else if (S.st === ST.FIGHT) info = (S.m === 'a' ? `升空中：鎮龍弩 ${S.bz ? S.bz.filter((v) => v >= 100).length : 0} / ${S.bk || 4}` + (S.bw > 0 ? `　剩 ${Math.ceil(S.bw)} 秒` : '') : S.m === 'c' ? '古龍墜地！虛弱 ×1.5' : S.m === 'j' ? '血月審判' : S.m === 'r' ? '古龍回到崖邊……' : S.m === 'w' ? `古龍正在癒合・第 ${B.wv ? B.wv[0] + 1 : 2} 次討伐 ${Math.max(0, Math.ceil(B.restEnd - B.t))} 秒後開始` : ['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][S.ph]) + (B.wv && S.m !== 'w' ? `　・　第 ${B.wv[0]} 次討伐` : '') + `　・　${n} 人` + (S.m !== 'w' && waveLeft() < 60 ? '　⚠ 古龍快要退回崖邊了' : '')
                 else info = S.st === ST.WIN ? '討伐成功' : '古龍離去'
             }
             if (!c || !c.online) info = '⚠ 連線中斷，正在重新連線…'; else if (S && performance.now() - B.lastS > 4000 && !B.ended) info = '⚠ 戰場訊號中斷，等待恢復…'
