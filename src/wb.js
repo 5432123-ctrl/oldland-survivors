@@ -748,7 +748,7 @@
             const w = document.createElement('div'); w.id = 'wbRes'
             w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? '用時 ' + E.fmtTime(R.t || 0) : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}</div>
 <div class="tier">${tier ? '你的評價：' + TIER[tier] : '這一場沒有達到領獎條件（在場 3 分鐘以上並有貢獻）'}</div>${mine ? `<div class="note">輸出 ${mine[3].toLocaleString()}　救援 ${mine[4]}　鎮龍弩 ${mine[5]} 秒</div>` : ''}
-<div class="tt">${tl}</div>${win && B.heartSlot >= 0 ? `<div class="heart">血月之心 → ${esc(nameOf(B.heartSlot))}</div>` : ''}
+<div class="tt">${tl}</div>${win && B.heartSlot >= 0 ? `<div class="heart">血月之心 → ${esc(nameOf(B.heartSlot))}<small style="display:block;opacity:.7;font-size:11px">得主已記錄；血月之心的道具會在之後的改版發放</small></div>` : ''}
 ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">獎勵稍後可以在村莊領取（連線恢復後自動領取）。</div>' : ''}${rw && rw.test ? '<div class="note">測試場：獎勵只顯示，不會進背包。</div>' : rw && rw.mail ? '<div class="note">背包放不下的戰利品已寄到信箱（保留 48 小時）。</div>' : ''}
 <button data-a="x">返回村莊</button></div>`
             document.body.appendChild(w)
