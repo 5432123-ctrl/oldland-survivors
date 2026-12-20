@@ -98,6 +98,8 @@ function refGrab(q) {
     } catch (_) { }
 }
 let refBusy = false
+// 錯峰期間可以延後的背景查詢（只讀、晚幾秒沒關係；見 api.calm）
+const CALM = new Set(['raid_state', 'raid_rec', 'wb_info', 'friend_list', 'mail_count', 'stall_list', 'hunt_state', 'awk_state', 'tf_state', 'bless_state', 'rank_title_ok', 'rank_get', 'enh_fx_ok', 'soul_show_ok', 'chat_who', 'voice_status', 'bc_list', 'dg_fast_get'])
 const api = {
     enabled,
     // 帳號就緒、不在戰鬥時呼叫（遊戲端判斷時機）。伺服器回 true／false 都清掉暫存；網路或伺服器錯誤保留，下次再試
@@ -282,7 +284,13 @@ const api = {
     lastOk: 0,
     // 呼叫資料庫函式。keepalive：頁面關閉時送出最後一次存檔用。anon：沒登入時也呼叫（只帶 publishable key，例如讀取最速通關紀錄）
     // pub：公開資料，一律不帶登入憑證（不會因為換 token 失敗而查不到，例如重啟狀態）
+    // 錯峰（T-W02 事故後）：大量玩家同時做同一件事（世界 BOSS 結算後回村莊）時，伺服器排定每個人的先後；
+    //   calm(ms) 之後的這段時間裡，城鎮的背景查詢（下面 CALM 的函式：人數、清單、提示）延到時間到再送，並且每個人隨機錯開。
+    //   存檔、領獎、登入、操作權等會影響進度的請求不延後。
+    calmUntil: 0,
+    calm(ms) { api.calmUntil = Math.max(api.calmUntil, Date.now() + Math.max(0, Math.min(60000, ms | 0))) },
     async rpc(fn, args, opt) {
+        if (api.calmUntil > Date.now() && CALM.has(fn)) await new Promise((ok) => setTimeout(ok, api.calmUntil - Date.now() + Math.random() * 8000))
         for (let attempt = 0; ; attempt++) {
             const t = (opt && opt.pub) || (!session && opt && opt.anon) ? '' : await token()
             const r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, ...(t ? { Authorization: 'Bearer ' + t } : {}), 'Content-Type': 'application/json', ...(api.client ? { 'x-ol-client': api.client } : {}), ...(api.ctx ? { 'x-ol-ctx': api.ctx + (opt && opt.src ? '.' + opt.src + (opt.seq != null ? '.' + (opt.seq | 0) : '') : '') } : {}) }, body: JSON.stringify(args || {}) })

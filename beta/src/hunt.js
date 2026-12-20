@@ -302,7 +302,7 @@ window.OL_HUNT_MK = (E) => {
         if (v.card && v.card.on && v.daily && !v.daily.got && Date.now() - HN.daily > 30000) {
             HN.daily = Date.now()
             try {
-                for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+                for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) }
                 if (ACCT.dirty) return
                 const r = await OLA.rpc('mcard_daily', { p_rev: ACCT.rev })
                 if (r && r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(E.saveKey, r.data); putMeta(); setView(r.hunt); acctNote(`冒險者月卡：今天的 ${r.n} 鑽石已送達`, 5000); if (refreshMenu) refreshMenu() }
@@ -317,7 +317,7 @@ window.OL_HUNT_MK = (E) => {
         if (!OLA || !ACCT.ready) return acctNote('目前連不上伺服器，請稍後再試', 4000)
         HN.busy = true
         try {
-            for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) }
+            for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) }
             const r = ACCT.dirty ? { ok: false, reason: 'stale' } : await OLA.rpc('mcard_use', k === 'mcard' ? { p_rev: ACCT.rev } : { p_rev: ACCT.rev, p_k: k })
             if (r && r.ok) {
                 ACCT.rev = r.rev; ACCT.dirty = false; useSave(E.saveKey, r.data); putMeta(); setView(r.hunt)
@@ -376,7 +376,7 @@ window.OL_HUNT_MK = (E) => {
                     for (let a = 0; a < 3; a++) {
                         r = await OLA.rpc('hunt_run_start', Object.assign({ p_form: nf, p_rev: ACCT.rev, p_key: HN.tfKey.key }, args))
                         if (!r || r.reason !== 'stale') break
-                        ACCT.dirty = true; for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy) cloudPush(); await fgWait(200) } // 雲端比手上新：先同步再試（和手動帶魂魄出征相同）
+                        ACCT.dirty = true; for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 雲端比手上新：先同步再試（和手動帶魂魄出征相同）
                     }
                     if (r && r.ok) { HN.tfKey = null; TF.done(r); tf = nf }
                     else if (r && ['off', 'bad', 'tflock', 'noscroll', 'stale'].includes(r.reason)) { HN.tfKey = null; r = null; if (!HN.nfOut) { HN.nfOut = true; acctNote('這一場沒有帶魂魄出征（魂魄或招魂幡目前不能使用），也沒有消耗招魂幡', 6000) } } // 魂魄這一步被拒絕：伺服器沒有開場、沒有扣招魂幡，改成不帶魂魄出征
