@@ -1,8 +1,8 @@
 // 世界 BOSS 模擬的快轉測試：N 個機器人直接餵 WbSim（不經網路），檢查三階段、鎮龍弩、救援、上限與結算。
-//   node tools/test-wb-sim.mjs [人數=50] [每人每秒傷害=290] [--mech 0|1] [--v]
+//   node tools/test-wb-sim.mjs [人數=50] [每人每秒傷害=1640]（基準＝2026-12-20 第一場實測：公開測試服 7 人 246 秒打掉 283 萬，平均每人每秒約 1640） [--mech 0|1] [--v]
 import { WbSim } from './worldboss/wb-sim.mjs'
 const { D, ed, dir8 } = globalThis.OL_WBDEF
-const N = +(process.argv[2] || 50), DPS = +(process.argv[3] || 290), MECH = !process.argv.includes('--mech') || process.argv[process.argv.indexOf('--mech') + 1] !== '0', V = process.argv.includes('--v')
+const N = +(process.argv[2] || 50), DPS = +(process.argv[3] || 1640), MECH = !process.argv.includes('--mech') || process.argv[process.argv.indexOf('--mech') + 1] !== '0', V = process.argv.includes('--v')
 let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
 function run(n, dps, mech, cheat, restarts = []) {
     let sim = new WbSim({ gather: 2, intro: 1 }, rnd), ri = 0; const bots = []
@@ -48,7 +48,7 @@ const e = run(N, DPS, MECH, false, [-1, 150, 460]); console.log(`重啟 3 次（
         if (k === 'ring') { const d = ed(x, y, v[3], v[4]); return d > v[5] && d < v[5] + v[6] } if (k === 'roar') return true
         if (k === 'br') { const sx = x - v[3], sy = (y - v[4]) / D.YS; if (Math.hypot(sx, sy) > v[5]) return false; let a = Math.atan2(sy, sx); const lo = Math.min(v[6], v[7]) - 0.3, hi = Math.max(v[6], v[7]) + 0.3; while (a < lo) a += Math.PI * 2; return a <= hi } return false }
     const SPOTS = [[0, 330, '營地前'], [0, 0, '中央'], [0, -300, '崖邊前'], [-300, 110, '左柱旁'], [300, 110, '右柱旁'], [-500, -120, '左側'], [500, -120, '右側'], [-400, -330, '岩石後'], [400, -322, '龍骨後'], [-672, -30, '晶柱外側'], [0, 520, '營地最南']]
-    let sim = new WbSim({ gather: 2, intro: 1 }, rnd); const bots = []
+    let sim = new WbSim({ gather: 2, intro: 1 }, rnd); const bots = [], MD = 290 * sim.C.perHp / 200000 // 這段只測走動與死角：傷害跟著生命基準縮放，戰鬥長度和原本一樣
     for (let i = 0; i < 20; i++) { sim.join(i, { name: 'b' + i, cls: 'mage', lv: 50, cap: 4000, uid: 'u' + i }); bots.push({ s: i, sq: 0, x: 0, y: 300, dc: [0, 0, 0, 0, 0] }) }
     SPOTS.forEach((q, j) => { const s = 20 + j; sim.join(s, { name: 'st' + j, cls: 'mage', lv: 50, uid: 'st' + j }); bots.push({ s, sq: 0, x: q[0], y: q[1], dc: [0, 0, 0, 0, 0], stat: j, hits: [], lastHit: 0, maxGap: 0 }) })
     let wall = 0, evSeen = 0, overlap = 0, spinN = 0, brN = 0, brBad = 0; const DT = 1 / 8, pos = []
@@ -57,7 +57,7 @@ const e = run(N, DPS, MECH, false, [-1, 150, 460]); console.log(`重啟 3 次（
         if (snap.b && sim.st === D.ST.FIGHT) { pos.push([snap.b[0], snap.b[1], snap.b[2]]); if (snap.b[3] !== D.ACT.indexOf('fly') && sim.mode === 'g' && !sim.jump) for (const o of D.OBS) { const d = ed(snap.b[0], snap.b[1], o[0], o[1]); if (d < o[2] + D.BR + 14 + 20) overlap = Math.max(overlap, o[2] + D.BR + 34 - d) } }
         if (sim.brS && sim.t > sim.brS.t0 && sim.t < sim.brS.t0 + sim.brS.dur) { const g = sim.brS.a0 + (sim.brS.a1 - sim.brS.a0) * (sim.t - sim.brS.t0) / sim.brS.dur, want = dir8(Math.atan2(Math.sin(g) * D.YS, Math.cos(g))); brN++; if (snap.b[2] !== want) brBad++ }
         for (const v of snap.ev) { if (v[0] <= evSeen) continue; evSeen = v[0]; if (v[2] === 'br' && v[13] === 1) spinN++; if (sim.st !== D.ST.FIGHT) continue; for (const b of bots) if (b.stat != null && inS(b.x, b.y, v)) b.hits.push(sim.t) }
-        for (const b of bots) { if (sim.st === D.ST.FIGHT && b.stat == null) { const B = snap.b, ang = b.s * 2.39996, r = b.s % 3 ? 220 : 420; b.x += (B[0] + Math.cos(ang) * r - b.x) * 0.05; b.y += (B[1] + Math.sin(ang) * r * 0.7 - b.y) * 0.05; b.dc[b.s % 4] += 290 * DT } if (b.stat != null && sim.st === D.ST.FIGHT) b.dc[0] += 290 * DT; sim.input(b.s, [++b.sq, b.x, b.y, 0, 1, 80, b.dc.map(Math.round), 0, 0, 1], wall) }
+        for (const b of bots) { if (sim.st === D.ST.FIGHT && b.stat == null) { const B = snap.b, ang = b.s * 2.39996, r = b.s % 3 ? 220 : 420; b.x += (B[0] + Math.cos(ang) * r - b.x) * 0.05; b.y += (B[1] + Math.sin(ang) * r * 0.7 - b.y) * 0.05; b.dc[b.s % 4] += MD * DT } if (b.stat != null && sim.st === D.ST.FIGHT) b.dc[0] += MD * DT; sim.input(b.s, [++b.sq, b.x, b.y, 0, 1, 80, b.dc.map(Math.round), 0, 0, 1], wall) }
         sim.step(DT, wall)
     }
     const T = sim.endAt || sim.t
