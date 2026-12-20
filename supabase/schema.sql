@@ -12745,6 +12745,8 @@ begin
     if public._ops_gate('dungeon', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
     md := public._wb_mode(env0);
     if not (md = 'all' or (md = 'tester' and p.role in ('tester', 'gm'))) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    -- 最低用戶端版本（'wb'.cv = { prod, beta }）：古龍的戰場協定改版時，舊版頁面不能進入新版伺服器的場次
+    if coalesce((public._client() ->> 'v')::integer, 0) < coalesce((c -> 'cv' ->> env0)::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'cv'); end if;
     if not public._wb_need(uid) then return jsonb_build_object('ok', false, 'reason', 'need'); end if;
     select * into e from public.wb_events where id = public._wb_cur(env0) for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
