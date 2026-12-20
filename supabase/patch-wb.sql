@@ -20,6 +20,8 @@ insert into public.game_config (k, v) values ('wb', '{"on":{"prod":"off","beta":
 -- 2026-12-20 難度基準改為「約 20 名正常裝備的玩家認真打」（創辦人）：生命＝perHp × 20 × (人數 ÷ 20)^0.5，至少按 10 人算；已有設定的資料庫在這裡更新這幾個值
 update public.game_config set v = jsonb_set(v, '{sim}', coalesce(v -> 'sim', '{}'::jsonb) || '{"perHp":200000,"hpN":20,"hpExp":0.5,"minN":10,"vuCrash":12}'::jsonb)
     where k = 'wb' and coalesce((v -> 'sim' ->> 'hpN')::integer, 0) <> 20;
+-- 2026-12-20 世界 BOSS v2（Beta）：活動時段 20:00～21:00（開戰後 3275 秒；古龍還活著就能進場，最後 75 秒不再收新人）。只給 Beta 站（見 _wb_sim）
+update public.game_config set v = v || '{"sim2":{"limit":3275,"late":3200}}'::jsonb where k = 'wb' and not (v ? 'sim2');
 
 create table if not exists public.wb_keys (
     id         bigint generated always as identity primary key,
@@ -81,15 +83,23 @@ create or replace function public._wb_mode(p_env text) returns text
 language sql stable security definer set search_path = '' as $$
     select coalesce(case when jsonb_typeof(c -> 'on') = 'object' then c -> 'on' ->> p_env else c ->> 'on' end, 'off') from (select public._wb_cfg() as c) x
 $$;
--- 下一場每週場次的開場時間（台灣時間 dow hh:mm；正在進行的時段內回傳這一場）
-create or replace function public._wb_next(p_now timestamptz) returns timestamptz
+-- 這一站場次的模擬設定：'wb'.sim；Beta 站另外疊上 'wb'.sim2（2026-12-20 世界 BOSS v2：活動時段 20:00～21:00、隨時可以進場——
+--   Beta 和內測服共用這個資料庫，內測服還是第一版，所以 v2 的時段只放在 sim2，正式上線時再搬進 sim）
+create or replace function public._wb_sim(p_env text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    with c as (select public._wb_cfg() as v),
+    select coalesce(c -> 'sim', '{}'::jsonb) || case when p_env = 'beta' and jsonb_typeof(c -> 'sim2') = 'object' then c -> 'sim2' else '{}'::jsonb end from (select public._wb_cfg() as c) x
+$$;
+-- 下一場每週場次的開場時間（台灣時間 dow hh:mm；正在進行的時段內回傳這一場）
+create or replace function public._wb_next(p_now timestamptz, p_env text) returns timestamptz
+language sql stable security definer set search_path = '' as $$
+    with c as (select public._wb_cfg() as v, public._wb_sim(p_env) as s),
          k as (select coalesce((v ->> 'dow')::integer, 0) as dow, coalesce((v ->> 'hh')::integer, 20) as hh, coalesce((v ->> 'mm')::integer, 0) as mm,
-                      coalesce((v -> 'sim' ->> 'gather')::integer, 300) + coalesce((v -> 'sim' ->> 'intro')::integer, 25) + coalesce((v -> 'sim' ->> 'limit')::integer, 900) + 300 as span from c),
+                      coalesce((s ->> 'gather')::integer, 300) + coalesce((s ->> 'intro')::integer, 25) + coalesce((s ->> 'limit')::integer, 900) + 300 as span from c),
          d as (select (date_trunc('day', p_now at time zone 'Asia/Taipei') + make_interval(days => g, hours => k.hh, mins => k.mm)) at time zone 'Asia/Taipei' as t, k.span, k.dow, g from k, generate_series(-1, 7) g)
     select min(d.t) from d where extract(dow from d.t at time zone 'Asia/Taipei')::integer = d.dow and d.t + make_interval(secs => d.span) > p_now
 $$;
+create or replace function public._wb_next(p_now timestamptz) returns timestamptz
+language sql stable security definer set search_path = '' as $$ select public._wb_next(p_now, 'prod') $$;
 create or replace function public._wb_need(p_uid uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
     with n as (select public._wb_cfg() -> 'need' as v)
@@ -99,7 +109,7 @@ $$;
 -- 這一站目前相關的場次：還沒結束的最早一場；沒有就 null
 create or replace function public._wb_cur(p_env text) returns uuid
 language sql stable security definer set search_path = '' as $$
-    select e.id from public.wb_events e where e.env = p_env and e.state in ('sched', 'open', 'run') and e.t0 > now() - interval '40 minutes' order by e.t0 limit 1
+    select e.id from public.wb_events e where e.env = p_env and e.state in ('sched', 'open', 'run') and e.t0 > now() - interval '80 minutes' order by e.t0 limit 1 -- v2 的場次最長約 1 小時
 $$;
 create or replace function public._wb_hex(p text) returns text
 language sql immutable set search_path = '' as $$ select left(encode(sha256(convert_to(p, 'UTF8')), 'hex'), 32) $$;
@@ -120,9 +130,9 @@ begin
     if found then
         ev := jsonb_build_object('id', e.id, 't0', floor(extract(epoch from e.t0) * 1000), 'kind', e.kind, 'state', e.state, 'st', case when e.st_at > now() - interval '30 seconds' then e.st end,
             'n', (select count(*) from public.wb_joins j where j.ev = e.id), 'joined', exists (select 1 from public.wb_joins j where j.ev = e.id and j.user_id = uid),
-            'gather', coalesce((e.cfg ->> 'gather')::integer, 300), 'intro', coalesce((e.cfg ->> 'intro')::integer, 25), 'late', coalesce((e.cfg ->> 'late')::integer, 600));
+            'gather', coalesce((e.cfg ->> 'gather')::integer, 300), 'intro', coalesce((e.cfg ->> 'intro')::integer, 25), 'late', coalesce((e.cfg ->> 'late')::integer, 600), 'limit', coalesce((e.cfg ->> 'limit')::integer, 900));
     end if;
-    return jsonb_build_object('ok', true, 'on', true, 'now', floor(extract(epoch from clock_timestamp()) * 1000), 'next', floor(extract(epoch from public._wb_next(now())) * 1000),
+    return jsonb_build_object('ok', true, 'on', true, 'now', floor(extract(epoch from clock_timestamp()) * 1000), 'next', floor(extract(epoch from public._wb_next(now(), env0)) * 1000),
         'pre', coalesce((c ->> 'pre')::integer, 3600), 'cap', coalesce((c ->> 'cap')::integer, 50), 'can', public._wb_need(uid), 'ev', ev,
         'claim', coalesce((select jsonb_agg(r.ev order by x.t0) from public.wb_rewards r join public.wb_events x on x.id = r.ev where r.user_id = uid and r.claimed_at is null and x.env = env0 and x.ended_at > now() - interval '7 days'), '[]'::jsonb),
         'tester', env0 = 'beta' and p.role in ('tester', 'gm'));
@@ -278,9 +288,9 @@ begin
     if p_what = 'sched' then
         update public.wb_events set state = 'void', ended_at = now() where env = env0 and ((state = 'sched' and t0 < now() - interval '4 minutes') or (state in ('open', 'run') and coalesce(st_at, t0) < now() - interval '5 minutes' and t0 < now() - interval '5 minutes'));
         if public._wb_mode(env0) <> 'off' then -- 每週場：開場前 10 分鐘建立
-            t := public._wb_next(now());
+            t := public._wb_next(now(), env0);
             if t is not null and t - now() < interval '10 minutes' and t > now() - interval '4 minutes' then
-                insert into public.wb_events (env, kind, t0, cfg) values (env0, 'weekly', t, coalesce(c -> 'sim', '{}'::jsonb)) on conflict (env, t0) do nothing;
+                insert into public.wb_events (env, kind, t0, cfg) values (env0, 'weekly', t, public._wb_sim(env0)) on conflict (env, t0) do nothing;
             end if;
         end if;
         -- 'open' 但還沒有人進場、開場不到 4 分鐘：服務在「登記金鑰鏈 → 裂隙打開」之間重啟（沒有存檔點），可以重新接手，不要讓這一場作廢
@@ -360,7 +370,7 @@ end $$;
 -- 測試玩家／GM（只限 Beta 站）：排一場測試場。p_in：幾秒後開裂隙（20～900）；p_gather：集結幾秒（10～300）。同時只能有一場還沒結束的場次。
 create or replace function public.wb_test(p_in integer, p_gather integer default 30) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare uid uuid := auth.uid(); p public.profiles; c jsonb := public._wb_cfg(); e uuid;
+declare uid uuid := auth.uid(); p public.profiles; c jsonb := public._wb_cfg(); sm jsonb := public._wb_sim('beta'); e uuid;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -370,18 +380,18 @@ begin
     perform pg_advisory_xact_lock(7742006);
     if public._wb_cur('beta') is not null then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
     -- 不影響每週的正式場次：演練場整場（集結＋登場＋15 分鐘＋結算）要在下一場正式場次的預告開始前結束
-    if public._wb_next(now()) - make_interval(secs => coalesce((c ->> 'pre')::integer, 3600)) < now() + make_interval(secs => least(greatest(coalesce(p_in, 60), 20), 900) + least(greatest(coalesce(p_gather, 30), 10), 300) + 25 + coalesce((c -> 'sim' ->> 'limit')::integer, 900) + 120) then
+    if public._wb_next(now(), 'beta') - make_interval(secs => coalesce((c ->> 'pre')::integer, 3600)) < now() + make_interval(secs => least(greatest(coalesce(p_in, 60), 20), 900) + least(greatest(coalesce(p_gather, 30), 10), 300) + 25 + coalesce((sm ->> 'limit')::integer, 900) + 120) then
         return jsonb_build_object('ok', false, 'reason', 'soon');
     end if;
     insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + make_interval(secs => least(greatest(coalesce(p_in, 60), 20), 900)),
-        coalesce(c -> 'sim', '{}'::jsonb) || jsonb_build_object('gather', least(greatest(coalesce(p_gather, 30), 10), 300),
+        sm || jsonb_build_object('gather', least(greatest(coalesce(p_gather, 30), 10), 300),
             'bots', least(greatest(coalesce((c ->> 'testBots')::integer, 0), 0), 45)), uid) returning id into e; -- bots：演練同伴（服務扮演的玩家，不會有獎勵），人數在設定的 testBots
 
     insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_test', uid, jsonb_build_object('ev', e, 'in', p_in, 'gather', p_gather));
     return jsonb_build_object('ok', true, 'id', e);
 end $$;
 
-revoke all on function public._wb_cfg(), public._wb_mode(text), public._wb_next(timestamptz), public._wb_need(uuid), public._wb_cur(text), public._wb_hex(text), public._wb_roll(text, integer, integer, text), public._wb_settle(uuid, jsonb),
+revoke all on function public._wb_cfg(), public._wb_mode(text), public._wb_sim(text), public._wb_next(timestamptz), public._wb_next(timestamptz, text), public._wb_need(uuid), public._wb_cur(text), public._wb_hex(text), public._wb_roll(text, integer, integer, text), public._wb_settle(uuid, jsonb),
     public.wb_info(), public.wb_join(), public.wb_svc(text, jsonb), public.wb_claim(uuid, integer, jsonb), public.wb_test(integer, integer) from public, anon, authenticated;
 grant execute on function public.wb_info(), public.wb_join(), public.wb_claim(uuid, integer, jsonb), public.wb_test(integer, integer) to authenticated;
 grant execute on function public.wb_svc(text, jsonb) to anon; -- 伺服器服務用 publishable key 呼叫；真正的身分是請求標頭裡的專用金鑰

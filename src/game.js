@@ -377,7 +377,7 @@ const spinTxt = (lv) => `迴旋斬範圍 +${fmtSt(+(SPIN_MR * lv * 100).toFixed(
 let ac = null, master = null
 const sfxBuf = {}, sfxLast = {}
 const SFX = ['hit', 'sword-fight', 'hurt-man', 'death-man', 'monster-death', 'monster-landing', 'heavy-slash', 'roll']
-const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm' } // soul：招魂師介面的情境音樂（打開招魂師才載入）
+const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
 const bgmEl = {}; let bgmNow = null
 // v1.13.1 音訊：遊戲音訊全關（靜音，或音樂與音效音量都是 0）時，不建立、不恢復音訊環境，背景音樂不播，不去搶手機的播放權（不打斷玩家自己的音樂）。
 //   Beta 曾把 navigator.audioSession 設成 ambient（和其他 App 的音樂混播），但 ambient 會跟著 iPhone 的靜音開關：靜音模式下遊戲音樂與音效全部消失、
@@ -402,6 +402,9 @@ function auAdd(n) {
     if (auQ.length >= AU_MAX) { const o = auQ.shift(); try { o.stop() } catch (_) { } } // stop 之後 onended 會照常觸發並斷開
     auQ.push(n)
 }
+// 只有某些場景才用的音效（例如世界 BOSS 的 wb-*）：進場前才下載解碼，不放進開場就載的 SFX
+const sfxReq = {}
+function sfxLoad(names) { if (!ac) initAudio(); if (!ac) return; for (const n of names) { if (sfxBuf[n] || sfxReq[n]) continue; sfxReq[n] = 1; fetch(`assets/audio/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf[n] = buf }).catch(() => { sfxReq[n] = 0 }) } }
 function sfx(name, vol = 1, gap = 0.06, rate = 1) {
     if (!ac || !sfxBuf[name]) return
     const now = ac.currentTime; if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now
@@ -19542,7 +19545,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
     } catch (x) { console.warn('wb_claim', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
-    $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
+    $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
     enterTown, chatLine, noFn, isTester, FONT, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,

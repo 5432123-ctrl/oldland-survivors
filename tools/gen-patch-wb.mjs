@@ -1,6 +1,6 @@
 // 資料庫更新檔：世界 BOSS「血月降臨」（PLAN-006）
 //   node tools/gen-patch-wb.mjs [線上目前的版本 commit=ff77819]
-//   → supabase/patch-wb.sql            schema.sql 的 @wb-begin～@wb-end 整段：game_config 'wb'（正式站 off、Beta tester）、4 張資料表、13 個函式
+//   → supabase/patch-wb.sql            schema.sql 的 @wb-begin～@wb-end 整段：game_config 'wb'（正式站 off、Beta tester）、4 張資料表、15 個函式（v2 加 _wb_sim 與兩個參數的 _wb_next）
 //     supabase/patch-wb-rollback.sql   還原：移除函式與設定；資料表保留（場次與獎勵紀錄不刪，之後重新套用會接續）
 // 只新增、不修改任何既有函式或資料表：內測服與 Beta 共用同一個資料庫，套用後內測服（wb.on.prod = off）完全照舊。
 // PGlite 演練：線上版本＋更新檔（兩次）＝新版 schema 的函式與權限；還原（兩次）＝線上版本的函式；還原後再套用 → 回到新版。
@@ -20,7 +20,7 @@ const fnList = async (B) => (await B.db.query(`select p.proname || '(' || pg_get
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map((r) => `${r.sig} ${r.h} ${r.a}${r.u}${r.pb}`).join('\n')
 const N = await boot({ sql: [S, L] }), want = await fnList(N)
 const wbF = (await N.db.query(`select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname ~ '^_?wb_' order by 1`)).rows.map((r) => r.sig)
-if (wbF.length !== 13) throw new Error('世界 BOSS 函式數量不是 13：' + wbF.length)
+if (wbF.length !== 15) throw new Error('世界 BOSS 函式數量不是 15：' + wbF.length)
 const head = (t) => `-- OLDLAND Survivors 資料庫更新：世界 BOSS「血月降臨」（PLAN-006）${t}。由 tools/gen-patch-wb.mjs 產生，請勿手動修改。\n-- 在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行（可重複執行）。不改任何存檔、信件、帳號資料，不修改任何既有函式。\n`
 const patch = head('') + `-- 套用後：正式站（內測服）關閉、Beta 站只開放測試玩家／GM。伺服器服務的金鑰另外用 node tools/worldboss/wb-key.mjs 產生（只存雜湊）。\n\n` + sec + '\n'
 const rollback = head('的還原') + `-- 移除世界 BOSS 的函式與設定；wb_keys／wb_events／wb_joins／wb_rewards 四張資料表保留（紀錄不刪）。\n\n`

@@ -61,12 +61,14 @@ const A = await mk(), B = await mk(), C = await mk(), P = await mk('player'), N 
     r = await call(A.u, A.d, 'wb_test', { p_in: 20 }, PROD); ok(r.reason === 'off', '正式站不能排測試場', r)
 }
 // ── 4. 測試場：排程 → 開場 → 進場
+// 每週場移到三天後：測試場要整段（v2 約一小時）排在下一個每週場的預告之前，不然離週日晚上太近時會被擋（'soon'），測試就跟著現在的時間變
+await db.query(`update public.game_config set v = v || jsonb_build_object('dow', (extract(dow from now() at time zone 'Asia/Taipei')::int + 3) % 7) where k = 'wb'`)
 let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomBytes(16).toString('hex')
 {
     let r = await call(A.u, A.d, 'wb_test', { p_in: 20, p_gather: 10 }); ok(r.ok && r.id, '測試玩家排一場測試場', r); EV = r.id
     r = await call(B.u, B.d, 'wb_test', { p_in: 20 }); ok(r.reason === 'busy', '同時只能有一場', r)
     let s = await svc(KP, 'sched'); ok(s.ok && s.ev === null, '正式站的金鑰看不到 Beta 的場次', s)
-    s = await svc(KB, 'sched'); ok(s.ok && s.ev && s.ev.id === EV && s.ev.left > 10 && s.ev.left <= 20 && s.sim.gather === 10 && s.sim.limit === 900, '服務看到場次與這一場的設定', s)
+    s = await svc(KB, 'sched'); ok(s.ok && s.ev && s.ev.id === EV && s.ev.left > 10 && s.ev.left <= 20 && s.sim.gather === 10 && s.sim.limit === 3275 && s.sim.late === 3200, '服務看到場次與這一場的設定（Beta：v2 的活動時段 sim2）', s)
     r = await call(A.u, A.d, 'wb_join'); ok(r.reason === 'early', '時間還沒到不能進場', r)
     ok((await svc(KB, 'open', { id: EV, secret: 'zz', anchor: ANCHOR })).reason === 'bad', '金鑰格式不對不收')
     ok((await svc(KP, 'open', { id: EV, secret: SECRET, anchor: ANCHOR })).reason === 'none', '別的站的金鑰不能開這一場')
@@ -137,6 +139,7 @@ let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomB
     await db.query(`update public.game_config set v = v || jsonb_build_object('dow', $1::int, 'hh', $2::int, 'mm', $3::int) where k = 'wb'`, [t.d, t.h, t.m])
     let s = await svc(KP, 'sched'); ok(s.ok && s.ev && s.ev.kind === 'weekly' && s.ev.left > 180 && s.ev.left <= 300, '開場前 10 分鐘內自動建立每週場', s.ev)
     const s1 = await svc(KP, 'sched'); ok(s1.ev.id === s.ev.id, '重複詢問不會多建')
+    ok(s1.sim && s1.sim.limit === 900 && s1.sim.late === 600, '正式站（內測服）的每週場還是第一版的時段：Beta 的 sim2 不影響它', s1.sim)
     { const o1 = await svc(KP, 'open', { id: s.ev.id, secret: 'ab'.repeat(24), anchor: 'cd'.repeat(16), hz: 8 }); const s2 = await svc(KP, 'sched'); ok(o1.ok && s2.ev && s2.ev.id === s.ev.id, '服務在裂隙打開前重啟：還沒有人進場的場次可以重新接手', s2.ev) }
     { const t = await call(A.u, A.d, 'wb_test', { p_in: 20, p_gather: 10 }, BETA); ok(t.reason === 'soon' || t.reason === 'busy', '正式場次快開始時不能排演練場（不影響正式排程）', t) }
     const E2 = s.ev.id, sec2 = crypto.randomBytes(24).toString('hex')
