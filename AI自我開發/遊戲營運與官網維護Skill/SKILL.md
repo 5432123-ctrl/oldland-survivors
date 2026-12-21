@@ -118,6 +118,7 @@ const g = fs.readFileSync('src/game.js', 'utf8'); const i = g.indexOf('const CIN
 
 ## 修訂紀錄
 
+- 2026-12-21：v1.20.3「血月古龍狩獵寶箱・首次參戰紀念寶箱」（PATCH、`update`）照〈六〉同步官網（`data/*.js?v=19`）。`OLDLAND-Web` 停在別人的 `feature/privacy-pages` 分支，改用乾淨的 `OLDLAND-Web-main`（main）快轉後同步，不動對方分支。不重啟的更新公告寫「回村莊點『新版本・更新』」即可：更新提示本來就只在村莊與登入畫面出現，不會中斷戰鬥或自動狩獵。
 - 2026-12-19：v1.19.0「全新自動狩獵・每日免費 60 分鐘」（MINOR、`major`＋`popup`）照〈六〉同步官網：新專題頁 `updates/hunt.html`（由 castle.html 複製，改 data-id、title、OG）、首頁加導覽「自動狩獵」與介紹區（`#hunt`，圖片直接用遊戲站的實機截圖）、操作表與常見問題各一條、`main.css?v=9`、`data/*.js?v=15`；頁尾「預計 12/18 開放」改為「封測進行中」。實機素材用新工具 `tools/hunt-shots.mjs`（PGlite＋無頭 Chrome；注意無頭軟體繪圖在戰鬥中把 DPR 切到 3 會卡死，手機畫面用 DPR 2 擷取）。官網工作資料夾在另一分支時，用 `git worktree add` 從 origin/main 另開一份，不動對方分支。
 - 2026-12-19：v1.18.9「手機操作升級・甩動翻滾與首領方向提示」（PATCH、`update`）照〈六〉同步官網（`data/*.js` 的 `?v=13`）。官網資料夾當時停在另一個工作階段的 `feature/privacy-pages` 分支，第一次推送沒上線；確認該分支只比 main 多這一筆後快轉 main。〈六〉第 5 步補上「推送前確認分支、推完看正式網址」。
 - 2026-12-15：〈七〉補上行銷素材（12-14 音訊與批次錄影；12-15 XD-006 新手階段的演出腳本、真實出征與掉落、隔離後台準備資產的方式、回城補領的時序問題、配樂分軌、逐格驗收）。
