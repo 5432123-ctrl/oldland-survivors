@@ -2574,3 +2574,22 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 @media (pointer: coarse) { .ctab { padding: 5px 8px; font-size: 13px; } .dmchip { padding: 4px 10px; } #chFlt .cf { padding: 8px; } }
 @media (max-width: 620px) { .ctab { padding: 4px 6px; font-size: 12px; } .cto { max-width: 6em; padding: 0 8px; font-size: 12px; } }
 @media (max-height: 460px) { #chat.open #chatLog { max-height: 34vh; } #bchat .ctab { padding: 2px 7px; font-size: 11.5px; } #bchat.w .ctabs { display: none; } .bcrow .cto { height: 34px; } }
+
+/* ---------- 鐵匠：一鍵強化到安定值、紫色以上超過安定值的確認視窗（2026-12-21） ---------- */
+.fr .btn.fsafe1 { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 10px; font-size: 13.5px; background: linear-gradient(#3d5a34, #263a20); border-color: #8fe08a99; }
+.fr .btn.fsafe1 small { font-size: 10.5px; color: #cfe8c4; font-weight: normal; }
+.fr .btn.fsafe1:disabled small { color: #8a8270; }
+.fcfm { justify-content: space-between; }
+.fcfm .frt b { color: #ff9a7a; }
+.fcfmb { display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; }
+.fcfm-it { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.fcfm-it span b { color: #ffd766; }
+.fcfm-r { display: flex; gap: 14px; flex-wrap: wrap; } .fcfm-r .ok { color: #8fe08a; } .fcfm-r .bad { color: #ff6a5a; }
+.fcfm .fwarn { text-align: left; line-height: 1.45; font-size: 12px; }
+.fcfm-bs { color: #f0d999; font-size: 11.5px; }
+.fcfm-btns { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.fcfm-btns .btn { min-height: 38px; padding: 4px 12px; }
+.fcfm-btns .btn.arm { background: #7a2414; border-color: #ffb07a; }
+#forgeWin.flat .fcfmb { font-size: 16px; gap: 10px; } #forgeWin.flat .fcfm-it { font-size: 18px; } #forgeWin.flat .fcfm .fwarn { font-size: 15px; } #forgeWin.flat .fcfm-bs { font-size: 14px; }
+#forgeWin.flat .fcfm-btns .btn { min-height: 46px; font-size: 17px; } #forgeWin.flat .fcfm .frt b { font-size: 16px; }
+#forgeWin.flat .fr .btn.fsafe1 { font-size: 15px; min-height: 46px; } #forgeWin.flat .fr .btn.fsafe1 small { font-size: 12px; }

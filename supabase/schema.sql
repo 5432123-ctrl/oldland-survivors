@@ -9192,7 +9192,8 @@ begin
         if it is not null then
             put := public._loot_put(d, it, 1, lc, mi); d := put -> 'd'; mi := put -> 'mi';
             perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'drop', 'k', it, 'u', coalesce(put -> 'us' -> 0, put -> 'mu' -> 0), 'ref', jsonb_build_object('raid', p_room, 'boss', r.boss))));
-            if q >= 2 then bc := public._bc_add(uid, 'drop', 'r:' || p_room || ':' || uid, jsonb_build_object('k', it, 'q', q, 'src', 'raid', 'dg', b ->> 'dg', 'df', (b ->> 'df')::integer)); end if;
+            -- 世界廣播的來源是團本首領（rb）：dg／df 只是團本借用的掉落池（哥布林之夜・地獄），寫進廣播會顯示成錯的副本（2026-12-21 修正）
+            if q >= 2 then bc := public._bc_add(uid, 'drop', 'r:' || p_room || ':' || uid, jsonb_build_object('k', it, 'q', q, 'src', 'raid', 'rb', r.boss)); end if;
         end if;
         for bx in select x from jsonb_array_elements(bag) t(x) loop
             put := public._loot_put(d, bx ->> 0, (bx ->> 1)::integer, lc, mi); d := put -> 'd'; mi := put -> 'mi';

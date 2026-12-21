@@ -16,7 +16,7 @@ const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (
 const mkSave = (o = {}) => ({ ep: 1, gold: 0, bag: Array(C.bag).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {}, ...o })
 const q = (k) => C.items[k].q
 const cfgOf = async (uid) => db.transaction(async (tx) => { await tx.query(`select set_config('request.jwt.sub', $1, true)`, [uid || '']); return (await tx.query(`select public._cfg() as c`)).rows[0].c })
-const RANGE = { elite: [[0, 1], [0, 1, 2], [2]], king: [[1, 2], [1, 2, 3], [2, 3]], lord: [[1, 2], [2, 3], [2, 3, 4]] } // 使用者定的品質範圍
+const RANGE = { elite: [[0, 1], [1, 2], [2]], king: [[1, 2], [1, 2, 3], [2, 3]], lord: [[1, 2], [2, 3], [2, 3, 4]] } // 使用者定的品質範圍（2026-12-21：困難不掉白裝，CFG.qr）
 
 await db.query(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`)
 const P = await user('player@example.com'), T = await user('tester@example.com'), T2 = await user('tester2@example.com'), GM = await user('gm@example.com')
@@ -28,7 +28,7 @@ await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 ok(C.v >= 14 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 12：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
 { // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]；小瑪莉是每次轉動各品質所有格子的合計
   // v16（Beta，副本節奏加速）：王與終局王的紫、紅依每小時產量校準（王 困難紫 0.2→0.1、地獄紫 0.5→0.3；終局王 困難紫 0.5→0.3、地獄紫 1→0.6、紅 0.2→0.1），等使用者確認
-    const SPEC = { pe: [[10, 1, 0, 0, 0], [2, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.1, 0], [0, 0, 2, 0.3, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.3, 0], [0, 0, 5, 0.6, 0.1]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
+    const SPEC = { pe: [[10, 1, 0, 0, 0], [0, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.1, 0], [0, 0, 2, 0.3, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.3, 0], [0, 0, 5, 0.6, 0.1]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
     const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9)
     for (const t of ['pe', 'pk', 'pl']) ok(SPEC[t].every((row, d) => eq(row, C[t][d].slice(0, 5)) && !C[t][d][5]), `${t} 和指定的機率表完全相同`, C[t])
     for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
