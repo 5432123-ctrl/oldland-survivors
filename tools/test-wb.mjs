@@ -121,7 +121,7 @@ let EV, SECRET = crypto.randomBytes(24).toString('hex'), ANCHOR = crypto.randomB
     const rw = (await db.query(`select w.tier, w.titles, w.gear, w.bag, w.heart, j.slot from public.wb_rewards w join public.wb_joins j on j.ev = w.ev and j.user_id = w.user_id where w.ev = $1 order by j.slot`, [EV])).rows
     ok(rw.length === 2 && rw[0].tier === 3 && rw[1].tier === 2, '獎勵只有 2 筆', rw.map((x) => [x.slot, x.tier, x.gear.length, x.bag]))
     ok(JSON.stringify(rw[0].titles.sort()) === '["dmg","last"]' && JSON.stringify(rw[1].titles.sort()) === '["mech","res"]', '稱號記在對的人身上', rw.map((x) => x.titles))
-    ok(rw.every((x) => x.bag.some((b) => b[0] === 'stone' && b[1] >= 6 && b[1] <= 10) && x.bag.some((b) => b[0] === 'purse2')), '兩個部位寶箱的強化石（各 3～5）＋錢袋', rw[0].bag)
+    ok(rw.every((x) => x.bag.some((b) => b[0] === 'stone' && b[1] >= 6 && b[1] <= 10)) && rw.filter((x) => x.bag.some((b) => b[0] === 'purse2')).length === 1, '兩個部位寶箱的強化石（各 3～5）；錢袋只有最高貢獻（Beta 開了血月古龍狩獵寶箱，見 test-wbc）', rw.map((x) => x.bag))
     ok(rw.filter((x) => x.heart).length === 1, '血月之心只有一件')
     { const b = (await db.query(`select env, kind, data from public.world_bc where ukey = $1`, ['wb:' + EV])).rows; ok(b.length === 1 && b[0].env === 'beta' && b[0].kind === 'wb' && b[0].data.c === 2 && b[0].data.t === 640 && typeof b[0].data.n === 'string' && s.bc > 0 && s2.bc == null, '擊殺的全服廣播：一則、只在這一站、帶人數／時間／血月之心得主', b[0]) }
     ok((await q1(`select secret from public.wb_events where id = $1`, [EV])).secret === null, '結束後清掉場次密鑰')

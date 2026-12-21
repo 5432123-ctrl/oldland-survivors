@@ -6,6 +6,7 @@
 # 在 VPS 的 /root/lt-db（放 wb-db-load.mjs、本檔、supabase/schema.sql 與 loot.sql）：
 #   sh wb-db-load.sh up            建測試資料庫、安裝 pg 模組、建 100 個測試角色
 #   sh wb-db-load.sh run 20 old    跑一場（人數、old = 舊版同時領獎／new = 伺服器排隊錯峰）
+#   sh wb-db-load.sh peak 100 flow 120   尖峰混合負載（peak-load.mjs；要 flow.js 放在同一個資料夾；NU=200 sh wb-db-load.sh up 建 200 個角色）
 #   sh wb-db-load.sh down          刪除容器與資料
 set -eu
 cd "$(dirname "$0")"
@@ -32,10 +33,11 @@ up)
 	docker run -d --name $PG --cpus $CPU --memory $MEM -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=lt postgres:17-alpine $OPT >/dev/null
 	for i in $(seq 30); do docker exec $PG pg_isready -q && break; sleep 1; done; sleep 2
 	[ -d node_modules/pg ] || docker run --rm -v "$(pwd)":/w -w /w node:22-alpine sh -c 'npm init -y >/dev/null && npm i pg@8 >/dev/null'
-	: > stat.log; drv --setup 100; sh "$0" watch </dev/null >/dev/null 2>&1 & ;;
+	: > stat.log; drv --setup ${NU:-100}; sh "$0" watch </dev/null >/dev/null 2>&1 & ;;
 watch) watch ;;
 run) drv --run "${2:-20}" --mode "${3:-old}" --pool "${4:-15}" ;;
+peak) docker run --rm --network host --cpus 0.5 --memory 256m -v "$(pwd)":/w -w /w node:22-alpine node peak-load.mjs --db $URL --peak "${2:-50}" --mode "${3:-off}" --secs "${4:-120}" --pool "${5:-15}" ;;
 steady) drv --steady "${2:-20}" --secs "${3:-180}" --every "${4:-10}" --pool "${5:-15}" ;;
 down) docker rm -f $PG >/dev/null 2>&1 || true; echo 已刪除測試資料庫 ;;
-*) echo "用法：[SPEC=small] sh wb-db-load.sh up | run <人數> <old|new> [連線池] | steady <人數> <秒> <每幾秒存檔> [連線池] | down"; exit 1 ;;
+*) echo "用法：[SPEC=small] sh wb-db-load.sh up | run <人數> <old|new> [連線池] | peak <人數> <off|flow> [秒] [連線池] | steady <人數> <秒> <每幾秒存檔> [連線池] | down"; exit 1 ;;
 esac
