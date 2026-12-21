@@ -53,6 +53,7 @@ window.OL_HUNT_MK = (E) => {
         if (E.G.duel && !E.G.duel.end) { const R = E.G.duel, de = Math.hypot(p.x - R.x, (p.y - R.y) / 0.8); if (de > R.R - 34) return go(R.x, R.y) } // 王城決鬥：留在槍陣裡（走出去會被刺傷）
         const C4 = E.G.c4
         if (C4) { // 第四章（凜冬熔爐）
+            const H = E.G.telegraphs.find((t) => t.half && t.t < t.life && tgIn(t, p.x, p.y, 20)); if (H) { const ux = Math.cos(H.a), uy = Math.sin(H.a), u = (p.x - H.x) * ux + (p.y - H.y) * uy; return go(p.x - ux * (u + 45), p.y - uy * (u + 45)) } // 霜火天裂：越過裂縫到另一半（只越過一點，第二段才回得來）
             if (C4.safe && C4.safe.pts.length) { let z = null, zd = 1e9; for (const s of C4.safe.pts) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z && zd > 14) return go(z.x, z.y); if (z) { AI.hold = 1; return 1 } } // 凜冬審判：躲進冰柱的影子或噴氣孔
             const a = b && b.mb && b.mb.act
             if (a && a.k === 'fstorm' && C4.pil.length) { // 暴風雪之矛：站到冰柱背後（冰矛撞碎冰柱 → 獵首者暈眩）
