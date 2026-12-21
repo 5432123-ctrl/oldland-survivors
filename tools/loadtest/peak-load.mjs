@@ -39,7 +39,7 @@ if (us.length < N) { console.error(`測試角色只有 ${us.length} 個，先 --
 const P = us.slice(0, N)
 // ── 準備：寶箱開放、存檔重置成固定內容、每人一封信、一場世界 BOSS 場次
 await q(`update public.game_config set v = jsonb_set(v, '{chest,on,prod}', '"all"') where k = 'wb' and v ? 'chest'`)
-await q(`update public.game_config set v = (v || jsonb_build_object('lv', 0, 'a1', $1::int, 'a2', $2::int)) - 'until' where k = 'flow'`, [+arg('a1', 8), +arg('a2', 14)]) // 自動判斷的門檻（連線池 15：一半以上在跑＝繁忙、幾乎全滿＝過載）
+await q(`update public.game_config set v = (v || jsonb_build_object('lv', 0, 'a1', $1::int, 'a2', $2::int)) - 'until' where k = 'flow'`, [+arg('a1', 8), +arg('a2', 13)]) // 自動判斷的門檻（連線池 15：一半以上在跑＝繁忙、幾乎全滿＝過載）
 for (let i = 0; i < N; i++) await q(`update public.saves set data = $2, rev = rev + 1 where user_id = $1`, [P[i].id, mkSave(i, bag0(i))])
 await q(`delete from public.mails where user_id = any($1)`, [P.map((u) => u.id)])
 const mid = new Map()
@@ -48,6 +48,7 @@ await q(`update public.wb_events set state = 'done' where state <> 'done'`)
 const ev = (await q(`insert into public.wb_events (env, kind, t0, state, cfg) values ('prod', 'weekly', now() - interval '20 minutes', 'run', (select coalesce(v -> 'sim', '{}'::jsonb) from public.game_config where k = 'wb')) returning id`)).rows[0].id
 for (let i = 0; i < N; i++) await q(`insert into public.wb_joins (ev, user_id, slot, name, cls) values ($1, $2, $3, $4, 'knight')`, [ev, P[i].id, i, '壓測' + i])
 const result = { res: 'win', t: 880, n: N, brk: [1, 2], titles: { dmg: 0, mech: 1, res: 2, last: 0 }, flags: [], rows: P.map((u, i) => ({ slot: i, tier: 1 + (i % 3), sc: 3 + i * 0.01, dmg: 100000, pots: { pot_r: 10 } })) }
+const tRun = (await q(`select now() t`)).rows[0].t // 這一場開始的時間：開箱紀錄只算這一場的（同一批測試角色會跑很多場）
 const rev0 = new Map((await q(`select user_id, rev from public.saves where user_id = any($1)`, [P.map((u) => u.id)])).rows.map((r) => [r.user_id, r.rev]))
 
 // ── 量測：每個請求的延遲；資料庫每秒的 active 連線數與流量等級
@@ -103,9 +104,9 @@ for (const k of ['asset', 'play', 'bg']) { const xs = Object.values(lat).filter(
 const all = Object.values(lat).flatMap((o) => o.xs); out.rps = +(all.length / dur).toFixed(1); out.bgDeferred = dropped.n
 out.db = { activeP50: pct(samp.map((s) => s[0]), 0.5), activeP95: pct(samp.map((s) => s[0]), 0.95), activeMax: pct(samp.map((s) => s[0]), 1), lv1s: samp.filter((s) => s[1] === 1).length, lv2s: samp.filter((s) => s[1] === 2).length, samples: samp.length }
 const ids = P.map((u) => u.id)
-const logs = new Map((await q(`select user_id, count(*) n from public.wb_chest_log where user_id = any($1) and env = 'prod' group by 1`, [ids])).rows.map((r) => [r.user_id, +r.n]))
+const logs = new Map((await q(`select user_id, count(*) n from public.wb_chest_log where user_id = any($1) and env = 'prod' and at >= $2 group by 1`, [ids, tRun])).rows.map((r) => [r.user_id, +r.n]))
 const left = new Map((await q(`select s.user_id, coalesce(sum((b ->> 'n')::int) filter (where b ->> 'k' = 'wbchest'), 0) n from public.saves s left join lateral jsonb_array_elements(s.data -> 'bag') b on jsonb_typeof(b) = 'object' where s.user_id = any($1) group by 1`, [ids])).rows.map((r) => [r.user_id, +r.n]))
-const ml = new Map((await q(`select user_id, count(*) filter (where claimed_at is not null) n from public.mails where user_id = any($1) group by 1`, [ids])).rows.map((r) => [r.user_id, +r.n]))
+const ml = new Map((await q(`select user_id, count(*) filter (where claimed_at is not null and id = any($2)) n from public.mails where user_id = any($1) group by 1`, [ids, [...mid.values()]])).rows.map((r) => [r.user_id, +r.n]))
 const nowRev = new Map((await q(`select user_id, rev from public.saves where user_id = any($1)`, [ids])).rows.map((r) => [r.user_id, r.rev]))
 const chestRw = (await q(`select count(*) filter (where chest > 0) c, count(*) filter (where claimed_at is not null and chest > 0) cc from public.wb_rewards where ev = $1`, [ev])).rows[0]
 out.assets = { chestsGranted: +chestRw.c, chestsClaimed: +chestRw.cc, openedOnce: P.filter((u) => logs.get(u.id) === 1).length, openedTwice: P.filter((u) => (logs.get(u.id) || 0) > 1).length, chestLeft: P.filter((u) => left.get(u.id) > 0).length,

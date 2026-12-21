@@ -6,9 +6,9 @@ new Function(fs.readFileSync(new URL('../src/flow.js', import.meta.url), 'utf8')
 const F = globalThis.OL_FLOW
 let pass = 0, fail = 0
 const ok = (c, m) => { if (c) { pass++; console.log('✓ ' + m) } else { fail++; console.log('✗ ' + m) } }
-function mk() {
-    const C = { t: 1e6, slept: [] }
-    const f = F.make({ now: () => C.t, rand: () => 0.5, sleep: async (ms) => { C.slept.push(ms); C.t += ms } })
+function mk(rv) {
+    const C = { t: 1e6, slept: [], r: rv == null ? 0.5 : rv }
+    const f = F.make({ now: () => C.t, rand: () => C.r, sleep: async (ms) => { C.slept.push(ms); C.t += ms } })
     return { f, C }
 }
 // 分類
@@ -27,13 +27,15 @@ ok(F.cls('char_view') === 'play' && F.cls('restart_state') === 'play', '其他�
     const { f } = mk(); f.server(1)
     ok(f.level() === 1, '伺服器等級 1')
     const d = f.plan('wb_info'); ok(d >= 2000 && d <= 10000, '等級 1：背景查詢延後 2～10 秒（隨機）')
+    { const { f: g } = mk(0.3); g.server(1); ok(g.plan('wb_info') === -1, '等級 1：一半的背景查詢這一輪不問') }
     ok(f.plan('char_view') <= 400, '等級 1：一般操作最多錯開 0.4 秒')
     ok(f.plan('save_put') === 0 && f.plan('wb_chest_open') === 0, '等級 1：資產請求不延遲')
 }
 { // 伺服器等級 2：背景查詢同時最多一個，其他延後到下一輪
-    const { f, C } = mk(); f.server(2)
+    const { f, C } = mk(0.9); f.server(2)
     ok(f.plan('mail_claim') === 0, '等級 2：信件領取不延遲')
-    const d = f.plan('wb_info'); ok(d >= 10000 && d <= 40000, '等級 2：背景查詢延後 10～40 秒')
+    const d = f.plan('wb_info'); ok(d >= 10000 && d <= 40000, '等級 2：剩下的背景查詢延後 10～40 秒')
+    { const { f: g } = mk(0.5); g.server(2); ok(g.plan('wb_info') === -1, '等級 2：大部分背景查詢這一輪不問') }
     let rel; const p1 = f.run('friend_list', (tmo) => { ok(tmo === 15000, '等級 2：背景查詢 15 秒逾時'); return new Promise((r) => { rel = r }) })
     await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0))
     let dropped = false; try { await f.run('mail_count', async () => 1) } catch (e) { dropped = !!e.flow }

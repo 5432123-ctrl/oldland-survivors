@@ -4,7 +4,7 @@
 //   二、尖峰時把請求分三類：
 //       asset 資產與進度（存檔、領獎、開箱、信件領取、交易、強化、結算…）：永遠優先，不延遲、不丟棄、不自動重送（重送由各功能用同一個請求編號處理，見 cq／rid）；
 //       play  一般操作（進場、查看角色…）：小幅隨機錯開；
-//       bg    背景查詢（人數、清單、提示、排行…）：延後、隨機錯開、同時最多一個、逾時放棄，等伺服器恢復再問。
+//       bg    背景查詢（人數、清單、提示、排行…）：繁忙時一半、過載時八成五「這一輪不問」（本來就定期重問），其餘延後、隨機錯開、同時最多一個、逾時放棄。
 //   三、等級來源：伺服器（restart_state 每 45 秒本來就會問，回應裡多帶一個 flow 等級：GM 手動設定或資料庫連線數自動判斷），
 //       加上這個用戶端自己看到的延遲與失敗（伺服器還沒來得及告訴大家時也能自己先放慢）。兩者取大。沒有新增任何請求、服務或中央排隊器。
 //   四、恢復：等級降下來以後，延後的背景查詢照原本的隨機時間送出；本機的等級在 30 秒內沒有新的失敗就逐步回到 0。
@@ -40,8 +40,9 @@
             const k = cls(fn), lv = level(), t = now()
             if (k === 'bg') {
                 if (S.calm > t) return S.calm - t + rand() * 8000
-                if (lv >= 2) return S.bgIn >= 1 ? -1 : 10000 + rand() * 30000
-                if (lv === 1) return 2000 + rand() * 8000
+                // 尖峰時「少問」而不只是「晚問」：背景查詢本來就定期重問，跳過這一輪沒有損失（下一輪照常）
+                if (lv >= 2) return S.bgIn >= 1 || rand() < 0.85 ? -1 : 10000 + rand() * 30000
+                if (lv === 1) return rand() < 0.5 ? -1 : 2000 + rand() * 8000
                 return 0
             }
             if (k === 'play') return lv >= 2 ? rand() * 1500 : lv === 1 ? rand() * 400 : 0
@@ -64,9 +65,9 @@
         }
         function seen(ms, ok) {
             S.ewma = S.ewma ? S.ewma * 0.8 + ms * 0.2 : ms
-            if (ok) { if (S.ewma < 1500 && S.fail > 0) S.fail-- ; return }
+            if (ok) { if (S.ewma < 800 && S.fail > 0) S.fail--; if (S.ewma > 1200) { const n = S.ewma > 3000 ? 2 : 1; if (n > S.loc) S.loc = n; S.lastFail = now() } return } // 成功但很慢也算吃緊
             S.fail++; S.lastFail = now()
-            const n = S.fail >= 6 || S.ewma > 6000 ? 2 : S.fail >= 3 || S.ewma > 2500 ? 1 : 0
+            const n = S.fail >= 6 || S.ewma > 3000 ? 2 : S.fail >= 3 || S.ewma > 1200 ? 1 : 0
             if (n > S.loc) S.loc = n
         }
         // 重送的等待時間（full jitter）：等級越高等越久；attempt 從 0 開始

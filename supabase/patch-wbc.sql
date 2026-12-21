@@ -157,6 +157,7 @@ begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
     if not found or p.banned or p.role not in ('tester', 'gm') or public._raid_env() <> 'beta' or not public._wb_chest_ok(p.role, 'beta') then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if public._ops_gate('claim', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
     perform 1 from public.profiles where id = uid for update;
     have := (select count(*) from public.wb_tchest t where t.user_id = uid and t.opened_at is null);
     n := least(n, greatest(20 - have, 0));
@@ -203,7 +204,9 @@ grant execute on function public.wb_chest_open(integer, text), public.wb_chest_t
 --   等級＝max(營運手動設定, 自動判斷)，夾在既有的 restart_state 回應裡（每位玩家本來就每 45 秒查一次，不增加任何請求）。
 --   自動判斷：目前正在執行的資料庫查詢數（pg_stat_activity 的 active 用戶端連線）≥ a1 → 1、≥ a2 → 2。看不到別的連線（權限不足）時＝0（照常，不會誤判成過載）。
 --   手動：game_config 'flow' = { lv: 0～2, until: 時間 }（營運在活動或事故時用；過期自動失效）。
-insert into public.game_config (k, v) values ('flow', '{"a1":14,"a2":28,"lv":0}'::jsonb) on conflict (k) do nothing;
+--   門檻依隔離環境的實測（2026-12-21，連線池 15：正在執行的查詢 ≥ 8 時延遲開始上升、≥ 13 幾乎全滿）。誤判成繁忙只會讓背景查詢少問幾輪，代價很小。
+insert into public.game_config (k, v) values ('flow', '{"a1":8,"a2":13,"lv":0}'::jsonb) on conflict (k) do nothing;
+update public.game_config set v = v || '{"a1":8,"a2":13}'::jsonb where k = 'flow' and v ->> 'a1' = '14' and v ->> 'a2' = '28'; -- 第一版的預設值換成實測後的門檻（營運改過的不動）
 create or replace function public._flow_now() returns integer
 language plpgsql stable security definer set search_path = '' as $$
 declare c jsonb; m integer := 0; a integer := 0;
