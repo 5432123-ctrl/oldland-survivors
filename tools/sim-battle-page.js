@@ -227,7 +227,7 @@
         let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0, dmgBoss = 0, tMax = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
         const MARK = [3, 6, 9, 12, 15, 20], tl = {} // 各時間點（分）：戰鬥等級／累積經驗／技能強度 pl／傷害倍率 might／擊殺數／金幣／精英／寶箱
         const cumXp = () => { let s = p.xp; for (let l = 1; l < p.lvl; l++) s += g.xpNeed(l); return Math.round(s) }
-        const bs = { by: {}, bigBy: {}, on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
+        const bs = { by: {}, bigBy: {}, mbBy: {}, on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
         let taken = 0, hits = 0, maxHit = 0, maxHitT = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
@@ -251,6 +251,7 @@
                 if ((mech !== 'B' && S.dash && st.near < 46 || st.dash) && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
                 const used0 = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
                 const f0 = now0.call(performance); g.update(dt); if (now0.call(performance) - f0 > 16) slow++ // 一幀模擬超過 16ms（桌機上；手機約慢 3～5 倍）
+                if (p.hp < lastHp - 0.01 && !bs.on && G.boss && G.boss.mb && G.boss.hp > 0) { const a = G.boss.mb.act, k = a ? a.k : (G.c4 && G.c4.frT > 0 ? 'frost' : 'other'); bs.mbBy[k] = (bs.mbBy[k] || 0) + Math.round(lastHp - p.hp) } // mbBy：小王在場時的受傷（依小王的招式；other＝小怪、地面）
                 if (p.hp < lastHp - 0.01 && bs.on) { bs.taken += lastHp - p.hp; if (lastHp - p.hp >= p.maxHp * 0.12) bs.big++; const B = G.boss, k = B && B.fg ? (B.fg.act ? B.fg.act.k : '~' + (B.fg.last || '')) : B && B.mb && B.mb.act ? B.mb.act.k : 'other'; bs.by[k] = (bs.by[k] || 0) + Math.round(lastHp - p.hp); if (lastHp - p.hp >= p.maxHp * 0.12) bs.bigBy[k] = (bs.bigBy[k] || 0) + 1 } // bossBy：王戰受傷依「當時王正在放的招」分類（第四章調整用）
                 if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++; if (lastHp - p.hp > maxHit) { maxHit = lastHp - p.hp; maxHitT = G.t } if (st.pick) pickDmg += lastHp - p.hp } else if (p.hp > lastHp) healed += p.hp - lastHp
                 lastHp = p.hp; minHp = Math.min(minHp, p.hp / p.maxHp); if (p.hp < p.maxHp * 0.3) lowT += dt
@@ -273,7 +274,7 @@
             tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0, lootK: (G.loot || []).map((x) => x[0] + (x[1] > 1 ? '*' + x[1] : '')).join(',') })
         void have0
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
-        Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossBy: JSON.stringify(bs.by), bigBy: JSON.stringify(bs.bigBy), bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
+        Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossBy: JSON.stringify(bs.by), mbBy: JSON.stringify(bs.mbBy), bigBy: JSON.stringify(bs.bigBy), bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(300)
