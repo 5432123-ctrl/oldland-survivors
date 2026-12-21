@@ -129,7 +129,7 @@ const E = await event('prod', U, 'weekly')
     const id = rid()
     r = await call(P.u, P.d, 'wb_chest_open', { p_rev: b.rev, p_rid: id }, PROD)
     const gear = r.gear && r.gear[0]
-    ok(r.ok && !r.test && r.gear.length === 1 && r.rev === b.rev + 1 && cnt(r.data, 'wbchest') === 0 && cnt(r.data, gear) === 1 && r.left === 0, '開箱：扣寶箱、裝備進背包、版本 +1', { gear, q: r.q, bag: r.bag })
+    ok(r.ok && !r.test && r.gear.length === 1 && r.rev === b.rev + 1 && cnt(r.data, 'wbchest') === 0 && cnt(r.data, gear) === cnt(b.data, gear) + 1 && r.left === 0, '開箱：扣寶箱、裝備進背包、版本 +1', { gear, q: r.q, bag: r.bag })
     ok(r.bag.some((x) => x[0] === 'stone' && x[1] >= 3 && x[1] <= 5) && r.bag.some((x) => x[0] === 'purse2' && x[1] === 1), '附帶 強化石 3～5、大金幣袋 1', r.bag)
     const inst = r.data.bag.find((x) => x && x.k === gear)
     ok(inst && inst.u > 0 && r.data.bag.filter((x) => x && x.u === inst.u).length === 1 && r.data.uid >= inst.u, '裝備有自己的識別碼（u，不和背包裡其他東西重複）', inst)
@@ -201,6 +201,51 @@ const E = await event('prod', U, 'weekly')
     const gm = await mk('gm'); await setWb('{chest,on,prod}', 'tester')
     let r = await call(gm.u, gm.d, 'gm_mail_send', { p_target: 'all', p_user: null, p_sender: '營運', p_title: 't', p_body: 'b', p_items: [{ k: 'wbchest', n: 1 }] })
     ok(r._err === 400 && /wbchest locked/.test(r.message), '對全服寄寶箱：被擋', r.message)
+    await setWb('{chest,on,prod}', 'all')
+}
+// ── 8b. Beta：GM 用信件把寶箱寄給自己 → 領取進背包 → 從背包開（和正式玩家同一套流程；開出來的東西進背包）
+{
+    await setWb('{chest,on,prod}', 'off') // 和目前的共用資料庫一樣：正式站關閉、Beta 只開放測試玩家／GM
+    // 共用資料庫的掉落設定還沒有寶箱：用 schema 的合併語句補上，其他設定不變
+    const before = (await q1(`select v from public.game_config where k = 'loot'`)).v
+    await db.query(`update public.game_config set v = (v #- '{items,wbchest}') #- '{stack,wbchest}' where k = 'loot'`)
+    // GM／測試玩家讀的是 loot_beta（共用資料庫上有）：也要一起補上
+    await db.query(`insert into public.game_config (k, v) select 'loot_beta', v from public.game_config where k = 'loot' on conflict (k) do update set v = excluded.v`)
+    const merge = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').match(/update public\.game_config set v = jsonb_set\(jsonb_set\(v, '\{items,wbchest\}'[\s\S]*?;\r?\n/)[0]
+    await db.query(merge); await db.query(merge) // 重跑也一樣
+    const after = (await q1(`select v from public.game_config where k = 'loot'`)).v
+    const lb = (await q1(`select v from public.game_config where k = 'loot_beta'`)).v
+    ok(lb.items.wbchest.q === 4 && lb.stack.wbchest === 99, 'loot_beta 也補上寶箱')
+    ok(JSON.stringify(after) === JSON.stringify(before) && after.items.wbchest.q === 4 && after.stack.wbchest === 99, '掉落設定只補上寶箱的品質與堆疊（重跑不變、其他設定不動）')
+    const gm = await mk('gm'), pl = await mk('player')
+    let r = await call(gm.u, gm.d, 'gm_mail_send', { p_target: 'one', p_user: pl.u, p_sender: '營運', p_title: 't', p_body: 'b', p_items: [{ k: 'wbchest', n: 1 }] })
+    ok(r._err === 400 && /wbchest locked/.test(r.message), '開放前：寄給一般玩家被擋', r.message)
+    r = await call(gm.u, gm.d, 'gm_mail_send', { p_target: 'one', p_user: gm.u, p_sender: '營運', p_title: '寶箱測試', p_body: 'b', p_items: [{ k: 'wbchest', n: 2 }] })
+    ok(r && !r._err, 'GM 寄給自己：可以', r)
+    const mid = Number((await q1(`select id from public.mails where user_id = $1 order by id desc limit 1`, [gm.u])).id)
+    let b = await sv(gm.u)
+    r = await call(gm.u, gm.d, 'mail_claim', { p_ids: [mid], p_rev: b.rev }, BETA)
+    b = await sv(gm.u)
+    ok(r.ok && cnt(b.data, 'wbchest') === 2, 'Beta 領取信件：2 個寶箱進背包', { ok: r.ok, n: cnt(b.data, 'wbchest') })
+    await db.query(`insert into public.wb_tchest (user_id, src, ref) values ($1, 'test', 'x1')`, [gm.u]) // 同時有測試帳本：背包優先
+    const id1 = rid()
+    r = await call(gm.u, gm.d, 'wb_chest_open', { p_rev: b.rev, p_rid: id1 }, BETA)
+    b = await sv(gm.u)
+    const gk = r.gear && r.gear[0]
+    ok(r.ok && r.test === false && r.data && r.left === 1 && cnt(b.data, 'wbchest') === 1 && cnt(b.data, gk) >= 1 && cnt(b.data, 'stone') >= 3 && cnt(b.data, 'purse2') === 1,
+        'Beta 從背包開：扣 1 個寶箱、裝備與材料進背包（不是測試結果）', { test: r.test, left: r.left, gk, n: cnt(b.data, 'wbchest') })
+    ok(+(await q1(`select count(*) n from public.wb_tchest where user_id = $1 and opened_at is null`, [gm.u])).n === 1, '測試帳本沒有被動到')
+    const r2 = await call(gm.u, gm.d, 'wb_chest_open', { p_rev: b.rev, p_rid: id1 }, BETA)
+    ok(r2.ok && r2.dup && JSON.stringify(r2.gear) === JSON.stringify(r.gear) && cnt((await sv(gm.u)).data, 'wbchest') === 1, '同一個請求重送：同一個結果、不再扣寶箱')
+    r = await call(gm.u, gm.d, 'wb_chest_open', { p_rev: b.rev - 1, p_rid: rid() }, BETA)
+    ok(r.reason === 'stale', '存檔版本不對：拒絕（不會覆蓋）', r.reason)
+    b = await sv(gm.u); r = await call(gm.u, gm.d, 'wb_chest_open', { p_rev: b.rev, p_rid: rid() }, BETA)
+    ok(r.ok && r.test === false && r.left === 0 && cnt((await sv(gm.u)).data, 'wbchest') === 0, '第二個也從背包開，開完 0 個')
+    b = await sv(gm.u); r = await call(gm.u, gm.d, 'wb_chest_open', { p_rev: b.rev, p_rid: rid() }, BETA)
+    ok(r.ok && r.test === true && !r.data, '背包沒有寶箱時才開測試帳本（只顯示結果）', { test: r.test })
+    const log = await q1(`select count(*) n from public.audit_log where actor = $1 and action = 'wb_chest_open'`, [gm.u])
+    ok(+log.n === 3, '每次開箱都有稽核紀錄', log)
+    await db.query(`delete from public.game_config where k = 'loot_beta'`)
     await setWb('{chest,on,prod}', 'all')
 }
 // ── 9. 流量等級（restart_state.flow）

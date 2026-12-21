@@ -86,7 +86,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
     uid uuid := auth.uid(); p public.profiles; env0 text := public._raid_env(); lc jsonb; d jsonb; rv integer; lg public.wb_chest_log; tc public.wb_tchest;
-    tk jsonb; rl jsonb; put jsonb; mi jsonb := '[]'::jsonb; it text; bx jsonb; q integer; mq integer := -1; us jsonb := '[]'::jsonb; bec jsonb := '{}'::jsonb; res jsonb; lft integer;
+    tk jsonb; rl jsonb; inbag boolean; put jsonb; mi jsonb := '[]'::jsonb; it text; bx jsonb; q integer; mq integer := -1; us jsonb := '[]'::jsonb; bec jsonb := '{}'::jsonb; res jsonb; lft integer;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -98,13 +98,16 @@ begin
     select data, rev into d, rv from public.saves where user_id = uid for update; -- 固定的上鎖順序：存檔 → 寶箱
     if not found then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', 0); end if;
     select * into lg from public.wb_chest_log where user_id = uid and rid = p_rid;
-    if found then return lg.res || jsonb_build_object('ok', true, 'dup', true, 'rev', rv, 'data', case when env0 = 'prod' then d end); end if;
+    if found then return lg.res || jsonb_build_object('ok', true, 'dup', true, 'rev', rv, 'data', case when not coalesce((lg.res ->> 'test')::boolean, false) then d end); end if;
     -- 回村莊才能開：這個帳號在這一站有進行中的世界 BOSS 場次就不開
     if exists (select 1 from public.wb_joins j join public.wb_events e on e.id = j.ev where j.user_id = uid and e.env = env0 and e.state in ('open', 'run')) then
         return jsonb_build_object('ok', false, 'reason', 'battle');
     end if;
     lc := public._wb_chest_lc(public._cfg());
-    if env0 = 'prod' then
+    -- 背包裡的寶箱（正式站，或 Beta 上用 GM 信件寄來的）一律走正式流程：從背包扣、開出來的東西進背包；
+    -- Beta 的背包沒有寶箱時，才開 Beta 世界 BOSS 測試場給的測試帳本（只顯示結果）
+    inbag := env0 = 'prod' or public._bl_bag(d, 'wbchest') > 0;
+    if inbag then
         if rv is distinct from p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
         tk := public._bag_take(d, 'wbchest', 1);
         if coalesce((tk ->> 'n')::integer, 0) < 1 then return jsonb_build_object('ok', false, 'reason', 'noitem', 'rev', rv); end if;
@@ -125,7 +128,7 @@ begin
         rl := public._wb_chest_roll(d ->> 'cls', lc);
     end if;
     select max(coalesce((lc -> 'items' -> (g #>> '{}') ->> 'q')::integer, 0)) into mq from jsonb_array_elements(rl -> 'gear') t(g);
-    if env0 = 'prod' then
+    if inbag then
         lft := public._bl_bag(d, 'wbchest');
         update public.saves set data = d || jsonb_build_object('bagNew', true), rev = rv + 1, updated_at = now() where user_id = uid;
         d := d || jsonb_build_object('bagNew', true); rv := rv + 1;
@@ -143,10 +146,10 @@ begin
         update public.wb_tchest set opened_at = now(), res = rl where id = tc.id;
         lft := (select count(*) from public.wb_tchest t where t.user_id = uid and t.opened_at is null);
     end if;
-    res := jsonb_build_object('gear', rl -> 'gear', 'bag', rl -> 'bag', 'q', mq, 'left', lft, 'test', env0 = 'beta');
+    res := jsonb_build_object('gear', rl -> 'gear', 'bag', rl -> 'bag', 'q', mq, 'left', lft, 'test', not inbag);
     insert into public.wb_chest_log (user_id, env, rid, res, rev) values (uid, env0, p_rid, res, rv);
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_chest_open', uid, jsonb_build_object('env', env0, 'rid', p_rid, 'gear', rl -> 'gear', 'bag', rl -> 'bag', 'test', env0 = 'beta'));
-    return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end);
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_chest_open', uid, jsonb_build_object('env', env0, 'rid', p_rid, 'gear', rl -> 'gear', 'bag', rl -> 'bag', 'test', not inbag));
+    return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when inbag then d end);
 end $$;
 
 -- 測試玩家／GM（只限 Beta 站）：領 p_n 個測試寶箱（1～5；還沒開的最多 20 個）。只在 wb_tchest，不進存檔
@@ -197,6 +200,9 @@ end $$;
 revoke all on function public._wb_chest_mode(text), public._wb_chest_ok(text, text), public._wb_chest_lc(jsonb), public._wb_chest_view(uuid, text, text), public._wb_chest_roll(text, jsonb),
     public.wb_chest_open(integer, text), public.wb_chest_test(integer), public._wb_memo_grant(text, uuid[], text, text, boolean) from public, anon, authenticated;
 grant execute on function public.wb_chest_open(integer, text), public.wb_chest_test(integer) to authenticated;
+-- 掉落設定加上寶箱（只合併這兩個鍵，不改寫其他設定；loot.sql 重新產生時也會有）：GM 信件寄送、領取與背包的堆疊都依這個設定
+update public.game_config set v = jsonb_set(jsonb_set(v, '{items,wbchest}', coalesce(v -> 'items' -> 'wbchest', '{"q":4}'::jsonb)), '{stack,wbchest}', coalesce(v -> 'stack' -> 'wbchest', '99'::jsonb))
+    where k in ('loot', 'loot_beta') and jsonb_typeof(v -> 'items') = 'object' and jsonb_typeof(v -> 'stack') = 'object' and not (v -> 'items' ? 'wbchest' and v -> 'stack' ? 'wbchest');
 -- @wbc-end
 
 -- @flow-begin ───────────────────────── 全遊戲共用的尖峰流量等級（2026-12-21，T-W04） ─────────────────────────
