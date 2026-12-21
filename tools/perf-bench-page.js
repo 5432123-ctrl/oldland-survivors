@@ -15,6 +15,7 @@
         k1_500: { cls: 'knight', dg: 0, df: 2, n: 500 },
         crypt_300: { cls: 'archer', dg: 1, df: 2, n: 300 },
         castle_300: { cls: 'kensei', lv: 70, dg: 2, df: 2, n: 300 }, // 第三章王城（測試中；地獄難度：5 種王城怪＋弩手的遠程箭）
+        forge_300: { cls: 'kensei', lv: 70, dg: 3, df: 2, n: 300 }, // 第四章凜冬熔爐（測試中；地獄難度：6 種熔爐怪＋投彈手的燃燒地面、地形與寒氣）
         paladin: { cls: 'paladin', lv: 70, dg: 0, df: 2, n: 300 },
         darkknight: { cls: 'darkknight', lv: 70, dg: 0, df: 2, n: 300 },
         archmage: { cls: 'archmage', lv: 70, dg: 0, df: 2, n: 300 },

@@ -2242,7 +2242,7 @@ const FMB = {
             spear: { wind: 0.62, len: 520, w: 24, dmg: 1.1, rec: 0.45, fr: 15, pil: 14 },
             leap: { wind: 0.5, R: 110, air: 0.7, dmg: 1.4, rec: 0.75, fr: 20 },
             howl: { cd: 14, wind: 0.8, n: [3, 3, 4] },
-            storm: { first: 10, cd: 18, track: 1.4, lock: 0.6, len: 900, w: 46, dmg: 2.4, fr: 40, stun: 3 },
+            storm: { first: 10, cd: 18, track: 1.4, lock: 0.6, len: 900, w: 46, dmg: 2.2, fr: 40, stun: 3 }, // dmg 同第三章小王的招牌（處刑人 judge 2.2）；基礎攻擊已高 16%
             say: '凜冬獵首者吹響了狼號', sum: [['fwolf', 6], ['fraid', 6]]
         }
     },
@@ -2349,7 +2349,7 @@ function fhCover(e, p) {
 // 選招：分數 ＝ 記憶（這一招最近打中的比例）× 不重複 × 隨機；距離太遠時偏好打得到遠處的招式。沒有鎖血、沒有無敵，所有傷害走 hurtPlayer。
 const FGI = {
     gcd: 1.1,
-    hammer: { wind: 0.95, R: 150, dmg: 1.3, rec: 0.7, fr: 25, zone: 5, reach: 280, cd: 3 },
+    hammer: { wind: 1.0, R: 135, dmg: 1.3, rec: 0.7, fr: 25, zone: 5, reach: 280, cd: 3.5 }, // 落點在玩家身上：135 px／1.0 秒，基礎移動速度 150 px/s 走得出去（2026-12-22 模擬後從 150／0.95 放寬）
     charge: { wind: 1.0, len: 600, w: 60, v: 640, dmg: 1.5, rec: 0.9, stun: 3.2, fr: 20, cd: 8 },
     spikes: { wind: 1.1, arc: 0.36, len: 540, w: 30, dmg: 1.1, rec: 0.7, fr: 20, pil: 18, cd: 7 },
     judge: { first: 12, cd: 30, wind: 2.6, R: 1100, dmg: 2.2, fr: 60, shadow: 190, warmR: 95, rec: 1.3 },
@@ -2357,7 +2357,7 @@ const FGI = {
     fissure: { wind: 1.05, arc: 0.45, len: 700, w: 34, dmg: 1.2, rec: 0.7, burn: 4, bd: 0.18, cd: 6 },
     core: { n: 3, wind: 1.6, R: 260, dmg: 1.8, kneel: 3, rec: 1.0 },
     erupt: { first: 8, cd: 28, wind: 1.3, gap: 0.7, rings: [[0, 170], [170, 340], [340, 520], [520, 700]], dmg: 1.5, rec: 1.0 },
-    shift: { wind: 1.3, R: 300, dmg: 1.0, rec: 0.8, swap: 20 },
+    shift: { wind: 1.6, R: 280, dmg: 1.0, rec: 0.8, swap: 20, sw: 1.2, sR: 220 }, // 型態轉換的爆發：貼身的近戰要走 220～280 px，給 1.6 秒（時間到的小轉換 sR／sw）
     at: [0.7, 0.4], mix: 0.25, mixK: 0.85
 }
 const FG_SET = { ice: ['hammer', 'charge', 'spikes', 'judge'], fire: ['breath', 'fissure', 'erupt'], mix: ['hammer', 'charge', 'spikes', 'judge', 'breath', 'fissure', 'erupt'] }
@@ -2517,7 +2517,7 @@ const FG_GO = {
     }
 }
 function fgShift(e, m, to, ph, small) {
-    const S = FGI.shift, R = small ? 240 : S.R, a = fgAct(e, m, 'shift', small ? 1.0 : S.wind, { to, ph, x: e.x, y: e.y, R })
+    const S = FGI.shift, R = small ? S.sR : S.R, a = fgAct(e, m, 'shift', small ? S.sw : S.wind, { to, ph, x: e.x, y: e.y, R })
     tgAdd(e.x, e.y, R, a.wind, 0); e.noTouch = true; m.heat = 0; m.hot = false
     banner(to === 'fire' ? '熔心巨人：炎之型' : to === 'ice' ? '熔心巨人：霜之型' : '熔心巨人：霜火融合'); tone(60, a.wind, 'sawtooth', 0.07, 40); sfx('monster-landing', 0.6, 0.2)
     m.why = '型態轉換 → ' + (to === 'fire' ? '炎' : to === 'ice' ? '霜' : '霜火融合')
@@ -2603,7 +2603,8 @@ function fgShade(e, C) {
 function fgCharge(e, m, a, dt) {
     const C = FGI.charge, p = G.p, step = C.v * dt
     e.x += a.ux * step; e.y += a.uy * step; a.go += step; e.stT = a.wind; e.state = 'recover'
-    if (!a.hit && !p.dead && Math.hypot(p.x - e.x, p.y - e.y) < e.r + 30) { a.hit = hitP(e.dmg * C.dmg, 'slam'); if (a.hit) c4Frost(C.fr) }
+    const hx = p.x - a.x, hy = p.y - a.y, hu = hx * a.ux + hy * a.uy, hv = -hx * a.uy + hy * a.ux // 判定＝畫出來的直線預警（半寬 C.w），只算巨人身體目前經過的那一段
+    if (!a.hit && !p.dead && Math.abs(hv) <= C.w && Math.abs(hu - a.go) < e.r + 24) { a.hit = hitP(e.dmg * C.dmg, 'slam'); if (a.hit) c4Frost(C.fr) }
     const S = G.c4
     if (S) for (const o of S.pil) if (Math.hypot(o.x - e.x, (o.y - e.y) * 1.3) < o.r + e.r * 0.8) {
         e.x -= a.ux * 18; e.y -= a.uy * 18; c4PilBreak(o, 1); m.mem.charge = Math.max(0.1, m.mem.charge - 0.2)
