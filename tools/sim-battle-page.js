@@ -91,6 +91,7 @@
         }
         const C4 = G.c4
         if (mech === 'A' && C4) { // 第四章（凜冬熔爐）：同 src/hunt.js 的 mech()——凜冬審判躲進安全點、暴風雪之矛躲到冰柱後、太冷走向熱源
+            const H = G.telegraphs.find((t) => t.half && t.t < t.life && (p.x - t.x) * Math.cos(t.a) + (p.y - t.y) * Math.sin(t.a) > -20); if (H) { const ux = Math.cos(H.a), uy = Math.sin(H.a), u = (p.x - H.x) * ux + (p.y - H.y) * uy; return go(p.x - ux * (u + 45), p.y - uy * (u + 45)) } // 霜火天裂：越過裂縫到另一半（只越過一點，第二段才回得來）
             if (C4.safe && C4.safe.pts.length) { let z = null, zd = 1e9; for (const s of C4.safe.pts) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z && zd > 14) return go(z.x, z.y); if (z) { st.hold = true; return true } }
             const a = b && b.mb && b.mb.act
             if (a && a.k === 'fstorm' && C4.pil.length) {
@@ -229,6 +230,16 @@
         const cumXp = () => { let s = p.xp; for (let l = 1; l < p.lvl; l++) s += g.xpNeed(l); return Math.round(s) }
         const bs = { by: {}, bigBy: {}, mbBy: {}, on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
         let taken = 0, hits = 0, maxHit = 0, maxHitT = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
+        // 壓迫感（王戰的節奏）：王登場後，王與小王建立的危險預警（不含小怪 mob、藍色安全區 c 1）——
+        //   tgN 個數、forced 建立當下玩家就在範圍裡（不移動就會被打中）的個數、up 玩家站在危險預警裡的時間比例、
+        //   dist 王與玩家的平均距離、act 王在出招（起手＋收招）的時間比例、stun 王暈眩的時間比例、gap 兩次出招開始的平均間隔
+        const PR = () => ({ on: false, t: 0, tgN: 0, forced: 0, up: 0, dist: 0, act: 0, stun: 0, starts: 0, lastAct: null, kinds: {} }), pr = PR(), pm = PR() // pr 終局王登場後、pm 小王階段（還沒有終局王）
+        const inTg = (t) => { const dx = p.x - t.x, dy = p.y - t.y
+            if (t.k === 2) { const ca = Math.cos(t.a), sa = Math.sin(t.a), u = dx * ca + dy * sa, v = -dx * sa + dy * ca; return u >= 0 && u <= t.len && Math.abs(v) <= t.w }
+            if (t.k === 1) { const sy = dy / 0.7; let da = Math.atan2(sy, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.hypot(dx, sy) < t.R && Math.abs(da) < t.w }
+            const de = Math.hypot(dx, dy / 0.7); return t.k === 5 ? de >= (t.ri || 0) && de < t.R : de < t.R }
+        const emit0 = g.Q.emit
+        g.Q.emit = function (ev, t) { const q = pr.on ? pr : pm.on ? pm : null; if (ev === 'telegraph' && q && t && !t.mob && t.c !== 1) { q.tgN++; if (inTg(t)) q.forced++ } return emit0.apply(this, arguments) }
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
                 if (g.state === 'levelup') { g.choose(pickCard(mag, pick)); if (g.state === 'levelup') g.setState('play') }
@@ -248,6 +259,14 @@
                     if (G.vortex && !bs.vx) { bs.vx = G.vortex; bs.vort++ }
                     if (bs.vx && !G.vortex) { const v = bs.vx; if (v.t >= v.life - 0.05 && Math.hypot(p.x - v.x, (p.y - v.y) / 0.7) < g.VORTEX.core) bs.vortHit++; bs.vx = null }
                 }
+                const Bm = !B && G.boss && G.boss.mb && G.boss.hp > 0 ? G.boss : null
+                for (const [q, X] of [[pr, B && B.hp > 0 ? B : null], [pm, Bm]]) { // 壓迫感
+                    if (!X) { q.on = false; continue }
+                    q.on = true; q.t += dt; q.dist += Math.hypot(X.x - p.x, X.y - p.y) * dt
+                    const M = X.fk || X.fg || X.mb, a = M && M.act; if (a) q.act += dt; if (X.stun > 0) q.stun += dt
+                    if (a && a !== q.lastAct) { q.starts++; q.kinds[a.k] = (q.kinds[a.k] || 0) + 1 } q.lastAct = a
+                    if (G.telegraphs.some((t) => !t.mob && t.c !== 1 && t.t < t.life && inTg(t))) q.up += dt
+                }
                 if ((mech !== 'B' && S.dash && st.near < 46 || st.dash) && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
                 const used0 = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
                 const f0 = now0.call(performance); g.update(dt); if (now0.call(performance) - f0 > 16) slow++ // 一幀模擬超過 16ms（桌機上；手機約慢 3～5 倍）
@@ -258,7 +277,7 @@
                 if (++steps % 30 === 0) await sleep(pace) // 每一遊戲秒讓出 pace 毫秒：伺服器擲骰（run_drop）的結果才來得及在戰鬥中落地（掉落的藥水要撿得到）
                 void used0
             }
-        } finally { performance.now = now0; joy.on = false; Math.random = rnd0; save.cls = cls0 }
+        } finally { performance.now = now0; joy.on = false; Math.random = rnd0; save.cls = cls0; g.Q.emit = emit0 }
         if (G.run && G.run.q) await Promise.race([G.run.q.catch(() => { }), sleep(3000)]) // 等最後幾筆伺服器擲骰回來（裝備、強化石）
         const F = G.df, u = G.pot ? { ...G.pot.used } : {}, P = window.OL_LOOT.CFG.pot
         const potGold = Object.keys(u).reduce((s, k) => s + u[k] * P.buy[k], 0), potHp = Object.keys(u).reduce((s, k) => s + u[k] * P.heal[k], 0)
@@ -274,6 +293,7 @@
             tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0, lootK: (G.loot || []).map((x) => x[0] + (x[1] > 1 ? '*' + x[1] : '')).join(',') })
         void have0
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
+        for (const [q, n] of [[pr, 'pr'], [pm, 'pm']]) if (q.t > 1) { const mn = q.t / 60; Object.assign(row, { [n + 'Min']: +mn.toFixed(2), [n + 'Tg']: +(q.tgN / mn).toFixed(1), [n + 'Forced']: +(q.forced / mn).toFixed(1), [n + 'Up']: +(q.up / q.t).toFixed(2), [n + 'Dist']: Math.round(q.dist / q.t), [n + 'Act']: +(q.act / q.t).toFixed(2), [n + 'Stun']: +(q.stun / q.t).toFixed(2), [n + 'Gap']: q.starts ? +(q.t / q.starts).toFixed(2) : 0, [n + 'Kinds']: JSON.stringify(q.kinds) }) }
         Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossBy: JSON.stringify(bs.by), mbBy: JSON.stringify(bs.mbBy), bigBy: JSON.stringify(bs.bigBy), bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
