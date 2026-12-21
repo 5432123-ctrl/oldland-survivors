@@ -6,6 +6,8 @@
 import fs from 'node:fs'
 import '../src/loot.js'
 const L = globalThis.OL_LOOT
+// 各章節副本的品質範圍（CFG.qr，2026-12-21 使用者確立）：伺服器擲骰只讀設定，所以設定本身有超出範圍的品質就不產生
+{ const bad = L.qrBad(); if (bad.length) throw new Error('掉落品質超出 CFG.qr 範圍：' + bad.join('、')) }
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'"
 // JOB 技能樹的節點花費（伺服器檢查「花掉的技能點 ≤ 等級可得的點數」用）：從 src/game.js 的 JT 讀出各職業的技能與被動，
 // 規則和 game.js 的 NODES 相同：前 3 招技能 0 點、其他技能 1 點；精通 1 點×5 級；分支 a／b 1 點×3 級；奧義 3 點；被動照 pas 表。

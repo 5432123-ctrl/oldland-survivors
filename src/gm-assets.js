@@ -4,6 +4,7 @@
 // window.OL_GMX.render(body, tab, ctx)　ctx：{ add, stop, rpc, note, rebuild, top, st, items, rarity, roles, dungeons, me }
 (() => {
 'use strict'
+const RAIDN = { gobking: '王座討伐戰・哥布林王' } // 團本掉落的來源（asset_log 的 ref.raid／boss）：團本借用副本的掉落池，但來源不是那個副本
 const SRC = { drop: '怪物掉落', wheel: '免費轉盤', spin: '付費轉盤', mail: '系統郵件', buy: '商店購買', stall_buy: '擺攤購入', supply: '測試補給', legacy: '舊版資產（來源未記錄）', return: '回收返還', migrate: '舊版訪客資料移植', pending: '尚未入帳' }
 const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）' }
 const LOC = { eq: '穿戴中', bag: '背包', box: '暫存箱', wh: '倉庫', mail: '未領郵件', run: '未結算場次' }
@@ -74,7 +75,7 @@ function render(body, tab, X) {
                 add(sm, 'span', 'to' + (it.src === 'legacy' || !it.src ? ' all' : ''), it.src ? (it.src === 'legacy' ? '舊版資產' : SRC[it.src] || it.src) : '無紀錄')
                 const st = add(d, 'div', 'gmst')
                 st.textContent = `識別碼 #${it.u}・` + (it.src === 'legacy' ? '在 v1.0.5 之前取得，當時沒有記錄來源與時間' + (it.ref && it.ref.from_run ? `（佐證：${day(it.ref.at)} 在「${dgName(it.ref.dg + '@' + it.ref.diff)}」的結算裡出現過同一種裝備，僅供參考）` : '')
-                    : it.src ? `${SRC[it.src] || it.src}・${day(it.at)}` + (it.ref && it.ref.dg ? `・${dgName(it.ref.dg + '@' + it.ref.diff)}` : '') : '沒有取得紀錄')
+                    : it.src ? `${SRC[it.src] || it.src}・${day(it.at)}` + (it.ref && it.ref.dg ? `・${dgName(it.ref.dg + '@' + it.ref.diff)}` : it.ref && it.ref.raid ? `・多人團本（${RAIDN[it.ref.boss] || it.ref.boss || '?'}）` : '') : '沒有取得紀錄')
                 const hist = add(d, 'div', 'gmbody'); hist.textContent = '展開後載入流通紀錄…'
                 d.ontoggle = async () => {
                     if (!d.open || d._ld) return; d._ld = 1

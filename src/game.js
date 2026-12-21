@@ -1518,7 +1518,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.20.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）
+const BUILD = '1.20.2' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -10865,6 +10865,11 @@ function bcParts(x) {
         const D0 = DUNGEONS.find((g) => g.id === d.dg), who = [cleanText(d.n, 20) || '勇者', '#fff'], at = D0 ? `〈${D0.name}〉` : '遠方'
         return d.m === 'now' ? ['⚡', 'aw', '勇者', who, '於', at, '受到神秘力量的召喚，化身為', [F.name, F.c[0]], '！'] : ['⚡', 'aw', '勇者', who, '於', at, '的生死絕境中，覺醒了', [F.name, F.c[0]], '的力量！']
     }
+    if (x.kind === 'drop' && d.src === 'raid') { // 團本掉落：來源是團本首領（rb）。dg／df 只是團本借用的掉落池（哥布林之夜・地獄），不是玩家打的副本；2026-12-21 以前的紀錄沒有 rb，當時只有哥布林王團本
+        const I = ITEMS[d.k]; if (!I) return null
+        const RB = RAID && RAID.BOSSES, B = RB && RB[typeof d.rb === 'string' ? d.rb : 'gobking'], q = clamp(d.q | 0, 0, RARITY.length - 1)
+        return ['📢', 'drop', cleanText(d.n, 20) || '勇者', B ? ` 在團本〈${B.title}〉擊敗${B.name}，獲得了 ` : ' 在多人團本中獲得了 ', [I.name, RARITY[q][1]], '！']
+    }
     if (x.kind === 'run') { // 戰報（2026-12-14 起由伺服器寫入：run_bc；副本、難度、時間都是伺服器的紀錄）：只進聊天室，不上廣播列
         const D = DUNGEONS.find((g) => g.id === d.dg); if (!D) return null
         const f = dfOf(D, d.df), dn = D.name + (f ? '・' + diffsOf(D)[f].name : ''), t = fmtTime(clamp(d.t | 0, 0, 359999)), who = cleanText(d.n, 20) || '勇者'
@@ -12802,8 +12807,11 @@ function setClass(k) {
 }
 // 讀檔時的保險：身上有目前職業穿不上的裝備（舊版留下的、或別的裝置改了職業）就收回背包，背包滿了放暫存箱（不會消失）
 function eqLegal() {
-    // 穿戴只看一轉職業（canWear 本來就換算 bcOf）；不用 clsOf：開頁時 fixGear() 比 advUse／JOB_ADV 先執行，快取的存檔是二轉職業時 clsOf 會碰到未初始化的 advUse，整頁當掉（v177 事故）
-    const cls = CLASSES[save.cls] ? bcOf(save.cls) : 'knight'; let n = 0
+    // 用存檔上的職業本身（和伺服器 _eq_fix 同一套：_wear_ok(存檔的 cls)）。canWear 自己會換算一轉職業，所以二轉照樣穿得上一轉的裝備。
+    //   2026-12-21 修正：原本先換成一轉職業（bcOf）再判斷，第三章的二轉專用裝備（adv：王城騎士長劍等）與二轉職業專武（晨曦誓劍等）
+    //   在每次載入雲端存檔（出征、結算、重新連線）時都被當成不合法卸下。
+    //   不用 clsOf：開頁時 fixGear() 比 advUse／JOB_ADV 先執行，快取的存檔是二轉職業時 clsOf 會碰到未初始化的 advUse，整頁當掉（v177 事故）
+    const cls = CLASSES[save.cls] ? save.cls : 'knight'; let n = 0
     for (const [s] of GEAR_SLOTS) {
         const o = save.eq[s]; if (!o || canWear(ITEMS[o.k], cls)) continue
         const f = save.bag.indexOf(null)
@@ -13934,7 +13942,7 @@ function renderShop() {
 }
 // ── 裝備強化視窗（鐵匠葛倫）：左邊選裝備（身上的＋背包裡的），右邊是這次強化的風險與收益；「強化規則」可以查 +1～+15 的完整表
 // 帳號玩家的強化由伺服器擲骰（enhance_item），用戶端只播動畫、套用伺服器回傳的存檔；訪客的存檔本來就在自己的瀏覽器裡，在本機擲骰。
-const FG = { sel: '', pg: 0, arm: false, res: null, busy: false, lost: null, rules: false, awp: false, mode: 'n', tab: 'enh', src: 'mine', cn: 1 }
+const FG = { sel: '', pg: 0, arm: false, cfm: false, res: null, busy: false, lost: null, rules: false, awp: false, mode: 'n', tab: 'enh', src: 'mine', cn: 1 }
 const FG_PG = 18 // 每頁幾件裝備（6 × 3）
 const forgeOpen = () => !$('#forge').classList.contains('hidden')
 // v1.9.0 破碎精華・祝福強化石：BL = 伺服器的 bless_state（real：自己的裝備可以用、test：Beta 測試工坊、cfg：精華表與合成配方、tw：測試錢包）。
@@ -13960,7 +13968,7 @@ function openForge() {
     if (state !== 'town') return
     FG.mode = 'n'; FG.tab = 'enh' // 每次打開都從一般強化開始（不主動推銷祝福強化）
     fgPick()
-    Object.assign(FG, { arm: false, res: null, lost: null, rules: false, awp: false })
+    Object.assign(FG, { arm: false, cfm: false, res: null, lost: null, rules: false, awp: false })
     initAudio(); hideTip(); show('#forge', true); renderForge(); layoutForge()
     blLoad().then(() => { if (forgeOpen() && !FG.busy) { fgPick(); renderForge() } })
 }
@@ -14038,6 +14046,10 @@ function renderForge() {
                 h += bm ? `<div class="fwarn kp">失敗時：【${fgEsc(instName(o))}】不會碎裂，等級維持 +${e}；但祝福強化石 ×${c.stone} 與 ◉ ${c.gold.toLocaleString()} 照樣消耗，不退還、不產生破碎精華。</div>`
                     : risk ? `<div class="fwarn">失敗時【${fgEsc(instName(o))}】<b>碎裂消失</b>，金幣與強化石不退還。${sh ? `<br>碎裂時留下 <i class="ico sm" style="${icoPos(ITEMS.shard)}"></i>破碎精華 ×${sh}（遠低於裝備與強化的價值）。` : ''}</div>` : '<div class="fwarn safe">安定值內：這一階一定成功，不會失敗。</div>'
                 h += `<button class="btn big${FG.arm ? ' arm' : ''}${bm ? ' bless' : ''}" data-enh="1"${okG && okS && !FG.busy ? '' : ' disabled'}>${FG.busy ? '⚒ 鍛造中…' : !okG ? '金幣不足' : !okS ? ITEMS[mat].name + '不足' : FG.arm ? `⚠ 再按一次確認（${100 - rate}% 會消失）` : bm ? `✦ 祝福強化到 +${e + 1}` : `⚒ 強化到 +${e + 1}`}</button>`
+                if (!risk && e < enhSafe(I)) { // 一鍵強化到安定值（2026-12-21）：安定值內一階一階強化，到安定值或材料不夠為止
+                    const P = fgSafePlan(o)
+                    h += `<button class="btn fsafe1" data-safe="1"${P.to > e && !FG.busy ? '' : ' disabled'}>⚒ 一鍵強化到安定值 +${P.s}<small>${P.to >= P.s ? `+${e} ➜ +${P.s}・共 ◉ ${P.gold.toLocaleString()}・強化石 ×${P.stone}` : P.to > e ? `材料只夠到 +${P.to}・◉ ${P.gold.toLocaleString()}・強化石 ×${P.stone}` : `到 +${P.s} 需要 ◉ ${P.all.gold.toLocaleString()}・強化石 ×${P.all.stone}`}</small></button>`
+                }
             }
         }
     }
@@ -14050,8 +14062,19 @@ function renderForge() {
     if (o) h += '</div>'
     h += '</div></div>' + fgHoldHtml()
     if (FG.rules) h += fgRules(o && enhOK(I) ? I : null, e)
+    else if (FG.cfm && o && enhOK(I) && e < ENH_MAX && enhRate(I, e) < 100) h += fgCfmHtml(o)
     else if (FG.awp && awH) h += `<div class="frules fawp"><div class="frt"><b>✦ 覺醒能力・<span style="color:${RARITY[I.q || 0][1]}">${fgEsc(instName(o))}</span></b><button class="wx" data-awp="0" title="關閉">✕</button></div><div class="fawb">${awH}</div><button class="btn" data-awp="0">返回強化</button></div>`
     $('#forgeBody').innerHTML = h; layoutForge()
+}
+// 紫色以上的裝備超過安定值、而且沒有使用祝福強化：強化前的確認視窗（2026-12-21）。取消不送任何請求、不消耗任何東西
+function fgCfmHtml(o) {
+    const I = ITEMS[o.k], e = o.e || 0, rate = enhRate(I, e), c = enhCost(o), q = RARITY[I.q || 0], nm = fgEsc(instName(o)), bs = fgBless(), hb = bs ? fgHave('bstone') : 0
+    return `<div class="frules fcfm"><div class="frt"><b>⚠ 確認強化・超過安定值</b><button class="wx" data-cfm="0" title="取消">✕</button></div><div class="fcfmb">`
+        + `<div class="fcfm-it"><b style="color:${q[1]}">${nm}</b><span>+${e} ➜ <b>+${e + 1}</b></span></div>`
+        + `<div class="fcfm-r"><span>成功 <b class="ok">${rate}%</b></span><span>失敗 <b class="bad">${100 - rate}%</b>・裝備碎裂消失</span></div>`
+        + `<div class="fwarn">這次<b>沒有使用祝福強化</b>。失敗時【${nm}】會<b>碎裂消失、無法復原</b>，◉ ${c.gold.toLocaleString()} 與強化石 ×${c.stone} 不退還。</div>`
+        + (bs ? `<div class="fcfm-bs"><i class="ico sm" style="${icoPos(ITEMS.bstone)}"></i>祝福強化石 持有 ${hb.toLocaleString()}・需要 ${c.stone}${hb >= c.stone ? '（祝福強化失敗時裝備不會碎裂）' : '（不足）'}</div>` : '')
+        + `</div><div class="fcfm-btns"><button class="btn" data-cfm="0">取消</button>${bs && hb >= c.stone ? '<button class="btn bless" data-cfm="b">改用祝福強化</button>' : ''}<button class="btn arm" data-cfm="1">⚠ 我了解風險，強化</button></div></div>`
 }
 // 覺醒能力入口（一列）：三個門檻的點亮狀態＋目前進度
 function fgAwEntry(e) {
@@ -14274,32 +14297,32 @@ function fgxDraw() {
     }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1
 }
-async function doEnhance() {
-    if (FG.busy) return
-    const key = FG.sel, o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return
-    const I = ITEMS[o.k], e = o.e || 0; if (e >= ENH_MAX) return
-    const c = enhCost(o), rate = enhRate(I, e), TS = fgTest(), bm = fgBless() && FG.mode === 'b' && rate < 100, mode = bm ? 'b' : 'n'
-    if (fgHave('gold') < c.gold || fgHave(bm ? 'bstone' : 'stone') < c.stone) return
-    if (rate < 100 && !bm && !FG.arm) { FG.arm = true; tone(300, 0.08, 'square', 0.04); return renderForge() }
-    if (forgeAcct() && !ACCT.ready) { FG.arm = false; FG.res = { ok: 0, txt: FG_WHY.offline }; return renderForge() }
-    const nm = instName(o), lost = { ...o }, t0 = performance.now()
-    FG.arm = false; FG.busy = true; FG.res = null; FG.lost = null; renderForge()
-    const hd = $('#forgeBody .fhd'); if (hd) hd.classList.add('forging')
-    fgxLocal(1) // 頭頂：鐵鎚敲打＋鏗鏘聲（結果出來之前）
-    let win = false, err = '', bcid = 0, sh = 0
-    const pubFx = !TS && forgeAcct() // 別人看得到的結果只限伺服器記錄的正式強化（測試工坊、沒有帳號的結果只在自己的畫面上）
+// ── 強化的唯一出口（2026-12-21）：單次強化與「一鍵強化到安定值」都走這裡，用既有的伺服器函式一次強化一階（每階都由伺服器驗證材料、扣除與結果，
+//    存檔版本 rev 讓重送或連點的第二個請求拿到 stale、不會重複處理）。送出前再檢查一次：
+//    · opt.safe（一鍵強化）：只送安定值內（成功率 100%）的那一階，超過安定值一律不送
+//    · 紫色以上、超過安定值、而且不是祝福強化：一定要有玩家在確認視窗按下的 opt.cfm，否則不送（不能被任何路徑繞過）
+//    回傳 { win, err, bcid, sh, rate }；err 有值＝沒有強化（伺服器拒絕或連不上：什麼都沒扣）
+async function fgReq(key, mode, opt = {}) {
+    const o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return { err: FG_WHY.noitem }
+    const I = ITEMS[o.k], e = o.e || 0; if (e >= ENH_MAX) return { err: FG_WHY.max }
+    const c = enhCost(o), rate = enhRate(I, e), TS = fgTest()
+    if (opt.safe && (rate < 100 || mode !== 'n' || e >= enhSafe(I))) return { err: '已經到安定值了。' }
+    if (rate < 100 && mode === 'n' && (I.q | 0) >= 3 && !opt.cfm) return { err: '紫色以上的裝備超過安定值要先確認。' }
+    if (opt.u != null && o.u !== opt.u) return { err: FG_WHY.noitem } // 一鍵強化途中：同一個位置必須還是同一件裝備
+    if (fgHave('gold') < c.gold || fgHave(mode === 'b' ? 'bstone' : 'stone') < c.stone) return { err: fgHave('gold') < c.gold ? FG_WHY.gold : FG_WHY[mode === 'b' ? 'bstone' : 'stone'] }
+    let win = false, err = '', bcid = 0, sh = 0, sr = rate
     if (TS) { // 🧪 測試工坊：只動測試錢包
         let r
         try { r = await OLA.rpc('bless_t_enh', { p_u: o.u, p_rev: BL.tw.rev, p_mode: mode }) } catch (x) { console.warn('bless_t_enh', x); r = { ok: false, reason: 'net' } }
         if (r.tw) BL.tw = r.tw
-        if (r.ok) { win = !!r.success; sh = r.sh | 0 } else err = FG_WHY[r.reason] || FG_WHY.net
+        if (r.ok) { win = !!r.success; sh = r.sh | 0; if (r.rate != null) sr = r.rate } else err = FG_WHY[r.reason] || FG_WHY.net
     } else if (forgeAcct()) {
         let r
         try {
             for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試 // 先把待上傳的進度送出
             r = ACCT.dirty ? { ok: false, reason: 'stale' } : BL.real ? await OLA.rpc('enhance_bless', { p_uid: o.u, p_rev: ACCT.rev, p_mode: mode }) : await OLA.rpc('enhance_item', { p_uid: o.u, p_rev: ACCT.rev })
         } catch (x) { console.warn('enhance', x); r = { ok: false, reason: 'net' } }
-        if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); win = !!r.success; bcid = r.bc | 0; sh = r.sh | 0 }
+        if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); win = !!r.success; bcid = r.bc | 0; sh = r.sh | 0; if (r.rate != null) sr = r.rate }
         else { err = FG_WHY[r.reason] || FG_WHY.net; if (r.reason === 'stale') cloudPush() }
     } else {
         save.gold -= c.gold; takeItem('stone', c.stone)
@@ -14308,6 +14331,66 @@ async function doEnhance() {
         if (win) it.e = e + 1; else if (key[0] === 'e') save.eq[key.slice(1)] = null; else save.bag[+key.slice(1)] = null
         persist()
     }
+    return { win, err, bcid, sh, rate: sr }
+}
+// 這件裝備用目前的金幣與強化石能一路強化到哪一階（最多到安定值）：{ s 安定值, to 能到的等級, gold, stone 合計花費 }
+function fgSafePlan(o) {
+    const I = ITEMS[o.k], s = enhSafe(I), e0 = o.e || 0; let g = 0, st = 0, to = e0
+    const hg = fgHave('gold'), hs = fgHave('stone'), all = { gold: 0, stone: 0 }
+    for (let e = e0; e < s && enhRate(I, e) >= 100; e++) { all.gold += ENH_GOLD[e]; all.stone += ENH_STONE[e]; if (to === e && g + ENH_GOLD[e] <= hg && st + ENH_STONE[e] <= hs) { g += ENH_GOLD[e]; st += ENH_STONE[e]; to = e + 1 } }
+    return { s, to, gold: g, stone: st, all }
+}
+// 一鍵強化到安定值（武器 +6、防具 +5）：照既有規則一階一階強化，到安定值或材料不夠就停。安定值內成功率 100%，不會碎裂、不使用祝福強化石
+async function doSafeEnh() {
+    if (FG.busy) return
+    const key = FG.sel, o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return
+    const I = ITEMS[o.k], e0 = o.e || 0, P = fgSafePlan(o), u = o.u, nm0 = instName(o)
+    if (e0 >= P.s) { FG.res = { ok: 0, txt: `【${nm0}】已經在安定值 +${P.s} 以上，不需要一鍵強化。` }; return renderForge() }
+    if (P.to <= e0) { FG.res = { ok: 0, txt: fgHave('gold') < ENH_GOLD[e0] ? FG_WHY.gold : FG_WHY.stone }; return renderForge() }
+    if (forgeAcct() && !ACCT.ready) { FG.res = { ok: 0, txt: FG_WHY.offline }; return renderForge() }
+    FG.arm = false; FG.cfm = false; FG.busy = true; FG.res = { ok: 1, txt: `一鍵強化中…… +${e0} ➜ 目標 +${P.to}` }; FG.lost = null; renderForge()
+    const hd = $('#forgeBody .fhd'); if (hd) hd.classList.add('forging')
+    fgxLocal(1)
+    let done = 0, err = '', t0 = performance.now()
+    while (true) {
+        const cur = fgAt(key); if (!cur || cur.u !== u) { err = FG_WHY.noitem; break }
+        const e = cur.e || 0; if (e >= P.s || enhRate(ITEMS[cur.k], e) < 100) break
+        const r = await fgReq(key, 'n', { safe: true, u })
+        if (r.err) { err = r.err; break }
+        if (!r.win || r.rate < 100) { err = '強化結果和預期不同，已停止。'; break } // 安定值內不會失敗；萬一發生就停下，不再送
+        done++; FG.res = { ok: 1, txt: `一鍵強化中…… +${e + 1}${e + 1 < P.to ? ` ➜ 目標 +${P.to}` : ''}` }; renderForge()
+        const h2 = $('#forgeBody .fhd'); if (h2) h2.classList.add('forging')
+        await fgWait(160)
+    }
+    await fgWait(Math.max(0, 700 - (performance.now() - t0)))
+    FG.busy = false
+    const now = fgAt(key), e1 = now && now.u === u ? now.e || 0 : e0 + done
+    if (done) {
+        const left = e1 < P.s ? (err === FG_WHY.gold || err === FG_WHY.stone || !err ? `材料不足，停在 +${e1}（安定值 +${P.s}）。` : err) : `已達安定值 +${P.s}。`
+        FG.res = { ok: 1, txt: `一鍵強化完成：【${nm0}】+${e0} ➜ +${e1}（${done} 次，全部成功）。${left}${fgTest() ? '（測試）' : ''}` }; Q.emit('enh')
+        fgxLocal(2, !fgTest() && forgeAcct())
+    } else { fgxLocal(0); FG.res = { ok: 0, txt: err || '沒有強化（沒有扣任何東西）。' } }
+    chatLine(done ? 'sys' : 'warn', '', FG.res.txt)
+    refreshMenu(); renderGear(); renderForge(); NET.acc = Math.max(NET.acc, 0)
+    const hd2 = $('#forgeBody .fhd'); if (hd2 && done) hd2.classList.add('fx-ok')
+    const r2 = $('#forgeBody .fres'); if (r2) r2.classList.add('pop')
+}
+// cfm：玩家在「紫色以上・超過安定值・沒有祝福」的確認視窗按下確認
+async function doEnhance(cfm) {
+    if (FG.busy) return
+    const key = FG.sel, o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return
+    const I = ITEMS[o.k], e = o.e || 0; if (e >= ENH_MAX) return
+    const c = enhCost(o), rate = enhRate(I, e), TS = fgTest(), bm = fgBless() && FG.mode === 'b' && rate < 100, mode = bm ? 'b' : 'n'
+    if (fgHave('gold') < c.gold || fgHave(bm ? 'bstone' : 'stone') < c.stone) return
+    if (rate < 100 && !bm && (I.q | 0) >= 3 && !cfm) { FG.cfm = true; FG.arm = false; tone(300, 0.08, 'square', 0.04); return renderForge() } // 紫色以上：確認視窗（明講風險與沒有使用祝福）
+    if (rate < 100 && !bm && (I.q | 0) < 3 && !FG.arm) { FG.arm = true; tone(300, 0.08, 'square', 0.04); return renderForge() }
+    if (forgeAcct() && !ACCT.ready) { FG.arm = false; FG.cfm = false; FG.res = { ok: 0, txt: FG_WHY.offline }; return renderForge() }
+    const nm = instName(o), lost = { ...o }, t0 = performance.now()
+    FG.arm = false; FG.cfm = false; FG.busy = true; FG.res = null; FG.lost = null; renderForge()
+    const hd = $('#forgeBody .fhd'); if (hd) hd.classList.add('forging')
+    fgxLocal(1) // 頭頂：鐵鎚敲打＋鏗鏘聲（結果出來之前）
+    const pubFx = !TS && forgeAcct() // 別人看得到的結果只限伺服器記錄的正式強化（測試工坊、沒有帳號的結果只在自己的畫面上）
+    const { win, err, bcid, sh } = await fgReq(key, mode, { cfm: !!cfm, u: o.u })
     await fgWait(Math.max(0, 950 - (performance.now() - t0)))
     FG.busy = false
     if (bcid) setTimeout(() => bcSend(bcid), 400) // +8 以上：結果揭曉之後才廣播
@@ -14351,18 +14434,20 @@ function testKit() {
     box.addEventListener('click', (e) => {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
+        if ((el = q('[data-cfm]'))) { const v = el.dataset.cfm; FG.cfm = false; if (v === '1' && !FG.busy) doEnhance(true); else { if (v === 'b') FG.mode = 'b'; tone(700, 0.05, 'triangle', 0.04); renderForge() } return } // 確認視窗：取消不送請求
         if ((el = q('[data-rules]'))) { FG.rules = el.dataset.rules === '1'; tone(700, 0.05, 'triangle', 0.04); renderForge() }
         else if ((el = q('[data-awp]'))) { FG.awp = el.dataset.awp === '1'; tone(700, 0.05, 'triangle', 0.04); renderForge(); if (FG.awp) { const b = $('#forgeBody .fawb'); if (b) b.scrollTop = 0 } }
-        else if ((FG.rules || FG.awp) && q('.frules')) return
+        else if ((FG.rules || FG.awp || FG.cfm) && q('.frules')) return
         else if (FG.busy) return
-        else if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.awp = false; FG.arm = false; FG.res = null; FG.lost = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
+        else if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.awp = false; FG.arm = false; FG.cfm = false; FG.res = null; FG.lost = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
         else if ((el = q('[data-fpg]'))) { FG.pg += +el.dataset.fpg; renderForge() }
-        else if ((el = q('[data-ftab]'))) { FG.tab = el.dataset.ftab; FG.res = null; FG.arm = false; tone(700, 0.05, 'triangle', 0.04); renderForge() }
-        else if ((el = q('[data-fsrc]'))) { if (FG.src !== el.dataset.fsrc) { FG.src = el.dataset.fsrc; FG.sel = ''; FG.res = null; FG.lost = null; FG.arm = false; FG.mode = 'n'; fgPick(); tone(700, 0.05, 'triangle', 0.04); renderForge() } }
-        else if ((el = q('[data-fmode]')) && !el.disabled) { FG.mode = el.dataset.fmode; FG.arm = false; FG.res = null; tone(820, 0.05, 'triangle', 0.04); renderForge() }
+        else if ((el = q('[data-ftab]'))) { FG.tab = el.dataset.ftab; FG.res = null; FG.arm = false; FG.cfm = false; tone(700, 0.05, 'triangle', 0.04); renderForge() }
+        else if ((el = q('[data-fsrc]'))) { if (FG.src !== el.dataset.fsrc) { FG.src = el.dataset.fsrc; FG.sel = ''; FG.res = null; FG.lost = null; FG.arm = false; FG.cfm = false; FG.mode = 'n'; fgPick(); tone(700, 0.05, 'triangle', 0.04); renderForge() } }
+        else if ((el = q('[data-fmode]')) && !el.disabled) { FG.mode = el.dataset.fmode; FG.arm = false; FG.cfm = false; FG.res = null; tone(820, 0.05, 'triangle', 0.04); renderForge() }
         else if ((el = q('[data-cn]')) && !el.disabled) { const R = BL.cfg.craft; FG.cn = el.dataset.cn === 'max' ? Math.max(1, Math.min(R.max, Math.floor(fgHave('stone') / R.st), Math.floor(fgHave('shard') / R.sh), Math.floor(fgHave('gold') / R.g))) : FG.cn + +el.dataset.cn; FG.res = null; renderForge() }
         else if ((el = q('[data-craft]')) && !el.disabled) doCraft()
         else if ((el = q('[data-enh]')) && !el.disabled) doEnhance()
+        else if ((el = q('[data-safe]')) && !el.disabled) doSafeEnh()
         else if (q('[data-bkit]')) blKit()
         else if (q('[data-kit]')) testKit()
         else if (e.target === box) closeForge()

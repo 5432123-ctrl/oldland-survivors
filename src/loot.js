@@ -224,15 +224,20 @@ const CFG = {
     // 目前開放的最高品質（4 = 紅）。金裝（5）暫時封鎖：不會掉落、不會出現在轉盤，討伐委託也不列出；資料、圖片、特殊能力都保留。
     // 重新開放金裝：把 qmax 改成 5、在 pl 與討伐寶箱的金色欄填上機率，重跑 gen-loot-sql.mjs 並執行 loot.sql。
     qmax: 4,
+    // ───── 各章節副本的掉落品質範圍（2026-12-21 使用者確立，所有章節同一套）：qr[難度] = [最低品質, 最高品質]
+    //   普通 白～藍、困難 綠～紫、地獄 藍～紅。精英、王、終局王、討伐寶箱（小瑪莉）的裝備都在這個範圍內；超出的品質一律算沒掉（機率不轉給其他品質）。
+    //   tblOf／makeBoard 依它截掉（顯示、本機擲骰）；tools/gen-loot-sql.mjs 產生伺服器設定前檢查每個副本的表，有超出範圍的就拒絕產生（伺服器擲骰只讀設定，所以設定本身不能違規）。
+    //   團本、世界 BOSS 不是章節副本，不受這條規則限制。
+    qr: [[0, 2], [1, 3], [2, 4]],
     // ───── 裝備掉落（v1.0.3，2026-12-06 使用者定案；同日第二版全面調降機率，掉落池與來源不變）：三種來源各有自己的品質範圍與掉落池
     //   精英：基礎裝備（白、綠）＋少數藍色飾品，和強化石。　王（第一隻王：正式 v15 在 5:00、v16 在 3:00；地獄終局時另一隻也算）：較稀有的裝備與王專屬裝備。
     //   終局王：副本最高價值的裝備＋討伐寶箱（小瑪莉）。
     // 每打倒一隻擲一次，一次最多一件。表[難度] = [白, 綠, 藍, 紫, 紅, 金] 的實際掉落機率（%），剩下的就是沒掉裝備。
     // 抽中品質後只從「這個來源的掉落池」抽同品質的裝備（nofb：池裡沒有這個品質就不掉，不會從整個副本補抽——王專屬裝備不會從精英身上掉出來）。
     // 白裝（基礎裝備）不在掉落池裡：從全部白裝裡只抽「這場的職業穿得上的」（wearOK）。有色裝備不分職業。一般怪物不掉裝備。
-    //   品質範圍　普通：精英 白綠、王 綠藍、終局王 綠藍　困難：精英 白綠藍、王 綠藍紫、終局王 藍紫　地獄：精英 藍、王 藍紫、終局王 藍紫紅
+    //   品質範圍　普通：精英 白綠、王 綠藍、終局王 綠藍　困難：精英 綠藍、王 綠藍紫、終局王 藍紫　地獄：精英 藍、王 藍紫、終局王 藍紫紅（整體規則見 qr）
     // 完整通關每場有色裝備期望（小瑪莉轉 1 次）約 普通 0.17、困難 0.20、地獄 0.21 件（每小時約 0.9／1.0／1.1 件）；精英與王的判定次數由伺服器依出怪規則驗證（kmax、ef、ew）。
-    pe: [[10, 1, 0, 0, 0, 0], [2, 0.3, 0.05, 0, 0, 0], [0, 0, 0.1, 0, 0, 0]], // 精英
+    pe: [[10, 1, 0, 0, 0, 0], [0, 0.3, 0.05, 0, 0, 0], [0, 0, 0.1, 0, 0, 0]], // 精英（2026-12-21：困難的白裝 2% 拿掉，符合 qr 的困難 綠～紫；綠、藍不變）
     // v16（Beta，副本節奏加速 2026-12-07）：一場變短、每小時場數變多（機器人估計 困難 ×1.6、地獄 ×1.2～1.3，真人預估 ×1.6～1.7），
     //   紫、紅的「每小時」產量會跟著場數變多。只調王與終局王的紫、紅（v15：王 困難紫 0.2／地獄紫 0.5；終局王 困難紫 0.5／地獄紫 1、紅 0.2），
     //   每次通關（含小瑪莉 1.16 轉）的紫約 ×0.7、紅約 ×0.68；討伐寶箱（小瑪莉）的機率是使用者指定，不動。白、綠、藍與精英不變（低階資源允許隨場數適度增加）。
@@ -490,9 +495,11 @@ CFG.dg.castle = {
     kmax: [1, 1, 2], kt: 180, lt: 360, ef: [[90, 1], [270, 3]], ew: [[0, 2.2], [36, 3.0], [72, 3.6], [108, 4.6], [162, 5.4], [216, 6.4], [288, 7.4], [330, 8.4]], ewg: 0,
     p2: { cv: 192, kt: 150, lt: 300, es: 45, ee: 300, ef: [[75, 1], [225, 3]], ew: [[0, 2.2], [30, 3.0], [60, 3.6], [90, 4.6], [135, 5.4], [180, 6.4], [240, 7.4], [275, 8.4]], ep: [0, 0.00228, 0.00336] },
     en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], es: 54, ee: 360,
+    // 2026-12-21：統一成 qr 的品質範圍（普通 白～藍、困難 綠～紫、地獄 藍～紅）。原本普通的王會掉紫（0.1）、終局王掉紫紅（0.3／0.02），
+    //   困難的王與終局王會掉紅（0.02／0.1）——超出範圍的拿掉（算沒掉），範圍內的機率、掉落池與地獄完全不變。
     pe: [[2, 0.3, 0.05, 0, 0, 0], [0, 0.2, 0.1, 0.01, 0, 0], [0, 0, 0.15, 0.02, 0, 0]],
-    pk: [[0, 2, 1, 0.1, 0, 0], [0, 0, 2, 0.3, 0.02, 0], [0, 0, 3, 0.45, 0.05, 0]],
-    pl: [[0, 2, 3, 0.3, 0.02, 0], [0, 0, 5, 0.6, 0.1, 0], [0, 0, 6, 0.9, 0.15, 0]],
+    pk: [[0, 2, 1, 0, 0, 0], [0, 0, 2, 0.3, 0, 0], [0, 0, 3, 0.45, 0.05, 0]],
+    pl: [[0, 2, 3, 0, 0, 0], [0, 0, 5, 0.6, 0, 0], [0, 0, 6, 0.9, 0.15, 0]],
     mobs: {
         kfoot: W({ k_head1: 100, k_foot1: 60, k_belt2: 20, k_legs2: 15, k_sword2: 8, k_blade2: 8 }),
         kxbow: W({ k_hand1: 100, k_head1: 30, k_neck2: 30, k_bow2: 10, k_staff2: 10 }),
@@ -506,9 +513,9 @@ CFG.dg.castle = {
         k_sword3: 30, k_staff3: 30, k_bow3: 30, k_blade3: 30, k_body3k: 15, k_body3m: 15,
         k_neck4: 30, k_pal4: 30, k_dk4: 30, k_am4: 30, k_wl4: 30, k_cl4: 30, k_ss4: 30, k_ba4: 30, k_ks4: 30, k_as4: 30 }),
     board: [
-        { g: [[1, 2, 2, 1.5], [2, 1, 1, 1], [3, 1, 1, 0.2]],
+        { g: [[1, 2, 2, 1.5], [2, 1, 1, 1]], // 2026-12-21：普通的紫色格（0.2%）拿掉（qr 普通 白～藍）
             m: [['stone', 3, 26], ['purse', 1, 18], ['jobbook', 1, 14], ['stone', 5, 16], ['purse2', 1, 6], ['stone', 7, 12]] },
-        { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.5], [4, 1, 1, 0.1]],
+        { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.5]], // 2026-12-21：困難的紅色格（0.1%）拿掉（qr 困難 綠～紫）
             m: [['stone', 5, 30], ['purse', 1, 18], ['jobbook', 1, 15], ['stone', 7, 14], ['purse2', 1, 10]] },
         { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.8], [4, 1, 1, 0.2], [5, 0, 1, 0.3]],
             m: [['stone', 7, 30], ['purse2', 1, 15], ['jobbook', 1, 15], ['stone', 11, 20], ['stone', 16, 14]] }
@@ -587,7 +594,8 @@ const candOf = (D, pool, q, cls) => {
 // 這個來源・難度的機率表：精英 pe、王 pk、終局王 pl（舊設定只有 pq：王與終局王共用）；還沒開放的品質一律 0（機率不轉給其他品質，直接算沒掉）
 const boss = (src) => src === 'king' || src === 'lord'
 // dg：副本（id 或設定）——有自己的品質機率表（第三章起 dg.pe／pk／pl）就用它的，沒有就用全域的表（伺服器 _run_drop 同一套規則）
-const tblOf = (src, diff, dg) => { const D = typeof dg === 'string' ? CFG.dg[dg] : dg, o = (k) => (D && D[k]) || CFG[k]; return at(src === 'king' ? o('pk') || CFG.pq : src === 'lord' ? o('pl') || CFG.pq : o('pe'), diff).map((p, q) => (q > CFG.qmax ? 0 : p)) }
+const qOK = (q, diff) => { const r = CFG.qr && at(CFG.qr, diff); return q <= CFG.qmax && (!r || (q >= r[0] && q <= r[1])) } // 這個難度允許的品質（qr）且已開放（qmax）
+const tblOf = (src, diff, dg) => { const D = typeof dg === 'string' ? CFG.dg[dg] : dg, o = (k) => (D && D[k]) || CFG[k]; return at(src === 'king' ? o('pk') || CFG.pq : src === 'lord' ? o('pl') || CFG.pq : o('pe'), diff).map((p, q) => (qOK(q, diff) ? p : 0)) }
 // 擲一次：回傳掉到的裝備 key，沒掉回傳 null
 function rollGear(D, pool, diff, rnd, src, cls) {
     const pq = tblOf(src, diff, D); let r = rnd() * 100, q = -1
@@ -615,7 +623,7 @@ function makeBoard(dg, diff, cls = '', rnd = Math.random) {
     const D = dgCfg(dg), B = at(D.board, diff), cells = []
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
     for (const [q, mn, mx, pct] of B.g) {
-        if (q > CFG.qmax) continue
+        if (!qOK(q, diff)) continue
         const cand = shuffle((q > 0 && D.wheel ? D.wheel : D.all).filter((k) => qOf(k) === q && (q > 0 || wearOK(k, cls)))); if (!cand.length) continue
         const n = mn + Math.floor(rnd() * (mx - mn + 1))
         for (let i = 0; i < n; i++) cells.push([cand[i % cand.length], 1, pct]) // 同一件盡量不重複
@@ -640,7 +648,7 @@ function gearOdds(dg, diff, k, cls = '') {
     const p1 = (pool, src) => { const pq = tblOf(src, diff, D); if (!pq[q]) return 0; const cand = candOf(D, pool, q, cls), e = cand.find((c) => c[0] === k); return e ? (pq[q] / 100) * (e[1] / cand.reduce((a, c) => a + c[1], 0)) : 0 }
     for (const m in D.mobs) { const p = p1(D.mobs[m], m); if (p > 0) out.push(['elite:' + m, p]) }
     for (const b of ['king', 'lord']) { const p = p1(D[b], b); if (p > 0) out.push([b, p]) }
-    const g = q <= CFG.qmax && at(D.board, diff).g.find((e) => e[0] === q)
+    const g = qOK(q, diff) && at(D.board, diff).g.find((e) => e[0] === q)
     const wl = q > 0 && D.wheel ? D.wheel : D.all
     if (g && wl.includes(k)) { const nk = wl.filter((x) => qOf(x) === q && (q > 0 || wearOK(x, cls))).length; out.push(['wheel', ((g[1] + g[2]) / 2) * g[3] / 100 / nk]) }
     return out
@@ -649,5 +657,15 @@ function gearOdds(dg, diff, k, cls = '') {
 function qRange(diff, src, dg) { const T = (src ? [src] : ['elite', 'king', 'lord']).map((s) => tblOf(s, diff, dg)), a = T[0].map((_, i) => (T.some((t) => t[i] > 0) ? i : -1)).filter((i) => i >= 0); return [a[0], a[a.length - 1]] }
 // 王專屬：只在王／終局王的掉落池、不在任何精英池裡的有色裝備（討伐委託標★）
 function bossOnly(dg, k) { const D = dgCfg(dg); return !!D && qOf(k) > 0 && D.wheel.includes(k) && !Object.values(D.mobs).some((p) => p.some((e) => e[0] === k)) }
-root.OL_LOOT = { GEAR, GEAR_NEW, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
+// 每個副本的品質表與討伐寶箱是否都在 qr 範圍內：回傳違規清單 ['castle.pk[0] 紫 0.1', …]（空陣列＝符合）
+function qrBad() {
+    const out = [], NM = ['白', '綠', '藍', '紫', '紅', '金']
+    for (const id in CFG.dg) {
+        const D = CFG.dg[id]
+        for (const t of ['pe', 'pk', 'pl']) { const T = D[t] || CFG[t]; for (let d = 0; d < D.nd; d++) at(T, d).forEach((p, q) => { if (p > 0 && q <= CFG.qmax && !qOK(q, d)) out.push(`${id}.${t}[${d}] ${NM[q]} ${p}`) }) }
+        for (let d = 0; d < D.nd; d++) for (const g of at(D.board, d).g) if (g[3] > 0 && g[2] > 0 && g[0] <= CFG.qmax && !qOK(g[0], d)) out.push(`${id}.board[${d}] ${NM[g[0]]} ${g[3]}`)
+    }
+    return out
+}
+root.OL_LOOT = { qOK, qrBad, GEAR, GEAR_NEW, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)
