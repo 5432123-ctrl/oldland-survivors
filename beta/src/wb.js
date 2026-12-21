@@ -74,7 +74,7 @@
                 W.busy = false
                 if (!r || !r.ok) { W.info = null; chip(); return }
                 if (r.now) W.skew = r.now + (Date.now() - t0) / 2 - Date.now()
-                W.info = r; chip(); cardAuto()
+                W.info = r; chip(); cardAuto(); if (E.chestSync) E.chestSync()
                 if (r.claim && r.claim.length && !B && !W.claimBusy && E.state === 'town') lateClaim(r.claim[0])
             }, (x) => { W.busy = false; if (E.noFn(x)) W.info = null }) // 伺服器還沒有這個功能：當作沒開
         }
@@ -98,6 +98,7 @@
 #wbRes h2{margin:0 0 4px;font-size:28px;letter-spacing:6px}#wbRes h2.win{color:#ffd76a;text-shadow:0 0 16px #ff8a2a}#wbRes h2.fail{color:#b9a9a0}
 #wbRes .tier{font:bold 22px inherit;margin:8px 0 2px;color:#fff}#wbRes .tt{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;font-size:13.5px}#wbRes .tt div{padding:6px;border-radius:6px;background:#3a1216}#wbRes .tt b{display:block;color:#ffb89a;font-size:12px}
 #wbRes .loot{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}#wbRes .loot span{padding:5px 10px;border-radius:6px;background:#1c0c0e;border:1px solid #5a2a2a;font-size:13.5px}
+#wbRes .chest{margin:8px 0;padding:8px;border-radius:8px;border:1px solid #c8343a;background:radial-gradient(#5a0a12,#22050a);color:#ffe0c8;font:bold 17px inherit;box-shadow:0 0 16px #ff2a3a55}#wbRes .chest small{display:block;font:12px inherit;opacity:.8;margin-top:2px}
 #wbRes .heart{margin:8px 0;padding:8px;border-radius:8px;background:radial-gradient(#6a0a12,#2a0508);color:#ffd0c0;font-weight:bold}#wbRes .note{font-size:12.5px;color:#b9988a;margin-top:6px}
 #wbRes button{margin-top:12px;min-height:48px;min-width:200px;border-radius:8px;border:1px solid #ff8a70;background:linear-gradient(#b0262a,#6a1014);color:#fff;font:bold 16px inherit;cursor:pointer}
 #wbCamp{position:absolute;pointer-events:auto;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-height:50px;padding:8px 22px;border-radius:9px;border:1px solid #c9b48a;background:#2a2016ee;color:#ffe9c0;font:bold 16px inherit;cursor:pointer}
@@ -124,10 +125,10 @@
             const w = document.createElement('div'); w.id = 'wbCard'
             const I = W.info, tester = I && I.tester
             w.innerHTML = `<div class="wbc"><button class="x" data-a="x" aria-label="關閉">✕</button><canvas width="300" height="230"></canvas><h2>血月降臨</h2><div class="cd"></div><p class="d"></p>
-<div class="row"><button class="go" data-a="go">前往裂隙</button><button data-a="x">知道了</button></div>${tester ? '<div class="tst">測試服：<button data-a="t">排一場測試場（45 秒後開裂隙）</button><div class="tm"></div></div>' : ''}</div>`
+<div class="row"><button class="go" data-a="go">前往裂隙</button><button data-a="x">知道了</button></div>${tester ? '<div class="tst">測試服：<button data-a="t">排一場測試場（45 秒後開裂隙）</button><div class="tm"></div>' + (E.beta && I.chest && I.chest.on ? `<button data-a="c" style="margin-top:8px">🎁 開箱體驗（測試寶箱 ${I.chest.tn | 0} 個）</button>` : '') + '</div>' : ''}</div>`
             document.body.appendChild(w); W.cardOpen = true
             w.addEventListener('click', (e) => { if (e.target === w) return closeCard(); const a = e.target.closest('[data-a]'); if (!a) return
-                if (a.dataset.a === 'x') closeCard(); else if (a.dataset.a === 'go') { W.point = true; closeCard() } else if (a.dataset.a === 't') testEv(w) })
+                if (a.dataset.a === 'x') closeCard(); else if (a.dataset.a === 'go') { W.point = true; closeCard() } else if (a.dataset.a === 't') testEv(w); else if (a.dataset.a === 'c') { closeCard(); E.chestOpen() } })
             const cv = w.querySelector('canvas'), c = cv.getContext('2d'); let raf = 0
             const draw = () => {
                 if (!w.isConnected) return; raf = requestAnimationFrame(draw)
@@ -887,7 +888,7 @@
             // 領獎（戰鬥結束後才呼叫，一次）
             // 領獎排隊（T-W02）：伺服器給的間隔 × 自己在得獎名單裡的順序（再加一點隨機），大家錯開幾秒領，不要同一秒一起寫資料庫
             if (B.res && B.res.rw && B.cqD == null) { const g = +B.res.cq || 0, i = (B.res.rows || []).filter((x) => x[1] > 0).findIndex((x) => x[0] === B.me); B.cqD = g > 0 && i > 0 ? Math.round(i * g + Math.random() * g) : 0; if (g > 0 && E.calm) E.calm(B.cqD + 12000) }
-            if (!B.claimed && B.res && B.res.rw && el > (X.res === 'win' ? 4 : 2) + B.cqD / 1000) { B.claimed = true; E.wbClaim(B.id).then((r) => { if (B) { B.rw = r && r.ok ? r : { ok: false, reason: (r && r.reason) || 'net' }; if (B.shown && document.querySelector('#wbRes')) { document.querySelector('#wbRes').remove(); result() } if (r && r.ok && r.gear) r.gear.forEach((k, i) => { const it = E.ITEMS[k]; if (it) G.items.push({ type: 'fxbeam', q: clamp(it.q | 0, 0, 5), x: p.x + (i - (r.gear.length - 1) / 2) * 44, y: p.y + 60, t: -i * 0.25 }) }) } }) }
+            if (!B.claimed && B.res && B.res.rw && el > (X.res === 'win' ? 4 : 2) + B.cqD / 1000) { B.claimed = true; E.wbClaim(B.id).then((r) => { if (B) { B.rw = r && r.ok ? r : { ok: false, reason: (r && r.reason) || 'net' }; if (B.shown && document.querySelector('#wbRes')) { document.querySelector('#wbRes').remove(); result() } if (r && r.ok && r.chest > 0 && !r.dup) { E.banner('🎁 血月古龍狩獵寶箱 ×' + r.chest); E.tone(659, 0.3, 'triangle', 0.08, 0, 0.05); E.tone(988, 0.6, 'triangle', 0.08, 0, 0.2) } if (r && r.ok && r.gear) r.gear.forEach((k, i) => { const it = E.ITEMS[k]; if (it) G.items.push({ type: 'fxbeam', q: clamp(it.q | 0, 0, 5), x: p.x + (i - (r.gear.length - 1) / 2) * 44, y: p.y + 60, t: -i * 0.25 }) }) } }) }
             const wait = X.res === 'win' ? (B.heartSlot >= 0 ? 11 : 9) : 5
             if (!B.shown && ((B.rw && el > wait) || el > 24 + (B.cqD || 0) / 1000)) { B.shown = true; result() }
         }
@@ -916,6 +917,7 @@
             w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? (R.wave > 1 ? `第 ${R.wave} 次討伐成功・` : '') + '用時 ' + E.fmtTime(R.t || 0) : R.wave > 1 ? `${R.wave} 次討伐都沒能打倒古龍` : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}</div>
 <div class="tier">${tier ? '你的評價：' + TIER[tier] : '這一場沒有達到領獎條件（在場 3 分鐘以上並有貢獻）'}</div>${mine ? `<div class="note">輸出 ${mine[3].toLocaleString()}　救援 ${mine[4]}　鎮龍弩 ${mine[5]} 秒</div>` : ''}
 <div class="tt">${tl}</div>${win && B.heartSlot >= 0 ? `<div class="heart">血月之心 → ${esc(nameOf(B.heartSlot))}<small style="display:block;opacity:.7;font-size:11px">得主已記錄；血月之心的道具會在之後的改版發放</small></div>` : ''}
+${rw && rw.chest > 0 ? `<div class="chest">🎁 血月古龍狩獵寶箱 ×${rw.chest}<small>${rw.test ? '測試寶箱：回到村莊後在血月降臨的卡片裡開啟（只顯示結果）' : rw.cmail ? '背包已滿，寶箱已寄到信箱（不會過期）；回到村莊後開啟' : '已放進背包，回到村莊後開啟'}</small></div>` : win && tier && !rw ? '<div class="note">貢獻達標的冒險者都會得到 1 個血月古龍狩獵寶箱。</div>' : ''}${rw && rw.top ? '<div class="note" style="color:#ffd76a">全場貢獻第一：現場掉落的戰利品歸你。</div>' : ''}
 ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">獎勵稍後可以在村莊領取（連線恢復後自動領取）。</div>' : ''}${rw && rw.test ? '<div class="note">測試場：獎勵只顯示，不會進背包。</div>' : rw && rw.mail ? '<div class="note">背包放不下的戰利品已寄到信箱（保留 48 小時）。</div>' : ''}
 <button data-a="x">返回村莊</button></div>`
             document.body.appendChild(w)
@@ -923,7 +925,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             E.tone(win ? 784 : 220, 0.4, 'triangle', 0.08); if (win) E.tone(1175, 0.6, 'triangle', 0.07, 0, 0.15)
         }
         // 中途離開（或斷線）的人：回村莊後補領
-        function lateClaim(ev) { W.claimBusy = true; E.wbClaim(ev).then((r) => { W.claimBusy = false; if (r && r.ok && !r.dup) { const n = (r.gear || []).length; E.chatLine('sys', '', `🌑 血月降臨的獎勵已領取：${TIER[r.tier] || ''}${n ? '・裝備 ' + n + ' 件' : ''}${r.test ? '（測試場：只顯示）' : ''}`) } if (W.info) W.info.claim = [] }, () => { W.claimBusy = false }) }
+        function lateClaim(ev) { W.claimBusy = true; E.wbClaim(ev).then((r) => { W.claimBusy = false; if (r && r.ok && !r.dup) { const n = (r.gear || []).length; E.chatLine('sys', '', `🌑 血月降臨的獎勵已領取：${TIER[r.tier] || ''}${n ? '・裝備 ' + n + ' 件' : ''}${r.chest > 0 ? '・🎁 血月古龍狩獵寶箱 ×' + r.chest + (r.cmail ? '（背包滿，已寄到信箱）' : '') : ''}${r.test ? '（測試場：只顯示）' : ''}`); if (r.chest > 0 && E.chestSync) poll(true) } if (W.info) W.info.claim = [] }, () => { W.claimBusy = false }) }
 
         // ── 地面與場景物件
         // 障礙物（D.OBS，有碰撞：伺服器的古龍和本機的走位都會避開）＋裝飾（沒有碰撞：平的畫在地面、高的跟人物一起排前後）

@@ -100,6 +100,7 @@ function refGrab(q) {
 let refBusy = false
 // 錯峰期間可以延後的背景查詢（只讀、晚幾秒沒關係；見 api.calm）
 const CALM = new Set(['raid_state', 'raid_rec', 'wb_info', 'friend_list', 'mail_count', 'stall_list', 'hunt_state', 'awk_state', 'tf_state', 'bless_state', 'rank_title_ok', 'rank_get', 'enh_fx_ok', 'soul_show_ok', 'chat_who', 'voice_status', 'bc_list', 'dg_fast_get'])
+const FLOW = window.OL_FLOW ? window.OL_FLOW.make() : null // src/flow.js（index.html 排在這支前面）；沒有載入就用舊的錯峰（calm）
 const api = {
     enabled,
     // 帳號就緒、不在戰鬥時呼叫（遊戲端判斷時機）。伺服器回 true／false 都清掉暫存；網路或伺服器錯誤保留，下次再試
@@ -288,12 +289,23 @@ const api = {
     //   calm(ms) 之後的這段時間裡，城鎮的背景查詢（下面 CALM 的函式：人數、清單、提示）延到時間到再送，並且每個人隨機錯開。
     //   存檔、領獎、登入、操作權等會影響進度的請求不延後。
     calmUntil: 0,
-    calm(ms) { api.calmUntil = Math.max(api.calmUntil, Date.now() + Math.max(0, Math.min(60000, ms | 0))) },
+    calm(ms) { api.calmUntil = Math.max(api.calmUntil, Date.now() + Math.max(0, Math.min(60000, ms | 0))); if (FLOW) FLOW.calm(ms) },
+    // 流量管理（T-W04，src/flow.js）：平常不介入；尖峰時背景查詢延後／錯開、資產與進度的請求優先。等級由 restart_state 帶回（flowServer）＋本機觀察
+    flow: () => FLOW,
+    flowServer(lv) { if (FLOW) FLOW.server(lv) },
     async rpc(fn, args, opt) {
+        if (FLOW) return FLOW.run(fn, (tmo) => rpc1(fn, args, opt, tmo))
         if (api.calmUntil > Date.now() && CALM.has(fn)) await new Promise((ok) => setTimeout(ok, api.calmUntil - Date.now() + Math.random() * 8000))
+        return rpc1(fn, args, opt, 0)
+    }
+}
+// 實際送出一個請求（tmo＞0：逾時放棄，只用在尖峰時的背景查詢）。網路錯誤標記 e.net（流量管理用來判斷伺服器是否吃緊）
+async function rpc1(fn, args, opt, tmo) {
         for (let attempt = 0; ; attempt++) {
             const t = (opt && opt.pub) || (!session && opt && opt.anon) ? '' : await token()
-            const r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, ...(t ? { Authorization: 'Bearer ' + t } : {}), 'Content-Type': 'application/json', ...(api.client ? { 'x-ol-client': api.client } : {}), ...(api.ctx ? { 'x-ol-ctx': api.ctx + (opt && opt.src ? '.' + opt.src + (opt.seq != null ? '.' + (opt.seq | 0) : '') : '') } : {}) }, body: JSON.stringify(args || {}) })
+            let r; const ac = tmo > 0 && typeof AbortController === 'function' ? new AbortController() : null, tm = ac ? setTimeout(() => ac.abort(), tmo) : 0
+            try { r = await fetch(URL0 + '/rest/v1/rpc/' + fn, { method: 'POST', ...(ac ? { signal: ac.signal } : {}), keepalive: !!(opt && opt.keepalive), headers: { apikey: KEY, ...(t ? { Authorization: 'Bearer ' + t } : {}), 'Content-Type': 'application/json', ...(api.client ? { 'x-ol-client': api.client } : {}), ...(api.ctx ? { 'x-ol-ctx': api.ctx + (opt && opt.src ? '.' + opt.src + (opt.seq != null ? '.' + (opt.seq | 0) : '') : '') } : {}) }, body: JSON.stringify(args || {}) })
+            } catch (x) { if (x && typeof x === 'object') x.net = true; throw x } finally { clearTimeout(tm) }
             if (r.status === 401 && !attempt) { await refresh(true); continue } // token 被伺服器判定過期：換一次再試
             let j = null; try { j = await r.json() } catch (_) { }
             if (!r.ok) {
@@ -306,7 +318,6 @@ const api = {
             if (j && j.ok === false && j.reason === 'ops' && api.onOps && !(opt && opt.quiet)) try { api.onOps(j) } catch (_) { } // 功能暫停／緊急維護：遊戲端提示原因並立刻重新查詢營運狀態（opt.quiet：背景查詢不提示，例如聊天金鑰、語音人數）
             return j
         }
-    }
 }
 window.OLAccount = api
 })()
