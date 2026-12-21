@@ -112,7 +112,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 // 原始素材路徑 → 實際下載的網址（有轉換版就用轉換版）
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
-    tfc: 'items/tfcards.png?v=3', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot2.png?v=2', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
+    tfc: 'items/tfcards.png?v=4', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot2.png?v=3', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
     npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
@@ -133,6 +133,11 @@ const IMAGES = {
     castleGround: 'ground/castle-2.png', kp_floor: 'ground/castle-floor.png', kp_throne: 'props/castle-throne-224x224.png', kp_statue: 'props/castle-statue-176x240.png', kp_pillar: 'props/castle-pillar-160x224.png',
     kp_banner: 'props/castle-banner-128x208.png', kp_brazier: 'props/castle-brazier-128x176.png', kp_armor: 'props/castle-armor-176x128.png', kp_fountain: 'props/castle-fountain-224x192.png',
     kp_wall: 'props/castle-wall-224x176.png', kp_rubble: 'props/castle-rubble-160x128.png', kp_candel: 'props/castle-candel-112x144.png',
+    // 凜冬熔爐（第四章，Beta；進那個副本或觀戰時才下載）：雪原地面＋冰湖、熔岩灰地兩種地形（第四章區段的 c4Ground 用來鋪區域）
+    forgeGround: 'ground/forge-snow.png', fp_ice: 'ground/forge-ice.png', fp_ash: 'ground/forge-ash.png', fp_floor: 'ground/forge-floor.png',
+    fp_pine: 'props/forge-pine-176x240.png', fp_rocks: 'props/forge-rocks-192x144.png', fp_statue: 'props/forge-statue-176x240.png', fp_anvil: 'props/forge-anvil-208x160.png',
+    fp_bones: 'props/forge-bones-224x192.png', fp_obelisk: 'props/forge-obelisk-128x208.png', fp_chain: 'props/forge-chain-208x160.png', fp_tent: 'props/forge-tent-208x176.png',
+    fp_brazier: 'props/forge-brazier-128x176.png', fp_ruin: 'props/forge-ruin-224x176.png', fp_crystal: 'props/forge-crystal-160x192.png', fp_vent: 'props/forge-vent-160x128.png',
     // 多人團本（Beta）：討伐團長葛蕾塔（城鎮 NPC，開頁就載）；戰場的地面與柵欄、圖騰、火盆進團本前才下載
     npcRaid: 'npc/greta.png', raidGround: 'ground/raid-1.png', rp_pal: 'props/raid-palisade-192x160.png', rp_totem: 'props/raid-totem-128x176.png', rp_brazier: 'props/raid-brazier-112x128.png'
 }
@@ -166,12 +171,14 @@ Object.assign(FXD, {
 // 素材組：core = 開頁就要的小圖（城鎮、道具、地圖物件）；set:<副本> = 出征那個副本前一定要載完的東西；其餘名字 = 圖頁組（OL_PAGES）
 const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.startsWith('cp_'))
 const CASTLE_IMG = Object.keys(IMAGES).filter((k) => k === 'castleGround' || k.startsWith('kp_'))
+const FORGE_IMG = Object.keys(IMAGES).filter((k) => k === 'forgeGround' || k.startsWith('fp_'))
 const RAID_IMG = Object.keys(IMAGES).filter((k) => k === 'raidGround' || k.startsWith('rp_'))
 const DSETS = {
     goblin: { img: ['grass'], pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin')), 'mb_gmage'] }, // 草地地面不在開場必載（全遊戲效能優化：縮短第一次進大廳的等待）
     raid: { img: RAID_IMG, pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin'))] }, // 多人團本：哥布林王討伐戰（怪物沿用哥布林之夜的圖頁）
     crypt: { img: CRYPT_IMG, pg: ['fx', 'crypt_skel', 'crypt_ghoul', 'crypt_necro', 'crypt_guard', 'crypt_lich', 'crypt_lich2', 'mb_knell'] },
-    castle: { img: CASTLE_IMG, pg: ['fx', 'castle_foot', 'castle_xbow', 'castle_lance', 'castle_shield', 'castle_banner', 'castle_exec', 'castle_king', 'castle_king2'] } // 王城（第三章）：每隻怪一組圖頁，墮落之王拆兩組 // 墓穴怪物每隻一組圖頁：當作變身或 NPC 使用時只載入那一隻
+    castle: { img: CASTLE_IMG, pg: ['fx', 'castle_foot', 'castle_xbow', 'castle_lance', 'castle_shield', 'castle_banner', 'castle_exec', 'castle_king', 'castle_king2'] },
+    forge: { img: FORGE_IMG, pg: ['fx', 'forge_raid', 'forge_wolf', 'forge_bomb', 'forge_sham', 'forge_troll', 'forge_hunt', 'forge_giant', 'forge_giant2'] } // 王城（第三章）：每隻怪一組圖頁，墮落之王拆兩組 // 墓穴怪物每隻一組圖頁：當作變身或 NPC 使用時只載入那一隻
 }
 const LD = { p: new Map(), done: 0, total: 0, busy: 0, fails: 0, note: '' } // p：網址 → 下載中的 Promise
 const wait = (ms) => new Promise((f) => setTimeout(f, ms))
@@ -226,7 +233,7 @@ function ldItems(name) {
         const list = PAGES[g], got = new Array(list.length)
         list.forEach((p, i) => out.push({ url: 'assets/v2/' + (WEBP ? p[0] : p[1]), put: (im) => { got[i] = im; if (got.filter(Boolean).length === list.length) PG[g] = got } }))
     }
-    if (name === 'core') { for (const k in IMAGES) if (k !== 'demoGround' && k !== 'grass' && !CRYPT_IMG.includes(k) && !CASTLE_IMG.includes(k) && !RAID_IMG.includes(k)) img(k) } // 草地（664 KB）只有哥布林之夜用：跟著副本素材在進大廳後才下載
+    if (name === 'core') { for (const k in IMAGES) if (k !== 'demoGround' && k !== 'grass' && !CRYPT_IMG.includes(k) && !CASTLE_IMG.includes(k) && !FORGE_IMG.includes(k) && !RAID_IMG.includes(k)) img(k) } // 草地（664 KB）只有哥布林之夜用：跟著副本素材在進大廳後才下載
     else if (name.startsWith('img:')) img(name.slice(4))
     else if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (S) { S.img.forEach(img); S.pg.forEach(pg) } }
     else pg(name)
@@ -344,7 +351,11 @@ const SPR = {
     // 失落的王城（第三章）：畫面上的身高對齊亡骨墓穴（一般怪約 66–70px、重裝約 85px、小王約 140px、終局王約 190px）
     kfoot: { cell: 100, ax: 50, ay: 91, s: 0.78, nf: CRYPT_NF }, kxbow: { cell: 132, ax: 66, ay: 110, s: 0.76, nf: CRYPT_NF }, kexec: { cell: 174, ax: 87, ay: 146, s: 1.2, nf: CRYPT_NF },
     klance: { cell: 132, ax: 66, ay: 111, s: 0.78, nf: CRYPT_NF }, kshield: { cell: 132, ax: 66, ay: 108, s: 0.98, nf: CRYPT_NF }, kbanner: { cell: 136, ax: 68, ay: 112, s: 0.85, nf: CRYPT_NF },
-    fking: { cell: 254, ax: 127, ay: 216, s: 1.1, nf: CRYPT_NF, split: true } // 墮落之王：依動作拆成 5 張（圖名 fking_<動作>）
+    fking: { cell: 254, ax: 127, ay: 216, s: 1.1, nf: CRYPT_NF, split: true }, // 墮落之王：依動作拆成 5 張（圖名 fking_<動作>）
+    // 凜冬熔爐（第四章）：一般怪約 66–70px（霜狼身形較矮）、冰霜巨魔約 96px、霜狩者約 142px、霜火巨人約 204px（比墮落之王高一點）。ay = 南向待機第 0 格的腳底
+    fraid: { cell: 132, ax: 66, ay: 109, s: 0.76, nf: CRYPT_NF }, fwolf: { cell: 132, ax: 66, ay: 110, s: 0.74, nf: CRYPT_NF }, fbomb: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF },
+    fsham: { cell: 132, ax: 66, ay: 110, s: 0.76, nf: CRYPT_NF }, ftroll: { cell: 162, ax: 81, ay: 139, s: 0.8, nf: CRYPT_NF }, fhunt: { cell: 168, ax: 84, ay: 142, s: 1.18, nf: CRYPT_NF },
+    fgiant: { cell: 228, ax: 114, ay: 204, s: 1.12, nf: CRYPT_NF, split: true } // 霜火巨人：依動作拆成 5 張（圖名 fgiant_<動作>）
 }
 const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40, runatk: 48 }
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
@@ -377,7 +388,7 @@ const spinTxt = (lv) => `迴旋斬範圍 +${fmtSt(+(SPIN_MR * lv * 100).toFixed(
 let ac = null, master = null
 const sfxBuf = {}, sfxLast = {}
 const SFX = ['hit', 'sword-fight', 'hurt-man', 'death-man', 'monster-death', 'monster-landing', 'heavy-slash', 'roll']
-const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
+const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon', fbattle: 'forge-battle', fboss: 'forge-boss' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
 const bgmEl = {}; let bgmNow = null
 // v1.13.1 音訊：遊戲音訊全關（靜音，或音樂與音效音量都是 0）時，不建立、不恢復音訊環境，背景音樂不播，不去搶手機的播放權（不打斷玩家自己的音樂）。
 //   Beta 曾把 navigator.audioSession 設成 ambient（和其他 App 的音樂混播），但 ambient 會跟著 iPhone 的靜音開關：靜音模式下遊戲音樂與音效全部消失、
@@ -973,7 +984,8 @@ const GSTAT = {
     // 副本裝備的固定附加能力
     critd: ['暴擊傷害', pct], boss: ['對精英與王的傷害', pct], burn: ['對燃燒中敵人的傷害', pct], chill: ['對凍結／緩速敵人的傷害', pct],
     gold: ['金幣獲得', pct], xp: ['經驗值', pct], dash: ['閃避冷卻', (v) => '-' + v + '%'], fury: ['鬥氣／魔力累積', pct],
-    lifek: ['擊殺回復', (v) => '+' + v + ' 生命'], thorn: ['反傷', (v) => v + '（被碰觸時反彈）']
+    lifek: ['擊殺回復', (v) => '+' + v + ' 生命'], thorn: ['反傷', (v) => v + '（被碰觸時反彈）'],
+    fres: ['寒氣抗性', pct] // 第四章：減少累積的寒氣（只在凜冬熔爐有用）
 }
 // sk_<技能>：指定技能的傷害加成（搭配出征技能配置）
 const gstat = (k) => GSTAT[k] || (k.startsWith('sk_') && WEAPONS[k.slice(3)] ? [`【${WEAPONS[k.slice(3)].name}】傷害`, pct] : null)
@@ -991,7 +1003,14 @@ const GFX = {
     soul: ['噬魂', '每擊殺 40 隻敵人，本場傷害 +1%（最高 +25%）'],
     curse: ['腐朽之觸', '攻擊命中時有 10% 機率使敵人腐朽 4 秒：受到的傷害 +15%'],
     undying: ['君王不死', '每場一次：受到致命傷時免於死亡，回復 35% 生命並無敵 2 秒'],
-    sshield: ['守眠之魂', '每 25 秒獲得一層魂盾，抵擋一次傷害']
+    sshield: ['守眠之魂', '每 25 秒獲得一層魂盾，抵擋一次傷害'],
+    ffire: ['霜火共鳴', '攻擊命中時有 6% 機率引發霜火爆裂：周圍敵人受到傷害並緩速 2 秒（每 0.5 秒最多一次）']
+}
+// 第四章「凜冬熔爐」套裝：同時穿戴的 f_ 裝備件數（gearTotal 的 fx.fset）
+const FSET = { name: '凜冬熔爐', n: [2, 4, 6], txt: ['寒氣抗性 +20%', '最大生命 +4%', '擊敗精英或王之後 8 秒內傷害 +8%（熔爐之火）'] }
+function fsetHtml(cls) {
+    const n = gearTotal(cls).fx.fset || 0
+    return `<div class="tfx"><b>◈ ${FSET.name}套裝（穿戴 ${n} 件）</b>` + FSET.n.map((k, i) => `<div style="opacity:${n >= k ? 1 : 0.5}">${n >= k ? '✔' : '・'} ${k} 件：${FSET.txt[i]}</div>`).join('') + '</div>'
 }
 // 道具表。icon：assets/items/gear.png 的第幾格（32px）。
 //   裝備：slot 欄位、cls 職業限定（不寫 = 通用）、st 能力、q 稀有度（預設 0）
@@ -1068,7 +1087,9 @@ function itemSt(o) { const { b, x } = itemParts(o), r = { ...b }; for (const k i
 // 目前穿戴的裝備提供的總能力（職業不符的裝備不計）。回傳 { st, fx }
 function gearTotal(cls = clsOf(save.cls)) {
     const st = {}, fx = {}, add = (o) => { for (const k in o) st[k] = fmtSt((st[k] || 0) + o[k]) }
-    for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k]; if (I.fx) fx[I.fx] = 1 }
+    let fn = 0
+    for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k]; if (I.fx) fx[I.fx] = 1; if (o.k.startsWith('f_')) fn++ }
+    if (fn) { fx.fset = fn; if (fn >= FSET.n[0]) add({ fres: 20 }) } // 凜冬熔爐套裝（4 件的生命 +4% 在出征與英雄面板的生命計算，6 件的熔爐之火在 gearKill／hitEnemy）
     { const tb = tfBonus(), ta = {}; if (tb.hp) ta.hp = tb.hp; if (tb.atk) ta.atk = tb.atk; if (tb.def) ta.def = tb.def; if (tb.crit) ta.crit = tb.crit * 100; if (tb.spd) ta.spd = tb.spd * 100; add(ta) } // 變身收藏的永久能力（攻擊速度在 calcStats）
     return { st, fx }
 }
@@ -1267,7 +1288,16 @@ const ET = {
     kshield: { spr: 'kshield', hp: 200, dmg: 24, spd: 42, xp: 12, r: 19, heavy: 1, guard: 0.5 },
     kbanner: { spr: 'kbanner', hp: 90, dmg: 12, spd: 46, xp: 8, r: 16, banner: 1 },
     kexec: { spr: 'kexec', hp: 7200, dmg: 38, spd: 72, xp: 200, r: 34, boss: true, mb: 'kexec', minion: ['kfoot', 'kshield'] },
-    fking: { spr: 'fking', hp: 30000, dmg: 40, spd: 54, xp: 400, r: 38, boss: true, ai: 'fking' }
+    fking: { spr: 'fking', hp: 30000, dmg: 40, spd: 54, xp: 400, r: 38, boss: true, ai: 'fking' },
+    // 凜冬熔爐（第四章，二轉完成後）：一般怪的血量與攻擊約失落的王城的 1.15～1.2 倍；難度主要來自機制（狼群合圍、冰鏈、震地、寒氣），不是數值
+    //   fai：第四章怪物的 AI（第四章區段的 forgeAI：pack 狼群合圍、lob 拋射熔岩彈、tether 冰鏈保護同伴、troll 震地）　fr：碰觸命中時增加的寒氣
+    fraid: { spr: 'fraid', hp: 34, dmg: 12, spd: 56, xp: 2, r: 14 },
+    fwolf: { spr: 'fwolf', hp: 30, dmg: 12, spd: 104, xp: 3, r: 14, fast: 1, fai: 'pack', fr: 6 },
+    fbomb: { spr: 'fbomb', hp: 36, dmg: 13, spd: 48, xp: 3, r: 13, fai: 'lob' },
+    fsham: { spr: 'fsham', hp: 64, dmg: 10, spd: 46, xp: 8, r: 14, fai: 'tether' },
+    ftroll: { spr: 'ftroll', hp: 240, dmg: 26, spd: 40, xp: 12, r: 22, heavy: 1, fai: 'troll', fr: 10 },
+    fhunt: { spr: 'fhunt', hp: 8600, dmg: 44, spd: 92, xp: 200, r: 30, boss: true, mb: 'fhunt', minion: ['fwolf', 'fraid'] },
+    fgiant: { spr: 'fgiant', hp: 36000, dmg: 46, spd: 50, xp: 400, r: 44, boss: true, ai: 'fgiant' }
 }
 // 副本節奏（v1.1.1 Beta 2026-12-07）：終局王從 10:00 提前到 6:00（LORD_T）。終局王出現前的怪潮、事件、怪物成長都照舊版的順序壓縮成 0.6 倍時間；
 //   每秒的出怪量和舊版同一階段相同（不是加倍出怪），所以一場的怪物總數、精英數與掉落跟著變少，每小時的產量才不會因為場次變多而暴增。
@@ -1490,6 +1520,1124 @@ const CASTLE_PROPS = [
 // 闖關順序 = 陣列順序。need：必須先通關（普通難度）的副本 id；open：false = 內容尚未開放（只預留位置）。
 // diffs：難度表，依序解鎖（通關前一個難度才能挑戰下一個）。每個難度各自記錄三枚討伐印記
 //（[0] 擊敗第一隻王、[1] 通關、[2] 以 50% 以上生命通關）、最佳時間與通關次數。
+// ═══════════════════════════ 第四章「凜冬熔爐」（2026-12-22 Beta）═══════════════════════════
+// 第四章〈凜冬熔爐〉（2026-12-22 Beta）
+// 設計摘要：AI自我開發/凜冬熔爐/設計摘要-2026-12-22.md
+// 放在 DUNGEONS 前面（DUNGEONS 的 forge 項目直接引用這裡的常數）；用到的引擎（G、spawnEnemy、tgAdd、hurtPlayer…）執行時才呼叫。
+// 掛點：DUNGEONS 的 forge（wave／events／diffs／floor／props／pf／pex／c4）、updateEnemies 的 e.d.fai 與 e.fg、spawnBoss 的 fgInit、
+//   killEnemy 的 c4Kill、hitEnemy 的冰甲／冰殼、updatePlayer 的 c4Move／c4Spd、dash 的 c4Dash、update 的 c4Tick、render 的 c4Ground／c4Air／c4Screen、
+//   MB（凜冬獵首者）的 FMB、gkSay 的 FG_SAY（觀戰第 3 類台詞）。
+// 公平性（準則〈四〉）：所有攻擊都是「起手 → 預警 → 判定」，預警不會中途取消、判定照畫出來的範圍；沒有鎖血、沒有無敵、不看玩家最大生命；
+//   寒氣不是硬控（凍傷時仍能翻滾、攻擊、喝藥水），環境攻擊在王出紅色預警時延後（director 原本的規則）。
+'use strict'
+
+// ───────────────────────── 寒氣（溫度） ─────────────────────────
+// fr：0–100。冰湖、暴風雪、冰系攻擊累積；熱源（噴氣孔、火盆、熔岩灰地、炎之型的巨人身邊）快速消退；翻滾立刻 −20。
+//   ≥ 50：冷顫（移動 −10%）；滿 100：凍傷 2.5 秒（移動 −40%），之後回到 40。寒氣抗性（裝備 fres、套裝）按比例減少累積（上限 60%）。
+const C4 = {
+    ice: [3, 4, 5], bliz: 5, zone: 12, aura: 10, warm: 30, decay: 6, dash: 20, slowAt: 50, slowK: 0.9, biteK: 0.6, biteT: 2.5, after: 40, resMax: 0.6,
+    cell: 1400, warmR: 140, braR: 120, pilR: 24, pilMax: 12, trollPil: 8, trollMax: 5, iceDR: 0.35, shellDR: 0.4, shellHp: 0.35, linkR: 300, linkMax: 380, linkCd: 4, linkOff: 6
+}
+function c4Init() {
+    const g = G.gear || {} // fres：裝備的寒氣抗性（套裝 2 件的 +20% 已經在 gearTotal 加進去）
+    G.c4 = {
+        fr: 0, frT: 0, warm: 0, cold: 0, chk: 0, kind: 0, res: Math.min(C4.resMax, (g.fres || 0) / 100),
+        pil: [], pid: 0, burn: [], zones: [], bliz: 0, lobN: 0, packT: 1.5, packLast: null, wolfN: 0, envN: 0,
+        safe: null, warmPt: null, tip: 0, stance: '', glow: 0, chill: 0, bite0: 0
+    }
+}
+const c4Res = () => (G.c4 ? G.c4.res : 0)
+function c4Frost(v) {
+    const C = G.c4; if (!C || G.p.dead || C.frT > 0 || !(v > 0)) return
+    C.fr = Math.min(100, C.fr + v * (1 - C.res)); C.chill = 0.35
+}
+function c4Dash() {
+    const C = G.c4; if (!C) return
+    if (C.fr > 8) { const p = G.p; G.fx.push({ type: 'puff', x: p.x, y: p.y - 10, t: 0, life: 0.35 }); tone(1900, 0.08, 'triangle', 0.025, -900) }
+    C.fr = Math.max(0, C.fr - C4.dash)
+}
+const c4Spd = () => { const C = G.c4; return !C ? 1 : C.frT > 0 ? C4.biteK : C.fr >= C4.slowAt ? C4.slowK : 1 }
+
+// ───────────────────────── 地形：冰湖與熔岩灰地 ─────────────────────────
+// 每 1400px 一個大格子，依座標決定有沒有區域（40% 冰湖、30% 熔岩灰地）、中心、大小與不規則的邊緣（觀戰端看到的一樣）。
+//   冰湖：寒氣累積，空曠（地圖物件只有湖邊的冰晶）　熔岩灰地：暖，1～2 個噴氣孔（困難以上會噴發）
+const c4RegC = new Map()
+function c4Reg(mx, my) {
+    const key = mx * 100003 + my; if (c4RegC.has(key)) return c4RegC.get(key)
+    let reg = null
+    const r = hash(mx, my, 301), kind = r < 0.4 ? 1 : r < 0.7 ? 2 : 0
+    if (kind) {
+        const cx = (mx + 0.3 + hash(mx, my, 302) * 0.4) * C4.cell, cy = (my + 0.3 + hash(mx, my, 303) * 0.4) * C4.cell, R = (kind === 1 ? 340 : 300) + hash(mx, my, 304) * 160
+        if (Math.hypot(cx, cy) > R + 300) { // 出生點附近保持一般雪地
+            const n = 22, raw = [], rr = []
+            for (let i = 0; i < n; i++) raw.push(0.7 + 0.3 * hash(mx * 7 + i, my, 310))
+            for (let i = 0; i < n; i++) rr.push(R * (raw[(i + n - 1) % n] + raw[i] * 2 + raw[(i + 1) % n]) / 4)
+            const pts = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU; pts.push([cx + Math.cos(a) * rr[i], cy + Math.sin(a) * rr[i] * 0.72]) }
+            const feat = []
+            if (kind === 1) { // 湖邊的冰晶
+                const m = 3 + ((hash(mx, my, 320) * 2) | 0)
+                for (let i = 0; i < m; i++) { const j = ((hash(mx, my, 321 + i) * n) | 0), a = (j / n) * TAU; feat.push({ t: FORGE_XP.crystal, x: cx + Math.cos(a) * rr[j] * 1.02, y: cy + Math.sin(a) * rr[j] * 0.74 }) }
+            } else { // 噴氣孔
+                const m = 1 + (hash(mx, my, 330) < 0.5 ? 1 : 0), a0 = hash(mx, my, 331) * TAU
+                for (let i = 0; i < m; i++) { const a = a0 + i * Math.PI, d = m > 1 ? R * 0.38 : 0; feat.push({ t: FORGE_XP.vent, x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.7 }) }
+            }
+            reg = { kind, cx, cy, R, rr, n, pts, feat, path: null }
+        }
+    }
+    if (c4RegC.size > 600) c4RegC.clear()
+    c4RegC.set(key, reg); return reg
+}
+// 座標所在的區域：0 雪地、1 冰湖、2 熔岩灰地（附近 3×3 個大格子）
+function c4At(x, y, pad = 0) {
+    const mx = Math.floor(x / C4.cell), my = Math.floor(y / C4.cell)
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const g = c4Reg(mx + a, my + b); if (!g) continue
+        const dx = x - g.cx, dy = (y - g.cy) / 0.72, d = Math.hypot(dx, dy); if (d > g.R * 1.05 + pad) continue
+        const u = ((Math.atan2(dy, dx) / TAU) * g.n + g.n) % g.n, i = Math.floor(u), f = u - i, rr = g.rr[i] * (1 - f) + g.rr[(i + 1) % g.n] * f
+        if (d < rr + pad) return g.kind
+    }
+    return 0
+}
+// 地圖物件的篩選（chunkProps 的 D.pf）：冰湖上不放物件；熔岩灰地只放鐵砧、殘骸、骨骸、岩石、火盆
+function c4PropOk(x, y, t) {
+    const k = c4At(x, y, 60)
+    if (k === 1) return false
+    if (k === 2) return !!t.ash
+    return true
+}
+// 區域本身的物件（湖邊冰晶、噴氣孔）：放進它所在的區塊（chunkProps 的 D.pex），碰撞、繪圖、王的衝撞都照一般地圖物件
+function c4PropAdd(cx, cy, a) {
+    const x0 = cx * CHUNK, y0 = cy * CHUNK, m0 = Math.floor((x0 - 700) / C4.cell), m1 = Math.floor((x0 + CHUNK + 700) / C4.cell), n0 = Math.floor((y0 - 700) / C4.cell), n1 = Math.floor((y0 + CHUNK + 700) / C4.cell)
+    for (let mx = m0; mx <= m1; mx++) for (let my = n0; my <= n1; my++) {
+        const g = c4Reg(mx, my); if (!g) continue
+        for (const f of g.feat) if (Math.floor(f.x / CHUNK) === cx && Math.floor(f.y / CHUNK) === cy) a.push({ k: 3, t: f.t, x: f.x, y: f.y })
+    }
+}
+// 區域的地面：用冰湖／熔岩灰地的材質（世界座標對齊的 pattern）填滿不規則的形狀，再畫邊緣（雪堤／焦黑岩緣＋微弱的餘燼光）
+const c4Pats = new WeakMap()
+function c4Pat(im) { if (!im) return null; let p = c4Pats.get(im); if (!p) { try { p = ctx.createPattern(im, 'repeat') } catch (e) { p = null } if (p) c4Pats.set(im, p) } return p }
+function c4Ground(L, T, vw, vh) {
+    const lite = QL.lite, t = G.t
+    const m0 = Math.floor((L - 700) / C4.cell), m1 = Math.floor((L + vw + 700) / C4.cell), n0 = Math.floor((T - 700) / C4.cell), n1 = Math.floor((T + vh + 700) / C4.cell)
+    for (let mx = m0; mx <= m1; mx++) for (let my = n0; my <= n1; my++) {
+        const g = c4Reg(mx, my); if (!g) continue
+        if (g.cx + g.R < L - 40 || g.cx - g.R > L + vw + 40 || g.cy + g.R * 0.75 < T - 40 || g.cy - g.R * 0.75 > T + vh + 40) continue
+        if (!g.path) { g.path = new Path2D(); g.pts.forEach(([x, y], i) => (i ? g.path.lineTo(x, y) : g.path.moveTo(x, y))); g.path.closePath() }
+        const pat = c4Pat(img(g.kind === 1 ? 'fp_ice' : 'fp_ash'))
+        ctx.fillStyle = pat || (g.kind === 1 ? '#a9c9de' : '#3b302c'); ctx.fill(g.path)
+        ctx.lineJoin = 'round'
+        if (g.kind === 1) { // 冰湖：外圈雪堤、內圈冰的深色邊
+            ctx.strokeStyle = 'rgba(236,244,255,0.9)'; ctx.lineWidth = 16; ctx.stroke(g.path)
+            ctx.strokeStyle = 'rgba(120,160,205,0.55)'; ctx.lineWidth = 4; ctx.stroke(g.path)
+            if (!lite) { // 冰面的閃光（位置固定，只是明滅）
+                ctx.fillStyle = '#ffffff'
+                for (let i = 0; i < 7; i++) {
+                    const a = hash(mx * 3 + i, my, 340) * TAU, r = g.R * 0.75 * Math.sqrt(hash(mx, my * 3 + i, 341)), b = Math.sin(t * (1.3 + hash(i, mx, 342)) + i * 2.1)
+                    if (b < 0.55) continue
+                    const x = g.cx + Math.cos(a) * r, y = g.cy + Math.sin(a) * r * 0.7, s = 2 + (b - 0.55) * 7
+                    ctx.globalAlpha = (b - 0.55) * 2; ctx.fillRect(x - s, y - 0.5, s * 2, 1.5); ctx.fillRect(x - 0.5, y - s * 0.7, 1.5, s * 1.4)
+                }
+                ctx.globalAlpha = 1
+            }
+        } else { // 熔岩灰地：焦黑岩緣＋一條微弱的餘燼光（暗橘、細，不是紅色預警）
+            ctx.strokeStyle = 'rgba(28,20,18,0.85)'; ctx.lineWidth = 18; ctx.stroke(g.path)
+            ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(200,96,30,${0.14 + 0.06 * Math.sin(t * 1.7 + mx)})`; ctx.lineWidth = 3; ctx.stroke(g.path); ctx.globalCompositeOperation = 'source-over'
+        }
+    }
+    const C = G.c4
+    if (C && !G.ghost) c4FrostRing(C)
+}
+// 腳下的霜環：寒氣越高越滿（不用文字）；凍傷時是一圈冰晶
+function c4FrostRing(C) {
+    const p = G.p; if (p.dead || (C.fr < 1 && C.frT <= 0)) return
+    const k = C.frT > 0 ? 1 : C.fr / 100, R = 30, hot = C.fr >= C4.slowAt || C.frT > 0
+    ctx.save(); ctx.translate(p.x, p.y + 2); ctx.scale(1, 0.45)
+    ctx.strokeStyle = 'rgba(10,20,40,0.45)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke()
+    ctx.strokeStyle = C.frT > 0 ? `rgba(225,245,255,${0.75 + 0.25 * Math.sin(G.t * 16)})` : hot ? 'rgba(170,225,255,0.95)' : 'rgba(210,235,255,0.75)'; ctx.lineWidth = hot ? 5 : 3.5
+    ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke()
+    if (C.frT > 0) { ctx.fillStyle = '#eaf8ff'; for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + G.t; ctx.beginPath(); ctx.moveTo(Math.cos(a) * R, Math.sin(a) * R - 8); ctx.lineTo(Math.cos(a) * R + 4, Math.sin(a) * R); ctx.lineTo(Math.cos(a) * R - 4, Math.sin(a) * R); ctx.fill() } }
+    ctx.restore()
+}
+
+// ───────────────────────── 冰柱（掩體） ─────────────────────────
+// 冰甲巨魔倒下、獵首者的冰矛、巨人的冰柱林立／凜冬審判會留下冰柱：擋住玩家與怪物的移動，也擋住獵首者的冰矛、巨人的吐息與衝撞（做對事的回報）。
+//   最多 12 根（太多會把戰場塞滿）；冰甲巨魔留下的同時最多 5 根。觀戰端用特效 fpil／fpilx 還原。
+function c4Pil(x, y, life, src) {
+    const C = G.c4; if (!C) return null
+    for (const o of C.pil) if (Math.hypot(o.x - x, o.y - y) < C4.pilR * 2.2) { o.life = Math.max(o.life, o.t + life); return o } // 疊在既有的冰柱上：延長它
+    if (src === 'troll') { const ts = C.pil.filter((o) => o.src === 'troll'); if (ts.length >= C4.trollMax) c4PilBreak(ts[0], 0) }
+    if (C.pil.length >= C4.pilMax) c4PilBreak(C.pil[0], 0)
+    const o = { k: 9, x, y, r: C4.pilR, t: 0, life, melt: 0, src, id: (C.pid = (C.pid + 1) & 4095) }
+    C.pil.push(o)
+    G.fx.push({ type: 'fpil', x, y, life, seed: o.id, t: 0 })
+    tone(1500, 0.18, 'triangle', 0.03, -700)
+    return o
+}
+function c4PilBreak(o, big) {
+    const C = G.c4; if (!C) return
+    const i = C.pil.indexOf(o); if (i < 0) return
+    C.pil.splice(i, 1)
+    for (const f of G.fx) if (f.type === 'fpil' && f.seed === o.id && f.x === o.x) f.life = f.t // 本機：觀戰用的柱子特效一起結束
+    G.fx.push({ type: 'fpilx', x: o.x, y: o.y, seed: o.id, g: big ? 1 : 0, t: 0, life: big ? 0.7 : 0.45 })
+    if (big) { sfx('monster-landing', 0.6, 0.1); tone(2200, 0.25, 'square', 0.03, -1600) } else tone(1800, 0.12, 'triangle', 0.025, -1200)
+}
+// 直線上第一根擋住的冰柱：{ len: 被擋住時縮短的長度, pil }
+function c4Block(x, y, a, len, w) {
+    const C = G.c4, ca = Math.cos(a), sa = Math.sin(a); let best = null, bl = len
+    if (C) for (const o of C.pil) {
+        const rx = o.x - x, ry = o.y - y, al = rx * ca + ry * sa; if (al < 20 || al > bl) continue
+        if (Math.abs(-rx * sa + ry * ca) < o.r + Math.min(w, 22) * 0.5 + 6) { best = o; bl = al }
+    }
+    return best ? { len: Math.max(20, bl - best.r * 0.6), pil: best } : { len, pil: null }
+}
+// 玩家與怪物不能穿過冰柱（和地圖物件同一個橢圓公式：y × 1.6、半徑 r + 10）
+function c4Move(p) {
+    const C = G.c4; if (!C || !C.pil.length) return
+    for (const o of C.pil) {
+        const dx = p.x - o.x, dy = (p.y - o.y) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = o.r + 10
+        if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 }
+    }
+}
+function c4DrawPil(o) {
+    const up = Math.min(1, o.t / 0.22), end = clamp((o.life - o.t) / 0.7, 0, 1), im = img('fp_crystal'), w = 92, h = 112 * up * (0.55 + 0.45 * end)
+    const p = G.p, behind = p.y < o.y && p.y > o.y - h * 0.8 && Math.abs(p.x - o.x) < w * 0.4
+    ctx.save(); ctx.translate(o.x, o.y)
+    ctx.fillStyle = 'rgba(10,24,48,0.32)'; ctx.beginPath(); ctx.ellipse(0, 2, 30, 11, 0, 0, TAU); ctx.fill()
+    ctx.globalAlpha = (behind ? 0.45 : 1) * (0.35 + 0.65 * end)
+    if (im) { ctx.imageSmoothingEnabled = false; ctx.drawImage(im, -w / 2, -h * 0.94, w, h) }
+    else { // 圖還沒載入：程式畫的冰柱
+        ctx.fillStyle = '#bfe3f7'; ctx.strokeStyle = '#3d6f99'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-12, -h * 0.8); ctx.lineTo(0, -h); ctx.lineTo(13, -h * 0.75); ctx.lineTo(18, 0); ctx.closePath(); ctx.fill(); ctx.stroke()
+    }
+    if (o.melt) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.2 * Math.sin(G.t * 9 + o.id); ctx.fillStyle = '#ff7a30'; ctx.beginPath(); ctx.ellipse(0, -h * 0.35, 20, h * 0.4, 0, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over' }
+    ctx.restore(); ctx.globalAlpha = 1
+}
+// 畫面上要排序的冰柱：本機用 G.c4.pil；觀戰端從特效還原（被打碎的 fpilx 會結束同編號的 fpil）
+const c4GhostPil = []
+function c4List(list) {
+    if (G.c4 && !G.ghost) { for (const o of G.c4.pil) list.push(o); return }
+    c4GhostPil.length = 0
+    for (const f of G.fx) if (f.type === 'fpilx') for (const q of G.fx) if (q.type === 'fpil' && q.seed === f.seed && q.t < q.life) q.life = q.t
+    for (const f of G.fx) if (f.type === 'fpil') c4GhostPil.push({ k: 9, x: f.x, y: f.y, r: C4.pilR, t: f.t, life: f.life, melt: 0, id: f.seed | 0 })
+    for (const o of c4GhostPil) list.push(o)
+}
+
+// ───────────────────────── 每幀：寒氣、冰柱、燃燒的裂地、精英詞綴、狼群的撲擊排程 ─────────────────────────
+function c4Tick(dt) {
+    const C = G.c4, p = G.p, F = G.df
+    if ((C.chk -= dt) <= 0) { // 每 0.15 秒看一次腳下與附近的熱源
+        C.chk = 0.15; C.kind = c4At(p.x, p.y)
+        let warm = C.kind === 2, best = null, bd = 520
+        const cx = Math.floor(p.x / CHUNK), cy = Math.floor(p.y / CHUNK)
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of chunkProps(cx + a, cy + b)) {
+            if (!o.t.warm) continue
+            const d = Math.hypot(p.x - o.x, (p.y - o.y) / 0.75)
+            if (d < o.t.warm) warm = true
+            if (d < bd) { bd = d; best = o }
+        }
+        const b = G.boss; if (b && b.fg && b.fg.st === 'fire' && Math.hypot(p.x - b.x, p.y - b.y) < 220) warm = true // 炎之型的熔心巨人身邊是暖的（代價是貼著王）
+        C.warm = warm ? 1 : 0; C.warmPt = best
+        let w = 0; for (const e of G.enemies) if (e.type === 'fwolf' && e.hp > 0 && !e.elite && Math.abs(e.x - p.x) < 420 && Math.abs(e.y - p.y) < 420) w++
+        C.wolfN = w
+    }
+    // 寒氣
+    let gain = 0
+    if (C.kind === 1) gain += C4.ice[Math.min(2, G.dfi)]
+    if (C.bliz > 0) { C.bliz -= dt; if (!C.warm) gain += C4.bliz }
+    for (let i = C.zones.length - 1; i >= 0; i--) { const z = C.zones[i]; z.life -= dt; if (z.life <= 0) { C.zones.splice(i, 1); continue } if (Math.hypot(p.x - z.x, (p.y - z.y) / 0.7) < z.R) gain += C4.zone }
+    for (const e of G.enemies) if (e.aff && e.aff.includes('frost') && e.hp > 0 && Math.hypot(p.x - e.x, (p.y - e.y) / 0.8) < 150) { gain += C4.aura; break }
+    if (C.frT > 0) { C.frT -= dt; if (C.frT <= 0) C.fr = C4.after }
+    else if (C.warm) C.fr = Math.max(0, C.fr - C4.warm * dt)
+    else if (gain > 0) c4FrostRaw(C, gain * dt)
+    else C.fr = Math.max(0, C.fr - C4.decay * dt)
+    if (C.chill > 0) C.chill -= dt
+    if (C.fr >= 100 && C.frT <= 0 && !p.dead) { // 凍傷
+        C.frT = C4.biteT; C.fr = 100; addNum(p.x, p.y - 70, '凍傷', '#cfeeff', true); tone(2400, 0.3, 'square', 0.04, -1800); tone(300, 0.4, 'sine', 0.06, -100); G.shake = Math.max(G.shake, 4)
+        if (G.stat) G.stat.bite = (G.stat.bite | 0) + 1
+    }
+    if (!C.tip && C.fr >= C4.slowAt && !p.dead) { C.tip = 1; banner('好冷……靠近火源或熔岩灰地取暖，翻滾能抖落冰霜') }
+    // 冰柱：時間到融化；碰撞擋住一般怪物（王與重裝不受影響）
+    for (let i = C.pil.length - 1; i >= 0; i--) { const o = C.pil[i]; o.t += dt; if (o.t >= o.life) c4PilBreak(o, 0) }
+    if (C.pil.length) for (const e of G.enemies) {
+        if (e.d.boss || e.hp <= 0 || e.fixed) continue
+        for (const o of C.pil) { const dx = e.x - o.x, dy = (e.y - o.y) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = o.r + e.r * 0.6; if (d < min) { e.x += (dx / d) * (min - d); e.y += (dy / d) * (min - d) / 1.6 } }
+    }
+    // 燃燒的裂地（熔岩裂地留下的線）：站在上面每 0.5 秒受到持續傷害
+    for (let i = C.burn.length - 1; i >= 0; i--) {
+        const b = C.burn[i]; b.life -= dt; b.tick -= dt
+        if (b.life <= 0) { C.burn.splice(i, 1); continue }
+        if (b.tick <= 0 && inLine(b.x, b.y, b.a, b.len, b.w)) { b.tick = 0.5; hurtPlayer(b.dmg, 'dot') }
+    }
+    // 狼群合圍的撲擊排程：一次只有一隻撲（從不同方向輪流），每隻撲之前都畫直線
+    if (C.wolfN >= 3 && (C.packT -= dt) <= 0) {
+        C.packT = (1.2 - 0.12 * G.dfi) * rnd(0.85, 1.2)
+        let cand = null, n = 0
+        for (const e of G.enemies) if (e.type === 'fwolf' && e.pk && !e.lg && e.hp > 0 && e !== C.packLast && !(e.freeze > 0) && !(e.slow > 0)) { if (Math.random() * ++n < 1) cand = e }
+        if (cand) { C.packLast = cand; c4Pounce(cand, 0.55, 290) }
+    }
+    // 精英詞綴：迅獵的瞬身撲擊
+    for (const e of G.enemies) if (e.aff && e.hp > 0 && e.aff.includes('swift') && !e.lg && !e.c4A && !(e.freeze > 0)) {
+        if ((e.c4S -= dt) <= 0) {
+            e.c4S = rnd(4.5, 6.5) / F.aspd
+            const d = Math.hypot(p.x - e.x, p.y - e.y); if (d > 560 || p.dead) continue
+            const a = p.moving ? p.fa : Math.atan2(e.y - p.y, e.x - p.x), bx = p.x - Math.cos(a) * 240, by = p.y - Math.sin(a) * 200
+            G.fx.push({ type: 'ring', x: e.x, y: e.y - 20, R: 55, g: 1, s: -1, t: 0, life: 0.3 })
+            e.x = e.hx = bx; e.y = e.hy = by
+            G.fx.push({ type: 'ring', x: e.x, y: e.y - 20, R: 60, g: 1, s: 1, t: 0, life: 0.35 }); tone(1100, 0.15, 'sine', 0.04, -700)
+            c4Pounce(e, 0.7, 320)
+        }
+    }
+    if (C.safe && C.safe.until < G.t) C.safe = null
+}
+function c4FrostRaw(C, v) { C.fr = Math.min(100, C.fr + v * (1 - C.res)) }
+// 撲擊（狼群、迅獵精英）：沿用 meleeAI 的撲擊欄位（lg 1 蓄力 → 2 衝出），蓄力時畫出直線
+function c4Pounce(e, wind0, len) {
+    const p = G.p, wind = wind0 / Math.sqrt(G.df.aspd), v = 600 * (e.elite ? 1.1 : 1), lx = (p.mvx || 0) * wind * 0.4, ly = (p.mvy || 0) * wind * 0.4
+    const tx = p.x + lx - e.x, ty = p.y + ly - e.y, td = hyp(tx, ty) || 1
+    e.lg = 1; e.lgT = wind; e.lgX = tx / td; e.lgY = ty / td; e.lgV = v; e.lgD = (len + (e.elite ? 50 : 0)) / v; e.atk = 0.4; e.lgA = 0.4 / (wind + e.lgD); e.dir = dirOf(tx, ty); e.lgCd = 2.2
+    tgAdd(e.x, e.y, 0, wind, 0, { k: 2, a: Math.atan2(e.lgY, e.lgX), len: e.lgD * v + e.r, w: e.r + 12, mob: 1 })
+    tone(260, 0.2, 'sawtooth', 0.03, 180)
+}
+// 預警圈 → 判定（打中加寒氣）
+function c4Haz(x, y, R, life, dmg, o = {}) {
+    tgAdd(x, y, R, life, 0, o.tg || (o.mob ? { mob: 1 } : null))
+    if (o.fx) G.fx.push(Object.assign({ type: o.fx, x, y, R, t: 0, life: life + (o.fl || 0.45), hold: life }, o.fxo))
+    G.pending.push({ t: life, fn: () => {
+        if (!o.fx) G.fx.push({ type: 'quake', x, y, R, t: 0, life: 0.4 })
+        if (!o.quiet) { sfx('monster-landing', 0.45, 0.12); G.shake = Math.max(G.shake, 5) }
+        if (inEl(x, y, R) && hitP(dmg, o.kind || 'slam') && o.fr) c4Frost(o.fr)
+        if (o.then) o.then()
+    } })
+}
+
+// ───────────────────────── 怪物 AI ─────────────────────────
+// updateEnemies 的 e.d.fai：pack 霜牙狼人、lob 熔岩投彈手、tether 霜咒薩滿、troll 冰甲巨魔。回傳這一幀的移動速度
+function forgeAI(e, dt, d, dx, dy, mv) {
+    const k = e.d.fai
+    if (e.lg) { meleeAI(e, dt, d, dx, dy, mv); return [MEL.vx, MEL.vy] } // 撲擊中（狼群、迅獵精英）
+    if (k === 'pack') return c4Pack(e, dt, d, dx, dy, mv)
+    if (k === 'lob') return c4Lob(e, dt, d, dx, dy, mv)
+    if (k === 'tether') return c4Sham(e, dt, d, dx, dy, mv)
+    if (k === 'troll') return c4Troll(e, dt, d, dx, dy, mv)
+    meleeAI(e, dt, d, dx, dy, mv); return [MEL.vx, MEL.vy]
+}
+// 霜牙狼人：附近有 3 隻以上時繞著玩家轉圈（合圍），由 c4Tick 輪流派出一隻撲擊；落單時是一般的快速近戰怪
+function c4Pack(e, dt, d, dx, dy, mv) {
+    const C = G.c4, p = G.p
+    if (e.lg || !C || C.wolfN < 3 || d > 440 || e.elite) { e.pk = 0; meleeAI(e, dt, d, dx, dy, mv); return [MEL.vx, MEL.vy] }
+    if (!e.pk) { e.pk = 1; e.oa = Math.atan2(-dy, -dx) }
+    e.oa += e.side * 0.8 * dt
+    const R = 175 + (e.id % 3) * 14, tx = p.x + Math.cos(e.oa) * R, ty = p.y + Math.sin(e.oa) * R * 0.8, vx = tx - e.x, vy = ty - e.y, l = hyp(vx, vy) || 1, v = Math.min(mv * 1.2, l * 5)
+    return [(vx / l) * v, (vy / l) * v]
+}
+// 熔岩投彈手：保持距離，拋出熔岩彈（落點先畫圈，約 1 秒後落地；留下 2.6 秒的燃燒地面）。同時最多 3 + 難度 顆
+function c4Lob(e, dt, d, dx, dy, mv) {
+    const C = G.c4, p = G.p
+    e.shootT -= dt; if (e.atk > 0) e.atk -= dt
+    let vx = (dx / d) * mv, vy = (dy / d) * mv
+    if (d < 240) { vx *= -0.7; vy *= -0.7 } else if (d < 340) { vx = (-dy / d) * mv * 0.35 * e.side; vy = (dx / d) * mv * 0.35 * e.side }
+    if (e.shootT <= 0 && d < 430 && !p.dead && C && C.lobN < 3 + G.dfi) {
+        e.shootT = (e.elite ? 1.5 : 2.8) * rnd(0.9, 1.2) / G.df.aspd; e.atk = 0.4; e.dir = dirOf(dx, dy)
+        const life = 1.05, tx = p.x + clamp((p.mvx || 0) * 0.5, -110, 110), ty = p.y + clamp((p.mvy || 0) * 0.5, -80, 80), R = 62, dmg = e.dmg * 1.3
+        C.lobN++
+        tgAdd(tx, ty, R, life, 0, { mob: 1 })
+        G.fx.push({ type: 'flob', x: tx, y: ty, a: Math.atan2(ty - (e.y - 30), tx - e.x), len: Math.hypot(tx - e.x, ty - e.y + 30), t: 0, life })
+        G.pending.push({ t: life, fn: () => {
+            C.lobN = Math.max(0, C.lobN - 1)
+            G.fx.push({ type: 'quake', x: tx, y: ty, R, t: 0, life: 0.35 }); G.fx.push({ type: 'fire', x: tx, y: ty, R: 52, t: 0, life: 2.6 })
+            G.fields.push({ x: tx, y: ty, R: 50, life: 2.6, tick: 0.3, dmg: e.dmg * 0.22 })
+            tone(140, 0.25, 'sawtooth', 0.04, -60)
+            if (inEl(tx, ty, R)) hurtPlayer(dmg, '')
+        } })
+        tone(420, 0.2, 'triangle', 0.03, 300)
+    }
+    return [vx, vy]
+}
+// 霜咒薩滿：保持距離，用冰鏈連住附近最強的同伴（冰甲巨魔、精英優先）：被連住的同伴受到的傷害 −65%。
+//   解法：擊倒薩滿、拉開距離（超過 380 自動斷開），或玩家直接穿過冰鏈（扯斷：同伴 6 秒內不能再被連）
+function c4Sham(e, dt, d, dx, dy, mv) {
+    const p = G.p, L = e.lk
+    if (L && (L.hp <= 0 || L.ice !== e || Math.hypot(L.x - e.x, L.y - e.y) > C4.linkMax)) { if (L.ice === e) L.ice = null; e.lk = null; e.c4T = 1 }
+    else if (L && !p.dead && segD(p.x, p.y, e.x, e.y - 30, L.x, L.y - 20) < 20) { // 穿過冰鏈：扯斷
+        L.ice = null; L.iceX = G.t + C4.linkOff; e.lk = null; e.c4T = C4.linkCd
+        G.fx.push({ type: 'ring', x: p.x, y: p.y - 20, R: 46, g: 1, s: 1, t: 0, life: 0.3 }); addNum(p.x, p.y - 74, '扯斷冰鏈', '#cfeeff', true); tone(2000, 0.2, 'square', 0.04, -1500)
+    }
+    if (!e.lk && (e.c4T -= dt) <= 0) {
+        e.c4T = 0.5; let best = null, bs = 0
+        for (const o of G.enemies) {
+            if (o === e || o.hp <= 0 || o.d.boss || o.ice || (o.iceX || 0) > G.t || o.type === 'fsham') continue
+            const dd = Math.hypot(o.x - e.x, o.y - e.y); if (dd > C4.linkR) continue
+            const s = o.maxHp * (o.elite ? 3 : 1) * (o.type === 'ftroll' ? 2 : 1); if (s > bs) { bs = s; best = o }
+        }
+        if (best && best.maxHp >= 90) { e.lk = best; best.ice = e; G.fx.push({ type: 'ring', x: best.x, y: best.y - 20, R: 50, g: 2, s: 1, t: 0, life: 0.4 }); tone(1300, 0.25, 'sine', 0.03, 500) }
+    }
+    if (d < 220) return [(-dx / d) * mv, (-dy / d) * mv]
+    if (d > 330) return [(dx / d) * mv, (dy / d) * mv]
+    if ((e.c4S = (e.c4S || 0) - dt) <= 0) { e.c4S = rnd(1.8, 3.2); e.side = -e.side }
+    return [(-dy / d) * mv * 0.45 * e.side, (dx / d) * mv * 0.45 * e.side]
+}
+const segD = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1, u = clamp(((px - ax) * vx + (py - ay) * vy) / l2, 0, 1); return Math.hypot(px - ax - vx * u, py - ay - vy * u) }
+// 冰甲巨魔：靠近後原地震地（圓形預警，打中加寒氣）；倒下留下冰柱（見 c4Kill）
+function c4Troll(e, dt, d, dx, dy, mv) {
+    const p = G.p, A = e.c4A
+    if (A) {
+        A.t += dt; e.stT = A.t < A.w ? A.t : A.t - A.w
+        if (A.t >= A.w && e.state === 'wind') { e.state = 'recover'; e.stT = 0 }
+        if (A.t >= A.w + 0.55) { e.c4A = null; e.state = undefined }
+        return [0, 0]
+    }
+    if (e.lgCd > 0) e.lgCd -= dt
+    if (d < 120 + e.r && e.lgCd <= 0 && !p.dead && !(e.freeze > 0)) {
+        const w = 0.95 / Math.sqrt(G.df.aspd), R = e.elite ? 150 : 125
+        e.c4A = { t: 0, w }; e.state = 'wind'; e.windLen = w; e.stT = 0; e.lgCd = 4.4 * rnd(0.9, 1.2) / G.df.aspd; e.dir = dirOf(dx, dy)
+        c4Haz(e.x, e.y, R, w, e.dmg * 1.4, { fr: 18, kind: '', fx: 'fslam', quiet: true, mob: 1 })
+        return [0, 0]
+    }
+    return [(dx / d) * mv, (dy / d) * mv]
+}
+// 精英詞綴（普通 1 個：寒霜／熔核　困難 1 個：四選一　地獄 2 個）
+const C4AFF = { frost: ['寒霜', '#cfeeff'], core: ['熔核', '#ffb070'], shell: ['冰殼', '#e6f6ff'], swift: ['迅獵', '#ffe08a'] }
+function c4Elite(e) {
+    const pool = G.dfi === 0 ? ['frost', 'core'] : ['frost', 'core', 'shell', 'swift'], n = G.dfi >= 2 ? 2 : 1, aff = []
+    while (aff.length < n) { const k = pick(pool); if (!aff.includes(k)) aff.push(k) }
+    e.aff = aff
+    if (aff.includes('shell')) e.shell = e.maxHp * C4.shellHp
+    if (aff.includes('swift')) { e.spd *= 1.4; e.c4S = rnd(2, 4) }
+}
+// 冰殼：破掉之前受到的傷害 −60%；破掉的那一下凍結 2 秒（不能動、對凍結敵人的加成有效）
+function c4Shell(e, dmg) {
+    dmg = Math.max(1, Math.round(dmg * C4.shellDR)); e.shell -= dmg
+    if (e.shell <= 0) {
+        e.shell = 0; e.freeze = Math.max(e.freeze, 2); addNum(e.x, e.y - 70 * e.scale, '冰殼碎裂', '#e6f6ff', true)
+        G.fx.push({ type: 'fpilx', x: e.x, y: e.y, seed: 0, g: 1, t: 0, life: 0.6 }); tone(2200, 0.25, 'square', 0.04, -1600); G.shake = Math.max(G.shake, 4)
+    }
+    return dmg
+}
+// 擊殺：巨魔留下冰柱、熔核精英爆炸、薩滿的冰鏈斷開
+function c4Kill(e) {
+    if (e.lk && e.lk.ice === e) e.lk.ice = null
+    if (e.type === 'ftroll' && !e.sum) c4Pil(e.x, e.y, e.elite ? 12 : C4.trollPil, 'troll')
+    if (e.aff && e.aff.includes('core')) {
+        const x = e.x, y = e.y, dmg = e.dmg * 1.1
+        c4Haz(x, y, 170, 1.4, dmg, { fx: 'fring', fl: 0.5, mob: 1 })
+        addNum(x, y - 80, '熔核！', '#ffb070', true); tone(160, 1.2, 'sawtooth', 0.04, 260)
+    }
+}
+// 精英頭上的詞綴、被冰鏈保護的冰甲、冰殼（畫在怪物身上）
+function c4Mark(o) {
+    if (G.ghost) return
+    const s = SPR[o.d.spr], top = o.y - (s ? (s.ay - 22) * s.s : 60) * o.scale
+    if (o.ice && o.ice.hp > 0) { ctx.save(); ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 6 + o.id); ctx.strokeStyle = '#dff4ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(o.x, o.y - (o.y - top) * 0.45, o.r * 1.5, (o.y - top) * 0.55, 0, 0, TAU); ctx.stroke(); ctx.restore() }
+    if (o.shell > 0) { ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = 'rgba(210,240,255,0.25)'; ctx.strokeStyle = '#eefaff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(o.x, o.y - (o.y - top) * 0.45, o.r * 1.35, (o.y - top) * 0.5, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore() }
+    if (o.aff) {
+        ctx.font = `bold 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'
+        const txt = o.aff.map((k) => C4AFF[k][0]).join('・'); ctx.strokeText(txt, o.x, top - 13); ctx.fillStyle = C4AFF[o.aff[0]][1]; ctx.fillText(txt, o.x, top - 13)
+        if (o.aff.includes('frost') && !QL.lite) { // 寒霜光環：繞著精英轉的雪花（白色，不用藍色的安全區顏色）
+            ctx.fillStyle = 'rgba(240,250,255,0.75)'
+            for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU + G.t * 0.9, r = 140 + Math.sin(G.t * 2 + i) * 8; ctx.fillRect(o.x + Math.cos(a) * r - 1.5, o.y + Math.sin(a) * r * 0.55 - 1.5, 3, 3) }
+        }
+    }
+}
+
+// ───────────────────────── 環境威脅 ─────────────────────────
+// 困難「冰河崩落」：冰錐落在玩家附近（第一顆瞄準接下來的位置）　地獄「霜火天災」：冰錐（環狀）與附近噴氣孔的噴發輪流出現
+const FORGE_ENV = { warn: 1.3, step: 0.18, lead: 0.35, R: 70, fr: 15, vent: 150, ventWarn: 1.5 }
+function forgeEnv(F, dmg) {
+    const C = G.c4, E = FORGE_ENV, p = G.p, hell = G.dfi >= 2
+    if (C) C.envN++
+    if (hell && C && C.envN % 2 === 0) {
+        const vs = []; const cx = Math.floor(p.x / CHUNK), cy = Math.floor(p.y / CHUNK)
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of chunkProps(cx + a, cy + b)) if (o.t.vent && Math.hypot(o.x - p.x, o.y - p.y) < 650) vs.push(o)
+        if (vs.length) {
+            vs.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))
+            vs.slice(0, 2).forEach((v, i) => c4Haz(v.x, v.y, E.vent, E.ventWarn + i * 0.3, dmg * 1.1, { kind: 'env', tg: { env: 1 }, fx: 'fvent', fl: 0.9, quiet: i > 0 }))
+            return
+        }
+    }
+    const x0 = p.x + (p.mvx || 0) * E.lead, y0 = p.y + (p.mvy || 0) * E.lead, a0 = rnd(0, TAU)
+    for (let i = 0; i < F.rainN; i++) {
+        let x = x0, y = y0
+        if (i && hell) { const a = a0 + (i / (F.rainN - 1)) * TAU; x = p.x + Math.cos(a) * 150; y = p.y + Math.sin(a) * 110 }
+        else if (i) { const a = rnd(0, TAU), d = rnd(110, 210); x = p.x + Math.cos(a) * d; y = p.y + Math.sin(a) * d * 0.8 }
+        c4Haz(x, y, E.R, E.warn + i * E.step, dmg, { kind: 'env', tg: { env: 1 }, fr: E.fr, fx: 'ficicle', quiet: i > 0, fxo: { seed: (G.t * 13 + i) | 0 } })
+    }
+}
+// 暴風雪（3:55／新節奏 3:15 起約 30 秒）：不在熱源旁時寒氣持續累積，畫面被風雪遮住一部分（預警的外框照樣畫在最上層）
+function c4Blizzard(s = 30) { if (!G.c4) return; G.c4.bliz = s; banner('暴風雪來襲：到火源旁取暖！'); tone(90, 2.5, 'sawtooth', 0.03, 40) }
+
+// ───────────────────────── 內容：怪潮、事件、難度 ─────────────────────────
+// 每秒的出怪量和失落的王城相同（伺服器的 ew 也相同），怪物本身變強、機制更多；事件時段的內容每場隨機（精英數固定，伺服器的 ef 不變）
+function forgeWave(t) {
+    if (t < 36) return { rate: 2.2, mix: [['fraid', 1]] }
+    if (t < 72) return { rate: 3.0, mix: [['fraid', 3], ['fwolf', 1]] }
+    if (t < 108) return { rate: 3.6, mix: [['fraid', 3], ['fwolf', 2], ['fbomb', 1]] }
+    if (t < 162) return { rate: 4.6, mix: [['fraid', 4], ['fwolf', 2], ['fbomb', 1.4], ['fsham', 0.3]] }
+    if (t < 216) return { rate: 5.4, mix: [['fraid', 4], ['fwolf', 2], ['fbomb', 1.5], ['ftroll', 0.45], ['fsham', 0.45]] }
+    if (t < 288) return { rate: 6.4, mix: [['fraid', 4], ['fwolf', 3], ['fbomb', 1.8], ['ftroll', 0.7], ['fsham', 0.55]] }
+    if (t < 330) return { rate: 7.4, mix: [['fraid', 4], ['fwolf', 3], ['fbomb', 2], ['ftroll', 0.9], ['fsham', 0.65]] }
+    return { rate: 8.4, mix: [['fraid', 4], ['fwolf', 3], ['fbomb', 2], ['ftroll', 0.9], ['fsham', 0.65]] }
+}
+function wolfPack(n) { // 一群狼從畫面外的同一個方向衝進來
+    const a = rnd(0, TAU), R = viewR() + 30
+    for (let i = 0; i < n; i++) { const o = rnd(-160, 160); spawnEnemy('fwolf', { at: [G.p.x + Math.cos(a) * (R + rnd(0, 120)) - Math.sin(a) * o, G.p.y + Math.sin(a) * (R + rnd(0, 120)) + Math.cos(a) * o] }) }
+}
+const FORGE_EV = {
+    a: [() => { banner(nm('fwolf') + '的狼群'); wolfPack(N(14)); ring('fraid', N(10), 440) }, () => { banner('掠奪者戰團'); stampede('fraid', N(26)); ring('fbomb', N(6), 520) }],
+    b: [() => { banner('熔岩轟炸'); ring('fbomb', N(12), 500); ring('fraid', N(14), 420) }, () => { banner(nm('ftroll') + '行軍'); ring('ftroll', N(4), 470); ring('fraid', N(16), 420) }],
+    c: [() => { c4Blizzard(); for (let i = 0; i < N(3); i++) spawnEnemy('fsham'); wolfPack(N(12)) }, () => { c4Blizzard(); ring('fsham', N(3), 520); ring('ftroll', N(3), 460); ring('fraid', N(14), 420) }],
+    d: [() => { banner('熔爐甦醒'); G.shake = 10; sfx('monster-landing', 1, 0); ring('fraid', N(30), 440); wolfPack(N(16)) }, () => { banner('熔爐甦醒'); G.shake = 10; sfx('monster-landing', 1, 0); ring('ftroll', N(4), 480); ring('fsham', N(3), 540); ring('fraid', N(24), 420) }]
+}
+const FORGE_ELITES = ['ftroll', 'fwolf', 'fsham']
+const FORGE_EVENTS = [
+    { t: 36, fn: () => pick(FORGE_EV.a)() },
+    { t: 90, fn: () => { const k = pick(FORGE_ELITES); banner('精英' + nm(k) + '出現'); spawnEnemy(k, { elite: true, ev: true }) } },
+    { t: 125, fn: () => pick(FORGE_EV.b)() },
+    { t: 180, fn: () => { banner(nm('king') + ' 現身'); spawnBoss(1) } },
+    { t: 235, fn: () => pick(FORGE_EV.c)() },
+    { t: 270, fn: () => { banner('極北的勇士'); for (const k of FORGE_ELITES) spawnEnemy(k, { elite: true, ev: true }) } },
+    { t: 325, fn: () => pick(FORGE_EV.d)() },
+    { t: 360, fn: () => { banner(nm('lord') + ' 甦醒'); spawnBoss(2) } }
+]
+const FORGE_NAMES = (p) => ({ fraid: p + '掠奪者', fwolf: p + '狼人', fbomb: p + '投彈手', fsham: p + '薩滿', ftroll: p + '巨魔', fhunt: p + '獵首者', fgiant: p + '熔心巨人', king: p + '獵首者', lord: p + '熔心巨人' })
+const FORGE_DIFFS = [
+    { id: 'forge', name: '普通', theme: '凜冬之門', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 200, first: 600,
+        intro: '踏入凜冬熔爐', lore: '墮落之王的王冠碎片上，刻著北方的符文。討伐隊循著符文來到極北的冰原——冰層底下，一座遠古巨人的熔爐正在甦醒。王冠，就是在這裡鍛造的。',
+        feats: ['這是第四章：建議完成二轉、穿戴失落的王城的裝備再挑戰', '腳下的霜環是寒氣：冰湖上會累積，靠近噴氣孔、火盆或熔岩灰地就會消退；翻滾能抖落冰霜', '霜咒薩滿會用冰鏈保護同伴：擊倒牠，或直接穿過冰鏈把它扯斷', '冰甲巨魔倒下後留下冰柱：躲在冰柱後面，擋得住王的冰矛與吐息'],
+        names: { fraid: '霜原掠奪者', fwolf: '霜牙狼人', fbomb: '熔岩投彈手', fsham: '霜咒薩滿', ftroll: '冰甲巨魔', fhunt: '凜冬獵首者', fgiant: '熔心巨人', king: '凜冬獵首者', lord: '熔心巨人' },
+        bg: '#1c2430', sky: '18,34,64', sky0: 0.1, amb: null, tint: null },
+    { id: 'forge_hard', name: '困難', theme: '極夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 22, rainN: 3, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 400, first: 1200,
+        intro: '極夜降臨', lore: '太陽沉進冰河之後再也沒有升起。極夜裡，巨人的熔爐燒得更旺，北地的部族被熔爐的心跳驅使——數量更多、更耐打，下手也更重。',
+        feats: ['精英怪會帶詞綴（寒霜、熔核、冰殼、迅獵），擊敗有機會掉落戰地寶箱與治癒藥水', '冰河崩落：冰錐從天而降，看到紅圈就離開（打中會加寒氣）', '熔心巨人的招式更快'],
+        names: FORGE_NAMES('極夜'),
+        bg: '#141a28', sky: '10,20,52', sky0: 0.16, amb: null,
+        tint: { ground: [['color', '#1a2a4a', 0.38], ['multiply', '#a8b6d4', 1]], prop: [['color', '#1a2a4a', 0.28], ['multiply', '#b4c0d8', 1]] } },
+    { id: 'forge_hell', name: '地獄', theme: '霜火天災', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 14, rainN: 4, boss: 0.65, after: 4, twin: false, sup: 0.7, clear: 800, first: 2400,
+        intro: '霜火天災', lore: '熔爐的火燒穿了冰河，冰與火同時從天而降。這裡沒有安全的地方——只有懂得在冰與火之間求生的勇者，才能活著回來。',
+        feats: ['精英怪同時帶兩個詞綴', '霜火天災：冰錐與噴氣孔的噴發輪流出現——熱的地方也不再安全', '熔心巨人生命 25% 以下「霜火融合」：冰與火的招式混用、起手更快'],
+        names: FORGE_NAMES('天災'),
+        bg: '#1a1420', sky: '30,12,34', sky0: 0.16, amb: { c: '255,150,70', n: 30 }, // 不用紅色的天空與地面：紅色是傷害預警的顏色，地面偏紅會讓紅圈不好認（灰紫色的雪＋飄落的火星）
+        tint: { ground: [['color', '#2a1a26', 0.34], ['multiply', '#aca0ac', 1]], prop: [['color', '#2a1622', 0.26], ['multiply', '#b4a6b0', 1]] } }
+]
+// 地圖物件（w×h 原尺寸、base 腳底在圖高的比例、r 碰撞半徑；ash：可以出現在熔岩灰地；warm：取暖範圍；vent：噴氣孔）
+const FORGE_PROPS = [
+    { img: 'fp_pine', w: 176, h: 240, base: 0.93, r: 18 }, { img: 'fp_pine', w: 176, h: 240, base: 0.93, r: 18 }, { img: 'fp_rocks', w: 192, h: 144, base: 0.82, r: 44, ash: 1 },
+    { img: 'fp_statue', w: 176, h: 240, base: 0.93, r: 34 }, { img: 'fp_anvil', w: 208, h: 160, base: 0.84, r: 46, ash: 1 }, { img: 'fp_bones', w: 224, h: 192, base: 0.8, r: 50, ash: 1 },
+    { img: 'fp_obelisk', w: 128, h: 208, base: 0.93, r: 22 }, { img: 'fp_chain', w: 208, h: 160, base: 0.82, r: 30 }, { img: 'fp_tent', w: 208, h: 176, base: 0.86, r: 52 },
+    { img: 'fp_brazier', w: 128, h: 176, base: 0.9, r: 20, ash: 1, warm: 125 }, { img: 'fp_ruin', w: 224, h: 176, base: 0.86, r: 54, ash: 1 }, { img: 'fp_pine', w: 176, h: 240, base: 0.93, r: 18 },
+    { img: 'fp_brazier', w: 128, h: 176, base: 0.9, r: 20, ash: 1, warm: 125 }, { img: 'fp_rocks', w: 192, h: 144, base: 0.82, r: 44, ash: 1 }
+]
+// 只出現在區域裡的物件（湖邊冰晶、熔岩灰地的噴氣孔）
+const FORGE_XP = { crystal: { img: 'fp_crystal', w: 160, h: 192, base: 0.9, r: 30 }, vent: { img: 'fp_vent', w: 160, h: 128, base: 0.78, r: 30, warm: 150, vent: 1 } }
+// 地面細節（圖集 ground/forge-floor.png，1 倍像素畫成 2 倍）：結冰水窪、雪堤、焦痕、半埋的盾斧、狼的足跡
+// 地面裝飾（assets/ground/forge-floor.png，一列 5 格）：雪堆、雪地足跡、焦痕、凍在地上的盾。藍色冰窪（0,0,128,96）不用——深藍色的橢圓會被誤認成藍色安全區
+const FORGE_FLOOR = { img: 'fp_floor', s: 2, a: 0.8, cells: [{ c: [130, 0, 160, 80], w: 4 }, { c: [552, 0, 160, 64], w: 3 }, { c: [292, 0, 128, 112], w: 2 }, { c: [422, 0, 128, 96], w: 1 }] }
+
+// ───────────────────────── 場景：風雪、極光、熔爐的光、寒氣的畫面邊緣 ─────────────────────────
+// 螢幕座標、只由時間決定（不存粒子狀態）。精簡特效時減半、不畫極光
+function c4Screen(p) {
+    const C = G.c4, t = G.t, lite = QL.lite, VT = vt(t), bliz = C ? C.bliz : 0, bk = bliz > 0 ? Math.min(1, bliz / 3, (30 - bliz) / 3 + 0.2) : 0
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    const b = G.boss, fg = b && b.fg ? b.fg : null, st = fg ? fg.st : G.ghost && b && b.name && /熔心/.test(b.name) ? 'fire' : ''
+    // 終局：熔爐的光（畫面下方的橘光）；霜之型偏冷
+    if (st) {
+        const k = st === 'fire' ? 0.2 : st === 'mix' ? 0.16 : 0.07
+        ctx.globalCompositeOperation = 'lighter'
+        const g = ctx.createLinearGradient(0, H, 0, H * 0.35); g.addColorStop(0, `rgba(255,110,30,${k + 0.04 * Math.sin(t * 2.2)})`); g.addColorStop(1, 'rgba(255,90,20,0)')
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'
+        if (st === 'ice') { ctx.fillStyle = 'rgba(160,200,255,0.06)'; ctx.fillRect(0, 0, W, H) }
+    }
+    // 4:00 起的極光（終局王登場後被熔爐的光蓋過）
+    if (!lite && VT > 240 && st !== 'fire') {
+        const a = Math.min(1, (VT - 240) / 20) * 0.16
+        ctx.globalCompositeOperation = 'lighter'
+        for (let i = 0; i < 3; i++) {
+            const y0 = H * (0.06 + i * 0.07), g = ctx.createLinearGradient(0, y0 - 30, 0, y0 + 70)
+            g.addColorStop(0, 'rgba(80,255,170,0)'); g.addColorStop(0.45, `rgba(90,255,190,${a})`); g.addColorStop(1, 'rgba(70,170,255,0)')
+            ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, y0 + 70)
+            for (let x = 0; x <= W; x += 24) ctx.lineTo(x, y0 + Math.sin(x * 0.006 + t * (0.25 + i * 0.07) + i * 2) * 26 + Math.sin(x * 0.017 - t * 0.4) * 9)
+            ctx.lineTo(W, y0 + 70); ctx.closePath(); ctx.fill()
+        }
+        ctx.globalCompositeOperation = 'source-over'
+    }
+    // 暴風雪：白霧
+    if (bk > 0) { ctx.fillStyle = `rgba(225,235,248,${0.2 * bk})`; ctx.fillRect(0, 0, W, H) }
+    // 飄雪（風向隨時間慢慢變；暴風雪時更密、更斜）
+    const n = Math.round(((C && !G.ghost) || G.dg ? 36 : 0) * (1 + bk * 2.6) * (lite ? 0.5 : 1)), wind = Math.sin(t * 0.05) * 40 + bk * 160, px = p ? p.x : 0, py = p ? p.y : 0
+    ctx.fillStyle = '#f4f8ff'
+    for (let i = 0; i < n; i++) {
+        const sp = 38 + hash(i, 5, 9) * 60, s = 1.4 + hash(i, 6, 9) * 2.2, y = (((hash(i, 7, 9) * (H + 40) + t * sp - py * 0.25) % (H + 40)) + H + 40) % (H + 40) - 20
+        const x = (((hash(i, 8, 9) * (W + 60) + t * wind * (0.5 + s * 0.2) - px * 0.35 + Math.sin(t * 1.3 + i) * 10) % (W + 60)) + W + 60) % (W + 60) - 30
+        ctx.globalAlpha = 0.45 + hash(i, 4, 9) * 0.45; ctx.fillRect(x, y, s, s)
+        if (bk > 0.3 && i % 3 === 0) { ctx.globalAlpha = 0.25 * bk; ctx.fillRect(x - wind * 0.06, y - 4, 1, 8) }
+    }
+    ctx.globalAlpha = 1
+    // 寒氣：畫面四周結霜（只有自己看得到）
+    if (C && !G.ghost && (C.fr > 30 || C.frT > 0)) {
+        const k = C.frT > 0 ? 0.55 + 0.1 * Math.sin(t * 10) : ((C.fr - 30) / 70) * 0.38, R0 = Math.min(W, H) * 0.42
+        const g = ctx.createRadialGradient(W / 2, H / 2, R0, W / 2, H / 2, Math.hypot(W, H) * 0.56); g.addColorStop(0, 'rgba(200,230,255,0)'); g.addColorStop(1, `rgba(214,238,255,${k})`)
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+    }
+}
+
+// ───────────────────────── 特效 ─────────────────────────
+// 地面層（怪物底下）：G.fx 的 type 在 C4FX 裡就由這裡畫。觀戰端也一樣（FX_TYPES 有登記）
+const C4FX = {
+    fpil: () => {}, // 冰柱本身由 c4List 排序後畫（c4DrawPil）
+    fpilx: (f, k) => { // 冰柱碎裂：往外飛的冰片
+        const n = f.g ? 12 : 7, R = (f.g ? 90 : 55) * Math.min(1, k * 2.2)
+        ctx.save(); ctx.translate(f.x, f.y); ctx.globalAlpha = 1 - k
+        ctx.fillStyle = '#e6f6ff'; ctx.strokeStyle = '#5c8fbf'; ctx.lineWidth = 1.5
+        for (let i = 0; i < n; i++) { const a = (i / n) * TAU + (f.seed | 0) * 0.37, x = Math.cos(a) * R, y = Math.sin(a) * R * 0.6 - 40 * Math.sin(Math.PI * k) - 10; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); ctx.stroke() }
+        if (f.g) { ctx.scale(1, 0.55); ctx.strokeStyle = 'rgba(230,248,255,0.9)'; ctx.lineWidth = 6 * (1 - k); ctx.beginPath(); ctx.arc(0, 0, 40 + k * 90, 0, TAU); ctx.stroke() }
+        ctx.restore(); ctx.globalAlpha = 1
+    },
+    fslam: (f, k) => { // 巨魔震地：落地後的冰裂
+        if (f.t < f.hold) return
+        const u = (f.t - f.hold) / Math.max(0.1, f.life - f.hold)
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = 1 - u
+        ctx.fillStyle = 'rgba(220,240,255,0.35)'; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
+        ctx.strokeStyle = '#f2fbff'; ctx.lineWidth = 3; for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.3; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 20, Math.sin(a) * 20); ctx.lineTo(Math.cos(a + 0.15) * f.R * 0.6, Math.sin(a + 0.15) * f.R * 0.6); ctx.lineTo(Math.cos(a) * f.R * (0.85 + u * 0.15), Math.sin(a) * f.R * (0.85 + u * 0.15)); ctx.stroke() }
+        ctx.restore(); ctx.globalAlpha = 1
+    },
+    ficicle: (f) => { // 冰河崩落：落點的影子越來越深；落地碎裂（掉下來的冰錐畫在上層 c4Air）
+        if (f.t < f.hold) { const u = f.t / f.hold; ctx.fillStyle = `rgba(20,40,70,${0.15 + u * 0.35})`; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.R * (0.3 + u * 0.4), f.R * (0.3 + u * 0.4) * 0.5, 0, 0, TAU); ctx.fill(); return }
+        const u = (f.t - f.hold) / Math.max(0.1, f.life - f.hold)
+        ctx.save(); ctx.translate(f.x, f.y); ctx.globalAlpha = 1 - u
+        ctx.fillStyle = '#eaf7ff'; for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + (f.seed | 0), r = f.R * 0.9 * Math.min(1, u * 3); ctx.fillRect(Math.cos(a) * r - 3, Math.sin(a) * r * 0.55 - 3 - Math.sin(Math.PI * u) * 18, 6, 6) }
+        ctx.scale(1, 0.55); ctx.strokeStyle = 'rgba(230,248,255,0.8)'; ctx.lineWidth = 4 * (1 - u); ctx.beginPath(); ctx.arc(0, 0, f.R * (0.6 + u * 0.5), 0, TAU); ctx.stroke()
+        ctx.restore(); ctx.globalAlpha = 1
+    },
+    fvent: (f) => { // 噴氣孔噴發：蓄積的蒸汽 → 火柱
+        const u = f.t / f.hold
+        ctx.save(); ctx.translate(f.x, f.y)
+        if (f.t < f.hold) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,120,40,${0.12 + u * 0.3})`; ctx.beginPath(); ctx.ellipse(0, 0, 40 + u * 30, (40 + u * 30) * 0.5, 0, 0, TAU); ctx.fill() }
+        else {
+            const v = (f.t - f.hold) / Math.max(0.1, f.life - f.hold), h = 260 * Math.min(1, v * 4) * (1 - v * 0.6)
+            ctx.globalCompositeOperation = 'lighter'
+            const g = ctx.createLinearGradient(0, 0, 0, -h); g.addColorStop(0, `rgba(255,200,90,${0.85 * (1 - v)})`); g.addColorStop(0.5, `rgba(255,110,30,${0.6 * (1 - v)})`); g.addColorStop(1, 'rgba(255,60,10,0)')
+            ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-34, 0); ctx.quadraticCurveTo(-46, -h * 0.5, -10, -h); ctx.lineTo(10, -h); ctx.quadraticCurveTo(46, -h * 0.5, 34, 0); ctx.closePath(); ctx.fill()
+            ctx.scale(1, 0.6); ctx.strokeStyle = `rgba(255,190,110,${1 - v})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, f.R * (0.5 + v * 0.6), 0, TAU); ctx.stroke()
+        }
+        ctx.restore(); ctx.globalCompositeOperation = 'source-over'
+    },
+    fring: (f) => { // 熔核爆炸、熔爐噴發的火環
+        if (f.t < (f.hold || 0)) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,140,40,${0.1 + 0.1 * Math.sin(f.t * 20)})`; ctx.beginPath(); ctx.ellipse(f.x, f.y, 30, 15, 0, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; return }
+        const u = (f.t - (f.hold || 0)) / Math.max(0.1, f.life - (f.hold || 0)), ri = f.len || 0, R = f.R
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1 - u
+        const g = ctx.createRadialGradient(0, 0, Math.max(0, ri), 0, 0, R); g.addColorStop(0, 'rgba(255,120,30,0)'); g.addColorStop(0.7, 'rgba(255,140,40,0.55)'); g.addColorStop(1, 'rgba(255,220,120,0.9)')
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); if (ri > 0) ctx.arc(0, 0, ri, 0, TAU, true); ctx.fill()
+        ctx.strokeStyle = '#fff0c0'; ctx.lineWidth = 6 * (1 - u); ctx.beginPath(); ctx.arc(0, 0, R * (0.96 + u * 0.08), 0, TAU); ctx.stroke()
+        ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
+    },
+    ffrz: (f) => { // 霜鎚留下的寒霜地面（白色冰裂紋，站在裡面累積寒氣）
+        const a = Math.min(1, f.t * 4) * Math.min(1, (f.life - f.t) * 1.5)
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = a
+        ctx.fillStyle = 'rgba(232,244,255,0.32)'; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
+        ctx.strokeStyle = 'rgba(250,254,255,0.85)'; ctx.lineWidth = 2
+        for (let i = 0; i < 7; i++) { const s = (f.seed | 0) + i, a0 = hash(s, 1, 77) * TAU; ctx.beginPath(); ctx.moveTo(0, 0); for (let j = 1; j <= 4; j++) { const r = f.R * j / 4.2, aa = a0 + (hash(s, j, 78) - 0.5) * 0.5; ctx.lineTo(Math.cos(aa) * r, Math.sin(aa) * r) } ctx.stroke() }
+        ctx.restore(); ctx.globalAlpha = 1
+    },
+    fcrack: (f, k) => { // 熔岩裂地：炸開的裂痕＋之後燃燒的熔岩線（觀戰端同一個畫法）
+        const a = Math.min(1, f.t * 6) * Math.min(1, (f.life - f.t) * 2), sd = f.seed | 0
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+        ctx.beginPath(); ctx.moveTo(0, 0); for (let i = 1; i <= 12; i++) ctx.lineTo(f.len * i / 12, i < 12 ? (hash(sd, i, 9) - 0.5) * f.wid * 0.9 : 0)
+        ctx.globalAlpha = a; ctx.strokeStyle = 'rgba(20,8,4,0.85)'; ctx.lineWidth = f.wid * 0.9; ctx.stroke()
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,120,30,${0.55 + 0.25 * Math.sin(G.t * 8 + sd)})`; ctx.lineWidth = f.wid * 0.45; ctx.stroke()
+        ctx.strokeStyle = 'rgba(255,230,150,0.8)'; ctx.lineWidth = 2.5; ctx.stroke()
+        ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
+    },
+    fspike: (f) => { // 冰柱林立：沿直線冒出的冰刺
+        const u = Math.min(1, (f.t - (f.hold || 0)) / 0.25); if (u <= 0) return
+        const n = 9, a = Math.min(1, (f.life - f.t) * 2.5)
+        ctx.save(); ctx.translate(f.x, f.y); ctx.globalAlpha = a
+        for (let i = 1; i <= n; i++) {
+            if (i / n > u) break
+            const d = f.len * i / n, x = Math.cos(f.a) * d, y = Math.sin(f.a) * d, h = 26 + hash(f.seed | 0, i, 3) * 26
+            ctx.fillStyle = '#d6efff'; ctx.strokeStyle = '#4a7fb0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x - 2, y - h); ctx.lineTo(x + 9, y); ctx.closePath(); ctx.fill(); ctx.stroke()
+        }
+        ctx.restore(); ctx.globalAlpha = 1
+    },
+    fshock: (f, k) => { // 型態轉換的衝擊波＋放射狀的裂地
+        const sd = f.seed | 0, fire = !!f.g
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7)
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = fire ? '#ffd090' : '#eaf8ff'; ctx.lineWidth = 10 * (1 - k); ctx.beginPath(); ctx.arc(0, 0, f.R * (0.2 + k * 1.1), 0, TAU); ctx.stroke()
+        ctx.lineWidth = 4; ctx.strokeStyle = fire ? 'rgba(255,120,30,0.9)' : 'rgba(200,235,255,0.9)'; ctx.lineJoin = 'round'
+        for (let i = 0; i < 10; i++) { const a0 = (i / 10) * TAU + hash(sd, i, 5); ctx.beginPath(); ctx.moveTo(0, 0); for (let j = 1; j <= 5; j++) { const r = f.R * 1.25 * Math.min(1, k * 2.5) * j / 5, aa = a0 + (hash(sd, i * 7 + j, 6) - 0.5) * 0.35; ctx.lineTo(Math.cos(aa) * r, Math.sin(aa) * r) } ctx.stroke() }
+        ctx.restore(); ctx.globalAlpha = 1
+    },
+    ffreeze: (f, k) => { // 凜冬審判：整片戰場結冰（往外擴散的冰面＋冰晶）
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = (1 - k) * 0.9
+        const R = f.R * Math.min(1, k * 2.2), g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R); g.addColorStop(0, 'rgba(235,248,255,0.15)'); g.addColorStop(0.85, 'rgba(225,244,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill()
+        ctx.fillStyle = '#ffffff'; for (let i = 0; i < 40; i++) { const a = hash(i, 3, f.seed | 0) * TAU, r = R * Math.sqrt(hash(i, 4, f.seed | 0)); ctx.fillRect(Math.cos(a) * r - 2, Math.sin(a) * r - 2, 4, 4) }
+        ctx.restore(); ctx.globalAlpha = 1
+    },
+    fbreath: (f, k) => { // 熔爐吐息：扇形的火焰（被冰柱擋住的地方留白）
+        const u = Math.min(1, k * 3), R = f.R * u
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1 - k * k
+        const g = ctx.createRadialGradient(0, 0, 10, 0, 0, Math.max(20, R)); g.addColorStop(0, 'rgba(255,240,170,0.9)'); g.addColorStop(0.5, 'rgba(255,130,40,0.6)'); g.addColorStop(1, 'rgba(255,60,10,0)')
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, Math.max(20, R), f.a - f.arc, f.a + f.arc); ctx.closePath(); ctx.fill()
+        for (let i = 0; i < 14; i++) { const a = f.a + (hash(i, 2, f.seed | 0) - 0.5) * 2 * f.arc, r = R * (0.3 + 0.7 * ((hash(i, 3, f.seed | 0) + k * 2) % 1)); ctx.fillStyle = 'rgba(255,200,90,0.8)'; ctx.beginPath(); ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 6 + hash(i, 4, 1) * 8, 0, TAU); ctx.fill() }
+        ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
+    }
+}
+// 上層（怪物上面）：拋物線的熔岩彈、冰矛、落下的冰錐、冰鏈
+function c4Air() {
+    for (const f of G.fx) {
+        if (f.type === 'flob') { // 熔岩彈：從投彈手拋向落點（地上的影子在 telegraph 裡）
+            const k = Math.min(1, f.t / f.life), ox = f.x - Math.cos(f.a) * f.len, oy = f.y - Math.sin(f.a) * f.len - 30, x = ox + (f.x - ox) * k, y = oy + (f.y - oy) * k - Math.sin(Math.PI * k) * 130
+            ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,120,30,0.5)'; ctx.beginPath(); ctx.arc(x, y, 13, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over'
+            ctx.fillStyle = '#ffb040'; ctx.strokeStyle = '#3a1404'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill(); ctx.stroke()
+        } else if (f.type === 'fspear') { // 冰矛：沿直線飛出（g 1＝暴風雪之矛，粗、帶風雪）
+            const k = Math.min(1, f.t / (f.life * 0.45)), L = f.len * k, w = f.g ? 9 : 5
+            ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.globalAlpha = f.t > f.life * 0.6 ? Math.max(0, 1 - (f.t - f.life * 0.6) / (f.life * 0.4)) : 1
+            if (f.g) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(200,235,255,0.35)'; ctx.fillRect(0, -26, L, 52); ctx.globalCompositeOperation = 'source-over' }
+            ctx.fillStyle = 'rgba(230,248,255,0.6)'; ctx.fillRect(Math.max(0, L - 160), -w * 0.5, Math.min(160, L), w)
+            ctx.fillStyle = '#f2fbff'; ctx.strokeStyle = '#3d6f99'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(L + w * 3.5, 0); ctx.lineTo(L - 10, -w); ctx.lineTo(L - 60, -w * 0.4); ctx.lineTo(L - 60, w * 0.4); ctx.lineTo(L - 10, w); ctx.closePath(); ctx.fill(); ctx.stroke()
+            ctx.restore(); ctx.globalAlpha = 1
+        } else if (f.type === 'ficicle' && f.t < f.hold) { // 落下中的冰錐
+            const u = f.t / f.hold; if (u < 0.45) continue
+            const v = (u - 0.45) / 0.55, y = f.y - (1 - v * v) * 420
+            ctx.fillStyle = '#e6f6ff'; ctx.strokeStyle = '#4a7fb0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(f.x - 10, y - 46); ctx.lineTo(f.x + 10, y - 46); ctx.lineTo(f.x, y); ctx.closePath(); ctx.fill(); ctx.stroke()
+        }
+    }
+    if (G.ghost) return
+    ctx.lineCap = 'round'
+    for (const e of G.enemies) { // 冰鏈：薩滿 → 被保護的同伴
+        if (!e.lk || e.hp <= 0 || e.lk.ice !== e) continue
+        const L = e.lk, x0 = e.x, y0 = e.y - 34, x1 = L.x, y1 = L.y - 24
+        ctx.strokeStyle = 'rgba(20,40,70,0.55)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke()
+        ctx.strokeStyle = `rgba(215,242,255,${0.75 + 0.2 * Math.sin(G.t * 9)})`; ctx.lineWidth = 3; ctx.setLineDash([9, 6]); ctx.lineDashOffset = -G.t * 50; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([])
+    }
+    ctx.lineCap = 'butt'
+}
+
+// 地圖物件的生命感（scnProp 的第四章分支）：噴氣孔的蒸汽與熔岩光、火盆的火光、冰晶的閃光
+function c4Prop(o, F, t) {
+    const ty = o.t.img, h = o.t.h || o.t.w, ox = o.x - o.t.w / 2, oy = o.y - h * o.t.base, lite = QL.lvl >= 2
+    if (ty === 'fp_vent') {
+        scnGlow(o.x, o.y - 18, 58, 30, '255,120,40', 0.32 + 0.1 * Math.sin(t * 2.3 + o.x))
+        ctx.save(); ctx.fillStyle = '#e8eef4'
+        for (let i = 0, n = lite ? 3 : 6; i < n; i++) { const ph = (t * 0.45 + i / n + o.x * 0.001) % 1; ctx.globalAlpha = 0.35 * (1 - ph); const r = 8 + ph * 26; ctx.beginPath(); ctx.arc(o.x + Math.sin(t + i * 2) * 8 + ph * 14, o.y - 30 - ph * 110, r, 0, TAU); ctx.fill() }
+        ctx.restore(); ctx.globalAlpha = 1
+    } else if (ty === 'fp_brazier') {
+        const fl = 0.75 + Math.sin(t * 7.3 + o.x) * 0.15 + Math.sin(t * 13.1) * 0.1
+        scnGlow(o.x, oy + h * 0.25, 70 * fl, 56 * fl, '255,160,70', 0.5 * fl)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgb(255,190,90)'
+        for (let i = 0, n = lite ? 3 : 6; i < n; i++) { const ph = (t * 0.7 + i / n + o.y * 0.003) % 1; ctx.globalAlpha = 0.95 * (1 - ph * ph); ctx.fillRect(Math.round(o.x + (hash(i, 5, 3) - 0.5) * 30 + Math.sin(t * 3 + i * 2) * 3 * ph), Math.round(oy + h * 0.2 - ph * 52), 2, 2) }
+        ctx.restore()
+    } else if (ty === 'fp_crystal' && !lite) {
+        const b = Math.sin(t * 1.7 + o.x * 0.01); if (b > 0.6) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (b - 0.6) * 2; ctx.fillStyle = '#ffffff'; const x = ox + o.t.w * 0.55, y = oy + h * 0.3, s = 6; ctx.fillRect(x - s, y - 1, s * 2, 2); ctx.fillRect(x - 1, y - s, 2, s * 2); ctx.restore() }
+    }
+}
+
+// ───────────────────────── 2:30 小王：凜冬獵首者（MB 框架） ─────────────────────────
+// 一句話：用冰矛狩獵的女獵人，教會玩家「躲在冰柱後面」。
+//   冰矛投擲（直線；冰矛插在終點變成冰柱 14 秒）　霜躍斬（圓形落點）　狼群號令（叫來狼群合圍）
+//   招牌「暴風雪之矛」：追蹤 1.4 秒 → 鎖定 0.6 秒（直線預警）→ 擲出。路線被冰柱擋住時，預警在冰柱前停下、冰柱上有藍色的盾：
+//   冰矛撞碎冰柱、碎冰反噬 → 獵首者暈眩 3 秒、受到的傷害 ×1.5（做對事的回報）。施放前一定會在玩家附近升起一根冰柱。
+const FMB = {
+    cfg: {
+        fhunt: {
+            cd: 1.9, keep: [190, 330],
+            spear: { wind: 0.62, len: 520, w: 24, dmg: 1.1, rec: 0.45, fr: 15, pil: 14 },
+            leap: { wind: 0.5, R: 110, air: 0.7, dmg: 1.4, rec: 0.75, fr: 20 },
+            howl: { cd: 14, wind: 0.8, n: [3, 3, 4] },
+            storm: { first: 10, cd: 18, track: 1.4, lock: 0.6, len: 900, w: 46, dmg: 2.4, fr: 40, stun: 3 },
+            say: '凜冬獵首者吹響了狼號', sum: [['fwolf', 6], ['fraid', 6]]
+        }
+    },
+    pick: (e, m, D, d) => {
+        if (m.st <= 0 && d < 700) return 'fstorm'
+        if ((m.hw || 0) <= G.t && d < 650) return 'fhowl'
+        return wPick({ fspear: d > 140 ? 1.3 : 0.5, fleap: d > 150 ? 0.9 : 0.45 }, m)
+    },
+    go: {
+        fspear: (e, m, D, d, a, p) => {
+            const S = D.spear, as = G.dfi >= 2 ? [a - 0.26, a + 0.26] : [a]
+            const A = mbAct(e, 'fspear', S.wind, { as, x: e.x, y: e.y - 10 })
+            for (const an of as) { const B = c4Block(A.x, A.y, an, S.len, S.w); tgAdd(A.x, A.y, 0, A.wind, 0, { k: 2, a: an, len: B.len, w: S.w }) }
+            e.dir = dirOf(p.x - e.x, p.y - e.y); tone(900, 0.2, 'triangle', 0.03, 400)
+        },
+        fleap: (e, m, D, d, a, p) => { const L = D.leap, A = mbAct(e, 'fleap', L.wind, { tx: p.x, ty: p.y, ox: e.x, oy: e.y }); tgAdd(p.x, p.y, L.R, A.wind + L.air, 0) },
+        fhowl: (e, m, D) => { const H = D.howl; m.hw = G.t + mbCd(H.cd); mbAct(e, 'fhowl', H.wind); tone(220, 0.8, 'sawtooth', 0.05, 260) },
+        fstorm: (e, m, D, d, a, p) => {
+            const J = D.storm; m.st = mbCd(J.cd)
+            mbAct(e, 'fstorm', J.track + J.lock, { an: a, lk: 0 })
+            fhCover(e, p)
+            banner('暴風雪之矛：躲到冰柱後面！'); sfx('monster-landing', 0.5, 0.2); tone(180, J.track, 'sawtooth', 0.04, 220)
+        }
+    },
+    step: {
+        fspear: (e, m, D, dt, a) => {
+            if (a.t < a.wind || a.st !== 0) return
+            const S = D.spear; a.st = 1
+            for (const an of a.as) {
+                const B = c4Block(a.x, a.y, an, S.len, S.w)
+                G.fx.push({ type: 'fspear', x: a.x, y: a.y, a: an, len: B.len, g: 0, t: 0, life: 0.55 })
+                if (inLine(a.x, a.y, an, B.len, S.w) && hitP(e.dmg * S.dmg, 'slam')) c4Frost(S.fr)
+                if (!B.pil) c4Pil(a.x + Math.cos(an) * B.len, a.y + Math.sin(an) * B.len + 6, S.pil, 'spear')
+            }
+            sfx('heavy-slash', 0.7, 0.1); mbEnd(e, S.rec)
+        },
+        fleap: (e, m, D, dt, a) => {
+            const L = D.leap
+            if (a.t < a.wind) { e.dir = dirOf(a.tx - e.x, a.ty - e.y); return }
+            const u = Math.min(1, (a.t - a.wind) / L.air); e.noTouch = true; e.state = 'recover'
+            e.x = a.ox + (a.tx - a.ox) * u; e.y = a.oy + (a.ty - a.oy) * u; e.z = Math.sin(Math.PI * u) * 120
+            if (u >= 1) {
+                e.z = 0; G.fx.push({ type: 'fslam', x: a.tx, y: a.ty, R: L.R, hold: 0, t: 0, life: 0.5 }); sfx('monster-landing', 1, 0); G.shake = Math.max(G.shake, 8)
+                if (inEl(a.tx, a.ty, L.R) && hitP(e.dmg * L.dmg, 'slam')) c4Frost(L.fr)
+                mbEnd(e, L.rec)
+            }
+        },
+        fhowl: (e, m, D, dt, a) => {
+            if (a.t < a.wind || a.st !== 0) return
+            a.st = 1; const n = N(D.howl.n[Math.min(2, G.dfi)]), p = G.p, a0 = rnd(0, TAU)
+            for (let i = 0; i < n; i++) { const an = a0 + (i / n) * TAU, s = spawnEnemy('fwolf', { at: [p.x + Math.cos(an) * 380, p.y + Math.sin(an) * 300] }); s.sum = true }
+            banner('狼群號令'); G.shake = Math.max(G.shake, 5); mbEnd(e, 0.4)
+        },
+        fstorm: (e, m, D, dt, a) => {
+            const J = D.storm, p = G.p, tw = mbWind(J.track)
+            if (!a.lk) {
+                let da = Math.atan2(p.y - e.y, p.x - e.x) - a.an; da = Math.atan2(Math.sin(da), Math.cos(da)); a.an += da * Math.min(1, dt * 6); e.dir = dirOf(Math.cos(a.an), Math.sin(a.an))
+                if (a.t >= tw) {
+                    a.lk = 1; a.t0 = a.t; a.x = e.x; a.y = e.y - 20
+                    const B = c4Block(a.x, a.y, a.an, J.len, J.w); a.L = B.len; a.pil = B.pil
+                    tgAdd(a.x, a.y, 0, mbWind(J.lock), 0, { k: 2, a: a.an, len: a.L, w: J.w }); if (a.pil) tgAdd(a.pil.x, a.pil.y, 42, mbWind(J.lock), 1)
+                    tone(160, 0.5, 'sawtooth', 0.06, -60)
+                }
+                return
+            }
+            if (a.pil) a.pil.life = Math.max(a.pil.life, a.pil.t + 1) // 鎖定後冰柱不會自己融化（預警照畫出來的結果）
+            if (a.t - a.t0 < mbWind(J.lock)) return
+            G.fx.push({ type: 'fspear', x: a.x, y: a.y, a: a.an, len: a.L, g: 1, t: 0, life: 0.6 }); sfx('heavy-slash', 1, 0, 0.7); G.shake = Math.max(G.shake, 12)
+            if (inLine(a.x, a.y, a.an, a.L, J.w) && hitP(e.dmg * J.dmg, 'slam')) c4Frost(J.fr)
+            if (a.pil) { c4PilBreak(a.pil, 1); G.fx.push({ type: 'fpilx', x: e.x, y: e.y, seed: 1, g: 1, t: 0, life: 0.7 }); mbStun(e, J.stun, '冰爆反噬！'); return }
+            mbEnd(e, 0.9)
+        }
+    },
+    under: (o, a) => { // 暴風雪之矛的瞄準線（追蹤中）
+        if (a.k !== 'fstorm' || a.lk) return
+        ctx.save(); ctx.translate(o.x, o.y - 20); ctx.rotate(a.an); ctx.strokeStyle = `rgba(255,80,60,${0.45 + 0.3 * Math.sin(G.t * 14)})`; ctx.lineWidth = 2; ctx.setLineDash([14, 10]); ctx.lineDashOffset = -G.t * 60
+        ctx.beginPath(); ctx.moveTo(40, 0); ctx.lineTo(900, 0); ctx.stroke(); ctx.setLineDash([]); ctx.restore()
+    }
+}
+// 暴風雪之矛之前：玩家附近沒有冰柱時，在玩家側邊升起一根（保證有解法）
+function fhCover(e, p) {
+    const C = G.c4; if (!C) return
+    for (const o of C.pil) if (Math.hypot(o.x - p.x, o.y - p.y) < 300 && o.life - o.t > 2.5) return
+    const a = Math.atan2(p.y - e.y, p.x - e.x), s = Math.random() < 0.5 ? 1 : -1
+    for (const k of [s, -s]) {
+        const x = p.x - Math.sin(a) * 150 * k + Math.cos(a) * 30, y = p.y + Math.cos(a) * 120 * k + Math.sin(a) * 30
+        if (c4At(x, y) !== 0 && c4At(x, y) !== 1 && c4At(x, y) !== 2) continue
+        let blocked = false; const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK)
+        for (let i = -1; i <= 1 && !blocked; i++) for (let j = -1; j <= 1 && !blocked; j++) for (const o of chunkProps(cx + i, cy + j)) if (Math.hypot(x - o.x, (y - o.y) * 1.6) < o.t.r + 40) { blocked = true; break }
+        if (blocked) continue
+        c4Pil(x, y, 8, 'cover'); G.fx.push({ type: 'fpilx', x, y, seed: 2, g: 0, t: 0, life: 0.45 }); return
+    }
+    c4Pil(p.x - Math.sin(a) * 150 * s, p.y + Math.cos(a) * 120 * s, 8, 'cover')
+}
+
+// ───────────────────────── 5:00 終局王：熔心巨人（自主 AI） ─────────────────────────
+// 一句話：胸口嵌著遠古熔爐的冰原巨人王；冰與火兩種型態輪替，戰場跟著他的型態改變。
+//   100–70% 霜之型：霜鎚重擊（圓＋寒霜地面）、冰河衝撞（直線；撞上冰柱或地圖物件 → 暈眩 3.2 秒）、冰柱林立（三道冰刺，盡頭留下冰柱）、
+//            凜冬審判（大招：整片戰場凍結，只有冰柱背後的藍色影子與噴氣孔的藍圈安全；施放前一定會在玩家附近升起冰柱）
+//   70–40%  炎之型：熔爐吐息（扇形，冰柱擋得住；被吐兩次的冰柱融化）、熔岩裂地（三道直線，留下 4 秒的燃燒線）、
+//            熔心過熱（每三次火招 → 下一招是身邊的熔心爆發：躲開 → 跪地 3 秒、受到的傷害 ×1.5）、熔爐噴發（大招：三圈火環由內往外依序爆發）
+//   40% 以下：每 20 秒切換型態　地獄 25% 以下：霜火融合（兩種招式混用、起手 ×0.85）
+//   型態轉換：捶打胸口的熔爐 → 衝擊波（圓形預警）、放射狀的裂地、天色改變；霜之型升起冰柱，炎之型讓冰柱開始融化
+// 選招：分數 ＝ 記憶（這一招最近打中的比例）× 不重複 × 隨機；距離太遠時偏好打得到遠處的招式。沒有鎖血、沒有無敵，所有傷害走 hurtPlayer。
+const FGI = {
+    gcd: 1.1,
+    hammer: { wind: 0.95, R: 150, dmg: 1.3, rec: 0.7, fr: 25, zone: 5, reach: 280, cd: 3 },
+    charge: { wind: 1.0, len: 600, w: 60, v: 640, dmg: 1.5, rec: 0.9, stun: 3.2, fr: 20, cd: 8 },
+    spikes: { wind: 1.1, arc: 0.36, len: 540, w: 30, dmg: 1.1, rec: 0.7, fr: 20, pil: 18, cd: 7 },
+    judge: { first: 12, cd: 30, wind: 2.6, R: 1100, dmg: 2.2, fr: 60, shadow: 190, warmR: 95, rec: 1.3 },
+    breath: { wind: 1.0, R: 430, arc: 0.6, dmg: 1.4, rec: 0.8, cd: 4, reach: 440 },
+    fissure: { wind: 1.05, arc: 0.45, len: 700, w: 34, dmg: 1.2, rec: 0.7, burn: 4, bd: 0.18, cd: 6 },
+    core: { n: 3, wind: 1.6, R: 260, dmg: 1.8, kneel: 3, rec: 1.0 },
+    erupt: { first: 8, cd: 28, wind: 1.3, gap: 0.7, rings: [[0, 170], [170, 340], [340, 520], [520, 700]], dmg: 1.5, rec: 1.0 },
+    shift: { wind: 1.3, R: 300, dmg: 1.0, rec: 0.8, swap: 20 },
+    at: [0.7, 0.4], mix: 0.25, mixK: 0.85
+}
+const FG_SET = { ice: ['hammer', 'charge', 'spikes', 'judge'], fire: ['breath', 'fissure', 'erupt'], mix: ['hammer', 'charge', 'spikes', 'judge', 'breath', 'fissure', 'erupt'] }
+const FGI_WHY = { hammer: '霜鎚重擊', charge: '冰河衝撞', spikes: '冰柱林立', judge: '凜冬審判', breath: '熔爐吐息', fissure: '熔岩裂地', core: '熔心爆發', erupt: '熔爐噴發', shift: '型態轉換' }
+const FG_SAY = { // 只能往後加（觀戰端用「第幾類、第幾句」還原）
+    intro: ['又一個被王冠引來的小東西。', '熔爐醒了。你聽見它的心跳了嗎？'],
+    ice: ['冰原，聽我號令。', '凍結吧。'],
+    fire: ['熔爐——燃起來！', '冰會融化，火不會。'],
+    mix: ['冰與火，都是我的。', '這座熔爐鍛造過一頂王冠。現在，輪到你。'],
+    judge: ['凜冬審判。', '跪在冰上吧。'],
+    erupt: ['熔爐，噴發！', '燒盡吧！'],
+    hot: ['胸口……太燙了……', '熔心……要溢出來了……'],
+    kneel: ['……熔爐……需要冷卻……', '可惡……'],
+    crash: ['冰柱……竟敢擋我！', '嗚——！'],
+    hit: ['渺小。', '再來。'],
+    flee: ['逃得過冰原的風嗎？', '回來！'],
+    dead: ['熔爐……熄滅了……王冠的秘密……就交給你了……', '冰原……終於……安靜了……']
+}
+const FG_SAYK = Object.keys(FG_SAY)
+function fgInit(e) {
+    e.fg = {
+        SAY: FG_SAY, st: 'ice', ph: 0, act: null, gcd: 2.4, heat: 0, hot: false, swapT: FGI.shift.swap, last: '', last2: '', farT: 0, why: '觀察中',
+        cds: { hammer: 0, charge: 3, spikes: 5, judge: FGI.judge.first, breath: 0, fissure: 2, erupt: FGI.erupt.first },
+        mem: { hammer: 0.5, charge: 0.5, spikes: 0.5, judge: 0.5, breath: 0.5, fissure: 0.5, erupt: 0.5, core: 0.5 },
+        sayAt: -9, sayK: {}, sayI: {}, n: { say: 0, pick: 0 }
+    }
+    e.stun = 0; e.vuln = 0; e.noTouch = false; e.z = 0; e.state = 'chase'
+    G.pending.push({ t: 2.6, fn: () => { if (e.hp > 0) gkSay(e, e.fg, 'intro', 3) } })
+}
+const fgW = (m, w) => mbWind(w) * (m.st === 'mix' ? FGI.mixK : 1)
+function fgAI(e, dt, d, dx, dy, vx, vy) {
+    const m = e.fg, p = G.p
+    if (e.vuln > 0 && !(e.stun > 0)) e.vuln -= dt
+    if (e.stun > 0) { e.stun -= dt; if (e.vuln > 0) e.vuln -= dt; if (e.stun <= 0) { e.vuln = 0; e.noTouch = false; m.gcd = Math.max(m.gcd, 0.8) } return [0, 0] }
+    for (const k in m.cds) if (m.cds[k] > 0) m.cds[k] -= dt
+    if (d > 460) m.farT += dt; else m.farT = Math.max(0, m.farT - dt * 2)
+    if (m.ph === 2) m.swapT -= dt
+    if (m.act) return fgStep(e, m, dt, d, dx, dy)
+    const hpK = e.hp / e.maxHp
+    if (m.ph === 0 && hpK <= FGI.at[0]) return fgShift(e, m, 'fire', 1, false)
+    if (m.ph === 1 && hpK <= FGI.at[1]) return fgShift(e, m, 'ice', 2, false)
+    if (m.ph === 2 && G.dfi >= 2 && hpK <= FGI.mix) return fgShift(e, m, 'mix', 3, false)
+    if (m.ph === 2 && m.swapT <= 0) return fgShift(e, m, m.st === 'ice' ? 'fire' : 'ice', 2, true)
+    if ((m.gcd -= dt) > 0 || p.dead) return fgMove(e, m, d, dx, dy)
+    fgiPick(e, m, d, dx, dy)
+    return m.act ? [0, 0] : fgMove(e, m, d, dx, dy)
+}
+function fgMove(e, m, d, dx, dy) {
+    const mv = e.spd * (e.slow > 0 ? 0.6 : 1), stop = m.st === 'fire' ? 190 : 110
+    if (d < stop) return [0, 0]
+    e.dir = dirOf(dx, dy); return [(dx / d) * mv, (dy / d) * mv]
+}
+function fgiPick(e, m, d) {
+    if (m.hot) { m.why = '熔心過熱 → 熔心爆發'; return FG_GO.core(e, m) }
+    const S = { hammer: d < FGI.hammer.reach, charge: d > 160, spikes: true, judge: true, breath: d < FGI.breath.reach, fissure: true, erupt: d < 640 }
+    let best = '', bv = -1
+    for (const k of FG_SET[m.st]) {
+        if (!S[k] || m.cds[k] > 0) continue
+        let v = (0.6 + 0.8 * m.mem[k]) * (k === m.last ? 0.4 : k === m.last2 ? 0.75 : 1) * rnd(0.85, 1.15)
+        if (k === 'judge' || k === 'erupt') v *= 2.5 // 大招冷卻好了就優先
+        if (m.farT > 2.5 && (k === 'charge' || k === 'spikes' || k === 'fissure')) v *= 2.2 // 一直被拉開距離：用打得到遠處的招式
+        if (v > bv) { bv = v; best = k }
+    }
+    if (!best) { m.gcd = 0.3; return }
+    if (m.farT > 2.5) gkSay(e, m, 'flee', 1)
+    m.why = FGI_WHY[best] + (m.farT > 2.5 ? '（追擊拉開距離的玩家）' : '') + '・記憶 ' + Math.round(m.mem[best] * 100) + '%'
+    m.last2 = m.last; m.last = best; m.n.pick++
+    FG_GO[best](e, m)
+    m.cds[best] = FGI[best].cd * (G.df.boss || 1)
+    if (FG_SET.fire.includes(best) && best !== 'erupt' && ++m.heat >= FGI.core.n) { m.hot = true; gkSay(e, m, 'hot', 2) }
+}
+function fgAct(e, m, k, wind, o) { const a = { k, t: 0, wind: fgW(m, wind), st: 0, rec: 0 }; if (o) Object.assign(a, o); m.act = a; e.state = 'wind'; e.stT = 0; e.windLen = a.wind; return a }
+function fgEnd(e, m, rec, hit) {
+    const a = m.act; a.st = 2; a.t = 0; a.rec = rec; e.state = 'recover'; e.stT = 0; m.gcd = FGI.gcd
+    if (hit !== undefined && m.mem[a.k] !== undefined) { m.mem[a.k] = m.mem[a.k] * 0.7 + (hit ? 0.3 : 0); if (hit && Math.random() < 0.3) gkSay(e, m, 'hit', 0) }
+}
+function fgStun(e, m, s, txt, say) {
+    m.act = null; e.state = 'chase'; e.stun = e.vuln = s; e.vu0 = s; e.noTouch = true; e.z = 0; m.gcd = 0.8
+    addNum(e.x, e.y - 230 * e.scale, txt, '#ffd04a', true); sfx('monster-landing', 0.9, 0.05); G.shake = Math.max(G.shake, 9)
+    G.fx.push({ type: 'ring', x: e.x, y: e.y, R: 150, g: 1, s: 1, t: 0, life: 0.5 })
+    if (say) gkSay(e, m, say, 3)
+}
+// 玩家附近至少要有 n 根冰柱（凜冬審判、霜之型轉換）
+function fgPillars(n, R0, R1, life) {
+    const C = G.c4, p = G.p; if (!C) return
+    let have = 0; for (const o of C.pil) if (Math.hypot(o.x - p.x, o.y - p.y) < R1 + 60) { have++; o.life = Math.max(o.life, o.t + life * 0.6) }
+    const a0 = rnd(0, TAU)
+    for (let i = 0, tries = 0; have < n && tries < 24; tries++) {
+        const a = a0 + (tries / 7) * TAU + rnd(-0.3, 0.3), r = rnd(R0, R1), x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r * 0.75
+        let bad = false; const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK)
+        for (let u = -1; u <= 1 && !bad; u++) for (let v = -1; v <= 1 && !bad; v++) for (const o of chunkProps(cx + u, cy + v)) if (Math.hypot(x - o.x, (y - o.y) * 1.6) < o.t.r + 50) { bad = true; break }
+        for (const o of C.pil) if (Math.hypot(x - o.x, y - o.y) < 120) bad = true
+        if (bad) continue
+        c4Pil(x, y, life, 'boss'); G.fx.push({ type: 'fpilx', x, y, seed: i++, g: 0, t: 0, life: 0.4 }); have++
+    }
+}
+const FG_GO = {
+    hammer: (e, m) => {
+        const p = G.p, an = Math.atan2(p.y - e.y, p.x - e.x), dd = Math.min(Math.hypot(p.x - e.x, p.y - e.y), 200), x = e.x + Math.cos(an) * dd, y = e.y + Math.sin(an) * dd
+        const a = fgAct(e, m, 'hammer', FGI.hammer.wind, { x, y }); tgAdd(x, y, FGI.hammer.R, a.wind, 0); e.dir = dirOf(p.x - e.x, p.y - e.y); tone(120, 0.7, 'sine', 0.06, -40)
+    },
+    charge: (e, m) => {
+        const p = G.p, C = FGI.charge, an = Math.atan2(p.y - e.y, p.x - e.x), a = fgAct(e, m, 'charge', C.wind, { ux: Math.cos(an), uy: Math.sin(an), x: e.x, y: e.y, go: 0, hit: false })
+        a.skip = lordProps(e, 0); tgAdd(e.x, e.y, 0, a.wind, 0, { k: 2, a: an, len: C.len, w: C.w }); e.dir = dirOf(p.x - e.x, p.y - e.y); tone(90, a.wind, 'sawtooth', 0.05, 120)
+    },
+    spikes: (e, m) => {
+        const p = G.p, S = FGI.spikes, an = Math.atan2(p.y - e.y, p.x - e.x), a = fgAct(e, m, 'spikes', S.wind, { as: [an - S.arc, an, an + S.arc], x: e.x, y: e.y })
+        for (const q of a.as) tgAdd(e.x, e.y, 0, a.wind, 0, { k: 2, a: q, len: S.len, w: S.w }); e.dir = dirOf(p.x - e.x, p.y - e.y)
+    },
+    judge: (e, m) => {
+        const J = FGI.judge, p = G.p, a = fgAct(e, m, 'judge', J.wind, { x: e.x, y: e.y, safe: [] }); e.noTouch = true
+        fgPillars(3, 150, 240, 12)
+        const C = G.c4, pts = []
+        if (C) for (const o of C.pil) { // 冰柱背後（背對巨人）的影子＝安全
+            const dx = o.x - e.x, dy = o.y - e.y, dd = Math.hypot(dx, dy); if (dd > 900 || dd < 50) continue
+            const an = Math.atan2(dy, dx), x0 = o.x + Math.cos(an) * o.r * 0.4, y0 = o.y + Math.sin(an) * o.r * 0.4
+            a.safe.push({ k: 2, x: x0, y: y0, a: an, len: J.shadow, w: o.r + 8 }); tgAdd(x0, y0, 0, a.wind, 1, { k: 2, a: an, len: J.shadow, w: o.r + 8 })
+            o.life = Math.max(o.life, o.t + a.wind + 1.5); pts.push({ x: x0 + Math.cos(an) * J.shadow * 0.45, y: y0 + Math.sin(an) * J.shadow * 0.45 })
+        }
+        const cx = Math.floor(p.x / CHUNK), cy = Math.floor(p.y / CHUNK)
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of chunkProps(cx + i, cy + j)) if (o.t.vent) { a.safe.push({ k: 0, x: o.x, y: o.y, R: J.warmR }); tgAdd(o.x, o.y, J.warmR, a.wind, 1); pts.push({ x: o.x, y: o.y + 30 }) }
+        tgAdd(e.x, e.y, J.R, a.wind, 0)
+        if (C) C.safe = { pts, until: G.t + a.wind + 0.2 }
+        banner('凜冬審判：躲到冰柱的影子裡！'); gkSay(e, m, 'judge', 3); sfx('monster-landing', 0.8, 0.1); tone(70, a.wind, 'sawtooth', 0.06, 30)
+    },
+    breath: (e, m) => {
+        const p = G.p, B = FGI.breath, an = Math.atan2((p.y - e.y) / 0.7, p.x - e.x), a = fgAct(e, m, 'breath', B.wind, { ang: an, x: e.x, y: e.y - 10 })
+        tgAdd(e.x, e.y, B.R, a.wind, 0, { k: 1, a: an, w: B.arc })
+        const C = G.c4
+        if (C) for (const o of C.pil) { // 扇形裡的冰柱：背後的影子（藍）
+            const dx = o.x - e.x, dy = (o.y - e.y) / 0.7, dd = Math.hypot(dx, dy); if (dd > B.R || dd < 40) continue
+            let da = Math.atan2(dy, dx) - an; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > B.arc + 0.15) continue
+            const aa = Math.atan2(o.y - e.y, o.x - e.x); tgAdd(o.x, o.y, 0, a.wind, 1, { k: 2, a: aa, len: Math.max(40, B.R - dd + 30), w: o.r + 6 }); o.life = Math.max(o.life, o.t + a.wind + 0.6)
+        }
+        e.dir = dirOf(p.x - e.x, p.y - e.y); tone(200, a.wind, 'sawtooth', 0.05, -80)
+    },
+    fissure: (e, m) => {
+        const p = G.p, S = FGI.fissure, an = Math.atan2(p.y - e.y, p.x - e.x), a = fgAct(e, m, 'fissure', S.wind, { as: [an - S.arc, an, an + S.arc], x: e.x, y: e.y })
+        for (const q of a.as) tgAdd(e.x, e.y, 0, a.wind, 0, { k: 2, a: q, len: S.len, w: S.w }); e.dir = dirOf(p.x - e.x, p.y - e.y); tone(110, a.wind, 'sawtooth', 0.05, 60)
+    },
+    core: (e, m) => {
+        const K = FGI.core, a = fgAct(e, m, 'core', K.wind, { x: e.x, y: e.y }); m.hot = false; m.heat = 0; e.noTouch = true
+        tgAdd(e.x, e.y, K.R, a.wind, 0); banner('熔心過熱：遠離巨人！'); tone(140, a.wind, 'sawtooth', 0.06, 300)
+    },
+    erupt: (e, m) => {
+        const E = FGI.erupt, a = fgAct(e, m, 'erupt', E.wind, { x: e.x, y: e.y, n: G.dfi >= 2 ? 4 : 3 }); e.noTouch = true
+        for (let i = 0; i < a.n; i++) { const [ri, R] = E.rings[i], life = a.wind + i * E.gap * (m.st === 'mix' ? FGI.mixK : 1); tgAdd(e.x, e.y, R, life, 0, { k: 5, ri }); G.fx.push({ type: 'fring', x: e.x, y: e.y, R, len: ri, hold: life, t: 0, life: life + 0.5 }) }
+        banner('熔爐噴發：前一圈炸完就往內走！'); gkSay(e, m, 'erupt', 3); sfx('monster-landing', 0.8, 0.1)
+        const x = e.x, y = e.y
+        for (let i = 0; i < a.n; i++) {
+            const [ri, R] = E.rings[i], life = a.wind + i * E.gap * (m.st === 'mix' ? FGI.mixK : 1)
+            G.pending.push({ t: life, fn: () => {
+                sfx('monster-landing', 0.7, 0.1); G.shake = Math.max(G.shake, 8); tone(90 + i * 30, 0.5, 'sawtooth', 0.06, -30)
+                const p = G.p, dd = Math.hypot(p.x - x, (p.y - y) / 0.7); if (!p.dead && dd >= ri && dd < R && e.hp > 0) { const h = hitP(e.dmg * E.dmg, 'slam'); if (h && m.mem) m.mem.erupt = m.mem.erupt * 0.7 + 0.3 }
+            } })
+        }
+    }
+}
+function fgShift(e, m, to, ph, small) {
+    const S = FGI.shift, R = small ? 240 : S.R, a = fgAct(e, m, 'shift', small ? 1.0 : S.wind, { to, ph, x: e.x, y: e.y, R })
+    tgAdd(e.x, e.y, R, a.wind, 0); e.noTouch = true; m.heat = 0; m.hot = false
+    banner(to === 'fire' ? '熔心巨人：炎之型' : to === 'ice' ? '熔心巨人：霜之型' : '熔心巨人：霜火融合'); tone(60, a.wind, 'sawtooth', 0.07, 40); sfx('monster-landing', 0.6, 0.2)
+    m.why = '型態轉換 → ' + (to === 'fire' ? '炎' : to === 'ice' ? '霜' : '霜火融合')
+    return [0, 0]
+}
+function fgStep(e, m, dt, d, dx, dy) {
+    const a = m.act, p = G.p
+    a.t += dt
+    if (a.st === 2) { e.stT = a.t; if (a.t >= a.rec) { m.act = null; e.state = 'chase'; e.noTouch = false } return [0, 0] }
+    if (a.k === 'charge' && a.go) return fgCharge(e, m, a, dt)
+    e.stT = Math.min(a.t, a.wind)
+    if (a.t < a.wind) return [0, 0]
+    let hit = false
+    if (a.k === 'hammer') {
+        const H = FGI.hammer; sfx('monster-landing', 1, 0); G.shake = Math.max(G.shake, 10)
+        G.fx.push({ type: 'gquake', x: a.x, y: a.y, R: H.R, seed: (Math.random() * 999) | 0, t: 0, life: 0.5 }); G.fx.push({ type: 'ffrz', x: a.x, y: a.y, R: H.R * 0.85, seed: (Math.random() * 999) | 0, t: 0, life: H.zone })
+        if (G.c4) G.c4.zones.push({ x: a.x, y: a.y, R: H.R * 0.85, life: H.zone })
+        if (inEl(a.x, a.y, H.R)) { hit = hitP(e.dmg * H.dmg, 'slam'); if (hit) c4Frost(H.fr) }
+        fgEnd(e, m, H.rec, hit)
+    } else if (a.k === 'charge') { a.go = 1; e.noTouch = true; sfx('heavy-slash', 0.8, 0.1); return fgCharge(e, m, a, dt) }
+    else if (a.k === 'spikes') {
+        const S = FGI.spikes; sfx('heavy-slash', 0.9, 0.1); G.shake = Math.max(G.shake, 7)
+        for (const q of a.as) {
+            G.fx.push({ type: 'fspike', x: a.x, y: a.y, a: q, len: S.len, seed: (Math.random() * 999) | 0, hold: 0, t: 0, life: 0.9 })
+            if (!hit && inLine(a.x, a.y, q, S.len, S.w)) { hit = hitP(e.dmg * S.dmg, 'slam'); if (hit) c4Frost(S.fr) }
+            c4Pil(a.x + Math.cos(q) * S.len, a.y + Math.sin(q) * S.len, S.pil, 'boss')
+        }
+        fgEnd(e, m, S.rec, hit)
+    } else if (a.k === 'judge') {
+        const J = FGI.judge; sfx('monster-landing', 1, 0); G.shake = Math.max(G.shake, 14); tone(2400, 0.6, 'square', 0.04, -2000)
+        G.fx.push({ type: 'ffreeze', x: a.x, y: a.y, R: J.R, seed: (Math.random() * 999) | 0, t: 0, life: 0.9 })
+        const safe = a.safe.some((s) => (s.k === 2 ? inLine(s.x, s.y, s.a, s.len, s.w + 6) : inEl(s.x, s.y, s.R + 6)))
+        if (inEl(a.x, a.y, J.R) && !safe) { hit = hitP(e.dmg * J.dmg, 'slam'); if (hit) c4Frost(J.fr) }
+        if (G.c4) G.c4.safe = null
+        fgEnd(e, m, J.rec, hit)
+    } else if (a.k === 'breath') {
+        const B = FGI.breath, C = G.c4; sfx('heavy-slash', 0.9, 0.2); G.shake = Math.max(G.shake, 6); tone(160, 0.6, 'sawtooth', 0.06, -100)
+        G.fx.push({ type: 'fbreath', x: a.x, y: a.y, R: B.R, a: a.ang, arc: B.arc, seed: (Math.random() * 999) | 0, t: 0, life: 0.7 })
+        if (inFanAt(e.x, e.y, a.ang, B.R, B.arc) && !fgShade(e, C)) hit = hitP(e.dmg * B.dmg, 'slam')
+        if (C) for (const o of [...C.pil]) { const dx = o.x - e.x, dy = (o.y - e.y) / 0.7; let da = Math.atan2(dy, dx) - a.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.hypot(dx, dy) < B.R && Math.abs(da) < B.arc + 0.1 && ++o.melt >= 2) c4PilBreak(o, 0) }
+        fgEnd(e, m, B.rec, hit)
+    } else if (a.k === 'fissure') {
+        const S = FGI.fissure; sfx('monster-landing', 0.9, 0.1); G.shake = Math.max(G.shake, 8)
+        for (const q of a.as) {
+            G.fx.push({ type: 'fcrack', x: a.x, y: a.y, a: q, len: S.len, wid: S.w, seed: (Math.random() * 999) | 0, t: 0, life: S.burn + 0.3 })
+            if (G.c4) G.c4.burn.push({ x: a.x, y: a.y, a: q, len: S.len, w: S.w * 0.6, life: S.burn, tick: 0.6, dmg: e.dmg * S.bd })
+            if (!hit && inLine(a.x, a.y, q, S.len, S.w)) hit = hitP(e.dmg * S.dmg, 'slam')
+        }
+        fgEnd(e, m, S.rec, hit)
+    } else if (a.k === 'core') {
+        const K = FGI.core; sfx('monster-landing', 1, 0); G.shake = Math.max(G.shake, 13)
+        G.fx.push({ type: 'fring', x: a.x, y: a.y, R: K.R, len: 0, hold: 0, t: 0, life: 0.6 }); G.fx.push({ type: 'fshock', x: a.x, y: a.y, R: K.R, g: 1, seed: (Math.random() * 999) | 0, t: 0, life: 0.7 })
+        if (inEl(a.x, a.y, K.R)) hit = hitP(e.dmg * K.dmg, 'slam')
+        if (!hit) { fgStun(e, m, K.kneel, '熔心冷卻：跪地！', 'kneel'); return [0, 0] }
+        fgEnd(e, m, K.rec, hit)
+    } else if (a.k === 'erupt') {
+        const E = FGI.erupt, last = E.wind + (a.n - 1) * E.gap
+        if (a.t >= fgW(m, 1) * 0 + last * (m.st === 'mix' ? FGI.mixK : 1) + 0.1) fgEnd(e, m, E.rec)
+    } else if (a.k === 'shift') {
+        sfx('monster-landing', 1, 0); G.shake = Math.max(G.shake, 14)
+        const fire = a.to === 'fire'
+        G.fx.push({ type: 'fshock', x: a.x, y: a.y, R: a.R, g: fire ? 1 : 0, seed: (Math.random() * 999) | 0, t: 0, life: 0.9 })
+        if (inEl(a.x, a.y, a.R)) hitP(e.dmg * FGI.shift.dmg, 'slam')
+        m.st = a.to; m.ph = a.ph; m.swapT = FGI.shift.swap
+        const C = G.c4
+        if (fire && C) for (const o of C.pil) { o.melt = 1; o.life = Math.min(o.life, o.t + 5) } // 炎之型：冰柱開始融化
+        if (a.to === 'ice' || a.to === 'mix') fgPillars(4, 200, 320, 16) // 霜之型：升起冰柱
+        if (fire) m.cds.erupt = Math.max(m.cds.erupt, 6); else m.cds.judge = Math.max(m.cds.judge, a.to === 'mix' ? 6 : 10)
+        lichName(e, a.to === 'fire' ? '炎之型' : a.to === 'ice' ? '霜之型' : '霜火融合')
+        gkSay(e, m, a.to, 3)
+        fgEnd(e, m, FGI.shift.rec)
+    }
+    return [0, 0]
+}
+// 吐息：玩家和巨人之間有冰柱就擋住
+function fgShade(e, C) {
+    if (!C) return false
+    const p = G.p, dx = p.x - e.x, dy = p.y - e.y, dd = Math.hypot(dx, dy) || 1, ux = dx / dd, uy = dy / dd
+    for (const o of C.pil) { const rx = o.x - e.x, ry = o.y - e.y, al = rx * ux + ry * uy; if (al > 30 && al < dd - 4 && Math.abs(-rx * uy + ry * ux) < o.r + 14) return true }
+    return false
+}
+// 冰河衝撞：沿預警的直線衝過去；撞上冰柱或地圖物件 → 暈眩（做對事的回報）
+function fgCharge(e, m, a, dt) {
+    const C = FGI.charge, p = G.p, step = C.v * dt
+    e.x += a.ux * step; e.y += a.uy * step; a.go += step; e.stT = a.wind; e.state = 'recover'
+    if (!a.hit && !p.dead && Math.hypot(p.x - e.x, p.y - e.y) < e.r + 30) { a.hit = hitP(e.dmg * C.dmg, 'slam'); if (a.hit) c4Frost(C.fr) }
+    const S = G.c4
+    if (S) for (const o of S.pil) if (Math.hypot(o.x - e.x, (o.y - e.y) * 1.3) < o.r + e.r * 0.8) {
+        e.x -= a.ux * 18; e.y -= a.uy * 18; c4PilBreak(o, 1); m.mem.charge = Math.max(0.1, m.mem.charge - 0.2)
+        fgStun(e, m, C.stun, '撞碎冰柱！', 'crash'); return [0, 0]
+    }
+    const pr = lordProps(e, 1, a.skip)
+    if (pr) { e.x -= a.ux * 18; e.y -= a.uy * 18; G.fx.push({ type: 'gcrash', x: (e.x + pr.x) / 2, y: (e.y + pr.y) / 2, t: 0, life: 0.6, seed: e.id }); fgStun(e, m, C.stun, '撞上障礙物！', 'crash'); return [0, 0] }
+    if (a.go >= C.len) { fgEnd(e, m, C.rec, a.hit); }
+    return [0, 0]
+}
+function fgDeath(e) { const m = e.fg; if (m) gkSay(e, m, 'dead', 3); if (G.c4) G.c4.safe = null }
+// 巨人的狀態：型態的氣息（霜：白色的寒霧　炎：橘色的熱氣）、過熱的熔心、虛弱
+const fgVu = (o) => (G.ghost ? !!(G.boss && G.boss.vu) : o.vuln > 0)
+function fgUnder(o) {
+    const m = !G.ghost && o.fg; if (!m) return
+    ctx.save(); ctx.translate(o.x, o.y); ctx.scale(1, 0.45)
+    if (m.st === 'fire' || m.st === 'mix') { ctx.globalCompositeOperation = 'lighter'; const R = o.r * 3.2, g = ctx.createRadialGradient(0, 0, 8, 0, 0, R); g.addColorStop(0, 'rgba(255,120,30,0.45)'); g.addColorStop(1, 'rgba(255,60,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over' }
+    if (m.st === 'ice' || m.st === 'mix') { ctx.fillStyle = 'rgba(240,250,255,0.6)'; for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU + G.t * 0.6, r = o.r * (2.2 + 0.3 * Math.sin(G.t * 2 + i)); ctx.fillRect(Math.cos(a) * r - 2, Math.sin(a) * r - 2, 4, 4) } }
+    ctx.restore()
+}
+function fgOver(o) {
+    if (fgVu(o)) drawWeak(o, 270 * (o.scale || 1), G.ghost ? -1 : o.vuln / (o.vu0 || 3), 66)
+    const m = !G.ghost && o.fg; if (!m) return
+    if (G.say) { G.say.x = o.x; G.say.y = o.y - (fgVu(o) ? 300 : 270) }
+    const heat = m.hot ? 1 : m.heat / FGI.core.n
+    if (heat > 0 || m.st !== 'ice') { // 胸口的熔爐：火招越多越亮，過熱時劇烈閃爍
+        const s = SPR[o.d.spr], cy = o.y - (s ? s.ay * s.s * 0.55 : 120) * (o.scale || 1), pu = m.hot ? 0.5 + 0.5 * Math.sin(G.t * 18) : 0.5 + 0.5 * Math.sin(G.t * 4)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'
+        const R = 26 + heat * 30 + pu * 8, g = ctx.createRadialGradient(o.x, cy, 2, o.x, cy, R); g.addColorStop(0, `rgba(255,240,180,${0.5 + heat * 0.4})`); g.addColorStop(0.5, `rgba(255,120,30,${0.3 + heat * 0.4})`); g.addColorStop(1, 'rgba(255,60,0,0)')
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, cy, R, 0, TAU); ctx.fill(); ctx.restore()
+    }
+}
+function fgDbg(e) { const m = e.fg; if (G.bd && BD.dbg && m) bdDbg('🧪 ' + ({ ice: '霜之型', fire: '炎之型', mix: '霜火融合' }[m.st]) + '・熱度 ' + m.heat + (m.hot ? '（過熱）' : '') + '・' + m.why) }
+// ═══════════════════════════ 第四章「凜冬熔爐」結束 ═══════════════════════════
 const DUNGEONS = [
     // mobs：委託單上的怪物頭像（ET key）　king / lord：第一隻王與終局王　elites：無盡模式的精銳　set：進場前要下載的素材組（DSETS）
     // 2026-12-13：每個副本都有自己的小王與終局王（各自的外觀、名字、戰鬥機制與魂魄）。哥布林之夜的小王改為哥布林法師、亡骨墓穴改為喪鐘守墓人
@@ -1501,7 +2649,14 @@ const DUNGEONS = [
     // 第三章（2026-12-13 Beta）：只在 Beta 站開放（整個 Beta 站只有測試玩家能進城）；伺服器的副本設定只在 Beta 的設定裡
     { id: 'castle', name: '失落的王城', chap: '第三章・王城', open: true, need: 'crypt', adv: 1, wave: castleWave, events: CASTLE_EVENTS, diffs: CASTLE_DIFFS,
         mobs: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], ground: 'castleGround', floor: CASTLE_FLOOR, props: CASTLE_PROPS, king: 'kexec', lord: 'fking', elites: CASTLE_ELITES, set: 'castle', icon: 'ui/chap-castle.png',
-        lore: '巫妖王倒下之後，冥火往北流進一座被遺忘的王城。偵查隊還沒有回來——這張委託尚未開放。' }
+        lore: '巫妖王倒下之後，冥火往北流進一座被遺忘的王城。偵查隊還沒有回來——這張委託尚未開放。' },
+    // 第四章（2026-12-22 Beta）：測試中（test：只有測試玩家／GM 進得去；伺服器的副本設定只在 Beta 的設定裡）。內容與機制在本檔的〈第四章「凜冬熔爐」〉區段
+    //   c4：寒氣、冰柱、地形區域、精英詞綴、環境威脅　pn：每塊地圖物件 1／2／3 個的累積機率（比前三章密）　pf／pex：地形篩選與區域自帶的物件
+    //   tex／ptex：跟著難度疊色的區域材質與區域物件　bgm：這個副本自己的戰鬥與王戰音樂
+    { id: 'forge', name: '凜冬熔爐', chap: '第四章・極北', open: true, test: true, need: 'castle', adv: 1, wave: forgeWave, events: FORGE_EVENTS, diffs: FORGE_DIFFS,
+        mobs: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant'], ground: 'forgeGround', floor: FORGE_FLOOR, props: FORGE_PROPS, king: 'fhunt', lord: 'fgiant', elites: FORGE_ELITES, set: 'forge', icon: 'ui/chap-forge.png',
+        c4: 1, pn: [0.4, 0.68, 0.78], pf: c4PropOk, pex: c4PropAdd, tex: ['fp_ice', 'fp_ash'], ptex: ['fp_crystal', 'fp_vent'], bgm: { battle: 'fbattle', boss: 'fboss' },
+        lore: '墮落之王的王冠上刻著北方的符文。討伐隊循著符文來到極北的冰原——冰層底下，一座遠古巨人的熔爐正在甦醒。' }
 ]
 // 章節圖示（icon，2026-12-13）：討伐委託上方章節列的圖。每個副本一張預先做好的靜態圖（assets/ui/chap-<副本>.png，64×64），
 //   不從怪物圖集或副本素材組（D.set）裁切——那些要進過副本才會下載，章節列常常空白。開機時就預先載入（各約 1～2 KB）。新副本一定要有一張（生成新副本 Skill）。
@@ -1809,6 +2964,8 @@ function useTheme(F, D = G && G.dg) {
         if (IMG[gk]) t[gk] = all(IMG[gk], F.tint.ground)
         if (D && D.floor && IMG[D.floor.img]) t[D.floor.img] = all(IMG[D.floor.img], F.tint.ground) // 地面細節跟地面同一套疊色
         for (const p of (D && D.props) || PROP_TYPES) if (IMG[p.img] && !t[p.img]) t[p.img] = all(IMG[p.img], F.tint.prop)
+        for (const k of (D && D.tex) || []) if (IMG[k] && !t[k]) t[k] = all(IMG[k], F.tint.ground) // 第四章：冰湖、熔岩灰地的材質
+        for (const k of (D && D.ptex) || []) if (IMG[k] && !t[k]) t[k] = all(IMG[k], F.tint.prop) // 第四章：湖邊冰晶、噴氣孔
     } catch (e) { console.warn('theme', e) }
     THEME = t
 }
@@ -1910,13 +3067,17 @@ function chunkProps(cx, cy) {
     if (types !== chunkSet) { chunkSet = types; chunkCache.clear() }
     const key = cx + ',' + cy; let a = chunkCache.get(key); if (a) return a
     a = []
-    const n = !types.length ? 0 : hash(cx, cy, 1) < 0.45 ? 1 : hash(cx, cy, 1) < 0.6 ? 2 : 0
+    const D = G && G.dg, h1 = hash(cx, cy, 1)
+    const n = !types.length ? 0 : D && D.pn ? (h1 < D.pn[0] ? 1 : h1 < D.pn[1] ? 2 : h1 < D.pn[2] ? 3 : 0) : h1 < 0.45 ? 1 : h1 < 0.6 ? 2 : 0 // pn：每塊 1／2／3 個物件的累積機率（第四章較密）
     for (let i = 0; i < n; i++) {
         const t = types[(hash(cx, cy, 10 + i) * types.length) | 0]
         const x = (cx + 0.15 + hash(cx, cy, 20 + i) * 0.7) * CHUNK, y = (cy + 0.15 + hash(cx, cy, 30 + i) * 0.7) * CHUNK
         if (Math.hypot(x, y) < 300) continue
+        if (D && D.pf && !D.pf(x, y, t)) continue // 副本的地形篩選（第四章：冰湖上不放物件）
+        if (i && D && D.pn && a.some((q) => Math.hypot(q.x - x, (q.y - y) * 1.6) < q.t.r + t.r + 60)) continue // 同一塊的物件不疊在一起
         a.push({ k: 3, t, x, y })
     }
+    if (D && D.pex) D.pex(cx, cy, a) // 副本地形自帶的物件（第四章：湖邊冰晶、噴氣孔）
     if (chunkCache.size > 400) chunkCache.clear()
     chunkCache.set(key, a); return a
 }
@@ -2021,7 +3182,7 @@ function newGame(dgi = 0, dfi = 0) {
     const cls = myRunCls(), C = CLASSES[cls], gt = gearTotal(cls), gear = gt.st
     const jb = jobOn() ? jobBuild(cls) : null, jn = jb ? jb.n : {} // 技能樹：這場戰鬥的節點等級與帶來的技能
     const aw = awOn() ? awCalc(cls) : null // v1.10.0 高階強化覺醒（出征當下穿戴的裝備）
-    const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)) * advHpX(cls, jn, jb) * (1 + (aw ? aw.hpP : 0) / 100))
+    const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)) * advHpX(cls, jn, jb) * (1 + (aw ? aw.hpP : 0) / 100) * (gt.fx.fset >= FSET.n[1] ? 1.04 : 1))
     if (!dgCan(dgi)) dgi = 0
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
@@ -2041,6 +3202,7 @@ function newGame(dgi = 0, dfi = 0) {
     G.sgo = sgoNew()
     G.ckId = ckNew(); CK.acc = 0
     calcStats(); updateSlots(); $('#btnDash').textContent = C.dash
+    if (G.dg.c4) c4Init() // 第四章：寒氣與冰柱（寒氣抗性取自出征時的裝備）
     useTheme(G.df); setAtmos(G.df)
     show('#endbar', false); $('#overLoot').innerHTML = ''
     if (WBOSS && WBOSS.pre()) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, raid: true, wb: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // 世界 BOSS：不開單人場次（進場、結算都走 wb_*）
@@ -2063,7 +3225,7 @@ const BD = { next: null, temper: '', dbg: true, lv: [31, 37, 41] }
 const BD_NAME = ['原版', 'AI 版', '新版'] // 0 原版（固定流程）　1 AI 版（自主進攻）　2 新版（AI＋自主生存：格擋反擊、後躍、啃肉）
 const bdVer = (b) => (b.v2 ? 2 : b.ai ? 1 : 0)
 const bdOn = () => BETA && isTester()
-const BD_DG = { goblin: 1, crypt: 1, castle: 1 } // 有 BOSS 演習的副本
+const BD_DG = { goblin: 1, crypt: 1, castle: 1, forge: 1 } // 有 BOSS 演習的副本
 const bdTake = () => { const b = BD.next; BD.next = null; return b && bdOn() && BD_DG[G.dg.id] && b.dg === G.dgi && Date.now() - b.at < 180000 ? b : null } // 180 秒：第一次進副本要先下載素材，慢網路也來得及（按一般的「出征」會清掉 BD.next，不會誤用）
 // v：0 原版　1 AI 版　2 新版霸王（都是直接從終局王開打）　3 完整副本（新節奏：5:00 終局王＋新版霸王，從進場打起）
 function bossDrill(v, dfi, dgi) {
@@ -2148,12 +3310,15 @@ function spawnEnemy(type, o = {}) {
     const e = {
         k: 1, id: (G.eid = (G.eid + 1) & 65535), type, d, x, y, vx: 0, vy: 0, kx: 0, ky: 0, hp: d.hp * tm * F.hp, r: d.r, dmg: d.dmg * (1 + T0 / 600 * 0.5) * F.dmg, spd: d.spd * rnd(0.9, 1.1) * F.spd, xp: d.xp,
         dir: 0, at: rnd(0, 1), hurt: 0, slow: 0, freeze: 0, burn: 0, burnD: 0, burnAcc: 0, scale: d.sc || 1, elite: false, ev: false, shootT: rnd(1, 2.5), atk: 0, fixed: null, lg: 0, lgT: 0, lgCd: rnd(0.8, 3.2), side: Math.random() < 0.5 ? -1 : 1,
-        lgX: 0, lgY: 0, lgV: 0, lgD: 0, lgA: 0, hx: x, hy: y, ga: 0, bnr: 0, bnT: 0, mb: null, fk: null, vu0: 0, kg: 0, sum: false // hx／hy 重裝（盾衛）抵抗牽引用的上一幀位置　ga 盾的朝向　bnr 軍旗光環到期時間　mb 小王 AI　fk 墮落之王 AI
+        lgX: 0, lgY: 0, lgV: 0, lgD: 0, lgA: 0, hx: x, hy: y, ga: 0, bnr: 0, bnT: 0, mb: null, fk: null, vu0: 0, kg: 0, sum: false,
+        ice: null, iceX: 0, lk: null, oa: 0, pk: 0, c4T: 0, c4S: 0, c4A: null, shell: 0, aff: null, fg: null // 第四章：ice 保護牠的薩滿、lk 薩滿連住的同伴、oa 狼群繞圈角度、c4A 巨魔震地、shell 冰殼、aff 精英詞綴、fg 熔心巨人 AI
+        // hx／hy 重裝（盾衛）抵抗牽引用的上一幀位置　ga 盾的朝向　bnr 軍旗光環到期時間　mb 小王 AI　fk 墮落之王 AI
         // 撲擊用的欄位一開始就建好（全遊戲效能優化）：所有怪物同一個物件形狀，引擎存取比較快、不產生暫時的數字物件。新增怪物狀態欄位時也先在這裡給初始值
     }
     if (o.elite) { e.elite = true; e.ev = !!o.ev; if (G.stat) G.stat.el++; e.hp *= 9; e.scale = 1.45; e.r *= 1.4; e.xp *= 12; e.dmg *= 1.4 }
     if (o.vel) e.fixed = { vx: o.vel[0], vy: o.vel[1], life: 9 }
     e.maxHp = e.hp
+    if (e.elite && G.c4) c4Elite(e) // 第四章精英詞綴
     G.enemies.push(e); return e
 }
 function ring(type, n, dist) { for (let i = 0; i < n; i++) { const a = (i / n) * TAU; spawnEnemy(type, { at: [G.p.x + Math.cos(a) * dist, G.p.y + Math.sin(a) * dist * 0.8] }) } }
@@ -2169,18 +3334,22 @@ function spawnBoss(tier) {
     e.tier = tier; e.state = 'chase'; e.slamCd = 3; e.stT = 0; e.summoned = false
     if (tier === 2 && G.sgo && !G.sgo.b0) { let wl = 0; for (const k in G.weapons) wl += G.weapons[k] | 0; G.sgo.b0 = [Math.floor(G.t), Math.round(G.dmgDealt), G.p.lvl, wl] } // 營運觀察：終局王登場的時間、累積傷害、戰場等級、技能總級數
     if (e.d.ai === 'lich') { lichInit(e); if (G.gk) { lkInit(e); if (G.sgo) G.sgo.m = e.m } }
+    else if (e.d.ai === 'fgiant') fgInit(e) // 第四章：熔心巨人（自己的生命：ET × 難度）
     else if (e.d.ai === 'fking') fkInit(e) // 墮落之王：自己的生命（ET × 難度），不套霸王的 LORD_HP
     else if (e.d.mb) mbInit(e) // 每個副本自己的小王
     else if (tier === 2) { e.hp = e.maxHp = LORD_HP * G.df.hp; e.scale = 1.3; e.r *= 1.3; e.dmg *= 1.4; if (type === 'king') { lordInit(e); if (G.gk) { gkInit(e); if (G.sgo) G.sgo.m = e.m } } }
     e.name = e.base = nm(tier === 2 ? 'lord' : 'king')
     G.pending.push({ t: 0, fn: () => cbEv(['☠ ', [e.name, '#ff8a7a'], ' 出現了！']) }) // 名字可能還會加上稱號：下一個畫面再說
     if (e.fk) fkTag(e, e.fk)
+    if (e.fg) lichName(e, '霜之型')
     if (tier === 2 && G.bd) { G.bd.t0 = G.t; G.bd.lv0 = G.p.lvl; G.bd.k0 = G.kills; let wl = 0; for (const k in G.weapons) wl += G.weapons[k] | 0; G.bd.wl0 = wl }
     bdDbg(tier === 2 && G.bd && BD.dbg ? (G.bd.ai ? '🧪 ' + BD_NAME[bdVer(G.bd)] + '・觀察中' : '🧪 原版（固定的招式流程）') : '') // 不是演習：清掉上一場演習留下的說明
     G.boss = e
     $('#bossname').textContent = e.name; $('#bossbar').classList.remove('hidden')
-    playBgm('boss'); sfx('monster-landing', 1)
+    playBgm(dgBgm('boss')); sfx('monster-landing', 1)
 }
+// 副本自己的戰鬥／王戰音樂（DUNGEONS 的 bgm：第四章起）；沒有就用共通的
+const dgBgm = (k) => (G && G.dg && G.dg.bgm && G.dg.bgm[k]) || k
 // 預警圈 → 時間到爆炸（只傷玩家）。預警圈與爆炸特效都走既有的觀戰事件，觀眾端看得到
 //   o.c 圈的顏色（0 紅：會受傷　1 藍：安全區　2 綠：凋零）　o.spr 爆炸改用的特效（FXD key）、o.ss 特效大小　o.quiet 不震不響（成排的骨刺用）
 //   o：形狀（k 1 扇形：a 方向、w 半角　k 2 直線：a 方向、len 長度、w 半寬　k 3 漩渦：len 中心爆發半徑、pt 開始牽引的時間）；不給就是圓
@@ -2210,7 +3379,7 @@ function director(dt) {
     // 高難度：隕火不時砸在玩家附近（第一顆一定瞄準腳下），逼玩家走位
     if (F.rain && G.t > 45 && (G.hazT -= dt) <= 0) {
         // 王正在出有預警的招（紅色範圍、衝鋒路徑、死亡漩渦）時先不落：環境不和王的招式疊成躲不掉的組合，1.2 秒後再試
-        if (G.vortex || G.telegraphs.some((t) => !t.env && !t.c && t.t < t.life)) G.hazT = 1.2
+        if (G.vortex || G.telegraphs.some((t) => !t.env && !t.mob && !t.c && t.t < t.life)) G.hazT = 1.2 // mob：一般怪物的預警（第四章的投彈、震地、撲擊）不擋環境攻擊；擋的是王的招式
         else {
             G.hazT = F.rain * rnd(0.8, 1.2)
             const dmg = (10 + ph(G.t) / 60) * F.dmg, p = G.p
@@ -2223,6 +3392,7 @@ function director(dt) {
                     hazard(x, y, E.R, E.warn + i * E.step, dmg, { kind: 'env', tg: { k: 4, env: 1 }, fxo: { type: 'soulb', life: 0.8, g: hell ? 1 : 0, seed: (G.t * 7 + i) | 0 }, quiet: i > 0, ghost: 1 })
                 }
             } else if (D.id === 'castle') castleVolley(F, dmg * 1.5) // 王家弩砲齊射（第三章：傷害 ×1.5，和怪物的章節倍率一致）
+            else if (D.c4) forgeEnv(F, dmg * 1.7) // 第四章：冰河崩落／霜火天災（傷害 ×1.7）
             else for (let i = 0; i < F.rainN; i++) { const a = rnd(0, TAU), d = i ? rnd(70, 250) : rnd(0, 30); hazard(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d * 0.8, 76, 1.15 + i * 0.14, dmg, { kind: 'env', tg: { env: 1 } }) }
         }
     }
@@ -2257,6 +3427,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (jn.kice_b && (e.freeze > 0 || e.slow > 0)) dmg *= 1 + 0.04 * jn.kice_b
     if (jn.frost_b && (e.freeze > 0 || e.slow > 0)) dmg *= 1 + 0.04 * jn.frost_b // 冰裂（弓手）
     if (G.zenT > 0) dmg *= 1.3 // 明鏡止水（武士・見切滿級）
+    if (G.fsT > G.t) dmg *= 1.08 // 熔爐之火（凜冬熔爐套裝 6 件）
     if (G.bc === 'swordsman' && (e.vuln > 0 || e.stun > 0)) dmg *= 1.25 // 破綻（武士）：虛弱／暈眩中的敵人
     if (e.corr > 0) dmg *= 1.15 // 腐蝕（劇毒瘴氣奧義／腐朽之觸）
     const st = G.st // 裝備與 BUFF 的條件傷害
@@ -2272,11 +3443,13 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (e.m) { if (e.gd) dmg = gkGuardHit(e, dmg); else if (e.bar) dmg = lkWardHit(e, dmg); e.m.dmT += dmg }
     if (e.d.guard && (kx || ky) && !(e.vuln > 0)) { const l = hyp(kx, ky) || 1; if ((kx * Math.cos(e.ga) + ky * Math.sin(e.ga)) / l < -0.34) { dmg = Math.max(1, Math.round(dmg * (1 - e.d.guard))); col = '#9fc8ff' } } // 皇家盾衛：從盾的正面打進來的傷害減半（繞到側面、背後，或範圍技的持續傷害不受影響）
     if (e.bnr > G.t) dmg = Math.max(1, Math.round(dmg * 0.8)) // 詛咒軍旗的光環：受到的傷害 −20%
+    if (e.ice && e.ice.hp > 0) { dmg = Math.max(1, Math.round(dmg * C4.iceDR)); col = '#cfeeff' } // 第四章：霜咒薩滿的冰鏈保護（−65%）
+    if (e.shell > 0) { dmg = c4Shell(e, dmg); col = '#e6f6ff' } // 第四章精英「冰殼」
     if (e.mb) e.mb.dmT += dmg
     else if (e.fk) { if (e.fk.gN > 0) dmg = Math.max(1, Math.round(dmg * (1 - FK.guard.dr))); e.fk.dmT += dmg } // 近衛還活著：王受到的傷害 −30% // 霸王（新版）：格擋中正面的傷害降低；m.dmT＝牠感覺到的累積傷害
     e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg
     if (G.buffs.b_exec && e.hp > 0 && !e.d.boss && !e.elite && !e.d.still && e.hp < e.maxHp * (0.08 + 0.04 * G.buffs.b_exec)) { e.hp = 0; addNum(e.x, e.y - 44 * e.scale, '處決', '#e0e0e0') } // 處決
-    if (G.gfx.bolt || G.gfx.curse) gearProc(e)
+    if (G.gfx.bolt || G.gfx.curse || G.gfx.ffire) gearProc(e)
     if (e.ph === 1 && !e.ritual && e.hp < e.maxHp * 0.6) e.hp = e.maxHp * 0.6 - 1 // 巫妖王：只有 60% 的魂匣儀式一定會出現（打碎魂匣才有虛弱的輸出時機）；之後的階段不鎖血，火力夠就能直接跨過
     addNum(e.x, e.y - 30 * e.scale, crit ? dmg + '!' : dmg, crit ? '#ffd04a' : col || (dmg >= 40 ? '#ffd04a' : '#fff'), crit || dmg >= 40)
     if (!e.d.boss && !e.d.still && !e.d.heavy && kb) { const l = Math.hypot(kx, ky) || 1, f = e.elite ? 0.3 : 1; e.kx += (kx / l) * kb * f; e.ky += (ky / l) * kb * f }
@@ -2288,6 +3461,7 @@ function killEnemy(e) {
     if (e.d.boss && !e.sum) cbEv(['⚔ 擊敗 ', [e.name || '首領', '#ffd04a'], '！']); else if (e.elite && !e.sum) cbEv(['⚔ 擊敗菁英 ', [e.name || '菁英', '#ffb36b']])
     if (G.jkc && !e.sum) G.jkc[e.d.boss ? (e.tier === 2 ? 'lord' : 'king') : e.elite ? 'elite' : 'mob']++ // JOB 經驗用：依種類記擊殺數（國王號令叫來的部下 sum 不算：不能靠拖王刷永久資源）
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
+    if (G.c4) c4Kill(e) // 第四章：巨魔留下冰柱、熔核精英爆炸、冰鏈斷開
     gearKill(e)
     const kn = e.d.boss || e.elite ? 0 : enKill(1) // 一般敵人的擊殺能量（每秒有上限，見 EN_KCAP）
     if (G.bc === 'mage') { const kit = advKit(); if (kit) { mgGain(e.d.boss ? 10 : e.elite ? 4 : kn); if (kit.onKill) kit.onKill(e) } else if (!G.C.ult && G.ovT <= 0 && enOK() && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } } // 法師二轉：擊殺只是魔力的其中一種來源；一轉的魔力過載只靠擊殺、門檻本來就逐次大幅提高，所以不受每秒上限（只有結束後的回氣）
@@ -2317,6 +3491,7 @@ function killEnemy(e) {
         sfx('monster-death', 1, 0); G.shake = 14
         if (e.d.ai === 'lich') lichDeath(e)
         if (e.fk) fkDeath(e)
+        if (e.fg) fgDeath(e)
         if (e.lord) for (const t of G.telegraphs) if (t.own === e.id) t.life = t.t
         if (e.m) gkSay(e, e.m, 'dead', 3)
         if (G.bd && e.tier === 2) { G.bd.t1 = G.t; G.bd.m = e.m; G.pending.push({ t: 2.4, fn: () => { if (!G.over) voidOver(true) } }) } // BOSS 演習：霸王倒下就結束（沒有討伐寶箱）
@@ -2324,7 +3499,7 @@ function killEnemy(e) {
         if (G.gearOn && e.tier === 2 && !G.won && !G.bd) { G.won = true; winStart(e) } // 清場、討伐寶箱、60 秒後結算
         G.boss = null; $('#bossbar').classList.add('hidden')
         for (const o of G.enemies) if (o.d.boss && o !== e && o.hp > 0) { G.boss = o; $('#bossbar').classList.remove('hidden') }
-        if (!G.boss) playBgm('battle')
+        if (!G.boss) playBgm(dgBgm('battle'))
         if (e.tier === 1) G.mk[0] = 1
         if (e.tier === 2 && !G.won) { G.won = true; G.pending.push({ t: 2.2, fn: victory }) }
     } else if (e.elite) sfx('monster-death', 0.6, 0.3)
@@ -6382,6 +7557,7 @@ function updateEnemies(dt) {
         else if (e.fixed) { vx = e.fixed.vx; vy = e.fixed.vy; e.fixed.life -= dt; if (e.fixed.life <= 0) e.fixed = null }
         else if (e.d.raid) { vx = vy = 0; MPB().ent(e, dt) } // 多人團本：位置由主控端同步
         else if (e.d.ai === 'lich') [vx, vy] = lichAI(e, dt, d, vx, vy)
+        else if (e.fg) [vx, vy] = fgAI(e, dt, d, dx, dy, vx, vy) // 第四章終局王：熔心巨人
         else if (e.fk) [vx, vy] = fkAI(e, dt, d, dx, dy, vx, vy)
         else if (e.mb) [vx, vy] = mbAI(e, dt, d, dx, dy, vx, vy)
         else if (e.lord) [vx, vy] = lordAI(e, dt, d, dx, dy, vx, vy)
@@ -6399,13 +7575,13 @@ function updateEnemies(dt) {
                 }
             }
         }
-        else if (!e.d.still && e.dmg > 0) { const Lr = G.lure && luredBy(e); if (Lr) { const lx = Lr.x - e.x, ly = Lr.y - e.y, ld = hyp(lx, ly) || 1, go = ld > e.r + 16 ? mv / ld : 0; vx = lx * go; vy = ly * go; e.lg = 0 } else { meleeAI(e, dt, d, dx, dy, mv); vx = MEL.vx; vy = MEL.vy } } // 空蟬（劍豪）：被殘像吸引的敵人走向殘像
+        else if (!e.d.still && e.dmg > 0) { const Lr = G.lure && luredBy(e); if (Lr) { const lx = Lr.x - e.x, ly = Lr.y - e.y, ld = hyp(lx, ly) || 1, go = ld > e.r + 16 ? mv / ld : 0; vx = lx * go; vy = ly * go; e.lg = 0 } else if (e.d.fai) [vx, vy] = forgeAI(e, dt, d, dx, dy, mv); else { meleeAI(e, dt, d, dx, dy, mv); vx = MEL.vx; vy = MEL.vy } } // 空蟬（劍豪）：被殘像吸引的敵人走向殘像　fai：第四章怪物的 AI（第四章區段）：被殘像吸引的敵人走向殘像
         if (e.pvk > G.t && !(e.freeze > 0) && !e.fixed && !e.lg && !e.d.boss && !e.d.raid && !e.lord && !e.d.heavy) { const go = d > e.r + 22 ? mv * (e.elite ? PV_ELITE : PV_SPD) / d : 0; vx = dx * go; vy = dy * go } // 神聖挑釁（聖騎士）：衝向聖騎士
         e.kx *= Math.pow(0.002, dt); e.ky *= Math.pow(0.002, dt)
         e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt
         if (e.freeze <= 0 && (e.d.ranged ? true : (vx || vy))) e.dir = e.d.ranged && d < RANGED.range ? dirOf(dx, dy) : dirOf(vx, vy)
         // contact
-        if (!p.dead && d < e.r + 13 && e.state !== 'wind' && e.dmg > 0 && !(e.stun > 0) && !e.noTouch) hurtPlayer(e.dmg * (e.awe > G.t ? e.aweD : 1), 'touch') // 虛弱中的王不會碰傷玩家；霸王衝鋒的傷害另外判定、收招時可以貼身反擊
+        if (!p.dead && d < e.r + 13 && e.state !== 'wind' && e.dmg > 0 && !(e.stun > 0) && !e.noTouch) { const h0 = e.d.fr && G.c4 ? p.hp : 0; hurtPlayer(e.dmg * (e.awe > G.t ? e.aweD : 1), 'touch'); if (h0 && p.hp < h0) c4Frost(e.d.fr) } // 虛弱中的王不會碰傷玩家；霸王衝鋒的傷害另外判定、收招時可以貼身反擊
         e.hx = e.x; e.hy = e.y
         const key = ((e.x / 36) | 0) * 100003 + ((e.y / 36) | 0)
         let cell = grid.get(key); if (!cell) { cell = []; cell.n = 0; grid.set(key, cell) }
@@ -6532,7 +7708,7 @@ function mbAI(e, dt, d, dx, dy, vx, vy) {
     if (m.cd <= 0 && !p.dead) { mbPick(e, m, D, d, dx, dy); if (m.act) return [0, 0] }
     // 移動：法師保持距離、繞著玩家走；守墓人與處刑人逼近
     const mv = e.spd * (e.slow > 0 ? 0.45 : 1)
-    if (e.d.mb === 'gmage') {
+    if (D.keep) { // 保持距離：奧術法師、凜冬獵首者
         if ((m.sideT -= dt) <= 0) { m.sideT = rnd(2.2, 3.6); e.side = -e.side }
         if (d < D.keep[0]) return [(-dx / d) * mv, (-dy / d) * mv]
         if (d > D.keep[1]) return [(dx / d) * mv, (dy / d) * mv]
@@ -6552,7 +7728,8 @@ function mbPick(e, m, D, d, dx, dy) {
         const gv = (G.graves || []).length
         const w = { toll: d < 330 ? 1.1 : 0.4, graves: gv < 3 ? 1 : 0.25, leap: d > 110 ? 0.6 + gv * 0.7 : 0.2 }
         s = wPick(w, m)
-    } else {
+    } else if (FMB.cfg[k]) s = FMB.pick(e, m, D, d)
+    else {
         if (m.st <= 0 && d < 420) s = 'judge'
         else if (m.br <= 0) s = 'brand'
         else s = wPick({ cleave: d < D.cleave.reach + 40 ? 1.6 : 0.15, axe: d > 150 ? 1.1 : 0.35 }, m)
@@ -6631,11 +7808,13 @@ const MB_GO = {
     }
 }
 // 進行中的招式（每幀）。回傳這一幀的移動速度
+Object.assign(MB, FMB.cfg); Object.assign(MB_GO, FMB.go) // 第四章小王（凜冬獵首者）的設定與招式在第四章區段
 function mbStep(e, m, D, dt, d, dx, dy) {
     const a = m.act, p = G.p
     a.t += dt
     if (a.st === 2) { e.stT = a.t; if (a.t >= a.rec) { m.act = null; e.state = 'chase'; e.noTouch = false } return [0, 0] }
     if (a.st === 0) e.stT = Math.min(a.t, a.wind)
+    if (FMB.step[a.k]) { FMB.step[a.k](e, m, D, dt, a); return [0, 0] }
     switch (a.k) {
         case 'volley': if (a.t >= a.wind) {
             const V = D.volley, n = V.n[Math.min(G.dfi, 2)], an = Math.atan2(p.y - 22 - (e.y - 30), p.x - e.x)
@@ -6741,6 +7920,7 @@ function drawGraves() {
 const mbVu = (o) => (G.ghost ? !!(G.boss && G.boss.vu) : o.vuln > 0)
 function mbUnder(o) {
     const a = !G.ghost && o.mb && o.mb.act
+    if (a && FMB.cfg[o.d.mb]) FMB.under(o, a)
     if (a && a.k === 'judge' && !a.lk) { // 準星：跟著玩家的紅色十字
         ctx.save(); ctx.translate(a.rx, a.ry); ctx.scale(1, 0.7); ctx.strokeStyle = `rgba(255,70,50,${0.6 + 0.3 * Math.sin(G.t * 14)})`; ctx.lineWidth = 3
         ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.moveTo(-50, 0); ctx.lineTo(50, 0); ctx.moveTo(0, -50); ctx.lineTo(0, 50); ctx.stroke(); ctx.restore()
@@ -7307,7 +8487,7 @@ function gkSay(e, m, k, pri) {
     let i = (Math.random() * L.length) | 0; if (L.length > 1 && i === m.sayI[k]) i = (i + 1) % L.length
     m.sayI[k] = i; m.sayK[k] = G.t + (m.n.say > 16 ? 45 : 20); m.sayAt = G.t; m.n.say++
     G.say = { s: L[i], until: performance.now() + 2400 + L[i].length * 70, x: e.x, y: e.y }
-    if (SPEC.on) SPEC.say = m.SAY === FK_SAY ? [FK_SAYK.indexOf(k), i, 2] : m.SAY ? [LK_SAYK.indexOf(k), i, 1] : [GK_SAYK.indexOf(k), i] // 第三格 1＝巫妖王、2＝墮落之王的台詞表
+    if (SPEC.on) SPEC.say = m.SAY === FG_SAY ? [FG_SAYK.indexOf(k), i, 3] : m.SAY === FK_SAY ? [FK_SAYK.indexOf(k), i, 2] : m.SAY ? [LK_SAYK.indexOf(k), i, 1] : [GK_SAYK.indexOf(k), i] // 第三格 1＝巫妖王、2＝墮落之王、3＝熔心巨人的台詞表
     return true
 }
 // 頭銜上的情緒標記（血條上的名字；觀戰端也看得到）
@@ -8130,7 +9310,7 @@ function updatePlayer(dt) {
     if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my) }
     p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.god > 0) p.god -= dt; if (p.binv > 0) p.binv -= dt; if (p.einv > 0) p.einv -= dt; if (p.atkT > 0) p.atkT -= dt * (G.tf || G.nf ? afOf(G).F.anim : 1); if (p.dashCd > 0) p.dashCd -= dt; if (p.skT > 0) p.skT -= dt
     if (p.slowT > 0) p.slowT -= dt
-    const sp = G.st.speed * (G.tf || G.nf ? afOf(G).F.spd : 1) * (G.ovT > 0 ? 1.15 : 1) * (p.gold > 0 && G.goldSpd ? 1 + G.goldSpd : 1) * (p.slowT > 0 ? 0.6 : 1)
+    const sp = G.st.speed * (G.tf || G.nf ? afOf(G).F.spd : 1) * (G.ovT > 0 ? 1.15 : 1) * (p.gold > 0 && G.goldSpd ? 1 + G.goldSpd : 1) * (p.slowT > 0 ? 0.6 : 1) * (G.c4 ? c4Spd() : 1)
     let vx = mx * sp, vy = my * sp
     if (p.dashT > 0) { p.dashT -= dt; if (G.bc !== 'mage') { vx = p.dvx * 430; vy = p.dvy * 430 } }
     if (p.pullRes > 0) p.pullRes -= dt
@@ -8148,6 +9328,7 @@ function updatePlayer(dt) {
         const dx = p.x - o.x, dy = (p.y - o.y) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = o.t.r + 10
         if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 }
     }
+    if (G.c4) c4Move(p) // 第四章：冰柱也擋路
     if (G.raid) MPB().move(p)
     if (G.st.regen && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + G.st.regen * dt)
     $('#btnDash').classList.toggle('cd', p.dashCd > 0)
@@ -8157,6 +9338,7 @@ function dash() {
     p.dashT = 0.3; p.dashCd = G.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
     if (G.vortex) { p.pullRes = 0.3 + VORTEX.res; if (p.pulled > 0) { addNum(p.x, p.y - 60, '掙脫', '#8fd0ff', true); tone(1200, 0.12, 'square', 0.05, 600) } }
     gearDash(p)
+    if (G.c4) c4Dash() // 第四章：翻滾抖落冰霜（寒氣 −20）
     if (G.bc === 'archer') G.quickT = 2 // 翻滾後長弓射速提高
     if (G.bc === 'swordsman') { // 瞬步：斬擊突進路徑上的敵人
         const a = p.fa, x = p.x, y = p.y, dmg = (12 + p.pl * 2) * (1 + 0.25 * J('sp_step')), gh = gcap(0.5, 1.5)
@@ -8337,6 +9519,10 @@ function buffTick(dt) {
 function gearProc(e) {
     if (G.inProc) return
     if (G.gfx.curse && Math.random() < 0.1) e.corr = Math.max(e.corr || 0, 4)
+    if (G.gfx.ffire && G.t - (G.bx.ffire ?? -9) > 0.5 && Math.random() < 0.06) { // 霜火共鳴（第四章紅色二轉專武）
+        G.bx.ffire = G.t; const x = e.x, y = e.y
+        G.pending.push({ t: 0, fn: () => { G.inProc = 1; const R = 72 * G.st.area; G.fx.push({ type: 'fring', x, y, R, len: 0, hold: 0, t: 0, life: 0.45 }); aoe(x, y, R, 22 + G.p.pl * 2.2, 40, (o) => { o.slow = Math.max(o.slow, 2) }); G.inProc = 0; tone(1500, 0.1, 'triangle', 0.03, -900); tone(220, 0.15, 'sawtooth', 0.025, -80) } })
+    }
     if (G.gfx.bolt && G.t - G.bx.gbolt > 0.4 && Math.random() < 0.08) {
         G.bx.gbolt = G.t; const x = e.x, y = e.y
         G.pending.push({ t: 0, fn: () => { G.inProc = 1; sprFx('lightning', x, y, 0.4, { s: 1.5 }); aoe(x, y, 60 * G.st.area, 18 + G.p.pl * 2, 60); G.inProc = 0; tone(900, 0.07, 'square', 0.03, -700) } })
@@ -8348,6 +9534,7 @@ function gearKill(e) {
     if (G.st.lifek && !p.dead) p.hp = Math.min(p.maxHp, p.hp + G.st.lifek)
     if (G.gfx.soul) G.soulN = (G.soulN | 0) + 1
     if ((e.elite || e.d.boss) && G.gfx.king) { G.kingT = 10; addNum(p.x, p.y - 76, '霸王之怒', '#ffd04a', true) }
+    if ((e.elite || e.d.boss) && G.gfx.fset >= FSET.n[2]) { if (!(G.fsT > G.t)) addNum(p.x, p.y - 90, '熔爐之火', '#ffb070', true); G.fsT = G.t + 8 } // 凜冬熔爐套裝 6 件
     const ch = BF('b_bomb') * 0.08 + (G.gfx.corpse ? 0.12 : 0)
     if (ch && (G.bombN | 0) < 5 && Math.random() < ch) {
         const x = e.x, y = e.y; G.bombN = (G.bombN | 0) + 1
@@ -8543,7 +9730,7 @@ function tfAura(p, tf) {
 //   * 真正改變外觀的只有傳奇變身（死亡騎士，G.tf）：觸發時隱藏靈體、能力只算傳奇的（afOf = G.tf || G.nf），結束後靈體與能力回來，不重複扣招魂幡。
 //   * 帳：永久收服（tf_unlocks）、重複魂魄庫（soul_bank）、招魂、融合、招魂幡全部由伺服器結算（schema.sql「招魂」）；這裡只顯示、選擇與套用能力。設定在 LOOT.CFG.tf。
 //     魂魄不是背包道具：tc_<魂魄> 只剩戰利品清單的顯示用途，不會進背包、倉庫、信箱或攤位。
-//   * 素材：一張待機小圖集 items/souls.png（320×1600、20 列；打開招魂師、帶魂魄出征或觀看帶魂魄的玩家時才載入）。不為了魂魄載入整隻怪物的走路／攻擊／受擊／死亡圖頁。
+//   * 素材：一張待機小圖集 items/souls.png（320×2160、27 列；打開招魂師、帶魂魄出征或觀看帶魂魄的玩家時才載入）。不為了魂魄載入整隻怪物的走路／攻擊／受擊／死亡圖頁。
 // 新增魂魄：loot.js 的 TFQ／TFN／TFD（＋副本 tc 來源）、這裡的 FORMS（鍵加到 FORMK 最後）與 SOUL_ROW，重跑 tools/gen-soul-art.py。
 // gh：靈體畫出來的高度（px；玩家約 62）。能力數值和 v121 的一般變身相同（這次沒有調整）。
 const NFORM = (name, gh, o) => Object.assign({ name, gh, perm: true, secs: 0, haste: 1, dmg: 1, spd: 1, dr: 0, heal: 0, hp: 1, crit: 0, cdr: 0 }, o, { anim: Math.min(o.aspd, 1.25) })
@@ -8570,16 +9757,25 @@ Object.assign(FORMS, {
     kshield: NFORM('皇家盾衛', 66, { aspd: 1.12, dr: 0.06 }),
     kbanner: NFORM('詛咒旗手', 64, { aspd: 1.12, spd: 1.08 }),
     kexec: NFORM('王城處刑人', 76, { aspd: 1.16, dmg: 1.08, crit: 0.03 }),
-    fking: NFORM('墮落之王', 86, { aspd: 1.2, dmg: 1.1, dr: 0.06 })
+    fking: NFORM('墮落之王', 86, { aspd: 1.2, dmg: 1.1, dr: 0.06 }),
+    // 2026-12-22（第四章 Beta）：凜冬熔爐的部族、凜冬獵首者、熔心巨人。幅度和同品質的既有魂魄相同（品質見 loot.js 的 TFQ），只換搭配
+    fraid: NFORM('霜原掠奪者', 60, { aspd: 1.06, hp: 1.06 }),
+    fwolf: NFORM('霜牙狼人', 62, { aspd: 1.09, crit: 0.03 }),
+    fbomb: NFORM('熔岩投彈手', 58, { aspd: 1.09, dmg: 1.04 }),
+    fsham: NFORM('霜咒薩滿', 62, { aspd: 1.12, cdr: 0.05 }),
+    ftroll: NFORM('冰甲巨魔', 70, { aspd: 1.12, dr: 0.06 }),
+    fhunt: NFORM('凜冬獵首者', 76, { aspd: 1.16, crit: 0.03, spd: 1.06 }),
+    fgiant: NFORM('熔心巨人', 88, { aspd: 1.2, dmg: 1.1, hp: 1.12 })
 })
 FORMK.push('slime', 'rabbit', 'skel', 'goblin', 'archer', 'ghoul', 'warrior', 'necro', 'cguard', 'gking', 'warden', 'glord', 'lich')
 FORMK.push('gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking') // 只能往後加（觀戰端用編號）
+FORMK.push('fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant') // 第四章
 for (const k in FORMS) FORMS[k].k = k
 const afOf = (g) => g.tf || g.nf // 目前生效的能力：傳奇變身優先，沒有才是入體的魂魄
 const TFC = (LOOT.CFG && LOOT.CFG.tf) || null
 // 待機小圖集 items/souls.png：80px 圖格、每列 4 幀（左下方向，朝右時水平翻轉）。列序與高度由 tools/gen-soul-art.py 產生
-const SOUL_ROW = { slime: 0, rabbit: 1, skel: 2, goblin: 3, archer: 4, ghoul: 5, warrior: 6, necro: 7, cguard: 8, gking: 9, warden: 8, glord: 9, lich: 10, gmage: 11, knell: 12, kfoot: 13, kxbow: 14, klance: 15, kshield: 16, kbanner: 17, kexec: 18, fking: 19 }
-const SOUL_H = [39, 47, 76, 52, 56, 76, 61, 76, 76, 75, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76]
+const SOUL_ROW = { slime: 0, rabbit: 1, skel: 2, goblin: 3, archer: 4, ghoul: 5, warrior: 6, necro: 7, cguard: 8, gking: 9, warden: 8, glord: 9, lich: 10, gmage: 11, knell: 12, kfoot: 13, kxbow: 14, klance: 15, kshield: 16, kbanner: 17, kexec: 18, fking: 19, fraid: 20, fwolf: 21, fbomb: 22, fsham: 23, ftroll: 24, fhunt: 25, fgiant: 26 }
+const SOUL_H = [39, 47, 76, 52, 56, 76, 61, 76, 76, 75, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76]
 const SOUL_QC = ['#dfe6ee', '#6ee07a', '#5aa8ff', '#c070ff', '#ff5038'] // 各品質的魂火
 const SOUL = { img: null, ok: false, altar: null, aok: false, sfx: false, glow: [] }
 // 村莊的長時間跟隨光（v1.9.0，只調綠色）：#6ee07a 用 lighter 疊在草地上會變成刺眼的螢光綠（綠色的亮度佔比最高，夜裡再乘上夜間加亮就幾乎頂滿）。
@@ -8589,7 +9785,7 @@ const SOUL_TOWN = { 1: { c: '#64c072', pc: '#8cd496', ga: 0.85, br: 0.05, bl: 0.
 const soulQ = (k) => (TFC && TFC.forms[k] ? TFC.forms[k].q : 0)
 // 魂魄的經驗加成（2026-12-13，Beta；LOOT.CFG.tf.xp／jx）：xp 戰鬥經驗 %（這一場，用戶端）、jx JOB 經驗 %（伺服器結算）。設定沒有 = 0
 const soulXp = (k, w) => { const a = TFC && TFC[w], F = FORMS[k]; return a && F && F.perm ? a[soulQ(k)] || 0 : 0 }
-function soulLoad() { if (SOUL.img) return; const im = SOUL.img = new Image(); im.onload = () => { SOUL.ok = true }; im.onerror = () => { SOUL.img = null }; im.src = aurl('items/souls.png?v=2') }
+function soulLoad() { if (SOUL.img) return; const im = SOUL.img = new Image(); im.onload = () => { SOUL.ok = true }; im.onerror = () => { SOUL.img = null }; im.src = aurl('items/souls.png?v=3') }
 function altarLoad() { soulLoad(); if (SOUL.altar) return; const im = SOUL.altar = new Image(); im.onload = () => { SOUL.aok = true }; im.onerror = () => { SOUL.altar = null }; im.src = aurl('ui/altar.png?v=1') }
 function soulSfxLoad() { if (SOUL.sfx || !ac) return; SOUL.sfx = true; for (let i = 0; i < 5; i++) fetch(`assets/audio/soul-${i}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf['soul-' + i] = buf }).catch(() => {}) }
 // 魂火光暈：每種品質一張 48×48 的放射漸層，建立一次、縮放著畫（不在每幀建立漸層）
@@ -9600,7 +10796,7 @@ async function settleSrv(won, args) {
         if (ACCT.dirty) throw new Error('offline')
         let r
         try { r = await OLA.rpc('run_settle', { ...args, p_rev: ACCT.rev }) } catch (e) { if (!args.p_sg || !noFn(e)) throw e; delete args.p_sg; r = await OLA.rpc('run_settle', { ...args, p_rev: ACCT.rev }) } // 伺服器還不認得 p_sg（營運觀察摘要）：不帶摘要照常結算
-        if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); if (r.sum && r.sum.bc) bcSend(r.sum.bc); return r }
+        if (r.ok) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); if (r.sum && r.sum.bc) bcSend(r.sum.bc); if (r.sum && r.sum.sf) { bcSend(r.sum.sf); SF.t = -1e9 } return r }
         if (r.reason === 'done') return r
         if (r.reason !== 'stale') throw Object.assign(new Error(r.reason || 'rejected'), { reason: r.reason })
         ACCT.dirty = true; await fgWait(300) // 雲端比手上新（例如在別的分頁、裝置買賣過）：用手上的版本號送存檔 → 伺服器回傳雲端進度 → 再結算。不能直接採用伺服器的版本號（會把舊背包當成最新的送上去，patch-keep）
@@ -10877,6 +12073,11 @@ function bcParts(x) {
         return d.w ? ['🏆', 'run', `${who} 通關了〈${dn}〉！（${t}）`] : ['⚔', 'run', `${who} 在〈${dn}〉撐了 ${t}`]
     }
     if (x.kind === 'wb') { const who = cleanText(d.n, 20); return ['🌑', 'aw', '血月降臨！', `${clamp(d.c | 0, 1, 999)} 名勇者以 ${fmtTime(clamp(d.t | 0, 0, 86400))} 討伐了`, ['血月古龍', '#ff5a4a'], ...(who ? ['，血月之心落在 ', [who, '#fff'], ' 身上！'] : ['！'])] } // 世界 BOSS 擊殺（伺服器結算時寫入）
+    if (x.kind === 'sfirst') { // 全服首殺（第四章起；伺服器在通關結算時寫入，見 schema.sql「全服首殺」）
+        const D = DUNGEONS.find((g) => g.id === d.dg); if (!D) return null
+        const f = dfOf(D, d.df), C = CLASSES[d.c]
+        return ['🥇', 'awk2', '全服首殺！', [cleanText(d.n, 20) || '勇者', C ? C.c : '#fff'], ` 以 ${fmtTime(clamp(d.t | 0, 0, 359999))} 首次通關了`, [D.name + '・' + diffsOf(D)[f].name, '#ffd04a'], '！']
+    }
     if (x.kind === 'adv') { const C = CLASSES[d.c]; if (!C || !C.base) return null; return ['✦', 'awk1', '二轉達成！', [cleanText(d.n, 20) || '勇者', '#fff'], ' 完成了二轉，成為', [C.name, C.c], '！'] } // 二轉達成（job_adv_bc；每個帳號每條職業線一則）
     const I = ITEMS[d.k]; if (!I) return null
     const q = clamp(d.q | 0, 0, RARITY.length - 1), it = [I.name, RARITY[q][1]], name = cleanText(d.n, 20) || '勇者'
@@ -11407,7 +12608,7 @@ function townHud() {
 // OLDLAND 的永久角色等級就是目前職業的 JOB 等級（頭像上的 Lv）；二轉職業另外列出一轉的等級（提示裡）。
 // 更新：跟著 townHud 每 0.5 秒核對一次，數值有變才動 DOM；只在城鎮裡跑，戰鬥中零成本。
 // 經驗／金幣增加時用補間動畫（自己的 rAF，動完就停）；出征回來進城後延遲一下再播，讓玩家看到經驗條漲上去、升級的那一刻。
-const heroHpMax = (cls) => Math.round(CLASSES[cls].hp + metaLv('hp') * 10 + (gearTotal(cls).st.hp || 0))
+const heroHpMax = (cls) => { const g = gearTotal(cls); return Math.round((CLASSES[cls].hp + metaLv('hp') * 10 + (g.st.hp || 0)) * (g.fx.fset >= FSET.n[1] ? 1.04 : 1)) }
 const CH = { el: null, cls: '', spr: '', face: false, nm: '', lv: 0, xp: 0, p: 0, g: -1, d: -1, hp: -1, mx: false, an: null, raf: 0, wait: 0, gs: 0, ds: 0, sig: '' }
 function chInit() {
     const el = CH.el = $('#chud'); if (!el) return
@@ -11644,6 +12845,13 @@ function openExp(dgi) {
 // 副本競速紀錄（v1.4.6）：伺服器的 dg_fast_get（既有的合法通關紀錄，見 supabase/schema.sql）。打開討伐委託時才讀，5 分鐘內重開沿用；
 // 讀不到（離線、伺服器還沒更新）就顯示「暫時無法讀取」，不影響出征。戰鬥中不會讀。
 const FAST = { d: null, t: -1e9, busy: false, err: false }
+// 全服首殺（第四章起，dg_sfirst_get）：和競速紀錄一樣，打開有首殺紀錄的副本時才讀、5 分鐘內沿用；自己剛拿到首殺時重新讀
+const SF = { d: null, t: -1e9, busy: false }
+function sfLoad() {
+    if (SF.busy || performance.now() - SF.t < 300000 || !OLA || !ACCT.user) return
+    SF.busy = true
+    OLA.rpc('dg_sfirst_get', {}).then((r) => { if (r && r.rows) { SF.d = r.rows; SF.t = performance.now() } }).catch(() => { SF.t = performance.now() - 240000 }).finally(() => { SF.busy = false; if (expOpen()) renderExp() })
+}
 function fastLoad() {
     if (FAST.busy || performance.now() - FAST.t < 300000 || !OLA || !ACCT.user) { if (!OLA || !ACCT.user) FAST.err = true; return }
     FAST.busy = true
@@ -11714,6 +12922,10 @@ function renderExp() {
         // 紀錄：全服最速・我的最速・通關次數（一行）
         h += `<div class="xrec"><span class="top">🏆 ${top ? `<em>${fmtTime(top.s)}</em><b style="color:${(CLASSES[top.c] || {}).c || '#e3d6b4'}">${esc(top.n)}</b>` : `<em class="no">--:--</em><b class="no">${FAST.err ? '暫時無法讀取' : FAST.d ? '尚無人通關' : '讀取中…'}</b>`}</span>`
             + `<span${old}>我的 <em>${mine ? fmtTime(mine) : '--:--'}</em></span><span class="n">通關 ${rec.clear} 次</span></div>`
+        if (Ld && Ld.sf1) { // 全服首殺（第四章起）：每個難度第一個通關的勇者（伺服器紀錄）
+            sfLoad(); const sf = SF.d && SF.d[fk]
+            h += `<div class="xrec xsf"><span class="top">🥇 全服首殺 ${sf ? `<b style="color:${(CLASSES[sf.c] || {}).c || '#e3d6b4'}">${esc(sf.n)}</b><em>${fmtTime(sf.t)}</em>` : `<b class="no">${SF.d ? '虛位以待' : '讀取中…'}</b>`}</span></div>`
+        }
         h += '<div class="xinfo">'
         // 副本戰利品：強化石＋這個難度拿得到的裝備（品質由低到高）。滑鼠移上去看詳細（expTip），觸控點一下在下方顯示
         // 來源切換（全部／精英／王／終局王／討伐寶箱）：只列出那個來源會掉的裝備；★ = 王專屬（精英不會掉）
@@ -12465,10 +13677,10 @@ const GW = { bag: false, eq: false, sel: '', lastK: '', lastT: 0, pop: '' }
 const instAt = (key) => (key[0] === 'b' ? save.bag[+key.slice(1)] : key[0] === 'w' ? save.wh[+key.slice(1)] : save.eq[key.slice(1)]) || null // 'w<編號>' = 倉庫格（v1.0.3）
 const instName = (o) => (o.e ? '+' + o.e + ' ' : '') + ITEMS[o.k].name
 // 道具圖示的 CSS：傳道具定義（ITEMS[k]）或 gear.png 的圖格編號。副本裝備（li）在 assets/items/loot.png（10 欄）
-const LOOT_ROWS = 17 // v1.13.0：loot2.png 10 欄 × 14 列（0–97 和舊的 loot.png 相同，98–138 是新裝備；舊版用戶端繼續用 loot.png）；第三章起 17 列（139–169 王城裝備）
-const lootUrl = () => aurl('items/loot2.png?v=2') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
-const TFC_ROWS = 4 // 魂魄圖示 items/tfcards.png：7 欄 × 4 列（2026-12-13 起；第 13 格是招魂幡）
-const icoPos = (i) => (i && typeof i === 'object' ? (i.img ? `background-image:url(${aurl(i.img)});background-size:100% 100%;background-position:0 0` : i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=3')});background-size:700% ${TFC_ROWS * 100}%;background-position:${((i.ti % 7) / 6) * 100}% ${(Math.floor(i.ti / 7) / (TFC_ROWS - 1)) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
+const LOOT_ROWS = 21 // 第四章起 21 列（170–200 是凜冬熔爐的裝備）； v1.13.0：loot2.png 10 欄 × 14 列（0–97 和舊的 loot.png 相同，98–138 是新裝備；舊版用戶端繼續用 loot.png）；第三章起 17 列（139–169 王城裝備）
+const lootUrl = () => aurl('items/loot2.png?v=3') // 戰利品圖示（和戰鬥中用的同一張，不重複下載）
+const TFC_ROWS = 5 // 魂魄圖示 items/tfcards.png：7 欄 × 5 列（2026-12-22 第四章起；第 13 格是招魂幡）
+const icoPos = (i) => (i && typeof i === 'object' ? (i.img ? `background-image:url(${aurl(i.img)});background-size:100% 100%;background-position:0 0` : i.ti != null ? `background-image:url(${aurl('items/tfcards.png?v=4')});background-size:700% ${TFC_ROWS * 100}%;background-position:${((i.ti % 7) / 6) * 100}% ${(Math.floor(i.ti / 7) / (TFC_ROWS - 1)) * 100}%` : i.li != null ? `background-image:url(${lootUrl()});background-size:1000% ${LOOT_ROWS * 100}%;background-position:${((i.li % 10) / 9) * 100}% ${(Math.floor(i.li / 10) / (LOOT_ROWS - 1)) * 100}%` : icoPos(i.icon)) : `background-position:${(i / (GEAR_N - 1)) * 100}% 0`)
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
     t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
@@ -12619,6 +13831,7 @@ function itemTipHtml(o, cls, real, worn) {
     if (!canWear(I, cls)) h += real ? `<div class="tbad">${CLASSES[cls].name}無法使用，能力不會生效</div>` : `<div class="tbad">目前職業（${CLASSES[cls].name}）無法使用${worn ? '，能力不會生效' : ''}</div>`
     if (I.st || I.ex) { const { b, x } = itemParts(o, real); h += stLines(b).map((l) => `<div class="ts">${l}</div>`).join('') + stLines(x).map((l) => `<div class="ts fix">${l}${enhOK(I) ? '<small>（附加・不受強化影響）</small>' : ''}</div>`).join('') }
     if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
+    if (I.slot && o.k.startsWith('f_')) h += fsetHtml(cls) // 凜冬熔爐套裝：目前穿戴件數與 2／4／6 件效果
     h += `<div class="td">${I.desc}</div>`
     if (o.nb) h += '<div class="tnb">🔒 新手禮包・無法交易<small>不能擺攤、班洛收購 ◉1、強化碎裂不留破碎精華</small></div>'
     if (ee) h += `<div class="ts enh">強化 +${ee}：基礎能力 +${enhPct(I, ee)}%${ee !== (o.e || 0) ? '<small>（🧪 試穿；實際 +' + (o.e || 0) + '）</small>' : ''}</div>`
@@ -13821,7 +15034,7 @@ function startGame(dgi, dfi) {
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     if (G.raid) return // 多人團本：音樂與提示由 raid.js 處理
-    playBgm('battle'); banner(G.df.intro); rsEnterNote(); Q.emit('run:start'); advFirst()
+    playBgm(dgBgm('battle')); banner(G.df.intro); rsEnterNote(); Q.emit('run:start'); advFirst()
 }
 // 多人團本進場（raid.js 呼叫）：不經過單人出征的流程（不開單人場次、不帶魂魄、不計單人紀錄）
 function raidGo() { startGame.raid = true; try { startGame(0, 0) } finally { startGame.raid = false } return !!(G && G.raid) }
@@ -15266,7 +16479,7 @@ $('#bchatForm').addEventListener('submit', (e) => { e.preventDefault(); bchatSen
 for (const id of ['#bchatSend', '#bchatX']) $(id).addEventListener('pointerdown', (e) => e.preventDefault())
 $('#btnMute').onclick = () => setMute(!save.mute)
 $('#btnShopClose').onclick = () => show('#shop', false)
-$('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over', false); playBgm('battle'); banner('無盡模式') }
+$('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over', false); playBgm(dgBgm('battle')); banner('無盡模式') }
 // 翻滾鍵（2026-12-19 封測回饋：iPhone 15 橫向點不到）：觸控直接聽按鈕自己的 touchstart（另一根手指正按著搖桿時，
 // iOS 不一定把第二根手指轉成 pointerdown），滑鼠、觸控筆走 pointerdown；兩個都到的話同一下只算一次。點擊範圍見 style.css 的 #btnDash::before。
 let dashTap = 0
@@ -15530,7 +16743,9 @@ function update(dt) {
     for (let i = G.telegraphs.length - 1; i >= 0; i--) { const t = G.telegraphs[i]; t.t += dt; if (t.t >= t.life) G.telegraphs.splice(i, 1) }
     if (G.graves && G.graves.length) gravesTick(dt)
     if (G.duel) duelTick(dt)
+    if (G.c4) c4Tick(dt) // 第四章：寒氣、冰柱、燃燒的裂地、狼群的撲擊排程、精英詞綴
     if (G.bd && G.boss && G.boss.fk && (G.fkDbgT = (G.fkDbgT || 0) - dt) <= 0) { G.fkDbgT = 0.25; fkDbg(G.boss) }
+    if (G.bd && G.boss && G.boss.fg && (G.fkDbgT = (G.fkDbgT || 0) - dt) <= 0) { G.fkDbgT = 0.25; fgDbg(G.boss) }
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30)
     if (G.raid) { /* 團本：選卡不暫停戰鬥（RAID.tick 處理） */ }
     else if (G.lvlQueue > 0 && state === 'play' && !G.p.dead && !G.ngc) { G.lvlQueue--; chooseLock = performance.now() + 350; openLevelUp(false) }
@@ -15568,7 +16783,8 @@ const specRid = () => (G && !G.ghost && G.run && G.run.id && G.run.sk && setOf()
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '', u: '', n: '', key: null, rid: '', cd: -1e9, nc: false, mine: [], joining: false }
 const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade', 'arc', 'axe'] /* 只能往後加 */, ITEMK = ['coin', 'potion', 'scroll', 'chest', 'gear'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
-const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether', 'rain', 'aim', 'snipe', 'cut', 'xslash', 'iai', 'dline', 'ghost', 'frostz', 'rift', 'gquake', 'gsweep', 'gcrash', 'soulb', 'grock', 'btether', 'kbolt']
+const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether', 'rain', 'aim', 'snipe', 'cut', 'xslash', 'iai', 'dline', 'ghost', 'frostz', 'rift', 'gquake', 'gsweep', 'gcrash', 'soulb', 'grock', 'btether', 'kbolt',
+    'fpil', 'fpilx', 'fslam', 'ficicle', 'fvent', 'fring', 'ffrz', 'fcrack', 'fspike', 'fshock', 'ffreeze', 'fbreath', 'flob', 'fspear'] // 只能往後加：第四章（C4FX／c4Air）
 const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed', 'vx', 'vy', 'oy', 'hold', 'al', 'sy', 'fy', 'ls', 'ld', 'tr']
 const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1, corr: 1, pull: 1 }
 const tenc = new TextEncoder(), tdec = new TextDecoder()
@@ -15681,7 +16897,7 @@ function watchStart(o, auth) {
     potHud(); hpHud(); tfHud() // v1.11.1：觀戰 HUD 一律從被觀戰者的狀態重畫（藥水欄原本會留著觀看者自己上一場的數字）
     show('#watchLu', false); useTheme(G.df); setAtmos(G.df)
     show('#btnWatchLg', isGM()); show('#btnWChat', v101On())
-    playBgm('battle'); watchLabel()
+    playBgm(dgBgm('battle')); watchLabel()
 }
 // 觀戰列的實際高度（窄螢幕會換行）：生命／藥水列與觀戰聊天都放在它上方。只有變了才寫 CSS 變數
 function watchBarH() { const h = $('#watchBar').offsetHeight + 20; if (h > 20 && h !== WATCH.wbh) { WATCH.wbh = h; document.documentElement.style.setProperty('--wbh', h + 'px') } }
@@ -15744,7 +16960,7 @@ function specRecv(u8) {
     }
     if (Array.isArray(h.aw) && /^1[025][0-5]$/.test(String(h.aw[0] | 0)) && typeof h.aw[1] === 'string' && /^[0-9a-f]{16}$/.test(h.aw[1])) awSeen(WATCH.awo || (WATCH.awo = { name: WATCH.name }), h.aw[0] | 0, h.aw[1]) // 高強化光效：和村莊一樣向伺服器核對展示憑證（結果快取，每人只核對一次）
     { const c = WATCH.awo && setOf().q !== 'fast' ? awOkOf(WATCH.awo) : 0; g.awD = c ? { lv: Math.floor(c / 10), q: c % 10 } : null } // 流暢模式只畫自己，觀戰畫面不畫
-    if (Array.isArray(h.bs)) { const Ls = h.bs[2] === 2 ? FK_SAY[FK_SAYK[h.bs[0] | 0]] : h.bs[2] === 1 ? LK_SAY[LK_SAYK[h.bs[0] | 0]] : GK_SAY[GK_SAYK[h.bs[0] | 0]], s = Ls && Ls[h.bs[1] | 0]; if (typeof s === 'string') g.say = { s, until: performance.now() + 2400 + s.length * 70, x: g.p.x, y: g.p.y - 200 } }
+    if (Array.isArray(h.bs)) { const Ls = h.bs[2] === 3 ? FG_SAY[FG_SAYK[h.bs[0] | 0]] : h.bs[2] === 2 ? FK_SAY[FK_SAYK[h.bs[0] | 0]] : h.bs[2] === 1 ? LK_SAY[LK_SAYK[h.bs[0] | 0]] : GK_SAY[GK_SAYK[h.bs[0] | 0]], s = Ls && Ls[h.bs[1] | 0]; if (typeof s === 'string') g.say = { s, until: performance.now() + 2400 + s.length * 70, x: g.p.x, y: g.p.y - 200 } }
     if (Array.isArray(h.cs)) for (const q of h.cs.slice(0, 6)) {
         if (!Array.isArray(q) || (q[0] !== 1 && q[0] !== 2) || !CHEER[q[0]][q[1] | 0]) continue
         const nm = cleanText(q[2], 20); if (!nm || WATCH.mine.includes(nm + '|' + (q[3] | 0))) continue
@@ -15776,9 +16992,9 @@ function specRecv(u8) {
         for (const k in h.w || {}) if (WEAPONS[k]) g.weapons[k] = clamp(h.w[k] | 0, 1, MAXW)
         updateSlots()
     }
-    if (Array.isArray(h.b)) { const nm = cleanText(h.b[0], 20); if (!g.boss || g.boss.name !== nm) { $('#bossname').textContent = nm; show('#bossbar', true); playBgm('boss') } g.boss = { name: nm, hp: clamp(num(h.b[1]), 0, 1000), maxHp: 1000, sh: !!(h.b[2] & 1), vu: !!(h.b[2] & 2), rg: !!(h.b[2] & 4),
+    if (Array.isArray(h.b)) { const nm = cleanText(h.b[0], 20); if (!g.boss || g.boss.name !== nm) { $('#bossname').textContent = nm; show('#bossbar', true); playBgm(dgBgm('boss')) } g.boss = { name: nm, hp: clamp(num(h.b[1]), 0, 1000), maxHp: 1000, sh: !!(h.b[2] & 1), vu: !!(h.b[2] & 2), rg: !!(h.b[2] & 4),
         gd: Array.isArray(h.b[3]) ? { a: clamp(num(h.b[3][0]), -700, 700) / 100, pool: clamp(num(h.b[3][1]), 0, 1000), max: 1000 } : null, eat: h.b[4] > 0 ? clamp((num(h.b[4]) - 1) / 1000, 0, 1) : -1 } }
-    else if (g.boss) { g.boss = null; show('#bossbar', false); playBgm('battle') }
+    else if (g.boss) { g.boss = null; show('#bossbar', false); playBgm(dgBgm('battle')) }
     // 怪物：以 id 對應上一個快照，位置交給 updateWatch 內插
     const ne = Math.min(h.n[0] | 0, 400), ng = Math.min(h.n[1] | 0, 300), ns = Math.min(h.n[2] | 0, 120); let o = 2 + hl
     if (o + ne * 9 + ng * 5 + ns * 10 > u8.length) return
@@ -16003,6 +17219,7 @@ function render() {
     const gi = img(G.dg.ground || 'grass')
     if (gi) { const S = gi.width * (G.dg.gs || 1); for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(T / S) * S; gy < T + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
     if (G.dg.floor) drawFloor(G.dg.floor, L, T, vw, vh)
+    if (G.dg.c4) c4Ground(L, T, vw, vh) // 第四章：冰湖、熔岩灰地的區域，腳下的霜環
     if (F.decal && !QL.lite) drawDecals(F.decal, L, T, vw, vh, G.t) // 地面法陣、血泊、裂痕：純裝飾（沒有判定），精簡特效時不畫
     ctx.imageSmoothingEnabled = false
 
@@ -16048,7 +17265,8 @@ function render() {
         ctx.restore()
     }
     for (const f of G.fx) {
-        const k = f.t / f.life
+        const k = f.t / f.life, c4f = C4FX[f.type]
+        if (c4f) { c4f(f, k); continue } // 第四章的地面特效（C4FX）
         if (f.type === 'fire') { // 烈火斬：實際範圍的火圈／火海
             const a = Math.min(1, f.t * 6) * Math.min(1, (f.life - f.t) * 2.5), gt = G.t, n = Math.round(f.R / 8)
             ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = a
@@ -16158,6 +17376,7 @@ function render() {
     for (let i = 0, cs = G.corpses, i0 = QL.lite ? cs.length - 12 : 0; i < cs.length; i++) if (i >= i0 || cs[i].L > 1) drawList.push(cs[i])
     const c0x = Math.floor((L - 200) / CHUNK), c1x = Math.floor((L + vw + 200) / CHUNK), c0y = Math.floor((T - 100) / CHUNK), c1y = Math.floor((T + vh + 320) / CHUNK)
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
+    if (G.dg.c4) c4List(drawList) // 第四章：冰柱（k 9）
     p.k = 0; drawList.push(p)
     if (G.raid) MPB().list(drawList) // 團本：隊友與戰場物件
     sortY(drawList)
@@ -16176,13 +17395,13 @@ function render() {
             else if (o.state === 'recover') { act = 'attack'; fr = Math.min(na - 1, half + Math.floor(o.stT / (0.5 / (na - half)))) }
             else if (o.atk > 0) { act = 'attack'; fr = Math.min(na - 1, Math.floor((1 - o.atk / 0.4) * na)) }
             else if (o.freeze > 0) { act = 'idle'; fr = 0 }
-            if (d.raid) MPB().under(o); else if (d.ai === 'lich') lichUnder(o); else if (d.ai === 'fking') fkUnder(o); else if (d.mb) mbUnder(o); else if (d.boss) lordUnder(o)
+            if (d.raid) MPB().under(o); else if (d.ai === 'lich') lichUnder(o); else if (d.ai === 'fking') fkUnder(o); else if (d.ai === 'fgiant') fgUnder(o); else if (d.mb) mbUnder(o); else if (d.boss) lordUnder(o)
             if (d.banner) bannerAura(o); else if (o.bnr > G.t) { ctx.fillStyle = 'rgba(170,90,255,0.26)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.3, o.r * 0.55, 0, 0, TAU); ctx.fill() } // 詛咒軍旗：旗手腳下的光環範圍、被強化的怪腳下的紫光
             if (d.guard && !G.ghost) shieldArc(o)
             if (o.fren > 0) { ctx.fillStyle = 'rgba(255,70,40,0.3)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.35, o.r * 0.6, 0, 0, TAU); ctx.fill() } // 國王號令：被激勵的部下
             if (o.elite) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.6, o.r * 0.7, 0, 0, TAU); ctx.fill() }
             drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale)
-            if (d.raid) MPB().over(o); else if (d.ai === 'lich') lichOver(o); else if (d.ai === 'fking') fkOver(o); else if (d.mb) mbOver(o); else if (d.boss) lordOver(o)
+            if (d.raid) MPB().over(o); else if (d.ai === 'lich') lichOver(o); else if (d.ai === 'fking') fkOver(o); else if (d.ai === 'fgiant') fgOver(o); else if (d.mb) mbOver(o); else if (d.boss) lordOver(o)
             if (o.burn > 0 || o.slow > 0 || o.freeze > 0) ctx.imageSmoothingEnabled = true
             if (o.burn > 0) { // 燃燒中
                 const fl = Math.sin(o.at * 22) * 2, hh = (22 + fl) * o.scale
@@ -16201,6 +17420,7 @@ function render() {
                 ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'
                 ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText('精英・' + F.names[o.type], o.x, ty); ctx.fillStyle = '#ffb38a'; ctx.fillText('精英・' + F.names[o.type], o.x, ty)
             }
+            if (o.aff || o.ice || o.shell > 0) c4Mark(o) // 第四章：精英詞綴、冰鏈保護、冰殼
         } else if (o.k === 2) {
             const nd = nfOf(o.spr, 'death'), L = o.L || 0.9
             ctx.globalAlpha = o.t > L - 0.3 ? (L - o.t) / 0.3 : 1
@@ -16212,11 +17432,13 @@ function render() {
             ctx.imageSmoothingEnabled = !o.t.h
             if (SCN.on && !QL.lite && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h) // 精簡特效：樹不擺動、火盆燭光不畫（戰鬥中）
             ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
-            if (SCN.on && !QL.lite) scnProp(o, F, sct)
+            if (SCN.on && !QL.lite) { if (o.t.img.charCodeAt(1) === 112 && o.t.img[0] === 'f') c4Prop(o, F, sct); else scnProp(o, F, sct) } // fp_：第四章的地圖物件
         } else if (o.k === 7) MPB().mate(o)
+        else if (o.k === 9) c4DrawPil(o) // 第四章：冰柱
         else drawPlayer(p)
     }
     if (G.raid) MPB().top()
+    if (G.dg.c4) c4Air() // 第四章：熔岩彈、冰矛、落下的冰錐、冰鏈
 
     // projectiles & air effects
     ctx.globalCompositeOperation = 'lighter'
@@ -16413,6 +17635,7 @@ function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     const night = Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0))
     if (night > 0.01) { ctx.fillStyle = `rgba(${F.sky},${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
+    if (G.dg.c4) { c4Screen(p); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第四章：飄雪、暴風雪、極光、熔爐的光、寒氣的畫面邊緣（預警輪廓仍畫在它上面）
     // 預警的輪廓與「填滿進度」疊在怪物與夜色上面：怪群再密、夜色再深都看得到危險範圍、方向與爆發時機
     if (G.telegraphs.length) { ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z)); drawTgEdges(); ctx.setTransform(1, 0, 0, 1, 0, 0) }
     if (F.amb) drawAmbient(F.amb, G.t, p.x)

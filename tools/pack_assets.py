@@ -38,6 +38,11 @@ SHEETS = {
     'klance': ('sprites/castle-lancer.png', 132, 132), 'kshield': ('sprites/castle-shield.png', 132, 132), 'kbanner': ('sprites/castle-banner.png', 136, 136),
     'fking_idle': ('sprites/castle-king-idle.png', 254, 254), 'fking_walk': ('sprites/castle-king-walk.png', 254, 254), 'fking_attack': ('sprites/castle-king-attack.png', 254, 254),
     'fking_hurt': ('sprites/castle-king-hurt.png', 254, 254), 'fking_death': ('sprites/castle-king-death.png', 254, 254),
+    # 凜冬熔爐（第四章，2026-12-22 Beta）：一般怪西側由東側翻轉（霜狩者、霜火巨人 8 方向）；霜火巨人依動作拆成 5 張（hurt 只有 4 格）
+    'fraid': ('sprites/forge-fraid.png', 132, 132), 'fwolf': ('sprites/forge-fwolf.png', 132, 132), 'fbomb': ('sprites/forge-fbomb.png', 132, 132),
+    'fsham': ('sprites/forge-fsham.png', 132, 132), 'ftroll': ('sprites/forge-ftroll.png', 162, 162), 'fhunt': ('sprites/forge-fhunt.png', 168, 168),
+    'fgiant_idle': ('sprites/forge-fgiant-idle.png', 228, 228), 'fgiant_walk': ('sprites/forge-fgiant-walk.png', 228, 228), 'fgiant_attack': ('sprites/forge-fgiant-attack.png', 228, 228),
+    'fgiant_hurt': ('sprites/forge-fgiant-hurt.png', 228, 228), 'fgiant_death': ('sprites/forge-fgiant-death.png', 228, 228),
 }
 # 特效（和 game.js 的 FXD 一致：[幀寬, 幀高, 每列幀數, 總幀數]）
 FXD = {
@@ -74,14 +79,17 @@ GROUPS = {
     'crypt_lich': ['lich_idle', 'lich_walk', 'lich_attack'], 'crypt_lich2': ['lich_hurt', 'lich_death'],
     'castle_foot': ['kfoot'], 'castle_xbow': ['kxbow'], 'castle_exec': ['kexec'], 'castle_lance': ['klance'], 'castle_shield': ['kshield'], 'castle_banner': ['kbanner'],
     'castle_king': ['fking_idle', 'fking_walk', 'fking_attack'], 'castle_king2': ['fking_hurt', 'fking_death'], # 墮落之王（魂魄入體只要 castle_king）
+    'forge_raid': ['fraid'], 'forge_wolf': ['fwolf'], 'forge_bomb': ['fbomb'], 'forge_sham': ['fsham'], 'forge_troll': ['ftroll'], 'forge_hunt': ['fhunt'],
+    'forge_giant': ['fgiant_idle', 'fgiant_walk', 'fgiant_attack'], 'forge_giant2': ['fgiant_hurt', 'fgiant_death'], # 霜火巨人（魂魄入體只要 forge_giant）
     'mb_gmage': ['gmage'], 'mb_knell': ['knell'], # 小王（各自一組；圖頁組名不能以 goblin 開頭，那是會重新上色的獨立圖頁）
     'fx': ['fx_' + k for k in FXD], **{g: ['fx_' + k for k in d] for g, d in FX_ADV.items()},
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）
 SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}
-LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/castle-2.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
+LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/castle-2.png': 90, 'ground/forge-snow.png': 90, 'ground/forge-ice.png': 90, 'ground/forge-ash.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
 SMALL_DIRS = ['props', 'npc', 'items', 'ui']
-BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm'] # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）
+FLOORS = ['ground/castle-floor.png', 'ground/forge-floor.png'] # 地面裝飾圖集（透明、無損）：整份重跑時也要產生（以前只用 --file 轉過）
+BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm', 'forge-battle', 'forge-boss'] # forge-*：凜冬熔爐（第四章）的戰鬥與首領音樂（進那個副本才載入） # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）
 
 def h8(b): return hashlib.sha1(b).hexdigest()[:8]
 
@@ -232,6 +240,8 @@ def main():
     for rel, q in LOSSY.items():
         im = Image.open(os.path.join(SRC, rel)); im = im.convert('RGB') if im.mode != 'RGBA' else im
         files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(im, 'WEBP', quality=q, method=6), 'webp')
+    for rel in FLOORS:
+        files[rel] = save_hashed('img/' + os.path.splitext(rel)[0], enc(Image.open(os.path.join(SRC, rel)).convert('RGBA'), 'WEBP', lossless=True, quality=100, method=6, exact=True), 'webp')
     for d in SMALL_DIRS:
         for fn in sorted(os.listdir(os.path.join(SRC, d))):
             rel = d + '/' + fn

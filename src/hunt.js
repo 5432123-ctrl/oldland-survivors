@@ -51,6 +51,16 @@ window.OL_HUNT_MK = (E) => {
             if (de < VORTEX.R + 25) { const d = Math.hypot(dx, dy) || 1; AI.gx = (dx || 1) / d; AI.gy = dy / d; if (V.t >= V.wind && de < VORTEX.R * 0.8) AI.wd = 1; return 1 }
         }
         if (E.G.duel && !E.G.duel.end) { const R = E.G.duel, de = Math.hypot(p.x - R.x, (p.y - R.y) / 0.8); if (de > R.R - 34) return go(R.x, R.y) } // 王城決鬥：留在槍陣裡（走出去會被刺傷）
+        const C4 = E.G.c4
+        if (C4) { // 第四章（凜冬熔爐）
+            if (C4.safe && C4.safe.pts.length) { let z = null, zd = 1e9; for (const s of C4.safe.pts) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z && zd > 14) return go(z.x, z.y); if (z) { AI.hold = 1; return 1 } } // 凜冬審判：躲進冰柱的影子或噴氣孔
+            const a = b && b.mb && b.mb.act
+            if (a && a.k === 'fstorm' && C4.pil.length) { // 暴風雪之矛：站到冰柱背後（冰矛撞碎冰柱 → 獵首者暈眩）
+                let best = null, bd = 1e9; for (const o of C4.pil) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd && d < 420 && o.life - o.t > 2) { bd = d; best = o } }
+                if (best) { const dx = best.x - b.x, dy = best.y - b.y, l = Math.hypot(dx, dy) || 1, tx = best.x + dx / l * (best.r + 30), ty = best.y + dy / l * (best.r + 30); if (Math.hypot(tx - p.x, ty - p.y) > 10) return go(tx, ty); AI.hold = 1; return 1 }
+            }
+            if (C4.fr > 60 && !C4.warm && C4.warmPt && !E.G.telegraphs.some((t) => !t.c && !t.mob && t.t < t.life)) { const o = C4.warmPt, d = Math.hypot(o.x - p.x, o.y - p.y); if (d < 560) return go(o.x, o.y + (o.t.r + 40)) } // 太冷：沒有王的招式時走向最近的熱源
+        }
         if (!b || !(b.hp > 0)) return 0
         for (const t of E.G.telegraphs) if (t.c === 1 && t.R > 0) { // 藍圈安全區（萬軍箭雨）：站在同心的紅圈裡時走進藍圈
             const inRed = E.G.telegraphs.some((r) => r !== t && !r.c && !r.k && r.x === t.x && r.y === t.y && Math.hypot(p.x - r.x, (p.y - r.y) / 0.7) < r.R + 20)
@@ -238,6 +248,7 @@ window.OL_HUNT_MK = (E) => {
             }
         }
         if (HN.dbg) AI.dbg = { best, bs: Math.round(bs), tMin, touchN, nd: Math.round(nd), n: NE.length, tg: TG.length }
+        { const C4 = E.G.c4; if (C4 && C4.frT <= 0 && C4.fr > 80 && dashOk && p.moving !== false) wantDash = 1 } // 第四章：寒氣快滿，順著移動方向翻滾抖落冰霜
         return finish(p, wantDash, dt)
     }
     function finish(p, wantDash, dt) {

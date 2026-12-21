@@ -1365,6 +1365,87 @@ begin
 end $$;
 
 -- 內部：把一場的獎勵寫進存檔 p_d 並把這場標成已結算。回傳 { d, sum }
+-- @sfirst-begin
+-- ───────────────────────── 全服首殺（第四章起，2026-12-22 Beta） ─────────────────────────
+-- 每個站（prod／beta）× 副本 × 難度只有一筆「第一個通關的勇者」，由伺服器在通關結算（_run_finish）的同一筆交易裡寫入，並寫一則世界廣播（kind = sfirst）。
+--   * 只記設定裡有 dg.<副本>.sf1 = 1 的副本（第四章起；前三章早就有人通關，不補記）。
+--   * 資料只取伺服器的紀錄：通關與否＝伺服器的結算判定（won，要有終局王的擊殺紀錄 runs.lords >= 1）；
+--     秒數＝伺服器的時鐘：開場（runs.started_at）到伺服器記錄終局王倒下（runs.lord_at，由觸發器在 lords 從 0 變 1 時寫入）——不用用戶端回報的 p_t，
+--     改過的用戶端回報再短的秒數也沒用，而且終局王的擊殺本來就要在 dg.lt（終局王出現的秒數）之後才會被伺服器承認。
+--     名稱＝profiles.name、職業＝runs.cls、站別＝runs.env（開場的站）。用戶端沒有寫入這張表的權限，也沒有任何可以指定首殺內容的參數（T-A05 的教訓：不採信用戶端的通關資料）。
+--   * 殘餘風險（戰鬥在用戶端計算）：改過的用戶端可以在終局王出現後不久就宣稱擊殺。dg.sfm（秒）設定首殺秒數的下限：比這個快的不記錄（預設 0；依真實數據再調）。
+--   * 正式站只有一般玩家（role = player、沒有停權）會拿到首殺；GM 與測試帳號不算。Beta 站（全部是測試帳號）照樣記錄，給測試驗收用。兩站的紀錄互不顯示。
+--   * 主鍵 (env, dungeon, diff) + on conflict do nothing：同時通關、網路重送都只會有一筆、一則廣播。寫入失敗一律吞掉，不影響結算本身。
+create table if not exists public.dg_sfirst (
+    env     text not null,
+    dungeon text not null,
+    diff    integer not null,
+    user_id uuid not null,
+    name    text not null,
+    cls     text not null default '',
+    secs    integer not null,
+    run     uuid not null,
+    at      timestamptz not null default now(),
+    primary key (env, dungeon, diff)
+);
+alter table public.dg_sfirst enable row level security;
+revoke all on public.dg_sfirst from anon, authenticated;
+-- 終局王倒下的伺服器時間：_run_drop 把 lords 從 0 加到 1 的那一次更新（含結算時的補擲）。用觸發器寫，不改 _run_drop
+alter table public.runs add column if not exists lord_at timestamptz;
+create or replace function public._runs_lord_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+    new.lord_at := now();
+    return new;
+end $$;
+drop trigger if exists runs_lord_at on public.runs;
+create trigger runs_lord_at before update of lords on public.runs for each row when (old.lords = 0 and new.lords > 0) execute function public._runs_lord_at();
+revoke execute on function public._runs_lord_at() from public, anon, authenticated;
+
+create or replace function public._sfirst(p_run public.runs, p_min integer) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+    pr public.profiles;
+    ev text := case when coalesce(p_run.env, 'prod') = 'beta' then 'beta' else 'prod' end;
+    sc integer;
+    n  integer;
+    i  bigint;
+begin
+    begin
+        if p_run.lord_at is null or p_run.started_at is null then return null; end if;
+        sc := floor(extract(epoch from p_run.lord_at - p_run.started_at))::integer;
+        if sc < greatest(coalesce(p_min, 0), 1) then return null; end if;
+        select * into pr from public.profiles where id = p_run.user_id;
+        if not found or pr.banned or (pr.role <> 'player' and ev <> 'beta') then return null; end if;
+        insert into public.dg_sfirst (env, dungeon, diff, user_id, name, cls, secs, run)
+            values (ev, p_run.dungeon, p_run.diff, p_run.user_id, coalesce(pr.name, '勇者'), coalesce(p_run.cls, ''), sc, p_run.id)
+            on conflict do nothing;
+        get diagnostics n = row_count;
+        if n = 0 then return null; end if;
+        insert into public.world_bc (env, kind, ukey, user_id, data)
+            values (ev, 'sfirst', 'sf:' || ev || ':' || p_run.dungeon || ':' || p_run.diff, p_run.user_id,
+                jsonb_build_object('dg', p_run.dungeon, 'df', p_run.diff, 't', sc, 'c', coalesce(p_run.cls, ''), 'n', coalesce(pr.name, '勇者')))
+            on conflict (ukey) do nothing returning id into i;
+        return i;
+    exception when others then return null;
+    end;
+end $$;
+revoke execute on function public._sfirst(public.runs, integer) from public, anon, authenticated;
+
+-- 讀首殺紀錄（討伐委託打開時才讀，戰鬥中不讀）：呼叫者所在站的全部紀錄 { rows: { '<副本>@<難度>': { n 名稱, c 職業, t 秒數, at 毫秒 } } }
+create or replace function public.dg_sfirst_get() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+    if auth.uid() is null then return jsonb_build_object('rows', '{}'::jsonb); end if;
+    return jsonb_build_object('rows', coalesce((select jsonb_object_agg(s.dungeon || '@' || s.diff,
+        jsonb_build_object('n', s.name, 'c', s.cls, 't', s.secs, 'at', floor(extract(epoch from s.at) * 1000)::bigint))
+        from public.dg_sfirst s where s.env = case when (public._client() ->> 'ch') = 'beta' then 'beta' else 'prod' end), '{}'::jsonb));
+end $$;
+revoke execute on function public.dg_sfirst_get() from public, anon;
+grant execute on function public.dg_sfirst_get() to authenticated;
+-- @sfirst-end
+
+-- @runfin-begin
 drop function if exists public._run_finish(uuid, jsonb, integer, integer, boolean, boolean);
 drop function if exists public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer);
 drop function if exists public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer, jsonb);
@@ -1416,6 +1497,7 @@ declare
     malog jsonb := '[]'::jsonb; -- 寄到信箱的裝備履歷（寄出後補上信件編號）
     mres  jsonb := null;
     eu    jsonb;
+    sfb   bigint;               -- 全服首殺的廣播編號（第四章起，見 _sfirst）
 begin
     select * into r from public.runs where id = p_run for update;
     dg := c -> 'dg' -> r.dungeon;
@@ -1455,6 +1537,8 @@ begin
         get diagnostics isnew = row_count;
         if isnew = 1 and coalesce(p_first, false) then fst := public._at(dg -> 'first', r.diff); st := st + (dg ->> 'sf')::integer; end if;
         st := st + public._at(dg -> 'sc', r.diff)::integer;
+        -- 全服首殺（dg.sf1 的副本）：通關判定與秒數都是伺服器的（won、開場到 lord_at），用戶端無法指定（見「全服首殺」）
+        if coalesce((dg ->> 'sf1')::integer, 0) = 1 and not coalesce(r.is_test, false) then sfb := public._sfirst(r, coalesce((dg ->> 'sfm')::integer, 0)); end if;
     end if;
     -- 副本不再產出魂魄（2026-12-09 移除狩獵魂魄）：更新當下還在進行的場次如果已經記了 tc_<魂魄>，這裡直接丟掉——不進背包、不寄信、不入庫
     if exists (select 1 from jsonb_array_elements(r.loot) t(x) where (t.x ->> 0) like 'tc\_%') then
@@ -1528,9 +1612,10 @@ begin
             jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 't', tt, 'el', round(el), 'gold', p_gold, 'cap', cap, 'won', won, 'loot', r.loot));
     end if;
     return jsonb_build_object('d', d, 'sum', jsonb_build_object('gold', g, 'clear', clr, 'first', fst, 'stones', st, 'items', r.loot, 'boxed', boxed, 'sold', sold,
-        'cut', coalesce(p_gold, 0) > cap, 'won', won, 'secs', round(tt), 'mobs', mobs, 'job', jsum, 'pots', psum, 'potgold', pgold, 'pgot', pgsum, 'pkeep', pkeep, 'bc', bc,
+        'cut', coalesce(p_gold, 0) > cap, 'won', won, 'secs', round(tt), 'mobs', mobs, 'job', jsum, 'pots', psum, 'potgold', pgold, 'pgot', pgsum, 'pkeep', pkeep, 'bc', bc, 'sf', sfb,
         'mail', case when mres is null then null else mres || jsonb_build_object('items', mi) end));
 end $$;
+-- @runfin-end
 
 -- 結算。p_rev 必須是用戶端目前的存檔版本（先把待上傳的進度送出再呼叫）。
 -- 回傳 { ok: true, rev, data, sum } 或 { ok: false, reason: banned | stale | norun | done }
