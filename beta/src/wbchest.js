@@ -2,17 +2,18 @@
 // 規則與數字都在伺服器（supabase/schema.sql 的 @wbc 段落）：game_config 'wb'.chest 的 pq（各品質機率）、bag（附帶的材料）。
 //   這裡顯示的機率直接取自伺服器（wb_info.chest），不寫死在用戶端。
 // 開箱：wb_chest_open(p_rev, p_rid)。同一個 rid 重送只會得到同一個結果（斷線重試安全）；放不下＝整箱不開、寶箱留在背包。
-// 正式站：寶箱是背包道具（背包點「開啟」）。Beta：測試寶箱記在伺服器的測試帳本（wb_tchest），開箱只顯示結果、不寫存檔。
+// 寶箱是背包道具（背包點「開啟」），開出來的東西進背包——正式站，以及 Beta 上用 GM 信件寄來的寶箱都一樣。
+// Beta 的背包沒有寶箱時，才開 Beta 世界 BOSS 測試場給的測試帳本（wb_tchest，只顯示結果、不寫存檔）。
 // game.js 呼叫 OL_WBCHEST(E) 把需要的東西交過來（和 OL_HUNT_MK 相同的做法）。
 window.OL_WBCHEST = (E) => {
     'use strict'
     const $ = (s) => document.querySelector(s), TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v))
     const QN = ['白', '綠', '藍', '紫', '紅', '金']
     const WHY = { off: '血月古龍狩獵寶箱目前還不能開啟。', ops: '這個功能暫停中（營運維護）。', restart: '伺服器即將維護，請稍後再開。', banned: '帳號無法使用。', battle: '回到村莊才能開啟寶箱（血月降臨進行中）。', stale: '資料同步中，請再試一次。', noitem: '背包裡沒有血月古龍狩獵寶箱。', full: '背包空間不夠：先整理背包，寶箱還在。', bad: '開啟失敗，請再試一次。', net: '連線不穩，寶箱沒有被開啟，請再試一次。' }
-    const S = { busy: false, rid: '', im: null, imo: null, w: null, raf: 0, a: null }
+    const S = { inbag: true, busy: false, rid: '', im: null, imo: null, w: null, raf: 0, a: null }
     const img = (u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = E.aurl(u) })
     const view = () => E.chest() || null
-    const testMode = () => !!E.beta
+    const testMode = () => !S.inbag // 每次打開視窗時決定（背包有寶箱＝正式流程）
     const left = () => (testMode() ? ((view() || {}).tn | 0) : E.bagCount('wbchest'))
     const pct = (v) => (Math.round(+v * 100) / 100).toString() + '%'
     // 機率說明（背包道具的說明也用這一行）：白 0%・綠 10%・藍 37.5%・紫 45%・紅 7.5%
@@ -62,6 +63,7 @@ window.OL_WBCHEST = (E) => {
         const c = view()
         if (!c || !c.on) return E.toast(WHY.off, true)
         sync(); close(); css(); E.hideTip()
+        S.inbag = !E.beta || E.bagCount('wbchest') > 0
         if (!S.im) [S.im, S.imo] = await Promise.all([img('items/wbchest.png?v=1'), img('items/wbchest_open.png?v=1')])
         const w = document.createElement('div'); w.id = 'wbx'; S.w = w
         w.innerHTML = `<div class="bx"><button class="x" data-a="x" aria-label="關閉">✕</button><h2>血月古龍狩獵寶箱</h2>
