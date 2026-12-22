@@ -737,9 +737,8 @@ ${tier ? `<div class="gift">${win ? '🎁 聖誕寵物箱 ×1　' : ''}❄ 聖�
                 return
             }
             const hidden = B.cin && B.cin.u > 0.1 && B.cin.u < 0.86
-            if (o.lod === 1) { // 簡化的身影（不載圖頁、不畫名字）；倒地、被冰封的人照樣標出來
-                const sp = E.sprOf(E.myCls(), E.mySkin()), act = o.down ? 'death' : o.moving ? 'walk' : 'idle', n = E.nfOf(sp, act)
-                c.globalAlpha = 0.5; E.drawSpr(sp, act, o.dir, o.down ? Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) : Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n, o.x, o.y); c.globalAlpha = 1
+            if (o.lod === 1) { // 簡化的身影（不多載圖頁、不畫名字；mateLite 畫對方自己的職業）；倒地、被冰封的人照樣標出來
+                E.mateLite(o)
                 if (o.down) label(c, '倒地', o.x, o.y - 70, '#ff9a7a'); else if (o.fz) iceOn(c, o, true)
                 return
             }
