@@ -4202,7 +4202,7 @@ function hurtPlayer(dmg, kind = '') {
     if (dmg >= p.hp && (lgGo(true) || awTry() || ngGo())) return // GM 指定的「下一次絕境」優先； 絕境覺醒：其他保命手段都用完、這一擊真的會倒下時才輪到它；命危・死騎降臨（新手的第一次普通通關）最後
     p.hp -= dmg; CB.tk += dmg; CB.tkF += dmg
     if (G.C.ult) { const kit = advKit(); if (kit && kit.hurt) kit.hurt(dmg) } // 血弓使：受到的傷害記成血債
-    if (G.stat && (kind === 'slam' || kind === 'env' || kind === 'dot')) { const S = G.stat; S[kind + 'N'] = (S[kind + 'N'] | 0) + 1; S[kind + 'D'] = (S[kind + 'D'] | 0) + dmg } // 開發統計（模擬用；不上傳）
+    if (G.stat && (kind === 'slam' || kind === 'env' || kind === 'dot' || kind === 'touch' || kind === 'shot')) { const S = G.stat; S[kind + 'N'] = (S[kind + 'N'] | 0) + 1; S[kind + 'D'] = (S[kind + 'D'] | 0) + dmg; if (G.boss && G.boss.hp > 0) { const b = G.boss.tier === 2 ? 'L' : 'K'; S[b + kind] = (S[b + kind] | 0) + dmg } } // 開發統計（模擬用；不上傳）：依種類，另記王戰期間（K 小王／L 終局王）
     if (kind === 'slam') { p.binv = DMG_GUARD.boss; p.inv = Math.max(p.inv, 0.6 / G.df.aspd) } // 重擊後短暫不吃小怪的碰撞（大傷害可以蓋過小傷害，反過來不行）
     else if (kind === 'env') p.einv = DMG_GUARD.env
     else if (kind !== 'dot') p.inv = 0.6 / G.df.aspd

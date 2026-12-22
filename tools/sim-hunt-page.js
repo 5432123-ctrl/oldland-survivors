@@ -64,7 +64,7 @@
         const T = G.stat || {}, u = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
         const row = { cls, st: ai ? st : 'manual-none', dg: G.dg.id, df, gear, won: !!G.won, dead: !!p.dead, min: +(G.t / 60).toFixed(1), tBoss: +(tBoss / 60).toFixed(1), lvl: p.lvl, kills: G.kills, dealt: Math.round(G.dmgDealt), maxHp: Math.round(p.maxHp),
             taken: Math.round(taken), hits, takenMin: +(taken / Math.max(1, G.t / 60)).toFixed(0), minHp: +minHp.toFixed(2), lowSec: Math.round(lowT), pots: u,
-            slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, dotD: T.dotD | 0, tgThr: thr, tgIn: inside, dodge: thr ? +(1 - inside / thr).toFixed(2) : 1,
+            slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, dotD: T.dotD | 0, touchD: T.touchD | 0, shotD: T.shotD | 0, byK: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => (T['K' + k] | 0)).join('/'), byL: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => (T['L' + k] | 0)).join('/'), tgThr: thr, tgIn: inside, dodge: thr ? +(1 - inside / thr).toFixed(2) : 1,
             dashN, idlePct: +(idle / Math.max(1, G.t) * 100).toFixed(1), flipMin: +(flips / Math.max(1, G.t / 60)).toFixed(1), stuckN, noOutMax: +noOutMax.toFixed(1), xpEff: T.xpD ? +(T.xpP / T.xpD * 100).toFixed(0) : 0, goldEff: T.cD ? +(T.cP / T.cD * 100).toFixed(0) : 0, chests: T.ch | 0 }
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(200)
