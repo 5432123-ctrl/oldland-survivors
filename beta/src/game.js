@@ -28,7 +28,7 @@ function resize() {
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR)
     ZOOM = Math.min(H / 620, W / 540) * ZK
 }
-window.addEventListener('resize', resize); resize()
+window.addEventListener('resize', () => { if (!LOWP.on) resize() }); resize() // 低耗能模式中不重建畫布（離開時會重算一次）
 
 // ───────────────────────── save ─────────────────────────
 // 登入前的暫存（只有音效、畫面設定，沒有遊戲進度）。舊版本機訪客的存檔（oldland-survivors-v1）從 v1.0.6 起不再讀取、不再支援。
@@ -398,6 +398,8 @@ const spinTxt = (lv) => `迴旋斬範圍 +${fmtSt(+(SPIN_MR * lv * 100).toFixed(
 
 // ───────────────────────── audio ─────────────────────────
 let ac = null, master = null
+// 自動狩獵低耗能模式（src/huntlp.js，2026-12-22）：LOWP.q＝正在補算戰鬥或低耗能中：不排音效、不產生只給畫面看的東西（傷害數字、屍體、HUD）；LOWP.on＝低耗能畫面開著：音訊環境與音樂停下、畫面迴圈停下、畫布縮到 1×1
+const LOWP = { on: false, q: false, stop: false }
 const sfxBuf = {}, sfxLast = {}
 const SFX = ['hit', 'sword-fight', 'hurt-man', 'death-man', 'monster-death', 'monster-landing', 'heavy-slash', 'roll']
 const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon', xb: 'xb-santa', fbattle: 'forge-battle', fboss: 'forge-boss', xmas: 'xmas-town' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
@@ -429,20 +431,20 @@ function auAdd(n) {
 const sfxReq = {}
 function sfxLoad(names) { if (!ac) initAudio(); if (!ac) return; for (const n of names) { if (sfxBuf[n] || sfxReq[n]) continue; sfxReq[n] = 1; fetch(`assets/audio/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { sfxBuf[n] = buf }).catch(() => { sfxReq[n] = 0 }) } }
 function sfx(name, vol = 1, gap = 0.06, rate = 1) {
-    if (!ac || !sfxBuf[name]) return
+    if (!ac || LOWP.q || !sfxBuf[name]) return
     const now = ac.currentTime; if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now
     PL.an += 2; const s = ac.createBufferSource(); s.buffer = sfxBuf[name]; s.playbackRate.value = rate * rnd(0.94, 1.06)
     const g = ac.createGain(); g.gain.value = vol; s.connect(g); g.connect(master); s._g = g; s.onended = auEnd; auAdd(s); s.start()
 }
 function tone(freq, dur, type = 'sine', vol = 0.15, slide = 0, delay = 0) {
-    if (!ac) return
+    if (!ac || LOWP.q) return
     PL.an += 2; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain()
     o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur)
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur)
     o.connect(g); g.connect(master); o._g = g; o.onended = auEnd; auAdd(o); o.start(t); o.stop(t + dur + 0.02)
 }
 let gemPitch = 0, gemT = 0
-function gemSound() { if (!ac) return; if (ac.currentTime - gemT > 0.6) gemPitch = 0; if (ac.currentTime - gemT < 0.03) return; gemT = ac.currentTime; tone(700 + gemPitch * 40, 0.07, 'triangle', 0.07); gemPitch = Math.min(gemPitch + 1, 14) }
+function gemSound() { if (!ac || LOWP.q) return; if (ac.currentTime - gemT > 0.6) gemPitch = 0; if (ac.currentTime - gemT < 0.03) return; gemT = ac.currentTime; tone(700 + gemPitch * 40, 0.07, 'triangle', 0.07); gemPitch = Math.min(gemPitch + 1, 14) }
 let bgmWant = null // 素材還在下載：音樂等載完再開始（弱網路時不和畫面素材搶頻寬）
 // 背景音樂：每一首只有一個 <audio>（串流播放，不整首解碼進記憶體）。fade = 交叉淡入淡出（招魂師介面用）：舊的淡出後暫停（保留播放位置），
 // 新的從原本的位置淡入；不帶 fade 的切換（出征、首領、結算）照舊立刻換歌、從頭播。BGF.m[首] = 目前的淡入倍率，BGF.d = 結果音效時暫時壓低的倍率
@@ -466,7 +468,7 @@ function bgmApply() {
 // 遊戲音效完全沒聲音；切到背景再回來（iOS 會變成 interrupted）、來電之後也一樣。每次真正的使用者手勢都檢查一次：音訊環境沒在跑就恢復、該播的音樂被暫停了就接著播。
 const AUD = { hid: false }
 function audioWake() {
-    if (document.hidden || audOff()) return
+    if (document.hidden || audOff() || LOWP.on) return
     initAudio()
     if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => { })
     const el = bgmNow && bgmEl[bgmNow]; if (el && el.paused) el.play().catch(() => { })
@@ -509,7 +511,7 @@ function playBgm(key, fade) {
     let el = bgmEl[key]
     if (!el) { el = bgmEl[key] = new Audio(aurl(`audio/${BGM[key]}.mp3`)); el.loop = true; el.preload = 'auto'; el.setAttribute('playsinline', ''); bgmWire(key); if (fade) BGF.m[key] = 0 }
     if (!fade) el.currentTime = 0; else if (BGF.m[key] == null) BGF.m[key] = 0
-    bgmApply(); if (!document.hidden && !audOff()) el.play().catch(() => {})
+    bgmApply(); if (!document.hidden && !audOff() && !LOWP.on) el.play().catch(() => {})
     if (fade) bgmFadeGo()
 }
 // 招魂師介面開著 → 招魂音樂；關掉（任何方式：✕、Esc、離開村莊…）→ 淡回村莊音樂。每 15 幀檢查一次，快速開關也只是在同兩個 <audio> 之間淡入淡出
@@ -3742,6 +3744,7 @@ function beamPreview() {
 
 // ───────────────────────── game state ─────────────────────────
 let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立（它需要的函式都定義好之後）
+let HUNTLP = null // 自動狩獵低耗能模式與背景續打（src/huntlp.js）
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
 let G = null, state = 'menu', loaded = false
@@ -4063,6 +4066,7 @@ function numTxt(txt) {
     return /\d\.\d|\d{7}|\de[+-]?\d/.test(txt) ? txt.replace(/\d+(?:\.\d+)?(?:e[+-]?\d+)?/g, (m) => numFmt(+m)) : txt
 }
 function addNum(x, y, txt, c = '#fff', big = false) {
+    if (LOWP.q && !SPEC.on) return
     txt = numTxt(txt); if (txt === null || txt === '') return
     if (G.nums.length > 90) G.nums.shift(); G.nums.push({ x: x + rnd(-8, 8), y, txt, c, t: 0, big })
     if (SPEC.on && SPEC.nums.length < 60) SPEC.nums.push([Math.round(x), Math.round(y), txt, Math.max(0, NUMC.indexOf(c)), big ? 1 : 0])
@@ -4119,7 +4123,7 @@ function killEnemy(e) {
     const kn = e.d.boss || e.elite ? 0 : enKill(1) // 一般敵人的擊殺能量（每秒有上限，見 EN_KCAP）
     if (G.bc === 'mage') { const kit = advKit(); if (kit) { mgGain(e.d.boss ? 10 : e.elite ? 4 : kn); if (kit.onKill) kit.onKill(e) } else if (!G.C.ult && G.ovT <= 0 && enOK() && (G.ovC += G.st.fury) >= G.ovNeed) { G.ovC = 0; G.pending.push({ t: 0, fn: overload }) } } // 法師二轉：擊殺只是魔力的其中一種來源；一轉的魔力過載只靠擊殺、門檻本來就逐次大幅提高，所以不受每秒上限（只有結束後的回氣）
     else { addFury(kn || 1); addGauge((G.bc === 'archer' || G.bc === 'swordsman') && G.C.ult ? (e.d.boss ? 10 : e.elite ? 4 : kn) : kn || 1); const p = G.p, kit = advKit(); if (kit && kit.onKill) kit.onKill(e); if (G.goldHeal && p.gold > 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + 0.5) } // 金身（滿級）期間擊殺回復生命
-    if (e.d.spr) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
+    if (e.d.spr && !LOWP.q) G.corpses.push({ k: 2, spr: e.d.spr, dir: e.dir, x: e.x, y: e.y, t: 0, scale: e.scale, L: e.d.ai ? 2.2 : 0.9 })
     if (e.type === 'phyl') phylBroken(e)
     if (G.jn.kice_x && e.freeze > 0 && (G.shN | 0) < 6) { // 冰爆：凍結中的敵人死亡時碎裂（同時最多 6 個，避免連鎖爆炸拖慢畫面）
         const x = e.x, y = e.y; G.shN = (G.shN | 0) + 1
@@ -10593,8 +10597,8 @@ function openChest(it) {
     tone(523, 0.12, 'triangle', 0.1); tone(659, 0.12, 'triangle', 0.1, 0, 0.09); tone(784, 0.12, 'triangle', 0.1, 0, 0.18); tone(1047, 0.3, 'triangle', 0.1, 0, 0.27)
 }
 function chestAct() { } // 舊版（花金幣開箱）的按鈕，已不使用
-function chestPick(i) {
-    if (state !== 'chest' || !chestIt || !chestIt.cards || !choices[i] || performance.now() < chooseLock) return
+function chestPick(i, sim) {
+    if (state !== 'chest' || !chestIt || !chestIt.cards || !choices[i] || (sim !== true && performance.now() < chooseLock)) return
     const ch = choices[i], p = G.p
     if (SPEC.on) SPEC.pick = [ch.kind, ch.k || '', ch.lv || 0]
     if (ch.kind === 'b') {
@@ -11676,8 +11680,9 @@ function lootDrop(e) {
     }
     const local = () => { const r = LOOT.rollDrop(R.dg, R.df, src, Math.random, G.cls); if (first) { r.board = LOOT.makeBoard(R.dg, R.df, G.cls); r.wheel = LOOT.rollBoard(r.board) } land(r) }
     if (!R.srv) return local()
+    R.wait = (R.wait | 0) + 1 // 還沒回來的掉落請求（背景補算戰鬥時會先等它，戰利品才會落在正確的時間）
     R.q = R.q.then(() => runEnsure(R)).then(() => (R.srv ? (R.id ? OLA.rpc('run_drop', potArg({ p_run: R.id, p_src: src })) : null) : (local(), null)))
-        .then((r) => { if (r && r.ok) { land(r); if (r.lg && !R.lg) lgTake() } }).catch((err) => { if (noRunFn(err)) { LOOT_LOCAL = true; R.srv = false; local() } else console.warn('run_drop', err) })
+        .then((r) => { if (r && r.ok) { land(r); if (r.lg && !R.lg) lgTake() } }).catch((err) => { if (noRunFn(err)) { LOOT_LOCAL = true; R.srv = false; local() } else console.warn('run_drop', err) }).finally(() => { R.wait-- })
 }
 // 討伐寶箱的盤面與結果（伺服器在終局王倒下時產生並擲好；訪客在本機）。盤面一到，開著的寶箱視窗就畫出來
 function boardSet(R, r) {
@@ -11689,7 +11694,7 @@ function boardSet(R, r) {
 const END_SECS = 60
 function winStart(e) {
     G.endT = END_SECS; G.eshots.length = 0; G.telegraphs.length = 0; G.tether = null; G.vortex = null; G.fields.length = 0
-    for (const o of G.enemies) if (o !== e && o.hp > 0) { o.hp = 0; if (o.d.spr) G.corpses.push({ k: 2, spr: o.d.spr, dir: o.dir, x: o.x, y: o.y, t: 0, scale: o.scale, L: 0.9 }) }
+    for (const o of G.enemies) if (o !== e && o.hp > 0) { o.hp = 0; if (o.d.spr && !LOWP.q) G.corpses.push({ k: 2, spr: o.d.spr, dir: o.dir, x: o.x, y: o.y, t: 0, scale: o.scale, L: 0.9 }) }
     dropAdd({ type: 'bchest', x: e.x, y: e.y + 10, t: 0 })
     G.mk[1] = 1; if (G.p.hp >= G.p.maxHp * 0.5) G.mk[2] = 1
     G.pending.push({ t: 0.9, fn: () => { G.vac = true } }) // 討伐完成：地上還沒撿的金幣、裝備、強化石全部自動吸過來（之後才掉的也一樣）
@@ -11797,6 +11802,12 @@ function whStep() {
     whLight(); tone(820 + (WH.pos % 5) * 60, 0.03, 'square', 0.035)
     const d = WH.left < 0 ? 55 : WH.left > 14 ? 55 : 55 + (14 - WH.left) ** 2 * 2.4
     WH.timer = setTimeout(whStep, d)
+}
+// 跳過轉動演出直接停在結果上（自動狩獵在背景時用：計時器被瀏覽器降速，演出會拖很久）。結果早就由伺服器決定（R.wheel／R.wheelP），這裡只省掉動畫
+function whSkip() {
+    const R = G.run, tgt = WH.k > 1 ? R.wheelP : R.wheel
+    if (!WH.on || WH.done || WH.paying || !WH.drawn || tgt == null) return false
+    clearTimeout(WH.timer); WH.n = WH.n || 1; WH.stop = WH.pos = tgt; WH.left = 0; whStopAt(); return true
 }
 function whStopAt() {
     const R = G.run, c = R.board[WH.stop], I = ITEMS[c[0]], q = I.q || 0
@@ -12124,8 +12135,8 @@ function cardApply(ch) {
     sgoPick(ch); sgApply(ch); p.maxHp += SG_HP; p.hp = Math.min(p.maxHp, p.hp + SG_HP)
     calcStats(); updateSlots(); return true
 }
-function choose(i) {
-    if (state !== 'levelup' || !choices[i] || performance.now() < chooseLock) return
+function choose(i, sim) { // sim === true：自動狩獵在背景補算（防誤觸的等待已經算進遊戲時間）
+    if (state !== 'levelup' || !choices[i] || (sim !== true && performance.now() < chooseLock)) return
     const ch = choices[i], p = G.p
     if (!cardApply(ch)) return
     $('#levelup').classList.add('hidden'); state = 'play'; p.god = Math.max(p.god, 0.6)
@@ -16539,7 +16550,10 @@ function fgRules(I, e) {
     }
     return h + '</div>'
 }
-const fgWait = (ms) => new Promise((f) => setTimeout(f, ms))
+const fgWait = (ms) => new Promise((f) => { setTimeout(f, ms); if (document.hidden && HUNT && HUNT.on()) PULSE.add(f) }) // 自動狩獵在背景：計時器會被瀏覽器降到每分鐘 1 次，所以網路請求一有結果也叫醒（呼叫端都會重新檢查條件）
+const PULSE = new Set(), pulseCh = new MessageChannel(); pulseCh.port1.onmessage = () => { const a = [...PULSE]; PULSE.clear(); for (const f of a) f() }
+const pulse = () => { if (PULSE.size) pulseCh.port2.postMessage(0) }
+if (OLA) { const rpc0 = OLA.rpc; OLA.rpc = function () { const p = rpc0.apply(OLA, arguments); p.then(pulse, pulse); return p } }
 // ── 鐵匠鋪強化的頭頂特效與音效（v1.13.1）：強化中＝像素鐵鎚敲打鐵砧＋火星；成功＝金色光芒＋向外飛散的光點；失敗＝暗紅火星＋短暫黑煙（碎裂時多幾片金屬碎屑）。
 //    只在伺服器回傳結果之後才播成功／失敗（敲打動畫在等結果時播）。不改機率、數值與強化規則。
 //    其他玩家：村莊的位置封包多帶一個代碼 a[24] = 序號×10＋種類（1 敲打、2 成功、3 失敗碎裂、4 祝福失敗保留），約 3 秒後撤掉；舊版用戶端不讀。
@@ -17798,7 +17812,7 @@ window.addEventListener('pointerup', joyEnd); window.addEventListener('pointerca
 // 手機瀏覽器在滑動、網址列伸縮、系統手勢時常會送出 window blur，但頁面其實還在前景；
 // 觸控操作時只在頁面真的被隱藏（切到別的分頁／App）才自動暫停，鍵鼠操作維持失焦即暫停。
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (touchMode) return; joyStop(); if (state === 'play' && !(G && G.raid) && !(HUNT && HUNT.driving())) togglePause() }) // 自動狩獵中：視窗失去焦點不暫停（分頁還看得到就繼續打；真的切到背景仍會暫停）
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (state === 'watch') { WATCH.last = performance.now(); WATCH.ping = 0 } return } for (const k in keys) keys[k] = false; joyStop(); ckSave(); if (state === 'play') { if (G && G.raid) { if (RAID) RAID.menu(true) } else togglePause() } }) // 團本不能暫停：進背景只「打開」選單（以前是切換，選單本來開著會被關掉）
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (state === 'watch') { WATCH.last = performance.now(); WATCH.ping = 0 } return } for (const k in keys) keys[k] = false; joyStop(); ckSave(); if (state === 'play') { if (G && G.raid) { if (RAID) RAID.menu(true) } else if (!(HUNTLP && HUNT && HUNT.driving())) togglePause() } }) // 團本不能暫停：進背景只「打開」選單（以前是切換，選單本來開著會被關掉）
 window.addEventListener('pagehide', () => { joyStop(); ckSave() })
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
@@ -17928,6 +17942,7 @@ function update(dt) {
 }
 let hudWn = -1 // 觀戰人數：只有變了才改 DOM
 function hudDraw(xpPct) {
+    if (LOWP.q) return
     $('#xpfill').style.width = clamp(xpPct, 0, 100) + '%'
     $('#lvl').textContent = 'Lv ' + G.p.lvl; $('#timer').textContent = G.raid ? MPB().clock() : fmtTime(G.t)
     $('#kills').textContent = '☠ ' + G.kills; $('#gold').textContent = '◉ ' + G.gold
@@ -20002,7 +20017,7 @@ function seatTell() {
 if (OLA) {
     OLA.onMoved = (e) => { if (SEAT.mine || state !== 'menu') seatKick(e.gen) } // 登入畫面上（還沒進入遊戲）的請求被拒：這台本來就沒有操作權，不提示
     setInterval(() => {
-        if (!SEAT.on || !SEAT.mine || document.hidden) return
+        if (!SEAT.on || !SEAT.mine || (document.hidden && !(HUNTLP && HUNT && HUNT.on()))) return // 自動狩獵在背景繼續打時照樣確認
         seatListen(); seatTell()
         if (state === 'town' && Date.now() - (OLA.lastOk || 0) > 60000 && Date.now() - SEAT.chkT > 60000) seatCheck() // 城鎮閒置：一分鐘沒有任何請求才另外確認
     }, 15000)
@@ -22005,6 +22020,7 @@ function fpRate() {
     FP.div = QL.mode === 'high' || FP.iv >= 10 ? 1 : Math.max(1, Math.floor(17.27 / FP.iv))
 }
 function frame(now) {
+    if (LOWP.on) { LOWP.stop = true; return } // 低耗能模式：畫面迴圈整個停下（不是蓋住），離開時由 lowPower(false) 重新啟動
     requestAnimationFrame(frame) // 先排下一幀：這一幀就算出錯，畫面也不會凍住
     const gap = now - FP.prev; FP.prev = now
     if (gap > 0 && gap < 100) { FP.r[FP.i] = gap; FP.i = (FP.i + 1) & 31; if (FP.n < 32) FP.n++ }
@@ -22027,6 +22043,19 @@ function frame(now) {
         else if (state !== 'menu') { render(); if (state === 'create' && RIT.on) ritDraw(); else if (G && G.ngc && !G.ngNoDraw) { try { ngDraw() } catch (e) { G.ngNoDraw = true; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; console.warn('ngDraw', e) } } }
         if (PL.on) plFrame(raw, performance.now() - w0)
     } catch (e) { loopErr(e) }
+}
+// 自動狩獵低耗能模式的開關（src/huntlp.js 呼叫）：停下／恢復畫面迴圈、音訊、畫布與整個遊戲介面。不碰戰鬥狀態
+function lowPower(on) {
+    if (LOWP.on === on) return
+    LOWP.on = LOWP.q = on; document.documentElement.classList.toggle('lowp', on)
+    if (on) {
+        joyStop(); if (ac && ac.state === 'running') ac.suspend().catch(() => { })
+        for (const k in bgmEl) if (!bgmEl[k].paused) bgmEl[k].pause()
+        cv.width = cv.height = 1 // 放掉整張畫面的顯示記憶體；W、H、ZOOM 不變（出怪範圍要用）
+    } else {
+        resize(); last = performance.now(); if (LOWP.stop) { LOWP.stop = false; requestAnimationFrame(frame) }
+        audioWake(); netWake(); if (G && state !== 'town' && state !== 'menu') hudDraw((G.p.xp / xpNeed(G.p.lvl)) * 100)
+    }
 }
 // 開頁：先載城鎮用的小圖＋自己職業的圖集（失敗就一直重試），之後在背景預載最近選的副本
 async function bootLoad() {
@@ -22131,6 +22160,11 @@ if (window.OL_HUNT_MK) try {
     HUNT = window.OL_HUNT_MK({ persist, tf: TFC ? { on: () => !!TFS.on, want: tfWant, pick: () => { const k = tfPickGet(); return k && tfHas(k) ? k : '' }, sc: tfScrolls, name: (k) => (FORMS[k] ? FORMS[k].name : ''), key: tfNewKey, done: (r) => { if (r && r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() } if (r && 'tw' in r) TFS.tw = r.tw || null } } : null, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
         VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear })
     HUNT.init(); window.__game.HUNT = HUNT
+    if (window.OL_HUNTLP_MK) try {
+        HUNTLP = window.OL_HUNTLP_MK({ H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, WH, whSkip, whClose, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, bagN: BAG_N, bagCount, potUsed,
+            quiet: (v) => { LOWP.q = v || LOWP.on }, spec: () => SPEC.on, specTick, netTick, overBusy: () => $('#btnMenu').disabled || SETTLE.busy, netBad: () => !navigator.onLine || ACCT.fails > 0 || !!ACCT.err })
+        HUNT.setLp(HUNTLP); window.__game.HUNTLP = HUNTLP; window.__game.LOWP = LOWP
+    } catch (e) { console.warn('huntlp', e); HUNTLP = null }
 } catch (e) { console.warn('hunt', e); HUNT = null }
 // 死亡復活（src/revive.js，排在這支前面載入）：倒數介面與 run_revive；狀態切換、復活後的效果與怒技在這支（rvEnter／rvApply）
 if (window.OL_REVIVE_MK) try {
