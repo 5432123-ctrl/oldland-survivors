@@ -539,8 +539,8 @@ CFG.kn = { k: GEAR_K, tf: ['gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshiel
 CFG.dg.castle = {
     pre: 'k_', all: [], nd: 3, need: 'crypt',
     // 2026-12-22 T-BOSS（創辦人：第三章金幣比前兩章少）：每枚金幣價值 ×1.3～1.35（用戶端 cv）、通關獎勵 250／800／1600、上限倍率跟著提高；
-    //   只在 Beta（loot_beta）。p0＝正式設定（loot）沿用的公開數值，tools/gen-loot-sql.mjs 產生正式設定時換回來（BOSS 改造公開時刪掉 p0）
-    coin: [13, 26, 54], clear: [250, 800, 1600], first: [600, 1200, 2400], p0: { coin: [10, 20, 40], clear: [200, 400, 800] },
+    //   v1.21.0 正式公開（原本 10／20／40、200／400／800）
+    coin: [13, 26, 54], clear: [250, 800, 1600], first: [600, 1200, 2400],
     spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
     sc: [1, 3, 4], sf: 3, se: [0.2, 0.15, 0.08], sb: [0, 0, 0],
     // 第三章 JOB 倍率。v1.16.0 公開時 1.2（第二章 1.1 再 +0.1）；2026-12-13 Beta 改 1.5：王城的通關率低、藥水花費高，1.2 時每小時有效 JOB 只比墓穴多 4～11%，
@@ -583,7 +583,7 @@ CFG.dg.castle = {
 //   熔心巨人（終局王）＝紫色二轉武器、九把二轉職業紅武與熔心碎片。紅色武器只從終局王與討伐寶箱來。
 //   kmax：地獄沒有雙王（第三章的地獄是處刑人＋墮落之王），三個難度的小王都只有一隻。
 //   sf1：首殺紀錄與全服廣播（伺服器 _run_finish 寫進 dg_sfirst；只有設定裡有 sf1 的副本才記錄）
-CFG.fn = { k: GEAR_F, tf: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant'], dg: 'forge', test: true }
+CFG.fn = { k: GEAR_F, tf: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant'], dg: 'forge', test: false } // v1.21.0 正式公開
 CFG.dg.forge = {
     pre: 'f_', all: [], nd: 3, need: 'castle', sf1: 1,
     // 2026-12-22 T-BOSS（越難越多金幣）：約第三章新數值的 1.2 倍（每枚金幣價值、通關、首次通關）
