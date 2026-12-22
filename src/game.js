@@ -2674,7 +2674,7 @@ function fhCover(e, p) {
 
 // ───────────────────────── 5:00 終局王：熔心巨人 ─────────────────────────
 // 一句話：胸口嵌著遠古熔爐的冰原巨人王——巨大、緩慢、會改變地形；冰與火兩種型態輪替，戰場跟著他的型態改變。
-//   霜之型　霜鎚（近身扇形連段：橫掃 → 困難以上反手 → 重鎚；地獄重鎚落地放出 X 形冰裂）
+//   霜之型　霜鎚（近身扇形連段：橫掃 → 地獄再反手一次 → 重鎚；地獄重鎚落地放出 X 形冰裂。冷卻 7 秒、只在 240 px 內）
 //          冰河衝撞（直線；衝刺中預警留著。困難連撞 2 次、地獄 3 次；撞上冰柱或地圖物件 → 暈眩 3.2 秒）
 //          冰柱林立（三道冰刺，盡頭留下冰柱：地形改變；困難以上補一波交錯的冰刺）
 //          躍擊（只在被拉開距離時：落地的大圓；困難以上霜之型外圈結冰、炎之型放射裂地）
@@ -2689,10 +2689,10 @@ function fhCover(e, p) {
 //   型態轉換：捶打胸口的熔爐 → 衝擊波（圓）＋困難以上放射狀的裂地、天色改變；轉換後立刻接該型態的招式
 // 選招：分數 ＝ 記憶（這一招最近打中的比例）× 不重複 × 隨機 × 觀察（被拉開距離、站著不動、常翻滾）
 const FGI = {
-    gcd: [1.05, 0.85, 0.7], run: { far: 260, k: 1.8 },
-    stomp: { wind: [0.6, 0.52, 0.46], R: 150, dmg: 1.0, fr: 10, hug: 0.8, cd: 3, rec: 0.55 },
-    chain: { R: 230, arc: 0.75, wind: [0.75, 0.62, 0.56], wind2: [0.7, 0.62, 0.56], dmg: 1.0, lunge: 50, gap: 0.2, rec: 1.0, reach: 260, cd: 7,
-        slam: { wind: [0.9, 0.78, 0.68], R: 150, max: 230, dmg: 1.4, fr: 25, zone: 4 }, x: { wind: 0.6, len: 380, w: 28, dmg: 1.2, fr: 15 } },
+    gcd: [1.3, 1.1, 0.95], run: { far: 260, k: 1.8 },
+    stomp: { wind: [0.75, 0.66, 0.6], R: 150, dmg: 1.0, fr: 10, hug: 1.2, cd: 5, rec: 0.55 },
+    chain: { R: 210, arc: 0.75, wind: [0.85, 0.72, 0.66], wind2: [0.7, 0.62, 0.56], dmg: 1.0, lunge: 50, gap: 0.2, rec: 1.0, reach: 240, cd: 7,
+        slam: { wind: [1.0, 0.88, 0.8], R: 130, max: 150, dmg: 1.3, fr: 25, zone: 4 }, x: { wind: 0.6, len: 380, w: 28, dmg: 1.2, fr: 15 } },
     charge: { wind: [1.1, 0.95, 0.85], wind2: [0.8, 0.75, 0.68], n: [1, 2, 3], len: 640, w: 62, v: 680, dmg: 1.5, rec: 1.0, stun: 3.2, fr: 20, cd: 8, lead: 0.2 },
     leap: { far: 380, wind: [0.75, 0.66, 0.6], air: 0.6, R: 160, dmg: 1.4, fr: 25, rec: 0.8, cd: 7,
         ring: { wind: 0.62, R: 300, dmg: 1.2, fr: 15 }, crack: { wind: 0.62, n: 6, len: 440, w: 28, ri: 50, dmg: 1.2 } },
@@ -2857,7 +2857,7 @@ function fgBand(e, m, a, j, delay) {
 }
 const FG_GO = {
     stomp: (e, m) => { const S = FGI.stomp, a = fgAct(e, m, 'stomp', S.wind); c4B(e, e.x, e.y, S.R, a.wind, S.dmg, null, { fx: { type: 'gquake', seed: (Math.random() * 999) | 0, life: 0.45 }, shake: 7, hit: () => { a.hit = true; c4Frost(S.fr) } }); tone(90, a.wind, 'sine', 0.05, -30) },
-    chain: (e, m) => { const C = FGI.chain, a = fgAct(e, m, 'chain', C.wind, { cmb: 1, i: 0, seq: G.dfi ? ['sw', 'sw2', 'slam'] : ['sw', 'slam'] }); fgChainGo(e, m, a) },
+    chain: (e, m) => { const C = FGI.chain, a = fgAct(e, m, 'chain', C.wind, { cmb: 1, i: 0, seq: G.dfi >= 2 ? ['sw', 'sw2', 'slam'] : ['sw', 'slam'] }); fgChainGo(e, m, a) }, // 普通、困難兩段；地獄三段
     charge: (e, m) => { const C = FGI.charge, a = fgAct(e, m, 'charge', C.wind, { j: 1, n: C.n[c4I()], any: false }); fgAim(e, m, a); tone(90, a.wind, 'sawtooth', 0.05, 120) },
     spikes: (e, m) => {
         const p = G.p, S = FGI.spikes, an = Math.atan2(p.y + clamp((p.mvy || 0) * S.lead, -80, 80) - e.y, p.x + clamp((p.mvx || 0) * S.lead, -100, 100) - e.x) // 瞄準玩家前進的方向：冰柱擋住去路
@@ -2936,7 +2936,7 @@ const FG_GO = {
         banner('霜火天裂：越過裂縫，再越回來！'); gkSay(e, m, 'cata', 3); sfx('monster-landing', 0.9, 0.05); tone(60, a.sw, 'sawtooth', 0.07, 30)
     }
 }
-// 霜鎚連擊的每一步（橫掃＝扇形、重鎚＝圓）
+// 霜鎚連擊的每一步（橫掃＝扇形、重鎚＝圓：落在鎚子打得到的地方（王前方最多 150 px），拉開距離的玩家不會被追著砸）
 function fgChainGo(e, m, a) {
     const C = FGI.chain, p = G.p, k = a.seq[a.i]
     if (k === 'slam') {
@@ -2944,7 +2944,8 @@ function fgChainGo(e, m, a) {
         a.x = e.x + Math.cos(an) * dd; a.y = e.y + Math.sin(an) * dd; fgSub(e, m, a, S.wind)
         c4B(e, a.x, a.y, S.R, a.sw, S.dmg, null, { shake: 11, hit: () => { a.hit = true; c4Frost(S.fr) } }); tone(120, 0.7, 'sine', 0.06, -40)
     } else {
-        a.ang = Math.atan2((p.y - e.y) / 0.7, p.x - e.x); fgSub(e, m, a, k === 'sw' ? C.wind : C.wind2)
+        if (k === 'sw' || a.ang == null) a.ang = Math.atan2((p.y - e.y) / 0.7, p.x - e.x) // 只有第一下瞄準玩家；地獄的反手掃同一個扇形（走出第一下的扇形就安全）
+        fgSub(e, m, a, k === 'sw' ? C.wind : C.wind2)
         c4B(e, e.x, e.y, C.R, a.sw, C.dmg, { k: 1, a: a.ang, w: C.arc }, { quiet: true, hit: () => { a.hit = true; c4Frost(12) } }); tone(k === 'sw' ? 300 : 360, 0.25, 'triangle', 0.03, -120)
     }
     e.dir = dirOf(p.x - e.x, p.y - e.y)
