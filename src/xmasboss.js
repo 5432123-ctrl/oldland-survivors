@@ -139,7 +139,7 @@
             if (!B) return
             const c = E.net(); if (c) c.unsub('r/' + B.outT.slice(2, -2) + '/#')
             E.setZK(1); const G = E.G; if (G) G.camO = null
-            const rt = $('#raidTip'); if (rt) { rt.style.top = ''; rt.style.fontSize = '' }
+            const rt = $('#raidTip'); if (rt) { rt.style.top = ''; rt.style.fontSize = ''; rt.style.width = '' }
             B = null
             const r = $('#xbRes'); if (r) r.remove()
         }
@@ -191,7 +191,7 @@
             c.restore()
             B.groundCv = cv
         }
-        const tip = (t, sec) => { B.tipT = sec || 3; const el = $('#raidTip'); const lo = innerHeight < 420; el.style.top = lo ? '42%' : '36%'; el.style.fontSize = lo ? '15px' : ''; el.textContent = t; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
+        const tip = (t, sec) => { B.tipT = sec || 3; const el = $('#raidTip'); const lo = innerHeight < 420; el.style.top = lo ? '42%' : '36%'; el.style.fontSize = lo ? '15px' : ''; el.style.width = 'max-content'; el.textContent = t; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
 
         // ── 收快照：金鑰鏈驗章（規則見 src/wbdef.js，和血月古龍完全相同）
         function msg(sub, bytes) {
