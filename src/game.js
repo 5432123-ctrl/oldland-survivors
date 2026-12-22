@@ -2006,18 +2006,18 @@ const FORGE_EVENTS = [
 ]
 const FORGE_NAMES = (p) => ({ fraid: p + '掠奪者', fwolf: p + '狼人', fbomb: p + '投彈手', fsham: p + '薩滿', ftroll: p + '巨魔', fhunt: p + '獵首者', fgiant: p + '熔心巨人', king: p + '獵首者', lord: p + '熔心巨人' })
 const FORGE_DIFFS = [
-    { id: 'forge', name: '普通', bh: [1.3, 1.15], theme: '凜冬之門', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [4, 12], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 300, first: 900,
+    { id: 'forge', name: '普通', bh: [1.15, 1.15], theme: '凜冬之門', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [4, 12], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 300, first: 900,
         intro: '踏入凜冬熔爐', lore: '墮落之王的王冠碎片上，刻著北方的符文。討伐隊循著符文來到極北的冰原——冰層底下，一座遠古巨人的熔爐正在甦醒。王冠，就是在這裡鍛造的。',
         feats: ['這是第四章：建議完成二轉、穿戴失落的王城的裝備再挑戰', '腳下的霜環是寒氣：冰湖上會累積，靠近噴氣孔、火盆或熔岩灰地就會消退；翻滾能抖落冰霜', '霜咒薩滿會用冰鏈保護同伴：擊倒牠，或直接穿過冰鏈把它扯斷', '冰甲巨魔倒下後留下冰柱：躲在冰柱後面，擋得住王的冰矛與吐息'],
         names: { fraid: '霜原掠奪者', fwolf: '霜牙狼人', fbomb: '熔岩投彈手', fsham: '霜咒薩滿', ftroll: '冰甲巨魔', fhunt: '凜冬獵首者', fgiant: '熔心巨人', king: '凜冬獵首者', lord: '熔心巨人' },
         bg: '#1c2430', sky: '18,34,64', sky0: 0.1, amb: null, tint: null },
-    { id: 'forge_hard', name: '困難', bh: [1.2, 1], theme: '極夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [6, 26], elite: 0.0019, ech: 0.4, rain: 22, rainN: 3, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 1000, first: 1800,
+    { id: 'forge_hard', name: '困難', bh: [1, 1], theme: '極夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [6, 26], elite: 0.0019, ech: 0.4, rain: 22, rainN: 3, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 1000, first: 1800,
         intro: '極夜降臨', lore: '太陽沉進冰河之後再也沒有升起。極夜裡，巨人的熔爐燒得更旺，北地的部族被熔爐的心跳驅使——數量更多、更耐打，下手也更重。',
         feats: ['精英怪會帶詞綴（寒霜、熔核、冰殼、迅獵），擊敗有機會掉落戰地寶箱與治癒藥水', '冰河裂隙：冰原會裂開成一道道直線，站到裂隙之間的縫裡（打中會加寒氣）', '熔心巨人的招式更快、冰與火的型態切換更頻繁'],
         names: FORGE_NAMES('極夜'),
         bg: '#141a28', sky: '10,20,52', sky0: 0.16, amb: null,
         tint: { ground: [['color', '#1a2a4a', 0.38], ['multiply', '#a8b6d4', 1]], prop: [['color', '#1a2a4a', 0.28], ['multiply', '#b4c0d8', 1]] } },
-    { id: 'forge_hell', name: '地獄', bh: [1.2, 1], theme: '霜火天災', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [13, 53], elite: 0.0028, ech: 0.4, rain: 14, rainN: 4, boss: 0.65, after: 4, twin: false, sup: 0.7, clear: 2000, first: 3600,
+    { id: 'forge_hell', name: '地獄', bh: [1, 1], theme: '霜火天災', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [13, 53], elite: 0.0028, ech: 0.4, rain: 14, rainN: 4, boss: 0.65, after: 4, twin: false, sup: 0.7, clear: 2000, first: 3600,
         intro: '霜火天災', lore: '熔爐的火燒穿了冰河，冰與火同時從天而降。這裡沒有安全的地方——只有懂得在冰與火之間求生的勇者，才能活著回來。',
         feats: ['精英怪同時帶兩個詞綴', '霜火天災：冰河裂隙（平行或十字）與噴氣孔的噴發輪流出現——熱的地方也不再安全', '熔心巨人生命 25% 以下「霜火融合」：冰與火的招式混用、起手更快'],
         names: FORGE_NAMES('天災'),
