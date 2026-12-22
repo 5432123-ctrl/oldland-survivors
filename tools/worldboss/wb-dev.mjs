@@ -47,6 +47,12 @@ async function go(q) {
     const uid = u[0].id, tin = Math.max(20, +q.get('in') || 20), gather = Math.max(10, +q.get('gather') || 40), bots = Math.min(49, Math.max(0, +(q.get('bots') ?? 49))), dps = +q.get('dps') || 290
     await sql(`update public.wb_events set state = 'void' where state in ('sched', 'open', 'run')`)
     const c = (await sql(`select v from public.game_config where k = 'wb'`))[0].v
+    if (q.get('boss') === 'xmas') { // 聖誕節限定的黑化聖誕老人：/__wb/go?boss=xmas&in=20&gather=30&bots=24[&intro=25&limit=900&xperhp=…&xbotdps=…]　同伴由服務自己扮演（會敲鐘、解凍），不另外開機器人
+        const nb = Math.min(45, Math.max(0, +(q.get('bots') ?? 24))), cfg = { ...(c.sim || {}), gather, intro: +(q.get('intro') || 25), limit: +(q.get('limit') || 900), late: 600, boss: 'xmas', ...(nb ? { bots: nb } : {}), ...(q.get('xperhp') ? { xPerHp: +q.get('xperhp') } : {}), ...(q.get('xbotdps') ? { xBotDps: +q.get('xbotdps') } : {}) }
+        const ev = (await sql(`insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + interval '${tin} seconds', '${JSON.stringify(cfg)}'::jsonb, '${uid}') returning id`))[0].id
+        if (botProc) { try { botProc.kill() } catch (e) { } botProc = null }
+        log('[dev] xmas event', ev, 'in', tin, 'gather', gather, 'bots', nb); return { ok: true, ev, boss: 'xmas' }
+    }
     const ev = (await sql(`insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + interval '${tin} seconds', '${JSON.stringify({ ...(c.sim || {}), ...(c.sim2 || {}), gather, ...(q.get('wave') ? { v2: { wave: +q.get('wave'), rest: +(q.get('rest') || 30) } } : {}), ...(q.get('limit') ? { limit: +q.get('limit') } : {}), ...(q.get('intro') ? { intro: +q.get('intro') } : {}), ...(q.get('perhp') ? { perHp: +q.get('perhp') } : {}) })}'::jsonb, '${uid}') returning id`))[0].id
     out.ev = ev; out.ok = true; log('[dev] event', ev, 'in', tin, 'gather', gather, 'bots', bots)
     if (botProc) { try { botProc.kill() } catch (e) { } botProc = null }

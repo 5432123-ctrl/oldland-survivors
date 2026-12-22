@@ -277,7 +277,7 @@ end $$;
 create or replace function public.xmas_donate(p_n integer) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-    uid uuid := auth.uid(); p public.profiles; xc jsonb := public._xmas_cfg(); env0 text; a public.xmas_acct; n integer; tot0 bigint; tot bigint; s0 integer; s1 integer; goal bigint; done timestamptz;
+    uid uuid := auth.uid(); p public.profiles; xc jsonb := public._xmas_cfg(); env0 text; a public.xmas_acct; n integer; tot0 bigint; tot bigint; s0 integer; s1 integer; goal bigint; done timestamptz; bc bigint;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -300,13 +300,13 @@ begin
     insert into public.xmas_log (user_id, env, ev, n, ref) values (uid, env0, 'give', n, jsonb_build_object('tot', tot));
     if s1 > s0 then -- 聖誕樹長大：全服廣播（每一階一次）
         begin
-            insert into public.world_bc (env, kind, ukey, user_id, data) values (env0, 'xmas', 'xmas:' || env0 || ':' || s1, uid, jsonb_build_object('s', s1, 'n', p.name)) on conflict (ukey) do nothing;
+            insert into public.world_bc (env, kind, ukey, user_id, data) values (env0, 'xmas', 'xmas:' || env0 || ':' || s1, uid, jsonb_build_object('s', s1, 'n', p.name)) on conflict (ukey) do nothing returning id into bc; -- bc：廣播編號（用戶端拿來在大廳頻道丟提示，其他人才會去讀）
         exception when others then null;
         end;
     end if;
     perform public._econ(uid, jsonb_build_object('xmas_give', n));
     return jsonb_build_object('ok', true, 'n', n, 'orn', a.orn, 'pts', a.pts, 'given', a.given, 'up', s1 > s0,
-        'tree', jsonb_build_object('total', tot, 'goal', goal, 'st', xc -> 'st', 'stage', s1, 'done', done is not null));
+        'tree', jsonb_build_object('total', tot, 'goal', goal, 'st', xc -> 'st', 'stage', s1, 'done', done is not null), 'bc', bc);
 end $$;
 
 -- 紅色裝備箱：先依權重決定部位類別（武器低、防具高），再從這個職業穿得上的紅裝裡隨機一件；這一類沒有穿得上的就從全部穿得上的裡挑

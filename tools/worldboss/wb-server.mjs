@@ -7,6 +7,9 @@
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { WbSim } from './wb-sim.mjs'
+import { XmasSim } from './xmas-sim.mjs'
+// 場次設定的 boss 決定用哪一套模擬：沒有＝血月古龍（WbSim，原樣不動）；'xmas'＝聖誕節限定的黑化聖誕老人（XmasSim，介面相同）
+const simOf = (cfg) => (cfg && cfg.boss === 'xmas' ? XmasSim : WbSim)
 globalThis.window = globalThis
 const here = (f) => new URL(f, import.meta.url)
 const netSrc = fs.existsSync(here('./net.js')) ? here('./net.js') : here('../../src/net.js')
@@ -81,6 +84,7 @@ function botsInit(E, n) {
 }
 function botsBack(E) { E.bots = []; for (const p of E.sim.pl.values()) if (String(p.uid).startsWith('tb')) E.bots.push({ slot: p.s, sq: p.sq, x: p.x, y: p.y, dc: p.dc.slice(), k: p.kc, dead: p.dead ? 1 : 0, dnT: p.dnAt || 0, tgt: [0, 2, 3, 1, 0][p.s % 5], ox: (Math.random() - 0.5) * 260, oy: (Math.random() - 0.5) * 120 }) }
 function botsTick(E, dt, wall) {
+    if (E.sim.botsTick) return E.sim.botsTick(E.bots, dt, wall) // 聖誕 BOSS：同伴的走位（敲鐘、解凍）由它自己的模擬決定
     const sim = E.sim, fight = sim.st === D.ST.FIGHT, dps = +sim.C.botDps || 290
     for (const b of E.bots) {
         const p = sim.pl.get(b.slot); if (!p) continue
@@ -98,7 +102,7 @@ function botsTick(E, dt, wall) {
     }
 }
 function openEvent(id, secret, simCfg) {
-    const sim = new WbSim(simCfg), n = Math.ceil((sim.C.gather + sim.C.intro + sim.C.limit + 150) * HZ)
+    const sim = new (simOf(simCfg))(simCfg), n = Math.ceil((sim.C.gather + sim.C.intro + sim.C.limit + 150) * HZ)
     const chain = chainMake(crypto.createHash('sha256').update('oldland-wb-chain|' + secret).digest('hex'), n)
     return { id, secret, sim, chain, n, inT: 'r/' + topicOf(secret, 'in') + '/p', outT: 'r/' + topicOf(secret, 'out') + '/s', keys: new Map(), ro: 0, endSent: false, endTicks: 0, gone: 0, wantRoster: true, rosterAt: 0, res: null }
 }
@@ -113,7 +117,7 @@ function publish(E) {
     if (net.pub(E.outT, pkt)) { ST.tx++; ST.txB += pkt.length }
     return true
 }
-const summary = (r) => ({ res: r.res, t: r.t, n: r.n, titles: r.titles, brk: r.brk, rows: r.rows.map((x) => [x.slot, x.tier, Math.round(x.sc * 100), x.dmg, x.res, Math.round(x.bz)]) })
+const summary = (r) => ({ res: r.res, t: r.t, n: r.n, titles: r.titles, brk: r.brk, rows: r.rows.map((x) => [x.slot, x.tier, Math.round(x.sc * 100), x.dmg, x.res, Math.round(x.bz)].concat(r.boss ? [x.bell | 0] : [])), ...(r.boss ? { boss: r.boss, storm: r.storm } : {}) })
 
 async function roster(E) {
     E.wantRoster = false; E.rosterAt = Date.now()
@@ -165,7 +169,7 @@ if (!KEY || !DB) { console.error('需要 WB_KEY 與 --db'); process.exit(1) }
 { // 服務被重啟：4 分鐘內的存檔點＝接回同一場（快照編號往前跳，用戶端沿著金鑰鏈接得上；重啟那幾秒戰鬥時間不走）
     const c = ckLoad()
     if (c) {
-        const E = openEvent(c.id, c.secret, c.sim.C); E.sim = WbSim.load(c.sim, performance.now() / 1000); E.sim.q += HZ * 8; E.full = c.full || null
+        const E = openEvent(c.id, c.secret, c.sim.C); E.sim = simOf(c.sim.C).load(c.sim, performance.now() / 1000); E.sim.q += HZ * 8; E.full = c.full || null
         for (const p of E.sim.pl.values()) E.keys.set(p.s, macKey(playerKey(E.secret, p.s, p.uid)))
         botsBack(E)
         log('ALERT 服務重啟，接回場次', c.id, '中斷', ((Date.now() - c.at) / 1000).toFixed(0), '秒，階段', E.sim.st, '人數', E.sim.pl.size)

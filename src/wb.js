@@ -45,10 +45,13 @@
         let B = null
         const now = () => Date.now() + W.skew
         const acct = () => E.acct()
+        // 聖誕節限定的黑化聖誕老人（src/xmasboss.js）：同一套排程、進場與頻道，場次的 boss 是 'xmas' 時村莊的預告與整個戰場都交給它；沒有那個檔案就完全不影響古龍
+        const XM = window.OLXmasBoss ? window.OLXmasBoss(E, { W, now, sched, phase, omen: () => omen(), poll, fmtLeft: (ms) => fmtLeft(ms), closeCard: () => closeCard(), RIFT, WHY }) : null
+        const isX = () => !!(XM && XM.is())
         // 目前相關的場次時間：{ t0, gather, intro, late, pre, live（伺服器已經有這一場）, kind }
         function sched() {
             const I = W.info; if (!I || !I.on) return null
-            if (I.ev) return { t0: I.ev.t0, gather: I.ev.gather, intro: I.ev.intro, late: I.ev.late, limit: I.ev.limit || 900, pre: I.ev.kind === 'test' ? 600 : I.pre, live: true, kind: I.ev.kind, state: I.ev.state, st: I.ev.st }
+            if (I.ev) return { t0: I.ev.t0, gather: I.ev.gather, intro: I.ev.intro, late: I.ev.late, limit: I.ev.limit || 900, pre: I.ev.kind === 'test' ? 600 : I.pre, live: true, kind: I.ev.kind, state: I.ev.state, st: I.ev.st, boss: I.ev.boss || '' }
             if (!I.next) return null
             return { t0: I.next, gather: 300, intro: 25, late: 600, limit: 900, pre: I.pre, live: false, kind: 'weekly', state: '' }
         }
@@ -114,6 +117,7 @@
             const p = phase(), s = sched(), on = !!s && p !== 'none' && E.state === 'town'
             el.classList.toggle('hidden', !on); if (!on) return
             el.classList.toggle('open', p === 'open')
+            if (isX()) { const hx = XM.chipHtml(p, s); if (el.innerHTML !== hx) el.innerHTML = hx; return }
             const h = p === 'open' ? '血月裂隙已開啟<b>前往廣場</b>' : p === 'shut' ? '血月降臨<b>討伐進行中</b>' : `血月降臨<b>${fmtLeft(s.t0 - now())}</b>`
             if (el.innerHTML !== h) el.innerHTML = h
         }
@@ -121,6 +125,7 @@
         function cardAuto() { const s = sched(), p = phase(); if (!s || (p !== 'pre' && p !== 'open') || E.state !== 'town' || B) return; let k = ''; try { k = localStorage.getItem('ol_wb_card') || '' } catch (e) { } if (k === String(s.t0)) return; try { localStorage.setItem('ol_wb_card', String(s.t0)) } catch (e) { } card(false) }
         function card(manual) {
             const s = sched(); if (!s) return
+            if (isX()) return XM.card(manual)
             closeCard(); art()
             const w = document.createElement('div'); w.id = 'wbCard'
             const I = W.info, tester = I && I.tester
@@ -149,6 +154,7 @@
         const MARKS = [[3600, '血月正在升起——一小時後，古龍將降臨月蝕裂谷。'], [1800, '血月已過中天：30 分鐘後血月裂隙將在村莊廣場開啟。'], [600, '天色轉紅：10 分鐘後血月裂隙開啟。'], [300, '大地在震動……5 分鐘後血月裂隙開啟，請準備回到村莊。'], [0, '血月裂隙已在村莊廣場開啟！走進裂隙，討伐血月古龍。']]
         function marks() {
             const s = sched(); if (!s || B) return
+            if (isX()) { if (!XM.B) XM.marks(s); return }
             const t = now()
             for (const [sec, tx] of MARKS) {
                 const at = s.t0 - sec * 1000, k = s.t0 + ':' + sec
@@ -163,6 +169,7 @@
             poll(false)
             const p = phase(), T = E.town.p
             const near = p === 'open' && Math.hypot(T.x - RIFT.x, (T.y - RIFT.y) * 1.4) < 78
+            if (XM) XM.townTick(isX())
             if (near !== W.near) { W.near = near; E.show('#wbEnter', near && !W.joinBusy); if (near) W.point = false }
             // 活動期間村莊換 BOSS 音樂（招魂師的介面開著時不搶）
             const want = bgmTown() ? 'boss' : 'menu'
@@ -172,6 +179,7 @@
         function town() { stop(); W.at = -1e9; chip(); E.show('#wbEnter', false); W.near = false }
         // 村莊的畫面：天色、血月、落燼、裂隙（世界座標，接在日夜之後畫）
         function townDraw(L, Tp, vw, vh, t) {
+            if (isX()) return XM.townDraw(L, Tp, vw, vh, t)
             const k = omen(), c = E.ctx; if (k <= 0) return
             c.save()
             c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${255 - 30 * k | 0},${255 - 105 * k | 0},${255 - 105 * k | 0})`; c.fillRect(L, Tp, vw, vh)
@@ -214,6 +222,7 @@
         }
         // 進場
         function enter() {
+            if (isX()) return XM.enter()
             if (W.joinBusy || B || !acct()) return
             W.joinBusy = true; E.show('#wbEnter', false); E.banner('踏入血月裂隙…')
             const t0 = Date.now()
@@ -256,6 +265,7 @@
             closeCard(); E.show('#wbChip', false)
         }
         function stop() {
+            if (XM) XM.stop()
             if (B) { const c = E.net(); if (c) c.unsub('r/' + B.outT.slice(2, -2) + '/#') }
             if (B) { E.setZK(1); const G = E.G; if (G) G.camO = null }
             B = null; W.next = null
@@ -1016,6 +1026,9 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
         function menu() { if (!B) return; if (B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開血月降臨？\n離開後可以在進場時間內從裂隙回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
         dom()
-        return { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
+        const api = { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
+        // 黑化聖誕老人的戰場：這些掛點在它的場次裡改由 src/xmasboss.js 處理（古龍的場次原樣不動）
+        if (XM) { api.xm = XM; for (const k of ['setup', 'msg', 'tick', 'ent', 'move', 'hit', 'hold', 'under', 'over', 'list', 'mate', 'top', 'ground', 'clock', 'key', 'menu', 'quit', 'draw']) { const f = api[k]; api[k] = function () { return XM.on(k) ? XM[k].apply(null, arguments) : f.apply(null, arguments) } } }
+        return api
     }
 })()
