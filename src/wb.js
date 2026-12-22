@@ -986,9 +986,8 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
                 c.fillStyle = '#3a2a1c'; c.fillRect(o.x - 26, o.y - 12, 52, 16); c.fillStyle = '#6a4a2c'; c.fillRect(o.x - 6, o.y - 58, 12, 50); c.strokeStyle = '#c9b48a'; c.lineWidth = 5; c.beginPath(); c.arc(o.x, o.y - 52, 34, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); c.strokeStyle = '#e8e0d0'; c.lineWidth = 2; c.beginPath(); c.moveTo(o.x - 32, o.y - 62); c.lineTo(o.x, o.y - 40); c.lineTo(o.x + 32, o.y - 62); c.stroke(); return
             }
             const hidden = B.cin && B.cin.u > 0.1 && B.cin.u < 0.86
-            if (o.lod === 1) { // 簡化的身影：一個帶職業顏色的小人影（不載圖頁、不畫名字）
-                const sp = E.sprOf(E.myCls(), E.mySkin()), act = o.down ? 'death' : o.moving ? 'walk' : 'idle', n = E.nfOf(sp, act)
-                c.globalAlpha = 0.5; E.drawSpr(sp, act, o.dir, o.down ? Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) : Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n, o.x, o.y); c.globalAlpha = 1
+            if (o.lod === 1) { // 簡化的身影（不多載圖頁、不畫名字）：mateLite 畫對方自己的職業
+                E.mateLite(o)
                 if (o.down) { c.font = `bold 11px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText('倒地', o.x, o.y - 70); c.fillStyle = '#ff9a7a'; c.fillText('倒地', o.x, o.y - 70) }
                 return
             }

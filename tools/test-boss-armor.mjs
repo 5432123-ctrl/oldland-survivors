@@ -2,40 +2,15 @@
 //   node tools/test-boss-armor.mjs [--only goblin|crypt|castle|forge] [--port <埠位移，平行跑時錯開>] [--game <另一份 game.js>] [--shots <資料夾>]
 // 只連 localhost（PGlite 記憶體資料庫＋本機伺服器＋無頭瀏覽器）；帳號是本機訪客，結束就消失。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { launch, connect, evaluate } from './cdp.mjs'
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), argv = process.argv.slice(2)
-const opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d }
-const ONLY = opt('only', ''), O = +opt('port', 0), P = { db: 54371 + O, web: 5321 + O, cdp: 9381 + O }, SHOTS = opt('shots', ''), GAME = opt('game', path.join(ROOT, 'src/game.js'))
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), kids = []
-const kill = () => { for (const k of kids) try { k.kill() } catch (_) {} }
-const guard = setTimeout(() => { console.error('逾時'); kill(); process.exit(2) }, 100000)
-const node = (a) => kids.push(spawn(process.execPath, a, { cwd: ROOT, stdio: 'ignore' }))
-const up = async (u) => { for (let i = 0; i < 100; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
+import { evaluate } from './cdp.mjs'
+import { boot, sleep, ROOT } from './page-boot.mjs'
+const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d }
+const ONLY = opt('only', ''), SHOTS = opt('shots', ''), GAME = opt('game', path.join(ROOT, 'src/game.js'))
+let kill = () => {}
 let bad = 0; const ok = (v, t) => { console.log((v ? '  ✓ ' : '  ✗ ') + t); if (!v) bad++ }
 try {
-    node(['tools/pg-mock.mjs', String(P.db)]); node(['server.mjs', String(P.web)])
-    await up(`http://localhost:${P.db}/__state`); await up(`http://localhost:${P.web}/index.html`)
-    kids.push(await launch({ port: P.cdp, profile: fs.mkdtempSync(path.join(os.tmpdir(), 'olarmor-')), w: 1100, h: 700 }))
-    const c = await connect(P.cdp)
-    const cfg = fs.readFileSync(path.join(ROOT, 'src/config.js'), 'utf8').replace(/supabaseUrl:\s*'[^']*'/, `supabaseUrl: 'http://localhost:${P.db}'`).replace(/supabaseKey:\s*'[^']*'/, "supabaseKey: 'mock'")
-    const js = (b) => ({ responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript; charset=utf-8' }], body: Buffer.from(b).toString('base64') })
-    c.on('Fetch.requestPaused', (e) => {
-        const u = new URL(e.request.url), id = { requestId: e.requestId }
-        const q = /\/src\/config\.js$/.test(u.pathname) ? c.send('Fetch.fulfillRequest', { ...id, ...js(cfg) }) : u.pathname === '/src/game.js' ? c.send('Fetch.fulfillRequest', { ...id, ...js(fs.readFileSync(GAME)) })
-            : u.hostname !== 'localhost' ? c.send('Fetch.failRequest', { ...id, errorReason: 'BlockedByClient' }) : c.send('Fetch.continueRequest', id)
-        q.catch(() => {})
-    })
-    await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await c.send('Page.enable')
-    const until = async (x, ms = 25000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await evaluate(c, x).catch(() => false)) return; await sleep(250) } throw new Error('等不到：' + x + '　目前 ' + await evaluate(c, 'window.__game && window.__game.gstate').catch(() => '?')) }
-    await c.send('Page.navigate', { url: `http://localhost:${P.web}/` }); await sleep(2500)
-    if (await evaluate(c, 'window.OL_CONFIG.supabaseUrl') !== `http://localhost:${P.db}`) throw new Error('隔離檢查失敗')
-    await evaluate(c, 'window.OLAccount.signInGuest()'); await until(`window.__game.gstate === 'create'`)
-    await evaluate(c, `(async () => { const g = window.__game; g.crPick('knight'); const i = document.querySelector('#crName'); i.value = '巡路人甲'; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1500)); const b = document.querySelector('#crGo, #crOk, #crStart'); if (b) b.click(); return 1 })()`)
-    await until(`window.__game.gstate === 'town'`); await sleep(2500)
+    const { c, until, kill: k0 } = await boot({ port: +opt('port', 0), files: { 'game.js': GAME } }); kill = k0
     await evaluate(c, `(() => { const g = window.__game
         const mul = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
         // 固定亂數、玩家不動也不出手；mode 1＝每幀命中（擊退 400）＋緩速；攻擊方用另一條亂數，不影響王的決策
@@ -43,7 +18,7 @@ try {
            
             G.enemies.length = 0; G.telegraphs.length = 0; G.pending.length = 0; G.eshots.length = 0; G.fx.length = 0; G.graves = []; G.weapons = {}; G.t = 100; G.boss = null; G.evIdx = 1e9; G.bodies = []; G.k3s = G.k3t = G.k3b = null // 第三章的觀察與王令：每一輪都從頭開始
             G.p.x = 0; G.p.y = 0; G.p.dead = false; Math.random = sim; const tr = []; let stun = 0
-            try { let e; if (type) e = g.spawnEnemy(type, { at: [420, 0] }); else { g.spawnBoss(tier); e = G.boss } e.x = e.hx = G.p.x + 420; e.y = e.hy = G.p.y; const hp = e.hp
+            try { let e; if (type) e = g.spawnEnemy(type, { at: [420, 0] }); else { g.spawnBoss(tier); e = G.boss } e.id = 1000; e.x = e.hx = G.p.x + 420; e.y = e.hy = G.p.y; const hp = e.hp
                 for (let i = 0; i < sec * 60; i++) { G.p.hp = G.p.maxHp = 1e9; G.weapons = {}; G.lvlQueue = 0
                     if (mode) { Math.random = atk; e.slow = 3; g.hitEnemy(e, 1, -1, 0, 400); e.hp = hp; if (e.m) e.m.dmT = 0; if (e.mb) e.mb.dmT = 0; if (e.fk) e.fk.dmT = 0; Math.random = sim }
                     rv = sq(); for (let k = G.enemies.length - 1; k >= 0; k--) if (G.enemies[k] !== e) G.enemies.splice(k, 1)
@@ -77,5 +52,5 @@ try {
     ok(s[0] < 1 && s[1] <= 0, `王自己的破綻仍會停住，時間到恢復（位移 ${s[0].toFixed(1)} px）`)
     }
     console.log(bad ? `失敗 ${bad} 項` : '全部通過')
-} catch (e) { console.error(e); bad++ } finally { clearTimeout(guard); kill() }
+} catch (e) { console.error(e); bad++ } finally { kill() }
 process.exit(bad ? 1 : 0)
