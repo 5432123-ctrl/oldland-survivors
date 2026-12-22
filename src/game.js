@@ -3210,7 +3210,7 @@ const DUNGEONS = [
     // 第四章（2026-12-22 Beta）：測試中（test：只有測試玩家／GM 進得去；伺服器的副本設定只在 Beta 的設定裡）。內容與機制在本檔的〈第四章「凜冬熔爐」〉區段
     //   c4：寒氣、冰柱、地形區域、精英詞綴、環境威脅　pn：每塊地圖物件 1／2／3 個的累積機率（比前三章密）　pf／pex：地形篩選與區域自帶的物件
     //   tex／ptex：跟著難度疊色的區域材質與區域物件　bgm：這個副本自己的戰鬥與王戰音樂
-    { id: 'forge', name: '凜冬熔爐', chap: '第四章・極北', open: true, test: true, need: 'castle', adv: 1, b2: 1, wave: forgeWave, events: FORGE_EVENTS, diffs: FORGE_DIFFS,
+    { id: 'forge', name: '凜冬熔爐', chap: '第四章・極北', open: true, need: 'castle', adv: 1, b2: 1, wave: forgeWave, events: FORGE_EVENTS, diffs: FORGE_DIFFS,
         mobs: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant'], ground: 'forgeGround', floor: FORGE_FLOOR, props: FORGE_PROPS, king: 'fhunt', lord: 'fgiant', elites: FORGE_ELITES, set: 'forge', icon: 'ui/chap-forge.png',
         c4: 1, pn: [0.4, 0.68, 0.78], pf: c4PropOk, pex: c4PropAdd, tex: ['fp_ice', 'fp_ash'], ptex: ['fp_crystal', 'fp_vent'], bgm: { battle: 'fbattle', boss: 'fboss' },
         lore: '墮落之王的王冠上刻著北方的符文。討伐隊循著符文來到極北的冰原——冰層底下，一座遠古巨人的熔爐正在甦醒。' }
@@ -3231,7 +3231,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.20.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）
+const BUILD = '1.21.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
