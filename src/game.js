@@ -22057,7 +22057,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
     $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
-    enterTown, chatLine, noFn, isTester, FONT, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
+    enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
     get G() { return G }, get state() { return state }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }

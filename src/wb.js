@@ -227,7 +227,7 @@
             W.joinBusy = true; E.show('#wbEnter', false); E.banner('踏入血月裂隙…')
             const t0 = Date.now()
             const hg = E.heroG(E.sprOf(E.myCls(), E.mySkin()))
-            Promise.all([E.rpc('wb_join'), art(), E.loadSet('goblin'), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => {
+            Promise.all([E.rpc('wb_join'), art(), E.loadSet(E.wbSet()), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => {
                 ok = ok && a1 && a2
                 W.joinBusy = false
                 if (!r || !r.ok) { E.banner(WHY[(r && r.reason) || 'net'] || WHY.net); poll(true); W.near = false; return }

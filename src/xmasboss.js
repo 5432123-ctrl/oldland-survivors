@@ -101,8 +101,8 @@
             if (W.joinBusy || B || !E.acct()) return
             W.joinBusy = true; E.show('#wbEnter', false); E.banner('踏入永夜雪原…')
             const t0 = Date.now(), hg = E.heroG(E.sprOf(E.myCls(), E.mySkin()))
-            Promise.all([E.rpc('wb_join'), art(), hg ? E.need([hg]) : true]).then(([r, ok, a2]) => {
-                ok = ok && a2; W.joinBusy = false
+            Promise.all([E.rpc('wb_join'), art(), E.loadSet(E.wbSet()), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => { // 戰場借用第一個副本當底（wbGo → startGame(0, 0)），它的素材包沒載好時 startGame 會直接返回——和古龍一樣先載好
+                ok = ok && a1 && a2; W.joinBusy = false
                 if (!r || !r.ok) { E.banner(WHY[(r && r.reason) || 'net'] || WHY.net); K.poll(true); W.near = false; return }
                 if (!ok) { E.banner('素材沒有下載完成，請確認連線後再進入一次'); W.near = false; return }
                 if (r.now) W.skew = r.now + (Date.now() - t0) / 2 - Date.now()

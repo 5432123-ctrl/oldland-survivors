@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 // 黑化聖誕老人（XmasSim）的快轉測試：N 個機器人直接餵模擬（不經網路），檢查階段、每一種招式、合作機制成功與失敗、冰封解救、
 //   貢獻封頂與反作弊、演練同伴、遲到進場、存檔點接回、快照大小、結算形狀，以及「站在任何一個固定位置不動都會被打到」「每個大型圖形都留有安全區」。
 //   node tools/test-xmas-sim.mjs [人數=20] [每人每秒傷害=1640] [--v]
@@ -164,5 +165,13 @@ ok(a.r.rows.reduce((s, r) => s + r.res, 0) > 0, '救援與解凍計入貢獻')
     for (const b of z.bots) if (b.stat != null) { const h = [0, ...b.hits, T]; let g = 0; for (let i = 1; i < h.length; i++) g = Math.max(g, h[i] - h[i - 1]); const q = SPOTS[b.stat]; console.log(`  站著不動・${q[2]}：被打 ${b.hits.length} 次、最長 ${Math.round(g)} 秒沒事`); ok(b.hits.length >= T / 30 && g < 100, `站在${q[2]}不動不安全`, [b.hits.length, Math.round(g)]) }
     console.log('  每種圖形判定瞬間，戰場上最少還有多少安全面積', JSON.stringify(Object.fromEntries(Object.entries(z.safeMin).map(([k, v]) => [k, +(v * 100).toFixed(0) + '%']))))
     for (const k of ['tg', 'gift', 'lane', 'chk']) ok(z.safeMin[k] >= 0.25, `${k}：判定的瞬間至少四分之一的戰場是安全的（看得懂、走得到）`, +(z.safeMin[k] || 0).toFixed(2))
+}
+// 進場前要先載好戰場借用的副本素材包（2026-12-22 事故：永夜雪原少了這一步，選別的副本的帳號 startGame 直接返回、進不去；古龍一直有載）
+{
+    const rd = (f) => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
+    const en = (src) => { const a = src.indexOf("E.rpc('wb_join')"); return src.slice(a, a + 200) }
+    ok(/E\.loadSet\(E\.wbSet\(\)\)/.test(en(rd('xmasboss.js'))), '永夜雪原進場：先載戰場借用的副本素材包')
+    ok(/E\.loadSet\(E\.wbSet\(\)\)/.test(en(rd('wb.js'))), '血月裂隙進場：先載戰場借用的副本素材包')
+    ok(/wbSet: \(\) => DUNGEONS\[0\]\.set/.test(rd('game.js')) && /startGame\(0, 0\)/.test(rd('game.js')), 'wbSet 與 wbGo 用的是同一個副本（第一個）')
 }
 process.exit(fail ? 1 : 0)
