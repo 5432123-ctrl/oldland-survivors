@@ -100,14 +100,15 @@
         if (mech === 'A' && C4) { // 第四章（凜冬熔爐）：同 src/hunt.js 的 mech()——凜冬審判躲進安全點、暴風雪之矛躲到冰柱後、太冷走向熱源
             const H = G.telegraphs.find((t) => t.half && t.t < t.life && (p.x - t.x) * Math.cos(t.a) + (p.y - t.y) * Math.sin(t.a) > -20); if (H) { const ux = Math.cos(H.a), uy = Math.sin(H.a), u = (p.x - H.x) * ux + (p.y - H.y) * uy; return go(p.x - ux * (u + 45), p.y - uy * (u + 45)) } // 霜火天裂：越過裂縫到另一半（只越過一點，第二段才回得來）
             if (C4.safe && C4.safe.pts.length) { let z = null, zd = 1e9; for (const s of C4.safe.pts) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z && zd > 14) return go(z.x, z.y); if (z) { st.hold = true; return true } }
-            const a = b && b.mb && b.mb.act
-            if (a && a.k === 'fstorm' && C4.pil.length) {
-                let best = null, bd = 1e9; for (const o of C4.pil) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd && d < 420 && o.life - o.t > 2) { bd = d; best = o } }
+            const a = b && b.mb && b.mb.act, ga = b && b.fg && b.fg.act
+            const pilK = a && a.k === 'fstorm' ? 420 : a && a.k === 'flunge' && !a.go ? 200 : ga && ga.k === 'charge' && !ga.go ? 240 : 0 // 暴風雪之矛、獵殺突進、熔心巨人的衝撞：躲到冰柱後（讓王撞上冰柱）
+            if (pilK && C4.pil.length) {
+                let best = null, bd = 1e9; for (const o of C4.pil) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd && d < pilK && o.life - o.t > 2) { bd = d; best = o } }
                 if (best) { const dx = best.x - b.x, dy = best.y - b.y, l = Math.hypot(dx, dy) || 1, tx = best.x + dx / l * (best.r + 30), ty = best.y + dy / l * (best.r + 30); if (Math.hypot(tx - p.x, ty - p.y) > 10) return go(tx, ty); st.hold = true; return true }
             }
             if (C4.fr > 60 && !C4.warm && C4.warmPt && !G.telegraphs.some((t) => !t.c && !t.mob && t.t < t.life)) { const o = C4.warmPt, d = Math.hypot(o.x - p.x, o.y - p.y); if (d < 560) return go(o.x, o.y + (o.t.r + 40)) }
             if (C4.frT <= 0 && C4.fr > 80 && p.dashCd <= 0 && p.dashT <= 0) st.dash = true // 寒氣快滿：翻滾抖落冰霜
-            const ER = G.telegraphs.filter((t) => t.k === 5 && t.t < t.life) // 熔爐噴發（同心火環由內往外依序爆發）：內圈炸完就往內走；最內圈先往外一步
+            const ER = ga && ga.k === 'erupt' ? G.telegraphs.filter((t) => t.k === 5 && t.b2 && t.own === b.id && t.t < t.life) : [] // 熔爐噴發（同心火環由內往外依序爆發）：內圈炸完就往內走；最內圈先往外一步
             if (ER.length) {
                 const t0 = ER[0], d = Math.hypot(p.x - t0.x, (p.y - t0.y) / 0.7), mine = ER.find((t) => d >= (t.ri || 0) - 12 && d < t.R + 12)
                 if (mine) {
