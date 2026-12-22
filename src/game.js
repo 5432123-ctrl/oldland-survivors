@@ -1463,19 +1463,19 @@ const CASTLE_EVENTS = [
     { t: 360, fn: () => { banner(nm('lord') + ' 歸來'); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
 const CASTLE_DIFFS = [
-    { id: 'castle', name: '普通', theme: '亡國之夜', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 200, first: 600,
+    { id: 'castle', name: '普通', bh: [1.4, 1.9], theme: '亡國之夜', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [3, 10], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 250, first: 600,
         intro: '踏入失落的王城', lore: '巫妖王倒下後，地底的冥火往北流進了一座被遺忘的王城。百年前，國王戴上詛咒的王冠，整個國家隨他一起死去——而他的軍團至今仍在城牆裡列隊。',
         feats: ['這是第三章：建議完成二轉後再挑戰', '皇家盾衛的正面很硬：繞到側面或背後、或用範圍技攻擊', '詛咒旗手會強化附近的軍團，優先擊倒', '墮落之王會要求「決鬥」：連續躲開三擊，他會跪地認輸、受到的傷害提高'],
         names: { kfoot: '詛咒步兵', kxbow: '王城弩手', klance: '突擊槍兵', kshield: '皇家盾衛', kbanner: '詛咒旗手', kexec: '王城處刑人', fking: '墮落之王', king: '王城處刑人', lord: '墮落之王' },
         bg: '#19161f', sky: '30,16,50', sky0: 0.16, amb: { c: '255,206,130', n: 22 }, tint: null },
     // 困難／地獄：地面與地圖物件疊色、夜色與地面裝飾不同（怪物所有難度共用原始圖）；環境威脅是王家弩砲齊射（CASTLE_ENV）
-    { id: 'castle_hard', name: '困難', theme: '詛咒加冕', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 400, first: 1200,
+    { id: 'castle_hard', name: '困難', bh: [1.7, 1.85], theme: '詛咒加冕', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [5, 21], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 800, first: 1200,
         intro: '詛咒加冕', lore: '王座廳的燭火重新點燃，墮落之王再一次為自己加冕。詛咒爬上每一面城牆，軍團被王冠的意志驅使——數量更多、更耐打，下手也更重。',
         feats: ['精英怪會混在軍團中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '王家弩砲齊射：城牆上的弩砲會沿直線射穿戰場，看到紅色長條就橫向躲開', '處刑人的重擊冷卻更短'],
         names: { kfoot: '加冕步兵', kxbow: '加冕弩手', klance: '加冕槍兵', kshield: '加冕盾衛', kbanner: '加冕旗手', kexec: '加冕處刑人', fking: '加冕之王', king: '加冕處刑人', lord: '加冕之王' },
         bg: '#18131f', sky: '58,12,72', sky0: 0.2, amb: { c: '200,130,255', n: 32 }, decal: 'vrune',
         tint: { ground: [['color', '#2c1a48', 0.42], ['multiply', '#a898c0', 1]], prop: [['color', '#2a1846', 0.3], ['multiply', '#b0a4c8', 1]] } },
-    { id: 'castle_hell', name: '地獄', theme: '王權煉獄', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 800, first: 2400,
+    { id: 'castle_hell', name: '地獄', bh: [1.6, 1.85], theme: '王權煉獄', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [11, 43], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 1600, first: 2400,
         intro: '墜入王權煉獄', lore: '王冠的詛咒燒穿了王城的地基，整座城沉進永不熄滅的煉獄。這裡的軍團只效忠一件事：讓闖入者跪下——這是只留給最強勇者的委託。',
         feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '王家弩砲一次四道，交叉射穿戰場：找到縫隙或翻滾', '處刑人的重擊會引發四道餘震', '終局：處刑人與墮落之王同時降臨'],
         names: { kfoot: '煉獄步兵', kxbow: '煉獄弩手', klance: '煉獄槍兵', kshield: '煉獄盾衛', kbanner: '煉獄旗手', kexec: '煉獄處刑人', fking: '煉獄之王', king: '煉獄處刑人', lord: '煉獄之王' },
@@ -2006,18 +2006,18 @@ const FORGE_EVENTS = [
 ]
 const FORGE_NAMES = (p) => ({ fraid: p + '掠奪者', fwolf: p + '狼人', fbomb: p + '投彈手', fsham: p + '薩滿', ftroll: p + '巨魔', fhunt: p + '獵首者', fgiant: p + '熔心巨人', king: p + '獵首者', lord: p + '熔心巨人' })
 const FORGE_DIFFS = [
-    { id: 'forge', name: '普通', theme: '凜冬之門', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [2, 8], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 200, first: 600,
+    { id: 'forge', name: '普通', bh: [1.3, 1.15], theme: '凜冬之門', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [4, 12], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 300, first: 900,
         intro: '踏入凜冬熔爐', lore: '墮落之王的王冠碎片上，刻著北方的符文。討伐隊循著符文來到極北的冰原——冰層底下，一座遠古巨人的熔爐正在甦醒。王冠，就是在這裡鍛造的。',
         feats: ['這是第四章：建議完成二轉、穿戴失落的王城的裝備再挑戰', '腳下的霜環是寒氣：冰湖上會累積，靠近噴氣孔、火盆或熔岩灰地就會消退；翻滾能抖落冰霜', '霜咒薩滿會用冰鏈保護同伴：擊倒牠，或直接穿過冰鏈把它扯斷', '冰甲巨魔倒下後留下冰柱：躲在冰柱後面，擋得住王的冰矛與吐息'],
         names: { fraid: '霜原掠奪者', fwolf: '霜牙狼人', fbomb: '熔岩投彈手', fsham: '霜咒薩滿', ftroll: '冰甲巨魔', fhunt: '凜冬獵首者', fgiant: '熔心巨人', king: '凜冬獵首者', lord: '熔心巨人' },
         bg: '#1c2430', sky: '18,34,64', sky0: 0.1, amb: null, tint: null },
-    { id: 'forge_hard', name: '困難', theme: '極夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 22, rainN: 3, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 400, first: 1200,
+    { id: 'forge_hard', name: '困難', bh: [1.2, 1], theme: '極夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [6, 26], elite: 0.0019, ech: 0.4, rain: 22, rainN: 3, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 1000, first: 1800,
         intro: '極夜降臨', lore: '太陽沉進冰河之後再也沒有升起。極夜裡，巨人的熔爐燒得更旺，北地的部族被熔爐的心跳驅使——數量更多、更耐打，下手也更重。',
         feats: ['精英怪會帶詞綴（寒霜、熔核、冰殼、迅獵），擊敗有機會掉落戰地寶箱與治癒藥水', '冰河裂隙：冰原會裂開成一道道直線，站到裂隙之間的縫裡（打中會加寒氣）', '熔心巨人的招式更快、冰與火的型態切換更頻繁'],
         names: FORGE_NAMES('極夜'),
         bg: '#141a28', sky: '10,20,52', sky0: 0.16, amb: null,
         tint: { ground: [['color', '#1a2a4a', 0.38], ['multiply', '#a8b6d4', 1]], prop: [['color', '#1a2a4a', 0.28], ['multiply', '#b4c0d8', 1]] } },
-    { id: 'forge_hell', name: '地獄', theme: '霜火天災', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 14, rainN: 4, boss: 0.65, after: 4, twin: false, sup: 0.7, clear: 800, first: 2400,
+    { id: 'forge_hell', name: '地獄', bh: [1.2, 1], theme: '霜火天災', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [13, 53], elite: 0.0028, ech: 0.4, rain: 14, rainN: 4, boss: 0.65, after: 4, twin: false, sup: 0.7, clear: 2000, first: 3600,
         intro: '霜火天災', lore: '熔爐的火燒穿了冰河，冰與火同時從天而降。這裡沒有安全的地方——只有懂得在冰與火之間求生的勇者，才能活著回來。',
         feats: ['精英怪同時帶兩個詞綴', '霜火天災：冰河裂隙（平行或十字）與噴氣孔的噴發輪流出現——熱的地方也不再安全', '熔心巨人生命 25% 以下「霜火融合」：冰與火的招式混用、起手更快'],
         names: FORGE_NAMES('天災'),
@@ -3939,6 +3939,7 @@ const B2 = { pen: 0.3, vis: 1.5, body: 0.62, en: 2, enT: 1, shed: 0.15 }
 let BHIT = 0 // 1：這一擊是 BOSS 技能（減傷穿透）　2：而且翻滾／閃現擋不住
 function bHit(dmg, kind = 'slam', ig = false) { BHIT = ig ? 2 : 1; const r = hitP(dmg, kind); BHIT = 0; return r }
 function b2Init(e) {
+    const bh = G.df.bh && G.df.bh[e.tier === 2 ? 1 : 0]; if (bh) { e.hp *= bh; e.maxHp *= bh } // 難度的王血倍率（固定、不看裝備）：各難度的 hp 倍率是全部怪共用的，王另外校準戰鬥長度
     e.scale *= B2.vis; e.r *= B2.vis; e.cr = e.r * B2.body; e.body = true; e.ghost = false; e.b2x = 0
     ;(G.bodies || (G.bodies = [])).push(e)
     if (e.tier === 2 && !G.arena) { G.arena = true; G.b2hT = -9; G.b2eT = 0; G.pending.push({ t: 1.4, fn: () => cbEv(['⚔ ', ['戰場封鎖', '#ffb36b'], '：不會再有新的敵人出現']) }) }
@@ -3950,6 +3951,7 @@ function b2Sep(e, p, side) {
     const k = (min - d) / d
     if (side) { p.x += dx * k; p.y += dy * k / 1.6 } else { e.x -= dx * k; e.y -= dy * k / 1.6 }
 }
+function b2Hide(e) { const p = G.p, S = SPR[e.d.spr]; if (!S) return false; const k = S.s * e.scale, y = e.y - (e.z || 0); return p.y < e.y && p.y > y - S.ay * k * 0.9 && Math.abs(p.x - e.x) < S.cell * k * 0.3 } // 玩家站在王的圖後面（被擋住）
 function b2Block(p) { if (p.dashT > 0 || p.dead) return; for (const e of G.bodies) if (e.hp > 0 && !e.ghost) b2Sep(e, p, 1) }
 function b2Tick(dt) {
     if (G.bodies.some((e) => !(e.hp > 0))) G.bodies = G.bodies.filter((e) => e.hp > 0)
@@ -18536,7 +18538,10 @@ function render() {
             if (d.guard && !G.ghost) shieldArc(o)
             if (o.fren > 0) { ctx.fillStyle = 'rgba(255,70,40,0.3)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.35, o.r * 0.6, 0, 0, TAU); ctx.fill() } // 國王號令：被激勵的部下
             if (o.elite) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.6, o.r * 0.7, 0, 0, TAU); ctx.fill() }
+            const ocl = o.body && !G.ghost && b2Hide(o) // 第三、四章：放大的王擋住站在牠後面的玩家 → 王半透明（同地圖物件）
+            if (ocl) ctx.globalAlpha = 0.45
             drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale)
+            if (ocl) ctx.globalAlpha = 1
             if (d.raid) MPB().over(o); else if (d.ai === 'lich') lichOver(o); else if (d.ai === 'fking') fkOver(o); else if (d.ai === 'fgiant') fgOver(o); else if (d.mb) mbOver(o); else if (d.boss) lordOver(o)
             if (o.burn > 0 || o.slow > 0 || o.freeze > 0) ctx.imageSmoothingEnabled = true
             if (o.burn > 0) { // 燃燒中

@@ -250,6 +250,7 @@
         // 壓迫感（王戰的節奏）：王登場後，王與小王建立的危險預警（不含小怪 mob、藍色安全區 c 1）——
         //   tgN 個數、forced 建立當下玩家就在範圍裡（不移動就會被打中）的個數、up 玩家站在危險預警裡的時間比例、
         //   dist 王與玩家的平均距離、act 王在出招（起手＋收招）的時間比例、stun 王暈眩的時間比例、gap 兩次出招開始的平均間隔
+        const bt = new Map()
         const PR = () => ({ on: false, t: 0, tgN: 0, forced: 0, up: 0, dist: 0, act: 0, stun: 0, starts: 0, lastAct: null, kinds: {} }), pr = PR(), pm = PR() // pr 終局王登場後、pm 小王階段（還沒有終局王）
         const inTg = (t) => { if (g.tgHitAt) return g.tgHitAt(t, p.x, p.y); const dx = p.x - t.x, dy = p.y - t.y
             if (t.k === 2) { const ca = Math.cos(t.a), sa = Math.sin(t.a), u = dx * ca + dy * sa, v = -dx * sa + dy * ca; return u >= 0 && u <= t.len && Math.abs(v) <= t.w }
@@ -276,6 +277,7 @@
                     if (G.vortex && !bs.vx) { bs.vx = G.vortex; bs.vort++ }
                     if (bs.vx && !G.vortex) { const v = bs.vx; if (v.t >= v.life - 0.05 && Math.hypot(p.x - v.x, (p.y - v.y) / 0.7) < g.VORTEX.core) bs.vortHit++; bs.vx = null }
                 }
+                for (const e of G.enemies) if (e.d.boss && !e.sum) { let r = bt.get(e); if (!r) bt.set(e, (r = { tier: e.tier | 0, max: e.maxHp, t: 0, dmg: 0 })); if (e.hp > 0) r.t += dt; r.dmg = Math.max(r.dmg, r.max - Math.max(0, e.hp)) } // 每隻王：存活秒數與受到的傷害（估計擊殺時間＝生命 ÷ 對牠的每秒傷害，陣亡的場次也估得出來）
                 const Bm = !B && G.boss && G.boss.mb && G.boss.hp > 0 ? G.boss : null
                 for (const [q, X] of [[pr, B && B.hp > 0 ? B : null], [pm, Bm]]) { // 壓迫感
                     if (!X) { q.on = false; continue }
@@ -312,6 +314,7 @@
         void have0
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
         for (const [q, n] of [[pr, 'pr'], [pm, 'pm']]) if (q.t > 1) { const mn = q.t / 60; Object.assign(row, { [n + 'Min']: +mn.toFixed(2), [n + 'Tg']: +(q.tgN / mn).toFixed(1), [n + 'Forced']: +(q.forced / mn).toFixed(1), [n + 'Up']: +(q.up / q.t).toFixed(2), [n + 'Dist']: Math.round(q.dist / q.t), [n + 'Act']: +(q.act / q.t).toFixed(2), [n + 'Stun']: +(q.stun / q.t).toFixed(2), [n + 'Gap']: q.starts ? +(q.t / q.starts).toFixed(2) : 0, [n + 'Kinds']: JSON.stringify(q.kinds) }) }
+        { const est = (tr) => { const L = [...bt.values()].filter((r) => r.tier === tr); if (!L.length) return null; return L.map((r) => r.dmg >= r.max - 1 ? Math.round(r.t) : r.dmg > 0 && r.t > 3 ? -Math.round(r.max / (r.dmg / r.t)) : null) }; row.ttkK = est(1); row.ttkL = est(2); row.hpK = [...bt.values()].filter((r) => r.tier === 1).map((r) => Math.round(r.max)); row.hpL = [...bt.values()].filter((r) => r.tier === 2).map((r) => Math.round(r.max)) } // ttk：正數＝實際擊殺秒數；負數＝沒打死，依每秒傷害估計的擊殺秒數
         Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossBy: JSON.stringify(bs.by), mbBy: JSON.stringify(bs.mbBy), bigBy: JSON.stringify(bs.bigBy), bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
         if (bs.k3By) Object.assign(row, { k3By: JSON.stringify(bs.k3By), k3Max: JSON.stringify(bs.k3Max) }) // 第三章
         // 放棄這一場（不結算）：回城鎮

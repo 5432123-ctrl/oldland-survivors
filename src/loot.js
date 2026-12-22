@@ -538,7 +538,9 @@ CFG.items.shard = { q: 2 }; CFG.items.bstone = { q: 3 }; CFG.stack.shard = 999; 
 CFG.kn = { k: GEAR_K, tf: ['gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], test: false } // v1.16.0 正式公開
 CFG.dg.castle = {
     pre: 'k_', all: [], nd: 3, need: 'crypt',
-    coin: [10, 20, 40], clear: [200, 400, 800], first: [600, 1200, 2400],
+    // 2026-12-22 T-BOSS（創辦人：第三章金幣比前兩章少）：每枚金幣價值 ×1.3～1.35（用戶端 cv）、通關獎勵 250／800／1600、上限倍率跟著提高；
+    //   只在 Beta（loot_beta）。p0＝正式設定（loot）沿用的公開數值，tools/gen-loot-sql.mjs 產生正式設定時換回來（BOSS 改造公開時刪掉 p0）
+    coin: [13, 26, 54], clear: [250, 800, 1600], first: [600, 1200, 2400], p0: { coin: [10, 20, 40], clear: [200, 400, 800] },
     spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
     sc: [1, 3, 4], sf: 3, se: [0.2, 0.15, 0.08], sb: [0, 0, 0],
     // 第三章 JOB 倍率。v1.16.0 公開時 1.2（第二章 1.1 再 +0.1）；2026-12-13 Beta 改 1.5：王城的通關率低、藥水花費高，1.2 時每小時有效 JOB 只比墓穴多 4～11%，
@@ -584,7 +586,8 @@ CFG.dg.castle = {
 CFG.fn = { k: GEAR_F, tf: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant'], dg: 'forge', test: true }
 CFG.dg.forge = {
     pre: 'f_', all: [], nd: 3, need: 'castle', sf1: 1,
-    coin: [10, 20, 40], clear: [200, 400, 800], first: [600, 1200, 2400],
+    // 2026-12-22 T-BOSS（越難越多金幣）：約第三章新數值的 1.2 倍（每枚金幣價值、通關、首次通關）
+    coin: [16, 32, 66], clear: [300, 1000, 2000], first: [900, 1800, 3600],
     spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
     sc: [1, 3, 4], sf: 3, se: [0.2, 0.15, 0.08], sb: [0, 0, 0],
     // 第四章 JOB 倍率 1.7（第三章 1.5）：通關率與藥水花費要用 Beta 實測再評估（待辦）
