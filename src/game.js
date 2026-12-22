@@ -361,6 +361,7 @@ const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40, runat
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
 // directions: down, down-left, left, up-left, up, up-right, right, down-right
 const nfOf = (key, act) => (SPR[key].nf || NF)[act]
+const KFLASH = { t: 0.08, cd: 0.28, al: 0.55 } // 王的命中閃光：長度、最短間隔（秒）、亮度
 const dirOf = (vx, vy) => (Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) + 14) % 8
 function drawSpr(key, act, dir, frame, x, y, scale = 1) {
     const d = SPR[key]; if (!d) return
@@ -369,6 +370,17 @@ function drawSpr(key, act, dir, frame, x, y, scale = 1) {
 }
 // 角色圖集某個動作的第幾格（idx）
 const sprIdx = (key, act, dir, frame) => { const d = SPR[key], k = d.split ? key + '_' + act : key; return ((d.split ? 0 : ROW[act]) + dir) * ATL[k].cols + frame }
+
+// 世界 BOSS 的簡化隊友（人多或畫面吃力時的遠處隊友）：對方的職業圖已經在記憶體裡就照畫；沒有就畫一個職業顏色的小人，不多載圖頁。
+//   不能拿自己的職業圖來代替：滿場半透明的自己看起來就是「殘影」（2026-12-22 創辦人回報）
+function mateLite(o) {
+    const spr = sprOf(o.cls, o.skin), g = heroG(spr)
+    if (g && PG[g]) { const act = o.down ? 'death' : o.moving ? 'walk' : 'idle', n = nfOf(spr, act); drawSpr(spr, act, o.dir, o.down ? Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) : Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n, o.x, o.y); return }
+    const y = o.y - (o.moving ? Math.abs(Math.sin(o.at * 9)) * 3 : 0), el = (x, y, a, b, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, a, b, 0, 0, TAU); ctx.fill() }, col = CLASSES[o.cls].c || '#9fb4d0'
+    el(o.x, o.y, 13, 5, 'rgba(0,0,0,0.35)')
+    if (o.down) { el(o.x, o.y - 6, 19, 7, '#14121c'); el(o.x, o.y - 6, 17, 5, col); return }
+    el(o.x, y - 18, 11, 17, '#14121c'); el(o.x, y - 18, 9, 15, col); el(o.x, y - 40, 9, 9, '#14121c'); el(o.x, y - 40, 7, 7, '#e8c8a4')
+}
 
 // 騎士技能動畫（素材包/特效/騎士：角色連同特效一起畫好的整套動畫）：圖格寬高、每列幀數、腳底錨點、播放秒數、rows = 8 方向各一列（否則整張依序排）
 const KSK = {
@@ -620,7 +632,7 @@ const WEAPONS = {
     // 魔導士（法師二轉）
     aorb: { cls: 'archmage', name: '元素法球', g: '元', c: '#ffb070', desc: ['依序射出火、冰、雷三種追蹤法球：火球爆裂並點燃、冰球爆裂並緩速、雷球命中後連鎖到附近一個敵人；每一顆都在敵人身上烙下該元素的印記'] },
     atorn: { cls: 'archmage', job: true, name: '炎爆龍捲', g: '捲', c: '#ff7a1a', desc: ['在敵群中捲起火焰龍捲 3.5 秒：追著敵人緩緩移動、把敵人吸進來灼燒並烙下火印，結束時爆炸'] },
-    azero: { cls: 'archmage', job: true, name: '絕對零度', g: '凍', c: '#8fe4ff', desc: ['蓄力片刻後以自己為中心爆發極寒：凍結周圍的一般敵人、緩速精英與王並烙下冰印，留下 3 秒冰霜領域；自己獲得 2 秒冰甲（受到的傷害 -20%）'] },
+    azero: { cls: 'archmage', job: true, name: '絕對零度', g: '凍', c: '#8fe4ff', desc: ['蓄力片刻後以自己為中心爆發極寒：凍結周圍的一般敵人、緩速精英，並對精英與王烙下冰印，留下 3 秒冰霜領域；自己獲得 2 秒冰甲（受到的傷害 -20%）'] },
     athun: { cls: 'archmage', job: true, name: '雷霆結界', g: '雷', c: '#ffe27a', desc: ['在強敵或敵群上展開雷霆結界 4 秒，落雷不斷打擊結界裡的敵人（每道再連鎖到一個敵人）並烙下雷印'] },
     astar: { cls: 'archmage', job: true, name: '元素隕星', g: '星', c: '#d8a8ff', desc: ['詠唱 1.2 秒，召喚纏繞火、冰、雷的巨大隕星砸向最強的敵人：大範圍重創，並同時烙下三種元素印記——在印記滿身的敵群上引發連環元素反應'] },
     // 咒術師（法師二轉）
@@ -645,7 +657,7 @@ const WEAPONS = {
     bbow: { cls: 'bloodarcher', name: '血棘箭', g: '棘', c: '#ff6a7a', desc: ['向最近的敵人射出血棘箭，種下 1 根血棘並取回一點血債；每第 4 發是付出 2% 生命的「血噬箭」：260% 傷害、貫穿 3 個敵人，命中時爆開並種下 2 根血棘'] },
     brecall: { cls: 'bloodarcher', job: true, name: '萬棘歸心', g: '歸', c: '#ff4a6a', desc: ['把附近敵人身上的血棘全部拔回來：每根血棘都造成傷害並取回血債（附近沒有血棘時，改為扇形射出 6 支血棘箭）'] },
     bsac: { cls: 'bloodarcher', job: true, name: '血祭連射', g: '祭', c: '#ff3a4a', desc: ['付出 6% 生命，0.6 秒內向視野內的敵人連射 10 支追蹤的血箭；付出的生命越多，血箭越強（生命 20% 以下時不付出，威力較弱；首領在場時是 35%）'] },
-    bchain: { cls: 'bloodarcher', job: true, name: '血縛之鏈', g: '縛', c: '#c0203a', desc: ['以血之鎖鏈鉤住最強的敵人 4 秒：緩速、每 0.5 秒汲取傷害並取回血債；鎖鏈上的其他敵人也會被割傷'] },
+    bchain: { cls: 'bloodarcher', job: true, name: '血縛之鏈', g: '縛', c: '#c0203a', desc: ['以血之鎖鏈鉤住最強的敵人 4 秒：緩速（王不受影響）、每 0.5 秒汲取傷害並取回血債；鎖鏈上的其他敵人也會被割傷'] },
     bcomet: { cls: 'bloodarcher', job: true, name: '緋紅彗星', g: '彗', c: '#ff2a4a', desc: ['付出 10% 生命蓄力 0.7 秒，化為血之彗星貫穿直線上的所有敵人，並留下 3 秒血河（河上的敵人持續受傷，並為你取回血債）'] },
     // 劍豪（武士二轉）
     kblade: { cls: 'kensei', name: '流光三連', g: '流', c: '#8fd0ff', desc: ['向最近的敵人連續斬出三段：一、二段是左右交錯的快斬，第三段斬出貫穿 5 個敵人的劍閃並補 1 點心眼。瞬步之後、收刀 1.2 秒後的第一刀是「居合」：必定暴擊、範圍更大、傷害 +80%（武士的疾風劍精通同樣生效）'] },
@@ -2326,7 +2338,7 @@ function c4Air() {
             if (f.oy) c4Mouth(f.x, f.y, f.oy, ang, al) // 火柱從巨人的嘴噴出
         } else if (f.type === 'fswp') { // 霜鎚橫掃、迴旋斬：沿扇形掃過去的月牙刀光（後段漸淡、前緣白亮）＋往外飛的冰屑（s：揮的方向）
             const k = Math.min(1, f.t / f.life), u = Math.min(1, k * 2.2), s = f.s || 1, a0 = f.a - s * f.arc, sw = 2 * f.arc * u, R = f.R, fade = 1 - k * k, N = 12
-            ctx.save(); ctx.translate(f.x, f.y - (f.oy || 28)); ctx.scale(1, 0.7); ctx.globalCompositeOperation = 'lighter' // oy：揮刀的高度（王的體型 ×1.5）
+            ctx.save(); ctx.translate(f.x, f.y - (f.oy || 28)); ctx.scale(1, 0.7); ctx.globalCompositeOperation = 'lighter' // oy：揮刀的高度（跟著王的體型）
             for (let i = 0; i < N; i++) { const q0 = a0 + s * sw * (i / N), q1 = a0 + s * sw * ((i + 1) / N), al = Math.pow((i + 1) / N, 1.4) * 0.9 * fade; ctx.fillStyle = `rgba(175,225,255,${al})`; ctx.beginPath(); ctx.arc(0, 0, R * 1.02, Math.min(q0, q1), Math.max(q0, q1)); ctx.arc(0, 0, R * 0.32, Math.max(q0, q1), Math.min(q0, q1), true); ctx.closePath(); ctx.fill() }
             const e = a0 + s * sw, ce = Math.cos(e), se = Math.sin(e)
             ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(ce * R * 0.4, se * R * 0.4); ctx.lineTo(ce * R * 1.08, se * R * 1.08); ctx.stroke()
@@ -2488,7 +2500,7 @@ function fhAI(e, dt, d, dx, dy) {
     if (!m.sum && e.hp < e.maxHp * 0.5) { mbSummon(e); m.hunt = 1; m.cd = Math.max(m.cd, 1); m.pk = Math.min(m.pk, 5); banner('獵殺時刻：' + D.say); m.why = '獵殺時刻' }
     m.cd -= dt
     if (m.cd <= 0 && !p.dead) { fhPick(e, m, D, d, i); if (m.act) return [0, 0] }
-    const mv = e.spd * (e.slow > 0 ? 0.45 : 1) // 移動：保持中距離、繞著玩家走；拉開距離時加速追上
+    const mv = e.spd * slowK(e, 0.45) // 移動：保持中距離、繞著玩家走；拉開距離時加速追上
     if ((m.sideT -= dt) <= 0) { m.sideT = rnd(2.2, 3.6); e.side = -e.side }
     if (d < D.keep[0]) return [(-dx / d) * mv, (-dy / d) * mv]
     if (d > D.keep[1]) return [(dx / d) * mv * D.run, (dy / d) * mv * D.run]
@@ -2766,7 +2778,7 @@ function fgAI(e, dt, d, dx, dy, vx, vy) {
     return m.act ? [0, 0] : fgMove(e, m, d, dx, dy)
 }
 function fgMove(e, m, d, dx, dy) { // 拉開距離時大步追上
-    const mv = e.spd * (d > FGI.run.far ? FGI.run.k : 1) * (e.slow > 0 ? 0.6 : 1), stop = m.st === 'fire' ? 150 : 110
+    const mv = e.spd * (d > FGI.run.far ? FGI.run.k : 1) * slowK(e, 0.6), stop = m.st === 'fire' ? 150 : 110
     if (d < stop) return [0, 0]
     e.dir = dirOf(dx, dy); return [(dx / d) * mv, (dy / d) * mv]
 }
@@ -3231,7 +3243,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.22.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）
+const BUILD = '1.22.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3928,7 +3940,7 @@ function hazard(x, y, R, life, dmg, o = {}) {
 }
 // ═════════ 第三、四章 BOSS 戰鬥系統（2026-12-22，T-BOSS：創辦人授權的 BOSS 戰改造）═════════
 // 副本設定 b2: 1 的王（王城、凜冬熔爐的小王與終局王）套用：
-//   ・體型：外觀與受擊範圍 ×vis；另有比外觀小的碰撞身體（cr）：玩家走不進王的身體、王也推不動玩家（不會被王擠進障礙物卡死）。
+//   ・體型：外觀與受擊範圍 ×vis（2026-12-22 使用者定案 1.5 → 1.25）；另有比外觀小的碰撞身體（cr）：玩家走不進王的身體、王也推不動玩家（不會被王擠進障礙物卡死）。
 //     翻滾／閃現期間可以穿過王（無敵幀的價值）；王的衝鋒、跳躍設 e.ghost 時也穿過玩家，傷害只看預警
 //   ・王的身體沒有碰觸傷害：傷害一律來自有預警的招式（近身也是短預警的普通攻擊）
 //   ・BOSS 技能的傷害走 bHit／b2Atk：減傷穿透 pen＝無視玩家「百分比減傷」的 30%（減傷 40% → 只算 28%），不是扣 30 個百分點；固定防禦照舊
@@ -3936,7 +3948,7 @@ function hazard(x, y, R, life, dmg, o = {}) {
 //   ・獨立戰場：終局王登場後不再自然出怪（場上的怪保留，王自己的招式仍可召喚），環境威脅也交給王的招式
 //     能量：持續攻擊終局王（1 秒內打中過）時，每 enT 秒給 en 隻一般怪的擊殺能量——和擊殺共用每秒上限（enKill），不會比有怪時多
 //     戰場經驗：終局王每掉 10% 生命，身上崩落一圈經驗寶石（合計約 shed × 目前升級所需）：王戰中仍能升級、選卡（不是永久資源）
-const B2 = { pen: 0.3, vis: 1.5, body: 0.62, en: 2, enT: 1, shed: 0.15 }
+const B2 = { pen: 0.3, vis: 1.25, body: 0.62, en: 2, enT: 1, shed: 0.15 }
 let BHIT = 0 // 1：這一擊是 BOSS 技能（減傷穿透）　2：而且翻滾／閃現擋不住
 function bHit(dmg, kind = 'slam', ig = false) { BHIT = ig ? 2 : 1; const r = hitP(dmg, kind); BHIT = 0; return r }
 function b2Init(e) {
@@ -4734,6 +4746,9 @@ function dkLeech(v) { if (!(v > 0) || !(G.ls > 0)) return 0; const h = Math.min(
 function dkPay(pct) { const p = G.p, c = Math.max(0, Math.min(Math.floor(p.hp * pct), Math.floor(p.hp) - 1)); if (c > 0) { p.hp -= c; if (G.ovT > 0) G.moonPaid = (G.moonPaid || 0) + c; addNum(p.x + 18, p.y - 44, '-' + c, '#ff5a5a') } return c }
 // 二轉專屬普攻的共通倍率：一轉的「劍術精通」、覺醒的普攻加成照樣生效 × 這招自己的精通／極意
 const bwX = (k) => (1 + 0.08 * J('kp_sword')) * awBa() * jm(k)
+// 霸體（2026-12-22 使用者確立）：王不受任何影響行動的負面效果——緩速、凍結、暈眩、擊退、牽引、威壓、挑釁都沒有作用；只有王自己的破綻機制（e.stun）會讓牠停下來。
+//   緩速的標記（e.slow）仍然留在王身上，只用來判斷「對凍結／緩速敵人增傷」這類傷害條件；燃燒、流血、咒印、易傷等傷害類效果照常。移動速度一律用 slowK 算，不要直接讀 e.slow。
+const slowK = (e, k) => (e.slow > 0 && !e.d.boss ? k : 1)
 const stunE = (e, t) => { if (t > 0 && !e.d.boss && !e.elite) e.freeze = Math.max(e.freeze, t) } // 震懾：只對一般敵人
 const ultBase = () => 7 + G.p.pl * 0.7 + (G.weapons[G.C.start] || 1) * 0.9 // 鬥氣技每跳的基礎傷害（和迴旋斬相同）
 function ultOpen(name, dur) { CB.ult = name; const p = G.p; G.fury = 0; G.ovC = 0; if (p.dead) return false; G.ovN++; G.ovNeed = OV_X * Math.min(120, 30 + G.ovN * 12); G.ovMax = G.ovT = dur; G.ovBolt = 0.3; p.skT = 0; banner(name); G.shake = Math.max(G.shake, 10); return true }
@@ -8195,7 +8210,7 @@ function updateEnemies(dt) {
         }
         let dx = p.x - e.x, dy = p.y - e.y; const d = hyp(dx, dy) || 1
         if (d > far && !e.d.boss && !e.d.still && !e.d.raid) { if (e.fixed) { e.hp = 0; G.enemies.splice(i, 1); continue } const [nx, ny] = ringPos(viewR()); e.x = e.hx = nx; e.y = e.hy = ny; continue }
-        let mv = e.spd * (e.slow > 0 ? 0.45 : 1); if (e.fren > 0) { e.fren -= dt; mv *= 1.3 } // 國王號令：附近的部下短時間加速
+        let mv = e.spd * slowK(e, 0.45); if (e.fren > 0) { e.fren -= dt; mv *= 1.3 } // 國王號令：附近的部下短時間加速
         if (e.awe > G.t) mv *= e.aweK // 威壓／血海（修羅）：身邊的一般敵人變慢
         if (e.bnr > G.t) mv *= 1.15 // 詛咒軍旗的光環：移動 +15%
         if (e.d.banner && (e.bnT -= dt) <= 0) { e.bnT = 0.5; for (const o of G.enemies) if (o !== e && o.hp > 0 && !o.d.boss && hyp(o.x - e.x, o.y - e.y) < BANNER_R) o.bnr = G.t + 0.8 } // 詛咒旗手：每 0.5 秒刷新附近怪物的光環
@@ -8357,7 +8372,7 @@ function mbAI(e, dt, d, dx, dy, vx, vy) {
     if (e.d.mb === 'gmage') { if (d < 150) m.near += dt; else m.near = Math.max(0, m.near - dt * 0.6) }
     if (m.cd <= 0 && !p.dead) { mbPick(e, m, D, d, dx, dy); if (m.act) return [0, 0] }
     // 移動：法師保持距離、繞著玩家走；守墓人與處刑人逼近
-    const mv = e.spd * (e.slow > 0 ? 0.45 : 1)
+    const mv = e.spd * slowK(e, 0.45)
     if (D.keep) { // 保持距離：奧術法師、凜冬獵首者
         if ((m.sideT -= dt) <= 0) { m.sideT = rnd(2.2, 3.6); e.side = -e.side }
         if (d < D.keep[0]) return [(-dx / d) * mv, (-dy / d) * mv]
@@ -8658,7 +8673,7 @@ function k3Say(e, m, k, pri) { const r = gkSay(e, m, k, pri); if (r && G.say) G.
 function k3Pose(e, a, w) { a.p0 = a.t; a.pw = w; e.state = 'wind'; e.windLen = Math.max(0.05, w); e.stT = 0 }
 function k3Swing(e, a) { a.p0 = a.t; a.pw = 0; e.state = 'recover'; e.stT = 0 }
 function k3Anim(e, a) { e.stT = a.pw ? Math.min(a.t - a.p0, a.pw) : a.t - a.p0 }
-const k3r = (o) => (!G.ghost && o.body ? B2.vis : 1) // 第三、四章的王放大 1.5 倍：頭頂的標示跟著放大（觀戰端的影子沒有放大）
+const k3r = (o) => (!G.ghost && o.body ? B2.vis : 1) // 第三、四章的王放大（B2.vis）：頭頂的標示跟著放大（觀戰端的影子沒有放大）
 
 // ── 王城處刑人（第三章小王）：沉重、壓迫；懲罰「站著不動」與「拉開距離」；棋盤與直線
 //   處刑橫斬（近身扇形；困難起反手再一刀，對準玩家「現在」的位置）
@@ -8713,7 +8728,7 @@ function kxTime(e, m) { // 生命 50%：召集衛兵＋處刑時刻
 }
 function kxMove(e, m, d, dx, dy) {
     const p = G.p, cr = e.cr || e.r, o = m.pal && m.pal.hp > 0 ? m.pal : null, oa = o && k3Act(o), L = G.k3t.lane
-    let mv = e.spd * (e.slow > 0 ? 0.6 : 1) * (m.time ? KX.time.spd : 1) * (m.rev ? K3.rev.spd : 1), tx = 0, ty = 0
+    let mv = e.spd * slowK(e, 0.6) * (m.time ? KX.time.spd : 1) * (m.rev ? K3.rev.spd : 1), tx = 0, ty = 0
     if (L && L.by && !L.ready && G.t < L.until) { tx = L.ex; ty = L.ey } // 王令列陣中：走到通道的一端（列陣結束就順著通道擲斧）
     else if (oa && oa.k === 'duel' && G.duel) { const R = G.duel, ux = e.x - R.x, uy = e.y - R.y, l = Math.hypot(ux, uy) || 1; if (l < R.R + 70) { tx = R.x + ux / l * (R.R + 90); ty = R.y + uy / l * (R.R + 90) } else { e.dir = dirOf(dx, dy); return [0, 0] } } // 決鬥：退到槍陣外面看
     else if (oa && oa.big && oa.st !== 2) { const ux = p.x - o.x, uy = p.y - o.y, l = Math.hypot(ux, uy) || 1; tx = p.x + ux / l * K3.flank; ty = p.y + uy / l * K3.flank * 0.75 } // 搭檔放大招：繞到玩家的另一側（夾擊）
@@ -8982,7 +8997,7 @@ function fkAI(e, dt, d, dx, dy) {
     return m.act ? [0, 0] : fkMove(e, m, d, dx, dy)
 }
 function fkMove(e, m, d, dx, dy) { // 主動逼近（停在碰撞身體外一點點：近戰打得到）；距離拉開時大步追上
-    let mv = e.spd * m.P.spd * (e.slow > 0 ? 0.6 : 1) * (m.rev ? K3.rev.spd : 1)
+    let mv = e.spd * m.P.spd * slowK(e, 0.6) * (m.rev ? K3.rev.spd : 1)
     const stop = (e.cr || e.r) + (m.pk === 'schemer' ? 140 : FK.stop)
     if (d < stop) return [0, 0]
     if (d > FK.run) mv *= FK.runK
@@ -9185,7 +9200,7 @@ function drawDuel() {
     }
     ctx.restore(); ctx.globalAlpha = 1
 }
-// 墮落之王的狀態：虛弱、近衛的鎖鏈、對話泡泡的位置（王放大 1.5 倍：位置乘 k3r）
+// 墮落之王的狀態：虛弱、近衛的鎖鏈、對話泡泡的位置（王有放大：位置乘 k3r）
 const fkVu = (o) => (G.ghost ? !!(G.boss && G.boss.vu) : o.vuln > 0)
 function fkUnder(o) {
     if (G.ghost || !o.fk || !o.fk.gN) return
@@ -18021,7 +18036,7 @@ function specSend(stc) {
     const putE = (e, isDead) => {
         dv.setUint16(o, e.id); dv.setInt16(o + 2, i16(e.x - px)); dv.setInt16(o + 4, i16(e.y - py))
         const ti = ETK.indexOf(e.type)
-        u8[o + 6] = (ti & 7) | (e.dir << 3) | (e.elite ? 64 : 0) | (e.hurt > 0 ? 128 : 0)
+        u8[o + 6] = (ti & 7) | (e.dir << 3) | (e.elite ? 64 : 0) | ((e.d.boss && !e.d.raid ? e.stun > 0 : e.hurt > 0) ? 128 : 0)
         u8[o + 7] = (e.state === 'wind' ? 1 : e.state === 'recover' ? 2 : e.atk > 0 ? 3 : 0) | (e.slow > 0 ? 4 : 0) | (e.tier === 2 ? 8 : 0) | (isDead ? 16 : 0) | (e.freeze > 0 ? 32 : 0) | (e.burn > 0 ? 64 : 0) | (ti & 8 ? 128 : 0)
         u8[o + 8] = clamp(Math.round((e.hp / e.maxHp) * 255), 0, 255); o += 9
     }
@@ -18553,7 +18568,9 @@ function render() {
             if (!d.spr) { drawPhyl(o); continue }
             const na = SPR[d.spr].nf ? SPR[d.spr].nf.attack : 6, nw = nfOf(d.spr, 'walk'), half = na >> 1 // 8 幀的攻擊：前半蓄力、後半出手
             let act = 'walk', fr = Math.floor(o.at * (d.spr === 'rabbit' ? 12 : 8) * nw / 6) % nw
-            if (o.hurt > 0) { act = 'hurt'; fr = 1 }
+            // 王（霸體）：被打中照常播走路與攻擊，只閃一下白光；受擊動作只留給破綻（e.stun）。觀戰端收到的受擊位元對王來說就是破綻；團本王由 raid.js 決定
+            const bs = d.boss && !d.raid && !G.ghost
+            if (bs ? o.stun > 0 : o.hurt > 0) { act = 'hurt'; fr = 1 }
             else if (o.idle) { act = 'idle'; const ni = nfOf(d.spr, 'idle'); fr = Math.floor(o.at * ni * 1.25) % ni } // 團本開場：王原地待機
             else if (o.state === 'wind') { act = 'attack'; fr = Math.min(half - 1, Math.floor((o.stT / o.windLen) * half)) }
             else if (o.state === 'recover') { act = 'attack'; fr = Math.min(na - 1, half + Math.floor(o.stT / (0.5 / (na - half)))) }
@@ -18567,6 +18584,10 @@ function render() {
             const ocl = o.body && !G.ghost && b2Hide(o) // 第三、四章：放大的王擋住站在牠後面的玩家 → 王半透明（同地圖物件）
             if (ocl) ctx.globalAlpha = 0.45
             drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale)
+            if (bs && o.hurt > 0 && !(o.stun > 0)) { // 命中閃光：每 KFLASH.cd 秒最多一次，連續命中時不會一直發白、蓋掉出招動作
+                if (!(o.at - o.hfA < KFLASH.cd)) o.hfA = o.at
+                if (o.at - o.hfA < KFLASH.t) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = KFLASH.al * (ocl ? 0.45 : 1); drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' }
+            }
             if (ocl) ctx.globalAlpha = 1
             if (d.raid) MPB().over(o); else if (d.ai === 'lich') lichOver(o); else if (d.ai === 'fking') fkOver(o); else if (d.ai === 'fgiant') fgOver(o); else if (d.mb) mbOver(o); else if (d.boss) lordOver(o)
             if (o.burn > 0 || o.slow > 0 || o.freeze > 0) ctx.imageSmoothingEnabled = true
@@ -18576,7 +18597,7 @@ function render() {
                 oval(ST.burnA, o.x, o.y - hh * 0.6, o.r * 0.75, hh * 0.7); if (!QL.lite) oval(ST.burnB, o.x + fl, o.y - hh * 0.45, o.r * 0.4, hh * 0.42) // 流暢模式只畫外焰
                 ctx.globalCompositeOperation = 'source-over'
             }
-            if (o.slow > 0 || o.freeze > 0) oval(ST.slow, o.x, o.y - 2, o.r, o.r * 0.4)
+            if ((o.slow > 0 && !d.boss) || o.freeze > 0) oval(ST.slow, o.x, o.y - 2, o.r, o.r * 0.4)
             ctx.imageSmoothingEnabled = false
             if (o.hmark > G.t && atlOk('fx_p_mark')) drawFx('p_mark', (G.t * 8) % 6, o.x, o.y - (d.boss ? 78 : 44) * o.scale - 6) // 聖印（聖騎士）
             if (o.bleed > 0 && atlOk('fx_d_bleed')) drawFx('d_bleed', (G.t * 8 + o.x) % 6, o.x + 8, o.y - 20 * o.scale) // 流血（闇騎士）
@@ -22079,7 +22100,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
     } catch (x) { console.warn('wb_claim', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
-    $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
+    $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
     enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
@@ -22101,7 +22122,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）

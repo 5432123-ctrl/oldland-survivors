@@ -137,11 +137,11 @@ window.OL_HUNT_MK = (E) => {
         // 2. 蒐集附近的怪、預警、投射物
         NE.length = NX.length = NY.length = NR.length = NW.length = TG.length = SH.length = GO.length = 0 // NX／NY／NR／NW 和 NE 同步清空（原本漏清：每次判斷都往後加，連續狩獵每場多佔約 10 MB）
         const b = E.G.boss, t1 = 0.24
-        let nd = 1e9, ne = null, sx = 0, sy = 0, sn = 0, touchN = 0, pri = null, prd = 1e9, prk = 0
+        let nd = 1e9, ne = null, sx = 0, sy = 0, sn = 0, touchN = 0, pri = null, prd = 1e9, prk = 0, fe = null, fd2 = 1e12
         for (const e of E.G.enemies) {
             if (!(e.hp > 0)) continue
             const dx = e.x - p.x, dy = e.y - p.y, d2 = dx * dx + dy * dy
-            if (d2 > 250000) continue
+            if (d2 > 250000) { const q = e === b ? d2 / 1e4 : d2; if (q < fd2) { fd2 = q; fe = e } continue } // 太遠：不參與走位評分，只記下最近的一隻（正在打的王優先）
             const d = Math.sqrt(d2) || 1
             // 優先目標：魂匣（儀式中）＞ 終局王 ＞ 王／精英
             const k = e.type === 'phyl' ? 4 : e === b && b.tier === 2 ? 3 : e.d.boss ? 2 : e.elite ? 1 : 0
@@ -178,6 +178,8 @@ window.OL_HUNT_MK = (E) => {
         if (pri && (prk >= 3 || prd < 520)) { tx = pri.x; ty = pri.y; td = prd; tr = pri.r }
         else if (ranged && sn) { tx = sx / sn; ty = sy / sn; td = Math.hypot(tx - p.x, ty - p.y); if (ne && nd < td) { tx = ne.x; ty = ne.y; td = nd; tr = ne.r } }
         else if (ne) { tx = ne.x; ty = ne.y; td = nd; tr = ne.r }
+        // 附近一隻敵人都沒有：走向遠處的敵人。終局王的獨立戰場不再出怪，躲招式拉開到 500 以外時，以前會照原方向一直走、王永遠追不上，這一場就打不完
+        if (td === 1e9 && fe) { tx = fe.x; ty = fe.y; td = Math.hypot(tx - p.x, ty - p.y); tr = fe.r; if (fe.d.boss) prk = 2 }
         const lo = band[0] + tr, hi = band[1] + tr
         const weak = b && b.vuln > 0 && b.stun > 0, eat = b && b.lord && b.act && b.act.k === 'eat' // 王虛弱／啃肉回血：近戰貼上去全力輸出
         if (td < 1e9) {
