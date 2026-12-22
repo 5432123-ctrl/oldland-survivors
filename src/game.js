@@ -2691,7 +2691,7 @@ function fhCover(e, p) {
 const FGI = {
     gcd: [1.05, 0.85, 0.7], run: { far: 260, k: 1.8 },
     stomp: { wind: [0.6, 0.52, 0.46], R: 150, dmg: 1.0, fr: 10, hug: 0.8, cd: 3, rec: 0.55 },
-    chain: { R: 230, arc: 0.9, wind: [0.75, 0.62, 0.56], wind2: [0.7, 0.62, 0.56], dmg: 1.0, lunge: 50, gap: 0.2, rec: 1.0, reach: 260, cd: 4.5,
+    chain: { R: 230, arc: 0.75, wind: [0.75, 0.62, 0.56], wind2: [0.7, 0.62, 0.56], dmg: 1.0, lunge: 50, gap: 0.2, rec: 1.0, reach: 260, cd: 7,
         slam: { wind: [0.9, 0.78, 0.68], R: 150, max: 230, dmg: 1.4, fr: 25, zone: 4 }, x: { wind: 0.6, len: 380, w: 28, dmg: 1.2, fr: 15 } },
     charge: { wind: [1.1, 0.95, 0.85], wind2: [0.8, 0.75, 0.68], n: [1, 2, 3], len: 640, w: 62, v: 680, dmg: 1.5, rec: 1.0, stun: 3.2, fr: 20, cd: 8, lead: 0.2 },
     leap: { far: 380, wind: [0.75, 0.66, 0.6], air: 0.6, R: 160, dmg: 1.4, fr: 25, rec: 0.8, cd: 7,
