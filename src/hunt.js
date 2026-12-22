@@ -316,9 +316,10 @@ window.OL_HUNT_MK = (E) => {
     const mmss = (s) => { s = Math.max(0, Math.floor(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') }
     const HN = {
         on: false, ai: false, after: false, view: null, vAt: 0, busy: false, pre: null,
-        t0: 0, runs: 0, wins: 0, secs: 0, run: null, runSecs: 0, free: true, acc: 0, lu: 0, next: 0, why: '', end: null, lock: null, dbg: false, daily: 0, init: false
+        t0: 0, runs: 0, wins: 0, secs: 0, run: null, runSecs: 0, free: true, acc: 0, lu: 0, next: 0, why: '', end: null, lock: null, dbg: false, daily: 0, init: false, gold: 0, deaths: 0, lost: 0, down: false, runAt: 0
     }
     const cfgOf = window.OL_HUNT_CFG
+    let LP = null // 低耗能模式與背景續打（src/huntlp.js；沒載到＝切到背景會暫停，同以前）
     const cfg = () => { const c = cfgOf(E.save.set && E.save.set.hunt); if (!c.st) c.st = (CLS[bcOf(myRunCls())] || CLS.knight).def; return c } // 沒選過策略：照職業的建議
     const cfgPut = (k, v) => { const c = cfgOf(E.save.set && E.save.set.hunt); c[k] = v; setPut('hunt', cfgOf(c)); persist() } // persist：存檔並排程上傳（只在城鎮的狩獵視窗改；go() 開場前會先把它送出）。沒存檔的話，開帶魂魄場次時伺服器回來的存檔會蓋掉這個設定 → 第 2 場起不再招魂
     const WHY = {
@@ -385,7 +386,7 @@ window.OL_HUNT_MK = (E) => {
     async function start() {
         if (HN.on || HN.busy || E.state !== 'town') return
         const w = preWhy(true); if (w) { tone(180, 0.15, 'square', 0.05); return acctNote('現在不能開始自動狩獵：' + WHY[w], 5000) }
-        Object.assign(HN, { on: true, ai: true, after: false, t0: Date.now(), runs: 0, wins: 0, secs: 0, run: null, runSecs: 0, why: '', end: null, next: 0, warned: false, out: false, pend: false, autoPause: false, nfOut: false })
+        Object.assign(HN, { on: true, ai: true, after: false, t0: Date.now(), runs: 0, wins: 0, secs: 0, run: null, runSecs: 0, why: '', end: null, next: 0, warned: false, out: false, pend: false, autoPause: false, nfOut: false, gold: 0, deaths: 0, lost: 0, down: false, runAt: 0 }) // gold 已結算帶回的金幣、deaths 倒下次數、lost 系統凍結網頁而沒有狩獵的秒數、runAt 這一場開始的時刻（低耗能畫面與背景補算用）
         closeWin(); if (expOpen()) closeExp(); wake(true); hud()
         if (typeof chatLine === 'function') chatLine('sys', '', '🤖 自動狩獵開始', null, 'sys') // 聊天的「系統」頻道（2026-12-19）
         go()
@@ -434,7 +435,7 @@ window.OL_HUNT_MK = (E) => {
         if (E.state !== 'town' || townBusy()) { return stop('manual') }
         if (!ACCT.ready || ACCT.syncing || ACCT.banned) return stop('net') // 開場回來的這一刻帳號不在就緒狀態：不進場（開好的場次下次開場時伺服器會結清）
         HN.pre = { run: r.run, sk: r.sk, dg: D.id, df: dfi, tf, at: Date.now() }
-        HN.run = r.run; HN.runSecs = 0; HN.free = !unl(); HN.lu = 0; HN.ai = true; aiReset(cfg().st)
+        HN.run = r.run; HN.runSecs = 0; HN.free = !unl(); HN.lu = 0; HN.ai = true; HN.down = false; aiReset(cfg().st); HN.runAt = performance.now()
         startGame(dgi, dfi)
         if (E.state !== 'play' || !battle()) { HN.pre = null; return stop('net') }
         hud()
@@ -456,6 +457,7 @@ window.OL_HUNT_MK = (E) => {
     }
     function tick(dt) { // game.js 的 update 每一幀呼叫（updatePlayer 之前）
         if (!HN.on || !battle()) return
+        { const x = !!E.G.p.dead; if (x && !HN.down) HN.deaths++; HN.down = x }
         if (HN.ai && !E.G.over && !E.G.p.dead) { HN.runSecs += dt; if (E.state === 'play') steer(dt) }
         if ((HN.acc += dt) >= 0.5) { HN.acc = 0; hud() }
     }
@@ -468,6 +470,15 @@ window.OL_HUNT_MK = (E) => {
         HN.end = { why, runs: HN.runs, wins: HN.wins, secs, at: Date.now() }
         hud(); if (!quiet) endShow()
         if (typeof chatLine === 'function') chatLine('sys', '', `🤖 自動狩獵已停止：${WHY[why] || '已停止'}（${HN.end.runs} 場・${mmss(secs)}）`, null, 'sys')
+    }
+    // 轉盤停下之後：照設定再轉一次，或收下結算（前景的 drive 與背景的 src/huntlp.js 共用）
+    function wheelNext() {
+        const c = cfg(), k = WH.k // 已經轉了 k 次。規則照原本的：第 2 次金幣或鑽石、第 3 次只能鑽石；設定只決定要不要轉
+        if (k < c.sp && canSpin() && !E.G.run.void) {
+            const g = spinCost('gold'), d = spinCost('dia'), pay = g && (E.save.gold | 0) >= g ? 'gold' : c.sp >= 3 && d && (E.save.dia | 0) >= d ? 'dia' : ''
+            if (pay) return whPay(pay)
+        }
+        return whClose(false)
     }
     // 流程驅動（每 0.3 秒）：像玩家一樣按掉選卡、寶箱、轉盤、結算、回城與再次出征。只在自動狩獵中、AI 操作時才動手
     function drive() {
@@ -486,12 +497,7 @@ window.OL_HUNT_MK = (E) => {
             if (WH.done) {
                 if (!HN.wt) { HN.wt = now + 1500; return } if (now < HN.wt) return
                 HN.wt = 0
-                const c = cfg(), k = WH.k // 已經轉了 k 次。規則照原本的：第 2 次金幣或鑽石、第 3 次只能鑽石；設定只決定要不要轉
-                if (k < c.sp && canSpin() && !E.G.run.void) {
-                    const g = spinCost('gold'), d = spinCost('dia'), pay = g && (E.save.gold | 0) >= g ? 'gold' : c.sp >= 3 && d && (E.save.dia | 0) >= d ? 'dia' : ''
-                    if (pay) return whPay(pay)
-                }
-                return whClose(false)
+                return wheelNext()
             }
             return
         }
@@ -502,7 +508,7 @@ window.OL_HUNT_MK = (E) => {
         if (!HN.on || !E.G || !E.G.run || E.G.run.id !== HN.run || HN.fin === HN.run) return
         HN.fin = HN.run; HN.pend = true
         const g = E.G, won = !!g.won, dead = !!g.p.dead && !won, quit = !!g.quit, secs = Math.floor(HN.runSecs), manual = !HN.ai
-        HN.runs++; if (won) HN.wins++; HN.secs += secs
+        HN.runs++; if (won) HN.wins++; HN.secs += secs; if (sum) HN.gold += (sum.gold | 0) + (sum.clear | 0) + (sum.first | 0)
         let why = ''
         if (ok) { try { const r = await OLA.rpc('hunt_report', { p_run: HN.run, p_secs: secs }); if (r && r.hunt) setView(r.hunt) } catch (e) { console.warn('hunt_report', e) } }
         HN.run = null; HN.runSecs = 0; HN.pend = false
@@ -576,17 +582,18 @@ window.OL_HUNT_MK = (E) => {
 .xgo .xgr{display:flex;gap:6px}.xgo .xgr .btn.big{flex:1 1 0}
 .xgo .btn.hbtn{flex:0 0 auto;min-width:0;padding:5px 10px;font-size:13px;letter-spacing:0;line-height:1.2;background:linear-gradient(#27405a,#0f1c2a);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .xgo .btn.hbtn small{font-size:10.5px;color:#bcd7f0;font-variant-numeric:tabular-nums}
-@media (max-height:520px){#hunthud{bottom:calc(5px + env(safe-area-inset-bottom,0px));left:57%;font-size:12px}#hunthud em.x{display:none}}
+@media (max-height:520px){#hunthud{bottom:calc(5px + env(safe-area-inset-bottom,0px));left:calc(57% + 44px);font-size:12px}#hunthud em.x{display:none}}
 @media (max-width:520px){#hunthud{bottom:auto;top:calc(146px + env(safe-area-inset-top,0px));gap:5px;padding-left:8px}#hunthud em.x{display:none}}
+@media (max-width:400px){#hunthud{gap:4px;padding:4px 4px 4px 7px;font-size:12px}#hunthud button{padding:3px 8px}#hunthud .hs{gap:4px}}
 `
     function mount() {
         if (HN.init) return; HN.init = true
         const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st)
         const h = document.createElement('div'); h.id = 'hunthud'; h.className = 'hidden'; $q('#hud').appendChild(h)
         h.addEventListener('pointerdown', (e) => e.stopPropagation())
-        h.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'take') takeover(); else if (b.dataset.a === 'res') resume(); else if (b.dataset.a === 'after') { HN.after = !HN.after; tone(HN.after ? 520 : 700, 0.06, 'triangle', 0.05); hud() } })
+        h.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'lp') LP && LP.enter('user'); else if (b.dataset.a === 'take') takeover(); else if (b.dataset.a === 'res') resume(); else if (b.dataset.a === 'after') { HN.after = !HN.after; tone(HN.after ? 520 : 700, 0.06, 'triangle', 0.05); hud() } })
         const bar = document.createElement('div'); bar.id = 'huntbar'; bar.className = 'hidden'; document.body.appendChild(bar)
-        bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'stop') stop('user', true), endHide(); else if (b.dataset.a === 'ok') endHide() })
+        bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'lp') LP && LP.enter('user'); else if (b.dataset.a === 'stop') stop('user', true), endHide(); else if (b.dataset.a === 'ok') endHide() })
         const w = document.createElement('div'); w.id = 'huntwrap'; w.className = 'hidden'
         w.innerHTML = '<div id="huntWin" class="win"><div class="wtitle"><span>自動狩獵</span><button class="wx" data-a="x" title="關閉">✕</button></div><div id="huntBody"></div></div>'
         document.body.appendChild(w)
@@ -602,7 +609,7 @@ window.OL_HUNT_MK = (E) => {
         })
         setInterval(drive, 300)
         setInterval(() => { if (winOpen()) renderQuota() }, 1000)
-        document.addEventListener('visibilitychange', () => { if (document.hidden) { if (HN.on && HN.ai && (E.state === 'play' || E.state === 'pause') && battle()) HN.autoPause = true } else if (HN.on) wake(true) })
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { if (HN.on && HN.ai && (E.state === 'play' || E.state === 'pause') && battle() && !(LP && E.state === 'play')) HN.autoPause = true } else if (HN.on) wake(true) })
     }
     const winOpen = () => { const w = $q('#huntwrap'); return !!w && !w.classList.contains('hidden') }
     function openWin() { mount(); if (E.state !== 'town') return; $q('#huntwrap').classList.remove('hidden'); renderWin(); sync(true) }
@@ -642,13 +649,15 @@ window.OL_HUNT_MK = (E) => {
             + `<div class="hop"><span>藥水用完</span><button data-a="pot"${on(c.pot)}>${c.pot ? '停止 ✔' : '不停止'}</button></div>`
             + '<div class="hop"><span>場數上限</span>' + [0, 5, 10, 30].map((n) => `<button data-a="runs" data-v="${n}"${on(c.runs === n)}>${n || '不限'}</button>`).join('') + '</div>'
             + '<div class="hop"><span>時間上限</span>' + [0, 30, 60, 120].map((n) => `<button data-a="min" data-v="${n}"${on(c.min === n)}>${n ? n + ' 分' : '不限'}</button>`).join('') + '</div>'
-        h += '<div class="hnote">倒下、背包滿、時間用完時，打完這一場就停。畫面切到背景會暫停。</div>'
+        h += '<div class="hnote">倒下、背包滿、時間用完時，打完這一場就停。切到背景會繼續狩獵；手機系統可能會暫停網頁，回來後接著打。</div>'
         const w = !v ? '' : !v.on ? WHY.hunt_off : !unl() && left() <= 0 ? WHY.quota : preWhy(true) ? WHY[preWhy(true)] : ''
         h += `<div class="hgo">${w ? `<div class="hwarn">${esc(w)}</div>` : ''}<button class="btn big" data-a="go"${!v || w ? ' disabled' : ''}>開始自動狩獵${D && F ? `<small style="display:block;font-size:12px;letter-spacing:0;color:#e9c9a0">${esc(D.name)}${diffsOf(D).length > 1 ? '・' + esc(F.name) : ''}</small>` : ''}</button></div>`
         el.innerHTML = h
     }
     // 戰鬥中的狀態列（HUD 上方中央）：狀態・策略・今日剩餘（月卡顯示不限時，不逐秒倒數月卡）・本次時間・場數・接手／停止
+    const LPB = '<button data-a="lp" title="停下畫面與聲音，只顯示狩獵狀態；狩獵照常進行">低耗能</button>'
     function hud() {
+        if (LP && LP.on()) return // 低耗能畫面開著：狀態列不更新，返回時會重畫一次
         const el = $q('#hunthud'); if (!el) return
         const inB = HN.on && !!E.G && battle() && (E.state === 'play' || E.state === 'levelup' || E.state === 'chest' || E.state === 'pause' || E.state === 'wheel')
         el.classList.toggle('hidden', !inB)
@@ -659,11 +668,11 @@ window.OL_HUNT_MK = (E) => {
             el.classList.toggle('man', !HN.ai)
             el.innerHTML = `<span class="hs"><i class="dot"></i><b>${HN.ai ? '自動狩獵中' : '手動操作中'}</b>${HN.ai ? `<em class="x">${STR[AI.k].name}</em>` : ''}</span>`
                 + `<span class="tm${!u && l <= 300 ? ' low' : ''}">${u ? '不限時' : '剩餘 ' + mmss(l)}</span><em class="x">本次 ${mmss(ses)}・第 ${HN.runs + 1} 場</em>`
-                + (HN.ai ? `<button data-a="take" title="立刻改成自己操作（也可以直接動搖桿或方向鍵）">接手</button><button data-a="after"${HN.after ? ' class="on"' : ''} title="打完並結算這一場之後不再出征">${HN.after ? '本場後停止 ✔' : '本場後停止'}</button>` : '<button data-a="res">繼續自動</button>')
+                + (HN.ai ? `<button data-a="take" title="立刻改成自己操作（也可以直接動搖桿或方向鍵）">接手</button><button data-a="after"${HN.after ? ' class="on"' : ''} title="打完並結算這一場之後不再出征">${HN.after ? '本場後停止 ✔' : '本場後停止'}</button>${LPB}` : '<button data-a="res">繼續自動</button>')
         }
         // 城鎮裡：下一場倒數
         const bar = $q('#huntbar'); if (!bar) return
-        if (HN.on && E.state === 'town') { const s = HN.busy ? 0 : Math.max(0, Math.ceil((HN.next - Date.now()) / 1000)); bar.classList.remove('hidden'); bar.innerHTML = `<span>自動狩獵・第 ${HN.runs + 1} 場${HN.busy ? '準備中…' : HN.next > 0 ? `　${s} 秒後出征` : ''}</span><button data-a="stop">停止</button>` }
+        if (HN.on && E.state === 'town') { const s = HN.busy ? 0 : Math.max(0, Math.ceil((HN.next - Date.now()) / 1000)); bar.classList.remove('hidden'); bar.innerHTML = `<span>自動狩獵・第 ${HN.runs + 1} 場${HN.busy ? '準備中…' : HN.next > 0 ? `　${s} 秒後出征` : ''}</span>${LPB}<button data-a="stop">停止</button>` }
         else if (!(HN.end && HN.end.shown === 1)) bar.classList.add('hidden')
     }
     function endShow() {
@@ -681,7 +690,7 @@ window.OL_HUNT_MK = (E) => {
     }
     return {
         cfgOf, STR, CLS, HN, AI, steer, pickCard, pickBuff, mount, init() { mount() },
-        move, tick, takePre, runDone, onTown, expBtn, openWin, closeWin, winOpen, useCard, sync, townSync, start, stop, takeover, resume,
+        WHY, battle, go, wheelNext, hud, endShow, setLp: (x) => { LP = x }, move, tick, takePre, runDone, onTown, expBtn, openWin, closeWin, winOpen, useCard, sync, townSync, start, stop, takeover, resume,
         on: () => HN.on, driving, pub: () => (HN.on && (HN.ai || E.state === 'town' || E.state === 'over') ? 1 : 0), // pub：大廳封包用（別人看到「自動狩獵中」）
         // 開發測試：讓 AI 操作目前這一場（不經過伺服器的額度，場次照一般出征；tools/sim-hunt-page.js 用）
         _drive(k) { aiReset(k || 'bal'); return { steer, AI } }
