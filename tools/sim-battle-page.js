@@ -51,6 +51,13 @@
         }
         if (mech !== 'B') for (const t of G.telegraphs) {
             const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1
+            if (t.b2 && g.tgHitAt) { // 第三、四章的結構化攻擊（棋盤、放射、環形、半場…）：站在裡面就走向最近的安全點（mech B 不躲）
+                if (!g.tgHitAt(t, p.x, p.y)) continue
+                let bx = 0, by = 0, bd = 1e9
+                for (let r = 40; r <= 260 && bd > 1e8; r += 30) for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, qx = p.x + Math.cos(a) * r, qy = p.y + Math.sin(a) * r; if (!G.telegraphs.some((o) => o.b2 && (o.c | 0) !== 1 && g.tgHitAt(o, qx, qy))) { bx = qx - p.x; by = qy - p.y; bd = r; break } }
+                if (bd < 1e8) { const l = Math.hypot(bx, by) || 1; ax += (bx / l) * 900; ay += (by / l) * 900 }
+                continue
+            }
             if (t.k && t.k !== 4) { // k 4（亡魂爆發的法陣）是圓形，照一般紅圈躲
                 if (mech !== 'A') continue
                 if (t.k === 1) { let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.hypot(dx, dy / 0.7) < t.R + 30 && Math.abs(da) < t.w + 0.35) { const s = da >= 0 ? 1 : -1; ax += (-dy / d) * 500 * s + (dx / d) * 250; ay += (dx / d) * 500 * s + (dy / d) * 250 } } // 扇形：往側面繞出去
@@ -87,6 +94,39 @@
                 if (mech === 'B') { if (V.t < V.wind) return false; st.a = Math.atan2(dy, dx || 1); return true } // 被拉了才反方向走
                 st.a = Math.atan2(dy, dx || 1); if (V.t >= V.wind && de < VX.R * 0.8 && p.dashCd <= 0 && p.dashT <= 0) st.dash = true // 提前離開；被吸住就翻滾
                 return true
+            }
+        }
+        const C4 = G.c4
+        if (mech === 'A' && C4) { // 第四章（凜冬熔爐）：同 src/hunt.js 的 mech()——凜冬審判躲進安全點、暴風雪之矛躲到冰柱後、太冷走向熱源
+            const H = G.telegraphs.find((t) => t.half && t.t < t.life && (p.x - t.x) * Math.cos(t.a) + (p.y - t.y) * Math.sin(t.a) > -20); if (H) { const ux = Math.cos(H.a), uy = Math.sin(H.a), u = (p.x - H.x) * ux + (p.y - H.y) * uy; return go(p.x - ux * (u + 45), p.y - uy * (u + 45)) } // 霜火天裂：越過裂縫到另一半（只越過一點，第二段才回得來）
+            if (C4.safe && C4.safe.pts.length) { let z = null, zd = 1e9; for (const s of C4.safe.pts) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < zd) { zd = d; z = s } } if (z && zd > 14) return go(z.x, z.y); if (z) { st.hold = true; return true } }
+            const a = b && b.mb && b.mb.act, ga = b && b.fg && b.fg.act
+            const pilK = a && a.k === 'fstorm' ? 420 : a && a.k === 'flunge' && !a.go ? 200 : ga && ga.k === 'charge' && !ga.go ? 240 : 0 // 暴風雪之矛、獵殺突進、熔心巨人的衝撞：躲到冰柱後（讓王撞上冰柱）
+            if (pilK && C4.pil.length) {
+                let best = null, bd = 1e9; for (const o of C4.pil) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd && d < pilK && o.life - o.t > 2) { bd = d; best = o } }
+                if (best) { const dx = best.x - b.x, dy = best.y - b.y, l = Math.hypot(dx, dy) || 1, tx = best.x + dx / l * (best.r + 30), ty = best.y + dy / l * (best.r + 30); if (Math.hypot(tx - p.x, ty - p.y) > 10) return go(tx, ty); st.hold = true; return true }
+            }
+            if (C4.fr > 60 && !C4.warm && C4.warmPt && !G.telegraphs.some((t) => !t.c && !t.mob && t.t < t.life)) { const o = C4.warmPt, d = Math.hypot(o.x - p.x, o.y - p.y); if (d < 560) return go(o.x, o.y + (o.t.r + 40)) }
+            if (C4.frT <= 0 && C4.fr > 80 && p.dashCd <= 0 && p.dashT <= 0) st.dash = true // 寒氣快滿：翻滾抖落冰霜
+            const ER = ga && ga.k === 'erupt' ? G.telegraphs.filter((t) => t.k === 5 && t.b2 && t.own === b.id && t.t < t.life) : [] // 熔爐噴發（同心火環由內往外依序爆發）：內圈炸完就往內走；最內圈先往外一步
+            if (ER.length) {
+                const t0 = ER[0], d = Math.hypot(p.x - t0.x, (p.y - t0.y) / 0.7), mine = ER.find((t) => d >= (t.ri || 0) - 12 && d < t.R + 12)
+                if (mine) {
+                    if (!(mine.ri > 0)) { const dx = p.x - t0.x, dy = p.y - t0.y, l = Math.hypot(dx, dy) || 1; return go(t0.x + dx / l * (mine.R + 60), t0.y + dy / l * (mine.R + 60) * 0.7) }
+                    if (!ER.some((t) => t.R === mine.ri)) return go(t0.x, t0.y)
+                    const dx = p.x - t0.x, dy = p.y - t0.y, l = Math.hypot(dx, dy) || 1, r = mine.ri + 18 // 內圈還沒炸：先貼到內圈的外緣等
+                    if (d > r + 14) return go(t0.x + dx / l * r, t0.y + dy / l * r * 0.7)
+                    st.hold = true; return true
+                }
+            }
+        }
+        if (mech === 'A' && G.k3t && b && b.hp > 0) { // 第三章（失落的王城）：同 src/hunt.js 的 mech()——決鬥留在槍陣裡、罪印留在內圈、王威／萬軍箭雨第一波走到王身邊的藍圈
+            if (G.duel && !G.duel.end) { const R = G.duel, de = Math.hypot(p.x - R.x, (p.y - R.y) / 0.8); if (de > R.R - 34) return go(R.x, R.y) }
+            for (const t of G.telegraphs) {
+                if (!t.k3 || t.t >= t.life) continue
+                const de = Math.hypot(p.x - t.x, (p.y - t.y) / 0.7)
+                if (t.k3 === 'brand' && de < t.R + 20) { if (de > t.ri * 0.5) return go(t.x, t.y); st.hold = true; return true }
+                if ((t.k3 === 'awe' || t.k3 === 'rain1') && de > t.ri * 0.6 && de < t.R + 30 && t.R - de >= de - t.ri) return go(t.x, t.y)
             }
         }
         if (mech !== 'A' || !b || b.hp <= 0) return false
@@ -205,8 +245,19 @@
         let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0, dmgBoss = 0, tMax = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
         const MARK = [3, 6, 9, 12, 15, 20], tl = {} // 各時間點（分）：戰鬥等級／累積經驗／技能強度 pl／傷害倍率 might／擊殺數／金幣／精英／寶箱
         const cumXp = () => { let s = p.xp; for (let l = 1; l < p.lvl; l++) s += g.xpNeed(l); return Math.round(s) }
-        const bs = { on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
+        const bs = { by: {}, bigBy: {}, mbBy: {}, on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
         let taken = 0, hits = 0, maxHit = 0, maxHitT = 0, lastHp = p.hp, steps = 0, healed = 0, minHp = 1, lowT = 0, pickDmg = 0, slow = 0
+        // 壓迫感（王戰的節奏）：王登場後，王與小王建立的危險預警（不含小怪 mob、藍色安全區 c 1）——
+        //   tgN 個數、forced 建立當下玩家就在範圍裡（不移動就會被打中）的個數、up 玩家站在危險預警裡的時間比例、
+        //   dist 王與玩家的平均距離、act 王在出招（起手＋收招）的時間比例、stun 王暈眩的時間比例、gap 兩次出招開始的平均間隔
+        const bt = new Map()
+        const PR = () => ({ on: false, t: 0, tgN: 0, forced: 0, up: 0, dist: 0, act: 0, stun: 0, starts: 0, lastAct: null, kinds: {} }), pr = PR(), pm = PR() // pr 終局王登場後、pm 小王階段（還沒有終局王）
+        const inTg = (t) => { if (g.tgHitAt) return g.tgHitAt(t, p.x, p.y); const dx = p.x - t.x, dy = p.y - t.y
+            if (t.k === 2) { const ca = Math.cos(t.a), sa = Math.sin(t.a), u = dx * ca + dy * sa, v = -dx * sa + dy * ca; return u >= 0 && u <= t.len && Math.abs(v) <= t.w }
+            if (t.k === 1) { const sy = dy / 0.7; let da = Math.atan2(sy, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.hypot(dx, sy) < t.R && Math.abs(da) < t.w }
+            const de = Math.hypot(dx, dy / 0.7); return t.k === 5 ? de >= (t.ri || 0) && de < t.R : de < t.R }
+        const emit0 = g.Q.emit
+        g.Q.emit = function (ev, t) { const q = pr.on ? pr : pm.on ? pm : null; if (ev === 'telegraph' && q && t && !t.mob && t.c !== 1) { q.tgN++; if (inTg(t)) q.forced++ } return emit0.apply(this, arguments) }
         try {
             while (!p.dead && !G.won && G.t < maxMin * 60) {
                 if (g.state === 'levelup') { g.choose(pickCard(mag, pick)); if (g.state === 'levelup') g.setState('play') }
@@ -226,16 +277,27 @@
                     if (G.vortex && !bs.vx) { bs.vx = G.vortex; bs.vort++ }
                     if (bs.vx && !G.vortex) { const v = bs.vx; if (v.t >= v.life - 0.05 && Math.hypot(p.x - v.x, (p.y - v.y) / 0.7) < g.VORTEX.core) bs.vortHit++; bs.vx = null }
                 }
+                for (const e of G.enemies) if (e.d.boss && !e.sum) { let r = bt.get(e); if (!r) bt.set(e, (r = { tier: e.tier | 0, max: e.maxHp, t: 0, dmg: 0 })); if (e.hp > 0) r.t += dt; r.dmg = Math.max(r.dmg, r.max - Math.max(0, e.hp)) } // 每隻王：存活秒數與受到的傷害（估計擊殺時間＝生命 ÷ 對牠的每秒傷害，陣亡的場次也估得出來）
+                const Bm = !B && G.boss && G.boss.mb && G.boss.hp > 0 ? G.boss : null
+                for (const [q, X] of [[pr, B && B.hp > 0 ? B : null], [pm, Bm]]) { // 壓迫感
+                    if (!X) { q.on = false; continue }
+                    q.on = true; q.t += dt; q.dist += Math.hypot(X.x - p.x, X.y - p.y) * dt
+                    const M = X.fk || X.fg || X.mb, a = M && M.act; if (a) q.act += dt; if (X.stun > 0) q.stun += dt
+                    if (a && a !== q.lastAct) { q.starts++; q.kinds[a.k] = (q.kinds[a.k] || 0) + 1 } q.lastAct = a
+                    if (G.telegraphs.some((t) => !t.mob && t.c !== 1 && t.t < t.life && inTg(t))) q.up += dt
+                }
                 if ((mech !== 'B' && S.dash && st.near < 46 || st.dash) && p.dashCd <= 0 && p.dashT <= 0) document.querySelector('#btnDash').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
                 const used0 = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
                 const f0 = now0.call(performance); g.update(dt); if (now0.call(performance) - f0 > 16) slow++ // 一幀模擬超過 16ms（桌機上；手機約慢 3～5 倍）
-                if (p.hp < lastHp - 0.01 && bs.on) { bs.taken += lastHp - p.hp; if (lastHp - p.hp >= p.maxHp * 0.12) bs.big++ }
+                if (p.hp < lastHp - 0.01 && !bs.on && G.boss && G.boss.mb && G.boss.hp > 0) { const a = G.boss.mb.act, k = a ? a.k : (G.c4 && G.c4.frT > 0 ? 'frost' : 'other'); bs.mbBy[k] = (bs.mbBy[k] || 0) + Math.round(lastHp - p.hp) } // mbBy：小王在場時的受傷（依小王的招式；other＝小怪、地面）
+                if (p.hp < lastHp - 0.01 && bs.on) { bs.taken += lastHp - p.hp; if (lastHp - p.hp >= p.maxHp * 0.12) bs.big++; const B = G.boss, k = B && B.fg ? (B.fg.act ? B.fg.act.k : '~' + (B.fg.last || '')) : B && B.mb && B.mb.act ? B.mb.act.k : 'other'; bs.by[k] = (bs.by[k] || 0) + Math.round(lastHp - p.hp); if (lastHp - p.hp >= p.maxHp * 0.12) bs.bigBy[k] = (bs.bigBy[k] || 0) + 1 } // bossBy：王戰受傷依「當時王正在放的招」分類（第四章調整用）
+                if (G.k3t) { if (p.hp < lastHp - 0.01) { const k = G.k3k || 'other', v = Math.round(lastHp - p.hp), B3 = bs.k3By || (bs.k3By = {}), M3 = bs.k3Max || (bs.k3Max = {}); B3[k] = (B3[k] || 0) + v; if (v > (M3[k] || 0)) M3[k] = v } G.k3k = '' } // 第三章：受傷依「打中的招式」分類（斧.＝王城處刑人、王.＝墮落之王；other＝小怪、地面），k3Max 每一招最大的單次傷害
                 if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++; if (lastHp - p.hp > maxHit) { maxHit = lastHp - p.hp; maxHitT = G.t } if (st.pick) pickDmg += lastHp - p.hp } else if (p.hp > lastHp) healed += p.hp - lastHp
                 lastHp = p.hp; minHp = Math.min(minHp, p.hp / p.maxHp); if (p.hp < p.maxHp * 0.3) lowT += dt
                 if (++steps % 30 === 0) await sleep(pace) // 每一遊戲秒讓出 pace 毫秒：伺服器擲骰（run_drop）的結果才來得及在戰鬥中落地（掉落的藥水要撿得到）
                 void used0
             }
-        } finally { performance.now = now0; joy.on = false; Math.random = rnd0; save.cls = cls0 }
+        } finally { performance.now = now0; joy.on = false; Math.random = rnd0; save.cls = cls0; g.Q.emit = emit0 }
         if (G.run && G.run.q) await Promise.race([G.run.q.catch(() => { }), sleep(3000)]) // 等最後幾筆伺服器擲骰回來（裝備、強化石）
         const F = G.df, u = G.pot ? { ...G.pot.used } : {}, P = window.OL_LOOT.CFG.pot
         const potGold = Object.keys(u).reduce((s, k) => s + u[k] * P.buy[k], 0), potHp = Object.keys(u).reduce((s, k) => s + u[k] * P.heal[k], 0)
@@ -251,7 +313,10 @@
             tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0, lootK: (G.loot || []).map((x) => x[0] + (x[1] > 1 ? '*' + x[1] : '')).join(',') })
         void have0
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
-        Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
+        for (const [q, n] of [[pr, 'pr'], [pm, 'pm']]) if (q.t > 1) { const mn = q.t / 60; Object.assign(row, { [n + 'Min']: +mn.toFixed(2), [n + 'Tg']: +(q.tgN / mn).toFixed(1), [n + 'Forced']: +(q.forced / mn).toFixed(1), [n + 'Up']: +(q.up / q.t).toFixed(2), [n + 'Dist']: Math.round(q.dist / q.t), [n + 'Act']: +(q.act / q.t).toFixed(2), [n + 'Stun']: +(q.stun / q.t).toFixed(2), [n + 'Gap']: q.starts ? +(q.t / q.starts).toFixed(2) : 0, [n + 'Kinds']: JSON.stringify(q.kinds) }) }
+        { const est = (tr) => { const L = [...bt.values()].filter((r) => r.tier === tr); if (!L.length) return null; return L.map((r) => r.dmg >= r.max - 1 ? Math.round(r.t) : r.dmg > 0 && r.t > 3 ? -Math.round(r.max / (r.dmg / r.t)) : null) }; row.ttkK = est(1); row.ttkL = est(2); row.hpK = [...bt.values()].filter((r) => r.tier === 1).map((r) => Math.round(r.max)); row.hpL = [...bt.values()].filter((r) => r.tier === 2).map((r) => Math.round(r.max)) } // ttk：正數＝實際擊殺秒數；負數＝沒打死，依每秒傷害估計的擊殺秒數
+        Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossBy: JSON.stringify(bs.by), mbBy: JSON.stringify(bs.mbBy), bigBy: JSON.stringify(bs.bigBy), bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
+        if (bs.k3By) Object.assign(row, { k3By: JSON.stringify(bs.k3By), k3Max: JSON.stringify(bs.k3Max) }) // 第三章
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(300)

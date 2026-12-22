@@ -195,12 +195,57 @@ const GEAR = {
     k_ss4: { name: '鷹眼天穹弓', li: 166, slot: 'weapon', cls: 'sharpshooter', q: 4, st: { atk: 62 }, ex: { sk_sseek: 20, sk_sdead: 20 }, desc: '王國首席射手的長弓，據說能從城牆上射落三里外敵將的頭盔羽飾。神射手專用。' },
     k_ba4: { name: '荊棘血獄弓', li: 167, slot: 'weapon', cls: 'bloodarcher', q: 4, st: { atk: 62 }, ex: { sk_bchain: 20, sk_bcomet: 20 }, desc: '弓臂纏著會吸血的荊棘，拉弓的手越痛，箭就越致命。血弓使專用。' },
     k_ks4: { name: '明鏡無想刀', li: 168, slot: 'weapon', cls: 'kensei', q: 4, st: { atk: 63 }, ex: { sk_kflow: 20, sk_kghost: 20 }, desc: '刀身清澈得像一面鏡子，握刀的人看得見對手下一刀的影子。劍豪專用。' },
-    k_as4: { name: '業火修羅刀', li: 169, slot: 'weapon', cls: 'asura', q: 4, st: { atk: 64 }, ex: { sk_rsix: 20, sk_rdemon: 20 }, desc: '在處刑場的業火裡淬了一百年的長刀，每一次揮砍都在燃燒持有者的殺意。修羅專用。' }
+    k_as4: { name: '業火修羅刀', li: 169, slot: 'weapon', cls: 'asura', q: 4, st: { atk: 64 }, ex: { sk_rsix: 20, sk_rdemon: 20 }, desc: '在處刑場的業火裡淬了一百年的長刀，每一次揮砍都在燃燒持有者的殺意。修羅專用。' },
+    // ───── 第四章〈凜冬熔爐〉（2026-12-22 Beta）：凜冬熔爐的通用裝備＋二轉專屬裝備。
+    //   數值：同品質比第三章再高約 8%（藍武 26～27、紫武 42～43、紅武 67～69），延續每章 +8% 的節奏。
+    //   fres（寒氣抗性 %）：減少在凜冬熔爐累積的寒氣——只在這一章有用的「降低打寶成本」型屬性，不提高其他副本的戰力上限。
+    //   套裝「凜冬熔爐」：同時穿戴的 f_ 裝備件數 2／4／6 件 → 寒氣抗性 +20%／最大生命 +4%／擊敗精英或首領後 8 秒內傷害 +8%（FSET，見 game.js 的 calcStats）。
+    //   紅色二轉專武強化「自己職業另外兩招」（第三章專武強化的是另一組），並帶 fx 'ffire'（霜火共鳴）。
+    // 綠（通用）
+    f_head1: { name: '掠奪者角盔', li: 170, slot: 'head', q: 1, st: { hp: 15, def: 1.6 }, ex: { fres: 10 }, desc: '北地掠奪者的雙角鐵盔，內襯塞滿了羊毛，暴風雪裡也不會凍僵耳朵。' },
+    f_hand1: { name: '狼人爪套', li: 171, slot: 'hand', q: 1, st: { atk: 3 }, ex: { aspd: 2, fres: 8 }, desc: '用霜牙狼人的爪子縫成的手套，抓過的地方會結一層薄霜。' },
+    f_foot1: { name: '雪原獵靴', li: 172, slot: 'foot', q: 1, st: { hp: 11, def: 1.1 }, ex: { spd: 4, fres: 8 }, desc: '鞋底綁著骨釘的獵靴，在冰湖上奔跑也不會滑倒。' },
+    // 藍（通用）
+    f_belt2: { name: '熔岩彈帶', li: 173, slot: 'belt', q: 2, st: { hp: 22 }, ex: { fury: 8, fres: 10 }, desc: '投彈手的寬皮帶，彈袋裡的熔岩還有餘溫，貼在腰上暖烘烘的。' },
+    f_legs2: { name: '冰甲巨魔腿甲', li: 174, slot: 'legs', q: 2, st: { hp: 26, def: 3.2 }, ex: { dr: 2, fres: 8 }, desc: '從冰甲巨魔身上剝下的冰甲片，鍛進了鐵腿甲裡，永遠不會融化。' },
+    f_neck2: { name: '薩滿冰晶墜', li: 175, slot: 'neck', q: 2, st: {}, ex: { dmg: 5, fres: 12 }, desc: '霜咒薩滿的冰晶項墜，對著月光看，裡頭有一圈轉動的符文。' },
+    // 藍（二轉專屬：各一轉職業的二轉都能用）
+    f_sword2: { name: '霜鍛騎士劍', li: 176, slot: 'weapon', cls: 'knight', adv: 1, q: 2, st: { atk: 27 }, ex: { aspd: 4, boss: 6 }, desc: '在冰原上淬火的騎士劍，劍身冷得會冒白煙。只有完成二轉的騎士握得住。' },
+    f_staff2: { name: '冰晶法杖', li: 177, slot: 'weapon', cls: 'mage', adv: 1, q: 2, st: { atk: 26 }, ex: { cdr: 5, area: 5 }, desc: '杖頭嵌著一整塊永凍冰晶，魔力流過時會發出細細的鈴聲。' },
+    f_bow2: { name: '狼骨長弓', li: 178, slot: 'weapon', cls: 'archer', adv: 1, q: 2, st: { atk: 26 }, ex: { crit: 4, aspd: 4 }, desc: '以霜牙狼人的腿骨做弓臂，拉滿時會傳出一聲低低的狼嚎。' },
+    f_blade2: { name: '寒鐵太刀', li: 179, slot: 'weapon', cls: 'swordsman', adv: 1, q: 2, st: { atk: 27 }, ex: { critd: 16 }, desc: '北地寒鐵打成的太刀，刀刃上的冰紋會隨著殺氣慢慢擴散。' },
+    // 紫（通用）
+    f_head3: { name: '獵首者狼首盔', li: 180, slot: 'head', q: 3, st: { hp: 34, def: 3.8 }, ex: { dr: 3, fres: 15 }, desc: '凜冬獵首者親手獵下的白狼頭顱，戴上它，暴風雪會替你讓路。' },
+    f_ring3: { name: '熔爐火種戒', li: 181, slot: 'ring', q: 3, st: { hp: 11 }, ex: { critd: 18, boss: 8 }, desc: '戒台上封著一粒熔爐的火種，冰天雪地裡也燒得通紅。' },
+    f_hand3: { name: '巨人鍛工手套', li: 182, slot: 'hand', q: 3, st: { atk: 6.5 }, ex: { crit: 4, aspd: 5 }, desc: '巨人鍛工的厚皮手套，掌心燒出了鐵鎚握柄的形狀。' },
+    // 紫（二轉專屬）
+    f_sword3: { name: '熔心鍛劍', li: 183, slot: 'weapon', cls: 'knight', adv: 1, q: 3, st: { atk: 43 }, ex: { boss: 10, dr: 3 }, desc: '在巨人的熔爐裡重鍛過的騎士劍，劍脊裡流著一道不會冷卻的熔岩。' },
+    f_staff3: { name: '極光法杖', li: 184, slot: 'weapon', cls: 'mage', adv: 1, q: 3, st: { atk: 42 }, ex: { cdr: 6, dmg: 4 }, desc: '杖身纏著一縷極光，詠唱時會在頭頂鋪開一片綠色的天幕。' },
+    f_bow3: { name: '凜冬獵首長弓', li: 185, slot: 'weapon', cls: 'archer', adv: 1, q: 3, st: { atk: 42 }, ex: { crit: 5, aspd: 5 }, desc: '凜冬獵首者年輕時用的長弓，後來她改用冰矛，因為弓已經殺不夠快了。' },
+    f_blade3: { name: '霜火太刀', li: 186, slot: 'weapon', cls: 'swordsman', adv: 1, q: 3, st: { atk: 43 }, ex: { critd: 18, boss: 8 }, desc: '一半結霜、一半燒紅的太刀，冷與熱在刀身上爭鬥，從來沒有分出勝負。' },
+    f_body3k: { name: '巨人鍛甲', li: 187, slot: 'body', cls: 'knight', adv: 1, q: 3, st: { hp: 54, def: 7 }, ex: { dr: 4, fres: 15 }, desc: '巨人鍛工替人類戰士打的重甲，對巨人來說只是一片護腕。騎士與武士的二轉都能穿。' },
+    f_body3m: { name: '極光長袍', li: 188, slot: 'body', cls: 'mage', adv: 1, q: 3, st: { hp: 39, def: 4.9 }, ex: { cdr: 6, fres: 15 }, desc: '用極光織成的長袍，穿著它站在冰原上，寒氣會繞道而行。法師與弓手的二轉都能穿。' },
+    // 紅（通用）
+    f_neck4: { name: '熔心碎片', li: 189, slot: 'neck', q: 4, st: { hp: 22 }, ex: { dmg: 10, cdr: 5 }, desc: '熔心巨人胸口剝落的一塊熔爐碎片，握在手裡，像握著一顆還在跳動的心臟。' },
+    f_ring4: { name: '凜冬王印', li: 190, slot: 'ring', q: 4, st: { hp: 15 }, ex: { dmg: 9, crit: 5 }, desc: '巨人王統治冰原時用的印戒。王冠是在這裡鍛造的，這枚戒指也是。' },
+    f_foot4: { name: '霜火巨人靴', li: 191, slot: 'foot', q: 4, st: { hp: 26, def: 3.2 }, ex: { spd: 8, fres: 20 }, desc: '左腳結冰、右腳冒火的戰靴，走過的雪地會留下一串冒著白煙的腳印。' },
+    // 紅（二轉職業專屬武器：每個二轉職業一把，強化自己職業另外兩招——和第三章的專武是不同的組合）
+    f_pal4: { name: '凜冬誓約聖劍', li: 192, slot: 'weapon', cls: 'paladin', q: 4, st: { atk: 68 }, ex: { sk_aegis: 20, sk_lance: 20 }, fx: 'ffire', desc: '冰封了千年的聖劍，劍身裡的晨光從來沒有熄滅。聖騎士專用。' },
+    f_dk4: { name: '熔心噬魂劍', li: 193, slot: 'weapon', cls: 'darkknight', q: 4, st: { atk: 69 }, ex: { sk_grasp: 20, sk_doom: 20 }, fx: 'ffire', desc: '劍心嵌著一塊熔爐碎片，越是飲血，越是灼熱。闇騎士專用。' },
+    f_am4: { name: '霜炎雙極杖', li: 194, slot: 'weapon', cls: 'archmage', q: 4, st: { atk: 67 }, ex: { sk_azero: 20, sk_athun: 20 }, fx: 'ffire', desc: '杖的一端是永凍之冰，另一端是熔爐之火，中間鎖著一道雷。魔導士專用。' },
+    f_wl4: { name: '永凍咒骨杖', li: 195, slot: 'weapon', cls: 'warlock', q: 4, st: { atk: 67 }, ex: { sk_wsoul: 20, sk_wmark: 20 }, fx: 'ffire', desc: '凍死在冰原上的咒術師留下的骨杖，杖裡的怨靈至今還在找回家的路。咒術師專用。' },
+    f_cl4: { name: '極光聖鈴杖', li: 196, slot: 'weapon', cls: 'cleric', q: 4, st: { atk: 67 }, ex: { sk_chymn: 20, sk_cnova: 20 }, fx: 'ffire', desc: '掛著冰晶銀鈴的聖杖，搖響時，極光會跟著聖歌一起降下。聖靈使專用。' },
+    f_ss4: { name: '凜冬獵神弓', li: 197, slot: 'weapon', cls: 'sharpshooter', q: 4, st: { atk: 67 }, ex: { sk_sric: 20, sk_sphantom: 20 }, fx: 'ffire', desc: '射出的箭會在冰面上彈跳，獵首者說這把弓「比狼群還會包抄」。神射手專用。' },
+    f_ba4: { name: '冰棘血誓弓', li: 198, slot: 'weapon', cls: 'bloodarcher', q: 4, st: { atk: 67 }, ex: { sk_brecall: 20, sk_bsac: 20 }, fx: 'ffire', desc: '弓弦結滿血色的冰棘，每射一箭，冰棘就往手心多扎一分。血弓使專用。' },
+    f_ks4: { name: '雪月燕返刀', li: 199, slot: 'weapon', cls: 'kensei', q: 4, st: { atk: 68 }, ex: { sk_kswallow: 20, sk_kiron: 20 }, fx: 'ffire', desc: '刀身映著雪與月，揮刀時看起來像是同時斬了兩次。劍豪專用。' },
+    f_as4: { name: '熔爐修羅刀', li: 200, slot: 'weapon', cls: 'asura', q: 4, st: { atk: 69 }, ex: { sk_rroar: 20, sk_rfield: 20 }, fx: 'ffire', desc: '在巨人的熔爐裡燒了三天三夜的長刀，刀身比鐵砧還燙。修羅專用。' }
 }
 // v1.13.0 新增的裝備（照 GEAR 的順序）。CFG.gn 與舊版用戶端的相容保護都用這份清單
 const GEAR_NEW = Object.keys(GEAR).slice(Object.keys(GEAR).indexOf('g_sword1b'), Object.keys(GEAR).indexOf('k_head1'))
 // 第三章〈失落的王城〉的裝備（Beta 測試中：CFG.kn，見下方與 tools/gen-loot-sql.mjs）
 const GEAR_K = Object.keys(GEAR).filter((k) => k.startsWith('k_'))
+// 第四章〈凜冬熔爐〉的裝備（Beta 測試中：CFG.fn，見下方與 tools/gen-loot-sql.mjs）
+const GEAR_F = Object.keys(GEAR).filter((k) => k.startsWith('f_'))
 // 新道具
 const MISC = {
     purse2: { name: '大金幣袋', li: 53, use: 'gold', v: 1000, q: 2, stack: 99, desc: '塞得鼓鼓的大錢袋。使用後獲得 1000 金幣。' },
@@ -417,9 +462,9 @@ Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w:
 //   fuse     融合：n 個同品質的魂魄（只用魂魄庫裡重複的，已永久收服的不會被消耗）→ 1 個魂魄；up[品質] 升到下一品質的機率（否則同品質隨機一個）、fee[品質] 手續費（金幣回收）。紅色不能再融合。
 //   sets     收藏組合：f 需要收服的魂魄、b 永久能力（hp 生命、atk 攻擊、def 防禦、aspd 攻速、spd 移動速度、crit 爆擊率；比例類用小數）。每組只算一次。
 //   cap      收藏能力的總上限（之後新增副本與組合也不會超過）：收藏是橫向的長期目標，不取代裝備與職業養成。
-const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4, gmage: 3, knell: 3, kfoot: 0, kxbow: 1, klance: 1, kshield: 2, kbanner: 2, kexec: 3, fking: 4 } // 只能往後加（圖示格序；第 13 格是招魂幡，第 13 個以後的魂魄往後挪一格）
-const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王', gmage: '哥布林法師', knell: '喪鐘守墓人', kfoot: '詛咒步兵', kxbow: '王城弩手', klance: '突擊槍兵', kshield: '皇家盾衛', kbanner: '詛咒旗手', kexec: '王城處刑人', fking: '墮落之王' }
-const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt', gmage: 'goblin', knell: 'crypt', kfoot: 'castle', kxbow: 'castle', klance: 'castle', kshield: 'castle', kbanner: 'castle', kexec: 'castle', fking: 'castle' }
+const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4, gmage: 3, knell: 3, kfoot: 0, kxbow: 1, klance: 1, kshield: 2, kbanner: 2, kexec: 3, fking: 4, fraid: 0, fwolf: 1, fbomb: 1, fsham: 2, ftroll: 2, fhunt: 3, fgiant: 4 } // 只能往後加（圖示格序；第 13 格是招魂幡，第 13 個以後的魂魄往後挪一格）
+const TFN = { slime: '史萊姆', rabbit: '疤兔', skel: '骷髏兵', goblin: '哥布林', archer: '哥布林弓手', ghoul: '食屍鬼', warrior: '哥布林戰士', necro: '亡靈術士', cguard: '墓穴守衛', gking: '哥布林王', warden: '墓穴守衛長', glord: '哥布林霸王', lich: '亡骨巫妖王', gmage: '哥布林法師', knell: '喪鐘守墓人', kfoot: '詛咒步兵', kxbow: '王城弩手', klance: '突擊槍兵', kshield: '皇家盾衛', kbanner: '詛咒旗手', kexec: '王城處刑人', fking: '墮落之王', fraid: '霜原掠奪者', fwolf: '霜牙狼人', fbomb: '熔岩投彈手', fsham: '霜咒薩滿', ftroll: '冰甲巨魔', fhunt: '凜冬獵首者', fgiant: '熔心巨人' }
+const TFD = { slime: 'goblin', rabbit: 'goblin', goblin: 'goblin', archer: 'goblin', warrior: 'goblin', gking: 'goblin', glord: 'goblin', skel: 'crypt', ghoul: 'crypt', necro: 'crypt', cguard: 'crypt', warden: 'crypt', lich: 'crypt', gmage: 'goblin', knell: 'crypt', kfoot: 'castle', kxbow: 'castle', klance: 'castle', kshield: 'castle', kbanner: 'castle', kexec: 'castle', fking: 'castle', fraid: 'forge', fwolf: 'forge', fbomb: 'forge', fsham: 'forge', ftroll: 'forge', fhunt: 'forge', fgiant: 'forge' }
 CFG.tf = {
     scroll: 'tfscroll', price: 500, max: 99, // 2026-12-18 使用者指定：◉ 500，改在道具商店販售（招魂師不再賣）
     sum: { n: { cur: 'gold', cost: 10000, p: [85, 14.5, 0.5] }, h: { cur: 'dia', cost: 100, n10: 1000, p: [65, 29, 5.7, 0.29, 0.01] } },
@@ -436,7 +481,10 @@ CFG.tf = {
         boss: { name: '王者的證明', f: ['gmage', 'knell', 'glord', 'lich'], b: { atk: 3, hp: 20 } }, // 2026-12-13：前兩章的小王換成各自的專屬小王
         // 2026-12-13（第三章 Beta）：每個副本自己的小王與第三章的軍團。收藏加成仍受 cap 限制
         castle: { name: '王城軍團', f: ['kfoot', 'kxbow', 'klance', 'kshield', 'kbanner'], b: { def: 2 } },
-        throne: { name: '王座的試煉', f: ['gmage', 'knell', 'kexec', 'fking'], b: { atk: 2, hp: 15 } }
+        throne: { name: '王座的試煉', f: ['gmage', 'knell', 'kexec', 'fking'], b: { atk: 2, hp: 15 } },
+        // 2026-12-22（第四章 Beta）：凜冬熔爐的部族與兩位王。收藏加成仍受 cap 限制
+        forge: { name: '極北部族', f: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll'], b: { hp: 10 } },
+        frost: { name: '凜冬的王座', f: ['kexec', 'fking', 'fhunt', 'fgiant'], b: { atk: 2, def: 1 } }
     },
     cap: { hp: 100, atk: 12, def: 8, aspd: 0.08, spd: 0.06, crit: 0.05 },
     // 魂魄的經驗加成（2026-12-13 使用者要求；v1.15.2 正式公開）：依入體魂魄的品質（白綠藍紫紅），整場副本有效（和其他能力一樣要消耗 1 張招魂幡）
@@ -490,7 +538,9 @@ CFG.items.shard = { q: 2 }; CFG.items.bstone = { q: 3 }; CFG.stack.shard = 999; 
 CFG.kn = { k: GEAR_K, tf: ['gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], test: false } // v1.16.0 正式公開
 CFG.dg.castle = {
     pre: 'k_', all: [], nd: 3, need: 'crypt',
-    coin: [10, 20, 40], clear: [200, 400, 800], first: [600, 1200, 2400],
+    // 2026-12-22 T-BOSS（創辦人：第三章金幣比前兩章少）：每枚金幣價值 ×1.3～1.35（用戶端 cv）、通關獎勵 250／800／1600、上限倍率跟著提高；
+    //   v1.21.0 正式公開（原本 10／20／40、200／400／800）
+    coin: [13, 26, 54], clear: [250, 800, 1600], first: [600, 1200, 2400],
     spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
     sc: [1, 3, 4], sf: 3, se: [0.2, 0.15, 0.08], sb: [0, 0, 0],
     // 第三章 JOB 倍率。v1.16.0 公開時 1.2（第二章 1.1 再 +0.1）；2026-12-13 Beta 改 1.5：王城的通關率低、藥水花費高，1.2 時每小時有效 JOB 只比墓穴多 4～11%，
@@ -520,6 +570,50 @@ CFG.dg.castle = {
         { g: [[1, 2, 2, 1.5], [2, 1, 1, 1]], // 2026-12-21：普通的紫色格（0.2%）拿掉（qr 普通 白～藍）
             m: [['stone', 3, 26], ['purse', 1, 18], ['jobbook', 1, 14], ['stone', 5, 16], ['purse2', 1, 6], ['stone', 7, 12]] },
         { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.5]], // 2026-12-21：困難的紅色格（0.1%）拿掉（qr 困難 綠～紫）
+            m: [['stone', 5, 30], ['purse', 1, 18], ['jobbook', 1, 15], ['stone', 7, 14], ['purse2', 1, 10]] },
+        { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.8], [4, 1, 1, 0.2], [5, 0, 1, 0.3]],
+            m: [['stone', 7, 30], ['purse2', 1, 15], ['jobbook', 1, 15], ['stone', 11, 20], ['stone', 16, 14]] }
+    ]
+}
+// ───── 第四章〈凜冬熔爐〉（2026-12-22 Beta）：以二轉戰力為基準的第二個副本。
+//   測試中（fn.test）：tools/gen-loot-sql.mjs 只把 dg.forge、凜冬熔爐裝備與新魂魄寫進測試設定（loot_beta），測試設定裡的凜冬熔爐裝備賣價 0
+//   （測試資產不換成真的金幣、不能擺攤）；正式設定（loot）完全沒有，一般玩家的伺服器規則不變。創辦人確認公開時把 test 改成 false。
+//   出怪時間軸、精英上限與事件精英和失落的王城相同（伺服器的出怪模型 ew／ef／p2 相同）；掉落的品質機率也和王城相同（延續第三章的做法，
+//   不因自動狩獵降低）。掉落分工：精英＝綠藍通用＋藍色二轉武器（少量紫色通用）；凜冬獵首者（小王）＝紫色通用、紫色二轉衣服、兩件紅色通用；
+//   熔心巨人（終局王）＝紫色二轉武器、九把二轉職業紅武與熔心碎片。紅色武器只從終局王與討伐寶箱來。
+//   kmax：地獄沒有雙王（第三章的地獄是處刑人＋墮落之王），三個難度的小王都只有一隻。
+//   sf1：首殺紀錄與全服廣播（伺服器 _run_finish 寫進 dg_sfirst；只有設定裡有 sf1 的副本才記錄）
+CFG.fn = { k: GEAR_F, tf: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant'], dg: 'forge', test: false } // v1.21.0 正式公開
+CFG.dg.forge = {
+    pre: 'f_', all: [], nd: 3, need: 'castle', sf1: 1,
+    // 2026-12-22 T-BOSS（越難越多金幣）：約第三章新數值的 1.2 倍（每枚金幣價值、通關、首次通關）
+    coin: [16, 32, 66], clear: [300, 1000, 2000], first: [900, 1800, 3600],
+    spin: [1000, 5000, 10000], spind: [[5, 25, 50], [10, 50, 100]],
+    sc: [1, 3, 4], sf: 3, se: [0.2, 0.15, 0.08], sb: [0, 0, 0],
+    // 第四章 JOB 倍率 1.7（第三章 1.5）：通關率與藥水花費要用 Beta 實測再評估（待辦）
+    jm: 1.7,
+    kmax: [1, 1, 1], kt: 180, lt: 360, ef: [[90, 1], [270, 3]], ew: [[0, 2.2], [36, 3.0], [72, 3.6], [108, 4.6], [162, 5.4], [216, 6.4], [288, 7.4], [330, 8.4]], ewg: 0,
+    p2: { cv: 192, kt: 150, lt: 300, es: 45, ee: 300, ef: [[75, 1], [225, 3]], ew: [[0, 2.2], [30, 3.0], [60, 3.6], [90, 4.6], [135, 5.4], [180, 6.4], [240, 7.4], [275, 8.4]], ep: [0, 0.00228, 0.00336] },
+    en: [1, 1.5, 2], ep: [0, 0.0019, 0.0028], es: 54, ee: 360,
+    pe: [[2, 0.3, 0.05, 0, 0, 0], [0, 0.2, 0.1, 0.01, 0, 0], [0, 0, 0.15, 0.02, 0, 0]],
+    pk: [[0, 2, 1, 0, 0, 0], [0, 0, 2, 0.3, 0, 0], [0, 0, 3, 0.45, 0.05, 0]],
+    pl: [[0, 2, 3, 0, 0, 0], [0, 0, 5, 0.6, 0, 0], [0, 0, 6, 0.9, 0.15, 0]],
+    mobs: {
+        fraid: W({ f_head1: 100, f_foot1: 60, f_belt2: 20, f_legs2: 15, f_sword2: 8, f_blade2: 8 }),
+        fwolf: W({ f_hand1: 100, f_foot1: 40, f_neck2: 20, f_legs2: 15, f_bow2: 8, f_blade2: 8, f_hand3: 10 }),
+        fbomb: W({ f_hand1: 60, f_head1: 30, f_belt2: 40, f_staff2: 10, f_bow2: 10, f_ring3: 8 }),
+        fsham: W({ f_neck2: 50, f_belt2: 30, f_hand1: 40, f_staff2: 10, f_bow2: 10, f_ring3: 10 }),
+        ftroll: W({ f_head1: 80, f_foot1: 30, f_legs2: 40, f_belt2: 30, f_sword2: 8, f_blade2: 8, f_head3: 10 })
+    },
+    king: W({ f_head1: 15, f_hand1: 15, f_foot1: 15, f_belt2: 20, f_legs2: 20, f_neck2: 20, f_sword2: 20, f_staff2: 20, f_bow2: 20, f_blade2: 20,
+        f_head3: 30, f_ring3: 30, f_hand3: 30, f_body3k: 25, f_body3m: 25, f_ring4: 30, f_foot4: 30 }),
+    lord: W({ f_head1: 15, f_hand1: 15, f_foot1: 15, f_belt2: 20, f_legs2: 20, f_neck2: 20, f_sword2: 25, f_staff2: 25, f_bow2: 25, f_blade2: 25,
+        f_sword3: 30, f_staff3: 30, f_bow3: 30, f_blade3: 30, f_body3k: 15, f_body3m: 15,
+        f_neck4: 30, f_pal4: 30, f_dk4: 30, f_am4: 30, f_wl4: 30, f_cl4: 30, f_ss4: 30, f_ba4: 30, f_ks4: 30, f_as4: 30 }),
+    board: [
+        { g: [[1, 2, 2, 1.5], [2, 1, 1, 1]],
+            m: [['stone', 3, 26], ['purse', 1, 18], ['jobbook', 1, 14], ['stone', 5, 16], ['purse2', 1, 6], ['stone', 7, 12]] },
+        { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.5]],
             m: [['stone', 5, 30], ['purse', 1, 18], ['jobbook', 1, 15], ['stone', 7, 14], ['purse2', 1, 10]] },
         { g: [[2, 2, 2, 1.5], [3, 1, 1, 0.8], [4, 1, 1, 0.2], [5, 0, 1, 0.3]],
             m: [['stone', 7, 30], ['purse2', 1, 15], ['jobbook', 1, 15], ['stone', 11, 20], ['stone', 16, 14]] }

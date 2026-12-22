@@ -12,7 +12,8 @@
         none: {}, wood: { atk: 4 }, white: { atk: 5, hp: 40, def: 2.5, spd: 2, regen: 0.05 },
         green4: { atk: 15, hp: 80, def: 6, spd: 5, regen: 0.1, crit: 3, magnet: 10 },
         blue5: { atk: 30, crit: 8, hp: 122, def: 12, regen: 0.18, spd: 9, dmg: 10, critd: 15, magnet: 20 },
-        purple7: { atk: 54, boss: 20, hp: 171, def: 15.6, regen: 0.25, spd: 11, dash: 10, fury: 27, crit: 3, dmg: 14, cdr: 4, magnet: 20 }
+        purple7: { atk: 54, boss: 20, hp: 171, def: 15.6, regen: 0.25, spd: 11, dash: 10, fury: 27, crit: 3, dmg: 14, cdr: 4, magnet: 20 },
+        red10: { atk: 104, area: 10, hp: 241, def: 20.4, regen: 0.3, spd: 11, dash: 10, crit: 3, dmg: 14, fury: 12, cdr: 4, boss: 8, magnet: 20 } // 同 sim-battle-page.js（第四章地獄的自動狩獵驗證用）
     }
     async function huntSim({ cls = 'knight', st = 'bal', dg = 0, df = 0, gear = 'white', job = 15, maxMin = 9, pots = 0, dt = 1 / 30, bd = null, ai = true } = {}) {
         const save = g.save, cls0 = save.cls, GR = GEAR[gear] || {}
@@ -63,7 +64,7 @@
         const T = G.stat || {}, u = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0
         const row = { cls, st: ai ? st : 'manual-none', dg: G.dg.id, df, gear, won: !!G.won, dead: !!p.dead, min: +(G.t / 60).toFixed(1), tBoss: +(tBoss / 60).toFixed(1), lvl: p.lvl, kills: G.kills, dealt: Math.round(G.dmgDealt), maxHp: Math.round(p.maxHp),
             taken: Math.round(taken), hits, takenMin: +(taken / Math.max(1, G.t / 60)).toFixed(0), minHp: +minHp.toFixed(2), lowSec: Math.round(lowT), pots: u,
-            slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, dotD: T.dotD | 0, tgThr: thr, tgIn: inside, dodge: thr ? +(1 - inside / thr).toFixed(2) : 1,
+            slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, dotD: T.dotD | 0, touchD: T.touchD | 0, shotD: T.shotD | 0, byK: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => (T['K' + k] | 0)).join('/'), byL: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => (T['L' + k] | 0)).join('/'), tgThr: thr, tgIn: inside, dodge: thr ? +(1 - inside / thr).toFixed(2) : 1,
             dashN, idlePct: +(idle / Math.max(1, G.t) * 100).toFixed(1), flipMin: +(flips / Math.max(1, G.t / 60)).toFixed(1), stuckN, noOutMax: +noOutMax.toFixed(1), xpEff: T.xpD ? +(T.xpP / T.xpD * 100).toFixed(0) : 0, goldEff: T.cD ? +(T.cP / T.cD * 100).toFixed(0) : 0, chests: T.ch | 0 }
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(200)

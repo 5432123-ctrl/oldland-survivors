@@ -239,6 +239,8 @@ button { touch-action: manipulation; }
 #dusk.hell { background: radial-gradient(ellipse at center, transparent 36%, rgba(22, 0, 44, .74) 100%); }
 #dusk.crypt_hard { background: radial-gradient(ellipse at center, transparent 40%, rgba(14, 10, 52, .66) 100%); }
 #dusk.crypt_hell { background: radial-gradient(ellipse at center, transparent 34%, rgba(46, 0, 12, .76) 100%); }
+#dusk.forge_hard { background: radial-gradient(ellipse at center, transparent 42%, rgba(6, 16, 46, .66) 100%); } /* 凜冬熔爐・極夜 */
+#dusk.forge_hell { background: radial-gradient(ellipse at center, transparent 40%, rgba(34, 10, 30, .66) 100%); } /* 凜冬熔爐・霜火天災 */
 #infoBody .dg { border-color: var(--dc, var(--gold2)); }
 #infoBody .dftabs { display: flex; gap: 6px; }
 #infoBody .dftab { flex: 1; font: inherit; font-size: 15px; font-weight: bold; color: var(--c); cursor: pointer; padding: 6px 4px; background: #0c0b10; border: 2px solid #ffffff22; border-radius: 4px; opacity: .7; white-space: nowrap; }
@@ -2593,3 +2595,47 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 #forgeWin.flat .fcfmb { font-size: 16px; gap: 10px; } #forgeWin.flat .fcfm-it { font-size: 18px; } #forgeWin.flat .fcfm .fwarn { font-size: 15px; } #forgeWin.flat .fcfm-bs { font-size: 14px; }
 #forgeWin.flat .fcfm-btns .btn { min-height: 46px; font-size: 17px; } #forgeWin.flat .fcfm .frt b { font-size: 16px; }
 #forgeWin.flat .fr .btn.fsafe1 { font-size: 15px; min-height: 46px; } #forgeWin.flat .fr .btn.fsafe1 small { font-size: 12px; }
+/* ── 死亡復活（src/revive.js，2026-12-22 Beta）：倒下後的 10 秒倒數。戰場照畫（變暗、去色），中間一個倒數圈＋復活按鈕；放棄是另一顆較小的按鈕 */
+#rvwrap { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: env(safe-area-inset-top, 0px) 8px env(safe-area-inset-bottom, 0px);
+  background: radial-gradient(ellipse at center, rgba(60, 6, 6, .42) 0%, rgba(8, 3, 6, .86) 72%); backdrop-filter: grayscale(.7) blur(1px); -webkit-backdrop-filter: grayscale(.7) blur(1px); touch-action: none; animation: rvIn .35s ease-out; }
+#rvwrap.hidden { display: none !important; }
+#rvwrap .rvbox { width: min(92vw, 380px); max-height: 96vh; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 18px 14px; text-align: center;
+  background: linear-gradient(#1f1210f2, #0d0a0af2); border: 2px solid #b8452f; border-radius: 8px; box-shadow: 0 0 0 1px #000, 0 0 50px #7a1c1c99, inset 0 0 30px #0009; touch-action: pan-y; }
+#rvwrap h2 { font-size: 28px; letter-spacing: 8px; color: #f0b49a; text-shadow: 0 0 16px #b3261e, 0 2px 3px #000; }
+#rvwrap .rvring { position: relative; width: 136px; height: 136px; flex: none; }
+#rvwrap .rvring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; filter: drop-shadow(0 0 6px #ff9a3a99); }
+#rvwrap .rvring circle { fill: none; stroke-width: 9; }
+#rvwrap .rvring .rb { stroke: #ffffff17; }
+#rvwrap .rvring .rf { stroke: #ffcf6a; stroke-linecap: round; transition: stroke-dashoffset .1s linear, stroke .3s; }
+#rvwrap.hot .rvring .rf { stroke: #ff5a3c; } #rvwrap.hot .rvring svg { filter: drop-shadow(0 0 8px #ff3a1aaa); }
+#rvwrap .rvring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 56px; line-height: 1; color: #fff3cf; text-shadow: 0 0 14px #ff9a3a, 0 2px 3px #000; font-variant-numeric: tabular-nums; }
+#rvwrap.hot .rvring b { color: #ffd0c0; animation: rvBeat 1s ease-out infinite; }
+#rvwrap .rvperk { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#rvwrap .rvperk li { font-size: 14px; padding: 4px 11px; border: 1px solid #c9a24a66; border-radius: 999px; background: #2a1d0ecc; color: #f6e7bd; white-space: nowrap; }
+#rvwrap .rvperk i { font-style: normal; margin-right: 4px; color: #ffd98a; }
+#rvwrap .rvkeep { font-size: 13px; color: #cfc4a8; }
+#rvwrap #rvGo { width: 100%; min-height: 60px; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 8px 16px; font-size: 24px; letter-spacing: 4px;
+  background: linear-gradient(#b0701c, #5a2c08); border-color: #ffd98a; box-shadow: 0 0 18px #ffb04a66, inset 0 0 0 1px #000; animation: rvPulse 1.2s ease-in-out infinite; }
+#rvwrap #rvGo .rvc { font-size: 22px; letter-spacing: 0; color: #c8ecff; text-shadow: 0 0 8px #3aa0ff, 0 1px 2px #000; }
+#rvwrap #rvGo .rvc .dic { width: 1.15em; height: 1.15em; filter: drop-shadow(0 0 3px #8ad8ff); }
+#rvwrap #rvGo:disabled { animation: none; box-shadow: inset 0 0 0 1px #000; }
+#rvwrap #rvGo.busy { opacity: .85; }
+#rvwrap .rvbal { font-size: 14px; color: #e9dfc6; line-height: 1.5; } #rvwrap .rvbal i { font-style: normal; color: #9fb8d8; } #rvwrap .rvbal .rvw { white-space: nowrap; } #rvwrap .rvbal em { font-style: normal; color: #ff9a7a; }
+#rvwrap .rvmsg { font-size: 15px; color: #ffb08a; line-height: 1.5; } #rvwrap .rvmsg:empty { display: none; }
+#rvwrap .rvhunt { font-size: 13px; color: #9fd8ff; }
+#rvwrap #rvNo { margin-top: 4px; min-width: 0; min-height: 44px; padding: 6px 18px; font-size: 15px; letter-spacing: 1px; background: #19130fd9; border-color: #8a7550; color: #d8ccb0; }
+#over .rvst b, #pause .rvst b { color: #ffd98a; }
+@keyframes rvPulse { 50% { filter: brightness(1.22); box-shadow: 0 0 30px #ffb04aaa, inset 0 0 0 1px #000; } }
+@keyframes rvBeat { 0% { transform: scale(1.12); } 40% { transform: scale(1); } }
+@keyframes rvIn { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #rvwrap, #rvwrap #rvGo, #rvwrap.hot .rvring b { animation: none; } }
+/* 手機橫向（高度很矮）：倒數圈縮小、省略次要說明，整個畫面不必捲動 */
+@media (max-height: 460px) {
+  #rvwrap .rvbox { width: min(94vw, 420px); gap: 6px; padding: 10px 14px 8px; }
+  #rvwrap h2 { font-size: 20px; letter-spacing: 5px; }
+  #rvwrap .rvring { width: 92px; height: 92px; } #rvwrap .rvring b { font-size: 38px; }
+  #rvwrap .rvkeep { display: none; }
+  #rvwrap .rvperk li { font-size: 12.5px; padding: 2px 9px; }
+  #rvwrap #rvGo { min-height: 50px; font-size: 20px; } #rvwrap #rvGo .rvc { font-size: 19px; }
+  #rvwrap .rvbal { font-size: 13px; } #rvwrap #rvNo { min-height: 40px; margin-top: 0; }
+}

@@ -41,7 +41,9 @@ L.CFG.job.nodes = jobNodes()
 const ADV = L.CFG.job.adv || {}, ADV_TEST = !!L.CFG.job.advTest
 L.CFG.job.base = Object.fromEntries(Object.keys(ADV).map((k) => [k, ADV[k].base]))
 for (const k in ADV) if (!L.CFG.job.nodes[k]) throw new Error('二轉職業沒有技能樹：' + k)
-const gear = Object.keys(L.GEAR).filter((k) => !(L.CFG.kn && L.CFG.kn.test && !process.argv.includes('--beta') && L.CFG.kn.k.includes(k))).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
+// 測試中的章節（CFG.kn 第三章、CFG.fn 第四章，同一套規則；dg＝副本 id）：test 時只寫進測試設定
+const TCH = [['castle', L.CFG.kn], ['forge', L.CFG.fn]].filter(([, c]) => c).map(([dg, c]) => ({ dg: c.dg || dg, k: c.k, tf: c.tf, test: !!c.test }))
+const gear = Object.keys(L.GEAR).filter((k) => !(!process.argv.includes('--beta') && TCH.some((c) => c.test && c.k.includes(k)))).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
 const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot', OUT = BETA ? 'loot-beta.sql' : 'loot.sql'
 // v1.13.0：Beta 測試中的新裝備（CFG.gn.k）在測試設定裡賣價 0——不能賣給商人、不能擺攤（stall_open 只收 sell > 0 的裝備），
 //   一般強化碎裂也不產生破碎精華（enhance_bless）。測試資產不換成真的金幣或材料、不流到一般玩家；正式設定（loot.sql）照常有賣價。
@@ -49,18 +51,23 @@ const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot',
 const TFX_TEST = !!(L.CFG.tf && L.CFG.tf.xpTest)
 // 第三章〈失落的王城〉（2026-12-13 Beta，CFG.kn）：測試中（kn.test）只寫進測試設定，而且測試設定裡王城裝備賣價 0（和 v1.13.0 的 gn.test 同一個做法）；
 //   正式設定拿掉 dg.castle、王城裝備（items／shop.sell）、新魂魄（tf.forms）與副本專屬小王的魂魄——一般玩家的伺服器規則完全不變
-const KN = L.CFG.kn || null, KN_TEST = !!(KN && KN.test)
-const CFGOUT = (BETA && L.CFG.gn && L.CFG.gn.test) || (!BETA && ADV_TEST) || (!BETA && TFX_TEST) || KN ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
-if (KN) delete CFGOUT.kn
-if (KN_TEST && BETA) for (const k of KN.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
-if (KN_TEST && !BETA) { delete CFGOUT.dg.castle; for (const k of KN.k) { delete CFGOUT.items[k]; delete CFGOUT.shop.sell[k] }
-    for (const f of KN.tf) { delete CFGOUT.tf.forms[f]; delete CFGOUT.items['tc_' + f]; delete CFGOUT.stack['tc_' + f] }
-    for (const id in CFGOUT.tf.sets) if (CFGOUT.tf.sets[id].f.some((f) => KN.tf.includes(f))) delete CFGOUT.tf.sets[id] }
+//   第四章〈凜冬熔爐〉（2026-12-22 Beta，CFG.fn）照同一套規則（dg.forge、f_ 裝備、凜冬熔爐的魂魄；含新魂魄的收藏組合也一起拿掉）
+const CFGOUT = (BETA && L.CFG.gn && L.CFG.gn.test) || (!BETA && ADV_TEST) || (!BETA && TFX_TEST) || TCH.length ? JSON.parse(JSON.stringify(L.CFG)) : L.CFG
+delete CFGOUT.kn; delete CFGOUT.fn
+for (const C of TCH) {
+    if (!C.test) continue
+    if (BETA) { for (const k of C.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 } continue }
+    delete CFGOUT.dg[C.dg]; for (const k of C.k) { delete CFGOUT.items[k]; delete CFGOUT.shop.sell[k] }
+    for (const f of C.tf) { delete CFGOUT.tf.forms[f]; delete CFGOUT.items['tc_' + f]; delete CFGOUT.stack['tc_' + f] }
+    for (const id in CFGOUT.tf.sets) if (CFGOUT.tf.sets[id].f.some((f) => C.tf.includes(f))) delete CFGOUT.tf.sets[id]
+}
 if (!BETA && ADV_TEST) { for (const k in ADV) delete CFGOUT.job.nodes[k]; delete CFGOUT.job.adv }
 if (!BETA && TFX_TEST) { delete CFGOUT.tf.xp; delete CFGOUT.tf.jx }
 delete CFGOUT.job.advTest
 // 章節 JOB 倍率測試中（dg.<副本>.jm0，2026-12-13 Beta）：正式設定用 jm0（目前公開的值）、測試設定用 jm；兩份設定都不帶 jm0
 for (const id in CFGOUT.dg) { const d = CFGOUT.dg[id]; if (d && d.jm0 != null) { if (!BETA) d.jm = d.jm0; delete d.jm0 } }
+// 副本收益測試中（dg.<副本>.p0，2026-12-22 T-BOSS：第三、四章金幣）：p0 放「正式設定目前公開的值」（例：{ clear: [...] }）——正式設定套回 p0、測試設定用新的值；兩份設定都不帶 p0
+for (const id in CFGOUT.dg) { const d = CFGOUT.dg[id]; if (d && d.p0) { if (!BETA) Object.assign(d, d.p0); delete d.p0 } }
 if (CFGOUT.tf) delete CFGOUT.tf.xpTest
 if (BETA && L.CFG.gn && L.CFG.gn.test) for (const k of L.CFG.gn.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
 const sql = `-- 由 tools/gen-loot-sql.mjs${BETA ? ' --beta' : ''} 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）

@@ -13,9 +13,9 @@
     'use strict'
     // 背景查詢（只讀、晚一點沒關係）。和 account.js 原本的 CALM 清單相同，另外加上幾個查詢
     const BG = new Set(['raid_state', 'raid_rec', 'wb_info', 'friend_list', 'mail_count', 'stall_list', 'hunt_state', 'awk_state', 'tf_state', 'bless_state', 'rank_title_ok', 'rank_get', 'enh_fx_ok', 'soul_show_ok', 'chat_who', 'voice_status', 'bc_list', 'dg_fast_get',
-        'rank_list', 'mail_list', 'fast_list', 'peek_get', 'stall_mine', 'news_get', 'nbp_state'])
+        'rank_list', 'mail_list', 'fast_list', 'peek_get', 'stall_mine', 'news_get', 'nbp_state', 'revive_info'])
     // 資產與進度：尖峰時優先（名稱前綴＋清單；沒列到的就是 play）
-    const ASSET = new Set(['save_put', 'run_settle', 'run_drop', 'run_claim', 'run_respin', 'run_start', 'submit_clear', 'raid_end', 'wb_claim', 'wb_chest_open', 'wb_join', 'mail_claim', 'shop_buy', 'hunt_report', 'hunt_run_start',
+    const ASSET = new Set(['save_put', 'run_settle', 'run_drop', 'run_claim', 'run_respin', 'run_revive', 'run_start', 'submit_clear', 'raid_end', 'wb_claim', 'wb_chest_open', 'wb_join', 'mail_claim', 'shop_buy', 'hunt_report', 'hunt_run_start',
         'mcard_use', 'mcard_daily', 'use_jobbook', 'use_jobreset', 'rename_with_item', 'enhance_item', 'enhance_bless', 'bless_craft', 'bless_t_enh', 'bless_t_craft', 'soul_op', 'awaken_roll', 'awaken_claim',
         'legend_take', 'handoff_claim', 'seat_claim', 'seat_state', 'account_bootstrap', 'claim_name'])
     const ASSET_PRE = ['stall_', 'wh_', 'gw_', 'siege_', 'guild_', 'trade_', 'auction_'] // 交易、倉庫、公會戰、攻城戰（之後的功能沿用同樣的命名就自動列為優先）
