@@ -1287,8 +1287,8 @@ const ET = {
     klance: { spr: 'klance', hp: 24, dmg: 11, spd: 96, xp: 3, r: 13, fast: 1, lance: 1 },
     kshield: { spr: 'kshield', hp: 200, dmg: 24, spd: 42, xp: 12, r: 19, heavy: 1, guard: 0.5 },
     kbanner: { spr: 'kbanner', hp: 90, dmg: 12, spd: 46, xp: 8, r: 16, banner: 1 },
-    kexec: { spr: 'kexec', hp: 21600, dmg: 38, spd: 72, xp: 200, r: 34, boss: true, mb: 'kexec', minion: ['kfoot', 'kshield'] },
-    fking: { spr: 'fking', hp: 90000, dmg: 40, spd: 54, xp: 400, r: 38, boss: true, ai: 'fking' },
+    kexec: { spr: 'kexec', hp: 28000, dmg: 38, spd: 72, xp: 200, r: 34, boss: true, mb: 'kexec', minion: ['kfoot', 'kshield'] },
+    fking: { spr: 'fking', hp: 190000, dmg: 40, spd: 54, xp: 400, r: 38, boss: true, ai: 'fking' },
     // 凜冬熔爐（第四章，二轉完成後）：一般怪的血量與攻擊約失落的王城的 1.15～1.2 倍；難度主要來自機制（狼群合圍、冰鏈、震地、寒氣），不是數值
     //   fai：第四章怪物的 AI（第四章區段的 forgeAI：pack 狼群合圍、lob 拋射熔岩彈、tether 冰鏈保護同伴、troll 震地）　fr：碰觸命中時增加的寒氣
     fraid: { spr: 'fraid', hp: 34, dmg: 12, spd: 56, xp: 2, r: 14 },
@@ -3656,6 +3656,7 @@ function bossDrill(v, dfi, dgi) {
     v = v === true ? 1 : v | 0; dgi = dgi | 0
     if (!BD_DG[DUNGEONS[dgi].id]) return
     if (DUNGEONS[dgi].id !== 'goblin' && v === 1) v = 2 // 巫妖王、墮落之王沒有「只有進攻 AI」的中間版本
+    if (DUNGEONS[dgi].id === 'castle' && v === 0) v = 2 // 第三章：王城的王一律是新版（自主 AI），沒有原版
     const ng = v === 4; if (ng) v = 3 // 4：命危演習＝完整副本＋死騎降臨（開場 20 秒模擬一次致命一擊）
     BD.next = { ai: v > 0, v2: v >= 2, full: v === 3, ng, temper: BD.temper, at: Date.now(), t0: 0, t1: 0, dg: dgi }
     startGame(dgi, dfi | 0)
@@ -3759,6 +3760,7 @@ function spawnBoss(tier) {
     if (e.d.ai === 'lich') { lichInit(e); if (G.gk) { lkInit(e); if (G.sgo) G.sgo.m = e.m } }
     else if (e.d.ai === 'fgiant') fgInit(e) // 第四章：熔心巨人（自己的生命：ET × 難度）
     else if (e.d.ai === 'fking') fkInit(e) // 墮落之王：自己的生命（ET × 難度），不套霸王的 LORD_HP
+    else if (e.d.mb === 'kexec') kxInit(e) // 第三章小王：王城處刑人（kxInit 也建立共用的小王狀態 e.mb）
     else if (e.d.mb) mbInit(e) // 每個副本自己的小王
     else if (tier === 2) { e.hp = e.maxHp = LORD_HP * G.df.hp; e.scale = 1.3; e.r *= 1.3; e.dmg *= 1.4; if (type === 'king') { lordInit(e); if (G.gk) { gkInit(e); if (G.sgo) G.sgo.m = e.m } } }
     e.name = e.base = nm(tier === 2 ? 'lord' : 'king')
@@ -8060,6 +8062,7 @@ function updateEnemies(dt) {
         else if (e.d.ai === 'lich') [vx, vy] = lichAI(e, dt, d, vx, vy)
         else if (e.fg) [vx, vy] = fgAI(e, dt, d, dx, dy, vx, vy) // 第四章終局王：熔心巨人
         else if (e.fk) [vx, vy] = fkAI(e, dt, d, dx, dy, vx, vy)
+        else if (e.mb && e.mb.kx) [vx, vy] = kxAI(e, dt, d, dx, dy) // 第三章小王：王城處刑人（自己的 AI，見「第三章」區段）
         else if (e.mb) [vx, vy] = mbAI(e, dt, d, dx, dy, vx, vy)
         else if (e.lord) [vx, vy] = lordAI(e, dt, d, dx, dy, vx, vy)
         else if (e.d.boss) [vx, vy] = bossAI(e, dt, d, vx, vy)
@@ -8446,33 +8449,315 @@ function drawBrandMark(x, y, k) {
     ctx.restore(); ctx.globalAlpha = 1
 }
 
-// ───────────────────────── 墮落之王（失落的王城終局王，自主 AI） ─────────────────────────
-// 感知（每秒 4 次）：距離、牠承受的傷害速度、玩家是否一直拉開距離、近衛是否還活著。
-// 選招：每一招的分數 ＝ 個性偏好 × 記憶（這一招最近打中的比例）× 不重複；遠距離放風箏時優先用打得到遠處的招式。
-// 情緒「威嚴」（0–100，起始 70）：打中玩家、贏得決鬥上升；被大量輸出、招式落空、輸掉決鬥、近衛被擊倒下降。
-//   威嚴 ≤ 30 →「失儀」：起手變快（×0.85），但收招變長（×1.5）＝ 更多反擊時機；回到 45 以上恢復。
-// 生存：近衛召集（牠承受的傷害速度很高時，叫 2 名皇家盾衛；盾衛活著時王受到的傷害 −30%，兩名都被擊倒 → 孤立：虛弱 3 秒）。
-//   提示：金色的鎖鏈連到王身上　對策：擊倒盾衛（從側面或背後、或用範圍技）　回報：孤立　限制：一場最多 2 次、冷卻 25 秒
-// 招牌「決鬥」：生命 72%、40%（騎士王多一次 55%）宣告決鬥：以玩家為中心立起槍陣，王連續出三招（突進 → 十字斬 → 迴旋斬）。
-//   三招都躲開 → 王屈膝 4 秒（虛弱 ×1.5、不能動）。被打中 → 王的威嚴上升、沒有屈膝。逃出槍陣 → 被槍陣刺傷、王的威嚴上升。
-// 沒有鎖血、沒有無敵、預警不會中途取消；所有傷害走 hurtPlayer。
-const FK = {
-    gcd: 1.0, see: 0.25,
-    slash: { wind: 0.62, R: 180, arc: 0.92, dmg: 1.0, rec: 0.55, reach: 200, cd: 2.4 },
-    cross: { wind: 0.95, len: 560, w: 34, dmg: 1.35, rec: 0.6, cd: 6 },
-    decree: { wind: 1.35, n: 7, gap: 84, w: 34, len: 1100, dmg: 1.4, rec: 0.7, cd: 11 },
-    crown: { wind: 1.0, R: 165, dmg: 1.6, zone: 125, zt: 5, zd: 0.26, rec: 0.8, cd: 9 },
-    rain: { wind: 1.7, R: 390, safe: 120, dmg: 1.9, rec: 0.9, cd: 16, min: 150, max: 380 },
-    duel: { at: [0.72, 0.4], R: 300, open: 1.1, wind: [0.85, 0.8, 0.9], gap: 0.35, dash: 460, dw: 40, xl: 420, xw: 32, spin: 155, dmg: [1.1, 1.2, 1.3], kneel: 4, flee: 0.8 },
-    guard: { max: 2, cd: 25, rate: 0.07, hpAt: 0.85, dr: 0.3, iso: 3, hp: 6, wind: 0.9 },
-    maj0: 70, low: 30, back: 45,
-    P: { // 個性：招式偏好（分數乘數）、移動、近衛召集的門檻倍率、額外的決鬥
-        tyrant: { name: '暴君', w: { slash: 1.2, cross: 1.3, decree: 0.8, crown: 1.45, rain: 0.8 }, spd: 1.1, guard: 1.2, duel: [] },
-        knight: { name: '騎士王', w: { slash: 1.35, cross: 1.1, decree: 0.9, crown: 0.9, rain: 0.75 }, spd: 1, guard: 0.6, duel: [0.55] },
-        schemer: { name: '謀略王', w: { slash: 0.8, cross: 1, decree: 1.45, crown: 1, rain: 1.45 }, spd: 0.92, guard: 1.6, duel: [] }
+// ───────────────────────── 第三章「失落的王城」的王：王城處刑人、墮落之王、地獄雙王（2026-12-22 BOSS 戰改造，T-BOSS） ─────────────────────────
+// 設計：AI自我開發/BOSS戰改造/改造設計-2026-12-22.md〈四〉　實作說明：AI自我開發/BOSS戰改造/第三章實作說明.md
+// 共用程式只加了這幾個掛點：spawnBoss 的 kxInit、updateEnemies 的 e.mb.kx → kxAI、render 的 k3Ground／k3Air／k3Screen、FX_TYPES.push（第三章）、
+//   bossDrill 與結算畫面（王城的王一律是新版，沒有「原版」）。小王的共用狀態沿用 MB（e.mb＝e.kxs：受到的傷害、召集衛兵、虛弱的畫法、斷罪一擊的準星）
+// 共通規則：
+//   ・所有傷害走 k3Atk／k3Strike → bHit（BOSS 技能減傷穿透）；王的身體沒有碰觸傷害，近身也是短預警的普通攻擊
+//   ・預警在出招時就畫好、不會中途取消或改變；判定照畫出來的形狀（tgHitAt）。翻滾／閃現擋得住所有招式，只有「王威」（琥珀色斜紋）要用走的
+//   ・沒有瞬移：衝刺、跳躍都有起手與移動過程（期間 e.ghost：穿過玩家，傷害只看預警）
+//   ・AI 只看玩家已經做出來的行為：位置、移動速度（p.mvx／mvy 平滑後）、最近 8 秒翻滾幾次、站著不動多久、貼身多久、拉開距離多久
+//   ・難度：普通＝單一招式、起手長；困難＝兩段連招；地獄＝招式組合與雙王協調（不是更多小紅圈）
+//   ・兩隻王同時在場（地獄雙王，或小王還沒倒下終局王就來了）：同一時間只有一隻放大招（a.big），另一隻只做近身壓迫或繞到玩家的另一側；
+//     王令列陣留下的直線通道 → 列陣結束後處刑人順著通道擲斧；決鬥時處刑人退到槍陣外；一隻倒下 → 另一隻「復仇」（移動、起手、出招間隔都快一點）
+const K3 = { gap: 0.8, rev: { spd: 1.15, wind: 0.88, gcd: 0.85 }, flank: 150 }
+function k3Reg(e) { (G.k3b || (G.k3b = [])).push(e); if (!G.k3t) G.k3t = { free: 0, by: 0, lane: null } }
+// 玩家的行為（每幀一次，兩隻王共用）：站著不動多久、最近 8 秒翻滾幾次、平滑後的移動方向（一瞬間的轉向不算）
+function k3Obs(dt) {
+    const p = G.p, S = G.k3s || (G.k3s = { tt: -1, still: 0, rolls: [], d0: 0, vx: 0, vy: 0 })
+    if (S.tt === G.t) return S
+    S.tt = G.t
+    S.still = Math.hypot(p.mvx || 0, p.mvy || 0) < 30 && !p.dead ? S.still + dt : 0
+    if (p.dashT > 0 && !(S.d0 > 0)) S.rolls.push(G.t)
+    S.d0 = p.dashT
+    while (S.rolls.length && G.t - S.rolls[0] > 8) S.rolls.shift()
+    const k = Math.min(1, dt * 4); S.vx += ((p.mvx || 0) - S.vx) * k; S.vy += ((p.mvy || 0) - S.vy) * k
+    return S
+}
+const k3Act = (o) => (o.kxs ? o.kxs.act : o.fk ? o.fk.act : null)
+function k3Pal(e, king) { const L = G.k3b; if (L) for (const o of L) if (o !== e && o.hp > 0 && (!king || o.fk)) return o; return null }
+// 大招的協調：另一隻王的大招還沒結束、或剛結束不到 K3.gap 秒 → 這隻王先不放大招
+function k3Big(e) {
+    if (G.t < G.k3t.free && G.k3t.by !== e.id) return false
+    for (const o of G.k3b) if (o !== e && o.hp > 0) { const a = k3Act(o); if (a && a.big && a.st !== 2) return false }
+    return true
+}
+function k3Done(e, a) { if (a && a.big && !a.free) { a.free = 1; G.k3t.free = G.t + K3.gap; G.k3t.by = e.id } }
+function k3Rev(e, m) { // 搭檔倒下：復仇
+    if (m.rev || !m.pal || m.pal.hp > 0) return
+    m.rev = true; m.pal = null
+    banner((e.fk ? '墮落之王' : '王城處刑人') + '・復仇'); k3Say(e, m, e.fk ? 'rev' : 'kx_rev', 3)
+    addNum(e.x, e.y - 160 * e.scale, '復仇！', '#ff7a5a', true); sfx('monster-landing', 0.9, 0.05); G.shake = Math.max(G.shake, 8)
+    G.fx.push({ type: 'ring', x: e.x, y: e.y, R: 150, g: 4, s: 1, t: 0, life: 0.6 })
+    if (e.fk) fkTag(e, m); else kxTag(e, m)
+}
+// 結構化攻擊（同 b2Atk）：預警 → life 秒後照預警的形狀判定。key：招式名稱（模擬機器人統計「被哪一招打中」用，G.k3k）
+//   o.ig 翻滾擋不住（琥珀色斜紋）　o.c 預警顏色　o.kind 傷害種類（預設 slam）　o.fx 判定時加的特效（x、y、R 自動帶入）　o.quiet 不震不響
+//   o.snd／rate 判定時的音效　o.shake 震動　o.hit()（打中玩家）　o.then()（判定後；王倒下就不判定、也不接下一段）
+function k3Atk(e, key, x, y, R, life, dmg, shape, o = {}) {
+    const tg = tgAdd(x, y, R, life, o.ig ? 4 : o.c || 0, Object.assign({ b2: 1 }, shape, o.ig ? { ig: 1 } : null))
+    G.pending.push({ t: life, fn: () => {
+        if (!(e.hp > 0)) return
+        if (o.fx) G.fx.push(Object.assign({ x, y, R, t: 0, life: 0.5 }, o.fx))
+        if (!o.quiet) { sfx(o.snd || 'monster-landing', 0.55, 0.1, o.rate || 1); G.shake = Math.max(G.shake, o.shake || 6) }
+        if (k3Strike(e, key, tg, dmg, o.kind, o.ig) && o.hit) o.hit()
+        if (o.then) o.then()
+    } })
+    return tg
+}
+function k3Strike(e, key, tg, dmg, kind, ig) { if (G.p.dead || !tgHitAt(tg, G.p.x, G.p.y)) return false; G.k3k = (e.fk ? '王.' : '斧.') + key; return bHit(dmg, kind || 'slam', !!ig) }
+function k3Say(e, m, k, pri) { const r = gkSay(e, m, k, pri); if (r && G.say) G.say.by = e.id; return r }
+// 動作：起手（攻擊動作的前半）→ 出手（後半）；多段招式每一段重播一次
+function k3Pose(e, a, w) { a.p0 = a.t; a.pw = w; e.state = 'wind'; e.windLen = Math.max(0.05, w); e.stT = 0 }
+function k3Swing(e, a) { a.p0 = a.t; a.pw = 0; e.state = 'recover'; e.stT = 0 }
+function k3Anim(e, a) { e.stT = a.pw ? Math.min(a.t - a.p0, a.pw) : a.t - a.p0 }
+const k3r = (o) => (!G.ghost && o.body ? B2.vis : 1) // 第三、四章的王放大 1.5 倍：頭頂的標示跟著放大（觀戰端的影子沒有放大）
+
+// ── 王城處刑人（第三章小王）：沉重、壓迫；懲罰「站著不動」與「拉開距離」；棋盤與直線
+//   處刑橫斬（近身扇形；困難起反手再一刀，對準玩家「現在」的位置）
+//   斷頭台（招牌）：以玩家為中心的棋盤，玩家站的那一組格子先落、再換另一組（普通 1 段、困難 2 段、地獄 3 段；處刑時刻 +1 段）
+//   迴旋飛斧：直線飛出去再飛回來，整段飛行都畫著預警；判定點＝斧頭現在的位置（玩家腳下在直線裡、而且斧頭經過）；地獄多一把封住玩家正在走的方向
+//   罪印：玩家腳下的環，內圈（藍）安全、外圈爆炸；困難起內圈接著爆（走出去）；地獄內圈爆的同時有四道裂痕（從縫隙走出去）
+//   斷罪一擊（招牌）：準星跟著玩家 → 鎖定（畫出落點與放射餘震）→ 跳過去砸下；沒被打中＝躲開（翻滾躲過、護盾擋下都算）→ 斧頭卡進地面 2.5 秒
+//   生命 50%：召集衛兵＋「處刑時刻」（移動 +15%、斷頭台多一段）
+//   AI：追擊（距離拉開時大步追上）；距離遠 → 斷罪一擊／飛斧；站著不動 1.5 秒 → 斷頭台或罪印；頻繁翻滾 → 多段的斷頭台；貼身 → 橫斬連招
+//   和王同場（地獄）：一次只有一隻放大招；王放大招時處刑人只做近身壓迫、或繞到玩家另一側；出手間隔 ×1.25
+const KX = {
+    gcd: 2.0, pal: 1.25, stop: 40, run: 300, runK: 1.45, far: 380, hug: 75,
+    cleave: { cd: 1.6, wind: 0.62, R: 210, arc: 0.95, dmg: 1.0, reach: 230, w2: [0, 0.6, 0.55], dmg2: 0.9, rec: 0.5 },
+    guil: { cd: 15, first: 6, n: 7, cw: 116, wind: [1.5, 1.3, 1.2], next: [0.95, 0.9, 0.85], st: [1, 2, 3], dmg: 1.7, dmg2: 1.3, rec: 0.9 },
+    axe: { cd: 6, first: 2, wind: 0.6, len: 470, w: 30, v: 640, hw: 42, dmg: 1.0, rec: 0.35 },
+    brand: { cd: 10, first: 4, ri: 85, R: 300, wind: [1.3, 1.15, 1.05], dmg: 1.3, in: 0.95, indmg: 1.15, bl: 300, bw: 26, rec: 0.6 },
+    judge: { cd: 15, first: 9, track: 1.15, lock: [0.95, 0.9, 0.9], R: 120, dmg: 1.9, stun: 2.5, an: [0, 4, 8], alen: 380, aw: 28, ad: 0.5, ad2: 0.6, adm: 1.0, rec: 0.8 },
+    time: { at: 0.5, spd: 1.15 }
+}
+const KX_WHY = { cleave: '處刑橫斬', guil: '斷頭台', axe: '迴旋飛斧', brand: '罪印', judge: '斷罪一擊' }
+const KX_BIG = { guil: 1, brand: 1, judge: 1 }
+function kxInit(e) {
+    mbInit(e)
+    e.kxs = Object.assign(e.mb, {
+        kx: 1, SAY: FK_SAY, cds: { cleave: 0, axe: KX.axe.first, brand: KX.brand.first, guil: KX.guil.first, judge: KX.judge.first }, gcd: 1.6,
+        time: false, rev: false, pal: null, hug: 0, far: 0, chain: '', why: '觀察中', dbT: 0, bm: null, sayAt: -9, sayK: {}, sayI: {}, n: { say: 0, pick: 0 }
+    })
+    k3Reg(e)
+}
+const kxW = (m, w) => mbWind(w) * (m.rev ? K3.rev.wind : 1)
+function kxTag(e, m) { lichName(e, [m.time ? '處刑時刻' : '', m.rev ? '復仇' : ''].filter(Boolean).join('・')) }
+function kxAI(e, dt, d, dx, dy) {
+    const m = e.kxs, p = G.p, S = k3Obs(dt)
+    if (m.bm) { m.bm.t += dt; if (m.bm.t >= m.bm.life) m.bm = null }
+    if (G.bd && BD.dbg && G.boss === e && (m.dbT -= dt) <= 0) { m.dbT = 0.25; bdDbg('🧪 王城處刑人' + (m.time ? '・處刑時刻' : '') + (m.rev ? '・復仇' : '') + '・' + m.why) }
+    if (m.pal) k3Rev(e, m); else m.pal = k3Pal(e, true)
+    if (e.stun > 0) { e.stun -= dt; if (e.vuln > 0) e.vuln -= dt; if (e.stun <= 0) { e.vuln = 0; e.noTouch = false; m.gcd = Math.max(m.gcd, 0.8) } return [0, 0] }
+    for (const k in m.cds) if (m.cds[k] > 0) m.cds[k] -= dt
+    const cr = e.cr || e.r
+    m.hug = d < cr + KX.hug ? m.hug + dt : Math.max(0, m.hug - dt * 2)
+    m.far = d > KX.far ? m.far + dt : Math.max(0, m.far - dt * 2)
+    if (m.act) return kxStep(e, m, dt)
+    if (!m.time && e.hp < e.maxHp * KX.time.at) kxTime(e, m)
+    if ((m.gcd -= dt) > 0 || p.dead) return kxMove(e, m, d, dx, dy)
+    kxPick(e, m, d, S)
+    return m.act ? [0, 0] : kxMove(e, m, d, dx, dy)
+}
+function kxTime(e, m) { // 生命 50%：召集衛兵＋處刑時刻
+    m.time = true; mbSummon(e); m.gcd = Math.max(m.gcd, 1.2); kxTag(e, m)
+    G.fx.push({ type: 'ring', x: e.x, y: e.y, R: 170, g: 4, s: 1, t: 0, life: 0.7 })
+    G.pending.push({ t: 1.4, fn: () => { if (e.hp > 0) { banner('處刑時刻'); k3Say(e, m, 'kx_time', 2); tone(90, 0.9, 'sawtooth', 0.05, -20) } } })
+}
+function kxMove(e, m, d, dx, dy) {
+    const p = G.p, cr = e.cr || e.r, o = m.pal && m.pal.hp > 0 ? m.pal : null, oa = o && k3Act(o), L = G.k3t.lane
+    let mv = e.spd * (e.slow > 0 ? 0.6 : 1) * (m.time ? KX.time.spd : 1) * (m.rev ? K3.rev.spd : 1), tx = 0, ty = 0
+    if (L && L.by && !L.ready && G.t < L.until) { tx = L.ex; ty = L.ey } // 王令列陣中：走到通道的一端（列陣結束就順著通道擲斧）
+    else if (oa && oa.k === 'duel' && G.duel) { const R = G.duel, ux = e.x - R.x, uy = e.y - R.y, l = Math.hypot(ux, uy) || 1; if (l < R.R + 70) { tx = R.x + ux / l * (R.R + 90); ty = R.y + uy / l * (R.R + 90) } else { e.dir = dirOf(dx, dy); return [0, 0] } } // 決鬥：退到槍陣外面看
+    else if (oa && oa.big && oa.st !== 2) { const ux = p.x - o.x, uy = p.y - o.y, l = Math.hypot(ux, uy) || 1; tx = p.x + ux / l * K3.flank; ty = p.y + uy / l * K3.flank * 0.75 } // 搭檔放大招：繞到玩家的另一側（夾擊）
+    if (tx || ty) { const gx = tx - e.x, gy = ty - e.y, gd = Math.hypot(gx, gy); if (gd < 16) { e.dir = dirOf(dx, dy); return [0, 0] } const k = Math.min(1, gd / 60) * mv * (gd > KX.run ? KX.runK : 1) / gd; return [gx * k, gy * k] }
+    if (d < cr + KX.stop) { e.dir = dirOf(dx, dy); return [0, 0] }
+    if (d > KX.run) mv *= KX.runK // 距離拉開：大步追上（反風箏）
+    return [(dx / d) * mv, (dy / d) * mv]
+}
+function kxPick(e, m, d, S) {
+    const C = m.cds, i = Math.min(G.dfi, 2), L = G.k3t.lane, big = k3Big(e), rolls = S.rolls.length, oa = m.pal && m.pal.hp > 0 ? k3Act(m.pal) : null
+    if (oa && oa.k === 'duel') { m.gcd = 0.3; return } // 王的決鬥：不插手
+    if (L && L.ready && !L.used && G.t < L.until) { L.used = 1; return kxGo(e, m, 'axe', '順著王令留下的通道擲斧', L) }
+    let k = '', why = ''
+    if (m.chain && (!KX_BIG[m.chain] || big)) { k = m.chain; why = '連招：' + KX_WHY[k] }
+    m.chain = ''
+    if (!k && !big) { // 另一隻王正在放大招：只做近身壓迫
+        if (d < KX.cleave.reach && C.cleave <= 0) { k = 'cleave'; why = '搭檔放大招：近身壓迫' } else { m.gcd = 0.25; return }
+    }
+    if (!k) {
+        if (C.judge <= 0 && (d > 320 || m.far > 1.5)) { k = 'judge'; why = '拉開距離 → 斷罪一擊' }
+        else if (C.guil <= 0 && (S.still > 1.5 || rolls >= 3)) { k = 'guil'; why = S.still > 1.5 ? '站著不動 → 斷頭台' : '頻繁翻滾（8 秒 ' + rolls + ' 次）→ 兩組格子輪流落下的斷頭台' }
+        else if (C.brand <= 0 && S.still > 1.5) { k = 'brand'; why = '站著不動 → 罪印' }
+        else if (m.hug > 1.2 && C.cleave <= 0) { k = 'cleave'; why = '貼身 → 處刑橫斬' + (i ? '＋反手' : '') }
+        else {
+            const w = { cleave: C.cleave <= 0 && d < KX.cleave.reach ? 1.6 : 0, axe: C.axe <= 0 && d > 160 ? 1.1 : 0, brand: C.brand <= 0 ? 0.7 : 0, guil: C.guil <= 0 ? 0.8 : 0, judge: C.judge <= 0 && d > 150 ? 0.6 : 0 }
+            let t = 0; for (const q in w) t += w[q]
+            if (t <= 0) { m.gcd = 0.25; return }
+            let r = Math.random() * t; for (const q in w) { if (w[q] <= 0) continue; k = q; if ((r -= w[q]) <= 0) break }
+            why = KX_WHY[k]
+        }
+    }
+    kxGo(e, m, k, why)
+}
+function kxGo(e, m, k, why, L) {
+    const a = { k, t: 0, st: 0, rec: 0, p0: 0, pw: 0, big: KX_BIG[k] ? 1 : 0, hit: false, done: 0 }
+    m.act = a; m.why = why; m.n.pick++; e.atk = 0
+    m.cds[k] = KX[k].cd * (G.df.boss || 1)
+    KX_GO[k](e, m, a, L)
+}
+const KX_GO = {
+    cleave: (e, m, a) => kxCleave(e, m, a, KX.cleave.wind, 0),
+    guil: (e, m, a) => {
+        const C = KX.guil, i = Math.min(G.dfi, 2), w = kxW(m, C.wind[i])
+        a.n = C.st[i] + (m.time ? 1 : 0); a.i = 0
+        banner('斷頭台'); k3Say(e, m, 'kx_guil', 1); sfx('monster-landing', 0.6, 0.1, 0.7); tone(110, 0.9, 'sawtooth', 0.05, -30)
+        G.fx.push({ type: 'kcine', x: e.x, y: e.y, t: 0, life: w + (a.n - 1) * kxW(m, C.next[i]) + 0.5, g: 0 })
+        kxGuil(e, m, a, w)
+    },
+    axe: (e, m, a, L) => {
+        const A = KX.axe, p = G.p, w = kxW(m, A.wind)
+        let an = Math.atan2(p.y - e.y, p.x - e.x)
+        if (L) { const ux = Math.cos(L.a), uy = Math.sin(L.a); if (Math.abs((e.x - L.x) * uy - (e.y - L.y) * ux) < 70) an = (e.x - L.x) * ux + (e.y - L.y) * uy < 0 ? L.a : L.a + Math.PI } // 站在通道的延長線上：順著通道擲出去
+        const as = [an]
+        if (G.dfi >= 2 && !L) { const S = G.k3s, a2 = Math.atan2(p.y + S.vy * 0.6 - e.y, p.x + S.vx * 0.6 - e.x); let da = a2 - an; da = Math.atan2(Math.sin(da), Math.cos(da)); as.push(Math.abs(da) > 0.28 ? a2 : an + (da >= 0 ? 0.42 : -0.42)) } // 地獄：第二把斧頭封住玩家正在走的方向
+        a.as = as; a.wind = w; a.fl = A.len / A.v; a.ox = e.x; a.oy = e.y; a.hp = as.map(() => [0, 0])
+        a.tgs = as.map((q) => tgAdd(e.x, e.y, 0, w + a.fl * 2, 0, { k: 2, a: q, len: A.len, w: A.w, b2: 1, k3: 'axe' })) // 預警畫到斧頭飛回來為止
+        k3Pose(e, a, w); e.dir = dirOf(p.x - e.x, p.y - e.y); tone(260, 0.4, 'triangle', 0.04, -80)
+        if (L) banner('飛斧・順著通道')
+    },
+    brand: (e, m, a) => {
+        const B = KX.brand, p = G.p, i = Math.min(G.dfi, 2), w = kxW(m, B.wind[i]), x = p.x, y = p.y
+        m.bm = { t: 0, life: w }; k3Pose(e, a, w); tone(300, 0.5, 'square', 0.04, -120)
+        tgAdd(x, y, B.ri, w, 1, { b2: 1 }) // 內圈（藍）安全
+        k3Atk(e, 'brand', x, y, B.R, w, e.dmg * B.dmg, { k: 5, ri: B.ri, k3: 'brand' }, { shake: 8, fx: { type: 'kbrand', g: B.ri, life: 0.55 }, hit: () => { a.hit = true }, then: () => {
+            k3Swing(e, a)
+            if (!i || m.act !== a) { a.done = 1; return }
+            const w2 = B.in * (m.rev ? K3.rev.wind : 1) // 內圈的引爆時間不隨難度加快（從圓心走得出去）； 困難起：內圈接著爆（剛才安全的地方）；地獄另有四道從內圈外緣往外的裂痕（和內圈不重疊），從裂痕之間走出去
+            k3Atk(e, 'brand2', x, y, B.ri + 10, w2, e.dmg * B.indmg, { k3: 'brand2' }, { shake: 6, fx: { type: 'kbrand', g: 0, life: 0.45 }, hit: () => { a.hit = true }, then: () => { a.done = 1 } })
+            if (i >= 2) { const a0 = rnd(0, Math.PI / 2); k3Atk(e, 'brand3', x, y, 0, w2, e.dmg * B.indmg, { k: 7, n: 4, a: a0, len: B.bl, w: B.bw, ri: B.ri + 12 }, { quiet: true, fx: { type: 'kcrack', a: a0, len: B.bl, wid: B.bw, life: 0.5 } }) }
+        } })
+    },
+    judge: (e, m, a) => {
+        const J = KX.judge
+        a.rx = G.p.x; a.ry = G.p.y; a.lk = 0; a.tw = kxW(m, J.track); a.lw = J.lock[Math.min(G.dfi, 2)] * (m.rev ? K3.rev.wind : 1) // 鎖定到落地不隨難度加快：走路（150／秒）就逃得出落點
+        k3Pose(e, a, a.tw); banner('斷罪一擊'); k3Say(e, m, 'kx_judge', 1); sfx('monster-landing', 0.5, 0.2)
     }
 }
-const FK_SAY = { // 只能往後加（觀戰端用「第幾類、第幾句」還原）
+function kxCleave(e, m, a, w0, n) {
+    const C = KX.cleave, p = G.p, an = Math.atan2((p.y - e.y) / 0.7, p.x - e.x), w = kxW(m, w0)
+    k3Pose(e, a, w); e.dir = dirOf(p.x - e.x, p.y - e.y)
+    k3Atk(e, n ? 'cleave2' : 'cleave', e.x, e.y, C.R, w, e.dmg * (n ? C.dmg2 : C.dmg), { k: 1, a: an, w: C.arc }, {
+        quiet: true, fx: { type: 'gsweep', a: an, arc: C.arc, life: 0.32 }, hit: () => { a.hit = true },
+        then: () => {
+            sfx('heavy-slash', 1, 0, n ? 0.95 : 0.8); G.shake = Math.max(G.shake, 8); k3Swing(e, a)
+            const w2 = C.w2[Math.min(G.dfi, 2)]
+            if (!n && w2 && m.act === a) kxCleave(e, m, a, w2, 1); else a.done = 1 // 困難起：反手再一刀
+        }
+    })
+}
+function kxGuil(e, m, a, w) {
+    const C = KX.guil, p = G.p, last = a.i >= a.n - 1
+    if (a.i % 2 === 0) { a.cx = p.x; a.cy = p.y; a.par = 0 } // 第 1、3 段：棋盤以玩家為中心（玩家站的那一格先落）
+    else a.par = 1 - a.par // 第 2、4 段：換另一組格子（剛才安全的格子）
+    k3Pose(e, a, w)
+    k3Atk(e, 'guil', a.cx, a.cy, 0, w, e.dmg * (a.i ? C.dmg2 : C.dmg), { k: 6, n: C.n, cw: C.cw, par: a.par, k3: 'guil' }, {
+        shake: 10, fx: { type: 'kgrid', R: C.cw, len: C.n, g: a.par, life: 0.55 }, hit: () => { a.hit = true },
+        then: () => { sfx('heavy-slash', 1, 0, 0.6); k3Swing(e, a); a.i++; if (!last && m.act === a) kxGuil(e, m, a, kxW(m, C.next[Math.min(G.dfi, 2)])); else a.done = 1 }
+    })
+}
+function kxStep(e, m, dt) {
+    const a = m.act
+    a.t += dt
+    if (a.st === 2) { e.stT = a.t; if (a.t >= a.rec) { m.act = null; e.state = 'chase'; e.noTouch = false } return [0, 0] }
+    k3Anim(e, a)
+    if (a.k === 'judge') kxJudge(e, m, a, dt)
+    else if (a.k === 'axe') kxAxe(e, m, a)
+    if (m.act === a && a.done && a.st !== 2) kxEnd(e, m, KX[a.k].rec)
+    return [0, 0]
+}
+function kxAxe(e, m, a) {
+    if (a.t < a.wind) return
+    const A = KX.axe, p = G.p, tt = a.t - a.wind
+    if (!a.go) { a.go = 1; k3Swing(e, a); sfx('heavy-slash', 0.7, 0.1); for (const q of a.as) G.fx.push({ type: 'kaxe', x: a.ox, y: a.oy, a: q, len: A.len, t: 0, life: a.fl * 2 }) }
+    if (tt >= a.fl * 2) { a.done = 1; return }
+    const pass = tt < a.fl ? 0 : 1, u = (pass ? a.fl * 2 - tt : tt) * A.v
+    for (let j = 0; j < a.as.length; j++) {
+        if (a.hp[j][pass]) continue
+        const q = a.as[j], pu = (p.x - a.ox) * Math.cos(q) + (p.y - a.oy) * Math.sin(q)
+        if (Math.abs(pu - u) < A.hw && k3Strike(e, 'axe', a.tgs[j], e.dmg * A.dmg, 'slam')) { a.hp[j][pass] = 1; a.hit = true }
+    }
+}
+function kxJudge(e, m, a, dt) {
+    const J = KX.judge, p = G.p
+    if (!a.lk) { // 瞄準：準星跟著玩家（畫在 mbUnder），時間到才鎖定
+        a.rx += (p.x - a.rx) * Math.min(1, dt * 7); a.ry += (p.y - a.ry) * Math.min(1, dt * 7); e.dir = dirOf(p.x - e.x, p.y - e.y)
+        if (a.t >= a.tw) kxLock(e, m, a)
+        return
+    }
+    const u = Math.min(1, (a.t - a.t0) / a.lw)
+    e.x = a.ox + (a.rx - a.ox) * u; e.y = a.oy + (a.ry - a.oy) * u; e.z = Math.sin(Math.PI * u) * 110
+    if (u < 1) return
+    e.z = 0; e.ghost = false; sfx('monster-landing', 1, 0); sfx('heavy-slash', 1, 0, 0.7); G.shake = Math.max(G.shake, 12); k3Swing(e, a)
+    G.fx.push({ type: 'gquake', x: a.rx, y: a.ry, R: J.R * 1.2, seed: (Math.random() * 999) | 0, t: 0, life: 0.55 })
+    if (k3Strike(e, 'judge', a.tg, e.dmg * J.dmg, 'slam')) { a.hit = true; kxEnd(e, m, J.rec) }
+    else { k3Done(e, a); mbStun(e, J.stun, '斧頭卡進地面！') } // 沒被打中（走開、翻滾、護盾都算）→ 破綻
+}
+function kxLock(e, m, a) {
+    const J = KX.judge, p = G.p, n = J.an[Math.min(G.dfi, 2)]
+    a.lk = 1; a.t0 = a.t; a.ox = e.x; a.oy = e.y; e.ghost = true; e.noTouch = true; k3Pose(e, a, a.lw)
+    a.tg = tgAdd(a.rx, a.ry, J.R, a.lw, 0, { b2: 1, k3: 'judge' }); tone(160, 0.5, 'sawtooth', 0.06, -60)
+    if (!n) return
+    // 落地後的放射餘震：鎖定的同時就畫出來（第一組錯開玩家的方向 45°，玩家在縫隙裡）；地獄的第二組在第一組裂開時才畫出來、轉 45°（要再移動一次）
+    const a0 = Math.atan2(p.y - a.ry, p.x - a.rx) + Math.PI / 4, x = a.rx, y = a.ry
+    k3Atk(e, 'after', x, y, 0, a.lw + J.ad, e.dmg * J.adm, { k: 7, n: 4, a: a0, len: J.alen, w: J.aw }, { quiet: true, fx: { type: 'kcrack', a: a0, len: J.alen, wid: J.aw, life: 0.5 },
+        then: n > 4 ? () => k3Atk(e, 'after', x, y, 0, J.ad2, e.dmg * J.adm, { k: 7, n: 4, a: a0 + Math.PI / 4, len: J.alen, w: J.aw }, { quiet: true, fx: { type: 'kcrack', a: a0 + Math.PI / 4, len: J.alen, wid: J.aw, life: 0.5 } }) : null })
+}
+function kxEnd(e, m, rec) {
+    const a = m.act, i = Math.min(G.dfi, 2), d = Math.hypot(G.p.x - e.x, G.p.y - e.y)
+    a.st = 2; a.t = 0; a.rec = rec; e.state = 'recover'; e.stT = 0; e.ghost = false; e.z = 0
+    m.gcd = KX.gcd * (G.df.boss || 1) * (m.rev ? K3.rev.gcd : m.pal && m.pal.hp > 0 ? KX.pal : 1); k3Done(e, a) // 和王同場：處刑人出手慢一點（兩隻王加起來的密度）
+    if (i < 1) return
+    // 困難起的兩段連招（第二招照樣有完整的預警）
+    if (a.k === 'guil' && m.cds.judge < 4) { m.chain = 'judge'; m.cds.judge = 0; m.gcd = 0.35 } // 斷頭台 → 斷罪一擊
+    else if (a.k === 'cleave' && d > 220 && m.cds.axe < 2) { m.chain = 'axe'; m.cds.axe = 0; m.gcd = 0.3 } // 橫斬之後退開 → 飛斧追擊
+    else if (i >= 2 && a.k === 'brand' && d < KX.cleave.reach) { m.chain = 'cleave'; m.cds.cleave = 0; m.gcd = 0.25 } // 地獄：罪印之後貼著牠 → 橫斬
+}
+
+// ── 墮落之王（失落的王城終局王，自主 AI）：王令與軍陣——平行的槍陣、十字、步步推進
+// 感知（每秒 4 次）：距離、牠承受的傷害速度、玩家是否一直拉開距離、近衛是否還活著、搭檔（處刑人）是否倒下。
+// 選招：每一招的分數 ＝ 個性偏好 × 記憶（這一招最近打中的比例）× 不重複 × 情境（玩家在跑 → 列陣擋在前面；站著不動 → 十字斬；
+//   被打得很痛 → 箭雨逼人移動；一直拉開距離 → 王威）。
+//   王劍（近身扇形，兩段：第二段對準玩家現在的位置）／十字斬（以玩家為中心的十字；困難起轉 45° 再一次）／
+//   王令列陣（招牌：一排排的槍陣從玩家前進的方向往回推進，每排的缺口在不同位置，排與排之間沒有縫）／
+//   萬軍箭雨（招牌：外圈先落、王身邊的藍圈安全；接著內圈落下 → 走出去）／王威（琥珀色：翻滾擋不住；王身邊的藍圈以外全部受傷，要走到王的身邊）
+//   連招（困難起；普通在王權崩壞後）：十字斬 → 王劍、王令列陣 → 萬軍箭雨
+// 情緒「威嚴」（0–100，起始 70）：打中玩家、贏得決鬥上升；被大量輸出、招式落空、輸掉決鬥、近衛被擊倒下降。
+//   威嚴 ≤ 30 →「失儀」：起手變快（×0.85），但收招變長（×1.5）＝ 更多反擊時機；回到 45 以上恢復。
+// 生命 30%：「王權崩壞」（出招間隔 ×0.8、普通難度也會連招）。
+// 生存：近衛召集（牠承受的傷害速度很高時，叫 2 名皇家盾衛；盾衛活著時王受到的傷害 −30%，兩名都被擊倒 → 孤立：虛弱 3 秒）。
+//   提示：金色的鎖鏈連到王身上　對策：擊倒盾衛（從側面或背後、或用範圍技）　回報：孤立　限制：一場最多 2 次、冷卻 25 秒
+// 招牌「決鬥」：生命 72%、55%、40% 宣告決鬥：以玩家為中心立起槍陣，王跳進槍陣（看得到的跳躍，不是瞬移），連續出三招（突進 → 十字斬 → 迴旋斬）。
+//   三招都沒打中（走開、翻滾、護盾擋下都算）→ 王屈膝 4 秒（虛弱、不能動）。被打中 → 王的威嚴上升、沒有屈膝。逃出槍陣 → 被槍陣刺傷、王的威嚴上升。
+// 沒有鎖血、沒有無敵、預警不會中途取消；所有傷害走 k3Atk／k3Strike（bHit）。
+const FK = {
+    gcd: 1.0, see: 0.25, stop: 45, run: 340, runK: 1.35, fall: 0.3,
+    slash: { wind: 0.62, R: 200, arc: 0.9, dmg: 1.0, w2: [0.62, 0.6, 0.56], rec: 0.5, reach: 220, cd: 2.2 },
+    cross: { wind: [0.95, 0.85, 0.8], len: 340, w: 34, dmg: 1.35, w2: 0.62, rec: 0.6, cd: 6 },
+    decree: { lead: [1.5, 1.3, 1.2], step: 0.45, n: [5, 6, 7], T: 90, W: 1100, gap: 150, dmg: 1.7, rec: 0.7, cd: 13 },
+    rain: { wind: [1.7, 1.5, 1.35], w2: [1.1, 1.05, 1.05], ri: [175, 175, 140], R: 430, dmg: 1.8, dmg2: 1.5, rec: 0.8, cd: 16 },
+    awe: { wind: [2.2, 2.0, 1.9], ri: 200, R: 620, dmg: 1.6, rec: 0.9, cd: 18, far: 2.0 },
+    duel: { at: [0.72, 0.55, 0.4], R: 300, open: 1.1, leap: 0.55, wind: [0.85, 0.8, 0.9], gap: 0.35, dash: 460, dw: 40, dt: 0.22, xl: 220, xw: 32, spin: 165, dmg: [1.1, 1.2, 1.3], kneel: 4, flee: 0.8 },
+    guard: { max: 2, cd: 25, rate: 0.07, hpAt: 0.85, dr: 0.3, iso: 3, hp: 6, wind: 0.9 },
+    maj0: 70, low: 30, back: 45,
+    P: { // 個性：招式偏好（分數乘數）、移動、近衛召集的門檻倍率
+        tyrant: { name: '暴君', w: { slash: 1.25, cross: 1.35, decree: 0.85, rain: 0.8, awe: 1.2 }, spd: 1.1, guard: 1.2 },
+        knight: { name: '騎士王', w: { slash: 1.4, cross: 1.1, decree: 0.9, rain: 0.75, awe: 0.9 }, spd: 1, guard: 0.6 },
+        schemer: { name: '謀略王', w: { slash: 0.8, cross: 1, decree: 1.45, rain: 1.45, awe: 1.1 }, spd: 0.92, guard: 1.6 }
+    }
+}
+const FK_SAY = { // 只能往後加（觀戰端用「第幾類、第幾句」還原）。kx_ 開頭的是王城處刑人的台詞（共用這張表）
     intro_tyrant: ['跪下。這座城、這片土地，連同你的命，都是我的。', '又一個來搶王冠的賊。'],
     intro_knight: ['報上名來，挑戰者。王，不與無名之人交手。', '拔劍吧。讓我看看外面的世界還剩下什麼樣的劍。'],
     intro_schemer: ['我的軍團等你很久了。', '你以為是你找到了王城？是王城選中了你。'],
@@ -8486,178 +8771,237 @@ const FK_SAY = { // 只能往後加（觀戰端用「第幾類、第幾句」還
     low: ['王冠……還在我頭上……', '我還沒有……退位……'],
     flee: ['逃？在王的面前？', '回來，懦夫！'],
     hit: ['這就是反抗王權的下場。', '再來。'],
-    dead: ['王冠……終於……可以放下了……', '我的國家……']
+    dead: ['王冠……終於……可以放下了……', '我的國家……'],
+    awe: ['跪下！', '在王的面前，你無處可逃。'],
+    fall: ['王權……崩壞了嗎……那就一起毀滅吧！', '這頂王冠，不會讓給任何人！'],
+    rev: ['處刑人……你的斧頭，由我來揮。', '連我的處刑人都……不可饒恕！'],
+    kx_guil: ['斷頭台，準備。', '低頭。'],
+    kx_judge: ['斷罪。', '判決：死刑。'],
+    kx_time: ['處刑時刻到了。', '罪人，排好隊。'],
+    kx_rev: ['陛下……！', '王的仇，用你的頭來還。']
 }
 const FK_SAYK = Object.keys(FK_SAY)
-const FK_WHY = { slash: '王劍橫斬', cross: '王劍・裁決', decree: '王令・列陣', crown: '王冠之重', rain: '萬軍箭雨', duel: '決鬥', guard: '近衛召集' }
+const FK_WHY = { slash: '王劍', cross: '十字斬', decree: '王令・列陣', rain: '萬軍箭雨', awe: '王威', duel: '決鬥', guard: '近衛召集' }
+const FK_BIG = { decree: 1, rain: 1, awe: 1 }
 function fkInit(e) {
     const gk = G.gk || {}, pk = FK.P[gk.temper] ? gk.temper : pick(Object.keys(FK.P)), P = FK.P[pk]
     const m = (e.fk = {
         SAY: FK_SAY, pk, P, maj: FK.maj0, low: false, dmT: 0, ring: new Float32Array(16), ri: 0, rate: 0, sT: 0, dist: 300, farT: 0,
-        cds: { slash: 0, cross: 2.5, decree: 6, crown: 4, rain: 9 }, gcd: 2.2, act: null, last: '', last2: '',
-        mem: { slash: 0.5, cross: 0.5, decree: 0.5, crown: 0.5, rain: 0.5 }, duels: [...FK.duel.at, ...P.duel].sort((a, b) => b - a), duel: null,
-        gN: 0, gUsed: 0, gCd: 12, guards: [], lowSaid: false, why: '觀察中', sayAt: -9, sayK: {}, sayI: {}, n: { say: 0, pick: 0 }
+        cds: { slash: 0, cross: 2.5, decree: 7, rain: 10, awe: 6 }, gcd: 2.2, act: null, last: '', last2: '',
+        mem: { slash: 0.5, cross: 0.5, decree: 0.5, rain: 0.5, awe: 0.5 }, duels: [...FK.duel.at].sort((a, b) => b - a), duel: null,
+        gN: 0, gUsed: 0, gCd: 12, guards: [], lowSaid: false, why: '觀察中', sayAt: -9, sayK: {}, sayI: {}, n: { say: 0, pick: 0 },
+        pal: null, rev: false, fall: false, chain: ''
     })
     e.cds = m.cds; e.act = null; e.stun = 0; e.vuln = 0; e.noTouch = false; e.z = 0; e.state = 'chase'
-    lichName(e, P.name)
-    G.pending.push({ t: 2.8, fn: () => { if (e.hp > 0) gkSay(e, m, 'intro_' + pk, 3) } })
+    lichName(e, P.name); k3Reg(e)
+    G.pending.push({ t: 2.8, fn: () => { if (e.hp > 0) k3Say(e, m, 'intro_' + pk, 3) } })
 }
-const fkW = (m, w) => mbWind(w) * (m.low ? 0.85 : 1)
+const fkW = (m, w) => mbWind(w) * (m.low ? 0.85 : 1) * (m.rev ? K3.rev.wind : 1)
 const fkR = (m, r) => r * (m.low ? 1.5 : 1)
 function fkMaj(e, m, v) {
     m.maj = clamp(m.maj + v, 0, 100)
-    if (!m.low && m.maj <= FK.low) { m.low = true; gkSay(e, m, 'rage', 2); fkTag(e, m) }
+    if (!m.low && m.maj <= FK.low) { m.low = true; k3Say(e, m, 'rage', 2); fkTag(e, m) }
     else if (m.low && m.maj >= FK.back) { m.low = false; fkTag(e, m) }
 }
-function fkTag(e, m) { lichName(e, [m.P.name, m.low ? '失儀' : m.gN > 0 ? '近衛' : ''].filter(Boolean).join('・')) }
+function fkTag(e, m) { lichName(e, [m.P.name, m.fall ? '王權崩壞' : '', m.rev ? '復仇' : '', m.low ? '失儀' : m.gN > 0 ? '近衛' : ''].filter(Boolean).join('・')) }
 function fkSense(e, m, d) {
     m.ring[m.ri] = m.dmT; m.ri = (m.ri + 1) % 16; m.rate = (m.dmT - m.ring[m.ri]) / e.maxHp // 最近 4 秒承受的傷害（佔最大生命的比例）
     m.dist += (d - m.dist) * 0.3
     if (m.rate > 0.06) fkMaj(e, m, -1.5)
     let n = 0; for (const g of m.guards) if (g.hp > 0) n++
     if (m.gN > 0 && n === 0) { // 孤立：兩名近衛都倒下
-        e.vuln = Math.max(e.vuln, FK.guard.iso); e.vu0 = FK.guard.iso; addNum(e.x, e.y - 200, '孤立！', '#ffd04a', true); gkSay(e, m, 'iso', 2); fkMaj(e, m, -15)
+        e.vuln = Math.max(e.vuln, FK.guard.iso); e.vu0 = FK.guard.iso; addNum(e.x, e.y - 200 * k3r(e), '孤立！', '#ffd04a', true); k3Say(e, m, 'iso', 2); fkMaj(e, m, -15)
     }
     if (n !== m.gN) { m.gN = n; fkTag(e, m) }
     if (n === 0) m.guards.length = 0
-    if (!m.lowSaid && e.hp < e.maxHp * 0.2) { m.lowSaid = true; gkSay(e, m, 'low', 2) }
+    if (!m.lowSaid && e.hp < e.maxHp * 0.2) { m.lowSaid = true; k3Say(e, m, 'low', 2) }
+    if (m.pal) k3Rev(e, m); else m.pal = k3Pal(e)
+    if (!m.fall && e.hp < e.maxHp * FK.fall) { // 王權崩壞
+        m.fall = true; banner('王權崩壞'); k3Say(e, m, 'fall', 3); fkTag(e, m); G.shake = Math.max(G.shake, 12); sfx('monster-landing', 1, 0, 0.7)
+        G.fx.push({ type: 'kawe', x: e.x, y: e.y, R: 280, g: 0, t: 0, life: 0.8 })
+    }
 }
-function fkAI(e, dt, d, dx, dy, vx, vy) {
+function fkAI(e, dt, d, dx, dy) {
     const m = e.fk, p = G.p
+    k3Obs(dt)
     if ((m.sT -= dt) <= 0) { m.sT = FK.see; fkSense(e, m, d) }
     if (e.vuln > 0 && !(e.stun > 0)) e.vuln -= dt
     if (e.stun > 0) { e.stun -= dt; if (e.vuln > 0) e.vuln -= dt; if (e.stun <= 0) { e.vuln = 0; e.noTouch = false; m.gcd = Math.max(m.gcd, 0.8) } return [0, 0] }
     for (const k in m.cds) if (m.cds[k] > 0) m.cds[k] -= dt
     if (m.gCd > 0) m.gCd -= dt
     if (d > 430) m.farT += dt; else m.farT = Math.max(0, m.farT - dt * 2)
-    if (m.act) return fkStep(e, m, dt, d, dx, dy)
+    if (m.act) return fkStep(e, m, dt)
     if ((m.gcd -= dt) > 0 || p.dead) return fkMove(e, m, d, dx, dy)
-    fkPick(e, m, d, dx, dy)
+    fkPick(e, m, d)
     return m.act ? [0, 0] : fkMove(e, m, d, dx, dy)
 }
-function fkMove(e, m, d, dx, dy) {
-    const mv = e.spd * m.P.spd * (e.slow > 0 ? 0.6 : 1), stop = m.pk === 'schemer' ? 220 : 110
+function fkMove(e, m, d, dx, dy) { // 主動逼近（停在碰撞身體外一點點：近戰打得到）；距離拉開時大步追上
+    let mv = e.spd * m.P.spd * (e.slow > 0 ? 0.6 : 1) * (m.rev ? K3.rev.spd : 1)
+    const stop = (e.cr || e.r) + (m.pk === 'schemer' ? 140 : FK.stop)
     if (d < stop) return [0, 0]
+    if (d > FK.run) mv *= FK.runK
     e.dir = dirOf(dx, dy); return [(dx / d) * mv, (dy / d) * mv]
 }
-function fkPick(e, m, d, dx, dy) {
-    const hpK = e.hp / e.maxHp, Gd = FK.guard
-    if (m.duels.length && hpK <= m.duels[0]) { m.duels.shift(); m.why = '生命 ' + Math.round(hpK * 100) + '%：宣告決鬥'; return fkDuel(e, m) }
+function fkPick(e, m, d) {
+    const hpK = e.hp / e.maxHp, Gd = FK.guard, big = k3Big(e), S = G.k3s, sp = Math.hypot(S.vx, S.vy)
+    if (big && m.duels.length && hpK <= m.duels[0]) { m.duels.shift(); m.why = '生命 ' + Math.round(hpK * 100) + '%：宣告決鬥'; return fkDuel(e, m) }
     if (m.gUsed < Gd.max && m.gCd <= 0 && hpK < Gd.hpAt && m.rate >= Gd.rate * m.P.guard) { m.why = '承受的傷害太快（' + Math.round(m.rate * 100) + '%／4 秒）：近衛召集'; return fkGuard(e, m) }
-    const S = { slash: d < FK.slash.reach, cross: true, decree: d > 120, crown: true, rain: d > FK.rain.min && d < FK.rain.max }
+    if (!big) { if (d < FK.slash.reach && m.cds.slash <= 0) return fkGo(e, m, 'slash', '搭檔放大招：近身壓迫'); m.gcd = 0.25; return }
+    if (m.chain) { const c = m.chain; m.chain = ''; if (c !== 'slash' || d < FK.slash.reach + 40) return fkGo(e, m, c, '連招：' + FK_WHY[c]) }
+    const ok = { slash: d < FK.slash.reach, cross: d < 700, decree: true, rain: d < FK.rain.R - 40, awe: d > 230 }
     let best = '', bv = -1
-    for (const k in S) {
-        if (!S[k] || m.cds[k] > 0) continue
+    for (const k in ok) {
+        if (!ok[k] || m.cds[k] > 0) continue
         let v = (m.P.w[k] || 1) * (0.6 + 0.8 * m.mem[k]) * (k === m.last ? 0.4 : k === m.last2 ? 0.75 : 1) * rnd(0.85, 1.15)
-        if (m.farT > 2.5 && (k === 'cross' || k === 'decree')) v *= 2.2 // 一直被拉開距離：用打得到遠處的招式
+        if (k === 'awe') v *= m.farT > FK.awe.far ? 3 : 0.12 // 王威只用來對付一直拉開距離的玩家
+        else if (k === 'decree' && sp > 90 && d > 200) v *= 1.6 // 玩家在跑：列陣擋在前進的方向
+        else if (k === 'cross' && S.still > 1) v *= 1.6 // 站著不動：十字斬
+        else if (k === 'rain' && m.rate > 0.04) v *= 1.6 // 被打得很痛：箭雨逼人移動
+        if (m.farT > 2.5 && (k === 'cross' || k === 'decree')) v *= 1.8
         if (v > bv) { bv = v; best = k }
     }
     if (!best) { m.gcd = 0.3; return }
-    if (m.farT > 2.5) gkSay(e, m, 'flee', 1)
-    m.why = FK_WHY[best] + (m.farT > 2.5 ? '（追擊拉開距離的玩家）' : '') + '・記憶 ' + Math.round(m.mem[best] * 100) + '%'
-    m.last2 = m.last; m.last = best; m.n.pick++
-    FK_GO[best](e, m)
-    m.cds[best] = FK[best].cd * (G.df.boss || 1)
+    if (m.farT > 2.5) k3Say(e, m, 'flee', 1)
+    fkGo(e, m, best, FK_WHY[best] + (m.farT > 2.5 ? '（追擊拉開距離的玩家）' : best === 'decree' && sp > 90 ? '（擋在玩家前進的方向）' : '') + '・記憶 ' + Math.round(m.mem[best] * 100) + '%')
+}
+function fkGo(e, m, k, why) {
+    m.why = why; m.last2 = m.last; m.last = k; m.n.pick++
+    const a = { k, t: 0, st: 0, rec: 0, p0: 0, pw: 0, big: FK_BIG[k] ? 1 : 0, hit: false, done: 0 }
+    m.act = a; e.state = 'wind'; e.stT = 0
+    m.cds[k] = FK[k].cd * (G.df.boss || 1)
+    FK_GO[k](e, m, a)
 }
 function fkAct(e, m, k, wind, o) { const a = { k, t: 0, wind: fkW(m, wind), st: 0, rec: 0 }; if (o) Object.assign(a, o); m.act = a; e.state = 'wind'; e.stT = 0; e.windLen = a.wind; return a }
 function fkEnd(e, m, rec, hit) {
-    const a = m.act; a.st = 2; a.t = 0; a.rec = fkR(m, rec); e.state = 'recover'; e.stT = 0; m.gcd = FK.gcd
-    if (hit !== undefined && m.mem[a.k] !== undefined) { m.mem[a.k] = m.mem[a.k] * 0.7 + (hit ? 0.3 : 0); fkMaj(e, m, hit ? 5 : -3); if (hit && Math.random() < 0.3) gkSay(e, m, 'hit', 0) }
+    const a = m.act, i = Math.min(G.dfi, 2)
+    a.st = 2; a.t = 0; a.rec = fkR(m, rec); e.state = 'recover'; e.stT = 0; e.ghost = false; e.z = 0
+    m.gcd = FK.gcd * (m.fall ? 0.8 : 1) * (m.rev ? K3.rev.gcd : 1); k3Done(e, a)
+    if (hit !== undefined && m.mem[a.k] !== undefined) { m.mem[a.k] = m.mem[a.k] * 0.7 + (hit ? 0.3 : 0); fkMaj(e, m, hit ? 5 : -3); if (hit && Math.random() < 0.3) k3Say(e, m, 'hit', 0) }
+    if (i < 1 && !m.fall) return
+    const d = Math.hypot(G.p.x - e.x, G.p.y - e.y) // 連招（第二招照樣有完整的預警）
+    if (a.k === 'cross' && d < 280) { m.chain = 'slash'; m.cds.slash = 0; m.gcd = 0.25 } // 十字斬 → 王劍
+    else if (a.k === 'decree' && m.cds.rain < 5) { m.chain = 'rain'; m.cds.rain = 0; m.gcd = 0.4 } // 王令列陣 → 萬軍箭雨
 }
 const FK_GO = {
-    slash: (e, m) => { const p = G.p, an = Math.atan2((p.y - e.y) / 0.7, p.x - e.x), a = fkAct(e, m, 'slash', FK.slash.wind, { ang: an }); tgAdd(e.x, e.y, FK.slash.R, a.wind, 0, { k: 1, a: an, w: FK.slash.arc }); e.dir = dirOf(p.x - e.x, p.y - e.y) },
-    cross: (e, m) => { // 王劍・裁決：以玩家為中心的 X 形劍痕
-        const p = G.p, C = FK.cross, a0 = rnd(0, Math.PI), a = fkAct(e, m, 'cross', C.wind, { x: p.x, y: p.y, as: [a0, a0 + Math.PI / 2] })
-        for (const an of a.as) tgAdd(p.x - Math.cos(an) * C.len / 2, p.y - Math.sin(an) * C.len / 2, 0, a.wind, 0, { k: 2, a: an, len: C.len, w: C.w })
+    slash: (e, m, a) => fkSlash(e, m, a, FK.slash.wind, 0),
+    cross: (e, m, a) => {
+        const C = FK.cross, p = G.p, i = Math.min(G.dfi, 2), x = p.x, y = p.y
         e.dir = dirOf(p.x - e.x, p.y - e.y); tone(240, 0.5, 'sawtooth', 0.05, 200)
+        const go = (an, two) => {
+            const w = fkW(m, two ? C.w2 : C.wind[i]); k3Pose(e, a, w)
+            k3Atk(e, 'cross', x, y, 0, w, e.dmg * C.dmg, { k: 7, n: 4, a: an, len: C.len, w: C.w }, { shake: 9, snd: 'heavy-slash', rate: 0.7, hit: () => { a.hit = true }, then: () => {
+                for (let j = 0; j < 2; j++) { const q = an + j * Math.PI / 2, ca = Math.cos(q), sa = Math.sin(q); G.fx.push({ type: 'kbolt', x: x - ca * C.len, y: y - sa * C.len, a: q, len: C.len * 2, wid: C.w, g: 1, t: 0, life: 0.4 }) }
+                k3Swing(e, a)
+                if (!two && (i >= 1 || m.fall) && m.act === a) go(an + Math.PI / 4, 1); else a.done = 1 // 困難起：轉 45° 再一次（剛才的縫隙變成劍痕）
+            } })
+        }
+        go(rnd(0, Math.PI / 2), 0)
     },
-    decree: (e, m) => { // 王令・列陣：一排平行的槍陣，中間留一條空隙
-        const p = G.p, C = FK.decree, an = Math.atan2(p.y - e.y, p.x - e.x), nx = -Math.sin(an), ny = Math.cos(an), gap = (Math.random() * C.n) | 0, a = fkAct(e, m, 'decree', C.wind, { ls: [] })
-        const bx = e.x - Math.cos(an) * 200, by = e.y - Math.sin(an) * 200
-        for (let i = 0; i < C.n; i++) { if (i === gap) continue; const o = (i - (C.n - 1) / 2) * C.gap, x = bx + nx * o, y = by + ny * o; a.ls.push([x, y]); tgAdd(x, y, 0, a.wind, 0, { k: 2, a: an, len: C.len, w: C.w }) }
-        a.an = an; banner('王令・列陣'); gkSay(e, m, 'decree', 1)
+    decree: (e, m, a) => {
+        const C = FK.decree, p = G.p, i = Math.min(G.dfi, 2), S = G.k3s, n = C.n[i], sp = Math.hypot(S.vx, S.vy)
+        const f = sp > 40 ? Math.atan2(S.vy, S.vx) : Math.atan2(p.y - e.y, p.x - e.x), ux = Math.cos(f), uy = Math.sin(f) // 玩家已經在走的方向；沒在走就用王 → 玩家
+        const twin = !!(m.pal && m.pal.hp > 0 && m.pal.kxs && !(m.pal.stun > 0)), s0 = Math.random() < 0.5 ? -1 : 1, g0 = s0 * rnd(110, 190)
+        a.f = f; a.px = p.x; a.py = p.y; a.lead = fkW(m, C.lead[i]); a.step = C.step * (m.fall ? 0.9 : 1); a.rows = []; a.ri = 0
+        // 第 0 排在玩家前進方向的前面兩排，一排一排往回推進、經過玩家；缺口左右交錯（玩家所在那一排的缺口離玩家 90 以上）。雙王：缺口排成一直線（留給處刑人的通道）
+        for (let r = 0; r < n; r++) a.rows.push({ s: C.T * (2 - r), g: twin ? g0 : (r % 2 ? -s0 : s0) * rnd(90, 180), at: r * a.step })
+        if (twin) { const cx = p.x - uy * g0, cy = p.y + ux * g0, se = C.T * (3 - n) - 170; G.k3t.lane = { by: e.id, x: cx, y: cy, a: f, ex: cx + ux * se, ey: cy + uy * se, ready: false, used: 0, until: G.t + a.lead + (n - 1) * a.step + 3 } }
+        k3Pose(e, a, a.lead); banner('王令・列陣'); k3Say(e, m, 'decree', 1); sfx('monster-landing', 0.5, 0.2, 0.8)
     },
-    crown: (e, m) => { const p = G.p, C = FK.crown, a = fkAct(e, m, 'crown', C.wind, { x: p.x, y: p.y }); tgAdd(p.x, p.y, C.R, a.wind, 0); tone(120, 0.7, 'sine', 0.07, -40) },
-    rain: (e, m) => { // 萬軍箭雨：整片紅圈，只有王腳下的藍圈安全（要靠近王）
-        const C = FK.rain, a = fkAct(e, m, 'rain', C.wind, { x: e.x, y: e.y }); e.noTouch = true
-        tgAdd(e.x, e.y, C.R, a.wind, 0); tgAdd(e.x, e.y, C.safe, a.wind, 1); banner('萬軍箭雨・靠近王！'); gkSay(e, m, 'decree', 1)
+    rain: (e, m, a) => {
+        const C = FK.rain, i = Math.min(G.dfi, 2), w = fkW(m, C.wind[i]), ri = C.ri[i], x = e.x, y = e.y
+        e.noTouch = true; k3Pose(e, a, w)
+        tgAdd(x, y, ri, w, 1, { b2: 1 }) // 王的身邊（藍）安全
+        k3Atk(e, 'rain', x, y, C.R, w, e.dmg * C.dmg, { k: 5, ri, k3: 'rain1' }, { shake: 8, fx: { type: 'krain', g: ri, seed: (Math.random() * 999) | 0, life: 0.7 }, hit: () => { a.hit = true }, then: () => {
+            k3Swing(e, a); if (m.act !== a) return
+            const w2 = fkW(m, C.w2[i]); k3Pose(e, a, w2) // 第二波：內圈落下（剛才安全的地方）→ 走出去
+            k3Atk(e, 'rain2', x, y, ri + 8, w2, e.dmg * C.dmg2, { k3: 'rain2' }, { shake: 7, fx: { type: 'krain', g: 0, seed: (Math.random() * 999) | 0, life: 0.6 }, hit: () => { a.hit = true }, then: () => { k3Swing(e, a); a.done = 1 } })
+        } })
+        banner('萬軍箭雨'); k3Say(e, m, 'decree', 1); sfx('heavy-slash', 0.6, 0.2, 0.6)
+    },
+    awe: (e, m, a) => {
+        const C = FK.awe, i = Math.min(G.dfi, 2), w = fkW(m, C.wind[i]), x = e.x, y = e.y
+        e.noTouch = true; k3Pose(e, a, w)
+        tgAdd(x, y, C.ri, w, 1, { b2: 1 }) // 王的身邊（藍）安全
+        k3Atk(e, 'awe', x, y, C.R, w, e.dmg * C.dmg, { k: 5, ri: C.ri, k3: 'awe' }, { ig: true, shake: 12, fx: { type: 'kawe', g: C.ri, life: 0.75 }, hit: () => { a.hit = true }, then: () => { k3Swing(e, a); a.done = 1 } })
+        G.fx.push({ type: 'kcine', x, y, t: 0, life: w + 0.4, g: 1 })
+        banner('王威・走到王的身邊'); k3Say(e, m, 'awe', 2); tone(90, 1.2, 'sawtooth', 0.06, 40)
     }
 }
-function fkStep(e, m, dt, d, dx, dy) {
-    const a = m.act, p = G.p
+function fkSlash(e, m, a, w0, n) {
+    const C = FK.slash, p = G.p, an = Math.atan2((p.y - e.y) / 0.7, p.x - e.x), w = fkW(m, w0)
+    k3Pose(e, a, w); e.dir = dirOf(p.x - e.x, p.y - e.y)
+    k3Atk(e, 'slash', e.x, e.y, C.R, w, e.dmg * C.dmg, { k: 1, a: an, w: C.arc }, { quiet: true, fx: { type: 'gsweep', a: an, arc: C.arc, life: 0.32 }, hit: () => { a.hit = true }, then: () => {
+        sfx('heavy-slash', 1, 0, n ? 0.9 : 0.8); G.shake = Math.max(G.shake, 8); k3Swing(e, a)
+        if (!n && m.act === a) fkSlash(e, m, a, C.w2[Math.min(G.dfi, 2)], 1); else a.done = 1 // 第二段：對準玩家「現在」的位置
+    } })
+}
+// 王令列陣：一排一排出現（每排的預警 lead 秒）；每排兩段（缺口兩邊），厚度＝排距 → 排與排之間沒有縫
+function fkRows(e, m, a) {
+    const C = FK.decree, ux = Math.cos(a.f), uy = Math.sin(a.f), lx = -uy, ly = ux, la = a.f + Math.PI / 2, h = C.T / 2, W = C.W / 2, gp = C.gap / 2
+    while (a.ri < a.rows.length && a.t >= a.rows[a.ri].at) {
+        const R = a.rows[a.ri++], cx = a.px + ux * R.s, cy = a.py + uy * R.s, last = a.ri === a.rows.length, hit = () => { a.hit = true }
+        k3Atk(e, 'decree', cx - lx * W, cy - ly * W, 0, a.lead, e.dmg * C.dmg, { k: 2, a: la, len: R.g - gp + W, w: h }, { shake: 5, snd: 'heavy-slash', rate: 0.9, hit,
+            fx: { type: 'kspear', x: cx, y: cy, a: la, len: C.W, wid: C.T, s: R.g, R: C.gap, life: 0.5 },
+            then: last ? () => { a.done = 1; const L = G.k3t.lane; if (L && L.by === e.id) L.ready = true } : null })
+        k3Atk(e, 'decree', cx + lx * (R.g + gp), cy + ly * (R.g + gp), 0, a.lead, e.dmg * C.dmg, { k: 2, a: la, len: W - R.g - gp, w: h }, { quiet: true, hit })
+    }
+}
+function fkStep(e, m, dt) {
+    const a = m.act
     a.t += dt
     if (a.st === 2) { e.stT = a.t; if (a.t >= a.rec) { m.act = null; e.state = 'chase'; e.noTouch = false } return [0, 0] }
     if (a.k === 'duel') return fkDuelStep(e, m, a, dt)
     if (a.k === 'guard') { if (a.t >= a.wind) fkGuardGo(e, m); return [0, 0] }
-    e.stT = Math.min(a.t, a.wind)
-    if (a.t < a.wind) return [0, 0]
-    let hit = false
-    if (a.k === 'slash') { const C = FK.slash; sfx('heavy-slash', 1, 0, 0.8); G.shake = Math.max(G.shake, 8); G.fx.push({ type: 'gsweep', x: e.x, y: e.y, R: C.R, a: a.ang, arc: C.arc, t: 0, life: 0.32 }); if (inFanAt(e.x, e.y, a.ang, C.R, C.arc)) hit = hitP(e.dmg * C.dmg, 'slam'); fkEnd(e, m, C.rec, hit) }
-    else if (a.k === 'cross') {
-        const C = FK.cross; sfx('heavy-slash', 1, 0, 0.7); G.shake = Math.max(G.shake, 9)
-        for (const an of a.as) { const x = a.x - Math.cos(an) * C.len / 2, y = a.y - Math.sin(an) * C.len / 2; G.fx.push({ type: 'kbolt', x, y, a: an, len: C.len, wid: C.w, g: 1, t: 0, life: 0.4 }); if (!hit && inLine(x, y, an, C.len, C.w)) hit = hitP(e.dmg * C.dmg, 'slam') }
-        fkEnd(e, m, C.rec, hit)
-    } else if (a.k === 'decree') {
-        const C = FK.decree; sfx('heavy-slash', 0.9, 0.1); G.shake = Math.max(G.shake, 7)
-        for (const [x, y] of a.ls) { G.fx.push({ type: 'kbolt', x, y, a: a.an, len: C.len, wid: C.w, g: 0, t: 0, life: 0.45 }); if (!hit && inLine(x, y, a.an, C.len, C.w)) hit = hitP(e.dmg * C.dmg, 'slam') }
-        fkEnd(e, m, C.rec, hit)
-    } else if (a.k === 'crown') {
-        const C = FK.crown; sfx('monster-landing', 1, 0); G.shake = Math.max(G.shake, 11)
-        G.fx.push({ type: 'gquake', x: a.x, y: a.y, R: C.R, seed: (Math.random() * 999) | 0, t: 0, life: 0.5 })
-        if (inEl(a.x, a.y, C.R)) hit = hitP(e.dmg * C.dmg, 'slam')
-        G.fx.push({ type: 'cloud', x: a.x, y: a.y, R: C.zone, t: 0, life: C.zt }); tgAdd(a.x, a.y, C.zone, C.zt, 2); G.fields.push({ x: a.x, y: a.y, R: C.zone, life: C.zt, tick: 0, dmg: e.dmg * C.zd })
-        fkEnd(e, m, C.rec, hit)
-    } else if (a.k === 'rain') {
-        const C = FK.rain; sfx('heavy-slash', 0.8, 0.2); G.shake = Math.max(G.shake, 8)
-        G.fx.push({ type: 'rain', x: a.x, y: a.y, R: C.R, t: 0, life: 0.6 }); G.fx.push({ type: 'ring', x: a.x, y: a.y, R: C.R, g: 4, s: 1, t: 0, life: 0.5 })
-        if (inEl(a.x, a.y, C.R) && !inEl(a.x, a.y, C.safe)) hit = hitP(e.dmg * C.dmg, 'shot')
-        fkEnd(e, m, C.rec, hit)
-    }
+    k3Anim(e, a)
+    if (a.k === 'decree') fkRows(e, m, a)
+    if (m.act === a && a.done) fkEnd(e, m, FK[a.k].rec, a.hit)
     return [0, 0]
 }
 // 近衛召集
-function fkGuard(e, m) { const a = fkAct(e, m, 'guard', FK.guard.wind); m.gUsed++; m.gCd = FK.guard.cd; gkSay(e, m, 'guard', 2); banner('近衛召集'); return a }
+function fkGuard(e, m) { const a = fkAct(e, m, 'guard', FK.guard.wind); m.gUsed++; m.gCd = FK.guard.cd; k3Say(e, m, 'guard', 2); banner('近衛召集'); return a }
 function fkGuardGo(e, m) {
     for (let i = 0; i < 2; i++) {
-        const an = Math.atan2(G.p.y - e.y, G.p.x - e.x) + (i ? 0.9 : -0.9), s = spawnEnemy('kshield', { at: [e.x + Math.cos(an) * 90, e.y + Math.sin(an) * 70] })
+        const an = Math.atan2(G.p.y - e.y, G.p.x - e.x) + (i ? 0.9 : -0.9), s = spawnEnemy('kshield', { at: [e.x + Math.cos(an) * 90 * k3r(e), e.y + Math.sin(an) * 70 * k3r(e)] })
         s.sum = true; s.hp = s.maxHp = s.maxHp * FK.guard.hp; s.scale = 1.3; s.r *= 1.25; s.kg = e.id; m.guards.push(s)
         G.fx.push({ type: 'ring', x: s.x, y: s.y, R: 70, g: 1, s: 1, t: 0, life: 0.5 })
     }
     m.gN = 2; fkTag(e, m); sfx('monster-landing', 0.8, 0.1); fkEnd(e, m, 0.5)
 }
-// 決鬥：以玩家為中心立起槍陣，王閃到槍陣裡，連續三招
+// 決鬥：以玩家為中心立起槍陣，王跳進槍陣（看得到的跳躍），連續三招
 function fkDuel(e, m) {
-    const p = G.p, D = FK.duel, a = fkAct(e, m, 'duel', D.open, { cx: p.x, cy: p.y, step: -1, hit: false, fled: false, fT: 0, s0: 0 })
-    const an = Math.atan2(e.y - p.y, e.x - p.x); G.fx.push({ type: 'ring', x: e.x, y: e.y - 30, R: 80, g: 5, s: -1, t: 0, life: 0.4 })
-    e.x = p.x + Math.cos(an) * 190; e.y = p.y + Math.sin(an) * 150; G.fx.push({ type: 'ring', x: e.x, y: e.y - 30, R: 90, g: 5, s: 1, t: 0, life: 0.45 })
-    G.duel = { x: p.x, y: p.y, R: D.R, t: 0, end: 0 }; e.noTouch = true
-    banner('決鬥！躲開王的三招'); gkSay(e, m, 'duel', 3); sfx('monster-landing', 1, 0); tone(330, 0.9, 'sawtooth', 0.05, 330)
+    const p = G.p, D = FK.duel, a = fkAct(e, m, 'duel', D.open, { cx: p.x, cy: p.y, step: -1, hit: false, fled: false, fT: 0, s0: 0, big: 1 })
+    const an = Math.atan2(e.y - p.y, e.x - p.x), r = clamp(Math.hypot(e.x - p.x, e.y - p.y), 130, 170)
+    a.lx0 = e.x; a.ly0 = e.y; a.lx1 = p.x + Math.cos(an) * r; a.ly1 = p.y + Math.sin(an) * r * 0.8
+    e.ghost = true; G.duel = { x: p.x, y: p.y, R: D.R, t: 0, end: 0 }; e.noTouch = true
+    banner('決鬥！躲開王的三招'); k3Say(e, m, 'duel', 3); sfx('monster-landing', 1, 0); tone(330, 0.9, 'sawtooth', 0.05, 330)
     return a
 }
 function fkDuelStep(e, m, a, dt) {
     const D = FK.duel, p = G.p, R = G.duel
     if (R) { // 逃出槍陣：被刺傷、算逃跑（王的威嚴上升）
         a.fT -= dt
-        if (!p.dead && hyp(p.x - a.cx, (p.y - a.cy) / 0.8) > D.R + 8 && a.fT <= 0) { a.fT = 1; if (!a.fled) { a.fled = true; gkSay(e, m, 'flee', 3); fkMaj(e, m, 8) } hurtPlayer(e.dmg * D.flee, 'env'); G.fx.push({ type: 'ring', x: p.x, y: p.y, R: 50, g: 4, s: 1, t: 0, life: 0.3 }) }
+        if (!p.dead && hyp(p.x - a.cx, (p.y - a.cy) / 0.8) > D.R + 8 && a.fT <= 0) { a.fT = 1; if (!a.fled) { a.fled = true; k3Say(e, m, 'flee', 3); fkMaj(e, m, 8) } G.k3k = '王.flee'; bHit(e.dmg * D.flee, 'env'); G.fx.push({ type: 'ring', x: p.x, y: p.y, R: 50, g: 4, s: 1, t: 0, life: 0.3 }) }
     }
-    if (a.step === -1) { e.stT = 0; if (a.t >= a.wind) { a.step = 0; fkDuelGo(e, m, a) } return [0, 0] }
+    if (a.step === -1) { // 開場：跳進槍陣（不是瞬移：有起跳、飛行、落地）
+        const u = Math.min(1, a.t / Math.min(D.leap, a.wind)); e.stT = 0
+        if (!a.landed) { e.x = a.lx0 + (a.lx1 - a.lx0) * u; e.y = a.ly0 + (a.ly1 - a.ly0) * u; e.z = Math.sin(Math.PI * u) * 100 }
+        if (u >= 1 && !a.landed) { a.landed = 1; e.z = 0; e.ghost = false; sfx('monster-landing', 0.9, 0); G.shake = Math.max(G.shake, 8); G.fx.push({ type: 'gquake', x: e.x, y: e.y, R: 110, seed: (Math.random() * 999) | 0, t: 0, life: 0.45 }) }
+        if (a.t >= a.wind) { a.step = 0; fkDuelGo(e, m, a) }
+        return [0, 0]
+    }
     e.stT = Math.min(a.t - a.s0, a.sw)
+    if (a.dash) { // 突進：沿著預警的直線衝過去（期間穿過玩家）
+        const u = Math.min(1, (a.t - a.d0) / D.dt); e.x = a.x + Math.cos(a.an) * D.dash * 0.92 * u; e.y = a.y + Math.sin(a.an) * D.dash * 0.92 * u
+        if (u >= 1) { a.dash = 0; e.ghost = false }
+    }
     if (a.res) return [0, 0]
-    if (a.t - a.s0 >= a.sw) { // 這一招判定
+    if (a.t - a.s0 >= a.sw) { // 這一招判定（照畫出來的預警）
         let hit = false
-        if (a.step === 0) { // 突進：沿著直線衝過去
-            sfx('heavy-slash', 1, 0, 0.9); G.fx.push({ type: 'kbolt', x: a.x, y: a.y, a: a.an, len: D.dash, wid: D.dw, g: 1, t: 0, life: 0.35 })
-            if (inLine(a.x, a.y, a.an, D.dash, D.dw)) hit = hitP(e.dmg * D.dmg[0], 'slam')
-            e.x = a.x + Math.cos(a.an) * D.dash * 0.92; e.y = a.y + Math.sin(a.an) * D.dash * 0.92
-        } else if (a.step === 1) {
-            sfx('heavy-slash', 1, 0, 0.7)
-            for (const an of a.as) { const x = a.x - Math.cos(an) * D.xl / 2, y = a.y - Math.sin(an) * D.xl / 2; G.fx.push({ type: 'kbolt', x, y, a: an, len: D.xl, wid: D.xw, g: 1, t: 0, life: 0.35 }); if (!hit && inLine(x, y, an, D.xl, D.xw)) hit = hitP(e.dmg * D.dmg[1], 'slam') }
-        } else {
-            sfx('heavy-slash', 1, 0, 0.6); G.fx.push({ type: 'gsweep', x: e.x, y: e.y, R: D.spin, a: 0, arc: Math.PI, t: 0, life: 0.35 })
-            if (inEl(e.x, e.y, D.spin)) hit = hitP(e.dmg * D.dmg[2], 'slam')
-        }
+        if (a.step === 0) { sfx('heavy-slash', 1, 0, 0.9); G.fx.push({ type: 'kbolt', x: a.x, y: a.y, a: a.an, len: D.dash, wid: D.dw, g: 1, t: 0, life: 0.35 }); hit = k3Strike(e, 'duel', a.tg, e.dmg * D.dmg[0], 'slam'); a.dash = 1; a.d0 = a.t; e.ghost = true }
+        else if (a.step === 1) { sfx('heavy-slash', 1, 0, 0.7); for (let j = 0; j < 2; j++) { const q = a.a0 + j * Math.PI / 2, ca = Math.cos(q), sa = Math.sin(q); G.fx.push({ type: 'kbolt', x: a.x - ca * D.xl, y: a.y - sa * D.xl, a: q, len: D.xl * 2, wid: D.xw, g: 1, t: 0, life: 0.35 }) } hit = k3Strike(e, 'duel', a.tg, e.dmg * D.dmg[1], 'slam') }
+        else { sfx('heavy-slash', 1, 0, 0.6); G.fx.push({ type: 'gsweep', x: e.x, y: e.y, R: D.spin, a: 0, arc: Math.PI, t: 0, life: 0.35 }); hit = k3Strike(e, 'duel', a.tg, e.dmg * D.dmg[2], 'slam') }
         G.shake = Math.max(G.shake, 8); if (hit) a.hit = true
-        a.res = 1
+        e.state = 'recover'; a.res = 1
         G.pending.push({ t: D.gap, fn: () => {
             if (m.act !== a || e.hp <= 0) return
             if (a.step < 2) { a.step++; a.res = 0; fkDuelGo(e, m, a); return }
@@ -8668,15 +9012,16 @@ function fkDuelStep(e, m, a, dt) {
 }
 function fkDuelGo(e, m, a) {
     const D = FK.duel, p = G.p, w = fkW(m, D.wind[a.step]); a.s0 = a.t; a.sw = w; e.state = 'wind'; e.windLen = w; e.noTouch = true
-    if (a.step === 0) { a.x = e.x; a.y = e.y; a.an = Math.atan2(p.y - e.y, p.x - e.x); tgAdd(a.x, a.y, 0, w, 0, { k: 2, a: a.an, len: D.dash, w: D.dw }); e.dir = dirOf(p.x - e.x, p.y - e.y) }
-    else if (a.step === 1) { const a0 = rnd(0, Math.PI); a.x = p.x; a.y = p.y; a.as = [a0, a0 + Math.PI / 2]; for (const an of a.as) tgAdd(p.x - Math.cos(an) * D.xl / 2, p.y - Math.sin(an) * D.xl / 2, 0, w, 0, { k: 2, a: an, len: D.xl, w: D.xw }) }
-    else tgAdd(e.x, e.y, D.spin, w, 0)
+    if (a.step === 0) { a.x = e.x; a.y = e.y; a.an = Math.atan2(p.y - e.y, p.x - e.x); a.tg = tgAdd(a.x, a.y, 0, w, 0, { k: 2, a: a.an, len: D.dash, w: D.dw, b2: 1 }); e.dir = dirOf(p.x - e.x, p.y - e.y) }
+    else if (a.step === 1) { a.a0 = rnd(0, Math.PI / 2); a.x = p.x; a.y = p.y; a.tg = tgAdd(p.x, p.y, 0, w, 0, { k: 7, n: 4, a: a.a0, len: D.xl, w: D.xw, b2: 1 }) }
+    else a.tg = tgAdd(e.x, e.y, D.spin, w, 0, { b2: 1 })
 }
 function fkDuelEnd(e, m, a) {
     const D = FK.duel
     if (G.duel) G.duel.end = 1
-    if (!a.hit && !a.fled) { m.act = null; e.state = 'chase'; e.stun = e.vuln = D.kneel; e.vu0 = D.kneel; e.noTouch = true; addNum(e.x, e.y - 200, '王，屈膝了！', '#ffd04a', true); gkSay(e, m, 'duelLose', 3); fkMaj(e, m, -35); sfx('monster-landing', 0.8, 0.1); m.mem.slash = Math.max(0.2, m.mem.slash - 0.2) }
-    else { gkSay(e, m, 'duelWin', 3); fkMaj(e, m, 12); fkEnd(e, m, 1.0) }
+    e.ghost = false; k3Done(e, a)
+    if (!a.hit && !a.fled) { m.act = null; e.state = 'chase'; e.stun = e.vuln = D.kneel; e.vu0 = D.kneel; e.noTouch = true; addNum(e.x, e.y - 200 * k3r(e), '王，屈膝了！', '#ffd04a', true); k3Say(e, m, 'duelLose', 3); fkMaj(e, m, -35); sfx('monster-landing', 0.8, 0.1); m.mem.slash = Math.max(0.2, m.mem.slash - 0.2) }
+    else { k3Say(e, m, 'duelWin', 3); fkMaj(e, m, 12); fkEnd(e, m, 1.0) }
 }
 function fkDeath(e) { const m = e.fk; if (m) gkSay(e, m, 'dead', 3); if (G.duel) G.duel.end = 1 }
 // 決鬥的槍陣（地上一圈長槍）
@@ -8694,22 +9039,140 @@ function drawDuel() {
     }
     ctx.restore(); ctx.globalAlpha = 1
 }
-// 墮落之王的狀態：虛弱、近衛的鎖鏈、對話泡泡的位置
+// 墮落之王的狀態：虛弱、近衛的鎖鏈、對話泡泡的位置（王放大 1.5 倍：位置乘 k3r）
 const fkVu = (o) => (G.ghost ? !!(G.boss && G.boss.vu) : o.vuln > 0)
 function fkUnder(o) {
     if (G.ghost || !o.fk || !o.fk.gN) return
+    const r = k3r(o)
     ctx.lineCap = 'round'
-    for (const g of o.fk.guards) { if (g.hp <= 0) continue; ctx.strokeStyle = `rgba(255,214,110,${0.45 + 0.25 * Math.sin(G.t * 8)})`; ctx.lineWidth = 3; ctx.setLineDash([8, 7]); ctx.lineDashOffset = -G.t * 40; ctx.beginPath(); ctx.moveTo(g.x, g.y - 20); ctx.lineTo(o.x, o.y - 40); ctx.stroke() }
+    for (const g of o.fk.guards) { if (g.hp <= 0) continue; ctx.strokeStyle = `rgba(255,214,110,${0.45 + 0.25 * Math.sin(G.t * 8)})`; ctx.lineWidth = 3; ctx.setLineDash([8, 7]); ctx.lineDashOffset = -G.t * 40; ctx.beginPath(); ctx.moveTo(g.x, g.y - 20); ctx.lineTo(o.x, o.y - 40 * r); ctx.stroke() }
     ctx.setLineDash([]); ctx.lineCap = 'butt'
 }
 function fkOver(o) {
-    if (fkVu(o)) drawWeak(o, 230, G.ghost ? -1 : o.vuln / (o.vu0 || 4), 60)
-    if (G.say && !G.ghost && o.fk) { G.say.x = o.x; G.say.y = o.y - (fkVu(o) ? 262 : 236) }
-    if (!G.ghost && o.fk && o.fk.gN > 0) { ctx.globalAlpha = 0.35 + Math.sin(G.t * 5) * 0.1; ctx.strokeStyle = '#ffd66e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(o.x, o.y - 70, 62, 90, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1 } // 近衛的守護：王身上的金色光框
+    const r = k3r(o)
+    if (fkVu(o)) drawWeak(o, 230 * r, G.ghost ? -1 : o.vuln / (o.vu0 || 4), 60 * r)
+    if (G.say && !G.ghost && o.fk && (!G.say.by || G.say.by === o.id)) { G.say.x = o.x; G.say.y = o.y - (fkVu(o) ? 262 : 236) * r }
+    if (!G.ghost && o.fk && o.fk.gN > 0) { ctx.globalAlpha = 0.35 + Math.sin(G.t * 5) * 0.1; ctx.strokeStyle = '#ffd66e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(o.x, o.y - 70 * r, 62 * r, 90 * r, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1 } // 近衛的守護：王身上的金色光框
 }
 // 演習時血條下面的說明（AI 的個性、威嚴與這一步的理由）
-function fkDbg(e) { const m = e.fk; if (G.bd && BD.dbg && m) bdDbg('🧪 ' + m.P.name + '・威嚴 ' + Math.round(m.maj) + (m.low ? '（失儀）' : '') + '・' + m.why) }
+function fkDbg(e) { const m = e.fk; if (G.bd && BD.dbg && m) bdDbg('🧪 ' + m.P.name + '・威嚴 ' + Math.round(m.maj) + (m.low ? '（失儀）' : '') + (m.fall ? '・王權崩壞' : '') + (m.rev ? '・復仇' : '') + '・' + m.why) }
 
+// ── 第三章的特效。地面層（怪物底下，k3Ground）：斷頭台的格子、槍陣、箭雨落地、王威的衝擊波、罪印的爆炸、放射裂痕
+//   上層（k3Air）：飛斧、落下的斷頭刃與箭、罪印的印記、處刑人頭上的血條（兩隻王同時在場時）、處刑人的對話泡泡
+//   畫面（k3Screen）：招牌技的畫面四周變暗（斷頭台：暗紅、王威：琥珀）；畫在預警輪廓底下、只壓暗畫面邊緣（不遮預警、安全區與角色）
+//   觀戰端也一樣（FX_TYPES 有登記；需要王的狀態的部分只在自己的畫面畫）。精簡特效（QL.lite）時粒子減半、不畫刀痕
+const k3Rr = (f, i) => { const s = Math.sin((f.seed + i * 12.9898) * 78.233) * 43758.5453; return s - Math.floor(s) }
+const K3FX = {
+    kgrid: (f, k) => { // 斷頭台：落下的格子閃一下、留下刀痕
+        const n = f.len | 0, cw = f.R, ch = cw * 0.7, h = n / 2, a = 1 - k
+        ctx.save(); ctx.translate(f.x, f.y)
+        ctx.fillStyle = `rgba(255,80,50,${0.45 * a})`
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (((i + j) & 1) === f.g) ctx.fillRect((i - h) * cw + 3, (j - h) * ch + 3, cw - 6, ch - 6)
+        if (!QL.lite) {
+            ctx.strokeStyle = `rgba(30,8,4,${0.75 * a})`; ctx.lineWidth = 5; ctx.beginPath()
+            for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (((i + j) & 1) === f.g) { const x = (i - h + 0.5) * cw, y = (j - h + 0.5) * ch; ctx.moveTo(x - cw * 0.34, y + 2); ctx.lineTo(x + cw * 0.34, y - 2) }
+            ctx.stroke()
+        }
+        ctx.restore()
+    },
+    kspear: (f, k) => { // 王令列陣：一排長槍從地面刺出來（缺口那一段沒有）
+        const a = Math.min(1, (1 - k) * 2.5), rise = Math.min(1, k * 7), ca = Math.cos(f.a), sa = Math.sin(f.a), W = f.len, gl = f.s - f.R / 2, gr = f.s + f.R / 2, n = QL.lite ? 16 : 30, rows = QL.lite ? 1 : 2
+        ctx.save(); ctx.globalAlpha = a
+        ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.fillStyle = 'rgba(255,110,70,0.22)'; ctx.fillRect(-W / 2, -f.wid / 2, gl + W / 2, f.wid); ctx.fillRect(gr, -f.wid / 2, W / 2 - gr, f.wid)
+        ctx.restore(); ctx.save(); ctx.globalAlpha = a
+        for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) {
+            const u = -W / 2 + (i + 0.5 + (r ? 0.5 : 0)) * W / n; if (u > gl - 8 && u < gr + 8) continue
+            const v = rows > 1 ? (r ? 0.22 : -0.22) * f.wid : 0, x = f.x + ca * u - sa * v, y = f.y + sa * u + ca * v, hh = 44 * rise
+            ctx.strokeStyle = '#2a1e12'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - hh); ctx.stroke()
+            ctx.strokeStyle = '#c8b088'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - hh); ctx.stroke()
+            ctx.fillStyle = '#f0e8d8'; ctx.beginPath(); ctx.moveTo(x - 4, y - hh); ctx.lineTo(x, y - hh - 13); ctx.lineTo(x + 4, y - hh); ctx.closePath(); ctx.fill()
+        }
+        ctx.restore()
+    },
+    krain: (f, k) => { // 萬軍箭雨：插在地上的箭（環形或圓形；位置由 seed 決定，觀戰端畫的也一樣）
+        const n = QL.lite ? 26 : 64, a = Math.min(1, (1 - k) * 2), ri = f.g || 0
+        ctx.save(); ctx.globalAlpha = a
+        if (k < 0.3) { ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.fillStyle = `rgba(255,220,170,${0.28 * (1 - k / 0.3)})`; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); if (ri) ctx.arc(0, 0, ri, 0, TAU, true); ctx.fill('evenodd'); ctx.restore() }
+        ctx.strokeStyle = '#3a2816'; ctx.lineWidth = 2; ctx.beginPath()
+        for (let i = 0; i < n; i++) { const r = Math.sqrt(ri * ri + k3Rr(f, i) * (f.R * f.R - ri * ri)), an = k3Rr(f, i + 99) * TAU, x = f.x + Math.cos(an) * r, y = f.y + Math.sin(an) * r * 0.7; ctx.moveTo(x, y); ctx.lineTo(x + 5, y - 16) }
+        ctx.stroke(); ctx.fillStyle = '#e8e0d0'
+        for (let i = 0; i < n; i += 2) { const r = Math.sqrt(ri * ri + k3Rr(f, i) * (f.R * f.R - ri * ri)), an = k3Rr(f, i + 99) * TAU, x = f.x + Math.cos(an) * r, y = f.y + Math.sin(an) * r * 0.7; ctx.fillRect(x + 4, y - 19, 3, 4) }
+        ctx.restore()
+    },
+    kawe: (f, k) => { // 王威：從王身上推出去的琥珀色衝擊波（藍圈以內不畫）
+        const r = f.g + (f.R - f.g) * Math.min(1, k * 1.8), a = 1 - k
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7)
+        ctx.fillStyle = `rgba(255,170,60,${0.18 * a})`; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); if (f.g) ctx.arc(0, 0, f.g, 0, TAU, true); ctx.fill('evenodd')
+        ctx.strokeStyle = `rgba(255,200,90,${0.9 * a})`; ctx.lineWidth = 3 + 12 * a; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke()
+        ctx.restore()
+    },
+    kbrand: (f, k) => { // 罪印：環（或內圈）爆開的血色火光＋印記
+        const a = 1 - k, ri = f.g || 0
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7)
+        ctx.fillStyle = `rgba(255,70,40,${0.4 * a})`; ctx.beginPath(); ctx.arc(0, 0, f.R * (0.9 + 0.1 * k), 0, TAU); if (ri) ctx.arc(0, 0, ri, 0, TAU, true); ctx.fill('evenodd')
+        ctx.strokeStyle = `rgba(255,210,160,${0.8 * a})`; ctx.lineWidth = 3; const n = QL.lite ? 6 : 12
+        for (let i = 0; i < n; i++) { const an = (i / n) * TAU + k, rr = ri ? (ri + f.R) / 2 : f.R * 0.55, x = Math.cos(an) * rr, y = Math.sin(an) * rr; ctx.beginPath(); ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9); ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9); ctx.stroke() }
+        ctx.restore()
+    },
+    kcrack: (f, k) => { // 放射裂痕（斷罪一擊的餘震、罪印的裂痕）：四道從中心裂開的地縫
+        const a = 1 - k, L = f.len * Math.min(1, k * 5 + 0.2), w = f.wid * (1 - k * 0.5)
+        ctx.save(); ctx.translate(f.x, f.y)
+        for (let j = 0; j < 4; j++) {
+            ctx.save(); ctx.rotate(f.a + j * Math.PI / 2)
+            ctx.fillStyle = `rgba(255,120,60,${0.35 * a})`; ctx.fillRect(0, -w, L, w * 2)
+            ctx.fillStyle = `rgba(30,10,4,${0.85 * a})`; ctx.fillRect(0, -w * 0.25, L, w * 0.5)
+            ctx.restore()
+        }
+        ctx.restore()
+    }
+}
+function k3Ground() { for (const f of G.fx) { const d = K3FX[f.type]; if (d) d(f, Math.min(1, f.t / f.life)) } }
+function k3Air() {
+    for (const f of G.fx) if (f.type === 'kaxe') { // 迴旋飛斧：沿著預警的直線飛出去再飛回來（位置只由時間決定，判定也是）
+        const fl = f.life / 2, u = (f.t < fl ? f.t : f.life - f.t) / fl * f.len, x = f.x + Math.cos(f.a) * u, y = f.y + Math.sin(f.a) * u - 18
+        ctx.save(); ctx.translate(x, y); ctx.rotate(G.t * 16)
+        if (!QL.lite) { ctx.strokeStyle = 'rgba(255,230,200,0.35)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, 24, -1.6, 0); ctx.stroke() }
+        ctx.fillStyle = '#3a2410'; ctx.fillRect(-3, -22, 6, 44)
+        ctx.fillStyle = '#d8d0c0'; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, -22); ctx.quadraticCurveTo(30, -16, 26, 10); ctx.lineTo(2, -4); ctx.closePath(); ctx.fill(); ctx.stroke()
+        ctx.restore()
+    }
+    for (const t of G.telegraphs) { // 落下的瞬間：斷頭刃、箭雨的箭從天而降（判定的前 0.25 秒）
+        const left = t.life - t.t; if (left > 0.25 || left < 0 || !t.b2) continue
+        const q = 1 - left / 0.25
+        if (t.k === 6 && t.k3 === 'guil') {
+            const n = t.n, cw = t.cw, ch = cw * 0.7, h = n / 2
+            ctx.globalAlpha = 0.7; ctx.fillStyle = '#c8ccd8'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2 // 半透明、細長：不遮住格子裡的角色
+            for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (((i + j) & 1) === t.par) { const x = t.x + (i - h + 0.5) * cw, y = t.y + (j - h + 0.5) * ch - 150 * (1 - q) - 8; ctx.beginPath(); ctx.moveTo(x - cw * 0.32, y - 8); ctx.lineTo(x + cw * 0.32, y - 16); ctx.lineTo(x + cw * 0.32, y - 6); ctx.lineTo(x - cw * 0.32, y + 2); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - cw * 0.32, y + 2); ctx.lineTo(x + cw * 0.32, y - 6); ctx.stroke() }
+            ctx.globalAlpha = 1
+        } else if (t.k3 === 'rain1' || t.k3 === 'rain2') {
+            const n = QL.lite ? 18 : 44, ri = t.ri || 0, seed = (t.x * 7 + t.y * 3) | 0
+            ctx.strokeStyle = `rgba(240,230,210,${0.5 + 0.4 * q})`; ctx.lineWidth = 2; ctx.beginPath()
+            for (let i = 0; i < n; i++) { const r = Math.sqrt(ri * ri + k3Rr({ seed }, i) * (t.R * t.R - ri * ri)), an = k3Rr({ seed }, i + 99) * TAU, x = t.x + Math.cos(an) * r, y = t.y + Math.sin(an) * r * 0.7 - 260 * (1 - q); ctx.moveTo(x - 6, y - 26); ctx.lineTo(x, y) }
+            ctx.stroke()
+        }
+    }
+    if (G.ghost || !G.k3b) return
+    const p = G.p
+    for (const e of G.k3b) {
+        if (!(e.hp > 0)) continue
+        const m = e.kxs
+        if (m && m.bm) drawBrandMark(p.x, p.y - 96 + Math.sin(G.t * 8) * 3, m.bm.t / m.bm.life) // 罪印：玩家頭上的印記
+        if (m && G.say && G.say.by === e.id) { G.say.x = e.x; G.say.y = e.y - 165 * e.scale } // 處刑人的對話泡泡
+        if (m && G.boss !== e) { // 兩隻王同時在場：處刑人頭上的血條（上方的血條是墮落之王）
+            const w = 96, y = e.y - (e.z || 0) - 150 * e.scale - 14, k = clamp(e.hp / e.maxHp, 0, 1)
+            ctx.fillStyle = '#000c'; ctx.fillRect(e.x - w / 2 - 2, y - 2, w + 4, 10); ctx.fillStyle = '#e0483a'; ctx.fillRect(e.x - w / 2, y, w * k, 6)
+        }
+    }
+}
+function k3Screen() {
+    let c = null; for (const f of G.fx) if (f.type === 'kcine') { c = f; break }
+    if (!c) return
+    const a = Math.min(1, c.t * 4, Math.max(0, c.life - c.t) * 3) * (QL.lite ? 0.6 : 1), w = W, h = H
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
+    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.38, w / 2, h / 2, Math.hypot(w, h) * 0.55)
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, c.g ? `rgba(90,50,0,${0.5 * a})` : `rgba(50,0,0,${0.55 * a})`)
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+}
 // ───────────────────────── 終焉・哥布林霸王（哥布林之夜終局王） ─────────────────────────
 // 力量型的王：每一招都是「蓄力（地上先畫出範圍）→ 判定（照畫出來的範圍）→ 收招（站著不動，可以反擊）」，沒有鎖血、沒有無敵，火力夠可以直接跨過階段。
 //   100–70%　毀滅跳躍（圓形落點）、王者橫掃（扇形，蓄力到一半鎖定方向，繞到側面或背後就躲開）
@@ -10991,7 +11454,7 @@ function voidOver(won) {
     $('#overStats').innerHTML = `<div><span>副本</span><b>${G.dg.name}・${G.df.name}</b></div><div><span>時間</span><b>${fmtTime(G.t)}</b></div><div><span>擊殺</span><b>${G.kills}</b></div><div><span>總傷害</span><b>${G.dmgDealt.toLocaleString()}</b></div><div><span>等級</span><b>${G.p.lvl}</b></div><div><span>變身次數</span><b>${G.tfN | 0}</b></div>` + (G.bd ? bdStats() : '') + sgPanel()
     $('#overLoot').innerHTML = '<div class="hint">' + (G.run && G.run.bd ? (G.bd.full ? '🧪 完整副本演習（新節奏＋新版 BOSS）' : '🧪 BOSS 演習（' + BD_NAME[bdVer(G.bd)] + '）') : G.run && G.run.trial ? `🧪 高強化試穿 +${AWT.e} 的演練場次` : G.run && G.run.sg ? '🧪 v1.11.0 技能隨機成長 Beta 演習' : '這是 GM 的變身測試場次') + '：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。' + (won ? '' : '') + '</div>'
         + (won && G.run && G.run.board && WH.got.length ? '<div class="hint">討伐寶箱演習結果（未發放）：' + WH.got.map(([k, n]) => { const I = ITEMS[k]; return I ? `<span style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}${n > 1 ? ' ×' + n : ''}</span>` : '' }).filter(Boolean).join('、') + '</div>' : '')
-    if (G.bd) $('#overLoot').innerHTML += '<div class="hint" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><span style="align-self:center">再打一次：</span>' + (G.bd.full ? '<button class="btn" data-bd="3">完整副本</button>' : '') + '<button class="btn" data-bd="2">新版王戰</button>' + (G.dg.id === 'goblin' ? '<button class="btn" data-bd="1">AI 版</button>' : '') + '<button class="btn" data-bd="0">原版</button></div>'
+    if (G.bd) $('#overLoot').innerHTML += '<div class="hint" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><span style="align-self:center">再打一次：</span>' + (G.bd.full ? '<button class="btn" data-bd="3">完整副本</button>' : '') + '<button class="btn" data-bd="2">新版王戰</button>' + (G.dg.id === 'goblin' ? '<button class="btn" data-bd="1">AI 版</button>' : '') + (G.dg.id === 'castle' ? '' : '<button class="btn" data-bd="0">原版</button>') + '</div>'
     G.gold = 0; show('#btnEndless', false); show('#over', true); playBgm('menu')
     overAuto(G.bd ? 0 : won ? 10 : G.quit ? 3 : 6) // BOSS 演習（測試工具）有「再打一次」：不自動回城
 }
@@ -13450,7 +13913,7 @@ function renderExp() {
     const bdGob = D.id === 'goblin', bdKing = D.id === 'castle', bdTs = bdGob ? [['', '個性'], ['hot', '暴躁'], ['sly', '狡猾'], ['proud', '傲慢']] : bdKing ? [['', '個性'], ['tyrant', '暴君'], ['knight', '騎士王'], ['schemer', '謀略王']] : [['', '個性'], ['cold', '冷酷'], ['cruel', '嗜虐'], ['wary', '多疑']]
     const bdH = bdOn() && BD_DG[D.id] && can ? `<div class="bdx" style="display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;margin:-2px 0 2px;font-size:11px;color:#a99f88;white-space:nowrap" title="Beta 演習（${esc(F.name)}）：不計戰利品、金幣、JOB 經驗、通關與任何紀錄。">🧪演習<span title="目前載入的版本（快取編號）。不是最新的編號＝瀏覽器還在用舊版，請重新整理">v${CLIENT_V}</span>`
         + bdB(3, '完整副本', '完整副本演習（新節奏）：從進場打起，2:30 小王、5:00 終局王（新版 BOSS）。戰場經驗與精英機率依新節奏調整。') + (dfi === 0 ? bdB(4, '命危', '命危・死騎降臨演習（v1.18.1）：完整副本，開場 20 秒模擬一次致命一擊；之後每次快倒下都會再臨。新手第一次普通通關才有的保護。') : '') + '<span>｜王戰</span>'
-        + bdB(2, '新版', '直接從終局王開打（戰場等級 Lv ' + BD.lv[Math.min(dfi, 2)] + '，技能自動隨機成長）。' + (bdGob ? '新版霸王：AI＋自主生存（格擋反擊、後躍、啃肉回血），生命較高' : bdKing ? '墮落之王：王令列陣、王冠之重、萬軍箭雨、決鬥與近衛召集（打倒近衛 → 王孤立破防）' : '新版巫妖王：自主佈局（預判、骨牢、截退路、瘴氣＋漩渦連招）＋自主生存（魂盾反噬、靈魂汲取、陷阱瞬移）')) + (bdGob ? bdB(1, 'AI', 'AI 版：自主進攻，生命與原版相同') : '') + (bdKing ? '' : bdB(0, '原版', '原版：固定的招式流程'))
+        + bdB(2, '新版', '直接從終局王開打（戰場等級 Lv ' + BD.lv[Math.min(dfi, 2)] + '，技能自動隨機成長）。' + (bdGob ? '新版霸王：AI＋自主生存（格擋反擊、後躍、啃肉回血），生命較高' : bdKing ? '墮落之王（地獄有王城處刑人同時在場）：王劍、十字斬、王令列陣、萬軍箭雨、王威、決鬥與近衛召集（打倒近衛 → 王孤立破防）' : '新版巫妖王：自主佈局（預判、骨牢、截退路、瘴氣＋漩渦連招）＋自主生存（魂盾反噬、靈魂汲取、陷阱瞬移）')) + (bdGob ? bdB(1, 'AI', 'AI 版：自主進攻，生命與原版相同') : '') + (bdKing ? '' : bdB(0, '原版', '原版：固定的招式流程'))
         + `<select data-bdt title="BOSS 的個性（原版以外）" style="font-size:11px;max-width:60px">${bdTs.map(([k, n]) => `<option value="${k}"${BD.temper === k ? ' selected' : ''}>${n}</option>`).join('')}</select><label title="在血條下顯示 AI 的情緒與這一步的理由"><input type="checkbox" data-bdd${BD.dbg ? ' checked' : ''}>判斷</label></div>` : ''
     // 出征配置：技能與魂魄放在同一塊（出征前最後確認的東西），調整技能開技能視窗的「出征配置」頁
     const tfOn = TFS.on && can && !isTestDg(D)
@@ -17291,6 +17754,7 @@ const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'ho
 const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed', 'vx', 'vy', 'oy', 'hold', 'al', 'sy', 'fy', 'ls', 'ld', 'tr']
 const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1, corr: 1, pull: 1 }
 const tenc = new TextEncoder(), tdec = new TextDecoder()
+FX_TYPES.push('kgrid', 'kspear', 'krain', 'kawe', 'kbrand', 'kcrack', 'kcine', 'kaxe') // 第三章（K3FX／k3Air／k3Screen）：只能往後加
 const specJson = (k, v) => (FX_DROP[k] ? undefined : k === 't' ? 0 : typeof v === 'number' ? Math.round(v * 100) / 100 : v)
 const i16 = (v) => clamp(Math.round(v), -32768, 32767)
 
@@ -17822,6 +18286,7 @@ function render() {
     if (G.bc === 'swordsman' && G.C.ult) skGround(L, T, z) // 武士二轉：能量技與「滅」的世界轉暗（地面）、殺氣的地面光
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     baGround()
+    if (G.dg.id === 'castle') k3Ground() // 第三章：斷頭台、槍陣、箭雨、王威、罪印、裂痕（地面層）
     // shadows
     ctx.imageSmoothingEnabled = true
     // 精簡特效（2026-12-16）：一般怪物不畫影子（300 隻怪就是每幀 300 次貼圖，約佔繪圖的一半）；精英、王、團本王照畫
@@ -17944,6 +18409,7 @@ function render() {
     }
     if (G.raid) MPB().top()
     if (G.dg.c4) c4Air() // 第四章：熔岩彈、冰矛、落下的冰錐、冰鏈
+    if (G.dg.id === 'castle') k3Air() // 第三章：飛斧、落下的斷頭刃與箭、罪印、處刑人的血條
 
     // projectiles & air effects
     ctx.globalCompositeOperation = 'lighter'
@@ -18141,6 +18607,7 @@ function render() {
     const night = Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0))
     if (night > 0.01) { ctx.fillStyle = `rgba(${F.sky},${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
     if (G.dg.c4) { c4Screen(p); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第四章：飄雪、暴風雪、極光、熔爐的光、寒氣的畫面邊緣（預警輪廓仍畫在它上面）
+    if (G.dg.id === 'castle') { k3Screen(); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第三章：招牌技的畫面四周變暗（預警輪廓仍畫在它上面）
     // 預警的輪廓與「填滿進度」疊在怪物與夜色上面：怪群再密、夜色再深都看得到危險範圍、方向與爆發時機
     if (G.telegraphs.length) { ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z)); drawTgEdges(); ctx.setTransform(1, 0, 0, 1, 0, 0) }
     if (F.amb) drawAmbient(F.amb, G.t, p.x)

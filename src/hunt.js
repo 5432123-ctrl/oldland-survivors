@@ -68,6 +68,15 @@ window.OL_HUNT_MK = (E) => {
             }
             if (C4.fr > 60 && !C4.warm && C4.warmPt && !E.G.telegraphs.some((t) => !t.c && !t.mob && t.t < t.life)) { const o = C4.warmPt, d = Math.hypot(o.x - p.x, o.y - p.y); if (d < 560) return go(o.x, o.y + (o.t.r + 40)) } // 太冷：沒有王的招式時走向最近的熱源
         }
+        const K3 = E.G.k3t
+        if (K3 && b && b.hp > 0) { // 第三章（失落的王城）：罪印留在內圈、王威／萬軍箭雨第一波走到王身邊的藍圈（離外緣比較近就交給一般閃避往外走）；其他結構化預警交給一般閃避
+            for (const t of E.G.telegraphs) {
+                if (!t.k3 || t.t >= t.life) continue
+                const de = Math.hypot(p.x - t.x, (p.y - t.y) / 0.7)
+                if (t.k3 === 'brand' && de < t.R + 20) { if (de > t.ri * 0.5) return go(t.x, t.y); AI.hold = 1; return 1 }
+                if ((t.k3 === 'awe' || t.k3 === 'rain1') && de > t.ri * 0.6 && de < t.R + 30 && t.R - de >= de - t.ri) return go(t.x, t.y)
+            }
+        }
         if (!b || !(b.hp > 0)) return 0
         for (const t of E.G.telegraphs) if (t.c === 1 && t.R > 0) { // 藍圈安全區（萬軍箭雨）：站在同心的紅圈裡時走進藍圈
             const inRed = E.G.telegraphs.some((r) => r !== t && !r.c && !r.k && r.x === t.x && r.y === t.y && Math.hypot(p.x - r.x, (p.y - r.y) / 0.7) < r.R + 20)
