@@ -120,6 +120,15 @@
                 }
             }
         }
+        if (mech === 'A' && G.k3t && b && b.hp > 0) { // 第三章（失落的王城）：同 src/hunt.js 的 mech()——決鬥留在槍陣裡、罪印留在內圈、王威／萬軍箭雨第一波走到王身邊的藍圈
+            if (G.duel && !G.duel.end) { const R = G.duel, de = Math.hypot(p.x - R.x, (p.y - R.y) / 0.8); if (de > R.R - 34) return go(R.x, R.y) }
+            for (const t of G.telegraphs) {
+                if (!t.k3 || t.t >= t.life) continue
+                const de = Math.hypot(p.x - t.x, (p.y - t.y) / 0.7)
+                if (t.k3 === 'brand' && de < t.R + 20) { if (de > t.ri * 0.5) return go(t.x, t.y); st.hold = true; return true }
+                if ((t.k3 === 'awe' || t.k3 === 'rain1') && de > t.ri * 0.6 && de < t.R + 30 && t.R - de >= de - t.ri) return go(t.x, t.y)
+            }
+        }
         if (mech !== 'A' || !b || b.hp <= 0) return false
         for (const t of G.telegraphs) if (t.c === 1 && t.R > 0) { // 藍圈安全區（例：墮落之王的萬軍箭雨）：站在同心的紅圈裡時走進藍圈
             const inRed = G.telegraphs.some((r) => r !== t && !r.c && !r.k && r.x === t.x && r.y === t.y && Math.hypot(p.x - r.x, (p.y - r.y) / 0.7) < r.R + 20)
@@ -280,6 +289,7 @@
                 const f0 = now0.call(performance); g.update(dt); if (now0.call(performance) - f0 > 16) slow++ // 一幀模擬超過 16ms（桌機上；手機約慢 3～5 倍）
                 if (p.hp < lastHp - 0.01 && !bs.on && G.boss && G.boss.mb && G.boss.hp > 0) { const a = G.boss.mb.act, k = a ? a.k : (G.c4 && G.c4.frT > 0 ? 'frost' : 'other'); bs.mbBy[k] = (bs.mbBy[k] || 0) + Math.round(lastHp - p.hp) } // mbBy：小王在場時的受傷（依小王的招式；other＝小怪、地面）
                 if (p.hp < lastHp - 0.01 && bs.on) { bs.taken += lastHp - p.hp; if (lastHp - p.hp >= p.maxHp * 0.12) bs.big++; const B = G.boss, k = B && B.fg ? (B.fg.act ? B.fg.act.k : '~' + (B.fg.last || '')) : B && B.mb && B.mb.act ? B.mb.act.k : 'other'; bs.by[k] = (bs.by[k] || 0) + Math.round(lastHp - p.hp); if (lastHp - p.hp >= p.maxHp * 0.12) bs.bigBy[k] = (bs.bigBy[k] || 0) + 1 } // bossBy：王戰受傷依「當時王正在放的招」分類（第四章調整用）
+                if (G.k3t) { if (p.hp < lastHp - 0.01) { const k = G.k3k || 'other', v = Math.round(lastHp - p.hp), B3 = bs.k3By || (bs.k3By = {}), M3 = bs.k3Max || (bs.k3Max = {}); B3[k] = (B3[k] || 0) + v; if (v > (M3[k] || 0)) M3[k] = v } G.k3k = '' } // 第三章：受傷依「打中的招式」分類（斧.＝王城處刑人、王.＝墮落之王；other＝小怪、地面），k3Max 每一招最大的單次傷害
                 if (p.hp < lastHp - 0.01) { taken += lastHp - p.hp; hits++; if (lastHp - p.hp > maxHit) { maxHit = lastHp - p.hp; maxHitT = G.t } if (st.pick) pickDmg += lastHp - p.hp } else if (p.hp > lastHp) healed += p.hp - lastHp
                 lastHp = p.hp; minHp = Math.min(minHp, p.hp / p.maxHp); if (p.hp < p.maxHp * 0.3) lowT += dt
                 if (++steps % 30 === 0) await sleep(pace) // 每一遊戲秒讓出 pace 毫秒：伺服器擲骰（run_drop）的結果才來得及在戰鬥中落地（掉落的藥水要撿得到）
@@ -303,6 +313,7 @@
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
         for (const [q, n] of [[pr, 'pr'], [pm, 'pm']]) if (q.t > 1) { const mn = q.t / 60; Object.assign(row, { [n + 'Min']: +mn.toFixed(2), [n + 'Tg']: +(q.tgN / mn).toFixed(1), [n + 'Forced']: +(q.forced / mn).toFixed(1), [n + 'Up']: +(q.up / q.t).toFixed(2), [n + 'Dist']: Math.round(q.dist / q.t), [n + 'Act']: +(q.act / q.t).toFixed(2), [n + 'Stun']: +(q.stun / q.t).toFixed(2), [n + 'Gap']: q.starts ? +(q.t / q.starts).toFixed(2) : 0, [n + 'Kinds']: JSON.stringify(q.kinds) }) }
         Object.assign(row, { bd: bd == null ? '-' : bd, gk: G.bd && G.bd.m ? JSON.stringify(G.bd.m.n) : '', tk: G.bd && G.bd.m ? G.bd.m.tk : '', mech: mech || '-', bossSec: tBoss ? Math.round(G.t - tBoss) : 0, bossTaken: Math.round(bs.taken), bossBig: bs.big, bossBy: JSON.stringify(bs.by), mbBy: JSON.stringify(bs.mbBy), bigBy: JSON.stringify(bs.bigBy), bossPot: bs.on ? potGold - bs.pot0 : 0, weakN: bs.weakN, weakSec: +bs.weakSec.toFixed(1), weakDmg: Math.round(bs.weakDmg), bossMax: bs.max | 0, vort: bs.vort, vortHit: bs.vortHit })
+        if (bs.k3By) Object.assign(row, { k3By: JSON.stringify(bs.k3By), k3Max: JSON.stringify(bs.k3Max) }) // 第三章
         // 放棄這一場（不結算）：回城鎮
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(300)
