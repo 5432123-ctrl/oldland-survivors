@@ -28,4 +28,9 @@ ok(d2.length === 0, '還原檔：所有函式與權限回到舊版', d2.slice(0,
 ok((await B.db.query(`select count(*)::int c from public.game_config where k = 'xmas'`)).rows[0].c === 0 && (await B.db.query(`select to_regclass('public.pets') is not null x`)).rows[0].x, '還原後活動設定移除、寵物資料表保留')
 await B.db.exec(rd('supabase/patch-xmas.sql'))
 ok(Object.keys(await defs(B.db)).length === Object.keys(da).length, '還原後可以再套用')
+// v1.22.0 發布檔：開放正式站、世界 BOSS 最低版本 311；可重複執行；還原檔關閉
+{ const q = async () => (await A.db.query("select (select v -> 'on' ->> 'prod' from public.game_config where k = 'xmas') o, (select v -> 'on' ->> 'beta' from public.game_config where k = 'xmas') b, (select v -> 'cv' ->> 'prod' from public.game_config where k = 'wb') c, (select v -> 'on' from public.game_config where k = 'wb') w")).rows[0]
+    const w0 = JSON.stringify((await q()).w); await A.db.exec(rd('supabase/release-xmas.sql')); await A.db.exec(rd('supabase/release-xmas.sql')); const r = await q()
+    ok(r.o === 'all' && r.b === 'tester' && r.c === '311' && JSON.stringify(r.w) === w0, '發布檔（套兩次）：xmas.on.prod = all、Beta 不變、wb.cv.prod = 311、世界 BOSS 開關不動', r)
+    await A.db.exec(rd('supabase/release-xmas-rollback.sql')); const r2 = await q(); ok(r2.o === 'off' && r2.b === 'tester' && r2.c === '299', '發布還原檔：正式站關閉、最低版本改回', r2) }
 console.log(fails ? `${fails} 項失敗` : '全部通過'); process.exit(fails ? 1 : 0)
