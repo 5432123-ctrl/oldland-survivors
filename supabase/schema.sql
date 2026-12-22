@@ -13487,7 +13487,7 @@ grant execute on function public.run_revive(uuid, integer, integer), public.revi
 -- 開關與所有數值在 game_config 'xmas'（on：off／tester／all，分站）；時間到（t2）或開關關掉，用戶端自動恢復原本的村莊。
 -- Beta 和內測服共用資料庫與存檔：所有活動資料都分站（env），Beta 的兌換只回傳內容、不寫存檔（和世界 BOSS 的領獎一樣）。
 insert into public.game_config (k, v) values ('xmas', '{"on":{"prod":"off","beta":"tester"},
-  "t0":"2026-12-23T00:00:00+08:00","t1":"2027-01-01T23:59:59+08:00","t2":"2027-01-04T23:59:59+08:00",
+  "t0":"2026-12-22T00:00:00+08:00","t1":"2027-01-01T23:59:59+08:00","t2":"2027-01-04T23:59:59+08:00",
   "drop":{"mob":200,"elite":12000,"king":1,"lord":1,"cap":40},
   "goal":30000,"st":[0,3000,9000,18000,30000],
   "boss":{"at":"2026-12-25T20:00:00+08:00","hh":20,"mm":0,"shift":90,"pts":[0,150,250,350],"fpts":[0,50,80,120],"sim":{"gather":300,"intro":25,"limit":900,"late":600},"testBots":24},
