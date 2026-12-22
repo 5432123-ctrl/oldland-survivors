@@ -1463,19 +1463,19 @@ const CASTLE_EVENTS = [
     { t: 360, fn: () => { banner(nm('lord') + ' 歸來'); if (G.df.twin) spawnBoss(1); spawnBoss(2) } }
 ]
 const CASTLE_DIFFS = [
-    { id: 'castle', name: '普通', bh: [1.4, 1.9], theme: '亡國之夜', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [3, 10], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 250, first: 600,
+    { id: 'castle', name: '普通', bh: [1.4, 1.7], theme: '亡國之夜', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [3, 10], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 250, first: 600,
         intro: '踏入失落的王城', lore: '巫妖王倒下後，地底的冥火往北流進了一座被遺忘的王城。百年前，國王戴上詛咒的王冠，整個國家隨他一起死去——而他的軍團至今仍在城牆裡列隊。',
         feats: ['這是第三章：建議完成二轉後再挑戰', '皇家盾衛的正面很硬：繞到側面或背後、或用範圍技攻擊', '詛咒旗手會強化附近的軍團，優先擊倒', '墮落之王會要求「決鬥」：連續躲開三擊，他會跪地認輸、受到的傷害提高'],
         names: { kfoot: '詛咒步兵', kxbow: '王城弩手', klance: '突擊槍兵', kshield: '皇家盾衛', kbanner: '詛咒旗手', kexec: '王城處刑人', fking: '墮落之王', king: '王城處刑人', lord: '墮落之王' },
         bg: '#19161f', sky: '30,16,50', sky0: 0.16, amb: { c: '255,206,130', n: 22 }, tint: null },
     // 困難／地獄：地面與地圖物件疊色、夜色與地面裝飾不同（怪物所有難度共用原始圖）；環境威脅是王家弩砲齊射（CASTLE_ENV）
-    { id: 'castle_hard', name: '困難', bh: [1.7, 1.85], theme: '詛咒加冕', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [5, 21], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 800, first: 1200,
+    { id: 'castle_hard', name: '困難', bh: [1.7, 1.7], theme: '詛咒加冕', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [5, 21], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 800, first: 1200,
         intro: '詛咒加冕', lore: '王座廳的燭火重新點燃，墮落之王再一次為自己加冕。詛咒爬上每一面城牆，軍團被王冠的意志驅使——數量更多、更耐打，下手也更重。',
         feats: ['精英怪會混在軍團中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '王家弩砲齊射：城牆上的弩砲會沿直線射穿戰場，看到紅色長條就橫向躲開', '處刑人的重擊冷卻更短'],
         names: { kfoot: '加冕步兵', kxbow: '加冕弩手', klance: '加冕槍兵', kshield: '加冕盾衛', kbanner: '加冕旗手', kexec: '加冕處刑人', fking: '加冕之王', king: '加冕處刑人', lord: '加冕之王' },
         bg: '#18131f', sky: '58,12,72', sky0: 0.2, amb: { c: '200,130,255', n: 32 }, decal: 'vrune',
         tint: { ground: [['color', '#2c1a48', 0.42], ['multiply', '#a898c0', 1]], prop: [['color', '#2a1846', 0.3], ['multiply', '#b0a4c8', 1]] } },
-    { id: 'castle_hell', name: '地獄', bh: [1.6, 1.85], theme: '王權煉獄', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [11, 43], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 1600, first: 2400,
+    { id: 'castle_hell', name: '地獄', bh: [1.6, 1.6], theme: '王權煉獄', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [11, 43], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 1600, first: 2400,
         intro: '墜入王權煉獄', lore: '王冠的詛咒燒穿了王城的地基，整座城沉進永不熄滅的煉獄。這裡的軍團只效忠一件事：讓闖入者跪下——這是只留給最強勇者的委託。',
         feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '王家弩砲一次四道，交叉射穿戰場：找到縫隙或翻滾', '處刑人的重擊會引發四道餘震', '終局：處刑人與墮落之王同時降臨'],
         names: { kfoot: '煉獄步兵', kxbow: '煉獄弩手', klance: '煉獄槍兵', kshield: '煉獄盾衛', kbanner: '煉獄旗手', kexec: '煉獄處刑人', fking: '煉獄之王', king: '煉獄處刑人', lord: '煉獄之王' },
