@@ -388,7 +388,7 @@ const spinTxt = (lv) => `迴旋斬範圍 +${fmtSt(+(SPIN_MR * lv * 100).toFixed(
 let ac = null, master = null
 const sfxBuf = {}, sfxLast = {}
 const SFX = ['hit', 'sword-fight', 'hurt-man', 'death-man', 'monster-death', 'monster-landing', 'heavy-slash', 'roll']
-const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon', fbattle: 'forge-battle', fboss: 'forge-boss' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
+const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon', xb: 'xb-santa', fbattle: 'forge-battle', fboss: 'forge-boss', xmas: 'xmas-town' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
 const bgmEl = {}; let bgmNow = null
 // v1.13.1 音訊：遊戲音訊全關（靜音，或音樂與音效音量都是 0）時，不建立、不恢復音訊環境，背景音樂不播，不去搶手機的播放權（不打斷玩家自己的音樂）。
 //   Beta 曾把 navigator.audioSession 設成 ambient（和其他 App 的音樂混播），但 ambient 會跟著 iPhone 的靜音開關：靜音模式下遊戲音樂與音效全部消失、
@@ -503,11 +503,11 @@ function playBgm(key, fade) {
 // 招魂師介面開著 → 招魂音樂；關掉（任何方式：✕、Esc、離開村莊…）→ 淡回村莊音樂。每 15 幀檢查一次，快速開關也只是在同兩個 <audio> 之間淡入淡出
 function soulBgmSync() {
     const want = state === 'town' && tfOpen()
-    if (want && (bgmNow === 'menu' || bgmNow === 'boss')) playBgm('soul', true)
+    if (want && (bgmNow === 'menu' || bgmNow === 'boss' || bgmNow === 'xmas')) playBgm('soul', true)
     else if (!want && bgmNow === 'soul') { if (state === 'town' || state === 'menu') playBgm(townBgm(), true); else playBgm(null) }
 }
 // 村莊的音樂：世界 BOSS 活動期間（預兆、裂隙開著、戰鬥進行中）換成 BOSS 音樂（創辦人 2026-12-20）；其他時間是平常的村莊音樂
-const townBgm = () => (state === 'town' && WBOSS && WBOSS.bgmTown && WBOSS.bgmTown() ? 'boss' : 'menu')
+const townBgm = () => (state === 'town' && WBOSS && WBOSS.bgmTown && WBOSS.bgmTown() ? 'boss' : state === 'town' && XMAS && XMAS.bgm() ? 'xmas' : 'menu') // 聖誕活動期間的村莊換聖誕音樂（世界 BOSS 的音樂優先）
 // 治癒藥水（設定在 src/loot.js 的 CFG.pot）：POTK = 治癒量由高到低；自動喝水的預設門檻（生命低於幾 % 時喝）
 const POT = window.OL_LOOT.CFG.pot, POTK = POT.list.slice().sort((a, b) => POT.heal[b] - POT.heal[a])
 const POT_DEF = { pot_r: 80, pot_o: 50, pot_w: 25 }, POT_FX = { pot_r: ['potr', '#ff8a7a', 620], pot_o: ['poto', '#ffc060', 700], pot_w: ['potw', '#f2f8ff', 790] } // [喝水特效圖, 數字顏色, 音高]
@@ -532,7 +532,7 @@ function blkOf(b) {
     return (Array.isArray(b) ? b : []).filter((x) => Array.isArray(x) && typeof x[0] === 'string' && /^v[0-9a-f]{15}$/.test(x[0])).slice(-100).map((x) => [x[0], String(x[1] == null ? '' : x[1]).slice(0, 20)])
 }
 const sfxVol = () => (save.mute ? 0 : 0.6 * setOf().sfx / 100)
-const bgmVol = (k) => (save.mute ? 0 : (k === 'menu' || k === 'soul' ? 0.35 : 0.3) * setOf().bgm / 100) // 招魂音樂和村莊音樂的平均響度相同（-16 dB）
+const bgmVol = (k) => (save.mute ? 0 : (k === 'menu' || k === 'soul' || k === 'xmas' ? 0.35 : 0.3) * setOf().bgm / 100) // 招魂音樂和村莊音樂的平均響度相同（-16 dB）
 function applyVol() {
     if (master) master.gain.value = sfxVol(); bgmApply()
     const off = audOff(); if (off === AUD.off) return; const was = AUD.off; AUD.off = off
@@ -3730,6 +3730,7 @@ function beamPreview() {
 
 // ───────────────────────── game state ─────────────────────────
 let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立（它需要的函式都定義好之後）
+let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
 let G = null, state = 'menu', loaded = false
 const keys = {}
@@ -3835,7 +3836,7 @@ function calcStats() {
     s.cd = Math.pow(0.93, B.b_haste || 0) * (1 - (g.cdr || 0) / 100) * (1 - A.cdr / 100) * (nfF ? 1 - nfF.cdr : 1)
     s.area = 1 + (g.area || 0) / 100 + (B.b_area || 0) * 0.1
     s.speed = 150 * (1 + SG_SPD / 100 * Math.max(0, wl - 1) + metaLv('speed') * 0.03 + ((g.spd || 0) + A.spd) / 100 + (B.b_speed || 0) * 0.08)
-    s.magnet = 62 * (SG_MAG + (g.magnet || 0) / 100)
+    s.magnet = 62 * (SG_MAG + (g.magnet || 0) / 100 + (XMAS ? XMAS.mag() : 0)) // 聖誕寵物：只加拾取範圍（數值來自伺服器的 pets.def，進城時讀好；戰鬥中不連線）
     s.regen = (g.regen || 0) + A.regen + SG_REGEN * Math.max(0, wl - 1)
     // 混合防禦：固定防禦（防具與強化為主，戰場卡片與 BUFF 合計最多 +7）先扣，百分比減傷（職業、裝備特殊能力，上限 50%）先乘；
     //   每一擊至少保留 15%（見 hurtPlayer），不會完全免傷
@@ -4099,7 +4100,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
 function killEnemy(e) {
     G.kills++
     if (e.d.boss && !e.sum) cbEv(['⚔ 擊敗 ', [e.name || '首領', '#ffd04a'], '！']); else if (e.elite && !e.sum) cbEv(['⚔ 擊敗菁英 ', [e.name || '菁英', '#ffb36b']])
-    if (G.jkc && !e.sum) G.jkc[e.d.boss ? (e.tier === 2 ? 'lord' : 'king') : e.elite ? 'elite' : 'mob']++ // JOB 經驗用：依種類記擊殺數（國王號令叫來的部下 sum 不算：不能靠拖王刷永久資源）
+    if (G.jkc && !e.sum) G.jkc[e.d.boss ? (e.tier === 2 ? 'lord' : 'king') : e.elite ? 'elite' : 'mob']++; if (XMAS && !e.sum) XMAS.kill(e) // 聖誕裝飾的掉落演出（和伺服器同一個算法，不連線；入帳以結算為準） // JOB 經驗用：依種類記擊殺數（國王號令叫來的部下 sum 不算：不能靠拖王刷永久資源）
     if (SPEC.on && SPEC.dead.length < 120) SPEC.dead.push(e)
     if (G.c4) c4Kill(e) // 第四章：巨魔留下冰柱、熔核精英爆炸、冰鏈斷開
     gearKill(e)
@@ -11929,7 +11930,7 @@ function settle(won) {
         g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
             + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '')
-            + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}</div>`
+            + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}${XMAS ? XMAS.sumHtml(s) : ''}</div>`
         refreshMenu(); Q.emit('settled', s); if (HUNT) HUNT.runDone(!!r.ok || r.reason === 'done', s)
     }).catch((e) => {
         console.warn('settle', e)
@@ -12192,7 +12193,9 @@ const NPCS = [
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
     { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 58, fh: 76, ax: 29, ay: 72, nf: 8, s: NPC_AS, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
     { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 792, y: 706, // 和巴洛克（1108, 706）以出生點 x = 950 左右對稱
-      fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() }
+      fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() },
+    // 聖誕活動（src/xmas.js）：聖誕樹右邊的聖誕老人，活動開著（而且圖載好了）才出現。捐贈聖誕裝飾、聖誕點數兌換、聖誕寵物
+    { id: 'santa', img: 'npcSanta', name: '聖誕老人', title: '聖誕活動', x: 1152, y: 570, fw: 80, fh: 92, ax: 40, ay: 88, nf: 8, s: 0.8, on: () => !!XMAS && XMAS.npc(), lines: () => XMAS_SAY, act: '🎁 聖誕老人：捐贈・兌換', fn: () => XMAS.open() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
 const npcOn = (n) => !n.on || n.on()
 const npcTop = (n) => (n.spr ? n.s * 98 : n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
@@ -12234,12 +12237,15 @@ const POI = [
     { id: 'gate', x: 425, y: 1232, r: 90, lx: 425, ly: 1042, tag: '⚔ 出征之門', act: '⚔ 出征之門：選擇副本', fn: () => openExpedition() },
     { id: 'board', x: 1060, y: 432, r: 70, lx: 1060, ly: 318, tag: '勇者榜', act: '🏆 勇者榜：JOB 排行', fn: () => openBoard() },
     { id: 'mirror', x: MIRROR_X, y: MIRROR_Y + 4, r: 62, lx: MIRROR_X, ly: MIRROR_Y - 100, tag: '千里魔鏡', act: '👁 千里魔鏡：出征情報・觀戰', fn: () => openMirror() },
-    ...NPCS
+    ...NPCS,
+    // 聖誕活動：中央的聖誕樹（取代水池的圖；活動關閉時這一項不存在）。走近可以捐贈，和找聖誕老人一樣
+    { id: 'xtree', x: 950, y: 596, r: 128, on: () => !!XMAS && XMAS.ready(), get act() { return XMAS ? XMAS.treeAct() : '' }, fn: () => XMAS.open('give') }
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false }
+const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
 const RAID_SAY = ['一個人砍不倒的王，就找夥伴一起砍。', '哥布林王的首級，懸賞還掛著呢。', '湊齊人手再來找我，討伐團不收獨行俠。', '別只顧著揮劍——聽隊友的，看地上的記號。']
 const CV = { on: false, n: '', d: null, err: '', cache: new Map(), g: '', tapT: -1e9, tipHome: null } // 查看其他勇者（角色資訊）：見下面「查看其他勇者」
-const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen())
+const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen())
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -13177,6 +13183,11 @@ function bcParts(x) {
         return d.w ? ['🏆', 'run', `${who} 通關了〈${dn}〉！（${t}）`] : ['⚔', 'run', `${who} 在〈${dn}〉撐了 ${t}`]
     }
     if (x.kind === 'wb') { const who = cleanText(d.n, 20); return ['🌑', 'aw', '血月降臨！', `${clamp(d.c | 0, 1, 999)} 名勇者以 ${fmtTime(clamp(d.t | 0, 0, 86400))} 討伐了`, ['血月古龍', '#ff5a4a'], ...(who ? ['，血月之心落在 ', [who, '#fff'], ' 身上！'] : ['！'])] } // 世界 BOSS 擊殺（伺服器結算時寫入）
+    if (x.kind === 'xmas') { // 聖誕活動：聖誕樹長大（{ s, n }）、黑化聖誕老人被討伐（{ b: 1, c, t }）；在城鎮的人順便重讀活動狀態
+        if (XMAS) XMAS.onBc(d)
+        if (d.b) return ['🎅', 'aw', '聖誕夜守住了！', `${clamp(d.c | 0, 1, 999)} 名勇者以 ${fmtTime(clamp(d.t | 0, 0, 86400))} 討伐了`, ['黑化聖誕老人', '#ff5a4a'], '！']
+        const s = clamp(d.s | 0, 1, 5); return ['🎄', 'aw', s >= 5 ? '聖誕樹完成了！' : '聖誕樹長大了！', '全服勇者的心意讓', ['聖誕樹', '#7dffa0'], s >= 5 ? '亮了起來！' : ` 長到第 ${s} 階！`]
+    }
     if (x.kind === 'sfirst') { // 全服首殺（第四章起；伺服器在通關結算時寫入，見 schema.sql「全服首殺」）
         const D = DUNGEONS.find((g) => g.id === d.dg); if (!D) return null
         const f = dfOf(D, d.df), C = CLASSES[d.c]
@@ -14937,7 +14948,7 @@ function itemTipHtml(o, cls, real, worn) {
     if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
     if (I.slot && o.k.startsWith('f_')) h += fsetHtml(cls) // 凜冬熔爐套裝：目前穿戴件數與 2／4／6 件效果
     h += `<div class="td">${I.desc}</div>`
-    if (o.nb) h += '<div class="tnb">🔒 新手禮包・無法交易<small>不能擺攤、班洛收購 ◉1、強化碎裂不留破碎精華</small></div>'
+    if (o.nb) h += '<div class="tnb">🔒 ' + (o.nb === 2 ? '聖誕活動' : '新手禮包') + '・無法交易<small>不能擺攤、班洛收購 ◉1、強化碎裂不留破碎精華</small></div>'
     if (ee) h += `<div class="ts enh">強化 +${ee}：基礎能力 +${enhPct(I, ee)}%${ee !== (o.e || 0) ? '<small>（🧪 試穿；實際 +' + (o.e || 0) + '）</small>' : ''}</div>`
     return h + awTipHtml(o, cls, real)
 }
@@ -15461,6 +15472,7 @@ function enterTown(fromBattle) {
     if (RAID) RAID.town()
     if (WBOSS) WBOSS.town()
     if (RV) RV.town() // 死亡復活：在城鎮讀一次這一站的規則（戰鬥中不讀）
+    if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500); refTry()
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
@@ -15494,6 +15506,7 @@ function heroGc(now) {
     }
 }
 function updateTown(dt) {
+    if (XMAS) XMAS.townTick(dt)
     if (WBOSS) WBOSS.townTick(dt)
     heroGc(performance.now())
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
@@ -15971,12 +15984,14 @@ function dnTestUI() {
 function renderTown() {
     const p = T.p, z = ZOOM * DPR, vw = W / ZOOM, vh = H / ZOOM
     const camX = vw >= TW ? TW / 2 : clamp(p.x, vw / 2, TW - vw / 2), camY = vh >= TH ? TH / 2 : clamp(p.y - 30, vh / 2, TH - vh / 2), L = camX - vw / 2, Tp = camY - vh / 2
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#3f7d1c'; ctx.fillRect(0, 0, cv.width, cv.height)
+    const XR = !!XMAS && XMAS.ready() // 聖誕活動開著而且聖誕素材載好了：地面、建築、樹換成聖誕版（位置與碰撞不變）；關閉時這一段全部走原本的畫法
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = XR ? '#cfdbea' : '#3f7d1c'; ctx.fillRect(0, 0, cv.width, cv.height)
     ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-Tp * z))
     ctx.imageSmoothingEnabled = true
     const gi = IMG.grass
-    if (gi && (L < 0 || Tp < 0 || L + vw > TW || Tp + vh > TH)) { const S = gi.width; for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(Tp / S) * S; gy < Tp + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
-    if (IMG.townGround) ctx.drawImage(IMG.townGround, 0, 0, TW, TH)
+    if (gi && !XR && (L < 0 || Tp < 0 || L + vw > TW || Tp + vh > TH)) { const S = gi.width; for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(Tp / S) * S; gy < Tp + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
+    const tg = (XR && XMAS.im('townGround')) || IMG.townGround
+    if (tg) ctx.drawImage(tg, 0, 0, TW, TH)
     // 出征拱門下的傳送光
     const gate = POI[0], pulse = 0.5 + Math.sin(p.at * 3) * 0.5
     ctx.save(); ctx.translate(gate.x, gate.y - 12); ctx.scale(1, 0.5)
@@ -15994,6 +16009,7 @@ function renderTown() {
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
     townSouls(drawList, L, Tp, vw, vh)
+    if (XMAS) XMAS.townList(drawList, L, Tp, vw, vh) // 聖誕裝飾小物、自己的寵物
     const awFast = setOf().q === 'fast'; if (!awFast) awShowFlush()
     AWV.nt = 0 // 這一幀已經染色的別人（超過上限的人只畫貼著武器的光，不做像素染色）
     sortY(drawList)
@@ -16005,7 +16021,8 @@ function renderTown() {
     if (STALL.place) stallGhost()
     for (const o of drawList) {
         if (o.k === 3) {
-            const t = o.t, im = IMG[t.src || o.img]; if (!im) continue
+            if (XR && o.img === 'fountain' && XMAS.tree(o, p)) continue // 聖誕樹取代水池的圖（位置與碰撞沿用水池）
+            const t = o.t, im = (XMAS && XMAS.im(t.src || o.img)) || IMG[t.src || o.img]; if (!im) continue
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             ctx.imageSmoothingEnabled = true
             if (t.sx !== undefined) ctx.drawImage(im, t.sx, 0, t.sw, t.sh, o.x - t.ax, o.y - t.ay, t.w, t.h)
@@ -16040,8 +16057,9 @@ function renderTown() {
         }
     }
     if (DN.on) dnUpdate()
-    if (SCN.on && DN.day > 0) scnFlies(L, Tp, vw, vh, st)
+    if (SCN.on && DN.day > 0 && !XR) scnFlies(L, Tp, vw, vh, st) // 雪地裡沒有蝴蝶
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
+    if (XMAS) XMAS.townFx(L, Tp, vw, vh, performance.now() / 1000) // 聖誕樹的燈串與星光、長大的演出、飄雪
     if (WBOSS) WBOSS.townDraw(L, Tp, vw, vh, performance.now() / 1000) // 血月降臨的預告：天色、血月、裂隙
     if (SHRINE.o) { shrineFx(SHRINE.o, st); SHRINE.o = null }
     if (VSE.length) townSoulEmit()
@@ -16052,7 +16070,7 @@ function renderTown() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
     for (const q of POI) {
-        if (q.k === 5) continue
+        if (q.k === 5 || !q.tag) continue
         const x = sx(q.lx), y = sy(q.ly) + Math.sin(p.at * 2.4 + q.x) * 3
         if (x < -80 || x > W + 80 || y < -20 || y > H + 20) continue
         ctx.font = `bold 14px ${FONT}`; const w = ctx.measureText(q.tag).width + 20
@@ -16060,6 +16078,7 @@ function renderTown() {
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
     }
+    if (XMAS) XMAS.townText(sx, sy) // 聖誕樹旁的進度牌
     if (STALL.on) stallTags(drawList, sx, sy)
     for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7 && o.k !== 8) {
         const r = (o.k === 0 || o.k === 4) && ttFor(o), x = sx(o.x), y = sy(o.y - 70)
@@ -17766,7 +17785,7 @@ const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
-document.addEventListener('pointerdown', () => { initAudio(); if ((state === 'menu' || state === 'town') && bgmNow !== 'menu' && bgmNow !== 'soul' && !(bgmNow === 'boss' && townBgm() === 'boss')) playBgm(state === 'town' ? townBgm() : 'menu') }, { once: false })
+document.addEventListener('pointerdown', () => { initAudio(); if ((state === 'menu' || state === 'town') && bgmNow !== 'menu' && bgmNow !== 'soul' && !(bgmNow === 'boss' && townBgm() === 'boss') && !(bgmNow === 'xmas' && townBgm() === 'xmas')) playBgm(state === 'town' ? townBgm() : 'menu') }, { once: false })
 document.addEventListener('contextmenu', (e) => e.preventDefault())
 
 // ───────────────────────── update ─────────────────────────
@@ -19432,6 +19451,7 @@ function awTownDraw(o, fast, spr, walk) {
 }
 function drawPlayer(p) {
     drawBuffFx(p)
+    if (XMAS && p === G.p) XMAS.battle(p) // 聖誕寵物跟隨、飛向自己的聖誕裝飾（只畫自己的）
     const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
     const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.bc === 'knight', rk = kn && spr !== 'knight', adv = !!G.C.ult, seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
@@ -22076,6 +22096,16 @@ if (window.OL_REVIVE_MK) try {
         useSrv: (r) => { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() } })
     window.__game.RV = RV; window.__game.rvUlt = rvUlt; window.__game.rvApply = rvApply
 } catch (e) { console.warn('revive', e); RV = null }
+// 聖誕節活動（src/xmas.js，排在這支前面載入）：村莊聖誕化、聖誕樹、聖誕老人、寵物、戰鬥中的聖誕裝飾演出。沒載到這支＝所有掛鉤都不動作（原本的村莊）
+if (window.OL_XMAS) try {
+    XMAS = window.OL_XMAS({ ctx, RARITY, ITEMS, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
+        gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
+        tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
+        useSave: (d) => useSave(saveKey, d), wbPoll: () => { try { if (WBOSS) WBOSS.town() } catch (_) { } },
+        rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
+        get state() { return state }, get bgmNow() { return bgmNow }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get ZOOM() { return ZOOM }, get G() { return G }, get save() { return save } })
+    window.__game.XMAS = XMAS
+} catch (e) { console.warn('xmas', e); XMAS = null }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, nbp: { on: () => NBP.on && !!NBP.st, got: nbpGot, open: openNbp }, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 })()
