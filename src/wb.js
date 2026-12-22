@@ -45,10 +45,13 @@
         let B = null
         const now = () => Date.now() + W.skew
         const acct = () => E.acct()
+        // 聖誕節限定的黑化聖誕老人（src/xmasboss.js）：同一套排程、進場與頻道，場次的 boss 是 'xmas' 時村莊的預告與整個戰場都交給它；沒有那個檔案就完全不影響古龍
+        const XM = window.OLXmasBoss ? window.OLXmasBoss(E, { W, now, sched, phase, omen: () => omen(), poll, fmtLeft: (ms) => fmtLeft(ms), closeCard: () => closeCard(), RIFT, WHY }) : null
+        const isX = () => !!(XM && XM.is())
         // 目前相關的場次時間：{ t0, gather, intro, late, pre, live（伺服器已經有這一場）, kind }
         function sched() {
             const I = W.info; if (!I || !I.on) return null
-            if (I.ev) return { t0: I.ev.t0, gather: I.ev.gather, intro: I.ev.intro, late: I.ev.late, limit: I.ev.limit || 900, pre: I.ev.kind === 'test' ? 600 : I.pre, live: true, kind: I.ev.kind, state: I.ev.state, st: I.ev.st }
+            if (I.ev) return { t0: I.ev.t0, gather: I.ev.gather, intro: I.ev.intro, late: I.ev.late, limit: I.ev.limit || 900, pre: I.ev.kind === 'test' ? 600 : I.pre, live: true, kind: I.ev.kind, state: I.ev.state, st: I.ev.st, boss: I.ev.boss || '' }
             if (!I.next) return null
             return { t0: I.next, gather: 300, intro: 25, late: 600, limit: 900, pre: I.pre, live: false, kind: 'weekly', state: '' }
         }
@@ -114,6 +117,7 @@
             const p = phase(), s = sched(), on = !!s && p !== 'none' && E.state === 'town'
             el.classList.toggle('hidden', !on); if (!on) return
             el.classList.toggle('open', p === 'open')
+            if (isX()) { const hx = XM.chipHtml(p, s); if (el.innerHTML !== hx) el.innerHTML = hx; return }
             const h = p === 'open' ? '血月裂隙已開啟<b>前往廣場</b>' : p === 'shut' ? '血月降臨<b>討伐進行中</b>' : `血月降臨<b>${fmtLeft(s.t0 - now())}</b>`
             if (el.innerHTML !== h) el.innerHTML = h
         }
@@ -121,6 +125,7 @@
         function cardAuto() { const s = sched(), p = phase(); if (!s || (p !== 'pre' && p !== 'open') || E.state !== 'town' || B) return; let k = ''; try { k = localStorage.getItem('ol_wb_card') || '' } catch (e) { } if (k === String(s.t0)) return; try { localStorage.setItem('ol_wb_card', String(s.t0)) } catch (e) { } card(false) }
         function card(manual) {
             const s = sched(); if (!s) return
+            if (isX()) return XM.card(manual)
             closeCard(); art()
             const w = document.createElement('div'); w.id = 'wbCard'
             const I = W.info, tester = I && I.tester
@@ -149,6 +154,7 @@
         const MARKS = [[3600, '血月正在升起——一小時後，古龍將降臨月蝕裂谷。'], [1800, '血月已過中天：30 分鐘後血月裂隙將在村莊廣場開啟。'], [600, '天色轉紅：10 分鐘後血月裂隙開啟。'], [300, '大地在震動……5 分鐘後血月裂隙開啟，請準備回到村莊。'], [0, '血月裂隙已在村莊廣場開啟！走進裂隙，討伐血月古龍。']]
         function marks() {
             const s = sched(); if (!s || B) return
+            if (isX()) { if (!XM.B) XM.marks(s); return }
             const t = now()
             for (const [sec, tx] of MARKS) {
                 const at = s.t0 - sec * 1000, k = s.t0 + ':' + sec
@@ -163,6 +169,7 @@
             poll(false)
             const p = phase(), T = E.town.p
             const near = p === 'open' && Math.hypot(T.x - RIFT.x, (T.y - RIFT.y) * 1.4) < 78
+            if (XM) XM.townTick(isX())
             if (near !== W.near) { W.near = near; E.show('#wbEnter', near && !W.joinBusy); if (near) W.point = false }
             // 活動期間村莊換 BOSS 音樂（招魂師的介面開著時不搶）
             const want = bgmTown() ? 'boss' : 'menu'
@@ -172,6 +179,7 @@
         function town() { stop(); W.at = -1e9; chip(); E.show('#wbEnter', false); W.near = false }
         // 村莊的畫面：天色、血月、落燼、裂隙（世界座標，接在日夜之後畫）
         function townDraw(L, Tp, vw, vh, t) {
+            if (isX()) return XM.townDraw(L, Tp, vw, vh, t)
             const k = omen(), c = E.ctx; if (k <= 0) return
             c.save()
             c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgb(${255 - 30 * k | 0},${255 - 105 * k | 0},${255 - 105 * k | 0})`; c.fillRect(L, Tp, vw, vh)
@@ -214,11 +222,12 @@
         }
         // 進場
         function enter() {
+            if (isX()) return XM.enter()
             if (W.joinBusy || B || !acct()) return
             W.joinBusy = true; E.show('#wbEnter', false); E.banner('踏入血月裂隙…')
             const t0 = Date.now()
             const hg = E.heroG(E.sprOf(E.myCls(), E.mySkin()))
-            Promise.all([E.rpc('wb_join'), art(), E.loadSet('goblin'), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => {
+            Promise.all([E.rpc('wb_join'), art(), E.loadSet(E.wbSet()), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => {
                 ok = ok && a1 && a2
                 W.joinBusy = false
                 if (!r || !r.ok) { E.banner(WHY[(r && r.reason) || 'net'] || WHY.net); poll(true); W.near = false; return }
@@ -256,6 +265,7 @@
             closeCard(); E.show('#wbChip', false)
         }
         function stop() {
+            if (XM) XM.stop()
             if (B) { const c = E.net(); if (c) c.unsub('r/' + B.outT.slice(2, -2) + '/#') }
             if (B) { E.setZK(1); const G = E.G; if (G) G.camO = null }
             B = null; W.next = null
@@ -475,7 +485,7 @@
                 else if (n === 'wing') { B.rings.push({ x, y, ri: 0, ro: Rr * 1.15, t: 0, cin: 1 }); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; vfx('dust', x + Math.cos(a) * Rr * 0.8, y + Math.sin(a) * Rr * 0.8 * D.YS, { t: -0.02 * i, sx: 1.9 }) } E.sfx('wb-wing', 1, 0); G.shake = Math.max(G.shake, 10) }
                 else if (n === 'dive') { vfx('boom', x, y - 30, { sx: 2.2, lt: 220, la: 0.6 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 5, sx: 1.8 }); E.sfx('wb-slam', 1, 0.1); G.shake = Math.max(G.shake, 16) }
                 if (p.dead || B.ended) return
-                if (inShape(p, sh, x, y, Rr, o)) { E.hurtPlayer(dmg, 'slam'); if (o.kb && !p.dead) { const dx = p.x - x, dy = (p.y - y) / D.YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * o.kb * 4, vy: dy / d * o.kb * 4 * D.YS, t: 0.25 } } } // 振翅：被吹開
+                if (inShape(p, sh, x, y, Rr, o)) { E.wbHurt(dmg, 'slam'); if (o.kb && !p.dead) { const dx = p.x - x, dy = (p.y - y) / D.YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * o.kb * 4, vy: dy / d * o.kb * 4 * D.YS, t: 0.25 } } } // 振翅：被吹開
             })
         }
         function applyEv(v) {
@@ -499,13 +509,13 @@
                 const left = v[1] + v[7] - B.t; if (left < -0.3) return
                 const x = v[3], y = v[4], ri = v[5], ro = v[5] + v[6], dmg = v[8]
                 E.tgAdd(x, y, ro, Math.max(0.05, left), 0, { k: 5, ri })
-                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 3.5, sx: Math.min(2.6, ri / 90 + 0.6), al: 0.7 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, r = lerp(ri, ro, 0.4 + 0.4 * hsh(i + x)); vfx('dust', x + Math.cos(a) * r, y + Math.sin(a) * r * D.YS, { t: -0.03 * i, sx: 1.8 }) } E.sfx('wb-slam', 0.9, 0.1); G.shake = Math.max(G.shake, 13); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) E.hurtPlayer(dmg, 'slam') })
+                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 3.5, sx: Math.min(2.6, ri / 90 + 0.6), al: 0.7 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, r = lerp(ri, ro, 0.4 + 0.4 * hsh(i + x)); vfx('dust', x + Math.cos(a) * r, y + Math.sin(a) * r * D.YS, { t: -0.03 * i, sx: 1.8 }) } E.sfx('wb-slam', 0.9, 0.1); G.shake = Math.max(G.shake, 13); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) E.wbHurt(dmg, 'slam') })
             }
             else if (k === 'roar') { // 月蝕咆哮：[預警秒, 傷害, 次數]——全場的衝擊波，抓準時機翻滾可以躲開
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
                 B.roar = { at: v[1] + v[3], n: v[5], gap: 0.9, x: BX, y: BY }; E.sfx('wb-roar', 1, 0.5)
                 tip('月蝕咆哮！衝擊波碰到你的瞬間翻滾', 2.4)
-                for (let i = 0; i < v[5]; i++) later(left + i * 0.9, () => { G.shake = Math.max(G.shake, 13); B.flash = Math.max(B.flash, 0.35); E.tone(55, 0.5, 'sawtooth', 0.16, -20); if (!p.dead && !B.ended) E.hurtPlayer(v[4], 'env') })
+                for (let i = 0; i < v[5]; i++) later(left + i * 0.9, () => { G.shake = Math.max(G.shake, 13); B.flash = Math.max(B.flash, 0.35); E.tone(55, 0.5, 'sawtooth', 0.16, -20); if (!p.dead && !B.ended) E.wbHurt(v[4], 'env') })
             }
             else if (k === 'tr') { // 轉階段：[階段, 飛回崖邊的秒數, 演出總秒數]——鏡頭拉到崖邊，古龍降落、咆哮，階段名號
                 if (age > v[5]) return
@@ -521,7 +531,7 @@
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
                 B.judge = { at: v[1] + v[3], warn: v[3] }; tip('血月審判！只有月石柱前的藍圈裡安全', 4)
                 for (const q of D.PIL) E.tgAdd(q[0], q[1] + 50, D.PILR, Math.max(0.1, left), 1)
-                later(left, () => { G.shake = Math.max(G.shake, 20); B.flash = 1; E.tone(40, 1.2, 'sawtooth', 0.2, -10); if (p.dead || B.ended) return; if (!D.PIL.some((q) => ed(p.x, p.y, q[0], q[1] + 50) < D.PILR)) E.hurtPlayer(v[4], 'env') })
+                later(left, () => { G.shake = Math.max(G.shake, 20); B.flash = 1; E.tone(40, 1.2, 'sawtooth', 0.2, -10); if (p.dead || B.ended) return; if (!D.PIL.some((q) => ed(p.x, p.y, q[0], q[1] + 50) < D.PILR)) E.wbHurt(v[4], 'env') })
             }
             else if (k === 'shrink') { if (B.R !== v[3]) { const sh = v[3] < B.R; B.R = v[3]; if (age < 3 && sh) { E.banner('戰場邊緣崩落！'); G.shake = Math.max(G.shake, 14) } } }
             else if (k === 'wv') { // 這一次討伐時間到：古龍退回崖邊、吸收血月之力癒合（生命與部位全部恢復），休息後下一次討伐
@@ -568,10 +578,10 @@
             // 自己倒地：12 秒沒人救可以退回營地
             if (p.dead && !B.ended && B.st === ST.FIGHT) { B.dnT += dt; if (B.dnT > 12 && !B.camp && $('#wbCamp').classList.contains('hidden')) E.show('#wbCamp', true) } else { B.dnT = 0; if (!$('#wbCamp').classList.contains('hidden')) E.show('#wbCamp', false) }
             // 第三階段：站在崩落的邊緣外持續受傷
-            if (S && S.st === ST.FIGHT && B.R < D.R && !p.dead && !B.ended && Math.hypot(p.x, p.y / D.YS) > B.R) { B.edgeT = (B.edgeT || 0) + dt; if (B.edgeT >= 0.5) { B.edgeT = 0; E.hurtPlayer(22, 'dot') } }
+            if (S && S.st === ST.FIGHT && B.R < D.R && !p.dead && !B.ended && Math.hypot(p.x, p.y / D.YS) > B.R) { B.edgeT = (B.edgeT || 0) + dt; if (B.edgeT >= 0.5) { B.edgeT = 0; E.wbHurt(5, 'dot') } }
             // 吐息掃射中的判定
             const br = B.breath
-            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: br.w })) E.hurtPlayer(br.dmg, 'slam') } } }
+            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: br.w })) E.wbHurt(br.dmg, 'slam') } } }
             // 能量技：告訴其他人（只送一個代號）
             if (G.ovT > 0 && !B.ovWas) B.cast = 1; B.ovWas = G.ovT > 0
             if (B.kb) { p.x += B.kb.vx * dt; p.y += B.kb.vy * dt; B.kb.t -= dt; if (B.kb.t <= 0) B.kb = null; move(p) } // 被振翅吹開
@@ -1016,6 +1026,9 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
         function menu() { if (!B) return; if (B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開血月降臨？\n離開後可以在進場時間內從裂隙回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
         dom()
-        return { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
+        const api = { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
+        // 黑化聖誕老人的戰場：這些掛點在它的場次裡改由 src/xmasboss.js 處理（古龍的場次原樣不動）
+        if (XM) { api.xm = XM; for (const k of ['setup', 'msg', 'tick', 'ent', 'move', 'hit', 'hold', 'under', 'over', 'list', 'mate', 'top', 'ground', 'clock', 'key', 'menu', 'quit', 'draw']) { const f = api[k]; api[k] = function () { return XM.on(k) ? XM[k].apply(null, arguments) : f.apply(null, arguments) } } }
+        return api
     }
 })()

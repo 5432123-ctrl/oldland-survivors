@@ -14,6 +14,13 @@ export const SIM_DEF = {
     //   難度不因時段變長而降低：每一次「討伐」仍是 wave 秒（15 分鐘）——時間到古龍退回崖邊、吸收血月之力把傷口癒合（生命與部位重置），休息 rest 秒後開始下一次討伐，
     //   要在一次討伐之內打完，所以還是約 20 名正常練度的玩家才打得完；人越晚越多，下一次討伐的生命照當時的人數重新計算
     gather: 300, intro: 25, limit: 3275, late: 3200, cap: 50, wave: 900, rest: 60,
+    // 生命＝hp12 × 計入人數 ÷ 12（2026-12-22 創辦人：依實際參戰人數等比例）。hp12＝2026-12-20 21:00 公開測試服 12 名真人 899 秒討伐成功那一場的最大生命。
+    //   計入人數：開戰時在場的人＋開戰後第一次打中古龍的人（中途加入不出手不算；加入時補上的生命按當下的生命比例，血條百分比不跳動）。
+    //   離線、倒地、離場都不會讓生命變少；每一次新的討伐（古龍癒合後）才照當時在場的人重算。
+    hp12: 15000000, // 12 人基準。真人紀錄（12-20 21:00，12 人 899／900 秒壓線過關）是 18,590,320；創辦人 2026-12-22 決定調到 1,500 萬，同等火力約 12 分鐘打完
+    // 階段傷害倍率（[_, 第一, 第二, 第三階段]）：由低到高。合作機制的代價（血月審判）與戰場邊緣不跟著放大。
+    phK: [1, 0.6, 1, 1.3],
+    botDps: 2300, // 演練同伴（Beta 測試場）每位每秒的輸出：比真人紀錄的平均（約 1700）高一些，1 人＋35 位同伴大約 11～12 分鐘打完一次討伐（留餘裕，免得演練拖到第二輪）
     perHp: 1200000, hpN: 20, hpExp: 0.5, minN: 10, // 生命＝perHp × hpN × (max(minN, 人數) ÷ hpN)^hpExp：以 20 人為基準（2026-12-20 創辦人；第一場 7 人 246 秒就打倒 283 萬生命、平均每人每秒約 1640，改成 120 萬：20 人 2400 萬，要打掉一次討伐的大半時間）；人少不會無限降低（至少按 10 人算），人多也不等比例加血——多找戰友真的會比較好打
     partK: 0.06,                     // 每個部位的耐久＝總生命的 6%
     ph2: 0.7, ph3: 0.4, heartAt: 0.15, heartDur: 20,
@@ -27,7 +34,9 @@ export const SIM_DEF = {
     cd0: { breath: 9, quake: 16, roar: 10, tail: 3, wing: 5, pounce: 7, orb: 6, spin: 12 },
     cdk: { breath: 19, quake: 23, roar: 26, tail: 8, wing: 11, pounce: 11, orb: 9, spin: 27 },
     trans: 6.5,                      // 轉階段：飛回崖邊（最多 2.5 秒）＋專屬演出
-    dmg: { claw: 62, tail: 55, wing: 45, pounce: 78, orb: 50, breath: 80, spin: 70, quake: 45, meteor: 45, dive: 85, roar: 30, judge: 260, edge: 22 },
+    // 傷害＝佔玩家最大生命的百分比（第二階段的基準值；用戶端 wbHurt：防禦最多減 30%）。2026-12-22 以前是固定數值（claw 62…），被防禦扣到只剩 15%，高裝玩家不用躲。
+    //   噴火是連續判定（每 0.6 秒最多中一次）。judge＝血月審判沒躲進石柱（合作機制的代價，不隨階段放大、單獨不致死）。
+    dmg: { claw: 22, tail: 20, wing: 16, pounce: 30, orb: 18, breath: 16, spin: 14, quake: 16, meteor: 18, dive: 34, roar: 6, judge: 75, edge: 5 },
     revSec: 3, revR: 72, revHp: 0.3, campAfter: 12,
     awaySec: 90, killRate: 3,        // 90 秒沒有任何行動＝暫離；眷屬擊殺每秒最多採計 3 隻
     burst: 2.5,                      // 傷害上限的緩衝：上限 × 經過時間 × 1.5 ＋ 上限 × burst（爆發技）
@@ -75,7 +84,7 @@ export class WbSim {
             p = { s: slot, x: D.CAMP[0], y: D.CAMP[1], d: 0, fl: 0, hp: 100, sq: -1, ep: 0, seen: -1e9, actAt: -1e9, dc: [0, 0, 0, 0, 0], kc: 0, capT: null, dead: false, dnAt: 0, rv: 0, rvBy: -1, away: false,
                 dmg: 0, raw: 0, part: 0, heart: 0, bzS: 0, res: 0, kills: 0, act: 0, downs: 0, over: 0, at: this.t, late: false }
             this.pl.set(slot, p)
-            if (this.st === ST.FIGHT) { p.late = true; this.nHp = (this.nHp || 0) + 1; const add = Math.max(0, this.hpFor(this.nHp) - this.mx); this.mx += add; this.hp += add; this.ptMx = this.mx * this.C.partK } // 中途加入：照同一條曲線補上差額
+            if (this.st === ST.FIGHT) p.late = true // 中途加入：第一次打中古龍時才計入生命（count）
         }
         Object.assign(p, { name: info.name || '', cls: info.cls || 'knight', melee: !!D.MELEE[info.cls], skin: info.skin || '', lv: info.lv | 0, cap: p.cap || this.capNow || this.C.capMax / 2, party: info.party || 0, uid: info.uid })
         this.roDirty = true
@@ -132,6 +141,7 @@ export class WbSim {
         if (this.vuT > this.t && (this.vu === -1 || this.vu === i)) k *= this.C.vuK
         if (i === 4) k *= this.C.vuK
         d *= k
+        if (!p.cnt) this.count(p)
         p.dmg += d
         p.thr = (p.thr || 0) + d
         if (i >= 1 && i <= 3) { p.part += d; this.partHit(i, d) }
@@ -150,10 +160,13 @@ export class WbSim {
     }
 
     potsOf(p) { const o = {}; let any = false; for (const k of POTS) { const v = ((p.potB || {})[k] || 0) + ((p.potC || {})[k] || 0); if (v > 0) { o[k] = v; any = true } } return any ? o : undefined }
-    hpFor(n) { const C = this.C; return Math.round(C.perHp * C.hpN * Math.pow(Math.max(C.minN, n) / C.hpN, C.hpExp)) }
+    hpFor(n) { return Math.round(this.C.hp12 * Math.max(1, n) / 12) }
+    dm(k) { return Math.max(1, Math.round(this.C.dmg[k] * (this.C.phK[this.ph] || 1))) } // 這一招在目前階段的傷害
+    // 把一位玩家計入生命：最大生命多一人份，現有生命按當下的比例補（百分比不變）
+    count(p) { if (p.cnt) return; p.cnt = true; this.nHp = (this.nHp || 0) + 1; const nm = this.hpFor(this.nHp); if (nm > this.mx) { const f = this.mx > 0 ? Math.max(0, this.hp) / this.mx : 1; this.hp += (nm - this.mx) * f; this.mx = nm; this.ptMx = this.mx * this.C.partK } }
     start() { // 集結結束：依在場人數決定生命，進入登場演出
-        this.nHp = this.n
-        this.mx = this.hp = this.hpFor(this.n); this.ptMx = this.mx * this.C.partK; this.n0 = this.n
+        this.nHp = 0; for (const p of this.pl.values()) { p.cnt = this.on(p); if (p.cnt) this.nHp++ }
+        this.mx = this.hp = this.hpFor(this.nHp); this.ptMx = this.mx * this.C.partK; this.n0 = this.n
         this.st = ST.INTRO; this.t = -this.C.intro; this.emit('intro', this.C.intro)
     }
     step(dt, wall) {
@@ -212,7 +225,7 @@ export class WbSim {
         if (u >= 1 && b.act === D.ACT.indexOf('fly')) { b.a = Math.PI / 2; this.act('roar', 3) }
         if (this.modeT >= C.rest - 4 && !this.wRoar) { this.wRoar = 1; b.a = Math.PI / 2; this.act('roar', 4) }
         // 生命在休息時慢慢回滿（新的上限照現在的人數計算）
-        if (!this.wMx) { this.nHp = this.n; this.wMx = this.hpFor(this.nHp); this.mx = this.wMx; this.ptMx = this.mx * C.partK }
+        if (!this.wMx) { this.nHp = 0; for (const p of this.pl.values()) { p.cnt = this.on(p); if (p.cnt) this.nHp++ } this.wMx = this.hpFor(this.nHp); this.mx = this.wMx; this.ptMx = this.mx * C.partK } // 不在場的人之後回來，第一次出手時再計入
         this.hp = this.wHp0 + (this.mx - this.wHp0) * Math.min(1, this.modeT / (C.rest * 0.8))
         if (this.modeT < C.rest) return
         // 下一次討伐開始：全部重置（部位、階段、戰場邊緣），古龍重新自由移動
@@ -326,43 +339,43 @@ export class WbSim {
         this.gcdT = C.gcd * k3
         if (k === 'claw') {
             this.face(p.x, p.y); const ga = gAng(b.a), warn = 1.0 * w3
-            this.tg(1, bx, by, 330, warn, C.dmg.claw, { a: +ga.toFixed(3), w: 0.85, n: 'claw' }); this.act('claw', warn + 0.6)
-            if (this.ph >= 2) { this.tg(1, bx, by, 330, warn + 0.75, C.dmg.claw, { a: +ga.toFixed(3), w: 0.85, n: 'claw2' }); b.busy += 0.75 } // 第二階段起：連續兩爪
+            this.tg(1, bx, by, 330, warn, this.dm('claw'), { a: +ga.toFixed(3), w: 0.85, n: 'claw' }); this.act('claw', warn + 0.6)
+            if (this.ph >= 2) { this.tg(1, bx, by, 330, warn + 0.75, this.dm('claw'), { a: +ga.toFixed(3), w: 0.85, n: 'claw2' }); b.busy += 0.75 } // 第二階段起：連續兩爪
         } else if (k === 'tail') {
             const ga = gAng(b.a) + Math.PI, warn = 1.1 * w3
-            this.tg(1, bx, by, 420, warn, C.dmg.tail, { a: +ga.toFixed(3), w: 1.25, n: 'tail' }); this.act('tail', warn + 0.7)
+            this.tg(1, bx, by, 420, warn, this.dm('tail'), { a: +ga.toFixed(3), w: 1.25, n: 'tail' }); this.act('tail', warn + 0.7)
         } else if (k === 'wing') {
             const warn = 1.3 * w3
-            this.tg(0, bx, by, 340, warn, C.dmg.wing, { n: 'wing', kb: 190 }); this.act('wing', warn + 0.8) // 振翅：以古龍為中心的大圈＋把人吹開——貼著打的人要先退
+            this.tg(0, bx, by, 340, warn, this.dm('wing'), { n: 'wing', kb: 190 }); this.act('wing', warn + 0.8) // 振翅：以古龍為中心的大圈＋把人吹開——貼著打的人要先退
         } else if (k === 'pounce') {
             this.face(p.x, p.y); const warn = 1.5 * w3, [tx, ty] = this.clampB(p.x, p.y)
-            this.tg(0, tx, ty, 230, warn, C.dmg.pounce, { n: 'pounce', fx: Math.round(bx), fy: Math.round(by) }); this.act('pounce', warn + 0.7)
+            this.tg(0, tx, ty, 230, warn, this.dm('pounce'), { n: 'pounce', fx: Math.round(bx), fy: Math.round(by) }); this.act('pounce', warn + 0.7)
             this.jump = { x0: bx, y0: by, x1: tx, y1: ty, t0: this.t + warn * 0.35, t1: this.t + warn }
         } else if (k === 'breath') {
             // 血焰吐息：朝目標的方向，從一側掃到另一側。角斷了範圍變小。結束後頭部低垂 → 打頭 ×1.5
             this.face(p.x, p.y); const ga = gAng(b.a)
             this.gcdT = 1.2; const dir = this.rnd() < 0.5 ? 1 : -1, horn = this.pt[1] > 0, half = horn ? 0.95 : 0.7, R = horn ? 980 : 780
             const a0 = ga - dir * half, a1 = ga + dir * half
-            this.emit('br', Math.round(bx), Math.round(by), R, +a0.toFixed(3), +a1.toFixed(3), 2.3, 2.4, C.dmg.breath, 0.2, 0.3, 0); this.act('breath', 2.3 + 2.4 + 0.5)
+            this.emit('br', Math.round(bx), Math.round(by), R, +a0.toFixed(3), +a1.toFixed(3), 2.3, 2.4, this.dm('breath'), 0.2, 0.3, 0); this.act('breath', 2.3 + 2.4 + 0.5)
             this.brS = { t0: this.t + 2.3, dur: 2.4, a0, a1 } // 掃射時身體跟著火焰轉（嘴、朝向、火焰、判定一致）
             this.vuAt = this.t + 5.0
         } else if (k === 'spin') {
             // 旋轉噴火：蓄力（嘴邊聚火、地上顯示整圈範圍與旋轉方向）→ 原地轉一整圈噴火。躲法：跑出範圍、跟在火焰後面、或翻滾穿過去。角斷了範圍變小
             this.face(p.x, p.y); const ga = gAng(b.a), dir = this.rnd() < 0.5 ? 1 : -1, R = this.pt[1] > 0 ? 820 : 680, warn = this.ph === 3 ? 1.6 : 1.9, dur = 4.8
             this.gcdT = 1.5
-            this.emit('br', Math.round(bx), Math.round(by), R, +ga.toFixed(3), +(ga + dir * TAU).toFixed(3), warn, dur, C.dmg.spin, 0.2, 0.26, 1); this.act('breath', warn + dur + 0.6)
+            this.emit('br', Math.round(bx), Math.round(by), R, +ga.toFixed(3), +(ga + dir * TAU).toFixed(3), warn, dur, this.dm('spin'), 0.2, 0.26, 1); this.act('breath', warn + dur + 0.6)
             this.brS = { t0: this.t + warn, dur, a0: ga, a1: ga + dir * TAU }
             this.vuAt = this.t + warn + dur + 0.4
         } else if (k === 'quake') {
             // 震地：以古龍為中心三圈依序擴散——第一圈就是牠腳下，貼身不再安全
             this.act('claw', 1.6); b.busy = this.t + 3.2
-            for (let i = 0; i < 3; i++) this.emit('ring', Math.round(bx), Math.round(by), i * 270, 270, 1.3 + i * 0.75, C.dmg.quake)
+            for (let i = 0; i < 3; i++) this.emit('ring', Math.round(bx), Math.round(by), i * 270, 270, 1.3 + i * 0.75, this.dm('quake'))
         } else if (k === 'orb') {
             // 血焰彈：朝遠處的人連吐三發，落點是「那個人＋前後」，要橫向跑開
             this.face(p.x, p.y); this.act('breath', 1.9)
-            const n = 3 + (this.ph >= 2 ? 1 : 0); for (let i = 0; i < n; i++) { const q = i ? this.pick(this.targets()) : p, dd = ed(q.x, q.y, bx, by); if (dd < 400 && i) continue; this.tg(0, q.x + (this.rnd() - 0.5) * 90, q.y + (this.rnd() - 0.5) * 60, 135, 1.3 + i * 0.25, C.dmg.orb, { n: 'orb', fx: Math.round(bx), fy: Math.round(by) }) }
+            const n = 3 + (this.ph >= 2 ? 1 : 0); for (let i = 0; i < n; i++) { const q = i ? this.pick(this.targets()) : p, dd = ed(q.x, q.y, bx, by); if (dd < 400 && i) continue; this.tg(0, q.x + (this.rnd() - 0.5) * 90, q.y + (this.rnd() - 0.5) * 60, 135, 1.3 + i * 0.25, this.dm('orb'), { n: 'orb', fx: Math.round(bx), fy: Math.round(by) }) }
         } else if (k === 'roar') {
-            this.act('roar', 3.6); this.emit('roar', 2.6, C.dmg.roar, 2)
+            this.act('roar', 3.6); this.emit('roar', 2.6, this.dm('roar'), 2)
         }
     }
     brTick() { // 吐息／旋轉噴火進行中：古龍的朝向＝火焰現在的方向（地面角度換回畫面角度）
@@ -394,12 +407,12 @@ export class WbSim {
         if (this.cd.met <= 0 && T.length) {
             this.cd.met = 1.5
             const n = clamp(Math.ceil(T.length / 6), 2, 8)
-            for (let i = 0; i < n; i++) { const p = this.pick(T); this.tg(0, p.x + (this.rnd() - 0.5) * 160, p.y + (this.rnd() - 0.5) * 110, 105, 1.5, C.dmg.meteor, { n: 'met' }) }
+            for (let i = 0; i < n; i++) { const p = this.pick(T); this.tg(0, p.x + (this.rnd() - 0.5) * 160, p.y + (this.rnd() - 0.5) * 110, 105, 1.5, this.dm('meteor'), { n: 'met' }) }
         }
         if (this.cd.dive <= 0 && T.length) {
             this.cd.dive = 10
             const p = this.pick(T), a = (this.rnd() < 0.5 ? 0 : Math.PI) + (this.rnd() - 0.5) * 0.9, L = D.R * 2.3, x0 = p.x - Math.cos(a) * L / 2, y0 = p.y - Math.sin(a) * L / 2 * D.YS // 俯衝：大致橫向掃過戰場
-            this.tg(2, x0, y0, 0, 2, C.dmg.dive, { a: +a.toFixed(3), len: L, w: 120, n: 'dive' }); this.diveAt = this.t + 2; this.diveT = this.t + 3.6 // 俯衝通過的 1.6 秒內近戰也打得到
+            this.tg(2, x0, y0, 0, 2, this.dm('dive'), { a: +a.toFixed(3), len: L, w: 120, n: 'dive' }); this.diveAt = this.t + 2; this.diveT = this.t + 3.6 // 俯衝通過的 1.6 秒內近戰也打得到
         }
         // 鎮龍弩
         const need = this.bzN

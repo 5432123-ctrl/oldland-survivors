@@ -55,6 +55,24 @@ node tools/test-wb.mjs                              # 資料庫（PGlite）：�
 - 特效：`python -I tools/worldboss/build-vfx.py`（PixelLab vfx_workbench 的匯出 → `assets/v2/wb/fx_*.png`＋`fx.json`）；音效 `assets/audio/wb-*.mp3`、戰場音樂 `wb-dragon.mp3`（BGM 鍵 `wb`）。
 - 本機：`/__wb/go?...&wave=100&rest=25` 可以把一次討伐縮短來看輪次。
 
+## 聖誕節限定世界 BOSS「黑化聖誕老人（煤心・尼古拉斯）」（2026-12-22，本機完成，尚未部署）
+
+同一支服務、同一套入場／金鑰鏈／頻道／反作弊／存檔點；`wb_events.cfg.boss === 'xmas'` 的場次由 `xmas-sim.mjs` 的 `XmasSim` 模擬（`wb-server.mjs` 的 `simOf(cfg)` 選擇），其他場次仍是 `WbSim`，古龍的行為沒有改動。
+
+| 檔案 | 用途 |
+|---|---|
+| `xmas-sim.mjs` | 聖誕版模擬：三階段、平安夜鐘聲（四座鐘合作機制）、禮物轟炸、雪橇衝鋒、煤炭雨、壞孩子名單、緞帶冰封；介面和 `WbSim` 相同，另有 `botsTick`（演練同伴） |
+| `../../src/xmasdef.js` | 用戶端與服務共用：場地、鐘與障礙物座標、所有招式的判定形狀（`shapes`／`inShape`，伺服器同伴、測試、用戶端同一來源） |
+| `../../src/xmasboss.js` | 用戶端戰場（`window.OLXmasBoss`，由 `src/wb.js` 建立並轉接；`index.html` 要在 `wb.js` 之前載入 `xmasdef.js`、`xmasboss.js`） |
+| `build-xb.py` | `python tools/worldboss/build-xb.py <原始檔資料夾>`：把 PixelLab 的動畫幀、場景物件、音效、音樂整理成 `assets/v2/xb/`、`assets/audio/xb-*.mp3`（進場前才載入，不進開頁的素材包） |
+| `../test-xmas-sim.mjs` | 模擬測試：設定隔離、20／50 人時間與快照大小、不敲鐘、1／3 人、反作弊、遲到、重啟接回、演練同伴、安全面積 |
+
+- **VPS 服務要複製的檔案（同一層）**：`wb-server.mjs`、`wb-sim.mjs`、`xmas-sim.mjs`、`wbdef.js`、`xmasdef.js`、`net.js`。比古龍多 `xmas-sim.mjs`、`xmasdef.js` 兩個；少了其中一個服務會起不來。
+- 設定：`XmasSim` 只採用場次 cfg 的 `gather／intro／limit／late／bots／minN／hpN／hpExp`；生命基準用自己的預設（每人 90 萬、20 人 1800 萬），cfg 有 `xPerHp` 才覆蓋（`xBotDps` 同理），其餘聖誕參數可用 `cfg.x = {…}` 覆蓋。古龍的 `sim.v2.*` 不會套到聖誕場。
+- 一場＝集結＋登場＋一次討伐（預設 15 分鐘），沒有輪次。結算 `result` 多了 `boss:'xmas'`、`storm:[煤暴次數, 成功次數]`，rows 多 `bell`（敲響鐘的次數）；獎勵由資料庫直接發（不產生 `wb_rewards`，用戶端不呼叫 `wb_claim`）。
+- 快照比古龍多的欄位：`bs:'x'`；煤暴中 `bl`（四座鐘進度）、`bw`（剩餘秒）、`bn`（每座需要人數）、`bk`（要敲響幾座）、`bc`（各鐘目前人數）；`vu`（震暈易傷）、`en`（狂怒）、`sn`（下次煤暴倒數，最後 12 秒）。50 人平均約 1.2KB，和古龍相當。
+- 本機：`node tools/worldboss/wb-dev.mjs` 後 `GET /__wb/go?boss=xmas&in=20&gather=30&bots=24[&intro=25&limit=900&xperhp=300000&xbotdps=1500]`（用服務內的演練同伴，不開外部機器人；`xperhp` 調小可以幾分鐘打完）。
+
 ## VPS 上的服務（Beta）——2026-12-20 創辦人同意後安裝
 
 服務和 mosquitto 在同一台主機，直接連本機入口（`ws://127.0.0.1:9011`，mount_point `int/`），**不改 mosquitto、Caddy 的設定，不碰 LiveKit 與 n8n**。主題形狀沿用團本的 `r/<代號>/p|s`，流量保護外掛原本就放行。用 `node:22-alpine` 容器執行（主機不安裝 Node）：記憶體上限 256 MB、CPU 半顆、唯讀檔案系統、不帶任何權限（`--cap-drop ALL`）。
