@@ -67,6 +67,17 @@ window.OL_HUNT_MK = (E) => {
                 if (best) { const dx = best.x - b.x, dy = best.y - b.y, l = Math.hypot(dx, dy) || 1, tx = best.x + dx / l * (best.r + 30), ty = best.y + dy / l * (best.r + 30); if (Math.hypot(tx - p.x, ty - p.y) > 10) return go(tx, ty); AI.hold = 1; return 1 }
             }
             if (C4.fr > 60 && !C4.warm && C4.warmPt && !E.G.telegraphs.some((t) => !t.c && !t.mob && t.t < t.life)) { const o = C4.warmPt, d = Math.hypot(o.x - p.x, o.y - p.y); if (d < 560) return go(o.x, o.y + (o.t.r + 40)) } // 太冷：沒有王的招式時走向最近的熱源
+            const ER = b && b.fg && b.fg.act && b.fg.act.k === 'erupt' ? E.G.telegraphs.filter((t) => t.k === 5 && t.b2 && t.own === b.id && t.t < t.life) : null // 熔爐噴發（三圈火環由內往外依序爆發）：內圈炸完就往內走；站在最內圈先往外一步
+            if (ER && ER.length) {
+                const t0 = ER[0], d = Math.hypot(p.x - t0.x, (p.y - t0.y) / 0.7), mine = ER.find((t) => d >= (t.ri || 0) - 12 && d < t.R + 12)
+                if (mine) {
+                    const dx = p.x - t0.x, dy = p.y - t0.y, l = Math.hypot(dx, dy) || 1
+                    if (!(mine.ri > 0)) return go(t0.x + dx / l * (mine.R + 60), t0.y + dy / l * (mine.R + 60) * 0.7)
+                    if (!ER.some((t) => t.R === mine.ri)) return go(t0.x, t0.y)
+                    const r = mine.ri + 18; if (d > r + 14) return go(t0.x + dx / l * r, t0.y + dy / l * r * 0.7) // 內圈還沒炸：先貼到內圈的外緣等
+                    AI.hold = 1; return 1
+                }
+            }
         }
         if (!b || !(b.hp > 0)) return 0
         for (const t of E.G.telegraphs) if (t.c === 1 && t.R > 0) { // 藍圈安全區（萬軍箭雨）：站在同心的紅圈裡時走進藍圈
