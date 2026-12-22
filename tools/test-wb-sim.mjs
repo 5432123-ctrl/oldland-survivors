@@ -1,9 +1,9 @@
 // 世界 BOSS 模擬的快轉測試：N 個機器人直接餵 WbSim（不經網路），檢查三階段、鎮龍弩、救援、上限與結算。
-//   2026-12-22：生命改成依人數等比例（12 人 1859 萬）。這支測試的機器人倒地率比真人高很多，預設輸出用 2300 才打得完；對照真人紀錄的平衡表在 tools/worldboss/sim-balance.mjs。
-//   node tools/test-wb-sim.mjs [人數=50] [每人每秒傷害=2300]（基準＝2026-12-20 第一場實測：公開測試服 7 人 246 秒打掉 283 萬，平均每人每秒約 1640） [--mech 0|1] [--v]
+//   2026-12-22：生命改成依人數等比例（12 人 1500 萬）。這支測試的機器人倒地率比真人高很多，預設輸出用 1900 才打得完；對照真人紀錄的平衡表在 tools/worldboss/sim-balance.mjs。
+//   node tools/test-wb-sim.mjs [人數=50] [每人每秒傷害=1900]（基準＝2026-12-20 第一場實測：公開測試服 7 人 246 秒打掉 283 萬，平均每人每秒約 1640） [--mech 0|1] [--v]
 import { WbSim } from './worldboss/wb-sim.mjs'
 const { D, ed, dir8 } = globalThis.OL_WBDEF
-const N = +(process.argv[2] || 50), DPS = +(process.argv[3] || 2300), MECH = !process.argv.includes('--mech') || process.argv[process.argv.indexOf('--mech') + 1] !== '0', V = process.argv.includes('--v')
+const N = +(process.argv[2] || 50), DPS = +(process.argv[3] || 1900), MECH = !process.argv.includes('--mech') || process.argv[process.argv.indexOf('--mech') + 1] !== '0', V = process.argv.includes('--v')
 let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
 function run(n, dps, mech, cheat, restarts = []) {
     let sim = new WbSim({ gather: 2, intro: 1 }, rnd), ri = 0; const bots = []
@@ -40,9 +40,9 @@ ok(a.r.rows.every((r) => r.tier >= 0 && r.tier <= 3), '每個人都有等級')
 { const t = [0, 0, 0, 0]; a.r.rows.forEach((r) => t[r.tier]++); console.log('  等級分布（無／討伐者／勇者／英雄）', t, '稱號', a.r.titles); ok(t[3] >= 1 && t[3] <= Math.ceil(N * 0.2) + 3, '英雄約前 20%（加稱號得主）', t) }
 ok(a.r.rows.reduce((s, r) => s + r.res, 0) > 0, '有人被救起')
 const b = run(20, DPS, true), b2 = run(10, DPS, true); console.log(`20 人：${b.r.res} ${b.r.t} 秒　墜地 ${b.r.crash}　斷 ${b.r.brk}　｜ 10 人：${b2.r.res} ${b2.r.t} 秒`); ok(b.r.res === 'win' && b.r.t > 600 && b.r.t < 900 && b.r.wave === 1, '20 人（做機制）：認真打，第一次討伐（15 分鐘內）打得完', [b.r.t, b.r.wave]); ok(b.r.crash >= 1, '20 人拉得下古龍', b.r.crash); ok(b2.r.res === 'win' && b2.r.wave === 1, '10 人也打得完：生命依人數等比例，少人可以挑戰', [b2.r.t, b2.r.wave]); ok(Math.abs(a.r.t - b.r.t) < b.r.t * 0.15, '生命依人數等比例：50 人和 20 人的擊殺時間差不多（人多不會過快擊殺）', [a.r.t, b.r.t])
-{ const s = new WbSim({ gather: 2, intro: 1 }, rnd), H = 18590320; ok(s.hpFor(12) === H && s.hpFor(6) === H / 2 && s.hpFor(18) === H * 1.5 && s.hpFor(24) === H * 2 && s.hpFor(36) === H * 3, '生命＝12 人真人紀錄的 1859 萬 × 人數 ÷ 12', [s.hpFor(6), s.hpFor(12), s.hpFor(24)])
+{ const s = new WbSim({ gather: 2, intro: 1 }, rnd), H = 15000000; ok(s.hpFor(12) === H && s.hpFor(6) === H / 2 && s.hpFor(18) === H * 1.5 && s.hpFor(24) === H * 2 && s.hpFor(36) === H * 3, '生命＝12 人基準 1500 萬 × 人數 ÷ 12', [s.hpFor(6), s.hpFor(12), s.hpFor(24)])
     for (let i = 0; i < 12; i++) { s.wall = 0; s.join(i, { uid: 'u' + i }) } let w = 0.1; const DT = 1 / 8, feed = () => { for (let i = 0; i < 12; i++) if (i !== 3 || w < 5) s.input(i, [w * 1000 | 0, 0, 300, 0, 1, 80, [0, 0, 0, 0, 0], 0, 0, 1], w) }
-    while (s.st < D.ST.FIGHT) { w += DT; feed(); s.step(DT, w) } const mx0 = s.mx; ok(mx0 === H, '開戰時在場 12 人：1859 萬', mx0)
+    while (s.st < D.ST.FIGHT) { w += DT; feed(); s.step(DT, w) } const mx0 = s.mx; ok(mx0 === H, '開戰時在場 12 人：1500 萬', mx0)
     s.join(30, { uid: 'u30' }); ok(s.mx === mx0, '中途加入但還沒出手：生命不變', s.mx)
     s.hit(s.pl.get(0), 0, mx0 / 2); const f0 = s.hp / s.mx; s.hit(s.pl.get(30), 0, 1000); ok(s.mx === Math.round(H * 13 / 12) && Math.abs((s.hp + 1000) / s.mx - f0) < 1e-6 && Math.abs(s.ptMx - s.mx * s.C.partK) < 1, '第一次打中才計入：最大生命多一人份、百分比不跳動、部位生命跟著調整', [s.mx, +(s.hp / s.mx).toFixed(4)])
     { const m1 = s.mx; s.hit(s.pl.get(30), 0, 1000); for (let k = 0; k < 120; k++) { w += DT; feed(); s.step(DT, w) } ok(s.mx === m1 && !s.on(s.pl.get(3)), '不重複計入；有人離線，生命不會變少', s.mx) }
