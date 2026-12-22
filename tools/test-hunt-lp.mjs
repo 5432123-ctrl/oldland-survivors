@@ -6,6 +6,7 @@
 //   node tools/test-hunt-lp.mjs --mode edge                               凍結 10 分鐘、斷線、被其他裝置登入；--mode freeze 用 Chrome 真的凍結網頁 110 秒
 //   node tools/test-hunt-lp.mjs --mode flow --quota --runs 99               每日免費 60 分鐘用完；--sp 3 付費再轉
 //   node tools/test-hunt-lp.mjs --mode eff --headless --minutes 8 [--lp]    前景效率：正常畫面 對 低耗能
+//   node tools/test-hunt-lp.mjs --mode flow --dg castle|crypt|forge          其他副本（王的獨立戰場與轉場演出）
 //   其他：--base（改用 git 的 origin/main 版本的 src，量「改善前」）、--port 位移、--mobile（手機尺寸＋觸控）、--headless（只驗畫面；背景行為要用有視窗的）、--quick（ui 只跑前景部分）、--limit 分鐘
 // Chrome 有視窗、不帶任何關閉背景節能的旗標（soak 測試有帶，所以那邊看不出背景的真實限制）。
 import fs from 'node:fs'
@@ -44,6 +45,7 @@ async function boot() {
     if (MOB) { await c.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await c.send('Emulation.setDeviceMetricsOverride', { width: +opt('vp', '390x844').split('x')[0], height: +opt('vp', '390x844').split('x')[1], deviceScaleFactor: opt('shots', '') ? 2 : 3, mobile: !opt('shots', '') }); // 截圖時只套尺寸：手機模擬＋截圖會讓無頭 Chrome 卡住（同 tools/hunt-shots.mjs 的 SHOT_MOB=0）
         if (!opt('shots', '')) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true }) }
     const ev = (x) => evaluate(c, x), until = async (x, ms = 30000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await ev(x).catch(() => false)) return true; await sleep(250) } throw new Error('等不到：' + x + '　目前 ' + await ev('window.__game && window.__game.gstate').catch(() => '?')) }
+    c.on('Page.frameNavigated', (e) => { if (!e.frame.parentId) say('頁面載入', e.frame.url, e.type) }); c.on('Page.frameRequestedNavigation', (e) => say('頁面要求跳轉', e.reason, e.url)); c.on('Inspector.targetCrashed', () => say('頁面當掉')); c.on('Runtime.exceptionThrown', (e) => say('例外', String(e.exceptionDetails.exception && e.exceptionDetails.exception.description || e.exceptionDetails.text).slice(0, 300)))
     await c.send('Page.navigate', { url: `http://localhost:${P.web}/` }); await until(`window.OL_CONFIG && window.OLAccount && window.__game && document.readyState === 'complete'`); await sleep(1500)
     if (await ev('window.OL_CONFIG.supabaseUrl') !== `http://localhost:${P.db}`) throw new Error('隔離檢查失敗')
     await ev(`(window.__errs = [], addEventListener('error', (e) => __errs.push(String(e.message))), addEventListener('unhandledrejection', (e) => __errs.push('rej ' + String(e.reason && e.reason.message || e.reason))), 1)`)
@@ -52,10 +54,10 @@ async function boot() {
     await ev(`(() => { const g = window.__game; g.save.q = Object.assign(g.save.q || {}, { done: 1, old: 1 }); return 1 })()`); await sleep(3500)
     await SQL(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'hunt'`)
     if (!has('quota')) await SQL(`update public.game_config set v = jsonb_set(v, '{unl,prod}', '"all"') where k = 'hunt'`)
-    await SQL('insert into public.run_firsts (user_id, dungeon, diff) select id, \'goblin\', 0 from public.profiles on conflict do nothing')
+    await SQL('insert into public.run_firsts (user_id, dungeon, diff) select p.id, d, 0 from public.profiles p, unnest(array[\'goblin\', \'crypt\', \'castle\', \'forge\']) d on conflict do nothing'); const DG = ['goblin', 'crypt', 'castle', 'forge'].indexOf(opt('dg', 'goblin')), GM = +opt('gear', [1, 6, 14, 24][DG])
     // 測試裝備：每一場開始時給同一組數值（不經過伺服器的資產），讓 AI 打得完整場；兩個版本用同一組
-    await ev(`(async () => { const g = window.__game, H = g.HUNT; if (g.ACCT.firsts) g.ACCT.firsts.add('goblin@0'); else g.ACCT.firsts = new Set(['goblin@0']); await H.sync(true); g.setPut('hunt', { st: 'atk', sp: 1, pot: false, nf: false, runs: 0, min: 0 })
-        window.__runs = []; let last = null; const gear = () => { const G = g.G; if (G && G !== last && g.state === 'play' && G.run && G.run.hunt) { last = G; G.gear = { atk: 30, crit: 8, hp: 122, def: 12, regen: 0.18, spd: 9, dmg: 10, critd: 15, magnet: 20 }; G.p.maxHp = G.p.hp = ${has('pots') ? 260 : 380}; if (${has('pots')}) { G.gear.regen = 0; G.gear.def = 4; const P = G.pot; if (P) for (const k in P.set) P.set[k] = [true, 70] } g.calcStats(); __runs.push({ id: G.run.id, at: Date.now(), G: new WeakRef(G) }) } }
+    await ev(`(async () => { const g = window.__game, H = g.HUNT; g.ACCT.firsts = g.ACCT.firsts || new Set(); for (const d of ['goblin', 'crypt', 'castle', 'forge']) g.ACCT.firsts.add(d + '@0'); if (${DG}) { g.save.dgSel = ${DG}; g.save.dfSel = 0; g.persist ? g.persist() : 0; g.ACCT.dirty = true } await H.sync(true); g.setPut('hunt', { st: 'atk', sp: 1, pot: false, nf: false, runs: 0, min: 0 })
+        window.__runs = []; let last = null; const gear = () => { const G = g.G; if (G && G !== last && g.state === 'play' && G.run && G.run.hunt) { last = G; G.gear = { atk: 30, crit: 8, hp: 122, def: 12, regen: 0.18, spd: 9, dmg: 10, critd: 15, magnet: 20 }; for (const k of ['atk', 'hp', 'def']) G.gear[k] *= ${GM}; G.p.maxHp = G.p.hp = ${(has('pots') ? 260 : 380) * GM}; if (${has('pots')}) { G.gear.regen = 0; G.gear.def = 4; const P = G.pot; if (P) for (const k in P.set) P.set[k] = [true, 70] } g.calcStats(); __runs.push({ id: G.run.id, at: Date.now(), G: new WeakRef(G) }) } }
         const go = H.takePre; const st = g.HUNT.HN; Object.defineProperty(st, 'run', { get() { return this._r || null }, set(v) { this._r = v; if (v) { const k = setInterval(() => { if (g.G && g.G.run && g.G.run.id === v) { clearInterval(k); gear() } }, 50) } } }); window.__gear = gear; return 1 })()`)
     return { c, ev, until, pid: cp.pid }
 }
