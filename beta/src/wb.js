@@ -485,7 +485,7 @@
                 else if (n === 'wing') { B.rings.push({ x, y, ri: 0, ro: Rr * 1.15, t: 0, cin: 1 }); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; vfx('dust', x + Math.cos(a) * Rr * 0.8, y + Math.sin(a) * Rr * 0.8 * D.YS, { t: -0.02 * i, sx: 1.9 }) } E.sfx('wb-wing', 1, 0); G.shake = Math.max(G.shake, 10) }
                 else if (n === 'dive') { vfx('boom', x, y - 30, { sx: 2.2, lt: 220, la: 0.6 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 5, sx: 1.8 }); E.sfx('wb-slam', 1, 0.1); G.shake = Math.max(G.shake, 16) }
                 if (p.dead || B.ended) return
-                if (inShape(p, sh, x, y, Rr, o)) { E.hurtPlayer(dmg, 'slam'); if (o.kb && !p.dead) { const dx = p.x - x, dy = (p.y - y) / D.YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * o.kb * 4, vy: dy / d * o.kb * 4 * D.YS, t: 0.25 } } } // 振翅：被吹開
+                if (inShape(p, sh, x, y, Rr, o)) { E.wbHurt(dmg, 'slam'); if (o.kb && !p.dead) { const dx = p.x - x, dy = (p.y - y) / D.YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * o.kb * 4, vy: dy / d * o.kb * 4 * D.YS, t: 0.25 } } } // 振翅：被吹開
             })
         }
         function applyEv(v) {
@@ -509,13 +509,13 @@
                 const left = v[1] + v[7] - B.t; if (left < -0.3) return
                 const x = v[3], y = v[4], ri = v[5], ro = v[5] + v[6], dmg = v[8]
                 E.tgAdd(x, y, ro, Math.max(0.05, left), 0, { k: 5, ri })
-                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 3.5, sx: Math.min(2.6, ri / 90 + 0.6), al: 0.7 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, r = lerp(ri, ro, 0.4 + 0.4 * hsh(i + x)); vfx('dust', x + Math.cos(a) * r, y + Math.sin(a) * r * D.YS, { t: -0.03 * i, sx: 1.8 }) } E.sfx('wb-slam', 0.9, 0.1); G.shake = Math.max(G.shake, 13); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) E.hurtPlayer(dmg, 'slam') })
+                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 3.5, sx: Math.min(2.6, ri / 90 + 0.6), al: 0.7 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, r = lerp(ri, ro, 0.4 + 0.4 * hsh(i + x)); vfx('dust', x + Math.cos(a) * r, y + Math.sin(a) * r * D.YS, { t: -0.03 * i, sx: 1.8 }) } E.sfx('wb-slam', 0.9, 0.1); G.shake = Math.max(G.shake, 13); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) E.wbHurt(dmg, 'slam') })
             }
             else if (k === 'roar') { // 月蝕咆哮：[預警秒, 傷害, 次數]——全場的衝擊波，抓準時機翻滾可以躲開
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
                 B.roar = { at: v[1] + v[3], n: v[5], gap: 0.9, x: BX, y: BY }; E.sfx('wb-roar', 1, 0.5)
                 tip('月蝕咆哮！衝擊波碰到你的瞬間翻滾', 2.4)
-                for (let i = 0; i < v[5]; i++) later(left + i * 0.9, () => { G.shake = Math.max(G.shake, 13); B.flash = Math.max(B.flash, 0.35); E.tone(55, 0.5, 'sawtooth', 0.16, -20); if (!p.dead && !B.ended) E.hurtPlayer(v[4], 'env') })
+                for (let i = 0; i < v[5]; i++) later(left + i * 0.9, () => { G.shake = Math.max(G.shake, 13); B.flash = Math.max(B.flash, 0.35); E.tone(55, 0.5, 'sawtooth', 0.16, -20); if (!p.dead && !B.ended) E.wbHurt(v[4], 'env') })
             }
             else if (k === 'tr') { // 轉階段：[階段, 飛回崖邊的秒數, 演出總秒數]——鏡頭拉到崖邊，古龍降落、咆哮，階段名號
                 if (age > v[5]) return
@@ -531,7 +531,7 @@
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
                 B.judge = { at: v[1] + v[3], warn: v[3] }; tip('血月審判！只有月石柱前的藍圈裡安全', 4)
                 for (const q of D.PIL) E.tgAdd(q[0], q[1] + 50, D.PILR, Math.max(0.1, left), 1)
-                later(left, () => { G.shake = Math.max(G.shake, 20); B.flash = 1; E.tone(40, 1.2, 'sawtooth', 0.2, -10); if (p.dead || B.ended) return; if (!D.PIL.some((q) => ed(p.x, p.y, q[0], q[1] + 50) < D.PILR)) E.hurtPlayer(v[4], 'env') })
+                later(left, () => { G.shake = Math.max(G.shake, 20); B.flash = 1; E.tone(40, 1.2, 'sawtooth', 0.2, -10); if (p.dead || B.ended) return; if (!D.PIL.some((q) => ed(p.x, p.y, q[0], q[1] + 50) < D.PILR)) E.wbHurt(v[4], 'env') })
             }
             else if (k === 'shrink') { if (B.R !== v[3]) { const sh = v[3] < B.R; B.R = v[3]; if (age < 3 && sh) { E.banner('戰場邊緣崩落！'); G.shake = Math.max(G.shake, 14) } } }
             else if (k === 'wv') { // 這一次討伐時間到：古龍退回崖邊、吸收血月之力癒合（生命與部位全部恢復），休息後下一次討伐
@@ -578,10 +578,10 @@
             // 自己倒地：12 秒沒人救可以退回營地
             if (p.dead && !B.ended && B.st === ST.FIGHT) { B.dnT += dt; if (B.dnT > 12 && !B.camp && $('#wbCamp').classList.contains('hidden')) E.show('#wbCamp', true) } else { B.dnT = 0; if (!$('#wbCamp').classList.contains('hidden')) E.show('#wbCamp', false) }
             // 第三階段：站在崩落的邊緣外持續受傷
-            if (S && S.st === ST.FIGHT && B.R < D.R && !p.dead && !B.ended && Math.hypot(p.x, p.y / D.YS) > B.R) { B.edgeT = (B.edgeT || 0) + dt; if (B.edgeT >= 0.5) { B.edgeT = 0; E.hurtPlayer(22, 'dot') } }
+            if (S && S.st === ST.FIGHT && B.R < D.R && !p.dead && !B.ended && Math.hypot(p.x, p.y / D.YS) > B.R) { B.edgeT = (B.edgeT || 0) + dt; if (B.edgeT >= 0.5) { B.edgeT = 0; E.wbHurt(5, 'dot') } }
             // 吐息掃射中的判定
             const br = B.breath
-            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: br.w })) E.hurtPlayer(br.dmg, 'slam') } } }
+            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: br.w })) E.wbHurt(br.dmg, 'slam') } } }
             // 能量技：告訴其他人（只送一個代號）
             if (G.ovT > 0 && !B.ovWas) B.cast = 1; B.ovWas = G.ovT > 0
             if (B.kb) { p.x += B.kb.vx * dt; p.y += B.kb.vy * dt; B.kb.t -= dt; if (B.kb.t <= 0) B.kb = null; move(p) } // 被振翅吹開

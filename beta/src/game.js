@@ -525,7 +525,7 @@ const CH_ALL0 = { world: 1, party: 1, dm: 1, combat: 1, hf: 0, loot: 1, cm: 0, s
 function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), hunt: window.OL_HUNT_CFG ? window.OL_HUNT_CFG(s.hunt) : s.hunt, spec: s.spec !== false, ofx: ofxOf(s.ofx), cheer: s.cheer !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), chat: chatPrefOf(s.chat), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), hunt: window.OL_HUNT_CFG ? window.OL_HUNT_CFG(s.hunt) : s.hunt, spec: s.spec !== false, ofx: ofxOf(s.ofx), cheer: s.cheer !== false, meArrow: s.meArrow !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), chat: chatPrefOf(s.chat), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 // 封鎖名單（2026-12-14）：[[語音代號 vid, 封鎖時的名字], …]，最多 100 人；文字聊天與語音共用同一份，跟著帳號同步（見「社群安全」）
 function blkOf(b) {
@@ -4153,6 +4153,10 @@ function killEnemy(e) {
 //   'dot'：持續傷害（凋零瘴氣），用自己的間隔，不看也不觸發任何受擊保護
 //   真正的無敵 p.god（護盾、見切、聖盾／魂盾、復活、關閉選卡視窗）與翻滾／閃現／瞬步 p.dashT 擋下所有種類
 const DMG_GUARD = { boss: 0.6, env: 0.3 }
+// 世界 BOSS 的招式傷害（2026-12-22 創辦人：原本固定數值被防禦扣到只剩 15%，高裝玩家不用躲紅圈）：pct＝佔自己最大生命的百分比，
+//   裝備的防禦與減傷最多只能減掉 30%（WBF）——裝備好的人比較耐打，但沒有人可以站著硬吃。翻滾、護盾、無敵時間、職業技能的減傷都照常。
+let WBF = 0
+function wbHurt(pct, kind = 'slam') { if (!G || !G.p) return; WBF = 0.7; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), kind) } finally { WBF = 0 } }
 function hurtPlayer(dmg, kind = '') {
     const p = G.p
     if (p.god > 0 || (p.dashT > 0 && BHIT !== 2) || p.dead || G.endT > 0) return // BHIT 2：少數翻滾擋不住的王招（琥珀色預警）
@@ -4178,7 +4182,9 @@ function hurtPlayer(dmg, kind = '') {
     if (p.gold > 0 && G.jn.gold_b) dmg *= 1 - 0.08 * G.jn.gold_b // 黃金壁壘
     if (G.tf || G.nf) dmg *= 1 - afOf(G).F.dr // 變身
     if (G.aw) dmg = awHurt(dmg, kind) // 高階強化覺醒
+    const dPre = dmg
     let raw = dmg * (1 - (G.st.dr || 0)); if (pen && raw < d0) raw = d0 - (d0 - raw) * (1 - pen); dmg = Math.max(1, Math.round(Math.max(raw * 0.15, raw - G.st.armor))) // 混合防禦（見 calcStats）
+    if (WBF) dmg = Math.max(dmg, Math.round(dPre * WBF)) // 世界 BOSS：防禦與減傷合計最多減 30%（技能的減傷、護盾、無敵照常生效）
     if (G.aw && G.aw.guard) dmg = awWall(p, dmg)
     if (G.csh > 0) { // 聖光護盾（聖靈使）：溢出的回復化成的護盾先吸收
         const a = Math.min(G.csh, dmg); G.csh -= a; dmg -= a; addNum(p.x, p.y - 60, '護盾 -' + Math.round(a), '#fff0a8')
@@ -13684,6 +13690,7 @@ function renderSet() {
         + '</div><div class="setcol">'
         + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
             + `<div class="setrow setq setofx"><span class="sl">👥 其他玩家技能特效</span><div class="seg">${OFX.M.map((k) => `<button type="button" class="${c.ofx === k ? 'on' : ''}" data-ofx="${k}">${OFX.NAME[k]}</button>`).join('')}</div><span class="sethint qhint">${ofxTip[c.ofx]}</span></div>`
+            + ck('meArrow', '🔻 自己的位置箭頭', '戰鬥中在自己的角色頭頂顯示金色箭頭，只有你看得到')
             + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
             + `<div class="setchk two"><span>👑 王者稱號<small>只影響你的畫面，別人仍看得到你的</small></span><label><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}>自己</label><label><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}>其他勇者</label></div>`
             + ((state === 'town' || state === 'menu') && pwaWay() ? '<div class="setrow setpwa"><span class="sl">📲 放到桌面<small>從桌面一點就開，全螢幕遊玩</small></span><button type="button" class="btn" data-pwa>安裝</button></div>' : ''))
@@ -13700,7 +13707,7 @@ function renderSet() {
     }
     { const j = body.querySelector('[data-joy]'); if (j) { j.oninput = () => { const v = +j.value; j.style.setProperty('--p', (v - 1) / 9 * 100 + '%'); body.querySelector('[data-v="joy"]').textContent = v; setPut('joy', v) }; j.onchange = () => persist() } }
     { const f = body.querySelector('[data-k=flick]'); if (f) f.onchange = (e) => { setPut('flick', e.target.checked); persist() } }
-    for (const k of ['dm', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
+    for (const k of ['dm', 'meArrow', 'spec', 'cheer', 'ttMe', 'ttOt']) body.querySelector(`[data-k=${k}]`).onchange = (e) => { setPut(k, e.target.checked); persist() }
     body.querySelector('[data-k=fps]').onchange = (e) => { setPut('fps', e.target.checked); persist() }
     { const pc = body.querySelector('[data-plog]'); if (pc) { pc.onchange = (e) => { PL.on = e.target.checked; PL.t0 = 0; try { localStorage.setItem('ol-plog-on', PL.on ? '1' : '0') } catch (_) { } perfHud() }; body.querySelector('[data-plcopy]').onclick = (e) => plCopy(e.currentTarget); body.querySelector('[data-plclr]').onclick = () => { PL.rows = []; try { localStorage.removeItem('ol-plog') } catch (_) { } renderSet() } } }
     for (const b of body.querySelectorAll('[data-q]')) b.onclick = () => { setPut('q', b.dataset.q); persist(); renderSet() }
@@ -18800,6 +18807,7 @@ function render() {
     if (G.dg.id === 'castle') { k3Screen(); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第三章：招牌技的畫面四周變暗（預警輪廓仍畫在它上面）
     // 預警的輪廓與「填滿進度」疊在怪物與夜色上面：怪群再密、夜色再深都看得到危險範圍、方向與爆發時機
     if (G.telegraphs.length) { ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z)); drawTgEdges(); ctx.setTransform(1, 0, 0, 1, 0, 0) }
+    meArrow(p, L, T, z)
     if (F.amb) drawAmbient(F.amb, G.t, p.x)
     if (G.say) { // 霸王的戰術對話：沿用城鎮的對話泡泡；夾在畫面內，避開上方的血條與下方的操作區
         const q = G.say, left = q.until - performance.now()
@@ -19448,6 +19456,21 @@ function awTownDraw(o, fast, spr, walk) {
     const act = walk ? 'walk' : 'idle', n = nfOf(spr, act), fr = Math.floor(o.at * (walk ? 10 * n / 6 : n * 1.25)) % n, ok = AWK_WP[spr] && !sd.split && ATL[spr]
     if (o.awO === undefined) o.awO = Math.random() * 3 // 每個人的流光節奏錯開
     awWpn(o, ok ? spr : null, ok ? sprIdx(spr, act, o.dir, fr) : -1, o.x - sd.ax * sd.s, o.y - sd.ay * sd.s, sd.s, d.lv, d.q, o.k === 0 ? clsOf(save.cls) : clsAt(o.cls), performance.now() / 1000, o.k === 0 ? 1 : 2)
+}
+// 自己的位置箭頭（2026-12-22 創辦人）：多人戰鬥、角色重疊、特效很多時找得到自己。只畫自己（不進同步封包、觀戰畫面不畫），
+//   畫在所有角色、特效、傷害數字與夜色之上（螢幕座標、大小不跟鏡頭縮放）；位置在頭頂名字的上方，不蓋住名字與血條。設定「自己的位置箭頭」可關，預設開。
+function meArrow(p, L, T, z) {
+    if (!G || G.ghost || G.demo || p !== G.p || (save.set && save.set.meArrow === false)) return
+    const u = clamp(Math.min(cv.width, cv.height) / 520, 1, 2.4), w = 11 * u, h = 13 * u // 手機小畫面也看得清楚：寬約 22、高約 13（畫布像素）
+    const head = (G.tf ? 92 : 76) * z, bob = Math.sin(performance.now() / 260) * 3 * u
+    const x = Math.round((p.x - L) * z), y = Math.round((p.y - T) * z - head - 6 * u + bob)
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = p.dead ? 0.6 : 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineJoin = 'round'
+    ctx.beginPath(); ctx.moveTo(x - w, y - h); ctx.lineTo(x + w, y - h); ctx.lineTo(x, y); ctx.closePath()
+    ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(20,10,0,0.9)'; ctx.stroke()          // 深色粗描邊：亮色特效上也看得到
+    ctx.lineWidth = 2 * u; ctx.strokeStyle = '#fff6c8'; ctx.stroke()                   // 淺色細邊：暗色場景上也看得到
+    ctx.fillStyle = '#ffc928'; ctx.fill()
+    ctx.beginPath(); ctx.moveTo(x - w * 0.55, y - h * 0.86); ctx.lineTo(x + w * 0.1, y - h * 0.86); ctx.lineTo(x - w * 0.12, y - h * 0.42); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,230,0.75)'; ctx.fill() // 高光
+    ctx.restore()
 }
 function drawPlayer(p) {
     drawBuffFx(p)
@@ -22057,7 +22080,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
     $, clamp, rnd, fmtTime, nfOf, drawSpr, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
-    enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
+    enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
     get G() { return G }, get state() { return state }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
