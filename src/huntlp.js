@@ -8,7 +8,7 @@
 window.OL_HUNTLP_MK = (E) => {
     'use strict'
     const H = E.H, HN = H.HN
-    const STEP = 1 / 30, CAP = 90, BG_MS = 60000, IDLE_MS = 300000, SLOW = 5 // SLOW：兩次醒來相隔超過這麼多秒＝瀏覽器已經大幅降速，場與場之間不再靠計時器等待
+    const STEP = 1 / 30, CAP = 180, BG_MS = 60000, IDLE_MS = 300000, SLOW = 5 // SLOW：兩次醒來相隔超過這麼多秒＝瀏覽器已經大幅降速，場與場之間不再靠計時器等待
     const PICK = 0.8 // 選一張卡花的時間（秒）：平常 AI 看牌 0.65 秒＋輪詢，背景補算時照樣從可用時間扣掉
     const L = { on: false, why: '', last: 0, slow: false, run: false, tm: 0, debt: 0, hid: document.hidden ? performance.now() : 0, act: performance.now(), el: null, txt: {}, stat: { ticks: 0, sim: 0, ms: 0, lost: 0, maxGap: 0 } }
     const now = () => performance.now()

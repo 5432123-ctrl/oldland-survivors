@@ -3,7 +3,7 @@
 //   node tools/test-hunt-lp.mjs --mode perf --secs 40                     CPU／GPU／記憶體：正常畫面 對 低耗能 對 背景（同一場、同一時間長度）
 //   node tools/test-hunt-lp.mjs --mode ui --shots 資料夾                  三個啟動條件、返回、按鍵隔離、停止原因、截圖（桌機與手機尺寸）
 //   node tools/test-hunt-lp.mjs --mode flow                               模擬每分鐘才醒一次：完整跑完一場→結算→下一場，核對資料庫
-//   node tools/test-hunt-lp.mjs --mode edge                               凍結 10 分鐘、斷線、被其他裝置登入；--mode freeze 用 Chrome 真的凍結網頁 110 秒
+//   node tools/test-hunt-lp.mjs --mode edge                               凍結 10 分鐘、斷線、被其他裝置登入；--mode freeze 用 Chrome 真的凍結網頁 200 秒
 //   node tools/test-hunt-lp.mjs --mode flow --quota --runs 99               每日免費 60 分鐘用完；--sp 3 付費再轉
 //   node tools/test-hunt-lp.mjs --mode eff --headless --minutes 8 [--lp]    前景效率：正常畫面 對 低耗能
 //   node tools/test-hunt-lp.mjs --mode flow --dg castle|crypt|forge          其他副本（王的獨立戰場與轉場演出）
@@ -87,16 +87,16 @@ try {
         if (!BASE) { await sleep(65000); await measure(x, '背景超過 1 分鐘（低耗能）', n) }
         await x.show(); await sleep(1500); say('結束', JSON.stringify(await snap(x.ev)))
     } else if (MODE === 'bg') {
-        await startHunt(x); await sleep(10000); const s0 = await snap(x.ev), t0 = Date.now(), n0 = reqs.length; say('切走前', JSON.stringify(s0)); await hide(x, opt('hide', 'tab'))
+        await startHunt(x); await sleep(10000); const cpu = async () => (await x.c.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value, c0 = await cpu(); if (opt('slow', '')) await x.c.send('Emulation.setCPUThrottlingRate', { rate: +opt('slow') }); const s0 = await snap(x.ev), t0 = Date.now(), n0 = reqs.length; say('切走前', JSON.stringify(s0)); await hide(x, opt('hide', 'tab'))
         for (let m = 1; m <= +opt('minutes', 8); m++) { await sleep(60000); say('第', m, '分鐘', JSON.stringify(await snap(x.ev)), JSON.stringify(await DB())) }
         const s1 = await snap(x.ev), el = (Date.now() - t0) / 1000; say('背景期間的請求', JSON.stringify(reqs.slice(n0).reduce((o, r) => (o[r[1]] = (o[r[1]] || 0) + 1, o), {})))
         await x.show(); await sleep(6000); const s2 = await snap(x.ev); say('回到前景', JSON.stringify(s2), JSON.stringify(await DB()))
-        say(`背景 ${Math.round(el)} 秒，狩獵 ${s2.secs - s0.secs} 秒，效率 ${Math.round((s2.secs - s0.secs) / el * 100)}%；錯誤 ${s2.errs.length}`)
+        say(`背景 ${Math.round(el)} 秒，狩獵 ${s2.secs - s0.secs} 秒，效率 ${Math.round((s2.secs - s0.secs) / el * 100)}%；主執行緒 ${(await cpu() - c0).toFixed(1)} 秒；最長間隔 ${Math.round(s2.lp.maxGap)} 秒；凍結未補 ${s2.lost} 秒；錯誤 ${s2.errs.length}`)
         await shot(x, 'bg-return.png')
-    } else if (MODE === 'freeze') { // 手機系統會做的事：分頁在背景時把整個網頁凍結（Chrome 的 Page.setWebLifecycleState），100 秒後才回來
-        await startHunt(x); await sleep(5000); await hide(x, 'tab'); await sleep(3000); const a = await snap(x.ev), t0 = Date.now(); await x.c.send('Page.setWebLifecycleState', { state: 'frozen' }); await sleep(110000)
+    } else if (MODE === 'freeze') { // 手機系統會做的事：分頁在背景時把整個網頁凍結（Chrome 的 Page.setWebLifecycleState），200 秒後才回來
+        await startHunt(x); await sleep(5000); await hide(x, 'tab'); await sleep(3000); const a = await snap(x.ev), t0 = Date.now(); await x.c.send('Page.setWebLifecycleState', { state: 'frozen' }); await sleep(200000)
         await x.c.send('Page.setWebLifecycleState', { state: 'active' }); await x.show(); await sleep(4000); const b = await snap(x.ev), el = (Date.now() - t0) / 1000; say(JSON.stringify(a), JSON.stringify(b)); await shot(x, 'freeze.png')
-        ok(b.on && b.t - a.t <= 96 && b.lost >= 15 && b.lost <= el - 85, '凍結後回來：同一場接著打，超過 90 秒的部分寫明是系統暫停', JSON.stringify([Math.round(el), b.t - a.t, b.lost])); ok(b.lp.on, '回來看到低耗能畫面'); const db = await DB(); ok(db.flags === 0, '伺服器沒有異常紀錄', JSON.stringify(db))
+        ok(b.on && b.t - a.t <= 186 && b.lost >= 15 && b.lost <= el - 175, '凍結後回來：同一場接著打，超過 180 秒的部分寫明是系統暫停', JSON.stringify([Math.round(el), b.t - a.t, b.lost])); ok(b.lp.on, '回來看到低耗能畫面'); const db = await DB(); ok(db.flags === 0, '伺服器沒有異常紀錄', JSON.stringify(db))
     } else if (MODE === 'eff') { // 前景效率對照：同樣 N 分鐘、同樣裝備，正常畫面 對 低耗能（無頭即可，和 CPU 無關）
         await startHunt(x); if (has('lp')) await x.ev(`(window.__game.HUNTLP.enter('user'), 1)`); const t0 = Date.now(), s0 = await snap(x.ev); await sleep(+opt('minutes', 8) * 60000); const s1 = await snap(x.ev), el = (Date.now() - t0) / 1000
         say(`${has('lp') ? '低耗能' : '正常畫面'} ${Math.round(el)} 秒：狩獵 ${s1.secs - s0.secs} 秒（${Math.round((s1.secs - s0.secs) / el * 100)}%），完成 ${s1.runs} 場`, JSON.stringify(s1), JSON.stringify(await DB()))
@@ -122,7 +122,7 @@ try {
             if (PT) { const u = (await SQL(`select coalesce(sum((pots->>'${pk}')::int),0)::int used, coalesce(sum((pgot->>'${pk}')::int),0)::int got from public.runs where settled_at is not null`))[0], p = await pots(); ok(u.used > 0 && p[0] === p[1] && p[0] === 90 - u.used + u.got, '藥水：剩餘＝原有－喝掉＋撿到，遊戲與伺服器一致', JSON.stringify([u, p])) }
             if (sp > 1) { const w = await x.ev('[window.__game.save.gold, window.__game.save.dia]'), g = (await SQL('select data->>\'gold\' g, data->>\'dia\' d from public.saves'))[0]; ok(Number(g.g) === w[0] && Number(g.d) === w[1] && Array.isArray(rows) && rows.every((r) => !r.lords || r.spins >= 1) && (sp < 3 || w[1] < w0[1]), '付費再轉照設定扣款，存檔與伺服器一致', JSON.stringify([w0, w, g])) }
         } else {
-            let s = await wake(); s = await wake(); const t1 = s.t; s = await wake(600); ok(s.t - t1 <= 90 && s.lost >= 505 && s.lost <= 515, '系統凍結 10 分鐘：最多補 90 秒，其餘記為暫停', JSON.stringify([s.t - t1, s.lost]))
+            let s = await wake(); s = await wake(); const t1 = s.t; s = await wake(600); ok(s.t - t1 <= 180 && s.lost >= 415 && s.lost <= 425, '系統凍結 10 分鐘：最多補 180 秒，其餘記為暫停', JSON.stringify([s.t - t1, s.lost]))
             await x.c.send('Network.enable'); const off = (o) => x.c.send('Network.emulateNetworkConditions', { offline: o, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
             await x.ev(`(window.__vis(false), 1)`); await sleep(400); let tx = await x.ev(`document.querySelector('#lowp').innerText`); ok(/系統在背景暫停了網頁/.test(tx), '回到前景看得到暫停了多久', JSON.stringify(tx.slice(0, 60).replace(/\n/g, '｜')))
             await off(true); await sleep(1500); tx = await x.ev(`document.querySelector('#lowp').innerText`); ok(/連線異常/.test(tx), '斷線時顯示連線異常'); await x.ev(`(window.__vis(true), 1)`); const t2 = (await snap(x.ev)).t; s = await wake(); ok(s.on && s.t > t2 + 40, '斷線時戰鬥照打'); await off(false); await sleep(500)
