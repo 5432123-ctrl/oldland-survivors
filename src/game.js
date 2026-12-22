@@ -3596,6 +3596,7 @@ function beamPreview() {
 
 // ───────────────────────── game state ─────────────────────────
 let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立（它需要的函式都定義好之後）
+let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
 let G = null, state = 'menu', loaded = false
 const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
@@ -9727,7 +9728,7 @@ function readMove() {
 }
 function updatePlayer(dt) {
     const p = G.p
-    if (p.dead) { p.dead += dt; if (p.dead > 1.6 && state === 'play' && !G.raid) gameOver(); return } // 團本：倒地後等隊友救援，不會直接結束
+    if (p.dead) { p.dead += dt; if (p.dead > 1.6 && state === 'play' && !G.raid && !(RV && RV.offer())) gameOver(); return } // 團本：倒地後等隊友救援，不會直接結束。死亡復活（src/revive.js）：符合資格的單人場次先停在復活倒數，放棄／逾時才 gameOver
     const [mx, my, l] = readMove()
     p.moving = l > 0.05
     if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my) }
@@ -11639,7 +11640,7 @@ function netTick(dt) {
     const now = performance.now()
     socTick(now)
     LOBBY.prune(NET.others, now, othVid) // 暫離：安靜 9 秒或收到暫離就顯示 💤，最後一次收到位置的 60 秒後才清掉；同一個帳號重新整理後只留新的
-    if (!NET.c.online || (state !== 'town' && state !== 'create' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over' && state !== 'chest' && state !== 'wheel')) return
+    if (!NET.c.online || (state !== 'town' && state !== 'create' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over' && state !== 'chest' && state !== 'wheel' && state !== 'revive')) return
     NET.acc += dt
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
@@ -12902,7 +12903,7 @@ function cheerBtns() {
 
 // ── 戰鬥彈幕（v1.0.1）：副本戰鬥中（以及觀戰時），全服聊天的訊息以橫向彈幕從右往左飄過。
 //    聊天訊息一樣記進城鎮的聊天紀錄，回到城鎮就看得到；設定裡可以關掉彈幕（不影響聊天本身）。
-const BATTLE_ST = { play: 1, levelup: 1, pause: 1, chest: 1, wheel: 1 }
+const BATTLE_ST = { play: 1, levelup: 1, pause: 1, chest: 1, wheel: 1, revive: 1 } // revive：死亡復活的倒數（戰鬥暫停、還沒結算）
 const dmHere = () => v101On() && setOf().dm && (state === 'watch' || (!!G && !!BATTLE_ST[state]))
 const DM = { lanes: [], n: 0 }
 // pre／cls：觀戰互動彈幕（v1.4.1）用的圖示與樣式
@@ -14779,6 +14780,7 @@ function enterTown(fromBattle) {
     tfSync(); tfPvStop(); awSync()
     if (RAID) RAID.town()
     if (WBOSS) WBOSS.town()
+    if (RV) RV.town() // 死亡復活：在城鎮讀一次這一站的規則（戰鬥中不讀）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500); refTry()
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
@@ -15469,7 +15471,7 @@ function statsHtml() {
     return `<div class="rsh"><b>${G.dg.name}</b><i style="color:${G.df.c}">${G.df.name}・${G.df.theme}</i><em title="討伐印記">${starStr(mk)}</em></div>`
         + `<div class="rst"><div><b>${fmtTime(G.t)}</b><span>時間</span></div><div><b>${G.kills.toLocaleString()}</b><span>擊殺</span></div><div><b>${G.dmgDealt.toLocaleString()}</b><span>總傷害</span></div><div><b>Lv ${G.p.lvl}</b><span>等級</span></div></div>`
         + (G.gold ? `<div class="pg"><span>撿到的金幣</span><b>◉ ${G.gold.toLocaleString()}</b></div>` : '')
-        + potStat()
+        + potStat() + (RV ? RV.stat() : '') // 死亡復活：這一場用了幾次（伺服器確認過的）
         + (G.enh && !G.gearOn && !G.ghost && (G.stGot || G.stones || G.stLost) ? `<div><span>強化石</span><b>+${(G.stGot | 0) + (G.stones | 0)}${G.stLost ? `（背包已滿，${G.stLost} 顆沒帶回來）` : ''}</b></div>` : '') + `<div class="jobbox">${jobRows()}</div>` + sgPanel()
 }
 // JOB 經驗結算（設定在 JOB_XP）：擊殺經驗（一般怪最多算 cap 隻，乘難度倍率）＋成功通關的獎勵，再乘全域倍率。
@@ -15510,6 +15512,33 @@ function bankRun() {
     persist(); G.banked = (G.banked || 0) + G.gold; G.gold = 0
     if (id && !srv) ckClear(id) // 帳號（伺服器結算）的檢查點等伺服器回覆後才清掉
 }
+// ── 死亡復活（src/revive.js，2026-12-22 Beta）：倒下 1.6 秒後，符合資格的單人場次先停在 'revive'（戰鬥暫停、畫面照畫、還沒結算），
+//   玩家在 10 秒內決定要不要花鑽石復活；放棄、逾時 → 原本的 gameOver()。伺服器（run_revive）確認扣款與次數後才呼叫 rvApply。
+function rvEnter() { if (BC.on) closeBattleChat(); for (const k in keys) keys[k] = false; show('#pause', false); state = 'revive' }
+function rvApply() {
+    if (!G || state !== 'revive') return
+    const p = G.p
+    state = 'play'
+    p.dead = 0; p.hp = p.maxHp; p.god = 3; p.inv = 0; p.binv = 0; p.einv = 0 // 生命全滿＋3 秒無敵（p.god：所有傷害都不吃，和君王不死、不死鳥之羽同一套）
+    G.shake = Math.max(G.shake, 12); banner('浴火重生'); addNum(p.x, p.y - 60, '復活', '#ffd04a', true)
+    sprFx('holy', p.x, p.y, 1.3, { s: 1.4, fol: 1 }); G.fx.push({ type: 'ring', x: p.x, y: p.y - 8, R: 210 * G.st.area, t: 0, life: 0.5, s: 1, g: 2 })
+    aoe(p.x, p.y, 210 * G.st.area, 24 + p.pl * 2, 420) // 震開身邊的怪（同君王不死的爆發），讓出站起來的空間
+    tone(262, 0.35, 'triangle', 0.1, 260); tone(523, 0.5, 'sine', 0.09, 520, 0.12); tone(1046, 0.6, 'triangle', 0.06, 0, 0.28)
+    cbEv([['✚ 死亡復活', '#ffd04a']]); playBgm(dgBgm(G.boss ? 'boss' : 'battle'))
+    rvUlt()
+}
+// 復活時立即施放職業的怒技：和鬥氣／魔力／專注／劍意集滿時同一個函式、同一套門檻成長（二轉＝專屬能量技）。
+//   倒下前的怒技還在施放（G.ovT > 0）或已經集滿正要施放（G.fury）：讓它放完，緊接著再施放復活給的這一次（不會被吃掉）
+function rvUlt(k) {
+    if (!G || G.p.dead) return false
+    if (G.ovT > 0 || G.fury) { if ((k | 0) < 4) G.pending.push({ t: Math.max(0, G.ovT) + 0.2, fn: () => rvUlt((k | 0) + 1) }); return false }
+    const kit = advKit(), fn = kit ? kit.ult : G.bc === 'knight' ? whirl : G.bc === 'mage' ? (G.C.ult ? null : overload) : ULT[G.cls] ? ULT[G.cls][1] : null
+    if (!fn) return false
+    if (G.bc === 'mage' && !kit) G.ovC = 0; else { G.ovC = G.ovNeed; G.fury = 1 } // 一轉法師的魔力過載在觸發時就歸零（同 killEnemy）；其他職業照能量條集滿的狀態
+    G.pending.push({ t: 0, fn })
+    return true
+}
+const rvUltName = () => (CINFO[G.cls] && CINFO[G.cls].ult && CINFO[G.cls].ult.name) || CB_ULT[G.bc] || '必殺技'
 function gameOver() {
     if (G.run && G.run.void) return voidOver(false)
     ckEnd(); cbEnd()
@@ -17216,7 +17245,7 @@ const i16 = (v) => clamp(Math.round(v), -32768, 32767)
 
 // ── 傳送端（戰鬥中的玩家）
 function specTick(dt) {
-    const live = !!specRid() && NET.c && NET.c.online && (state === 'play' || state === 'levelup' || state === 'pause' || state === 'over' || state === 'chest' || state === 'wheel')
+    const live = !!specRid() && NET.c && NET.c.online && (state === 'play' || state === 'levelup' || state === 'pause' || state === 'over' || state === 'chest' || state === 'wheel' || state === 'revive')
     if (!live) { SPEC.on = false; if (SPEC.viewers.size && !(G && G.run && setOf().spec)) SPEC.viewers.clear(); return }
     const now = performance.now()
     for (const [id, v] of SPEC.viewers) if (now - v.at > 6000) SPEC.viewers.delete(id)
@@ -17234,7 +17263,7 @@ function specTick(dt) {
     try { specSend(stc) } catch (e) { console.warn('spec send', e) }
     const ms = performance.now() - t0, S = SPEC.stat; S.ms += ms; if (ms > S.mx) S.mx = ms
 }
-const specSt = () => (state === 'play' ? 0 : state === 'levelup' ? 1 : state === 'pause' || state === 'chest' || state === 'wheel' ? 2 : (G.won && !G.p.dead ? 4 : 3))
+const specSt = () => (state === 'play' ? 0 : state === 'levelup' ? 1 : state === 'pause' || state === 'chest' || state === 'wheel' || state === 'revive' ? 2 : (G.won && !G.p.dead ? 4 : 3)) // 復活倒數＝2（觀眾畫面靜止等待；舊版觀戰端也看得懂）
 // 王的狀態：[名稱, 生命千分比, 護盾｜破綻｜狂暴]；新版霸王格擋中多送 [方向×100, 架勢剩餘千分比]，啃肉中再多送打斷進度千分比（沒有就不佔位元組）
 function specBoss(b) {
     const o = [b.name, Math.round((b.hp / b.maxHp) * 1000), (b.shield ? 1 : 0) | (b.vuln > 0 ? 2 : 0) | (b.rage ? 4 : 0)], a = b.act
@@ -17516,8 +17545,9 @@ function watchOverlay(h) {
             $('#wluHint').textContent = '正在選擇強化…選好之後戰鬥會立刻繼續'
         }
     } else if (st === 2) {
-        key = 'pause'
-        if (key !== g.lukey) { $('#wluTitle').textContent = `${WATCH.name} 暫停中`; $('#wluCards').innerHTML = ''; $('#wluHint').textContent = '對方回到戰鬥後會自動繼續' }
+        const dd = Array.isArray(h.p) && ((h.p[1] | 0) & 2) // 停住而且倒地＝對方在死亡復活的倒數裡
+        key = dd ? 'rv' : 'pause'
+        if (key !== g.lukey) { $('#wluTitle').textContent = dd ? `${WATCH.name} 倒下了` : `${WATCH.name} 暫停中`; $('#wluCards').innerHTML = ''; $('#wluHint').textContent = dd ? '正在決定要不要復活…復活後戰鬥會立刻繼續' : '對方回到戰鬥後會自動繼續' }
     }
     if (key !== g.lukey) { g.lukey = key; show('#watchLu', !!key) }
     if (Array.isArray(h.pk)) {
@@ -21318,6 +21348,14 @@ if (window.OL_HUNT_MK) try {
         VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear })
     HUNT.init(); window.__game.HUNT = HUNT
 } catch (e) { console.warn('hunt', e); HUNT = null }
+// 死亡復活（src/revive.js，排在這支前面載入）：倒數介面與 run_revive；狀態切換、復活後的效果與怒技在這支（rvEnter／rvApply）
+if (window.OL_REVIVE_MK) try {
+    RV = window.OL_REVIVE_MK({ OLA, ACCT, cloudPush, DIA_IMG, tone, noFn, wait: fgWait, srv: lootSrv, get G() { return G }, get state() { return state }, get save() { return save },
+        enter: rvEnter, apply: rvApply, over: () => { if (state === 'revive') gameOver() }, ultName: rvUltName, hunting: () => !!(HUNT && HUNT.on() && HUNT.HN.ai && G && G.run && G.run.hunt === 1),
+        tw: () => TFS.tw, twSet: (n) => { if (TFS.tw) TFS.tw.dia = n }, note: (t) => chatLine('warn', '', t),
+        useSrv: (r) => { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() } })
+    window.__game.RV = RV; window.__game.rvUlt = rvUlt; window.__game.rvApply = rvApply
+} catch (e) { console.warn('revive', e); RV = null }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, nbp: { on: () => NBP.on && !!NBP.st, got: nbpGot, open: openNbp }, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 })()

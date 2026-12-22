@@ -1296,6 +1296,14 @@
 - 來源：查看角色開發報告〈五.2〉；社群功能盤點〈六.2〉。
 - 觸發條件：PVP 開發前。
 
+#### T-RV01 單人副本死亡復活 〔P1・**分支 revive 完成並在本機驗證；資料庫還沒套、Beta 還沒部署**；T-BOSS 的配套〕
+- 規則（創辦人 2026-12-22 指示）：倒下後 10 秒倒數；第 1 次 20、第 2 次 50 鑽石，每場最多 2 次；生命全滿＋立即施放怒技＋3 秒無敵；BOSS 血量與戰鬥進度保留；逾時、放棄、次數用完照原本的死亡結算；自動狩獵不替玩家花鑽石；記錄這一場用過幾次復活。
+- 伺服器：`run_revive(p_run uuid, p_n integer, p_rev integer)`（p_n＝這一場第幾次，重送同一個 p_n 不會重複扣；鎖序 save → runs → soul_tdia；扣款、次數、資格都在伺服器）、`revive_info()`；設定 `game_config 'revive'`＝`{"on":{"prod":"off","beta":"all"},"cost":[20,50],"max":2}`（可加 `dg` 限副本；cost 填 0 等於不開放下一次）；`runs.revives` → `run_obs.rv`、`dg_sfirst.rv`、`clear_records.rv`；稽核 `audit_log` action `revive`、經濟 `_econ` 的 `dia_out:revive`／`tdia_out:revive`。Beta 只扣 Beta 測試錢包（soul_tdia，準則〈四〉8）；內測服與 Beta 共用庫，設定 prod＝off，內測服行為不變。
+- 用戶端：`src/revive.js`（倒數介面、送出與重送）＋`src/game.js` 幾個掛點（倒下 1.6 秒後先問、`revive` 狀態算戰鬥中、觀戰顯示「倒下了」、結算畫面「死亡復活 使用 N 次」）。不適用：團本、世界 BOSS、演習、二轉試玩、新手命危演習、作廢或沒有伺服器場次的戰鬥。戰鬥中唯一的網路請求是玩家自己按下的復活。
+- 測試（2026-12-22）：`tools/test-revive.mjs` 52／52（含舊 schema＋patch 兩次＝新 schema、rollback）；test-seat、test-sfirst 24、test-loot 134、test-pools 95、test-hunt 173、test-flow 32、test-seat-settle 45 通過；audit-privs 與改前相同。本機瀏覽器（PGlite）走過：扣 20 → 50、第三次倒下直接結算、錢包不足被伺服器擋下、回應遺失後重送只扣一次、放棄後結算 run_obs.rv＝1、13 個職業（含 9 個二轉）復活都施放怒技（怒技施放中就接在後面）、版面 350×806／740×360／1024×768。
+- 下一步：①共用庫（odnhsczwyzajolgubmgg）在 patch-forge.sql 之後套 `supabase/patch-revive.sql`（回復：`patch-revive-rollback.sql`，欄位保留）→ ②合併、部署 Beta → ③創辦人試玩。**未驗證**：實機手機、真實弱網路、觀戰端畫面、自動狩獵中倒下的實機情況、正式錢包（dia）路徑只在 PGlite 測過。
+- 待創辦人決定：①全部單人副本都能復活，還是只開第三、四章（設定 `dg`）；②用過復活的通關要不要計入全服首殺與最速通關（目前照常計入，只記 rv）；③何時開到內測服／公開測試服（公開測試服庫要另外套、公告要寫清楚價格）。剩餘風險：伺服器已扣款但回應在倒數結束 12 秒後才回來，玩家會看到結算；聊天會提示，GM 可用 audit_log 對帳補償。
+
 ### J. 三套環境（Beta 開發服／內測服／公開測試服）
 
 操作手冊：`AI自我開發/三套環境/三套環境操作手冊.md`。公開測試服＝`play.oldland.tw`（倉庫 `oldland-play`、Supabase 專案 `oldland-public`，代號 `hgtxlzpjnnsxakbiwycr`）；內測服與 Beta 開發服維持原網址與原專案。
@@ -1471,6 +1479,7 @@
 
 ## 五、清單更新紀錄
 
+- 2026-12-22：**單人副本死亡復活**（T-RV01，T-BOSS 配套）：分支 revive 完成（伺服器 run_revive／revive_info、src/revive.js、test-revive 52／52）；Beta 只扣 Beta 測試錢包、內測服設定 off；**資料庫還沒套、還沒部署**；不發公告、不升版。
 - 2026-12-22：**第四章〈凜冬熔爐〉Beta ?v=304**（T-CH4，PLAN-009，創辦人授權開發）：共用庫 16:43 UTC 套 patch-forge.sql＋loot-beta.sql（6699adc），Beta main b6004bd；機器人模擬：普通 9／9、困難 9／9（紅 +10）、地獄 13／18（最後兩輪），自動狩獵 6／6；依模擬調了霜鎚、轉換衝擊波、冰河衝撞判定、暴風雪之矛；T-D07 設計完成；新增 T-G07。內測服、公開測試服、版本號（1.20.3）不變；公告草稿只在 Beta。下一個 ?v 是 305。
 - 2026-12-22：**第四章首領戰重做 Beta ?v=305**（T-CH4，創辦人試玩回饋）：熔心巨人追擊＋連段（霜鎚連擊、連衝、霜裂十字、熔爐掃射、熔岩隕擊、躍擊、地獄霜火天裂）、凜冬獵首者連擲／突刺迴旋／X 冰裂、招牌特效；每下傷害調低；分支 ch4 15014df、Beta main 6b6f422；無資料庫變更；模擬困難 78／40（第三章 72／35）、地獄出招間隔 3.2 秒（第三章 4.2）；下一個 ?v 306。
 - 2026-12-22：**第三、四章 BOSS 盤點**（T-BOSS，創辦人指示只盤點不改）：報告＋附錄 A～D 在 AI自我開發/BOSS戰改造/；兩庫 run_obs 唯讀查詢（王城地獄自動 26 秒／手動 31 秒）；設計 Skill 改正「紅圈數＝壓迫感」；沒有部署。
