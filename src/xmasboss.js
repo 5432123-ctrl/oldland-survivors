@@ -306,7 +306,7 @@
                 if (fx) fx(g.L)
                 const p = G.p; if (p.dead || B.ended) return
                 const s = g.L.find((q) => inShape(p.x, p.y, q)); if (!s) return
-                E.hurtPlayer(s.dmg, s.k === 's' || s.k === 'q' ? 'env' : 'slam')
+                E.wbHurt(s.dmg, s.k === 's' || s.k === 'q' ? 'env' : 'slam')
                 if (s.kb && !p.dead) { const dx = p.x - s.x, dy = (p.y - s.y) / YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * s.kb * 4, vy: dy / d * s.kb * 4 * YS, t: 0.25 } }
             })
         }
@@ -370,7 +370,7 @@
             else if (k === 'fz') { if (age > 8) return; if ((v[3] || []).includes(B.me) && !B.fz && !p.dead) { B.fz = { x: p.x, y: p.y, at: B.t }; E.sfx('xb-freeze', 0.9, 0); tip('你被包成冰封禮物了——等隊友靠近拆開', 3) } else if (age < 1.5) E.sfx('xb-freeze', 0.4, 0.1) }
             else if (k === 'thaw') {
                 if (age > 4) return
-                if (v[3] === B.me) { B.fz = null; E.sfx('xb-thaw', 0.9, 0); for (let i = 0; i < 6; i++) puff(p.x + (Math.random() - 0.5) * 60, p.y - 20 - Math.random() * 40, 0.9, 0); if (v[4] >= 0) E.addNum(p.x, p.y - 70, nameOf(v[4]) + ' 把你拆出來了', '#9fe0ff', true); else if (v[5] > 0) { E.addNum(p.x, p.y - 70, '掙脫！', '#9fe0ff', true); if (!p.dead) E.hurtPlayer(v[5], 'dot') } }
+                if (v[3] === B.me) { B.fz = null; E.sfx('xb-thaw', 0.9, 0); for (let i = 0; i < 6; i++) puff(p.x + (Math.random() - 0.5) * 60, p.y - 20 - Math.random() * 40, 0.9, 0); if (v[4] >= 0) E.addNum(p.x, p.y - 70, nameOf(v[4]) + ' 把你拆出來了', '#9fe0ff', true); else if (v[5] > 0) { E.addNum(p.x, p.y - 70, '掙脫！', '#9fe0ff', true); if (!p.dead) E.wbHurt(v[5], 'dot') } }
                 else { const m = B.mates.get(v[3]); if (m && m.d2 < 500 * 500) E.sfx('xb-thaw', 0.4, 0.1); if (v[4] === B.me) { E.addNum(p.x, p.y - 80, '拆出 ' + nameOf(v[3]), '#9fe0ff', true); E.tone(784, 0.18, 'triangle', 0.08) } }
             }
             else if (k === 'storm') { // 永夜煤暴：[詠唱秒數, 傷害, 每座鐘要幾人, 要敲響幾座]
@@ -388,7 +388,7 @@
                     E.banner('煤暴落下——煤心狂怒'); B.flash = Math.max(B.flash, 0.8); G.shake = Math.max(G.shake, 22); E.sfx('wb-boom', 1, 0); E.sfx('xb-slam', 0.8, 0)
                     for (let i = 0; i < 14; i++) { const a = hsh(i + B.t) * TAU, r = 80 + hsh(i + 3) * 420; vfx('boom', p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * YS - 20, { t: -i * 0.03, sx: 1.5, lt: 120, la: 0.4 }) }
                     B.safeT = { mask, t: B.t }
-                    if (!p.dead && !B.ended && inShape(p.x, p.y, { k: 's', mask })) E.hurtPlayer(v[6], 'env')
+                    if (!p.dead && !B.ended && inShape(p.x, p.y, { k: 's', mask })) E.wbHurt(v[6], 'env')
                     tip(mask ? '只有響了的鐘撐得住聖光。下一次，把鐘都敲響' : '沒有一座鐘響起。下一次煤暴，到鐘旁的金圈裡站滿 3 秒', 5)
                 }
             }

@@ -64,10 +64,10 @@ let fail = 0; const ok = (c, m, x) => { if (!c) fail++; console.log((c ? '  ok  
 // ── 1. 設定：場次設定混著古龍的數值也不受影響
 {
     const s = new XmasSim({ gather: 300, intro: 25, limit: 900, late: 600, perHp: 200000, hpN: 20, hpExp: 0.5, minN: 10, vuCrash: 12, v2: { perHp: 1 }, boss: 'xmas', bots: 24 })
-    ok(s.C.perHp === XSIM_DEF.perHp && s.C.gather === 300 && s.C.limit === 900 && s.C.late === 600 && s.C.bots === 24 && s.C.boss === 'xmas', '只採用排程與人數曲線的欄位，古龍的 perHp 不影響聖誕 BOSS', [s.C.perHp, s.C.limit])
-    ok(s.hpFor(20) === 18000000 && s.hpFor(5) === s.hpFor(10) && s.hpFor(50) > s.hpFor(20) && s.hpFor(50) < s.hpFor(20) * 2.5, '生命曲線沿用古龍的式子：20 人 1800 萬、人少至少按 10 人、人多不等比例加血', [s.hpFor(10), s.hpFor(20), s.hpFor(50)])
-    ok(new XmasSim({ xPerHp: 40000, perHp: 200000 }).C.perHp === 40000, 'xPerHp 才會覆蓋生命基準')
-    const d = new XmasSim(s.C); ok(d.C.perHp === s.C.perHp && d.C.gather === 300 && d.C.bots === 24, '存檔點裡的完整設定載回來不變')
+    ok(s.C.hp12 === XSIM_DEF.hp12 && s.C.gather === 300 && s.C.limit === 900 && s.C.late === 600 && s.C.bots === 24 && s.C.boss === 'xmas', '只採用排程與人數曲線的欄位，古龍的 perHp 不影響聖誕 BOSS', [s.C.perHp, s.C.limit])
+    ok(s.hpFor(12) === 10800000 && s.hpFor(6) === 5400000 && s.hpFor(18) === 16200000 && s.hpFor(24) === 21600000 && s.hpFor(36) === 32400000 && s.hpFor(1) === 900000 && s.hpFor(0) === 900000, '生命依人數等比例：12 人 1080 萬、6 人一半、24 人兩倍、36 人三倍；古龍的 minN／hpExp 不影響', [s.hpFor(6), s.hpFor(12), s.hpFor(24)])
+    ok(new XmasSim({ xPerHp: 40000, perHp: 200000 }).C.hp12 === 480000 && new XmasSim({ xHp12: 6000000, perHp: 200000 }).C.hp12 === 6000000 && new XmasSim({ perHp: 200000 }).C.hp12 === XSIM_DEF.hp12, 'xHp12／xPerHp（每人份）才會覆蓋生命基準')
+    const d = new XmasSim(s.C); ok(d.C.hp12 === s.C.hp12 && d.C.gather === 300 && d.C.bots === 24, '存檔點裡的完整設定載回來不變')
 }
 // ── 2. 基準場：N 人認真打、做機制
 const a = run(N, DPS)
@@ -93,7 +93,7 @@ ok(a.r.rows.reduce((s, r) => s + r.res, 0) > 0, '救援與解凍計入貢獻')
     let w = 0, by = 0, n = 0, mx = 0; const dcs = Array.from({ length: 50 }, () => [0, 0, 0, 0, 0])
     while (dr.st < D.ST.WIN && w < 400) { w += DT; for (let i = 0; i < 50; i++) { dcs[i][0] += 1640 * DT; dr.input(i, [w * 1000 | 0, (i - 25) * 20, 200, 0, 1, 80, dcs[i].map(Math.round), 0, 0, 1], w) } dr.step(DT, w); const L = JSON.stringify(dr.snapshot()).length; by += L; n++; if (L > mx) mx = L }
     console.log(`50 人：${b50.r.res} ${b50.r.t} 秒　快照平均 ${Math.round(b50.avg)}B 最大 ${b50.bmax}B　（古龍 50 人：平均 ${Math.round(by / n)}B 最大 ${mx}B）`)
-    ok(b50.r.res === 'win' && b50.r.t < a.r.t * 0.85 && b50.r.t > 240, '50 人明顯比 20 人快，但不是秒殺', [b50.r.t, a.r.t])
+    ok(b50.r.res === 'win' && Math.abs(b50.r.t - a.r.t) < a.r.t * 0.15, '生命依人數等比例：50 人和 20 人的擊殺時間差不多（人多不會過快擊殺）', [b50.r.t, a.r.t])
     ok(b50.avg <= by / n * 1.15 && b50.bmax <= Math.max(mx * 1.2, 3600) && b50.bmax < 8000, '快照大小在古龍的頻寬預算內（平均不超過古龍的 1.15 倍）', [Math.round(b50.avg), b50.bmax])
     ok(b50.r.storm[1] >= 1 && b50.R.bnMax === 5, '50 人：每座鐘要 5 人，敲得響', [b50.R.bnMax, b50.r.storm])
 }
@@ -127,7 +127,10 @@ ok(a.r.rows.reduce((s, r) => s + r.res, 0) > 0, '救援與解凍計入貢獻')
     const l = run(20, DPS, { late: 3 }), lr = l.r.rows.filter((r) => r.late)
     ok(l.r.res === 'win' && lr.length === 3 && lr.every((r) => r.tier >= 1), '開戰後才到的人：照樣進場、有貢獻就有獎勵', lr.map((r) => [r.slot, r.tier, r.act]))
     const s = new XmasSim({ gather: 2, intro: 1 }, rnd); for (let i = 0; i < 12; i++) { s.wall = 0; s.join(i, { uid: 'u' + i }); s.input(i, [1, 0, 300, 0, 1, 80, [0], 0, 0, 1], 0.1) } let w = 0.1; while (s.st < D.ST.FIGHT) { w += DT; for (let i = 0; i < 12; i++) s.input(i, [w * 1000 | 0, 0, 300, 0, 1, 80, [0], 0, 0, 1], w); s.step(DT, w) }
-    const mx0 = s.mx; s.join(30, { uid: 'u30' }); ok(s.mx > mx0 && s.hp === s.mx && s.pl.get(30).late, '中途加入：生命照同一條曲線補上差額', [mx0, s.mx])
+    const mx0 = s.mx, per = XSIM_DEF.hp12 / 12; ok(mx0 === per * 12, '開戰時在場 12 人：1080 萬', mx0)
+    s.join(30, { uid: 'u30' }); ok(s.mx === mx0 && s.pl.get(30).late, '中途加入但還沒出手：生命不變（掛在場內不出手不會幫倒忙，也拿不到獎勵）', s.mx)
+    s.hit(s.pl.get(0), mx0 / 2); const f0 = s.hp / s.mx; s.hit(s.pl.get(30), 1000); ok(s.mx === mx0 + per && Math.abs((s.hp + 1000) / s.mx - f0) < 1e-6, '中途加入的人第一次打中：最大生命多一人份、現有生命按當下比例補（血條百分比不跳動）', [s.mx, +(s.hp / s.mx).toFixed(4), +f0.toFixed(4)])
+    { const m1 = s.mx; s.hit(s.pl.get(30), 1000); s.pl.get(3).seen = -1e9; s.pl.get(4).dead = true; s.step(DT, w += DT); ok(s.mx === m1, '同一個人不重複計入；有人離線、倒地，生命都不會變少', s.mx) }
     const d = run(6, 300); console.log(`弱隊 6 人：${d.r.res} ${d.r.t} 秒 階段 ${d.r.ph}`); ok(d.r.res === 'fail' && d.r.t === 900, '打不完：15 分鐘時限到＝失敗（沒有全滅機制）', d.r.t)
     ok(d.r.rows.every((r) => r.tier >= 1), '失敗的場次：有貢獻的人仍有等級（資料庫給少量聖誕點數）')
     const e = run(N, DPS, { restarts: [-1, 150, 420] }); console.log(`重啟 3 次（集結中、第一階段、第二階段之後）：${e.r.res} ${e.r.t} 秒`)

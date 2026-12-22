@@ -22,6 +22,10 @@ export const XSIM_DEF = {
     gather: 300, intro: 25, limit: 900, late: 600, cap: 50, // 一場＝集結 5 分鐘＋登場＋15 分鐘內單次討伐（沒有古龍 v2 的多輪）
     // 生命＝perHp × hpN × (max(minN, 人數) ÷ hpN)^hpExp（和古龍同一條式子；hpN／hpExp／minN 跟著場次設定）。
     //   基準：約 20 名正常裝備的玩家（實測平均每人每秒約 1640）認真打 8～11 分鐘 → 20 人 1800 萬
+    // 2026-12-22 創辦人：生命＝hp12 × 計入人數 ÷ 12（和古龍同一個人數原則；計入規則見 wb-sim.mjs）。hp12＝1080 萬（每人 90 萬，沿用原本 20 人 1800 萬的每人份）：
+    //   真人實測平均每人每秒約 1700，加上敲鐘成功的易傷，預估 8～10 分鐘；完全不敲鐘約 10～11 分鐘（時限 15 分鐘）。資料庫可用 boss.sim.xHp12 覆蓋。
+    hp12: 10800000,
+    phK: [1, 0.6, 1, 1.3], // 階段傷害倍率（[_, 第一, 第二, 第三階段]）：由低到高。永夜煤暴（敲鐘失敗的代價）與拆禮物不跟著放大
     perHp: 900000, hpN: 20, hpExp: 0.5, minN: 10,
     ph2: 0.7, ph3: 0.35,
     spd: 120, spd3: 144, reach: 250, chase: 2.8, tgtMin: 6, tgtMax: 10, turn: 3.4,
@@ -34,7 +38,8 @@ export const XSIM_DEF = {
     //   沒有全部敲響：聖光以外的人受到 dmg.storm，他進入「煤心狂怒」enrDur 秒（出招間隔 ×enrK）——有代價，但不會滅團卡關
     stormFirst: 5, stormEvery: 72, stormLead: 1.3, stormDur: 15, bellSec: 3, bellPer: 10, stunDur: 10, vuK: 2, enrDur: 20, enrK: 0.72,
     markSec: 3.0, wrapSec: 2.6, wrapR: 95, thawSec: 2, thawR: 84, thawAuto: 7, thawSolo: 3.5,
-    dmg: { slam: 70, sweep: 55, sweep2: 55, gift: 60, coal: 65, lane: 85, chk: 55, leap: 80, storm: 230, thaw: 35 },
+    // 傷害＝佔玩家最大生命的百分比（第二階段的基準值；和古龍同一套 wbHurt）。storm＝敲鐘失敗的煤暴、thaw＝沒人來拆的冰封禮物，不隨階段放大。
+    dmg: { slam: 24, sweep: 18, sweep2: 18, gift: 20, coal: 20, lane: 32, chk: 20, leap: 30, storm: 70, thaw: 10 },
     revSec: 3, revR: 72, revHp: 0.3, campAfter: 12,
     awaySec: 90, killRate: 3,
     burst: 2.5, capK: 4, capFloor: 400, capMax: 20000, // 每人每秒傷害上限＝全場中位數 × capK（和古龍同一套）
@@ -48,7 +53,7 @@ export class XmasSim {
         const keep = {}; for (const k of ['gather', 'intro', 'limit', 'late', 'cap', 'bots', 'minN', 'hpN', 'hpExp']) if (cfg[k] != null) keep[k] = cfg[k]
         const x = cfg.xm === 1 ? cfg : (cfg.x && typeof cfg.x === 'object' ? cfg.x : {}) // xm：存檔點裡已經是完整設定
         this.C = { ...XSIM_DEF, ...x, ...(cfg.xm === 1 ? {} : keep), xm: 1, boss: 'xmas', dmg: { ...XSIM_DEF.dmg, ...(x.dmg || {}) }, cd0: { ...XSIM_DEF.cd0, ...(x.cd0 || {}) }, cdk: { ...XSIM_DEF.cdk, ...(x.cdk || {}) } }
-        if (cfg.xm !== 1 && +cfg.xPerHp > 0) this.C.perHp = +cfg.xPerHp
+        if (cfg.xm !== 1 && +cfg.xHp12 > 0) this.C.hp12 = +cfg.xHp12; else if (cfg.xm !== 1 && +cfg.xPerHp > 0) this.C.hp12 = +cfg.xPerHp * 12 // xPerHp：每人份（Beta 測試場調小血量用）
         if (cfg.xm !== 1 && +cfg.xBotDps > 0) this.C.botDps = +cfg.xBotDps
         this.rnd = rand
         this.st = ST.GATHER; this.t = -(this.C.gather + this.C.intro)
@@ -80,7 +85,7 @@ export class XmasSim {
             p = { s: slot, x: X.CAMP[0], y: X.CAMP[1], d: 0, fl: 0, hp: 100, sq: -1, ep: 0, seen: -1e9, actAt: -1e9, dc: [0, 0, 0, 0, 0], kc: 0, capT: null, dead: false, dnAt: 0, rv: 0, rvBy: -1, away: false,
                 fz: false, fzT: 0, th: 0, dmg: 0, raw: 0, bzS: 0, bell: 0, res: 0, kills: 0, act: 0, downs: 0, froze: 0, over: 0, at: this.t, late: false }
             this.pl.set(slot, p)
-            if (this.st === ST.FIGHT) { p.late = true; this.nHp = (this.nHp || 0) + 1; const add = Math.max(0, this.hpFor(this.nHp) - this.mx); this.mx += add; this.hp += add } // 中途加入：照同一條曲線補上差額
+            if (this.st === ST.FIGHT) p.late = true // 中途加入：第一次打中他時才計入生命（count）
         }
         Object.assign(p, { name: info.name || '', cls: info.cls || 'knight', skin: info.skin || '', lv: info.lv | 0, cap: p.cap || this.capNow || this.C.capMax / 2, party: info.party || 0, uid: info.uid })
         return p
@@ -132,6 +137,7 @@ export class XmasSim {
     hit(p, d) {
         if (this.hp <= 0 || this.st !== ST.FIGHT) return
         if (this.vuT > this.t) d *= this.C.vuK // 被鐘聲震暈：易傷
+        if (!p.cnt) this.count(p)
         p.dmg += d; p.thr = (p.thr || 0) + d
         this.hp -= d; this.last = p.s
     }
@@ -142,10 +148,12 @@ export class XmasSim {
     }
     credit(by) { const r = this.pl.get(by); if (r && this.t - (r.resAt ?? -99) >= 4) { r.res++; r.resAt = this.t } } // 救援的貢獻：同一個人每 4 秒最多算一次
     potsOf(p) { const o = {}; let any = false; for (const k of POTS) { const v = ((p.potB || {})[k] || 0) + ((p.potC || {})[k] || 0); if (v > 0) { o[k] = v; any = true } } return any ? o : undefined }
-    hpFor(n) { const C = this.C; return Math.round(C.perHp * C.hpN * Math.pow(Math.max(C.minN, n) / C.hpN, C.hpExp)) }
+    hpFor(n) { return Math.round(this.C.hp12 * Math.max(1, n) / 12) }
+    dm(k) { return Math.max(1, Math.round(this.C.dmg[k] * (this.C.phK[this.ph] || 1))) }
+    count(p) { if (p.cnt) return; p.cnt = true; this.nHp = (this.nHp || 0) + 1; const nm = this.hpFor(this.nHp); if (nm > this.mx) { const f = this.mx > 0 ? Math.max(0, this.hp) / this.mx : 1; this.hp += (nm - this.mx) * f; this.mx = nm } }
     start() {
-        this.nHp = this.n
-        this.mx = this.hp = this.hpFor(this.n); this.n0 = this.n
+        this.nHp = 0; for (const p of this.pl.values()) { p.cnt = this.on(p); if (p.cnt) this.nHp++ }
+        this.mx = this.hp = this.hpFor(this.nHp); this.n0 = this.n
         this.st = ST.INTRO; this.t = -this.C.intro; this.emit('intro', this.C.intro)
     }
     step(dt, wall) {
@@ -286,17 +294,17 @@ export class XmasSim {
         if (k === 'slam') {
             // 煤袋重擊：朝目標的扇形。第二階段起掄回身後再砸一次——正面和背後都不安全，往兩側閃
             this.face(p.x, p.y); const ga = gAng(b.a), warn = 1.0 * w3
-            this.tg(1, bx, by, 340, warn, C.dmg.slam, { a: +ga.toFixed(3), w: 0.9, n: 'slam' }); this.act('slam', warn + 0.6)
-            if (ph >= 2) { this.tg(1, bx, by, 340, warn + 0.85, C.dmg.slam, { a: +(ga + Math.PI).toFixed(3), w: 0.9, n: 'slam2' }); b.busy += 0.85 }
+            this.tg(1, bx, by, 340, warn, this.dm('slam'), { a: +ga.toFixed(3), w: 0.9, n: 'slam' }); this.act('slam', warn + 0.6)
+            if (ph >= 2) { this.tg(1, bx, by, 340, warn + 0.85, this.dm('slam'), { a: +(ga + Math.PI).toFixed(3), w: 0.9, n: 'slam2' }); b.busy += 0.85 }
         } else if (k === 'sweep') {
             // 鎖鏈鈴鐺橫掃：以他為中心的大圈＋震退。第二階段起鈴聲往外盪開一圈（先進後出：貼身的人退出去，外圈的人等第一下過了再靠近）
             const warn = 1.25 * w3
-            this.tg(0, bx, by, 330, warn, C.dmg.sweep, { n: 'sweep', kb: 190 }); this.act('sweep', warn + 0.7)
-            if (ph >= 2) { this.tg(5, bx, by, 640, warn + 0.95, C.dmg.sweep2, { ri: 330, n: 'sweep2' }); b.busy += 0.6 }
+            this.tg(0, bx, by, 330, warn, this.dm('sweep'), { n: 'sweep', kb: 190 }); this.act('sweep', warn + 0.7)
+            if (ph >= 2) { this.tg(5, bx, by, 640, warn + 0.95, this.dm('sweep2'), { ri: 330, n: 'sweep2' }); b.busy += 0.6 }
         } else if (k === 'leap') {
             // 煤袋飛撲：跳向目標砸下（追不到人、或有人躲得太遠）
             this.face(p.x, p.y); const warn = 1.4 * w3, [tx, ty] = this.clampB(p.x, p.y)
-            this.tg(0, tx, ty, 220, warn, C.dmg.leap, { n: 'leap', fx: Math.round(bx), fy: Math.round(by) }); this.act('leap', warn + 0.7)
+            this.tg(0, tx, ty, 220, warn, this.dm('leap'), { n: 'leap', fx: Math.round(bx), fy: Math.round(by) }); this.act('leap', warn + 0.7)
             this.jumpTo(tx, ty, warn * 0.4, warn)
         } else if (k === 'gift') {
             // 禮物轟炸：禮物先落地、引信燒完才爆。第一階段：圍著他一圈的圓形（貼身或跑遠都安全）；第二階段：十字（斜角安全）；第三階段：十字＋圓
@@ -310,7 +318,7 @@ export class XmasSim {
                 for (const q of cand) { if (pts.length >= n) break; if (pts.every((o) => Math.abs(o[0] - q.x) > 230 && Math.abs(o[1] - q.y) > 160)) pts.push([Math.round(q.x), Math.round(q.y)]) } // 十字臂彼此錯開，斜角一定留得出安全區
                 for (let g = 0; pts.length < n && g < 40; g++) { const a = this.rnd() * TAU, r = 120 + this.rnd() * 460, x = Math.round(Math.cos(a) * r), y = Math.round(Math.sin(a) * r * D.YS); if (pts.every((o) => Math.abs(o[0] - x) > 230 && Math.abs(o[1] - y) > 160)) pts.push([x, y]) }
             }
-            this.emit('gift', fuse, C.dmg.gift, ph === 1 ? 0 : ph === 2 ? 1 : 2, ph === 1 ? 165 : 560, pts, 52, Math.round(bx), Math.round(by))
+            this.emit('gift', fuse, this.dm('gift'), ph === 1 ? 0 : ph === 2 ? 1 : 2, ph === 1 ? 165 : 560, pts, 52, Math.round(bx), Math.round(by))
             this.act('throw', 1.5); this.patT = this.t + fuse + 0.4
         } else if (k === 'list') {
             // 壞孩子名單：點名幾個人，煤印跟著他們；三秒後煤塊砸在他們當時站的地方——被點名的人帶著煤印離開人群
@@ -327,18 +335,18 @@ export class XmasSim {
             const par = this.lanePar = (this.lanePar ?? (this.rnd() < 0.5 ? 1 : 0)) ^ 1, all = (1 << X.LANE.length) - 1; // 每次換另一半車道
              let m = 0; for (let i = 0; i < X.LANE.length; i++) if ((i & 1) === par) m |= 1 << i
             const dirs = Math.floor(this.rnd() * 128), warn = ph === 3 ? 2.2 : 2.5, gap = ph === 3 ? 1.7 : 0
-            b.a = Math.PI / 2; this.emit('lane', warn, C.dmg.lane, m, dirs, gap, gap ? all & ~m : 0)
+            b.a = Math.PI / 2; this.emit('lane', warn, this.dm('lane'), m, dirs, gap, gap ? all & ~m : 0)
             this.act('cast', warn + gap + 0.7); this.patT = this.t + warn + gap + 0.9
         } else if (k === 'chk') {
             // 煤炭雨：整個戰場的棋盤，一半先落、另一半接著落——站在還沒亮的那一格，第一波落完立刻換格
             const warn = 2.2, gap = 1.5
-            b.a = Math.PI / 2; this.emit('chk', warn, C.dmg.chk, this.rnd() < 0.5 ? 1 : 0, gap)
+            b.a = Math.PI / 2; this.emit('chk', warn, this.dm('chk'), this.rnd() < 0.5 ? 1 : 0, gap)
             this.act('cast', warn + 0.6); this.patT = this.t + warn + gap + 0.5
         }
     }
     due(q) { // 延後發生的事（純資料，存檔點接得回來）
         const C = this.C
-        if (q.k === 'coal') { for (const s of q.a) { const p = this.pl.get(s); if (p && this.on(p) && !p.dead) this.tg(0, p.x, p.y, 135, 1.1, C.dmg.coal, { n: 'coal' }) } }
+        if (q.k === 'coal') { for (const s of q.a) { const p = this.pl.get(s); if (p && this.on(p) && !p.dead) this.tg(0, p.x, p.y, 135, 1.1, this.dm('coal'), { n: 'coal' }) } }
         else if (q.k === 'freeze') {
             const pts = []; for (const s of q.a) { const p = this.pl.get(s); if (p && this.alive(p)) pts.push(p) }
             const got = []

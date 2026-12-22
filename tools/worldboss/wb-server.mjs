@@ -162,7 +162,7 @@ async function sendEnd(E) { // 交出戰鬥結果：資料庫只收一次（重�
 connect()
 for (let i = 0; i < 100 && !online; i++) await sleep(100)
 if (NODB) {
-    const E = openEvent('local', String(arg('secret', 'test')), { gather: +arg('gather', 5), intro: +arg('intro', 2), limit: +arg('limit', 900), perHp: +arg('perhp', 189200) })
+    const E = openEvent('local', String(arg('secret', 'test')), { gather: +arg('gather', 5), intro: +arg('intro', 2), limit: +arg('limit', 900), testHp12: +arg('hp12', 0) })
     await runEvent(E); net.close(); process.exit(0)
 }
 if (!KEY || !DB) { console.error('需要 WB_KEY 與 --db'); process.exit(1) }
@@ -180,7 +180,7 @@ if (!KEY || !DB) { console.error('需要 WB_KEY 與 --db'); process.exit(1) }
 for (;;) {
     const s = await svc('sched', {})
     if (s && s.ev && s.ev.left <= 120) {
-        const cfg = s.sim || {}; if (ENV === 'beta' && s.ev.kind === 'test' && cfg.perHp > 0) cfg.v2 = { ...(cfg.v2 || {}), perHp: Math.max(5000, +cfg.perHp) } // Beta 的測試場可以把血量調小（排測試場時指定）；正式活動一律用 v2 的數值
+        const cfg = s.sim || {}; if (ENV === 'beta' && s.ev.kind === 'test' && cfg.testHp12 > 0) cfg.v2 = { ...(cfg.v2 || {}), hp12: Math.max(60000, +cfg.testHp12) } // 2026-12-22：Beta 演練預設用正式的生命公式（以前吃舊設定的 perHp 20 萬，血量只有正式的六分之一，驗收不準）；要縮短測試才在場次設定指定 testHp12 // Beta 的測試場可以把血量調小（排測試場時指定）；正式活動一律用 v2 的數值
         const secret = crypto.randomBytes(24).toString('hex'), E = openEvent(s.ev.id, secret, cfg)
         const o = await svc('open', { id: s.ev.id, secret, anchor: E.chain[0], hz: HZ })
         if (o) { if (ENV === 'beta' && s.ev.kind === 'test' && E.sim.C.bots > 0) botsInit(E, E.sim.C.bots); await sleep(Math.max(0, (o.left ?? s.ev.left) * 1000)); await runEvent(E); continue }
