@@ -1296,7 +1296,7 @@
 - 來源：查看角色開發報告〈五.2〉；社群功能盤點〈六.2〉。
 - 觸發條件：PVP 開發前。
 
-#### T-RV01 單人副本死亡復活 〔P1・**分支 revive 完成並在本機驗證；資料庫還沒套、Beta 還沒部署**；T-BOSS 的配套〕
+#### T-RV01 單人副本死亡復活 〔P1・**已合併進 ch4（5407bac）；2026-12-22 已套 patch-revive.sql 到共用庫 odnhsczwyzajolgubmgg（revive on.beta all／on.prod off，函式權限只有 authenticated）；Beta 部署跟 T-BOSS 一起**；公開測試服的庫還沒套；T-BOSS 的配套〕
 - 規則（創辦人 2026-12-22 指示）：倒下後 10 秒倒數；第 1 次 20、第 2 次 50 鑽石，每場最多 2 次；生命全滿＋立即施放怒技＋3 秒無敵；BOSS 血量與戰鬥進度保留；逾時、放棄、次數用完照原本的死亡結算；自動狩獵不替玩家花鑽石；記錄這一場用過幾次復活。
 - 伺服器：`run_revive(p_run uuid, p_n integer, p_rev integer)`（p_n＝這一場第幾次，重送同一個 p_n 不會重複扣；鎖序 save → runs → soul_tdia；扣款、次數、資格都在伺服器）、`revive_info()`；設定 `game_config 'revive'`＝`{"on":{"prod":"off","beta":"all"},"cost":[20,50],"max":2}`（可加 `dg` 限副本；cost 填 0 等於不開放下一次）；`runs.revives` → `run_obs.rv`、`dg_sfirst.rv`、`clear_records.rv`；稽核 `audit_log` action `revive`、經濟 `_econ` 的 `dia_out:revive`／`tdia_out:revive`。Beta 只扣 Beta 測試錢包（soul_tdia，準則〈四〉8）；內測服與 Beta 共用庫，設定 prod＝off，內測服行為不變。
 - 用戶端：`src/revive.js`（倒數介面、送出與重送）＋`src/game.js` 幾個掛點（倒下 1.6 秒後先問、`revive` 狀態算戰鬥中、觀戰顯示「倒下了」、結算畫面「死亡復活 使用 N 次」）。不適用：團本、世界 BOSS、演習、二轉試玩、新手命危演習、作廢或沒有伺服器場次的戰鬥。戰鬥中唯一的網路請求是玩家自己按下的復活。
