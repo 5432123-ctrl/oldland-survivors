@@ -21,7 +21,7 @@
     const css = (P) => { const c = ramp(P, 0.62); return `rgb(${c[0]},${c[1]},${c[2]})` }
     const MOB = (navigator.maxTouchPoints || 0) > 0 && Math.min(screen.width, screen.height) < 900
     const SZ = 1024, MAXS = MOB ? 4 : 8, LIM = MOB ? 10 : 28
-    const M = {}          // 圖集 → 遮罩 { st: 1 下載中｜2 可用｜3 不能用, offs, data, rg: [髮 lo, 髮 hi, 衣 lo, 衣 hi], lut }
+    const M = {}          // 圖集 → 遮罩 { st: 1 下載中｜2 可用｜3 不能用, offs, data, rg: [髮 lo, 髮 hi, 衣 lo, 衣 hi, 淺色衣 lo, 淺色衣 hi], lut }
     const C = new Map()   // 「圖集|格|代碼」→ { cv, x, y }
     const SH = []         // 快取畫布
     let cur = -1, bt = 0, bn = 0, dead = false, made = 0, evict = 0
@@ -32,20 +32,22 @@
         m.st = 1; m.tries++
         fetch('assets/v2/dye/' + F[k]).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.arrayBuffer() }).then((buf) => {
             const b = new Uint8Array(buf), dv = new DataView(buf); let p = 6
-            if (b[0] !== 79 || b[1] !== 76 || b[2] !== 68 || b[3] !== 89 || b[4] !== 1) throw new Error('format')
+            if (b[0] !== 79 || b[1] !== 76 || b[2] !== 68 || b[3] !== 89 || b[4] !== 2) throw new Error('format')
             const nl = b[p++]; p += nl
             const n = dv.getUint16(p, true), chk = dv.getUint32(p + 2, true); p += 6
-            const rg = [b[p], b[p + 1], b[p + 2], b[p + 3]]; p += 4
+            const rg = [b[p], b[p + 1], b[p + 2], b[p + 3], b[p + 4], b[p + 5]]; p += 6
             if (n !== ATL[k].f.length / 7 || chk !== chkOf(ATL[k])) { m.st = 3; console.warn('dye: 遮罩和圖集對不上，這個職業不染色', k); return } // 換了素材或重新打包後沒有重跑 gen-dye-masks.py
             const offs = new Uint32Array(n + 1); for (let i = 0; i <= n; i++) offs[i] = dv.getUint32(p + i * 4, true)
             m.offs = offs; m.data = b.subarray(p + (n + 1) * 4); m.rg = rg; m.lut = {}; m.st = 2
         }).catch((e) => { m.st = m.tries >= 3 ? 3 : 0; m.wait = performance.now() + 5000; if (m.st) console.warn('dye: 遮罩下載失敗', k, e && e.message) }) // 失敗：5 秒後再試，最多 3 次
     }
+    const LK = 0.45       // 和 tools/gen-dye-masks.py 的 LK 相同
     function lutOf(m, zone, pal) { // 明度 0–255 → RGB（依這個職業這一區原本的明度範圍攤到色階上）
         const key = zone * 16 + pal; let L = m.lut[key]; if (L) return L
         const P = (zone === 1 ? HAIR : OUTF)[pal]; if (!P) return (m.lut[key] = null)
-        const lo = m.rg[zone === 1 ? 0 : 2], hi = Math.max(lo + 1, m.rg[zone === 1 ? 1 : 3]); L = m.lut[key] = new Uint8Array(768)
-        for (let l = 0; l < 256; l++) { const c = ramp(P, Math.max(0, Math.min(1, (l - lo) / (hi - lo)))); L[l * 3] = c[0]; L[l * 3 + 1] = c[1]; L[l * 3 + 2] = c[2] }
+        const lo = m.rg[zone * 2 - 2], hi = Math.max(lo + 1, m.rg[zone * 2 - 1]); L = m.lut[key] = new Uint8Array(768)
+        // 第 3 區＝淺色服裝（白袍）：和服裝同一個色票，但只用色階 LK～1 這一段，染完仍是這個顏色的淺色布料，原本的陰影層次照樣留著
+        for (let l = 0; l < 256; l++) { let u = Math.max(0, Math.min(1, (l - lo) / (hi - lo))); if (zone === 3) u = LK + (1 - LK) * u; const c = ramp(P, u); L[l * 3] = c[0]; L[l * 3 + 1] = c[1]; L[l * 3 + 2] = c[2] }
         return L
     }
     function slot(w, h, key) {
@@ -67,7 +69,7 @@
         const m = M[k]; if (!m || m.st !== 2) { if (!m || !m.st) load(k); return null }
         const key = k + '|' + idx + '|' + code, hit = C.get(key); if (hit) return hit
         const a = m.offs[idx], b = m.offs[idx + 1]; if (a === undefined || a === b) return NONE
-        const LH = lutOf(m, 1, code >> 4), LO = lutOf(m, 2, code & 15); if (!LH && !LO) return NONE
+        const LH = lutOf(m, 1, code >> 4), LO = lutOf(m, 2, code & 15), LL = LO ? lutOf(m, 3, code & 15) : null; if (!LH && !LO) return NONE
         const now = performance.now(); if (now - bt > 12) { bt = now; bn = 0 } if (++bn > LIM) return null
         try {
             if (!scv) { scv = document.createElement('canvas'); scv.width = scv.height = 256; sctx = scv.getContext('2d', { willReadFrequently: true }) }
@@ -75,7 +77,7 @@
             sctx.clearRect(0, 0, w, h); sctx.drawImage(im, sx, sy, w, h, 0, 0, w, h)
             const id = sctx.getImageData(0, 0, w, h), px = id.data, D = m.data; let p = a
             for (let y = 0; y < h; y++) for (let x = 0; x < w;) {
-                const v = D[p++], z = v >> 6, n = (v & 63) + 1, L = z === 1 ? LH : z === 2 ? LO : null
+                const v = D[p++], z = v >> 6, n = (v & 63) + 1, L = z === 1 ? LH : z === 2 ? LO : z === 3 ? LL : null
                 if (L) for (let o = (y * w + x) * 4, e = o + n * 4; o < e; o += 4) {
                     if (px[o + 3] !== 255) continue
                     const l = ((px[o] * 299 + px[o + 1] * 587 + px[o + 2] * 114) / 1000 | 0) * 3
