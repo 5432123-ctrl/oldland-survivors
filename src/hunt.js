@@ -33,7 +33,13 @@ window.OL_HUNT_MK = (E) => {
     const tgIn = (t, x, y, m) => {
         const dx = x - t.x, dy = y - t.y
         if (t.k === 2) { const ca = Math.cos(t.a), sa = Math.sin(t.a), u = dx * ca + dy * sa, v = -dx * sa + dy * ca; return u >= -m && u <= t.len + m && Math.abs(v) <= t.w + m }
+        if (t.k === 6) { // 棋盤（第三、四章 BOSS）：腳底或四周 m 以內碰到會爆的格子
+            const h = t.n / 2, ch = t.cw * 0.7, f = (qx, qy) => { const i = Math.floor(qx / t.cw + h), j = Math.floor(qy / ch + h); return i >= 0 && j >= 0 && i < t.n && j < t.n && ((i + j) & 1) === t.par }
+            return f(dx, dy) || f(dx - m, dy) || f(dx + m, dy) || f(dx, dy - m * 0.7) || f(dx, dy + m * 0.7)
+        }
+        if (t.k === 7 && !t.wedge) { for (let i = 0; i < t.n; i++) { const a = t.a + (i / t.n) * TAU, ca = Math.cos(a), sa = Math.sin(a), u = dx * ca + dy * sa; if (u >= (t.ri || 0) - m && u <= t.len + m && Math.abs(-dx * sa + dy * ca) <= t.w + m) return true } return false } // 放射光束
         const de = Math.hypot(dx, dy / 0.7)
+        if (t.k === 7) { if (de >= t.len + m || de < (t.ri || 0) - m) return false; const per = TAU / t.n, w = t.w + m / Math.max(50, de); let da = (Math.atan2(dy / 0.7, dx) - t.a) % per; if (da < 0) da += per; return da < w || da > per - w } // 扇形輻條
         if (t.k === 1) { if (de >= t.R + m) return false; let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.abs(da) < t.w + 0.1 + m / Math.max(50, de) }
         if (t.k === 5) return de >= (t.ri || 0) - m && de < t.R + m
         return de < t.R + m

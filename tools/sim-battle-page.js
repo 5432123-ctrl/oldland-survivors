@@ -51,6 +51,13 @@
         }
         if (mech !== 'B') for (const t of G.telegraphs) {
             const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1
+            if (t.b2 && g.tgHitAt) { // 第三、四章的結構化攻擊（棋盤、放射、環形、半場…）：站在裡面就走向最近的安全點（mech B 不躲）
+                if (!g.tgHitAt(t, p.x, p.y)) continue
+                let bx = 0, by = 0, bd = 1e9
+                for (let r = 40; r <= 260 && bd > 1e8; r += 30) for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, qx = p.x + Math.cos(a) * r, qy = p.y + Math.sin(a) * r; if (!G.telegraphs.some((o) => o.b2 && (o.c | 0) !== 1 && g.tgHitAt(o, qx, qy))) { bx = qx - p.x; by = qy - p.y; bd = r; break } }
+                if (bd < 1e8) { const l = Math.hypot(bx, by) || 1; ax += (bx / l) * 900; ay += (by / l) * 900 }
+                continue
+            }
             if (t.k && t.k !== 4) { // k 4（亡魂爆發的法陣）是圓形，照一般紅圈躲
                 if (mech !== 'A') continue
                 if (t.k === 1) { let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.hypot(dx, dy / 0.7) < t.R + 30 && Math.abs(da) < t.w + 0.35) { const s = da >= 0 ? 1 : -1; ax += (-dy / d) * 500 * s + (dx / d) * 250; ay += (dx / d) * 500 * s + (dy / d) * 250 } } // 扇形：往側面繞出去
@@ -234,7 +241,7 @@
         //   tgN 個數、forced 建立當下玩家就在範圍裡（不移動就會被打中）的個數、up 玩家站在危險預警裡的時間比例、
         //   dist 王與玩家的平均距離、act 王在出招（起手＋收招）的時間比例、stun 王暈眩的時間比例、gap 兩次出招開始的平均間隔
         const PR = () => ({ on: false, t: 0, tgN: 0, forced: 0, up: 0, dist: 0, act: 0, stun: 0, starts: 0, lastAct: null, kinds: {} }), pr = PR(), pm = PR() // pr 終局王登場後、pm 小王階段（還沒有終局王）
-        const inTg = (t) => { const dx = p.x - t.x, dy = p.y - t.y
+        const inTg = (t) => { if (g.tgHitAt) return g.tgHitAt(t, p.x, p.y); const dx = p.x - t.x, dy = p.y - t.y
             if (t.k === 2) { const ca = Math.cos(t.a), sa = Math.sin(t.a), u = dx * ca + dy * sa, v = -dx * sa + dy * ca; return u >= 0 && u <= t.len && Math.abs(v) <= t.w }
             if (t.k === 1) { const sy = dy / 0.7; let da = Math.atan2(sy, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.hypot(dx, sy) < t.R && Math.abs(da) < t.w }
             const de = Math.hypot(dx, dy / 0.7); return t.k === 5 ? de >= (t.ri || 0) && de < t.R : de < t.R }
