@@ -12,7 +12,7 @@
 ; (function (root) {
     'use strict'
     // 背景查詢（只讀、晚一點沒關係）。和 account.js 原本的 CALM 清單相同，另外加上幾個查詢
-    const BG = new Set(['raid_state', 'raid_rec', 'wb_info', 'friend_list', 'mail_count', 'stall_list', 'hunt_state', 'awk_state', 'tf_state', 'bless_state', 'rank_title_ok', 'rank_get', 'enh_fx_ok', 'soul_show_ok', 'chat_who', 'voice_status', 'bc_list', 'dg_fast_get',
+    const BG = new Set(['raid_state', 'raid_rec', 'wb_info', 'friend_list', 'mail_count', 'stall_list', 'hunt_state', 'awk_state', 'tf_state', 'bless_state', 'rank_title_ok', 'rank_get', 'enh_fx_ok', 'soul_show_ok', 'chat_who', 'voice_status', 'bc_list', 'dg_fast_get', 'dye_state', 'dye_show_ok',
         'rank_list', 'mail_list', 'fast_list', 'peek_get', 'stall_mine', 'news_get', 'nbp_state', 'revive_info'])
     // 資產與進度：尖峰時優先（名稱前綴＋清單；沒列到的就是 play）
     const ASSET = new Set(['save_put', 'run_settle', 'run_drop', 'run_claim', 'run_respin', 'run_revive', 'run_start', 'submit_clear', 'raid_end', 'wb_claim', 'wb_chest_open', 'wb_join', 'mail_claim', 'shop_buy', 'hunt_report', 'hunt_run_start',
