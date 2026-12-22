@@ -490,12 +490,12 @@ window.OLRaid = function (E) {
             ents: new Map(), boss0: null, bound: false, lvInit: false, lvPh: 1, lvTot: 0, lvDone: 0, pick: false, waitTip: 0, cards: null, cardT: 0, ended: false, endT: 0, res: null, sent: false, tip: '', tipT: 0, props: [], drops: 0, lootT: 0, shown: false,
             held: false, cdN: 0, cdK: '', die: null, spew: null, spewDone: false, chgT: 0
         }
-        for (const m of rm.mem) { B.mem[m.s] = { n: m.n || '勇者', c: E.CLASSES[m.c] ? m.c : 'knight' } }
+        for (const m of rm.mem) { B.mem[m.s] = { n: m.n || '勇者', c: E.CLASSES[m.c] ? m.c : 'knight', dy: Math.min(255, Math.max(0, m.dy | 0)) } }
         const idx = B.slots.indexOf(B.me), a0 = Math.PI / 2 + (idx - (B.slots.length - 1) / 2) * 0.5
         G.p.x = Math.cos(a0) * 300; G.p.y = Math.sin(a0) * 300 * 0.7; G.p.dir = 4
         for (const s of B.slots) if (s !== B.me) {
             const i = B.slots.indexOf(s), a = Math.PI / 2 + (i - (B.slots.length - 1) / 2) * 0.5
-            B.mates[s] = { k: 7, s, name: B.mem[s].n, cls: B.mem[s].c, skin: '', x: Math.cos(a) * 300, y: Math.sin(a) * 210, tx: Math.cos(a) * 300, ty: Math.sin(a) * 210, dir: 4, moving: false, atk: false, down: false, hp: 100, lvl: 1, dc: 0, adc: {}, seen: 0, at: Math.random() * 3, dt: 0 }
+            B.mates[s] = { k: 7, s, name: B.mem[s].n, cls: B.mem[s].c, skin: '', dy: B.mem[s].dy | 0, x: Math.cos(a) * 300, y: Math.sin(a) * 210, tx: Math.cos(a) * 300, ty: Math.sin(a) * 210, dir: 4, moving: false, atk: false, down: false, hp: 100, lvl: 1, dc: 0, adc: {}, seen: 0, at: Math.random() * 3, dt: 0 }
         }
         // 戰場物件：外圍一圈木柵，圖騰與火盆
         const P = (im, w, h, base, r) => ({ img: im, w, h, base, r })
@@ -1421,7 +1421,7 @@ window.OLRaid = function (E) {
         if (o.down) { act = 'death'; const n = E.nfOf(spr, 'death'); fr = Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) }
         else if (o.atk && !hold()) { act = o.moving && E.nfOf(spr, 'runatk') ? 'runatk' : 'attack'; const n = E.nfOf(spr, act); fr = Math.floor(o.at * n / 0.3) % n }
         else { act = o.moving ? 'walk' : 'idle'; const n = E.nfOf(spr, act); fr = Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n }
-        E.drawSpr(spr, act, o.dir, fr, o.x, o.y)
+        E.dyeSet(o.skin || o.cls !== (B.mem[o.s] || {}).c ? 0 : o.dy); E.drawSpr(spr, act, o.dir, fr, o.x, o.y); E.dyeSet(0) // 角色染色：隊友的配色（伺服器名單帶出）
         const w = 40, y = o.y - 74
         c.font = `bold 11px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'
         const nm = o.name + (o.down ? '（倒地）' : ''); c.strokeText(nm, o.x, y - 4); c.fillStyle = o.down ? '#ff9a7a' : '#bfe4ff'; c.fillText(nm, o.x, y - 4)

@@ -218,7 +218,7 @@
             if (B.S && S.q <= B.S.q) return
             B.S = S; B.lastS = performance.now(); B.st = S.st; if (S.lm > 0) B.limit = S.lm
             if (Math.abs(S.t - B.t) > 1.2) B.t = S.t; else B.t += (S.t - B.t) * 0.2
-            if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: r[3] === 'royal' ? 'royal' : '' })
+            if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: String(r[3] || '').split('#')[0] === 'royal' ? 'royal' : '', dy: Math.min(255, Math.max(0, String(r[3] || '').split('#')[1] | 0)) }) // skin#配色代碼（角色染色，伺服器在 wb_join 帶出）
             const pl = S.pl, tnow = performance.now()
             for (let i = 0; i + 4 < pl.length; i += 5) {
                 const s = pl[i], f = pl[i + 3]
@@ -479,7 +479,7 @@
             a.sort((x, y) => x.d2 - y.d2)
             const pages = new Set()
             a.forEach((m, i) => {
-                const nm = B.names.get(m.s); m.name = nm ? nm.n : ''; m.cls = nm ? nm.c : 'knight'; m.skin = nm ? nm.sk : ''
+                const nm = B.names.get(m.s); m.name = nm ? nm.n : ''; m.cls = nm ? nm.c : 'knight'; m.skin = nm ? nm.sk : ''; m.dy = nm ? nm.dy : 0
                 m.lod = i < (B.low ? 12 : 30) ? 0 : 1; m.nm = i < (B.low ? 5 : 10)
                 if (m.lod === 0) { const g = E.heroG(E.sprOf(m.cls, m.skin)); if (g) { if (pages.size < 5 || pages.has(g)) { pages.add(g); E.want(g) } else m.lod = 1 } }
             })
@@ -748,7 +748,7 @@ ${tier ? `<div class="gift">${win ? '🎁 聖誕寵物箱 ×1　' : ''}❄ 聖�
             else if (o.atk && !hold()) { act = o.moving && E.nfOf(sp, 'runatk') ? 'runatk' : 'attack'; const n = E.nfOf(sp, act); frm = Math.floor(o.at * n / 0.3) % n }
             else { act = o.moving ? 'walk' : 'idle'; const n = E.nfOf(sp, act); frm = Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n }
             if (o.cast > 0 && !B.low) { c.globalCompositeOperation = 'lighter'; const col = (E.CLASSES[o.cls] || {}).c || '#fff', r = 30 + (1.2 - o.cast) * 70; c.strokeStyle = col; c.globalAlpha = clamp(o.cast, 0, 1) * 0.8; c.lineWidth = 5; c.beginPath(); c.ellipse(o.x, o.y - 6, r, r * 0.6, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over' }
-            E.drawSpr(sp, act, o.dir, frm, o.x, o.y)
+            E.dyeSet(o.skin ? 0 : o.dy); E.drawSpr(sp, act, o.dir, frm, o.x, o.y); E.dyeSet(0)
             if (o.down) { ringBar(c, o.x, o.y - 66, o.hp / 100, '#8fe08a'); label(c, '靠近救援', o.x, o.y - 84, '#ff9a7a') }
             else if (o.fz) iceOn(c, o, false)
             else if (o.nm && !hidden) {

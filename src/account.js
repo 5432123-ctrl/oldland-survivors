@@ -99,7 +99,7 @@ function refGrab(q) {
 }
 let refBusy = false
 // 錯峰期間可以延後的背景查詢（只讀、晚幾秒沒關係；見 api.calm）
-const CALM = new Set(['raid_state', 'raid_rec', 'wb_info', 'friend_list', 'mail_count', 'stall_list', 'hunt_state', 'awk_state', 'tf_state', 'bless_state', 'rank_title_ok', 'rank_get', 'enh_fx_ok', 'soul_show_ok', 'chat_who', 'voice_status', 'bc_list', 'dg_fast_get'])
+const CALM = new Set(['raid_state', 'raid_rec', 'wb_info', 'friend_list', 'mail_count', 'stall_list', 'hunt_state', 'awk_state', 'tf_state', 'bless_state', 'rank_title_ok', 'rank_get', 'enh_fx_ok', 'soul_show_ok', 'chat_who', 'voice_status', 'bc_list', 'dg_fast_get', 'dye_state', 'dye_show_ok'])
 const FLOW = window.OL_FLOW ? window.OL_FLOW.make() : null // src/flow.js（index.html 排在這支前面）；沒有載入就用舊的錯峰（calm）
 const api = {
     enabled,

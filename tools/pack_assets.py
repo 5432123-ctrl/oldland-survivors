@@ -262,6 +262,7 @@ def main():
     for dp, _, fns in os.walk(OUT):
         for fn in fns:
             rel = os.path.relpath(os.path.join(dp, fn), OUT).replace('\\', '/')
+            if rel.startswith('dye/'): continue  # 角色染色的區域遮罩（tools/gen-dye-masks.py 產生與清理，圖集重排後要重跑它）
             if rel not in keep: os.remove(os.path.join(dp, fn))
     js = ('// 由 tools/pack_assets.py 產生，請勿手改。\n'
           '// OL_ATLAS[圖集] = { cw, ch, cols, g: 圖頁組, f: [圖頁, sx, sy, w, h, ox, oy] × 格數 }；OL_PAGES[圖頁組] = [[webp, png, 寬, 高], …]；OL_FILES[原檔] = 轉換後的檔案（assets/v2/ 底下）\n'

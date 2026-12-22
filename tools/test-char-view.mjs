@@ -61,7 +61,7 @@ await setSave(P, SAVE)
 let R
 {
     R = await call(V, 'char_view', { p_name: 'Hero路人' })
-    ok(JSON.stringify(Object.keys(R).sort()) === JSON.stringify(['c', 'clr', 'eq', 'fast', 'g', 'job', 'n', 'ok', 'rk', 'sk', 'sn', 'soul'].sort()), '回應只有固定的欄位', Object.keys(R))
+    ok(JSON.stringify(Object.keys(R).sort()) === JSON.stringify(['c', 'clr', 'dy', 'eq', 'fast', 'g', 'job', 'n', 'ok', 'rk', 'sk', 'sn', 'soul'].sort()) && R.dy === 0, '回應只有固定的欄位（dy＝角色染色的配色代碼，沒染色是 0）', Object.keys(R))
     const j = JSON.stringify(R)
     for (const [w, why] of [[P, '帳號 id'], ['v-player@example.com', 'email'], ['987654', '金幣'], ['4321', '鑽石'], ['secret', '信件'], ['g_staff4', '倉庫'], ['"u"', '資產識別碼'], ['v0123456789abcde', '封鎖名單'], ['"bag"', '背包']]) ok(!j.includes(w), `不含${why}`, j.slice(0, 200))
     const vid = (await q1(`select vid from public.voice_ids where user_id = $1`, [P]) || {}).vid; ok(!vid || !j.includes(vid), '不含語音代號')
