@@ -1061,6 +1061,15 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 /* 觀戰中：聊天列放在觀戰列上方（讚賞／吐槽照樣按得到）；鍵盤彈出時跟著鍵盤往上。矮螢幕（手機橫放）靠左、變窄、只留兩行，不蓋住畫面中央的角色 */
 #bchat.w { bottom: calc(max(var(--wbh, 64px), var(--kb, 0px)) + 10px + env(safe-area-inset-bottom, 0px)); width: min(480px, 96vw); }
 @media (max-height: 460px) { #bchat.w { left: 8px; transform: none; width: min(360px, 48vw); padding: 6px 8px; gap: 3px; } #bchat.w #bcLog { max-height: 2.9em; font-size: 12px; } #bchat.w .bcrow .field { height: 34px; } #bchat.w .bcrow .btn { padding: 3px 8px; font-size: 13px; } }
+/* 自動狩獵中的聊天列：放在左下（和村莊聊天室同一個位置），換場景時不移動；不蓋住狩獵狀態列（接手／停止）與生命條。村莊聊天室這段時間由它代替 */
+#bchat.h { left: 8px; transform: none; bottom: calc(8px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); width: min(400px, calc(100vw - 16px)); animation: none; }
+body.hchat #chat { visibility: hidden; }
+body.hchat #huntbar { bottom: auto; top: calc(70px + env(safe-area-inset-top, 0px)); } /* 村莊的倒數列讓到上方 */
+body.arena-on #bchat { display: none; }
+@media (max-width: 1400px) { #bchat.h { bottom: calc(max(112px + env(safe-area-inset-bottom, 0px), var(--kb, 0px) + 6px)); } } /* 視窗不夠寬：抬到狀態列、生命條與藥水上方 */
+@media (max-width: 620px) { body.hchat #huntbar { top: calc(146px + env(safe-area-inset-top, 0px)); } }
+@media (max-height: 520px) { #bchat.h { width: min(340px, 44vw); padding: 6px 8px; gap: 3px; } #bchat.h #bcLog { max-height: 2.9em; font-size: 12px; } #bchat.h .bcrow .field { height: 34px; } #bchat.h .bcrow .btn { padding: 3px 8px; font-size: 13px; } }
+.kbo #bchat.h #bcLog { max-height: 2.9em; }
 #watchBar .btn.wchat { background: linear-gradient(#1f4a7a, #0c2240); }
 .wmid .dic, .dic { width: 1.05em; height: 1.05em; vertical-align: -0.15em; image-rendering: pixelated; }
 .wmid .wfree { color: #cfc4a8; line-height: 1.45; } .wmid .wfree b { color: #ffd766; }

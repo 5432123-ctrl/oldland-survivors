@@ -3251,7 +3251,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.23.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.23.2' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -12595,7 +12595,7 @@ function dmBar(P) {
     for (const b of [el, $('#bcDm')]) { if (!b) continue; if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h } b.classList.toggle('hidden', !on) }
 }
 // 打開聊天（城鎮：聚焦輸入欄；戰鬥中：打開戰鬥聊天）
-function chFocus() { if (state === 'town' && chTownOn()) { const i = $('#chatIn'); i.focus() } else if (bchatOk()) { if (BC.on) $('#bchatIn').focus(); else openBattleChat() } }
+function chFocus() { if (state === 'town' && chTownOn() && !BC.on && !huntChat()) { const i = $('#chatIn'); i.focus() } else if (bchatOk()) { if (BC.on) $('#bchatIn').focus(); else openBattleChat() } }
 // 發送對象選單（點輸入欄左邊的按鈕）：世界、隊伍、最近私訊的勇者
 function chToMenu(btn) {
     let el = $('#chToPop')
@@ -12653,7 +12653,7 @@ for (const id of ['#chatTabs', '#bcTabs', '#dmBar', '#bcDm', '#chatTo', '#bchatT
     el.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault() })
     el.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return
-        if (b.classList.contains('cto')) { tone(700, 0.05, 'triangle', 0.04); if (id === '#chatTo' && !chOpenNow()) { chPin(true); return } chToMenu(b); return }
+        if (b.classList.contains('cto')) { tone(700, 0.05, 'triangle', 0.04); if (id === '#chatTo' && !chOpenNow()) { if (huntChat()) openBattleChat(true); else chPin(true); return } chToMenu(b); return }
         if (b.dataset.t === 'flt') return chFltOpen(b)
         if (b.dataset.t) { tone(760, 0.05, 'triangle', 0.04); chTabSet(b.dataset.t); return }
         if (b.dataset.v) { tone(760, 0.05, 'triangle', 0.04); CT.peer = b.dataset.v; CT.to = 'dm'; chTabs() }
@@ -12911,7 +12911,7 @@ function dmOpen(x) {
     if (!x || !x.v || x.v === SK.vid) return
     const P = dmTo(x); CT.peer = P.vid; CT.to = 'dm'
     if (chPref().t !== 'dm') chTabSet('dm'); else chTabs()
-    if (state === 'town' && chTownOn()) { const c = $('#chat'); c.classList.add('open'); $('#chatIn').focus() } else chFocus()
+    if (state === 'town' && chTownOn() && !BC.on && !huntChat()) { const c = $('#chat'); c.classList.add('open'); $('#chatIn').focus() } else chFocus()
 }
 function dmSend(vid, text, shown, online) {
     const P = DMS.peers.get(vid); if (!P) return
@@ -13704,23 +13704,46 @@ function dmClear() { const box = $('#danmu'); if (box) box.innerHTML = ''; DM.la
 function dmApply() { if (!dmHere()) dmClear() }
 
 // ── 戰鬥中聊天：打開輸入框時暫停戰鬥（和暫停選單一樣，遊戲時間、倒數、怪物全部停住，不影響排行榜與獎勵），送出或關閉後恢復
-const BC = { on: false, paused: false }
-const bchatOk = () => v101On() && (state === 'watch' || (!!G && !!BATTLE_ST[state] && !G.over))
-function openBattleChat() {
+// 自動狩獵中（AI 操作時）：不暫停，而且同一個聊天列從戰鬥、選卡、轉盤、結算一路留到村莊與下一場（BC.h），輸入欄不隱藏、不失焦——
+//   手機鍵盤與注音選字一斷掉，程式就叫不回來，所以不能換場景時關掉再重開；村莊的聊天室這段時間由它代替（body.hchat）。
+// 沒送出的文字：聊天列收起時放回村莊的輸入欄（#chatIn），打開時再拿過來，兩個輸入欄永遠只有一份草稿。
+const BC = { on: false, paused: false, h: false }
+const huntChat = () => !!(HUNT && HUNT.on() && HUNT.HN.ai)
+const bchatOk = () => v101On() && (state === 'watch' || (!!G && !!BATTLE_ST[state] && !G.over) || (huntChat() && (state === 'town' || state === 'over')))
+function bcLabel() {
+    const w = state === 'watch', hc = BC.on && BC.h
+    $('#bchat .bctag').textContent = BC.paused ? '⏸ 聊天中・戰鬥暫停' : w ? '💬 世界聊天（觀戰繼續）' : hc && huntChat() ? '💬 聊天・自動狩獵繼續' : '💬 聊天'
+    $('#bchatX').textContent = w || hc ? '收起' : '回到戰鬥'; $('#bchatX').title = w ? '收起聊天（繼續觀戰）' : hc ? '收起聊天' : '關閉聊天並恢復戰鬥'
+    $('#bchat').classList.toggle('w', w); $('#bchat').classList.toggle('h', hc); document.body.classList.toggle('hchat', hc)
+}
+function bcHide() { // 收起聊天列（不決定要不要恢復戰鬥）；草稿放回村莊的輸入欄
+    if (!BC.on) return
+    BC.on = BC.paused = BC.h = false; const i = $('#bchatIn'); if (i.value) { $('#chatIn').value = i.value; i.value = '' }
+    i.blur(); show('#bchat', false); bcLabel(); if (chTownOn()) chRebuild()
+}
+// 自動狩獵換手時（hunt.js 呼叫）：AI 接手 → 聊天造成的暫停解除、聊天列留著；玩家接手 → 收起聊天列，手回到戰鬥；停止 → 只更新標示
+function bcHunt(why) {
+    if (!BC.on) return
+    if (why === 'take') { if (BC.h) bcHide(); return }
+    if (why === 'resume') { BC.h = true; if (BC.paused) { BC.paused = false; if (state === 'pause' && $('#pause').classList.contains('hidden') && !setOpen()) state = 'play' } }
+    bcLabel()
+}
+function openBattleChat(look) { // look：只打開來看，不叫出鍵盤
     if (BC.on || !bchatOk()) return
-    BC.on = true; BC.paused = false
-    if (state === 'play' && !(G && G.raid)) { state = 'pause'; BC.paused = true; for (const k in keys) keys[k] = false; joyStop() }
-    $('#bchat .bctag').textContent = BC.paused ? '⏸ 聊天中・戰鬥暫停' : state === 'watch' ? '💬 世界聊天（觀戰繼續）' : '💬 聊天'
+    BC.on = true; BC.paused = false; BC.h = huntChat(); for (const k in keys) keys[k] = false
+    if (state === 'play' && !(G && G.raid) && !BC.h) { state = 'pause'; BC.paused = true; joyStop() }
     // 觀戰中（v1.11.1）：聊天列放在觀戰列上方、按鈕是「收起」（觀戰不會暫停，也沒有「回到戰鬥」）
-    const w = state === 'watch'; $('#bchat').classList.toggle('w', w); $('#bchatX').textContent = w ? '收起' : '回到戰鬥'; $('#bchatX').title = w ? '收起聊天（繼續觀戰）' : '關閉聊天並恢復戰鬥'
-    if (w) watchBarH()
-    show('#bchat', true); chRebuild(); const i = $('#bchatIn'); i.value = ''; setTimeout(() => i.focus(), 30)
+    bcLabel()
+    if (state === 'watch') watchBarH()
+    const i = $('#bchatIn'), c = $('#chatIn'); i.value = c.value; c.value = ''
+    if (CT.pin) chPin(false)
+    show('#bchat', true); chRebuild(); if (look === true) return
+    if (BC.h) i.focus(); else setTimeout(() => i.focus(), 30) // 自動狩獵：在點按的當下就聚焦（從村莊輸入欄接過來時，手機鍵盤才不會收起）
 }
 function closeBattleChat() {
     if (!BC.on) return
-    BC.on = false; show('#bchat', false); const i = $('#bchatIn'); i.blur()
-    if (BC.paused && state === 'pause' && $('#pause').classList.contains('hidden') && !setOpen()) state = 'play'
-    BC.paused = false
+    const p = BC.paused; bcHide()
+    if (p && state === 'pause' && $('#pause').classList.contains('hidden') && !setOpen()) state = 'play'
 }
 // 送出只送訊息：清空輸入欄、聊天介面和暫停都留著，可以接著打下一句。只有按「回到戰鬥」才關閉聊天、恢復戰鬥（v1.1.1 實測回饋）
 function bchatSend() { const i = $('#bchatIn'); if (i.value.trim()) sendChat(i); if (BC.on && document.activeElement !== i) i.focus() }
@@ -13733,8 +13756,8 @@ function v101Hud() {
     show('#btnTownSet', on); $('#townTop').classList.toggle('v101', on)
     show('#btnSet', on); show('#btnChat', on && state !== 'watch')
 }
-// 離開戰鬥／觀戰：收起戰鬥聊天與彈幕（設定視窗也一併關閉）
-function v101Leave() { BC.on = false; BC.paused = false; show('#bchat', false); dmClear(); SETW.paused = false; show('#settings', false) }
+// 離開戰鬥／觀戰：收起戰鬥聊天與彈幕（設定視窗也一併關閉）。keep：自動狩獵的換場，打開著的聊天列原封不動
+function v101Leave(keep) { if (keep && BC.on && BC.h) bcLabel(); else bcHide(); dmClear(); SETW.paused = false; show('#settings', false) }
 function openSet() {
     if (!v101On() || setOpen()) return
     SETW.paused = false
@@ -13744,7 +13767,7 @@ function openSet() {
 function closeSet() {
     if (!setOpen()) return
     show('#settings', false); persist()
-    if (SETW.paused && state === 'pause' && $('#pause').classList.contains('hidden') && !BC.on) state = 'play'
+    if (SETW.paused && state === 'pause' && $('#pause').classList.contains('hidden') && !BC.paused) state = 'play'
     SETW.paused = false
 }
 function setPut(k, v) {
@@ -15570,7 +15593,7 @@ function enterTown(fromBattle) {
     if (PVP) PVP.town() // 競技場與稱號：進城讀一次開放狀態與自己佩戴的稱號（戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
-    chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500); refTry()
+    chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(true); v101Hud(); setTimeout(runRecover, 1500); refTry()
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
     if (fromBattle && jobOn() && G && !G.ghost && G.jobLv0 && jobRec(G.cls).lv > G.jobLv0) { const r = jobRec(G.cls), l0 = G.jobLv0; G.jobLv0 = r.lv; setTimeout(() => chatLine('sys', '', `✦ ${CLASSES[G.cls].name} JOB 等級提升：Lv ${l0} → Lv ${r.lv}！獲得技能點，點右上角的「技能」（K）到技能樹配點。`), 0) }
     if (!T.greeted && newsUnread()) setTimeout(() => chatLine('sys', '', `📜 遊戲已更新到 v${NEWS[0].v}「${NEWS[0].title}」——點右上角的「公告」看看有什麼新內容。`), 0)
@@ -16298,7 +16321,7 @@ function startGame(dgi, dfi) {
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
     if (!startGame.raid) for (const g in PG) if (g.startsWith('fx_') && g !== xg) drop([g]) // 單人出征只畫得到自己的二轉特效（團本留著，隊友的特效要用）
     initAudio(); newGame(dgi, dfi | 0); state = 'play'; PL.runs++
-    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', !!(G.raid && G.boss)); v101Leave(); v101Hud() // 團本：王一開始就在場上，血條要留著（原本這裡一律收起，團本整場都沒有王血條）
+    hideTitle(); show('#over', false); show('#pause', false); show('#town', false); show('#info', false); show('#exped', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#job', false); show('#shop', false); show('#hud', true); show('#bossbar', !!(G.raid && G.boss)); v101Leave(huntChat()); v101Hud() // 團本：王一開始就在場上，血條要留著（原本這裡一律收起，團本整場都沒有王血條）
     joyStop(); NET.acc = 9 // 馬上告訴大廳「我出征了」
     SPEC.viewers.clear(); SPEC.on = false
     if (G.raid) return // 多人團本：音樂與提示由 raid.js 處理
@@ -16357,7 +16380,7 @@ function bankRun() {
 }
 // ── 死亡復活（src/revive.js，2026-12-22 Beta）：倒下 1.6 秒後，符合資格的單人場次先停在 'revive'（戰鬥暫停、畫面照畫、還沒結算），
 //   玩家在 10 秒內決定要不要花鑽石復活；放棄、逾時 → 原本的 gameOver()。伺服器（run_revive）確認扣款與次數後才呼叫 rvApply。
-function rvEnter() { if (BC.on) closeBattleChat(); for (const k in keys) keys[k] = false; show('#pause', false); state = 'revive' }
+function rvEnter() { if (BC.on && !BC.h) closeBattleChat(); for (const k in keys) keys[k] = false; show('#pause', false); state = 'revive' }
 function rvApply() {
     if (!G || state !== 'revive') return
     const p = G.p
@@ -17884,7 +17907,7 @@ $('#btnAct').onclick = interact
 $('#btnSend').onclick = () => { sendChat(); $('#chatIn').blur() }
 $('#btnInfoClose').onclick = () => { MIR.on = false; show('#info', false) }
 $('#btnInfoX').onclick = () => { MIR.on = false; show('#info', false) } // 右上角固定的 ✕：捲到哪裡都能直接關閉
-$('#chatIn').addEventListener('focus', () => { $('#chat').classList.add('open'); chTabs(); const l = $('#chatLog'); l.scrollTop = l.scrollHeight; chSeen() }) // 打開時從最新一則開始（展開後多出的內距不會讓最後一行被切掉）
+$('#chatIn').addEventListener('focus', () => { if (BC.on) { $('#bchatIn').focus(); return } if (huntChat()) { openBattleChat(); if (BC.on) return } $('#chat').classList.add('open'); chTabs(); const l = $('#chatLog'); l.scrollTop = l.scrollHeight; chSeen() }) // 打開時從最新一則開始（展開後多出的內距不會讓最後一行被切掉）
 $('#chatIn').addEventListener('blur', () => { if (CT.pin) return; $('#chat').classList.remove('open'); const l = $('#chatLog'); l.scrollTop = l.scrollHeight; chatNew(l, false) })
 $('#nameIn').value = save.name
 if ('ontouchstart' in window) $('#chatIn').placeholder = '點此聊天（公開頻道）'
@@ -17931,19 +17954,20 @@ window.addEventListener('keydown', (e) => {
             if (e.isComposing || e.keyCode === 229) return
             e.preventDefault()
             if (e.target.id === 'chatIn') { sendChat(); e.target.blur() } else if (e.target.id === 'bchatIn') bchatSend(); else if (e.target.id === 'lgName') { if (LG.submit) LG.submit() } else if (e.target.id === 'crName') { if (CR.submit) CR.submit() } else if (e.target.id === 'nameIn') oldStart()
-        } else if (e.code === 'Escape') e.target.blur() // 戰鬥聊天的輸入框也只是收起輸入，不會恢復戰鬥
+        } else if (e.code === 'Escape' && !e.isComposing && e.keyCode !== 229) e.target.blur() // 戰鬥聊天的輸入框也只是收起輸入，不會恢復戰鬥；選字中的 Esc 是取消選字，不離開輸入欄
         return
     }
+    if (BC.on && e.target && e.target.closest && e.target.closest('#bchat')) return // 用 Tab 移到聊天列的按鈕上：按鍵歸按鈕，不觸發遊戲
     if (Q.dlg) { Q.key(e); return }
     if (state === 'create') { if (e.code === 'Escape') crBack(); else if (e.code === 'KeyM') setMute(!save.mute); else if (e.code === 'KeyV' && !e.repeat && window.OL_VOICE) window.OL_VOICE.key(); return } // 職業公會裡語音照常：V 鍵開關麥克風
     if (setOpen()) { if (e.code === 'Escape' || e.code === 'KeyO') closeSet(); else if (e.code === 'KeyM') setMute(!save.mute); return } // 設定視窗開著：只處理關閉與靜音
     if (e.code === 'KeyO' && !e.repeat && v101On() && (state === 'town' ? !townBusy() : state === 'watch' || (!!G && !!BATTLE_ST[state]))) { openSet(); return }
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && BC.on) { e.preventDefault(); $('#bchatIn').focus(); return } // 聊天開著但輸入欄收起了：Enter 回到輸入欄
-    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && (state === 'play' || state === 'watch' || (state === 'pause' && !$('#pause').classList.contains('hidden'))) && bchatOk()) { e.preventDefault(); openBattleChat(); return }
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && (state === 'play' || state === 'watch' || (state === 'pause' && !$('#pause').classList.contains('hidden')) || (huntChat() && (state === 'levelup' || state === 'chest' || state === 'wheel' || state === 'over'))) && bchatOk()) { e.preventDefault(); openBattleChat(); return }
     keys[e.code] = true
     if (PVP && PVP.live()) { PVP.key(e); if (e.code === 'KeyM') setMute(!save.mute); if (e.code.startsWith('Arrow')) e.preventDefault(); return } // 競技場戰鬥／回放中：只有移動、閃避、離開回放
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
-    if (BC.on && (e.code === 'Escape' || e.code === 'KeyP')) return // 戰鬥聊天開著：Esc／P 不關聊天、不切換暫停（只有「回到戰鬥」會）
+    if (BC.on && state !== 'town' && (e.code === 'Escape' || e.code === 'KeyP')) return // 戰鬥聊天開著：Esc／P 不關聊天、不切換暫停（只有「回到戰鬥」會）
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
     if (state === 'watch' && (e.code === 'Escape' || e.code === 'KeyE')) { watchStop(''); return }
     if (e.code === 'KeyM') setMute(!save.mute)
@@ -18039,8 +18063,11 @@ function flickChk(now) {
     p.fa = Math.atan2(by, bx); dash()
 }
 for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(t, touchSync, { capture: true, passive: true })
+// 自動狩獵中正在打字時點戰場：這一下只收起鍵盤，不算玩家接手（再點一次才是搖桿）
+const bcTap = () => { const i = $('#bchatIn'); if (!BC.h || document.activeElement !== i) return false; i.blur(); return true }
 cv.addEventListener('touchstart', (e) => {
     touchMode = true
+    if (bcTap()) return
     const ae = document.activeElement; if (ae && ae.tagName === 'INPUT') ae.blur()
     const t = e.changedTouches[0]
     // 戰鬥中一根手指按著搖桿時，另一根手指點一下戰場＝翻滾（2026-12-19 封測回饋：手機不必伸到右下角找按鈕，直向、橫向都一樣）
@@ -18051,6 +18078,7 @@ cv.addEventListener('touchstart', (e) => {
 cv.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' && hasTouch) return // 觸控交給上面的 Touch 事件
     touchMode = e.pointerType !== 'mouse'
+    if (bcTap()) return
     const ae = document.activeElement; if (ae && ae.tagName === 'INPUT') ae.blur()
     if (!joyOK() || (joy.on && joy.touch)) return
     joyStart(e.pointerId, e.clientX, e.clientY, false) // 滑鼠只有一個指標：若上一次的放開事件遺失，這裡直接重新開始
@@ -18071,7 +18099,7 @@ window.addEventListener('pagehide', () => { joyStop(); ckSave() })
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
 // 例外名單裡的元素要自己能點：觸控的 touchstart／touchend 被取消時，手機瀏覽器不會產生 click（團本選卡曾因此在手機上點不動，只能等時間到自動選）
-const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards, #vcd, #vcp, #chud, #arBar, #arEnd, #arDash, #arQuit')) e.preventDefault() }
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, #bcLog, .win, #tip, #create, #raidCards, #vcd, #vcp, #chud, #arBar, #arEnd, #arDash, #arQuit')) e.preventDefault() }
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
@@ -21958,7 +21986,7 @@ async function rsFire(known) {
     }
     if (back) { // 不重啟了：恢復原狀
         RS.firing = false; show('#rsBlock', false)
-        if (held && state === 'pause' && $('#pause').classList.contains('hidden') && !BC.on && !setOpen()) state = 'play'
+        if (held && state === 'pause' && $('#pause').classList.contains('hidden') && !BC.paused && !setOpen()) state = 'play'
         rsApply(back); RS.timer = setTimeout(rsPoll, 15000); return
     }
     try {
@@ -22476,7 +22504,7 @@ Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) 
 // 自動狩獵（src/hunt.js，排在這支前面載入）：把它需要的東西交過去
 if (window.OL_HUNT_MK) try {
     HUNT = window.OL_HUNT_MK({ persist, tf: TFC ? { on: () => !!TFS.on, want: tfWant, pick: () => { const k = tfPickGet(); return k && tfHas(k) ? k : '' }, sc: tfScrolls, name: (k) => (FORMS[k] ? FORMS[k].name : ''), key: tfNewKey, done: (r) => { if (r && r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() } if (r && 'tw' in r) TFS.tw = r.tw || null } } : null, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
-        VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear })
+        VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear, chat: bcHunt })
     HUNT.init(); window.__game.HUNT = HUNT
     if (window.OL_HUNTLP_MK) try {
         HUNTLP = window.OL_HUNTLP_MK({ H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, WH, whSkip, whClose, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, bagN: BAG_N, bagCount, potUsed,

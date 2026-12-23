@@ -461,12 +461,12 @@ window.OL_HUNT_MK = (E) => {
         if (HN.ai && !E.G.over && !E.G.p.dead) { HN.runSecs += dt; if (E.state === 'play') steer(dt) }
         if ((HN.acc += dt) >= 0.5) { HN.acc = 0; hud() }
     }
-    function takeover() { if (!HN.on || !HN.ai) return; HN.ai = false; AI.mx = AI.my = 0; banner('已接手操作'); tone(660, 0.08, 'triangle', 0.06); hud() }
-    function resume() { if (!HN.on || HN.ai || !battle() || E.G.over) return; HN.ai = true; aiReset(cfg().st); banner('自動狩獵繼續'); tone(880, 0.08, 'triangle', 0.06); hud() }
+    function takeover() { if (!HN.on || !HN.ai) return; HN.ai = false; AI.mx = AI.my = 0; E.chat('take'); banner('已接手操作'); tone(660, 0.08, 'triangle', 0.06); hud() }
+    function resume() { if (!HN.on || HN.ai || !battle() || E.G.over) return; HN.ai = true; aiReset(cfg().st); E.chat('resume'); banner('自動狩獵繼續'); tone(880, 0.08, 'triangle', 0.06); hud() }
     function stop(why, quiet) {
         if (!HN.on) return
         const secs = Math.floor((Date.now() - HN.t0) / 1000)
-        HN.on = false; HN.ai = false; HN.next = 0; HN.pre = null; HN.why = why; wake(false)
+        HN.on = false; HN.ai = false; HN.next = 0; HN.pre = null; HN.why = why; wake(false); E.chat('stop')
         HN.end = { why, runs: HN.runs, wins: HN.wins, secs, at: Date.now() }
         hud(); if (!quiet) endShow()
         if (typeof chatLine === 'function') chatLine('sys', '', `🤖 自動狩獵已停止：${WHY[why] || '已停止'}（${HN.end.runs} 場・${mmss(secs)}）`, null, 'sys')

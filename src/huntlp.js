@@ -91,7 +91,7 @@ window.OL_HUNTLP_MK = (E) => {
         if (active()) kick(document.hidden ? 1000 : 500)
         if (L.on && !document.hidden) { E.netTick(1); if (!L.run) paint() }
     }
-    for (const t of ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'wheel']) window.addEventListener(t, () => { L.act = now() }, { capture: true, passive: true })
+    for (const t of ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'input', 'wheel']) window.addEventListener(t, () => { L.act = now() }, { capture: true, passive: true })
     // 低耗能畫面開著時，按鍵不傳進遊戲（方向鍵會被當成「玩家接手」）；Enter、空白、Esc＝返回
     window.addEventListener('keydown', (e) => { if (!L.on) return; e.stopImmediatePropagation(); if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) leave() } }, true)
     document.addEventListener('visibilitychange', () => {
