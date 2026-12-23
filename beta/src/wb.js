@@ -709,8 +709,9 @@
             if (B.dive && B.t > B.dive.t0 + 1.2 && B.t < B.dive.at + 1.8) return // 俯衝中：由 top() 畫掠過戰場的古龍
             c.imageSmoothingEnabled = false
             const y = BY - P.z, s = SC * (1 - clamp(P.z / 2600, 0, 0.14))
-            dragon(c, BX, y, s)
-            if (P.white > 0 || P.glow > 0.05) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(0.85, P.white * 0.6 + P.glow * 0.3); dragon(c, BX, y, s); c.restore() }
+            const see = B.ended || B.cin ? 1 : E.tgSee(P, BX, y, 150, 300) // 身體擋住預警、玩家又在附近：變半透明
+            c.globalAlpha = see; dragon(c, BX, y, s); c.globalAlpha = 1
+            if (P.white > 0 || P.glow > 0.05) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(0.85, P.white * 0.6 + P.glow * 0.3) * see; dragon(c, BX, y, s); c.restore() }
             // 心臟
             const S = B.S
             if (S && S.ht > 0) { const hx = BX, hy = y - 105, r = 30 + Math.sin(E.G.t * 8) * 6; c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(hx, hy, 2, hx, hy, r * 2.4); g.addColorStop(0, 'rgba(255,240,220,0.95)'); g.addColorStop(0.3, 'rgba(255,70,50,0.8)'); g.addColorStop(1, 'rgba(255,0,0,0)'); c.fillStyle = g; c.fillRect(hx - r * 3, hy - r * 3, r * 6, r * 6); c.globalCompositeOperation = 'source-over' }
@@ -744,17 +745,15 @@
         //   嘴、古龍的朝向（poseTick 依火焰角度選 8 方向）、火焰、傷害範圍用同一個角度
         function breathDraw(c, br, t) {
             const G = E.G, u = (B.t - br.t0) / br.dur, M = mouth()
-            if (u < 0) { // 蓄力：嘴邊聚火，光越來越亮；旋轉噴火另外在地上畫出整圈範圍與旋轉方向
+            if (u < 0) { // 蓄力：嘴邊聚火，光越來越亮（旋轉噴火的整圈範圍與旋轉方向畫在地面層：groundWarn）
                 const k = clamp(1 + u * br.dur / br.warn, 0, 1)
                 glow(c, M[0], M[1], 70 + 110 * k, 0.35 + 0.5 * k); glow(c, M[0], M[1], 26 + 20 * k, 0.6 + 0.4 * k, 'w')
                 fxd(c, 'charge', k * 11.99, M[0], M[1], 1.2 + 0.9 * k, null, 0, 1, true)
-                if (br.spin) spinWarn(c, br, br.a0, 0.35 + 0.45 * k, t)
                 return
             }
             if (u > 1) return
             if (!br.snd) { br.snd = 1; E.sfx('wb-breath', 1, 0); if (br.spin) later(2.3, () => E.sfx('wb-breath', 0.9, 0)) }
             const a = lerp(br.a0, br.a1, u), ca = Math.cos(a), sa = Math.sin(a), ex = br.x + ca * br.R, ey = br.y + sa * br.R * D.YS
-            if (br.spin) spinWarn(c, br, a, 0.3, t)
             // 地上：判定範圍（扇形）的熱光
             c.save(); c.translate(br.x, br.y); c.scale(1, D.YS); c.globalCompositeOperation = 'lighter'
             const g = c.createRadialGradient(0, 0, 20, 0, 0, br.R); g.addColorStop(0, 'rgba(255,170,90,0.45)'); g.addColorStop(0.3, 'rgba(255,100,40,0.38)'); g.addColorStop(0.8, 'rgba(210,30,20,0.3)'); g.addColorStop(1, 'rgba(120,0,0,0)')
@@ -774,6 +773,17 @@
             // 掃過的地方：地火（短）＋焦痕（長）；只是畫面，沒有傷害
             br.resT -= 1 / 60; if (br.resT <= 0) { br.resT = br.spin ? 0.09 : 0.12; const r = br.R * (0.3 + 0.62 * Math.random()), an = a + (Math.random() - 0.5) * br.w, gx = br.x + Math.cos(an) * r, gy = br.y + Math.sin(an) * r * D.YS; vfx('gfire', gx, gy, { gr: 1, life: 2.2 + Math.random(), sx: 1 + Math.random() * 0.7, t: Math.random() * 0.4, lt: 90, la: 0.35, ly: 30 }); if (Math.random() < 0.6) vfx('scorch', gx, gy, { gr: 1, life: 7, sx: 1.8 + Math.random() }) }
             const pp = G.p; if (ed(pp.x, pp.y, br.x, br.y) < br.R + 200) G.shake = Math.max(G.shake, br.spin ? 5 : 3.5)
+        }
+        // 地面層的預警與站位圈（ground 的最後；在古龍與玩家底下）：旋轉噴火的範圍、鎮龍弩的圈、崩落的邊緣
+        function groundWarn(c, t) {
+            const S = B.S, br = B.breath
+            c.imageSmoothingEnabled = true
+            if (br && br.spin) { const u = (B.t - br.t0) / br.dur; if (u < 0) spinWarn(c, br, br.a0, 0.35 + 0.45 * clamp(1 + u * br.dur / br.warn, 0, 1), t); else if (u <= 1) spinWarn(c, br, lerp(br.a0, br.a1, u), 0.3, t) }
+            if (S && S.st === ST.FIGHT && S.m === 'a' && S.bz) for (let i = 0; i < 4; i++) { const z = D.BZ[i], v = S.bz[i] / 100
+                c.save(); c.translate(z[0], z[1]); c.scale(1, D.YS); c.strokeStyle = v >= 1 ? 'rgba(160,230,255,0.95)' : 'rgba(110,200,255,0.75)'; c.lineWidth = 4; c.setLineDash(v >= 1 ? [] : [14, 10]); c.lineDashOffset = -t * 30; c.beginPath(); c.arc(0, 0, D.BZR, 0, TAU); c.stroke(); c.setLineDash([]); c.fillStyle = `rgba(110,200,255,${0.1 + 0.2 * v})`; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, D.BZR, -Math.PI / 2, -Math.PI / 2 + TAU * v); c.closePath(); c.fill(); c.restore() }
+            // 第三階段：崩落的邊緣
+            if (B.R < D.R) { c.save(); c.scale(1, D.YS); c.strokeStyle = `rgba(255,70,40,${0.55 + 0.25 * Math.sin(t * 5)})`; c.lineWidth = 6; c.beginPath(); c.arc(0, 0, B.R, 0, TAU); c.stroke(); c.fillStyle = 'rgba(160,10,10,0.2)'; c.beginPath(); c.arc(0, 0, D.R + 80, 0, TAU); c.arc(0, 0, B.R, 0, TAU, true); c.fill(); c.restore() }
+            c.imageSmoothingEnabled = false
         }
         // 旋轉噴火的地面預警：整圈範圍的虛線圈、旋轉方向的箭頭、火焰接下來 0.6 秒會掃到的地方
         function spinWarn(c, br, a, al, t) {
@@ -826,7 +836,6 @@
             if (S && S.st === ST.FIGHT) {
                 c.imageSmoothingEnabled = true
                 if (S.m === 'a' && S.bz) for (let i = 0; i < 4; i++) { const z = D.BZ[i], v = S.bz[i] / 100
-                    c.save(); c.translate(z[0], z[1]); c.scale(1, D.YS); c.strokeStyle = v >= 1 ? 'rgba(160,230,255,0.95)' : 'rgba(110,200,255,0.75)'; c.lineWidth = 4; c.setLineDash(v >= 1 ? [] : [14, 10]); c.lineDashOffset = -t * 30; c.beginPath(); c.arc(0, 0, D.BZR, 0, TAU); c.stroke(); c.setLineDash([]); c.fillStyle = `rgba(110,200,255,${0.1 + 0.2 * v})`; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, D.BZR, -Math.PI / 2, -Math.PI / 2 + TAU * v); c.closePath(); c.fill(); c.restore()
                     if (v > 0.02) { const P = B.pose, tx = BX, ty = BY - P.z - 180; c.strokeStyle = v >= 1 ? '#e8f6ff' : `rgba(190,220,240,${0.35 + 0.5 * v})`; c.lineWidth = v >= 1 ? 5 : 3; c.setLineDash([9, 6]); c.beginPath(); c.moveTo(z[0], z[1] - 54); c.lineTo(lerp(z[0], tx, v), lerp(z[1] - 54, ty, v)); c.stroke(); c.setLineDash([]) }
                     c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000c'; const tx2 = v >= 1 ? '已充滿' : `鎮龍弩 ${Math.round(v * 100)}%（需 ${S.bn} 人）`; c.strokeText(tx2, z[0], z[1] - 96); c.fillStyle = '#bfe4ff'; c.fillText(tx2, z[0], z[1] - 96) }
                 if (B.judge) { const left = B.judge.at - B.t; if (left < -1) B.judge = null; else if (left > 0) { c.fillStyle = `rgba(255,0,0,${0.12 + 0.1 * Math.sin(t * 10)})`; c.fillRect(L, T, vw, vh); c.font = `bold 30px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000c'; c.strokeText('血月審判 ' + Math.ceil(left), cx, T + vh * 0.24); c.fillStyle = '#ff5a4a'; c.fillText('血月審判 ' + Math.ceil(left), cx, T + vh * 0.24) } }
@@ -836,8 +845,6 @@
             // 自己的狀態文字
             c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'
             if (p.dead && !B.ended) { const tx = B.camp ? '正在退回營地…' : '倒地：任何人靠近 3 秒就能救起你'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(tx, p.x, p.y - 70); c.fillStyle = '#ff9a7a'; c.fillText(tx, p.x, p.y - 70) }
-            // 第三階段：崩落的邊緣
-            if (B.R < D.R) { c.save(); c.scale(1, D.YS); c.strokeStyle = `rgba(255,70,40,${0.55 + 0.25 * Math.sin(t * 5)})`; c.lineWidth = 6; c.beginPath(); c.arc(0, 0, B.R, 0, TAU); c.stroke(); c.fillStyle = 'rgba(160,10,10,0.2)'; c.beginPath(); c.arc(0, 0, D.R + 80, 0, TAU); c.arc(0, 0, B.R, 0, TAU, true); c.fill(); c.restore() }
             cinDraw(c, L, T, vw, vh, cx, cy, t)
             trDraw(c, T, vh, vw, cx)
             endDraw(c, L, T, vw, vh, cx, cy, t)
@@ -961,6 +968,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             fxList(c, B.gfx)
             for (const o of D.OBS) { const r = o[2]; c.fillStyle = 'rgba(0,0,0,0.42)'; c.beginPath(); c.ellipse(o[0] + r * 0.25, o[1] + 4, r * 1.25, r * D.YS * 1.1, 0, 0, TAU); c.fill() }
             for (const q of D.PIL) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(q[0], q[1] + 44, 60, 30, 0, 0, TAU); c.fill() }
+            groundWarn(c, t)
         }
         function list(dl) {
             if (!B) return

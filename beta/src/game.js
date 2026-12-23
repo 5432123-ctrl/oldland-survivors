@@ -1988,7 +1988,7 @@ function c4Crev(x, y, a, dmg, off, quiet) {
         const p = G.p; if (!p.dead && inLine(x0, y0, a, E.len, E.w)) { const h0 = p.hp; hurtPlayer(dmg, 'env'); if (p.hp < h0) c4Frost(E.fr) }
     } })
 }
-// 暴風雪（3:55／新節奏 3:15 起約 30 秒）：不在熱源旁時寒氣持續累積，畫面被風雪遮住一部分（預警的外框照樣畫在最上層）
+// 暴風雪（3:55／新節奏 3:15 起約 30 秒）：不在熱源旁時寒氣持續累積，畫面被風雪遮住一部分（霧是半透明的，地上的預警照樣看得到）
 function c4Blizzard(s = 30) { if (!G.c4) return; G.c4.bliz = s; banner('暴風雪來襲：到火源旁取暖！'); tone(90, 2.5, 'sawtooth', 0.03, 40) }
 
 // ───────────────────────── 內容：怪潮、事件、難度 ─────────────────────────
@@ -2097,7 +2097,7 @@ function c4Screen(p) {
         if (bk > 0.3 && i % 3 === 0) { ctx.globalAlpha = 0.25 * bk; ctx.fillRect(x - wind * 0.06, y - 4, 1, 8) }
     }
     ctx.globalAlpha = 1
-    // 招牌技的畫面演出（fcine：g 0 凜冬審判／1 熔爐噴發／2 暴風雪之矛／3 霜火天裂）：蓄力時畫面四周變暗、出手時一閃（預警輪廓畫在這上面，不會被蓋住）
+    // 招牌技的畫面演出（fcine：g 0 凜冬審判／1 熔爐噴發／2 暴風雪之矛／3 霜火天裂）：蓄力時畫面四周變暗、出手時一閃（只壓暗畫面邊緣）
     for (const f of G.fx) if (f.type === 'fcine') {
         if (f.t < f.hold) { const u = f.t / f.hold, a = (f.g === 1 ? 0.45 : 0.75) * Math.min(1, u * 1.5), g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.hypot(W, H) * 0.6); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, f.g === 1 ? `rgba(60,10,0,${a})` : `rgba(5,15,40,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H) }
         else { const v = (f.t - f.hold) / Math.max(0.1, f.life - f.hold), a = (1 - v) * (1 - v) * (f.g === 1 ? 0.3 : 0.5); ctx.fillStyle = f.g === 1 ? `rgba(255,170,80,${a})` : f.g === 3 ? `rgba(255,240,220,${a})` : `rgba(235,248,255,${a})`; ctx.fillRect(0, 0, W, H) }
@@ -3975,6 +3975,27 @@ function b2Sep(e, p, side) {
     if (side) { p.x += dx * k; p.y += dy * k / 1.6 } else { e.x -= dx * k; e.y -= dy * k / 1.6 }
 }
 function b2Hide(e) { const p = G.p, S = SPR[e.d.spr]; if (!S) return false; const k = S.s * e.scale, y = e.y - (e.z || 0); return p.y < e.y && p.y > y - S.ay * k * 0.9 && Math.abs(p.x - e.x) < S.cell * k * 0.3 } // 玩家站在王的圖後面（被擋住）
+// 大型王擋住預警：王的圖後面有還沒判定的預警（或安全區），而且玩家就在附近要看它 → 王淡到 TGSEE.al（漸進，不閃爍）。只影響畫面。
+//   o：記住目前透明度的物件（o.tgA／o.tgT）；x、y：畫圖的腳底位置；hw、h：身體的半寬與高度。每幀最多 9 點 × 預警數，只算大型王
+const TGSEE = { al: 0.55, minH: 150, near: 170, spd: 7 }
+function tgSee(o, x, y, hw, h) {
+    const p = G.p, now = performance.now(), dt = Math.min(0.1, (now - (o.tgT || now)) / 1000); o.tgT = now
+    let hit = false
+    if (G.telegraphs.length && h >= TGSEE.minH && Math.abs(p.x - x) < hw + TGSEE.near && p.y < y + TGSEE.near && p.y > y - h - TGSEE.near)
+        for (const t of G.telegraphs) { if (t.t >= t.life) continue; for (let i = 0; i < 9 && !hit; i++) hit = tgHitAt(t, x + (i % 3 - 1) * hw * 0.8, y - h * (0.2 + 0.35 * ((i / 3) | 0))); if (hit) break }
+    const a = o.tgA === undefined ? 1 : o.tgA, to = hit ? TGSEE.al : 1
+    return (o.tgA = Math.abs(to - a) < 0.01 ? to : a + (to - a) * Math.min(1, dt * TGSEE.spd))
+}
+// 怪群擋住預警：站在預警上的一般怪越多越淡（TGCROWD.n0 隻以下不變，n1 隻以上淡到 al）；離開預警就恢復。精英與王不套用。只影響畫面。每幀一次，只算畫面內的怪
+const TGCROWD = { n0: 10, n1: 36, al: 0.28, spd: 9 }
+let tgcT = 0
+function tgCrowd(list) {
+    const now = performance.now(), k = Math.min(1, Math.min(0.1, (now - tgcT) / 1000) * TGCROWD.spd), T = G.telegraphs; tgcT = now
+    let n = 0
+    for (const e of list) { if (e.d.boss || e.elite || !e.d.spr) continue; e.tgIn = false; for (const t of T) if (t.t < t.life && (tgHitAt(t, e.x, e.y) || tgHitAt(t, e.x, e.y - 26))) { e.tgIn = true; n++; break } }
+    const to = 1 - (1 - TGCROWD.al) * clamp((n - TGCROWD.n0) / (TGCROWD.n1 - TGCROWD.n0), 0, 1)
+    for (const e of list) { if (e.d.boss || e.elite || !e.d.spr) continue; const a = e.tgA === undefined ? 1 : e.tgA, g = e.tgIn ? to : 1; if (a !== g) e.tgA = Math.abs(g - a) < 0.02 ? g : a + (g - a) * k }
+}
 function b2Block(p) { if (p.dashT > 0 || p.dead) return; for (const e of G.bodies) if (e.hp > 0 && !e.ghost) b2Sep(e, p, 1) }
 function b2Tick(dt) {
     if (G.bodies.some((e) => !(e.hp > 0))) G.bodies = G.bodies.filter((e) => e.hp > 0)
@@ -8605,7 +8626,7 @@ function drawGraves() {
 }
 // 小王的狀態：虛弱（drawWeak）、奧術風暴的打斷進度、斷罪一擊的準星、罪印
 const mbVu = (o) => (G.ghost ? !!(G.boss && G.boss.vu) : o.vuln > 0)
-function mbUnder(o) {
+function mbAim(o) { // 地面層（render 在預警外框之前呼叫）
     const a = !G.ghost && o.mb && o.mb.act
     if (a && FMB.cfg[o.d.mb]) FMB.under(o, a)
     if (a && a.k === 'judge' && !a.lk) { // 準星：跟著玩家的紅色十字
@@ -8874,7 +8895,7 @@ function kxAxe(e, m, a) {
 }
 function kxJudge(e, m, a, dt) {
     const J = KX.judge, p = G.p
-    if (!a.lk) { // 瞄準：準星跟著玩家（畫在 mbUnder），時間到才鎖定
+    if (!a.lk) { // 瞄準：準星跟著玩家（畫在 mbAim），時間到才鎖定
         a.rx += (p.x - a.rx) * Math.min(1, dt * 7); a.ry += (p.y - a.ry) * Math.min(1, dt * 7); e.dir = dirOf(p.x - e.x, p.y - e.y)
         if (a.t >= a.tw) kxLock(e, m, a)
         return
@@ -9242,7 +9263,7 @@ function fkDbg(e) { const m = e.fk; if (G.bd && BD.dbg && m) bdDbg('🧪 ' + m.P
 
 // ── 第三章的特效。地面層（怪物底下，k3Ground）：斷頭台的格子、槍陣、箭雨落地、王威的衝擊波、罪印的爆炸、放射裂痕
 //   上層（k3Air）：飛斧、落下的斷頭刃與箭、罪印的印記、處刑人頭上的血條（兩隻王同時在場時）、處刑人的對話泡泡
-//   畫面（k3Screen）：招牌技的畫面四周變暗（斷頭台：暗紅、王威：琥珀）；畫在預警輪廓底下、只壓暗畫面邊緣（不遮預警、安全區與角色）
+//   畫面（k3Screen）：招牌技的畫面四周變暗（斷頭台：暗紅、王威：琥珀）；只壓暗畫面邊緣（不遮預警、安全區與角色）
 //   觀戰端也一樣（FX_TYPES 有登記；需要王的狀態的部分只在自己的畫面畫）。精簡特效（QL.lite）時粒子減半、不畫刀痕
 const k3Rr = (f, i) => { const s = Math.sin((f.seed + i * 12.9898) * 78.233) * 43758.5453; return s - Math.floor(s) }
 const K3FX = {
@@ -18841,6 +18862,8 @@ function render() {
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     baGround()
     if (G.dg.id === 'castle') k3Ground() // 第三章：斷頭台、槍陣、箭雨、王威、罪印、裂痕（地面層）
+    for (const e of G.enemies) if (e.mb && e.hp > 0) mbAim(e) // 小王的瞄準（準星、瞄準線）：也是地面預警
+    drawTgEdges() // 預警的外框與進度線：地面層的最後一筆（蓋過地面特效，在影子、掉落物、角色與怪物底下）
     // shadows
     ctx.imageSmoothingEnabled = true
     // 精簡特效（2026-12-16）：一般怪物不畫影子（300 隻怪就是每幀 300 次貼圖，約佔繪圖的一半）；精英、王、團本王照畫
@@ -18896,6 +18919,7 @@ function render() {
     // y-sorted entities
     drawList.length = 0
     for (const e of G.enemies) { if (e.x < L - 150 || e.x > L + vw + 150 || e.y < T - 60 || e.y > T + vh + 260) continue; drawList.push(e) }
+    tgCrowd(drawList) // 怪群擋住預警時變淡（這時清單裡只有怪）
     // 死亡動畫：精簡特效時一般怪物只畫最新的 12 具（王、精英的死亡演出 L > 1 照畫）
     for (let i = 0, cs = G.corpses, i0 = QL.lite ? cs.length - 12 : 0; i < cs.length; i++) if (i >= i0 || cs[i].L > 1) drawList.push(cs[i])
     const c0x = Math.floor((L - 200) / CHUNK), c1x = Math.floor((L + vw + 200) / CHUNK), c0y = Math.floor((T - 100) / CHUNK), c1y = Math.floor((T + vh + 320) / CHUNK)
@@ -18921,19 +18945,20 @@ function render() {
             else if (o.state === 'recover') { act = 'attack'; fr = Math.min(na - 1, half + Math.floor(o.stT / (0.5 / (na - half)))) }
             else if (o.atk > 0) { act = 'attack'; fr = Math.min(na - 1, Math.floor((1 - o.atk / 0.4) * na)) }
             else if (o.freeze > 0) { act = 'idle'; fr = 0 }
-            if (d.raid) MPB().under(o); else if (d.ai === 'lich') lichUnder(o); else if (d.ai === 'fking') fkUnder(o); else if (d.ai === 'fgiant') fgUnder(o); else if (d.mb) mbUnder(o); else if (d.boss) lordUnder(o)
+            if (d.raid) MPB().under(o); else if (d.ai === 'lich') lichUnder(o); else if (d.ai === 'fking') fkUnder(o); else if (d.ai === 'fgiant') fgUnder(o); else if (d.boss && !d.mb) lordUnder(o)
             if (d.banner) bannerAura(o); else if (o.bnr > G.t) { ctx.fillStyle = 'rgba(170,90,255,0.26)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.3, o.r * 0.55, 0, 0, TAU); ctx.fill() } // 詛咒軍旗：旗手腳下的光環範圍、被強化的怪腳下的紫光
             if (d.guard && !G.ghost) shieldArc(o)
             if (o.fren > 0) { ctx.fillStyle = 'rgba(255,70,40,0.3)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.35, o.r * 0.6, 0, 0, TAU); ctx.fill() } // 國王號令：被激勵的部下
             if (o.elite) { ctx.fillStyle = 'rgba(255,60,40,0.35)'; ctx.beginPath(); ctx.ellipse(o.x, o.y, o.r * 1.6, o.r * 0.7, 0, 0, TAU); ctx.fill() }
             const ocl = o.body && !G.ghost && b2Hide(o) // 第三、四章：放大的王擋住站在牠後面的玩家 → 王半透明（同地圖物件）
-            if (ocl) ctx.globalAlpha = 0.45
+            const sp = SPR[d.spr], see = d.boss ? tgSee(o, o.x, o.y - (o.z || 0), sp.cell * sp.s * o.scale * 0.3, sp.ay * sp.s * o.scale * 0.9) : o.elite || o.tgA === undefined ? 1 : o.tgA, bal = ocl ? Math.min(0.45, see) : see // 大型王（tgSee）、怪群（tgCrowd）擋住預警時也變半透明
+            if (bal < 1) ctx.globalAlpha = bal
             drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale)
             if (bs && o.hurt > 0 && !(o.stun > 0)) { // 命中閃光：每 KFLASH.cd 秒最多一次，連續命中時不會一直發白、蓋掉出招動作
                 if (!(o.at - o.hfA < KFLASH.cd)) o.hfA = o.at
-                if (o.at - o.hfA < KFLASH.t) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = KFLASH.al * (ocl ? 0.45 : 1); drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' }
+                if (o.at - o.hfA < KFLASH.t) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = KFLASH.al * bal; drawSpr(d.spr, act, o.dir, fr, o.x, o.y - (o.z || 0), o.scale); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' }
             }
-            if (ocl) ctx.globalAlpha = 1
+            if (bal < 1) ctx.globalAlpha = 1
             if (d.raid) MPB().over(o); else if (d.ai === 'lich') lichOver(o); else if (d.ai === 'fking') fkOver(o); else if (d.ai === 'fgiant') fgOver(o); else if (d.mb) mbOver(o); else if (d.boss) lordOver(o)
             if (o.burn > 0 || o.slow > 0 || o.freeze > 0) ctx.imageSmoothingEnabled = true
             if (o.burn > 0) { // 燃燒中
@@ -19039,10 +19064,8 @@ function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     const night = Math.min(0.42, F.sky0 + (ph(G.t) / 600) * (0.42 - F.sky0))
     if (night > 0.01) { ctx.fillStyle = `rgba(${F.sky},${night})`; ctx.fillRect(0, 0, cv.width, cv.height) }
-    if (G.dg.c4) { c4Screen(p); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第四章：飄雪、暴風雪、極光、熔爐的光、寒氣的畫面邊緣（預警輪廓仍畫在它上面）
-    if (G.dg.id === 'castle') { k3Screen(); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第三章：招牌技的畫面四周變暗（預警輪廓仍畫在它上面）
-    // 預警的輪廓與「填滿進度」疊在怪物與夜色上面：怪群再密、夜色再深都看得到危險範圍、方向與爆發時機
-    if (G.telegraphs.length) { ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-T * z)); drawTgEdges(); ctx.setTransform(1, 0, 0, 1, 0, 0) }
+    if (G.dg.c4) { c4Screen(p); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第四章：飄雪、暴風雪、極光、熔爐的光、寒氣的畫面邊緣
+    if (G.dg.id === 'castle') { k3Screen(); ctx.setTransform(1, 0, 0, 1, 0, 0) } // 第三章：招牌技的畫面四周變暗
     meArrow(p, L, T, z)
     if (F.amb) drawAmbient(F.amb, G.t, p.x)
     if (G.say) { // 霸王的戰術對話：沿用城鎮的對話泡泡；夾在畫面內，避開上方的血條與下方的操作區
@@ -19228,8 +19251,10 @@ function drawSoulBurst(f, k) {
     }
     ctx.restore()
 }
-// 繪製層級：地圖 → 預警填色（drawTgShape／預警圈，畫在怪物底下）→ 玩家與怪物 → 預警輪廓（這裡）→ 介面。
-// 只畫線不畫填色（不蓋住怪物）：外緣一道暗邊＋亮邊、目前填滿到哪裡的進度線，爆發前 0.22 秒整圈閃白。每個預警幾筆線，成本很低。
+// 繪製層級（2026-12-23 創辦人指示）：地圖 → 預警填色（drawTgShape／預警圈）→ 地面特效 → 預警外框（這裡）→ 影子、掉落物 → 玩家與怪物 → 攻擊特效 → 夜色 → 介面。
+//   地面預警一律在角色與怪物底下（踩在上面，不是浮在空中）：新的預警用 tgAdd，或畫在 MPB().ground／mbAim，不要畫在 top()／Air 這些上層。
+//   大型王的身體擋住預警時由 tgSee 把王變半透明，不是把預警畫到王身上。
+// 只畫線不畫填色：外緣一道暗邊＋亮邊、目前填滿到哪裡的進度線，爆發前 0.22 秒整圈閃白。每個預警幾筆線，成本很低。
 function drawTgEdges() {
     if (!G.telegraphs.length) return
     ctx.save(); ctx.lineJoin = 'round'
@@ -19397,7 +19422,7 @@ function drawSprFx(f) {
     const k = f.t / f.life
     const al = f.al || 1 // al：整體透明度（罩在角色身上的聖盾要看得到人）
     if (f.fade) ctx.globalAlpha = al * (f.fade > 1 ? Math.min(1, (f.life - f.t) / 0.3) : k > 0.6 ? (1 - k) / 0.4 : 1); else if (al < 1) ctx.globalAlpha = al // fade 2：只在最後 0.3 秒淡出（持續型的罩子／領域）
-    if (f.g && (f.loop || f.hold) && G.telegraphs.length) ctx.globalAlpha *= 0.55 // 持續型的地面特效（領域、法陣、光環）：場上有預警時淡一點，不蓋住王的預警填色（預警輪廓本來就畫在最上層）
+    if (f.g && (f.loop || f.hold) && G.telegraphs.length) ctx.globalAlpha *= 0.55 // 持續型的地面特效（領域、法陣、光環）：場上有預警時淡一點，不蓋住王的預警填色（預警外框畫在地面特效之上）
     if (f.tr) baTrail(f)
     drawFx(f.key, f.ls ? (f.t < f.ld ? Math.min(f.ls - 0.01, f.ls * f.t / f.ld) : f.ls + ((f.t - f.ld) * f.loop) % (FXD[f.key][3] - f.ls)) : f.loop ? (f.t * f.loop) % FXD[f.key][3] : f.hold ? f.f0 + Math.min(1, f.t / f.hold) * (f.f1 - f.f0 + 0.99) : f.f0 + k * (f.f1 - f.f0 + 1), f.x, f.y, f.s, (f.sy || f.s) * (f.fy ? -1 : 1), f.a || 0) // sy：另外指定垂直縮放（長光束只拉長不加粗）；fy：上下翻轉（往左飛的鷹、彗星；旋轉 180° 之後才不會倒過來）　hold：前 hold 秒播完動畫，之後停在最後一幀（血月）
     ctx.globalAlpha = 1
@@ -22369,7 +22394,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
     } catch (x) { console.warn('wb_claim', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
-    $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, dyeSet: (c) => { DYEC = c | 0 }, dyeMine, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
+    $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, dyeSet: (c) => { DYEC = c | 0 }, dyeMine, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply, tgSee,
     enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
