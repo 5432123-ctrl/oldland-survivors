@@ -391,7 +391,7 @@ const CFG = {
     },
     // 存檔檢查（save_put）用的金幣價值：val = 這個道具值多少金幣（使用／購買時等值轉換）
     val: { purse: 200, purse2: 1000, nb_box: 200, potion: 20 }, // potion：已移除的舊道具，只用來換算舊存檔（每瓶 20 金幣）。更名卷軸 2026-12-18 起改賣鑽石（shop.dia），不再是可由用戶端用金幣換的有價道具
-    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, jobreset: 99, rename: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
+    stack: { stone: 99, purse: 99, purse2: 99, jobbook: 99, jobreset: 99, rename: 99, dye: 99, pot_r: 999, pot_o: 999, pot_w: 999 },
     // ───── 治癒藥水（2026-12 使用者指定的初步數值）：固定恢復量（不看最大生命），三種共用 cd 秒的使用冷卻。
     //   heal 每瓶恢復的生命　buy 商店價格（莉娜；伺服器 shop_buy 批量購買，一次最多 max 瓶）
     //   藥水是「受管制的道具」（不在 val 裡）：只能由 shop_buy 增加，save_put 不能憑空變多。
@@ -438,7 +438,7 @@ const CFG = {
     //   shop.sell 班洛的收購價（SELL2，下面自動填）。shop_sell 用這份；公開前 items[k].sell 仍是舊價（SELL）。
     town: { on: 'all' }, // v1.0.3 正式公開（2026-12-06）
     wh: 96,
-    shop: { buy: {}, sell: {}, dia: { rename: 500 } } // dia：道具商店用鑽石賣的道具（伺服器 shop_buy 扣鑽石；2026-12-18 使用者指定 更名卷軸 ◆ 500）
+    shop: { buy: {}, sell: {}, dia: { rename: 500, dye: 500 } } // dia：道具商店用鑽石賣的道具（伺服器 shop_buy 扣鑽石；2026-12-18 使用者指定 更名卷軸 ◆ 500）
 }
 // 商店售價：[木製（1 階）, 皮革（2 階）]。依 2026-12 的金幣產出訂的：普通難度一場大約撿 300～600 金幣＋通關 100～150，
 // 強化到安定值一件約 750～1050 金幣、討伐寶箱第 2 轉 1000 起。木製一整套（武器＋6 件防具）710、皮革一整套 2840——

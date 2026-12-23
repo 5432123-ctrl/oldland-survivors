@@ -19,7 +19,7 @@ const econ = async (m, dim = '') => +((await db.query(`select coalesce(sum(v), 0
 // ── 1. 設定：用戶端（loot.js）＝伺服器（game_config）
 ok(C.pot.buy.pot_r === 20 && C.pot.buy.pot_o === 50 && C.pot.buy.pot_w === 150, '藥水 20／50／150', C.pot.buy)
 ok(C.tf.price === 500, '招魂幡 ◉ 500', C.tf.price)
-ok(C.shop.dia && C.shop.dia.rename === 500 && Object.keys(C.shop.dia).length === 1, '用鑽石賣的道具只有更名卷軸 ◆ 500', C.shop.dia)
+ok(C.shop.dia && C.shop.dia.rename === 500 && C.shop.dia.dye === 500 && Object.keys(C.shop.dia).length === 2, '用鑽石賣的道具：更名卷軸 ◆ 500、染色劑 ◆ 500', C.shop.dia)
 ok(!('rename' in C.val), '更名卷軸不再是用戶端可以用金幣換的有價道具（不在 val）', C.val)
 ok(C.pot.heal.pot_r === 5 && C.pot.heal.pot_o === 10 && C.pot.heal.pot_w === 20, '藥水效果不變（5／10／20）')
 for (const k of ['loot', 'loot_beta']) {

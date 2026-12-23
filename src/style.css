@@ -2639,3 +2639,56 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
   #rvwrap #rvGo { min-height: 50px; font-size: 20px; } #rvwrap #rvGo .rvc { font-size: 19px; }
   #rvwrap .rvbal { font-size: 13px; } #rvwrap #rvNo { min-height: 40px; margin-top: 0; }
 }
+
+/* 染色教學彈窗（v1.22.3）：沿用染色坊的版面（.dyw），右邊換成三個步驟 */
+#infoBody .dyTip { align-items: center; }
+#infoBody .dyCap { font-size: 13px; color: #cfc6b4; min-height: 18px; }
+#infoBody .dyLead { margin: 0; font-size: 15px; color: var(--gold); }
+#infoBody .dySteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#infoBody .dySteps li { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: #0004; border: 1px solid #fff1; }
+#infoBody .dySteps li > i { grid-row: 1 / 3; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-style: normal; image-rendering: pixelated; }
+#infoBody .dySteps li > b { font-size: 15px; color: #f3ead6; }
+#infoBody .dySteps li > span { font-size: 13px; color: #cfc6b4; }
+#infoBody .dySteps .bdia { margin-left: 4px; }
+#infoBody .dyDots { gap: 3px; } #infoBody .dyDots u { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #0008; background: #c2483e; } #infoBody .dyDots u:nth-child(2) { background: #3f8f5a; } #infoBody .dyDots u:nth-child(3) { background: #4a78c2; }
+#infoBody .dyOk { border-radius: 50%; background: #2f6b3f; color: #d8ffe0; font-size: 20px; font-weight: 700; }
+@media (max-width: 560px) { #infoBody .dyTip { flex-direction: column; } #infoBody .dySteps li { padding: 6px 8px; } }
+/* 染色坊（T-DYE）：左邊即時預覽、右邊色票；窄畫面上下排 */
+#info .box:has(.dyw) { width: min(94vw, 640px); }
+#infoBody .dyw { text-align: left; display: flex; gap: 14px; align-items: flex-start; width: 100%; }
+#infoBody .dyL { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#infoBody .dyCv { width: 200px; height: 210px; image-rendering: pixelated; border-radius: 10px; background: radial-gradient(ellipse at 50% 78%, #3a3346 0%, #1c1824 70%); border: 1px solid #ffffff1f; }
+#infoBody .dyCtl { display: flex; gap: 4px; }
+#infoBody .dyCtl .xnav { min-width: 38px; min-height: 34px; }
+#infoBody .dyR { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+#infoBody .dyLab { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
+#infoBody .dyLab b { color: var(--gold); }
+#infoBody .dyLab span { color: #cfc6b4; font-size: 13px; }
+#infoBody .dySw { display: flex; flex-wrap: wrap; gap: 7px; }
+#infoBody .dyS { width: 34px; height: 34px; flex: none; padding: 0; border-radius: 50%; border: 2px solid #0009; box-shadow: inset 0 -5px 8px #0005, inset 0 4px 6px #fff4; cursor: pointer; }
+#infoBody .dyS.none { background: linear-gradient(135deg, #5a5464 0 46%, #e06a5a 46% 54%, #5a5464 54%); box-shadow: none; }
+#infoBody .dyS.on { outline: 3px solid var(--gold); outline-offset: 2px; }
+#infoBody .dyInfo { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-top: 4px; }
+#infoBody .dyInfo .ico { width: 28px; height: 28px; flex: none; display: inline-block; image-rendering: pixelated; }
+#infoBody .dyBtns { display: flex; gap: 8px; flex-wrap: wrap; }
+#infoBody .dyBtns .btn, #infoBody .dyBtns .btn.big { min-height: 40px; margin: 0; font-size: 15px; padding: 6px 12px; letter-spacing: 0; white-space: nowrap; }
+#infoBody .dyBtns .btn.big { flex: 1; min-width: 150px; white-space: normal; }
+#infoBody .sitem .dyGo { margin-right: 6px; }
+@media (max-width: 560px) {
+    #infoBody .dyw { flex-direction: column; align-items: center; }
+    #infoBody .dyR { width: 100%; }
+    #infoBody .dyCv { width: 160px; height: 168px; }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+    #infoBody .dyCv { width: 140px; height: 147px; }
+    #infoBody .dyS { width: 30px; height: 30px; }
+    #infoBody .dyR { gap: 4px; }
+    #infoBody .dySw { gap: 6px; }
+    #infoBody .dyInfo { margin-top: 0; }
+    #infoBody .dyBtns .btn, #infoBody .dyBtns .btn.big { min-height: 36px; }
+    #infoBody .dyw ~ .hint, #infoBody .dyR .hint { display: none; }
+    #info .box:has(.dyw) { padding: 8px 14px; gap: 4px; }
+    #info .box:has(.dyw) h2 { margin: 0; font-size: 18px; line-height: 1.5; }
+    #info .box:has(.dyw) #infoBody { line-height: 1.4; }
+    #info .box:has(.dyw) #btnInfoClose { display: none; }
+}

@@ -288,6 +288,10 @@ function loadSet(id) {
     if (setDone[id]) return Promise.resolve(true)
     return setLoad[id] || (setLoad[id] = need(['set:' + id]).then((ok) => { delete setLoad[id]; if (ok) setDone[id] = true; return ok }))
 }
+// 角色染色（T-DYE）：DYEC＝接下來這一筆角色圖要用的配色代碼（頭髮 × 16＋服裝；0＝原色）。只在畫玩家角色的前後設定（畫完一定歸零），
+//   blit 遇到有分區遮罩的職業圖集（DYEF）才會換成染好的圖格；怪物、特效、NPC 的圖集不在 DYEF 裡，不受影響。做法與快取見 src/dye.js
+let DYEC = 0
+const DYEF = (window.OL_DYE && window.OL_DYE.F) || {}
 // 從圖集畫一格到 c：idx = 原圖的第幾格（列 × 每列格數 + 欄），(dx, dy) = 原本圖格左上角的位置，s = 縮放（所有難度共用原始怪物圖）
 function blit(c, k, idx, dx, dy, s = 1) {
     const a = ATL[k]; if (!a) return false
@@ -295,6 +299,7 @@ function blit(c, k, idx, dx, dy, s = 1) {
     const pages = PG[a.g], im = pages && pages[p]
     if (!im) { want(a.g); return false }
     const w = f[j + 3], h = f[j + 4]
+    if (DYEC && DYEF[k]) { const e = OL_DYE.frame(k, idx, DYEC, im, f[j + 1], f[j + 2], w, h); if (e && !e.none) { c.drawImage(e.cv, e.x, e.y, w, h, dx + f[j + 5] * s, dy + f[j + 6] * s, w * s, h * s); return true } } // 角色染色：換成染好的圖格（做不出來就照原圖）
     c.drawImage(im, f[j + 1], f[j + 2], w, h, dx + f[j + 5] * s, dy + f[j + 6] * s, w * s, h * s)
     return true
 }
@@ -375,7 +380,7 @@ const sprIdx = (key, act, dir, frame) => { const d = SPR[key], k = d.split ? key
 //   不能拿自己的職業圖來代替：滿場半透明的自己看起來就是「殘影」（2026-12-22 創辦人回報）
 function mateLite(o) {
     const spr = sprOf(o.cls, o.skin), g = heroG(spr)
-    if (g && PG[g]) { const act = o.down ? 'death' : o.moving ? 'walk' : 'idle', n = nfOf(spr, act); drawSpr(spr, act, o.dir, o.down ? Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) : Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n, o.x, o.y); return }
+    if (g && PG[g]) { const act = o.down ? 'death' : o.moving ? 'walk' : 'idle', n = nfOf(spr, act); DYEC = o.skin ? 0 : o.dy | 0; drawSpr(spr, act, o.dir, o.down ? Math.min(n - 1, Math.floor(o.dt / 0.9 * n)) : Math.floor(o.at * (o.moving ? 10 * n / 6 : n * 1.25)) % n, o.x, o.y); DYEC = 0; return }
     const y = o.y - (o.moving ? Math.abs(Math.sin(o.at * 9)) * 3 : 0), el = (x, y, a, b, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, a, b, 0, 0, TAU); ctx.fill() }, col = CLASSES[o.cls].c || '#9fb4d0'
     el(o.x, o.y, 13, 5, 'rgba(0,0,0,0.35)')
     if (o.down) { el(o.x, o.y - 6, 19, 7, '#14121c'); el(o.x, o.y - 6, 17, 5, col); return }
@@ -1035,6 +1040,7 @@ const ITEMS = {
         give: [['purse', 1]] },
     purse: { name: '金幣袋', icon: 14, use: 'gold', v: 200, stack: 99, desc: '沉甸甸的小錢袋。使用後獲得 200 金幣。' },
     rename: { name: '更名卷軸', icon: 15, use: 'rename', q: 2, stack: 99, desc: '王國書記官簽發的更名文書。使用後可以更改角色名稱（新名稱同樣要符合命名規則），使用後消失。可在莉娜的道具商店用鑽石購買。' },
+    dye: { name: '染色劑', img: 'items/dye.png?v=1', use: 'dye', q: 2, stack: 99, desc: '王都染坊調製的染料。使用後打開染色坊，為目前職業的頭髮與服裝挑選配色；可以先預覽，按下確認才會消耗 1 瓶。恢復預設不用染色劑。可在莉娜的道具商店用鑽石購買。' },
     // 測試用裝備（只有測試玩家能從鐵匠的「測試補給」領取），用來試強化系統；st 是基礎能力（會隨強化成長），ex 是固定附加能力（不受強化影響）
     t_blade: { name: '試煉之劍', icon: 10, slot: 'weapon', q: 2, test: true, st: { atk: 40 }, ex: { crit: 5 }, desc: '鐵匠葛倫打來試火候的長劍。測試用裝備。' },
     t_guard: { name: '試煉護手', icon: 1, slot: 'hand', q: 2, test: true, st: { hp: 40, def: 2 }, ex: { spd: 3 }, desc: '鐵匠葛倫打來試火候的護手。測試用裝備。' },
@@ -3245,7 +3251,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.22.2' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.22.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3762,7 +3768,7 @@ function newGame(dgi = 0, dfi = 0) {
     G = {
         dgi, dg: DUNGEONS[dgi], dfi, df: diffsOf(DUNGEONS[dgi])[dfi], hazT: 12, mk: [0, 0, 0], eid: 0,
         cls, bc: bcOf(cls), line: jobLine(cls), C, gear, gfx: gt.fx, gearOn: gearOn(), buffs: {}, chestN: 0, loot: [], dmgX: 1, bx: { bolt: 2, orbA: 0, orbT: 0, trail: 0, mag: 20, stop: 30, ward: 10, ss: 12, bone: 2, gbolt: -9, thorn: -9, nova: -99 },
-        cls, C, spr: sprOf(cls, mySkin()), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (bcOf(cls) === 'mage' ? (C.ult ? 28 : jn.mp_surge ? 30 : 40) : (bcOf(cls) === 'archer' || bcOf(cls) === 'swordsman') && C.ult ? 28 : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0, enLock: 0, enKs: -9, enKb: 0, ovWas: false,
+        cls, C, spr: sprOf(cls, mySkin()), dye: mySkin() ? 0 : dyeCode(cls), gear, jn, pool: jb && jb.pool, enh: enhOn(), stones: 0, ovT: 0, ovC: 0, ovNeed: OV_X * (bcOf(cls) === 'mage' ? (C.ult ? 28 : jn.mp_surge ? 30 : 40) : (bcOf(cls) === 'archer' || bcOf(cls) === 'swordsman') && C.ult ? 28 : 30), ovN: 0, ovBolt: 0, spinA: 0, fury: 0, enLock: 0, enKs: -9, enKb: 0, ovWas: false,
         dashCd: C.dashCd * (1 - 0.08 * (jn.mp_blink || jn.kp_roll || jn.ap_roll || jn.sp_step || 0)) * (1 - 0.05 * (jn.dp_step || 0)) * (1 - (gear.dash || 0) / 100) * (1 - (aw ? aw.dash : 0) / 100), aw: awAny(aw) ? aw : null, awD: aw && aw.disp, spinDur: SPIN_DUR + (jn.kp_storm ? 2 : 0), ovDur: 7 + (jn.mp_over ? 3 : 0),
         t: 0, kills: 0, jkc: { mob: 0, elite: 0, king: 0, lord: 0 }, stat: { el: 0, ek: 0, ch: 0, bq: [0, 0, 0], scD: 0, scP: 0, xpD: 0, xpP: 0, cD: 0, cP: 0, pd: {}, pp: {} }, gold: 0, evIdx: 0, spawnAcc: 0, won: false, endless: false, eliteT: 660,
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
@@ -12346,6 +12352,7 @@ function netMsg(sub, bytes) {
         const named = o.name !== undefined // 還沒核對名字：魂魄、光效、稱號的憑證先不送去核對（核對用的鍵含名字）
         { const sf = FORMK[(a[20] | 0) - 1]; soulSeen(o, named && sf && SOUL_ROW[sf] != null && o.st === 0 ? sf : '', typeof a[21] === 'string' && /^[0-9a-f]{16}$/.test(a[21]) ? a[21] : '') }
         { const c = a[22] | 0; awSeen(o, named && o.st === 0 && /^1[025][0-5]$/.test(String(c)) ? c : 0, typeof a[23] === 'string' && /^[0-9a-f]{16}$/.test(a[23]) ? a[23] : '') }
+        { const c = a[28] | 0; dyeSeen(o, named && c > 0 && c < 256 ? c : 0, typeof a[29] === 'string' && /^[0-9a-f]{16}$/.test(a[29]) ? a[29] : '') } // a[28]、a[29]：角色染色的配色代碼與展示憑證
         fgxSeen(o, a[24], first) // a[24]：鐵匠鋪強化的頭頂特效代碼
         ttSeen(o, named && o.st === 0 && typeof a[25] === 'string' && /^[0-9a-f]{16}$/.test(a[25]) ? a[25] : '') // a[25]：王者稱號的展示憑證（伺服器核對後才顯示）
     } else if (sub === 'c') {
@@ -12363,7 +12370,7 @@ function netTick(dt) {
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown)))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown))))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
@@ -12372,6 +12379,10 @@ const othVid = (o) => (o.name !== undefined && /^v[0-9a-f]{15}$/.test(o.vid || '
 function connPkt(t) { // a[27]：這條連線的序號（別人用它分辨新舊連線，舊連線晚到的暫離不會蓋掉新的）
     const c = NET.c && NET.c.conn; if (!c) return t
     const d = [0, '', 0, '', 0, '', '']; return [...t, ...d.slice(t.length), c]
+}
+function dyePkt(t) { // a[28]、a[29]：角色染色的配色代碼與展示憑證（a[20]～a[27] 不足的補「沒有」；沒染色就不加，舊版用戶端不讀）
+    const d = DYE.st; if (!DYE.on || !d || !d.code || !d.tok || d.cls !== save.cls || mySkin()) return t
+    const z = [0, '', 0, '', 0, '', '', 0]; return [...t, ...z.slice(t.length), d.code, d.tok]
 }
 function ttPkt(t, inTown) { // 王者稱號的展示憑證放在 a[25]：前面不足的欄位補「沒有」
     if (!inTown || !TT.tok) return t
@@ -13136,7 +13147,7 @@ function cvHero() {
     const k = sd.split ? spr + '_idle' : spr, a = ATL[k]
     if (!a || !PG[a.g]) { const g = heroG(spr); if (g) { if (!PG[g] && !CV.g) CV.g = g; want(g) } return }
     const n = nfOf(spr, 'idle'), fr = Math.floor(t * n * 1.25) % n
-    blit(c, k, (sd.split ? 0 : ROW.idle) * a.cols + fr, 60 - sd.ax * sd.s, 86 - sd.ay * sd.s, sd.s)
+    DYEC = d.sk ? 0 : d.dy | 0; blit(c, k, (sd.split ? 0 : ROW.idle) * a.cols + fr, 60 - sd.ax * sd.s, 86 - sd.ay * sd.s, sd.s); DYEC = 0 // 查看角色：對方的配色（伺服器帶出）
 }
 function cvTip(s, el) {
     const d = CV.d, o = d && cvEq(d)[s]
@@ -13766,7 +13777,9 @@ function chInit() {
 // 頭像：目前外觀（含二轉、王族造型）的站姿第一格，放大到胸像。只在職業／外觀改變或圖集下載完時重畫一次
 function chFace() {
     const spr = mySpr(), cv = CH.q('canvas'); if (!cv) return
-    if (CH.spr === spr && CH.face) return
+    const dc = dyeMine()
+    if (CH.spr === spr && CH.face && (CH.dyc === dc || (CH.dyc === -1 && performance.now() - CH.dyT < 500))) return
+    CH.dyT = performance.now()
     CH.spr = spr; CH.face = false
     const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height)
     if (!atlOk(spr)) { want(heroG(spr)); return }
@@ -13778,7 +13791,8 @@ function chFace() {
     for (let y = 0; y < 140; y++) { let n = 0; for (let x = 0; x < 16; x++) if (px[(y * 16 + x) * 4 + 3] > 120) n++; if (n >= 4) { top = y; break } }
     const ay = 5 + (140 - top) * m // 腳底在頭像裡的位置
     c.imageSmoothingEnabled = false
-    CH.face = blit(c, spr, 0, 32 - d.ax * s, ay - d.ay * s, s)
+    DYEC = dc; CH.face = blit(c, spr, 0, 32 - d.ax * s, ay - d.ay * s, s); DYEC = 0
+    if (CH.face) CH.dyc = dc && window.OL_DYE && !OL_DYE.ready(spr) && OL_DYE.state(spr) !== 3 ? -1 : dc // 染色的分區資料還在下載：先畫原色，下載好再重畫一次
 }
 const chFmt = (n) => Math.max(0, Math.floor(n)).toLocaleString()
 function chHud() {
@@ -13788,7 +13802,7 @@ function chHud() {
     const mx = on && r.lv >= jobMax(cls), need = on ? Math.max(1, jobNeed(r.lv, cls)) : 1
     const p = on ? r.lv + (mx ? 0 : Math.min(0.999, r.xp / need)) : 0
     const g = save.gold | 0, d = save.dia | 0, hp = heroHpMax(cls)
-    if (!CH.face || CH.spr !== mySpr()) chFace()
+    if (!CH.face || CH.spr !== mySpr() || CH.dyc !== dyeMine()) chFace()
     // 職業或名字換了（轉職、換帳號）：直接換成新的，不播動畫
     const swap = CH.cls !== cls || CH.nm !== save.name || CH.g < 0
     if (swap) {
@@ -14223,7 +14237,8 @@ function annLoad(id) {
 // 現在可以主動跳出嗎：在城鎮、沒有任何視窗／對話／儀式／二轉提示卡，新手引導已結束
 const annQuiet = () => state === 'town' && loaded && !townBusy() && !Q.hold() && !(Q.busy && Q.busy()) && !RIT.on && !$('#advNote') && !$('#ann') && document.visibilityState !== 'hidden'
 function annCheck(tries = 0) {
-    const n = annDue(); if (!n || ANN.t) return
+    const n = annDue(); if (!n) dyeTipCheck() // 沒有待看的改版專題：輪到染色教學（每個帳號一次）
+    if (!n || ANN.t) return
     ANN.t = setTimeout(() => {
         ANN.t = 0
         if (!annQuiet()) { if (tries < 6 && state === 'town') annCheck(tries + 1); return } // 正在做別的事：稍後再試幾次，之後等下次回城
@@ -15028,6 +15043,7 @@ function gearAct(key) {
     else if (I.use === 'mcard') { hideTip(); if (!HUNT) return gearToast('冒險者月卡目前還不能使用。', true); HUNT.useCard(o.k); return } // 冒險者月卡：伺服器扣道具並開始／延長 30 天
     else if (I.use === 'wbchest') { hideTip(); if (!WBCH) return gearToast('血月古龍狩獵寶箱目前還不能開啟。', true); WBCH.open(); return } // 血月古龍狩獵寶箱：伺服器開箱（src/wbchest.js）
     else if (I.use === 'rename') { hideTip(); openRename(); return }
+    else if (I.use === 'dye') { hideTip(); openDye(); return }
     else if (I.use === 'jobreset') { if (ADVT.on) return gearToast('二轉試玩中不能使用回溯沙漏，請先到職業公會結束試玩。', true); hideTip(); openJobReset(); return }
     GW.pop = o.u; persist(); hideTip(); renderGear(); NET.acc = Math.max(NET.acc, 0)
     Q.emit(key[0] === 'e' ? 'unequip' : I.slot ? 'equip' : 'use:' + I.use)
@@ -15338,7 +15354,7 @@ function heroPreview() {
     c.clearRect(0, 0, 112, 112); if (!atlOk(spr)) { want(heroG(spr)); return }
     c.imageSmoothingEnabled = false
     const fr = Math.floor(T.p.at * n * 1.25) % n
-    blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s)
+    DYEC = dyeMine(); blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s); DYEC = 0
 }
 // 戰鬥 HUD 的 HP 條：每一幀核對，數值有變才動 DOM（受傷、回血、最大生命改變都即時反映；觀戰時顯示對方的）
 // ───────────────────────── 治癒藥水（自動喝水） ─────────────────────────
@@ -15449,12 +15465,15 @@ function storeRows(body, add) {
     const L = []
     if (gearOn()) for (const k of POT.list) L.push({ k, cur: 'gold', price: POT.buy[k], max: POT.max, sub: `回復 ${POT.heal[k]} 生命`, have: () => bagCount(k), wallet: () => save.gold | 0, buy: (n) => (forgeAcct() ? townRpc('shop_buy', { p_k: k, p_n: n }) : shopBuyLocal(k, n, 'gold', POT.buy[k])) })
     if (TFC && TFS.on && ITEMS[TFC.scroll]) L.push({ k: TFC.scroll, cur: 'gold', price: TFC.price, max: TFC.max || 99, sub: '魂魄入體出征時消耗 1 張', have: tfScrolls, wallet: tfGold, tf: true, buy: (n) => tfCall('tf_buy', { p_n: n }) })
-    if (newLogin()) for (const k in SHOP_DIA) if (ITEMS[k] && SHOP_DIA[k] > 0) L.push({ k, cur: 'dia', price: SHOP_DIA[k], max: ITEMS[k].stack || 1, sub: ITEMS[k].desc.split('。')[0], have: () => bagCount(k), wallet: () => save.dia | 0, buy: (n) => (forgeAcct() ? townRpc('shop_buy', { p_k: k, p_n: n }) : shopBuyLocal(k, n, 'dia', SHOP_DIA[k])) })
+    if (DYE.on && DYE.st && ITEMS.dye) L.push({ k: 'dye', cur: 'dia', price: DYE.st.price | 0, max: 99, sub: '更換頭髮與服裝的顏色', have: dyeHave, wallet: dyeBal, tw: dyeBeta(), dye: true, buy: dyeBuy }) // 染色劑：開放的環境才賣；Beta 用測試鑽石、放測試錢包
+    if (newLogin()) for (const k in SHOP_DIA) if (k !== 'dye' && ITEMS[k] && SHOP_DIA[k] > 0) L.push({ k, cur: 'dia', price: SHOP_DIA[k], max: ITEMS[k].stack || 1, sub: ITEMS[k].desc.split('。')[0], have: () => bagCount(k), wallet: () => save.dia | 0, buy: (n) => (forgeAcct() ? townRpc('shop_buy', { p_k: k, p_n: n }) : shopBuyLocal(k, n, 'dia', SHOP_DIA[k])) })
     for (const o of L) {
         const I = ITEMS[o.k], row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
         const money = (v) => (o.cur === 'dia' ? `<span class="bdia" title="鑽石"><i></i>${v.toLocaleString()}</span>` : '◉ ' + v.toLocaleString()) // 鑽石用和背包、招魂祭壇同一個鑽石圖示
         const t = add(row, 'div', 'txt', I.name); add(t, 'small', '').innerHTML = `${o.sub}・單價 ${money(o.price)}・持有 ${o.have()}`
         if (o.tf && TFS.tw) add(t, 'small', '', 'Beta：用測試金幣購買，招魂幡存在 Beta 測試錢包，不進背包。')
+        if (o.dye && o.tw) add(t, 'small', '', 'Beta：用測試鑽石購買，染色劑存在 Beta 測試錢包，不進背包。')
+        if (o.dye) { const pv = add(row, 'button', 'btn dyGo', '染色坊'); pv.title = '免費試色'; pv.onclick = () => openDye() }
         const qty = add(row, 'div', 'qty'), cur = () => clamp(STORE.n[o.k] | 0 || 1, 1, o.max)
         const b = document.createElement('button'); b.className = 'btn'
         const sync = () => { const n = cur(); num.textContent = '×' + n; b.innerHTML = money(n * o.price); b.disabled = STORE.busy || o.wallet() < n * o.price }
@@ -15466,8 +15485,8 @@ function storeRows(body, add) {
             STORE.busy = true; b.disabled = true; initAudio()
             const r = await o.buy(n)
             STORE.busy = false
-            if (r.ok) { coinSfx(); save.bagNew = true; gearToast(`購買【${I.name}】×${n}，花費 ${o.cur === 'dia' ? '鑽石 ' : '◉ '}${(+(r.price != null ? r.price : r.gold) || 0).toLocaleString()}，${o.tf && TFS.tw ? '已放進 Beta 測試錢包' : '已放進背包'}。`) }
-            else gearToast((o.tf ? TF_WHY[r.reason] : TOWN_WHY[r.reason]) || '購買失敗，請再試一次。', true)
+            if (r.ok) { coinSfx(); save.bagNew = true; gearToast(`購買【${I.name}】×${n}，花費 ${o.cur === 'dia' ? '鑽石 ' : '◉ '}${(+(r.price != null ? r.price : r.gold) || 0).toLocaleString()}，${(o.tf && TFS.tw) || o.tw ? '已放進 Beta 測試錢包' : '已放進背包'}。`) }
+            else gearToast((o.tf ? TF_WHY[r.reason] : o.dye ? DYE_WHY[r.reason] || TOWN_WHY[r.reason] : TOWN_WHY[r.reason]) || '購買失敗，請再試一次。', true)
             refreshMenu(); renderGear(); if (!$('#info').classList.contains('hidden') && $('#infoTitle').textContent === '道具商店') openStore(true)
         }
     }
@@ -15501,7 +15520,7 @@ function enterTown(fromBattle) {
     state = 'town'; setAtmos(null); themeFree(); fxKeep() // 換色後的怪物圖只在戰鬥中用：回城就放掉；隊友、觀戰對象的二轉特效圖頁也一起放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
-    tfSync(); tfPvStop(); awSync()
+    tfSync(); tfPvStop(); awSync(); dyeSync()
     if (RAID) RAID.town()
     if (WBOSS) WBOSS.town()
     if (RV) RV.town() // 死亡復活：在城鎮讀一次這一站的規則（戰鬥中不讀）
@@ -16044,6 +16063,7 @@ function renderTown() {
     townSouls(drawList, L, Tp, vw, vh)
     if (XMAS) XMAS.townList(drawList, L, Tp, vw, vh) // 聖誕裝飾小物、自己的寵物
     const awFast = setOf().q === 'fast'; if (!awFast) awShowFlush()
+    dyeShowFlush(); dyeTownTick()
     AWV.nt = 0 // 這一幀已經染色的別人（超過上限的人只畫貼著武器的光，不做像素染色）
     sortY(drawList)
     const st = scnNow()
@@ -16082,7 +16102,7 @@ function renderTown() {
             const walk = o.k === 0 ? o.moving : o.walk
             const hs = o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin)
             if (o.afk) ctx.globalAlpha = 0.5 // 暫離（背景、斷線寬限中）：半透明、站著不動
-            try { drawHero(hs, walk && !o.afk, o.dir, o.at, o.x, o.y); if (!o.afk) awTownDraw(o, awFast, hs, walk) } catch (e) { // 一個人畫不出來只少畫他，不能讓後面的玩家、夜色、名字都停止繪製
+            try { DYEC = o.k === 0 ? dyeMine() : o.skin ? 0 : dyeOkOf(o); drawHero(hs, walk && !o.afk, o.dir, o.at, o.x, o.y); DYEC = 0; if (!o.afk) awTownDraw(o, awFast, hs, walk) } catch (e) { DYEC = 0 // 一個人畫不出來只少畫他，不能讓後面的玩家、夜色、名字都停止繪製
                 ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-Tp * z)); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
                 const k = 'hero|' + hs + '|' + String(e && e.message); if (!AWV.err.has(k) && AWV.err.size < 20) { AWV.err.add(k); errLog(e, k) }
             }
@@ -17535,6 +17555,143 @@ async function stallPlaceGo() {
     window.addEventListener('resize', () => { if (stallOpen()) layoutTownWin('#stallWin', 700) })
 }
 // 使用更名卷軸改名。帳號：先把待上傳的進度送出，再由伺服器扣卷軸＋改名（確保名稱唯一、卷軸真的存在）；訪客：本機直接改。
+// ── 染色坊（T-DYE）：選頭髮與服裝的顏色，左邊的角色即時換色（免費試色）；按「確認染色」才向伺服器送出並消耗 1 瓶染色劑，關掉視窗什麼都不會扣。
+//   染的是目前的職業（每個職業各自記住自己的配色）；「恢復預設」免費。Beta 站的染色劑放在 Beta 測試錢包（用測試鑽石買），正式環境是背包裡的道具。
+const DYE_WHY = { noitem: '沒有染色劑了，先向莉娜購買。', same: '已經是這個配色了。', stale: '存檔正在同步，請再試一次（染色劑沒有消耗）。', cls: '職業資料還在同步，請稍後再試（染色劑沒有消耗）。', dia: '鑽石不足。', full: '染色劑最多持有 99 瓶。', off: '染色坊目前沒有開放。', bad: '操作有誤，請再試一次。', net: '連不上伺服器，這次沒有染色（染色劑沒有消耗）。', offline: '帳號還沒連上伺服器，連上後再試。', ops: '伺服器維護中，暫時不能使用。', restart: '伺服器已經更新，請重新整理頁面。', banned: '帳號已被停權。', old: '伺服器還在更新，請稍後再試。' }
+const dyeBeta = () => !!(DYE.st && DYE.st.env === 'beta')
+const dyeHave = () => (!DYE.st ? 0 : dyeBeta() ? DYE.st.have | 0 : bagCount('dye'))
+const dyeBal = () => (dyeBeta() ? DYE.st.bal | 0 : save.dia | 0)
+async function dyeCall(fn, args) { // Beta：只動測試錢包與配色表（存檔不變）；正式環境：染色劑在存檔的背包裡，和其他商店操作一樣帶存檔版本
+    let r
+    if (dyeBeta() || fn === 'dye_reset') { try { r = await OLA.rpc(fn, args) } catch (e) { console.warn(fn, e); r = { ok: false, reason: noFn(e) ? 'old' : 'net' } } }
+    else r = await townRpc(fn, args)
+    if (r && r.ok && r.on !== undefined) dyeApplySt(r)
+    return r || { ok: false, reason: 'net' }
+}
+const dyeBuy = (n) => (dyeBeta() ? dyeCall('dye_buy', { p_n: n }).then((r) => (r.ok ? { ...r, price: r.cost } : r)) : townRpc('shop_buy', { p_k: 'dye', p_n: n }))
+function openDye() {
+    if (state !== 'town') return
+    if (!DYE.on || !DYE.st) { gearToast(forgeAcct() && ACCT.ready ? DYE_WHY.off : DYE_WHY.offline, true); if (!DYE.st) dyeSync(); return }
+    const cls = save.cls, spr = sprOf(clsOf(cls), ''), sd = SPR[spr], cur0 = () => (DYE.st.dyes && DYE.st.dyes[cls]) || [0, 0]
+    const S = { h: cur0()[0] | 0, o: cur0()[1] | 0, dir: 4, act: 'idle', arm: '', busy: false }
+    openInfo('染色坊・' + CLASSES[clsOf(cls)].name, (body) => {
+        const add = (par, tag, c, txt) => { const e = document.createElement(tag); if (c) e.className = c; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
+        const wrap = add(body, 'div', 'dyw'), left = add(wrap, 'div', 'dyL'), right = add(wrap, 'div', 'dyR')
+        const cv = add(left, 'canvas', 'dyCv'); cv.width = 200; cv.height = 210
+        const ctl = add(left, 'div', 'dyCtl')
+        const bl = add(ctl, 'button', 'xnav', '◀'), acts = [['idle', '站立'], ['walk', '行走'], ['attack', '攻擊']].map(([k, n]) => { const b = add(ctl, 'button', 'xnav', n); b.onclick = () => { S.act = k; upd() }; b._k = k; return b }), br = add(ctl, 'button', 'xnav', '▶')
+        bl.title = br.title = '轉向'; bl.onclick = () => { S.dir = (S.dir + 1) & 7 }; br.onclick = () => { S.dir = (S.dir + 7) & 7 }
+        const rows = [['h', '頭髮', OL_DYE.HAIR], ['o', '服裝', OL_DYE.OUTF]].map(([key, name, P]) => {
+            const lab = add(right, 'div', 'dyLab'), nm = add(lab, 'b', '', name), val = add(lab, 'span', ''), box = add(right, 'div', 'dySw'), n = key === 'h' ? DYE.st.nh | 0 : DYE.st.no | 0
+            const sw = []
+            for (let i = 0; i < P.length && i <= n; i++) { const b = add(box, 'button', 'dyS' + (i ? '' : ' none')); if (i) b.style.background = OL_DYE.css(P[i]); b.title = i ? P[i][0] : '原色'; b.onclick = () => { S[key] = i; S.arm = ''; initAudio(); tone(880 + i * 30, 0.05, 'triangle', 0.04); upd() }; sw.push(b) }
+            return { key, P, val, sw }
+        })
+        const info = add(right, 'div', 'dyInfo'), tip = add(right, 'div', 'lgTip'), btns = add(right, 'div', 'dyBtns')
+        const reset = add(btns, 'button', 'btn', '恢復預設'), ok = add(btns, 'button', 'btn big', '')
+        if (dyeBeta()) add(right, 'div', 'hint', 'Beta：染色劑用測試鑽石購買，存在 Beta 測試錢包，不進背包。')
+        const say = (t, bad) => { tip.textContent = t || ''; tip.className = 'lgTip' + (bad ? ' bad' : '') }
+        function upd() {
+            const c = cur0(), same = S.h === (c[0] | 0) && S.o === (c[1] | 0), have = dyeHave(), none = !S.h && !S.o, dyed = !!(c[0] | c[1])
+            for (const r of rows) { r.val.textContent = S[r.key] ? r.P[S[r.key]][0] : '原色'; r.sw.forEach((b, i) => b.classList.toggle('on', i === S[r.key])) }
+            for (const b of acts) b.classList.toggle('on', b._k === S.act)
+            info.innerHTML = `<i class="ico" style="${icoPos(ITEMS.dye)}"></i>染色劑 ×${have}`
+            reset.disabled = S.busy || !dyed; reset.textContent = S.arm === 'reset' ? '再按一次：恢復預設' : '恢復預設（免費）'
+            const bad = OL_DYE.state(spr) === 3
+            if (bad) { ok.disabled = true; ok.textContent = '這個職業暫時不能染色' }
+            else if (same || none) { ok.disabled = true; ok.textContent = same ? (dyed ? '目前的配色' : '選一個顏色試試') : '恢復預設請按左邊' }
+            else if (have < 1) { ok.disabled = S.busy || dyeBal() < (DYE.st.price | 0); ok.innerHTML = `購買染色劑 <span class="bdia"><i></i>${(DYE.st.price | 0).toLocaleString()}</span>` }
+            else { ok.disabled = S.busy; ok.textContent = S.busy ? '染色中…' : S.arm === 'ok' ? '再按一次：消耗 1 瓶染色劑' : '確認染色' }
+        }
+        const fail = (r) => { say((DYE_WHY[r.reason] || TOWN_WHY[r.reason] || '沒有成功，請再試一次。'), true); if (r.reason === 'stale' || r.reason === 'cls') dyeSync() }
+        reset.onclick = async () => {
+            if (S.busy) return
+            if (S.arm !== 'reset') { S.arm = 'reset'; say('恢復預設後，想再染色需要新的染色劑。'); return upd() }
+            S.busy = true; S.arm = ''; upd()
+            const r = await dyeCall('dye_reset', { p_cls: cls }); S.busy = false
+            if (!r.ok) fail(r); else { S.h = S.o = 0; say('已恢復原本的配色。'); tone(660, 0.12, 'triangle', 0.07) }
+            upd()
+        }
+        ok.onclick = async () => {
+            if (S.busy) return
+            const have = dyeHave()
+            if (have < 1) { // 沒有染色劑：先買 1 瓶（還沒有染色，買完再按一次確認）
+                S.busy = true; upd(); const r = await dyeBuy(1); S.busy = false
+                if (r.ok) { coinSfx(); say(`買了 1 瓶染色劑${dyeBeta() ? '（Beta 測試錢包）' : ''}。確認配色後按「確認染色」。`); refreshMenu() } else fail(r)
+                return upd()
+            }
+            if (S.arm !== 'ok') { S.arm = 'ok'; say('確認後消耗 1 瓶染色劑，頭髮與服裝一起換成現在的配色。'); return upd() }
+            S.busy = true; S.arm = ''; upd()
+            const r = await dyeCall('dye_apply', { p_cls: cls, p_h: S.h, p_o: S.o }); S.busy = false
+            if (!r.ok) fail(r)
+            else { const c = cur0(); S.h = c[0] | 0; S.o = c[1] | 0; say('染色完成！其他玩家也看得到你的新配色。'); tone(523, 0.1, 'triangle', 0.08); tone(784, 0.14, 'triangle', 0.08, 0, 0.1); tone(1047, 0.22, 'triangle', 0.08, 0, 0.2); refreshMenu(); renderGear() }
+            upd()
+        }
+        upd()
+        const c = cv.getContext('2d'); let last = -1
+        const tick = () => { // 預覽：只在視窗開著時畫；同一格同一個配色不重畫
+            if (!cv.isConnected || $('#info').classList.contains('hidden')) return
+            requestAnimationFrame(tick)
+            if (!sd || !atlOk(spr)) { want(heroG(spr)); return }
+            const st = OL_DYE.ready(spr) ? 2 : OL_DYE.state(spr); if (st === 3 && last !== -3) { last = -3; upd() }
+            const t = performance.now() / 1000, n = nfOf(spr, S.act) || 1, fr = Math.floor(t * (S.act === 'walk' ? 10 * n / 6 : S.act === 'attack' ? n / 0.55 : n * 1.25)) % n, code = st === 2 ? S.h * 16 + S.o : 0, key = ((S.dir * 64 + fr) * 4 + ['idle', 'walk', 'attack'].indexOf(S.act)) * 512 + code + (st === 2 ? 256 : 0)
+            if (key === last) return
+            const sc = 2 * sd.s; c.clearRect(0, 0, 200, 210); c.imageSmoothingEnabled = false
+            c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(100, 172, 34, 11, 0, 0, TAU); c.fill()
+            DYEC = code; let done = false; try { done = blit(c, sd.split ? spr + '_' + S.act : spr, sprIdx(spr, S.act, S.dir, fr), 100 - sd.ax * sc, 170 - sd.ay * sc, sc) } finally { DYEC = 0 }
+            if (done) last = key
+        }
+        requestAnimationFrame(tick)
+    })
+}
+// ── 染色教學彈窗（v1.22.3）：染色開放後，每個帳號在城鎮跳一次，用自己的角色輪播幾組配色＋三步驟。
+//    不搶改版專題：還有沒看過的大型改版專題（例如進行中的活動）時不跳，等專題看過、下次回城才輪到它；
+//    和專題同一套規則：開放之後才建立的角色不跳、新手引導或任何視窗開著時不跳、14 天後不再主動跳。已讀記在 save.ann（和專題同一個欄位，舊版用戶端原樣保留）。
+const DYE_TIP = { id: 'dyetip', date: '2026-12-23', days: 14, t: 0, mix: [[5, 4], [7, 1], [3, 9], [8, 5], [2, 11], [0, 0]] }
+const dyeTipDue = () => !annSeen(DYE_TIP.id) && !annNew(DYE_TIP) && Date.now() - Date.parse(DYE_TIP.date + 'T00:00:00+08:00') < DYE_TIP.days * 864e5
+function dyeTipCheck(tries = 0) {
+    if (DYE_TIP.t || !dyeTipDue()) return
+    DYE_TIP.t = setTimeout(() => {
+        DYE_TIP.t = 0
+        if (!dyeTipDue() || annDue()) return
+        if (!annQuiet() || !DYE.st) { if (tries < 6 && state === 'town') dyeTipCheck(tries + 1); return } // 正在做別的事、或染色狀態還沒讀到：稍後再試幾次
+        if (DYE.on) dyeTipOpen()
+    }, tries ? 8000 : 3500)
+}
+function dyeTipOpen() {
+    if (state !== 'town' || !DYE.on || !DYE.st) return
+    annMark(DYE_TIP.id)
+    const cls = save.cls, spr = sprOf(clsOf(cls), ''), sd = SPR[spr], price = DYE.st.price | 0
+    openInfo('角色染色', (body) => {
+        const add = (par, tag, c, txt) => { const e = document.createElement(tag); if (c) e.className = c; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
+        const wrap = add(body, 'div', 'dyw dyTip'), left = add(wrap, 'div', 'dyL'), right = add(wrap, 'div', 'dyR')
+        const cv = add(left, 'canvas', 'dyCv'); cv.width = 200; cv.height = 210
+        const cap = add(left, 'div', 'dyCap', '')
+        add(right, 'p', 'dyLead', '換上自己的顏色：頭髮和服裝都能染。')
+        const ol = add(right, 'ol', 'dySteps')
+        const step = (ico, t, d) => { const li = add(ol, 'li'); li.insertAdjacentHTML('beforeend', ico); add(li, 'b', '', t); add(li, 'span', '', d) }
+        step(`<i class="ico" style="${icoPos(ITEMS.dye)}"></i>`, '找道具商人莉娜', '')
+        ol.lastChild.lastChild.innerHTML = `染色劑 <span class="bdia"><i></i>${price.toLocaleString()}</span>`
+        step('<i class="dyDots"><u></u><u></u><u></u></i>', '免費試色', '頭髮 8 色、服裝 12 色')
+        step('<i class="dyOk">✓</i>', '確認才消耗', '按「確認染色」用掉 1 瓶')
+        add(right, 'div', 'hint', '每個職業各自記住配色・隨時免費恢復原色・只改變外觀')
+        const btns = add(right, 'div', 'dyBtns'), go = add(btns, 'button', 'btn big', '去染色坊試色') // 關閉用視窗本身的「返回」
+        go.onclick = () => openDye()
+        const c = cv.getContext('2d'); let last = -1
+        const tick = () => { // 只在視窗開著時畫；同一格同一個配色不重畫
+            if (!cv.isConnected || $('#info').classList.contains('hidden')) return
+            requestAnimationFrame(tick)
+            if (!sd || !atlOk(spr)) { want(heroG(spr)); return }
+            const ok = OL_DYE.ready(spr), t = performance.now() / 1000, m = DYE_TIP.mix[Math.floor(t / 1.6) % DYE_TIP.mix.length], n = nfOf(spr, 'idle') || 1, fr = Math.floor(t * n * 1.25) % n, code = ok ? m[0] * 16 + m[1] : 0, key = fr * 512 + code + (ok ? 256 : 0)
+            if (key === last) return
+            const sc = 2 * sd.s; c.clearRect(0, 0, 200, 210); c.imageSmoothingEnabled = false
+            c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(100, 172, 34, 11, 0, 0, TAU); c.fill()
+            DYEC = code; let done = false; try { done = blit(c, sd.split ? spr + '_idle' : spr, sprIdx(spr, 'idle', 0, fr), 100 - sd.ax * sc, 170 - sd.ay * sc, sc) } finally { DYEC = 0 }
+            if (done) { last = key; const txt = code ? `${m[0] ? OL_DYE.HAIR[m[0]][0] : '原色'}・${m[1] ? OL_DYE.OUTF[m[1]][0] : '原色'}` : '原本的配色'; if (cap.textContent !== txt) cap.textContent = txt }
+        }
+        requestAnimationFrame(tick)
+    })
+}
 function openRename() {
     if (!bagCount('rename')) return
     const acct = !!ACCT.user, gm = acct && ACCT.role === 'gm', chk = gm ? OLNames.checkGM : OLNames.check
@@ -18079,7 +18236,7 @@ function watchStart(o, auth) {
     initAudio()
     Object.assign(WATCH, { id: o.id, name: o.name, cls: o.cls | 0, t0: performance.now(), last: 0, iv: 0.2, k: 0, ping: 0, lbl: '', u: '', n: '', key: null, rid: '', cd: -1e9, nc: false, mine: [], awo: null }, auth || {})
     cheerBtns()
-    G = ghostNew(clsAt(o.cls)); G.spr = sprOf(G.cls, o.skin)
+    G = ghostNew(clsAt(o.cls)); G.spr = sprOf(G.cls, o.skin); G.dye = o.skin ? 0 : dyeOkOf(o)
     NET.c.sub('s/' + o.id)
     state = 'watch'; MIR.on = false; joyStop()
     show('#info', false); show('#shop', false); show('#forge', false); show('#depot', false); show('#gshop', false); show('#town', false); show('#bossbar', false); show('#hud', true); show('#watchBar', true); $('#hud').classList.add('watch'); v101Leave(); v101Hud()
@@ -18130,7 +18287,7 @@ function specRecv(u8) {
     const h = JSON.parse(tdec.decode(u8.subarray(2, 2 + hl)))
     if (!h || h.v !== 1 || !Array.isArray(h.p) || !Array.isArray(h.n) || !isFinite(+h.x + +h.y + +h.gt)) return
     const num = (v, d = 0) => (isFinite(+v) ? +v : d), now = performance.now(), cls = clsAt(h.c)
-    if (G.cls !== cls || h.gt < G.t - 3) { G = ghostNew(cls); const wo = NET.others.get(WATCH.id); G.spr = sprOf(cls, wo && wo.skin); potHud() } // 對方重新開了一場（藥水欄等新的數量送到才顯示）
+    if (G.cls !== cls || h.gt < G.t - 3) { G = ghostNew(cls); const wo = NET.others.get(WATCH.id); G.spr = sprOf(cls, wo && wo.skin); G.dye = wo && !wo.skin && clsAt(wo.cls) === cls ? dyeOkOf(wo) : 0; potHud() } // 對方重新開了一場（藥水欄等新的數量送到才顯示）
     const g = G, p = g.p, first = !g.got, hx = +h.x, hy = +h.y
     g.got = true; g.st = h.st | 0; g.t = +h.gt; g.dgi = DUNGEONS[h.dg | 0] ? h.dg | 0 : 0; g.dg = DUNGEONS[g.dgi]
     g.pk = +h.pc > 1 && +h.pc <= 2 ? +h.pc : 0
@@ -18150,6 +18307,7 @@ function specRecv(u8) {
     }
     if (Array.isArray(h.aw) && /^1[025][0-5]$/.test(String(h.aw[0] | 0)) && typeof h.aw[1] === 'string' && /^[0-9a-f]{16}$/.test(h.aw[1])) awSeen(WATCH.awo || (WATCH.awo = { name: WATCH.name }), h.aw[0] | 0, h.aw[1]) // 高強化光效：和村莊一樣向伺服器核對展示憑證（結果快取，每人只核對一次）
     { const c = WATCH.awo && setOf().q !== 'fast' ? awOkOf(WATCH.awo) : 0; g.awD = c ? { lv: Math.floor(c / 10), q: c % 10 } : null } // 流暢模式只畫自己，觀戰畫面不畫
+    { const wo = NET.others.get(WATCH.id); g.dye = wo && !wo.skin && clsAt(wo.cls) === g.cls ? dyeOkOf(wo) : 0 } // 角色染色：觀戰看到對方的配色（村莊封包帶來、伺服器核對過）
     if (Array.isArray(h.bs)) { const Ls = h.bs[2] === 3 ? FG_SAY[FG_SAYK[h.bs[0] | 0]] : h.bs[2] === 2 ? FK_SAY[FK_SAYK[h.bs[0] | 0]] : h.bs[2] === 1 ? LK_SAY[LK_SAYK[h.bs[0] | 0]] : GK_SAY[GK_SAYK[h.bs[0] | 0]], s = Ls && Ls[h.bs[1] | 0]; if (typeof s === 'string') g.say = { s, until: performance.now() + 2400 + s.length * 70, x: g.p.x, y: g.p.y - 200 } }
     if (Array.isArray(h.cs)) for (const q of h.cs.slice(0, 6)) {
         if (!Array.isArray(q) || (q[0] !== 1 && q[0] !== 2) || !CHEER[q[0]][q[1] | 0]) continue
@@ -18236,6 +18394,7 @@ function updateWatch(dt) {
     if (!o.afk && now - (WATCH.last || WATCH.t0) > 12000) return watchStop(`收不到 ${WATCH.name} 的戰鬥畫面，觀戰結束。`) // 對方暫離（背景、斷線寬限中）：等到寬限期結束（大廳清掉他時「已離線」）
     watchLabel()
     if (WATCH.awo && setOf().q !== 'fast') awShowFlush()
+    dyeShowFlush()
     if (!g.got) return
     // 位置內插與震動衰減一律照跑：對方停下來時，畫面會順順地滑到他停住的那一格再靜止
     const k = Math.min(1, (WATCH.k += dt / WATCH.iv))
@@ -18742,10 +18901,10 @@ function render() {
             ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 1.5 + k * 1.5; ctx.setLineDash([12, 7]); ctx.lineDashOffset = -f.t * 120; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(f.len, 0); ctx.stroke(); ctx.setLineDash([])
             ctx.restore(); ctx.globalAlpha = 1
         } else if (f.type === 'ghost' || (f.type === 'dline' && !f.s)) { // 武士的殘影（g = 朝向）
-            const spr = G.C.spr === 'blader' ? 'blader' : G.C.spr, nfr = nfOf(spr, 'attack')
+            const spr = G.C.spr === 'blader' ? 'blader' : G.C.spr, nfr = nfOf(spr, 'attack'); DYEC = G.dye | 0
             if (f.type === 'ghost') { ctx.globalAlpha = (1 - k) * 0.6; drawSpr(spr, 'attack', (f.g | 0) & 7, Math.min(nfr - 1, 2 + ((k * 4) | 0)), f.x, f.y) }
             else for (let i = 1; i <= 4; i++) { const u = i / 4; if (k * 4 < u * 0.9) continue; ctx.globalAlpha = (1 - k) * (0.25 + u * 0.4); drawSpr(spr, 'attack', (f.g | 0) & 7, Math.min(nfr - 1, 1 + i), f.x + Math.cos(f.a) * f.len * u, f.y + Math.sin(f.a) * f.len * u) }
-            ctx.globalAlpha = 1
+            ctx.globalAlpha = 1; DYEC = 0
         }
     }
     if (G.danceT > 0 && !p.dead) { // 劍舞：環繞角色的靈劍
@@ -19458,6 +19617,43 @@ function awAtkDraw(p) {
     ctx.restore()
 }
 // 村莊：自己的光效用本機計算（換裝立即反映）；別人的光效要通過伺服器的展示憑證核對（和魂魄同一套：只核對畫面內的人、結果快取）
+// ── 角色染色的狀態（T-DYE）──
+// 自己的配色：伺服器的 dye_state（進城讀一次、染色或換職業之後再讀；戰鬥中不讀），DYE.st.dyes = { 職業: [頭髮, 服裝] }。
+// 別人的配色：跟著村莊的位置封包來（代碼＋展示憑證），累積起來分批向伺服器核對（dye_show_ok，一次最多 40 筆），核對通過才顯示；
+//   團本、世界 BOSS 的隊友由伺服器的名單直接帶出（o.dy），查看角色由 char_view 帶出，都不經過這裡。
+const DYE = { on: false, st: null, busy: false, t: 0, ok: new Map(), q: new Map(), vb: false, vt: 0, back: 0 }
+const DYE_SEP = '\u0001'
+const dyeCode = (cls) => { const d = DYE.on && DYE.st && DYE.st.dyes ? DYE.st.dyes[cls] : null; return d ? (d[0] | 0) * 16 + (d[1] | 0) : 0 }
+const dyeMine = () => (mySkin() ? 0 : dyeCode(myRunCls()))
+function dyeApplySt(r) { if (!r || !r.ok) return; DYE.on = !!r.on && !!window.OL_DYE; DYE.st = DYE.on ? { ...r, data: undefined, rev: undefined } : null; if (state === 'town') NET.acc = 9 }
+function dyeSync() {
+    if (!OLA || !forgeAcct() || !ACCT.ready || DYE.busy) return
+    DYE.busy = true; DYE.t = performance.now()
+    OLA.rpc('dye_state').then(dyeApplySt).catch(() => { }).finally(() => { DYE.busy = false })
+}
+// 換職業之後：等存檔送到伺服器，再重新領這個職業的展示憑證
+function dyeTownTick() {
+    if (DYE.on && DYE.st && DYE.st.cls !== save.cls && !ACCT.dirty && performance.now() - DYE.t > 3000) dyeSync()
+    if (CH.el && CH.face && CH.dyc !== dyeMine()) chFace() // 左上角頭像跟著配色（染色、恢復預設、分區資料下載好之後）
+}
+function dyeSeen(o, code, tok) {
+    const key = code && tok ? o.name + DYE_SEP + clsAt(o.cls) + DYE_SEP + code + DYE_SEP + tok : ''
+    if (o.dyK !== key) { o.dyK = key; o.dyC = code; o.dyV = key ? DYE.ok.get(key) : false }
+}
+function dyeOkOf(o) {
+    if (!o.dyK) return 0
+    if (o.dyV === undefined) { const v = DYE.ok.get(o.dyK); if (v !== undefined) o.dyV = v; else { if (DYE.q.size < 40) DYE.q.set(o.dyK, o); return 0 } }
+    return o.dyV ? o.dyC : 0
+}
+async function dyeShowFlush() {
+    const now = performance.now(); if (DYE.vb || !DYE.q.size || now - DYE.vt < 1500 || now < DYE.back || !OLA) return
+    const list = [...DYE.q.keys()].slice(0, 40); DYE.q.clear(); DYE.vb = true; DYE.vt = now
+    let r = null; try { r = await OLA.rpc('dye_show_ok', { p_q: list.map((k) => { const a = k.split(DYE_SEP); return [a[0], a[1], +a[2], a[3]] }) }) } catch (e) { DYE.back = performance.now() + (noFn(e) ? 1e12 : 30000) }
+    DYE.vb = false; if (!Array.isArray(r)) return
+    if (DYE.ok.size > 400) DYE.ok.clear()
+    list.forEach((k, i) => DYE.ok.set(k, r[i] === true))
+    for (const o of NET.others.values()) if (o.dyK && o.dyV === undefined && DYE.ok.has(o.dyK)) o.dyV = DYE.ok.get(o.dyK)
+}
 const AWV = { ok: new Map(), q: new Map(), busy: false, t: 0, back: 0, own: null, ownT: 0, nt: 0, sv: 0, err: new Set() }
 const AW_TINT_MAX = 12 // 村莊同一畫面最多幾個別人做武器像素染色（最貴的一步）；其餘的人仍有武器光暈與亮線
 function awMine() { // 自己目前的光效（每 0.5 秒重算一次）
@@ -19526,6 +19722,7 @@ function drawPlayer(p) {
     else if (rk && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { act = 'attack'; dir = p.skDir & 7; fr = seq(act, 1 - p.skT / KSK[p.sk].dur) }
     else if (kn && p.skT > 0 && KSK[p.sk] && KSK[p.sk].dur) { ks = KSK[p.sk]; kc = clamp(Math.floor((1 - p.skT / ks.dur) * ks.n), 0, ks.n - 1); kr = p.skDir & 7 }
     else if (p.atkT > 0) { act = p.moving && nfOf(spr, 'runatk') ? 'runatk' : 'attack'; dir = p.atkDir; fr = seq(act, 1 - p.atkT / 0.3) } // 移動中出手播跑步攻擊、靜止播站立攻擊（觀戰端也用 p.moving）；中途停步或起跑換成另一組的同一進度
+    DYEC = tf || rk ? 0 : G.dye | 0 // 角色染色：本體與殘影都用自己的配色（變身、王族造型不染）
     if (G.ssPh && !p.dead) drawSsPh(spr) // 神射手的殘影（畫在本體之前）
     if (G.lure && G.lure.length && !p.dead) drawKsGhost(spr) // 劍豪：空蟬的殘像
     const ivT = Math.max(p.inv, p.god || 0); if (ivT > 0 && !p.dead && !p.shield && Math.floor(ivT * 20) % 2) ctx.globalAlpha = 0.45
@@ -19537,6 +19734,7 @@ function drawPlayer(p) {
         const d = SPR[spr], sc = d.s; heroCell(d.split ? spr + '_' + act : spr, sprIdx(spr, act, dir, fr), p.x - d.ax * sc, p.y - d.ay * sc, gold, sc) // d.s：職業之間的人物比例（目前四職業都是 1）
         if (G.awD && !p.dead) awWpn(p, AWK_WP[spr] && !d.split ? spr : null, act === 'idle' || act === 'walk' || act === 'hurt' || ((spr === 'mage' || spr === 'archmage' || spr === 'warlock') && act !== 'death') ? sprIdx(spr, act, dir, fr) : -1, p.x - d.ax * sc, p.y - d.ay * sc, sc, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 高階強化覺醒：附著在武器上的光
     }
+    DYEC = 0
     if (G.awD && !p.dead && ks) awWpn(p, null, -1, 0, 0, 1, G.awD.lv, G.awD.q, G.cls, G.t, 0) // 技能動畫：武器光淡出
     ctx.globalAlpha = 1
     const bz = bodyZ(); if (G.C.ult && G.bc === 'swordsman' && !p.dead) skOver(p, bz) // 劍豪的心眼
@@ -20756,7 +20954,7 @@ function lgDrawHero(now) {
     c.clearRect(0, 0, 112, 112); if (!atlOk(spr)) { want(heroG(spr)); return }
     c.imageSmoothingEnabled = false
     const n = nfOf(spr, 'idle'), fr = Math.floor(now / 1000 * n * 1.25) % n
-    blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s)
+    DYEC = dyeMine(); blit(c, spr, fr, 56 - d.ax * d.s, 84 - d.ay * d.s, d.s); DYEC = 0
 }
 function lgStatus() {
     const u = ACCT.user, who = $('#lgWho'), st = $('#lgState')
@@ -22111,6 +22309,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     overAuto, // 結算畫面自動倒數回城（團本結算也用）
     seatLoad: () => CTX.sid, seatDup: () => seatCheck(), // 單一操作權：團本封包帶「這次載入」，看到自己的位置被另一次載入使用就向伺服器確認一次
     ofxTake, ofxPack, ofxNum, // 多人戰鬥特效管理：其他玩家的技能特效（隊友的特效從 ofxTake 進場）
+    dyeSet: (c) => { DYEC = c | 0 }, // 角色染色：畫隊友前後切換配色（raid.js 的 mate 會呼叫；少了它團本一畫隊友就出錯）
     friends: () => (FR ? FR.onlineTown() : []), frInvited: (v) => !!FR && FR.invited(v), frInvite: (v, n) => (FR ? FR.raidInvite(v, n) : null), frBtn: (n) => (FR && FR.rel(n) !== 'fr' ? FR.btnHtml(n, 'btn frmini') : ''), // 戰友：等待室邀請在線戰友、結算畫面加戰友
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
@@ -22129,7 +22328,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
     } catch (x) { console.warn('wb_claim', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
-    $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
+    $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, dyeSet: (c) => { DYEC = c | 0 }, dyeMine, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply,
     enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
@@ -22151,7 +22350,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）
