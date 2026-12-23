@@ -8,7 +8,7 @@ import path from 'node:path'
 import { evaluate } from './cdp.mjs'
 import { boot, sleep } from './page-boot.mjs'
 const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d }
-const O = +opt('port', 140), SHOTS = opt('shots', ''), ONLY = opt('only', ''), on = (k) => !ONLY || ONLY === k, RUNS = opt('runs', 'knight:1,knight:2')
+const O = +opt('port', 140), SHOTS = opt('shots', ''), ONLY = opt('only', ''), on = (k) => !ONLY || ONLY.split(',').includes(k), SOUL = opt('soul', 'glord'), RUNS = opt('runs', 'knight:1,knight:2')
 let kill = () => { }, bad = 0; const ok = (v, t, x) => { console.log((v ? '  ✓ ' : '  ✗ ') + t + (v || x === undefined ? '' : '　' + JSON.stringify(x))); if (!v) bad++ }
 try {
     const { c, until, kill: k0 } = await boot({ port: O, limit: +opt('limit', 900000) }); kill = k0
@@ -60,7 +60,7 @@ try {
         ok(a.ov >= 1 && a.reso === a.ov && a.seen > 5 && a.gmax > 1.2 && a.far === 0 && a.dmg > 0, '主人施放能量技 → 靈體放大共鳴一次（不離開主人）', a)
         // 低耗能（不畫圖）照打；其他模式與傳奇變身不動作
         a = await ev(`(() => { const g = window.__game, G = g.G, S = G.nf.c; G.weapons = { [G.C.start]: 1 }; G.enemies.length = 0; const P = ${NEAR}; for (const [x, y] of P) mob('goblin', x, y)
-            const put = () => G.enemies.forEach((e, i) => { e.x = G.p.x + P[i % 4][0]; e.y = G.p.y + P[i % 4][1]; e.kx = e.ky = 0; e.hp = 1e6 }), run = (n) => { S.act = null; S.cdS = 4; S.cdQ = 7; const d0 = S.dmg; for (let i = 0; i < n; i++) { put(); g.update(1 / 30) } return Math.round(S.dmg - d0) }
+            const put = () => G.enemies.forEach((e, i) => { e.x = G.p.x + P[i % 4][0]; e.y = G.p.y + P[i % 4][1]; e.kx = e.ky = 0; e.hp = 1e6 }), run = (n) => { S.act = null; S.cd = [4, 7]; const d0 = S.dmg; for (let i = 0; i < n; i++) { put(); g.update(1 / 30) } return Math.round(S.dmg - d0) }
             run(300); const norm = run(600); g.LOWP.q = true; const low = run(600); g.LOWP.q = false; const o = { norm, low }, e = G.enemies[0]; G.weapons = {}
             const idle = () => { const d0 = S.dmg; for (let i = 0; i < 60; i++) { g.soulcTick(1 / 30); g.soulStrike(e, 0); g.hitEnemy(e, 100, 0, 0, 0) } return S.dmg - d0 }
             for (const k of ['pvp', 'wb']) { G[k] = true; o[k] = idle(); G[k] = undefined }
@@ -71,7 +71,7 @@ try {
             const zoom = async (n) => { await sleep(350); const r = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: 250, y: 90, width: 600, height: 400, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, n + '.png'), Buffer.from(r.data, 'base64')) }
             await ev(`(() => { const g = window.__game, G = g.G; G.demo = false; G.t = 30; G.p.pl = 20; G.weapons = {}; G.enemies.length = 0; document.querySelectorAll('.qtip,.tipcard,#qtrack').forEach((e) => e.remove())
                 window.stepN = (n) => { for (let i = 0; i < n; i++) { g.update(1 / 30); G.gems.length = 0; G.lvlQueue = 0 } return 1 }
-                window.pack = (cd) => { G.enemies.length = 0; G.gems.length = 0; for (let i = 0; i < 12; i++) { const a = i * 0.9, e = g.spawnEnemy(i % 5 ? 'goblin' : 'warrior', { at: [G.p.x + 95 + Math.cos(a) * (30 + (i % 4) * 18), G.p.y - 6 + Math.sin(a) * (26 + (i % 3) * 16)] }); e.hp = e.maxHp = 6000; e.freeze = 1e6 } const S = G.nf.c; S.act = null; S.cdS = cd[0]; S.cdQ = cd[1]; G.weapons = { [G.C.start]: 1 } }
+                window.pack = (cd) => { G.enemies.length = 0; G.gems.length = 0; for (let i = 0; i < 12; i++) { const a = i * 0.9, e = g.spawnEnemy(i % 5 ? 'goblin' : 'warrior', { at: [G.p.x + 95 + Math.cos(a) * (30 + (i % 4) * 18), G.p.y - 6 + Math.sin(a) * (26 + (i % 3) * 16)] }); e.hp = e.maxHp = 6000; e.freeze = 1e6 } const S = G.nf.c; S.act = null; S.cd = cd.slice(); G.weapons = { [G.C.start]: 1 } }
                 window.untilN = (i, extra) => { const S = G.nf.c, n0 = S.n[i]; for (let k = 0; k < 400; k++) { stepN(1); if (S.n[i] > n0) { stepN(extra); return true } } return false }
                 return 1 })()`)
             for (const t of [0.25, 0.6, 0.95, 1.1, 1.2, 1.35, 1.6, 1.85]) { await ev(`(() => { const S = window.__game.G.nf.c; clearInterval(window.__hold); window.__hold = setInterval(() => { S.enT = ${t} }, 3); return 1 })()`); await zoom('rite-' + t) } // 遊戲迴圈照常在跑：把儀式時間釘住再截圖
@@ -86,11 +86,66 @@ try {
         ok((await ev('__errs')).length === 0, '沒有程式錯誤', await ev('__errs'))
         await ev(`(() => { const g = window.__game, G = g.G; G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await sleep(500)
     }
+    if (on('all')) { // 所有會附體的魂魄（紫、紅）：圖格、儀式、追擊比例、兩招魂技、共鳴、不產生預警、說明文字和設定一致；白綠藍不附體
+        console.log('全部魂魄')
+        const keys = await ev(`Object.keys(window.__game.SOULK)`), qs = await ev(`Object.keys(window.__game.FORMS).map((k) => [k, window.__game.soulQ(k), !!window.__game.soulcCfg(k)])`)
+        ok(qs.every(([k, q, c]) => c === (q >= 3)) && keys.length === qs.filter((x) => x[1] >= 3).length, '紫、紅魂魄全部有附體設定；白、綠、藍沒有', qs.filter(([k, q, c]) => c !== (q >= 3)))
+        await ev(`(() => { const g = window.__game; g.start(0, 0); return 1 })()`); await until(`window.__game.gstate === 'play'`, 40000)
+        await ev(`(() => { const g = window.__game, G = g.G; G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi }; G.demo = true; G.dmv = [0, 0, 0]; G.enemies.length = 0; G.p.maxHp = G.p.hp = 1e7; g.setState('play')
+            window.mob = (type, dx, dy, o) => { const e = g.spawnEnemy(type, Object.assign({ at: [G.p.x + dx, G.p.y + dy] }, o)); e.hp = e.maxHp = 1e7; e.freeze = 1e6; return e }; return 1 })()`)
+        const zoom = async (n) => { if (!SHOTS) return; await sleep(300); const r = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: 250, y: 60, width: 600, height: 430, scale: 1.5 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, n + '.png'), Buffer.from(r.data, 'base64')) }
+        for (const k of keys) {
+            await ev(`(() => { const g = window.__game, G = g.G; G.nf = null; G.enemies.length = 0; G.telegraphs.length = 0; G.fx.length = 0; G.weapons = {}; G.t = 0.1; g.nfBegin('${k}'); return 1 })()`)
+            await until(`window.__game.sprOk(window.__game.SOULK['${k}'].spr)`, 20000)
+            const a = await ev(`(() => { const g = window.__game, G = g.G, p = G.p, C = g.SOULK['${k}'], q = g.soulQ('${k}'), o = { q }
+                { let miss = 0; for (const act of ['idle', 'attack']) { const n = g.nfOf(C.spr, act), sp = C.spr; for (let d = 0; d < 8; d++) for (let f = 0; f < n; f++) { const key = g.ATL[sp] ? sp : sp + '_' + act, A = g.ATL[key], i = g.sprIdx(sp, act, d, f) * 7; if (!A || !(A.f[i + 3] > 0 && A.f[i + 4] > 0)) miss++ } } o.miss = miss }
+                const P = [[60, 0], [96, 12], [80, -14], [112, 4]]; for (const [x, y] of P) mob('goblin', x, y, { elite: true }); const put = () => G.enemies.forEach((e, i) => { e.x = p.x + P[i % 4][0]; e.y = p.y + P[i % 4][1]; e.kx = e.ky = 0; e.hp = 1e7 })
+                G.weapons = { [G.C.start]: 1 }; const tg0 = G.telegraphs.length; let tg = 0; const d0 = G.dmgDealt
+                g.update(1 / 30); const S = G.nf.c; if (!S) return Object.assign(o, { noS: 1 }); o.rit0 = g.soulRit(); const en0 = S.enT - 1 / 30; let n = 0; while (g.soulRit() && n < 200) { put(); g.update(1 / 30); n++ } o.ritT = +(n / 30 + en0).toFixed(2); o.ritDmg = G.dmgDealt - d0; o.vis = g.soulcVis(); o.pct = S.pct
+                const e = G.enemies[0]; G.weapons = {}; S.cd = [99, 99]; S.dB = 1000; S.tB = -9; for (let i = 0; i < 3; i++) g.soulcTick(1 / 30) // 主人輸出固定成每秒 1000，好算魂技傷害
+                { const s0 = S.dmg; g.hitEnemy(e, 1000, 0, 0, 0); const od = e.ohD; g.soulStrike(e, 0); o.strike = +((S.dmg - s0) / od).toFixed(3); g.soulcTick(1 / 30); S.dB = 1000; S.tB = -9; g.soulcTick(1 / 30) }
+                o.mv = []; for (let i = 0; i < 2; i++) { put(); S.cd = [99, 99]; S.cd[i] = 0; const s0 = S.dmg, n0 = S.n[1 + i], h0 = e.hp; g.soulStrike(e, 0); const s1 = S.dmg; for (let j = 0; j < 12; j++) { g.soulcTick(1 / 30); put(); g.update(1 / 30); tg = Math.max(tg, G.telegraphs.length - tg0) } o.mv.push({ n: S.n[1 + i] - n0, hit: +(((S.dmg - s1) / (C.moves[i].kind === 'multi' ? Math.min(4, C.moves[i].n) : 4)) / (1000 * g.SOULC.sigQ[q] * C.moves[i].s)).toFixed(2), per: Math.round(h0 - e.hp) }) }
+                put(); S.cd = [99, 99]; S.dB = 1000; { const s0 = S.dmg, r0 = S.n[3]; G.ovN = (G.ovN | 0) + 1; let gm = 1; for (let j = 0; j < 40; j++) { S.dB = 1000; g.soulcTick(1 / 30); g.update(1 / 30); gm = Math.max(gm, S.g); tg = Math.max(tg, G.telegraphs.length - tg0) } o.reso = { n: S.n[3] - r0, hit: +(((S.dmg - s0) / 4) / (1000 * g.SOULC.sigQ[q] * C.reso.s)).toFixed(2), gm: +gm.toFixed(2) } }
+                o.tg = tg; const I = g.soulcInfo('${k}'), H = g.soulcInfoHtml('${k}'); o.info = +I.hit === +(g.SOULC.pct[q] * g.SOULC.hit * 100).toFixed(2) && I.moves.every((m, i) => m.name === C.moves[i].name && m.cd === C.moves[i].cd && H.includes(m.name) && H.includes('冷卻 ' + m.cd + ' 秒')) && H.includes(C.reso.name) && H.includes(I.hit + '%'); o.hitTxt = I.hit
+                return o })()`)
+            const near = (v) => v > 0.85 && v < 1.15, exp = a.q >= 4 ? 0.23 : 0.15
+            ok(a.miss === 0 && a.vis && a.rit0 && a.ritT > 1.85 && a.ritT < 2.1 && a.ritDmg === 0, k + '：八方向待機／攻擊圖格齊全、入體儀式 2 秒、期間不攻擊', a)
+            ok(a.pct === exp && Math.abs(a.strike - exp * 1.5) < exp * 1.5 * 0.12, k + '：靈魂追擊＝該次傷害 × ' + (exp * 150).toFixed(1) + '%（' + (a.q >= 4 ? '紅' : '紫') + '）', a.strike)
+            ok(a.mv && a.mv.every((m) => m.n === 1 && near(m.hit)) && a.reso.n === 1 && near(a.reso.hit) && a.reso.gm > 1.2 && a.tg === 0, k + '：兩招魂技與共鳴都出手、傷害符合設定、沒有敵方預警', { mv: a.mv, reso: a.reso, tg: a.tg })
+            ok(a.info, k + '：說明文字和設定一致（追擊 ' + a.hitTxt + '%）')
+            if (SHOTS) {
+                await ev(`(() => { const g = window.__game, G = g.G, S = G.nf.c; G.demo = false; G.enemies.length = 0; G.fx.length = 0; document.querySelectorAll('.qtip,.tipcard,#qtrack').forEach((e) => e.remove()); for (let i = 0; i < 10; i++) { const a = i * 0.9, e = g.spawnEnemy('goblin', { at: [G.p.x + 105 + Math.cos(a) * (30 + (i % 4) * 18), G.p.y - 6 + Math.sin(a) * (26 + (i % 3) * 16)] }); e.hp = e.maxHp = 1e7; e.freeze = 1e6 } G.p.dir = 0; S.cd = [99, 99]; clearInterval(window.__hold); window.__hold = setInterval(() => { S.enT = 1.25 }, 3); return 1 })()`); await zoom(k + '-0rite')
+                await ev(`(() => { const g = window.__game, G = g.G, S = G.nf.c; clearInterval(window.__hold); S.enT = 5; S.rs = 3; for (let i = 0; i < 20; i++) g.update(1 / 30); return 1 })()`); await zoom(k + '-1idle')
+                for (let i = 0; i < 2; i++) { await ev(`(() => { const g = window.__game, G = g.G, S = G.nf.c, e = G.enemies[0]; S.cd = [99, 99]; S.cd[${i}] = 0; S.dB = 3000; g.soulStrike(e, 0); for (let j = 0; j < 7; j++) g.update(1 / 30); return 1 })()`); await zoom(k + '-' + (2 + i) + 'move') ; await ev(`(() => { const g = window.__game; for (let j = 0; j < 30; j++) g.update(1 / 30); return 1 })()`) }
+                await ev(`(() => { const g = window.__game, G = g.G, S = G.nf.c; S.cd = [99, 99]; G.ovN = (G.ovN | 0) + 1; for (let j = 0; j < 17; j++) g.update(1 / 30); return 1 })()`); await zoom(k + '-4reso')
+                await ev(`(() => { const g = window.__game, G = g.G; G.demo = true; for (let j = 0; j < 40; j++) g.update(1 / 30); return 1 })()`)
+            }
+        }
+        ok((await ev('__errs')).length === 0, '沒有程式錯誤', await ev('__errs'))
+        await ev(`(() => { const g = window.__game, G = g.G; G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await sleep(500)
+    }
+    if (on('hunt')) { // 自動狩獵的 AI 帶附體魂魄：儀式期間 AI 等待（不移動、不攻擊），結束後照常狩獵、魂魄有輸出；副本時間與生怪照走
+        console.log('自動狩獵')
+        for (const k of SOUL.split(',')) {
+            await ev(`(() => { const g = window.__game; g.start(0, 0); return 1 })()`); await until(`window.__game.gstate === 'play'`, 40000)
+            await ev(`(() => { const g = window.__game, G = g.G, H = g.HUNT.HN; G.run = { srv: false, id: 'soul-hunt', sk: '', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi, hunt: 1 }; H.on = true; H.ai = true; H.run = 'soul-hunt'; G.p.maxHp = G.p.hp = 1e7; G.t = 0.05; g.nfBegin('${k}'); return 1 })()`)
+            await until(`window.__game.sprOk(window.__game.SOULK['${k}'].spr)`, 20000)
+            const a = await ev(`(() => { const g = window.__game, G = g.G, p = G.p, H = g.HUNT, o = { drive: H.driving() }; const st = (n) => { for (let i = 0; i < n; i++) { g.update(1 / 30); G.lvlQueue = 0 } }
+                st(1); const S = G.nf.c; if (!S) return { noS: 1 }; const x0 = p.x, y0 = p.y, d0 = G.dmgDealt, t0 = G.t, en0 = S.enT; let n = 0; while (g.soulRit() && n < 200) { st(1); n++ }
+                o.rit = +(n / 30 + en0).toFixed(2); o.moved = Math.round(Math.hypot(p.x - x0, p.y - y0)); o.dmg = Math.round(G.dmgDealt - d0); o.dt = +(G.t - t0).toFixed(2); o.spawned = G.enemies.length
+                { let dn = 0; for (let i = 0; i < 30 * 75; i++) { st(1); if (g.gstate !== 'play') g.setState('play'); if (H.driving()) dn++ } o.drive2 = dn > 30 * 60 } o.moved2 = Math.round(Math.hypot(p.x - x0, p.y - y0)); o.kills = G.kills; o.soul = Math.round(S.dmg); o.pct = +(S.dmg / Math.max(1, G.dmgDealt - S.dmg) * 100).toFixed(1); o.n = S.n.join('/'); o.t = Math.round(G.t); o.dead = !!p.dead
+                H.HN.on = false; H.HN.ai = false; H.HN.run = null; return o })()`)
+            ok(a.drive && a.rit > 1.85 && a.rit < 2.1 && a.moved === 0 && a.dmg === 0 && a.dt > 1.5 && a.dt <= a.rit + 0.05, k + '：儀式期間自動狩獵等待（不移動、不攻擊），副本時間照走', a)
+            ok(a.drive2 && a.moved2 > 0 && a.kills > 20 && a.soul > 0 && +a.n.split('/')[0] > 0 && !a.dead, k + '：儀式後照常狩獵，魂魄有輸出（擊殺 ' + a.kills + '、魂魄占 ' + a.pct + '%、次數 ' + a.n + '）', a)
+            await ev(`(() => { const g = window.__game, G = g.G; G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await sleep(500)
+        }
+        ok((await ev('__errs')).length === 0, '沒有程式錯誤', await ev('__errs'))
+    }
     if (on('sim')) {
         console.log('輸出占比（機器人，演習場次）')
         for (const r of RUNS.split(',')) {
             const [cls, df, dg = '0', gear = 'purple7'] = r.split(':')
-            const row = await ev(`simRun({ dg: ${dg}, df: ${df}, cls: '${cls}', gear: '${gear}', skill: 'good', drill: true, pace: 0, soul: 'glord', seed: 7, job: 30 })`)
+            const row = await ev(`simRun({ dg: ${dg}, df: ${df}, cls: '${cls}', gear: '${gear}', skill: 'good', drill: true, pace: 0, soul: '${SOUL}', seed: 7, job: 30 })`)
             console.log('  ' + JSON.stringify({ cls, dg: row.dg, df: row.df, gear, won: row.won, min: row.min, lv: row.lvl, bossSec: row.bossSec, n: row.soulN, soulPct: row.soulPct, clearPct: row.clearPct, lordPct: row.lordPct, lordAll: row.lordAll }))
         }
         ok((await ev('__errs')).length === 0, '沒有程式錯誤', await ev('__errs'))
@@ -99,7 +154,7 @@ try {
         console.log('木樁王輸出占比（K=' + await ev('window.__game.SOULC.K') + '）')
         await ev(`import('/tools/sim-ult.js').then(() => 1)`)
         const L = opt('cls', await ev(`Object.keys(window.__game.ADV_KIT).join(',')`)).split(','), out = []
-        for (const cls of L) { const r = await ev(`ulab({ cls: '${cls}', scen: 'boss', mode: 'nat', secs: 45, soul: 'glord', gear: '${opt('gear', 'purple7')}' })`); out.push(r.soulPct); console.log('  ' + JSON.stringify({ cls, dps: r.dps, soulDps: r.soulDps, soulPct: r.soulPct, casts: r.casts, n: r.soulN })) }
+        for (const soul of SOUL.split(',')) for (const cls of L) { const r = await ev(`ulab({ cls: '${cls}', scen: 'boss', mode: 'nat', secs: 45, soul: '${soul}', gear: '${opt('gear', 'purple7')}' })`); out.push(r.soulPct); ok(r.soulPct > 0 && +String(r.soulN).split('/')[0] > 0, soul + ' × ' + cls + ' ' + JSON.stringify({ dps: r.dps, soulDps: r.soulDps, soulPct: r.soulPct, casts: r.casts, n: r.soulN })) }
         console.log('  平均 ' + (out.reduce((a, b) => a + b, 0) / out.length).toFixed(1) + '%，最低 ' + Math.min(...out) + '%，最高 ' + Math.max(...out) + '%')
         ok((await ev('__errs')).length === 0, '沒有程式錯誤', await ev('__errs'))
     }
