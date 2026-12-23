@@ -52,6 +52,7 @@ drop function if exists public.pvp_start(p_name text, p_key text);
 drop function if exists public.pvp_state();
 drop function if exists public.pvp_submit(p_id uuid, p_inp text, p_claim jsonb);
 drop function if exists public.pvp_svc(p_what text, p_arg jsonb);
+drop function if exists public.pvp_test_reset();
 drop function if exists public.title_list();
 drop function if exists public.title_show_ok(p_q jsonb);
 drop function if exists public.title_tok();

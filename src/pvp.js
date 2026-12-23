@@ -223,7 +223,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         const me = st.me
         if (!me) return `<p class="arnote">${st.staff ? WHY.staff : '完成角色建立後就能加入排名。'}</p>`
         const end = st.wk && st.wk.end ? left(st.wk.end) : ''
-        let h = `<div class="arme"><div class="rk">#${me.rk}<small>目前名次</small></div><div class="inf">最高名次 <b>#${me.best}</b>　登頂 <b>${me.champ | 0}</b> 次<br>挑戰 <b>${me.w | 0}</b> 勝 <b>${me.l | 0}</b> 敗　防守 <b>${me.dw | 0}</b> 勝 <b>${me.dl | 0}</b> 敗</div><div class="arleft"><b class="${me.left ? '' : 'no'}">${me.left} / ${me.day}</b>今日挑戰</div></div>`
+        let h = `<div class="arme"><div class="rk">#${me.rk}<small>目前名次</small></div><div class="inf">最高名次 <b>#${me.best}</b>　登頂 <b>${me.champ | 0}</b> 次<br>挑戰 <b>${me.w | 0}</b> 勝 <b>${me.l | 0}</b> 敗　防守 <b>${me.dw | 0}</b> 勝 <b>${me.dl | 0}</b> 敗</div><div class="arleft"><b class="${me.left ? '' : 'no'}">${me.left} / ${me.day}</b>今日挑戰${E.beta ? '<button class="fbtn" data-trs="1" style="display:block;margin:4px auto 0;font-size:11px;padding:2px 8px">重置次數（測試用）</button>' : ''}</div></div>`
         const tg = st.tg || []
         if (st.staff) h += `<p class="arnote">${WHY.staff}</p>`
         else if (!tg.length) h += `<p class="arnote">${me.rk === 1 ? '你站在奧蘭德的頂點——現在輪到別人來挑戰你。' : '目前沒有可以挑戰的對手。'}</p>`
@@ -308,6 +308,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (d.sub) { A.sub = d.sub; render(); loadList(A.sub); return }
         if (d.pick !== undefined) { A.pick = A.pick === d.pick ? '' : d.pick; render(); return }
         if (d.go) return start()
+        if (d.trs) { rpc('pvp_test_reset', {}).then(async (r) => { if (r && r.ok) { await poll(true); render(); say('今天的挑戰次數已重置（只有測試環境有這個按鈕）。') } else say(r && r.reason === 'env' ? '只有測試環境可以重置次數。' : why(r)) }); return } // Beta 專用：伺服器只在測試環境接受
         if (d.bo !== undefined) return loadBoard(+d.bo)
         if (d.more) return loadList(A.sub, true)
         if (d.play) return fetchReplay(d.play, false)
@@ -367,6 +368,8 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     //   CLSFX[職業]：副本裡依角色狀態畫的部分（迴旋斬的旋風、金身、劍舞…）。範圍一律用競技場自己的數字（c.R、c.w、c.ha），所以看到的範圍＝實際判定。
     //   這裡只有畫面與聲音：戰鬥結果完全由 src/pvpcore.js 決定，回放也走同一條路（事件 → 特效）。
     if (E.fx && !E.glow) E.glow = E.fx.glow
+    const KSKMAP = { flame: 'fire', giant: 'giant', gold: 'gold' } // 競技場招式 → 騎士施法動作圖（副本的 KSK）
+    const EL_MK = ['#ff8a3a', '#8fe4ff', '#ffe27a'] // 元素印記：火／冰／雷（和副本同色）
     const PY = 28 // 投射物離地的高度（胸口）
     const F = E.fx || null, ctx = E.ctx, hash = E.hash, SKIN = {}, CLSFX = {}
     let STG = null // 正在產生特效的舞台
@@ -437,7 +440,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         },
         boom(c) { // 收招的大範圍橫掃（PVE：斬擊 R×1.5 = 命中範圍，光環再大一點）
             push({ type: 'slash', x: c.x, y: c.y - 22, a: 0, R: c.R, arc: TAU, t: 0, life: 0.3 })
-            push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R * 1.6 / 1.5, t: 0, life: 0.4, s: 1, g: 0 })
+            push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R, t: 0, life: 0.4, s: 1, g: 0 })
             F.sfx('heavy-slash', 1, 0)
         }
     }
@@ -449,7 +452,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             const ov = on(f, 'whirl')
             if (ov > 0) { // 迴旋斬：斬擊範圍的旋風
                 const R = CLSFX.knight.R, PR = R * 1.15, a = Math.min(1, ov * 2)
-                ctx.save(); ctx.translate(f.x, f.y - 4); ctx.scale(1, 0.7)
+                ctx.save(); ctx.translate(f.x, f.y) // 競技場：正圓＝實際判定
                 const g = ctx.createRadialGradient(0, 0, R * 0.3, 0, 0, PR); g.addColorStop(0, `rgba(90,190,255,${0.22 * a})`); g.addColorStop(0.45, `rgba(70,150,255,${0.1 * a})`); g.addColorStop(1, 'rgba(60,140,255,0)')
                 ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, PR, 0, TAU); ctx.fill()
                 ctx.lineCap = 'round'; ctx.lineWidth = 2.5
@@ -476,7 +479,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             }
             if (ov > 0) { // 迴旋斬：繞著角色轉的劍氣
                 const R = CLSFX.knight.R, a = Math.min(1, ov * 2.5), sa = t * 13
-                ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(f.x, f.y - 22); ctx.scale(1, 0.62)
+                ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(f.x, f.y - 22)
                 for (let i = 0; i < 2; i++) {
                     const a0 = sa + i * Math.PI
                     for (let j = 0; j < 5; j++) { ctx.globalAlpha = a * (0.16 + j * 0.14); ctx.strokeStyle = '#4aa8ff'; ctx.lineWidth = R * 0.3; ctx.beginPath(); ctx.arc(0, 0, R * 0.8, a0 - 1.6 + j * 0.32, a0 - 1.28 + j * 0.32 + 0.02); ctx.stroke() }
@@ -805,7 +808,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             buff(c) { F.spr('w_gate', c.me.x, c.me.y + 6, c.dur + 0.3, { s: 1, loop: 10, at: c.me, oy: 6, g: 1, fade: 2, al: 0.95 }) },
             cast(c) {
                 if (!c.sub || c.type !== 'zap') return
-                const p = c.me; after(Math.max(0, c.wind - 0.25), () => F.spr('w_reap', p.x, p.y, 1.1, { s: F.S('w_reap', 260) * 1.05 })) // 萬魂收割（PVP 是全場鎖定：沿用 PVE 的大小）
+                const p = c.foe; after(Math.max(0, c.wind - 0.25), () => F.spr('w_reap', p.x, p.y, 1.1, { s: F.S('w_reap', 90), at: p })) // 萬魂收割（PVP 是全場鎖定：沿用 PVE 的大小）
             },
             shot(c, s) { s.fly('w_soul', { s: 1.1, loop: 14 }) },
             hit(c) {
@@ -1205,7 +1208,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             if (c.wind > 0) { push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R, t: 0, life: c.wind, s: -1, g: 1, at: c.me, oy: -8 }); F.tone(400, c.wind, 'sine', 0.05, 1200) }
         },
         hit(c) {
-            push({ type: 'iai', x: c.x, y: c.y - 20, R: c.R, a: c.a + Math.PI / 2, t: 0, life: 0.32 })
+            push({ type: 'iai', x: c.x, y: c.y - 20, R: c.R, a: c.a + Math.PI / 2, t: 0, life: 0.32, clip: { x: c.x, y: c.y - 20, a: c.a, ha: c.ha + 0.1, R: c.R * 1.3 } }) // 圖是整圈：裁成實際的扇形
             push({ type: 'cut', x: c.x, y: c.y - 22, a: c.a, R: c.R, arc: c.ha * 2, g: 1, t: 0, life: 0.2 }) // 實際命中的扇形
             F.sfx('heavy-slash', 0.8, 0, 1.3); F.tone(2400, 0.15, 'sine', 0.05, -1600)
         }
@@ -1321,7 +1324,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     SKIN.rblade = { // 修羅亂斬：寬幅刀光左右交錯，每第 4 次是旋斬；無間修羅期間追加幻影斬
         hit(c) {
             const n = swN(c), k = c.R / F.R('r_cut')
-            if (c.strong) { F.spr('r_spin', c.x, c.y - 16, 0.32, { s: F.S('r_spin', c.R) }); F.sfx('heavy-slash', 0.55, 0, 1.25) }
+            if (c.strong) { F.spr('r_spin', c.x, c.y - 16, 0.32, { s: F.S('r_spin', c.R), clip: { x: c.x, y: c.y - 16, a: c.a, ha: c.ha + 0.1, R: c.R * 1.3 } }); F.sfx('heavy-slash', 0.55, 0, 1.25) }
             else { F.spr('r_cut', c.x, c.y - 22, 0.22, { s: k, sy: k, a: c.a, fy: n & 1 }); F.sfx('sword-fight', 0.34, 0, 1.0 + (n % 2) * 0.12) }
             if (on(c.me, 'mugen') > 0) for (let i = 0; i < 2; i++) after(0.06 + i * 0.07, () => { if (!c.me.dead) F.spr('r_cut', c.me.x, c.me.y - 22, 0.22, { s: k, sy: k, a: c.a + rnd(-0.3, 0.3), fy: Math.random() < 0.5 ? 1 : 0, al: 0.7 }) })
         },
@@ -1448,8 +1451,9 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     // ── 技能特效對應結束 ──
     function mkView(head) {
         const B = head.bal, V = { B, f: [], proj: new Map(), zones: new Map(), tele: [], fx: [], nums: [], t: 0, shake: 0, cam: { x: 0, y: 0, z: 1 }, flash: 0, ult: null, last: 0, floor: null, S: F ? F.mk() : null, pend: [] }
-        for (const s of [head.a, head.d]) V.f.push({ name: s.n, cls: s.c, skin: s.sk || '', dy: s.dy || 0, lv: s.lv, rk: s.rk, maxHp: s.hp, hp: s.hp, hpLag: s.hp, en: 0, x: 0, y: 0, ux: 1, uy: 0, dir: 0, moving: false, dash: false, atk: false, dead: false, ult: false, slow: false, sh: false, at: Math.random() * 3, atkT: 0, hurtT: 0, deadT: 0, buffs: [], ghost: [], side: V.f.length, V })
+        for (const s of [head.a, head.d]) V.f.push({ name: s.n, cls: s.c, skin: s.sk || '', dy: s.dy || 0, lv: s.lv, rk: s.rk, maxHp: s.hp, hp: s.hp, hpLag: s.hp, en: 0, x: 0, y: 0, ux: 1, uy: 0, dir: 0, moving: false, dash: false, atk: false, dead: false, ult: false, slow: false, sh: false, at: Math.random() * 3, atkT: 0, hurtT: 0, deadT: 0, buffs: [], ghost: [], side: V.f.length, V, msh: false, mshAt: 0, elN: 0, el: [0, 0, 0], sk: '', skT: 0, skD: 1, skDir: 0 })
         V.f[0].x = -B.start || -215; V.f[1].x = B.start || 215
+        for (const f of V.f) f.msh = P.bcOf(f.cls) === 'mage' // 法師系開場就帶魔力護盾
         return V
     }
     function floorOf(V) { // 競技場地面（進場時畫一次到離屏畫布）：沙地、石磚環、中央徽記、外圈石牆與觀眾席的暗影
@@ -1504,6 +1508,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
                 if (!quiet) {
                     const sk = P.SK[e[2]], c = { me: f, foe: V.f[1 - e[1]], type: e[3], x: e[4], y: e[5], ux: o.ux, uy: o.uy, a: Math.atan2(o.uy, o.ux), R: e[8], w: e[10], ha: e[10] / 100, wind: e[9] / HZ, strong: !!e[11], sub: !!(sk && sk.t !== e[3]) }
                     skin(V, e[2], 'cast', c)
+                    if (!c.sub && F && KSKMAP[e[2]]) { f.sk = KSKMAP[e[2]]; f.skD = Math.max(F.kskDur(f.sk), c.wind + 0.3); f.skT = f.skD; f.skDir = E.dirOf(o.ux, o.uy) } // 騎士的整套施法動作
                     if (sk && sk.self && !c.sub) { f.buffs.push({ k: e[2], end: V.t + sk.self.dur, col: o.col }); skin(V, e[2], 'buff', { me: f, foe: c.foe, dur: sk.self.dur }) } // 施放時附帶的自身強化（魔人化）：戰鬥核心沒有另外發事件
                     if (o.type === 'ring' || o.type === 'blast') { V.pend.push({ side: e[1], k: e[2], type: o.type, sub: c.sub, x: e[4], y: e[5] }); if (V.pend.length > 24) V.pend.shift() }
                     else if ((o.type === 'arc' || o.type === 'beam' || o.type === 'zap') && V.S && SKIN[e[2]] && SKIN[e[2]].hit) { // 出手的瞬間（連段每一下都放一次，方向和戰鬥核心一樣重新對準對手）
@@ -1515,6 +1520,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             } else if (k === EV.HIT) {
                 const f = V.f[e[1]], crit = e[3] & 1, dot = e[3] & 2
                 f.hurtT = 0.18
+                if (!dot && e[4] === 'aorb') { const a = V.f[1 - e[1]]; a.elN = (a.elN + 1) % 3; f.el[a.elN === 1 ? 0 : a.elN === 2 ? 1 : 2] = V.t + (a.elN === 1 ? 2 : a.elN === 2 ? 1 : 0.8) } // 魔導士的元素輪替（和戰鬥核心同一個順序）：火＝灼燒 2 秒、冰＝緩速 1 秒、雷
                 if (quiet) continue
                 if (e[2] > 0) num(V, f.x, f.y, String(e[2]), crit ? '#ffe14a' : dot ? '#d8a0ff' : e[1] === 0 ? '#ff8a7a' : '#ffffff', crit)
                 if (!dot) { if (!skin(V, e[4], 'struck', { me: V.f[1 - e[1]], foe: f, crit: !!crit, dmg: e[2] })) fx(V, { type: 'spark', x: f.x, y: f.y - 30, col: colOf(V, 1 - e[1], e[4]), dur: 0.22, big: crit }); if (crit) V.shake = Math.max(V.shake, 5) }
@@ -1541,6 +1547,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             else if (k === EV.MISS) { if (!quiet) num(V, V.f[e[1]].x, V.f[e[1]].y, '閃避', '#9fe4ff') }
             else if (k === EV.POS) { const f = V.f[e[1]]; f.pp = { t: V.tk || 0, x: e[2], y: e[3] } }
             else if (k === EV.BLOCK && e[2] === 6) { const f = V.f[e[1]]; f.pdEnd = V.t + 3; if (!quiet) { num(V, f.x, f.y, BLK[6], '#7df9ff', true); fx(V, { type: 'heal', x: f.x, y: f.y, dur: 0.45, side: e[1] }); V.flash = Math.max(V.flash || 0, 0.12); snd(1320, 0.1, 'triangle', 0.06, 600); snd(1760, 0.16, 'sine', 0.05, 300, 0.07) } }
+            else if (k === EV.BLOCK && e[2] === 3) { const f = V.f[e[1]]; f.msh = false; f.mshAt = V.t + 12; if (!quiet) { num(V, f.x, f.y, BLK[3] || '格擋', '#ffe2a0', true); snd(880, 0.08, 'square', 0.05, -200); if (F) { STG = V.S; F.use(V.S, () => push({ type: 'ring', x: f.x, y: f.y - 26, R: 46, life: 0.3, s: 1, g: 2 })) } } } // 法師的魔力護盾擋下一擊：12 秒後恢復
             else if (k === EV.BLOCK) { if (!quiet) { num(V, V.f[e[1]].x, V.f[e[1]].y, BLK[e[2]] || '格擋', '#ffe2a0', true); snd(880, 0.08, 'square', 0.05, -200) } }
             else if (k === EV.BOOM) { if (!quiet) {
                 let pi = -1; for (let i = 0; i < V.pend.length; i++) if (V.pend[i].side === e[1] && V.pend[i].k === e[2]) { pi = i; break } // 這次爆開是哪一次施放（起手時記下來的）
@@ -1566,6 +1573,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         for (let i = V.fx.length - 1; i >= 0; i--) { const o = V.fx[i]; o.t += dt; if (o.t >= o.dur) V.fx.splice(i, 1) }
         for (let i = V.nums.length - 1; i >= 0; i--) { const o = V.nums[i]; o.t += dt; if (o.t >= 0.9) V.nums.splice(i, 1) }
         for (const p of V.proj.values()) { p.tr.push(p.x, p.y); if (p.tr.length > 10) p.tr.splice(0, 2) }
+        for (const f of V.f) { if (f.skT > 0) f.skT -= dt; if (!f.msh && f.mshAt && V.t >= f.mshAt && P.bcOf(f.cls) === 'mage') f.msh = true }
         if (F && V.S) {
             STG = V.S; F.step(V.S, dt)
             for (const p of V.proj.values()) { // 投射物的外觀跟著真正的位置與方向（追蹤彈會轉彎）
@@ -1598,11 +1606,25 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         for (const g of f.ghost) { c.globalAlpha = 0.32 * (1 - g.t / 0.22); E.drawSpr(spr, 'walk', g.dir, 0, g.x, g.y) }
         const cf = F && !f.dead && (CLSFX[f.cls] && CLSFX[f.cls].alpha ? CLSFX[f.cls] : CLSFX[P.bcOf(f.cls)] && CLSFX[P.bcOf(f.cls)].alpha && f.cls === P.bcOf(f.cls) ? CLSFX[P.bcOf(f.cls)] : null) // 千刃亂舞：身影忽隱忽現
         c.globalAlpha = (f.dash ? 0.6 : 1) * (cf ? cf.alpha(f, V.S.t) : 1)
+        // 騎士：金身整個人染金；迴旋斬、烈火斬、超巨斬、金身強化用副本那套整身施法動作（只有騎士本來的造型有這套圖）
+        const kn = F && spr === 'knight' && !f.dead, gold = kn && on(f, 'gold') > 0 ? 0.42 + Math.sin(V.S.t * 9) * 0.1 : 0
+        let ksk = false
+        if (kn && !f.dash) {
+            if (on(f, 'whirl') > 0) { const i = 7 + Math.floor(V.S.t * 22) % 22; ksk = F.ksk('spin', i % 7, (i / 7) | 0, f.x, f.y, gold) }
+            else if (f.skT > 0 && f.sk) { const n = F.kskN(f.sk); ksk = F.ksk(f.sk, Math.max(0, Math.min(n - 1, Math.floor((1 - f.skT / f.skD) * n))), f.skDir & 7, f.x, f.y, gold) }
+        }
+        if (ksk) { /* 已畫 */ } else if (gold) F.hero(spr, act, f.dir, fr, f.x, f.y, gold); else
         E.drawSpr(spr, act, f.dir, fr, f.x, f.y)
         if (f.hurtT > 0 && !f.dead) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(0.75, f.hurtT * 5); E.drawSpr(spr, act, f.dir, fr, f.x, f.y); c.globalCompositeOperation = 'source-over' }
         c.globalAlpha = 1; E.dyeSet(0)
         clsfx(V, f, 'over')
         if (F && !f.dead && f.res > 0 && V.f[1 - i].cls === 'bloodarcher' && F.has('b_thorns')) F.use(V.S, () => F.draw('b_thorns', Math.min(f.res, 5) - 1, f.x, f.y - 30, 0.85)) // 身上的血棘（對手是血弓使）：圖的格數＝血棘層數
+        if (F && !f.dead) { // 有判斷價值的狀態（和副本同一套圖示）：魔力護盾、咒印層數、元素印記
+            const foe = V.f[1 - i], t = V.S.t
+            if (f.msh && F.has('shield')) F.use(V.S, () => { ctx.globalAlpha = 0.42; F.draw('shield', t * 12 % 16, f.x, f.y - 6, 1.45) }) // 魔力護盾還在：下一次受擊會被擋掉一部分
+            if (foe.cls === 'warlock' && f.res > 0) { F.use(V.S, () => F.draw('w_hex', (t * 10) % 8, f.x + 30, f.y - 58, 0.8)); c.fillStyle = '#c8a8ff'; for (let j = 0; j < Math.min(5, f.res); j++) c.fillRect(f.x + 19 + j * 5, f.y - 46, 3, 3) }
+            let n = 0; for (let j = 0; j < 3; j++) if (f.el[j] > V.t) { const x = f.x - 34 - n++ * 8, y = f.y - 54; c.fillStyle = '#000a'; c.fillRect(x - 3, y - 4, 6, 8); c.fillStyle = EL_MK[j]; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x + 3, y); c.lineTo(x, y + 4); c.lineTo(x - 3, y); c.fill() }
+        }
         if (f.slow && !f.dead) { c.fillStyle = 'rgba(140,220,255,0.3)'; c.beginPath(); c.ellipse(f.x, f.y, 26, 11, 0, 0, TAU); c.fill() }
         if (f.pdEnd > V.t && !f.dead) { const k = Math.min(1, (f.pdEnd - V.t) / 0.6); c.globalCompositeOperation = 'lighter'; c.strokeStyle = `rgba(125,249,255,${0.75 * k})`; c.lineWidth = 3; c.beginPath(); c.ellipse(f.x, f.y, 30 + Math.sin(V.t * 14) * 3, 13, 0, 0, TAU); c.stroke(); c.globalCompositeOperation = 'source-over' }
         if (f.sh && !f.dead) { c.strokeStyle = 'rgba(255,240,170,0.8)'; c.lineWidth = 2; c.beginPath(); c.ellipse(f.x, f.y - 30, 30, 40, 0, 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,240,170,0.12)'; c.fill() }
@@ -1618,8 +1640,15 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     //   出手之後的畫面交給副本的技能特效（SKIN）；沒有對應特效的招式才用這裡的通用閃光
     function drawTele(V, o) {
         const c = E.ctx, f = V.f[o.side], k = Math.min(1, o.t / o.dur), hit = o.t >= o.dur, a2 = hit ? Math.max(0, 1 - (o.t - o.dur) / 0.2) : 0
-        if (hit && F && SKIN[o.k]) return
         const ox = o.type === 'blast' ? o.x : f.x, oy = o.type === 'blast' ? o.y : f.y
+        if (hit && F && SKIN[o.k]) { // 有副本特效的招式：出手瞬間只描一道細線，標出實際打得到的範圍（特效圖本身的形狀不一定和判定一樣）
+            if (a2 <= 0 || o.type === 'zap') return
+            c.save(); c.translate(o.type === 'blast' ? o.x : o.hx === undefined ? f.x : o.hx, o.type === 'blast' ? o.y : o.hy === undefined ? f.y : o.hy); c.globalAlpha = 0.7 * a2; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath()
+            if (o.type === 'arc') { const ang = Math.atan2(o.uy, o.ux), ha = Math.min(Math.PI, o.w / 100); if (ha < Math.PI) c.moveTo(0, 0); c.arc(0, 0, o.R, ang - ha, ang + ha); if (ha < Math.PI) c.closePath() }
+            else if (o.type === 'beam') { c.rotate(Math.atan2(o.uy, o.ux)); c.rect(0, -o.w, o.R, o.w * 2) }
+            else c.arc(0, 0, o.R, 0, TAU)
+            c.stroke(); c.restore(); return
+        }
         c.save(); c.translate(ox, oy)
         if (o.type === 'arc') {
             const ang = Math.atan2(o.uy, o.ux), ha = Math.min(Math.PI, o.w / 100)

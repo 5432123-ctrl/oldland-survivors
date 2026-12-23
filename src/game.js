@@ -22434,8 +22434,45 @@ const PVPFX = {
         for (let i = S.shots.length - 1; i >= 0; i--) { const s = S.shots[i]; s.t += dt; if (s.gone) S.shots.splice(i, 1) }
         if (S.fx.length > 220) S.fx.splice(0, S.fx.length - 220)
     },
-    ground(S) { PVPFX.use(S, () => { fxGroundDraw(); for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f) }) },
-    air(S) { PVPFX.use(S, () => { ctx.globalCompositeOperation = 'lighter'; fxAirLit(); ctx.globalCompositeOperation = 'source-over'; fxAirFlat(); fxAirSpr(); shotsDraw() }) },
+    // 競技場的命中判定是畫面上的正圓／扇形（不像副本的地面特效有透視壓扁），所以這裡把「代表範圍」的特效還原成正圓（sq），
+    //   整圈的刀光裁成實際的扇形（f.clip = { x, y, a, ha, R }）：只改競技場怎麼畫，副本的畫法與戰鬥判定都不動
+    sq(f) {
+        const t = f.type
+        if (f.rd === 0) return 1
+        if (t === 'fire' || t === 'quake' || t === 'rain' || t === 'frostz' || t === 'rift') return 1 / 0.7
+        if (t === 'ring') return 1 / 0.72
+        if (t === 'slash' || t === 'cut') return 1 / 0.85
+        if (t === 'xslash' || t === 'iai') return 1 / 0.8
+        if (t === 'spr' && f.g && f.rd !== undefined) return f.rd // 地面法陣：由技能對應表指定（圖的長寬比各不相同）
+        if (t === 'spr' && f.g && FXD[f.key]) { const d = FXD[f.key], r = d[1] / d[0]; if (r >= 0.5 && r <= 0.86 && Math.abs(d[5] - d[1] / 2) < d[1] * 0.12) return Math.min(1.6, 1 / r) } // 置中的橢圓地面圖：拉回正圓
+        return 1
+    },
+    layers(S, fns) { // fns：[[繪製函式, 是否加亮]…]；需要還原或裁切的特效一個一個畫，其他照副本整批畫
+        PVPFX.use(S, () => {
+            const all = G.fx, plain = [], spec = []
+            for (const f of all) (f.clip || PVPFX.sq(f) !== 1 ? spec : plain).push(f)
+            try {
+                G.fx = plain
+                for (const [fn, lit] of fns) { ctx.globalCompositeOperation = lit ? 'lighter' : 'source-over'; fn() }
+                const one = [null]; G.fx = one
+                for (const f of spec) {
+                    const k = PVPFX.sq(f), c = f.clip; one[0] = f
+                    ctx.save()
+                    if (c) { ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.R, c.a - c.ha, c.a + c.ha); ctx.closePath(); ctx.clip() }
+                    if (k !== 1) { ctx.translate(0, f.y); ctx.scale(1, k); ctx.translate(0, -f.y) }
+                    for (const [fn, lit] of fns) { ctx.globalCompositeOperation = lit ? 'lighter' : 'source-over'; fn() }
+                    ctx.restore()
+                }
+            } finally { G.fx = all }
+        })
+    },
+    ground(S) { PVPFX.layers(S, [[PVPFX._g, 0]]) },
+    _g() { fxGroundDraw(); for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f) },
+    air(S) { PVPFX.layers(S, [[fxAirLit, 1], [fxAirFlat, 0], [fxAirSpr, 0]]); PVPFX.use(S, shotsDraw) },
+    // 騎士的整套施法動作圖（烈火斬／超巨斬／金身／迴旋斬）：和副本同一份圖；圖還沒載好回傳 false（先畫一般動作）
+    kskN: (name) => (KSK[name] ? KSK[name].n : 0), kskDur: (name) => (KSK[name] && KSK[name].dur) || 0,
+    ksk(name, kc, kr, x, y, gold) { const ks = KSK[name], a = ks && ATL[ks.img]; if (!a) return false; if (!PG[a.g]) { want(a.g); return false } heroCell(ks.img, kr * a.cols + kc, x - ks.ax, y - ks.ay, gold); return true },
+    hero(key, act, dir, fr, x, y, gold) { const d = SPR[key]; if (!d) return; const k = d.split ? key + '_' + act : key, a = ATL[k]; if (!a) return; heroCell(k, ((d.split ? 0 : ROW[act]) + dir) * a.cols + fr, x - d.ax * d.s, y - d.ay * d.s, gold, d.s) }, // 金身：整個人染成金色（副本的 heroBlit）
     // 離開競技場：放掉自己職業以外的二轉特效圖頁（解碼後每組 5～27 MB）
     free() { const own = ADV_KIT[clsOf(save.cls)] ? ADV_KIT[clsOf(save.cls)].fx : null; for (const g in PG) if (g.startsWith('fx_') && g !== own) drop([g]) },
     spr: (key, x, y, life, o) => (FXD[key] ? sprFx(key, x, y, life, o) : null), has: (key) => !!FXD[key], S: (key, R) => fxS(key, R), R: (key) => fxR(key), sfx, tone,
@@ -22444,7 +22481,7 @@ const PVPFX = {
 }
 // 競技場與稱號收藏（src/pvp.js、src/pvpcore.js，排在這支前面載入）。沒載到＝PVP 是 null，所有掛鉤都不動作
 if (window.OL_ARENA && window.OL_PVP) try {
-    PVP = window.OL_ARENA({ fx: PVPFX, hash, ctx, $, FONT, CLASSES, sprOf, nfOf, drawSpr, dirOf, rrect, readMove, joyStop, drawJoy, tone, playBgm, townBgm, gearToast, hideTip, hasTouch, esc: fgEsc, wait: fgWait,
+    PVP = window.OL_ARENA({ fx: PVPFX, beta: BETA, hash, ctx, $, FONT, CLASSES, sprOf, nfOf, drawSpr, dirOf, rrect, readMove, joyStop, drawJoy, tone, playBgm, townBgm, gearToast, hideTip, hasTouch, esc: fgEsc, wait: fgWait,
         dyeSet: (c) => { DYEC = c | 0 }, skName: (k) => (WEAPONS[k] && WEAPONS[k].name) || '', bgmKey: () => 'pvp', netDirty: () => { NET.acc = 9 }, layout: (w) => { w.style.zoom = 1; w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3) },
         // 把某個職業的站立圖畫到別的畫布（對手卡片）；圖還沒下載好回傳 false（會自動開始下載）
         heroTo: (c, cls, skin, dy, x, y, sc) => { if (!CLASSES[cls]) return true; const spr = sprOf(cls, skin), d = SPR[spr]; if (!d) return true; const k = d.split ? spr + '_idle' : spr; if (!ATL[k]) return true; DYEC = skin ? 0 : dy | 0; let ok = false; try { ok = blit(c, k, sprIdx(spr, 'idle', 0, 0), x - d.ax * d.s * sc, y - d.ay * d.s * sc, d.s * sc) } finally { DYEC = 0 } return ok },

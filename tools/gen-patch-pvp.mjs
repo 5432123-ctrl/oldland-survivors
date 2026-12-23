@@ -27,7 +27,7 @@ const N = await boot({ sql: [S, L] }), want = await fnList(N), T = await boot({ 
 const sigs = (l) => new Set(l.map((x) => x.split(' ').slice(0, -2).join(' ')))
 const added = [...sigs(want)].filter((s) => !sigs(base).has(s))
 if (added.some((s) => !/^(_?pvp_|_?title_|gm_pvp_|gm_title_)/.test(s))) throw new Error('新增的函式有不是競技場／稱號的：' + added.join('、'))
-if (added.length !== 48) throw new Error('新增的函式數量不是 48：' + added.length)
+if (added.length !== 49) throw new Error('新增的函式數量不是 49：' + added.length)
 const head = (t) => `-- OLDLAND Survivors 資料庫更新：非同步 PVP 競技場＋通用稱號收藏${t}。由 tools/gen-patch-pvp.mjs 產生，請勿手動修改。\n-- 在 OLDLAND Survivors 專用 Supabase 專案的 SQL Editor 整份執行（可重複執行）。\n`
 const patch = head('') + `-- 套用後：正式站（內測服）關閉、Beta 站只開放測試玩家／GM。驗證服務的金鑰另外用 node tools/pvp/pvp-key.mjs 產生（資料庫只存雜湊）。\n-- 既有函式只換 gm_ops_set（營運管理中心可以個別暫停「pvp」）。\nbegin;\n\n`
     + title + '\n\n' + pvp + '\n\n-- 營運管理中心：可個別暫停的功能多一個 pvp\n' + opsNew + '\n' + priv + '\ncommit;\n'

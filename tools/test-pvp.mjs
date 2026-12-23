@@ -278,6 +278,9 @@ let B1
     f = await fight(A, T[5].name, { w: 0 }); ok(f.s.ok && f.s.left === 0, '第五場，剩 0 次')
     f = await fight(A, T[5].name); ok(f.s.reason === 'left', '今天的次數用完了', f.s)
     r = await call(A, 'pvp_state'); ok(r.me.left === 0 && r.me.wkn === 6, '狀態：剩 0 次；這一週發起 6 次', r.me)
+    r = await call(A, 'pvp_test_reset'); ok(r.ok && r.left === 5, 'Beta：測試用的次數重置', r)
+    r = await call(A, 'pvp_state'); ok(r.me.left === 5 && r.me.wkn === 6 && (await rk(A)) === 7, '重置只歸零今天的次數：名次與每週場次不變', r.me)
+    await db.query(`insert into public.pvp_day (env, user_id, day, n) values ('beta', $1, public._today(), 5) on conflict (env, user_id, day) do update set n = 5`, [A.u])
     await db.query(`update public.pvp_day set day = to_char((now() at time zone 'Asia/Taipei')::date - 1, 'YYYY-MM-DD') where user_id = $1`, [A.u])
     r = await call(A, 'pvp_state'); ok(r.me.left === 5, '台灣時間換日：次數恢復', r.me.left)
     // 開場頻率上限
@@ -457,6 +460,7 @@ let B1
     r = await call(P[4], 'pvp_board', {}, PROD); ok(r.total === 5 && r.rows.every((x) => !T.some((t) => t.name === x.n)), '正式站的排行榜看不到 Beta 的人')
     r = await call(T[0], 'pvp_board'); ok(r.total === 8 && r.rows.every((x) => !P.some((p) => p.name === x.n)), 'Beta 的排行榜看不到正式站的人')
     r = await call(P[0], 'pvp_result', { p_id: B1.id }, PROD); ok(r.reason === 'none', '正式站看不到 Beta 的戰鬥結果', r)
+    r = await call(P[0], 'pvp_test_reset', {}, PROD); ok(r.ok === false && r.reason === 'env', '正式站不能重置挑戰次數', r)
     r = await call(P[0], 'pvp_replay', { p_id: B1.id }, PROD); ok(r.reason === 'none', '正式站拿不到 Beta 的回放', r)
     // 測試帳號與 GM 在正式站：只能看
     r = await call(T[0], 'pvp_state', {}, PROD); ok(r.ok && r.on && r.staff === true && r.me === null && r.tg.length === 0 && r.top.length === 3 && (await qa(`select 1 from public.pvp_ladder where env = 'prod' and user_id = $1`, [T[0].u])).length === 0, '測試帳號在正式站：看得到、不上榜', { staff: r.staff, me: r.me })
@@ -537,7 +541,7 @@ let B1
 {
     const fns = await qa(`select p.oid::regprocedure::text s, p.proname n, p.prosecdef d, coalesce(p.proconfig::text, '') c, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u
         from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace where ns.nspname = 'public' and p.proname ~ '^(_?pvp_|_?title_|gm_pvp_|gm_title_)'`)
-    ok(fns.length === 48, '稱號 12 個＋競技場 36 個函式', fns.length)
+    ok(fns.length === 49, '稱號 12 個＋競技場 37 個函式', fns.length)
     ok(fns.filter((f) => f.n.startsWith('_')).every((f) => !f.a && !f.u), '內部函式（_ 開頭）不對 anon／authenticated 開放', fns.filter((f) => f.n.startsWith('_') && (f.a || f.u)).map((f) => f.s))
     ok(fns.filter((f) => f.n === 'pvp_svc').every((f) => f.a && !f.u) && fns.filter((f) => f.n !== 'pvp_svc').every((f) => !f.a), '只有 pvp_svc 開放給 anon，而且不開放給登入玩家')
     ok(fns.filter((f) => f.d).every((f) => /search_path=/.test(f.c)) && fns.filter((f) => !f.n.startsWith('_')).every((f) => f.d), 'security definer 都固定 search_path')
