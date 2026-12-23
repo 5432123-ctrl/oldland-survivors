@@ -734,7 +734,8 @@
     // ───────────── 回放紀錄：每 3 格一張畫面（10 Hz）＋全部事件。播放只讀這份紀錄，不重新計算勝負 ─────────────
     function Rec(sim, init) {
         this.s = sim; this.fr = []; this.ev = []
-        const pub = (b, f) => ({ n: String(b.n || '').slice(0, 24), c: f.cls, sk: b.sk || '', dy: b.dy || 0, lv: f.S.lv, eq: b.eq || {}, rk: b.rk | 0, hp: f.maxHp, kit: f.S.kit, ult: f.S.ult })
+        // 回放是公開的、可以下載：只放畫面需要的東西。裝備清單與強化等級不放（eq 留空物件，舊版的格式檢查仍然通過）。
+        const pub = (b, f) => ({ n: String(b.n || '').slice(0, 24), c: f.cls, sk: b.sk || '', dy: b.dy || 0, lv: f.S.lv, eq: {}, rk: b.rk | 0, hp: f.maxHp, kit: f.S.kit, ult: f.S.ult })
         this.head = { v: 1, core: V, hz: HZ, every: 3, bal: { R: sim.B.R, RY: sim.B.RY, pillars: sim.B.pillars, tmax: sim.B.tmax }, a: pub(init.a, sim.f[0]), d: pub(init.d, sim.f[1]) }
         this.snap()
     }
