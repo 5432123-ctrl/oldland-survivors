@@ -24,11 +24,18 @@ try {
             window.T = () => { const S = G.nf.c; return S ? { x: Math.round(S.x), y: Math.round(S.y), act: S.act ? 1 : 0, n: S.n.slice(), dmg: S.dmg, g: +S.g.toFixed(2) } : null }
             return 1 })()`)
         const NEAR = '[[46, 0], [58, 14], [52, -16], [40, 20]]'
-        let a = await ev(`(() => { const g = window.__game, G = g.G; G.weapons = { [G.C.start]: 1 }; for (const [x, y] of ${NEAR}) mob('goblin', x, y); const tg0 = G.telegraphs.length; let tgMax = 0, far = 0, en = 0
+        // 入體儀式（約 2 秒）：鎖定移動、攻擊、衝刺，不會受傷；副本時間照走；結束後恢復
+        let a = await ev(`(() => { const g = window.__game, G = g.G, p = G.p; G.weapons = { [G.C.start]: 1 }; for (const [x, y] of ${NEAR}) mob('goblin', x, y); const P = ${NEAR}, put = () => G.enemies.forEach((e, k) => { e.x = p.x + P[k % 4][0]; e.y = p.y + P[k % 4][1]; e.kx = e.ky = 0 })
+            g.update(1 / 30); const S = G.nf.c, o = { en0: S.enT, rit0: g.soulRit(), T: g.SOULC.rite.t }, x0 = p.x, t0 = G.t, d0 = G.dmgDealt; G.dmv = [1, 0, 1]; let rs2 = -1
+            for (let i = 0; i < 54; i++) { put(); g.update(1 / 30); if (i === 20) { p.dashCd = 0; g.dash(); o.dash = p.dashT > 0; const h = p.hp; g.hurtPlayer(50); o.hurt = h - p.hp } if (rs2 < 0 && S.rs === 2) rs2 = S.enT }
+            o.moved = Math.abs(p.x - x0); o.dmg = G.dmgDealt - d0; o.dt = +(G.t - t0).toFixed(2); o.ritMid = g.soulRit(); o.rs2 = +rs2.toFixed(2); o.vis = g.soulcVis()
+            for (let i = 0; i < 40; i++) { put(); g.update(1 / 30) } o.ritEnd = g.soulRit(); o.moved2 = Math.abs(p.x - x0); o.dmg2 = G.dmgDealt - d0; o.rs = S.rs; G.dmv = [0, 0, 0]; G.enemies.length = 0; return o })()`)
+        ok(a.rit0 && a.ritMid && a.vis && a.T === 2 && a.rs2 > 1 && a.rs2 < 1.3, '入體儀式約 2 秒，融入與震波在中段', a); ok(a.moved === 0 && a.dmg === 0 && a.dash === false && a.hurt === 0, '儀式期間不能移動、攻擊、衝刺，也不會受傷', a); ok(a.dt > 1.75 && a.dt < 1.9, '儀式期間副本時間照走', a.dt); ok(!a.ritEnd && a.rs === 3 && a.moved2 > 30 && a.dmg2 > 0, '儀式結束後恢復移動與攻擊', a)
+        a = await ev(`(() => { const g = window.__game, G = g.G; G.weapons = { [G.C.start]: 1 }; for (const [x, y] of ${NEAR}) mob('goblin', x, y); const tg0 = G.telegraphs.length; let tgMax = 0, far = 0, en = 0
             g.update(1 / 30); en = G.nf.c.enT
             const P = ${NEAR}; for (let i = 0; i < 600; i++) { G.enemies.forEach((e, k) => { e.x = G.p.x + P[k % 4][0]; e.y = G.p.y + P[k % 4][1]; e.kx = e.ky = 0 }); g.update(1 / 30); tgMax = Math.max(tgMax, G.telegraphs.length - tg0); far = Math.max(far, Math.hypot(G.nf.c.x - G.p.x, G.nf.c.y - G.p.y)) }
             return { t: T(), en, tgMax, far, ph: G.p.hp, enT: G.nf.c.enT } })()`)
-        ok(a.en > 0 && a.en < 0.1 && a.enT > 1.3, '進場有入體動畫的時間軸', a); ok(a.t && a.t.dmg > 0 && a.far === 0, '靈體附在主人身上（不離開）並造成傷害', a); ok(a.t.n[0] > 5 && a.t.n[1] >= 1 && a.t.n[2] >= 1, '20 秒內有靈魂追擊、橫掃、震地', a.t.n); ok(a.tgMax === 0, '任何招式都不產生預警', a.tgMax); ok(a.ph === 1e7, '主人沒有因此受傷')
+        ok(a.t && a.t.dmg > 0 && a.far === 0, '靈體附在主人身上（不離開）並造成傷害', a); ok(a.t.n[0] > 5 && a.t.n[1] >= 1 && a.t.n[2] >= 1, '20 秒內有靈魂追擊、橫掃、震地', a.t.n); ok(a.tgMax === 0, '任何招式都不產生預警', a.tgMax); ok(a.ph === 1e7, '主人沒有因此受傷')
         await shot('fight')
         // 普攻命中追加：比例＝品質比例（紅 23%）±10%；飛行道具（先出手、後命中）只在命中時追加一次；過期不追加
         a = await ev(`(() => { const g = window.__game, G = g.G, S = G.nf.c; G.weapons = {}; for (let i = 0; i < 30; i++) g.update(1 / 30); const e = mob('goblin', 300, 0), o = {}
@@ -66,8 +73,9 @@ try {
                 window.stepN = (n) => { for (let i = 0; i < n; i++) { g.update(1 / 30); G.gems.length = 0; G.lvlQueue = 0 } return 1 }
                 window.pack = (cd) => { G.enemies.length = 0; G.gems.length = 0; for (let i = 0; i < 12; i++) { const a = i * 0.9, e = g.spawnEnemy(i % 5 ? 'goblin' : 'warrior', { at: [G.p.x + 95 + Math.cos(a) * (30 + (i % 4) * 18), G.p.y - 6 + Math.sin(a) * (26 + (i % 3) * 16)] }); e.hp = e.maxHp = 6000; e.freeze = 1e6 } const S = G.nf.c; S.act = null; S.cdS = cd[0]; S.cdQ = cd[1]; G.weapons = { [G.C.start]: 1 } }
                 window.untilN = (i, extra) => { const S = G.nf.c, n0 = S.n[i]; for (let k = 0; k < 400; k++) { stepN(1); if (S.n[i] > n0) { stepN(extra); return true } } return false }
-                G.nf.c.enT = 0; stepN(9); return 1 })()`); await zoom('enter-1')
-            await ev(`stepN(8)`); await zoom('enter-2'); await ev(`stepN(8)`); await zoom('enter-3')
+                return 1 })()`)
+            for (const t of [0.25, 0.6, 0.95, 1.1, 1.2, 1.35, 1.6, 1.85]) { await ev(`(() => { const S = window.__game.G.nf.c; clearInterval(window.__hold); window.__hold = setInterval(() => { S.enT = ${t} }, 3); return 1 })()`); await zoom('rite-' + t) } // 遊戲迴圈照常在跑：把儀式時間釘住再截圖
+            await ev(`(clearInterval(window.__hold), stepN(30))`)
             await ev(`stepN(60)`); await zoom('idle')
             for (const [i, extra, n, cd] of [[0, 2, 'strike', [9, 9]], [1, 6, 'sweep', [0, 9]], [2, 8, 'quake', [9, 0]]]) { ok(await ev(`(pack(${JSON.stringify(cd)}), untilN(${i}, ${extra}))`), '畫面：' + n); await zoom(n) }
             await ev(`(() => { const g = window.__game, G = g.G; pack([9, 9]); stepN(20); G.ovT = 0; G.enLock = 0; g.whirl(); stepN(10); return 1 })()`); await zoom('reso-wind')
