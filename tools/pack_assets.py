@@ -89,7 +89,7 @@ SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}
 LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/castle-2.png': 90, 'ground/forge-snow.png': 90, 'ground/forge-ice.png': 90, 'ground/forge-ash.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
 SMALL_DIRS = ['props', 'npc', 'items', 'ui']
 FLOORS = ['ground/castle-floor.png', 'ground/forge-floor.png'] # 地面裝飾圖集（透明、無損）：整份重跑時也要產生（以前只用 --file 轉過）
-BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm', 'forge-battle', 'forge-boss'] # forge-*：凜冬熔爐（第四章）的戰鬥與首領音樂（進那個副本才載入） # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）
+BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm', 'forge-battle', 'forge-boss', 'arena-duel'] # forge-*：凜冬熔爐（第四章）的戰鬥與首領音樂（進那個副本才載入） # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）
 
 def h8(b): return hashlib.sha1(b).hexdigest()[:8]
 

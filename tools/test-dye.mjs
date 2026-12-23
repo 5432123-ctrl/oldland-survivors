@@ -183,7 +183,9 @@ const T = await mk('tester', { dia: 9000, tdia: 1200 })
     const O0 = await fnSig(A.db)
     await A.db.exec(patch); await A.db.exec(patch)
     const N = await fnSig(db), Pt = await fnSig(A.db)
-    const diff = [...new Set([...N.keys(), ...Pt.keys()])].filter((k) => N.get(k) !== Pt.get(k))
+    // 染色之後才加入的功能（競技場、稱號收藏，以及它改到的 gm_ops_set）不在這個更新檔的範圍內，由 test-pvp.mjs 檢查
+    const later = /^(_?pvp_|_?title_|gm_pvp_|gm_title_|gm_ops_set\()/
+    const diff = [...new Set([...N.keys(), ...Pt.keys()])].filter((k) => N.get(k) !== Pt.get(k) && !later.test(k))
     ok(diff.length === 0, `舊版＋patch-dye.sql 兩次＝新版 schema.sql（${N.size} 個函式：內容、權限、security definer、search_path 都相同）`, diff)
     ok(await cols(A.db) === await cols(db), '欄位相同（dyes、soul_tdia）')
     const cv = await A.db.query(`select v from public.game_config where k = 'dye'`)

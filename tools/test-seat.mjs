@@ -205,7 +205,8 @@ await seatCfg({ on: { prod: 'off', beta: 'all' } })
     // 不需要檢查的：登入與同步（在進入遊戲之前）、操作權本身、唯讀查詢、回報問題與檢舉（不改變遊戲狀態）、訪客接續（帳號層級）
     const FREE = new Set(['account_bootstrap', 'account_ref', 'seat_claim', 'seat_state', 'handoff_new', 'handoff_state', 'handoff_claim', 'handoff_ack', 'handoff_cancel',
         'bug_submit', 'bug_mine', 'bug_shot', 'bug_unseen', 'chat_report', 'voice_report', 'name_problem', 'name_problem_for', 'mail_list', 'mail_count', 'stall_list', 'stall_view', 'rank_get', 'job_rank_get',
-        'char_view', 'hunt_state', 'mqtt_ok', 'is_gm', 'ops_state', 'restart_state'])
+        'char_view', 'hunt_state', 'mqtt_ok', 'is_gm', 'ops_state', 'restart_state',
+        'title_list', 'pvp_board', 'pvp_list', 'pvp_replay']) // 稱號收藏（只順手拿掉到期的佩戴）、競技場的排行榜／戰報／回放（只寫查詢頻率）：唯讀查詢
     const rows = (await db.query(`select p.proname n, p.provolatile v, p.prosrc src from pg_proc p join pg_namespace s on s.oid = p.pronamespace
         where s.nspname = 'public' and p.proname !~ '^(_|gm_|ops_)' and has_function_privilege('authenticated', p.oid, 'execute')`)).rows
     const miss = rows.filter((r) => r.v === 'v' && !FREE.has(r.n) && !/_seat_chk\(|_ops_gate\(/.test(r.src)).map((r) => r.n)

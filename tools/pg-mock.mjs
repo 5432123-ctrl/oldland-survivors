@@ -117,7 +117,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
             if (p.startsWith('/rest/v1/rpc/')) {
                 const auth = req.headers.authorization || '', t = tokens.get(auth.replace('Bearer ', ''))
                 if (auth && auth !== 'Bearer mock' && (!t || t.exp < Date.now())) return send(401, { message: 'JWT expired' })
-                const ops = req.headers['x-ol-ops-key'] !== undefined ? { 'x-ol-ops-key': req.headers['x-ol-ops-key'] } : req.headers['x-ol-wb-key'] !== undefined ? { 'x-ol-wb-key': req.headers['x-ol-wb-key'] } : undefined // 營運接口／世界 BOSS 服務的專用金鑰
+                const ops = req.headers['x-ol-ops-key'] !== undefined ? { 'x-ol-ops-key': req.headers['x-ol-ops-key'] } : req.headers['x-ol-wb-key'] !== undefined ? { 'x-ol-wb-key': req.headers['x-ol-wb-key'] } : req.headers['x-ol-pvp-key'] !== undefined ? { 'x-ol-pvp-key': req.headers['x-ol-pvp-key'] } : undefined // 營運接口／世界 BOSS 服務／競技場驗證服務的專用金鑰
                 const r = await serial(() => rpc(t ? t.uid : null, p.slice(13), body, req.headers['x-ol-client'], t && t.sid, req.headers['x-ol-ctx'], ops))
                 return send(r.status, r.body, r.headers)
             }
