@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { launch, connect, evaluate } from './cdp.mjs'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000 } = {}) {
+export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false } = {}) {
     const P = { db: 54371 + O, web: 5321 + O, cdp: 9381 + O }, kids = []
     const kill = () => { clearTimeout(guard); for (const k of kids) try { k.kill() } catch (_) {} }
     const guard = setTimeout(() => { console.error('逾時'); kill(); process.exit(2) }, limit)
@@ -28,6 +28,7 @@ export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 10
             q.catch(() => {})
         })
         await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await c.send('Page.enable')
+        if (touch) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }) // 要在載入前打開：遊戲載入時就決定是不是觸控裝置
         const until = async (x, ms = 25000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await evaluate(c, x).catch(() => false)) return; await sleep(250) } throw new Error('等不到：' + x + '　目前 ' + await evaluate(c, 'window.__game && window.__game.gstate').catch(() => '?')) }
         await c.send('Page.navigate', { url: `http://localhost:${P.web}/` }); await until(`window.OL_CONFIG && window.OLAccount && window.__game && document.readyState === 'complete'`); await sleep(1500)
         if (await evaluate(c, 'window.OL_CONFIG.supabaseUrl') !== `http://localhost:${P.db}`) throw new Error('隔離檢查失敗')
