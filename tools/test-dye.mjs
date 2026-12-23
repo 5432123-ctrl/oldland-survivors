@@ -193,5 +193,16 @@ const T = await mk('tester', { dia: 9000, tdia: 1200 })
     ok(back.length === 0 && !(await A.db.query(`select 1 from public.game_config where k = 'dye'`)).rows.length, '還原檔：函式回到套用前（染色函式移除），設定移除', back)
 }
 
+// 用戶端橋接：raid.js／wb.js 透過 E.xxx 呼叫 game.js 提供的函式；少給一個，多人戰場一畫到隊友就出錯（318 的團本就是少了 dyeSet）
+{
+    const rd = (f) => fs.readFileSync(f, 'utf8'), G = rd('src/game.js')
+    for (const [f, st] of [['src/raid.js', 'RAID = window.OLRaid({'], ['src/wb.js', 'WBOSS = window.OLWBoss({']]) {
+        const i = G.indexOf(st), b = G.slice(i, G.indexOf('\n})', i))
+        const used = [...new Set([...rd(f).matchAll(/\bE\.([A-Za-z_$][\w$]*)/g)].map((m) => m[1]))]
+        const miss = used.filter((u) => !new RegExp('(?<![\\w$.])' + u.replace(/\$/g, '\\$') + '(?![\\w$])').test(b))
+        ok(i > 0 && miss.length === 0, `${f} 用到的 ${used.length} 個橋接函式 game.js 都有提供（含 dyeSet）`, miss)
+    }
+}
+
 console.log(`\n${n - fails}／${n} 通過`)
 process.exit(fails ? 1 : 0)

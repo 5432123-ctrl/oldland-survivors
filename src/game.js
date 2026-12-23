@@ -22260,6 +22260,7 @@ if (window.OLRaid) RAID = window.OLRaid({
     overAuto, // 結算畫面自動倒數回城（團本結算也用）
     seatLoad: () => CTX.sid, seatDup: () => seatCheck(), // 單一操作權：團本封包帶「這次載入」，看到自己的位置被另一次載入使用就向伺服器確認一次
     ofxTake, ofxPack, ofxNum, // 多人戰鬥特效管理：其他玩家的技能特效（隊友的特效從 ofxTake 進場）
+    dyeSet: (c) => { DYEC = c | 0 }, // 角色染色：畫隊友前後切換配色（raid.js 的 mate 會呼叫；少了它團本一畫隊友就出錯）
     friends: () => (FR ? FR.onlineTown() : []), frInvited: (v) => !!FR && FR.invited(v), frInvite: (v, n) => (FR ? FR.raidInvite(v, n) : null), frBtn: (n) => (FR && FR.rel(n) !== 'fr' ? FR.btnHtml(n, 'btn frmini') : ''), // 戰友：等待室邀請在線戰友、結算畫面加戰友
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin, myName: () => save.name,
     get G() { return G }, get state() { return state }, set state(v) { state = v }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
