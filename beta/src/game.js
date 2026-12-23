@@ -12238,7 +12238,7 @@ const NPCS = [
     { id: 'santa', img: 'npcSanta', name: '聖誕老人', title: '聖誕活動', x: 1152, y: 570, fw: 80, fh: 92, ax: 40, ay: 88, nf: 8, s: 0.8, on: () => !!XMAS && XMAS.npc(), lines: () => XMAS_SAY, act: '🎁 聖誕老人：捐贈・兌換', fn: () => XMAS.open() }
 ,
     // 競技場管理員（src/pvp.js）：廣場東南側。非同步 PVP 的挑戰、排行榜、戰報與回放、稱號收藏、每週獎勵都在他這裡；功能開放的玩家才看得到
-    { id: 'arena', img: 'npcArena', name: '加爾德', title: '競技場管理員', x: 1440, y: 930, fw: 66, fh: 77, ax: 33, ay: 72, nf: 4, s: NPC_AS, on: () => !!PVP && PVP.show() && !!IMG.npcArena, lines: () => ARENA_SAY, act: '⚔ 加爾德：競技場', fn: () => PVP.open() }
+    { id: 'arena', img: 'npcArena', name: '加爾德', title: '競技場管理員', x: 1512, y: 934, fw: 66, fh: 77, ax: 33, ay: 72, nf: 4, s: NPC_AS, on: () => !!PVP && PVP.show() && !!IMG.npcArena, lines: () => ARENA_SAY, act: '⚔ 加爾德：競技場', fn: () => PVP.open() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
 const ARENA_SAY = ['想知道自己有多強？上來打一場就知道了。', '排行榜不會說謊——只有贏的人能往上爬。', '每個禮拜結算一次，站得夠高的人有稱號可以拿。', '我年輕的時候，這座競技場的沙子都是我染紅的。']
 const npcOn = (n) => !n.on || n.on()
