@@ -9,7 +9,7 @@
 //      沒有額外傷害、沒有無限閃避、冷卻與移動速度和玩家完全相同。
 ; (function (root) {
     'use strict'
-    const V = 1 // 核心版本：戰鬥規則有任何會改變結果的修改就加一（回放檔與驗證服務都記這個數字）
+    const V = 2 // 核心版本：戰鬥規則有任何會改變結果的修改就加一（回放檔與驗證服務都記這個數字）
     const HZ = 30, DT = 1 / HZ
     const PI = 3.141592653589793, TAU = PI * 2
 
@@ -27,6 +27,8 @@
         let a = (seed >>> 0) || 1
         return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
     }
+    // x 的 (e8÷8) 次方：只用開根號組合（0.5＋0.25＋0.125），各平台逐位元一致
+    function dpow(x, e8) { e8 = e8 | 0; if (e8 >= 8) return x; let r = 1; const a = Math.sqrt(x); if (e8 & 4) r *= a; const b = Math.sqrt(a); if (e8 & 2) r *= b; if (e8 & 1) r *= Math.sqrt(b); return r }
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
     const R2 = (v) => Math.round(v * 100) / 100
 
@@ -57,14 +59,21 @@
     // ───────────── PVP 專屬平衡參數（伺服器 game_config 'pvp'.bal 可以逐項覆寫；開場快照會帶著當時的值） ─────────────
     const PVP_BAL = {
         hp0: 80, hpX: 10.5, // 最大生命 =（生命 − hp0）× hpX（PVE 的生命是對怪物設計的：對人直接用會一招結束）
-        dmgX: 0.78, // 對人的傷害係數（攻擊力倍率先開 0.75 次方再乘：戰力差距仍然有感，但不會差一個階層就秒殺）
+        hpRef: 220, hpE8: 5, // 生命的壓縮：以 hpRef 為基準取 (hpE8÷8) 次方（8＝不壓縮）。裝備越好生命越多，但差距比 PVE 小
+        pw0: 2.5, // 攻擊力倍率的起點（墊高新手的傷害：白裝對白裝不會打到時間結束）
+        pwE8: 5, // 攻擊力倍率取 (pwE8÷8) 次方（5＝0.625 次方）：戰力差距仍然有感，但不會差一個階層就秒殺
+        dmgX: 0.8, // 對人的傷害係數
+        basicX: 0.55, heavyX: 2.2, chipX: 0.65, // 傷害的重心：普攻 ×、重擊（起手 ≥ 0.3 秒、基礎傷害 ≥ 16：看得到預警、躲得掉）×、其餘小招與持續範圍 ×
+        eyeK: 0.5, // 劍豪心眼對重擊的減傷（PVE 是完全看破；對人完全擋掉重擊太強）
+        hitCap: 0.28, // 單一一擊最多打掉對方最大生命的這個比例（不會一招結束）
+        pdMin: 16, pdCdr: 0.5, pdDur: 3, pdDmg: 0.2, pdEn: 8, // 完美閃避：在無敵的瞬間躲掉一記重擊（基礎傷害 ≥ pdMin 的技能）→ 閃避冷卻退還 pdCdr、pdDur 秒內傷害 +pdDmg、獲得能量。雙方規則相同
         armK: 90, // 固定防禦：受到的傷害 × armK ÷ (armK + 防禦)
         drK: 0.6, // 百分比減傷 ×（坦型職業在 PVE 的減傷對人太厚）
         healX: 0.55, // 治療係數
         healDecay: 0.75, // 治療衰減：從 healT0 秒起線性衰減，到時間上限時只剩 (1 − healDecay)
         healT0: 12,
         lsCap: 0.9, // 吸血每秒上限（最大生命的 %）
-        rampT: 36, rampK: 0.045, // 第 rampT 秒起雙方傷害每秒 +rampK（決戰時刻：避免拖到時間結束）
+        rampT: 32, rampK: 0.045, // 第 rampT 秒起雙方傷害每秒 +rampK（決戰時刻：避免拖到時間結束）
         critCap: 0.6,
         dashX: 1.45, // 閃避冷卻 ×
         iframe: 0.3,
@@ -82,11 +91,14 @@
         start: 215, // 開場時雙方離中心的距離
         tmax: 60,
         cx: {}, // PVP 職業係數 { 職業: [傷害 ×, 生命 ×] }：只在競技場生效，用模擬工具校正出來的（見 CX）
-        ai: { react: 7, miss: 0.2, look: 0.28 } // 防守 AI：反應時間（格）、漏看機率、預判秒數
+        ai: { react: 10, miss: 0.3, look: 0.25 } // 防守 AI：反應時間（格）、漏看機率、預判秒數
     }
 
     // PVP 職業係數 [傷害 ×, 生命 ×]：tools/sim-pvp.mjs --tune 以六個裝備階層的全職業對戰校正（目標：每個職業的總勝率 45%～55%）
-    const CX = {knight:[1.18,1.07],mage:[1.18,1.09],archer:[1.04,1.03],swordsman:[1.15,1.07],paladin:[0.75,0.85],darkknight:[1.17,1.07],archmage:[1.22,1.11],warlock:[1.11,1.07],cleric:[1.12,1.06],sharpshooter:[1.11,1.05],bloodarcher:[0.86,0.94],kensei:[0.76,0.86],asura:[0.83,0.9]}
+    const CX = {"knight":[0.93,0.96],"mage":[0.93,0.99],"archer":[1.21,1.1],"swordsman":[1.1,1.03],"paladin":[0.73,0.86],"darkknight":[0.73,0.87],"archmage":[1.26,1.12],"warlock":[1.16,1.09],"cleric":[1.3,1.15],"sharpshooter":[1.24,1.11],"bloodarcher":[0.97,1],"kensei":[0.73,0.83],"asura":[0.84,0.92]}
+    // 相剋修正 { 攻擊方職業: { 受擊方職業: 傷害 × } }：只收斂過於懸殊的組合（目標：任何組合的勝率都在 25%～75% 之間；相剋仍然存在）。
+    //   tools/pvp/pvp-lab.mjs --mx 自動校正，每一格限制在 0.78～1.28
+    const MX = {"mage":{"archer":0.85,"warlock":0.87,"cleric":0.78,"bloodarcher":0.93,"asura":0.93,"sharpshooter":1.13},"archer":{"mage":1.16,"swordsman":0.92,"paladin":0.93,"cleric":0.94,"asura":0.87,"warlock":1.28,"sharpshooter":1.21,"bloodarcher":0.93,"kensei":1.25},"swordsman":{"archer":1.08,"darkknight":0.93,"warlock":1.05,"sharpshooter":0.83,"paladin":1.02,"cleric":1.03},"knight":{"darkknight":0.93,"sharpshooter":0.93,"cleric":1.13,"bloodarcher":1.03},"darkknight":{"knight":1.07,"swordsman":1.07,"asura":1.12},"sharpshooter":{"knight":1.07,"swordsman":1.17,"mage":0.87,"archer":0.81,"cleric":0.83,"bloodarcher":0.87,"kensei":1.15},"warlock":{"mage":1.13,"swordsman":0.93,"archer":0.78,"cleric":0.86},"cleric":{"mage":1.28,"archer":1.01,"archmage":1.11,"warlock":1.14,"knight":0.87,"swordsman":0.95,"paladin":0.91,"asura":0.92,"sharpshooter":1.17},"bloodarcher":{"mage":1.07,"sharpshooter":1.15,"knight":0.96,"archer":1.05,"asura":0.93,"kensei":1.08},"asura":{"mage":1.07,"archer":1.05,"cleric":1.08,"bloodarcher":1.08,"paladin":0.88,"darkknight":0.88,"kensei":0.86},"paladin":{"archer":1.07,"swordsman":0.95,"cleric":1.09,"asura":1.12},"archmage":{"cleric":0.89},"kensei":{"archer":0.78,"sharpshooter":0.85,"bloodarcher":0.92,"asura":1.14}}
     // ───────────── 技能表（PVP 版本）─────────────
     //   每一招沿用 PVE 的定位與基礎倍率，改寫成對人的形狀：出手前有 wind 秒的起手（對手看得到預警、可以走位或閃避）。
     //   t：arc 扇形斬擊｜ring 以自己為中心的範圍｜beam 直線｜blast 指定地點的延遲爆破｜shot 投射物｜zap 鎖定目標的瞬發（只能靠距離或無敵閃）｜zone 地面持續範圍｜buff 自身強化
@@ -159,10 +171,10 @@
         writual: { t: 'zone', cd: 14, d: 3, R: 122, dur: 6, tk: 1, slow: [0.3, 1], drainH: 1, hex: 1, rngS: 160 },
         hellgate: { t: 'buff', ult: 1, dur: 7, hexX: 2, em: [0.27, { t: 'shot', d: 6, v: 310, r: 11, hm: 3, rng: 440, life: 1.6, hex: 1 }], fin: { t: 'zap', d: 44, rng: 600, wind: 0.5 } },
         // 聖靈使
-        cbolt: { t: 'shot', cd: 0.85, d: 11.5, v: 420, r: 9, rng: 340, life: 0.9, seqH: [4, 1.5], basic: 1 },
+        cbolt: { t: 'shot', cd: 0.85, d: 11.5, v: 420, r: 9, hm: 3.2, rng: 345, life: 1.4, seqH: [4, 1.5], basic: 1 },
         cspirit: { t: 'buff', cd: 12, dur: 10, rg: 0.4, em: [0.85, { t: 'shot', d: 5, v: 380, r: 9, hm: 2, rng: 360, life: 1.1 }] },
         chymn: { t: 'buff', cd: 14, dur: 7, dx: 1.12, rg: 0.6 },
-        cnova: { t: 'ring', cd: 7, d: 26, R: 142, wind: 0.35, heal: 3, healHit: 0.5 },
+        cnova: { t: 'ring', cd: 7, d: 18, R: 138, wind: 0.4, heal: 3, healHit: 0.5 },
         clotus: { t: 'zone', cd: 13, d: 6, R: 102, dur: 6, tk: 0.5, hin: 1, rng: 280, at: 1, wind: 0.4, lotus: 1 },
         advent: { t: 'buff', ult: 1, dur: 7, tx: 0.75, rg: 2, em: [0.5, { t: 'blast', d: 14, R: 56, wind: 0.55, rng: 420 }], fin: { t: 'ring', d: 44, R: 160, wind: 0.5 } },
         // 神射手
@@ -271,23 +283,24 @@
     }
 
     // ───────────── 戰鬥模擬 ─────────────
-    const EV = { CAST: 1, HIT: 2, HEAL: 3, PNEW: 4, PEND: 5, ZNEW: 6, ZEND: 7, BUFF: 8, DODGE: 9, ULT: 10, KO: 11, END: 12, MISS: 13, BLOCK: 14, BOOM: 15, TICK: 16 }
+    const EV = { CAST: 1, HIT: 2, HEAL: 3, PNEW: 4, PEND: 5, ZNEW: 6, ZEND: 7, BUFF: 8, DODGE: 9, ULT: 10, KO: 11, END: 12, MISS: 13, BLOCK: 14, BOOM: 15, TICK: 16, POS: 17 }
     function Sim(init, seed, opt) {
         opt = opt || {}
-        const B = this.B = Object.assign({}, PVP_BAL, init.bal || {}); B.cx = Object.assign({}, CX, (init.bal && init.bal.cx) || {}); B.ai = Object.assign({}, PVP_BAL.ai, (init.bal && init.bal.ai) || {})
+        const B = this.B = Object.assign({}, PVP_BAL, init.bal || {}); B.cx = Object.assign({}, CX, (init.bal && init.bal.cx) || {}); B.ai = Object.assign({}, PVP_BAL.ai, (init.bal && init.bal.ai) || {}); B.mx = (init.bal && init.bal.mx) || MX
         if (init.tmax) B.tmax = init.tmax
         this.rng = mkRng(seed % 4294967296); this.rai = mkRng((Math.floor(seed / 4294967296) ^ 0x9e3779b9) >>> 0 || 7)
         this.tick = 0; this.t = 0; this.done = false; this.res = null; this.ev = []; this.proj = []; this.zones = []; this.pid = 0
         this.aiA = !!opt.aiA; this.hash = 2166136261
         this.f = [this.mk(0, init.a), this.mk(1, init.d)]
         this.f[0].x = -B.start; this.f[1].x = B.start; this.f[0].ux = 1; this.f[1].ux = -1
+        if (opt.pilot) this.f[0].aip = Object.assign({}, B.ai, opt.pilot) // 模擬工具：進攻方用另一組走位參數（扮演不同水準的玩家）；正式戰鬥不會用到
         for (const f of this.f) for (let i = 0; i < f.ab.length; i++) f.cds[i] = f.ab[i].cd0 * (1 - (B.cd0[0] + this.rng() * (B.cd0[1] - B.cd0[0]))) * (f.ab[i].a.basic ? 0.4 : 1)
     }
     Sim.prototype.mk = function (side, b) {
         const S = statsOf(b), B = this.B
         const f = {
             side, S, cls: S.cls, bc: S.bc, name: b.n || '', x: 0, y: 0, ux: 1, uy: 0, mvx: 0, mvy: 0, moving: false,
-            maxHp: Math.round(Math.max(60, S.hp - B.hp0) * B.hpX), hp: 0, sh: 0, shT: 0, en: 0, ultT: 0, dead: false,
+            maxHp: Math.round(B.hpRef * dpow(Math.max(60, S.hp - B.hp0) / B.hpRef, B.hpE8) * B.hpX), hp: 0, dgT: 0, pdT: 0, pdOk: false, inv: 0, sh: 0, shT: 0, en: 0, ultT: 0, dead: false,
             dashT: 0, dashCd: 0, dvx: 0, dvy: 0, blink: S.bc === 'mage', lungeCd: 2, lungeT: 0,
             slowT: 0, slowK: 0, dots: [], vulT: 0, vulK: 0, buffs: [], pend: [], gcd: 0, atkT: 0, hurtT: 0,
             cnt: {}, eye: S.cls === 'kensei' ? 2 : 0, eyeT: 0, msh: S.bc === 'mage' ? 1 : 0, mshT: 0, bless: S.cls === 'paladin' ? 1 : 0,
@@ -295,7 +308,7 @@
             dmg: 0, healed: 0, ab: [], cds: [], ai: { side: 1, flipT: 1, last: 0, seen: {} }, spdBuff: 1
         }
         const cx = B.cx[S.cls] || [1, 1]
-        f.pm = Math.sqrt(S.might * Math.sqrt(S.might)) * cx[0]; f.maxHp = Math.round(f.maxHp * cx[1])
+        f.pm = dpow(S.might + B.pw0, B.pwE8) * cx[0]; f.maxHp = Math.round(f.maxHp * cx[1])
         f.hp = f.maxHp
         const mkAb = (k, ult) => { const a = SK[k]; return { a, k, ult: !!ult, cd0: a.cd ? (a.basic ? a.cd / Math.max(0.5, S.aspd) : a.cd * S.cd) : 0, x: (a.basic ? S.ba : 1) * S.jm(k) * (ult ? B.ultX : 1) } }
         for (const k of S.kit) if (SK[k]) f.ab.push(mkAb(k))
@@ -331,13 +344,25 @@
     P.hurt = function (att, vic, ab, mult, fl) {
         if (vic.dead || this.done) return 0
         const B = this.B, a = ab.a, dot = fl === 'dot'
-        if (vic.dashT > 0 || vic.inv > 0) { if (!dot) this.emit(EV.MISS, vic.side); return 0 }
+        let eyeK = 1
+        if (vic.dashT > 0 || vic.inv > 0) {
+            if (!dot) {
+                this.emit(EV.MISS, vic.side)
+                if (vic.dgT > 0 && vic.pdOk && !a.basic && a.d * mult >= B.pdMin) { vic.pdOk = false; vic.dashCd *= 1 - B.pdCdr; vic.pdT = B.pdDur; this.addEn(vic, B.pdEn); this.emit(EV.BLOCK, vic.side, 6) }
+            }
+            return 0
+        }
         if (!dot) {
             const par = vic.buffs.find((b) => b.a.par)
             if (par) { par.t = 0; this.emit(EV.BLOCK, vic.side, 1); this.addEn(vic, 8); this.cast(vic, { a: par.a.par, k: par.a.k, x: par.x, cd0: 0 }, true); return 0 }
-            if (vic.eye > 0) { // 劍豪心眼：重擊必定看破；一般攻擊只在 2 點時看破
+            if (vic.eye > 0) { // 劍豪心眼：重擊只能卸掉一部分（eyeK）並反擊；一般攻擊在 2 點時完全看破
                 const heavy = a.d * mult >= 24
-                if (heavy || vic.eye >= 2) { vic.eye--; if (vic.eyeT <= 0) vic.eyeT = 7; vic.inv = 0.25; this.emit(EV.BLOCK, vic.side, 2); this.addEn(vic, 6); if (this.dist(att, vic) < 130) this.hurt(vic, att, { a: { d: 12, k: 'kblade' }, k: 'kblade', x: 1 }, 1, 'ctr'); return 0 }
+                if (heavy || vic.eye >= 2) {
+                    vic.eye--; if (vic.eyeT <= 0) vic.eyeT = 7; this.emit(EV.BLOCK, vic.side, 2); this.addEn(vic, 6)
+                    if (this.dist(att, vic) < 130) this.hurt(vic, att, { a: { d: 12, k: 'kblade' }, k: 'kblade', x: 1 }, 1, 'ctr')
+                    if (!heavy) { vic.inv = 0.25; return 0 }
+                    eyeK = B.eyeK
+                }
             }
         }
         let crit = false, d = a.d * mult * ab.x * att.pm * B.dmgX
@@ -345,8 +370,11 @@
             let cc = att.S.crit; for (const b of att.buffs) if (b.a.crit) cc += b.a.crit
             if (a.fc || fl === 'fc' || this.rng() < Math.min(B.critCap, cc)) { crit = true; d *= att.S.critd }
             d *= 0.92 + this.rng() * 0.16
+            d *= a.basic ? B.basicX : (a.wind >= 0.3 && a.d >= 16) ? B.heavyX : B.chipX
         } else d *= B.dotX
         for (const b of att.buffs) if (b.a.dx) d *= b.a.dx
+        if (att.pdT > 0) d *= 1 + B.pdDmg
+        { const m = B.mx[att.cls]; if (m && m[vic.cls]) d *= m[vic.cls] }
         if (att.cls === 'darkknight') d *= 1 + 0.35 * Math.min(1, (1 - att.hp / att.maxHp) / 0.7) // 血怒
         if (att.cls === 'bloodarcher') d *= 1 + 0.2 * Math.min(1, att.paid / (att.maxHp * 0.2)) // 血債
         if (att.cls === 'warlock' && vic.hex > 0) d *= 1 + 0.03 * vic.hex
@@ -357,7 +385,7 @@
         for (const b of vic.buffs) if (b.a.tx) tk *= b.a.tx
         if (vic.inZx) tk *= vic.inZx
         if (vic.cls === 'asura' && vic.intent >= 100) tk *= 0.88
-        d = Math.max(1, d * tk)
+        d = Math.max(1, Math.min(d * tk * eyeK, vic.maxHp * B.hitCap))
         if (vic.msh > 0 && !dot) { vic.msh = 0; vic.mshT = 12; const ab2 = Math.min(d, vic.maxHp * 0.07 * B.shieldX / 0.6); d -= ab2; this.emit(EV.BLOCK, vic.side, 3); if (d < 1) return 0 } // 法師魔力護盾：每 12 秒擋掉一擊的一部分
         if (vic.sh > 0) { const s = Math.min(vic.sh, d); vic.sh -= s; d -= s; vic.shHit = (vic.shHit || 0) + s; if (d < 1) { this.emit(EV.HIT, vic.side, 0, 4, a.k || ''); return 0 } }
         d = Math.round(d); vic.hp -= d; att.dmg += d; vic.hurtT = 0.2
@@ -469,7 +497,7 @@
         const B = this.B, e = this.f[1 - f.side]
         if (f.dead) return
         // 計時
-        f.gcd -= DT; f.atkT -= DT; f.hurtT -= DT; f.dashCd -= DT; f.lungeCd -= DT; if (f.inv > 0) f.inv -= DT
+        f.gcd -= DT; f.atkT -= DT; f.hurtT -= DT; f.dashCd -= DT; f.lungeCd -= DT; if (f.inv > 0) f.inv -= DT; if (f.dgT > 0) f.dgT -= DT; if (f.pdT > 0) f.pdT -= DT
         if (f.slowT > 0) { f.slowT -= DT; if (f.slowT <= 0) f.slowK = 0 }
         if (f.vulT > 0) f.vulT -= DT
         if (f.hexT > 0) { f.hexT -= DT; if (f.hexT <= 0) f.hex = 0 }
@@ -510,7 +538,8 @@
         if (dodge && f.dashCd <= 0 && f.dashT <= 0) {
             let ddx = mx, ddy = my; if (!code) { ddx = f.ux; ddy = f.uy }
             f.dashCd = f.dashCdMax; const x0 = f.x, y0 = f.y
-            if (f.blink) { f.x += ddx * 175; f.y += ddy * 175; this.clampPos(f); f.inv = 0.25 } else { f.dashT = B.iframe; f.dvx = ddx * 430; f.dvy = ddy * 430 }
+            if (f.blink) { f.x += ddx * 175; f.y += ddy * 175; this.clampPos(f); f.inv = 0.25; f.dgT = 0.25 } else { f.dashT = B.iframe; f.dvx = ddx * 430; f.dvy = ddy * 430; f.dgT = B.iframe }
+            f.pdOk = true
             if (f.bc === 'archer') f.buffs.push({ a: { ax: 1.5, dur: 2 }, t: 2, x: 1, em: 0, au: 0 })
             this.emit(EV.DODGE, f.side, Math.round(x0), Math.round(y0), Math.round(ddx * 1000), Math.round(ddy * 1000), f.blink ? 1 : 0)
         }
@@ -615,7 +644,7 @@
     //   只讀現在的位置與「已經出現 react 格以上」的預警、投射物；每個威脅在出現時擲一次骰，有 miss 的機率完全沒注意到。
     P.aiMove = function (f, e) {
         if (f.dead) return 0
-        const B = this.B, A = B.ai, pr = AIP[f.cls] || AIP.knight, ai = f.ai, rnd = this.rai
+        const B = this.B, A = f.aip || B.ai, pr = AIP[f.cls] || AIP.knight, ai = f.ai, rnd = this.rai
         const dx = e.x - f.x, dy = e.y - f.y, dist = Math.sqrt(dx * dx + dy * dy) || 1
         ai.flipT -= DT; if (ai.flipT <= 0) { ai.flipT = 1.2 + rnd() * 2.4; if (rnd() < 0.55) ai.side = -ai.side }
         const seen = (id, age) => { let s = ai.seen[id]; if (s === undefined) s = ai.seen[id] = rnd() < A.miss ? 0 : 1; return s && age >= A.react }
@@ -715,7 +744,25 @@
         for (const p of s.proj) row.push(p.id, Math.round(p.x), Math.round(p.y))
         this.fr.push(row)
     }
-    Rec.prototype.tick = function () { const s = this.s; if (s.ev.length) this.ev.push([s.tick].concat([s.ev])); if (s.tick % 3 === 0 || s.done) this.snap() }
+    // 畫面每 3 格一張，中間用直線補；閃現、閃避衝刺、突進這種「一格移動很遠」的瞬間直線補不出來，另外逐格記下精確位置（POS 事件，只存在回放裡）
+    Rec.prototype.tick = function () {
+        const s = this.s, own = s.ev.length ? [s.tick, s.ev.slice()] : null
+        if (own) this.ev.push(own)
+        if (!this.px) { this.px = [s.f[0].x, s.f[0].y, s.f[1].x, s.f[1].y]; this.hot = [0, 0]; this.hist = [] }
+        const put = (tick, e) => { // 把 POS 放進那一格的事件裡（那一格還沒有事件就補一筆，維持時間順序）
+            let j = this.ev.length - 1; while (j >= 0 && this.ev[j][0] > tick) j--
+            if (j >= 0 && this.ev[j][0] === tick) this.ev[j][1].push(e); else this.ev.splice(j + 1, 0, [tick, [e]])
+        }
+        for (let i = 0; i < 2; i++) {
+            const f = s.f[i], dx = f.x - this.px[i * 2], dy = f.y - this.px[i * 2 + 1], fast = dx * dx + dy * dy > 81
+            if (fast && !this.hot[i]) { this.hot[i] = 1; for (const h of this.hist) put(h[0], [EV.POS, i, h[1 + i * 2], h[2 + i * 2]]) } // 這一段開始之前的那一兩格也補上
+            if (this.hot[i] && s.tick % 3 !== 0) put(s.tick, [EV.POS, i, Math.round(f.x), Math.round(f.y)])
+            this.px[i * 2] = f.x; this.px[i * 2 + 1] = f.y
+            if (s.tick % 3 === 0) this.hot[i] = fast ? 1 : 0
+        }
+        if (s.tick % 3 === 0) this.hist = []; else this.hist.push([s.tick, Math.round(s.f[0].x), Math.round(s.f[0].y), Math.round(s.f[1].x), Math.round(s.f[1].y)])
+        if (s.tick % 3 === 0 || s.done) this.snap()
+    }
     Rec.prototype.out = function () { return Object.assign({}, this.head, { res: this.s.res, fr: this.fr, ev: this.ev }) }
     // 匯入的回放檔一律先過這裡：只接受數字、短字串與固定的欄位，任何不合格式的內容都拒絕（不執行檔案裡的任何東西）
     function checkReplay(o) {
@@ -750,5 +797,5 @@
         while (!s.done) { s.step(inp && i < inp.length ? inp[i] : 0); i++; if (rec) rec.tick(); if (opt.onTick) opt.onTick(s) }
         return { res: s.res, rep: rec ? rec.out() : null, sim: s }
     }
-    root.OL_PVP = { CX, V, HZ, DT, EV, SK, CLS, CLSK, AIP, PVP_BAL, MELEE, KIT_BASE, KIT_ADV, statsOf, Sim, Rec, run, encInp, decInp, checkReplay, DIRX, DIRY, dsin, dcos, bcOf }
+    root.OL_PVP = { CX, MX, V, HZ, DT, EV, SK, CLS, CLSK, AIP, PVP_BAL, MELEE, KIT_BASE, KIT_ADV, statsOf, Sim, Rec, run, encInp, decInp, checkReplay, DIRX, DIRY, dsin, dcos, bcOf }
 })(typeof globalThis !== 'undefined' ? globalThis : window)

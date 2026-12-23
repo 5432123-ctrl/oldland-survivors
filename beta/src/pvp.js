@@ -231,7 +231,7 @@ body.arena-on #town,body.arena-on #hud{visibility:hidden!important}`
             const p = tg.find((x) => x.n === A.pick)
             h += `<div class="argo">${p ? `<button class="fbtn on big" data-go="1"${me.left ? '' : ' disabled'}>挑戰 ${esc(p.n)}</button>` : '<span class="arnote">選一位對手：打贏就和他交換名次，輸了名次不變。</span>'}</div>`
         }
-        h += `<p class="arnote">你只需要走位與閃避，攻擊和技能會自動施放。對手是其他玩家的角色，由 AI 操作。<br>戰鬥最長 ${(st.cfg && st.cfg.tmax) || 60} 秒；時間到比剩餘生命的比例，平手算防守方獲勝。</p>`
+        h += `<p class="arnote">你只需要走位與閃避，攻擊和技能會自動施放。對手是其他玩家的角色，由 AI 操作。<br>對手的大招出手前，地上會先亮出範圍：走出去，或在命中的瞬間閃避——<b style="color:#7df9ff">完美閃避</b>會退還一半的閃避冷卻，並讓你 3 秒內傷害提高。<br>戰鬥最長 ${(st.cfg && st.cfg.tmax) || 60} 秒；時間到比剩餘生命的比例，平手算防守方獲勝。</p>`
         if (st.top && st.top.length) h += `<div class="artop">${st.top.map((x) => `<span>#${x.rk} <b>${esc(x.n)}</b></span>`).join('')}</div>`
         if (end) h += `<p class="arnote">本週結算倒數：${end}</p>`
         return h
@@ -360,7 +360,7 @@ body.arena-on #town,body.arena-on #hud{visibility:hidden!important}`
     const COL = { knight: '#ffd27a', mage: '#8fd0ff', archer: '#b6f08a', swordsman: '#e8ecff', paladin: '#fff0a0', darkknight: '#d8425a', archmage: '#b890ff', warlock: '#9be06a', cleric: '#fff6c8', sharpshooter: '#9fe8ff', bloodarcher: '#ff5a6a', kensei: '#cfe8ff', asura: '#ff7a3a' }
     const SKC = { flame: '#ff8a3a', meteor: '#ff8a3a', bomb: '#ff9a4a', judge: '#fff0a0', kice: '#9fe4ff', ice: '#9fe4ff', frost: '#9fe4ff', azero: '#9fe4ff', poison: '#9be06a', wplague: '#9be06a', chain: '#fff27a', athun: '#fff27a', hole: '#a070ff', laser: '#ff6ad0', astar: '#ffd0ff', gold: '#ffd24a', whirl: '#ffd27a', doom: '#b03aff', grasp: '#8a3ac0', gale: '#c8ffe0', rain: '#b6f08a', lance: '#fff0a0', sanct: '#fff0a0', clotus: '#ffd0e8', cnova: '#fff6c8' }
     const colOf = (V, side, k) => SKC[k] || COL[V.f[side].cls] || '#fff'
-    const BLK = { 1: '格擋！', 2: '看破！', 3: '魔力護盾', 5: '聖佑！' }
+    const BLK = { 1: '格擋！', 2: '看破！', 3: '魔力護盾', 5: '聖佑！', 6: '完美閃避！' }
     function mkView(head) {
         const B = head.bal, V = { B, f: [], proj: new Map(), zones: new Map(), tele: [], fx: [], nums: [], t: 0, shake: 0, cam: { x: 0, y: 0, z: 1 }, flash: 0, ult: null, last: 0, floor: null }
         for (const s of [head.a, head.d]) V.f.push({ name: s.n, cls: s.c, skin: s.sk || '', dy: s.dy || 0, lv: s.lv, rk: s.rk, maxHp: s.hp, hp: s.hp, hpLag: s.hp, en: 0, x: 0, y: 0, ux: 1, uy: 0, dir: 0, moving: false, dash: false, atk: false, dead: false, ult: false, slow: false, sh: false, at: Math.random() * 3, atkT: 0, hurtT: 0, deadT: 0, buffs: [], ghost: [] })
@@ -434,6 +434,8 @@ body.arena-on #town,body.arena-on #hud{visibility:hidden!important}`
             else if (k === EV.ULT) { if (!quiet) { V.ult = { side: e[1], name: E.skName(e[2]) || '', t: 0 }; V.flash = 0.35; V.shake = 9; snd(110, 0.5, 'sawtooth', 0.07, 180); snd(660, 0.4, 'triangle', 0.06, 440, 0.08); snd(990, 0.5, 'sine', 0.05, 200, 0.2) } }
             else if (k === EV.KO) { const f = V.f[e[1]]; f.dead = true; f.deadT = 0; if (!quiet) { V.shake = 12; V.flash = 0.5; V.slowmo = 1.1; snd(90, 0.7, 'sawtooth', 0.09, -50); snd(60, 0.9, 'square', 0.07, -20, 0.05) } }
             else if (k === EV.MISS) { if (!quiet) num(V, V.f[e[1]].x, V.f[e[1]].y, '閃避', '#9fe4ff') }
+            else if (k === EV.POS) { const f = V.f[e[1]]; f.pp = { t: V.tk || 0, x: e[2], y: e[3] } }
+            else if (k === EV.BLOCK && e[2] === 6) { const f = V.f[e[1]]; f.pdEnd = V.t + 3; if (!quiet) { num(V, f.x, f.y, BLK[6], '#7df9ff', true); fx(V, { type: 'heal', x: f.x, y: f.y, dur: 0.45, side: e[1] }); V.flash = Math.max(V.flash || 0, 0.12); snd(1320, 0.1, 'triangle', 0.06, 600); snd(1760, 0.16, 'sine', 0.05, 300, 0.07) } }
             else if (k === EV.BLOCK) { if (!quiet) { num(V, V.f[e[1]].x, V.f[e[1]].y, BLK[e[2]] || '格擋', '#ffe2a0', true); snd(880, 0.08, 'square', 0.05, -200) } }
             else if (k === EV.BOOM) { if (!quiet) { fx(V, { type: 'boom', x: e[3], y: e[4], R: e[5], col: colOf(V, e[1], e[2]), dur: 0.38 }); if (e[5] >= 80) { V.shake = Math.max(V.shake, 4); const now = performance.now(); if (now - sndT > 40) { sndT = now; snd(120, 0.22, 'sawtooth', 0.05, -70) } } } }
         }
@@ -480,6 +482,7 @@ body.arena-on #town,body.arena-on #hud{visibility:hidden!important}`
         if (f.hurtT > 0 && !f.dead) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(0.75, f.hurtT * 5); E.drawSpr(spr, act, f.dir, fr, f.x, f.y); c.globalCompositeOperation = 'source-over' }
         c.globalAlpha = 1; E.dyeSet(0)
         if (f.slow && !f.dead) { c.fillStyle = 'rgba(140,220,255,0.3)'; c.beginPath(); c.ellipse(f.x, f.y, 26, 11, 0, 0, TAU); c.fill() }
+        if (f.pdEnd > V.t && !f.dead) { const k = Math.min(1, (f.pdEnd - V.t) / 0.6); c.globalCompositeOperation = 'lighter'; c.strokeStyle = `rgba(125,249,255,${0.75 * k})`; c.lineWidth = 3; c.beginPath(); c.ellipse(f.x, f.y, 30 + Math.sin(V.t * 14) * 3, 13, 0, 0, TAU); c.stroke(); c.globalCompositeOperation = 'source-over' }
         if (f.sh && !f.dead) { c.strokeStyle = 'rgba(255,240,170,0.8)'; c.lineWidth = 2; c.beginPath(); c.ellipse(f.x, f.y - 30, 30, 40, 0, 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,240,170,0.12)'; c.fill() }
         if (!f.dead) { // 頭上：名字、生命、招式名稱
             const w = 54, y = f.y - 84
@@ -721,10 +724,15 @@ body.arena-on #town,body.arena-on #hud{visibility:hidden!important}`
         const V = S.V, rep = S.rep
         if (S.playing && S.t < S.end) {
             const t1 = Math.min(S.end, S.t + dt * HZ)
-            while (S.ei < rep.ev.length && rep.ev[S.ei][0] <= t1) { V.t = rep.ev[S.ei][0] / HZ; feed(V, rep.ev[S.ei][1], false); S.ei++ }
+            while (S.ei < rep.ev.length && rep.ev[S.ei][0] <= t1) { V.t = rep.ev[S.ei][0] / HZ; V.tk = rep.ev[S.ei][0]; feed(V, rep.ev[S.ei][1], false); S.ei++ }
             S.t = t1
             const fi = Math.min(rep.fr.length - 2, Math.floor(S.t / rep.every)), k = Math.min(1, S.t / rep.every - fi), r0 = rep.fr[fi], r1 = rep.fr[fi + 1]
-            for (let i = 0; i < 2; i++) { const o = i * 8, L = (j) => r0[o + j] + (r1[o + j] - r0[o + j]) * k; pose(V.f[i], L(0), L(1), r1[o + 2] / 100, r1[o + 3] / 100, k < 0.5 ? r0[o + 4] : r1[o + 4], L(5), L(6)) }
+            for (let i = 0; i < 2; i++) {
+                const o = i * 8, L = (j) => r0[o + j] + (r1[o + j] - r0[o + j]) * k, f = V.f[i]
+                let x = L(0), y = L(1)
+                if (f.pp && S.t - f.pp.t < 1 && S.t >= f.pp.t) { x = f.pp.x; y = f.pp.y } // 閃現／衝刺的那幾格：用逐格記下的精確位置
+                pose(f, x, y, r1[o + 2] / 100, r1[o + 3] / 100, k < 0.5 ? r0[o + 4] : r1[o + 4], L(5), L(6))
+            }
             const m1 = new Map(); for (let j = 16; j + 2 < r1.length; j += 3) m1.set(r1[j], j)
             for (let j = 16; j + 2 < r0.length; j += 3) { const p = V.proj.get(r0[j]); if (!p) continue; const q = m1.get(r0[j]); if (q !== undefined) { p.x = r0[j + 1] + (r1[q + 1] - r0[j + 1]) * k; p.y = r0[j + 2] + (r1[q + 2] - r0[j + 2]) * k } else { p.x += p.vx * dt; p.y += p.vy * dt } }
             for (const p of V.proj.values()) if (!p.fr) { p.fr = 1 } // 兩張畫面之間才出現的投射物：照出生時的速度前進
