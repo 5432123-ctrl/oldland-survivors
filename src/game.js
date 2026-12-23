@@ -3775,7 +3775,7 @@ function newGame(dgi = 0, dfi = 0) {
         p: { x: 0, y: 0, hp, maxHp: hp, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: { [C.start]: 1 }, gw: {}, cd: { [C.start]: 0.4 }, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
-        shake: 0, lvlQueue: 0, dmgDealt: 0
+        shake: 0, lvlQueue: 0, dmgDealt: 0, dmgB: 0, dmgE: 0, dmgEB: 0, soulSrc: 0
     }
     // 觀戰串流：有人在看的時候，把新產生的特效記下來（沒人看時只多一個判斷）
     G.fx.push = function (f) { if (SPEC.on && !f.ns) { if (f.pr) { SPEC.fx.unshift(f); if (SPEC.fx.length > 80) SPEC.fx.length = 80 } else if (SPEC.fx.length < 80) SPEC.fx.push(f) } return Array.prototype.push.call(this, f) } // ns：只在自己畫面轉彎飛行的特效（觀眾收不到轉彎）
@@ -4104,6 +4104,8 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     const p = G.p
     if (e.shield) { if ((e.immT = (e.immT || 0) - 1) <= 0) { e.immT = 8; addNum(e.x, e.y - 60, '免疫', '#8fd0ff') } return } // 巫妖王儀式中：無敵
     if (e.vuln > 0) dmg *= 1.5 // 破綻：受到的傷害提高
+    const sc = G.soulSrc; G.soulSrc = 0 // 魂魄來源（PLAN-011 原型，soulHit）：只算主人的攻擊力、傷害加成、對王加成與敵人自己的狀態；不算暴擊、職業印記與易傷、技能樹、裝備的命中特效與處決
+    if (sc) return hitSoul(e, dmg, kx, ky, kb, col)
     if (p.gold > 0) dmg *= 1 + G.goldB // 金身強化
     if (G.iceBrk && e.freeze > 0) dmg *= 1.25 // 冰封雙斬：凍結中的敵人更脆
     const kit = advKit(); if (kit) dmg *= kit.hitX(e) // 二轉：聖印／聖域、血怒／流血／魔人化…
@@ -4132,13 +4134,33 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (e.shell > 0) { dmg = c4Shell(e, dmg); col = '#e6f6ff' } // 第四章精英「冰殼」
     if (e.mb) e.mb.dmT += dmg
     else if (e.fk) { if (e.fk.gN > 0) dmg = Math.max(1, Math.round(dmg * (1 - FK.guard.dr))); e.fk.dmT += dmg } // 近衛還活著：王受到的傷害 −30% // 霸王（新版）：格擋中正面的傷害降低；m.dmT＝牠感覺到的累積傷害
-    e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg
+    { const eff = Math.min(dmg, e.hp); G.dmgE += eff; if (e.elite || e.d.boss) G.dmgEB += eff } e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg; if (e.d.boss) G.dmgB += dmg // dmgE：扣掉溢傷的有效傷害（dmgEB：其中打在王與菁英身上的）、dmgB：對王的傷害（魂魄輸出占比用）
     if (G.buffs.b_exec && e.hp > 0 && !e.d.boss && !e.elite && !e.d.still && e.hp < e.maxHp * (0.08 + 0.04 * G.buffs.b_exec)) { e.hp = 0; addNum(e.x, e.y - 44 * e.scale, '處決', '#e0e0e0') } // 處決
     if (G.gfx.bolt || G.gfx.curse || G.gfx.ffire) gearProc(e)
     if (e.ph === 1 && !e.ritual && e.hp < e.maxHp * 0.6) e.hp = e.maxHp * 0.6 - 1 // 巫妖王：只有 60% 的魂匣儀式一定會出現（打碎魂匣才有虛弱的輸出時機）；之後的階段不鎖血，火力夠就能直接跨過
     addNum(e.x, e.y - 30 * e.scale, crit ? dmg + '!' : dmg, crit ? '#ffd04a' : col || (dmg >= 40 ? '#ffd04a' : '#fff'), crit || dmg >= 40)
     if (!e.d.boss && !e.d.still && !e.d.heavy && kb) { const l = Math.hypot(kx, ky) || 1, f = e.elite ? 0.3 : 1; e.kx += (kx / l) * kb * f; e.ky += (ky / l) * kb * f }
     sfx('hit', 0.35, 0.07)
+    if (e.hp <= 0) killEnemy(e)
+}
+// 魂魄的傷害結算（hitEnemy 的敵方那一半：格擋、護盾、光環、冰殼、鎖血照舊；玩家這邊只乘攻擊力 might、傷害加成 dmgX、對王加成 boss）
+function hitSoul(e, dmg, kx, ky, kb, col) {
+    const st = G.st
+    dmg = Math.max(1, Math.round(dmg * rnd(0.9, 1.1))) // 傷害已經照主人的實際輸出換算，不再乘主人的加成
+    if (e.m) { if (e.gd) dmg = gkGuardHit(e, dmg); else if (e.bar) dmg = lkWardHit(e, dmg); e.m.dmT += dmg }
+    if (e.d.guard && (kx || ky) && !(e.vuln > 0)) { const l = hyp(kx, ky) || 1; if ((kx * Math.cos(e.ga) + ky * Math.sin(e.ga)) / l < -0.34) dmg = Math.max(1, Math.round(dmg * (1 - e.d.guard))) }
+    if (e.bnr > G.t) dmg = Math.max(1, Math.round(dmg * 0.8))
+    if (e.ice && e.ice.hp > 0) dmg = Math.max(1, Math.round(dmg * C4.iceDR))
+    if (e.shell > 0) dmg = c4Shell(e, dmg)
+    if (e.mb) e.mb.dmT += dmg
+    else if (e.fk) { if (e.fk.gN > 0) dmg = Math.max(1, Math.round(dmg * (1 - FK.guard.dr))); e.fk.dmT += dmg }
+    const S = G.nf && G.nf.c, eff = Math.min(dmg, e.hp); G.dmgE += eff; if (S) { S.dmg += dmg; S.dmgE += eff } if (e.elite || e.d.boss) { G.dmgEB += eff; if (S) S.dmgEB += eff }
+    e.hp -= dmg; e.hurt = 0.14; G.dmgDealt += dmg
+    if (e.d.boss) { G.dmgB += dmg; if (S) S.dmgB += dmg }
+    if (e.ph === 1 && !e.ritual && e.hp < e.maxHp * 0.6) e.hp = e.maxHp * 0.6 - 1
+    addNum(e.x, e.y - 30 * e.scale, dmg, col, false)
+    if (!e.d.boss && !e.d.still && !e.d.heavy && kb) { const l = hyp(kx, ky) || 1, f = e.elite ? 0.3 : 1; e.kx += (kx / l) * kb * f; e.ky += (ky / l) * kb * f }
+    sfx('hit', 0.25, 0.07)
     if (e.hp <= 0) killEnemy(e)
 }
 function killEnemy(e) {
@@ -11008,6 +11030,164 @@ function soulFollow(p, nf) {
     const k = 1 - Math.exp(-dt * 7); nf.x += (tx - nf.x) * k; nf.y += (ty - nf.y) * k
     soulFig(ctx, nf.k, nf.x, nf.y, G.t + 1.7, 1, QL.lite ? 0.6 : 0.7, nf.sd < 0, QL.lite)
 }
+// ───────────────────────── 魂魄戰鬥原型（PLAN-011，2026-12-24；只在 Beta 站與本機：SOULC_ON） ─────────────────────────
+// 創辦人指示：魂魄從「飄在身邊的畫面」改成「並肩作戰的靈體」。原型只做哥布林霸王（紅），採自動攻擊＋共鳴：
+//   魂擊：自己追最近的敵人揮擊（王與精英優先）。魂技：橫掃（朝敵人最多的方向）、躍擊（飛到怪群中心砸地）。
+//   共鳴「霸王降臨」：玩家施放能量技（G.ovN 增加）的那一刻，靈體放大、落在玩家面前砸出大範圍裂地。
+// 規則：
+//   * 始終是半透明靈體（下半身淡出、沒有影子與血條），不是戰鬥實體——沒有碰撞、生命、仇恨與受擊；怪物的 AI 完全不知道牠存在。
+//   * 沿用怪物原本的圖頁（霸王＝goblin_king，跟著哥布林素材常駐，不多佔記憶體）與既有特效（gquake／gsweep，f.sc＝魂魄版配色）。
+//   * 招式不畫任何預警：地上的紅圈只代表「會傷到你」。特效用偏白的靈光＋品質魂火色的細線，不用敵方的橘紅色塊。
+//   * 傷害＝(18＋2.2×戰場等級)×招式係數×SOULC.K，經 hitEnemy 的「魂魄來源」（G.soulSrc）結算：算主人的攻擊力、傷害加成、對王加成與敵人自己的狀態
+//     （破綻、護盾、格擋）；不算暴擊、職業印記與易傷、技能樹、裝備的命中特效與處決。擊殺算主人的（經驗、掉落、任務、能量照常）。
+//   * 邏輯放在 update()（soulcTick），不是畫的時候才算：自動狩獵的低耗能模式不畫圖，魂魄照樣打。
+//   * 只有帶魂魄的單人副本與自動狩獵會有 G.nf；團本、世界王、競技場本來就沒有，這裡再擋一次。傳奇變身期間隱藏並暫停。村莊的靈體不變。
+// 係數是原型的測試基準（王戰輸出目標：紅約 +23%），不是最終平衡數值；其他魂魄還沒有戰鬥資料，照舊飄在身邊。
+const SOULC_ON = BETA || DEV_HOST
+const SOULC = {
+    // 輸出＝主人最近的實際輸出 × 品質比例（藍 9%／紫 15%／紅 23%，原型測試基準、不是最終平衡）：跟著主人的養成走，不看魂魄自己的數值
+    pct: [0.03, 0.05, 0.09, 0.15, 0.23], mob: 0.25, tau: 6, gain: 1.2, ultT: 30, K: 0.7, reach: 460, leash: 620, off: false,
+    glord: {
+        spr: 'king', sc: 0.8, hv: 115, spd: 270, name: '霸王降臨',
+        atk: { cd: 1.6, k: 0.25, wind: 0.2, rec: 0.25, R: 70, arc: 0.75 },
+        sweep: { cd: 9, k: 1.2, wind: 0.35, rec: 0.4, R: 150, arc: 0.96, min: 2 },
+        jump: { cd: 15, k: 1.8, wind: 0.55, rec: 0.45, R: 125, min: 3, z: 90 },
+        reso: { k: 3, wind: 0.6, rec: 0.7, R: 235, grow: 1.6, z: 70 }
+    }
+}
+const SOUL_NC = ['#eef2f6', '#b9f0c0', '#b4d6ff', '#dcb8ff', '#ffc0ac'] // 魂魄的傷害數字：品質魂火的淡色、一律小字，和玩家自己的數字分開
+const soulcOf = (nf) => (SOULC_ON && !SOULC.off && nf && SOULC[nf.k] && G && !G.raid && !G.pvp && !G.wb && !G.ghost ? SOULC[nf.k] : null)
+const soulcVis = () => { const nf = G.nf, C = soulcOf(nf); return !!(C && nf.c && atlOk(C.spr)) }
+// 魂魄的一擊：只在呼叫 hitEnemy 的那一刻標記來源（hitEnemy 一進去就清掉，擊殺連帶觸發的玩家效果不會被當成魂魄傷害）
+// 一擊的傷害＝單位傷害 × 招式係數；單位傷害＝主人的平滑輸出（每秒）× 品質比例 ÷ 招式係數的每秒總和（soulcTick 更新）
+// 王與菁英、小怪各算各的：主人清小怪的大範圍輸出不會被靈體換成打王的單體傷害
+function soulHit(e, k, kx, ky, kb) { if (e.hp <= 0) return; const S = G.nf.c; G.soulSrc = 1; hitEnemy(e, (e.elite || e.d.boss ? S.uB : S.uM) * k, kx, ky, kb, SOUL_NC[soulQ(G.nf.k)]); G.soulSrc = 0 }
+// 地面橢圓（arc > 0：扇形）裡的敵人都吃一擊；回傳命中數
+function soulArea(x, y, R, k, kb, ang, arc) {
+    let n = 0
+    for (const e of G.enemies) {
+        if (e.hp <= 0) continue
+        const dx = e.x - x, dy = (e.y - y) / 0.7, rr = R + e.r, d2 = dx * dx + dy * dy; if (d2 >= rr * rr) continue
+        if (arc && d2 > (e.r + 26) * (e.r + 26)) { let da = Math.atan2(dy, dx) - ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > arc) continue }
+        soulHit(e, k, dx, dy, kb); n++
+    }
+    return n
+}
+// 範圍裡有幾隻（王、精英各算 3 隻）：選躍擊落點與橫掃方向用
+function soulCount(x, y, R, ang, arc) {
+    let n = 0
+    for (const e of G.enemies) {
+        if (e.hp <= 0) continue
+        const dx = e.x - x, dy = (e.y - y) / 0.7, rr = R + e.r, d2 = dx * dx + dy * dy; if (d2 >= rr * rr) continue
+        if (arc) { let da = Math.atan2(dy, dx) - ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > arc) continue }
+        n += e.d.boss || e.elite ? 3 : 1
+    }
+    return n
+}
+function soulcAct(S, k, A, o) { S.act = Object.assign({ k, t: 0, st: 0, wind: A.wind, rec: A.rec }, o); S.mv = false }
+function soulcTick(dt) {
+    const nf = G.nf, C = soulcOf(nf); if (!C) return
+    const p = G.p
+    let S = nf.c
+    if (!S) S = nf.c = { x: p.x - 34, y: p.y - 14, z: 0, dir: 0, sd: 1, at: 0, mv: false, tg: null, tgT: 0, act: null, cdA: 1.2, cdS: 4, cdJ: 7, ovN: G.ovN | 0, g: 1, al: 0, dmg: 0, dmgB: 0, dmgE: 0, dmgEB: 0, n: [0, 0, 0, 0], dr: { k: 12, x: 0, y: 0 }, oB: G.dmgEB, oM: G.dmgE - G.dmgEB, dB: 0, dM: 0, uB: 0, uM: 0 }
+    if (!S.rate) { S.rate = C.atk.k / C.atk.cd + C.sweep.k / C.sweep.cd + C.jump.k / C.jump.cd + C.reso.k / SOULC.ultT; S.pct = SOULC.pct[soulQ(nf.k)]; S.dB = S.dM = (18 + 2.2 * p.pl) * SOULC.K * S.rate / S.pct } // 開場還沒有輸出紀錄：先用戰場等級估一個起點
+    { // 主人的平滑輸出（升降同速才不會高估）；沒有對應的敵人、主人也沒在打的空檔不往下掉
+        const it = Math.max(dt, 1e-3), f = Math.min(1, dt / SOULC.tau), big = !!(S.tg && (S.tg.elite || S.tg.d.boss)), oB = G.dmgEB - S.dmgEB, oM = G.dmgE - S.dmgE - oB, rB = (oB - S.oB) / it, rM = (oM - S.oM) / it; S.oB = oB; S.oM = oM
+        if (rB > 0 || big) S.dB += (rB - S.dB) * f
+        if (rM > 0 || (S.tg && !big)) S.dM += (rM - S.dM) * f
+        const g = S.pct * SOULC.gain / S.rate; S.uB = S.dB * g; S.uM = S.dM * g * SOULC.mob
+    }
+    S.at += dt; S.al = Math.min(1, S.al + dt * 2.5)
+    if (p.dead || G.tf) { S.act = null; S.z = 0; S.g = 1; S.tg = null; S.ovN = G.ovN | 0; return } // 倒下、傳奇變身：隱藏並暫停
+    S.cdA -= dt; S.cdS -= dt; S.cdJ -= dt
+    if ((G.ovN | 0) !== S.ovN) { // 共鳴：主人施放能量技的那一刻（打斷手上的動作）
+        S.ovN = G.ovN | 0
+        const a = (p.dir & 7) * (Math.PI / 4) + Math.PI / 2, R = C.reso // dirOf 的方向 0＝正下
+        soulcAct(S, 'reso', R, { x0: S.x, y0: S.y, tx: p.x + Math.cos(a) * 96, ty: p.y + Math.sin(a) * 96 * 0.7 }); S.z = 0; S.n[3]++
+        if (!LOWP.q) addNum(p.x, p.y - 96, C.name, SOUL_QC[soulQ(nf.k)], true)
+    }
+    const a = S.act
+    if (a) {
+        a.t += dt
+        if (a.st === 1) { if (a.k === 'reso') S.g = 1 + (C.reso.grow - 1) * clamp(1 - a.t / a.rec, 0, 1); if (a.t >= a.rec) { S.act = null; S.g = 1 } return }
+        const u = clamp(a.t / a.wind, 0, 1)
+        if (a.k === 'jump' || a.k === 'reso') { // 靈體飛過去：不撞東西、不推怪
+            const A = C[a.k], s = u * u * (3 - 2 * u); S.x = a.x0 + (a.tx - a.x0) * s; S.y = a.y0 + (a.ty - a.y0) * s; S.z = Math.sin(Math.PI * u) * A.z
+            if (a.k === 'reso') S.g = 1 + (A.grow - 1) * Math.min(1, u * 2.5)
+            if (Math.abs(a.tx - a.x0) + Math.abs(a.ty - a.y0) > 8) S.dir = dirOf(a.tx - a.x0, a.ty - a.y0)
+        }
+        if (a.t < a.wind) return
+        a.st = 1; a.t = 0; const q1 = soulQ(nf.k) + 1
+        if (a.k === 'atk') {
+            const A = C.atk; G.fx.push({ type: 'gsweep', x: S.x, y: S.y, R: A.R, a: a.ang, arc: A.arc, t: 0, life: 0.22, sc: q1 })
+            if (!soulArea(S.x, S.y, A.R, A.k, 30, a.ang, A.arc) && a.tg && a.tg.hp > 0 && hyp(a.tg.x - S.x, a.tg.y - S.y) < A.R + a.tg.r + 30) soulHit(a.tg, A.k, a.tg.x - S.x, a.tg.y - S.y, 30)
+        } else if (a.k === 'sweep') {
+            const A = C.sweep; G.fx.push({ type: 'gsweep', x: S.x, y: S.y, R: A.R, a: a.ang, arc: A.arc, t: 0, life: 0.32, sc: q1 })
+            soulArea(S.x, S.y, A.R, A.k, 90, a.ang, A.arc); sfx('heavy-slash', 0.45, 0.1, 1.15)
+        } else {
+            const A = C[a.k]; S.x = a.tx; S.y = a.ty; S.z = 0
+            G.fx.push({ type: 'gquake', x: a.tx, y: a.ty, R: A.R, t: 0, life: a.k === 'reso' ? 0.7 : 0.5, seed: (G.t * 10) | 0, sc: q1 })
+            soulArea(a.tx, a.ty, A.R, A.k, a.k === 'reso' ? 160 : 110, 0, 0); sfx('monster-landing', a.k === 'reso' ? 0.8 : 0.45, 0.1, a.k === 'reso' ? 0.9 : 1.2)
+            if (a.k === 'reso') { G.shake = Math.max(G.shake, 4); sfx('heavy-slash', 0.6, 0.1, 0.8) } // 只有共鳴給很輕的震動
+        }
+        return
+    }
+    // 找目標：主人附近 reach 內，王＞精英＞離靈體最近的
+    if ((S.tgT -= dt) <= 0 || !S.tg || S.tg.hp <= 0) {
+        S.tgT = 0.4; let b = null, bs = -1e18
+        for (const e of G.enemies) {
+            if (e.hp <= 0 || e.shield) continue
+            const ex = e.x - p.x, ey = e.y - p.y; if (Math.abs(ex) > SOULC.reach || Math.abs(ey) > SOULC.reach * 0.7) continue
+            const sc = (e.d.boss ? 2e7 : e.elite ? 1e7 : 0) - (e.x - S.x) * (e.x - S.x) - (e.y - S.y) * (e.y - S.y); if (sc > bs) { bs = sc; b = e }
+        }
+        S.tg = b
+    }
+    const t = S.tg
+    if (hyp(S.x - p.x, S.y - p.y) > SOULC.leash) { S.x = p.x - S.sd * 34; S.y = p.y - 14; S.al = 0 } // 被甩太遠（衝刺、傳送）：回到主人身邊重新浮現
+    if (t && S.cdJ <= 0) { // 躍擊：找怪最多的落點（最多看 32 隻當候選）
+        const J = C.jump; let bx = 0, by = 0, bn = 0, seen = 0
+        for (const e of G.enemies) {
+            if (e.hp <= 0 || Math.abs(e.x - p.x) > SOULC.reach || Math.abs(e.y - p.y) > SOULC.reach * 0.7) continue
+            const n = soulCount(e.x, e.y, J.R, 0, 0); if (n > bn) { bn = n; bx = e.x; by = e.y } if (++seen >= 32) break
+        }
+        if (bn >= J.min) { S.cdJ = J.cd; S.cdA = Math.max(S.cdA, 0.6); S.n[2]++; soulcAct(S, 'jump', J, { x0: S.x, y0: S.y, tx: bx, ty: by + 4 }); return }
+        S.cdJ = 1
+    }
+    let gx, gy, stop = 3
+    if (t) { gx = t.x; gy = t.y; stop = t.r + 38 }
+    else { if (p.dir >= 1 && p.dir <= 3) S.sd = 1; else if (p.dir >= 5) S.sd = -1; gx = p.x + S.sd * 34; gy = p.y - 14 } // 沒有敵人：回到主人面向的斜後方
+    const dx = gx - S.x, dy = gy - S.y, d = hyp(dx, dy) || 1
+    if (d > stop) { const v = Math.min(d - stop, C.spd * (d > 300 ? 2 : 1) * dt); S.x += (dx / d) * v; S.y += (dy / d) * v; S.mv = v > 0.4; if (t || d > 12) S.dir = dirOf(dx, dy) }
+    else { S.mv = false; if (!t) S.dir = p.dir & 7 }
+    if (!t) return
+    const ang = Math.atan2(dy / 0.7, dx)
+    if (S.cdS <= 0 && d < C.sweep.R * 0.8 + t.r) { // 橫掃：八個方向裡敵人最多的那一邊（一樣多就朝目標）
+        const W = C.sweep; let ba = ang, bn = soulCount(S.x, S.y, W.R, ang, W.arc)
+        for (let i = 0; i < 8; i++) { const an = i * (Math.PI / 4), n = soulCount(S.x, S.y, W.R, an, W.arc); if (n > bn) { bn = n; ba = an } }
+        if (bn >= W.min) { S.cdS = W.cd; S.cdA = Math.max(S.cdA, 0.6); S.n[1]++; S.dir = dirOf(Math.cos(ba), Math.sin(ba)); soulcAct(S, 'sweep', W, { ang: ba }); return }
+        S.cdS = 0.7
+    }
+    if (S.cdA <= 0 && d < stop + 22) { S.cdA = C.atk.cd; S.n[0]++; S.dir = dirOf(dx, dy); soulcAct(S, 'atk', C.atk, { ang, tg: t }) }
+}
+// 畫靈體（跟著 y 排序，k 12）：怪物原本的待機／走路／攻擊動作，半透明、下半身淡出、魂火光暈；蓋住預警圈時再變淡
+function soulcDraw() {
+    const nf = G.nf, S = nf.c, C = SOULC[nf.k], q = soulQ(nf.k), sp = SPR[C.spr], a = S.act, lite = QL.lite
+    const sc = C.sc * S.g, h = C.hv * sc, x = S.x, y = S.y - S.z - 5 - (a ? 0 : Math.sin(G.t * 2.1) * 3), na = nfOf(C.spr, 'attack'), half = na >> 1
+    let act = 'idle', fr = 0
+    if (a) { act = 'attack'; fr = a.st === 0 ? Math.min(half - 1, Math.floor((a.t / a.wind) * half)) : Math.min(na - 1, half + Math.floor((a.t / a.rec) * (na - half) * 1.6)) }
+    else if (S.mv) { act = 'walk'; const nw = nfOf(C.spr, 'walk'); fr = Math.floor(S.at * 9) % nw }
+    else { const ni = nfOf(C.spr, 'idle'); fr = Math.floor(S.at * 5) % ni }
+    const see = tgSee(S.dr, x, y, sp.cell * sp.s * sc * 0.25, Math.max(h, TGSEE.minH)), al = (lite ? 0.5 : 0.6) * S.al * see * (S.g > 1 ? 1.15 : 1), cut = y - h * 0.26
+    if (!lite) soulGlow(ctx, q, x, y - h * 0.5, h * 0.62, h * 0.7, Math.min(1, al * (0.7 + 0.12 * Math.sin(G.t * 5)) * (S.g > 1 ? 1.4 : 1)))
+    ctx.save(); ctx.beginPath(); ctx.rect(x - 260, y - 520, 520, 520 - (y - cut)); ctx.clip(); ctx.globalAlpha = al; drawSpr(C.spr, act, S.dir, fr, x, y, sc)
+    if (!lite) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * 0.42; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.globalCompositeOperation = 'source-over' } // 再疊一層發亮：看得出是靈體，不是實體的怪
+    ctx.restore()
+    ctx.save(); ctx.beginPath(); ctx.rect(x - 260, cut, 520, h * 0.14); ctx.clip(); ctx.globalAlpha = al * 0.5; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.restore() // 下半身往下淡出（靈體沒有腳）
+    ctx.save(); ctx.beginPath(); ctx.rect(x - 260, cut + h * 0.14, 520, h * 0.14); ctx.clip(); ctx.globalAlpha = al * 0.2; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.restore()
+    const n = lite ? 2 : 4 + q, t = G.t + 1.7; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = SOUL_QC[q]
+    for (let i = 0; i < n; i++) { const u = (t * 0.7 + i / n) % 1, an = i * 2.4 + t * 1.1; ctx.globalAlpha = Math.min(1, al * (1 - u) * 1.5); ctx.fillRect(Math.round(x + Math.cos(an) * h * 0.3 * (1 - u * 0.4)) - 1, Math.round(y - h * 0.1 - u * h * 0.95) - 1, 2, 4) }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
+}
 // ── 村莊魂魄展示：選擇的出征魂魄在村莊裡也跟在身邊（純視覺：不消耗招魂幡、不加能力）。
 //    連線只多送「魂魄編號＋伺服器發的展示憑證」兩個欄位（a[20]、a[21]），跟隨與飄浮由每個人的畫面自己算；別人的憑證批次交給 soul_show_ok 核對，
 //    只核對畫面內看得到的人、結果快取起來（同一組名稱＋魂魄＋憑證只問一次）。流暢模式完全不處理別人的魂魄（不核對、不計算、不畫、不載入圖）。
@@ -11187,6 +11367,7 @@ function nfBegin(k) {
     const F = FORMS[k]; if (!F || !F.perm || !G || G.ghost) return
     G.nf = { k, F, hpx: Math.round(G.p.maxHp * (F.hp - 1)), hpOn: false }
     nfHp(true); G.p.hp = G.p.maxHp; calcStats(); soulLoad()
+    { const C = soulcOf(G.nf); if (C && !atlOk(C.spr) && ATL[C.spr]) need([ATL[C.spr].g]) } // 魂魄戰鬥原型：怪物原本的圖頁（霸王的跟著哥布林素材常駐，通常已經在）
 }
 // 魂魄的最大生命加成：傳奇變身期間拿掉、結束後加回來（不補血）
 function nfHp(on) {
@@ -18165,6 +18346,7 @@ function cbEnd() {
     cbFlush()
     const hunt = !!(G.run && G.run.hunt === 1) // 自動狩獵每一場的結果記在「系統」頻道
     cbEv([(hunt ? '🤖 ' : '') + (G.won ? '🏆 討伐成功' : G.quit ? '🏳 撤退' : '💀 戰鬥結束'), `：存活 ${fmtTime(G.t)}・擊殺 `, [cbNum(G.kills | 0), '#ffd04a'], '・總傷害 ', [cbNum(G.dmgDealt || 0), '#ffb36b']], hunt ? 'sys' : 'combat')
+    { const S = G.nf && G.nf.c; if (S && S.dmgE > 0) { const pc = (a, b) => Math.round(a / Math.max(1, b - a) * 100); cbEv(['👻 魂魄輸出（原型量測）：相當於自己輸出的 ', [pc(S.dmgE, G.dmgE) + '%', SOUL_QC[soulQ(G.nf.k)]], '・對王與菁英 ', [pc(S.dmgEB, G.dmgEB) + '%', SOUL_QC[soulQ(G.nf.k)]], `・魂擊 ${S.n[0]}／橫掃 ${S.n[1]}／躍擊 ${S.n[2]}／共鳴 ${S.n[3]}`], hunt ? 'sys' : 'combat') } } // Beta 原型：給試玩討論平衡用
     CB.on = false
 }
 
@@ -18176,7 +18358,8 @@ function update(dt) {
     cbTick()
     if (G.raid) MPB().tick(dt)
     if (G.pot) potTick(dt); else if (G.raid) potBanTick()
-    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); if (!(G.raid && MPB().hold())) updateWeapons(dt); if (G.gearOn) buffTick(dt) } // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
+    if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg) lgGo(false); if (!(G.raid && MPB().hold())) updateWeapons(dt); if (G.gearOn) buffTick(dt) }
+    if (G.nf) soulcTick(dt) // 魂魄戰鬥原型（Beta）：放在戰鬥更新裡，低耗能模式不畫圖也照打 // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
     { const on = G.ovT > 0; if (G.ovWas && !on) G.enLock = G.t + EN_AFTER; G.ovWas = on } // 能量技結束：EN_AFTER 秒內不累積能量
     endTick(dt)
     updateEnemies(dt); updateShots(dt); updatePickups(dt)
@@ -19006,6 +19189,7 @@ function render() {
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
     if (G.dg.c4) c4List(drawList) // 第四章：冰柱（k 9）
     p.k = 0; drawList.push(p)
+    if (G.nf && !G.tf && !p.dead && soulcVis()) { const S = G.nf.c; S.dr.x = S.x; S.dr.y = S.y; drawList.push(S.dr) } // 戰鬥中的魂魄（Beta 原型）：跟著 y 排序
     if (G.raid) MPB().list(drawList) // 團本：隊友與戰場物件
     sortY(drawList)
     const sct = scnQ(G.t || 0) // 場景動畫用戰鬥時間：暫停、升級選卡時一起停
@@ -19073,6 +19257,7 @@ function render() {
             if (SCN.on && !QL.lite) { if (o.t.img.charCodeAt(1) === 112 && o.t.img[0] === 'f') c4Prop(o, F, sct); else scnProp(o, F, sct) } // fp_：第四章的地圖物件
         } else if (o.k === 7) MPB().mate(o)
         else if (o.k === 9) c4DrawPil(o) // 第四章：冰柱
+        else if (o.k === 12) soulcDraw()
         else drawPlayer(p)
     }
     if (G.raid) MPB().top()
@@ -19444,6 +19629,28 @@ function drawTgShape(t, k, c) {
 function drawLordFx(f, k) {
     const sd = f.seed | 0
     ctx.save(); ctx.translate(f.x, f.y)
+    if (f.sc) { // 魂魄版（PLAN-011）：偏白的靈光＋品質魂火色的細線，疊加光、不畫深色裂痕與橘紅色塊——和敵方的招式、紅色預警分得開
+        const qc = SOUL_QC[f.sc - 1] || SOUL_QC[0]
+        ctx.scale(1, 0.7); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+        if (f.type === 'gquake') {
+            ctx.globalAlpha = (1 - k * k) * 0.8
+            ctx.fillStyle = 'rgba(190,220,255,0.14)'; ctx.beginPath(); ctx.arc(0, 0, f.R * Math.min(1, k * 3 + 0.4), 0, TAU); ctx.fill()
+            for (let i = 0; i < 9; i++) {
+                const a0 = (i / 9) * TAU + hash(i, 3, sd) * 0.5, reach = f.R * (0.75 + hash(i, 5, sd) * 0.4) * Math.min(1, k * 4 + 0.25)
+                ctx.beginPath(); ctx.moveTo(Math.cos(a0) * 14, Math.sin(a0) * 14)
+                for (let j = 1; j <= 5; j++) { const r = 14 + (reach - 14) * j / 5, an = a0 + (hash(i, j, sd) - 0.5) * 0.3; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r) }
+                ctx.strokeStyle = qc; ctx.lineWidth = 5; ctx.globalAlpha = (1 - k * k) * 0.45; ctx.stroke(); ctx.strokeStyle = 'rgba(240,248,255,0.95)'; ctx.lineWidth = 1.5; ctx.globalAlpha = (1 - k * k) * 0.9; ctx.stroke()
+            }
+            ctx.globalAlpha = (1 - k) * 0.7; ctx.strokeStyle = 'rgba(210,232,255,0.8)'; ctx.lineWidth = 10 * (1 - k) + 1.5; ctx.beginPath(); ctx.arc(0, 0, f.R * (0.5 + k * 0.6), 0, TAU); ctx.stroke()
+        } else {
+            const a1 = f.a - f.arc + f.arc * 2 * Math.min(1, k * 2.6 + 0.2)
+            ctx.globalAlpha = (1 - k) * 0.8
+            ctx.fillStyle = 'rgba(190,220,255,0.13)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, f.R, f.a - f.arc, a1); ctx.closePath(); ctx.fill()
+            ctx.strokeStyle = 'rgba(240,248,255,0.95)'; ctx.lineWidth = 11 * (1 - k) + 2; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.9, f.a - f.arc, a1); ctx.stroke()
+            ctx.strokeStyle = qc; ctx.globalAlpha = (1 - k) * 0.6; ctx.lineWidth = 6 * (1 - k) + 1.5; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.64, f.a - f.arc, a1); ctx.stroke()
+        }
+        ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; return
+    }
     if (f.type === 'gquake') { // 毀滅跳躍落地：放射狀的地裂＋往外推的塵土環
         ctx.scale(1, 0.7); ctx.globalAlpha = 1 - k * k; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
         ctx.fillStyle = 'rgba(255,140,60,0.35)'; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
@@ -19854,7 +20061,7 @@ function meArrow(p, L, T, z) {
 function drawPlayer(p) {
     drawBuffFx(p)
     if (XMAS && p === G.p) XMAS.battle(p) // 聖誕寵物跟隨、飛向自己的聖誕裝飾（只畫自己的）
-    const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
+    const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead && !soulcVis()) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
     const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.bc === 'knight', rk = kn && spr !== 'knight', adv = !!G.C.ult, seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
     const gold = kn && p.gold > 0 && !p.dead ? 0.42 + Math.sin(G.t * 9) * 0.1 : 0
@@ -20492,7 +20699,7 @@ function demoGame(cls) {
         p: { x: 0, y: 0, hp: 9999, maxHp: 9999, dir: 0, fa: Math.PI / 2, moving: false, inv: 0, god: 0, binv: 0, einv: 0, at: 0, atkT: 0, atkDir: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, dead: 0, lvl: 1, pl: 1, xp: 0, regenAcc: 0, shield: bcOf(cls) === 'mage', shCd: 0, sk: '', skT: 0, skDir: 0, gold: 0, bub: 0 },
         weapons: {}, gw: {}, cd: {}, st: {},
         enemies: [], corpses: [], gems: [], items: [], shots: [], eshots: [], fx: [], nums: [], telegraphs: [], pending: [], boss: null, fields: [], tether: null,
-        shake: 0, lvlQueue: 0, dmgDealt: 0
+        shake: 0, lvlQueue: 0, dmgDealt: 0, dmgB: 0, dmgE: 0, dmgEB: 0, soulSrc: 0
     }
     calcStats()
 }
@@ -22497,7 +22704,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { SOULC, soulcTick, soulcVis, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）
