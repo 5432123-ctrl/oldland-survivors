@@ -362,9 +362,1093 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     const SKC = { flame: '#ff8a3a', meteor: '#ff8a3a', bomb: '#ff9a4a', judge: '#fff0a0', kice: '#9fe4ff', ice: '#9fe4ff', frost: '#9fe4ff', azero: '#9fe4ff', poison: '#9be06a', wplague: '#9be06a', chain: '#fff27a', athun: '#fff27a', hole: '#a070ff', laser: '#ff6ad0', astar: '#ffd0ff', gold: '#ffd24a', whirl: '#ffd27a', doom: '#b03aff', grasp: '#8a3ac0', gale: '#c8ffe0', rain: '#b6f08a', lance: '#fff0a0', sanct: '#fff0a0', clotus: '#ffd0e8', cnova: '#fff6c8' }
     const colOf = (V, side, k) => SKC[k] || COL[V.f[side].cls] || '#fff'
     const BLK = { 1: '格擋！', 2: '看破！', 3: '魔力護盾', 5: '聖佑！', 6: '完美閃避！' }
+    // ───── 技能特效：沿用副本的特效物件、特效圖、繪製與音效（E.fx＝src/game.js 的 PVPFX）─────
+    //   SKIN[招式]：每個戰鬥事件（起手 cast、命中 hit、爆開 boom、投射物 shot／end、地面範圍 zone、增益 buff、能量技 ult、打中對手 struck）放哪些副本特效；
+    //   CLSFX[職業]：副本裡依角色狀態畫的部分（迴旋斬的旋風、金身、劍舞…）。範圍一律用競技場自己的數字（c.R、c.w、c.ha），所以看到的範圍＝實際判定。
+    //   這裡只有畫面與聲音：戰鬥結果完全由 src/pvpcore.js 決定，回放也走同一條路（事件 → 特效）。
+    if (E.fx && !E.glow) E.glow = E.fx.glow
+    const PY = 28 // 投射物離地的高度（胸口）
+    const F = E.fx || null, ctx = E.ctx, hash = E.hash, SKIN = {}, CLSFX = {}
+    let STG = null // 正在產生特效的舞台
+    const rnd = (a, b) => a + Math.random() * (b - a)
+    const push = (o) => { if (!STG) return o; if (o.t === undefined) o.t = 0; o.mir = 1; STG.fx.push(o); return o }
+    const after = (sec, fn) => { if (STG) STG.pending.push({ t: sec, fn }) }
+    const on = (f, k) => { let r = 0; for (const b of f.buffs) if (b.k === k && b.end - f.V.t > r) r = b.end - f.V.t; return r }
+    const twang = (v = 1) => { F.tone(260, 0.07, 'triangle', 0.05 * v, 240); F.tone(2000, 0.05, 'sine', 0.018 * v, -1200) }
+    function skin(V, k, hook, c, x) { const d = SKIN[k]; if (!F || !V.S || !d || !d[hook]) return false; c.k = k; c.t = V.S.t; STG = V.S; F.use(V.S, () => d[hook](c, x)); return true }
+    const clsfx = (V, f, hook) => { const d = CLSFX[f.cls], b = CLSFX[P.bcOf(f.cls)]; if (!F || !V.S || f.dead) return; STG = V.S; if (b && b !== d && b[hook]) F.use(V.S, () => b[hook](f, V.S.t)); if (d && d[hook]) F.use(V.S, () => d[hook](f, V.S.t)) } // 二轉沿用一轉的狀態特效（金身、劍舞…）
+    // ── 各職業的技能特效對應（照副本的施放程式逐招對出來） ──
+    // ── 騎士（PVE：slash／knightWeapons／whirl／updateKnight）
+    SKIN.sword = {
+        hit(c) {
+            push({ type: 'slash', x: c.x, y: c.y - 22, a: c.a, R: c.R, arc: c.ha * 2, t: 0, life: 0.22 })
+            F.sfx('sword-fight', 0.5, 0)
+        },
+        struck(c) { push({ type: 'puff', x: c.foe.x, y: c.foe.y - 26, t: 0, life: 0.16, c: '#dff2ff' }) }
+    }
+    SKIN.flame = {
+        boom(c) {
+            push({ type: 'fire', x: c.x, y: c.y, R: c.R, t: 0, life: 0.7, dmg: 0, burnD: 0, tick: 0.5 })
+            F.sfx('heavy-slash', 0.7, 0); F.tone(110, 0.4, 'sawtooth', 0.09, -50)
+        }
+    }
+    SKIN.giant = {
+        hit(c) {
+            push({ type: 'gslash', x: c.x, y: c.y - 8, a: c.a, len: c.R, wid: c.w, t: 0, life: 0.5 })
+            F.sfx('heavy-slash', 1, 0); F.sfx('monster-landing', 0.5, 0.1)
+        }
+    }
+    SKIN.kice = {
+        hit(c) {
+            // PVE 的劍氣半角 1.25；PVP 較窄，圖片的寬度照比例收窄
+            const s = c.R / 78
+            F.spr('islash', c.x + c.ux * c.R * 0.42, c.y - 20 + c.uy * c.R * 0.42, 0.5, { s, sy: s * Math.min(1, c.ha / 1.25), a: c.a })
+            F.tone(1500, 0.25, 'triangle', 0.06, -900); F.sfx('sword-fight', 0.4, 0.05, 0.8)
+        }
+    }
+    SKIN.gold = {
+        buff(c) {
+            push({ type: 'ring', x: c.me.x, y: c.me.y - 6, R: 120, t: 0, life: 0.45, s: 1, g: 1, at: c.me, oy: -6 })
+            F.tone(440, 0.3, 'triangle', 0.08, 440); F.tone(880, 0.4, 'sine', 0.07, 440, 0.12)
+        }
+    }
+    SKIN.guard = {
+        buff(c) {
+            push({ type: 'ring', x: c.me.x, y: c.me.y - 10, R: 70, t: 0, life: 0.35, s: 1, g: 2, at: c.me, oy: -10 })
+            F.tone(700, 0.2, 'sine', 0.07, 500)
+        }
+    }
+    SKIN.judge = {
+        cast(c) { push({ type: 'ring', x: c.x, y: c.y - 6, R: c.R, t: 0, life: Math.max(0.3, c.wind), s: -1, g: 1 }) }, // 落點向內收的金環
+        boom(c) {
+            F.spr('holy', c.x, c.y + 8, 0.9, { s: c.R / 82 }); push({ type: 'ring', x: c.x, y: c.y - 6, R: c.R, t: 0, life: 0.3, s: 1, g: 1 })
+            F.tone(1200, 0.3, 'sine', 0.06, -700); F.tone(220, 0.25, 'triangle', 0.07, 200)
+        }
+    }
+    // 迴旋斬：旋風與劍氣是狀態畫的（CLSFX.knight），這裡只有開場、每跳的音效與收招
+    SKIN.whirl = {
+        ult(c) {
+            push({ type: 'ring', x: c.me.x, y: c.me.y, R: CLSFX.knight.R * 1.2, t: 0, life: 0.5, s: 1, g: 0, at: c.me })
+            F.sfx('heavy-slash', 0.9, 0); F.tone(140, 0.5, 'sawtooth', 0.08, 300)
+        },
+        buff(c) {
+            const me = c.me, n = Math.floor((c.dur || 5) / 0.22)
+            for (let i = 1; i < n; i++) after(i * 0.22, () => { if (on(me, 'whirl') > 0 && !me.dead) F.sfx('sword-fight', 0.3, 0.1, 1.5) })
+        },
+        boom(c) { // 收招的大範圍橫掃（PVE：斬擊 R×1.5 = 命中範圍，光環再大一點）
+            push({ type: 'slash', x: c.x, y: c.y - 22, a: 0, R: c.R, arc: TAU, t: 0, life: 0.3 })
+            push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R * 1.6 / 1.5, t: 0, life: 0.4, s: 1, g: 0 })
+            F.sfx('heavy-slash', 1, 0)
+        }
+    }
+    // 狀態畫的特效：迴旋斬的旋風＋劍氣、金身的金光＋光點、保護罩（照 PVE render()／drawPlayer 的畫法）
+    CLSFX.knight = {
+        R: 128, // 迴旋斬的範圍 = pvpcore SK.whirl.aura[2]
+        under(f, t) {
+            if (f.dead) return
+            const ov = on(f, 'whirl')
+            if (ov > 0) { // 迴旋斬：斬擊範圍的旋風
+                const R = CLSFX.knight.R, PR = R * 1.15, a = Math.min(1, ov * 2)
+                ctx.save(); ctx.translate(f.x, f.y - 4); ctx.scale(1, 0.7)
+                const g = ctx.createRadialGradient(0, 0, R * 0.3, 0, 0, PR); g.addColorStop(0, `rgba(90,190,255,${0.22 * a})`); g.addColorStop(0.45, `rgba(70,150,255,${0.1 * a})`); g.addColorStop(1, 'rgba(60,140,255,0)')
+                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, PR, 0, TAU); ctx.fill()
+                ctx.lineCap = 'round'; ctx.lineWidth = 2.5
+                for (let i = 0; i < 16; i++) {
+                    const ph = (t * 0.9 + i / 16) % 1, r = R * (0.45 + 0.6 * ((i * 0.618) % 1)), an = i * 2.4 + t * 4.4
+                    ctx.strokeStyle = `rgba(170,228,255,${a * 0.55 * Math.sin(ph * Math.PI)})`; ctx.beginPath(); ctx.arc(0, 0, r, an, an + 0.55); ctx.stroke()
+                }
+                ctx.strokeStyle = `rgba(140,215,255,${a * 0.4})`; ctx.lineWidth = 2; ctx.setLineDash([14, 10]); ctx.lineDashOffset = t * 60; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke(); ctx.setLineDash([])
+                ctx.lineCap = 'butt'; ctx.restore()
+            }
+            if (on(f, 'gold') > 0) { // 金身：腳下的金光
+                const R = 44 + Math.sin(t * 6) * 4
+                ctx.save(); ctx.translate(f.x, f.y - 2); ctx.scale(1, 0.6)
+                const g = ctx.createRadialGradient(0, 0, 4, 0, 0, R); g.addColorStop(0, 'rgba(255,225,120,0.5)'); g.addColorStop(0.7, 'rgba(255,190,60,0.22)'); g.addColorStop(1, 'rgba(255,170,40,0)')
+                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.restore()
+            }
+        },
+        over(f, t) {
+            if (f.dead) return
+            const ov = on(f, 'whirl'), bub = on(f, 'guard')
+            if (bub > 0) { // 保護罩：最後 1 秒閃爍
+                ctx.save(); ctx.globalAlpha = bub < 1 ? 0.3 + 0.55 * Math.abs(Math.sin(t * 14)) : 0.9
+                F.draw('bubble', t * 10 % 8, f.x, f.y - 30, 1.2); ctx.restore()
+            }
+            if (ov > 0) { // 迴旋斬：繞著角色轉的劍氣
+                const R = CLSFX.knight.R, a = Math.min(1, ov * 2.5), sa = t * 13
+                ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(f.x, f.y - 22); ctx.scale(1, 0.62)
+                for (let i = 0; i < 2; i++) {
+                    const a0 = sa + i * Math.PI
+                    for (let j = 0; j < 5; j++) { ctx.globalAlpha = a * (0.16 + j * 0.14); ctx.strokeStyle = '#4aa8ff'; ctx.lineWidth = R * 0.3; ctx.beginPath(); ctx.arc(0, 0, R * 0.8, a0 - 1.6 + j * 0.32, a0 - 1.28 + j * 0.32 + 0.02); ctx.stroke() }
+                    ctx.globalAlpha = a; ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = R * 0.07; ctx.beginPath(); ctx.arc(0, 0, R * 0.94, a0 - 1.1, a0); ctx.stroke()
+                }
+                ctx.restore()
+            }
+            if (on(f, 'gold') > 0) { // 金身：往上飄的光點
+                ctx.save(); ctx.globalCompositeOperation = 'lighter'
+                for (let i = 0; i < 7; i++) {
+                    const ph = (t * 0.9 + i / 7) % 1
+                    ctx.fillStyle = `rgba(255,225,130,${0.8 * (1 - ph)})`; ctx.fillRect(f.x + Math.sin(i * 2.3) * 22 + Math.sin(t * 3 + i) * 3, f.y - 6 - ph * 62, 2.5, 4)
+                }
+                ctx.restore()
+            }
+        }
+    }
+
+    // ── 聖騎士（PVE：palSlash／palSmite／holyWave／aegisOn／aegisBurst／lanceDrop／divine）
+    SKIN.pblade = {
+        hit(c) {
+            F.spr('p_slash', c.x, c.y - 22, 0.3, { s: c.R / 124, a: c.a })
+            if (c.strong) { // 第三擊「聖裁」：轟在斬擊範圍裡的地面（PVP 的判定仍是扇形，所以聖裁縮在扇形裡面）
+                const R = c.R * 0.45
+                F.spr('p_smite', c.x + c.ux * c.R * 0.55, c.y + c.uy * c.R * 0.55, 0.55, { s: F.S('p_smite', R) * 1.25 })
+                F.sfx('heavy-slash', 0.45, 0, 1.25); F.tone(990, 0.16, 'triangle', 0.05, -300); F.tone(330, 0.2, 'sine', 0.05, -120)
+            } else F.sfx('sword-fight', 0.5, 0, 1.12)
+        },
+        struck(c) { F.spr('p_hit', c.foe.x, c.foe.y - 26, 0.3, { s: 0.55 }) }
+    }
+    SKIN.hsword = {
+        shot(c, s) {
+            s.fly('p_wave', { s: 0.95 * s.r / 36, loop: 14 }) // PVE：圖 0.95 倍 ↔ 判定半徑 36
+            F.sfx('heavy-slash', 0.5, 0, 1.3); F.tone(1320, 0.22, 'triangle', 0.05, 500)
+        },
+        struck(c) {
+            F.spr('p_hit', c.foe.x, c.foe.y - 26, 0.4, { s: 0.8 })
+            F.spr('p_mark', c.foe.x, c.foe.y - 50, 4, { loop: 8, at: c.foe, oy: -50 }) // 聖印（PVP：受傷加成 4 秒）
+        }
+    }
+    SKIN.aegis = {
+        buff(c) {
+            const me = c.me
+            F.spr('p_aegis', me.x, me.y - 30, c.dur, { s: 0.92, loop: 8, at: me, oy: -30, fade: 2, al: 0.42 })
+            F.spr('p_feather', me.x, me.y - 34, 0.9, { s: 0.9, at: me, oy: -34 })
+            F.tone(660, 0.3, 'sine', 0.08, 330); F.tone(990, 0.4, 'triangle', 0.06, 0, 0.1)
+        },
+        boom(c) { // 聖盾結束的聖光爆發
+            F.spr('p_bash', c.x, c.y - 6, 0.6, { s: F.S('p_bash', c.R) * 1.05 }); push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R, t: 0, life: 0.35, s: 1, g: 1 })
+            F.sfx('monster-landing', 0.5, 0, 1.3); F.tone(520, 0.3, 'triangle', 0.08, 500); F.tone(1040, 0.35, 'sine', 0.05, -300, 0.05)
+        }
+    }
+    SKIN.sanct = {
+        zone(c) {
+            F.spr('p_sigil', c.x, c.y + 4, c.dur, { s: F.S('p_sigil', c.R) * 1.06, loop: 10, g: 1, fade: 2, R: c.R })
+            F.spr('p_feather', c.x, c.y - 30, 0.9, { s: 1.1 })
+            F.tone(523, 0.5, 'sine', 0.07, 0); F.tone(784, 0.5, 'sine', 0.06, 0, 0.08); F.tone(1047, 0.6, 'triangle', 0.04, 0, 0.16)
+        }
+    }
+    SKIN.lance = {
+        cast(c) {
+            F.tone(880, 0.25, 'triangle', 0.05, 700)
+            // PVE：光槍出現後 0.34 秒落地；對齊 PVP 的起手時間
+            const x = c.x, y = c.y, s = c.R / 64
+            after(Math.max(0, c.wind - 0.34), () => F.spr('p_lance', x, y + 6, 0.85, { s }))
+        },
+        boom(c) {
+            push({ type: 'ring', x: c.x, y: c.y - 4, R: c.R, t: 0, life: 0.3, s: 1, g: 1 })
+            F.sfx('monster-landing', 0.6, 0, 1.5); F.tone(1400, 0.3, 'sine', 0.06, -900)
+        }
+    }
+    CLSFX.paladin = { R: 170, under: CLSFX.knight.under, over: CLSFX.knight.over } // R：神聖領域的範圍 = SK.divine.aura[2]；金身、保護罩和騎士共用
+    SKIN.divine = {
+        ult(c) {
+            F.spr('p_feather', c.me.x, c.me.y - 30, 1.2, { s: 1.8, at: c.me, oy: -30 })
+            F.sfx('heavy-slash', 0.7, 0, 0.7); for (const [q, d] of [[523, 0], [659, 0.07], [784, 0.14], [1047, 0.22]]) F.tone(q, 0.9, 'sine', 0.07, 0, d)
+        },
+        buff(c) {
+            const me = c.me, R = CLSFX.paladin.R
+            F.spr('p_domain', me.x, me.y + 6, c.dur + 0.3, { s: F.S('p_domain', R) * 1.04, loop: 10, g: 1, at: me, oy: 6, fade: 2, al: 0.8, R })
+        },
+        cast(c) { // 收招「天罰之劍」：PVE 巨劍出現後 0.5 秒落地
+            if (!c.sub) return
+            const x = c.x, y = c.y, s = 1.15 * c.R / 210
+            F.tone(196, 0.5, 'sawtooth', 0.05, 500)
+            after(Math.max(0, c.wind - 0.5), () => F.spr('p_sword', x, y + 8, 1.5, { s }))
+        },
+        boom(c) {
+            F.spr('p_bash', c.x, c.y - 4, 0.7, { s: F.S('p_bash', c.R) * 1.1 }); push({ type: 'ring', x: c.x, y: c.y - 6, R: c.R, t: 0, life: 0.45, s: 1, g: 1 })
+            F.sfx('heavy-slash', 1, 0, 0.6); F.sfx('monster-landing', 0.9, 0); F.tone(110, 0.7, 'sawtooth', 0.1, -60); F.tone(1568, 0.6, 'sine', 0.06, -800)
+        }
+    }
+
+    // ── 闇騎士（PVE：dkSlash／dkCut／abyss／dkSoul／fiendOn／bloodmoon）
+    SKIN.dblade = {
+        hit(c) {
+            if (c.strong) { F.spr('d_burst', c.x, c.y - 22, 0.5, { s: c.R / 188, a: c.a }); F.sfx('heavy-slash', 0.6, 0, 0.95) } // 血爆斬
+            else { F.spr('d_cleave', c.x, c.y - 22, 0.32, { s: c.R / 138, a: c.a }); F.sfx('sword-fight', 0.5, 0, 0.85) }
+        },
+        struck(c) { F.spr('d_blood', c.foe.x, c.foe.y - 26, 0.35, { s: c.strong ? 0.9 : 0.6 }) }
+    }
+    SKIN.rend = {
+        hit(c) {
+            F.spr('d_rend', c.x, c.y - 22, 0.42, { s: c.R / 138, a: c.a })
+            F.sfx('heavy-slash', 0.8, 0, 0.82); F.tone(170, 0.25, 'sawtooth', 0.07, -80)
+        },
+        struck(c) {
+            F.spr('d_blood', c.foe.x, c.foe.y - 26, 0.4, { s: 0.85 })
+            F.spr('d_bleed', c.foe.x + 8, c.foe.y - 20, 4, { loop: 8, at: c.foe, ox: 8, oy: -20 }) // 流血 4 秒
+        }
+    }
+    SKIN.grasp = {
+        zone(c) {
+            F.spr('d_rune', c.x, c.y, c.dur + 0.5, { s: F.S('d_rune', c.R) * 1.1, loop: 10, g: 1, fade: 1 })
+            F.spr('d_grasp', c.x, c.y, c.dur + 0.45, { s: F.S('d_grasp', c.R) * 1.15 }) // 最後 0.45 秒就是巨爪的重擊
+            F.tone(90, 0.9, 'sine', 0.09, -40); F.tone(300, 0.5, 'sawtooth', 0.03, -200)
+        },
+        boom(c) { F.tone(70, 0.4, 'sawtooth', 0.09, 120); F.sfx('monster-landing', 0.5, 0, 0.7) }
+    }
+    SKIN.reap = {
+        boom(c) {
+            F.spr('d_reap', c.me.x, c.me.y - 12, 0.45, { s: F.S('d_reap', c.R) * 1.08, at: c.me, oy: -12 })
+            F.sfx('heavy-slash', 0.7, 0, 1.1); F.tone(240, 0.3, 'triangle', 0.06, -150)
+        }
+    }
+    SKIN.doom = {
+        aura(me, dur) { F.spr('d_aura', me.x, me.y + 4, dur, { s: 1, loop: 12, g: 1, at: me, oy: 4, fade: 2, al: 0.85 }) }, // 魔人化的氣焰
+        cast(c) { // PVE：法陣 1.2 秒、魔劍出現後 0.45 秒貫穿；對齊 PVP 的起手時間
+            const x = c.x, y = c.y, s = c.R / 86
+            F.spr('d_rune', x, y, c.wind + 0.75, { s: F.S('d_rune', c.R) * 1.2, loop: 12, g: 1, fade: 1 })
+            after(Math.max(0, c.wind - 0.45), () => F.spr('d_doom', x, y + 6, 1.15, { s }))
+            F.tone(80, 0.5, 'sawtooth', 0.08, 60)
+        },
+        boom(c) { F.sfx('monster-landing', 0.8, 0, 0.75); F.sfx('heavy-slash', 0.8, 0, 0.7); F.tone(60, 0.6, 'sawtooth', 0.1, 90) },
+        buff(c) { SKIN.doom.aura(c.me, c.dur) }
+    }
+    CLSFX.darkknight = { under: CLSFX.knight.under, over: CLSFX.knight.over } // 金身、保護罩和騎士共用
+    SKIN.bloodmoon = {
+        ult(c) { F.sfx('heavy-slash', 0.8, 0, 0.6); F.tone(55, 1.2, 'sawtooth', 0.1, 30); F.tone(220, 0.9, 'sine', 0.06, -110, 0.1); F.tone(330, 0.7, 'triangle', 0.04, -160, 0.2) },
+        buff(c) {
+            const me = c.me
+            F.spr('d_rune', me.x, me.y + 4, c.dur + 0.3, { s: 1.5, loop: 12, g: 1, at: me, oy: 4, fade: 2 })
+            F.spr('d_moon', me.x, me.y - 30, c.dur + 0.4, { s: 0.8, hold: 1.1, g: 1, at: me, oy: -30, fade: 2, al: 0.9 }) // 血月在身後升起
+            SKIN.doom.aura(me, c.dur)
+        },
+        boom(c) { // 血月崩落
+            F.spr('d_nova', c.x, c.y - 6, 0.85, { s: F.S('d_nova', c.R) * 1.06 }); push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R, t: 0, life: 0.45, s: 1, g: 0 })
+            F.sfx('heavy-slash', 1, 0, 0.55); F.sfx('monster-landing', 1, 0, 0.6); F.tone(45, 0.9, 'sawtooth', 0.12, 40); F.tone(880, 0.5, 'sawtooth', 0.04, -700)
+        }
+    }
+    {
+        // 法師系（法師／魔導士／咒術師／聖靈使）的 PVP 外觀：沿用 PVE 的特效物件、圖片與音效
+        const mgMap = new WeakMap()
+        const mgSt = (f) => { let s = mgMap.get(f); if (!s) { s = { ao: [], cb: [], pe: [], el: 0, finT: -9 }; mgMap.set(f, s) } return s }
+        const mgPut = (q, v) => { q.push(v); if (q.length > 8) q.shift() }
+        const AR_EL = ['f', 'i', 'l'], AR_ORB = { f: 'a_orbf', i: 'a_orbi', l: 'a_orbl' }
+        const chest = (f) => [f.x, f.y - 26]
+
+        // ───────── 法師 ─────────
+        // 奧術飛彈：PVE 的 orb 彈體 → 命中爆裂
+        SKIN.orb = {
+            cast(c) { if (!c.sub) F.tone(520, 0.12, 'sine', 0.05, 380) },
+            shot(c, s) { s.arrow('orb') },
+            struck(c) { F.spr('explosion', c.foe.x, c.foe.y - 26, 0.45, { s: 0.9 }); F.tone(200, 0.12, 'triangle', 0.04, -100) } // PVP 沒有爆裂範圍：縮成單體大小
+        }
+        // 連鎖閃電：胸口 → 目標的閃電鏈＋電擊
+        SKIN.chain = {
+            hit(c) { F.tone(1100, 0.1, 'square', 0.04, -800); F.tone(180, 0.18, 'sawtooth', 0.05, -60) },
+            struck(c) {
+                const b = chest(c.foe)
+                F.spr('shock', b[0], b[1], 0.3, { s: 0.55, f1: 8 })
+                push({ type: 'chain', pts: [[c.me.x, c.me.y - 34], b], t: 0, life: 0.3 })
+            }
+        }
+        // 烈焰爆破：魔法陣 → 引爆
+        SKIN.meteor = {
+            cast(c) { F.spr('sigil', c.x, c.y, c.wind + 0.05, { s: c.R / 58, loop: 12, g: 1 }) },
+            boom(c) { F.spr('blast', c.x, c.y, 1.5, { s: c.R / 72, f1: 27 }); F.tone(90, 0.35, 'sawtooth', 0.1, -50); F.sfx('monster-landing', 0.35, 0.15) }
+        }
+        // 冰晶地刺：沿直線依序竄出的冰刺（間距 40，長度＝判定長度）
+        SKIN.ice = {
+            hit(c) {
+                const n = Math.max(1, Math.min(6, Math.floor((c.R - 44) / 40) + 1)), ox = c.x, oy = c.y, s = 1.5 * c.w / 34
+                for (let i = 0; i < n; i++) { const x = ox + c.ux * (44 + i * 40), y = oy + c.uy * (44 + i * 40); after(i * 0.045, () => F.spr('crystal', x, y + 6, 1.1, { s, f1: 30 })) }
+                F.tone(1600, 0.25, 'triangle', 0.05, -900)
+            }
+        }
+        // 劇毒瘴氣：毒霧（PVE 的 cloud）
+        SKIN.poison = {
+            zone(c) { push({ type: 'cloud', x: c.x, y: c.y, R: c.R, dmg: 0, t: 0, life: c.dur, tick: 9 }); F.tone(160, 0.5, 'sine', 0.06, 60) }
+        }
+        // 毀滅光束
+        SKIN.laser = {
+            hit(c) {
+                push({ type: 'laser', x: c.x, y: c.y - 30, a: c.a, len: c.R, wid: c.w, t: 0, life: 0.55 })
+                F.tone(1300, 0.35, 'sawtooth', 0.06, -900); F.tone(2200, 0.2, 'sine', 0.04, -600)
+            }
+        }
+        // 虛空黑洞（PVE 的 hole；done＝不做 PVE 的吸怪與爆發）
+        SKIN.hole = {
+            zone(c) { push({ type: 'hole', x: c.x, y: c.y, R: c.R, dmg: 0, dur: c.dur, t: 0, life: c.dur + 1, tick: 9, burst: 0, pull: 0, done: true }); F.tone(70, 1.2, 'sine', 0.12, 40) }
+        }
+        // 魔力過載：聖光開場 → 不斷落雷（腳下法陣在 CLSFX.mage）
+        SKIN.overload = {
+            ult(c) { F.spr('holy', c.me.x, c.me.y, 1.3, { s: 1.25, at: c.me }); F.tone(220, 0.5, 'sawtooth', 0.08, 660); F.tone(880, 0.6, 'sine', 0.09, 880, 0.1) },
+            boom(c) { F.spr('lightning', c.x, c.y, 0.4, { s: 1.5 * c.R / 56 }); F.tone(900, 0.07, 'square', 0.03, -700) }
+        }
+        CLSFX.mage = {
+            under(f, t) {
+                const ov = on(f, 'overload'); if (!(ov > 0)) return
+                ctx.save(); ctx.globalAlpha = Math.min(1, ov) * 0.85; F.draw('circle', t * 12 % 12, f.x, f.y - 2, 1.15, 0.62); ctx.restore()
+            }
+        }
+
+        // ───────── 魔導士 ─────────
+        // 元素法球：火 → 冰 → 雷輪流（命中：蒸氣／碎冰／電漿）
+        SKIN.aorb = {
+            shot(c, s) {
+                const q = AR_EL[c.n % 3]; mgPut(mgSt(c.me).ao, q)
+                s.fly(AR_ORB[q], { s: 1, loop: 14 }); F.tone(560 + (c.n % 3) * 140, 0.1, 'sine', 0.04, 300)
+            },
+            struck(c) {
+                const q = mgSt(c.me).ao[0] || 'f', x = c.foe.x, y = c.foe.y
+                if (q === 'l') { F.spr('a_plasma', x, y - 26, 0.35, { s: 0.42 }); F.tone(1300, 0.08, 'square', 0.03, -700); return }
+                const key = q === 'f' ? 'a_steam' : 'a_shatter'
+                F.spr(key, x, y - 14, 0.4, { s: F.S(key, 28) * 1.1 }) // PVP 沒有爆裂範圍：縮成單體大小
+                F.tone(q === 'f' ? 300 : 1600, 0.1, q === 'f' ? 'sawtooth' : 'triangle', 0.035, q === 'f' ? -120 : -900)
+            },
+            end(c) { mgSt(c.me).ao.shift() }
+        }
+        // 炎爆龍捲：火焰龍捲 → 結束時爆炸
+        SKIN.atorn = {
+            cast(c) { if (!c.sub) { F.tone(160, 0.6, 'sawtooth', 0.06, 200); F.sfx('heavy-slash', 0.25, 0, 0.6) } },
+            zone(c) { F.spr('a_torn', c.x, c.y + 4, c.dur, { s: F.S('a_torn', c.R) * 0.95, loop: 12, fade: 2 }) },
+            boom(c) { F.spr('a_steam', c.x, c.y - 18, 0.6, { s: F.S('a_steam', c.R) * 1.2 }); F.tone(90, 0.35, 'sawtooth', 0.08, -40); F.sfx('monster-landing', 0.3, 0.1) }
+        }
+        // 絕對零度：頭上蓄力的冰球 → 極寒爆發
+        SKIN.azero = {
+            cast(c) { F.spr('a_orbi', c.me.x, c.me.y - 34, Math.max(0.1, c.wind), { s: 1.5, loop: 20, at: c.me, oy: -34 }); F.tone(600, Math.max(0.1, c.wind), 'sine', 0.05, 900) },
+            boom(c) {
+                F.spr('a_zero', c.x, c.y, 0.85, { s: F.S('a_zero', c.R) * 1.08 }); push({ type: 'ring', x: c.x, y: c.y - 4, R: c.R, t: 0, life: 0.4, s: 1, g: 1 })
+                F.tone(1900, 0.5, 'triangle', 0.06, -1500); F.tone(120, 0.5, 'sine', 0.07, -40); F.sfx('monster-landing', 0.25, 0.1, 1.6)
+            }
+        }
+        // 雷霆結界：地面結界；每次打中對手時落雷
+        SKIN.athun = {
+            cast(c) { if (!c.sub) F.tone(220, 0.4, 'square', 0.04, 440) },
+            zone(c) { F.spr('a_thun', c.x, c.y, c.dur, { s: F.S('a_thun', c.R) * 1.04, loop: 10, g: 1, fade: 2, al: 0.9 }) },
+            struck(c) { F.spr('a_bolt', c.foe.x, c.foe.y + 2, 0.45, { s: 0.9 }); F.tone(900 + Math.random() * 300, 0.08, 'square', 0.03, -700) }
+        }
+        // 元素隕星：詠唱法陣 → 隕星落下 → 衝擊
+        SKIN.astar = {
+            cast(c) {
+                const x = c.x, y = c.y, R = c.R
+                F.spr('a_rit', x, y, c.wind + 0.25, { s: F.S('a_rit', R) * 1.05, loop: 10, g: 1, fade: 2, al: 0.85 }); F.tone(330, Math.max(0.1, c.wind), 'sine', 0.05, 330)
+                after(Math.max(0, c.wind - 0.42), () => F.spr('a_star', x, y, 0.95, { s: F.S('a_star', R) * 0.95 }))
+            },
+            boom(c) {
+                push({ type: 'ring', x: c.x, y: c.y - 6, R: c.R, t: 0, life: 0.45, s: 1, g: 1 })
+                F.sfx('monster-landing', 0.9, 0, 0.7); F.tone(55, 0.8, 'sawtooth', 0.12, 30); F.tone(1700, 0.4, 'triangle', 0.05, -1200)
+            }
+        }
+        // 元素天災：身上的元素光環；火隕／冰爆／落雷輪流降下；終焉三重奏
+        SKIN.cataclysm = {
+            ult(c) {
+                F.spr('a_plasma', c.me.x, c.me.y - 20, 0.6, { s: F.S('a_plasma', 60) })
+                F.sfx('heavy-slash', 0.6, 0, 0.7); for (const [f, d] of [[392, 0], [523, 0.08], [659, 0.16], [784, 0.26]]) F.tone(f, 0.9, 'triangle', 0.06, 0, d); F.tone(80, 0.9, 'sawtooth', 0.08, 120)
+            },
+            buff(c) { F.spr('a_aura', c.me.x, c.me.y - 28, c.dur + 0.3, { s: 1.35, loop: 12, at: c.me, oy: -28, fade: 2, al: 0.9 }) },
+            cast(c) {
+                if (!c.sub || c.type !== 'blast') return
+                const st = mgSt(c.me), x = c.x, y = c.y, R = c.R, fin = c.wind > 0.62
+                if (fin) { st.pe.push({ t: c.t + c.wind, fin: 1 }); F.spr('a_rit', x, y, c.wind + 0.2, { s: F.S('a_rit', R), loop: 22, g: 1, fade: 1 }); F.tone(300, 0.6, 'sine', 0.05, 600); return }
+                const q = AR_EL[++st.el % 3]; st.pe.push({ t: c.t + c.wind, q })
+                if (q === 'f') { after(Math.max(0, c.wind - 0.3), () => F.spr('a_star', x, y, 0.7, { s: F.S('a_star', R) * 0.9 })); F.tone(200, 0.3, 'sawtooth', 0.03, -100, Math.max(0, c.wind - 0.05)) }
+            },
+            boom(c) {
+                const st = mgSt(c.me); let bi = -1, bd = 0.3
+                for (let i = 0; i < st.pe.length; i++) { const d = Math.abs(st.pe[i].t - c.t); if (d < bd) { bd = d; bi = i } }
+                const e = bi >= 0 ? st.pe.splice(bi, 1)[0] : { q: 'l' }
+                st.pe = st.pe.filter((o) => o.t > c.t - 1)
+                if (e.fin) {
+                    F.spr('a_final', c.x, c.y, 1.2, { s: F.S('a_final', c.R) * 1.05 }); push({ type: 'ring', x: c.x, y: c.y - 6, R: c.R, t: 0, life: 0.5, s: 1, g: 1 })
+                    F.sfx('monster-landing', 1, 0, 0.55); F.sfx('heavy-slash', 1, 0, 0.5); F.tone(45, 1, 'sawtooth', 0.13, 30); F.tone(1568, 0.7, 'sine', 0.06, -900)
+                } else if (e.q === 'l') { F.spr('a_bolt', c.x, c.y + 2, 0.45, { s: 1 }); F.tone(1000, 0.08, 'square', 0.03, -700) }
+                else if (e.q === 'i') { F.spr('a_shatter', c.x, c.y - 12, 0.55, { s: F.S('a_shatter', c.R) * 1.2 }); F.tone(1700, 0.12, 'triangle', 0.03, -1000) }
+            }
+        }
+
+        // ───────── 咒術師 ─────────
+        // 蝕魂咒彈：咒彈；每第 3 發是怨靈彈
+        SKIN.wbolt = {
+            shot(c, s) { const ghost = c.n % 3 === 0; s.fly(ghost ? 'w_soul' : 'w_bolt', { s: ghost ? 1.1 : 1, loop: 14 }); F.tone(ghost ? 300 : 420, 0.12, 'sine', 0.04, ghost ? -120 : 200) },
+            struck(c) { F.spr('w_hit', c.foe.x, c.foe.y - 26, 0.35, { s: 0.55 }) }
+        }
+        // 疫咒蔓延：疫霧（PVE 是一次爆開＋感染；PVP 是持續範圍，同一張圖循環播放）
+        SKIN.wplague = {
+            zone(c) { F.spr('w_plague', c.x, c.y, c.dur, { s: F.S('w_plague', c.R) * 1.1, loop: 10, fade: 2, al: 0.85 }); F.tone(150, 0.5, 'sine', 0.06, 50); F.sfx('monster-landing', 0.2, 0.1, 1.4) }
+        }
+        // 怨靈召喚：兩隻怨靈跟在身邊，不斷撲向對手（PVP：魂彈）
+        SKIN.wsoul = {
+            buff(c) {
+                const p = c.me
+                F.spr('w_plague', p.x, p.y, 0.7, { s: 0.8 }); F.tone(220, 0.6, 'sawtooth', 0.04, -100); F.tone(660, 0.4, 'sine', 0.03, 300, 0.1)
+                F.spr('w_wraith', p.x - 40, p.y - 40, c.dur, { s: 1, loop: 10, fade: 2, al: 0.92, at: p, ox: -40, oy: -40 })
+                F.spr('w_wraith', p.x + 34, p.y - 52, c.dur, { s: 1, loop: 10, fade: 2, al: 0.92, at: p, ox: 34, oy: -52 })
+            },
+            shot(c, s) { s.fly('w_soul', { s: 1, loop: 12 }) },
+            struck(c) { F.spr('w_hit', c.foe.x, c.foe.y - 26, 0.35, { s: 0.65 }) }
+        }
+        // 死亡印記：烙在對手頭上的印記（持續時間＝PVP 的易傷 6 秒；PVP 沒有引爆）
+        SKIN.wmark = {
+            hit(c) { F.tone(110, 0.5, 'sawtooth', 0.05, 60); F.tone(880, 0.3, 'sine', 0.04, -400) },
+            struck(c) { F.spr('w_mark', c.foe.x, c.foe.y - 60, 6.2, { s: 0.75, loop: 10, fade: 2, at: c.foe, oy: -60 }) }
+        }
+        // 黑魔儀式：腳下的黑魔法陣
+        SKIN.writual = {
+            zone(c) { F.spr('w_ritual', c.x, c.y + 4, c.dur, { s: F.S('w_ritual', c.R) * 1.05, loop: 10, g: 1, fade: 2, al: 0.9 }); F.tone(98, 0.8, 'sawtooth', 0.05, 30); F.tone(392, 0.6, 'sine', 0.04, -100, 0.1) }
+        }
+        // 冥府之門：身後的門；怨靈不斷湧出；萬魂收割
+        SKIN.hellgate = {
+            ult(c) {
+                F.spr('w_boom', c.me.x, c.me.y - 20, 0.7, { s: 0.6 })
+                F.sfx('heavy-slash', 0.5, 0, 0.6); F.tone(55, 1.2, 'sawtooth', 0.1, 30); for (const [f, d] of [[220, 0], [207, 0.15], [196, 0.3], [185, 0.45]]) F.tone(f, 0.7, 'triangle', 0.05, 0, d)
+            },
+            buff(c) { F.spr('w_gate', c.me.x, c.me.y + 6, c.dur + 0.3, { s: 1, loop: 10, at: c.me, oy: 6, g: 1, fade: 2, al: 0.95 }) },
+            cast(c) {
+                if (!c.sub || c.type !== 'zap') return
+                const p = c.me; after(Math.max(0, c.wind - 0.25), () => F.spr('w_reap', p.x, p.y, 1.1, { s: F.S('w_reap', 260) * 1.05 })) // 萬魂收割（PVP 是全場鎖定：沿用 PVE 的大小）
+            },
+            shot(c, s) { s.fly('w_soul', { s: 1.1, loop: 14 }) },
+            hit(c) {
+                if (!c.sub || c.type !== 'zap') return
+                mgSt(c.me).finT = c.t
+                F.sfx('monster-landing', 1, 0, 0.5); F.sfx('heavy-slash', 1, 0, 0.45); F.tone(40, 1.1, 'sawtooth', 0.13, 30); F.tone(1200, 0.7, 'sine', 0.05, -1000)
+            },
+            struck(c) { const fin = Math.abs(c.t - mgSt(c.me).finT) < 0.1; F.spr('w_hit', c.foe.x, c.foe.y - 26, 0.35, { s: fin ? 1.2 : 0.6 }) }
+        }
+
+        // ───────── 聖靈使 ─────────
+        // 聖靈光矢：光矢；每第 4 發是癒光彈（較大，命中爆開）
+        SKIN.cbolt = {
+            shot(c, s) {
+                const heal = c.n % 4 === 0; mgPut(mgSt(c.me).cb, heal)
+                s.fly('c_bolt', { s: heal ? 1.5 : 1, loop: 14 }); F.tone(heal ? 990 : 1320, 0.1, 'sine', 0.04, heal ? 400 : -300)
+            },
+            struck(c) {
+                const x = c.foe.x, y = c.foe.y
+                if (!mgSt(c.me).cb[0]) { F.spr('c_hit', x, y - 26, 0.3, { s: 0.6 }); return }
+                F.spr('c_burst', x, y - 10, 0.65, { s: F.S('c_burst', 34) * 1.08 }); F.tone(1320, 0.25, 'sine', 0.05, 300); F.tone(1760, 0.2, 'triangle', 0.03, 0, 0.06) // PVP 沒有爆開範圍：縮成單體大小
+            },
+            end(c) { mgSt(c.me).cb.shift() }
+        }
+        // 守護聖靈：聖靈跟在肩旁，射出聖光、每 2 秒回復
+        SKIN.cspirit = {
+            buff(c) {
+                const p = c.me
+                F.spr('c_heal', p.x, p.y, 0.8, { s: 1, at: p }); F.tone(1568, 0.4, 'sine', 0.05, 200); F.tone(2093, 0.3, 'triangle', 0.03, 0, 0.1)
+                F.spr('c_spirit', p.x + 34, p.y - 64, c.dur, { s: 1, loop: 10, fade: 2, at: p, ox: 34, oy: -64 })
+                for (let i = 1; i * 2 < c.dur; i++) after(i * 2, () => { if (!p.dead) F.spr('c_heal', p.x, p.y, 0.7, { s: 0.8, at: p }) })
+            },
+            shot(c, s) { s.fly('c_bolt', { s: 0.7, loop: 14 }) },
+            struck(c) { F.spr('c_hit', c.foe.x, c.foe.y - 26, 0.3, { s: 0.5 }) }
+        }
+        // 祝福聖歌：祝福光環跟著自己（PVP 只是自身強化，沒有傷害範圍：光環縮成貼身大小）
+        SKIN.chymn = {
+            buff(c) {
+                const p = c.me
+                F.spr('c_hymn', p.x, p.y + 4, c.dur, { s: F.S('c_hymn', 60) * 1.05, loop: 10, g: 1, at: p, oy: 4, fade: 2, al: 0.85 })
+                F.spr('c_buff', p.x, p.y, 1, { s: 1, at: p })
+                for (const [f, d] of [[523, 0], [659, 0.1], [784, 0.2]]) F.tone(f, 0.6, 'sine', 0.05, 0, d)
+            }
+        }
+        // 聖光新星
+        SKIN.cnova = {
+            boom(c) { F.spr('c_nova', c.x, c.y, 0.7, { s: F.S('c_nova', c.R) * 1.05 }); F.tone(1047, 0.35, 'sine', 0.06, 200); F.tone(523, 0.4, 'triangle', 0.05, 0) }
+        }
+        // 聖蓮綻放：地面的聖蓮（PVP 沒有結束時的盛放）
+        SKIN.clotus = {
+            cast(c) { if (!c.sub) { F.tone(784, 0.6, 'sine', 0.05, 0); F.tone(1175, 0.5, 'sine', 0.03, 0, 0.12) } },
+            zone(c) { F.spr('c_lotus', c.x, c.y, c.dur, { s: F.S('c_lotus', c.R) * 1.05, loop: 8, g: 1, fade: 2, al: 0.9 }) }
+        }
+        // 聖靈降臨：光翼與貼身光環；光束不斷落下；天啟之光
+        SKIN.advent = {
+            ult(c) { F.sfx('heavy-slash', 0.4, 0, 0.9); for (const [f, d] of [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.32], [1319, 0.46]]) F.tone(f, 1, 'sine', 0.06, 0, d) },
+            buff(c) {
+                const p = c.me
+                F.spr('c_wings', p.x, p.y - 34, c.dur + 0.3, { s: 1.1, loop: 10, at: p, oy: -34, g: 1, fade: 2, al: 0.9 })
+                F.spr('c_hymn', p.x, p.y + 4, Math.min(6, c.dur + 0.3), { s: F.S('c_hymn', 60) * 1.05, loop: 14, g: 1, at: p, oy: 4, fade: 2, al: 0.7 })
+            },
+            cast(c) {
+                if (!c.sub) return
+                const x = c.x, y = c.y, R = c.R
+                if (c.type === 'blast') after(Math.max(0, c.wind - 0.22), () => F.spr('c_angel', x, y + 2, 0.6, { s: 0.6 * R / 60 })) // 光束：落下 0.22 秒後命中
+                else if (c.type === 'ring') { F.spr('c_angel', x, y + 2, c.wind + 0.3, { s: 1.2, at: c.me, oy: 2 }); F.tone(523, 0.5, 'sine', 0.05, 520) }
+            },
+            boom(c) {
+                if (c.type === 'ring') {
+                    F.spr('c_judg', c.x, c.y, 0.65, { s: F.S('c_judg', c.R) * 1.08 })
+                    F.sfx('monster-landing', 0.8, 0, 0.6); F.sfx('heavy-slash', 0.8, 0, 0.6); F.tone(60, 0.9, 'sawtooth', 0.08, 60); for (const [f, d] of [[1047, 0], [1319, 0.06], [1568, 0.12], [2093, 0.2]]) F.tone(f, 0.9, 'sine', 0.05, 0, d)
+                } else F.tone(1568 + Math.random() * 400, 0.12, 'sine', 0.025, -500)
+            }
+        }
+    }
+    // 弓手／神射手／血弓使：PVP 沿用 PVE 的技能表現（對照 scratchpad/fx-archer.md）
+    // AX：只給畫面用的暫存（殘影的位置、天弓開始的時間），以 side 為鍵；不影響戰鬥
+    const AX = {}
+    const acMz = (f, a) => [f.x + Math.cos(a) * 16, f.y - 32 + Math.sin(a) * 8] // 出箭點（同 PVE acMz）
+
+    // ───────── 弓手 ─────────
+    // 獵風長弓：一般的箭
+    SKIN.bow = {
+        cast(c) { twang() },
+        shot(c, s) { s.arrow('arrow') }
+    }
+    // 多重箭：扇形齊射
+    SKIN.multi = {
+        cast(c) { twang(1.3) },
+        shot(c, s) { s.arrow('arrow') }
+    }
+    // 箭雨：地面範圍＋一支支落下的箭（PVE 的 rain 特效）
+    SKIN.rain = {
+        cast(c) { twang(0.8); F.tone(700, 0.4, 'sine', 0.04, -300, 0.05) },
+        zone(c) {
+            push({ type: 'rain', x: c.x, y: c.y, R: c.R, t: 0, life: c.dur, seed: Math.abs((c.x * 7 + c.y * 13) | 0) % 99 })
+            for (let i = 0; 0.2 + i * 0.4 < c.dur - 0.2 && i < 10; i++) after(0.2 + i * 0.4, () => F.tone(1500, 0.04, 'triangle', 0.012, -700))
+        }
+    }
+    // 爆裂箭：火藥箭 → 爆炸＋金色光環
+    SKIN.bomb = {
+        cast(c) { twang(1.2) },
+        shot(c, s) { s.arrow('farrow', { r: 10 }) },
+        boom(c) {
+            F.spr('explosion', c.x, c.y - 8, 0.45, { s: c.R / 30 }); push({ type: 'ring', x: c.x, y: c.y - 4, R: c.R, t: 0, life: 0.28, s: 1, g: 1 })
+            F.tone(100, 0.3, 'sawtooth', 0.09, -50); F.sfx('monster-landing', 0.3, 0.12)
+        }
+    }
+    // 貫穿狙擊：蓄力的瞄準線 → 金白色箭痕
+    SKIN.snipe = {
+        cast(c) {
+            push({ type: 'aim', x: c.me.x, y: c.me.y - 30, at: c.me, oy: -30, a: c.a, len: c.R, t: 0, life: Math.max(0.05, c.wind) })
+            F.tone(600, Math.max(0.05, c.wind), 'sine', 0.04, 900)
+        },
+        hit(c) {
+            push({ type: 'snipe', x: c.x, y: c.y - 30, a: c.a, len: c.R, wid: c.w, t: 0, life: 0.35 })
+            twang(2); F.sfx('heavy-slash', 0.5, 0, 1.6)
+        }
+    }
+    // 寒霜箭：冰箭 → 命中處的冰晶（PVP 沒有範圍爆開：冰晶只包住命中點）
+    SKIN.frost = {
+        cast(c) { twang(1.1) },
+        shot(c, s) { s.arrow('iarrow', { r: 10 }) },
+        end(c) {
+            const R = 30, y = c.y + 26
+            for (let i = 0; i < 3; i++) F.spr('crystal', c.x + Math.cos(i * 2.1) * R * 0.4, y + 6 + Math.sin(i * 2.1) * R * 0.28, 0.8, { s: 1.5, f1: 30 })
+            push({ type: 'ring', x: c.x, y: y - 4, R, t: 0, life: 0.32, s: 1, g: 2 })
+            F.tone(1700, 0.2, 'triangle', 0.05, -1000)
+        }
+    }
+    // 旋風箭：緩慢前進的旋風（PVE 的 gale 投射物，大小＝實際判定半徑）
+    SKIN.gale = {
+        cast(c) { twang(0.9); F.tone(300, 0.6, 'sine', 0.05, 300) },
+        shot(c, s) { s.arrow('gale', { r: s.r }) }
+    }
+    // 箭雨風暴：開場的綠色光環＋連續速射
+    SKIN.arrowStorm = {
+        ult(c) {
+            push({ type: 'ring', x: c.me.x, y: c.me.y - 6, at: c.me, oy: -6, R: 150, t: 0, life: 0.5, s: 1, g: 3 })
+            F.tone(500, 0.4, 'triangle', 0.08, 700); F.tone(1000, 0.5, 'sine', 0.05, 600, 0.08)
+        },
+        cast(c) { if (c.sub) twang(0.5) },
+        shot(c, s) { s.arrow('arrow') }
+    }
+
+    // ───────── 神射手 ─────────
+    // 鷹眼速射：光箭；每第 6 發是穿心箭（槍口閃光＋大箭）
+    SKIN.sbow = {
+        cast(c) {
+            twang(c.strong ? 1.3 : 0.55)
+            if (c.strong) { const [x0, y0] = acMz(c.me, c.a); F.spr('s_shot', x0, y0, 0.25, { s: 1, a: c.a }) }
+        },
+        shot(c, s) {
+            const heart = c.strong === undefined ? c.n % 6 === 0 : c.strong
+            s.fly(heart ? 's_pierce' : 's_arrow', { s: 1, loop: 14 })
+        },
+        struck(c) { F.spr(c.crit ? 's_crit' : 's_hit', c.foe.x, c.foe.y - 26, c.crit ? 0.45 : 0.3, { s: 0.75 }) }
+    }
+    // 跳彈射擊：光彈
+    SKIN.sric = {
+        cast(c) {
+            const [x0, y0] = acMz(c.me, c.a); F.spr('s_shot', x0, y0, 0.2, { s: 0.8, a: c.a })
+            twang(0.9); F.tone(1600, 0.08, 'square', 0.02, -500)
+        },
+        shot(c, s) { s.fly('s_ric', { s: 1.5, loop: 18 }) },
+        struck(c) { F.spr(c.crit ? 's_crit' : 's_hit', c.foe.x, c.foe.y - 26, 0.3, { s: c.crit ? 0.6 : 0.8 }); F.tone(1800, 0.05, 'triangle', 0.025, -600) }
+    }
+    // 追獵鷹羽：從身後灑出、轉向追蹤的鷹羽
+    SKIN.sseek = {
+        cast(c) { F.tone(1200, 0.25, 'triangle', 0.04, 600); F.tone(2400, 0.15, 'sine', 0.02, -800, 0.05) },
+        shot(c, s) { s.fly('s_feather', { s: 1, loop: 14 }) }
+    }
+    // 殘影連射：身旁兩個殘影（光柱是特效；半透明分身由 CLSFX 畫）。PVP 的箭從本體射出，所以殘影跟著本體移動
+    SKIN.sphantom = {
+        buff(c) {
+            const f = c.me, fa = Math.atan2(f.uy, f.ux), ps = []
+            for (let i = 0; i < 2; i++) {
+                const a = fa + Math.PI / 2 + i * Math.PI, ox = Math.cos(a) * 56, oy = Math.sin(a) * 36
+                ps.push([ox, oy])
+                F.spr('s_hit', f.x + ox, f.y + oy - 30, 0.3, { s: 1.4 })
+                F.spr('s_phantom', f.x + ox, f.y + oy, c.dur, { s: 1, loop: 10, fade: 2, al: 0.9, at: f, ox, oy })
+            }
+            AX['ph' + f.side] = { t0: c.t, dur: c.dur, ps, shot: -9 }
+            after(c.dur, () => { for (const [ox, oy] of ps) F.spr('s_hit', f.x + ox, f.y + oy - 30, 0.35, { s: 1.6 }) })
+            F.tone(900, 0.3, 'sine', 0.05, 900); F.tone(1800, 0.2, 'triangle', 0.03, -400, 0.1)
+        },
+        cast(c) { if (c.sub) twang(0.55) },
+        shot(c, s) { const q = AX['ph' + c.me.side]; if (q) q.shot = c.t; s.fly('s_arrow', { s: 1, loop: 14 }) },
+        struck(c) { F.spr(c.crit ? 's_crit' : 's_hit', c.foe.x, c.foe.y - 26, 0.3, { s: c.crit ? 0.45 : 0.75 }) }
+    }
+    // 致命狙殺：鎖定準星 → 槍口閃光＋穿心箭 → 暴擊火花
+    SKIN.sdead = {
+        cast(c) {
+            const w = Math.max(0.05, c.wind)
+            F.spr('s_lock', c.foe.x, c.foe.y - 26, w + 0.2, { s: 0.75, hold: w, f1: 11, at: c.foe, oy: -26 })
+            F.tone(500, w, 'sine', 0.04, 1100)
+        },
+        hit(c) {
+            const [x0, y0] = acMz(c.me, c.a), sp = 1700
+            F.spr('s_shot', x0, y0, 0.22, { s: 1.1, a: c.a })
+            F.spr('s_pierce', x0, y0, c.R / sp, { s: 1.2, loop: 20, a: c.a, vx: Math.cos(c.a) * sp, vy: Math.sin(c.a) * sp })
+            twang(1.6)
+        },
+        struck(c) { F.spr('s_crit', c.foe.x, c.foe.y - 26, 0.5, { s: 0.9 }) }
+    }
+    // 天弓・流星：身後的天弓（CLSFX：要跟著朝向翻轉）＋腳下光環；流星落下；收招「流星貫日」
+    SKIN.starfall = {
+        ult(c) {
+            F.sfx('heavy-slash', 0.5, 0, 1.4); for (const [f, d] of [[784, 0], [988, 0.07], [1175, 0.14], [1568, 0.24]]) F.tone(f, 0.8, 'triangle', 0.05, 0, d); F.tone(2400, 0.6, 'sine', 0.03, -1200, 0.2)
+        },
+        buff(c) {
+            AX['bow' + c.me.side] = { t0: c.t, dur: c.dur }
+            F.spr('s_aura', c.me.x, c.me.y, c.dur + 0.3, { s: 1.1, loop: 12, at: c.me, g: 1, fade: 2 })
+        },
+        cast(c) {
+            if (!c.sub) return
+            if (c.type === 'blast') { // 一顆流星：落地前 0.3 秒出現在落點上空（PVE 的流星圖只給 vy：不會移動）
+                const x = c.x, y = c.y, fall = 0.3
+                after(Math.max(0, c.wind - fall), () => F.spr('s_meteor', x, y - 260, fall, { s: 1, loop: 18, vy: 260 / fall }))
+            } else if (c.type === 'beam') { // 流星貫日：光束在命中前 0.28 秒射出
+                const a = c.a, R = c.R, w = c.w, me = c.me
+                F.tone(400, 0.5, 'sine', 0.06, 1600)
+                after(Math.max(0, c.wind - 0.28), () => { const [x0, y0] = acMz(me, a); F.spr('s_final', x0, y0, 1.0, { s: R / (420 - 34), sy: 1.25 * w / 46, a, al: 0.95 }) })
+            }
+        },
+        hit(c) {
+            if (!c.sub || c.type !== 'beam') return
+            const [x0, y0] = acMz(c.me, c.a), ca = Math.cos(c.a), sa = Math.sin(c.a), len = c.R, r = 70 * c.w / 46
+            for (let i = 1; i <= 5; i++) { const x = x0 + ca * len * i / 5.5, y = y0 + 32 + sa * len * i / 5.5; after(i * 0.06, () => F.spr('s_star', x, y, 0.5, { s: F.S('s_star', r) })) }
+            F.sfx('heavy-slash', 1, 0, 1.6); F.tone(60, 0.8, 'sawtooth', 0.1, 40); F.tone(2093, 0.8, 'sine', 0.05, -1400)
+        },
+        boom(c) {
+            F.spr('s_star', c.x, c.y, 0.5, { s: F.S('s_star', c.R) * 1.1 })
+            F.tone(1600, 0.08, 'triangle', 0.025, -1000)
+        }
+    }
+    CLSFX.sharpshooter = {
+        under(f, t) {
+            if (f.dead) return
+            // 天弓：浮現（前 0.45 秒播第 1–4 幀）之後循環，跟著朝向左右翻轉；畫在角色後面
+            const B = AX['bow' + f.side], rem = on(f, 'starfall')
+            if (B && rem > 0 && t >= B.t0) {
+                const el = t - B.t0, d = f.dir & 7, L = d >= 1 && d <= 3 ? 1 : d >= 5 ? 0 : B.L || 0; B.L = L
+                const fr = el < 0.45 ? Math.min(1, el / 0.45) * 3.99 : (el * 10) % 12
+                ctx.save(); ctx.globalAlpha = 0.92 * Math.min(1, rem / 0.3)
+                F.draw('s_bow', fr, f.x, f.y - 64, 0.8, L ? -0.8 : 0.8, L ? Math.PI : 0)
+                ctx.restore()
+            }
+            // 殘影：自己的角色圖，半透明＋加亮各畫一次（同 PVE drawSsPh）；殘影連射射出箭的瞬間播攻擊動作
+            const q = AX['ph' + f.side], pr = on(f, 'sphantom')
+            if (q && pr > 0 && t >= q.t0) {
+                const spr = E.sprOf(f.cls, f.skin), at = 0.3 - (t - q.shot), act = at > 0 ? 'attack' : 'idle', n = E.nfOf(spr, act); if (!n) return
+                const fade = Math.min(1, (t - q.t0) * 5, pr * 3), fr = act === 'attack' ? Math.min(n - 1, Math.floor((1 - at / 0.3) * n)) : Math.floor(t * 8) % n
+                ctx.save()
+                for (const [ox, oy] of q.ps) {
+                    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.42 * fade; E.drawSpr(spr, act, f.dir & 7, fr, f.x + ox, f.y + oy)
+                    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22 * fade; E.drawSpr(spr, act, f.dir & 7, fr, f.x + ox, f.y + oy)
+                }
+                ctx.restore()
+            }
+        }
+    }
+
+    // ───────── 血弓使 ─────────
+    // 血棘箭：血箭＋拖尾；每第 4 發是血噬箭（粗拖尾、滴血）
+    SKIN.bbow = {
+        cast(c) { twang(c.strong ? 1.2 : 0.7); if (c.strong) F.tone(160, 0.2, 'sawtooth', 0.05, -80) },
+        shot(c, s) {
+            const big = c.strong === undefined ? c.n % 4 === 0 : c.strong
+            if (big) s.fly('b_big', { s: 1.15, loop: 14, tr: 2 }); else s.fly('b_arrow', { s: 1, loop: 14, tr: 1 })
+        },
+        struck(c) { F.spr('b_hit', c.foe.x, c.foe.y - 26, 0.3, { s: 0.7 }) }
+    }
+    // 萬棘歸心：從對手身上拔出血棘 → 血槍甩回來 → 吸回體內
+    SKIN.brecall = {
+        hit(c) { F.sfx('heavy-slash', 0.3, 0, 1.8); F.tone(180, 0.35, 'sawtooth', 0.05, 260); F.tone(900, 0.2, 'triangle', 0.03, -500, 0.1) },
+        struck(c) {
+            const me = c.me, ex = c.foe.x, ey = c.foe.y - 26
+            F.spr('b_rip', ex, ey, 0.45, { s: 0.75 })
+            for (let i = 0; i < 3; i++) after(i * 0.012, () => {
+                const x = ex + rnd(-6, 6), y = ey + rnd(-6, 6), a = Math.atan2(me.y - 30 - y, me.x - x), d = Math.hypot(me.x - x, me.y - 30 - y), sp = 1000
+                F.spr('b_lance', x, y, Math.max(0.08, d / sp), { s: rnd(0.85, 1.1), loop: 14, a, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp })
+            })
+            after(0.32, () => {
+                if (me.dead) return
+                F.spr('b_absorb', me.x, me.y - 30, 0.6, { s: 0.6 + 0.35 * 0.8, at: me, oy: -30 })
+                F.tone(90, 0.35, 'sine', 0.09, -40); F.tone(320, 0.25, 'triangle', 0.03, -200, 0.05)
+            })
+        }
+    }
+    // 血祭連射：付出生命（血柱）＋腳下血陣 → 連射追蹤的血箭
+    SKIN.bsac = {
+        cast(c) {
+            if (c.sub) return
+            F.spr('b_sigil', c.me.x, c.me.y, 0.9, { s: 0.9, g: 1, at: c.me, fade: 1 })
+            F.spr('b_pay', c.me.x, c.me.y, 0.8, { s: 0.75 + 0.24, at: c.me, g: 1 }); F.tone(62, 0.3, 'sawtooth', 0.06, -20)
+            F.tone(110, 0.5, 'sawtooth', 0.06, 120); F.tone(440, 0.3, 'triangle', 0.03, -200, 0.1)
+        },
+        shot(c, s) { s.fly('b_arrow', { s: 1, loop: 14, tr: 1 }); if (c.n % 3 === 1) twang(0.35) },
+        struck(c) { F.spr('b_hit', c.foe.x, c.foe.y - 26, 0.3, { s: 0.7 }) }
+    }
+    // 血縛之鏈：血鉤飛向對手 → 鉤住＋血之鎖鏈（4 秒：和 PVP 的持續傷害同長）
+    SKIN.bchain = {
+        cast(c) {
+            const [x0, y0] = acMz(c.me, c.a), dx = c.foe.x - x0, dy = c.foe.y - 26 - y0, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx), w = Math.max(0.08, c.wind), sp = d / w
+            F.spr('b_big', x0, y0, w, { s: 0.8, loop: 16, a, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp })
+            twang(1.3)
+        },
+        struck(c) {
+            const me = c.me, foe = c.foe, dur = 4
+            F.spr('b_hook', foe.x, foe.y - 26, 0.5, { s: 0.9 })
+            push({ type: 'btether', x: me.x, y: me.y - 30, at: me, oy: -30, to: foe, a: Math.atan2(foe.y - 26 - (me.y - 30), foe.x - me.x), len: Math.hypot(foe.x - me.x, foe.y - 26 - (me.y - 30)), t: 0, life: dur, g: 0 })
+            for (let i = 1; i <= 7; i++) after(i * 0.5, () => { if (!foe.dead && !me.dead) F.spr('b_hit', foe.x, foe.y - 26, 0.3, { s: 0.6 }) })
+            F.tone(140, 0.4, 'sawtooth', 0.05, 80); F.tone(600, 0.2, 'triangle', 0.03, -300)
+        }
+    }
+    // 緋紅彗星：付出生命＋蓄力 → 血之彗星貫穿直線
+    SKIN.bcomet = {
+        cast(c) {
+            const w = Math.max(0.05, c.wind)
+            F.spr('b_charge', c.me.x, c.me.y - 30, w + 0.1, { s: 0.75, at: c.me, oy: -30 })
+            F.spr('b_pay', c.me.x, c.me.y, 0.8, { s: 0.75 + 0.4, at: c.me, g: 1 })
+            F.tone(70, w, 'sawtooth', 0.06, 200); F.tone(62, 0.3, 'sawtooth', 0.06, -20)
+        },
+        hit(c) {
+            const [x0, y0] = acMz(c.me, c.a), ca = Math.cos(c.a), sa = Math.sin(c.a), sp = 1500
+            F.spr('b_comet', x0, y0, c.R / sp, { s: Math.max(1, c.w / 34), loop: 14, a: c.a, fy: ca < 0 ? 1 : 0, vx: ca * sp, vy: sa * sp })
+            F.sfx('heavy-slash', 0.7, 0, 0.8); F.tone(90, 0.6, 'sawtooth', 0.09, 60)
+        },
+        struck(c) { F.spr('b_hit', c.foe.x, c.foe.y - 26, 0.3, { s: 1.1 }) }
+    }
+    // 血獄天穹：血月、血柱、天穹、荊棘血環；血雨不斷落下；收招「萬棘血葬」
+    SKIN.crimson = {
+        ult(c) {
+            const me = c.me
+            F.spr('b_absorb', me.x, me.y - 30, 0.6, { s: 0.6 + 0.35 * 1.5, at: me, oy: -30 })
+            F.tone(90, 0.35, 'sine', 0.09, -40); F.tone(320, 0.25, 'triangle', 0.03, -200, 0.05)
+            for (const d of [0, 0.24, 0.9, 1.14]) F.tone(46, 0.16, 'sine', 0.16, -8, d) // 心跳
+            F.sfx('heavy-slash', 0.6, 0, 0.6); F.tone(55, 1.2, 'sawtooth', 0.1, 40); for (const [f, d] of [[220, 0], [207, 0.12], [185, 0.24]]) F.tone(f, 0.9, 'sawtooth', 0.04, -30, d)
+        },
+        buff(c) {
+            const me = c.me, L = c.dur + 0.3
+            F.spr('b_moon', me.x, me.y - 225, L, { s: 0.9, at: me, oy: -225, fade: 2, loop: 8, ls: 5, ld: 0.6 })
+            F.spr('b_pillar', me.x, me.y, L, { s: 1, loop: 12, at: me, fade: 2, g: 1, al: 0.9 })
+            F.spr('b_sky', me.x, me.y - 150, L, { s: 0.95, at: me, oy: -150, fade: 2, al: 0.9 })
+            F.spr('b_aura', me.x, me.y, L, { s: 1.1, loop: 12, at: me, fade: 2, g: 1 })
+        },
+        cast(c) {
+            if (!c.sub) return
+            if (c.type === 'blast') { // 一滴血雨：落地前 0.25 秒出現（PVE 只給 vy：不會移動），另加一滴只有畫面的血雨
+                const x = c.x, y = c.y, fall = 0.25, me = c.me
+                after(Math.max(0, c.wind - fall), () => F.spr('b_rain', x, y - 220, fall, { s: 1, loop: 18, vy: 220 / fall }))
+                const x2 = me.x + rnd(-430, 430), y2 = me.y + rnd(-250, 270)
+                F.spr('b_rain', x2, y2 - 220, fall, { s: 0.75, loop: 18, vy: 220 / fall, al: 0.8 })
+                after(fall, () => F.spr('b_splash', x2, y2, 0.45, { s: 0.75, al: 0.85 }))
+            } else F.tone(110, 0.5, 'sawtooth', 0.06, -60) // 萬棘血葬的起手
+        },
+        boom(c) { F.spr('b_splash', c.x, c.y, 0.5, { s: c.R / 34 }) },
+        hit(c) { // 萬棘血葬：對手身上的血棘引爆 → 血槍飛回 → 吸回體內
+            if (!c.sub || c.type !== 'zap') return
+            const me = c.me, foe = c.foe, x = foe.x, y = foe.y - 30
+            F.spr('b_final', foe.x, foe.y, 0.8, { s: 0.75 })
+            after(0.08, () => { const a = Math.atan2(me.y - 30 - y, me.x - x), d = Math.hypot(me.x - x, me.y - 30 - y), sp = 1000; F.spr('b_lance', x, y, Math.max(0.08, d / sp), { s: 1, loop: 14, a, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp }) })
+            after(0.4, () => { if (!me.dead) F.spr('b_absorb', me.x, me.y - 30, 0.6, { s: 0.6 + 0.35 * 1.6, at: me, oy: -30 }) })
+            F.sfx('monster-landing', 1, 0, 0.5); F.tone(40, 1, 'sawtooth', 0.13, 30)
+        },
+        struck(c) { F.spr('b_hit', c.foe.x, c.foe.y - 26, 0.3, { s: 0.8 }) }
+    }
+    // 武士／劍豪／修羅：沿用 PVE 的特效（game.js swordsmanWeapons／ks*／as*）
+    const SW_N = {} // 每位鬥士每招的出手次數（左右交錯、連段音高）
+    const swN = (c, k) => { const id = c.me.side + ':' + (k || c.k); return (SW_N[id] = (SW_N[id] | 0) + 1) - 1 }
+    const swSet = (c, k, v) => { SW_N[c.me.side + ':' + k] = v }
+    const SW_GH = {} // 劍豪空蟬的殘像 { side: { x, y, dir, t0, end } }
+    const swSpr = (c) => E.sprOf(c.me.cls, c.me.skin)
+    const swRes = (f) => f.res ?? (f.cls === 'kensei' ? f.eye : f.intent) ?? 0 // 心眼／殺氣
+
+    // ── 武士
+    SKIN.blade = { // 疾風劍：細長的月牙劍光（緋紅／銀白交錯）
+        hit(c) {
+            const i = swN(c) & 1
+            push({ type: 'cut', x: c.x, y: c.y - 22, a: c.a, R: c.R, arc: c.ha * 2, g: i, t: 0, life: 0.17 })
+            F.sfx('sword-fight', 0.32, 0, 1.25 + i * 0.12)
+        },
+        struck(c) { push({ type: 'puff', x: c.foe.x, y: c.foe.y - 26, t: 0, life: 0.16, c: '#dff2ff' }) }
+    }
+    SKIN.wave = { // 月牙劍氣
+        shot(c, s) { s.arrow('wave', { r: s.r }); F.sfx('sword-fight', 0.45, 0, 0.9); F.tone(1300, 0.18, 'triangle', 0.04, -800) }
+    }
+    SKIN.thrust = { // 瞬影突刺：沿路徑的殘光與殘影
+        hit(c) {
+            push({ type: 'dline', x: c.x, y: c.y, a: c.a, len: c.R, wid: c.w * 2, g: c.me.dir, spr: swSpr(c), t: 0, life: 0.34 })
+            F.sfx('sword-fight', 0.5, 0, 1.5); F.tone(2000, 0.1, 'sine', 0.03, -1200)
+        }
+    }
+    SKIN.iai = { // 居合斬：收縮的光環蓄力 → 一閃
+        cast(c) {
+            if (c.wind > 0) { push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R, t: 0, life: c.wind, s: -1, g: 1, at: c.me, oy: -8 }); F.tone(400, c.wind, 'sine', 0.05, 1200) }
+        },
+        hit(c) {
+            push({ type: 'iai', x: c.x, y: c.y - 20, R: c.R, a: c.a + Math.PI / 2, t: 0, life: 0.32 })
+            push({ type: 'cut', x: c.x, y: c.y - 22, a: c.a, R: c.R, arc: c.ha * 2, g: 1, t: 0, life: 0.2 }) // 實際命中的扇形
+            F.sfx('heavy-slash', 0.8, 0, 1.3); F.tone(2400, 0.15, 'sine', 0.05, -1600)
+        }
+    }
+    SKIN.parry = { // 見切：架式（CLSFX 畫身邊的刀光）→ 反擊
+        buff(c) { push({ type: 'ring', x: c.me.x, y: c.me.y - 10, R: 60, t: 0, life: 0.35, s: -1, g: 0, at: c.me, oy: -10 }); F.tone(1200, 0.15, 'sine', 0.05, 500) },
+        hit(c) {
+            if (!c.sub) return
+            push({ type: 'iai', x: c.x, y: c.y - 20, R: c.R, a: rnd(-0.4, 0.4), t: 0, life: 0.3 }); push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R, t: 0, life: 0.3, s: 1, g: 0 })
+            for (let i = 0; i < 3; i++) push({ type: 'puff', x: c.x + rnd(-14, 14), y: c.y - 30 + rnd(-10, 10), t: 0, life: 0.2, c: i ? '#fff4c8' : '#dff2ff' })
+            F.tone(2600, 0.07, 'square', 0.05, -500); F.tone(3600, 0.05, 'sine', 0.04, -900, 0.03)
+            F.sfx('sword-fight', 0.8, 0, 0.8); F.tone(1800, 0.12, 'triangle', 0.07, -900)
+        }
+    }
+    SKIN.dance = { // 劍舞：環繞的靈劍由 CLSFX 畫
+        buff(c) { push({ type: 'ring', x: c.me.x, y: c.me.y - 8, R: 80, t: 0, life: 0.4, s: 1, g: 4, at: c.me, oy: -8 }); F.tone(880, 0.25, 'triangle', 0.06, 400) }
+    }
+    SKIN.sever = { // 斷空斬：十字斬（傷害前 0.12 秒出現）
+        cast(c) { after(Math.max(0, c.wind - 0.12), () => push({ type: 'xslash', x: c.me.x, y: c.me.y - 16, R: c.R, t: 0, life: 0.42, at: c.me, oy: -16 })) },
+        boom(c) { F.sfx('heavy-slash', 0.9, 0, 1.15) }
+    }
+    SKIN.bladeStorm = { // 千刃亂舞：收縮光環 → 殘影連斬 → 十字斬收招
+        ult(c) {
+            push({ type: 'ring', x: c.me.x, y: c.me.y - 6, R: 260, t: 0, life: 0.45, s: -1, g: 4, at: c.me, oy: -6 })
+            F.sfx('heavy-slash', 0.8, 0, 1.4); F.tone(900, 0.3, 'sawtooth', 0.05, -600)
+        },
+        struck(c) {
+            if (!(on(c.me, 'bladeStorm') > 0)) return
+            const a = rnd(0, TAU), t = c.foe
+            push({ type: 'cut', x: t.x, y: t.y - 26, a, R: 54, arc: 2.6, g: (Math.random() * 2) | 0, t: 0, life: 0.16 })
+            push({ type: 'ghost', x: t.x - Math.cos(a) * 26, y: t.y - Math.sin(a) * 14, g: c.me.dir, spr: swSpr(c), t: 0, life: 0.2 })
+            F.sfx('sword-fight', 0.22, 0.05, 1.7)
+        },
+        boom(c) {
+            if (!c.sub) return
+            push({ type: 'xslash', x: c.x, y: c.y - 20, R: c.R, t: 0, life: 0.42 }); push({ type: 'ring', x: c.x, y: c.y - 8, R: c.R * 1.05, t: 0, life: 0.4, s: 1, g: 4 })
+            F.sfx('heavy-slash', 1, 0)
+        }
+    }
+
+    // ── 劍豪
+    const ksHit = (c) => { const cr = c.crit ? 1 : 0; F.spr(cr ? 'k_crit' : 'k_hit', c.foe.x + rnd(-6, 6), c.foe.y - 26, cr ? 0.32 : 0.24, { s: cr ? 0.6 : 0.85, nc: 1 }) }
+    SKIN.kblade = { // 流光三連：左右交錯的刀光，第三段斬出劍閃
+        hit(c) {
+            const st = swN(c) % 3
+            F.spr('k_cut', c.x, c.y - 22, 0.22, { s: c.R / F.R('k_cut'), sy: c.R / F.R('k_cut'), a: c.a, fy: st === 1 ? 1 : 0 })
+            F.sfx('sword-fight', 0.3, 0, 1.3 + st * 0.14)
+        },
+        shot(c, s) { s.fly('k_wave', { s: s.r / 18, loop: 14 }) },
+        struck: ksHit
+    }
+    SKIN.kflow = { // 流水之構：腳下的架式領域＋反斬
+        buff(c) {
+            const R = c.R || 112
+            F.spr('k_flow', c.me.x, c.me.y, c.dur + 0.25, { s: F.S('k_flow', R), loop: 12, at: c.me, g: 1, fade: 2, al: 0.9 })
+            F.tone(700, 0.3, 'sine', 0.05, 500); F.tone(1400, 0.25, 'triangle', 0.025, -300, 0.05)
+        },
+        struck(c) {
+            const m = c.me, a = Math.atan2(c.foe.y - 26 - (m.y - 22), c.foe.x - m.x), R = 112
+            F.spr('k_cut', m.x, m.y - 22, 0.18, { s: R / F.R('k_cut'), sy: R / F.R('k_cut'), a, fy: Math.random() < 0.5 ? 1 : 0 })
+            F.sfx('sword-fight', 0.25, 0.05, 1.6); ksHit(c)
+        }
+    }
+    SKIN.kswallow = { // 燕返：燕形劍氣（去程與折返都是同一隻）
+        shot(c, s) { s.fly('k_swallow', { s: s.r / 20, loop: 14 }); F.sfx('sword-fight', 0.5, 0, 1.6); F.tone(1800, 0.15, 'triangle', 0.04, 900) }
+    }
+    SKIN.kghost = { // 空蟬：殘像（CLSFX 畫）→ 爆斬
+        cast(c) {
+            F.spr('k_ghost', c.x, c.y, 0.5, { s: 1 })
+            SW_GH[c.me.side] = { x: c.x, y: c.y, dir: c.me.dir, t0: c.t, end: c.t + c.wind }
+            F.tone(600, 0.25, 'sine', 0.05, -200); F.tone(2400, 0.1, 'triangle', 0.03, 800, 0.05)
+        },
+        boom(c) {
+            F.spr('k_ring', c.x, c.y - 6, 0.4, { s: F.S('k_ring', c.R) })
+            F.sfx('heavy-slash', 0.8, 0, 1.35); F.tone(2200, 0.12, 'sine', 0.04, -1400)
+        },
+        struck(c) { if (c.crit) F.spr('k_crit', c.foe.x, c.foe.y - 26, 0.3, { s: 0.6, nc: 1 }) }
+    }
+    SKIN.kiron = { // 斬鐵：鎖定印記 → 一道斬線
+        cast(c) {
+            if (c.wind > 0) { F.spr('k_mark', c.foe.x, c.foe.y - 26, c.wind + 0.15, { s: 1, hold: c.wind, at: c.foe, oy: -26 }); F.tone(500, c.wind, 'sine', 0.04, 1200) }
+        },
+        hit(c) {
+            F.spr('k_line', c.x + c.ux * c.R / 2, c.y - 22 + c.uy * c.R / 2, 0.45, { s: F.S('k_line', c.R / 2), sy: Math.max(1, c.w / 15), a: c.a, pr: 1 })
+            F.sfx('heavy-slash', 0.9, 0, 1.5); F.tone(2600, 0.18, 'sine', 0.05, -1800); F.tone(90, 0.3, 'sawtooth', 0.06, 40)
+        },
+        struck(c) { F.spr('k_crit', c.foe.x, c.foe.y - 26, 0.35, { s: 0.7, nc: 1 }) }
+    }
+    SKIN.mushin = { // 無想劍域：劍域＋劍氣 → 「一閃」
+        ult(c) {
+            F.spr('k_burst', c.me.x, c.me.y, 0.5, { s: F.S('k_burst', 150), g: 1, pr: 1 })
+            F.sfx('heavy-slash', 0.6, 0, 1.6); F.tone(523, 0.7, 'sine', 0.05, 0); F.tone(1046, 0.6, 'triangle', 0.04, 0, 0.08); F.tone(1568, 0.5, 'sine', 0.03, -200, 0.16)
+        },
+        buff(c) {
+            F.spr('k_domain', c.me.x, c.me.y, c.dur + 0.3, { s: F.S('k_domain', 150), loop: 12, at: c.me, g: 1, fade: 2, al: 0.9, pr: 1 }) // 150＝斬落彈幕的範圍（clr）
+            F.spr('k_aura', c.me.x, c.me.y, c.dur + 0.3, { s: 1, loop: 10, at: c.me, g: 1, fade: 2, pr: 1 })
+        },
+        cast(c) {
+            if (!c.sub) return
+            F.spr('k_txt_issen', c.x, c.y - 98, c.wind + 0.7, { s: 1, g: 1, pr: 1 }) // 寫出 → 一亮 → 停留 → 被斬開
+            F.tone(220, 0.4, 'sine', 0.05, 600); F.tone(3200, 0.35, 'sine', 0.02, -2200, 0.1)
+        },
+        hit(c) {
+            if (!c.sub) return
+            F.spr('k_issen', c.x + c.ux * c.R / 2, c.y - 40 + c.uy * c.R / 2, 0.55, { s: F.S('k_issen', c.R / 2), sy: Math.max(1.2, c.w / 20), a: c.a, pr: 1 })
+            F.sfx('heavy-slash', 1, 0, 1.25); F.tone(60, 0.7, 'sawtooth', 0.1, 30); F.tone(2093, 0.7, 'sine', 0.05, -1500)
+        },
+        struck(c) { F.spr('k_crit', c.foe.x, c.foe.y - 26, 0.35, { s: 0.7, nc: 1 }) }
+    }
+
+    // ── 修羅
+    const asHit = (c, life, s) => { const cr = c.crit ? 1 : 0; F.spr(cr ? 'r_crit' : 'r_hit', c.foe.x + rnd(-6, 6), c.foe.y - 26, life || (cr ? 0.32 : 0.24), { s: s || (cr ? 0.6 : 0.85), nc: 1 }) }
+    SKIN.rblade = { // 修羅亂斬：寬幅刀光左右交錯，每第 4 次是旋斬；無間修羅期間追加幻影斬
+        hit(c) {
+            const n = swN(c), k = c.R / F.R('r_cut')
+            if (c.strong) { F.spr('r_spin', c.x, c.y - 16, 0.32, { s: F.S('r_spin', c.R) }); F.sfx('heavy-slash', 0.55, 0, 1.25) }
+            else { F.spr('r_cut', c.x, c.y - 22, 0.22, { s: k, sy: k, a: c.a, fy: n & 1 }); F.sfx('sword-fight', 0.34, 0, 1.0 + (n % 2) * 0.12) }
+            if (on(c.me, 'mugen') > 0) for (let i = 0; i < 2; i++) after(0.06 + i * 0.07, () => { if (!c.me.dead) F.spr('r_cut', c.me.x, c.me.y - 22, 0.22, { s: k, sy: k, a: c.a + rnd(-0.3, 0.3), fy: Math.random() < 0.5 ? 1 : 0, al: 0.7 }) })
+        },
+        struck(c) { asHit(c) }
+    }
+    SKIN.rroar = { // 破陣：怒吼震波
+        boom(c) {
+            F.spr('r_roar', c.x, c.y, 0.55, { s: F.S('r_roar', c.R), g: 1, pr: 1 })
+            F.sfx('heavy-slash', 0.7, 0, 0.8); F.tone(80, 0.45, 'sawtooth', 0.1, -30); F.tone(160, 0.3, 'square', 0.04, -80)
+        }
+    }
+    SKIN.rsix = { // 六道斬：五刀赤色斬擊＋第六刀十字斬
+        cast(c) { if (!c.sub) swSet(c, 'rsix', 0) },
+        hit(c) {
+            const i = swN(c), k = c.R / F.R('r_six')
+            if (i % 6 < 5) { F.spr('r_six', c.x, c.y - 22, 0.22, { s: k, sy: k, a: c.a + ((i & 1) ? 0.25 : -0.25), fy: i & 1 }); F.sfx('sword-fight', 0.35, 0, 1.1 + (i % 6) * 0.08) }
+            else {
+                F.spr('r_cross', c.x + c.ux * c.R * 0.55, c.y - 18 + c.uy * c.R * 0.55, 0.45, { s: F.S('r_cross', c.R * 0.6), pr: 1 })
+                F.sfx('heavy-slash', 0.85, 0, 1.0); F.tone(70, 0.3, 'sawtooth', 0.07, 30)
+            }
+        },
+        struck(c) { asHit(c) }
+    }
+    SKIN.rfield = { // 修羅場：腳下的血色領域，赤色斬擊落在場中的敵人身上
+        zone(c) {
+            F.spr('r_field', c.x, c.y, c.dur + 0.25, { s: F.S('r_field', c.R), loop: 12, g: 1, fade: 2, al: 0.9 })
+            F.spr('r_crack', c.x, c.y, 0.6, { s: F.S('r_crack', c.R * 0.9), g: 1 }); F.tone(55, 0.6, 'sawtooth', 0.08, 20); F.sfx('heavy-slash', 0.5, 0, 0.7)
+        },
+        struck(c) { F.spr('r_six', c.foe.x, c.foe.y - 18, 0.22, { s: 0.7, a: rnd(0, TAU), nc: 1 }) }
+    }
+    SKIN.rdemon = { // 鬼神一刀：頭上的殺氣蓄力 → 巨刃劈下＋地裂
+        cast(c) {
+            if (c.wind > 0) { F.spr('r_kill', c.x, c.y - 40, c.wind, { s: 1.2, at: c.me, oy: -40 }); F.tone(90, c.wind, 'sawtooth', 0.06, 160) }
+        },
+        hit(c) {
+            const x = c.x + c.ux * c.R * 0.6, y = c.y + c.uy * c.R * 0.6, R = c.R * 0.5
+            F.spr('r_cleave', x, y, 0.55, { s: F.S('r_cleave', R) * 1.1, pr: 1 }); F.spr('r_crack', x, y, 0.7, { s: F.S('r_crack', R), g: 1 })
+            F.sfx('heavy-slash', 1, 0, 0.7); F.tone(50, 0.6, 'sawtooth', 0.12, 20); F.tone(600, 0.15, 'square', 0.04, -400)
+        },
+        struck(c) { asHit(c, 0.3, 1) }
+    }
+    const AS_TXT = [['r_txt_0', -96, -116], ['r_txt_1', -33, -140], ['r_txt_2', 33, -140], ['r_txt_3', 96, -116]]
+    SKIN.mugen = { // 無間修羅：「無・間・修・羅」→ 法相坐鎮 → 「滅」
+        ult(c) {
+            const m = c.me, x = m.x, y = m.y, T = 0.13 * 3 + 0.55
+            AS_TXT.forEach(([k, dx, dy], i) => after(i * 0.13, () => {
+                if (i % 2 === 0) F.spr('r_ink', x + dx, y + dy, 0.5, { s: 0.9, g: 1, nc: 1 })
+                F.spr(k, x + dx, y + dy, T - i * 0.13, { s: 1, g: 1, pr: 1, f0: 0, f1: 5, hold: 0.42 }) // 寫出 → 停留
+                F.tone(70 + i * 12, 0.3, 'sawtooth', 0.09, -20); F.tone(140 + i * 24, 0.15, 'square', 0.03, -60)
+            }))
+            after(T, () => { AS_TXT.forEach(([k, dx, dy]) => F.spr(k, x + dx, y + dy, 0.5, { s: 1, g: 1, pr: 1, f0: 6, f1: 11 })); F.sfx('heavy-slash', 0.8, 0, 0.9) }) // 四字碎裂
+            F.spr('r_avup', x, y, 0.83, { s: 1.1, at: m, g: 1, al: 0.9, pr: 1 }) // 法相降臨
+            F.tone(48, 0.9, 'sawtooth', 0.07, 30); F.tone(96, 0.7, 'square', 0.025, -40, 0.15)
+        },
+        buff(c) {
+            const m = c.me, d = c.dur
+            F.spr('r_aura', m.x, m.y, d + 0.3, { s: 1.1, loop: 10, at: m, g: 1, fade: 2, nc: 1 })
+            after(0.81, () => { if (!m.dead) F.spr('r_avatar', m.x, m.y, Math.max(0.3, d - 0.81 + 0.05), { s: 1.1, loop: 8, at: m, g: 1, fade: 2, al: 0.85, pr: 1 }) }) // 持續的法相
+        },
+        cast(c) {
+            if (!c.sub) return
+            const m = c.me, B = Math.max(0.2, c.wind), MY = 100
+            F.spr('r_avend', m.x, m.y, B * 1.23 / 0.85, { s: 1.1, at: m, g: 1, al: 0.9, pr: 1 }) // 法相怒目蓄勢 → 與「滅」的裂開同步砸下
+            F.spr('r_txt_mie', m.x, m.y - MY, B, { s: 1, at: m, oy: -MY, g: 1, pr: 1, f0: 0, f1: 7, hold: B })
+            F.spr('r_ink', m.x, m.y - MY, 0.6, { s: 1.6, at: m, oy: -MY, g: 1 })
+            F.tone(40, B, 'sawtooth', 0.06, 50); F.tone(300, B, 'sine', 0.03, 900)
+        },
+        boom(c) {
+            if (!c.sub) return
+            F.spr('r_txt_mie', c.x, c.y - 100, 0.6, { s: 1, g: 1, pr: 1, f0: 8, f1: 13 })
+            F.spr('r_slam', c.x, c.y, 0.6, { s: 1.2, g: 1, pr: 1 }); F.spr('r_burst', c.x, c.y, 0.7, { s: F.S('r_burst', c.R), g: 1, pr: 1 })
+            F.sfx('heavy-slash', 1, 0, 0.6); F.tone(35, 0.9, 'sawtooth', 0.13, 15); F.tone(1200, 0.4, 'square', 0.03, -900)
+        }
+    }
+
+    // ── 由狀態畫出來的部分（PVE 不是特效物件）
+    const swParry = (f, t) => { // 見切架式：身邊的一圈刀光
+        const n = on(f, 'parry') > 0 ? 1 : 0; if (!n || f.dead) return
+        ctx.save(); ctx.strokeStyle = `rgba(143,233,255,${0.55 + Math.sin(t * 6) * 0.25})`; ctx.lineWidth = 2
+        for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.ellipse(f.x, f.y - 26, 26 + i * 6, 34 + i * 6, 0, t * 3 + i * 2, t * 3 + i * 2 + 2.2); ctx.stroke() }
+        ctx.restore()
+    }
+    const swDance = (f, t) => { // 劍舞：環繞角色的靈劍（2 把，半徑 80）
+        const left = on(f, 'dance'); if (!(left > 0) || f.dead) return
+        const n = 2, R = 80, A = t * 4.4
+        ctx.save(); ctx.globalAlpha = Math.min(1, left * 2); ctx.imageSmoothingEnabled = true
+        for (let i = 0; i < n; i++) { const an = A + (i / n) * TAU; E.glow('blade', f.x + Math.cos(an) * R, f.y - 26 + Math.sin(an) * R * 0.72, an + Math.PI / 2) }
+        ctx.restore(); ctx.imageSmoothingEnabled = false
+    }
+    const swOver = (f, t) => { swParry(f, t); swDance(f, t) }
+    CLSFX.swordsman = {
+        alpha(f, t) { return on(f, 'bladeStorm') > 0 && !f.dead ? 0.35 + 0.3 * Math.abs(Math.sin(t * 40)) : 1 }, // 千刃亂舞：本體化為殘影（畫角色前套用的透明度）
+        over: swOver
+    }
+    CLSFX.kensei = {
+        under(f, t) { // 空蟬：半透明的本體殘像
+            const q = SW_GH[f.side]; if (!q || f.dead || t < q.t0 || t >= q.end) return
+            const spr = E.sprOf(f.cls, f.skin), fade = Math.min(1, (t - q.t0) * 6, (q.end - t) * 4), n = E.nfOf(spr, 'idle'), fr = Math.floor(t * 8) % n
+            ctx.save()
+            ctx.globalAlpha = 0.45 * fade; E.drawSpr(spr, 'idle', q.dir & 7, fr, q.x, q.y)
+            ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 * fade * (0.7 + 0.3 * Math.sin(t * 9)); E.drawSpr(spr, 'idle', q.dir & 7, fr, q.x, q.y)
+            ctx.restore()
+        },
+        over(f, t) {
+            swOver(f, t)
+            const n = swRes(f) | 0; if (!n || f.dead) return // 心眼
+            for (let i = 0; i < n; i++) F.draw('k_eye', (t * 10 + i * 2) % 6, f.x + (i - (n - 1) / 2) * 13, f.y - 84 + Math.sin(t * 3 + i) * 1.5, 1)
+        }
+    }
+    CLSFX.asura = {
+        under(f, t) { // 殺氣的地面光（越高越濃）、餘燼、修羅相
+            if (f.dead) return
+            const k = Math.min(1, swRes(f) / 100)
+            if (k > 0.02) {
+                const a = Math.min(0.75, 0.1 + k * 0.5) * (0.8 + 0.2 * Math.sin(t * 7)), r = 30 + k * 20
+                const g = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, r); g.addColorStop(0, `rgba(255,60,40,${a})`); g.addColorStop(0.55, `rgba(150,10,20,${a * 0.65})`); g.addColorStop(1, 'rgba(40,0,6,0)')
+                ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.42); ctx.translate(-f.x, -f.y); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.fill(); ctx.restore()
+            }
+            if (k >= 0.3) { const n = k >= 1 ? 4 : k >= 0.6 ? 3 : 2; for (let i = 0; i < n; i++) { const a = t * 1.6 + (i / n) * TAU; F.draw('r_wisp', (t * 10 + i * 2) % 6, f.x + Math.cos(a) * 22, f.y - 6 + Math.sin(a) * 8, 0.9) } }
+            if (k >= 1 && !(on(f, 'mugen') > 0)) { ctx.save(); ctx.globalAlpha = 0.7; F.draw('r_aura', (t * 10) % 10, f.x, f.y, 0.95); ctx.restore() }
+        },
+        over: swOver
+    }
+    // ── 技能特效對應結束 ──
     function mkView(head) {
-        const B = head.bal, V = { B, f: [], proj: new Map(), zones: new Map(), tele: [], fx: [], nums: [], t: 0, shake: 0, cam: { x: 0, y: 0, z: 1 }, flash: 0, ult: null, last: 0, floor: null }
-        for (const s of [head.a, head.d]) V.f.push({ name: s.n, cls: s.c, skin: s.sk || '', dy: s.dy || 0, lv: s.lv, rk: s.rk, maxHp: s.hp, hp: s.hp, hpLag: s.hp, en: 0, x: 0, y: 0, ux: 1, uy: 0, dir: 0, moving: false, dash: false, atk: false, dead: false, ult: false, slow: false, sh: false, at: Math.random() * 3, atkT: 0, hurtT: 0, deadT: 0, buffs: [], ghost: [] })
+        const B = head.bal, V = { B, f: [], proj: new Map(), zones: new Map(), tele: [], fx: [], nums: [], t: 0, shake: 0, cam: { x: 0, y: 0, z: 1 }, flash: 0, ult: null, last: 0, floor: null, S: F ? F.mk() : null, pend: [] }
+        for (const s of [head.a, head.d]) V.f.push({ name: s.n, cls: s.c, skin: s.sk || '', dy: s.dy || 0, lv: s.lv, rk: s.rk, maxHp: s.hp, hp: s.hp, hpLag: s.hp, en: 0, x: 0, y: 0, ux: 1, uy: 0, dir: 0, moving: false, dash: false, atk: false, dead: false, ult: false, slow: false, sh: false, at: Math.random() * 3, atkT: 0, hurtT: 0, deadT: 0, buffs: [], ghost: [], side: V.f.length, V })
         V.f[0].x = -B.start || -215; V.f[1].x = B.start || 215
         return V
     }
@@ -417,31 +1501,55 @@ body.arena-on #vcd{transform:translateY(-58px)}`
                 const f = V.f[e[1]]; f.atkT = 0.32; f.at2 = 0
                 const o = { type: e[3], side: e[1], k: e[2], x: e[4], y: e[5], ux: e[6] / 1000, uy: e[7] / 1000, R: e[8], dur: Math.max(0.05, e[9] / HZ), w: e[10], col: colOf(V, e[1], e[2]), strong: e[11], t: 0 }
                 if (!quiet && o.type !== 'buff' && o.type !== 'shot' && o.type !== 'zone') V.tele.push(o)
+                if (!quiet) {
+                    const sk = P.SK[e[2]], c = { me: f, foe: V.f[1 - e[1]], type: e[3], x: e[4], y: e[5], ux: o.ux, uy: o.uy, a: Math.atan2(o.uy, o.ux), R: e[8], w: e[10], ha: e[10] / 100, wind: e[9] / HZ, strong: !!e[11], sub: !!(sk && sk.t !== e[3]) }
+                    skin(V, e[2], 'cast', c)
+                    if (sk && sk.self && !c.sub) { f.buffs.push({ k: e[2], end: V.t + sk.self.dur, col: o.col }); skin(V, e[2], 'buff', { me: f, foe: c.foe, dur: sk.self.dur }) } // 施放時附帶的自身強化（魔人化）：戰鬥核心沒有另外發事件
+                    if (o.type === 'ring' || o.type === 'blast') { V.pend.push({ side: e[1], k: e[2], type: o.type, sub: c.sub, x: e[4], y: e[5] }); if (V.pend.length > 24) V.pend.shift() }
+                    else if ((o.type === 'arc' || o.type === 'beam' || o.type === 'zap') && V.S && SKIN[e[2]] && SKIN[e[2]].hit) { // 出手的瞬間（連段每一下都放一次，方向和戰鬥核心一樣重新對準對手）
+                        const src = c.sub ? null : sk, n = src && src.bn && o.type === 'arc' ? src.bn[0] : 1, iv = src && src.bn ? src.bn[1] : 0
+                        for (let i = 0; i < n; i++) V.S.pending.push({ t: c.wind + i * iv, fn: () => { if (f.dead) return; const h = Object.assign({}, c, { x: f.x, y: f.y, i }); if (i && o.type === 'arc') { const dx = c.foe.x - f.x, dy = c.foe.y - f.y, d = Math.hypot(dx, dy) || 1; h.ux = dx / d; h.uy = dy / d; h.a = Math.atan2(dy, dx) } h.k = e[2]; h.t = V.S.t; STG = V.S; SKIN[e[2]].hit(h) } })
+                    }
+                }
                 if (!quiet && e[9] >= 12 && o.type !== 'buff') { const nm = E.skName(e[2]); if (nm && performance.now() - (f.sayT || 0) > 600) { f.sayT = performance.now(); f.say = nm; f.sayAt = V.t } }
             } else if (k === EV.HIT) {
                 const f = V.f[e[1]], crit = e[3] & 1, dot = e[3] & 2
                 f.hurtT = 0.18
                 if (quiet) continue
                 if (e[2] > 0) num(V, f.x, f.y, String(e[2]), crit ? '#ffe14a' : dot ? '#d8a0ff' : e[1] === 0 ? '#ff8a7a' : '#ffffff', crit)
-                if (!dot) { fx(V, { type: 'spark', x: f.x, y: f.y - 30, col: colOf(V, 1 - e[1], e[4]), dur: 0.22, big: crit }); if (crit) V.shake = Math.max(V.shake, 5) }
-                const now = performance.now(); if (now - sndT > 55 && !dot) { sndT = now; if (crit) { snd(520, 0.1, 'sawtooth', 0.05, -320); snd(140, 0.12, 'square', 0.05, -60) } else snd(200 + Math.random() * 60, 0.06, 'square', 0.035, -90) }
+                if (!dot) { if (!skin(V, e[4], 'struck', { me: V.f[1 - e[1]], foe: f, crit: !!crit, dmg: e[2] })) fx(V, { type: 'spark', x: f.x, y: f.y - 30, col: colOf(V, 1 - e[1], e[4]), dur: 0.22, big: crit }); if (crit) V.shake = Math.max(V.shake, 5) }
+                if (!dot && F) { F.sfx('hit', 0.35, 0.07); if (e[1] === 0 && e[2] > 0) F.sfx('hurt-man', 0.5, 0.45) } // 和副本一樣的命中音效；自己被打中另有受擊聲
             } else if (k === EV.HEAL) { const f = V.f[e[1]]; if (!quiet) { num(V, f.x, f.y, '+' + e[2], '#8fe08a'); fx(V, { type: 'heal', x: f.x, y: f.y, dur: 0.5, side: e[1] }) } }
-            else if (k === EV.PNEW) V.proj.set(e[1], { id: e[1], side: e[2], k: e[3], x: e[4], y: e[5], vx: e[6], vy: e[7], r: e[8], col: colOf(V, e[2], e[3]), tr: [] })
-            else if (k === EV.PEND) { const p = V.proj.get(e[1]); if (p) { V.proj.delete(e[1]); if (!quiet) fx(V, { type: 'spark', x: e[2], y: e[3], col: p.col, dur: 0.16 }) } }
-            else if (k === EV.ZNEW) V.zones.set(e[1], { side: e[2], k: e[3], x: e[4], y: e[5], R: e[6], t0: V.t, dur: e[7] / HZ, col: colOf(V, e[2], e[3]) })
+            else if (k === EV.PNEW) {
+                const p = { id: e[1], side: e[2], k: e[3], x: e[4], y: e[5], vx: e[6], vy: e[7], r: e[8], col: colOf(V, e[2], e[3]), tr: [], px: e[4], py: e[5], vis: null, gen: false }, f = V.f[e[2]]
+                V.proj.set(e[1], p); f.shotN = f.shotN || {}; const n = (f.shotN[e[3]] = (f.shotN[e[3]] | 0) + 1)
+                if (!quiet) { // 投射物的外觀：副本的箭／法球／劍氣（G.shots）或飛行的特效圖；位置每一格跟著真正的投射物
+                    const a = Math.atan2(e[7], e[6])
+                    const sh = { x: e[4], y: e[5], vx: e[6], vy: e[7], a, r: e[8],
+                        arrow(type, ex) { if (p.vis || !V.S) return; p.vis = Object.assign({ type, x: p.x, y: p.y - PY, vx: p.vx, vy: p.vy, r: p.r, t: 0, life: 99, hit: new Set(), nohit: 1, mir: 1 }, ex); V.S.shots.push(p.vis) },
+                        fly(key, o) { if (p.vis) return; p.vis = F.spr(key, p.x, p.y - PY, 99, Object.assign({ s: 1, loop: 14, a, vx: p.vx, vy: p.vy }, o)); if (p.vis) p.vis.mir = 1 } }
+                    if (!skin(V, e[3], 'shot', { me: f, foe: V.f[1 - e[2]], n }, sh) || !p.vis) p.gen = true
+                }
+            }
+            else if (k === EV.PEND) { const p = V.proj.get(e[1]); if (p) { V.proj.delete(e[1]); if (p.vis) { if (p.vis.type === 'spr') p.vis.life = p.vis.t; else p.vis.gone = 1 } if (!quiet && !skin(V, p.k, 'end', { me: V.f[p.side], foe: V.f[1 - p.side], x: e[2], y: e[3] - PY }) && p.gen) fx(V, { type: 'spark', x: e[2], y: e[3], col: p.col, dur: 0.16 }) } }
+            else if (k === EV.ZNEW) { V.zones.set(e[1], { side: e[2], k: e[3], x: e[4], y: e[5], R: e[6], t0: V.t, dur: e[7] / HZ, col: colOf(V, e[2], e[3]) }); if (!quiet) skin(V, e[3], 'zone', { me: V.f[e[2]], foe: V.f[1 - e[2]], x: e[4], y: e[5], R: e[6], dur: e[7] / HZ }) }
             else if (k === EV.ZEND) V.zones.delete(e[1])
-            else if (k === EV.BUFF) { const f = V.f[e[1]]; f.buffs.push({ k: e[2], end: V.t + e[3] / HZ, col: colOf(V, e[1], e[2]) }); if (!quiet) { const nm = E.skName(e[2]); if (nm) { f.say = nm; f.sayAt = V.t } snd(440, 0.14, 'triangle', 0.04, 240) } }
-            else if (k === EV.DODGE) { if (!quiet) { fx(V, { type: 'dodge', x: e[2], y: e[3], ux: e[4] / 1000, uy: e[5] / 1000, blink: e[6], dur: 0.3, side: e[1] }); snd(e[6] ? 1200 : 760, 0.09, 'sine', 0.045, e[6] ? -500 : 420) } }
-            else if (k === EV.ULT) { if (!quiet) { V.ult = { side: e[1], name: E.skName(e[2]) || '', t: 0 }; V.flash = 0.35; V.shake = 9; snd(110, 0.5, 'sawtooth', 0.07, 180); snd(660, 0.4, 'triangle', 0.06, 440, 0.08); snd(990, 0.5, 'sine', 0.05, 200, 0.2) } }
-            else if (k === EV.KO) { const f = V.f[e[1]]; f.dead = true; f.deadT = 0; if (!quiet) { V.shake = 12; V.flash = 0.5; V.slowmo = 1.1; snd(90, 0.7, 'sawtooth', 0.09, -50); snd(60, 0.9, 'square', 0.07, -20, 0.05) } }
+            else if (k === EV.BUFF) { const f = V.f[e[1]]; f.buffs.push({ k: e[2], end: V.t + e[3] / HZ, col: colOf(V, e[1], e[2]) }); if (!quiet) { const nm = E.skName(e[2]); if (nm) { f.say = nm; f.sayAt = V.t } if (!skin(V, e[2], 'buff', { me: f, foe: V.f[1 - e[1]], dur: e[3] / HZ })) snd(440, 0.14, 'triangle', 0.04, 240) } }
+            else if (k === EV.DODGE) { if (!quiet) { fx(V, { type: 'dodge', x: e[2], y: e[3], ux: e[4] / 1000, uy: e[5] / 1000, blink: e[6], dur: 0.3, side: e[1] }); if (e[6] || !F) snd(e[6] ? 1200 : 760, 0.09, 'sine', 0.045, e[6] ? -500 : 420); else F.sfx('roll', 0.5, 0.1) } }
+            else if (k === EV.ULT) { if (!quiet) { V.ult = { side: e[1], name: E.skName(e[2]) || '', t: 0 }; V.flash = 0.35; V.shake = 9; if (!skin(V, e[2], 'ult', { me: V.f[e[1]], foe: V.f[1 - e[1]] })) { snd(110, 0.5, 'sawtooth', 0.07, 180); snd(660, 0.4, 'triangle', 0.06, 440, 0.08); snd(990, 0.5, 'sine', 0.05, 200, 0.2) } } }
+            else if (k === EV.KO) { const f = V.f[e[1]]; f.dead = true; f.deadT = 0; if (!quiet) { V.shake = 12; V.flash = 0.5; V.slowmo = 1.1; snd(90, 0.7, 'sawtooth', 0.09, -50); snd(60, 0.9, 'square', 0.07, -20, 0.05); if (F) F.sfx('death-man', 0.9, 0) } }
             else if (k === EV.MISS) { if (!quiet) num(V, V.f[e[1]].x, V.f[e[1]].y, '閃避', '#9fe4ff') }
             else if (k === EV.POS) { const f = V.f[e[1]]; f.pp = { t: V.tk || 0, x: e[2], y: e[3] } }
             else if (k === EV.BLOCK && e[2] === 6) { const f = V.f[e[1]]; f.pdEnd = V.t + 3; if (!quiet) { num(V, f.x, f.y, BLK[6], '#7df9ff', true); fx(V, { type: 'heal', x: f.x, y: f.y, dur: 0.45, side: e[1] }); V.flash = Math.max(V.flash || 0, 0.12); snd(1320, 0.1, 'triangle', 0.06, 600); snd(1760, 0.16, 'sine', 0.05, 300, 0.07) } }
             else if (k === EV.BLOCK) { if (!quiet) { num(V, V.f[e[1]].x, V.f[e[1]].y, BLK[e[2]] || '格擋', '#ffe2a0', true); snd(880, 0.08, 'square', 0.05, -200) } }
-            else if (k === EV.BOOM) { if (!quiet) { fx(V, { type: 'boom', x: e[3], y: e[4], R: e[5], col: colOf(V, e[1], e[2]), dur: 0.38 }); if (e[5] >= 80) { V.shake = Math.max(V.shake, 4); const now = performance.now(); if (now - sndT > 40) { sndT = now; snd(120, 0.22, 'sawtooth', 0.05, -70) } } } }
+            else if (k === EV.BOOM) { if (!quiet) {
+                let pi = -1; for (let i = 0; i < V.pend.length; i++) if (V.pend[i].side === e[1] && V.pend[i].k === e[2]) { pi = i; break } // 這次爆開是哪一次施放（起手時記下來的）
+                const pd = pi >= 0 ? V.pend.splice(pi, 1)[0] : null
+                if (!skin(V, e[2], 'boom', { me: V.f[e[1]], foe: V.f[1 - e[1]], x: e[3], y: e[4], R: e[5], type: pd ? pd.type : 'ex', sub: pd ? pd.sub : false })) fx(V, { type: 'boom', x: e[3], y: e[4], R: e[5], col: colOf(V, e[1], e[2]), dur: 0.38 }); if (e[5] >= 80) { V.shake = Math.max(V.shake, 4); const now = performance.now(); if (now - sndT > 40) { sndT = now; snd(120, 0.22, 'sawtooth', 0.05, -70) } } } }
         }
     }
-    function pose(f, x, y, ux, uy, fl, hp, en) {
+    function pose(f, x, y, ux, uy, fl, hp, en, res) { // res：職業資源（劍豪的心眼、修羅的殺氣、身上的血棘＋咒印）
+        f.res = res | 0
         f.x = x; f.y = y; if (ux || uy) { f.ux = ux; f.uy = uy; f.dir = E.dirOf(ux, uy) }
         f.moving = !!(fl & 1); f.dash = !!(fl & 2); f.atk = !!(fl & 4); f.dead = !!(fl & 8); f.ult = !!(fl & 16); f.slow = !!(fl & 32); f.sh = !!(fl & 64); f.hp = hp; f.en = en
     }
@@ -458,6 +1566,15 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         for (let i = V.fx.length - 1; i >= 0; i--) { const o = V.fx[i]; o.t += dt; if (o.t >= o.dur) V.fx.splice(i, 1) }
         for (let i = V.nums.length - 1; i >= 0; i--) { const o = V.nums[i]; o.t += dt; if (o.t >= 0.9) V.nums.splice(i, 1) }
         for (const p of V.proj.values()) { p.tr.push(p.x, p.y); if (p.tr.length > 10) p.tr.splice(0, 2) }
+        if (F && V.S) {
+            STG = V.S; F.step(V.S, dt)
+            for (const p of V.proj.values()) { // 投射物的外觀跟著真正的位置與方向（追蹤彈會轉彎）
+                const o = p.vis; if (!o) continue
+                const dx = p.x - p.px, dy = p.y - p.py; if (dt > 0 && dx * dx + dy * dy > 0.04) { p.vx = dx / dt; p.vy = dy / dt } p.px = p.x; p.py = p.y
+                o.x = p.x; o.y = p.y - PY
+                if (o.type === 'spr') { o.a = Math.atan2(p.vy, p.vx); if (o.fy !== undefined) o.fy = p.vx < 0 ? 1 : 0; } o.vx = p.vx; o.vy = p.vy
+            }
+        }
         if (V.shake > 0) V.shake = Math.max(0, V.shake - dt * 30); if (V.flash > 0) V.flash -= dt; if (V.ult) { V.ult.t += dt; if (V.ult.t > 1.5) V.ult = null }
         // 鏡頭：兩人的中點；拉遠到兩人都在畫面裡
         const a = V.f[0], d = V.f[1], W = E.W, H = E.H, B = V.B
@@ -474,14 +1591,18 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         else { act = f.moving ? 'walk' : 'idle'; const n = E.nfOf(spr, act) || 1; fr = Math.floor(f.at * (f.moving ? 10 * n / 6 : n * 1.25)) % n }
         c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(f.x, f.y + 2, 20, 8, 0, 0, TAU); c.fill()
         c.strokeStyle = i === 0 ? 'rgba(110,200,255,0.75)' : 'rgba(255,110,90,0.75)'; c.lineWidth = 2; c.beginPath(); c.ellipse(f.x, f.y + 2, 24, 10, 0, 0, TAU); c.stroke() // 腳下：藍＝挑戰者、紅＝防守者
-        if (f.ult) { const t = V.t; c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(f.x, f.y - 10, 4, f.x, f.y - 10, 62 + Math.sin(t * 10) * 5); g.addColorStop(0, COL[f.cls] + 'aa'); g.addColorStop(1, COL[f.cls] + '00'); c.fillStyle = g; c.beginPath(); c.ellipse(f.x, f.y - 6, 64, 40, 0, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over' }
-        for (const b of f.buffs) { const k = (V.t * 1.4) % 1; c.strokeStyle = b.col; c.globalAlpha = 0.6 * (1 - k); c.lineWidth = 2.5; c.beginPath(); c.ellipse(f.x, f.y, 22 + k * 22, 9 + k * 9, 0, 0, TAU); c.stroke(); c.globalAlpha = 1 }
+        if (f.ult && !(SKIN[P.CLS[f.cls].ult] && F)) { const t = V.t; c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(f.x, f.y - 10, 4, f.x, f.y - 10, 62 + Math.sin(t * 10) * 5); g.addColorStop(0, COL[f.cls] + 'aa'); g.addColorStop(1, COL[f.cls] + '00'); c.fillStyle = g; c.beginPath(); c.ellipse(f.x, f.y - 6, 64, 40, 0, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over' }
+        for (const b of f.buffs) { if (F && SKIN[b.k]) continue; const k = (V.t * 1.4) % 1; c.strokeStyle = b.col; c.globalAlpha = 0.6 * (1 - k); c.lineWidth = 2.5; c.beginPath(); c.ellipse(f.x, f.y, 22 + k * 22, 9 + k * 9, 0, 0, TAU); c.stroke(); c.globalAlpha = 1 }
+        clsfx(V, f, 'under')
         E.dyeSet(f.skin ? 0 : f.dy)
         for (const g of f.ghost) { c.globalAlpha = 0.32 * (1 - g.t / 0.22); E.drawSpr(spr, 'walk', g.dir, 0, g.x, g.y) }
-        c.globalAlpha = f.dash ? 0.6 : 1
+        const cf = F && !f.dead && (CLSFX[f.cls] && CLSFX[f.cls].alpha ? CLSFX[f.cls] : CLSFX[P.bcOf(f.cls)] && CLSFX[P.bcOf(f.cls)].alpha && f.cls === P.bcOf(f.cls) ? CLSFX[P.bcOf(f.cls)] : null) // 千刃亂舞：身影忽隱忽現
+        c.globalAlpha = (f.dash ? 0.6 : 1) * (cf ? cf.alpha(f, V.S.t) : 1)
         E.drawSpr(spr, act, f.dir, fr, f.x, f.y)
         if (f.hurtT > 0 && !f.dead) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(0.75, f.hurtT * 5); E.drawSpr(spr, act, f.dir, fr, f.x, f.y); c.globalCompositeOperation = 'source-over' }
         c.globalAlpha = 1; E.dyeSet(0)
+        clsfx(V, f, 'over')
+        if (F && !f.dead && f.res > 0 && V.f[1 - i].cls === 'bloodarcher' && F.has('b_thorns')) F.use(V.S, () => F.draw('b_thorns', Math.min(f.res, 5) - 1, f.x, f.y - 30, 0.85)) // 身上的血棘（對手是血弓使）：圖的格數＝血棘層數
         if (f.slow && !f.dead) { c.fillStyle = 'rgba(140,220,255,0.3)'; c.beginPath(); c.ellipse(f.x, f.y, 26, 11, 0, 0, TAU); c.fill() }
         if (f.pdEnd > V.t && !f.dead) { const k = Math.min(1, (f.pdEnd - V.t) / 0.6); c.globalCompositeOperation = 'lighter'; c.strokeStyle = `rgba(125,249,255,${0.75 * k})`; c.lineWidth = 3; c.beginPath(); c.ellipse(f.x, f.y, 30 + Math.sin(V.t * 14) * 3, 13, 0, 0, TAU); c.stroke(); c.globalCompositeOperation = 'source-over' }
         if (f.sh && !f.dead) { c.strokeStyle = 'rgba(255,240,170,0.8)'; c.lineWidth = 2; c.beginPath(); c.ellipse(f.x, f.y - 30, 30, 40, 0, 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,240,170,0.12)'; c.fill() }
@@ -493,20 +1614,23 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             if (f.say && V.t - f.sayAt < 1.1) { const k = (V.t - f.sayAt) / 1.1; c.globalAlpha = 1 - k * k; c.font = `bold 14px ${E.FONT}`; c.strokeText(f.say, f.x, y - 22 - k * 10); c.fillStyle = COL[f.cls] || '#fff'; c.fillText(f.say, f.x, y - 22 - k * 10); c.globalAlpha = 1 }
         }
     }
-    function drawTele(V, o) { // 起手預警（看得到範圍，才有走位與閃避的空間）與出手瞬間的效果
+    // 起手預警：畫的就是戰鬥核心實際判定的形狀（地面上的正圓／扇形／直線，不壓扁），所以看到的範圍＝會被打到的範圍。
+    //   出手之後的畫面交給副本的技能特效（SKIN）；沒有對應特效的招式才用這裡的通用閃光
+    function drawTele(V, o) {
         const c = E.ctx, f = V.f[o.side], k = Math.min(1, o.t / o.dur), hit = o.t >= o.dur, a2 = hit ? Math.max(0, 1 - (o.t - o.dur) / 0.2) : 0
-        const ox = o.type === 'blast' ? o.x : f.x, oy = o.type === 'blast' ? o.y : f.y, RY = 0.62
-        c.save(); c.translate(ox, oy); c.scale(1, o.type === 'beam' ? 1 : RY)
+        if (hit && F && SKIN[o.k]) return
+        const ox = o.type === 'blast' ? o.x : f.x, oy = o.type === 'blast' ? o.y : f.y
+        c.save(); c.translate(ox, oy)
         if (o.type === 'arc') {
-            const ang = Math.atan2(o.uy / RY, o.ux), ha = Math.min(Math.PI, o.w / 100)
-            if (!hit && o.dur > 0.16) { c.fillStyle = o.col; c.globalAlpha = 0.1 + 0.16 * k; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, o.R, ang - ha, ang + ha); c.closePath(); c.fill() }
-            if (hit) { c.globalCompositeOperation = 'lighter'; c.strokeStyle = o.col; c.globalAlpha = a2; c.lineWidth = (o.strong ? 20 : 13) * a2 + 2; c.beginPath(); c.arc(0, 0, o.R * (0.72 + 0.2 * (1 - a2)), ang - ha * (1.1 - a2), ang + ha); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.globalAlpha = a2 * 0.9; c.beginPath(); c.arc(0, 0, o.R * 0.86, ang - ha * 0.8, ang + ha * 0.8); c.stroke() }
+            const ang = Math.atan2(o.uy, o.ux), ha = Math.min(Math.PI, o.w / 100)
+            if (!hit && o.dur > 0.16) { c.fillStyle = o.col; c.globalAlpha = 0.08 + 0.14 * k; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, o.R, ang - ha, ang + ha); c.closePath(); c.fill(); c.globalAlpha = 0.55; c.strokeStyle = o.col; c.lineWidth = 1.5; c.stroke() }
+            if (hit) { c.globalCompositeOperation = 'lighter'; c.strokeStyle = o.col; c.globalAlpha = a2; c.lineWidth = (o.strong ? 20 : 13) * a2 + 2; c.beginPath(); c.arc(0, 0, o.R * (0.72 + 0.2 * (1 - a2)), ang - ha * (1.1 - a2), ang + ha); c.stroke() }
         } else if (o.type === 'ring' || o.type === 'blast') {
-            if (!hit) { c.fillStyle = o.col; c.globalAlpha = 0.1 + 0.1 * k; c.beginPath(); c.arc(0, 0, o.R, 0, TAU); c.fill(); c.globalAlpha = 0.75; c.strokeStyle = o.col; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, o.R, 0, TAU); c.stroke(); c.globalAlpha = 0.4; c.beginPath(); c.arc(0, 0, o.R * k, 0, TAU); c.fill() }
+            if (!hit) { c.fillStyle = o.col; c.globalAlpha = 0.08 + 0.1 * k; c.beginPath(); c.arc(0, 0, o.R, 0, TAU); c.fill(); c.globalAlpha = 0.75; c.strokeStyle = o.col; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, o.R, 0, TAU); c.stroke(); c.globalAlpha = 0.35; c.beginPath(); c.arc(0, 0, o.R * k, 0, TAU); c.fill() }
             else if (o.type === 'ring') { c.globalCompositeOperation = 'lighter'; c.strokeStyle = o.col; c.globalAlpha = a2; c.lineWidth = 12 * a2 + 2; c.beginPath(); c.arc(0, 0, o.R * (1 - 0.3 * a2), 0, TAU); c.stroke() }
         } else if (o.type === 'beam') {
             const ang = Math.atan2(o.uy, o.ux); c.rotate(ang)
-            if (!hit) { c.fillStyle = o.col; c.globalAlpha = 0.08 + 0.18 * k; c.fillRect(0, -o.w, o.R, o.w * 2); c.globalAlpha = 0.7; c.fillRect(0, -1, o.R * k, 2) }
+            if (!hit) { c.fillStyle = o.col; c.globalAlpha = 0.08 + 0.16 * k; c.fillRect(0, -o.w, o.R, o.w * 2); c.globalAlpha = 0.6; c.strokeStyle = o.col; c.lineWidth = 1.5; c.strokeRect(0, -o.w, o.R, o.w * 2); c.fillRect(0, -1, o.R * k, 2) }
             else { c.globalCompositeOperation = 'lighter'; c.fillStyle = o.col; c.globalAlpha = a2; c.fillRect(0, -o.w * a2, o.R, o.w * 2 * a2); c.fillStyle = '#fff'; c.fillRect(0, -o.w * 0.3 * a2, o.R, o.w * 0.6 * a2) }
         } else if (o.type === 'zap') {
             c.restore(); c.save(); const e = V.f[1 - o.side]
@@ -524,17 +1648,21 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         const fl = floorOf(V); c.drawImage(fl, -fl.width / 2, -fl.height / 2)
         for (const zn of V.zones.values()) { // 地面範圍
             const k = (t - zn.t0) / zn.dur, pu = 0.5 + 0.5 * Math.sin(t * 6)
-            c.save(); c.translate(zn.x, zn.y); c.scale(1, 0.62); c.fillStyle = zn.col; c.globalAlpha = 0.16 + 0.08 * pu; c.beginPath(); c.arc(0, 0, zn.R, 0, TAU); c.fill()
+            c.save(); c.translate(zn.x, zn.y); if (F && SKIN[zn.k] && SKIN[zn.k].zone) { c.globalAlpha = 0.5; c.strokeStyle = zn.col; c.lineWidth = 1.5; c.setLineDash([8, 6]); c.beginPath(); c.arc(0, 0, zn.R, 0, TAU); c.stroke(); c.setLineDash([]); c.restore(); continue } // 有副本特效的範圍：只留實際判定範圍的細線
+            c.fillStyle = zn.col; c.globalAlpha = 0.16 + 0.08 * pu; c.beginPath(); c.arc(0, 0, zn.R, 0, TAU); c.fill()
             c.globalAlpha = 0.8; c.strokeStyle = zn.col; c.lineWidth = 2.5; c.beginPath(); c.arc(0, 0, zn.R, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, 1 - k)); c.stroke()
             c.globalAlpha = 0.35; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, zn.R * ((t * 0.7) % 1), 0, TAU); c.stroke(); c.restore()
         }
         for (const o of V.tele) drawTele(V, o)
-        for (const o of V.fx) if (o.type === 'boom') { const k = o.t / o.dur; c.save(); c.translate(o.x, o.y); c.scale(1, 0.62); c.globalCompositeOperation = 'lighter'; c.fillStyle = o.col; c.globalAlpha = 0.55 * (1 - k); c.beginPath(); c.arc(0, 0, o.R * (0.5 + 0.5 * k), 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 4 * (1 - k) + 1; c.globalAlpha = 1 - k; c.beginPath(); c.arc(0, 0, o.R * (0.3 + 0.7 * k), 0, TAU); c.stroke(); c.restore() }
+        if (F && V.S) { STG = V.S; F.ground(V.S) } // 副本特效的地面層（火圈、法陣、領域…）
+        for (const o of V.fx) if (o.type === 'boom') { const k = o.t / o.dur; c.save(); c.translate(o.x, o.y); c.globalCompositeOperation = 'lighter'; c.fillStyle = o.col; c.globalAlpha = 0.55 * (1 - k); c.beginPath(); c.arc(0, 0, o.R * (0.5 + 0.5 * k), 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 4 * (1 - k) + 1; c.globalAlpha = 1 - k; c.beginPath(); c.arc(0, 0, o.R * (0.3 + 0.7 * k), 0, TAU); c.stroke(); c.restore() }
         // 依 y 排序：石柱與角色
         const dl = B.pillars.map((p) => ({ y: p[1], p })); V.f.forEach((f, i) => dl.push({ y: f.y, f, i })); dl.sort((a, b) => a.y - b.y)
         for (const o of dl) { if (o.p) pillar(c, o.p, t); else drawFighter(V, o.f, o.i) }
+        if (F && V.S) { STG = V.S; F.air(V.S) } // 副本特效的空中層（刀光、法術、箭與劍氣）
         c.globalCompositeOperation = 'lighter'
-        for (const p of V.proj.values()) { // 投射物：光球＋拖尾
+        for (const p of V.proj.values()) { // 沒有對應副本外觀的投射物：光球＋拖尾
+            if (!p.gen) continue
             c.strokeStyle = p.col; c.lineCap = 'round'
             for (let i = 0; i + 3 < p.tr.length; i += 2) { c.globalAlpha = 0.5 * (i / p.tr.length); c.lineWidth = p.r * 0.9 * (i / p.tr.length) + 1; c.beginPath(); c.moveTo(p.tr[i], p.tr[i + 1] - 28); c.lineTo(p.tr[i + 2], p.tr[i + 3] - 28); c.stroke() }
             c.globalAlpha = 1; const g = c.createRadialGradient(p.x, p.y - 28, 1, p.x, p.y - 28, p.r * 1.8); g.addColorStop(0, '#fff'); g.addColorStop(0.35, p.col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y - 28, p.r * 1.8, 0, TAU); c.fill()
@@ -610,7 +1738,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         try { E.playBgm(E.bgmKey ? E.bgmKey() : 'boss') } catch (_) { }
     }
     function sceneOff() {
-        A.scene = null; document.body.classList.remove('arena-on')
+        A.scene = null; document.body.classList.remove('arena-on'); if (F) try { F.free() } catch (_) { }
         for (const id of ['#arEnd', '#arBar', '#arQuit', '#arDash']) { const e = $(id); if (e) e.remove() }
         E.joyStop(); try { E.playBgm(E.townBgm()) } catch (_) { }
     }
@@ -636,7 +1764,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         S.sim.step(code); S.inp.push(code); S.rec.tick()
         const V = S.V, sim = S.sim
         feed(V, sim.ev, quiet)
-        sim.f.forEach((f, i) => pose(V.f[i], f.x, f.y, f.ux, f.uy, (f.moving ? 1 : 0) | (f.dashT > 0 ? 2 : 0) | (f.atkT > 0 ? 4 : 0) | (f.dead ? 8 : 0) | (f.ultT > 0 ? 16 : 0) | (f.slowT > 0 ? 32 : 0) | (f.sh > 0 ? 64 : 0), Math.max(0, f.hp), f.en))
+        sim.f.forEach((f, i) => pose(V.f[i], f.x, f.y, f.ux, f.uy, (f.moving ? 1 : 0) | (f.dashT > 0 ? 2 : 0) | (f.atkT > 0 ? 4 : 0) | (f.dead ? 8 : 0) | (f.ultT > 0 ? 16 : 0) | (f.slowT > 0 ? 32 : 0) | (f.sh > 0 ? 64 : 0), Math.max(0, f.hp), f.en, f.cls === 'kensei' ? f.eye : f.cls === 'asura' ? Math.round(f.intent) : f.thorn + f.hex))
         for (const p of sim.proj) { const v = V.proj.get(p.id); if (v) { v.x = p.x; v.y = p.y } }
         if (sim.done) { S.res = sim.res; S.phase = 'ko'; S.pt = 0 }
     }
@@ -724,7 +1852,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     function replayTick(S, dt) {
         const V = S.V, rep = S.rep
         if (S.playing && S.t < S.end) {
-            const t1 = Math.min(S.end, S.t + dt * HZ)
+            const t1 = Math.min(S.end, S.t + dt * HZ * (S.speed || 1))
             while (S.ei < rep.ev.length && rep.ev[S.ei][0] <= t1) { V.t = rep.ev[S.ei][0] / HZ; V.tk = rep.ev[S.ei][0]; feed(V, rep.ev[S.ei][1], false); S.ei++ }
             S.t = t1
             const fi = Math.min(rep.fr.length - 2, Math.floor(S.t / rep.every)), k = Math.min(1, S.t / rep.every - fi), r0 = rep.fr[fi], r1 = rep.fr[fi + 1]
@@ -732,7 +1860,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
                 const o = i * 8, L = (j) => r0[o + j] + (r1[o + j] - r0[o + j]) * k, f = V.f[i]
                 let x = L(0), y = L(1)
                 if (f.pp && S.t - f.pp.t < 1 && S.t >= f.pp.t) { x = f.pp.x; y = f.pp.y } // 閃現／衝刺的那幾格：用逐格記下的精確位置
-                pose(f, x, y, r1[o + 2] / 100, r1[o + 3] / 100, k < 0.5 ? r0[o + 4] : r1[o + 4], L(5), L(6))
+                pose(f, x, y, r1[o + 2] / 100, r1[o + 3] / 100, k < 0.5 ? r0[o + 4] : r1[o + 4], L(5), L(6), r1[o + 7])
             }
             const m1 = new Map(); for (let j = 16; j + 2 < r1.length; j += 3) m1.set(r1[j], j)
             for (let j = 16; j + 2 < r0.length; j += 3) { const p = V.proj.get(r0[j]); if (!p) continue; const q = m1.get(r0[j]); if (q !== undefined) { p.x = r0[j + 1] + (r1[q + 1] - r0[j + 1]) * k; p.y = r0[j + 2] + (r1[q + 2] - r0[j + 2]) * k } else { p.x += p.vx * dt; p.y += p.vy * dt } }
@@ -740,7 +1868,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             if (S.t >= S.end && !S.done) { S.done = true; S.playing = false; const b = $('#arBar [data-pp]'); if (b) b.textContent = '▶'; V.ult = { side: rep.res.w ? 0 : 1, name: (rep.res.w ? rep.a.n : rep.d.n) + ' 獲勝', t: 0 } }
             V.t = S.t / HZ
         }
-        viewTick(V, S.playing ? dt : 0); V.t = S.t / HZ
+        viewTick(V, S.playing ? dt * (S.speed || 1) : 0); V.t = S.t / HZ
         const u = $('#arBar u'), sp = $('#arBar span'); if (u) u.style.width = (S.t / S.end * 100).toFixed(1) + '%'; if (sp) { const s = Math.floor(S.t / HZ); sp.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') }
     }
     function key(e) { // 戰鬥或回放進行中的鍵盤：空白鍵＝閃避；Esc＝離開回放
@@ -749,5 +1877,5 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (e.code === 'Escape' && S.mode === 'replay') { sceneOff(); open('log') }
         if (e.code === 'Escape' && S.mode === 'live' && S.phase === 'end') { const b = $('#arEnd [data-back]'); if (b) b.click() }
     }
-    return { show, open, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
+    return { show, open, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _fxErrs: () => (F ? F.errs : null), _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
 }
