@@ -40,4 +40,14 @@ ok(s.f[0].maxHp === s.f[1].maxHp && s.f[0].pm === s.f[1].pm && s.f[0].dashCdMax 
 { const sim = new P.Sim({ a: buildFor('archer', TIERS[2], 0), d: buildFor('knight', TIERS[2], 0) }, 7, {}); let dg = 0; while (!sim.done) { sim.step(1 | 32); for (const e of sim.ev) if (e[0] === P.EV.DODGE && e[1] === 0) dg++ } ok(dg <= Math.ceil(sim.t / sim.f[0].dashCdMax) + 1, `每一格都按閃避：${sim.t.toFixed(1)} 秒內只觸發 ${dg} 次（冷卻 ${sim.f[0].dashCdMax.toFixed(2)} 秒）`) }
 // 6. 平手與時間到：防守方勝
 { const r = P.run({ a: buildFor('knight', TIERS[0], 0), d: buildFor('knight', TIERS[0], 0), bal: { dmgX: 0 } }, 9, null, { rec: false }); ok(r.res.w === 0 && r.res.why === 'time' && r.res.t === 1800, '時間到而生命比例相同：防守方勝') }
+// 7. 驗證服務：格式不對的操作要帶一份「落敗」的結果（伺服器沒有結果就不能結算；真實環境發現的問題）
+{ const { verify } = await import('./pvp/pvp-verify.mjs'); const init = { a: buildFor('knight', TIERS[2], 0), d: buildFor('mage', TIERS[2], 0) }
+    for (const bad of ['m1.2,3:d-4_5', 'b2', 'A999999', '']) { const v = verify({ id: 'x', init, seed: 5, inp: bad, el: 99 }); if (bad === '') ok(v.res && (v.res.w === 0 || v.res.w === 1), '空的操作＝整場站著不動，照常重演'); else ok(v.bad === 'fmt' && v.res && v.res.w === 0, '格式不對的操作「' + bad + '」：判負並帶結果') }
+    // 8. 完美閃避：每個參數都在場上生效，而且雙方規則相同
+    let pd = 0, miss = 0; for (let i = 0; i < 30; i++) P.run({ a: buildFor('asura', TIERS[3], i), d: buildFor('darkknight', TIERS[3], i) }, 100 + i, null, { aiA: true, rec: false, onTick: (s) => { for (const e of s.ev) { if (e[0] === P.EV.BLOCK && e[2] === 6) pd++; if (e[0] === P.EV.MISS) miss++ } } })
+    ok(pd > 0 && pd <= miss, '完美閃避會發生，而且只在真的躲掉攻擊時（' + pd + ' 次／躲掉 ' + miss + ' 次）')
+    // 9. 單一一擊不超過最大生命的上限（不會秒殺）
+    let worst = 0; for (const [x, y, t] of [['archmage', 'sharpshooter', 5], ['darkknight', 'archmage', 5], ['asura', 'kensei', 3], ['sharpshooter', 'mage', 2]]) for (let i = 0; i < 12; i++) P.run({ a: buildFor(x, TIERS[t], i), d: buildFor(y, TIERS[Math.max(0, t - 2)], i) }, 500 + i, null, { aiA: true, rec: false, onTick: (s) => { for (const e of s.ev) if (e[0] === P.EV.HIT) worst = Math.max(worst, e[2] / s.f[e[1]].maxHp) } })
+    ok(worst <= P.PVP_BAL.hitCap + 0.005, '高兩階打低階：單一一擊最多打掉 ' + (worst * 100).toFixed(1) + '% 生命（上限 ' + P.PVP_BAL.hitCap * 100 + '%）')
+}
 console.log(fail ? `\n${fail} 項失敗` : '\n全部通過'); process.exit(fail ? 1 : 0)

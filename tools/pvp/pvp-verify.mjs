@@ -18,7 +18,8 @@ export function verify(job, opt = {}) {
     if (!init || typeof init !== 'object' || !init.a || !init.d) return { res: null, rep: null, bad: 'init' }
     const tmax = Math.min(600, Math.max(5, +init.tmax || P.PVP_BAL.tmax))
     const inp = P.decInp(String(job.inp == null ? '' : job.inp), tmax * P.HZ + 30)
-    if (!inp) return { res: null, rep: null, bad: 'fmt' } // 操作序列的格式不對或長度超過時間上限
+    // 操作序列的格式不對或長度超過時間上限：直接判負（要帶一份結果，伺服器才能結算；2026-12-23 在真實環境發現沒帶結果時這一場會卡在「驗證中」反覆重試）
+    if (!inp) return { res: { w: 0, t: 0, s: 0, ha: 0, hd: 1000, why: 'bad', v: P.V, n: 0 }, rep: null, bad: 'fmt' }
     let out
     try { out = P.run(init, +job.seed, inp) } catch (e) { return { res: null, rep: null, bad: 'sim', err: String(e && e.message || e) } }
     const res = Object.assign({}, out.res, { s: Math.round(out.res.t / P.HZ * 10) / 10, n: inp.length })

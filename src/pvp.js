@@ -97,7 +97,8 @@ window.OL_ARENA = (E) => {
 #arDash{position:fixed;right:22px;bottom:30px;width:84px;height:84px;border-radius:50%;border:3px solid var(--gold);background:#14110d99;color:var(--gold);font:inherit;font-size:17px;font-weight:bold;z-index:61;display:none;touch-action:none;-webkit-user-select:none;user-select:none}
 #arDash::before{content:"";position:absolute;inset:-18px;border-radius:50%}#arDash.cd{opacity:.35}
 @media (pointer:coarse){#arDash{display:block}}@media (pointer:coarse) and (max-height:500px){#arDash{right:calc(32px + env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));width:90px;height:90px}}
-body.arena-on #town,body.arena-on #hud{visibility:hidden!important}`
+body.arena-on #town,body.arena-on #hud{visibility:hidden!important}
+body.arena-on #vcd{transform:translateY(-58px)}`
         document.head.appendChild(st)
     }
 

@@ -132,7 +132,7 @@ else if (cmd === 'fight') {
     const b = await battle(a, (who(argv[2]) || { name: argv[2] }).name, argv[3] || 'skilled'); console.log(a.name, '→', argv[2], line(b))
 }
 else if (cmd === 'func') {
-    const a = ACC[0]; let r
+    const a = ACC[ACC.length - 1], other = ACC[0]; let r
     console.log('\n[1] 進入條件（真正的資料庫）')
     r = await rpc(null, 'pvp_state'); ok(r && r.ok === false, '沒登入：不能用', r)
     r = await rpc(a, 'seat_claim', { p_take: true }); ok(r && r.ok !== false, '取得操作權', r)
@@ -159,9 +159,9 @@ else if (cmd === 'func') {
             r = await rpc(a, 'pvp_submit', { p_id: b.id, p_inp: b.inp, p_claim: { w: 1 } }); ok(r && (r.st === 'done' || r.ok === false), '已結算的場次再交一次：不會重算', r)
             const mine = await rpc(a, 'pvp_list', { p_kind: 'atk' }); ok(mine.ok && (mine.rows || []).some((x) => x.id === b.id), '我的挑戰紀錄有這一場', mine)
             const d = who(tg.n); if (d) { const dl = await rpc(d, 'pvp_list', { p_kind: 'def' }); ok(dl.ok && (dl.rows || []).some((x) => x.id === b.id), '對手的防守紀錄有這一場', dl) }
-            const pub = await rpc(ACC[ACC.length - 1], 'pvp_list', { p_kind: 'pub' }); ok(pub.ok && (pub.rows || []).some((x) => x.id === b.id), '公開戰報有這一場（第三人看得到）', pub)
+            const pub = await rpc(other, 'pvp_list', { p_kind: 'pub' }); ok(pub.ok && (pub.rows || []).some((x) => x.id === b.id), '公開戰報有這一場（第三人看得到）', pub)
             ok(!JSON.stringify(pub).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) || JSON.stringify(pub).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g).every((u) => !ACC.some((x) => x.uid === u)), '公開戰報不含玩家的帳號識別碼')
-            const rp = await rpc(ACC[ACC.length - 1], 'pvp_replay', { p_id: b.id }); ok(rp.ok && typeof rp.data === 'string', `第三人可以取得回放（壓縮後 ${rp.data ? Math.round(rp.data.length * 0.75 / 1024 * 10) / 10 : 0} KB）`, rp)
+            const rp = await rpc(other, 'pvp_replay', { p_id: b.id }); ok(rp.ok && typeof rp.data === 'string', `第三人可以取得回放（壓縮後 ${rp.data ? Math.round(rp.data.length * 0.75 / 1024 * 10) / 10 : 0} KB）`, rp)
             if (rp.ok && rp.data) {
                 const rep = unpack(rp.data), bad = P.checkReplay(rep); ok(!bad, '回放通過格式檢查', bad)
                 ok(rep.res.w === b.local.w && rep.res.t === b.local.t && rep.res.h === b.local.h, '回放記的勝負、長度、雜湊和本機逐格模擬完全相同', [rep.res, b.local])
@@ -170,16 +170,15 @@ else if (cmd === 'func') {
         }
     }
     console.log('\n[4] 竄改與例外')
-    const st2 = await rpc(ACC[1], 'pvp_state'), t2 = (st2.tg || [])[0]
+    const st2 = await rpc(ACC[2], 'pvp_state'), t2 = (st2.tg || [])[0]
     if (t2) {
-        let b = await battle(ACC[1], t2.n, 'still', { claim: { w: 1, t: 30, h: 'ffffffff' } })
+        let b = await battle(ACC[2], t2.n, 'still', { claim: { w: 1, t: 30, h: 'ffffffff' } })
         ok(b.res && b.res.st === 'done' && !b.res.win === !b.local.w, `謊報勝利（實際站著不動）：伺服器以重演為準 → ${b.res && b.res.win ? '勝' : '負'}`, b.res)
-        b = await battle(ACC[1], t2.n, 'skilled', { fast: true })
+        b = await battle(ACC[2], t2.n, 'skilled', { fast: true })
         ok(b.res && b.res.st === 'done' && !b.res.win, '不等時間就交出整場操作（加速）：判負', b.res)
-        b = await battle(ACC[1], t2.n, 'skilled', { inp: 'm1.2,3:d-4_5' })
-        ok(b.sub && b.sub.ok === false, '操作紀錄格式不對：拒收', b.sub)
-        if (b.start && b.start.ok) { r = await rpc(ACC[1], 'pvp_submit', { p_id: b.start.id, p_inp: 'A', p_claim: null }); ok(r && r.ok, '同一場改交合法的操作：收下（站著不動）', r); for (let i = 0; i < 30; i++) { await wait(1500); r = await rpc(ACC[1], 'pvp_result', { p_id: b.start.id }); if (r.st !== 'sub') break } ok(r.st === 'done' && !r.win, '結算為落敗', r) }
-        r = await rpc(ACC[2], 'pvp_result', { p_id: b.start.id }); ok(r && r.ok === false, '別人的場次查不到結果', r)
+        b = await battle(ACC[2], t2.n, 'skilled', { inp: 'm1.2,3:d-4_5' })
+        ok(b.res && b.res.st === 'done' && !b.res.win, '操作紀錄格式不對：判負、不會卡住', b.res || b.sub)
+        r = await rpc(ACC[3], 'pvp_result', { p_id: b.start.id }); note('已結算的場次是公開戰報，第三人查得到（只有角色名、職業、名次）：' + (r && r.ok ? '是' : '否'))
     }
     console.log(`\n結果：通過 ${pass}、失敗 ${fail}`)
 }
@@ -217,7 +216,7 @@ else if (cmd === 'race') {
             ok(subs.every((r) => r && r.ok), '6 個請求都得到回應、沒有錯誤', subs.map((r) => r.st || r.reason))
             let r; for (let i = 0; i < 30; i++) { await wait(1500); r = await rpc(a, 'pvp_result', { p_id: s.id }); if (r.st !== 'sub') break }
             const l = await rpc(a, 'pvp_list', { p_kind: 'atk' }); ok((l.rows || []).filter((x) => x.id === s.id).length === 1, '戰報裡這一場只有一筆', (l.rows || []).length)
-            const st3 = await rpc(a, 'pvp_state'); ok(st3.me.l === st.me.l + 1 && st3.me.w === st.me.w, `勝負只計一次（負 ${st.me.l} → ${st3.me.l}）`, st3.me)
+            const st3 = await rpc(a, 'pvp_state'); ok(st3.me.l + st3.me.w === st.me.l + st.me.w + 1, `勝負只計一次（${st.me.w} 勝 ${st.me.l} 負 → ${st3.me.w} 勝 ${st3.me.l} 負）`, st3.me)
         }
     }
     console.log('\n[3] 同一把冪等金鑰同時開始 4 次')
@@ -247,23 +246,30 @@ else if (cmd === 'load') {
     console.log(`\n結果：通過 ${pass}、失敗 ${fail}`)
 }
 else if (cmd === 'titles') {
-    const a = ACC[0], b = ACC[1]; await seat(a); await seat(b)
-    let r = await rpc(a, 'title_list'); ok(r.ok && r.on, `稱號收藏：擁有 ${(r.own || []).length} 個，佩戴中 ${r.worn || '（沒有）'}`, r)
-    const own = (r.own || []).filter((x) => !x.exp || new Date(x.exp) > new Date())
-    if (!own.length) note('這個帳號沒有有效的稱號（先用 SQL Editor 發一個，見報告）')
+    // 稱號的多人同步：甲佩戴 → 取得展示憑證（放進大廳封包）→ 其他玩家把「角色名、稱號、憑證」交給伺服器核對
+    const a = ACC[0], b = ACC[1], c = ACC[2]; for (const x of [a, b, c]) await seat(x)
+    const chk = async (viewer, rows) => rpc(viewer, 'title_show_ok', { p_q: rows })
+    let r = await rpc(a, 'title_list'); ok(r.ok && r.on, `甲的稱號收藏：${(r.own || []).map((x) => x.c + (x.exp && new Date(x.exp) < new Date() ? '（已過期）' : '')).join('、') || '沒有'}`, r)
+    const live = (r.own || []).filter((x) => !x.exp || new Date(x.exp) > new Date()), dead = (r.own || []).filter((x) => x.exp && new Date(x.exp) <= new Date())
+    if (!live.length) { note('甲沒有有效的稱號：先用 SQL Editor 發一個'); }
     else {
-        const code = own[0].code || own[0].c
-        r = await rpc(a, 'title_wear', { p_code: code }); ok(r.ok, '佩戴 ' + code, r)
-        const tk = await rpc(a, 'title_tok'); ok(tk.ok && tk.tok, '取得展示憑證', tk && { ok: tk.ok })
-        const chk = async (code, tok, name) => { const v = await rpc(b, 'title_show_ok', { p_items: [{ n: name, c: code, t: tok }] }); return v }
-        r = await chk(code, tk.tok, a.name); ok(r.ok && JSON.stringify(r).includes('true'), '另一位玩家核對：有效', r)
-        r = await chk(code, tk.tok, b.name); ok(r.ok && !JSON.stringify(r.rows || r.ok_list || r).includes('true'), '把憑證套在別的角色名上：無效', r)
-        r = await chk(code, tk.tok.slice(0, -3) + 'abc', a.name); ok(!JSON.stringify(r.rows || r).includes('true'), '竄改憑證：無效', r)
-        r = await chk('pvp1', tk.tok, a.name); if (code !== 'pvp1') ok(!JSON.stringify(r.rows || r).includes('true'), '憑證換成別的稱號：無效', r)
-        r = await rpc(a, 'title_wear', { p_code: 'pvp1' }); if (!own.some((x) => (x.code || x.c) === 'pvp1')) ok(r.ok === false, '佩戴沒有的稱號：拒絕', r)
-        r = await rpc(a, 'title_wear', { p_code: null }); ok(r.ok, '取下', r)
-        r = await chk(code, tk.tok, a.name); note('取下後舊憑證核對 → ' + JSON.stringify(r).slice(0, 160))
+        const code = live[0].c
+        r = await rpc(a, 'title_wear', { p_code: code }); ok(r.ok && r.wear === code, '甲佩戴「' + code + '」', r)
+        const tk = await rpc(a, 'title_tok'); ok(tk.ok && tk.c === code && /^[0-9a-f]{16}$/.test(tk.tok || ''), '甲取得展示憑證（16 碼）')
+        r = await chk(b, [[a.name, code, tk.tok]]); ok(Array.isArray(r) && r[0] === true, '乙核對甲的稱號：有效', r)
+        r = await chk(c, [[a.name, code, tk.tok]]); ok(Array.isArray(r) && r[0] === true, '丙核對甲的稱號：有效（每個人看到的都一樣）', r)
+        r = await chk(b, [[b.name, code, tk.tok]]); ok(r[0] === false, '把甲的憑證套在乙的名字上：無效', r)
+        r = await chk(b, [[a.name, code, tk.tok.slice(0, 13) + (tk.tok.slice(13) === 'abc' ? 'abd' : 'abc')]]); ok(r[0] === false, '竄改憑證：無效', r)
+        r = await chk(b, [[a.name, code === 'pvp1' ? 'pvp2' : 'pvp1', tk.tok]]); ok(r[0] === false, '同一張憑證換成別的稱號：無效', r)
+        const tb0 = await rpc(b, 'title_list'), bc = ((tb0.own || []).find((x) => !x.exp || new Date(x.exp) > new Date()) || {}).c
+        if (bc) { await rpc(b, 'title_wear', { p_code: bc }); const tb = await rpc(b, 'title_tok'); r = await chk(c, [[a.name, code, tk.tok], [b.name, bc, tb.tok], [a.name, bc, tb.tok], ['不存在的人', code, tk.tok]]); ok(JSON.stringify(r) === '[true,true,false,false]', '丙一次核對四筆（甲、乙、乙的憑證套在甲身上、不存在的人）：' + JSON.stringify(r)) }
+        r = await rpc(a, 'title_wear', { p_code: 'pvp5' }); ok(r.ok === false && r.reason === 'none', '佩戴沒有的稱號：拒絕', r)
+        if (dead.length) { r = await rpc(a, 'title_wear', { p_code: dead[0].c }); ok(r.ok === false && r.reason === 'exp', '佩戴已過期的稱號：拒絕（收藏裡仍然看得到）', r) }
+        r = await rpc(a, 'title_wear', { p_code: null }); ok(r.ok && r.wear === null, '甲取下稱號', r)
+        r = await chk(b, [[a.name, code, tk.tok]]); ok(r[0] === false, '甲取下後，乙再核對舊憑證：無效（別人不會繼續看到）', r)
+        r = await rpc(null, 'title_show_ok', { p_q: [[a.name, code, tk.tok]] }); ok((Array.isArray(r) && r.length === 0) || (r && r.status === 401), '沒登入不能核對', r)
         await rpc(a, 'title_wear', { p_code: code })
+        const st = await rpc(b, 'pvp_board', { p_off: 0 }); const row = (st.rows || []).find((x) => x.n === a.name); note('排行榜上甲的那一列：' + JSON.stringify(row).slice(0, 200))
     }
     console.log(`\n結果：通過 ${pass}、失敗 ${fail}`)
 }
