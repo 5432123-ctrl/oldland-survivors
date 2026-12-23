@@ -3251,7 +3251,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.22.2' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.22.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14237,7 +14237,8 @@ function annLoad(id) {
 // 現在可以主動跳出嗎：在城鎮、沒有任何視窗／對話／儀式／二轉提示卡，新手引導已結束
 const annQuiet = () => state === 'town' && loaded && !townBusy() && !Q.hold() && !(Q.busy && Q.busy()) && !RIT.on && !$('#advNote') && !$('#ann') && document.visibilityState !== 'hidden'
 function annCheck(tries = 0) {
-    const n = annDue(); if (!n || ANN.t) return
+    const n = annDue(); if (!n) dyeTipCheck() // 沒有待看的改版專題：輪到染色教學（每個帳號一次）
+    if (!n || ANN.t) return
     ANN.t = setTimeout(() => {
         ANN.t = 0
         if (!annQuiet()) { if (tries < 6 && state === 'town') annCheck(tries + 1); return } // 正在做別的事：稍後再試幾次，之後等下次回城
@@ -17639,6 +17640,54 @@ function openDye() {
             c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(100, 172, 34, 11, 0, 0, TAU); c.fill()
             DYEC = code; let done = false; try { done = blit(c, sd.split ? spr + '_' + S.act : spr, sprIdx(spr, S.act, S.dir, fr), 100 - sd.ax * sc, 170 - sd.ay * sc, sc) } finally { DYEC = 0 }
             if (done) last = key
+        }
+        requestAnimationFrame(tick)
+    })
+}
+// ── 染色教學彈窗（v1.22.3）：染色開放後，每個帳號在城鎮跳一次，用自己的角色輪播幾組配色＋三步驟。
+//    不搶改版專題：還有沒看過的大型改版專題（例如進行中的活動）時不跳，等專題看過、下次回城才輪到它；
+//    和專題同一套規則：開放之後才建立的角色不跳、新手引導或任何視窗開著時不跳、14 天後不再主動跳。已讀記在 save.ann（和專題同一個欄位，舊版用戶端原樣保留）。
+const DYE_TIP = { id: 'dyetip', date: '2026-12-23', days: 14, t: 0, mix: [[5, 4], [7, 1], [3, 9], [8, 5], [2, 11], [0, 0]] }
+const dyeTipDue = () => !annSeen(DYE_TIP.id) && !annNew(DYE_TIP) && Date.now() - Date.parse(DYE_TIP.date + 'T00:00:00+08:00') < DYE_TIP.days * 864e5
+function dyeTipCheck(tries = 0) {
+    if (DYE_TIP.t || !dyeTipDue()) return
+    DYE_TIP.t = setTimeout(() => {
+        DYE_TIP.t = 0
+        if (!dyeTipDue() || annDue()) return
+        if (!annQuiet() || !DYE.st) { if (tries < 6 && state === 'town') dyeTipCheck(tries + 1); return } // 正在做別的事、或染色狀態還沒讀到：稍後再試幾次
+        if (DYE.on) dyeTipOpen()
+    }, tries ? 8000 : 3500)
+}
+function dyeTipOpen() {
+    if (state !== 'town' || !DYE.on || !DYE.st) return
+    annMark(DYE_TIP.id)
+    const cls = save.cls, spr = sprOf(clsOf(cls), ''), sd = SPR[spr], price = DYE.st.price | 0
+    openInfo('角色染色', (body) => {
+        const add = (par, tag, c, txt) => { const e = document.createElement(tag); if (c) e.className = c; if (txt != null) e.textContent = txt; par.appendChild(e); return e }
+        const wrap = add(body, 'div', 'dyw dyTip'), left = add(wrap, 'div', 'dyL'), right = add(wrap, 'div', 'dyR')
+        const cv = add(left, 'canvas', 'dyCv'); cv.width = 200; cv.height = 210
+        const cap = add(left, 'div', 'dyCap', '')
+        add(right, 'p', 'dyLead', '換上自己的顏色：頭髮和服裝都能染。')
+        const ol = add(right, 'ol', 'dySteps')
+        const step = (ico, t, d) => { const li = add(ol, 'li'); li.insertAdjacentHTML('beforeend', ico); add(li, 'b', '', t); add(li, 'span', '', d) }
+        step(`<i class="ico" style="${icoPos(ITEMS.dye)}"></i>`, '找道具商人莉娜', '')
+        ol.lastChild.lastChild.innerHTML = `染色劑 <span class="bdia"><i></i>${price.toLocaleString()}</span>`
+        step('<i class="dyDots"><u></u><u></u><u></u></i>', '免費試色', '頭髮 8 色、服裝 12 色')
+        step('<i class="dyOk">✓</i>', '確認才消耗', '按「確認染色」用掉 1 瓶')
+        add(right, 'div', 'hint', '每個職業各自記住配色・隨時免費恢復原色・只改變外觀')
+        const btns = add(right, 'div', 'dyBtns'), go = add(btns, 'button', 'btn big', '去染色坊試色') // 關閉用視窗本身的「返回」
+        go.onclick = () => openDye()
+        const c = cv.getContext('2d'); let last = -1
+        const tick = () => { // 只在視窗開著時畫；同一格同一個配色不重畫
+            if (!cv.isConnected || $('#info').classList.contains('hidden')) return
+            requestAnimationFrame(tick)
+            if (!sd || !atlOk(spr)) { want(heroG(spr)); return }
+            const ok = OL_DYE.ready(spr), t = performance.now() / 1000, m = DYE_TIP.mix[Math.floor(t / 1.6) % DYE_TIP.mix.length], n = nfOf(spr, 'idle') || 1, fr = Math.floor(t * n * 1.25) % n, code = ok ? m[0] * 16 + m[1] : 0, key = fr * 512 + code + (ok ? 256 : 0)
+            if (key === last) return
+            const sc = 2 * sd.s; c.clearRect(0, 0, 200, 210); c.imageSmoothingEnabled = false
+            c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(100, 172, 34, 11, 0, 0, TAU); c.fill()
+            DYEC = code; let done = false; try { done = blit(c, sd.split ? spr + '_idle' : spr, sprIdx(spr, 'idle', 0, fr), 100 - sd.ax * sc, 170 - sd.ay * sc, sc) } finally { DYEC = 0 }
+            if (done) { last = key; const txt = code ? `${m[0] ? OL_DYE.HAIR[m[0]][0] : '原色'}・${m[1] ? OL_DYE.OUTF[m[1]][0] : '原色'}` : '原本的配色'; if (cap.textContent !== txt) cap.textContent = txt }
         }
         requestAnimationFrame(tick)
     })
@@ -22301,7 +22350,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { openDye, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）
