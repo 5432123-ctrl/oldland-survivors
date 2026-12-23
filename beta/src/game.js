@@ -3251,7 +3251,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.23.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.23.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -12242,7 +12242,7 @@ const TOWN_LAMPS = [
 ]
 TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img], x, y, li }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
-// 互動點：走近後按 E／空白鍵／畫面上的按鈕
+// 互動點：走近後按 E／空白鍵（站著時；移動中是衝刺）／畫面上的按鈕
 // 城鎮 NPC（素材：素材包/NPC，8 方向站姿橫排成一張 512×64）。走近會轉身面向玩家並打招呼。
 // 六位新版 NPC（巴洛克、葛倫、葛蕾塔、雷恩、莉娜、班洛）和酷酷虎同一套：80px 畫布、約 72px 高的 8 方向待機動畫（tools/npc_sheet.py）；
 // 統一用 NPC_AS 倍率顯示，頭身比例、渲染高度與腳底定位一致（酷酷虎的 0.904 是基準）
@@ -12318,7 +12318,7 @@ const POI = [
     // 聖誕活動：中央的聖誕樹（取代水池的圖；活動關閉時這一項不存在）。走近可以捐贈，和找聖誕老人一樣
     { id: 'xtree', x: 950, y: 596, r: 128, on: () => !!XMAS && XMAS.ready(), get act() { return XMAS ? XMAS.treeAct() : '' }, fn: () => XMAS.open('give') }
 ]
-const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0 }, near: null, hudAcc: 0, greeted: false }
+const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, blT: 0, blx: 0, bly: 0 }, near: null, hudAcc: 0, greeted: false }
 const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
 const RAID_SAY = ['一個人砍不倒的王，就找夥伴一起砍。', '哥布林王的首級，懸賞還掛著呢。', '湊齊人手再來找我，討伐團不收獨行俠。', '別只顧著揮劍——聽隊友的，看地上的記號。']
 const CV = { on: false, n: '', d: null, err: '', cache: new Map(), g: '', tapT: -1e9, tipHome: null } // 查看其他勇者（角色資訊）：見下面「查看其他勇者」
@@ -12385,6 +12385,7 @@ function netMsg(sub, bytes) {
         if (!o.seen) LOBBY.live(o, a[27] | 0, performance.now()) // 新來的人：記下連線序號
         const first = !o.pk; if (first) { o.pk = 1; o.first = performance.now() }
         o.tx = x; o.ty = y; o.dir = (a[2] | 0) & 7; o.moving = !!a[3]; o.st = a[4] === 3 ? (a[18] || a[8] ? 1 : 0) : a[4] ? 1 : 0; o.rd = a[4] === 2; o.ah = a[4] === 3 // a[4] 3＝自動狩獵中（2026-12-19；舊版用戶端當成出征）； a[4]：0 城鎮／1 出征／2 團本（v1.21.0 起；戰友的在線狀態用）
+        if (a[3] === 2 && !o.st) othDash(o, performance.now(), a[9])
         // 名字只用伺服器登記的（a[26] 金鑰代號 → chat_who）；a[5] 是對方自己送的名字，只給舊版用戶端看。查到之前這個人不顯示、不計人數
         o.kid = typeof a[26] === 'string' && /^k[0-9a-f]{15}$/.test(a[26]) ? a[26] : ''; whoNeed(o.kid); whoName(o)
         o.t = Math.max(0, +a[8] | 0); o.jl = clamp(a[16] | 0, 0, 99); o.vw = clamp(a[17] | 0, 0, 99); o.rid = typeof a[18] === 'string' && /^[0-9a-f-]{36}$/.test(a[18]) ? a[18] : ''; o.cls = CLSK[a[9]] ? a[9] | 0 : 0; o.sv = a[10] === 1 && !!o.rid; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.skin = a[15] === 'royal' ? 'royal' : ''; o.tf = FORMK[(a[19] | 0) - 1] || ''; o.seen = performance.now()
@@ -12410,8 +12411,9 @@ function netTick(dt) {
     NET.acc += dt
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
+    // a[3]：0 站著／1 移動／2 村莊衝刺中（2026-12-23；舊版用戶端把 2 當成移動）。只多一種值，封包不變大、發送頻率的上限不變
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...(PVP && inTown ? PVP.pkt : (t) => t)(dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown)))))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, townDashOn(p) ? 2 : p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...(PVP && inTown ? PVP.pkt : (t) => t)(dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown)))))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
@@ -15557,7 +15559,7 @@ function enterTown(fromBattle) {
     const p = T.p
     if (fromBattle) { p.x = 425 + rnd(-50, 50); p.y = 1160 + rnd(-15, 15); p.dir = 4; p.fa = -Math.PI / 2 }
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
-    p.moving = false; joyStop(); T.near = null; show('#btnAct', false)
+    p.moving = false; p.dashT = p.dashCd = p.blT = 0; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null); themeFree(); fxKeep() // 換色後的怪物圖只在戰鬥中用：回城就放掉；隊友、觀戰對象的二轉特效圖頁也一起放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
@@ -15599,6 +15601,43 @@ function heroGc(now) {
         if (!t0) HGC.idle.set(g, now); else if (now - t0 >= 30000) { HGC.idle.delete(g); drop([g]) }
     }
 }
+// ── 村莊衝刺（T-DASH，2026-12-23）：移動中按空白鍵／Shift、手機甩動或第二指點一下。
+//   動作、距離、冷卻和戰鬥的 dash() 相同（翻滾／瞬步 0.3 秒 430 px/秒；法師系閃現 175 px），冷卻用職業原本的秒數；
+//   只是移動：沒有無敵、傷害、裝備與精通效果，不消耗任何資源，不寫存檔、不呼叫伺服器。站著不動不會衝刺（空白鍵留給 NPC 互動，也不會多送封包）。
+const DASH_T = 0.3, DASH_V = 430, BLINK_D = 175, BLINK_T = 0.5
+const isBlink = (cls) => (CLASSES[cls].base || cls) === 'mage'
+const townDashOn = (p) => state === 'town' && p.dashT > 0 && !(PVP && PVP.live()) // 離開城鎮時停在半途的衝刺不能一直送
+// ang：甩動的方向；沒給就用目前移動的方向。回傳 true＝玩家正在移動（這一下算衝刺，冷卻中也不會變成互動）
+function townDash(ang) {
+    if (state !== 'town' || townBusy() || STALL.place || (PVP && PVP.live())) return false
+    const p = T.p, [mx, my, l] = readMove(); if (!(l > 0.05)) return false
+    if (p.dashCd > 0) return true
+    const cls = myRunCls(), a = ang === undefined ? Math.atan2(my, mx) : ang
+    p.fa = a; p.dvx = Math.cos(a); p.dvy = Math.sin(a); p.dir = dirOf(p.dvx, p.dvy); p.dashT = DASH_T; p.dashCd = CLASSES[cls].dashCd; p.blk = isBlink(cls)
+    initAudio()
+    if (p.blk) {
+        p.blx = p.x; p.bly = p.y; p.blT = BLINK_T; p.x += p.dvx * BLINK_D; p.y += p.dvy * BLINK_D
+        for (let i = 0; i < 4; i++) townCollide(p) // 落點在建築裡：推到外面（可能連著幾個物件，多推幾次）
+        tone(1400, 0.18, 'sine', 0.07, -900); tone(500, 0.2, 'triangle', 0.05, 700, 0.05)
+    } else sfx('roll', 0.6, 0)
+    return true
+}
+// 別人的衝刺：只播動作（沒有殘影、音效）。用時間而不是「上一則是不是 2」判斷新的一次：中間的封包掉了也不會漏播下一次（最短冷卻 1.7 秒）
+function othDash(o, now, cls) {
+    if (now - (o.dshAt || -1e9) < 900) return
+    o.dshAt = now; o.dashT = DASH_T
+    if (isBlink(clsAt(cls)) && Math.hypot(o.tx - o.x, o.ty - o.y) > 60) { o.blx = o.x; o.bly = o.y; o.blT = BLINK_T; o.x = o.tx; o.y = o.ty } // 閃現：直接到落點，不滑過去
+}
+const townPush = (p, ox, oy, r) => { const dx = p.x - ox, dy = (p.y - oy) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = r + 10; if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 } }
+// 村莊的碰撞（建築、樹、NPC、攤位、邊界）。只推位置，沒有其他副作用：衝刺會在同一幀分幾小步各算一次
+function townCollide(p) {
+    for (const o of TOWN_OBJ) if (o.t.r) townPush(p, o.x, o.y, o.t.r)
+    for (const a of ARCH_POSTS) townPush(p, a[0], a[1], 10)
+    if (wenOn()) townPush(p, WEN.x, WEN.y, 6)
+    for (const n of NPCS) if (npcOn(n)) townPush(p, n.x, n.y, 6)
+    if (STALL.on) for (const o of STALL.rows) if (Math.abs(p.x - o.x) <= 130 && Math.abs(p.y - o.y) <= 130) townPush(p, o.x, o.y, STALL_R)
+    p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
+}
 function updateTown(dt) {
     if (XMAS) XMAS.townTick(dt)
     if (WBOSS) WBOSS.townTick(dt)
@@ -15607,8 +15646,15 @@ function updateTown(dt) {
     let mx = 0, my = 0, l = 0
     if (!townBusy()) [mx, my, l] = readMove()
     p.moving = l > 0.05
-    if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my); p.x += mx * 178 * dt; p.y += my * 178 * dt }
-    const push = (ox, oy, r) => { const dx = p.x - ox, dy = (p.y - oy) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = r + 10; if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 } }
+    if (p.moving) { p.fa = Math.atan2(my, mx); p.dir = dirOf(mx, my) }
+    if (p.dashCd > 0) p.dashCd -= dt
+    if (p.blT > 0) p.blT -= dt
+    if (p.dashT > 0 && !p.blk) { // 翻滾／瞬步：固定方向；每步最多 8 px 並各算一次碰撞，掉幀時也不會穿過 NPC、路燈
+        const d = DASH_V * Math.min(dt, p.dashT), n = Math.max(1, Math.ceil(d / 8))
+        for (let i = 0; i < n; i++) { p.x += p.dvx * d / n; p.y += p.dvy * d / n; if (i < n - 1) townCollide(p) }
+    } else if (p.moving) { p.x += mx * 178 * dt; p.y += my * 178 * dt }
+    if (p.dashT > 0) p.dashT = townBusy() ? 0 : p.dashT - dt
+    const push = (ox, oy, r) => townPush(p, ox, oy, r)
     for (const o of TOWN_OBJ) if (o.t.r) push(o.x, o.y, o.t.r)
     for (const a of ARCH_POSTS) push(a[0], a[1], 10)
     if (wenOn()) { updateWen(dt); push(WEN.x, WEN.y, 6) }
@@ -15618,6 +15664,8 @@ function updateTown(dt) {
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
     for (const o of NET.others.values()) {
         o.at += dt; if (o.sayT > 0) o.sayT -= dt
+        if (o.dashT > 0) o.dashT -= dt
+        if (o.blT > 0) o.blT -= dt
         const dx = o.tx - o.x, dy = o.ty - o.y, d2 = dx * dx + dy * dy
         if (d2 > 160000) { o.x = o.tx; o.y = o.ty } else { const k = Math.min(1, dt * 9); o.x += dx * k; o.y += dy * k }
         o.walk = o.moving || d2 > 16
@@ -16144,7 +16192,7 @@ function renderTown() {
             const walk = o.k === 0 ? o.moving : o.walk
             const hs = o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin)
             if (o.afk) ctx.globalAlpha = 0.5 // 暫離（背景、斷線寬限中）：半透明、站著不動
-            try { DYEC = o.k === 0 ? dyeMine() : o.skin ? 0 : dyeOkOf(o); drawHero(hs, walk && !o.afk, o.dir, o.at, o.x, o.y); DYEC = 0; if (!o.afk) awTownDraw(o, awFast, hs, walk) } catch (e) { DYEC = 0 // 一個人畫不出來只少畫他，不能讓後面的玩家、夜色、名字都停止繪製
+            try { DYEC = o.k === 0 ? dyeMine() : o.skin ? 0 : dyeOkOf(o); if (o.blT > 0 && !(awFast && o.k === 4)) drawFx('portal', (1 - o.blT / BLINK_T) * (FXD.portal[3] - 0.01), o.blx, o.bly - 34, 0.75); drawHero(hs, walk && !o.afk, o.dir, o.at, o.x, o.y, o.afk ? 0 : o.dashT); DYEC = 0; if (!o.afk) awTownDraw(o, awFast, hs, walk) } catch (e) { DYEC = 0 // 一個人畫不出來只少畫他，不能讓後面的玩家、夜色、名字都停止繪製
                 ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-Tp * z)); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
                 const k = 'hero|' + hs + '|' + String(e && e.message); if (!AWV.err.has(k) && AWV.err.size < 20) { AWV.err.add(k); errLog(e, k) }
             }
@@ -17870,7 +17918,7 @@ $('#btnEndless').onclick = () => { G.endless = true; state = 'play'; show('#over
 // 翻滾鍵（2026-12-19 封測回饋：iPhone 15 橫向點不到）：觸控直接聽按鈕自己的 touchstart（另一根手指正按著搖桿時，
 // iOS 不一定把第二根手指轉成 pointerdown），滑鼠、觸控筆走 pointerdown；兩個都到的話同一下只算一次。點擊範圍見 style.css 的 #btnDash::before。
 let dashTap = 0
-const dashGo = () => { const n = performance.now(); if (n - dashTap < 250) return; dashTap = n; dash() }
+const dashGo = () => { const n = performance.now(); if (n - dashTap < 250) return; dashTap = n; if (state === 'town') townDash(); else dash() }
 const dashPress = (e) => { if (e.cancelable) e.preventDefault(); dashGo() }
 $('#btnDash').addEventListener('touchstart', dashPress, { passive: false })
 $('#btnDash').addEventListener('pointerdown', dashPress)
@@ -17914,7 +17962,9 @@ window.addEventListener('keydown', (e) => {
         else if (townBusy()) { if (jobOpen()) { if (e.code === 'KeyK') closeJob() } else if (mailOpen()) { if (e.code === 'KeyL') closeMail() } else if (expOpen()) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') expPick(EX.dgi - 1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') expPick(EX.dgi + 1) } else if (e.code === 'Enter') { show('#shop', false); show('#info', false) } }
         else if (e.code === 'KeyK' && jobOn()) openJob()
         else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('#chatIn').focus() }
-        else if (e.code === 'KeyE' || e.code === 'Space') interact()
+        else if (e.code === 'Space') { if (!townDash()) interact() } // 移動中＝衝刺；站著＝和 NPC 互動
+        else if (e.code === 'ShiftLeft') townDash()
+        else if (e.code === 'KeyE') interact()
         else if (e.code === 'KeyN') openNews()
         else if (e.code === 'KeyL' && mailOn()) openMail()
         else if (e.code === 'KeyF' && FR && FR.on()) FR.open()
@@ -17970,7 +18020,8 @@ const flD = () => clamp(2 * joyR() + 20, 60, 100)
 function flPut(t, x, y) { FL.i = (FL.i + 1) & 15; FL.t[FL.i] = t; FL.x[FL.i] = x; FL.y[FL.i] = y; if (FL.n < 16) FL.n++ }
 function flickChk(now) {
     flPut(now, joy.x, joy.y)
-    if (state !== 'play' || !G || G.demo || (save.set && save.set.flick === false) || now < FL.gap) return
+    const tw = state === 'town' // 村莊也能甩動衝刺（同一組判定）
+    if (!(tw || (state === 'play' && G && !G.demo)) || (save.set && save.set.flick === false) || now < FL.gap) return
     const R = joyR()
     let k = FL.i, ok = false, bx = 0, by = 0
     for (let j = 1; j < FL.n; j++) { // 往回找：時間窗內符合條件的起點
@@ -17983,6 +18034,7 @@ function flickChk(now) {
     }
     if (!ok || Math.hypot(joy.x - joy.ox, joy.y - joy.oy) < R) return
     FL.n = 0; FL.gap = now + FL_GAP; flPut(now, joy.x, joy.y)
+    if (tw) { townDash(Math.atan2(by, bx)); return }
     const p = G.p; if (!p || p.dead || p.dashCd > 0) return
     p.fa = Math.atan2(by, bx); dash()
 }
@@ -17992,7 +18044,7 @@ cv.addEventListener('touchstart', (e) => {
     const ae = document.activeElement; if (ae && ae.tagName === 'INPUT') ae.blur()
     const t = e.changedTouches[0]
     // 戰鬥中一根手指按著搖桿時，另一根手指點一下戰場＝翻滾（2026-12-19 封測回饋：手機不必伸到右下角找按鈕，直向、橫向都一樣）
-    if (joy.on && joy.touch) { if (state === 'play' && t && t.identifier !== joy.id) dashGo(); return }
+    if (joy.on && joy.touch) { if ((state === 'play' || state === 'town') && t && t.identifier !== joy.id) dashGo(); return } // 村莊也一樣（2026-12-23）
     if (!joyOK() || joy.on) return // 第二根手指不搶走搖桿（過期的搖桿已在上面的 touchSync 被清掉）
     joyStart(t.identifier, t.clientX, t.clientY, true)
 }, { passive: true })
@@ -19428,7 +19480,8 @@ function drawSprFx(f) {
     ctx.globalAlpha = 1
 }
 // 城鎮與戰鬥共用：依職業畫出待機／行走
-function drawHero(spr, walk, dir, at, x, y) {
+function drawHero(spr, walk, dir, at, x, y, dash = 0) { // dash：村莊衝刺剩下的秒數（播翻滾／閃現動作，和戰鬥同一組圖）
+    if (dash > 0) { const n = nfOf(spr, 'roll'); drawSpr(spr, 'roll', dir, clamp(Math.floor((1 - dash / DASH_T) * n), 0, n - 1), x, y); return }
     const act = walk ? 'walk' : 'idle', n = nfOf(spr, act), fr = Math.floor(at * (walk ? 10 * n / 6 : n * 1.25)) % n
     drawSpr(spr, act, dir, fr, x, y)
 }
@@ -19751,7 +19804,7 @@ function awTownDraw(o, fast, spr, walk) {
     else if (!fast) { const c = awOkOf(o); if (c) d = { lv: Math.floor(c / 10), q: c % 10 } }
     if (!d) { o.awF = 0; return }
     const sd = SPR[spr]; if (!sd) return
-    const act = walk ? 'walk' : 'idle', n = nfOf(spr, act), fr = Math.floor(o.at * (walk ? 10 * n / 6 : n * 1.25)) % n, ok = AWK_WP[spr] && !sd.split && ATL[spr]
+    const roll = o.dashT > 0, act = roll ? 'roll' : walk ? 'walk' : 'idle', n = nfOf(spr, act), fr = roll ? clamp(Math.floor((1 - o.dashT / DASH_T) * n), 0, n - 1) : Math.floor(o.at * (walk ? 10 * n / 6 : n * 1.25)) % n, ok = AWK_WP[spr] && !sd.split && ATL[spr] && (!roll || spr === 'mage' || spr === 'archmage' || spr === 'warlock') // 翻滾：只有法師系量過逐格的武器位置（同 drawPlayer），其他職業翻滾時光淡出
     if (o.awO === undefined) o.awO = Math.random() * 3 // 每個人的流光節奏錯開
     awWpn(o, ok ? spr : null, ok ? sprIdx(spr, act, o.dir, fr) : -1, o.x - sd.ax * sd.s, o.y - sd.ay * sd.s, sd.s, d.lv, d.q, o.k === 0 ? clsOf(save.cls) : clsAt(o.cls), performance.now() / 1000, o.k === 0 ? 1 : 2)
 }
@@ -22416,7 +22469,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）
