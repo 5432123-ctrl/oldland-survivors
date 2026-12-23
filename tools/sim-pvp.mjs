@@ -119,7 +119,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
             for (const T of TIERS) { const r = sameTier(T); for (const c in r.W) { W[c] = (W[c] || 0) + r.W[c] / r.G[c]; G[c] = (G[c] || 0) + 1 } }
             console.log = quiet; md = ''
             let line = ''
-            for (const c of P.CLSK) { const wr = W[c] / G[c], k = Math.max(-0.3, Math.min(0.3, 0.5 - wr)); cx[c][0] = Math.round(Math.max(0.75, Math.min(1.35, cx[c][0] * (1 + 0.5 * k))) * 100) / 100; cx[c][1] = Math.round(Math.max(0.85, Math.min(1.2, cx[c][1] * (1 + 0.25 * k))) * 100) / 100; line += c.slice(0, 5) + ' ' + (wr * 100).toFixed(0) + '  ' }
+            for (const c of P.CLSK) { const wr = W[c] / G[c], k = Math.max(-0.3, Math.min(0.3, 0.5 - wr)); cx[c][0] = Math.round(Math.max(0.7, Math.min(1.45, cx[c][0] * (1 + 0.5 * k))) * 100) / 100; cx[c][1] = Math.round(Math.max(0.82, Math.min(1.25, cx[c][1] * (1 + 0.25 * k))) * 100) / 100; line += c.slice(0, 5) + ' ' + (wr * 100).toFixed(0) + '  ' }
             console.log('#' + it + '  ' + line)
         }
         console.log(JSON.stringify(cx))
