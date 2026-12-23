@@ -267,7 +267,7 @@
         function ready() {
             const G = E.G; if (B.lvInit) return; B.lvInit = true
             for (let i = 0; i < GROW && !G.sgMax; i++) { const list = E.rollChoices(); if (!list.length) { G.sgMax = 1; break } G.p.lvl++; let b = 0, bv = -1; list.forEach((ch, j) => { const q = (ch.q | 0) + (ch.lv ? 0.5 : 0); if (q > bv) { bv = q; b = j } }); if (E.cardApply(list[b])) { G.p.maxHp += 3; G.p.hp = Math.min(G.p.maxHp, G.p.hp + 3) } }
-            G.lvlQueue = 0; G.sgMax = 1; G.p.hp = G.p.maxHp
+            G.lvlQueue = 0; G.sgMax = 1; G.p.hp = 0; G.p.hp = G.p.maxHp /* 進場補滿：先歸零再設定，不算治療（多人戰鬥的治療量是原本的 40%） */
             tip('出征配置的技能已全部就緒——聽到鐘聲的提示，就去敲響平安夜的鐘', 5)
         }
         function key() { }

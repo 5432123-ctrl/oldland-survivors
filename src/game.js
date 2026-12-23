@@ -113,7 +113,7 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
     tfc: 'items/tfcards.png?v=4', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot2.png?v=3', bchest: 'items/bchest.png?v=1', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
-    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcDepot: 'npc/tiger.png',
+    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcArena: 'npc/garde.png', npcDepot: 'npc/tiger.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
@@ -407,7 +407,7 @@ let ac = null, master = null
 const LOWP = { on: false, q: false, stop: false }
 const sfxBuf = {}, sfxLast = {}
 const SFX = ['hit', 'sword-fight', 'hurt-man', 'death-man', 'monster-death', 'monster-landing', 'heavy-slash', 'roll']
-const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon', xb: 'xb-santa', fbattle: 'forge-battle', fboss: 'forge-boss', xmas: 'xmas-town' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
+const BGM = { menu: 'lonely-wandering', battle: 'start-fight', boss: 'scent-danger', soul: 'soul-bgm', wb: 'wb-dragon', pvp: 'arena-duel', xb: 'xb-santa', fbattle: 'forge-battle', fboss: 'forge-boss', xmas: 'xmas-town' } // wb：世界 BOSS 戰場內（集結到結算）循環播放的專屬音樂（2026-12-20 創辦人指定「Dragon's Desperation」） // soul：招魂師介面的情境音樂（打開招魂師才載入）
 const bgmEl = {}; let bgmNow = null
 // v1.13.1 音訊：遊戲音訊全關（靜音，或音樂與音效音量都是 0）時，不建立、不恢復音訊環境，背景音樂不播，不去搶手機的播放權（不打斷玩家自己的音樂）。
 //   Beta 曾把 navigator.audioSession 設成 ambient（和其他 App 的音樂混播），但 ambient 會跟著 iPhone 的靜音開關：靜音模式下遊戲音樂與音效全部消失、
@@ -3251,7 +3251,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.22.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.23.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3751,6 +3751,7 @@ function beamPreview() {
 // ───────────────────────── game state ─────────────────────────
 let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立（它需要的函式都定義好之後）
 let HUNTLP = null // 自動狩獵低耗能模式與背景續打（src/huntlp.js）
+let PVP = null // 競技場與稱號收藏（src/pvp.js）：同樣在這支的最後面才建立；沒載到＝村莊沒有競技場管理員
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
 let G = null, state = 'menu', loaded = false
@@ -4517,7 +4518,7 @@ function updateKnight(dt) {
         if (p.bub <= 0 && gwOf('guard').sig) { // 聖盾反震
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 170 * st.area, t: 0, life: 0.4, s: 1, g: 2 }); sprFx('shock', p.x, p.y - 28, 0.45, { s: 1.3, f1: 12 })
             aoe(p.x, p.y, 170 * st.area, 30 + p.pl * 2, 340)
-            const h = Math.round(p.maxHp * 0.08); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true)
+            const h0 = p.hp; p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.08)); const h = Math.round(p.hp - h0); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true)
             G.shake = Math.max(G.shake, 5); tone(300, 0.25, 'sine', 0.09, 500)
         }
     }
@@ -4657,7 +4658,7 @@ function knightWeapons() {
     if (lv && cd.guard <= 0) {
         const dur = 5 + g.t
         cd.guard = Math.max(dur + 2, 12 * gC(g) * cdm * (1 - 0.04 * J('guard_m'))); p.bub = dur
-        if (g.h && p.hp < p.maxHp) { const h = Math.max(1, Math.round(p.maxHp * g.h / 100)); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a') }
+        if (g.h && p.hp < p.maxHp) { const h0 = p.hp; p.hp = Math.min(p.maxHp, p.hp + Math.max(1, Math.round(p.maxHp * g.h / 100))); const h = Math.max(1, Math.round(p.hp - h0)); addNum(p.x, p.y - 60, '+' + h, '#6aff8a') }
         if (g.gx) { G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 150 * st.area, t: 0, life: 0.4, s: 1, g: 2 }); aoe(p.x, p.y, 150 * st.area, 20 + p.pl * 1.5, 300, (e) => { if (!e.d.boss) e.freeze = Math.max(e.freeze, 1.5) }) } // 聖域展開
         G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 70, t: 0, life: 0.35, s: 1, g: 2, fol: 1 }); tone(700, 0.2, 'sine', 0.07, 500)
     }
@@ -4748,7 +4749,18 @@ const advPerm = () => 0.01 * J('pp_oath') + 0.012 * J('dp_abyss') + 0.01 * J('ar
 const advZ = () => 1 + 0.03 * J('pp_zeal') // 聖騎士「熱誠」：二轉技能傷害
 const fxS = (key, R) => R / (FXD[key][0] / 2) // 讓特效圖的半寬剛好等於 R 的縮放
 const ellIn = (e, x, y, R) => { const dx = e.x - x, dy = (e.y - y) / 0.62; return dx * dx + dy * dy < (R + (e.r || 0)) ** 2 } // 地面橢圓範圍（和法陣特效的透視一致）
-function advHeal(v, show) { const p = G.p; if (p.dead || !(v > 0)) return 0; const h = Math.min(v, p.maxHp - p.hp); p.hp += h; if (show && h >= 1) addNum(p.x, p.y - 60, '+' + Math.round(h), '#6aff8a', h >= 8); return h }
+// 多人戰鬥（四人團本、世界 BOSS、活動世界王）的治療量：原本的 40%（2026-12-23 創辦人決定；單人副本不變）。
+//   做法：多人戰鬥裡玩家的生命值只要「增加」，增加的量就乘上 MP_HEAL——技能治療、吸血、回復、隊友的治療全部一起算，不會漏掉某一招。
+//   不算治療的：倒地被救起／復活（當下生命是 0）、藥水（玩家買的消耗品，照原本的量；HXB 標記）。
+const MP_HEAL = 0.4
+let HXB = 0 // > 0：這一次寫入生命值不縮減（藥水、已經先縮減過的 advHeal）
+const mpHx = () => (G && G.raid ? MP_HEAL : 1)
+function mpHealOn(p) {
+    if (p._hx) return; let hp = p.hp
+    Object.defineProperty(p, '_hx', { value: 1, enumerable: false })
+    Object.defineProperty(p, 'hp', { enumerable: true, configurable: true, get: () => hp, set(v) { if (v > hp && hp > 0 && !HXB && !p.dead && G && G.raid && G.p === p) v = hp + (v - hp) * MP_HEAL; hp = v } })
+}
+function advHeal(v, show) { const p = G.p; if (p.dead || !(v > 0)) return 0; v *= mpHx(); const h = Math.min(v, p.maxHp - p.hp); HXB++; p.hp += h; HXB--; if (show && h >= 1) addNum(p.x, p.y - 60, '+' + Math.round(h), '#6aff8a', h >= 8); return h }
 const bleed = (e, d, t) => { e.bleed = Math.max(e.bleed || 0, t); e.bleedD = Math.max(e.bleedD || 0, d) }
 // 噬血（闇騎士）：所有吸血都從同一個「每秒回復額度」扣——打得再快、怪再多，回復量都有上限，不會變成無限續航
 function dkLeech(v) { if (!(v > 0) || !(G.ls > 0)) return 0; const h = Math.min(v, G.ls); G.ls -= h; return advHeal(h) }
@@ -7280,7 +7292,7 @@ function parryCounter() {
     tone(2600, 0.07, 'square', 0.05, -500); tone(3600, 0.05, 'sine', 0.04, -900, 0.03) // 清脆的金屬碰撞聲
     let heal = 0.02 * J('parry_b'); if (g.sig) { heal += 0.06; G.zenT = 4 } // 明鏡止水
     if (g.gx) for (const k in G.cd) if (k !== 'parry' && G.cd[k] > 0) G.cd[k] = Math.max(0, G.cd[k] - 2) // 後之先
-    if (heal) { const h = Math.round(p.maxHp * heal); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 80, '+' + h, '#6aff8a') }
+    if (heal) { const h0 = p.hp; p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * heal)); const h = Math.round(p.hp - h0); addNum(p.x, p.y - 80, '+' + h, '#6aff8a') }
     faceAtk(p, p.fa); sfx('sword-fight', 0.8, 0, 0.8); tone(1800, 0.12, 'triangle', 0.07, -900)
     skLink('parry') // 以靜制動（劍豪）
 }
@@ -10439,6 +10451,7 @@ function readMove() {
 }
 function updatePlayer(dt) {
     const p = G.p
+    if (G.raid && !p._hx) mpHealOn(p) // 多人戰鬥：治療量 40%
     if (p.dead) { p.dead += dt; if (p.dead > 1.6 && state === 'play' && !G.raid && !(RV && RV.offer())) gameOver(); return } // 團本：倒地後等隊友救援，不會直接結束。死亡復活（src/revive.js）：符合資格的單人場次先停在復活倒數，放棄／逾時才 gameOver
     const [mx, my, l] = readMove()
     p.moving = l > 0.05
@@ -10470,6 +10483,7 @@ function updatePlayer(dt) {
     $('#btnDash').classList.toggle('cd', p.dashCd > 0)
 }
 function dash() {
+    if (PVP && PVP.live()) { PVP.dodge(); return } // 競技場：閃避交給戰鬥核心（冷卻、方向都在那裡算）
     const p = G && G.p; if ((state !== 'play' && !(G && G.demo)) || !p || p.dead || p.dashCd > 0) return
     p.dashT = 0.3; p.dashCd = G.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
     if (G.vortex) { p.pullRes = 0.3 + VORTEX.res; if (p.pulled > 0) { addNum(p.x, p.y - 60, '掙脫', '#8fd0ff', true); tone(1200, 0.12, 'square', 0.05, 600) } }
@@ -12234,7 +12248,11 @@ const NPCS = [
       fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() },
     // 聖誕活動（src/xmas.js）：聖誕樹右邊的聖誕老人，活動開著（而且圖載好了）才出現。捐贈聖誕裝飾、聖誕點數兌換、聖誕寵物
     { id: 'santa', img: 'npcSanta', name: '聖誕老人', title: '聖誕活動', x: 1152, y: 570, fw: 80, fh: 92, ax: 40, ay: 88, nf: 8, s: 0.8, on: () => !!XMAS && XMAS.npc(), lines: () => XMAS_SAY, act: '🎁 聖誕老人：捐贈・兌換', fn: () => XMAS.open() }
+,
+    // 競技場管理員（src/pvp.js）：廣場東南側。非同步 PVP 的挑戰、排行榜、戰報與回放、稱號收藏、每週獎勵都在他這裡；功能開放的玩家才看得到
+    { id: 'arena', img: 'npcArena', name: '加爾德', title: '競技場管理員', x: 1512, y: 934, fw: 66, fh: 77, ax: 33, ay: 72, nf: 4, s: NPC_AS, on: () => !!PVP && PVP.show() && !!IMG.npcArena, lines: () => ARENA_SAY, act: '⚔ 加爾德：競技場', fn: () => PVP.open() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
+const ARENA_SAY = ['想知道自己有多強？上來打一場就知道了。', '排行榜不會說謊——只有贏的人能往上爬。', '每個禮拜結算一次，站得夠高的人有稱號可以拿。', '我年輕的時候，這座競技場的沙子都是我染紅的。']
 const npcOn = (n) => !n.on || n.on()
 const npcTop = (n) => (n.spr ? n.s * 98 : n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
 // 趣味 NPC「強悍哥 文老爸」（測試中，只有測試玩家看得到）：在中央廣場南側的草地上閒晃，停下來時隨機喊一句。沒有互動功能。
@@ -12283,7 +12301,7 @@ const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, 
 const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
 const RAID_SAY = ['一個人砍不倒的王，就找夥伴一起砍。', '哥布林王的首級，懸賞還掛著呢。', '湊齊人手再來找我，討伐團不收獨行俠。', '別只顧著揮劍——聽隊友的，看地上的記號。']
 const CV = { on: false, n: '', d: null, err: '', cache: new Map(), g: '', tapT: -1e9, tipHome: null } // 查看其他勇者（角色資訊）：見下面「查看其他勇者」
-const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen())
+const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (PVP && PVP.busy())
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -12353,6 +12371,7 @@ function netMsg(sub, bytes) {
         { const sf = FORMK[(a[20] | 0) - 1]; soulSeen(o, named && sf && SOUL_ROW[sf] != null && o.st === 0 ? sf : '', typeof a[21] === 'string' && /^[0-9a-f]{16}$/.test(a[21]) ? a[21] : '') }
         { const c = a[22] | 0; awSeen(o, named && o.st === 0 && /^1[025][0-5]$/.test(String(c)) ? c : 0, typeof a[23] === 'string' && /^[0-9a-f]{16}$/.test(a[23]) ? a[23] : '') }
         { const c = a[28] | 0; dyeSeen(o, named && c > 0 && c < 256 ? c : 0, typeof a[29] === 'string' && /^[0-9a-f]{16}$/.test(a[29]) ? a[29] : '') } // a[28]、a[29]：角色染色的配色代碼與展示憑證
+        if (PVP) PVP.seen(o, a) // a[30]、a[31]：佩戴的稱號與展示憑證（稱號收藏，src/pvp.js）
         fgxSeen(o, a[24], first) // a[24]：鐵匠鋪強化的頭頂特效代碼
         ttSeen(o, named && o.st === 0 && typeof a[25] === 'string' && /^[0-9a-f]{16}$/.test(a[25]) ? a[25] : '') // a[25]：王者稱號的展示憑證（伺服器核對後才顯示）
     } else if (sub === 'c') {
@@ -12364,13 +12383,14 @@ function netTick(dt) {
     if (!NET.c) return
     const now = performance.now()
     socTick(now)
+    if (PVP && state === 'town') PVP.seenTick()
     LOBBY.prune(NET.others, now, othVid) // 暫離：安靜 9 秒或收到暫離就顯示 💤，最後一次收到位置的 60 秒後才清掉；同一個帳號重新整理後只留新的
     if (!NET.c.online || (state !== 'town' && state !== 'create' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over' && state !== 'chest' && state !== 'wheel' && state !== 'revive')) return
     NET.acc += dt
     const inTown = state === 'town' || state === 'watch' || state === 'create', p = T.p // 觀戰的人仍算在城鎮裡
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown))))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...(PVP && inTown ? PVP.pkt : (t) => t)(dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown)))))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
@@ -15391,7 +15411,7 @@ function potTick(dt) {
     for (const k of POTK) {
         const s = P.set[k]; if (!s[0] || pct > s[1] || P.have[k] - P.used[k] <= 0) continue
         const h = POT.heal[k], fx = POT_FX[k]
-        P.used[k]++; P.cd = POT.cd; p.hp = Math.min(p.maxHp, p.hp + h)
+        P.used[k]++; P.cd = POT.cd; HXB++; p.hp = Math.min(p.maxHp, p.hp + h); HXB-- // 藥水不受多人戰鬥的治療縮減影響
         addNum(p.x, p.y - 62, '+' + h, fx[1])
         sprFx(fx[0], p.x, p.y - 26, 0.5, { fol: 1, oy: -26, s: 2 }); tone(fx[2], 0.11, 'sine', 0.035, 180)
         potHud(); return
@@ -15524,6 +15544,7 @@ function enterTown(fromBattle) {
     if (RAID) RAID.town()
     if (WBOSS) WBOSS.town()
     if (RV) RV.town() // 死亡復活：在城鎮讀一次這一站的規則（戰鬥中不讀）
+    if (PVP) PVP.town() // 競技場與稱號：進城讀一次開放狀態與自己佩戴的稱號（戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(); v101Hud(); setTimeout(runRecover, 1500); refTry()
@@ -16137,6 +16158,7 @@ function renderTown() {
         const r = (o.k === 0 || o.k === 4) && ttFor(o), x = sx(o.x), y = sy(o.y - 70)
         tagText(o.k === 0 ? save.name : o.afk ? '💤 ' + o.name : o.name, x, y, o.afk ? '#a9a39a' : r && r.k === 'all' ? '#ffe39a' : o.k === 0 ? '#9bd8ff' : '#fff', 13)
         if (r) ttDraw(r, x, y - 16, ttT) // 王者稱號：名字上方
+        if (PVP && (o.k === 0 || o.k === 4)) PVP.titleDraw(o, x, y - (r ? 36 : 18)) // 佩戴的稱號（稱號收藏）：再上面一行
     }
     if (STALL.on) stallTags(drawList, sx, sy, true)
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
@@ -17850,6 +17872,7 @@ window.addEventListener('keydown', (e) => {
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && BC.on) { e.preventDefault(); $('#bchatIn').focus(); return } // 聊天開著但輸入欄收起了：Enter 回到輸入欄
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && (state === 'play' || state === 'watch' || (state === 'pause' && !$('#pause').classList.contains('hidden'))) && bchatOk()) { e.preventDefault(); openBattleChat(); return }
     keys[e.code] = true
+    if (PVP && PVP.live()) { PVP.key(e); if (e.code === 'KeyM') setMute(!save.mute); if (e.code.startsWith('Arrow')) e.preventDefault(); return } // 競技場戰鬥／回放中：只有移動、閃避、離開回放
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
     if (BC.on && (e.code === 'Escape' || e.code === 'KeyP')) return // 戰鬥聊天開著：Esc／P 不關聊天、不切換暫停（只有「回到戰鬥」會）
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
@@ -17863,6 +17886,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Enter' && state === 'menu' && townBusy() === false) { if (newLogin()) lgEnter(); else oldStart() }
     else if (state === 'town' && !e.repeat) {
         if (e.code === 'Escape' && STALL.place) { if (!STALL.busy) stallPlaceEnd(true) }
+        else if (e.code === 'Escape' && PVP && PVP.isOpen()) PVP.close()
         else if (e.code === 'Escape' && CV.on) cvClose() // 角色資訊在最上層：先關它（下面的勇者榜、團本視窗留著）
         else if ((e.code === 'Escape' || e.code === 'KeyF') && FR && FR.isOpen()) FR.close()
         else if (e.code === 'Escape') { if (!townBusy() && (GW.bag || GW.eq)) { GW.bag = GW.eq = false; hideTip(); renderGear() } if (jobOpen()) closeJob(); else if (RAID && RAID.isOpen()) RAID.close(); else if (expOpen()) closeExp(); else if (forgeOpen()) closeForge(); else if (depotOpen()) closeDepot(); else if (gshopOpen()) closeGShop(); else if (stallOpen()) closeStall(); else if (mailOpen()) closeMail(); else { show('#shop', false); show('#info', false) } }
@@ -17888,7 +17912,7 @@ window.addEventListener('keyup', (e) => { keys[e.code] = false })
 // 搖桿那根手指不在名單上就立刻放開；滑鼠／觸控筆則走 pointer 事件並補上 window 層級與 lostpointercapture 的保險。
 let touchMode = false
 const hasTouch = 'ontouchstart' in window
-const joyOK = () => state === 'play' || (state === 'town' && !townBusy())
+const joyOK = () => state === 'play' || (state === 'town' && (!townBusy() || (!!PVP && PVP.live() && !PVP.isOpen())))
 function joyStart(id, x, y, touch) { joy.on = true; joy.touch = touch; joy.id = id; joy.ox = joy.x = x; joy.oy = joy.y = y; FL.n = 0; if (touch) flPut(performance.now(), x, y) }
 function joyStop() { joy.on = false; joy.id = -1 }
 // 手機直向的搖桿（2026-12-19 封測回饋：直向左右空間窄，搖桿的移動幅度太小）：推滿只要 34px（橫向 46）、死區 5px（橫向 8），
@@ -17974,7 +17998,7 @@ window.addEventListener('pagehide', () => { joyStop(); ckSave() })
 window.addEventListener('keydown', () => { touchMode = false }, true)
 // 擋掉會打斷遊戲的瀏覽器手勢：下拉重新整理、邊緣滑動、雙指縮放（iOS 會進分頁總覽）、雙擊放大
 // 例外名單裡的元素要自己能點：觸控的 touchstart／touchend 被取消時，手機瀏覽器不會產生 click（團本選卡曾因此在手機上點不動，只能等時間到自動選）
-const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards, #vcd, #vcp, #chud')) e.preventDefault() }
+const stopGesture = (e) => { if (e.cancelable && !e.target.closest('.box, .panel, button, input, #chatLog, .win, #tip, #create, #raidCards, #vcd, #vcp, #chud, #arBar, #arEnd, #arDash, #arQuit')) e.preventDefault() }
 for (const t of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(t, stopGesture, { passive: false })
 for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false })
 document.addEventListener('dblclick', (e) => e.preventDefault())
@@ -18554,6 +18578,201 @@ const TG_COL = ['255,60,30', '90,190,255', '120,230,110', '190,110,255', '255,17
 let TG_HATCH = null
 function tgHatch() { if (TG_HATCH) return TG_HATCH; const cv = document.createElement('canvas'); cv.width = cv.height = 20; const x = cv.getContext('2d'); x.strokeStyle = 'rgba(255,196,70,0.5)'; x.lineWidth = 6; x.beginPath(); for (let i = -20; i <= 40; i += 20) { x.moveTo(i, 20); x.lineTo(i + 20, 0) } x.stroke(); return (TG_HATCH = ctx.createPattern(cv, 'repeat')) }
 const ITEM_SZ = { coin: 24, scroll: 40, chest: 52, stone: 30, gear: 34, bchest: 72 }
+// 特效的繪製分層（從 render 拆出來，內容不變）：副本、觀戰與競技場共用同一份——競技場把 G 換成自己的舞台後呼叫（見 PVPFX）
+function fxGroundDraw() {
+    for (const f of G.fx) {
+        const k = f.t / f.life, c4f = C4FX[f.type]
+        if (c4f) { c4f(f, k); continue } // 第四章的地面特效（C4FX）
+        if (f.type === 'fire') { // 烈火斬：實際範圍的火圈／火海
+            const a = Math.min(1, f.t * 6) * Math.min(1, (f.life - f.t) * 2.5), gt = G.t, n = Math.round(f.R / 8)
+            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = a
+            const g = ctx.createRadialGradient(0, 0, f.R * 0.15, 0, 0, f.R); g.addColorStop(0, 'rgba(255,120,30,0.12)'); g.addColorStop(0.75, 'rgba(255,90,20,0.36)'); g.addColorStop(1, 'rgba(255,60,0,0)')
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
+            ctx.strokeStyle = 'rgba(255,200,90,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.94, 0, TAU); ctx.stroke(); ctx.restore()
+            ctx.globalCompositeOperation = 'lighter'
+            for (let i = 0; i < n; i++) { // 邊緣的火舌
+                const an = (i / n) * TAU, fx = f.x + Math.cos(an) * f.R * 0.9, fy = f.y + Math.sin(an) * f.R * 0.63
+                const hh = (11 + hash(i, 3, 5) * 13) * (0.7 + 0.3 * Math.sin(gt * 9 + i * 2.1))
+                ctx.fillStyle = `rgba(255,${130 + (i % 3) * 40},40,${0.6 * a})`
+                ctx.beginPath(); ctx.moveTo(fx - 5, fy); ctx.quadraticCurveTo(fx - 2, fy - hh * 0.5, fx + Math.sin(gt * 7 + i) * 3, fy - hh); ctx.quadraticCurveTo(fx + 3, fy - hh * 0.5, fx + 5, fy); ctx.fill()
+            }
+            ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1
+        } else if (f.type === 'gslash') { // 超巨斬：地面的裂痕
+            const reach = f.len * Math.min(1, k * 3.2), sd = f.len | 0
+            ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.globalAlpha = 1 - k * k; ctx.lineJoin = 'round'
+            ctx.beginPath(); ctx.moveTo(20, 0)
+            for (let i = 1; i <= 9; i++) ctx.lineTo(20 + (reach - 20) * i / 9, i < 9 ? (hash(i, 9, sd) - 0.5) * f.wid * 0.6 : 0)
+            ctx.strokeStyle = 'rgba(20,12,4,0.8)'; ctx.lineWidth = 8; ctx.stroke(); ctx.strokeStyle = 'rgba(255,215,90,0.9)'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore()
+        } else if (f.type === 'quake') {
+            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = 1 - k
+            ctx.fillStyle = 'rgba(255,120,60,0.5)'; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
+            ctx.strokeStyle = '#fff2c0'; ctx.lineWidth = 8 * (1 - k); ctx.beginPath(); ctx.arc(0, 0, f.R * (0.6 + k * 0.5), 0, TAU); ctx.stroke(); ctx.restore()
+        } else if (f.type === 'grock') { // 霸王擲石：從手上拋向落點（地上的影子＋石頭）
+            const ox = f.x - Math.cos(f.a) * f.len, oy = f.y - Math.sin(f.a) * f.len, x = ox + (f.x - ox) * k, y = oy + (f.y - oy) * k, hh = Math.sin(Math.PI * k) * 110
+            ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + (1 - k) * 70, 14, 6, 0, 0, TAU); ctx.fill()
+            ctx.fillStyle = '#7a6a58'; ctx.strokeStyle = '#1c140c'; ctx.lineWidth = 2; ctx.beginPath()
+            for (let i = 0; i < 7; i++) { const an = (i / 7) * TAU + k * 9, r = 12 + (i % 2) * 4; ctx.lineTo(x + Math.cos(an) * r, y - hh + Math.sin(an) * r) }
+            ctx.closePath(); ctx.fill(); ctx.stroke()
+        } else if (f.type === 'gquake' || f.type === 'gsweep' || f.type === 'gcrash') drawLordFx(f, k) // 霸王：落地裂痕、橫掃刀光、撞擊碎石
+        else if (f.type === 'kbolt') drawKbolt(f, k) // 王家弩砲、王劍的直線
+        else if (f.type === 'soulb') drawSoulBurst(f, k) // 亡魂爆發
+        else if (f.type === 'rain' || f.type === 'frostz' || f.type === 'rift') { // 箭雨的落點／寒霜地帶／次元裂隙：地面上的範圍
+            const a = Math.min(1, f.t * 5) * Math.min(1, (f.life - f.t) * 3), c = f.type === 'rain' ? '170,215,255' : f.type === 'frostz' ? '150,225,255' : '255,70,70'
+            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = a
+            const g = ctx.createRadialGradient(0, 0, f.R * 0.1, 0, 0, f.R); g.addColorStop(0, `rgba(${c},${f.type === 'rain' ? 0.06 : 0.3})`); g.addColorStop(0.8, `rgba(${c},${f.type === 'rain' ? 0.12 : 0.2})`); g.addColorStop(1, `rgba(${c},0)`)
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
+            ctx.strokeStyle = `rgba(${c},0.6)`; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -f.t * 40; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.96, 0, TAU); ctx.stroke(); ctx.setLineDash([])
+            if (f.type === 'rift') { // 裂隙：閃爍的十字裂痕
+                ctx.globalAlpha = a * (0.6 + 0.4 * Math.sin(f.t * 30)); ctx.strokeStyle = '#ffd0c8'; ctx.lineWidth = 3
+                for (const an of [0.7, -0.7]) { ctx.beginPath(); ctx.moveTo(-Math.cos(an) * f.R * 0.9, -Math.sin(an) * f.R * 0.9); ctx.lineTo(Math.cos(an) * f.R * 0.9, Math.sin(an) * f.R * 0.9); ctx.stroke() }
+            }
+            ctx.restore(); ctx.globalAlpha = 1
+        }
+    }
+}
+function fxAirLit() {
+    for (const f of G.fx) {
+        const k = f.t / f.life
+        if (f.type === 'slash') {
+            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.85); ctx.globalAlpha = 1 - k
+            const sweep = f.arc >= TAU ? TAU : f.arc, a0 = f.a - sweep / 2, a1 = a0 + sweep * Math.min(1, k * 2.2 + 0.35)
+            ctx.strokeStyle = '#4aa8ff'; ctx.lineWidth = f.R * 0.42; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.74, a0, a1); ctx.stroke()
+            ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = f.R * 0.1; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.92, a0, a1); ctx.stroke(); ctx.restore()
+        } else if (f.type === 'gslash') { // 超巨斬：沿直線衝出去的金色劍氣
+            const d = f.len * Math.min(1, k * 2.6), w = f.wid
+            ctx.save(); ctx.translate(f.x, f.y - 14); ctx.rotate(f.a)
+            ctx.globalAlpha = (1 - k) * 0.5; ctx.fillStyle = '#ffd766'; ctx.fillRect(10, -w * (1 - k), d, w * 2 * (1 - k))
+            ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff3c0'
+            ctx.beginPath(); ctx.moveTo(d - w * 0.9, -w * 1.3); ctx.quadraticCurveTo(d + w * 0.95, 0, d - w * 0.9, w * 1.3); ctx.quadraticCurveTo(d + w * 0.2, 0, d - w * 0.9, -w * 1.3); ctx.fill()
+            ctx.restore(); ctx.globalAlpha = 1
+        } else if (f.type === 'ring') { // 擴散（s > 0）或收縮（s < 0）的光環
+            const r = f.s < 0 ? f.R * (1 - k * 0.85) : f.R * (0.25 + 0.75 * k), col = ['120,220,255', '255,215,100', '170,205,255', '170,240,130', '255,120,100', '200,130,255'][f.g | 0] || '255,255,255'
+            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.72); ctx.globalAlpha = 1 - k
+            ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 10 * (1 - k) + 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke()
+            ctx.fillStyle = `rgba(${col},0.12)`; ctx.fill(); ctx.restore(); ctx.globalAlpha = 1
+        } else if (f.type === 'puff') { ctx.globalAlpha = 1 - k; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 8 + k * 18, 0, TAU); ctx.fill(); ctx.globalAlpha = 1 }
+        else if (f.type === 'cut') { // 武士的斬擊：細長的月牙劍光（g 0 緋紅／1 銀白）
+            const full = f.arc >= TAU, h = (full ? TAU : f.arc) / 2, a1 = -h + (full ? TAU : f.arc) * Math.min(1, k * 2.4 + 0.3), c = f.g ? ['#9fc0ff', '#f0f6ff'] : ['#ff5a4a', '#fff0e8']
+            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.85); ctx.rotate(f.a); ctx.globalAlpha = (1 - k) * 0.9; ctx.lineCap = 'round'
+            ctx.strokeStyle = c[0]; ctx.lineWidth = f.R * 0.2 * (1 - k * 0.6); ctx.beginPath(); ctx.arc(0, 0, f.R * 0.8, -h, a1); ctx.stroke()
+            ctx.strokeStyle = c[1]; ctx.lineWidth = Math.max(1.5, f.R * 0.05); ctx.beginPath(); ctx.arc(0, 0, f.R * 0.93, -h, a1); ctx.stroke()
+            ctx.lineCap = 'butt'; ctx.restore(); ctx.globalAlpha = 1
+        } else if (f.type === 'xslash' || f.type === 'iai') { // 十字斬／居合的一閃：兩端收尖的劍光
+            const cr = f.type === 'xslash', angs = cr ? [0.72, -0.72] : [f.a || 0]
+            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.8)
+            angs.forEach((an, i) => {
+                const kk = clamp((k - i * 0.16) / (1 - i * 0.16), 0, 1); if (k < i * 0.16) return
+                const L = f.R * 1.15 * Math.min(1, kk * 5), w = f.R * (cr ? 0.14 : 0.1) * (1 - kk)
+                ctx.save(); ctx.rotate(an); ctx.globalAlpha = 1 - kk * kk
+                ctx.fillStyle = cr ? '#ff5a4a' : '#8fd0ff'; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(0, -w * 2.2); ctx.lineTo(L, 0); ctx.lineTo(0, w * 2.2); ctx.closePath(); ctx.fill()
+                ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(0, -w); ctx.lineTo(L, 0); ctx.lineTo(0, w); ctx.closePath(); ctx.fill(); ctx.restore()
+            })
+            if (!cr) { ctx.globalAlpha = (1 - k) * 0.8; ctx.strokeStyle = '#dff2ff'; ctx.lineWidth = 3 * (1 - k) + 1; ctx.beginPath(); ctx.arc(0, 0, f.R * (0.9 + k * 0.12), 0, TAU); ctx.stroke() }
+            ctx.restore(); ctx.globalAlpha = 1
+        } else if (f.type === 'snipe') { // 貫穿狙擊：一道金白色的箭痕
+            const w = f.wid * (1 - k)
+            ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a)
+            const lg = ctx.createLinearGradient(0, 0, f.len, 0); lg.addColorStop(0, 'rgba(255,226,122,0)'); lg.addColorStop(0.15, 'rgba(255,226,122,0.8)'); lg.addColorStop(1, 'rgba(255,255,255,0.9)')
+            ctx.globalAlpha = 1 - k; ctx.fillStyle = lg; ctx.fillRect(0, -w, f.len, w * 2)
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(f.len * 0.1, -w * 0.3, f.len * 0.9, w * 0.6)
+            ctx.restore(); ctx.globalAlpha = 1
+        } else if (f.type === 'dline') { // 突刺／瞬步：沿路徑的殘光
+            const d = f.len * Math.min(1, k * 4), w = f.wid * (1 - k)
+            ctx.save(); ctx.translate(f.x, f.y - 22); ctx.rotate(f.a); ctx.globalAlpha = 1 - k
+            const lg = ctx.createLinearGradient(0, 0, d, 0); lg.addColorStop(0, 'rgba(200,170,255,0)'); lg.addColorStop(1, 'rgba(235,225,255,0.85)')
+            ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(0, -w * 0.5); ctx.lineTo(d, 0); ctx.lineTo(0, w * 0.5); ctx.closePath(); ctx.fill()
+            ctx.fillStyle = '#fff'; ctx.fillRect(d * 0.3, -1, d * 0.7, 2); ctx.restore(); ctx.globalAlpha = 1
+        }
+    }
+}
+function fxAirFlat() {
+    for (const f of G.fx) {
+        const k = f.t / f.life
+        if (f.type === 'rain') { // 箭雨：一支支落下的箭（位置由 seed 決定，觀戰端畫出來的也一樣）
+            const n = Math.round(f.R / (QL.lite ? 9 : 4.5)), a = Math.min(1, f.t * 5) * Math.min(1, (f.life - f.t) * 3), sd = f.seed | 0
+            ctx.lineCap = 'round'
+            for (let i = 0; i < n; i++) {
+                const q = f.t * 2.6 + hash(i, sd, 7), ph = q % 1, cyc = q | 0, rr = Math.sqrt(hash(i, cyc, 3 + sd)) * f.R, an = hash(i, cyc, 5 + sd) * TAU
+                const gx = f.x + Math.cos(an) * rr, gy = f.y + Math.sin(an) * rr * 0.7
+                if (ph < 0.75) {
+                    const h = (0.75 - ph) / 0.75 * 250, x = gx + h * 0.16, y = gy - h
+                    ctx.globalAlpha = a * Math.min(1, ph * 6); ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + 4, y - 24); ctx.lineTo(x, y); ctx.stroke()
+                    ctx.strokeStyle = '#eef4ff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 4, y - 24); ctx.lineTo(x, y); ctx.stroke()
+                } else {
+                    const k2 = (ph - 0.75) / 0.25
+                    ctx.globalAlpha = a * (1 - k2); ctx.strokeStyle = '#d8c08a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx + 2.5, gy - 15); ctx.lineTo(gx, gy); ctx.stroke()
+                    ctx.strokeStyle = 'rgba(220,235,255,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(gx, gy, 3 + k2 * 9, (3 + k2 * 9) * 0.5, 0, 0, TAU); ctx.stroke()
+                }
+            }
+            ctx.lineCap = 'butt'; ctx.globalAlpha = 1
+        } else if (f.type === 'aim') { // 貫穿狙擊蓄力：瞄準線
+            ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.globalAlpha = 0.25 + k * 0.6
+            ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 1.5 + k * 1.5; ctx.setLineDash([12, 7]); ctx.lineDashOffset = -f.t * 120; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(f.len, 0); ctx.stroke(); ctx.setLineDash([])
+            ctx.restore(); ctx.globalAlpha = 1
+        } else if (f.type === 'ghost' || (f.type === 'dline' && !f.s)) { // 武士的殘影（g = 朝向）
+            const spr = G.pvp && f.spr && SPR[f.spr] ? f.spr : G.C.spr === 'blader' ? 'blader' : G.C.spr, nfr = nfOf(spr, 'attack'); DYEC = (G.pvp ? f.dy : G.dye) | 0 // 競技場：殘影畫施放者自己的角色（f.spr／f.dy 只在競技場的舞台上認）
+            if (f.type === 'ghost') { ctx.globalAlpha = (1 - k) * 0.6; drawSpr(spr, 'attack', (f.g | 0) & 7, Math.min(nfr - 1, 2 + ((k * 4) | 0)), f.x, f.y) }
+            else for (let i = 1; i <= 4; i++) { const u = i / 4; if (k * 4 < u * 0.9) continue; ctx.globalAlpha = (1 - k) * (0.25 + u * 0.4); drawSpr(spr, 'attack', (f.g | 0) & 7, Math.min(nfr - 1, 1 + i), f.x + Math.cos(f.a) * f.len * u, f.y + Math.sin(f.a) * f.len * u) }
+            ctx.globalAlpha = 1; DYEC = 0
+        }
+    }
+}
+function fxAirSpr() {
+    const p = G.p
+    for (const f of G.fx) {
+        const k = f.t / f.life
+        if (f.type === 'spr') { if (!f.g && !(G.baDk > 0.05 && f.key[0] === 'b' && f.key[1] === '_')) drawSprFx(f) }
+        else if (f.type === 'btether') drawBTether(f)
+        else if (f.type === 'cloud') { ctx.globalAlpha = 0.88; drawFx('poison', k * 31, f.x, f.y + f.R * 0.3, f.R / 50); ctx.globalAlpha = 1 }
+        else if (f.type === 'hole') drawFx('hole', f.t < f.dur ? (f.t < 0.5 ? f.t * 10 : 5 + ((f.t - 0.5) * 10) % 12) : 17 + (f.t - f.dur) * 14, f.x, f.y - 10, f.R / 96)
+        else if (f.type === 'tether') { // 冥魂鎖鏈：巫妖王的杖頭 → 玩家胸口
+            const ax = f.x, ay = f.y - 96, bx = p.x, by = p.y - 24, dd = Math.hypot(bx - ax, by - ay)
+            ctx.globalAlpha = Math.min(1, (f.life - f.t) * 8); drawFx('chain', 5 + ((G.t * 14) | 0) % 13, ax, ay, dd / 226, 1.3, Math.atan2(by - ay, bx - ax)); ctx.globalAlpha = 1
+        }
+        else if (f.type === 'laser') drawFx('laser', 8 + k * 19, f.x, f.y, f.len / 248, clamp(f.wid / 13, 1, 2.6), f.a - 0.055)
+        else if (f.type === 'chain') {
+            for (let i = 1; i < f.pts.length; i++) {
+                const a = f.pts[i - 1], b = f.pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1])
+                drawFx('chain', 5 + ((k * 12 + i * 3) | 0) % 13, a[0], a[1], d / 226, 1.2, Math.atan2(b[1] - a[1], b[0] - a[0]))
+            }
+        }
+    }
+}
+function shotsDraw() {
+    for (const s of G.shots) {
+        if (s.type === 'orb') drawFx('orb', s.t * 14 % 8, s.x, s.y, s.aw ? 1.25 : 0.95)
+        else if (s.type === 'arrow' || s.type === 'farrow' || s.type === 'iarrow') { // 弓手的箭：一般／爆裂／寒霜
+            const c = s.ph ? ['196,170,255', '#f4efff'] : s.type === 'farrow' ? ['255,154,74', '#ffe0a0'] : s.type === 'iarrow' ? ['143,224,255', '#e8fbff'] : ['216,192,138', '#f6f2e2'], big = s.type !== 'arrow' || !!s.ph
+            ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx))
+            if (!arrowGrad) arrowGrad = {}; let lg = arrowGrad[c[0]]
+            if (!lg) { lg = arrowGrad[c[0]] = ctx.createLinearGradient(-52, 0, 0, 0); lg.addColorStop(0, `rgba(${c[0]},0)`); lg.addColorStop(1, `rgba(${c[0]},0.75)`) }
+            ctx.strokeStyle = lg; ctx.lineWidth = big ? 5 : 2.5; ctx.beginPath(); ctx.moveTo(-52, 0); ctx.lineTo(0, 0); ctx.stroke()
+            ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(9, 0); ctx.stroke()
+            ctx.strokeStyle = c[1]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(9, 0); ctx.stroke()
+            ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(7, -4.5); ctx.lineTo(7, 4.5); ctx.closePath(); ctx.fill()
+            if (big) { ctx.fillStyle = `rgba(${c[0]},0.55)`; ctx.beginPath(); ctx.arc(11, 0, 7 + Math.sin(G.t * 30) * 1.5, 0, TAU); ctx.fill() }
+            ctx.restore()
+        } else if (s.type === 'wave') { // 月牙劍氣
+            const r = s.r || 24
+            ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx)); ctx.globalCompositeOperation = 'lighter'
+            ctx.fillStyle = s.c ? 'rgba(255,205,90,0.75)' : 'rgba(255,90,74,0.75)'; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r * 1.25, -1.15, 1.15); ctx.quadraticCurveTo(r * 0.15, 0, -r * 0.5 + Math.cos(-1.15) * r * 1.25, Math.sin(-1.15) * r * 1.25); ctx.fill()
+            ctx.fillStyle = '#fff4ee'; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r * 1.22, -0.95, 0.95); ctx.quadraticCurveTo(r * 0.5, 0, -r * 0.5 + Math.cos(-0.95) * r * 1.22, Math.sin(-0.95) * r * 1.22); ctx.fill()
+            ctx.restore()
+        } else if (s.type === 'gale') { // 旋風箭：一圈圈往上疊的氣流
+            const r = s.r || 50, t = G.t
+            ctx.save(); ctx.lineCap = 'round'
+            ctx.fillStyle = 'rgba(170,240,200,0.14)'; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.6, 0, 0, TAU); ctx.fill()
+            for (let i = 0; i < 7; i++) {
+                const u = i / 6, rx = r * (0.28 + u * 0.62), cy = s.y - u * r * 1.5, cx = s.x + Math.sin(t * 7 + i * 1.3) * r * 0.1, a0 = t * (9 - u * 3) + i * 1.9
+                ctx.strokeStyle = `rgba(200,255,225,${0.75 - u * 0.4})`; ctx.lineWidth = 3.2 - u * 1.4
+                ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * 0.36, 0, a0, a0 + 2.6); ctx.stroke()
+                ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * 0.36, 0, a0 + Math.PI, a0 + Math.PI + 1.9); ctx.stroke()
+            }
+            ctx.restore()
+        } else if (s.type === 'sblade') { ctx.imageSmoothingEnabled = true; glowAt(ST.sblade, s.x, s.y, Math.atan2(s.vy, s.vx)); ctx.imageSmoothingEnabled = false } // 劍舞的飛劍
+        else if (s.type === 'bone') { ctx.imageSmoothingEnabled = true; glowAt(ST.bone, s.x, s.y, s.a); ctx.imageSmoothingEnabled = false }
+    }
+}
 function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.fillStyle = G ? G.df.bg : '#2c5a12'; ctx.fillRect(0, 0, cv.width, cv.height)
@@ -18616,55 +18835,7 @@ function render() {
         }
         ctx.restore()
     }
-    for (const f of G.fx) {
-        const k = f.t / f.life, c4f = C4FX[f.type]
-        if (c4f) { c4f(f, k); continue } // 第四章的地面特效（C4FX）
-        if (f.type === 'fire') { // 烈火斬：實際範圍的火圈／火海
-            const a = Math.min(1, f.t * 6) * Math.min(1, (f.life - f.t) * 2.5), gt = G.t, n = Math.round(f.R / 8)
-            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = a
-            const g = ctx.createRadialGradient(0, 0, f.R * 0.15, 0, 0, f.R); g.addColorStop(0, 'rgba(255,120,30,0.12)'); g.addColorStop(0.75, 'rgba(255,90,20,0.36)'); g.addColorStop(1, 'rgba(255,60,0,0)')
-            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
-            ctx.strokeStyle = 'rgba(255,200,90,0.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.94, 0, TAU); ctx.stroke(); ctx.restore()
-            ctx.globalCompositeOperation = 'lighter'
-            for (let i = 0; i < n; i++) { // 邊緣的火舌
-                const an = (i / n) * TAU, fx = f.x + Math.cos(an) * f.R * 0.9, fy = f.y + Math.sin(an) * f.R * 0.63
-                const hh = (11 + hash(i, 3, 5) * 13) * (0.7 + 0.3 * Math.sin(gt * 9 + i * 2.1))
-                ctx.fillStyle = `rgba(255,${130 + (i % 3) * 40},40,${0.6 * a})`
-                ctx.beginPath(); ctx.moveTo(fx - 5, fy); ctx.quadraticCurveTo(fx - 2, fy - hh * 0.5, fx + Math.sin(gt * 7 + i) * 3, fy - hh); ctx.quadraticCurveTo(fx + 3, fy - hh * 0.5, fx + 5, fy); ctx.fill()
-            }
-            ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1
-        } else if (f.type === 'gslash') { // 超巨斬：地面的裂痕
-            const reach = f.len * Math.min(1, k * 3.2), sd = f.len | 0
-            ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.globalAlpha = 1 - k * k; ctx.lineJoin = 'round'
-            ctx.beginPath(); ctx.moveTo(20, 0)
-            for (let i = 1; i <= 9; i++) ctx.lineTo(20 + (reach - 20) * i / 9, i < 9 ? (hash(i, 9, sd) - 0.5) * f.wid * 0.6 : 0)
-            ctx.strokeStyle = 'rgba(20,12,4,0.8)'; ctx.lineWidth = 8; ctx.stroke(); ctx.strokeStyle = 'rgba(255,215,90,0.9)'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore()
-        } else if (f.type === 'quake') {
-            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = 1 - k
-            ctx.fillStyle = 'rgba(255,120,60,0.5)'; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
-            ctx.strokeStyle = '#fff2c0'; ctx.lineWidth = 8 * (1 - k); ctx.beginPath(); ctx.arc(0, 0, f.R * (0.6 + k * 0.5), 0, TAU); ctx.stroke(); ctx.restore()
-        } else if (f.type === 'grock') { // 霸王擲石：從手上拋向落點（地上的影子＋石頭）
-            const ox = f.x - Math.cos(f.a) * f.len, oy = f.y - Math.sin(f.a) * f.len, x = ox + (f.x - ox) * k, y = oy + (f.y - oy) * k, hh = Math.sin(Math.PI * k) * 110
-            ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + (1 - k) * 70, 14, 6, 0, 0, TAU); ctx.fill()
-            ctx.fillStyle = '#7a6a58'; ctx.strokeStyle = '#1c140c'; ctx.lineWidth = 2; ctx.beginPath()
-            for (let i = 0; i < 7; i++) { const an = (i / 7) * TAU + k * 9, r = 12 + (i % 2) * 4; ctx.lineTo(x + Math.cos(an) * r, y - hh + Math.sin(an) * r) }
-            ctx.closePath(); ctx.fill(); ctx.stroke()
-        } else if (f.type === 'gquake' || f.type === 'gsweep' || f.type === 'gcrash') drawLordFx(f, k) // 霸王：落地裂痕、橫掃刀光、撞擊碎石
-        else if (f.type === 'kbolt') drawKbolt(f, k) // 王家弩砲、王劍的直線
-        else if (f.type === 'soulb') drawSoulBurst(f, k) // 亡魂爆發
-        else if (f.type === 'rain' || f.type === 'frostz' || f.type === 'rift') { // 箭雨的落點／寒霜地帶／次元裂隙：地面上的範圍
-            const a = Math.min(1, f.t * 5) * Math.min(1, (f.life - f.t) * 3), c = f.type === 'rain' ? '170,215,255' : f.type === 'frostz' ? '150,225,255' : '255,70,70'
-            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.7); ctx.globalAlpha = a
-            const g = ctx.createRadialGradient(0, 0, f.R * 0.1, 0, 0, f.R); g.addColorStop(0, `rgba(${c},${f.type === 'rain' ? 0.06 : 0.3})`); g.addColorStop(0.8, `rgba(${c},${f.type === 'rain' ? 0.12 : 0.2})`); g.addColorStop(1, `rgba(${c},0)`)
-            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, f.R, 0, TAU); ctx.fill()
-            ctx.strokeStyle = `rgba(${c},0.6)`; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -f.t * 40; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.96, 0, TAU); ctx.stroke(); ctx.setLineDash([])
-            if (f.type === 'rift') { // 裂隙：閃爍的十字裂痕
-                ctx.globalAlpha = a * (0.6 + 0.4 * Math.sin(f.t * 30)); ctx.strokeStyle = '#ffd0c8'; ctx.lineWidth = 3
-                for (const an of [0.7, -0.7]) { ctx.beginPath(); ctx.moveTo(-Math.cos(an) * f.R * 0.9, -Math.sin(an) * f.R * 0.9); ctx.lineTo(Math.cos(an) * f.R * 0.9, Math.sin(an) * f.R * 0.9); ctx.stroke() }
-            }
-            ctx.restore(); ctx.globalAlpha = 1
-        }
-    }
+    fxGroundDraw()
     if (G.bc === 'mage' && !G.C.ult && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
     if (G.bc === 'swordsman' && G.C.ult) skGround(L, T, z) // 武士二轉：能量技與「滅」的世界轉暗（地面）、殺氣的地面光
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
@@ -18821,92 +18992,11 @@ function render() {
             ctx.fillStyle = `rgba(255,225,130,${0.8 * (1 - ph)})`; ctx.fillRect(p.x + Math.sin(i * 2.3) * 22 + Math.sin(G.t * 3 + i) * 3, p.y - 6 - ph * 62, 2.5, 4)
         }
     }
-    for (const f of G.fx) {
-        const k = f.t / f.life
-        if (f.type === 'slash') {
-            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.85); ctx.globalAlpha = 1 - k
-            const sweep = f.arc >= TAU ? TAU : f.arc, a0 = f.a - sweep / 2, a1 = a0 + sweep * Math.min(1, k * 2.2 + 0.35)
-            ctx.strokeStyle = '#4aa8ff'; ctx.lineWidth = f.R * 0.42; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.74, a0, a1); ctx.stroke()
-            ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = f.R * 0.1; ctx.beginPath(); ctx.arc(0, 0, f.R * 0.92, a0, a1); ctx.stroke(); ctx.restore()
-        } else if (f.type === 'gslash') { // 超巨斬：沿直線衝出去的金色劍氣
-            const d = f.len * Math.min(1, k * 2.6), w = f.wid
-            ctx.save(); ctx.translate(f.x, f.y - 14); ctx.rotate(f.a)
-            ctx.globalAlpha = (1 - k) * 0.5; ctx.fillStyle = '#ffd766'; ctx.fillRect(10, -w * (1 - k), d, w * 2 * (1 - k))
-            ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff3c0'
-            ctx.beginPath(); ctx.moveTo(d - w * 0.9, -w * 1.3); ctx.quadraticCurveTo(d + w * 0.95, 0, d - w * 0.9, w * 1.3); ctx.quadraticCurveTo(d + w * 0.2, 0, d - w * 0.9, -w * 1.3); ctx.fill()
-            ctx.restore(); ctx.globalAlpha = 1
-        } else if (f.type === 'ring') { // 擴散（s > 0）或收縮（s < 0）的光環
-            const r = f.s < 0 ? f.R * (1 - k * 0.85) : f.R * (0.25 + 0.75 * k), col = ['120,220,255', '255,215,100', '170,205,255', '170,240,130', '255,120,100', '200,130,255'][f.g | 0] || '255,255,255'
-            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.72); ctx.globalAlpha = 1 - k
-            ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 10 * (1 - k) + 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke()
-            ctx.fillStyle = `rgba(${col},0.12)`; ctx.fill(); ctx.restore(); ctx.globalAlpha = 1
-        } else if (f.type === 'puff') { ctx.globalAlpha = 1 - k; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 8 + k * 18, 0, TAU); ctx.fill(); ctx.globalAlpha = 1 }
-        else if (f.type === 'cut') { // 武士的斬擊：細長的月牙劍光（g 0 緋紅／1 銀白）
-            const full = f.arc >= TAU, h = (full ? TAU : f.arc) / 2, a1 = -h + (full ? TAU : f.arc) * Math.min(1, k * 2.4 + 0.3), c = f.g ? ['#9fc0ff', '#f0f6ff'] : ['#ff5a4a', '#fff0e8']
-            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.85); ctx.rotate(f.a); ctx.globalAlpha = (1 - k) * 0.9; ctx.lineCap = 'round'
-            ctx.strokeStyle = c[0]; ctx.lineWidth = f.R * 0.2 * (1 - k * 0.6); ctx.beginPath(); ctx.arc(0, 0, f.R * 0.8, -h, a1); ctx.stroke()
-            ctx.strokeStyle = c[1]; ctx.lineWidth = Math.max(1.5, f.R * 0.05); ctx.beginPath(); ctx.arc(0, 0, f.R * 0.93, -h, a1); ctx.stroke()
-            ctx.lineCap = 'butt'; ctx.restore(); ctx.globalAlpha = 1
-        } else if (f.type === 'xslash' || f.type === 'iai') { // 十字斬／居合的一閃：兩端收尖的劍光
-            const cr = f.type === 'xslash', angs = cr ? [0.72, -0.72] : [f.a || 0]
-            ctx.save(); ctx.translate(f.x, f.y); ctx.scale(1, 0.8)
-            angs.forEach((an, i) => {
-                const kk = clamp((k - i * 0.16) / (1 - i * 0.16), 0, 1); if (k < i * 0.16) return
-                const L = f.R * 1.15 * Math.min(1, kk * 5), w = f.R * (cr ? 0.14 : 0.1) * (1 - kk)
-                ctx.save(); ctx.rotate(an); ctx.globalAlpha = 1 - kk * kk
-                ctx.fillStyle = cr ? '#ff5a4a' : '#8fd0ff'; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(0, -w * 2.2); ctx.lineTo(L, 0); ctx.lineTo(0, w * 2.2); ctx.closePath(); ctx.fill()
-                ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(0, -w); ctx.lineTo(L, 0); ctx.lineTo(0, w); ctx.closePath(); ctx.fill(); ctx.restore()
-            })
-            if (!cr) { ctx.globalAlpha = (1 - k) * 0.8; ctx.strokeStyle = '#dff2ff'; ctx.lineWidth = 3 * (1 - k) + 1; ctx.beginPath(); ctx.arc(0, 0, f.R * (0.9 + k * 0.12), 0, TAU); ctx.stroke() }
-            ctx.restore(); ctx.globalAlpha = 1
-        } else if (f.type === 'snipe') { // 貫穿狙擊：一道金白色的箭痕
-            const w = f.wid * (1 - k)
-            ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a)
-            const lg = ctx.createLinearGradient(0, 0, f.len, 0); lg.addColorStop(0, 'rgba(255,226,122,0)'); lg.addColorStop(0.15, 'rgba(255,226,122,0.8)'); lg.addColorStop(1, 'rgba(255,255,255,0.9)')
-            ctx.globalAlpha = 1 - k; ctx.fillStyle = lg; ctx.fillRect(0, -w, f.len, w * 2)
-            ctx.fillStyle = '#ffffff'; ctx.fillRect(f.len * 0.1, -w * 0.3, f.len * 0.9, w * 0.6)
-            ctx.restore(); ctx.globalAlpha = 1
-        } else if (f.type === 'dline') { // 突刺／瞬步：沿路徑的殘光
-            const d = f.len * Math.min(1, k * 4), w = f.wid * (1 - k)
-            ctx.save(); ctx.translate(f.x, f.y - 22); ctx.rotate(f.a); ctx.globalAlpha = 1 - k
-            const lg = ctx.createLinearGradient(0, 0, d, 0); lg.addColorStop(0, 'rgba(200,170,255,0)'); lg.addColorStop(1, 'rgba(235,225,255,0.85)')
-            ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(0, -w * 0.5); ctx.lineTo(d, 0); ctx.lineTo(0, w * 0.5); ctx.closePath(); ctx.fill()
-            ctx.fillStyle = '#fff'; ctx.fillRect(d * 0.3, -1, d * 0.7, 2); ctx.restore(); ctx.globalAlpha = 1
-        }
-    }
+    fxAirLit()
     if (G.awD && G.awX && G.awX.length) awAtkDraw(G.p) // 高階強化覺醒：出手瞬間的刀光／劍氣（畫在一般特效之上）
     ctx.globalCompositeOperation = 'source-over'
     // 弓手／武士：不用加亮混色的特效
-    for (const f of G.fx) {
-        const k = f.t / f.life
-        if (f.type === 'rain') { // 箭雨：一支支落下的箭（位置由 seed 決定，觀戰端畫出來的也一樣）
-            const n = Math.round(f.R / (QL.lite ? 9 : 4.5)), a = Math.min(1, f.t * 5) * Math.min(1, (f.life - f.t) * 3), sd = f.seed | 0
-            ctx.lineCap = 'round'
-            for (let i = 0; i < n; i++) {
-                const q = f.t * 2.6 + hash(i, sd, 7), ph = q % 1, cyc = q | 0, rr = Math.sqrt(hash(i, cyc, 3 + sd)) * f.R, an = hash(i, cyc, 5 + sd) * TAU
-                const gx = f.x + Math.cos(an) * rr, gy = f.y + Math.sin(an) * rr * 0.7
-                if (ph < 0.75) {
-                    const h = (0.75 - ph) / 0.75 * 250, x = gx + h * 0.16, y = gy - h
-                    ctx.globalAlpha = a * Math.min(1, ph * 6); ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + 4, y - 24); ctx.lineTo(x, y); ctx.stroke()
-                    ctx.strokeStyle = '#eef4ff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 4, y - 24); ctx.lineTo(x, y); ctx.stroke()
-                } else {
-                    const k2 = (ph - 0.75) / 0.25
-                    ctx.globalAlpha = a * (1 - k2); ctx.strokeStyle = '#d8c08a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx + 2.5, gy - 15); ctx.lineTo(gx, gy); ctx.stroke()
-                    ctx.strokeStyle = 'rgba(220,235,255,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(gx, gy, 3 + k2 * 9, (3 + k2 * 9) * 0.5, 0, 0, TAU); ctx.stroke()
-                }
-            }
-            ctx.lineCap = 'butt'; ctx.globalAlpha = 1
-        } else if (f.type === 'aim') { // 貫穿狙擊蓄力：瞄準線
-            ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a); ctx.globalAlpha = 0.25 + k * 0.6
-            ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 1.5 + k * 1.5; ctx.setLineDash([12, 7]); ctx.lineDashOffset = -f.t * 120; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(f.len, 0); ctx.stroke(); ctx.setLineDash([])
-            ctx.restore(); ctx.globalAlpha = 1
-        } else if (f.type === 'ghost' || (f.type === 'dline' && !f.s)) { // 武士的殘影（g = 朝向）
-            const spr = G.C.spr === 'blader' ? 'blader' : G.C.spr, nfr = nfOf(spr, 'attack'); DYEC = G.dye | 0
-            if (f.type === 'ghost') { ctx.globalAlpha = (1 - k) * 0.6; drawSpr(spr, 'attack', (f.g | 0) & 7, Math.min(nfr - 1, 2 + ((k * 4) | 0)), f.x, f.y) }
-            else for (let i = 1; i <= 4; i++) { const u = i / 4; if (k * 4 < u * 0.9) continue; ctx.globalAlpha = (1 - k) * (0.25 + u * 0.4); drawSpr(spr, 'attack', (f.g | 0) & 7, Math.min(nfr - 1, 1 + i), f.x + Math.cos(f.a) * f.len * u, f.y + Math.sin(f.a) * f.len * u) }
-            ctx.globalAlpha = 1; DYEC = 0
-        }
-    }
+    fxAirFlat()
     if (G.danceT > 0 && !p.dead) { // 劍舞：環繞角色的靈劍
         const n = G.danceN, a = Math.min(1, G.danceT * 2)
         for (let i = 0; i < n; i++) {
@@ -18916,57 +19006,8 @@ function render() {
         }
         ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false
     }
-    for (const f of G.fx) {
-        const k = f.t / f.life
-        if (f.type === 'spr') { if (!f.g && !(G.baDk > 0.05 && f.key[0] === 'b' && f.key[1] === '_')) drawSprFx(f) }
-        else if (f.type === 'btether') drawBTether(f)
-        else if (f.type === 'cloud') { ctx.globalAlpha = 0.88; drawFx('poison', k * 31, f.x, f.y + f.R * 0.3, f.R / 50); ctx.globalAlpha = 1 }
-        else if (f.type === 'hole') drawFx('hole', f.t < f.dur ? (f.t < 0.5 ? f.t * 10 : 5 + ((f.t - 0.5) * 10) % 12) : 17 + (f.t - f.dur) * 14, f.x, f.y - 10, f.R / 96)
-        else if (f.type === 'tether') { // 冥魂鎖鏈：巫妖王的杖頭 → 玩家胸口
-            const ax = f.x, ay = f.y - 96, bx = p.x, by = p.y - 24, dd = Math.hypot(bx - ax, by - ay)
-            ctx.globalAlpha = Math.min(1, (f.life - f.t) * 8); drawFx('chain', 5 + ((G.t * 14) | 0) % 13, ax, ay, dd / 226, 1.3, Math.atan2(by - ay, bx - ax)); ctx.globalAlpha = 1
-        }
-        else if (f.type === 'laser') drawFx('laser', 8 + k * 19, f.x, f.y, f.len / 248, clamp(f.wid / 13, 1, 2.6), f.a - 0.055)
-        else if (f.type === 'chain') {
-            for (let i = 1; i < f.pts.length; i++) {
-                const a = f.pts[i - 1], b = f.pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1])
-                drawFx('chain', 5 + ((k * 12 + i * 3) | 0) % 13, a[0], a[1], d / 226, 1.2, Math.atan2(b[1] - a[1], b[0] - a[0]))
-            }
-        }
-    }
-    for (const s of G.shots) {
-        if (s.type === 'orb') drawFx('orb', s.t * 14 % 8, s.x, s.y, s.aw ? 1.25 : 0.95)
-        else if (s.type === 'arrow' || s.type === 'farrow' || s.type === 'iarrow') { // 弓手的箭：一般／爆裂／寒霜
-            const c = s.ph ? ['196,170,255', '#f4efff'] : s.type === 'farrow' ? ['255,154,74', '#ffe0a0'] : s.type === 'iarrow' ? ['143,224,255', '#e8fbff'] : ['216,192,138', '#f6f2e2'], big = s.type !== 'arrow' || !!s.ph
-            ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx))
-            if (!arrowGrad) arrowGrad = {}; let lg = arrowGrad[c[0]]
-            if (!lg) { lg = arrowGrad[c[0]] = ctx.createLinearGradient(-52, 0, 0, 0); lg.addColorStop(0, `rgba(${c[0]},0)`); lg.addColorStop(1, `rgba(${c[0]},0.75)`) }
-            ctx.strokeStyle = lg; ctx.lineWidth = big ? 5 : 2.5; ctx.beginPath(); ctx.moveTo(-52, 0); ctx.lineTo(0, 0); ctx.stroke()
-            ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(9, 0); ctx.stroke()
-            ctx.strokeStyle = c[1]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(9, 0); ctx.stroke()
-            ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(7, -4.5); ctx.lineTo(7, 4.5); ctx.closePath(); ctx.fill()
-            if (big) { ctx.fillStyle = `rgba(${c[0]},0.55)`; ctx.beginPath(); ctx.arc(11, 0, 7 + Math.sin(G.t * 30) * 1.5, 0, TAU); ctx.fill() }
-            ctx.restore()
-        } else if (s.type === 'wave') { // 月牙劍氣
-            const r = s.r || 24
-            ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx)); ctx.globalCompositeOperation = 'lighter'
-            ctx.fillStyle = s.c ? 'rgba(255,205,90,0.75)' : 'rgba(255,90,74,0.75)'; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r * 1.25, -1.15, 1.15); ctx.quadraticCurveTo(r * 0.15, 0, -r * 0.5 + Math.cos(-1.15) * r * 1.25, Math.sin(-1.15) * r * 1.25); ctx.fill()
-            ctx.fillStyle = '#fff4ee'; ctx.beginPath(); ctx.arc(-r * 0.5, 0, r * 1.22, -0.95, 0.95); ctx.quadraticCurveTo(r * 0.5, 0, -r * 0.5 + Math.cos(-0.95) * r * 1.22, Math.sin(-0.95) * r * 1.22); ctx.fill()
-            ctx.restore()
-        } else if (s.type === 'gale') { // 旋風箭：一圈圈往上疊的氣流
-            const r = s.r || 50, t = G.t
-            ctx.save(); ctx.lineCap = 'round'
-            ctx.fillStyle = 'rgba(170,240,200,0.14)'; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.6, 0, 0, TAU); ctx.fill()
-            for (let i = 0; i < 7; i++) {
-                const u = i / 6, rx = r * (0.28 + u * 0.62), cy = s.y - u * r * 1.5, cx = s.x + Math.sin(t * 7 + i * 1.3) * r * 0.1, a0 = t * (9 - u * 3) + i * 1.9
-                ctx.strokeStyle = `rgba(200,255,225,${0.75 - u * 0.4})`; ctx.lineWidth = 3.2 - u * 1.4
-                ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * 0.36, 0, a0, a0 + 2.6); ctx.stroke()
-                ctx.beginPath(); ctx.ellipse(cx, cy, rx, rx * 0.36, 0, a0 + Math.PI, a0 + Math.PI + 1.9); ctx.stroke()
-            }
-            ctx.restore()
-        } else if (s.type === 'sblade') { ctx.imageSmoothingEnabled = true; glowAt(ST.sblade, s.x, s.y, Math.atan2(s.vy, s.vx)); ctx.imageSmoothingEnabled = false } // 劍舞的飛劍
-        else if (s.type === 'bone') { ctx.imageSmoothingEnabled = true; glowAt(ST.bone, s.x, s.y, s.a); ctx.imageSmoothingEnabled = false }
-    }
+    fxAirSpr()
+    shotsDraw()
     for (const s of G.eshots) {
         if (s.type === 'soul') { drawFx('lsoul', (G.t * 12) % 8, s.x, s.y, (s.r || 10) / 10, (s.r || 10) / 10, s.a); continue }
         if (s.type === 'arc') { // 哥布林法師的奧術飛彈：紫色光球＋拖尾
@@ -21665,7 +21706,7 @@ async function rsPoll() {
 //   維護結束：線上有新版就自動存檔並更新；伺服器要求的版本比這一頁新就等新版上線（rsOutdated）；否則關閉維護畫面。
 //   v1.18.2 之前的用戶端：伺服器在停機維護時 mode 也回 emergency，舊版顯示緊急維護畫面（一樣擋住）。
 const OPS = { mode: 'normal', emg: false, maint: null, pause: [], msg: '' }
-const OPS_FEAT = { dungeon: '出征', raid: '團本', market: '玩家市場', enhance: '強化', shop: '商店', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職', voice: '語音', chat: '聊天', hunt: '自動狩獵' }
+const OPS_FEAT = { dungeon: '出征', raid: '團本', market: '玩家市場', enhance: '強化', shop: '商店', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職', voice: '語音', chat: '聊天', hunt: '自動狩獵', pvp: '競技場' }
 const opsWhy = () => OPS.maint && !OPS.emg ? '伺服器停機維護中，暫時無法進行遊戲操作。' : OPS.mode === 'emergency' ? '伺服器緊急維護中，暫時無法進行遊戲操作。' : (OPS.pause.length ? '暫停中：' + OPS.pause.map((p) => OPS_FEAT[p] || (String(p).startsWith('dg:') ? '部分副本入場' : p)).join('、') + '。' : '這項功能暫停中。') + (OPS.msg ? OPS.msg : '請稍後再試。')
 function opsApply(o) {
     if (!o || typeof o !== 'object') return
@@ -22231,11 +22272,11 @@ function frame(now) {
         if ((state === 'play' || state === 'watch') && !document.hidden) qlTick(raw)
         if (state === 'play') { update(dt); ckTick(dt) }
         else if (state === 'create') crTick(dt, now)
-        else if (state === 'town') updateTown(dt)
+        else if (state === 'town') { if (PVP && PVP.live()) PVP.tick(); else updateTown(dt) }
         else if (state === 'watch') { try { updateWatch(dt) } catch (e) { console.warn('watch', e); watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
         { const nd = Math.min(1, raw / 1000); netTick(nd); specTick(nd) } // 連線用真實經過時間：手機掉幀（dt 被夾在 0.05）時心跳與快照節奏才不會變慢
         if (DN.test && state !== 'town') dnTestUI() // 測試鈕：離開村莊就收起來
-        if (state === 'town') renderTown()
+        if (state === 'town') { if (PVP && PVP.live()) PVP.draw(); else renderTown() }
         else if (state === 'menu' && LG.hero) lgDrawHero(now)
         else if (state === 'watch') { try { render() } catch (e) { console.warn('watch render', e); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
         else if (state !== 'menu') { render(); if (state === 'create' && RIT.on) ritDraw(); else if (G && G.ngc && !G.ngNoDraw) { try { ngDraw() } catch (e) { G.ngNoDraw = true; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; console.warn('ngDraw', e) } } }
@@ -22383,6 +22424,84 @@ if (window.OL_XMAS) try {
         get state() { return state }, get bgmNow() { return bgmNow }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get ZOOM() { return ZOOM }, get G() { return G }, get save() { return save } })
     window.__game.XMAS = XMAS
 } catch (e) { console.warn('xmas', e); XMAS = null }
+// 競技場的技能特效橋接：競技場不重畫一套特效，而是把副本用的特效物件（G.fx／G.shots）、特效圖頁、繪製分層與音效原封不動拿來用。
+//   做法：競技場有自己的「舞台」（和 G 同形狀的小物件）；產生或繪製特效時暫時把 G 換成舞台、做完立刻換回來（PVPFX.use）。
+//   舞台上的特效全部標 mir（只畫、不結算）：競技場的傷害與判定只在 src/pvpcore.js，這裡不會碰到任何副本的戰鬥狀態。
+//   哪一招放哪些特效寫在 src/pvp.js 的 SKIN 表（照各職業在副本裡的施放程式逐招對出來的）。
+const PVPFX = {
+    mk: () => ({ pvp: 1, fx: [], shots: [], eshots: [], telegraphs: [], pending: [], nums: [], t: 0, shake: 0, baDk: 0, baVig: 0, baFlash: 0, dye: 0, C: { spr: 'knight' }, p: { x: 0, y: 0, dir: 0, dead: false } }),
+    errs: {}, // 特效程式出錯：只記錄、不影響戰鬥（每種錯誤記一次）
+    use(S, fn) { const g0 = G; G = S; try { return fn() } catch (e) { const m = String((e && e.message) || e); if (!PVPFX.errs[m] && Object.keys(PVPFX.errs).length < 20) { PVPFX.errs[m] = String((e && e.stack) || '').split('\n')[1] || ''; console.warn('pvpfx', e) } } finally { G = g0; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' } },
+    // 每幀：時間前進、會飛的圖片特效移動、跟著角色的特效（at＝[x, y] 的來源）、到期移除。沒有任何判定
+    step(S, dt) {
+        S.t += dt
+        for (let i = S.pending.length - 1; i >= 0; i--) { const q = S.pending[i]; q.t -= dt; if (q.t <= 0) { S.pending.splice(i, 1); PVPFX.use(S, q.fn) } }
+        for (let i = S.fx.length - 1; i >= 0; i--) {
+            const f = S.fx[i]; f.t += dt
+            if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt }
+            if (f.at) { f.x = f.at.x + (f.ox || 0); f.y = f.at.y + (f.oy || 0) }
+            if (f.to) { const bx = f.to.x, by = f.to.y - 26; f.a = Math.atan2(by - f.y, bx - f.x); f.len = Math.hypot(bx - f.x, by - f.y) } // 連到對手身上的鎖鏈
+            if (f.t >= f.life) S.fx.splice(i, 1)
+        }
+        for (let i = S.shots.length - 1; i >= 0; i--) { const s = S.shots[i]; s.t += dt; if (s.gone) S.shots.splice(i, 1) }
+        if (S.fx.length > 220) S.fx.splice(0, S.fx.length - 220)
+    },
+    // 競技場的命中判定是畫面上的正圓／扇形（不像副本的地面特效有透視壓扁），所以這裡把「代表範圍」的特效還原成正圓（sq），
+    //   整圈的刀光裁成實際的扇形（f.clip = { x, y, a, ha, R }）：只改競技場怎麼畫，副本的畫法與戰鬥判定都不動
+    sq(f) {
+        const t = f.type
+        if (f.rd === 0) return 1
+        if (t === 'fire' || t === 'quake' || t === 'rain' || t === 'frostz' || t === 'rift') return 1 / 0.7
+        if (t === 'ring') return 1 / 0.72
+        if (t === 'slash' || t === 'cut') return 1 / 0.85
+        if (t === 'xslash' || t === 'iai') return 1 / 0.8
+        if (t === 'spr' && f.g && f.rd !== undefined) return f.rd // 地面法陣：由技能對應表指定（圖的長寬比各不相同）
+        if (t === 'spr' && f.g && FXD[f.key]) { const d = FXD[f.key], r = d[1] / d[0]; if (r >= 0.5 && r <= 0.86 && Math.abs(d[5] - d[1] / 2) < d[1] * 0.12) return Math.min(1.6, 1 / r) } // 置中的橢圓地面圖：拉回正圓
+        return 1
+    },
+    layers(S, fns) { // fns：[[繪製函式, 是否加亮]…]；需要還原或裁切的特效一個一個畫，其他照副本整批畫
+        PVPFX.use(S, () => {
+            const all = G.fx, plain = [], spec = []
+            for (const f of all) (f.clip || PVPFX.sq(f) !== 1 ? spec : plain).push(f)
+            try {
+                G.fx = plain
+                for (const [fn, lit] of fns) { ctx.globalCompositeOperation = lit ? 'lighter' : 'source-over'; fn() }
+                const one = [null]; G.fx = one
+                for (const f of spec) {
+                    const k = PVPFX.sq(f), c = f.clip; one[0] = f
+                    ctx.save()
+                    if (c) { ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.arc(c.x, c.y, c.R, c.a - c.ha, c.a + c.ha); ctx.closePath(); ctx.clip() }
+                    if (k !== 1) { ctx.translate(0, f.y); ctx.scale(1, k); ctx.translate(0, -f.y) }
+                    for (const [fn, lit] of fns) { ctx.globalCompositeOperation = lit ? 'lighter' : 'source-over'; fn() }
+                    ctx.restore()
+                }
+            } finally { G.fx = all }
+        })
+    },
+    ground(S) { PVPFX.layers(S, [[PVPFX._g, 0]]) },
+    _g() { fxGroundDraw(); for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f) },
+    air(S) { PVPFX.layers(S, [[fxAirLit, 1], [fxAirFlat, 0], [fxAirSpr, 0]]); PVPFX.use(S, shotsDraw) },
+    // 騎士的整套施法動作圖（烈火斬／超巨斬／金身／迴旋斬）：和副本同一份圖；圖還沒載好回傳 false（先畫一般動作）
+    kskN: (name) => (KSK[name] ? KSK[name].n : 0), kskDur: (name) => (KSK[name] && KSK[name].dur) || 0,
+    ksk(name, kc, kr, x, y, gold) { const ks = KSK[name], a = ks && ATL[ks.img]; if (!a) return false; if (!PG[a.g]) { want(a.g); return false } heroCell(ks.img, kr * a.cols + kc, x - ks.ax, y - ks.ay, gold); return true },
+    hero(key, act, dir, fr, x, y, gold) { const d = SPR[key]; if (!d) return; const k = d.split ? key + '_' + act : key, a = ATL[k]; if (!a) return; heroCell(k, ((d.split ? 0 : ROW[act]) + dir) * a.cols + fr, x - d.ax * d.s, y - d.ay * d.s, gold, d.s) }, // 金身：整個人染成金色（副本的 heroBlit）
+    // 離開競技場：放掉自己職業以外的二轉特效圖頁（解碼後每組 5～27 MB）
+    free() { const own = ADV_KIT[clsOf(save.cls)] ? ADV_KIT[clsOf(save.cls)].fx : null; for (const g in PG) if (g.startsWith('fx_') && g !== own) drop([g]) },
+    spr: (key, x, y, life, o) => (FXD[key] ? sprFx(key, x, y, life, o) : null), has: (key) => !!FXD[key], S: (key, R) => fxS(key, R), R: (key) => fxR(key), sfx, tone,
+    glow: (k, x, y, rot) => { const im = k === 'sblade' ? ST.sblade : ST.blade; if (!im) return; ctx.imageSmoothingEnabled = true; glowAt(im, x, y, rot); ctx.imageSmoothingEnabled = false },
+    draw: (key, fr, x, y, sx, sy, rot) => { if (!FXD[key]) return; if (!atlOk('fx_' + key)) { want(ATL['fx_' + key].g); return } drawFx(key, fr, x, y, sx, sy, rot) }
+}
+// 競技場與稱號收藏（src/pvp.js、src/pvpcore.js，排在這支前面載入）。沒載到＝PVP 是 null，所有掛鉤都不動作
+if (window.OL_ARENA && window.OL_PVP) try {
+    PVP = window.OL_ARENA({ fx: PVPFX, beta: BETA, hash, ctx, $, FONT, CLASSES, sprOf, nfOf, drawSpr, dirOf, rrect, readMove, joyStop, drawJoy, tone, playBgm, townBgm, gearToast, hideTip, hasTouch, esc: fgEsc, wait: fgWait,
+        dyeSet: (c) => { DYEC = c | 0 }, skName: (k) => (WEAPONS[k] && WEAPONS[k].name) || '', bgmKey: () => 'pvp', netDirty: () => { NET.acc = 9 }, layout: (w) => { w.style.zoom = 1; w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3) },
+        // 把某個職業的站立圖畫到別的畫布（對手卡片）；圖還沒下載好回傳 false（會自動開始下載）
+        heroTo: (c, cls, skin, dy, x, y, sc) => { if (!CLASSES[cls]) return true; const spr = sprOf(cls, skin), d = SPR[spr]; if (!d) return true; const k = d.split ? spr + '_idle' : spr; if (!ATL[k]) return true; DYEC = skin ? 0 : dy | 0; let ok = false; try { ok = blit(c, k, sprIdx(spr, 'idle', 0, 0), x - d.ax * d.s * sc, y - d.ay * d.s * sc, d.s * sc) } finally { DYEC = 0 } return ok },
+        kingTitle: () => { const r = ttFor({ k: 0 }); return r && TITLES[r.k] ? TITLES[r.k].n : '' },
+        rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
+        get state() { return state }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get save() { return save } })
+    window.__game.PVP = PVP
+} catch (e) { console.warn('pvp', e); PVP = null }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, nbp: { on: () => NBP.on && !!NBP.st, got: nbpGot, open: openNbp }, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 })()

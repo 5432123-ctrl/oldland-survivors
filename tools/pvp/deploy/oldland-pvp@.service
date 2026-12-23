@@ -1,0 +1,21 @@
+# 競技場驗證服務（tools/pvp/README.md）。一個環境一個實例：oldland-pvp@beta（Beta）、oldland-pvp@int（內測服）、oldland-pvp@play（公開測試服）。
+# /etc/oldland-pvp/<實例>.env（600）：PVP_DB=https://<專案>.supabase.co　PVP_ANON=<publishable key>
+# /etc/oldland-pvp/<實例>.key（600）：PVP_KEY=olp_…（由 pvp-key.mjs 從經營者的電腦直接寫入，不經過其他地方）
+# 沒有對外的連接埠、不連 MQTT、不寫磁碟；只向資料庫發 HTTPS 請求。記憶體上限 192 MB、CPU 0.3 顆（同一台還有 LiveKit、n8n 與世界 BOSS 服務）。
+[Unit]
+Description=OLDLAND arena verifier (%i)
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=/etc/oldland-pvp/%i.key
+
+[Service]
+EnvironmentFile=/etc/oldland-pvp/%i.env
+EnvironmentFile=/etc/oldland-pvp/%i.key
+ExecStartPre=-/usr/bin/docker rm -f oldland-pvp-%i
+ExecStart=/usr/bin/docker run --rm --name oldland-pvp-%i --network host --memory 192m --cpus 0.3 --read-only --cap-drop ALL --security-opt no-new-privileges -e PVP_KEY -v /opt/oldland-pvp:/app:ro -w /app node:22-alpine node pvp-server.mjs --db ${PVP_DB} --anon ${PVP_ANON}
+ExecStop=/usr/bin/docker stop oldland-pvp-%i
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

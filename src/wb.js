@@ -419,7 +419,7 @@
         function ready() {
             const G = E.G; if (B.lvInit) return; B.lvInit = true
             for (let i = 0; i < GROW && !G.sgMax; i++) { const list = E.rollChoices(); if (!list.length) { G.sgMax = 1; break } G.p.lvl++; if (E.cardApply(list[bestOf(list)])) bonusHp() }
-            G.lvlQueue = 0; G.sgMax = 1; G.p.hp = G.p.maxHp
+            G.lvlQueue = 0; G.sgMax = 1; G.p.hp = 0; G.p.hp = G.p.maxHp /* 進場補滿：先歸零再設定，不算治療（多人戰鬥的治療量是原本的 40%） */
             tip('出征配置的技能已全部就緒——用你自己的實力討伐古龍', 4)
         }
         function autoAll() { if (B && !B.lvInit) ready() }
