@@ -526,8 +526,9 @@
             c.imageSmoothingEnabled = false
             const y = BY - P.z, sy = stun || (win && el < 4.4) ? 0.93 + 0.012 * Math.sin(t * 6) : 1 // 跪下去一點
             c.save(); c.translate(BX, y); c.scale(1, sy); c.translate(-BX, -y)
-            spr(c, P.act, P.dir, P.f, BX, y, X.SC, P.alpha)
-            if (P.white > 0 || enr || (win && el < 4.4)) { c.globalCompositeOperation = 'lighter'; spr(c, P.act, P.dir, P.f, BX, y, X.SC, Math.min(0.85, P.white * 0.6 + (enr ? 0.22 + 0.1 * Math.sin(t * 10) : 0) + (win ? clamp(el / 3.2, 0, 1) * 0.8 : 0)) * P.alpha); c.globalCompositeOperation = 'source-over' }
+            const see = B.ended || B.cin ? 1 : E.tgSee(P, BX, y, 85, 235) // 身體擋住預警、玩家又在附近：變半透明
+            spr(c, P.act, P.dir, P.f, BX, y, X.SC, P.alpha * see)
+            if (P.white > 0 || enr || (win && el < 4.4)) { c.globalCompositeOperation = 'lighter'; spr(c, P.act, P.dir, P.f, BX, y, X.SC, Math.min(0.85, P.white * 0.6 + (enr ? 0.22 + 0.1 * Math.sin(t * 10) : 0) + (win ? clamp(el / 3.2, 0, 1) * 0.8 : 0)) * P.alpha * see); c.globalCompositeOperation = 'source-over' }
             c.restore()
             // 淨化之後：原本的聖誕老人
             if (win && el > 3.2 && IM.santa) { const a = smooth((el - 3.2) / 1.2), w = IM.santa.width * 1.25, h = IM.santa.height * 1.25; glow(c, BX, BY - 100, 230, 0.45 * a, 'g'); c.globalAlpha = a; c.drawImage(IM.santa, BX - w / 2, BY - h + 6 + Math.sin(t * 2) * 2, w, h); c.globalAlpha = 1 }
