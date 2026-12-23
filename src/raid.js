@@ -1020,7 +1020,7 @@ window.OLRaid = function (E) {
         p.hp = 0; p.dead = 0.0001; p.god = 0; p.inv = 0; B.bound = false
         E.addNum(p.x, p.y - 60, '滅世咆哮', '#ff3a2a', true); E.sfx('death-man', 0.9, 0)
     }
-    function heal(pct) { const p = E.G.p; if (p.dead) return; const v = Math.round(p.maxHp * pct); p.hp = Math.min(p.maxHp, p.hp + v); E.addNum(p.x, p.y - 70, '+' + v, '#8fe08a', true) }
+    function heal(pct) { const p = E.G.p; if (p.dead) return; const h0 = p.hp; p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * pct)); const v = Math.round(p.hp - h0); E.addNum(p.x, p.y - 70, '+' + v, '#8fe08a', true) /* 顯示實際回復的量（多人戰鬥的治療量是原本的 40%） */ }
     function teleDo(v) {
         const G = E.G, sh = v[3], x = v[4], y = v[5], Rr = v[6], dmg = v[8], o = v[9] || {}, left = v[1] + v[7] - B.t
         if (left < -0.4 && !B.catchUp) return // 剛從背景／斷線回來（catchUp）：期間已經落地的攻擊照樣在原地結算，不會因為不在場而躲掉

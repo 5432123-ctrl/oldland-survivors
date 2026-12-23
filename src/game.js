@@ -4518,7 +4518,7 @@ function updateKnight(dt) {
         if (p.bub <= 0 && gwOf('guard').sig) { // 聖盾反震
             G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 170 * st.area, t: 0, life: 0.4, s: 1, g: 2 }); sprFx('shock', p.x, p.y - 28, 0.45, { s: 1.3, f1: 12 })
             aoe(p.x, p.y, 170 * st.area, 30 + p.pl * 2, 340)
-            const h = Math.round(p.maxHp * 0.08); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true)
+            const h0 = p.hp; p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.08)); const h = Math.round(p.hp - h0); addNum(p.x, p.y - 60, '+' + h, '#6aff8a', true)
             G.shake = Math.max(G.shake, 5); tone(300, 0.25, 'sine', 0.09, 500)
         }
     }
@@ -4658,7 +4658,7 @@ function knightWeapons() {
     if (lv && cd.guard <= 0) {
         const dur = 5 + g.t
         cd.guard = Math.max(dur + 2, 12 * gC(g) * cdm * (1 - 0.04 * J('guard_m'))); p.bub = dur
-        if (g.h && p.hp < p.maxHp) { const h = Math.max(1, Math.round(p.maxHp * g.h / 100)); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 60, '+' + h, '#6aff8a') }
+        if (g.h && p.hp < p.maxHp) { const h0 = p.hp; p.hp = Math.min(p.maxHp, p.hp + Math.max(1, Math.round(p.maxHp * g.h / 100))); const h = Math.max(1, Math.round(p.hp - h0)); addNum(p.x, p.y - 60, '+' + h, '#6aff8a') }
         if (g.gx) { G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 150 * st.area, t: 0, life: 0.4, s: 1, g: 2 }); aoe(p.x, p.y, 150 * st.area, 20 + p.pl * 1.5, 300, (e) => { if (!e.d.boss) e.freeze = Math.max(e.freeze, 1.5) }) } // 聖域展開
         G.fx.push({ type: 'ring', x: p.x, y: p.y - 10, R: 70, t: 0, life: 0.35, s: 1, g: 2, fol: 1 }); tone(700, 0.2, 'sine', 0.07, 500)
     }
@@ -4749,7 +4749,18 @@ const advPerm = () => 0.01 * J('pp_oath') + 0.012 * J('dp_abyss') + 0.01 * J('ar
 const advZ = () => 1 + 0.03 * J('pp_zeal') // 聖騎士「熱誠」：二轉技能傷害
 const fxS = (key, R) => R / (FXD[key][0] / 2) // 讓特效圖的半寬剛好等於 R 的縮放
 const ellIn = (e, x, y, R) => { const dx = e.x - x, dy = (e.y - y) / 0.62; return dx * dx + dy * dy < (R + (e.r || 0)) ** 2 } // 地面橢圓範圍（和法陣特效的透視一致）
-function advHeal(v, show) { const p = G.p; if (p.dead || !(v > 0)) return 0; const h = Math.min(v, p.maxHp - p.hp); p.hp += h; if (show && h >= 1) addNum(p.x, p.y - 60, '+' + Math.round(h), '#6aff8a', h >= 8); return h }
+// 多人戰鬥（四人團本、世界 BOSS、活動世界王）的治療量：原本的 40%（2026-12-23 創辦人決定；單人副本不變）。
+//   做法：多人戰鬥裡玩家的生命值只要「增加」，增加的量就乘上 MP_HEAL——技能治療、吸血、回復、隊友的治療全部一起算，不會漏掉某一招。
+//   不算治療的：倒地被救起／復活（當下生命是 0）、藥水（玩家買的消耗品，照原本的量；HXB 標記）。
+const MP_HEAL = 0.4
+let HXB = 0 // > 0：這一次寫入生命值不縮減（藥水、已經先縮減過的 advHeal）
+const mpHx = () => (G && G.raid ? MP_HEAL : 1)
+function mpHealOn(p) {
+    if (p._hx) return; let hp = p.hp
+    Object.defineProperty(p, '_hx', { value: 1, enumerable: false })
+    Object.defineProperty(p, 'hp', { enumerable: true, configurable: true, get: () => hp, set(v) { if (v > hp && hp > 0 && !HXB && !p.dead && G && G.raid && G.p === p) v = hp + (v - hp) * MP_HEAL; hp = v } })
+}
+function advHeal(v, show) { const p = G.p; if (p.dead || !(v > 0)) return 0; v *= mpHx(); const h = Math.min(v, p.maxHp - p.hp); HXB++; p.hp += h; HXB--; if (show && h >= 1) addNum(p.x, p.y - 60, '+' + Math.round(h), '#6aff8a', h >= 8); return h }
 const bleed = (e, d, t) => { e.bleed = Math.max(e.bleed || 0, t); e.bleedD = Math.max(e.bleedD || 0, d) }
 // 噬血（闇騎士）：所有吸血都從同一個「每秒回復額度」扣——打得再快、怪再多，回復量都有上限，不會變成無限續航
 function dkLeech(v) { if (!(v > 0) || !(G.ls > 0)) return 0; const h = Math.min(v, G.ls); G.ls -= h; return advHeal(h) }
@@ -7281,7 +7292,7 @@ function parryCounter() {
     tone(2600, 0.07, 'square', 0.05, -500); tone(3600, 0.05, 'sine', 0.04, -900, 0.03) // 清脆的金屬碰撞聲
     let heal = 0.02 * J('parry_b'); if (g.sig) { heal += 0.06; G.zenT = 4 } // 明鏡止水
     if (g.gx) for (const k in G.cd) if (k !== 'parry' && G.cd[k] > 0) G.cd[k] = Math.max(0, G.cd[k] - 2) // 後之先
-    if (heal) { const h = Math.round(p.maxHp * heal); p.hp = Math.min(p.maxHp, p.hp + h); addNum(p.x, p.y - 80, '+' + h, '#6aff8a') }
+    if (heal) { const h0 = p.hp; p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * heal)); const h = Math.round(p.hp - h0); addNum(p.x, p.y - 80, '+' + h, '#6aff8a') }
     faceAtk(p, p.fa); sfx('sword-fight', 0.8, 0, 0.8); tone(1800, 0.12, 'triangle', 0.07, -900)
     skLink('parry') // 以靜制動（劍豪）
 }
@@ -10440,6 +10451,7 @@ function readMove() {
 }
 function updatePlayer(dt) {
     const p = G.p
+    if (G.raid && !p._hx) mpHealOn(p) // 多人戰鬥：治療量 40%
     if (p.dead) { p.dead += dt; if (p.dead > 1.6 && state === 'play' && !G.raid && !(RV && RV.offer())) gameOver(); return } // 團本：倒地後等隊友救援，不會直接結束。死亡復活（src/revive.js）：符合資格的單人場次先停在復活倒數，放棄／逾時才 gameOver
     const [mx, my, l] = readMove()
     p.moving = l > 0.05
@@ -15399,7 +15411,7 @@ function potTick(dt) {
     for (const k of POTK) {
         const s = P.set[k]; if (!s[0] || pct > s[1] || P.have[k] - P.used[k] <= 0) continue
         const h = POT.heal[k], fx = POT_FX[k]
-        P.used[k]++; P.cd = POT.cd; p.hp = Math.min(p.maxHp, p.hp + h)
+        P.used[k]++; P.cd = POT.cd; HXB++; p.hp = Math.min(p.maxHp, p.hp + h); HXB-- // 藥水不受多人戰鬥的治療縮減影響
         addNum(p.x, p.y - 62, '+' + h, fx[1])
         sprFx(fx[0], p.x, p.y - 26, 0.5, { fol: 1, oy: -26, s: 2 }); tone(fx[2], 0.11, 'sine', 0.035, 180)
         potHud(); return
