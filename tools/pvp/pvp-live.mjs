@@ -4,6 +4,7 @@
 //   node tools/pvp/pvp-live.mjs func               功能：狀態、排行榜、挑戰、交操作、等驗證、戰報、回放（解開後逐項檢查）
 //   node tools/pvp/pvp-live.mjs race               同時挑戰同一位對手、同一場重複交、同時開好幾場
 //   node tools/pvp/pvp-live.mjs load --rounds 2    所有帳號同時打，量「交出操作 → 伺服器結算」的時間
+//   node tools/pvp/pvp-live.mjs pub                公開戰報：只有驗證通過的場次會公開；非參與者可以觀看與下載；下載檔的格式與竄改檢查
 //   node tools/pvp/pvp-live.mjs titles             稱號：佩戴、憑證、別人核對、偽造與取下
 //   node tools/pvp/pvp-live.mjs fight 甲 乙 [水準]  單場（進攻方、防守方的 QA 代號或角色名；水準 novice｜casual｜skilled｜expert｜still）
 //   --cv 322 用戶端版本（預設讀 index.html 的 ?v=）　--site beta
@@ -66,6 +67,7 @@ async function battle(a, defName, pilot, opt) {
     opt = opt || {}
     const t0 = Date.now(), s = await rpc(a, 'pvp_start', { p_name: defName, p_key: opt.key || crypto.randomBytes(9).toString('base64url') })
     if (!s || !s.ok) return { start: s }
+    if (opt.onStart) opt.onStart(s)
     const sim = new P.Sim(s.init, +s.seed, {}), mine = { a: (+s.seed % 2147483647) || 7 }
     const rnd = () => { mine.a = (mine.a * 48271) % 2147483647; return mine.a / 2147483647 } // 操作者自己的亂數（不能用到戰鬥的亂數，否則伺服器重演會對不起來）
     if (PILOTS[pilot]) sim.f[0].aip = Object.assign({}, sim.B.ai, PILOTS[pilot])
@@ -270,6 +272,70 @@ else if (cmd === 'titles') {
         r = await rpc(null, 'title_show_ok', { p_q: [[a.name, code, tk.tok]] }); ok((Array.isArray(r) && r.length === 0) || (r && r.status === 401), '沒登入不能核對', r)
         await rpc(a, 'title_wear', { p_code: code })
         const st = await rpc(b, 'pvp_board', { p_off: 0 }); const row = (st.rows || []).find((x) => x.n === a.name); note('排行榜上甲的那一列：' + JSON.stringify(row).slice(0, 200))
+    }
+    console.log(`\n結果：通過 ${pass}、失敗 ${fail}`)
+}
+else if (cmd === 'pub') {
+    // 公開戰報：進行中、等待驗證、驗證失敗（加速、格式不對）的場次都不能出現；通過驗證的才公開，非參與者可以取得回放。
+    const a = who(argv[1]) || ACC[ACC.length - 1], viewer = ACC[0], viewer2 = ACC[1]; for (const x of ACC) await seat(x)
+    const pubHas = async (v, id) => { const r = await rpc(v, 'pvp_list', { p_kind: 'pub' }); return !!(r.ok && (r.rows || []).some((x) => x.id === id)) }
+    const st = await rpc(a, 'pvp_state'), tg = (st.tg || []).filter((x) => x.n !== viewer.name && x.n !== viewer2.name)[0] || (st.tg || [])[0]
+    if (!tg) { console.log('沒有可挑戰的對手'); process.exit(1) }
+    console.log(`\n[1] ${a.name} 挑戰 ${tg.n}；旁觀者：${viewer.name}、${viewer2.name}（都不是這一場的參與者：${viewer.name !== tg.n && viewer2.name !== tg.n}）`)
+    // 一場正常的戰鬥，分段檢查：進行中 → 交出後（等待驗證）→ 驗證完成
+    let seen = { open: null, sub: null, subSt: null }, rel
+    const hold = new Promise((r) => { rel = r })
+    let id = null
+    const pb = battle(a, tg.n, 'skilled', { hold, onStart: (x) => { id = x.id } })
+    for (let i = 0; i < 40 && !id; i++) await wait(250)
+    ok(!!id, '開始一場挑戰')
+    await wait(3000)
+    seen.open = await pubHas(viewer, id); ok(seen.open === false, '進行中的場次：不在公開戰報')
+    let r = await rpc(viewer, 'pvp_replay', { p_id: id }); ok(r.ok === false, '進行中的場次：旁觀者拿不到回放（' + r.reason + '）', r)
+    rel(); 
+    // 交出的瞬間到驗證服務處理之間：連續查，只要查到的時候還在等待驗證，就不能在公開戰報裡
+    let subSeen = 0, leak = 0
+    for (let i = 0; i < 400; i++) { const q = await rpc(a, 'pvp_result', { p_id: id }); if (q && q.st === 'sub') { const h = await pubHas(viewer, id), rr = await rpc(viewer, 'pvp_replay', { p_id: id }), q2 = await rpc(a, 'pvp_result', { p_id: id }); if (q2 && q2.st === 'sub') { subSeen++; if (h || rr.ok) leak++ } } /* 前後兩次都還在等待驗證，中間查到的才算數（否則是查的當下剛好結算完） */ else if (q && q.st === 'done') break; await wait(250) }
+    const b = await pb
+    ok(subSeen > 0, `等待驗證的期間查了 ${subSeen} 次`); ok(leak === 0, '等待驗證的場次：不在公開戰報、旁觀者拿不到回放')
+    ok(b.res && b.res.st === 'done', '驗證完成：' + line(b), b.res)
+    ok(await pubHas(viewer, id) && await pubHas(viewer2, id), '驗證完成後：兩位旁觀者的公開戰報都有這一場')
+    const pl = await rpc(viewer, 'pvp_list', { p_kind: 'pub' }), row = (pl.rows || []).find((x) => x.id === id)
+    ok(row && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(JSON.stringify(Object.assign({}, row, { id: '' }))), '公開戰報的那一列除了場次編號，沒有任何帳號識別碼', row)
+    console.log('\n[2] 非參與者觀看與下載')
+    const rp = await rpc(viewer, 'pvp_replay', { p_id: id }); ok(rp.ok && typeof rp.data === 'string', `旁觀者取得回放（${Math.round(rp.data.length * 0.75 / 102.4) / 10} KB）`, rp)
+    const rp2 = await rpc(viewer2, 'pvp_replay', { p_id: id }); ok(rp2.ok && rp2.data === rp.data, '另一位旁觀者拿到的是同一份')
+    ok(!/[0-9a-f]{8}-[0-9a-f]{4}-/.test(JSON.stringify(Object.assign({}, rp.meta, { id: '' }))), '回放的說明資料沒有帳號識別碼', rp.meta)
+    // 下載檔＝用戶端 download() 寫出的內容；匯入＝用戶端 onFile() 的檢查（大小、JSON、olr 標記、解壓、版本、格式）
+    const file = JSON.stringify({ olr: 1, id, at: rp.meta.at || null, data: rp.data })
+    const imp = (txt) => { if (txt.length > 600000) return 'size'; let j; try { j = JSON.parse(txt) } catch (_) { return 'json' } if (!j || typeof j !== 'object' || j.olr !== 1 || typeof j.data !== 'string') return 'mark'; let o; try { o = unpack(j.data) } catch (_) { return 'pack' } if (!o || typeof o !== 'object') return 'pack'; const bad = P.checkReplay(o); return bad ? (bad === 'ver' ? 'ver' : 'fmt:' + bad) : o }
+    const o = imp(file); ok(typeof o === 'object', `下載檔（${Math.round(file.length / 102.4) / 10} KB）可以匯入`, o)
+    if (typeof o === 'object') {
+        const loc = P.run(b.start.init, +b.start.seed, P.decInp(b.inp, 99999))
+        ok(JSON.stringify(o.fr) === JSON.stringify(loc.rep.fr) && JSON.stringify(o.ev) === JSON.stringify(loc.rep.ev), `下載檔的每一格、每一個事件和實際戰鬥相同（${o.fr.length} 張畫面、${o.ev.length} 個事件）`)
+        ok(o.res && !!o.res.w === !!b.res.win, '下載檔記的勝負和伺服器結算相同')
+        ok(!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/.test(JSON.stringify(o)) && !/eyJ|token|email|@/.test(JSON.stringify(o)), '回放內容沒有帳號識別碼、憑證或信箱')
+        ok(Object.keys(o.a.eq || {}).length === 0 && Object.keys(o.d.eq || {}).length === 0 && !o.a.job && !o.d.job, '回放內容不帶裝備清單、強化等級與技能樹（只有出戰的技能名稱，畫面要用）', { a: o.a, d: o.d })
+        // 竄改：改勝負、截斷、改版本、塞大檔、不是 JSON、不是回放
+        const pack = (x) => zlib.deflateRawSync(Buffer.from(JSON.stringify(x)), { level: 9 }).toString('base64')
+        const t1 = JSON.parse(JSON.stringify(o)); t1.res.w = t1.res.w ? 0 : 1
+        note('把勝負改掉再匯入：' + (typeof imp(JSON.stringify({ olr: 1, data: pack(t1) })) === 'object' ? '可以播放，但只是本機播放（不上傳、不影響排名；畫面仍照事件演出）' : '拒絕'))
+        const t2 = JSON.parse(JSON.stringify(o)); t2.core = 0; t2.v = 2; ok(imp(JSON.stringify({ olr: 1, data: pack(t2) })) === 'ver', '不同版本的回放：拒絕')
+        const t3 = JSON.parse(JSON.stringify(o)); t3.fr = 'x'; ok(String(imp(JSON.stringify({ olr: 1, data: pack(t3) }))).startsWith('fmt'), '畫面資料被換掉：拒絕')
+        const t4 = JSON.parse(JSON.stringify(o)); t4.ev.push([999999999, 99, '<img src=x onerror=alert(1)>']); ok(String(imp(JSON.stringify({ olr: 1, data: pack(t4) }))).startsWith('fmt'), '塞入不認得的事件與標記文字：拒絕')
+        const t5 = JSON.parse(JSON.stringify(o)); t5.a.n = '<script>alert(1)</script>'.repeat(3); ok(String(imp(JSON.stringify({ olr: 1, data: pack(t5) }))).startsWith('fmt'), '角色名塞入過長的標記文字：拒絕')
+        ok(imp(JSON.stringify({ olr: 1, data: rp.data.slice(0, rp.data.length >> 1) })) === 'pack', '截斷的檔案：拒絕')
+        ok(imp(file.slice(0, -20)) === 'json', '不完整的 JSON：拒絕'); ok(imp('{"hello":1}') === 'mark', '不是回放的 JSON：拒絕'); ok(imp('x'.repeat(600001)) === 'size', '超過大小上限：拒絕')
+    }
+    console.log('\n[3] 驗證失敗的場次')
+    for (const [nm, opt] of [['加速（不等時間就交出）', { fast: true }], ['操作紀錄格式不對', { inp: 'm1.2,3:d-4_5' }]]) {
+        const s2 = await rpc(a, 'pvp_state'), t = (s2.tg || [])[0]; if (!t) { note('沒有對手，略過：' + nm); continue }
+        const x = await battle(a, t.n, 'skilled', opt)
+        ok(x.res && x.res.st === 'done' && !x.res.win, nm + '：判負', x.res || x.sub || x.start)
+        ok(!(await pubHas(viewer, x.id)) && !(await pubHas(a, x.id)), nm + '：不在公開戰報（連本人也看不到它被公開）')
+        r = await rpc(viewer, 'pvp_replay', { p_id: x.id }); ok(r.ok === false, nm + '：沒有回放可以觀看或下載（' + r.reason + '）', r)
+        const ml = await rpc(a, 'pvp_list', { p_kind: 'atk' }); ok((ml.rows || []).some((y) => y.id === x.id), nm + '：本人的挑戰紀錄裡看得到這一場（落敗）')
+        const dl = await rpc(ACC.find((y) => y.name === t.n) || viewer, 'pvp_list', { p_kind: 'def' }); note(nm + '：防守方的紀錄' + ((dl.rows || []).some((y) => y.id === x.id) ? '有這一場（防守成功）' : '沒有這一場'))
     }
     console.log(`\n結果：通過 ${pass}、失敗 ${fail}`)
 }
