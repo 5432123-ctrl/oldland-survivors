@@ -193,6 +193,26 @@ const T = await mk('tester', { dia: 9000, tdia: 1200 })
     ok(back.length === 0 && !(await A.db.query(`select 1 from public.game_config where k = 'dye'`)).rows.length, '還原檔：函式回到套用前（染色函式移除），設定移除', back)
 }
 
+// 正式開放／還原（release-dye.sql、release-dye-rollback.sql）：只動開關，可重複執行；還原後買不到、配色資料與染色劑都留著，重新開放原樣回來
+{
+    const rd = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'), on = async () => (await q1(`select v -> 'on' as o from public.game_config where k = 'dye'`)).o
+    await cfg({ on: { prod: 'off', beta: 'tester' }, price: 500, nh: 8, no: 12 })
+    const u = await mk('player', { dia: 2000 })
+    const n0 = (await q1(`select count(*)::int n from public.dyes`)).n
+    ok((await call(u, 'shop_buy', { p_k: 'dye', p_rev: (await sv(u)).rev, p_n: 1 }, PROD)).reason === 'off', '開放前：正式站買不到染色劑')
+    await db.exec(rd('supabase/release-dye.sql')); await db.exec(rd('supabase/release-dye.sql'))
+    const o1 = await on(); ok(o1.prod === 'all' && o1.beta === 'tester', 'release-dye.sql 套兩次：正式站 all、Beta 維持 tester', o1)
+    const b = await call(u, 'shop_buy', { p_k: 'dye', p_rev: (await sv(u)).rev, p_n: 1 }, PROD); ok(b.ok === true, '開放後：一般玩家買得到染色劑', b)
+    const ap = await call(u, 'dye_apply', { p_cls: 'knight', p_h: 2, p_o: 3, p_rev: (await sv(u)).rev }, PROD); ok(ap.ok === true, '開放後：一般玩家可以染色', ap)
+    await db.exec(rd('supabase/release-dye-rollback.sql')); await db.exec(rd('supabase/release-dye-rollback.sql'))
+    const o2 = await on(); ok(o2.prod === 'off' && o2.beta === 'tester', '還原檔套兩次：正式站 off、Beta 不變', o2)
+    ok((await call(u, 'shop_buy', { p_k: 'dye', p_rev: (await sv(u)).rev, p_n: 1 }, PROD)).reason === 'off', '還原後：買不到')
+    ok((await q1(`select count(*)::int n from public.dyes`)).n === n0 + 1, '還原後：保存的配色還在')
+    await db.exec(rd('supabase/release-dye.sql'))
+    const st = await call(u, 'dye_state', {}, PROD); ok(st.on === true && st.dyes && st.dyes.knight && st.dyes.knight[0] === 2 && st.dyes.knight[1] === 3, '重新開放：配色原樣回來', st)
+    await cfg({ on: { prod: 'off', beta: 'tester' }, price: 500, nh: 8, no: 12 })
+}
+
 // 用戶端橋接：raid.js／wb.js 透過 E.xxx 呼叫 game.js 提供的函式；少給一個，多人戰場一畫到隊友就出錯（318 的團本就是少了 dyeSet）
 {
     const rd = (f) => fs.readFileSync(f, 'utf8'), G = rd('src/game.js')
