@@ -200,7 +200,11 @@ const T = await mk('tester', { dia: 9000, tdia: 1200 })
     const u = await mk('player', { dia: 2000 })
     const n0 = (await q1(`select count(*)::int n from public.dyes`)).n
     ok((await call(u, 'shop_buy', { p_k: 'dye', p_rev: (await sv(u)).rev, p_n: 1 }, PROD)).reason === 'off', '開放前：正式站買不到染色劑')
+    await db.query(`update public.game_config set v = (v #- '{stack,dye}') #- '{shop,dia,dye}' where k = 'loot'`) // 線上目前的樣子：loot 設定還沒有染色劑
+    const lootBefore = (await q1(`select md5(v::text) m from public.game_config where k = 'loot'`)).m
     await db.exec(rd('supabase/release-dye.sql')); await db.exec(rd('supabase/release-dye.sql'))
+    const lk = await q1(`select v -> 'stack' ->> 'dye' s, v -> 'shop' -> 'dia' ->> 'dye' p, md5(((v #- '{stack,dye}') #- '{shop,dia,dye}')::text) m from public.game_config where k = 'loot'`)
+    ok(lk.s === '99' && lk.p === '500' && lk.m === lootBefore, 'release-dye.sql：loot 設定只多了染色劑的兩個值，其他完全不變', lk)
     const o1 = await on(); ok(o1.prod === 'all' && o1.beta === 'tester', 'release-dye.sql 套兩次：正式站 all、Beta 維持 tester', o1)
     const b = await call(u, 'shop_buy', { p_k: 'dye', p_rev: (await sv(u)).rev, p_n: 1 }, PROD); ok(b.ok === true, '開放後：一般玩家買得到染色劑', b)
     const ap = await call(u, 'dye_apply', { p_cls: 'knight', p_h: 2, p_o: 3, p_rev: (await sv(u)).rev }, PROD); ok(ap.ok === true, '開放後：一般玩家可以染色', ap)
