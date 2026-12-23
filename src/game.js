@@ -11035,7 +11035,7 @@ function soulFollow(p, nf) {
 }
 // ───────────────────────── 魂魄附體原型（PLAN-011，2026-12-24；只在 Beta 站與本機：SOULC_ON） ─────────────────────────
 // 創辦人試玩第一版（靈體獨立追擊）後的指示：靈體混在怪群裡反而沒有存在感，改成「魂魄附體」。原型只做哥布林霸王（紅）：
-//   進副本：小魂魄飛進玩家身體（入體動畫），化成較大的半透明靈體，上半身顯現在玩家背後、和玩家重疊並同步移動，下半身淡出；不再離開玩家。
+//   進副本：小魂魄飛進玩家身體（入體動畫），化成較大的半透明靈體，整隻顯現在玩家背後、和玩家重疊並同步移動（不裁切，整體不透明度 30%）；不再離開玩家。
 //   普攻：玩家每次普攻出手（awBasic），靈體朝同一個方向揮擊；這一擊打中目標時追加一次獨立的靈魂傷害（靈魂色的小數字）。
 //   魂技：橫掃、震地——跟著普攻放在目標身上（遠程職業也用得到）。共鳴「霸王降臨」：玩家施放能量技（G.ovN 增加）時靈體放大、以玩家為中心裂地。
 // 規則：
@@ -11051,7 +11051,7 @@ const SOULC_ON = BETA || DEV_HOST
 const SOULC = {
     pct: [0.03, 0.05, 0.09, 0.15, 0.23], hit: 1.5, sig: 0.6, mob: 0.25, tau: 6, ultT: 30, K: 0.7, enter: 1.3, sw: 0.32, num: '#8ff2e6', off: false,
     glord: {
-        spr: 'king', sc: 1.5, hv: 115, up: 58, waist: 0.46, al: 0.64, name: '霸王降臨',
+        spr: 'king', sc: 1.5, hv: 115, up: 58, waist: 0.46, al: 0.3, name: '霸王降臨',
         sweep: { cd: 9, k: 1.2, R: 150, arc: 0.96, min: 2 },
         quake: { cd: 15, k: 1.8, R: 125, min: 3 },
         reso: { k: 3, wind: 0.45, rec: 0.7, R: 235, grow: 1.3 }
@@ -11156,17 +11156,13 @@ function soulcDraw() {
     if (a) { const half = na >> 1; act = 'attack'; fr = a.st === 0 ? Math.min(half - 1, Math.floor((a.t / C.reso.wind) * half)) : Math.min(na - 1, half + Math.floor((a.t / C.reso.rec) * (na - half) * 1.6)) }
     else if (S.sw > 0) { act = 'attack'; fr = Math.floor((S.swT / SOULC.sw) * na) % na } // 連續普攻：動畫一圈接一圈，不重頭
     else { const ni = nfOf(C.spr, 'idle'); fr = Math.floor(S.at * 5) % ni }
-    const top = h * (1 - C.waist), see = tgSee(S.dr, x, cut + h * 0.2, sp.cell * sp.s * sc * 0.22, Math.max(top + h * 0.2, TGSEE.minH))
-    const al = (lite ? C.al * 0.85 : C.al) * ap * see * (a ? 1.3 : S.sw > 0 ? 1.12 : 1)
+    const top = h * (1 - C.waist), see = tgSee(S.dr, x, y, sp.cell * sp.s * sc * 0.22, Math.max(h, TGSEE.minH))
+    const al = C.al * ap * see // 整隻完整畫出來（不裁切、不淡出下半身、不疊亮），只靠整體不透明度呈現靈體感；drawSpr 本來就不畫影子
     if (u < 1) { const fl = 1 - Math.abs((u - 0.5) / 0.3 - 0.5) * 2; if (fl > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fl * 0.55; ctx.fillStyle = SOUL_QC[q]; ctx.beginPath(); ctx.ellipse(x, p.y - 30, 16 + 46 * ap, 22 + 60 * ap, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over' } } // 入體的閃光
-    if (!lite) soulGlow(ctx, q, x, cut - top * 0.45, h * 0.5, h * 0.5, Math.min(1, al * (0.6 + 0.1 * Math.sin(G.t * 5)) * (a ? 1.5 : 1)))
-    ctx.save(); ctx.beginPath(); ctx.rect(x - 300, cut - 600, 600, 600); ctx.clip(); ctx.globalAlpha = al; drawSpr(C.spr, act, S.dir, fr, x, y, sc)
-    if (!lite) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * 0.42; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.globalCompositeOperation = 'source-over' } // 再疊一層發亮：看得出是靈體，不是實體的怪
-    ctx.restore()
-    ctx.save(); ctx.beginPath(); ctx.rect(x - 300, cut, 600, h * 0.1); ctx.clip(); ctx.globalAlpha = al * 0.5; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.restore() // 腰線以下往下淡出（和玩家本體重疊的地方最淡）
-    ctx.save(); ctx.beginPath(); ctx.rect(x - 300, cut + h * 0.1, 600, h * 0.1); ctx.clip(); ctx.globalAlpha = al * 0.2; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.restore()
+    if (!lite) soulGlow(ctx, q, x, cut - top * 0.45, h * 0.5, h * 0.5, Math.min(1, C.al * 2 * ap * see * (0.6 + 0.1 * Math.sin(G.t * 5)) * (a ? 1.5 : 1)))
+    ctx.globalAlpha = al; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.globalAlpha = 1
     const n = lite ? 2 : 4 + q, t = G.t + 1.7; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = SOUL_QC[q]
-    for (let i = 0; i < n; i++) { const v = (t * 0.7 + i / n) % 1, an = i * 2.4 + t * 1.1; ctx.globalAlpha = Math.min(1, al * (1 - v) * 1.5); ctx.fillRect(Math.round(x + Math.cos(an) * h * 0.26 * (1 - v * 0.4)) - 1, Math.round(cut + h * 0.1 - v * top * 1.1) - 1, 2, 4) }
+    for (let i = 0; i < n; i++) { const v = (t * 0.7 + i / n) % 1, an = i * 2.4 + t * 1.1; ctx.globalAlpha = Math.min(1, C.al * 2 * ap * see * (1 - v) * 1.5); ctx.fillRect(Math.round(x + Math.cos(an) * h * 0.26 * (1 - v * 0.4)) - 1, Math.round(cut + h * 0.1 - v * top * 1.1) - 1, 2, 4) }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
 }
 // ── 村莊魂魄展示：選擇的出征魂魄在村莊裡也跟在身邊（純視覺：不消耗招魂幡、不加能力）。
