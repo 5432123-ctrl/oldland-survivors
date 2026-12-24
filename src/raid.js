@@ -315,6 +315,7 @@ window.OLRaid = function (E) {
         else h += `<div class="rhd"><b>討伐隊</b><span>隊伍代碼 <i class="rcode">${esc(rm.code)}</i></span><span>${rm.pub ? '公開招募中' : '不公開'}</span>${rm.lead ? `<button class="btn" data-a="${rm.pub ? 'priv' : 'pub'}">${rm.pub ? '改為不公開' : '公開招募'}</button>` : ''}</div>`
             + (rm.lead && rm.pub && n < mx && R.recOn !== false ? recBar() : '')
         if (nw(st) && me && me.w) h += rwHtml(me.w, st) // 自己這一場的獎勵資格：放在隊伍最上面，手機橫向不用捲動就看得到
+        h += soulHtml()
         h += '<div class="rmem">'
         for (let s = 0; s < mx; s++) {
             const m = rm.mem.find((x) => x.s === s)
@@ -336,6 +337,13 @@ window.OLRaid = function (E) {
         h += '</div>' + (!(nw(st) && me && me.w) && st.week && st.week.cost > 0 ? `<div class="rcost">討伐成功時消耗 ◆ ${st.week.cost}${st.env === 'beta' ? '（測試鑽石）' : ''}</div>` : '') + '</div>'
         return h
     }
+    // 等待室：這一場帶的魂魄（出征選的那一隻；開戰進場時才扣招魂幡，可以選擇這場不帶）
+    function soulHtml() {
+        const sp = E.soulPick ? E.soulPick() : null; if (!sp) return ''
+        if (R.noSoul) return `<div class="rrw no">👻 這場不帶魂魄（不消耗招魂幡）<button class="btn" data-a="soultg">帶上 ${esc(sp.name)}</button></div>`
+        if (!(sp.sc > 0)) return `<div class="rrw no">👻 <b>${esc(sp.name)}</b>・沒有招魂幡，這場不會入體</div>`
+        return `<div class="rrw ok" title="${esc(sp.brief || '')}">👻 <b>${esc(sp.name)}</b> 入體・開戰時消耗招魂幡 1（持有 ${sp.sc}）<button class="btn" data-a="soultg">不帶</button></div>`
+    }
     // 等待室：自己這一場的獎勵資格（伺服器依次數、鑽石與自己的選擇估算；開戰當下定案）
     function rwHtml(w, st) {
         const c = st.week && st.week.cost, td = st.env === 'beta' ? '（測試鑽石）' : ''
@@ -356,6 +364,7 @@ window.OLRaid = function (E) {
         E.tone(700, 0.05, 'triangle', 0.04)
         if (a === 'match') await call('raid_match', nw(R.st) ? { p_boss: R.boss, p_pay: !!(R.pay && R.st.week && R.st.week.cost > 0) } : { p_boss: R.boss })
         else if (a === 'paytg') { R.pay = !R.pay; render() }
+        else if (a === 'soultg') { R.noSoul = !R.noSoul; render() }
         else if (a === 'pay' || a === 'nopay') { R.pay = a === 'pay'; await call('raid_set', { p_op: a, p_slot: null }) }
         else if (a === 'info') { R.view = R.view === 'info' ? '' : 'info'; render() }
         else if (a === 'list' || a === 'home') { R.view = a === 'list' ? 'list' : ''; R.msg = ''; render(); if (a === 'list') poll(true) }
@@ -467,13 +476,17 @@ window.OLRaid = function (E) {
         R.entering = true; close(); E.banner('討伐隊出發：正在前往戰場…')
         const el0 = (+rm.el || 0), at0 = R.at
         const spr = E.sprOf(E.myCls(), E.mySkin()), hg = E.heroG(spr)
+        // 魂魄入體（2026-12-24 Beta）：和素材下載同時向伺服器登記並扣招魂幡；中途重返（el0 大）不帶選擇也問一次，拿回這一場原本帶的魂魄。失敗不擋進場
+        const sp0 = E.soulPick && !R.noSoul ? E.soulPick() : null, want = sp0 && sp0.sc > 0 ? sp0.k : ''
+        const sq = E.raidSoul && (want || el0 > 20) ? E.raidSoul(rm.id, want).catch(() => ({ k: '', why: want ? 'net' : '' })) : Promise.resolve({ k: '', why: '' })
         let ok = false
         for (let i = 0; i < 4 && !ok; i++) ok = (await Promise.all([E.loadSet('raid'), E.loadSet('goblin'), hg ? E.need([hg]) : true])).every(Boolean)
+        const so = await sq
         R.entering = false
         if (!ok) { E.banner('網路不穩，戰場素材沒有下載完成。請到討伐團長那裡按「重返戰場」'); return }
         if (E.state !== 'town') return
         const cfg = ((R.st && R.st.cfg && R.st.cfg.boss) || {})[rm.boss] || {}
-        R.next = { rm, t: el0 + (performance.now() - at0) / 1000, limit: +cfg.limit || 480, grace: +cfg.grace || BOSSES[rm.boss].grace || 60 }
+        R.next = { rm, t: el0 + (performance.now() - at0) / 1000, limit: +cfg.limit || 480, grace: +cfg.grace || BOSSES[rm.boss].grace || 60, nf: so.k, nfWhy: so.why, late: el0 > 20 }
         if (!E.raidGo()) { R.next = null; E.banner('現在不能進入戰場，請稍後再試。') }
     }
     const pre = () => !!R.next
@@ -508,6 +521,8 @@ window.OLRaid = function (E) {
         fxHook()
         E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; rage(0); $('#raidDn').textContent = ''; cdSet('')
         E.playBgm('boss'); E.banner('討伐隊集結・' + D.name)
+        if (N.nf && E.nfBegin) E.nfBegin(N.nf, N.late) // 魂魄入體：伺服器已經登記並扣了招魂幡（能力、附體、靈魂傷害照單人副本）
+        else if (N.nfWhy) tip('魂魄沒有入體：' + E.soulWhy(N.nfWhy), 6)
         const mine = rm.mem.find((m) => m.me); B.norw = !!(mine && mine.w === 'none') // 無獎勵挑戰：開場選卡結束後提示一次（選卡畫面會擋住提示）
         bossEnt()
     }
@@ -593,6 +608,7 @@ window.OLRaid = function (E) {
             m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.dv = a[12] == null ? null : clamp(+a[12] || 0, 0, m.dc); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
             if (E.CLSK[a[9] | 0]) m.cls = E.CLSK[a[9] | 0]; m.skin = a[10] === 'royal' ? 'royal' : ''
             if (!m.seen) { m.x = m.tx; m.y = m.ty } m.seen = performance.now()
+            if (E.soulMateSet) { try { E.soulMateSet(m, a[15]) } catch (e) { console.warn('raid soul', e) } }
             if (a[11]) { try { E.ofxTake(s, a[11]) } catch (e) { console.warn('raid fx', e) } }
         } else if (k === 's') {
             if (!a || typeof a !== 'object' || !isFinite(a.ep) || !isFinite(a.h)) return
@@ -620,7 +636,7 @@ window.OLRaid = function (E) {
     function pubMe() {
         const c = E.net(); if (!c || !c.online) return
         const G = E.G, p = G.p
-        sealPub(c, 'p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv), ++B.sq, E.seatLoad ? E.seatLoad() : '']))
+        sealPub(c, 'p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv), ++B.sq, E.seatLoad ? E.seatLoad() : '', E.soulPub ? E.soulPub() : 0])) // [15]：魂魄（種類、入體儀式進度、能量技施放中）——隊友端用來演附體，舊版用戶端不讀
         B.cast = []
     }
 
@@ -931,7 +947,7 @@ window.OLRaid = function (E) {
             B.pubT = 0; pubMe()
             if (B.host && online) sealPub(c, 's', JSON.stringify(B.S, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)))
         }
-        for (const s in B.mates) { const m = B.mates[s], k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0 }
+        for (const s in B.mates) { const m = B.mates[s], k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0; if (m.sk && E.soulMateTick) E.soulMateTick(m, dt) }
         applyS(dt)
         absEnd(nowT)
         lvTick(dt)
@@ -1414,6 +1430,7 @@ window.OLRaid = function (E) {
         if (B.die && B.die.t < DIE) dl.push(B.die)
         if (B.spew) for (const f of B.spew.fly) dl.push(f)
     }
+    function souls() { if (!B || !E.soulMateDraw) return; const nowT = performance.now(); for (const s in B.mates) { const m = B.mates[s]; if (m.sk && m.seen && nowT - m.seen < 6000) E.soulMateDraw(m) } } // 隊友的魂魄（地面層）
     function mate(o) {
         if (o.die) return dieDraw(o)
         if (o.fl) return flyDraw(o)
@@ -1506,7 +1523,7 @@ window.OLRaid = function (E) {
     return {
         R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
         invite, why, poke: () => { R.pollT = 99 }, // 戰友：一鍵邀請、收到邀請提示時下一秒就查
-        msg, say, tick, ent, move, hit, under, over, list, mate, top, ground, clock, key, menu, quit: leaveFight, hold, crew: () => (B ? nOn() : 0),
+        msg, say, tick, ent, move, hit, under, over, list, mate, souls, top, ground, clock, key, menu, quit: leaveFight, hold, crew: () => (B ? nOn() : 0),
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter }
     }
 }

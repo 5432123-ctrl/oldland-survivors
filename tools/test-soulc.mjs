@@ -1,5 +1,5 @@
 // 魂魄附體原型（PLAN-011，哥布林霸王）：真正的遊戲用戶端＋PGlite 記憶體資料庫，只連 localhost。
-//   node tools/test-soulc.mjs [--port 位移] [--shots 資料夾] [--only rule|all|hunt|sim|lab|maps|watch] [--runs 職業:難度,…]
+//   node tools/test-soulc.mjs [--port 位移] [--shots 資料夾] [--only rule|all|hunt|sim|lab|maps|watch|raid] [--runs 職業:難度,…]
 // rule：靈體附在主人身上、普攻命中追加靈魂傷害、魂技與共鳴、不產生預警、不暴擊、低耗能模式照打、競技場／世界王／傳奇變身不動作
 // sim ：用 tools/sim-battle-page.js 的機器人跑完整場（演習場次，不擲掉落），量魂魄占主人輸出的比例（整場／終局王戰）
 // 沒涵蓋：真人手感、手機實機、觀戰端的畫面
@@ -106,6 +106,50 @@ try {
             ok((await ev('__errs')).length === 0, '地圖 ' + d + '：沒有程式錯誤', await ev('__errs'))
             await ev(`(() => { const g = window.__game, G = g.G; G.nf = null; G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await sleep(600)
         }
+    }
+    if (ONLY.split(',').includes('raid')) { // 團本：真正的 raid.js 進場流程（raid_soul 的回覆用替身）——主人端有能力與靈魂傷害、封包帶魂魄；再用錄下的封包當隊友重播，隊友端看得到入體與附體
+        const low = await ev(`(() => { const g = window.__game; return Object.keys(g.FORMS).find((k) => g.FORMS[k].perm && g.soulQ(k) < 3 && !g.soulcCfg(k)) || '' })()`)
+        for (const k of (opt('soul', '') || 'glord,fhunt').split(',').concat(low ? [low] : [])) {
+            const hi = k !== low
+            await ev(`(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 30000)
+            // 主人端
+            await ev(`(() => { const g = window.__game, RA = g.RAID; window.__rec = []; window.__rpc = []
+                g.TFS.on = true; g.TFS.un.add('${k}'); g.TFS.tw = { sc: 3, dia: 0, gold: 0 }; g.save.set = Object.assign(g.save.set || {}, { soul: '${k}' })
+                if (!window.OLAccount.__rpc0) window.OLAccount.__rpc0 = window.OLAccount.rpc; window.OLAccount.rpc = (fn, a) => (fn === 'raid_soul' ? (__rpc.push(a), Promise.resolve({ ok: true, tf: a.p_form, tw: { sc: 2, dia: 0, gold: 0 } })) : window.OLAccount.__rpc0(fn, a))
+                g.NET.c = { online: true, buffered: 0, pub: (t, u8) => { if (/^r\\/.*\\/p$/.test(t)) __rec.push([performance.now(), t, u8]); return true }, sub() { }, unsub() { }, close() { } }
+                window.__rm = (me) => ({ id: '00000000-0000-4000-8000-000000000001', key: 'ab'.repeat(32), boss: 'gobking', me, el: 0, mem: [{ s: 0, n: '甲', c: 'knight', me: me === 0 }, { s: 1, n: '乙', c: 'knight', me: me === 1 }] })
+                RA.R.at = performance.now(); RA.dbg.enter(__rm(0)); return 1 })()`)
+            await until(`window.__game.gstate === 'play' && window.__game.G.raid`, 60000)
+            await ev(`(() => { const g = window.__game, RA = g.RAID; window.__h = { rit: 0, vis: 0, hp0: g.G.p.maxHp, nfk: g.G.nf && g.G.nf.k }
+                window.__vi = setInterval(() => { const G = g.G, B = RA.B, p = G.p; if (!B) return; p.hp = p.maxHp; if (B.cards) RA.key(0); if (g.soulRit()) __h.rit++; if (g.soulcVis()) __h.vis++
+                    if (G.nf && G.nf.c && G.nf.c.enT > 9 && !window.__ov) { window.__ov = 1; G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: g.whirl }) }
+                    const e = B.boss0; if (e && B.S && B.S.ph > 0) { const d = Math.hypot(e.x - p.x, e.y - p.y); G.dmv = d > 60 ? [(e.x - p.x) / d, (e.y - p.y) / d, 1] : [0, 0, 0]; G.demo = false } }, 100); return 1 })()`)
+            await sleep(hi ? 30000 : 9000)
+            if (SHOTS) await shot('raid-host-' + k)
+            const h = await ev(`(() => { const g = window.__game, G = g.G, B = g.RAID.B, S = G.nf && G.nf.c, last = __rec.length ? JSON.parse(__rec[__rec.length - 1][2].slice(16)) : null
+                const o = Object.assign({ rpc: __rpc, n: __rec.length, a15: last && last[15], raid: !!G.raid, nf: G.nf && G.nf.k, sn: S && S.n, sdmg: S && Math.round(S.dmg), dc: B && Math.round(B.dc), ph: B && B.S && B.S.ph, ov: __rec.some((r) => { const a = JSON.parse(r[2].slice(16)); return a[15] && a[15][2] === 1 }), hpx: G.nf && G.nf.hpx }, __h)
+                clearInterval(__vi); window.__ov = 0; G.dmv = null; G.over = true; g.setState('over'); g.enterTown(true); return o })()`)
+            ok(h.raid && h.nf === k && h.rpc.length === 1 && h.rpc[0].p_form === k && h.nfk === k, k + '：進團本時向伺服器登記一次（raid_soul），魂魄入體', h)
+            ok(h.n > 30 && Array.isArray(h.a15) && (hi ? h.a15[1] === 200 : h.a15[1] === -1), k + '：位置封包帶魂魄（' + (hi ? '附體' : '不附體：飄在身邊') + '）', h.a15)
+            if (hi) { ok(h.rit > 5 && h.vis > 50, k + '：團本開場有入體儀式，之後靈體附體', h); ok(h.ph > 0 && h.sn && h.sn[0] > 3 && h.sdmg > 0 && h.dc > h.sdmg, k + '：靈魂追擊的傷害記進團本的累計傷害（主控端結算）', h); ok(h.sn[3] > 0 && h.ov, k + '：能量技觸發共鳴，封包帶能量技狀態', h) }
+            await sleep(600)
+            // 隊友端：自己不帶魂魄，重播剛才錄下的封包
+            await ev(`(() => { const g = window.__game, RA = g.RAID; g.save.set.soul = ''; window.__rpc = []; g.NET.c = { online: true, buffered: 0, pub: () => true, sub() { }, unsub() { }, close() { } }; RA.R.at = performance.now(); RA.dbg.enter(__rm(1)); return 1 })()`)
+            await until(`window.__game.gstate === 'play' && window.__game.G.raid`, 60000)
+            await ev(`(() => { const g = window.__game, RA = g.RAID, te = new TextEncoder(), t0 = __rec[0][0], w0 = performance.now(); window.__wi = 0; window.__w = { own: g.G.nf ? 1 : 0, sk: '', rit: 0, vis: 0, sw: 0, act: 0, gm: 1, fxsc: 0, fol: 0, err: '' }
+                window.__vi = setInterval(() => { try { const G = g.G, B = RA.B, W = window.__w; if (!B) return; G.p.hp = G.p.maxHp; if (B.cards) RA.key(0)
+                    while (__wi < __rec.length && __rec[__wi][0] - t0 <= performance.now() - w0) { const r = __rec[__wi++]; RA.msg(r[1], te.encode(r[2])) }
+                    const m = B.mates[0], S = m.sc; W.sk = m.sk || ''; if (S) { if (S.enT < g.SOULC.rite.t) W.rit++; else W.vis++; if (S.sw > 0) W.sw++; if (S.act) W.act++; W.gm = Math.max(W.gm, S.g) } if (m.snf && m.snf.x != null) W.fol++
+                    for (const f of G.fx) if (f.mir && f.sc) W.fxsc++ } catch (e) { window.__w.err = String(e && e.stack || e) } }, 16); return 1 })()`)
+            for (const [t, n] of hi ? [[1300, 'rite'], [900, 'merge'], [9000, 'fight']] : [[3000, 'follow']]) { await sleep(t); if (SHOTS) await shot('raid-mate-' + k + '-' + n) }
+            await sleep(hi ? 17000 : 4000)
+            const w = await ev(`(() => { const g = window.__game, G = g.G; clearInterval(__vi); const o = Object.assign({ fed: __wi, seen: !!g.RAID.B.mates[0].seen }, __w); G.over = true; g.setState('over'); g.enterTown(true); g.NET.c = null; window.OLAccount.rpc = window.OLAccount.__rpc0; return o })()`)
+            ok(!w.err && w.seen && w.sk === k && w.own === 0, k + '：隊友端認得這位隊員帶的魂魄（自己不帶）', w)
+            if (hi) { ok(w.rit > 30 && w.vis > 200, k + '：隊友端看得到入體儀式與附體的靈體', w); ok(w.sw > 5 && w.act > 5 && w.gm > 1.2, k + '：隊友的靈體跟著普攻揮擊、能量技時共鳴放大', w); ok(w.fxsc > 0, k + '：隊友的魂技／共鳴特效是魂魄配色', w) }
+            else ok(w.fol > 30 && w.vis === 0, k + '：不附體的魂魄飄在隊友身邊', w)
+            await sleep(500)
+        }
+        ok((await ev('__errs')).length === 0, '團本：沒有程式錯誤', await ev('__errs'))
     }
     if (ONLY.split(',').includes('watch')) { // 觀戰端：錄下主人端送出的快照（真的 specSend），回到村莊後餵給觀戰端重播——入體儀式、附體靈體、同步揮擊、共鳴都要看得到
         for (const k of (opt('soul', '') || 'glord,fhunt').split(',')) {
