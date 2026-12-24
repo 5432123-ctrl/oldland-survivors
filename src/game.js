@@ -11059,7 +11059,8 @@ function soulFollow(p, nf) {
 //   * 邏輯放在 update()（soulcTick）與普攻出手（soulStrike），不是畫的時候才算：自動狩獵的低耗能模式不畫圖，傷害照算。
 //   * 帶魂魄的單人副本、自動狩獵與團本（raid_soul）會有 G.nf；世界王、競技場再擋一次。團本的傷害照團本的規則交給主控端結算（hitEnemy／hitSoul 的 G.raid 分支）。傳奇變身期間隱藏並暫停。村莊的小魂魄不變。
 // 比例是原型的暫定值（創辦人：傷害比例暫不定案）；其他魂魄還沒有附體資料，照舊飄在身邊。
-const SOULC_ON = BETA || DEV_HOST
+const SOULC_PUBLIC = false // 正式發布時改成 true（待辦 T-SOULREL 的步驟 2）；伺服器另有各玩法的開關（tf.raid／tf.wb／tf.pvp／tf.pity）
+const SOULC_ON = SOULC_PUBLIC || BETA || DEV_HOST
 // ── 共用機制（所有會附體的魂魄都一樣；改這裡＝全部一起改）──
 const SOULC = {
     minQ: 3, // 紫色以上才會附體；白、綠、藍照舊飄在身邊，只有被動能力
