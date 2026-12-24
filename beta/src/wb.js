@@ -105,11 +105,15 @@
 #wbRes .heart{margin:8px 0;padding:8px;border-radius:8px;background:radial-gradient(#6a0a12,#2a0508);color:#ffd0c0;font-weight:bold}#wbRes .note{font-size:12.5px;color:#b9988a;margin-top:6px}
 #wbRes button{margin-top:12px;min-height:48px;min-width:200px;border-radius:8px;border:1px solid #ff8a70;background:linear-gradient(#b0262a,#6a1014);color:#fff;font:bold 16px inherit;cursor:pointer}
 #wbCamp{position:absolute;pointer-events:auto;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-height:50px;padding:8px 22px;border-radius:9px;border:1px solid #c9b48a;background:#2a2016ee;color:#ffe9c0;font:bold 16px inherit;cursor:pointer}
-@media (max-height:420px){#wbCard canvas{width:120px}#wbCard h2{font-size:20px}#wbCard .cd{font-size:26px}#wbCard p{font-size:13px;margin:3px 0}#wbEnter{bottom:calc(70px + env(safe-area-inset-bottom))}}`
+@media (max-height:420px){#wbCard canvas{width:120px}#wbCard h2{font-size:20px}#wbCard .cd{font-size:26px}#wbCard p{font-size:13px;margin:3px 0}#wbEnter{bottom:calc(70px + env(safe-area-inset-bottom))}}
+#wbSoul{position:absolute;pointer-events:auto;left:50%;bottom:calc(58px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;padding:5px 14px;border-radius:8px;border:1px solid #6fd6c8;background:#0d1f22e6;color:#d8fff8;font:13px inherit;white-space:nowrap;cursor:pointer}
+#wbSoul.no{border-color:#6a6a6a;color:#b8b8b8}
+@media (max-height:420px){#wbSoul{bottom:calc(36px + env(safe-area-inset-bottom));font-size:12px;padding:3px 10px}}`
             document.head.appendChild(st)
             const town = $('#town'), hud = $('#hud')
             const c = document.createElement('button'); c.id = 'wbChip'; c.className = 'hidden'; c.onclick = () => card(true); town.appendChild(c)
             const en = document.createElement('button'); en.id = 'wbEnter'; en.className = 'hidden'; en.textContent = '進入血月裂隙'; en.onclick = () => enter(); town.appendChild(en)
+            const so = document.createElement('button'); so.id = 'wbSoul'; so.className = 'hidden'; so.onclick = () => { W.noSoul = !W.noSoul; soulBtn(true) }; town.appendChild(so) // 這一場帶的魂魄（按一下切換帶／不帶）
             const cp = document.createElement('button'); cp.id = 'wbCamp'; cp.className = 'hidden'; cp.textContent = '退回營地重生'; cp.onclick = () => { if (B) { B.camp = true; E.show('#wbCamp', false) } }; hud.appendChild(cp)
         }
         function chip() {
@@ -170,13 +174,13 @@
             const p = phase(), T = E.town.p
             const near = p === 'open' && Math.hypot(T.x - RIFT.x, (T.y - RIFT.y) * 1.4) < 78
             if (XM) XM.townTick(isX())
-            if (near !== W.near) { W.near = near; E.show('#wbEnter', near && !W.joinBusy); if (near) W.point = false }
+            if (near !== W.near) { W.near = near; E.show('#wbEnter', near && !W.joinBusy); soulBtn(near && !W.joinBusy); if (near) W.point = false }
             // 活動期間村莊換 BOSS 音樂（招魂師的介面開著時不搶）
             const want = bgmTown() ? 'boss' : 'menu'
             if (E.gstate === 'town' && E.bgmNow !== want && (E.bgmNow === 'menu' || E.bgmNow === 'boss')) E.playBgm(want, true)
         }
         function bgmTown() { const p = phase(); return p === 'pre' || p === 'open' || p === 'shut' }
-        function town() { stop(); W.at = -1e9; chip(); E.show('#wbEnter', false); W.near = false }
+        function town() { stop(); W.at = -1e9; chip(); E.show('#wbEnter', false); soulBtn(false); W.near = false }
         // 村莊的畫面：天色、血月、落燼、裂隙（世界座標，接在日夜之後畫）
         function townDraw(L, Tp, vw, vh, t) {
             if (isX()) return XM.townDraw(L, Tp, vw, vh, t)
@@ -221,13 +225,21 @@
             c.restore()
         }
         // 進場
+        // 進場按鈕下面：這一場帶的魂魄（出征選的那一隻；進場時扣 1 張招魂幡，同一場活動只扣一次）。聖誕活動的王不帶
+        function soulBtn(on) {
+            const el = $('#wbSoul'); if (!el) return
+            const sp = on && !isX() && E.soulPick ? E.soulPick() : null
+            if (!sp) { E.show('#wbSoul', false); return }
+            el.textContent = W.noSoul ? `👻 不帶魂魄（點一下帶上 ${sp.name}）` : sp.sc > 0 ? `👻 ${sp.name} 入體・消耗招魂幡 1（點一下不帶）` : `👻 ${sp.name}・沒有招魂幡，不會入體`
+            el.classList.toggle('no', !!W.noSoul || !(sp.sc > 0)); E.show('#wbSoul', true)
+        }
         function enter() {
             if (isX()) return XM.enter()
             if (W.joinBusy || B || !acct()) return
-            W.joinBusy = true; E.show('#wbEnter', false); E.banner('踏入血月裂隙…')
+            W.joinBusy = true; E.show('#wbEnter', false); soulBtn(false); E.banner('踏入血月裂隙…')
             const t0 = Date.now()
             const hg = E.heroG(E.sprOf(E.myCls(), E.mySkin()))
-            Promise.all([E.rpc('wb_join'), art(), E.loadSet(E.wbSet()), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => {
+            Promise.all([E.wbJoin ? E.wbJoin(!!W.noSoul) : E.rpc('wb_join'), art(), E.loadSet(E.wbSet()), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => {
                 ok = ok && a1 && a2
                 W.joinBusy = false
                 if (!r || !r.ok) { E.banner(WHY[(r && r.reason) || 'net'] || WHY.net); poll(true); W.near = false; return }
@@ -261,7 +273,9 @@
             const c = E.net(); if (c) c.sub('r/' + J.tout + '/#')
             E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; $('#raidDn').textContent = ''; $('#raidTeam').innerHTML = ''; $('#raidCd').textContent = ''; $('#raidCd').className = ''
             E.setZK(ZF)
+            if (J.tf && E.nfBegin) E.nfBegin(J.tf, B.t > 0) // 魂魄入體：伺服器已經登記並扣了招魂幡（戰鬥已經開始才進來的不演儀式）
             E.playBgm('wb'); E.banner('月蝕裂谷・營地')
+            if (!J.tf && J.tfw && E.soulWhy) tip('魂魄沒有入體：' + E.soulWhy(J.tfw), 6)
             closeCard(); E.show('#wbChip', false)
         }
         function stop() {
@@ -337,7 +351,7 @@
             if (B.S && S.q <= B.S.q) return
             B.S = S; B.lastS = performance.now(); B.st = S.st; if (S.lm > 0) B.limit = S.lm; if (S.wv) B.wv = S.wv
             if (Math.abs(S.t - B.t) > 1.2) B.t = S.t; else B.t += (S.t - B.t) * 0.2
-            if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: String(r[3] || '').split('#')[0] === 'royal' ? 'royal' : '', dy: Math.min(255, Math.max(0, String(r[3] || '').split('#')[1] | 0)) }) // skin#配色代碼（角色染色，伺服器在 wb_join 帶出）
+            if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: String(r[3] || '').split('#')[0] === 'royal' ? 'royal' : '', dy: Math.min(255, Math.max(0, String(r[3] || '').split('#')[1] | 0)), so: String(r[3] || '').split('#')[2] || '' }) // skin#配色代碼（角色染色，伺服器在 wb_join 帶出）
             const pl = S.pl, tnow = performance.now()
             for (let i = 0; i + 4 < pl.length; i += 5) {
                 const s = pl[i], f = pl[i + 3]
@@ -566,7 +580,7 @@
             const real = clamp((nowT - (B.lastT || nowT)) / 1000, 0, 1.5) || dt; B.lastT = nowT; dt = real
             B.t += dt
             B.pubT += dt; if (B.pubT >= 1 / D.IN_HZ) { B.pubT = 0; pubMe() }
-            for (const m of B.mates.values()) { const k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0; if (m.cast > 0) m.cast -= dt }
+            for (const m of B.mates.values()) { const k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0; if (m.cast > 0) m.cast -= dt; if (m.sk && E.soulMateTick) E.soulMateTick(m, dt) }
             const S = B.S
             if (S) {
                 for (const v of S.ev) if (v[0] > B.evMax) { B.evMax = v[0]; try { applyEv(v) } catch (e) { console.warn('wb ev', e) } }
@@ -646,6 +660,7 @@
             const pages = new Set()
             a.forEach((m, i) => {
                 const nm = B.names.get(m.s); m.name = nm ? nm.n : ''; m.cls = nm ? nm.c : 'knight'; m.skin = nm ? nm.sk : ''; m.dy = nm ? nm.dy : 0
+                if (E.soulMateRoster) E.soulMateRoster(m, i < (B.low ? 5 : 10) && nm ? nm.so : '', B.st < ST.FIGHT) // 魂魄：只處理最近、有顯示名字的那幾位（其他人不載圖、不畫）
                 m.lod = i < (B.low ? 12 : 30) ? 0 : 1; m.nm = i < (B.low ? 5 : 10)
                 if (m.lod === 0) { const g = E.heroG(E.sprOf(m.cls, m.skin)); if (g) { if (pages.size < 5 || pages.has(g)) { pages.add(g); E.want(g) } else m.lod = 1 } } // 其他職業的圖頁最多載 5 組（記憶體）
             })
@@ -978,6 +993,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             if (!B.obo.length) { D.OBS.forEach((o) => { if (OBSART[o[3]]) B.obo.push({ k: 7, ob: o[3], x: o[0], y: o[1] }) }); DECO.forEach((d) => { if (!d[4]) B.obo.push({ k: 7, ob: d[0], deco: d[3], x: d[1], y: d[2] }) }) }
             for (const o of B.obo) dl.push(o)
         }
+        function souls() { if (!B || !E.soulMateDraw || (B.cin && B.cin.u > 0.1 && B.cin.u < 0.86)) return; for (const m of B.near) if (m.lod === 0 && m.sk) E.soulMateDraw(m) } // 其他玩家的魂魄（地面層）
         function mate(o) {
             const c = E.ctx, t = E.G.t
             if (o.drg) return draw()
@@ -1033,7 +1049,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
         function menu() { if (!B) return; if (B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開血月降臨？\n離開後可以在進場時間內從裂隙回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
         dom()
-        const api = { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
+        const api = { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, souls, top, ground, clock, key, menu, quit: menu, draw, art, dbg: { IM, ART, dragon, take, applyEv, E } }
         // 黑化聖誕老人的戰場：這些掛點在它的場次裡改由 src/xmasboss.js 處理（古龍的場次原樣不動）
         if (XM) { api.xm = XM; for (const k of ['setup', 'msg', 'tick', 'ent', 'move', 'hit', 'hold', 'under', 'over', 'list', 'mate', 'top', 'ground', 'clock', 'key', 'menu', 'quit', 'draw']) { const f = api[k]; api[k] = function () { return XM.on(k) ? XM[k].apply(null, arguments) : f.apply(null, arguments) } } }
         return api

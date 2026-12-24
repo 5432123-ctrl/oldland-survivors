@@ -11092,7 +11092,7 @@ const SOULK = {
     fgiant: { spr: 'fgiant', hv: 206, sc: 1, moves: [{ name: '熔爐吐息', kind: 'line', cd: 9, s: 0.5, L: 340, W: 90, min: 2 }, { name: '熔岩噴發', kind: 'burst', cd: 15, s: 0.7, R: 135, min: 3, fxk: 'blast', fs: 0.8, fy: 20 }], reso: { name: '霜火融合', s: 1.2, R: 250, fxk: 'blast', fs: 1.4, fy: 34 } }
 }
 const soulcCfg = (k) => (SOULC_ON && !SOULC.off && SOULK[k] && soulQ(k) >= SOULC.minQ ? SOULK[k] : null) // 這隻魂魄會不會附體（介面說明也用這個）
-const soulcOf = (nf) => (nf && G && !G.pvp && !G.wb && !G.ghost ? soulcCfg(nf.k) : null) // 團本（2026-12-24 Beta）：伺服器 raid_soul 扣過招魂幡才會有 G.nf；世界 BOSS、競技場不帶魂魄
+const soulcOf = (nf) => (nf && G && !G.pvp && !G.ghost ? soulcCfg(nf.k) : null) // 團本、世界 BOSS（2026-12-24 Beta）：伺服器 raid_soul／wb_join_soul 扣過招魂幡才會有 G.nf；競技場是獨立的戰鬥核心（pvpcore.js），不走這裡
 const soulcPg = (C) => { const a = ATL[SPR[C.spr].split ? C.spr + '_idle' : C.spr]; return a ? a.g : '' } // 怪物原本的圖頁（待機與攻擊在同一組）
 // 入體儀式進行中：鎖定移動、攻擊、衝刺、變身（readMove／update／dash／tfStart 各自問這個）；儀式只在 soulcTick 有在跑的時候存在，不會卡住
 const SOUL_M0 = [0, 0, 0]
@@ -11241,12 +11241,21 @@ function soulcWatch(dt) {
 //   白、綠、藍的魂魄不附體：和單人副本一樣飄在隊友身邊。
 const RSOUL_ON = SOULC_ON
 const soulPub = () => { const nf = G && G.nf; if (!nf || G.tf) return 0; const i = FORMK.indexOf(nf.k); if (i < 0) return 0; const S = nf.c; return [i, soulcOf(nf) ? (S ? Math.min(Math.round(SOULC.rite.t * 100), Math.round(S.enT * 100)) : 0) : -1, G.ovT > 0 ? 1 : 0] }
+const SOULM = new Set() // 這一場為了別人的魂魄多載的怪物圖頁：最多 3 組（手機記憶體；團本三位隊友都放得下，世界 BOSS 超過的人改畫飄在身邊的小魂魄）
+function soulMateKey(m, k) { // 回傳 true＝換了一隻（或第一次認得）
+    const F = k && FORMS[k]
+    if (!F || !F.perm || SOUL_ROW[k] == null) { m.sk = ''; m.sc = null; return false }
+    if (m.sk === k) return false
+    m.sk = k; m.sc = null; m.snf = { k }; soulLoad()
+    const C = soulcCfg(k), g = C ? soulcPg(C) : ''; if (g && !PG[g] && (SOULM.size < 3 || SOULM.has(g))) { SOULM.add(g); need([g], true) }
+    return true
+}
 function soulMateSet(m, a) {
-    const k = Array.isArray(a) ? FORMK[a[0] | 0] : '', F = k && FORMS[k]
-    if (!F || !F.perm || SOUL_ROW[k] == null) { m.sk = ''; m.sc = null; return }
-    if (m.sk !== k) { m.sk = k; m.sc = null; m.snf = { k }; soulLoad(); const C = soulcCfg(k), g = C ? soulcPg(C) : ''; if (g && !PG[g]) need([g], true) }
+    soulMateKey(m, Array.isArray(a) ? FORMK[a[0] | 0] : ''); if (!m.sk) return
     m.scw = typeof a[1] === 'number' && a[1] >= 0; m.sen = m.scw ? clamp(a[1] / 100, 0, SOULC.rite.t) : -1; m.sov = !!a[2]
 }
+// 世界 BOSS：名單只帶魂魄種類（沒有儀式進度與能量技狀態）——第一次看到這個人時，戰鬥還沒開始就演一次入體儀式，否則直接附體
+function soulMateRoster(m, k, rite) { if (soulMateKey(m, k)) { m.scw = !!soulcCfg(k); m.sen = m.scw ? (rite ? 0 : SOULC.rite.t) : -1; m.sov = false } }
 function soulMateTick(m, dt) {
     const C = m.sk && m.scw ? soulcCfg(m.sk) : null; if (!C) { m.sc = null; return }
     if (!sprOk(C.spr)) return
@@ -11269,7 +11278,7 @@ function soulMateDraw(m) { // render 的地面層呼叫（和自己的靈體同�
     if (!m.sk || m.down) return
     const C = m.scw ? soulcCfg(m.sk) : null
     if (C && m.sc && sprOk(C.spr)) return soulcDrawAt(m.sk, m.sc, m, QL.lite || OFX.m !== 'full')
-    if (!C && m.snf) soulFollow(m, m.snf)
+    if (m.snf && (!C || !SOULM.has(soulcPg(C)))) soulFollow(m, m.snf) // 不附體的魂魄，或圖頁名額滿了：飄在身邊
 }
 // 進團本時帶哪一隻魂魄（等待室顯示用；沒有選、沒收服、功能沒開 → null）
 const raidSoulPick = () => { if (!RSOUL_ON || !TFC || !TFS.on || !lootSrv()) return null; const k = tfPickGet(); return k && tfHas(k) ? { k, name: FORMS[k].name, sc: tfScrolls(), brief: soulcBrief(k) } : null }
@@ -11285,6 +11294,21 @@ async function raidSoul(room, k) {
     }
     const got = r && r.ok && typeof r.tf === 'string' && FORMS[r.tf] && FORMS[r.tf].perm ? r.tf : ''
     return { k: got, why: got || !k ? '' : (r && r.reason) || 'net' }
+}
+// 世界 BOSS 進場（wb.js 呼叫）：帶魂魄時改呼叫 wb_join_soul（原本的 wb_join＋同一個交易登記魂魄、扣 1 張招魂幡；同一場活動只扣一次）。
+//   魂魄這條路走不通（功能沒開、函式不存在、存檔還沒同步）就照原本的 wb_join 進場——進不進得去不受魂魄影響
+async function wbJoinRpc(noSoul) {
+    const plain = () => (OLA ? OLA.rpc('wb_join', {}) : Promise.reject(new Error('offline')))
+    if (!RSOUL_ON || !OLA || !TFS.on) return plain()
+    const sp = noSoul ? null : raidSoulPick(), k = sp && sp.sc > 0 ? sp.k : ''
+    let r = null
+    for (let a = 0; a < 3; a++) {
+        r = await tfCall('wb_join_soul', { p_form: k || null })
+        if (r && r.ok && r.tfw === 'stale' && k) { ACCT.dirty = true; await fgWait(500); continue }
+        break
+    }
+    if (!r || (!r.ok && ['off', 'net', 'offline'].includes(r.reason))) return plain()
+    return r
 }
 // ── 魂魄資訊介面用：附體能力的說明（數字全部從上面的設定算出來，改設定＝說明跟著變）──
 const soulcNum = (v) => String(Math.round(v * 100) / 100)
@@ -11305,7 +11329,8 @@ function soulcInfoHtml(k) {
         + I.moves.map((m) => row('魂技', `<i>${m.name}</i>　冷卻 ${m.cd} 秒，普攻時自動發動｜${m.what}｜你 <i>${m.sec}</i> 秒的輸出${m.solo ? '（單一目標 2 倍）' : ''}`)).join('')
         + row('共鳴', `<i>${I.reso.name}</i>　施放能量技時發動（沒有另外的冷卻）｜周圍的敵人｜你 <i>${I.reso.sec}</i> 秒的輸出`)
         + row('備註', `魂技與共鳴打一般怪物為 ${I.mob}%；靈魂傷害不會暴擊`)
-        + row('適用', '單人副本、自動狩獵、團隊副本（世界 BOSS、競技場不發動）')
+        + row('適用', '單人副本、自動狩獵、團隊副本、世界 BOSS、競技場')
+        + row('競技場', '不消耗招魂幡；只有靈魂追擊與能量技後的共鳴，雙方的出征魂魄都會附體')
         + '</div>'
 }
 const soulcBrief = (k) => { const I = soulcInfo(k); return I ? `附體：普攻追加 ${I.hit}% 靈魂傷害・共鳴「${I.reso.name}」` : '' }
@@ -16644,7 +16669,7 @@ function refreshMenu() {
 }
 function startGame(dgi, dfi) {
     if (!loaded) return
-    ofxSync(); OFX.pgs.clear() // 其他玩家技能特效：用帳號目前的設定（雲端同步過來的也算）；簡化模式的圖頁名額每場重算
+    ofxSync(); OFX.pgs.clear(); SOULM.clear() // 其他玩家技能特效：用帳號目前的設定（雲端同步過來的也算）；簡化模式的圖頁名額每場重算
     if (rsLocked()) return rsDeny() // 全服重啟前的最後一段時間不開新副本
     if (RAID && !startGame.raid) RAID.solo() // 單人出征：離開等待中的討伐隊
     if (typeof dgi !== 'number') { const live = G && !G.ghost; dgi = live ? G.dgi : save.dgSel | 0; dfi = live ? G.dfi : save.dfSel | 0 } // 「再戰一場」：同副本同難度
@@ -19304,7 +19329,7 @@ function render() {
     fxGroundDraw()
     if (G.bc === 'mage' && !G.C.ult && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
     if (G.bc === 'swordsman' && G.C.ult) skGround(L, T, z) // 武士二轉：能量技與「滅」的世界轉暗（地面）、殺氣的地面光
-    if (G.raid && !G.wb && RAID && RAID.souls) RAID.souls() // 團本隊友的魂魄（和自己的靈體同一層）
+    if (G.raid) { const M = MPB(); if (M && M.souls) M.souls() } // 團本隊友、世界 BOSS 其他玩家的魂魄（和自己的靈體同一層）
     if (G.nf && !G.tf && !p.dead && soulcVis()) soulcDraw() // 附體的靈體：畫在地面層、所有地面特效之前——怒招的大型演出（修羅法相、闇騎士血月…）、敵人、預警外框都在它上面
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     baGround()
@@ -22871,6 +22896,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
 }
 if (window.OLWBoss) WBOSS = window.OLWBoss({
     $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, dyeSet: (c) => { DYEC = c | 0 }, dyeMine, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply, tgSee,
+    nfBegin, wbJoin: wbJoinRpc, soulPick: raidSoulPick, soulMateRoster, soulMateTick, soulMateDraw, soulWhy: (w) => TF_WHY[w] || TF_WHY.net, // 世界 BOSS 帶魂魄（2026-12-24 Beta）
     enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
@@ -22979,6 +23005,12 @@ const PVPFX = {
             } finally { G.fx = all }
         })
     },
+    // 魂魄附體（PLAN-011，2026-12-24 Beta）：競技場雙方的出征魂魄（開場資料帶 sc 的場次，回放的 a.so／d.so）——和團本隊友同一套畫法；m＝pvp.js 給的角色替身（x、y、dir、atk、down、sov）
+    soulNew() { SOULM.clear() },
+    soulSet(m, k, rite) { if (SOULC_ON && TFC && typeof k === 'string' && soulcCfg(k)) soulMateRoster(m, k, !!rite) }, // 實戰：開場演入體儀式（約 2 秒，剛好在對戰開始前的倒數裡）；回放沒有倒數，直接附體
+    soulTick(S, m, dt) { if (m.sk) PVPFX.use(S, () => soulMateTick(m, dt)) },
+    soulDraw(S, m) { if (m.sk) PVPFX.use(S, () => soulMateDraw(m)) },
+    soulCol: (k) => (soulQ(k) >= 4 ? '#ff9a86' : '#cfa8ff'),
     ground(S) { PVPFX.layers(S, [[PVPFX._g, 0]]) },
     _g() { fxGroundDraw(); for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f) },
     air(S) { PVPFX.layers(S, [[fxAirLit, 1], [fxAirFlat, 0], [fxAirSpr, 0]]); PVPFX.use(S, shotsDraw) },

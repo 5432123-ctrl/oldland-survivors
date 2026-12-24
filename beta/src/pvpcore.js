@@ -291,6 +291,9 @@
         this.rng = mkRng(seed % 4294967296); this.rai = mkRng((Math.floor(seed / 4294967296) ^ 0x9e3779b9) >>> 0 || 7)
         this.tick = 0; this.t = 0; this.done = false; this.res = null; this.ev = []; this.proj = []; this.zones = []; this.pid = 0
         this.aiA = !!opt.aiA; this.hash = 2166136261
+        // 魂魄附體（PLAN-011，2026-12-24）：只有這一場的開場資料帶 sc（伺服器依站別開關決定）才生效；沒有 sc 的場次和以前完全一樣（所以核心版本不變，舊回放照常重演）。
+        //   sc = { r: { 品質: 靈魂追擊比例 }, reso: 能量技後共鳴期間的倍率, resoT: 共鳴秒數 }。雙方都適用（防守方是對手存檔選的出征魂魄），競技場不消耗招魂幡。
+        this.SC = init.sc && typeof init.sc === 'object' && init.sc.r && typeof init.sc.r === 'object' ? init.sc : null
         this.f = [this.mk(0, init.a), this.mk(1, init.d)]
         this.f[0].x = -B.start; this.f[1].x = B.start; this.f[0].ux = 1; this.f[1].ux = -1
         if (opt.pilot) this.f[0].aip = Object.assign({}, B.ai, opt.pilot) // 模擬工具：進攻方用另一組走位參數（扮演不同水準的玩家）；正式戰鬥不會用到
@@ -314,6 +317,12 @@
         for (const k of S.kit) if (SK[k]) f.ab.push(mkAb(k))
         f.ult = SK[S.ult] ? mkAb(S.ult, true) : null
         f.dashCdMax = S.dashCd * B.dashX
+        f.soul = ''; f.sq = 0; f.rsT = 0
+        if (this.SC && typeof b.soul === 'string' && Array.isArray(b.un) && b.un.indexOf(b.soul) >= 0) { // 出征的魂魄：要是自己收服的；只有設定裡有比例的品質（紫、紅）會附體
+            const L = root.OL_LOOT, TF = L && L.CFG && L.CFG.tf, F = TF && TF.forms && Object.prototype.hasOwnProperty.call(TF.forms, b.soul) ? TF.forms[b.soul] : null
+            const r = F ? +this.SC.r[F.q] : 0
+            if (r > 0 && r <= 1) { f.soul = b.soul; f.sq = R2(r) }
+        }
         f.speed = S.speed * (MELEE[S.bc] ? B.meleeSpd : 1)
         return f
     }
@@ -406,6 +415,10 @@
             if (a.gain) att.intent = Math.min(100, att.intent + a.gain)
             if (a.tempo) { att.tempo = Math.min(10, att.tempo + 1); att.tempoT = 1.2 }
         }
+        if (!dot && a.basic && att.sq > 0 && vic.hp > 0) { // 靈魂追擊：普攻命中時，魂魄追加一段傷害（這一擊實際傷害 × 比例；能量技後的共鳴期間加倍）。不另外累積能量、不觸發吸血
+            const sd = Math.max(1, Math.round(d * att.sq * (att.rsT > 0 ? Math.min(4, Math.max(1, +this.SC.reso || 1)) : 1)))
+            vic.hp -= sd; att.dmg += sd; this.emit(EV.HIT, vic.side, sd, 8, 'soul')
+        }
         if (vic.hp <= 0) {
             if (vic.bless) { vic.bless = 0; vic.hp = 1; this.heal(vic, 20); this.emit(EV.BLOCK, vic.side, 5) } // 聖騎士聖佑（一場一次）
             else { vic.hp = 0; vic.dead = true; this.emit(EV.KO, vic.side) }
@@ -497,7 +510,7 @@
         const B = this.B, e = this.f[1 - f.side]
         if (f.dead) return
         // 計時
-        f.gcd -= DT; f.atkT -= DT; f.hurtT -= DT; f.dashCd -= DT; f.lungeCd -= DT; if (f.inv > 0) f.inv -= DT; if (f.dgT > 0) f.dgT -= DT; if (f.pdT > 0) f.pdT -= DT
+        f.gcd -= DT; f.atkT -= DT; f.hurtT -= DT; f.dashCd -= DT; f.lungeCd -= DT; if (f.rsT > 0) f.rsT -= DT; if (f.inv > 0) f.inv -= DT; if (f.dgT > 0) f.dgT -= DT; if (f.pdT > 0) f.pdT -= DT
         if (f.slowT > 0) { f.slowT -= DT; if (f.slowT <= 0) f.slowK = 0 }
         if (f.vulT > 0) f.vulT -= DT
         if (f.hexT > 0) { f.hexT -= DT; if (f.hexT <= 0) f.hex = 0 }
@@ -568,7 +581,7 @@
         if (f.cls === 'sharpshooter') arate *= 1 + 0.025 * f.tempo
         if (f.cls === 'asura') arate *= 1 + 0.0015 * f.intent
         for (let i = 0; i < f.ab.length; i++) f.cds[i] -= DT * (f.ab[i].a.basic ? arate : rate)
-        if (f.ult && f.en >= 100 && f.ultT <= 0 && this.want(f, f.ult)) { f.en = 0; f.ultT = f.ult.a.dur; this.emit(EV.ULT, f.side, f.ult.k); this.cast(f, f.ult); f.gcd = 0.3; return }
+        if (f.ult && f.en >= 100 && f.ultT <= 0 && this.want(f, f.ult)) { f.en = 0; f.ultT = f.ult.a.dur; if (f.sq > 0) f.rsT = Math.min(20, Math.max(0, +this.SC.resoT || 0)); this.emit(EV.ULT, f.side, f.ult.k); this.cast(f, f.ult); f.gcd = 0.3; return }
         if (f.gcd > 0 || f.dashT > 0) return
         for (let i = f.ab.length - 1; i >= 0; i--) {
             const ab = f.ab[i]
@@ -735,7 +748,7 @@
     function Rec(sim, init) {
         this.s = sim; this.fr = []; this.ev = []
         // 回放是公開的、可以下載：只放畫面需要的東西。裝備清單與強化等級不放（eq 留空物件，舊版的格式檢查仍然通過）。
-        const pub = (b, f) => ({ n: String(b.n || '').slice(0, 24), c: f.cls, sk: b.sk || '', dy: b.dy || 0, lv: f.S.lv, eq: {}, rk: b.rk | 0, hp: f.maxHp, kit: f.S.kit, ult: f.S.ult })
+        const pub = (b, f) => ({ n: String(b.n || '').slice(0, 24), c: f.cls, sk: b.sk || '', dy: b.dy || 0, lv: f.S.lv, eq: {}, rk: b.rk | 0, hp: f.maxHp, kit: f.S.kit, ult: f.S.ult, so: f.soul || '' }) // so：附體的魂魄（畫面用；沒有＝空字串）
         this.head = { v: 1, core: V, hz: HZ, every: 3, bal: { R: sim.B.R, RY: sim.B.RY, pillars: sim.B.pillars, tmax: sim.B.tmax }, a: pub(init.a, sim.f[0]), d: pub(init.d, sim.f[1]) }
         this.snap()
     }
@@ -776,6 +789,7 @@
         for (const p of o.bal.pillars) if (!Array.isArray(p) || p.length !== 3 || !p.every((v) => typeof v === 'number' && Math.abs(v) < 5000)) return 'fmt'
         for (const k of ['a', 'd']) {
             const s = o[k]; if (!s || !isS(s.n, 24) || !own(CLS, s.c) || !isS(s.sk || '', 12) || !(typeof s.dy === 'number' || typeof s.dy === 'string') || !isI(s.lv, 0, 999) || !isI(s.hp, 1, 1e8) || !isI(s.rk, 0, 1e7)) return 'fmt'
+            if (s.so != null && !(isS(s.so, 16) && /^[a-z0-9_]*$/.test(s.so))) return 'fmt'
             if (!Array.isArray(s.kit) || s.kit.length > 6 || !s.kit.every((x) => own(SK, x)) || !own(SK, s.ult)) return 'fmt'
             if (!s.eq || typeof s.eq !== 'object') return 'fmt'
             for (const q in s.eq) { const it = s.eq[q]; if (SLOTS.indexOf(q) < 0 || !Array.isArray(it) || !isS(it[0], 24) || !isI(it[1] | 0, 0, 15)) return 'fmt' }
