@@ -1134,7 +1134,7 @@
   - 新舊用戶端並存：最低版本由 release-soul.sql 提高（團本位置封包多一格、世界 BOSS 名單外觀字串多一段、競技場開場資料多 `sc`）；舊頁面會被要求重新整理，不需要重啟。舊頁面的招魂視窗仍能用（伺服器照樣累積保底，只是看不到進度條，也用不到十連）。**舊頁面背包不認得卷軸**：載入時會丟掉，伺服器在存檔時補回（`_bl_keep`），卷軸不會遺失。
   - pg_safeupdate：所有 update 都有 where。
   - 權限：新的內部函式都 revoke（線上已確認 `_soul_pity_backfill`、`_soul_pick`、`_soul_ssc_bag` 用戶端不能執行，`soul_pity` 不能讀寫）。
-  - 測試（2026-12-24，分支 soul-combat）：`test-soulpity` 87、`test-soulpity-ui` 全過、`test-tf` 209、`test-raidsoul` 29、`test-wbsoul` 19、`test-pvp-core` 21、`test-wb` 82、`test-release-soul` 10；`test-raid` 141 過＋3 項、`test-pvp` 276 過＋2 項是原本就失敗的舊更新檔比對（和這次無關）；`test-soulc` 各模式單獨跑全過，七個模式連跑時有一次在切換到觀戰模式時等不到進場（單獨跑與兩兩連跑都過，判斷是長時間連跑的測試環境問題，已再跑一次確認，結果見發布紀錄）。
+  - 測試（2026-12-24，分支 soul-combat）：`test-soulpity` 87、`test-soulpity-ui` 全過、`test-tf` 209、`test-raidsoul` 29、`test-wbsoul` 19、`test-pvp-core` 21、`test-wb` 82、`test-release-soul` 10；`test-raid` 141 過＋3 項、`test-pvp` 276 過＋2 項是原本就失敗的舊更新檔比對（和這次無關）；`test-soulc` 七個模式連跑 103 項全過（原本連跑會卡在觀戰段：世界 BOSS 段的測試替身留著假的出征魂魄，下一段單人出征被伺服器正確拒絕；是測試殘留，不是遊戲問題，測試已修）。
   - **沒有驗證**：手機實機；真實帳號的招魂／融合（見上）；GM 面板實寄卷軸；真的世界 BOSS 場次、真的競技場對戰到驗證服務結算、兩台裝置的團本（T-SOULC 原本就列的三項）；公開測試服資料庫上的三個更新檔。
   - 官網：大型改版（major）可以做專題頁；等創辦人決定要不要做、公告是否發布。
   - 平衡：團本與世界 BOSS 的 BOSS 生命沒有因魂魄輸出調整（創辦人先前指示）；競技場比例紫 15%／紅 23% 維持（創辦人「先不調整」）。上線後看團本通關時間與世界 BOSS 討伐輪次。
