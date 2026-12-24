@@ -96,9 +96,12 @@ function botsTick(E, dt, wall) {
             if (sim.heartT > sim.t) tgt = 4
             b.dc[tgt] += dps * (0.6 + Math.random() * 0.8) * dt
             if (Math.random() < 0.3 * dt) b.k++
-            if (Math.random() < 0.005 * dt * (sim.ph + 1)) { b.dead = 1; b.dnT = sim.t }
+            if (sim.mode !== 'k' && Math.random() < 0.005 * dt * (sim.ph + 1)) { b.dead = 1; b.dnT = sim.t }
         }
-        sim.input(b.slot, [++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 | (sim.t - b.dnT > sim.C.campAfter + 3 ? 32 : 0) : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1], wall)
+        // 龍焰對抗：同伴各自完成自己那一份的 bot（預設 99%，每位快慢差一成）——勝負落在真人有沒有跟著點
+        const L = sim.cl; let ck = [0, 0]
+        if (L && L.ph === 1 && !b.dead) { if (b.clId !== L.id) { b.clId = L.id; b.clN = 0; b.clK = 0.9 + Math.random() * 0.2 } b.clN += sim.C.clash.per * sim.C.clash.bot * b.clK * dt; ck = [L.id, Math.floor(b.clN)] }
+        sim.input(b.slot, [++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 | (sim.t - b.dnT > sim.C.campAfter + 3 ? 32 : 0) : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1, 0, ck], wall)
     }
 }
 function openEvent(id, secret, simCfg) {
@@ -117,7 +120,7 @@ function publish(E) {
     if (net.pub(E.outT, pkt)) { ST.tx++; ST.txB += pkt.length }
     return true
 }
-const summary = (r) => ({ res: r.res, t: r.t, n: r.n, titles: r.titles, brk: r.brk, rows: r.rows.map((x) => [x.slot, x.tier, Math.round(x.sc * 100), x.dmg, x.res, Math.round(x.bz)].concat(r.boss ? [x.bell | 0] : [])), ...(r.boss ? { boss: r.boss, storm: r.storm } : {}) })
+const summary = (r) => ({ res: r.res, t: r.t, n: r.n, titles: r.titles, brk: r.brk, ...(r.clash ? { clash: r.clash } : {}), rows: r.rows.map((x) => [x.slot, x.tier, Math.round(x.sc * 100), x.dmg, x.res, Math.round(x.bz)].concat(r.boss ? [x.bell | 0] : [])), ...(r.boss ? { boss: r.boss, storm: r.storm } : {}) })
 
 async function roster(E) {
     E.wantRoster = false; E.rosterAt = Date.now()
@@ -162,7 +165,7 @@ async function sendEnd(E) { // 交出戰鬥結果：資料庫只收一次（重�
 connect()
 for (let i = 0; i < 100 && !online; i++) await sleep(100)
 if (NODB) {
-    const E = openEvent('local', String(arg('secret', 'test')), { gather: +arg('gather', 5), intro: +arg('intro', 2), limit: +arg('limit', 900), testHp12: +arg('hp12', 0) })
+    const E = openEvent('local', String(arg('secret', 'test')), { gather: +arg('gather', 5), intro: +arg('intro', 2), limit: +arg('limit', 900), ...(+arg('hp12', 0) > 0 ? { v2: { hp12: +arg('hp12', 0) } } : {}) })
     await runEvent(E); net.close(); process.exit(0)
 }
 if (!KEY || !DB) { console.error('需要 WB_KEY 與 --db'); process.exit(1) }

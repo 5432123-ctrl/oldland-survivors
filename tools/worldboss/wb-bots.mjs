@@ -6,7 +6,7 @@ new Function(fs.readFileSync(new URL('../../src/net.js', import.meta.url), 'utf8
 new Function(fs.readFileSync(new URL('../../src/wbdef.js', import.meta.url), 'utf8'))()
 const { D, macKey, mac, chainStep, topicOf, playerKey, packIn } = globalThis.OL_WBDEF
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] }
-const N = +(process.argv[2] || 50), MQTT = arg('mqtt', 'ws://127.0.0.1:18883'), BASE = arg('base', 'wbtest'), SECRET = arg('secret', 'test'), DPS = +arg('dps', 290), SEC = +arg('sec', 0), FROM = +arg('from', 0)
+const N = +(process.argv[2] || 50), MQTT = arg('mqtt', 'ws://127.0.0.1:18883'), BASE = arg('base', 'wbtest'), SECRET = arg('secret', 'test'), DPS = +arg('dps', 290), SEC = +arg('sec', 0), FROM = +arg('from', 0), TAP = +arg('tap', 2.3), DIE = +arg('die', 1)
 const UIDS = arg('uids', '') ? JSON.parse(fs.readFileSync(arg('uids', ''), 'utf8')) : {} // 接資料庫的場次：位置 → 帳號（wb-dev.mjs 產生）
 const inT = 'r/' + topicOf(SECRET, 'in') + '/p', outT = 'r/' + topicOf(SECRET, 'out') + '/s', sleep = (ms) => new Promise((r) => setTimeout(r, ms)), dec = new TextDecoder()
 const M = { rx: 0, rxB: 0, ok: 0, bad: 0, late: 0, gap: 0, vms: 0, lat: [], tx: 0 }
@@ -33,7 +33,7 @@ function recv(b, bytes) {
 }
 function apply(b, s, at) {
     if (b.slot === FROM) { world = s; if (s.now) M.lat.push(at - s.now) }
-    for (const v of s.ev) { if (v[0] <= b.evSeen) continue; b.evSeen = v[0]; if (v[2] === 'rev' && v[3] === b.slot) b.dead = 0; if (b.slot === FROM && ['ph', 'fly', 'crash', 'judge', 'brk', 'heart', 'end'].includes(v[2])) console.log('  事件', v.slice(1).join(' ')) }
+    for (const v of s.ev) { if (v[0] <= b.evSeen) continue; b.evSeen = v[0]; if (v[2] === 'rev' && v[3] === b.slot) b.dead = 0; if (b.slot === FROM && ['ph', 'fly', 'crash', 'judge', 'brk', 'heart', 'end', 'cl', 'clr'].includes(v[2])) console.log('  事件', v.slice(1).join(' ')) }
 }
 function act(b) {
     const w = world, fight = w && w.st === D.ST.FIGHT
@@ -44,9 +44,12 @@ function act(b) {
         if (w.ht) tgt = 4
         b.dc[tgt] += DPS * (0.6 + Math.random() * 0.8) / D.IN_HZ
         if (Math.random() < 0.05) b.k++
-        if (Math.random() < 0.0008 * (w.ph + 1)) b.dead = 1
+        if (Math.random() < 0.0008 * (w.ph + 1) * DIE) b.dead = 1
     }
-    const json = JSON.stringify([++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1])
+    // 龍焰對抗：每個機器人每秒點 TAP 下（--tap，預設 2.3，約略高於門檻的每人份量；--tap 0＝全部不點，看失敗）
+    let ck = [0, 0]; const L = w && w.cl
+    if (L && L[1] === 1 && !b.dead) { if (b.clId !== L[0]) { b.clId = L[0]; b.clN = 0 } b.clN += TAP * (0.8 + Math.random() * 0.4) / D.IN_HZ; ck = [L[0], Math.floor(b.clN)] }
+    const json = JSON.stringify([++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1, 0, ck])
     if (b.c.pub(inT, packIn(b.K, b.slot, json))) M.tx++
 }
 const bots = []
