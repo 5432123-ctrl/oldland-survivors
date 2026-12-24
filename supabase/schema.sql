@@ -7224,10 +7224,17 @@ language sql security definer set search_path = '' as $$
         select p_uid, public._soul_env(), x.key, (x.value #>> '{}')::integer from jsonb_each(p_new) x where x.value is distinct from (p_old -> x.key)
         on conflict (user_id, env, k) do update set n = excluded.n, at = now()
 $$;
--- 給用戶端看的（回應裡的 pv）：{ c: { n, h, f }, n: { 計數: 次數 }, ssc }；沒開放＝null。結果裡的 pity: true＝這個魂魄是保底給的
+-- Beta 站能不能用背包裡的招魂卷軸：只在正式站的保底與卷軸還沒對所有玩家開放之前（tf.pity.prod <> all）。
+--   那時背包裡的卷軸只可能是 GM 寄給測試帳號的測試品，讓「信件 → 領取 → 招魂折抵」可以在 Beta 整段驗收；先用測試錢包的測試卷軸，不夠才用背包的。
+--   正式站開放後，背包裡的是玩家真正的卷軸：Beta 站回到只用測試錢包，不動背包。
+create or replace function public._soul_ssc_bag() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select public._soul_env() = 'beta' and coalesce((select g.v -> 'pity' ->> 'prod' from public.game_config g where g.k = 'tf'), 'off') <> 'all'
+$$;
+-- 給用戶端看的（回應裡的 pv；bag＝Beta 站這時也算背包裡的卷軸）：{ c: { n, h, f }, n: { 計數: 次數 }, ssc }；沒開放＝null。結果裡的 pity: true＝這個魂魄是保底給的
 create or replace function public._soul_pity_v(p_uid uuid, p_role text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select case when c is not null then jsonb_build_object('c', c -> 'pityc', 'n', public._soul_pity_n(p_uid), 'ssc', coalesce(c -> 'ssc', '{}'::jsonb)) end from (select public._soul_pity_c(p_role) as c) x
+    select case when c is not null then jsonb_build_object('c', c -> 'pityc', 'n', public._soul_pity_n(p_uid), 'ssc', coalesce(c -> 'ssc', '{}'::jsonb), 'bag', public._soul_ssc_bag()) end from (select public._soul_pity_c(p_role) as c) x
 $$;
 -- 從某個品質抽一個魂魄（機率均分）；p_new：優先給這一站還沒收服的（保底用），都收服了才隨機
 create or replace function public._soul_pick(p_uid uuid, p_q integer, p_new boolean) returns text
@@ -7285,11 +7292,12 @@ begin
     end loop;
     return jsonb_build_object('ok', true, 'env', p_env, 'dry', p_dry, 'users', nu, 'rows', nr);
 end $$;
--- 測試設定（loot_beta）先認得兩種招魂卷軸與堆疊上限；正式設定（loot）在正式發布時由 loot.sql 帶入——在那之前卷軸只能寄給單一測試帳號或 GM
+-- 掉落設定先認得兩種招魂卷軸與堆疊上限（信件附件、領取進背包都看這份設定；正式的 loot.sql 之後會帶同樣的內容）。
+--   正式站的開關（tf.pity.prod）打開之前，卷軸只能寄給單一測試帳號或 GM（gm_mail_send）；不在任何掉落表、沒有賣價。
 update public.game_config set v = jsonb_set(jsonb_set(jsonb_set(jsonb_set(v, '{items,sscn}', coalesce(v -> 'items' -> 'sscn', '{"q":2}'::jsonb)), '{items,ssch}', coalesce(v -> 'items' -> 'ssch', '{"q":3}'::jsonb)),
         '{stack,sscn}', coalesce(v -> 'stack' -> 'sscn', '999'::jsonb)), '{stack,ssch}', coalesce(v -> 'stack' -> 'ssch', '999'::jsonb))
-    where k = 'loot_beta' and jsonb_typeof(v -> 'items') = 'object' and jsonb_typeof(v -> 'stack') = 'object' and not (v -> 'items' ? 'sscn' and v -> 'items' ? 'ssch');
-revoke all on function public._soul_pity_c(text), public._soul_pity_n(uuid), public._soul_pity_put(uuid, jsonb, jsonb), public._soul_pity_v(uuid, text), public._soul_pick(uuid, integer, boolean),
+    where k in ('loot', 'loot_beta') and jsonb_typeof(v -> 'items') = 'object' and jsonb_typeof(v -> 'stack') = 'object' and not (v -> 'items' ? 'sscn' and v -> 'items' ? 'ssch');
+revoke all on function public._soul_ssc_bag(), public._soul_pity_c(text), public._soul_pity_n(uuid), public._soul_pity_put(uuid, jsonb, jsonb), public._soul_pity_v(uuid, text), public._soul_pick(uuid, integer, boolean),
     public._soul_pity_backfill(text, boolean) from public, anon, authenticated;
 -- @soulpity-end
 
@@ -7420,6 +7428,8 @@ declare
     skey text;
     shave integer := 0;
     suse integer := 0;
+    swal integer := 0;     -- Beta：測試錢包裡的測試卷軸
+    sbag integer := 0;     -- 這一次從背包扣的卷軸
     tk   jsonb;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
@@ -7454,8 +7464,10 @@ begin
         -- 招魂卷軸：有幾張用幾張（最多 p_n），不足的那幾次才收錢（每次照單次價格）
         skey := pc -> 'ssc' ->> p_kind;
         if skey is not null then
-            shave := case when tst then coalesce((select case when p_kind = 'n' then t.sn else t.sh end from public.soul_tdia t where t.user_id = uid), 0) else public._bl_bag(d, skey) end;
+            if tst then swal := greatest(coalesce((select case when p_kind = 'n' then t.sn else t.sh end from public.soul_tdia t where t.user_id = uid), 0), 0); end if;
+            shave := swal + case when not tst or public._soul_ssc_bag() then public._bl_bag(d, skey) else 0 end; -- Beta：先用測試錢包的，不夠才用背包的（只在正式站開放之前，見 _soul_ssc_bag）
             suse := least(greatest(shave, 0), p_n);
+            sbag := greatest(suse - swal, 0);
             if suse > 0 then cost := (p_n - suse) * unit; end if;
         end if;
     end if;
@@ -7494,15 +7506,15 @@ begin
     if tst then
         cur := case when cur = 'gold' then 'tgold' else 'tdia' end;
         update public.soul_tdia t set g = t.g - case when cur = 'tgold' then cost else 0 end, n = t.n - case when cur = 'tdia' then cost else 0 end,
-            sn = t.sn - case when p_kind = 'n' then suse else 0 end, sh = t.sh - case when p_kind = 'h' then suse else 0 end where t.user_id = uid;
+            sn = t.sn - case when p_kind = 'n' then suse - sbag else 0 end, sh = t.sh - case when p_kind = 'h' then suse - sbag else 0 end where t.user_id = uid;
         bal := td;
     else
-        if suse > 0 then
-            tk := public._bag_take(d, skey, suse);
-            if (tk ->> 'n')::integer <> suse then raise exception 'soul scroll take: % of %', tk ->> 'n', suse using errcode = '22023'; end if; -- 不該發生（同一個交易裡才數過）：整筆退回
-            d := tk -> 'd';
-        end if;
         d := d || jsonb_build_object(cur, bal - cost);
+    end if;
+    if sbag > 0 then
+        tk := public._bag_take(d, skey, sbag);
+        if (tk ->> 'n')::integer <> sbag then raise exception 'soul scroll take: % of %', tk ->> 'n', sbag using errcode = '22023'; end if; -- 不該發生（同一個交易裡才數過）：整筆退回
+        d := tk -> 'd';
     end if;
     if pc is not null then perform public._soul_pity_put(uid, pn0, pn); end if;
     if suse > 0 then ec := ec || jsonb_build_object('soul_ssc|' || p_kind, suse); end if;

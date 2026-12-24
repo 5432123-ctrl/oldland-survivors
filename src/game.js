@@ -11487,7 +11487,8 @@ const tfGold = () => (TFS.tw ? +TFS.tw.gold || 0 : save.gold | 0), tfDia = () =>
 // ── 招魂保底・融合保底・招魂卷軸（PLAN-010）。進度與次數都由伺服器給（TFS.pv = { c: 次數設定, n: 目前進度, ssc: 卷軸代號 }；這一站沒開放＝null，畫面和以前一樣）。
 //    用戶端只顯示：進度條、這一次會用掉的卷軸與金幣／鑽石（實際扣多少以伺服器的回應為準）、結果上的「保底獲得」。
 const SSC_NAME = { n: '普通招魂卷軸', h: '高級招魂卷軸' }
-const sscN = (kind) => (!TFS.pv ? 0 : TFS.tw ? +TFS.tw[kind === 'n' ? 'sn' : 'sh'] || 0 : TFS.pv.ssc && TFS.pv.ssc[kind] && ITEMS[TFS.pv.ssc[kind]] ? bagCount(TFS.pv.ssc[kind]) : 0)
+const sscBag = (kind) => (TFS.pv && TFS.pv.ssc && TFS.pv.ssc[kind] && ITEMS[TFS.pv.ssc[kind]] ? bagCount(TFS.pv.ssc[kind]) : 0)
+const sscN = (kind) => (!TFS.pv ? 0 : TFS.tw ? (+TFS.tw[kind === 'n' ? 'sn' : 'sh'] || 0) + (TFS.pv.bag ? sscBag(kind) : 0) : sscBag(kind)) // Beta：測試錢包的測試卷軸；正式站開放前也算背包裡 GM 寄來的（伺服器先扣測試錢包）
 // 這一次招魂會消耗什麼（和伺服器同一條規則：卷軸有幾張用幾張，不足的那幾次每次照單次價格）。沒有十連價格的招魂（普通招魂）在保底開放後＝單次 × 10
 function sumCost(kind, n) {
     const S = TFC.sum[kind], sc = Math.min(sscN(kind), n), full = n === 10 ? (S.n10 != null ? S.n10 : TFS.pv ? S.cost * 10 : null) : S.cost
@@ -22167,7 +22168,7 @@ function gmConfirm(wrap, add) {
             acctNote(`📮 已寄出「${GMS.title.trim()}」給 ${r.n.toLocaleString()} 位玩家`, 5000); tone(988, 0.2, 'triangle', 0.07)
             Object.assign(GMS, { confirm: null, title: '', body: '', items: [], tab: 'log', log: null })
             if (state === 'town') mailPoll(true)
-        } catch (e) { acctNote('寄送失敗：' + e.message, 8000) }
+        } catch (e) { acctNote('寄送失敗：' + (/soul scroll locked/.test(e.message) ? '招魂卷軸還沒對所有玩家開放，目前只能寄給單一測試帳號或 GM。' : e.message), 8000) }
         finally { GMS.sending = false; gmBuild(); $('#info .box').scrollTop = 0 }
     }
 }

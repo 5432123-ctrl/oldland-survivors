@@ -116,6 +116,22 @@ r = await sum(T2, 'h', 10); w = await tw(T2); ok(r.ok && r.sc === 4 && r.cost ==
 { const o = (await db.query(`select sc, cost::float8 cost from public.soul_ops where user_id = $1 order by id desc limit 1`, [T2])).rows[0]; ok(o.sc === 4 && o.cost === 600, 'soul_ops 記下用了幾張卷軸與實收金額', o) }
 await setTw(T2, { gold: 0, dia: 50, sn: 0, sh: 5 }); r = await sum(T2, 'h', 10); ok(!r.ok && (await tw(T2)).sh === 5 && (await tw(T2)).dia === 50, '5 張卷軸＋鑽石不夠補另外 5 次：拒絕，卷軸不扣', r)
 { const k = key(); r = await sum(T2, 'h', 1, BETA, k); const a = await tw(T2); const r2 = await sum(T2, 'h', 1, BETA, k); ok(r.ok && r.sc === 1 && r2.dup && r2.sc === 1 && (await tw(T2)).sh === a.sh && a.sh === 4, '用卷軸的招魂重送：不再扣卷軸，回應仍標明用了 1 張', [a, r2.sc]) }
+// Beta 驗收：正式站開放之前，GM 寄給測試帳號的卷軸（背包道具）在 Beta 也能折抵——先用測試錢包的，不夠才用背包的
+{
+    r = await raw(G, 'gm_mail_send', { p_target: 'one', p_user: T2, p_sender: 'GM', p_title: '驗收卷軸', p_body: '', p_items: [{ k: 'ssch', n: 5 }, { k: 'sscn', n: 2 }] }); ok(r.status === 200, 'Beta：GM 信件寄兩種卷軸給測試帳號', r)
+    r = await raw(G, 'gm_mail_send', { p_target: 'all', p_user: null, p_sender: 'GM', p_title: '驗收卷軸', p_body: '', p_items: [{ k: 'ssch', n: 1 }] }); ok(r.status >= 400, 'Beta：開放前不能寄給所有玩家', r.status)
+    const ids = (await db.query(`select id from public.mails where user_id = $1 and title = '驗收卷軸'`, [T2])).rows.map((x) => x.id); let s = await sv(T2)
+    r = await call(T2, 'mail_claim', { p_ids: ids, p_rev: s.rev }); s = await sv(T2); ok(cnt(s.data, 'ssch') === 5 && cnt(s.data, 'sscn') === 2, 'Beta：領取後卷軸在背包', [r.reason, cnt(s.data, 'ssch')])
+    r = await call(T2, 'tf_state'); ok(r.pv.bag === true, 'tf_state：Beta 這時也算背包裡的卷軸（pv.bag）', r.pv)
+    await setTw(T2, { gold: 0, dia: 1000, sn: 0, sh: 2 })
+    r = await sum(T2, 'h', 10); s = await sv(T2); w = await tw(T2); ok(r.ok && r.sc === 7 && r.cost === 300 && w.sh === 0 && cnt(s.data, 'ssch') === 0 && w.dia === 700 && cnt(r.data, 'ssch') === 0, 'Beta 高級十連：測試錢包 2 張＋背包 5 張＋ 300 鑽', [r.reason, r.sc, r.cost, w, cnt(s.data, 'ssch')])
+    r = await sum(T2, 'n'); s = await sv(T2); ok(r.ok && r.sc === 1 && r.cost === 0 && cnt(s.data, 'sscn') === 1, 'Beta 普通單抽：測試錢包沒有卷軸 → 用背包的 1 張', [r.reason, r.sc])
+    await setTw(T2, { gold: 0, dia: 1000, sn: 3, sh: 0 }); r = await sum(T2, 'n'); s = await sv(T2); ok(r.ok && r.sc === 1 && (await tw(T2)).sn === 2 && cnt(s.data, 'sscn') === 1, '測試錢包有卷軸時先用測試錢包的，背包不動', [r.sc, cnt(s.data, 'sscn')])
+    await db.query(`update public.game_config set v = jsonb_set(v, '{pity,prod}', '"all"') where k = 'tf'`)
+    await setTw(T2, { gold: 50000, dia: 1000, sn: 0, sh: 0 }); r = await sum(T2, 'n'); s = await sv(T2); ok(r.ok && r.sc === 0 && r.cost === 10000 && cnt(s.data, 'sscn') === 1 && r.pv.bag === false, '正式站開放之後：Beta 不再動背包裡的卷軸（只用測試錢包）', [r.sc, r.cost, cnt(s.data, 'sscn')])
+    await db.query(`update public.game_config set v = jsonb_set(v, '{pity,prod}', '"off"') where k = 'tf'`)
+    await setSave(T2, mkSave()); await db.query(`delete from public.soul_pity where user_id = $1`, [T2])
+}
 // 測試補給帶卷軸
 r = await call(T3, 'tf_kit', { p_rev: (await sv(T3)).rev }); w = await tw(T3); ok(r.ok && w.sn === 300 && w.sh === 400 && r.tw.sn === 300, 'Beta 測試補給：測試卷軸補到 300／400 張', w)
 
