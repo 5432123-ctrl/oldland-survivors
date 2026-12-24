@@ -29,6 +29,7 @@ SHEETS = {
     'slime': ('sprites/slime.png', 96, 96), 'rabbit': ('sprites/scar-rabbit.png', 96, 96), 'goblin': ('sprites/goblin.png', 96, 96),
     'archer': ('sprites/goblin-archer.png', 96, 96), 'warrior': ('sprites/goblin-warrior.png', 96, 96), 'king': ('sprites/goblin-king.png', 192, 192),
     'cskel': ('sprites/crypt-skeleton.png', 124, 124), 'cghoul': ('sprites/crypt-ghoul.png', 126, 126), 'cnecro': ('sprites/crypt-necromancer.png', 132, 132), 'cguard': ('sprites/crypt-guardian.png', 132, 132),
+    'rwraith_idle': ('sprites/raid2-rwraith-idle.png', 254, 254), 'rwraith_walk': ('sprites/raid2-rwraith-walk.png', 254, 254), 'rwraith_attack': ('sprites/raid2-rwraith-attack.png', 254, 254), 'rwraith_hurt': ('sprites/raid2-rwraith-hurt.png', 254, 254), 'rwraith_death': ('sprites/raid2-rwraith-death.png', 254, 254),
     'lich_idle': ('sprites/crypt-lich-idle.png', 228, 228), 'lich_walk': ('sprites/crypt-lich-walk.png', 228, 228), 'lich_attack': ('sprites/crypt-lich-attack.png', 228, 228),
     'lich_hurt': ('sprites/crypt-lich-hurt.png', 228, 228), 'lich_death': ('sprites/crypt-lich-death.png', 228, 228),
     # 2026-12-13 各副本專屬小王（不再沿用終局王的圖）：哥布林法師（使用者在 PixelLab 設計的造型，動作由 AI 補做）、喪鐘守墓人
@@ -77,6 +78,7 @@ GROUPS = {
     # 不必為了一個變身解碼整個副本的怪物圖頁。game.js 的 DSETS.crypt.pg 列出整組。舊的 'crypt' 圖頁檔保留到正式站也換成這一版為止
     'crypt_skel': ['cskel'], 'crypt_ghoul': ['cghoul'], 'crypt_necro': ['cnecro'], 'crypt_guard': ['cguard'],
     'crypt_lich': ['lich_idle', 'lich_walk', 'lich_attack'], 'crypt_lich2': ['lich_hurt', 'lich_death'],
+    'raid2_wraith': ['rwraith_idle', 'rwraith_walk', 'rwraith_attack'], 'raid2_wraith2': ['rwraith_hurt', 'rwraith_death'], # 第二章團本「永夜聖所」：巫妖王的冥魂型態（進那個團本才載入）
     'castle_foot': ['kfoot'], 'castle_xbow': ['kxbow'], 'castle_exec': ['kexec'], 'castle_lance': ['klance'], 'castle_shield': ['kshield'], 'castle_banner': ['kbanner'],
     'castle_king': ['fking_idle', 'fking_walk', 'fking_attack'], 'castle_king2': ['fking_hurt', 'fking_death'], # 墮落之王（魂魄入體只要 castle_king）
     'forge_raid': ['fraid'], 'forge_wolf': ['fwolf'], 'forge_bomb': ['fbomb'], 'forge_sham': ['fsham'], 'forge_troll': ['ftroll'], 'forge_hunt': ['fhunt'],
@@ -86,7 +88,7 @@ GROUPS = {
 }
 # 會在困難／地獄難度重新上色的怪物：各自獨立成圖頁（換色只處理這隻怪的圖頁）
 SOLO = {'slime', 'rabbit', 'goblin', 'archer', 'warrior', 'king'}
-LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/castle-2.png': 90, 'ground/forge-snow.png': 90, 'ground/forge-ice.png': 90, 'ground/forge-ash.png': 90, 'ground/hall-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
+LOSSY = {'ground/grass-1.png': 90, 'ground/crypt-2.png': 90, 'ground/castle-1.png': 90, 'ground/castle-2.png': 90, 'ground/forge-snow.png': 90, 'ground/forge-ice.png': 90, 'ground/forge-ash.png': 90, 'ground/hall-1.png': 90, 'ground/raid2-1.png': 90, 'town/ground.jpg': 90, 'ui/oldland-login-bg.png': 88}
 SMALL_DIRS = ['props', 'npc', 'items', 'ui']
 FLOORS = ['ground/castle-floor.png', 'ground/forge-floor.png'] # 地面裝飾圖集（透明、無損）：整份重跑時也要產生（以前只用 --file 轉過）
 BGM = ['lonely-wandering', 'scent-danger', 'start-fight', 'soul-bgm', 'forge-battle', 'forge-boss', 'arena-duel'] # forge-*：凜冬熔爐（第四章）的戰鬥與首領音樂（進那個副本才載入） # soul-bgm：招魂師介面的情境音樂（只在打開招魂師時才載入）

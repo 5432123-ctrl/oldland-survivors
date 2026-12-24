@@ -9079,6 +9079,16 @@ insert into public.game_config (k, v) values ('raid', '{"on":{"prod":"off","beta
 -- v2（2026-12-11）：入場資格 need（曾經通關的一般副本難度；run_firsts）與通關道具 bag（和裝備分開擲）。已經有 bag 的不覆蓋
 update public.game_config set v = jsonb_set(v, '{boss,gobking}', (v -> 'boss' -> 'gobking') || '{"need":{"dg":"goblin","df":2},"bag":[[100,[["purse2",75,1,1],["purse2",25,2,2]]],[60,[["stone",1,3,5]]],[20,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}'::jsonb)
     where k = 'raid' and jsonb_typeof(v -> 'boss' -> 'gobking') = 'object' and not ((v -> 'boss' -> 'gobking') ? 'bag');
+-- @raid2cfg-begin
+-- 第二章團本「永夜聖所・巫妖王」（lichlord，2026-12-24 Beta）：只在沒有這筆設定時加上（已經調過的不覆蓋）。
+--   on：這個團本自己的開關（_raid_bon）——正式站 off、Beta 只給測試者。入場資格：曾經通關亡骨墓穴的地獄難度。
+--   掉落從亡骨墓穴終局王的掉落池抽（pq＝[白,綠,藍,紫,紅,金]%，金一定是 0：_gear_pick 不看 qmax）；每週次數與鑽石追加和其他團本共用，不會多出每週產量。
+--   limit 540＝討伐時限 9 分鐘；grace 要和 src/raid.js BOSSES.lichlord.grace 相同。Beta 的最低用戶端版本拉到 348（舊頁面沒有這個團本的戰鬥流程）。
+update public.game_config set v = jsonb_set(v, '{boss,lichlord}', '{"on":{"prod":"off","beta":"tester"},"dg":"crypt","src":"lord","df":2,"pq":[0,0,50,8,1.5,0],"min":2,"max":4,"limit":540,"tmin":120,"grace":140,"need":{"dg":"crypt","df":2},"bag":[[100,[["purse2",60,1,1],["purse2",40,2,2]]],[70,[["stone",1,3,5]]],[25,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}'::jsonb, true)
+    where k = 'raid' and jsonb_typeof(v -> 'boss') = 'object' and not ((v -> 'boss') ? 'lichlord');
+update public.game_config set v = jsonb_set(v, '{cv,beta}', '348'::jsonb, true)
+    where k = 'raid' and jsonb_typeof(v -> 'cv') = 'object' and coalesce((v -> 'cv' ->> 'beta')::integer, 0) < 348;
+-- @raid2cfg-end
 
 create table if not exists public.raid_rooms (
     id         uuid primary key default gen_random_uuid(),
@@ -9223,6 +9233,18 @@ language sql stable security definer set search_path = '' as $$
          l as (select x from n, jsonb_array_elements(case jsonb_typeof(n.v) when 'array' then n.v when 'object' then jsonb_build_array(n.v) else '[]'::jsonb end) e(x))
     select not exists (select 1 from l where not exists (select 1 from public.run_firsts f where f.user_id = p_uid and f.dungeon = l.x ->> 'dg' and f.diff >= coalesce((l.x ->> 'df')::integer, 0)))
 $$;
+-- @raid2-begin
+-- 各團本自己的開關（第二章團本「永夜聖所」起，2026-12-24）：boss.<id>.on ＝ { prod, beta }（off／tester／all，和其他開關一樣依站別與角色判斷）。
+--   沒有設定 on＝跟著團本總開關（第一章哥布林王不受影響）。新的團本先只在 Beta 給測試者：共用同一個資料庫的另一站即使改了用戶端，
+--   也看不到、開不了房、匹配不到、進不了這個團本的隊伍（raid_create／raid_match／_raid_enter／_raid_out 都問這裡）。
+create or replace function public._raid_bon(p_uid uuid, p_boss text) returns boolean
+language sql stable security definer set search_path = '' as $$
+    select case when jsonb_typeof(x.b) is distinct from 'object' then false when not (x.b ? 'on') then true
+        else coalesce(public._aw_on((select p.role from public.profiles p where p.id = p_uid), x.b), false) end
+    from (select public._raid_cfg() -> 'boss' -> p_boss as b) x
+$$;
+revoke execute on function public._raid_bon(uuid, text) from public, anon, authenticated;
+-- @raid2-end
 -- 通關道具（v2）：boss.<id>.bag ＝ [[機率%, [[道具, 權重, 最少, 最多], …]], …]，每一列獨立擲一次，中了就從選項依權重抽一個。回傳 [[道具, 數量], …]
 create or replace function public._raid_bag(p_bag jsonb) returns jsonb
 language plpgsql volatile set search_path = '' as $$
@@ -9310,6 +9332,7 @@ begin
     select * into r from public.raid_rooms where id = p_room for update;
     if not found or r.state <> 'open' then return 'gone'; end if;
     if exists (select 1 from public.raid_members m where m.room = p_room and m.user_id = p_uid and m.live) then return null; end if;
+    if not public._raid_bon(p_uid, r.boss) then return 'off'; end if; -- 這個團本沒有對這位玩家開放（各團本自己的開關）
     if not public._raid_need(p_uid, r.boss) then return 'need'; end if; -- 入場資格：邀請、代碼、公開招募、隨機匹配都走這裡
     mx := least(coalesce((c -> 'boss' -> r.boss ->> 'max')::integer, 4), 8);
     if (select count(*) from public.raid_members m where m.room = p_room and m.live) >= mx then return 'full'; end if;
@@ -9365,8 +9388,8 @@ begin
     end if;
     return jsonb_build_object('ok', true, 'on', true, 'env', env0, 'now', floor(extract(epoch from clock_timestamp()) * 1000),
         'cfg', jsonb_build_object('free', c -> 'free', 'extra', c -> 'extra', 'price', c -> 'price', 'norw', public._raid_norw(p_uid),
-            'boss', (select coalesce(jsonb_object_agg(t.key, jsonb_build_object('min', t.value -> 'min', 'max', t.value -> 'max', 'limit', t.value -> 'limit', 'pq', t.value -> 'pq', 'need', t.value -> 'need', 'bag', t.value -> 'bag')), '{}'::jsonb) from jsonb_each(c -> 'boss') t)),
-        'unl', (select coalesce(jsonb_object_agg(t.key, public._raid_need(p_uid, t.key)), '{}'::jsonb) from jsonb_each(c -> 'boss') t),
+            'boss', (select coalesce(jsonb_object_agg(t.key, jsonb_build_object('min', t.value -> 'min', 'max', t.value -> 'max', 'limit', t.value -> 'limit', 'pq', t.value -> 'pq', 'need', t.value -> 'need', 'bag', t.value -> 'bag')), '{}'::jsonb) from jsonb_each(c -> 'boss') t where public._raid_bon(p_uid, t.key))),
+        'unl', (select coalesce(jsonb_object_agg(t.key, public._raid_need(p_uid, t.key)), '{}'::jsonb) from jsonb_each(c -> 'boss') t where public._raid_bon(p_uid, t.key)),
         'week', public._raid_week(p_uid), 'room', case when rm is not null then public._raid_view(rm, p_uid) end, 'list', ls,
         'inv', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'n', i.from_name, 'boss', r.boss) order by i.id), '[]'::jsonb)
             from public.raid_invites i join public.raid_rooms r on r.id = i.room where i.to_uid = p_uid and r.env = env0 and r.state = 'open' and i.created_at > now() - interval '3 minutes'));
@@ -9390,7 +9413,7 @@ declare
 begin
     perform public._seat_chk(null); -- 單一操作權（T-A35）：不是這個帳號目前的操作階段就拒絕（見「單一操作權」）
     if g is not null then return g; end if;
-    if p_boss is null or jsonb_typeof(c -> 'boss' -> p_boss) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    if p_boss is null or jsonb_typeof(c -> 'boss' -> p_boss) is distinct from 'object' or not public._raid_bon(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if; -- _raid_bon：這個團本有沒有對這位玩家開放（第二章團本起）
     if not public._raid_need(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'need'); end if;
     old := public._raid_my(uid);
     if old is not null and (select o.state from public.raid_rooms o where o.id = old) = 'run' then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
@@ -9432,7 +9455,7 @@ declare
 begin
     perform public._seat_chk(null); -- 單一操作權（T-A35）：不是這個帳號目前的操作階段就拒絕（見「單一操作權」）
     if g is not null then return g; end if;
-    if p_boss is null or jsonb_typeof(c -> 'boss' -> p_boss) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    if p_boss is null or jsonb_typeof(c -> 'boss' -> p_boss) is distinct from 'object' or not public._raid_bon(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if; -- _raid_bon：這個團本有沒有對這位玩家開放（第二章團本起）
     if not public._raid_need(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'need'); end if;
     why := case when public._raid_norw(uid) then null else public._raid_can(uid) end;
     if why is not null then return jsonb_build_object('ok', false, 'reason', why); end if;
