@@ -31,17 +31,19 @@
             if (bot.mode === 'good') {
                 const down = B.slots.find((s) => s !== me && S.pl[s] && S.pl[s].on && S.pl[s].dn)
                 const wet = S.fl.some((f) => LK.qOf(p.x, p.y) === f[0])
-                if (m && m.k === 'night') { if (mine) { tx = p.x; ty = p.y } else { tx = L[1] + (i - 1.5) * 26; ty = L[2] + 20 } }
+                if (m && m.k === 'night') { // 提燈的人往最近的乾角落走，其他人跟著燈
+                    let bx = p.x, by = p.y; const fq = S.fl.map((f) => f[0]); if (fq.includes(LK.qOf(p.x, p.y)) || Math.hypot(p.x, p.y / 0.7) < 110) { let bd = 1e9; for (let k = 0; k < 4; k++) if (!fq.includes(k)) { const b = LK.brPos(k), n = Math.hypot(b[0], b[1] / 0.7) || 1, x = b[0] / n * 170, y = b[1] / n * 170, d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; bx = x; by = y } } }
+                    if (mine) { tx = bx; ty = by } else { const r = Math.hypot(L[1], L[2]) || 1; tx = L[1] + L[1] / r * 20 * i; ty = L[2] + L[2] / r * 20 * i } }
                 else if (m && m.k === 'scale') { const mk = m.mk[me]; if (mk === 1 && !mine) { tx = L[1] + 30; ty = L[2] } else if (mk === 2) { const a = Math.atan2(p.y - L[2], p.x - L[0 + 1]) || 1, d = 330; tx = L[1] + Math.cos(a) * d; ty = L[2] + Math.sin(a) * d * 0.7; if (Math.hypot(tx, ty / 0.7) > S.R - 60) { tx = -tx * 0.3; ty = -ty * 0.3 } } else { tx = p.x; ty = p.y } }
                 else if (!held && !((S.Lc[me] || 0) > S.t)) { const near = alive.filter((s) => !((S.Lc[s] || 0) > S.t)).sort((a, b) => Math.hypot(at(a).x - L[1], at(a).y - L[2]) - Math.hypot(at(b).x - L[1], at(b).y - L[2]))[0]; if (near === me) { tx = L[1]; ty = L[2] } }
                 if (tx === null && mine) {
-                    if (S.ph === 3 && !S.vu) { let bi = -1, bd = 1e9; const fq = S.fl.map((f) => f[0]); for (let k = 0; k < 4; k++) if (!(S.br[k] > S.t + 4)) { const b = LK.brPos(k), d = Math.hypot(b[0] - p.x, b[1] - p.y) - (fq.includes(k) ? 500 : 0); if (d < bd) { bd = d; bi = k } } if (bi >= 0) { const b = LK.brPos(bi); tx = b[0] * 0.94; ty = b[1] * 0.94 } }
+                    if (S.ph === 3 && !S.vu) { let bi = -1, bd = 1e9; const fq = S.fl.map((f) => f[0]); for (let k = 0; k < 4; k++) if (!(S.br[k] > S.t + 4)) { const b = LK.brPos(k), d = Math.hypot(b[0] - p.x, b[1] - p.y) + (fq.includes(k) ? (p.hp > p.maxHp * 0.6 ? -500 : 900) : 0); if (d < bd) { bd = d; bi = k } } if (bi >= 0) { const b = LK.brPos(bi); tx = b[0] * 0.94; ty = b[1] * 0.94 } }
                     if (tx === null && m && m.k === 'orb' && S.so.length) { const o = S.so.slice().sort((a, b) => Math.hypot(a[1] - S.x, a[2] - S.y) - Math.hypot(b[1] - S.x, b[2] - S.y))[0], a = Math.atan2(o[2] - S.y, o[1] - S.x); tx = S.x + Math.cos(a) * 250; ty = S.y + Math.sin(a) * 250 * 0.7 }
                     if (tx === null) { const a = Math.atan2(p.y - S.y, p.x - S.x) + 0.2; tx = S.x + Math.cos(a) * 120; ty = S.y + Math.sin(a) * 120 * 0.8 }
                 }
                 if (tx === null && m && m.k === 'orb' && S.so.length) { const mineO = S.so.filter((o, k) => k % alive.length === i).sort((a, b) => Math.hypot(a[1] - S.x, a[2] - S.y) - Math.hypot(b[1] - S.x, b[2] - S.y))[0]; if (mineO && Math.hypot(mineO[1] - S.x, mineO[2] - S.y) < 300) { tx = mineO[1]; ty = mineO[2] } }
                 if (tx === null && !mine && S.ph === 3 && !S.vu) { const lit = [0, 1, 2, 3].filter((k) => S.br[k] > S.t), j = alive.filter((s) => s !== L[0]).indexOf(me); if (lit[j] !== undefined) { const b = LK.brPos(lit[j]); tx = b[0] * 0.9; ty = b[1] * 0.9 } } // 守燈：沒提燈的人各守一盞亮著的祭壇
-                if (tx === null && wet) { tx = p.x * 0.2; ty = p.y * 0.2 }
+                if (wet && !mine && !(m && m.k === 'night')) { tx = p.x * 0.2; ty = p.y * 0.2 }
                 if (tx === null && down !== undefined) { const o = at(down); tx = o.x + 20; ty = o.y }
             }
             if (tx === null) { const far = G.cls === 'mage' || G.cls === 'archer' ? 190 : 100, a = Math.atan2(p.y - S.y, p.x - S.x) + 0.25; tx = S.x + Math.cos(a) * far; ty = S.y + Math.sin(a) * far * 0.8; if (Math.hypot(tx, ty / 0.7) > S.R - 40) { tx *= 0.8; ty *= 0.8 } }

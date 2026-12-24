@@ -64,7 +64,7 @@ r = await call(B, 'raid_join', { p_room: null, p_code: code }); ok(r.ok && r.roo
 await call(B, 'raid_set', { p_op: 'ready' })
 r = await call(A, 'raid_start'); ok(r.ok && r.room.state === 'run' && r.room.key, '開戰', r)
 const sa = r.room.me, sb = (await call(B, 'raid_state')).room.me
-r = await call(A, 'raid_end', { p_room: room, p_res: 'win', p_t: 60, p_act: [sa, sb], p_rev: 0 }); ok(!r.ok || r.wait || !r.win, '戰鬥時間低於下限（tmin 120）：不結算成勝利', r)
+r = await call(A, 'raid_end', { p_room: room, p_res: 'win', p_t: 60, p_act: [sa, sb], p_rev: 0 }); ok(!r.ok || r.wait || !r.win, '戰鬥時間低於下限（tmin 75）：不結算成勝利', r)
 await db.query(`update public.raid_rooms set started_at = now() - make_interval(secs => 300) where id = $1`, [room])
 const ra = await call(A, 'raid_end', { p_room: room, p_res: 'win', p_t: 300, p_act: [sa, sb], p_rev: 0 })
 const rb = await call(B, 'raid_end', { p_room: room, p_res: 'win', p_t: 300, p_act: [sa, sb], p_rev: 0 })
