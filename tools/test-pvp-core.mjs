@@ -50,4 +50,24 @@ ok(s.f[0].maxHp === s.f[1].maxHp && s.f[0].pm === s.f[1].pm && s.f[0].dashCdMax 
     let worst = 0; for (const [x, y, t] of [['archmage', 'sharpshooter', 5], ['darkknight', 'archmage', 5], ['asura', 'kensei', 3], ['sharpshooter', 'mage', 2]]) for (let i = 0; i < 12; i++) P.run({ a: buildFor(x, TIERS[t], i), d: buildFor(y, TIERS[Math.max(0, t - 2)], i) }, 500 + i, null, { aiA: true, rec: false, onTick: (s) => { for (const e of s.ev) if (e[0] === P.EV.HIT) worst = Math.max(worst, e[2] / s.f[e[1]].maxHp) } })
     ok(worst <= P.PVP_BAL.hitCap + 0.005, '高兩階打低階：單一一擊最多打掉 ' + (worst * 100).toFixed(1) + '% 生命（上限 ' + P.PVP_BAL.hitCap * 100 + '%）')
 }
+// 魂魄附體（PLAN-011）：開場資料帶 sc 才生效；雙方各自看自己的出征魂魄；結果仍然完全確定
+{
+    const TFc = globalThis.OL_LOOT.CFG.tf, red = Object.keys(TFc.forms).find((k) => TFc.forms[k].q === 4), pur = Object.keys(TFc.forms).find((k) => TFc.forms[k].q === 3), low = Object.keys(TFc.forms).find((k) => TFc.forms[k].q < 3)
+    const SC = { r: { 3: 0.15, 4: 0.23 }, reso: 2, resoT: 4 }, T = TIERS[2]
+    const mk = (sa, sd, sc, una) => { const a = buildFor('knight', T, 1), d = buildFor('swordsman', T, 2); a.soul = sa; a.un = una || (sa ? [sa] : []); d.soul = sd; d.un = sd ? [sd] : []; const o = { a, d }; if (sc) o.sc = sc; return o }
+    const go = (init) => P.run(init, 987654321, null, { aiA: true })
+    const soulHits = (r, side) => { let n = 0, sum = 0; for (const t of r.rep.ev) for (const e of t[1]) if (e[0] === P.EV.HIT && e[3] === 8 && e[1] === 1 - side) { n++; sum += e[2] } return { n, sum } }
+    const base = go(mk('', '', null)), off = go(mk(red, pur, null)), on1 = go(mk(red, pur, SC)), on2 = go(JSON.parse(JSON.stringify(mk(red, pur, SC))))
+    ok(JSON.stringify(base.res) === JSON.stringify(off.res) && JSON.stringify(base.rep.ev) === JSON.stringify(off.rep.ev) && soulHits(off, 0).n === 0, '沒有 sc 的場次：帶不帶魂魄結果完全相同（舊場次、沒開放的站不受影響）')
+    ok(JSON.stringify(on1.res) === JSON.stringify(on2.res) && JSON.stringify(on1.rep) === JSON.stringify(on2.rep) && !P.checkReplay(JSON.parse(JSON.stringify(on1.rep))), '有 sc 的場次：重跑逐位元相同，回放通過格式檢查')
+    const ha = soulHits(on1, 0), hd = soulHits(on1, 1)
+    ok(ha.n > 3 && hd.n > 3 && on1.rep.a.so === red && on1.rep.d.so === pur, `雙方的魂魄都附體並追擊（進攻方 ${ha.n} 次共 ${ha.sum}、防守方 ${hd.n} 次共 ${hd.sum}），回放帶魂魄種類`)
+    // 追擊＝那一下普攻實際傷害 × 比例（共鳴期間 × 2）：逐筆核對前一筆普攻傷害
+    let bad = 0, reso = 0, cnt = 0; for (const t of on1.rep.ev) { const E = t[1]; for (let i = 1; i < E.length; i++) { const e = E[i], p = E[i - 1]; if (e[0] !== P.EV.HIT || e[3] !== 8) continue; cnt++; const q = e[1] === 1 ? 0.23 : 0.15; if (p[0] !== P.EV.HIT || p[1] !== e[1]) { bad++; continue } const x1 = Math.max(1, Math.round(p[2] * q)), x2 = Math.max(1, Math.round(p[2] * q * 2)); if (e[2] === x2 && x2 !== x1) reso++; else if (e[2] !== x1) bad++ } }
+    ok(cnt > 6 && bad === 0, `追擊傷害＝普攻實際傷害 × 品質比例（紅 23%、紫 15%；${cnt} 筆逐筆核對，其中 ${reso} 筆在能量技後的共鳴期間 × 2）`)
+    const lo = go(mk(low, '', SC)), nu = go(mk(red, '', SC, []))
+    ok(soulHits(lo, 0).n === 0 && lo.rep.a.so === '' && JSON.stringify(lo.res) === JSON.stringify(base.res), '藍色以下的魂魄不附體（結果和沒帶一樣）')
+    ok(soulHits(nu, 0).n === 0 && nu.rep.a.so === '', '沒有收服的魂魄不算（開場資料的 un 沒有它）')
+    const tot = (r) => r.sim.f[0].dmg, ra = go(mk(red, '', SC)); console.log(`  同一場（進攻方騎士）：不帶 ${tot(base)}、帶紅魂 ${tot(ra)} 總傷害（追擊 ${soulHits(ra, 0).sum}，佔 ${(soulHits(ra, 0).sum / tot(ra) * 100).toFixed(1)}%）`)
+}
 console.log(fail ? `\n${fail} 項失敗` : '\n全部通過'); process.exit(fail ? 1 : 0)

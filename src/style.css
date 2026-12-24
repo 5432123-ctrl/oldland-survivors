@@ -1548,6 +1548,10 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 .tfpv { position: relative; flex: 0 0 150px; height: 130px; background: radial-gradient(ellipse at 50% 85%, #3a3020 0, #14110d 70%); border-radius: 4px; } .tfpv canvas { width: 150px; height: 130px; image-rendering: pixelated; } .tfpv .fbtn { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
 .tfinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .tfinfo > b { font-size: 16px; } .tfinfo > small { font-size: 11px; }
 .tfab { display: flex; flex-wrap: wrap; gap: 3px 6px; margin: 2px 0; } .tfab span { padding: 1px 6px; color: #9be08a; background: #0d0b08; border: 1px solid #2f4a2a; border-radius: 3px; font-size: 11.5px; }
+/* 魂魄附體的能力說明（紫、紅魂魄；圖鑑、招魂結果共用） */
+.scinfo { margin: 4px 0; padding: 6px 8px; text-align: left; background: #0d0b08; border: 1px solid #2c4a48; border-radius: 4px; font-size: 11.5px; line-height: 1.5; color: #cfc4a8; }
+.scinfo .sch { margin: 0 0 3px; color: #8ff2e6; font-size: 12px; font-weight: bold; letter-spacing: 1px; } .scinfo > div { display: flex; gap: 6px; } .scinfo > div > u { flex: 0 0 54px; text-decoration: none; color: #8a8169; } .scinfo > div > span { flex: 1; min-width: 0; font-size: 11.5px; color: #cfc4a8; } .scinfo i { font-style: normal; color: #8ff2e6; }
+.sgst .sgres .scinfo { max-width: 460px; margin: 6px auto; font-size: 12.5px; } .sgst .sgres .scinfo > div > span { font-size: 12.5px; }
 .tfsrc { font-size: 11.5px; color: #cfc4a8; } .tfsrc span { display: inline-block; min-width: 66px; color: #8a8169; }
 .tfbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; } .tfbtn > span { color: #ffd766; } .tfbtn .btn { padding: 5px 12px; font-size: 13px; min-width: 0; } .tfinfo .tfbtn { margin-top: auto; }
 .tfqf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 6px; font-size: 12px; } .tfqf > span { color: #cfc4a8; } .tfqf label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; } .tfqf small { flex-basis: 100%; color: #9a8f78; }
@@ -2701,3 +2705,15 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
     #info .box:has(.dyw) #infoBody { line-height: 1.4; }
     #info .box:has(.dyw) #btnInfoClose { display: none; }
 }
+/* ── 招魂保底・融合保底・招魂卷軸（PLAN-010） */
+.sgpv { flex: 1 1 100%; --c: #5aa8ff; font-size: 11.5px; color: #a99f88; } .sgpv > span { display: flex; justify-content: space-between; align-items: baseline; } .sgpv > span b { display: inline; font-size: 12px; color: var(--c); } .sgpv em { font-style: normal; color: #fff3cf; font-variant-numeric: tabular-nums; }
+.sgpv > i { display: block; height: 7px; margin: 2px 0; background: #00000066; border: 1px solid #5a4a2a; border-radius: 4px; overflow: hidden; } .sgpv u { display: block; height: 100%; min-width: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, #000), var(--c)); box-shadow: 0 0 6px var(--c); text-decoration: none; transition: width .4s; }
+.sgpv small { display: block; font-size: 11px; color: #a99f88; } .tfw > .sgpv { margin-bottom: 6px; padding: 5px 8px; background: #ffffff08; border-radius: 4px; }
+.ssci { display: inline-block; width: 14px; height: 14px; margin-right: 3px; vertical-align: -2px; background: url(../assets/items/sscn.png?v=1) center / contain no-repeat; image-rendering: pixelated; } .ssci.h { background-image: url(../assets/items/ssch.png?v=1); }
+.tfmy .sscs { color: #cfe6ff; white-space: nowrap; }
+.sgcf { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: #000000b0; }
+.sgcfb { width: min(92%, 380px); padding: 14px; background: #1b1610; border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 6px 30px #000; } .sgcfb > b { display: block; font-size: 17px; color: #fff3cf; } .sgcfb > small { display: block; margin: 2px 0 8px; color: #a99f88; font-size: 12px; }
+.sgcfb table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 14px; } .sgcfb td { padding: 6px 4px; border-bottom: 1px solid #3a3020; white-space: nowrap; } .sgcfb td:nth-child(2) { text-align: right; font-weight: bold; color: #ffe27a; } .sgcfb td:nth-child(3) { text-align: right; color: #a99f88; font-size: 12px; }
+.sgcfb tr.no td { color: #6f6858; } .sgcfb tr.no td:nth-child(2) { color: #6f6858; font-weight: normal; } .sgcfb .tfbtn .btn, .sgcfb .tfbtn .fbtn { flex: 1; padding: 9px 8px; font-size: 15px; }
+.sguse { text-align: center; font-size: 12.5px; color: #cfc6ad; } .sgpity { display: inline-block; margin: 3px 0 0 6px; padding: 0 7px; color: #1a1206; background: linear-gradient(180deg, #ffe9a8, #e6b84a); border-radius: 9px; font-size: 12px; font-weight: bold; }
+.sgc s { position: absolute; right: 1px; bottom: 1px; padding: 0 3px; font-size: 9px; line-height: 12px; text-decoration: none; color: #1a1206; background: #ffd766; border-radius: 3px; font-weight: bold; } .sgc.pty { outline: 1px solid #ffd766; }

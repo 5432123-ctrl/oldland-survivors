@@ -36,7 +36,7 @@
         future: { ring: 70, R0: 160, R1: 420, hpX: 12, dmgX: 3, eliteS: 3 },              // 未來副本的高密度高壓（假設：怪物生命 ×2、傷害 ×1.5 於現在的高密度）
         futureSur: { ring: 44, R0: 120, R1: 195, hpX: 12, dmgX: 3, eliteS: 3 }            // 未來副本的包圍
     }
-    async function ulab({ cls = 'knight', lv = 70, v = 0, gear = 'purple7', cards = 20, dg = 1, df = 2, scen = 'dense', mode = 'force', secs = 30, tF = 3, win = 12, seed = 11, once = true, noPull = false, load = null, S: S0 = null } = {}) {
+    async function ulab({ cls = 'knight', lv = 70, v = 0, gear = 'purple7', cards = 20, dg = 1, df = 2, scen = 'dense', mode = 'force', secs = 30, tF = 3, win = 12, seed = 11, once = true, noPull = false, load = null, S: S0 = null, soul = '' } = {}) { // soul：帶哪個魂魄（PLAN-011 魂魄戰鬥原型的輸出占比）
         const S = { ...SCEN[scen], ...(S0 || {}) }
         if (g.gstate !== 'town') g.enterTown(true)
         const adv = !!g.ADV_KIT[cls], base = g.CLASSES[cls].base || cls, rec = g.save.job[base] || (g.save.job[base] = { lv: 1, xp: 0, n: {}, load: null, rs: 1 })
@@ -53,7 +53,7 @@
             G.gear = { ...GR }; p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * (G.jn.kp_vit || 0)) * (G.C.base && g.advHpX ? g.advHpX(G.cls, G.jn, g.jobBuild(G.cls)) : 1)); g.calcStats()
             let fake = 1e9; performance.now = () => (fake += 1e5)
             for (let i = 0; i < cards; i++) { G.lvlQueue = 1; if (g.gstate === 'levelup') g.setState('play'); g.openLevelUp(); if (g.gstate !== 'levelup') break; g.choose(window.SIM.pickCard('', 'sane')); if (g.gstate === 'levelup') g.setState('play') }
-            G.lvlQueue = 0; if (g.gstate !== 'play') g.setState('play'); g.calcStats(); G.pot = null
+            G.lvlQueue = 0; if (g.gstate !== 'play') g.setState('play'); g.calcStats(); G.pot = null; if (soul) g.nfBegin(soul)
             for (let i = 0; i < 600 && !G.enemies.length; i++) g.update(1 / 30)
             const tpl = G.enemies[0], mine = new Set()
             G.enemies.length = 0; p.hp = p.maxHp; G.eliteT = 1e9; G.ovC = 0; G.ovT = 0; G.fury = 0
@@ -117,6 +117,7 @@
                 casts: m.ult, cpm: +(m.ult / el * 60).toFixed(2), upPct: +(T.upT / el * 100).toFixed(1), uShare: T.dealt ? +(T.uDealt / T.dealt * 100).toFixed(1) : 0, gap: T.gaps.length ? +(T.gaps.reduce((a, b) => a + b, 0) / T.gaps.length).toFixed(1) : 0,
                 dps: Math.round(T.dealt / el), dumDps: dum ? Math.round(dumDealt / el) : 0, kpm: +(T.kills / el * 60).toFixed(0), takenPctS: +(T.taken / el / p.maxHp * 100).toFixed(2), dead, maxHpEnd: Math.round(p.maxHp)
             })
+            { const Sc = G.nf && G.nf.c; if (Sc) Object.assign(m, { soul, soulN: Sc.n.join('/'), soulDps: Math.round(Sc.dmg / el), soulPct: +(Sc.dmg / Math.max(1, T.dealt - Sc.dmg) * 100).toFixed(1) }) } // 魂魄占主人輸出的比例
             void d0; void k0
             G.over = true; g.setState('over'); g.enterTown(true)
             return m

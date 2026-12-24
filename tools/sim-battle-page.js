@@ -214,7 +214,7 @@
     }
     // 固定亂數種子：同一個 seed 的兩場（有磁石／沒磁石）在第一次選卡不同之前完全相同，之後才各自分歧
     const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '', pick = '', pool = null, drill = false, aw = false, bd = null, temper = '' } = {}) {
+    async function simRun({ dg = 0, df = 0, gear = 'white', skill = 'avg', pots = true, maxMin = 40, dt = 1 / 30, cls = 'knight', mag = '', seed = 0, potN = null, pace = 15, job = 0, mech = '', pick = '', pool = null, drill = false, aw = false, bd = null, temper = '', soul = '' } = {}) { // soul：帶哪個魂魄（PLAN-011 魂魄戰鬥原型；只在本機與 Beta 有戰鬥行為）
         const D = g.DUNGEONS[dg], S = SKILL[skill], GR = GEAR[gear], save = g.save, cls0 = save.cls
         save.cls = cls
         // 解鎖難度（只在本機測試帳號）
@@ -232,7 +232,7 @@
         if (drill) { G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi }; G.ckId = null } // drill：演習場次（不開伺服器場次、不擲掉落）——只比較戰鬥強度與節奏時用，快很多
         if (pool) G.pool = pool.slice() // 指定這場帶的技能（不看帳號的技能樹）
         G.gear = { ...GR }; if (aw) G.aw = { as: 18, ba: 30, critd: 50, fury: 15, echo: 10, hpP: 18, slam: 8, touch: 8, dr: 5, spd: 6, dash: 10, regen: 0.8, lifek: 0.3, crit: 5, dmg: 9, cdr: 6, boss: 12 } // aw：高階強化覺醒（紅裝 +15 一身的大約能力）
-        p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0))) * (G.C.base && g.advHpX ? g.advHpX(G.cls, G.jn, g.jobBuild(G.cls)) : 1)); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); g.setState('play')
+        p.maxHp = p.hp = Math.round((G.C.hp + (GR.hp || 0)) * (1 + 0.04 * ((G.jn.kp_vit || 0))) * (G.C.base && g.advHpX ? g.advHpX(G.cls, G.jn, g.jobBuild(G.cls)) : 1)); G.dashCd = G.C.dashCd * (1 - (GR.dash || 0) / 100); g.calcStats(); if (soul) g.nfBegin(soul); g.setState('play')
         // 本機模擬後台（tools/pg-mock.mjs）：伺服器用「實際經過的時間」驗證掉落（精英數上限、終局王 590 秒），模擬是加速跑的，
         //   所以把這一場的開始時間往前調，讓伺服器的掉落（裝備、強化石、藥水）照常擲骰。只在本機後台有效
         const SQL = (q) => fetch(window.OL_CONFIG.supabaseUrl + '/__sql', { method: 'POST', body: JSON.stringify({ q }) })
@@ -242,7 +242,7 @@
         const rnd0 = Math.random; if (seed) Math.random = mulberry(seed)
         const now0 = performance.now; let fake = 1e9; performance.now = () => (fake += 1000) // 跳過選卡的防誤觸延遲
         const st = { t: 0, a: 0, side: 1, near: 1e9 }, joy = g.joy
-        let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0, dmgBoss = 0, tMax = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
+        let sb0 = null; let lvBoss = 0, tBoss = 0, kBoss = 0, xpBoss = 0, dmgBoss = 0, tMax = 0 // 終局王出現時的戰鬥等級、時間、擊殺數、累積經驗
         const MARK = [3, 6, 9, 12, 15, 20], tl = {} // 各時間點（分）：戰鬥等級／累積經驗／技能強度 pl／傷害倍率 might／擊殺數／金幣／精英／寶箱
         const cumXp = () => { let s = p.xp; for (let l = 1; l < p.lvl; l++) s += g.xpNeed(l); return Math.round(s) }
         const bs = { by: {}, bigBy: {}, mbBy: {}, on: false, pot0: 0, hp: 0, taken: 0, big: 0, weakSec: 0, weakDmg: 0, weakN: 0, wk: false, vort: 0, vortHit: 0, vx: null } // 終局王戰：受傷、被重擊次數（單次 ≥ 12% 生命）、虛弱期間的輸出、漩渦次數／被中心爆發打中次數
@@ -264,7 +264,7 @@
                 else if (g.state === 'chest') { g.chestPick(0); if (g.state === 'chest') g.setState('play') }
                 else if (g.state !== 'play') g.setState('play')
                 for (const m of MARK) if (!tl[m] && G.t >= m * 60) tl[m] = [p.lvl, cumXp(), p.pl, +(G.st.might || 0).toFixed(2), G.kills, Math.floor(G.gold), (G.stat && G.stat.el) | 0, (G.stat && G.stat.ch) | 0]
-                if (!tBoss && G.boss && G.boss.tier === 2) { tBoss = G.t; lvBoss = p.lvl; kBoss = G.kills; xpBoss = cumXp(); dmgBoss = G.dmgDealt }
+                if (!tBoss && G.boss && G.boss.tier === 2) { tBoss = G.t; lvBoss = p.lvl; kBoss = G.kills; xpBoss = cumXp(); dmgBoss = G.dmgDealt; sb0 = [G.dmgB || 0, G.nf && G.nf.c ? G.nf.c.dmgB : 0, G.nf && G.nf.c ? G.nf.c.dmgE : 0, G.dmgE || 0] }
                 if (!tMax && G.sgMax) tMax = G.t
                 st.hold = false; steer(G, S, st, dt, mech)
                 joy.on = !st.hold; joy.ox = joy.oy = 0; joy.x = Math.cos(st.a) * 60; joy.y = Math.sin(st.a) * 60
@@ -311,6 +311,7 @@
             pDrop: ['pot_r', 'pot_o', 'pot_w'].map((k) => pd[k] | 0).join('/'), pGot: ['pot_r', 'pot_o', 'pot_w'].map((k) => pp[k] | 0).join('/'),
             pLeft: potN && G.pot ? ['pot_r', 'pot_o', 'pot_w'].map((k) => (G.pot.have[k] - G.pot.used[k]) | 0).join('/') : '', pickDmg: Math.round(pickDmg), slowF: slow, // pLeft：帶出去的＋撿到的－喝掉的
             tl, perHr: G.t ? Math.round((gold + clear - potGold) / (G.t / 3600)) : 0, loot: (G.loot || []).length, stones: G.stones | 0, lootK: (G.loot || []).map((x) => x[0] + (x[1] > 1 ? '*' + x[1] : '')).join(',') })
+        { const S = G.nf && G.nf.c; if (S) { const sb = sb0 || [G.dmgB || 0, S.dmgB, S.dmgE, G.dmgE || 0], lordAll = (G.dmgB || 0) - sb[0], lordS = S.dmgB - sb[1], mobAll = sb[3], mobS = sb[2]; Object.assign(row, { soul, soulN: S.n.join('/'), soulDmg: Math.round(S.dmg), soulPct: +(S.dmgE / Math.max(1, G.dmgE - S.dmgE) * 100).toFixed(1), lordAll: Math.round(lordAll), lordSoul: Math.round(lordS), lordPct: lordAll > lordS ? +(lordS / (lordAll - lordS) * 100).toFixed(1) : 0, clearPct: mobAll > mobS ? +(mobS / (mobAll - mobS) * 100).toFixed(1) : 0 }) } } // 魂魄輸出占主人輸出的比例：整場／終局王戰／王戰之前
         void have0
         Object.assign(row, { slamN: T.slamN | 0, slamD: T.slamD | 0, envN: T.envN | 0, envD: T.envD | 0, dotD: T.dotD | 0 }) // 依傷害種類（hurtPlayer 的 kind）統計的命中次數與傷害
         for (const [q, n] of [[pr, 'pr'], [pm, 'pm']]) if (q.t > 1) { const mn = q.t / 60; Object.assign(row, { [n + 'Min']: +mn.toFixed(2), [n + 'Tg']: +(q.tgN / mn).toFixed(1), [n + 'Forced']: +(q.forced / mn).toFixed(1), [n + 'Up']: +(q.up / q.t).toFixed(2), [n + 'Dist']: Math.round(q.dist / q.t), [n + 'Act']: +(q.act / q.t).toFixed(2), [n + 'Stun']: +(q.stun / q.t).toFixed(2), [n + 'Gap']: q.starts ? +(q.t / q.starts).toFixed(2) : 0, [n + 'Kinds']: JSON.stringify(q.kinds) }) }

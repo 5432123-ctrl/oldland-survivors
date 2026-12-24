@@ -5,6 +5,7 @@ import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const C = globalThis.OL_LOOT.CFG, TF = C.tf
 const { db, rpc, user } = await boot({ beta: true })
+await db.query(`update public.game_config set v = jsonb_set(v, '{pity}', '{"prod":"off","beta":"off"}') where k = 'tf'`) // 這支測的是原本的招魂／融合規則：保底與招魂卷軸關掉（關掉＝和以前完全一樣）；新規則在 tools/test-soulpity.mjs
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 700)) } else console.log('✓ ' + msg) }
 const BETA = 'beta.121.1', PROD = 'prod.121.1'
