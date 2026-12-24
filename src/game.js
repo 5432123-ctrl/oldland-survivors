@@ -139,7 +139,9 @@ const IMAGES = {
     fp_bones: 'props/forge-bones-224x192.png', fp_obelisk: 'props/forge-obelisk-128x208.png', fp_chain: 'props/forge-chain-208x160.png', fp_tent: 'props/forge-tent-208x176.png',
     fp_brazier: 'props/forge-brazier-128x176.png', fp_ruin: 'props/forge-ruin-224x176.png', fp_crystal: 'props/forge-crystal-160x192.png', fp_vent: 'props/forge-vent-160x128.png',
     // 多人團本（Beta）：討伐團長葛蕾塔（城鎮 NPC，開頁就載）；戰場的地面與柵欄、圖騰、火盆進團本前才下載
-    npcRaid: 'npc/greta.png', raidGround: 'ground/raid-1.png', rp_pal: 'props/raid-palisade-192x160.png', rp_totem: 'props/raid-totem-128x176.png', rp_brazier: 'props/raid-brazier-112x128.png'
+    npcRaid: 'npc/greta.png', raidGround: 'ground/raid-1.png', rp_pal: 'props/raid-palisade-192x160.png', rp_totem: 'props/raid-totem-128x176.png', rp_brazier: 'props/raid-brazier-112x128.png',
+    // 第二章團本「永夜聖所」（Beta）：聖所的地面、魂燈、祭壇、方尖碑、圍牆與命匣；進那個團本前才下載
+    raid2Ground: 'ground/raid2-1.png', r2_lantern: 'props/raid2-lantern-96x112.png', r2_brazier: 'props/raid2-brazier-128x176.png', r2_obelisk: 'props/raid2-obelisk-128x208.png', r2_wall: 'props/raid2-wall-144x128.png', r2_phyl: 'props/raid2-phylactery-128x160.png'
 }
 // 法師／騎士特效（PixelLab VFX，來源見 ASSETS.md）：[幀寬, 幀高, 每列幀數, 總幀數, 錨點 x, 錨點 y]
 const FXD = {
@@ -173,9 +175,11 @@ const CRYPT_IMG = Object.keys(IMAGES).filter((k) => k === 'cryptGround' || k.sta
 const CASTLE_IMG = Object.keys(IMAGES).filter((k) => k === 'castleGround' || k.startsWith('kp_'))
 const FORGE_IMG = Object.keys(IMAGES).filter((k) => k === 'forgeGround' || k.startsWith('fp_'))
 const RAID_IMG = Object.keys(IMAGES).filter((k) => k === 'raidGround' || k.startsWith('rp_'))
+const RAID2_IMG = Object.keys(IMAGES).filter((k) => k === 'raid2Ground' || k.startsWith('r2_'))
 const DSETS = {
     goblin: { img: ['grass'], pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin')), 'mb_gmage'] }, // 草地地面不在開場必載（全遊戲效能優化：縮短第一次進大廳的等待）
-    raid: { img: RAID_IMG, pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin'))] }, // 多人團本：哥布林王討伐戰（怪物沿用哥布林之夜的圖頁）
+    raid: { img: RAID_IMG, mp: 1, pg: ['fx', ...Object.keys(PAGES).filter((g) => g.startsWith('goblin'))] }, // 多人團本：哥布林王討伐戰（怪物沿用哥布林之夜的圖頁）。mp：團本的素材組（和哥布林的圖一起載、出征時留著）
+    raid2: { img: RAID2_IMG, mp: 1, pg: ['fx', 'crypt_lich', 'crypt_lich2', 'raid2_wraith', 'raid2_wraith2'] }, // 第二章團本：永夜聖所（巫妖之軀沿用亡骨墓穴巫妖王的圖頁，冥魂是新的）
     crypt: { img: CRYPT_IMG, pg: ['fx', 'crypt_skel', 'crypt_ghoul', 'crypt_necro', 'crypt_guard', 'crypt_lich', 'crypt_lich2', 'mb_knell'] },
     castle: { img: CASTLE_IMG, pg: ['fx', 'castle_foot', 'castle_xbow', 'castle_lance', 'castle_shield', 'castle_banner', 'castle_exec', 'castle_king', 'castle_king2'] },
     forge: { img: FORGE_IMG, pg: ['fx', 'forge_raid', 'forge_wolf', 'forge_bomb', 'forge_sham', 'forge_troll', 'forge_hunt', 'forge_giant', 'forge_giant2'] } // 王城（第三章）：每隻怪一組圖頁，墮落之王拆兩組 // 墓穴怪物每隻一組圖頁：當作變身或 NPC 使用時只載入那一隻
@@ -233,7 +237,7 @@ function ldItems(name) {
         const list = PAGES[g], got = new Array(list.length)
         list.forEach((p, i) => out.push({ url: 'assets/v2/' + (WEBP ? p[0] : p[1]), put: (im) => { got[i] = im; if (got.filter(Boolean).length === list.length) PG[g] = got } }))
     }
-    if (name === 'core') { for (const k in IMAGES) if (k !== 'demoGround' && k !== 'grass' && !CRYPT_IMG.includes(k) && !CASTLE_IMG.includes(k) && !FORGE_IMG.includes(k) && !RAID_IMG.includes(k)) img(k) } // 草地（664 KB）只有哥布林之夜用：跟著副本素材在進大廳後才下載
+    if (name === 'core') { for (const k in IMAGES) if (k !== 'demoGround' && k !== 'grass' && !CRYPT_IMG.includes(k) && !CASTLE_IMG.includes(k) && !FORGE_IMG.includes(k) && !RAID_IMG.includes(k) && !RAID2_IMG.includes(k)) img(k) } // 草地（664 KB）只有哥布林之夜用：跟著副本素材在進大廳後才下載
     else if (name.startsWith('img:')) img(name.slice(4))
     else if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (S) { S.img.forEach(img); S.pg.forEach(pg) } }
     else pg(name)
@@ -265,11 +269,12 @@ function drop(names) {
     for (const name of names) {
         // 以前用 im.src（絕對網址）去刪 LD.p（鍵是相對網址），永遠對不上：每張下載過的圖都一直被 LD.p 留著，整個遊玩期間不會釋放。改用 im._u
         const kill = (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL }
-        if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (!S) continue; for (const k of S.img) { kill(IMG[k]); delete IMG[k] } for (const g of S.pg) if (g !== 'fx' && !g.startsWith('goblin')) drop([g]); setDone[name.slice(4)] = false; delete setLoad[name.slice(4)]; continue }
+        if (name.startsWith('set:')) { const S = DSETS[name.slice(4)]; if (!S) continue; for (const k of S.img) { kill(IMG[k]); delete IMG[k] } for (const g of S.pg) if (g !== 'fx' && !g.startsWith('goblin') && !pgShared(g, name.slice(4))) drop([g]); setDone[name.slice(4)] = false; delete setLoad[name.slice(4)]; continue }
         if (PG[name]) { for (const im of PG[name]) kill(im); delete PG[name] }
     }
 }
 const setLoad = {}, setDone = {}
+const pgShared = (g, me) => { for (const s in DSETS) if (s !== me && (setDone[s] || setLoad[s]) && DSETS[s].pg.includes(g)) return true; return false } // 這組圖頁還有別的素材組在用（第二章團本和亡骨墓穴共用巫妖王）：不放掉
 // 2026-12-17 iOS 穩定性（iPhone Safari「重複發生問題」）：要載一組副本素材之前，先放掉其他副本的素材。
 // 以前是新副本載完、出征那一刻才釋放舊的：在城鎮切換討伐委託的副本、觀戰、換副本出征時，兩組副本圖（解碼後各約 85～95 MB）同時留在記憶體，
 // 加上城鎮其他玩家的職業圖，實測尖峰 373 MB；iOS 會直接結束網頁程序。正在戰鬥用的那一組不動；哥布林的圖頁本來就常駐（城鎮、團本共用），
@@ -277,7 +282,7 @@ const setLoad = {}, setDone = {}
 function setTrim(keep) {
     const cur = G && BATTLE_ST[state] && G.dg && G.dg.set
     for (const s in DSETS) {
-        if (s === keep || s === 'goblin' || s === cur || (s === 'raid' && keep === 'goblin')) continue
+        if (s === keep || s === 'goblin' || s === cur || (DSETS[s].mp && keep === 'goblin')) continue
         if (setDone[s] || setLoad[s]) drop(['set:' + s])
     }
 }
@@ -360,7 +365,8 @@ const SPR = {
     // 凜冬熔爐（第四章）：一般怪約 66–70px（霜狼身形較矮）、冰霜巨魔約 96px、霜狩者約 142px、霜火巨人約 204px（比墮落之王高一點）。ay = 南向待機第 0 格的腳底
     fraid: { cell: 132, ax: 66, ay: 109, s: 0.76, nf: CRYPT_NF }, fwolf: { cell: 132, ax: 66, ay: 110, s: 0.74, nf: CRYPT_NF }, fbomb: { cell: 132, ax: 66, ay: 110, s: 0.75, nf: CRYPT_NF },
     fsham: { cell: 132, ax: 66, ay: 110, s: 0.76, nf: CRYPT_NF }, ftroll: { cell: 162, ax: 81, ay: 139, s: 0.8, nf: CRYPT_NF }, fhunt: { cell: 168, ax: 84, ay: 142, s: 1.18, nf: CRYPT_NF },
-    fgiant: { cell: 228, ax: 114, ay: 204, s: 1.12, nf: CRYPT_NF, split: true } // 霜火巨人：依動作拆成 5 張（圖名 fgiant_<動作>）
+    fgiant: { cell: 228, ax: 114, ay: 204, s: 1.12, nf: CRYPT_NF, split: true }, // 霜火巨人：依動作拆成 5 張（圖名 fgiant_<動作>）
+    rwraith: { cell: 254, ax: 127, ay: 219, s: 1.05, nf: CRYPT_NF, split: true } // 第二章團本：巫妖王的冥魂型態（和巫妖之軀一樣高，不放大；圖名 rwraith_<動作>）
 }
 const ROW = { idle: 0, walk: 8, attack: 16, hurt: 24, death: 32, roll: 40, runatk: 48 }
 const NF = { idle: 4, walk: 6, attack: 6, hurt: 2, death: 6, roll: 6 }
@@ -1317,7 +1323,9 @@ const ET = {
     fsham: { spr: 'fsham', hp: 64, dmg: 10, spd: 46, xp: 8, r: 14, fai: 'tether' },
     ftroll: { spr: 'ftroll', hp: 240, dmg: 26, spd: 40, xp: 12, r: 22, heavy: 1, fai: 'troll', fr: 10 },
     fhunt: { spr: 'fhunt', hp: 48000, dmg: 44, spd: 92, xp: 200, r: 30, boss: true, mb: 'fhunt', minion: ['fwolf', 'fraid'] },
-    fgiant: { spr: 'fgiant', hp: 400000, dmg: 46, spd: 50, xp: 400, r: 44, boss: true, ai: 'fgiant' }
+    fgiant: { spr: 'fgiant', hp: 400000, dmg: 46, spd: 50, xp: 400, r: 44, boss: true, ai: 'fgiant' },
+    // 第二章團本「永夜聖所」的巫妖王（只能加在最後：觀戰封包用怪物種類的順序當編號）。位置、生命與招式都由 raid.js 的主控端同步；rlich＝巫妖之軀（沿用巫妖王的圖）、rwraith＝離魂後的冥魂
+    rlich: { spr: 'lich', hp: 1, dmg: 0, spd: 0, xp: 0, r: 30, boss: true, raid: 1 }, rwraith: { spr: 'rwraith', hp: 1, dmg: 0, spd: 0, xp: 0, r: 30, boss: true, raid: 1 }
 }
 // 副本節奏（v1.1.1 Beta 2026-12-07）：終局王從 10:00 提前到 6:00（LORD_T）。終局王出現前的怪潮、事件、怪物成長都照舊版的順序壓縮成 0.6 倍時間；
 //   每秒的出怪量和舊版同一階段相同（不是加倍出怪），所以一場的怪物總數、精英數與掉落跟著變少，每小時的產量才不會因為場次變多而暴增。
@@ -3257,7 +3265,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.24.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14729,6 +14737,8 @@ function expTip(k, el) {
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
 // 測試版（/beta/）另外顯示 OL_NEWS_DRAFT（待公開的公告草稿，排在最前面），已讀紀錄也分開存在 save.newsB：測試玩家和正式服共用存檔，Beta 看過不會讓正式服的紅點消失。
 const NEWS = [...(BETA && Array.isArray(window.OL_NEWS_DRAFT) ? window.OL_NEWS_DRAFT : []), ...(Array.isArray(window.OL_NEWS) ? window.OL_NEWS : [])]
+// gfeature（v1.25.0）：只在遊戲內顯示的改版專題——內容一樣放在 updates/<id>/，但官網不讀這個欄位（首頁橫幅、輪播與專題頁都不會出現），視窗裡也不放官網連結
+for (const n of NEWS) if (n && n.gfeature && !n.feature) { n.feature = n.gfeature; n.gonly = true }
 const NKEY = BETA ? 'newsB' : 'news'
 const newsUnread = () => !!NEWS[0] && save[NKEY] !== NEWS[0].v
 // 公告分級（tier）：major 大型改版（可以有改版專題 feature、可以跳出 popup）｜update 一般更新｜fix 維護與修正；舊公告沒有 tier 就不顯示標籤
@@ -14824,7 +14834,7 @@ ${F.sections ? secs : `<h3>九條道路</h3><div class="alines">${chips}</div>
 <h3>出征配置</h3><p class="alead">${esc(P.lead)}</p><ul class="apts">${pts}</ul>
 <h3>成長與自由</h3><ul class="apts">${grow}</ul>`}
 <ul class="anote">${(F.notes || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div></div>
-<div class="afoot"><a class="btn alink" href="${site}" target="_blank" rel="noopener">看完整改版專題 ↗</a><button type="button" class="btn aclose">開始冒險</button></div></div>`
+<div class="afoot">${n.gonly ? '' : `<a class="btn alink" href="${site}" target="_blank" rel="noopener">看完整改版專題 ↗</a>`}<button type="button" class="btn aclose">開始冒險</button></div></div>`
     document.body.appendChild(el)
     if (F.sections) { // 副本型專題：每支影片點了才載入（靜音、可暫停）
         el.querySelectorAll('.amedia video').forEach((v) => { const pb = v.parentElement.querySelector('.aplay')
@@ -16813,7 +16823,7 @@ function startGame(dgi, dfi) {
     }
     // 用不到的素材先放掉：別的副本、別的職業（城鎮裡看到別人時會再背景下載）
     const ngP = ng && PG[ng]
-    for (const id in DSETS) if (id !== D.set && id !== 'goblin' && !(startGame.raid && id === 'raid')) drop(['set:' + id])
+    for (const id in DSETS) if (id !== D.set && id !== 'goblin' && !(startGame.raid && DSETS[id].mp)) drop(['set:' + id])
     if (ngP && !PG[ng]) PG[ng] = ngP // 這一場的變身圖頁留著
     for (const g in PG) if (g.startsWith('hero_') && g !== hg) drop([g])
     if (!startGame.raid) for (const g in PG) if (g.startsWith('fx_') && g !== xg) drop([g]) // 單人出征只畫得到自己的二轉特效（團本留著，隊友的特效要用）
@@ -22987,7 +22997,7 @@ async function raidEndRpc(args) { // 結算：先把待上傳的進度送出；�
 }
 if (window.OLRaid) RAID = window.OLRaid({
     $, clamp, rnd, hash, fmtTime, dirOf, nfOf, drawSpr, sprOf, heroG, want, img, show, banner, tone, sfx, playBgm, addNum, sprFx, tgAdd, hurtPlayer, spawnEnemy, dropAdd, rareSfx, calcStats, updateSlots,
-    rollChoices, cardEl, cardApply, loadSet, need, raidGo, icoPos,
+    rollChoices, cardEl, cardApply, loadSet, need, raidGo, icoPos, tgHitAt, etOf: (k) => ET[k],
     nfBegin, raidSoul, soulPick: raidSoulPick, soulPub, soulMateSet, soulMateTick, soulMateDraw, soulWhy: (w) => TF_WHY[w] || TF_WHY.net, // 團本帶魂魄（2026-12-24 Beta）
     sprTo: (c, key, act, dir, frame, x, y, scale = 1) => { const d = SPR[key]; if (!d) return false; const k = d.split ? key + '_' + act : key, a = ATL[k], s = d.s * scale; if (!a) return false; return blit(c, k, ((d.split ? 0 : ROW[act]) + dir) * a.cols + frame, x - d.ax * s, y - d.ay * s, s) }, // 團本入口：把角色／BOSS 畫到別的畫布
     dgName: (id, df) => { const D = DUNGEONS.find((x) => x.id === id); return (D ? D.name : id) + '・' + (DFN3[df] || '') }, enterTown, chatLine, partyIn: (m) => socIn(m, 'p'), initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
