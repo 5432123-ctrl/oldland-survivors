@@ -199,6 +199,7 @@ try {
             WB.W.noSoul = true; WB.W.joinBusy = false; WB.enter(); await new Promise((r) => setTimeout(r, 4000)); WB.W.noSoul = false; window.OLAccount.rpc = window.OLAccount.__rpc0; return __rpc })()`)
         ok(n0.length === 1 && n0[0][0] === 'wb_join_soul' && n0[0][1].p_form === null, '選「不帶」：不送魂魄（伺服器不扣招魂幡）', n0)
         ok((await ev('__errs')).length === 0, '世界 BOSS：沒有程式錯誤', await ev('__errs'))
+        await ev(`(() => { const g = window.__game; if (g.save.set) g.save.set.soul = ''; g.TFS.tw = null; return 1 })()`) // 收掉這一段的替身：出征魂魄是用戶端假裝擁有的，留著的話下一段的單人出征會向伺服器要求入體而被拒絕（正確行為），卡在村莊
     }
     if (ONLY.split(',').includes('pvp')) { // 競技場：戰鬥核心（開場資料帶 sc）跑一場，用回放播放——雙方的靈體都看得到（入體儀式、附體、普攻揮擊、能量技共鳴），追擊是魂魄配色的數字
         await ev(`(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 30000)
