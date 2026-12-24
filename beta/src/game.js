@@ -11058,13 +11058,6 @@ const SOULC = {
     tau: 6, K: 0.7, sw: 0.32, num: '#8ff2e6', off: false,
     body: { up: 58, waist: 0.46, al: 0.3 }, // 靈體的位置（腰線在玩家腳底上方 up）與整體不透明度
     reso: { wind: 0.45, rec: 0.7, grow: 1.3 }, // 共鳴的動作時間與靈體放大倍率
-    // 品質色的光效（獨立渲染：不乘靈體的不透明度 body.al，所以靈體再淡，品質色也看得清楚；只會跟著「讓出預警」一起變淡）。q[品質]：
-    //   c 底色與光暈色（比魂火色 SOUL_QC 更飽和）　base 靈體剪影底色的不透明度（墊在靈體下面，亮的地圖也有顏色）
-    //   ec 輪廓光顏色、edge 不透明度、w 寬度（px）　inC／inW 貼著靈體的第二層內輪廓（只有紅色：外紅內金）
-    //   halo 背後光暈的不透明度、hr 半徑（靈體高度的倍數）　halo2 第二層向外脈動的光（只有紅色）　pulse 呼吸幅度　embers 往上飄的魂火數
-    aura: { q: [null, null, null,
-        { c: '#a23cff', base: 0.3, ec: '#d884ff', edge: 0.95, w: 2, halo: 0.42, hr: 0.6, pulse: 0.07, embers: 6 },
-        { c: '#ff2c1c', base: 0.24, ec: '#ff3a22', edge: 0.85, w: 3, inC: '#ffc45e', inW: 1, halo: 0.4, hr: 0.7, halo2: 0.3, pulse: 0.13, embers: 12 }] },
     // 入體儀式（副本開場）：t 總長（秒）、merge 小魂魄融入角色的時間點（0～1，之後是震波與大靈體浮現）、turns 環繞圈數；
     // q[品質]：orbs 聚集的靈魂粒子數、rings 震波圈數、shake 震波的畫面震動、pillar 光柱、flash 大靈體浮現時的亮度——紅色的演出比紫色大
     rite: { t: 2, merge: 0.56, turns: 1.75, q: [null, null, null, { orbs: 12, rings: 1, shake: 2, pillar: 0, flash: 2.2 }, { orbs: 24, rings: 3, shake: 5, pillar: 1, flash: 4 }] }
@@ -11270,34 +11263,7 @@ function soulRiteDraw(S, q, p, u, lite) {
         c.restore()
     }
 }
-// 靈體目前這一格的剪影（品質色的底色 b 與輪廓光 e）：只在換格時重畫一次，三張小畫布重複使用（不隨格數增加）。
-//   以附體的基本大小（C.sc）製作，共鳴放大時直接縮放著畫。圖還沒載好回傳 null
-const SOULSIL = { key: '', m: null, b: null, e: null, w: 0, h: 0, pad: 0, s: 0, g: [] }
-function soulSil(C, q, act, dir, fr) {
-    const L = SOULSIL, key = C.spr + '|' + act + '|' + dir + '|' + fr + '|' + q; if (L.key === key) return L
-    const A = SOULC.aura.q[q], d = SPR[C.spr], k = d.split ? C.spr + '_' + act : C.spr, a = ATL[k]; if (!a || !atlOk(k)) return null
-    const s = d.s * C.sc, pad = A.w + 2, w = Math.ceil(a.cw * s) + pad * 2, h = Math.ceil(a.ch * s) + pad * 2
-    if (!L.m) for (const n of ['m', 'b', 'e']) L[n] = document.createElement('canvas')
-    const cx = ['m', 'b', 'e'].map((n) => { const cv = L[n]; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h } const x = cv.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); x.imageSmoothingEnabled = false; return x }), [m, b, e] = cx
-    if (!blit(m, k, sprIdx(C.spr, act, dir, fr), pad, pad, s)) return null
-    const fill = (x, col) => { x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over' }
-    const ring = (x, src, r) => { for (let i = 0; i < 8; i++) x.drawImage(src, Math.round(Math.cos(i * Math.PI / 4) * r), Math.round(Math.sin(i * Math.PI / 4) * r)) }
-    ring(e, L.m, A.w); if (A.w > 2) ring(e, L.m, A.w - 1.5); fill(e, A.ec) // 外輪廓：剪影往八個方向推開、塗上品質色
-    if (A.inC) { b.drawImage(L.m, 0, 0); fill(b, A.inC); e.globalCompositeOperation = 'source-atop'; ring(e, L.b, A.inW); e.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, w, h) } // 內輪廓：貼著靈體的那一圈換成第二色
-    e.globalCompositeOperation = 'destination-out'; e.drawImage(L.m, 0, 0); e.globalCompositeOperation = 'source-over' // 挖掉靈體本身：只留外圍一圈，不蓋到靈體
-    b.drawImage(L.m, 0, 0); fill(b, A.c)
-    L.key = key; L.w = w; L.h = h; L.pad = pad; L.s = s
-    return L
-}
-function soulSilFree() { const L = SOULSIL; for (const n of ['m', 'b', 'e']) if (L[n]) L[n].width = L[n].height = 0; L.key = ''; L.m = L.b = L.e = null }
-// 品質色光暈（比 soulGlow 飽和、往外平順淡出）：每種品質一張 64×64 的放射漸層，建立一次
-function soulHalo(q, x, y, rx, ry, a, op) {
-    let g = SOULSIL.g[q]
-    if (!g) { g = SOULSIL.g[q] = document.createElement('canvas'); g.width = g.height = 64; const x2 = g.getContext('2d'), gr = x2.createRadialGradient(32, 32, 0, 32, 32, 32), c = SOULC.aura.q[q].c; gr.addColorStop(0, c + 'e0'); gr.addColorStop(0.4, c + '8a'); gr.addColorStop(0.72, c + '30'); gr.addColorStop(1, c + '00'); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64) }
-    const c = ctx, s = c.imageSmoothingEnabled; c.globalAlpha = Math.max(0, Math.min(1, a)); c.globalCompositeOperation = op || 'source-over'; c.imageSmoothingEnabled = true
-    c.drawImage(g, x - rx, y - ry, rx * 2, ry * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.imageSmoothingEnabled = s
-}
-// 畫附體的靈體（drawPlayer 在畫玩家本體之前呼叫：靈體永遠在玩家後面）。開場先演入體儀式（soulRiteDraw）
+// 畫附體的靈體（render 的地面層呼叫，在所有地面特效之前：怒招的大型演出、敵人、玩家、預警外框都在它上面）。開場先演入體儀式（soulRiteDraw）
 function soulcDraw() {
     const nf = G.nf, S = nf.c, C = SOULK[nf.k], B = SOULC.body, q = soulQ(nf.k), sp = SPR[C.spr], p = G.p, lite = QL.lite, R = SOULC.rite, u = S.enT / R.t, ez = (v) => v * v * (3 - 2 * v)
     if (u < 1) { soulRiteDraw(S, q, p, u, lite); if (u < R.merge) return } // 入體儀式：融入之前只有小魂魄與粒子，之後大靈體從背後浮現
@@ -11309,18 +11275,13 @@ function soulcDraw() {
     else { const ni = nfOf(C.spr, 'idle'); fr = Math.floor(S.at * 5) % ni }
     const top = h * (1 - B.waist), see = tgSee(S.dr, x, y, sp.cell * sp.s * sc * 0.22, Math.max(h, TGSEE.minH))
     const al = B.al * (ap + R.q[q].flash * ap * (1 - ap)) * see // 浮現時先亮起來再退回平常的不透明度。 整隻完整畫出來（不裁切、不淡出下半身、不疊亮），只靠整體不透明度呈現靈體感；drawSpr 本來就不畫影子
-    // 品質色的光效（SOULC.aura）：不乘靈體的不透明度；vis 只跟著浮現進度與「讓出預警」變化
-    const A = SOULC.aura.q[q], vis = ap * see, pl = 1 + A.pulse * Math.sin(G.t * 3.1), L = soulSil(C, q, act, S.dir, fr), z = sc / C.sc, hy = cut - top * 0.4
-    if (!lite) {
-        soulHalo(q, x, hy, h * A.hr, h * A.hr * 1.08, A.halo * vis * see * pl * (a ? 1.25 : 1)) // 背後的色暈（一般疊色：明亮的地圖上也看得到顏色）
-        soulHalo(q, x, hy, h * A.hr * 0.6, h * A.hr * 0.66, A.halo * 0.6 * vis * see, 'lighter') // 中心發亮（昏暗的地圖上像在發光）
-        if (A.halo2) { const w2 = (G.t * 0.55) % 1; soulHalo(q, x, hy, h * A.hr * (0.9 + 0.55 * w2), h * A.hr * (0.95 + 0.6 * w2), A.halo2 * vis * see * (1 - w2), 'lighter') } // 紅色：一圈圈往外擴散的脈動光
-    }
-    if (L) { ctx.globalAlpha = A.base * vis; ctx.drawImage(L.b, x - (L.pad + sp.ax * L.s) * z, y - (L.pad + sp.ay * L.s) * z, L.w * z, L.h * z) } // 品質色的剪影底色（墊在靈體下面）
+    // 背後的光：和戰場外（村莊）的魂魄同一套——品質色光暈＋往上飄的魂火（soulFig），強度不乘靈體的不透明度（2026-12-24 創辦人：背後光不要淡化，也不要把靈體圈起來）
+    const t = G.t + 1.7, my = y - h * 0.5
+    if (!lite) soulGlow(ctx, q, x, my, h * 0.7, h * 0.8, Math.min(1, ap * 0.95 * (0.85 + 0.15 * Math.sin(t * 5))))
+    else soulGlow(ctx, q, x, my, h * 0.5, h * 0.55, ap * 0.7)
     ctx.globalAlpha = al; drawSpr(C.spr, act, S.dir, fr, x, y, sc); ctx.globalAlpha = 1
-    if (L) { ctx.globalAlpha = Math.min(1, A.edge * vis * pl); ctx.drawImage(L.e, x - (L.pad + sp.ax * L.s) * z, y - (L.pad + sp.ay * L.s) * z, L.w * z, L.h * z); ctx.globalAlpha = 1 } // 輪廓光：只在靈體外圍一圈，不蓋住靈體與玩家
-    const n = lite ? 3 : A.embers, t = G.t + 1.7; ctx.fillStyle = A.ec
-    for (let i = 0; i < n; i++) { const v = (t * 0.7 + i / n) % 1, an = i * 2.4 + t * 1.1, ex = Math.round(x + Math.cos(an) * h * 0.28 * (1 - v * 0.4)), ey = Math.round(cut + h * 0.1 - v * top * 1.15); ctx.globalAlpha = Math.min(1, vis * (1 - v) * 0.9); ctx.fillRect(ex - 1, ey - 2, 3, 5); if (A.inC && !(i & 1)) { ctx.fillStyle = A.inC; ctx.fillRect(ex, ey - 1, 1, 2); ctx.fillStyle = A.ec } }
+    const n = lite ? 2 : 3 + q; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = SOUL_QC[q]
+    for (let i = 0; i < n; i++) { const v = (t * 0.7 + i / n) % 1, an = i * 2.4 + t * 1.1; ctx.globalAlpha = Math.min(1, ap * (1 - v) * 1.3); ctx.fillRect(Math.round(x + Math.cos(an) * h * 0.34 * (1 - v * 0.4)) - 1, Math.round(y - h * 0.08 - v * h * 1.05) - 1, 2, 4) }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
 }
 // ── 村莊魂魄展示：選擇的出征魂魄在村莊裡也跟在身邊（純視覺：不消耗招魂幡、不加能力）。
@@ -15899,7 +15860,7 @@ function enterTown(fromBattle) {
     if (fromBattle) { p.x = 425 + rnd(-50, 50); p.y = 1160 + rnd(-15, 15); p.dir = 4; p.fa = -Math.PI / 2 }
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
     p.moving = false; p.dashT = p.dashCd = p.blT = 0; joyStop(); T.near = null; show('#btnAct', false)
-    state = 'town'; setAtmos(null); themeFree(); soulSilFree(); fxKeep() // 換色後的怪物圖只在戰鬥中用：回城就放掉；隊友、觀戰對象的二轉特效圖頁也一起放掉
+    state = 'town'; setAtmos(null); themeFree(); fxKeep() // 換色後的怪物圖只在戰鬥中用：回城就放掉；隊友、觀戰對象的二轉特效圖頁也一起放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
     const rf = metaRefund(); boxClaim()
     tfSync(); tfPvStop(); awSync(); dyeSync()
@@ -19257,6 +19218,7 @@ function render() {
     fxGroundDraw()
     if (G.bc === 'mage' && !G.C.ult && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
     if (G.bc === 'swordsman' && G.C.ult) skGround(L, T, z) // 武士二轉：能量技與「滅」的世界轉暗（地面）、殺氣的地面光
+    if (G.nf && !G.tf && !p.dead && soulcVis()) soulcDraw() // 附體的靈體：畫在地面層、所有地面特效之前——怒招的大型演出（修羅法相、闇騎士血月…）、敵人、預警外框都在它上面
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     baGround()
     if (G.dg.id === 'castle') k3Ground() // 第三章：斷頭台、槍陣、箭雨、王威、罪印、裂痕（地面層）
@@ -20199,7 +20161,7 @@ function meArrow(p, L, T, z) {
 function drawPlayer(p) {
     drawBuffFx(p)
     if (XMAS && p === G.p) XMAS.battle(p) // 聖誕寵物跟隨、飛向自己的聖誕裝飾（只畫自己的）
-    const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead) { if (p === G.p && soulcVis()) soulcDraw(); else soulFollow(p, G.nf) } // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
+    const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead && !(p === G.p && soulcVis())) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
     const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.bc === 'knight', rk = kn && spr !== 'knight', adv = !!G.C.ult, seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
     const gold = kn && p.gold > 0 && !p.dead ? 0.42 + Math.sin(G.t * 9) * 0.1 : 0
