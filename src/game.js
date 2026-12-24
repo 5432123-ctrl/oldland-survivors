@@ -1547,21 +1547,23 @@ const CASTLE_PROPS = [
 // 掛點：DUNGEONS 的 forge（wave／events／diffs／floor／props／pf／pex／c4）、updateEnemies 的 e.d.fai 與 e.fg、spawnBoss 的 fgInit、
 //   killEnemy 的 c4Kill、hitEnemy 的冰甲／冰殼、updatePlayer 的 c4Move／c4Spd、dash 的 c4Dash、update 的 c4Tick、render 的 c4Ground／c4Air／c4Screen、
 //   MB（凜冬獵首者）的 FMB、gkSay 的 FG_SAY（觀戰第 3 類台詞）。
-// 公平性（準則〈四〉）：所有攻擊都是「起手 → 預警 → 判定」，預警不會中途取消、判定照畫出來的範圍；沒有鎖血、沒有無敵、不看玩家最大生命；
+// 公平性（準則〈四〉）：所有攻擊都是「起手 → 預警 → 判定」，預警不會中途取消、判定照畫出來的範圍；沒有鎖血、沒有無敵、不看玩家最大生命（只有寒冷的扣血例外，見下）；
 //   寒氣不是硬控（凍傷時仍能翻滾、攻擊、喝藥水），環境攻擊在王出紅色預警時延後（director 原本的規則）。
 'use strict'
 
 // ───────────────────────── 寒氣（溫度） ─────────────────────────
 // fr：0–100。冰湖、暴風雪、冰系攻擊累積；熱源（噴氣孔、火盆、熔岩灰地、炎之型的巨人身邊）快速消退；翻滾立刻 −20。
-//   ≥ 50：冷顫（移動 −10%）；滿 100：凍傷 2.5 秒（移動 −40%），之後回到 40。寒氣抗性（裝備 fres、套裝）按比例減少累積（上限 60%）。
+//   ≥ 50：冷顫（移動 −10%，每秒失去 0.8% 最大生命）；滿 100：凍傷 2.5 秒（移動 −40%，每 0.5 秒失去 1.5% 最大生命，共 5 次），之後回到 40。
+//   寒冷的扣血（v1.24.1 修正：以前只有減速，從來沒有扣血）是狀態傷害：防禦、護盾、心眼、見切擋不掉也不會被消耗；翻滾與無敵的瞬間不扣，保命效果照常。取暖、翻滾、寒氣抗性是解法。
+//   寒氣抗性（裝備 fres、套裝）按比例減少累積（上限 60%）。
 const C4 = {
-    ice: [3, 4, 5], bliz: 5, zone: 12, aura: 10, warm: 30, decay: 6, dash: 20, slowAt: 50, slowK: 0.9, biteK: 0.6, biteT: 2.5, after: 40, resMax: 0.6,
+    ice: [3, 4, 5], bliz: 5, zone: 12, aura: 10, warm: 30, decay: 6, dash: 20, slowAt: 50, slowK: 0.9, biteK: 0.6, biteT: 2.5, hurtPct: 0.8, hurtT: 1, bitePct: 1.5, biteDT: 0.5, after: 40, resMax: 0.6,
     cell: 1400, warmR: 140, braR: 120, pilR: 24, pilMax: 12, trollPil: 8, trollMax: 5, iceDR: 0.35, shellDR: 0.4, shellHp: 0.35, linkR: 300, linkMax: 380, linkCd: 4, linkOff: 6
 }
 function c4Init() {
     const g = G.gear || {} // fres：裝備的寒氣抗性（套裝 2 件的 +20% 已經在 gearTotal 加進去）
     G.c4 = {
-        fr: 0, frT: 0, warm: 0, cold: 0, chk: 0, kind: 0, res: Math.min(C4.resMax, (g.fres || 0) / 100),
+        fr: 0, frT: 0, ht: 0, warm: 0, cold: 0, chk: 0, kind: 0, res: Math.min(C4.resMax, (g.fres || 0) / 100),
         pil: [], pid: 0, burn: [], zones: [], runs: [], bliz: 0, lobN: 0, packT: 1.5, packLast: null, wolfN: 0, envN: 0,
         safe: null, warmPt: null, tip: 0, stance: '', glow: 0, chill: 0, bite0: 0
     }
@@ -1769,12 +1771,16 @@ function c4Tick(dt) {
     else if (C.warm) C.fr = Math.max(0, C.fr - C4.warm * dt)
     else if (gain > 0) c4FrostRaw(C, gain * dt)
     else C.fr = Math.max(0, C.fr - C4.decay * dt)
+    // 寒冷狀態的扣血（手動與自動狩獵同一段）：凍傷中每 0.5 秒、冷顫每 1 秒；離開寒冷狀態就重新計時
+    if (C.frT > 0) { if ((C.ht += dt) >= C4.biteDT) { C.ht -= C4.biteDT; coldHurt(C4.bitePct) } }
+    else if (C.fr >= C4.slowAt) { if ((C.ht += dt) >= C4.hurtT) { C.ht -= C4.hurtT; coldHurt(C4.hurtPct) } }
+    else C.ht = 0
     if (C.chill > 0) C.chill -= dt
     if (C.fr >= 100 && C.frT <= 0 && !p.dead) { // 凍傷
-        C.frT = C4.biteT; C.fr = 100; addNum(p.x, p.y - 70, '凍傷', '#cfeeff', true); tone(2400, 0.3, 'square', 0.04, -1800); tone(300, 0.4, 'sine', 0.06, -100); G.shake = Math.max(G.shake, 4)
+        C.frT = C4.biteT + 0.01; C.ht = 0; C.fr = 100; addNum(p.x, p.y - 70, '凍傷', '#cfeeff', true); tone(2400, 0.3, 'square', 0.04, -1800); tone(300, 0.4, 'sine', 0.06, -100); G.shake = Math.max(G.shake, 4)
         if (G.stat) G.stat.bite = (G.stat.bite | 0) + 1
     }
-    if (!C.tip && C.fr >= C4.slowAt && !p.dead) { C.tip = 1; banner('好冷……靠近火源或熔岩灰地取暖，翻滾能抖落冰霜') }
+    if (!C.tip && C.fr >= C4.slowAt && !p.dead) { C.tip = 1; banner('好冷……生命正在流失！靠近火源或熔岩灰地取暖，翻滾能抖落冰霜') }
     // 冰柱：時間到融化；碰撞擋住一般怪物（王與重裝不受影響）
     for (let i = C.pil.length - 1; i >= 0; i--) { const o = C.pil[i]; o.t += dt; if (o.t >= o.life) c4PilBreak(o, 0) }
     if (C.pil.length) for (const e of G.enemies) {
@@ -2028,7 +2034,7 @@ const FORGE_NAMES = (p) => ({ fraid: p + '掠奪者', fwolf: p + '狼人', fbomb
 const FORGE_DIFFS = [
     { id: 'forge', name: '普通', bh: [1.15, 1.3], theme: '凜冬之門', c: '#a8e0a0', n: 1, hp: 1, dmg: 1, spd: 1, aspd: 1, gear: 1, cdrop: 1, coin: 1, cv: [4, 12], elite: 0, ech: 1, rain: 0, rainN: 0, boss: 1, after: 0, twin: false, sup: 1, clear: 300, first: 900,
         intro: '踏入凜冬熔爐', lore: '墮落之王的王冠碎片上，刻著北方的符文。討伐隊循著符文來到極北的冰原——冰層底下，一座遠古巨人的熔爐正在甦醒。王冠，就是在這裡鍛造的。',
-        feats: ['這是第四章：建議完成二轉、穿戴失落的王城的裝備再挑戰', '腳下的霜環是寒氣：冰湖上會累積，靠近噴氣孔、火盆或熔岩灰地就會消退；翻滾能抖落冰霜', '霜咒薩滿會用冰鏈保護同伴：擊倒牠，或直接穿過冰鏈把它扯斷', '冰甲巨魔倒下後留下冰柱：躲在冰柱後面，擋得住王的冰矛與吐息'],
+        feats: ['這是第四章：建議完成二轉、穿戴失落的王城的裝備再挑戰', '腳下的霜環是寒氣：累積過半就會持續失去生命，滿了會凍傷；靠近噴氣孔、火盆或熔岩灰地取暖，翻滾能抖落冰霜', '霜咒薩滿會用冰鏈保護同伴：擊倒牠，或直接穿過冰鏈把它扯斷', '冰甲巨魔倒下後留下冰柱：躲在冰柱後面，擋得住王的冰矛與吐息'],
         names: { fraid: '霜原掠奪者', fwolf: '霜牙狼人', fbomb: '熔岩投彈手', fsham: '霜咒薩滿', ftroll: '冰甲巨魔', fhunt: '凜冬獵首者', fgiant: '熔心巨人', king: '凜冬獵首者', lord: '熔心巨人' },
         bg: '#1c2430', sky: '18,34,64', sky0: 0.1, amb: null, tint: null },
     { id: 'forge_hard', name: '困難', bh: [1, 1], theme: '極夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [6, 26], elite: 0.0019, ech: 0.4, rain: 22, rainN: 3, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 1000, first: 1800,
@@ -3251,7 +3257,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.24.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.24.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -4233,12 +4239,15 @@ function killEnemy(e) {
 const DMG_GUARD = { boss: 0.6, env: 0.3 }
 // 世界 BOSS 的招式傷害（2026-12-22 創辦人：原本固定數值被防禦扣到只剩 15%，高裝玩家不用躲紅圈）：pct＝佔自己最大生命的百分比，
 //   裝備的防禦與減傷最多只能減掉 30%（WBF）——裝備好的人比較耐打，但沒有人可以站著硬吃。翻滾、護盾、無敵時間、職業技能的減傷都照常。
-let WBF = 0
+let WBF = 0, COLD = 0
+// 寒冷（第四章）的狀態傷害：最大生命的百分比。走 hurtPlayer 的 'dot'（保命、倒地、統計都一樣），但不看防禦、不觸發也不消耗一次性的格擋（護盾、聖盾、心眼）
+function coldHurt(pct) { if (!G || !G.p || G.p.dead || G.demo) return; COLD = 1; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), 'dot') } finally { COLD = 0 } }
 function wbHurt(pct, kind = 'slam') { if (!G || !G.p) return; WBF = 0.7; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), kind) } finally { WBF = 0 } }
 function hurtPlayer(dmg, kind = '') {
     const p = G.p
     if (p.god > 0 || (p.dashT > 0 && BHIT !== 2) || p.dead || G.endT > 0) return // BHIT 2：少數翻滾擋不住的王招（琥珀色預警）
     if (kind === 'slam' ? p.binv > 0 : kind === 'env' ? p.einv > 0 : kind === 'dot' ? false : p.inv > 0) return
+    if (!COLD) { // 寒冷是狀態傷害：一次性的格擋不會被它觸發或消耗
     if (gearBlock(p)) return // 聖盾（BUFF）／魂盾（裝備）
     if (G.parryN > 0 && G.weapons.parry && parryOK(dmg, kind)) { parryCounter(); return } // 見切（武士）：擋下有威脅的攻擊並反擊
     if (G.C.ult) { const kit = advKit(); if (kit && kit.dodge && kit.dodge(dmg, kind)) return } // 劍豪：心眼看破（這一擊無效）
@@ -4247,6 +4256,7 @@ function hurtPlayer(dmg, kind = '') {
         sprFx('shock', p.x, p.y - 28, 0.5, { s: 1.1, f1: 12 }); addNum(p.x, p.y - 60, '護盾', '#8fd0ff', true)
         aoe(p.x, p.y, 110, 8 + G.p.pl, 320); tone(1500, 0.25, 'triangle', 0.09, -1100); tone(300, 0.2, 'sine', 0.08, 300)
         return
+    }
     }
     if (G.demo) return // 選角畫面的示範：不會受傷
     const d0 = dmg, pen = BHIT && G.dg && G.dg.b2 ? B2.pen : 0 // 第三、四章 BOSS 技能：減傷穿透（見 B2）
@@ -4263,6 +4273,7 @@ function hurtPlayer(dmg, kind = '') {
     const dPre = dmg
     let raw = dmg * (1 - (G.st.dr || 0)); if (pen && raw < d0) raw = d0 - (d0 - raw) * (1 - pen); dmg = Math.max(1, Math.round(Math.max(raw * 0.15, raw - G.st.armor))) // 混合防禦（見 calcStats）
     if (WBF) dmg = Math.max(dmg, Math.round(dPre * WBF)) // 世界 BOSS：防禦與減傷合計最多減 30%（技能的減傷、護盾、無敵照常生效）
+    if (COLD) dmg = Math.max(1, Math.round(d0)) // 寒冷：固定比例，防禦與減傷不影響（解法是取暖、翻滾、寒氣抗性）
     if (G.aw && G.aw.guard) dmg = awWall(p, dmg)
     if (G.csh > 0) { // 聖光護盾（聖靈使）：溢出的回復化成的護盾先吸收
         const a = Math.min(G.csh, dmg); G.csh -= a; dmg -= a; addNum(p.x, p.y - 60, '護盾 -' + Math.round(a), '#fff0a8')
@@ -4295,10 +4306,13 @@ function hurtPlayer(dmg, kind = '') {
     if (kind === 'slam') { p.binv = DMG_GUARD.boss; p.inv = Math.max(p.inv, 0.6 / G.df.aspd) } // 重擊後短暫不吃小怪的碰撞（大傷害可以蓋過小傷害，反過來不行）
     else if (kind === 'env') p.einv = DMG_GUARD.env
     else if (kind !== 'dot') p.inv = 0.6 / G.df.aspd
+    if (COLD) { if (G.stat) { G.stat.coldN = (G.stat.coldN | 0) + 1; G.stat.coldD = (G.stat.coldD | 0) + dmg } addNum(p.x, p.y - 60, '❄ -' + dmg, '#9fdcff', true) } // 寒冷：冰藍色的數字、沒有紅色閃光與哀號（每秒都跳，別洗版）
+    else {
     G.shake = Math.max(G.shake, kind === 'dot' ? 2 : 6); if (kind !== 'dot') { addFury(3); addGauge(2); mgGain(2) }
     addNum(p.x, p.y - 60, '-' + dmg, '#ff5a5a', true)
     sfx('hurt-man', 0.6, 0.1)
     const f = $('#hitflash'); f.style.transition = 'none'; f.style.opacity = 1; requestAnimationFrame(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0 })
+    }
     if (p.hp <= 0) { p.hp = 0; p.dead = 0.0001; cbEv([['💀 你倒下了', '#ff6a6a']]); sfx('death-man', 0.9, 0); if (!G.raid) playBgm(null) } // 團本：倒地等待隊友救援，音樂不停
 }
 // 見切只應對有威脅的攻擊：王的重擊、環境攻擊，或扣掉防禦後仍超過最大生命 15% 的一擊。持續傷害與小傷害不消耗架式（照常受傷）
@@ -11497,11 +11511,23 @@ function sumCost(kind, n) {
 }
 const sumCostHtml = (c) => (c.sc ? `<i class="ssci ${c.kind}"></i>卷軸 ×${c.sc}` : '') + (c.sc && c.pay ? ' ＋ ' : '') + (c.pay || !c.sc ? (c.cur === 'dia' ? '<span class="bdia"><i></i></span>' : '◉ ') + (c.pay | 0).toLocaleString() : '')
 // 保底進度條。k：計數（n2／h2／h3／f0～f3）、N：保底次數、q：保底的品質、verb：到達時的說法
-function pvBar(k, N, q, what, verb = '獲得') {
+function pvBar(k, N, q, what, verb = '獲得', more = '') {
     const n = clamp(+((TFS.pv.n || {})[k]) || 0, 0, N), left = N - n
-    return `<div class="sgpv" style="--c:${RARITY[q][1]}"><span><b>${what}</b><em>${n} / ${N}</em></span><i><u style="width:${(n / N * 100).toFixed(1)}%"></u></i><small>${left <= 1 ? `下一次必定${verb}` : `再 ${left} 次內必定${verb}`}（提前${verb}時重新計算）</small></div>`
+    return `<div class="sgpv" style="--c:${RARITY[q][1]}"><span><b>${what}</b><em>${n} / ${N}</em></span><i><u style="width:${(n / N * 100).toFixed(1)}%"></u></i><small>${left <= 1 ? `下一次必定${verb}` : `再 ${left} 次內必定${verb}`}（提前${verb}時重新計算）${more}</small></div>`
 }
 const pvSumHtml = (kind) => (!TFS.pv || !Array.isArray(TFS.pv.c[kind]) ? '' : TFS.pv.c[kind].map(([q, N]) => pvBar(kind + q, N, q, `${RARITY[q][0]}${kind === 'h' ? '以上' : ''}魂魄保底`)).join(''))
+// 融合的晉升率與一批最多幾個材料：伺服器這一站的設定（pv.c.up／pv.c.mx）優先，沒有就是原本的（一次 4 個）
+const fuseUp = () => (TFS.pv && Array.isArray(TFS.pv.c.up) ? TFS.pv.c.up : TFC.fuse.up)
+const fuseMx = () => Math.max(TFC.fuse.n, (TFS.pv && +TFS.pv.c.mx) || 0)
+const fuseTot = () => Object.values(TFS.fuse).reduce((a, b) => a + b, 0)
+// 融合結果整理：一組照舊；兩組以上（rs）把同一種魂魄合併成一格，品質高、新收服的排前面。bat = { n: 組數, up: 晉升數, pit: 其中保底觸發的 }
+function fuseRes(r) {
+    if (!Array.isArray(r.rs) || r.rs.length < 2) return { res: FORMS[r.got] ? [{ f: r.got, new: !!r.new, pity: !!r.pity }] : [], bat: null }
+    const m = new Map()
+    for (const x of r.rs) { if (!FORMS[x.got]) continue; const o = m.get(x.got) || { f: x.got, n: 0, new: false, pity: false, up: false }; o.n++; if (x.new) o.new = true; if (x.pity) o.pity = true; if (x.up) o.up = true; m.set(x.got, o) }
+    return { res: [...m.values()].sort((a, b) => soulQ(b.f) - soulQ(a.f) || (b.new ? 1 : 0) - (a.new ? 1 : 0) || b.n - a.n), bat: { n: r.rs.length, up: r.rs.filter((x) => x.up).length, pit: r.rs.filter((x) => x.pity).length, nw: r.rs.filter((x) => x.new).length } }
+}
+const batLine = (b, q) => `合成 <b>${b.n}</b> 次：<span class="${b.up ? 'up' : ''}">晉升${RARITY[q + 1][0]} <b>${b.up}</b> 次</span>${b.pit ? `（其中保底 ${b.pit} 次）` : ''}${b.nw ? `・<span class="nb">新收服 <b>${b.nw}</b> 種</span>` : ''}`
 const bankN = (f) => Math.max(0, TFS.bank[f] | 0) // 重複持有（可融合）的數量
 const tfWant = (D) => { const k = tfPickGet(); return TFC && k && tfHas(k) && tfScrolls() > 0 && lootSrv() && !isTestDg(D) ? k : '' }
 const tfPct = (v) => +(v * 100).toFixed(1)
@@ -11562,8 +11588,8 @@ async function soulRecover() {
     if (!r.ok) return false
     if (r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() }
     soulApply(r)
-    if (r.kind === 'f') { TFS.tab = 'fuse'; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, back: true }; ALT.res = FORMS[r.got] ? [{ f: r.got, new: !!r.new }] : []; ALT.up = !!r.up }
-    else { TFS.tab = 'sum'; ALT.res = (r.res || []).filter((x) => x && FORMS[x.f]) }
+    if (r.kind === 'f') { TFS.tab = 'fuse'; const R = fuseRes(r); TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, back: true }; ALT.res = R.res; ALT.bat = R.bat; ALT.up = !!r.up }
+    else { TFS.tab = 'sum'; ALT.bat = null; ALT.res = (r.res || []).filter((x) => x && FORMS[x.f]) }
     TFS.busy = false
     if (!ALT.res.length) ALT.ph = 'idle'
     else { ALT.kind = r.kind; ALT.mats = null; ALT.back = true; ALT.pick = 0; ALT.ph = 'done'; ALT.tier = soulTier(ALT.res); ALT.q = soulTop(ALT.res); ALT.t0 = performance.now() / 1000 - 9 }
@@ -11645,12 +11671,13 @@ function soulOddsHtml() {
         h += '<b>保底</b><table><tr><th>項目</th><th>保底</th><th class="l">說明</th></tr>'
         for (const kd of ['n', 'h']) for (const [q, N] of P[kd] || []) h += `<tr><td>${kd === 'n' ? '普通招魂' : '高級招魂'}</td><td style="color:${RARITY[q][1]}">${N} 次內必得${RARITY[q][0]}${kd === 'h' ? '以上' : ''}魂魄</td><td class="l">連續 ${N - 1} 次沒有獲得${RARITY[q][0]}${kd === 'h' ? '以上' : ''}的魂魄，第 ${N} 次必定獲得${RARITY[q][0]}魂魄。</td></tr>`
         ;(P.f || []).forEach((N, q) => { if (N > 0) h += `<tr><td>融合 ${RARITY[q][0]} → ${RARITY[q + 1][0]}</td><td style="color:${RARITY[q + 1][1]}">${N} 次內必定晉升</td><td class="l">同一階連續 ${N - 1} 次沒有晉升，第 ${N} 次必定晉升。</td></tr>` })
-        h += '</table><small>各項保底的進度各自獨立、永久保存。提前獲得該品質以上的魂魄（或融合提前晉升）時，對應的進度重新計算；高級招魂獲得紫色以上時，藍色的進度也一起重新計算。保底獲得的魂魄優先是該品質裡還沒收服的；全部收服後恢復隨機。紅色魂魄沒有招魂保底。招魂機率、融合晉升率與費用都沒有因為保底而改變。</small>'
+        if ((P.f || [])[0] === 0) h += `<tr><td>融合 ${RARITY[0][0]} → ${RARITY[1][0]}</td><td>沒有保底</td><td class="l">每次都照公開的機率判定。</td></tr>`
+        h += '</table><small>各項保底的進度各自獨立、永久保存。提前獲得該品質以上的魂魄（或融合提前晉升）時，對應的進度重新計算；高級招魂獲得紫色以上時，藍色的進度也一起重新計算。保底獲得的魂魄優先是該品質裡還沒收服的；全部收服後恢復隨機。紅色魂魄沒有招魂保底。招魂機率與費用沒有因為保底而改變。</small>'
         h += '<small>招魂卷軸：每張折抵一次對應的招魂（普通／高級），招魂時自動優先使用，不足的次數才收金幣或鑽石；用卷軸招魂的機率與保底累積和一般招魂完全相同。卷軸綁定帳號，不能出售、擺攤或交易。</small>'
     }
     h += `<b>魂魄融合</b><table><tr><th>材料（${TFC.fuse.n} 個同品質）</th><th>晉升機率</th><th>沒有晉升</th><th>費用</th></tr>`
-    TFC.fuse.up.forEach((u, q) => { h += `<tr><td style="color:${RARITY[q][1]}">${RARITY[q][0]}</td><td style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(u * 100)}</td><td>${RARITY[q][0]} ${soulP((1 - u) * 100)}</td><td>◉ ${TFC.fuse.fee[q].toLocaleString()}</td></tr>` })
-    h += '</table><small>結果是該品質裡隨機一種魂魄（機率均分）。紅色魂魄不能再融合。</small><small>魂魄只能由普通招魂、高級招魂與魂魄融合取得；副本裡的怪物、首領與寶箱都不會掉落魂魄。</small></div>'
+    fuseUp().forEach((u, q) => { h += `<tr><td style="color:${RARITY[q][1]}">${RARITY[q][0]}</td><td style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(u * 100)}</td><td>${RARITY[q][0]} ${soulP((1 - u) * 100)}</td><td>◉ ${TFC.fuse.fee[q].toLocaleString()}</td></tr>` })
+    h += '</table><small>結果是該品質裡隨機一種魂魄（機率均分）。紅色魂魄不能再融合。</small>' + (fuseMx() > TFC.fuse.n ? '<small>批量合成：一次可以放 4 的倍數（最多 ' + fuseMx() + ' 個），每 4 個是一次合成，依序獨立判定、逐次累積保底，和一次一次分開合成完全相同。</small>' : '') + '<small>魂魄只能由普通招魂、高級招魂與魂魄融合取得；副本裡的怪物、首領與寶箱都不會掉落魂魄。</small></div>'
     return h
 }
 // ── 招魂祭壇：一張祭壇圖（ui/altar.png）＋程式畫的魂火、符文、光柱與震動。動畫只是把伺服器已經決定的結果演出來：
@@ -11763,7 +11790,8 @@ function altarMount() {
     ALT.stg = stg; host.appendChild(ALT.cv); ALT.fit = 0; if (!ALT.raf) ALT.raf = requestAnimationFrame(altarTick)
 }
 // 結果演出開始（伺服器的結果已經在 res 裡）。kind：n／h 招魂、f 融合
-function altarReveal(res, kind, up, quick) {
+function altarReveal(res, kind, up, quick, bat) {
+    ALT.bat = bat || null
     ALT.res = res; ALT.kind = kind; ALT.up = !!up; ALT.back = false; ALT.q = soulTop(res); ALT.tier = soulTier(res); ALT.pick = Math.max(0, res.findIndex((x) => soulQ(x.f) === ALT.q))
     ALT.pre = kind === 'f' && !ALT.skip && !quick ? ALT_PRE : 0; ALT.snd = false // quick：快速融合晉升時不再演材料聚合，直接演晉升後的品質
     ALT.t0 = performance.now() / 1000; ALT.ph = ALT.skip ? 'done' : 'reveal'; ALT.skip = false
@@ -11774,12 +11802,13 @@ function altarReveal(res, kind, up, quick) {
 function tfStageHtml() {
     const ph = ALT.ph, res = ALT.res || [], fz = ALT.kind === 'f'
     let h = `<div class="tfw sgst ${ph}${ph === 'charge' ? '' : ' t' + ALT.tier}"><div class="sgalt"></div>`
-    if (ph !== 'done' || !res.length) return h + `<div class="sgstat">${ph === 'charge' ? (fz ? '融合儀式進行中……四個魂魄正在祭壇上盤旋。' : '儀式進行中……魂魄正在回應召喚。') : fz ? '魂魄融合……' : ''}</div><button class="fbtn sgskip" data-tfa="skip">略過 ▶▶</button></div>`
-    const cur = res[clamp(ALT.pick, 0, res.length - 1)], F = FORMS[cur.f], q = soulQ(cur.f), nn = res.filter((x) => x.new).length, q0 = Math.max(0, q - (ALT.up ? 1 : 0))
-    h += `<div class="sgres t${ALT.tier}">${ALT.tier === 3 ? '<div class="sglegend">傳說魂魄降臨</div>' : ''}<div class="sghead">${ALT.back ? '上一次儀式的結果' : fz ? '魂魄融合的結果' : ALT.kind === 'h' ? (res.length > 1 ? '十連招魂的結果' : '高級招魂的結果') : '普通招魂的結果'}${res.length > 1 ? `<small>新收服 ${nn}・重複 ${res.length - nn}</small>` : ''}</div>`
+    if (ph !== 'done' || !res.length) return h + `<div class="sgstat">${ph === 'charge' ? (fz ? '融合儀式進行中……魂魄正在祭壇上盤旋。' : '儀式進行中……魂魄正在回應召喚。') : fz ? '魂魄融合……' : ''}</div><button class="fbtn sgskip" data-tfa="skip">略過 ▶▶</button></div>`
+    const cur = res[clamp(ALT.pick, 0, res.length - 1)], F = FORMS[cur.f], q = soulQ(cur.f), nn = res.filter((x) => x.new).length, q0 = Math.max(0, q - (ALT.up ? 1 : 0)), bat = ALT.bat
+    h += `<div class="sgres t${ALT.tier}">${ALT.tier === 3 ? '<div class="sglegend">傳說魂魄降臨</div>' : ''}<div class="sghead">${ALT.back ? '上一次儀式的結果' : fz ? (bat ? '批量合成的結果' : '魂魄融合的結果') : ALT.kind === 'h' ? (res.length > 1 ? '十連招魂的結果' : '高級招魂的結果') : '普通招魂的結果'}${res.length > 1 && !bat ? `<small>新收服 ${nn}・重複 ${res.length - nn}</small>` : ''}</div>`
     if (!fz && ALT.use && !ALT.back) h += `<div class="sguse">本次消耗：${[ALT.use.sc ? `${SSC_NAME[ALT.kind]} ×${ALT.use.sc}` : '', ALT.use.cost ? `${/dia/.test(ALT.use.cur) ? (TFS.tw ? '測試鑽石' : '鑽石') : TFS.tw ? '測試金幣' : '金幣'} ${(+ALT.use.cost).toLocaleString()}` : ''].filter(Boolean).join('、') || '無'}</div>`
-    if (fz) h += ALT.up ? `<div class="sgup up">${cur.pity ? '✦ 保底晉升！' : '✦ 品質晉升！'}<span style="color:${RARITY[q0][1]}">${RARITY[q0][0]}</span> → <span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span></div>` : `<div class="sgup">品質沒有晉升（仍然是<span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span>）</div>`
-    if (res.length > 1) h += `<div class="sggrid n${res.length}">` + res.map((x, i) => `<button class="tfc sgc q${soulQ(x.f)}${i === ALT.pick ? ' on' : ''}${x.pity ? ' pty' : ''}" data-sgi="${i}" style="--d:${i}">${soulIco(x.f)}${x.new ? '<b class="nw">NEW</b>' : '<em>重複</em>'}${x.pity ? '<s>保底</s>' : ''}</button>`).join('') + '</div>'
+    if (fz && bat) h += `<div class="sgup bat${bat.up ? ' up' : ''}">${batLine(bat, q0)}</div>`
+    else if (fz) h += ALT.up ? `<div class="sgup up">${cur.pity ? '✦ 保底晉升！' : '✦ 品質晉升！'}<span style="color:${RARITY[q0][1]}">${RARITY[q0][0]}</span> → <span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span></div>` : `<div class="sgup">品質沒有晉升（仍然是<span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span>）</div>`
+    if (res.length > 1) h += `<div class="sggrid n${res.length}">` + res.map((x, i) => `<button class="tfc sgc q${soulQ(x.f)}${i === ALT.pick ? ' on' : ''}${x.pity ? ' pty' : ''}" data-sgi="${i}" style="--d:${Math.min(i, 12)}">${soulIco(x.f)}${x.new ? '<b class="nw">NEW</b>' : bat ? '' : '<em>重複</em>'}${bat ? `<em class="xn">×${x.n}</em>` : ''}${x.pity ? '<s>保底</s>' : ''}</button>`).join('') + '</div>'
     h += `<div class="sgdet"><b style="color:${RARITY[q][1]}">${fgEsc(F.name)}</b><small style="color:${RARITY[q][1]}">${RARITY[q][0]}魂魄</small>${cur.pity ? '<span class="sgpity">✦ 保底獲得</span>' : ''}<span class="sgnew${cur.new ? ' nw' : ''}">${cur.new ? '✦ 新收服（已記入圖鑑與收藏）' : '重複（已存入魂魄庫，可用來融合）'}</span><div class="tfab">${tfLines(F).map((l) => `<span>${l}</span>`).join('')}</div>${soulcInfoHtml(cur.f)}</div>`
     return h + `<div class="tfbtn"><button class="btn" data-tfa="again">${fz ? '返回融合' : '返回祭壇'}</button></div></div></div>`
 }
@@ -11838,16 +11867,23 @@ function tfRender(body) {
             + (has ? `<button class="btn" data-tfa="pick">${pick === k ? '✔ 出征時入體（點此取消）' : '設為出征魂魄'}</button>` : '<button class="btn" disabled>尚未收服</button>') + '</div></div></div></div>'
         h += '<div class="fnote">第一次取得的魂魄自動永久收服，所有職業共用，不會因為轉職、陣亡或融合而消失；再次取得的存進魂魄庫（標 ×N），只用來融合。魂魄不占背包與倉庫。出征時選擇魂魄入體會消耗 1 張招魂幡：魂魄化為靈體跟在身邊，能力直接加在你身上，職業外觀、技能與裝備都照常。</div>'
     } else if (TFS.tab === 'fuse') {
-        const N = TFC.fuse.n, q = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), own = keys.filter((f) => TFC.forms[f].q === q && bankN(f) > 0), sel = TFS.fuse, tot = Object.values(sel).reduce((a, b) => a + b, 0), up = TFC.fuse.up[q], fee = TFC.fuse.fee[q]
-        h += '<div class="tffq">' + TFC.fuse.up.map((_, i) => `<button class="fbtn${i === q ? ' on' : ''}" data-tfq="${i}" style="color:${RARITY[i][1]}">${RARITY[i][0]}</button>`).join('') + '</div>'
-        h += `<div class="tfodds">${N} 個 <b style="color:${RARITY[q][1]}">${RARITY[q][0]}</b> 魂魄 → 隨機 1 個：<b style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(up * 100)}</b>・<b style="color:${RARITY[q][1]}">${RARITY[q][0]} ${soulP((1 - up) * 100)}</b>　費用 ◉ ${fee.toLocaleString()}</div>`
-        if (TFS.pv && Array.isArray(TFS.pv.c.f) && TFS.pv.c.f[q] > 0) h += pvBar('f' + q, TFS.pv.c.f[q], q + 1, `${RARITY[q][0]} → ${RARITY[q + 1][0]} 晉升保底`, '晉升')
-        h += '<div class="tfgrid">' + (own.length ? own.map((f) => { const m = bankN(f), s = sel[f] || 0; return `<button class="tfc${s ? ' on' : ''}" data-tfp="${f}">${soulIco(f)}<em>×${m}</em>${s ? `<u>放入 ${s}</u>` : ''}</button>` }).join('') : `<span class="fnone">魂魄庫裡沒有重複的${RARITY[q][0]}魂魄</span>`) + '</div>'
+        const UP = fuseUp(), MX = fuseMx(), multi = MX > TFC.fuse.n, N = TFC.fuse.n, q = clamp(TFS.fq | 0, 0, UP.length - 1), own = keys.filter((f) => TFC.forms[f].q === q && bankN(f) > 0).sort((a, b) => bankN(b) - bankN(a)), sel = TFS.fuse, tot = fuseTot(), up = UP[q], fee = TFC.fuse.fee[q]
+        const sets = Math.floor(tot / N), rest = tot % N, cost = fee * Math.max(1, sets), okN = sets > 0 && !rest, okG = tfGold() >= cost
+        h += '<div class="tffq">' + UP.map((_, i) => `<button class="fbtn${i === q ? ' on' : ''}" data-tfq="${i}" style="color:${RARITY[i][1]}">${RARITY[i][0]}</button>`).join('') + '</div>'
+        h += `<div class="tfodds">每 ${N} 個 <b style="color:${RARITY[q][1]}">${RARITY[q][0]}</b> 魂魄 → 隨機 1 個：<b style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(up * 100)}</b>・<b style="color:${RARITY[q][1]}">${RARITY[q][0]} ${soulP((1 - up) * 100)}</b>　費用 ◉ ${fee.toLocaleString()}</div>`
+        if (TFS.pv && Array.isArray(TFS.pv.c.f) && TFS.pv.c.f[q] > 0) {
+            const PN = TFS.pv.c.f[q], left = Math.max(1, PN - (+((TFS.pv.n || {})['f' + q]) || 0))
+            h += pvBar('f' + q, PN, q + 1, `${RARITY[q][0]} → ${RARITY[q + 1][0]} 晉升保底`, '晉升', multi && sets >= left ? `<b class="hit">這一批的第 ${left} 次以內必定晉升</b>` : '')
+        }
+        if (multi) h += `<div class="tfst"><span>點一下魂魄</span>${[['1', '＋1'], ['4', '＋4'], ['a', '全部'], ['x', '取出']].map(([v, n]) => `<button class="fbtn${(TFS.step || '1') === v ? ' on' : ''}" data-tfs="${v}">${n}</button>`).join('')}</div>`
+        h += '<div class="tfgrid' + (multi ? ' big' : '') + '">' + (own.length ? own.map((f) => { const m = bankN(f), s = sel[f] || 0; return `<button class="tfc${s ? ' on' : ''}" data-tfp="${f}" title="${fgEsc(FORMS[f].name)}">${soulIco(f)}<em>×${m}</em>${s ? `<u>放入 ${s}</u>` : ''}</button>` }).join('') : `<span class="fnone">魂魄庫裡沒有重複的${RARITY[q][0]}魂魄</span>`) + '</div>'
         const qf = setOf().qf, quick = !!qf[q]
-        h += `<div class="tfqf"><span>快速融合</span>${TFC.fuse.up.map((_, i) => `<label style="color:${RARITY[i][1]}"><input type="checkbox" data-tfqf="${i}"${qf[i] ? ' checked' : ''}>${RARITY[i][0]}</label>`).join('')}<small>勾選的品質融合時不播放祭壇演出、直接在這裡顯示結果；晉升時仍會播放晉升演出。</small></div>`
-        h += `<div class="tfbtn"><span>已放入 ${tot} / ${N}</span><button class="fbtn" data-tfa="auto">自動放入</button><button class="fbtn" data-tfa="clr">清空</button><button class="btn" data-tfa="fuse"${tot === N && tfGold() >= fee && !TFS.busy ? '' : ' disabled'}>${TFS.busy && TFS.qk ? '融合中…' : quick ? '⚡ 快速融合' : '在祭壇上融合'}</button></div>`
-        if (TFS.last && ITEMS['tc_' + TFS.last.got]) { const J = ITEMS['tc_' + TFS.last.got]; h += `<div class="tfres${TFS.last.up ? ' up' : ''}${TFS.last.fx ? ' fx' : ''}">${tfIco(J)}<span>${TFS.last.back ? '（上一次的結果）' : ''}${TFS.last.up ? (TFS.last.pity ? '✦ 保底晉升！' : '✦ 品質晉升！') : ''}得到 <b style="color:${RARITY[J.q][1]}">${fgEsc(FORMS[TFS.last.got].name)}</b>（${RARITY[J.q][0]}）・${TFS.last.isNew ? '<b class="nw">新收服！</b>' : '重複，已存入魂魄庫'}</span></div>`; TFS.last.fx = false }
-        h += '<div class="fnote">材料只會用魂魄庫裡「重複持有」的魂魄，已經永久收服的那一個不會被消耗。結果是同品質或高一階的隨機一個魂魄（第一次得到就自動收服）。紅色魂魄不能再融合。</div>'
+        if (multi) h += `<div class="tfsm${okN ? ' ok' : ''}"><span>已放入 <b>${tot}</b> 個</span>${tot ? `<span>合成 <b>${sets}</b> 次</span><span class="${okG ? '' : 'no'}">◉ <b>${(fee * sets).toLocaleString()}</b></span>` : ''}${rest ? `<span class="no">要 ${N} 的倍數，還差 ${N - rest} 個</span>` : ''}</div>`
+        h += `<div class="tfbtn">${multi ? '' : `<span>已放入 ${tot} / ${N}</span>`}<button class="fbtn" data-tfa="auto"${own.length ? '' : ' disabled'}>自動放入</button><button class="fbtn" data-tfa="clr"${tot ? '' : ' disabled'}>清空</button><button class="btn" data-tfa="fuse"${okN && okG && !TFS.busy ? '' : ' disabled'}>${TFS.busy && TFS.qk ? '融合中…' : okN && !okG ? '金幣不夠' : (quick ? '⚡ 快速' : '') + (multi && sets > 1 ? `合成 ${sets} 次` : quick ? '融合' : '在祭壇上融合')}</button></div>`
+        h += `<div class="tfqf"><span>快速融合</span>${UP.map((_, i) => `<label style="color:${RARITY[i][1]}"><input type="checkbox" data-tfqf="${i}"${qf[i] ? ' checked' : ''}>${RARITY[i][0]}</label>`).join('')}<small>勾選的品質不播放祭壇演出、直接在這裡顯示結果；晉升時仍會播放${multi ? '（批量合成時只有晉升到紫色以上才播放）' : ''}。</small></div>`
+        if (TFS.last && TFS.last.bat) { const L = TFS.last; h += `<div class="tfres bat${L.bat.up ? ' up' : ''}${L.fx ? ' fx' : ''}"><div>${batLine(L.bat, L.q0)}</div><div class="tfgrid">${L.res.map((x) => `<span class="tfc sgc q${soulQ(x.f)}" title="${fgEsc(FORMS[x.f].name)}">${soulIco(x.f)}${x.new ? '<b class="nw">NEW</b>' : ''}<em>×${x.n}</em></span>`).join('')}</div></div>`; L.fx = false }
+        else if (TFS.last && ITEMS['tc_' + TFS.last.got]) { const J = ITEMS['tc_' + TFS.last.got]; h += `<div class="tfres${TFS.last.up ? ' up' : ''}${TFS.last.fx ? ' fx' : ''}">${tfIco(J)}<span>${TFS.last.back ? '（上一次的結果）' : ''}${TFS.last.up ? (TFS.last.pity ? '✦ 保底晉升！' : '✦ 品質晉升！') : ''}得到 <b style="color:${RARITY[J.q][1]}">${fgEsc(FORMS[TFS.last.got].name)}</b>（${RARITY[J.q][0]}）・${TFS.last.isNew ? '<b class="nw">新收服！</b>' : '重複，已存入魂魄庫'}</span></div>`; TFS.last.fx = false }
+        h += `<div class="fnote">材料只會用魂魄庫裡「重複持有」的魂魄，已經永久收服的那一個不會被消耗。結果是同品質或高一階的隨機一個魂魄（第一次得到就自動收服）。${multi ? `每 ${N} 個是一次合成，依序獨立判定並逐次累積保底。` : ''}紅色魂魄不能再融合。</div>`
     } else if (TFS.tab === 'sets') {
         h += `<div class="tfsum"><b>目前累積的永久能力</b>${tfBText(cb) || '還沒有完成任何收藏'}</div><div class="tfsets">`
         for (const id in TFC.sets) { const S = TFC.sets[id], done = S.f.every((f) => TFS.un.has(f)); h += `<div class="tfset${done ? ' ok' : ''}"><div class="tt"><b>${fgEsc(S.name)}</b><em>${done ? '✔ 已完成' : S.f.filter((f) => TFS.un.has(f)).length + ' / ' + S.f.length}</em></div><div class="ff">${S.f.map((f) => `<span class="${TFS.un.has(f) ? '' : 'lock'}" title="${fgEsc(FORMS[f].name)}">${soulIco(f)}</span>`).join('')}</div><div class="bb">${tfBText(S.b)}</div></div>` }
@@ -11863,12 +11899,15 @@ async function tfClick(e) {
     if ((el = q('[data-tft]'))) { if (el.disabled) return; TFS.tab = el.dataset.tft; TFS.last = null; TFS.cf = null; if (ALT.ph === 'done') ALT.ph = 'idle'; tone(760, 0.05, 'triangle', 0.04); return tfRender() }
     if ((el = q('[data-tff]'))) { TFS.sel = el.dataset.tff; tone(820, 0.05, 'sine', 0.04); return tfRender() }
     if ((el = q('[data-tfq]'))) { TFS.fq = +el.dataset.tfq; TFS.fuse = {}; TFS.last = null; return tfRender() }
+    if ((el = q('[data-tfs]'))) { TFS.step = el.dataset.tfs; tone(760, 0.05, 'triangle', 0.04); return tfRender() }
     if ((el = q('[data-tfqf]'))) { const v = setOf().qf.slice(); v[+el.dataset.tfqf | 0] = el.checked ? 1 : 0; setPut('qf', v); persist(); tone(760, 0.05, 'triangle', 0.04); return tfRender() } // 存在帳號設定裡（各品質獨立）
     if ((el = q('[data-sgi]'))) { ALT.pick = +el.dataset.sgi | 0; tone(820, 0.05, 'sine', 0.04); return tfRender() }
     if ((el = q('[data-sg]'))) { if (el.disabled) return; const v = el.dataset.sg; return soulSummon(v[0], +v.slice(1)) }
     if ((el = q('[data-tfp]'))) {
-        const f = el.dataset.tfp, tot = Object.values(TFS.fuse).reduce((a, b) => a + b, 0), have = bankN(f), cur = TFS.fuse[f] || 0
-        if (tot >= TFC.fuse.n || cur >= have) delete TFS.fuse[f]; else TFS.fuse[f] = cur + 1
+        const f = el.dataset.tfp, tot = fuseTot(), have = bankN(f), cur = TFS.fuse[f] || 0, MX = fuseMx(), st = MX > TFC.fuse.n ? TFS.step || '1' : '1', room = Math.min(have - cur, MX - tot)
+        if (st === 'x' || cur >= have || (room <= 0 && cur > 0)) delete TFS.fuse[f] // 已經放滿的再點一次＝取出
+        else if (room > 0) TFS.fuse[f] = cur + (st === 'a' ? room : Math.min(room, +st))
+        else return gearToast(`一次最多放 ${MX} 個。`, true)
         tone(700, 0.04, 'triangle', 0.04); return tfRender()
     }
     if (!(el = q('[data-tfa]')) || el.disabled) return
@@ -11881,22 +11920,28 @@ async function tfClick(e) {
     else if (a === 'pick') { tfPickSet(tfPickGet() === TFS.sel ? '' : TFS.sel); tone(880, 0.08, 'triangle', 0.05); tfRender() }
     else if (a === 'clr') { TFS.fuse = {}; tfRender() }
     else if (a === 'auto') { // 從持有最多的開始放
-        const q0 = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), list = Object.keys(TFC.forms).filter((f) => TFC.forms[f].q === q0).map((f) => [f, bankN(f)]).filter((x) => x[1] > 0).sort((x, y) => y[1] - x[1])
-        let left = TFC.fuse.n; TFS.fuse = {}
+        const N = TFC.fuse.n, q0 = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), list = Object.keys(TFC.forms).filter((f) => TFC.forms[f].q === q0).map((f) => [f, bankN(f)]).filter((x) => x[1] > 0).sort((x, y) => y[1] - x[1])
+        const all = list.reduce((s, x) => s + x[1], 0), most = Math.floor(Math.min(all, fuseMx()) / N), pay = Math.floor(tfGold() / Math.max(1, TFC.fuse.fee[q0])) // 放到最多組：材料、一批上限、金幣付得起的組數，取最小
+        if (!most) return gearToast(`${RARITY[q0][0]}魂魄不夠 ${N} 個。`, true)
+        if (!pay) return gearToast(TF_WHY.gold, true)
+        if (pay < most) gearToast(`金幣只夠合成 ${pay} 次，已放入 ${pay * N} 個。`)
+        let left = Math.min(most, pay) * N; TFS.fuse = {}
         for (const [f, n] of list) { if (left <= 0) break; const t = Math.min(left, n); TFS.fuse[f] = t; left -= t }
         tfRender()
     }
     else if (a === 'fuse') {
         if (TFS.busy || ALT.ph !== 'idle') return
-        const mats = []; for (const f in TFS.fuse) for (let i = 0; i < TFS.fuse[f]; i++) mats.push(f)
-        if (setOf().qf[clamp(TFS.fq | 0, 0, 3)]) { // 快速融合：同一個伺服器結算（soulCall：識別碼、重送防護、請求中不能再按），只是不演材料聚合與祭壇等待
+        const q0 = clamp(TFS.fq | 0, 0, 3), mats = [], many = fuseTot() > TFC.fuse.n
+        for (let i = 0; mats.length < (many ? 8 : TFC.fuse.n) && i < TFC.fuse.n * 2; i++) for (const f in TFS.fuse) if (TFS.fuse[f] > i && mats.length < (many ? 8 : TFC.fuse.n)) mats.push(f) // 祭壇上最多盤旋 8 個（批量時只是示意）
+        const bcAll = (r) => (r.bcs && r.bcs.length ? r.bcs : r.bc ? [r.bc] : []).forEach((id, i) => setTimeout(() => bcSend(id), i * 1500))
+        if (setOf().qf[q0]) { // 快速融合：同一個伺服器結算（soulCall：識別碼、重送防護、請求中不能再按），只是不演材料聚合與祭壇等待
             TFS.busy = true; TFS.qk = true; TFS.last = null; tone(520, 0.12, 'triangle', 0.05, 260); tfRender()
             const r = await soulCall('soul_fuse', { p_souls: Object.assign({}, TFS.fuse) })
             TFS.busy = false; TFS.qk = false
             if (r.ok && FORMS[r.got]) {
-                const res = [{ f: r.got, new: !!r.new, pity: !!r.pity }]; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, pity: !!r.pity, fx: true }; if (r.bc) bcSend(r.bc)
+                const { res, bat } = fuseRes(r); TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, pity: !!r.pity, fx: true, bat, res, q0 }; bcAll(r)
                 for (const f in TFS.fuse) if (bankN(f) < TFS.fuse[f]) { TFS.fuse = {}; break }
-                if (r.up) { ALT.skip = false; ALT.mats = null; return altarReveal(res, 'f', true, true) } // 晉升：保留晉升後品質的全畫面演出（可略過）
+                if (r.up && (!bat || r.q >= 3)) { ALT.skip = false; ALT.mats = null; return altarReveal(res, 'f', true, true, bat) } // 晉升：保留晉升後品質的全畫面演出（可略過）
                 const t = soulTier(res); bgmDuck(1 + t * 0.6); sfx('soul-' + (t + 1), 0.9, 0); if (r.new) tone(990, 0.18, 'triangle', 0.05, 220)
                 return tfOpen() && tfRender()
             }
@@ -11907,9 +11952,10 @@ async function tfClick(e) {
         const t0 = performance.now(), r = await soulCall('soul_fuse', { p_souls: Object.assign({}, TFS.fuse) })
         if (r.ok && FORMS[r.got]) {
             if (!ALT.skip) await fgWait(Math.max(0, 1300 - (performance.now() - t0))) // 材料魂魄至少在祭壇上盤旋一小段時間（可以略過）
-            TFS.busy = false; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, pity: !!r.pity }; if (r.bc) bcSend(r.bc)
+            const { res, bat } = fuseRes(r)
+            TFS.busy = false; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, pity: !!r.pity, bat, res, q0 }; bcAll(r)
             for (const f in TFS.fuse) if (bankN(f) < TFS.fuse[f]) { TFS.fuse = {}; break }
-            return altarReveal([{ f: r.got, new: !!r.new, pity: !!r.pity }], 'f', r.up) // 伺服器已經決定結果：聚合的演出不論結果都一樣，之後才依實際品質演出
+            return altarReveal(res, 'f', r.up, false, bat) // 伺服器已經決定結果：聚合的演出不論結果都一樣，之後才依實際品質演出
         }
         TFS.busy = false
         if (r.reason === 'shown') return // 查回了上一次的結果（已經顯示在祭壇上）
@@ -15346,7 +15392,7 @@ function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpe
 function slotHtml(key, o, ghost) {
     const bad = o && ITEMS[o.k].slot && !canWear(ITEMS[o.k], clsOf(save.cls))
     return `<button class="slot${bad ? ' bad' : ''}${GW.sel === key ? ' sel' : ''}${o && GW.pop === o.u ? ' pop' : ''}${o && ITEMS[o.k].slot && ITEMS[o.k].q ? ' q' + ITEMS[o.k].q : ''}" data-k="${key}">`
-        + (o ? `<i class="ico" style="${icoPos(ITEMS[o.k])}"></i>${o.n > 1 ? `<b>${o.n}</b>` : ''}${o.e ? `<em class="en">+${o.e}</em>` : ''}` : ghost != null ? `<i class="ico ghost" style="${icoPos(ghost)}"></i>` : '') + '</button>'
+        + (o ? `<i class="ico" style="${icoPos(ITEMS[o.k])}"></i>${o.n > 1 ? `<b>${o.n}</b>` : ''}${o.e ? `<em class="en">+${o.e}</em>` : ''}${o.lk ? '<i class="lki" title="已上鎖"></i>' : ''}` : ghost != null ? `<i class="ico ghost" style="${icoPos(ghost)}"></i>` : '') + '</button>'
 }
 // 角色數值（職業基礎＋王國強化＋裝備）；綠字是裝備提供的部分
 // ── 高階強化覺醒：介面（裝備說明、角色能力欄、鐵匠預覽）與伺服器狀態（展示憑證、Beta 試穿）
@@ -15462,6 +15508,25 @@ function toggleGear(which, on) {
     initAudio(); tone(GW[which] ? 760 : 520, 0.07, 'triangle', 0.05)
     hideTip(); renderGear()
 }
+// ── 裝備鎖（v1.24.1）：玩家自己上鎖／解鎖。鎖存在道具上（o.lk），由伺服器的 gear_lock 改；上鎖的裝備伺服器拒絕強化、班洛收購與擺攤，介面同時停用並說明原因。
+//    穿脫、整理背包、存取倉庫不受影響（裝備沒有變動或消失）。解鎖永遠可以，沒開放的站別只是看不到「上鎖」。
+const LOCK_PUBLIC = true // v1.24.1（2026-12-24）正式開放；還原時改回 false，伺服器另有開關 game_config 'gearlock'.on
+const lockOn = () => BETA || LOCK_PUBLIC || location.hostname === 'localhost' // localhost：本機測試
+const lockBtn = (o, attr) => (ITEMS[o.k] && ITEMS[o.k].slot && (o.lk || lockOn()) ? `<button type="button" class="btn lkb${o.lk ? ' on' : ''}" ${attr}><i class="lki"></i>${o.lk ? '解鎖' : '上鎖'}</button>` : '')
+async function lockDo(key, on) {
+    const o = instAt(key); if (!o || !ITEMS[o.k].slot || TOWNQ.busy || FG.busy) return
+    const u = o.u, nm = instName(o), was0 = GW.sel; TOWNQ.busy = true // was0：雲端存檔回來會重畫背包、清掉選取，說明框要接回原本那一件
+    for (const b of document.querySelectorAll('.lkb')) b.disabled = true
+    let r = { ok: true }
+    if (forgeAcct()) r = await townRpc('gear_lock', { p_uid: u, p_on: !!on })
+    else { const x = instAt(key); if (on) x.lk = 1; else delete x.lk; persist() }
+    TOWNQ.busy = false
+    if (r.ok) { tone(on ? 520 : 780, 0.06, 'square', 0.04); tone(on ? 390 : 1040, 0.1, 'triangle', 0.06, 0, 0.06); gearToast(on ? `【${nm}】已上鎖：不能強化、賣出或擺攤。` : `【${nm}】已解鎖。`) }
+    else { tone(240, 0.12, 'square', 0.05, -60); gearToast(TOWN_WHY[r.reason] || TOWN_WHY.net, true) }
+    const was = GW.sel || was0; FG.arm = false; FG.cfm = false; renderGear(); renderDepot(); if (forgeOpen()) renderForge()
+    const dp = depotOpen(), el = was && document.querySelector((dp ? '#depot' : '#gearWrap') + ` .slot[data-k="${was}"]`)
+    if (el && el.offsetParent && instAt(was)) { GW.sel = was; el.classList.add('sel'); showTip(was, el, true, dp ? 'depot' : undefined) }
+}
 function hideTip() { GW.sel = ''; show('#tip', false); $('#tip').classList.remove('pin'); for (const e of document.querySelectorAll('.slot.sel')) e.classList.remove('sel') }
 // ctx：'depot' = 倉庫視窗（按鈕是存入／取出，不顯示賣出）
 function showTip(key, el, pin, ctx) {
@@ -15474,8 +15539,8 @@ function showTip(key, el, pin, ctx) {
         const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' || I.use === 'tfscroll' || I.use === 'ssc' ? '' : I.use === 'tfcard' ? (TFS.un.has(I.tc) ? '' : '使用・解鎖變身') : I.use === 'wbchest' ? '開啟' : '使用'
         // v1.4.6：背包不再直接賣出；裝備只能到裝備商人班洛那裡賣（這裡只顯示收購價供參考）
         const sp = !ctx && !worn && gearOn() ? sellIt(o) : 0, spH = sp ? `<div class="th">班洛收購價 ◉ ${sp.toLocaleString()}</div>` : gnTest(o.k) ? '<div class="th">🧪 Beta 測試裝備：測試期間不能賣給商人、不能擺攤，碎裂不產生破碎精華</div>' : ''
-        if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button></div>` : `<div class="th">點兩下${act}</div>`
-        else if (pin && act) h += `<div class="tbtn"><button class="btn" data-act="${key}">${act}</button></div>` + spH
+        if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button>${lockBtn(o, `data-lock="${key}"`)}</div>` : `<div class="th">點兩下${act}</div>`
+        else if (pin && (act || I.slot)) h += `<div class="tbtn">${act ? `<button class="btn" data-act="${key}">${act}</button>` : ''}${lockBtn(o, `data-lock="${key}"`)}</div>` + spH
         else if (act) h += `<div class="th">點兩下${act}${sp ? `　班洛收購價 ◉ ${sp.toLocaleString()}` : ''}</div>`
         else h += spH
     }
@@ -15492,7 +15557,8 @@ function itemTipHtml(o, cls, real, worn) {
     if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
     if (I.slot && o.k.startsWith('f_')) h += fsetHtml(cls) // 凜冬熔爐套裝：目前穿戴件數與 2／4／6 件效果
     h += `<div class="td">${I.desc}</div>`
-    if (o.nb) h += '<div class="tnb">🔒 ' + (o.nb === 2 ? '聖誕活動' : '新手禮包') + '・無法交易<small>不能擺攤、班洛收購 ◉1、強化碎裂不留破碎精華</small></div>'
+    if (o.lk && !real) h += '<div class="tnb lk"><i class="lki"></i> 已上鎖<small>不能強化、賣給班洛或擺攤；穿脫與存取倉庫不受影響</small></div>'
+    if (o.nb) h += '<div class="tnb">⊘ ' + (o.nb === 2 ? '聖誕活動' : '新手禮包') + '・無法交易<small>不能擺攤、班洛收購 ◉1、強化碎裂不留破碎精華</small></div>'
     if (ee) h += `<div class="ts enh">強化 +${ee}：基礎能力 +${enhPct(I, ee)}%${ee !== (o.e || 0) ? '<small>（🧪 試穿；實際 +' + (o.e || 0) + '）</small>' : ''}</div>`
     return h + awTipHtml(o, cls, real)
 }
@@ -15841,7 +15907,7 @@ function giftCheck() {
     })
     wrap.addEventListener('pointerover', (e) => { const el = slotOf(e); if (!el || e.pointerType !== 'mouse' || el.dataset.k === GW.sel) return; hideTip(); showTip(el.dataset.k, el, false) })
     wrap.addEventListener('pointerout', (e) => { if (slotOf(e) && e.pointerType === 'mouse' && !GW.sel) show('#tip', false) })
-    $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); const w2 = e.target.closest('[data-wh]'); if (b) gearAct(b.dataset.act); else if (w2) depotMove(w2.dataset.wh) })
+    $('#tip').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); const w2 = e.target.closest('[data-wh]'); const lk = e.target.closest('[data-lock]'); if (lk) { const o = instAt(lk.dataset.lock); if (o) lockDo(lk.dataset.lock, !o.lk) } else if (b) gearAct(b.dataset.act); else if (w2) depotMove(w2.dataset.wh) })
     document.addEventListener('pointerdown', (e) => { if (GW.sel && !e.target.closest('.slot, #tip')) hideTip() })
     $('#btnBag').onclick = () => toggleGear('bag'); $('#btnEquip').onclick = () => toggleGear('eq'); $('#btnSort').onclick = sortBag
 }
@@ -16927,7 +16993,7 @@ async function blLoad() {
 }
 const forgeAcct = () => !!ACCT.user && saveKey !== SAVE_KEY // 這份存檔在雲端：強化要問伺服器
 const FG_WHY = { frozen: '這件裝備正由營運團隊處理中，暫時不能強化。', banned: '帳號已被停權。', stale: '存檔正在同步，請稍後再試一次。', noitem: '找不到這件裝備（可能在其他裝置被移動過），請重新選擇。', cannot: '這件裝備不能強化。', max: '已經強化到最高了。', gold: '金幣不足。', stone: '強化石不足。', net: '連不上伺服器，這次沒有強化（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再強化。',
-    bstone: '祝福強化石不足。', shard: '破碎精華不足。', safe: '安定值內一定成功，不需要祝福強化石。', room: '背包放不下這次可能留下的破碎精華，先空出位置再強化（這次沒有扣任何東西）。', off: '這項功能目前沒有開放。', bad: '操作有誤，請再試一次。', ops: '伺服器維護中，暫時不能使用。', restart: '伺服器已經更新，請重新整理頁面。' }
+    bstone: '祝福強化石不足。', shard: '破碎精華不足。', safe: '安定值內一定成功，不能使用祝福強化。要強化到安定值請切換成「一般強化」。', locked: '這件裝備已上鎖，不能強化。先解鎖再試。', room: '背包放不下這次可能留下的破碎精華，先空出位置再強化（這次沒有扣任何東西）。', off: '這項功能目前沒有開放。', bad: '操作有誤，請再試一次。', ops: '伺服器維護中，暫時不能使用。', restart: '伺服器已經更新，請重新整理頁面。' }
 function openForge() {
     if (state !== 'town') return
     FG.mode = 'n'; FG.tab = 'enh' // 每次打開都從一般強化開始（不主動推銷祝福強化）
@@ -16962,7 +17028,7 @@ function fgTrack(I, e) {
 function fgHead(o, lost) {
     const I = ITEMS[o.k], q = RARITY[I.q || 0]
     return `<div class="fhd${lost ? ' lost' : ''}"><div class="fslot">${slotHtml('fhd', o).replace(' data-k="fhd"', '')}<span class="fx"></span></div><div><b style="color:${lost ? '#8a8169' : q[1]}">${fgEsc(instName(o))}</b>`
-        + `<small>${SLOT_NAME[I.slot]}・${q[0]}${lost ? '・已碎裂消失' : FG.sel[0] === 'e' ? '・裝備中' : FG.sel[0] === 't' ? '・🧪 測試裝備' : ''}</small></div></div>`
+        + `<small>${SLOT_NAME[I.slot]}・${q[0]}${lost ? '・已碎裂消失' : FG.sel[0] === 'e' ? '・裝備中' : FG.sel[0] === 't' ? '・🧪 測試裝備' : ''}</small></div>${!lost && FG.sel[0] !== 't' ? lockBtn(o, 'data-flock="1"') : ''}</div>`
 }
 function renderForge() {
     const TS = fgTest(), BLS = fgBless()
@@ -16976,9 +17042,10 @@ function renderForge() {
     if (BLS && FG.tab === 'craft') { $('#forgeBody').innerHTML = top + fgCraftHtml() + fgHoldHtml(); layoutForge(); return }
     const L = forgeList(), np = Math.max(1, Math.ceil(L.length / FG_PG)); FG.pg = clamp(FG.pg, 0, np - 1)
     const o = fgAt(FG.sel), I = o && ITEMS[o.k], e = o ? o.e || 0 : 0
-    const risk = !!(o && enhOK(I) && e < ENH_MAX && enhRate(I, e) < 100), bm = BLS && FG.mode === 'b' && risk
+    const risk = !!(o && enhOK(I) && e < ENH_MAX && enhRate(I, e) < 100), bsel = BLS && FG.mode === 'b', bm = bsel && risk // 強化模式只由玩家切換（bsel）：祝福模式選到安定值內的裝備時不會自動改成一般強化，而是停用按鈕並說明原因
+    const lk = !!(o && o.lk), bsafe = bsel && !!o && enhOK(I) && e < ENH_MAX && !risk
     const say = FG.busy ? '（葛倫掄起鐵鎚，火花四濺……）' : FG.res ? (FG.res.ok ? '好火候！這傢伙更硬了。' : FG.res.kept ? '……沒成。祝福符文護住了它，裝備還是好好的。' : '……可惜了。超過安定值就是這樣，火候一過頭什麼都留不住。')
-        : bm ? '祝福過的石頭不會讓這一錘更容易成功，只是失手時，裝備還留得住。' : risk ? '這一錘已經超過安定值了。成了，威力大增；砸了，什麼都不剩。你想清楚。' : '安定值以內，我保證不會失手。'
+        : lk ? '上了鎖的東西我不碰。想清楚了，就先把鎖解開。' : bsafe ? '這件還在安定值內，用不著祝福石。切回一般強化，我保證不失手。' : bm ? '祝福過的石頭不會讓這一錘更容易成功，只是失手時，裝備還留得住。' : risk ? '這一錘已經超過安定值了。成了，威力大增；砸了，什麼都不剩。你想清楚。' : '安定值以內，我保證不會失手。'
     let split = false
     let h = top + `<p class="fq">葛倫：「${say}」</p><div class="fmain"><div class="fl"><div class="jl-t"><b>${TS ? '🧪 測試裝備' : '選擇裝備'}</b><small>${L.length} 件</small><button class="fbtn" data-rules="1">📜 強化規則</button></div><div class="fgrid">`
     for (const key of L.slice(FG.pg * FG_PG, (FG.pg + 1) * FG_PG)) h += slotHtml(key, fgAt(key)).replace('class="slot', `class="slot${FG.sel === key ? ' fsel' : ''}${key[0] === 'e' ? ' worn' : ''}${enhOK(ITEMS[fgAt(key).k]) ? '' : ' noenh'}`).replace('data-k=', 'data-f=')
@@ -16997,20 +17064,21 @@ function renderForge() {
             if (e >= ENH_MAX) h += `<div class="fmax">已經強化到最高的 +${ENH_MAX}（基礎能力 +${enhPct(I, e)}%）</div>`
             else {
                 const rate = enhRate(I, e), c = enhCost(o), nb = itemParts({ ...o, e: e + 1 }, true).b, p0 = enhPct(I, e), p1 = enhPct(I, e + 1)
-                if (BLS) h += `<div class="fmode"><button class="${FG.mode === 'n' || !risk ? 'on' : ''}" data-fmode="n">一般強化</button><button class="b${bm ? ' on' : ''}" data-fmode="b"${risk ? '' : ' disabled'}><i class="ico" style="${icoPos(ITEMS.bstone)}"></i>祝福強化</button>${risk ? '' : '<small>安定值內一定成功，不需要祝福強化石</small>'}</div>`
+                if (BLS) h += `<div class="fmode"><button class="${bsel ? '' : 'on'}" data-fmode="n">一般強化</button><button class="b${bsel ? ' on' : ''}" data-fmode="b"><i class="ico" style="${icoPos(ITEMS.bstone)}"></i>祝福強化</button></div>`
                 h += `<div class="frate"><div class="rl"><span>成功機率</span><b class="ok">${rate}%</b>${rate < 100 ? (bm ? `<span>失敗（裝備保留）</span><b class="kp">${100 - rate}%</b>` : `<span>裝備消失</span><b class="bad">${100 - rate}%</b>`) : ''}</div><div class="rbar"><i style="width:${rate}%"></i></div></div>`
                 h += `<div class="fst"><div class="fh"><span>基礎能力</span><span>目前</span><span>強化後</span><span>增加</span></div>`
                 for (const k in b) h += `<div><span>${GSTAT[k][0]}</span><b>${fgNum(b[k])}</b><em>${fgNum(nb[k])}</em><s>+${fgNum(nb[k] - b[k])}</s></div>`
                 h += `<div class="fpct">基礎能力增幅 +${p0}% ➜ <b>+${p1}%</b></div>`
                 if (Object.keys(x).length) h += '<div class="fx2">' + stLines(x).map((l) => `<span>${l}</span>`).join('') + '<small>附加能力・不受強化影響</small></div>'
                 h += '</div>'
-                const mat = bm ? 'bstone' : 'stone', haveG = fgHave('gold'), haveS = fgHave(mat), okG = haveG >= c.gold, okS = haveS >= c.stone, sh = BLS && risk && !o.nb ? fgShards(I, e) : 0
+                const mat = bsel ? 'bstone' : 'stone', haveG = fgHave('gold'), haveS = fgHave(mat), okG = haveG >= c.gold, okS = haveS >= c.stone, sh = BLS && risk && !o.nb ? fgShards(I, e) : 0
                 h += '</div><div class="frB">'; split = true
-                h += `<div class="fcost"><span class="${okG ? '' : 'no'}">◉ ${c.gold.toLocaleString()}<small>（持有 ${haveG.toLocaleString()}）</small></span><span class="${okS ? '' : 'no'}${bm ? ' bs' : ''}"><i class="ico" style="${icoPos(ITEMS[mat])}"></i>${ITEMS[mat].name} × ${c.stone}<small>（持有 ${haveS.toLocaleString()}）</small></span></div>`
-                h += bm ? `<div class="fwarn kp">失敗時：【${fgEsc(instName(o))}】不會碎裂，等級維持 +${e}；但祝福強化石 ×${c.stone} 與 ◉ ${c.gold.toLocaleString()} 照樣消耗，不退還、不產生破碎精華。</div>`
+                if (!bsafe) h += `<div class="fcost"><span class="${okG ? '' : 'no'}">◉ ${c.gold.toLocaleString()}<small>（持有 ${haveG.toLocaleString()}）</small></span><span class="${okS ? '' : 'no'}${bsel ? ' bs' : ''}"><i class="ico" style="${icoPos(ITEMS[mat])}"></i>${ITEMS[mat].name} × ${c.stone}<small>（持有 ${haveS.toLocaleString()}）</small></span></div>`
+                h += lk ? `<div class="fwarn lk">🔒 【${fgEsc(instName(o))}】已上鎖，不能強化。</div>` : bsafe ? `<div class="fwarn kp">祝福強化只能用在超過安定值 +${s} 的強化。這件目前是 +${e}，+${s} 以內一定成功，請切換成「一般強化」。</div>`
+                    : bm ? `<div class="fwarn kp">失敗時：【${fgEsc(instName(o))}】不會碎裂，等級維持 +${e}；但祝福強化石 ×${c.stone} 與 ◉ ${c.gold.toLocaleString()} 照樣消耗，不退還、不產生破碎精華。</div>`
                     : risk ? `<div class="fwarn">失敗時【${fgEsc(instName(o))}】<b>碎裂消失</b>，金幣與強化石不退還。${sh ? `<br>碎裂時留下 <i class="ico sm" style="${icoPos(ITEMS.shard)}"></i>破碎精華 ×${sh}（遠低於裝備與強化的價值）。` : ''}</div>` : '<div class="fwarn safe">安定值內：這一階一定成功，不會失敗。</div>'
-                h += `<button class="btn big${FG.arm ? ' arm' : ''}${bm ? ' bless' : ''}" data-enh="1"${okG && okS && !FG.busy ? '' : ' disabled'}>${FG.busy ? '⚒ 鍛造中…' : !okG ? '金幣不足' : !okS ? ITEMS[mat].name + '不足' : FG.arm ? `⚠ 再按一次確認（${100 - rate}% 會消失）` : bm ? `✦ 祝福強化到 +${e + 1}` : `⚒ 強化到 +${e + 1}`}</button>`
-                if (!risk && e < enhSafe(I)) { // 一鍵強化到安定值（2026-12-21）：安定值內一階一階強化，到安定值或材料不夠為止
+                h += `<button class="btn big${FG.arm ? ' arm' : ''}${bm ? ' bless' : ''}" data-enh="1"${okG && okS && !FG.busy && !lk && !bsafe ? '' : ' disabled'}>${FG.busy ? '⚒ 鍛造中…' : lk ? '🔒 已上鎖' : bsafe ? '不能使用祝福強化' : !okG ? '金幣不足' : !okS ? ITEMS[mat].name + '不足' : FG.arm ? `⚠ 再按一次確認（${100 - rate}% 會消失）` : bm ? `✦ 祝福強化到 +${e + 1}` : `⚒ 強化到 +${e + 1}`}</button>`
+                if (!risk && !bsel && !lk && e < enhSafe(I)) { // 一鍵強化到安定值（2026-12-21）：安定值內一階一階強化，到安定值或材料不夠為止
                     const P = fgSafePlan(o)
                     h += `<button class="btn fsafe1" data-safe="1"${P.to > e && !FG.busy ? '' : ' disabled'}>⚒ 一鍵強化到安定值 +${P.s}<small>${P.to >= P.s ? `+${e} ➜ +${P.s}・共 ◉ ${P.gold.toLocaleString()}・強化石 ×${P.stone}` : P.to > e ? `材料只夠到 +${P.to}・◉ ${P.gold.toLocaleString()}・強化石 ×${P.stone}` : `到 +${P.s} 需要 ◉ ${P.all.gold.toLocaleString()}・強化石 ×${P.all.stone}`}</small></button>`
                 }
@@ -17271,8 +17339,10 @@ function fgxDraw() {
 //    回傳 { win, err, bcid, sh, rate }；err 有值＝沒有強化（伺服器拒絕或連不上：什麼都沒扣）
 async function fgReq(key, mode, opt = {}) {
     const o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return { err: FG_WHY.noitem }
+    if (o.lk) return { err: FG_WHY.locked }
     const I = ITEMS[o.k], e = o.e || 0; if (e >= ENH_MAX) return { err: FG_WHY.max }
     const c = enhCost(o), rate = enhRate(I, e), TS = fgTest()
+    if (mode === 'b' && rate >= 100) return { err: FG_WHY.safe }
     if (opt.safe && (rate < 100 || mode !== 'n' || e >= enhSafe(I))) return { err: '已經到安定值了。' }
     if (rate < 100 && mode === 'n' && (I.q | 0) >= 3 && !opt.cfm) return { err: '紫色以上的裝備超過安定值要先確認。' }
     if (opt.u != null && o.u !== opt.u) return { err: FG_WHY.noitem } // 一鍵強化途中：同一個位置必須還是同一件裝備
@@ -17312,6 +17382,7 @@ async function doSafeEnh() {
     if (FG.busy) return
     const key = FG.sel, o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return
     const I = ITEMS[o.k], e0 = o.e || 0, P = fgSafePlan(o), u = o.u, nm0 = instName(o)
+    if (o.lk) { FG.res = { ok: 0, txt: FG_WHY.locked }; return renderForge() }
     if (e0 >= P.s) { FG.res = { ok: 0, txt: `【${nm0}】已經在安定值 +${P.s} 以上，不需要一鍵強化。` }; return renderForge() }
     if (P.to <= e0) { FG.res = { ok: 0, txt: fgHave('gold') < ENH_GOLD[e0] ? FG_WHY.gold : FG_WHY.stone }; return renderForge() }
     if (forgeAcct() && !ACCT.ready) { FG.res = { ok: 0, txt: FG_WHY.offline }; return renderForge() }
@@ -17347,7 +17418,8 @@ async function doEnhance(cfm) {
     if (FG.busy) return
     const key = FG.sel, o = fgAt(key); if (!o || !enhOK(ITEMS[o.k])) return
     const I = ITEMS[o.k], e = o.e || 0; if (e >= ENH_MAX) return
-    const c = enhCost(o), rate = enhRate(I, e), TS = fgTest(), bm = fgBless() && FG.mode === 'b' && rate < 100, mode = bm ? 'b' : 'n'
+    const c = enhCost(o), rate = enhRate(I, e), TS = fgTest(), bm = fgBless() && FG.mode === 'b', mode = bm ? 'b' : 'n' // 玩家選的模式就是送出的模式，不自動改
+    if (o.lk || (bm && rate >= 100)) { FG.arm = false; FG.res = { ok: 0, txt: o.lk ? FG_WHY.locked : FG_WHY.safe }; return renderForge() }
     if (fgHave('gold') < c.gold || fgHave(bm ? 'bstone' : 'stone') < c.stone) return
     if (rate < 100 && !bm && (I.q | 0) >= 3 && !cfm) { FG.cfm = true; FG.arm = false; tone(300, 0.08, 'square', 0.04); return renderForge() } // 紫色以上：確認視窗（明講風險與沒有使用祝福）
     if (rate < 100 && !bm && (I.q | 0) < 3 && !FG.arm) { FG.arm = true; tone(300, 0.08, 'square', 0.04); return renderForge() }
@@ -17409,7 +17481,8 @@ function testKit() {
         else if ((el = q('[data-f]'))) { if (FG.sel !== el.dataset.f) { FG.sel = el.dataset.f; FG.awp = false; FG.arm = false; FG.cfm = false; FG.res = null; FG.lost = null; tone(760, 0.05, 'triangle', 0.04); renderForge() } }
         else if ((el = q('[data-fpg]'))) { FG.pg += +el.dataset.fpg; renderForge() }
         else if ((el = q('[data-ftab]'))) { FG.tab = el.dataset.ftab; FG.res = null; FG.arm = false; FG.cfm = false; tone(700, 0.05, 'triangle', 0.04); renderForge() }
-        else if ((el = q('[data-fsrc]'))) { if (FG.src !== el.dataset.fsrc) { FG.src = el.dataset.fsrc; FG.sel = ''; FG.res = null; FG.lost = null; FG.arm = false; FG.cfm = false; FG.mode = 'n'; fgPick(); tone(700, 0.05, 'triangle', 0.04); renderForge() } }
+        else if ((el = q('[data-fsrc]'))) { if (FG.src !== el.dataset.fsrc) { FG.src = el.dataset.fsrc; FG.sel = ''; FG.res = null; FG.lost = null; FG.arm = false; FG.cfm = false; fgPick(); tone(700, 0.05, 'triangle', 0.04); renderForge() } }
+        else if (q('[data-flock]')) { const o = fgAt(FG.sel); if (o) lockDo(FG.sel, !o.lk) }
         else if ((el = q('[data-fmode]')) && !el.disabled) { FG.mode = el.dataset.fmode; FG.arm = false; FG.cfm = false; FG.res = null; tone(820, 0.05, 'triangle', 0.04); renderForge() }
         else if ((el = q('[data-cn]')) && !el.disabled) { const R = BL.cfg.craft; FG.cn = el.dataset.cn === 'max' ? Math.max(1, Math.min(R.max, Math.floor(fgHave('stone') / R.st), Math.floor(fgHave('shard') / R.sh), Math.floor(fgHave('gold') / R.g))) : FG.cn + +el.dataset.cn; FG.res = null; renderForge() }
         else if ((el = q('[data-craft]')) && !el.disabled) doCraft()
@@ -17430,7 +17503,7 @@ function testKit() {
 // 對白：每次靠近、開視窗、存入、取出、購買、賣出都從符合人物性格的句子裡隨機挑一句，顯示在視窗最上面那一行（和鐵匠葛倫一樣），不擋操作。
 const DEPOT_N = LCFG.wh || 96, DEPOT_PG = 48
 const SHOP_BUY = (LCFG.shop && LCFG.shop.buy) || {}
-const TOWN_WHY = { full: '背包放不下這麼多，先整理背包或少買一些。', frozen: '這件裝備正由營運團隊處理中，暫時不能販售。', banned: '帳號已被停權。', off: '這項服務還沒有開放。', old: '伺服器還在更新，這項服務暫時不能使用，請稍後再試。', bad: '操作有誤，請再試一次。', stale: '存檔正在同步，請再試一次。',
+const TOWN_WHY = { locked: '這件裝備已上鎖，先解鎖才能這麼做。', cannot: '這件道具不能上鎖。', full: '背包放不下這麼多，先整理背包或少買一些。', frozen: '這件裝備正由營運團隊處理中，暫時不能販售。', banned: '帳號已被停權。', off: '這項服務還沒有開放。', old: '伺服器還在更新，這項服務暫時不能使用，請稍後再試。', bad: '操作有誤，請再試一次。', stale: '存檔正在同步，請再試一次。',
     net: '連不上伺服器，這次沒有成功（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再試。', noitem: '找不到這件道具（可能在其他裝置被移動過）。', gold: '金幣不足。', dia: '鑽石不足。' }
 const TOWNQ = { busy: false }
 // 不重複上一句的隨機挑選
@@ -17596,6 +17669,7 @@ const GSHOP_SAY = {
     pick: ['喔？這件……嗯……普通、普通。我勉強收。', '讓我看看……嘖，有刮痕。算了，交個朋友。', '這種貨色我倉庫裡堆到天花板了。不過看在你的面子上。', '行，我收。別跟別人說我出這麼高的價。'],
     pickGood: ['這、這件你真的要賣？……咳，我是說，也就普通貨色，快決定吧。', '等等，讓我再看一眼——沒事沒事，不值什麼錢，我幫你處理掉。', '嘖嘖，這件賣相不太好啊。（他的眼睛在發光）'],
     sell: ['成交！這價錢我可是虧本在收……大概吧。', '金幣拿好。下次有好貨記得先拿來給我，別人出價沒我有誠意。', '好說好說。這些我轉手……我是說，我會好好珍惜。', '跟你做生意真愉快。對我來說特別愉快。'],
+    locked: ['上了鎖的我可不敢碰。你先把鎖解開，我們再談價錢。', '鎖得這麼緊，看來是寶貝。……真的不考慮解開？'],
     sellNone: ['這個我不收。我是商人，不是回收場。', '這東西連我都賣不掉，你自己留著當紀念吧。'],
     busy: ['（班洛飛快地撥著算盤，嘴角越翹越高……）'],
     err: ['哎呀，算盤卡住了。再來一次，這次不算你錢。', '等等等等，帳對不上……不是我動的手腳，再試一次。']
@@ -17648,12 +17722,12 @@ function renderGShop() {
         }
         h += '</div>'
     } else {
-        GS.pick = GS.pick.filter((u) => save.bag.some((o) => o && o.u === u && sellIt(o)))
+        GS.pick = GS.pick.filter((u) => save.bag.some((o) => o && o.u === u && !o.lk && sellIt(o)))
         const P = GS.pick.map((u) => save.bag.find((o) => o && o.u === u)), total = P.reduce((a, o) => a + sellIt(o), 0), risky = P.filter((o) => (ITEMS[o.k].q || 0) >= 3 || o.e || o.nb)
-        const cnt = [0, 1, 2].map((q) => save.bag.filter((o) => o && sellIt(o) && !o.e && !o.nb && (ITEMS[o.k].q || 0) === q).length) // 快速選取不含強化過的、新手禮包的
+        const cnt = [0, 1, 2].map((q) => save.bag.filter((o) => o && sellIt(o) && !o.lk && !o.e && !o.nb && (ITEMS[o.k].q || 0) === q).length) // 快速選取不含強化過的、新手禮包的
         h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要賣的裝備（可複選）</small></div><div class="dgrid">`
-        h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !sellIt(o) ? ' noenh' : ''}${o && GS.pick.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-gs=')).join('')
-        h += '</div><div class="gquick"><span>快速選取</span>' + [0, 1, 2].map((q) => `<button class="fbtn" data-gq="${q}"${cnt[q] ? '' : ' disabled'} style="color:${RARITY[q][1]}">全部${RARITY[q][0]}（${cnt[q]}）</button>`).join('') + `<button class="fbtn" data-gq="x"${P.length ? '' : ' disabled'}>清除</button></div><div class="fnote">變暗的道具班洛不收。穿在身上、放在倉庫的裝備不會出現在這裡。</div></div><div class="fr${risky.length ? ' risk' : ''}">`
+        h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && (o.lk || !sellIt(o)) ? ' noenh' : ''}${o && GS.pick.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-gs=')).join('')
+        h += '</div><div class="gquick"><span>快速選取</span>' + [0, 1, 2].map((q) => `<button class="fbtn" data-gq="${q}"${cnt[q] ? '' : ' disabled'} style="color:${RARITY[q][1]}">全部${RARITY[q][0]}（${cnt[q]}）</button>`).join('') + `<button class="fbtn" data-gq="x"${P.length ? '' : ' disabled'}>清除</button></div><div class="fnote">變暗的道具（含已上鎖的裝備）班洛不收。穿在身上、放在倉庫的裝備不會出現在這裡。</div></div><div class="fr${risky.length ? ' risk' : ''}">`
         const lo = save.bag.find((o) => o && o.u === GS.last && GS.pick.includes(o.u)) || P[P.length - 1]
         if (!P.length) h += `<div class="fnone">從左邊點選要賣的裝備<br><small>收購價：白 ◉${LOOT.SELL2[0]}（皮製 ◉${LOOT.SELL2_LEATHER}）　綠 ◉${LOOT.SELL2[1].toLocaleString()}　藍 ◉${LOOT.SELL2[2].toLocaleString()}<br>紫 ◉${LOOT.SELL2[3].toLocaleString()}　紅 ◉${LOOT.SELL2[4].toLocaleString()}<br>強化不影響收購價</small></div>`
         else {
@@ -17710,6 +17784,7 @@ async function gshopSell() {
         else if ((el = q('[data-gs]'))) {
             const o = instAt(el.dataset.gs); if (!o) return
             if (!sellOf(o.k)) { sayPick(GS, GSHOP_SAY.sellNone); tone(240, 0.08, 'square', 0.04, -40); return renderGShop() }
+            if (o.lk) { sayPick(GS, GSHOP_SAY.locked); tone(240, 0.08, 'square', 0.04, -40); gearToast(`【${instName(o)}】已上鎖，不能賣出。到背包點裝備可以解鎖。`, true); return renderGShop() }
             const i = GS.pick.indexOf(o.u); GS.arm = false
             if (i >= 0) GS.pick.splice(i, 1); else { GS.pick.push(o.u); GS.last = o.u; sayPick(GS, (ITEMS[o.k].q || 0) >= 3 || o.e ? GSHOP_SAY.pickGood : GSHOP_SAY.pick) }
             tone(i >= 0 ? 520 : 760, 0.05, 'triangle', 0.04); renderGShop()
@@ -17717,7 +17792,7 @@ async function gshopSell() {
         else if ((el = q('[data-gq]')) && !el.disabled) {
             GS.arm = false
             if (el.dataset.gq === 'x') GS.pick = []
-            else { const qq = +el.dataset.gq; for (const o of save.bag) if (o && sellIt(o) && (ITEMS[o.k].q || 0) === qq && !o.e && !o.nb && !GS.pick.includes(o.u)) { GS.pick.push(o.u); GS.last = o.u } sayPick(GS, GSHOP_SAY.pick) }
+            else { const qq = +el.dataset.gq; for (const o of save.bag) if (o && sellIt(o) && !o.lk && (ITEMS[o.k].q || 0) === qq && !o.e && !o.nb && !GS.pick.includes(o.u)) { GS.pick.push(o.u); GS.last = o.u } sayPick(GS, GSHOP_SAY.pick) }
             tone(700, 0.05, 'triangle', 0.04); renderGShop()
         }
         else if ((el = q('[data-gdo]')) && !el.disabled) { if (el.dataset.gdo === 'buy') gshopBuy(); else gshopSell() }
@@ -17739,7 +17814,7 @@ const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, poll
 // 第二版布棚：參考道具商人莉娜的橘白條紋攤，六種低彩度的條紋布（木頭顏色都一樣）。STALL_TINT 是布棚的主色（選色按鈕用），STALL_CREAM 是條紋的淺色
 const STALL_TINT = ['#ce6e34', '#a04634', '#80583c', '#546a44', '#586a7e', '#aa8042'], STALL_TINT_N = ['橘白', '磚紅米白', '暖棕米白', '暗綠米白', '灰藍米白', '黃褐亞麻'], STALL_CREAM = ['#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#dccca8']
 const STALL_WHY = { off: '擺攤還沒有開放。', have: '你已經有一個營業中的攤位了。', name: '店名長度不對。', name_bad: '這個店名不能使用，換一個吧。', near: '離別的攤位太近了，換一塊空地。', spot: '這裡不能擺攤，換一塊空地。',
-    price: '價格不對，請重新確認。', cannot: '這件道具不能擺攤販售。', frozen: '有一件裝備正由營運團隊處理中，暫時不能上架。', gone: '這個攤位已經不在了。', closed: '這個攤位已經收攤了。', sold: '慢了一步，這件商品剛剛被買走了。',
+    price: '價格不對，請重新確認。', cannot: '這件道具不能擺攤販售。', locked: '有一件裝備已上鎖，先解鎖才能上架。', frozen: '有一件裝備正由營運團隊處理中，暫時不能上架。', gone: '這個攤位已經不在了。', closed: '這個攤位已經收攤了。', sold: '慢了一步，這件商品剛剛被買走了。',
     own: '不能購買自己攤位上的商品。', full: '背包已滿，沒有購買（金幣沒有扣）。先整理背包再來。', gold: '金幣不足。', restart: '伺服器即將重啟，暫時不能交易。', none: '你目前沒有營業中的攤位。',
     ops: '市場暫停中，請稍後再來。', staff: '營運與測試帳號不能在正式站的玩家市場開攤或購買。' }
 const stallOn = () => (BETA ? isTester() : STALL_PUBLIC) && !!OLA && ACCT.ready && !ACCT.banned
@@ -17749,7 +17824,7 @@ const stallLeft = (exp) => { const s = Math.max(0, exp - stallNow() / 1000); ret
 const stallCard = () => false // 魂魄不是道具，不能擺攤（2026-12-09 招魂系統）
 // v1.9.0：破碎精華、祝福強化石可以整包上架（玩家資產開放時）：一筆 = { u: 選的那一疊, k, n: 數量, price: 整包售價 }，伺服器從背包前面的堆疊開始扣
 const stallStk = (o) => !!o && (o.k === 'shard' || o.k === 'bstone') && BL.real
-const stallCan = (o) => stallCard(o) || stallStk(o) || (!!o && !!ITEMS[o.k] && !gnTest(o.k) && !o.nb && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
+const stallCan = (o) => stallCard(o) || stallStk(o) || (!!o && !!ITEMS[o.k] && !gnTest(o.k) && !o.nb && !o.lk && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax))
 const stallHud = () => { const b = $('#btnStall'); b.classList.toggle('hidden', !STALL.on); b.classList.toggle('on', !!STALL.mine); b.lastElementChild.textContent = STALL.mine ? '我的攤' : '擺攤' }
 function stallSet(rows) {
     const old = STALL.map, m = new Map(), list = []
@@ -18046,7 +18121,7 @@ async function stallPlaceGo() {
         tone(240, 0.12, 'square', 0.05, -60)
         gearToast(r.reason === 'spot' ? (STALL_SPOT[r.why] || STALL_WHY.spot).replace('✘ ', '') : STALL_WHY[r.reason] || TOWN_WHY[r.reason] || TOWN_WHY.net, true)
         if (r.reason === 'near' || r.reason === 'have') stallPoll(true)
-        if (['name', 'name_bad', 'price', 'cannot', 'frozen', 'noitem', 'gold', 'have'].includes(r.reason)) stallPlaceEnd(r.reason !== 'have'); else { STALL.why = 'x'; stallBar() }
+        if (['name', 'name_bad', 'price', 'cannot', 'frozen', 'locked', 'noitem', 'gold', 'have'].includes(r.reason)) stallPlaceEnd(r.reason !== 'have'); else { STALL.why = 'x'; stallBar() }
     }
 }
 {
@@ -18057,7 +18132,7 @@ async function stallPlaceGo() {
         if (STALL.busy) return
         if ((el = q('[data-sb]'))) {
             const o = instAt(el.dataset.sb); if (!o) return
-            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(BL.real ? '這件道具不能擺攤販售（裝備、破碎精華與祝福強化石可以）。' : '這件道具不能擺攤販售（只有裝備可以）。', true) }
+            if (!stallCan(o)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(o.lk ? `【${instName(o)}】已上鎖，不能上架。到背包點裝備可以解鎖。` : BL.real ? '這件道具不能擺攤販售（裝備、破碎精華與祝福強化石可以）。' : '這件道具不能擺攤販售（只有裝備可以）。', true) }
             const cn = stallCard(o) ? STALL.pick.filter((x) => x.u === o.u).length : 0, more = cn > 0 && cn < (o.n || 1) && STALL.pick.length < (STALL.cfg.max || 8) // 同一疊變身卡：再點一次多放一張，放滿了再點就全部取消
             const i = more ? -1 : STALL.pick.findIndex((x) => x.u === o.u)
             if (i >= 0) STALL.pick = STALL.pick.filter((x) => x.u !== o.u)
@@ -22962,7 +23037,7 @@ if (window.OLFriend) FR = window.OLFriend({
     dgName: (i) => (DUNGEONS[i] || DUNGEONS[0]).name, myName: () => save.name, uid: () => (ACCT.user ? ACCT.user.id : ''), get state() { return state }, get W() { return W }
 })
 if (FR) $('#btnFriend').onclick = () => FR.toggle()
-window.__game = { sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）

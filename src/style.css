@@ -2717,3 +2717,17 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 .sgcfb tr.no td { color: #6f6858; } .sgcfb tr.no td:nth-child(2) { color: #6f6858; font-weight: normal; } .sgcfb .tfbtn .btn, .sgcfb .tfbtn .fbtn { flex: 1; padding: 9px 8px; font-size: 15px; }
 .sguse { text-align: center; font-size: 12.5px; color: #cfc6ad; } .sgpity { display: inline-block; margin: 3px 0 0 6px; padding: 0 7px; color: #1a1206; background: linear-gradient(180deg, #ffe9a8, #e6b84a); border-radius: 9px; font-size: 12px; font-weight: bold; }
 .sgc s { position: absolute; right: 1px; bottom: 1px; padding: 0 3px; font-size: 9px; line-height: 12px; text-decoration: none; color: #1a1206; background: #ffd766; border-radius: 3px; font-weight: bold; } .sgc.pty { outline: 1px solid #ffd766; }
+/* ── v1.24.1 裝備鎖：格子左下角的鎖頭、上鎖／解鎖按鈕 ── */
+.lki { display: inline-block; width: 12px; height: 14px; vertical-align: -2px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M3 6V4a3 3 0 0 1 6 0v2' fill='none' stroke='%23000' stroke-width='3.4'/%3E%3Cpath d='M3 6V4a3 3 0 0 1 6 0v2' fill='none' stroke='%23f2e6c4' stroke-width='1.6'/%3E%3Crect x='.6' y='5.6' width='10.8' height='7.8' rx='1.4' fill='%23ffc83c' stroke='%23000' stroke-width='1.2'/%3E%3Cpath d='M6 8.2v2.6' stroke='%234a2c00' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.slot > .lki { position: absolute; left: 4px; bottom: 4px; width: 13px; height: 15px; pointer-events: none; }
+.btn.lkb { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; } .btn.lkb:not(.on) .lki { filter: grayscale(1) brightness(1.2); }
+#tip .tbtn .btn { min-height: 34px; } #tip .tnb.lk { color: #ffe08a; }
+.fhd .lkb { margin-left: auto; flex: none; min-width: 0; padding: 6px 10px; font-size: 12px; } .fwarn.lk { color: #ffe08a; border-color: #ffc83c; } .fmode small.no { color: #ffb27a; font-size: 11px; }
+/* ── v1.24.1 批量合成 ── */
+.tfst { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-size: 12px; color: #a99f88; } .tfst > span { margin-right: 4px; } .tfst .fbtn { min-width: 48px; min-height: 30px; } .tfst .fbtn.on { color: #1a1408 !important; background: var(--gold); }
+.tfgrid.big { max-height: 210px; overflow-y: auto; }
+.tfsm { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; padding: 5px 8px; color: #cfc4a8; background: #ffffff08; border: 1px solid #5a4a2a; border-radius: 4px; } .tfsm.ok { border-color: var(--gold); } .tfsm b { color: #ffd766; } .tfsm .no, .tfsm .no b { color: #ff8a6a; }
+.sgpv .hit { display: block; color: #ffe27a; }
+.tfres.bat { flex-direction: column; align-items: stretch; } .tfres.bat .up { color: #ffe27a; } .tfres.bat .tfgrid { max-height: 130px; overflow-y: auto; } .tfres.bat .tfc { cursor: default; }
+.sgup.bat { font-size: 13.5px; letter-spacing: 0; } .sgup.bat b { color: #ffd766; } .sgc em.xn { color: #fff; font-size: 10px; }
+.tfres.bat .nb, .sgup.bat .nb { white-space: nowrap; }

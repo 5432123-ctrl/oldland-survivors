@@ -460,6 +460,7 @@ Object.assign(CFG.items, { t_blade: { q: 2, w: 1, sell: 0 }, t_guard: { q: 2, w:
 //   （沒有 drop）怪物、精英、BOSS、討伐寶箱與通關獎勵都不產出魂魄（2026-12-09 使用者決定，完整移除狩獵魂魄）。魂魄只能由普通招魂、高級招魂、魂魄融合與 GM 營運活動取得；
 //            未來新增怪物可以加進招魂池（forms），但不代表牠會掉對應的魂魄。
 //   fuse     融合：n 個同品質的魂魄（只用魂魄庫裡重複的，已永久收服的不會被消耗）→ 1 個魂魄；up[品質] 升到下一品質的機率（否則同品質隨機一個）、fee[品質] 手續費（金幣回收）。紅色不能再融合。
+//            這裡的 up 是 v1.24.0 的舊值。v1.24.1 起以伺服器 game_config.tf.fz[站] 為準：up 20／12／11／10%、保底 無／20／20／20 次、一批最多 400 個（介面讀 tf_state 的 pv.c）。
 //   sets     收藏組合：f 需要收服的魂魄、b 永久能力（hp 生命、atk 攻擊、def 防禦、aspd 攻速、spd 移動速度、crit 爆擊率；比例類用小數）。每組只算一次。
 //   cap      收藏能力的總上限（之後新增副本與組合也不會超過）：收藏是橫向的長期目標，不取代裝備與職業養成。
 const TFQ = { slime: 0, rabbit: 0, skel: 0, goblin: 1, archer: 1, ghoul: 1, warrior: 2, necro: 2, cguard: 2, gking: 3, warden: 3, glord: 4, lich: 4, gmage: 3, knell: 3, kfoot: 0, kxbow: 1, klance: 1, kshield: 2, kbanner: 2, kexec: 3, fking: 4, fraid: 0, fwolf: 1, fbomb: 1, fsham: 2, ftroll: 2, fhunt: 3, fgiant: 4 } // 只能往後加（圖示格序；第 13 格是招魂幡，第 13 個以後的魂魄往後挪一格）
