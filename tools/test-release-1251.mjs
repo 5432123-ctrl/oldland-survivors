@@ -17,7 +17,7 @@ for (const [boss, res, ph, ft, at] of [['lichlord', 'win', 3, 130, '2026-12-25']
     const r = (await one(`insert into public.raid_rooms (env, boss, code, leader, state, key, result, n, started_at, ended_at) values ('prod',$1,'X',$2,'done','k',$3,4,$4,$4) returning id`, [boss, u, res, at])).id
     await db.query(`insert into public.raid_members (room, user_id, env, name, slot, live, vote, st) values ($1,$2,'prod','a',0,false,$3,$4)`, [r, u, res, JSON.stringify({ ph, ft, dn: 2, hp: 10, mx: 100, why: 'wipe', mc: [2, 2, 1], mf: [0, 0, 1] })])
 }
-const w = rd('supabase/raid2b-watch-readonly.sql').replace('@SINCE@', '2026-12-24 14:00+00').replace(/^set transaction read only;$/m, '')
+const w = rd('supabase/raid2b-watch-readonly.sql').replace(/^set transaction read only;$/m, '')
 const o = JSON.parse((await db.query(w)).rows[0].report), g = (p) => o.sum.find((x) => x.per === p)
 ok(g('after').win === 1 && g('after').fail_p3 === 1 && g('after').win_skip === 0 && g('before').win_skip === 1 && o.fails.length === 1, '觀察查詢：前後分開、跳階段與第三階段失敗', o)
 console.log(bad ? `✗ ${bad} 項失敗` : '全部通過'); process.exit(bad ? 1 : 0)

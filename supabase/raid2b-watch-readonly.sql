@@ -1,7 +1,7 @@
 -- 團本 v1.25.1 上線後觀察（唯讀）：真人隊伍的通關率、戰鬥時間、第三階段滅團。結果一格 JSON，只有彙總，不含玩家名稱與帳號。
 -- 內測服與公開測試服各跑一次。since ＝最低版本 351 生效的時間（發布紀錄），之前的場次另外列在 before（只算 v1.25.0 開放之後）對照。
 set transaction read only;
-with cut as (select timestamptz '@SINCE@' as t0),
+with cut as (select timestamptz '2026-12-24 13:35+00' as t0),
 rr as (select r.id, r.boss, r.n, coalesce(r.result, 'none') as result, r.started_at, case when r.started_at >= cut.t0 then 'after' else 'before' end as per
          from public.raid_rooms r, cut where r.env = 'prod' and r.started_at >= timestamptz '2026-12-24 10:46+00'),
 st as (select distinct on (m.room) m.room, m.st from public.raid_members m join rr on rr.id = m.room where jsonb_typeof(m.st) = 'object' and m.st ? 'ph' order by m.room, (m.vote = rr.result) desc nulls last, m.slot),
