@@ -87,15 +87,21 @@ try {
         await ev(`(() => { const g = window.__game, G = g.G; G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await sleep(500)
     }
     if (ONLY.split(',').includes('maps')) { // 各章節地圖上的靈體外觀（只截圖，給人看；--shots 必填）：每張地圖 × 每隻魂魄的待機與攻擊
-        const n = await ev(`window.__game.DUNGEONS.length`), keys = await ev(`Object.keys(window.__game.SOULK)`)
+        const n = +opt('maps', 0) || await ev(`window.__game.DUNGEONS.length`), keys = opt('soul', '') ? opt('soul', '').split(',') : await ev(`Object.keys(window.__game.SOULK)`)
         for (let d = 0; d < n; d++) {
-            await ev(`(() => { const g = window.__game, save = g.save; save.dg = save.dg || {}; for (const D of g.DUNGEONS) { const r = (save.dg[D.id] = save.dg[D.id] || { clear: 0, best: 0, m: [0, 0, 0] }); r.clear = Math.max(1, r.clear | 0); if (g.ACCT && g.ACCT.firsts) g.ACCT.firsts.add(D.id + '@0') } if (g.state !== 'town') g.enterTown(); g.start(${d}, 0); return 1 })()`); await until(`window.__game.gstate === 'play'`, 60000); console.log('  地圖 ' + d + '＝' + await ev(`window.__game.G.dg.id`))
+            await ev(`(() => { const g = window.__game, save = g.save; save.dg = save.dg || {}; for (const D of g.DUNGEONS) { const r = (save.dg[D.id] = save.dg[D.id] || { clear: 0, best: 0, m: [0, 0, 0] }); r.clear = Math.max(1, r.clear | 0); if (g.ACCT && g.ACCT.firsts) g.ACCT.firsts.add(D.id + '@0') } if (g.state !== 'town') g.enterTown(); if ('${opt('cls', '')}') g.advtStart('${opt('cls', '')}', 70); g.start(${d}, 0); return 1 })()`); await until(`window.__game.gstate === 'play'`, 60000); console.log('  地圖 ' + d + '＝' + await ev(`window.__game.G.dg.id`))
             await ev(`(() => { const g = window.__game, G = g.G; G.run = { srv: false, id: null, sk: '', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi }; G.demo = true; G.dmv = [0, 0, 0]; G.enemies.length = 0; G.p.maxHp = G.p.hp = 1e7; g.setState('play'); document.querySelectorAll('.qtip,.tipcard,#qtrack').forEach((e) => e.remove()); return 1 })()`)
             for (const k of keys) {
                 await ev(`(() => { const g = window.__game, G = g.G; G.nf = null; G.enemies.length = 0; G.telegraphs.length = 0; G.fx.length = 0; G.weapons = {}; G.t = 0.1; g.nfBegin('${k}'); return 1 })()`)
                 await until(`window.__game.sprOk(window.__game.SOULK['${k}'].spr)`, 20000)
                 await ev(`(() => { const g = window.__game, G = g.G; for (let i = 0; i < 3; i++) g.update(1 / 30); const S = G.nf.c; S.enT = 5; S.rs = 3; S.cd = [99, 99]; G.p.dir = ${(d * 3 + keys.indexOf(k)) % 8}; for (let i = 0; i < 20; i++) g.update(1 / 30); G.demo = false; return 1 })()`)
-                await sleep(250); const r = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: 400, y: 120, width: 300, height: 300, scale: 1 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'map' + d + '-' + k + '.png'), Buffer.from(r.data, 'base64')); await ev(`window.__game.G.demo = true`)
+                await sleep(250); const r = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: 400, y: 120, width: 300, height: 300, scale: 1 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'map' + d + '-' + k + '.png'), Buffer.from(r.data, 'base64'))
+                if (opt('cls', '')) { // 怒招演出和靈體的前後（--cls 二轉職業）：放能量技，截 3 張
+                    await ev(`(() => { const g = window.__game, G = g.G; for (let i = 0; i < 6; i++) { const e = g.spawnEnemy('goblin', { at: [G.p.x + 120 + i * 20, G.p.y + (i % 3 - 1) * 40] }); e.hp = e.maxHp = 1e7; e.freeze = 1e6 } document.querySelectorAll('.banner,#banner').forEach((e) => { e.style.visibility = 'hidden' }); G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: g.ADV_KIT['${opt('cls', '')}'].ult }); return 1 })()`)
+                    for (let j = 0; j < 3; j++) { await ev(`(() => { const g = window.__game, G = g.G; G.demo = true; for (let i = 0; i < ${j ? 40 : 30}; i++) g.update(1 / 30); G.demo = false; return G.ovT })()`); await sleep(250); const r2 = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: 300, y: 40, width: 500, height: 420, scale: 1 } }); fs.writeFileSync(path.join(SHOTS, 'ult' + d + '-' + k + '-' + j + '.png'), Buffer.from(r2.data, 'base64')) }
+                    await ev(`(() => { const g = window.__game, G = g.G; G.ovT = 0; G.ovC = 0; G.demo = true; for (let i = 0; i < 60; i++) g.update(1 / 30); return 1 })()`)
+                }
+                await ev(`window.__game.G.demo = true`)
             }
             ok((await ev('__errs')).length === 0, '地圖 ' + d + '：沒有程式錯誤', await ev('__errs'))
             await ev(`(() => { const g = window.__game, G = g.G; G.nf = null; G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await sleep(600)
