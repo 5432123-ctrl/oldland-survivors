@@ -1126,7 +1126,7 @@
   - **VPS**：只有 Beta 的競技場驗證服務換成新核心——`/opt/oldland-pvp-beta`＋`oldland-pvp@beta` 的 drop-in（`/etc/systemd/system/oldland-pvp@beta.service.d/override.conf`）；`oldland-pvp@int`／`@play` 與 `/opt/oldland-pvp` 沒動。世界 BOSS 服務沒動。
   - **測試**：`tools/test-wbsoul.mjs` 19/19、`tools/test-pvp-core.mjs` 全過（新增 6 項魂魄檢查）、`tools/test-pvp.mjs` 新增 2 項（原本就有的 2 項舊更新檔比對失敗不變）、`tools/test-soulc.mjs --only wb`／`pvp` 全過，`rule,all,hunt,watch,raid` 回歸全過，`test-wb` 82、`test-wb-sim`、`test-tf` 209/209、`test-raidsoul` 29/29。
   - **沒有驗證**：真的世界 BOSS 場次（要排測試場；伺服器扣幡與其他玩家顯示只分別在無頭環境驗過）；真的競技場對戰到驗證服務結算（核心雜湊與 VPS 相同，但沒有實際打一場）；手機效能；競技場平衡（魂魄讓有紫／紅魂的人普攻多 15～23%，創辦人決定數值）。
-  - **待創辦人決定**：競技場是否維持「不消耗招魂幡、雙方都附體」；競技場比例（`'tf'.pvpc`，改資料庫即可）；世界 BOSS 是否因魂魄輸出調整古龍生命（目前不調）。
+  - **創辦人已決定（2026-12-24）**：競技場維持「雙方都附體、不消耗招魂幡」。**仍待決定**：競技場比例（`'tf'.pvpc`，改資料庫即可）；世界 BOSS 是否因魂魄輸出調整古龍生命（目前不調）。
   - **正式上線前**：公開測試服資料庫套 `patch-soulwbpvp.sql`；三個環境的競技場驗證服務都換新核心（把 `/opt/oldland-pvp` 更新、拿掉 Beta 的 drop-in）之後才能開 `'tf'.pvp` 的 prod，並提高 `'pvp'.cv.prod`；公告要寫世界 BOSS 消耗招魂幡、競技場的魂魄規則。
 - **團本（?v=340，2026-12-24；創辦人：入體等過程其他玩家都要看得見，多人副本也要；團本「連能力一起」開放）**：
   - 規則：出征選的魂魄進團本也生效（被動能力、紫紅魂魄的附體、靈魂追擊、魂技、共鳴）；等待室顯示「👻 魂魄 入體・開戰時消耗招魂幡 1」，可以按「不帶」。進場時用戶端呼叫新函式 `raid_soul`：伺服器確認是這一場已開戰的隊員、魂魄已收服，扣 1 張招魂幡並記在 `raid_members.soul`；同一場重送、重返戰場、重新整理都不再扣（拿回同一隻，中途重返不再演儀式）；被拒絕不擋進場，只是不帶魂魄。Beta 照招魂系統的規則只扣測試錢包。
