@@ -11484,6 +11484,22 @@ const tfHas = (k) => TFS.on && TFS.un.has(k) && !!FORMS[k] && !!FORMS[k].perm
 // Beta 站的招魂一律用 Beta 測試錢包（伺服器回傳 tw = { dia, gold, sc }；正式站 tw = null，照常用存檔的金幣、鑽石與背包裡的招魂幡）
 const tfScrolls = () => (TFS.tw ? +TFS.tw.sc || 0 : TFC ? bagCount(TFC.scroll) : 0)
 const tfGold = () => (TFS.tw ? +TFS.tw.gold || 0 : save.gold | 0), tfDia = () => (TFS.tw ? +TFS.tw.dia || 0 : save.dia | 0)
+// ── 招魂保底・融合保底・招魂卷軸（PLAN-010）。進度與次數都由伺服器給（TFS.pv = { c: 次數設定, n: 目前進度, ssc: 卷軸代號 }；這一站沒開放＝null，畫面和以前一樣）。
+//    用戶端只顯示：進度條、這一次會用掉的卷軸與金幣／鑽石（實際扣多少以伺服器的回應為準）、結果上的「保底獲得」。
+const SSC_NAME = { n: '普通招魂卷軸', h: '高級招魂卷軸' }
+const sscN = (kind) => (!TFS.pv ? 0 : TFS.tw ? +TFS.tw[kind === 'n' ? 'sn' : 'sh'] || 0 : TFS.pv.ssc && TFS.pv.ssc[kind] && ITEMS[TFS.pv.ssc[kind]] ? bagCount(TFS.pv.ssc[kind]) : 0)
+// 這一次招魂會消耗什麼（和伺服器同一條規則：卷軸有幾張用幾張，不足的那幾次每次照單次價格）。沒有十連價格的招魂（普通招魂）在保底開放後＝單次 × 10
+function sumCost(kind, n) {
+    const S = TFC.sum[kind], sc = Math.min(sscN(kind), n), full = n === 10 ? (S.n10 != null ? S.n10 : TFS.pv ? S.cost * 10 : null) : S.cost
+    return { kind, n, cur: S.cur, sc, pay: sc > 0 ? (n - sc) * S.cost : full, ok: full != null }
+}
+const sumCostHtml = (c) => (c.sc ? `<i class="ssci ${c.kind}"></i>卷軸 ×${c.sc}` : '') + (c.sc && c.pay ? ' ＋ ' : '') + (c.pay || !c.sc ? (c.cur === 'dia' ? '<span class="bdia"><i></i></span>' : '◉ ') + (c.pay | 0).toLocaleString() : '')
+// 保底進度條。k：計數（n2／h2／h3／f0～f3）、N：保底次數、q：保底的品質、verb：到達時的說法
+function pvBar(k, N, q, what, verb = '獲得') {
+    const n = clamp(+((TFS.pv.n || {})[k]) || 0, 0, N), left = N - n
+    return `<div class="sgpv" style="--c:${RARITY[q][1]}"><span><b>${what}</b><em>${n} / ${N}</em></span><i><u style="width:${(n / N * 100).toFixed(1)}%"></u></i><small>${left <= 1 ? `下一次必定${verb}` : `再 ${left} 次內必定${verb}`}（提前${verb}時重新計算）</small></div>`
+}
+const pvSumHtml = (kind) => (!TFS.pv || !Array.isArray(TFS.pv.c[kind]) ? '' : TFS.pv.c[kind].map(([q, N]) => pvBar(kind + q, N, q, `${RARITY[q][0]}${kind === 'h' ? '以上' : ''}魂魄保底`)).join(''))
 const bankN = (f) => Math.max(0, TFS.bank[f] | 0) // 重複持有（可融合）的數量
 const tfWant = (D) => { const k = tfPickGet(); return TFC && k && tfHas(k) && tfScrolls() > 0 && lootSrv() && !isTestDg(D) ? k : '' }
 const tfPct = (v) => +(v * 100).toFixed(1)
@@ -11498,12 +11514,12 @@ function tfBonus() {
     for (const k in b) if (TFC.cap[k] != null) b[k] = Math.min(b[k], TFC.cap[k])
     return b
 }
-const soulApply = (r) => { if (r && Array.isArray(r.un)) TFS.un = new Set(r.un); if (r && r.bank && typeof r.bank === 'object') TFS.bank = r.bank; if (r && typeof r.tdia === 'number') TFS.tdia = r.tdia; if (r && 'tw' in r) TFS.tw = r.tw || null }
+const soulApply = (r) => { if (r && 'pv' in r) TFS.pv = r.pv || null; if (r && Array.isArray(r.un)) TFS.un = new Set(r.un); if (r && r.bank && typeof r.bank === 'object') TFS.bank = r.bank; if (r && typeof r.tdia === 'number') TFS.tdia = r.tdia; if (r && 'tw' in r) TFS.tw = r.tw || null }
 // 進城時向伺服器讀一次（開關、已收服的魂魄、魂魄庫）；之後只在招魂師視窗裡的操作後更新。伺服器沒有這組函式（還沒更新）就整個關閉
 function tfSync(force) {
     if (!TFC || TFS.off || (TFS.got && !force) || !OLA || !forgeAcct()) return Promise.resolve()
     TFS.got = true
-    return OLA.rpc('tf_state').then((r) => { TFS.on = !!(r && r.ok && r.on); TFS.kit = !!(r && r.kit); TFS.un = new Set((r && r.un) || []); TFS.bank = (r && r.bank) || {}; TFS.tdia = +(r && r.tdia) || 0; TFS.tw = (r && r.tw) || null; TFS.vt = (r && r.vt && typeof r.vt === 'object' ? r.vt : {}); NET.acc = 9; if (TFS.on && typeof (save.set || {}).soul !== 'string') { const k = tfPickGet(); if (k && TFS.un.has(k)) tfPickSet(k) } if (expOpen()) renderExp(); if (state === 'town') renderGear() }) // 舊存檔：瀏覽器裡選的魂魄寫進存檔設定一次
+    return OLA.rpc('tf_state').then((r) => { TFS.on = !!(r && r.ok && r.on); TFS.kit = !!(r && r.kit); TFS.un = new Set((r && r.un) || []); TFS.bank = (r && r.bank) || {}; TFS.tdia = +(r && r.tdia) || 0; TFS.tw = (r && r.tw) || null; TFS.pv = (r && r.pv) || null; TFS.vt = (r && r.vt && typeof r.vt === 'object' ? r.vt : {}); NET.acc = 9; if (TFS.on && typeof (save.set || {}).soul !== 'string') { const k = tfPickGet(); if (k && TFS.un.has(k)) tfPickSet(k) } if (expOpen()) renderExp(); if (state === 'town') renderGear() }) // 舊存檔：瀏覽器裡選的魂魄寫進存檔設定一次
         .catch((e) => { if (noFn(e)) TFS.off = true; else TFS.got = false })
 }
 // 會改到存檔的請求：先把待上傳的進度送出，帶目前的存檔版本；成功就換上伺服器回傳的存檔
@@ -11621,7 +11637,15 @@ function soulOddsHtml() {
         const a = S.n.p[q] || 0, b = S.h.p[q] || 0
         h += `<tr><td style="color:${RARITY[q][1]}">${RARITY[q][0]}</td><td>${a ? soulP(a) + `<small>每種 ${soulP(a / cnt[q])}</small>` : '—'}</td><td>${b ? soulP(b) + `<small>每種 ${soulP(b / cnt[q])}</small>` : '—'}</td><td class="l">${names(q)}</td></tr>`
     }
-    h += '</table><small>十連招魂＝連續 10 次高級招魂，每一次的機率都相同、各自獨立，沒有保底。死亡騎士不在任何招魂池裡。</small>'
+    const P = TFS.pv && TFS.pv.c
+    h += `</table><small>十連招魂＝連續 10 次招魂，每一次的機率都相同、各自獨立${P ? '；保底逐次計算' : '，沒有保底'}。死亡騎士不在任何招魂池裡。</small>`
+    if (P) {
+        h += '<b>保底</b><table><tr><th>項目</th><th>保底</th><th class="l">說明</th></tr>'
+        for (const kd of ['n', 'h']) for (const [q, N] of P[kd] || []) h += `<tr><td>${kd === 'n' ? '普通招魂' : '高級招魂'}</td><td style="color:${RARITY[q][1]}">${N} 次內必得${RARITY[q][0]}${kd === 'h' ? '以上' : ''}魂魄</td><td class="l">連續 ${N - 1} 次沒有獲得${RARITY[q][0]}${kd === 'h' ? '以上' : ''}的魂魄，第 ${N} 次必定獲得${RARITY[q][0]}魂魄。</td></tr>`
+        ;(P.f || []).forEach((N, q) => { if (N > 0) h += `<tr><td>融合 ${RARITY[q][0]} → ${RARITY[q + 1][0]}</td><td style="color:${RARITY[q + 1][1]}">${N} 次內必定晉升</td><td class="l">同一階連續 ${N - 1} 次沒有晉升，第 ${N} 次必定晉升。</td></tr>` })
+        h += '</table><small>各項保底的進度各自獨立、永久保存。提前獲得該品質以上的魂魄（或融合提前晉升）時，對應的進度重新計算；高級招魂獲得紫色以上時，藍色的進度也一起重新計算。保底獲得的魂魄優先是該品質裡還沒收服的；全部收服後恢復隨機。紅色魂魄沒有招魂保底。招魂機率、融合晉升率與費用都沒有因為保底而改變。</small>'
+        h += '<small>招魂卷軸：每張折抵一次對應的招魂（普通／高級），招魂時自動優先使用，不足的次數才收金幣或鑽石；用卷軸招魂的機率與保底累積和一般招魂完全相同。卷軸綁定帳號，不能出售、擺攤或交易。</small>'
+    }
     h += `<b>魂魄融合</b><table><tr><th>材料（${TFC.fuse.n} 個同品質）</th><th>晉升機率</th><th>沒有晉升</th><th>費用</th></tr>`
     TFC.fuse.up.forEach((u, q) => { h += `<tr><td style="color:${RARITY[q][1]}">${RARITY[q][0]}</td><td style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(u * 100)}</td><td>${RARITY[q][0]} ${soulP((1 - u) * 100)}</td><td>◉ ${TFC.fuse.fee[q].toLocaleString()}</td></tr>` })
     h += '</table><small>結果是該品質裡隨機一種魂魄（機率均分）。紅色魂魄不能再融合。</small><small>魂魄只能由普通招魂、高級招魂與魂魄融合取得；副本裡的怪物、首領與寶箱都不會掉落魂魄。</small></div>'
@@ -11751,24 +11775,37 @@ function tfStageHtml() {
     if (ph !== 'done' || !res.length) return h + `<div class="sgstat">${ph === 'charge' ? (fz ? '融合儀式進行中……四個魂魄正在祭壇上盤旋。' : '儀式進行中……魂魄正在回應召喚。') : fz ? '魂魄融合……' : ''}</div><button class="fbtn sgskip" data-tfa="skip">略過 ▶▶</button></div>`
     const cur = res[clamp(ALT.pick, 0, res.length - 1)], F = FORMS[cur.f], q = soulQ(cur.f), nn = res.filter((x) => x.new).length, q0 = Math.max(0, q - (ALT.up ? 1 : 0))
     h += `<div class="sgres t${ALT.tier}">${ALT.tier === 3 ? '<div class="sglegend">傳說魂魄降臨</div>' : ''}<div class="sghead">${ALT.back ? '上一次儀式的結果' : fz ? '魂魄融合的結果' : ALT.kind === 'h' ? (res.length > 1 ? '十連招魂的結果' : '高級招魂的結果') : '普通招魂的結果'}${res.length > 1 ? `<small>新收服 ${nn}・重複 ${res.length - nn}</small>` : ''}</div>`
-    if (fz) h += ALT.up ? `<div class="sgup up">✦ 品質晉升！<span style="color:${RARITY[q0][1]}">${RARITY[q0][0]}</span> → <span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span></div>` : `<div class="sgup">品質沒有晉升（仍然是<span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span>）</div>`
-    if (res.length > 1) h += `<div class="sggrid n${res.length}">` + res.map((x, i) => `<button class="tfc sgc q${soulQ(x.f)}${i === ALT.pick ? ' on' : ''}" data-sgi="${i}" style="--d:${i}">${soulIco(x.f)}${x.new ? '<b class="nw">NEW</b>' : '<em>重複</em>'}</button>`).join('') + '</div>'
-    h += `<div class="sgdet"><b style="color:${RARITY[q][1]}">${fgEsc(F.name)}</b><small style="color:${RARITY[q][1]}">${RARITY[q][0]}魂魄</small><span class="sgnew${cur.new ? ' nw' : ''}">${cur.new ? '✦ 新收服（已記入圖鑑與收藏）' : '重複（已存入魂魄庫，可用來融合）'}</span><div class="tfab">${tfLines(F).map((l) => `<span>${l}</span>`).join('')}</div>${soulcInfoHtml(cur.f)}</div>`
+    if (!fz && ALT.use && !ALT.back) h += `<div class="sguse">本次消耗：${[ALT.use.sc ? `${SSC_NAME[ALT.kind]} ×${ALT.use.sc}` : '', ALT.use.cost ? `${/dia/.test(ALT.use.cur) ? (TFS.tw ? '測試鑽石' : '鑽石') : TFS.tw ? '測試金幣' : '金幣'} ${(+ALT.use.cost).toLocaleString()}` : ''].filter(Boolean).join('、') || '無'}</div>`
+    if (fz) h += ALT.up ? `<div class="sgup up">${cur.pity ? '✦ 保底晉升！' : '✦ 品質晉升！'}<span style="color:${RARITY[q0][1]}">${RARITY[q0][0]}</span> → <span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span></div>` : `<div class="sgup">品質沒有晉升（仍然是<span style="color:${RARITY[q][1]}">${RARITY[q][0]}</span>）</div>`
+    if (res.length > 1) h += `<div class="sggrid n${res.length}">` + res.map((x, i) => `<button class="tfc sgc q${soulQ(x.f)}${i === ALT.pick ? ' on' : ''}${x.pity ? ' pty' : ''}" data-sgi="${i}" style="--d:${i}">${soulIco(x.f)}${x.new ? '<b class="nw">NEW</b>' : '<em>重複</em>'}${x.pity ? '<s>保底</s>' : ''}</button>`).join('') + '</div>'
+    h += `<div class="sgdet"><b style="color:${RARITY[q][1]}">${fgEsc(F.name)}</b><small style="color:${RARITY[q][1]}">${RARITY[q][0]}魂魄</small>${cur.pity ? '<span class="sgpity">✦ 保底獲得</span>' : ''}<span class="sgnew${cur.new ? ' nw' : ''}">${cur.new ? '✦ 新收服（已記入圖鑑與收藏）' : '重複（已存入魂魄庫，可用來融合）'}</span><div class="tfab">${tfLines(F).map((l) => `<span>${l}</span>`).join('')}</div>${soulcInfoHtml(cur.f)}</div>`
     return h + `<div class="tfbtn"><button class="btn" data-tfa="again">${fz ? '返回融合' : '返回祭壇'}</button></div></div></div>`
 }
-async function soulSummon(kind, n) {
+async function soulSummon(kind, n, sure) {
     if (TFS.busy || ALT.ph !== 'idle') return
-    const S = TFC.sum[kind], cost = n === 10 ? S.n10 : S.cost, have = S.cur === 'dia' ? tfDia() : tfGold(), test = !!TFS.tw // Beta：只用測試錢包（伺服器的規則相同）
-    if (have < cost) return gearToast(TF_WHY[S.cur === 'dia' ? 'dia' : 'gold'], true)
-    if (S.cur === 'dia' && !confirm(`${n === 10 ? '十連招魂' : '高級招魂'}：消耗 ${cost.toLocaleString()} ${test ? '測試鑽石' : '鑽石'}。確定要舉行儀式嗎？`)) return
-    TFS.busy = true; ALT.kind = kind; ALT.mats = null; ALT.ph = 'charge'; ALT.t0 = performance.now() / 1000; ALT.skip = false; ALT.res = null; sfx('soul-0', 0.8, 0); tfRender()
+    const S = TFC.sum[kind], C = sumCost(kind, n), have = S.cur === 'dia' ? tfDia() : tfGold(), test = !!TFS.tw // Beta：只用測試錢包（伺服器的規則相同）
+    if (!C.ok) return
+    if (have < C.pay) return gearToast(C.sc ? `${SSC_NAME[kind]}只有 ${C.sc} 張，其餘 ${n - C.sc} 次需要 ${C.pay.toLocaleString()} ${S.cur === 'dia' ? '鑽石' : '金幣'}，目前不夠。` : TF_WHY[S.cur === 'dia' ? 'dia' : 'gold'], true)
+    if (TFS.pv) { if (!sure && !(kind === 'n' && n === 1)) { TFS.cf = { kind, n }; tone(700, 0.05, 'triangle', 0.04); return tfRender() } } // 確認視窗列出實際消耗（普通單抽的消耗直接寫在按鈕上，不另外確認）
+    else if (S.cur === 'dia' && !confirm(`${n === 10 ? '十連招魂' : '高級招魂'}：消耗 ${C.pay.toLocaleString()} ${test ? '測試鑽石' : '鑽石'}。確定要舉行儀式嗎？`)) return
+    TFS.cf = null
+    TFS.busy = true; ALT.kind = kind; ALT.mats = null; ALT.ph = 'charge'; ALT.t0 = performance.now() / 1000; ALT.skip = false; ALT.res = null; ALT.use = null; sfx('soul-0', 0.8, 0); tfRender()
     const t0 = performance.now(), r = await soulCall('soul_summon', { p_kind: kind, p_n: n })
     const res = r && r.ok ? (r.res || []).filter((x) => x && FORMS[x.f]) : null
     if (res && res.length && !ALT.skip) await fgWait(Math.max(0, 1100 - (performance.now() - t0))) // 儀式至少進行一小段時間（可以略過）
     TFS.busy = false
-    if (res && res.length) { if (r.bc) bcSend(r.bc); return altarReveal(res, kind) }
+    if (res && res.length) { if (r.bc) bcSend(r.bc); ALT.use = { sc: r.sc | 0, cost: +r.cost || 0, cur: r.cur || S.cur }; return altarReveal(res, kind) } // 實際消耗以伺服器的回應為準
     if (r && r.reason === 'shown') return // 查回了上一次的結果（已經顯示在祭壇上），這一次沒有開始
     ALT.ph = 'idle'; gearToast(TF_WHY[(r && r.reason) || 'net'] || TF_WHY.net, true); if (tfOpen()) tfRender()
+}
+// 招魂確認視窗：列出這一次實際會消耗的卷軸、金幣、鑽石（持有多少、用掉多少）
+function sumConfirmHtml() {
+    const { kind, n } = TFS.cf, C = sumCost(kind, n), test = !!TFS.tw, cn = C.cur === 'dia' ? (test ? '測試鑽石' : '鑽石') : test ? '測試金幣' : '金幣', have = C.cur === 'dia' ? tfDia() : tfGold()
+    let h = `<div class="sgcf"><div class="sgcfb"><b>${kind === 'h' ? '高級招魂' : '普通招魂'}${n === 10 ? '・十連' : ''}</b><small>共 ${n} 次。優先使用招魂卷軸，不足的次數才收${C.cur === 'dia' ? '鑽石' : '金幣'}。</small><table>`
+    h += `<tr class="${C.sc ? 'use' : 'no'}"><td><i class="ssci ${kind}"></i>${SSC_NAME[kind]}</td><td>${C.sc ? '−' + C.sc + ' 張' : '不使用'}</td><td>持有 ${sscN(kind).toLocaleString()}</td></tr>`
+    h += `<tr class="${C.pay ? 'use' : 'no'}"><td>${C.cur === 'dia' ? '<span class="bdia"><i></i></span>' : '◉ '}${cn}</td><td>${C.pay ? '−' + C.pay.toLocaleString() : '不扣'}</td><td>持有 ${have.toLocaleString()}</td></tr>`
+    h += `<tr class="no"><td>${C.cur === 'dia' ? '◉ ' + (test ? '測試金幣' : '金幣') : '<span class="bdia"><i></i></span>' + (test ? '測試鑽石' : '鑽石')}</td><td>不扣</td><td></td></tr></table>`
+    return h + `<div class="tfbtn"><button class="fbtn" data-tfa="cfno">取消</button><button class="btn" data-tfa="cfok">舉行儀式</button></div></div></div>`
 }
 function tfRender(body) {
     body = body || $('#infoBody'); if (!body || !TFC) return
@@ -11777,19 +11814,20 @@ function tfRender(body) {
     if (!['sum', 'souls', 'fuse', 'sets'].includes(TFS.tab)) TFS.tab = 'sum'
     if (ALT.ph !== 'idle') { body.innerHTML = tfStageHtml(); tfPvStop(); altarMount(); body.firstChild.addEventListener('click', tfClick); return } // 儀式進行中與結果：接近全畫面的祭壇演出
     let h = '<div class="tfw"><div class="tftabs">' + [['sum', '招魂'], ['souls', '魂魄'], ['fuse', '融合'], ['sets', '收藏']].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}"${busyA ? ' disabled' : ''}>${n}</button>`).join('')
-        + `<span class="tfmy">${TFS.tw ? `<span class="tdia" title="Beta 站的招魂、融合與招魂幡只用測試錢包，不會動到存檔裡的金幣、鑽石與背包">Beta 測試錢包　◉ ${tfGold().toLocaleString()}　◆ ${tfDia().toLocaleString()}</span>` : `◉ ${(save.gold | 0).toLocaleString()}<span class="bdia"><i></i>${(save.dia | 0).toLocaleString()}</span>`}　招魂幡 ×${sc}　已收服 ${keys.filter((k) => TFS.un.has(k)).length} / ${keys.length}</span></div>`
+        + `<span class="tfmy">${TFS.tw ? `<span class="tdia" title="Beta 站的招魂、融合與招魂幡只用測試錢包，不會動到存檔裡的金幣、鑽石與背包">Beta 測試錢包　◉ ${tfGold().toLocaleString()}　◆ ${tfDia().toLocaleString()}</span>` : `◉ ${(save.gold | 0).toLocaleString()}<span class="bdia"><i></i>${(save.dia | 0).toLocaleString()}</span>`}　招魂幡 ×${sc}${TFS.pv ? `　<span class="sscs" title="招魂卷軸：每張折抵一次招魂，招魂時自動優先使用"><i class="ssci n"></i>普通卷軸 ×${sscN('n').toLocaleString()}　<i class="ssci h"></i>高級卷軸 ×${sscN('h').toLocaleString()}</span>` : ''}　已收服 ${keys.filter((k) => TFS.un.has(k)).length} / ${keys.length}</span></div>`
     if (TFS.tab === 'sum') {
         const S = TFC.sum
         h += '<div class="sgw"><div class="sgalt"></div><div class="sgside">'
         {
             const dis = busyA ? ' disabled' : ''
-            h += `<div class="sgopt"><div><b>普通招魂</b><small>以金幣呼喚遊蕩的魂魄。<span style="color:${RARITY[0][1]}">白</span>・<span style="color:${RARITY[1][1]}">綠</span>・<span style="color:${RARITY[2][1]}">藍</span></small></div><button class="btn" data-sg="n1"${dis}>招魂<small>◉ ${S.n.cost.toLocaleString()}</small></button></div>`
-                + `<div class="sgopt hi"><div><b>高級招魂</b><small>以鑽石為祭，深淵裡的強大魂魄也會回應。<span style="color:${RARITY[0][1]}">白</span>～<span style="color:${RARITY[4][1]}">紅</span></small></div><button class="btn" data-sg="h1"${dis}>招魂<small><span class="bdia"><i></i></span>${S.h.cost.toLocaleString()}</small></button><button class="btn" data-sg="h10"${dis}>十連招魂<small><span class="bdia"><i></i></span>${S.h.n10.toLocaleString()}</small></button></div>`
+            const c1 = sumCost('n', 1), c10 = sumCost('n', 10), h1 = sumCost('h', 1), h10 = sumCost('h', 10), pv = !!TFS.pv
+            h += `<div class="sgopt"><div><b>普通招魂</b><small>以金幣呼喚遊蕩的魂魄。<span style="color:${RARITY[0][1]}">白</span>・<span style="color:${RARITY[1][1]}">綠</span>・<span style="color:${RARITY[2][1]}">藍</span></small></div><button class="btn" data-sg="n1"${dis}>招魂<small>${sumCostHtml(c1)}</small></button>${pv && c10.ok ? `<button class="btn" data-sg="n10"${dis}>十連招魂<small>${sumCostHtml(c10)}</small></button>` : ''}${pvSumHtml('n')}</div>`
+                + `<div class="sgopt hi"><div><b>高級招魂</b><small>以鑽石為祭，深淵裡的強大魂魄也會回應。<span style="color:${RARITY[0][1]}">白</span>～<span style="color:${RARITY[4][1]}">紅</span></small></div><button class="btn" data-sg="h1"${dis}>招魂<small>${sumCostHtml(h1)}</small></button><button class="btn" data-sg="h10"${dis}>十連招魂<small>${sumCostHtml(h10)}</small></button>${pvSumHtml('h')}</div>`
                 + `<div class="sgnote">招來的魂魄：第一次取得會自動永久收服；已經收服過的存進魂魄庫，可以拿來融合。魂魄只能由招魂與融合取得，副本裡的怪物不會掉落魂魄。</div>`
                 + `<div class="tfbtn"><button class="fbtn" data-tfa="odds">📜 ${TFS.odds ? '收起機率' : '機率公開'}</button></div>`
         }
-        h += '</div></div>' + (TFS.odds ? soulOddsHtml() : '')
-        if (TFS.kit) h += `<div class="tfkit"><button class="fbtn" data-tfa="kit"${TFS.busy ? ' disabled' : ''}>🧪 領取 Beta 測試補給</button><small>測試用：各種魂魄數個，測試錢包補到 ◉ 200,000、◆ 3,000、招魂幡 20 張（不進存檔與背包），每小時一次（只在 Beta 站，只有測試帳號）</small></div>`
+        h += '</div></div>' + (TFS.cf && TFS.pv ? sumConfirmHtml() : '') + (TFS.odds ? soulOddsHtml() : '')
+        if (TFS.kit) h += `<div class="tfkit"><button class="fbtn" data-tfa="kit"${TFS.busy ? ' disabled' : ''}>🧪 領取 Beta 測試補給</button><small>測試用：各種魂魄數個，測試錢包補到 ◉ 200,000、◆ 3,000、招魂幡 20 張${TFS.pv ? '、普通招魂卷軸 300 張、高級招魂卷軸 400 張' : ''}（不進存檔與背包），每小時一次（只在 Beta 站，只有測試帳號）</small></div>`
     } else if (TFS.tab === 'souls') {
         const k = TFS.sel, F = FORMS[k], I = ITEMS['tc_' + k], q = RARITY[I.q], has = TFS.un.has(k), n = bankN(k)
         h += '<div class="tfbook"><div class="tfgrid">' + keys.map((f) => { const m = bankN(f); return `<button class="tfc${f === k ? ' on' : ''}${TFS.un.has(f) ? '' : ' lock'}" data-tff="${f}">${soulIco(f)}${TFS.un.has(f) ? '<b>✔</b>' : ''}${m ? `<em>×${m}</em>` : ''}${pick === f && TFS.un.has(f) ? '<u>入體</u>' : ''}</button>` }).join('') + '</div>'
@@ -11801,11 +11839,12 @@ function tfRender(body) {
         const N = TFC.fuse.n, q = clamp(TFS.fq | 0, 0, TFC.fuse.up.length - 1), own = keys.filter((f) => TFC.forms[f].q === q && bankN(f) > 0), sel = TFS.fuse, tot = Object.values(sel).reduce((a, b) => a + b, 0), up = TFC.fuse.up[q], fee = TFC.fuse.fee[q]
         h += '<div class="tffq">' + TFC.fuse.up.map((_, i) => `<button class="fbtn${i === q ? ' on' : ''}" data-tfq="${i}" style="color:${RARITY[i][1]}">${RARITY[i][0]}</button>`).join('') + '</div>'
         h += `<div class="tfodds">${N} 個 <b style="color:${RARITY[q][1]}">${RARITY[q][0]}</b> 魂魄 → 隨機 1 個：<b style="color:${RARITY[q + 1][1]}">${RARITY[q + 1][0]} ${soulP(up * 100)}</b>・<b style="color:${RARITY[q][1]}">${RARITY[q][0]} ${soulP((1 - up) * 100)}</b>　費用 ◉ ${fee.toLocaleString()}</div>`
+        if (TFS.pv && Array.isArray(TFS.pv.c.f) && TFS.pv.c.f[q] > 0) h += pvBar('f' + q, TFS.pv.c.f[q], q + 1, `${RARITY[q][0]} → ${RARITY[q + 1][0]} 晉升保底`, '晉升')
         h += '<div class="tfgrid">' + (own.length ? own.map((f) => { const m = bankN(f), s = sel[f] || 0; return `<button class="tfc${s ? ' on' : ''}" data-tfp="${f}">${soulIco(f)}<em>×${m}</em>${s ? `<u>放入 ${s}</u>` : ''}</button>` }).join('') : `<span class="fnone">魂魄庫裡沒有重複的${RARITY[q][0]}魂魄</span>`) + '</div>'
         const qf = setOf().qf, quick = !!qf[q]
         h += `<div class="tfqf"><span>快速融合</span>${TFC.fuse.up.map((_, i) => `<label style="color:${RARITY[i][1]}"><input type="checkbox" data-tfqf="${i}"${qf[i] ? ' checked' : ''}>${RARITY[i][0]}</label>`).join('')}<small>勾選的品質融合時不播放祭壇演出、直接在這裡顯示結果；晉升時仍會播放晉升演出。</small></div>`
         h += `<div class="tfbtn"><span>已放入 ${tot} / ${N}</span><button class="fbtn" data-tfa="auto">自動放入</button><button class="fbtn" data-tfa="clr">清空</button><button class="btn" data-tfa="fuse"${tot === N && tfGold() >= fee && !TFS.busy ? '' : ' disabled'}>${TFS.busy && TFS.qk ? '融合中…' : quick ? '⚡ 快速融合' : '在祭壇上融合'}</button></div>`
-        if (TFS.last && ITEMS['tc_' + TFS.last.got]) { const J = ITEMS['tc_' + TFS.last.got]; h += `<div class="tfres${TFS.last.up ? ' up' : ''}${TFS.last.fx ? ' fx' : ''}">${tfIco(J)}<span>${TFS.last.back ? '（上一次的結果）' : ''}${TFS.last.up ? '✦ 品質晉升！' : ''}得到 <b style="color:${RARITY[J.q][1]}">${fgEsc(FORMS[TFS.last.got].name)}</b>（${RARITY[J.q][0]}）・${TFS.last.isNew ? '<b class="nw">新收服！</b>' : '重複，已存入魂魄庫'}</span></div>`; TFS.last.fx = false }
+        if (TFS.last && ITEMS['tc_' + TFS.last.got]) { const J = ITEMS['tc_' + TFS.last.got]; h += `<div class="tfres${TFS.last.up ? ' up' : ''}${TFS.last.fx ? ' fx' : ''}">${tfIco(J)}<span>${TFS.last.back ? '（上一次的結果）' : ''}${TFS.last.up ? (TFS.last.pity ? '✦ 保底晉升！' : '✦ 品質晉升！') : ''}得到 <b style="color:${RARITY[J.q][1]}">${fgEsc(FORMS[TFS.last.got].name)}</b>（${RARITY[J.q][0]}）・${TFS.last.isNew ? '<b class="nw">新收服！</b>' : '重複，已存入魂魄庫'}</span></div>`; TFS.last.fx = false }
         h += '<div class="fnote">材料只會用魂魄庫裡「重複持有」的魂魄，已經永久收服的那一個不會被消耗。結果是同品質或高一階的隨機一個魂魄（第一次得到就自動收服）。紅色魂魄不能再融合。</div>'
     } else if (TFS.tab === 'sets') {
         h += `<div class="tfsum"><b>目前累積的永久能力</b>${tfBText(cb) || '還沒有完成任何收藏'}</div><div class="tfsets">`
@@ -11819,7 +11858,7 @@ function tfRender(body) {
 }
 async function tfClick(e) {
     const q = (s) => e.target.closest(s); let el; initAudio(); soulSfxLoad()
-    if ((el = q('[data-tft]'))) { if (el.disabled) return; TFS.tab = el.dataset.tft; TFS.last = null; if (ALT.ph === 'done') ALT.ph = 'idle'; tone(760, 0.05, 'triangle', 0.04); return tfRender() }
+    if ((el = q('[data-tft]'))) { if (el.disabled) return; TFS.tab = el.dataset.tft; TFS.last = null; TFS.cf = null; if (ALT.ph === 'done') ALT.ph = 'idle'; tone(760, 0.05, 'triangle', 0.04); return tfRender() }
     if ((el = q('[data-tff]'))) { TFS.sel = el.dataset.tff; tone(820, 0.05, 'sine', 0.04); return tfRender() }
     if ((el = q('[data-tfq]'))) { TFS.fq = +el.dataset.tfq; TFS.fuse = {}; TFS.last = null; return tfRender() }
     if ((el = q('[data-tfqf]'))) { const v = setOf().qf.slice(); v[+el.dataset.tfqf | 0] = el.checked ? 1 : 0; setPut('qf', v); persist(); tone(760, 0.05, 'triangle', 0.04); return tfRender() } // 存在帳號設定裡（各品質獨立）
@@ -11835,6 +11874,8 @@ async function tfClick(e) {
     if (a === 'skip') { ALT.skip = true; el.disabled = true } // 略過只跳過演出；結果是伺服器已經決定（或正在決定）的那一個
     else if (a === 'again') { ALT.ph = 'idle'; ALT.back = false; if (ALT.kind === 'f') TFS.tab = 'fuse'; tone(760, 0.05, 'triangle', 0.04); tfRender() }
     else if (a === 'odds') { TFS.odds = !TFS.odds; tfRender() }
+    else if (a === 'cfno') { TFS.cf = null; tfRender() }
+    else if (a === 'cfok') { const c = TFS.cf; if (c) soulSummon(c.kind, c.n, true) }
     else if (a === 'pick') { tfPickSet(tfPickGet() === TFS.sel ? '' : TFS.sel); tone(880, 0.08, 'triangle', 0.05); tfRender() }
     else if (a === 'clr') { TFS.fuse = {}; tfRender() }
     else if (a === 'auto') { // 從持有最多的開始放
@@ -11851,7 +11892,7 @@ async function tfClick(e) {
             const r = await soulCall('soul_fuse', { p_souls: Object.assign({}, TFS.fuse) })
             TFS.busy = false; TFS.qk = false
             if (r.ok && FORMS[r.got]) {
-                const res = [{ f: r.got, new: !!r.new }]; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, fx: true }; if (r.bc) bcSend(r.bc)
+                const res = [{ f: r.got, new: !!r.new, pity: !!r.pity }]; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, pity: !!r.pity, fx: true }; if (r.bc) bcSend(r.bc)
                 for (const f in TFS.fuse) if (bankN(f) < TFS.fuse[f]) { TFS.fuse = {}; break }
                 if (r.up) { ALT.skip = false; ALT.mats = null; return altarReveal(res, 'f', true, true) } // 晉升：保留晉升後品質的全畫面演出（可略過）
                 const t = soulTier(res); bgmDuck(1 + t * 0.6); sfx('soul-' + (t + 1), 0.9, 0); if (r.new) tone(990, 0.18, 'triangle', 0.05, 220)
@@ -11864,16 +11905,16 @@ async function tfClick(e) {
         const t0 = performance.now(), r = await soulCall('soul_fuse', { p_souls: Object.assign({}, TFS.fuse) })
         if (r.ok && FORMS[r.got]) {
             if (!ALT.skip) await fgWait(Math.max(0, 1300 - (performance.now() - t0))) // 材料魂魄至少在祭壇上盤旋一小段時間（可以略過）
-            TFS.busy = false; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new }; if (r.bc) bcSend(r.bc)
+            TFS.busy = false; TFS.last = { got: r.got, up: !!r.up, isNew: !!r.new, pity: !!r.pity }; if (r.bc) bcSend(r.bc)
             for (const f in TFS.fuse) if (bankN(f) < TFS.fuse[f]) { TFS.fuse = {}; break }
-            return altarReveal([{ f: r.got, new: !!r.new }], 'f', r.up) // 伺服器已經決定結果：聚合的演出不論結果都一樣，之後才依實際品質演出
+            return altarReveal([{ f: r.got, new: !!r.new, pity: !!r.pity }], 'f', r.up) // 伺服器已經決定結果：聚合的演出不論結果都一樣，之後才依實際品質演出
         }
         TFS.busy = false
         if (r.reason === 'shown') return // 查回了上一次的結果（已經顯示在祭壇上）
         ALT.ph = 'idle'; gearToast(TF_WHY[r.reason] || TF_WHY.net, true)
         if (tfOpen()) tfRender()
     }
-    else if (a === 'kit') { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_kit', {}); TFS.busy = false; soulApply(r); gearToast(r.ok ? '測試補給已送達：魂魄在魂魄庫；測試金幣、測試鑽石與招魂幡在 Beta 測試錢包（不進存檔與背包）。' : TF_WHY[r.reason] || TF_WHY.net, !r.ok); if (tfOpen()) tfRender() }
+    else if (a === 'kit') { if (TFS.busy) return; TFS.busy = true; const r = await tfCall('tf_kit', {}); TFS.busy = false; soulApply(r); gearToast(r.ok ? '測試補給已送達：魂魄在魂魄庫；測試金幣、測試鑽石、招魂幡與招魂卷軸在 Beta 測試錢包（不進存檔與背包）。' : TF_WHY[r.reason] || TF_WHY.net, !r.ok); if (tfOpen()) tfRender() }
 }
 // ── 絕境覺醒：副本中真正要倒下的那一擊，極低機率化身傳奇變身。
 //    資格由伺服器在出征時決定（awaken_roll：機率、每個帳號的擲骰間隔、個人冷卻、每日全服上限都在伺服器），玩家在戰場上做什麼都不會提高機率：
@@ -15428,7 +15469,7 @@ function showTip(key, el, pin, ctx) {
     else {
         const I = ITEMS[o.k], worn = key[0] === 'e'
         h = itemTipHtml(o, cls, false, worn)
-        const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' || I.use === 'tfscroll' ? '' : I.use === 'tfcard' ? (TFS.un.has(I.tc) ? '' : '使用・解鎖變身') : I.use === 'wbchest' ? '開啟' : '使用'
+        const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' || I.use === 'tfscroll' || I.use === 'ssc' ? '' : I.use === 'tfcard' ? (TFS.un.has(I.tc) ? '' : '使用・解鎖變身') : I.use === 'wbchest' ? '開啟' : '使用'
         // v1.4.6：背包不再直接賣出；裝備只能到裝備商人班洛那裡賣（這裡只顯示收購價供參考）
         const sp = !ctx && !worn && gearOn() ? sellIt(o) : 0, spH = sp ? `<div class="th">班洛收購價 ◉ ${sp.toLocaleString()}</div>` : gnTest(o.k) ? '<div class="th">🧪 Beta 測試裝備：測試期間不能賣給商人、不能擺攤，碎裂不產生破碎精華</div>' : ''
         if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button></div>` : `<div class="th">點兩下${act}</div>`
@@ -15493,6 +15534,7 @@ function gearAct(key) {
         bookLocal(cls, key)
     }
     else if (I.use === 'tfscroll') return gearToast('招魂幡會在出征時自動使用：在討伐委託選好魂魄再出征，就會消耗 1 張。')
+    else if (I.use === 'ssc') return gearToast('招魂卷軸在招魂師莫迪恩的祭壇使用：舉行招魂時會自動優先折抵。')
     else if (I.use === 'mcard') { hideTip(); if (!HUNT) return gearToast('冒險者月卡目前還不能使用。', true); HUNT.useCard(o.k); return } // 冒險者月卡：伺服器扣道具並開始／延長 30 天
     else if (I.use === 'wbchest') { hideTip(); if (!WBCH) return gearToast('血月古龍狩獵寶箱目前還不能開啟。', true); WBCH.open(); return } // 血月古龍狩獵寶箱：伺服器開箱（src/wbchest.js）
     else if (I.use === 'rename') { hideTip(); openRename(); return }

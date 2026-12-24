@@ -507,6 +507,13 @@ for (const f in TFQ) {
 }
 MISC.tfscroll = { name: '招魂幡', ti: 13, use: 'tfscroll', q: 1, stack: 99, desc: '出征前選擇魂魄入體時消耗 1 張，效果持續整場副本。可以在莉娜的道具商店購買。' }
 CFG.items.tfscroll = { q: 1 }; CFG.stack.tfscroll = 99
+// ───── 招魂卷軸（2026-12-24 Beta，PLAN-010）：每張折抵一次招魂，在招魂師莫迪恩的祭壇自動優先使用；機率與保底累積和一般招魂相同。
+//   受管制的道具（沒有賣價、不在 val 裡）：不能賣、不能擺攤、不能交易；只由信件與活動發放，不進任何副本的掉落表；存檔上少了會被伺服器補回（_bl_keep）。
+//   伺服器：schema.sql 的 @soulpity（game_config 'tf'.ssc 指到這兩個代號）。Beta 站用 Beta 測試錢包裡的測試卷軸，不動背包。
+MISC.sscn = { name: '普通招魂卷軸', img: 'items/sscn.png?v=1', use: 'ssc', q: 2, stack: 999, desc: '在招魂師莫迪恩的祭壇舉行普通招魂時，每張折抵一次（優先使用卷軸，不足的部分才收金幣）。機率與保底累積和一般招魂完全相同。帳號綁定：不能出售、擺攤或交易。' }
+CFG.items.sscn = { q: 2 }; CFG.stack.sscn = 999
+MISC.ssch = { name: '高級招魂卷軸', img: 'items/ssch.png?v=1', use: 'ssc', q: 3, stack: 999, desc: '在招魂師莫迪恩的祭壇舉行高級招魂時，每張折抵一次（優先使用卷軸，不足的部分才收鑽石）。機率與保底累積和一般招魂完全相同。帳號綁定：不能出售、擺攤或交易。' }
+CFG.items.ssch = { q: 3 }; CFG.stack.ssch = 999
 // ───── 冒險者月卡（自動狩獵，2026-12-19 Beta）。伺服器函式在 schema.sql 的「自動狩獵・冒險者月卡」；開關、天數與每日鑽石在 game_config 'hunt'。
 //   受管制的道具（不在 val 裡）：只由信件發放，使用（mcard_use）由伺服器扣除並啟用；沒有賣價＝不能賣給商人、不能擺攤；存檔上少了會被伺服器補回（_bl_keep）。
 MISC.mcard = { name: '冒險者月卡', img: 'items/mcard.png?v=2', use: 'mcard', q: 3, stack: 99, desc: '冒險者公會簽發的通行憑證。使用後 30 天內自動狩獵不限時間，每天登入另外贈送鑽石；已經有效時再使用一張，期限往後延長。尚未使用的月卡不會開始計算期限。不能交易、出售或丟棄。' }

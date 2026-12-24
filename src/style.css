@@ -2705,3 +2705,15 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
     #info .box:has(.dyw) #infoBody { line-height: 1.4; }
     #info .box:has(.dyw) #btnInfoClose { display: none; }
 }
+/* ── 招魂保底・融合保底・招魂卷軸（PLAN-010） */
+.sgpv { flex: 1 1 100%; --c: #5aa8ff; font-size: 11.5px; color: #a99f88; } .sgpv > span { display: flex; justify-content: space-between; align-items: baseline; } .sgpv > span b { display: inline; font-size: 12px; color: var(--c); } .sgpv em { font-style: normal; color: #fff3cf; font-variant-numeric: tabular-nums; }
+.sgpv > i { display: block; height: 7px; margin: 2px 0; background: #00000066; border: 1px solid #5a4a2a; border-radius: 4px; overflow: hidden; } .sgpv u { display: block; height: 100%; min-width: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, #000), var(--c)); box-shadow: 0 0 6px var(--c); text-decoration: none; transition: width .4s; }
+.sgpv small { display: block; font-size: 11px; color: #a99f88; } .tfw > .sgpv { margin-bottom: 6px; padding: 5px 8px; background: #ffffff08; border-radius: 4px; }
+.ssci { display: inline-block; width: 14px; height: 14px; margin-right: 3px; vertical-align: -2px; background: url(../assets/items/sscn.png?v=1) center / contain no-repeat; image-rendering: pixelated; } .ssci.h { background-image: url(../assets/items/ssch.png?v=1); }
+.tfmy .sscs { color: #cfe6ff; white-space: nowrap; }
+.sgcf { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: #000000b0; }
+.sgcfb { width: min(92%, 380px); padding: 14px; background: #1b1610; border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 6px 30px #000; } .sgcfb > b { display: block; font-size: 17px; color: #fff3cf; } .sgcfb > small { display: block; margin: 2px 0 8px; color: #a99f88; font-size: 12px; }
+.sgcfb table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 14px; } .sgcfb td { padding: 6px 4px; border-bottom: 1px solid #3a3020; white-space: nowrap; } .sgcfb td:nth-child(2) { text-align: right; font-weight: bold; color: #ffe27a; } .sgcfb td:nth-child(3) { text-align: right; color: #a99f88; font-size: 12px; }
+.sgcfb tr.no td { color: #6f6858; } .sgcfb tr.no td:nth-child(2) { color: #6f6858; font-weight: normal; } .sgcfb .tfbtn .btn, .sgcfb .tfbtn .fbtn { flex: 1; padding: 9px 8px; font-size: 15px; }
+.sguse { text-align: center; font-size: 12.5px; color: #cfc6ad; } .sgpity { display: inline-block; margin: 3px 0 0 6px; padding: 0 7px; color: #1a1206; background: linear-gradient(180deg, #ffe9a8, #e6b84a); border-radius: 9px; font-size: 12px; font-weight: bold; }
+.sgc s { position: absolute; right: 1px; bottom: 1px; padding: 0 3px; font-size: 9px; line-height: 12px; text-decoration: none; color: #1a1206; background: #ffd766; border-radius: 3px; font-weight: bold; } .sgc.pty { outline: 1px solid #ffd766; }
