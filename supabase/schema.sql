@@ -9084,7 +9084,7 @@ update public.game_config set v = jsonb_set(v, '{boss,gobking}', (v -> 'boss' ->
 --   on：這個團本自己的開關（_raid_bon）——正式站 off、Beta 只給測試者。入場資格：曾經通關亡骨墓穴的地獄難度。
 --   掉落從亡骨墓穴終局王的掉落池抽（pq＝[白,綠,藍,紫,紅,金]%，金一定是 0：_gear_pick 不看 qmax）；每週次數與鑽石追加和其他團本共用，不會多出每週產量。
 --   limit 540＝討伐時限 9 分鐘；grace 要和 src/raid.js BOSSES.lichlord.grace 相同。Beta 的最低用戶端版本拉到 348（舊頁面沒有這個團本的戰鬥流程）。
-update public.game_config set v = jsonb_set(v, '{boss,lichlord}', '{"on":{"prod":"off","beta":"tester"},"dg":"crypt","src":"lord","df":2,"pq":[0,0,80,10,3,0],"min":2,"max":4,"limit":540,"tmin":120,"grace":140,"need":{"dg":"crypt","df":2},"bag":[[100,[["purse2",60,1,1],["purse2",40,2,2]]],[70,[["stone",1,3,5]]],[25,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}'::jsonb, true)
+update public.game_config set v = jsonb_set(v, '{boss,lichlord}', '{"on":{"prod":"off","beta":"tester"},"dg":"crypt","src":"lord","df":2,"pq":[0,0,80,10,3,0],"min":2,"max":4,"limit":540,"tmin":75,"grace":140,"need":{"dg":"crypt","df":2},"bag":[[100,[["purse2",60,1,1],["purse2",40,2,2]]],[70,[["stone",1,3,5]]],[25,[["jobbook",1,1,1]]],[30,[["pot_w",1,2,2]]]]}'::jsonb, true)
     where k = 'raid' and jsonb_typeof(v -> 'boss') = 'object' and not ((v -> 'boss') ? 'lichlord');
 -- 2026-12-24 創辦人決定的掉落機率：藍 80%／紫 10%／紅 3%（Beta 第一版是 50／8／1.5）。只把第一版的值換掉，之後調過的不覆蓋
 update public.game_config set v = jsonb_set(v, '{boss,lichlord,pq}', '[0,0,80,10,3,0]'::jsonb)
