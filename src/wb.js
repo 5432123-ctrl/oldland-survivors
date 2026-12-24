@@ -141,17 +141,18 @@
         }
         function chip() {
             const el = $('#wbChip'); if (!el) return
-            const p = phase(), s = sched(), on = !!s && p !== 'none' && E.state === 'town'
+            const p = phase(), s = sched(), on = ((!!s && p !== 'none') || tstAny()) && E.state === 'town' // Beta 的測試玩家：沒有場次的日子也看得到徽章（從預告卡排測試場）
             el.classList.toggle('hidden', !on); if (!on) return
             el.classList.toggle('open', p === 'open')
             if (isX()) { const hx = XM.chipHtml(p, s); if (el.innerHTML !== hx) el.innerHTML = hx; return }
-            const h = p === 'open' ? '血月裂隙已開啟<b>前往廣場</b>' : p === 'shut' ? '血月降臨<b>討伐進行中</b>' : `血月降臨<b>${fmtLeft(s.t0 - now())}</b>`
+            const h = p === 'open' ? '血月裂隙已開啟<b>前往廣場</b>' : p === 'shut' ? '血月降臨<b>討伐進行中</b>' : p === 'none' ? '血月降臨<b>測試場</b>' : `血月降臨<b>${fmtLeft(s.t0 - now())}</b>`
             if (el.innerHTML !== h) el.innerHTML = h
         }
         // 預告卡：預告期間第一次進村莊自動跳一次（每一場一次）；之後點活動徽章再看
         function cardAuto() { const s = sched(), p = phase(); if (!s || (p !== 'pre' && p !== 'open') || E.state !== 'town' || B) return; let k = ''; try { k = localStorage.getItem('ol_wb_card') || '' } catch (e) { } if (k === String(s.t0)) return; try { localStorage.setItem('ol_wb_card', String(s.t0)) } catch (e) { } card(false) }
+        const tstAny = () => !!(E.beta && W.info && W.info.on && W.info.tester && !isX())
         function card(manual) {
-            const s = sched(); if (!s) return
+            const s = sched(); if (!s && !tstAny()) return
             if (isX()) return XM.card(manual)
             closeCard(); art()
             const w = document.createElement('div'); w.id = 'wbCard'
