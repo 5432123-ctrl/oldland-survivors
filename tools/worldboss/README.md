@@ -55,6 +55,15 @@ node tools/test-wb.mjs                              # 資料庫（PGlite）：�
 - 特效：`python -I tools/worldboss/build-vfx.py`（PixelLab vfx_workbench 的匯出 → `assets/v2/wb/fx_*.png`＋`fx.json`）；音效 `assets/audio/wb-*.mp3`、戰場音樂 `wb-dragon.mp3`（BGM 鍵 `wb`）。
 - 本機：`/__wb/go?...&wave=100&rest=25` 可以把一次討伐縮短來看輪次。
 
+### 第三階段「滅世龍焰」（龍焰對抗，2026-12-24，Beta ?v=352）
+
+- 規則與數值：`wb-sim.mjs` 的 `SIM_DEF.clash`（資料庫 `'wb'.sim.v2.clash` 可覆寫，`off: 1` 關掉）。模式 `k`（蓄力＋對抗）→ 成功 `s`（虛弱，`vu = -1`）或失敗回 `g`。
+- 封包：玩家的狀態封包最後多一格 `[對抗編號, 這一次的累計點擊數]`（有這一格＝頁面支援；沒有的人不計入門檻）。伺服器只收差額，每人每秒最多採計 `rate` 下（緩衝 `burst`），超過 `flag` 下／秒只留 `clash_fast` 紀錄。
+- 快照：`cl: [編號, 0 蓄力／1 對抗, 剩幾秒, 進度, 門檻, 人數]`、`cp: [位置, 被採計的次數, …]`；事件 `cl`（開始）、`clr`（結果：成功＝反噬傷害與虛弱秒數；失敗＝灼燒％與次數；都帶抵抗最多的三個人）。
+- 用戶端（`src/wb.js` 的 `clash*`）：介面 `#wbClash` 蓋住整個畫面（點哪裡都算）、對抗中原地不動（`rooted()`，game.js 的 `readMove`）、空白鍵改成抵抗（`tapKey()`）、失敗的灼燒走 `wbHurt(pct, 'dot', true)`（固定比例）。
+- 本機：`/__wb/go?...&hp12=8000000&die=0&v2={"ph2":0.99,"ph3":0.975,"clash":{"first":6,"cd":26}}` 幾秒內進第三階段；`&tap=0` 機器人不點（看失敗）。
+- 測試：`node tools/test-wb-sim.mjs` 的「龍焰對抗」段。
+
 ## 聖誕節限定世界 BOSS「黑化聖誕老人（煤心・尼古拉斯）」（2026-12-22，本機完成，尚未部署）
 
 同一支服務、同一套入場／金鑰鏈／頻道／反作弊／存檔點；`wb_events.cfg.boss === 'xmas'` 的場次由 `xmas-sim.mjs` 的 `XmasSim` 模擬（`wb-server.mjs` 的 `simOf(cfg)` 選擇），其他場次仍是 `WbSim`，古龍的行為沒有改動。

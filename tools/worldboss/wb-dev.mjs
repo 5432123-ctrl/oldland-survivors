@@ -2,6 +2,7 @@
 //   node tools/worldboss/wb-dev.mjs [--web 5391] [--pg 54551] [--mq 18893] [--perhp 189200]
 //   開 http://localhost:5391/beta/ → 「Google 登入」（本機後台直接登入 tester@example.com）→ 建角色 → 進村莊
 //   GET /__wb/go?in=20&gather=40&bots=49&dps=290[&wave=120&rest=30]   （wave／rest：討伐與休息秒數，快速演練輪次）把登入的帳號設成測試玩家、排一場測試場，裂隙打開後放 N 個機器人進場
+//     &hp12=600000（12 人基準生命，調小可以很快進第三階段）&v2={"clash":{"first":4,"cd":30}}（覆寫 v2 的數值）&tap=0（機器人每秒點幾下；0＝看龍焰對抗失敗）&die=0（機器人不會隨機倒地）
 //   GET /__wb/sql?q=…   查本機資料庫　GET /__wb/log   看服務與機器人的輸出
 // 遊戲的 src/config.js 在這裡被換成本機版（指向本機後台，並把大廳中繼的連線改到本機中繼），倉庫裡的檔案不動。
 import http from 'node:http'
@@ -53,7 +54,7 @@ async function go(q) {
         if (botProc) { try { botProc.kill() } catch (e) { } botProc = null }
         log('[dev] xmas event', ev, 'in', tin, 'gather', gather, 'bots', nb); return { ok: true, ev, boss: 'xmas' }
     }
-    const ev = (await sql(`insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + interval '${tin} seconds', '${JSON.stringify({ ...(c.sim || {}), ...(c.sim2 || {}), gather, ...(q.get('wave') ? { v2: { wave: +q.get('wave'), rest: +(q.get('rest') || 30) } } : {}), ...(q.get('limit') ? { limit: +q.get('limit') } : {}), ...(q.get('intro') ? { intro: +q.get('intro') } : {}), ...(q.get('perhp') ? { perHp: +q.get('perhp') } : {}) })}'::jsonb, '${uid}') returning id`))[0].id
+    const ev = (await sql(`insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + interval '${tin} seconds', '${JSON.stringify({ ...(c.sim || {}), ...(c.sim2 || {}), gather, ...(q.get('wave') || q.get('v2') ? { v2: { ...(q.get('wave') ? { wave: +q.get('wave'), rest: +(q.get('rest') || 30) } : {}), ...(q.get('v2') ? JSON.parse(q.get('v2')) : {}) } } : {}), ...(q.get('hp12') ? { testHp12: +q.get('hp12') } : {}), ...(q.get('limit') ? { limit: +q.get('limit') } : {}), ...(q.get('intro') ? { intro: +q.get('intro') } : {}), ...(q.get('perhp') ? { perHp: +q.get('perhp') } : {}) })}'::jsonb, '${uid}') returning id`))[0].id
     out.ev = ev; out.ok = true; log('[dev] event', ev, 'in', tin, 'gather', gather, 'bots', bots)
     if (botProc) { try { botProc.kill() } catch (e) { } botProc = null }
     if (bots > 0) {
@@ -69,7 +70,7 @@ async function go(q) {
                 map[slot] = id
             }
             const f = path.join(os.tmpdir(), 'oldland-wb-dev-bots-' + ev.slice(0, 8) + '.json'); fs.writeFileSync(f, JSON.stringify(map))
-            const b = sp(['tools/worldboss/wb-bots.mjs', String(bots), '--mqtt', `ws://127.0.0.1:${MQ}`, '--base', 'oldland-survivors/v1/dev', '--secret', secret, '--dps', String(dps), '--from', String(50 - bots), '--uids', f], 'bots')
+            const b = sp(['tools/worldboss/wb-bots.mjs', String(bots), '--mqtt', `ws://127.0.0.1:${MQ}`, '--base', 'oldland-survivors/v1/dev', '--secret', secret, '--dps', String(dps), '--tap', q.get('tap') || '2.3', '--die', q.get('die') || '1', '--from', String(50 - bots), '--uids', f], 'bots')
             botProc = b
         })().catch((e) => { log('[dev] bots', e.message) })
     }

@@ -3265,7 +3265,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.2' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -4250,7 +4250,7 @@ const DMG_GUARD = { boss: 0.6, env: 0.3 }
 let WBF = 0, COLD = 0
 // 寒冷（第四章）的狀態傷害：最大生命的百分比。走 hurtPlayer 的 'dot'（保命、倒地、統計都一樣），但不看防禦、不觸發也不消耗一次性的格擋（護盾、聖盾、心眼）
 function coldHurt(pct) { if (!G || !G.p || G.p.dead || G.demo) return; COLD = 1; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), 'dot') } finally { COLD = 0 } }
-function wbHurt(pct, kind = 'slam') { if (!G || !G.p) return; WBF = 0.7; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), kind) } finally { WBF = 0 } }
+function wbHurt(pct, kind = 'slam', hard = false) { if (!G || !G.p) return; if (hard) { if (G.p.dead || G.demo) return; G.p.god = 0; COLD = 2; BHIT = 2; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), 'dot') } finally { COLD = 0; BHIT = 0 } return } WBF = 0.7; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), kind) } finally { WBF = 0 } } // hard：龍焰對抗失敗的灼燒——固定比例，無敵、翻滾、格擋、減傷都擋不住（保命技能照常）
 function hurtPlayer(dmg, kind = '') {
     const p = G.p
     if (p.god > 0 || (p.dashT > 0 && BHIT !== 2) || p.dead || G.endT > 0) return // BHIT 2：少數翻滾擋不住的王招（琥珀色預警）
@@ -4314,7 +4314,7 @@ function hurtPlayer(dmg, kind = '') {
     if (kind === 'slam') { p.binv = DMG_GUARD.boss; p.inv = Math.max(p.inv, 0.6 / G.df.aspd) } // 重擊後短暫不吃小怪的碰撞（大傷害可以蓋過小傷害，反過來不行）
     else if (kind === 'env') p.einv = DMG_GUARD.env
     else if (kind !== 'dot') p.inv = 0.6 / G.df.aspd
-    if (COLD) { if (G.stat) { G.stat.coldN = (G.stat.coldN | 0) + 1; G.stat.coldD = (G.stat.coldD | 0) + dmg } addNum(p.x, p.y - 60, '❄ -' + dmg, '#9fdcff', true) } // 寒冷：冰藍色的數字、沒有紅色閃光與哀號（每秒都跳，別洗版）
+    if (COLD === 2) { G.shake = Math.max(G.shake, 8); addNum(p.x, p.y - 60, '🔥 -' + dmg, '#ff8a3a', true); sfx('hurt-man', 0.5, 0.1) } else if (COLD) { if (G.stat) { G.stat.coldN = (G.stat.coldN | 0) + 1; G.stat.coldD = (G.stat.coldD | 0) + dmg } addNum(p.x, p.y - 60, '❄ -' + dmg, '#9fdcff', true) } // 寒冷：冰藍色的數字、沒有紅色閃光與哀號（每秒都跳，別洗版）
     else {
     G.shake = Math.max(G.shake, kind === 'dot' ? 2 : 6); if (kind !== 'dot') { addFury(3); addGauge(2); mgGain(2) }
     addNum(p.x, p.y - 60, '-' + dmg, '#ff5a5a', true)
@@ -10515,6 +10515,7 @@ function lkDrawSip(o, c) {
 // 鍵盤 + 虛擬搖桿 → 移動向量（長度 0..1）。戰鬥與城鎮共用。
 function readMove() {
     if (G && G.nf && soulRit()) return SOUL_M0 // 魂魄入體儀式：不能移動（自動狩獵的 AI 也等）
+    if (G && G.wb && WBOSS && WBOSS.rooted && WBOSS.rooted()) return SOUL_M0 // 世界 BOSS・龍焰對抗：所有人原地抵抗（手機的搖桿被對抗介面蓋住，電腦也一樣不能走，才公平）
     if (G && G.demo) return G.dmv // 選角畫面的示範：角色由 crTick 操控
     if (HUNT && HUNT.driving()) { const m = HUNT.move(joy.on || keys.KeyD || keys.ArrowRight || keys.KeyA || keys.ArrowLeft || keys.KeyS || keys.ArrowDown || keys.KeyW || keys.ArrowUp); if (m) return m } // 自動狩獵：AI 給移動向量；玩家一動搖桿或方向鍵就接手
     let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0)
@@ -18482,6 +18483,7 @@ window.addEventListener('keydown', (e) => {
     if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && (state === 'play' || state === 'watch' || (state === 'pause' && !$('#pause').classList.contains('hidden')) || (huntChat() && (state === 'levelup' || state === 'chest' || state === 'wheel' || state === 'over'))) && bchatOk()) { e.preventDefault(); openBattleChat(); return }
     keys[e.code] = true
     if (PVP && PVP.live()) { PVP.key(e); if (e.code === 'KeyM') setMute(!save.mute); if (e.code.startsWith('Arrow')) e.preventDefault(); return } // 競技場戰鬥／回放中：只有移動、閃避、離開回放
+    if (G && G.wb && state === 'play' && WBOSS && WBOSS.tapKey && WBOSS.tapKey(e)) { e.preventDefault(); return } // 世界 BOSS・龍焰對抗：連按算抵抗（按住不放的重複鍵不算）
     if (e.code === 'Space' || e.code === 'ShiftLeft') { e.preventDefault(); dash() }
     if (BC.on && state !== 'town' && (e.code === 'Escape' || e.code === 'KeyP')) return // 戰鬥聊天開著：Esc／P 不關聊天、不切換暫停（只有「回到戰鬥」會）
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause()
