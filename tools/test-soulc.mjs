@@ -1,5 +1,5 @@
 // 魂魄附體原型（PLAN-011，哥布林霸王）：真正的遊戲用戶端＋PGlite 記憶體資料庫，只連 localhost。
-//   node tools/test-soulc.mjs [--port 位移] [--shots 資料夾] [--only rule|all|hunt|sim|lab|maps] [--runs 職業:難度,…]
+//   node tools/test-soulc.mjs [--port 位移] [--shots 資料夾] [--only rule|all|hunt|sim|lab|maps|watch] [--runs 職業:難度,…]
 // rule：靈體附在主人身上、普攻命中追加靈魂傷害、魂技與共鳴、不產生預警、不暴擊、低耗能模式照打、競技場／世界王／傳奇變身不動作
 // sim ：用 tools/sim-battle-page.js 的機器人跑完整場（演習場次，不擲掉落），量魂魄占主人輸出的比例（整場／終局王戰）
 // 沒涵蓋：真人手感、手機實機、觀戰端的畫面
@@ -106,6 +106,30 @@ try {
             ok((await ev('__errs')).length === 0, '地圖 ' + d + '：沒有程式錯誤', await ev('__errs'))
             await ev(`(() => { const g = window.__game, G = g.G; G.nf = null; G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await sleep(600)
         }
+    }
+    if (ONLY.split(',').includes('watch')) { // 觀戰端：錄下主人端送出的快照（真的 specSend），回到村莊後餵給觀戰端重播——入體儀式、附體靈體、同步揮擊、共鳴都要看得到
+        for (const k of (opt('soul', '') || 'glord,fhunt').split(',')) {
+            await ev(`(() => { const g = window.__game; if (g.state !== 'town') g.enterTown(); g.start(0, 0); return 1 })()`); await until(`window.__game.gstate === 'play'`, 60000)
+            await ev(`(() => { const g = window.__game, G = g.G; window.__rec = []; g.save.set = Object.assign(g.save.set || {}, { spec: true })
+                g.NET.c = { online: true, buffered: 0, pub: (t, u8) => { if (t[0] === 's') __rec.push([performance.now(), u8.slice()]); return true }, sub() { }, unsub() { }, close() { } }
+                G.run = { srv: false, id: 'w1', sk: 'x', q: Promise.resolve(), void: true, trial: true, dg: G.dg.id, df: G.dfi }; G.enemies.length = 0; G.p.maxHp = G.p.hp = 1e7; G.t = 0.1
+                for (let i = 0; i < 4; i++) { const e = g.spawnEnemy('goblin', { at: [G.p.x + 70 + i * 26, G.p.y + (i % 2) * 30] }); e.hp = e.maxHp = 1e7; e.freeze = 1e6 }
+                g.nfBegin('${k}'); window.__vi = setInterval(() => { g.SPEC.viewers.set('t', { at: performance.now(), t: 0, n: 't' }); if (G.nf && G.nf.c && G.nf.c.enT > 5 && !window.__ov) { window.__ov = 1; G.ovC = G.ovNeed; G.fury = 1; G.pending.push({ t: 0, fn: g.whirl }) } }, 200); return g.setOf().spec })()`)
+            await sleep(9500)
+            const h = await ev(`(() => { const g = window.__game, G = g.G, S = G.nf.c, o = { n: __rec.length, sw: S.n[0], reso: S.n[3], cls: g.CLSK ? 0 : 0 }; clearInterval(__vi); window.__ov = 0; g.SPEC.viewers.clear(); G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); return o })()`)
+            ok(h.n > 20 && h.sw > 0 && h.reso > 0, k + '：主人端有送出快照（' + h.n + ' 個），期間有靈魂追擊與共鳴', h)
+            await sleep(500)
+            await ev(`(() => { const g = window.__game, o = { id: 'hh', name: '測試主人', cls: 0, st: 1, sv: 1, x: 0, y: 0 }; g.NET.others.set('hh', o); g.watchStart(o); const t0 = __rec[0][0], w0 = performance.now(); window.__wi = 0; window.__w = { rit: 0, vis: 0, sw: 0, act: 0, gm: 1, fxsc: 0, num: 0, err: '' }
+                window.__vi = setInterval(() => { try { const G = g.G, W = window.__w; while (__wi < __rec.length && __rec[__wi][0] - t0 <= performance.now() - w0) g.specRecv(__rec[__wi++][1]); o.st = 1; const S = G.nf && G.nf.c; if (S) { if (S.enT < g.SOULC.rite.t) W.rit++; if (g.soulcVis()) W.vis++; if (S.sw > 0) W.sw++; if (S.act) W.act++; W.gm = Math.max(W.gm, S.g) } for (const f of G.fx) if (f.sc) W.fxsc++; for (const n of G.nums) if (n.c === g.SOULC.num) W.num++ } catch (e) { window.__w.err = String(e) } }, 16); return 1 })()`)
+            for (const [t, n] of [[1200, 'rite'], [1700, 'merge'], [2200, 'idle'], [3300, 'atk']]) { await sleep(t - (n === 'rite' ? 0 : n === 'merge' ? 1200 : n === 'idle' ? 1700 : 2200)); if (SHOTS) { const r = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: 300, y: 40, width: 500, height: 420, scale: 1 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'watch-' + k + '-' + n + '.png'), Buffer.from(r.data, 'base64')) } }
+            await sleep(6500)
+            const w = await ev(`(() => { const g = window.__game; clearInterval(__vi); const o = Object.assign({ state: g.gstate, fed: __wi }, __w); g.watchStop(''); g.NET.others.delete('hh'); g.NET.c = null; return o })()`)
+            ok(w.state === 'watch' && !w.err && w.rit > 30 && w.vis > 100, k + '：觀戰端看得到入體儀式與附體的靈體', w)
+            ok(w.sw > 5 && w.act > 5 && w.gm > 1.2, k + '：觀戰端的靈體跟著普攻揮擊、能量技時共鳴放大', w)
+            ok(w.fxsc > 0 && w.num > 0, k + '：魂技特效是魂魄配色、靈魂傷害數字是靈魂色', w)
+            await sleep(400)
+        }
+        ok((await ev('__errs')).length === 0, '觀戰：沒有程式錯誤', await ev('__errs'))
     }
     if (on('all')) { // 所有會附體的魂魄（紫、紅）：圖格、儀式、追擊比例、兩招魂技、共鳴、不產生預警、說明文字和設定一致；白綠藍不附體
         console.log('全部魂魄')
