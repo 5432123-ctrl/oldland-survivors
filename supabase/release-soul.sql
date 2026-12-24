@@ -16,7 +16,7 @@ begin;
 select set_config('ol.actor', 'tool', true), set_config('ol.reason', '魂魄附體・招魂保底・招魂卷軸：正式開放', true);
 do $$
 declare
-    rv       constant integer := 0;       -- ★ 發布時填這次的 ?v=（例如 345）；0＝還沒填，會停下來
+    rv       constant integer := 344;      -- ★ 發布時填這次的 ?v=（例如 345）；0＝還沒填，會停下來
     open_pvp constant boolean := true;    -- ★ 這個站的競技場驗證服務已經換成新核心才能是 true
     c  jsonb := (select v from public.game_config where k = 'tf');
     lc jsonb := (select v from public.game_config where k = 'loot');
