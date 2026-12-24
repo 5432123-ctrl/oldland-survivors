@@ -628,6 +628,7 @@ begin
     end if;
     if path is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
     if public._frozen(uid, p_uid) then return jsonb_build_object('ok', false, 'reason', 'frozen'); end if; -- 回收案件凍結中的裝備不能強化（v1.0.5）
+    if v ? 'lk' then return jsonb_build_object('ok', false, 'reason', 'locked'); end if; -- 裝備鎖：上鎖的裝備不能強化（見 gear_lock）
     select ei.kind into kind from public.enh_items ei where ei.k = v ->> 'k';
     if kind is null then return jsonb_build_object('ok', false, 'reason', 'cannot'); end if;
     e := case when jsonb_typeof(v -> 'e') = 'number' then greatest(0, floor((v ->> 'e')::numeric)::integer) else 0 end;
@@ -3236,6 +3237,7 @@ declare
     gold  numeric;
     alog  jsonb := '[]'::jsonb; -- 資產監控（v1.0.5）
     frz   integer := 0;
+    lkn   integer := 0;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -3257,12 +3259,13 @@ begin
             then coalesce((c -> 'shop' -> 'sell' ->> (v ->> 'k'))::numeric, (c -> 'items' -> (v ->> 'k') ->> 'sell')::numeric) else 0 end;
         continue when price <= 0;
         if public._frozen(uid, u) then frz := frz + 1; continue; end if; -- 回收案件凍結中的裝備不能賣（v1.0.5）
+        if v ? 'lk' then lkn := lkn + 1; continue; end if; -- 裝備鎖：上鎖的裝備不能賣（見 gear_lock）
         bag := jsonb_set(bag, array[idx::text], 'null'::jsonb);
         total := total + price; n := n + 1;
         alog := alog || jsonb_build_array(jsonb_build_object('ev', 'sell', 'k', v ->> 'k', 'u', u, 'e', coalesce(v -> 'e', '0'::jsonb), 'ref', jsonb_build_object('gold', price)));
         if coalesce((c -> 'items' -> (v ->> 'k') ->> 'q')::integer, 0) >= 3 or v ? 'e' then note := note || jsonb_build_array(v); end if;
     end loop;
-    if n = 0 then return jsonb_build_object('ok', false, 'reason', case when frz > 0 then 'frozen' else 'noitem' end); end if;
+    if n = 0 then return jsonb_build_object('ok', false, 'reason', case when frz > 0 then 'frozen' when lkn > 0 then 'locked' else 'noitem' end); end if;
     gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
     d := d || jsonb_build_object('bag', bag, 'gold', gold + total);
     update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
@@ -5286,6 +5289,7 @@ begin
         if idx is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
         k := v ->> 'k';
         if v ? 'nb' then return jsonb_build_object('ok', false, 'reason', 'bound'); end if; -- T-I09：新手禮包裝備（綁定）不能上架
+        if v ? 'lk' then return jsonb_build_object('ok', false, 'reason', 'locked'); end if; -- 裝備鎖：上鎖的裝備不能上架（見 gear_lock）
         -- 第一版只開放裝備（有收購價、不可堆疊、品質已開放）；強化石、手記、藥水、沙漏等道具一律不能上架
         if coalesce((c -> 'items' -> k ->> 'sell')::numeric, 0) <= 0 or (c -> 'stack') ? k or (c -> 'val') ? k
            or coalesce((c -> 'items' -> k ->> 'q')::integer, 0) > coalesce((c ->> 'qmax')::integer, 5) then return jsonb_build_object('ok', false, 'reason', 'cannot'); end if;
@@ -7231,10 +7235,18 @@ create or replace function public._soul_ssc_bag() returns boolean
 language sql stable security definer set search_path = '' as $$
     select public._soul_env() = 'beta' and coalesce((select g.v -> 'pity' ->> 'prod' from public.game_config g where g.k = 'tf'), 'off') <> 'all'
 $$;
+-- 融合的新規則（v1.24.1）：'tf'.fz = { 站別: { up: [白→綠, 綠→藍, 藍→紫, 紫→紅], pity: [次數, …]（0＝沒有保底）, mx: 一批最多幾個材料 } }。
+--   有設定的站別：晉升率與保底次數用這裡的，而且可以一次放 4 的倍數（每 4 個一組，依序獨立判定）；沒有設定＝照原本的 fuse.up／pityc.f、一次只收 4 個。
+--   保底進度（soul_pity 的 f0～f3）沿用原本的紀錄，不歸零：已經累積到新門檻以上的，下一次必定晉升。
+update public.game_config set v = v || '{"fz":{"beta":{"up":[0.20,0.12,0.11,0.10],"pity":[0,20,20,20],"mx":400}}}'::jsonb where k = 'tf' and not (v ? 'fz');
+create or replace function public._soul_fz() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select case when jsonb_typeof(g.v -> 'fz' -> public._soul_env()) = 'object' then g.v -> 'fz' -> public._soul_env() end from public.game_config g where g.k = 'tf'
+$$;
 -- 給用戶端看的（回應裡的 pv；bag＝Beta 站這時也算背包裡的卷軸）：{ c: { n, h, f }, n: { 計數: 次數 }, ssc }；沒開放＝null。結果裡的 pity: true＝這個魂魄是保底給的
 create or replace function public._soul_pity_v(p_uid uuid, p_role text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select case when c is not null then jsonb_build_object('c', c -> 'pityc', 'n', public._soul_pity_n(p_uid), 'ssc', coalesce(c -> 'ssc', '{}'::jsonb), 'bag', public._soul_ssc_bag()) end from (select public._soul_pity_c(p_role) as c) x
+    select case when c is not null then jsonb_build_object('c', (c -> 'pityc') || coalesce((select jsonb_build_object('f', z.f -> 'pity', 'up', z.f -> 'up', 'mx', z.f -> 'mx') from (select public._soul_fz() as f) z where z.f is not null), '{}'::jsonb), 'n', public._soul_pity_n(p_uid), 'ssc', coalesce(c -> 'ssc', '{}'::jsonb), 'bag', public._soul_ssc_bag()) end from (select public._soul_pity_c(p_role) as c) x
 $$;
 -- 從某個品質抽一個魂魄（機率均分）；p_new：優先給這一站還沒收服的（保底用），都收服了才隨機
 create or replace function public._soul_pick(p_uid uuid, p_q integer, p_new boolean) returns text
@@ -7279,8 +7291,10 @@ begin
         continue when o.user_id is null;
         if o.kind = 'f' then
             continue when jsonb_typeof(o.res) <> 'object' or (o.res ->> 'q') is null;
-            q := (o.res ->> 'q')::integer - case when coalesce((o.res ->> 'up')::boolean, false) then 1 else 0 end; kk := 'f' || q;
-            cn := cn || jsonb_build_object(kk, case when coalesce((o.res ->> 'up')::boolean, false) then 0 else coalesce((cn ->> kk)::integer, 0) + 1 end);
+            for x in select t.v from jsonb_array_elements(case when jsonb_typeof(o.res -> 'rs') = 'array' then o.res -> 'rs' else jsonb_build_array(o.res) end) with ordinality t(v, i) order by t.i loop -- 批量融合：rs 逐組
+                q := (x ->> 'q')::integer - case when coalesce((x ->> 'up')::boolean, false) then 1 else 0 end; kk := 'f' || q;
+                cn := cn || jsonb_build_object(kk, case when coalesce((x ->> 'up')::boolean, false) then 0 else coalesce((cn ->> kk)::integer, 0) + 1 end);
+            end loop;
         elsif jsonb_typeof(o.res) = 'array' and jsonb_typeof(pc -> o.kind) = 'array' then
             for x in select v from jsonb_array_elements(o.res) with ordinality t(v, i) order by i loop
                 q := coalesce((x ->> 'q')::integer, 0);
@@ -7297,7 +7311,7 @@ end $$;
 update public.game_config set v = jsonb_set(jsonb_set(jsonb_set(jsonb_set(v, '{items,sscn}', coalesce(v -> 'items' -> 'sscn', '{"q":2}'::jsonb)), '{items,ssch}', coalesce(v -> 'items' -> 'ssch', '{"q":3}'::jsonb)),
         '{stack,sscn}', coalesce(v -> 'stack' -> 'sscn', '999'::jsonb)), '{stack,ssch}', coalesce(v -> 'stack' -> 'ssch', '999'::jsonb))
     where k in ('loot', 'loot_beta') and jsonb_typeof(v -> 'items') = 'object' and jsonb_typeof(v -> 'stack') = 'object' and not (v -> 'items' ? 'sscn' and v -> 'items' ? 'ssch');
-revoke all on function public._soul_ssc_bag(), public._soul_pity_c(text), public._soul_pity_n(uuid), public._soul_pity_put(uuid, jsonb, jsonb), public._soul_pity_v(uuid, text), public._soul_pick(uuid, integer, boolean),
+revoke all on function public._soul_ssc_bag(), public._soul_fz(), public._soul_pity_c(text), public._soul_pity_n(uuid), public._soul_pity_put(uuid, jsonb, jsonb), public._soul_pity_v(uuid, text), public._soul_pick(uuid, integer, boolean),
     public._soul_pity_backfill(text, boolean) from public, anon, authenticated;
 -- @soulpity-end
 
@@ -7526,10 +7540,12 @@ begin
         'un', public._soul_un(uid), 'bank', public._soul_bank(uid), 'tdia', public._soul_tdia(uid), 'tw', public._soul_tw(uid), 'bc', bc, 'pv', public._soul_pity_v(uid, p.role));
 end $$;
 
--- 魂魄融合：p_souls = { 魂魄: 數量 }，全部同一個品質、合計剛好 fuse.n 個，只從魂魄庫（重複取得的）扣——已經永久收服的那一個不會被消耗。
+-- 魂魄融合：p_souls = { 魂魄: 數量 }，全部同一個品質、合計是 fuse.n（4）的倍數（最多 fz.mx；這一站沒有 fz 設定就只收剛好 4 個），只從魂魄庫（重複取得的）扣——已經永久收服的那一個不會被消耗。
+-- 批量（v1.24.1）：每 4 個是一組，依序逐組獨立擲骰、逐組推進保底計數（第 N 次必定晉升、晉升就歸零），和一組一組分開融合的結果完全相同；手續費 = 組數 × 單次。
+--   整批在同一個交易裡：材料或金幣不夠就整批不做，不會只做一半。
 -- 升階機率 fuse.up[品質]，否則得到同品質的隨機一個；結果一樣走 _soul_give（還沒收服的直接永久收服，否則進魂魄庫）。扣材料、扣手續費、發結果在同一個交易裡。
 -- p_key 和 soul_summon 一樣：同一個識別碼重送只回傳原本的結果。
--- 回傳 { ok: true, got, q, up, new, fee, rev, data, un, bank, bc } 或 { ok: false, reason: banned | restart | ops | off | bad | top | stale | gold | noitem }
+-- 回傳 { ok: true, got, q, up, new, fee, rev, data, un, bank, bc }（兩組以上另有 rs: [{ got, q, up, new, pity? }, …] 依序每一組的結果，外層是其中最好的一個；bcs：全部的廣播編號）或 { ok: false, reason: banned | restart | ops | off | bad | top | stale | gold | noitem }
 create or replace function public.soul_fuse(p_souls jsonb, p_rev integer, p_key text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -7558,6 +7574,16 @@ declare
     pnn  integer;          -- 這一階的保底次數（沒有＝null）
     pcn  integer := 0;     -- 目前連續沒有晉升的次數
     pit  boolean := false;
+    zc   jsonb := public._soul_fz(); -- 這一站的新規則（沒有＝null：照原本的機率、一次一組）
+    grp  integer;          -- 每組幾個
+    ng   integer;          -- 幾組
+    i    integer;
+    pr   numeric;
+    rs   jsonb := '[]'::jsonb;
+    ups  integer := 0;
+    pits integer := 0;
+    bcs  jsonb := '[]'::jsonb;
+    x    record;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -7579,9 +7605,11 @@ begin
         if q is null then q := (c -> 'tf' -> 'forms' -> e.k ->> 'q')::integer; elsif q <> (c -> 'tf' -> 'forms' -> e.k ->> 'q')::integer then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
         tot := tot + (e.v #>> '{}')::integer;
     end loop;
-    if q is null or tot <> coalesce((fz ->> 'n')::integer, 4) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    grp := greatest(coalesce((fz ->> 'n')::integer, 4), 1);
+    if q is null or tot % grp <> 0 or tot > (case when zc is null then grp else greatest(coalesce((zc ->> 'mx')::integer, grp), grp) end) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     if q >= jsonb_array_length(fz -> 'up') then return jsonb_build_object('ok', false, 'reason', 'top'); end if; -- 最高品質不能再融合
-    fee := greatest(coalesce(public._at(fz -> 'fee', q), 0), 0);
+    ng := tot / grp;
+    fee := greatest(coalesce(public._at(fz -> 'fee', q), 0), 0) * ng;
     if rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     tst := public._soul_env() = 'beta'; -- Beta 站：手續費只扣測試金幣
     gold := case when tst then coalesce((select t.g from public.soul_tdia t where t.user_id = uid), 0) when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
@@ -7591,37 +7619,55 @@ begin
         return jsonb_build_object('ok', false, 'reason', 'noitem');
     end if;
     update public.soul_bank b set n = b.n - (p_souls ->> b.form)::integer where b.user_id = uid and b.env = public._soul_env() and p_souls ? b.form;
-    up := random() < coalesce(public._at(fz -> 'up', q), 0);
+    pr := coalesce(public._at(coalesce(zc -> 'up', fz -> 'up'), q), 0);
     pc := public._soul_pity_c(p.role);
     if pc is not null then
-        pnn := (pc -> 'pityc' -> 'f' ->> q)::integer; pn0 := public._soul_pity_n(uid); pcn := coalesce((pn0 ->> ('f' || q))::integer, 0);
+        pnn := coalesce(zc -> 'pity' ->> q, case when zc is null then pc -> 'pityc' -> 'f' ->> q end)::integer; pn0 := public._soul_pity_n(uid); pcn := coalesce((pn0 ->> ('f' || q))::integer, 0);
+    end if;
+    for i in 1 .. ng loop -- 一組一組依序判定（保底計數逐組推進）
+        pit := false;
+        up := random() < pr;
         if not up and pnn > 0 and pcn + 1 >= pnn then up := true; pit := true; end if; -- 融合保底：這一階連續沒有晉升到第 N 次必定晉升
-    end if;
-    q2 := q + case when up then 1 else 0 end;
-    got := public._soul_pick(uid, q2, pit);
-    if got is null then -- 下一個品質還沒有任何魂魄：照同品質給
-        up := false; q2 := q; pit := false;
-        select t.key into got from jsonb_each(c -> 'tf' -> 'forms') t where (t.value ->> 'q')::integer = q2 order by random() limit 1;
-    end if;
-    if got is null then raise exception 'soul pool empty: q%', q2 using errcode = '22023'; end if;
-    nw := public._soul_give(uid, got, null, null);
-    if pnn > 0 then perform public._soul_pity_put(uid, pn0, pn0 || jsonb_build_object('f' || q, case when up then 0 else pcn + 1 end)); end if;
+        q2 := q + case when up then 1 else 0 end;
+        got := public._soul_pick(uid, q2, pit);
+        if got is null then -- 下一個品質還沒有任何魂魄：照同品質給
+            up := false; q2 := q; pit := false;
+            select t.key into got from jsonb_each(c -> 'tf' -> 'forms') t where (t.value ->> 'q')::integer = q2 order by random() limit 1;
+        end if;
+        if got is null then raise exception 'soul pool empty: q%', q2 using errcode = '22023'; end if;
+        nw := public._soul_give(uid, got, null, null);
+        pcn := case when up then 0 else pcn + 1 end;
+        ups := ups + case when up then 1 else 0 end; pits := pits + case when pit then 1 else 0 end;
+        rs := rs || jsonb_build_array(jsonb_build_object('got', got, 'q', q2, 'up', up, 'new', nw) || case when pit then jsonb_build_object('pity', true) else '{}'::jsonb end);
+    end loop;
+    if pnn > 0 then perform public._soul_pity_put(uid, pn0, pn0 || jsonb_build_object('f' || q, pcn)); end if;
     if tst then update public.soul_tdia t set g = t.g - fee where t.user_id = uid; else d := d || jsonb_build_object('gold', gold - fee); end if;
     update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
-    begin
+    begin -- 流水：每一組一筆（機率與晉升數照組數算）；整批用同一個識別碼，材料明細只記在第一筆
         insert into public.tf_log (user_id, env, role, ev, k, q, n, res, up, gold, isnew, ref)
-            values (uid, coalesce(public._client() ->> 'ch', 'prod'), p.role, 'fuse', null, q::smallint, tot, 'tc_' || got, up, fee, nw, jsonb_build_object('use', p_souls, 'key', p_key));
+            select uid, coalesce(public._client() ->> 'ch', 'prod'), p.role, 'fuse', null, q::smallint, grp, 'tc_' || (t.v ->> 'got'), (t.v ->> 'up')::boolean, fee / ng, (t.v ->> 'new')::boolean,
+                jsonb_build_object('key', p_key) || case when t.i = 1 then jsonb_build_object('use', p_souls) else '{}'::jsonb end || case when ng > 1 then jsonb_build_object('i', t.i) else '{}'::jsonb end
+            from jsonb_array_elements(rs) with ordinality t(v, i) order by t.i;
     exception when others then null;
     end;
-    perform public._econ(uid, jsonb_build_object(case when tst then 'tgold_out:tf_fuse' else 'gold_out:tf_fuse' end, fee, 'tf_fuse|q' || q, 1, 'tf_fuse_up|q' || q, case when up then 1 else 0 end) || case when pit then jsonb_build_object('soul_pity|f' || q, 1) else '{}'::jsonb end);
-    if up and q2 >= 3 then bc := public._tf_bc(uid, 'sf:' || uid || ':' || p_key, jsonb_build_object('k', 'tc_' || got, 'q', q2, 'src', 'fuse')); end if;
-    res := jsonb_build_object('got', got, 'q', q2, 'up', up, 'new', nw) || case when pit then jsonb_build_object('pity', true) else '{}'::jsonb end;
+    perform public._econ(uid, jsonb_build_object(case when tst then 'tgold_out:tf_fuse' else 'gold_out:tf_fuse' end, fee, 'tf_fuse|q' || q, ng, 'tf_fuse_up|q' || q, ups) || case when pits > 0 then jsonb_build_object('soul_pity|f' || q, pits) else '{}'::jsonb end);
+    -- 全服廣播：紫色以上的晉升。一批最多 3 則（最好的優先），不洗版
+    if q + 1 >= 3 then
+        for x in select t.v ->> 'got' as got, (t.v ->> 'q')::integer as q, t.i from jsonb_array_elements(rs) with ordinality t(v, i) where (t.v ->> 'up')::boolean order by (t.v ->> 'new')::boolean desc, t.i limit 3 loop
+            bc := public._tf_bc(uid, 'sf:' || uid || ':' || p_key || case when x.i > 1 then ':' || x.i else '' end, jsonb_build_object('k', 'tc_' || x.got, 'q', x.q, 'src', 'fuse'));
+            if bc is not null then bcs := bcs || to_jsonb(bc); end if;
+        end loop;
+        bc := (bcs ->> 0)::bigint;
+    end if;
+    -- 外層結果 = 這一批最好的一組（品質 → 新收服 → 順序）；只有一組時和以前的格式完全相同
+    select t.v into res from jsonb_array_elements(rs) with ordinality t(v, i) order by (t.v ->> 'q')::integer desc, (t.v ->> 'new')::boolean desc, t.i limit 1;
+    if ng > 1 then res := res || jsonb_build_object('rs', rs); end if;
     insert into public.soul_ops (user_id, key, kind, n, cur, cost, res, env, role) values (uid, p_key, 'f', tot, case when tst then 'tgold' else 'gold' end, fee, res || jsonb_build_object('use', p_souls), coalesce(public._client() ->> 'ch', 'prod'), p.role);
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'soul_fuse', uid, jsonb_build_object('use', p_souls, 'got', got, 'q', q2, 'up', up, 'new', nw, 'fee', fee, 'key', p_key, 'rev', rv + 1));
-    -- 監控（只記錄）：一小時內融合超過 300 次
-    select count(*) into cnt from public.tf_log l where l.user_id = uid and l.ev = 'fuse' and l.at > now() - interval '1 hour';
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'soul_fuse', uid, (res - 'rs') || jsonb_build_object('use', p_souls, 'fee', fee, 'key', p_key, 'rev', rv + 1) || case when ng > 1 then jsonb_build_object('sets', ng, 'ups', ups, 'pits', pits) else '{}'::jsonb end);
+    -- 監控（只記錄）：一小時內融合超過 300 次（批量算一次）
+    select count(distinct l.ref ->> 'key') into cnt from public.tf_log l where l.user_id = uid and l.ev = 'fuse' and l.at > now() - interval '1 hour';
     if cnt > 300 then perform public._flag(uid, 'tf_fuse_many', 1, public._today(), jsonb_build_object('n', cnt)); end if;
-    return res || jsonb_build_object('ok', true, 'fee', fee, 'rev', rv + 1, 'data', d, 'un', public._soul_un(uid), 'bank', public._soul_bank(uid), 'tw', public._soul_tw(uid), 'bc', bc, 'pv', public._soul_pity_v(uid, p.role));
+    return res || jsonb_build_object('ok', true, 'fee', fee, 'rev', rv + 1, 'data', d, 'un', public._soul_un(uid), 'bank', public._soul_bank(uid), 'tw', public._soul_tw(uid), 'bc', bc, 'bcs', bcs, 'pv', public._soul_pity_v(uid, p.role));
 end $$;
 
 -- 查回一次已經完成的招魂／融合（斷線、關掉祭壇、重新整理之後用同一個識別碼查）：只讀，不會再抽、不扣任何東西。
@@ -7837,7 +7883,7 @@ begin
                   join public.profiles pp on pp.id = x.user_id order by x.un + x.cards desc limit 15) y), '[]'::jsonb),
         'warn', coalesce((select jsonb_agg(jsonb_build_object('uid', x.user_id, 'name', coalesce(pp.name, '（未命名）'), 'role', pp.role, 'day', x.day, 'ev', x.ev, 'n', x.n) order by x.n desc)
             from (select l.user_id, (l.at at time zone 'Asia/Taipei')::date as day, l.ev, sum(l.n) as n from public.tf_log l where l.at >= t0 and l.ev in ('drop', 'fuse', 'sum') group by 1, 2, 3
-                  having (l.ev = 'drop' and sum(l.n) >= 20) or (l.ev = 'fuse' and count(*) >= 200) or (l.ev = 'sum' and count(*) >= 1000)) x join public.profiles pp on pp.id = x.user_id), '[]'::jsonb));
+                  having (l.ev = 'drop' and sum(l.n) >= 20) or (l.ev = 'fuse' and count(distinct l.ref ->> 'key') >= 200) or (l.ev = 'sum' and count(*) >= 1000)) x join public.profiles pp on pp.id = x.user_id), '[]'::jsonb));
 end $$;
 
 -- GM：某位玩家的魂魄資產（兩站都列，各自標示）。{ un: [{ form, at, env }], bank: { prod: { 魂魄: 數量 }, beta: { … } }, held: { 招魂幡: 張數 }, log: 最近 60 筆流水, ops: 最近 30 次招魂／融合 }
@@ -8259,7 +8305,7 @@ end $$;
 -- 強化自己的裝備（一般／祝福）。p_uid = 道具實體的 u，p_rev = 存檔版本，p_mode = 'n' 一般｜'b' 祝福。
 -- 一般強化失敗：裝備破碎，依品質與破碎前等級得到破碎精華（擲骰前先確認背包放得下，放不下回 room，什麼都不扣）。
 -- 祝福強化失敗：裝備與等級不變，祝福強化石與金幣照扣，沒有精華。
--- 回傳 { ok: true, success, e, rate, mode, sh: 得到的精華, rev, data } 或 { ok: false, reason: banned | restart | ops | off | stale | noitem | frozen | cannot | max | safe | gold | stone | bstone | room | bad }
+-- 回傳 { ok: true, success, e, rate, mode, sh: 得到的精華, rev, data } 或 { ok: false, reason: banned | restart | ops | off | stale | noitem | frozen | locked | cannot | max | safe | gold | stone | bstone | room | bad }
 create or replace function public.enhance_bless(p_uid integer, p_rev integer, p_mode text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -8305,6 +8351,7 @@ begin
     end if;
     if path is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
     if public._frozen(uid, p_uid) then return jsonb_build_object('ok', false, 'reason', 'frozen'); end if;
+    if v ? 'lk' then return jsonb_build_object('ok', false, 'reason', 'locked'); end if; -- 裝備鎖：上鎖的裝備不能強化（見 gear_lock）
     select ei.kind into kind from public.enh_items ei where ei.k = v ->> 'k';
     if kind is null then return jsonb_build_object('ok', false, 'reason', 'cannot'); end if;
     e := case when jsonb_typeof(v -> 'e') = 'number' then greatest(0, floor((v ->> 'e')::numeric)::integer) else 0 end;
@@ -10187,7 +10234,8 @@ create or replace function public._gear_sig(p_d jsonb, p_gk jsonb) returns text
 language sql immutable set search_path = '' as $$
     select coalesce(string_agg(z.s, ',' order by z.s), '') from (
         select coalesce(t.x ->> 'u', '?') || ':' || (t.x ->> 'k') || ':' || case when jsonb_typeof(t.x -> 'e') = 'number' then floor((t.x ->> 'e')::numeric)::text else '0' end
-            || case when t.x ? 'nb' then ':b' else '' end as s -- T-I09：新手綁定也算（存檔拿掉 nb 會走逐件比對，以雲端為準補回）
+            || case when t.x ? 'nb' then ':b' else '' end -- T-I09：新手綁定也算（存檔拿掉 nb 會走逐件比對，以雲端為準補回）
+            || case when t.x ? 'lk' then ':l' else '' end as s -- 裝備鎖也算（鎖只能由 gear_lock 上／解；存檔拿掉或加上 lk 都以雲端為準）
         from (select x from jsonb_array_elements(case when jsonb_typeof(p_d -> 'bag') = 'array' then p_d -> 'bag' else '[]'::jsonb end) x
               union all select x from jsonb_each(case when jsonb_typeof(p_d -> 'eq') = 'object' then p_d -> 'eq' else '{}'::jsonb end) e(k, x)
               union all select x from jsonb_array_elements(case when jsonb_typeof(p_d -> 'box') = 'array' then p_d -> 'box' else '[]'::jsonb end) x) t
@@ -10244,7 +10292,7 @@ begin
         else
             seen := seen || jsonb_build_object(u, coalesce((seen ->> u)::integer, 0) + 1);
             if v is distinct from o -> 'x' then -- 屬性以雲端為準；強化等級或新手綁定（nb，T-I09）不同才算異常（其他只是格式差異，例如 e: 0 寫不寫）
-                if public._ge(v) <> public._ge(o -> 'x') or (v ? 'nb') <> ((o -> 'x') ? 'nb') then attr := attr || jsonb_build_array(jsonb_build_object('x', v, 'to', o -> 'x', 'at', 'bag:' || i)); end if;
+                if public._ge(v) <> public._ge(o -> 'x') or (v ? 'nb') <> ((o -> 'x') ? 'nb') or (v ? 'lk') <> ((o -> 'x') ? 'lk') then attr := attr || jsonb_build_array(jsonb_build_object('x', v, 'to', o -> 'x', 'at', 'bag:' || i)); end if;
                 bag := jsonb_set(bag, array[i::text], o -> 'x');
             end if;
         end if;
@@ -10260,7 +10308,7 @@ begin
             else
                 seen := seen || jsonb_build_object(u, coalesce((seen ->> u)::integer, 0) + 1);
                 if v is distinct from o -> 'x' then -- 屬性以雲端為準；強化等級或新手綁定（nb，T-I09）不同才算異常（其他只是格式差異，例如 e: 0 寫不寫）
-                if public._ge(v) <> public._ge(o -> 'x') or (v ? 'nb') <> ((o -> 'x') ? 'nb') then attr := attr || jsonb_build_array(jsonb_build_object('x', v, 'to', o -> 'x', 'at', 'eq:' || key)); end if;
+                if public._ge(v) <> public._ge(o -> 'x') or (v ? 'nb') <> ((o -> 'x') ? 'nb') or (v ? 'lk') <> ((o -> 'x') ? 'lk') then attr := attr || jsonb_build_array(jsonb_build_object('x', v, 'to', o -> 'x', 'at', 'eq:' || key)); end if;
                 eq := jsonb_set(eq, array[key], o -> 'x');
             end if;
             end if;
@@ -10275,7 +10323,7 @@ begin
             if coalesce((seen ->> u)::integer, 0) >= coalesce((o ->> 'n')::integer, 1) then dup := dup || jsonb_build_array(jsonb_build_object('x', v, 'at', 'box:' || i)); i := i + 1; continue; end if;
             seen := seen || jsonb_build_object(u, coalesce((seen ->> u)::integer, 0) + 1);
             if v is distinct from o -> 'x' then -- 屬性以雲端為準；強化等級或新手綁定（nb，T-I09）不同才算異常（其他只是格式差異，例如 e: 0 寫不寫）
-                if public._ge(v) <> public._ge(o -> 'x') or (v ? 'nb') <> ((o -> 'x') ? 'nb') then attr := attr || jsonb_build_array(jsonb_build_object('x', v, 'to', o -> 'x', 'at', 'box:' || i)); end if;
+                if public._ge(v) <> public._ge(o -> 'x') or (v ? 'nb') <> ((o -> 'x') ? 'nb') or (v ? 'lk') <> ((o -> 'x') ? 'lk') then attr := attr || jsonb_build_array(jsonb_build_object('x', v, 'to', o -> 'x', 'at', 'box:' || i)); end if;
                 v := o -> 'x';
             end if;
         end if;
@@ -15716,3 +15764,45 @@ begin
     end if;
 end $$;
 -- @pvp-end
+
+-- ───────────────────────── 裝備鎖（v1.24.1） ─────────────────────────
+-- @lock-begin
+-- 玩家自己上鎖／解鎖一件裝備。鎖是道具上的屬性 lk（存檔裡 { u, k, e, lk: 1 }），只有這個函式能改：
+--   · 存檔（save_put）送來的 lk 一律以雲端為準（_gear_sig／_gear_keep），用戶端拿不掉也加不上；倉庫本來就以雲端為準。
+--   · 上鎖期間：一般／祝福強化、班洛收購、擺攤上架一律由伺服器拒絕（reason: locked）。沒有開關，不分站別。
+--   · 不影響：穿脫、背包整理、存取倉庫（裝備沒有變動或消失，鎖會跟著走）；GM 回收照舊。
+-- 開關：game_config 'gearlock'.on（各站 off｜tester｜all）只管能不能「上鎖」；解鎖永遠可以（關掉功能時不會把裝備鎖死）。
+-- 之後新增任何會讓裝備變動或消失的功能（分解、轉移、交易…）都要先檢查 v ? 'lk'。
+insert into public.game_config (k, v) values ('gearlock', '{"on":{"prod":"off","beta":"all"}}'::jsonb) on conflict (k) do nothing;
+-- 回傳 { ok: true, u, on, rev, data } 或 { ok: false, reason: banned | restart | ops | off | bad | stale | noitem | cannot }
+create or replace function public.gear_lock(p_uid integer, p_on boolean, p_rev integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    uid  uuid := auth.uid();
+    p    public.profiles;
+    d    jsonb;
+    rv   integer;
+    path text[];
+    v    jsonb;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
+    if public._ops_gate('gearlock', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 全服緊急維護；也檢查單一操作權
+    if p_uid is null or p_on is null then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    if p_on and not coalesce(public._aw_on(p.role, (select g.v from public.game_config g where g.k = 'gearlock')), false) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    select array[l.loc, l.pos], l.x into path, v from public._inv_loc(d) l
+        where l.loc in ('bag', 'eq', 'wh') and public._ju(l.x) = p_uid order by l.loc, l.pos limit 1;
+    if path is null then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+    if not public._gear_keys(public._cfg()) ? (v ->> 'k') then return jsonb_build_object('ok', false, 'reason', 'cannot'); end if; -- 只有裝備能上鎖
+    if (v ? 'lk') = p_on then return jsonb_build_object('ok', true, 'u', p_uid, 'on', p_on, 'rev', rv, 'data', d); end if; -- 已經是這個狀態：不增加版本
+    d := jsonb_set(d, path, case when p_on then v || '{"lk":1}'::jsonb else v - 'lk' end);
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+    return jsonb_build_object('ok', true, 'u', p_uid, 'on', p_on, 'rev', rv + 1, 'data', d);
+end $$;
+revoke execute on function public.gear_lock(integer, boolean, integer) from public, anon, authenticated;
+grant execute on function public.gear_lock(integer, boolean, integer) to authenticated;
+-- @lock-end

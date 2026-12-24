@@ -32,6 +32,8 @@ const setBank = async (u, o, env = 'beta') => { await db.query(`delete from publ
 const G = await mk('gm@x', 'gm'), T = await mk('tt@x', 'tester'), T2 = await mk('t2@x', 'tester'), T3 = await mk('t3@x', 'tester'), P = await mk('pp@x', 'player')
 const W = QF(0), GR = QF(1), BL = QF(2), PU = QF(3), RD = QF(4)
 
+// 這支測的是 v1.24.0 的融合規則（tf.fz 沒有設定的站，也就是目前的正式站）；新的晉升率、20 次保底與批量合成在 tools/test-gearsoul.mjs
+await db.query(`update public.game_config set v = v - 'fz' where k = 'tf'`)
 // ── 1. 設定與開關
 let r = (await db.query(`select v from public.game_config where k = 'tf'`)).rows[0].v
 ok(r.pity.prod === 'off' && r.pity.beta === 'all', '預設：正式站 off、Beta 開放', r.pity)
