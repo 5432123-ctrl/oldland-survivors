@@ -3257,7 +3257,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.24.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.24.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -15510,7 +15510,7 @@ function toggleGear(which, on) {
 }
 // ── 裝備鎖（v1.24.1）：玩家自己上鎖／解鎖。鎖存在道具上（o.lk），由伺服器的 gear_lock 改；上鎖的裝備伺服器拒絕強化、班洛收購與擺攤，介面同時停用並說明原因。
 //    穿脫、整理背包、存取倉庫不受影響（裝備沒有變動或消失）。解鎖永遠可以，沒開放的站別只是看不到「上鎖」。
-const LOCK_PUBLIC = false // 正式開放時改 true，並把伺服器 game_config 'gearlock'.on.prod 設成 all
+const LOCK_PUBLIC = true // v1.24.1（2026-12-24）正式開放；還原時改回 false，伺服器另有開關 game_config 'gearlock'.on
 const lockOn = () => BETA || LOCK_PUBLIC || location.hostname === 'localhost' // localhost：本機測試
 const lockBtn = (o, attr) => (ITEMS[o.k] && ITEMS[o.k].slot && (o.lk || lockOn()) ? `<button type="button" class="btn lkb${o.lk ? ' on' : ''}" ${attr}><i class="lki"></i>${o.lk ? '解鎖' : '上鎖'}</button>` : '')
 async function lockDo(key, on) {
