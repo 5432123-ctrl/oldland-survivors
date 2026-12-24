@@ -3265,7 +3265,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.24.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14737,6 +14737,8 @@ function expTip(k, el) {
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
 // 測試版（/beta/）另外顯示 OL_NEWS_DRAFT（待公開的公告草稿，排在最前面），已讀紀錄也分開存在 save.newsB：測試玩家和正式服共用存檔，Beta 看過不會讓正式服的紅點消失。
 const NEWS = [...(BETA && Array.isArray(window.OL_NEWS_DRAFT) ? window.OL_NEWS_DRAFT : []), ...(Array.isArray(window.OL_NEWS) ? window.OL_NEWS : [])]
+// gfeature（v1.25.0）：只在遊戲內顯示的改版專題——內容一樣放在 updates/<id>/，但官網不讀這個欄位（首頁橫幅、輪播與專題頁都不會出現），視窗裡也不放官網連結
+for (const n of NEWS) if (n && n.gfeature && !n.feature) { n.feature = n.gfeature; n.gonly = true }
 const NKEY = BETA ? 'newsB' : 'news'
 const newsUnread = () => !!NEWS[0] && save[NKEY] !== NEWS[0].v
 // 公告分級（tier）：major 大型改版（可以有改版專題 feature、可以跳出 popup）｜update 一般更新｜fix 維護與修正；舊公告沒有 tier 就不顯示標籤
@@ -14832,7 +14834,7 @@ ${F.sections ? secs : `<h3>九條道路</h3><div class="alines">${chips}</div>
 <h3>出征配置</h3><p class="alead">${esc(P.lead)}</p><ul class="apts">${pts}</ul>
 <h3>成長與自由</h3><ul class="apts">${grow}</ul>`}
 <ul class="anote">${(F.notes || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div></div>
-<div class="afoot"><a class="btn alink" href="${site}" target="_blank" rel="noopener">看完整改版專題 ↗</a><button type="button" class="btn aclose">開始冒險</button></div></div>`
+<div class="afoot">${n.gonly ? '' : `<a class="btn alink" href="${site}" target="_blank" rel="noopener">看完整改版專題 ↗</a>`}<button type="button" class="btn aclose">開始冒險</button></div></div>`
     document.body.appendChild(el)
     if (F.sections) { // 副本型專題：每支影片點了才載入（靜音、可暫停）
         el.querySelectorAll('.amedia video').forEach((v) => { const pb = v.parentElement.querySelector('.aplay')

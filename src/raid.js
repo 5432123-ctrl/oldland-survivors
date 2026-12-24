@@ -62,7 +62,7 @@ window.OLRaid = function (E) {
     // ── BOSS 資料。新的團本 BOSS：在這裡加一筆（伺服器 game_config 'raid'.boss 要有同名的設定），戰鬥流程寫在 sim* 裡依 B.D 取數值
     const BOSSES = {
         gobking: {
-            name: '哥布林王', title: '王座討伐戰', tag: '2–4 人・限時 8 分鐘・三階段',
+            name: '哥布林王', title: '王座討伐戰', tag: '2–4 人・限時 8 分鐘・三階段', chap: '第一章',
             lore: '邊境的哥布林王帶著牠的王座回來了。一個人砍不倒牠——牠會越打越巨大，只有彼此配合的隊伍能在時限內取下首級。',
             tips: ['藍圈「集合分攤」：全隊站進藍圈一起承擔', '鎖鏈「束縛」：靠近被鎖住的隊友替他解開', '紫圈「分散」：彼此拉開距離', '符文石：每人各站一塊，同時站滿才能打斷王的咆哮', '全隊共用 8 次倒地額度，用完就失敗；時限一到王會進入最終狂暴，全場秒殺'],
             R: 640, R3: 500, sc: [1, 1, 1.45, 2], phHp: [0, 0.78, 0.42],
@@ -82,7 +82,7 @@ window.OLRaid = function (E) {
         // 不放大體型（sc 全程 1）；階段的壓力來自型態轉換（巫妖之軀 → 離魂的冥魂 → 永夜死神）、永夜（黑暗）、魂秤、冥河漲潮與四盞魂燈。
         // kit：這隻王的戰鬥流程走 LK（本檔後段「第二章團本」），共用的集結、選卡、階段轉換、倒地救援、最終狂暴與結算照舊。
         lichlord: {
-            kit: 'lich', name: '巫妖王', title: '永夜聖所', tag: '2–4 人・限時 9 分鐘・三型態', chap: '第二章', set: 'raid2', ground: 'raid2Ground', spr: 'lich', loot: 'c_', lootName: '亡骨墓穴', bgm: 'boss',
+            kit: 'lich', name: '巫妖王', title: '永夜聖所', tag: '2–4 人・限時 9 分鐘・三型態', chap: '第二章', set: 'raid2', ground: 'raid2Ground', spr: 'lich', hh: 192, hw: 187, // hh／hw：入口宣傳圖用（巫妖王站立圖的高與寬 × 圖的縮放 1.05） loot: 'c_', lootName: '亡骨墓穴', bgm: 'boss',
             lore: '亡骨墓穴最深處的聖所裡，巫妖王把自己的靈魂鎖進永夜。凡人的刀劍碰不到幽體——只有那盞被牠奪走的魂燈，能把牠照回現世。',
             tips: ['撿起魂燈：燈光照到巫妖王才能造成完整傷害；提燈的人會被魂火灼燒，燈會落地，換隊友接手', '噬魂：遊魂飄向巫妖王——用燈光淨化，或用身體擋下（會受傷）', '魂秤（第二型態）：「明」站進燈光、「暗」離開燈光，全員站對才能擊落冥魂', '第三型態：冥河會淹沒戰場的一角；提燈點亮祭壇的魂燈能鎮住冥河。亮著的祭壇要有隊友守在旁邊才不會熄——四盞同時亮起就能重創死神', '永夜降臨時，只有魂燈與點亮的祭壇旁是安全的', '全隊共用 8 次倒地額度，用完就失敗；時限一到巫妖王會吞沒整座聖所'],
             R: 620, R3: 620, sc: [1, 1, 1, 1], otSc: 1, r0: 30, phHp: [0, 0.72, 0.38],
@@ -292,7 +292,10 @@ window.OLRaid = function (E) {
         if (g0 && g0.width) { c.globalAlpha = 0.55; const s = 0.5; for (let x = 0; x < W; x += g0.width * s) for (let y = 0; y < H; y += g0.height * s) c.drawImage(g0, x, y, g0.width * s, g0.height * s); c.globalAlpha = 1 }
         else { c.fillStyle = '#1a0f0a'; c.fillRect(0, 0, W, H) }
         const vg = c.createRadialGradient(W / 2, H * 0.62, 10, W / 2, H * 0.62, Math.max(W, H) * 0.75); vg.addColorStop(0, lock ? 'rgba(40,40,50,0.1)' : lk ? 'rgba(30,120,110,0.26)' : 'rgba(150,40,15,0.30)'); vg.addColorStop(1, lk ? 'rgba(2,4,8,0.94)' : 'rgba(5,3,2,0.92)'); c.fillStyle = vg; c.fillRect(0, 0, W, H)
-        const kx = sm ? W * 0.78 : W / 2, ky = H * (sm ? 1.18 : 0.94), ks = (sm ? H * 1.9 : H * 1.45) / 200
+        let kx = sm ? W * 0.78 : W / 2, ky = H * (sm ? 1.18 : 0.94), ks = (sm ? H * 1.9 : H * 1.45) / 200
+        // 第二章（HD.hh＝王的圖從腳底到頭頂的高度，已含圖的縮放）：整隻王要完整放進宣傳圖——高度佔 88%、腳踩在底邊上方；寬度不夠（直式手機的窄圖）時再縮。
+        //   隊伍裡的窄條（sm）：只露出上半身，頭頂留 4px，不會被切掉
+        if (HD.hh) { if (sm) { ks = H / (HD.hh * 0.57); ky = 4 + HD.hh * ks } else { ks = Math.min(H * 0.88 / HD.hh, W * 0.5 / (HD.hw || HD.hh)); ky = H * 0.97 } }
         const br = E.img(lk ? 'r2_brazier' : 'rp_brazier')
         if (!sm) for (const bx of [W * 0.13, W * 0.87]) { // 兩邊的火盆（第二章：祭壇上的魂火）
             const bs = H / 230, fl = 0.75 + 0.25 * Math.sin(t * 9 + bx) * Math.sin(t * 5.3)
@@ -300,10 +303,10 @@ window.OLRaid = function (E) {
             if (br && br.width) { if (lk) c.drawImage(br, bx - 46 * bs, H * 0.99 - 127 * bs, 92 * bs, 127 * bs); else c.drawImage(br, bx - 56 * bs, H * 0.97 - 128 * bs * 0.9, 112 * bs, 128 * bs) }
         }
         // 王腳下的光
-        c.fillStyle = lock ? 'rgba(0,0,0,0.4)' : lk ? `rgba(70,255,210,${0.13 + 0.05 * Math.sin(t * 2)})` : `rgba(255,70,30,${0.16 + 0.05 * Math.sin(t * 2)})`; c.beginPath(); c.ellipse(kx, ky - 4, 60 * ks * 1.4, 22 * ks * 1.4, 0, 0, TAU); c.fill()
+        c.fillStyle = lock ? 'rgba(0,0,0,0.4)' : lk ? `rgba(70,255,210,${0.13 + 0.05 * Math.sin(t * 2)})` : `rgba(255,70,30,${0.16 + 0.05 * Math.sin(t * 2)})`; c.beginPath(); c.ellipse(kx, ky - 4, 60 * ks * (HD.hh ? 1.1 : 1.4), 22 * ks * (HD.hh ? 1.1 : 1.4), 0, 0, TAU); c.fill()
         if (lock) c.filter = 'grayscale(1) brightness(0.45)'
         const hs = HD.spr || 'king', n = E.nfOf(hs, 'idle') || 1
-        E.sprTo(c, hs, 'idle', 0, Math.floor(t * n * 0.9) % n, kx, ky, lk ? ks * 0.92 : ks)
+        E.sprTo(c, hs, 'idle', 0, Math.floor(t * n * 0.9) % n, kx, ky, ks)
         c.filter = 'none'
         if (!lock) { // 往上飄的餘燼
             c.globalCompositeOperation = 'lighter'

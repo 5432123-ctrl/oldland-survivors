@@ -26,7 +26,7 @@ const leave = async (us, cl = BETA) => { for (const u of us) await call(u, 'raid
 
 const cfg = (await one(`select v from public.game_config where k = 'raid'`)).v
 ok(cfg.boss.lichlord && cfg.boss.lichlord.on.prod === 'off' && cfg.boss.lichlord.on.beta === 'tester', '設定：boss.lichlord 存在，正式站 off、Beta 測試者', cfg.boss.lichlord)
-ok(cfg.boss.lichlord.pq[5] === 0 && cfg.boss.lichlord.dg === 'crypt' && cfg.boss.lichlord.need.dg === 'crypt', '設定：掉落池＝亡骨墓穴終局王、金裝機率 0、入場資格＝亡骨墓穴地獄')
+ok(cfg.boss.lichlord.pq[5] === 0 && JSON.stringify(cfg.boss.lichlord.pq) === '[0,0,80,10,3,0]' && JSON.stringify(cfg.boss.gobking.pq) === '[0,0,50,6,1,0]' && cfg.boss.lichlord.dg === 'crypt' && cfg.boss.lichlord.need.dg === 'crypt', '設定：掉落池＝亡骨墓穴終局王、金裝機率 0、入場資格＝亡骨墓穴地獄')
 ok(!cfg.boss.gobking.on, '第一章哥布林王沒有自己的開關（跟著團本總開關）')
 
 const A = await mk('ra'), B = await mk('rb'), G = await mk('rg', 'tester', ['goblin']), P = await mk('rp', 'player')
@@ -76,9 +76,9 @@ ok((fa.items || []).every((k) => /^c_/.test(k)) && (fin.items || []).every((k) =
 ok(fa.test === true, 'Beta：掉落只作展示', fa.test)
 const wkA = await one(`select free, paid from public.raid_week where user_id = $1 and env = 'beta' and wk = public._raid_wk()`, [A]); ok(wkA && wkA.free === 1, '每週次數和其他團本共用（用掉 1 次免費）', wkA)
 // 掉落池抽樣：1000 次只會出藍／紫／紅
-{ const q = await one(`with c as (select public._cfg() as lc), g as (select public._gear_g2(c.lc -> 'dg' -> 'crypt', c.lc) as d, c.lc from c), r as (select public._gear_pick(g.d -> 'lord', g.d -> 'all', '[0,0,50,8,1.5,0]'::jsonb, g.lc, 'knight') as k, g.lc from g, generate_series(1, 1500))
+{ const q = await one(`with c as (select public._cfg() as lc), g as (select public._gear_g2(c.lc -> 'dg' -> 'crypt', c.lc) as d, c.lc from c), r as (select public._gear_pick(g.d -> 'lord', g.d -> 'all', '[0,0,80,10,3,0]'::jsonb, g.lc, 'knight') as k, g.lc from g, generate_series(1, 1500))
     select count(*) filter (where k is not null) as hit, count(*) filter (where k is not null and k !~ '^c_') as bad, min((lc -> 'items' -> k ->> 'q')::integer) as qmin, max((lc -> 'items' -> k ->> 'q')::integer) as qmax, count(*) filter (where (lc -> 'items' -> k ->> 'q')::integer = 4) as red from r`).catch((e) => ({ err: String(e) }))
-  ok(q && !q.err && +q.bad === 0 && +q.qmin >= 2 && +q.qmax <= 4 && +q.hit > 750 && +q.hit < 1050, '掉落抽樣 1500 次：約六成掉裝、只有藍／紫／紅、沒有金裝', q) }
+  ok(q && !q.err && +q.bad === 0 && +q.qmin >= 2 && +q.qmax <= 4 && +q.hit > 1320 && +q.hit < 1460 && +q.red > 15 && +q.red < 90, '掉落抽樣 1500 次：約九成三掉裝（紅約 3%）、只有藍／紫／紅、沒有金裝', q) }
 // 更新檔與還原檔：可重複執行
 const P1 = fs.readFileSync(new URL('../supabase/patch-raid2.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), P0 = fs.readFileSync(new URL('../supabase/patch-raid2-rollback.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const run = async (sql) => { try { await db.exec(sql); return '' } catch (e) { return String(e.message || e) } }
@@ -88,4 +88,22 @@ r = await call(A, 'raid_create', { p_boss: 'lichlord', p_pub: false }); ok(!r.ok
 ok(!(await run(P1)), '更新檔可以執行'); ok(!(await run(P1)), '更新檔可以重複執行')
 r = await call(A, 'raid_state'); ok(r.ok && r.cfg.boss.lichlord, '重新套用後：巫妖王回來了')
 r = await call(A, '_raid_bon', { p_uid: A, p_boss: 'lichlord' }); ok(r._err, '重新套用後 _raid_bon 仍不對外', r)
+// 正式開放（release-raid2.sql）與還原
+{ const R1 = fs.readFileSync(new URL('../supabase/release-raid2.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), R0 = fs.readFileSync(new URL('../supabase/release-raid2-rollback.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const PR = 'prod.349.0'
+  await cfgSet('{on}', { prod: 'all', beta: 'tester' }); await cfgSet('{boss,lichlord,pq}', [0, 0, 50, 8, 1.5, 0])
+  r = await call(P, 'raid_state', {}, PR); ok(r.ok && !r.cfg.boss.lichlord && r.cfg.boss.gobking, '開放前：正式站一般玩家只看得到哥布林王', r.cfg && Object.keys(r.cfg.boss))
+  ok(!(await run(R1)), '發布檔可以執行'); ok(!(await run(R1)), '發布檔可以重複執行')
+  const c2 = (await one(`select v from public.game_config where k = 'raid'`)).v
+  ok(c2.boss.lichlord.on.prod === 'all' && c2.boss.lichlord.on.beta === 'tester' && JSON.stringify(c2.boss.lichlord.pq) === '[0,0,80,10,3,0]' && c2.cv.prod === 349 && JSON.stringify(c2.boss.gobking.pq) === '[0,0,50,6,1,0]' && !c2.boss.gobking.on, '發布後的設定：巫妖王正式站 all、掉落 80／10／3、最低版本 349；哥布林王不變', c2.cv)
+  r = await call(P, 'raid_state', {}, PR); ok(r.ok && r.cfg.boss.lichlord && r.unl.lichlord === true && r.unl.gobking === true, '發布後：正式站一般玩家（通關亡骨墓穴地獄）看得到並已解鎖兩個團本', r.unl)
+  r = await call(P, 'raid_state', {}, 'prod.348.0'); ok(!r.ok || r.reason === 'old' || (r.cfg && r.cfg.cv > 348) || r.old, '舊版頁面（348）會被要求更新', { ok: r.ok, reason: r.reason })
+  r = await call(P, 'raid_create', { p_boss: 'lichlord', p_pub: false }, PR); ok(r.ok && r.room.boss === 'lichlord', '正式站一般玩家可以建立巫妖王隊伍', r); await leave([P], PR)
+  r = await call(P, 'raid_create', { p_boss: 'gobking', p_pub: false }, PR); ok(r.ok && r.room.boss === 'gobking', '正式站一般玩家可以建立哥布林王隊伍', r); await leave([P], PR)
+  const P2 = await mk('rq', 'player', ['goblin'])
+  r = await call(P2, 'raid_create', { p_boss: 'lichlord', p_pub: false }, PR); ok(!r.ok && r.reason === 'need', '沒通關亡骨墓穴地獄：不能建立巫妖王隊伍', r)
+  ok(!(await run(R0)), '發布還原檔可以執行'); ok(!(await run(R0)), '發布還原檔可以重複執行')
+  r = await call(P, 'raid_state', {}, PR); ok(r.ok && !r.cfg.boss.lichlord && r.cfg.boss.gobking, '還原後：正式站看不到巫妖王、哥布林王照常', r.cfg && Object.keys(r.cfg.boss))
+  r = await call(A, 'raid_state'); ok(r.ok && r.cfg.boss.lichlord, '還原後：Beta 測試者仍看得到巫妖王')
+  ok(!(await run(R1)), '還原後可以重新發布') }
 console.log(`\n${n - fails}/${n} 通過`); process.exit(fails ? 1 : 0)
