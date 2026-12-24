@@ -4126,7 +4126,12 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     const cr = st.crit + (G.focC || 0) + (p.gold > 0 ? G.goldCrit || 0 : 0) + (kit && kit.critC ? kit.critC(e) : 0), crit = G.sureCrit || (cr > 0 && Math.random() < cr) // 暴擊：傷害 ×1.5（裝備的暴擊傷害再往上加）；focC：弓手專注帶來的暴擊率
     dmg = Math.max(1, Math.round(dmg * st.might * rnd(0.9, 1.1) * (crit ? st.critd + (kit && kit.critD ? kit.critD(e) : 0) : 1))); G.hitCrit = crit ? 1 : 0 // 弓手二轉：暴擊率／暴擊傷害加成（鷹眼、精準、致命一擊）
     if (kit && kit.onHit) kit.onHit(e, dmg)
-    if (G.raid) { MPB().hit(e, dmg, crit, col); return } // 多人團本：傷害交給主控端結算
+    if (G.raid) { // 多人團本：傷害交給主控端結算
+        if (G.nf) { G.dmgE += dmg; if (e.elite || e.d.boss) G.dmgEB += dmg; e.ohT = G.t; e.ohD = dmg } // 魂魄附體：主人的輸出紀錄與「這一下普攻打中了」
+        MPB().hit(e, dmg, crit, col)
+        if (G.nf && e.smN > 0) { if (e.smT > G.t) { e.smN--; soulStrikeHit(e, dmg) } else e.smN = 0 }
+        return
+    }
     if (e.m) { if (e.gd) dmg = gkGuardHit(e, dmg); else if (e.bar) dmg = lkWardHit(e, dmg); e.m.dmT += dmg }
     if (e.d.guard && (kx || ky) && !(e.vuln > 0)) { const l = hyp(kx, ky) || 1; if ((kx * Math.cos(e.ga) + ky * Math.sin(e.ga)) / l < -0.34) { dmg = Math.max(1, Math.round(dmg * (1 - e.d.guard))); col = '#9fc8ff' } } // 皇家盾衛：從盾的正面打進來的傷害減半（繞到側面、背後，或範圍技的持續傷害不受影響）
     if (e.bnr > G.t) dmg = Math.max(1, Math.round(dmg * 0.8)) // 詛咒軍旗的光環：受到的傷害 −20%
@@ -4149,6 +4154,11 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
 function hitSoul(e, dmg, kx, ky, kb, col, raw) { // raw：普攻命中追加的靈魂傷害（由已經減傷過的普攻傷害換算，不再被敵人減一次；鎖血照舊）
     const st = G.st
     dmg = Math.max(1, Math.round(dmg * rnd(0.9, 1.1))) // 傷害已經照主人的實際輸出換算，不再乘主人的加成
+    if (G.raid) { // 多人團本：和玩家的傷害一樣記進累計傷害，由主控端結算（王的堅甲、虛弱、王甲照團本規則）
+        const S = G.nf && G.nf.c, bs = e.elite || e.d.boss; G.dmgE += dmg; if (bs) G.dmgEB += dmg
+        if (S) { S.dmg += dmg; S.dmgE += dmg; if (bs) S.dmgEB += dmg; if (e.d.boss) S.dmgB += dmg }
+        MPB().hit(e, dmg, 0, col); return
+    }
     if (e.m) { if (!raw) { if (e.gd) dmg = gkGuardHit(e, dmg); else if (e.bar) dmg = lkWardHit(e, dmg) } e.m.dmT += dmg }
     if (!raw && e.d.guard && (kx || ky) && !(e.vuln > 0)) { const l = hyp(kx, ky) || 1; if ((kx * Math.cos(e.ga) + ky * Math.sin(e.ga)) / l < -0.34) dmg = Math.max(1, Math.round(dmg * (1 - e.d.guard))) }
     if (!raw && e.bnr > G.t) dmg = Math.max(1, Math.round(dmg * 0.8))
@@ -11047,7 +11057,7 @@ function soulFollow(p, nf) {
 //   * 靈魂傷害＝這一下普攻實際打出的傷害 × 品質比例（已經是減傷後的值，不再乘主人的加成、也不再被敵人減傷一次）；
 //     魂技與共鳴＝主人平滑輸出 × 品質比例 × SOULC.sig（王與菁英、小怪分開算）。都不暴擊、不觸發主人的命中效果；擊殺算主人的。
 //   * 邏輯放在 update()（soulcTick）與普攻出手（soulStrike），不是畫的時候才算：自動狩獵的低耗能模式不畫圖，傷害照算。
-//   * 只有帶魂魄的單人副本與自動狩獵會有 G.nf；團本、世界王、競技場再擋一次。傳奇變身期間隱藏並暫停。村莊的小魂魄不變。
+//   * 帶魂魄的單人副本、自動狩獵與團本（raid_soul）會有 G.nf；世界王、競技場再擋一次。團本的傷害照團本的規則交給主控端結算（hitEnemy／hitSoul 的 G.raid 分支）。傳奇變身期間隱藏並暫停。村莊的小魂魄不變。
 // 比例是原型的暫定值（創辦人：傷害比例暫不定案）；其他魂魄還沒有附體資料，照舊飄在身邊。
 const SOULC_ON = BETA || DEV_HOST
 // ── 共用機制（所有會附體的魂魄都一樣；改這裡＝全部一起改）──
@@ -11082,7 +11092,7 @@ const SOULK = {
     fgiant: { spr: 'fgiant', hv: 206, sc: 1, moves: [{ name: '熔爐吐息', kind: 'line', cd: 9, s: 0.5, L: 340, W: 90, min: 2 }, { name: '熔岩噴發', kind: 'burst', cd: 15, s: 0.7, R: 135, min: 3, fxk: 'blast', fs: 0.8, fy: 20 }], reso: { name: '霜火融合', s: 1.2, R: 250, fxk: 'blast', fs: 1.4, fy: 34 } }
 }
 const soulcCfg = (k) => (SOULC_ON && !SOULC.off && SOULK[k] && soulQ(k) >= SOULC.minQ ? SOULK[k] : null) // 這隻魂魄會不會附體（介面說明也用這個）
-const soulcOf = (nf) => (nf && G && !G.raid && !G.pvp && !G.wb && !G.ghost ? soulcCfg(nf.k) : null)
+const soulcOf = (nf) => (nf && G && !G.pvp && !G.wb && !G.ghost ? soulcCfg(nf.k) : null) // 團本（2026-12-24 Beta）：伺服器 raid_soul 扣過招魂幡才會有 G.nf；世界 BOSS、競技場不帶魂魄
 const soulcPg = (C) => { const a = ATL[SPR[C.spr].split ? C.spr + '_idle' : C.spr]; return a ? a.g : '' } // 怪物原本的圖頁（待機與攻擊在同一組）
 // 入體儀式進行中：鎖定移動、攻擊、衝刺、變身（readMove／update／dash／tfStart 各自問這個）；儀式只在 soulcTick 有在跑的時候存在，不會卡住
 const SOUL_M0 = [0, 0, 0]
@@ -11172,7 +11182,7 @@ function soulcTick(dt) {
     let S = nf.c
     if (!S && !sprOk(C.spr) && G.t < 3) return // 怪物圖頁還在載：先等（最多 3 秒），載好才開始儀式
     if (!S) S = nf.c = { x: p.x, y: p.y, dir: p.dir & 7, at: 0, enT: 0, sw: 0, swT: 0, act: null, cd: [4, 7], ovN: G.ovN | 0, g: 1, dmg: 0, dmgB: 0, dmgE: 0, dmgEB: 0, n: [0, 0, 0, 0], dr: { k: 12, x: 0, y: 0 }, oB: G.dmgEB, oM: G.dmgE - G.dmgEB, dB: 0, dM: 0, uB: 0, uM: 0, tB: -9, tM: -9, rs: 0, pct: SOULC.pct[q] }
-    if (!S.rs) { S.rs = 1; S.dB = S.dM = (18 + 2.2 * p.pl) * SOULC.K * 4; if (!sprOk(C.spr)) { S.enT = SOULC.rite.t; S.rs = 3 } else if (!LOWP.q) { sfx('soul-0', 0.55, 0); tone(196, 1.05, 'sine', 0.045, 420); tone(392, 1.0, 'triangle', 0.025, 500, 0.12) } } // 儀式開始：魂魄環繞的上升音（圖一直沒載好就不演、也不鎖操作）；開場還沒有輸出紀錄，先用戰場等級估一個起點
+    if (!S.rs) { S.rs = 1; S.dB = S.dM = (18 + 2.2 * p.pl) * SOULC.K * 4; if (nf.skip || !sprOk(C.spr)) { S.enT = SOULC.rite.t; S.rs = 3 } else if (!LOWP.q) { sfx('soul-0', 0.55, 0); tone(196, 1.05, 'sine', 0.045, 420); tone(392, 1.0, 'triangle', 0.025, 500, 0.12) } } // 儀式開始：魂魄環繞的上升音（圖一直沒載好就不演、也不鎖操作）；開場還沒有輸出紀錄，先用戰場等級估一個起點
     { // 主人的平滑輸出（升降同速才不會高估）；主人沒在打這一類敵人的空檔不往下掉
         const it = Math.max(dt, 1e-3), f = Math.min(1, dt / SOULC.tau), oB = G.dmgEB - S.dmgEB, oM = G.dmgE - S.dmgE - oB, rB = (oB - S.oB) / it, rM = (oM - S.oM) / it; S.oB = oB; S.oM = oM
         if (rB > 0) S.tB = G.t; if (rM > 0) S.tM = G.t
@@ -11225,6 +11235,57 @@ function soulcWatch(dt) {
     if (a.st === 0) { S.g = 1 + (Z.grow - 1) * Math.min(1, (a.t / Z.wind) * 1.6); if (a.t >= Z.wind) { a.st = 1; a.t = 0 } }
     else { S.g = 1 + (Z.grow - 1) * clamp(1 - a.t / Z.rec, 0, 1); if (a.t >= Z.rec) { S.act = null; S.g = 1 } }
 }
+// ── 團本隊友的魂魄（2026-12-24 Beta；只演畫面，不算任何傷害）──
+//   自己的狀態跟著原本的位置封包送出（soulPub → a[15]＝[魂魄編號, 入體儀式進度（百分之一秒；-1＝這隻不附體，飄在身邊）, 能量技施放中]），不另外送封包。
+//   隊友端：儀式照進度對時、對方普攻時靈體跟著揮擊、對方施放能量技時共鳴放大；魂技與共鳴的特效走原本的隊友特效串流（設定「其他玩家技能特效」照常管）。
+//   白、綠、藍的魂魄不附體：和單人副本一樣飄在隊友身邊。
+const RSOUL_ON = SOULC_ON
+const soulPub = () => { const nf = G && G.nf; if (!nf || G.tf) return 0; const i = FORMK.indexOf(nf.k); if (i < 0) return 0; const S = nf.c; return [i, soulcOf(nf) ? (S ? Math.min(Math.round(SOULC.rite.t * 100), Math.round(S.enT * 100)) : 0) : -1, G.ovT > 0 ? 1 : 0] }
+function soulMateSet(m, a) {
+    const k = Array.isArray(a) ? FORMK[a[0] | 0] : '', F = k && FORMS[k]
+    if (!F || !F.perm || SOUL_ROW[k] == null) { m.sk = ''; m.sc = null; return }
+    if (m.sk !== k) { m.sk = k; m.sc = null; m.snf = { k }; soulLoad(); const C = soulcCfg(k), g = C ? soulcPg(C) : ''; if (g && !PG[g]) need([g], true) }
+    m.scw = typeof a[1] === 'number' && a[1] >= 0; m.sen = m.scw ? clamp(a[1] / 100, 0, SOULC.rite.t) : -1; m.sov = !!a[2]
+}
+function soulMateTick(m, dt) {
+    const C = m.sk && m.scw ? soulcCfg(m.sk) : null; if (!C) { m.sc = null; return }
+    if (!sprOk(C.spr)) return
+    const R = SOULC.rite, Z = SOULC.reso
+    let S = m.sc; if (!S) S = m.sc = { dir: m.dir & 7, at: 0, enT: Math.max(0, m.sen), sw: 0, swT: 0, act: null, g: 1, dr: { k: 12, x: 0, y: 0 }, ov: m.sov, s0: m.sen > 0.4 }
+    S.at += dt
+    if (m.down) { S.act = null; S.g = 1; S.sw = 0; S.ov = m.sov; return }
+    if (m.sen >= 0) { if (m.sen >= R.t || Math.abs(m.sen - S.enT) > 0.3) S.enT = m.sen; m.sen = -1 } // 跟對方的儀式進度對時（差太多才修正，平常自己往前走）
+    if (S.enT < R.t) S.enT += dt
+    if (!S.s0) { S.s0 = true; sfx('soul-0', 0.28, 0) }
+    if (S.sw > 0) { S.sw -= dt; S.swT += dt } else if (!S.act) S.dir = m.dir & 7
+    if (S.enT >= R.t && m.atk) { if (S.sw <= 0) S.swT = 0; S.sw = SOULC.sw }
+    if (m.sov && !S.ov && S.enT >= R.t) { S.act = { t: 0, st: 0 }; S.dir = m.dir & 7 } S.ov = m.sov
+    const a = S.act; if (!a) return
+    a.t += dt
+    if (a.st === 0) { S.g = 1 + (Z.grow - 1) * Math.min(1, (a.t / Z.wind) * 1.6); if (a.t >= Z.wind) { a.st = 1; a.t = 0 } }
+    else { S.g = 1 + (Z.grow - 1) * clamp(1 - a.t / Z.rec, 0, 1); if (a.t >= Z.rec) { S.act = null; S.g = 1 } }
+}
+function soulMateDraw(m) { // render 的地面層呼叫（和自己的靈體同一層：怒招的演出、敵人、角色都在它上面）
+    if (!m.sk || m.down) return
+    const C = m.scw ? soulcCfg(m.sk) : null
+    if (C && m.sc && sprOk(C.spr)) return soulcDrawAt(m.sk, m.sc, m, QL.lite || OFX.m !== 'full')
+    if (!C && m.snf) soulFollow(m, m.snf)
+}
+// 進團本時帶哪一隻魂魄（等待室顯示用；沒有選、沒收服、功能沒開 → null）
+const raidSoulPick = () => { if (!RSOUL_ON || !TFC || !TFS.on || !lootSrv()) return null; const k = tfPickGet(); return k && tfHas(k) ? { k, name: FORMS[k].name, sc: tfScrolls(), brief: soulcBrief(k) } : null }
+// 進場：向伺服器登記這一場帶的魂魄並扣 1 張招魂幡（raid_soul；同一場重送不會再扣）。k 空＝重返戰場時查回這一場原本帶的。回傳 { k 魂魄｜'', why 失敗原因 }
+async function raidSoul(room, k) {
+    if (!RSOUL_ON || !OLA || !TFS.on) return { k: '', why: '' }
+    let r = null
+    for (let a = 0; a < 3; a++) {
+        r = await tfCall('raid_soul', { p_room: room, p_form: k || null })
+        if (r.ok || !['net', 'offline', 'stale'].includes(r.reason)) break
+        if (r.reason === 'stale') ACCT.dirty = true // 同 tfEnter：先把手上的存檔送一次再試
+        await fgWait(700)
+    }
+    const got = r && r.ok && typeof r.tf === 'string' && FORMS[r.tf] && FORMS[r.tf].perm ? r.tf : ''
+    return { k: got, why: got || !k ? '' : (r && r.reason) || 'net' }
+}
 // ── 魂魄資訊介面用：附體能力的說明（數字全部從上面的設定算出來，改設定＝說明跟著變）──
 const soulcNum = (v) => String(Math.round(v * 100) / 100)
 function soulcInfo(k) {
@@ -11244,13 +11305,13 @@ function soulcInfoHtml(k) {
         + I.moves.map((m) => row('魂技', `<i>${m.name}</i>　冷卻 ${m.cd} 秒，普攻時自動發動｜${m.what}｜你 <i>${m.sec}</i> 秒的輸出${m.solo ? '（單一目標 2 倍）' : ''}`)).join('')
         + row('共鳴', `<i>${I.reso.name}</i>　施放能量技時發動（沒有另外的冷卻）｜周圍的敵人｜你 <i>${I.reso.sec}</i> 秒的輸出`)
         + row('備註', `魂技與共鳴打一般怪物為 ${I.mob}%；靈魂傷害不會暴擊`)
-        + row('適用', '單人副本、自動狩獵（團隊副本、世界 BOSS、競技場不發動）')
+        + row('適用', '單人副本、自動狩獵、團隊副本（世界 BOSS、競技場不發動）')
         + '</div>'
 }
 const soulcBrief = (k) => { const I = soulcInfo(k); return I ? `附體：普攻追加 ${I.hit}% 靈魂傷害・共鳴「${I.reso.name}」` : '' }
 // 入體儀式的演出（全部畫在玩家本體後面；位置都由儀式時間算出來，不建立任何物件）：
 //   地面魂陣 → 小魂魄環繞靠近 → 靈魂粒子往胸口聚集 → 融入（胸口亮起）→ 能量震波＋光柱。規格看 SOULC.rite.q[品質]
-function soulRiteDraw(S, q, p, u, lite) {
+function soulRiteDraw(k, S, q, p, u, lite) {
     const R = SOULC.rite, Q = R.q[q], col = SOUL_QC[q], m = R.merge, ez = (v) => v * v * (3 - 2 * v), x = p.x, gy = p.y + 2, cy = p.y - 30, t = S.enT, c = ctx
     c.save(); c.globalCompositeOperation = 'lighter'
     { // 地面魂陣：兩圈（外圈實線、內圈旋轉的虛線）
@@ -11274,7 +11335,7 @@ function soulRiteDraw(S, q, p, u, lite) {
     if (u < m && SOUL.ok) { // 小魂魄（村莊那一隻）環繞著靠近、縮進胸口
         const s = ez(u / m), an = s * TAU * R.turns + 0.6, r = 82 * Math.pow(1 - s, 0.85), fx = x + Math.cos(an) * r, fy = p.y - 20 - 12 * s + Math.sin(an) * r * 0.42
         if (!lite) soulGlow(ctx, q, fx, fy - 14, 34, 34, 0.75)
-        soulFig(ctx, G.nf.k, fx, fy, G.t + 1.7, 1.25 - 0.75 * s, 0.95, Math.cos(an) < 0, lite)
+        soulFig(ctx, k, fx, fy, G.t + 1.7, 1.25 - 0.75 * s, 0.95, Math.cos(an) < 0, lite)
     }
     if (u >= m) { // 融入之後：白光、能量震波、光柱
         const w = (u - m) / (1 - m); c.save(); c.globalCompositeOperation = 'lighter'
@@ -11286,9 +11347,11 @@ function soulRiteDraw(S, q, p, u, lite) {
     }
 }
 // 畫附體的靈體（render 的地面層呼叫，在所有地面特效之前：怒招的大型演出、敵人、玩家、預警外框都在它上面）。開場先演入體儀式（soulRiteDraw）
-function soulcDraw() {
-    const nf = G.nf, S = nf.c, C = SOULK[nf.k], B = SOULC.body, q = soulQ(nf.k), sp = SPR[C.spr], p = G.p, lite = QL.lite, R = SOULC.rite, u = S.enT / R.t, ez = (v) => v * v * (3 - 2 * v)
-    if (u < 1) { soulRiteDraw(S, q, p, u, lite); if (u < R.merge) return } // 入體儀式：融入之前只有小魂魄與粒子，之後大靈體從背後浮現
+const soulcDraw = () => soulcDrawAt(G.nf.k, G.nf.c, G.p, QL.lite)
+// k 魂魄、S 附體狀態、p 被附體的角色（自己＝G.p；團本的隊友＝raid.js 的 mate，只用到 x／y）
+function soulcDrawAt(k, S, p, lite) {
+    const C = SOULK[k], B = SOULC.body, q = soulQ(k), sp = SPR[C.spr], R = SOULC.rite, u = S.enT / R.t, ez = (v) => v * v * (3 - 2 * v)
+    if (u < 1) { soulRiteDraw(k, S, q, p, u, lite); if (u < R.merge) return } // 入體儀式：融入之前只有小魂魄與粒子，之後大靈體從背後浮現
     const ap = u >= 1 ? 1 : ez((u - R.merge) / (1 - R.merge)), a = S.act, sc = C.sc * S.g * (0.6 + 0.4 * ap), h = C.hv * sc, x = p.x
     const cut = p.y - B.up - (a ? (S.g - 1) * 40 : 0) - Math.sin(G.t * 2.1) * 2.5 + (1 - ap) * 34, y = cut + h * B.waist // cut：靈體的腰線（這條線以下淡出）；y：圖的腳底
     const na = nfOf(C.spr, 'attack'); let act = 'idle', fr = 0
@@ -11481,9 +11544,9 @@ async function tfEnter(D, dfi, k) {
     return r
 }
 // 這一場開始：魂魄入體（runBegin 呼叫，伺服器已經開好場）
-function nfBegin(k) {
+function nfBegin(k, late) { // late：中途重返戰場（團本）——不再演入體儀式
     const F = FORMS[k]; if (!F || !F.perm || !G || G.ghost) return
-    G.nf = { k, F, hpx: Math.round(G.p.maxHp * (F.hp - 1)), hpOn: false }
+    G.nf = { k, F, hpx: Math.round(G.p.maxHp * (F.hp - 1)), hpOn: false, skip: late ? 1 : 0 }
     nfHp(true); G.p.hp = G.p.maxHp; calcStats(); soulLoad()
     soulcLoad(k) // 魂魄戰鬥原型：怪物原本的圖頁（霸王的跟著哥布林素材常駐，通常已經在）
 }
@@ -16626,7 +16689,7 @@ function startGame(dgi, dfi) {
     if (G.raid) return // 多人團本：音樂與提示由 raid.js 處理
     playBgm(dgBgm('battle')); banner(G.df.intro); rsEnterNote(); Q.emit('run:start'); advFirst()
 }
-// 多人團本進場（raid.js 呼叫）：不經過單人出征的流程（不開單人場次、不帶魂魄、不計單人紀錄）
+// 多人團本進場（raid.js 呼叫）：不經過單人出征的流程（不開單人場次、不計單人紀錄；魂魄由 raid.js 進場時另外向伺服器登記——raid_soul）
 function raidGo() { startGame.raid = true; try { startGame(0, 0) } finally { startGame.raid = false } return !!(G && G.raid) }
 function wbGo() { if (RAID) RAID.solo(); if (HUNT && HUNT.on && HUNT.on()) return false; startGame.raid = true; try { startGame(0, 0) } finally { startGame.raid = false } return !!(G && G.wb) } // 世界 BOSS 進場（wb.js 呼叫；素材由 wb.js 先載好）
 function toMenu() { if (WBOSS) WBOSS.stop(); if (RAID) RAID.stop(); if (window.OL_VOICE) window.OL_VOICE.leave('menu'); v101Leave(); show('#depot', false); show('#gshop', false); if (state === 'create') { ritEnd(); show('#create', false); G = null; resize() } state = 'menu'; setAtmos(null); netStop(); joyStop(); acctUI(); show('#town', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); refreshMenu(); playBgm('menu') }
@@ -19241,6 +19304,7 @@ function render() {
     fxGroundDraw()
     if (G.bc === 'mage' && !G.C.ult && G.ovT > 0) { ctx.globalAlpha = Math.min(1, G.ovT) * 0.85; drawFx('circle', G.t * 12 % 12, p.x, p.y - 2, 1.15, 0.62); ctx.globalAlpha = 1 }
     if (G.bc === 'swordsman' && G.C.ult) skGround(L, T, z) // 武士二轉：能量技與「滅」的世界轉暗（地面）、殺氣的地面光
+    if (G.raid && !G.wb && RAID && RAID.souls) RAID.souls() // 團本隊友的魂魄（和自己的靈體同一層）
     if (G.nf && !G.tf && !p.dead && soulcVis()) soulcDraw() // 附體的靈體：畫在地面層、所有地面特效之前——怒招的大型演出（修羅法相、闇騎士血月…）、敵人、預警外框都在它上面
     for (const f of G.fx) if (f.type === 'spr' && f.g) drawSprFx(f)
     baGround()
@@ -22780,6 +22844,7 @@ async function raidEndRpc(args) { // 結算：先把待上傳的進度送出；�
 if (window.OLRaid) RAID = window.OLRaid({
     $, clamp, rnd, hash, fmtTime, dirOf, nfOf, drawSpr, sprOf, heroG, want, img, show, banner, tone, sfx, playBgm, addNum, sprFx, tgAdd, hurtPlayer, spawnEnemy, dropAdd, rareSfx, calcStats, updateSlots,
     rollChoices, cardEl, cardApply, loadSet, need, raidGo, icoPos,
+    nfBegin, raidSoul, soulPick: raidSoulPick, soulPub, soulMateSet, soulMateTick, soulMateDraw, soulWhy: (w) => TF_WHY[w] || TF_WHY.net, // 團本帶魂魄（2026-12-24 Beta）
     sprTo: (c, key, act, dir, frame, x, y, scale = 1) => { const d = SPR[key]; if (!d) return false; const k = d.split ? key + '_' + act : key, a = ATL[k], s = d.s * scale; if (!a) return false; return blit(c, k, ((d.split ? 0 : ROW[act]) + dir) * a.cols + frame, x - d.ax * s, y - d.ay * s, s) }, // 團本入口：把角色／BOSS 畫到別的畫布
     dgName: (id, df) => { const D = DUNGEONS.find((x) => x.id === id); return (D ? D.name : id) + '・' + (DFN3[df] || '') }, enterTown, chatLine, partyIn: (m) => socIn(m, 'p'), initAudio, hideTip, joyStop, bcSend, noFn, isTester, BETA, FONT, CLSK, CLASSES, ITEMS, RARITY, FXD, ctx, esc: fgEsc, endRpc: raidEndRpc,
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), peek: (n) => cvOpen(n), clean: (t) => cleanText(t, 20), blocked: (v) => socBlocked(v),
