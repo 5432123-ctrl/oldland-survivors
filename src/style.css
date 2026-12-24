@@ -1732,7 +1732,7 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #bossbar.raid #bossSt { display: inline-block; vertical-align: middle; margin: 0 0 3px 8px; padding: 1px 8px; font-size: 12px; font-weight: bold; line-height: 17px; border-radius: 3px; border: 1px solid #8a96a3; background: #0b0d10c0; color: #d4dbe2; white-space: nowrap; }
 #bossSt.vu { color: #05262e; background: linear-gradient(#d6f8ff, #5fd6f2); border-color: #effcff; animation: bstv .45s ease-in-out infinite alternate; }
 #bossSt.arm, #bossSt.gt { color: #eef1f4; background: #3a4450e0; border-color: #aab4c0; }
-#bossSt.ot { color: #fff; background: #a01010e0; border-color: #ff7a6a; } #bossSt.idle { color: #cfc4a8; border-color: #6f6650; }
+#bossSt.ot { color: #fff; background: #a01010e0; border-color: #ff7a6a; } #bossSt.idle { color: #cfc4a8; border-color: #6f6650; } #bossSt.sf { color: #2a1c00; background: linear-gradient(#fff3c4, #f0b63c); border-color: #fff6d8; animation: bstv .5s ease-in-out infinite alternate; }
 #bossbar.raid .track { position: relative; height: 18px; overflow: hidden; transition: border-color .2s, box-shadow .2s; }
 #bossbar.raid #bossfill { position: relative; z-index: 1; }
 #bossbar.raid #bossLag { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #ffe6a8; opacity: .7; transition: width .6s ease-in .3s; }
@@ -1757,6 +1757,7 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidDn.low { color: #ff5a3a; animation: rdnp 1s infinite; } #raidDn.hit { animation: rdnh .5s; } @keyframes rdnp { 50% { opacity: .55; } } @keyframes rdnh { 0% { transform: translateX(-50%) scale(1.5); color: #fff; } }
 /* 團本：開戰與繼續戰鬥前的 3、2、1 倒數 */
 #raidCd { position: absolute; left: 0; right: 0; top: 36%; text-align: center; pointer-events: none; z-index: 3; font-weight: 900; color: #fff3d0; text-shadow: 0 0 18px #ff8a2a, 0 4px 0 #3a1a08, 0 0 3px #000; font-size: 104px; line-height: 1; opacity: 0; }
+@media (max-height: 500px) { .tipon #raidInfo, .tipon #raidDn { visibility: hidden; } } /* 橫向手機：中央提示出現時收起同一位置的兩行小字，不疊在一起 */
 #raidCd.num, #raidCd.go { opacity: 1; }
 #raidCd.go { font-size: 76px; color: #ffe08a; letter-spacing: 6px; }
 #raidCd.pop { animation: rcdp .9s ease-out forwards; }

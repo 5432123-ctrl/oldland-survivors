@@ -84,17 +84,17 @@ window.OLRaid = function (E) {
         lichlord: {
             kit: 'lich', name: '巫妖王', title: '永夜聖所', tag: '2–4 人・限時 9 分鐘・三型態', chap: '第二章', set: 'raid2', ground: 'raid2Ground', spr: 'lich', hh: 192, hw: 187, // hh／hw：入口宣傳圖用（巫妖王站立圖的高與寬 × 圖的縮放 1.05） loot: 'c_', lootName: '亡骨墓穴', bgm: 'boss',
             lore: '亡骨墓穴最深處的聖所裡，巫妖王把自己的靈魂鎖進永夜。凡人的刀劍碰不到幽體——只有那盞被牠奪走的魂燈，能把牠照回現世。',
-            tips: ['撿起魂燈：燈光照到巫妖王才能造成完整傷害；提燈的人會被魂火灼燒，燈會落地，換隊友接手', '噬魂：遊魂飄向巫妖王——用燈光淨化，或用身體擋下（會受傷）', '魂秤（第二型態）：「明」站進燈光、「暗」離開燈光，全員站對才能擊落冥魂', '第三型態：冥河會淹沒戰場的一角；提燈點亮祭壇的魂燈能鎮住冥河。亮著的祭壇要有隊友守在旁邊才不會熄——四盞同時亮起就能重創死神', '永夜降臨時，只有魂燈與點亮的祭壇旁是安全的', '全隊共用 8 次倒地額度，用完就失敗；時限一到巫妖王會吞沒整座聖所'],
-            R: 620, R3: 620, sc: [1, 1, 1, 1], otSc: 1, r0: 30, phHp: [0, 0.72, 0.38],
-            hp: [0, 110000, 220000, 330000, 440000], // 每位隊員 11 萬（第一章 8.6 萬）。同一組測試角色實測：魂燈照到才打得痛，全隊的實際輸出約是第一章的七成——依公開測試服／內測服的通關數據換算，中位數隊伍約 5 分鐘、較弱的隊伍照機制打約 7 分鐘（時限 9 分鐘）
+            tips: ['撿起魂燈：燈光照到巫妖王才能造成完整傷害；提燈的人會被魂火灼燒，燈會落地，換隊友接手', '每個型態都是不死之身：每破解一次機制，才能再削去一段生命', '噬魂：遊魂飄向巫妖王——用燈光淨化，或用身體擋下（會受傷）', '魂秤（第二型態）：「明」站進燈光、「暗」離開燈光，全員站對才能擊落冥魂；第二次起，中途明暗會對調', '第三型態：冥河會淹沒戰場的一角；提燈點亮祭壇的魂燈能鎮住冥河。亮著的祭壇要有隊友守在旁邊才不會熄——四盞同時亮起就能重創死神', '永夜降臨時，只有魂燈與點亮的祭壇旁是安全的', '全隊共用 8 次倒地額度，用完就失敗；時限一到巫妖王會吞沒整座聖所'],
+            R: 620, R3: 620, sc: [1, 1, 1, 1], otSc: 1, r0: 30, phHp: [0, 0.75, 0.35],
+            hp: [0, 125000, 250000, 375000, 500000], // 每位隊員 12.5 萬（2026-12-24 由 11 萬調整）。拉長高輸出隊伍的是「need」要破解的機制次數，不是血量：血量再加，強隊只多幾秒，中段隊伍卻要多打半分鐘以上（tools/sim-raid.mjs）
             nAtk: [1, 1, 1, 0.92, 0.85], nMech: [1, 1, 1, 0.95, 0.9],
             grace: 140, picks: [9, 0, 7, 6], safeOpen: 27, safeMax: 25, safeMin: 4.2, pzCap: 50,
-            spd: [0, 62, 104, 112], atkCd: [0, 3.4, 3, 2.6], dmg: [0, 50, 64, 80], touch: [0, 0, 0, 0],
+            spd: [0, 62, 104, 112], atkCd: [0, 3.4, 3, 2.6], dmg: [0, 54, 66, 80], touch: [0, 0, 0, 0],
             addHp: [0, 0], addSpd: [0, 0],
             phName: ['集結', '第一型態・巫妖之軀', '第二型態・離魂', '第三型態・永夜死神'],
             names: ['巫妖王', '巫妖王', '離魂・冥魂', '永夜死神'],
             mech: [[], ['orb'], ['scale', 'orb'], ['night', 'scale', 'orb']], mechCd: [0, 21, 17, 15],
-            core: ['', 'orb', 'scale', 'lamp'], coreName: ['', '攔下遊魂', '魂秤', '同時點亮四盞魂燈'], gate3: 0.04,
+            core: ['', 'orb', 'scale', 'lamp'], coreName: ['', '攔下遊魂', '魂秤', '同時點亮四盞魂燈'], gate3: 0.1, need: [0, 2, 2, 4], // need：每個型態要破解幾次核心機制，每次解開一段生命；第三型態＝同時點亮的魂燈盞數（四盞全亮才能擊殺）
             deaths: 8, revive: 0.3, ot: { warn: 3, gap: 4.5, max: 14 },
             armK: 0.3, // 沒被燈光照到（幽體）：傷害 ×0.5×0.3
             LR: 200, LR0: 140, burn: 18, lcd: 10, BR: 150, brLife: [0, 30, 30, 22, 14], brAt: 0.72, // brLife：祭壇的魂燈點亮後燒多久（依在場人數；旁邊有人守著就不會減少）——人越多越需要分頭守燈 // 魂燈：提著時的光照半徑／放在地上的半徑；提 burn 秒後落地，同一人 lcd 秒內不能再提。祭壇魂燈：光照半徑、點亮持續秒數、位置（戰場半徑的比例）
@@ -583,6 +583,7 @@ window.OLRaid = function (E) {
         }
         const tr = bb.querySelector('.track'); for (const m of tr.querySelectorAll('.bmk')) m.remove()
         for (const f of B.D.phHp.slice(1)) { const m = document.createElement('i'); m.className = 'bmk'; m.style.left = f * 100 + '%'; tr.appendChild(m) }
+        const D = B.D; if (D.need) for (const ph of [1, 2]) for (let i = 1; i < D.need[ph]; i++) { const a = ph > 1 ? D.phHp[ph - 1] : 1, m = document.createElement('i'); m.className = 'bmk'; m.style.left = (a - (a - D.phHp[ph]) * i / D.need[ph]) * 100 + '%'; m.style.opacity = 0.45; tr.appendChild(m) } // 階段內的分段（淡）
     }
     const fmtN = (n) => String(Math.max(0, Math.ceil(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     function bar() {
@@ -592,8 +593,8 @@ window.OLRaid = function (E) {
         let st = '', k = ''
         if (S.ph === 0) { st = '備戰中'; k = 'idle' }
         else if (S.ot && !S.res) { st = '最終狂暴'; k = 'ot' }
-        else if (S.sf && !S.res) { st = '轉換中・不受傷害'; k = 'idle' }
-        else if (gt) { st = B.D.kit ? '🔒 不死・' + B.D.coreName[S.ph] : '🔒 王甲・完成合作機制'; k = 'gt' }
+        else if (S.sf && !S.res) { st = '✦ 型態轉換・暫時不受傷害'; k = 'sf' }
+        else if (gt) { st = B.D.kit ? '🔒 不死・' + coreTx(S) : '🔒 王甲・完成合作機制'; k = 'gt' }
         else if (arm) { st = B.D.kit ? '👻 幽體・把魂燈帶到牠身邊' : '🛡 王甲護體・傷害大減'; k = 'arm' }
         else if (vu) { const a = S.a, left = a && a.k === 'stun' ? Math.max(0, a.dur - a.t) : 0; st = `⚡ 虛弱！全力輸出${left ? '　' + Math.ceil(left) + ' 秒' : ''}`; k = 'vu' }
         else { st = B.D.kit ? '🏮 現形・傷害減半' : '🛡 堅甲・傷害減半'; k = 'hard' }
@@ -703,6 +704,13 @@ window.OLRaid = function (E) {
         const S = B.S
         for (let i = 0; i < nG + nW; i++) { const a = rnd(0, TAU), rr = S.R * 0.88; addSpawn(i < nW ? 1 : 0, Math.cos(a) * rr, Math.sin(a) * rr * 0.7) }
     }
+    // ── 核心合作機制的進度（S.cs 成功次數、S.cf 失敗次數；換階段歸零）。D.need[階段]＝要破解幾次（沒寫＝1 次）。
+    //    每破解一次，王的生命才能再往下打一段（floorOf）；失敗兩次抵一次成功，但至少要成功一次——不熟的隊伍不會永遠卡住。
+    const needOf = (S) => (B.D.need && B.D.need[S.ph]) || 1
+    const coreN = (S) => { const n = needOf(S), c = S.cs || 0, h = Math.floor((S.cf || 0) / 2); return Math.min(n, c ? c + h : Math.min(h, n - 1)) }
+    const floorOf = (S) => { const D = B.D, n = needOf(S), a = S.ph > 1 ? D.phHp[S.ph - 1] : 1, b = S.ph < 3 ? D.phHp[S.ph] : D.gate3; return a - (a - b) * (Math.min(coreN(S), n - 1) + 1) / n }
+    function core(k, ok) { const S = B.S; if (B.D.core[S.ph] !== k) return; if (ok) S.cs = (S.cs || 0) + 1; else S.cf = (S.cf || 0) + 1; if (S.cs > 0 && coreN(S) >= needOf(S)) S.ok = 1 }
+    const coreTx = (S) => B.D.coreName[S.ph] + (needOf(S) > 1 ? ` ${coreN(S)}/${needOf(S)}` : '')
     const GC = 3 // 開場與階段轉換結束前的倒數秒數
     // 王受到的傷害倍率：全團本唯一的判定點（主控端扣血、每個人畫面上的傷害數字都用它）。
     // 虛弱 ×1.6（原本就有）；不是虛弱的時候一律 ×0.5（團本 1.20）——王甲 ×0.2 之上再減半。所有職業、技能、持續傷害、召喚物都走同一個累計傷害，不分來源。
@@ -734,9 +742,12 @@ window.OLRaid = function (E) {
             for (const k in p.ac) if (!live.has(+k)) delete p.ac[k]
         }
         // 核心機制還沒完成：生命停在這個階段的門檻（王甲），並且很快再放一次核心機制——只靠輸出跳不過任何一個階段
+        // 機制做完了也一樣停在門檻：進下一個階段之前，生命不會低於這個階段的下限（高輸出隊伍在虛弱時一次打穿整個階段的問題，2026-12-24）
         if (S.ph >= 1 && !S.res) {
-            const fl = S.mx * (S.ph < 3 ? D.phHp[S.ph] : D.gate3)
-            if (!S.ok && S.hp <= fl) { S.hp = fl; S.gt = 1; if (!S.m && S.cd.mech > 2) S.cd.mech = 2 } else S.gt = 0
+            const fl = S.mx * floorOf(S)
+            if (S.hp <= fl && (S.ph < 3 || !S.ok)) S.hp = fl
+            if (!S.ok && S.hp <= fl) { S.gt = 1; if (!S.m && S.cd.mech > 2) S.cd.mech = 2; if (D.need && S.ph < 3 && S.a.k === 'stun' && S.a.dur - S.a.t > 0.8) S.a.dur = S.a.t + 0.8 } // 這一段已經削完：王提早站起來放下一次機制，不讓玩家對著打不動的王空等
+             else S.gt = 0
         }
         S.ev = S.ev.filter((v) => S.t - v[1] < 3)
         for (let i = S.ad.length - 1; i >= 0; i--) if (S.ad[i][4] <= 0) { const a = S.ad[i]; ev('adx', a[0], Math.round(a[2]), Math.round(a[3]), a[1]); S.ad.splice(i, 1) }
@@ -774,8 +785,8 @@ window.OLRaid = function (E) {
             p.rv = near.length ? Math.min(1, p.rv + dt / 3) : Math.max(0, p.rv - dt * 0.5)
             if ((p.rv >= 1 || p.dt >= 25) && al.length && S.t - p.ra > 2) { p.ra = S.t; if (p.rv >= 1) for (const a of near) S.pl[a].mp += 0.5; p.rv = 0; ev('rev', s) }
         }
+        if (S.ph < 3 && S.ok && al.length && S.hp <= S.mx * D.phHp[S.ph]) return phaseUp() // 到了門檻、核心機制也完成：不管王正在做什麼都立刻轉換（虛弱、出招中也一樣——不讓玩家對著打不動的王輸出）
         if (D.kit) return LK.sim(dt, al) // 有自己戰鬥流程的王（第二章起）：以下是哥布林王的流程
-        if (S.ph < 3 && S.ok && S.hp <= S.mx * D.phHp[S.ph] && S.a.k === 'move' && !S.m) phaseUp()
         if (S.ph === 3 && S.R > D.R3) S.R = Math.max(D.R3, S.R - dt * 7)
         if (S.ph === 3) { S.cd.add -= dt; if (S.cd.add <= 0) { S.cd.add = 34; if (S.ad.length < 5) addWave(B.n0, 0) } }
         if (S.ph >= 2 && S.a.k !== 'roar' && S.a.k !== 'stun' && S.a.k !== 'slam') { // 落石：每個人腳下一個紅圈，逼大家持續走位
@@ -816,8 +827,8 @@ window.OLRaid = function (E) {
         if (S.t - S.ot >= O.max) return endSim('fail', 'time')
     }
     function phaseUp() {
-        B.S.ok = 0; B.S.gt = 0
         const S = B.S, D = B.D
+        S.ok = 0; S.gt = 0; S.cs = 0; S.cf = 0
         S.ph++; S.a = { k: 'roar', t: 0, dur: 3.2, s0: S.sc, s1: D.sc[S.ph] }; S.mi = 0; S.m = null; S.arm = 0; S.vu = 0
         S.sf = S.t + D.safeMax; S.s0 = S.t; S.gc = 0 // 進入安全時間：清掉小怪、救起倒地的人，變身演出與選卡結束後才繼續（見 sim 的 S.sf）
         for (const a of S.ad) ev('adx', a[0], Math.round(a[2]), Math.round(a[3]), a[1]); S.ad = []
@@ -899,7 +910,7 @@ window.OLRaid = function (E) {
         const S = B.S, m = S.m; if (!m) return
         const cnt = (a) => { if (!S[a]) S[a] = [0, 0, 0, 0]; S[a][S.ph] = (S[a][S.ph] || 0) + 1 } // 結算紀錄用：各階段合作機制成功／失敗次數
         const en = (n) => { S.en = Math.min(8, S.en + n); cnt('mf') }
-        const good = (k) => { ev('good', k); cnt('mc'); if (B.D.core[S.ph] === k) S.ok = 1 }
+        const good = (k) => { ev('good', k); cnt('mc'); core(k, 1) }
         if (m.k === 'stk') {
             const o = pos(m.s); if (o.on && !o.down) { m.x = Math.round(o.x); m.y = Math.round(o.y) }
             if (S.t < m.t1) return
@@ -1052,10 +1063,14 @@ window.OLRaid = function (E) {
     function hit(e, dmg, crit, col) {
         const S = B && B.S; if (!S || S.ph === 0 || S.res) return
         const G = E.G; let shown = dmg
-        if (e === B.boss0) { shown = S.gt || S.ot ? 0 : Math.max(1, Math.round(dmg * bossK(S.vu, S.arm))); B.dc += dmg; if (S.vu && !S.arm) B.dv += dmg }
+        if (e === B.boss0) { shown = S.gt || S.ot || S.sf ? 0 : Math.max(1, Math.round(dmg * bossK(S.vu, S.arm))); B.dc += dmg; if (S.vu && !S.arm) B.dv += dmg }
         else if (e.rid) { B.adc[e.rid] = (B.adc[e.rid] || 0) + dmg; e.hurt = 0.14 }
         G.dmgDealt += shown
-        E.addNum(e.x, e.y - 30 * e.scale - (e.z || 0), S.ot && e === B.boss0 ? '狂暴' : S.gt && e === B.boss0 ? '王甲' : crit ? shown + '!' : shown, (S.arm || S.gt) && e === B.boss0 ? '#9aa4b0' : crit ? '#ffd04a' : col || (shown >= 40 ? '#ffd04a' : '#fff'), crit || shown >= 40)
+        if (e === B.boss0 && !shown) { // 打不動的時候寫原因，不跳數字；同樣的字 0.35 秒一個，不洗版
+            if (G.t - (B.noT || -9) >= 0.35) { B.noT = G.t; E.addNum(e.x, e.y - 30 * e.scale - (e.z || 0), S.ot ? '狂暴' : S.sf ? '轉換中' : B.D.kit ? '不死' : '王甲', S.sf ? '#ffe08a' : '#9aa4b0', false) }
+            E.sfx('hit', 0.2, 0.12); return
+        }
+        E.addNum(e.x, e.y - 30 * e.scale - (e.z || 0), crit ? shown + '!' : shown, S.arm && e === B.boss0 ? '#9aa4b0' : crit ? '#ffd04a' : col || (shown >= 40 ? '#ffd04a' : '#fff'), crit || shown >= 40)
         E.sfx('hit', 0.35, 0.07)
     }
     // 合作機制的傷害：按最大生命的比例（不看防禦，翻滾也躲不掉——只能靠配合）
@@ -1110,7 +1125,7 @@ window.OLRaid = function (E) {
             E.tone(70, 1.4, 'sawtooth', 0.13, -28); E.tone(140, 0.9, 'square', 0.05, -60, 0.1); E.sfx('monster-landing', 1, 0)
             if (ph === 1) cdGo('') // 開戰：數字收掉，交給「第一階段」橫幅與音效
             else B.chgT = 0
-            if (ph > 1) { E.sprFx('shock', S.x, S.y - 40, 0.6, { s: 1.6 + ph * 0.5 }); E.tone(52, 1.8, 'sawtooth', 0.1, 20, 0.3) }
+            if (ph > 1) { tip(`${ph === 2 ? '第一' : '第二'}階段突破！型態轉換中，暫時打不動`, 3.5); for (let i = 0; i < 3; i++) G.pending.push({ t: 0.18 * i, fn: () => { if (B) G.fx.push({ type: 'quake', x: B.S.x, y: B.S.y, R: 170 + i * 90, t: 0, life: 0.55 }) } }); E.sprFx('shock', S.x, S.y - 40, 0.6, { s: 1.6 + ph * 0.5 }); E.tone(52, 1.8, 'sawtooth', 0.1, 20, 0.3) }
             { const X = B.D.txt, my = B, txt = X ? X['ph' + ph] : ph === 1 ? '戰鬥開始！看地上的記號，和隊友配合' : ph === 2 ? '哥布林王巨獸化——小心鎖鏈與落石！' : '滅世巨王現身——戰場開始燃燒，站上符文石打斷咆哮！'; G.pending.push({ t: 2.4, fn: () => { if (B === my && !B.S.m && !B.S.sf) tip(txt, 4) } }) }
         }
         else if (k === 'go') { cdGo('迎戰！'); E.sprFx('shock', S.x, S.y - 40, 0.7, { s: 2.2 + v[3] * 0.4 }); G.shake = Math.max(G.shake, 16); E.sfx('monster-landing', 1, 0); E.tone(58, 1.2, 'sawtooth', 0.13, -20); E.tone(196, 0.5, 'sawtooth', 0.08, 30); E.tone(392, 0.25, 'triangle', 0.07, 0, 0.1); tip(B.D.txt ? B.D.txt['ph' + v[3]] : v[3] === 2 ? '巨獸化完成——小心鎖鏈與落石！' : '滅世巨王現身——戰場開始燃燒，站上符文石打斷咆哮！', 4) }
@@ -1197,6 +1212,7 @@ window.OLRaid = function (E) {
         if (!B.lvInit) { B.lvInit = true; B.lvPh = Math.max(1, S.ph); let n = D.picks[0]; for (let i = 2; i <= S.ph; i++) n += D.picks[i]; grant(n) } // 中途重新進場：補回已經過的階段
         else if (S.ph > B.lvPh) { for (let i = B.lvPh + 1; i <= S.ph; i++) grant(D.picks[i] || 0); B.lvPh = S.ph }
         if (!safe || B.shown) { if (B.cards || G.lvlQueue > 0) autoAll() }
+        else if (S.sf && S.t - S.s0 < 1.8 && !B.cards) { } // 階段突破的演出先看得到，再跳出選卡
         else if (!B.cards && G.lvlQueue > 0 && !G.sgMax) {
             const list = E.rollChoices()
             if (!list.length) { G.lvlQueue = 0; G.sgMax = 1 }
@@ -1525,7 +1541,7 @@ window.OLRaid = function (E) {
         }
         const top = o.y - 160 * o.scale - (o.z || 0)
         c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'
-        const txt = S.gt ? `王甲：完成「${B.D.coreName[S.ph]}」才能繼續削減生命` : S.arm ? '王甲：傷害大幅降低' : S.vu ? '虛弱：受到的傷害提高' : ''
+        const txt = S.sf && !S.res ? '階段突破！變身中不受傷害' : S.gt ? `王甲：完成「${coreTx(S)}」才能繼續削減生命` : S.arm ? '王甲：傷害大幅降低' : S.vu ? '虛弱：受到的傷害提高' : ''
         if (txt) { c.strokeText(txt, o.x, top); c.fillStyle = S.arm || S.gt ? '#ffe08a' : '#9fe4ff'; c.fillText(txt, o.x, top) }
         const m = S.m
         if (m && m.k === 'rune') { // 咆哮的詠唱條與「同時站滿」的進度
@@ -1558,12 +1574,13 @@ window.OLRaid = function (E) {
         bar()
         let info = '等待隊友進場…'
         if (S) info = S.ph === 0 ? `備戰・選擇強化：${Math.max(0, Math.ceil(S.T0 - S.t))} 秒後開戰` : S.sf && !S.res ? `${D.phName[S.ph]}　安全時間 ${Math.max(0, Math.ceil(S.sf - S.t))} 秒${paused(S) < D.pzCap ? '（時限暫停）' : ''}` : D.phName[S.ph] + (S.en ? `　狂暴 ×${S.en}` : '') + (B.limit - fightT() < 60 && !S.res ? '　⚠ 時間快到了' : '')
-        if (S && S.gt && !S.res) info = `${D.kit ? '不死之身' : '王甲'}！完成「${D.coreName[S.ph]}」才能繼續`
+        if (S && S.gt && !S.res) info = `${D.kit ? '不死之身' : '王甲'}！完成「${coreTx(S)}」才能繼續`
         if (S && S.ot && !S.res) info = '⚠ 最終狂暴：時限已到，無法再擊殺' + D.name
         { const el = $('#raidDn'), left = S ? Math.max(0, D.deaths - (S.dn || 0)) : D.deaths, tx = S && S.ph > 0 ? `倒地額度 ${'♥'.repeat(left)}${'♡'.repeat(D.deaths - left)}　剩 ${left} / ${D.deaths}` : `全隊倒地額度 ${D.deaths} 次`
             if (el.textContent !== tx) { el.textContent = tx; el.classList.toggle('low', left <= 2) } }
         const c = E.net(); if (!c || !c.online) info = '⚠ 連線中斷，正在重新連線…'
         const el = $('#raidInfo'); if (el.textContent !== info) el.textContent = info
+        if (B.tipOn !== B.tipT > 0) { B.tipOn = B.tipT > 0; $('#raidHud').classList.toggle('tipon', B.tipOn) }
         let h = ''
         for (const s of B.slots) {
             const me = s === B.me, m = B.mates[s], o = pos(s), hp = me ? Math.round(clamp(G.p.hp / G.p.maxHp, 0, 1) * 100) : m.hp, lv = me ? G.p.lvl : m.lvl
@@ -1596,8 +1613,8 @@ window.OLRaid = function (E) {
             return false
         }
         const cnt = (a) => { const S = B.S; if (!S[a]) S[a] = [0, 0, 0, 0]; S[a][S.ph] = (S[a][S.ph] || 0) + 1 }
-        const bad = (n) => { const S = B.S; S.en = Math.min(8, S.en + n); cnt('mf') }
-        const good = (k) => { const S = B.S; ev('good', k); cnt('mc'); if (B.D.core[S.ph] === k) S.ok = 1 }
+        const bad = (n, k) => { const S = B.S; S.en = Math.min(8, S.en + n); cnt('mf'); core(k, 0) }
+        const good = (k) => { ev('good', k); cnt('mc'); core(k, 1) }
         const later = (dly, ...a) => B.S.dq.push([+(B.S.t + dly).toFixed(2), ...a]) // 稍後才出現的預警（連段的第二下：第一下判定完才畫出來，不會把整片地面塗紅）
         const P = (s) => B.S.pl[s] || { mp: 0 }
         const lampXY = (S) => { const o = S.L[0] >= 0 ? at(S.L[0]) : null; return o && (S.L[0] === B.me || o.seen) ? [o.x, o.y] : [S.L[1], S.L[2]] } // 畫面上魂燈的位置（提著的人是內插的位置）
@@ -1606,7 +1623,7 @@ window.OLRaid = function (E) {
         function init(S) { S.fm = 1; S.y = -170; S.L = [-1, 0, 120, 0]; S.Lc = {}; S.br = [0, 0, 0, 0]; S.bq = [0, 0, 0, 0]; S.fl = []; S.so = []; S.oi = 1; S.dq = []; S.hk = 0; S.hx = 0; S.hy = 0; S.lit = 0; S.par = 0; S.lk = ''; S.cd.env = 9; S.cd.fl = 7 }
         function clear(S) { S.so = []; S.dq = []; S.fl = []; S.m = null }
         function phase(S) { // 進入下一個型態（安全時間開始）
-            S.so = []; S.dq = []; S.fl = []; S.L[3] = 0
+            S.bo = null; S.so = []; S.dq = []; S.fl = []; S.L[3] = 0
             if (S.ph === 2) { S.fm = 2; S.hk = 1; S.hx = Math.round(S.x); S.hy = Math.round(S.y); S.y -= 6 } // 靈魂離體：軀殼留在原地
             else if (S.ph === 3) S.hk = 2 // 軀殼崩解、被冥魂吞沒
         }
@@ -1635,7 +1652,7 @@ window.OLRaid = function (E) {
                     S.bq[i] += dt / 1.2
                     if (S.bq[i] >= 1) {
                         S.bq[i] = 0; S.br[i] = +(S.t + D.brLife[clamp(nOn(), 1, 4)]).toFixed(2); P(L[0]).mp += 0.5; S.fl = S.fl.filter((f) => f[0] !== i)
-                        const n = S.br.filter((u) => u > S.t).length; ev('bl', i, L[0], n)
+                        const n = S.br.filter((u) => u > S.t).length; S.cs = Math.max(S.cs || 0, Math.min(3, n)); ev('bl', i, L[0], n) // 同時亮著的盞數越多，不死之身解開越多
                         if (n >= 4) { // 四盞同時亮著：死神被重創
                             for (const s of al) P(s).mp++
                             good('lamp'); ev('lamp'); S.fl = []; S.so = []; S.dq = []; S.m = null; S.br = S.br.map(() => +(S.t + 9).toFixed(2)); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 9 }
@@ -1649,7 +1666,6 @@ window.OLRaid = function (E) {
             lamp(dt, al)
             S.lit = inLight(S, S.x, S.y, 26) ? 1 : 0
             S.arm = S.lit || S.vu ? 0 : 1
-            if (S.ph < 3 && S.ok && S.hp <= S.mx * D.phHp[S.ph] && S.a.k === 'move' && !S.m) return phaseUp()
             for (let i = S.dq.length - 1; i >= 0; i--) if (S.t >= S.dq[i][0]) { const q = S.dq.splice(i, 1)[0]; tele(q[1], q[2], q[3], q[4], q[5], q[6], q[7]) }
             env(dt, al); act(dt, al); mech(dt, al)
         }
@@ -1664,7 +1680,7 @@ window.OLRaid = function (E) {
             if (S.ph === 3) {
                 S.fl = S.fl.filter((f) => S.t < f[2])
                 S.cd.fl -= dt
-                if (S.cd.fl <= 0) {
+                if (S.cd.fl <= 0 && !(S.m && S.m.k === 'night')) { // 永夜詠唱中不淹新的角落：躲進光裡和躲開冥河不會同時逼上來
                     S.cd.fl = 13 * rnd(0.9, 1.1)
                     const c = [0, 1, 2, 3].filter((i) => !(S.br[i] > S.t) && !S.fl.some((f) => f[0] === i))
                     if (c.length && S.fl.length < 2) { const i = c[(Math.random() * c.length) | 0]; S.fl.push([i, +(S.t + 3.6).toFixed(2), +(S.t + 25.6).toFixed(2)]); ev('fw', i) }
@@ -1730,17 +1746,18 @@ window.OLRaid = function (E) {
             S.cd.mech = D.mechCd[S.ph] * D.nMech[nOn()]
             if (!list.length || !al.length) return
             let k = list[S.mi % list.length]; S.mi++
-            const core = D.core[S.ph]; if (!S.ok && core && core !== 'lamp') k = core // 這個型態的核心機制還沒完成：先放它（第三型態的核心是四盞魂燈，不是王放的）
+            const cr = D.core[S.ph]; if (!S.ok && cr && cr !== 'lamp' && (S.gt || !S.cs)) k = cr // 這個型態的核心機制還沒完成：先放它（第三型態的核心是四盞魂燈，不是王放的）
             const t0 = S.t
             if (k === 'orb') {
                 const n = Math.min(8, al.length + 2 + (S.ph > 1 ? 1 : 0)), a0 = rnd(0, TAU)
                 for (let i = 0; i < n; i++) { const an = a0 + i * TAU / n + rnd(-0.15, 0.15), rr = D.R * 0.9; S.so.push([S.oi++, Math.round(Math.cos(an) * rr), Math.round(Math.sin(an) * rr * 0.7)]) }
-                S.m = { k, t0, t1: t0 + 15, n, miss: 0 }
+                S.m = { k, t0, t1: t0 + 15, n, miss: 0, v: S.cs ? 68 : 56 } // 第二波起遊魂飄得更快
             } else if (k === 'scale') {
                 const mk = {}, ord = al.slice().sort(() => Math.random() - 0.5), car = S.L[0]; let i = 0
                 if (al.includes(car)) mk[car] = 1 // 提燈的人一定是「明」
                 for (const s of ord) { if (mk[s]) continue; mk[s] = i % 2 ? 1 : 2; i++ }
-                S.m = { k, t0, t1: t0 + 6.5, mk }
+                const fl = S.cs || S.ph === 3 ? 1 : 0 // 破解過一次之後：魂秤中途會翻轉一次（提燈的人不變），要跟著換位置
+                S.m = { k, t0, t1: t0 + (fl ? 9.5 : 6.5), mk, fl: fl ? +(t0 + 4.5).toFixed(2) : 0 }
             } else S.m = { k: 'night', t0, t1: t0 + 5.5 }
             S.a = { k: 'chan', t: 0 }
             ev('m', k, -1)
@@ -1755,7 +1772,7 @@ window.OLRaid = function (E) {
             if (m.k === 'orb') {
                 const L = S.L
                 for (let i = S.so.length - 1; i >= 0; i--) {
-                    const o = S.so[i], dx = S.x - o[1], dy = S.y - o[2], d = Math.hypot(dx, dy) || 1, v = 56 * dt
+                    const o = S.so[i], dx = S.x - o[1], dy = S.y - o[2], d = Math.hypot(dx, dy) || 1, v = (m.v || 56) * dt
                     o[1] += dx / d * v; o[2] += dy / d * v
                     const dB = ed(o[1], o[2], S.x, S.y)
                     let r = -1, who = -1
@@ -1770,15 +1787,16 @@ window.OLRaid = function (E) {
                     m.miss += S.so.length; S.so = []; S.m = null
                     const ok = m.miss <= (m.n >= 6 ? 1 : 0)
                     ev('obx', ok ? 1 : 0, m.miss)
-                    if (ok) { good('orb'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 5 } } else { bad(1); S.a = { k: 'rec', t: 0, dur: 1 } }
+                    if (ok) { good('orb'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 5 } } else { bad(1, 'orb'); S.a = { k: 'rec', t: 0, dur: 1 } }
                 }
             } else if (m.k === 'scale') {
+                if (m.fl && S.t >= m.fl) { m.fl = 0; for (const k in m.mk) if (+k !== S.L[0]) m.mk[k] = m.mk[k] === 1 ? 2 : 1; ev('scf') } // 現在提燈的人躲不開燈光：不翻
                 if (S.t < m.t1) return
                 const wrong = []
                 for (const k in m.mk) { const s = +k, o = pos(s); if (!o.on || o.down) continue; if ((m.mk[k] === 1) !== inLight(S, o.x, o.y, 0)) wrong.push(s); else P(s).mp++ }
                 const ok = !wrong.length && al.length > 0
                 ev('scx', wrong, ok ? 1 : 0); S.m = null
-                if (ok) { good('scale'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 6.5 } } else { bad(1); S.a = { k: 'rec', t: 0, dur: 1 } }
+                if (ok) { good('scale'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 6.5 } } else { bad(1, 'scale'); S.a = { k: 'rec', t: 0, dur: 1 } }
             } else if (m.k === 'night') {
                 if (S.t < m.t1) return
                 const hit = al.filter((s) => { const o = pos(s); return !inLight(S, o.x, o.y, 0) })
@@ -1813,6 +1831,7 @@ window.OLRaid = function (E) {
                 else { E.sprFx('lrise', S.x, S.y, 0.6, { s: 1.2 }); E.tone(110, 0.5, 'sawtooth', 0.09, -30); G.shake = Math.max(G.shake, 6) }
             }
             else if (k === 'obx') tip(v[3] ? '遊魂全被攔下——巫妖王遭到反噬，全力輸出！' : `有 ${v[4]} 個遊魂被吞噬——巫妖王回復生命並更加狂暴`, 3.5)
+            else if (k === 'scf') { const m = S.m, me = m && m.mk ? m.mk[B.me] : 0; E.sprFx('shock', S.x, S.y - 40, 0.4, { s: 1.6 }); E.tone(262, 0.18, 'square', 0.07); E.tone(523, 0.3, 'square', 0.07, 0, 0.14); G.shake = Math.max(G.shake, 6); tip(me === 1 ? '魂秤翻轉！你變成「明」——站進燈光裡' : me === 2 ? '魂秤翻轉！你變成「暗」——離開所有燈光' : '魂秤翻轉！明暗對調', 4.5) }
             else if (k === 'scx') {
                 const wrong = v[3] || [], ok = v[4]
                 G.fx.push({ type: 'quake', x: S.x, y: S.y, R: 200, t: 0, life: 0.5 }); E.sfx('monster-landing', 0.8, 0); G.shake = Math.max(G.shake, ok ? 8 : 14)
@@ -1840,7 +1859,7 @@ window.OLRaid = function (E) {
             if (S.res || S.sf || S.ph === 0 || p.dead || B.ended) return
             if (S.L[0] === B.me) { B.lkBT = (B.lkBT || 0) + dt; if (B.lkBT >= 1) { B.lkBT = 0; trueHit(0.01) } } // 魂火灼身
             let wet = false; for (const f of S.fl) if (S.t >= f[1] && qOf(p.x, p.y) === f[0]) wet = true
-            if (wet) { B.lkWT = (B.lkWT || 0) + dt; if (B.lkWT >= 0.5) { B.lkWT = 0; trueHit(0.06) } } else B.lkWT = 0.25
+            if (wet) { B.lkWT = (B.lkWT || 0) + dt; if (B.lkWT >= 0.5) { B.lkWT = 0; trueHit(0.05) } } else B.lkWT = 0.25
         }
         function hint(S) {
             const m = S.m
@@ -1933,7 +1952,7 @@ window.OLRaid = function (E) {
             }
             const top = o.y - 190
             c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'
-            const txt = S.res || S.ph === 0 || S.sf ? '' : S.gt ? `不死：完成「${B.D.coreName[S.ph]}」才能繼續削減生命` : S.arm ? '幽體：魂燈照到才打得痛' : S.vu ? '虛弱：受到的傷害提高' : ''
+            const txt = S.res || S.ph === 0 ? '' : S.sf ? '型態突破！轉換中不受傷害' : S.gt ? `不死：完成「${coreTx(S)}」才能繼續削減生命` : S.arm ? '幽體：魂燈照到才打得痛' : S.vu ? '虛弱：受到的傷害提高' : ''
             if (txt) { c.strokeText(txt, o.x, top); c.fillStyle = S.vu && !S.arm ? '#9fe4ff' : '#ffe08a'; c.fillText(txt, o.x, top) }
             const m = S.m
             if (m && S.a && S.a.k === 'chan') { const w = 120, k = clamp((S.t - m.t0) / (m.t1 - m.t0), 0, 1), y = top + 8; c.fillStyle = '#000b'; c.fillRect(o.x - w / 2, y, w, 8); c.fillStyle = m.k === 'night' ? '#ff5a4a' : m.k === 'scale' ? '#e8d890' : '#b98aff'; c.fillRect(o.x - w / 2 + 1, y + 1, (w - 2) * k, 6) }
