@@ -1449,10 +1449,11 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         over: swOver
     }
     // ── 技能特效對應結束 ──
-    function mkView(head) {
+    function mkView(head, noRite) {
         const B = head.bal, V = { B, f: [], proj: new Map(), zones: new Map(), tele: [], fx: [], nums: [], t: 0, shake: 0, cam: { x: 0, y: 0, z: 1 }, flash: 0, ult: null, last: 0, floor: null, S: F ? F.mk() : null, pend: [] }
         for (const s of [head.a, head.d]) V.f.push({ name: s.n, cls: s.c, skin: s.sk || '', dy: s.dy || 0, lv: s.lv, rk: s.rk, maxHp: s.hp, hp: s.hp, hpLag: s.hp, en: 0, x: 0, y: 0, ux: 1, uy: 0, dir: 0, moving: false, dash: false, atk: false, dead: false, ult: false, slow: false, sh: false, at: Math.random() * 3, atkT: 0, hurtT: 0, deadT: 0, buffs: [], ghost: [], side: V.f.length, V, msh: false, mshAt: 0, elN: 0, el: [0, 0, 0], sk: '', skT: 0, skD: 1, skDir: 0 })
         V.f[0].x = -B.start || -215; V.f[1].x = B.start || 215
+        if (F && F.soulSet) { F.soulNew(); [head.a, head.d].forEach((s, i) => { const f = V.f[i]; f.sm = { x: f.x, y: f.y, dir: 0, moving: false, atk: false, down: false }; if (typeof s.so === 'string' && /^[a-z0-9_]{1,16}$/.test(s.so)) { f.so = s.so; F.soulSet(f.sm, s.so, !noRite) } }) } // 魂魄附體：開場資料帶 sc 的場次才有 so
         for (const f of V.f) f.msh = P.bcOf(f.cls) === 'mage' // 法師系開場就帶魔力護盾
         return V
     }
@@ -1519,6 +1520,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
                 if (!quiet && e[9] >= 12 && o.type !== 'buff') { const nm = E.skName(e[2]); if (nm && performance.now() - (f.sayT || 0) > 600) { f.sayT = performance.now(); f.say = nm; f.sayAt = V.t } }
             } else if (k === EV.HIT) {
                 const f = V.f[e[1]], crit = e[3] & 1, dot = e[3] & 2
+                if (e[3] & 8) { if (!quiet && e[2] > 0) { const a = V.f[1 - e[1]], col = (F && F.soulCol && a.so && F.soulCol(a.so)) || '#cfa8ff'; num(V, f.x + 14, f.y - 16, String(e[2]), col, false); fx(V, { type: 'spark', x: f.x, y: f.y - 34, col, dur: 0.2, big: false }) } continue } // 靈魂追擊：魂魄配色的傷害數字（不另外播受擊）
                 f.hurtT = 0.18
                 if (!dot && e[4] === 'aorb') { const a = V.f[1 - e[1]]; a.elN = (a.elN + 1) % 3; f.el[a.elN === 1 ? 0 : a.elN === 2 ? 1 : 2] = V.t + (a.elN === 1 ? 2 : a.elN === 2 ? 1 : 0.8) } // 魔導士的元素輪替（和戰鬥核心同一個順序）：火＝灼燒 2 秒、冰＝緩速 1 秒、雷
                 if (quiet) continue
@@ -1568,6 +1570,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             if (f.dash) { f.ghost.push({ x: f.x, y: f.y, dir: f.dir, t: 0 }); if (f.ghost.length > 5) f.ghost.shift() }
             for (let i = f.ghost.length - 1; i >= 0; i--) if ((f.ghost[i].t += dt) > 0.22) f.ghost.splice(i, 1)
             for (let i = f.buffs.length - 1; i >= 0; i--) if (V.t > f.buffs[i].end) f.buffs.splice(i, 1)
+            if (f.sm && f.sm.sk && V.S) { const m = f.sm; m.x = f.x; m.y = f.y; m.dir = f.dir & 7; m.moving = f.moving; m.atk = f.atkT > 0; m.down = f.dead; m.sov = !!f.ult; F.soulTick(V.S, m, dt) } // 靈體跟著主人：普攻時揮擊、能量技期間共鳴放大
         }
         for (let i = V.tele.length - 1; i >= 0; i--) { const o = V.tele[i]; o.t += dt; if (o.t >= o.dur + 0.2) V.tele.splice(i, 1) }
         for (let i = V.fx.length - 1; i >= 0; i--) { const o = V.fx[i]; o.t += dt; if (o.t >= o.dur) V.fx.splice(i, 1) }
@@ -1685,6 +1688,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         for (const o of V.tele) drawTele(V, o)
         if (F && V.S) { STG = V.S; F.ground(V.S) } // 副本特效的地面層（火圈、法陣、領域…）
         for (const o of V.fx) if (o.type === 'boom') { const k = o.t / o.dur; c.save(); c.translate(o.x, o.y); c.globalCompositeOperation = 'lighter'; c.fillStyle = o.col; c.globalAlpha = 0.55 * (1 - k); c.beginPath(); c.arc(0, 0, o.R * (0.5 + 0.5 * k), 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 4 * (1 - k) + 1; c.globalAlpha = 1 - k; c.beginPath(); c.arc(0, 0, o.R * (0.3 + 0.7 * k), 0, TAU); c.stroke(); c.restore() }
+        if (F && F.soulDraw && V.S) for (const f of V.f) if (f.sm && f.sm.sk) F.soulDraw(V.S, f.sm) // 魂魄的靈體：地面層（角色、石柱、招式演出都在它上面）
         // 依 y 排序：石柱與角色
         const dl = B.pillars.map((p) => ({ y: p[1], p })); V.f.forEach((f, i) => dl.push({ y: f.y, f, i })); dl.sort((a, b) => a.y - b.y)
         for (const o of dl) { if (o.p) pillar(c, o.p, t); else drawFighter(V, o.f, o.i) }
@@ -1864,7 +1868,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     // ───────────────────────── 回放播放 ─────────────────────────
     function playReplay(rep, src) {
         close()
-        const S = { mode: 'replay', rep, src, local: !!src.local, V: mkView(rep), t: 0, ei: 0, playing: true, last: performance.now(), end: Math.min(rep.res.t, (rep.fr.length - 1) * rep.every) }
+        const S = { mode: 'replay', rep, src, local: !!src.local, V: mkView(rep, true), t: 0, ei: 0, playing: true, last: performance.now(), end: Math.min(rep.res.t, (rep.fr.length - 1) * rep.every) }
         sceneOn(S)
         const bar = document.createElement('div'); bar.id = 'arBar'
         bar.innerHTML = '<button class="fbtn" data-pp="1">⏸</button><button class="fbtn" data-re="1">⟲</button><i><u></u></i><span>0:00</span><button class="fbtn" data-dl="1">⬇</button><button class="fbtn" data-out="1">✕</button>'
@@ -1877,7 +1881,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         })
         document.body.appendChild(bar)
     }
-    function restart(S) { S.V = mkView(S.rep); S.t = 0; S.ei = 0; S.playing = true; S.done = false }
+    function restart(S) { S.V = mkView(S.rep, true); S.t = 0; S.ei = 0; S.playing = true; S.done = false }
     function replayTick(S, dt) {
         const V = S.V, rep = S.rep
         if (S.playing && S.t < S.end) {
@@ -1906,5 +1910,5 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (e.code === 'Escape' && S.mode === 'replay') { sceneOff(); open('log') }
         if (e.code === 'Escape' && S.mode === 'live' && S.phase === 'end') { const b = $('#arEnd [data-back]'); if (b) b.click() }
     }
-    return { show, open, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _fxErrs: () => (F ? F.errs : null), _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
+    return { show, open, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _fxErrs: () => (F ? F.errs : null), _play: playReplay, _view: () => (A.scene && A.scene.V) || null, _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
 }

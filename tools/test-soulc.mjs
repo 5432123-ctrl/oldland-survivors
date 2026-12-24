@@ -63,10 +63,10 @@ try {
             const put = () => G.enemies.forEach((e, i) => { e.x = G.p.x + P[i % 4][0]; e.y = G.p.y + P[i % 4][1]; e.kx = e.ky = 0; e.hp = 1e6 }), run = (n) => { S.act = null; S.cd = [4, 7]; const d0 = S.dmg; for (let i = 0; i < n; i++) { put(); g.update(1 / 30) } return Math.round(S.dmg - d0) }
             run(300); const norm = run(600); g.LOWP.q = true; const low = run(600); g.LOWP.q = false; const o = { norm, low }, e = G.enemies[0]; G.weapons = {}
             const idle = () => { const d0 = S.dmg; for (let i = 0; i < 60; i++) { g.soulcTick(1 / 30); g.soulStrike(e, 0); g.hitEnemy(e, 100, 0, 0, 0) } return S.dmg - d0 }
-            for (const k of ['pvp', 'wb']) { G[k] = true; o[k] = idle(); G[k] = undefined }
+            for (const k of ['pvp']) { G[k] = true; o[k] = idle(); G[k] = undefined }
             G.tf = { t: 9 }; o.tf = idle(); G.tf = null
             g.SOULC.off = true; o.off = idle(); o.vis = g.soulcVis(); g.SOULC.off = false; e.smN = 0; return o })()`)
-        ok(a.norm > 0 && a.low > a.norm * 0.6 && a.low < a.norm * 1.6, '低耗能模式（不畫圖）魂魄傷害相近', a); ok(a.pvp === 0 && a.wb === 0 && a.tf === 0 && a.off === 0 && a.vis === false, '競技場、世界王、傳奇變身、關閉開關時不動作', a)
+        ok(a.norm > 0 && a.low > a.norm * 0.6 && a.low < a.norm * 1.6, '低耗能模式（不畫圖）魂魄傷害相近', a); ok(a.pvp === 0 && a.tf === 0 && a.off === 0 && a.vis === false, '競技場（獨立的戰鬥核心）、傳奇變身、關閉開關時不動作', a)
         if (SHOTS) { // 畫面：真的怪群（不是木樁），放大 2 倍截主人附近
             const zoom = async (n) => { await sleep(350); const r = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: 250, y: 90, width: 600, height: 400, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, n + '.png'), Buffer.from(r.data, 'base64')) }
             await ev(`(() => { const g = window.__game, G = g.G; G.demo = false; G.t = 30; G.p.pl = 20; G.weapons = {}; G.enemies.length = 0; document.querySelectorAll('.qtip,.tipcard,#qtrack').forEach((e) => e.remove())
@@ -150,6 +150,73 @@ try {
             await sleep(500)
         }
         ok((await ev('__errs')).length === 0, '團本：沒有程式錯誤', await ev('__errs'))
+    }
+    if (ONLY.split(',').includes('wb')) { // 世界 BOSS：真正的 wb.js 進場流程（wb_join_soul 的回覆、戰場快照用替身）——自己入體有能力、傷害記進部位累計；名單帶魂魄的其他玩家看得到入體與附體
+        const low = await ev(`(() => { const g = window.__game; return Object.keys(g.FORMS).find((k) => g.FORMS[k].perm && g.soulQ(k) < 3 && !g.soulcCfg(k)) || '' })()`)
+        for (const [k, late] of [[opt('soul', '') || 'glord', 0], ['fhunt', 1]]) {
+            await ev(`(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 30000)
+            await ev(`(() => { const g = window.__game, WB = g.WBOSS, E = WB.dbg.E; window.__rpc = []; window.__pub = 0
+                g.TFS.on = true; g.TFS.un.add('${k}'); g.TFS.tw = { sc: 3, dia: 0, gold: 0 }; g.save.set = Object.assign(g.save.set || {}, { soul: '${k}' })
+                if (!window.OLAccount.__rpc0) window.OLAccount.__rpc0 = window.OLAccount.rpc
+                const G0 = 4, I0 = 1
+                window.OLAccount.rpc = (fn, a) => (fn === 'wb_join_soul' || fn === 'wb_join' ? (__rpc.push([fn, a]), Promise.resolve({ ok: true, id: '00000000-0000-4000-8000-0000000000aa', slot: 0, key: 'ab'.repeat(32), tin: 'aa'.repeat(16), tout: 'bb'.repeat(16), anchor: 'cc'.repeat(16), hz: 8,
+                    t0: Date.now() - ${late ? 60000 : 0}, now: Date.now(), gather: G0, intro: I0, kind: 'test', tf: fn === 'wb_join_soul' ? a.p_form : undefined, tfw: null, tw: { sc: 2, dia: 0, gold: 0 } })) : window.OLAccount.__rpc0(fn, a))
+                g.NET.c = { online: true, buffered: 0, pub: () => { __pub++; return true }, sub() { }, unsub() { }, close() { } }
+                Object.defineProperty(E, 'acct', { value: () => true, configurable: true, writable: true }); WB.W.noSoul = false; WB.W.joinBusy = false; WB.enter(); return 1 })()`)
+            await until(`window.__game.gstate === 'play' && window.__game.G.wb`, 90000)
+            // 戰場快照替身：古龍在場中央、其他玩家 1（紅魂）、2（紫魂）、3（不附體的魂魄）、4（沒帶）站在自己旁邊；名單 skin＝skin#配色#魂魄
+            await ev(`(() => { const g = window.__game, WB = g.WBOSS, G = g.G, B = WB.B; window.__h = { rit: 0, vis: 0, err: '', m: {} }; let q = 0
+                const ro = [[0, '我', 'knight', '', 50, 0], [1, '甲', 'mage', '##glord', 50, 0], [2, '乙', 'archer', '#3#fhunt', 50, 0], [3, '丙', 'knight', '##${low}', 50, 0], [4, '丁', 'swordsman', '', 50, 0]]
+                window.__vi = setInterval(() => { try { const p = G.p, H = window.__h; if (!WB.B) return; p.hp = p.maxHp; const t = WB.B.t, st = t < -1 ? 1 : t < 0 ? 2 : 3
+                    const pl = [0, Math.round(p.x), Math.round(p.y), 4, 100]; for (let i = 1; i <= 4; i++) pl.push(i, Math.round(p.x + (i - 2.5) * 90), Math.round(p.y + 70), 4 | (st === 3 ? 16 : 0), 100)
+                    WB.dbg.take({ q: ++q, st, t, hp: 9e6, mx: 1e7, ph: 1, m: 'g', mt: 0, pt: [1000, 1000, 1000], pl, ev: [], b: [0, -200, 4, 0, 0, 1, -1], lm: 900, wv: [1, 0, 900], ro: q % 8 === 1 ? ro : undefined })
+                    if (g.soulRit()) H.rit++; if (g.soulcVis()) H.vis++
+                    for (const m of WB.B.mates.values()) { const o = H.m[m.s] || (H.m[m.s] = { sk: '', rit: 0, vis: 0, fol: 0 }); o.sk = m.sk || ''; if (m.sc) { if (m.sc.enT < g.SOULC.rite.t) o.rit++; else o.vis++ } if (m.snf && m.snf.x != null) o.fol++ }
+                    if (st === 3) { const e = WB.B.ents && WB.B.ents[0]; if (e) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d > OL_WBDEF.D.BR + 60) { p.x = e.x; p.y = e.y + (OL_WBDEF.D.BR + 30) * OL_WBDEF.D.YS } H.d = Math.round(d); G.demo = false } }
+                } catch (e) { window.__h.err = String(e && e.stack || e) } }, 100); return 1 })()`)
+            if (!late) { await sleep(1300); if (SHOTS) await shot('wb-rite-' + k) }
+            await sleep(late ? 6000 : 26000)
+            if (SHOTS) await shot('wb-fight-' + k)
+            const h = await ev(`(() => { const g = window.__game, G = g.G, B = g.WBOSS.B, S = G.nf && G.nf.c
+                const o = Object.assign({ rpc: __rpc, pub: __pub, wb: !!G.wb, nf: G.nf && G.nf.k, sn: S && S.n, sdmg: S && Math.round(S.dmg), dc: B && B.dc.map(Math.round), st: B && B.st, t: B && +B.t.toFixed(1) }, __h)
+                o.dbg = { px: Math.round(G.p.x), py: Math.round(G.p.y), en: G.enemies.map((e) => [e.name || e.d.spr, Math.round(e.x), Math.round(e.y), e.wbm ? 1 : 0]).slice(0, 8), dealt: G.dmgDealt, hold: g.WBOSS.hold() }; clearInterval(__vi); G.dmv = null; g.WBOSS.stop(); G.over = true; g.setState('over'); g.enterTown(true); g.NET.c = null; window.OLAccount.rpc = window.OLAccount.__rpc0; return o })()`)
+            const dcSum = (h.dc || []).reduce((a, b) => a + b, 0)
+            ok(!h.err && h.wb && h.nf === k && h.rpc.length === 1 && h.rpc[0][0] === 'wb_join_soul' && h.rpc[0][1].p_form === k, k + '：進世界 BOSS 時一次呼叫（wb_join_soul）進場＋登記魂魄，魂魄入體', h)
+            if (!late) ok(h.rit > 5 && h.vis > 50, k + '：營地集結時演入體儀式，之後靈體附體', h); else ok(h.rit === 0 && h.vis > 20, k + '：戰鬥已經開始才進場：不演儀式、直接附體', h)
+            if (!late) {
+                ok(h.sn && h.sn[0] > 3 && h.sdmg > 0 && dcSum > h.sdmg, k + '：靈魂追擊的傷害記進對古龍部位的累計傷害（戰場服務結算）', { sn: h.sn, sdmg: h.sdmg, dc: h.dc, d: h.d, st: h.st, t: h.t, dbg: h.dbg })
+                ok(h.m[1] && h.m[1].sk === 'glord' && h.m[1].rit > 5 && h.m[1].vis > 50, '其他玩家（紅魂）：看得到入體儀式與附體的靈體', h.m[1])
+                ok(h.m[2] && h.m[2].sk === 'fhunt' && h.m[2].vis > 50, '其他玩家（紫魂，名單帶染色代碼）：看得到附體的靈體', h.m[2])
+                if (low) ok(h.m[3] && h.m[3].sk === low && h.m[3].fol > 20 && h.m[3].vis === 0, '其他玩家（不附體的魂魄）：飄在身邊', h.m[3])
+                ok(h.m[4] && h.m[4].sk === '' && h.m[4].vis === 0, '沒帶魂魄的玩家：沒有靈體', h.m[4])
+            } else ok(Object.values(h.m).every((o) => o.rit === 0) && h.m[1] && h.m[1].vis > 20, '戰鬥中才看到的其他玩家：不重演儀式', h.m)
+            await sleep(600)
+        }
+        // 不帶魂魄：走原本的 wb_join
+        await ev(`(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 30000)
+        const n0 = await ev(`(async () => { const g = window.__game, WB = g.WBOSS; window.__rpc = []; window.OLAccount.__rpc0 = window.OLAccount.__rpc0 || window.OLAccount.rpc
+            window.OLAccount.rpc = (fn, a) => (/^wb_join/.test(fn) ? (__rpc.push([fn, a]), Promise.resolve({ ok: false, reason: 'none' })) : window.OLAccount.__rpc0(fn, a))
+            WB.W.noSoul = true; WB.W.joinBusy = false; WB.enter(); await new Promise((r) => setTimeout(r, 4000)); WB.W.noSoul = false; window.OLAccount.rpc = window.OLAccount.__rpc0; return __rpc })()`)
+        ok(n0.length === 1 && n0[0][0] === 'wb_join_soul' && n0[0][1].p_form === null, '選「不帶」：不送魂魄（伺服器不扣招魂幡）', n0)
+        ok((await ev('__errs')).length === 0, '世界 BOSS：沒有程式錯誤', await ev('__errs'))
+    }
+    if (ONLY.split(',').includes('pvp')) { // 競技場：戰鬥核心（開場資料帶 sc）跑一場，用回放播放——雙方的靈體都看得到（入體儀式、附體、普攻揮擊、能量技共鳴），追擊是魂魄配色的數字
+        await ev(`(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 30000)
+        const r = await ev(`(() => { const g = window.__game, P = window.OL_PVP, mk = (n, c, soul) => ({ n, c, eq: {}, job: {}, sk: '', dy: 0, rk: 5, soul, un: [soul] })
+            const init = { v: 1, tmax: 60, bal: {}, a: mk('甲', 'knight', 'glord'), d: mk('乙', 'swordsman', 'fhunt'), sc: { r: { 3: 0.15, 4: 0.23 }, reso: 2, resoT: 4 } }
+            const o = P.run(init, 20261224, null, { aiA: true }); let hits = 0; for (const t of o.rep.ev) for (const e of t[1]) if (e[0] === P.EV.HIT && e[3] === 8) hits++
+            g.PVP._play(o.rep, { id: '', data: null, meta: { an: '甲', dn: '乙', at: '' }, local: true })
+            window.__pv = { rit: [0, 0], vis: [0, 0], sw: [0, 0], gm: [1, 1], num: 0, err: '' }
+            window.__vi = setInterval(() => { try { const V = g.PVP._view(), H = window.__pv; if (!V) return; V.f.forEach((f, i) => { const S = f.sm && f.sm.sc; if (!S) return; if (S.enT < g.SOULC.rite.t) H.rit[i]++; else H.vis[i]++; if (S.sw > 0) H.sw[i]++; H.gm[i] = Math.max(H.gm[i], S.g) })
+                for (const n of V.nums) if (n.col === '#ff9a86' || n.col === '#cfa8ff') H.num++ } catch (e) { window.__pv.err = String(e && e.stack || e) } }, 50)
+            return { so: [o.rep.a.so, o.rep.d.so], hits, t: o.rep.res.t } })()`)
+        ok(r.so[0] === 'glord' && r.so[1] === 'fhunt' && r.hits > 5, '競技場核心：雙方魂魄附體並追擊，回放帶魂魄種類', r)
+        await sleep(1300); if (SHOTS) await shot('pvp-rite'); await sleep(5000); if (SHOTS) await shot('pvp-fight'); await sleep(9000); if (SHOTS) await shot('pvp-fight2')
+        const w = await ev(`(() => { const g = window.__game; clearInterval(__vi); const o = Object.assign({ fx: Object.assign({}, g.PVP._fxErrs()) }, __pv); const x = document.querySelector('#arBar [data-out]'); if (x) x.click(); g.PVP.close(); return o })()`)
+        ok(!w.err && Object.keys(w.fx || {}).length === 0, '競技場畫面：沒有繪製錯誤', w)
+        ok(w.rit[0] === 0 && w.vis[0] > 50 && w.vis[1] > 50, '競技場回放：雙方的靈體直接附體（回放沒有開場倒數，不演儀式）', w)
+        ok(w.sw[0] > 3 && w.sw[1] > 3 && w.num > 0, '競技場畫面：靈體跟著普攻揮擊，追擊的傷害數字是魂魄配色', w)
+        ok((await ev('__errs')).length === 0, '競技場：沒有程式錯誤', await ev('__errs'))
     }
     if (ONLY.split(',').includes('watch')) { // 觀戰端：錄下主人端送出的快照（真的 specSend），回到村莊後餵給觀戰端重播——入體儀式、附體靈體、同步揮擊、共鳴都要看得到
         for (const k of (opt('soul', '') || 'glord,fhunt').split(',')) {

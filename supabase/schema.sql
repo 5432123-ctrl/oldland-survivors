@@ -13392,6 +13392,72 @@ end $$;
 revoke all on function public._wb_cfg(), public._wb_mode(text), public._wb_sim(text), public._wb_next(timestamptz), public._wb_next(timestamptz, text), public._wb_need(uuid), public._wb_cur(text), public._wb_hex(text), public._wb_roll(text, integer, integer, text), public._wb_settle(uuid, jsonb),
     public.wb_info(), public.wb_join(), public.wb_svc(text, jsonb), public.wb_claim(uuid, integer, jsonb), public.wb_test(integer, integer) from public, anon, authenticated;
 grant execute on function public.wb_info(), public.wb_join(), public.wb_claim(uuid, integer, jsonb), public.wb_test(integer, integer) to authenticated;
+-- @wbsoul-begin
+-- ── 世界 BOSS 帶魂魄（PLAN-011，2026-12-24 Beta）：進場改呼叫 wb_join_soul——先照原本的 wb_join 進場，再在同一個交易裡登記魂魄並扣 1 張招魂幡。
+--   * 同一場活動只扣一次（wb_joins.soul）：重新進場、下一輪討伐、重新整理都拿回同一隻，不再扣。
+--   * 魂魄種類接在 skin 後面（skin#配色#魂魄），戰場服務原樣轉給其他玩家（服務不用改；舊版頁面只讀前兩段）。
+--   * 魂魄這一段失敗（關閉、沒收服、沒招魂幡、存檔版本不對）不影響進場：照常回傳 wb_join 的結果，多一個 tfw＝原因。
+--   * 開關：game_config 'tf' 的 wb（各站 off｜tester｜all；沒有設定＝off），而且招魂系統（_tf_on）要對這位玩家開放。開關關閉時＝原本的 wb_join。
+alter table public.wb_joins add column if not exists soul text;
+update public.game_config set v = v || '{"wb":{"prod":"off","beta":"all"}}'::jsonb where k = 'tf' and not (v ? 'wb');
+
+create or replace function public.wb_join_soul(p_form text, p_rev integer) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    r   jsonb := public.wb_join();
+    p   public.profiles;
+    c   jsonb := public._cfg();
+    k   text;
+    j   public.wb_joins;
+    d   jsonb;
+    rv  integer;
+    res jsonb;
+    tf  text;
+    why text;
+    sk  text;
+begin
+    if not coalesce((r ->> 'ok')::boolean, false) then return r; end if;
+    select * into p from public.profiles where id = uid;
+    if not public._tf_on(p.role)
+       or not coalesce(public._aw_on(p.role, jsonb_build_object('on', (select gc.v -> 'wb' from public.game_config gc where gc.k = 'tf'))), false) then
+        return r;
+    end if;
+    select * into j from public.wb_joins x where x.ev = (r ->> 'id')::uuid and x.user_id = uid for update;
+    if not found then return r; end if;
+    if j.soul is not null then tf := j.soul; -- 這一場活動已經入體過：不再扣
+    elsif p_form is not null then
+        k := c -> 'tf' ->> 'scroll';
+        select data, rev into d, rv from public.saves where user_id = uid for update;
+        if k is null or not (c -> 'tf' -> 'forms') ? p_form or p_form !~ '^[a-z0-9_]{1,16}$' then why := 'bad';
+        elsif rv is null or rv is distinct from p_rev then why := 'stale';
+        elsif not exists (select 1 from public.tf_unlocks u where u.user_id = uid and u.form = p_form and u.env = public._soul_env()) then why := 'tflock';
+        elsif public._soul_env() = 'beta' then
+            update public.soul_tdia t set sc = t.sc - 1 where t.user_id = uid and t.sc >= 1;
+            if not found then why := 'noscroll'; end if;
+        else
+            res := public._bag_take(d, k, 1);
+            if (res ->> 'n')::integer < 1 then why := 'noscroll'; res := null;
+            else d := res -> 'd'; rv := rv + 1; update public.saves set data = d, rev = rv, updated_at = now() where user_id = uid; end if;
+        end if;
+        if why is null then
+            tf := p_form;
+            update public.wb_joins x set soul = tf where x.ev = j.ev and x.user_id = uid;
+            perform public._tf_log(uid, 'wb', tf, (c -> 'tf' -> 'forms' -> tf ->> 'q')::integer, 1, null, null, 0, jsonb_build_object('ev', j.ev));
+            perform public._econ(uid, jsonb_build_object('tf_scroll_use', 1, 'tf_wb|' || tf, 1));
+        end if;
+    end if;
+    if tf is not null then
+        sk := split_part(coalesce(j.skin, ''), '#', 1) || '#' || split_part(coalesce(j.skin, ''), '#', 2) || '#' || tf;
+        if j.skin is distinct from sk then update public.wb_joins x set skin = sk where x.ev = j.ev and x.user_id = uid; end if;
+    end if;
+    r := r || jsonb_build_object('tf', tf, 'tfw', why, 'tw', public._soul_tw(uid));
+    if res is not null then r := r || jsonb_build_object('rev', rv, 'data', d); end if;
+    return r;
+end $$;
+revoke execute on function public.wb_join_soul(text, integer) from public, anon;
+grant execute on function public.wb_join_soul(text, integer) to authenticated;
+-- @wbsoul-end
 grant execute on function public.wb_svc(text, jsonb) to anon; -- 伺服器服務用 publishable key 呼叫；真正的身分是請求標頭裡的專用金鑰
 do $$
 begin
@@ -15090,6 +15156,10 @@ begin
     sd := public._pvp_snap(t.id, ev) || jsonb_build_object('rk', trk);
     hx := replace(gen_random_uuid()::text, '-', '');
     ini := jsonb_build_object('v', 1, 'tmax', tmax, 'bal', case when jsonb_typeof(c -> 'bal') = 'object' then c -> 'bal' else '{}'::jsonb end, 'a', sa, 'd', sd);
+    -- 魂魄附體（PLAN-011，2026-12-24 Beta）：'tf'.pvp 對這一站、這位挑戰者開放時，開場資料多帶 sc（'tf'.pvpc）。戰鬥核心只在有 sc 時讓雙方的出征魂魄附體；競技場不消耗招魂幡
+    if public._tf_on(p.role) and coalesce(public._aw_on(p.role, jsonb_build_object('on', (select gc.v -> 'pvp' from public.game_config gc where gc.k = 'tf'))), false) then
+        ini := ini || jsonb_build_object('sc', coalesce((select case when jsonb_typeof(gc.v -> 'pvpc') = 'object' then gc.v -> 'pvpc' end from public.game_config gc where gc.k = 'tf'), '{"r":{"3":0.15,"4":0.23},"reso":2,"resoT":4}'::jsonb));
+    end if;
     insert into public.pvp_battles (env, atk, def, an, dn, ac, dc, alv, dlv, ark, drk, seed, init, key, cv, sg)
         values (ev, uid, t.id, sa ->> 'n', sd ->> 'n', sa ->> 'c', sd ->> 'c', (sa ->> 'lv')::integer, (sd ->> 'lv')::integer, me.rk, trk,
             ('x' || substr(hx, 21, 12) || substr(hx, 1, 1))::bit(52)::bigint + 1, -- 1～2^52 的亂數（JavaScript 的整數範圍內）
@@ -15436,6 +15506,11 @@ revoke all on function public._pvp_cfg(), public._pvp_num(jsonb, text, numeric, 
     public.pvp_svc(text, jsonb), public.gm_pvp_recent(text, integer), public.gm_pvp_keep(uuid, boolean), public.gm_pvp_week(text, date, boolean), public.gm_pvp_drop(text, text, text) from public, anon, authenticated;
 grant execute on function public.pvp_state(), public.pvp_board(integer), public.pvp_start(text, text), public.pvp_submit(uuid, text, jsonb), public.pvp_result(uuid), public.pvp_list(text, timestamptz), public.pvp_replay(uuid),
     public.gm_pvp_recent(text, integer), public.gm_pvp_keep(uuid, boolean), public.gm_pvp_week(text, date, boolean), public.gm_pvp_drop(text, text, text) to authenticated;
+-- @pvpsoul-begin
+-- 競技場的魂魄附體（PLAN-011，2026-12-24 Beta）：開關 'tf'.pvp（各站 off｜tester｜all；沒有設定＝off）；數值 'tf'.pvpc
+--   r：{ 魂魄品質: 靈魂追擊比例 }（普攻命中時追加「這一擊實際傷害 × 比例」；3＝紫、4＝紅）　reso／resoT：施放能量技之後 resoT 秒內，追擊 × reso（共鳴）
+update public.game_config set v = v || '{"pvp":{"prod":"off","beta":"all"},"pvpc":{"r":{"3":0.15,"4":0.23},"reso":2,"resoT":4}}'::jsonb where k = 'tf' and not (v ? 'pvp');
+-- @pvpsoul-end
 revoke all on function public.pvp_test_reset() from public, anon, authenticated;
 grant execute on function public.pvp_test_reset() to authenticated;
 grant execute on function public.pvp_svc(text, jsonb) to anon; -- 驗證服務用 publishable key 呼叫；真正的身分是請求標頭裡的專用金鑰

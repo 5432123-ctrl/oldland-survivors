@@ -189,7 +189,7 @@ const GM = await mk('gm'), PL = await mk('player')
 
 // ═════════════════════════ 四、挑戰流程與防濫用（Beta） ═════════════════════════
 const A = T[7]
-let B1
+let B1, W_SC = false
 {
     let r = await call(A, 'pvp_start', { p_name: T[6].name, p_key: 'short' }); ok(r.reason === 'bad', '重送識別碼格式不對', r)
     r = await call(A, 'pvp_start', { p_name: T[0].name, p_key: 'abcdefgh1' }); ok(r.reason === 'gone', '不在對手清單裡的人（第 1 名）不能挑戰', r)
@@ -197,7 +197,10 @@ let B1
     r = await call(A, 'pvp_start', { p_name: '沒有這個人', p_key: 'abcdefgh1' }); ok(r.reason === 'gone', '找不到對手', r)
     ok((await qa(`select 1 from public.pvp_battles`)).length === 0 && (await qa(`select 1 from public.pvp_day`)).length === 0, '被拒絕的請求不扣次數、不建立戰鬥')
     const sv0 = await q1(`select md5(data::text) m, rev from public.saves where user_id = $1`, [T[6].u])
+    await db.query(`update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"off","beta":"all"}') where k = 'tf'`) // 魂魄附體（PLAN-011）：招魂系統與 'tf'.pvp 都對這一站開放時，開場資料帶 sc
     r = await call(A, 'pvp_start', { p_name: T[6].name.toLowerCase(), p_key: 'key-00000001' }); B1 = r
+    ok(r.init.sc && r.init.sc.r['3'] === 0.15 && r.init.sc.r['4'] === 0.23 && r.init.sc.reso === 2 && r.init.sc.resoT === 4, '魂魄附體開放的站：開場資料帶 sc（靈魂追擊比例與共鳴）', r.init.sc)
+    await db.query(`update public.game_config set v = jsonb_set(v, '{pvp,beta}', '"off"') where k = 'tf'`); W_SC = true // 之後的場次都不帶 sc（最後一起驗）
     ok(r.ok && r.again === false && r.left === 4 && Number.isSafeInteger(r.seed) && r.seed > 0 && r.init.v === 1 && r.init.tmax === 60 && typeof r.init.bal === 'object' && r.init.a.n === A.name && r.init.a.rk === 8 && r.init.d.n === T[6].name && r.init.d.rk === 7 && r.init.a.job.knight && r.init.d.eq, '開始挑戰：伺服器發出種子與雙方配置，扣 1 次', { left: r.left, seed: r.seed })
     ok(!JSON.stringify(r).includes(T[6].u) && !JSON.stringify(r).includes(A.u), '開場資料沒有帳號編號')
     const sv1 = await q1(`select md5(data::text) m, rev from public.saves where user_id = $1`, [T[6].u]); ok(sv0.m === sv1.m && sv0.rev === sv1.rev, '防守方的存檔完全沒動')
@@ -556,6 +559,7 @@ let B1
     ok(JSON.stringify(await call(T[0], 'title_show_ok', { p_q: { a: 1 } })) === '[]', '核對的參數不是陣列：空結果')
 }
 
+if (W_SC) { const c = (await q1(`select count(*) filter (where init ? 'sc' and id <> $1)::int a, count(*)::int n from public.pvp_battles`, [B1.id])); ok(c.a === 0 && c.n > 3, '魂魄附體關閉之後的場次：開場資料不帶 sc（和以前一樣）', c) }
 // ═════════════════════════ 九、舊版資料庫＋patch-pvp.sql（套兩次）＝新版 schema.sql；還原檔；正式開放與還原 ═════════════════════════
 {
     const BASE = process.env.PVP_BASE || '5442e2b'
