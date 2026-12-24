@@ -1855,6 +1855,10 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidBody .rcolL, #raidBody .rcolR { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 #raidBody .rhero { position: relative; height: 210px; border: 1px solid #d9b45a88; border-radius: 4px; overflow: hidden; background: #120a07; box-shadow: inset 0 0 30px #000; flex: none; }
 #raidBody .rhero.sm { height: 78px; }
+/* 團本切換（第二章團本起）：兩個以上的團本才出現；手機一排兩顆，按鈕夠高好按 */
+#raidBody .rtabs { display: flex; gap: 6px; flex: none; } #raidBody .rtab { flex: 1; min-height: 40px; padding: 4px 8px; border: 1px solid #6b5a3a; border-radius: 4px; background: #1a120c; color: #b9ad94; font: inherit; font-size: 15px; font-weight: 700; letter-spacing: 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+#raidBody .rtab small { font-size: 10px; letter-spacing: 3px; font-weight: 400; opacity: .75; } #raidBody .rtab.on { border-color: #d9b45a; background: linear-gradient(#3a2a14, #22170c); color: #ffe6a8; box-shadow: inset 0 0 12px #d9b45a44; } #raidBody .rtab i { font-style: normal; font-size: 11px; margin-left: 2px; }
+#raidBody .rhero.k-lich { border-color: #6fd6c088; background: #060b10; } #raidBody .rhero.k-lich .rht b { color: #d6fff4; text-shadow: 0 0 14px #3fd6b8, 0 2px 0 #000; }
 #raidBody .rhero canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 #raidBody .rht { position: absolute; left: 14px; top: 10px; display: flex; flex-direction: column; pointer-events: none; }
 #raidBody .rht b { font-size: 30px; letter-spacing: 6px; color: #ffe2a8; text-shadow: 0 0 14px #c2410caa, 0 3px 0 #2a0c04, 0 0 2px #000; line-height: 1.1; }
