@@ -7600,6 +7600,7 @@ begin
         if op.kind <> 'f' or coalesce(op.env, 'prod') <> public._soul_env() then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
         return (op.res - 'use') || jsonb_build_object('ok', true, 'dup', true, 'fee', op.cost, 'rev', rv, 'data', d, 'un', public._soul_un(uid), 'bank', public._soul_bank(uid), 'tw', public._soul_tw(uid), 'pv', public._soul_pity_v(uid, p.role));
     end if;
+    if zc is not null and (public._client() ->> 'v')::integer < coalesce((zc ->> 'cv')::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if; -- 還沒更新的頁面顯示的是舊機率與舊保底：請玩家重新整理（bad 的說明就是「請重新整理後再試」），什麼都不扣
     for e in select t.key as k, t.value as v from jsonb_each(p_souls) t order by t.key loop
         if not (c -> 'tf' -> 'forms') ? e.k or jsonb_typeof(e.v) <> 'number' or (e.v #>> '{}') !~ '^[0-9]{1,3}$' or (e.v #>> '{}')::integer < 1 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
         if q is null then q := (c -> 'tf' -> 'forms' -> e.k ->> 'q')::integer; elsif q <> (c -> 'tf' -> 'forms' -> e.k ->> 'q')::integer then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
