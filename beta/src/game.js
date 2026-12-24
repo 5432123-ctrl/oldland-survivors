@@ -11087,7 +11087,7 @@ const soulcPg = (C) => { const a = ATL[SPR[C.spr].split ? C.spr + '_idle' : C.sp
 // 入體儀式進行中：鎖定移動、攻擊、衝刺、變身（readMove／update／dash／tfStart 各自問這個）；儀式只在 soulcTick 有在跑的時候存在，不會卡住
 const SOUL_M0 = [0, 0, 0]
 const soulRit = () => { const nf = G && G.nf, S = nf && nf.c; return !!(S && S.enT < SOULC.rite.t && !G.p.dead && !G.tf && soulcOf(nf)) }
-const soulcVis = () => { const nf = G.nf, C = soulcOf(nf); return !!(C && nf.c && sprOk(C.spr)) }
+const soulcVis = () => { const nf = G.nf, C = nf && G.ghost ? (nf.cw ? soulcCfg(nf.k) : null) : soulcOf(nf); return !!(C && nf.c && sprOk(C.spr)) } // 觀戰端（G.ghost）：對方的快照說有附體（nf.cw）才畫
 // 出征前先把這隻魂魄的怪物圖頁載進來（別的副本的怪：只載牠那一組）；上一隻用不到的圖頁放掉（手機記憶體）
 let SOULC_PG = ''
 function soulcLoad(k) {
@@ -11202,6 +11202,28 @@ function soulcTick(dt) {
         soulBoom(p.x, p.y, C.reso, q + 1, 0.7)
         soulArea(p.x, p.y, C.reso.R, C.reso.s, 160, 0, 0); sfx('monster-landing', 0.8, 0.1, 0.9); sfx('heavy-slash', 0.6, 0.1, 0.8); G.shake = Math.max(G.shake, q >= 4 ? 4 : 2.5) // 只有共鳴給很輕的震動
     } else { S.g = 1 + (R.grow - 1) * clamp(1 - a.t / R.rec, 0, 1); if (a.t >= R.rec) { S.act = null; S.g = 1 } }
+}
+// 觀戰端的附體：只演畫面（入體儀式、同步揮擊、共鳴放大），不算任何傷害。狀態全部從快照推出來——
+//   儀式進度 nf.en（對方送的 head.sc）、普攻＝p.atkT 往上跳、共鳴＝ovT 從 0 變正；魂技與共鳴的特效、靈魂傷害數字走原本的特效／數字串流
+function soulcWatch(dt) {
+    const g = G, nf = g.nf, C = nf && nf.cw ? soulcCfg(nf.k) : null, p = g.p; if (!C) { if (nf) nf.c = null; return }
+    if (!sprOk(C.spr)) return
+    const R = SOULC.rite, q = soulQ(nf.k)
+    let S = nf.c; if (!S) S = nf.c = { dir: p.dir & 7, at: 0, enT: Math.max(0, nf.en), sw: 0, swT: 0, act: null, g: 1, dr: { k: 12, x: 0, y: 0 }, pa: p.atkT, ov: g.ovT > 0, s0: nf.en > 0.4, s1: nf.en >= R.t * R.merge }
+    S.at += dt
+    if (p.dead || g.tf) { S.act = null; S.g = 1; S.sw = 0; S.pa = p.atkT; S.ov = g.ovT > 0; return }
+    if (nf.en >= 0) { if (nf.en >= R.t || Math.abs(nf.en - S.enT) > 0.3) S.enT = nf.en; nf.en = -1 } // 跟對方的儀式進度對時（差太多才修正，平常自己往前走）
+    if (S.enT < R.t) S.enT += dt
+    if (!S.s0) { S.s0 = true; sfx('soul-0', 0.45, 0) }
+    if (!S.s1 && S.enT >= R.t * R.merge) { S.s1 = true; sfx('monster-landing', q >= 4 ? 0.5 : 0.35, 0, q >= 4 ? 0.72 : 0.9) }
+    if (S.sw > 0) { S.sw -= dt; S.swT += dt } else if (!S.act) S.dir = p.dir & 7
+    if (S.enT >= R.t && p.atkT > S.pa + 0.05) { if (!S.act) S.dir = p.atkDir & 7; if (S.sw <= 0) S.swT = 0; S.sw = SOULC.sw }
+    S.pa = p.atkT
+    const ov = g.ovT > 0; if (ov && !S.ov && S.enT >= R.t) { S.act = { t: 0, st: 0 }; S.dir = p.dir & 7 } S.ov = ov
+    const a = S.act; if (!a) return
+    const Z = SOULC.reso; a.t += dt
+    if (a.st === 0) { S.g = 1 + (Z.grow - 1) * Math.min(1, (a.t / Z.wind) * 1.6); if (a.t >= Z.wind) { a.st = 1; a.t = 0 } }
+    else { S.g = 1 + (Z.grow - 1) * clamp(1 - a.t / Z.rec, 0, 1); if (a.t >= Z.rec) { S.act = null; S.g = 1 } }
 }
 // ── 魂魄資訊介面用：附體能力的說明（數字全部從上面的設定算出來，改設定＝說明跟著變）──
 const soulcNum = (v) => String(Math.round(v * 100) / 100)
@@ -18532,10 +18554,10 @@ const SPEC_BUF = 16384
 const specRid = () => (G && !G.ghost && G.run && G.run.id && G.run.sk && setOf().spec && !isTestDg(G.dg) ? G.run.id : '')
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '', u: '', n: '', key: null, rid: '', cd: -1e9, nc: false, mine: [], joining: false }
 const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade', 'arc', 'axe'] /* 只能往後加 */, ITEMK = ['coin', 'potion', 'scroll', 'chest', 'gear'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
-const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a']
+const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a', SOULC.num, SOUL_QC[3], SOUL_QC[4]] // 後三個：靈魂傷害、紫／紅共鳴的名稱（舊版觀戰端不認得就畫白色）
 const FX_TYPES = ['spr', 'slash', 'bolt', 'puff', 'frost', 'quake', 'cloud', 'hole', 'laser', 'chain', 'fire', 'gslash', 'ring', 'tether', 'rain', 'aim', 'snipe', 'cut', 'xslash', 'iai', 'dline', 'ghost', 'frostz', 'rift', 'gquake', 'gsweep', 'gcrash', 'soulb', 'grock', 'btether', 'kbolt',
     'fpil', 'fpilx', 'fslam', 'ficicle', 'fvent', 'fring', 'ffrz', 'fcrack', 'fspike', 'fshock', 'ffreeze', 'fbreath', 'flob', 'fspear', 'fcine', 'fvort', 'fswp', 'fdash', 'fline', 'fmet', 'fpool', 'fsweep', 'fseam', 'fhalf', 'fjud', 'frun'] // 只能往後加：第四章（C4FX／c4Air）
-const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed', 'vx', 'vy', 'oy', 'hold', 'al', 'sy', 'fy', 'ls', 'ld', 'tr']
+const FX_NUM = ['x', 'y', 'life', 's', 'f0', 'f1', 'loop', 'g', 'fol', 'fade', 'a', 'R', 'arc', 'len', 'wid', 'dur', 'seed', 'vx', 'vy', 'oy', 'hold', 'al', 'sy', 'fy', 'ls', 'ld', 'tr', 'sc', 'ln', 'w'] // sc／ln／w：魂魄版的招式特效（魂魄配色、直線型）——少了它們，觀戰端會畫成敵方的橘紅色
 const FX_DROP = { hit: 1, tick: 1, dmg: 1, done: 1, burst: 1, slow: 1, freeze: 1, burnD: 1, corr: 1, pull: 1 }
 const tenc = new TextEncoder(), tdec = new TextDecoder()
 FX_TYPES.push('kgrid', 'kspear', 'krain', 'kawe', 'kbrand', 'kcrack', 'kcine', 'kaxe') // 第三章（K3FX／k3Air／k3Screen）：只能往後加
@@ -18601,7 +18623,7 @@ function specSend(stc) {
         const P = G.pot, a = POT.list.map((k) => Math.max(0, P.have[k] - P.used[k])), key = a.join(',') + '|' + POT.list.reduce((b, k, i) => b | (P.set[k][0] ? 1 << i : 0), 0), now = performance.now()
         if (key !== SPEC.ptK || now - (SPEC.ptAt || 0) > 3000) { SPEC.ptK = key; SPEC.ptAt = now; head.pt = [...a, POT.list.reduce((b, k, i) => b | (P.set[k][0] ? 1 << i : 0), 0)] }
     }
-    if (G.tf) head.tf = [FORMK.indexOf(G.tf.k), Math.ceil(G.tf.t)]; else if (G.nf) head.tf = [FORMK.indexOf(G.nf.k), 0] // 入體的魂魄：只有種類。 變身中：種類、剩餘秒數（沒有變身時不佔任何位元組）
+    if (G.tf) head.tf = [FORMK.indexOf(G.tf.k), Math.ceil(G.tf.t)]; else if (G.nf) { head.tf = [FORMK.indexOf(G.nf.k), 0]; if (soulcOf(G.nf)) head.sc = G.nf.c ? Math.min(Math.round(SOULC.rite.t * 100), Math.round(G.nf.c.enT * 100)) : 0 } // 入體的魂魄：只有種類。 變身中：種類、剩餘秒數（沒有變身時不佔任何位元組）
     // 升級畫面：把三張選項也送過去，觀眾看得到對方正在選什麼；選完後送一次選了哪張
     if (stc === 1) head.lu = [G.luChest ? 1 : 0, choices.map((c) => [c.kind, c.k || '', c.lv || 0, c.q | 0, c.li, c.v || 0])]
     if (SPEC.pick) { head.pk = SPEC.pick; SPEC.pick = null }
@@ -18733,7 +18755,7 @@ function specRecv(u8) {
     if (a[12] >= 0 && ski && skT > 0) { if (p.sk !== ski || skT > p.skT + 0.2) { p.sk = ski; p.skT = skT } p.skDir = (a[14] | 0) & 7 } else p.skT = 0
     { // 變身：外觀、名稱與剩餘時間（素材在這時才背景下載；結束後釋放）
         const fk = Array.isArray(h.tf) ? FORMK[h.tf[0] | 0] : ''
-        if (fk && FORMS[fk].perm) { if (g.tf) tfEnd(); if (!g.nf || g.nf.k !== fk) { g.nf = { k: fk, F: FORMS[fk] }; soulLoad() } } // 入體的魂魄：觀戰端同樣畫職業本身＋身邊的靈體
+        if (fk && FORMS[fk].perm) { if (g.tf) tfEnd(); if (!g.nf || g.nf.k !== fk) { g.nf = { k: fk, F: FORMS[fk] }; soulLoad(); soulcLoad(fk) } g.nf.cw = typeof h.sc === 'number'; g.nf.en = g.nf.cw ? clamp(h.sc / 100, 0, SOULC.rite.t) : -1 } // sc：對方這一場有附體＋入體儀式的進度（沒有 sc＝對方的版本沒有附體 → 照舊畫飄在身邊的靈體） // 入體的魂魄：觀戰端同樣畫職業本身＋身邊的靈體
         else if (fk) { if (!g.tf || g.tf.k !== fk) { const F = FORMS[fk]; g.tf = { k: fk, F, spr: tfSpr(F, g.cls), t: 0, dur: F.secs, warn: true }; tfLoad(g.tf.spr); if (!first) banner(`${WATCH.name} 化身為 ${F.name}！`) } g.tf.t = clamp(num(h.tf[1]), 0, 900); if (g.tf.t > g.tf.dur) g.tf.dur = g.tf.t }
         else if (g.tf) tfEnd()
     }
@@ -18810,6 +18832,7 @@ function updateWatch(dt) {
     // 下一個快照遲到（網路抖動）：先把時間和子彈停住，不要自己往前衝、等快照到了再被拉回來
     const late = now - WATCH.last > (WATCH.iv + 0.35) * 1000
     p.at += dt; if (p.inv > 0) p.inv -= dt; if (p.atkT > 0) p.atkT -= dt * (g.tf || g.nf ? afOf(g).F.anim : 1); if (p.dashT > 0) p.dashT -= dt; if (p.skT > 0) p.skT -= dt; if (p.dead) p.dead += dt
+    if (g.nf) soulcWatch(dt)
     if (g.tf && g.st === 0 && !late && g.tf.t > 0) g.tf.t -= dt
     if (g.st === 0 && !late) g.t += dt
     if (g.ovT > 0) g.ovT -= dt
