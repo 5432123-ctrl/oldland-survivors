@@ -2734,3 +2734,15 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 .tfres.bat { flex-direction: column; align-items: stretch; } .tfres.bat .up { color: #ffe27a; } .tfres.bat .tfgrid { max-height: 130px; overflow-y: auto; } .tfres.bat .tfc { cursor: default; }
 .sgup.bat { font-size: 13.5px; letter-spacing: 0; } .sgup.bat b { color: #ffd766; } .sgc em.xn { color: #fff; font-size: 10px; }
 .tfres.bat .nb, .sgup.bat .nb { white-space: nowrap; }
+
+/* 改版專題的活動外觀（v1.25.8，feature.json 的 skin:'xmas'）：飄雪、紅綠緞帶邊、加碼標籤 */
+#ann.sk-xmas .abox { border-color: #e0483c; box-shadow: 0 0 0 1px #000, 0 0 0 4px #1d5a36, 0 0 0 5px #ffd76a, 0 0 70px #e0483c66; }
+#ann.sk-xmas .ahero::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: .75; background: radial-gradient(circle, #fff 0 1.2px, transparent 1.8px) 0 0 / 46px 52px, radial-gradient(circle, #fff 0 1px, transparent 1.5px) 23px 26px / 64px 70px, radial-gradient(circle, #ffffffaa 0 2px, transparent 2.6px) 10px 40px / 110px 120px; animation: annSnow 7s linear infinite; }
+@keyframes annSnow { to { background-position: 14px 104px, 41px 166px, -20px 280px; } }
+#ann.sk-xmas .aht { z-index: 2; }
+#ann.sk-xmas .aht small em { display: inline-block; font-style: normal; font-weight: bold; font-size: 14px; letter-spacing: 3px; padding: 2px 12px; border-radius: 3px; color: #fff6d8; background: linear-gradient(#e0483c, #8f1c14); border: 1px solid #ffd76a; box-shadow: 0 2px 0 #0008; transform: rotate(-2deg); }
+#ann.sk-xmas .abody h3 { color: #ffd76a; border-color: #e0483c; }
+#ann.sk-xmas .apts li b { color: #ff9a8a; }
+#ann.sk-xmas .amedia img { max-height: 420px; width: auto; max-width: 100%; margin: 0 auto; display: block; border: 1px solid #5a4a36; border-radius: 6px; }
+#ann.sk-xmas .aclose { background: linear-gradient(#c8362a, #6e140e); border-color: #ffd76a; }
+@media (prefers-reduced-motion: reduce) { #ann.sk-xmas .ahero::before { animation: none; } }
