@@ -388,7 +388,7 @@ window.OL_HUNT_MK = (E) => {
         const w = preWhy(true); if (w) { tone(180, 0.15, 'square', 0.05); return acctNote('現在不能開始自動狩獵：' + WHY[w], 5000) }
         Object.assign(HN, { on: true, ai: true, after: false, t0: Date.now(), runs: 0, wins: 0, secs: 0, run: null, runSecs: 0, why: '', end: null, next: 0, warned: false, out: false, pend: false, autoPause: false, nfOut: false, gold: 0, deaths: 0, lost: 0, frz: null, frzN: 0, hz: null, hzO: 0, down: false, runAt: 0 }) // gold 已結算帶回的金幣、deaths 倒下次數、lost 系統凍結網頁而沒有狩獵的秒數、frz 最近一次凍結、frzN 次數、hz 這一場的凍結統計（隨結算送出，hzPack）、hzO 場與場之間凍結的秒數、runAt 這一場開始的時刻（低耗能畫面與背景補算用）
         closeWin(); if (expOpen()) closeExp(); wake(true); hud()
-        if (typeof chatLine === 'function') chatLine('sys', '', '🤖 自動狩獵開始', null, 'sys') // 聊天的「系統」頻道（2026-12-19）
+        if (typeof chatLine === 'function') chatLine('sys', '', '🤖 自動狩獵開始', null, 'combat') // 只進「戰鬥」分頁（2026-12-25：戰場狩獵的訊息不進「全部」「系統」）
         go()
     }
     // 開一場：先把副本素材載好，再向伺服器開場（額度不夠、沒開放、維護中都在這裡被擋下），成功才進戰場
@@ -472,7 +472,7 @@ window.OL_HUNT_MK = (E) => {
         HN.on = false; HN.ai = false; HN.next = 0; HN.pre = null; HN.why = why; wake(false); E.chat('stop')
         HN.end = { why, runs: HN.runs, wins: HN.wins, secs, at: Date.now() }
         hud(); if (!quiet) endShow()
-        if (typeof chatLine === 'function') chatLine('sys', '', `🤖 自動狩獵已停止：${WHY[why] || '已停止'}（${HN.end.runs} 場・${mmss(secs)}）`, null, 'sys')
+        if (typeof chatLine === 'function') chatLine('sys', '', `🤖 自動狩獵已停止：${WHY[why] || '已停止'}（${HN.end.runs} 場・${mmss(secs)}）`, null, 'combat')
     }
     // 轉盤停下之後：照設定再轉一次，或收下結算（前景的 drive 與背景的 src/huntlp.js 共用）
     function wheelNext() {
