@@ -7,7 +7,7 @@ import { boot } from './pg-mock.mjs'
 const { db, rpc, user, anon } = await boot()
 let fails = 0, n = 0
 const ok = (c, m, x) => { n++; if (!c) fails++; console.log(`${c ? '✓' : '✗'} ${m}`, c || x === undefined ? '' : JSON.stringify(x).slice(0, 600)) }
-const BETA = 'beta.358.1', PROD = 'prod.358.1'
+const BETA = 'beta.359.1', PROD = 'prod.359.1'
 const q1 = async (s, a = []) => (await db.query(s, a)).rows[0], all = async (s, a = []) => (await db.query(s, a)).rows
 const CFG = (await q1(`select v from public.game_config where k = 'loot'`)).v, Q = (k) => CFG.items[k].q | 0
 const mkSave = (o = {}) => ({ ep: 1, gold: 1e6, dia: 0, cls: 'knight', bag: Array(48).fill(null), eq: {}, box: [], wh: [], uid: 100, gift: {}, meta: {}, name: '勇者', ...o })
