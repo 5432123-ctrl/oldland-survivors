@@ -412,9 +412,25 @@ window.OL_XMAS = (E) => {
 #xms .xrev .res .sp{width:48px;height:48px;background:0 0/3200% 100% no-repeat;image-rendering:pixelated;transform:scale(2.6);margin:44px 0 40px;filter:drop-shadow(0 0 6px var(--q))}#xms .xrev .res .slot{transform:scale(1.7);margin:22px 0;filter:drop-shadow(0 0 8px var(--q))}
 #xms .xrev .res b{font-size:20px;color:var(--q);text-shadow:0 0 10px #000}#xms .xrev .res span{font-size:14px;color:#e9dfc6}#xms .xrev .fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#xms .xrev.done .fl{animation:xmFl .45s ease-out}@keyframes xmFl{0%{opacity:.9}100%{opacity:0}}
 #xms .xrev .btn{position:relative;min-width:140px;min-height:46px}
+#xms .xrload{padding:40px 0}
+#xms .xrev3{display:flex;gap:6px}#xms .xrev3 .ev{flex:1;display:flex;flex-direction:column;gap:3px;padding:6px 2px;border:1px solid #4a3e2e;border-radius:6px;background:#17120d;color:#8f8672;line-height:1.1}#xms .xrev3 .ev b{font-size:14px}#xms .xrev3 .ev span{font-size:12.5px}
+#xms .xrev3 .ev.done{border-color:#5d8a4a;color:#b6f0a0;background:#16200f}#xms .xrev3 .ev.run{border-color:#e0483c;color:#ffb0a0;background:#2a100c;animation:xrPulse 1.2s ease-in-out infinite alternate}#xms .xrev3 .ev.soon.next{border-color:#d9b45a;color:#ffe2a0}
+@keyframes xrPulse{to{box-shadow:0 0 10px #e0483c88}}
+#xms .xrfin{margin:6px 0;font-size:13px;color:#ffd9a0}#xms .xrfin.lock{padding:5px;border:1px solid #d9b45a;border-radius:6px;background:linear-gradient(#3a2a12,#1c1408);color:#ffe9b0;font-weight:bold}
+#xms .xrb{margin:0 0 6px;padding:5px;border:1px solid #e0483c;border-radius:6px;background:#2a100c}
+#xms .xrw{display:inline-flex;gap:8px;align-items:center;font-weight:bold;font-size:13px;color:#ffe2a0;line-height:1;white-space:nowrap}#xms .xrw span{display:inline-flex;align-items:center;gap:1px}#xms .xrw .xi{width:20px;height:20px}
+#xms .xrme{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:6px;padding:6px 8px;border:1px solid #6fa8dc;border-radius:6px;background:#101a26;color:#cfe8ff;font-size:14px}#xms .xrme b{color:#fff;font-size:16px}
+#xms .xrl{--c:34px minmax(0,1fr) repeat(var(--n),58px) 66px;text-align:right;font-variant-numeric:tabular-nums}
+#xms .xrh,#xms .xrr{display:grid;grid-template-columns:var(--c);align-items:center;column-gap:2px;padding:0 6px}#xms .xrh{font-size:12px;color:#8f8672;padding-bottom:2px}#xms .xrh :nth-child(2),#xms .xrr .nm{text-align:left}
+#xms .xrr{min-height:34px;border-bottom:1px solid #2a221a;font-size:14px;color:#e9dfc6}#xms .xrr .rk{justify-self:center;font-style:normal;font-weight:bold;color:#a99f88}#xms .xrr .nm{display:flex;align-items:baseline;gap:6px;min-width:0;padding-left:4px}#xms .xrr .nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#xms .xrr .nm small{flex:none;font-size:11.5px;color:#a99f88}
+#xms .xrr .sc{color:#bfae8a;font-size:13px}#xms .xrr .tot{font-weight:bold;color:#ffe2a0}#xms .xrr.me{background:#14283c;box-shadow:inset 3px 0 #6fa8dc}#xms .xrr.none .nm{color:#6f6654}
+#xms .xrr.top{min-height:56px;margin-bottom:4px;border:1px solid var(--m);border-radius:7px;background:linear-gradient(90deg,var(--mb),#17120d 70%);row-gap:0;padding-top:4px;padding-bottom:4px}#xms .xrr.top .rk{width:28px;height:28px;border-radius:50%;line-height:28px;text-align:center;font-size:16px;color:#1c1408;background:radial-gradient(circle at 35% 30%,#fff,var(--m) 45%,var(--md));box-shadow:0 0 8px var(--m);grid-row:span 2}
+#xms .xrr.top .nm b{font-size:16px;color:var(--m)}#xms .xrr.top .tot{font-size:16px;color:var(--m)}#xms .xrr.top .xrw{grid-column:2/-1;justify-self:start;padding-left:4px}
+#xms .xrr.r1{--m:#ffd766;--md:#a8741a;--mb:#4a3610;box-shadow:0 0 12px #ffd76640}#xms .xrr.r2{--m:#dfe6ee;--md:#7d8894;--mb:#2e343c}#xms .xrr.r3{--m:#e2a06a;--md:#8a4f22;--mb:#3c2414}
+#xms .xrt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:4px 8px;border-radius:5px;background:linear-gradient(90deg,#3a0e08,#1c1610);border-left:3px solid #d9b45a;font-size:13px;color:#ffe9b0;text-align:left}
 #xms .xtest{margin-top:6px;font-size:12px;color:#8f8672;text-align:left}#xms .xtest summary{cursor:pointer;min-height:30px;line-height:30px}#xms .xtest button{min-height:36px;margin:2px;padding:2px 8px;border:1px solid #4a3e2e;border-radius:4px;background:#17120d;color:#c9b88e;font-family:inherit;font-size:12px;cursor:pointer}
-@media (max-width:520px){#xms .xg{flex-direction:column;gap:6px}#xms .xtree{width:150px;height:150px}#xms .xgr{width:100%}#xms .xshop{grid-template-columns:repeat(4,1fr);gap:4px}#xms .xit .nm{font-size:11.5px}#xms .xpets{grid-template-columns:repeat(2,1fr)}#xms .xpet{min-height:112px}}
-@media (max-height:520px){#xms .xw{width:min(98vw,760px);max-height:99vh;padding:6px 10px 4px}#xms .wtitle{display:none}#xms .xtop{position:absolute;right:40px;top:2px;margin:0;gap:4px}#xms .xc{font-size:14px;padding:1px 8px 1px 2px}#xms .xtabs{margin:0 250px 4px 0}#xms .xtabs button{min-height:40px;font-size:15px}#xms .xtree{width:130px;height:150px}#xms .xshop{grid-template-columns:repeat(8,1fr)}#xms .xit{min-height:84px}#xms .xpet{min-height:104px}#xms .xpk{max-height:92px}#xms .wx2{position:absolute;right:-2px;top:-2px}#xms .xmsg{min-height:16px;margin-top:2px;font-size:13px}}
+@media (max-width:520px){#xms .xg{flex-direction:column;gap:6px}#xms .xtree{width:150px;height:150px}#xms .xgr{width:100%}#xms .xshop{grid-template-columns:repeat(4,1fr);gap:4px}#xms .xit .nm{font-size:11.5px}#xms .xpets{grid-template-columns:repeat(2,1fr)}#xms .xpet{min-height:112px}#xms .xtabs button{font-size:15px;letter-spacing:0}#xms .xrl{--c:28px minmax(0,1fr) repeat(var(--n),44px) 52px}#xms .xrh,#xms .xrr{padding:0 2px}#xms .xrr{font-size:13px}#xms .xrr .sc{font-size:12px}#xms .xrr .nm{flex-direction:column;gap:0;align-items:flex-start}#xms .xrr .nm b{max-width:100%}#xms .xrr.top .nm b,#xms .xrr.top .tot{font-size:14.5px}#xms .xrw{gap:6px;font-size:12.5px}}
+@media (max-height:520px){#xms .xw{width:min(98vw,760px);max-height:99vh;padding:6px 10px 4px}#xms .wtitle{display:none}#xms .xtop{position:absolute;right:40px;top:2px;margin:0;gap:4px}#xms .xc{font-size:14px;padding:1px 8px 1px 2px}#xms .xtabs{margin:0 250px 4px 0}#xms .xtabs button{min-height:40px;font-size:15px}#xms .xtree{width:130px;height:150px}#xms .xshop{grid-template-columns:repeat(8,1fr)}#xms .xit{min-height:84px}#xms .xpet{min-height:104px}#xms .xpk{max-height:92px}#xms .wx2{position:absolute;right:-2px;top:-2px}#xms .xmsg{min-height:16px;margin-top:2px;font-size:13px}#xms .xtabs button{letter-spacing:0}#xms .xrtop{display:flex;gap:6px;align-items:stretch}#xms .xrtop .xrev3{flex:1.2}#xms .xrtop .xrfin{flex:1;margin:0;display:flex;align-items:center;justify-content:center}#xms .xrev3 .ev{padding:3px 2px}#xms .xrme{margin:4px 0;padding:3px 8px}#xms .xrb{margin:4px 0 0;padding:2px 6px;gap:8px;flex-wrap:nowrap}#xms .xrb .xi{width:30px;height:30px}#xms .xrb .go{min-height:38px;flex:none}#xms .xrb b{flex:none}#xms .xrb .xhint{flex-basis:auto!important;font-size:12px;text-align:left}#xms .xrr.top{min-height:40px;margin-bottom:3px;padding-top:2px;padding-bottom:2px}#xms .xrr.top .rk{grid-row:1;grid-column:1}#xms .xrr.top .nm{grid-row:1;grid-column:2}#xms .xrr.top .xrw{grid-column:2;grid-row:1;justify-self:end;padding-right:8px}}
 #xms .wx2{display:none}@media (max-height:520px){#xms .wx2{display:block}}`
         document.head.appendChild(st)
     }
@@ -434,6 +450,7 @@ window.OL_XMAS = (E) => {
         w.innerHTML = '<div class="win xw"></div>'
         document.body.appendChild(w)
         w.addEventListener('click', onClick)
+        if (X.tab === 'rank') rankLoad()
         render()
         try { E.sfx('xmas-jingle', 0.8, 0) } catch (_) { }
     }
@@ -444,13 +461,13 @@ window.OL_XMAS = (E) => {
     function render() {
         if (!X.w) return
         const I = X.info || {}, on = active(), box = on ? I.box | 0 : 0
-        if (!on) X.tab = 'pet'
+        if (!on) X.tab = 'pet'; else if (X.tab === 'rank' && !I.rank) X.tab = 'shop'
         let h = `<div class="wtitle"><span>聖誕老人</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div><button class="wx wx2" data-a="x" aria-label="關閉">✕</button>`
         if (on) h += `<div class="xtop"><span class="xc" title="聖誕裝飾">${ico('orn')}<b>${fmt(I.orn)}</b></span><span class="xc" title="聖誕點數">${ico('pts')}<b>${fmt(I.pts)}</b></span></div>`
-            + `<div class="xtabs"><button data-t="give" class="${X.tab === 'give' ? 'on' : ''}">捐贈</button><button data-t="shop" class="${X.tab === 'shop' ? 'on' : ''}">兌換</button><button data-t="pet" class="${X.tab === 'pet' ? 'on' : ''}">寵物${box ? `<em>${box}</em>` : ''}</button></div>`
-        h += `<div class="xbody">${X.tab === 'give' ? giveHtml(I) : X.tab === 'shop' ? shopHtml(I) : petHtml(I)}</div><div class="xmsg${X.msgOk ? ' ok' : ''}">${E.esc(X.msg)}</div>`
+            + `<div class="xtabs"><button data-t="give" class="${X.tab === 'give' ? 'on' : ''}">捐贈</button><button data-t="shop" class="${X.tab === 'shop' ? 'on' : ''}">兌換</button><button data-t="pet" class="${X.tab === 'pet' ? 'on' : ''}">寵物${box ? `<em>${box}</em>` : ''}</button>${I.rank ? `<button data-t="rank" class="${X.tab === 'rank' ? 'on' : ''}">排行榜${I.rbox | 0 ? `<em>${I.rbox | 0}</em>` : ''}</button>` : ''}</div>`
+        h += `<div class="xbody">${X.tab === 'give' ? giveHtml(I) : X.tab === 'shop' ? shopHtml(I) : X.tab === 'rank' ? rankHtml(I) : petHtml(I)}</div><div class="xmsg${X.msgOk ? ' ok' : ''}">${E.esc(X.msg)}</div>`
         if (on && I.tester) h += `<details class="xtest"${X.tOpen ? ' open' : ''}><summary>測試工具（只有 Beta 測試玩家看得到）</summary><button data-x="orn:500">＋500 裝飾</button><button data-x="pts:2000">＋2000 點數</button><button data-x="box:1">＋1 寵物箱</button>`
-            + (I.tree && Array.isArray(I.tree.st) ? I.tree.st.map((v, i) => `<button data-x="tree:${v}">樹→第 ${i + 1} 階</button>`).join('') : '') + `<button data-x="boss:60">60 秒後黑化聖誕老人演練</button><button data-x="reset:0">重置我的活動資料</button></details>`
+            + (I.tree && Array.isArray(I.tree.st) ? I.tree.st.map((v, i) => `<button data-x="tree:${v}">樹→第 ${i + 1} 階</button>`).join('') : '') + `<button data-x="boss:60">60 秒後黑化聖誕老人演練</button><button data-x="reset:0">重置我的活動資料</button>${I.rank ? '<br><button data-x="rankev:0">排行榜：模擬一場結算</button><button data-x="rbox:1">＋1 紅裝寶箱</button><button data-x="rankreset:0">排行榜：重置</button><button data-a="rkdemo">排行榜：30 人示範畫面</button>' : ''}</details>`
         const bd = X.w.querySelector('.xbody'), sc = bd ? bd.scrollTop : 0
         X.w.firstChild.innerHTML = h
         const nb = X.w.querySelector('.xbody'); if (nb) nb.scrollTop = sc
@@ -499,6 +516,72 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         h += `<div class="xbox">${ico('petbox')}<b>聖誕寵物箱 ×${box}</b><button class="btn go" data-a="box"${box <= 0 || X.busy ? ' disabled' : ''}>開啟</button></div><div class="xhint">${box > 0 ? '打開就能得到一隻寵物；已經有的會換成聖誕點數。' : '討伐黑化聖誕老人可以得到聖誕寵物箱。寵物會永久跟著你。'}</div>`
         return h
     }
+    // ── 聖誕討伐排行榜（T-XRANK）：三場黑化聖誕老人的累計貢獻。資料都由伺服器算好（xmas_rank），這裡只排版；打開分頁才讀，15 秒內不重讀
+    const tw = (ms, time) => { if (!ms) return '時間未定'; const d = new Date(+ms + 288e5), p2 = (v) => String(v).padStart(2, '0'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}` + (time ? ` ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : '') } // 台灣時間
+    const rkPt = (v) => fmt(Math.round((+v || 0) * 1000))
+    const rwHtml = (w) => (!w ? '' : '<span class="xrw">' + (w.rb ? `<span title="紅裝寶箱">${ico('red')}×${w.rb | 0}</span>` : '') + (w.pb ? `<span title="聖誕寵物箱">${ico('petbox')}×${w.pb | 0}</span>` : '') + (w.pts ? `<span title="聖誕點數">${ico('pts')}${fmt(w.pts)}</span>` : '') + '</span>')
+    async function rankLoad(force) {
+        if (X.rkQ || (!force && X.rk && Date.now() - X.rkAt < 15000)) return
+        X.rkQ = true; const r = await call('xmas_rank', {}); X.rkQ = false
+        X.rk = r.ok ? r : { on: false, err: WHY[r.reason] || WHY.net }; X.rkAt = Date.now()
+        if (r.ok && X.info && typeof r.rbox === 'number') X.info.rbox = r.rbox
+        if (X.w && X.tab === 'rank') render()
+    }
+    function rankDemo() { // 只給 Beta 測試玩家看版面用：30 人、三場都打完、已鎖榜的樣子（假資料，不碰伺服器）
+        const R = X.rk || {}, cl = Object.keys(E.CLASSES), rows = []
+        for (let i = 1; i <= 30; i++) { const a = 9.5 - i * 0.22, sc = { 1: +(a * 0.9).toFixed(3), 2: i % 7 === 3 ? null : +(a * 1.05).toFixed(3), 3: i % 5 === 4 ? null : +a.toFixed(3) }; if (sc[2] == null) delete sc[2]; if (sc[3] == null) delete sc[3]; rows.push({ r: i, name: i === 12 ? '很長很長的勇者名字測試一二三' : '示範勇者' + String(i).padStart(2, '0'), cls: cl[i % cl.length], n: Object.keys(sc).length, sc, tot: Object.values(sc).reduce((x, y) => x + y, 0) }) }
+        rows.sort((a, b) => b.tot - a.tot).forEach((r, i) => { r.r = i + 1 })
+        const t = srvNow()
+        return { ok: true, on: true, n: 3, top: 30, fin: t - 6e5, demo: true, rw: R.rw || [], me: rows[13], evs: [1, 2, 3].map((i) => ({ i, t0: t - (4 - i) * 864e5, st: 'done', res: 'win' })), rows }
+    }
+    function rankHtml(I) {
+        const R = X.rkDemo ? rankDemo() : X.rk
+        if (!R) return '<div class="xhint xrload">讀取排行榜…</div>'
+        if (!R.on) return `<div class="xhint xrload">${E.esc(R.err || '排行榜目前沒有開放。')}</div>`
+        const n = R.n | 0, evs = R.evs || [], done = evs.filter((e) => e.st === 'done').length, fin = +R.fin || 0, rows = R.rows || [], me = R.me, top = R.top | 0, rb = X.rkDemo ? 0 : I.rbox | 0
+        const next = evs.find((e) => e.st === 'soon')
+        let h = '<div class="xrtop"><div class="xrev3">' + evs.map((e) => `<div class="ev ${e.st}${e === next ? ' next' : ''}"><b>第 ${e.i} 場</b><span>${e.st === 'done' ? (e.res === 'win' ? '✓ 討伐成功' : '✓ 已結束') : e.st === 'run' ? '⚔ 討伐中' : tw(e.t0, 1)}</span></div>`).join('') + '</div>'
+            + `<div class="xrfin${fin ? ' lock' : ''}">${fin ? `🔒 最終排名已結算（${tw(fin, 1)}）・獎勵已發放` : done >= n ? '最終排名結算中…' : `第 ${n} 場結束後立即結算、自動發獎`}</div></div>`
+        if (rb > 0) h += `<div class="xbox xrb">${ico('red')}<b>紅裝寶箱 ×${rb}</b><button class="btn go" data-a="rbox"${X.busy ? ' disabled' : ''}>開啟</button><span class="xhint" style="flex-basis:100%">隨機獲得 1 件目前職業穿得上的紅色裝備・綁定。請在活動結束（${tw(R.t2 || I.t2)}）前開啟。</span></div>`
+        const rwOf = (r) => (R.rw || []).find((w) => r >= w.a && r <= w.b)
+        h += '<div class="xrme">' + (me ? `我的名次 <b>#${me.r | 0}</b><span>累計 <b>${rkPt(me.tot)}</b></span><span>參戰 ${me.n | 0}／${n}</span>${rwOf(me.r) ? rwHtml(rwOf(me.r)) : `<span>前 ${top} 名有排名獎勵</span>`}` : fin ? '這次沒有上榜' : '還沒有上榜：參加黑化聖誕老人討伐、做出有效貢獻就會上榜') + '</div>'
+        const row = (r, o, w) => {
+            if (!o) return `<div class="xrr top r${r} none"><i class="rk">${r}</i><span class="nm">虛位以待</span>${evs.map(() => '<span class="sc"></span>').join('')}<span class="tot"></span>${rwHtml(w)}</div>`
+            const C = E.CLASSES[o.cls]
+            return `<div class="xrr${r <= 3 ? ' top r' + r : ''}${me && me.r === r ? ' me' : ''}"><i class="rk">${r}</i><span class="nm"><b>${E.esc(o.name)}</b>${C ? `<small>${C.name}</small>` : ''}</span>${evs.map((e) => `<span class="sc">${o.sc && o.sc[e.i] != null ? rkPt(o.sc[e.i]) : '—'}</span>`).join('')}<span class="tot">${rkPt(o.tot)}</span>${r <= 3 ? rwHtml(w) : ''}</div>`
+        }
+        h += `<div class="xrl" style="--n:${evs.length}"><div class="xrh"><span>名次</span><span>勇者</span>${evs.map((e) => `<span>第${e.i}場</span>`).join('')}<span>累計貢獻</span></div>`
+        for (const w of R.rw || []) {
+            if (w.a > top) break
+            if (w.a === w.b && w.a <= 3) { h += row(w.a, rows.find((o) => o.r === w.a), w); continue }
+            h += `<div class="xrt"><b>第 ${w.a}～${Math.min(w.b, top)} 名</b>${rwHtml(w)}</div>` + rows.filter((o) => o.r >= w.a && o.r <= w.b).map((o) => row(o.r, o, w)).join('')
+        }
+        return h + '</div>'
+    }
+    // 紅裝寶箱（排名獎勵）：伺服器直接放一件綁定的紅色裝備進背包；流程和兌換紅色裝備箱一樣（先送出存檔、帶存檔版本）
+    async function rboxOpen() {
+        const I = X.info; if (X.busy || !I || (I.rbox | 0) <= 0) return
+        if (!E.beta && E.bagFree() < 1) return say(WHY.full)
+        X.busy = true; revStart('red'); render(); E.tone(110, 0.9, 'sawtooth', 0.04, 60)
+        let r = null
+        try {
+            for (let i = 0; i < 25 && (E.ACCT.dirty || E.ACCT.busy); i++) { if (!E.ACCT.busy && (!i || !E.ACCT.fails)) E.cloudPush(); else if (!E.ACCT.busy) break; await E.fgWait(200) }
+            r = E.ACCT.dirty && !E.beta ? { ok: false, reason: 'stale' } : await call('xmas_rbox_open', { p_rev: E.ACCT.rev })
+        } catch (_) { r = { ok: false, reason: 'net' } }
+        X.busy = false
+        if (r.ok) {
+            if (r.data && typeof r.rev === 'number') { E.ACCT.rev = r.rev; E.ACCT.dirty = false; E.useSave(r.data); E.putMeta(); E.refreshMenu(); try { E.renderGear() } catch (_) { } }
+            I.rbox = r.rbox | 0
+            const g = (r.got && r.got[0]) || [], G2 = E.ITEMS[g[0]] || {}
+            if (r.bc && E.bcSend) setTimeout(() => E.bcSend(r.bc), 1200)
+            revEnd({ k: g[0], n: 1, q: G2.q | 0, test: !!r.test })
+        } else {
+            revEnd(null); say(r.reason === 'none' ? '沒有紅裝寶箱可以開。' : WHY[r.reason] || WHY.net); E.tone(180, 0.2, 'square', 0.05)
+            if (r.reason === 'stale' && typeof r.rev === 'number' && E.cloudTouch) { E.cloudTouch(); E.cloudPush() }
+            if (r.reason === 'none' || r.reason === 'off') poll(true)
+        }
+        render()
+    }
     // 揭曉演出（寵物箱、紅色裝備箱、自選裝備）：先搖晃蓄力（同時送出請求），回應到了才開；結果只由伺服器決定
     function revStart(kind) { X.rev = { kind, t0: performance.now(), res: null, done: false }; revDraw() }
     function revDraw() {
@@ -536,7 +619,7 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         if (X.rev && d.a !== 'revx') return
         if (d.a === 'x') return close()
         if (d.a === 'revx') { X.rev = null; return render() }
-        if (d.t) { X.tab = d.t; X.sel = ''; X.pick = ''; X.arm = ''; X.msg = ''; return render() }
+        if (d.t) { X.tab = d.t; X.sel = ''; X.pick = ''; X.arm = ''; X.msg = ''; X.rkDemo = false; if (d.t === 'rank') rankLoad(); return render() }
         if (d.q != null) { X.qty = +d.q | 0; return render() }
         if (d.b) { X.sel = X.sel === d.b ? '' : d.b; X.pick = ''; X.arm = ''; X.msg = ''; render(); const dt = X.w.querySelector('.xdet'); if (dt && dt.scrollIntoView) dt.scrollIntoView({ block: 'nearest' }); return }
         if (d.p) { X.pick = d.p; X.arm = ''; return render() }
@@ -546,6 +629,8 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         if (d.a === 'give') return give()
         if (d.a === 'buy') return buy()
         if (d.a === 'box') return boxOpen()
+        if (d.a === 'rbox') return rboxOpen()
+        if (d.a === 'rkdemo') { X.rkDemo = !X.rkDemo; X.tab = 'rank'; X.tOpen = true; return render() }
     }
     const call = async (fn, args) => { try { return (await E.rpc(fn, args)) || { ok: false, reason: 'net' } } catch (x) { return { ok: false, reason: E.noFn && E.noFn(x) ? 'old' : 'net' } } }
     async function give() {
@@ -615,6 +700,7 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         say(r.ok ? '測試工具：' + what + ' 完成' : '測試工具失敗：' + (r.reason || ''), !!r.ok)
         X.at = 0; const q = poll(true); if (q) await q
         if (what === 'boss' && E.wbPoll) E.wbPoll()
+        if (/^r(ank|box)/.test(what)) { X.rkDemo = false; await rankLoad(true) }
         render()
     }
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && X.w) { e.stopPropagation(); if (X.rev) { if (X.rev.done) { X.rev = null; render() } } else close() } }, true)
