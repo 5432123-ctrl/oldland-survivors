@@ -127,6 +127,7 @@ window.OL_WBCHEST = (E) => {
         for (const k of r.gear || []) { const I = E.ITEMS[k]; if (I) h += `<div class="it big" style="border-color:${(E.RARITY[I.q | 0] || [])[1]}">${E.ico(I)}<span style="color:${(E.RARITY[I.q | 0] || [])[1]}">${E.esc(I.name)}</span></div>` }
         ;(r.bag || []).forEach((b, i) => { const I = E.ITEMS[b[0]]; if (I) h += `<div class="it" style="animation-delay:${0.25 + i * 0.15}s">${E.ico(I)}<span>${E.esc(I.name)} ×${b[1]}</span></div>` })
         rw.innerHTML = h
+        if (r.bc && E.bcSend) E.bcSend(r.bc) // 紫色以上：揭曉之後才發世界廣播
         msg(r.dup ? '這一箱之前已經開過了（結果如上）。' : '')
         const q = r.q | 0
         E.tone(523, 0.18, 'triangle', 0.08); E.tone(784, 0.3, 'triangle', 0.08, 0, 0.1)

@@ -545,8 +545,8 @@ function potSet(s) {
 // 玩家設定（v1.0.1）：save.set = { bgm: 背景音樂 0–100, sfx: 遊戲音效 0–100, dm: 顯示戰鬥彈幕, pot: 自動喝水 }。存在存檔裡，跟著帳號同步
 // 聊天的分頁與「全部」的篩選項目（2026-12-19，見「聊天頻道與訊息分類」）：放在這裡是因為 setOf（開頁就會用到）要用它們整理 save.set.chat
 const CH_TABS = [['all', '全部'], ['world', '世界'], ['party', '隊伍'], ['dm', '私訊'], ['combat', '戰鬥'], ['loot', '戰利品'], ['sys', '系統']]
-const CH_ALL = [['world', '世界聊天'], ['party', '隊伍聊天'], ['dm', '私訊'], ['combat', '戰鬥事件'], ['hf', '傷害與回血'], ['loot', '戰利品'], ['cm', '普通戰利品・金幣'], ['sys', '系統']]
-const CH_ALL0 = { world: 1, party: 1, dm: 1, combat: 1, hf: 0, loot: 1, cm: 0, sys: 1 } // 「全部」預設：不顯示傷害與回血、不顯示普通戰利品
+const CH_ALL = [['world', '世界聊天'], ['party', '隊伍聊天'], ['dm', '私訊'], ['sys', '系統']] // 戰場狩獵的訊息（戰鬥、戰利品）不進「全部」，也不能勾回來：只在自己的分頁（創辦人 2026-12-25，T-BCRULE）
+const CH_ALL0 = { world: 1, party: 1, dm: 1, sys: 1 }
 function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
@@ -3266,7 +3266,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.3' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.4' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -12202,7 +12202,7 @@ function lootDrop(e) {
         if (!G.over) for (let i = 0; i < n; i++) dropAdd({ type: 'stone', x: x + rnd(-36, 36), y: y + rnd(-30, 30), t: 0 })
         if (r.pot) potDrop(r.pot, x, y)
 
-        if (r.bc) bcSend(r.bc) // 藍色以上：世界廣播
+        if (r.bc) bcSend(r.bc) // 紫色以上：世界廣播
         boardSet(R, r)
     }
     const local = () => { const r = LOOT.rollDrop(R.dg, R.df, src, Math.random, G.cls); if (first) { r.board = LOOT.makeBoard(R.dg, R.df, G.cls); r.wheel = LOOT.rollBoard(r.board) } land(r) }
@@ -12483,7 +12483,6 @@ function settle(won) {
     R.q.then(() => runEnsure(R)).then(() => { if (!R.id) throw R.locked ? Object.assign(new Error('locked'), { reason: 'locked' }) : new Error('offline'); args.p_run = R.id; return settleSrv(won, args) }).then((r) => {
         ckClear(ckid)
         if (won && r.ok && ACCT.firsts) ACCT.firsts.add(R.dg + '@' + R.df) // 伺服器記下了這次通關：下一個難度立刻解鎖
-        if (r.ok && args.p_end !== 'restart') OLA.rpc('run_bc', { p_run: args.p_run }).then((b) => { if (b && b.ok && b.bc) bcSend(b.bc) }).catch(() => { }) // 戰報：伺服器依結算紀錄寫進世界廣播（結算畫面，不在戰鬥中）
         if (G !== g) return
         const s = r.sum || {}, list = (s.items || []).map((x) => [x[0], x[1] | 0, x[2] | 0]).filter((x) => ITEMS[x[0]])
         g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
@@ -12813,7 +12812,7 @@ const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) =
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
 //    （之後追加：df 目前難度、top 通關過的最高難度）
-//    聊天 c = { v: 2, k 金鑰代號, i, t, m, n, s 簽章 }（2026-12-14 起；見「社群安全」）；戰報改由伺服器寫進世界廣播（run_bc）；觀戰：w/<對象 id> = 觀眾 id（每 2 秒一次），s/<id> = 戰鬥畫面快照（二進位，見 spectate 區段）
+//    聊天 c = { v: 2, k 金鑰代號, i, t, m, n, s 簽章 }（2026-12-14 起；見「社群安全」）；戰報（run_bc）2026-12-25 起不再發送也不顯示；觀戰：w/<對象 id> = 觀眾 id（每 2 秒一次），s/<id> = 戰鬥畫面快照（二進位，見 spectate 區段）
 const NET = { c: null, id: Math.random().toString(36).slice(2, 10), others: new Map(), acc: 0, last: '', since: 0 }
 // 大廳頻道：內測服（原正式站）town1、Beta beta1（2026-12-14 起分開：城鎮、聊天、廣播提示、在線狀態互不相通）、本機開發（localhost）dev
 //   2026-12-16 三套環境：頻道代號來自 src/config.js 的 lobby（每一套資料庫一個代號；公開測試服 pub1）。代號不合規則就退回 town1；/beta/ 固定 beta1。
@@ -12956,7 +12955,7 @@ const chatImp = (text) => chatLine('warn', '', /^[📢✅]/u.test(text) ? text :
 //   分頁：全部／世界／隊伍／私訊／戰鬥／戰利品／系統（之後的公會頻道＝這裡加一筆＋CT.L 一個新陣列）。分頁只是「篩選」：每則訊息只存一份
 //   （CT.L 依頻道分開、各有上限，總共約 330 則），不會因為同時出現在「全部」與「世界」而重複。
 //   畫面上只畫目前分頁的最近 40 則（戰鬥中的聊天視窗 12 則）；城鎮的聊天室看不到時（戰鬥、觀戰、自動狩獵）完全不產生 DOM，回城一次重畫。
-//   戰鬥（傷害、回血）與普通戰利品（白綠裝備、金幣、藥水）是高頻訊息：先在記憶體合併成每 2 秒一行（cbTick），「全部」預設不顯示。
+//   戰鬥（傷害、回血）與普通戰利品（白綠裝備、金幣、藥水）是高頻訊息：先在記憶體合併成每 2 秒一行（cbTick）。戰鬥與戰利品只在自己的分頁，不進「全部」與「系統」（2026-12-25）。
 //   重要公告（imp）不受任何篩選，所有分頁都顯示，金框＋📢。偏好（目前分頁、篩選）存在帳號設定 save.set.chat，換裝置照樣保留。
 const CH_CAP = { world: 60, party: 40, dm: 60, combat: 60, loot: 60, sys: 50 }
 const CH_TAG = { party: '隊伍', dm: '私訊' }
@@ -12975,7 +12974,7 @@ function chPrefSet(fn, soon) { // 改偏好：馬上生效；存檔延後幾秒�
 // 這則訊息在這個分頁看不看得到
 function chPass(r, tab, P) {
     if (r.imp || r.fb) return true
-    if (tab === 'all') { const a = P.a; return !!a[r.ch] && !(r.hf && !a.hf) && !(r.cm && !a.cm) }
+    if (tab === 'all') { const a = P.a; return !!a[r.ch] }
     if (r.ch !== tab) return false
     if (tab === 'combat' && r.hf && !P.ch) return false
     if (tab === 'loot' && r.cm && !P.lc) return false
@@ -13710,7 +13709,7 @@ function townTapAt(cx, cy) {
     }, { passive: true })
 }
 
-// ── 世界廣播（v1.4.1）：藍色以上裝備掉落（含小瑪莉）、挑戰 +8 以上強化（成功與失敗）。
+// ── 世界廣播（v1.4.1；2026-12-25 改規則 T-BCRULE）：紫色以上裝備（單人副本、討伐寶箱、團本、世界 BOSS、狩獵寶箱與活動裝備箱）、強化成功達到 +10 以上。
 //    內容只來自伺服器（world_bc，由掉落／結算／強化的伺服器函式在同一筆交易裡寫入）；中繼頻道 b 只傳「有新廣播，編號 N」的提示，
 //    收到提示才向伺服器讀（bc_list，最多每 2 秒一次、合併多個提示）。假的提示讀不到內容，之後 30 秒不理會提示。
 //    顯示：畫面上方的廣播列（每則約 4 秒、依序播放、最多排 6 則）＋聊天室的系統訊息；不進戰鬥彈幕。
@@ -13735,7 +13734,9 @@ function bcFetch() {
     }).catch(() => { WB.want = WB.last }) // 讀不到就算了（廣播只是顯示用），不重試
         .finally(() => { WB.busy = false; if (WB.want > WB.last) bcFetch() })
 }
-const BC_SRC = { mob: '擊敗精英怪', king: '擊敗首領', lord: '擊敗終局王', wheel: '從討伐寶箱（小瑪莉）' }
+// 裝備公告的來源：單人副本一定帶副本與難度；不認得的來源不猜，只寫「獲得了」（不會顯示成錯的副本）
+const BC_SRC = { mob: '擊敗精英怪，獲得了 ', king: '擊敗首領，獲得了 ', lord: '擊敗終局王，獲得了 ', wheel: '從討伐寶箱（小瑪莉）獲得了 ' }
+const BC_SRC2 = { wb: ' 在世界 BOSS〈血月降臨〉獲得了 ', wbc: ' 開啟「血月古龍狩獵寶箱」獲得了 ', xbox: ' 開啟聖誕活動「隨機紅色裝備箱」獲得了 ' }
 // 一則廣播 → [圖示, 類別, 片段…]（片段：字串，或 [道具名, 顏色]）
 function bcParts(x) {
     const d = x.d || {}
@@ -13745,15 +13746,11 @@ function bcParts(x) {
         return d.m === 'now' ? ['⚡', 'aw', '勇者', who, '於', at, '受到神秘力量的召喚，化身為', [F.name, F.c[0]], '！'] : ['⚡', 'aw', '勇者', who, '於', at, '的生死絕境中，覺醒了', [F.name, F.c[0]], '的力量！']
     }
     if (x.kind === 'drop' && d.src === 'raid') { // 團本掉落：來源是團本首領（rb）。dg／df 只是團本借用的掉落池（哥布林之夜・地獄），不是玩家打的副本；2026-12-21 以前的紀錄沒有 rb，當時只有哥布林王團本
-        const I = ITEMS[d.k]; if (!I) return null
+        const I = ITEMS[d.k]; if (!I || (d.q | 0) < 3) return null
         const RB = RAID && RAID.BOSSES, B = RB && RB[typeof d.rb === 'string' ? d.rb : 'gobking'], q = clamp(d.q | 0, 0, RARITY.length - 1)
-        return ['📢', 'drop', cleanText(d.n, 20) || '勇者', B ? ` 在團本〈${B.title}〉擊敗${B.name}，獲得了 ` : ' 在多人團本中獲得了 ', [I.name, RARITY[q][1]], '！']
+        return ['📢', 'drop', cleanText(d.n, 20) || '勇者', B ? ` 在多人團本〈${B.title}〉擊敗${B.name}，獲得了 ` : ' 在多人團本中獲得了 ', [I.name, RARITY[q][1]], '！']
     }
-    if (x.kind === 'run') { // 戰報（2026-12-14 起由伺服器寫入：run_bc；副本、難度、時間都是伺服器的紀錄）：只進聊天室，不上廣播列
-        const D = DUNGEONS.find((g) => g.id === d.dg); if (!D) return null
-        const f = dfOf(D, d.df), dn = D.name + (f ? '・' + diffsOf(D)[f].name : ''), t = fmtTime(clamp(d.t | 0, 0, 359999)), who = cleanText(d.n, 20) || '勇者'
-        return d.w ? ['🏆', 'run', `${who} 通關了〈${dn}〉！（${t}）`] : ['⚔', 'run', `${who} 在〈${dn}〉撐了 ${t}`]
-    }
+    if (x.kind === 'run') return null // 戰報（誰通關了／撐了多久）：2026-12-25 起不顯示（舊版用戶端還會請伺服器寫）
     if (x.kind === 'wb') { const who = cleanText(d.n, 20); return ['🌑', 'aw', '血月降臨！', `${clamp(d.c | 0, 1, 999)} 名勇者以 ${fmtTime(clamp(d.t | 0, 0, 86400))} 討伐了`, ['血月古龍', '#ff5a4a'], ...(who ? ['，血月之心落在 ', [who, '#fff'], ' 身上！'] : ['！'])] } // 世界 BOSS 擊殺（伺服器結算時寫入）
     if (x.kind === 'xmas') { // 聖誕活動：聖誕樹長大（{ s, n }）、黑化聖誕老人被討伐（{ b: 1, c, t }）；在城鎮的人順便重讀活動狀態
         if (XMAS) XMAS.onBc(d)
@@ -13772,18 +13769,18 @@ function bcParts(x) {
     if (x.kind === 'tf' && d.src === 'fuse') return ['✦', 'drop', name, ' 在招魂師的儀式中融合出了 ', it, '！']
     if (x.kind === 'tf' && d.src === 'sum') return ['✦', 'drop', name, ' 在招魂祭壇招來了 ', it, '！']
     if (x.kind === 'enh') {
-        const to = clamp(d.to | 0, 1, 99)
-        if (d.ok && to >= 10 && awOn() && I.slot && enhOK(I)) { // 高階強化覺醒：+10／+12／+15 各自的廣播樣式（舊版與尚未開放的站照原本的樣式）
+        const to = clamp(d.to | 0, 1, 99); if (!d.ok || to < 10) return null // 只公告成功達到 +10 以上
+        if (awOn() && I.slot && enhOK(I)) { // 高階強化覺醒：+10／+12／+15 各自的廣播樣式（舊版與尚未開放的站照原本的樣式）
             const W = I.slot === 'weapon' ? AW_W[bcOf(I.cls)] : null, g = I.slot === 'weapon' ? '' : awGroup(awSlot(I.slot))
             if (to >= 15) return ['🌟', 'awk3', '傳奇覺醒！', [name, '#fff'], ' 將 ', it, ' 強化至 +15，覺醒了傳奇之力', W ? '「' + W.lg + '」' : g ? '「' + AW_LG[g].n + '」': '', '！']
             if (to === 12) return ['✦', 'awk2', '二次覺醒！', name, ' 的 ', it, ' 強化至 +12，力量再度共鳴！']
             if (to === 10) return ['✧', 'awk1', '共鳴覺醒！', name, ' 的 ', it, ' 強化至 +10，覺醒了隱藏的力量！']
         }
-        if (d.ok) return ['⚒', 'ok', name, ' 將 ', it, ` 強化至 +${to}，成功了！`]
-        return ['💥', 'fail', name, ' 挑戰 ', it, ` +${to} 失敗`, d.gone ? '，裝備化為碎片……' : '……']
+        return ['⚒', 'ok', name, ' 將 ', it, ` 強化至 +${to}，成功了！`]
     }
-    const D = DUNGEONS.find((g) => g.id === d.dg), dn = D ? D.name + (d.df ? '・' + (diffsOf(D)[dfOf(D, d.df)] || {}).name : '') : ''
-    return ['📢', 'drop', name, dn ? ` 在〈${dn}〉` : ' ', BC_SRC[d.src] || '', '獲得了 ', it, '！']
+    if (q < 3) return null // 只公告紫色以上
+    const D = BC_SRC[d.src] && DUNGEONS.find((g) => g.id === d.dg)
+    return ['📢', 'drop', name, D ? ` 在單人副本〈${D.name}${d.df ? '・' + (diffsOf(D)[dfOf(D, d.df)] || {}).name : ''}〉${BC_SRC[d.src]}` : BC_SRC2[d.src] || ' 獲得了 ', it, '！']
 }
 function bcNodes(parts, box) {
     for (const s of parts.slice(2)) {
@@ -13801,7 +13798,6 @@ function bcShow(x) {
     d.appendChild(document.createTextNode(parts[0] + ' ')); bcNodes(parts, d)
     if (x.kind === 'aw') { const b = document.createElement('button'); b.type = 'button'; b.className = 'bcgo'; b.textContent = '👁 到千里魔鏡見證'; b.dataset.aw = '1'; d.appendChild(b) } // 按鈕：聊天紀錄統一處理（戰鬥聊天裡是複製的節點，事件不會跟著複製）
     chAdd({ ch: 'sys', cls: '', node: d, fade: 14000 })
-    if (x.kind === 'run') return // 戰報只進聊天室
     // 畫面上方的廣播列（城鎮、戰鬥、觀戰、結算畫面；登入畫面只記進聊天紀錄）
     if (!(state === 'town' || state === 'watch' || state === 'over' || BATTLE_ST[state])) return
     if (WB.q.length >= 6) WB.q.shift()
@@ -17444,7 +17440,7 @@ async function doEnhance(cfm) {
     const { win, err, bcid, sh } = await fgReq(key, mode, { cfm: !!cfm, u: o.u })
     await fgWait(Math.max(0, 950 - (performance.now() - t0)))
     FG.busy = false
-    if (bcid) setTimeout(() => bcSend(bcid), 400) // +8 以上：結果揭曉之後才廣播
+    if (bcid) setTimeout(() => bcSend(bcid), 400) // 成功達到 +10 以上：結果揭曉之後才廣播
     if (err) { fgxLocal(0); FG.res = { ok: 0, txt: err }; refreshMenu(); renderGear(); renderForge(); return }
     if (win) {
         FG.res = { ok: 1, txt: `${bm ? '祝福' : ''}強化成功！【${nm}】→【${instName(fgAt(key))}】${TS ? '（測試）' : ''}` }; Q.emit('enh')
@@ -18682,9 +18678,9 @@ function cbPick(it, v) {
 function cbEnd() {
     if (!cbOn()) return
     cbFlush()
-    const hunt = !!(G.run && G.run.hunt === 1) // 自動狩獵每一場的結果記在「系統」頻道
-    cbEv([(hunt ? '🤖 ' : '') + (G.won ? '🏆 討伐成功' : G.quit ? '🏳 撤退' : '💀 戰鬥結束'), `：存活 ${fmtTime(G.t)}・擊殺 `, [cbNum(G.kills | 0), '#ffd04a'], '・總傷害 ', [cbNum(G.dmgDealt || 0), '#ffb36b']], hunt ? 'sys' : 'combat')
-    { const S = G.nf && G.nf.c; if (S && S.dmgE > 0) { const pc = (a, b) => Math.round(a / Math.max(1, b - a) * 100); cbEv(['👻 魂魄輸出（原型量測）：相當於自己輸出的 ', [pc(S.dmgE, G.dmgE) + '%', SOUL_QC[soulQ(G.nf.k)]], '・對王與菁英 ', [pc(S.dmgEB, G.dmgEB) + '%', SOUL_QC[soulQ(G.nf.k)]], `・靈魂追擊 ${S.n[0]}／${SOULK[G.nf.k].moves[0].name} ${S.n[1]}／${SOULK[G.nf.k].moves[1].name} ${S.n[2]}／${SOULK[G.nf.k].reso.name} ${S.n[3]}`], hunt ? 'sys' : 'combat') } } // Beta 原型：給試玩討論平衡用
+    const hunt = !!(G.run && G.run.hunt === 1)
+    cbEv([(hunt ? '🤖 ' : '') + (G.won ? '🏆 討伐成功' : G.quit ? '🏳 撤退' : '💀 戰鬥結束'), `：存活 ${fmtTime(G.t)}・擊殺 `, [cbNum(G.kills | 0), '#ffd04a'], '・總傷害 ', [cbNum(G.dmgDealt || 0), '#ffb36b']])
+    { const S = G.nf && G.nf.c; if (S && S.dmgE > 0) { const pc = (a, b) => Math.round(a / Math.max(1, b - a) * 100); cbEv(['👻 魂魄輸出（原型量測）：相當於自己輸出的 ', [pc(S.dmgE, G.dmgE) + '%', SOUL_QC[soulQ(G.nf.k)]], '・對王與菁英 ', [pc(S.dmgEB, G.dmgEB) + '%', SOUL_QC[soulQ(G.nf.k)]], `・靈魂追擊 ${S.n[0]}／${SOULK[G.nf.k].moves[0].name} ${S.n[1]}／${SOULK[G.nf.k].moves[1].name} ${S.n[2]}／${SOULK[G.nf.k].reso.name} ${S.n[3]}`]) } } // Beta 原型：給試玩討論平衡用
     CB.on = false
 }
 
@@ -23023,6 +23019,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
         if (r && r.reason === 'stale') { ACCT.dirty = true; cloudPush('wb'); for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy) && !ACCT.fails; i++) await fgWait(200); if (ACCT.fails) return { ok: false, reason: 'net' }; r = await OLA.rpc('wb_claim', { p_ev: ev, p_rev: ACCT.rev }) }
         if (r && r.ok && r.data && typeof r.rev === 'number') { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() }
         else if (r && r.reason === 'stale') { cloudTouch(); cloudPush() }
+        if (r && r.ok && r.bc) bcSend(r.bc) // 紫色以上：世界廣播
         return r || { ok: false, reason: 'net' }
     } catch (x) { console.warn('wb_claim', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
@@ -23040,7 +23037,7 @@ if (window.OL_WBCHEST) try {
         ico: (I) => `<span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i></span>`, shake: (n) => { if (G) G.shake = Math.max(G.shake || 0, n) },
         tester: () => isTester(), useSave: (d) => useSave(saveKey, d), chest: () => (WBOSS && WBOSS.W.info && WBOSS.W.info.chest) || null,
         info: async () => { if (!OLA || !WBOSS) return; try { const r = await OLA.rpc('wb_info', {}); if (r && r.ok) { WBOSS.W.info = r; WBCH.sync() } } catch (_) { } },
-        rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), get state() { return state } })
+        bcSend, rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), get state() { return state } })
 } catch (e) { console.warn('wbchest', e); WBCH = null }
 // 戰友（src/friend.js）
 if (window.OLFriend) FR = window.OLFriend({

@@ -4,7 +4,7 @@
 <base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>OLDLAND Survivors 奧蘭德：倖存者（v1.25.3 測試版）</title>
+<title>OLDLAND Survivors 奧蘭德：倖存者（v1.25.4 測試版）</title>
 <!-- 加到主畫面（PWA，2026-12-17）：圖示、名稱與獨立視窗的設定。只在從桌面圖示開啟時才有作用，瀏覽器裡遊玩不受影響 -->
 <link rel="manifest" href="beta/src/manifest.webmanifest">
 <!-- app-icons:start --><!-- 由 tools/gen-app-icons.py 產生，不要手改：分頁圖示、iPhone 主畫面圖示、iPhone 啟動畫面（每種螢幕直橫各一張，只有尺寸相符的那一張會被下載） -->
@@ -42,7 +42,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德 Beta">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="beta/src/style.css?v=357">
+<link rel="stylesheet" href="beta/src/style.css?v=358">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -76,7 +76,7 @@
 
 <!-- 戰鬥彈幕：其他玩家的聊天訊息從右往左飄過（game.js 的 dmPush） -->
 <div id="danmu" aria-hidden="true"></div>
-<!-- 世界廣播（v1.4.1）：稀有掉寶與 +8 以上強化。不擋操作（pointer-events: none） -->
+<!-- 世界廣播（v1.4.1）：紫色以上裝備與 +10 以上強化。不擋操作（pointer-events: none） -->
 <div id="wbc" class="hidden" aria-live="polite"></div>
 <!-- 效能資訊（設定裡打開）：FPS 與目前畫質 -->
 <div id="perf" class="hidden" aria-hidden="true"></div>
@@ -386,33 +386,33 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=357"></script>
-<script src="beta/src/atlas.js?v=357"></script>
-<script src="beta/src/config.js?v=357"></script>
-<script src="beta/src/flow.js?v=357"></script>
-<script src="beta/src/account.js?v=357"></script>
-<script src="beta/src/names.js?v=357"></script>
-<script src="beta/src/net.js?v=357"></script>
-<script src="beta/src/loot.js?v=357"></script>
-<script src="beta/src/quest.js?v=357"></script>
-<script src="beta/src/raid.js?v=357"></script>
-<script src="beta/src/wbdef.js?v=357"></script>
-<script src="beta/src/xmasdef.js?v=357"></script>
-<script src="beta/src/xmasboss.js?v=357"></script>
-<script src="beta/src/wb.js?v=357"></script>
-<script src="beta/src/wbchest.js?v=357"></script>
-<script src="beta/src/jobadv.js?v=357"></script>
-<script src="beta/src/voice.js?v=357"></script>
-<script src="beta/src/social.js?v=357"></script>
-<script src="beta/src/friend.js?v=357"></script>
-<script src="beta/src/hunt.js?v=357"></script>
-<script src="beta/src/huntlp.js?v=357"></script>
-<script src="beta/src/xmas.js?v=357"></script>
-<script src="beta/src/pvpcore.js?v=357"></script>
-<script src="beta/src/pvp.js?v=357"></script>
-<script src="beta/src/revive.js?v=357"></script>
-<script src="beta/src/dyemap.js?v=357"></script>
-<script src="beta/src/dye.js?v=357"></script>
-<script src="beta/src/game.js?v=357"></script>
+<script src="beta/src/news.js?v=358"></script>
+<script src="beta/src/atlas.js?v=358"></script>
+<script src="beta/src/config.js?v=358"></script>
+<script src="beta/src/flow.js?v=358"></script>
+<script src="beta/src/account.js?v=358"></script>
+<script src="beta/src/names.js?v=358"></script>
+<script src="beta/src/net.js?v=358"></script>
+<script src="beta/src/loot.js?v=358"></script>
+<script src="beta/src/quest.js?v=358"></script>
+<script src="beta/src/raid.js?v=358"></script>
+<script src="beta/src/wbdef.js?v=358"></script>
+<script src="beta/src/xmasdef.js?v=358"></script>
+<script src="beta/src/xmasboss.js?v=358"></script>
+<script src="beta/src/wb.js?v=358"></script>
+<script src="beta/src/wbchest.js?v=358"></script>
+<script src="beta/src/jobadv.js?v=358"></script>
+<script src="beta/src/voice.js?v=358"></script>
+<script src="beta/src/social.js?v=358"></script>
+<script src="beta/src/friend.js?v=358"></script>
+<script src="beta/src/hunt.js?v=358"></script>
+<script src="beta/src/huntlp.js?v=358"></script>
+<script src="beta/src/xmas.js?v=358"></script>
+<script src="beta/src/pvpcore.js?v=358"></script>
+<script src="beta/src/pvp.js?v=358"></script>
+<script src="beta/src/revive.js?v=358"></script>
+<script src="beta/src/dyemap.js?v=358"></script>
+<script src="beta/src/dye.js?v=358"></script>
+<script src="beta/src/game.js?v=358"></script>
 </body>
 </html>
