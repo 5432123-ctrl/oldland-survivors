@@ -397,6 +397,8 @@ const CFG = {
     //   藥水是「受管制的道具」（不在 val 裡）：只能由 shop_buy 增加，save_put 不能憑空變多。
     //   消耗：戰鬥中用戶端只在本機扣數量、不送請求；結算（run_settle 的 p_pots）時伺服器從背包一次扣掉並記進經濟統計。
     //   list 的順序 = 恢復量由低到高（自動喝水同時符合多種時，優先用恢復量高的）。
+    // 2026-12-25 創辦人（T-POTSRC）：副本、精英、BOSS、團本、世界 BOSS 不再產出藥水。伺服器用分站開關 game_config 'potdrop' 停擲（Beta 已停；正式站上線時一起停）；
+    //   下面的 drop 只在開關還沒關的站使用，三套環境都停用之後和這份說明一起刪掉。藥水的取得管道：道具商店、GM 信件、活動兌換、新手階段禮包
     // drop：精英掉落的治癒藥水（和裝備、寶箱各自獨立；伺服器 _run_drop 擲骰）。[[藥水, 機率, 瓶數], …]，剩下的機率不掉（紅 35%、橙 20%、白 5%、不掉 40%）。
     //   撿到才放進這場的藥水庫存（自動喝水會用），沒喝完的結算時放進背包；沒撿到的不算
     pot: { cd: 1, max: 999, list: ['pot_r', 'pot_o', 'pot_w'], heal: { pot_r: 5, pot_o: 10, pot_w: 20 }, buy: { pot_r: 20, pot_o: 50, pot_w: 150 },
@@ -709,19 +711,13 @@ function rollGear(D, pool, diff, rnd, src, cls) {
     if (q < 0) return null
     const cand = candOf(D, pool, q, cls); return cand.length ? pickW(cand, (e) => e[1], rnd)[0] : null
 }
-// 精英掉落的治癒藥水（CFG.pot.drop）：回傳 [藥水, 瓶數] 或 null
-function rollPot(rnd = Math.random) {
-    let r = rnd()
-    for (const [k, p, n] of (CFG.pot && CFG.pot.drop) || []) { if (r < p) return [k, n]; r -= p }
-    return null
-}
 // src：怪物種類（精英）、'king'、'lord'。cls：這場的職業（白裝只掉穿得上的）。回傳 { items: [k…], stones }
 function rollDrop(dg, diff, src, rnd = Math.random, cls = '') {
     const D = dgCfg(dg), out = { items: [], stones: 0 }; if (!D) return out
     const pool = boss(src) ? D[src] : D.mobs[src]; if (!pool) return out
     const k = rollGear(D, pool, diff, rnd, src, cls); if (k) out.items.push(k)
     if (boss(src)) out.stones = at(D.sb, diff)
-    else { if (rnd() < at(D.se, diff)) out.stones = 1; const pt = rollPot(rnd); if (pt) out.pot = pt }
+    else if (rnd() < at(D.se, diff)) out.stones = 1
     return out
 }
 // ── 討伐寶箱：產生一個新的獎勵盤面。回傳 [[道具, 數量, 機率%], …]（BOARD_N 格，順時針；機率合計 100）
@@ -773,5 +769,5 @@ function qrBad() {
     }
     return out
 }
-root.OL_LOOT = { qOK, qrBad, GEAR, GEAR_NEW, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, rollPot, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
+root.OL_LOOT = { qOK, qrBad, GEAR, GEAR_NEW, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, BOARD_N, rollDrop, makeBoard, rollBoard, boardSum, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)
