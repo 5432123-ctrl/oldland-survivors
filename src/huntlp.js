@@ -66,6 +66,7 @@ window.OL_HUNTLP_MK = (E) => {
     async function flow() {
         let und = 0
         for (let k = 0; k < 60 && active() && document.hidden; k++) {
+            E.beat()
             const s = E.state, W = E.WH
             if (s === 'wheel' && H.battle()) {
                 if (W.paying) await E.wait(1000)
@@ -98,6 +99,7 @@ window.OL_HUNTLP_MK = (E) => {
     // 每秒看一次：該不該進入、推進有沒有在跑、畫面上的數字
     function watch() {
         const t = now(), gap = t - L.wt; L.wt = t
+        if (document.hidden) E.beat() // 背景狩獵中：順便讓大廳知道還在線上（自己限制頻率）；剛停止狩獵：送一次暫離
         if (gap > FRZ * 1000 && !L.on && !document.hidden && HN.on && HN.ai && !L.run && H.battle()) { L.last = t - gap; L.lastW = Date.now() - gap; enter('bg') } // 遊戲畫面開著時電腦睡眠：沒有切換分頁的事件，醒來照樣補打並寫明
         if (!L.on && HN.on && HN.ai) {
             if (document.hidden) { if (L.hid && t - L.hid >= BG_MS) enter('bg') }
