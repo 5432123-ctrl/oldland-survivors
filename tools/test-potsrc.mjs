@@ -25,7 +25,10 @@ const sweep = async (u, dg, df, ch) => {
     }
     return o
 }
-for (const dg of Object.keys(cfg.dg)) for (const df of [0, 1, 2]) { const o = await sweep(T, dg, df, BETA); ok(o.n > 0 && !o.pot && o.stone > 0 && !o.bad.length, `Beta ${dg}@${df}：${o.n} 次掉落判定，藥水 0；強化石照常`, o) }
+const all = { on: [0, 0], off: [0, 0] } // [判定次數, 掉強化石次數]：每一格只有幾十次、可能剛好 0 顆，所以合計後和開關打開時（舊規則）比機率
+for (const dg of Object.keys(cfg.dg)) for (const df of [0, 1, 2]) { const o = await sweep(T, dg, df, BETA); all.off[0] += o.n; all.off[1] += o.stone; ok(o.n > 0 && !o.pot && !o.bad.length, `Beta ${dg}@${df}：${o.n} 次掉落判定，藥水 0`, o) }
+for (const dg of Object.keys(cfg.dg)) for (const df of [0, 1, 2]) { const o = await sweep(P, dg, df, PROD); all.on[0] += o.n; all.on[1] += o.stone }
+{ const [x, y] = [all.off, all.on].map(([n, k]) => k / n), p = (all.off[1] + all.on[1]) / (all.off[0] + all.on[0]), sd = Math.sqrt(p * (1 - p) * (1 / all.off[0] + 1 / all.on[0])); ok(all.off[1] > 0 && Math.abs(x - y) < 4 * sd, `強化石機率不受影響（停止藥水 ${(x * 100).toFixed(1)}%／舊規則 ${(y * 100).toFixed(1)}%）`, all) }
 { let o = { n: 0, pot: 0 }; for (let i = 0; i < 3; i++) { const x = await sweep(P, 'goblin', 2, PROD); o.n += x.n; o.pot += x.pot } ok(o.pot > 0, '內測服（開關還沒關）：照舊會掉', o)
     await prodSw('off'); for (const [w, u] of [['一般玩家', P], ['訪客', G]]) { o = await sweep(u, 'goblin', 2, PROD); ok(o.n > 0 && !o.pot, `正式站關掉開關後：${w}也不掉`, o) } await prodSw('all') }
 // 團本、世界 BOSS、狩獵寶箱共用的道具抽獎：線上設定原封不動，只有藥水不見
