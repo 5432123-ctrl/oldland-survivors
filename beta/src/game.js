@@ -915,6 +915,7 @@ function sgoOut() {
     const bf = {}; for (const k in G.buffs) if (G.buffs[k] > 0) bf[k] = G.buffs[k]
     return { v: 1, b: BUILD, sg: SG_PUBLIC ? 1 : 0, cls: G.cls, job: o.job, eq: o.eq, atk: o.atk, hp0: o.hp0, aw: o.aw, nf: G.nf ? G.nf.k : o.nf, pool: o.pool, w, n: o.n, of: o.of, pk: o.pk, od: o.od, pd: o.pd, bf,
         lv: G.p.lvl | 0, t: Math.floor(G.t), kills: G.kills | 0, dmg: Math.round(G.dmgDealt), hp: Math.round(G.p.maxHp), tf: G.tfN | 0, b0: o.b0 || null, b1: o.b1 || null, rev: G.revUsed ? 1 : 0,
+        ...(HUNT && HUNT.hzPack(G.run) ? { hz: HUNT.hzPack(G.run) } : {}), // 自動狩獵：這一場被系統凍結的秒數與裝置類型（T-K04）
         pc: G.pk || 0, gk: sgoGk(o.m), sl: G.stat ? [G.stat.slamN | 0, G.stat.slamD | 0] : null } // v1.12.0：pc 時間軸倍率（1.2＝5:00 終局王；0＝6:00）、gk 霸王的行為次數、sl 被王的招式打中的次數與傷害
 }
 // 卡片文字：{ title 成長名稱, val 這次的數值, sub 補充（累計／說明） }
@@ -12521,7 +12522,7 @@ function ckSave(force) {
     const R = G.run || {}, loc = !R.srv
     const ck = { v: 1, id: G.ckId, at: Date.now(), dg: G.dg.id, df: G.dfi, cls: G.cls, t: Math.floor(G.t), gold: Math.max(0, Math.floor(G.gold)), kills: G.kills | 0, jkc: G.jkc, mk: G.mk,
         won: !!G.won && !G.ckSeg, first: !!G.won && !G.ckSeg && !dgRec(G.dg.id, G.dfi).clear, gearOn: !!G.gearOn, enh: !!G.enh, srv: !!R.srv, run: R.id || null,
-        loot: loc ? G.loot.slice() : [], prize: loc && R.prize && !G.prizeIn ? R.prize : null, stones: loc ? G.stones | 0 : 0, jobXp: G.jobXp | 0, pots: potUsed(), pgot: potGot() }
+        loot: loc ? G.loot.slice() : [], prize: loc && R.prize && !G.prizeIn ? R.prize : null, stones: loc ? G.stones | 0 : 0, jobXp: G.jobXp | 0, pots: potUsed(), pgot: potGot(), hz: HUNT ? HUNT.hzPack(R) : null }
     try { localStorage.setItem(CK_KEY(), JSON.stringify(ck)) } catch (_) { }
 }
 // 結算開始：先記下最後一份檢查點；本機結算的場次同時在存檔標記「已入帳」，結算途中任何一次存檔都帶著這個標記，
@@ -12573,7 +12574,7 @@ async function ckRecover(srvOk) {
     if (!srvOk) return // 帳號還沒和伺服器同步好：下次再補
     ckRecords(ck); persist()
     try {
-        const r = await settleSrv(ck.won, { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}), ...(ck.pgot ? { p_pgot: ck.pgot } : {}) })
+        const r = await settleSrv(ck.won, { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}), ...(ck.pgot ? { p_pgot: ck.pgot } : {}), ...(ck.hz ? { p_sg: { v: 1, rc: Math.max(0, Math.round((Date.now() - ck.at) / 1000)), hz: ck.hz } } : {}) }) // rc：網頁中斷後隔幾秒才補結算（自動狩獵的場次才帶，T-K04）
         localStorage.removeItem(k)
         if (r.ok) { const s2 = r.sum || {}, gg = (s2.gold | 0) + (s2.clear | 0) + (s2.first | 0), ni = (s2.items || []).length; if (gg || ni) acctNote(`🛡 上一場中斷的戰鬥已補結算：◉ +${gg.toLocaleString()}${ni ? `、戰利品 ${ni} 件` : ''}`, 8000); refreshMenu(); if (state === 'town') renderGear() }
     } catch (e) { if (e.reason) localStorage.removeItem(k); else throw e } // 伺服器拒絕（停權等）就放棄；連不上下次再試
@@ -23053,13 +23054,20 @@ window.__game = { C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulc
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, WH, whPay, openWheel, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, openWheel, whGo, endRun, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get WH() { return WH }, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
 Object.assign(window.__game, { netMsg, netTick, netAway, netWake, LOBBY })
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）
+// 裝置類型（只有分類）：系統/瀏覽器[/pwa]，例 ios/safari/pwa。自動狩獵的凍結提示與營運觀察用（T-K04）
+const DEVT = (() => {
+    const u = navigator.userAgent, os = /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(u) ? 'android' : /Windows/.test(u) ? 'win' : /Macintosh/.test(u) ? 'mac' : 'other'
+    const br = /Line\//.test(u) ? 'line' : /Edg/.test(u) ? 'edge' : /SamsungBrowser/.test(u) ? 'samsung' : /Firefox|FxiOS/.test(u) ? 'firefox' : /OPR|OPX/.test(u) ? 'opera' : /CriOS|Chrome/.test(u) ? 'chrome' : /Safari/.test(u) ? 'safari' : 'other'
+    let pwa = false; try { pwa = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true } catch (_) { }
+    return os + '/' + br + (pwa ? '/pwa' : '')
+})()
 // 自動狩獵（src/hunt.js，排在這支前面載入）：把它需要的東西交過去
 if (window.OL_HUNT_MK) try {
-    HUNT = window.OL_HUNT_MK({ persist, tf: TFC ? { on: () => !!TFS.on, want: tfWant, pick: () => { const k = tfPickGet(); return k && tfHas(k) ? k : '' }, sc: tfScrolls, name: (k) => (FORMS[k] ? FORMS[k].name : ''), key: tfNewKey, done: (r) => { if (r && r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() } if (r && 'tw' in r) TFS.tw = r.tw || null } } : null, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
+    HUNT = window.OL_HUNT_MK({ dev: DEVT, persist, tf: TFC ? { on: () => !!TFS.on, want: tfWant, pick: () => { const k = tfPickGet(); return k && tfHas(k) ? k : '' }, sc: tfScrolls, name: (k) => (FORMS[k] ? FORMS[k].name : ''), key: tfNewKey, done: (r) => { if (r && r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() } if (r && 'tw' in r) TFS.tw = r.tw || null } } : null, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, get LCFG() { return LCFG }, LOOT, diaOn,
         VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear, chat: bcHunt })
     HUNT.init(); window.__game.HUNT = HUNT
     if (window.OL_HUNTLP_MK) try {
-        HUNTLP = window.OL_HUNTLP_MK({ H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, WH, whSkip, whClose, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, bagN: BAG_N, bagCount, potUsed,
+        HUNTLP = window.OL_HUNTLP_MK({ dev: DEVT, H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, WH, whSkip, whClose, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, bagN: BAG_N, bagCount, potUsed,
             quiet: (v) => { LOWP.q = v || LOWP.on }, spec: () => SPEC.on, specTick, netTick, overBusy: () => $('#btnMenu').disabled || SETTLE.busy, netBad: () => !navigator.onLine || ACCT.fails > 0 || !!ACCT.err })
         HUNT.setLp(HUNTLP); window.__game.HUNTLP = HUNTLP; window.__game.LOWP = LOWP
     } catch (e) { console.warn('huntlp', e); HUNTLP = null }
