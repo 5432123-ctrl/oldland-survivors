@@ -190,5 +190,28 @@ ok(!V2.map.has('d001') && V2.map.has('d002'), '同一個帳號重新整理：舊
 // ⑪ 規則本身
 ok(lobby.mark('') && lobby.mark('').k === 'leave' && lobby.mark('A12').c === 12 && lobby.mark('Ax') === null && lobby.mark('hello') === null, 'mark()：空字串＝離開、A<數字>＝暫離、其他不是標記')
 
+// ⑫ 在線名冊（T-ONLINE）：人數和村莊的角色、位置分開判定
+{
+    const K = (n) => 'k' + String(n).repeat(15).slice(0, 15), VID = { [K(1)]: 'v1', [K(2)]: 'v2', [K(3)]: 'v3' }, vid = (r) => VID[r.kid] || '', L = lobby, M = new Map(); let t = 1000
+    const n = () => L.count(M, t, vid, 'me')
+    const b = L.mark('H7,' + K(1)); ok(b && b.k === 'beat' && b.c === 7 && b.kid === K(1), 'mark()：H<序號>,<金鑰>＝背景在線訊號')
+    ok(!L.mark('H7') && !L.mark('H7,k1') && !L.mark('Hx,' + K(1)) && !L.mark('H7,' + K(1) + 'z'), 'mark()：格式不對的 H 不採用')
+    ok(L.on(M, 'a', 5, K(1), t, L.AWAY_MS) === 1 && n() === 1, '位置封包：計入')
+    t += 59000; ok(n() === 1, '59 秒沒有位置：還算'); t += 2000; ok(n() === 0 && !M.size, '61 秒：不算，名冊清掉')
+    L.on(M, 'a', 5, K(1), t, L.AWAY_MS); L.cut(M, 'a', 5, t); t += 20000; L.on(M, 'a', 5, K(1), t, L.PRES_MS)
+    t += 149000; ok(n() === 1, '背景訊號：149 秒內照算（瀏覽器慢慢喚醒也不掉）'); t += 2000; ok(n() === 0, '背景訊號停了 151 秒（凍結）：離線')
+    L.on(M, 'a', 5, K(1), t, L.PRES_MS); L.cut(M, 'a', 5, t); t += 61000; ok(n() === 0, '停止狩獵或斷線（暫離）：60 秒後離線')
+    L.on(M, 'a', 6, K(1), t, L.PRES_MS); L.cut(M, 'a', 5, t); t += 61000; ok(n() === 1, '舊連線的遺囑晚到：不影響新連線')
+    ok(L.on(M, 'a', 5, K(1), t, L.PRES_MS) === -1, '舊連線的訊號晚到：不採用'); ok(L.on(M, 'a', 6, K(1), t, L.PRES_MS) === 0 && L.on(M, 'a', 7, K(1), t, L.PRES_MS) === 1, '換了連線＝重新報到')
+    L.on(M, 'b', 1, K(1), t, L.AWAY_MS); ok(n() === 1, '同一個帳號兩個分頁／殘留連線：只算一次')
+    L.on(M, 'c', 1, K(2), t, L.AWAY_MS); ok(n() === 2, '不同帳號：分別計入'); ok(L.count(M, t, vid, 'v2') === 1, '自己的殘留連線：不把自己多算一次')
+    L.on(M, 'd', 1, K(9), t, L.AWAY_MS); ok(n() === 2, '伺服器沒有登記的金鑰：不算')
+    for (let i = 0; i < 900; i++) L.on(M, 'x' + i, 1, K(9), t, L.AWAY_MS); ok(M.size <= 500, '名冊有上限', M.size); t += 61000; ok(L.on(M, 'e', 1, K(3), t, L.AWAY_MS) === 1, '滿了：先清過期的再收新的')
+}
+// ⑬ 背景計時器一分鐘才醒一次：安靜的大廳裡不會把好的連線當成半開；真的沒有回應才重連
+{
+    const Q = player('quiet'); advance(50); const s = sockOf('quiet'), c = Q.c.conn; advance(300000); ok(Q.c.online && Q.c.conn === c, '安靜 5 分鐘：同一條連線')
+    s.send = () => { }; advance(75000); ok(Q.c.conn > c, '心跳沒有回應：75 秒內發現並重連', [c, Q.c.conn])
+}
 console.log(`${pass} 通過, ${fail} 失敗`)
 process.exit(fail ? 1 : 0)
