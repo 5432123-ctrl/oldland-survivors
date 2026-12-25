@@ -1371,14 +1371,14 @@ const GOBLIN_DIFFS = [
     { id: 'hard', name: '困難', theme: '血月之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 200, first: 600,
         old: { n: 1.25, hp: 1.5, dmg: 1.35, elite: 0.004, sup: 1, feats: ['精英怪會混在怪群中出現，擊敗必掉寶箱', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'] }, // 公開前一般玩家用的舊數值（DIFF_PUBLIC）
         intro: '血月升起', lore: '血月升上邊境的夜空，草原枯成一片暗紅。沐浴月光的哥布林陷入狂暴——數量更多、更耐打，下手也更重。',
-        feats: ['精英怪會混在怪群中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'],
+        feats: ['精英怪會混在怪群中出現，擊敗有機會掉落戰地寶箱', '血月隕火：不時砸在你腳邊，看到紅圈就走位', '王的重擊冷卻更短'],
         names: { slime: '血沼史萊姆', rabbit: '狂牙疤兔', goblin: '血月哥布林', archer: '血月獵手', warrior: '血月狂戰士', king: '血月咒法師', lord: '終焉・血月霸王' },
         bg: '#3a1410', sky: '90,6,14', sky0: 0.16, amb: { c: '255,90,50', n: 30 }, decal: 'blood',
         tint: { ground: [['color', '#5a2018', 0.9], ['multiply', '#7c6662', 1]], prop: [['color', '#4a1812', 0.85], ['multiply', '#8a7470', 1]] } },
     { id: 'hell', name: '地獄', theme: '煉獄深淵', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 400, first: 1200,
         old: { n: 1.5, hp: 2.2, dmg: 1.8, elite: 0.007, sup: 1, feats: ['精英怪大量出現，擊敗必掉寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的重擊會引發四道餘震', '終局：魔王與霸王同時降臨'] },
         intro: '墜入煉獄', lore: '大地裂開，冥炎自深淵湧出，邊境化為焦土。被冥炎吞噬的哥布林早已不是活物——這是只留給最強勇者的委託。',
-        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '冥炎隕落：成片砸下，逼你不停走位', '王的招式更快、更頻繁', '終局：大巫師與霸王同時降臨'],
+        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱', '冥炎隕落：成片砸下，逼你不停走位', '王的招式更快、更頻繁', '終局：大巫師與霸王同時降臨'],
         names: { slime: '冥炎史萊姆', rabbit: '燼焰魔兔', goblin: '深淵哥布林', archer: '深淵咒弓手', warrior: '深淵劊子手', king: '深淵大巫師', lord: '終焉・深淵霸王' },
         bg: '#120a1c', sky: '34,0,60', sky0: 0.22, amb: { c: '200,110,255', n: 46 }, decal: 'rift',
         tint: { ground: [['color', '#3a2458', 0.92], ['multiply', '#6a6080', 1]], prop: [['color', '#2a1840', 0.9], ['multiply', '#7a7090', 1]] } }
@@ -1427,13 +1427,13 @@ const CRYPT_DIFFS = [
     // 困難／地獄：地面與地圖物件疊色、夜色與地面裝飾不同（怪物所有難度共用原始圖）；環境威脅是亡魂爆發（CRYPT_ENV）
     { id: 'crypt_hard', name: '困難', theme: '冥火之夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [4, 16], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 300, first: 900,
         intro: '冥火燃起', lore: '墓穴深處燃起幽冷的冥火，死靈的詛咒爬滿石地，亡者在火光中變得更加兇暴——數量更多、更耐打，下手也更重。',
-        feats: ['精英怪會混在亡者中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '亡魂爆發：地上浮現亡靈法陣，紅色填滿時亡魂從地底衝出，看到就走開或翻滾', '守墓人的招式冷卻更短'],
+        feats: ['精英怪會混在亡者中出現，擊敗有機會掉落戰地寶箱', '亡魂爆發：地上浮現亡靈法陣，紅色填滿時亡魂從地底衝出，看到就走開或翻滾', '守墓人的招式冷卻更短'],
         names: { skel: '冥火骷髏兵', ghoul: '嗜血食屍鬼', necro: '冥火術士', cguard: '冥火守衛', warden: '冥火守衛長', lich: '冥火巫妖王', phyl: '魂匣', king: '冥火守墓人', lord: '冥火巫妖王', knell: '冥火守墓人' },
         bg: '#16141f', sky: '24,16,70', sky0: 0.2, amb: { c: '160,170,255', n: 30 }, decal: 'vrune',
         tint: { ground: [['color', '#2c2a58', 0.4], ['multiply', '#a2a0bc', 1]], prop: [['color', '#2a2852', 0.28], ['multiply', '#b0aec8', 1]] } },
     { id: 'crypt_hell', name: '地獄', theme: '永夜冥府', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [8, 32], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 600, first: 1800,
         intro: '墜入冥府', lore: '巫妖王的儀式撕開了冥府的大門，墓穴沉入永夜。從門後爬出的亡者不知疲倦——這是只留給最強勇者的委託。',
-        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '血咒法陣：亡魂爆發一次出現四座，會包圍你，從縫隙走出去或翻滾', '守墓人的招式更快、更頻繁', '終局：守墓人與巫妖王同時降臨'],
+        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱', '血咒法陣：亡魂爆發一次出現四座，會包圍你，從縫隙走出去或翻滾', '守墓人的招式更快、更頻繁', '終局：守墓人與巫妖王同時降臨'],
         names: { skel: '永夜骷髏兵', ghoul: '永夜食屍鬼', necro: '永夜死靈師', cguard: '永夜守衛', warden: '永夜守衛長', lich: '永夜巫妖王', phyl: '魂匣', king: '永夜守墓人', lord: '永夜巫妖王', knell: '永夜守墓人' },
         bg: '#1a0c12', sky: '60,0,18', sky0: 0.24, amb: { c: '255,70,80', n: 46 }, decal: 'brune',
         tint: { ground: [['color', '#3a0c1e', 0.42], ['multiply', '#8a7078', 1]], prop: [['color', '#360a18', 0.3], ['multiply', '#a08890', 1]] } }
@@ -1500,13 +1500,13 @@ const CASTLE_DIFFS = [
     // 困難／地獄：地面與地圖物件疊色、夜色與地面裝飾不同（怪物所有難度共用原始圖）；環境威脅是王家弩砲齊射（CASTLE_ENV）
     { id: 'castle_hard', name: '困難', bh: [1.7, 1.7], theme: '詛咒加冕', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [5, 21], elite: 0.0019, ech: 0.4, rain: 24, rainN: 2, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 800, first: 1200,
         intro: '詛咒加冕', lore: '王座廳的燭火重新點燃，墮落之王再一次為自己加冕。詛咒爬上每一面城牆，軍團被王冠的意志驅使——數量更多、更耐打，下手也更重。',
-        feats: ['精英怪會混在軍團中出現，擊敗有機會掉落戰地寶箱與治癒藥水', '王家弩砲齊射：城牆上的弩砲會沿直線射穿戰場，看到紅色長條就橫向躲開', '處刑人的重擊冷卻更短'],
+        feats: ['精英怪會混在軍團中出現，擊敗有機會掉落戰地寶箱', '王家弩砲齊射：城牆上的弩砲會沿直線射穿戰場，看到紅色長條就橫向躲開', '處刑人的重擊冷卻更短'],
         names: { kfoot: '加冕步兵', kxbow: '加冕弩手', klance: '加冕槍兵', kshield: '加冕盾衛', kbanner: '加冕旗手', kexec: '加冕處刑人', fking: '加冕之王', king: '加冕處刑人', lord: '加冕之王' },
         bg: '#18131f', sky: '58,12,72', sky0: 0.2, amb: { c: '200,130,255', n: 32 }, decal: 'vrune',
         tint: { ground: [['color', '#2c1a48', 0.42], ['multiply', '#a898c0', 1]], prop: [['color', '#2a1846', 0.3], ['multiply', '#b0a4c8', 1]] } },
     { id: 'castle_hell', name: '地獄', bh: [1.8, 1.6], theme: '王權煉獄', c: '#c98aff', n: 2, hp: 4, dmg: 2.5, spd: 1.25, aspd: 1.4, gear: 1.8, cdrop: 1.8, coin: 3, cv: [11, 43], elite: 0.0028, ech: 0.4, rain: 13, rainN: 4, boss: 0.65, after: 4, twin: true, sup: 0.7, clear: 1600, first: 2400,
         intro: '墜入王權煉獄', lore: '王冠的詛咒燒穿了王城的地基，整座城沉進永不熄滅的煉獄。這裡的軍團只效忠一件事：讓闖入者跪下——這是只留給最強勇者的委託。',
-        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱與治癒藥水', '王家弩砲一次四道，交叉射穿戰場：找到縫隙或翻滾', '處刑人的重擊會引發四道餘震', '終局：處刑人與墮落之王同時降臨'],
+        feats: ['精英怪更常出現，擊敗有機會掉落戰地寶箱', '王家弩砲一次四道，交叉射穿戰場：找到縫隙或翻滾', '處刑人的重擊會引發四道餘震', '終局：處刑人與墮落之王同時降臨'],
         names: { kfoot: '煉獄步兵', kxbow: '煉獄弩手', klance: '煉獄槍兵', kshield: '煉獄盾衛', kbanner: '煉獄旗手', kexec: '煉獄處刑人', fking: '煉獄之王', king: '煉獄處刑人', lord: '煉獄之王' },
         bg: '#1a0d0e', sky: '70,8,10', sky0: 0.24, amb: { c: '255,140,60', n: 46 }, decal: 'rift',
         tint: { ground: [['color', '#3a1010', 0.45], ['multiply', '#8a7070', 1]], prop: [['color', '#340c10', 0.32], ['multiply', '#a08888', 1]] } }
@@ -2048,7 +2048,7 @@ const FORGE_DIFFS = [
         bg: '#1c2430', sky: '18,34,64', sky0: 0.1, amb: null, tint: null },
     { id: 'forge_hard', name: '困難', bh: [1, 1], theme: '極夜', c: '#ff7a5a', n: 1.5, hp: 2, dmg: 1.6, spd: 1.12, aspd: 1.2, gear: 1.4, cdrop: 1.4, coin: 2, cv: [6, 26], elite: 0.0019, ech: 0.4, rain: 22, rainN: 3, boss: 0.8, after: 0, twin: false, sup: 0.75, clear: 1000, first: 1800,
         intro: '極夜降臨', lore: '太陽沉進冰河之後再也沒有升起。極夜裡，巨人的熔爐燒得更旺，北地的部族被熔爐的心跳驅使——數量更多、更耐打，下手也更重。',
-        feats: ['精英怪會帶詞綴（寒霜、熔核、冰殼、迅獵），擊敗有機會掉落戰地寶箱與治癒藥水', '冰河裂隙：冰原會裂開成一道道直線，站到裂隙之間的縫裡（打中會加寒氣）', '熔心巨人的招式更快、冰與火的型態切換更頻繁'],
+        feats: ['精英怪會帶詞綴（寒霜、熔核、冰殼、迅獵），擊敗有機會掉落戰地寶箱', '冰河裂隙：冰原會裂開成一道道直線，站到裂隙之間的縫裡（打中會加寒氣）', '熔心巨人的招式更快、冰與火的型態切換更頻繁'],
         names: FORGE_NAMES('極夜'),
         bg: '#141a28', sky: '10,20,52', sky0: 0.16, amb: null,
         tint: { ground: [['color', '#1a2a4a', 0.38], ['multiply', '#a8b6d4', 1]], prop: [['color', '#1a2a4a', 0.28], ['multiply', '#b4c0d8', 1]] } },
@@ -3266,7 +3266,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.4' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.5' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -15946,7 +15946,7 @@ function potGot() { const P = G && G.pot; if (!P || !P.got) return null; let o =
 const potArg = (a, pr = true) => { const u = potUsed(), g2 = potGot(); if (u) a.p_pots = u; if (g2) a.p_pgot = g2; if (pr && SEAT.on && G && !G.ghost) a.p_pr = { g: Math.max(0, Math.floor(G.gold)), t: Math.floor(G.t), k: G.kills | 0 }; return a } // p_pr（T-A32）：到目前為止的金幣、秒數、擊殺；這一場沒有由這台結算時（被另一台裝置取代、閃退沒有檢查點），補領照這份算
 // 本機結算（伺服器沒有 run_* 函式時的備援）：撿到的先抵用掉的，多的放進背包、不夠的從背包扣
 function potTakeLocal(u, got) { for (const k of POT.list) { const n = ((u && u[k]) | 0) - ((got && got[k]) | 0); if (n > 0) takeItem(k, Math.min(n, bagCount(k))); else if (n < 0) lootStore(k, -n) } }
-// 菁英掉落的藥水（伺服器擲骰的結果，或本機備援）：掉在地上，撿到才算
+// 菁英掉落的藥水（伺服器擲骰的結果）：掉在地上，撿到才算。2026-12-25 起停止產出（伺服器開關 potdrop）；開關關閉的站不會再有這種掉落物
 function potDrop(pt, x, y) { if (!G.pot || G.over || !Array.isArray(pt) || !ITEMS[pt[0]] || !(pt[1] > 0)) return; dropAdd({ type: 'potion', k: pt[0], n: pt[1] | 0, x: x + rnd(-30, 30), y: y + rnd(-24, 24), t: 0 }); if (G.stat) G.stat.pd[pt[0]] = (G.stat.pd[pt[0]] | 0) + (pt[1] | 0) }
 function potPick(it) {
     const P = G.pot, k = it.k; if (!P || !ITEMS[k] || !(P.have[k] >= 0)) return
