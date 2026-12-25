@@ -192,6 +192,39 @@ try {
             } else ok(Object.values(h.m).every((o) => o.rit === 0) && h.m[1] && h.m[1].vis > 20, '戰鬥中才看到的其他玩家：不重演儀式', h.m)
             await sleep(600)
         }
+        // 黑化聖誕老人（v1.25.7 起）：和古龍同一套——進場登記魂魄、入體、追擊記進累計傷害、看得到其他玩家的魂魄
+        for (const late of [0, 1]) {
+            const k = late ? 'fhunt' : opt('soul', '') || 'glord'
+            await ev(`(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 30000)
+            await ev(`(() => { const g = window.__game, WB = g.WBOSS, E = WB.dbg.E, G0 = 4, I0 = 1; window.__rpc = []; window.__pub = 0
+                g.TFS.on = true; g.TFS.un.add('${k}'); g.TFS.tw = { sc: 3, dia: 0, gold: 0 }; g.save.set = Object.assign(g.save.set || {}, { soul: '${k}' })
+                if (!window.OLAccount.__rpc0) window.OLAccount.__rpc0 = window.OLAccount.rpc
+                window.OLAccount.rpc = (fn, a) => (fn === 'wb_join_soul' || fn === 'wb_join' ? (__rpc.push([fn, a]), Promise.resolve({ ok: true, id: '00000000-0000-4000-8000-0000000000ab', slot: 0, key: 'ab'.repeat(32), tin: 'aa'.repeat(16), tout: 'bb'.repeat(16), anchor: 'cc'.repeat(16), hz: 8,
+                    t0: Date.now() - ${late ? 60000 : 0}, now: Date.now(), gather: G0, intro: I0, kind: 'test', tf: fn === 'wb_join_soul' ? a.p_form : undefined, tfw: null, tw: { sc: 2, dia: 0, gold: 0 } })) : window.OLAccount.__rpc0(fn, a))
+                g.NET.c = { online: true, buffered: 0, pub: () => { __pub++; return true }, sub() { }, unsub() { }, close() { } }
+                Object.defineProperty(E, 'acct', { value: () => true, configurable: true, writable: true }); WB.W.noSoul = false; WB.W.joinBusy = false; WB.xm.enter(); return 1 })()`)
+            await until(`window.__game.gstate === 'play' && window.__game.G.wb && window.__game.WBOSS.xm.B`, 90000)
+            await ev(`(() => { const g = window.__game, XM = g.WBOSS.xm, G = g.G; window.__h = { rit: 0, vis: 0, err: '', m: {} }; let q = 0
+                const ro = [[0, '我', 'knight', '', 50, 0], [1, '甲', 'mage', '##glord', 50, 0], [2, '乙', 'archer', '#3#fhunt', 50, 0], [4, '丁', 'swordsman', '', 50, 0]]
+                window.__vi = setInterval(() => { try { const p = G.p, H = window.__h, B = XM.B; if (!B) return; p.hp = p.maxHp; const t = B.t, st = t < -1 ? 1 : t < 0 ? 2 : 3
+                    const pl = [0, Math.round(p.x), Math.round(p.y), 4, 100]; for (const i of [1, 2, 4]) pl.push(i, Math.round(p.x + (i - 2.5) * 90), Math.round(p.y + 70), 4 | (st === 3 ? 16 : 0), 100)
+                    XM.dbg.take({ q: ++q, st, t, hp: 9e6, mx: 1e7, ph: 1, m: 'g', mt: 0, bl: [0, 0, 0, 0], bn: 1, bk: 4, pl, ev: [], b: [0, 0, 4, 0, 0, 1, -1], lm: 900, ro: q % 8 === 1 ? ro : undefined })
+                    if (g.soulRit()) H.rit++; if (g.soulcVis()) H.vis++
+                    for (const m of B.mates.values()) { const o = H.m[m.s] || (H.m[m.s] = { sk: '', rit: 0, vis: 0 }); o.sk = m.sk || ''; if (m.sc) { if (m.sc.enT < g.SOULC.rite.t) o.rit++; else o.vis++ } }
+                    if (st === 3) { p.x = B.bx; p.y = B.by + 100; G.demo = false }
+                } catch (e) { window.__h.err = String(e && e.stack || e) } }, 100); return 1 })()`)
+            if (!late) { await sleep(1300); if (SHOTS) await shot('xb-rite-' + k) }
+            await sleep(late ? 6000 : 22000); if (SHOTS) await shot('xb-fight-' + k)
+            const h = await ev(`(() => { const g = window.__game, G = g.G, B = g.WBOSS.xm.B, S = G.nf && G.nf.c
+                const o = Object.assign({ rpc: __rpc, wb: !!G.wb, nf: G.nf && G.nf.k, sn: S && S.n, sdmg: S && Math.round(S.dmg), dc: B && B.dc.map(Math.round) }, __h); clearInterval(__vi); G.dmv = null; g.WBOSS.stop(); G.over = true; g.setState('over'); g.enterTown(true); g.NET.c = null; window.OLAccount.rpc = window.OLAccount.__rpc0; return o })()`)
+            const dc = (h.dc || []).reduce((a, b) => a + b, 0)
+            ok(!h.err && h.wb && h.nf === k && h.rpc.length === 1 && h.rpc[0][0] === 'wb_join_soul' && h.rpc[0][1].p_form === k, '黑化聖誕老人 ' + k + '：進場一次呼叫（wb_join_soul），魂魄入體', h)
+            if (!late) {
+                ok(h.rit > 5 && h.vis > 50, '黑化聖誕老人：集結時演入體儀式，之後附體', h); ok(h.sn && h.sn[0] > 3 && h.sdmg > 0 && dc > h.sdmg, '黑化聖誕老人：靈魂傷害記進累計傷害（戰場服務結算）', h)
+                ok(h.m[1] && h.m[1].sk === 'glord' && h.m[1].vis > 50 && h.m[2] && h.m[2].sk === 'fhunt' && h.m[2].vis > 50 && h.m[4] && !h.m[4].sk, '黑化聖誕老人：看得到其他玩家的附體；沒帶的人沒有', h.m)
+            } else ok(h.rit === 0 && h.vis > 20, '黑化聖誕老人：戰鬥中才進場不演儀式、直接附體', h)
+            await sleep(600)
+        }
         // 不帶魂魄：走原本的 wb_join
         await ev(`(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 30000)
         const n0 = await ev(`(async () => { const g = window.__game, WB = g.WBOSS; window.__rpc = []; window.OLAccount.__rpc0 = window.OLAccount.__rpc0 || window.OLAccount.rpc

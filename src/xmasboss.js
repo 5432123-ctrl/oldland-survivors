@@ -99,9 +99,9 @@
         }
         function enter() {
             if (W.joinBusy || B || !E.acct()) return
-            W.joinBusy = true; E.show('#wbEnter', false); E.banner('踏入永夜雪原…')
+            W.joinBusy = true; E.show('#wbEnter', false); E.show('#wbSoul', false); E.banner('踏入永夜雪原…')
             const t0 = Date.now(), hg = E.heroG(E.sprOf(E.myCls(), E.mySkin()))
-            Promise.all([E.rpc('wb_join'), art(), E.loadSet(E.wbSet()), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => { // 戰場借用第一個副本當底（wbGo → startGame(0, 0)），它的素材包沒載好時 startGame 會直接返回——和古龍一樣先載好
+            Promise.all([E.wbJoin ? E.wbJoin(!!W.noSoul) : E.rpc('wb_join'), art(), E.loadSet(E.wbSet()), hg ? E.need([hg]) : true]).then(([r, ok, a1, a2]) => { // 戰場借用第一個副本當底（wbGo → startGame(0, 0)），它的素材包沒載好時 startGame 會直接返回——和古龍一樣先載好
                 ok = ok && a1 && a2; W.joinBusy = false
                 if (!r || !r.ok) { E.banner(WHY[(r && r.reason) || 'net'] || WHY.net); K.poll(true); W.near = false; return }
                 if (!ok) { E.banner('素材沒有下載完成，請確認連線後再進入一次'); W.near = false; return }
@@ -132,7 +132,10 @@
             ground0()
             const c = E.net(); if (c) c.sub('r/' + J.tout + '/#')
             E.show('#raidHud', true); E.show('#raidCards', false); E.show('#raidMenu', false); $('#raidTip').textContent = ''; $('#raidDn').textContent = ''; $('#raidTeam').innerHTML = ''; $('#raidCd').textContent = ''; $('#raidCd').className = ''
-            E.setZK(ZF); E.playBgm('xb'); E.banner('永夜雪原・營火')
+            E.setZK(ZF)
+            if (J.tf && E.nfBegin) E.nfBegin(J.tf, B.t > 0) // 魂魄入體：和古龍同一套（伺服器已經登記並扣了招魂幡；戰鬥已經開始才進來的不演儀式）
+            E.playBgm('xb'); E.banner('永夜雪原・營火')
+            if (!J.tf && J.tfw && E.soulWhy) tip('魂魄沒有入體：' + E.soulWhy(J.tfw), 6)
             K.closeCard(); E.show('#wbChip', false)
         }
         function stop() {
@@ -218,7 +221,7 @@
             if (B.S && S.q <= B.S.q) return
             B.S = S; B.lastS = performance.now(); B.st = S.st; if (S.lm > 0) B.limit = S.lm
             if (Math.abs(S.t - B.t) > 1.2) B.t = S.t; else B.t += (S.t - B.t) * 0.2
-            if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: String(r[3] || '').split('#')[0] === 'royal' ? 'royal' : '', dy: Math.min(255, Math.max(0, String(r[3] || '').split('#')[1] | 0)) }) // skin#配色代碼（角色染色，伺服器在 wb_join 帶出）
+            if (S.ro) for (const r of S.ro) B.names.set(r[0], { n: String(r[1] || '勇者').slice(0, 20), c: E.CLASSES[r[2]] ? r[2] : 'knight', sk: String(r[3] || '').split('#')[0] === 'royal' ? 'royal' : '', dy: Math.min(255, Math.max(0, String(r[3] || '').split('#')[1] | 0)), so: String(r[3] || '').split('#')[2] || '' }) // skin#配色代碼（角色染色，伺服器在 wb_join 帶出）
             const pl = S.pl, tnow = performance.now()
             for (let i = 0; i + 4 < pl.length; i += 5) {
                 const s = pl[i], f = pl[i + 3]
@@ -419,7 +422,7 @@
             B.t += dt
             for (let i = 0; i < B.q.length; i++) if (B.q[i].at <= B.t) { const f = B.q[i].fn; B.q.splice(i--, 1); try { f() } catch (e) { console.warn('xb q', e) } if (!B) return }
             B.pubT += dt; if (B.pubT >= 1 / D.IN_HZ) { B.pubT = 0; pubMe() }
-            for (const m of B.mates.values()) { const k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0; if (m.cast > 0) m.cast -= dt }
+            for (const m of B.mates.values()) { const k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0; if (m.cast > 0) m.cast -= dt; if (m.sk && E.soulMateTick) E.soulMateTick(m, dt) }
             const S = B.S
             if (S) {
                 if (!B.lvInit) ready()
@@ -480,6 +483,7 @@
             const pages = new Set()
             a.forEach((m, i) => {
                 const nm = B.names.get(m.s); m.name = nm ? nm.n : ''; m.cls = nm ? nm.c : 'knight'; m.skin = nm ? nm.sk : ''; m.dy = nm ? nm.dy : 0
+                if (E.soulMateRoster) E.soulMateRoster(m, i < (B.low ? 5 : 10) && nm ? nm.so : '', B.st < ST.FIGHT) // 魂魄：只處理最近、有顯示名字的那幾位（和古龍相同）
                 m.lod = i < (B.low ? 12 : 30) ? 0 : 1; m.nm = i < (B.low ? 5 : 10)
                 if (m.lod === 0) { const g = E.heroG(E.sprOf(m.cls, m.skin)); if (g) { if (pages.size < 5 || pages.has(g)) { pages.add(g); E.want(g) } else m.lod = 1 } }
             })
@@ -708,6 +712,7 @@ ${tier ? `<div class="gift">${win ? '🎁 聖誕寵物箱 ×1　' : ''}❄ 聖�
             if (B.wrap) { const W2 = B.wrap, u = clamp(1 - (W2.at - B.t) / W2.sec, 0, 1); for (const s of W2.s) { const m = posOf(s); if (!m) continue; c.save(); c.translate(m.x, m.y); c.scale(1, YS); c.fillStyle = 'rgba(255,90,170,0.16)'; c.beginPath(); c.arc(0, 0, W2.R, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,120,190,0.95)'; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, W2.R, 0, TAU); c.stroke(); c.strokeStyle = 'rgba(255,220,240,0.9)'; c.lineWidth = 5; c.setLineDash([18, 12]); c.lineDashOffset = t * 70; c.beginPath(); c.arc(0, 0, lerp(W2.R * 2.3, W2.R, u), 0, TAU); c.stroke(); c.setLineDash([]); c.restore() } }
             if (B.marks) for (const s of B.marks.s) { const m = posOf(s); if (!m) continue; c.save(); c.translate(m.x, m.y); c.scale(1, YS); c.strokeStyle = `rgba(255,110,50,${0.6 + 0.3 * Math.sin(t * 9)})`; c.lineWidth = 3; c.setLineDash([10, 8]); c.beginPath(); c.arc(0, 0, 135, 0, TAU); c.stroke(); c.setLineDash([]); c.restore() }
         }
+        function souls() { if (!B || !E.soulMateDraw || (B.cin && B.cin.u > 0.1 && B.cin.u < 0.86)) return; for (const m of B.near) if (m.lod === 0 && m.sk) E.soulMateDraw(m) } // 其他玩家的魂魄（地面層）
         function list(dl) {
             if (!B) return
             for (const m of B.near) if (m.lod < 3) dl.push(m)
@@ -777,6 +782,6 @@ ${tier ? `<div class="gift">${win ? '🎁 聖誕寵物箱 ×1　' : ''}❄ 聖�
         }
         function menu() { if (!B || B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開永夜雪原？\n離開後可以在進場時間內從入口回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
-        return { is, on, chipHtml, card, marks, townTick, townDraw, enter, art, setup, stop, msg, tick, ent, move, hit, hold, under, over, list, mate, top, ground, clock, key, menu, quit: menu, draw, get B() { return B }, dbg: { IM, take, applyEv, spr } }
+        return { is, on, chipHtml, card, marks, townTick, townDraw, enter, art, setup, stop, msg, tick, ent, move, hit, hold, under, over, list, mate, souls, top, ground, clock, key, menu, quit: menu, draw, get B() { return B }, dbg: { IM, take, applyEv, spr } }
     }
 })()
