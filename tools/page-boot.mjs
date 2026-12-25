@@ -8,14 +8,14 @@ import { fileURLToPath } from 'node:url'
 import { launch, connect, evaluate } from './cdp.mjs'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false } = {}) {
-    const P = { db: 54371 + O, web: 5321 + O, cdp: 9381 + O }, kids = []
+export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false, share = null, name = '巡路人甲' } = {}) { // share：和另一個 boot 的位移共用資料庫與伺服器（第二位玩家）
+    const D = share == null ? O : share, P = { db: 54371 + D, web: 5321 + D, cdp: 9381 + O }, kids = []
     const kill = () => { clearTimeout(guard); for (const k of kids) try { k.kill() } catch (_) {} }
     const guard = setTimeout(() => { console.error('逾時'); kill(); process.exit(2) }, limit)
     const node = (a) => kids.push(spawn(process.execPath, a, { cwd: ROOT, stdio: 'ignore' }))
     const up = async (u) => { for (let i = 0; i < 100; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
     try {
-        node(['tools/pg-mock.mjs', String(P.db)]); node(['server.mjs', String(P.web)])
+        if (share == null) { node(['tools/pg-mock.mjs', String(P.db)]); node(['server.mjs', String(P.web)]) }
         await up(`http://localhost:${P.db}/__state`); await up(`http://localhost:${P.web}/index.html`)
         kids.push(await launch({ port: P.cdp, profile: fs.mkdtempSync(path.join(os.tmpdir(), 'olarmor-')), w: 1100, h: 700 }))
         const c = await connect(P.cdp)
@@ -33,7 +33,7 @@ export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 10
         await c.send('Page.navigate', { url: `http://localhost:${P.web}/` }); await until(`window.OL_CONFIG && window.OLAccount && window.__game && document.readyState === 'complete'`); await sleep(1500)
         if (await evaluate(c, 'window.OL_CONFIG.supabaseUrl') !== `http://localhost:${P.db}`) throw new Error('隔離檢查失敗')
         await evaluate(c, 'window.OLAccount.signInGuest()'); await until(`window.__game.gstate === 'create'`)
-        await evaluate(c, `(async () => { const g = window.__game; g.crPick('${cls}'); const i = document.querySelector('#crName'); i.value = '巡路人甲'; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1500)); const b = document.querySelector('#crGo, #crOk, #crStart'); if (b) b.click(); return 1 })()`)
+        await evaluate(c, `(async () => { const g = window.__game; g.crPick('${cls}'); const i = document.querySelector('#crName'); i.value = '${name}'; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1500)); const b = document.querySelector('#crGo, #crOk, #crStart'); if (b) b.click(); return 1 })()`)
         await until(`window.__game.gstate === 'town'`); await sleep(2500)
         return { c, until, kill }
     } catch (e) { kill(); throw e }

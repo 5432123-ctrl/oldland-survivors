@@ -6,7 +6,10 @@
 //   三、聖誕樹取代中央水池的圖（位置、碰撞、擺攤保護範圍沿用水池）：5 個階段、燈串與星星的光用程式畫、長大時有演出。
 //   四、戰鬥中的聖誕裝飾：和伺服器同一個固定雜湊（場次編號＋第幾隻），所以不必連線就能即時顯示；實際入帳以結算的 sum.xo 為準。
 //       戰鬥中不發任何請求。
-//   五、寵物：只增加拾取範圍（數值來自伺服器的 pets.def）；跟在自己身邊（第一版只有自己看得到）。寵物是永久的，活動結束後照樣跟隨。
+//   五、寵物：只增加拾取範圍（數值來自伺服器的 pets.def）；寵物是永久的，活動結束後照樣跟隨。
+//       別人的寵物（T-PETSHOW，2026-12-25）：村莊位置封包的 a[32] = 寵物編號＋伺服器憑證（只有帶著寵物的人多這一欄，不另外發封包）；在村莊分批核對（pet_show_ok，唯讀），通過才畫。
+//       跟隨、面向、跳動全部由看的人自己的畫面從主人的位置算出來，不同步。團本、世界 BOSS 的隊友與觀戰的對象用名字查同一份結果，戰鬥中不發請求。
+//       畫質「流暢」（節能）：別人的寵物完全不處理（不核對、不計算、不畫、不為它載圖），自己的照常顯示；別人看不看得到自己的寵物由對方的畫質決定。
 // game.js 呼叫 OL_XMAS(E) 把需要的東西交過來（和 OL_HUNT_MK、OL_WBCHEST 相同的做法）。
 window.OL_XMAS = (E) => {
     'use strict'
@@ -47,18 +50,22 @@ window.OL_XMAS = (E) => {
         ['xd_wreath', 298, 688, 72, 96, 36, 88], ['xd_snowman', 706, 1010, 96, 96, 47, 84]
     ].map(([img, x, y, w, h, ax, ay]) => ({ k: 3, img, t: { w, h, ax, ay, r: 0 }, x, y }))
     const PETS = {
-        xp_ginger: { i: 0, name: '薑餅小兵', say: '剛出爐的小衛兵，一步一步跟著你。' }, xp_snow: { i: 1, name: '雪糰', say: '怎麼滾都不會融化的小雪人。' },
+        xp_ginger: { i: 0, s: 0.7, name: '薑餅小兵', say: '剛出爐的小衛兵，一步一步跟著你。' }, xp_snow: { i: 1, name: '雪糰', say: '怎麼滾都不會融化的小雪人。' },
         xp_deer: { i: 2, name: '紅鼻小馴鹿', say: '鼻子會發亮，替你找到遠處的戰利品。' }, xp_star: { i: 3, name: '聖夜星靈', fly: 1, say: '聖誕樹頂的星光化成的小精靈。' }
     }
+    // s：在世界裡的大小（薑餅小兵 2026-12-25 創辦人指定縮小 30%；視窗裡的圖示不變）
     const PET_ORDER = ['xp_ginger', 'xp_snow', 'xp_deer', 'xp_star']
     const QN = ['白', '綠', '藍', '紫', '紅']
     const qc = (q) => (E.RARITY[q | 0] || E.RARITY[0])[1]
 
     const X = {
-        info: null, at: 0, q: null, off: 0, ld: 0, stage: 0, grow: null, treeO: null, pets: null, petIm: null, petLd: 0, pet: null, petT: { src: 'xpet', sx: 0, sw: 48, sh: 48, w: 44, h: 44, ax: 22, ay: 41, r: 0 },
+        info: null, at: 0, q: null, off: 0, ld: 0, stage: 0, grow: null, treeO: null, pets: null, petIm: null, petLd: 0, petAt: 0, pet: null, petO: null,
         w: null, tab: 'give', qty: 0, sel: '', pick: '', all: false, arm: '', busy: false, msg: '', rev: null, hudG: null, sfx: false, bcT: 0
     }
-    X.petO = { k: 3, img: 'xpet', t: X.petT, x: 0, y: 0 }
+    const petObj = () => ({ k: 3, img: 'xpet', t: { src: 'xpet', sx: 0, sw: 48, sh: 48, w: 44, h: 44, ax: 22, ay: 41, r: 0 }, x: 0, y: 0 })
+    X.petO = petObj()
+    const PV = { ok: new Map(), busy: false, t: 0, back: 0, off: false, n: 0, draws: 0 } // 別人的寵物：核對結果（鍵＝名稱・寵物・憑證）
+    const PSEP = '\u0001'
     const XI = {}
     const srvNow = () => Date.now() + X.off
     const active = () => { const I = X.info; return !!(I && I.on && !(I.t2 && srvNow() > +I.t2)) }
@@ -79,9 +86,9 @@ window.OL_XMAS = (E) => {
         if (E.IMG.npcSanta) { try { E.imgFree(E.IMG.npcSanta) } catch (_) { } delete E.IMG.npcSanta }
         X.ld = 0; X.stage = 0; X.grow = null; X.treeO = null
     }
-    function petLoad() {
-        const u = petUse(); if (!u || X.petLd) return
-        X.petLd = 1
+    function petLoad(any) { // any：別人的寵物要畫（自己沒帶也要載圖）
+        if (X.petLd || (!any && !petUse()) || performance.now() < X.petAt) return
+        X.petLd = 1; X.petAt = performance.now() + 10000 // 沒載到：10 秒後才再試
         Promise.resolve(E.webpReady).then(() => E.fetchImg(E.aurl(PET_IMG))).then((im) => { X.petIm = im; X.petLd = 2 }, () => { X.petLd = 0 })
     }
     const petUse = () => { const P = X.pets, u = P && P.use; return u && PETS[u] && P.own && P.own[u] ? u : '' }
@@ -202,16 +209,77 @@ window.OL_XMAS = (E) => {
     // 城鎮的 y 排序清單：裝飾小物、自己的寵物
     function townList(list, L, Tp, vw, vh) {
         if (ready()) for (const o of DECOR) { if (o.x < L - 80 || o.x > L + vw + 80 || o.y < Tp - 20 || o.y > Tp + vh + 110) continue; list.push(o) }
-        const u = petUse(); if (!u || !X.petIm) return
-        const p = E.town.p, now = performance.now() / 1000, P = X.pet || (X.pet = { x: null, y: 0, sd: 1, lt: now, hop: 0 })
-        const lift = petStep(P, p.x, p.y, p.dir, now, 38, 6)
-        const D = PETS[u], o = X.petO, t = X.petT
-        t.sx = (D.i * 8 + P.dir) * 48; t.ay = 41 + lift; o.x = P.x; o.y = P.y
-        c.fillStyle = 'rgba(0,0,0,0.24)'; c.beginPath(); c.ellipse(P.x, P.y, 10 - Math.min(4, lift * 0.2), 4, 0, 0, TAU); c.fill()
-        list.push(o)
+        const u = petUse(), now = performance.now() / 1000; PV.draws = 0
+        if (u && X.petIm) { const p = E.town.p; list.push(petTown(X.pet || (X.pet = petNew(now)), X.petO, PETS[u], p, now, 0)) }
+        if (petHide()) return
+        for (const o of E.others.values()) {
+            if (o.st || o.name === undefined || !o.ptK || o.x < L - 100 || o.x > L + vw + 100 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue // 畫面外：不計算、不畫
+            const k = petOk(o); if (!k) { o.ptG = null; continue }
+            if (!X.petIm) { petLoad(true); return }
+            const g = o.ptG || (o.ptG = { P: petNew(now), O: petObj() })
+            list.push(petTown(g.P, g.O, PETS[k], o, now, o.afk ? 0.5 : 0)); PV.draws++
+        }
+    }
+    const petNew = (now) => ({ x: null, y: 0, sd: 1, dir: 0, lt: now, hop: 0 })
+    function petTown(P, o, D, p, now, al) { // p：主人（自己或別人）；al：主人暫離時跟著半透明
+        const lift = petStep(P, p.x, p.y, p.dir, now, 38, 6, D), t = o.t, s = D.s || 1
+        t.sx = (D.i * 8 + P.dir) * 48; t.w = t.h = 44 * s; t.ax = 22 * s; t.ay = 41 * s + lift; t.al = al; o.x = P.x; o.y = P.y
+        c.fillStyle = 'rgba(0,0,0,0.24)'; c.beginPath(); c.ellipse(P.x, P.y, (10 - Math.min(4, lift * 0.2)) * s, 4 * s, 0, 0, TAU); c.fill()
+        return o
+    }
+
+    // ───────────────────────── 別人的寵物（T-PETSHOW） ─────────────────────────
+    const petHide = () => { // 畫質「流暢」：別人的寵物整個不處理。每一幀問一次，所以切換設定立即生效
+        if (E.q() !== 'fast') { PV.off = false; return false }
+        if (!PV.off) { PV.off = true; for (const o of E.others.values()) o.ptG = null }
+        return true
+    }
+    // 自己的位置封包：a[32] = 寵物編號（PET_ORDER，從 1 開始）＋16 碼憑證。沒帶寵物就不加；前面不足的欄位補「沒有」（舊版用戶端不讀這一欄）
+    //   t＝封包從 a[20] 開始的後半段
+    const PKZ = [0, '', 0, '', 0, '', '', 0, 0, '', '', '']
+    function pkt(t) {
+        const u = petUse(), k = u && X.pets.tok; if (!k) return t
+        return [...t, ...PKZ.slice(t.length), (PET_ORDER.indexOf(u) + 1) + k]
+    }
+    function seen(o, v) { // 收到別人的位置：記下他宣稱的寵物（還沒核對）。沒有這一欄＝收起來了，馬上消失
+        const m = typeof v === 'string' && o.name !== undefined ? /^([1-9])([0-9a-f]{16})$/.exec(v) : null, k = m ? PET_ORDER[m[1] - 1] : ''
+        const key = k ? o.name + PSEP + k + PSEP + m[2] : ''
+        if (o.ptK !== key) { o.ptK = key; o.ptC = k || '' }
+    }
+    const petOk = (o) => (o.ptK && PV.ok.get(o.ptK) === true ? o.ptC : '')
+    // 核對：只在村莊與觀戰（戰鬥中不發請求），把還沒核對過的人一次送出（最多 40 筆），同一個人只問一次。
+    //   不限畫面內的人：一起打團本、世界 BOSS 的隊友要在出發前就核對好。
+    async function petFlush() {
+        const now = performance.now(); if (PV.busy || now - PV.t < 1500 || now < PV.back || !E.acct() || petHide()) return
+        PV.t = now
+        const q = new Set(); for (const o of E.others.values()) if (o.ptK && !PV.ok.has(o.ptK) && q.size < 40) q.add(o.ptK)
+        if (!q.size) return
+        const list = [...q]; PV.busy = true; PV.n++
+        let r = null; try { r = await E.rpc('pet_show_ok', { p_q: list.map((k) => k.split(PSEP)) }) } catch (e) { PV.back = performance.now() + (E.noFn && E.noFn(e) ? 1e12 : 30000) }
+        PV.busy = false; if (!Array.isArray(r)) return
+        if (PV.ok.size > 400) PV.ok.clear()
+        list.forEach((k, i) => PV.ok.set(k, r[i] === true))
+    }
+    // 戰場上別人的寵物：m＝團本／世界 BOSS 的隊友，或觀戰的對象。用名字（憑證綁定的就是名字）查大廳核對過的結果，每 2 秒查一次
+    function petBattle(m, name, down) {
+        if (petHide() || !name) { m.ptB = null; return }
+        const now = E.G.t, g = m.ptB || (m.ptB = { n: '', k: '', at: -1, P: petNew(now) }), rt = performance.now()
+        if (g.n !== name || rt > g.at) {
+            g.n = name; g.at = rt + 2000; g.k = ''
+            for (const o of E.others.values()) if (o.name === name) { g.k = petOk(o); if (g.k) break }
+        }
+        if (!g.k || down) return
+        if (!X.petIm) return petLoad(true)
+        PV.draws++; petField(g.P, PETS[g.k], m, now)
+    }
+    const mate = (m) => { if (m.cls && m.name && !m.lod) petBattle(m, m.name, m.down) } // 世界 BOSS 的簡化身影（lod 1）不畫寵物
+    function petField(P, D, p, now) {
+        const lift = petStep(P, p.x, p.y, p.dir | 0, now, 30, 8, D), z = D.s || 1, s = 0.9 * z
+        c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(P.x, P.y, (10 - Math.min(4, lift * 0.2)) * z, 4 * z, 0, 0, TAU); c.fill()
+        c.drawImage(X.petIm, (D.i * 8 + P.dir) * 48, 0, 48, 48, Math.round(P.x - 24 * s), Math.round(P.y - 45 * s - lift), 48 * s, 48 * s)
     }
     // 寵物的跟隨（城鎮與戰場共用）：待在主人面向的斜後方、慢一拍跟上；移動時一跳一跳。回傳離地高度
-    function petStep(P, px, py, dir, now, ox, oy) {
+    function petStep(P, px, py, dir, now, ox, oy, D) {
         if (dir >= 1 && dir <= 3) P.sd = 1; else if (dir >= 5) P.sd = -1
         const tx = px + P.sd * ox, ty = py + oy, dt = clamp(now - P.lt, 0, 0.1); P.lt = now
         if (P.x == null || Math.abs(P.x - tx) > 260 || Math.abs(P.y - ty) > 260) { P.x = tx; P.y = ty }
@@ -219,7 +287,6 @@ window.OL_XMAS = (E) => {
         P.x += dx * k; P.y += dy * k
         const mv = d > 5
         if (mv) { P.dir = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 14) % 8; P.hop += dt * 9 } else { P.dir = dir | 0; P.hop = 0 }
-        const D = PETS[petUse()] || {}
         return D.fly ? 14 + Math.sin(now * 2.6) * 3 : mv ? Math.abs(Math.sin(P.hop)) * 7 : Math.max(0, Math.sin(now * 2.4)) * 1.5
     }
     // 樹旁的進度牌、聖誕老人頭上的提示（螢幕座標）
@@ -269,13 +336,12 @@ window.OL_XMAS = (E) => {
     }
     // 跟著自己的角色畫（game.js 的 drawPlayer 呼叫）：寵物、掉出來飛向玩家的聖誕裝飾
     function battle(p) {
-        const G = E.G; if (!G || G.ghost || G.demo) return
+        const G = E.G; if (!G || G.demo) return
+        if (G.ghost) return petBattle(G, E.watch(), p.dead)
         if (X.hudG !== G) { X.hudG = G; hudHide(); X.pet = null }
         const u = petUse()
         if (u && X.petIm && !p.dead) {
-            const P = X.pet || (X.pet = { x: null, y: 0, sd: 1, lt: G.t, hop: 0 }), lift = petStep(P, p.x, p.y, p.dir | 0, G.t, 30, 8), D = PETS[u], s = 0.9
-            c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(P.x, P.y, 10 - Math.min(4, lift * 0.2), 4, 0, 0, TAU); c.fill()
-            c.drawImage(X.petIm, (D.i * 8 + P.dir) * 48, 0, 48, 48, Math.round(P.x - 24 * s), Math.round(P.y - 45 * s - lift), 48 * s, 48 * s)
+            petField(X.pet || (X.pet = petNew(G.t)), PETS[u], p, G.t)
         }
         const B = G.xm; if (!B || !B.fx.length) return
         const pic = XI.xi_orn
@@ -555,7 +621,7 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
 
     return {
         X, PETS, TREE, DECOR, xh, DN: E.DN, T: E.town, dbg: () => { const G = E.G; return { bgm: E.bgmNow, state: E.state, g: G && { t: G.t, kills: G.kills, jkc: G.jkc, xm: G.xm && { mob: G.xm.mob, elite: G.xm.elite, n: G.xm.n, got: G.xm.got, seed: G.xm.seed }, magnet: G.st && G.st.magnet, run: G.run && G.run.id } } }, // DN／T／dbg：本機檢查用（切換日夜、移動位置、目前的音樂）
-        active, ready, phase, im, npc: () => active() && !!E.IMG.npcSanta, bgm: () => active(), poll, town, townTick, tree, townFx, townList, townText, onBc, mag, kill, battle, sumHtml, open, close, isOpen, growTo,
+        active, ready, phase, im, npc: () => active() && !!E.IMG.npcSanta, bgm: () => active(), poll, town, townTick, tree, townFx, townList, townText, onBc, mag, kill, battle, mate, pkt, seen, petFlush, PV, sumHtml, open, close, isOpen, growTo,
         treeAct: () => (phase() === 1 ? '🎄 聖誕樹：捐贈聖誕裝飾' : '🎄 聖誕樹'), apply
     }
 }

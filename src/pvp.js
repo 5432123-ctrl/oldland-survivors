@@ -128,7 +128,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (c !== T.code || (c && !T.tok)) { T.code = c; T.tok = ''; if (c) { const k = await rpc('title_tok'); if (k && k.ok && k.c === c && /^[0-9a-f]{16}$/.test(k.tok || '')) T.tok = k.tok } E.netDirty() }
     }
     const TZ = [0, '', 0, '', 0, '', '', 0, 0, '']
-    const pkt = (t) => (T.on && T.code && T.tok ? [...t, ...TZ.slice(Math.max(0, t.length - 20)), T.code, T.tok] : t) // 村莊位置封包的 a[30]、a[31]：佩戴的稱號與展示憑證
+    const pkt = (t) => (T.on && T.code && T.tok ? [...t, ...TZ.slice(t.length), T.code, T.tok] : t) // 村莊位置封包的 a[30]、a[31]：佩戴的稱號與展示憑證。t＝封包從 a[20] 開始的後半段（2026-12-25 修正：以前當成整包算，稱號落在錯的欄位、別人看不到）
     const SEP = '\u0001'
     function seen(o, a) { // 別人的稱號：累積起來分批請伺服器核對，通過才顯示
         const code = typeof a[30] === 'string' && /^[a-z0-9_]{1,24}$/.test(a[30]) ? a[30] : '', tok = typeof a[31] === 'string' && /^[0-9a-f]{16}$/.test(a[31]) ? a[31] : ''
