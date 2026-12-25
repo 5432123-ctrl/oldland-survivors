@@ -3266,7 +3266,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.5' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.6' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -12879,6 +12879,7 @@ function netMsg(sub, bytes) {
         { const c = a[22] | 0; awSeen(o, named && o.st === 0 && /^1[025][0-5]$/.test(String(c)) ? c : 0, typeof a[23] === 'string' && /^[0-9a-f]{16}$/.test(a[23]) ? a[23] : '') }
         { const c = a[28] | 0; dyeSeen(o, named && c > 0 && c < 256 ? c : 0, typeof a[29] === 'string' && /^[0-9a-f]{16}$/.test(a[29]) ? a[29] : '') } // a[28]、a[29]：角色染色的配色代碼與展示憑證
         if (PVP) PVP.seen(o, a) // a[30]、a[31]：佩戴的稱號與展示憑證（稱號收藏，src/pvp.js）
+        if (XMAS) XMAS.seen(o, a[32]) // a[32]：攜帶的寵物與展示憑證（T-PETSHOW，src/xmas.js）
         fgxSeen(o, a[24], first) // a[24]：鐵匠鋪強化的頭頂特效代碼
         ttSeen(o, named && o.st === 0 && typeof a[25] === 'string' && /^[0-9a-f]{16}$/.test(a[25]) ? a[25] : '') // a[25]：王者稱號的展示憑證（伺服器核對後才顯示）
     } else if (sub === 'c') {
@@ -12891,6 +12892,7 @@ function netTick(dt) {
     const now = performance.now()
     socTick(now)
     if (PVP && state === 'town') PVP.seenTick()
+    if (XMAS && (state === 'town' || state === 'watch')) XMAS.petFlush() // 別人的寵物：分批核對憑證（戰鬥中不發請求）
     LOBBY.prune(NET.others, now, othVid) // 暫離：安靜 9 秒或收到暫離就顯示 💤，最後一次收到位置的 60 秒後才清掉；同一個帳號重新整理後只留新的
     if (!NET.c.online || (state !== 'town' && state !== 'create' && state !== 'watch' && state !== 'play' && state !== 'levelup' && state !== 'pause' && state !== 'over' && state !== 'chest' && state !== 'wheel' && state !== 'revive')) return
     NET.acc += dt
@@ -12898,7 +12900,7 @@ function netTick(dt) {
     const rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // a[3]：0 站著／1 移動／2 村莊衝刺中（2026-12-23；舊版用戶端把 2 當成移動）。只多一種值，封包不變大、發送頻率的上限不變
     // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, townDashOn(p) ? 2 : p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...(PVP && inTown ? PVP.pkt : (t) => t)(dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown)))))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    const msg = JSON.stringify([Math.round(p.x), Math.round(p.y), p.dir, townDashOn(p) ? 2 : p.moving ? 1 : 0, HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, save.name, 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...(XMAS ? XMAS.pkt : (t) => t)((PVP && inTown ? PVP.pkt : (t) => t)(dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown))))))]) // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證（舊版用戶端不讀）；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
     // 有變化時約 8 次／秒，靜止時每 2.5 秒一次心跳
     if ((msg !== NET.last && inTown && NET.acc >= 0.12) || NET.acc >= 2.5) { NET.acc = 0; NET.last = msg; NET.c.pub('p/' + NET.id, msg) }
 }
@@ -14264,7 +14266,7 @@ function renderSet() {
     const sl = (k, name) => `<label class="setrow one"><span class="sl">${name}</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"><span class="sv" data-v="${k}">${c[k]}%</span></label>`
     const ck = (k, name, tip) => `<label class="setchk"><input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}><span>${name}${tip ? `<small>${tip}</small>` : ''}</span></label>`
     const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
-    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '解析度 1x，省略地面裝飾、一般怪物影子與屍體動畫，換取流暢；預警、精英、掉寶光柱與操作不受影響' }[c.q]
+    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '解析度 1x，省略地面裝飾、一般怪物影子與屍體動畫，也不顯示其他玩家的寵物（自己的照常），換取流暢與省電；預警、精英、掉寶光柱與操作不受影響' }[c.q]
     const ofxTip = { full: '隊友的技能特效全部顯示', lite: '只留隊友的能量技、主要招式與治療範圍，省略命中火花與拖尾，畫面更清楚也更省電', off: '只留隊友的治療與保護範圍；王的預警、敵人的攻擊和你自己的特效不受影響' }
     const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
         + (isTester() ? `<div class="setrow setplog"><label class="setchk"><input type="checkbox" data-plog${PL.on ? ' checked' : ''}><span>效能紀錄（測試）<small>每分鐘在這台裝置記一筆，不上傳；目前 ${PL.rows.filter((r) => !r.ev).length} 筆</small></span></label><button type="button" class="btn" data-plcopy>複製紀錄</button><button type="button" class="btn" data-plclr>清除</button></div>` : '')
@@ -16679,7 +16681,7 @@ function renderTown() {
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
     townSouls(drawList, L, Tp, vw, vh)
-    if (XMAS) XMAS.townList(drawList, L, Tp, vw, vh) // 聖誕裝飾小物、自己的寵物
+    if (XMAS) XMAS.townList(drawList, L, Tp, vw, vh) // 聖誕裝飾小物、自己與別人的寵物
     const awFast = setOf().q === 'fast'; if (!awFast) awShowFlush()
     dyeShowFlush(); dyeTownTick()
     AWV.nt = 0 // 這一幀已經染色的別人（超過上限的人只畫貼著武器的光，不做像素染色）
@@ -16695,6 +16697,7 @@ function renderTown() {
             if (XR && o.img === 'fountain' && XMAS.tree(o, p)) continue // 聖誕樹取代水池的圖（位置與碰撞沿用水池）
             const t = o.t, im = (XMAS && XMAS.im(t.src || o.img)) || IMG[t.src || o.img]; if (!im) continue
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
+            if (t.al) ctx.globalAlpha = t.al // 暫離的人的寵物：跟著半透明
             ctx.imageSmoothingEnabled = true
             if (t.sx !== undefined) ctx.drawImage(im, t.sx, 0, t.sw, t.sh, o.x - t.ax, o.y - t.ay, t.w, t.h)
             else if (o.img === 'windmill') scnMill(im, o, SCN.on ? st : 0) // 風車圖本身沒有扇葉（扇葉樣板在圖的左上角），一定要用 scnMill 畫
@@ -19591,7 +19594,7 @@ function render() {
             if (SCN.on && !QL.lite && SCN.sway.has(o.t.img)) scnTree(im, o.x, o.y, o.t.w / 2, h * o.t.base, o.t.w, h, sct); else ctx.drawImage(im, o.x - o.t.w / 2, o.y - h * o.t.base, o.t.w, h) // 精簡特效：樹不擺動、火盆燭光不畫（戰鬥中）
             ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
             if (SCN.on && !QL.lite) { if (o.t.img.charCodeAt(1) === 112 && o.t.img[0] === 'f') c4Prop(o, F, sct); else scnProp(o, F, sct) } // fp_：第四章的地圖物件
-        } else if (o.k === 7) MPB().mate(o)
+        } else if (o.k === 7) { if (XMAS) XMAS.mate(o); MPB().mate(o) } // 隊友的寵物畫在隊友後面（和自己的一樣）
         else if (o.k === 9) c4DrawPil(o) // 第四章：冰柱
         else drawPlayer(p)
     }
@@ -20400,7 +20403,7 @@ function meArrow(p, L, T, z) {
 }
 function drawPlayer(p) {
     drawBuffFx(p)
-    if (XMAS && p === G.p) XMAS.battle(p) // 聖誕寵物跟隨、飛向自己的聖誕裝飾（只畫自己的）
+    if (XMAS && p === G.p) XMAS.battle(p) // 聖誕寵物跟隨、飛向自己的聖誕裝飾；觀戰時畫對方的寵物
     const tf = G.tf && !p.dead ? G.tf : null; if (tf) tfAura(p, tf); else if (G.nf && !G.tf && !p.dead && !(p === G.p && soulcVis())) soulFollow(p, G.nf) // 入體的魂魄：半透明靈體飄在身邊（畫在角色後面）；傳奇變身期間隱藏
     // 變身中（素材載好之後）換成變身的角色圖集；騎士專用的整套技能動畫只配騎士本來的圖集，其他造型（王族、變身）改播一般攻擊動作
     const spr = G.tf && atlOk(G.tf.spr) ? G.tf.spr : G.spr || G.C.spr, kn = G.bc === 'knight', rk = kn && spr !== 'knight', adv = !!G.C.ult, seq = (act, k) => { const n = nfOf(spr, act); return Math.min(n - 1, Math.floor(k * n)) }
@@ -23081,7 +23084,8 @@ if (window.OL_REVIVE_MK) try {
 if (window.OL_XMAS) try {
     XMAS = window.OL_XMAS({ ctx, RARITY, ITEMS, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
         gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
-        tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
+        tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), others: NET.others, q: () => setOf().q, watch: () => WATCH.name || '', // 別人的寵物（T-PETSHOW）
+        imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
         useSave: (d) => useSave(saveKey, d), wbPoll: () => { try { if (WBOSS) WBOSS.town() } catch (_) { } },
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
         get state() { return state }, get bgmNow() { return bgmNow }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get ZOOM() { return ZOOM }, get G() { return G }, get save() { return save } })

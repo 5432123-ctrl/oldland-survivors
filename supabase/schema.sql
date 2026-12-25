@@ -14290,12 +14290,29 @@ create or replace function public._xmas_stage(p_c jsonb, p_total bigint) returns
 language sql immutable set search_path = '' as $$
     select greatest(count(*)::integer, 1) from jsonb_array_elements(case when jsonb_typeof(p_c -> 'st') = 'array' then p_c -> 'st' else '[0]'::jsonb end) t(x) where (t.x #>> '{}')::numeric <= coalesce(p_total, 0)
 $$;
--- 寵物：擁有的、帶著的、定義
+-- 寵物的展示憑證（T-PETSHOW，2026-12-25）：和村莊魂魄（_soul_vtok）同一套。城鎮連線是公開的轉送頻道，別人看到寵物之前用 pet_show_ok 核對；
+--   綁定站別、名稱與寵物，只有真的擁有並帶著的寵物才拿得到（_pet_view 的 tok）。核對不讀寵物資料表、不寫入。
+create or replace function public._pet_tok(p_env text, p_name text, p_k text) returns text
+language sql stable security definer set search_path = '' as $$
+    select case when coalesce((select g.v ->> 'key' from public.game_config g where g.k = 'spec'), '') = '' or coalesce(p_name, '') = '' or coalesce(p_k, '') = '' then '' else
+        left(encode(sha256(convert_to((select g.v ->> 'key' from public.game_config g where g.k = 'spec') || ':pet:' || p_env || '|' || lower(p_name) || '|' || p_k, 'UTF8')), 'hex'), 16) end
+$$;
+-- 核對別人帶的寵物：p_q = [[名稱, 寵物, 憑證], …]（最多 40 筆）→ [true|false, …]
+create or replace function public.pet_show_ok(p_q jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select case when auth.uid() is null or jsonb_typeof(p_q) is distinct from 'array' or jsonb_array_length(p_q) > 40 then '[]'::jsonb
+        else coalesce((select jsonb_agg(coalesce(
+                jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and (x ->> 1) ~ '^xp_[a-z0-9_]{1,16}$'
+                and x ->> 2 = public._pet_tok(public._soul_env(), x ->> 0, x ->> 1), false) order by i)
+            from jsonb_array_elements(p_q) with ordinality t(x, i)), '[]'::jsonb) end
+$$;
+-- 寵物：擁有的、帶著的、定義、帶著的那一隻的展示憑證（tok；沒帶＝空字串）
 create or replace function public._pet_view(p_uid uuid, p_env text) returns jsonb
 language sql stable security definer set search_path = '' as $$
     select jsonb_build_object('own', coalesce((select jsonb_object_agg(t.k, t.n) from public.pets t where t.user_id = p_uid and t.env = p_env), '{}'::jsonb),
         'use', (select u.k from public.pet_use u where u.user_id = p_uid and u.env = p_env),
-        'def', coalesce((select gc.v from public.game_config gc where gc.k = 'pets'), '{}'::jsonb))
+        'def', coalesce((select gc.v from public.game_config gc where gc.k = 'pets'), '{}'::jsonb),
+        'tok', coalesce((select public._pet_tok(p_env, p.name, u.k) from public.pet_use u join public.pets t on t.user_id = u.user_id and t.env = u.env and t.k = u.k join public.profiles p on p.id = u.user_id where u.user_id = p_uid and u.env = p_env), ''))
 $$;
 -- 黑化聖誕老人下一場的開場時間：聖誕樹完成之後、boss.at 之後，每天 hh:mm（台灣時間）；和每週的世界 BOSS 同一天就往後 shift 分鐘。沒有＝null
 create or replace function public._xmas_boss_t(p_now timestamptz, p_env text) returns timestamptz
@@ -14628,10 +14645,10 @@ begin
 end $$;
 
 revoke all on function public._xmas_cfg(), public._xmas_on(text, text), public._xmas_ph(jsonb), public._xmas_h(bigint, integer), public._xmas_seed(uuid), public._xmas_hits(uuid, integer, integer, integer),
-    public._xmas_run(public.runs, integer, numeric), public._xmas_stage(jsonb, bigint), public._pet_view(uuid, text), public._xmas_boss_t(timestamptz, text), public._xmas_sim(text), public._xmas_sched(text),
+    public._xmas_run(public.runs, integer, numeric), public._xmas_stage(jsonb, bigint), public._pet_view(uuid, text), public._pet_tok(text, text, text), public.pet_show_ok(jsonb), public._xmas_boss_t(timestamptz, text), public._xmas_sim(text), public._xmas_sched(text),
     public._xmas_settle(uuid, jsonb), public._xmas_red(text, jsonb),
     public.xmas_info(), public.xmas_donate(integer), public.xmas_buy(text, text, integer), public.xmas_box_open(), public.pet_set(text), public.xmas_test(text, integer) from public, anon, authenticated;
-grant execute on function public.xmas_info(), public.xmas_donate(integer), public.xmas_buy(text, text, integer), public.xmas_box_open(), public.pet_set(text), public.xmas_test(text, integer) to authenticated;
+grant execute on function public.xmas_info(), public.xmas_donate(integer), public.xmas_buy(text, text, integer), public.xmas_box_open(), public.pet_set(text), public.xmas_test(text, integer), public.pet_show_ok(jsonb) to authenticated;
 do $$
 begin
     if has_table_privilege('anon', 'public.xmas_acct', 'select') or has_table_privilege('authenticated', 'public.xmas_acct', 'select') or has_table_privilege('authenticated', 'public.pets', 'select')
