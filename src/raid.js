@@ -227,7 +227,7 @@ window.OLRaid = function (E) {
     }
     const myWpn = () => { let k = E.myCls(); while (E.CLASSES[k] && E.CLASSES[k].base) k = E.CLASSES[k].base; return ({ knight: 'sword', mage: 'staff', archer: 'bow', swordsman: 'blade' })[k] || 'sword' } // 二轉職業用它的一轉職業對照武器種類（以前二轉都顯示成騎士劍）
     function lootHtml() { // 戰利品：直接給玩家看圖示（名稱在提示），稀有裝備用玩家自己職業的武器
-        const lp = BOSSES[R.boss].loot || 'g_', ks = ['purse2', 'stone', 'jobbook', 'pot_w', lp + myWpn() + '2', lp + myWpn() + '3', lp + myWpn() + '4']
+        const lp = BOSSES[R.boss].loot || 'g_', ks = ['purse2', 'stone', 'jobbook', lp + myWpn() + '2', lp + myWpn() + '3', lp + myWpn() + '4']
         return '<div class="rloot">' + ks.filter((k) => E.ITEMS[k]).map((k) => { const I = E.ITEMS[k]; return `<span class="slot q${I.q || 0}" title="${esc(I.name)}"><i class="ico" style="${E.icoPos(I)}"></i></span>` }).join('') + '<em>？</em></div>'
     }
     // 可以選的團本（伺服器設定裡有、而且對這位玩家開放的；伺服器沒回傳的不顯示）。已經在隊伍裡時跟著隊伍的目標，不能換
@@ -244,7 +244,7 @@ window.OLRaid = function (E) {
     function infoHtml(st, D) { // 規則：需要時才看
         const w = st && st.week, beta = st && st.env === 'beta'
         return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
-            + `<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～5 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記、白色治癒藥水，以及〈${D.lootName || '哥布林之夜'}〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>`
+            + `<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～4 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記，以及〈${D.lootName || '哥布林之夜'}〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>`
             + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加（所有團本共用）${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li>${nw(st) ? '<li>次數用完或不使用鑽石追加時，也能照常組隊與參戰（<b>無獎勵挑戰</b>，不扣次數也不扣鑽石）；鑽石追加只在你自己選擇時才扣</li>' : ''}<li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
             + (beta ? '<div class="hint rbeta">🧪 Beta：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
             + '<button class="btn" data-a="home" data-keep="1">返回</button></div>'

@@ -1247,8 +1247,8 @@ begin
     if b is not null then st := public._at(dg -> 'sb', r.diff)::integer;
     elsif random() < public._at(dg -> 'se', r.diff) then st := 1; end if;
     for k in select jsonb_array_elements_text(res) loop add := add || jsonb_build_array(jsonb_build_array(k, 1, 0)); end loop;
-    -- 精英：治癒藥水另外擲一次（設定 pot.drop = [[藥水, 機率, 瓶數], …]，剩下的機率不掉），和裝備、強化石互不影響
-    if b is null and jsonb_typeof(c -> 'pot' -> 'drop') = 'array' then
+    -- 精英：治癒藥水另外擲一次（設定 pot.drop = [[藥水, 機率, 瓶數], …]，剩下的機率不掉），和裝備、強化石互不影響。藥水隨機產出停用的站（_pot_drop，2026-12-25）不擲
+    if b is null and jsonb_typeof(c -> 'pot' -> 'drop') = 'array' and public._pot_drop() then
         pr := random();
         for pe in select jsonb_array_elements(c -> 'pot' -> 'drop') loop
             if pr < (pe ->> 1)::numeric then pt := jsonb_build_array(pe ->> 0, (pe ->> 2)::integer); exit; end if;
@@ -4742,6 +4742,19 @@ language sql stable security definer set search_path = '' as $$ select case when
 create or replace function public._bc_enh(p_to integer, p_win boolean) returns boolean
 language sql stable security definer set search_path = '' as $$ select case when public._bc_new() then p_win and p_to >= 10 else p_to >= 8 end $$;
 revoke all on function public._bc_new(), public._bc_q(integer), public._bc_enh(integer, boolean) from public, anon, authenticated;
+
+-- @potdrop-begin
+-- 治癒藥水的隨機產出（T-POTSRC，2026-12-25 創辦人）：副本怪物、精英、BOSS、多人團本、世界 BOSS 不再給藥水；藥水只從指定管道取得
+--   （莉娜的道具商店 shop_buy、GM 信件、活動兌換 xmas_buy、新手階段禮包 nbpack_claim），讓「狩獵賺金幣 → 買藥水 → 再狩獵」循環。
+--   分站開關 game_config 'potdrop'.on = { prod, beta }：'off'＝停止隨機產出；其他值或沒有設定＝照舊規則。
+--   檢查點：_run_drop（精英）、_raid_bag（團本通關道具、世界 BOSS 獎勵與狩獵寶箱）。以後新增隨機獎勵一律不放藥水。
+insert into public.game_config (k, v) values ('potdrop', '{"on":{"prod":"all","beta":"off"}}'::jsonb) on conflict (k) do nothing;
+create or replace function public._pot_drop() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select gc.v -> 'on' ->> coalesce(public._client() ->> 'ch', 'prod') from public.game_config gc where gc.k = 'potdrop'), 'all') <> 'off'
+$$;
+revoke all on function public._pot_drop() from public, anon, authenticated;
+-- @potdrop-end
 
 create or replace function public._bc_add(p_uid uuid, p_kind text, p_key text, p_data jsonb) returns bigint
 language plpgsql security definer set search_path = '' as $$
@@ -9285,6 +9298,7 @@ begin
             pick := o; r := r - greatest(coalesce((o ->> 1)::numeric, 0), 0);
             exit when r < 0;
         end loop;
+        continue when left(pick ->> 0, 4) = 'pot_' and not public._pot_drop(); -- 藥水隨機產出停用的站：抽到藥水＝這一列沒有東西，不換成別的獎勵
         lo := greatest(coalesce((pick ->> 2)::integer, 1), 1); hi := greatest(coalesce((pick ->> 3)::integer, lo), lo);
         out := out || jsonb_build_array(jsonb_build_array(pick ->> 0, lo + floor(random() * (hi - lo + 1))::integer));
     end loop;

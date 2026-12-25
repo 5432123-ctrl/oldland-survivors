@@ -2,9 +2,9 @@
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import { boot } from './pg-mock.mjs'
-const root = new URL('..', import.meta.url), lf = (s) => s.replace(/\r\n/g, '\n'), rd = (f) => lf(fs.readFileSync(new URL(f, root), 'utf8')), git = (f) => lf(execSync(`git show c96c5b3:${f}`, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 }))
+const root = new URL('..', import.meta.url), lf = (s) => s.replace(/\r\n/g, '\n'), rd = (f) => lf(fs.readFileSync(new URL(f, root), 'utf8')), git = (f, r = 'c96c5b3') => lf(execSync(`git show ${r}:${f}`, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 27 }))
 let bad = 0; const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m, c ? '' : JSON.stringify(x)) }
-const L = git('supabase/loot.sql'), [A, B] = await Promise.all([boot({ sql: [git('supabase/schema.sql'), L] }), boot({ sql: [rd('supabase/schema.sql'), L] })])
+const L = git('supabase/loot.sql'), [A, B] = await Promise.all([boot({ sql: [git('supabase/schema.sql'), L] }), boot({ sql: [git('supabase/schema.sql', '88ada67'), L] }) /* 新版＝v1.25.4 上線當時的 schema */])
 const fn = async (d) => JSON.stringify((await d.db.query(`select p.proname, replace(pg_get_functiondef(p.oid), chr(13), '') f, coalesce(p.proacl::text, '') a from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows)
 const cfg = async () => (await A.db.query(`select k, v from public.game_config order by k`)).rows, old = await cfg(), f0 = await fn(A)
 for (let i = 0; i < 2; i++) await A.db.exec(rd('supabase/release-1254.sql'))

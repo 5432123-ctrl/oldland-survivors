@@ -89,7 +89,7 @@ description: 定期檢查 OLDLAND Survivors 正式服的實際經濟狀況（活
 - 場次：`runs`、`clears`、`secs`（戰鬥秒數）、`jobxp`、`spins`（付費轉動）— dim＝`副本@難度`。
 - 金幣產出：`gold_in:pickup`（拾取）、`gold_in:clear`（通關＋首通）、`gold_in:shop_sell`（賣給班洛）、`gold_in:client`（用戶端使用道具：**金幣袋＝小瑪莉獎勵**）、`gold_in:mail`（信件）、`gold_in:supply`（測試補給）、`legacy_in|gold`（舊版帶入，非本期產出）。
 - 金幣消耗：`gold_out:potion`、`gold_out:enhance`、`wheel_in:gold`（小瑪莉付費轉動）、`gold_out:shop_buy`、`gold_out:client`；`wheel_in:dia`（鑽石轉動）。
-- 藥水：`pot_buy:<藥水>`（買）、`pot_got:<藥水>|副本@難度`（精英掉落、撿到的）、`pot_use:<藥水>|副本@難度`（喝掉）、`pot_gold|副本@難度`（喝掉的金幣價值）。**12-07 才開始有紀錄。**
+- 藥水：`pot_buy:<藥水>`（買）、`pot_got:<藥水>|副本@難度`（精英掉落、撿到的；2026-12-25 起取消產出，T-POTSRC——開關 `potdrop` 關閉的站應該歸零，不是資料異常）、`pot_use:<藥水>|副本@難度`（喝掉）、`pot_gold|副本@難度`（喝掉的金幣價值）。**12-07 才開始有紀錄。**
 - 強化石：`stone_in|副本@難度`（**通關＋精英，不含小瑪莉**）＋ `wheel_out:stone|副本@難度`（小瑪莉）＝實際取得；`stone_out:enhance`。
 - 裝備：`gear:q<品質>:<來源>|副本@難度`（來源 0 掉落、1 免費轉、2 付費轉）；道具：`wheel_out:<k>`、`drop_out:<k>`。
 - **口徑和伺服器 `public._econ_kind` 相同**（營運管理中心的經濟頁、這份 SQL 與報告腳本都用它）：產出 faucet（`gold_in:*` 除了下面三項）／回收 sink（`gold_out:*`、`stall_fee`、`wheel_in:gold`）／轉移 xfer（`gold_out:stall_buy`、`gold_in:stall`）／GM 發放 gm（`gold_in:mail`）／測試補給 test（`gold_in:supply`）。產出合計不含 GM 發放與測試補給（`history.csv` 的 `def` = v2 起；之前的列 `gold_in` 含這兩項）。
