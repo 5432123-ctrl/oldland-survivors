@@ -249,10 +249,10 @@
             c.restore()
         }
         // 進場
-        // 進場按鈕下面：這一場帶的魂魄（出征選的那一隻；進場時扣 1 張招魂幡，同一場活動只扣一次）。聖誕活動的王不帶
+        // 進場按鈕下面：這一場帶的魂魄（出征選的那一隻；進場時扣 1 張招魂幡，同一場活動只扣一次）。黑化聖誕老人也一樣（v1.25.7 起）
         function soulBtn(on) {
             const el = $('#wbSoul'); if (!el) return
-            const sp = on && !isX() && E.soulPick ? E.soulPick() : null
+            const sp = on && E.soulPick ? E.soulPick() : null
             if (!sp) { E.show('#wbSoul', false); return }
             el.textContent = W.noSoul ? `👻 不帶魂魄（點一下帶上 ${sp.name}）` : sp.sc > 0 ? `👻 ${sp.name} 入體・消耗招魂幡 1（點一下不帶）` : `👻 ${sp.name}・沒有招魂幡，不會入體`
             el.classList.toggle('no', !!W.noSoul || !(sp.sc > 0)); E.show('#wbSoul', true)
@@ -1237,7 +1237,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
         dom()
         const api = { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, souls, top, ground, clock, key, menu, quit: menu, draw, art, rooted, tapKey, dbg: { IM, ART, dragon, take, applyEv, E } }
         // 黑化聖誕老人的戰場：這些掛點在它的場次裡改由 src/xmasboss.js 處理（古龍的場次原樣不動）
-        if (XM) { api.xm = XM; for (const k of ['setup', 'msg', 'tick', 'ent', 'move', 'hit', 'hold', 'under', 'over', 'list', 'mate', 'top', 'ground', 'clock', 'key', 'menu', 'quit', 'draw']) { const f = api[k]; api[k] = function () { return XM.on(k) ? XM[k].apply(null, arguments) : f.apply(null, arguments) } } }
+        if (XM) { api.xm = XM; for (const k of ['setup', 'msg', 'tick', 'ent', 'move', 'hit', 'hold', 'under', 'over', 'list', 'mate', 'souls', 'top', 'ground', 'clock', 'key', 'menu', 'quit', 'draw']) { const f = api[k]; api[k] = function () { return XM.on(k) ? XM[k].apply(null, arguments) : f.apply(null, arguments) } } }
         return api
     }
 })()
