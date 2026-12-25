@@ -111,30 +111,30 @@
 @media (max-height:420px){#wbSoul{bottom:calc(36px + env(safe-area-inset-bottom));font-size:12px;padding:3px 10px}}
 #wbClash{position:absolute;inset:0;z-index:8;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #wbClash.on{pointer-events:auto;cursor:pointer}
-#wbClash .pn{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:min(84vw,500px);box-sizing:border-box;padding:8px 16px 10px;border-radius:14px;border:1px solid #ff8a3a80;background:linear-gradient(#1c0508e0,#120306cc);text-align:center;color:#fff;text-shadow:0 2px 5px #000}
-#wbClash .nm{display:block;font:bold 30px/1.15 inherit;letter-spacing:8px;text-indent:8px;color:#ffb04a;text-shadow:0 0 18px #ff3a1a,0 2px 4px #000}
-#wbClash .st{display:block;margin:2px 0 8px;font:bold 15px inherit;letter-spacing:2px;color:#ffe9d0}
-#wbClash .bar{position:relative;height:26px;border-radius:13px;border:2px solid #ffe0a0;background:linear-gradient(90deg,#3a0606,#a01c0c);overflow:hidden;box-shadow:0 0 16px #ff4a1a99}
-#wbClash .bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#2a8cff,#9fe6ff 75%,#fff);box-shadow:0 0 14px #7fd0ff}
-#wbClash .bar em{position:absolute;inset:0;font:bold 15px/22px inherit;font-style:normal;color:#fff;text-shadow:0 1px 3px #000,0 0 4px #000}
-#wbClash .tl{height:5px;margin:5px 10px 0;border-radius:3px;background:#0009;overflow:hidden}#wbClash .tl i{display:block;height:100%;width:100%;background:#ff8a3a}
-#wbClash .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:5px;font:bold 14px inherit}#wbClash .row b{color:#9fe6ff;font-size:18px;font-variant-numeric:tabular-nums}#wbClash .row .tm{color:#ffd0a0;font-variant-numeric:tabular-nums}
-#wbClash .top{margin-top:6px;font:bold 13.5px/1.5 inherit;color:#ffe9a8}
-#wbClash .tap{position:absolute;left:0;right:0;bottom:max(17vh,84px);text-align:center}
-#wbClash .tap b{display:inline-block;padding:12px 30px;border-radius:40px;border:2px solid #9fe6ff;background:#0a2a4ad9;color:#fff;font:bold 24px inherit;letter-spacing:4px;white-space:nowrap;box-shadow:0 0 24px #4ab0ffaa;animation:wbTap .5s infinite}
-#wbClash .tap small{display:block;margin-top:6px;font:bold 13px inherit;color:#d8f2ff;text-shadow:0 1px 4px #000}
-@keyframes wbTap{50%{box-shadow:0 0 42px #9fe6ff;border-color:#fff}}
-#wbClash.ok .nm{color:#bfeeff;text-shadow:0 0 18px #3aa0ff,0 2px 4px #000}#wbClash.bad .nm{color:#ff4a3a}
-@media (max-height:420px){#wbClash .pn{top:138px;width:min(64vw,440px);padding:4px 14px 6px}#wbClash.on .st,#wbClash .tap small{display:none}#wbClash .nm{font-size:22px;letter-spacing:6px}#wbClash .st{margin:0 0 4px;font-size:13px}#wbClash .bar{height:20px}#wbClash .bar em{line-height:16px;font-size:13px}#wbClash .row{font-size:12.5px}#wbClash .row b{font-size:15px}#wbClash .tap{bottom:9vh}#wbClash .tap b{font-size:19px;padding:8px 24px}#wbClash .tap small{font-size:12px;margin-top:3px}}`
+#wbClash .pn{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:min(78vw,420px);text-align:center;color:#fff;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none}
+#wbClash .tug{display:flex;align-items:center;gap:6px}
+#wbClash .sd{flex:none;font:bold 13px inherit;letter-spacing:1px}#wbClash .sd.pl{color:#9fe6ff}#wbClash .sd.dr{color:#ff9a5a}
+#wbClash .bar{position:relative;flex:1;height:20px;border-radius:10px;border:2px solid #ffe0a0;background:linear-gradient(90deg,#d8400f,#ff8a1a 45%,#7a1006);overflow:hidden;box-shadow:0 0 12px #000c}
+#wbClash .bar i{position:absolute;left:0;top:0;bottom:0;width:50%;background:linear-gradient(90deg,#1a5cd0,#6fc8ff 80%,#fff)}
+#wbClash .bar u{position:absolute;top:0;bottom:0;left:50%;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 10px 4px #fff,0 0 20px 8px #ffd27a}
+#wbClash.dng .bar{animation:wbDng .35s infinite}
+@keyframes wbDng{50%{border-color:#ff3a2a;box-shadow:0 0 18px #ff2a1a}}
+#wbClash .row{display:inline-flex;justify-content:center;align-items:baseline;gap:10px;margin-top:4px;padding:1px 12px;border-radius:12px;background:#0009;font:bold 14px inherit}
+#wbClash .row .tap{display:inline-block;font-size:17px;letter-spacing:2px;white-space:nowrap}#wbClash.on .row .tap{animation:wbTap .5s infinite}
+#wbClash .row .me{color:#9fe6ff;white-space:nowrap}#wbClash .row .tm{color:#ffd0a0;font-variant-numeric:tabular-nums;white-space:nowrap}
+@keyframes wbTap{50%{color:#9fe6ff}}
+#wbClash.ok .row .tap{color:#bfeeff}#wbClash.bad .row .tap{color:#ff6a5a}
+@media (max-width:480px){#wbClash .pn{top:166px}}
+@media (max-height:420px){#wbClash .pn{top:138px;width:min(56vw,380px)}#wbClash .bar{height:16px}#wbClash .sd{font-size:12px}#wbClash .row{font-size:12.5px;margin-top:2px}#wbClash .row .tap{font-size:14px}}`
             document.head.appendChild(st)
             const town = $('#town'), hud = $('#hud')
             const c = document.createElement('button'); c.id = 'wbChip'; c.className = 'hidden'; c.onclick = () => card(true); town.appendChild(c)
             const en = document.createElement('button'); en.id = 'wbEnter'; en.className = 'hidden'; en.textContent = '進入血月裂隙'; en.onclick = () => enter(); town.appendChild(en)
             const so = document.createElement('button'); so.id = 'wbSoul'; so.className = 'hidden'; so.onclick = () => { W.noSoul = !W.noSoul; soulBtn(true) }; town.appendChild(so) // 這一場帶的魂魄（按一下切換帶／不帶）
             const cp = document.createElement('button'); cp.id = 'wbCamp'; cp.className = 'hidden'; cp.textContent = '退回營地重生'; cp.onclick = () => { if (B) { B.camp = true; E.show('#wbCamp', false) } }; hud.appendChild(cp)
-            // 龍焰對抗的介面：蓋住整個畫面（對抗中點哪裡都算；多指輪流點也各算一下）
+            // 龍焰對抗的介面：透明的一層蓋住整個畫面（對抗中點哪裡都算；多指輪流點也各算一下），看得到的只有上方一條拉鋸能量條（左邊我方、右邊古龍）
             const cl = document.createElement('div'); cl.id = 'wbClash'; cl.className = 'hidden'
-            cl.innerHTML = '<div class="pn"><b class="nm">滅世龍焰</b><span class="st"></span><div class="bar"><i></i><em></em></div><div class="tl"><i></i></div><div class="row"><span class="tm"></span><span class="me">你的抵抗 <b>0</b></span><span class="pp"></span></div><div class="top"></div></div><div class="tap"><b>' + (TOUCH ? '連點畫面！' : '連按空白鍵／滑鼠！') + '</b><small></small></div>'
+            cl.innerHTML = '<div class="pn"><div class="tug"><span class="sd pl">我方</span><div class="bar"><i></i><u></u></div><span class="sd dr">古龍</span></div><div class="row"><b class="tap"></b><span class="me"></span><span class="tm"></span></div></div>'
             cl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); clashTap() })
             for (const k of ['touchstart', 'touchmove', 'mousedown', 'contextmenu']) cl.addEventListener(k, (e) => { if (e.cancelable) e.preventDefault(); e.stopPropagation() }, { passive: false })
             hud.appendChild(cl)
@@ -604,12 +604,12 @@
         // ── 第三階段「滅世龍焰」（龍焰對抗，2026-12-24）：古龍蓄力後向全場噴出龍焰，所有站著的人連點畫面（電腦連按空白鍵或滑鼠）累積抵抗。
         //   進度、門檻、每個人被採計的次數都由伺服器決定（每個人每秒採計的次數有上限，所以點得比上限快沒有用，手機和電腦一樣）；這裡只送「這一次對抗的累計點擊數」（接在平常的狀態封包後面，不多送封包）。
         //   B.clash：{ id, t0 對抗開始的時刻, ch 蓄力秒, dur, need, n, taps 我點了幾下, mine 被採計幾下, prog, k 畫面上的進度, on 已經開始, res 結果 }
-        const TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), CLKEY = { Space: 1, KeyJ: 1, KeyK: 1, KeyF: 1 }
+        const CLF0 = 0.14, TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), CLKEY = { Space: 1, KeyJ: 1, KeyK: 1, KeyF: 1 }
         const clEl = (q) => { const el = $('#wbClash'); return q ? el.querySelector(q) : el }
         const clSet = (q, tx) => { const el = clEl(q); if (el.textContent !== tx) el.textContent = tx }
         function clashOpen(id, charge, dur, need, n) {
-            B.clash = { id, t0: B.t + Math.max(0, charge), ch: Math.max(0.1, charge), dur, need: Math.max(1, need), n, taps: 0, mine: 0, prog: 0, k: 0, on: false, res: null, pulse: 0, sndT: 0, cnt: new Map() }
-            const el = clEl(); el.className = ''; clEl('.bar i').style.width = '0%'; clSet('.top', '')
+            B.clash = { id, t0: B.t + Math.max(0, charge), ch: Math.max(0.1, charge), dur, need: Math.max(1, need), n, taps: 0, mine: 0, prog: 0, k: 0, f: 0.5, on: false, res: null, pulse: 0, sndT: 0, cnt: new Map() }
+            clEl().className = ''
             if (charge > 0.5) { E.sfx('wb-roar', 1, 0); E.tone(55, charge, 'sawtooth', 0.09, 140); E.tone(110, charge, 'sine', 0.06, 330, 0.1); }
             tip('', 0.1) // 對抗的說明都在對抗面板上：這段時間不顯示其他提示（同一個位置）
         }
@@ -619,7 +619,7 @@
             const L = B && B.clash; if (!L || !L.on || L.res || E.G.p.dead || E.state !== 'play') return
             L.taps++; L.pulse = 1
             E.tone(380 + 520 * L.k, 0.045, 'square', 0.03)
-            const b = clEl('.tap b'); if (b.animate) b.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], 110)
+            const b = clEl('.tap'); if (b.animate) b.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], 110)
         }
         function tapKey(e) { const L = B && B.clash; if (!L || !L.on || L.res || !CLKEY[e.code]) return false; if (!e.repeat) clashTap(); return true }
         function clashTick(dt) {
@@ -646,23 +646,22 @@
             if (L.res && B.t > L.res.at + (L.res.ok ? 3.4 : 3)) return clashClose()
             // 介面
             const el = clEl(), act = L.on && !L.res, left = act ? Math.max(0, L.t0 + L.dur - B.t) : Math.max(0, L.t0 - B.t)
-            const cls = (act && !p.dead ? 'on' : '') + (L.res ? (L.res.ok ? ' ok' : ' bad') : ''); if (el.className !== cls) el.className = cls
-            clSet('.nm', L.res ? (L.res.ok ? '眾志破焰' : '龍焰吞沒戰場') : '滅世龍焰')
-            clSet('.st', L.res ? (L.res.ok ? '古龍遭到反噬——虛弱 ' + L.res.n + ' 秒，所有傷害 ×1.5' : '抵抗不足——下一次龍焰，所有人都要一起' + (TOUCH ? '連點' : '連按')) : act ? '龍焰對抗・所有人一起抵抗' : '古龍正在蓄力，準備' + (TOUCH ? '連點畫面' : '連按空白鍵或滑鼠') + '…… ' + Math.ceil(left))
-            clEl('.bar i').style.width = (L.k * 100).toFixed(1) + '%'; clSet('.bar em', L.res && L.res.ok ? '100%' : Math.floor(clamp(L.prog / L.need, 0, 1) * 100) + '%')
-            clEl('.tl i').style.width = (act ? clamp(left / L.dur, 0, 1) * 100 : L.res ? 0 : 100).toFixed(1) + '%'
-            clSet('.tm', act ? '剩 ' + left.toFixed(1) + ' 秒' : L.res ? '' : '準備')
-            clSet('.me b', String(L.mine)); clSet('.pp', L.n ? L.n + ' 人一起抵抗' : '')
-            const tp = clEl('.tap'), showTap = act && !p.dead; if (tp.classList.contains('hidden') === showTap) tp.classList.toggle('hidden', !showTap)
-            if (showTap) clSet('.tap small', L.mine >= Math.ceil(L.need / Math.max(1, L.n)) ? '你的份量達成了——繼續點，幫隊友補上！' : '每個人都要出力，人越多需要的抵抗越多')
-            else if (act && p.dead) clSet('.st', '你倒地了——站著的隊友正在抵抗')
+            const cls = (act && !p.dead ? 'on' : '') + (L.res ? (L.res.ok ? ' ok' : ' bad') : ''); if (el.className.replace(' dng', '') !== cls) el.className = cls
+            // 拉鋸能量條：蓄力時古龍把交界從中間壓向我方（一開始就是快輸的樣子），大家連點把交界推回去，推到底＝抵抗達標（勝負仍然是伺服器的進度／門檻）
+            const tf = L.res ? (L.res.ok ? 1 : 0) : act ? lerp(CLF0, 1, clamp(L.prog / L.need, 0, 1)) : lerp(0.5, CLF0, smooth(1 - left / L.ch))
+            L.f += (tf - L.f) * Math.min(1, dt * (L.res ? 5 : 9))
+            const fd = clamp(L.f + (act ? L.pulse * 0.014 + Math.sin(B.t * 41) * 0.005 : 0), 0, 1), w = (fd * 100).toFixed(1) + '%'
+            clEl('.bar i').style.width = w; const u = clEl('.bar u'); u.style.left = w; u.style.opacity = fd > 0.006 && fd < 0.994 ? 1 : 0
+            el.classList.toggle('dng', act && !p.dead && L.f < 0.45)
+            clSet('.tap', L.res ? (L.res.ok ? '眾志破焰！古龍虛弱 ' + L.res.n + ' 秒' : '龍焰吞沒戰場') : act ? (p.dead ? '你倒地了・隊友正在抵抗' : TOUCH ? '連點畫面！' : '連按空白鍵／滑鼠！') : '滅世龍焰・準備' + (TOUCH ? '連點' : '連按'))
+            clSet('.me', (act || L.res) && L.mine ? '你 ×' + L.mine : ''); clSet('.tm', act ? left.toFixed(1) + ' 秒' : L.res ? '' : String(Math.ceil(left)))
         }
         function clashRes(v, age) { // [編號, 成功, 反噬傷害｜灼燒％, 虛弱秒｜灼燒次數, 抵抗最多的三個人, 進度, 門檻]
             const G = E.G, p = G.p
             let L = B.clash; if (!L || L.id !== v[3]) { if (age > 2) return; clashOpen(v[3], 0, 1, v[9], 0); L = B.clash; L.on = true }
             if (L.res) return
             L.res = { ok: !!v[4], at: B.t, v: v[5], n: v[6] }; L.prog = v[8]; L.need = Math.max(1, v[9])
-            const top = (v[7] || []).map((q) => nameOf(q[0]) + ' ×' + q[1]).join('　'); clSet('.top', top ? '抵抗最多：' + top : '')
+            const top = (v[7] || []).map((q) => nameOf(q[0]) + ' ×' + q[1]).join('　'); if (top) E.chatLine('sys', '', '🔥 滅世龍焰' + (v[4] ? '抵抗成功' : '抵抗失敗') + '・抵抗最多：' + top) // 名單放聊天欄，不佔畫面
             const M = mouth()
             if (v[4]) { // 眾志破焰：光束把龍焰壓回古龍身上、爆炸、古龍虛弱
                 B.weakEnd = B.t + v[6]; if (!p.dead) p.god = Math.max(p.god || 0, 1)
