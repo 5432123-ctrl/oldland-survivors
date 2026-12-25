@@ -1348,8 +1348,7 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #wbc.awk3 { border-color: #ffd766; border-width: 2px; background: linear-gradient(90deg, #0000, #2c1d02f5 10%, #3a2604f5 50%, #2c1d02f5 90%, #0000); color: #fff6d8; font-weight: bold; font-size: clamp(14px, 2.2vw, 18px); text-shadow: 0 0 10px #ffb020; animation: awk3 2.4s ease-in-out infinite; }
 @keyframes awk3 { 0%, 100% { box-shadow: 0 0 10px #ffc94022; } 50% { box-shadow: 0 0 22px #ffc94066; } }
 #chatLog .bc.awk1 { color: #bfe6ff; } #chatLog .bc.awk2 { color: #dcc6ff; } #chatLog .bc.awk3 { color: #ffe08a; font-weight: bold; }
-#wbc.fail { border-color: #ff6a5a88; background: linear-gradient(90deg, #0000, #2a0b08ee 12%, #2a0b08ee 88%, #0000); color: #ffd2c8; }
-#chatLog .bc { color: #ffe9b0; } #chatLog .bc.fail { color: #ffc4b8; } #chatLog .bc .it { font-weight: bold; color: inherit; margin: 0; }
+#chatLog .bc { color: #ffe9b0; } #chatLog .bc .it { font-weight: bold; color: inherit; margin: 0; }
 #chatLog .bc b.it { margin-right: 0; }
 @media (max-width: 620px) { #wbc { max-width: 94vw; padding: 4px 10px; } }
 
@@ -2276,7 +2275,6 @@ html.kbo #vcd.cb, html.kbo #vcd.wt { display: none; } /* 戰鬥聊天打字時�
 #chatLog b.who, #bcLog b.who { cursor: pointer; } #chat.open #chatLog b.who:hover, #bcLog b.who:hover { text-decoration: underline; }
 #chatLog .gmb, #bcLog .gmb { display: inline-block; font-style: normal; font-size: 10px; line-height: 1; padding: 2px 4px; margin-right: 4px; border-radius: 3px; background: #c8402e; color: #fff; vertical-align: 1px; }
 #chatLog .gm b, #bcLog .gm b { color: #ff9c7a; }
-#chatLog .bc.run { color: #b9e6a0; } #bcLog .bc.run { color: #b9ad90; }
 #socPop { position: fixed; z-index: 80; width: min(260px, calc(100vw - 16px)); padding: 10px 12px 9px; font-size: 14px; color: #e9dfc6; }
 #socPop .sph { font-weight: bold; color: #ffd98a; margin-bottom: 8px; overflow-wrap: anywhere; }
 #socPop .spb { display: flex; gap: 8px; justify-content: flex-end; } #socPop .spb.col { flex-direction: column; }

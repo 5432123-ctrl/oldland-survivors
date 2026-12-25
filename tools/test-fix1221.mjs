@@ -94,7 +94,7 @@ ok(!canWear(ITEMS.k_dk4, 'paladin') && !canWear(ITEMS.k_sword2, 'knight') && can
     const def = (await db.query(`select prosrc from pg_proc where proname = 'raid_end'`)).rows[0].prosrc
     ok(/'rb', r\.boss/.test(def), 'PGlite 裡實際建立的 raid_end 也是新版')
     const m = GS.match(/if \(x\.kind === 'drop' && d\.src === 'raid'\) \{[\s\S]*?\n {4}\}/)
-    ok(!!m && /B\.title/.test(m[0]) && GS.indexOf(m[0]) < GS.indexOf("const D = DUNGEONS.find((g) => g.id === d.dg), dn = D ?"), 'game.js bcParts：團本掉落先依團本首領顯示（舊紀錄沒有 rb 也一樣），不走副本名稱')
+    ok(!!m && /B\.title/.test(m[0]) && GS.indexOf(m[0]) < GS.indexOf("const D = BC_SRC[d.src] && DUNGEONS.find("), 'game.js bcParts：團本掉落先依團本首領顯示（舊紀錄沒有 rb 也一樣），不走副本名稱')
 }
 
 console.log(`\n${n - fails}／${n} 通過`)

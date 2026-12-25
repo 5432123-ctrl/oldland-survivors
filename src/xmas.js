@@ -514,6 +514,7 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
             if (r.data && typeof r.rev === 'number') { E.ACCT.rev = r.rev; E.ACCT.dirty = false; E.useSave(r.data); E.putMeta(); E.refreshMenu(); try { E.renderGear() } catch (_) { } }
             I.pts = r.pts; I.buys = r.buys || I.buys
             const g = (r.got && r.got[0]) || [], G2 = E.ITEMS[g[0]] || {}
+            if (r.bc && E.bcSend) setTimeout(() => E.bcSend(r.bc), 1200) // 裝備箱：揭曉之後才發世界廣播
             if (show) revEnd({ k: g[0], n: g[1] | 0, q: G2.q | 0, test: !!r.test })
             else { say(`兌換了 ${G2.name || g[0]} ×${g[1] | 0}` + (r.test ? '（Beta 測試：只顯示內容，不會進背包）' : ''), true); E.tone(880, 0.1, 'triangle', 0.06); E.tone(1320, 0.16, 'triangle', 0.05, 0, 0.07) }
             X.pick = ''

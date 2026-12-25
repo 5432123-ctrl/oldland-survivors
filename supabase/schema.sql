@@ -667,8 +667,8 @@ begin
     if rate < 100 or tk >= 3 then
         perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', case when win then 'enh_ok' else 'enh_fail' end, 'k', v ->> 'k', 'u', p_uid, 'e', case when win then e + 1 else e end, 'ref', jsonb_build_object('from', e, 'rate', rate))));
     end if;
-    -- 世界廣播（v1.4.1）：挑戰 +8 以上（不論成功或失敗）。失敗時裝備已在上面刪除（gone）
-    if e + 1 >= 8 then
+    -- 世界廣播：強化成功達到 +10 以上（門檻見 _bc_enh；舊規則是挑戰 +8 以上、不論成敗）
+    if public._bc_enh(e + 1, win) then
         bc := public._bc_add(uid, 'enh', 'e:' || uid || ':' || (r + 1), jsonb_build_object('k', v ->> 'k', 'q', tk, 'to', e + 1, 'ok', win, 'gone', not win));
     end if;
     return jsonb_build_object('ok', true, 'success', win, 'e', case when win then e + 1 else e end, 'rate', rate, 'rev', r + 1, 'data', d, 'bc', bc);
@@ -1266,9 +1266,9 @@ begin
         kings = kings + case when p_src = 'king' then 1 else 0 end,
         lords = lords + case when p_src = 'lord' then 1 else 0 end
         where id = p_run;
-    -- 世界廣播（v1.4.1）：藍色以上的裝備掉落（討伐寶箱的格子等轉盤演出、結算時才公告，見 _run_finish）
+    -- 世界廣播：紫色以上的裝備掉落（門檻見 _bc_q；討伐寶箱的格子等轉盤演出、結算時才公告，見 _run_finish）
     for i in 0 .. jsonb_array_length(res) - 1 loop
-        if coalesce((its -> (res ->> i) ->> 'q')::integer, 0) >= 2 then
+        if coalesce((its -> (res ->> i) ->> 'q')::integer, 0) >= public._bc_q(2) then
             bc := coalesce(public._bc_add(p_uid, 'drop', 'd:' || p_run || ':' || (jsonb_array_length(r.loot) + i),
                 jsonb_build_object('k', res ->> i, 'q', (its -> (res ->> i) ->> 'q')::integer, 'src', case when p_src in ('king', 'lord') then p_src else 'mob' end, 'dg', r.dungeon, 'df', r.diff)), bc);
         end if;
@@ -1554,8 +1554,8 @@ begin
         -- v1.4.6：放進背包，放不下的寄到信箱（不進暫存箱、不自動出售）
         res := public._loot_put(d, e ->> 0, (e ->> 1)::integer, c, mi);
         d := res -> 'd'; mi := res -> 'mi';
-        -- 世界廣播（v1.4.1）：小瑪莉（討伐寶箱與再轉）轉到的藍色以上裝備。放進背包或寄到信箱都算取得，只在結算時公告這一次（領信不公告）
-        if (e ->> 2)::integer > 0 and (c -> 'items' -> (e ->> 0)) ? 'sell' and coalesce((c -> 'items' -> (e ->> 0) ->> 'q')::integer, 0) >= 2 then
+        -- 世界廣播（v1.4.1）：小瑪莉（討伐寶箱與再轉）轉到的紫色以上裝備（門檻見 _bc_q）。放進背包或寄到信箱都算取得，只在結算時公告這一次（領信不公告）
+        if (e ->> 2)::integer > 0 and (c -> 'items' -> (e ->> 0)) ? 'sell' and coalesce((c -> 'items' -> (e ->> 0) ->> 'q')::integer, 0) >= public._bc_q(2) then
             bc := coalesce(public._bc_add(r.user_id, 'wheel', 'w:' || r.id || ':' || ei, jsonb_build_object('k', e ->> 0, 'q', (c -> 'items' -> (e ->> 0) ->> 'q')::integer, 'src', 'wheel', 'dg', r.dungeon, 'df', r.diff)), bc);
         end if;
         if (c -> 'items' -> (e ->> 0)) ? 'sell' then -- 裝備：記下入帳的識別碼（寄到信箱的另外標 ref.mail = 信件編號）
@@ -4704,9 +4704,16 @@ grant execute on function public.bug_submit(text, text, jsonb, jsonb), public.bu
 
 -- ───────────────────────── 社群：世界廣播・JOB 勇者榜・觀戰金鑰（v1.4.1） ─────────────────────────
 -- 世界廣播（world_bc）：伺服器在「掉寶／小瑪莉／+8 以上強化」的同一筆交易裡寫一列，玩家只能讀，不能寫，所以偽造不了系統公告。
---   * 觸發點：_run_drop（怪物、王、終局王掉的藍色以上裝備，擲出並記進這場戰利品的當下）、_run_finish（小瑪莉轉到的藍色以上裝備，
---     轉盤演出結束後結算時才公告，不會劇透）、enhance_item（目標 +8 以上，成功與失敗都公告；失敗 = 裝備已被刪除）。
---   * 只有一般玩家（role = 'player'、沒有停權）會觸發；GM 與測試帳號不觸發。env = 請求來自正式服或 Beta（_client），兩邊互不顯示。
+--   * 規則（2026-12-25 創辦人確立，T-BCRULE）：裝備只公告紫色以上（_bc_q）、強化只公告成功達到 +10 以上（_bc_enh）、每則裝備公告都帶實際來源（data.src）。
+--     分站開關 game_config 'bc'.new：{ prod, beta } = 'all' 用新規則；其他值用舊規則（藍色以上、挑戰 +8 以上不論成敗、世界 BOSS 只公告紅色）。
+--   * 觸發點與來源（新增裝備取得管道時，照這張表加一列）：
+--       _run_drop        單人副本的怪物／首領／終局王（src mob｜king｜lord，dg／df；自動狩獵同一條路），擲出並記進這場戰利品的當下
+--       _run_finish      單人副本的討伐寶箱（src wheel，dg／df）：轉盤演出後、結算時才公告，不會劇透
+--       raid_end         多人團本（src raid，rb 團本首領）　　wb_claim  世界 BOSS（src wb）　　wb_chest_open  血月古龍狩獵寶箱（src wbc）
+--       xmas_buy         聖誕活動的隨機紅色裝備箱（src xbox）
+--       enhance_item／enhance_bless  強化
+--     不公告：商店購買（含聖誕商店的自選紫裝）、領信（來源已經公告過，或是 GM 發放）、擺攤成交（只是換手）、新手禮包與任務（沒有紫色以上的裝備）。
+--   * 只有一般玩家（role = 'player'、沒有停權）會觸發；GM 與測試帳號只在 Beta 站觸發（正式站不觸發；Beta 的團本、世界 BOSS、寶箱、兌換是只顯示內容的測試結果，也照樣公告供驗收）。env = 請求來自正式服或 Beta（_client），兩邊互不顯示。
 --   * ukey 唯一：同一件事（同一場的第幾件戰利品、同一次強化的存檔版本）只會有一列，網路重送不會重複廣播。
 --   * 寫入失敗（任何錯誤）一律吞掉、回傳 null：廣播不能影響掉寶、強化與結算本身。
 --   * 送達：用戶端拿到回傳的 bc 編號後，在既有的大廳中繼發一個只有編號的提示，其他人收到提示才呼叫 bc_list 讀內容（內容只以伺服器為準）。
@@ -4723,18 +4730,32 @@ create index if not exists world_bc_at on public.world_bc (at);
 alter table public.world_bc enable row level security;
 revoke all on public.world_bc from anon, authenticated;
 
+insert into public.game_config (k, v) values ('bc', '{"new":{"prod":"off","beta":"all"}}'::jsonb) on conflict (k) do nothing;
+create or replace function public._bc_new() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select gc.v -> 'new' ->> coalesce(public._client() ->> 'ch', 'prod') from public.game_config gc where gc.k = 'bc') = 'all', false)
+$$;
+-- 裝備公告的最低品質：新規則紫色（3）；p_old = 這個來源的舊門檻
+create or replace function public._bc_q(p_old integer) returns integer
+language sql stable security definer set search_path = '' as $$ select case when public._bc_new() then 3 else p_old end $$;
+-- 這次強化要不要公告：p_to 目標等級、p_win 成功
+create or replace function public._bc_enh(p_to integer, p_win boolean) returns boolean
+language sql stable security definer set search_path = '' as $$ select case when public._bc_new() then p_win and p_to >= 10 else p_to >= 8 end $$;
+revoke all on function public._bc_new(), public._bc_q(integer), public._bc_enh(integer, boolean) from public, anon, authenticated;
+
 create or replace function public._bc_add(p_uid uuid, p_kind text, p_key text, p_data jsonb) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare
     p public.profiles;
+    ch text := coalesce(public._client() ->> 'ch', 'prod');
     i bigint;
 begin
     if p_uid is null or p_key is null then return null; end if;
     begin
         select * into p from public.profiles where id = p_uid;
-        if not found or p.role <> 'player' or p.banned then return null; end if;
+        if not found or p.banned or not (p.role = 'player' or ch = 'beta') then return null; end if;
         insert into public.world_bc (env, kind, ukey, user_id, data)
-            values (coalesce(public._client() ->> 'ch', 'prod'), p_kind, p_key, p_uid, coalesce(p_data, '{}'::jsonb) || jsonb_build_object('n', coalesce(p.name, '勇者')))
+            values (ch, p_kind, p_key, p_uid, coalesce(p_data, '{}'::jsonb) || jsonb_build_object('n', coalesce(p.name, '勇者')))
             on conflict (ukey) do nothing returning id into i;
         if i is not null and i % 200 = 0 then delete from public.world_bc where at < now() - interval '3 days'; end if; -- 偶爾清掉舊的（只是顯示用的短期資料）
         return i;
@@ -8397,7 +8418,7 @@ begin
             'k', v ->> 'k', 'u', p_uid, 'e', case when win then e + 1 else e end, 'ref', jsonb_build_object('from', e, 'rate', rate, 'mode', p_mode, 'sh', sh, 'mat', ns))));
     end if;
     perform public._bl_log(uid, 'save', 'enh', p_mode, v ->> 'k', p_uid, q, e, win, p_mode = 'n' and not win, sh, case when p_mode = 'n' then ns else 0 end, case when p_mode = 'b' then -ns else 0 end, ng, 1);
-    if e + 1 >= 8 then
+    if public._bc_enh(e + 1, win) then
         bc := public._bc_add(uid, 'enh', 'e:' || uid || ':' || (r + 1), jsonb_build_object('k', v ->> 'k', 'q', q, 'to', e + 1, 'ok', win, 'gone', p_mode = 'n' and not win, 'bless', p_mode = 'b'));
     end if;
     return jsonb_build_object('ok', true, 'success', win, 'e', case when win then e + 1 else e end, 'rate', rate, 'mode', p_mode, 'sh', sh, 'rev', r + 1, 'data', d, 'bc', bc);
@@ -9754,6 +9775,8 @@ begin
     q := case when it is not null then coalesce((lc -> 'items' -> it ->> 'q')::integer, 0) end;
     -- 通關道具（v2）：和裝備分開擲，不影響裝備機率；設定的第一列是 100% 的金幣袋，所以每次通關至少一樣（不在道具表裡的代碼不發）
     bag := coalesce((select jsonb_agg(x) from jsonb_array_elements(public._raid_bag(b -> 'bag')) t(x) where (lc -> 'items') ? (x ->> 0) and (x ->> 1)::integer > 0), '[]'::jsonb);
+    -- 世界廣播的來源是團本首領（rb）：dg／df 只是團本借用的掉落池（哥布林之夜・地獄），寫進廣播會顯示成錯的副本（2026-12-21 修正）
+    if q >= public._bc_q(2) then bc := public._bc_add(uid, 'drop', 'r:' || p_room || ':' || uid, jsonb_build_object('k', it, 'q', q, 'src', 'raid', 'rb', r.boss)); end if;
     if env0 = 'beta' then
         if cur is not null then update public.soul_tdia t set n = t.n - cost where t.user_id = uid; end if;
     else
@@ -9761,8 +9784,6 @@ begin
         if it is not null then
             put := public._loot_put(d, it, 1, lc, mi); d := put -> 'd'; mi := put -> 'mi';
             perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'drop', 'k', it, 'u', coalesce(put -> 'us' -> 0, put -> 'mu' -> 0), 'ref', jsonb_build_object('raid', p_room, 'boss', r.boss))));
-            -- 世界廣播的來源是團本首領（rb）：dg／df 只是團本借用的掉落池（哥布林之夜・地獄），寫進廣播會顯示成錯的副本（2026-12-21 修正）
-            if q >= 2 then bc := public._bc_add(uid, 'drop', 'r:' || p_room || ':' || uid, jsonb_build_object('k', it, 'q', q, 'src', 'raid', 'rb', r.boss)); end if;
         end if;
         for bx in select x from jsonb_array_elements(bag) t(x) loop
             put := public._loot_put(d, bx ->> 0, (bx ->> 1)::integer, lc, mi); d := put -> 'd'; mi := put -> 'mi';
@@ -13592,7 +13613,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
     uid uuid := auth.uid(); p public.profiles; env0 text := public._raid_env(); e public.wb_events; w public.wb_rewards; lc jsonb := public._cfg();
-    d jsonb; rv integer; put jsonb; mi jsonb := '[]'::jsonb; ml jsonb; it text; bx jsonb; q integer; bec jsonb := '{}'::jsonb; res jsonb; mc jsonb := '[]'::jsonb; cm bigint; i integer;
+    d jsonb; rv integer; put jsonb; mi jsonb := '[]'::jsonb; ml jsonb; it text; bx jsonb; q integer; bec jsonb := '{}'::jsonb; res jsonb; mc jsonb := '[]'::jsonb; cm bigint; i integer; bc bigint;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -13614,7 +13635,6 @@ begin
             q := coalesce((lc -> 'items' -> it ->> 'q')::integer, 0);
             perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'drop', 'k', it, 'u', coalesce(put -> 'us' -> 0, put -> 'mu' -> 0), 'ref', jsonb_build_object('wb', p_ev))));
             bec := bec || jsonb_build_object('gear:q' || q || ':0|wb', coalesce((bec ->> ('gear:q' || q || ':0|wb'))::numeric, 0) + 1);
-            if q >= 4 then perform public._bc_add(uid, 'drop', 'wb:' || p_ev || ':' || uid || ':' || it, jsonb_build_object('k', it, 'q', q, 'src', 'wb')); end if;
         end loop;
         for bx in select x from jsonb_array_elements(w.bag) t(x) loop
             put := public._loot_put(d, bx ->> 0, (bx ->> 1)::integer, lc, mi); d := put -> 'd'; mi := put -> 'mi';
@@ -13640,10 +13660,15 @@ begin
             insert into public.wb_tchest (user_id, src, ref) values (uid, 'wb', p_ev::text || ':' || i) on conflict do nothing;
         end loop;
     end if;
+    -- 世界廣播：這次領到的紫色以上裝備（第幾件＝唯一鍵的一部分，同名兩件也各一則）；編號回傳給用戶端去提示大廳
+    for it, i in select t.g #>> '{}', t.o::integer from jsonb_array_elements(w.gear) with ordinality t(g, o) loop
+        q := coalesce((lc -> 'items' -> it ->> 'q')::integer, 0);
+        if q >= public._bc_q(4) then bc := coalesce(public._bc_add(uid, 'drop', 'wb:' || p_ev || ':' || uid || ':' || i, jsonb_build_object('k', it, 'q', q, 'src', 'wb')), bc); end if;
+    end loop;
     res := res || jsonb_build_object('cmail', cm, 'mail', ml, 'pots', (select jj.pots from public.wb_joins jj where jj.ev = p_ev and jj.user_id = uid));
     update public.wb_rewards set claimed_at = now(), res = res where ev = p_ev and user_id = uid;
     insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_claim', uid, jsonb_build_object('ev', p_ev, 'env', env0, 'tier', w.tier, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart));
-    return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end);
+    return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end, 'bc', bc);
 end $$;
 
 -- 測試玩家／GM（只限 Beta 站）：排一場測試場。p_in：幾秒後開裂隙（20～900）；p_gather：集結幾秒（10～300）。同時只能有一場還沒結束的場次。
@@ -13828,7 +13853,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare
     uid uuid := auth.uid(); p public.profiles; env0 text := public._raid_env(); lc jsonb; d jsonb; rv integer; lg public.wb_chest_log; tc public.wb_tchest;
-    tk jsonb; rl jsonb; inbag boolean; put jsonb; mi jsonb := '[]'::jsonb; it text; bx jsonb; q integer; mq integer := -1; us jsonb := '[]'::jsonb; bec jsonb := '{}'::jsonb; res jsonb; lft integer;
+    tk jsonb; rl jsonb; inbag boolean; put jsonb; mi jsonb := '[]'::jsonb; it text; bx jsonb; q integer; mq integer := -1; us jsonb := '[]'::jsonb; bec jsonb := '{}'::jsonb; res jsonb; lft integer; bc bigint;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -13878,7 +13903,6 @@ begin
         for it, q in select g #>> '{}', o from jsonb_array_elements(rl -> 'gear') with ordinality t(g, o) loop
             perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'drop', 'k', it, 'u', us -> (q - 1), 'ref', jsonb_build_object('wbc', p_rid))));
             bec := bec || jsonb_build_object('gear:q' || coalesce((lc -> 'items' -> it ->> 'q')::integer, 0) || ':0|wbc', 1);
-            if coalesce((lc -> 'items' -> it ->> 'q')::integer, 0) >= 4 then perform public._bc_add(uid, 'drop', 'wbc:' || uid || ':' || p_rid, jsonb_build_object('k', it, 'q', (lc -> 'items' -> it ->> 'q')::integer, 'src', 'wbc')); end if;
         end loop;
         for bx in select x from jsonb_array_elements(rl -> 'bag') t(x) loop
             bec := bec || jsonb_build_object('drop_out:' || (bx ->> 0) || '|wbc', (bx ->> 1)::numeric);
@@ -13888,10 +13912,15 @@ begin
         update public.wb_tchest set opened_at = now(), res = rl where id = tc.id;
         lft := (select count(*) from public.wb_tchest t where t.user_id = uid and t.opened_at is null);
     end if;
+    for it, q in select t.g #>> '{}', t.o from jsonb_array_elements(rl -> 'gear') with ordinality t(g, o) loop -- 世界廣播：開出的紫色以上裝備
+        if coalesce((lc -> 'items' -> it ->> 'q')::integer, 0) >= public._bc_q(4) then
+            bc := coalesce(public._bc_add(uid, 'drop', 'wbc:' || uid || ':' || p_rid || ':' || q, jsonb_build_object('k', it, 'q', (lc -> 'items' -> it ->> 'q')::integer, 'src', 'wbc')), bc);
+        end if;
+    end loop;
     res := jsonb_build_object('gear', rl -> 'gear', 'bag', rl -> 'bag', 'q', mq, 'left', lft, 'test', not inbag);
     insert into public.wb_chest_log (user_id, env, rid, res, rev) values (uid, env0, p_rid, res, rv);
     insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_chest_open', uid, jsonb_build_object('env', env0, 'rid', p_rid, 'gear', rl -> 'gear', 'bag', rl -> 'bag', 'test', not inbag));
-    return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when inbag then d end);
+    return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when inbag then d end, 'bc', bc);
 end $$;
 
 -- 測試玩家／GM（只限 Beta 站）：領 p_n 個測試寶箱（1～5；還沒開的最多 20 個）。只在 wb_tchest，不進存檔
@@ -14436,7 +14465,7 @@ create or replace function public.xmas_buy(p_id text, p_pick text, p_rev integer
 language plpgsql volatile security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid(); p public.profiles; xc jsonb := public._xmas_cfg(); c jsonb := public._cfg(); env0 text; a public.xmas_acct; it jsonb; d jsonb; rv integer;
-    price integer; lim integer; k text; n integer; res jsonb; i integer; u integer; got jsonb; gear boolean; cnt integer;
+    price integer; lim integer; k text; n integer; res jsonb; i integer; u integer; got jsonb; gear boolean; cnt integer; lid bigint; bc bigint;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -14486,9 +14515,12 @@ begin
     end if;
     update public.xmas_acct x set pts = x.pts - price, buys = case when lim > 0 then x.buys || jsonb_build_object(p_id, cnt + 1) else x.buys end, updated_at = now()
         where x.user_id = uid and x.env = env0 returning * into a;
-    insert into public.xmas_log (user_id, env, ev, n, ref) values (uid, env0, 'buy', price, jsonb_build_object('id', p_id, 'k', k, 'n', n, 'u', u));
+    insert into public.xmas_log (user_id, env, ev, n, ref) values (uid, env0, 'buy', price, jsonb_build_object('id', p_id, 'k', k, 'n', n, 'u', u)) returning id into lid;
+    if gear and it ? 'box' and public._bc_new() and coalesce((c -> 'items' -> k ->> 'q')::integer, 0) >= 3 then -- 世界廣播：裝備箱開出的紫色以上裝備（舊規則沒有這一則）；自選裝備是商店購買，不公告
+        bc := public._bc_add(uid, 'drop', 'xm:' || lid, jsonb_build_object('k', k, 'q', (c -> 'items' -> k ->> 'q')::integer, 'src', 'xbox'));
+    end if;
     perform public._econ(uid, jsonb_build_object('xmas_pts_out|' || p_id, price, 'xmas_out:' || k, n));
-    return jsonb_build_object('ok', true, 'id', p_id, 'got', got, 'u', u, 'pts', a.pts, 'buys', a.buys)
+    return jsonb_build_object('ok', true, 'id', p_id, 'got', got, 'u', u, 'pts', a.pts, 'buys', a.buys, 'bc', bc)
         || case when env0 = 'beta' then jsonb_build_object('test', true) else jsonb_build_object('rev', rv + 1, 'data', d) end;
 end $$;
 

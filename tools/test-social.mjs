@@ -56,6 +56,7 @@ let gmn = 0
 for (let i = 0; i < 60; i++) { const k = await killKing(GM); gmn += (k.d.items || []).filter((x) => cfg.items[x].q >= 2).length; await killKing(T) }
 ok((await bcs()).filter((r) => r.user_id === GM || r.user_id === T).length === 0, `GM 與測試帳號掉了 ${gmn}＋ 件藍色以上也不廣播`)
 // Beta 不污染正式服
+await db.query(`update public.game_config set v = jsonb_set(v, '{pk}', '[[0,20,30,25,10,0],[0,20,30,25,10,0],[0,20,30,25,10,0]]') where k = 'loot'`) // Beta 只公告紫色以上（T-BCRULE）：機率調高，樣本才穩定
 let beta = null
 for (let i = 0; i < 300 && !beta; i++) { const k = await killKing(B, 'beta.100.0'); if (k.d.bc) beta = k }
 const lp = await call(B, 'bc_list', { p_after: 0 }), lb = await call(B, 'bc_list', { p_after: 0 }, 'beta.100.0')
