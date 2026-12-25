@@ -12864,7 +12864,7 @@ grant execute on function public.seat_claim(boolean), public.seat_state() to aut
 --   每個帳號每個台灣日期有 free_s 秒的免費時間（所有職業共用、不累積到隔天）；月卡有效期間不限時、也不扣免費時間。
 --   自動狩獵的場次用 hunt_run_start 開場（包住 run_start／tf_run_start）：沒有額度就不開場；額度在場次進行中用完，照常打完、照常結算，只是不能再開下一場。
 --   用掉的時間在結算後由用戶端回報（hunt_report：AI 實際操作的秒數，玩家接管的時間不算），伺服器只採用「不超過這一場實際經過時間」的值；
---   沒有回報的場次（重新整理、斷線、換裝置、關掉分頁）之後整場經過時間都算——所以不回報不會比較省。
+--   沒有回報的場次（重新整理、斷線、換裝置、關掉分頁）用伺服器記下的戰鬥時間算（_hunt_due；整場戰鬥時間 ≥ AI 秒數，所以不回報不會比較省）；沒開放 fair 的站照舊算整場經過時間。
 --   還沒結清的場次，經過的時間先算進「已用」（_hunt_view），不能靠同時開好幾場或拖著不結算多用。
 --   計時都搭在出征與結算當下的請求上，戰鬥中沒有任何請求。
 -- 戰鬥在用戶端執行（和手動遊玩同一份信任邊界）：伺服器保證的是額度、月卡期限、每日鑽石與紀錄，不宣稱能分辨「這一場是不是 AI 在操作」。
@@ -12921,7 +12921,7 @@ alter table public.hunt_day enable row level security;
 alter table public.hunt_runs enable row level security;
 alter table public.mcard_log enable row level security;
 revoke all on public.hunt_acct, public.hunt_day, public.hunt_runs, public.mcard_log from anon, authenticated;
-insert into public.game_config (k, v) values ('hunt', '{"on":{"prod":"off","beta":"tester"},"unl":{"prod":"off","beta":"off"},"free_s":3600,"card":{"days":30,"dia":200,"d7":7}}'::jsonb)
+insert into public.game_config (k, v) values ('hunt', '{"on":{"prod":"off","beta":"tester"},"unl":{"prod":"off","beta":"off"},"free_s":3600,"card":{"days":30,"dia":200,"d7":7},"fair":{"prod":"off","beta":"all"}}'::jsonb)
     on conflict (k) do nothing;
 
 create or replace function public._hunt_cfg() returns jsonb
@@ -12943,6 +12943,26 @@ create or replace function public._hunt_el(p_at timestamptz, p_run uuid) returns
 language sql stable security definer set search_path = '' as $$
     select coalesce((select least(greatest(floor(extract(epoch from coalesce(r.sup, r.settled_at, now()) - p_at))::integer, 0), 7200) from public.runs r where r.id = p_run), 0)
 $$;
+-- 沒有回報的場次（網頁被系統關掉、重新整理、補結算）要算幾秒（T-K04，2026-12-25）。以前一律算整場經過時間，網頁中斷後隔很久才回來會把沒打的時間也扣掉。
+--   設定 hunt.fair 依站別開放（off／tester／all，沒有設定＝舊規則）。伺服器自己留下的戰鬥時間依序採用：結算記下的 play_s → 途中掉落帶上來的進度 prog.t →
+--   完全沒有掉落也沒有進度的場次（還沒打到第一隻精英，沒有任何收穫）最多算 180 秒 → 都沒有就照舊算整場。任何情況都不超過實際經過時間（_hunt_el）。
+--   還在打的場次（沒結算、沒被取代、2 小時內）照舊用經過時間估：不能同時開很多場多用時間。
+create or replace function public._hunt_due(p_uid uuid, p_env text, p_at timestamptz, p_run uuid) returns integer
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    el integer := public._hunt_el(p_at, p_run);
+    r  public.runs;
+    pt integer;
+begin
+    if not public._hunt_mode(public._hunt_cfg(), 'fair', (select pr.role from public.profiles pr where pr.id = p_uid), p_env) then return el; end if;
+    select * into r from public.runs where id = p_run;
+    if not found or (r.settled_at is null and r.sup is null and p_at > now() - interval '2 hours') then return el; end if;
+    if coalesce(r.play_s, 0) > 0 then return least(el, r.play_s); end if;
+    pt := floor(greatest(public._jnum(r.prog -> 't'), 0))::integer;
+    if coalesce(pt, 0) > 0 then return least(el, pt); end if;
+    if r.last_at is null and coalesce(jsonb_array_length(r.loot), 0) = 0 and r.elites = 0 and r.kings = 0 and r.lords = 0 then return least(el, 180); end if;
+    return el;
+end $$;
 -- 結清一場：記下秒數並算進那一天
 create or replace function public._hunt_charge(p_run uuid, p_secs integer) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -12955,15 +12975,15 @@ begin
         on conflict (user_id, env, day) do update set used_s = public.hunt_day.used_s + excluded.used_s, card_s = public.hunt_day.card_s + excluded.card_s, runs = public.hunt_day.runs + 1;
     perform public._econ(h.user_id, jsonb_build_object('hunt_s|' || case when h.free then 'free' else 'card' end, h.secs, 'hunt_run|' || case when h.free then 'free' else 'card' end, 1));
 end $$;
--- 把已經結束（結算、被新場次取代、超過 2 小時）卻沒有回報的場次結清：整場經過時間都算
+-- 把已經結束（結算、被新場次取代、超過 2 小時）卻沒有回報的場次結清：用 _hunt_due 算
 create or replace function public._hunt_close(p_uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare h record;
 begin
-    for h in select hr.run, hr.at, (r.id is null) as gone, r.settled_at, r.sup from public.hunt_runs hr left join public.runs r on r.id = hr.run
+    for h in select hr.run, hr.at, hr.env, (r.id is null) as gone, r.settled_at, r.sup from public.hunt_runs hr left join public.runs r on r.id = hr.run
              where hr.user_id = p_uid and hr.closed_at is null order by hr.at for update of hr loop
         continue when not h.gone and h.settled_at is null and h.sup is null and h.at > now() - interval '2 hours';
-        perform public._hunt_charge(h.run, public._hunt_el(h.at, h.run));
+        perform public._hunt_charge(h.run, public._hunt_due(p_uid, h.env, h.at, h.run));
     end loop;
 end $$;
 -- 用戶端顯示與判斷用：{ on, env, free_s, used_s, left_s, reset（下次重置，毫秒）, now, unl, card: { on, until, days, dia }, daily: { n, got }, runs }
@@ -12979,7 +12999,7 @@ declare
 begin
     select * into a from public.hunt_acct where user_id = p_uid and env = p_env;
     select * into d from public.hunt_day where user_id = p_uid and env = p_env and hunt_day.day = td;
-    used := coalesce(d.used_s, 0) + coalesce((select sum(public._hunt_el(hr.at, hr.run)) from public.hunt_runs hr
+    used := coalesce(d.used_s, 0) + coalesce((select sum(public._hunt_due(p_uid, hr.env, hr.at, hr.run)) from public.hunt_runs hr
         where hr.user_id = p_uid and hr.env = p_env and hr.closed_at is null and hr.free and hr.day = td), 0)::integer;
     return jsonb_build_object('on', public._hunt_mode(c, 'on', p_role, p_env), 'env', p_env, 'free_s', fs, 'used_s', least(used, fs), 'left_s', greatest(fs - used, 0),
         'reset', floor(extract(epoch from ((td + 1)::timestamp at time zone 'Asia/Taipei')) * 1000), 'now', floor(extract(epoch from now()) * 1000),
@@ -13222,7 +13242,7 @@ begin
     return jsonb_build_object('ok', true, 'before', o, 'after', n);
 end $$;
 
-revoke all on function public._hunt_cfg(), public._hunt_env(text), public._hunt_mode(jsonb, text, text, text), public._hunt_el(timestamptz, uuid), public._hunt_charge(uuid, integer), public._hunt_close(uuid),
+revoke all on function public._hunt_cfg(), public._hunt_env(text), public._hunt_mode(jsonb, text, text, text), public._hunt_el(timestamptz, uuid), public._hunt_due(uuid, text, timestamptz, uuid), public._hunt_charge(uuid, integer), public._hunt_close(uuid),
     public._hunt_view(uuid, text, text), public.hunt_state(), public.hunt_run_start(text, integer, text, text, integer, text), public.hunt_report(uuid, integer), public.mcard_use(integer, text), public.mcard_daily(integer),
     public.gm_hunt_get(uuid), public.gm_hunt_set(uuid, text, jsonb, text), public.gm_hunt_cfg(jsonb, text) from public, anon, authenticated;
 grant execute on function public.hunt_state(), public.hunt_run_start(text, integer, text, text, integer, text), public.hunt_report(uuid, integer), public.mcard_use(integer, text), public.mcard_daily(integer),

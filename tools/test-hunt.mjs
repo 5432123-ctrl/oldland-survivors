@@ -37,6 +37,7 @@ ok(C.stack.mcard === 99 && C.items.mcard && !('sell' in C.items.mcard) && !(C.va
 
 const gm = await mk('gm@example.com', 'gm'), t1 = await mk('t1@example.com', 'tester'), t2 = await mk('t2@example.com', 'tester'), pl = await mk('p1@example.com'), gs = await mk(null)
 
+await db.query(`update public.game_config set v = jsonb_set(v, '{fair}', '{"prod":"off","beta":"off"}') where k = 'hunt'`) // 下面先驗舊規則（正式站目前的行為）；T-K04 的新規則在後面單獨驗
 // ── 1. 開放對象
 let r = await call(pl, 'hunt_state'); ok(r.on === false, '一般玩家在正式站：關閉')
 r = await call(pl, 'hunt_state', {}, BETA); ok(r.on === false && r.env === 'prod', '一般玩家送 Beta 標頭：仍算正式站、關閉', r)
@@ -286,7 +287,7 @@ r = await call(gs, 'mcard_use', { p_rev: (await sv(gs)).rev }); ok(r.ok === true
 r = await call(gs, 'mcard_daily', { p_rev: (await sv(gs)).rev }); ok(r.ok === true && r.data.dia === 200, '訪客領每日鑽石')
 
 // ── 10. 權限
-for (const f of ['_hunt_cfg', '_hunt_view', '_hunt_charge', '_hunt_close', '_hunt_el', '_hunt_env', '_hunt_mode']) {
+for (const f of ['_hunt_due', '_hunt_cfg', '_hunt_view', '_hunt_charge', '_hunt_close', '_hunt_el', '_hunt_env', '_hunt_mode']) {
     const x = await q1(`select has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') b, has_function_privilege('public', p.oid, 'execute') c from pg_proc p where p.proname = $1`, [f])
     ok(x && !x.a && !x.b && !x.c, '內部函式不對外：' + f, x)
 }
@@ -315,6 +316,28 @@ r = await rpc(null, 'hunt_state', {}, BETA); ok(r.status !== 200, '沒登入：�
     const DG2 = Object.keys(C.dg)[1]
     if (DG2) { r = await call(nu, 'hunt_run_start', { p_dungeon: DG2, p_diff: 0, p_cls: 'knight' }, BETA); ok(r.ok === false && r.reason === 'hunt_clear', '還沒通關過的副本：不能自動狩獵', r) }
     r = await call(nu, 'hunt_run_start', { p_dungeon: null, p_diff: 0, p_cls: 'knight' }, BETA); ok(r.ok === false, '副本代號是空的：擋下', r)
+}
+
+// ── T-K04：沒有回報的場次（網頁被關掉、重新整理、補結算）用伺服器記下的戰鬥時間算，不再算整場經過時間；依站別開關（hunt.fair）
+{
+    const fu = await mk('fair@example.com', 'tester'), used = async () => (await call(fu, 'hunt_state', {}, BETA)).used_s
+    const reset = async () => { await db.query(`delete from public.hunt_day where user_id = $1`, [fu]); await db.query(`delete from public.hunt_runs where user_id = $1`, [fu]); await db.query(`delete from public.runs where user_id = $1`, [fu]) }
+    const run = async (sec, set = '') => { await reset(); const x = await start(fu); if (!x.ok) throw new Error(JSON.stringify(x)); await back(x.run, sec); if (set) await db.query(`update public.runs set ${set} where id = $1`, [x.run]); return x.run }
+    const setFair = (v) => db.query(`update public.game_config set v = jsonb_set(v, '{fair}', $1::jsonb) where k = 'hunt'`, [JSON.stringify(v)])
+    ok(HC.fair && HC.fair.prod === 'off' && HC.fair.beta === 'all', '新規則預設只在 Beta', HC.fair)
+    await setFair({ prod: 'off', beta: 'all' })
+    await run(3300, `settled_at = now(), play_s = 76, elites = 1`); ok(await used() === 76, '補結算過的場次：只算 76 秒戰鬥，不算 55 分鐘', await used())
+    await run(3300, `settled_at = now(), play_s = 76`); await used(); ok(await used() === 76, '再查一次不會重複扣')
+    await run(1800, `settled_at = now(), play_s = 0, outcome = 'claim', elites = 2, last_at = now(), prog = '{"t":300,"g":1,"k":1}'`); ok(await used() === 300, '只補領戰利品：用途中回報的進度 300 秒')
+    await run(1800, `settled_at = now(), outcome = 'void'`); ok(await used() === 180, '開場就中斷、沒有任何收穫：最多 180 秒')
+    await run(90, `settled_at = now(), outcome = 'void'`); ok(await used() <= 95, '開場就中斷但時間很短：不超過實際經過時間')
+    await run(1800, `settled_at = now(), play_s = 0, elites = 2, loot = '[["stone",1]]'`); ok(await used() >= 1799, '有收穫但沒有任何時間紀錄：照舊算整場（不回報不會比較省）')
+    await run(500, `settled_at = now(), play_s = 900`); ok(await used() <= 505, '戰鬥時間灌大：不超過實際經過時間')
+    await run(1200); const lv = await used(); ok(lv >= 1199, '還在進行中的場次照舊用經過時間估（不能同時開很多場）', lv)
+    await run(9000, `prog = '{"t":120}', elites = 1`); ok(await used() === 120, '超過 2 小時沒結算：用途中進度，不再扣 2 小時')
+    { const id = await run(700, `settled_at = now(), play_s = 400`); const x = await call(fu, 'hunt_report', { p_run: id, p_secs: 350 }, BETA); ok(x.ok && x.secs === 350 && x.hunt.used_s === 350, '正常回報不受影響', x) }
+    await setFair({ prod: 'off', beta: 'off' }); await run(3300, `settled_at = now(), play_s = 76, elites = 1`); ok(await used() >= 3299, '關閉開關＝完全回到舊規則')
+    await setFair({ prod: 'off', beta: 'all' }); await reset()
 }
 
 // ── v1.19.0 正式開放（supabase/release-1190.sql，再執行一次＝冪等；最後用還原檔關回去）
