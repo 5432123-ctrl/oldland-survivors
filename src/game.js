@@ -14736,7 +14736,7 @@ function expTip(k, el) {
 }
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
 // 測試版（/beta/）另外顯示 OL_NEWS_DRAFT（待公開的公告草稿，排在最前面），已讀紀錄也分開存在 save.newsB：測試玩家和正式服共用存檔，Beta 看過不會讓正式服的紅點消失。
-const NEWS = [...(BETA && Array.isArray(window.OL_NEWS_DRAFT) ? window.OL_NEWS_DRAFT : []), ...(Array.isArray(window.OL_NEWS) ? window.OL_NEWS : [])]
+const NEWS = [...(BETA && Array.isArray(window.OL_NEWS_DRAFT) ? window.OL_NEWS_DRAFT : []), ...(Array.isArray(window.OL_NEWS) ? window.OL_NEWS : [])].filter((n) => !n || !n.env || BETA || n.env === (window.OL_CONFIG || {}).env) // env（v1.25.8）：只給某一套環境看的公告（例如只在公開測試服舉辦的活動）；Beta 都看得到
 // gfeature（v1.25.0）：只在遊戲內顯示的改版專題——內容一樣放在 updates/<id>/，但官網不讀這個欄位（首頁橫幅、輪播與專題頁都不會出現），視窗裡也不放官網連結
 for (const n of NEWS) if (n && n.gfeature && !n.feature) { n.feature = n.gfeature; n.gonly = true }
 const NKEY = BETA ? 'newsB' : 'news'
@@ -14808,7 +14808,7 @@ function annShow(n, F) {
     const H = F.hero || {}, C = F.classes || {}, lines = F.lines || []
     const mine = (() => { if (C[save.cls]) return save.cls; const L = lines.find((l) => l.id === save.cls); return (L && L.classes[0]) || (lines[0] && lines[0].classes[0]) })()
     el = document.createElement('div'); el.id = 'ann'; el.className = 'screen'
-    el.style.setProperty('--fc', F.color || '#ffd77a')
+    el.style.setProperty('--fc', F.color || '#ffd77a'); if (/^[a-z]{1,12}$/.test(F.skin || '')) el.classList.add('sk-' + F.skin) // skin（v1.25.8）：活動主題的外觀（xmas＝飄雪、紅綠緞帶）
     const chips = lines.map((l) => `<div class="aline"><small>${esc(l.t)}</small><div>${l.classes.filter((k) => C[k]).map((k) => { const c = C[k], s = c.spr || {}; return `<button type="button" class="achip" data-k="${k}" style="--c:${c.c}"><i style="--w:${s.w}px;--h:${s.h}px;--n:${s.n || 1};background-image:url('${u(s.src)}')"></i><b>${esc(c.t)}</b></button>` }).join('')}</div></div>`).join('')
     const flow = (F.flow || []).map((f, i) => `<li><em>${i + 1}</em><b>${esc(f.t)}</b><span>${esc(f.d)}</span></li>`).join('')
     const P = F.panel || {}, pts = (P.points || []).map((p) => `<li><b>${esc(p.t)}</b>${esc(p.d)}</li>`).join('')
@@ -14826,7 +14826,7 @@ function annShow(n, F) {
     el.innerHTML = `<div class="abox" role="dialog" aria-modal="true" aria-label="${esc(F.theme)}">
 <button type="button" class="wx ax" title="關閉 (Esc)" aria-label="關閉">✕</button>
 <div class="ascroll"><div class="ahero"><picture><source media="(orientation: portrait)" srcset="${u(H.tall || H.small)}"><img src="${u(H.small || H.wide)}" alt="" decoding="async"></picture>
-<div class="aht"><small>v${esc(n.v)}・大型改版</small><h2>${esc(F.theme)}<span>${esc(F.en)}</span></h2><p>${esc(F.tagline)}</p></div></div>
+<div class="aht"><small>${F.tag ? `<em>${esc(F.tag)}</em>` : `v${esc(n.v)}・大型改版`}</small><h2>${esc(F.theme)}<span>${esc(F.en)}</span></h2><p>${esc(F.tagline)}</p></div></div>
 <div class="abody"><p class="asum">${esc(F.summary)}</p>
 ${F.sections ? secs : `<h3>九條道路</h3><div class="alines">${chips}</div>
 <div class="acls"><div class="avid"><video muted playsinline loop preload="none" disablepictureinpicture></video><button type="button" class="aplay" aria-label="播放">▶</button></div><div class="ainfo"></div></div>
