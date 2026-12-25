@@ -4,6 +4,7 @@
 //   node tools/test-hunt-lp.mjs --mode ui --shots 資料夾                  三個啟動條件、返回、按鍵隔離、停止原因、截圖（桌機與手機尺寸）
 //   node tools/test-hunt-lp.mjs --mode flow                               模擬每分鐘才醒一次：完整跑完一場→結算→下一場，核對資料庫
 //   node tools/test-hunt-lp.mjs --mode edge                               凍結 10 分鐘、斷線、被其他裝置登入；--mode freeze 用 Chrome 真的凍結網頁 200 秒
+//   node tools/test-hunt-lp.mjs --mode thaw --headless [--slow 6]         T-K04：凍結後回到前景的補打（不卡頓、不重複結算、結算資料）與網頁被關掉後的扣時；--slow 模擬慢手機
 //   node tools/test-hunt-lp.mjs --mode flow --quota --runs 99               每日免費 60 分鐘用完；--sp 3 付費再轉
 //   node tools/test-hunt-lp.mjs --mode eff --headless --minutes 8 [--lp]    前景效率：正常畫面 對 低耗能
 //   node tools/test-hunt-lp.mjs --mode flow --dg castle|crypt|forge          其他副本（王的獨立戰場與轉場演出）
@@ -36,7 +37,7 @@ async function boot() {
     const old = {}, git = (f) => (old[f] ||= execFileSync('git', ['show', 'origin/main:' + f], { cwd: ROOT, maxBuffer: 1 << 27 }))
     c.on('Fetch.requestPaused', (e) => {
         const u = new URL(e.request.url), id = { requestId: e.requestId }, js = (b, t = 'text/javascript') => c.send('Fetch.fulfillRequest', { ...id, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: t + '; charset=utf-8' }], body: Buffer.from(b).toString('base64') })
-        if (u.port === String(P.db)) reqs.push([Date.now(), u.pathname.split('/').pop()])
+        if (u.port === String(P.db)) if (e.request.method !== 'OPTIONS') reqs.push([Date.now(), u.pathname.split('/').pop()])
         const q = u.hostname !== 'localhost' ? c.send('Fetch.failRequest', { ...id, errorReason: 'BlockedByClient' }) : u.pathname === '/src/config.js' ? js(cfg) // 絕不連到外面
             : BASE && /^\/src\/(game|hunt)\.js$/.test(u.pathname) ? js(git(u.pathname.slice(1))) : c.send('Fetch.continueRequest', id)
         q.catch(() => { })
@@ -122,14 +123,35 @@ try {
             if (PT) { const u = (await SQL(`select coalesce(sum((pots->>'${pk}')::int),0)::int used, coalesce(sum((pgot->>'${pk}')::int),0)::int got from public.runs where settled_at is not null`))[0], p = await pots(); ok(u.used > 0 && p[0] === p[1] && p[0] === 90 - u.used + u.got, '藥水：剩餘＝原有－喝掉＋撿到，遊戲與伺服器一致', JSON.stringify([u, p])) }
             if (sp > 1) { const w = await x.ev('[window.__game.save.gold, window.__game.save.dia]'), g = (await SQL('select data->>\'gold\' g, data->>\'dia\' d from public.saves'))[0]; ok(Number(g.g) === w[0] && Number(g.d) === w[1] && Array.isArray(rows) && rows.every((r) => !r.lords || r.spins >= 1) && (sp < 3 || w[1] < w0[1]), '付費再轉照設定扣款，存檔與伺服器一致', JSON.stringify([w0, w, g])) }
         } else {
-            let s = await wake(); s = await wake(); const t1 = s.t; s = await wake(600); ok(s.t - t1 <= 180 && s.lost >= 415 && s.lost <= 425, '系統凍結 10 分鐘：最多補 180 秒，其餘記為暫停', JSON.stringify([s.t - t1, s.lost]))
+            let s = await wake(); s = await wake(); const t1 = s.t; s = await wake(600); const did = s.secs - t1; ok(s.runs === 1 && did > 100 && did <= 600 && Math.abs(s.lost + did - 600) <= 40, '系統凍結 10 分鐘：補完當時那一場就停，其餘記為少打', JSON.stringify([did, s.lost, s.runs])); for (let k = 0; k < 10 && !(s.state === 'play' && s.t > 20); k++) s = await wake(); const R0 = s.runs
             await x.c.send('Network.enable'); const off = (o) => x.c.send('Network.emulateNetworkConditions', { offline: o, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
-            await x.ev(`(window.__vis(false), 1)`); await sleep(400); let tx = await x.ev(`document.querySelector('#lowp').innerText`); ok(/系統在背景暫停了網頁/.test(tx), '回到前景看得到暫停了多久', JSON.stringify(tx.slice(0, 60).replace(/\n/g, '｜')))
+            await x.ev(`(window.__vis(false), 1)`); await sleep(400); let tx = await x.ev(`document.querySelector('#lowp').innerText`); ok(/系統暫停/.test(tx) && /少打/.test(tx) && /已補打/.test(tx), '回到前景看得到暫停了多久', JSON.stringify(tx.slice(0, 60).replace(/\n/g, '｜')))
             await off(true); await sleep(1500); tx = await x.ev(`document.querySelector('#lowp').innerText`); ok(/連線異常/.test(tx), '斷線時顯示連線異常'); await x.ev(`(window.__vis(true), 1)`); const t2 = (await snap(x.ev)).t; s = await wake(); ok(s.on && s.t > t2 + 40, '斷線時戰鬥照打'); await off(false); await sleep(500)
-            for (let k = 0; k < 8 && s.runs < 1; k++) s = await wake(); let db = await DB(); ok(s.runs === 1 && db.settled === 1, '恢復連線後照常結算', JSON.stringify(db))
+            for (let k = 0; k < 8 && s.runs <= R0; k++) s = await wake(); let db = await DB(); ok(s.runs === R0 + 1 && db.settled === s.runs, '恢復連線後照常結算', JSON.stringify(db))
             s = await wake(); const db0 = await DB(); await x.ev(`(window.__vis(false), window.OLAccount.onMoved({ gen: 99 }), 1)`); await sleep(1500); tx = await x.ev(`document.querySelector('#lowp').innerText`); s = await snap(x.ev); ok(!s.on && s.why === 'seat' && /其他裝置登入/.test(tx), '帳號在其他裝置登入：立刻停止並寫明原因', JSON.stringify(tx.slice(0, 40).replace(/\n/g, '｜')))
             await x.ev(`(document.querySelector('#lowp button').click(), 1)`); await sleep(1500); s = await snap(x.ev); db = await DB(); ok(s.state === 'menu' && !s.lp.on && db.settled === db0.settled, '返回後在登入畫面，被取代的這一場沒有由這台再結算', JSON.stringify([s.state, db])); ok(!s.errs.length, '沒有程式錯誤', s.errs.join('；'))
         }
+    } else if (MODE === 'thaw') { // T-K04
+        const ev = x.ev, fake = `(() => { const pn = performance.now.bind(performance), dn = Date.now.bind(Date); window.__off = 0; performance.now = () => pn() + window.__off; Date.now = () => dn() + window.__off; Object.defineProperty(document, 'hidden', { get: () => !!window.__hid, configurable: true }); window.__vis = (h) => { window.__hid = h; document.dispatchEvent(new Event('visibilitychange')) }; window.__lt = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) __lt.push(Math.round(e.duration)) }).observe({ entryTypes: ['longtask'] }); return 1 })()`
+        const jump = async (sec) => { await SQL(`update public.runs set started_at = started_at - interval '${sec} seconds' where settled_at is null`); await SQL(`update public.hunt_runs set at = at - interval '${sec} seconds' where secs is null`); return ev(`(window.__off += ${sec} * 1000, window.__lt.length = 0, 1)`) }
+        const slow = +opt('slow', 0); await ev(fake); await startHunt(x); await sleep(9000); if (slow) await x.c.send('Emulation.setCPUThrottlingRate', { rate: slow })
+        // 1. 凍結 5 分鐘、回到前景：馬上看到「正在補打」，提早按返回也會補完
+        const id0 = await ev('window.__game.G.run.id'), a = await snap(ev); await ev('(window.__vis(true), 1)'); await jump(300); const t0 = Date.now(), n0 = reqs.length; await ev('(window.__vis(false), 1)'); await sleep(slow ? 1200 : 350)
+        const tx = await ev(`document.querySelector('#lowp').innerText`), busy = await ev('!!window.__game.HUNTLP.L.cu'); say('補打中', busy, JSON.stringify(tx.slice(0, 60).replace(/\n/g, '｜'))); if (busy) ok(/正在補打/.test(tx) && /%/.test(tx), '補打中有寫進度'); await ev(`(document.querySelector('#lowp button').click(), 1)`)
+        for (let i = 0; i < 160 && await ev('window.__game.HUNTLP.L.on'); i++) await sleep(100); const ms = Date.now() - t0, b = await snap(ev), lt = await ev('window.__lt.slice()'), z = await ev('JSON.parse(JSON.stringify(window.__game.HUNT.HN.hz))'), F = await ev('window.__game.HUNT.HN.frz')
+        say('補打', JSON.stringify({ 毫秒: ms, 補了: Math.round(F.did), 少打: Math.round(F.lost), 最長工作: Math.max(0, ...lt), 長工作數: lt.length, 請求: reqs.slice(n0).map((r) => r[1]) }), await ev('window.__game.HUNTLP.frzText()').then((s) => s.replace(/\n/g, '｜')))
+        ok(!b.lp.on && ms < 16000, '補打完自動返回遊戲畫面，最多約 10 秒', ms); ok(Math.max(0, ...lt) < (slow ? 600 : 200), '補打期間沒有長時間卡住畫面', Math.max(0, ...lt)); ok(Math.abs(F.did + F.pk + F.lost - F.gap) < 1 && F.did <= 600, '補打＋少打＝暫停的時間'); if (!slow) ok(F.did > 200, '5 分鐘的暫停大部分都補上', F.did)
+        if (opt('shots', '')) { await ev(`(window.__game.HUNTLP.enter('user'), 1)`); await sleep(700); await shot(x, 'thaw.png'); await ev(`(window.__game.HUNT.HN.frz.lost = 754, window.__game.HUNT.HN.frzN = 3, window.__game.HUNT.HN.free = true, 1)`); await sleep(900); await shot(x, 'thaw-miss.png'); await ev(`(window.__game.HUNTLP.leave(), 1)`); await sleep(500) }
+        // 2. 打完這一場：只結算一次，結算資料帶凍結統計與裝置類型
+        if (slow) await x.c.send('Emulation.setCPUThrottlingRate', { rate: 1 }); for (let i = 0; i < 24 && (await snap(ev)).runs < 1; i++) { await ev('(window.__vis(true), 1)'); await jump(60); await ev('(window.__vis(false), 1)'); await sleep(2500) }
+        await sleep(3000); const row = (await SQL(`select r.id, r.settled_at is not null as done, r.play_s, h.secs, extract(epoch from r.settled_at - r.started_at)::int as real, o.c -> 'hz' as hz from public.runs r left join public.hunt_runs h on h.run = r.id left join public.run_obs o on o.run = r.id where r.id = '${id0}'`))[0]; say(JSON.stringify(row))
+        ok(row.done && row.hz && row.hz.n >= 1 && row.hz.g >= 290 && row.hz.c > 0 && /^(ios|win|other|mac|android)\//.test(row.hz.d), '結算資料有凍結秒數與裝置類型', JSON.stringify(row.hz)); ok(row.secs <= row.play_s + 1 && row.play_s <= row.real, '只扣實際戰鬥時間、戰鬥時間不超過真實時間'); ok(reqs.filter((r) => r[1] === 'run_settle').length === (await DB()).settled, '每一場只送一次結算')
+        // 3. 打到一半網頁被關掉，1 小時後才回來：補結算只發一次，只扣實際戰鬥時間
+        await SQL(`update public.game_config set v = jsonb_set(v, '{fair}', '{"prod":"all","beta":"all"}') where k = 'hunt'`); for (let i = 0; i < 60 && !(await ev(`window.__game.gstate === 'play' && window.__game.G.run && window.__game.G.t > 12`)); i++) await sleep(1000)
+        const id1 = await ev('window.__game.G.run.id'), t1 = await ev('(window.__game.ckSave(), window.__game.G.t)'); await x.c.send('Page.navigate', { url: 'about:blank' }); await SQL(`update public.runs set started_at = started_at - interval '3600 seconds' where id = '${id1}'`); await SQL(`update public.hunt_runs set at = at - interval '3600 seconds' where run = '${id1}'`)
+        await x.c.send('Page.navigate', { url: `http://localhost:${P.web}/` }); await x.until(`window.__game && document.readyState === 'complete' && window.__game.ACCT && window.__game.ACCT.ready`); await sleep(1500); await ev(`(window.__game.lgEnter(), 1)`); await x.until(`window.__game.gstate === 'town'`); await sleep(4000); await ev('window.__game.HUNT.sync(true)'); await sleep(800)
+        const k = (await SQL(`select r.settled_at is not null as done, r.outcome, r.play_s, h.secs, o.c from public.runs r left join public.hunt_runs h on h.run = r.id left join public.run_obs o on o.run = r.id where r.id = '${id1}'`))[0]; say(Math.round(t1), JSON.stringify(k))
+        ok(k.done && k.secs !== null && k.secs <= Math.ceil(t1) + 5, '網頁中斷 1 小時：只扣實際戰鬥時間', JSON.stringify([k.secs, Math.round(t1)])); ok(k.c && k.c.rc >= 0 && k.c.hz, '中斷的場次也有裝置與中斷紀錄'); ok((await DB()).flags === 0, '沒有異常紀錄')
     } else { // ui
         const ev = x.ev; await startHunt(x); await sleep(8000); await shot(x, 'hud.png')
         const box = await ev(`(() => { const r = document.querySelector('#hunthud').getBoundingClientRect(); return [r.left, r.right, innerWidth].map(Math.round) })()`); ok(box[0] >= 0 && box[1] <= box[2], '狀態列沒有超出畫面', JSON.stringify(box))

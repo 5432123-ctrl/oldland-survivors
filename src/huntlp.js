@@ -2,49 +2,62 @@
 //   一、推進：平常由畫面節拍（requestAnimationFrame）推進戰鬥；分頁在背景時瀏覽器完全不給畫面節拍，所以改由一般計時器醒來時，照「實際經過的時間」把戰鬥補算上去。
 //       瀏覽器把背景計時器降到每秒 1 次、之後每分鐘 1 次都照它的規則（不播靜音音訊、不用任何方式保持喚醒），醒來一次補算那一段。
 //       戰鬥時間永遠不超過這一場從開始到現在的真實時間（伺服器也用真實時間檢查掉落與結算）。
-//       一次最多補 CAP 秒：更久表示系統把整個網頁凍結了（手機鎖屏、切 App），那一段等於暫停，不補打、不扣今日時間，畫面上會寫明。
+//       兩次醒來相隔超過 FRZ 秒＝系統把整個網頁凍結了（手機鎖屏、切 App、電腦睡眠、瀏覽器休眠分頁）。回來時最多補打 CAP 秒（T-K04，2026-12-25：180 → 600，夠把那一場打完），
+//       其餘等於暫停：不補打、不扣今日時間，畫面寫明幾點到幾點、補打多少、少打多少。凍結只補「當時那一場」，不會連開好幾場。
+//       補打切成 24 毫秒一小段，段與段之間讓出執行緒；畫面在前景時最多補 FG_MS 毫秒（慢手機打不完的部分照樣記成少打），不會卡住。
 //   二、低耗能畫面：純黑＋標誌＋數字。畫面迴圈、音訊、傷害數字、屍體、HUD 全部停下，遊戲介面整個不排版，畫布縮到 1×1（game.js 的 lowPower）。
 //       進入：背景滿 1 分鐘／5 分鐘沒有操作／按「低耗能」。離開：按「返回遊戲畫面」（只換回畫面，這一場照打）。
 window.OL_HUNTLP_MK = (E) => {
     'use strict'
     const H = E.H, HN = H.HN
-    const STEP = 1 / 30, CAP = 180, BG_MS = 60000, IDLE_MS = 300000, SLOW = 5 // SLOW：兩次醒來相隔超過這麼多秒＝瀏覽器已經大幅降速，場與場之間不再靠計時器等待
+    const STEP = 1 / 30, CAP = 600, FRZ = 180, FG_MS = 10000, BG_MS = 60000, IDLE_MS = 300000, SLOW = 5 // SLOW：兩次醒來相隔超過這麼多秒＝瀏覽器已經大幅降速，場與場之間不再靠計時器等待
     const PICK = 0.8 // 選一張卡花的時間（秒）：平常 AI 看牌 0.65 秒＋輪詢，背景補算時照樣從可用時間扣掉
-    const L = { on: false, why: '', last: 0, slow: false, run: false, tm: 0, debt: 0, hid: document.hidden ? performance.now() : 0, act: performance.now(), el: null, txt: {}, stat: { ticks: 0, sim: 0, ms: 0, lost: 0, maxGap: 0 } }
+    const L = { on: false, why: '', last: 0, slow: false, run: false, tm: 0, debt: 0, hid: document.hidden ? performance.now() : 0, act: performance.now(), vis: performance.now(), lastW: 0, wt: performance.now(), cu: null, out: false, el: null, txt: {}, stat: { ticks: 0, sim: 0, ms: 0, lost: 0, maxGap: 0 } }
     const now = () => performance.now()
     const active = () => HN.on && HN.ai && (L.on || document.hidden)
     const breathe = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r() }; c.port2.postMessage(0) }) // 讓出執行緒：按鈕、網路回應不會被一大段補算卡住
 
     // ───────── 推進 ─────────
-    function kick(ms) { if (!L.run && !L.tm) { L.last = L.last || now(); L.tm = setTimeout(loop, ms) } }
-    function halt() { clearTimeout(L.tm); L.tm = 0; L.last = 0; L.debt = 0; L.slow = false }
+    function kick(ms) { if (!L.run && !L.tm) { if (!L.last) { L.last = now(); L.lastW = Date.now() } L.tm = setTimeout(loop, ms) } }
+    function halt() { clearTimeout(L.tm); L.tm = 0; L.last = 0; L.debt = 0; L.slow = false; L.cu = null; L.out = false }
     async function loop() {
         L.tm = 0
         if (!active()) return halt()
-        const t = now(); let d = Math.max(0, (t - L.last) / 1000); L.last = t
+        const t = now(), tw = Date.now(), d = Math.max(0, (t - L.last) / 1000), wall = Math.max(d, (tw - L.lastW) / 1000); L.last = t; L.lastW = tw
+        // wall：有些系統睡眠時 performance.now 不走，只用來寫明與記錄暫停多久；補打只看 d（單調時鐘，改系統時間不會多打）
         L.slow = document.hidden && d > SLOW
         L.stat.ticks++; if (d > L.stat.maxGap) L.stat.maxGap = d
-        if (d > CAP) { if (E.state === 'play') { HN.lost += d - CAP; L.stat.lost += d - CAP } d = CAP }
+        const F = wall > FRZ ? frozen(d, wall, tw) : null
         L.run = true; E.quiet(true)
-        try { await burst(d); if (document.hidden) await flow() } catch (e) { console.warn('huntlp', e); E.loopErr(e) } finally { L.run = false; E.quiet(false) }
+        try { await burst(Math.min(d, CAP), F); if (F) thaw(F); if (document.hidden) await flow() } catch (e) { console.warn('huntlp', e); E.loopErr(e) } finally { L.run = false; L.cu = null; L.wt = now(); E.quiet(false) }
+        if (L.out) { L.out = false; if (!document.hidden) leave() }
         L.stat.ms += now() - t
         if (!document.hidden && L.on) { E.specTick(Math.min(1, d)); paint() }
         if (active()) kick(document.hidden ? 1000 : E.spec() ? 200 : 500); else halt()
     }
-    async function burst(d) {
-        let b = d + L.debt, n = 0, t0 = now(); L.debt = 0
+    // 一次凍結：先記進這一場的統計（補打到一半可能就結算了，結算資料要帶得到），補打完再算少打多少
+    function frozen(d, wall, tw) {
+        const z = HN.hz, inB = H.battle() && !E.G.over && (E.state === 'play' || E.state === 'levelup' || E.state === 'chest')
+        if (inB && z) { z.n++; z.g += wall; z.m = Math.max(z.m, wall); z.w += wall - d } else HN.hzO += wall
+        const F = { from: tw - wall * 1000, to: tw, gap: wall, did: 0, pk: 0, lost: wall, z: inB ? z : null }; if (inB) L.cu = { all: Math.min(d, CAP), left: Math.min(d, CAP) }
+        return F
+    }
+    function thaw(F) { F.lost = Math.max(0, F.gap - F.did - F.pk); HN.frz = F; HN.frzN++; HN.lost += F.lost; L.stat.lost += F.lost }
+    async function burst(d, F) {
+        let b = d + L.debt, n = 0, t0 = now(), pt = t0; const w0 = t0; L.debt = 0
         while (b > 0 && active()) {
+            if (F && !document.hidden && now() - Math.max(w0, L.vis) > FG_MS) break // 前景補打太久：停在這裡，剩下的記成少打
             const s = E.state
             if (s === 'play') {
                 if (!H.battle()) break
                 const G = E.G, room = (now() - HN.runAt) / 1000 - G.t // 不變量：戰鬥時間 ≤ 這一場的真實經過時間
                 if (room < STEP / 2) break
                 const dt = Math.min(STEP, b, room)
-                E.update(dt); E.ck(dt); b -= dt; L.stat.sim += dt
-                if (++n % 10 === 0 && now() - t0 > 24) { await breathe(); t0 = now() }
+                E.update(dt); E.ck(dt); b -= dt; L.stat.sim += dt; if (F) { F.did += dt; if (F.z) F.z.c += dt; if (L.cu) L.cu.left = b }
+                if (++n % 4 === 0 && now() - t0 > 24) { if (F && now() - pt > 250) { paint(); pt = now() } await breathe(); t0 = now() }
                 const R = G.run; if (R && R.wait > 0 && b > 0.5) { await Promise.race([R.q, E.wait(4000)]); t0 = now() } // 掉落還沒回來：先等它，藥水與裝備才會落在正確的時間
-            } else if (s === 'levelup') { b -= PICK; E.choose(H.pickCard(E.choices), true); if (E.state === 'levelup') break }
-            else if (s === 'chest') { b -= PICK; E.chestPick(H.pickBuff(E.choices), true); if (E.state === 'chest') break }
+            } else if (s === 'levelup') { b -= PICK; if (F) F.pk += PICK; E.choose(H.pickCard(E.choices), true); if (E.state === 'levelup') break }
+            else if (s === 'chest') { b -= PICK; if (F) F.pk += PICK; E.chestPick(H.pickBuff(E.choices), true); if (E.state === 'chest') break }
             else break
         }
         if (b < 0) L.debt = b
@@ -78,12 +91,14 @@ window.OL_HUNTLP_MK = (E) => {
     }
     function leave() {
         if (!L.on) return
+        if (L.run && L.cu && !document.hidden) { L.out = true; paint(); return } // 還在補打：補完（最多 FG_MS）自動返回，不會因為按太快少打
         L.on = false; L.act = now(); L.el.classList.add('hidden'); E.lowPower(false); E.quiet(false); halt(); H.hud(); if (!HN.on && HN.end && HN.end.shown !== 2) H.endShow() // 只換回畫面：場次、額度、AI 狀態都沒有動過
         if (active()) kick(1000)
     }
     // 每秒看一次：該不該進入、推進有沒有在跑、畫面上的數字
     function watch() {
-        const t = now()
+        const t = now(), gap = t - L.wt; L.wt = t
+        if (gap > FRZ * 1000 && !L.on && !document.hidden && HN.on && HN.ai && !L.run && H.battle()) { L.last = t - gap; L.lastW = Date.now() - gap; enter('bg') } // 遊戲畫面開著時電腦睡眠：沒有切換分頁的事件，醒來照樣補打並寫明
         if (!L.on && HN.on && HN.ai) {
             if (document.hidden) { if (L.hid && t - L.hid >= BG_MS) enter('bg') }
             else if (t - L.act >= IDLE_MS && E.state !== 'pause') enter('idle')
@@ -96,9 +111,10 @@ window.OL_HUNTLP_MK = (E) => {
     window.addEventListener('keydown', (e) => { if (!L.on) return; e.stopImmediatePropagation(); if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) leave() } }, true)
     document.addEventListener('visibilitychange', () => {
         const t = now()
-        if (document.hidden) { L.hid = t; if (HN.on && HN.ai) { L.last = t; kick(1000) } }
+        if (document.hidden) { L.hid = t; if (HN.on && HN.ai && !L.run) { L.last = t; L.lastW = Date.now(); kick(1000) } }
         else {
-            const long = L.hid && t - L.hid >= BG_MS; L.hid = 0; L.act = t
+            L.wt = t // 這段暫停由下面的補打處理，不要再被 watch 當成另一次睡眠
+            const long = L.hid && t - L.hid >= BG_MS; L.hid = 0; L.act = L.vis = t
             if (long && !L.on && HN.on && HN.ai) enter('bg') // 手機系統凍結了網頁，背景計時器沒機會執行：回來時補進入，讓玩家先看到狀態
             if (L.on) { paint(); if (active() && !L.run) { clearTimeout(L.tm); L.tm = 0; kick(0) } }
         }
@@ -115,7 +131,7 @@ html.lowp body>*:not(#lowp){display:none!important}
 #lowp .st{display:flex;align-items:center;gap:8px;font-size:18px;color:#8fc48f;letter-spacing:1px}
 #lowp .st i{width:8px;height:8px;border-radius:50%;background:currentColor}
 #lowp .st.off{color:#d08a6a}#lowp .st.net{color:#d0b060}#lowp .st.end{color:#b0a890}
-#lowp .sub{min-height:20px;text-align:center;color:#a59d88;margin-top:-8px;max-width:360px}
+#lowp .sub{min-height:20px;white-space:pre-line;text-align:center;color:#a59d88;margin-top:-8px;max-width:380px}
 #lowp dl{margin:0;display:grid;grid-template-columns:auto auto;gap:6px 26px;font-variant-numeric:tabular-nums}
 #lowp dt{color:#857f70}#lowp dd{margin:0;text-align:right;color:#c2b896}
 #lowp dd small{color:#857f70;font-size:12px}
@@ -138,11 +154,21 @@ html.lowp body>*:not(#lowp){display:none!important}
     }
     const hms = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), p = (n) => String(n).padStart(2, '0'); return (h ? h + ':' + p(Math.floor(s / 60) % 60) : p(Math.floor(s / 60))) + ':' + p(s % 60) }
     const OK_END = { user: 1, runs: 1, time: 1 } // 照玩家的設定結束，不算中斷
+    // 最近一次被系統暫停：幾點到幾點、為什麼、補打與少打多少、有沒有扣時間
+    const hm = (ms) => { const x = new Date(ms); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0') }
+    function frzText() {
+        const F = HN.frz; if (!F) return ''
+        const mob = /^(ios|android)/.test(E.dev), miss = F.lost >= 5
+        return `${hm(F.from)}～${hm(F.to)} ${mob ? '被手機系統暫停（鎖屏或切換 App）' : '網頁被系統暫停（電腦睡眠或分頁休眠）'}\n`
+            + (miss ? `已補打 ${hms(F.did)}，少打 ${hms(F.lost)}` : '暫停的時間已全部補打') + (HN.frzN > 1 ? `；本次共暫停 ${HN.frzN} 次` : '')
+            + (miss ? '\n' + (HN.free ? '少打的時間不扣今日免費時間' : '月卡不限時；月卡到期時間照常計算') : '')
+    }
     // 目前的狀態：[文字, 樣式, 說明]
     function status() {
         const s = E.state
-        if (!HN.on) { const e = HN.end, w = (e && e.why) || ''; return [OK_END[w] ? '自動狩獵已結束' : '自動狩獵已中斷', OK_END[w] ? 'end' : 'off', H.WHY[w] || '已停止'] }
-        const lost = HN.lost >= 5 ? `系統在背景暫停了網頁，共 ${hms(HN.lost)} 沒有狩獵` : ''
+        if (!HN.on) { const e = HN.end, w = (e && e.why) || ''; return [OK_END[w] ? '自動狩獵已結束' : '自動狩獵已中斷', OK_END[w] ? 'end' : 'off', (H.WHY[w] || '已停止') + (HN.frz ? '\n' + frzText() : '')] }
+        const lost = frzText()
+        if (L.cu) return ['正在補打', '', `網頁剛才被系統暫停，正在補上這一場 ${Math.min(99, Math.floor((1 - L.cu.left / L.cu.all) * 100))}%`]
         if (E.netBad()) return ['連線異常', 'net', s === 'play' ? '戰鬥繼續進行，恢復連線後結算' : '正在等待連線恢復']
         if (s === 'revive') return ['角色倒下了', 'off', '返回遊戲畫面可選擇復活，逾時就結算']
         if (s === 'pause') return ['戰鬥已暫停', 'net', '返回遊戲畫面後繼續']
@@ -159,8 +185,9 @@ html.lowp body>*:not(#lowp){display:none!important}
         put('time', hms(HN.secs + (HN.on ? HN.runSecs : 0))); put('runs', `${HN.runs} 場` + (HN.runs ? `<small>（通關 ${HN.wins}）</small>` : ''), true)
         put('gold', `◉ ${(HN.gold + live).toLocaleString()}` + (live ? `<small>（本場 ${live.toLocaleString()} 待結算）</small>` : ''), true)
         put('pot', E.POT.list.map((k) => `<span>${E.ITEMS[k].name} ×${Math.max(0, P ? P.have[k] - P.used[k] : E.bagCount(k))}</span>`).join(''), true)
+        const bt = L.el.querySelector('button'), bl = L.out ? '補打完就返回…' : '返回遊戲畫面'; if (bt.textContent !== bl) bt.textContent = bl
         const used = E.bagN - E.bagFree(); put('bag', `${used} / ${E.bagN}`); L.el.querySelector('[data-f="bag"]').classList.toggle('low', E.bagFree() <= 3)
         put('dead', `${HN.deaths} 次`)
     }
-    return { L, enter, leave, on: () => L.on, active, paint, status, _loop: loop, _watch: watch }
+    return { L, frzText, enter, leave, on: () => L.on, active, paint, status, _loop: loop, _watch: watch }
 }
