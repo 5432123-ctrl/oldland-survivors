@@ -3266,7 +3266,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.7' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.8' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14736,7 +14736,7 @@ function expTip(k, el) {
 }
 // 遊戲公告：內容在 src/news.js（window.OL_NEWS，最新的放最前面）。有沒看過的新版本時，按鈕上會有紅點。
 // 測試版（/beta/）另外顯示 OL_NEWS_DRAFT（待公開的公告草稿，排在最前面），已讀紀錄也分開存在 save.newsB：測試玩家和正式服共用存檔，Beta 看過不會讓正式服的紅點消失。
-const NEWS = [...(BETA && Array.isArray(window.OL_NEWS_DRAFT) ? window.OL_NEWS_DRAFT : []), ...(Array.isArray(window.OL_NEWS) ? window.OL_NEWS : [])]
+const NEWS = [...(BETA && Array.isArray(window.OL_NEWS_DRAFT) ? window.OL_NEWS_DRAFT : []), ...(Array.isArray(window.OL_NEWS) ? window.OL_NEWS : [])].filter((n) => !n || !n.env || BETA || n.env === (window.OL_CONFIG || {}).env) // env（v1.25.8）：只給某一套環境看的公告（例如只在公開測試服舉辦的活動）；Beta 都看得到
 // gfeature（v1.25.0）：只在遊戲內顯示的改版專題——內容一樣放在 updates/<id>/，但官網不讀這個欄位（首頁橫幅、輪播與專題頁都不會出現），視窗裡也不放官網連結
 for (const n of NEWS) if (n && n.gfeature && !n.feature) { n.feature = n.gfeature; n.gonly = true }
 const NKEY = BETA ? 'newsB' : 'news'
@@ -14808,7 +14808,7 @@ function annShow(n, F) {
     const H = F.hero || {}, C = F.classes || {}, lines = F.lines || []
     const mine = (() => { if (C[save.cls]) return save.cls; const L = lines.find((l) => l.id === save.cls); return (L && L.classes[0]) || (lines[0] && lines[0].classes[0]) })()
     el = document.createElement('div'); el.id = 'ann'; el.className = 'screen'
-    el.style.setProperty('--fc', F.color || '#ffd77a')
+    el.style.setProperty('--fc', F.color || '#ffd77a'); if (/^[a-z]{1,12}$/.test(F.skin || '')) el.classList.add('sk-' + F.skin) // skin（v1.25.8）：活動主題的外觀（xmas＝飄雪、紅綠緞帶）
     const chips = lines.map((l) => `<div class="aline"><small>${esc(l.t)}</small><div>${l.classes.filter((k) => C[k]).map((k) => { const c = C[k], s = c.spr || {}; return `<button type="button" class="achip" data-k="${k}" style="--c:${c.c}"><i style="--w:${s.w}px;--h:${s.h}px;--n:${s.n || 1};background-image:url('${u(s.src)}')"></i><b>${esc(c.t)}</b></button>` }).join('')}</div></div>`).join('')
     const flow = (F.flow || []).map((f, i) => `<li><em>${i + 1}</em><b>${esc(f.t)}</b><span>${esc(f.d)}</span></li>`).join('')
     const P = F.panel || {}, pts = (P.points || []).map((p) => `<li><b>${esc(p.t)}</b>${esc(p.d)}</li>`).join('')
@@ -14826,7 +14826,7 @@ function annShow(n, F) {
     el.innerHTML = `<div class="abox" role="dialog" aria-modal="true" aria-label="${esc(F.theme)}">
 <button type="button" class="wx ax" title="關閉 (Esc)" aria-label="關閉">✕</button>
 <div class="ascroll"><div class="ahero"><picture><source media="(orientation: portrait)" srcset="${u(H.tall || H.small)}"><img src="${u(H.small || H.wide)}" alt="" decoding="async"></picture>
-<div class="aht"><small>v${esc(n.v)}・大型改版</small><h2>${esc(F.theme)}<span>${esc(F.en)}</span></h2><p>${esc(F.tagline)}</p></div></div>
+<div class="aht"><small>${F.tag ? `<em>${esc(F.tag)}</em>` : `v${esc(n.v)}・大型改版`}</small><h2>${esc(F.theme)}<span>${esc(F.en)}</span></h2><p>${esc(F.tagline)}</p></div></div>
 <div class="abody"><p class="asum">${esc(F.summary)}</p>
 ${F.sections ? secs : `<h3>九條道路</h3><div class="alines">${chips}</div>
 <div class="acls"><div class="avid"><video muted playsinline loop preload="none" disablepictureinpicture></video><button type="button" class="aplay" aria-label="播放">▶</button></div><div class="ainfo"></div></div>
@@ -23082,7 +23082,7 @@ if (window.OL_REVIVE_MK) try {
 } catch (e) { console.warn('revive', e); RV = null }
 // 聖誕節活動（src/xmas.js，排在這支前面載入）：村莊聖誕化、聖誕樹、聖誕老人、寵物、戰鬥中的聖誕裝飾演出。沒載到這支＝所有掛鉤都不動作（原本的村莊）
 if (window.OL_XMAS) try {
-    XMAS = window.OL_XMAS({ ctx, RARITY, ITEMS, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
+    XMAS = window.OL_XMAS({ ctx, RARITY, ITEMS, CLASSES, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
         gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
         tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), others: NET.others, q: () => setOf().q, watch: () => WATCH.name || '', // 別人的寵物（T-PETSHOW）
         imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
