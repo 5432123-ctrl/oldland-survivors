@@ -16168,7 +16168,7 @@ grant execute on function public.gear_lock(integer, boolean, integer) to authent
 -- 一、個人封測冒險紀錄：把這個帳號在這一站留下的真實紀錄整理成一份（只讀既有的資料表，不新增任何戰鬥中的寫入）。
 --   * 開關：game_config 'fin'.on = { prod, beta }（all／tester／off）；沒有這一列＝關閉。'fin'.ttl＝同一個帳號多久重算一次（秒，預設 60）。
 --   * cbt_record()：玩家只讀得到自己的。算好的結果存在 cbt_rec（每個帳號每一站一列），ttl 之內再開只回傳存好的那一份——所以一個帳號每分鐘最多重算一次。
---   * 刪檔前保留最終紀錄：_cbt_rec_freeze('FREEZE RECORD') 替這一站每一個有存檔的帳號算最後一次並標成 final，同時把 'fin'.frz.<站別> 寫成凍結時間。
+--   * 刪檔前保留最終紀錄：_cbt_rec_freeze('FREEZE RECORD') 替這一站每一個留下紀錄的帳號算最後一次並標成 final（分批，回傳 done:false 就再執行一次），全部完成時把 'fin'.frz.<站別> 寫成凍結時間。
 --     凍結之後 cbt_record() 只回傳凍結的那一份，不再重算——資料重置（_season_reset）清掉存檔與戰鬥紀錄之後，玩家仍然看得到自己的封測紀錄。
 --     cbt_rec 不在 _season_reset 清除的清單裡；封測結束分支（cbt-end）的 _season_scope 要把 cbt_rec 歸類成「保留」（那一版沒歸類的表會讓重置直接報錯，不會靜靜清掉）。
 --   * 沒有的資料不補：戰場內的角色等級沒有記在伺服器，所以紀錄裡只有 JOB 等級；強化紀錄以「目前持有的裝備」與資產履歷的成功紀錄取較大值。
@@ -16298,29 +16298,51 @@ begin
     return jsonb_build_object('ok', true, 'rec', rec, 'at', floor(extract(epoch from now()) * 1000)::bigint, 'final', false);
 end $$;
 
--- 刪檔前凍結（只給 SQL Editor）：替這一站每一個留下紀錄的帳號算最後一次、標成 final，並記下凍結時間。可以重複執行（已經 final 的不重算）。
---   p_confirm 必須是 'FREEZE RECORD'。要在資料重置之前、而且最後一場活動結算完成之後執行。回傳 { ok, env, n 這次凍結的筆數, total 這一站的 final 筆數, skip 沒有紀錄的帳號數 }
-create or replace function public._cbt_rec_freeze(p_confirm text, p_env text default 'prod') returns jsonb
+-- 刪檔前凍結（只給 SQL Editor）：替這一站每一個留下紀錄的帳號算最後一次、標成 final。
+--   p_confirm 必須是 'FREEZE RECORD'。要在資料重置之前、而且最後一場活動結算完成之後執行（維護中，玩家資料不再變動）。
+--   分批：一次最多處理 p_limit 個帳號（預設 200，SQL Editor 不會逾時），進度記在 'fin'.frzc.<站別>；回傳 done:false 就再執行一次，直到 done:true。
+--   全部處理完才把 'fin'.frz.<站別> 寫成凍結時間——從那一刻起 cbt_record() 只回傳保存的那一份。已經 done 之後再執行＝什麼都不做。
+--   回傳 { ok, env, n 這次保存的筆數, skip 這次沒有紀錄的帳號數, done, total 這一站的 final 筆數 }
+drop function if exists public._cbt_rec_freeze(text, text);
+create or replace function public._cbt_rec_freeze(p_confirm text, p_env text default 'prod', p_limit integer default 200) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     u    record;
     rec  jsonb;
+    fc   jsonb;
+    cur  uuid;
+    last uuid;
     n    integer := 0;
     skip integer := 0;
+    seen integer := 0;
+    lim  integer := greatest(coalesce(p_limit, 200), 1);
+    done boolean;
 begin
     if p_confirm is distinct from 'FREEZE RECORD' then raise exception '確認字串不符：請輸入 FREEZE RECORD' using errcode = '22023'; end if;
     if p_env not in ('prod', 'beta') then raise exception 'env' using errcode = '22023'; end if;
-    for u in select pr.id from public.profiles pr where not exists (select 1 from public.cbt_rec t where t.user_id = pr.id and t.env = p_env and t.final) order by pr.id loop
-        rec := public._cbt_rec_build(u.id, p_env);
-        if rec is null then skip := skip + 1; continue; end if;
-        insert into public.cbt_rec as t (user_id, env, data, at, final) values (u.id, p_env, rec, now(), true)
-            on conflict (user_id, env) do update set data = excluded.data, at = excluded.at, final = true;
-        n := n + 1;
-    end loop;
     insert into public.game_config (k, v) values ('fin', jsonb_build_object('on', jsonb_build_object('prod', 'off', 'beta', 'tester'))) on conflict (k) do nothing;
-    update public.game_config g set v = jsonb_set(g.v, '{frz}', coalesce(g.v -> 'frz', '{}'::jsonb) || jsonb_build_object(p_env, coalesce(g.v -> 'frz' ->> p_env, to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')))), updated_at = now() where g.k = 'fin';
-    insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_rec_freeze', null, jsonb_build_object('env', p_env, 'n', n, 'skip', skip));
-    return jsonb_build_object('ok', true, 'env', p_env, 'n', n, 'skip', skip, 'total', (select count(*) from public.cbt_rec t where t.env = p_env and t.final));
+    select g.v into fc from public.game_config g where g.k = 'fin' for update; -- 同時執行兩次：第二次等第一次做完
+    done := coalesce(fc -> 'frz' ->> p_env, '') <> '';
+    if not done then
+        cur := nullif(fc -> 'frzc' ->> p_env, '')::uuid;
+        for u in select pr.id from public.profiles pr where cur is null or pr.id > cur order by pr.id limit lim loop
+            seen := seen + 1; last := u.id;
+            if exists (select 1 from public.cbt_rec t where t.user_id = u.id and t.env = p_env and t.final) then continue; end if;
+            rec := public._cbt_rec_build(u.id, p_env);
+            if rec is null then skip := skip + 1; continue; end if;
+            insert into public.cbt_rec as t (user_id, env, data, at, final) values (u.id, p_env, rec, now(), true)
+                on conflict (user_id, env) do update set data = excluded.data, at = excluded.at, final = true;
+            n := n + 1;
+        end loop;
+        done := seen < lim;
+        if done then
+            update public.game_config g set v = jsonb_set(g.v #- array['frzc', p_env], '{frz}', coalesce(g.v -> 'frz', '{}'::jsonb) || jsonb_build_object(p_env, to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))), updated_at = now() where g.k = 'fin';
+        else
+            update public.game_config g set v = jsonb_set(g.v, '{frzc}', coalesce(g.v -> 'frzc', '{}'::jsonb) || jsonb_build_object(p_env, last::text)), updated_at = now() where g.k = 'fin';
+        end if;
+        insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_rec_freeze', null, jsonb_build_object('env', p_env, 'n', n, 'skip', skip, 'done', done));
+    end if;
+    return jsonb_build_object('ok', true, 'env', p_env, 'n', n, 'skip', skip, 'done', done, 'total', (select count(*) from public.cbt_rec t where t.env = p_env and t.final));
 end $$;
 -- 開放狀態（只在城鎮讀：進城一次、之後每 5 分鐘）。on:false＝村莊沒有紀念碑、所有掛鉤都不動作。
 --   frz＝這一站的最終紀錄已經保存；sch＝最終夜的時程（'fin'.sch.<站別>，由營運設定，這裡原樣帶出，沒有就是 null）；now＝伺服器時間（毫秒）
@@ -16338,7 +16360,7 @@ begin
     return jsonb_build_object('ok', true, 'on', true, 'now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
         'frz', coalesce(fc -> 'frz' ->> ev, '') <> '', 'sch', fc -> 'sch' -> ev);
 end $$;
-revoke execute on function public._cbt_rec_build(uuid, text), public._cbt_rec_freeze(text, text), public.cbt_record(), public.fin_info() from public, anon, authenticated;
+revoke execute on function public._cbt_rec_build(uuid, text), public._cbt_rec_freeze(text, text, integer), public.cbt_record(), public.fin_info() from public, anon, authenticated;
 grant execute on function public.fin_info() to authenticated;
 grant execute on function public.cbt_record() to authenticated;
 -- @fin-end

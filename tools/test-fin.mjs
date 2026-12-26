@@ -106,7 +106,11 @@ r = await call(A, 'cbt_record', {}, BETA); ok(r.ok && r.rec.play.runs === 99 && 
 await db.query(`update public.profiles set role = 'player' where id = $1`, [u])
 // ── 凍結
 let e = null; try { await db.query(`select public._cbt_rec_freeze('yes')`) } catch (x) { e = x }; ok(e && /FREEZE RECORD/.test(e.message), '凍結：確認字串不符就拒絕')
-const fz = (await q1(`select public._cbt_rec_freeze('FREEZE RECORD') r`)).r
+const fz = { ok: true, env: 'prod', n: 0, skip: 0, total: 0, calls: 0 }
+for (;;) { const b = (await q1(`select public._cbt_rec_freeze('FREEZE RECORD', 'prod', 2) r`)).r; fz.calls++; fz.n += b.n; fz.skip += b.skip; fz.total = b.total
+    if (!b.done) { const c = (await q1(`select v from public.game_config where k = 'fin'`)).v; if (c.frz && c.frz.prod) { ok(false, '分批還沒做完就寫了凍結時間', c); break } }
+    if (b.done || fz.calls > 9) { const c = (await q1(`select v from public.game_config where k = 'fin'`)).v; ok(b.done && c.frz && c.frz.prod && !(c.frzc && c.frzc.prod), '分批凍結：做完才寫凍結時間、清掉進度', c); break } }
+ok(fz.calls === 3, '分批凍結：每次 2 個帳號，4 個帳號共 3 次', fz)
 ok(fz.ok && fz.env === 'prod' && fz.n === 3 && fz.skip === 1 && fz.total === 3, '凍結：有紀錄的 3 個帳號標成最終、沒有紀錄的 1 個略過', fz)
 const fz2 = (await q1(`select public._cbt_rec_freeze('FREEZE RECORD') r`)).r; ok(fz2.n === 0 && fz2.total === 3, '再凍結一次：不重算', fz2)
 const frz = (await q1(`select v from public.game_config where k = 'fin'`)).v.frz; ok(frz && /^\d{4}-\d\d-\d\dT/.test(frz.prod) && !frz.beta, '記下凍結時間（只有這一站）', frz)

@@ -4,6 +4,6 @@
 -- 全部是新增（一張表、一筆設定、四個函式）：不動玩家存檔、裝備、掉落設定與任何既有函式；正式站的開關是 off。
 
 begin;
-drop function if exists public.cbt_record(), public.fin_info(), public._cbt_rec_freeze(text, text), public._cbt_rec_build(uuid, text);
+drop function if exists public.cbt_record(), public.fin_info(), public._cbt_rec_freeze(text, text, integer), public._cbt_rec_freeze(text, text), public._cbt_rec_build(uuid, text);
 delete from public.game_config where k = 'fin';
 commit;

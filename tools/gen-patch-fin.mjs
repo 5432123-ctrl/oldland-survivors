@@ -23,7 +23,7 @@ select v from public.game_config where k = 'fin';
 `)
 out('patch-fin-rollback.sql', head('還原 patch-fin.sql：移除函式與設定（cbt_rec 資料表與已經保存的紀錄保留，不刪資料）') + `
 begin;
-drop function if exists public.cbt_record(), public.fin_info(), public._cbt_rec_freeze(text, text), public._cbt_rec_build(uuid, text);
+drop function if exists public.cbt_record(), public.fin_info(), public._cbt_rec_freeze(text, text, integer), public._cbt_rec_freeze(text, text), public._cbt_rec_build(uuid, text);
 delete from public.game_config where k = 'fin';
 commit;
 `)
