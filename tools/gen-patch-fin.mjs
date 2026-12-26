@@ -1,7 +1,7 @@
 // 產生 supabase/patch-fin.sql 與 patch-fin-rollback.sql（奧蘭德・冒險的起點：個人封測冒險紀錄，2026-12-26，T-FIN）。
 //   node tools/gen-patch-fin.mjs
 // 內容取自 supabase/schema.sql 的 @fin 區段（不手打）：game_config 'fin'、cbt_rec 資料表、
-//   _cbt_rec_build／cbt_record／_cbt_rec_freeze／fin_info 四個函式。全部是新增，不改任何既有的函式與資料表。
+//   _cbt_rec_build／cbt_record／_cbt_rec_freeze／fin_info／_fin_sch 五個函式。全部是新增，不改任何既有的函式與資料表。
 // 正式站的開關是 off、Beta 只給測試玩家：套用之後正式站完全不變。開放用 release-fin.sql。
 import fs from 'node:fs'
 const root = new URL('../', import.meta.url)
@@ -12,7 +12,7 @@ const sec = cut(rd('supabase/schema.sql'), '-- @fin-begin', '-- @fin-end')
 const head = (t) => `-- ${t}
 -- 由 tools/gen-patch-fin.mjs 產生，請勿手動修改。可以重複執行（結果相同）。
 -- 套用位置：先套內測服＋Beta 共用的 odnhsczwyzajolgubmgg；公開測試服 hgtxlzpjnnsxakbiwycr 等創辦人驗收後再套。
--- 全部是新增（一張表、一筆設定、四個函式）：不動玩家存檔、裝備、掉落設定與任何既有函式；正式站的開關是 off。
+-- 全部是新增（一張表、一筆設定、五個函式）：不動玩家存檔、裝備、掉落設定與任何既有函式；正式站的開關是 off。
 `
 const out = (f, s) => { fs.writeFileSync(new URL('supabase/' + f, root), s); console.log(`supabase/${f}：${Buffer.byteLength(s)} bytes`) }
 out('patch-fin.sql', head('奧蘭德・冒險的起點：個人封測冒險紀錄（冒險紀念碑）、刪檔前保存最終紀錄') + `
@@ -23,7 +23,7 @@ select v from public.game_config where k = 'fin';
 `)
 out('patch-fin-rollback.sql', head('還原 patch-fin.sql：移除函式與設定（cbt_rec 資料表與已經保存的紀錄保留，不刪資料）') + `
 begin;
-drop function if exists public.cbt_record(), public.fin_info(), public._cbt_rec_freeze(text, text, integer), public._cbt_rec_freeze(text, text), public._cbt_rec_build(uuid, text);
+drop function if exists public.cbt_record(), public.fin_info(), public._fin_sch(text, timestamptz, integer), public._cbt_rec_freeze(text, text, integer), public._cbt_rec_freeze(text, text), public._cbt_rec_build(uuid, text);
 delete from public.game_config where k = 'fin';
 commit;
 `)

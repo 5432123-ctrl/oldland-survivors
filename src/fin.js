@@ -1,11 +1,14 @@
 // 奧蘭德・冒險的起點（封測收尾，T-FIN，2026-12-26 Beta）：村莊的冒險紀念碑、個人封測冒險紀錄（紀念卡）。
 // 數字全部來自伺服器（supabase/schema.sql 的 @fin 段落，cbt_record）；這支只負責畫面：
-//   一、活動狀態：fin_info（只在城鎮：進城、每 5 分鐘）。on:false → 紀念碑不出現，所有掛鉤都不動作。
+//   一、活動狀態：fin_info（只在城鎮：進城、每 60 秒）。on:false → 紀念碑不出現，所有掛鉤都不動作。
 //   二、紀念碑：出生點南邊草地上的一座石碑（靜態場景物件：一張圖、y 排序、有碰撞、走近出現互動鈕），不進同步頻道。
 //   三、紀念卡：一張 1080×1440 的畫布，視窗裡看到的就是下載的那一張（所見即所得，截圖或下載都一樣）。
 //       只在打開視窗時畫一次；關閉就放掉畫布。伺服器同一個帳號每分鐘最多重算一次，這裡 60 秒內重開不再發請求。
 //   五、未來預告（第二階段）：視窗的第二個分頁，六則正式開服的內容預告（插圖＋短文，一次看一則，可以左右滑）。只有畫面與文字，不連線、不承諾日期。
 //   四、保存：轉成 PNG——手機優先用系統分享（可以直接存到相簿或傳到社群），不支援就下載；另外可以點卡片放大、長按儲存。
+//   六、最終夜的倒數演出（第三階段）：伺服器的 'fin'.sch.<站別> = { photo, end }（營運在結算確認之後才設定；沒設定＝什麼都不發生）。
+//       只在城鎮：集合合照的邀請（橫幅＋聊天一行）、畫面上方的倒數、煙火、最後 60 秒的大字倒數、結束時的感謝畫面。
+//       全部是畫面演出，不發任何請求、不動任何資料；時程被延後或取消，下一次讀到（60 秒內）就跟著改。
 // game.js 呼叫 OL_FIN(E) 把需要的東西交過來（和 OL_XMAS 相同的做法）。戰鬥中不發任何請求。
 window.OL_FIN = (E) => {
     'use strict'
@@ -32,7 +35,7 @@ window.OL_FIN = (E) => {
     function poll(force) {
         if (F.q) return F.q
         if (!E.acct()) return null
-        if (!force && Date.now() - F.at < 300000) return null
+        if (!force && Date.now() - F.at < 60000) return null // 和聖誕活動相同：城鎮裡每 60 秒讀一次（最終夜的時程要在一分鐘內傳到每個人）
         F.q = E.rpc('fin_info', {}).then((r) => { F.q = null; apply(r) }, (e) => { F.q = null; F.at = Date.now() - 240000; if (E.noFn && E.noFn(e)) { F.at = Date.now() + 3600000; apply(null) } }) // 伺服器還沒有這個函式：一小時內不再問
         return F.q
     }
@@ -45,8 +48,67 @@ window.OL_FIN = (E) => {
         if (!ready()) return
         E.scnGlow(STELE.x, STELE.y - 72, 20, '255,214,120', 0.2 + 0.1 * Math.sin(t * 1.3))
     }
-    function townMark(sx, sy, at) { if (ready() && !F.seen && E.town.near !== POI && E.advMark) E.advMark(sx(STELE.x), sy(STELE.y - STELE.ay) - 8, at, '✦') }
+    function townMark(sx, sy, at) { showDraw(); if (ready() && !F.seen && E.town.near !== POI && E.advMark) E.advMark(sx(STELE.x), sy(STELE.y - STELE.ay) - 8, at, '✦') }
     let POI = null
+
+    // ───────────────────────── 最終夜：集合、倒數、煙火、感謝 ─────────────────────────
+    const SH = { said: 0, key: '', called: false, ended: false, fw: [], next: 0, last: 0, tick: -1, demo: null }
+    const tms = (v) => (typeof v === 'number' ? v : v ? Date.parse(v) : NaN)
+    function sched() {
+        const s = SH.demo || (F.info && F.info.on && F.info.sch); if (!s) return null
+        const end = tms(s.end); if (!(end > 0)) return null
+        const photo = tms(s.photo); return { end, photo: photo > 0 && photo < end ? photo : end - 300000 }
+    }
+    const THANKS = ['從第一隻史萊姆，到血月下的古龍——', '謝謝你陪奧蘭德走過最初的旅程。', '你留下的每一個腳印，都刻在冒險紀念碑上。']
+    function boom(x, y, big) {
+        const hue = (Math.random() * 360) | 0, n = big ? 56 : 34
+        for (let i = 0; i < n && SH.fw.length < 220; i++) { const a = Math.random() * TAU, v = (big ? 150 : 110) * (0.35 + Math.random() * 0.75); SH.fw.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, t: 0, l: 0.9 + Math.random() * 0.6, h: hue + ((Math.random() * 40) | 0) - 20 }) }
+        try { E.tone(180 + Math.random() * 60, 0.25, 'triangle', 0.03) } catch (_) { }
+    }
+    function showDraw() {
+        const S = sched(), now = performance.now(), dt = Math.min(0.05, (now - (SH.last || now)) / 1000); SH.last = now
+        if (!S) { if (SH.fw.length) SH.fw.length = 0; SH.key = ''; return }
+        const key = S.end + ':' + S.photo; if (key !== SH.key) { SH.key = key; SH.called = SH.ended = false; SH.tick = -1; SH.said = 0 } // 時程改了（延後）：重新來過
+        const t = srvNow(), rem = (S.end - t) / 1000, c = E.ctx, W = E.W, H = E.H
+        if (t < S.photo || rem < -600) return
+        if (!SH.called && rem > 0) { SH.called = true; const m = '📸 封測即將結束——冒險者們，到中央村的冒險紀念碑前集合，一起留下最後的合照吧！'; try { E.banner('到冒險紀念碑前集合合照！'); E.chatSys(m) } catch (_) { } }
+        if (rem > 0 && rem <= 180 && SH.said < 1 && S.end - S.photo > 200000) { SH.said = 1; try { E.chatSys('⏳ 距離封測結束還有 3 分鐘。還沒到的冒險者，快到冒險紀念碑前集合！') } catch (_) { } }
+        if (rem > 0 && rem <= 60 && SH.said < 2) { SH.said = 2; try { E.chatSys('✦ 最後一分鐘——和身邊的夥伴一起倒數吧！') } catch (_) { } }
+        // 煙火：越接近結束越密；結束的那一刻連放
+        if (now > SH.next && rem > -45) { SH.next = now + (rem <= 0 ? 240 : rem <= 60 ? 480 : 1000) * (0.6 + Math.random() * 0.8); boom(W * (0.1 + Math.random() * 0.8), H * (0.1 + Math.random() * 0.3), rem <= 0) }
+        if (SH.fw.length) {
+            c.save(); c.globalCompositeOperation = 'lighter'
+            for (let i = SH.fw.length - 1; i >= 0; i--) { const q = SH.fw[i]; q.t += dt; if (q.t >= q.l) { SH.fw[i] = SH.fw[SH.fw.length - 1]; SH.fw.pop(); continue } q.vy += 90 * dt; q.vx *= 1 - 1.4 * dt; q.vy *= 1 - 1.4 * dt; q.x += q.vx * dt; q.y += q.vy * dt
+                c.globalAlpha = 1 - q.t / q.l; c.fillStyle = `hsl(${q.h},95%,66%)`; c.fillRect(q.x - 2, q.y - 2, 4, 4) }
+            c.restore()
+        }
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'
+        if (rem > 60) { // 上方的倒數牌
+            const m = Math.floor(rem / 60), s = Math.floor(rem % 60), txt = `封測結束倒數　${m}:${String(s).padStart(2, '0')}`, y = Math.min(150, H * 0.24)
+            c.font = `bold 18px ${E.FONT}`; const w = c.measureText(txt).width + 36
+            c.fillStyle = 'rgba(20,10,8,0.86)'; rr(c, W / 2 - w / 2, y - 19, w, 38, 8); c.fill(); c.strokeStyle = '#ffcf6a'; c.lineWidth = 2; c.stroke()
+            c.fillStyle = '#ffe2a0'; c.fillText(txt, W / 2, y + 1)
+        } else if (rem > 0) { // 最後 60 秒：大字；最後 10 秒每秒一聲
+            const n = Math.ceil(rem), f = rem - Math.floor(rem), big = n <= 10, px = Math.min(H * (big ? 0.26 : 0.17), big ? 150 : 96) * (big ? 1 + 0.25 * f : 1), y = H * 0.27
+            if (n !== SH.tick) { SH.tick = n; try { if (big) E.tone(n <= 3 ? 880 : 660, 0.14, 'square', 0.05); else if (n % 10 === 0) E.tone(520, 0.1, 'sine', 0.04) } catch (_) { } }
+            c.font = `bold 18px ${E.FONT}`; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText('封測結束倒數', W / 2, y - px * 0.62 - 6); c.fillStyle = '#ffe2a0'; c.fillText('封測結束倒數', W / 2, y - px * 0.62 - 6)
+            c.font = `bold ${px | 0}px ${E.FONT}`; c.lineWidth = Math.max(6, px * 0.09); c.strokeStyle = 'rgba(40,8,4,0.9)'; c.strokeText(String(n), W / 2, y); c.fillStyle = big ? '#ffcf6a' : '#fff3d0'; c.fillText(String(n), W / 2, y)
+        } else if (!SH.ended) { SH.ended = true; showEnd() }
+    }
+    function showEnd() {
+        if ($('#finEnd')) return
+        css(); close()
+        const el = document.createElement('div'); el.id = 'finEnd'
+        const nm = E.name()
+        el.innerHTML = `<div class="fe"><div class="fe1">O L D L A N D   S U R V I V O R S</div><div class="fe2">奧蘭德・冒險的起點</div><div class="fe3">—  刪檔封測　圓滿結束  —</div>`
+            + `<div class="fe4">感謝你${nm ? '，' + E.esc(nm) : ''}。</div><div class="fe5">${THANKS.join('<br>')}</div><div class="fe6">我們，正式開服再見。</div>`
+            + `<div class="febar"><button class="main" data-a="rec">我的冒險紀錄</button><button data-a="stay">留在村莊</button></div></div>`
+        el.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (!a) return; el.remove(); if (a.dataset.a === 'rec') open() })
+        document.body.appendChild(el); if (E.joyStop) E.joyStop()
+        try { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => E.tone(f, 0.5, 'triangle', 0.06), i * 180)); E.chatSys('✦ 刪檔封測圓滿結束。感謝每一位最初的冒險者——我們正式開服再見！') } catch (_) { }
+    }
+    // 測試玩家在 Beta 預覽整段演出（只在自己的畫面：15 秒集合、60 秒倒數、感謝畫面；不連線、不影響別人）
+    function demo() { close(); const t = srvNow(); SH.demo = { photo: t, end: t + 75000 }; setTimeout(() => { SH.demo = null }, 75000 + 50000) }
 
     // ───────────────────────── 未來預告（只有文字與插圖；內容與推出時間以正式公告為準） ─────────────────────────
     const PV = [
@@ -219,6 +281,19 @@ window.OL_FIN = (E) => {
 #fin .fpdots{display:flex}#fin .fpdots i{width:10px;height:10px;border-radius:50%;background:#5a4a2c;background-clip:padding-box;border:7px solid transparent;box-sizing:content-box;cursor:pointer}
 #fin .fpdots i.on{background-color:#ffcf6a}
 #fin .fpv .fnote{max-width:none}
+#finEnd{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,#2a1420cc,#04070ce6 70%);animation:finIn 1.6s ease both;text-align:center}
+@keyframes finIn{from{opacity:0}to{opacity:1}}
+#finEnd .fe{max-width:min(620px,92vw);padding:12px;color:#e9dfc6}
+#finEnd .fe1{font-size:12px;letter-spacing:2px;color:#cdbb8e}
+#finEnd .fe2{font-size:clamp(28px,6.4vw,52px);font-weight:bold;color:#ffcf6a;text-shadow:0 3px 0 #3a1a08,0 0 24px #ffb04066;margin-top:6px}
+#finEnd .fe3{font-size:clamp(15px,3vw,20px);margin-top:6px;color:#e9dfc6}
+#finEnd .fe4{font-size:clamp(20px,4.4vw,30px);font-weight:bold;color:#fff3d0;margin-top:22px;animation:finIn 1.2s 1.2s ease both}
+#finEnd .fe5{font-size:clamp(14px,2.9vw,17px);line-height:1.9;margin-top:10px;animation:finIn 1.2s 2.2s ease both}
+#finEnd .fe6{font-size:clamp(17px,3.6vw,24px);font-weight:bold;color:#ffe2a0;margin-top:16px;animation:finIn 1.2s 3.4s ease both}
+#finEnd .febar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px;animation:finIn .8s 4.6s ease both}
+#finEnd .febar button{min-width:140px;min-height:44px;padding:6px 16px;border:1px solid #d9b45a;border-radius:5px;background:#2a1a0e;color:#ffe2a0;font:inherit;font-weight:bold;font-size:15px;cursor:pointer}
+#finEnd .febar button.main{background:linear-gradient(#8a2a1a,#5a160e);border-color:#ffcf6a;color:#fff3d0}
+@media (max-height:420px){#finEnd .fe1{display:none}#finEnd .fe2{font-size:30px;margin-top:0}#finEnd .fe3{font-size:14px;margin-top:2px}#finEnd .fe4{font-size:20px;margin-top:8px}#finEnd .fe5{font-size:13px;line-height:1.5;margin-top:4px}#finEnd .fe6{font-size:17px;margin-top:6px}#finEnd .febar{margin-top:8px}#finEnd .febar button{min-height:40px}}
 #finZoom{position:fixed;inset:0;z-index:70;background:#000e;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center}
 #finZoom img{display:block;margin:0 auto;width:min(100%,1080px);height:auto}
 #finZoom .zx{position:fixed;right:10px;top:10px;width:44px;height:44px;border:1px solid #d9b45a;border-radius:6px;background:#14110d;color:#ffe2a0;font-size:18px;cursor:pointer}
@@ -252,7 +327,7 @@ window.OL_FIN = (E) => {
         let h = `<div class="wtitle"><span class="ftabs"><button data-a="tab" data-t="rec" class="${F.tab === 'rec' ? 'on' : ''}">我的紀錄</button><button data-a="tab" data-t="pv" class="${F.tab === 'pv' ? 'on' : ''}">未來預告</button></span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div>`
         if (F.tab === 'pv') h += pvHtml()
         else if (F.rec) {
-            h += `<div class="fbody"><div class="fcard" data-a="zoom" title="點一下放大"></div><div class="fside"><div class="fbar"><button class="main" data-a="save">保存紀念圖</button>${navigator.share ? '<button data-a="share">分享</button>' : ''}</div>`
+            h += `<div class="fbody"><div class="fcard" data-a="zoom" title="點一下放大"></div><div class="fside"><div class="fbar"><button class="main" data-a="save">保存紀念圖</button>${navigator.share ? '<button data-a="share">分享</button>' : ''}${F.info && F.info.demo ? '<button data-a="demo">預覽倒數演出（測試）</button>' : ''}</div>`
                 + `<div class="fnote">${F.final ? '點卡片可以放大。這是封測結束時保存的最終紀錄。' : '點卡片可以放大。封測結束時（12/27 22:00）會保存最終紀錄，之後仍然看得到。'}</div><div class="fmsg${F.msgOk ? ' ok' : ''}">${E.esc(F.msg)}</div></div></div>`
         } else h += `<div class="fwait">${F.busy ? '正在翻閱你的冒險紀錄……' : E.esc(F.why || WHY.net)}</div>`
         box.innerHTML = h
@@ -301,6 +376,7 @@ window.OL_FIN = (E) => {
         else if (k === 'save') saveImg()
         else if (k === 'share') shareImg()
         else if (k === 'zoom') zoom()
+        else if (k === 'demo') demo()
         else if (k === 'tab') tabGo(a.dataset.t)
         else if (k === 'pv') pvGo(F.pv + (+a.dataset.d))
         else if (k === 'pvi') pvGo(+a.dataset.i)
@@ -308,7 +384,7 @@ window.OL_FIN = (E) => {
     addEventListener('keydown', (e) => { if (F.w && F.tab === 'pv' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.stopPropagation(); e.preventDefault(); pvGo(F.pv + (e.key === 'ArrowRight' ? 1 : -1)) } else if (e.key === 'Escape' && F.w) { e.stopPropagation(); if ($('#finZoom')) zoomClose(); else close() } }, true)
 
     return {
-        F, STELE, active, ready, poll, town, townTick, townList, townFx, townMark, collide, open, close, isOpen, apply, tiles, mark, cardDraw,
+        F, STELE, active, ready, poll, town, townTick, townList, townFx, townMark, collide, open, close, isOpen, apply, tiles, mark, cardDraw, SH, demo, showEnd,
         poi: (p) => { POI = p }, act: () => '✦ 冒險紀念碑：冒險紀錄・未來預告'
     }
 }

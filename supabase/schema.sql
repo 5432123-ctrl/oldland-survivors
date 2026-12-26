@@ -16358,9 +16358,35 @@ begin
     select * into me from public.profiles where id = uid;
     if not found or me.banned or not coalesce(public._aw_on(me.role, fc), false) then return jsonb_build_object('ok', true, 'on', false); end if;
     return jsonb_build_object('ok', true, 'on', true, 'now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
-        'frz', coalesce(fc -> 'frz' ->> ev, '') <> '', 'sch', fc -> 'sch' -> ev);
+        'frz', coalesce(fc -> 'frz' ->> ev, '') <> '', 'sch', fc -> 'sch' -> ev,
+        'demo', ev = 'beta' and me.role in ('tester', 'gm')); -- 測試玩家在 Beta 可以預覽倒數演出（只在自己的畫面）
 end $$;
-revoke execute on function public._cbt_rec_build(uuid, text), public._cbt_rec_freeze(text, text, integer), public.cbt_record(), public.fin_info() from public, anon, authenticated;
+
+-- 最終夜的時程（只給 SQL Editor）：設定之後，城鎮裡的玩家 60 秒內開始看到集合邀請與倒數；只是畫面演出，不關服、不動任何資料。
+--   要在最後一場活動結算與發獎都確認完成之後才設定（順序見 AI自我開發/封測結束/封測最終夜流程）。
+--   select public._fin_sch('prod', '2026-12-27 22:00+08');      -- 22:00 結束，結束前 5 分鐘開始邀請集合
+--   select public._fin_sch('prod', '2026-12-27 22:10+08', 5);   -- 延後（直接重設）
+--   select public._fin_sch('prod', null);                        -- 取消
+create or replace function public._fin_sch(p_env text, p_end timestamptz, p_photo_min integer default 5) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    v jsonb;
+begin
+    if p_env not in ('prod', 'beta') then raise exception 'env' using errcode = '22023'; end if;
+    if p_end is not null and (p_end < now() - interval '1 minute' or p_end > now() + interval '3 days') then raise exception '結束時間要在現在到三天內（記得帶時區，例如 2026-12-27 22:00+08）' using errcode = '22023'; end if;
+    if p_end is null then
+        update public.game_config g set v = g.v #- array['sch', p_env], updated_at = now() where g.k = 'fin';
+    else
+        update public.game_config g set v = jsonb_set(g.v, '{sch}', coalesce(g.v -> 'sch', '{}'::jsonb) || jsonb_build_object(p_env, jsonb_build_object(
+            'photo', floor(extract(epoch from p_end - make_interval(mins => least(greatest(coalesce(p_photo_min, 5), 1), 60))) * 1000)::bigint,
+            'end', floor(extract(epoch from p_end) * 1000)::bigint))), updated_at = now() where g.k = 'fin';
+    end if;
+    select g.v into v from public.game_config g where g.k = 'fin';
+    if v is null then raise exception '還沒有 fin 設定（先套 patch-fin.sql）' using errcode = '22023'; end if;
+    insert into public.audit_log (actor, action, target, detail) values (null, 'fin_sch', null, jsonb_build_object('env', p_env, 'end', p_end));
+    return jsonb_build_object('ok', true, 'env', p_env, 'sch', v -> 'sch' -> p_env, 'now', now());
+end $$;
+revoke execute on function public._cbt_rec_build(uuid, text), public._cbt_rec_freeze(text, text, integer), public._fin_sch(text, timestamptz, integer), public.cbt_record(), public.fin_info() from public, anon, authenticated;
 grant execute on function public.fin_info() to authenticated;
 grant execute on function public.cbt_record() to authenticated;
 -- @fin-end

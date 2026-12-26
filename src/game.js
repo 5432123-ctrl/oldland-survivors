@@ -16121,7 +16121,7 @@ function enterTown(fromBattle) {
     if (WBOSS) WBOSS.town()
     if (RV) RV.town() // 死亡復活：在城鎮讀一次這一站的規則（戰鬥中不讀）
     if (PVP) PVP.town() // 競技場與稱號：進城讀一次開放狀態與自己佩戴的稱號（戰鬥中不讀）
-    if (FIN) FIN.town() // 封測收尾：進城讀一次開放狀態（之後每 5 分鐘；戰鬥中不讀）
+    if (FIN) FIN.town() // 封測收尾：進城讀一次開放狀態（之後每 60 秒；戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(true); v101Hud(); setTimeout(runRecover, 1500); refTry()
@@ -16780,7 +16780,7 @@ function renderTown() {
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
     }
-    if (FIN) FIN.townMark(sx, sy, p.at) // 還沒看過自己的紀錄：碑頂的提示
+    if (FIN) FIN.townMark(sx, sy, p.at) // 還沒看過自己的紀錄：碑頂的提示；最終夜的倒數與煙火
     if (XMAS) XMAS.townText(sx, sy) // 聖誕樹旁的進度牌
     if (STALL.on) stallTags(drawList, sx, sy)
     for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7 && o.k !== 8) {
@@ -23122,12 +23122,12 @@ if (window.OL_XMAS) try {
 } catch (e) { console.warn('xmas', e); XMAS = null }
 // 封測收尾「奧蘭德・冒險的起點」（src/fin.js）：冒險紀念碑、個人封測冒險紀錄。沒載到這支＝所有掛鉤都不動作
 if (window.OL_FIN) try {
-    FIN = window.OL_FIN({ ctx, RARITY, ITEMS, CLASSES, IMG, FONT, tfq: (f) => (LCFG.items['tc_' + f] || {}).q | 0, town: T, fetchImg, aurl, webpReady, tone, advMark, gearToast, hideTip, joyStop, esc: fgEsc, noFn,
+    FIN = window.OL_FIN({ ctx, RARITY, ITEMS, CLASSES, IMG, FONT, tfq: (f) => (LCFG.items['tc_' + f] || {}).q | 0, town: T, fetchImg, aurl, webpReady, tone, advMark, gearToast, hideTip, joyStop, esc: fgEsc, noFn, banner, chatSys: (t) => chatLine('sys', '', t), name: () => ACCT.name || '',
         scnGlow: (x, y, r, c, a) => scnGlow(x, y, r, r * 1.5, c, a),
         // 紀念卡上的角色：自己目前的造型與配色、面向正面的站姿（圖集還沒載好回 false，載好後再畫一次）
         heroTo: (c, cls, x, y, m) => { const spr = cls && CLASSES[cls] ? CLASSES[cls].spr : mySpr(), d = SPR[spr]; if (!d) return true; const k = d.split ? spr + '_idle' : spr; if (!atlOk(k)) { want(heroG(spr)); return false } let ok = false; DYEC = cls ? 0 : dyeMine(); try { ok = blit(c, k, sprIdx(spr, 'idle', 0, 0), x - d.ax * d.s * m, y - d.ay * d.s * m, d.s * m) } finally { DYEC = 0 } return ok },
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
-        get state() { return state }, get save() { return save } })
+        get state() { return state }, get save() { return save }, get W() { return W }, get H() { return H } })
     FIN.poi(POI.find((q) => q.id === 'stele'))
     window.__game.FIN = FIN
 } catch (e) { console.warn('fin', e); FIN = null }

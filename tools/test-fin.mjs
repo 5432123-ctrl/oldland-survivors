@@ -39,6 +39,13 @@ r = await call(T, 'fin_info', {}, BETA); ok(r.ok && r.on === true && r.frz === f
 await db.query(`update public.game_config set v = jsonb_set(v, '{sch}', '{"beta":{"end":123}}') where k = 'fin'`)
 r = await call(T, 'fin_info', {}, BETA); ok(r.sch && r.sch.end === 123, 'fin_info：時程原樣帶出（只帶這一站的）', r)
 r = await call(null, 'fin_info'); ok(r._err, 'fin_info：未登入不能呼叫', r)
+ok(r !== null && (await call(T, 'fin_info', {}, BETA)).demo === true && (await call(A, 'fin_info', {}, BETA)).demo === undefined, 'fin_info：只有 Beta 的測試玩家能預覽演出')
+{ const z = (await q1(`select public._fin_sch('beta', now() + interval '10 minutes') r`)).r, i = await call(T, 'fin_info', {}, BETA)
+  ok(z.ok && i.sch && i.sch.end - i.sch.photo === 300000 && Math.abs(i.sch.end - Date.now() - 600000) < 30000, '_fin_sch：設定時程（結束前 5 分鐘集合）', i.sch)
+  ok(!(await q1(`select v from public.game_config where k = 'fin'`)).v.sch.prod, '_fin_sch：只設定這一站')
+  await db.query(`select public._fin_sch('beta', null)`); ok((await call(T, 'fin_info', {}, BETA)).sch === null, '_fin_sch：取消')
+  let e2 = null; try { await db.query(`select public._fin_sch('prod', now() - interval '1 hour')`) } catch (x) { e2 = x }; ok(!!e2, '_fin_sch：過去的時間拒絕')
+  r = await call(A, '_fin_sch', { p_env: 'prod', p_end: new Date().toISOString() }); ok(r._err, '玩家不能呼叫 _fin_sch', r) }
 await db.query(`update public.game_config set v = v - 'sch' where k = 'fin'`)
 for (const f of ['_cbt_rec_build', '_cbt_rec_freeze']) { r = await call(A, f, {}); ok(r._err, '玩家不能呼叫 ' + f, r) }
 await setFin({ on: { prod: 'all', beta: 'tester' }, ttl: 60 })
