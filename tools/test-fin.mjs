@@ -125,6 +125,8 @@ await db.query(`update public.play_day set runs = 0 where user_id = $1`, [u])
 r = await call(A, 'cbt_record'); ok(r.ok && r.final === true && r.rec.play.runs === 115, '凍結後：回傳最終紀錄、不再重算', r)
 r = await call(N, 'cbt_record'); ok(!r.ok && r.reason === 'none', '凍結時沒有紀錄的帳號：之後也不產生', r)
 // ── 資料重置之後紀錄還在
+{ let e3 = null; try { await db.query(`select public._season_reset('RESET EPOCH 1')`) } catch (z) { e3 = z }; ok(e3 && /_cbt_roster_freeze/.test(e3.message), '資格名單還沒凍結：重置被擋下') }
+const rf = (await q1(`select public._cbt_roster_freeze('2026-12-16', 'FREEZE CBT') r`)).r; ok(rf && rf.ok !== false, '凍結封測獎勵資格名單', rf)
 const rs = (await q1(`select public._season_reset('RESET EPOCH 1') r`)).r; ok(rs.ok, '資料重置成功', rs)
 ok((await q1(`select count(*)::int n from public.saves`)).n === 0 && (await q1(`select count(*)::int n from public.cbt_rec where final`)).n === 3, '重置後：存檔清空、最終紀錄 3 筆都在')
 r = await call(A, 'cbt_record'); ok(r.ok && r.final && r.rec.name === A.name && r.rec.play.runs === 115 && r.rec.enh[0] === 13, '重置後：玩家仍然讀得到封測紀錄（名字也在）', r)
