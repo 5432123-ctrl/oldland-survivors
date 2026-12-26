@@ -3266,7 +3266,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.10' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.11' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3767,6 +3767,7 @@ function beamPreview() {
 let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立（它需要的函式都定義好之後）
 let HUNTLP = null // 自動狩獵低耗能模式與背景續打（src/huntlp.js）
 let PVP = null // 競技場與稱號收藏（src/pvp.js）：同樣在這支的最後面才建立；沒載到＝村莊沒有競技場管理員
+let FIN = null // 封測收尾「奧蘭德・冒險的起點」（src/fin.js，2026-12-26 Beta）：冒險紀念碑與個人封測冒險紀錄；沒開放時所有掛鉤都不動作
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
 let G = null, state = 'menu', loaded = false
@@ -12801,13 +12802,15 @@ const POI = [
     { id: 'mirror', x: MIRROR_X, y: MIRROR_Y + 4, r: 62, lx: MIRROR_X, ly: MIRROR_Y - 100, tag: '千里魔鏡', act: '👁 千里魔鏡：出征情報・觀戰', fn: () => openMirror() },
     ...NPCS,
     // 聖誕活動：中央的聖誕樹（取代水池的圖；活動關閉時這一項不存在）。走近可以捐贈，和找聖誕老人一樣
-    { id: 'xtree', x: 950, y: 596, r: 128, on: () => !!XMAS && XMAS.ready(), get act() { return XMAS ? XMAS.treeAct() : '' }, fn: () => XMAS.open('give') }
+    { id: 'xtree', x: 950, y: 596, r: 128, on: () => !!XMAS && XMAS.ready(), get act() { return XMAS ? XMAS.treeAct() : '' }, fn: () => XMAS.open('give') },
+    // 封測收尾：出生點南邊的冒險紀念碑（沒開放時這一項不存在；標籤用 getter，關閉時不畫）
+    { id: 'stele', x: 950, y: 872, r: 74, lx: 950, ly: 728, on: () => !!FIN && FIN.ready(), get tag() { return FIN && FIN.ready() ? '冒險紀念碑' : '' }, get act() { return FIN ? FIN.act() : '' }, fn: () => FIN.open() }
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, blT: 0, blx: 0, bly: 0 }, near: null, hudAcc: 0, greeted: false }
 const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
 const RAID_SAY = ['一個人砍不倒的王，就找夥伴一起砍。', '哥布林王的首級，懸賞還掛著呢。', '湊齊人手再來找我，討伐團不收獨行俠。', '別只顧著揮劍——聽隊友的，看地上的記號。']
 const CV = { on: false, n: '', d: null, err: '', cache: new Map(), g: '', tapT: -1e9, tipHome: null } // 查看其他勇者（角色資訊）：見下面「查看其他勇者」
-const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (PVP && PVP.busy())
+const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (FIN && FIN.isOpen()) || (PVP && PVP.busy())
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -16118,6 +16121,7 @@ function enterTown(fromBattle) {
     if (WBOSS) WBOSS.town()
     if (RV) RV.town() // 死亡復活：在城鎮讀一次這一站的規則（戰鬥中不讀）
     if (PVP) PVP.town() // 競技場與稱號：進城讀一次開放狀態與自己佩戴的稱號（戰鬥中不讀）
+    if (FIN) FIN.town() // 封測收尾：進城讀一次開放狀態（之後每 60 秒；戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(true); v101Hud(); setTimeout(runRecover, 1500); refTry()
@@ -16184,12 +16188,14 @@ function townCollide(p) {
     for (const o of TOWN_OBJ) if (o.t.r) townPush(p, o.x, o.y, o.t.r)
     for (const a of ARCH_POSTS) townPush(p, a[0], a[1], 10)
     if (wenOn()) townPush(p, WEN.x, WEN.y, 6)
+    if (FIN) FIN.collide(p, townPush)
     for (const n of NPCS) if (npcOn(n)) townPush(p, n.x, n.y, 6)
     if (STALL.on) for (const o of STALL.rows) if (Math.abs(p.x - o.x) <= 130 && Math.abs(p.y - o.y) <= 130) townPush(p, o.x, o.y, STALL_R)
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
 }
 function updateTown(dt) {
     if (XMAS) XMAS.townTick(dt)
+    if (FIN) FIN.townTick()
     if (WBOSS) WBOSS.townTick(dt)
     heroGc(performance.now())
     const p = T.p; p.at += dt; if (p.sayT > 0) p.sayT -= dt
@@ -16701,6 +16707,7 @@ function renderTown() {
     for (const o of NET.others.values()) { if (o.st || o.name === undefined || o.x < L - 60 || o.x > L + vw + 60 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue; drawList.push(o) }
     p.k = 0; drawList.push(p)
     townSouls(drawList, L, Tp, vw, vh)
+    if (FIN) FIN.townList(drawList, L, Tp, vw, vh) // 冒險紀念碑（和其他場景物件一起依 y 排序）
     if (XMAS) XMAS.townList(drawList, L, Tp, vw, vh) // 聖誕裝飾小物、自己與別人的寵物
     const awFast = setOf().q === 'fast'; if (!awFast) awShowFlush()
     dyeShowFlush(); dyeTownTick()
@@ -16754,6 +16761,7 @@ function renderTown() {
     if (SCN.on && DN.day > 0 && !XR) scnFlies(L, Tp, vw, vh, st) // 雪地裡沒有蝴蝶
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
     if (XMAS) XMAS.townFx(L, Tp, vw, vh, performance.now() / 1000) // 聖誕樹的燈串與星光、長大的演出、飄雪
+    if (FIN) FIN.townFx(performance.now() / 1000) // 紀念碑銘文的微光
     if (WBOSS) WBOSS.townDraw(L, Tp, vw, vh, performance.now() / 1000) // 血月降臨的預告：天色、血月、裂隙
     if (SHRINE.o) { shrineFx(SHRINE.o, st); SHRINE.o = null }
     if (VSE.length) townSoulEmit()
@@ -16772,6 +16780,7 @@ function renderTown() {
         ctx.strokeStyle = '#d9b45a'; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffe2a0'; ctx.fillText(q.tag, x, y)
     }
+    if (FIN) FIN.townMark(sx, sy, p.at) // 還沒看過自己的紀錄：碑頂的提示；最終夜的倒數與煙火
     if (XMAS) XMAS.townText(sx, sy) // 聖誕樹旁的進度牌
     if (STALL.on) stallTags(drawList, sx, sy)
     for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7 && o.k !== 8) {
@@ -23111,6 +23120,17 @@ if (window.OL_XMAS) try {
         get state() { return state }, get bgmNow() { return bgmNow }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get ZOOM() { return ZOOM }, get G() { return G }, get save() { return save } })
     window.__game.XMAS = XMAS
 } catch (e) { console.warn('xmas', e); XMAS = null }
+// 封測收尾「奧蘭德・冒險的起點」（src/fin.js）：冒險紀念碑、個人封測冒險紀錄。沒載到這支＝所有掛鉤都不動作
+if (window.OL_FIN) try {
+    FIN = window.OL_FIN({ ctx, RARITY, ITEMS, CLASSES, IMG, FONT, tfq: (f) => (LCFG.items['tc_' + f] || {}).q | 0, town: T, fetchImg, aurl, webpReady, tone, advMark, gearToast, hideTip, joyStop, esc: fgEsc, noFn, banner, chatSys: (t) => chatLine('sys', '', t), name: () => ACCT.name || '',
+        scnGlow: (x, y, r, c, a) => scnGlow(x, y, r, r * 1.5, c, a),
+        // 紀念卡上的角色：自己目前的造型與配色、面向正面的站姿（圖集還沒載好回 false，載好後再畫一次）
+        heroTo: (c, cls, x, y, m) => { const spr = cls && CLASSES[cls] ? CLASSES[cls].spr : mySpr(), d = SPR[spr]; if (!d) return true; const k = d.split ? spr + '_idle' : spr; if (!atlOk(k)) { want(heroG(spr)); return false } let ok = false; DYEC = cls ? 0 : dyeMine(); try { ok = blit(c, k, sprIdx(spr, 'idle', 0, 0), x - d.ax * d.s * m, y - d.ay * d.s * m, d.s * m) } finally { DYEC = 0 } return ok },
+        rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
+        get state() { return state }, get save() { return save }, get W() { return W }, get H() { return H } })
+    FIN.poi(POI.find((q) => q.id === 'stele'))
+    window.__game.FIN = FIN
+} catch (e) { console.warn('fin', e); FIN = null }
 // 競技場的技能特效橋接：競技場不重畫一套特效，而是把副本用的特效物件（G.fx／G.shots）、特效圖頁、繪製分層與音效原封不動拿來用。
 //   做法：競技場有自己的「舞台」（和 G 同形狀的小物件）；產生或繪製特效時暫時把 G 換成舞台、做完立刻換回來（PVPFX.use）。
 //   舞台上的特效全部標 mir（只畫、不結算）：競技場的傷害與判定只在 src/pvpcore.js，這裡不會碰到任何副本的戰鬥狀態。

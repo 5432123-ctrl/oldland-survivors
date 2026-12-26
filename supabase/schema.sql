@@ -2494,55 +2494,102 @@ begin
     return coalesce((v #>> '{}')::integer, 1);
 end $$;
 
--- 備份：把會被重置清掉的資料表整份存進 backup.season_snapshot。回傳 { snap, ep, counts }
+-- 重置的範圍（2026-12-24 改寫，T-CBT-END）：public 的每一張資料表都要明確歸類成「清除」或「保留」。
+--   * 有任何資料表沒歸類（新功能加了表卻沒有來這裡登記），備份與重置都會直接報錯、什麼都不動——避免新功能的玩家資料在刪檔後殘留。
+--   * 清除＝玩家的遊戲資料與由它衍生的紀錄（角色、資產、養成、排名、社交關係、活動、場次、遊戲紀錄）。
+--   * 保留＝帳號識別（profiles，只清角色名稱）、權限與處分、營運設定與營運紀錄、每日登入紀錄、封測獎勵資格名單（cbt_roster）、個人封測冒險紀錄（cbt_rec）。
+--   * 清除前整份存進 backup.season_snapshot（可查詢）；另外重置前一定要先在 VPS 做完整的 pg_dump 備份（作業流程見 AI自我開發/封測結束/）。
+create or replace function public._season_scope() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    wipe text[] := array[
+        -- 角色與資產
+        'saves', 'save_backups', 'mails', 'stall_sales', 'stall_items', 'stalls', 'soul_bank', 'soul_tdia', 'tf_unlocks', 'awaken_state', 'awaken_log',
+        'dyes', 'title_owned', 'title_worn', 'pets', 'pet_use', 'hunt_acct', 'hunt_day', 'hunt_runs', 'nbpack_credit', 'nbpack_log', 'quest_log', 'job_reach',
+        'wb_tchest', 'wb_memo', 'xmas_acct', 'xmas_tree', 'xmas_boss_log', 'xmas_rank_state', 'xmas_rank_final', 'soul_pity', 'legend_events', 'recall_comps', 'recall_items', 'recall_cases',
+        -- 場次、紀錄、排名
+        'runs', 'run_firsts', 'clear_records', 'dg_sfirst', 'rank_board', 'rank_hist', 'rank_rec', 'rank_meta', 'job_rank', 'job_rank_meta',
+        'raid_invites', 'raid_members', 'raid_rooms', 'raid_week', 'wb_joins', 'wb_rewards', 'wb_events', 'world_bc',
+        'pvp_replays', 'pvp_battles', 'pvp_day', 'pvp_wk', 'pvp_ladder', 'pvp_week_rw', 'pvp_weeks',
+        -- 社交關係與連線狀態
+        'friends', 'friend_reqs', 'friend_rl', 'peek_rl', 'pvp_rl', 'play_seats', 'handoffs', 'voice_rooms',
+        -- 由遊戲資料衍生的紀錄（留著會和新世代的資產對不上；分析用的完整內容在備份裡）
+        'asset_log', 'asset_flags', 'save_anoms', 'bless_log', 'tf_log', 'soul_ops', 'soul_retire_log', 'title_log', 'mcard_log', 'xmas_log', 'wb_chest_log',
+        'run_obs', 'play_day', 'econ_daily', 'econ_snap'];
+    keep text[] := array[
+        'profiles', 'role_grants', 'chat_bans', 'voice_bans', 'voice_ids', 'voice_reports', 'chat_keys', 'bug_reports', 'bug_shots', 'banned_words',
+        'game_config', 'config_log', 'audit_log', 'mail_batches', 'restarts', 'ops_backups', 'ops_events', 'ops_keys', 'pvp_keys', 'wb_keys', 'enh_items',
+        'seen_day', 'cbt_roster', 'cbt_rec']; -- cbt_rec：個人封測冒險紀錄的最終版（T-FIN），刪檔後玩家仍然看得到
+    al text[];
+begin
+    select coalesce(array_agg(c.relname::text order by c.relname), '{}') into al from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relkind in ('r', 'p');
+    return jsonb_build_object('wipe', to_jsonb(wipe), 'keep', to_jsonb(keep),
+        'unknown', (select coalesce(jsonb_agg(x), '[]'::jsonb) from unnest(al) x where x <> all (wipe) and x <> all (keep) and x not like 'bak\_%'), -- bak_ 開頭＝歷次發布留下的備份表，一律保留
+        'gone', (select coalesce(jsonb_agg(x), '[]'::jsonb) from unnest(wipe || keep) x where x <> all (al)),
+        'both', (select coalesce(jsonb_agg(x), '[]'::jsonb) from unnest(wipe) x where x = any (keep)));
+end $$;
+
+-- 備份：把會被重置清掉的資料表（加上 profiles）整份存進 backup.season_snapshot。回傳 { snap, ep, counts }
 create or replace function public._season_backup(p_note text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     sn bigint := nextval('backup.season_snap_seq');
     ep integer := public._epoch(false);
+    sc jsonb := public._season_scope();
     t  text;
     n  integer;
     cnt jsonb := '{}'::jsonb;
 begin
-    foreach t in array array['profiles', 'saves', 'save_backups', 'runs', 'run_firsts', 'clear_records', 'mails'] loop
+    if jsonb_array_length(sc -> 'unknown') > 0 or jsonb_array_length(sc -> 'both') > 0 then
+        raise exception '重置範圍沒有涵蓋所有資料表：沒歸類 %、重複歸類 %（到 _season_scope 登記）', sc -> 'unknown', sc -> 'both';
+    end if;
+    for t in select x from jsonb_array_elements_text((sc -> 'wipe') || '["profiles"]'::jsonb) x where x not in (select jsonb_array_elements_text(sc -> 'gone')) loop
         execute format('insert into backup.season_snapshot (snap, ep, note, tbl, row) select $1, $2, $3, %L, to_jsonb(x) from public.%I x', t, t) using sn, ep, p_note;
         get diagnostics n = row_count;
-        cnt := cnt || jsonb_build_object(t, n);
+        if n > 0 or t in ('profiles', 'saves', 'save_backups', 'runs', 'run_firsts', 'clear_records', 'mails') then cnt := cnt || jsonb_build_object(t, n); end if;
     end loop;
     return jsonb_build_object('snap', sn, 'ep', ep, 'counts', cnt);
 end $$;
 
 -- 正式重置。p_confirm 必須是 'RESET EPOCH <目前世代>'（例如 'RESET EPOCH 1'），避免誤執行。
--- 同一個交易裡：鎖住世代 → 備份 → 清除 → 世代 +1 → 寫營運紀錄。任何一步失敗都會整個復原。回傳 { ok, from, to, snap, counts }
+-- 同一個交易裡：鎖住世代 → 檢查範圍 → 備份 → 清除 → 世代 +1 → 寫營運紀錄。任何一步失敗都會整個復原。回傳 { ok, from, to, snap, counts, left }
+-- 有封測獎勵資格名單這張表、名單卻是空的（還沒凍結）就拒絕：名單要用的寵物與登入資料，重置後就查不到了。
 create or replace function public._season_reset(p_confirm text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     ep  integer;
     bk  jsonb;
+    sc  jsonb;
+    lst text;
+    lf  jsonb := '{}'::jsonb;
+    t   text;
+    n   bigint;
 begin
     ep := public._epoch(false);
     perform 1 from public.game_config where k = 'epoch' for update; -- 先鎖住：重置期間送來的存檔會等到重置完成，再被新世代拒收
     if p_confirm is distinct from 'RESET EPOCH ' || ep then
         raise exception '確認字串不符：請輸入 RESET EPOCH %', ep using errcode = '22023';
     end if;
-    bk := public._season_backup('season reset ' || ep || ' -> ' || (ep + 1));
-    delete from public.mails; -- 舊世代的郵件與附件不帶進新角色（發送紀錄 mail_batches 保留）
-    delete from public.stall_sales where true;
-    delete from public.stall_items where true; -- 擺攤：保管中的商品與攤位也屬於舊世代
-    delete from public.stalls where true;
-    delete from public.clear_records;
-    delete from public.run_firsts;
-    delete from public.runs;
-    delete from public.save_backups;
-    delete from public.saves;
-    update public.profiles set name = null, force_used = false;
+    if to_regclass('public.cbt_roster') is not null and exists (select 1 from public.pets) and not exists (select 1 from public.cbt_roster) then
+        raise exception '封測獎勵資格名單還沒凍結：先執行 _cbt_roster_freeze';
+    end if;
+    bk := public._season_backup('season reset ' || ep || ' -> ' || (ep + 1)); -- 範圍有沒歸類的資料表會在這裡報錯
+    sc := public._season_scope();
+    select string_agg(format('public.%I', x), ', ') into lst from jsonb_array_elements_text(sc -> 'wipe') x where x not in (select jsonb_array_elements_text(sc -> 'gone'));
+    execute 'truncate table ' || lst; -- 一次清完：保留的資料表如果有外鍵指向被清除的表，這裡會報錯、整個復原
+    update public.profiles set name = null, force_used = false where true;
     update public.game_config set v = to_jsonb(ep + 1), updated_at = now() where k = 'epoch';
-    insert into public.audit_log (actor, action, target, detail) values (null, 'season_reset', null, jsonb_build_object('from', ep, 'to', ep + 1, 'snap', bk -> 'snap', 'counts', bk -> 'counts'));
-    return jsonb_build_object('ok', true, 'from', ep, 'to', ep + 1, 'snap', bk -> 'snap', 'counts', bk -> 'counts');
+    for t in select x from jsonb_array_elements_text(sc -> 'wipe') x where x not in (select jsonb_array_elements_text(sc -> 'gone')) loop -- 清完再數一次，回報給執行的人核對
+        execute format('select count(*) from public.%I', t) into n;
+        if n > 0 then lf := lf || jsonb_build_object(t, n); end if;
+    end loop;
+    insert into public.audit_log (actor, action, target, detail) values (null, 'season_reset', null, jsonb_build_object('from', ep, 'to', ep + 1, 'snap', bk -> 'snap', 'counts', bk -> 'counts', 'left', lf));
+    return jsonb_build_object('ok', true, 'from', ep, 'to', ep + 1, 'snap', bk -> 'snap', 'counts', bk -> 'counts', 'left', lf);
 end $$;
 
 -- 只給 SQL Editor（postgres）用：玩家、GM 都不能從遊戲呼叫
-revoke execute on function public._epoch(boolean), public._season_backup(text), public._season_reset(text) from public, anon, authenticated;
+revoke execute on function public._epoch(boolean), public._season_scope(), public._season_backup(text), public._season_reset(text) from public, anon, authenticated;
 
 -- ───────────────────────── 第一位 GM ─────────────────────────
 -- 第一位 GM 沒有人可以替他授權，要在 SQL Editor 手動執行一次：
@@ -16162,3 +16209,336 @@ end $$;
 revoke execute on function public.gear_lock(integer, boolean, integer) from public, anon, authenticated;
 grant execute on function public.gear_lock(integer, boolean, integer) to authenticated;
 -- @lock-end
+
+-- @fin-begin
+-- ───────────────────────── 奧蘭德・冒險的起點（封測收尾，T-FIN，2026-12-26 Beta） ─────────────────────────
+-- 一、個人封測冒險紀錄：把這個帳號在這一站留下的真實紀錄整理成一份（只讀既有的資料表，不新增任何戰鬥中的寫入）。
+--   * 開關：game_config 'fin'.on = { prod, beta }（all／tester／off）；沒有這一列＝關閉。'fin'.ttl＝同一個帳號多久重算一次（秒，預設 60）。
+--   * cbt_record()：玩家只讀得到自己的。算好的結果存在 cbt_rec（每個帳號每一站一列），ttl 之內再開只回傳存好的那一份——所以一個帳號每分鐘最多重算一次。
+--   * 刪檔前保留最終紀錄：_cbt_rec_freeze('FREEZE RECORD') 替這一站每一個留下紀錄的帳號算最後一次並標成 final（分批，回傳 done:false 就再執行一次），全部完成時把 'fin'.frz.<站別> 寫成凍結時間。
+--     凍結之後 cbt_record() 只回傳凍結的那一份，不再重算——資料重置（_season_reset）清掉存檔與戰鬥紀錄之後，玩家仍然看得到自己的封測紀錄。
+--     cbt_rec 不在 _season_reset 清除的清單裡；封測結束分支（cbt-end）的 _season_scope 要把 cbt_rec 歸類成「保留」（那一版沒歸類的表會讓重置直接報錯，不會靜靜清掉）。
+--   * 沒有的資料不補：戰場內的角色等級沒有記在伺服器，所以紀錄裡只有 JOB 等級；強化紀錄以「目前持有的裝備」與資產履歷的成功紀錄取較大值。
+--   * 不涉資產：不發任何東西、不改存檔；唯一的寫入是 cbt_rec。
+insert into public.game_config (k, v) values ('fin', jsonb_build_object('on', jsonb_build_object('prod', 'off', 'beta', 'tester'), 'ttl', 60)) on conflict (k) do nothing;
+create table if not exists public.cbt_rec (
+    user_id uuid not null references auth.users (id) on delete cascade,
+    env     text not null check (env in ('prod', 'beta')),
+    data    jsonb not null,
+    at      timestamptz not null default now(),
+    final   boolean not null default false,
+    primary key (user_id, env)
+);
+alter table public.cbt_rec enable row level security;
+revoke all on table public.cbt_rec from public, anon, authenticated;
+
+-- 算一份紀錄（不寫入）。沒有帳號、或這一站什麼都沒留下（沒有存檔也沒有任何一場戰鬥）＝null
+create or replace function public._cbt_rec_build(p_uid uuid, p_env text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    p   public.profiles;
+    d   jsonb;
+    lc  jsonb := (select g.v from public.game_config g where g.k = 'loot');
+    c   jsonb := coalesce(public._cfg(), lc);
+    j   jsonb;
+    cl  text;
+    jb  jsonb := '{}'::jsonb;
+    jk  text;
+    jr  jsonb;
+    x   jsonb;
+    st  jsonb;
+    mx  integer;
+    top jsonb := null;
+    pl  jsonb;
+    hu  jsonb;
+    eh  jsonb := null;
+    le  jsonb;
+    gk  jsonb;
+begin
+    select * into p from public.profiles where id = p_uid;
+    if not found then return null; end if;
+    select s.data into d from public.saves s where s.user_id = p_uid;
+    if jsonb_typeof(d) is distinct from 'object' then d := null; end if;
+    select jsonb_build_object('runs', coalesce(sum(t.runs), 0), 'wins', coalesce(sum(t.wins), 0), 'secs', coalesce(sum(t.play_s), 0), 'kills', coalesce(sum(t.kills), 0), 'days', count(*))
+        into pl from public.play_day t where t.user_id = p_uid and t.env = p_env;
+    if d is null and (pl ->> 'runs')::numeric = 0 then return null; end if;
+    d := coalesce(d, '{}'::jsonb);
+    j := coalesce(c -> 'job', lc -> 'job');
+    cl := case when coalesce(d ->> 'cls', '') ~ '^[a-z_]{1,16}$' then d ->> 'cls' else 'knight' end;
+    -- JOB：玩過的職業（等級 > 1 或目前的職業）{ 職業: [等級, 滿級 1/0, 轉職階段] }；top＝階段最高、其次等級最高的那一個
+    if j is not null and jsonb_typeof(d -> 'job') = 'object' then
+        for jk, jr in select t.k, t.x from jsonb_each(d -> 'job') t(k, x) order by t.k loop
+            continue when not coalesce(j -> 'nodes' ? jk, false) or jsonb_typeof(jr) <> 'object';
+            x := public._job_lvxp(jr, public._job_j(j, jk));
+            continue when (x ->> 'lv')::integer <= 1 and jk <> cl;
+            st := public._job_stage(j, jk);
+            mx := coalesce((public._job_j(j, jk) ->> 'max')::integer, 50);
+            jb := jb || jsonb_build_object(jk, jsonb_build_array((x ->> 'lv')::integer, case when (x ->> 'lv')::integer >= mx then 1 else 0 end, (st ->> 's')::integer));
+            if top is null or (st ->> 's')::integer > (top ->> 2)::integer or ((st ->> 's')::integer = (top ->> 2)::integer and (x ->> 'lv')::integer > (top ->> 1)::integer) then
+                top := jsonb_build_array(jk, (x ->> 'lv')::integer, (st ->> 's')::integer);
+            end if;
+        end loop;
+    end if;
+    select jsonb_build_object('secs', coalesce(sum(t.used_s + t.card_s), 0), 'runs', coalesce(sum(t.runs), 0)) into hu from public.hunt_day t where t.user_id = p_uid and t.env = p_env;
+    -- 最高強化：目前持有的裝備（背包、身上、暫存箱、倉庫）與資產履歷的強化成功紀錄，取較大的那一個 [等級, 道具]
+    gk := public._gear_keys(c);
+    select jsonb_build_array(z.e, z.k) into eh from (
+        select least(floor((l.x ->> 'e')::numeric)::integer, 15) as e, l.x ->> 'k' as k from public._inv_loc(d) l
+        where gk ? (l.x ->> 'k') and jsonb_typeof(l.x -> 'e') = 'number' and (l.x ->> 'e')::numeric >= 1 order by 1 desc, 2 limit 1) z;
+    select jsonb_build_array(a.e, a.k) into le from public.asset_log a
+        where a.user_id = p_uid and a.ev = 'enh_ok' and coalesce(a.env, 'prod') = p_env order by a.e desc, a.id limit 1;
+    if le is not null and (eh is null or (le ->> 0)::integer > (eh ->> 0)::integer) then eh := le; end if;
+    return jsonb_build_object(
+        'name', p.name, 'cls', cl, 'gm', case when p.role = 'gm' then 1 else 0 end,
+        'since', floor(extract(epoch from p.created_at) * 1000)::bigint,
+        'no', (select count(*) from public.profiles q where q.created_at < p.created_at) + 1,
+        'days', (select count(*) from public.seen_day s where s.user_id = p_uid and s.env = p_env),
+        'play', pl, 'hunt', hu, 'job', jb, 'top', top, 'enh', eh,
+        -- 打到的稀有裝備（資產履歷的掉落紀錄：副本、團本、世界 BOSS 寶箱；品質 3 紫、4 紅、5 金）
+        'gear', coalesce((select jsonb_object_agg(z.q, z.n) from (select a.q, count(*) as n from public.asset_log a
+            where a.user_id = p_uid and a.ev = 'drop' and a.u is not null and a.q >= 3 and coalesce(a.env, 'prod') = p_env group by a.q) z), '{}'::jsonb),
+        -- 多人團本：參加並結算過的場次、通關場次、各首領的通關次數
+        'raid', (select jsonb_build_object('n', coalesce(sum(z.n), 0), 'wins', coalesce(sum(z.w), 0), 'boss', coalesce(jsonb_object_agg(z.boss, z.w) filter (where z.w > 0), '{}'::jsonb))
+                 from (select r.boss, count(*) as n, count(*) filter (where m.res ->> 'win' = 'true') as w from public.raid_members m join public.raid_rooms r on r.id = m.room
+                       where m.user_id = p_uid and m.env = p_env and m.res is not null group by r.boss) z),
+        'wb', (select jsonb_build_object('n', count(*), 'dmg', coalesce(sum(nullif(w.stat ->> 'dmg', '')::numeric), 0), 'best', coalesce(max(nullif(w.stat ->> 'dmg', '')::numeric), 0),
+                    'top', count(*) filter (where w.top), 'win', count(*) filter (where e.res = 'win'))
+               from public.wb_rewards w join public.wb_events e on e.id = w.ev where w.user_id = p_uid and e.env = p_env and e.kind = 'weekly'),
+        'xb', (select jsonb_build_object('n', count(*), 'dmg', coalesce(sum(nullif(b.stat ->> 'dmg', '')::numeric), 0), 'best', coalesce(max(nullif(b.stat ->> 'dmg', '')::numeric), 0),
+                    'win', count(*) filter (where e.res = 'win'),
+                    'rk', (select f.rk from public.xmas_rank_final f where f.env = p_env and f.user_id = p_uid))
+               from public.xmas_boss_log b join public.wb_events e on e.id = b.ev where b.user_id = p_uid and e.env = p_env and e.kind = 'xmas'
+                 and coalesce(b.stat ->> 'fake', '') <> 'true'),
+        'souls', coalesce((select jsonb_agg(u.form order by u.at, u.form) from public.tf_unlocks u where u.user_id = p_uid and u.env = p_env), '[]'::jsonb),
+        'pets', coalesce((select jsonb_agg(t.k order by t.got_at, t.k) from public.pets t where t.user_id = p_uid and t.env = p_env), '[]'::jsonb),
+        'titles', (select count(*) from public.title_owned t where t.user_id = p_uid and t.env = p_env and (t.exp_at is null or t.exp_at > now())),
+        'clr', coalesce((select jsonb_object_agg(f.dungeon, f.df) from (select r.dungeon, max(r.diff) as df from public.run_firsts r where r.user_id = p_uid group by r.dungeon) f), '{}'::jsonb),
+        'pvp', (select jsonb_build_object('best', l.best, 'w', l.w + l.dw) from public.pvp_ladder l where l.user_id = p_uid and l.env = p_env));
+end $$;
+
+-- 玩家讀自己的紀錄。回傳 { ok: true, rec, at, final } 或 { ok: false, reason: banned | off | none }
+create or replace function public.cbt_record() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    me  public.profiles;
+    fc  jsonb := (select g.v from public.game_config g where g.k = 'fin');
+    ev  text := public._raid_env();
+    r   public.cbt_rec;
+    rec jsonb;
+    frz boolean;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into me from public.profiles where id = uid;
+    if not found or me.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if not coalesce(public._aw_on(me.role, fc), false) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    frz := coalesce(fc -> 'frz' ->> ev, '') <> '';
+    select * into r from public.cbt_rec t where t.user_id = uid and t.env = ev;
+    if found and (r.final or frz or r.at > now() - make_interval(secs => case when jsonb_typeof(fc -> 'ttl') = 'number' then greatest((fc ->> 'ttl')::numeric, 5) else 60 end)) then
+        return jsonb_build_object('ok', true, 'rec', r.data, 'at', floor(extract(epoch from r.at) * 1000)::bigint, 'final', r.final);
+    end if;
+    if frz then return jsonb_build_object('ok', false, 'reason', 'none'); end if; -- 凍結之後才出現的帳號：沒有封測紀錄
+    rec := public._cbt_rec_build(uid, ev);
+    if rec is null then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
+    insert into public.cbt_rec as t (user_id, env, data, at) values (uid, ev, rec, now())
+        on conflict (user_id, env) do update set data = excluded.data, at = excluded.at where not t.final;
+    return jsonb_build_object('ok', true, 'rec', rec, 'at', floor(extract(epoch from now()) * 1000)::bigint, 'final', false);
+end $$;
+
+-- 刪檔前凍結（只給 SQL Editor）：替這一站每一個留下紀錄的帳號算最後一次、標成 final。
+--   p_confirm 必須是 'FREEZE RECORD'。要在資料重置之前、而且最後一場活動結算完成之後執行（維護中，玩家資料不再變動）。
+--   分批：一次最多處理 p_limit 個帳號（預設 200，SQL Editor 不會逾時），進度記在 'fin'.frzc.<站別>；回傳 done:false 就再執行一次，直到 done:true。
+--   全部處理完才把 'fin'.frz.<站別> 寫成凍結時間——從那一刻起 cbt_record() 只回傳保存的那一份。已經 done 之後再執行＝什麼都不做。
+--   回傳 { ok, env, n 這次保存的筆數, skip 這次沒有紀錄的帳號數, done, total 這一站的 final 筆數 }
+drop function if exists public._cbt_rec_freeze(text, text);
+create or replace function public._cbt_rec_freeze(p_confirm text, p_env text default 'prod', p_limit integer default 200) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    u    record;
+    rec  jsonb;
+    fc   jsonb;
+    cur  uuid;
+    last uuid;
+    n    integer := 0;
+    skip integer := 0;
+    seen integer := 0;
+    lim  integer := greatest(coalesce(p_limit, 200), 1);
+    done boolean;
+begin
+    if p_confirm is distinct from 'FREEZE RECORD' then raise exception '確認字串不符：請輸入 FREEZE RECORD' using errcode = '22023'; end if;
+    if p_env not in ('prod', 'beta') then raise exception 'env' using errcode = '22023'; end if;
+    insert into public.game_config (k, v) values ('fin', jsonb_build_object('on', jsonb_build_object('prod', 'off', 'beta', 'tester'))) on conflict (k) do nothing;
+    select g.v into fc from public.game_config g where g.k = 'fin' for update; -- 同時執行兩次：第二次等第一次做完
+    done := coalesce(fc -> 'frz' ->> p_env, '') <> '';
+    if not done then
+        cur := nullif(fc -> 'frzc' ->> p_env, '')::uuid;
+        for u in select pr.id from public.profiles pr where cur is null or pr.id > cur order by pr.id limit lim loop
+            seen := seen + 1; last := u.id;
+            if exists (select 1 from public.cbt_rec t where t.user_id = u.id and t.env = p_env and t.final) then continue; end if;
+            rec := public._cbt_rec_build(u.id, p_env);
+            if rec is null then skip := skip + 1; continue; end if;
+            insert into public.cbt_rec as t (user_id, env, data, at, final) values (u.id, p_env, rec, now(), true)
+                on conflict (user_id, env) do update set data = excluded.data, at = excluded.at, final = true;
+            n := n + 1;
+        end loop;
+        done := seen < lim;
+        if done then
+            update public.game_config g set v = jsonb_set(g.v #- array['frzc', p_env], '{frz}', coalesce(g.v -> 'frz', '{}'::jsonb) || jsonb_build_object(p_env, to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))), updated_at = now() where g.k = 'fin';
+        else
+            update public.game_config g set v = jsonb_set(g.v, '{frzc}', coalesce(g.v -> 'frzc', '{}'::jsonb) || jsonb_build_object(p_env, last::text)), updated_at = now() where g.k = 'fin';
+        end if;
+        insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_rec_freeze', null, jsonb_build_object('env', p_env, 'n', n, 'skip', skip, 'done', done));
+    end if;
+    return jsonb_build_object('ok', true, 'env', p_env, 'n', n, 'skip', skip, 'done', done, 'total', (select count(*) from public.cbt_rec t where t.env = p_env and t.final));
+end $$;
+-- 開放狀態（只在城鎮讀：進城一次、之後每 5 分鐘）。on:false＝村莊沒有紀念碑、所有掛鉤都不動作。
+--   frz＝這一站的最終紀錄已經保存；sch＝最終夜的時程（'fin'.sch.<站別>，由營運設定，這裡原樣帶出，沒有就是 null）；now＝伺服器時間（毫秒）
+create or replace function public.fin_info() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    me  public.profiles;
+    fc  jsonb := (select g.v from public.game_config g where g.k = 'fin');
+    ev  text := public._raid_env();
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into me from public.profiles where id = uid;
+    if not found or me.banned or not coalesce(public._aw_on(me.role, fc), false) then return jsonb_build_object('ok', true, 'on', false); end if;
+    return jsonb_build_object('ok', true, 'on', true, 'now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
+        'frz', coalesce(fc -> 'frz' ->> ev, '') <> '', 'sch', fc -> 'sch' -> ev,
+        'demo', ev = 'beta' and me.role in ('tester', 'gm')); -- 測試玩家在 Beta 可以預覽倒數演出（只在自己的畫面）
+end $$;
+
+-- 最終夜的時程（只給 SQL Editor）：設定之後，城鎮裡的玩家 60 秒內開始看到集合邀請與倒數；只是畫面演出，不關服、不動任何資料。
+--   要在最後一場活動結算與發獎都確認完成之後才設定（順序見 AI自我開發/封測結束/封測最終夜流程）。
+--   select public._fin_sch('prod', '2026-12-27 22:00+08');      -- 22:00 結束，結束前 5 分鐘開始邀請集合
+--   select public._fin_sch('prod', '2026-12-27 22:10+08', 5);   -- 延後（直接重設）
+--   select public._fin_sch('prod', null);                        -- 取消
+create or replace function public._fin_sch(p_env text, p_end timestamptz, p_photo_min integer default 5) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    v jsonb;
+begin
+    if p_env not in ('prod', 'beta') then raise exception 'env' using errcode = '22023'; end if;
+    if p_end is not null and (p_end < now() - interval '1 minute' or p_end > now() + interval '3 days') then raise exception '結束時間要在現在到三天內（記得帶時區，例如 2026-12-27 22:00+08）' using errcode = '22023'; end if;
+    if p_end is null then
+        update public.game_config g set v = g.v #- array['sch', p_env], updated_at = now() where g.k = 'fin';
+    else
+        update public.game_config g set v = jsonb_set(g.v, '{sch}', coalesce(g.v -> 'sch', '{}'::jsonb) || jsonb_build_object(p_env, jsonb_build_object(
+            'photo', floor(extract(epoch from p_end - make_interval(mins => least(greatest(coalesce(p_photo_min, 5), 1), 60))) * 1000)::bigint,
+            'end', floor(extract(epoch from p_end) * 1000)::bigint))), updated_at = now() where g.k = 'fin';
+    end if;
+    select g.v into v from public.game_config g where g.k = 'fin';
+    if v is null then raise exception '還沒有 fin 設定（先套 patch-fin.sql）' using errcode = '22023'; end if;
+    insert into public.audit_log (actor, action, target, detail) values (null, 'fin_sch', null, jsonb_build_object('env', p_env, 'end', p_end));
+    return jsonb_build_object('ok', true, 'env', p_env, 'sch', v -> 'sch' -> p_env, 'now', now());
+end $$;
+revoke execute on function public._cbt_rec_build(uuid, text), public._cbt_rec_freeze(text, text, integer), public._fin_sch(text, timestamptz, integer), public.cbt_record(), public.fin_info() from public, anon, authenticated;
+grant execute on function public.fin_info() to authenticated;
+grant execute on function public.cbt_record() to authenticated;
+-- @fin-end
+-- ───────────────────────── 封測獎勵資格名單（T-CBT-END，2026-12-24） ─────────────────────────
+-- 公開刪檔封測結束（2026-12-27 22:00 台灣時間）、刪檔之前凍結一次。創辦人決定（2026-12-24）：
+--   A. 參與封測並完成 Google 綁定的帳號：正式開服後贈送一隻藍色品質限定寵物。
+--   B. 已取得的聖誕寵物、還沒打開的聖誕寵物箱：正式開服後重新發放（不保留養成進度）。
+--   兩項獨立計算；以已驗證的 Google 信箱作為發放依據（訪客沒有資格）；GM、測試帳號、停權帳號不列入發放。
+-- 名單記「結束當下」的狀態：訪客、測試帳號也照實記下（skip／google 標記），方便事後核對與申訴。
+-- 名單含信箱（個資）：用戶端角色沒有任何權限，只有 SQL Editor（postgres）讀得到；不匯出到倉庫或報告。
+create table if not exists public.cbt_roster (
+    user_id    uuid primary key,                      -- 不設外鍵：帳號之後被刪也要留下名單
+    email      text,                                  -- 凍結當下的信箱（小寫）；訪客是 null
+    google     boolean not null default false,        -- 凍結當下已綁定而且信箱已驗證
+    role       text,                                  -- 凍結當下的身分（player／tester／gm）
+    skip       text,                                  -- 不列入發放的原因（role：GM 或測試帳號｜banned：停權，含自動化測試帳號｜manual：人工排除）；null＝列入
+    days       integer not null default 0,            -- 封測期間登入的天數（seen_day）
+    first_day  date, last_day date,
+    pets       text[] not null default '{}',          -- 擁有的聖誕寵物代碼
+    boxes      integer not null default 0,            -- 還沒開的聖誕寵物箱
+    frozen_at  timestamptz not null default now(),
+    cbt_at     timestamptz, cbt_to  uuid,             -- A 的發放時間與領取的帳號（防重領）
+    xmas_at    timestamptz, xmas_to uuid              -- B 的發放時間與領取的帳號
+);
+create index if not exists cbt_roster_email on public.cbt_roster (email) where email is not null;
+alter table public.cbt_roster enable row level security;
+revoke all on table public.cbt_roster from public, anon, authenticated;
+
+-- 凍結：p_from = 封測開始日（台灣日期）。開始發放之前可以重跑（更新資格欄位；人工排除 manual 會保留）。
+create or replace function public._cbt_roster_freeze(p_from date, p_confirm text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+    if p_confirm is distinct from 'FREEZE CBT' then raise exception '確認字串不符：請輸入 FREEZE CBT' using errcode = '22023'; end if;
+    if exists (select 1 from public.cbt_roster where cbt_at is not null or xmas_at is not null) then raise exception '已經開始發放，名單不能再凍結'; end if;
+    insert into public.cbt_roster as r (user_id, email, google, role, skip, days, first_day, last_day, pets, boxes, frozen_at)
+    select u.id,
+           case when coalesce(u.is_anonymous, false) then null else lower(u.email) end,
+           not coalesce(u.is_anonymous, false) and u.email is not null and u.email_confirmed_at is not null,
+           p.role, case when p.role in ('gm', 'tester') then 'role' when coalesce(p.banned, false) then 'banned' end,
+           coalesce(s.days, 0), s.d0, s.d1, coalesce(pt.ks, '{}'), coalesce(x.box, 0), now()
+      from auth.users u
+      left join public.profiles p on p.id = u.id
+      left join (select sd.user_id, count(*)::int days, min(sd.day) d0, max(sd.day) d1 from public.seen_day sd where sd.env = 'prod' and sd.day >= p_from group by sd.user_id) s on s.user_id = u.id
+      left join (select t.user_id, array_agg(t.k order by t.k) ks from public.pets t where t.env = 'prod' group by t.user_id) pt on pt.user_id = u.id
+      left join public.xmas_acct x on x.user_id = u.id and x.env = 'prod'
+     where s.user_id is not null or pt.user_id is not null or coalesce(x.box, 0) > 0
+    on conflict (user_id) do update set email = excluded.email, google = excluded.google, role = excluded.role,
+        skip = case when r.skip = 'manual' then r.skip else excluded.skip end, days = excluded.days,
+        first_day = excluded.first_day, last_day = excluded.last_day, pets = excluded.pets, boxes = excluded.boxes, frozen_at = excluded.frozen_at;
+    get diagnostics n = row_count;
+    insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_roster_freeze', null, jsonb_build_object('rows', n, 'from', p_from));
+    return public._cbt_roster_stat();
+end $$;
+
+-- 名單的統計（不含信箱，可以貼進報告核對）
+create or replace function public._cbt_roster_stat() returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select jsonb_build_object('ok', true, 'rows', count(*),
+        'a_ok', count(*) filter (where google and skip is null and days > 0),
+        'b_ok', count(*) filter (where google and skip is null and (cardinality(pets) > 0 or boxes > 0)),
+        'b_pets', coalesce(sum(cardinality(pets)) filter (where google and skip is null), 0), 'b_boxes', coalesce(sum(boxes) filter (where google and skip is null), 0),
+        'guests', count(*) filter (where not google), 'guest_pets', count(*) filter (where not google and (cardinality(pets) > 0 or boxes > 0)),
+        'skipped', count(*) filter (where skip is not null),
+        'dup_email', (select count(*) from (select email from public.cbt_roster where google and skip is null group by email having count(*) > 1) d),
+        'a_sent', count(*) filter (where cbt_at is not null), 'b_sent', count(*) filter (where xmas_at is not null), 'frozen_at', max(frozen_at))
+      from public.cbt_roster
+$$;
+
+-- 發放（正式開服後由伺服器呼叫；用戶端不能直接呼叫）：依 p_uid 目前已驗證的 Google 信箱比對名單，所以正式服換資料庫（user id 不同）也對得上。
+--   A：限定寵物的代碼放在 game_config 'cbt'.pet；還沒設定就不發、也不標記（之後再發）。　B：寵物寫回 pets、寵物箱加回 xmas_acct.box。
+--   兩項各自在同一個交易裡「鎖住名單列 → 檢查還沒發 → 發放 → 寫入發放時間」，重複呼叫、同時呼叫都只會發一次。
+-- 回傳 { ok, a（這次發了限定寵物）, a_wait（有資格但寵物還沒設定）, pets（這次補發的聖誕寵物）, boxes } 或 { ok:false, reason: guest }
+create or replace function public._cbt_grant(p_uid uuid, p_env text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    em text;
+    pk text := (select gc.v ->> 'pet' from public.game_config gc where gc.k = 'cbt');
+    r  public.cbt_roster;
+    a  boolean := false; aw boolean := false; ps text[] := '{}'; bx integer := 0;
+begin
+    select lower(u.email) into em from auth.users u where u.id = p_uid and not coalesce(u.is_anonymous, false) and u.email is not null and u.email_confirmed_at is not null;
+    if em is null then return jsonb_build_object('ok', false, 'reason', 'guest'); end if;
+    if p_env not in ('prod', 'beta') then raise exception 'bad env'; end if;
+    for r in select * from public.cbt_roster c where c.email = em and c.google and c.skip is null order by c.frozen_at, c.user_id for update loop
+        if r.days > 0 and r.cbt_at is null and not a then
+            if pk is null or pk = '' then aw := true;
+            else
+                insert into public.pets (user_id, env, k, src) values (p_uid, p_env, pk, 'cbt') on conflict do nothing;
+                update public.cbt_roster set cbt_at = now(), cbt_to = p_uid where user_id = r.user_id;
+                a := true;
+            end if;
+        end if;
+        if r.xmas_at is null and (cardinality(r.pets) > 0 or r.boxes > 0) then
+            insert into public.pets (user_id, env, k, src) select p_uid, p_env, k, 'cbt-xmas' from unnest(r.pets) k on conflict do nothing;
+            if r.boxes > 0 then
+                insert into public.xmas_acct as x (user_id, env, box) values (p_uid, p_env, r.boxes) on conflict (user_id, env) do update set box = x.box + excluded.box, updated_at = now();
+            end if;
+            update public.cbt_roster set xmas_at = now(), xmas_to = p_uid where user_id = r.user_id;
+            ps := ps || r.pets; bx := bx + r.boxes;
+        end if;
+    end loop;
+    if a or cardinality(ps) > 0 or bx > 0 then
+        insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_grant', p_uid, jsonb_build_object('a', a, 'pets', ps, 'boxes', bx, 'env', p_env));
+    end if;
+    return jsonb_build_object('ok', true, 'a', a, 'a_wait', aw and not a, 'pets', to_jsonb(ps), 'boxes', bx);
+end $$;
+revoke execute on function public._cbt_roster_freeze(date, text), public._cbt_roster_stat(), public._cbt_grant(uuid, text) from public, anon, authenticated;
