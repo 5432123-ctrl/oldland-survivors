@@ -4,6 +4,7 @@
 //   二、紀念碑：出生點南邊草地上的一座石碑（靜態場景物件：一張圖、y 排序、有碰撞、走近出現互動鈕），不進同步頻道。
 //   三、紀念卡：一張 1080×1440 的畫布，視窗裡看到的就是下載的那一張（所見即所得，截圖或下載都一樣）。
 //       只在打開視窗時畫一次；關閉就放掉畫布。伺服器同一個帳號每分鐘最多重算一次，這裡 60 秒內重開不再發請求。
+//   五、未來預告（第二階段）：視窗的第二個分頁，六則正式開服的內容預告（插圖＋短文，一次看一則，可以左右滑）。只有畫面與文字，不連線、不承諾日期。
 //   四、保存：轉成 PNG——手機優先用系統分享（可以直接存到相簿或傳到社群），不支援就下載；另外可以點卡片放大、長按儲存。
 // game.js 呼叫 OL_FIN(E) 把需要的東西交過來（和 OL_XMAS 相同的做法）。戰鬥中不發任何請求。
 window.OL_FIN = (E) => {
@@ -11,7 +12,7 @@ window.OL_FIN = (E) => {
     const $ = (s) => document.querySelector(s), TAU = Math.PI * 2
     const fmt = (v) => Math.max(0, Math.floor(+v || 0)).toLocaleString('en-US')
     const STELE = { x: 950, y: 866, w: 98, h: 126, ax: 49, ay: 116, r: 30 } // 腳底（底座中心）在世界裡的位置；圖 112×144 以 0.875 倍畫
-    const F = { info: null, at: 0, q: null, off: 0, im: null, ld: 0, obj: null, w: null, tab: 'rec', rec: null, recAt: 0, final: false, why: '', busy: false, cv: null, url: '', seen: false, msg: '' }
+    const F = { pv: 0, pvPre: false, sx: null, info: null, at: 0, q: null, off: 0, im: null, ld: 0, obj: null, w: null, tab: 'rec', rec: null, recAt: 0, final: false, why: '', busy: false, cv: null, url: '', seen: false, msg: '' }
     F.obj = { k: 3, img: 'finStele', t: { w: STELE.w, h: STELE.h, ax: STELE.ax, ay: STELE.ay, r: STELE.r }, x: STELE.x, y: STELE.y }
     const srvNow = () => Date.now() + F.off
     const active = () => !!(F.info && F.info.on)
@@ -46,6 +47,31 @@ window.OL_FIN = (E) => {
     }
     function townMark(sx, sy, at) { if (ready() && !F.seen && E.town.near !== POI && E.advMark) E.advMark(sx(STELE.x), sy(STELE.y - STELE.ay) - 8, at, '✦') }
     let POI = null
+
+    // ───────────────────────── 未來預告（只有文字與插圖；內容與推出時間以正式公告為準） ─────────────────────────
+    const PV = [
+        { k: 'pv1', t: '血盟系統', s: '一個人的冒險，將成為一群人的故事', d: '與並肩作戰的夥伴締結血盟，擁有共同的名號與旗幟。從此，奧蘭德的每一場戰鬥都有人與你同行。' },
+        { k: 'pv2', t: '血盟活動與攻城戰', s: '為了榮耀，向城池進軍', d: '血盟專屬的活動，以及血盟之間爭奪城池的大型戰役。集結盟友、擬定戰術——城牆上只會升起一面旗幟。' },
+        { k: 'pv3', t: '主線劇情與章節 CG', s: '奧蘭德的故事，將被完整訴說', d: '這片土地為何被魔物吞沒？每一個章節都將擁有自己的主線故事，以及專屬的章節插畫。' },
+        { k: 'pv4', t: '三轉職業', s: '覺醒之後，還有更高的境界', d: '二轉並不是終點。每一條道路都將迎來下一次蛻變——更強的力量，以及全新的戰鬥方式。' },
+        { k: 'pv5', t: '跨職業融合技能', s: '當兩種力量交會', d: '不同職業的力量彼此交融，誕生前所未見的招式——屬於你的戰鬥方式，將有更多可能。' },
+        { k: 'pv6', t: '第五章・全新冒險', s: '凜冬熔爐之後，旅程還沒結束', d: '新的土地、新的魔物、新的首領，正在地平線的另一端，等待最初的冒險者歸來。' }
+    ]
+    const pvSrc = (p) => E.aurl('fin/' + p.k + '.png?v=1')
+    function pvHtml() {
+        const p = PV[F.pv]
+        return `<div class="fbody fpv"><div class="fpimg"><img alt="" draggable="false" src="${pvSrc(p)}"><span class="fptag">正式開服預告　${F.pv + 1} / ${PV.length}</span></div>`
+            + `<div class="fside"><div class="fpt">${p.t}</div><div class="fps">${p.s}</div><div class="fpd">${p.d}</div>`
+            + `<div class="fpnav"><button data-a="pv" data-d="-1" aria-label="上一則">‹</button><span class="fpdots">${PV.map((_, i) => `<i class="${i === F.pv ? 'on' : ''}" data-a="pvi" data-i="${i}"></i>`).join('')}</span><button data-a="pv" data-d="1" aria-label="下一則">›</button></div>`
+            + `<div class="fnote">以上是開發中的內容預告，實際內容與推出時間以正式公告為準。</div></div></div>`
+    }
+    function pvGo(i) { F.pv = (i + PV.length) % PV.length; render(); try { E.tone(740, 0.06, 'sine', 0.035) } catch (_) { } }
+    function tabGo(t) {
+        if (F.tab === t) return
+        F.tab = t; F.msg = ''
+        if (t === 'pv' && !F.pvPre) { F.pvPre = true; for (const p of PV) { const im = new Image(); im.src = pvSrc(p) } } // 六張小圖一次載好（各約 20 KB），翻頁不閃
+        render(); if (t === 'rec') recLoad(false)
+    }
 
     // ───────────────────────── 紀錄 ─────────────────────────
     const WHY = { off: '冒險紀念碑還沒有開放。', none: '還沒有留下任何冒險紀錄——先去打一場吧。', banned: '這個帳號目前無法使用。', net: '連不上伺服器，請稍後再試。', old: '請先更新到最新版本。' }
@@ -177,12 +203,27 @@ window.OL_FIN = (E) => {
 #fin .fnote{font-size:12px;color:#cdbb8e;text-align:center;flex:none;max-width:480px}
 #fin .fmsg{min-height:18px;font-size:13px;color:#ffb0a0;text-align:center;flex:none}#fin .fmsg.ok{color:#a8e6a0}
 #fin .fwait{display:flex;align-items:center;justify-content:center;width:min(480px,86vw);height:min(420px,60vh);color:#cdbb8e;font-size:15px;text-align:center;padding:0 18px;box-sizing:border-box}
-#fin .wx2{display:none}
+#fin .ftabs{display:inline-flex;gap:6px;vertical-align:middle}
+#fin .ftabs button{min-width:104px;min-height:36px;padding:2px 12px;border:1px solid #6b5a36;border-radius:5px;background:#1a1510;color:#cdbb8e;font:inherit;font-weight:bold;font-size:15px;cursor:pointer}
+#fin .ftabs button.on{background:#5a2412;border-color:#ffcf6a;color:#fff3d0}
+#fin .fpv{width:min(480px,calc(100vw - 52px));touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#fin .fpimg{position:relative;width:100%;aspect-ratio:2/1;border:2px solid #d9b45a;border-radius:6px;overflow:hidden;background:#0a0a18;flex:none;line-height:0;box-sizing:border-box}
+#fin .fpimg img{width:100%;height:100%;image-rendering:pixelated;display:block;pointer-events:none}
+#fin .fptag{position:absolute;left:8px;top:8px;padding:3px 9px;border-radius:3px;background:#8a2a1ae6;color:#fff3d0;font-size:12px;font-weight:bold;line-height:1.4;letter-spacing:1px}
+#fin .fpv .fside{width:100%}
+#fin .fpt{font-size:24px;font-weight:bold;color:#ffcf6a;text-align:center}
+#fin .fps{font-size:15px;color:#ffe2a0;text-align:center;margin-top:2px}
+#fin .fpd{font-size:15px;line-height:1.7;color:#e9dfc6;margin:8px 4px 0;min-height:5.1em}
+#fin .fpnav{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0}
+#fin .fpnav button{width:52px;height:44px;border:1px solid #d9b45a;border-radius:5px;background:#2a1a0e;color:#ffe2a0;font-size:24px;line-height:1;cursor:pointer}
+#fin .fpdots{display:flex}#fin .fpdots i{width:10px;height:10px;border-radius:50%;background:#5a4a2c;background-clip:padding-box;border:7px solid transparent;box-sizing:content-box;cursor:pointer}
+#fin .fpdots i.on{background-color:#ffcf6a}
+#fin .fpv .fnote{max-width:none}
 #finZoom{position:fixed;inset:0;z-index:70;background:#000e;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center}
 #finZoom img{display:block;margin:0 auto;width:min(100%,1080px);height:auto}
 #finZoom .zx{position:fixed;right:10px;top:10px;width:44px;height:44px;border:1px solid #d9b45a;border-radius:6px;background:#14110d;color:#ffe2a0;font-size:18px;cursor:pointer}
 #finZoom .zt{position:fixed;left:0;right:0;bottom:10px;color:#ffe2a0;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
-@media (max-height:520px) and (orientation:landscape){#fin .fbody{flex-direction:row;align-items:stretch}#fin .fcard canvas{height:calc(100vh - 84px);height:calc(100dvh - 84px);width:auto}#fin .fside{display:flex;flex-direction:column;justify-content:center;gap:8px;max-width:260px}#fin .fbar{flex-direction:column}#fin .fbar button{width:100%}}
+@media (max-height:520px) and (orientation:landscape){#fin .fbody{flex-direction:row;align-items:stretch}#fin .fcard canvas{height:calc(100vh - 84px);height:calc(100dvh - 84px);width:auto}#fin .fside{display:flex;flex-direction:column;justify-content:center;gap:8px;max-width:260px}#fin .fbar{flex-direction:column}#fin .fbar button{width:100%}#fin .fpv{width:min(700px,calc(100vw - 60px));align-items:center}#fin .fpv .fpimg{width:44%}#fin .fpv .fside{flex:1;width:auto;max-width:none;justify-content:flex-start;gap:0}#fin .fpt{font-size:20px}#fin .fps{font-size:13px}#fin .fpd{font-size:13px;line-height:1.55;min-height:0;margin-top:4px}#fin .fpnav{margin:4px 0}#fin .fpnav button{height:40px}#fin .fpv .fnote{font-size:11px}}
 @media (max-width:520px){#fin .fcard canvas{height:auto;width:min(calc(100vw - 52px),calc((100dvh - 200px) * .75))}#fin .fbar button{min-width:120px}}`
         document.head.appendChild(st)
     }
@@ -191,12 +232,14 @@ window.OL_FIN = (E) => {
         if (!F.info || Date.now() - F.at > 60000) { const q = poll(true); if (q) await q }
         if (!active()) return E.gearToast(WHY.off, true)
         close(); css(); E.hideTip(); if (E.joyStop) E.joyStop()
-        F.tab = tab || 'rec'; F.msg = ''
+        F.tab = 'rec'; F.msg = ''
         const w = document.createElement('div'); w.id = 'fin'; F.w = w
         w.innerHTML = '<div class="win fw"></div>'
         document.body.appendChild(w)
         w.addEventListener('click', onClick)
-        render(); recLoad(false)
+        w.addEventListener('pointerdown', (e) => { F.sx = F.tab === 'pv' && !e.target.closest('button') ? e.clientX : null })
+        w.addEventListener('pointerup', (e) => { if (F.sx != null && F.tab === 'pv' && Math.abs(e.clientX - F.sx) > 44) pvGo(F.pv + (e.clientX < F.sx ? 1 : -1)); F.sx = null })
+        render(); if (tab === 'pv') tabGo('pv'); else recLoad(false)
         try { E.tone(660, 0.12, 'sine', 0.05); setTimeout(() => E.tone(990, 0.2, 'sine', 0.04), 110) } catch (_) { }
     }
     function close() { zoomClose(); if (F.w) F.w.remove(); F.w = null; cardFree() }
@@ -206,18 +249,19 @@ window.OL_FIN = (E) => {
     function render() {
         if (!F.w) return
         const box = F.w.querySelector('.fw')
-        let h = `<div class="wtitle"><span>冒險紀念碑</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div>`
-        if (F.rec) {
+        let h = `<div class="wtitle"><span class="ftabs"><button data-a="tab" data-t="rec" class="${F.tab === 'rec' ? 'on' : ''}">我的紀錄</button><button data-a="tab" data-t="pv" class="${F.tab === 'pv' ? 'on' : ''}">未來預告</button></span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div>`
+        if (F.tab === 'pv') h += pvHtml()
+        else if (F.rec) {
             h += `<div class="fbody"><div class="fcard" data-a="zoom" title="點一下放大"></div><div class="fside"><div class="fbar"><button class="main" data-a="save">保存紀念圖</button>${navigator.share ? '<button data-a="share">分享</button>' : ''}</div>`
                 + `<div class="fnote">${F.final ? '點卡片可以放大。這是封測結束時保存的最終紀錄。' : '點卡片可以放大。封測結束時（12/27 22:00）會保存最終紀錄，之後仍然看得到。'}</div><div class="fmsg${F.msgOk ? ' ok' : ''}">${E.esc(F.msg)}</div></div></div>`
         } else h += `<div class="fwait">${F.busy ? '正在翻閱你的冒險紀錄……' : E.esc(F.why || WHY.net)}</div>`
         box.innerHTML = h
-        if (F.rec) {
-            const draw = () => { if (!F.w) return; const cv = cardDraw(), host = F.w.querySelector('.fcard'); if (cv && host && cv.parentNode !== host) { host.textContent = ''; host.appendChild(cv) } return cv }
+        if (F.tab === 'rec' && F.rec) {
+            const draw = () => { if (!F.w || F.tab !== 'rec') return; const cv = cardDraw(), host = F.w.querySelector('.fcard'); if (cv && host && cv.parentNode !== host) { host.textContent = ''; host.appendChild(cv) } return cv }
             const cv = draw()
             // 字型或角色圖還沒載好：載好之後重畫一次（只重畫，不重新向伺服器讀）
             if (document.fonts && document.fonts.load) document.fonts.load(`bold 40px ${E.FONT}`, '奧蘭德冒險').then(draw, () => { })
-            if (cv && !cv._hero) { let n = 0; const t = setInterval(() => { if (!F.w || ++n > 20) return clearInterval(t); const v = draw(); if (v && v._hero) clearInterval(t) }, 400) }
+            if (cv && !cv._hero) { let n = 0; const t = setInterval(() => { if (!F.w || F.tab !== 'rec' || ++n > 20) return clearInterval(t); const v = draw(); if (v && v._hero) clearInterval(t) }, 400) }
         }
     }
     const blob = () => new Promise((res) => { const cv = F.cv || cardDraw(); if (!cv) return res(null); try { cv.toBlob((b) => res(b), 'image/png') } catch (_) { res(null) } })
@@ -257,11 +301,14 @@ window.OL_FIN = (E) => {
         else if (k === 'save') saveImg()
         else if (k === 'share') shareImg()
         else if (k === 'zoom') zoom()
+        else if (k === 'tab') tabGo(a.dataset.t)
+        else if (k === 'pv') pvGo(F.pv + (+a.dataset.d))
+        else if (k === 'pvi') pvGo(+a.dataset.i)
     }
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && F.w) { e.stopPropagation(); if ($('#finZoom')) zoomClose(); else close() } }, true)
+    addEventListener('keydown', (e) => { if (F.w && F.tab === 'pv' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.stopPropagation(); e.preventDefault(); pvGo(F.pv + (e.key === 'ArrowRight' ? 1 : -1)) } else if (e.key === 'Escape' && F.w) { e.stopPropagation(); if ($('#finZoom')) zoomClose(); else close() } }, true)
 
     return {
         F, STELE, active, ready, poll, town, townTick, townList, townFx, townMark, collide, open, close, isOpen, apply, tiles, mark, cardDraw,
-        poi: (p) => { POI = p }, act: () => (F.final ? '✦ 冒險紀念碑：封測冒險紀錄' : '✦ 冒險紀念碑：我的冒險紀錄')
+        poi: (p) => { POI = p }, act: () => '✦ 冒險紀念碑：冒險紀錄・未來預告'
     }
 }
