@@ -55,11 +55,12 @@
             if (!I.next) return null
             return { t0: I.next, gather: 300, intro: 25, late: 600, limit: 900, pre: I.pre, live: false, kind: 'weekly', state: '' }
         }
-        // none 還早｜far（24 小時內：徽章顯示倒數）｜pre（預告期間：天色變紅）｜open（裂隙開著，可以進場）｜shut（戰鬥中但不能再加入）
+        const NOTICE = 3 * 3600000
+        // none 還早（什麼都不顯示）｜far（開場前 3 小時內：徽章顯示「預告」與開放時間）｜pre（預告期間：天色變紅）｜open（裂隙開著，可以進場）｜shut（戰鬥中但不能再加入）
         function phase() {
             const s = sched(); if (!s) return 'none'
             const t = now(), end = s.t0 + (s.gather + s.intro + s.late) * 1000
-            if (t < s.t0 - 115200000) return 'none' // 前一天中午（開場前 32 小時）起，活動徽章顯示倒數
+            if (t < s.t0 - Math.max(NOTICE, s.pre * 1000)) return 'none' // 開場前 3 小時才出現活動徽章（創辦人 2026-12-26：太早出現會被誤會成已經開始；之前是前一天中午）
             if (t < s.t0 - s.pre * 1000) return 'far'
             if (t < s.t0) return 'pre'
             if (t < end && (s.live ? s.state !== 'sched' || t < s.t0 + 90000 : t < s.t0 + 90000)) return 'open'
@@ -82,6 +83,7 @@
             }, (x) => { W.busy = false; if (E.noFn(x)) W.info = null }) // 伺服器還沒有這個功能：當作沒開
         }
         const fmtLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}` }
+        const hm = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` } // 開放時間（玩家裝置的時區）
         function dom() {
             if ($('#wbChip')) return
             const st = document.createElement('style')
@@ -92,7 +94,7 @@
 #wbCard{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#000a}
 #wbCard .wbc{position:relative;width:min(92vw,430px);max-height:92vh;overflow:auto;padding:18px 18px 16px;border:1px solid #8a2024;border-radius:12px;background:radial-gradient(circle at 50% 22%,#5a0d12,#16060a 72%);color:#f1dccb;text-align:center;box-shadow:0 0 50px #c8101888}
 #wbCard canvas{display:block;margin:0 auto 4px;width:min(60vw,240px);height:auto}#wbCard h2{margin:2px 0 4px;font-size:26px;letter-spacing:6px;color:#ffd0c0;text-shadow:0 0 14px #ff2a2a}
-#wbCard .cd{font:bold 34px/1.1 inherit;color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 0 12px #ff4a3a}#wbCard p{margin:6px 0;font-size:14.5px;line-height:1.6;color:#e2c8b6}
+#wbCard .pv{display:inline-block;margin:2px 0 6px;padding:3px 14px;border-radius:12px;border:1px solid #c9a060;background:#0006;color:#ffe2a8;font-weight:bold;font-size:14px;line-height:1.4;letter-spacing:1px}#wbCard .pv:empty{display:none}#wbCard .cd{font:bold 34px/1.1 inherit;color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 0 12px #ff4a3a}#wbCard p{margin:6px 0;font-size:14.5px;line-height:1.6;color:#e2c8b6}
 #wbCard .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}#wbCard button{min-height:46px;min-width:120px;padding:8px 18px;border-radius:8px;border:1px solid #b9483f;background:#4a1014;color:#fff;font:bold 15px inherit;cursor:pointer}
 #wbCard button.go{background:linear-gradient(#b0262a,#6a1014);border-color:#ff8a70}#wbCard .x{position:absolute;right:6px;top:6px;min-width:44px;min-height:44px;border:0;background:none;font-size:20px;color:#e2c8b6}
 #wbCard .tst{margin-top:10px;padding-top:10px;border-top:1px dashed #6a2a2a;font-size:12.5px;color:#c9a08e}
@@ -145,7 +147,7 @@
             el.classList.toggle('hidden', !on); if (!on) return
             el.classList.toggle('open', p === 'open')
             if (isX()) { const hx = XM.chipHtml(p, s); if (el.innerHTML !== hx) el.innerHTML = hx; return }
-            const h = p === 'open' ? '血月裂隙已開啟<b>前往廣場</b>' : p === 'shut' ? '血月降臨<b>討伐進行中</b>' : p === 'none' ? '血月降臨<b>測試場</b>' : `血月降臨<b>${fmtLeft(s.t0 - now())}</b>`
+            const h = p === 'open' ? '血月裂隙已開啟<b>前往廣場</b>' : p === 'shut' ? '血月降臨<b>討伐進行中</b>' : p === 'none' ? '血月降臨<b>測試場</b>' : `預告・血月降臨<b>${hm(s.t0)} 開放・還有 ${fmtLeft(s.t0 - now())}</b>`
             if (el.innerHTML !== h) el.innerHTML = h
         }
         // 預告卡：預告期間第一次進村莊自動跳一次（每一場一次）；之後點活動徽章再看
@@ -157,8 +159,8 @@
             closeCard(); art()
             const w = document.createElement('div'); w.id = 'wbCard'
             const I = W.info, tester = I && I.tester
-            w.innerHTML = `<div class="wbc"><button class="x" data-a="x" aria-label="關閉">✕</button><canvas width="300" height="230"></canvas><h2>血月降臨</h2><div class="cd"></div><p class="d"></p>
-<div class="row"><button class="go" data-a="go">前往裂隙</button><button data-a="x">知道了</button></div>${tester ? '<div class="tst">測試服：<button data-a="t">排一場測試場（45 秒後開裂隙）</button><div class="tm"></div>' + (E.beta && I.chest && I.chest.on ? `<button data-a="c" style="margin-top:8px">🎁 開箱體驗（測試寶箱 ${I.chest.tn | 0} 個）</button>` : '') + '</div>' : ''}</div>`
+            w.innerHTML = `<div class="wbc"><button class="x" data-a="x" aria-label="關閉">✕</button><canvas width="300" height="230"></canvas><h2>血月降臨</h2><div class="pv"></div><div class="cd"></div><p class="d"></p>
+<div class="row"><button class="go hidden" data-a="go">前往裂隙</button><button data-a="x">知道了</button></div>${tester ? '<div class="tst">測試服：<button data-a="t">排一場測試場（45 秒後開裂隙）</button><div class="tm"></div>' + (E.beta && I.chest && I.chest.on ? `<button data-a="c" style="margin-top:8px">🎁 開箱體驗（測試寶箱 ${I.chest.tn | 0} 個）</button>` : '') + '</div>' : ''}</div>`
             document.body.appendChild(w); W.cardOpen = true
             w.addEventListener('click', (e) => { if (e.target === w) return closeCard(); const a = e.target.closest('[data-a]'); if (!a) return
                 if (a.dataset.a === 'x') closeCard(); else if (a.dataset.a === 'go') { W.point = true; closeCard() } else if (a.dataset.a === 't') testEv(w); else if (a.dataset.a === 'c') { closeCard(); E.chestOpen() } })
@@ -171,7 +173,10 @@
                 if (IM.sil) { const k = 0.42 + Math.sin(t * 0.9) * 0.012; c.drawImage(IM.sil, 150 - 256 * k + ART.sil[0] * k, 14 + Math.sin(t * 1.3) * 3 + ART.sil[1] * k * 0.2, IM.sil.width * k, IM.sil.height * k) }
                 const cd = w.querySelector('.cd'), d = w.querySelector('.d'); if (!s2) return
                 const tx = p === 'open' ? '裂隙已開啟' : p === 'shut' ? '討伐進行中' : fmtLeft(s2.t0 - now()); if (cd.textContent !== tx) cd.textContent = tx
-                const dx = p === 'open' ? '村莊廣場的地面裂開了。走進血月裂隙，和所有冒險者一起討伐血月古龍。' : p === 'shut' ? '這一場已經不能再加入了。' : '血月升起時，古龍會降臨在月蝕裂谷。裂隙會在村莊廣場打開——所有冒險者一起討伐。' + (I && I.can === false ? '（要先通關「哥布林之夜・普通」）' : '')
+                // 還沒開放：標明是預告與開放時間，也不給「前往裂隙」（創辦人 2026-12-26：會被誤會成已經開始）；開著卡片等到開放，按鈕才出現
+                const pv = w.querySelector('.pv'), px = s2.t0 > now() ? `活動預告・尚未開始｜${hm(s2.t0)} 開放` : ''; if (pv.textContent !== px) pv.textContent = px
+                w.querySelector('.go').classList.toggle('hidden', p !== 'open')
+                const dx = p === 'open' ? '村莊廣場的地面裂開了。走進血月裂隙，和所有冒險者一起討伐血月古龍。' : p === 'shut' ? '這一場已經不能再加入了。' : '現在還不能進入。時間到了，血月裂隙才會在村莊廣場打開，所有冒險者一起討伐血月古龍。' + (I && I.can === false ? '（要先通關「哥布林之夜・普通」）' : '')
                 if (d.textContent !== dx) d.textContent = dx
             }
             draw()
@@ -179,7 +184,7 @@
         function closeCard() { const w = $('#wbCard'); if (w) w.remove(); W.cardOpen = false }
         function testEv(w) { const m = w.querySelector('.tm'); m.textContent = '排程中…'; E.rpc('wb_test', { p_in: 45, p_gather: 40 }).then((r) => { m.textContent = r && r.ok ? '已排程：45 秒後裂隙打開（伺服器服務要在執行中）。' : WHY[(r && r.reason) || 'net'] || '排程失敗'; poll(true) }, () => { m.textContent = WHY.net }) }
         // 系統預告（每則一次；用伺服器時間差在本機計算，不查伺服器——在副本裡也一樣）
-        const MARKS = [[3600, '血月正在升起——一小時後，古龍將降臨月蝕裂谷。'], [1800, '血月已過中天：30 分鐘後血月裂隙將在村莊廣場開啟。'], [600, '天色轉紅：10 分鐘後血月裂隙開啟。'], [300, '大地在震動……5 分鐘後血月裂隙開啟，請準備回到村莊。'], [0, '血月裂隙已在村莊廣場開啟！走進裂隙，討伐血月古龍。']]
+        const MARKS = [[3600, '【預告】血月正在升起——裂隙尚未開啟，一小時後古龍才會降臨月蝕裂谷。'], [1800, '【預告】血月已過中天：裂隙尚未開啟，30 分鐘後才會在村莊廣場打開。'], [600, '【預告】天色轉紅：裂隙尚未開啟，10 分鐘後才會打開。'], [300, '【預告】大地在震動……5 分鐘後血月裂隙才會開啟，請準備回到村莊。'], [0, '血月裂隙已在村莊廣場開啟！走進裂隙，討伐血月古龍。']]
         function marks() {
             const s = sched(); if (!s || B) return
             if (isX()) { if (!XM.B) XM.marks(s); return }
@@ -189,7 +194,7 @@
                 if (sec > s.pre || W.said[k] || t < at || t > at + 60000) continue
                 W.said[k] = 1
                 E.chatLine('sys', '', '🌑 ' + tx)
-                { E.banner('🌑 ' + (sec === 0 ? '血月裂隙已開啟' : sec >= 60 ? `血月降臨・${sec / 60} 分鐘後` : '血月降臨')); E.tone(98, 1.2, 'sawtooth', 0.06, -30); E.tone(196, 0.9, 'sine', 0.05, -40, 0.15) }
+                { E.banner('🌑 ' + (sec === 0 ? '血月裂隙已開啟' : sec >= 60 ? `預告：血月降臨 ${sec / 60} 分鐘後開放` : '血月降臨')); E.tone(98, 1.2, 'sawtooth', 0.06, -30); E.tone(196, 0.9, 'sine', 0.05, -40, 0.15) }
             }
         }
         setInterval(() => { try { marks(); if (E.state === 'town') chip() } catch (e) { } }, 1000)
@@ -244,8 +249,8 @@
                     c.font = `bold 15px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText('血月裂隙', x, y - 64); c.fillStyle = '#ffb09a'; c.fillText('血月裂隙', x, y - 64)
                 }
             }
-            // 方向箭頭：點了「前往裂隙」之後指向廣場（不自動尋路）
-            if (W.point && (p === 'open' || p === 'pre')) { const T = E.town.p, dx = RIFT.x - T.x, dy = RIFT.y - T.y, d = Math.hypot(dx, dy); if (d > 150) { const a = Math.atan2(dy, dx), x = T.x + Math.cos(a) * 74, y = T.y - 20 + Math.sin(a) * 60; c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = `rgba(255,90,70,${0.7 + 0.3 * Math.sin(t * 6)})`; c.beginPath(); c.moveTo(18, 0); c.lineTo(-8, -11); c.lineTo(-2, 0); c.lineTo(-8, 11); c.closePath(); c.fill(); c.restore() } }
+            // 方向箭頭：點了「前往裂隙」之後指向廣場（不自動尋路）；裂隙開著才有
+            if (W.point && p === 'open') { const T = E.town.p, dx = RIFT.x - T.x, dy = RIFT.y - T.y, d = Math.hypot(dx, dy); if (d > 150) { const a = Math.atan2(dy, dx), x = T.x + Math.cos(a) * 74, y = T.y - 20 + Math.sin(a) * 60; c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = `rgba(255,90,70,${0.7 + 0.3 * Math.sin(t * 6)})`; c.beginPath(); c.moveTo(18, 0); c.lineTo(-8, -11); c.lineTo(-2, 0); c.lineTo(-8, 11); c.closePath(); c.fill(); c.restore() } }
             c.restore()
         }
         // 進場
