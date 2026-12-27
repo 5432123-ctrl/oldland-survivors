@@ -1204,11 +1204,12 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 #rsCard .wx { right: 8px; top: 8px; width: 32px; height: 28px; font-size: 15px; }
 #rsCard h2 { font-size: 24px; letter-spacing: 4px; padding: 0 30px; }
 #rsReason { font-size: 16px; font-weight: bold; color: #fff3cf; overflow-wrap: anywhere; }
+#rsReason.warn { color: #ffb45a; }
 #rsCount { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 8px 10px; background: #0000004a; border: 1px solid var(--gold2); border-radius: 4px; }
 #rsCount small { font-size: 12px; color: #a99f88; } #rsCount b { font-size: 40px; line-height: 1.15; letter-spacing: 3px; color: #ffd766; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; font-variant-numeric: tabular-nums; }
 #rsCard.hot #rsCount b { color: #ff8a6a; }
 #rsMsg { width: 100%; max-height: 28vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; font-size: 14px; line-height: 1.65; color: #e9dfc6; padding: 8px 10px; background: #ffffff08; border-radius: 4px; }
-#rsMsg:empty { display: none; }
+#rsMsg:empty, #rsCard.cbt.mini #rsMsg { display: none; } @media (max-height: 460px) { #rsCard.cbt #rsMsg { display: none; } } /* 封測倒數：手機橫式與戰鬥中的小卡放不下內文，重點都在上面那行與倒數（T-CLOSE） */
 #rsTips { width: 100%; margin: 0; padding-left: 20px; text-align: left; font-size: 12.5px; line-height: 1.6; color: #a99f88; }
 /* 戰鬥中：不擋畫面、不暫停——縮成上方的小卡片，幾秒後自動收起（倒數條一直留著） */
 #rsCard.mini { inset: auto; left: 50%; top: calc(150px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: none; backdrop-filter: none; pointer-events: none; z-index: 9; }
@@ -2765,8 +2766,8 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 #rsLaunch b { font-size: 23px; line-height: 1.4; color: #ffe9a8; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; }
 #rsLaunch span { font-size: 17px; color: #fff3cf; font-variant-numeric: tabular-nums; }
 #rsNote { white-space: pre-line; }
-#rsBlock .rsTool { flex: none; }
-@media (max-height: 460px) { #rsBlock.maint:has(#rsLaunch:not(.hidden)) .rsTool { display: none; } #rsBlock.maint:has(#rsLaunch:not(.hidden)) .box { padding: 12px 20px; gap: 6px; } #rsLaunch { padding: 6px 18px 8px; gap: 0; } #rsLaunch b { font-size: 20px; } #rsBlock #rsLaunch ~ #rsNote { font-size: 12.5px; line-height: 1.5; } #rsBlock #rsLaunch:not(.hidden) ~ #rsAdmin { margin-top: 4px; } }
+#rsBlock .rsTool, #rsBlock .box > * { flex: none; }
+@media (max-height: 460px) { #rsBlock.maint:has(#rsLaunch:not(.hidden)) .rsTool { display: none; } #rsBlock.maint:has(#rsLaunch:not(.hidden)) .box { padding: 12px 20px; gap: 6px; } #rsBlock.maint:has(#rsLaunch:not(.hidden)) #rsStep { max-width: 520px; font-size: 13.5px; line-height: 1.45; } #rsLaunch { padding: 4px 18px 5px; gap: 0; } #rsLaunch b { font-size: 20px; } #rsBlock #rsLaunch ~ #rsNote { font-size: 12.5px; line-height: 1.5; } #rsBlock #rsLaunch:not(.hidden) ~ #rsAdmin { margin-top: 4px; } }
 @media (max-width: 620px) { #rsLaunch { padding: 10px 12px; } #rsLaunch b { font-size: 19px; } }
 #ann.sk-launch .ahero img { image-rendering: auto; object-position: center 10%; }
 #ann.sk-launch .aht { top: auto; bottom: 0; padding: 44px 20px 14px; background: linear-gradient(transparent, #0b0a0ef0 62%); }

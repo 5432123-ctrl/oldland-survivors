@@ -83,7 +83,8 @@ window.OL_FIN = (E) => {
             c.restore()
         }
         c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'
-        if (rem > 60) { // 上方的倒數牌
+        if (rem > 60 && document.body.classList.contains('rsbar')) { // 伺服器的封測結束倒數條已經在畫面上（T-CLOSE）：不重複顯示
+        } else if (rem > 60) { // 上方的倒數牌
             const m = Math.floor(rem / 60), s = Math.floor(rem % 60), txt = `封測結束倒數　${m}:${String(s).padStart(2, '0')}`, y = Math.min(150, H * 0.24)
             c.font = `bold 18px ${E.FONT}`; const w = c.measureText(txt).width + 36
             c.fillStyle = 'rgba(20,10,8,0.86)'; rr(c, W / 2 - w / 2, y - 19, w, 38, 8); c.fill(); c.strokeStyle = '#ffcf6a'; c.lineWidth = 2; c.stroke()
