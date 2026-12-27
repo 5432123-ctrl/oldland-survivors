@@ -229,6 +229,7 @@ button { touch-action: manipulation; }
 #infoBody .news .ver { flex: none; font-size: 13px; font-weight: bold; color: #14110d; background: var(--gold); border-radius: 3px; padding: 0 6px; }
 #infoBody .news .nm { flex: 1; font-size: 15px; font-weight: bold; color: #fff3cf; }
 #infoBody .news .dt { flex: none; font-size: 12px; color: #a99f88; }
+@media (max-width: 480px) { #infoBody .news summary { flex-wrap: wrap; row-gap: 3px; } #infoBody .news .nm { flex: 1 1 100%; order: 5; } #infoBody .news .dt { margin-left: auto; } }
 #infoBody .news .tagnew { flex: none; font-size: 10px; font-weight: bold; color: #fff; background: #c8322a; border-radius: 3px; padding: 0 5px; }
 #infoBody .news ul { margin: 0 10px 10px 28px; font-size: 13px; line-height: 1.65; }
 #infoBody .news li { overflow-wrap: anywhere; }
@@ -2746,3 +2747,28 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 #ann.sk-xmas .amedia img { max-height: 420px; width: auto; max-width: 100%; margin: 0 auto; display: block; border: 1px solid #5a4a36; border-radius: 6px; }
 #ann.sk-xmas .aclose { background: linear-gradient(#c8362a, #6e140e); border-color: #ffd76a; }
 @media (prefers-reduced-motion: reduce) { #ann.sk-xmas .ahero::before { animation: none; } }
+
+/* ---------- 預計正式開服（src/launch.js）：登入畫面左下的橫幅、維護畫面的開服時間、彈窗公告 ---------- */
+#lgLaunch { position: absolute; left: 33%; bottom: 3.2%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .15cqw; padding: .7cqw 2.4cqw .8cqw; font: inherit; color: #f3e3bd; cursor: pointer; white-space: nowrap; background: linear-gradient(#1a130cee, #0c0a10ee); border: 1px solid var(--gold2); border-radius: 5px; box-shadow: 0 0 2cqw #000a, inset 0 0 1.6cqw #c2410c33; }
+#lgLaunch:hover { filter: brightness(1.15); } #lgLaunch.hidden { display: none; }
+#lgLaunch small { font-size: 1.05cqw; letter-spacing: .5cqw; padding-left: .5cqw; color: var(--gold); }
+#lgLaunch b { font-size: 1.9cqw; line-height: 1.3; letter-spacing: .06cqw; color: #ffe9a8; text-shadow: 0 0 1cqw #c2410c99, 0 2px 3px #000; }
+#lgLaunch span { font-size: 1.1cqw; color: #e9dfc6; font-variant-numeric: tabular-nums; }
+@media (max-aspect-ratio: 13/10) {
+  #lgLaunch { position: relative; left: auto; bottom: auto; transform: none; flex: none; width: min(92vw, 400px); box-sizing: border-box; gap: 1px; padding: 9px 10px 10px; border-width: 2px; border-radius: 6px; }
+  #lgLaunch small { font-size: 13px; letter-spacing: 5px; padding-left: 5px; } #lgLaunch b { font-size: 21px; } #lgLaunch span { font-size: 14px; }
+}
+@media (max-height: 460px) and (min-aspect-ratio: 13/10) { #lgLaunch small, #lgLaunch span { font-size: 11px; } #lgLaunch b { font-size: 16px; } }
+#rsLaunch { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 20px 12px; background: #0000004a; border: 1px solid var(--gold2); border-radius: 4px; }
+#rsLaunch.hidden { display: none; }
+#rsLaunch small { font-size: 14px; letter-spacing: 4px; padding-left: 4px; color: var(--gold); }
+#rsLaunch b { font-size: 23px; line-height: 1.4; color: #ffe9a8; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; }
+#rsLaunch span { font-size: 17px; color: #fff3cf; font-variant-numeric: tabular-nums; }
+#rsNote { white-space: pre-line; }
+#rsBlock .rsTool { flex: none; }
+@media (max-height: 460px) { #rsBlock.maint:has(#rsLaunch:not(.hidden)) .rsTool { display: none; } #rsBlock.maint:has(#rsLaunch:not(.hidden)) .box { padding: 12px 20px; gap: 6px; } #rsLaunch { padding: 6px 18px 8px; gap: 0; } #rsLaunch b { font-size: 20px; } #rsBlock #rsLaunch ~ #rsNote { font-size: 12.5px; line-height: 1.5; } #rsBlock #rsLaunch:not(.hidden) ~ #rsAdmin { margin-top: 4px; } }
+@media (max-width: 620px) { #rsLaunch { padding: 10px 12px; } #rsLaunch b { font-size: 19px; } }
+#ann.sk-launch .ahero img { image-rendering: auto; object-position: center 10%; }
+#ann.sk-launch .aht { top: auto; bottom: 0; padding: 44px 20px 14px; background: linear-gradient(transparent, #0b0a0ef0 62%); }
+#ann.sk-launch .aht p { font-size: 21px; font-weight: bold; color: #ffe9a8; }
+#ann.sk-launch .ahero::after { content: none; }

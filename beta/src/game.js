@@ -3266,7 +3266,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.11' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.12' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14777,8 +14777,8 @@ function openNews() {
         NEWS.forEach((n, i) => {
             const d = add(body, 'details', 'news'); d.open = i === 0
             const sm = add(d, 'summary', '')
-            add(sm, 'span', 'ver', 'v' + n.v); const tg = NEWS_TIER[n.tier]; if (tg) add(sm, 'span', 'tier ' + tg[1], tg[0]); add(sm, 'span', 'nm', n.title); if (i === 0 && unread) add(sm, 'span', 'tagnew', 'NEW'); add(sm, 'span', 'dt', n.date)
-            if (n.feature && n.tier === 'major') { const b = add(d, 'button', 'btn newsft', '✦ 閱讀改版專題'); b.type = 'button'; b.onclick = () => annOpen(n, true) }
+            add(sm, 'span', 'ver', 'v' + n.v); const tg = NEWS_TIER[n.tier]; if (tg) add(sm, 'span', 'tier ' + tg[1], n.label || tg[0]); add(sm, 'span', 'nm', n.title); if (i === 0 && unread) add(sm, 'span', 'tagnew', 'NEW'); add(sm, 'span', 'dt', n.date)
+            if (n.feature && n.tier === 'major') { const b = add(d, 'button', 'btn newsft', '✦ ' + (n.label ? '查看' + n.label : '閱讀改版專題')); b.type = 'button'; b.onclick = () => annOpen(n, true) }
             const ul = add(d, 'ul', ''); for (const it of n.items || []) { if (String(it).startsWith('## ')) add(ul, 'li', 'sec', it.slice(3)); else add(ul, 'li', '', it) }
         })
         add(body, 'div', 'hint', '點版本標題可以展開／收合')
@@ -22342,6 +22342,7 @@ if (OLA) {
     })
 }
 $('#lgNews').onclick = openNews
+$('#lgLaunch').onclick = openNews // 預計正式開服（src/launch.js）
 $('#lgMute').onclick = () => { initAudio(); setMute(!save.mute); acctUI() }
 $('#lgVer').textContent = 'v' + BUILD + (BETA ? ' 測試版' : (window.OL_CONFIG || {}).label ? '・' + String(window.OL_CONFIG.label).slice(0, 12) : '') // 伺服器名稱（內測服…）來自 src/config.js； 標題畫面顯示實際的遊戲版本（不是最新公告的版本）
 acctUI()
@@ -22414,11 +22415,13 @@ function opsApply(o) {
 // 停機維護畫面：原因、給玩家的說明、預計恢復時間與剩餘時間（每 0.5 秒由 rsTick 更新）
 function maintBlock() {
     const M = OPS.maint; if (!M) return
-    rsBlock('停機維護中', M.msg || M.reason || '伺服器維護中', '你的進度與戰利品都保存在伺服器。維護結束後這個畫面會自動關閉，不用重新整理。')
-    $('#rsBlock').classList.add('maint'); $('#rsEtaR').textContent = M.reason && M.msg ? M.reason : ''; show('#rsEta', true); maintTick()
+    const L = window.OL_LAUNCH, end = !!L && L.closed(M.since) // 封測結束後的維護（src/launch.js）：資料會重置、要好幾天，改寫「封測已結束」與預計正式開服時間
+    rsBlock(end ? L.title : '停機維護中', M.msg || M.reason || '伺服器維護中', end ? L.note : '你的進度與戰利品都保存在伺服器。維護結束後這個畫面會自動關閉，不用重新整理。')
+    $('#rsBlock').classList.add('maint'); $('#rsEtaR').textContent = M.reason && M.msg ? M.reason : ''; show('#rsEta', !end); maintTick()
 }
 function maintTick() {
     rsAdminSync()
+    if (window.OL_LAUNCH) OL_LAUNCH.maint(OPS.mode === 'emergency' && !RS.wait && !RS.pass, OPS.maint ? OPS.maint.since : 0)
     if (OPS.mode === 'emergency' && !RS.wait && !RS.pass) { const g = $('#rsGM'), gm = ACCT.role === 'gm'; if (g.classList.contains('hidden') === gm) g.classList.toggle('hidden', !gm) } // 帳號身分可能比維護狀態晚載入（重新整理後）
     const M = OPS.maint; if (!M || $('#rsEta').classList.contains('hidden')) return
     const left = M.eta ? (M.eta - Date.now() - RS.skew) / 1000 : 0
