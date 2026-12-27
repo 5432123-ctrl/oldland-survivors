@@ -101,7 +101,7 @@ window.OL_FIN = (E) => {
         const el = document.createElement('div'); el.id = 'finEnd'
         const nm = E.name()
         el.innerHTML = `<div class="fe"><div class="fe1">O L D L A N D   S U R V I V O R S</div><div class="fe2">奧蘭德・冒險的起點</div><div class="fe3">—  刪檔封測　圓滿結束  —</div>`
-            + `<div class="fe4">感謝你${nm ? '，' + E.esc(nm) : ''}。</div><div class="fe5">${THANKS.join('<br>')}</div><div class="fe6">我們，正式開服再見。</div>`
+            + `<div class="fe4">感謝你${nm ? '，' + E.esc(nm) : ''}。</div><div class="fe5">${THANKS.join('<br>')}</div><div class="fe6">我們，正式開服再見。</div>${window.OL_LAUNCH && OL_LAUNCH.on ? `<div class="fe7">預計正式開服　<b>${OL_LAUNCH.DAY}</b></div>` : ''}`
             + `<div class="febar"><button class="main" data-a="rec">我的冒險紀錄</button><button data-a="stay">留在村莊</button></div></div>`
         el.addEventListener('click', (e) => { const a = e.target.closest('[data-a]'); if (!a) return; el.remove(); if (a.dataset.a === 'rec') open() })
         document.body.appendChild(el); if (E.joyStop) E.joyStop()
@@ -290,6 +290,7 @@ window.OL_FIN = (E) => {
 #finEnd .fe4{font-size:clamp(20px,4.4vw,30px);font-weight:bold;color:#fff3d0;margin-top:22px;animation:finIn 1.2s 1.2s ease both}
 #finEnd .fe5{font-size:clamp(14px,2.9vw,17px);line-height:1.9;margin-top:10px;animation:finIn 1.2s 2.2s ease both}
 #finEnd .fe6{font-size:clamp(17px,3.6vw,24px);font-weight:bold;color:#ffe2a0;margin-top:16px;animation:finIn 1.2s 3.4s ease both}
+#finEnd .fe7{font-size:clamp(14px,3vw,18px);color:#e9dfc6;margin-top:8px;animation:finIn 1.2s 3.8s ease both}#finEnd .fe7 b{color:#ffe2a0;white-space:nowrap}
 #finEnd .febar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px;animation:finIn .8s 4.6s ease both}
 #finEnd .febar button{min-width:140px;min-height:44px;padding:6px 16px;border:1px solid #d9b45a;border-radius:5px;background:#2a1a0e;color:#ffe2a0;font:inherit;font-weight:bold;font-size:15px;cursor:pointer}
 #finEnd .febar button.main{background:linear-gradient(#8a2a1a,#5a160e);border-color:#ffcf6a;color:#fff3d0}

@@ -41,7 +41,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德・內測">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="src/style.css?v=375">
+<link rel="stylesheet" href="src/style.css?v=376">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -134,6 +134,7 @@
 <div id="login" class="screen hidden">
   <div class="lstage">
     <video id="loginVid" muted loop playsinline preload="none" poster="assets/v2/ui/login-bg.e26c6ad1.jpg" disablepictureinpicture></video>
+    <button id="lgLaunch" class="hidden" type="button" title="查看開服公告"><small>預計正式開服</small><b>2026/12/31（四）中午 12:00</b><span id="lgLaunchT"></span></button>
     <div class="lpanel lp1"><div id="lgMain"></div></div>
     <div class="lpanel lp2">
       <div id="lgFoot">
@@ -377,6 +378,7 @@
     <div class="rsTool" aria-hidden="true"><i>⚙</i><i>⚙</i></div>
     <div id="rsStep"></div>
     <div id="rsEta" class="hidden"><small id="rsEtaR"></small><b id="rsEtaT">--:--</b><small id="rsEtaA"></small></div>
+    <div id="rsLaunch" class="hidden"><small>預計正式開服</small><b id="rsLaunchD"></b><span id="rsLaunchT"></span></div>
     <div id="rsNote" class="hint"></div>
     <button id="rsReload" class="btn hidden">重新整理</button>
     <button id="rsGM" class="btn hidden">GM 管理</button>
@@ -385,34 +387,35 @@
   </div>
 </div>
 
-<script src="src/news.js?v=375"></script>
-<script src="src/atlas.js?v=375"></script>
-<script src="src/config.js?v=375"></script>
-<script src="src/flow.js?v=375"></script>
-<script src="src/account.js?v=375"></script>
-<script src="src/names.js?v=375"></script>
-<script src="src/net.js?v=375"></script>
-<script src="src/loot.js?v=375"></script>
-<script src="src/quest.js?v=375"></script>
-<script src="src/raid.js?v=375"></script>
-<script src="src/wbdef.js?v=375"></script>
-<script src="src/xmasdef.js?v=375"></script>
-<script src="src/xmasboss.js?v=375"></script>
-<script src="src/wb.js?v=375"></script>
-<script src="src/wbchest.js?v=375"></script>
-<script src="src/jobadv.js?v=375"></script>
-<script src="src/voice.js?v=375"></script>
-<script src="src/social.js?v=375"></script>
-<script src="src/friend.js?v=375"></script>
-<script src="src/hunt.js?v=375"></script>
-<script src="src/huntlp.js?v=375"></script>
-<script src="src/xmas.js?v=375"></script>
-<script src="src/fin.js?v=375"></script>
-<script src="src/pvpcore.js?v=375"></script>
-<script src="src/pvp.js?v=375"></script>
-<script src="src/revive.js?v=375"></script>
-<script src="src/dyemap.js?v=375"></script>
-<script src="src/dye.js?v=375"></script>
-<script src="src/game.js?v=375"></script>
+<script src="src/news.js?v=376"></script>
+<script src="src/atlas.js?v=376"></script>
+<script src="src/config.js?v=376"></script>
+<script src="src/launch.js?v=376"></script>
+<script src="src/flow.js?v=376"></script>
+<script src="src/account.js?v=376"></script>
+<script src="src/names.js?v=376"></script>
+<script src="src/net.js?v=376"></script>
+<script src="src/loot.js?v=376"></script>
+<script src="src/quest.js?v=376"></script>
+<script src="src/raid.js?v=376"></script>
+<script src="src/wbdef.js?v=376"></script>
+<script src="src/xmasdef.js?v=376"></script>
+<script src="src/xmasboss.js?v=376"></script>
+<script src="src/wb.js?v=376"></script>
+<script src="src/wbchest.js?v=376"></script>
+<script src="src/jobadv.js?v=376"></script>
+<script src="src/voice.js?v=376"></script>
+<script src="src/social.js?v=376"></script>
+<script src="src/friend.js?v=376"></script>
+<script src="src/hunt.js?v=376"></script>
+<script src="src/huntlp.js?v=376"></script>
+<script src="src/xmas.js?v=376"></script>
+<script src="src/fin.js?v=376"></script>
+<script src="src/pvpcore.js?v=376"></script>
+<script src="src/pvp.js?v=376"></script>
+<script src="src/revive.js?v=376"></script>
+<script src="src/dyemap.js?v=376"></script>
+<script src="src/dye.js?v=376"></script>
+<script src="src/game.js?v=376"></script>
 </body>
 </html>
