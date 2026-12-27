@@ -208,8 +208,10 @@ VC="olb-verify-$$"
 docker run -d --name "$VC" --network none --cpus "$VERIFY_CPUS" --memory "$VERIFY_MEM" \
     -e POSTGRES_PASSWORD=verify -e POSTGRES_HOST_AUTH_METHOD=trust -v "$WORK":/w "$PG_IMAGE" \
     -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
-for i in $(seq 1 60); do docker exec "$VC" pg_isready -U postgres -q 2>/dev/null && break; sleep 1; done
-docker exec "$VC" pg_isready -U postgres -q || fail "還原檢查用的資料庫沒有啟動"
+# 用 TCP（-h localhost）問：容器第一次啟動時會先開一個只聽 unix socket 的暫時伺服器做初始化、再關掉重開；
+#   用 socket 問會把它當成已經就緒，下一刻正好在重開就誤判「沒有啟動」（2026-12-26 公開測試服每日備份因此失敗一次）
+for i in $(seq 1 120); do docker exec "$VC" pg_isready -U postgres -h localhost -q 2>/dev/null && break; sleep 1; done
+docker exec "$VC" pg_isready -U postgres -h localhost -q || fail "還原檢查用的資料庫沒有啟動"
 sleep 2
 docker exec -i "$VC" psql -U postgres -X -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
 -- 只為了讓 public＋auth 能完整還原：Supabase 的角色與 extensions schema（不是正式設定）

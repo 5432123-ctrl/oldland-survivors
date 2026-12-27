@@ -13,7 +13,7 @@ const bad = async (s, a) => { try { await db.query(s, a); return null } catch (e
 {
     const BASE = process.env.CBT_BASE || 'origin/main'
     const old = execSync(`git show ${BASE}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n')
-    const B = await boot({ sql: [old, rd('supabase/loot.sql')] }); await B.db.exec(rd('supabase/patch-fin.sql')); await B.db.exec(rd('supabase/patch-cbt-end.sql')); await B.db.exec(rd('supabase/patch-cbt-end.sql'))
+    const B = await boot({ sql: [old, rd('supabase/loot.sql')] }); await B.db.exec(rd('supabase/patch-fin.sql')); await B.db.exec(rd('supabase/patch-cbt-end.sql')); await B.db.exec(rd('supabase/patch-cbt-end.sql')); await B.db.exec(rd('supabase/patch-cbt-close.sql')) // T-CLOSE：封測自動關服（12-27）
     const defs = async (d) => Object.fromEntries((await d.query(`select p.oid::regprocedure::text n, pg_get_functiondef(p.oid) || coalesce(p.proacl::text, '') d from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public'`)).rows.map((r) => [r.n, r.d]))
     const tabs = async (d) => JSON.stringify((await d.query(`select table_name t, column_name c, data_type d from information_schema.columns where table_schema = 'public' order by 1, ordinal_position`)).rows)
     const a = await defs(db), b = await defs(B.db), diff = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k])
