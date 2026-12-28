@@ -9,8 +9,8 @@ select set_config('ol.reason', '正式開服：擺攤改以鑽石計價（P0-13�
 -- 擺攤：鑽石計價、租金 500 金幣、48 小時、手續費 5%
 update public.game_config set v = v || jsonb_build_object(
     'cur', 'dia', 'rent', 500, 'hours', 48, 'fee', 5,
-    'fee_by', 'seller',      -- 待裁定：手續費由收款方（賣家）負擔
-    'fee_round', 'ceil',     -- 待裁定：無條件進位
+    'fee_by', 'seller',      -- 定案（2026-12-29）：手續費由收款方（賣家）負擔
+    'fee_round', 'ceil',     -- 定案（2026-12-29）：無條件進位
     'pmin', 20,              -- 待裁定：最低售價 20 鑽
     'pmax', 9999999,
     'stk', '["stone","shard","bstone"]'::jsonb,  -- 強化石、破碎精華、祝福強化石可以整包上架
@@ -22,6 +22,9 @@ where k = 'stall';
 -- 開放給所有玩家要經營者另外授權：update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"'), updated_at = now() where k = 'trade';
 update public.game_config set v = '{"fee":5,"fee_by":"seller","fee_round":"ceil","dmin":2,"dmax":9999999,"max":12,"stk":["stone","shard","bstone"],"ask":30,"ttl":300,"gone":45,"ask_n":6,"cool":60,"lo3":100,"lo4":1000,"lo7":100,"lo10":500,"ow_n":3,"ow_h":72,"fn_n":3,"fn_h":24,"hi_dia":20000}'::jsonb || v, updated_at = now()
 where k = 'trade';
+-- 手續費是定案規格（收款方 5%、無條件進位），不論這一列之前調成什麼都對齊
+update public.game_config set v = v || '{"fee":5,"fee_by":"seller","fee_round":"ceil"}'::jsonb, updated_at = now()
+where k = 'trade' and not v @> '{"fee":5,"fee_by":"seller","fee_round":"ceil"}'::jsonb;
 commit;
 
 -- 確認（唯讀）：應該看到 cur = dia、hours = 48、fee = 5、rent = 500；目前還開著的金幣攤位數（會照原本的金幣條件賣到收攤）

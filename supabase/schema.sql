@@ -5114,7 +5114,7 @@ grant execute on function public.dg_fast_get() to authenticated;
 --   v1.5.0 正式開放：on = {prod: all, beta: tester}——正式站所有玩家（訪客與 Google 登入相同）都能用；Beta 站仍只給測試玩家，Beta 的攤位只在 Beta 看得到、買得到。
 -- 設定 game_config 'stall'（營運參數集中在這裡，改這一列就生效，不必改程式）：
 --   on 開放對象（off／tester／all，或依站別 {prod, beta}）、env 開放的站、rent 租金（金幣）、hours 營業時數、max 最多幾件、name_min／name_max 店名長度、
---   cur 計價幣別（dia 鑽石／gold 金幣）、fee 手續費 %、fee_by 誰負擔（seller 收款方／buyer 付款方；待裁定，暫定 seller）、fee_round 進位（ceil 無條件進位／floor／round；待裁定，暫定 ceil）、
+--   cur 計價幣別（dia 鑽石／gold 金幣）、fee 手續費 %、fee_by 誰負擔（seller 收款方／buyer 付款方）、fee_round 進位（ceil 無條件進位／floor／round）；創辦人 2026-12-29 定案：收款方負擔 5%、無條件進位、
 --   stk 可以整包上架的堆疊道具、pmin／pmax 單價範圍（用 cur 計價；最低 20 鑽待裁定）、gap 攤位間距、tints 布棚顏色數、
 --   hi_min 高價成交的監控門檻（用 cur 計價；金幣攤位另外要 ≥ 商人收購價 × hi_x）、lo3／lo4 紫裝／紅裝、lo7／lo10 強化 +7／+10 以上低於多少鑽石算低價（只標記，待校正）、
 --   area 可擺攤範圍、no 禁止圓（建築、樹、NPC、傳送點、出生點；和玩家碰撞同一種橢圓距離）、ell 禁止橢圓（中央廣場）、road／road_w 村道。
@@ -18247,7 +18247,7 @@ end $$;
 --   * 金幣不能放入。鑽石收手續費（和擺攤同一個算法 _xfer_split；pay = fee + net，全服鑽石＋手續費總和不變），純物品免費。
 --   * 贈送＝其中一方沒有放任何東西；對方仍然要確認收下，紀錄標明 gift。
 --   * 訪客與 Google 登入的規則完全相同。
--- 設定 game_config 'trade'：on 開放對象、fee／fee_by／fee_round 手續費（同擺攤；fee_by seller = 收款方負擔；待裁定，暫定收款方、無條件進位）、
+-- 設定 game_config 'trade'：on 開放對象、fee／fee_by／fee_round 手續費（同擺攤；創辦人 2026-12-29 定案：收款方負擔 5%、無條件進位，贈送鑽石也收）、
 --   dmin／dmax 一次放入鑽石的範圍、max 每人最多幾件裝備、stk 可以交易的堆疊道具、ask 邀請有效秒數、ttl 幾秒沒有動作就結束、gone 幾秒沒有回報就算離開、
 --   ask_n 一分鐘最多提出幾次邀請、cool 被拒絕後幾秒內不能再邀請同一人、staff 正式站是否開放營運與測試帳號（預設否）；
 --   監控（只標記，不擋、不處分；門檻待校正）：lo3／lo4／lo7／lo10 低價門檻（同擺攤）、ow_n／ow_h 同一對帳號 ow_h 小時內單向轉移 ow_n 次、

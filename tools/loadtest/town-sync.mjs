@@ -3,15 +3,17 @@
 //   node tools/loadtest/town-sync.mjs --proto new --n 100 --sec 30 [--port 54478] [--mix 0.3,0.3,0.35,0.05] [--card 240] [--out 檔案.json]
 //     --mix：一直走、站在村莊、出征中（單人＋團本）、背景自動狩獵 的比例　--card：名片（舊版＝每則位置）的位元組數（新角色約 125、裝備齊全約 240）
 //     --join 秒：不量穩定流量，改成 N 人在這段秒數內同時進村（活動開場、中繼重啟），量每個人多久收齊其他人的名片
+//     --ext：不開本機中繼，連 127.0.0.1:<port> 上已經在跑的中繼（隔離測試台的 mosquitto；加 --tls 走 HTTPS，不驗證自簽憑證）；--lobby 代號：預設 pub1
 //     --virtual：不開中繼、用虛擬時鐘跑（單程延遲 60～140 ms，額度規則相同）。結果不受這台電腦忙不忙影響，人多（200 以上）時用這個；沒有 CPU 數字
 // 限制：本機中繼是 Node 寫的，CPU 數字只能前後互相比較，不等於 mosquitto＋Caddy。
 import net from 'node:net'
+import tls from 'node:tls'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { spawn } from 'node:child_process'
 import { quota, kindOf } from '../mqtt-local.mjs'
 const A = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d }
-const NEW = A('proto', 'new') === 'new', N = +A('n', 100), SEC = +A('sec', 30), PORT = +A('port', 54478), CARD = +A('card', 240), OUT = A('out', ''), JOIN = +A('join', 0), VIRT = process.argv.includes('--virtual'), MIX = A('mix', '0.3,0.3,0.35,0.05').split(',').map(Number)
+const NEW = A('proto', 'new') === 'new', N = +A('n', 100), SEC = +A('sec', 30), PORT = +A('port', 54478), CARD = +A('card', 240), OUT = A('out', ''), JOIN = +A('join', 0), VIRT = process.argv.includes('--virtual'), EXT = process.argv.includes('--ext'), TLS = process.argv.includes('--tls'), LOBBY = A('lobby', 'pub1'), MIX = A('mix', '0.3,0.3,0.35,0.05').split(',').map(Number)
 const ctx = { window: {}, TextEncoder, TextDecoder, Uint8Array, Math, console, Date, Number, WebSocket: class { }, setTimeout, clearTimeout }; vm.createContext(ctx); vm.runInContext(fs.readFileSync(new URL('../../src/net.js', import.meta.url), 'utf8'), ctx); const L = ctx.window.OLNet.lobby
 // 虛擬時鐘：EV＝排好的投遞（最小堆積），advance 往前走、同時照 33 ms 跑每位玩家的 tick
 let VT = 0, evSeq = 0; const EV = [], V = { st: {}, bad: 0, badEx: [], t0: 0, conns: new Set() }
@@ -20,7 +22,7 @@ function push(e) { e.n = ++evSeq; let i = EV.push(e) - 1; while (i) { const j = 
 function pop() { const r = EV[0], e = EV.pop(); if (EV.length) { let i = 0; for (;;) { let j = 2 * i + 1; if (j >= EV.length) break; if (j + 1 < EV.length && less(EV[j + 1], EV[j])) j++; if (!less(EV[j], e)) break; EV[i] = EV[j]; i = j } EV[i] = e } return r }
 const oneWay = () => 60 + Math.random() * 80
 async function advance(ms) { const end = VT + ms; while (VT < end) { VT = Math.min(end, VT + 33); while (EV.length && EV[0].at <= VT) { const e = pop(); e.f() } step() } }
-const sleep = (ms) => (VIRT ? advance(ms) : new Promise((r) => setTimeout(r, ms))), now = () => (VIRT ? VT : performance.now()), BASE = 'oldland-survivors/v1/pub1/'
+const sleep = (ms) => (VIRT ? advance(ms) : new Promise((r) => setTimeout(r, ms))), now = () => (VIRT ? VT : performance.now()), BASE = `oldland-survivors/v1/${LOBBY}/`
 const vint = (n) => { const o = []; do { let d = n % 128; n = (n / 128) | 0; if (n) d |= 128; o.push(d) } while (n); return o }, str = (s) => { const b = Buffer.from(s); return Buffer.concat([Buffer.from([b.length >> 8, b.length & 255]), b]) }
 const pkt = (h, b) => Buffer.concat([Buffer.from([h, ...vint(b.length)]), b]), frm = (p) => Buffer.concat([p.length < 126 ? Buffer.from([0x82, 0x80 | p.length, 0, 0, 0, 0]) : Buffer.from([0x82, 0xFE, p.length >> 8, p.length & 255, 0, 0, 0, 0]), p]) // 遮罩用全 0：省測試端的 CPU
 function vclient(id, subs, on) { // 上行、下行各一段延遲，各自保持順序（同一條 TCP）
@@ -37,10 +39,10 @@ const on2 = new Map()
 function client(id, subs, on) {
     if (VIRT) return vclient(id, subs, on)
     return new Promise((res) => {
-        const s = net.connect(PORT, '127.0.0.1'), c = { rxN: 0, rxB: 0, txN: 0 }; let b = Buffer.alloc(0), hs = false; s.setNoDelay(true)
+        const s = TLS ? tls.connect({ port: PORT, host: '127.0.0.1', servername: 'localhost', rejectUnauthorized: false }) : net.connect(PORT, '127.0.0.1'), c = { rxN: 0, rxB: 0, txN: 0 }; let b = Buffer.alloc(0), hs = false; s.setNoDelay(true)
         const w = (p) => { if (!s.destroyed) s.write(frm(p)) }, sb = (h, t) => w(pkt(h, Buffer.concat([Buffer.from([0, 1]), ...t.flatMap((x) => [str(BASE + x), ...(h === 0x82 ? [Buffer.from([0])] : [])])])))
         c.pub = (t, p) => { c.txN++; w(pkt(0x30, Buffer.concat([str(BASE + t), Buffer.from(p)]))) }; c.sub = (t) => sb(0x82, [t]); c.unsub = (t) => sb(0xA2, [t]); c.end = () => s.destroy(); c.ping = () => w(Buffer.from([0xC0, 0]))
-        s.on('connect', () => s.write('GET /mqtt HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: eA==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: mqtt\r\n\r\n')); s.on('error', () => { })
+        s.on(TLS ? 'secureConnect' : 'connect', () => s.write('GET /mqtt HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: eA==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: mqtt\r\n\r\n')); s.on('error', () => { })
         s.on('data', (d) => { b = b.length ? Buffer.concat([b, d]) : d; if (!hs) { const i = b.indexOf('\r\n\r\n'); if (i < 0) return; b = b.subarray(i + 4); hs = true; w(pkt(0x10, Buffer.concat([str('MQTT'), Buffer.from([4, 6, 0, 60]), str('ols-' + id), str(BASE + 'p/' + id), str('A1')]))) }
             let o = 0; for (;;) { if (b.length - o < 2) break; let n = b[o + 1] & 127, h = 2; if (n === 126) { if (b.length - o < 4) break; n = b.readUInt16BE(o + 2); h = 4 } if (b.length - o < h + n) break
                 const p = b.subarray(o + h, o + h + n); o += h + n; if (p[0] >> 4 === 2) { sb(0x82, subs); res(c); continue } if (p[0] >> 4 !== 3) continue
@@ -48,8 +50,8 @@ function client(id, subs, on) {
             b = o ? b.subarray(o) : b })
     })
 }
-const brk = VIRT ? { kill() { } } : spawn(process.execPath, [new URL('../mqtt-local.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), String(PORT), '--rules'], { stdio: 'ignore' }); process.on('exit', () => brk.kill())
-if (!VIRT) for (let i = 0; i < 150; i++) { try { await fetch(`http://127.0.0.1:${PORT}/stats`); break } catch (_) { await sleep(100) } }
+const brk = VIRT || EXT ? { kill() { } } : spawn(process.execPath, [new URL('../mqtt-local.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), String(PORT), '--rules'], { stdio: 'ignore' }); process.on('exit', () => brk.kill())
+if (!VIRT && !EXT) for (let i = 0; i < 150; i++) { try { await fetch(`http://127.0.0.1:${PORT}/stats`); break } catch (_) { await sleep(100) } }
 const ROLE = ['walk', 'idle', 'dg', 'bg'], cum = MIX.map((_, i) => MIX.slice(0, i + 1).reduce((a, b) => a + b, 0)), lat = [], P = []
 let seq = 0; const pubT = new Map() // 移動延遲：代號,序 → 送出時間
 const card = (p, inTown) => { const a = [Math.round(p.x), Math.round(p.y), 0, p.f, inTown ? 0 : 1, '', 0, 0, inTown ? 0 : 100, 0, 0, 0, 0, 0, '', '', p.lv, 0, '', 0, 0, '', 0, '', 0, '', 'k0123456789abcde', 1]; const s = JSON.stringify(a); return s.length + 9 < CARD ? JSON.stringify([...a, 'x'.repeat(CARD - s.length - 9)]) : s }
@@ -97,7 +99,7 @@ P.sort(() => Math.random() - 0.5)
 function step() { const t = now(), dt = Math.min(0.1, (t - lt) / 1000); lt = t; for (const p of P) if (p.up) p.tick(dt) }
 const tm = VIRT ? 0 : setInterval(step, 33)
 if (!VIRT) setInterval(() => { for (const p of P) if (p.up) p.c.ping() }, 15000)
-const q = (a, f) => (a.length ? +[...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * f))].toFixed(1) : null), get = async (u) => VIRT ? (u === '/reset' && (V.st = {}, V.bad = 0, V.badEx = [], V.t0 = VT), { sec: (VT - V.t0) / 1000, cpuSec: 0, st: V.st, bad: V.bad, badEx: V.badEx }) : (await fetch(`http://127.0.0.1:${PORT}${u}`)).json()
+const q = (a, f) => (a.length ? +[...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * f))].toFixed(1) : null), get = async (u) => VIRT || EXT ? (u === '/reset' && (V.st = {}, V.bad = 0, V.badEx = [], V.t0 = VT), { sec: EXT ? SEC : (VT - V.t0) / 1000, cpuSec: 0, st: V.st, bad: V.bad, badEx: V.badEx }) : (await fetch(`http://127.0.0.1:${PORT}${u}`)).json()
 const ramp = JOIN || Math.max(3, N / 25); if (VIRT) for (const p of P) { await p.start(); await sleep((1 / N) * ramp * 1000) } else await Promise.all(P.map(async (p, i) => { await sleep((i / N) * ramp * 1000); await p.start() }))
 let res
 if (JOIN) {
