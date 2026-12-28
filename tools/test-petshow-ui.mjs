@@ -18,7 +18,7 @@ try {
         const f = window.fetch; window.fetch = function (u) { const m = /rpc\\/(\\w+)/.exec(String(u && u.url || u)); if (m) __rpc.push(m[1]); return f.apply(this, arguments) }
         try { g.NET.c && g.NET.c.close() } catch (_) { } g.NET.c = { online: true, conn: 1000 + Math.floor(Math.random() * 9e5), pub: (s, m) => __out.push([s, String(m)]), close() { }, sub() { }, unsub() { }, wake() { } }; return 1 })()`)
     // 轉送：兩邊發的大廳封包原樣交給對方的 netMsg
-    ;(async () => { while (on) { try { for (const [f, t] of [[a, b], [b, a]]) { const l = await f('__out.splice(0)'); if (l.length) { for (const [s, m] of l) if (f === a && s.startsWith('p/')) { bytes += m.length; pk++; last = m } await t(`(() => { const e = new TextEncoder(); for (const [s, m] of ${JSON.stringify(l)}) window.__game.netMsg(s, e.encode(m)); return 1 })()`) } } } catch (_) { } await sleep(60) } })()
+    ;(async () => { while (on) { try { for (const [f, t] of [[a, b], [b, a]]) { const l = await f('__out.splice(0)'); if (l.length) { for (const [s, m] of l) if (f === a && s.startsWith('p/') && /^[CN]\d+\[/.test(m)) { bytes += m.length; pk++; last = m.replace(/^[CN]\d+/, '') } await t(`(() => { const e = new TextEncoder(); for (const [s, m] of ${JSON.stringify(l)}) window.__game.netMsg(s, e.encode(m)); return 1 })()`) } } } catch (_) { } await sleep(60) } })()
     const until = async (f, x, t, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f(x).catch(() => 0)) { ok(true, `${t}（${((Date.now() - t0) / 1000).toFixed(1)} 秒）`); return true } await sleep(80) } ok(false, t, await f(`[...window.__game.NET.others.values()].map((o) => ({ n: o.name, k: o.kid, pt: o.ptC, key: o.ptK, x: o.x }))`)); return false }
     const see = (k) => `(() => { const o = [...window.__game.NET.others.values()][0]; return !!o && !!o.ptG && o.ptC === '${k}' && window.__game.XMAS.PV.draws === 1 })()`
     const none = `(() => { const o = [...window.__game.NET.others.values()][0]; return !!o && o.name !== undefined && window.__game.XMAS.PV.draws === 0 })()`
@@ -49,7 +49,7 @@ try {
     // 收回、暫離、離線
     await setPet(a, null); await until(b, none, 'A 收回寵物：B 畫面消失', 5000); await setPet(a, 'xp_ginger'); await until(b, see('xp_ginger'), 'A 再帶上：B 恢復')
     // 偽造：沒有憑證、別人的憑證
-    await b(`(() => { const g = window.__game, o = [...g.NET.others.values()][0]; g.XMAS.seen(o, '4' + 'a'.repeat(16)); return 1 })()`); await sleep(60); ok(await b(`window.__game.XMAS.PV.draws`) === 0, '亂填的憑證：不顯示'); await until(b, see('xp_ginger'), '下一個正常封包恢復')
+    await b(`(() => { const g = window.__game, o = [...g.NET.others.values()][0], e = new TextEncoder(), a = ${JSON.stringify(last)}, z = JSON.parse(a); z[32] = '4' + 'a'.repeat(16); g.netMsg('p/' + o.id, e.encode('C' + o.ver + JSON.stringify(z))); return 1 })()`); await sleep(60); ok(await b(`window.__game.XMAS.PV.draws`) === 0, '亂填的憑證：不顯示'); await until(b, see('xp_ginger'), '本人下一次心跳（15 秒內）就更正回來', 30000)
     // 團本、世界 BOSS 隊友、觀戰的繪製（用同一份核對結果；戰鬥中不發請求）
     const n0 = await b(`window.__rpc.filter((x) => x === 'pet_show_ok').length`)
     await b(`(() => { const g = window.__game; g.start(0, 0); return 1 })()`); await B.until(`window.__game.gstate === 'play'`)
@@ -63,7 +63,7 @@ try {
     await a(`(() => { const g = window.__game, c = g.NET.c, id = g.NET.id; c.pub('p/' + id, 'A' + c.conn); g.NET.c = { ...c, online: false }; window.__leave = () => __out.push(['p/' + id, '']); return 1 })()`)
     await until(b, `(() => { const o = [...window.__game.NET.others.values()][0]; return o && o.afk && o.ptG && o.ptG.O.t.al === 0.5 })()`, 'A 暫離：寵物跟著主人半透明'); await a('__leave()')
     await until(b, `window.__game.NET.others.size === 0 && window.__game.XMAS.PV.draws === 0`, 'A 離線：B 畫面的人與寵物一起消失', 5000)
-    const w = await b(`window.__rpc.filter((x) => x === 'pet_show_ok').length`); console.log(`  · B 全程核對請求 ${w} 次；A 送出 ${pk} 個位置封包、平均 ${(bytes / pk).toFixed(0)} 位元組`)
+    const w = await b(`window.__rpc.filter((x) => x === 'pet_show_ok').length`); console.log(`  · B 全程核對請求 ${w} 次；A 送出 ${pk} 張名片、平均 ${(bytes / pk).toFixed(0)} 位元組`)
     for (const [e, n] of [[a, 'A'], [b, 'B']]) { const er = await e('__err'); ok(!er.length, `${n} 沒有程式錯誤`, er) }
 } catch (e) { console.error(e); bad++ } finally { on = false; kA(); kB() }
 console.log(bad ? `${bad} 項失敗` : '全部通過'); process.exit(bad ? 1 : 0)

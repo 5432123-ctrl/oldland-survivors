@@ -78,19 +78,19 @@ try {
     if (on('net')) {
     console.log('同步與資料')
     const net = await ev(`(() => { const g = window.__game, p = g.T.p, c0 = g.NET.c, f0 = window.fetch, a0 = g.ADVT.on, k0 = g.ADVT.cls; let out = [], fx = 0
-        g.NET.c = { online: true, conn: 1, status: 'online', pub: (s, m) => { if (s.startsWith('p/')) out.push(m); return true }, sub() {}, unsub() {} }
+        g.NET.c = { online: true, conn: 1, status: 'online', pub: (s, m) => { out.push([s, m]); return true }, sub() {}, unsub() {} }
         window.fetch = (...a) => { fx++; return f0(...a) }; 
-        const run = (cls, mode, fps) => { g.ADVT.on = true; g.ADVT.cls = cls; D.free(); out = []; D.at(700, 1040); g.NET.last = ''; g.NET.acc = 9; const n = fps * 61; let dir = 0, nd = 0, seen = 0
+        const run = (cls, mode, fps) => { g.ADVT.on = true; g.ADVT.cls = cls; D.free(); out = []; D.at(700, 1040); g.NET.hello = ''; g.NET.acc = 0; const n = fps * 61; let dir = 0, nd = 0, seen = 0
             for (let i = 0; i < n; i++) { if (mode !== 'idle' && i % (fps * 2) === 0) { D.free(); D.key(dir++ % 2 ? 'KeyA' : 'KeyD') }
                 if (mode === 'dash' && i < fps * 60) { const c1 = p.dashCd; g.townDash(); if (p.dashCd > c1) nd++ } else if (mode === 'idle') g.townDash()
                 g.updateTown(1 / fps); g.netTick(1 / fps) }
-            const A = out.map((m) => JSON.parse(m)); let prev = 0; for (const a of A) { if (a[3] === 2 && prev !== 2) seen++; prev = a[3] }
-            D.free(); return { pps: +(out.length / 61).toFixed(2), max: Math.max(...out.map((m) => m.length)), nd, seen } }
+            let prev = 0; for (const [s, m] of out) if (s === 'm') { const a = window.OLNet.lobby.move(m); if (a.f === 2 && prev !== 2) seen++; prev = a.f }
+            D.free(); return { pps: +(out.length / 61).toFixed(2), max: Math.max(0, ...out.filter((x) => x[0] === 'm').map((x) => x[1].length)), nd, seen } }
         const r = {}; for (const k of ['kensei', 'mage']) run(k, 'walk', 30) // 暖機：換職業時補上的預設欄位和衝刺無關
         fx = 0; const s0 = JSON.stringify(g.save), dirty = g.ACCT.dirty
         for (const fps of [30, 60, 120]) for (const cls of ['kensei', 'mage']) r[cls + fps] = { walk: run(cls, 'walk', fps), dash: run(cls, 'dash', fps), idle: run(cls, 'idle', fps) }
         r.fx = fx; { const A = JSON.parse(s0), B = JSON.parse(JSON.stringify(g.save)); r.diff = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter((k) => JSON.stringify(A[k]) !== JSON.stringify(B[k])).map((k) => [k, JSON.stringify(A[k]), JSON.stringify(B[k])].join('|').slice(0, 200)); r.dirty = [dirty, g.ACCT.dirty] } window.fetch = f0; g.NET.c = c0; g.ADVT.on = a0; g.ADVT.cls = k0; return r })()`)
-    for (const k in net) if (net[k] && net[k].walk) { const n = net[k]; ok(n.dash.pps <= n.walk.pps + 0.05 && n.dash.max <= n.walk.max + 1 && n.idle.pps <= 0.45 && n.dash.seen === n.dash.nd && n.dash.nd > 20, `${k} fps：走路 ${n.walk.pps} 則/秒 → 加衝刺 ${n.dash.pps}；站著 ${n.idle.pps}；${n.dash.nd} 次衝刺全部送出；最大 ${n.walk.max}→${n.dash.max} B`, n) }
+    for (const k in net) if (net[k] && net[k].walk) { const n = net[k]; ok(n.dash.pps <= 4 && n.walk.pps <= 2.5 && n.dash.max <= 64 && n.idle.pps <= 0.1 && n.dash.seen === n.dash.nd && n.dash.nd > 20, `${k} fps：走路 ${n.walk.pps} 則/秒 → 加衝刺 ${n.dash.pps}；站著 ${n.idle.pps}；${n.dash.nd} 次衝刺全部送出；最大 ${n.walk.max}→${n.dash.max} B`, n) }
     ok(net.fx === 0 && !net.diff.length && net.dirty[0] === net.dirty[1], '衝刺不呼叫伺服器、不動存檔', { fx: net.fx, diff: net.diff, dirty: net.dirty })
 
     console.log('別人的畫面')

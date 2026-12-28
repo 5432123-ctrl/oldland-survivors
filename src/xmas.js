@@ -213,7 +213,7 @@ window.OL_XMAS = (E) => {
         if (u && X.petIm) { const p = E.town.p; list.push(petTown(X.pet || (X.pet = petNew(now)), X.petO, PETS[u], p, now, 0)) }
         if (petHide()) return
         for (const o of E.others.values()) {
-            if (o.st || o.name === undefined || !o.ptK || o.x < L - 100 || o.x > L + vw + 100 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue // 畫面外：不計算、不畫
+            if (o.st || o.far || o.name === undefined || !o.ptK || o.x < L - 100 || o.x > L + vw + 100 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue // 畫面外：不計算、不畫
             const k = petOk(o); if (!k) { o.ptG = null; continue }
             if (!X.petIm) { petLoad(true); return }
             const g = o.ptG || (o.ptG = { P: petNew(now), O: petObj() })

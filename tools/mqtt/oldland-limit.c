@@ -3,7 +3,7 @@
  *
  * 保證的事：
  *   1. 每條連線各自的「訊息數／秒」與「位元組／秒」上限（token bucket，可短暫爆發），超過的發佈直接丟掉、不轉送。
- *   2. 會送給大廳所有人的頻道（p/<id>、c、rs、b、k、v）另外有更緊的每條連線上限與每則大小上限；
+ *   2. 會送給大廳所有人的頻道（p/<id>、m、c、rs、b、k、v）另外有更緊的每條連線上限與每則大小上限；
  *      再加上整個入口（listener）合計的上限（保險絲：多條連線一起灌也只會讓大廳變慢，不會把所有手機和主機拖垮）。
  *   3. 只接受遊戲用到的主題形狀與各自的大小上限（觀戰 s/、團本 r/ 最多 32 KB；其他都很小）；其他一律丟掉。
  *   4. 訂閱只接受遊戲用到的形狀（萬用字元只有 p/# 與 r/<代號>/#），每條連線最多 max_subs 個。
@@ -192,13 +192,14 @@ static int pub_class(const char *r, uint32_t *max)
 {
 	size_t n;
 	if(!r) return C_BAD;
+	if(!strcmp(r, "m")){ *max = 64; return C_FAN; } /* 城鎮移動（2026-12-28，約 30 B；沒有代號，內容帶著） */
 	if(one_of(r)){ *max = 2048; return C_FAN; }
 	if(r[0] && r[1] == '/'){
 		const char *s = r + 2;
 		switch(r[0]){
-			case 'p': n = seg(s, 40); if(n && !s[n]){ *max = 2048; return C_FAN; } break;   /* 位置（約 300 B） */
+			case 'p': n = seg(s, 40); if(n && !s[n]){ *max = 2048; return C_FAN; } break;   /* 名片（約 200 B）、心跳（約 20 B） */
 			case 's': n = seg(s, 40); if(n && !s[n]){ *max = 32768; return C_BIG; } break;  /* 觀戰快照（SPEC.buf 32 KB） */
-			case 'w': n = seg(s, 40); if(n && !s[n]){ *max = 1024; return C_SMALL; } break; /* 觀眾報到／彈幕（用戶端只收 400 字以內） */
+			case 'w': n = seg(s, 40); if(n && !s[n]){ *max = 1024; return C_SMALL; } break; /* 觀眾報到／彈幕、私訊、只回給剛進村的人的名片（約 250 B） */
 			case 'f': n = seg(s, 40); if(n && !s[n]){ *max = 64; return C_SMALL; } break;   /* 戰友提示（4 位元組以內） */
 			case 'r': /* 團本 r/<代號>/p、r/<代號>/s */
 				n = seg(s, 64);
@@ -209,12 +210,12 @@ static int pub_class(const char *r, uint32_t *max)
 	return C_BAD;
 }
 
-/* 訂閱的形狀：c、rs、b、k、v、p/#、s/<id>、w/<id>、f/<id>、r/<代號>/# */
+/* 訂閱的形狀：m、c、rs、b、k、v、p/#、s/<id>、w/<id>、f/<id>、r/<代號>/# */
 static bool sub_ok(const char *r)
 {
 	size_t n;
 	if(!r) return false;
-	if(one_of(r) || !strcmp(r, "p/#")) return true;
+	if(one_of(r) || !strcmp(r, "m") || !strcmp(r, "p/#")) return true;
 	if(r[0] && r[1] == '/'){
 		const char *s = r + 2;
 		switch(r[0]){

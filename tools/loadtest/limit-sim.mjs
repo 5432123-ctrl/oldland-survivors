@@ -21,6 +21,7 @@ function cls(topic) {
     if (!t || topic.length > 160) return ['BAD', 0]
     const m = /^([a-z0-9]{1,16})\/(.*)$/.exec(t.slice(ROOT.length)); if (!m) return ['BAD', 0]
     const r = m[2]
+    if (r === 'm') return ['FAN', 64]
     if (['c', 'rs', 'b', 'k', 'v'].includes(r)) return ['FAN', 2048]
     if (r[1] === '/') {
         const s = r.slice(2)

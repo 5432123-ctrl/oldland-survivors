@@ -35,7 +35,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export async function launch({ port = PORT, profile = PROFILE, w = 1280, h = 720, detached = false } = {}) {
     const p = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${w},${h}`, '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], detached ? { detached: true, stdio: 'ignore' } : { stdio: 'ignore' })
     if (detached) p.unref()
-    for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${port}/json/version`); return p } catch (_) { await sleep(250) } }
+    for (let i = 0; i < 240; i++) { try { await fetch(`http://127.0.0.1:${port}/json/version`); return p } catch (_) { await sleep(250) } } // 最多 60 秒：電腦很忙時（多條測試同時跑）開得慢
+    try { p.kill() } catch (_) { }
     throw new Error('chrome did not start')
 }
 async function pageWs(port) {
