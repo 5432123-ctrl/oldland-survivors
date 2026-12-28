@@ -12,7 +12,7 @@ try {
         const act = (e) => e.act && typeof e.act === 'object' && e.lord ? e.act : e.cast || (e.fk && e.fk.act) || (e.fg && e.fg.act) || (e.mb && e.mb.act) || null
         window.__p1 = (tier, on, sec, hunt = 0, seed = 7) => { const G = g.Gx, real = Math.random, sq = mul(seed); let rv = sq(); const last = new Set(), ws = new Map(), tg = new Set(), life = {}, tr = []; let n = 0
             G.enemies.length = 0; G.telegraphs.length = 0; G.pending.length = 0; G.eshots.length = 0; G.fx.length = 0; G.graves = []; G.weapons = {}; G.t = 100; G.boss = null; G.evIdx = 1e9; G.bodies = []; G.k3s = G.k3t = G.k3b = null
-            G.p.x = 0; G.p.y = 0; G.p.dead = false; G.run = { ...(G.run || {}), hunt }; Math.random = () => rv; g.BK.on = on; if (G.c4) { if (!G._c40) G._c40 = JSON.stringify(G.c4); G.c4 = JSON.parse(G._c40) } // 第四章的場地狀態（冰柱、寒氣）每次從頭開始
+            G.p.x = 0; G.p.y = 0; G.p.dead = false; G.run = { ...(G.run || {}), hunt }; let kk = 0, r0 = -1; Math.random = () => { if (rv !== r0) { r0 = rv; kk = 0 } return ++kk < 60 ? rv : (rv + kk * 0.618034) % 1 } /* 同一幀固定，但重抽迴圈（精英詞綴）要抽得完 */; g.BK.on = on; if (G.c4) { if (!G._c40) G._c40 = JSON.stringify(G.c4); G.c4 = JSON.parse(G._c40) } // 第四章的場地狀態（冰柱、寒氣）每次從頭開始
             try { g.spawnBoss(tier); const e = G.boss; e.id = 1000; e.x = e.hx = 320; e.y = e.hy = 0
                 for (let i = 0; i < sec * 60; i++) { G.p.hp = G.p.maxHp = 1e9; G.p.x = 260 * Math.cos(i / 160); G.p.y = 180 * Math.sin(i / 160); G.weapons = {}; G.lvlQueue = 0; rv = sq(); e.hp = e.maxHp
                     for (let k = G.enemies.length - 1; k >= 0; k--) if (G.enemies[k] !== e) G.enemies.splice(k, 1)
