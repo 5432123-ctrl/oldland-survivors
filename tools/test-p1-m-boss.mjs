@@ -1,5 +1,5 @@
 // P1-04 單人 BOSS 移動速度與施招頻率的回歸測試（只連本機）。
-//   node tools/test-p1-m-boss.mjs [--only goblin|crypt|castle|forge] [--df 0,1,2] [--port <埠位移，平行跑時錯開>]
+//   node tools/test-p1-m-boss.mjs [--only goblin|crypt|castle|forge] [--df 0,1,2] [--tier 1,2] [--port <埠位移，平行跑時錯開>]
 // 保證：移速＝現行 ×1／×1.2／×1.5；普通難度逐幀完全相同；困難、地獄施招變多；預警時間、血量、傷害不變；手動與自動狩獵逐幀相同；團本與世界 BOSS 不套用；追身重擊原型預設關閉。
 import { evaluate } from './cdp.mjs'
 import { boot, sleep } from './page-boot.mjs'
@@ -27,11 +27,14 @@ try {
         return 1 })()`)
     const DFS = opt('df', '0,1,2').split(',').map(Number); const DG = await evaluate(c, `window.__game.DUNGEONS.slice(0, 4).map((d, i) => [i, d.id])`), NM = ['普通', '困難', '地獄'], X = [1, 1.2, 1.5]
     ok(await evaluate(c, `window.__game.BK.chk.on === false`), '追身重擊原型預設關閉（等創辦人裁定）')
+    // 被投射物打中的瞬間投射物被清空（反傷打死王）：迴圈不能讀到空的位置
+    const shotT = `(() => { const g = window.__game, G = g.Gx, p = G.p; const mk = (hit) => ({ type: 'orb', x: hit ? p.x : p.x + 900, y: hit ? p.y - 22 : p.y, vx: 0, vy: 0, dmg: 1, life: 5, r: 8 }); G.enemies.length = 0; G.boss = null; p.inv = p.god = p.dashT = 0; p.shield = false; p.hp = p.maxHp = 1e6; G.eshots.length = 0; const last = mk(true); let cleared = 0; Object.defineProperty(last, 'dmg', { get() { cleared = 1; G.eshots.length = 0; return 1 } }); G.eshots.push(mk(false), mk(false), last); try { g.setState('play'); g.update(1 / 60); return cleared ? 'ok' : '沒有打中' } catch (e) { return String(e.message) } finally { g.setState('hold') } })()`
     for (const [i, id] of DG) { if (ONLY && id !== ONLY) continue
         for (const df of DFS) {
             await evaluate(c, `(() => { const g = window.__game, s = g.save; g.setState('town'); s.dg = s.dg || {}; for (const d of g.DUNGEONS) for (let j = 0; j < 3; j++) { const k = j ? d.id + '@' + j : d.id; (s.dg[k] = s.dg[k] || { m: [0, 0, 0], best: 0, clear: 0 }).clear = 1; if (g.ACCT.firsts) g.ACCT.firsts.add(d.id + '@' + j) } g.start(${i}, ${df}) })()`)
             await until(`window.__game.Gx && !window.__game.Gx.ghost && window.__game.Gx.dg.id === '${id}' && window.__game.Gx.dfi === ${df} && ['play', 'levelup'].includes(window.__game.gstate)`, 40000); await sleep(400); await evaluate(c, `window.__game.setState('hold')`).catch(() => {})
-            for (const tier of [1, 2]) {
+            { const r = await evaluate(c, shotT); ok(r === 'ok', `投射物在判定途中被清空也不出錯（${r}）`) }
+            for (const tier of opt('tier', '1,2').split(',').map(Number)) {
                 const r = await evaluate(c, `(() => { const g = window.__game; g.setState('play'); let n0 = 0, n1 = 0, same = [], LA = {}, LB = {}, A, B; const sec = ${df ? 45 : 30}
                     for (const s of [7, 21]) { A = __p1(${tier}, false, sec, 0, s); B = __p1(${tier}, true, sec, 0, s); n0 += A.n; n1 += B.n; same.push(__same(A, B)); for (const [X, Y] of [[A, LA], [B, LB]]) for (const k in X.life) Y[k] = Math.min(Y[k] ?? 99, X.life[k][0]) }
                     const cut = Object.keys(LB).filter((k) => k in LA && LB[k] < LA[k] - 0.05).map((k) => [k, LA[k], LB[k]]) // 同一招從開始到出手的最短時間

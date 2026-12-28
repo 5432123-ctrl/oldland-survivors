@@ -8255,7 +8255,7 @@ function updateShots(dt) {
         if (s.life <= 0) { G.shots.splice(i, 1); if (s.boom && !s.spent) s.boom(s) } // boom：命中或飛到盡頭時觸發
     }
     for (let i = G.eshots.length - 1; i >= 0; i--) {
-        const s = G.eshots[i]; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt
+        const s = G.eshots[i]; if (!s) continue /* 上一顆打中玩家時反傷打死王 → 投射物已經清空 */; s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt
         const dx = p.x - s.x, dy = p.y - 22 - s.y, hr = s.hr || 16
         if (dx * dx + dy * dy < hr * hr && !p.dead) { if (p.dashT <= 0) { hurtPlayer(s.dmg, 'shot'); s.life = 0 } }
         if (s.life <= 0) G.eshots.splice(i, 1)
