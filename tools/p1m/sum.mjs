@@ -1,0 +1,10 @@
+// 彙整 run.mjs 的 JSONL：node tools/p1m/sum.mjs <檔案> <分組欄位,逗號> [boss]
+import fs from 'node:fs'
+const [f, by, mode] = process.argv.slice(2), R = fs.readFileSync(f, 'utf8').trim().split('\n').map(JSON.parse), ks = by.split(','), err = R.filter((r) => r.err)
+if (err.length) console.log('錯誤', err.length, err[0].err)
+const G = {}; for (const r of R) if (!r.err) (G[ks.map((k) => r[k]).join('|')] ||= []).push(r)
+const med = (a) => { a = a.slice().sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null }, avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0, r1 = (v) => +v.toFixed(1)
+if (mode === 'boss') { const T = {}; for (const r of R) if (!r.err) for (const k in r.by) { const y = r.by[k], t = (T[k + '|' + ks.map((q) => r[q]).join('|')] ||= { n: 0, t: 0, w: 0, r: 0, i: 0, d: 0, m: 0, spd: 0 }); for (const q of ['n', 't', 'w', 'r', 'i', 'd', 'm']) t[q] += y[q]; t.spd = y.spd }
+    console.table(Object.fromEntries(Object.entries(T).sort().map(([k, t]) => [k, { 每分招數: r1(t.n / t.t * 60), 起手秒: +(t.w / t.n).toFixed(2), 收招秒: +(t.r / t.n).toFixed(2), 空檔秒: +(t.i / t.n).toFixed(2), 移速: t.spd, 實走: Math.round(t.d / t.m), 總秒: Math.round(t.t) }]))) }
+else console.table(Object.fromEntries(Object.entries(G).sort().map(([k, a]) => { const W = a.filter((r) => r.won), bs = a.map((r) => r.fin), s = (q) => a.reduce((x, r) => x + r.mid[q] + r.fin[q], 0), bt = a.reduce((x, r) => x + r.mid.t + r.fin.t, 0)
+    return [k, { 場: a.length, 通關: Math.round(W.length / a.length * 100) + '%', 死亡: Math.round(a.filter((r) => r.dead).length / a.length * 100) + '%', 終王秒: med(W.map((r) => r.fin.t)), 每場翻滾: r1(avg(a.map((r) => r.rolls))), 王戰翻滾每分: r1(s('rolls') / bt * 60), 藥水: r1(avg(a.map((r) => Object.values(r.used).reduce((x, y) => x + y, 0)))), 王戰受傷每分: Math.round(s('dmgP') / bt * 60) + '%', 走得掉: Math.round(s('walk') / Math.max(1, s('thr')) * 100) + '%', 貼近: Math.round(avg(bs.map((x) => x.nearP))) + '%', 死時王血: a.some((r) => r.dead && r.finAt) ? avg(a.filter((r) => r.dead && r.finAt).map((r) => r.finHp)).toFixed(2) : '' }] })))
