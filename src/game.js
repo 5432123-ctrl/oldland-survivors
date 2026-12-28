@@ -22314,7 +22314,6 @@ function opsRunEnd(R) {
     try {
         for (const k in keys) keys[k] = false; joyStop()
         show('#levelup', false); show('#chest', false); show('#pause', false)
-        if (WH.on) { clearTimeout(WH.timer); WH.on = false; show('#wheel', false) }
         if (HUNT && HUNT.HN.on && HUNT.HN.run === R.id) HUNT.opsStop()
         ckSave(true); state = 'play'
         if (G.won) victory(); else { G.quit = true; gameOver() }
@@ -23037,7 +23036,7 @@ const DEVT = (() => {
 // 自動狩獵（src/hunt.js，排在這支前面載入）：把它需要的東西交過去
 if (window.OL_HUNT_MK) try {
     HUNT = window.OL_HUNT_MK({ dev: DEVT, persist, tf: TFC ? { on: () => !!TFS.on, want: tfWant, pick: () => { const k = tfPickGet(); return k && tfHas(k) ? k : '' }, sc: tfScrolls, name: (k) => (FORMS[k] ? FORMS[k].name : ''), key: tfNewKey, done: (r) => { if (r && r.data && r.rev != null) { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta(); refreshMenu() } if (r && 'tw' in r) TFS.tw = r.tw || null } } : null, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, get chestIt() { return chestIt }, get chooseLock() { return chooseLock }, 
-        VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear, chat: bcHunt })
+        VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear, chat: bcHunt, chatLine })
     HUNT.init(); window.__game.HUNT = HUNT
     if (window.OL_HUNTLP_MK) try {
         HUNTLP = window.OL_HUNTLP_MK({ dev: DEVT, H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, bagN: BAG_N, bagCount, potUsed,
