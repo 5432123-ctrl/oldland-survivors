@@ -1693,11 +1693,11 @@ begin
 end $$;
 
 -- 討伐寶箱小瑪莉（2026-12-28 取消，創辦人裁定 P0-01）：金幣、鑽石、免費轉動全部停止，_run_drop 也不再產生盤面。
--- 函式保留給還沒更新的用戶端呼叫：一律回「沒有開放」，不讀寫存檔與場次，所以不會扣款、也不會給任何東西。
+-- 函式保留給還沒更新的用戶端呼叫：一律回「沒有開放」，不讀寫存檔與場次（stable：資料庫保證它不能寫入），所以不會扣款、也不會給任何東西。
 -- 回傳 { ok: false, reason: banned | off }
 drop function if exists public.run_respin(uuid, integer);
 create or replace function public.run_respin(p_run uuid, p_rev integer, p_pay text default 'gold') returns jsonb
-language plpgsql security definer set search_path = '' as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid();
 begin

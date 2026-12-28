@@ -13,7 +13,7 @@ import { launch, connect, evaluate } from './cdp.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
 const opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d }
-const ORIG = argv.includes('--orig')
+const ORIG = argv.includes('--orig'), SRC = argv.includes('--src') // --src：測目前的 src/game.js（已含修正）
 const ONLY = opt('only', '')
 const PORTS = { db: +opt('db-port', 54369), web: +opt('web-port', 5319), cdp: +opt('cdp-port', 9379) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -32,7 +32,7 @@ async function boot() {
     kids.push(await launch({ port: PORTS.cdp, profile, w: 960, h: 540 }))
     const c = await connect(PORTS.cdp)
     const cfg = fs.readFileSync(path.join(ROOT, 'src', 'config.js'), 'utf8').replace(/supabaseUrl:\s*'[^']*'/, `supabaseUrl: 'http://localhost:${PORTS.db}'`).replace(/supabaseKey:\s*'[^']*'/, "supabaseKey: 'mock'")
-    const game = fs.readFileSync(path.join(ROOT, ORIG ? 'src' : 'beta/src', 'game.js'))
+    const game = fs.readFileSync(path.join(ROOT, ORIG || SRC ? 'src' : 'beta/src', 'game.js'))
     const js = (body) => ({ responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript; charset=utf-8' }], body: Buffer.from(body).toString('base64') })
     c.on('Fetch.requestPaused', (e) => {
         const u = new URL(e.request.url)
@@ -112,17 +112,17 @@ async function trial(c, name, { lat = 0, save = 0, claim = 0, departAt = 1.8, ol
     return r
 }
 
-// 完整一場：正常出征（等補領做完）→ 打到終局王 → 討伐寶箱 → 正常結算；檢查掉落、寶箱、結算各一次
+// 完整一場：正常出征（等補領做完）→ 打到終局王 → 撿寶 → 正常結算；檢查掉落、結算各一次
 async function fullRun(c) {
     const uid = await account(c)
     await evaluate(c, `(async () => { await import('/tools/sim-battle-page.js'); await import('/tools/promo-scenes.js'); return true })()`)
     await evaluate(c, `psRun('knight', { dg: 0, df: 0, job: 30, gear: 'red10' }).then(() => 1)`)
     const t0 = Date.now()
     await evaluate(c, `psFast(330, { skill: 'good', stop: (G) => G.won })`)
-    await evaluate(c, `(async () => { const g = window.__game; psAuto({ mech: 'A', goChest: true, wheelMs: 600 }); for (let i = 0; i < 160 && !(g.Gx.won && g.Gx.run && g.Gx.run.wheel != null); i++) await new Promise((r) => setTimeout(r, 250)); await new Promise((r) => setTimeout(r, 9000)); psStop(); return 1 })()`)
-    const st = await evaluate(c, `(() => { const g = window.__game, G = g.Gx, R = G.run; return { won: !!G.won, t: Math.round(G.t), id: R && R.id, wheel: R && R.wheel, prize: R && R.prize, loot: G.loot.length, state: g.gstate, log: window.__ta.log.filter((x) => /run_/.test(x.fn)).map((x) => x.fn + ':' + (x.ok ? 'ok' : x.reason)) } })()`)
+    await evaluate(c, `(async () => { const g = window.__game; psAuto({ mech: 'A', goChest: true }); for (let i = 0; i < 200 && g.gstate !== 'over'; i++) await new Promise((r) => setTimeout(r, 250)); psStop(); return 1 })()`)
+    const st = await evaluate(c, `(() => { const g = window.__game, G = g.Gx, R = G.run; return { won: !!G.won, t: Math.round(G.t), id: R && R.id, loot: (G.lootDone || G.loot).length, state: g.gstate, log: window.__ta.log.filter((x) => /run_/.test(x.fn)).map((x) => x.fn + ':' + (x.ok ? 'ok' : x.reason)) } })()`)
     // 正常結束：按「結束」走勝利結算（run_settle），再回城（補領不可以重複發）
-    const endSt = await evaluate(c, `(async () => { const g = window.__game, G = g.Gx, a = [g.gstate, !!G.wheelDone, !!G.over]; for (let i = 0; i < 40 && g.gstate !== 'over'; i++) { if (g.gstate === 'play') g.endRun(); else if (g.gstate === 'wheel' && G.wheelDone) { const b = document.querySelector('#whBtn'); if (b && !b.disabled) b.click() } await new Promise((r) => setTimeout(r, 500)) } return a.concat([g.gstate, !!G.wheelDone]).join('/') })()`)
+    const endSt = await evaluate(c, `(async () => { const g = window.__game, G = g.Gx, a = [g.gstate, !!G.over]; for (let i = 0; i < 40 && g.gstate !== 'over'; i++) { if (g.gstate === 'play') g.endRun(); await new Promise((r) => setTimeout(r, 500)) } return a.concat([g.gstate, !!G.wheelDone]).join('/') })()`)
     console.log('  end', endSt)
     await sleep(8000)
     await evaluate(c, `(() => { const g = window.__game; if (g.gstate !== 'town') g.enterTown(true); return 1 })()`); await sleep(5000)
@@ -137,9 +137,10 @@ async function fullRun(c) {
     const settles = (await evaluate(c, 'window.__ta.log')).filter((x) => x.fn === 'run_settle')
     if (settles.filter((x) => x.ok).length !== 1) fail.push('正常結算次數 ' + settles.filter((x) => x.ok).length)
     if (!drops.length || drops.some((x) => !x.endsWith(':ok'))) fail.push('掉落請求有失敗：' + drops.join(','))
-    if (st.wheel == null) fail.push('討伐寶箱沒有結果')
+    if (st.state !== 'over') fail.push('打倒終局王後沒有自動進結算')
+    if (one && (one.loot || []).some((x) => x[2] > 0)) fail.push('出現轉盤戰利品（討伐寶箱已取消）')
     if (claims.some((n) => n > 0)) fail.push('正常結算後補領又發了獎勵：' + claims.join(','))
-    return { name: 'full-run', uid: uid.slice(0, 8), secs: Math.round((Date.now() - t0) / 1000), run: one && { outcome: one.outcome, settled: !!one.settled_at, elites: one.elites, loot: (one.loot || []).length }, st: { won: st.won, t: st.t, wheel: st.wheel, prize: st.prize, drops: drops.length }, claims, pass: !fail.length, fail }
+    return { name: 'full-run', uid: uid.slice(0, 8), secs: Math.round((Date.now() - t0) / 1000), run: one && { outcome: one.outcome, settled: !!one.settled_at, elites: one.elites, loot: (one.loot || []).length }, st: { won: st.won, t: st.t, drops: drops.length }, claims, pass: !fail.length, fail }
 }
 
 const CASES = [

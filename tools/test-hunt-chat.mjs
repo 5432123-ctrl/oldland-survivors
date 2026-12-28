@@ -61,7 +61,7 @@ try {
     await c.send('Input.imeSetComposition', { text: 'ㄋㄧˇ', selectionStart: 3, selectionEnd: 3 })
     await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Space', key: 'Process', windowsVirtualKeyCode: 229 }); await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Enter', key: 'Process', windowsVirtualKeyCode: 229 }); await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Escape', key: 'Process', windowsVirtualKeyCode: 229 })
     a = await S(); ok(a.foc && a.v === 'ㄋㄧˇ' && a.ai, '選字中的空白、Enter、Esc 不送出、不離開輸入欄', a)
-    await ev(`(() => { const g = window.__game, G = g.G; G.p.xp = g.xpNeed(G.p.lvl) + 1; return 1 })()`)
+    await ev(`(() => { const g = window.__game, G = g.G; G.p.xp = g.xpNeed(G.p.lvl) + 1; return 1 })()`); await until('!!__log.st.levelup', 30000) // 討伐成功之後不再跳選卡：先確認選過卡再打倒終局王
     await back()
     await ev(`(() => { const g = window.__game; g.spawnBoss(2); const e = g.G.enemies.find((o) => o.tier === 2); e.x = g.G.p.x + 60; e.y = g.G.p.y; e.hp = 1; g.hitEnemy(e, 50); return 1 })()`)
     await until(`window.__game.gstate === 'over'`, 75000); await sleep(400); await shot('over')

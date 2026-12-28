@@ -1,5 +1,5 @@
 // 正式開服 P0-01／P0-02：掉寶率、取消討伐寶箱小瑪莉、地獄撿取金幣（PGlite 跑正式的 schema.sql＋loot.sql＋loot-beta.sql）。
-//   node tools/test-p0-a-loot.mjs            → 每種來源 8,000 次（約 3 分鐘）
+//   node tools/test-p0-a-loot.mjs            → 每種來源 8,000 次（約 2 分鐘）
 //   node tools/test-p0-a-loot.mjs --n 60000  → 大量模擬，印出每場期望值給報告用
 // 模擬用的是伺服器真正發獎的 _run_drop（玩家每打倒一隻精英／王呼叫的同一支），每場隻數用機器人實測的平均值。
 import fs from 'node:fs'
@@ -77,7 +77,7 @@ for (const dg in NM) for (const d of [0, 1, 2]) {
     let bad = 0, worst = 0
     for (const [t, srcs] of [['pe', mobs], ['pk', ['king']], ['pl', ['lord']]]) {
         const q = [0, 0, 0, 0, 0, 0]; let tot = 0, st = 0
-        for (const s of srcs) { const k = Math.round(m / srcs.length), r = (await db.query(`select public.zz_sim($1, $2, $3, $4, $5) r`, [U, dg, d, s, k])).rows[0].r; r.q.forEach((x, i) => { q[i] += x }); tot += k; st += r.st; bad += r.bad }
+        for (const s of srcs) { const k = Math.round(m / srcs.length); for (let left = k; left > 0; left -= 250) { const r = (await db.query(`select public.zz_sim($1, $2, $3, $4, $5) r`, [U, dg, d, s, Math.min(250, left)])).rows[0].r; r.q.forEach((x, i) => { q[i] += x }); st += r.st; bad += r.bad } tot += k } // 每 250 次換一個場次：同一列在同一筆交易裡一直更新會越來越慢
         f[t] = q.map((x) => x / tot * 100)
         const w = t === 'pe' ? peOf(dg, d) : tb(dg, t, d); q.forEach((x, i) => { const p = (w[i] || 0) / 100; if (p === 0) { if (x) worst = 99; return } const sd = Math.sqrt(tot * p * (1 - p)), z = (Math.abs(x - tot * p) - .5) / sd; if (sd > 1.5) worst = Math.max(worst, z); else if (x > tot * p + 6) worst = 99 })
         if (t !== 'pe' && st) bad++ // 王與終局王不掉強化石（小瑪莉的石頭不補回）

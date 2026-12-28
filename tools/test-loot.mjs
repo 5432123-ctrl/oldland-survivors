@@ -210,7 +210,8 @@ for (const [nm, tb] of [['精英', 'elite'], ['王', 'king']]) for (let diff = 0
 const cfg0 = (await db.query(`select v from public.game_config where k = 'loot'`)).rows[0].v
 const setCfg = (o) => db.query(`update public.game_config set v = $1 where k = 'loot'`, [JSON.stringify(o)])
 const g100 = (t) => t && t.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row)
-const tGold = (qm) => ({ ...cfg0, qmax: qm, pq: g100(cfg0.pq), pe: g100(cfg0.pe), pk: g100(cfg0.pk), pl: g100(cfg0.pl) })
+const dg100 = Object.fromEntries(Object.entries(cfg0.dg).map(([k, D]) => [k, { ...D, ...Object.fromEntries(['pe', 'pk', 'pl'].filter((t) => D[t]).map((t) => [t, g100(D[t])])) }])) // 副本自己的表優先，也要一起換
+const tGold = (qm) => ({ ...cfg0, dg: dg100, qmax: qm, pq: g100(cfg0.pq), pe: g100(cfg0.pe), pk: g100(cfg0.pk), pl: g100(cfg0.pl) })
 await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0), ($1, 'crypt', 1) on conflict do nothing`, [B]) // 地獄墓穴要先解鎖（lock）
 const hellDrops = async () => { const id = (await call(B, 'run_start', { p_dungeon: 'crypt', p_diff: 2, p_cls: 'knight' })).run; await age(id, 900); const out = []; for (const src of ['skel', 'ghoul', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); out.push(...(x.items || [])) } return out }
 await setCfg(tGold(4)); let hd = await hellDrops(); ok(hd.length === 0, '金裝機率 100% 但 qmax = 4 → 一件都不掉（不轉給其他品質）', hd)

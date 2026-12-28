@@ -1,5 +1,5 @@
 // 正式開服 P0-01：取消討伐寶箱小瑪莉後的通關流程（真正的遊戲用戶端＋PGlite 記憶體資料庫＋無頭 Chrome）。
-//   node tools/test-p0-a-flow.mjs [--mobile] [--only manual|hunt] [--dg 0..3] [--df 0..2] [--shots 資料夾]
+//   node tools/test-p0-a-flow.mjs [--mobile] [--only manual|hunt|forge] [--dg 0..3] [--df 0..2] [--shots 資料夾]
 // 手動與自動狩獵各打完一場：王前加速（遊戲自己的 update），從終局王快倒下開始用真實時間看畫面。
 // 保證：討伐成功 → 戰利品吸回 → 結算，中間沒有轉盤、等待按鈕、說明文字；畫面上的金幣＝伺服器入帳的金幣；自動狩獵照常回城開下一場。
 // 只連本機：Chrome 的網域解析全部關掉（包含 WebSocket），頁面的後端改成本機資料庫。
@@ -13,9 +13,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), a
 const opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d }, MOB = argv.includes('--mobile'), ONLY = opt('only', ''), SHOTS = opt('shots', ''), DG = +opt('dg', 0), DF = +opt('df', 0)
 const B = +opt('base', 54400) + (MOB ? 3 : 0), P = { db: B, web: B + 1, cdp: B + 2 }, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), kids = []
 let bad = 0, n = 0; const ok = (v, t, x) => { n++; if (!v) bad++; console.log((v ? '✓ ' : '✗ ') + t + (v || x === undefined ? '' : '　' + JSON.stringify(x).slice(0, 700))) }
-const stop = () => { for (const p of kids) try { process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']) : p.kill('SIGKILL') } catch (_) { } }
-const guard = setTimeout(() => { console.error('✗ 逾時'); stop(); process.exit(2) }, 560000)
-const node = (a) => kids.push(spawn(process.execPath, a, { cwd: ROOT, stdio: 'ignore' })), up = async (u) => { for (let i = 0; i < 300; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
+// 先請瀏覽器自己關（啟動的行程可能會再開一個，照 PID 關不到），再停其他自己開的程序
+const stop = async () => { try { const v = await (await fetch(`http://127.0.0.1:${P.cdp}/json/version`)).json(), w = new WebSocket(v.webSocketDebuggerUrl); await new Promise((r) => { w.onopen = r; setTimeout(r, 3000) }); w.send('{"id":1,"method":"Browser.close"}'); for (let i = 0; i < 25; i++) { await sleep(200); try { await fetch(`http://127.0.0.1:${P.cdp}/json/version`) } catch (_) { break } } } catch (_) { }
+    for (const p of kids) try { process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']) : p.kill('SIGKILL') } catch (_) { } }
+const guard = setTimeout(async () => { console.error('✗ 逾時'); await stop(); process.exit(2) }, 560000)
+const node = (a) => kids.push(spawn(process.execPath, a, { cwd: ROOT, stdio: 'ignore' })), up = async (u) => { for (let i = 0; i < 600; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
 const SQL = (q) => fetch(`http://localhost:${P.db}/__sql`, { method: 'POST', body: JSON.stringify({ q }) }).then((r) => r.json())
 try {
     node(['tools/pg-mock.mjs', String(P.db)]); node(['server.mjs', String(P.web)]); await up(`http://localhost:${P.db}/__state`); await up(`http://localhost:${P.web}/index.html`)
@@ -87,6 +89,16 @@ try {
         await until(`window.__game.gstate === 'town'`, 30000); await sleep(500); await shot('hunt-4-town'); await until(`window.__game.gstate === 'play' && window.__game.HUNT.HN.runs === 1`, 40000)
         const s = await ev(`(() => { const H = window.__game.HUNT.HN; return { on: H.on, runs: H.runs, wins: H.wins, gold: H.gold } })()`); ok(s.on && s.runs === 1 && s.wins === 1, 'hunt：自動回城並開始下一場，計入 1 場勝利', s); await sleep(800); await shot('hunt-5-next')
     }
+    if (!ONLY || ONLY === 'forge') { // 鐵匠：畫面的費用＝設定的費用，手機寬度放得下
+        await ev(`(() => { const g = window.__game; if (g.HUNT.HN.on) g.HUNT.stop('user'); return 1 })()`).catch(() => { }); if (await ev(`window.__game.gstate !== 'town'`)) { await ev(`(async () => { const g = window.__game; g.Gx.over = true; g.setState('over'); g.enterTown(true); return 1 })()`); await until(`window.__game.gstate === 'town'`, 20000); await sleep(4000) }
+        const K = await ev(`(() => { const I = window.__game.ITEMS; return Object.keys(I).find((k) => I[k].q === 3 && I[k].slot === 'weapon' && I[k].cls === 'knight') || Object.keys(I).find((k) => I[k].q === 3 && I[k].slot === 'weapon') })()`)
+        const bagJ = JSON.stringify([[1, K, 14], [2, 'stone', 0]].map(([u, k, e]) => k === 'stone' ? { u: 9000 + u, k, n: 200 } : { u: 9000 + u, k, e }))
+        await ev(`(() => { const g = window.__game, s = g.save; s.gold = 5000000; const L = ${bagJ}; L.forEach((o, i) => { s.bag[i] = o }); g.openForge(); return 1 })()`); await sleep(1500); await ev(`(() => { const e = [...document.querySelectorAll('#forge [data-k]')].find((x) => x.dataset.k === 'b0'); if (e) e.click(); return !!e })()`); await sleep(500); await shot('forge-1')
+        const t = await ev(`document.querySelector('#forge').innerText.replace(/,/g, '')`); ok(/100000/.test(t), 'forge：+14 → +15 顯示 100,000 金幣', t)
+        await ev(`(() => { const b = document.querySelector('#forge [data-rules="1"]'); if (b) b.click(); return !!b })()`); await sleep(600); await shot('forge-2-rules')
+        const R = await ev(`(() => { const tb = document.querySelector('.frules table'); if (!tb) return null; const w = tb.getBoundingClientRect(), p = document.querySelector('.frules'); return { g: [...tb.querySelectorAll('tbody tr')].map((x) => +x.children[4].innerText.replace(/,/g, '')), fit: w.right <= innerWidth + 1 || p.scrollWidth > p.clientWidth, want: window.OL_LOOT.CFG.enh.g } })()`)
+        ok(R && JSON.stringify(R.g) === JSON.stringify(R.want), 'forge：規則表 +1～+15 的金幣和設定相同', R); ok(R && R.fit, 'forge：規則表沒有超出畫面', R)
+    }
     const errs = await ev('window.__errs'); ok(!errs.length, '沒有程式錯誤', errs)
 } catch (e) { bad++; console.log('✗ ' + (e.stack || e)) }
-clearTimeout(guard); stop(); console.log(`\n${n - bad}／${n} 項通過`); process.exit(bad ? 1 : 0)
+clearTimeout(guard); await stop(); console.log(`\n${n - bad}／${n} 項通過`); process.exit(bad ? 1 : 0)
