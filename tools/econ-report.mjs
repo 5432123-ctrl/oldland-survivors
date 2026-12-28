@@ -116,8 +116,11 @@ lines.push(tbl(fhead, [...frows(SRC), ['**產出合計**', ...days.map((d) => r0
     ['出征人數', ...days.map((d) => (J.daily_users?.[d] || [0, 0])[1]), ''],
     ['每位出征玩家淨增加', ...days.map((d) => r0((sum(flow(SRC, d).map((x) => x[1])) - sum(flow(SNK, d).map((x) => x[1]))) / ((J.daily_users?.[d] || [0, 1])[1] || 1))), ''],
     ...frows(GMT).map((r) => ['（另列）' + r[0], ...r.slice(1)]), ...frows(XFR).map((r) => ['（轉移）' + r[0], ...r.slice(1)])]))
+// 鑽石流通（2026-12-28 起擺攤與即時交易以鑽石計價）：不和金幣加總
+const DFL = [['市集購買（買方付出）', 'dia_out:stall_buy'], ['市集賣方實收（領信時入帳）', 'dia_in:stall'], ['即時交易與贈送（給出）', 'dia_out:trade'], ['即時交易與贈送（收到）', 'dia_in:trade'], ['市集手續費（回收）', 'dia_fee:stall'], ['即時交易手續費（回收）', 'dia_fee:trade']]
+if (DFL.some(([, m]) => eSum(m) > 0)) lines.push('', '玩家之間的鑽石流通（不和金幣加總；手續費離開經濟）：', '', tbl(fhead, frows(DFL)))
 // 市集：賣方身分 > 買方身分 | xfer（一般攤位，金幣轉移）或 sink（GM 供應攤，全額回收）
-const MKN = { xfer: '一般攤位（轉移；手續費回收）', sink: 'GM 一般攤位轉供應（全額回收）', supply: 'GM 供應攤（全額回收）' }
+const MKN = { xfer: '一般攤位（轉移；手續費回收）', sink: 'GM 一般攤位轉供應（全額回收）', supply: 'GM 供應攤（全額回收）', xfer_dia: '一般攤位・鑽石（轉移；手續費回收）', sink_dia: 'GM 一般攤位轉供應・鑽石（全額回收）', supply_dia: 'GM 供應攤・鑽石（全額回收）' }
 const MK = Object.entries(J.market || {}).map(([k, v]) => { const [who, kind] = k.split('|'); return [who, MKN[kind] || kind, v[0], r0(v[1]), r0(v[2]), v[3]] })
 lines.push('', '市集成交（正式服，全部期間；賣方 > 買方身分）：', '', MK.length ? tbl(['賣方>買方', '攤位', '件數', '成交金額', '手續費', '買家人數'], MK) : '（沒有成交）')
 const MO = J.market_open || []

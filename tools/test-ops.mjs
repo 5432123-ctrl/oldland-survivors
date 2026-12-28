@@ -43,7 +43,7 @@ ok((await ops(GM, 'prod', 'normal', ['market'], { reason: '' })).reason === 'rea
 let r = await ops(GM, 'prod', 'normal', ['market', 'dg:' + DG])
 ok(r.ok && r.event, '正式站暫停市場與指定副本', r)
 ok((await call(P, 'stall_close', {}, PROD)).reason === 'ops', '市場暫停：收攤也不行（伺服器擋下，不只是隱藏按鈕）')
-ok((await call(P, 'stall_buy', { p_item: 1, p_price: 1, p_rev: await rev(P) }, PROD)).reason === 'ops', '市場暫停：購買 → ops')
+ok((await call(P, 'stall_buy', { p_item: 1, p_price: 1, p_rev: await rev(P), p_cur: 'dia' }, PROD)).reason === 'ops', '市場暫停：購買 → ops')
 ok((await call(P, 'run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }, PROD)).reason === 'ops', '暫停的副本不能入場')
 const run2 = await call(P, 'run_start', { p_dungeon: DG2, p_diff: 0, p_cls: 'knight' }, PROD)
 ok(run2.ok, '其他副本照常入場', run2)
@@ -120,18 +120,18 @@ ok((await call(P, 'tester_supply', { p_rev: await rev(P) }, BETA)).reason === 'r
 // ── 6. 正式市集不開放測試帳號與 GM 交易；Beta 市集照常給測試帳號
 await setSave(GM, mkSave({ gold: 999999, uid: 900, bag: bagOf([{ u: 801, k: G3 }, { u: 802, k: G3 }, { u: 803, k: G3 }]) }))
 const spot = [1104, 872]
-ok((await call(GM, 'stall_open', { p_name: '紫武小舖', p_x: spot[0], p_y: spot[1], p_tint: 1, p_items: [{ u: 801, price: 50000 }], p_rev: await rev(GM) }, PROD)).reason === 'staff', '正式站：GM 不能開一般攤位')
-ok((await call(T, 'stall_open', { p_name: '測試小舖', p_x: spot[0], p_y: spot[1], p_tint: 1, p_items: [{ u: 1, price: 50 }], p_rev: await rev(T) }, PROD)).reason === 'staff', '正式站：測試帳號不能開一般攤位')
+ok((await call(GM, 'stall_open', { p_name: '紫武小舖', p_x: spot[0], p_y: spot[1], p_tint: 1, p_items: [{ u: 801, price: 50000 }], p_rev: await rev(GM), p_cur: 'dia' }, PROD)).reason === 'staff', '正式站：GM 不能開一般攤位')
+ok((await call(T, 'stall_open', { p_name: '測試小舖', p_x: spot[0], p_y: spot[1], p_tint: 1, p_items: [{ u: 1, price: 50 }], p_rev: await rev(T), p_cur: 'dia' }, PROD)).reason === 'staff', '正式站：測試帳號不能開一般攤位')
 // 模擬「GM 在這條規則之前就開好的一般攤位」（正式服的 #9）：暫時開放 staff 開張，再關回去
 await db.query(`update public.game_config set v = v || '{"staff": true}' where k = 'stall'`)
-r = await call(GM, 'stall_open', { p_name: '紫武小舖', p_x: spot[0], p_y: spot[1], p_tint: 1, p_items: [{ u: 801, price: 50000 }, { u: 802, price: 50000 }, { u: 803, price: 50000 }], p_rev: await rev(GM) }, PROD)
+r = await call(GM, 'stall_open', { p_name: '紫武小舖', p_x: spot[0], p_y: spot[1], p_tint: 1, p_items: [{ u: 801, price: 50000 }, { u: 802, price: 50000 }, { u: 803, price: 50000 }], p_rev: await rev(GM), p_cur: 'dia' }, PROD)
 ok(r.ok, '（模擬既有狀態）GM 的一般攤位在正式站營業', r)
 await db.query(`update public.game_config set v = v - 'staff' where k = 'stall'`)
 const sid = r.stall ?? (await one(`select id from public.stalls where user_id = $1 and closed_at is null`, [GM])).id
 const items = (await db.query(`select id, u, k, price from public.stall_items where stall_id = $1 order by id`, [sid])).rows
-ok((await call(GM, 'stall_buy', { p_item: items[0].id, p_price: 50000, p_rev: await rev(GM) }, PROD)).reason === 'staff', '正式站：GM 不能買玩家市場的商品')
-await setSave(P, { ...(await getSave(P)).data, gold: 200000 })
-r = await call(P, 'stall_buy', { p_item: items[0].id, p_price: 50000, p_rev: await rev(P) }, PROD)
+ok((await call(GM, 'stall_buy', { p_item: items[0].id, p_price: 50000, p_rev: await rev(GM), p_cur: 'dia' }, PROD)).reason === 'staff', '正式站：GM 不能買玩家市場的商品')
+await setSave(P, { ...(await getSave(P)).data, dia: 200000 })
+r = await call(P, 'stall_buy', { p_item: items[0].id, p_price: 50000, p_rev: await rev(P), p_cur: 'dia' }, PROD)
 const m1 = await one(`select m.id, m.items, m.claimed_at from public.stall_items i join public.mails m on m.id = i.mail_id where i.id = $1`, [items[0].id])
 ok(r.ok && m1 && m1.items[0].n === 47500, '轉換前成交：照一般攤位寄所得信給 GM（95%）', m1)
 
@@ -143,13 +143,13 @@ r = await call(GM, 'gm_stall_sink', { p_id: sid, p_reason: '經營者授權：�
 ok(r.ok && r.on === 2 && r.sold === 1 && r.mails === 1 && r.mail_gold === 47500, '轉換：2 件販售中、1 件已成交、作廢 1 封未領所得信', r)
 const after = (await db.query(`select id, u, k, e, price, state from public.stall_items where stall_id = $1 order by id`, [sid])).rows
 ok(JSON.stringify(before) === JSON.stringify(after), '商品、識別碼、價格、已成交狀態都沒變（沒有重新生成商品）')
-ok((await one(`select deleted_at from public.mails where id = $1`, [m1.id])).deleted_at !== null, '未領所得信作廢（金幣不進 GM 的資產）')
+ok((await one(`select deleted_at from public.mails where id = $1`, [m1.id])).deleted_at !== null, '未領所得信作廢（鑽石不進 GM 的資產）')
 ok((await one(`select buyer from public.stall_items where id = $1`, [items[0].id])).buyer === P, '已完成的交易不撤銷（買家仍持有）')
 ok((await call(GM, 'gm_stall_sink', { p_id: sid, p_reason: '再一次' })).reason === 'done', '重複轉換 → done')
-const g0 = (await getSave(P)).data.gold, mails0 = (await one(`select count(*)::int n from public.mails where user_id = $1`, [GM])).n
-r = await call(P, 'stall_buy', { p_item: items[1].id, p_price: 50000, p_rev: await rev(P) }, PROD)
+const g0 = (await getSave(P)).data.dia, mails0 = (await one(`select count(*)::int n from public.mails where user_id = $1`, [GM])).n
+r = await call(P, 'stall_buy', { p_item: items[1].id, p_price: 50000, p_rev: await rev(P), p_cur: 'dia' }, PROD)
 const it1 = await one(`select state, buyer_u, fee, net, mail_id from public.stall_items where id = $1`, [items[1].id])
-ok(r.ok && (await getSave(P)).data.gold === g0 - 50000 && it1.net === '0' && it1.mail_id === null, '轉換後成交：買家付全額、GM 沒有所得信、全額回收', it1)
+ok(r.ok && (await getSave(P)).data.dia === g0 - 50000 && it1.net === '0' && it1.mail_id === null, '轉換後成交：買家付全額、GM 沒有所得信、全額回收', it1)
 ok((await one(`select count(*)::int n from public.mails where user_id = $1`, [GM])).n === mails0, 'GM 沒有收到任何新信')
 const al = await one(`select ref from public.asset_log where user_id = $1 and ev = 'stall_buy' and u = $2`, [P, it1.buyer_u])
 ok(al && al.ref.from === GM && al.ref.from_u === items[1].u && al.ref.gm === true, '買家的履歷指向 GM 原本那一件（帳號＋識別碼）', al)
@@ -158,15 +158,16 @@ ok(ev && ev.kind === 'econ_control' && ev.detail.items.length === 3, '記錄為�
 
 // ── 8. 經濟統計口徑
 const kinds = await one(`select public._econ_kind('gold_out:stall_buy') a, public._econ_kind('gold_in:stall') b, public._econ_kind('stall_fee') c, public._econ_kind('gold_out:gm_stall') d,
-    public._econ_kind('gold_in:supply') e, public._econ_kind('gold_in:mail') f, public._econ_kind('gold_in:pickup') g, public._econ_kind('gold_out:enhance') h, public._econ_kind('dia_in:mail') i`)
-ok(kinds.a === 'xfer' && kinds.b === 'xfer' && kinds.c === 'sink' && kinds.d === 'sink' && kinds.e === 'test' && kinds.f === 'gm' && kinds.g === 'faucet' && kinds.h === 'sink' && kinds.i === 'other', '口徑：交易本金是流通、手續費與 GM 供應是回收、測試補給與 GM 郵件分開', kinds)
+    public._econ_kind('gold_in:supply') e, public._econ_kind('gold_in:mail') f, public._econ_kind('gold_in:pickup') g, public._econ_kind('gold_out:enhance') h, public._econ_kind('dia_in:mail') i,
+    public._econ_kind('dia_out:stall_buy') j, public._econ_kind('dia_in:trade') k, public._econ_kind('dia_fee:stall') l, public._econ_kind('dia_out:gm_stall') m`)
+ok(kinds.a === 'xfer' && kinds.b === 'xfer' && kinds.c === 'sink' && kinds.d === 'sink' && kinds.e === 'test' && kinds.f === 'gm' && kinds.g === 'faucet' && kinds.h === 'sink' && kinds.i === 'dia_gm' && kinds.j === 'dia_xfer' && kinds.k === 'dia_xfer' && kinds.l === 'dia_sink' && kinds.m === 'dia_sink', '口徑（鑽石自己一組，不和金幣加總）：交易本金是流通、手續費與 GM 供應是回收、測試補給與 GM 郵件分開', kinds)
 const snap0 = (await one(`select count(*)::int n from public.econ_snap`)).n
 const E = await call(GM, 'gm_econ', { p_days: 7 })
-ok(E.kinds && E.kinds['gold_out:stall_buy'] === 'xfer' && E.kinds['gold_out:gm_stall'] === 'sink', 'GM 經濟頁拿到同一份口徑', E.kinds)
+ok(E.kinds && E.kinds['dia_out:stall_buy'] === 'dia_xfer' && E.kinds['dia_out:gm_stall'] === 'dia_sink', 'GM 經濟頁拿到同一份口徑', E.kinds)
 ok((await one(`select count(*)::int n from public.econ_snap`)).n === snap0, '打開經濟頁不寫快照')
 ok((await call(GM, 'gm_econ_snap', {})).fresh === true && (await one(`select count(*)::int n from public.econ_snap`)).n === snap0 + 1, '按下更新才寫快照')
 const ov = await call(GM, 'gm_overview', {})
-ok(ov.econ.length >= 1 && Number(ov.econ[0].sink) >= 50000 + 2500 && Number(ov.econ[0].trade) === 50000, '營運總覽：回收含手續費與 GM 供應、交易本金分開列', ov.econ)
+ok(ov.econ.length >= 1 && Number(ov.econ[0].dia_fee) === 2500 && Number(ov.econ[0].dia_trade) === 50000 && !Number(ov.econ[0].trade), '營運總覽：鑽石的交易本金與手續費分開列、不混進金幣', ov.econ)
 
 // ── 9. 異常：唯讀檢查／記錄／整理分開
 await setSave(Q, { ...(await getSave(Q)).data, gold: 5000000 })

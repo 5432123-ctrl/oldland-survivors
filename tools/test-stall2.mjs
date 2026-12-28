@@ -1,5 +1,6 @@
 // 擺攤第二版的伺服器測試：間距與禁擺區（村道、固定設施、NPC）、客戶端預覽與伺服器一致、GM 供應攤（權限、庫存、全額回收、履歷）
 //   node tools/test-stall2.mjs
+// 2026-12-28（P0-13）：成交改用鑽石，供應攤的收入 100% 回收鑽石
 // PGlite 只有一條連線：「同時」的請求以連續兩個請求驗證結果；真正的互斥靠交易鎖（開張：advisory lock；購買：買家存檔 → 攤位 → 商品的資料列鎖）。
 import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
@@ -11,15 +12,15 @@ const BETA = 'beta.108.0', PROD = 'prod.105.0'
 const call = async (uid, fn, args = {}, cl = BETA) => { const r = await rpc(uid, fn, args, cl); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
 const getSave = async (uid) => (await db.query(`select data, rev from public.saves where user_id = $1`, [uid])).rows[0]
 const setSave = (uid, d) => db.query(`update public.saves set data = $2, rev = rev + 1 where user_id = $1`, [uid, JSON.stringify(d)])
-const mkSave = (o = {}) => ({ ep: 1, gold: 100, bag: Array(C.bag).fill(null), eq: {}, box: [], wh: [], uid: 100, gift: {}, meta: {}, name: '勇者', ...o })
+const mkSave = (o = {}) => ({ ep: 1, gold: 100, dia: 0, bag: Array(C.bag).fill(null), eq: {}, box: [], wh: [], uid: 100, gift: {}, meta: {}, name: '勇者', ...o })
 const gear = (q) => Object.keys(C.items).find((k) => C.items[k].sell && C.items[k].q === q && !C.items[k].c)
 const [G2, G3] = [2, 3].map(gear)
 const bagOf = (items, size = C.bag) => { const b = Array(size).fill(null); items.forEach((o, i) => { b[i] = o }); return b }
 const cfg = (await db.query(`select v from public.game_config where k = 'stall'`)).rows[0].v
 const sum = (d) => (d.bag || []).filter((o) => o && o.k === 'stone').reduce((a, o) => a + (o.n || 1), 0)
-const gmOpen = (u, o = {}) => call(u, 'gm_stall_open', { p_name: o.name ?? '流浪商隊', p_owner: o.owner ?? '旅行商人', p_x: o.x ?? 1104, p_y: o.y ?? 872, p_tint: o.tint ?? 2, p_hours: o.hours ?? 2, p_items: o.items ?? [{ k: G3, e: 5, price: 3000, qty: 2 }, { k: 'stone', n: 10, price: 500, qty: 3 }] }, o.cl)
-const open = async (u, items, o = {}) => { const s = await getSave(u); return call(u, 'stall_open', { p_name: o.name ?? '測試小舖', p_x: o.x, p_y: o.y, p_tint: 1, p_items: items, p_rev: s.rev }, o.cl) }
-const buy = async (u, item, price) => { const s = await getSave(u); return call(u, 'stall_buy', { p_item: item, p_price: price, p_rev: s.rev }) }
+const gmOpen = (u, o = {}) => call(u, 'gm_stall_open', { p_name: o.name ?? '流浪商隊', p_owner: o.owner ?? '旅行商人', p_x: o.x ?? 1104, p_y: o.y ?? 872, p_tint: o.tint ?? 2, p_hours: o.hours ?? 2, p_cur: 'dia', p_items: o.items ?? [{ k: G3, e: 5, price: 3000, qty: 2 }, { k: 'stone', n: 10, price: 500, qty: 3 }] }, o.cl)
+const open = async (u, items, o = {}) => { const s = await getSave(u); return call(u, 'stall_open', { p_name: o.name ?? '測試小舖', p_x: o.x, p_y: o.y, p_tint: 1, p_items: items, p_rev: s.rev, p_cur: 'dia' }, o.cl) }
+const buy = async (u, item, price) => { const s = await getSave(u); return call(u, 'stall_buy', { p_item: item, p_price: price, p_rev: s.rev, p_cur: 'dia' }) }
 const reset = async () => { for (const t of ['stall_sales', 'stall_items', 'stalls', 'mails']) await db.query(`delete from public.${t} where true`) }
 
 const A = await user('a@x'), B = await user('b@x'), GM = await user('gm@x'), P = await user('p@x')
@@ -47,7 +48,7 @@ ok(await why(1050, 1080) === null && await why(1440, 1110) === null && await why
 ok(await why(950, 840) !== null, '出生點正下方：攤位的布棚不能蓋住剛進村的玩家')
 ok(await why(1250, 700) === 'road' && await why(1600, 830) === 'road' && await why(450, 1000) === 'road', '村道上（從地面圖算出的石板路）→ road')
 ok(await why(425, 1200) !== null && await why(950, 760) !== null, '出征之門與出生點：不能擺')
-ok(await why(1104, 872) === null && await why(1592, 1000) === null && await why(232, 1072) === null, '空草地：可以擺')
+ok(await why(1104, 872) === null && await why(1592, 1000) === null && await why(216, 1128) === null, '空草地：可以擺')
 
 // ── 2. 間距：左右 gx、上下 gy（矩形，腳底到腳底）。保留空間只限制攤位，不擋玩家走路
 await setSave(A, mkSave({ gold: 5000, uid: 300, bag: bagOf([{ u: 201, k: G2 }]) }))
@@ -89,19 +90,19 @@ r = await gmOpen(GM, { owner: '路人甲' })
 ok(r.reason === 'owner', '一般玩家的名稱也不能用', r)
 r = await gmOpen(GM, { name: '官方直營店' })
 ok(r.reason === 'name_bad', '店名含保留字', r)
-r = await gmOpen(GM, { items: [{ k: 'gold', price: 1, qty: 1 }] })
+r = await gmOpen(GM, { items: [{ k: 'gold', price: 30, qty: 1 }] })
 ok(r.reason === 'item', '不能賣金幣', r)
-r = await gmOpen(GM, { items: [{ k: 'dia', price: 1, qty: 1 }] })
+r = await gmOpen(GM, { items: [{ k: 'dia', price: 30, qty: 1 }] })
 ok(r.reason === 'item', '不能賣鑽石', r)
-r = await gmOpen(GM, { items: [{ k: 'nope', price: 1, qty: 1 }] })
+r = await gmOpen(GM, { items: [{ k: 'nope', price: 30, qty: 1 }] })
 ok(r.reason === 'item', '不存在的道具', r)
-r = await gmOpen(GM, { items: [{ k: G3, e: 16, price: 1, qty: 1 }] })
+r = await gmOpen(GM, { items: [{ k: G3, e: 16, price: 30, qty: 1 }] })
 ok(r.reason === 'bad', '強化等級超過 +15', r)
-r = await gmOpen(GM, { items: [{ k: 'stone', n: C.stack.stone + 1, price: 1, qty: 1 }] })
+r = await gmOpen(GM, { items: [{ k: 'stone', n: C.stack.stone + 1, price: 30, qty: 1 }] })
 ok(r.reason === 'bad', '一次的數量超過一格的堆疊上限', r)
 r = await gmOpen(GM, { items: [{ k: G3, price: 0, qty: 1 }] })
 ok(r.reason === 'price', '零價格', r)
-r = await gmOpen(GM, { items: [{ k: G3, price: 10, qty: 0 }] })
+r = await gmOpen(GM, { items: [{ k: G3, price: 30, qty: 0 }] })
 ok(r.reason === 'bad', '庫存 0', r)
 r = await gmOpen(GM, { hours: 0 })
 ok(r.reason === 'hours', '營業時數 0', r)
@@ -130,34 +131,34 @@ ok(r.ok && r.owner === '旅行商人' && r.items.length === 2 && r.items[1].n ==
 const [IG, IS] = r.items.map((x) => x.id)
 
 // ── 5. 購買：全額回收、不寄信、庫存遞減、不超賣
-await setSave(B, mkSave({ gold: 20000, uid: 400, bag: bagOf([{ u: 301, k: 'stone', n: C.stack.stone - 4 }]) }))
-const g0 = (await db.query(`select coalesce(sum((data ->> 'gold')::numeric), 0) g from public.saves`)).rows[0].g
+await setSave(B, mkSave({ gold: 300, dia: 20000, uid: 400, bag: bagOf([{ u: 301, k: 'stone', n: C.stack.stone - 4 }]) }))
+const g0 = (await db.query(`select coalesce(sum((data ->> 'dia')::numeric), 0) g from public.saves`)).rows[0].g
 r = await buy(B, IG, 2999)
 ok(r.reason === 'price', '價格和畫面上不同 → 不成交', r)
 r = await buy(B, IG, 3000)
 ok(r.ok && r.k === G3 && r.e === 5 && r.left === 1 && r.u === 401, '買到 +5 裝備（新的實體編號），剩 1 件', r)
 let sb = await getSave(B)
-ok(sb.data.gold === 17000 && sb.data.bag.some((o) => o && o.u === 401 && o.k === G3 && o.e === 5), '買家：扣 3000、裝備進背包')
+ok(sb.data.dia === 17000 && sb.data.gold === 300 && sb.data.bag.some((o) => o && o.u === 401 && o.k === G3 && o.e === 5), '買家：扣 3000、裝備進背包')
 r = await buy(B, IS, 500)
 ok(r.ok && r.n === 10 && r.left === 2, '買到 10 個強化石，剩 2 份', r)
 sb = await getSave(B)
-ok(sum(sb.data) === C.stack.stone - 4 + 10 && sb.data.gold === 16500, '強化石疊進背包（先補滿舊的那格）', sum(sb.data))
-const g1 = (await db.query(`select coalesce(sum((data ->> 'gold')::numeric), 0) g from public.saves`)).rows[0].g
-ok(+g0 - +g1 === 3500, '全服金幣總量少了 3500（100% 由系統回收，沒有人收到）', [g0, g1])
-ok((await getSave(GM)).rev === gs1.rev, 'GM 的存檔沒有收到任何金幣')
+ok(sum(sb.data) === C.stack.stone - 4 + 10 && sb.data.dia === 16500, '強化石疊進背包（先補滿舊的那格）', sum(sb.data))
+const g1 = (await db.query(`select coalesce(sum((data ->> 'dia')::numeric), 0) g from public.saves`)).rows[0].g
+ok(+g0 - +g1 === 3500, '全服鑽石總量少了 3500（100% 由系統回收，沒有人收到）', [g0, g1])
+ok((await getSave(GM)).rev === gs1.rev, 'GM 的存檔沒有收到任何鑽石')
 ok((await db.query(`select count(*)::int c from public.mails`)).rows[0].c === 0, '沒有所得信')
 let sales = (await db.query(`select * from public.stall_sales order by id`)).rows
 ok(sales.length === 2 && +sales[0].price === 3000 && sales[0].buyer === B && sales[0].buyer_u === 401 && sales[1].n === 10, '成交紀錄（stall_sales）：每一筆的買家、新實體編號、數量、價格', sales)
 let al = (await db.query(`select ev, k, u, ref from public.asset_log where user_id = $1 and ev = 'stall_buy' order by id`, [B])).rows
 ok(al.length === 2 && al[0].ref.gm === true && al[0].ref.sale === sales[0].id, '買家的資產履歷：stall_buy（標記 gm、對應成交編號）', al)
 let ec = (await db.query(`select * from public.econ_daily where true`)).rows
-ok(JSON.stringify(ec).includes('gold_out:gm_stall'), '經濟統計：gold_out:gm_stall（金幣回收）', ec.slice(0, 2))
+ok(JSON.stringify(ec).includes('dia_out:gm_stall') && !JSON.stringify(ec).includes('gold_out:gm_stall'), '經濟統計：dia_out:gm_stall（鑽石回收，不混進金幣）', ec.slice(0, 2))
 r = await buy(B, IG, 3000)
 ok(r.ok && r.left === 0, '買到最後一件', r)
 r = await buy(B, IG, 3000)
 ok(!r.ok && r.reason === 'sold', '庫存 0：不能再買（不超賣）', r)
 sb = await getSave(B)
-ok(sb.data.gold === 13500, '賣完後再買：沒有扣款')
+ok(sb.data.dia === 13500, '賣完後再買：沒有扣款')
 r = await call(B, 'stall_view', { p_id: GSID })
 ok(r.ok && r.items.length === 1 && r.items[0].id === IS, '賣完的品項不再顯示', r)
 // 背包放不下：不成交、不扣款
@@ -166,7 +167,7 @@ await setSave(B, { ...sb.data, bag: fullBag })
 const sbf = await getSave(B)
 r = await buy(B, IS, 500)
 ok(!r.ok && r.reason === 'full', '背包滿了：不成交', r)
-ok((await getSave(B)).data.gold === sbf.data.gold && (await db.query(`select qty from public.stall_items where id = $1`, [IS])).rows[0].qty === 2, '沒有扣款、庫存不變')
+ok((await getSave(B)).data.dia === sbf.data.dia && (await db.query(`select qty from public.stall_items where id = $1`, [IS])).rows[0].qty === 2, '沒有扣款、庫存不變')
 
 // ── 6. 收攤與到期：剩下的庫存作廢，不轉給任何人
 r = await call(GM, 'gm_stall_close', { p_id: GSID, p_note: '測試' })
@@ -186,14 +187,14 @@ ok(au.filter((a) => a === 'gm_stall_buy').length === 3, '稽核紀錄：每一�
 
 // ── 7. GM 擺攤追蹤
 r = await call(GM, 'gm_stalls', {})
-ok(r.sales && r.sales.length === 3 && r.sum.gm_n === 3 && +r.sum.gm_gold === 6500 && r.rows.some((x) => x.kind === 'gm' && x.qty !== null), 'GM 追蹤：供應攤成交明細與 7 天回收金額（和玩家成交分開）', r.sum)
+ok(r.sales && r.sales.length === 3 && r.sum.gm_n === 3 && +r.sum.gm_dia === 6500 && !+r.sum.gm_gold && r.rows.some((x) => x.kind === 'gm' && x.qty !== null), 'GM 追蹤：供應攤成交明細與 7 天回收金額（和玩家成交分開）', r.sum)
 ok(!('box' in r.cfg) && !('rg' in r.cfg), 'GM 追蹤：不傳送位置規則的大資料', Object.keys(r.cfg))
 
 // ── 8. 一般攤位不受影響（每人一個、可以和 GM 攤並存）
 await setSave(A, mkSave({ gold: 5000, uid: 300, bag: bagOf([{ u: 201, k: G2 }]) }))
 r = await open(A, [{ u: 201, price: 100 }], { x: 1104, y: 872 })
 ok(r.ok, '一般攤位照常開張（GM 攤收掉後位置可以用）', r)
-r = await gmOpen(GM, { x: 232, y: 1072 })
+r = await gmOpen(GM, { x: 216, y: 1128 })
 ok(r.ok, 'GM 攤與一般攤位並存', r)
 r = await call(A, 'stall_list', {})
 ok(r.rows.filter((x) => x[5] === 1).length === 1, '攤主自己的攤位標記不受 GM 攤影響', r.rows)

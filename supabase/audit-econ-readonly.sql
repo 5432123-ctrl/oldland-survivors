@@ -5,6 +5,7 @@
 -- 不呼叫任何會寫資料的函式（gm_econ_snap、gm_scan、gm_upkeep 都不呼叫）。
 -- 金幣口徑和伺服器 public._econ_kind 相同：產出（gold_in:*）、回收（gold_out:*、stall_fee、wheel_in:gold；含擺攤租金、GM 供應攤全額）、
 -- 轉移（玩家間成交 gold_out:stall_buy／賣方實收 gold_in:stall，不算產出或回收）、GM 發放（gold_in:mail）、測試補給（gold_in:supply）另列。
+-- 2026-12-28 起擺攤與即時交易以鑽石計價：鑽石不和金幣加總（market 的攤位種類加 _dia；econ 裡是 dia_in:*、dia_out:*、dia_fee:*）。
 set transaction read only;
 with c as (select v from public.game_config where k = 'loot'),
 pl as ( -- 一般玩家（排除 GM／測試／停權）
@@ -145,11 +146,11 @@ select jsonb_build_object(
     -- 市集（正式服）：依「賣方身分 > 買方身分」與攤位種類分組。一般攤位的成交是金幣轉移（手續費才是回收）；
     -- GM 供應攤（kind = 'gm'，成交在 stall_sales）與轉成供應攤的 GM 一般攤位（sink = true）全額回收。陣列：[件數, 成交金額, 手續費, 買家人數]
     'market', (select jsonb_object_agg(z.kk, jsonb_build_array(z.n, z.gold, z.fee, z.users)) from (
-        select coalesce(sp.role, '?') || '>' || coalesce(bp.role, '?') || '|' || t.kind as kk, count(*) as n, sum(t.price) as gold, sum(t.fee) as fee, count(distinct t.buyer) as users
+        select coalesce(sp.role, '?') || '>' || coalesce(bp.role, '?') || '|' || t.kind as kk, count(*) as n, sum(t.price) as gold, sum(t.fee) as fee, count(distinct t.buyer) as users -- 種類後面有 _dia 的是鑽石成交（to_jsonb 寫法：還沒有 cur 欄位的資料庫一律算金幣）
         from (select si.buyer, si.price, case when coalesce((to_jsonb(st) ->> 'sink')::boolean, false) then 0 else coalesce((to_jsonb(si) ->> 'fee')::numeric, 0) end as fee, st.user_id as seller,
-                     case when coalesce((to_jsonb(st) ->> 'sink')::boolean, false) then 'sink' else 'xfer' end as kind
+                     case when coalesce((to_jsonb(st) ->> 'sink')::boolean, false) then 'sink' else 'xfer' end || case when to_jsonb(si) ->> 'cur' = 'dia' then '_dia' else '' end as kind
               from public.stall_items si join public.stalls st on st.id = si.stall_id where si.env = 'prod' and si.state = 'sold'
-              union all select ss.buyer, ss.price, 0, st.user_id, 'supply' from public.stall_sales ss join public.stalls st on st.id = ss.stall_id where ss.env = 'prod') t
+              union all select ss.buyer, ss.price, 0, st.user_id, 'supply' || case when to_jsonb(ss) ->> 'cur' = 'dia' then '_dia' else '' end from public.stall_sales ss join public.stalls st on st.id = ss.stall_id where ss.env = 'prod') t
         left join public.profiles sp on sp.id = t.seller left join public.profiles bp on bp.id = t.buyer group by 1) z),
     'market_open', (select jsonb_agg(jsonb_build_array(st.id, coalesce(p.role, '?'), st.name, st.left_n, coalesce((to_jsonb(st) ->> 'sink')::boolean, false) or st.kind = 'gm', st.opened_at::date, st.expires_at)) from public.stalls st
         left join public.profiles p on p.id = st.user_id where st.env = 'prod' and st.closed_at is null),

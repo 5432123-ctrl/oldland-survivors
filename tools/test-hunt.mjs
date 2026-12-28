@@ -125,7 +125,7 @@ r = await call(pl, 'save_put', { p_data: d2, p_rev: s.rev }); s = await sv(pl); 
 // 不能賣、不能擺攤
 s = await sv(t1); const mu = s.data.bag.find((o) => o && o.k === 'mcard')
 if (mu.u != null) { r = await call(t1, 'shop_sell', { p_uids: [mu.u], p_rev: s.rev }, BETA); ok(cnt((await sv(t1)).data, 'mcard') === 2 && (await sv(t1)).data.gold === s.data.gold, '賣給商人：賣不掉', r) } else ok(true, '月卡沒有識別碼：商人收購介面選不到（shop_sell 只收有識別碼的道具）')
-r = await call(t1, 'stall_open', { p_name: '月卡攤', p_x: 0, p_y: 0, p_color: 0, p_items: [{ k: 'mcard', n: 1, price: 100 }], p_rev: (await sv(t1)).rev }, BETA); ok(!r.ok && cnt((await sv(t1)).data, 'mcard') === 2, '擺攤：不能上架', r)
+r = await call(t1, 'stall_open', { p_name: '月卡攤', p_x: 0, p_y: 0, p_color: 0, p_items: [{ k: 'mcard', n: 1, price: 100 }], p_rev: (await sv(t1)).rev, p_cur: 'dia' }, BETA); ok(!r.ok && cnt((await sv(t1)).data, 'mcard') === 2, '擺攤：不能上架', r)
 
 // ── 7. 月卡：使用、延長、到期
 r = await call(t1, 'mcard_use', { p_rev: 0 }, BETA); ok(r.ok === false && r.reason === 'stale', '存檔版本不對：不使用')

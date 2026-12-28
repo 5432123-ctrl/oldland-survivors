@@ -13,14 +13,14 @@ const GROUPS = [
     ['events', '事件', [['events', '營運事件'], ['legend', '傳奇事件'], ['flags', '資產異常']]],
     ['players', '玩家', [['profile', '玩家檔案'], ['players', '角色與停權'], ['assets', '資產明細']]],
     ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['voice', '聊天・語音']]],
-    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
+    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['trades', '交易・贈送'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
 ]
 const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
-const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
+const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1, trades: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
-const FEAT = { dungeon: '新副本入場', raid: '團本入場', market: '玩家市場', enhance: '強化（含祝福、合成）', shop: '商店買賣', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職書與回溯', voice: '語音', chat: '聊天', hunt: '自動狩獵・月卡', pvp: '競技場（新挑戰）' } // v1.18.2 起每一項都由伺服器個別擋下
+const FEAT = { dungeon: '新副本入場', raid: '團本入場', market: '玩家市場', trade: '即時交易與贈送', enhance: '強化（含祝福、合成）', shop: '商店買賣', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職書與回溯', voice: '語音', chat: '聊天', hunt: '自動狩獵・月卡', pvp: '競技場（新挑戰）' } // v1.18.2 起每一項都由伺服器個別擋下
 const OC = { win: '通關', dead: '陣亡', retreat: '撤退', restart: '重啟中斷', end: '結束（舊版用戶端未回報方式）', claim: '斷線後補領', emg: '緊急維護前開始', void: '空場（沒有戰利品）', '（未記錄）': '（2026-12-08 之前，未記錄）' }
 const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', maint: '停機維護', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註', backup: '資料庫備份', security: '安全異常' }
 const NT = { none: '不通知', digest: '納入摘要', decide: '需要決策', urgent: '緊急' }, NS = { none: '—', pending: '等待送出（尚未串接通道）', sent: '已送達', failed: '送出失敗' }
@@ -97,12 +97,13 @@ function render(body, tab, X) {
             add(ac, 'div', 'gmnote', '定義：「登入過」= 帳號最後一次向伺服器報到的時間（last_seen）；「有存檔」= 存檔在這段時間內被更新。兩者都不是即時在線人數——遊戲沒有即時連線，所以這裡不顯示「在線人數」。')
             const ec = card(box, '經濟（正式站、一般玩家、最近 3 天；口徑同經濟健康檢查）')
             if (!(O.econ || []).length) add(ec, 'div', 'hint', '沒有紀錄')
-            else table(ec, ['日期', '場次', '產出', '回收', '淨增', '玩家間交易', 'GM 發放', 'GM 供應回收'], O.econ.map((z) => [String(z.day).slice(5), z.runs, z.faucet, z.sink, (+z.faucet || 0) - (+z.sink || 0), z.trade, z.gm, z.gm_supply]))
+            else table(ec, ['日期', '場次', '產出', '回收', '淨增', '玩家間交易', 'GM 發放', 'GM 供應回收', '◆ 玩家間', '◆ 手續費'], O.econ.map((z) => [String(z.day).slice(5), z.runs, z.faucet, z.sink, (+z.faucet || 0) - (+z.sink || 0), z.trade, z.gm, z.gm_supply, z.dia_trade, z.dia_fee]))
             if (O.hold) add(ec, 'div', 'gmnote', `持有量快照 ${day(O.hold.at)}：一般玩家 ${fmt(O.hold.n)} 人，金幣合計 ◉ ${fmt(O.hold.gold)}（快照不會在打開頁面時更新；到「經濟」分頁按「更新持有量快照」）`)
             const M = O.market || {}, mo = M.open || {}
             const mk = card(box, '市場（正式站）')
             kv(mk, '營業中', `玩家攤位 ${fmt(mo['prod:player'])}・GM 供應攤 ${fmt(mo['prod:gm'])}・已轉供應的 GM 攤位 ${fmt(mo['prod:sink'])}（Beta：${fmt((mo['beta:player'] || 0) + (mo['beta:gm'] || 0) + (mo['beta:sink'] || 0))}）`)
-            kv(mk, '24 小時成交', `玩家攤位 ${fmt(M.sold_24h && M.sold_24h.n)} 件・◉ ${fmt(M.sold_24h && M.sold_24h.gold)}；GM 供應 ${fmt(M.gm_24h && M.gm_24h.n)} 件・回收 ◉ ${fmt(M.gm_24h && M.gm_24h.gold)}`)
+            kv(mk, '24 小時成交', `玩家攤位 ${fmt(M.sold_24h && M.sold_24h.n)} 件・◆ ${fmt(M.sold_24h && M.sold_24h.dia)}（手續費 ◆ ${fmt(M.sold_24h && M.sold_24h.dfee)}）${M.sold_24h && +M.sold_24h.gold ? `・◉ ${fmt(M.sold_24h.gold)}` : ''}；GM 供應 ${fmt(M.gm_24h && M.gm_24h.n)} 件・回收 ◆ ${fmt(M.gm_24h && M.gm_24h.dia)}${M.gm_24h && +M.gm_24h.gold ? `・◉ ${fmt(M.gm_24h.gold)}` : ''}`)
+            if (M.xfer_24h) kv(mk, '24 小時交易與贈送', `${fmt(M.xfer_24h.n)} 筆（贈送 ${fmt(M.xfer_24h.gift)}）・◆ ${fmt(M.xfer_24h.dia)}`)
             const todo = card(box, '待處理')
             const B = O.bugs || {}, F = O.flags || {}, E = O.events || {}, fo = F.open || {}
             kv(todo, 'BUG 回報', `${fmt(B.open)} 筆待處理`).appendChild(link(' 前往', () => go('bugs', { bs: 'open' })))
@@ -197,7 +198,14 @@ function render(body, tab, X) {
             else table(box, ['開始', '副本', '職業', '結算', '結束方式', '遊玩', '精英／王', '未領戰利品'], P.runs.map((r) => [day(r.at), dgName(r.dg + '@' + r.diff), r.cls || '—', r.settled_at ? day(r.settled_at) : (Date.now() - new Date(r.at) > 72e5 ? '未回來結算' : '進行中'), OC[r.outcome] || r.outcome || '—', r.play_s != null ? dur(r.play_s) : '—', `${r.elites}／${r.lords}`, r.settled_at ? '—' : r.loot]))
             add(box, 'div', 'gml', `市場交易（最近 ${P.trades.length} 筆）`)
             if (!P.trades.length) add(box, 'div', 'hint', '沒有紀錄')
-            else table(box, ['時間', '方向', '狀態', '站', '商品', '價格', '實得', '對方'], P.trades.map((t) => [day(t.at), ({ sell: '賣出', buy: '買入', buy_gm: '向 GM 供應購買' })[t.side] || t.side, t.state, t.env, iname(t.k) + (t.e ? ' +' + t.e : '') + ' #' + t.u, '◉ ' + fmt(t.price), t.net == null ? '—' : '◉ ' + fmt(t.net), t.other || '—']))
+            else table(box, ['時間', '方向', '狀態', '站', '商品', '價格', '實得', '對方'], P.trades.map((t) => [day(t.at), ({ sell: '賣出', buy: '買入', buy_gm: '向 GM 供應購買' })[t.side] || t.side, t.state, t.env, iname(t.k) + (t.e ? ' +' + t.e : '') + (+t.n > 1 ? ' ×' + fmt(t.n) : '') + (t.u == null ? '' : ' #' + t.u), (t.cur === 'dia' ? '◆ ' : '◉ ') + fmt(t.price), t.net == null ? '—' : (t.cur === 'dia' ? '◆ ' : '◉ ') + fmt(t.net), t.other || '—']))
+            if (P.xfers) {
+                add(box, 'div', 'gml', `即時交易與贈送（最近 ${P.xfers.length} 筆）`)
+                const sd = (o) => [...((o && o.items) || []).map((x) => iname(x.k) + (x.e ? ' +' + x.e : '')), ...Object.keys((o && o.stk) || {}).filter((k) => o.stk[k] > 0).map((k) => iname(k) + ' ×' + fmt(o.stk[k])), ...(o && +o.dia > 0 ? ['◆ ' + fmt(o.dia)] : [])].join('、') || '—'
+                if (!P.xfers.length) add(box, 'div', 'hint', '沒有紀錄')
+                else table(box, ['時間', '站', '類型', '對方', '給出', '得到', ''], P.xfers.map((t) => { const me = t.a === S.pu.id, r = t.res || {}; return [day(t.at), t.env, t.gift ? '贈送' : t.way ? '單向' : '交易', (me ? t.bn : t.an) || '?', sd(me ? r.a : r.b), sd(me ? r.b : r.a), t.flag ? '留意' : ''] }))
+                add(box, 'button', 'btn', '交易・贈送紀錄').onclick = () => go('trades', { tuser: S.pu, twith: null })
+            }
             add(box, 'div', 'gml', `BUG 回報（${P.bugs.length}）`)
             for (const b of P.bugs) add(box, 'div', 'gmnote', `#${b.id} ${b.title}（${b.state}・${day(b.at)}）${b.reply ? '　已回覆' : ''}`)
             add(box, 'div', 'gml', `GM 寄給這位玩家的信（${P.gm_mails.length}）`)
@@ -258,7 +266,7 @@ function render(body, tab, X) {
             // 市場
             const mk = card(box, `近 ${R.days} 天的擺攤成交（破碎精華、祝福強化石；單價 = 總價 ÷ 數量）`)
             if (!R.market.length) add(mk, 'div', 'hint', '這段期間沒有成交')
-            else table(mk, ['站別', '道具', '成交筆數', '數量', '總金額', '平均單價', '賣家', '買家', '最大賣家佔比'], R.market.map((x) => [SITE[x.env] || x.env, iname(x.k), +x.c, fmt(+x.n), '◉ ' + fmt(+x.gold), '◉ ' + fmt(+x.unit), +x.sellers, +x.buyers, (+x.top_seller || 0) + '%']))
+            else table(mk, ['站別', '道具', '成交筆數', '數量', '總金額', '平均單價', '賣家', '買家', '最大賣家佔比'], R.market.map((x) => [SITE[x.env] || x.env, iname(x.k), +x.c, fmt(+x.n), (x.cur === 'dia' ? '◆ ' : '◉ ') + fmt(+x.gold), (x.cur === 'dia' ? '◆ ' : '◉ ') + fmt(+x.unit), +x.sellers, +x.buyers, (+x.top_seller || 0) + '%']))
             // Beta 測試工坊
             const ts = card(box, `近 ${R.days} 天的 Beta 測試工坊（測試材料與測試裝備，只存在測試錢包，不進存檔與市場）`)
             if (!R.test.length) add(ts, 'div', 'hint', '這段期間沒有測試紀錄')
@@ -723,7 +731,7 @@ function render(body, tab, X) {
                 if (!box.isConnected) return
                 box.textContent = ''
                 add(box, 'div', 'gmnote', '2026-12-08 起，所有遊戲設定（掉寶、商店、市場、監控門檻、營運狀態…）的修改都會自動記錄修改前後、時間、操作者與原因；直接用 SQL 修改的會標成「tool」。之前的修改沒有紀錄。')
-                const sel = add(box, 'select', 'field'); for (const [v, t] of [['', '所有設定'], ['loot', '掉寶與經濟（loot）'], ['stall', '市場'], ['assets', '資產監控'], ['ops', '營運狀態'], ['jobreset', '回溯沙漏']]) { const o = add(sel, 'option', '', t); o.value = v }
+                const sel = add(box, 'select', 'field'); for (const [v, t] of [['', '所有設定'], ['loot', '掉寶與經濟（loot）'], ['stall', '市場'], ['trade', '交易・贈送'], ['assets', '資產監控'], ['ops', '營運狀態'], ['jobreset', '回溯沙漏']]) { const o = add(sel, 'option', '', t); o.value = v }
                 sel.value = S.hk || ''; sel.onchange = () => go('history', { hk: sel.value, ho: 0 })
                 if (!rows.length) add(box, 'div', 'hint', '沒有紀錄')
                 for (const l of rows) {
@@ -739,9 +747,10 @@ function render(body, tab, X) {
                 box.textContent = ''
                 const R = G.rules || {}
                 add(box, 'div', 'gmnote', '監控門檻決定「什麼情況需要人看一眼」，不會自動處分任何人。每次調整都會記錄修改前後、版本、原因與操作者，可以在「設定變更」查到並用同一個表單改回來。不能透過這裡修改掉寶、價格、手續費等經濟數值，也不能放寬系統安全規則（重複識別碼、重複結算、超賣、負資產、越權）——那些由伺服器固定執行。樣本太少時請先觀察，不要急著調整。')
-                const RD = { assets: [['lucky', '24 小時內取得紫裝以上的件數（掉寶運氣偏高）'], ['q3_hi', '持有紫裝件數偏多'], ['q4_hi', '持有紅裝件數偏多'], ['gold_hi', '持有金幣偏高'], ['keep_days', '白綠裝履歷保留天數（最少 30）']], stall: [['hi_min', '擺攤高價成交的最低金額'], ['hi_x', '高價成交：超過商人收購價幾倍']] }
-                for (const k of ['assets', 'stall']) {
-                    const c = card(box, k === 'assets' ? `資產監控（第 ${(R.assets && R.assets.rule_ver) || 1} 版）` : '市場監控'), V = R[k] || {}, P = (S.rp = S.rp || {})[k] = (S.rp[k] || {})
+                const RD = { assets: [['lucky', '24 小時內取得紫裝以上的件數（掉寶運氣偏高）'], ['q3_hi', '持有紫裝件數偏多'], ['q4_hi', '持有紅裝件數偏多'], ['gold_hi', '持有金幣偏高'], ['keep_days', '白綠裝履歷保留天數（最少 30）']], stall: [['hi_min', '擺攤高價成交的最低金額（鑽石）'], ['lo3', '紫裝低於多少鑽石算低價轉讓'], ['lo7', '+7 以上裝備低於多少鑽石算低價'], ['lo4', '紅裝低於多少鑽石算低價轉讓'], ['lo10', '+10 以上裝備低於多少鑽石算低價']],
+                    trade: [['hi_dia', '單筆交易或贈送多少鑽石以上要標記'], ['ow_n', '同一對帳號單向轉移幾次要標記'], ['ow_h', '單向轉移的統計時數'], ['fn_n', '幾個帳號集中轉給同一人要標記'], ['fn_h', '集中轉移的統計時數']] }
+                for (const k of ['assets', 'stall', 'trade']) {
+                    const c = card(box, k === 'assets' ? `資產監控（第 ${(R.assets && R.assets.rule_ver) || 1} 版）` : k === 'trade' ? '交易・贈送監控' : '市場監控'), V = R[k] || {}, P = (S.rp = S.rp || {})[k] = (S.rp[k] || {})
                     for (const [f, t] of RD[k]) { const r = add(c, 'label', 'gmkv'); add(r, 'span', '', t); const b = add(r, 'b', ''); add(b, 'span', '', `目前 ${V[f] == null ? '—' : fmt(V[f])}　→　`); const e = stop(add(b, 'input', 'field')); e.type = 'number'; e.style.width = '120px'; e.value = P[f] == null ? '' : P[f]; e.oninput = () => { if (e.value === '') delete P[f]; else P[f] = +e.value } }
                     const ri = stop(add(c, 'input', 'field')); ri.placeholder = '調整原因（5–500 字：依據、樣本數、預期效果）'; ri.maxLength = 500; ri.style.width = '100%'
                     const sb = add(c, 'button', 'btn', '套用調整'); sb.onclick = async () => {

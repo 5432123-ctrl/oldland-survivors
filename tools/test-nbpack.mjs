@@ -142,7 +142,7 @@ ok((await db.query(`select has_table_privilege('authenticated', 'public.nbpack_l
     await db.query(`update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"all","beta":"all"}'::jsonb) where k = 'stall'`)
     const s2 = await sv(P); await setSave(P, { ...s2.data, gold: 100000 })
     const s3 = await sv(P)
-    r = await call(P, 'stall_open', { p_name: '新手小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u: sword.u, price: 99999 }], p_rev: s3.rev })
+    r = await call(P, 'stall_open', { p_name: '新手小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u: sword.u, price: 99999 }], p_rev: s3.rev, p_cur: 'dia' })
     ok(!r.ok && (r.reason === 'bound' || r.reason === 'spot' || r.reason === 'off'), '綁定裝備上架：拒絕', r)
     if (r.reason !== 'bound') console.log('  （擺攤在這個測試環境沒有走到道具檢查：' + r.reason + '）')
     ok(cnt((await sv(P)).data, 'c_staff2') === 1, '上架失敗：裝備還在背包')

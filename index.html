@@ -251,6 +251,9 @@
 
 <!-- 查看其他勇者（角色資訊，2026-12-14）：內容由 game.js 的 cvRender 產生 -->
 <div id="cview" class="hidden"><div id="cvWin" class="win"><div class="wtitle"><span>勇者資訊</span><button id="btnCvClose" class="wx" title="關閉 (Esc)" aria-label="關閉">✕</button></div><div id="cvBody"></div></div></div>
+<!-- 即時交易與贈送（P0-12）：內容由 trade.js 產生；trAsk 是邀請的小視窗 -->
+<div id="trade" class="hidden"><div id="tradeWin" class="win"><div class="wtitle"><span id="tradeTitle">交易</span><button id="btnTradeClose" class="wx" title="關閉 (Esc)" aria-label="關閉">✕</button></div><div id="tradeBody"></div></div></div>
+<div id="trAsk" class="hidden" role="status"></div>
 <div id="info" class="screen overlay hidden">
   <div class="box">
     <button id="btnInfoX" class="wx boxx hidden" title="關閉 (Esc)" aria-label="關閉">✕</button>
