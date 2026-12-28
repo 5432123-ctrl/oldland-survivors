@@ -1,6 +1,6 @@
 // 2026-12-21 四項修正的自動測試（PGlite 跑正式的 schema.sql＋loot.sql，不碰任何線上資料）：
 //   node tools/test-fix1221.mjs
-// 1. 掉落品質：所有章節同一套 CFG.qr（普通 白～藍、困難 綠～紫、地獄 藍～紅）——用戶端表、伺服器設定、伺服器擲骰（_gear_pick）、討伐寶箱（_board_make）、討伐委託顯示（qRange）
+// 1. 掉落品質：所有章節同一套 CFG.qr（普通 白～藍、困難 綠～紫、地獄 藍～紅）——用戶端表、伺服器設定、伺服器擲骰（_gear_pick）、討伐委託顯示（qRange）
 // 2. 二轉裝備：13 個職業 × 全部裝備，伺服器 _wear_ok、loot.js wearOK、game.js canWear 三邊一致；載入存檔的 eqLegal（修正後）和伺服器 _eq_fix 一致，不再卸下合法的二轉裝備
 // 3. 團本掉落的世界廣播：來源記團本首領（rb），不再寫哥布林之夜・地獄（dg／df）
 import fs from 'node:fs'
@@ -15,11 +15,10 @@ const cfg = (await db.query(`select v from public.game_config where k = 'loot'`)
 
 // ───────── 1. 掉落品質
 ok(JSON.stringify(C.qr) === JSON.stringify(QR) && JSON.stringify(cfg.qr) === JSON.stringify(QR), '用戶端與伺服器設定都有同一份品質範圍 qr', cfg.qr)
-ok(L.qrBad().length === 0, '用戶端設定：每個副本的精英／王／終局王表與討伐寶箱都在範圍內', L.qrBad())
+ok(L.qrBad().length === 0, '用戶端設定：每個副本的精英／王／終局王表都在範圍內', L.qrBad())
 for (const id of Object.keys(C.dg)) for (let d = 0; d < 3; d++) {
     const D = cfg.dg[id], bad = []
     for (const t of ['pe', 'pk', 'pl']) { const row = (D[t] || cfg[t])[d]; row.forEach((p, q) => { if (p > 0 && q <= cfg.qmax && (q < QR[d][0] || q > QR[d][1])) bad.push(t + ' ' + NM[q]) }) }
-    for (const g of D.board[d].g) if (g[3] > 0 && g[2] > 0 && g[0] <= cfg.qmax && (g[0] < QR[d][0] || g[0] > QR[d][1])) bad.push('寶箱 ' + NM[g[0]])
     const r = L.qRange(d, '', id)
     ok(!bad.length && r[0] === QR[d][0] && r[1] === QR[d][1], `伺服器設定 ${id}・${DN[d]}：掉落品質 ${NM[r[0]]}～${NM[r[1]]}（討伐委託顯示同一份）`, bad)
 }
@@ -31,18 +30,14 @@ for (const id of Object.keys(C.dg)) for (let d = 0; d < 3; d++) for (const [t, s
     const qs = new Set(r.rows.map((x) => x.k).filter(Boolean).map((k) => cfg.items[k].q))
     ok([...qs].every((q) => q >= QR[d][0] && q <= QR[d][1]), `伺服器擲骰 ${id}・${DN[d]}・${t}：掉出的品質 ${[...qs].sort().map((q) => NM[q]).join('') || '（無）'}`)
 }
-for (const id of Object.keys(C.dg)) for (let d = 0; d < 3; d++) {
-    const r = await db.query(`select public._board_make($1::jsonb, $2, 'paladin', $3::jsonb) as b from generate_series(1, 60)`, [JSON.stringify(cfg.dg[id]), d, JSON.stringify(cfg)])
-    const qs = new Set(); let sum = true
-    for (const { b } of r.rows) { let s = 0; for (const [k, , p] of b) { s += +p; if (cfg.items[k] && cfg.items[k].w !== undefined && !(k in cfg.val) && cfg.items[k].q !== undefined && C.dg[id].all.includes(k)) qs.add(cfg.items[k].q) } if (Math.abs(s - 100) > 0.01) sum = false }
-    ok(sum && [...qs].every((q) => q >= QR[d][0] && q <= QR[d][1]), `伺服器討伐寶箱 ${id}・${DN[d]}：60 個盤面的裝備格 ${[...qs].sort().map((q) => NM[q]).join('')}，每個盤面機率合計 100%`)
-}
 // 範圍內的機率完全沒動（和修改前比，只有超出範圍的被拿掉）
 {
-    const OLD = { pe: [[10, 1, 0, 0, 0, 0], [2, 0.3, 0.05, 0, 0, 0], [0, 0, 0.1, 0, 0, 0]], kpk: [[0, 2, 1, 0.1, 0, 0], [0, 0, 2, 0.3, 0.02, 0], [0, 0, 3, 0.45, 0.05, 0]], kpl: [[0, 2, 3, 0.3, 0.02, 0], [0, 0, 5, 0.6, 0.1, 0], [0, 0, 6, 0.9, 0.15, 0]] }
+    const OLD = { pe: [[10, 1, 0, 0, 0, 0], [2, 0.3, 0.05, 0, 0, 0], [0, 0, 0.1, 0, 0, 0]], kpk: [[0, 2, 1, 0.1, 0, 0], [0, 0, 2, 0.3, 0.02, 0], [0, 0, 3, 0.45, 0.05, 0]] }
     const same = (o, nw) => o.every((row, d) => row.every((p, q) => (q >= QR[d][0] && q <= QR[d][1] ? nw[d][q] === p : nw[d][q] === 0 || q > C.qmax)))
-    ok(same(OLD.pe, C.pe) && same(OLD.kpk, C.dg.castle.pk) && same(OLD.kpl, C.dg.castle.pl), '範圍內的品質機率與修改前完全相同（只拿掉超出範圍的品質）')
-    ok(JSON.stringify(C.dg.castle.pe) === '[[2,0.3,0.05,0,0,0],[0,0.2,0.1,0.01,0,0],[0,0,0.15,0.02,0,0]]' && JSON.stringify(C.pk) === '[[0,3,0.5,0,0,0],[0,2,1,0.1,0,0],[0,0,2,0.3,0,0]]' && JSON.stringify(C.pl) === '[[0,5,1,0,0,0],[0,0,3,0.3,0,0],[0,0,5,0.6,0.1,0]]', '本來就符合規則的表（第三章精英、前兩章王與終局王）沒有改')
+    const nh = (o, nw) => same(o.slice(0, 2), nw.slice(0, 2))
+    // 正式開服 P0-01（2026-12-28 裁定）之後：王城地獄的王、各章終局王的表依裁定更新（取消小瑪莉併入、地獄依目標值），數值由 test-p0-a-loot.mjs 驗證；其餘仍和修改前相同
+    ok(same(OLD.pe, C.pe) && nh(OLD.kpk, C.dg.castle.pk), '範圍內的品質機率與修改前完全相同（只拿掉超出範圍的品質；依 P0-01 更新的表除外）')
+    ok(JSON.stringify(C.dg.castle.pe) === '[[2,0.3,0.05,0,0,0],[0,0.2,0.1,0.01,0,0],[0,0,0.15,0.02,0,0]]' && JSON.stringify(C.pk) === '[[0,3,0.5,0,0,0],[0,2,1,0.1,0,0],[0,0,2,0.3,0,0]]' && JSON.stringify(C.pl.slice(0, 2)) === '[[0,8,1.5,0,0,0],[0,0,5,0.6,0,0]]', '第三章精英、前兩章王的表沒有改；前兩章終局王普通、困難＝原本的表＋取消的免費轉動')
 }
 
 // ───────── 2. 二轉裝備的穿戴資格

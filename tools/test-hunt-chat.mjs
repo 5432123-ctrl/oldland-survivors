@@ -1,7 +1,7 @@
 // 自動狩獵中聊天（T-HCHAT）：真正的遊戲用戶端＋PGlite 記憶體資料庫，只連 localhost。用 Chrome 的真實鍵盤、輸入法、觸控事件操作。
 //   node tools/test-hunt-chat.mjs [--mobile | --land] [--only type|flow|town] [--port 位移] [--shots 資料夾]
 //   三組互不相依，可以用不同的 --port 同時跑（每組約一分鐘）
-// 驗證：打字與注音選字時戰鬥不停、不接手、不衝刺；戰鬥→選卡→轉盤→結算→村莊→下一場，聊天列、焦點、選字、草稿都不斷；
+// 驗證：打字與注音選字時戰鬥不停、不接手、不衝刺；戰鬥→選卡→撿寶→結算→村莊→下一場，聊天列、焦點、選字、草稿都不斷；
 //       狩獵停止後聊天列仍在；玩家接手、換回自動、手動戰鬥（照舊暫停）、設定視窗、草稿保留。沒涵蓋：真手機的鍵盤、真正的中繼。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -64,12 +64,12 @@ try {
     await ev(`(() => { const g = window.__game, G = g.G; G.p.xp = g.xpNeed(G.p.lvl) + 1; return 1 })()`)
     await back()
     await ev(`(() => { const g = window.__game; g.spawnBoss(2); const e = g.G.enemies.find((o) => o.tier === 2); e.x = g.G.p.x + 60; e.y = g.G.p.y; e.hp = 1; g.hitEnemy(e, 50); return 1 })()`)
-    await until(`window.__game.gstate === 'wheel'`, 75000); await sleep(400); await shot('wheel')
+    await until(`window.__game.gstate === 'over'`, 75000); await sleep(400); await shot('over')
     await until(`window.__game.gstate === 'over'`, 30000); await sleep(900); await shot('over'); a = await S(); ok(a.open && a.foc && a.v === 'ㄋㄧˇ', '結算畫面：聊天列、焦點、選字都在', a)
     await until(`window.__game.gstate === 'town'`, 30000); await sleep(600); await shot('town'); a = await S(); ok(a.open && a.foc && a.v === 'ㄋㄧˇ', '回到村莊：聊天列、焦點、選字都在', a)
     ok(await ev(`(() => { const o = (a, b) => { a = document.querySelector(a).getBoundingClientRect(); b = document.querySelector(b).getBoundingClientRect(); return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top) }; return !o('#bchat', '#huntbar') })()`), '村莊的倒數列沒有被蓋住')
     await until(`window.__game.gstate === 'play' && window.__game.HUNT.HN.runs === 1`, 40000); a = await S(); let L = await ev('__log')
-    ok(a.open && a.foc && a.v === 'ㄋㄧˇ' && a.ai, '自動進入下一場：接著打字', a); ok(!L.hide && !L.blur && !L.cend, '全程沒有收起、失焦或中斷選字', L); ok(L.st.levelup && L.st.wheel && L.st.over && L.st.town, '確實經過選卡、轉盤、結算、村莊', L.st)
+    ok(a.open && a.foc && a.v === 'ㄋㄧˇ' && a.ai, '自動進入下一場：接著打字', a); ok(!L.hide && !L.blur && !L.cend, '全程沒有收起、失焦或中斷選字', L); ok(L.st.levelup && !L.st.wheel && L.st.over && L.st.town, '確實經過選卡、結算、村莊（沒有轉盤）', L.st)
     await c.send('Input.insertText', { text: '你好' }); await until('!!window.__game.SK.kid', 15000).catch(() => { }); await key('Enter'); await sleep(300)
     a = await S(); const said = await ev(`document.querySelector('#bcLog').innerText`); ok(a.v === '' && a.foc && a.ai && /你好/.test(said), 'Enter 送出、聊天列留著、狩獵繼續', [a, said])
 

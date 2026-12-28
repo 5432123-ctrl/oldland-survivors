@@ -32,10 +32,10 @@ rn as ( -- 最近的副本場次（runs 只保留 3 天）
         extract(epoch from (r.settled_at - r.started_at)) as dur, r.lords > 0 as won,
         (r.wheel is not null)::int + coalesce(r.spins, 0) as turns
     from public.runs r left join ex x on x.id = r.user_id),
-rx as ( -- 每場的理論期望裝備（目前生效的 pe／pk／pl 與討伐寶箱）與實際裝備（依品質）
+rx as ( -- 每場的理論期望裝備（目前生效的 pe／pk／pl，副本自己的表優先；討伐寶箱 2026-12-28 取消，沒有盤面設定就是 0）與實際裝備（依品質）
     select rn.id, rn.user_id, rn.dungeon, rn.diff, rn.cls, rn.day, rn.who, rn.dur, rn.won, rn.turns, rn.elites, rn.kings, rn.lords, rn.stones, rn.settled_at, rn.started_at, rn.pots,
-        (select jsonb_agg(round((rn.elites * coalesce((c.v -> 'pe' -> rn.diff ->> q)::numeric, 0) + rn.kings * coalesce((c.v -> 'pk' -> rn.diff ->> q)::numeric, 0)
-             + rn.lords * coalesce((c.v -> 'pl' -> rn.diff ->> q)::numeric, 0)
+        (select jsonb_agg(round((rn.elites * coalesce((coalesce(c.v -> 'dg' -> rn.dungeon -> 'pe', c.v -> 'pe') -> rn.diff ->> q)::numeric, 0) + rn.kings * coalesce((coalesce(c.v -> 'dg' -> rn.dungeon -> 'pk', c.v -> 'pk') -> rn.diff ->> q)::numeric, 0)
+             + rn.lords * coalesce((coalesce(c.v -> 'dg' -> rn.dungeon -> 'pl', c.v -> 'pl') -> rn.diff ->> q)::numeric, 0)
              + rn.turns * coalesce((select sum((g ->> 3)::numeric * ((g ->> 1)::numeric + (g ->> 2)::numeric) / 2) from jsonb_array_elements(c.v -> 'dg' -> rn.dungeon -> 'board' -> rn.diff -> 'g') g
                  where (g ->> 0)::int = q and q <= (c.v ->> 'qmax')::int), 0)) / 100, 5) order by q) from generate_series(0, 5) q) as expq,
         (select jsonb_agg(coalesce((select sum((l.v ->> 1)::numeric) from jsonb_array_elements(rn.loot) l(v)

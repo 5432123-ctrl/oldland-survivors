@@ -6,11 +6,12 @@
 (() => {
     const L = window.OL_LOOT
     const avg = (a, f) => (a.length ? a.reduce((s, r) => s + f(r), 0) / a.length : 0)
-    // 討伐寶箱（小瑪莉）一次轉動的期望：各品質裝備機率、道具期望數量
+    // 討伐寶箱（小瑪莉）一次轉動的期望：各品質裝備機率、道具期望數量。2026-12-28 取消：新設定沒有盤面，期望是 0；傳入取消前的設定時照算
     function spinEV(cfg, dg, d) {
+        if (!cfg.dg[dg].board) return { q: [0, 0, 0, 0, 0, 0], it: {} }
         const B = L.at(cfg.dg[dg].board, d), q = [0, 0, 0, 0, 0, 0]; let gp = 0, cells = 0
         for (const [qq, mn, mx, pct] of B.g) { if (qq > cfg.qmax) continue; const n = (mn + mx) / 2; q[qq] += n * pct; gp += n * pct; cells += n }
-        const left = 100 - gp, nm = L.BOARD_N - cells, it = {}
+        const left = 100 - gp, nm = 20 - cells, it = {}
         // 道具格：每種先放一格，其餘依權重；機率依權重分配剩下的 left%
         const per = B.m.map((m) => 1 + Math.max(0, nm - B.m.length) * m[2] / B.m.reduce((s, x) => s + x[2], 0)), tw = B.m.reduce((s, m, i) => s + m[2] * per[i], 0)
         B.m.forEach((m, i) => { it[m[0]] = (it[m[0]] || 0) + (left / 100) * (m[2] * per[i] / tw) * m[1] })
@@ -18,17 +19,17 @@
     }
     // 一場的期望產出（won = 這場有沒有打倒終局王）
     function perRun(cfg, dgId, d, r, o) {
-        const D = cfg.dg[dgId], pe = L.at(cfg.pe, d), pk = L.at(cfg.pk, d), pl = L.at(cfg.pl, d)
+        const D = cfg.dg[dgId], pe = L.at(D.pe || cfg.pe, d), pk = L.at(D.pk || cfg.pk, d), pl = L.at(D.pl || cfg.pl, d)
         const Lr = r.won ? 1 : 0, E = r.elites, K = (r.min * 60 >= o.kt ? 1 : 0) + (d === 2 && Lr ? 1 : 0) // 一般王：活到 kt 秒就算打倒（模擬列沒有記錄），地獄終局多一隻
         const src = { elite: pe.map((p) => (E * p) / 100), king: pk.map((p) => (K * p) / 100), lord: pl.map((p) => (Lr * p) / 100), spin: [0, 0, 0, 0, 0, 0] }
-        const sp = spinEV(cfg, dgId, d), spins = Lr * (1 + o.paidSpins)
+        const sp = spinEV(cfg, dgId, d), paid = D.board ? o.paidSpins : 0, spins = D.board ? Lr * (1 + paid) : 0
         src.spin = sp.q.map((p) => p * spins)
         const gear = [0, 1, 2, 3, 4, 5].map((q) => src.elite[q] + src.king[q] + src.lord[q] + src.spin[q])
         const stones = (Lr ? L.at(D.sc, d) : 0) + E * L.at(D.se, d) + (K + Lr) * L.at(D.sb, d) + spins * (sp.it.stone || 0)
         const purse = spins * ((sp.it.purse || 0) * cfg.val.purse + (sp.it.purse2 || 0) * cfg.val.purse2)
         const books = spins * (sp.it.jobbook || 0)
         const clearG = Lr ? L.at(D.clear, d) : 0
-        const spinGold = Lr * o.paidSpins * o.goldShare * L.at(D.spin, d), spinDia = Lr * o.paidSpins * (1 - o.goldShare) * L.at(L.at(D.spind, 0), d)
+        const spinGold = paid ? Lr * paid * o.goldShare * L.at(D.spin, d) : 0, spinDia = paid ? Lr * paid * (1 - o.goldShare) * L.at(L.at(D.spind, 0), d) : 0
         const P = cfg.pot, potDrop = E * P.drop.reduce((s, [k, p, n]) => s + p * n * P.buy[k], 0) // 精英掉的藥水（等值金幣）
         const potCost = r.potGold * o.potHuman
         const J = cfg.job, mobs = Math.min(r.kills, L.at(J.cap, d), r.min * 60 * L.at(J.mps, d))

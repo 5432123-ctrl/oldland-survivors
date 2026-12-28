@@ -5,7 +5,7 @@
 //   node tools/test-hunt-lp.mjs --mode flow                               模擬每分鐘才醒一次：完整跑完一場→結算→下一場，核對資料庫
 //   node tools/test-hunt-lp.mjs --mode edge                               凍結 10 分鐘、斷線、被其他裝置登入；--mode freeze 用 Chrome 真的凍結網頁 200 秒
 //   node tools/test-hunt-lp.mjs --mode thaw --headless [--slow 6]         T-K04：凍結後回到前景的補打（不卡頓、不重複結算、結算資料）與網頁被關掉後的扣時；--slow 模擬慢手機
-//   node tools/test-hunt-lp.mjs --mode flow --quota --runs 99               每日免費 60 分鐘用完；--sp 3 付費再轉
+//   node tools/test-hunt-lp.mjs --mode flow --quota --runs 99               每日免費 60 分鐘用完
 //   node tools/test-hunt-lp.mjs --mode eff --headless --minutes 8 [--lp]    前景效率：正常畫面 對 低耗能
 //   node tools/test-hunt-lp.mjs --mode flow --dg castle|crypt|forge          其他副本（王的獨立戰場與轉場演出）
 //   其他：--base（改用 git 的 origin/main 版本的 src，量「改善前」）、--port 位移、--mobile（手機尺寸＋觸控）、--headless（只驗畫面；背景行為要用有視窗的）、--quick（ui 只跑前景部分）、--limit 分鐘
@@ -108,20 +108,18 @@ try {
             await x.ev(`(async () => { const L = window.__game.HUNTLP; clearTimeout(L.L.tm); L.L.tm = 0; L._watch(); clearTimeout(L.L.tm); L.L.tm = 0; await Promise.race([L._loop(), new Promise((r) => { const c = new MessageChannel(), t = window.__off + Date.now(); c.port1.onmessage = () => (Date.now() + window.__off - t > 12000 ? r() : c.port2.postMessage(0)); c.port2.postMessage(0) })]); return 1 })()`)
             const s = await snap(x.ev); say('醒來', JSON.stringify({ state: s.state, t: s.t, runs: s.runs, wins: s.wins, secs: s.secs, gold: s.gold, lost: s.lost, lp: s.lp.on, why: s.why, errs: s.errs })); return s
         }
-        const N = +opt('runs', 3), sp = +opt('sp', 1), PT = has('pots'), pk = await x.ev('window.OL_LOOT.CFG.pot.list[0]'), pots = async () => { const f = (bag) => (bag || []).filter((o) => o && o.k === pk).reduce((n, o) => n + (o.n || 1), 0); return [f(await x.ev('window.__game.save.bag')), f((await SQL("select data->'bag' b from public.saves"))[0].b)] }
+        const N = +opt('runs', 3), PT = has('pots'), pk = await x.ev('window.OL_LOOT.CFG.pot.list[0]'), pots = async () => { const f = (bag) => (bag || []).filter((o) => o && o.k === pk).reduce((n, o) => n + (o.n || 1), 0); return [f(await x.ev('window.__game.save.bag')), f((await SQL("select data->'bag' b from public.saves"))[0].b)] }
         if (PT) { // 藥水：背包放 90 瓶、開自動喝水，裝備弱一點讓它真的會喝
-            await SQL(`update public.saves set data = jsonb_set(data, '{bag,0}', '{"k":"${pk}","n":90}'), rev = rev + 1`); await x.ev(`(async () => { const g = window.__game; g.ACCT.dirty = true; g.HUNT.openWin(); await g.HUNT.sync(true); document.querySelector('#huntBody [data-a=sp][data-v="1"]').click(); g.HUNT.closeWin(); return 1 })()`); await sleep(4500); say('藥水（遊戲／伺服器）', JSON.stringify(await pots()))
+            await SQL(`update public.saves set data = jsonb_set(data, '{bag,0}', '{"k":"${pk}","n":90}'), rev = rev + 1`); await x.ev(`(async () => { const g = window.__game; g.ACCT.dirty = true; g.HUNT.openWin(); await g.HUNT.sync(true); document.querySelector('#huntBody [data-a=runs][data-v="0"]').click(); g.HUNT.closeWin(); return 1 })()`); await sleep(4500); say('藥水（遊戲／伺服器）', JSON.stringify(await pots()))
         }
-        if (sp > 1) { await SQL(`update public.saves set data = jsonb_set(jsonb_set(data, '{gold}', '50000'), '{dia}', '500'), rev = rev + 1`); const pick = () => x.ev(`(async () => { const H = window.__game.HUNT; H.openWin(); await H.sync(true); document.querySelector('#huntBody [data-a=sp][data-v="${sp}"]').click(); H.closeWin(); return 1 })()`); await pick(); await sleep(4500); await pick(); await sleep(4500); say('設定', JSON.stringify(await x.ev('window.__game.setOf().hunt')), await x.ev('window.__game.save.gold')) }
-        await startHunt(x); const w0 = await x.ev('[window.__game.save.gold, window.__game.save.dia]'); await x.ev(`(window.__vis(true), 1)`)
+        await startHunt(x); await x.ev(`(window.__vis(true), 1)`)
         if (MODE === 'flow') {
             for (let k = 0; k < 120; k++) { const s = await wake(); if (!s.on || s.runs >= N) break }
-            const s = await snap(x.ev), db = await DB(), rows = await SQL(`select r.dungeon, r.elites, r.kings, r.lords, r.spins, r.outcome, h.secs, extract(epoch from r.settled_at - r.started_at)::int as real from public.runs r left join public.hunt_runs h on h.run = r.id where r.settled_at is not null order by r.started_at`).catch((e) => String(e))
+            const s = await snap(x.ev), db = await DB(), rows = await SQL(`select r.dungeon, r.elites, r.kings, r.lords, r.spins, r.wheel, r.outcome, h.secs, extract(epoch from r.settled_at - r.started_at)::int as real from public.runs r left join public.hunt_runs h on h.run = r.id where r.settled_at is not null order by r.started_at`).catch((e) => String(e))
             say('資料庫', JSON.stringify(db)); say('各場', JSON.stringify(rows)); ok(s.runs >= 1, '每分鐘才醒一次也能完成整場並接著開下一場', `${s.runs} 場`)
-            ok(db.settled === s.runs && db.flags === 0, '每一場只結算一次、沒有異常紀錄', JSON.stringify(db)); ok(s.lp.on && s.lp.why === 'bg', '背景超過 1 分鐘進入低耗能'); ok(!s.errs.length, '沒有程式錯誤', s.errs.join('；'))
+            ok(db.settled === s.runs && db.flags === 0, '每一場只結算一次、沒有異常紀錄', JSON.stringify(db)); ok(Array.isArray(rows) && rows.every((r) => !r.spins && r.wheel == null), '沒有轉動討伐寶箱（2026-12-28 取消）', JSON.stringify(rows)); ok(s.lp.on && s.lp.why === 'bg', '背景超過 1 分鐘進入低耗能'); ok(!s.errs.length, '沒有程式錯誤', s.errs.join('；'))
             if (has('quota')) ok(!s.on && s.why === 'quota' && db.used >= 3600 && db.used <= s.secs, '今日免費 60 分鐘用完就停', JSON.stringify([s.why, db.used, s.secs]))
             if (PT) { const u = (await SQL(`select coalesce(sum((pots->>'${pk}')::int),0)::int used, coalesce(sum((pgot->>'${pk}')::int),0)::int got from public.runs where settled_at is not null`))[0], p = await pots(); ok(u.used > 0 && p[0] === p[1] && p[0] === 90 - u.used + u.got, '藥水：剩餘＝原有－喝掉＋撿到，遊戲與伺服器一致', JSON.stringify([u, p])) }
-            if (sp > 1) { const w = await x.ev('[window.__game.save.gold, window.__game.save.dia]'), g = (await SQL('select data->>\'gold\' g, data->>\'dia\' d from public.saves'))[0]; ok(Number(g.g) === w[0] && Number(g.d) === w[1] && Array.isArray(rows) && rows.every((r) => !r.lords || r.spins >= 1) && (sp < 3 || w[1] < w0[1]), '付費再轉照設定扣款，存檔與伺服器一致', JSON.stringify([w0, w, g])) }
         } else {
             let s = await wake(); s = await wake(); const t1 = s.t; s = await wake(600); const did = s.secs - t1; ok(s.runs === 1 && did > 100 && did <= 600 && Math.abs(s.lost + did - 600) <= 40, '系統凍結 10 分鐘：補完當時那一場就停，其餘記為少打', JSON.stringify([did, s.lost, s.runs])); for (let k = 0; k < 10 && !(s.state === 'play' && s.t > 20); k++) s = await wake(); const R0 = s.runs
             await x.c.send('Network.enable'); const off = (o) => x.c.send('Network.emulateNetworkConditions', { offline: o, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })

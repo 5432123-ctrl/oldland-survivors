@@ -64,6 +64,9 @@ for (const C of TCH) {
 if (!BETA && ADV_TEST) { for (const k in ADV) delete CFGOUT.job.nodes[k]; delete CFGOUT.job.adv }
 if (!BETA && TFX_TEST) { delete CFGOUT.tf.xp; delete CFGOUT.tf.jx }
 delete CFGOUT.job.advTest
+// 強化表（CFG.enh）另外寫進 game_config 'enh'（schema.sql 的 _enh_tab 只讀它），兩份產出都寫同一份；掉落設定裡不重複放
+const ENH = L.CFG.enh; delete CFGOUT.enh
+for (const k of ['w', 'a', 'st', 'g']) if (!Array.isArray(ENH[k]) || ENH[k].length !== 15 || ENH[k].some((x) => !(Number.isInteger(x) && x > 0))) throw new Error('CFG.enh.' + k + ' 要有 15 個正整數')
 // 章節 JOB 倍率測試中（dg.<副本>.jm0，2026-12-13 Beta）：正式設定用 jm0（目前公開的值）、測試設定用 jm；兩份設定都不帶 jm0
 for (const id in CFGOUT.dg) { const d = CFGOUT.dg[id]; if (d && d.jm0 != null) { if (!BETA) d.jm = d.jm0; delete d.jm0 } }
 // 副本收益測試中（dg.<副本>.p0，2026-12-22 T-BOSS：第三、四章金幣）：p0 放「正式設定目前公開的值」（例：{ clear: [...] }）——正式設定套回 p0、測試設定用新的值；兩份設定都不帶 p0
@@ -71,8 +74,10 @@ for (const id in CFGOUT.dg) { const d = CFGOUT.dg[id]; if (d && d.p0) { if (!BET
 if (CFGOUT.tf) delete CFGOUT.tf.xpTest
 if (BETA && L.CFG.gn && L.CFG.gn.test) for (const k of L.CFG.gn.k) { CFGOUT.items[k].sell = 0; CFGOUT.shop.sell[k] = 0 }
 const sql = `-- 由 tools/gen-loot-sql.mjs${BETA ? ' --beta' : ''} 從 src/loot.js 產生，請勿手動修改。（掉落表版本 ${L.CFG.v}）
--- 內容：掉落表、轉盤、結算與存檔檢查用的設定（game_config.${KEY}${BETA ? '：只有測試玩家／GM 使用，一般玩家仍用 loot' : ''}），以及可以強化的裝備清單（enh_items）。
+-- 內容：掉落表、結算與存檔檢查用的設定（game_config.${KEY}${BETA ? '：只有測試玩家／GM 使用，一般玩家仍用 loot' : ''}）、強化表（game_config.enh），以及可以強化的裝備清單（enh_items）。
 insert into public.game_config (k, v) values ('${KEY}', ${q(JSON.stringify(CFGOUT))}::jsonb)
+    on conflict (k) do update set v = excluded.v, updated_at = now();
+insert into public.game_config (k, v) values ('enh', ${q(JSON.stringify(ENH))}::jsonb)
     on conflict (k) do update set v = excluded.v, updated_at = now();
 ${BETA ? '' : "delete from public.game_config where k = 'loot_beta'; -- 正式公開：測試設定併入正式設定\n"}insert into public.enh_items (k, kind) values
     ${gear.join(',\n    ')}

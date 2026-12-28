@@ -5,7 +5,7 @@
 (() => {
 'use strict'
 const RAIDN = { gobking: '王座討伐戰・哥布林王' } // 團本掉落的來源（asset_log 的 ref.raid／boss）：團本借用副本的掉落池，但來源不是那個副本
-const SRC = { drop: '怪物掉落', wheel: '免費轉盤', spin: '付費轉盤', mail: '系統郵件', buy: '商店購買', stall_buy: '擺攤購入', supply: '測試補給', legacy: '舊版資產（來源未記錄）', return: '回收返還', migrate: '舊版訪客資料移植', pending: '尚未入帳' }
+const SRC = { drop: '怪物掉落', wheel: '免費轉盤（已取消）', spin: '付費轉盤（已取消）', mail: '系統郵件', buy: '商店購買', stall_buy: '擺攤購入', supply: '測試補給', legacy: '舊版資產（來源未記錄）', return: '回收返還', migrate: '舊版訪客資料移植', pending: '尚未入帳' }
 const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）' }
 const LOC = { eq: '穿戴中', bag: '背包', box: '暫存箱', wh: '倉庫', mail: '未領郵件', run: '未結算場次' }
 const KIND = { dup_uid: '裝備識別碼重複', uid_ahead: '識別碼超過帳號計數', unknown_item: '不明道具', locked_q: '持有尚未開放的品質', enh_bad: '強化等級不合理', stack_bad: '堆疊數量不合理', no_origin: '裝備沒有取得紀錄',
@@ -426,7 +426,7 @@ function render(body, tab, X) {
             const KN = { faucet: '產出（系統給玩家）', sink: '回收（離開經濟）', xfer: '玩家間轉移（不算產出／回收）', gm: 'GM 發放（郵件，另計）', test: '測試資源（另計）', other: '其他' }, kd = E.kinds || {}
             const kindOf = (m) => kd[m] || (m === 'stall_fee' || m === 'wheel_in:gold' ? 'sink' : m.startsWith('gold_in:') ? 'faucet' : m.startsWith('gold_out:') ? 'sink' : 'other')
             const gl = {}; for (const r of rows) if (r[3].startsWith('gold_in:') || r[3].startsWith('gold_out:') || r[3] === 'stall_fee' || r[3] === 'wheel_in:gold') { const kk = kindOf(r[3]); (gl[kk] = gl[kk] || {})[r[3]] = (gl[kk][r[3]] || 0) + +r[5] }
-            const lab = (m) => m === 'stall_fee' ? '擺攤租金與手續費' : m === 'wheel_in:gold' ? '付費轉盤' : m.startsWith('gold_in:') ? GI[m.slice(8)] || m.slice(8) : GO[m.slice(9)] || m.slice(9)
+            const lab = (m) => m === 'stall_fee' ? '擺攤租金與手續費' : m === 'wheel_in:gold' ? '付費轉盤（已取消）' : m.startsWith('gold_in:') ? GI[m.slice(8)] || m.slice(8) : GO[m.slice(9)] || m.slice(9)
             const tot = (kk) => Object.values(gl[kk] || {}).reduce((a, b) => a + b, 0)
             add(box, 'div', 'gml', `金幣流向（期間合計）　產出 ◉ ${fmt(tot('faucet'))}・回收 ◉ ${fmt(tot('sink'))}・淨增 ◉ ${fmt(tot('faucet') - tot('sink'))}`)
             table(box, ['口徑', '項目', '金幣'], ['faucet', 'sink', 'xfer', 'gm', 'test', 'other'].flatMap((kk) => Object.keys(gl[kk] || {}).sort((a, b) => gl[kk][b] - gl[kk][a]).map((m, i) => [i ? '' : KN[kk], lab(m), gl[kk][m]])))
@@ -451,7 +451,7 @@ function render(body, tab, X) {
                     if (pd.length) table(box, ['副本', '場次', '藥水花費', '每場', '拾取金幣／場', '藥水佔比'], pd.map((dm) => { const n = sum('runs', dm), g = sum('pot_gold', dm), gi2 = sum('gold_in:pickup', dm); return [dgName(dm), n, g, n ? (g / n).toFixed(1) : '—', n ? (gi2 / n).toFixed(0) : '—', gi2 ? (g / gi2 * 100).toFixed(1) + '%' : '—'] }))
                 }
             }
-            add(box, 'div', 'gml', '轉盤（小瑪莉）'); const wo = by('wheel_out:')
+            add(box, 'div', 'gml', '討伐寶箱小瑪莉（2026-12-28 取消，以下是取消前的紀錄）'); const wo = by('wheel_out:')
             add(box, 'div', 'gmnote', `付費轉動 ${fmt(sum('spins'))} 次，收入 ◉ ${fmt(sum('wheel_in:gold'))}、鑽石 ${fmt(sum('wheel_in:dia'))}；支出 ${Object.keys(wo).map((k) => iname(k) + ' ×' + fmt(wo[k])).join('、') || '—'}`)
             add(box, 'div', 'gml', '異常與回收'); const fc = E.flags || {}
             add(box, 'div', 'gmnote', `待處理異常　高 ${fc['open:3'] || 0}・中 ${fc['open:2'] || 0}・低 ${fc['open:1'] || 0}；期間回收 ${fmt(sum('recall_n'))} 件，補償 鑽石 ${fmt(sum('comp:dia'))}、◉ ${fmt(sum('comp:gold'))}、強化石 ${fmt(sum('comp:stone'))}`)

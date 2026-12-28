@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-// v1.0.3 掉落來源重新分配（菁英／王／終局王／討伐寶箱）的自動測試：在 PGlite 裡跑正式的 schema.sql＋loot.sql（一般玩家）＋loot-beta.sql（測試玩家／GM）。
+// v1.0.3 掉落來源重新分配（菁英／王／終局王）的自動測試：在 PGlite 裡跑正式的 schema.sql＋loot.sql（一般玩家）＋loot-beta.sql（測試玩家／GM）。
 //   node tools/test-pools.mjs
 // 驗證：設定隔離（一般玩家仍用 loot、測試玩家／GM 用 loot_beta）、各來源的品質範圍、王專屬裝備不會從精英掉出（伺服器與用戶端）、
-//       池裡沒有的品質不補抽（nofb）、討伐寶箱只放王的裝備、機率大致符合設定、伺服器端的副本／難度解鎖、死亡與撤退保留戰利品。
+//       池裡沒有的品質不補抽（nofb）、機率大致符合設定、伺服器端的副本／難度解鎖、死亡與撤退保留戰利品。
 import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const L = globalThis.OL_LOOT, C = L.CFG
@@ -26,16 +26,12 @@ await db.query(`update public.profiles set role = 'gm' where id = $1`, [GM])
 
 // ── 用戶端設定（src/loot.js）
 ok(C.v >= 14 && C.nofb === true && C.lock === true && C.qmax === 4, '掉落表版本 12：nofb、lock 開啟，金裝繼續封鎖（qmax 4）')
-{ // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]；小瑪莉是每次轉動各品質所有格子的合計
+{ // 使用者指定的機率（2026-12-06 第二版）：[白, 綠, 藍, 紫, 紅]
   // v16（Beta，副本節奏加速）：王與終局王的紫、紅依每小時產量校準（王 困難紫 0.2→0.1、地獄紫 0.5→0.3；終局王 困難紫 0.5→0.3、地獄紫 1→0.6、紅 0.2→0.1），等使用者確認
-    const SPEC = { pe: [[10, 1, 0, 0, 0], [0, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.1, 0], [0, 0, 2, 0.3, 0]], pl: [[0, 5, 1, 0, 0], [0, 0, 3, 0.3, 0], [0, 0, 5, 0.6, 0.1]], wheel: [[0, 3, 0.5, 0, 0], [0, 0, 2, 0.3, 0], [0, 0, 3, 0.5, 0.1]] }
+  // v21（正式開服 P0-01，2026-12-28 裁定）：小瑪莉取消，普通、困難的終局王併入原本免費轉動的裝備；地獄依每場目標值（墓穴有自己的終局王表，見 test-p0-a-loot.mjs）
+    const SPEC = { pe: [[10, 1, 0, 0, 0], [0, 0.3, 0.05, 0, 0], [0, 0, 0.1, 0, 0]], pk: [[0, 3, 0.5, 0, 0], [0, 2, 1, 0.1, 0], [0, 0, 2, 0.3, 0]], pl: [[0, 8, 1.5, 0, 0], [0, 0, 5, 0.6, 0], [0, 0, 8, 1.234, 0.2]] }
     const eq = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9)
     for (const t of ['pe', 'pk', 'pl']) ok(SPEC[t].every((row, d) => eq(row, C[t][d].slice(0, 5)) && !C[t][d][5]), `${t} 和指定的機率表完全相同`, C[t])
-    for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
-        const tot = [0, 0, 0, 0, 0]; for (const [q, a, b, p] of C.dg[dg].board[d].g) if (q <= C.qmax) { if (a !== b) tot[0] = NaN; tot[q] += a * p }
-        let exact = 0; for (let i = 0; i < 300; i++) { const s = L.boardSum(L.makeBoard(dg, d, 'knight')).gear; if (eq(s.slice(0, 5), SPEC.wheel[d]) && !s[5]) exact++ }
-        ok(eq(tot, SPEC.wheel[d]) && exact === 300, `${dg} 難度 ${d}：小瑪莉每次轉動的各品質合計固定為 ${SPEC.wheel[d].join('/')}%（300 個盤面都相同）`, { tot, exact })
-    }
 }
 for (const src of ['elite', 'king', 'lord']) for (let d = 0; d < 3; d++) {
     const t = L.tblOf(src, d), got = t.map((p, i) => (p > 0 ? i : -1)).filter((i) => i >= 0)
@@ -46,19 +42,17 @@ for (const dg of ['goblin', 'crypt']) {
     ok(Object.values(D.mobs).every((p) => p.some((e) => q(e[0]) === 1) && p.some((e) => q(e[0]) === 2)), `${dg}：每種精英的池都有綠裝與藍裝（困難、地獄抽得到，不會空掉）`)
     ok([...eliteKeys].every((k) => q(k) <= 2), `${dg}：精英池只有綠、藍`)
     ok(['king', 'lord'].every((b) => [1, 2, 3].every((Q) => D[b].some((e) => q(e[0]) === Q))) && [4].every((Q) => D.lord.some((e) => q(e[0]) === Q)), `${dg}：王有綠藍紫、終局王有綠藍紫紅`)
-    ok(D.king.every((e) => q(e[0]) <= 3), `${dg}：王的池沒有紅裝（地獄的紅裝只從終局王與討伐寶箱來）`)
+    ok(D.king.every((e) => q(e[0]) <= 3), `${dg}：王的池沒有紅裝（地獄的紅裝只從終局王來）`)
     const owned = new Set([...eliteKeys, ...D.king.map((e) => e[0]), ...D.lord.map((e) => e[0])])
     const miss = D.all.filter((k) => q(k) >= 1 && q(k) <= C.qmax && !owned.has(k))
     ok(!miss.length, `${dg}：每件開放中的有色裝備都有掉落來源`, miss)
-    const excl = D.wheel.filter((k) => L.bossOnly(dg, k))
+    const excl = [...new Set([...D.king, ...D.lord].map((e) => e[0]))].filter((k) => L.bossOnly(dg, k))
     ok(excl.length >= 14 && excl.every((k) => q(k) >= 2), `${dg}：王專屬裝備 ${excl.length} 件（藍色以上）`, excl)
 }
 { // 用戶端擲骰：精英絕不掉王專屬
     let leak = 0, bad = 0
     for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) for (const m in C.dg[dg].mobs) for (let i = 0; i < 4000; i++) for (const k of L.rollDrop(dg, d, m, Math.random, 'knight').items) { if (L.bossOnly(dg, k)) leak++; if (!RANGE.elite[d].includes(q(k))) bad++ }
     ok(!leak && !bad, '用戶端（訪客）：精英 9.6 萬次擲骰沒有掉出王專屬或範圍外的品質', { leak, bad })
-    let wb = 0; for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) for (let i = 0; i < 300; i++) for (const [k] of L.makeBoard(dg, d, 'knight')) if (L.GEAR[k] && (!L.dgCfg(dg).wheel.includes(k) || !RANGE.lord[d].includes(q(k)))) wb++
-    ok(!wb, '用戶端：討伐寶箱的裝備格只有王的裝備、品質在終局王範圍內', wb)
 }
 
 // ── 設定隔離
@@ -85,20 +79,20 @@ await db.query(`insert into public.run_firsts (user_id, dungeon, diff) select $1
 const SAMPLE = { elite: 1500, king: 900, lord: 900 }
 for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
     const id = await newRun(T, dg, d), mobs = Object.keys(C.dg[dg].mobs), D = C.dg[dg]
-    const cnt = { elite: [0, 0, 0, 0, 0, 0], king: [0, 0, 0, 0, 0, 0], lord: [0, 0, 0, 0, 0, 0] }; let leak = 0, err = 0, wheelBad = 0
+    const cnt = { elite: [0, 0, 0, 0, 0, 0], king: [0, 0, 0, 0, 0, 0], lord: [0, 0, 0, 0, 0, 0] }; let leak = 0, err = 0, board = 0
     for (const src of ['elite', 'king', 'lord']) for (let i = 0; i < SAMPLE[src]; i++) {
         const x = await call(T, 'run_drop', { p_run: id, p_src: src === 'elite' ? mobs[i % mobs.length] : src })
         if (x._err || !x.ok) { err++; continue }
         for (const k of x.items) { cnt[src][q(k)]++; if (src === 'elite' && L.bossOnly(dg, k)) leak++ }
-        if (src === 'lord') { for (const [k] of x.board) if (L.GEAR[k] && (!D.wheel.includes(k) || !RANGE.lord[d].includes(q(k)))) wheelBad++; await db.query(`update public.runs set lords = 0, wheel = null, board = null where id = $1`, [id]) }
+        if (src === 'lord') { if (x.board || x.wheel != null) board++; await db.query(`update public.runs set lords = 0 where id = $1`, [id]) }
         if (src === 'king') await db.query(`update public.runs set kings = 0 where id = $1`, [id])
         if (src === 'elite') await db.query(`update public.runs set elites = 0 where id = $1`, [id]) // 統計機率用：重設精英次數上限
     }
     const inRange = ['elite', 'king', 'lord'].every((s) => cnt[s].every((v, Q) => !v || RANGE[s][d].includes(Q)))
-    ok(!err && !leak && inRange && !wheelBad, `伺服器 ${dg} 難度 ${d}：品質都在範圍內、精英沒有掉出王專屬、討伐寶箱只放王的裝備`, { err, leak, wheelBad, cnt })
+    ok(!err && !leak && inRange && !board, `伺服器 ${dg} 難度 ${d}：品質都在範圍內、精英沒有掉出王專屬、沒有討伐寶箱盤面`, { err, leak, board, cnt })
     // 機率：每個來源的總掉率（容許 4 個標準差）
     for (const src of ['elite', 'king', 'lord']) {
-        const p = L.tblOf(src, d).reduce((a, b) => a + b, 0) / 100, N = SAMPLE[src], got = cnt[src].reduce((a, b) => a + b, 0), sd = Math.sqrt(N * p * (1 - p))
+        const p = L.tblOf(src, d, dg).reduce((a, b) => a + b, 0) / 100, N = SAMPLE[src], got = cnt[src].reduce((a, b) => a + b, 0), sd = Math.sqrt(N * p * (1 - p))
         ok(Math.abs(got - N * p) <= 4 * sd + 2, `伺服器 ${dg} 難度 ${d} ${src}：掉率 ${(got / N * 100).toFixed(2)}%（設定 ${(p * 100).toFixed(2)}%）`)
     }
 }

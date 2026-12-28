@@ -25,6 +25,7 @@ for (const u of [T, G, P]) { await call(u, 'account_bootstrap', {}); await call(
 await db.query(`update public.profiles set role = 'tester' where id in ($1, $2)`, [T, G]) // 測試期間藥水設定只在 loot_beta（測試玩家／GM）
 
 // ── 設定
+await db.query(`update public.game_config set v = '{"on":{"prod":"all","beta":"off"}}' where k = 'potdrop'`) // 隨機藥水預設停用（test-potsrc.mjs）；這支打開開關，驗證原本的機制還是好的
 const PT = C.pot
 ok(PT && PT.cd === 1 && JSON.stringify(PT.list) === '["pot_r","pot_o","pot_w"]', '三種藥水共用 1 秒冷卻', PT)
 ok(PT.heal.pot_r === 5 && PT.heal.pot_o === 10 && PT.heal.pot_w === 20 && PT.buy.pot_r === 20 && PT.buy.pot_o === 50 && PT.buy.pot_w === 150, '恢復 5／10／20、價格 20／50／150（使用者 2026-12-18 指定）')
