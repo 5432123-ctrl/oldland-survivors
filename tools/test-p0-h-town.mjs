@@ -67,6 +67,10 @@ try {
     const vid = b.id; t1 = Date.now(); await a.ev(`(() => { window.__game.NET.others.get('${vid}').ver = 999; window.__game.NET.helloT = -1e9; return 1 })()`)
     ok(await a.wait(`window.__game.NET.others.get('${vid}').ver !== 999`, 22000) >= 0 && B.log.some((l) => l.t >= t1 && l.topic === 'w/' + vid && l.txt === '?' + a.id), '名片版本對不上：向本人要一次就補齊')
     t1 = Date.now(); await a.ev(`(() => { window.__game.NET.others.delete('${vid}'); return 1 })()`); ok(await a.wait(`!!O('巡路人乙')`, 22000) >= 0, '整個人漏掉：下一次心跳就補回來')
+    await a.ev(`(() => { const g = window.__game, W = g.WHO, A = window.OLAccount, r = A.rpc, o = g.NET.others.get('${vid}'); window.__back = 0; W.back = 0
+        A.rpc = function (f) { if (f !== 'chat_who') return r.apply(this, arguments); A.rpc = r; setTimeout(() => { window.__back = W.back - performance.now() }, 0); return Promise.reject(Object.assign(new Error('flow: deferred'), { flow: true })) }
+        W.m.delete(o.kid); o.name = undefined; return 1 })()`)
+    { const q = await a.wait('window.__back !== 0', 25000), k = await a.ev('Math.round(window.__back)'), w = await a.wait(`!!O('巡路人乙')`, 30000); ok(q >= 0 && k > 5000 && k <= 10000 && w >= 0, '名字查詢被流量管理延後：6～10 秒後再問，人會出現', `${k} ms 後再問，${w} ms 出現`) }
     t1 = Date.now(); await sleep(31000); const idle = [a, b, c].map((X) => sent(X, t1)); ok(idle.every((l) => l.length >= 1 && l.length <= 4 && l.every((x) => /^L/.test(x.txt) && x.n < 30)), '站著 31 秒：每人只有心跳', idle.map((l) => `${l.length} 則 ${l.reduce((s, x) => s + x.n, 0)} B`).join('、'))
     ok(!(await a.o('巡路人乙')).afk && !(await b.o('巡路人甲')).afk, '站著不動不會被當成暫離', [await a.ev(`[...window.__game.NET.others.values()].map((o) => [o.name, Math.round(performance.now() - o.seen), o.away, o.conn])`), B.log.filter((l) => /^p.*/.test(l.topic)).slice(-12).map((l) => [l.t - t1, l.topic, l.txt.slice(0, 20)])])
 
@@ -85,7 +89,7 @@ try {
         F('p/fake0001', 'C1' + JSON.stringify([900, 760, 0, 0, 0, '冒充的名字', 0, 0, 0, 0, 0, 0, 0, 0, '', '', 99, 0, '', 0, 0, '', 0, '', 0, '', o.kid, 1])); if (g.NET.others.get('fake0001').name !== undefined) return 'name'; g.NET.others.delete('fake0001')
         for (const t of ['', 'x', 'C', 'C1', 'C1[', '[[[', 'L', '@', '@|', '?', 'N1{}']) { F('p/bad00001', t); F('m', t); F('w/' + g.NET.id, t) } g.NET.others.delete('bad00001'); return 'ok' })()`); ok(sec === 'ok', '只回給我的訊息不能讓別人離開或暫離；拿別人的金鑰代號不會顯示名字；壞掉的內容不出錯', sec)
     await a.ev(`(() => { const i = document.querySelector('#chatIn'); i.value = '城鎮同步測試一二三'; return window.__game.sendChat(i) })()`); ok(await b.wait(`document.querySelector('#chatLog, #chat').textContent.includes('城鎮同步測試一二三')`, 20000) >= 0, '世界聊天（簽章）照常送達')
-    await a.wait(`!!O('巡路人乙')`, 20000); await a.ev(`(() => { const i = document.querySelector('#chatIn'); i.value = '/w 巡路人乙 私訊測試四五六'; return window.__game.sendChat(i) })()`); ok(await b.wait(`document.body.textContent.includes('私訊測試四五六')`, 40000) >= 0, '私訊（同一個 w/ 頻道，含金鑰交換）照常送達')
+    await a.wait(`!!O('巡路人乙')`, 20000); await sleep(3000) /* 發言間隔的限制 */; await a.ev(`(() => { const i = document.querySelector('#chatIn'); i.value = '/w 巡路人乙 私訊測試四五六'; return window.__game.sendChat(i) })()`); { const w = await b.wait(`document.body.textContent.includes('私訊測試四五六')`, 40000); ok(w >= 0, '私訊（同一個 w/ 頻道，含金鑰交換）照常送達', w >= 0 ? w + ' ms' : [await dbg(a), await dbg(b), await a.ev(`document.querySelector('#chatLog').textContent.slice(-300)`), B.log.filter((l) => l.topic.startsWith('w/') && l.txt[0] === '{').map((l) => [l.topic, l.t - t0, l.txt.slice(0, 60)])]) }
     for (const X of [c, a, b]) if (X.errs.length) ok(false, X.name + ' 沒有例外', X.errs)
     ok(!B.bad.length, '中繼的主題、大小、額度規則：0 次違規', B.bad.slice(0, 5)); ok(!a.errs.length && !b.errs.length && !c.errs.length, '三個畫面都沒有例外')
     kills.pop()()
