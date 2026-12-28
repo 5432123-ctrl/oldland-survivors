@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { launch, connect, evaluate } from './cdp.mjs'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false, share = null, name = '巡路人甲', conf = (s) => s, ports = null } = {}) { // ports：{ db, web, cdp } 直接指定三個埠（多條開發線同時測試時各用自己的範圍）；share：和另一個 boot 的位移共用資料庫與伺服器（第二位玩家）
+const envPorts = () => { const a = (process.env.OL_PORTS || '').split(',').map(Number); return a.length === 3 && a.every((n) => n > 1023) ? { db: a[0], web: a[1], cdp: a[2] } : null } // OL_PORTS=資料庫,網頁,瀏覽器：現有的測試不必改參數也能換埠
+export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false, share = null, name = '巡路人甲', conf = (s) => s, ports = envPorts() } = {}) { // ports：{ db, web, cdp } 直接指定三個埠（多條開發線同時測試時各用自己的範圍）；share：和另一個 boot 的位移共用資料庫與伺服器（第二位玩家）
     const D = share == null ? O : share, P = ports || { db: 54371 + D, web: 5321 + D, cdp: 9381 + O }, kids = []
     const kill = () => { clearTimeout(guard); for (const k of kids) try { k.kill() } catch (_) {} }
     const guard = setTimeout(() => { console.error('逾時'); kill(); process.exit(2) }, limit)
