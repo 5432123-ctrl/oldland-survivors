@@ -72,7 +72,7 @@
     }
     // 即時自動操作（錄影時）：每一幀照 sim-battle-page 的走位控制搖桿；升級卡、戰地寶箱停 cardMs 毫秒讓畫面看得到，再照一般玩家的選法選
     const AUTO = { on: false, log: [] }
-    function psAuto({ skill = 'good', mech = 'A', pick = 'sane', cardMs = 1300, chestMs = 1500, hold = null, dashMs = 0, goChest = false, wheelMs = 1200 } = {}) { // wheelMs：討伐寶箱（小瑪莉）盤面出現後停多久再按「抽取」 // goChest：地上有戰地寶箱就走過去開（玩家看到寶箱會去撿） // dashMs：身邊有怪時大約每隔這麼久閃避一次（玩家會主動用閃現／翻滾／瞬步走位）
+    function psAuto({ skill = 'good', mech = 'A', pick = 'sane', cardMs = 1300, chestMs = 1500, hold = null, dashMs = 0, goChest = false } = {}) { // goChest：地上有戰地寶箱就走過去開（玩家看到寶箱會去撿） // dashMs：身邊有怪時大約每隔這麼久閃避一次（玩家會主動用閃現／翻滾／瞬步走位）
         psStop()
         const S = window.SIM.SKILL[skill], st = { t: 0, a: 0, side: 1, near: 1e9 }, joy = g.joy
         AUTO.on = true; AUTO.log = []; AUTO.t0 = performance.now(); AUTO.pu = null
@@ -90,7 +90,7 @@
                 seen = ''
                 if (hold && hold(G)) { joy.on = false } else {
                     st.hold = false; window.SIM.steer(G, S, st, dt, mech)
-                    const ch = goChest && G.items.find((it) => it.type === 'chest' || it.type === 'bchest')
+                    const ch = goChest && G.items.find((it) => it.type === 'chest')
                     if (ch) st.a = Math.atan2(ch.y - G.p.y, ch.x - G.p.x)
                     joy.on = !st.hold; joy.ox = joy.oy = 0; joy.x = Math.cos(st.a) * 60; joy.y = Math.sin(st.a) * 60
                     const want = (S.dash && st.near < 46) || st.dash || (dashMs && now >= dashT && st.near < 220)
@@ -100,17 +100,13 @@
                 if (b && b.stun > 0 && !AUTO.bs) { AUTO.bs = 1; mark('boss:stun') } else if (b && !(b.stun > 0)) AUTO.bs = 0
                 if (G.ovT > 0 && !AUTO.ult) { AUTO.ult = 1; mark('ult') } else if (!(G.ovT > 0)) AUTO.ult = 0
                 const pu = G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0; if (AUTO.pu != null && pu > AUTO.pu) mark('pot'); AUTO.pu = pu
-            } else if (s === 'wheel') {
-                joy.on = false
-                if (seen !== s) { seen = s; wantT = 0; mark('wheel') }
-                if (g.WH.drawn && !g.WH.n) { if (!wantT) wantT = now + wheelMs; else if (now >= wantT) { g.whGo(); mark('spin') } }
             } else { joy.on = false; if (seen !== s) { seen = s; mark('state:' + s) } }
             requestAnimationFrame(loop)
         }
         requestAnimationFrame(loop)
         return true
     }
-    // 等伺服器把排隊中的掉落擲完（加速跑時排了很多筆；終局王的討伐寶箱盤面排在最後）
+    // 等伺服器把排隊中的掉落擲完（加速跑時排了很多筆）
     async function psDrain(ms = 30000) { const G = g.Gx; if (G && G.run && G.run.q) await Promise.race([G.run.q.catch(() => {}), wait(ms)]); return true }
     function psStop() { AUTO.on = false; const j = g.joy; j.on = false; j.x = j.y = 0; return AUTO.log }
     // 能量技（必殺技）快集滿：錄影開始後幾秒內會在戰鬥中自然施放（集氣規則不變，只是從快滿的地方開始）

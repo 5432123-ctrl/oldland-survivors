@@ -46,7 +46,6 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
         // 每把新武器的權重和同品質的騎士劍／法杖一樣（王與終局王）
         const same = ['king', 'lord'].every((s) => D[s].filter((e) => /_(bow|blade)\d$/.test(e[0])).every((e) => { const tw = D[s].find((x) => x[0] === e[0].replace(/bow/, 'staff').replace(/blade/, 'sword')); return tw && tw[1] === e[1] }))
         ok(same, `${dg}：王與終局王池裡，弓的權重 = 法杖、刀的權重 = 騎士劍`)
-        ok(beta.dg[dg].wheel.includes(pre + 'bow4') && beta.dg[dg].wheel.includes(pre + 'blade4'), `${dg}：討伐寶箱也能出現紅色弓、刀`)
     }
     const atk = (k) => L.GEAR[k].st.atk
     ok(['g', 'c'].every((p) => [1, 2, 3, 4].every((q) => atk(`${p}_bow${q}`) === atk(`${p}_staff${q}`) && atk(`${p}_blade${q}`) === atk(`${p}_sword${q}`))), '固定攻擊力：弓 = 同階法杖、刀 = 同階騎士劍（v1.1.0 武器曲線）')

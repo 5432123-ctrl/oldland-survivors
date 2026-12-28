@@ -4,6 +4,7 @@
 //   ① 伺服器：甲的第二台進入遊戲後，第一台的團本狀態（含開戰金鑰）、團本結算都被拒；第二台照常，同一場只結算一次
 //   ② 用戶端：自己的位置出現另一次載入送的封包 → 向伺服器確認（seatDup）；自己送出又收回來的封包、別的隊員的封包不會觸發
 // 沒有涵蓋：實體手機、真正的遊戲畫面（要兩台裝置實測）。
+import { raidSrc } from './raid-src.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import crypto from 'node:crypto'
@@ -53,7 +54,7 @@ function client(name) {
 }
 
 
-const SRC = fs.readFileSync(new URL('../src/raid.js', import.meta.url), 'utf8')
+const SRC = raidSrc()
 const blob = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === 'length' ? 0 : k === Symbol.iterator ? function* () {} : blob()), apply: () => blob(), set: () => true })
 function makeClient(rm, net, load, dup) {
     const G = { p: { x: 0, y: 0, dir: 4, hp: 100, maxHp: 100, lvl: 10, atkT: 0, moving: false, dead: false }, enemies: [], fx: [], shots: [], projs: [], gems: [], dmgs: [], dg: {}, boss: null, t: 0 }

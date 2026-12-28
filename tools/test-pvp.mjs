@@ -527,10 +527,12 @@ let B1, W_SC = false
     await db.query(`select public._pvp_sweep()`); const left = await qa(`select battle, keep from public.pvp_replays order by at desc`)
     ok(n0 > 2 && left.length === 2 && left.some((x) => x.keep) && left.reduce((s) => s + 400000, 0) <= 1048576, '全部回放超過總量上限：從最舊的刪到低於上限（封存的不刪）', { n0, left: left.length })
     await pvpCfg({ all_mb: 80 })
-    // 30 天前的戰鬥紀錄
+    // 戰鬥紀錄至少保留 180 天（P0-19，2026-12-28；之前是 30 天）
     const nb = (await q1(`select count(*)::int c from public.pvp_battles`)).c, lw = (await q1(`select sum(w + l)::int s from public.pvp_ladder`)).s
-    await db.query(`update public.pvp_battles set done_at = now() - interval '31 days', t0 = now() - interval '31 days' where id in ($1, $2)`, [r1, r2]); await db.query(`select public._pvp_sweep()`)
-    ok((await q1(`select count(*)::int c from public.pvp_battles`)).c === nb - 1 && (await qa(`select 1 from public.pvp_battles where id = $1`, [r2])).length === 1 && (await q1(`select sum(w + l)::int s from public.pvp_ladder`)).s === lw, '30 天前的戰鬥紀錄刪除（封存的留著）；排行榜的戰績不受影響')
+    const aged = (d) => db.query(`update public.pvp_battles set done_at = now() - make_interval(days => $3), t0 = now() - make_interval(days => $3) where id in ($1, $2)`, [r1, r2, d])
+    await aged(179); await db.query(`select public._pvp_sweep()`); ok((await q1(`select count(*)::int c from public.pvp_battles`)).c === nb, '179 天前的戰鬥紀錄還在')
+    await aged(181); await db.query(`select public._pvp_sweep()`)
+    ok((await q1(`select count(*)::int c from public.pvp_battles`)).c === nb - 1 && (await qa(`select 1 from public.pvp_battles where id = $1`, [r2])).length === 1 && (await q1(`select sum(w + l)::int s from public.pvp_ladder`)).s === lw, '超過 180 天的戰鬥紀錄刪除（封存的留著）；排行榜的戰績不受影響')
     r = await call(GM, 'gm_pvp_recent', { p_env: 'beta', p_n: 5 }); ok(r.ok && r.rows.length === 5 && r.rows[0].atk && 'flag' in r.rows[0], 'GM 查看最近的戰鬥（含帳號編號與異常標記）')
     ok((await call(T[0], 'gm_pvp_recent', { p_env: 'beta', p_n: 5 }))._err === 403, '不是 GM 不能查')
     // 3 天沒驗證到的作廢

@@ -1,6 +1,7 @@
 // 團本節奏模擬（無畫面）：直接跑 src/raid.js 主控端的戰鬥流程，用「照機制走的隊員＋固定的全隊輸出」量各階段時間、有沒有跳階段。
 //   node tools/sim-raid.mjs [raid.js 路徑] [場數] [覆寫 JSON]　例：node tools/sim-raid.mjs src/raid.js 20 '{"lichlord":{"hp":[0,1,2,3,4]}}'
 // 全隊輸出＝玩家打出的原始傷害（結算紀錄 st.pl 的加總 ÷ st.ft），王的減傷、虛弱由 raid.js 自己算。不模擬受傷與倒地：難度（倒地）要用多視窗實測。
+import { raidSrc } from './raid-src.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { pathToFileURL } from 'node:url'
@@ -16,7 +17,7 @@ export function boot(file, over) {
     const E = new Proxy(base, { get: (t, k) => (k in t ? t[k] : /^(soul|ofx|seat|nf|raidSoul)/.test(String(k)) ? undefined : noop) })
     const sess = {}
     const ctx = { window: win, document: doc, performance: { now: () => now }, Date, Math, console: { warn: (...a) => { if (process.env.V) console.log(...a) }, log() { } }, TextDecoder, TextEncoder, Uint32Array, Uint8Array, DataView, JSON, Map, Set, setTimeout: noop, setInterval: noop, clearInterval: noop, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop }, localStorage: { getItem: () => null, setItem: noop, removeItem: noop }, navigator: {}, location: { hostname: 'x', search: '' }, addEventListener: noop, Image: function () { }, requestAnimationFrame: noop }
-    vm.createContext(ctx); vm.runInContext(fs.readFileSync(file, 'utf8'), ctx)
+    vm.createContext(ctx); vm.runInContext(raidSrc(file), ctx)
     const RA = win.OLRaid(E)
     for (const b in over || {}) Object.assign(RA.BOSSES[b], over[b])
     return { RA, G, E, step: (dt) => { now += dt * 1000; G.t += dt }, now: () => now }

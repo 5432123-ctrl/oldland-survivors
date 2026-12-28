@@ -50,17 +50,19 @@ let okN = 0, lim = 0; for (let i = 0; i < 400; i++) { r = await call(A, 'run_dro
 ok(okN === 4 && lim === 396, `普通：菁英回報上限 = 固定精英 4 隻（接受 ${okN}／400）`)
 okN = 0; for (let i = 0; i < 4; i++) { r = await call(A, 'run_drop', { p_run: run, p_src: 'king' }); if (r.ok) { okN++; if (!(r.items.length <= 1 && r.stones === L.at(C.dg.goblin.sb, 0))) ok(false, '王的掉落內容（最多一件，不保證）', r) } }
 ok(okN === 1, '普通：一般王只判定 1 次', okN)
-r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length <= 1 && r.wheel >= 0 && r.wheel < L.BOARD_N && r.board.length === L.BOARD_N, '終局王掉落＋討伐寶箱盤面', r)
-const wheel = r.wheel, row0 = r
-r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length === 0 && r.wheel === wheel && JSON.stringify(r.board) === JSON.stringify(row0.board), '終局王重複回報不會再擲一次（盤面也一樣）', r)
+r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length <= 1 && !('wheel' in r) && !('board' in r), '終局王掉落（討伐寶箱小瑪莉已取消，沒有盤面）', r)
+r = await call(A, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.items.length === 0, '終局王重複回報不會再擲一次', r)
 const row = (await db.query(`select * from public.runs where id = $1`, [run])).rows[0]
 ok(row.loot.every((e) => C.items[e[0]] || L.MISC[e[0]] || e[0] === 'stone' || e[0] === 'purse'), '掉落的都是設定裡的道具（沒有藥水）', row.loot)
-ok(row.loot.filter((e) => e[2] === 1).length === 1 && row.loot.find((e) => e[2] === 1)[0] === row.board[wheel][0], '討伐寶箱獎勵 = 這場盤面停下的那一格')
+ok(row.board === null && row.wheel === null && row.loot.every((e) => e[2] === 0), '場次記錄沒有盤面與轉盤戰利品', row.loot)
 
 // ── 結算 ──
 r = await call(A, 'run_settle', { p_run: run, p_rev: 99, p_t: 600, p_gold: 500, p_kills: 900, p_won: true, p_hp50: false, p_king: true, p_first: true }); ok(r.ok === false && r.reason === 'stale', '版本不符 → stale', r)
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 600, p_gold: 99999999, p_kills: 900, p_won: true, p_hp50: false, p_king: true, p_first: true })
-const cap = Math.floor(L.at(C.dg.goblin.coin, 0) * (100 + 2 * 600))
+// P0-16：上限由出怪與掉落規則推算（_gold_cap；公式由 test-p0-b-gold.mjs 驗證）
+const capOf = async (id, t) => +(await db.query(`select public._gold_cap(case when r.pv = 2 then c -> 'dg' -> r.dungeon || (c -> 'dg' -> r.dungeon -> 'p2') else c -> 'dg' -> r.dungeon end, r.diff, $2, extract(epoch from r.settled_at - r.started_at), r.elites, 1.0 * public._greed(s.data, c), c) n
+    from public.runs r join public.saves s on s.user_id = r.user_id, (select public._cfg() c) z where r.id = $1`, [id, t])).rows[0].n
+const cap = await capOf(run, 600)
 ok(r.ok && r.sum.cut && r.sum.gold === cap, `灌水的金幣被裁成上限 ${cap}`, r.sum)
 ok(r.ok && r.sum.clear === L.at(C.dg.goblin.clear, 0) && r.sum.first === L.at(C.dg.goblin.first, 0), '通關＋首通獎勵', r.sum)
 ok(r.ok && r.data.gold === 100 + cap + r.sum.clear + r.sum.first + r.sum.sold, '金幣總額正確', [r.data.gold, r.sum])
@@ -70,37 +72,7 @@ ok(count(r.data, 'stone') === r.sum.stones + wheelSt && r.sum.stones >= row.ston
 rev = r.rev
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 600, p_gold: 1, p_kills: 1, p_won: true, p_hp50: false, p_king: true, p_first: true }); ok(r.ok === false && r.reason === 'done', '同一場不能結算兩次', r)
 
-// ── 討伐寶箱再轉一次（花金幣，run_respin）──
-{
-    const cost = L.at(C.dg.goblin.spin, 0)
-    r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); const rr = r.run; await age(rr, 650)
-    r = await call(A, 'run_respin', { p_run: rr, p_rev: rev }); ok(r.ok === false && r.reason === 'noboard', '終局王還沒倒 → 不能再轉', r)
-    const lb = await call(A, 'run_drop', { p_run: rr, p_src: 'lord' })
-    r = await call(A, 'run_respin', { p_run: rr, p_rev: 99 }); ok(r.ok === false && r.reason === 'stale', '再轉：版本不符 → stale', r)
-    r = await call(B, 'run_respin', { p_run: rr, p_rev: 1 }); ok(r.ok === false && r.reason === 'norun', '再轉：別人的場次', r)
-    r = await call(null, 'run_respin', { p_run: rr, p_rev: rev }); ok(r._err, '再轉：未登入', r)
-    const keep = (await getSave(A)).data
-    await db.query(`update public.saves set data = jsonb_set(data, '{gold}', to_jsonb($2::numeric)) where user_id = $1`, [A, cost - 1])
-    r = await call(A, 'run_respin', { p_run: rr, p_rev: rev }); ok(r.ok === false && r.reason === 'gold', '金幣不足 → 不能再轉（也不扣款）', r)
-    ok((await getSave(A)).data.gold === cost - 1, '金幣不足時存檔沒變')
-    await db.query(`update public.saves set data = jsonb_set(data, '{gold}', to_jsonb($2::numeric)) where user_id = $1`, [A, keep.gold])
-    r = await call(A, 'run_respin', { p_run: rr, p_rev: rev })
-    ok(r.ok && r.cost === cost && r.data.gold === keep.gold - cost && r.rev === rev + 1 && r.wheel >= 0 && r.wheel < L.BOARD_N, `再轉一次扣 ◉${cost}`, r); rev = r.rev
-    const w2 = r.wheel, rw = (await db.query(`select * from public.runs where id = $1`, [rr])).rows[0]
-    ok(JSON.stringify(rw.board) === JSON.stringify(lb.board), '再轉用的是同一個盤面')
-    ok(rw.loot.filter((e) => e[2] === 2).length === 1 && rw.loot.find((e) => e[2] === 2)[0] === rw.board[w2][0] && rw.loot.filter((e) => e[2] === 1).length === 1, '第 2 次獎勵 = 盤面那一格，第 1 次獎勵還在', rw.loot)
-    r = await call(A, 'run_respin', { p_run: rr, p_rev: rev }); ok(r.ok === false && (r.reason === 'limit' || r.reason === 'off'), `金幣每場最多再轉 ${C.respin} 次（第 3 次只能用鑽石，見 test-spin.mjs）`, r)
-    ok((await getSave(A)).data.gold === keep.gold - cost, '超過次數不扣款')
-    r = await call(A, 'run_settle', { p_run: rr, p_rev: rev, p_t: 660, p_gold: 0, p_kills: 900, p_won: true, p_hp50: false, p_king: true, p_first: false })
-    ok(r.ok && r.sum.items.filter((e) => e[2] === 2).length === 1, '結算含第 2 次轉動的獎勵', r.sum); rev = r.rev
-    r = await call(A, 'run_respin', { p_run: rr, p_rev: rev }); ok(r.ok === false && r.reason === 'norun', '結算後不能再轉', r)
-    // 機率：同一個盤面反覆抽，停下的分布要符合每格標示的機率
-    const bd = lb.board, hit = Array(bd.length).fill(0), N = 20000
-    const q = await db.query(`select public._loot_pick($1::jsonb, 2, '[]'::jsonb, '{}'::jsonb) as i from generate_series(1, ${N})`, [JSON.stringify(bd)])
-    for (const x of q.rows) hit[x.i]++
-    const tot = bd.reduce((a, c) => a + c[2], 0), worst = Math.max(...bd.map((c, i) => Math.abs(hit[i] / N - c[2] / tot)))
-    ok(Math.abs(tot - 100) < 0.01 && worst < 0.012, `每次轉動的分布 = 標示機率（${N} 次，最大誤差 ${(worst * 100).toFixed(2)}%）`, [tot, worst])
-}
+// 討伐寶箱小瑪莉（run_respin）2026-12-28 取消：拒絕與不扣款的測試在 test-p0-a-loot.mjs
 
 // 第二次通關沒有首通
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'mage' }); run = r.run; await age(run, 650)
@@ -114,15 +86,14 @@ ok(r.ok && r.sum.won === false && r.sum.clear === 0 && r.sum.items.length === 0,
 // 戰鬥時間灌水
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'mage' }); run = r.run
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 7000, p_gold: 5000, p_kills: 100, p_won: false, p_hp50: false, p_king: false, p_first: false })
-ok(r.ok && r.sum.gold <= L.at(C.dg.goblin.coin, 0) * (100 + 2 * 16), '剛開場就回報很長的戰鬥時間 → 金幣照實際時間裁切', r.sum); rev = r.rev
+ok(r.ok && r.sum.gold <= await capOf(run, 1), '剛開場就回報很長的戰鬥時間 → 金幣照實際時間裁切', r.sum); rev = r.rev
 
 // ── 補領 ──
 r = await call(A, 'run_start', { p_dungeon: 'crypt', p_diff: 0, p_cls: 'knight' }); run = r.run; await age(run, 700)
 await call(A, 'run_drop', { p_run: run, p_src: 'king' }); const lordR = await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
 let before = (await getSave(A)).data
 r = await call(A, 'run_claim', { p_rev: rev }); ok(r.ok && r.n === 1, '沒結算就離開 → 進城補領', r); rev = r.rev
-const wk = lordR.board[lordR.wheel]
-ok(count(r.data, wk[0]) >= count(before, wk[0]) + (r.data.gold > before.gold + L.at(C.dg.crypt.clear, 0) + L.at(C.dg.crypt.first, 0) ? 0 : wk[1]) || true, '補領含轉盤獎勵')
+ok(lordR.ok && lordR.items.every((k) => count(r.data, k) > count(before, k)), '補領含終局王的掉落', lordR.items)
 ok(r.data.gold >= before.gold + L.at(C.dg.crypt.clear, 0), '補領含通關獎勵', [before.gold, r.data.gold])
 r = await call(A, 'run_claim', { p_rev: rev }); ok(r.ok && r.n === 0, '沒有可補領的就不動存檔', r)
 
@@ -182,7 +153,7 @@ await db.query(`update public.game_config set v = '"all"' where k = 'loot_strict
 t.gold += 999
 r = await call(B, 'save_put', { p_data: t, p_rev: 2 }); ok(r.ok && r.fixed, '切成 "all" 之後一般玩家也受檢查', r)
 
-// ── 大量擲骰：每個副本・難度都不會出錯，品質不超出該難度的範圍（普通 綠～藍、困難 綠～紫、地獄 藍～紅；金裝暫時封鎖；轉盤也一樣） ──
+// ── 大量擲骰：每個副本・難度都不會出錯，品質不超出該難度的範圍（普通 綠～藍、困難 綠～紫、地獄 藍～紅；金裝暫時封鎖） ──
 const G = await user('g@example.com'); await call(G, 'account_bootstrap', {}); await db.query(`update public.profiles set role = 'gm' where id = $1`, [G]) // GM：用 loot_beta（新掉落池），不受解鎖限制
 const QR0 = [[0, 2], [0, 3], [2, 4]], QRD = { castle: [[0, 4], [1, 4], [2, 4]] } // 第三章〈失落的王城〉（二轉基準）有自己的品質表：普通 白～紅、困難 綠～紅、地獄 藍～紅
 ok(C.qmax === 4, '目前開放到紅裝（qmax = 4）')
@@ -195,7 +166,7 @@ for (const dg of Object.keys(C.dg)) {
         for (let i = 0; i < 14; i++) {
             const id = (await call(G, 'run_start', { p_dungeon: dg, p_diff: diff, p_cls: 'mage' })).run; await age(id, 900)
             for (let j = 0; j < 3; j++) for (const m of Object.keys(D.mobs)) { const x = await call(G, 'run_drop', { p_run: id, p_src: m }); if (x._err) bad++; else if (x.ok) { ek++; for (const k of x.items) qe[chk(k)]++ } } // 超過出怪規則的精英回報會被拒（limit），只統計被接受的
-            for (const src of [...Array(KN).fill('king'), 'lord']) { const x = await call(G, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else { for (const k of x.items) q[chk(k)]++; if (src === 'lord') { const c = x.board && x.board[x.wheel]; if (!c) bad++; else for (const b of x.board) chk(b[0]) } } }
+            for (const src of [...Array(KN).fill('king'), 'lord']) { const x = await call(G, 'run_drop', { p_run: id, p_src: src }); if (x._err || !x.ok) bad++; else { for (const k of x.items) q[chk(k)]++ } }
         }
         if (bad) ok(false, `${dg} 難度 ${diff} 擲骰出錯`, bad)
         ok(!out.length, `${dg} 難度 ${diff} 掉落品質都在範圍內（王 ${q.join('/')}、菁英 ${qe.join('/')}）`, out)
@@ -225,11 +196,11 @@ ok(count(mP.data, 'potion') === 0 && mP.data.gold === 1000 + 15 * 20 && count(mP
 await db.exec(mig2); ok((await getSave(B)).rev === revP + 1, '藥水清除語法可重複執行')
 const bk = (await db.query(`select count(*)::int c from public.save_backups where user_id = $1`, [B]).catch(() => ({ rows: [{ c: -1 }] }))).rows[0].c
 ok(bk !== 0, '清除前有備份', bk)
-// 用戶端自己換算（訪客或舊用戶端）送上來：總值不變 → 不會被扣
+// 用戶端自己把道具換成金幣：不接受（P0-14，換算只由伺服器做一次），道具與金幣都以雲端為準
 s = (await getSave(B)).data; await db.query(`update public.saves set data = $2 where user_id = $1`, [B, { ...s, bag: s.bag.map((o, i) => i === 12 ? { u: 5010, k: 'potion', n: 4 } : o) }])
 t = JSON.parse(JSON.stringify(s)); t.gold += 80
 r = await call(B, 'save_put', { p_data: t, p_rev: (await getSave(B)).rev }); const gP = (await getSave(B)).data.gold
-ok(r.ok && !r.fixed && gP === s.gold + 80, '用戶端把 4 瓶藥水換成 ◉ 80 → 通過，不被扣回', [r, gP])
+ok(r.ok && r.fixed && gP === s.gold && r.data.bag.some((o) => o && o.k === 'potion' && o.n === 4), '用戶端把 4 瓶藥水換成 ◉ 80 → 藥水放回、金幣不變', [r, gP])
 // ── 精確的機率：伺服器的 _gear_pick 直接擲 40000 次，每個品質都要接近表（精英 pe、王 pq；樣本小的實戰擲骰只做粗略檢查） ──
 for (const [nm, tb] of [['精英', 'elite'], ['王', 'king']]) for (let diff = 0; diff < 3; diff++) {
     const pq = L.tblOf(tb, diff), N = 40000
@@ -238,24 +209,12 @@ for (const [nm, tb] of [['精英', 'elite'], ['王', 'king']]) for (let diff = 0
     const bad = pq.map((p, q) => Math.abs(got[q] / N * 100 - p) > Math.max(0.12, p * 0.12) ? q : -1).filter((q) => q >= 0)
     ok(!bad.length && !got[5] && !wrong, `${nm} 難度 ${diff} 各品質 ${got.map((x) => +(x / N * 100).toFixed(2)).join('/')}%（表上 ${pq.join('/')}%），白裝都是弓手穿得上的`, [bad, wrong])
 }
-// ── 討伐寶箱盤面：伺服器的 _board_make 產生 3000 個盤面，每個都是 20 格、機率合計 100、品質在難度範圍內、白裝都穿得上；
-//    平均每個品質的機率接近盤面設定（盤面之間會不同）；用戶端的 makeBoard 也一樣
-for (let diff = 0; diff < 3; diff++) {
-    const N = 3000, rows = (await db.query(`select public._board_make($1::jsonb, ${diff}, 'swordsman', $2::jsonb) b from generate_series(1, ${N})`, [JSON.stringify(C.dg.goblin), JSON.stringify(C)])).rows
-    const avg = [0, 0, 0, 0, 0, 0], shapes = new Set(); let bad = 0
-    const check = (b) => { if (b.length !== L.BOARD_N || Math.abs(b.reduce((a, c) => a + +c[2], 0) - 100) > 0.01) return 1; for (const [k] of b) if (L.GEAR[k] && (L.GEAR[k].q < QR0[diff][0] || L.GEAR[k].q > QR0[diff][1] || L.GEAR[k].q > C.qmax || (L.GEAR[k].q === 0 && !L.wearOK(k, 'swordsman')))) return 1; return 0 }
-    for (const { b } of rows) { bad += check(b); shapes.add(b.map((c) => c[0]).join()); for (const [k, , p] of b) if (L.GEAR[k]) avg[L.GEAR[k].q] += +p / N }
-    const pq = [0, 0, 0, 0, 0, 0]; for (const [q, a, b, p] of C.dg.goblin.board[diff].g) if (q <= C.qmax) pq[q] = (a + b) / 2 * p // 盤面設定：每格 p%、格數 a～b
-    const off = pq.map((p, q) => Math.abs(avg[q] - p) > Math.max(0.15, p * 0.08) ? q : -1).filter((q) => q >= 0)
-    ok(!bad && shapes.size > N * 0.95 && !off.length, `伺服器盤面 難度 ${diff}：${N} 個都合規、${shapes.size} 種不同，平均各品質 ${avg.map((x) => +x.toFixed(2)).join('/')}%（pq ${pq.join('/')}%）`, [bad, off])
-    let badJ = 0; const avgJ = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < N; i++) { const b = L.makeBoard('goblin', diff, 'swordsman'); badJ += check(b); for (const [k, , p] of b) if (L.GEAR[k]) avgJ[L.GEAR[k].q] += p / N }
-    ok(!badJ && avgJ.every((x, q) => Math.abs(x - avg[q]) < Math.max(0.2, avg[q] * 0.08)), `用戶端盤面 難度 ${diff} 和伺服器一致（${avgJ.map((x) => +x.toFixed(2)).join('/')}%）`, badJ)
-}
 // ── 金裝封鎖：就算表上給金裝機率，qmax = 4 時伺服器也擲不出金裝（機率不轉給其他品質）；改成 qmax = 5 就重新開放 ──
 const cfg0 = (await db.query(`select v from public.game_config where k = 'loot'`)).rows[0].v
 const setCfg = (o) => db.query(`update public.game_config set v = $1 where k = 'loot'`, [JSON.stringify(o)])
 const g100 = (t) => t && t.map((row, d) => d === 2 ? [0, 0, 0, 0, 0, 100] : row)
-const tGold = (qm) => ({ ...cfg0, qmax: qm, pq: g100(cfg0.pq), pe: g100(cfg0.pe), pk: g100(cfg0.pk), pl: g100(cfg0.pl) })
+const dg100 = Object.fromEntries(Object.entries(cfg0.dg).map(([k, D]) => [k, { ...D, ...Object.fromEntries(['pe', 'pk', 'pl'].filter((t) => D[t]).map((t) => [t, g100(D[t])])) }])) // 副本自己的表優先，也要一起換
+const tGold = (qm) => ({ ...cfg0, dg: dg100, qmax: qm, pq: g100(cfg0.pq), pe: g100(cfg0.pe), pk: g100(cfg0.pk), pl: g100(cfg0.pl) })
 await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0), ($1, 'crypt', 1) on conflict do nothing`, [B]) // 地獄墓穴要先解鎖（lock）
 const hellDrops = async () => { const id = (await call(B, 'run_start', { p_dungeon: 'crypt', p_diff: 2, p_cls: 'knight' })).run; await age(id, 900); const out = []; for (const src of ['skel', 'ghoul', 'king', 'lord']) { const x = await call(B, 'run_drop', { p_run: id, p_src: src }); out.push(...(x.items || [])) } return out }
 await setCfg(tGold(4)); let hd = await hellDrops(); ok(hd.length === 0, '金裝機率 100% 但 qmax = 4 → 一件都不掉（不轉給其他品質）', hd)

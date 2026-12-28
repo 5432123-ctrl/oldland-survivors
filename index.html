@@ -61,7 +61,6 @@
   <div id="banner"></div>
   <!-- 變身：名稱與剩餘時間（自己與觀戰共用；沒有變身時隱藏） -->
   <div id="tfbar" class="hidden"><span id="tfname"></span><div class="track"><div id="tffill"></div></div></div>
-  <div id="endbar" class="hidden"><span id="endTxt"></span><button id="btnEndNow" class="btn">立即結算</button></div>
   <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
   <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
   <button id="btnSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
@@ -192,6 +191,7 @@
     <button id="btnEquip" class="icobtn" title="角色裝備 (C)"><img src="assets/ui/btn-equip2.png" alt=""><span>裝備</span></button>
     <button id="btnSkill" class="icobtn hidden" title="職業技能樹 (K)"><img src="assets/ui/btn-skill2.png" alt=""><span>技能</span><i></i></button>
     <button id="btnMail" class="icobtn hidden" title="郵件 (L)"><img src="assets/ui/btn-mail.png" alt=""><span>郵件</span><i></i></button>
+    <button id="btnWeek" class="icobtn hidden" title="每週活躍：本週進度與獎勵"><img src="assets/ui/btn-act.png" alt=""><span>活躍</span><i></i></button>
     <button id="btnFriend" class="icobtn hidden" title="戰友 (F)"><img src="assets/ui/btn-friend.png" alt=""><span>戰友</span><i></i></button>
     <button id="btnStall" class="icobtn hidden" title="擺攤：在村裡的空地開一個攤位"><img src="assets/ui/btn-stall.png" alt=""><span>擺攤</span></button>
   </div>
@@ -251,6 +251,9 @@
 
 <!-- 查看其他勇者（角色資訊，2026-12-14）：內容由 game.js 的 cvRender 產生 -->
 <div id="cview" class="hidden"><div id="cvWin" class="win"><div class="wtitle"><span>勇者資訊</span><button id="btnCvClose" class="wx" title="關閉 (Esc)" aria-label="關閉">✕</button></div><div id="cvBody"></div></div></div>
+<!-- 即時交易與贈送（P0-12）：內容由 trade.js 產生；trAsk 是邀請的小視窗 -->
+<div id="trade" class="hidden"><div id="tradeWin" class="win"><div class="wtitle"><span id="tradeTitle">交易</span><button id="btnTradeClose" class="wx" title="關閉 (Esc)" aria-label="關閉">✕</button></div><div id="tradeBody"></div></div></div>
+<div id="trAsk" class="hidden" role="status"></div>
 <div id="info" class="screen overlay hidden">
   <div class="box">
     <button id="btnInfoX" class="wx boxx hidden" title="關閉 (Esc)" aria-label="關閉">✕</button>
@@ -327,11 +330,6 @@
   </div>
 </div>
 
-<!-- 討伐寶箱：外圈跑燈 -->
-<div id="wheel" class="screen overlay hidden">
-  <div id="wheelBox"><div id="wheelGrid"></div></div>
-</div>
-
 <div id="pause" class="screen overlay hidden">
   <div class="box">
     <h2>暫停</h2>
@@ -398,6 +396,7 @@
 <script src="src/net.js?v=377"></script>
 <script src="src/loot.js?v=377"></script>
 <script src="src/quest.js?v=377"></script>
+<script src="src/raidsim.js?v=377"></script>
 <script src="src/raid.js?v=377"></script>
 <script src="src/wbdef.js?v=377"></script>
 <script src="src/xmasdef.js?v=377"></script>

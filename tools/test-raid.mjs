@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import { boot } from './pg-mock.mjs'
 const { db, rpc, user, anon } = await boot()
+await db.query(`update public.game_config set v = '{"on":{"prod":"all","beta":"off"}}' where k = 'potdrop'`) // 隨機藥水預設停用（test-potsrc.mjs）；這支驗證道具抽樣的機率，用打開的開關測
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
 const BETA = 'beta.227.0', PROD = 'prod.155.0' // Beta 的團本最低用戶端版本 raid.cv.beta = 227（v1.18.3 封包簽章；團本 1.20 時是 213）

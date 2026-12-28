@@ -1,4 +1,4 @@
-// 自動狩獵「完整流程」測試工具（本機用）：在遊戲頁面裡載入，跑真正的開場→戰鬥→轉盤→結算→回城→再出征。
+// 自動狩獵「完整流程」測試工具（本機用）：在遊戲頁面裡載入，跑真正的開場→戰鬥→撿寶→結算→回城→再出征。
 //   需要：本機靜態伺服器＋tools/pg-mock.mjs（頁面的 src/config.js 指向它），已登入並在城鎮。
 //   await import('/tools/sim-hunt-live.js'); await huntLive.setup(); huntLive.run({ runs: 20, fast: true })
 // fast: true  → 用程式推進遊戲時間（一場約 20 秒），並把伺服器場次的開始時間往前調，讓結算的時間檢查通過
@@ -33,7 +33,7 @@ async function oneFast(G) {
     while (g.G === G && !G.over && g.state !== 'over' && !L.stopAsk) {
         if (g.state === 'levelup') lock(() => g.choose(H.pickCard(g.choices)))
         else if (g.state === 'chest') lock(() => g.chestPick(H.pickBuff(g.choices)))
-        else if (g.state === 'wheel' || g.state === 'pause') { await sleep(250); continue }
+        else if (g.state === 'pause') { await sleep(250); continue }
         else g.update(1 / 30)
         if (++n % 60 === 0) await tick()
     }

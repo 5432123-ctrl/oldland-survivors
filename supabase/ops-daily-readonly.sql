@@ -47,10 +47,11 @@ select jsonb_build_object(
     -- 9. 市集：開張中的攤位（含 GM 攤位與是否已轉成供應攤）、24 小時內成交
     'stalls_open', (select jsonb_agg(jsonb_build_array(st.id, coalesce(p.role, '?'), st.owner, st.name, st.kind, st.sink, st.left_n, st.expires_at) order by st.id)
         from public.stalls st left join pr p on p.id = st.user_id where st.env = 'prod' and st.closed_at is null),
-    'sales_24h', (select jsonb_build_object('n', count(*), 'gold', coalesce(sum(si.price), 0), 'fee', coalesce(sum(si.fee) filter (where not st.sink), 0),
-        'sink', coalesce(sum(si.price) filter (where st.sink), 0), 'users', count(distinct si.buyer))
+    'sales_24h', (select jsonb_build_object('n', count(*), 'gold', coalesce(sum(si.price) filter (where coalesce(to_jsonb(si) ->> 'cur', 'gold') = 'gold'), 0), 'fee', coalesce(sum(si.fee) filter (where not st.sink and coalesce(to_jsonb(si) ->> 'cur', 'gold') = 'gold'), 0),
+        'sink', coalesce(sum(si.price) filter (where st.sink and coalesce(to_jsonb(si) ->> 'cur', 'gold') = 'gold'), 0), -- 鑽石成交另計（2026-12-28 起擺攤以鑽石計價）
+        'dia', coalesce(sum(si.price) filter (where to_jsonb(si) ->> 'cur' = 'dia'), 0), 'dia_fee', coalesce(sum(si.fee) filter (where not st.sink and to_jsonb(si) ->> 'cur' = 'dia'), 0), 'dia_sink', coalesce(sum(si.price) filter (where st.sink and to_jsonb(si) ->> 'cur' = 'dia'), 0), 'users', count(distinct si.buyer))
         from public.stall_items si join public.stalls st on st.id = si.stall_id where si.env = 'prod' and si.state = 'sold' and si.sold_at > now() - interval '24 hours'),
-    'supply_24h', (select jsonb_build_object('n', count(*), 'gold', coalesce(sum(ss.price), 0)) from public.stall_sales ss where ss.env = 'prod' and ss.at > now() - interval '24 hours'),
+    'supply_24h', (select jsonb_build_object('n', count(*), 'gold', coalesce(sum(ss.price) filter (where coalesce(to_jsonb(ss) ->> 'cur', 'gold') = 'gold'), 0), 'dia', coalesce(sum(ss.price) filter (where to_jsonb(ss) ->> 'cur' = 'dia'), 0)) from public.stall_sales ss where ss.env = 'prod' and ss.at > now() - interval '24 hours'),
     -- 10. 設定變更（24 小時內）與 GM 操作
     'cfg_changes', (select jsonb_agg(jsonb_build_array(c.id, c.at, c.k, c.actor_kind, c.site, left(coalesce(c.reason, ''), 60)) order by c.at desc)
         from public.config_log c where c.at > now() - interval '24 hours'),

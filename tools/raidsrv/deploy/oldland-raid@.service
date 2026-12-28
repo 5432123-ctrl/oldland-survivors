@@ -1,0 +1,22 @@
+# 團本伺服器（tools/raidsrv/raid-server.mjs）。一個環境一個實例：oldland-raid@beta、oldland-raid@int、oldland-raid@play。
+# /opt/oldland-raid/<實例>/：raid-server.mjs、worker.mjs、room.mjs、engine.mjs 與同一版遊戲的 src/（每個環境各放一份，和那個環境的用戶端同版）
+# /etc/oldland-raid/<實例>.env（600）：見 raid.env.example　　/etc/oldland-raid/<實例>.key（600）：RAID_KEY=…（raid-key.mjs 產生，由經營者放上主機）
+# /var/lib/oldland-raid：戰鬥中的檢查點（服務重啟時接回；含開戰時的存檔快照，結束就刪除）。
+# 不改 mosquitto／Caddy；只連本機的中繼入口。記憶體與 CPU 上限依負載測試與主機規格調整。
+[Unit]
+Description=OLDLAND raid service (%i)
+After=network-online.target mosquitto.service docker.service
+Wants=network-online.target
+ConditionPathExists=/etc/oldland-raid/%i.key
+
+[Service]
+EnvironmentFile=/etc/oldland-raid/%i.env
+EnvironmentFile=/etc/oldland-raid/%i.key
+ExecStartPre=-/usr/bin/docker rm -f oldland-raid-%i
+ExecStart=/usr/bin/docker run --rm --name oldland-raid-%i --network host --memory 768m --cpus 1 --pids-limit 64 --read-only --cap-drop ALL --security-opt no-new-privileges -e RAID_KEY -v /opt/oldland-raid/%i:/app:ro -v /var/lib/oldland-raid:/state -w /app node:22-alpine node raid-server.mjs --mqtt ${RAID_MQTT} --base ${RAID_BASE} --db ${RAID_DB} --anon ${RAID_ANON} --env ${RAID_ENV} --id %i --state /state --max ${RAID_MAX} --workers ${RAID_WORKERS} --hz ${RAID_HZ}
+ExecStop=/usr/bin/docker stop -t 8 oldland-raid-%i
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

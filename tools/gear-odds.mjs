@@ -1,11 +1,11 @@
 // v1.13.0 裝備池擴充：理論產出比較（舊池 vs g2 新池）。品質機率完全相同，只比較「抽中品質之後」的部位、職業與單件分布。
 //   node tools/gear-odds.mjs [舊版 loot.js 路徑]   （省略 = 只算新池）
-// 假設：全部打倒（精英 普通 4／困難 9／地獄 14、一般王 kmax、終局王 1）、討伐寶箱平均 1.16 轉；精英種類平均分配。
+// 假設：全部打倒（精英 普通 4／困難 9／地獄 14、一般王 kmax、終局王 1）；精英種類平均分配。
 import { createRequire } from 'node:module'
 import path from 'node:path'
 const req = createRequire(import.meta.url)
 function load(file) { delete globalThis.OL_LOOT; delete req.cache[req.resolve(file)]; req(file); return globalThis.OL_LOOT }
-const NE = [4, 9, 14], SP = 1.16, CLS = ['knight', 'mage', 'archer', 'swordsman'], SLOTG = { weapon: '武器', body: '衣服', head: '頭', hand: '手', legs: '褲', foot: '鞋', belt: '腰帶', neck: '項鍊', ring: '戒指' }
+const NE = [4, 9, 14], CLS = ['knight', 'mage', 'archer', 'swordsman'], SLOTG = { weapon: '武器', body: '衣服', head: '頭', hand: '手', legs: '褲', foot: '鞋', belt: '腰帶', neck: '項鍊', ring: '戒指' }
 // 每場每件的期望（白裝除外）
 function perItem(L, useG2) {
     const { GEAR, CFG } = L, out = {}
@@ -21,9 +21,8 @@ function perItem(L, useG2) {
                 }
             }
             const ms = Object.keys(D.mobs)
-            for (const m of ms) roll(D.mobs[m], L.tblOf('elite', d), NE[d] / ms.length)
-            roll(D.king, L.tblOf('king', d), D.kmax[d]); roll(D.lord, L.tblOf('lord', d), 1)
-            for (const [q, mn, mx, pc] of D.board[d].g) { if (q > CFG.qmax || q < 1) continue; const c = D.wheel.filter((k) => GEAR[k].q === q); for (const k of c) add(k, SP * (mn + mx) / 2 * pc / 100 / c.length) }
+            for (const m of ms) roll(D.mobs[m], L.tblOf('elite', d, dg), NE[d] / ms.length)
+            roll(D.king, L.tblOf('king', d, dg), D.kmax[d]); roll(D.lord, L.tblOf('lord', d, dg), 1)
         }
     }
     return out

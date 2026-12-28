@@ -68,7 +68,6 @@ r = await call(A, 'mail_count', {}); ok(r.unread === 0 && r.unclaimed === 0, '�
 ok((await db.query(`select count(*)::int c from public.audit_log where action = 'mail_claim' and target = $1`, [A])).rows[0].c === 1, '領取寫進營運紀錄')
 
 // 領到的東西能正常存檔（嚴格模式的存檔檢查不會把它們當成憑空變出來的）
-data.gold -= 100
 r = await call(A, 'save_put', { p_data: data, p_rev: rev }); ok(r.ok && !r.fixed, '領到的裝備、強化石、金幣、鑽石可以正常存檔', r)
 rev = r.rev
 // 鑽石只能由伺服器發放
@@ -76,7 +75,7 @@ r = await call(A, 'save_put', { p_data: { ...data, dia: 99999 }, p_rev: rev }); 
 rev = r.rev
 r = await call(A, 'save_put', { p_data: { ...data, dia: 'x' }, p_rev: rev }); ok(r.ok && r.fixed && r.data.dia === 50, '鑽石欄位亂填：改回雲端的數量', r.data && r.data.dia)
 rev = r.rev
-r = await call(A, 'save_put', { p_data: { ...data, dia: 20 }, p_rev: rev }); ok(r.ok && !r.fixed, '鑽石變少（之後的消費）可以存', r)
+r = await call(A, 'save_put', { p_data: { ...data, dia: 20 }, p_rev: rev }); ok(r.ok && r.fixed && r.data.dia === 50, '存檔把鑽石改少：也改回 50（花鑽石只能由伺服器函式，P0-14）', r)
 rev = r.rev
 r = await call(B, 'save_put', { p_data: mkSave({ dia: 500 }), p_rev: (await getSave(B)).rev }); ok(r.ok && r.fixed && !('dia' in r.data), '沒收過鑽石的人不能自己加鑽石', r.data)
 

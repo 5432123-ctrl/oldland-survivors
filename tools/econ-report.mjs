@@ -101,10 +101,10 @@ lines.push('', tbl(['排名', '玩家', 'JOB', '金幣', ''], gs.slice(0, 10).ma
 // 流量
 // 口徑同伺服器 public._econ_kind：產出＝遊戲系統新增的金幣；回收＝離開經濟的金幣（含擺攤租金、交易手續費、GM 供應攤全額）；
 // 玩家間成交是轉移（不算產出或回收）；GM 發放與測試補給另列，不算進產出合計。
-const SRC = [['副本拾取', 'gold_in:pickup'], ['通關＋首通獎勵', 'gold_in:clear'], ['出售裝備（班洛）', 'gold_in:shop_sell'], ['用戶端使用道具（金幣袋＝小瑪莉獎勵）', 'gold_in:client']]
+const SRC = [['副本拾取', 'gold_in:pickup'], ['通關＋首通獎勵', 'gold_in:clear'], ['出售裝備（班洛）', 'gold_in:shop_sell'], ['用戶端使用道具（金幣袋＝小瑪莉獎勵）', 'gold_in:client'], ['使用金幣袋（伺服器，正式開服起）', 'gold_in:item_use']]
 const GMT = [['GM 發放（信件／補償）', 'gold_in:mail'], ['測試補給', 'gold_in:supply']]
 const XFR = [['市集購買（買方付出）', 'gold_out:stall_buy'], ['市集賣方實收（領信時入帳）', 'gold_in:stall']]
-const SNK = [['藥水購買', 'gold_out:potion'], ['強化', 'gold_out:enhance'], ['小瑪莉付費轉動（金幣）', 'wheel_in:gold'], ['商店購買裝備／道具', 'gold_out:shop_buy'], ['擺攤租金', 'gold_out:stall_rent'], ['市集手續費', 'stall_fee'], ['GM 供應攤（全額回收）', 'gold_out:gm_stall'], ['祝福強化石合成（v1.9.0）', 'gold_out:bless_craft'], ['其他（用戶端扣除）', 'gold_out:client']]
+const SNK = [['藥水購買', 'gold_out:potion'], ['強化', 'gold_out:enhance'], ['小瑪莉付費轉動（金幣）', 'wheel_in:gold'], ['商店購買裝備／道具', 'gold_out:shop_buy'], ['擺攤租金', 'gold_out:stall_rent'], ['市集手續費', 'stall_fee'], ['GM 供應攤（全額回收）', 'gold_out:gm_stall'], ['祝福強化石合成（v1.9.0）', 'gold_out:bless_craft'], ['洗點（正式開服起）', 'gold_out:job_reset'], ['其他（用戶端扣除）', 'gold_out:client']]
 const flow = (list, day) => list.map(([n, m]) => [n, eSum(m, null, day)])
 lines.push('', '金幣產出與回收（經濟紀錄，台灣日期；玩家間成交、GM 發放、測試補給不算在產出／回收合計，另列在表格下方）：', '')
 const fhead = ['項目', ...days, '合計']
@@ -116,8 +116,11 @@ lines.push(tbl(fhead, [...frows(SRC), ['**產出合計**', ...days.map((d) => r0
     ['出征人數', ...days.map((d) => (J.daily_users?.[d] || [0, 0])[1]), ''],
     ['每位出征玩家淨增加', ...days.map((d) => r0((sum(flow(SRC, d).map((x) => x[1])) - sum(flow(SNK, d).map((x) => x[1]))) / ((J.daily_users?.[d] || [0, 1])[1] || 1))), ''],
     ...frows(GMT).map((r) => ['（另列）' + r[0], ...r.slice(1)]), ...frows(XFR).map((r) => ['（轉移）' + r[0], ...r.slice(1)])]))
+// 鑽石流通（2026-12-28 起擺攤與即時交易以鑽石計價）：不和金幣加總
+const DFL = [['市集購買（買方付出）', 'dia_out:stall_buy'], ['市集賣方實收（領信時入帳）', 'dia_in:stall'], ['即時交易與贈送（給出）', 'dia_out:trade'], ['即時交易與贈送（收到）', 'dia_in:trade'], ['市集手續費（回收）', 'dia_fee:stall'], ['即時交易手續費（回收）', 'dia_fee:trade']]
+if (DFL.some(([, m]) => eSum(m) > 0)) lines.push('', '玩家之間的鑽石流通（不和金幣加總；手續費離開經濟）：', '', tbl(fhead, frows(DFL)))
 // 市集：賣方身分 > 買方身分 | xfer（一般攤位，金幣轉移）或 sink（GM 供應攤，全額回收）
-const MKN = { xfer: '一般攤位（轉移；手續費回收）', sink: 'GM 一般攤位轉供應（全額回收）', supply: 'GM 供應攤（全額回收）' }
+const MKN = { xfer: '一般攤位（轉移；手續費回收）', sink: 'GM 一般攤位轉供應（全額回收）', supply: 'GM 供應攤（全額回收）', xfer_dia: '一般攤位・鑽石（轉移；手續費回收）', sink_dia: 'GM 一般攤位轉供應・鑽石（全額回收）', supply_dia: 'GM 供應攤・鑽石（全額回收）' }
 const MK = Object.entries(J.market || {}).map(([k, v]) => { const [who, kind] = k.split('|'); return [who, MKN[kind] || kind, v[0], r0(v[1]), r0(v[2]), v[3]] })
 lines.push('', '市集成交（正式服，全部期間；賣方 > 買方身分）：', '', MK.length ? tbl(['賣方>買方', '攤位', '件數', '成交金額', '手續費', '買家人數'], MK) : '（沒有成交）')
 const MO = J.market_open || []

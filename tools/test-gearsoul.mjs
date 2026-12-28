@@ -46,7 +46,7 @@ const before = JSON.stringify((await sv(P)).data), rv = (await sv(P)).rev
 for (const [ch, nm] of [[BETA, 'Beta'], [PROD, '正式站（v1.24.0 用戶端）']]) {
     for (const [f, x, t] of [['enhance_item', { p_uid: 11, p_rev: rv }, '一般強化'], ['enhance_bless', { p_uid: 11, p_rev: rv, p_mode: 'n' }, '強化 n'], ['enhance_bless', { p_uid: 11, p_rev: rv, p_mode: 'b' }, '祝福強化'], ['enhance_item', { p_uid: 15, p_rev: rv }, '身上的強化'], ['shop_sell', { p_uids: [11], p_rev: rv }, '賣給班洛']]) { r = await call(P, f, x, ch); ok(r.ok === false && r.reason === 'locked', `${nm}：上鎖的裝備拒絕${t}`, r) }
 }
-r = await call(P, 'stall_open', { p_name: '測試小攤', p_x: 1104, p_y: 872, p_tint: 0, p_items: [{ u: 11, price: 500 }], p_rev: rv }, PROD); ok(r.ok === false && r.reason === 'locked', '擺攤：上鎖的裝備不能上架', r)
+r = await call(P, 'stall_open', { p_name: '測試小攤', p_x: 1104, p_y: 872, p_tint: 0, p_items: [{ u: 11, price: 500 }], p_rev: rv, p_cur: 'dia' }, PROD); ok(r.ok === false && r.reason === 'locked', '擺攤：上鎖的裝備不能上架', r)
 ok(JSON.stringify((await sv(P)).data) === before && (await sv(P)).rev === rv, '全部被拒絕之後存檔完全沒變')
 r = await call(P, 'shop_sell', { p_uids: [11, 12], p_rev: rv }); ok(r.ok && r.n === 1 && find(r.data, 11) && !find(r.data, 12), '混著賣：只賣沒上鎖的那一件', r)
 // 竄改存檔

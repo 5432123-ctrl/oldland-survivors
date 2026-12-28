@@ -34,7 +34,7 @@ async function shot(c, name) {
     if (!r) { const st = await Promise.race([page(c, `JSON.stringify({ s: window.__game.state, t: window.__game.G && Math.round(window.__game.G.t), h: document.hidden, w: innerWidth, hh: innerHeight })`), sleep(5000).then(() => '頁面沒有回應')]); throw new Error('截圖逾時：' + name + ' ' + st) }
     fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(r.data, 'base64')); say('　截圖', name)
 }
-// 遊戲時間往前推 s 秒（升級卡、討伐寶箱照自動狩獵的選法）
+// 遊戲時間往前推 s 秒（升級卡照自動狩獵的選法）
 const ff = (c, s) => page(c, `(async () => { const g = window.__game, H = g.HUNT, G = g.G; const end = G.t + ${s}; let n = 0
     const pn = performance.now, lock = (f) => { performance.now = () => pn.call(performance) + 1e6; try { f() } finally { performance.now = pn } }
     while (g.G === G && !G.over && G.t < end) { if (g.state === 'levelup') lock(() => g.choose(H.pickCard(g.choices))); else if (g.state === 'chest') lock(() => g.chestPick(H.pickBuff(g.choices))); else if (g.state !== 'play') { await new Promise((r) => setTimeout(r, 200)); continue } else g.update(1 / 30)
@@ -116,7 +116,7 @@ try {
     }
     if (want('take')) { await page(c, 'window.__game.HUNT.takeover()'); await sleep(900); await shot(c, 'take'); say('　接手後恢復'); await page(c, 'void window.__game.HUNT.resume(), 1'); say('　已恢復'); await sleep(600) }
     if (want('mobile')) { say('　手機橫向'); await view(c, +(process.env.SW || 844), +(process.env.SH || 390), +(process.env.SD || 3), true); for (let i = 1; i <= 4; i++) { await sleep(1300); await shot(c, 'm-land' + i) } await view(c, 390, 844, +(process.env.SD || 3), true); await sleep(1500); await shot(c, 'm-port'); await view(c, 1280, 720); await sleep(800) }
-    if (want('end')) { // 打完這一場：轉盤 → 結算 → 回城 → 下一場倒數（連拍，事後挑）
+    if (want('end')) { // 打完這一場：撿寶 → 結算 → 回城 → 下一場倒數（連拍，事後挑）
         say('終盤', JSON.stringify(await ff(c, 400)))
         for (let i = 1; i <= 22; i++) { await sleep(2500); await shot(c, 'end' + String(i).padStart(2, '0')) }
     }
