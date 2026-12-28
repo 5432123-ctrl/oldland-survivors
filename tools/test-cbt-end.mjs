@@ -73,6 +73,8 @@ const n2 = (await q(`insert into auth.users (email, is_anonymous) values ('B@exa
 let r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
 ok(r.ok && !r.a && r.a_wait && r.pets.join() === 'p_ginger,p_snow' && r.boxes === 0, '限定寵物還沒設定：只補發聖誕寵物，A 留待之後', r)
 await db.query(`insert into public.game_config (k, v) values ('cbt', '{"pet":"p_cbt"}') on conflict (k) do update set v = excluded.v`)
+r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r; ok(!r.a && r.a_wait, '寵物代碼不在寵物設定裡（還沒上線或打錯）：不發、不標記', r)
+await db.query(`update public.game_config set v = v || '{"p_cbt":{"q":2,"mag":35}}' where k = 'pets'`)
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
 ok(r.a && r.pets.length === 0, '設定後補發 A；B 不會再發', r)
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
