@@ -3790,6 +3790,7 @@ let ACT = null, VWH = null // 每週活躍度（src/act.js）、村莊小瑪莉�
 let CBTRW = null // 封測獎勵的領取畫面（src/cbtrw.js）：沒開放、沒有資格時不顯示任何東西
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
+let STAT = null // BUFF／DEBUFF 狀態列（src/status.js，P1-03）：只讀取戰鬥狀態；沒載到（含團本伺服器）＝不顯示
 let G = null, state = 'menu', loaded = false
 const keys = {}
 const joy = { on: false, touch: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 }
@@ -18761,6 +18762,7 @@ function hudDraw(xpPct) {
     $('#lootc').textContent = G.loot && G.loot.length ? '⚔ ' + G.loot.length : ''
     if (G.boss) $('#bossfill').style.width = clamp((G.boss.hp / G.boss.maxHp) * 100, 0, 100) + '%'
     if (G.tf || TFH.txt) tfHud()
+    if (STAT) STAT.tick()
 }
 
 // ───────────────────────── spectate（勇者榜即時觀戰） ─────────────────────────
@@ -23146,6 +23148,10 @@ if (window.OL_REVIVE_MK) try {
         useSrv: (r) => { ACCT.rev = r.rev; ACCT.dirty = false; useSave(saveKey, r.data); putMeta() } })
     window.__game.RV = RV; window.__game.rvUlt = rvUlt; window.__game.rvApply = rvApply
 } catch (e) { console.warn('revive', e); RV = null }
+// BUFF／DEBUFF 狀態列（src/status.js，排在這支前面載入）：要顯示新的狀態就用 OL_ST.add 登記，不要在別處自己畫
+if (window.OL_ST) try {
+    STAT = window.OL_ST.attach({ get G() { return G }, get RAID() { return RAID }, ult: rvUltName, driving: () => !!(HUNT && HUNT.driving()) })
+} catch (e) { console.warn('status', e); STAT = null }
 // 聖誕節活動（src/xmas.js，排在這支前面載入）：村莊聖誕化、聖誕樹、聖誕老人、寵物、戰鬥中的聖誕裝飾演出。沒載到這支＝所有掛鉤都不動作（原本的村莊）
 if (window.OL_XMAS) try {
     XMAS = window.OL_XMAS({ ctx, RARITY, ITEMS, CLASSES, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
