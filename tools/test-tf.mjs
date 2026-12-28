@@ -336,7 +336,7 @@ r = await call(T, 'tf_state', {}, PROD); ok(r.ok && r.on === false, '還原後�
 const SW = Object.keys(C.items).find((k) => C.items[k].sell && C.items[k].q === 1 && !C.items[k].c)
 await setSave(T, mkSave({ gold: 2000, uid: 900, bag: bagOf([{ u: 11, k: 'tc_glord', n: 3 }, { u: 12, k: SW }, { u: 13, k: 'tfscroll', n: 5 }]) }))
 s = await sv(T)
-const openA = (items, ch = BETA) => call(T, 'stall_open', { p_name: '魂魄小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: items, p_rev: s.rev }, ch)
+const openA = (items, ch = BETA) => call(T, 'stall_open', { p_name: '魂魄小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: items, p_rev: s.rev, p_cur: 'dia' }, ch)
 r = await openA([{ u: 13, price: 100 }]); ok(!r.ok && r.reason === 'cannot', '招魂幡不能上架', r)
 r = await openA([{ u: 11, price: 900 }]); ok(!r.ok && r.reason === 'cannot' && cnt((await sv(T)).data, 'tc_glord') === 3, '魂魄（即使以舊道具的樣子留在背包）不能上架', r)
 r = await raw(G, 'gm_mail_send', { p_target: 'one', p_user: T, p_sender: 'GM', p_title: '魂魄', p_body: '', p_items: [{ k: 'tc_slime', n: 1 }] }); ok(r.status >= 400 && /souls cannot be mailed/.test(JSON.stringify(r.body)) && (await db.query(`select count(*)::int c from public.mails where user_id = $1 and title = '魂魄'`, [T])).rows[0].c === 0, 'GM 信件不能附魂魄', r)

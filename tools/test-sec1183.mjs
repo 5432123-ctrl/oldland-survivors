@@ -68,7 +68,7 @@ const mk = async (email, name) => {
     const A = await mk('c@x', 'Carol1'), B = await mk('d@x', 'Davey1')
     const X = gear(4)
     const bagA = Array(C.bag).fill(null); bagA[0] = { u: 200, k: X, e: 9 }; bagA[5] = { u: 150, k: gear(0) }
-    await setSave(A, mkSave({ gold: 100000, uid: 250, bag: bagA }))
+    await setSave(A, mkSave({ gold: 100000, dia: 100000, uid: 250, bag: bagA }))
     const bagB = Array(C.bag).fill(null); bagB[0] = { u: 50, k: X }
     await setSave(B, mkSave({ gold: 1000, uid: 60, bag: bagB }))
     let s = await getSave(A)
@@ -78,10 +78,10 @@ const mk = async (email, name) => {
     await call(A, 'save_put', { p_data: { ...s.data, uid: 10 }, p_rev: s.rev })
     ok((await getSave(A)).data.uid >= 250, '3: 計數器不能比任何道具的識別碼小')
     s = await getSave(B)
-    await call(B, 'stall_open', { p_name: 'shop1', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u: 50, price: 1000 }], p_rev: s.rev })
+    await call(B, 'stall_open', { p_name: 'shop1', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u: 50, price: 1000 }], p_rev: s.rev, p_cur: 'dia' })
     const item = (await db.query(`select id from public.stall_items order by id desc limit 1`)).rows[0]?.id
     s = await getSave(A)
-    const r = await call(A, 'stall_buy', { p_item: item, p_price: 1000, p_rev: s.rev })
+    const r = await call(A, 'stall_buy', { p_item: item, p_price: 1000, p_rev: s.rev, p_cur: 'dia' })
     ok(r.ok && r.u > 250, `3: 買到的裝備拿到新的識別碼（${r.u}）`)
     s = await getSave(A)
     const sent = JSON.parse(JSON.stringify(s.data)); sent.bag[5] = null

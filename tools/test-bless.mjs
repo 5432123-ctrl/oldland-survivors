@@ -152,31 +152,31 @@ let S1 = null
     const spot = (await db.query(`select v -> 'area' a from public.game_config where k = 'stall'`)).rows[0].a
     let st = null
     for (let x = 300; x < 1700 && !st; x += 40) for (let y = 300; y < 1300 && !st; y += 40) { if ((await db.query(`select public._stall_spot($1, $2, (select v from public.game_config where k = 'stall')) w`, [x, y])).rows[0].w === null) st = [x, y] }
-    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'shard', n: 100, price: 5000 }, { k: 'bstone', n: 10, price: 30000 }, { k: 'shard', n: 50, price: 3000 }], p_rev: rev })
+    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'shard', n: 100, price: 5000 }, { k: 'bstone', n: 10, price: 30000 }, { k: 'shard', n: 50, price: 3000 }], p_rev: rev, p_cur: 'dia' })
     ok(r.ok && cnt(r.data, 'shard') === 150 && cnt(r.data, 'bstone') === 20, '整包上架：背包扣掉上架數量', r.reason || [cnt(r.data, 'shard'), cnt(r.data, 'bstone')])
     S1 = r.stall
-    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'stone', n: 10, price: 5000 }], p_rev: rev + 1 }); ok(!r.ok && ['cannot', 'have'].includes(r.reason), '強化石不能整包上架', r)
+    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'stone', n: 10, price: 5000 }], p_rev: rev + 1, p_cur: 'dia' }); ok(!r.ok && r.reason === 'have', '已經有攤位時不能再開一攤', r)
     void spot
 }
 {
     const v = await call(P2, 'stall_view', { p_id: S1 }); const its = v.items || []
     ok(v.ok && its.length === 3 && its[0].n === 100 && its[1].n === 10, '攤位顯示整包數量', v)
-    let r2 = await setSave(P2, mkSave({ gold: 10000, uid: 50 }))
-    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2 }); ok(r.ok && cnt(r.data, 'shard') === 100 && r.data.gold === 5000, '買家買到 100 個破碎精華', r.reason || cnt(r.data, 'shard'))
-    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2 + 1 }); ok(!r.ok && r.reason === 'sold', '同一包不能買兩次', r)
+    let r2 = await setSave(P2, mkSave({ dia: 10000, uid: 50 }))
+    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2, p_cur: 'dia' }); ok(r.ok && cnt(r.data, 'shard') === 100 && r.data.dia === 5000, '買家買到 100 個破碎精華', r.reason || cnt(r.data, 'shard'))
+    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2 + 1, p_cur: 'dia' }); ok(!r.ok && r.reason === 'sold', '同一包不能買兩次', r)
     const m = (await db.query(`select body, items from public.mails where user_id = $1 and kind = 'stall' order by id desc limit 1`, [P])).rows[0]
-    ok(m && m.body.includes('×100') && m.items[0].k === 'gold', '賣家收到成交信（含數量）', m)
+    ok(m && m.body.includes('×100') && m.items[0].k === 'dia' && m.items[0].n === 4750, '賣家收到成交信（含數量）', m)
     // 買家背包放不下：不成交
     const full = Array(C.bag).fill(null).map((_, i) => ({ u: 500 + i, k: W[0] }))
-    r2 = await setSave(P2, mkSave({ gold: 100000, uid: 900, bag: full }))
-    r = await call(P2, 'stall_buy', { p_item: its[1].id, p_price: 30000, p_rev: r2 }); ok(!r.ok && r.reason === 'full' && (await sv(P2)).data.gold === 100000, '背包放不下整包：不成交、不扣金幣', r)
+    r2 = await setSave(P2, mkSave({ dia: 100000, uid: 900, bag: full }))
+    r = await call(P2, 'stall_buy', { p_item: its[1].id, p_price: 30000, p_rev: r2, p_cur: 'dia' }); ok(!r.ok && r.reason === 'full' && (await sv(P2)).data.dia === 100000, '背包放不下整包：不成交、不扣鑽石', r)
     // 收攤：沒賣的整包寄回
     r = await call(P, 'stall_close', { p_id: S1 }).catch(() => null)
     if (!r || r._err) r = await db.query(`select public._stall_shut($1, 'owner', null) x`, [S1]).then((x) => x.rows[0].x)
     const back = (await db.query(`select items from public.mails where user_id = $1 and kind = 'stall' order by id desc limit 1`, [P])).rows[0]
     ok(back && back.items.some((x) => x.k === 'bstone' && x.n === 10 && !('u' in x)) && back.items.some((x) => x.k === 'shard' && x.n === 50), '收攤：沒賣掉的整包原數量寄回', back)
 }
-{ const e = (await db.query(`select m, dim, v from public.econ_daily where m in ('stall_stack', 'stall_stack_gold') order by m`)).rows; ok(e.length === 2 && e[0].dim === 'shard', '市集成交寫進每日彙總（stall_stack|shard）', e) }
+{ const e = (await db.query(`select m, dim, v from public.econ_daily where m in ('stall_stack', 'stall_stack_dia') order by m`)).rows; ok(e.length === 2 && e[0].dim === 'shard', '市集成交寫進每日彙總（stall_stack|shard）', e) }
 
 // ── 5. GM 信件
 await setOn('off')
