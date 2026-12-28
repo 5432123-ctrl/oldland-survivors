@@ -38,16 +38,16 @@ const coin = async (d) => +(await one(`select public._at(v -> 'dg' -> 'goblin' -
     ok(s.ok && s.sum.gold === 0 && !(s.sum.job && s.sum.job.xp > 0), '1: 開場立刻結算：金幣與一般怪經驗都是 0', s.sum)
     ok(await gold(A) === g0, '1: 存檔金幣不變')
     // 正常 5 分鐘：最多算到經過時間＋15 秒
-    const B = await mk('normal01'); const c0 = await coin(0)
+    const B = await mk('normal01')
     const r2 = await start(B); await back('runs', r2.run, 300)
     const s2 = await settle(B, r2.run, { t: 9999, gold: 999999 })
     const cap = await capOf(315)
     ok(s2.ok && Math.abs(s2.sum.gold - cap) <= cap * 0.02, `1: 5 分鐘場次的金幣上限（${s2.sum.gold} ≈ ${cap}）`, s2.sum)
     ok(await flags(B, 'gold_cap') >= 1, '1: 超過上限照舊記 gold_cap')
-    // 正常金額（上限 30% 以內）不記任何異常
+    // 正常金額（上限的一半）不記任何異常
     const C = await mk('normal02'); const r3 = await start(C); await back('runs', r3.run, 400)
-    const s3 = await settle(C, r3.run, { t: 400, gold: Math.floor(c0 * 200) })
-    ok(s3.ok && s3.sum.gold === Math.floor(c0 * 200) && await flags(C, 'gold_hi') === 0 && await flags(C, 'gold_cap') === 0, '1: 一般金額全額入帳、不記異常', s3.sum)
+    const nC = Math.floor(await capOf(400) / 2), s3 = await settle(C, r3.run, { t: 400, gold: nC })
+    ok(s3.ok && s3.sum.gold === nC && await flags(C, 'gold_hi') === 0 && await flags(C, 'gold_cap') === 0, '1: 一般金額全額入帳、不記異常', s3.sum)
     // 貼著上限：全額入帳，只記 gold_hi
     const D = await mk('normal03'); const r4 = await start(D); await back('runs', r4.run, 400)
     const capD = await capOf(400), s4 = await settle(D, r4.run, { t: 400, gold: Math.floor(capD * 0.9) })

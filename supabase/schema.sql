@@ -17170,6 +17170,7 @@ declare
     s    numeric;
     vr   numeric;
 begin
+    if p_el < 3 then return 0; end if; -- 開場 3 秒內還來不及打倒怪再撿到金幣
     if jsonb_typeof(gp) is distinct from 'object' or jsonb_typeof(p_dg -> 'gv') is distinct from 'array' or jsonb_typeof(p_dg -> 'ew') is distinct from 'array' then
         return floor(public._at(p_dg -> 'coin', p_diff) * (100 * least(1, p_el / 300) + 2.0 * t));
     end if;
