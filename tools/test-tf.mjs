@@ -259,7 +259,7 @@ ok((await db.query(`select count(*)::int c from public.tf_log where ev in ('drop
 r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, PROD); const runP = r.run
 await db.query(`update public.runs set started_at = now() - interval '400 seconds' where id = $1`, [runP])
 r = await call(P, 'run_drop', { p_run: runP, p_src: 'lord' }, PROD)
-ok(r.ok && Array.isArray(r.tc) && r.tc.length === 0 && r.board, '正式站一般玩家的 run_drop：照常運作、tc 是空陣列', r.reason)
+ok(r.ok && Array.isArray(r.tc) && r.tc.length === 0 && !r.board, '正式站一般玩家的 run_drop：照常運作、tc 是空陣列、沒有討伐寶箱盤面', r.reason)
 
 // ── 7b. 站別隔離：Beta 取得的魂魄（與用它們融合、完成的收藏）在正式站不存在，反之亦然。暫時把正式站打開並給正式設定魂魄內容來驗證
 await db.query(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'tf'`)

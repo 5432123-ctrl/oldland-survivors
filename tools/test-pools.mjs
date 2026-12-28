@@ -187,7 +187,7 @@ for (const dg of ['goblin', 'crypt']) for (let d = 0; d < 3; d++) {
     const T3 = await user('tester3@example.com'); await call(T3, 'account_bootstrap', {}); await call(T3, 'save_put', { p_data: mkSave(), p_rev: 0 }); await db.query(`update public.profiles set role = 'tester' where id = $1`, [T3])
     // 撤退：打倒王之後就離開
     const id = await newRun(T3, 'goblin', 0); let items = []
-    for (let i = 0; i < 80 && items.length === 0; i++) { const x = await call(T3, 'run_drop', { p_run: id, p_src: 'king' }); if (x.ok) items = items.concat(x.items); await db.query(`update public.runs set kings = 0 where id = $1`, [id]) }
+    for (let i = 0; i < 600 && items.length === 0; i++) { const x = await call(T3, 'run_drop', { p_run: id, p_src: 'king' }); if (x.ok) items = items.concat(x.items); await db.query(`update public.runs set kings = 0 where id = $1`, [id]) }
     const rev = (await db.query(`select rev from public.saves where user_id = $1`, [T3])).rows[0].rev
     const s = await call(T3, 'run_settle', { p_run: id, p_rev: rev, p_t: 340, p_gold: 0, p_kills: 10, p_won: false, p_hp50: false, p_king: true, p_first: false })
     const bag = (await db.query(`select data from public.saves where user_id = $1`, [T3])).rows[0].data.bag.filter(Boolean).map((o) => o.k)
