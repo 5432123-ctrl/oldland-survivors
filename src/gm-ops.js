@@ -15,6 +15,7 @@ const GROUPS = [
     ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['voice', '聊天・語音']]],
     ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
+    ['events2', '活動', [['act', '每週活躍'], ['vwheel', '村莊小瑪莉']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
 ]
 const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
@@ -32,6 +33,15 @@ const dur = (s) => { s = +s || 0; const h = Math.floor(s / 3600), m = Math.floor
 const noFn = (e) => /PGRST202|could not find the function|404/i.test(String((e && (e.code || '')) + ' ' + (e && e.message)))
 const errMsg = (e) => (noFn(e) ? '伺服器還沒有這項功能（資料庫尚未套用營運管理中心更新）' : '載入失敗：' + (e && e.message))
 
+// 每週活躍與村莊小瑪莉的查詢（正式開服優化）：程式在 src/gm-act.js，點開才下載（和這支同一個目錄、同一個 ?v=）
+const ACT_SRC = ((document.currentScript && document.currentScript.src) || 'src/gm-ops.js').replace(/gm-ops\.js/, 'gm-act.js')
+function actShow(body, tab, X) {
+    if (window.OL_GMACT) return window.OL_GMACT.render(body, tab, X)
+    const hold = X.add(body, 'div', 'hint', '載入中…'), sc = document.createElement('script'); sc.src = ACT_SRC
+    sc.onload = () => { if (hold.isConnected) { hold.remove(); window.OL_GMACT.render(body, tab, X) } }; sc.onerror = () => { sc.remove(); hold.textContent = '載入失敗，請再點一次分頁。' }
+    document.head.appendChild(sc)
+}
+
 function shell(body, X) {
     const { add } = X, S = X.st
     const tab = X.tab, g = groupOf(tab)
@@ -39,6 +49,7 @@ function shell(body, X) {
     for (const [gk, gt, subs] of GROUPS) { const b = add(nav, 'button', 'gmtab' + (g[0] === gk ? ' on' : ''), gt); b.onclick = () => X.go(subs[0][0], true) }
     if (g[2].length > 1) { const sub = add(body, 'div', 'gmsub'); for (const [k, t] of g[2]) { const b = add(sub, 'button', 'gmtab' + (tab === k ? ' on' : ''), t); b.onclick = () => X.go(k, true) } }
     if (MINE[tab]) return render(body, tab, X)
+    if (tab === 'act' || tab === 'vwheel') return actShow(body, tab, X)
     if (GMX[tab]) { if (window.OL_GMX) return window.OL_GMX.render(body, tab, X); return void add(body, 'div', 'hint', '載入中…') }
     if (X.legacy && X.legacy[tab]) return X.legacy[tab](body)
     add(body, 'div', 'gmnote warn', '這個分頁只在遊戲內的「營運管理」提供（需要遊戲畫面的郵件附件、版本與重啟狀態）。獨立管理入口可以查看玩家、事件、經濟、市場、BUG、緊急狀態與紀錄。')

@@ -422,6 +422,7 @@ function render(body, tab, X) {
             if (!rows.length) { add(box, 'div', 'hint', '這個範圍還沒有紀錄（v1.0.5 上線之後才開始統計）'); return }
             const GI = { pickup: '副本拾取', clear: '通關／首通獎勵', autosell: '背包滿自動販售', shop_sell: '賣給商人', mail: '郵件', client: '其他（用戶端回報，已受上限限制）' }, GO = { enhance: '強化', shop_buy: '商店購買', potion: '治癒藥水', client: '其他（商店、洗點等）' }
             Object.assign(GI, { stall: '擺攤成交所得（玩家間轉移）', supply: '測試補給', gm_stall: 'GM 供應攤' }); Object.assign(GO, { stall_buy: '擺攤購買（玩家間轉移）', gm_stall: 'GM 供應攤購買（全額回收）', jobreset: '回溯沙漏' })
+            GI.vwheel = '村莊小瑪莉獎金'; GO.vwheel = '村莊小瑪莉投入'
             // 統一口徑（伺服器 _econ_kind；經濟健康檢查用同一份）：faucet 產出、sink 回收、xfer 玩家間轉移（不算產出也不算回收）、gm GM 發放、test 測試資源
             const KN = { faucet: '產出（系統給玩家）', sink: '回收（離開經濟）', xfer: '玩家間轉移（不算產出／回收）', gm: 'GM 發放（郵件，另計）', test: '測試資源（另計）', other: '其他' }, kd = E.kinds || {}
             const kindOf = (m) => kd[m] || (m === 'stall_fee' || m === 'wheel_in:gold' ? 'sink' : m.startsWith('gold_in:') ? 'faucet' : m.startsWith('gold_out:') ? 'sink' : 'other')
