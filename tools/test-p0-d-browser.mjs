@@ -48,7 +48,7 @@ const free = (p) => new Promise((ok) => { const s = net.createServer(); s.once('
 async function chrome(tag) {
     for (let p = 54431; p <= 54435; p++) {
         if (!(await free(p))) continue
-        try { kids.push(await launch({ port: p, profile: fs.mkdtempSync(path.join(os.tmpdir(), 'olp0d-' + tag + '-')), w: 1280, h: 720 })); return p } catch (_) { }
+        try { kids.push(await launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1', '--disable-background-networking', '--disable-component-update', '--disable-sync'], port: p, profile: fs.mkdtempSync(path.join(os.tmpdir(), 'olp0d-' + tag + '-')), w: 1280, h: 720 })); return p } catch (_) { }
     }
     throw new Error('Chrome 開不起來（54431～54435 都不能用）')
 }
@@ -142,7 +142,7 @@ try {
         await evaluate(B, `(window.__game.STALL.map.get(${sid}).fn(), 1)`); await until(B, `document.querySelectorAll('#stallBody [data-sv]').length === 2`); await tap(B, '#stallBody [data-sv]'); await tap(B, '#stallBody [data-sdo="arm"]'); const cf = await txt(B, '#stallBody .sconf')
         await shot(B, `${tag}-2-購買確認`); ok(/◆ 1,500 鑽石/.test(cf), '購買確認寫清楚是鑽石', cf)
         await tap(B, '#stallBody [data-sdo="buy"]'); ok(await until(B, 'window.__game.save.dia === 2500'), '買家扣 1,500 鑽石'); const b1 = await sv(ub); ok(b1.data.gold === 5000 && b1.data.bag.some((o) => o && o.k === G3 && o.e === 7), '裝備進背包、金幣不動')
-        await tap(B, '#btnStallClose'); const m = (await SQL(`select items, kind from public.mails where user_id = '${ua}'`))[0]; ok(m && m.items[0].k === 'dia' && m.items[0].n === 1425, '攤主收到 1,425 鑽石的信（手續費 75）', m)
+        await until(B, '!window.__game.STALL.busy'); await tap(B, '#btnStallClose'); ok(await until(B, `document.querySelector('#stall').classList.contains('hidden')`), '關掉攤位視窗'); const m = (await SQL(`select items, kind from public.mails where user_id = '${ua}'`))[0]; ok(m && m.items[0].k === 'dia' && m.items[0].n === 1425, '攤主收到 1,425 鑽石的信（手續費 75）', m)
         // ── 即時交易：B 從勇者資訊向 A 提出
         await at(B, 1010, 930); await at(A, 960, 930); if (mob) DROP_HINT = true // 手機這一輪：提示全部丟掉，只靠輪詢也要走得完
         ok(await until(B, `[...window.__game.NET.others.values()].some((o) => o.name === '賣家阿明' && Math.hypot(o.x - 960, o.y - 930) < 60)`, 30000), '兩個視窗在村莊看得到彼此')

@@ -32,8 +32,8 @@ const PROFILE = path.join(os.tmpdir(), 'oldland-cdp-profile')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // 啟動無頭 Chrome；回傳子行程（detached 時呼叫端不用管它）
-export async function launch({ port = PORT, profile = PROFILE, w = 1280, h = 720, detached = false } = {}) {
-    const p = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${w},${h}`, '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], detached ? { detached: true, stdio: 'ignore' } : { stdio: 'ignore' })
+export async function launch({ port = PORT, profile = PROFILE, w = 1280, h = 720, detached = false, args = [] } = {}) { // args：額外的 Chrome 參數
+    const p = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${w},${h}`, '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...args, 'about:blank'], detached ? { detached: true, stdio: 'ignore' } : { stdio: 'ignore' })
     if (detached) p.unref()
     for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${port}/json/version`); return p } catch (_) { await sleep(250) } }
     throw new Error('chrome did not start')

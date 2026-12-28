@@ -33,9 +33,11 @@ const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR')
 const qj = async (sql) => JSON.parse((await q(`select coalesce(json_agg(t), '[]')::text from (${sql}) t`)) || '[]')
 // PostgreSQL 10 的觸發器語法是 execute procedure（Supabase 的 15+ 兩種都接受）
 const S = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/execute function public\.(\w+)\(\)/g, 'execute procedure public.$1()')
+    .replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`) // PostgreSQL 10：回傳 void 的 SQL 函式不能以 select 結尾
 const L = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')
 await q(`create extension if not exists pgcrypto;
 create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select public.digest($1, 'sha256') $$; -- PostgreSQL 10 沒有 sha256()（11 起內建）
+create function pg_catalog.hashtextextended(text, bigint) returns bigint language sql immutable as $$ select ('x' || substr(md5($1 || $2), 1, 16))::bit(64)::bigint $$; -- PostgreSQL 10 沒有這個（11 起內建），只用來當鎖的編號
 create role anon nologin; create role authenticated nologin; create role service_role nologin;
 revoke create on schema public from public; -- 跟 PostgreSQL 15 以後與 Supabase 一樣：PUBLIC 不能在 public 建立物件
 revoke execute on all functions in schema public from public; grant execute on all functions in schema public to anon, authenticated, service_role; -- 本機的 pgcrypto 裝在 public：比照 Supabase 不開放給 PUBLIC（營運數據接口的權限檢查要求 public 裡沒有對 PUBLIC 開放、能直接呼叫的函式）
