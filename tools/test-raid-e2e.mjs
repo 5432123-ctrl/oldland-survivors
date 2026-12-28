@@ -8,6 +8,7 @@
 //     ④ 獎勵結算：兩人都 raid_end win → 伺服器判定通關、兩人各自拿到結算；⑤ 效能：每個封包的簽章＋驗證時間。
 // 加 --live：兩個用戶端改走遊戲真正的公開中繼（獨立的測試頻道），量延遲與掉包。
 // 沒有涵蓋：實體手機、真正的遊戲畫面與操作、真實的戰鬥引擎（這裡是最小替身）——要兩台裝置實測。
+import { raidSrc } from './raid-src.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { performance } from 'node:perf_hooks'
@@ -55,7 +56,7 @@ function client(name) {
 }
 
 // ── 用戶端：真正的 src/raid.js，引擎用最小替身
-const SRC = fs.readFileSync(new URL('../src/raid.js', import.meta.url), 'utf8')
+const SRC = raidSrc()
 const blob = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === 'length' ? 0 : k === Symbol.iterator ? function* () {} : blob()), apply: () => blob(), set: () => true })
 function makeClient(rm, net) {
     const G = { p: { x: 0, y: 0, dir: 4, hp: 100, maxHp: 100, lvl: 10, atkT: 0, moving: false, dead: false }, enemies: [], fx: [], shots: [], projs: [], gems: [], dmgs: [], dg: {}, boss: null, t: 0 }

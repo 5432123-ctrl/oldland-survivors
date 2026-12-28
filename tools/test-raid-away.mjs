@@ -6,6 +6,7 @@
 //       ③ 安全時間（開場集結）缺席 6 秒 → 不倒地；④ 自己網路斷線（收不到也送不出）缺席 5 秒 → 倒地；⑤ 暫離 60 秒內仍算在隊伍人數裡、隊伍列顯示「暫離」；
 //       ⑥ 主控端自己切到背景 → 隊員接手，主控端回來讓位並倒地。
 // 沒有涵蓋：真正的遊戲畫面與戰鬥引擎、實體手機的背景行為——要兩台裝置實測。
+import { raidSrc } from './raid-src.mjs'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { boot } from './pg-mock.mjs'
@@ -44,7 +45,7 @@ function netOf(name) {
     me.pub = (t, s) => { if (!me.online) return false; for (const c of bus.values()) if (c !== me && c.online && !c.deaf) for (const f of c.subs) if (f.endsWith('/#') ? t.startsWith(f.slice(0, -1)) : t === f) c.onmsg(t, Buffer.from(s)); return true }
     bus.set(name, me); return me
 }
-const SRC = fs.readFileSync(process.env.RAID_SRC || new URL('../src/raid.js', import.meta.url), 'utf8') // RAID_SRC：拿另一份 raid.js 做對照（例如拿掉修正的版本）
+const SRC = raidSrc(process.env.RAID_SRC) // RAID_SRC：拿另一份 raid.js 做對照（例如拿掉修正的版本）
 const blob = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === 'length' ? 0 : k === Symbol.iterator ? function* () {} : blob()), apply: () => blob(), set: () => true })
 function makeClient(rm, net) {
     const G = { p: { x: 0, y: 0, dir: 4, hp: 1e9, maxHp: 1e9, lvl: 10, atkT: 0, moving: false, dead: false }, enemies: [], fx: [], shots: [], projs: [], gems: [], dmgs: [], telegraphs: [], pending: [], corpses: [], items: [], dg: {}, boss: null, t: 0 }

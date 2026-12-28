@@ -23041,6 +23041,7 @@ async function raidEndRpc(args) { // 結算：先把待上傳的進度送出；�
     } catch (x) { console.warn('raid_end', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
 if (window.OLRaid) RAID = window.OLRaid({
+    srv: null, // 只有團本伺服器（tools/raidsrv/engine.mjs）會換成服務的接口；瀏覽器裡一律是 null
     $, clamp, rnd, hash, fmtTime, dirOf, nfOf, drawSpr, sprOf, heroG, want, img, show, banner, tone, sfx, playBgm, addNum, sprFx, tgAdd, hurtPlayer, spawnEnemy, dropAdd, rareSfx, calcStats, updateSlots,
     rollChoices, cardEl, cardApply, loadSet, need, raidGo, icoPos, tgHitAt, etOf: (k) => ET[k],
     nfBegin, raidSoul, soulPick: raidSoulPick, soulPub, soulMateSet, soulMateTick, soulMateDraw, soulWhy: (w) => TF_WHY[w] || TF_WHY.net, // 團本帶魂魄（2026-12-24 Beta）
@@ -23238,4 +23239,10 @@ if (window.OL_ARENA && window.OL_PVP) try {
 } catch (e) { console.warn('pvp', e); PVP = null }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
 if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, nbp: { on: () => NBP.on && !!NBP.st, got: nbpGot, open: openNbp }, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
+// 團本伺服器（tools/raidsrv/engine.mjs）在沒有畫面的環境執行同一份戰鬥引擎時，從這裡拿到需要的入口；一般瀏覽器沒有 OL_HEADLESS，不會執行
+if (window.OL_HEADLESS) window.OL_HEADLESS({
+    newGame, update, dash, dirOf, nfBegin, calcStats, joy, joyR, LOWP, FORMS, CLASSES, RAID,
+    load(d, soul) { for (const k in save) delete save[k]; Object.assign(save, saveDef(), d); fixGear(); TFS.on = !!soul; TFS.un = new Set(soul || []) }, // 開戰時的存檔快照與已收服的魂魄（收藏的永久能力）
+    get G() { return G }, set state(v) { state = v }
+})
 })()

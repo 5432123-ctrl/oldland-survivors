@@ -2540,7 +2540,7 @@ declare
         'econ_snap'];
     keep text[] := array[
         'profiles', 'role_grants', 'chat_bans', 'voice_bans', 'voice_ids', 'voice_reports', 'chat_keys', 'bug_reports', 'bug_shots', 'banned_words',
-        'game_config', 'config_log', 'audit_log', 'mail_batches', 'restarts', 'ops_backups', 'ops_events', 'ops_keys', 'pvp_keys', 'wb_keys', 'enh_items',
+        'game_config', 'config_log', 'audit_log', 'mail_batches', 'restarts', 'ops_backups', 'ops_events', 'ops_keys', 'pvp_keys', 'wb_keys', 'raid_keys', 'enh_items',
         'seen_day', 'cbt_roster', 'cbt_rec']; -- cbt_rec：個人封測冒險紀錄的最終版（T-FIN），刪檔後玩家仍然看得到
     al text[];
 begin
@@ -9256,6 +9256,19 @@ alter table public.raid_members add column if not exists pay boolean not null de
 alter table public.raid_members add column if not exists rw text;
 alter table public.raid_members add column if not exists rwc numeric;
 -- @raidnorw-cols-end
+-- @p0-raidsrv-cols-begin
+-- 團本伺服器主持（P0-15；規則見檔尾「團本伺服器主持」）。
+--   srv ＝ 這一場由團本伺服器主持（開戰的那一刻決定，之後不變）：只接受服務寫入的結果，隊員回報的勝負與傷害都不算
+--   srv_at ＝ 服務最後一次說「這一場還在進行」的時間；srv_res ＝ 服務寫入的結果全文（只給 GM 查）
+--   sk ＝ 這位隊員的個人金鑰原料（輸入與戰況的簽章；給用戶端的是它和操作權世代的雜湊，換裝置登入後舊的失效）
+--   snap ＝ 開戰時的存檔快照（裝備、技能、魂魄收藏…；服務用它計算傷害，開戰後換裝備不影響這一場）；結束後清空
+alter table public.raid_rooms add column if not exists srv boolean not null default false;
+alter table public.raid_rooms add column if not exists srv_at timestamptz;
+alter table public.raid_rooms add column if not exists srv_res jsonb;
+alter table public.raid_members add column if not exists sk text;
+alter table public.raid_members add column if not exists snap jsonb;
+create index if not exists raid_rooms_srv on public.raid_rooms (env, started_at) where state = 'run' and srv;
+-- @p0-raidsrv-cols-end
 create table if not exists public.raid_week (
     user_id uuid not null,
     env     text not null,
@@ -9408,16 +9421,19 @@ begin
         end if;
     else
         lim := coalesce((c -> 'boss' -> r.boss ->> 'limit')::integer, 480);
-        if r.started_at < now() - make_interval(secs => lim + 180) then
+        -- 團本伺服器主持的場次：服務超過 120 秒沒有回報就結束（失敗，不扣次數）；服務還在回報的多留一點時間讓它寫入結果
+        if (case when r.srv then coalesce(r.srv_at, r.started_at) < now() - interval '120 seconds' or r.started_at < now() - make_interval(secs => lim + 480)
+                else r.started_at < now() - make_interval(secs => lim + 180) end) then
             update public.raid_members set live = false where room = p_room and live;
             update public.raid_rooms set state = 'done', result = coalesce(result, 'fail'), ended_at = coalesce(ended_at, now()) where id = p_room;
+            if r.srv then update public.raid_members set sk = null, snap = null where room = p_room; end if;
         end if;
     end if;
 end $$;
 -- 給隊員看的房間內容
 create or replace function public._raid_view(p_room uuid, p_uid uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select jsonb_build_object('id', r.id, 'boss', r.boss, 'code', r.code, 'pub', r.pub, 'auto', r.auto, 'state', r.state, 'result', r.result,
+    select jsonb_build_object('id', r.id, 'boss', r.boss, 'code', r.code, 'pub', r.pub, 'auto', r.auto, 'state', r.state, 'result', r.result, 'srv', r.srv,
         'key', case when r.state = 'run' then r.key end, -- v1.18.3：頻道金鑰只在開戰後給（開戰時重新產生，大廳階段離開或被踢的人拿不到）
         'lead', r.leader = p_uid, 'el', case when r.started_at is not null then round(extract(epoch from (clock_timestamp() - r.started_at))::numeric, 2) end,
         'idle', round(extract(epoch from (clock_timestamp() - (select max(m.joined_at) from public.raid_members m where m.room = r.id and m.live)))::numeric, 1),
@@ -9508,7 +9524,7 @@ begin
         'cfg', jsonb_build_object('free', c -> 'free', 'extra', c -> 'extra', 'price', c -> 'price', 'norw', public._raid_norw(p_uid),
             'boss', (select coalesce(jsonb_object_agg(t.key, jsonb_build_object('min', t.value -> 'min', 'max', t.value -> 'max', 'limit', t.value -> 'limit', 'pq', t.value -> 'pq', 'need', t.value -> 'need', 'bag', t.value -> 'bag')), '{}'::jsonb) from jsonb_each(c -> 'boss') t where public._raid_bon(p_uid, t.key))),
         'unl', (select coalesce(jsonb_object_agg(t.key, public._raid_need(p_uid, t.key)), '{}'::jsonb) from jsonb_each(c -> 'boss') t where public._raid_bon(p_uid, t.key)),
-        'week', public._raid_week(p_uid), 'room', case when rm is not null then public._raid_view(rm, p_uid) end, 'list', ls,
+        'week', public._raid_week(p_uid), 'room', case when rm is not null then public._raid_view(rm, p_uid) || public._raid_sk(rm, p_uid) end, 'list', ls,
         'inv', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'n', i.from_name, 'boss', r.boss) order by i.id), '[]'::jsonb)
             from public.raid_invites i join public.raid_rooms r on r.id = i.room where i.to_uid = p_uid and r.env = env0 and r.state = 'open' and i.created_at > now() - interval '3 minutes'));
 end $$;
@@ -9699,7 +9715,7 @@ create or replace function public._raid_go(rid uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     c   jsonb := public._raid_cfg();
-    r   public.raid_rooms; cnt integer; m record; why text;
+    r   public.raid_rooms; cnt integer; m record; why text; sv text;
 begin
     select * into r from public.raid_rooms where id = rid for update;
     if not found or r.state <> 'open' then return jsonb_build_object('ok', false, 'reason', 'gone'); end if;
@@ -9713,9 +9729,13 @@ begin
             if why is not null then return jsonb_build_object('ok', false, 'reason', why, 'who', m.name); end if;
         end if;
     end loop;
+    -- 團本伺服器主持：這一站開放的話，這一場就由服務主持；服務沒有連線或滿載時不能出發（不會退回隊員主持）
+    sv := public._raid_srv_for(rid, r.env);
+    if sv in ('srv', 'srvfull') then return jsonb_build_object('ok', false, 'reason', sv); end if;
     -- v1.18.3：開戰時換一把新的頻道金鑰（戰鬥封包的簽章用）。只有開戰當下的隊員拿得到；之前在大廳離開或被踢的人手上的舊金鑰無效
     update public.raid_rooms set state = 'run', started_at = now(), touched_at = now(), n = cnt,
-        key = encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex') where id = rid;
+        key = encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex'), srv = (sv = 'on'), srv_at = null, srv_res = null where id = rid;
+    if sv = 'on' then perform public._raid_srv_snap(rid); end if;
     delete from public.raid_invites where room = rid;
     -- v3：獎勵資格在開戰的這一刻決定（伺服器依本週次數、鑽石與玩家自己的選擇），記在隊員紀錄上；結算只照這份紀錄
     update public.raid_members x set rw = y.rw, rwc = case when y.rw = 'paid' then (public._raid_week(x.user_id) ->> 'cost')::numeric end
@@ -9783,6 +9803,14 @@ begin
     b := c -> 'boss' -> r.boss;
     if jsonb_typeof(b) is distinct from 'object' or jsonb_typeof(b -> 'pq') is distinct from 'array' then return jsonb_build_object('ok', false, 'reason', 'off'); end if; -- 設定漏填＝不發
     el := extract(epoch from (now() - r.started_at));
+    if r.srv then -- 團本伺服器主持：勝負、參與判定與統計都是服務寫入的（raid_svc），隊員送來的 p_res／p_act 不使用
+        if r.result is null then
+            if coalesce(r.srv_at, r.started_at) >= now() - interval '120 seconds' then return jsonb_build_object('ok', true, 'wait', true); end if;
+            perform public._raid_sweep(p_room); -- 服務超過 120 秒沒有回報：這一場以失敗結束，不扣次數
+            r.result := 'fail';
+        end if;
+        m.vote := r.result;
+    end if;
     if p_res = 'win' and el < coalesce((b ->> 'tmin')::numeric, 60) and r.result is null then
         perform public._flag(uid, 'raid_early', 2, p_room::text, jsonb_build_object('el', el));
         return jsonb_build_object('ok', false, 'reason', 'early');
@@ -9837,7 +9865,7 @@ begin
     -- 通關：有沒有實際參與。v1.18.5 T-A27：只看「其他」回報通關的隊員，至少 2 人、而且不到一半看到這個人有參與才算掛機
     --   （兩人隊裡一個人的說法不能讓隊友拿不到獎勵；自己那一票不算）
     select count(*) filter (where x.act @> to_jsonb(m.slot::integer)), count(*) into okv, ex from public.raid_members x where x.room = p_room and x.vote = 'win' and x.user_id <> uid;
-    if ex >= 2 and okv * 2 < ex then
+    if (case when r.srv then not coalesce(m.act @> to_jsonb(m.slot::integer), false) else ex >= 2 and okv * 2 < ex end) then -- 伺服器主持的場次：有沒有參與由服務判定
         res := jsonb_build_object('win', true, 'afk', true, 'items', '[]'::jsonb);
         update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
         return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
@@ -17470,7 +17498,124 @@ end $$;
 -- @p0-trade-end
 
 -- @p0-raidsrv-begin
--- （raidsrv 開發線）
+-- ── 團本伺服器主持（正式開服優化 P0-15）：兩隻團隊首領的戰鬥由團本伺服器（tools/raidsrv/raid-server.mjs）計算 ──
+--   * 開關：game_config 'raid'.srv.on = { prod, beta }（off｜tester｜all；沒有設定＝off＝維持隊員主持與投票的舊流程）。tester＝全隊都是測試玩家才使用。
+--     服務上線並驗收之前兩站都預設 off：打開了但沒有服務的話，誰都不能出發（_raid_srv_for 回 'srv'）。
+--   * 開戰（_raid_go）時決定並記在 raid_rooms.srv，這一場不會中途換方式。每位隊員存一份存檔快照（snap）與個人金鑰（sk）。
+--   * 服務用專用金鑰（請求標頭 x-ol-raid-key，只存雜湊於 raid_keys）呼叫 raid_svc；玩家沒有金鑰，也不能讀寫這幾張表。
+--   * 結果只收一次（raid_svc 'end'）：之後隊員各自呼叫 raid_end 領取自己的結果（獎勵、次數、鑽石的規則和原本相同）。
+update public.game_config set v = v || '{"srv":{"on":{"prod":"off","beta":"off"},"stale":15}}'::jsonb where k = 'raid' and not (v ? 'srv');
+create table if not exists public.raid_keys (
+    id         bigint generated always as identity primary key,
+    label      text not null unique check (label ~ '^[A-Za-z0-9_.-]{1,40}$'),
+    hash       bytea not null unique check (length(hash) = 32),
+    env        text not null check (env in ('prod', 'beta')),
+    created_at timestamptz not null default now(),
+    revoked_at timestamptz,
+    last_at    timestamptz,                         -- 服務最後一次連線
+    st         jsonb not null default '{}'::jsonb   -- 服務回報的狀態：{ max 最多幾個房間, n 進行中, v 版本 }
+);
+alter table public.raid_keys enable row level security;
+revoke all on public.raid_keys from public, anon, authenticated;
+
+-- 這一隊的這一場要不要由服務主持：off 不用｜on 用｜srv 要用但服務沒有連線｜srvfull 要用但服務滿了。呼叫前房間已鎖定
+create or replace function public._raid_srv_for(p_room uuid, p_env text) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare c jsonb := public._raid_cfg() -> 'srv'; o text; k public.raid_keys; n integer;
+begin
+    o := coalesce(c -> 'on' ->> p_env, 'off');
+    if o = 'tester' then
+        if exists (select 1 from public.raid_members m left join public.profiles p on p.id = m.user_id where m.room = p_room and m.live and coalesce(p.role, '') not in ('tester', 'gm')) then return 'off'; end if;
+    elsif o <> 'all' then return 'off';
+    end if;
+    select * into k from public.raid_keys x where x.env = p_env and x.revoked_at is null and x.last_at > now() - make_interval(secs => greatest(coalesce((c ->> 'stale')::numeric, 15), 5)) order by x.last_at desc limit 1 for update; -- 鎖住這一列：同時開戰的隊伍一個一個算名額
+    if not found then return 'srv'; end if;
+    select count(*) into n from public.raid_rooms r where r.env = p_env and r.state = 'run' and r.srv;
+    if n >= coalesce((k.st ->> 'max')::integer, 0) then return 'srvfull'; end if;
+    return 'on';
+end $$;
+
+-- 開戰：每位隊員的存檔快照（去掉和戰鬥無關的大欄位）與個人金鑰
+create or replace function public._raid_srv_snap(p_room uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+    update public.raid_members m set soul = null, soul_at = null, act = null, st = null,
+        sk = encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex'),
+        snap = jsonb_build_object('save', coalesce((select s.data - array['bag', 'wh', 'box', 'gift', 'news', 'newsB', 'set', 'q', 'ann', 'dg'] from public.saves s where s.user_id = m.user_id), '{}'::jsonb),
+            'un', case when public._tf_on((select p.role from public.profiles p where p.id = m.user_id)) then public._soul_un(m.user_id) end)
+        where m.room = p_room and m.live;
+end $$;
+-- 個人金鑰：原料＋操作權世代的雜湊。換裝置登入（世代改變）之後，前一個裝置手上的立刻失效
+create or replace function public._raid_sk_of(p_sk text, p_uid uuid) returns text
+language sql stable security definer set search_path = '' as $$
+    select encode(sha256(convert_to(p_sk || ':' || public._seat_gen(p_uid), 'UTF8')), 'hex')
+$$;
+create or replace function public._raid_sk(p_room uuid, p_uid uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select jsonb_build_object('sk', public._raid_sk_of(m.sk, m.user_id)) from public.raid_members m join public.raid_rooms r on r.id = m.room
+        where m.room = p_room and m.user_id = p_uid and m.live and r.state = 'run' and r.srv and m.sk is not null), '{}'::jsonb)
+$$;
+
+-- 團本伺服器的接口（HTTPS＋專用金鑰；玩家沒有金鑰）。
+--   poll { have: [進行中的房間], max, n, v }：回報還活著；回傳 fresh＝還沒接手的房間（名單、快照、金鑰），live＝進行中房間的變動（離開、入體的魂魄、操作權換人、已經結束）
+--   end  { id, res: win｜fail, why, t, act: [有參與的位置], st: 統計 }：寫入結果，只收一次（重送回傳第一次的結果）
+create or replace function public.raid_svc(p_what text, p_arg jsonb default '{}'::jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    h text; k public.raid_keys; c jsonb := public._raid_cfg(); r public.raid_rooms; b jsonb; id0 uuid; ids uuid[]; el numeric; mx integer; v_res text; v_act jsonb; v_st jsonb;
+begin
+    begin h := (nullif(current_setting('request.headers', true), '')::jsonb) ->> 'x-ol-raid-key'; exception when others then h := null; end;
+    if h is null or h !~ '^olr_[A-Za-z0-9_-]{43}$' then perform set_config('response.status', '401', true); return jsonb_build_object('ok', false, 'reason', 'key'); end if;
+    select * into k from public.raid_keys where hash = sha256(convert_to(h, 'UTF8')) and revoked_at is null;
+    if not found then perform set_config('response.status', '401', true); return jsonb_build_object('ok', false, 'reason', 'key'); end if;
+    if p_arg is null or jsonb_typeof(p_arg) <> 'object' or length(p_arg::text) > 20000 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    -- 站別由金鑰決定（不採信請求內容）
+    if p_what = 'poll' then
+        mx := least(greatest(coalesce(case when jsonb_typeof(p_arg -> 'max') = 'number' then floor((p_arg ->> 'max')::numeric) end, 0), 0), 500)::integer;
+        select coalesce(array_agg(x::uuid), '{}') into ids from (select x from jsonb_array_elements_text(case when jsonb_typeof(p_arg -> 'have') = 'array' then p_arg -> 'have' else '[]'::jsonb end) t(x) where x ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' limit 500) y;
+        if k.last_at is null or k.last_at < now() - interval '3 seconds' or (k.st ->> 'max')::integer is distinct from mx then
+            update public.raid_keys set last_at = now(), st = jsonb_build_object('max', mx, 'n', coalesce(array_length(ids, 1), 0), 'v', left(p_arg ->> 'v', 20)) where id = k.id;
+        end if;
+        update public.raid_rooms x set srv_at = now() where x.id = any (ids) and x.env = k.env and x.srv and x.state = 'run' and (x.srv_at is null or x.srv_at < now() - interval '5 seconds');
+        return jsonb_build_object('ok', true,
+            'fresh', coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'key', q.key, 'boss', q.boss, 'n', q.n, 'el', round(extract(epoch from (clock_timestamp() - q.started_at))::numeric, 2),
+                    'limit', coalesce((c -> 'boss' -> q.boss ->> 'limit')::integer, 480), 'grace', coalesce((c -> 'boss' -> q.boss ->> 'grace')::integer, 60),
+                    'mem', (select jsonb_agg(jsonb_build_object('s', m.slot, 'n', m.name, 'c', m.cls, 'sk', public._raid_sk_of(m.sk, m.user_id), 'save', m.snap -> 'save', 'un', m.snap -> 'un', 'soul', m.soul, 'left', m.left_at is not null) order by m.slot)
+                        from public.raid_members m where m.room = q.id and m.snap is not null)) order by q.started_at)
+                from (select * from public.raid_rooms x where x.env = k.env and x.srv and x.state = 'run' and x.key is not null and not (x.id = any (ids)) order by x.started_at limit 6) q), '[]'::jsonb),
+            'live', coalesce((select jsonb_object_agg(x.id, case when x.state <> 'run' then jsonb_build_object('over', true) else jsonb_build_object('mem',
+                    (select jsonb_agg(jsonb_build_object('s', m.slot, 'sk', public._raid_sk_of(m.sk, m.user_id), 'soul', m.soul, 'left', m.left_at is not null) order by m.slot) from public.raid_members m where m.room = x.id and m.sk is not null)) end)
+                from public.raid_rooms x where x.id = any (ids) and x.env = k.env and x.srv), '{}'::jsonb));
+    elsif p_what = 'end' then
+        begin id0 := (p_arg ->> 'id')::uuid; exception when others then id0 := null; end;
+        select * into r from public.raid_rooms where id = id0 and env = k.env and srv for update;
+        if not found then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
+        if r.result is not null then return jsonb_build_object('ok', true, 'dup', true, 'res', r.result); end if;
+        if r.state <> 'run' then return jsonb_build_object('ok', false, 'reason', 'state'); end if;
+        v_res := p_arg ->> 'res'; v_act := p_arg -> 'act'; v_st := p_arg -> 'st';
+        if v_res is null or v_res not in ('win', 'fail') or jsonb_typeof(v_act) is distinct from 'array' or jsonb_typeof(v_st) is distinct from 'object' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+        b := c -> 'boss' -> r.boss; el := extract(epoch from (now() - r.started_at));
+        if v_res = 'win' and el < coalesce((b ->> 'tmin')::numeric, 60) then return jsonb_build_object('ok', false, 'reason', 'early'); end if; -- 最短通關時間照舊
+        select coalesce(jsonb_agg(distinct t.n), '[]'::jsonb) into v_act from (select case when jsonb_typeof(x) = 'number' then floor((x #>> '{}')::numeric)::integer end as n from jsonb_array_elements(v_act) e(x)) t where t.n between 0 and 7;
+        update public.raid_members m set vote = v_res, voted_at = now(), act = v_act, st = public._raid_st(jsonb_build_array(v_st || jsonb_build_object('me', m.slot, 'srv', 1)), case when jsonb_typeof(p_arg -> 't') = 'number' then least(greatest((p_arg ->> 't')::numeric, 0), 99999)::integer end), sk = null, snap = null where m.room = r.id and m.left_at is null;
+        update public.raid_members m set sk = null, snap = null where m.room = r.id;
+        update public.raid_rooms set result = v_res, state = 'done', ended_at = now(), srv_at = now(), first_win = case when v_res = 'win' then now() end,
+            srv_res = jsonb_build_object('res', v_res, 'why', left(p_arg ->> 'why', 40), 't', p_arg -> 't', 'act', v_act, 'st', v_st, 'key', k.label) where id = r.id;
+        if v_res = 'win' and el < coalesce((c -> 'log' ->> 'fast')::numeric, 150) then
+            perform public._sec_event('raid_fast', null, '團本通關快得不合理', jsonb_build_object('msg', '團本 ' || r.boss || ' 開戰 ' || round(el) || ' 秒就通關（伺服器主持）', 'room', r.id, 'boss', r.boss, 'el', round(el), 'n', r.n), 2);
+        end if;
+        return jsonb_build_object('ok', true, 'res', v_res);
+    end if;
+    return jsonb_build_object('ok', false, 'reason', 'what');
+end $$;
+revoke execute on function public._raid_srv_for(uuid, text), public._raid_srv_snap(uuid), public._raid_sk_of(text, uuid), public._raid_sk(uuid, uuid), public.raid_svc(text, jsonb) from public, anon, authenticated;
+grant execute on function public.raid_svc(text, jsonb) to anon; -- 服務用 publishable key 呼叫；真正的身分是請求標頭裡的專用金鑰
+do $$
+begin
+    if has_function_privilege('authenticated', 'public.raid_svc(text, jsonb)', 'execute') or not has_function_privilege('anon', 'public.raid_svc(text, jsonb)', 'execute') then raise exception 'raid_svc 的權限不對（只能 anon）'; end if;
+    if has_table_privilege('anon', 'public.raid_keys', 'select') or has_table_privilege('authenticated', 'public.raid_keys', 'select') then raise exception 'raid_keys 開放給了用戶端角色'; end if;
+    if has_column_privilege('authenticated', 'public.raid_members', 'sk', 'select') or has_column_privilege('anon', 'public.raid_members', 'snap', 'select') then raise exception 'raid_members 開放給了用戶端角色'; end if;
+end $$;
 -- @p0-raidsrv-end
 
 -- @p0-retain-begin

@@ -110,7 +110,7 @@ const enh = async (U, e, ch, fn = 'enhance_item', x = {}) => { const d = (await 
 for (const f of ['_bc_new()', '_bc_q(integer)', '_bc_enh(integer, boolean)', '_bc_add(uuid, text, text, jsonb)']) ok((await q1(`select has_function_privilege('authenticated', 'public.${f}', 'execute') or has_function_privilege('anon', 'public.${f}', 'execute') x`)).x === false, `${f} 不開放給玩家`)
 
 // ── 7. 顯示文字（執行 src/game.js 的 bcParts）
-const G = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8').replace(/\r/g, ''), RJ = fs.readFileSync(new URL('../src/raid.js', import.meta.url), 'utf8')
+const G = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8').replace(/\r/g, ''), RJ = fs.readFileSync(new URL('../src/raidsim.js', import.meta.url), 'utf8')
 {
     const code = G.slice(G.indexOf('const BC_SRC = '), G.indexOf('function bcNodes('))
     const bosses = Object.fromEntries([['gobking', '王座討伐戰'], ['lichlord', '永夜聖所']].map(([k, t]) => [k, { title: t, name: (RJ.match(new RegExp(`name: '([^']+)', title: '${t}'`)) || [])[1] }]))
