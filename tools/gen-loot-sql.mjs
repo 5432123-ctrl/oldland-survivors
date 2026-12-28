@@ -36,6 +36,9 @@ function jobNodes() {
     return out
 }
 L.CFG.job.nodes = jobNodes()
+// 二轉技能樹的版本（job.tv）：樹改版時用戶端會把舊配點全部退回一次，伺服器 _job_guard 只在版本真的換了的那一次放行（平常退點只能由 job_reset 做）
+L.CFG.job.tv = Object.fromEntries(Object.entries(globalThis.OL_JOBADV.T).map(([k, t]) => [k, t.tv ?? (t.adv && t.adv.tv)]).filter((x) => x[1] != null))
+if (Object.keys(L.CFG.job.tv).length !== Object.keys(globalThis.OL_JOBADV.T).length) throw new Error('二轉技能樹缺少版本 tv')
 // 二轉（job.adv）：job.base = { 二轉職業: 一轉職業 } 兩份設定都有（只用來判斷裝備穿戴）；
 //   測試中（job.advTest）時，adv 與二轉的節點表只寫進測試設定（--beta）——正式設定沒有，伺服器就不承認一般玩家的二轉
 const ADV = L.CFG.job.adv || {}, ADV_TEST = !!L.CFG.job.advTest

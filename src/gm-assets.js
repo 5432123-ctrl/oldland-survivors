@@ -10,7 +10,7 @@ const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '
 const LOC = { eq: '穿戴中', bag: '背包', box: '暫存箱', wh: '倉庫', mail: '未領郵件', run: '未結算場次' }
 const KIND = { dup_uid: '裝備識別碼重複', uid_ahead: '識別碼超過帳號計數', unknown_item: '不明道具', locked_q: '持有尚未開放的品質', enh_bad: '強化等級不合理', stack_bad: '堆疊數量不合理', no_origin: '裝備沒有取得紀錄',
     gear_count: '高品質裝備偏多', wh_over: '倉庫超過容量', gold_high: '金幣持有偏高', dia_mismatch: '鑽石與取得紀錄不符', dia_src: '存檔帶入鑽石', fast_clear: '通關時間過短', job_fast: 'JOB 經驗成長過快', lucky: '掉寶運氣偏高',
-    gold_cap: '結算金幣超過上限（已裁切）', kills_cap: '結算擊殺數超過上限（已裁切）', drop_reject: '掉落判定被伺服器拒絕', dup_settle: '重複結算（已擋下）', save_fix: '存檔多出道具（已移除）',
+    gold_cap: '結算金幣超過上限（已裁切）', kills_cap: '結算擊殺數超過上限（已裁切）', drop_reject: '掉落判定被伺服器拒絕', dup_settle: '重複結算（已擋下）', save_fix: '存檔的金幣或道具和伺服器不一致（已改回伺服器的）', gold_hi: '撿取金幣接近上限（只記錄）', pot_short: '喝掉的藥水超過帳號持有（只記錄）',
     stall_price: '擺攤高價成交', stall_cheap: '擺攤低價轉讓高價值裝備', stall_pair: '同一對買賣家當日多次成交' }
 const SEV = ['', '低', '中', '高'], FST = { open: '待處理', watch: '觀察中', ok: '確認正常', all: '全部' }
 const CST = { draft: '草稿', frozen: '已凍結', done: '已回收', void: '已作廢' }, IST = { listed: '列入', frozen: '凍結中', recalled: '已回收', missing: '執行時已不在', returned: '已返還', void: '已作廢' }
@@ -461,7 +461,7 @@ function render(body, tab, X) {
             const by = (pre) => { const o = {}; for (const r of rows) if (r[3].startsWith(pre)) o[r[3].slice(pre.length)] = (o[r[3].slice(pre.length)] || 0) + +r[5]; return o }
             const days = [...new Set(rows.map((r) => r[0]))].sort().reverse(), dsum = (d, pre) => rows.reduce((s, r) => s + (r[0] === d && r[3].startsWith(pre) ? +r[5] : 0), 0)
             if (!rows.length) { add(box, 'div', 'hint', '這個範圍還沒有紀錄（v1.0.5 上線之後才開始統計）'); return }
-            const GI = { pickup: '副本拾取', clear: '通關／首通獎勵', autosell: '背包滿自動販售', shop_sell: '賣給商人', mail: '郵件', client: '其他（用戶端回報，已受上限限制）' }, GO = { enhance: '強化', shop_buy: '商店購買', potion: '治癒藥水', client: '其他（商店、洗點等）' }
+            const GI = { pickup: '副本拾取', clear: '通關／首通獎勵', autosell: '背包滿自動販售', shop_sell: '賣給商人', mail: '郵件', item_use: '使用金幣袋', client: '其他（用戶端回報，已受上限限制）' }, GO = { enhance: '強化', shop_buy: '商店購買', potion: '治癒藥水', job_reset: '洗點', client: '其他（商店、洗點等）' }
             Object.assign(GI, { stall: '擺攤成交所得（玩家間轉移）', supply: '測試補給', gm_stall: 'GM 供應攤' }); Object.assign(GO, { stall_buy: '擺攤購買（玩家間轉移）', gm_stall: 'GM 供應攤購買（全額回收）', jobreset: '回溯沙漏' })
             GI.vwheel = '村莊小瑪莉獎金'; GO.vwheel = '村莊小瑪莉投入'
             // 統一口徑（伺服器 _econ_kind；經濟健康檢查用同一份）：faucet 產出、sink 回收、xfer 玩家間轉移（不算產出也不算回收）、gm GM 發放、test 測試資源

@@ -171,7 +171,7 @@ ok(C0.on.prod === 'off' && C0.on.beta === 'all' && C0.cost[0] === 20 && C0.cost[
     ok(!r.ok && r.reason === 'norun' && (await runRow(run)).revives === 1, '結算之後不能再復活', r)
     const c = await call(T, 'submit_clear', { p_dungeon: 'forge', p_diff: 0, p_secs: 400, p_cls: 'knight' }, BETA)
     const cr = await q1(`select rv, secs from public.clear_records where user_id = $1 and dungeon = 'forge'`, [T])
-    ok(c.ok && cr && cr.rv === 1 && cr.secs === 400, '最快通關：clear_records.rv = 1（取最近一場的伺服器紀錄，用戶端無法指定）', cr)
+    ok(c.ok && cr && cr.rv === 1 && cr.secs >= 400 && cr.secs <= 460 && cr.secs === s.sum.cs, '最快通關：clear_records.rv = 1（取最近一場的伺服器紀錄，用戶端無法指定）', cr)
     // 沒有復活的場次：0
     const P = await mk('player', 0), pr = await start(P, PROD)
     const s2 = await call(P, 'run_settle', { p_run: pr, p_rev: (await sv(P)).rev, p_t: 60, p_gold: 0, p_kills: 1, p_won: false, p_hp50: false, p_king: false, p_first: false, p_end: 'dead' }, PROD)

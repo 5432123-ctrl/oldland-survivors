@@ -101,10 +101,10 @@ lines.push('', tbl(['排名', '玩家', 'JOB', '金幣', ''], gs.slice(0, 10).ma
 // 流量
 // 口徑同伺服器 public._econ_kind：產出＝遊戲系統新增的金幣；回收＝離開經濟的金幣（含擺攤租金、交易手續費、GM 供應攤全額）；
 // 玩家間成交是轉移（不算產出或回收）；GM 發放與測試補給另列，不算進產出合計。
-const SRC = [['副本拾取', 'gold_in:pickup'], ['通關＋首通獎勵', 'gold_in:clear'], ['出售裝備（班洛）', 'gold_in:shop_sell'], ['用戶端使用道具（金幣袋＝小瑪莉獎勵）', 'gold_in:client']]
+const SRC = [['副本拾取', 'gold_in:pickup'], ['通關＋首通獎勵', 'gold_in:clear'], ['出售裝備（班洛）', 'gold_in:shop_sell'], ['用戶端使用道具（金幣袋＝小瑪莉獎勵）', 'gold_in:client'], ['使用金幣袋（伺服器，正式開服起）', 'gold_in:item_use']]
 const GMT = [['GM 發放（信件／補償）', 'gold_in:mail'], ['測試補給', 'gold_in:supply']]
 const XFR = [['市集購買（買方付出）', 'gold_out:stall_buy'], ['市集賣方實收（領信時入帳）', 'gold_in:stall']]
-const SNK = [['藥水購買', 'gold_out:potion'], ['強化', 'gold_out:enhance'], ['小瑪莉付費轉動（金幣）', 'wheel_in:gold'], ['商店購買裝備／道具', 'gold_out:shop_buy'], ['擺攤租金', 'gold_out:stall_rent'], ['市集手續費', 'stall_fee'], ['GM 供應攤（全額回收）', 'gold_out:gm_stall'], ['祝福強化石合成（v1.9.0）', 'gold_out:bless_craft'], ['其他（用戶端扣除）', 'gold_out:client']]
+const SNK = [['藥水購買', 'gold_out:potion'], ['強化', 'gold_out:enhance'], ['小瑪莉付費轉動（金幣）', 'wheel_in:gold'], ['商店購買裝備／道具', 'gold_out:shop_buy'], ['擺攤租金', 'gold_out:stall_rent'], ['市集手續費', 'stall_fee'], ['GM 供應攤（全額回收）', 'gold_out:gm_stall'], ['祝福強化石合成（v1.9.0）', 'gold_out:bless_craft'], ['洗點（正式開服起）', 'gold_out:job_reset'], ['其他（用戶端扣除）', 'gold_out:client']]
 const flow = (list, day) => list.map(([n, m]) => [n, eSum(m, null, day)])
 lines.push('', '金幣產出與回收（經濟紀錄，台灣日期；玩家間成交、GM 發放、測試補給不算在產出／回收合計，另列在表格下方）：', '')
 const fhead = ['項目', ...days, '合計']

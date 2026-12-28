@@ -39,8 +39,8 @@ ok(roles[G].role === 'gm' && roles[T].role === 'tester' && roles[P].name === '�
 ok((await one(`select v from public.game_config where k = 'epoch'`)).v === 1 && (await one(`select v from public.game_config where k = 'loot_strict'`)).v === 'tester', '世代 = 1、嚴格模式只對測試玩家（不影響一般玩家）')
 ok(!!(await one(`select v from public.game_config where k = 'loot'`)).v.job.nodes, 'loot.sql：掉落表與 JOB 參數都已寫入')
 let s = await save(P)
-ok(s.data.gold === 1234 + 60 && !JSON.stringify(s.data).includes('nb_sword') && !JSON.stringify(s.data).includes('nb_head') && JSON.stringify(s.data).includes('nb_box') && !JSON.stringify(s.data).includes('"potion"'),
-    '一次性整理：初心者裝備移除、補給箱保留、紅色藥水每瓶換 20 金幣', { gold: s.data.gold })
+ok(s.data.gold === 1234 + 60 + 120 && !JSON.stringify(s.data).includes('nb_sword') && !JSON.stringify(s.data).includes('nb_head') && JSON.stringify(s.data).includes('nb_box') && !JSON.stringify(s.data).includes('"potion"'),
+    '一次性整理：初心者裝備移除、補給箱保留、紅色藥水每瓶換 20 金幣、舊的王國強化（2 級）退 120 金幣', { gold: s.data.gold })
 ok(+(await one(`select count(*)::int as n from public.save_backups where user_id = $1 and reason in ('nb_gear', 'potion')`, [P])).n >= 1, '整理前先備份了玩家的存檔')
 ok(s.data.job.knight.lv === 4 && s.data.wins === 3, '其他進度（JOB、勝場）不受影響')
 

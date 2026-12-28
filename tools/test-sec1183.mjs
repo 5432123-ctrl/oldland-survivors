@@ -37,9 +37,9 @@ const mk = async (email, name) => {
         const s = await getSave(A)
         const forged = { ...s.data, bag: Array(C.bag).fill(0).map(() => ({ k: 'stone', n: 1 })), box: Array(60).fill(0).map(() => ({ k: 'stone', n: 1 })) }
         const r = await call(A, 'save_put', { p_data: forged, p_rev: s.rev })
-        ok(r.ok === false && r.keep === true, '1: 裝備放不回去的存檔要拒收')
+        ok(r.ok && r.fixed && r.data.bag.some((o) => o && o.u === 10) && await owned(A, 'stone') === 0, '1: 用多出來的道具塞滿背包：多的拿掉、裝備放回（P0-14 起不必拒收）', r)
     }
-    ok((await mails(A)).length === 0, '1: 拒收的存檔不能寄出強化材料')
+    ok((await mails(A)).length === 0, '1: 沒有寄出強化材料（都還在存檔裡）')
     ok(await owned(A, 'bstone') === 50 && await owned(A, 'shard') === 300, '1: 祝福強化石／破碎精華總數不變')
 }
 // ── 2. 寫入的存檔：放不回去的寄信，總數守恆 ──
@@ -51,7 +51,7 @@ const mk = async (email, name) => {
     const forged = { ...s.data, bag: Array(C.bag).fill(0).map(() => ({ k: 'stone', n: 1 })), box: Array(60).fill(0).map(() => ({ k: 'stone', n: 1 })) }
     const r = await call(B, 'save_put', { p_data: forged, p_rev: s.rev })
     ok(r.ok === true, '2: 沒有裝備問題的存檔照常寫入')
-    ok((await mails(B)).length > 0, '2: 放不回背包的強化材料要寄信')
+    ok(!(await mails(B)).length && await owned(B, 'stone') === 0, '2: 強化材料放回背包、不必寄信')
     ok(await owned(B, 'bstone') === 50 && await owned(B, 'shard') === 300, `2: 總數守恆（bstone ${await owned(B, 'bstone')} shard ${await owned(B, 'shard')}）`)
     // 再送一次同樣的存檔（新的 rev）：已經寄過的不能再寄
     const s2 = await getSave(B)
@@ -145,7 +145,7 @@ const mk = async (email, name) => {
     await db.query(`update public.runs set started_at = started_at - interval '3000 seconds', sup = sup - interval '3000 seconds' where id = $1`, [r1.run])
     const s = (await getSave(P))
     const st = await call(P, 'run_settle', { p_run: r1.run, p_rev: s.rev, p_t: 7200, p_gold: 10000000, p_kills: 10, p_won: false, p_hp50: false, p_king: false, p_first: false })
-    const cap = Math.floor(C.dg.goblin.coin[0] * (100 + 2 * (400 + 15)))
+    const cap = +(await db.query(`select public._gold_cap(g.v -> 'dg' -> 'goblin' || coalesce(g.v -> 'dg' -> 'goblin' -> 'p2', '{}'::jsonb), 0, 416, 416, 0, 1, g.v) n from public.game_config g where g.k = 'loot'`)).rows[0].n
     const got = (await getSave(P)).data.gold - s.data.gold
     ok(st.ok === true && got <= cap + 1, `6: 舊場次的金幣上限只算到被取代為止（拿到 ${got}，上限 ${cap}）`)
     // 新的一場不受影響

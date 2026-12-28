@@ -27,7 +27,7 @@ const run = (sql) => new Promise((res) => {
 })
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR')) throw new Error(r.err.split('\n').filter((l) => /ERROR|LINE|\^|CONTEXT/.test(l)).join('\n').slice(0, 1500)); return r.out.trim() }
 const qj = async (sql) => JSON.parse((await q(`select coalesce(json_agg(t), '[]')::text from (${sql}) t`)) || '[]')
-const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ') // PostgreSQL 10：觸發器要寫 execute procedure
+const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ').replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`) // PostgreSQL 10：觸發器要寫 execute procedure；回傳 void 的 SQL 函式不能以 select 結尾
 const S = fix10((OLD || PATCH) ? execSync(`git show ${OLD || PATCH}:supabase/schema.sql`, { encoding: 'utf8', maxBuffer: 1 << 26 }) : fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'))
 const L = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')
 // PostgreSQL 10 沒有內建 sha256()／gen_random_uuid()：pgcrypto 放在獨立 schema（放 public 會被 schema.sql 的「對 PUBLIC 開放的函式」檢查擋下），再補兩個 pg_catalog 包裝
@@ -228,7 +228,7 @@ else if (PATCH) {
 {
     console.log('\n[8] 伺服器移走的裝備不會被放回')
     const W = Object.keys(C.items).find((k) => C.items[k].sell && C.items[k].w === 1 && C.items[k].q >= 2)
-    const u = await user({ bag: bagOf([it(1, W, 14), { k: 'stone', n: 200 }, it(2, G2a), it(3, G2b)]), gold: 1e7, uid: 4 })
+    const u = await user({ bag: bagOf([it(1, W, 14), { u: 4, k: 'stone', n: 200 }, it(2, G2a), it(3, G2b)]), gold: 1e7, uid: 4 })
     let s = await get(u)
     let e = await rpc(u, 'enhance_item', { p_uid: 1, p_rev: s.rev }) // +14 → 1%，幾乎一定失敗
     for (let i = 0; i < 5 && e.ok && e.success; i++) { s = await get(u); e = await rpc(u, 'enhance_item', { p_uid: 1, p_rev: s.rev }) }
@@ -239,7 +239,7 @@ else if (PATCH) {
     s = await get(u)
     const r = await rpc(u, 'save_put', { p_data: s.data, p_rev: s.rev })
     const after = await get(u)
-    ok(e.ok && !e.success && wh.ok && sold.ok && r.ok && !r.fixed && gear(after.data).length === 0 && (after.data.wh || []).some((o) => o && o.u === 2), '強化失敗、存倉庫、賣出後正常存檔：不放回、不記異常', { e: e.ok && e.success, wh: wh.ok || wh, sold: sold.ok || sold, r, g: gear(after.data) })
+    ok(e.ok && !e.success && wh.ok && sold.ok && r.ok && !r.fixed && !gear(after.data).some((x) => /^[123]:/.test(x)) && (after.data.wh || []).some((o) => o && o.u === 2), '強化失敗、存倉庫、賣出後正常存檔：不放回、不記異常', { e: e.ok && e.success, wh: wh.ok || wh, sold: sold.ok || sold, r, g: gear(after.data) })
 }
 
 // ── 9. 風險 10：結算獎勵與郵件領取後被舊背包覆蓋
@@ -294,7 +294,9 @@ else if (PATCH) {
     const s = await get(u)
     const r = await rpc(u, 'save_put', { p_data: { ...s.data, gold: 5 }, p_rev: s.rev })
     const after = await get(u)
-    expect(r.ok && !r.fixed && uids(after.data).join() === '1,1,2', '照原樣存檔：不刪、不記異常', { r, u: uids(after.data) })
+    // P0-14：金幣變少也不接受（以雲端為準）；採用後照原樣再存一次就不再修正
+    const r2 = await rpc(u, 'save_put', { p_data: after.data, p_rev: after.rev })
+    expect(r.ok && after.data.gold === s.data.gold && r2.ok && !r2.fixed && uids(after.data).join() === '1,1,2' && !(await anoms(u)).length, '照原樣存檔：重複識別碼的裝備不刪、不記裝備異常；金幣以雲端為準', { r, r2, u: uids(after.data) })
 }
 
 // ── 11c. 2026-12-11 事件的形態：v1.13.0 以前的舊版用戶端（不認得 41 件新裝備，讀檔時丟掉）送出存檔

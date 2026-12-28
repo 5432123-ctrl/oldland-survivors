@@ -26,6 +26,8 @@ const mk = async (name, guest = true) => {
 const back = (t, id, s) => db.query(`update public.${t} set started_at = now() - make_interval(secs => $2) where id = $1`, [id, s])
 const start = (u, d = 0) => call(u, 'run_start', { p_dungeon: 'goblin', p_diff: d, p_cls: 'knight' })
 const settle = async (u, run, o) => call(u, 'run_settle', { p_run: run, p_rev: await rev(u), p_t: o.t, p_gold: o.gold, p_kills: o.kills ?? 0, p_won: !!o.won, p_hp50: false, p_king: false, p_first: false, p_end: o.end || 'retreat' })
+// P0-16：金幣上限由出怪與掉落規則推算（schema.sql 的 _gold_cap；公式本身由 test-p0-b-gold.mjs 驗證）
+const capOf = async (secs, d = 0) => +(await one(`select public._gold_cap((c -> 'dg' -> 'goblin') || (c -> 'dg' -> 'goblin' -> 'p2'), $1, $2, $2, 0, 1, c) n from (select public._cfg() c) z`, [d, secs])).n
 const coin = async (d) => +(await one(`select public._at(v -> 'dg' -> 'goblin' -> 'coin', $1) c from public.game_config where k = 'loot'`, [d])).c
 
 // ── 1. 結算金幣與經驗依實際經過時間 ──
@@ -35,25 +37,25 @@ const coin = async (d) => +(await one(`select public._at(v -> 'dg' -> 'goblin' -
     const s = await settle(A, r.run, { t: 15, gold: 999999, kills: 999999 })
     ok(s.ok && s.sum.gold === 0 && !(s.sum.job && s.sum.job.xp > 0), '1: 開場立刻結算：金幣與一般怪經驗都是 0', s.sum)
     ok(await gold(A) === g0, '1: 存檔金幣不變')
-    // 正常 5 分鐘：上限和修正前的公式相同（coin × (100 + 2 × (經過 + 15))）
-    const B = await mk('normal01'); const c0 = await coin(0)
+    // 正常 5 分鐘：最多算到經過時間＋15 秒
+    const B = await mk('normal01')
     const r2 = await start(B); await back('runs', r2.run, 300)
     const s2 = await settle(B, r2.run, { t: 9999, gold: 999999 })
-    const cap = Math.floor(c0 * (100 + 2 * 315))
-    ok(s2.ok && Math.abs(s2.sum.gold - cap) <= c0 * 2, `1: 5 分鐘場次的金幣上限不變（${s2.sum.gold} ≈ ${cap}）`, s2.sum)
+    const cap = await capOf(315)
+    ok(s2.ok && Math.abs(s2.sum.gold - cap) <= cap * 0.02, `1: 5 分鐘場次的金幣上限（${s2.sum.gold} ≈ ${cap}）`, s2.sum)
     ok(await flags(B, 'gold_cap') >= 1, '1: 超過上限照舊記 gold_cap')
-    // 正常金額（上限 30% 以內）不記任何異常
+    // 正常金額（上限的一半）不記任何異常
     const C = await mk('normal02'); const r3 = await start(C); await back('runs', r3.run, 400)
-    const s3 = await settle(C, r3.run, { t: 400, gold: Math.floor(c0 * 200) })
-    ok(s3.ok && s3.sum.gold === Math.floor(c0 * 200) && await flags(C, 'gold_hi') === 0 && await flags(C, 'gold_cap') === 0, '1: 一般金額全額入帳、不記異常', s3.sum)
-    // 貼著上限（≥ 60%）：全額入帳，只記 gold_hi
+    const nC = Math.floor(await capOf(400) / 2), s3 = await settle(C, r3.run, { t: 400, gold: nC })
+    ok(s3.ok && s3.sum.gold === nC && await flags(C, 'gold_hi') === 0 && await flags(C, 'gold_cap') === 0, '1: 一般金額全額入帳、不記異常', s3.sum)
+    // 貼著上限：全額入帳，只記 gold_hi
     const D = await mk('normal03'); const r4 = await start(D); await back('runs', r4.run, 400)
-    const capD = Math.floor(c0 * (100 + 2 * 415)), s4 = await settle(D, r4.run, { t: 400, gold: Math.floor(capD * 0.9) })
+    const capD = await capOf(400), s4 = await settle(D, r4.run, { t: 400, gold: Math.floor(capD * 0.9) })
     ok(s4.ok && s4.sum.gold === Math.floor(capD * 0.9) && await flags(D, 'gold_hi') === 1, '1: 貼著上限：照發，記 gold_hi', { sum: s4.sum, f: await flags(D, 'gold_hi') })
     // 兩分鐘的場次：寬限只有經過時間的一成
     const E = await mk('short01'); const r5 = await start(E); await back('runs', r5.run, 120)
     const s5 = await settle(E, r5.run, { t: 200, gold: 999999 })
-    ok(s5.ok && s5.sum.secs <= 132 && s5.sum.gold <= Math.floor(c0 * (40 + 2 * 132)) + 1, '1: 2 分鐘場次：時間最多算到 132 秒', s5.sum)
+    ok(s5.ok && s5.sum.secs <= 132 && s5.sum.gold <= await capOf(133), '1: 2 分鐘場次：時間最多算到 132 秒', s5.sum)
 }
 // ── 2. 開場次數上限 ──
 {

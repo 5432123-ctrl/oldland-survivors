@@ -88,7 +88,7 @@ await set({ stop: [] }); { const s0 = await sv(P); r = await call(P, 'run_claim'
 await unlim()
 // 已經打倒終局王才被停止 → 照通關
 r = await start(Q); const w1 = r.run; await back(w1, 900); await db.query(`update public.runs set lords = 1, lord_at = now() where id = $1`, [w1])
-await set({ stop: ['dungeon'] }); ok((await settle(Q, w1, { won: true, t: 850 })).reason === 'ops' && (await call(Q, 'run_respin', { p_run: w1, p_rev: await rev(Q), p_pay: 'gold' })).stop === true, '緊急停止副本出征：結算與付費轉盤都停')
+await set({ stop: ['dungeon'] }); ok((await settle(Q, w1, { won: true, t: 850 })).reason === 'ops' && (await call(Q, 'run_respin', { p_run: w1, p_rev: await rev(Q), p_pay: 'gold' })).ok === false, '緊急停止副本出征：結算停下；付費轉盤已取消（一律拒絕）')
 await set({ stop: [] }); r = await settle(Q, w1, { won: true, t: 850 }); ok(r.ok && r.sum.won && r.sum.clear > 0 && (await run(w1)).outcome === 'win', '停止前已經打倒終局王：恢復後照通關結算', r)
 
 // ── 5. 團本、世界 BOSS、競技場：停止期間獎勵保留在伺服器

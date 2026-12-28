@@ -230,13 +230,13 @@ await setOn('all')
     const s0 = (await sv(P)).data, d1 = { ...s0, bag: s0.bag.map((o) => (o && (o.k === 'shard' || o.k === 'bstone') ? null : o)) }
     r = await call(P, 'save_put', { p_data: d1, p_rev: rev }); ok(r.ok && r.fixed && cnt(r.data, 'shard') === 37 && cnt(r.data, 'bstone') === 5, '舊版用戶端存檔弄丟精華／祝福石：伺服器放回去', r)
     rev = r.rev
-    // 背包與暫存箱全滿：放不下的寄一封不會過期的信
+    // 背包與暫存箱全滿、精華被換成多出來的強化石（P0-14 起全部道具以雲端為準）：多的拿掉、精華放回，不必寄信
     const full = { ...r.data, bag: bagOf(Array.from({ length: C.bag }, (_, i) => ({ u: 1000 + i, k: 'stone', n: 1 }))), box: Array.from({ length: C.box || 60 }, (_, i) => ({ u: 2000 + i, k: 'stone', n: 1 })) }
     await setSave(P, { ...r.data, bag: bagOf([{ u: 1, k: W[2], e: 9 }, { u: 3, k: 'shard', n: 37 }, ...Array.from({ length: C.bag - 2 }, (_, i) => ({ u: 1000 + i, k: 'stone', n: 1 }))]), box: full.box }); rev = (await sv(P)).rev
     const s1 = (await sv(P)).data, d2 = { ...s1, bag: s1.bag.map((o) => (o && o.k === 'shard' ? { u: 3999, k: 'stone', n: 1 } : o)) }
     r = await call(P, 'save_put', { p_data: d2, p_rev: rev })
     const m = (await db.query(`select items, expires_at from public.mails where user_id = $1 and sender = '鐵匠葛倫' order by id desc limit 1`, [P])).rows[0]
-    ok(r.ok && cnt(r.data, 'shard') === 0 && m && m.items[0].k === 'shard' && m.items[0].n === 37 && !m.expires_at, '背包與暫存箱都滿：精華寄信保管（不過期）', [r.ok, m])
+    ok(r.ok && r.fixed && cnt(r.data, 'shard') === 37 && cnt(r.data, 'stone') === cnt(s1, 'stone') && !m, '背包與暫存箱都滿：精華照樣放回、多出來的強化石拿掉', [r.ok, m])
     // 舊版用戶端的一般強化（enhance_item）：照新規則，爆裝留下精華
     let got = null
     for (let i = 0; i < 40 && !got; i++) {
