@@ -22,7 +22,7 @@ for (const dg in DF) {
 }
 const num = (re, v, m) => { const x = src.match(re); ok(!!x && x.slice(1).map(Number).join() === v.join(), m, x && x[0]) }
 num(/ps \+ ([0-9.]+) \* F\.cdrop/, [GP.p], '一般怪掉金幣的機率')
-num(/i < \(e\.d\.boss \? (\d+) : (\d+)\); i\+\+\) dropAdd\(\{ type: 'coin'[^\n]*?v: (\d+) \* F\.coin/, [GP.bc, GP.ec, GP.cv], '王與精英的金幣枚數、每枚基本值')
+num(/i < \(e\.d\.boss \? (\d+) : (\d+)\); i\+\+\) dropCoin\([^\n]*?, (\d+) \* F\.coin\)/, [GP.bc, GP.ec, GP.cv], '王與精英的金幣枚數、每枚基本值')
 num(/Math\.ceil\((\d+) \* G\.df\.coin \* G\.st\.greed/, [GP.ch], '戰地寶箱的金幣')
 // 固定事件：把 EVENTS 的內容用計數的替身跑一遍（每種隨機事件都跑，取最多的）
 const slice = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); return src.slice(i, j + b.length) }
