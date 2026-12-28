@@ -23038,6 +23038,7 @@ async function raidEndRpc(args) { // 結算：先把待上傳的進度送出；�
     } catch (x) { console.warn('raid_end', x); return { ok: false, reason: noFn(x) ? 'old' : 'net' } }
 }
 if (window.OLRaid) RAID = window.OLRaid({
+    srv: null, // 只有團本伺服器（tools/raidsrv/engine.mjs）會換成服務的接口；瀏覽器裡一律是 null
     $, clamp, rnd, hash, fmtTime, dirOf, nfOf, drawSpr, sprOf, heroG, want, img, show, banner, tone, sfx, playBgm, addNum, sprFx, tgAdd, hurtPlayer, spawnEnemy, dropAdd, rareSfx, calcStats, updateSlots,
     rollChoices, cardEl, cardApply, loadSet, need, raidGo, icoPos, tgHitAt, etOf: (k) => ET[k],
     nfBegin, raidSoul, soulPick: raidSoulPick, soulPub, soulMateSet, soulMateTick, soulMateDraw, soulWhy: (w) => TF_WHY[w] || TF_WHY.net, // 團本帶魂魄（2026-12-24 Beta）

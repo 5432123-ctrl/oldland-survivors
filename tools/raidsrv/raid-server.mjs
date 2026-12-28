@@ -94,11 +94,12 @@ for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { // 正常停�
     for (let i = 0; i < 30 && W.some((x) => !x.bye); i++) await sleep(100); net.close(); process.exit(0)
 })
 log('團本伺服器啟動', ENV, SID, '房間上限', MAX, '執行緒', NW, HZ + 'Hz')
-let cpu = process.cpuUsage(), cpuAt = Date.now()
+let cpu = process.cpuUsage(), cpuAt = Date.now(), hotOn = false
 for (let n = 0; ; n++) {
     await sleep(1000); if (closing) continue
     if (!ROOMS) {
-        const j = await svc('poll', { have: [...rooms.keys()], max: online ? MAX : 0, v: VER }) // 中繼斷線時不接新的隊伍
+        const hot = W.every((o) => o.stat && o.stat.busy > 0.85); if (hot !== hotOn) { hotOn = hot; log(hot ? 'ALERT 處理器忙不過來：暫停接新的隊伍' : 'ALERT 已恢復：可以接新的隊伍') }
+        const j = await svc('poll', { have: [...rooms.keys()], max: online && !hot ? MAX : 0, v: VER }) // 中繼斷線或處理器忙不過來時不接新的隊伍（隊伍會看到「已滿」）
         if (j) {
             for (const r of j.fresh || []) if (!rooms.has(r.id)) { if (r.el > LATE) lost(r.id, { id: r.id }, 'late'); else start(r) }
             for (const id in j.live || {}) { const R = rooms.get(id), v = j.live[id]; if (!R || R.w < 0) continue; if (v.over) { if (!R.ok && !R.end) { R.ok = true; W[R.w].w.postMessage({ k: 'close', id }) } } else if (v.mem) { const h = JSON.stringify(v.mem); if (h !== R.mh) { R.mh = h; W[R.w].w.postMessage({ k: 'mem', id, mem: v.mem }) } } }
