@@ -69,6 +69,7 @@ window.OLRaid = function (E) {
     const { BOSSES, BOSS_ORDER } = window.OL_RAIDSIM
     const WHY = {
         off: '討伐團目前沒有開放。', bad: '操作有誤，請再試一次。', busy: '你的隊伍正在戰鬥中。', gone: '這支隊伍已經解散或已經出發了。', full: '這支隊伍已經滿了。',
+        srv: '戰場伺服器暫時沒有回應，請稍後再出發。', srvfull: '目前進行中的討伐已滿，請稍後再出發。',
         few: '至少要 2 位隊員才能出發。', unready: '還有隊員沒有準備好。', quota: '本週的討伐次數已經用完了。', dia: '鑽石不夠支付追加討伐。',
         nouser: '找不到這位勇者（名稱要完全相同，而且對方要能參加討伐團）。', limit: '邀請太頻繁了，稍後再試。', rslock: '伺服器即將重啟，暫時不能出發。',
         restart: '伺服器已經更新，請重新整理頁面。', ops: '討伐團維護中，暫時不能使用。', banned: '帳號已被停權。', net: '連不上伺服器，請再試一次。',
@@ -652,7 +653,10 @@ window.OLRaid = function (E) {
         }
         B.wasDead = !!p.dead; B.hp0 = p.hp
         B.hist.push([B.t, p.x, p.y]); if (B.hist.length > 150) B.hist.splice(0, 60)
-        if (B.S && performance.now() - B.lastS > 3000 && B.tipT <= 0 && !B.S.res) tip('和戰場伺服器的連線中斷，正在重新連線…', 1.5)
+        const gap = performance.now() - (B.lastS || (B.lastS = performance.now()))
+        if (gap > 3000 && B.tipT <= 0 && !(B.S && B.S.res)) tip(B.S ? '和戰場伺服器的連線中斷，正在重新連線…' : '正在連接戰場伺服器…', 1.5)
+        if (gap > 130000 && !B.lostT) { B.lostT = 1; B.res = 'fail'; settle() } // 服務超過兩分鐘沒有回來：向資料庫確認這一場的結果
+        if (B.lostT && B.result && !B.shown) showResult()
     }
     // 中繼訊息
     function msg(sub, bytes) {
@@ -1150,7 +1154,7 @@ window.OLRaid = function (E) {
         }
     }
     async function settle() {
-        const my = B, S = B.S, act = actives(S)
+        const my = B, S = B.S || SIM.simNew(), act = actives(S)
         // 結算紀錄：這個用戶端看到的戰鬥統計（伺服器只存下來給 GM 分析，不影響判定與獎勵）
         act.push({ ...SIM.stat(S), me: B.me, d: Math.round(B.dc || 0), lv: E.G.p.lvl })
         let r = null
@@ -1175,7 +1179,7 @@ window.OLRaid = function (E) {
         if (my.result.week && R.st) R.st.week = my.result.week
     }
     function showResult() {
-        const G = E.G, r = B.result, S = B.S, D = B.D; B.shown = true
+        const G = E.G, r = B.result, S = B.S || SIM.simNew(), D = B.D; B.shown = true
         E.show('#raidCards', false); E.show('#raidMenu', false); B.cards = null
         let tot = 0; for (const s of B.slots) tot += (S.pl[s] && S.pl[s].dd) || 0
         const rows = B.slots.map((s) => { const q = S.pl[s] || { dd: 0, mp: 0 }, nm = (B.mem[s] || {}).n || ''; return `<div class="rrow${s === B.me ? ' me' : ''}"><span>${esc(nm || '隊友')}${s === B.me ? '（你）' : ''}</span>${s !== B.me && nm && E.frBtn ? E.frBtn(nm) : ''}<b>輸出 ${tot > 0 ? Math.round(q.dd / tot * 100) : 0}%・合作 ${Math.floor(q.mp)} 次</b></div>` }).join('')
@@ -1183,9 +1187,10 @@ window.OLRaid = function (E) {
         $('#overStats').innerHTML = `<div><span>團隊討伐</span><b>${D.name}・${D.title}</b></div><div><span>戰鬥時間</span><b>${E.fmtTime(Math.max(0, (S.te || B.t) - (S.pz || 0)))}</b></div><div><span>到達階段</span><b>${D.phName[S.ph] || ''}</b></div>${rows}`
         let h = ''
         if (r.err) h += `<div class="hint">${esc(r.err === 'net' ? '連不上伺服器，沒有取得結算結果。如果隊伍已經討伐成功，回到城鎮後會自動補領。' : WHY[r.err] || '這一場沒有結算。')}</div>`
-        else if (!r.win) h += '<div class="hint">' + (S.res === 'win' ? '隊友回報的戰果不一致，伺服器判定這一場沒有通過。' : S.why === 'time' ? (D.txt && D.txt.lose) || '沒有在時限內擊敗哥布林王，王進入最終狂暴。' : S.why === 'dead' ? `全隊的倒地額度（${D.deaths} 次）用完了。` : '全隊都倒下了。') + '失敗不會扣本週的討伐次數，整備好再來一次。</div>'
+        else if (!r.win && B.lostT) h += '<div class="hint">戰場伺服器中斷，這一場沒有完成：不扣本週次數。</div>'
+        else if (!r.win) h += '<div class="hint">' + (S.res === 'win' && !B.srv ? '隊友回報的戰果不一致，伺服器判定這一場沒有通過。' : S.why === 'time' ? (D.txt && D.txt.lose) || '沒有在時限內擊敗哥布林王，王進入最終狂暴。' : S.why === 'dead' ? `全隊的倒地額度（${D.deaths} 次）用完了。` : '全隊都倒下了。') + '失敗不會扣本週的討伐次數，整備好再來一次。</div>'
         else if (r.norw) h += '<div class="hint rnorwr">本次為無獎勵挑戰。</div>'
-        else if (r.afk) h += '<div class="hint">隊友回報你這一場沒有實際參與戰鬥：沒有獎勵，也沒有扣本週次數。</div>'
+        else if (r.afk) h += `<div class="hint">${B.srv ? '這一場沒有實際參與戰鬥' : '隊友回報你這一場沒有實際參與戰鬥'}：沒有獎勵，也沒有扣本週次數。</div>`
         else if (r.quota) h += '<div class="hint">本週的討伐次數已經用完：這一場沒有獎勵。</div>'
         else if (r.nodia) h += '<div class="hint">鑽石不夠支付這一場追加討伐：沒有獎勵，也沒有扣次數。</div>'
         else {

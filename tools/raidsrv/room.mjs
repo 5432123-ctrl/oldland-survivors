@@ -43,8 +43,8 @@ export class Room {
         const P = this.P.get(s); if (!P || !P.eng || P.left) return { x: 0, y: 0, down: true, on: false, near: false, dc: 0, dv: 0, adc: {}, pick: false }
         const v = P.eng.view(), q = this.now - P.seen; v.on = q < ON_S; v.near = q < NEAR_S; return v
     }
-    // 名單更新（資料庫）：離開的人、入體的魂魄
-    roster(mem) { for (const x of mem) { const P = this.P.get(x.s); if (!P) continue; if (x.left && !P.left) { P.left = true; P.eng = null } if (x.soul && P.eng && !P.eng.nf) P.eng.soul(x.soul, this.B.S.ph > 0) } }
+    // 名單更新（資料庫）：離開的人、入體的魂魄、換裝置登入後的新個人金鑰
+    roster(mem) { for (const x of mem) { const P = this.P.get(x.s); if (!P) continue; if (x.left && !P.left) { P.left = true; P.eng = null } if (x.sk && x.sk !== P.m.sk) { P.m.sk = x.sk; if (P.eng) P.eng.sq = 0 } if (x.soul && P.eng && !P.eng.nf) P.eng.soul(x.soul, this.B.S.ph > 0) } }
     // 收到隊員的封包（r/<代號>/p）。外層＝房間金鑰（隊員才有），裡面的輸入＝個人金鑰（只有本人和服務有）
     msg(bytes) {
         if (this.done || bytes.length > LIM.bytes) return
