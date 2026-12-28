@@ -16,10 +16,12 @@ const SQL = (q) => fetch(`http://localhost:${P.db}/__sql`, { method: 'POST', bod
 const cfg = fs.readFileSync(path.join(ROOT, 'src/config.js'), 'utf8').replace(/supabaseUrl:\s*'[^']*'/, `supabaseUrl: 'http://localhost:${P.db}'`).replace(/supabaseKey:\s*'[^']*'/, "supabaseKey: 'mock'").replace(/mqtt:\s*'[^']*'/, "mqtt: ''")
 async function attach() {
     const t = (await (await fetch(`http://127.0.0.1:${P.a}/json/list`)).json()).find((x) => x.type === 'page'), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
-    let id = 0; const wait = new Map(), c = { errs: [], reqs: [], send: (method, params = {}) => new Promise((r, j) => { const i = ++id; wait.set(i, [r, j]); ws.send(JSON.stringify({ id: i, method, params })) }) }
+    let id = 0; const wait = new Map(), c = { errs: [], reqs: [], ws: [], want: [], send: (method, params = {}) => new Promise((r, j) => { const i = ++id; wait.set(i, [r, j]); ws.send(JSON.stringify({ id: i, method, params })) }) }
     ws.onmessage = (m) => {
         const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { const [r, j] = wait.get(d.id); wait.delete(d.id); return d.error ? j(new Error(d.error.message)) : r(d.result) }
         if (d.method === 'Runtime.exceptionThrown') c.errs.push(((d.params.exceptionDetails.exception || {}).description || d.params.exceptionDetails.text || '').slice(0, 300))
+        if (d.method === 'Network.webSocketCreated') c.ws.push(d.params.url)
+        if (d.method === 'Runtime.consoleAPICalled' && d.params.args[0] && d.params.args[0].value === 'ws-want') c.want.push(d.params.args[1].value)
         if (d.method !== 'Fetch.requestPaused') return
         const e = d.params, u = new URL(e.request.url), s = (m2, p) => c.send(m2, { requestId: e.requestId, ...p }).catch(() => { })
         if (u.port === String(P.db) && e.request.method === 'POST' && /\/rpc\//.test(u.pathname)) c.reqs.push(u.pathname.split('/').pop())
@@ -27,7 +29,10 @@ async function attach() {
         if (!['localhost', '127.0.0.1'].includes(u.hostname)) return s('Fetch.failRequest', { errorReason: 'BlockedByClient' })
         s('Fetch.continueRequest', {})
     }
-    await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await c.send('Page.enable'); await c.send('Runtime.enable'); return c
+    await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await c.send('Page.enable'); await c.send('Runtime.enable'); await c.send('Network.enable')
+    // Fetch 攔截管不到 WebSocket：非本機的一律改連不通的本機埠（mqtt 設成空字串也會退回公共中繼，所以一定要在這裡擋）；頁面想連去哪裡記在主控台（A.want），瀏覽器實際開的連線記在 A.ws
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const W = window.WebSocket; window.WebSocket = class extends W { constructor(u, p) { console.debug('ws-want', String(u)); super(/^wss?:\\/\\/(localhost|127\\.0\\.0\\.1)[:/]/.test(u) ? u : 'ws://127.0.0.1:9/', p) } } }` })
+    return c
 }
 const until = async (c, x, ms = 30000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await evaluate(c, x).catch(() => false)) return true; await sleep(250) } return false }
 const FP = `(d) => JSON.stringify({ g: d.gold | 0, dia: d.dia | 0, bag: (d.bag || []).map((o) => o ? [o.k, o.n || 1, o.u || 0, o.e || 0] : 0), eq: Object.entries(d.eq || {}).filter((x) => x[1]).map(([s, o]) => [s, o.k, o.u || 0, o.e || 0]).sort(), box: (d.box || []).map((o) => [o.k, o.n || 1, o.u || 0]) })`
@@ -106,6 +111,7 @@ try {
     await SQL(`select set_config('request.jwt.sub', '${uid}', false)`); await SQL(`update public.saves set data = jsonb_set(jsonb_set(data, '{gold}', to_jsonb((data ->> 'gold')::int + 200)), '{bag,0}', 'null'::jsonb), rev = rev + 1 where user_id = '${uid}'`)
     const s1 = await sv(); await evaluate(A, `(() => { const g = window.__game, i = g.save.bag.findIndex((o) => o && o.k === 'purse'); if (i >= 0) g.gearAct('b' + i); return 1 })()`); await sleep(3000); d = await same('過期的分頁使用道具後'); ok(d.gold === s1.data.gold && cnt(d, 'purse') === cnt(s1.data, 'purse'), '過期的分頁：沒有生效、換成伺服器的進度', { g: d.gold, s: s1.data.gold })
     f = await flags(); ok(!f.an && !f.fx, '最後：仍然沒有任何存檔修正', f)
+    ok(A.want.length > 0 && A.ws.length >= A.want.length && A.ws.every((x) => /^ws:\/\/127\.0\.0\.1:9\//.test(x)), `隔離：頁面想開 ${A.want.length} 次對外的 WebSocket，全部被擋在本機（沒有連到任何中繼）`, { want: [...new Set(A.want)], ws: [...new Set(A.ws)] })
     ok(!A.errs.length, '整個過程頁面沒有程式錯誤', A.errs.slice(0, 5))
-} catch (e) { fail++; console.log('✗ 例外', String(e.stack || e).slice(0, 900)) } finally { clearTimeout(kill); for (const k of kids) try { k.kill() } catch (_) { } }
+} catch (e) { fail++; console.log('✗ 例外', String(e.stack || e).slice(0, 900)) } finally { clearTimeout(kill); if (A) await Promise.race([A.send('Browser.close').catch(() => { }), sleep(3000)]); await sleep(500); for (const k of kids) try { k.kill() } catch (_) { } }
 console.log(`\n${fail ? '✗' : '✓'} ${pass} 通過、${fail} 失敗`); process.exit(fail ? 1 : 0)
