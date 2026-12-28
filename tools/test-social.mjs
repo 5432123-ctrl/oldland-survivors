@@ -191,7 +191,7 @@ ok(secret._err === 404, '玩家不能直接呼叫 _spec_rs 取得別人的場次
 
 // ── 舊勇者榜（最速通關榜）退場；首通、通關紀錄不受影響
 ok((await call(A, 'dungeon_records'))._err === 404, '最速通關榜的查詢（dungeon_records）已移除')
-ok((await call(A, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 700, p_cls: 'knight' })).ok, 'submit_clear 保留（資產監控的異常快速通關檢查仍在用）')
+ok('ok' in (await call(A, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 700, p_cls: 'knight' })), 'submit_clear 保留（秒數由伺服器記錄，見 test-p0-b-run.mjs）')
 ok((await db.query(`select count(*)::int c from public.run_firsts`)).rows[0].c > 0, '首通紀錄照常寫入')
 
 console.log(`\n${n - fails}/${n} 通過`)

@@ -200,17 +200,44 @@ await seatCfg({ on: { prod: 'off', beta: 'all' } })
     r = await call(u, B, 'hunt_run_start', { p_dungeon: DG, p_diff: 0, p_cls: 'knight' }); ok(r.ok === true && r.hunt.left_s <= 3600 - 590, 'B 接著自動狩獵：剩餘額度正確', r.hunt && r.hunt.left_s)
 }
 
-// ── 9. 涵蓋檢查：所有對玩家開放、會改變狀態的函式，不是有操作權檢查，就是在明列的名單
+// ── 9. 涵蓋檢查：所有對玩家開放、會寫入資料的函式（包括透過內部函式寫入的），不是一開始就檢查操作權，就是在明列的例外（每一個都要有理由）
 {
-    // 不需要檢查的：登入與同步（在進入遊戲之前）、操作權本身、唯讀查詢、回報問題與檢舉（不改變遊戲狀態）、訪客接續（帳號層級）
-    const FREE = new Set(['account_bootstrap', 'account_ref', 'seat_claim', 'seat_state', 'handoff_new', 'handoff_state', 'handoff_claim', 'handoff_ack', 'handoff_cancel',
-        'bug_submit', 'bug_mine', 'bug_shot', 'bug_unseen', 'chat_report', 'voice_report', 'name_problem', 'name_problem_for', 'mail_list', 'mail_count', 'stall_list', 'stall_view', 'rank_get', 'job_rank_get',
-        'char_view', 'hunt_state', 'mqtt_ok', 'is_gm', 'ops_state', 'restart_state',
-        'title_list', 'pvp_board', 'pvp_list', 'pvp_replay']) // 稱號收藏（只順手拿掉到期的佩戴）、競技場的排行榜／戰報／回放（只寫查詢頻率）：唯讀查詢
-    const rows = (await db.query(`select p.proname n, p.provolatile v, p.prosrc src from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-        where s.nspname = 'public' and p.proname !~ '^(_|gm_|ops_)' and has_function_privilege('authenticated', p.oid, 'execute')`)).rows
-    const miss = rows.filter((r) => r.v === 'v' && !FREE.has(r.n) && !/_seat_chk\(|_ops_gate\(/.test(r.src)).map((r) => r.n)
-    ok(miss.length === 0, `對玩家開放、會寫入的函式都有操作權檢查（${rows.length} 個開放函式）`, miss)
+    const FREE = {
+        account_bootstrap: '登入：取得角色與存檔，還沒有操作階段', account_ref: '登入：帳號編號', seat_claim: '操作權本身', seat_state: '操作權本身',
+        handoff_new: '訪客換瀏覽器接續：帳號層級，換手時本來就不是原本的操作階段', handoff_state: '同上', handoff_claim: '同上', handoff_ack: '同上', handoff_cancel: '同上',
+        bug_submit: '回報問題：不改變遊戲狀態', bug_mine: '同上（已讀）', bug_shot: '同上（截圖）', bug_unseen: '唯讀', chat_report: '檢舉：不改變遊戲狀態', voice_report: '檢舉：不改變遊戲狀態',
+        name_problem: '唯讀', name_problem_for: '唯讀', mail_list: '唯讀查詢（只清掉過期信件）', mail_count: '唯讀查詢', title_list: '唯讀查詢（只順手拿掉到期的佩戴）',
+        stall_list: '唯讀查詢（只寫查詢頻率）', stall_view: '唯讀查詢', rank_get: '唯讀查詢（快取）', job_rank_get: '唯讀查詢（快取）', char_view: '唯讀查詢（只寫查詢頻率）', hunt_state: '唯讀查詢',
+        pvp_board: '唯讀查詢（只寫查詢頻率）', pvp_list: '唯讀查詢（只寫查詢頻率）', pvp_replay: '唯讀查詢（只寫查詢頻率）', cbt_record: '封測紀錄：唯讀查詢，只把算好的結果存成自己的快取',
+        mqtt_ok: '中繼站驗證', is_gm: '唯讀', ops_state: '唯讀', restart_state: '唯讀' }
+    const scan = async () => {
+        const all = (await db.query(`select p.proname n, p.provolatile v, p.prosrc src, has_function_privilege('authenticated', p.oid, 'execute') a from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public'`)).rows
+        const F = new Map() // 名稱 → { w: 會不會寫入（含呼叫到的函式）, chk: 自己有沒有檢查, calls }
+        for (const r of all) {
+            const src = r.src.replace(/--[^\n]*/g, ''), o = F.get(r.n) || { a: false, v: false, w: false, chk: true, calls: new Set() }
+            o.a ||= r.a; o.v ||= r.v === 'v'; o.w ||= /\b(insert\s+into|update|delete\s+from)\s+(only\s+)?(public\.)?[a-z_]+/i.test(src.replace(/for\s+(no\s+key\s+)?update/gi, ''))
+            o.chk &&= /_seat_chk\(|_ops_gate\(/.test(src); for (const m of src.matchAll(/\b([a-z_0-9]+)\s*\(/g)) o.calls.add(m[1]); F.set(r.n, o)
+        }
+        for (let ch = true; ch;) { ch = false; for (const o of F.values()) if (!o.w && [...o.calls].some((c) => F.get(c) && F.get(c).w)) { o.w = true; ch = true } }
+        const open = [...F].filter(([n, o]) => o.a && !/^(_|gm_|ops_)/.test(n))
+        return { F, open, miss: open.filter(([n, o]) => (o.v || o.w) && !(n in FREE) && !o.chk).map(([n]) => n), inner: [...F].filter(([n, o]) => o.a && n[0] === '_').map(([n]) => n) }
+    }
+    const a = await scan()
+    ok(a.miss.length === 0, `對玩家開放、會寫入的函式都有操作權檢查（${a.open.length} 個開放函式）`, a.miss)
+    ok(Object.keys(FREE).every((n) => a.F.has(n)), '例外名單裡沒有已經不存在的函式', Object.keys(FREE).filter((n) => !a.F.has(n)))
+    ok(Object.keys(FREE).every((n) => !a.F.get(n) || !a.F.get(n).chk || n === 'seat_claim' || n === 'handoff_new'), '例外名單裡沒有其實已經有檢查的函式', Object.keys(FREE).filter((n) => a.F.get(n) && a.F.get(n).chk))
+    // 這個檢查真的抓得到新漏接的函式：直接寫入、透過內部函式寫入（自己標成 stable 也一樣）、只在註解裡寫了檢查
+    await db.exec(`create function public.zz_direct() returns void language sql as $$ update public.saves set updated_at = now() where user_id = auth.uid() $$;
+        create function public._zz_in() returns void language plpgsql as $$ begin delete from public.mails where false; end $$;
+        create function public.zz_inner() returns void language plpgsql stable as $$ begin perform public._zz_in(); end $$;
+        create function public.zz_note() returns void language plpgsql as $$ begin -- public._seat_chk(
+            perform public._zz_in(); end $$;
+        create function public.zz_good() returns void language plpgsql as $$ begin perform public._seat_chk(null); perform public._zz_in(); end $$;
+        revoke execute on function public._zz_in() from public, anon, authenticated;
+        grant execute on function public.zz_direct(), public.zz_inner(), public.zz_note(), public.zz_good() to authenticated`)
+    const b = await scan()
+    ok(b.miss.sort().join() === 'zz_direct,zz_inner,zz_note', '新增沒有檢查的函式時抓得到（直接寫入、透過內部函式寫入、只寫在註解裡）；有檢查的不會誤報', b.miss)
+    await db.exec('drop function public.zz_direct(), public.zz_inner(), public.zz_note(), public.zz_good(), public._zz_in()')
 }
 
 console.log(fail ? `\n✗ ${fail} 項失敗` : '\n✓ 全部通過')

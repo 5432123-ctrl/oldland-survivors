@@ -412,6 +412,7 @@ const CFG = {
     //   curve 升級需求 need(Lv) = a + b×(Lv−1) + c×(Lv−1)²（取整到 10）　max 一轉上限　xv 存檔裡經驗的版本
     // 設計目標：單一職業 JOB 1→50 約 24 小時（JOB 10／20／30／40／50 ≈ 1／4／9／16／24 小時），模擬見 tools/job-sim.mjs。
     job: {
+        rsc: [100, 20], // 洗點費用（第二次起）：固定 ＋ 每級；伺服器 job_reset 與畫面共用
         rate: 1,
         kill: { mob: 0.08, elite: 3, king: 30, lord: 60 }, // v17：一般怪 0.13 → 0.08（難度差距改由通關獎勵建立，拖王刷怪的收益變少）
         df: [1, 0.85, 0.6],
@@ -679,6 +680,25 @@ for (const id in G2) {
     g2.wheel = [...new Set([...g2.king, ...g2.lord].map((e) => e[0]))].filter((k) => GEAR[k] && GEAR[k].q > 0)
     CFG.dg[id].g2 = g2
 }
+
+// ───── 單場撿取金幣的上限（P0-16，2026-12-28）：伺服器 _gold_cap 用這份設定算「這段時間出現的怪全部打倒、金幣全部撿到」最多有多少，再加 z 個標準差。
+//   數字要和 game.js 的出怪與掉落規則一致（難度表 cdrop／coin／cv／ech、killEnemy 的枚數與倍率、各副本 EVENTS 的隻數）：tools/test-p0-b-gold.mjs 會讀 game.js 比對，
+//   並用伺服器的函式和模擬的「完美撿取」比較。改了出怪、金幣或裝備的金幣加成之後，重跑 gen-loot-sql.mjs（兩份）與這支測試。
+//   p 一般怪掉金幣的機率、cd 難度倍率、co 精英與王的金幣倍率（coin）、cv 每枚基本值、ec／bc 精英／王掉幾枚、ch 戰地寶箱的金幣、ech 隨機精英掉寶箱的機率
+//   ev [[秒數, 隻數（普通難度）], …]：固定事件的怪（各副本、各種事件取最多的）；lc 終局王登場後的出怪倍率（用戶端 0.35，另外加上巫妖王叫來的亡者；小王叫來的部下不掉金幣）
+//   em 精英掉落請求沒送到伺服器的容許次數；z 運氣寬限（標準差）；hi 達到上限的幾成記一筆 gold_hi；gmax 裝備金幣加成的最高總和（自動算）
+CFG.gp = { p: 0.042, cd: [1, 1.4, 1.8], co: [1, 2, 3], cv: 5, ec: 3, bc: 10, ch: 25, ech: [1, 0.4, 0.4],
+    ev: [[30, 32], [104, 34], [195, 40], [270, 70]], lc: 0.4, em: 6, z: 4, hi: 0.85 }
+// gv：一般怪每枚金幣的價值範圍（game.js 難度表的 cv）
+Object.assign(CFG.dg.goblin, { gv: [[2, 8], [4, 16], [8, 32]] }); Object.assign(CFG.dg.crypt, { gv: [[2, 8], [4, 16], [8, 32]] })
+Object.assign(CFG.dg.castle, { gv: [[3, 10], [5, 21], [11, 43]] }); Object.assign(CFG.dg.forge, { gv: [[4, 12], [6, 26], [13, 53]] })
+{ // items.<裝備>.g：這件裝備的金幣加成 %；gmax：每個欄位取最高的一件（戒指兩格）
+    const best = {}
+    for (const k in GEAR) { const I = GEAR[k], g = ((I.ex && I.ex.gold) || 0) + ((I.st && I.st.gold) || 0); if (g > 0 && CFG.items[k]) { CFG.items[k].g = g; best[I.slot] = Math.max(best[I.slot] || 0, g) } }
+    CFG.gp.gmax = Object.keys(best).reduce((a, s) => a + best[s] * (s === 'ring' ? 2 : 1), 0)
+}
+// 背包裡可以直接使用的道具（P0-14：伺服器 item_use 執行）：gold 換成幾金幣；give 打開得到 [[道具, 數量], …]
+CFG.use = { purse: { gold: 200 }, purse2: { gold: 1000 }, nb_box: { give: [['purse', 1]] } }
 
 // 擲骰（用戶端的訪客模式與本機測試用；伺服器的 _gear_pick／_board_make 是同一套演算法的 SQL 版）
 const BOARD_N = 20 // 討伐寶箱的格數（外圈 6×6）

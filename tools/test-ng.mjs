@@ -13,6 +13,8 @@ const call = async (uid, fn, args, cl = BETA) => { const r = await rpc(uid, fn, 
 const start = async (uid, diff = 0, cls = 'knight', dg = 'goblin') => (await call(uid, 'run_start', { p_dungeon: dg, p_diff: diff, p_cls: cls })).run
 const ngOf = async (run) => (await db.query(`select ng from public.runs where id = $1`, [run])).rows[0].ng
 const finish = (run) => db.query(`update public.runs set settled_at = now() where id = $1`, [run])
+// 伺服器確認通關並結算的場次（通關秒數只看伺服器的紀錄，P0-16）
+const win = (run, s) => db.query(`update public.runs set lords = 1, lord_at = now(), started_at = now() - make_interval(secs => $2), settled_at = now() where id = $1`, [run, s])
 const cfg = (v) => db.query(`update public.game_config set v = $1 where k = 'ng'`, [JSON.stringify(v)])
 const C0 = (await db.query(`select v from public.game_config where k = 'ng'`)).rows[0].v
 ok(C0.on.prod === 'off' && C0.on.beta === 'all' && C0.max === 3 && C0.form === 'dk', '預設設定：正式站 off、Beta all、上限 3 場、死亡騎士', C0)
@@ -24,6 +26,7 @@ for (const [who, uid] of [['Google 帳號', await user('ng-google@example.com')]
     r = await call(uid, 'ng_roll', { p_run: run }); ok(r.ok && r.ng && await ngOf(run) === 1, `${who}：同一場重問：同樣的答案`)
     r = await call(uid, 'ng_fire', { p_run: run, p_t: 120 }); ok(r.ok && await ngOf(run) === 2, `${who}：降臨時登記（ng = 2）`, r)
     r = await call(uid, 'ng_fire', { p_run: run, p_t: 130 }); ok(r.ok && await ngOf(run) === 2, `${who}：重送無害`)
+    await win(run, 420)
     r = await call(uid, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 420, p_cls: 'knight' })
     ok(r.ok && r.ng === true && !(await db.query(`select 1 from public.clear_records where user_id = $1`, [uid])).rows.length, `${who}：資格場次不寫通關秒數紀錄`, r)
     await finish(run)
@@ -35,7 +38,7 @@ for (const [who, uid] of [['Google 帳號', await user('ng-google@example.com')]
     // 通關：run_firsts 有普通首次通關 → 之後沒有資格（任何職業）
     await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0) on conflict do nothing`, [uid]); await finish(run)
     for (const cls of ['knight', 'archer']) { const x = await start(uid, 0, cls); r = await call(uid, 'ng_roll', { p_run: x }); ok(r.ok && !r.ng && await ngOf(x) === 0, `${who}：通關後（${cls}）沒有資格`, r); await finish(x) }
-    const nx = await start(uid); await db.query(`update public.runs set started_at = now() + interval '1 second' where id = $1`, [nx]); await call(uid, 'ng_roll', { p_run: nx }); await finish(nx)
+    const nx = await start(uid); await db.query(`update public.runs set started_at = now() + interval '1 second' where id = $1`, [nx]); await call(uid, 'ng_roll', { p_run: nx }); await win(nx, 400)
     r = await call(uid, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 400, p_cls: 'knight' })
     ok(r.ok && !r.ng && (await db.query(`select 1 from public.clear_records where user_id = $1`, [uid])).rows.length === 1, `${who}：之後的通關照常寫紀錄`, r)
 }

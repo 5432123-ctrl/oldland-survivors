@@ -145,7 +145,7 @@ const mk = async (email, name) => {
     await db.query(`update public.runs set started_at = started_at - interval '3000 seconds', sup = sup - interval '3000 seconds' where id = $1`, [r1.run])
     const s = (await getSave(P))
     const st = await call(P, 'run_settle', { p_run: r1.run, p_rev: s.rev, p_t: 7200, p_gold: 10000000, p_kills: 10, p_won: false, p_hp50: false, p_king: false, p_first: false })
-    const cap = Math.floor(C.dg.goblin.coin[0] * (100 + 2 * (400 + 15)))
+    const cap = +(await db.query(`select public._gold_cap(g.v -> 'dg' -> 'goblin' || coalesce(g.v -> 'dg' -> 'goblin' -> 'p2', '{}'::jsonb), 0, 416, 416, 0, 1, g.v) n from public.game_config g where g.k = 'loot'`)).rows[0].n
     const got = (await getSave(P)).data.gold - s.data.gold
     ok(st.ok === true && got <= cap + 1, `6: 舊場次的金幣上限只算到被取代為止（拿到 ${got}，上限 ${cap}）`)
     // 新的一場不受影響

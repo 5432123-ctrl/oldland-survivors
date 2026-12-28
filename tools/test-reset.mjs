@@ -30,7 +30,7 @@ await call(T, 'run_drop', { p_run: run, p_src: 'lord' })
 r = await call(T, 'run_settle', { p_run: run, p_rev: 1, p_t: 640, p_gold: 300, p_kills: 3000, p_won: true, p_hp50: true, p_king: true, p_first: true }); ok(r.ok, '測試玩家打完一場（產生 runs／run_firsts）', r)
 const trev = r.rev
 r = await call(T, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); const openRun = r.run // 重置時還沒結算的場次
-r = await call(T, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 640, p_cls: 'knight' }); ok(r.ok !== false, '最速通關紀錄', r)
+r = await call(T, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 640, p_cls: 'knight' }); ok(r.ok && r.secs >= 640 && await cnt('public.clear_records') === (r.secs ? 1 : 0), '最速通關紀錄（伺服器的秒數）', r)
 await db.query(`insert into public.save_backups (user_id, data, rev, reason) select user_id, data, rev, 'daily' from public.saves`)
 const before = {}; for (const t of ['public.profiles', 'public.saves', 'public.save_backups', 'public.runs', 'public.run_firsts', 'public.clear_records', 'auth.users']) before[t] = await cnt(t)
 ok(before['public.saves'] === 3 && before['public.runs'] === 2 && before['public.run_firsts'] === 1 && before['public.clear_records'] === 1 && before['public.save_backups'] >= 3, '重置前的資料都在', before)

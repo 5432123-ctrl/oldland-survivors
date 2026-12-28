@@ -60,7 +60,10 @@ ok(row.loot.filter((e) => e[2] === 1).length === 1 && row.loot.find((e) => e[2] 
 // ── 結算 ──
 r = await call(A, 'run_settle', { p_run: run, p_rev: 99, p_t: 600, p_gold: 500, p_kills: 900, p_won: true, p_hp50: false, p_king: true, p_first: true }); ok(r.ok === false && r.reason === 'stale', '版本不符 → stale', r)
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 600, p_gold: 99999999, p_kills: 900, p_won: true, p_hp50: false, p_king: true, p_first: true })
-const cap = Math.floor(L.at(C.dg.goblin.coin, 0) * (100 + 2 * 600))
+// P0-16：上限由出怪與掉落規則推算（_gold_cap；公式由 test-p0-b-gold.mjs 驗證）
+const capOf = async (id, t) => +(await db.query(`select public._gold_cap(case when r.pv = 2 then c -> 'dg' -> r.dungeon || (c -> 'dg' -> r.dungeon -> 'p2') else c -> 'dg' -> r.dungeon end, r.diff, $2, extract(epoch from r.settled_at - r.started_at), r.elites, 1.0 * public._greed(s.data, c), c) n
+    from public.runs r join public.saves s on s.user_id = r.user_id, (select public._cfg() c) z where r.id = $1`, [id, t])).rows[0].n
+const cap = await capOf(run, 600)
 ok(r.ok && r.sum.cut && r.sum.gold === cap, `灌水的金幣被裁成上限 ${cap}`, r.sum)
 ok(r.ok && r.sum.clear === L.at(C.dg.goblin.clear, 0) && r.sum.first === L.at(C.dg.goblin.first, 0), '通關＋首通獎勵', r.sum)
 ok(r.ok && r.data.gold === 100 + cap + r.sum.clear + r.sum.first + r.sum.sold, '金幣總額正確', [r.data.gold, r.sum])
@@ -114,7 +117,7 @@ ok(r.ok && r.sum.won === false && r.sum.clear === 0 && r.sum.items.length === 0,
 // 戰鬥時間灌水
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'mage' }); run = r.run
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 7000, p_gold: 5000, p_kills: 100, p_won: false, p_hp50: false, p_king: false, p_first: false })
-ok(r.ok && r.sum.gold <= L.at(C.dg.goblin.coin, 0) * (100 + 2 * 16), '剛開場就回報很長的戰鬥時間 → 金幣照實際時間裁切', r.sum); rev = r.rev
+ok(r.ok && r.sum.gold <= await capOf(run, 1), '剛開場就回報很長的戰鬥時間 → 金幣照實際時間裁切', r.sum); rev = r.rev
 
 // ── 補領 ──
 r = await call(A, 'run_start', { p_dungeon: 'crypt', p_diff: 0, p_cls: 'knight' }); run = r.run; await age(run, 700)

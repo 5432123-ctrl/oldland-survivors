@@ -16,7 +16,7 @@
         'rank_list', 'mail_list', 'fast_list', 'peek_get', 'stall_mine', 'news_get', 'nbp_state', 'revive_info'])
     // 資產與進度：尖峰時優先（名稱前綴＋清單；沒列到的就是 play）
     const ASSET = new Set(['save_put', 'run_settle', 'run_drop', 'run_claim', 'run_respin', 'run_revive', 'run_start', 'submit_clear', 'raid_end', 'wb_claim', 'wb_chest_open', 'wb_join', 'mail_claim', 'shop_buy', 'hunt_report', 'hunt_run_start',
-        'mcard_use', 'mcard_daily', 'use_jobbook', 'use_jobreset', 'rename_with_item', 'enhance_item', 'enhance_bless', 'bless_craft', 'bless_t_enh', 'bless_t_craft', 'soul_op', 'awaken_roll', 'awaken_claim',
+        'job_reset', 'item_use', 'mcard_use', 'mcard_daily', 'use_jobbook', 'use_jobreset', 'rename_with_item', 'enhance_item', 'enhance_bless', 'bless_craft', 'bless_t_enh', 'bless_t_craft', 'soul_op', 'awaken_roll', 'awaken_claim',
         'legend_take', 'handoff_claim', 'seat_claim', 'seat_state', 'account_bootstrap', 'claim_name'])
     const ASSET_PRE = ['stall_', 'wh_', 'gw_', 'siege_', 'guild_', 'trade_', 'auction_'] // 交易、倉庫、公會戰、攻城戰（之後的功能沿用同樣的命名就自動列為優先）
     const cls = (fn) => (BG.has(fn) ? 'bg' : ASSET.has(fn) || ASSET_PRE.some((p) => fn.startsWith(p)) ? 'asset' : 'play')
