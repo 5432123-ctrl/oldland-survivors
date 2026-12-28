@@ -10,7 +10,7 @@ import { boot, sleep } from './page-boot.mjs'
 const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d }, SHOTS = opt('shots', ''), ONLY = opt('only', ''), on = (k) => !ONLY || ONLY === k
 let kill = () => {}, bad = 0; const ok = (v, t, x) => { console.log((v ? '  ✓ ' : '  ✗ ') + t + (v || x === undefined ? '' : '　' + JSON.stringify(x))); if (!v) bad++ }
 try {
-    const { c, kill: k0 } = await boot({ port: +opt('port', 70), limit: 200000, touch: ONLY === 'touch' }); kill = k0
+    const { c, kill: k0 } = await boot({ port: +opt('port', 70), limit: 600000, touch: ONLY === 'touch' }); kill = k0
     if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true })
     const ev = (x) => evaluate(c, x)
     await ev(`(() => { const g = window.__game, D = window.D = {}

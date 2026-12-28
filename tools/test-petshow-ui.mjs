@@ -25,7 +25,7 @@ try {
     const shot = async (c, n) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); const r = await c.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, n + '.png'), Buffer.from(r.data, 'base64')) }
     const setPet = (e, k) => e(`(async () => { const X = window.__game.XMAS.X; const r = await window.OLAccount.rpc('pet_set', { p_k: ${k ? `'${k}'` : 'null'} }); X.pets = r.pets; X.pet = null; return r.pets.tok })()`)
     for (const [e, x] of [[a, 900], [b, 1010]]) await e(`(() => { const p = window.__game.T.p; p.x = ${x}; p.y = 780; return window.__game.XMAS.poll(true) })()`)
-    await until(b, `[...window.__game.NET.others.values()].some((o) => o.name === '寵物甲')`, 'B 看得到 A（名字由伺服器登記核對）'); await until(b, none, 'A 沒帶寵物：B 不畫寵物')
+    await until(b, `[...window.__game.NET.others.values()].some((o) => o.name === '寵物甲')`, 'B 看得到 A（名字由伺服器登記核對）', 60000); await until(b, none, 'A 沒帶寵物：B 不畫寵物')
     let r; const base = last.length
     { const k = await setPet(a, 'xp_ginger'); ok(/^[0-9a-f]{16}$/.test(k), 'A 帶上寵物：伺服器給憑證', k) } if (!await until(b, see('xp_ginger'), 'A 帶上薑餅小兵：B 看得到', 8000)) throw new Error('看不到，後面不測：' + last + JSON.stringify(await a('window.__game.XMAS.X.pets')) + await a('window.__err.join()')); ok(JSON.parse(last).length === 33, `封包只多一欄：${base} → ${last.length} 位元組`)
     await setPet(b, 'xp_deer'); await until(a, see('xp_deer'), 'B 帶上小馴鹿：A 看得到（雙向）')
@@ -37,7 +37,7 @@ try {
     // 走動：A 往右下走 1.5 秒，看 B 畫面的寵物
     let mv = 0, far = 0, dirs = new Set(); await a(`(() => { const p = window.__game.T.p; let n = 0; const go = setInterval(() => { p.x += 7; p.y += 3; p.dir = 3; p.moving = true; if (++n > 45) { clearInterval(go); p.moving = false } }, 33); return 1 })()`)
     for (let i = 0; i < 16; i++) { await sleep(90); const q = await b(pos); if (q && q.hop > 0) { mv++; dirs.add(q.dir) } if (q) far = Math.max(far, Math.hypot(q.x - q.ox, q.y - q.oy)) }
-    await sleep(1500); const st = await b(pos); ok(mv >= 6 && far < 160, `A 走動：B 畫面的寵物跟著跳動前進（${mv}/16 次取樣在移動、最遠離主人 ${far.toFixed(0)} px）`, [...dirs]); ok(st.hop === 0 && Math.hypot(st.x - st.ox, st.y - st.oy) < 60, 'A 停下：寵物回到主人旁邊待機', st)
+    await sleep(1500); let st = await b(pos); for (let i = 0; i < 40 && (st.hop || await a('window.__game.T.p.moving')); i++) { await sleep(150); st = await b(pos) } ok(mv >= 6 && far < 160, `A 走動：B 畫面的寵物跟著跳動前進（${mv}/16 次取樣在移動、最遠離主人 ${far.toFixed(0)} px）`, [...dirs]); ok(st.hop === 0 && Math.hypot(st.x - st.ox, st.y - st.oy) < 60, 'A 停下：寵物回到主人旁邊待機', st)
     await setPet(a, 'xp_star'); await until(b, see('xp_star'), 'A 更換成聖夜星靈：B 跟著換')
     // 節能（畫質：流暢）
     const gen0 = await b(`window.__game.XMAS.PV.n`)

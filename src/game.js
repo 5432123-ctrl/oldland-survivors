@@ -13442,6 +13442,7 @@ async function socShow(rec, m) {
 }
 // 金鑰登記的快取：查到的 5 分鐘內有效（之後回到城鎮再重查一次，禁言才會生效）；查不到的 10 分鐘內不再問
 const whoFresh = (e) => (e.rec ? performance.now() - e.t < 300000 && e.t > WHO.flush : performance.now() - e.t < 600000)
+// 流量管理說「這一輪先不問」（e.flow，請求沒有送出）時 6～10 秒後再問，不當成失敗等 30 秒：查到名字之前，那個人不會出現在村莊裡
 // 排隊上限和村莊最多記住的人數相同（src/net.js 的 SEE_MAX）；每次 24 人、間隔 1.2 秒
 function whoNeed(kid) { if (!kid) return; const e = WHO.m.get(kid); if ((!e || !whoFresh(e)) && WHO.q.size < 400) WHO.q.add(kid) }
 function whoStale() { const now = performance.now(); if (now - WHO.flushT < 60000) return; WHO.flushT = now; WHO.flush = now; SK.chk = 0 } // GM 的 X 提示（任何人都能送，所以 1 分鐘最多理一次）
@@ -13455,7 +13456,7 @@ function whoFlush(only) {
         if (WHO.m.size > 400) for (const k of [...WHO.m.keys()].slice(0, 150)) WHO.m.delete(k)
         list.forEach((k, i) => { const x = r[i]; WHO.m.set(k, { rec: x && x.k === k && typeof x.p === 'string' ? x : null, t }) })
         whoApply(list)
-    }).catch((e) => { WHO.back = performance.now() + (noFn(e) ? 3600000 : 30000); for (const k of list) if (WHO.q.size < 400) WHO.q.add(k) })
+    }).catch((e) => { WHO.back = performance.now() + (noFn(e) ? 3600000 : e && e.flow ? 6000 + Math.random() * 4000 : 30000); for (const k of list) if (WHO.q.size < 400) WHO.q.add(k) })
         .finally(() => { WHO.busy = false })
 }
 function whoApply(list) {
