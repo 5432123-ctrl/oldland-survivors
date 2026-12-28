@@ -179,12 +179,12 @@ ok(r.ok && (await one(`select count(*)::int n from public.asset_flags`)).n > f0 
 r = await call(GM, 'gm_upkeep', { p_prune: false })
 ok(r.ok && !r.pruned && (await one(`select count(*)::int n from public.asset_log`)).n === a0, '例行整理（不清理）：不刪履歷')
 r = await call(GM, 'gm_upkeep', { p_prune: true })
-ok(r.ok && r.pruned.asset_log === 1, '保留期限清理只在明確要求時執行', r)
+ok(r.ok && r.pruned && !('asset_log' in r.pruned) && r.retain && (await one(`select count(*)::int n from public.asset_log`)).n === a0, '清理只在明確要求時執行，而且不刪裝備履歷（P0-19 長期保存）', r)
 
 // ── 10. 監控門檻：白名單、版本、原因、修改前後
 ok((await call(GM, 'gm_rule_set', { p_k: 'loot', p_patch: { qmax: 9 }, p_reason: '試著改掉寶表' })).reason === 'bad', '不能透過監控規則改經濟或掉寶設定')
 ok((await call(GM, 'gm_rule_set', { p_k: 'stall', p_patch: { fee: 0 }, p_reason: '試著改手續費' })).reason === 'field', '不能改市場的經濟參數（只能改監控門檻）')
-ok((await call(GM, 'gm_rule_set', { p_k: 'assets', p_patch: { keep_days: 3 }, p_reason: '想縮短履歷保留天數' })).reason === 'field', '保留天數不能低於 30')
+ok((await call(GM, 'gm_rule_set', { p_k: 'assets', p_patch: { keep_days: 3 }, p_reason: '想縮短履歷保留天數' })).reason === 'field', '履歷保留天數不能從這裡改（長期保存）')
 ok((await call(GM, 'gm_rule_set', { p_k: 'assets', p_patch: { lucky: 5 }, p_reason: '短' })).reason === 'reason', '原因太短 → 拒絕')
 r = await call(GM, 'gm_rule_set', { p_k: 'assets', p_patch: { lucky: 5 }, p_reason: '樣本累積後，24 小時 4 件紫裝的誤報偏多' })
 ok(r.ok && r.before.lucky === 4 && r.after.lucky === 5 && r.ver === 2, '修改監控門檻：保留修改前後、版本 +1', r)

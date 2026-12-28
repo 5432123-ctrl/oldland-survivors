@@ -307,9 +307,9 @@ let caseP, caseT
     const before = await qa(`select q, ev, count(*) c from public.asset_log group by 1, 2`)
     const r0 = await call(GM, 'gm_scan', {})
     ok(r0.pruned === 0 && (await qa(`select 1 from public.asset_log`)).length === before.reduce((a, x) => a + x.c, 0), '異常掃描不刪任何履歷（掃描與清理分開）', r0)
-    const r = await call(GM, 'gm_upkeep', { p_prune: true }); r.pruned = r.pruned.asset_log
+    const r = await call(GM, 'gm_upkeep', { p_prune: true }) // P0-19（2026-12-28）：所有品質的裝備履歷都長期保存
     const left = await qa(`select coalesce(q, 0) q, ev from public.asset_log`)
-    ok(r.pruned > 0 && left.every((x) => x.q >= 2 || ['recall', 'return'].includes(x.ev)) && left.some((x) => x.ev === 'recall') && left.some((x) => x.q === 3 && x.ev === 'legacy'), '保留期限：過期的白／綠裝履歷清掉，藍裝以上與回收／返還紀錄永久保留', [r, before.length, left.length])
+    ok(r.ok && !('asset_log' in r.pruned) && left.length === before.reduce((a, x) => a + x.c, 0) && left.some((x) => x.q < 2 && !['recall', 'return'].includes(x.ev)) && left.some((x) => x.ev === 'recall') && left.some((x) => x.q === 3 && x.ev === 'legacy'), '保留期限：清理時所有品質的裝備履歷都保留（白、綠裝也長期保存）', [r, before.length, left.length])
 }
 
 console.log(`\n${n - fails} / ${n} 通過`)

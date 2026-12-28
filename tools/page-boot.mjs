@@ -9,7 +9,8 @@ import { launch, connect, evaluate } from './cdp.mjs'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SLOW = Math.max(1, +process.env.BOOT_SLOW || 1) // 電腦很忙時把等待與時限放大（例如 BOOT_SLOW=4），不影響檢查內容
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false, share = null, name = '巡路人甲', conf = (s) => s, ports = null, wait = 25000, before = null, signIn = 'window.OLAccount.signInGuest()' } = {}) { // ports：直接指定 { db, web, cdp }；before：開頁面之前的準備（收到後台的埠）；wait：每次等待的上限（毫秒）；signIn：登入的方式（預設訪客）；share：和另一個 boot 的位移共用資料庫與伺服器（第二位玩家）
+const envPorts = () => { const a = (process.env.OL_PORTS || '').split(',').map(Number); return a.length === 3 && a.every((n) => n > 1023) ? { db: a[0], web: a[1], cdp: a[2] } : null } // OL_PORTS=資料庫,網頁,瀏覽器：現有的測試不必改參數也能換埠
+export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false, share = null, name = '巡路人甲', conf = (s) => s, ports = envPorts(), wait = 25000, before = null, signIn = 'window.OLAccount.signInGuest()' } = {}) { // ports：直接指定 { db, web, cdp }；before：開頁面之前的準備（收到後台的埠）；wait：每次等待的上限（毫秒）；signIn：登入的方式（預設訪客）；share：和另一個 boot 的位移共用資料庫與伺服器（第二位玩家）
     const D = share == null ? O : share, P = ports || { db: 54371 + D, web: 5321 + D, cdp: 9381 + O }, kids = []
     const kill = () => { clearTimeout(guard); for (const k of kids) try { k.kill() } catch (_) {} }
     const guard = setTimeout(() => { console.error('逾時'); kill(); process.exit(2) }, limit * SLOW)

@@ -163,7 +163,7 @@ html.lowp body>*:not(#lowp){display:none!important}
         const mob = /^(ios|android)/.test(E.dev), miss = F.lost >= 5
         return `${hm(F.from)}～${hm(F.to)} ${mob ? '被手機系統暫停（鎖屏或切換 App）' : '網頁被系統暫停（電腦睡眠或分頁休眠）'}\n`
             + (miss ? `已補打 ${hms(F.did)}，少打 ${hms(F.lost)}` : '暫停的時間已全部補打') + (HN.frzN > 1 ? `；本次共暫停 ${HN.frzN} 次` : '')
-            + (miss ? '\n' + (HN.free ? '少打的時間不扣今日免費時間' : '月卡不限時；月卡到期時間照常計算') : '')
+            + (miss ? '\n' + (HN.free ? '少打的時間不扣今日免費時間' : HN.view && HN.view.unl ? '' : '月卡不限時；月卡到期時間照常計算') : '').trimEnd()
     }
     // 目前的狀態：[文字, 樣式, 說明]
     function status() {

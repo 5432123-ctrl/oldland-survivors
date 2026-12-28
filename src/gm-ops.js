@@ -13,17 +13,18 @@ const GROUPS = [
     ['events', '事件', [['events', '營運事件'], ['legend', '傳奇事件'], ['flags', '資產異常']]],
     ['players', '玩家', [['profile', '玩家檔案'], ['players', '角色與停權'], ['assets', '資產明細']]],
     ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['voice', '聊天・語音']]],
-    ['econ', '經濟與市場', [['econ', '經濟'], ['stalls', '市場'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
+    ['econ', '經濟與市場', [['econ', '經濟'], ['res', '收支與鑽石'], ['stalls', '市場'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
     ['events2', '活動', [['act', '每週活躍'], ['vwheel', '村莊小瑪莉']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
 ]
 const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
-const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1 }
+const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, res: 1, bugs: 1, stalls: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
-const FEAT = { dungeon: '新副本入場', raid: '團本入場', market: '玩家市場', enhance: '強化（含祝福、合成）', shop: '商店買賣', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職書與回溯', voice: '語音', chat: '聊天', hunt: '自動狩獵・月卡', pvp: '競技場（新挑戰）' } // v1.18.2 起每一項都由伺服器個別擋下
-const OC = { win: '通關', dead: '陣亡', retreat: '撤退', restart: '重啟中斷', end: '結束（舊版用戶端未回報方式）', claim: '斷線後補領', emg: '緊急維護前開始', void: '空場（沒有戰利品）', '（未記錄）': '（2026-12-08 之前，未記錄）' }
-const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', maint: '停機維護', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註', backup: '資料庫備份', security: '安全異常' }
+let FN = {} // 功能名稱：伺服器的 _ops_feats()（P0-17：清單與名稱只有伺服器那一份；gm_ops_get／gm_overview 帶回來）
+const FG = { run: '出征與戰鬥', asset: '資產與交易', town: '城鎮功能', social: '社群' }
+const OC = { win: '通關', dead: '陣亡', retreat: '撤退', restart: '重啟中斷', end: '結束（舊版用戶端未回報方式）', claim: '斷線後補領', emg: '緊急維護前開始', stop: '功能緊急停止', lost: '逾期未回來（已封存）', void: '空場（沒有戰利品）', '（未記錄）': '（2026-12-08 之前，未記錄）' }
+const EK = { emergency: '全服緊急維護', resume: '恢復營運', pause: '功能暫停', stop: '緊急停止', asset: '資產異常', capacity: '資料庫容量', maint: '停機維護', econ_control: '經濟調控', config: '監控門檻調整', incident: '重大事故', decision: '待經營者決策', note: '備註', backup: '資料庫備份', security: '安全異常' }
 const NT = { none: '不通知', digest: '納入摘要', decide: '需要決策', urgent: '緊急' }, NS = { none: '—', pending: '等待送出（尚未串接通道）', sent: '已送達', failed: '送出失敗' }
 const EST = { open: '待處理', watch: '觀察中', closed: '已結案', all: '全部' }
 const SITE = { prod: '正式站', beta: 'Beta', all: '兩站' }
@@ -72,7 +73,8 @@ function render(body, tab, X) {
     const go = (t, patch) => { Object.assign(S, patch || {}); X.go(t, t !== tab) } // 同一分頁重畫（勾選、延長、選功能）保持捲動位置；換分頁才回到最上面（v1.18.2）
     const openUser = (id, name) => go('profile', { pu: { id, name: name || '（未命名）' } })
     const wrap = add(body, 'div', 'gmx')
-    const opsTxt = (o) => !o ? '—' : o.mode === 'emergency' ? `全服緊急維護（${day(o.since)} 起）` : (o.pause || []).length ? '局部暫停：' + o.pause.map((p) => FEAT[p] || (p.startsWith('dg:') ? '副本 ' + dgName(p.slice(3)) : p)).join('、') : '正常營運'
+    const fnm = (p) => (String(p).startsWith('dg:') ? '副本 ' + dgName(p.slice(3)) : FN[p] || p)
+    const opsTxt = (o) => !o ? '—' : o.mode === 'emergency' ? `全服緊急維護（${day(o.since)} 起）` : [(o.stop || []).length ? '緊急停止：' + o.stop.map(fnm).join('、') : '', (o.pause || []).length ? '暫停：' + o.pause.map(fnm).join('、') : ''].filter(Boolean).join('；') || '正常營運'
 
     // ───────────────────────── 營運總覽：打開時只查一次（不寫任何資料、不刪任何紀錄）
     if (tab === 'home') {
@@ -89,6 +91,7 @@ function render(body, tab, X) {
             box.textContent = ''
             const ops = O.ops || {}, emg = ops.prod && ops.prod.mode === 'emergency'
             const st = card(box, '遊戲狀態', emg ? 'all' : '')
+            FN = O.opsnm || FN
             const stv = [kv(st, '正式站', opsTxt(ops.prod), emg ? 'hot' : ''), kv(st, 'Beta', opsTxt(ops.beta))]
             ;['prod', 'beta'].forEach((c, i) => rpc('restart_state', { p_ch: c }).then((x) => { // 停機維護（v1.18.2）不在 game_config 的 ops 裡：打開總覽時各問一次（公開函式，不輪詢）
                 const m = x && x.ops && x.ops.maint; if (!m || !stv[i].isConnected) return
@@ -103,7 +106,7 @@ function render(body, tab, X) {
             kv(ac, '新帳號', `24 小時 ${fmt(P.new_24h)}・7 天 ${fmt(P.new_7d)}`)
             kv(ac, '最近 15 分鐘有存檔', `${fmt(SV.save_15m)} 個帳號（24 小時 ${fmt(SV.save_24h)}）`)
             kv(ac, '出征', `進行中 ${fmt(R.live)}・1 小時開場 ${fmt(R.start_1h)}・24 小時開場 ${fmt(R.start_24h)}`)
-            kv(ac, '未回來結算', `${fmt(R.stuck)} 場（開場超過 2 小時仍未結算：通常是關掉遊戲或斷線，戰利品下次登入補領，3 天後清除）`)
+            kv(ac, '未回來結算', `${fmt(R.stuck)} 場（開場超過 2 小時仍未結算：通常是關掉遊戲或斷線，戰利品保留在伺服器，下次登入補領）`)
             const oc = R.oc_24h || {}; kv(ac, '24 小時結束方式', Object.keys(oc).map((k) => `${OC[k] || k} ${fmt(oc[k])}`).join('・') || '—')
             add(ac, 'div', 'gmnote', '定義：「登入過」= 帳號最後一次向伺服器報到的時間（last_seen）；「有存檔」= 存檔在這段時間內被更新。兩者都不是即時在線人數——遊戲沒有即時連線，所以這裡不顯示「在線人數」。')
             const ec = card(box, '經濟（正式站、一般玩家、最近 3 天；口徑同經濟健康檢查）')
@@ -192,6 +195,7 @@ function render(body, tab, X) {
         const head = add(wrap, 'div', 'gmto'); add(head, 'b', '', S.pu.name); const em = add(head, 'span', '', ''); const ch = add(head, 'button', 'btn', '換玩家'); ch.onclick = () => go('profile', { pu: null })
         const acts = add(wrap, 'div', 'gmbtns gmpad')
         add(acts, 'button', 'btn', '資產明細').onclick = () => go('assets', { user: S.pu })
+        add(acts, 'button', 'btn', '收支與鑽石').onclick = () => go('res', { ru: S.pu })
         add(acts, 'button', 'btn', '市場紀錄').onclick = () => go('stalls', { suser: S.pu })
         if (X.mail) add(acts, 'button', 'btn', '寄信').onclick = () => X.mail({ id: S.pu.id, name: S.pu.name, email: '' }, '', '')
         if (X.legacy && X.legacy.players) add(acts, 'button', 'btn', '角色／改名／停權').onclick = () => go('players', { plq: S.pu.name })
@@ -205,7 +209,7 @@ function render(body, tab, X) {
                 Object.keys(d.oc || {}).map((k) => (OC[k] || k) + ' ' + d.oc[k]).join('、'), Object.keys(d.cls || {}).map((k) => k + ' ' + d.cls[k]).join('、'), Object.keys(d.dg || {}).map((k) => dgName(k) + ' ' + d.dg[k][0]).join('、')]))
             add(box, 'div', 'gml', '最近 20 場')
             if (!P.runs.length) add(box, 'div', 'hint', '沒有紀錄')
-            else table(box, ['開始', '副本', '職業', '結算', '結束方式', '遊玩', '精英／王', '未領戰利品'], P.runs.map((r) => [day(r.at), dgName(r.dg + '@' + r.diff), r.cls || '—', r.settled_at ? day(r.settled_at) : (Date.now() - new Date(r.at) > 72e5 ? '未回來結算' : '進行中'), OC[r.outcome] || r.outcome || '—', r.play_s != null ? dur(r.play_s) : '—', `${r.elites}／${r.lords}`, r.settled_at ? '—' : r.loot]))
+            else table(box, ['開始', '副本', '職業', '結算', '結束方式', '遊玩', '精英／王', '未領戰利品'], P.runs.map((r) => [day(r.at), dgName(r.dg + '@' + r.diff) + (r.hunt ? '（自動）' : ''), r.cls || '—', r.settled_at ? day(r.settled_at) : (Date.now() - new Date(r.at) > 72e5 ? '未回來結算' : '進行中'), OC[r.outcome] || r.outcome || '—', r.play_s != null ? dur(r.play_s) : '—', `${r.elites}／${r.lords}`, r.settled_at ? '—' : r.loot]))
             add(box, 'div', 'gml', `市場交易（最近 ${P.trades.length} 筆）`)
             if (!P.trades.length) add(box, 'div', 'hint', '沒有紀錄')
             else table(box, ['時間', '方向', '狀態', '站', '商品', '價格', '實得', '對方'], P.trades.map((t) => [day(t.at), ({ sell: '賣出', buy: '買入', buy_gm: '向 GM 供應購買' })[t.side] || t.side, t.state, t.env, iname(t.k) + (t.e ? ' +' + t.e : '') + ' #' + t.u, '◉ ' + fmt(t.price), t.net == null ? '—' : '◉ ' + fmt(t.net), t.other || '—']))
@@ -647,31 +651,49 @@ function render(body, tab, X) {
         rpc('gm_ops_get', {}).then((G) => {
             if (!box.isConnected) return
             box.textContent = ''
-            const O = G.ops || {}
+            const O = G.ops || {}, FL = G.feat || (G.feats || []).map((k) => ({ k, n: k, g: 'asset' })); FN = Object.fromEntries(FL.map((f) => [f.k, f.n]))
             const cur = card(box, '目前狀態')
             for (const s of ['prod', 'beta']) { // 停機維護也算進目前狀態（伺服器對舊版用戶端回報 emergency，這裡分開寫）
                 const o = O[s] || {}, mt = (G.maint || {})[s], inM = !!mt && mt.st === 'maint', emg = o.mode === 'emergency' && !inM
                 const hm = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
-                const base = emg || (o.pause || []).length ? opsTxt(emg ? o : { pause: o.pause }) + (o.at ? `（${day(o.at)}・${o.reason || ''}）` : '') : ''
-                kv(cur, SITE[s], inM ? `停機維護中（${mt.reason}・預計 ${hm(mt.eta)} 恢復）` + (base ? '；' + base : '') : (base || '正常營運') + (mt ? `・已排定 ${hm(mt.at)} 停機維護` : ''), emg || inM ? 'hot' : '')
+                const base = emg || (o.pause || []).length || (o.stop || []).length ? opsTxt(emg ? o : { pause: o.pause, stop: o.stop }) + (o.at ? `（${day(o.at)}・${o.reason || ''}）` : '') : ''
+                kv(cur, SITE[s], inM ? `停機維護中（${mt.reason}・預計 ${hm(mt.eta)} 恢復）` + (base ? '；' + base : '') : (base || '正常營運') + (mt ? `・已排定 ${hm(mt.at)} 停機維護` : ''), emg || inM || (o.stop || []).length ? 'hot' : '')
+            }
+            { // 每一項的處置紀錄：等級、開始時間、操作者、原因
+                const rows = []; for (const s of ['prod', 'beta']) { const o = O[s] || {}; for (const [lv, a] of [['緊急停止', o.stop], ['暫停', o.pause]]) for (const k of a || []) { const x = (o.fi || {})[k] || {}, t0 = (lv === '暫停' ? o.pause_at : o.stop_at) || {}; rows.push([SITE[s], fnm(k), lv, day(t0[k] || x.at), (G.names || {})[x.by] || '—', x.why || o.reason || '—']) } }
+                if (rows.length) table(cur, ['站', '功能', '處置', '開始', '操作者', '原因'], rows)
             }
             kv(cur, '未結算場次', `${fmt(G.runs && G.runs.live)} 場進行中（2 小時內開始）・共 ${fmt(G.runs && G.runs.open)} 場未結算`)
-            add(cur, 'div', 'gmnote', '狀態：① 正常營運 ② 局部暫停（只停指定功能，其他照常）③ 停機維護（預約倒數、停止入場、到點自動結算並存檔；維護期間一般玩家不能遊戲、GM 可以進去驗證；可延長、取消、提前結束）④ 全服緊急維護（沒有預告，立即擋下所有遊戲操作，連 GM 也一樣；舊版用戶端、快取與直接呼叫 API 都擋得住）。一般的全服重啟在「全服重啟」分頁。暫停、維護與緊急只擋「新的操作」，已經開始的交易會先完成。')
+            add(cur, 'div', 'gmnote', '狀態：① 正常營運 ② 暫停（一般暫停或指定功能：只擋新的操作，進行中的照常打完、結算）③ 緊急停止（單一功能：立刻停止所有會改動資產的操作，進行中的場次也停，停止前的收穫保留、恢復後補發）④ 停機維護（預約倒數、停止入場、到點自動結算並存檔；維護期間一般玩家不能遊戲、GM 可以進去驗證；可延長、取消、提前結束）⑤ 全服緊急維護（沒有預告，立即擋下所有遊戲操作，連 GM 也一樣；舊版用戶端、快取與直接呼叫 API 都擋得住）。一般的全服重啟在「全服重啟」分頁。已經送到伺服器、正在處理的單一操作會先完成，不會做到一半。')
             maintCard(box, G)
             // 設定表單
-            const F = S.of = S.of || { site: 'beta', pause: null, msg: '', reason: '' }
+            const F = S.of = S.of || { site: 'beta', pause: null, stop: null, br: 'pause', msg: '', reason: '' }
             const site = F.site, so = O[site === 'all' ? 'prod' : site] || {}
-            if (F.pause == null || F._site !== site) { F.pause = [...(so.pause || [])]; F.msg = so.msg || ''; F._site = site }
+            if (F.pause == null || F._site !== site) { F.pause = [...(so.pause || [])]; F.stop = [...(so.stop || [])]; F.br = F.br || 'pause'; F.msg = so.msg || ''; F._site = site }
             const fm = card(box, '設定')
             const sr = add(fm, 'div', 'rschips'); add(sr, 'span', 'gmnote', '套用到：')
             for (const k of ['beta', 'prod', 'all']) { const b = add(sr, 'button', 'gmtab' + (site === k ? ' on' : ''), SITE[k]); b.onclick = () => { F.site = k; F.pause = null; go('ops') } }
             if (site !== 'beta') add(fm, 'div', 'gmnote warn', '正式站的設定會套用到所有玩家（正式站與 Beta 共用資料庫；正式站的暫停與緊急也會擋 Beta 的請求）。測試請選 Beta。')
-            add(fm, 'div', 'gml', '暫停的功能（只擋新的操作；已在副本裡的玩家照常結算）')
-            const fc = add(fm, 'div', 'rschips')
-            const chip = (k, t) => { const on = F.pause.includes(k), b = add(fc, 'button', 'gmtab' + (on ? ' on' : ''), t); b.onclick = () => { const i = F.pause.indexOf(k); if (i < 0) F.pause.push(k); else F.pause.splice(i, 1); go('ops') } }
-            for (const k of G.feats || Object.keys(FEAT)) chip(k, FEAT[k] || k)
-            const dd = add(fm, 'details', 'gmlg'); add(dd, 'summary', '', '指定副本暫停入場' + (F.pause.some((p) => p.startsWith('dg:')) ? '（已選 ' + F.pause.filter((p) => p.startsWith('dg:')).length + '）' : ''))
-            const dc = add(dd, 'div', 'rschips'); for (const g of G.dgs || []) { const k = 'dg:' + g, on = F.pause.includes(k), b = add(dc, 'button', 'gmtab' + (on ? ' on' : ''), dgName(g)); b.onclick = () => { const i = F.pause.indexOf(k); if (i < 0) F.pause.push(k); else F.pause.splice(i, 1); go('ops') } }
+            // 三級處置（P0-17）：先選處置，再點功能。清單、名稱、分類都來自伺服器
+            add(fm, 'div', 'gml', '① 選擇處置')
+            const BR = [['pause', '暫停', '只擋新的操作；已在副本裡的玩家照常打完、結算。'], ['stop', '緊急停止', '立刻停止這項功能所有會改動資產的操作，包含進行中的場次（自動狩獵也會停）。停止前的戰利品與金幣保留，恢復後自動補發。'], ['ok', '恢復', '點選目前停用的功能，把它恢復正常。']]
+            const bb = add(fm, 'div', 'gmseg opsbr'); for (const [k, t] of BR) { const b = add(bb, 'button', 'gmtab lv-' + k + (F.br === k ? ' on' : ''), t); b.onclick = () => { F.br = k; go('ops') } }
+            add(fm, 'div', 'gmnote', BR.find((x) => x[0] === F.br)[2])
+            const lvOf = (k) => (F.stop.includes(k) ? 'stop' : F.pause.includes(k) ? 'pause' : 'ok')
+            const setLv = (k, lv) => { F.pause = F.pause.filter((x) => x !== k); F.stop = F.stop.filter((x) => x !== k); if (lv !== 'ok') F[lv].push(k) }
+            add(fm, 'div', 'gml', '② 點選功能')
+            const qk = add(fm, 'div', 'rschips'), all = add(qk, 'button', 'gmtab', '一般暫停：所有新的出征'); all.title = '副本出征、自動狩獵、團本、世界 BOSS、競技場都暫停新的場次；進行中的照常結算'
+            all.onclick = () => { for (const f of FL) if (f.g === 'run' && lvOf(f.k) !== 'stop') setLv(f.k, 'pause'); go('ops') }
+            if (F.pause.length + F.stop.length) add(qk, 'button', 'gmtab', '全部恢復').onclick = () => { F.pause = []; F.stop = []; go('ops') }
+            const chip = (par, k, t, ds) => { const lv = lvOf(k), b = add(par, 'button', 'gmtab' + (lv === 'ok' ? '' : ' on lv-' + lv), t + (lv === 'stop' ? '・停止' : lv === 'pause' ? '・暫停' : '')); if (ds) b.title = ds; b.dataset.k = k; b.onclick = () => { setLv(k, lv === F.br ? 'ok' : F.br); go('ops') } }
+            for (const g of Object.keys(FG)) { const L = FL.filter((f) => f.g === g); if (!L.length) continue; const r = add(fm, 'div', 'rschips opsg'); add(r, 'span', 'gmnote', FG[g]); for (const f of L) chip(r, f.k, f.n, f.d) }
+            const dgs = F.pause.concat(F.stop).filter((p) => p.startsWith('dg:')).length
+            const dd = add(fm, 'details', 'gmlg'); add(dd, 'summary', '', '指定副本' + (dgs ? '（已選 ' + dgs + '）' : '')); if (dgs || F.dd) dd.open = true; dd.ontoggle = () => { F.dd = dd.open }
+            const dc = add(dd, 'div', 'rschips'); for (const g of G.dgs || []) chip(dc, 'dg:' + g, dgName(g))
+            { // 這次會改變什麼
+                const was = (k) => ((so.stop || []).includes(k) ? 'stop' : (so.pause || []).includes(k) ? 'pause' : 'ok'), ks = [...new Set([...(so.stop || []), ...(so.pause || []), ...F.stop, ...F.pause])], ch = ks.filter((k) => was(k) !== lvOf(k)), T = { stop: '緊急停止', pause: '暫停', ok: '恢復' }
+                add(fm, 'div', 'gml', '③ 確認內容'); add(fm, 'div', 'gmnote' + (ch.length ? ' warn' : ''), ch.length ? ['stop', 'pause', 'ok'].map((lv) => { const a = ch.filter((k) => lvOf(k) === lv); return a.length ? T[lv] + '：' + a.map(fnm).join('、') : '' }).filter(Boolean).join('　｜　') : '和目前的設定相同')
+            }
             const mi = stop(add(fm, 'input', 'field')); mi.placeholder = '給玩家看的說明（選填，300 字內；例如「市場維修中，預計 30 分鐘」）'; mi.maxLength = 300; mi.value = F.msg; mi.oninput = () => { F.msg = mi.value }
             const ri = stop(add(fm, 'input', 'field')); ri.placeholder = '原因（必填，只有營運看得到；留在事件與設定變更紀錄）'; ri.maxLength = 200; ri.value = F.reason; ri.oninput = () => { F.reason = ri.value }
             mi.style.width = ri.style.width = '100%'
@@ -679,17 +701,19 @@ function render(body, tab, X) {
             const apply = async (mode, check) => {
                 if (F.reason.trim().length < 2) return note('請填原因')
                 try {
-                    const r = await rpc('gm_ops_set', { p_site: site, p_mode: mode, p_pause: F.pause, p_msg: F.msg, p_reason: F.reason.trim(), p_check: check || null })
-                    if (!r.ok) return note(({ check: '解除緊急維護前，四項確認都要勾選。', reason: '原因要 2–200 字。', pause: '暫停的功能不對：' + (r.k || ''), bad: '欄位不對。' })[r.reason] || r.reason, 6000)
+                    const r = await rpc('gm_ops_set', { p_site: site, p_mode: mode, p_pause: F.pause, p_msg: F.msg, p_reason: F.reason.trim(), p_check: check || null, p_stop: F.stop })
+                    if (!r.ok) return note(({ check: '解除緊急維護前，四項確認都要勾選。', reason: '原因要 2–200 字。', pause: '這個功能不能單獨開關：' + fnm(r.k || ''), bad: '欄位不對。' })[r.reason] || r.reason, 6000)
                     if (X.hint) { X.hint('rs', '1'); X.hint('b', 'X') } // 請大家立刻重查營運狀態與聊天名單（v1.18.2：聊天暫停／恢復要馬上生效）
                     if (X.rsPoll) X.rsPoll()
-                    note(`已套用（事件 #${r.event}）${r.safety ? `；目前仍有 ${r.safety} 筆高風險系統安全項目，請到「資產異常」確認` : ''}`, 6000); S.of = { site, pause: null, msg: '', reason: '' }; go('ops')
+                    note(`已套用（事件 #${r.event}）${r.runs ? `；停下 ${r.runs} 場進行中的場次（收穫已保留）` : ''}${r.safety ? `；目前仍有 ${r.safety} 筆高風險系統安全項目，請到「資產異常」確認` : ''}`, 6000); S.of = { site, pause: null, stop: null, br: 'pause', msg: '', reason: '' }; go('ops')
                 } catch (e) { note(errMsg(e)) }
             }
             const inEmg = (site === 'all' ? ['prod', 'beta'] : [site]).some((s) => O[s] && O[s].mode === 'emergency')
             if (!inEmg) {
-                const ap = add(br, 'button', 'btn', F.pause.length ? `套用暫停（${F.pause.length} 項）` : '恢復全部功能（正常營運）')
-                ap.onclick = () => { if (site !== 'beta' && prompt(`這會套用到「${SITE[site]}」的所有玩家。確定請輸入：${SITE[site]}`) !== SITE[site]) return; apply('normal') }
+                const ap = add(br, 'button', 'btn', F.stop.length ? `套用（緊急停止 ${F.stop.length} 項${F.pause.length ? `、暫停 ${F.pause.length} 項` : ''}）` : F.pause.length ? `套用暫停（${F.pause.length} 項）` : '恢復全部功能（正常營運）')
+                ap.onclick = () => { if (F.reason.trim().length < 2) return note('請填原因')
+                    const ns = F.stop.filter((k) => !(so.stop || []).includes(k)); if (ns.length) { const w = (site === 'beta' ? '' : SITE[site]) + '緊急停止'; if (prompt(`緊急停止（${SITE[site]}）：${ns.map(fnm).join('、')}\n・這些功能所有會改動資產的操作立刻停止\n・進行中的相關場次會結束，停止前的收穫保留，恢復後自動補發\n確定請輸入：${w}`) !== w) return; return apply('normal') }
+                    if (site !== 'beta' && prompt(`這會套用到「${SITE[site]}」的所有玩家。確定請輸入：${SITE[site]}`) !== SITE[site]) return; apply('normal') }
                 const em = add(br, 'button', 'btn big', '全服緊急維護')
                 em.onclick = () => {
                     const word = site === 'beta' ? '緊急維護' : SITE[site] + '緊急維護' // 正式站／兩站要打出站名（T-A12：避免在 Beta 測試時誤切正式站）
@@ -704,7 +728,7 @@ function render(body, tab, X) {
                 }
                 fm.appendChild(br) // 按鈕放在確認清單之後
                 const rs = add(br, 'button', 'btn big', '解除緊急維護')
-                rs.onclick = () => { if (!Object.values(C).every(Boolean)) return note('四項確認都要勾選'); if (prompt(`解除「${SITE[site]}」的全服緊急維護？${F.pause.length ? `\n解除後仍暫停：${F.pause.map((p) => FEAT[p] || p).join('、')}` : ''}\n確定請輸入：解除`) !== '解除') return; S.oc = null; if (!F.pause.length) F.msg = ''; apply('normal', C) }
+                rs.onclick = () => { if (!Object.values(C).every(Boolean)) return note('四項確認都要勾選'); if (prompt(`解除「${SITE[site]}」的全服緊急維護？${F.pause.length + F.stop.length ? `\n解除後仍停用：${F.stop.concat(F.pause).map(fnm).join('、')}` : ''}\n確定請輸入：解除`) !== '解除') return; S.oc = null; if (!F.pause.length && !F.stop.length) F.msg = ''; apply('normal', C) }
             }
             add(box, 'div', 'gml', '最近的切換與維護紀錄')
             if (!(G.events || []).length) add(box, 'div', 'hint', '沒有紀錄')
@@ -716,7 +740,7 @@ function render(body, tab, X) {
     // ───────────────────────── 紀錄：GM 操作紀錄、設定變更（修改前後）、可調整的監控門檻
     if (tab === 'history') {
         S.hv = S.hv || 'audit'; S.ho = S.ho || 0
-        const seg = add(wrap, 'div', 'gmseg'); for (const [k, t] of [['audit', '操作紀錄'], ['cfg', '設定變更'], ['rules', '監控門檻']]) { const b = add(seg, 'button', 'gmtab' + (S.hv === k ? ' on' : ''), t); b.onclick = () => go('history', { hv: k, ho: 0 }) }
+        const seg = add(wrap, 'div', 'gmseg'); for (const [k, t] of [['audit', '操作紀錄'], ['cfg', '設定變更'], ['rules', '監控門檻'], ['retain', '保存與容量']]) { const b = add(seg, 'button', 'gmtab' + (S.hv === k ? ' on' : ''), t); b.onclick = () => go('history', { hv: k, ho: 0 }) }
         const box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
         const pager = (n, lim) => { const pg = add(wrap, 'div', 'gmbtns gmpad'); if (S.ho > 0) add(pg, 'button', 'btn', '← 上一頁').onclick = () => go('history', { ho: Math.max(0, S.ho - lim) }); if (n === lim) add(pg, 'button', 'btn', '下一頁 →').onclick = () => go('history', { ho: S.ho + lim }) }
         if (S.hv === 'audit') {
@@ -728,6 +752,18 @@ function render(body, tab, X) {
                 sel.value = S.ha || ''; sel.onchange = () => go('history', { ha: sel.value, ho: 0 })
                 table(box, ['時間', '動作', '操作者', '對象', '內容'], A.rows.map((a) => [day(a.at), a.action, (a.actor_name || '?') + (a.actor_role ? '（' + role(a.actor_role) + '）' : ''), a.target ? link(a.target_name || '（未命名）', () => openUser(a.target, a.target_name)) : '—', JSON.stringify(a.detail || {}).slice(0, 200)]))
                 pager(A.rows.length, 50)
+            }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        } else if (S.hv === 'retain') {
+            rpc('gm_retain', {}).then((R) => {
+                if (!box.isConnected) return
+                box.textContent = ''; const C = R.cfg || {}, dl = R.days || []
+                const c = card(box, '資料庫容量'); kv(c, '目前大小', `${fmt(R.mb)} MB`); kv(c, '警示門檻', (C.db_mb || []).map((x) => fmt(x) + ' MB').join('、') || '—')
+                const a = dl[0], z = dl[Math.min(dl.length - 1, 14)]; if (a && z && a.day !== z.day) { const n = (new Date(a.day) - new Date(z.day)) / 864e5, g = (a.mb - z.mb) / n; kv(c, '成長速度', `平均每天 ${g.toFixed(1)} MB（最近 ${n} 天）`) }
+                kv(c, '上次整理', R.last ? day(R.last) : '尚未執行')
+                add(c, 'div', 'gmnote', '每小時自動執行：把結算完的舊場次搬到封存、清理超過保留期的明細、合併收支統計、檢查容量與資產異常。達到容量門檻會進營運事件。')
+                const t = card(box, '各類紀錄'); const NM = { runs: '近期場次（結算完 ' + (C.hot_days || 3) + ' 天後移到封存）', run_arc: '封存場次', run_obs: '逐場摘要', hunt_runs: '自動狩獵場次', raid_rooms: '團隊副本', pvp_battles: '競技場戰鬥', wb_joins: '世界 BOSS 參與', asset_log: '裝備履歷', dia_log: '鑽石逐筆', play_day: '每日玩家統計', econ_daily: '每日經濟統計', res_day: '逐人每日收支' }
+                table(t, ['資料', '最舊的一筆', '約略筆數', '大小 MB', '保留'], (R.tables || []).map((x) => [NM[x.t] || x.t, x.old ? new Date(x.old).toLocaleDateString('zh-TW') : '—', Math.max(0, +x.n || 0), String(x.mb), x.t === 'runs' ? '未結算不清除' : x.keep ? x.keep + ' 天' : '長期']))
+                if (dl.length) { const d = card(box, '最近 30 天'); table(d, ['日期', '大小 MB', '封存場次', '合併收支'], dl.map((x) => [String(x.day), String(x.mb), (x.done || {}).arc || 0, (x.done || {}).roll || 0])) }
             }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
         } else if (S.hv === 'cfg') {
             rpc('gm_cfg_log', { p_k: S.hk || null, p_limit: 30, p_offset: S.ho }).then((rows) => {
@@ -750,7 +786,7 @@ function render(body, tab, X) {
                 box.textContent = ''
                 const R = G.rules || {}
                 add(box, 'div', 'gmnote', '監控門檻決定「什麼情況需要人看一眼」，不會自動處分任何人。每次調整都會記錄修改前後、版本、原因與操作者，可以在「設定變更」查到並用同一個表單改回來。不能透過這裡修改掉寶、價格、手續費等經濟數值，也不能放寬系統安全規則（重複識別碼、重複結算、超賣、負資產、越權）——那些由伺服器固定執行。樣本太少時請先觀察，不要急著調整。')
-                const RD = { assets: [['lucky', '24 小時內取得紫裝以上的件數（掉寶運氣偏高）'], ['q3_hi', '持有紫裝件數偏多'], ['q4_hi', '持有紅裝件數偏多'], ['gold_hi', '持有金幣偏高'], ['keep_days', '白綠裝履歷保留天數（最少 30）']], stall: [['hi_min', '擺攤高價成交的最低金額'], ['hi_x', '高價成交：超過商人收購價幾倍']] }
+                const RD = { assets: [['lucky', '24 小時內取得紫裝以上的件數（掉寶運氣偏高）'], ['q3_hi', '持有紫裝件數偏多'], ['q4_hi', '持有紅裝件數偏多'], ['gold_hi', '持有金幣偏高'], ['push_h', '高嚴重度資產異常每小時推播則數上限']], stall: [['hi_min', '擺攤高價成交的最低金額'], ['hi_x', '高價成交：超過商人收購價幾倍']] }
                 for (const k of ['assets', 'stall']) {
                     const c = card(box, k === 'assets' ? `資產監控（第 ${(R.assets && R.assets.rule_ver) || 1} 版）` : '市場監控'), V = R[k] || {}, P = (S.rp = S.rp || {})[k] = (S.rp[k] || {})
                     for (const [f, t] of RD[k]) { const r = add(c, 'label', 'gmkv'); add(r, 'span', '', t); const b = add(r, 'b', ''); add(b, 'span', '', `目前 ${V[f] == null ? '—' : fmt(V[f])}　→　`); const e = stop(add(b, 'input', 'field')); e.type = 'number'; e.style.width = '120px'; e.value = P[f] == null ? '' : P[f]; e.oninput = () => { if (e.value === '') delete P[f]; else P[f] = +e.value } }

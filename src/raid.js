@@ -68,7 +68,7 @@ window.OLRaid = function (E) {
     // ── BOSS 資料與戰鬥流程在 src/raidsim.js（用戶端與團本伺服器共用）。新的團本 BOSS 也加在那裡
     const { BOSSES, BOSS_ORDER } = window.OL_RAIDSIM
     const WHY = {
-        off: '討伐團目前沒有開放。', bad: '操作有誤，請再試一次。', busy: '你的隊伍正在戰鬥中。', gone: '這支隊伍已經解散或已經出發了。', full: '這支隊伍已經滿了。',
+        off: '討伐團目前沒有開放。', bad: '操作有誤，請再試一次。', busy: '你的隊伍正在戰鬥中。', claim: '上一場討伐的獎勵正在發放，請稍等一下再試。', gone: '這支隊伍已經解散或已經出發了。', full: '這支隊伍已經滿了。',
         srv: '戰場伺服器暫時沒有回應，請稍後再出發。', srvfull: '目前進行中的討伐已滿，請稍後再出發。',
         few: '至少要 2 位隊員才能出發。', unready: '還有隊員沒有準備好。', quota: '本週的討伐次數已經用完了。', dia: '鑽石不夠支付追加討伐。',
         nouser: '找不到這位勇者（名稱要完全相同，而且對方要能參加討伐團）。', limit: '邀請太頻繁了，稍後再試。', rslock: '伺服器即將重啟，暫時不能出發。',
@@ -1186,7 +1186,7 @@ window.OLRaid = function (E) {
         $('#overTitle').textContent = r.win ? (r.norw ? '挑戰成功！' : '討伐成功！') : '討伐失敗'
         $('#overStats').innerHTML = `<div><span>團隊討伐</span><b>${D.name}・${D.title}</b></div><div><span>戰鬥時間</span><b>${E.fmtTime(Math.max(0, (S.te || B.t) - (S.pz || 0)))}</b></div><div><span>到達階段</span><b>${D.phName[S.ph] || ''}</b></div>${rows}`
         let h = ''
-        if (r.err) h += `<div class="hint">${esc(r.err === 'net' ? '連不上伺服器，沒有取得結算結果。如果隊伍已經討伐成功，回到城鎮後會自動補領。' : WHY[r.err] || '這一場沒有結算。')}</div>`
+        if (r.err) h += `<div class="hint">${esc(r.err === 'net' ? '連不上伺服器，沒有取得結算結果。如果隊伍已經討伐成功，回到城鎮後會自動補領。' : r.err === 'ops' ? '討伐團暫停中：這一場的戰果已保留，恢復後回到城鎮會自動發放。' : WHY[r.err] || '這一場沒有結算。')}</div>`
         else if (!r.win && B.lostT) h += '<div class="hint">戰場伺服器中斷，這一場沒有完成：不扣本週次數。</div>'
         else if (!r.win) h += '<div class="hint">' + (S.res === 'win' && !B.srv ? '隊友回報的戰果不一致，伺服器判定這一場沒有通過。' : S.why === 'time' ? (D.txt && D.txt.lose) || '沒有在時限內擊敗哥布林王，王進入最終狂暴。' : S.why === 'dead' ? `全隊的倒地額度（${D.deaths} 次）用完了。` : '全隊都倒下了。') + '失敗不會扣本週的討伐次數，整備好再來一次。</div>'
         else if (r.norw) h += '<div class="hint rnorwr">本次為無獎勵挑戰。</div>'
@@ -1220,6 +1220,7 @@ window.OLRaid = function (E) {
         E.endRpc({ p_room: rm.id, p_res: rm.result === 'win' ? 'win' : 'fail', p_t: 0, p_act: [rm.me | 0] }).then((r) => {
             if (r && r.ok && r.win && !r.afk && !r.quota && !r.nodia && !r.norw) { const it = (r.items || []).filter((k) => E.ITEMS[k]).map((k) => E.ITEMS[k].name).concat((Array.isArray(r.bag) ? r.bag : []).filter((x) => E.ITEMS[x[0]]).map(([k, n]) => E.ITEMS[k].name + (n > 1 ? ' ×' + n : ''))); E.chatLine('sys', '', `☠ 上一場團隊討伐成功：${it.length ? '獲得 ' + it.join('、') + (r.test ? '（Beta 測試，只作展示）' : '') : '這一次沒有掉落'}。`) }
             R.pollT = 99
+            if (r && r.reason === 'ops') setTimeout(() => { if (R.claiming === rm.id) R.claiming = '' }, 60000) // P0-17：團本停止中，獎勵保留在伺服器；之後再試
         })
     }
     const watch0 = watch
@@ -1595,7 +1596,7 @@ window.OLRaid = function (E) {
     dom()
     return {
         R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
-        invite, why, poke: () => { R.pollT = 99 }, // 戰友：一鍵邀請、收到邀請提示時下一秒就查
+        invite, why, poke: () => { R.pollT = 99 }, recheck: () => { R.claiming = ''; R.pollT = 99 }, // recheck：團本恢復後，補領停止期間保留的獎勵（P0-17）；poke＝戰友：一鍵邀請、收到邀請提示時下一秒就查
         pick: (seq, i) => { if (B && B.srv === 'eng' && B.cards && seq === B.cSeq && B.cards[i]) { const ch = B.cards[i]; B.cards = null; B.lvDone++; cardTake(ch) } }, takeP, // 服務用：這位隊員選了第幾張、隊友的狀態
         msg, say, tick, ent, move, hit, under, over, list, mate, souls, top, ground, clock, key, menu, quit: leaveFight, hold, crew: () => (B ? nOn() : 0),
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter, LK }
