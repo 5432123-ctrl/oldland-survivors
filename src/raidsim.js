@@ -527,7 +527,20 @@ function create(H) {
         return { init, clear, phase, go, sim, brPos, qOf, lr, inLight }
     })()
 
-    return { bind: (b) => { B = b }, simNew, sim, bossK, coreTx, inArena, alive, nOn, GC, LK }
+    function actives(S) { // 有實際參與的隊員：有在走位，而且輸出達到平均的兩成，或合作機制完成數達到隊上最高者的一半
+        let tot = 0, n = 0, mpx = 0; for (const s of B.slots) { const q = S.pl[s]; if (q) { tot += q.dd; n++; mpx = Math.max(mpx, q.mp) } }
+        const avg = tot / Math.max(1, n)
+        return B.slots.filter((s) => { const q = S.pl[s]; return q && (q.mv || 0) >= 400 && ((q.dd > 0 && q.dd >= 0.2 * avg) || (q.mp >= 3 && q.mp >= 0.5 * mpx)) })
+    }
+    // 結算紀錄：這一場的戰鬥統計（給 GM 分析；由團本伺服器主持時就是伺服器算的結果）
+    function stat(S) {
+        const pl = {}; for (const s of B.slots) { const q = S.pl[s]; if (q) pl[s] = [Math.round(q.dd || 0), Math.round((q.mp || 0) * 2) / 2, q.dz || 0, Math.round(q.mv || 0)] }
+        const mcf = (a) => [1, 2, 3].map((i) => (a && a[i]) || 0)
+        return { v: 1, h: S.h, ep: S.ep, n: B.n0, ph: S.ph, hp: Math.max(0, Math.round(S.hp)), mx: S.mx, en: S.en, why: S.why || '', mc: mcf(S.mc), mf: mcf(S.mf), pl,
+            pz: Math.round(S.pz || 0), ft: Math.round(Math.max(0, (S.te || B.t) - (S.pz || 0))), dn: S.dn || 0, ot: S.ot ? 1 : 0 } // pz＝安全時間（選卡、變身）合計秒數、ft＝扣掉安全時間與集結的實際戰鬥秒數
+    }
+
+    return { bind: (b) => { B = b }, simNew, sim, bossK, coreTx, inArena, alive, nOn, GC, LK, actives, stat }
 }
 const root = typeof window !== 'undefined' ? window : globalThis
 root.OL_RAIDSIM = { BOSSES, BOSS_ORDER, create, ed, smooth }

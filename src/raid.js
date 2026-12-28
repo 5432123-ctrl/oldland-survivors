@@ -9,6 +9,12 @@
 // 主控端＝戰況 S.h 指定的那位隊員（第一位是最先進場的人）；主控端斷線約 3 秒後，其他人依位置順序接手，從最後一份 S 繼續打。
 // 每個人的角色由自己的裝置主控（移動、受傷、倒地），對怪物的傷害用「累計值」回報——封包掉了也不會少算或重複算。
 // S 是純資料（可以直接 JSON），所以接手的人不用重建任何東西。
+//
+// 團本伺服器主持（正式開服優化 P0-15；房間的 srv 為真時）：BOSS、階段、機制、時限、勝負與每位隊員的傷害、生命、倒地都由 tools/raidsrv 的服務決定。
+//   · 用戶端不主持、也不接手：p 封包照舊（給隊友看的畫面），[16] 另外帶「自己的輸入」（位置、閃避、選卡），用只有自己和服務知道的個人金鑰簽章。
+//   · s 封包由服務送出：'~'、位置數、每個位置各一個簽章（用那個位置的個人金鑰）、內容 { q 序號, S 戰況, u 每位隊員的狀態 }。只驗自己那一個；隊友之間不能互相冒充服務。
+//   · 自己的角色照常立即反應（移動、受傷先在畫面上演），生命、倒地、成長卡以服務回報的為準。
+//   · 服務裡也是跑這一份檔案（E.srv 有值時）：每位隊員各有一個沒有畫面的戰鬥引擎，由服務餵輸入與戰況。
 window.OLRaid = function (E) {
     'use strict'
     const $ = E.$, clamp = E.clamp, rnd = E.rnd, TAU = Math.PI * 2, esc = E.esc
@@ -499,6 +505,11 @@ window.OLRaid = function (E) {
             held: false, cdN: 0, cdK: '', die: null, spew: null, spewDone: false, chgT: 0
         }
         SIM.bind(B)
+        if (rm.srv) { // 團本伺服器主持。log：已經套用的成長卡（依順序）；cSeq：目前這一組選項的編號
+            B.srv = E.srv ? 'eng' : 'cli'; B.log = []; B.cSeq = 0
+            // pk 個人金鑰　si 自己在簽章清單的第幾個　u 服務回報的自己的狀態　rq 最後收到的序號　din 本機先演、服務還沒回報到的生命變化　dN／dA／dT 閃避的次數／方向／時間　cAns／cIdx 選了哪一組的第幾張
+            if (B.srv === 'cli') Object.assign(B, { pk: macKey(rm.sk || ''), si: B.slots.indexOf(B.me), u: null, uS: null, rq: 0, din: [], hp0: null, dN: 0, dA: 0, dT: 0, dcd: 0, cAns: 0, cIdx: 0, dieAt: -9, revAtL: -9, hist: [], fixT: 0, wasDead: false, ultT: 0 })
+        }
         for (const m of rm.mem) { B.mem[m.s] = { n: m.n || '勇者', c: E.CLASSES[m.c] ? m.c : 'knight', dy: Math.min(255, Math.max(0, m.dy | 0)) } }
         const idx = B.slots.indexOf(B.me), a0 = Math.PI / 2 + (idx - (B.slots.length - 1) / 2) * 0.5
         G.p.x = Math.cos(a0) * 300; G.p.y = Math.sin(a0) * 300 * 0.7; G.p.dir = 4
@@ -585,28 +596,77 @@ window.OLRaid = function (E) {
     }
     function tip(t, sec) { B.tip = t; B.tipT = sec || 3; const el = $('#raidTip'); el.textContent = t; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
 
+    // 隊員的狀態封包（已經驗過簽章）
+    function takeP(a) {
+        const s = a[0] | 0, m = B.mates[s]
+        if (s === B.me) { if (typeof a[14] === 'string' && a[14] && E.seatLoad && a[14] !== E.seatLoad() && E.seatDup) E.seatDup(); return } // a[14]：送出的那一次載入。自己的位置出現另一次載入送的封包 = 同一個角色在別的裝置／分頁也進了這場（單一操作權：向伺服器確認，被取代的一方回到登入畫面）
+        if (!m) return
+        const sq = +a[13] || 0; if (sq <= (m.sq || 0)) return; m.sq = sq // 序號只會遞增：重播的舊封包無效
+        const fl = a[4] | 0
+        m.tx = clamp(+a[1] || 0, -900, 900); m.ty = clamp(+a[2] || 0, -700, 700); m.dir = (a[3] | 0) & 7; m.moving = !!(fl & 1); m.atk = !!(fl & 2); m.down = !!(fl & 4); m.pick = !!(fl & 8)
+        m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.dv = a[12] == null ? null : clamp(+a[12] || 0, 0, m.dc); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
+        if (E.CLSK[a[9] | 0]) m.cls = E.CLSK[a[9] | 0]; m.skin = a[10] === 'royal' ? 'royal' : ''
+        if (!m.seen) { m.x = m.tx; m.y = m.ty } m.seen = performance.now()
+        if (E.soulMateSet) { try { E.soulMateSet(m, a[15]) } catch (e) { console.warn('raid soul', e) } }
+        if (a[11]) { try { E.ofxTake(s, a[11]) } catch (e) { console.warn('raid fx', e) } }
+    }
+    // 服務送來的戰況與每位隊員的狀態（只驗自己那一個簽章；序號只會遞增，重播的舊封包無效）
+    function takeSrv(str) {
+        const n = parseInt(str[1], 16) || 0, body = str.slice(2 + 16 * n)
+        if (!n || B.si < 0 || B.si >= n || str.substr(2 + 16 * B.si, 16) !== mac(B.pk, 'v|' + body)) { B.bad++; return }
+        let a; try { a = JSON.parse(body) } catch (_) { return }
+        if (!a || !(a.q > B.rq) || !a.S || typeof a.S !== 'object') return
+        B.rq = a.q; B.S = a.S; B.lastS = performance.now(); const u = a.u || {}
+        B.u = u[B.me] || null
+        for (const s in B.mates) { const m = B.mates[s], x = u[s]; if (x) { m.down = !!x.dn; m.hp = clamp(x.hp / Math.max(1, x.mh) * 100, 0, 100); m.lvl = x.lv | 0 || m.lvl } }
+        if (Math.abs(a.S.t - B.t) > 1.5) B.t = a.S.t; else B.t += (a.S.t - B.t) * 0.25
+    }
+    // 自己的輸入：[序號, 我畫面上的戰鬥時間, x, y, 面向, 移動中, 閃避次數, 閃避方向, 閃避時間, 選卡編號, 第幾張, 已套用幾張卡]
+    function inPack() {
+        const p = E.G.p, j = JSON.stringify([B.sq, +B.t.toFixed(3), +p.x.toFixed(1), +p.y.toFixed(1), +p.fa.toFixed(2), p.moving ? 1 : 0, B.dN, +B.dA.toFixed(2), +B.dT.toFixed(3), B.cAns, B.cIdx, B.log.length])
+        return mac(B.pk, 'i|' + j) + j
+    }
+    // 每一幀（伺服器主持時的用戶端）：記下閃避與本機先演的生命變化；收到服務的狀態就對齊
+    function srvTick() {
+        const G = E.G, p = G.p, u = B.u
+        if (p.dashCd > B.dcd + 0.2) { B.dN++; B.dA = Math.atan2(p.dvy, p.dvx); B.dT = B.t; B.pubT = 1 } // 閃避立刻送出
+        B.dcd = p.dashCd
+        if (B.hp0 !== null && p.hp !== B.hp0) B.din.push([B.t, p.hp - B.hp0])
+        if (p.dead && !B.wasDead) B.dieAt = B.t
+        if (u && u !== B.uS) {
+            B.uS = u
+            if (u.al) { const from = u.al[0] | 0; u.al[1].forEach((ch, i) => { if (from + i !== B.log.length) return; if (E.cardApply(ch)) bonusHp(); B.log.push(ch) }) } // 成長卡依服務的紀錄順序套用（重新連線也從這裡補齊）
+            if (u.al ? B.log.length >= (u.a | 0) : true) p.maxHp = u.mh
+            B.din = B.din.filter((d) => d[0] > u.t) // u.t：這份狀態算到我畫面上的哪一刻；之後發生的先保留本機的演出
+            let hp = u.hp; for (const d of B.din) hp += d[1]
+            if (u.dn) { if (!p.dead && B.t - B.revAtL > 1) { p.dead = 0.0001; p.hp = 0; p.god = 0; p.inv = 0; B.bound = false; E.sfx('death-man', 0.9, 0) } }
+            else if (p.dead) { if (u.t > B.dieAt + 0.05) { p.dead = 0; p.hp = clamp(hp, 1, p.maxHp) } } // 本機以為倒下、服務判定還站著
+            else p.hp = clamp(hp, 1, p.maxHp)
+            G.p.lvl = u.lv | 0 || G.p.lvl
+            // 位置以服務為準：自己走過的路線在「那一刻」和服務差太多時，平移回來（正常情況不會發生；沒收到輸入、速度超過上限時才會）
+            let h = null; for (const q of B.hist) if (q[0] <= u.t) h = q
+            if (h && !u.dn && !B.bound && B.t > B.fixT && Math.hypot(u.x - h[1], u.y - h[2]) > 64) { p.x += u.x - h[1]; p.y += u.y - h[2]; B.hist = []; B.fixT = B.t + 1 }
+            if (u.on > 0) G.ovNeed = u.on
+            if (!(u.ot > 0)) { B.ultT = 0; if (!(G.ovT > 0)) G.ovC = Math.min(u.ov || 0, G.ovNeed * 0.999) } // 能量條跟著服務
+            else if (!(G.ovT > 0) && !B.ultT) { B.ultT = 1; G.ovC = G.ovNeed } // 服務已經放出能量技：本機下一次累積時接著放
+        }
+        B.wasDead = !!p.dead; B.hp0 = p.hp
+        B.hist.push([B.t, p.x, p.y]); if (B.hist.length > 150) B.hist.splice(0, 60)
+        if (B.S && performance.now() - B.lastS > 3000 && B.tipT <= 0 && !B.S.res) tip('和戰場伺服器的連線中斷，正在重新連線…', 1.5)
+    }
     // 中繼訊息
     function msg(sub, bytes) {
         if (!B || !sub.startsWith('r/' + B.tk + '/')) return
         const k = sub.slice(B.tk.length + 3)
         if ((k !== 'p' && k !== 's') || bytes.length > 32768) return // 正常的團本封包遠小於 32 KB（中繼也擋在 32 KB）：過大的不解碼、不驗簽
         const str = tdec.decode(bytes), body = str.slice(16)
+        if (k === 's' && B.srv === 'cli' && str[0] === '~') return takeSrv(str)
         if (str.length < 18 || str.slice(0, 16) !== mac(B.mk, k + '|' + body)) { B.bad++; return } // 簽章不對：不是隊員送的（或被竄改），丟掉
         let a; try { a = JSON.parse(body) } catch (_) { return }
+        if (k === 's' && B.srv) return // 伺服器主持的房間：只認服務簽的戰況（takeSrv），不收隊員送的
         if (k === 'p') {
             if (a && !Array.isArray(a) && typeof a === 'object') { if (a.c && typeof a.c === 'object' && E.partyIn) E.partyIn(a.c); return } // 隊伍聊天（2026-12-19）：裡面是一則簽章的聊天訊息，交給聊天的驗章流程；舊版只收陣列，會略過
-            if (!Array.isArray(a)) return
-            const s = a[0] | 0, m = B.mates[s]
-            if (s === B.me) { if (typeof a[14] === 'string' && a[14] && E.seatLoad && a[14] !== E.seatLoad() && E.seatDup) E.seatDup(); return } // a[14]：送出的那一次載入。自己的位置出現另一次載入送的封包 = 同一個角色在別的裝置／分頁也進了這場（單一操作權：向伺服器確認，被取代的一方回到登入畫面）
-            if (!m) return
-            const sq = +a[13] || 0; if (sq <= (m.sq || 0)) return; m.sq = sq // 序號只會遞增：重播的舊封包無效
-            const fl = a[4] | 0
-            m.tx = clamp(+a[1] || 0, -900, 900); m.ty = clamp(+a[2] || 0, -700, 700); m.dir = (a[3] | 0) & 7; m.moving = !!(fl & 1); m.atk = !!(fl & 2); m.down = !!(fl & 4); m.pick = !!(fl & 8)
-            m.hp = clamp(+a[5] || 0, 0, 100); m.lvl = clamp(a[6] | 0, 1, 99); m.dc = Math.max(0, +a[7] || 0); m.dv = a[12] == null ? null : clamp(+a[12] || 0, 0, m.dc); m.adc = a[8] && typeof a[8] === 'object' ? a[8] : {}
-            if (E.CLSK[a[9] | 0]) m.cls = E.CLSK[a[9] | 0]; m.skin = a[10] === 'royal' ? 'royal' : ''
-            if (!m.seen) { m.x = m.tx; m.y = m.ty } m.seen = performance.now()
-            if (E.soulMateSet) { try { E.soulMateSet(m, a[15]) } catch (e) { console.warn('raid soul', e) } }
-            if (a[11]) { try { E.ofxTake(s, a[11]) } catch (e) { console.warn('raid fx', e) } }
+            if (Array.isArray(a)) takeP(a)
         } else if (k === 's') {
             if (!a || typeof a !== 'object' || !isFinite(a.ep) || !isFinite(a.h)) return
             const S = B.S
@@ -631,9 +691,10 @@ window.OLRaid = function (E) {
     // 隊伍聊天：用團本房間的頻道（隊員才有房間金鑰），內容是簽章過的聊天訊息（名字、禁言、封鎖照聊天的規則）
     function say(m) { const c = E.net(); if (!B || !B.tk || !c || !c.online) return false; sealPub(c, 'p', JSON.stringify({ c: m })); return true }
     function pubMe() {
+        if (B.srv === 'eng') { const G = E.G, p = G.p; E.srv.out([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.dead ? 4 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, 0, {}, 0, '', B.cast, 0, ++B.sq, '', 0]); B.cast = []; return } // 服務內部：隊友的引擎要知道這位隊員的位置與技能（光環、庇護）
         const c = E.net(); if (!c || !c.online) return
         const G = E.G, p = G.p
-        sealPub(c, 'p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv), ++B.sq, E.seatLoad ? E.seatLoad() : '', E.soulPub ? E.soulPub() : 0])) // [15]：魂魄（種類、入體儀式進度、能量技施放中）——隊友端用來演附體，舊版用戶端不讀
+        sealPub(c, 'p', JSON.stringify([B.me, Math.round(p.x), Math.round(p.y), p.dir, (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (B.pick ? 8 : 0), Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), p.lvl, Math.round(B.dc), B.adc, Math.max(0, E.CLSK.indexOf(G.cls)), E.mySkin(), B.cast, Math.round(B.dv), ++B.sq, E.seatLoad ? E.seatLoad() : '', E.soulPub ? E.soulPub() : 0].concat(B.srv === 'cli' ? [inPack()] : []))) // [15]：魂魄（種類、入體儀式進度、能量技施放中）——隊友端用來演附體，舊版用戶端不讀
         B.cast = []
     }
 
@@ -643,7 +704,7 @@ window.OLRaid = function (E) {
     function dnLoad() { try { return Math.max(0, +sessionStorage.getItem(dnKey()) || 0) } catch (e) { return 0 } }
     function dnSave(n) { if (n > (B.dnS || 0)) { B.dnS = n; try { sessionStorage.setItem(dnKey(), String(n)) } catch (e) { } } }
     const SIM = window.OL_RAIDSIM.create({ rnd, clamp, dirOf: (x, y) => E.dirOf(x, y), pos, dn: dnLoad })
-    const { simNew, sim, bossK, coreTx, inArena, alive, nOn, GC } = SIM
+    const { simNew, sim, bossK, coreTx, inArena, alive, nOn, GC, actives } = SIM
     // ── 暫離（2026-12-19）：切到背景、畫面被凍結、自己的網路斷線時，這台裝置不在場——不能因此躲掉王的攻擊或合作機制。
     //    · 隊友那邊：60 秒內仍算在隊伍人數裡（nOn），王的出手頻率不變；隊伍列顯示「暫離」。
     //    · 自己回來時：期間的戰況事件（主控端保留最近 3 秒）照樣結算——已經落地的攻擊在原地立刻判定（catchUp）；
@@ -685,10 +746,11 @@ window.OLRaid = function (E) {
         B.noCap = true
         const gap = B.lastT ? (nowT - B.lastT) / 1000 : 0
         const fdt = dt; dt = clamp((nowT - (B.lastT || nowT)) / 1000, 0, 1.5) || fdt; B.lastT = nowT
-        absStart(gap, online)
-        B.t += dt
+        if (!B.srv) absStart(gap, online)
+        if (B.srv === 'eng') B.t = E.srv.t(); else B.t += dt
+        if (B.srv === 'cli') srvTick()
         // 主控端：沒有人在廣播戰況時依位置順序接手
-        if (!B.host && online) {
+        if (!B.host && online && !B.srv) { // 伺服器主持的房間沒有主控端
             const silent = (nowT - B.lastS) / 1000
             if (!B.S) { const late = B.t0 > 6; if (silent > (late ? 6 : 1.2) + B.slots.indexOf(B.me) * 1.3) { B.S = simNew(); if (late) B.S.ep = 0; B.host = true } } // 中途進場：多等一會兒；真的沒有人在廣播才重開，而且世代最低（一聽到原本的戰況就讓出）
             else { const rank = B.slots.filter((s) => s !== B.S.h && (s === B.me || pos(s).on)).indexOf(B.me); if (rank >= 0 && silent > 2.6 + rank * 1.3) { B.S.ep++; B.S.h = B.me; B.host = true } }
@@ -701,8 +763,9 @@ window.OLRaid = function (E) {
         }
         for (const s in B.mates) { const m = B.mates[s], k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0; if (m.sk && E.soulMateTick) E.soulMateTick(m, dt) }
         applyS(dt)
-        absEnd(nowT)
+        if (!B.srv) absEnd(nowT)
         lvTick(dt)
+        if (B.srv === 'eng') { if (B.S && B.S.res) B.ended = true; B.noCap = false; return } // 服務：結算與畫面不在這裡
         endTick(dt)
         holdTick(dt)
         if (B.okEnd) { // 秒殺預警：倒數與越來越急的心跳
@@ -717,7 +780,9 @@ window.OLRaid = function (E) {
     function applyS(dt) {
         const S = B.S, G = E.G, D = B.D, p = G.p; if (!S) return
         if (S.dn) dnSave(S.dn)
-        for (const v of S.ev) if (v[0] > B.evMax) { B.evMax = v[0]; try { applyEv(v) } catch (e) { console.warn('raid ev', e) } }
+        for (const v of S.ev) if (v[0] > B.evMax) {
+            if (B.srv === 'eng' && v[1] > B.t) break // 服務：每位隊員的時間對齊他畫面上看到的時刻，還沒看到的事件先不發生
+            B.evMax = v[0]; try { applyEv(v) } catch (e) { console.warn('raid ev', e) } }
         if (S.res !== 'win') {
             let e = B.boss0; if (!e || e.hp <= 0 || G.enemies.indexOf(e) < 0) e = bossEnt()
             if (D.kit && e.rty !== LK.ent(S) && E.etOf(LK.ent(S))) { e.rty = LK.ent(S); e.d = E.etOf(e.rty) } // 型態轉換：同一個目標換外觀（不重生、不放大）
@@ -757,7 +822,8 @@ window.OLRaid = function (E) {
     }
     function move(p) {
         if (!B) return
-        if (B.bound) { p.x = B.bx; p.y = B.by; return }
+        if (B.bound) { p.x = B.bx; p.y = B.by; if (B.srv === 'eng') E.srv.held(p); return }
+        if (B.srv === 'eng') E.srv.move(p) // 服務：依這位隊員送來的位置移動（速度上限由服務計算）
         const q = inArena(p.x, p.y, 18); p.x = q[0]; p.y = q[1]
     }
     // 我打中怪物：記在累計傷害裡，由主控端結算（血量以主控端的戰況為準）
@@ -863,7 +929,7 @@ window.OLRaid = function (E) {
         else if (k === 'good') { heal(0.12); E.tone(784, 0.12, 'triangle', 0.07); E.tone(1047, 0.25, 'triangle', 0.07, 0, 0.1) }
         else if (k === 'rev') {
             const s = v[3], o = pos(s); E.sprFx('holy', o.x, o.y, 0.8, { s: 0.8 })
-            if (s === B.me) B.revAt = v[1]
+            if (s === B.me) { B.revAt = v[1]; B.revAtL = B.t }
             if (s === B.me && p.dead) { p.dead = 0; p.hp = Math.max(1, Math.round(p.maxHp * B.D.revive)); p.god = 2.5; p.inv = 0; E.tone(523, 0.15, 'triangle', 0.09); E.tone(784, 0.3, 'triangle', 0.09, 0, 0.12); tip('你被救起來了！', 2) }
         }
         else if (k === 'dn') { // 全隊倒地額度
@@ -900,15 +966,15 @@ window.OLRaid = function (E) {
     function grant(n) { const G = E.G; if (n <= 0) return; G.p.lvl += n; if (!G.sgMax) { if (!G.lvlQueue && !B.cards) { B.lvTot = 0; B.lvDone = 0 } G.lvlQueue += n; B.lvTot += n } }
     const bestOf = (list) => { let b = 0, bv = -1; list.forEach((ch, i) => { const q = (ch.q | 0) + (ch.lv ? 0.5 : 0); if (q > bv) { bv = q; b = i } }); return b }
     const bonusHp = () => { const p = E.G.p; p.maxHp += 3; p.hp = Math.min(p.maxHp, p.hp + 3) } // 團本的選卡張數比單人副本少：每張多 3 點最大生命
+    const cardTake = (ch) => { const k = E.cardApply(ch); if (k) { bonusHp(); if (B.log) B.log.push(ch) } return k }
     function autoAll() { // 把還沒選的全部自動選完（不跳視窗）
         const G = E.G
-        if (B.cards) { const ch = B.cards[bestOf(B.cards)]; B.cards = null; E.show('#raidCards', false); if (E.cardApply(ch)) bonusHp() }
-        for (let i = 0; i < 60 && G.lvlQueue > 0 && !G.sgMax; i++) { const list = E.rollChoices(); if (!list.length) { G.sgMax = 1; break } G.lvlQueue--; if (E.cardApply(list[bestOf(list)])) bonusHp() }
+        if (B.cards) { const ch = B.cards[bestOf(B.cards)]; B.cards = null; E.show('#raidCards', false); cardTake(ch) }
+        for (let i = 0; i < 60 && G.lvlQueue > 0 && !G.sgMax; i++) { const list = E.rollChoices(); if (!list.length) { G.sgMax = 1; break } G.lvlQueue--; cardTake(list[bestOf(list)]) }
         if (G.sgMax) G.lvlQueue = 0
     }
-    function lvTick(dt) {
-        const G = E.G, S = B.S, D = B.D; if (!S) return
-        const safe = safeNow(S)
+    function lvOwn(S, safe) { // 選項由自己（或團本伺服器裡這位隊員的引擎）抽
+        const G = E.G, D = B.D
         if (!B.lvInit && S.pl[B.me] && S.pl[B.me].dn && S.ph > 0 && !S.res) { const p = G.p; p.hp = 0; p.dead = 0.0001 } // 倒地時重新進場：仍然是倒地狀態（等隊友救援或自動起身），不能靠重新整理站起來
         if (!B.lvInit) { B.lvInit = true; B.lvPh = Math.max(1, S.ph); let n = D.picks[0]; for (let i = 2; i <= S.ph; i++) n += D.picks[i]; grant(n) } // 中途重新進場：補回已經過的階段
         else if (S.ph > B.lvPh) { for (let i = B.lvPh + 1; i <= S.ph; i++) grant(D.picks[i] || 0); B.lvPh = S.ph }
@@ -919,13 +985,31 @@ window.OLRaid = function (E) {
             if (!list.length) { G.lvlQueue = 0; G.sgMax = 1 }
             else {
                 G.lvlQueue--; B.cards = list; B.cardT = 0
-                const row = $('#raidCardRow'); row.innerHTML = ''
-                list.forEach((ch, i) => { const el = E.cardEl(ch, i); el.onclick = () => key(i); row.appendChild(el) })
-                $('#raidCardTtl').textContent = S.ph === 0 ? '備戰・選擇強化' : S.ph === 2 ? '第二階段・選擇強化' : '第三階段・選擇強化'
-                E.show('#raidCards', true); cardLayout(); E.tone(659, 0.08, 'triangle', 0.05); E.tone(988, 0.12, 'triangle', 0.05, 0, 0.07)
+                B.cSeq++; cardShow(S)
             }
         }
-        B.pick = safe && !!(B.cards || (G.lvlQueue > 0 && !G.sgMax))
+    }
+    // 伺服器主持：選項由服務抽、送過來顯示；選完只回報第幾張，能力由服務確認後照成長卡紀錄套用（srvTick）
+    function lvSrv(S, safe) {
+        const c = safe && !B.shown && B.u ? B.u.c : null
+        if (!c || c[0] === B.cAns) { if (B.cards) { B.cards = null; E.show('#raidCards', false) } return }
+        if (B.cards && c[0] === B.cSeq) return
+        B.cSeq = c[0]; B.cards = c[1]; B.cardT = 0; B.lvTot = c[2]; B.lvDone = c[3]; cardShow(S)
+    }
+    function cardShow(S) { // 畫出目前這一組選項
+        if (B.srv === 'eng') return
+        const list = B.cards
+        const row = $('#raidCardRow'); row.innerHTML = ''
+        list.forEach((ch, i) => { const el = E.cardEl(ch, i); el.onclick = () => key(i); row.appendChild(el) })
+        $('#raidCardTtl').textContent = S.ph === 0 ? '備戰・選擇強化' : S.ph === 2 ? '第二階段・選擇強化' : '第三階段・選擇強化'
+        E.show('#raidCards', true); cardLayout(); E.tone(659, 0.08, 'triangle', 0.05); E.tone(988, 0.12, 'triangle', 0.05, 0, 0.07)
+    }
+    function lvTick(dt) {
+        const G = E.G, S = B.S, D = B.D; if (!S) return
+        const safe = safeNow(S)
+        if (B.srv === 'cli') lvSrv(S, safe); else lvOwn(S, safe)
+        B.pick = safe && !!(B.cards || (B.srv === 'cli' ? B.u && B.u.c : G.lvlQueue > 0 && !G.sgMax))
+        if (B.srv === 'eng') { if (safe) G.p.god = Math.max(G.p.god || 0, 0.6); return }
         if (safe) G.p.god = Math.max(G.p.god || 0, 0.6) // 安全時間：不會受傷
         if (B.cards) {
             B.cardT += dt
@@ -940,15 +1024,11 @@ window.OLRaid = function (E) {
     function key(i) {
         if (!B || !B.cards || !B.cards[i] || B.cardT < 0.3) return
         const ch = B.cards[i]; B.cards = null; B.lvDone++; E.show('#raidCards', false)
-        if (E.cardApply(ch)) { bonusHp(); E.tone(880, 0.12, 'sine', 0.07, 400); if (ch.q >= 3) E.tone(1320, 0.3, 'triangle', 0.06, 0, 0.08) }
+        if (B.srv === 'cli') { B.cAns = B.cSeq; B.cIdx = i; B.pubT = 1 }
+        if (B.srv === 'cli' || cardTake(ch)) { E.tone(880, 0.12, 'sine', 0.07, 400); if (ch.q >= 3) E.tone(1320, 0.3, 'triangle', 0.06, 0, 0.08) }
     }
     // ── 結束與結算
     const sleep = (ms) => new Promise((f) => setTimeout(f, ms))
-    function actives(S) { // 有實際參與的隊員：有在走位，而且輸出達到平均的兩成，或合作機制完成數達到隊上最高者的一半
-        let tot = 0, n = 0, mpx = 0; for (const s of B.slots) { const q = S.pl[s]; if (q) { tot += q.dd; n++; mpx = Math.max(mpx, q.mp) } }
-        const avg = tot / Math.max(1, n)
-        return B.slots.filter((s) => { const q = S.pl[s]; return q && (q.mv || 0) >= 400 && ((q.dd > 0 && q.dd >= 0.2 * avg) || (q.mp >= 3 && q.mp >= 0.5 * mpx)) })
-    }
 
     // ── 演出（各用戶端自己播放，不同步、不影響戰鬥與結算）
     // 不自動攻擊的時候：開場集結與選卡、階段轉換（含倒數）、戰鬥結束後
@@ -1072,10 +1152,7 @@ window.OLRaid = function (E) {
     async function settle() {
         const my = B, S = B.S, act = actives(S)
         // 結算紀錄：這個用戶端看到的戰鬥統計（伺服器只存下來給 GM 分析，不影響判定與獎勵）
-        const pl = {}; for (const s of B.slots) { const q = S.pl[s]; if (q) pl[s] = [Math.round(q.dd || 0), Math.round((q.mp || 0) * 2) / 2, q.dz || 0, Math.round(q.mv || 0)] }
-        const mcf = (a) => [1, 2, 3].map((i) => (a && a[i]) || 0)
-        act.push({ v: 1, me: B.me, h: S.h, ep: S.ep, n: B.n0, ph: S.ph, hp: Math.max(0, Math.round(S.hp)), mx: S.mx, en: S.en, why: S.why || '', mc: mcf(S.mc), mf: mcf(S.mf), d: Math.round(B.dc || 0), lv: E.G.p.lvl, pl,
-            pz: Math.round(S.pz || 0), ft: Math.round(Math.max(0, (S.te || B.t) - (S.pz || 0))), dn: S.dn || 0, ot: S.ot ? 1 : 0 }) // pz＝安全時間（選卡、變身）合計秒數、ft＝扣掉安全時間與集結的實際戰鬥秒數；p_t 仍是含安全時間的經過秒數，和伺服器的時間一致
+        act.push({ ...SIM.stat(S), me: B.me, d: Math.round(B.dc || 0), lv: E.G.p.lvl })
         let r = null
         for (let i = 0; i < 45 && B === my; i++) {
             r = await E.endRpc({ p_room: my.id, p_res: my.res, p_t: Math.round(S.te || my.t), p_act: act })
@@ -1514,6 +1591,7 @@ window.OLRaid = function (E) {
     return {
         R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
         invite, why, poke: () => { R.pollT = 99 }, // 戰友：一鍵邀請、收到邀請提示時下一秒就查
+        pick: (seq, i) => { if (B && B.srv === 'eng' && B.cards && seq === B.cSeq && B.cards[i]) { const ch = B.cards[i]; B.cards = null; B.lvDone++; cardTake(ch) } }, takeP, // 服務用：這位隊員選了第幾張、隊友的狀態
         msg, say, tick, ent, move, hit, under, over, list, mate, souls, top, ground, clock, key, menu, quit: leaveFight, hold, crew: () => (B ? nOn() : 0),
         dbg: { simNew, alive, pos, applyEv, grant, trueHit, enter, LK }
     }
