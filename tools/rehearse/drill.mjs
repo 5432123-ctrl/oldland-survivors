@@ -1,0 +1,105 @@
+// 正式開服的完整演練（真實備份）：升級 → 和全新安裝比對 → 所有真實存檔走一次登入與存檔 → 重置 → 開服設定 → 回復。只在 restore.mjs 建好的隔離容器裡跑。
+//   node tools/rehearse/drill.mjs　　輸出只有筆數、雜湊與通過與否，不含玩家名稱、信箱或內容
+import { spawn, execSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+const SSH = ['-i', path.join(os.homedir(), '.ssh/oldland_ops'), '-o', 'BatchMode=yes', 'root@76.13.208.70'], root = new URL('../../', import.meta.url), T = Date.now()
+const rd = (f) => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n'), el = () => ((Date.now() - T) / 1000).toFixed(0) + 's'
+let n = 0, bad = 0; const ok = (c, m, x) => { n++; if (!c) bad++; console.log(`${c ? '✓' : '✗'} [${el()}] ${m}`, c || x === undefined ? '' : String(typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 1800)) }
+const sh = (cmd, input = '') => new Promise((res) => { const p = spawn('ssh', [...SSH, cmd]), o = [], e = []; p.stdout.on('data', (d) => o.push(d)); p.stderr.on('data', (d) => e.push(d)); p.on('close', (c) => res({ c, o: Buffer.concat(o).toString().trim(), e: Buffer.concat(e).toString().trim() })); p.stdin.on('error', () => {}); p.stdin.end(input) })
+const sql = (db, s, opt = '') => sh(`docker exec -i olt-db psql -U postgres -d ${db} -X -q -At -v ON_ERROR_STOP=1 ${opt}`, s)
+const must = async (db, s) => { const r = await sql(db, s); if (r.c) throw new Error(r.e.slice(0, 1500)); return r.o }
+const copy = (a, b) => must('postgres', `drop database if exists ${b}; create database ${b} template ${a};`)
+const file = async (db, f) => { const t = Date.now(), r = await sql(db, rd(f)); return { err: r.c ? r.e.split('\n').filter((l) => /ERROR|FATAL|DETAIL|CONTEXT/.test(l)).join(' | ').slice(0, 900) : '', s: ((Date.now() - t) / 1000).toFixed(1), o: r.o } }
+const CHUNK = `coalesce((select md5(string_agg(h, '' order by h)) from (select md5(row(%s)::text) h from public.%I) z), '-')`
+const HASH = `create schema if not exists rh; create table if not exists rh.cols as select c.relname::text t, string_agg(format('%I', a.attname), ',' order by a.attnum) cols from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' group by 1;
+create or replace function rh.h(p text[] default null) returns table (t text, n bigint, h text) language plpgsql as $$ declare x record; begin for x in select * from rh.cols where p is null or cols.t = any (p) order by 1 loop t := x.t; execute format('select (select count(*) from public.%I), ${CHUNK.replaceAll("'", "''")}', x.t, x.cols, x.t) into n, h; return next; end loop; end $$;`
+const hashes = async (db) => Object.fromEntries((await must(db, 'select * from rh.h()')).split('\n').filter(Boolean).map((l) => { const [t, c, h] = l.split('|'); return [t, c + ':' + h] }))
+const diff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k])
+await sh(`docker exec olt-db psql -U postgres -X -q -c "alter system set jit = off" -c "select pg_reload_conf()"`) // Supabase 的設定；開著 JIT 時竄改存檔要 10 秒（2026-12-29 實測）
+console.log('程式版本', execSync('git log -1 --format=%h', { cwd: root }).toString().trim())
+
+const PART = process.argv[2] || 'all' // up＝升級與比對；play＝真實存檔；reset＝重置與回復（後兩段要先跑過 up）
+if (PART !== 'play' && PART !== 'reset') {
+// ── 一、升級
+await copy('real', 'up'); await must('up', HASH); const h0 = await hashes('up')
+for (const f of ['supabase/schema.sql', 'supabase/schema.sql', 'supabase/loot.sql']) { const r = await file('up', f); ok(!r.err, `升級：套用 ${f}（${r.s} 秒）`, r.err) }
+const h1 = await hashes('up'), d1 = diff(h0, h1); ok(!d1.filter((t) => !['game_config', 'config_log'].includes(t)).length, `升級不動玩家資料：${Object.keys(h0).length} 張表逐列雜湊相同（設定表除外）`, d1)
+for (const x of ['a', 'b', 'c', 'd', 'e']) for (let i = 1; i < 3; i++) { const r = await file('up', `supabase/launch/cfg-${x}.sql`); ok(!r.err, `套用 cfg-${x}.sql 第 ${i} 次`, r.err) }
+const h2 = await hashes('up'), d2 = diff(h1, h2); ok(!d2.filter((t) => !['game_config', 'config_log', 'audit_log'].includes(t)).length, '各線設定不動玩家資料', d2)
+
+// ── 二、和全新安裝比對（同一套預設權限）
+await copy('real', 'fresh'); await must('fresh', 'drop schema public cascade; drop schema backup cascade; create schema public; grant usage on schema public to anon, authenticated, service_role;')
+const da = await sh(`docker exec -i olt-db sh -c "pg_restore --list /w/db.dump | grep 'DEFAULT ACL public' > /w/da.txt; pg_restore -U postgres -d fresh -L /w/da.txt /w/db.dump; wc -l < /w/da.txt"`); if (da.e) console.log('   預設權限：', da.e.slice(0, 200))
+for (const f of ['supabase/schema.sql', 'supabase/loot.sql']) { const r = await file('fresh', f); ok(!r.err, `全新安裝：${f}`, r.err) }
+const CAT = {
+    '函式內容與權限': `select p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) || coalesce((select string_agg(x::text, ',' order by x::text) from unnest(p.proacl) x), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'`,
+    '欄位': `select table_name || '.' || column_name, data_type || is_nullable || coalesce(column_default, '') from information_schema.columns where table_schema = 'public'`,
+    '索引': `select indexname, indexdef from pg_indexes where schemaname = 'public'`, '限制條件': `select conrelid::regclass || '.' || conname, pg_get_constraintdef(oid) from pg_constraint where connamespace = 'public'::regnamespace`,
+    '觸發器': `select tgrelid::regclass || '.' || tgname, pg_get_triggerdef(oid) from pg_trigger t where not tgisinternal and (select relnamespace from pg_class where oid = tgrelid) = 'public'::regnamespace`,
+    '資料表權限與 RLS': `select relname, relrowsecurity || coalesce((select string_agg(x::text, ',' order by x::text) from unnest(relacl) x), '') from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`,
+    'RLS 規則': `select tablename || '.' || policyname, coalesce(qual, '') || coalesce(with_check, '') || cmd || roles::text from pg_policies where schemaname = 'public'` }
+for (const [m, q] of Object.entries(CAT)) { const g = async (d) => Object.fromEntries((await must(d, `select replace(a, '~', ' ') || '~' || md5(b) from (${q}) z(a, b)`)).split('\n').filter(Boolean).map((l) => l.split('~'))), a = await g('fresh'), b = await g('up'), k = diff(a, b), only = k.filter((x) => !(x in a)), miss = k.filter((x) => !(x in b)), chg = k.filter((x) => x in a && x in b)
+    console.log(`${k.length ? '△' : '✓'} 升級後與全新安裝：${m}　新版 ${Object.keys(a).length}、只在線上 ${only.length}、缺少 ${miss.length}、不同 ${chg.length}`, k.length ? JSON.stringify({ 只在線上: only.slice(0, 40), 缺少: miss.slice(0, 20), 不同: chg.slice(0, 40) }) : ''); ok(!miss.length, `升級後沒有缺少：${m}`, miss) }
+}
+
+// ── 三、每一個真實帳號用新版登入、存檔（交易最後整個復原）
+// 逐件清點：背包、倉庫、暫存箱、身上的每一件（去掉識別碼與新取得標記），同種類數量加總
+const AS = `create schema if not exists rh; create or replace function rh.items(d jsonb) returns jsonb language sql as $$ select coalesce(jsonb_object_agg(id, n), '{}') from (select md5((i - 'u' - 'n' - 'nb')::text) id, sum(coalesce((i ->> 'n')::numeric, 1)) n from (
+  select jsonb_array_elements(case when jsonb_typeof(d -> f) = 'array' then d -> f else '[]' end) i from unnest(array['bag', 'wh', 'box']) f union all select value from jsonb_each(case when jsonb_typeof(d -> 'eq') = 'object' then d -> 'eq' else '{}' end)) q where jsonb_typeof(i) = 'object' group by 1) z $$;
+create or replace function rh.act(p uuid) returns void language plpgsql as $$ begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p, 'role', 'authenticated', 'session_id', md5(p::text)::uuid)::text, false), set_config('request.jwt.claim.sub', p::text, false),
+    set_config('request.headers', '{"x-ol-client":"prod.378.' || (public._rs_now('prod') ->> 'gen') || '","x-ol-ctx":"drilldev0001.drilltab0001.drillload001"}', false); end $$;`
+if (PART !== 'up' && PART !== 'reset') {
+    const play = async (src, db) => { await copy(src, db); await must(db, AS + ' create table rh.o (uid uuid, k text, v text, ms numeric)'); await must(db, `update public.restarts set ended_at = now() where ch = 'prod' and ended_at is null and cancelled_at is null`)
+        return sql(db, `do $$ declare u uuid; b jsonb; w jsonb; a jsonb; d0 jsonb; k text; mode text; t timestamptz; begin
+  for u in select user_id from public.saves order by 1 loop foreach mode in array array['原樣', '竄改'] loop
+    begin perform rh.act(u); select data into d0 from public.saves where user_id = u; perform set_config('role', 'authenticated', true); t := clock_timestamp();
+      b := public.account_bootstrap(); perform public.seat_claim(true);
+      w := public.save_put(case mode when '原樣' then b -> 'data' else (b -> 'data') || jsonb_build_object('gold', coalesce((b -> 'data' ->> 'gold')::numeric, 0) + 1000000, 'dia', 999999, 'bag', '[]'::jsonb, 'wh', '[]'::jsonb) end, (b ->> 'rev')::integer);
+      perform set_config('role', 'none', true); select data into a from public.saves where user_id = u;
+      insert into rh.o values (u, mode || '：存檔結果', w ->> 'ok', extract(epoch from clock_timestamp() - t) * 1000);
+      if rh.items(d0) is distinct from rh.items(a) then insert into rh.o values (u, mode || '：物品增減'); end if;
+      for k in select x from unnest(array['gold', 'dia', 'gift', 'meta', 'q', 'cls', 'skin']) x where d0 -> x is distinct from a -> x loop insert into rh.o values (u, mode || '：數值變動', k); end loop;
+      if d0 ? 'job' and d0 -> 'job' is distinct from a -> 'job' then insert into rh.o values (u, mode || '：職業進度變動'); end if;
+    exception when others then perform set_config('role', 'none', true); insert into rh.o values (u, mode || '：錯誤', sqlerrm); end;
+    commit; end loop; end loop; end $$;
+select k, v, count(*), round(percentile_cont(0.5) within group (order by ms)::numeric), round(percentile_cont(0.99) within group (order by ms)::numeric) from rh.o group by 1, 2 order by 1, 3 desc;`) }
+    const [r, r0] = await Promise.all([play('up', 'pn'), process.argv.includes('--old') ? play('real', 'po') : { o: '（沒有執行；加 --old）', e: '' }]), L = r.o.split('\n').map((l) => l.split('|'))
+    console.log(`[${el()}] 176 個真實帳號登入與存檔（新版）：項目｜內容｜次數｜中位毫秒｜99% 毫秒\n${r.o || r.e}\n　對照（現行版）\n${r0.o || r0.e}`)
+    ok(!r.c && !L.some((l) => /錯誤/.test(l[0])), '沒有任何帳號出錯', L.filter((l) => /錯誤/.test(l[0]))); ok(L.filter((l) => /存檔結果/.test(l[0]) && l[1] === 'true').reduce((a, l) => a + +l[2], 0) === 352, '352 次存檔都被接受')
+    const ms = L.filter((l) => /存檔結果/.test(l[0])).reduce((a, l) => Math.max(a, +l[4]), 0); ok(!r.c && ms > 0 && ms < 1000, `同一條連線連續 352 次登入與存檔，99% 在 ${ms} 毫秒內`)
+    ok(!r.c && !L.some((l) => /增減|變動/.test(l[0])), '逐件清點：物品、金幣、鑽石、職業進度零增減（原樣存檔與竄改存檔）', L.filter((l) => /增減|變動/.test(l[0])))
+}
+
+// ── 四、備份 → 重置 → 開服設定 → 重新登入 → 從備份回復
+if (PART !== 'up' && PART !== 'play') {
+    await copy('up', 'rs'); await must('rs', AS); const before = await hashes('rs')
+    const t = Date.now(), d = await sh(`docker exec olt-db sh -c "pg_dump -U postgres -Fc -n public -n auth -n backup rs > /w/pre.dump && ls -l /w/pre.dump | awk '{print \\$5}'"`); ok(!d.c, `重置前備份：${d.o} 位元組，${((Date.now() - t) / 1000).toFixed(1)} 秒`, d.e)
+    let r = await sql('rs', `select public._season_reset('RESET EPOCH 2')`); ok(r.c && /確認字串不符/.test(r.e), '確認字串錯：拒絕', r.e.slice(0, 200))
+    const t2 = Date.now(); r = await sql('rs', `select public._season_reset('RESET EPOCH 1')`); const z = r.c ? {} : JSON.parse(r.o); ok(z.ok && z.to === 2, `重置完成（${((Date.now() - t2) / 1000).toFixed(1)} 秒），清空後殘留 ${JSON.stringify(z.left)}`, r.e.slice(0, 900))
+    const af = await hashes('rs'), sc = JSON.parse(await must('rs', 'select public._season_scope()')); const left = sc.wipe.filter((x) => af[x] && !af[x].startsWith('0:')); ok(!left.length, `該清的 ${sc.wipe.length} 張表都是空的`, left)
+    const kp = sc.keep.filter((x) => before[x] && before[x] !== af[x]); ok(!kp.filter((x) => !['profiles', 'game_config', 'config_log', 'audit_log'].includes(x)).length, `該留的 ${sc.keep.length} 張表內容不變（角色名稱、世代與紀錄除外）`, kp)
+    const cn = await must('rs', `select count(*), count(*) filter (where name is null), (select count(*) from auth.users) from public.profiles`); ok(cn === '176|176|176', '帳號都在、角色名稱清空', cn)
+    const snap = Object.fromEntries((await must('rs', `select tbl, count(*) from backup.season_snapshot where snap = ${+z.snap} group by 1`)).split('\n').map((l) => l.split('|'))), sb = sc.wipe.filter((x) => before[x] && (snap[x] || '0') !== before[x].split(':')[0]); ok(!sb.length, `資料庫內的重置快照筆數相同（${Object.keys(snap).length} 張表）`, sb)
+    for (const x of ['g', 'a', 'b', 'd', 'e']) { const e = await file('rs', `supabase/launch/cfg-${x}.sql`); ok(!e.err, `重置後套用 cfg-${x}.sql`, e.err) }
+    r = await sql('rs', rd('supabase/launch/cfg-g-check.sql')); const ck = r.o.split('\n').filter((l) => /^\d+\|/.test(l)).map((l) => l.split('|')); ok(!r.c && ck.length > 12 && !ck.some((x) => x[2] === 'f'), `開服檢查 ${ck.filter((x) => x[2] === 't').length} 項全過`, ck.filter((x) => x[2] === 'f').concat(r.e.slice(0, 500))); for (const x of ck.filter((x) => +x[0] > 90)) console.log('   ' + x[1] + '：' + x[3])
+    r = await sql('rs', `select rh.act((select user_id from public.cbt_roster r join public.profiles p on p.id = r.user_id where p.role = 'player' order by 1 limit 1)); set role authenticated; select public.account_bootstrap() is not null; select public.claim_name('提早進場')`); ok(/"reason": "ops"/.test(r.o), '還在停機維護：一般玩家不能建立角色', r.o + r.e.slice(0, 200))
+    r = await sql('rs', `select rh.act((select id from public.profiles where role = 'gm' limit 1)); select set_config('request.headers', '{"x-ol-client":"prod.378.' || (public._rs_now('prod') ->> 'gen') || '","x-ol-ctx":"drilldev0001.drilltab0001.drillload001"}', false); set role authenticated; select public.seat_claim(true); select public.gm_maint_end((public.gm_restart_list() -> 'rows' -> 0 ->> 'id')::bigint, '演練：正式開服', 378);`); console.log('   結束維護：', (r.o.split('\n').pop() + r.e).slice(0, 300))
+    if (!/"ok": true/.test(r.o.split('\n').pop())) r = await sql('rs', `select rh.act((select id from public.profiles where role = 'gm' limit 1)); set role authenticated; select public.gm_restart_list();`), console.log('   ', (r.o + r.e).slice(0, 900))
+    r = await sql('rs', `create table rh.o (uid uuid, k text, v text); grant usage on schema rh to authenticated; do $$ declare x record; b jsonb; w jsonb; i integer := 0; begin
+  for x in select r.user_id u from public.cbt_roster r order by 1 loop i := i + 1;
+    begin perform rh.act(x.u), set_config('role', 'authenticated', true); b := public.account_bootstrap(); perform public.seat_claim(true);
+      w := public.save_put('{"ep":1,"gold":5000000,"bag":[],"eq":{},"box":[],"uid":0,"gift":{},"meta":{}}', 0); perform set_config('role', 'none', true); insert into rh.o values (x.u, '重置前的舊存檔', coalesce(w ->> 'epoch', w ->> 'ok')); perform set_config('role', 'authenticated', true);
+      w := public.claim_name('演練勇者' || i); perform set_config('role', 'none', true); insert into rh.o values (x.u, '取名', coalesce(w ->> 'ok', '') || coalesce(w ->> 'reason', '')); perform set_config('role', 'authenticated', true);
+      w := public.save_put('{"ep":2,"gold":0,"bag":[],"eq":{},"box":[],"uid":0,"gift":{},"meta":{}}', 0); perform set_config('role', 'none', true); insert into rh.o values (x.u, '建立新角色', coalesce(w ->> 'ok', '') || coalesce(w ->> 'reason', '')); perform set_config('role', 'authenticated', true);
+      w := public.cbtrw_sync(); w := public.cbtrw_sync(); perform set_config('role', 'none', true); insert into rh.o values (x.u, '封測獎勵通知', coalesce(jsonb_array_length(w -> 'list')::text, w::text));
+    exception when others then perform set_config('role', 'none', true); insert into rh.o values (x.u, '錯誤', sqlerrm); end; end loop; end $$;
+select k, v, count(*) from rh.o group by 1, 2 order by 1, 3 desc;`); console.log(`[${el()}] 重置後 176 個帳號重新建立角色\n` + (r.o || r.e.slice(0, 900))); ok(!r.c && !/^錯誤/m.test(r.o), '重置後沒有任何帳號出錯')
+    console.log('   名單與發放：', (await must('rs', `select 'roster ' || count(*) || '、標記不發 ' || count(*) filter (where skip is not null) || '、已發 ' || count(*) filter (where cbt_at is not null) from public.cbt_roster; select '獎勵 ' || count(*) || ' 筆、' || count(distinct user_id) || ' 人' from public.cbt_rw; select '寵物 ' || count(*) || ' 隻、' || count(distinct user_id) || ' 人、重複 ' || (select count(*) from (select 1 from public.pets group by user_id, env, k having count(*) > 1) q) from public.pets; select (public._cbt_roster_stat())::text`)).replace(/\n/g, '；'))
+    const t3 = Date.now(); await must('postgres', 'drop database if exists bk; create database bk;'); await must('bk', `create schema extensions; create extension pgcrypto with schema extensions; create extension "uuid-ossp" with schema extensions;`)
+    d.r = await sh(`docker exec olt-db sh -c "pg_restore -U postgres -d bk /w/pre.dump 2>&1 | grep -c ERROR; true"`); await must('bk', HASH.replace(/create table if not exists rh.cols as .*?;\n/s, '')).catch(() => {}); const cols = await must('rs', `select string_agg(format('(%L,%L)', t, cols), ',') from rh.cols`); await must('bk', `create schema if not exists rh; create table if not exists rh.cols (t text, cols text); truncate rh.cols; insert into rh.cols values ${cols};` + HASH.split('\n').slice(1).join('\n'))
+    const h9 = diff(before, await hashes('bk')); ok(!h9.length, `從重置前的備份回復：${Object.keys(before).length} 張表逐列雜湊完全相同（${((Date.now() - t3) / 1000).toFixed(0)} 秒，還原錯誤 ${d.r.o}）`, h9)
+}
+console.log(`${n - bad}／${n} 通過`, el()); process.exit(bad ? 1 : 0)

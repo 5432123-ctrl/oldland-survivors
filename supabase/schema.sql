@@ -10766,7 +10766,7 @@ end $$;
 create or replace function public._gear_list(p_d jsonb, p_cfg jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
     select coalesce(jsonb_agg(jsonb_build_array(l.x -> 'u', l.x ->> 'k', coalesce(l.x -> 'e', '0'::jsonb), l.loc || ':' || l.pos) order by l.loc, l.pos), '[]'::jsonb)
-    from public._inv_loc(p_d) l where l.loc <> 'wh' and public._gear_keys(p_cfg) ? (l.x ->> 'k')
+    from public._inv_loc(p_d) l where l.loc <> 'wh' and (select public._gear_keys(p_cfg)) ? (l.x ->> 'k') -- 子查詢：整份設定只整理一次（直接呼叫時，連線用久了會變成每件道具重算，一次異常存檔要 2～10 秒）
 $$;
 
 -- 記下一次裝備守恆的修正：save_anoms 一筆、資產履歷（keep 放回／fake 拿掉伺服器沒有的／dupfix 拿掉重複的／attrfix 屬性改回雲端）、異常 gear_keep。
