@@ -223,7 +223,7 @@ r = (await db.query(`select public._nbpack_credit_fill() r`)).rows[0].r; ok(r &&
 await db.query(`update public.saves set data = jsonb_set(data, '{gift}', '{"novice":1}') where user_id = $1`, [H7])
 await db.query(`select public._nbpack_credit_fill()`); ok(!(await credOf(H7)), '快照之後才出現的領取標記不會被補記（舊版用戶端寫的標記不算）')
 
-// ── 9. 舊補給發放當下的 live 紀錄（Beta 階段：設定還有 pot.gift）
+// ── 9. P0-14 起補給只能由伺服器發放：就算設定裡還留著舊的 pot.gift，用戶端送來的補給箱與藥水也不放行；禮包照常全額領取
 await db.query(`update public.game_config set v = jsonb_set(v, '{pot,gift}', '{"pot_r":3000,"pot_o":500,"pot_w":200}') where k = 'loot'`)
 const L1 = await mk('l1@x')
 {
@@ -231,9 +231,9 @@ const L1 = await mk('l1@x')
     bag[0] = { u: 101, k: 'nb_box' }; bag[1] = { u: 102, k: 'pot_r', n: 999 }; bag[2] = { u: 103, k: 'pot_r', n: 999 }; bag[3] = { u: 104, k: 'pot_r', n: 999 }; bag[4] = { u: 105, k: 'pot_r', n: 3 }; bag[5] = { u: 106, k: 'pot_o', n: 500 }; bag[6] = { u: 107, k: 'pot_w', n: 200 }
     r = await call(L1, 'save_put', { p_data: { ...s.data, bag, uid: 107, gift: { novice: 1 } }, p_rev: s.rev })
     const d = (await sv(L1)).data
-    ok(r.ok && cnt(d, 'pot_r') === 3000 && cnt(d, 'nb_box') === 1, '舊補給還在發放時：照舊放行（補給箱＋藥水）', [r, cnt(d, 'pot_r')])
-    c = await credOf(L1); ok(c && c.src === 'live' && c.pot.pot_r === 3000 && c.pot.pot_o === 500, '發放當下記下實際份量（live）', c)
-    r = await claim(L1, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 3000 && r.got.ded.pot_r === 1000, '之後領禮包：藥水全數抵扣（總量不重複）', r.got)
+    ok(r.ok && r.fixed && cnt(d, 'pot_r') === 0 && cnt(d, 'nb_box') === 0, '用戶端自己發的補給箱與藥水：拿掉', [r, cnt(d, 'pot_r')])
+    c = await credOf(L1); ok(!c, '沒有真的拿到，所以不記抵扣額度', c)
+    r = await claim(L1, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 1000 && !r.got.ded.pot_r, '之後領禮包：藥水全額發放', r.got)
 }
 
 // ── 10. 停發之後：舊版用戶端的補給箱與藥水不放行、整份存檔不會被拒收

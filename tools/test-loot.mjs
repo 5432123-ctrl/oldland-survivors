@@ -228,11 +228,11 @@ ok(count(mP.data, 'potion') === 0 && mP.data.gold === 1000 + 15 * 20 && count(mP
 await db.exec(mig2); ok((await getSave(B)).rev === revP + 1, '藥水清除語法可重複執行')
 const bk = (await db.query(`select count(*)::int c from public.save_backups where user_id = $1`, [B]).catch(() => ({ rows: [{ c: -1 }] }))).rows[0].c
 ok(bk !== 0, '清除前有備份', bk)
-// 用戶端自己換算（訪客或舊用戶端）送上來：總值不變 → 不會被扣
+// 用戶端自己把道具換成金幣：不接受（P0-14，換算只由伺服器做一次），道具與金幣都以雲端為準
 s = (await getSave(B)).data; await db.query(`update public.saves set data = $2 where user_id = $1`, [B, { ...s, bag: s.bag.map((o, i) => i === 12 ? { u: 5010, k: 'potion', n: 4 } : o) }])
 t = JSON.parse(JSON.stringify(s)); t.gold += 80
 r = await call(B, 'save_put', { p_data: t, p_rev: (await getSave(B)).rev }); const gP = (await getSave(B)).data.gold
-ok(r.ok && !r.fixed && gP === s.gold + 80, '用戶端把 4 瓶藥水換成 ◉ 80 → 通過，不被扣回', [r, gP])
+ok(r.ok && r.fixed && gP === s.gold && r.data.bag.some((o) => o && o.k === 'potion' && o.n === 4), '用戶端把 4 瓶藥水換成 ◉ 80 → 藥水放回、金幣不變', [r, gP])
 // ── 精確的機率：伺服器的 _gear_pick 直接擲 40000 次，每個品質都要接近表（精英 pe、王 pq；樣本小的實戰擲骰只做粗略檢查） ──
 for (const [nm, tb] of [['精英', 'elite'], ['王', 'king']]) for (let diff = 0; diff < 3; diff++) {
     const pq = L.tblOf(tb, diff), N = 40000
