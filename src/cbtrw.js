@@ -29,14 +29,23 @@ window.OL_CBTRW = (E) => {
         R.t = setTimeout(() => {
             R.t = 0
             if (E.state !== 'town') return
-            if (E.quiet() && E.ready()) open(); else wait()
+            if (E.quiet() && E.ready() && art()) open(); else wait()
         }, 1500)
+    }
+    // 圖先載好才跳出（弱網路時不會看到空白的格子）；最多等 8 秒，載不到也照樣顯示名稱與數量
+    function art() {
+        if (!R.art) {
+            const S = sum(), us = S.pets.concat(S.pet || []).map((k) => E.pet(k).sp).concat(S.boxes ? E.box() : []).map((x) => (/url\((['"]?)(.*?)\1\)/.exec(x || '') || [])[2]).filter(Boolean)
+            const A = R.art = { n: 0, t: Date.now() }, all = [...new Set(us)]; A.need = all.length
+            for (const u of all) { const im = new Image(); im.onload = im.onerror = () => { A.n++ }; im.src = u }
+        }
+        return R.art.n >= R.art.need || Date.now() - R.art.t > 8000
     }
     function css() {
         if (document.querySelector('#crwCss')) return
         const st = document.createElement('style'); st.id = 'crwCss'
         st.textContent = `#cbtrw{position:fixed;inset:0;z-index:61;display:flex;align-items:center;justify-content:center;background:#04070ccc}
-#cbtrw .cw{position:relative;width:min(94vw,460px);max-height:96vh;display:flex;flex-direction:column;text-align:center;overflow:hidden}
+#cbtrw .cw{position:relative;width:min(94vw,510px);max-height:96vh;display:flex;flex-direction:column;text-align:center;overflow:hidden}
 #cbtrw .bd{flex:1;min-height:0;overflow:auto;padding:2px 4px}
 #cbtrw .ld{margin:4px 0 8px;font-size:15px;color:#ffe2a0}
 #cbtrw .its{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
@@ -73,7 +82,7 @@ window.OL_CBTRW = (E) => {
         const got = !!(S.pet || S.pets.length || S.boxes)
         const w = document.createElement('div'); w.id = 'cbtrw'; R.w = w
         w.innerHTML = `<div class="win cw"><div class="wtitle"><span>封測獎勵</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div><div class="bd"><p class="ld">謝謝你陪奧蘭德走過封測！</p><div class="its">${its}</div>`
-            + `<p class="nt">${got ? '已經送到你的寵物裡：打開「裝備」，按角色下方的「寵物」就看得到。' : ''}${got && S.wait ? '<br>' : ''}${S.wait ? '封測限定寵物完成後會自動送給你，不用再領一次。' : ''}</p>${R.demo ? '<p class="dm">Beta 示範：沒有實際發放</p>' : ''}</div>`
+            + `<p class="nt">${got ? '已經送到，在「裝備」視窗的「寵物」裡。' : ''}${got && S.wait ? '<br>' : ''}${S.wait ? '封測限定寵物完成後會自動送給你。' : ''}</p>${R.demo ? '<p class="dm">Beta 示範：沒有實際發放</p>' : ''}</div>`
             + `<div class="bt">${got && !R.demo ? '<button class="btn" data-a="pet">查看寵物</button>' : ''}<button class="btn" data-a="x">知道了</button></div></div>`
         document.body.appendChild(w)
         w.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; close(); if (b.dataset.a === 'pet') E.openPets() }) // 點到視窗外面不關：這個畫面只出現一次，避免誤觸
@@ -81,7 +90,7 @@ window.OL_CBTRW = (E) => {
     }
     function close() {
         if (!R.w) return
-        R.w.remove(); R.w = null
+        R.w.remove(); R.w = null; R.art = null
         const ids = R.list.map((x) => x.id).filter((v) => v > 0); R.list = []
         if (R.demo) { try { localStorage.setItem(DEMO, '1') } catch (_) { } return }
         if (ids.length) E.rpc('cbtrw_seen', { p_ids: ids }).catch(() => { })

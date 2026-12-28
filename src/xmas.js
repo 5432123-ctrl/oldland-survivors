@@ -378,7 +378,7 @@ window.OL_XMAS = (E) => {
 @keyframes xmPop{0%{transform:translateX(-50%) scale(1.5);filter:brightness(2)}100%{transform:translateX(-50%) scale(1)}}
 #eqPet{display:flex;align-items:center;justify-content:center;gap:4px;width:auto;min-width:0;min-height:44px;margin-top:6px;padding:2px 12px;font-size:14px;letter-spacing:1px}#eqPet.hidden{display:none}#eqPet .xi{display:inline-block;width:22px;height:22px;background:center/100% 100% no-repeat;image-rendering:pixelated}#eqPet em{font-style:normal;padding:0 6px;border-radius:9px;background:#e0483c;color:#fff;font-size:12px;letter-spacing:0}
 #xms{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#04070ccc}
-#xms .xw{width:min(96vw,560px);max-height:96vh;display:flex;flex-direction:column;text-align:center}
+#xms .xw{width:min(96vw,560px);max-height:96vh;display:flex;flex-direction:column;text-align:center}#xms .xw.solo{min-height:min(350px,96vh)}
 #xms .xtop{display:flex;gap:8px;justify-content:center;align-items:center;margin:2px 0 6px}#xms .xc{display:flex;align-items:center;gap:4px;padding:2px 12px 2px 4px;border-radius:14px;background:#14110d;border:1px solid #5a4a36;font-family:inherit;font-weight:bold;font-size:16px;line-height:1;color:#ffe2a0;font-variant-numeric:tabular-nums}
 #xms .xi{display:inline-block;width:24px;height:24px;background:center/100% 100% no-repeat;image-rendering:pixelated;flex:none;vertical-align:middle}
 #xms .xtabs{display:flex;gap:4px;margin-bottom:6px}#xms .xtabs button{flex:1;min-height:44px;border:1px solid #6a5636;border-radius:5px 5px 0 0;background:#1c1610;color:#c9b88e;font-family:inherit;font-weight:bold;font-size:16px;cursor:pointer;letter-spacing:2px}
@@ -484,6 +484,7 @@ window.OL_XMAS = (E) => {
     function render() {
         if (!X.w) return
         if (!active()) X.solo = true
+        X.w.querySelector('.xw').classList.toggle('solo', !!X.solo)
         const I = X.info || {}, on = !X.solo, box = boxN()
         if (!on) X.tab = 'pet'; else if (X.tab === 'rank' && !I.rank) X.tab = 'shop'
         let h = `<div class="wtitle"><span>${on ? '聖誕老人' : '寵物'}</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div><button class="wx wx2" data-a="x" aria-label="關閉">✕</button>`
