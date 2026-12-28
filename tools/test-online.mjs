@@ -12,14 +12,15 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { CHROME, connect, evaluate } from './cdp.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d }
-const CASE = opt('case', 'throttle'), O = +opt('port', 0), P = { db: 54671 + O, web: 5621 + O, cdp: 9681 + O, mq: 5971 + O }, sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const CASE = opt('case', 'throttle'), O = +opt('port', 0), P = { db: 54671 + O, web: 5621 + O, cdp: 9681 + O, mq: 5971 + O, cdp2: 9781 + O }, sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+if (opt('ports', '')) [P.db, P.web, P.cdp, P.cdp2, P.mq] = opt('ports', '').split(',').map(Number) // --ports 資料庫,網頁,除錯1,除錯2,中繼
 const kids = [], dirs = []; let bad = 0
 const ok = (c, t, x) => { console.log(`[${CASE}] ${c ? '✓' : '✗'} ${t}`, x === undefined ? '' : typeof x === 'string' ? x : JSON.stringify(x)); if (!c) bad++ }
 const done = (code) => { for (const k of kids) try { k.kill() } catch (_) { } for (const d of dirs) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }) } catch (_) { } process.exit(code) }
 setTimeout(() => { console.log(`[${CASE}] ✗ 逾時`); done(2) }, 12 * 60000)
 // ── broker：QoS 0、轉送、遺囑、keepalive 1.5 倍
 const socks = new Set(), LOG = [] // LOG：[時間, 大廳代號, 種類 pos／away／beat／leave／conn／cut, 位元組]
-const kind = (v) => !v ? 'leave' : v[0] === '[' ? 'pos' : v[0] === 'A' ? 'away' : v[0] === 'H' ? 'beat' : '?'
+const kind = (v) => !v ? 'leave' : /^[[CNLQ]/.test(v) ? 'pos' : v[0] === 'A' ? 'away' : v[0] === 'H' ? 'beat' : '?'
 const frame = (a) => { const n = a.length; return Buffer.concat([n < 126 ? Buffer.from([0x82, n]) : Buffer.from([0x82, 126, n >> 8, n & 255]), a]) }
 function route(topic, pl) {
     const m = /\/p\/([^/]+)$/.exec(topic); if (m) LOG.push([Date.now(), m[1], kind(pl.toString()), pl.length])
@@ -41,7 +42,7 @@ http.createServer().on('upgrade', (q, s) => {
         else if (ty === 3) { const [t, o] = str(y, 0); route(t.toString(), Buffer.from(y.subarray(o))) }
     } }); s.on('error', () => { }); s.on('close', () => { clearInterval(tm); socks.delete(s); if (will && !clean) route(...will) })
 }).listen(P.mq, '127.0.0.1')
-const up = async (u) => { for (let i = 0; i < 100; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
+const up = async (u) => { for (let i = 0; i < 400; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
 const SQL = (q) => fetch(`http://localhost:${P.db}/__sql`, { method: 'POST', body: JSON.stringify({ q }) }).then((r) => r.json())
 async function page(port, name, cls, thr) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'olon-')); dirs.push(dir)
@@ -66,7 +67,7 @@ async function page(port, name, cls, thr) {
 }
 try {
     kids.push(spawn(process.execPath, ['tools/pg-mock.mjs', String(P.db)], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, MOCK_EMAIL: 'online@example.test' } }), spawn(process.execPath, ['server.mjs', String(P.web)], { cwd: ROOT, stdio: 'ignore' })); await up(`http://localhost:${P.db}/__state`); await up(`http://localhost:${P.web}/index.html`)
-    const V = await page(P.cdp, '看守人', 'mage'), H = await page(P.cdp + 100, '背景獵人', 'knight', CASE === 'throttle')
+    const V = await page(P.cdp, '看守人', 'mage'), H = await page(P.cdp2, '背景獵人', 'knight', CASE === 'throttle')
     const seen = (k, a) => LOG.filter((x) => x[1] === H.id && x[2] === k && x[0] >= a), until = async (n, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await V.n() === n) return (Date.now() - t) / 1000; await sleep(500) } return -1 }
     const hold = async (n, ms) => { const t = Date.now(), out = []; while (Date.now() - t < ms) { const k = await V.n(); if (k !== n) out.push([Math.round((Date.now() - t) / 1000), k]); await sleep(1000) } return out }
     ok(await until(2, 15000) >= 0, '兩個人都在村莊：在線 2 人')

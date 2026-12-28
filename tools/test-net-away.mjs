@@ -1,7 +1,7 @@
 // 背景暫離寬限（2026-12-19）的連線層測試：真正的 src/net.js ＋ 記憶體裡的假 MQTT broker（不連任何外部服務）、可以快轉的時鐘。
 //   node tools/test-net-away.mjs
 // 驗證：遺囑＝暫離（帶連線序號）、主動關閉＝離開、頁面進快取＝暫離、舊連線的遺囑晚到不蓋掉新連線、
-//       wake() 立刻重連（不等退避）、半開連線 3 秒內偵測並重連、寬限期（安靜 9 秒顯示暫離、60 秒清除）、同帳號重新整理只留新的。
+//       wake() 立刻重連（不等退避）、半開連線 3 秒內偵測並重連、寬限期（安靜 36 秒＝漏兩次心跳顯示暫離、60 秒清除）、同帳號重新整理只留新的。
 // 沒有涵蓋：真正的 mosquitto（遺囑的實際送出時機、keepalive 1.5 倍）、手機系統切斷連線的實際行為——要實機。
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -127,12 +127,14 @@ ok(!V.map.get('aaaa').afk, '舊連線（序號較小）的暫離晚到：不採�
 W.got.push(['p/aaaa', posMsg({ c: { conn: c1 } }, 5)]); V.feed(W)
 ok(V.map.get('aaaa').x === 120, '舊連線晚到的位置：不採用')
 
-// ⑤ 安靜 9 秒 → 暫離；最後一次位置後 60 秒 → 清掉（不留幽靈）
-advance(9500); V.feed(W)
-ok(V.map.get('aaaa') && V.map.get('aaaa').afk, '9 秒沒有消息（例如背景中畫面停了、連線還在）：顯示暫離')
-advance(30000); V.feed(W)
-ok(V.map.has('aaaa'), '40 秒：還在寬限期，保留')
-advance(21000); V.feed(W)
+// ⑤ 安靜 36 秒 → 暫離；最後一次位置後 60 秒 → 清掉（不留幽靈）
+advance(31000); V.feed(W)
+ok(V.map.get('aaaa') && !V.map.get('aaaa').afk, '31 秒沒有消息（只漏一次心跳）：還不算暫離')
+advance(5500); V.feed(W)
+ok(V.map.get('aaaa') && V.map.get('aaaa').afk, '36 秒沒有消息（例如背景中畫面停了、連線還在）：顯示暫離')
+advance(20000); V.feed(W)
+ok(V.map.has('aaaa'), '56 秒：還在寬限期，保留')
+advance(4500); V.feed(W)
 ok(!V.map.has('aaaa'), '超過 60 秒：清掉（真的離線）')
 
 // ⑥ 主動離開（登出、回標題）：空的狀態 → 馬上移除

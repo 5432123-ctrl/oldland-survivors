@@ -35,7 +35,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export async function launch({ port = PORT, profile = PROFILE, w = 1280, h = 720, detached = false, args = [] } = {}) { // args：額外的 Chrome 參數。預設只連得到本機（測試不會碰到線上的資料庫與大廳中繼）；真的要連線上時設環境變數 OL_ONLINE=1
     const p = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${w},${h}`, '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.OL_ONLINE === '1' || args.some((x) => x.startsWith('--host-resolver-rules')) ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1']), ...args, 'about:blank'], detached ? { detached: true, stdio: 'ignore' } : { stdio: 'ignore' })
     if (detached) p.unref()
-    for (let i = 0; i < 160; i++) { try { await fetch(`http://127.0.0.1:${port}/json/version`); return p } catch (_) { await sleep(250) } }
+    for (let i = 0; i < 240; i++) { try { await fetch(`http://127.0.0.1:${port}/json/version`); return p } catch (_) { await sleep(250) } } // 最多 60 秒：電腦很忙時（多條測試同時跑）開得慢
+    try { p.kill() } catch (_) { }
     throw new Error('chrome did not start')
 }
 async function pageWs(port) {

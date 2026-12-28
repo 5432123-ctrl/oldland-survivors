@@ -18,14 +18,14 @@ try {
         const f = window.fetch; window.fetch = function (u) { const m = /rpc\\/(\\w+)/.exec(String(u && u.url || u)); if (m) __rpc.push(m[1]); return f.apply(this, arguments) }
         try { g.NET.c && g.NET.c.close() } catch (_) { } g.NET.c = { online: true, conn: 1000 + Math.floor(Math.random() * 9e5), pub: (s, m) => __out.push([s, String(m)]), close() { }, sub() { }, unsub() { }, wake() { } }; return 1 })()`)
     // 轉送：兩邊發的大廳封包原樣交給對方的 netMsg
-    ;(async () => { while (on) { try { for (const [f, t] of [[a, b], [b, a]]) { const l = await f('__out.splice(0)'); if (l.length) { for (const [s, m] of l) if (f === a && s.startsWith('p/')) { bytes += m.length; pk++; last = m } await t(`(() => { const e = new TextEncoder(); for (const [s, m] of ${JSON.stringify(l)}) window.__game.netMsg(s, e.encode(m)); return 1 })()`) } } } catch (_) { } await sleep(60) } })()
+    ;(async () => { while (on) { try { for (const [f, t] of [[a, b], [b, a]]) { const l = await f('__out.splice(0)'); if (l.length) { for (const [s, m] of l) if (f === a && s.startsWith('p/') && /^[CN]\d+\[/.test(m)) { bytes += m.length; pk++; last = m.replace(/^[CN]\d+/, '') } await t(`(() => { const e = new TextEncoder(); for (const [s, m] of ${JSON.stringify(l)}) window.__game.netMsg(s, e.encode(m)); return 1 })()`) } } } catch (_) { } await sleep(60) } })()
     const until = async (f, x, t, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f(x).catch(() => 0)) { ok(true, `${t}（${((Date.now() - t0) / 1000).toFixed(1)} 秒）`); return true } await sleep(80) } ok(false, t, await f(`[...window.__game.NET.others.values()].map((o) => ({ n: o.name, k: o.kid, pt: o.ptC, key: o.ptK, x: o.x }))`)); return false }
     const see = (k) => `(() => { const o = [...window.__game.NET.others.values()][0]; return !!o && !!o.ptG && o.ptC === '${k}' && window.__game.XMAS.PV.draws === 1 })()`
     const none = `(() => { const o = [...window.__game.NET.others.values()][0]; return !!o && o.name !== undefined && window.__game.XMAS.PV.draws === 0 })()`
     const shot = async (c, n) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); const r = await c.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, n + '.png'), Buffer.from(r.data, 'base64')) }
     const setPet = (e, k) => e(`(async () => { const X = window.__game.XMAS.X; const r = await window.OLAccount.rpc('pet_set', { p_k: ${k ? `'${k}'` : 'null'} }); X.pets = r.pets; X.pet = null; return r.pets.tok })()`)
     for (const [e, x] of [[a, 900], [b, 1010]]) await e(`(() => { const p = window.__game.T.p; p.x = ${x}; p.y = 780; return window.__game.XMAS.poll(true) })()`)
-    await until(b, `[...window.__game.NET.others.values()].some((o) => o.name === '寵物甲')`, 'B 看得到 A（名字由伺服器登記核對）'); await until(b, none, 'A 沒帶寵物：B 不畫寵物')
+    await until(b, `[...window.__game.NET.others.values()].some((o) => o.name === '寵物甲')`, 'B 看得到 A（名字由伺服器登記核對）', 60000); await until(b, none, 'A 沒帶寵物：B 不畫寵物')
     let r; const base = last.length
     { const k = await setPet(a, 'xp_ginger'); ok(/^[0-9a-f]{16}$/.test(k), 'A 帶上寵物：伺服器給憑證', k) } if (!await until(b, see('xp_ginger'), 'A 帶上薑餅小兵：B 看得到', 8000)) throw new Error('看不到，後面不測：' + last + JSON.stringify(await a('window.__game.XMAS.X.pets')) + await a('window.__err.join()')); ok(JSON.parse(last).length === 33, `封包只多一欄：${base} → ${last.length} 位元組`)
     await setPet(b, 'xp_deer'); await until(a, see('xp_deer'), 'B 帶上小馴鹿：A 看得到（雙向）')
@@ -37,7 +37,7 @@ try {
     // 走動：A 往右下走 1.5 秒，看 B 畫面的寵物
     let mv = 0, far = 0, dirs = new Set(); await a(`(() => { const p = window.__game.T.p; let n = 0; const go = setInterval(() => { p.x += 7; p.y += 3; p.dir = 3; p.moving = true; if (++n > 45) { clearInterval(go); p.moving = false } }, 33); return 1 })()`)
     for (let i = 0; i < 16; i++) { await sleep(90); const q = await b(pos); if (q && q.hop > 0) { mv++; dirs.add(q.dir) } if (q) far = Math.max(far, Math.hypot(q.x - q.ox, q.y - q.oy)) }
-    await sleep(1500); const st = await b(pos); ok(mv >= 6 && far < 160, `A 走動：B 畫面的寵物跟著跳動前進（${mv}/16 次取樣在移動、最遠離主人 ${far.toFixed(0)} px）`, [...dirs]); ok(st.hop === 0 && Math.hypot(st.x - st.ox, st.y - st.oy) < 60, 'A 停下：寵物回到主人旁邊待機', st)
+    await sleep(1500); let st = await b(pos); for (let i = 0; i < 40 && (st.hop || await a('window.__game.T.p.moving')); i++) { await sleep(150); st = await b(pos) } ok(mv >= 6 && far < 160, `A 走動：B 畫面的寵物跟著跳動前進（${mv}/16 次取樣在移動、最遠離主人 ${far.toFixed(0)} px）`, [...dirs]); ok(st.hop === 0 && Math.hypot(st.x - st.ox, st.y - st.oy) < 60, 'A 停下：寵物回到主人旁邊待機', st)
     await setPet(a, 'xp_star'); await until(b, see('xp_star'), 'A 更換成聖夜星靈：B 跟著換')
     // 節能（畫質：流暢）
     const gen0 = await b(`window.__game.XMAS.PV.n`)
@@ -49,7 +49,7 @@ try {
     // 收回、暫離、離線
     await setPet(a, null); await until(b, none, 'A 收回寵物：B 畫面消失', 5000); await setPet(a, 'xp_ginger'); await until(b, see('xp_ginger'), 'A 再帶上：B 恢復')
     // 偽造：沒有憑證、別人的憑證
-    await b(`(() => { const g = window.__game, o = [...g.NET.others.values()][0]; g.XMAS.seen(o, '4' + 'a'.repeat(16)); return 1 })()`); await sleep(60); ok(await b(`window.__game.XMAS.PV.draws`) === 0, '亂填的憑證：不顯示'); await until(b, see('xp_ginger'), '下一個正常封包恢復')
+    await b(`(() => { const g = window.__game, o = [...g.NET.others.values()][0], e = new TextEncoder(), a = ${JSON.stringify(last)}, z = JSON.parse(a); z[32] = '4' + 'a'.repeat(16); g.netMsg('p/' + o.id, e.encode('C' + o.ver + JSON.stringify(z))); return 1 })()`); await sleep(60); ok(await b(`window.__game.XMAS.PV.draws`) === 0, '亂填的憑證：不顯示'); await until(b, see('xp_ginger'), '本人下一次心跳（15 秒內）就更正回來', 30000)
     // 團本、世界 BOSS 隊友、觀戰的繪製（用同一份核對結果；戰鬥中不發請求）
     const n0 = await b(`window.__rpc.filter((x) => x === 'pet_show_ok').length`)
     await b(`(() => { const g = window.__game; g.start(0, 0); return 1 })()`); await B.until(`window.__game.gstate === 'play'`)
@@ -63,7 +63,7 @@ try {
     await a(`(() => { const g = window.__game, c = g.NET.c, id = g.NET.id; c.pub('p/' + id, 'A' + c.conn); g.NET.c = { ...c, online: false }; window.__leave = () => __out.push(['p/' + id, '']); return 1 })()`)
     await until(b, `(() => { const o = [...window.__game.NET.others.values()][0]; return o && o.afk && o.ptG && o.ptG.O.t.al === 0.5 })()`, 'A 暫離：寵物跟著主人半透明'); await a('__leave()')
     await until(b, `window.__game.NET.others.size === 0 && window.__game.XMAS.PV.draws === 0`, 'A 離線：B 畫面的人與寵物一起消失', 5000)
-    const w = await b(`window.__rpc.filter((x) => x === 'pet_show_ok').length`); console.log(`  · B 全程核對請求 ${w} 次；A 送出 ${pk} 個位置封包、平均 ${(bytes / pk).toFixed(0)} 位元組`)
+    const w = await b(`window.__rpc.filter((x) => x === 'pet_show_ok').length`); console.log(`  · B 全程核對請求 ${w} 次；A 送出 ${pk} 張名片、平均 ${(bytes / pk).toFixed(0)} 位元組`)
     for (const [e, n] of [[a, 'A'], [b, 'B']]) { const er = await e('__err'); ok(!er.length, `${n} 沒有程式錯誤`, er) }
 } catch (e) { console.error(e); bad++ } finally { on = false; kA(); kB() }
 console.log(bad ? `${bad} 項失敗` : '全部通過'); process.exit(bad ? 1 : 0)
