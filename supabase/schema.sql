@@ -17297,11 +17297,12 @@ begin
     select * into p from public.profiles q where lower(q.name) = lower(btrim(p_name));
     if not found or p.id = uid then return jsonb_build_object('ok', false, 'reason', case when p.id = uid then 'self' else 'gone' end); end if;
     if public._tr_gate(p.id, s) is not null then return jsonb_build_object('ok', false, 'reason', 'gone'); end if; -- 停權、這一站沒開放、營運帳號：一律「找不到」，不透露原因
-    if public._fr_blk(uid, public._fr_vid(p.id)) then return jsonb_build_object('ok', false, 'reason', 'blocked'); end if;
-    if public._fr_blk(p.id, public._fr_vid(uid)) then return jsonb_build_object('ok', false, 'reason', 'nope'); end if;
-    -- 一個帳號同時只有一筆進行中的交易：雙方依固定順序排隊
+    -- 一個帳號同時只有一筆進行中的交易：雙方依固定順序排隊。代號第一次使用時會寫入一列，也要在排隊之後依同一個順序，兩個人同時互相邀請才不會互等
     perform pg_advisory_xact_lock(hashtextextended('tr:' || least(uid, p.id)::text, 0));
     perform pg_advisory_xact_lock(hashtextextended('tr:' || greatest(uid, p.id)::text, 0));
+    perform public._fr_vid(least(uid, p.id)); perform public._fr_vid(greatest(uid, p.id));
+    if public._fr_blk(uid, public._fr_vid(p.id)) then return jsonb_build_object('ok', false, 'reason', 'blocked'); end if;
+    if public._fr_blk(p.id, public._fr_vid(uid)) then return jsonb_build_object('ok', false, 'reason', 'nope'); end if;
     cur := public._tr_live(uid, s); yid := public._tr_live(p.id, s);
     if cur is not null then
         select * into t from public.trades x where x.id = cur for update;

@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), kids = []
 let pass = 0, fail = 0
 const ok = (c, m, x) => { if (c) { pass++; console.log('✓ ' + m) } else { fail++; console.log('✗ ' + m, x === undefined ? '' : JSON.stringify(x).slice(0, 500)) } }
 const node = (args, env = {}) => { const p = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: 'ignore' }); kids.push(p); return p }
-const waitHttp = async (u) => { for (let i = 0; i < 160; i++) { try { await fetch(u); return } catch (_) { await sleep(250) } } throw new Error('timeout ' + u) }
+const waitHttp = async (u) => { for (let i = 0; i < 600; i++) { try { await fetch(u); return } catch (_) { await sleep(250) } } throw new Error('timeout ' + u) }
 const SQL = async (q) => { const r = await (await fetch(`http://localhost:${P.db}/__sql`, { method: 'POST', body: JSON.stringify({ q }) })).json(); if (r && r.message) throw new Error(r.message + ' ← ' + q.slice(0, 200)); return r }
 
 // ── 小型 MQTT 3.1.1 中繼（QoS 0，只給這個測試用）
@@ -72,11 +72,17 @@ async function attach(port, name) {
 const until = async (c, expr, ms = 30000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await evaluate(c, expr).catch(() => false)) return true; await sleep(200) } return false }
 const vp = (c, w, h, m) => c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: m ? 2 : 1, mobile: !!m }).then(() => c.send('Emulation.setTouchEmulationEnabled', { enabled: !!m }))
 const shot = async (c, name) => { if (!SHOT) return; fs.mkdirSync(SHOT, { recursive: true }); await sleep(250); const r = await c.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOT, name + '.png'), Buffer.from(r.data, 'base64')) }
+// 失敗當下印出兩個視窗與伺服器的交易狀態（查原因用）
+let CS = []
+const dump = async () => {
+    for (const c of CS) { await shot(c, 'dump-' + c.name); console.log('  〔' + c.name + '〕', JSON.stringify(await evaluate(c, `(() => { const T = window.__game.TRADE.T, t = T.t; return { t: t && { id: t.id, st: t.st, ask: t.ask, mk: t.mk, yk: t.yk }, busy: T.busy, open: T.open, on: T.on, last: Math.round(performance.now() - T.last), down: T.down, gs: window.__game.gstate, vis: document.visibilityState, toast: (document.querySelector('#toast') || {}).textContent, chat: [...document.querySelectorAll('#chatLog > *')].slice(-3).map((x) => x.textContent.slice(0, 60)), rpc: performance.getEntriesByType('resource').filter((x) => /rpc/.test(x.name)).slice(-8).map((x) => [x.name.split('/').pop(), Math.round(performance.now() - x.startTime), Math.round(x.duration)]) } })()`).catch((e) => String(e)))) }
+    console.log('  〔伺服器〕', JSON.stringify(await SQL('select id, st, ver, ak, bk, at, now() as now from public.trades order by id desc limit 2').catch((e) => String(e))))
+}
 // 真的點下去：元素要看得到、沒有被別的東西蓋住
 const tap = async (c, sel, ms = 15000) => {
     const f = `(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.offsetParent !== null || getComputedStyle(x).position === 'fixed'); if (!el || el.disabled) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, h = document.elementFromPoint(x, y); return h && (h === el || el.contains(h) || h.contains(el)) ? [x, y] : null })()`
     let p = null; const t = Date.now() + ms; while (!p && Date.now() < t) { p = await evaluate(c, f).catch(() => null); if (!p) await sleep(150) }
-    if (!p) { await shot(c, 'fail-' + c.name); throw new Error(`${c.name} 點不到 ${sel}：` + await evaluate(c, `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.outerHTML.slice(0, 200) : '沒有這個元素' })()`)) }
+    if (!p) { await dump(); await shot(c, 'fail-' + c.name); throw new Error(`${c.name} 點不到 ${sel}：` + await evaluate(c, `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.outerHTML.slice(0, 200) : '沒有這個元素' })()`)) }
     for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'left', clickCount: 1 })
     await sleep(120)
 }
@@ -110,9 +116,9 @@ try {
     node(['tools/pg-mock.mjs', String(P.db)], { MOCK_EMAIL: 'p0d@example.test', MOCK_BETA: '0' }); node(['server.mjs', String(P.web)])
     await waitHttp(`http://localhost:${P.db}/__state`); await waitHttp(`http://localhost:${P.web}/index.html`)
     for (const k of ['peek', 'friend']) await SQL(`insert into public.game_config (k, v) values ('${k}', '{"on":{"prod":"all","beta":"all"}}'::jsonb) on conflict (k) do update set v = public.game_config.v || excluded.v`) // 查看角色、戰友：線上都已開放
-    await SQL(`update public.game_config set v = v || '{"on":{"prod":"all","beta":"all"}}' where k = 'trade'`); await SQL(`update public.game_config set v = v || '{"on":{"prod":"all","beta":"all"}}' where k = 'stall'`)
+    await SQL(`update public.game_config set v = v || '{"on":{"prod":"all","beta":"all"},"ask":120,"gone":180,"ttl":900}' where k = 'trade'`); await SQL(`update public.game_config set v = v || '{"on":{"prod":"all","beta":"all"}}' where k = 'stall'`)
     P.a = await chrome('a'); P.b = await chrome('b')
-    const A = await attach(P.a, 'A'), B = await attach(P.b, 'B')
+    const A = await attach(P.a, 'A'), B = await attach(P.b, 'B'); CS = [A, B]
     await vp(A, 1280, 720); await vp(B, 1280, 720)
     const ua = await login(A, 'signIn', '賣家阿明'), ub = await login(B, 'signInGuest', '買家小華')
     ok((await SQL(`select guest from public.profiles where id = '${ub}'`))[0].guest === true, 'A 是 Google 帳號、B 是訪客')
@@ -160,6 +166,7 @@ try {
         ok(ca.dia === a2.data.dia && cb.dia === b2.data.dia, '兩邊的畫面都換成新的存檔', { ca, cb })
         await tap(A, '#tradeBody [data-tr="end"]'); await tap(B, '#tradeBody [data-tr="end"]'); DROP_HINT = false
         // ── 贈送：A 把鑽石送給 B
+        ok(await until(A, `[...window.__game.NET.others.values()].some((o) => o.name === '買家小華' && !o.st)`, 60000), 'A 也看得到 B', await evaluate(A, `({ s: window.__game.NET.c && window.__game.NET.c.status, o: [...window.__game.NET.others.values()].map((o) => [o.name, o.st, o.x, o.y]) })`).then(async (a) => [a, await evaluate(B, `({ s: window.__game.NET.c.status, last: window.__game.NET.last, bt: window.__game.NET.bt, now: performance.now(), st: window.__game.gstate })`)]))
         await evaluate(A, `(window.__game.cvOpen('買家小華'), 1)`); await tap(A, '#cvBody [data-trask]'); await tap(B, '#trAsk [data-tr="yes"]', 30000); await type(A, '#trDia', 100); await until(B, 'window.__game.TRADE.T.t && window.__game.TRADE.T.t.your.dia === 100')
         await tap(A, '#tradeBody [data-tr="lock"]'); await tap(B, '#tradeBody [data-tr="lock"]'); await until(A, `!!document.querySelector('#tradeBody [data-tr="final"]:not([disabled])')`); const gf = await txt(A, '#tradeBody'); await shot(A, `${tag}-8-贈送確認`); ok(/沒有放任何東西。這是贈送，送出後拿不回來/.test(gf) && /確認贈送/.test(gf), '贈送：最終確認前明確警告', gf)
         await tap(A, '#tradeBody [data-tr="final"]'); await tap(B, '#tradeBody [data-tr="final"]'); await until(B, `!!document.querySelector('#tradeBody .trdone')`); await shot(B, `${tag}-9-收到贈送`); ok((await sv(ub)).data.dia === 1700 + 95 && (await SQL(`select gift from public.trades where st = 'done' order by id desc limit 1`))[0].gift, '贈送 100 鑽：對方收到 95，紀錄標明贈送')
@@ -170,6 +177,13 @@ try {
         await tap(B, '#btnTradeClose'); await tap(B, '#btnTradeClose'); ok(await until(A, '!window.__game.TRADE.isOpen()'), '一方取消：兩邊都關閉'); ok(JSON.stringify(r0) === JSON.stringify([(await sv(ua)).data.dia, (await sv(ub)).data.dia]), '取消後沒有任何變動')
         // 橫向檢查：視窗沒有超出畫面
     }
+    // ── GM 查核頁：獨立管理入口（gm.html，和遊戲內同一份 gm-ops.js／gm-assets.js）
+    console.log('── GM 查核'); await SQL(`update public.profiles set role = 'gm' where id = '${ua}'`); await vp(A, 1280, 900, false)
+    await A.send('Page.navigate', { url: `http://localhost:${P.web}/gm.html?t=${Math.random()}#trades` }); await sleep(1500)
+    const gmTab = async (t, want) => { await evaluate(A, `(location.hash = '#${t}', location.reload(), 1)`); await sleep(1500); const y = await until(A, `(() => { const e = document.querySelector('#infoBody'); return !!e && !e.classList.contains('hidden') && ${want}.test(e.textContent) })()`, 40000), s = await txt(A, '#infoBody'); await shot(A, 'gm-' + t); return [y && !/undefined|NaN|載入失敗|\[object/.test(s), s] }
+    let g = await gmTab('trades', '/成交紀錄（最近 \\d+ 筆）/'); ok(g[0] && /贈送/.test(g[1]) && /買家小華/.test(g[1]) && /手續費/.test(g[1]), '交易・贈送：雙方、內容、鑽石、手續費、贈送標示', g[1])
+    g = await gmTab('stalls', '/上架與成交紀錄/'); ok(g[0] && /成交貨幣 鑽石/.test(g[1]) && /◆ 1,500/.test(g[1]), '市場：以鑽石顯示規則、成交與手續費', g[1])
+    g = await gmTab('econ', '/鑽石流向/'); ok(g[0], '經濟：鑽石流向另外一張表', g[1]); g = await gmTab('home', '/24 小時交易與贈送/'); ok(g[0], '總覽：交易與贈送摘要', g[1])
     ok(!A.errs.length && !B.errs.length, '兩個視窗都沒有程式錯誤', [A.errs, B.errs])
 } catch (e) { fail++; console.log('✗ 中斷：' + (e && e.stack || e)) }
 console.log(`\n${pass}/${pass + fail} 通過${fail ? `，${fail} 失敗` : ''}`)

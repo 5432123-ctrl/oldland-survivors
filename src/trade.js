@@ -9,7 +9,7 @@
 'use strict'
 window.OLTrade = function (E) {
     const $ = E.$, D0 = () => ({ dia: 0, items: [], stk: {} })
-    const T = { on: null, cfg: null, t: null, d: D0(), open: false, sel: '', busy: 0, sending: false, pushT: 0, pollT: 0, last: -1e9, offUntil: 0, hold: 0, left: 0, leftAt: 0, warn: '', uid: '', subC: null, html: '', arm: 0, pushOk: 0, ops: false }
+    const T = { on: null, cfg: null, t: null, d: D0(), open: false, sel: '', busy: 0, sending: false, pushT: 0, pollT: 0, last: -1e9, offUntil: 0, hold: 0, left: 0, leftAt: 0, warn: '', uid: '', subC: null, html: '', arm: 0, pushOk: 0, ops: false, down: 0, defer: false, rv: 0 }
     const WHY = {
         off: '交易還沒有開放。', staff: '營運與測試帳號不能在正式站和玩家交易。', ops: '交易暫停中，請稍後再來。', restart: '伺服器即將重啟，暫時不能交易。', banned: '帳號已被停權。', noname: '先替角色取好名字。',
         gone: '目前無法和這位勇者交易。', self: '不能和自己交易。', blocked: '你封鎖了這位勇者：解除封鎖後才能交易。', nope: '對方目前不接受交易。', busy: '你正在和別人交易。', tbusy: '對方正在和別人交易，等一下再試。', wait: '對方剛拒絕過，過一陣子再試。', slow: '邀請送得太頻繁，請稍等一分鐘。',
@@ -39,9 +39,10 @@ window.OLTrade = function (E) {
     async function poll() {
         clearTimeout(T.pollT)
         if (!E.acct() || E.battle() || T.busy) { next(1000); return }
-        T.last = performance.now(); const id = T.t && T.t.id, uid = E.uid()
+        T.last = performance.now(); const id = T.t && T.t.id, uid = E.uid(), q = T.seq
         let r = null; try { r = await E.sync('trade_state', { p_id: id || null }, { rev: true }) } catch (_) { }
         if (E.uid() !== uid || (T.t ? T.t.id : null) !== (id || null)) { next(1000); return } // 查詢途中換了帳號或換了一筆
+        if (T.seq !== q) { next(400); return } // 查詢途中自己按了什麼：這份可能是按之前的舊狀態，丟掉重查，畫面不會退回去
         if (r && r.ok) { gate(r); if (r.t || id) take(r.t) }
         else if (r && r.reason === 'old') { T.on = false; T.offUntil = Date.now() + 3600000 }
         next(T.t && T.pushOk === T.t.id ? 5000 : 2000)
@@ -57,7 +58,7 @@ window.OLTrade = function (E) {
     function leave() { if (live()) { call('trade_cancel', { p_id: T.t.id }); reset() } } // 離開城鎮：交易取消（東西都還在自己的背包）
     function reset() { clearTimeout(T.pollT); clearTimeout(T.pushT); Object.assign(T, { t: null, d: D0(), sel: '', warn: '', hold: 0, arm: 0 }); if (T.open) hide(); ask() }
     async function call(fn, args, o) {
-        T.busy++
+        T.busy++; T.seq = (T.seq || 0) + 1
         let r; try { r = await E.sync(fn, args, o || {}) } catch (_) { r = { ok: false, reason: 'net' } }
         T.busy--; T.last = performance.now()
         if (r && r.cfg) T.cfg = r.cfg
@@ -129,7 +130,7 @@ window.OLTrade = function (E) {
     }
     async function confirm(step) {
         const t = T.t; if (!t || t.st !== 'open' || T.busy || T.pushT || T.sending || (step === 2 && performance.now() < T.hold)) return
-        T.arm = 0; const p = call('trade_ok', { p_id: t.id, p_ver: t.ver, p_step: step }, { rev: true, flush: step === 2 }); render()
+        T.arm = 0; const p = call('trade_ok', { p_id: t.id, p_ver: T.rv, p_step: step }, { rev: true, flush: step === 2 }); render()
         const r = await p; if (!T.t || T.t.id !== t.id) return
         if (r.t) take(r.t)
         if (r.ok) E.tone(step ? 880 : 420, 0.08, 'triangle', 0.05)
@@ -144,10 +145,11 @@ window.OLTrade = function (E) {
     const leftS = () => Math.max(0, Math.ceil(T.left - (performance.now() - T.leftAt) / 1000))
     // 邀請的小視窗：不擋操作
     function ask() {
-        const el = $('#trAsk'), t = T.t, on = !!t && t.st === 'ask' && E.state === 'town'; E.show('#trAsk', on); if (!on) return
-        const h = t.ask ? `<span>等待 <b>${E.esc(E.clean(t.n))}</b> 回應交易邀請…<i>${leftS()}</i></span><span class="trb"><button type="button" class="btn dim" data-tr="cancel">取消</button></span>`
-            : `<span>⚖ <b>${E.esc(E.clean(t.n))}</b> 想和你交易<i>${leftS()}</i></span><span class="trb"><button type="button" class="btn" data-tr="yes">接受</button><button type="button" class="btn dim" data-tr="no">婉拒</button></span>`
+        const el = $('#trAsk'), t = T.t, on = !!t && t.st === 'ask' && E.state === 'town'; E.show('#trAsk', on); if (!on) { $('#trAsk')._h = ''; return }
+        const h = t.ask ? `<span>等待 <b>${E.esc(E.clean(t.n))}</b> 回應交易邀請…<i></i></span><span class="trb"><button type="button" class="btn dim" data-tr="cancel">取消</button></span>`
+            : `<span>⚖ <b>${E.esc(E.clean(t.n))}</b> 想和你交易<i></i></span><span class="trb"><button type="button" class="btn" data-tr="yes">接受</button><button type="button" class="btn dim" data-tr="no">婉拒</button></span>`
         if (el._h !== h) { el._h = h; el.innerHTML = h }
+        el.querySelector('i').textContent = leftS() // 倒數只換數字：按鈕不重建，按下去才不會落空
     }
     const slot = (i, key, n) => { const I = E.ITEMS[i.k] || {}; return `<button type="button" class="slot q${I.q || 0}${T.sel === key ? ' sel' : ''}" data-ti="${key}"><i class="ico" style="${E.icoPos(I)}"></i>${n > 1 ? `<b>${n0(n)}</b>` : ''}${i.e ? `<em class="en">+${i.e}</em>` : ''}</button>` }
     function box(o, side, edit) {
@@ -170,6 +172,7 @@ window.OLTrade = function (E) {
     }
     function render() {
         if (!T.open || !T.t) return
+        if (T.down && T.html && performance.now() - T.down < 800) { T.defer = true; return } // 手指或滑鼠正按著：放開之後才換畫面，不會讓這一下落空
         const t = T.t, y = E.esc(E.clean(t.n)); let h = ''
         if (t.st === 'done') {
             const g = t.res.got, s = t.res.gave, gift = none(g) || none(s)
@@ -183,7 +186,7 @@ window.OLTrade = function (E) {
             if (ed) {
                 const ks = (c.stk || []).filter((k) => E.stkCan(k, c.stk) && (E.bagCount(k) > 0 || T.d.stk[k]))
                 if (ks.length) h += `<div class="trstk">${ks.map((k) => `<label><i class="ico" style="${E.icoPos(E.ITEMS[k])}" title="${E.ITEMS[k].name}"></i><span>${E.ITEMS[k].name}</span><input class="field" data-tk="${k}" inputmode="numeric" maxlength="5" value="${T.d.stk[k] || ''}" placeholder="0" autocomplete="off"><small>/ ${n0(E.bagCount(k))}</small></label>`).join('')}</div>`
-                h += `<div class="trbag dgrid">${E.save.bag.map((o, i) => E.slot('b' + i, o).replace('class="slot', `class="slot${o && !E.can(o) ? ' noenh' : ''}${o && P.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-tb=')).join('')}</div>`
+                h += `<div class="trbag dgrid">${E.save.bag.map((o, i) => E.slot('b' + i, o).replace('class="slot', `class="slot${o && !E.can(o) && !E.stkCan(o.k, c.stk) ? ' noenh' : ''}${o && P.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-tb=')).join('')}</div>`
             } else if (both) {
                 const yn = none(your), mn = none(mine)
                 h += `<div class="trrev${yn ? ' gift' : ''}"><div>你給出　${rev(mine, 'm')}</div><div>你得到　${rev(your, 'y')}</div>${yn ? `<p>⚠ ${y} 沒有放任何東西。這是<b>贈送</b>，送出後拿不回來。</p>` : mn ? '<p>這是對方的贈送，確認後就會收下。</p>' : '<p>確認後立刻交換，不能反悔。</p>'}</div>`
@@ -198,6 +201,7 @@ window.OLTrade = function (E) {
             h += '</div></div>'
             if (hold) setTimeout(render, Math.max(50, T.hold - performance.now() + 20))
         }
+        T.rv = t.ver // 畫面上這份內容的版本：確認時帶它，看到的不是最新內容就不成立
         if (h === T.html) return
         // 正在輸入時不要把輸入框換掉（保留游標）
         const a = document.activeElement, fid = a && $('#tradeWin').contains(a) && a.tagName === 'INPUT' ? (a.id ? '#' + a.id : `[data-tk="${a.dataset.tk}"]`) : '', val = fid ? a.value : '', pos = fid ? a.selectionStart : 0
@@ -208,6 +212,8 @@ window.OLTrade = function (E) {
     const rev = (o, side) => { const a = o.items.map((i) => `<b style="color:${E.RARITY[(E.ITEMS[i.k] || {}).q || 0][1]}">${E.esc(E.instName(i))}</b>`); for (const k in o.stk) if (o.stk[k] > 0) a.push(`<b>${E.ITEMS[k].name} ×${n0(o.stk[k])}</b>`); if (+o.dia > 0) { const s = E.feeSplit(+o.dia, T.cfg); a.push(dia(side === 'y' ? s.net : s.pay)) } return a.join('、') || '<b class="no">沒有東西</b>' }
 
     // ── 操作
+    $('#trade').addEventListener('pointerdown', () => { T.down = performance.now() })
+    for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { if (T.down) setTimeout(() => { T.down = 0; if (T.defer) { T.defer = false; render() } }, 0) })
     $('#trade').addEventListener('click', (e) => {
         const q = (s) => e.target.closest(s); let el; E.initAudio()
         if (q('#btnTradeClose')) return close()

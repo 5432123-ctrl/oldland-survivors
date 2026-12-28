@@ -40,7 +40,7 @@ grant execute on function auth.uid() to anon, authenticated;`)
 const S = fix10(fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'))
 await q(S); await q(S); console.log('✓ schema.sql 在 PostgreSQL 10 上重複執行兩次')
 await q(fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8'))
-await q(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'; update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"},"ask_n":999,"cool":0}'::jsonb where k = 'trade'; update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"},"staff":true}'::jsonb where k = 'stall';`)
+await q(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'; update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"},"ask_n":999,"cool":0}'::jsonb where k = 'trade'; update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"},"staff":true}'::jsonb where k = 'stall'; insert into public.game_config (k, v) values ('bless', '{"on":{"prod":"all","beta":"all"}}'::jsonb) on conflict (k) do update set v = public.game_config.v || excluded.v;`) // 祝福強化也開放：整包道具（精華、祝福石）的並發才會跑到
 
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 900)) } else console.log('✓ ' + msg) }
@@ -166,7 +166,7 @@ console.log(`\n${n - fails}/${n} 通過${fails ? `，${fails} 失敗` : ''}`)
 let code = fails ? 1 : 0
 if (!process.env.NOSTALL) {
     console.log('\n── 同一台資料庫上的 test-stall-concurrency.mjs ──')
-    await q(`delete from public.trades where true; update public.stalls set closed_at = now() where closed_at is null; update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"}}'::jsonb where k = 'stall';`)
+    await q(`delete from public.trades where true; update public.stalls set closed_at = now() where closed_at is null; update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"}}'::jsonb where k = 'stall'; insert into public.game_config (k, v) values ('bless', '{"on":{"prod":"all","beta":"all"}}'::jsonb) on conflict (k) do update set v = public.game_config.v || excluded.v;`) // 祝福強化也開放：整包道具（精華、祝福石）的並發才會跑到
     const r = spawnSync(process.execPath, [new URL('./test-stall-concurrency.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')], { env: { ...process.env, PGBIN: BIN, PGPORT: PORT }, stdio: 'inherit' }); if (r.status) code = 1
 }
 stop(); process.exit(code)
