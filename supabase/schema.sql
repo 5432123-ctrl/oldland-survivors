@@ -333,6 +333,7 @@ begin
     end;
     update public.saves set data = jsonb_set(data, '{name}', to_jsonb(n)) where user_id = uid;
     insert into public.audit_log (actor, action, target, detail) values (uid, 'claim_name', uid, jsonb_build_object('name', n));
+    perform public._cbtrw_try(uid, 'prod'); -- 封測獎勵（P0-18）：建立角色就自動發放。沒開放、沒有資格＝不做事；發放失敗不影響取名（函式內自己接住），進城時 cbtrw_sync 會再試
     return jsonb_build_object('ok', true, 'name', n);
 end $$;
 
@@ -2532,6 +2533,7 @@ declare
         -- @wipe:retain（retain 開發線的新資料表加在這行下面）
         --
         -- @wipe:cbtrw（cbtrw 開發線的新資料表加在這行下面）
+        'cbt_rw', -- 封測獎勵的領取通知（P0-18）；「發過了沒有」記在保留的 cbt_roster，重置不會讓人再領一次
         --
         'econ_snap'];
     keep text[] := array[
@@ -13667,6 +13669,9 @@ begin
         end if;
         begin perform public._xmas_sched(env0); exception when others then null; end; -- 聖誕節活動：黑化聖誕老人的場次（見「聖誕節活動」）
         -- 'open' 但還沒有人進場、開場不到 4 分鐘：服務在「登記金鑰鏈 → 裂隙打開」之間重啟（沒有存檔點），可以重新接手，不要讓這一場作廢
+        if public._wb_mode(env0) = 'off' then -- 關閉之後，還沒開始的場次一律作廢（不交給服務，也不會到時間自動開場）；已經有人在打的那一場照常打完
+            update public.wb_events set state = 'void', ended_at = now() where env = env0 and state = 'sched';
+        end if;
         select * into e from public.wb_events w where w.env = env0 and (w.state = 'sched' or (w.state = 'open' and w.t0 > now() - interval '4 minutes' and not exists (select 1 from public.wb_joins j where j.ev = w.id))) order by w.t0 limit 1;
         if not found then return jsonb_build_object('ok', true, 'ev', null); end if;
         return jsonb_build_object('ok', true, 'ev', jsonb_build_object('id', e.id, 'left', round(extract(epoch from e.t0 - clock_timestamp())::numeric, 1), 'kind', e.kind), 'sim', e.cfg);
@@ -14487,7 +14492,12 @@ begin
     return jsonb_build_object('ok', true, 'heart', null, 'beams', '[]'::jsonb, 'n', n, 'bc', bc);
 end $$;
 
--- 玩家：活動資訊（城鎮讀取，戰鬥中不讀）。活動沒開也回傳寵物（寵物是永久的）。
+-- 活動沒開時打開寵物箱抽到已經有的寵物怎麼辦（'xmas'.pet.odup；待裁定）：pts＝照活動期間換成聖誕點數（預設，和活動期間同一套機率）；
+--   new＝只從還沒有的寵物裡照原本的比例抽，全部都有了才換成聖誕點數
+create or replace function public._pet_odup(p_c jsonb) returns text
+language sql immutable set search_path = '' as $$ select case when p_c -> 'pet' ->> 'odup' = 'new' then 'new' else 'pts' end $$;
+
+-- 玩家：活動資訊（城鎮讀取，戰鬥中不讀）。活動沒開也回傳寵物與還沒開的寵物箱（永久的）。
 --   { ok, on, ph, now, t0, t1, t2, orn, pts, got, given, box, buys, tree: { total, goal, st, stage, done }, drop, shop, pick, boss: { at, wins }, pets, tester }
 create or replace function public.xmas_info() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -14498,7 +14508,9 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     env0 := public._hunt_env(p.role); pv := public._pet_view(uid, env0); ph := public._xmas_ph(xc);
-    if not public._xmas_on(p.role, env0) or ph not in (1, 2) then return jsonb_build_object('ok', true, 'on', false, 'pets', pv); end if;
+    if not public._xmas_on(p.role, env0) or ph not in (1, 2) then -- 活動沒開：寵物與還沒開的寵物箱是永久的，寵物視窗照常顯示（P0-18）
+        return jsonb_build_object('ok', true, 'on', false, 'pets', pv, 'box', coalesce((select x.box from public.xmas_acct x where x.user_id = uid and x.env = env0), 0), 'odup', public._pet_odup(xc));
+    end if;
     select * into a from public.xmas_acct x where x.user_id = uid and x.env = env0;
     select * into tr from public.xmas_tree x where x.env = env0;
     return jsonb_build_object('ok', true, 'on', true, 'ph', ph, 'now', floor(extract(epoch from clock_timestamp()) * 1000),
@@ -14635,7 +14647,8 @@ begin
 end $$;
 
 -- 玩家：打開一個聖誕寵物箱。{ ok, k, q, dup（已經有了：換成聖誕點數）, pts, box, pets } 或 { ok:false, reason: banned｜restart｜none }
---   活動結束後仍然可以開（箱子不會過期）
+--   活動結束後仍然可以開（箱子不會過期，封測獎勵補發的箱子也一樣）；活動沒開時抽到重複的規則見 _pet_odup
+--   reason 另有 ops（維護、緊急狀態或商店類功能暫停中）；另一個裝置取得操作權之後這裡會被拒絕
 create or replace function public.xmas_box_open() returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -14646,10 +14659,15 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
+    if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
     env0 := public._hunt_env(p.role);
     select * into a from public.xmas_acct t where t.user_id = uid and t.env = env0 for update;
     if not found or a.box < 1 or jsonb_typeof(od) is distinct from 'array' then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
     defs := coalesce((select gc.v from public.game_config gc where gc.k = 'pets'), '{}'::jsonb);
+    if public._pet_odup(xc) = 'new' and not (public._xmas_on(p.role, env0) and public._xmas_ph(xc) in (1, 2)) then
+        od := coalesce((select jsonb_agg(t.x order by t.o) from jsonb_array_elements(od) with ordinality t(x, o) where defs ? (t.x ->> 0) and (t.x ->> 1)::numeric > 0
+            and not exists (select 1 from public.pets y where y.user_id = uid and y.env = env0 and y.k = t.x ->> 0)), od);
+    end if;
     select coalesce(sum((t.x ->> 1)::numeric), 0) into tot from jsonb_array_elements(od) t(x) where defs ? (t.x ->> 0);
     if tot <= 0 then return jsonb_build_object('ok', false, 'reason', 'none'); end if;
     x := random() * tot;
@@ -14735,7 +14753,7 @@ begin
     return jsonb_build_object('ok', true);
 end $$;
 
-revoke all on function public._xmas_cfg(), public._xmas_on(text, text), public._xmas_ph(jsonb), public._xmas_h(bigint, integer), public._xmas_seed(uuid), public._xmas_hits(uuid, integer, integer, integer),
+revoke all on function public._pet_odup(jsonb), public._xmas_cfg(), public._xmas_on(text, text), public._xmas_ph(jsonb), public._xmas_h(bigint, integer), public._xmas_seed(uuid), public._xmas_hits(uuid, integer, integer, integer),
     public._xmas_run(public.runs, integer, numeric), public._xmas_stage(jsonb, bigint), public._pet_view(uuid, text), public._pet_tok(text, text, text), public.pet_show_ok(jsonb), public._xmas_boss_t(timestamptz, text), public._xmas_sim(text), public._xmas_sched(text),
     public._xmas_settle(uuid, jsonb), public._xmas_red(text, jsonb),
     public.xmas_info(), public.xmas_donate(integer), public.xmas_buy(text, text, integer), public.xmas_box_open(), public.pet_set(text), public.xmas_test(text, integer) from public, anon, authenticated;
@@ -15573,6 +15591,7 @@ declare
     ttl text := '競技場每週排名獎勵';
     bdy text;
 begin
+    if public._pvp_mode(p_env) = 'off' then return jsonb_build_object('ok', false, 'reason', 'off'); end if; -- 競技場關閉＝不發任何每週獎勵與結算信件（GM 手動結算也一樣）
     insert into public.pvp_weeks (env, wk) values (p_env, p_wk) on conflict (env, wk) do nothing;
     if not found then return jsonb_build_object('ok', true, 'dup', true); end if;
     for r in select * from public._pvp_week_rows(p_env, p_wk) loop
@@ -16680,7 +16699,7 @@ create or replace function public._cbt_grant(p_uid uuid, p_env text) returns jso
 language plpgsql security definer set search_path = '' as $$
 declare
     em text;
-    pk text := (select gc.v ->> 'pet' from public.game_config gc where gc.k = 'cbt');
+    pk text := (select gc.v ->> 'pet' from public.game_config gc where gc.k = 'cbt' and exists (select 1 from public.game_config d where d.k = 'pets' and d.v ? (gc.v ->> 'pet'))); -- 'pets' 裡還沒有這隻（代碼打錯、寵物還沒上線）＝當作還沒設定，不發也不標記
     r  public.cbt_roster;
     a  boolean := false; aw boolean := false; ps text[] := '{}'; bx integer := 0;
 begin
@@ -16791,5 +16810,121 @@ revoke execute on function public._dia_ref(jsonb), public._dia_log_trg() from pu
 -- @p0-retain-end
 
 -- @p0-cbtrw-begin
--- （cbtrw 開發線）
+-- ── 封測獎勵自動發放（P0-18）：建立角色（claim_name 成功）就發；之後才綁定 Google、限定寵物日後才設定好的，進城時 cbtrw_sync 補發。
+--   資格與「發過了沒有」都在 cbt_roster（重置時保留），發放只走 _cbt_grant：鎖名單列、檢查、發放、標記在同一個交易，重送、多裝置、刪角重建、再次重置都只會發一次。
+--   開關 game_config 'cbtrw'：on.prod（off／all；tester 在正式站不發放）。內測服的 on.prod 不要打開：名單只在公開測試服的資料庫。
+--     ep＝世代至少到這個數字（重置過）才發放：重置之前就算打開也不會發，避免發了之後又被重置清掉。漏填＝不發放。
+--   Beta 站（on.beta）只給測試帳號看領取畫面的示範內容：不讀名單、不寫任何資料。
+insert into public.game_config (k, v) values ('cbtrw', '{"on":{"prod":"off","beta":"tester"},"ep":2}'::jsonb) on conflict (k) do nothing;
+
+create table if not exists public.cbt_rw ( -- 領取通知：玩家按「知道了」之前，每次進遊戲都會再看到
+    id      bigint generated always as identity primary key,
+    user_id uuid not null references auth.users (id) on delete cascade,
+    at      timestamptz not null default now(),
+    pet     text,                             -- 這次發的封測限定寵物代碼（null＝這次沒有）
+    wait    boolean not null default false,   -- 有封測限定寵物的資格，但寵物還沒設定：之後自動補發
+    pets    text[] not null default '{}',     -- 這次重新發放的聖誕寵物
+    boxes   integer not null default 0,       -- 這次重新發放的聖誕寵物箱
+    seen_at timestamptz
+);
+create index if not exists cbt_rw_user on public.cbt_rw (user_id, id);
+alter table public.cbt_rw enable row level security;
+revoke all on table public.cbt_rw from public, anon, authenticated;
+
+-- 現在可以發放嗎（正式站、全面開放、已經過了指定的世代）
+create or replace function public._cbtrw_live() returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select gc.v -> 'on' ->> 'prod' = 'all' and jsonb_typeof(gc.v -> 'ep') = 'number' and public._epoch(false) >= (gc.v ->> 'ep')::numeric from public.game_config gc where gc.k = 'cbtrw'), false)
+$$;
+-- 試著發放給一個帳號（內部）。這次真的有發、或第一次知道「限定寵物之後補發」→ 留一筆領取通知，回傳 true。任何錯誤都接住並記稽核：不影響呼叫的動作，下次進城再試
+create or replace function public._cbtrw_try(p_uid uuid, p_env text) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare r jsonb; pk text; w boolean;
+begin
+    if p_env is distinct from 'prod' or not public._cbtrw_live() then return false; end if;
+    if not exists (select 1 from public.profiles p where p.id = p_uid and not p.banned and p.name is not null) then return false; end if;
+    begin
+        perform 1 from public.xmas_acct x where x.user_id = p_uid and x.env = p_env for update; -- 和開寵物箱同樣的上鎖順序（活動錢包 → 寵物）
+        r := public._cbt_grant(p_uid, p_env);
+        if not coalesce((r ->> 'ok')::boolean, false) then return false; end if;
+        w := coalesce((r ->> 'a_wait')::boolean, false) and not exists (select 1 from public.cbt_rw x where x.user_id = p_uid and x.wait);
+        if not (coalesce((r ->> 'a')::boolean, false) or jsonb_array_length(r -> 'pets') > 0 or (r ->> 'boxes')::integer > 0 or w) then return false; end if;
+        if (r ->> 'a')::boolean then pk := (select gc.v ->> 'pet' from public.game_config gc where gc.k = 'cbt'); end if;
+        insert into public.cbt_rw (user_id, pet, wait, pets, boxes) values (p_uid, pk, w, array(select jsonb_array_elements_text(r -> 'pets')), (r ->> 'boxes')::integer);
+        return true;
+    exception when others then
+        begin insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_grant_err', p_uid, jsonb_build_object('err', left(sqlerrm, 300))); exception when others then null; end;
+        return false;
+    end;
+end $$;
+
+-- 玩家：進城時問一次有沒有封測獎勵（這一次載入只問一次；戰鬥中不問）。順便補發還沒發到的。
+--   回傳 { ok, on, demo（Beta 示範）, list: [{ id, pet, wait, pets, boxes }]（還沒按過「知道了」的通知）}；沒有資格＝list 是空的，畫面什麼都不顯示
+--   或 { ok:false, reason: banned｜restart｜ops }
+create or replace function public.cbtrw_sync() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare uid uuid := auth.uid(); p public.profiles; env0 text;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    env0 := public._hunt_env(p.role);
+    if env0 = 'beta' then
+        if not public._hunt_mode((select gc.v from public.game_config gc where gc.k = 'cbtrw'), 'on', p.role, 'beta') then return jsonb_build_object('ok', true, 'on', false); end if;
+        return jsonb_build_object('ok', true, 'on', true, 'demo', true, 'list', '[{"id":0,"pet":null,"wait":true,"pets":["xp_ginger","xp_snow"],"boxes":2}]'::jsonb);
+    end if;
+    if not public._cbtrw_live() then return jsonb_build_object('ok', true, 'on', false); end if;
+    if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
+    if public._ops_gate('claim', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    perform public._cbtrw_try(uid, env0);
+    return jsonb_build_object('ok', true, 'on', true, 'list', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'pet', x.pet, 'wait', x.wait, 'pets', to_jsonb(x.pets), 'boxes', x.boxes) order by x.id)
+        from public.cbt_rw x where x.user_id = uid and x.seen_at is null), '[]'::jsonb));
+end $$;
+-- 玩家：看過領取畫面了（只影響自己的通知，不影響發放）
+create or replace function public.cbtrw_seen(p_ids bigint[]) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare uid uuid := auth.uid();
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    if public._ops_gate('claim', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
+    update public.cbt_rw x set seen_at = now() where x.user_id = uid and x.seen_at is null and x.id = any (coalesce(p_ids, '{}'));
+    return jsonb_build_object('ok', true);
+end $$;
+revoke execute on function public._cbtrw_live(), public._cbtrw_try(uuid, text), public.cbtrw_sync(), public.cbtrw_seen(bigint[]) from public, anon, authenticated;
+grant execute on function public.cbtrw_sync(), public.cbtrw_seen(bigint[]) to authenticated;
+-- 競技場下架（P0-18，2026-12-28；只能在 SQL Editor 執行）：挑戰、排行、每週獎勵與結算信件全部停止。資料表與程式保留給之後的真人配對版本。
+--   還沒打完、還沒驗證完的戰鬥作廢（不算勝負、名次不動）；上一週還沒結算的話由 p_pay 決定：true＝照現在的排名發完才關、false＝不發。
+--   上一週與這一週都在 pvp_weeks 留下紀錄（沒發的記 note = 'closed'），所以同一週內再打開也不會補發。可以重跑。
+create or replace function public._arena_close(p_env text, p_pay boolean, p_confirm text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    cur  date := public._raid_wk();
+    r    jsonb;
+    prev text;
+    nv   integer;
+begin
+    if p_confirm is distinct from 'CLOSE PVP' then raise exception '確認字串不符：請輸入 CLOSE PVP' using errcode = '22023'; end if;
+    if p_env is null or p_env not in ('prod', 'beta') or p_pay is null then raise exception 'p_env 要是 prod 或 beta，p_pay 要明確填 true 或 false' using errcode = '22023'; end if;
+    perform public._pvp_lock(p_env);
+    if exists (select 1 from public.pvp_weeks w where w.env = p_env and w.wk = cur - 7) then prev := 'done';
+    elsif p_pay then
+        if public._pvp_mode(p_env) = 'off' then raise exception '競技場已經關閉，不能再結算上一週'; end if;
+        r := public._pvp_week_settle(p_env, cur - 7); prev := 'paid';
+    else insert into public.pvp_weeks (env, wk, n, note) values (p_env, cur - 7, 0, 'closed'); prev := 'closed';
+    end if;
+    insert into public.pvp_weeks (env, wk, n, note) values (p_env, cur, 0, 'closed') on conflict (env, wk) do nothing;
+    update public.pvp_battles b set st = 'void', flag = coalesce(b.flag, 'closed'), done_at = now() where b.env = p_env and b.st in ('open', 'sub');
+    get diagnostics nv = row_count;
+    update public.game_config set v = jsonb_set(v, '{on}', coalesce(v -> 'on', '{}'::jsonb) || jsonb_build_object(p_env, 'off')), updated_at = now() where k = 'pvp';
+    insert into public.audit_log (actor, action, target, detail) values (null, 'pvp_close', null, jsonb_build_object('env', p_env, 'prev', prev, 'void', nv, 'r', r));
+    return jsonb_build_object('ok', true, 'env', p_env, 'mode', public._pvp_mode(p_env), 'prev', prev, 'void', nv, 'r', r);
+end $$;
+revoke execute on function public._arena_close(text, boolean, text) from public, anon, authenticated;
+
+do $$
+begin
+    if has_table_privilege('authenticated', 'public.cbt_rw', 'select') or has_function_privilege('authenticated', 'public._cbtrw_try(uuid, text)', 'execute')
+        or has_function_privilege('authenticated', 'public._cbt_grant(uuid, text)', 'execute') or has_function_privilege('authenticated', 'public._arena_close(text, boolean, text)', 'execute')
+        or has_function_privilege('anon', 'public.cbtrw_sync()', 'execute') then raise exception 'cbtrw 的權限不對'; end if;
+end $$;
 -- @p0-cbtrw-end

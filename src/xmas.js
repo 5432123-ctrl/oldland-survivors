@@ -108,6 +108,7 @@ window.OL_XMAS = (E) => {
         } else if (was || X.ld) unload()
         petLoad(); bgmSync()
         if (X.w) { if (active() || X.tab === 'pet') render(); else close() }
+        petEntry()
     }
     function poll(force) {
         if (X.q || !E.acct() || E.state !== 'town') return X.q
@@ -123,7 +124,7 @@ window.OL_XMAS = (E) => {
     }
     function townTick(dt) {
         poll(false); bgmSync()
-        if (X.info && X.info.on && X.info.t2 && srvNow() > +X.info.t2) apply({ ok: true, on: false, pets: X.pets }) // 時間到：不等下一次輪詢
+        if (X.info && X.info.on && X.info.t2 && srvNow() > +X.info.t2) apply({ ok: true, on: false, pets: X.pets, box: boxN(), odup: X.info.odup }) // 時間到：不等下一次輪詢
         if (X.bcT && Date.now() > X.bcT) { X.bcT = 0; poll(true) }
     }
     // 全服廣播：聖誕樹長大了／黑化聖誕老人被討伐 → 在城鎮的人各自延後幾秒重讀一次（內容以伺服器為準）
@@ -375,6 +376,7 @@ window.OL_XMAS = (E) => {
         st.textContent = `#xmHud{position:absolute;left:50%;top:74px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:2px 10px 2px 4px;border-radius:14px;background:#14110dcc;border:1px solid #d9b45a88;color:#ffe2a0;font-family:inherit;font-weight:bold;font-size:15px;line-height:1;pointer-events:none;z-index:2}
 #xmHud i,.xmsum i{display:inline-block;width:22px;height:22px;background:center/100% 100% no-repeat;image-rendering:pixelated;vertical-align:middle}#xmHud.pop{animation:xmPop .3s}.xmsum i{margin-right:4px}.xmsum b{color:#ff9a8a}
 @keyframes xmPop{0%{transform:translateX(-50%) scale(1.5);filter:brightness(2)}100%{transform:translateX(-50%) scale(1)}}
+#eqPet{display:flex;align-items:center;justify-content:center;gap:4px;width:auto;min-width:0;min-height:44px;margin-top:6px;padding:2px 12px;font-size:14px;letter-spacing:1px}#eqPet.hidden{display:none}#eqPet .xi{display:inline-block;width:22px;height:22px;background:center/100% 100% no-repeat;image-rendering:pixelated}#eqPet em{font-style:normal;padding:0 6px;border-radius:9px;background:#e0483c;color:#fff;font-size:12px;letter-spacing:0}
 #xms{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#04070ccc}
 #xms .xw{width:min(96vw,560px);max-height:96vh;display:flex;flex-direction:column;text-align:center}
 #xms .xtop{display:flex;gap:8px;justify-content:center;align-items:center;margin:2px 0 6px}#xms .xc{display:flex;align-items:center;gap:4px;padding:2px 12px 2px 4px;border-radius:14px;background:#14110d;border:1px solid #5a4a36;font-family:inherit;font-weight:bold;font-size:16px;line-height:1;color:#ffe2a0;font-variant-numeric:tabular-nums}
@@ -434,16 +436,37 @@ window.OL_XMAS = (E) => {
 #xms .wx2{display:none}@media (max-height:520px){#xms .wx2{display:block}}`
         document.head.appendChild(st)
     }
+    // 領獎畫面（src/cbtrw.js）用：寵物的名稱、品質顏色與圖；不認得的寵物回傳空的名稱與圖
+    const petFace = (k) => { const D = PETS[k], d = ((X.pets && X.pets.def) || {})[k] || {}; return { name: D ? D.name : '', c: qc(d.q | 0), sp: D ? `background-image:url(${E.aurl(PET_IMG)});background-position:${(D.i * 8 / 31) * 100}% 0` : '' } }
+    const boxFace = () => `background-image:url(${E.aurl(ICO.petbox)})`
     const ico = (k) => `<i class="xi" style="background-image:url(${E.aurl(ICO[k])})"></i>`
     const shopName = (it) => (it.pick ? '自選紫色' + ({ w: '武器', a: '防具', c: '飾品' }[it.pick] || '裝備') : it.box ? '隨機紅色裝備箱' : (E.ITEMS[it.k] ? E.ITEMS[it.k].name : it.k))
     const shopIco = (it) => (it.pick ? `<i class="xi big" style="background-image:url(${E.aurl(ICO.pick)})"></i>` : it.box ? `<i class="xi big" style="background-image:url(${E.aurl(ICO.red)})"></i>` : E.ITEMS[it.k] ? `<span class="slot q${E.ITEMS[it.k].q || 0}"><i class="ico" style="${E.icoPos(E.ITEMS[it.k])}"></i>${it.n > 1 ? `<b>×${it.n}</b>` : ''}</span>` : '')
     const bought = (it) => { const b = X.info.buys || {}; return it.lim > 0 && (b[it.id] | 0) >= it.lim }
     const myCls = () => E.clsOf(E.save.cls)
 
-    async function open(tab) {
-        if (!E.acct()) return E.gearToast('要登入帳號才能參加聖誕活動。', true)
+    // 寵物與還沒開的寵物箱是永久的，活動沒開也照常看得到、開得了（P0-18）
+    const boxN = () => (X.info ? X.info.box | 0 : 0)
+    const petAny = () => boxN() > 0 || !!(X.pets && Object.keys(X.pets.own || {}).length)
+    // 寵物視窗的入口：角色裝備視窗的角色下方。有寵物或寵物箱的人才看得到
+    function petEntry() {
+        const hero = document.querySelector('#equipWin .hero'); if (!hero) return
+        let b = document.querySelector('#eqPet')
+        if (!b) {
+            if (!petAny()) return
+            css(); b = document.createElement('button'); b.id = 'eqPet'; b.type = 'button'; b.className = 'btn'; b.title = '寵物'
+            b.onclick = () => openPets(); hero.appendChild(b)
+        }
+        const n = boxN(), h = `${ico('petbox')}寵物${n ? `<em>${n}</em>` : ''}`
+        b.classList.toggle('hidden', !petAny()); if (b._h !== h) { b._h = h; b.innerHTML = h }
+    }
+    const openPets = () => open('pet', true)
+    // solo＝只開寵物視窗（從裝備視窗或領獎畫面進來，和聖誕老人無關）；活動沒開時一律是這種
+    async function open(tab, solo) {
+        if (!E.acct()) return E.gearToast(solo ? '要登入帳號才能使用寵物。' : '要登入帳號才能參加聖誕活動。', true)
         if (!X.info || Date.now() - X.at > 5000) { const q = poll(true); if (q) await q }
-        if (!active() && !(X.pets && Object.keys(X.pets.own || {}).length)) return E.gearToast(WHY.off, true)
+        if (!petAny() && (solo || !active())) return E.gearToast(solo ? '還沒有寵物。' : WHY.off, true)
+        X.solo = !!solo || !active()
         close(); css(); E.hideTip(); if (E.joyStop) E.joyStop()
         X.tab = tab || (active() ? (X.info.ph === 1 ? 'give' : 'shop') : 'pet'); X.sel = ''; X.pick = ''; X.arm = ''; X.msg = ''; X.qty = 0; X.rev = null
         const w = document.createElement('div'); w.id = 'xms'; X.w = w
@@ -452,7 +475,7 @@ window.OL_XMAS = (E) => {
         w.addEventListener('click', onClick)
         if (X.tab === 'rank') rankLoad()
         render()
-        try { E.sfx('xmas-jingle', 0.8, 0) } catch (_) { }
+        if (X.solo) E.tone(880, 0.1, 'triangle', 0.05); else try { E.sfx('xmas-jingle', 0.8, 0) } catch (_) { }
     }
     function close() { if (X.w) X.w.remove(); X.w = null; X.rev = null }
     const isOpen = () => !!X.w
@@ -460,9 +483,10 @@ window.OL_XMAS = (E) => {
 
     function render() {
         if (!X.w) return
-        const I = X.info || {}, on = active(), box = on ? I.box | 0 : 0
+        if (!active()) X.solo = true
+        const I = X.info || {}, on = !X.solo, box = boxN()
         if (!on) X.tab = 'pet'; else if (X.tab === 'rank' && !I.rank) X.tab = 'shop'
-        let h = `<div class="wtitle"><span>聖誕老人</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div><button class="wx wx2" data-a="x" aria-label="關閉">✕</button>`
+        let h = `<div class="wtitle"><span>${on ? '聖誕老人' : '寵物'}</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div><button class="wx wx2" data-a="x" aria-label="關閉">✕</button>`
         if (on) h += `<div class="xtop"><span class="xc" title="聖誕裝飾">${ico('orn')}<b>${fmt(I.orn)}</b></span><span class="xc" title="聖誕點數">${ico('pts')}<b>${fmt(I.pts)}</b></span></div>`
             + `<div class="xtabs"><button data-t="give" class="${X.tab === 'give' ? 'on' : ''}">捐贈</button><button data-t="shop" class="${X.tab === 'shop' ? 'on' : ''}">兌換</button><button data-t="pet" class="${X.tab === 'pet' ? 'on' : ''}">寵物${box ? `<em>${box}</em>` : ''}</button>${I.rank ? `<button data-t="rank" class="${X.tab === 'rank' ? 'on' : ''}">排行榜${I.rbox | 0 ? `<em>${I.rbox | 0}</em>` : ''}</button>` : ''}</div>`
         h += `<div class="xbody">${X.tab === 'give' ? giveHtml(I) : X.tab === 'shop' ? shopHtml(I) : X.tab === 'rank' ? rankHtml(I) : petHtml(I)}</div><div class="xmsg${X.msgOk ? ' ok' : ''}">${E.esc(X.msg)}</div>`
@@ -508,12 +532,14 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
     }
     const tipOf = (k) => { try { return E.tip(k) + '<div class="tnb">🔒 聖誕活動・無法交易</div>' } catch (_) { const G2 = E.ITEMS[k]; return `<div class="tn" style="color:${qc(G2.q)}">${E.esc(G2.name)}</div>` } }
     function petHtml(I) {
-        const P = X.pets || { own: {}, def: {} }, use = petUse(), box = active() ? I.box | 0 : 0
-        let h = '<div class="xpets">' + PET_ORDER.map((k) => {
+        const P = X.pets || { own: {}, def: {} }, use = petUse(), box = boxN(), on = active()
+        // 活動沒開又沒有箱子：只列出擁有的（其他的現在拿不到）
+        let h = '<div class="xpets">' + PET_ORDER.filter((k) => on || box > 0 || (P.own && P.own[k])).map((k) => {
             const D = PETS[k], d = (P.def || {})[k] || {}, own = !!(P.own && P.own[k]), q = d.q | 0
             return `<button class="xpet${own ? '' : ' no'}${use === k ? ' use' : ''}" data-pet="${k}" style="border-color:${own ? qc(q) : '#4a3e2e'}"${own ? '' : ' disabled'}><i class="sp" style="background-image:url(${E.aurl(PET_IMG)});background-position:${(D.i * 8 / 31) * 100}% 0"></i><span class="nm" style="color:${qc(q)}">${D.name}</span><span class="mg">拾取範圍 +${d.mag | 0}%</span><span class="tg">${own ? (use === k ? '跟隨中' : '帶上') : '尚未獲得'}</span></button>`
         }).join('') + '</div>'
-        h += `<div class="xbox">${ico('petbox')}<b>聖誕寵物箱 ×${box}</b><button class="btn go" data-a="box"${box <= 0 || X.busy ? ' disabled' : ''}>開啟</button></div><div class="xhint">${box > 0 ? '打開就能得到一隻寵物；已經有的會換成聖誕點數。' : '討伐黑化聖誕老人可以得到聖誕寵物箱。寵物會永久跟著你。'}</div>`
+        if (!on && !box) return h + '<div class="xhint">寵物會永久跟著你，點一下帶上或收起。</div>'
+        h += `<div class="xbox">${ico('petbox')}<b>聖誕寵物箱 ×${box}</b><button class="btn go" data-a="box"${box <= 0 || X.busy ? ' disabled' : ''}>開啟</button></div><div class="xhint">${!on ? (I.odup === 'new' ? '打開就能得到一隻還沒有的寵物；四隻都有了才會換成聖誕點數（聖誕活動已結束，點數目前沒有用途）。' : '打開就能得到一隻寵物；已經有的會換成聖誕點數（聖誕活動已結束，點數目前沒有用途）。') : box > 0 ? '打開就能得到一隻寵物；已經有的會換成聖誕點數。' : '討伐黑化聖誕老人可以得到聖誕寵物箱。寵物會永久跟著你。'}</div>`
         return h
     }
     // ── 聖誕討伐排行榜（T-XRANK）：三場黑化聖誕老人的累計貢獻。資料都由伺服器算好（xmas_rank），這裡只排版；打開分頁才讀，15 秒內不重讀
@@ -682,7 +708,7 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         X.busy = true; revStart('pet'); render(); E.tone(110, 0.9, 'sawtooth', 0.04, 60)
         const r = await call('xmas_box_open', {})
         X.busy = false
-        if (r.ok) { I.box = r.box; I.pts = r.pts; if (r.pets) X.pets = r.pets; if (!r.dup && !petUse()) petSet(r.k, true); petLoad(); revEnd({ k: r.k, q: r.q | 0, dup: !!r.dup, dpts: r.dpts | 0 }) }
+        if (r.ok) { I.box = r.box; I.pts = r.pts; if (r.pets) X.pets = r.pets; if (!r.dup && !petUse()) petSet(r.k, true); petLoad(); petEntry(); revEnd({ k: r.k, q: r.q | 0, dup: !!r.dup, dpts: r.dpts | 0 }) }
         else { revEnd(null); say(r.reason === 'none' ? '沒有寵物箱可以開。' : WHY[r.reason] || WHY.net); poll(true) }
         render()
     }
@@ -707,7 +733,7 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
 
     return {
         X, PETS, TREE, DECOR, xh, DN: E.DN, T: E.town, dbg: () => { const G = E.G; return { bgm: E.bgmNow, state: E.state, g: G && { t: G.t, kills: G.kills, jkc: G.jkc, xm: G.xm && { mob: G.xm.mob, elite: G.xm.elite, n: G.xm.n, got: G.xm.got, seed: G.xm.seed }, magnet: G.st && G.st.magnet, run: G.run && G.run.id } } }, // DN／T／dbg：本機檢查用（切換日夜、移動位置、目前的音樂）
-        active, ready, phase, im, npc: () => active() && !!E.IMG.npcSanta, bgm: () => active(), poll, town, townTick, tree, townFx, townList, townText, onBc, mag, kill, battle, mate, pkt, seen, petFlush, PV, sumHtml, open, close, isOpen, growTo,
+        active, ready, phase, im, npc: () => active() && !!E.IMG.npcSanta, bgm: () => active(), poll, town, townTick, tree, townFx, townList, townText, onBc, mag, kill, battle, mate, pkt, seen, petFlush, PV, sumHtml, open, openPets, petAny, petFace, boxFace, close, isOpen, growTo,
         treeAct: () => (phase() === 1 ? '🎄 聖誕樹：捐贈聖誕裝飾' : '🎄 聖誕樹'), apply
     }
 }

@@ -10,3 +10,5 @@ AI自我開發/**/raw/
 AI自我開發/安全稽核/機密/
 tools/worldboss/key-insert-*.sql
 tools/pvp/key-insert-*.sql
+# 封測資料匯出（對戰紀錄等，已去識別化但不公開）
+/封測資料/

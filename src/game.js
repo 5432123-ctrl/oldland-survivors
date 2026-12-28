@@ -3768,6 +3768,7 @@ let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立�
 let HUNTLP = null // 自動狩獵低耗能模式與背景續打（src/huntlp.js）
 let PVP = null // 競技場與稱號收藏（src/pvp.js）：同樣在這支的最後面才建立；沒載到＝村莊沒有競技場管理員
 let FIN = null // 封測收尾「奧蘭德・冒險的起點」（src/fin.js，2026-12-26 Beta）：冒險紀念碑與個人封測冒險紀錄；沒開放時所有掛鉤都不動作
+let CBTRW = null // 封測獎勵的領取畫面（src/cbtrw.js）：沒開放、沒有資格時不顯示任何東西
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
 let G = null, state = 'menu', loaded = false
@@ -11346,6 +11347,7 @@ function soulcInfo(k) {
         moves: C.moves.map((m) => ({ name: m.name, cd: m.cd, sec: sec(m.s), what: R(m), solo: m.kind === 'multi' }))
     }
 }
+const wbNow = () => !!(WBOSS && WBOSS.W.info && WBOSS.W.info.on) // 世界 BOSS 這一站現在有沒有開放（沒開放時玩家文字不提）
 function soulcInfoHtml(k) {
     const I = soulcInfo(k); if (!I) return ''
     const row = (t, d) => `<div><u>${t}</u><span>${d}</span></div>`
@@ -11355,8 +11357,8 @@ function soulcInfoHtml(k) {
         + I.moves.map((m) => row('魂技', `<i>${m.name}</i>　冷卻 ${m.cd} 秒，普攻時自動發動｜${m.what}｜你 <i>${m.sec}</i> 秒的輸出${m.solo ? '（單一目標 2 倍）' : ''}`)).join('')
         + row('共鳴', `<i>${I.reso.name}</i>　施放能量技時發動（沒有另外的冷卻）｜周圍的敵人｜你 <i>${I.reso.sec}</i> 秒的輸出`)
         + row('備註', `魂技與共鳴打一般怪物為 ${I.mob}%；靈魂傷害不會暴擊`)
-        + row('適用', '單人副本、自動狩獵、團隊副本、世界 BOSS、競技場')
-        + row('競技場', '不消耗招魂幡；只有靈魂追擊與能量技後的共鳴，雙方的出征魂魄都會附體')
+        + row('適用', '單人副本、自動狩獵、團隊副本' + (wbNow() ? '、世界 BOSS' : '') + (PVP && PVP.show() ? '、競技場' : ''))
+        + (PVP && PVP.show() ? row('競技場', '不消耗招魂幡；只有靈魂追擊與能量技後的共鳴，雙方的出征魂魄都會附體') : '')
         + '</div>'
 }
 const soulcBrief = (k) => { const I = soulcInfo(k); return I ? `附體：普攻追加 ${I.hit}% 靈魂傷害・共鳴「${I.reso.name}」` : '' }
@@ -12810,7 +12812,7 @@ const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, 
 const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
 const RAID_SAY = ['一個人砍不倒的王，就找夥伴一起砍。', '哥布林王的首級，懸賞還掛著呢。', '湊齊人手再來找我，討伐團不收獨行俠。', '別只顧著揮劍——聽隊友的，看地上的記號。']
 const CV = { on: false, n: '', d: null, err: '', cache: new Map(), g: '', tapT: -1e9, tipHome: null } // 查看其他勇者（角色資訊）：見下面「查看其他勇者」
-const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (FIN && FIN.isOpen()) || (PVP && PVP.busy())
+const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (CBTRW && CBTRW.isOpen()) || (FIN && FIN.isOpen()) || (PVP && PVP.busy())
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線：玩家狀態 p/<id> = [x, y, dir, moving, st, name, best, wins, t, cls, sv, dg]（st 0 城鎮／1 戰鬥中；sv 1 = 支援觀戰串流；dg 副本編號）；
@@ -16123,6 +16125,7 @@ function enterTown(fromBattle) {
     if (PVP) PVP.town() // 競技場與稱號：進城讀一次開放狀態與自己佩戴的稱號（戰鬥中不讀）
     if (FIN) FIN.town() // 封測收尾：進城讀一次開放狀態（之後每 60 秒；戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
+    if (CBTRW) CBTRW.town() // 封測獎勵：進城問一次（這次載入問到結果就不再問；戰鬥中不問）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
     chShowTown(); playBgm(townBgm()); netStart(); if (FR) FR.town(); ttTick(); townHud(); gmHud(); if (!Q.hold()) giftCheck(); nbpTell(); hideTip(); renderGear(); jobHud(); mailHud(); mailPoll(true); stallHud(); stallPoll(true); v101Leave(true); v101Hud(); setTimeout(runRecover, 1500); refTry()
     if (rf) { refreshMenu(); setTimeout(() => gearToast(`王國強化已改為「裝備強化」：先前強化花費的 ◉ ${rf} 金幣已全數退還。到鐵匠葛倫那裡強化你的裝備吧！`), 0) }
@@ -23131,6 +23134,14 @@ if (window.OL_XMAS) try {
         get state() { return state }, get bgmNow() { return bgmNow }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get ZOOM() { return ZOOM }, get G() { return G }, get save() { return save } })
     window.__game.XMAS = XMAS
 } catch (e) { console.warn('xmas', e); XMAS = null }
+// 封測獎勵的領取畫面（src/cbtrw.js）：寵物與寵物箱的圖、寵物視窗都用聖誕活動那一支的
+if (window.OL_CBTRW && XMAS) try {
+    CBTRW = window.OL_CBTRW({ tone, hideTip, joyStop, esc: fgEsc, noFn, quiet: () => annQuiet(), ready: () => !!(XMAS.X.pets), refresh: () => XMAS.poll(true), openPets: () => XMAS.openPets(),
+        pet: (k) => XMAS.petFace(k), box: () => XMAS.boxFace(), blue: () => RARITY[2][1],
+        rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), uid: () => (!!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct() ? ACCT.user.id || 'me' : ''),
+        get state() { return state } })
+    window.__game.CBTRW = CBTRW
+} catch (e) { console.warn('cbtrw', e); CBTRW = null }
 // 封測收尾「奧蘭德・冒險的起點」（src/fin.js）：冒險紀念碑、個人封測冒險紀錄。沒載到這支＝所有掛鉤都不動作
 if (window.OL_FIN) try {
     FIN = window.OL_FIN({ ctx, RARITY, ITEMS, CLASSES, IMG, FONT, tfq: (f) => (LCFG.items['tc_' + f] || {}).q | 0, town: T, fetchImg, aurl, webpReady, tone, advMark, gearToast, hideTip, joyStop, esc: fgEsc, noFn, banner, chatSys: (t) => chatLine('sys', '', t), name: () => ACCT.name || '',
