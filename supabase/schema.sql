@@ -730,6 +730,7 @@ alter table public.runs add column if not exists pdrop jsonb; -- 精英掉落的
 alter table public.runs add column if not exists pgot jsonb;  -- 用戶端回報撿到的 { 藥水: 瓶數 }（只會變多；結算時最多承認到 pdrop）
 alter table public.runs add column if not exists pv smallint not null default 0; -- v1.12.0：這一場的時間軸規則（0 舊制／2 新節奏；run_start 寫入，見 _pace_pv）
 create index if not exists runs_user on public.runs (user_id, settled_at, started_at);
+alter table public.runs add column if not exists stop_at timestamptz; -- P0-17：這一場所屬的功能被緊急停止的時間（gm_ops_set 寫入）；之後不再擲掉落，恢復後只結算停止之前的收穫
 alter table public.runs enable row level security;
 revoke all on public.runs from anon, authenticated;
 
@@ -1105,7 +1106,6 @@ begin
        and not public._job_can((select s.data from public.saves s where s.user_id = uid), p_cls, c) then
         return jsonb_build_object('ok', false, 'reason', 'cls');
     end if;
-    delete from public.runs where user_id = uid and started_at < now() - interval '3 days';
     -- v1.18.5 T-A25：開場次數上限（10 分鐘 12 場；正式服 60 天的實際最多 4 場）。超過的不開場（這場沒有戰利品）並記錄異常
     if (select count(*) from public.runs x where x.user_id = uid and x.started_at > now() - interval '10 minutes') >= 12 then
         perform public._flag(uid, 'run_rate', 1, public._today(), jsonb_build_object('dg', p_dungeon, 'diff', p_diff));
@@ -1292,6 +1292,7 @@ begin
     if exists (select 1 from public.profiles where id = uid and banned) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端（見「全服重啟」）
     if public._ops_gate('play', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 營運狀態：全服緊急維護或這項功能暫停中（見「營運管理中心」）
+    if public._ops_run_st(p_run) is not null then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if; -- P0-17：這一場的功能已緊急停止（或曾經停止）：不再有新的收穫，已記錄的保留到結算
     if exists (select 1 from public.runs where id = p_run and user_id = uid and is_test) then return jsonb_build_object('ok', false, 'reason', 'void'); end if; -- GM 的變身測試場次：不擲掉落（見「變身・絕境覺醒」）
     if p_pots is not null and jsonb_typeof(p_pots) = 'object' then
         update public.runs set pots = public._pots_max(pots, p_pots, public._cfg()) where id = p_run and user_id = uid and settled_at is null;
@@ -1503,6 +1504,7 @@ declare
     malog jsonb := '[]'::jsonb; -- 寄到信箱的裝備履歷（寄出後補上信件編號）
     mres  jsonb := null;
     eu    jsonb;
+    hz    boolean := exists (select 1 from public.hunt_runs h where h.run = p_run); -- 自動狩獵的場次（P0-09：每日彙總另外記一份 auto_*，手動＝全部－自動）
     sfb   bigint;               -- 全服首殺的廣播編號（第四章起，見 _sfirst）
 begin
     select * into r from public.runs where id = p_run for update;
@@ -1599,7 +1601,10 @@ begin
         || coalesce((select jsonb_object_agg(z.kk, z.amt) from (
             select case when (c -> 'items' -> (x.v ->> 0)) ? 'sell' then 'gear:q' || coalesce(c -> 'items' -> (x.v ->> 0) ->> 'q', '0') || ':' || (x.v ->> 2)
                         else case when (x.v ->> 2)::integer > 0 then 'wheel_out:' else 'drop_out:' end || (x.v ->> 0) end || dim as kk, sum((x.v ->> 1)::numeric) as amt
-            from jsonb_array_elements(r.loot) x(v) group by 1) z), '{}'::jsonb));
+            from jsonb_array_elements(r.loot) x(v) group by 1) z), '{}'::jsonb)
+        || case when hz then jsonb_build_object('auto_runs' || dim, 1, 'auto_clears' || dim, case when won then 1 else 0 end, 'auto_gold' || dim, g + clr + fst, 'auto_stone' || dim, st, 'auto_jobxp' || dim, jx, 'auto_secs' || dim, round(tt))
+            || coalesce((select jsonb_object_agg(z.kk, z.amt) from (select 'auto_gear:q' || coalesce(c -> 'items' -> (x.v ->> 0) ->> 'q', '0') || dim as kk, sum((x.v ->> 1)::numeric) as amt
+                from jsonb_array_elements(r.loot) x(v) where (c -> 'items' -> (x.v ->> 0)) ? 'sell' group by 1) z), '{}'::jsonb) else '{}'::jsonb end);
     if coalesce(p_gold, 0) > cap then perform public._flag(r.user_id, 'gold_cap', 1, public._today(), jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 'gold', p_gold, 'cap', cap, 't', tt));
     elsif cap > 0 and g >= cap * 0.6 then -- v1.18.5：貼著上限回報（正常場次最多 32%）只記錄，不裁、不處分
         perform public._flag(r.user_id, 'gold_hi', 1, public._today(), jsonb_build_object('run', r.id, 'dg', r.dungeon, 'diff', r.diff, 'gold', p_gold, 'cap', cap, 't', tt, 'el', round(el)));
@@ -1668,6 +1673,9 @@ begin
         update public.runs set settled_at = now(), outcome = 'void' where id = p_run;
         return jsonb_build_object('ok', false, 'reason', 'void');
     end if;
+    -- P0-17：所屬的功能緊急停止中 → 先不結算，場次原樣保留，恢復後重送或補領；已經恢復的場次照停止之前的紀錄結算
+    --   （金幣、擊殺、時間的上限只算到停止的那一刻＝runs.sup；終局王沒有在停止前倒下就不算通關）
+    if public._ops_run_st(p_run) = 'stopped' then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if;
     oc := case when won then 'win' when p_end in ('dead', 'retreat', 'restart') then p_end else 'end' end; -- 結束方式（2026-12-08 起；舊版用戶端不帶 = end）
     -- 通關了但終局王的掉落沒送到伺服器（當下斷線）：時間夠就在這裡補擲，討伐寶箱不會因此消失
     -- 全服重啟後才送來的結算（還沒重新載入的分頁、斷線後補結算）：已記錄的戰利品、金幣與經驗照常發放；
@@ -1677,8 +1685,10 @@ begin
     -- 用戶端回報的金幣與擊殺數不採用（時間跨過維護期間，無法驗證）、不補擲終局王掉落
     emg := public._ops_emg_at();
     if emg is not null and r.started_at < emg then g := 0; kl := 0; won := r.lords >= 1; oc := 'emg'; end if;
+    if r.stop_at is not null then won := won and r.lords >= 1; oc := case when won then 'win' else 'stop' end; end if;
     if won and r.lords = 0 then perform public._run_drop(uid, p_run, 'lord'); end if;
     res := public._run_finish(p_run, d, g, p_t, won, p_first, kl, p_pots, p_pgot);
+    perform set_config('ol.res_tag', case when exists (select 1 from public.hunt_runs h where h.run = p_run) then 'auto' else 'manual' end, true); -- 逐人每日收支（@p0-retain）分辨自動與手動
     update public.saves set data = res -> 'd', rev = rv + 1, updated_at = now() where user_id = uid;
     perform public._play_note(uid, r, oc, coalesce((res -> 'sum' ->> 'secs')::integer, 0), res -> 'sum');
     perform public._run_obs(uid, p_run, p_sg, res -> 'sum'); -- v1.11.0 營運觀察：逐場摘要（寫入失敗不影響結算）
@@ -1699,6 +1709,7 @@ declare
     son boolean := false; -- 這一站開啟了單一操作權（T-A32）
     sgn bigint := 0;      -- 目前的操作權世代
     mtab text;            -- 這個分頁
+    held integer := 0;    -- P0-17：所屬功能緊急停止中，先保留的場次
     live integer := 0;    -- 別的分頁還在打、這次沒補領的場次
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
@@ -1716,20 +1727,21 @@ begin
             live := live + 1;
             continue;
         end if;
-        if r.is_test or jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 and r.elites = 0 and r.kings = 0 and r.pots is null and r.pgot is null then
+        if public._ops_run_st(r.id) = 'stopped' then held := held + 1; continue; end if; -- 恢復後再補領
+        if r.is_test or (r.stop_at is null or coalesce(public._jnum(r.prog -> 'g'), 0) <= 0) and jsonb_array_length(r.loot) = 0 and r.stones = 0 and r.lords = 0 and r.elites = 0 and r.kings = 0 and r.pots is null and r.pgot is null then
             update public.runs set settled_at = now(), outcome = coalesce(outcome, 'void') where id = r.id; -- 沒有任何紀錄就結束的場次（開場就斷線）
         else
-            res := case when son then public._run_finish(r.id, d, coalesce((r.prog ->> 'g')::integer, 0), coalesce((r.prog ->> 't')::integer, 0), r.lords >= 1, true, coalesce((r.prog ->> 'k')::integer, 0), null, null) -- 途中回報過的進度（run_drop 的 p_pr），一樣受經過時間的上限
+            res := case when son or r.stop_at is not null then public._run_finish(r.id, d, coalesce((r.prog ->> 'g')::integer, 0), coalesce((r.prog ->> 't')::integer, 0), r.lords >= 1, true, coalesce((r.prog ->> 'k')::integer, 0), null, null) -- 途中回報過的進度（run_drop 的 p_pr），一樣受經過時間的上限
                 else public._run_finish(r.id, d, 0, 0, r.lords >= 1, true, 0, null, null) end;
-            perform public._play_note(uid, r, 'claim', 0, res -> 'sum'); -- 補領：一般怪的擊殺數不明，只算精英／王／終局王與通關；途中回報過的藥水消耗（runs.pots）與撿到的藥水（runs.pgot）照算
+            perform public._play_note(uid, r, case when r.stop_at is not null then 'stop' else 'claim' end, 0, res -> 'sum'); -- 補領：一般怪的擊殺數不明，只算精英／王／終局王與通關；途中回報過的藥水消耗（runs.pots）與撿到的藥水（runs.pgot）照算
             perform public._run_obs(uid, r.id, null, res -> 'sum');
             d := res -> 'd'; n := n + 1;
             if jsonb_typeof(res -> 'sum' -> 'mail') = 'object' then ml := ml + 1; end if;
         end if;
     end loop;
-    if n = 0 then return jsonb_build_object('ok', true, 'n', 0, 'live', live); end if;
+    if n = 0 then return jsonb_build_object('ok', true, 'n', 0, 'live', live, 'held', held); end if;
     update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
-    return jsonb_build_object('ok', true, 'n', n, 'rev', rv + 1, 'data', d, 'mailed', ml, 'live', live);
+    return jsonb_build_object('ok', true, 'n', n, 'rev', rv + 1, 'data', d, 'mailed', ml, 'live', live, 'held', held);
 end $$;
 
 -- 討伐寶箱再轉一次：用這一場固定的盤面（runs.board）、同樣的每格機率再抽一格，獎勵記進這場的戰利品（結算時發放）。
@@ -1762,6 +1774,7 @@ begin
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端（見「全服重啟」）
     if public._ops_gate('play', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 營運狀態：全服緊急維護或這項功能暫停中（見「營運管理中心」）
+    if public._ops_run_st(p_run) is not null then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if; -- P0-17：這一場的功能已緊急停止（或曾經停止）：不再有新的收穫，已記錄的保留到結算
     if pay not in ('gold', 'dia') then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
@@ -2530,6 +2543,7 @@ declare
         -- @wipe:raidsrv（raidsrv 開發線的新資料表加在這行下面）
         --
         -- @wipe:retain（retain 開發線的新資料表加在這行下面）
+        'run_arc', 'res_log', 'res_day', 'res_sum', 'retain_log', -- 場次封存、逐人每日收支、每日依來源彙總、保留與容量紀錄（P0-19）
         --
         -- @wipe:cbtrw（cbtrw 開發線的新資料表加在這行下面）
         --
@@ -3552,6 +3566,7 @@ begin
     foreach s in array case when p_env = 'beta' then array['prod', 'beta'] else array['prod'] end loop
         if coalesce(o -> s ->> 'mode', '') = 'emergency' then t := coalesce((o -> s ->> 'since')::timestamptz, now()); h := least(coalesce(h, t), t); end if;
         if jsonb_typeof(o -> s -> 'pause') = 'array' and (o -> s -> 'pause') ? p_feat then t := coalesce((o -> s -> 'pause_at' ->> p_feat)::timestamptz, now()); h := least(coalesce(h, t), t); end if;
+        if jsonb_typeof(o -> s -> 'stop') = 'array' and (o -> s -> 'stop') ? p_feat then t := coalesce((o -> s -> 'stop_at' ->> p_feat)::timestamptz, now()); h := least(coalesce(h, t), t); end if; -- 緊急停止（P0-17）
         select min(r.at) into t from public.restarts r where r.ch = s and r.maint_eta is not null and r.cancelled_at is null and r.ended_at is null and r.at <= now();
         if t is not null then h := least(coalesce(h, t), t); end if;
     end loop;
@@ -3704,7 +3719,8 @@ grant execute on function public.gm_restart_set(text, integer, text, text, integ
 -- 設定 game_config 'assets'：
 --   exec       回收／凍結／返還可以作用的對象：'tester' = 只能對測試玩家與 GM 的帳號執行（測試期間）；'all' = 所有帳號（營運確認後才開）
 --   gold_hi／q3_hi／q4_hi／lucky   統計型異常的門檻（金幣持有、紫裝／紅裝持有件數、24 小時內取得紫裝以上件數）
---   keep_days  白／綠裝履歷保留天數（藍裝以上、回收與返還紀錄永久保留）
+--   keep_days  已停用（P0-19 起裝備履歷一律長期保存）；設定裡留著也不會有作用
+--   push_h     高嚴重度資產異常每小時最多推播幾則（預設 4；同一輪的多筆會合併成一則）
 insert into public.game_config (k, v) values ('assets', '{"exec": "tester", "gold_hi": 1000000, "q3_hi": 8, "q4_hi": 4, "lucky": 4, "keep_days": 90}'::jsonb) on conflict (k) do nothing;
 
 -- 裝備履歷。ev：drop 怪物掉落／wheel 討伐寶箱（免費）／spin 討伐寶箱（付費）／mail 郵件附件／buy 商店購買／supply 測試補給／
@@ -3859,10 +3875,16 @@ end $$;
 -- 記一筆異常（同帳號・種類・dkey 已經有就累加）。已經被 GM 標記過的狀態不會被改掉。
 create or replace function public._flag(p_uid uuid, p_kind text, p_sev integer, p_dkey text, p_detail jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
+declare
+    fresh boolean;
+    s0    smallint;
 begin
     begin
+        select f.sev into s0 from public.asset_flags f where f.user_id is not distinct from p_uid and f.kind = p_kind and f.dkey = coalesce(p_dkey, '');
+        fresh := not found or s0 < 3;
         insert into public.asset_flags as f (user_id, kind, sev, dkey, detail) values (p_uid, p_kind, p_sev, coalesce(p_dkey, ''), p_detail)
             on conflict (user_id, kind, dkey) do update set n = f.n + 1, last_at = now(), detail = excluded.detail, sev = greatest(f.sev, excluded.sev);
+        if p_sev >= 3 and fresh then perform public._asset_alert(p_uid, p_kind, p_detail); end if; -- P0-19：第一次出現的高嚴重度異常進事件中心並推播；同一筆重複發生只累加次數
     exception when others then null;
     end;
 end $$;
@@ -3927,7 +3949,7 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- 基準：把目前所有存檔裡「還沒有任何履歷」的裝備記成舊版資產（legacy）。不捏造來源；
--- 只有在場次紀錄（runs，只保留 3 天）裡這個帳號、這種裝備剛好只有一筆、帳號也只持有一件時，才把那一場附在 ref 當佐證（from_run）。
+-- 只有在場次紀錄（runs，只有近期場次）裡這個帳號、這種裝備剛好只有一筆、帳號也只持有一件時，才把那一場附在 ref 當佐證（from_run）。
 -- v1.0.5 更新檔執行一次；可重複執行（已有履歷的不會再寫）。回傳寫了幾筆。
 create or replace function public._asset_baseline() returns integer
 language sql security definer set search_path = '' as $$
@@ -3996,10 +4018,14 @@ begin
         union all -- 金幣持有偏高（統計註記）
         select s.user_id, 'gold_high', 1, '', jsonb_build_object('gold', s.data -> 'gold') from public.saves s
             where jsonb_typeof(s.data -> 'gold') = 'number' and (s.data ->> 'gold')::numeric >= coalesce((a ->> 'gold_hi')::numeric, 1000000)
-        union all -- 鑽石比「郵件領到的＋月卡每日鑽石」還多（鑽石只有這兩個來源）
-        select s.user_id, 'dia_mismatch', 3, '', jsonb_build_object('dia', s.data -> 'dia', 'mailed', coalesce(md.d, 0), 'mcard', coalesce((select sum(l.n) from public.mcard_log l where l.user_id = s.user_id and l.ev = 'daily'), 0)) from public.saves s
+        union all -- 鑽石比「郵件領到的＋月卡每日鑽石＋其他伺服器函式發放的（逐筆紀錄 dia_log）」還多
+        select s.user_id, 'dia_mismatch', 3, '', jsonb_build_object('dia', s.data -> 'dia', 'mailed', coalesce(md.d, 0), 'mcard', coalesce(mc.d, 0), 'other', coalesce(dl.d, 0)) from public.saves s
             left join (select ml.user_id, sum((me.x ->> 'n')::numeric) as d from public.mails ml cross join lateral jsonb_array_elements(ml.items) me(x) where ml.claimed_at is not null and me.x ->> 'k' = 'dia' group by 1) md on md.user_id = s.user_id
-            where jsonb_typeof(s.data -> 'dia') = 'number' and (s.data ->> 'dia')::numeric > coalesce(md.d, 0) + coalesce((select sum(l.n) from public.mcard_log l where l.user_id = s.user_id and l.ev = 'daily'), 0)
+            left join (select l.user_id, sum(l.n) as d from public.mcard_log l where l.ev = 'daily' group by 1) mc on mc.user_id = s.user_id
+            left join (select l.user_id, sum(l.d) as d from public.dia_log l where l.d > 0 and l.src not in ('mail_claim', 'mcard_daily', 'save_put', 'sql') group by 1) dl on dl.user_id = s.user_id
+            where jsonb_typeof(s.data -> 'dia') = 'number' and (s.data ->> 'dia')::numeric > coalesce(md.d, 0) + coalesce(mc.d, 0) + coalesce(dl.d, 0)
+        union all -- 鑽石因為用戶端存檔而增加（存檔不能帶入鑽石，正常不會發生）
+        select l.user_id, 'dia_src', 3, l.id::text, jsonb_build_object('d', l.d, 'b', l.b, 'a', l.a, 'at', l.at) from public.dia_log l where l.src = 'save_put' and l.d > 0 and l.at > now() - interval '7 days'
         union all -- 通關時間比終局王出場還早
         select cr.user_id, 'fast_clear', 2, cr.dungeon || '@' || cr.diff, jsonb_build_object('dg', cr.dungeon, 'diff', cr.diff, 'secs', cr.secs, 'at', cr.at) from public.clear_records cr where cr.secs < coalesce((case when cr.pv = 2 then c -> 'dg' -> cr.dungeon -> 'p2' ->> 'lt' else c -> 'dg' -> cr.dungeon ->> 'lt' end)::numeric, 600) -- 終局王出現的秒數（掉落設定 dg.lt；v1.12.0 新節奏的紀錄用 dg.p2.lt）
         union all -- JOB 經驗超過帳號存在時間內可能取得的上限（每小時 2 萬）
@@ -4028,21 +4054,17 @@ begin
     return jsonb_build_object('found', cnt, 'pruned', 0);
 end $$;
 
--- 保留期限清理：白／綠裝的履歷超過 keep_days 天（藍裝以上、回收／返還永久保留）、已確認沒問題的低風險異常 180 天、每日遊玩摘要 400 天、已結案的一般營運事件 365 天
+-- 保留期限清理：已確認沒問題的低風險異常 180 天、已結案的一般營運事件 365 天。
+-- P0-19（2026-12-28）：裝備履歷（所有品質）、每日玩家統計（play_day、seen_day）、每日經濟統計、鑽石逐筆紀錄一律長期保存，這裡不刪；場次等明細的分級保存見 _retain_sweep。
 create or replace function public._asset_prune() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-    a   jsonb := coalesce((select gc.v from public.game_config gc where gc.k = 'assets'), '{}'::jsonb);
-    n1  integer; n2 integer; n3 integer := 0; n4 integer := 0; n5 integer := 0;
+    n2 integer; n4 integer := 0;
 begin
-    delete from public.asset_log al where al.at < now() - make_interval(days => coalesce((a ->> 'keep_days')::integer, 90)) and coalesce(al.q, 0) <= 1 and al.ev not in ('recall', 'return');
-    get diagnostics n1 = row_count;
     delete from public.asset_flags af where af.state = 'ok' and af.sev = 1 and af.last_at < now() - interval '180 days';
     get diagnostics n2 = row_count;
-    if to_regclass('public.play_day') is not null then delete from public.play_day pd where pd.day < (now() at time zone 'Asia/Taipei')::date - 400; get diagnostics n3 = row_count; end if;
     if to_regclass('public.ops_events') is not null then delete from public.ops_events oe where oe.state = 'closed' and oe.sev <= 1 and oe.last_at < now() - interval '365 days'; get diagnostics n4 = row_count; end if;
-    if to_regclass('public.seen_day') is not null then delete from public.seen_day sd where sd.day < (now() at time zone 'Asia/Taipei')::date - 400; get diagnostics n5 = row_count; end if; -- 每日登入紀錄（@opsdata）
-    return jsonb_build_object('asset_log', n1, 'flags', n2, 'play_day', n3, 'events', n4, 'seen_day', n5);
+    return jsonb_build_object('flags', n2, 'events', n4);
 end $$;
 
 -- ── 回收：比對、補償計算
@@ -5762,7 +5784,13 @@ grant execute on function public.stall_list(boolean), public.stall_open(text, in
 -- 盤點與規劃：AI自我開發/GM管理優化/GM管理盤點與規劃報告-2026-12-08.md；日常營運流程：AI自我開發/營運管理Skill/SKILL.md
 -- 1. 營運狀態（game_config 'ops'）：正常營運／局部功能暫停／全服緊急維護。由伺服器強制執行（_ops_gate），不是只隱藏用戶端按鈕。
 --    { prod: { mode: normal|emergency, pause: [功能…], msg, since, emg_at, by, at, reason }, beta: { … } }
---    功能：dungeon 新副本入場／market 玩家市場（開攤、購買、收攤）／enhance 強化／mail 信件領取／shop 商店買賣／dg:<副本> 指定副本入場
+--    功能代碼的清單只有一份：_ops_feats()（伺服器檢查、GM 介面、玩家看到的名稱都用它）；另外 dg:<副本> 是指定副本。
+--    P0-17（2026-12-28）三級處置：
+--      一般暫停    pause 放進所有「會開場」的功能（_ops_feats 的 g = run）：擋新的場次，進行中的照常打完、正常結算
+--      指定功能停用 pause 放進選到的功能或 dg:<副本>：只擋那一項新的操作
+--      緊急停止    stop 放進選到的功能（或整站 mode = emergency）：那項功能所有會改動資產的操作立刻停止，包含進行中的場次。
+--        場次停在停止的那一刻（runs.stop_at）：停止前伺服器記下的戰利品、金幣與進度都保留，恢復後照常結算或補領；停止之後的不算。
+--    每一項的開始時間（pause_at／stop_at）與處置紀錄（fi：等級、時間、操作者、原因）都存在這裡，歷程在 ops_events／audit_log／config_log。
 --    正式站的狀態套用到所有請求（共用資料庫，而且用戶端的站別標頭可以偽造）；Beta 的狀態只另外加在 Beta 的請求上——在 Beta 測試緊急功能不會影響正式站。
 --    全服緊急維護：一般玩家與 GM 的遊戲操作（存檔、出征、掉落、結算、補領、強化、信件、商店、倉庫、市場…）一律拒絕；GM 管理函式（gm_*）照常可用。
 --    切換與交易、結算不會交錯：受管制的請求先取得共用的交易鎖，切換時取得獨占鎖——切換會等進行中的請求完成，之後的請求都看到新的狀態。
@@ -5840,6 +5868,8 @@ create trigger game_config_log after insert or update or delete on public.game_c
 --    play_day：一位玩家一天（台灣時間）一列；play_s 是伺服器採用的遊玩秒數（不超過開場到結算的實際時間）；oc = 各結束方式的場數；dg = { 副本@難度: [場數, 通關, 秒數, 金幣] }；cls = { 職業: 場數 }
 alter table public.runs add column if not exists outcome text;
 alter table public.runs add column if not exists play_s integer;
+create index if not exists runs_started on public.runs (started_at);                                  -- 營運總覽、保留期清理（P0-19）
+create index if not exists runs_settled on public.runs (settled_at) where settled_at is not null;
 create index if not exists runs_open on public.runs (started_at) where settled_at is null;
 create table if not exists public.play_day (
     day     date not null,
@@ -5866,6 +5896,80 @@ create index if not exists audit_log_act on public.audit_log (action, at desc);
 create index if not exists audit_log_target on public.audit_log (target, at desc);
 
 -- ── 營運狀態
+-- 功能代碼的單一來源（P0-17）：_ops_gate 用到的每一個代碼都要在這裡；tools/test-p0-e-ops.mjs 會掃描整份 schema 比對。
+--   k 代碼／n 給玩家與 GM 看的名稱／d 擋下什麼／par 上層功能：上層被擋時這一項也被擋
+--   g 分類：run 會開場的功能（一般暫停的對象）、asset 資產操作、town 城鎮功能、social 社群、sys 系統步驟（不能單獨開關，只受全服緊急維護與停機維護管制）
+--   trade、vwheel、act 由其他開發線實作：清單先列入，伺服器函式接上 _ops_gate 就生效。
+create or replace function public._ops_feats() returns jsonb
+language sql immutable set search_path = '' as $$ select '[
+  {"k":"dungeon","n":"副本出征","g":"run","d":"單人副本的新場次（手動與自動狩獵）"},
+  {"k":"hunt","n":"自動狩獵","g":"run","d":"自動狩獵的新場次；手動出征不受影響","par":["dungeon"]},
+  {"k":"raid","n":"團隊副本","g":"run","d":"組隊、開戰","par":["dungeon"]},
+  {"k":"wb","n":"世界 BOSS","g":"run","d":"進入世界 BOSS 戰場","par":["dungeon"]},
+  {"k":"pvp","n":"競技場","g":"run","d":"新的挑戰"},
+  {"k":"market","n":"擺攤市集","g":"asset","d":"開攤、購買、收攤"},
+  {"k":"trade","n":"即時交易與贈送","g":"asset","d":"玩家之間的交易與贈送"},
+  {"k":"vwheel","n":"村莊小瑪莉","g":"asset","d":"村莊小瑪莉的轉動"},
+  {"k":"act","n":"每週活躍度","g":"asset","d":"活躍度獎勵的領取"},
+  {"k":"enhance","n":"強化","g":"asset","d":"裝備強化、祝福強化與合成"},
+  {"k":"shop","n":"商店","g":"asset","d":"商店購買與出售"},
+  {"k":"mail","n":"信件領取","g":"asset","d":"領取信件附件（恢復時補回期限）"},
+  {"k":"wh","n":"倉庫","g":"asset","d":"倉庫存取"},
+  {"k":"soul","n":"招魂","g":"asset","d":"招魂、融合、購買招魂幡"},
+  {"k":"job","n":"轉職道具","g":"asset","d":"勇者手記與回溯沙漏"},
+  {"k":"quest","n":"任務與新手禮包","g":"asset","d":"任務獎勵、新手階段禮包"},
+  {"k":"dye","n":"角色染色","g":"asset","d":"染色的購買與套用","par":["shop"]},
+  {"k":"event","n":"限時活動","g":"asset","d":"活動的兌換、購買與開箱","par":["shop"]},
+  {"k":"rename","n":"更名","g":"town","d":"使用更名卷軸"},
+  {"k":"title","n":"稱號","g":"town","d":"更換稱號"},
+  {"k":"gearlock","n":"裝備上鎖","g":"town","d":"裝備上鎖與解鎖"},
+  {"k":"voice","n":"語音","g":"social","d":"冒險者酒館語音"},
+  {"k":"chat","n":"聊天","g":"social","d":"世界聊天、私訊、隊伍聊天"},
+  {"k":"save","n":"存檔","g":"sys"},
+  {"k":"newchar","n":"建立角色","g":"sys"},
+  {"k":"name","n":"第一次取名","g":"sys"},
+  {"k":"settle","n":"結算","g":"sys"},
+  {"k":"claim","n":"補領","g":"sys"},
+  {"k":"play","n":"戰鬥中的掉落與轉盤","g":"sys"},
+  {"k":"test","n":"測試補給","g":"sys"}
+]'::jsonb $$;
+-- 清單 p_l（暫停或停止的代碼）有沒有擋到這項功能（含上層功能）或這個副本
+create or replace function public._ops_hit(p_l jsonb, p_feat text, p_dg text default null) returns boolean
+language sql immutable set search_path = '' as $$
+    select case when jsonb_typeof(p_l) is distinct from 'array' or p_l = '[]'::jsonb then false
+        else coalesce(p_feat is not null and (p_l ? p_feat or exists (select 1 from jsonb_array_elements(public._ops_feats()) f(x) cross join lateral jsonb_array_elements_text(coalesce(f.x -> 'par', '[]'::jsonb)) pp(v)
+                 where f.x ->> 'k' = p_feat and p_l ? pp.v)), false)
+          or coalesce(p_dg is not null and p_l ? ('dg:' || p_dg), false) end
+$$;
+-- 代碼的顯示名稱（dg:<副本> 用副本代碼；介面自己換成副本名稱）
+create or replace function public._ops_fname(p_k text) returns text
+language sql immutable set search_path = '' as $$
+    select coalesce((select f.x ->> 'n' from jsonb_array_elements(public._ops_feats()) f(x) where f.x ->> 'k' = p_k), case when p_k like 'dg:%' then '副本 ' || substr(p_k, 4) else p_k end)
+$$;
+-- 目前緊急停止中的代碼：正式站的停止套用到所有請求，Beta 的停止只另外加在 Beta 的請求上（和 pause 同一個規則）
+create or replace function public._ops_stops(p_ch text default null) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select coalesce(jsonb_agg(distinct z.x), '[]'::jsonb) from public.game_config gc
+        cross join lateral (select jsonb_array_elements_text(case when jsonb_typeof(gc.v -> 'prod' -> 'stop') = 'array' then gc.v -> 'prod' -> 'stop' else '[]'::jsonb end) x
+            union all select jsonb_array_elements_text(case when coalesce(p_ch, public._client() ->> 'ch') = 'beta' and jsonb_typeof(gc.v -> 'beta' -> 'stop') = 'array' then gc.v -> 'beta' -> 'stop' else '[]'::jsonb end)) z
+        where gc.k = 'ops'
+$$;
+-- 這項功能（或這個副本）是不是緊急停止中。領取獎勵、結算這類「系統步驟」的函式用它確認自己所屬的功能
+create or replace function public._ops_stop(p_feat text, p_dg text default null) returns boolean
+language sql stable security definer set search_path = '' as $$ select public._ops_hit(public._ops_stops(null), p_feat, p_dg) $$;
+-- 這一場的狀態：stopped＝所屬的功能（副本出征、這個副本、自動狩獵）正在緊急停止；ended＝曾經被停止、已經恢復（只能結算停止之前的收穫）；null＝正常
+create or replace function public._ops_run_st(p_run uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    l jsonb := public._ops_stops(null);
+    r record;
+begin
+    select x.dungeon, x.stop_at into r from public.runs x where x.id = p_run;
+    if not found then return null; end if;
+    if l <> '[]'::jsonb and (public._ops_hit(l, 'dungeon', r.dungeon) or (l ? 'hunt' and exists (select 1 from public.hunt_runs h where h.run = p_run))) then return 'stopped'; end if;
+    return case when r.stop_at is not null then 'ended' end;
+end $$;
+
 create or replace function public._ops_now(p_ch text default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -5876,17 +5980,23 @@ declare
     pe boolean;
     be boolean;
     mt jsonb;
+    st jsonb;
+    ps jsonb;
 begin
     p := coalesce(o -> 'prod', '{}'::jsonb);
     b := case when ch = 'beta' then coalesce(o -> 'beta', '{}'::jsonb) else '{}'::jsonb end;
     pe := coalesce(p ->> 'mode', '') = 'emergency'; be := coalesce(b ->> 'mode', '') = 'emergency';
     mt := public._maint_now(ch);
+    st := public._ops_stops(ch);
+    -- P0-17：pause 也包含緊急停止的項目（舊版用戶端只看 pause）；stop 是其中緊急停止的；nm 是這些項目的名稱（用戶端不另外維護一份名稱表）
+    ps := coalesce((select jsonb_agg(z.x order by z.x) from (
+            select jsonb_array_elements_text(case when jsonb_typeof(p -> 'pause') = 'array' then p -> 'pause' else '[]'::jsonb end) x
+            union select jsonb_array_elements_text(case when jsonb_typeof(b -> 'pause') = 'array' then b -> 'pause' else '[]'::jsonb end)
+            union select jsonb_array_elements_text(st)) z), '[]'::jsonb);
     -- v1.18.2：emg = 全服緊急維護；maint = 進行中的停機維護（{ id, site, since, eta, reason, msg }）。
     --   停機維護時 mode 也回 emergency：v1.18.2 之前的舊版用戶端因此顯示維護畫面（新版用戶端看 emg／maint 分辨兩者）。伺服器的判斷看 emg 與 maint（_ops_gate），不看 mode。
     return jsonb_build_object('mode', case when pe or be or mt is not null then 'emergency' else 'normal' end, 'emg', pe or be, 'maint', mt,
-        'pause', coalesce((select jsonb_agg(z.x order by z.x) from (
-            select jsonb_array_elements_text(case when jsonb_typeof(p -> 'pause') = 'array' then p -> 'pause' else '[]'::jsonb end) x
-            union select jsonb_array_elements_text(case when jsonb_typeof(b -> 'pause') = 'array' then b -> 'pause' else '[]'::jsonb end)) z), '[]'::jsonb),
+        'pause', ps, 'stop', st, 'nm', coalesce((select jsonb_object_agg(t.v, public._ops_fname(t.v)) from jsonb_array_elements_text(ps) t(v) where t.v not like 'dg:%'), '{}'::jsonb),
         'msg', case when pe then p ->> 'msg' when be then b ->> 'msg' when mt is not null then coalesce(nullif(mt ->> 'msg', ''), mt ->> 'reason') else coalesce(nullif(p ->> 'msg', ''), b ->> 'msg') end,
         'since', case when pe then p -> 'since' when be then b -> 'since' when mt is not null then to_jsonb(to_timestamp((mt ->> 'since')::bigint / 1000.0)) end,
         'site', case when pe then 'prod' when be then 'beta' else mt ->> 'site' end);
@@ -5899,12 +6009,9 @@ begin
     return nullif(greatest(coalesce((o -> 'prod' ->> 'emg_at')::timestamptz, '-infinity'::timestamptz),
         case when public._client() ->> 'ch' = 'beta' then coalesce((o -> 'beta' ->> 'emg_at')::timestamptz, '-infinity'::timestamptz) else '-infinity'::timestamptz end), '-infinity'::timestamptz);
 end $$;
--- 受管制的操作先呼叫這個：回傳 null = 可以；emergency = 全服緊急維護；maint = 停機維護中（v1.18.2）；paused = 這項功能（或這個副本）暫停中。
+-- 受管制的操作先呼叫這個：回傳 null = 可以；emergency = 全服緊急維護；maint = 停機維護中（v1.18.2）；stopped = 這項功能緊急停止中（P0-17）；paused = 這項功能（或這個副本）暫停中。
 -- 先取得共用的交易鎖（和 gm_ops_set、gm_maint_end 的獨占鎖互斥），再讀狀態：切換進行中送來的請求會等切換完成，用新的狀態判斷。
--- p_feat（v1.18.2 起每個呼叫的地方都有名字，可以個別暫停）：
---   dungeon 出征／raid 團本入場／market 市場／enhance 強化（含祝福強化與合成）／shop 商店／mail 領信／soul 招魂（招魂、融合、招魂幡）／wh 倉庫／job 轉職書與回溯
---   ／voice 語音／chat 聊天／rename 改名／quest 任務獎勵／play 戰鬥中的掉落與轉盤／test 測試補給
---   ／name 第一次取名、newchar 第一份存檔（2026-12-16：停機維護中一般玩家不能建立角色）
+-- p_feat：這個操作所屬的功能，代碼與說明見 _ops_feats()。
 --   save 存檔／settle 結算（一般副本、團本）／claim 補領：停機維護中照常（玩家被擋在維護畫面外，這三種只是把維護開始前的進度與戰利品收好）；全服緊急維護一律擋。
 -- 停機維護擋一般玩家，不擋 GM（GM 在維護期間進遊戲驗證）；全服緊急維護連 GM 的遊戲操作也擋（GM 管理函式 gm_* 不經過這裡）。
 create or replace function public._ops_gate(p_feat text, p_dg text) returns text
@@ -5916,8 +6023,8 @@ begin
     o := public._ops_now(null);
     if coalesce((o ->> 'emg')::boolean, false) then return 'emergency'; end if;
     if jsonb_typeof(o -> 'maint') = 'object' and coalesce(p_feat, '') not in ('save', 'settle', 'claim') and not public.is_gm() then return 'maint'; end if;
-    if p_feat is not null and (o -> 'pause') ? p_feat then return 'paused'; end if;
-    if p_dg is not null and (o -> 'pause') ? ('dg:' || p_dg) then return 'paused'; end if;
+    if public._ops_hit(o -> 'stop', p_feat, p_dg) then return 'stopped'; end if;
+    if public._ops_hit(o -> 'pause', p_feat, p_dg) then return 'paused'; end if;
     return null;
 end $$;
 -- 這項功能現在被擋住了嗎（唯讀查詢用，不取交易鎖；和 _ops_gate 同一套規則）
@@ -5925,7 +6032,7 @@ create or replace function public._ops_off(p_feat text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare o jsonb := public._ops_now(null);
 begin
-    return coalesce((o ->> 'emg')::boolean, false) or (jsonb_typeof(o -> 'maint') = 'object' and not public.is_gm()) or (p_feat is not null and (o -> 'pause') ? p_feat);
+    return coalesce((o ->> 'emg')::boolean, false) or (jsonb_typeof(o -> 'maint') = 'object' and not public.is_gm()) or public._ops_hit(o -> 'pause', p_feat, null);
 end $$;
 -- 正式市集不開放給測試帳號與 GM 交易（開一般攤位、購買）：測試補給與 GM 帳號裡的測試資源不能透過市場流進玩家經濟。
 -- GM 的寶物供應走 GM 供應攤（gm_stall_open）或經營者授權轉換的攤位（gm_stall_sink），成交金幣全額回收。設定 stall.staff = true 可以開放（由經營者決定）。
@@ -6004,24 +6111,29 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     return jsonb_build_object('now', now(), 'ops', (select gc.v from public.game_config gc where gc.k = 'ops'),
-        'feats', '["dungeon","raid","market","enhance","shop","mail","soul","wh","job","voice","chat","hunt"]'::jsonb, -- v1.18.2：可以個別暫停的功能（順序＝畫面上的順序）
+        'feats', (select jsonb_agg(f.x -> 'k' order by f.i) from jsonb_array_elements(public._ops_feats()) with ordinality f(x, i) where f.x ->> 'g' <> 'sys'), -- 可以個別暫停／停止的功能（順序＝畫面上的順序）
+        'feat', (select jsonb_agg(f.x order by f.i) from jsonb_array_elements(public._ops_feats()) with ordinality f(x, i) where f.x ->> 'g' <> 'sys'), -- 同一份清單的名稱、分類與說明（P0-17）
+        'names', coalesce((select jsonb_object_agg(p.id, p.name) from public.profiles p where p.role = 'gm'), '{}'::jsonb), -- 處置紀錄的操作者名稱
         'maint', jsonb_build_object('prod', public._maint_row('prod'), 'beta', public._maint_row('beta')), -- v1.18.2：進行中或下一次的停機維護
         'rs_prod', coalesce((select (gc.v ->> 'prod')::boolean from public.game_config gc where gc.k = 'restart'), false),
-        'rules', jsonb_build_object('assets', (select jsonb_build_object('lucky', gc.v -> 'lucky', 'q3_hi', gc.v -> 'q3_hi', 'q4_hi', gc.v -> 'q4_hi', 'gold_hi', gc.v -> 'gold_hi', 'keep_days', gc.v -> 'keep_days', 'rule_ver', coalesce(gc.v -> 'rule_ver', '1'::jsonb)) from public.game_config gc where gc.k = 'assets'),
+        'rules', jsonb_build_object('assets', (select jsonb_build_object('lucky', gc.v -> 'lucky', 'q3_hi', gc.v -> 'q3_hi', 'q4_hi', gc.v -> 'q4_hi', 'gold_hi', gc.v -> 'gold_hi', 'push_h', coalesce(gc.v -> 'push_h', '4'::jsonb), 'rule_ver', coalesce(gc.v -> 'rule_ver', '1'::jsonb)) from public.game_config gc where gc.k = 'assets'),
             'stall', (select jsonb_build_object('hi_min', gc.v -> 'hi_min', 'hi_x', gc.v -> 'hi_x') from public.game_config gc where gc.k = 'stall')),
         'dgs', coalesce((select jsonb_agg(x.k order by x.k) from jsonb_object_keys(coalesce((select gc.v -> 'dg' from public.game_config gc where gc.k = 'loot'), '{}'::jsonb)) x(k)), '[]'::jsonb),
         'runs', (select jsonb_build_object('open', count(*), 'live', count(*) filter (where r.started_at > now() - interval '2 hours')) from public.runs r where r.settled_at is null),
         'events', coalesce((select jsonb_agg(to_jsonb(z) order by z.id desc) from (select e.id, e.at, e.site, e.kind, e.sev, e.title, e.detail, e.nstate, coalesce(p.name, e.actor_kind) as by
-            from public.ops_events e left join public.profiles p on p.id = e.actor where e.kind in ('emergency', 'resume', 'pause', 'maint') order by e.id desc limit 20) z), '[]'::jsonb));
+            from public.ops_events e left join public.profiles p on p.id = e.actor where e.kind in ('emergency', 'resume', 'pause', 'stop', 'maint') order by e.id desc limit 20) z), '[]'::jsonb));
 end $$;
 
 -- GM：切換營運狀態。p_site = prod／beta／all；p_mode = normal／emergency；p_pause = 暫停的功能 ["market", "dg:goblin", …]；p_msg = 給玩家的說明（300 字內）；p_reason = 原因（必填，留在事件與設定變更紀錄）
 --   解除全服緊急維護：p_check = { cause: 原因已排除或受影響功能保持暫停, consistency: 已完成資產一致性檢查, versions: 受影響版本已處理, settle: 待處理結算有安全處理方式 } 都要是 true。
+--   P0-17：p_stop = 緊急停止的功能（代碼同 p_pause，見 _ops_feats；null＝維持目前的停止項目，舊版管理介面用）。同一項同時出現在兩邊時以停止為準。
+--     開始停止時，屬於這項功能的進行中場次停在這一刻（runs.stop_at＋sup）；恢復後照停止之前的紀錄結算或補領。每一項的等級、時間、操作者、原因記在 fi。
 --   v1.18.2：每項暫停記下開始時間（pause_at）；恢復領信／市場、解除緊急維護時，把被擋住的時間補回戰利品寄存信的領取期限與攤位營業時間（_ops_shift）；
 --     開始暫停語音或進入緊急維護時，把該站的語音房間關掉（已經在房間裡的人也離開；之後拿不到進房憑證）。
 --   回傳 { ok, ops, event, safety: 解除時當下的高風險系統安全項目數（只提供判斷，不阻擋）, shift } 或 { ok: false, reason: bad | reason | pause | check }
 --   目前只有 GM（人類）能呼叫；未來 AI 的緊急止損權限另外授權，不經過這個函式擴張。
-create or replace function public.gm_ops_set(p_site text, p_mode text, p_pause jsonb, p_msg text, p_reason text, p_check jsonb default null) returns jsonb
+drop function if exists public.gm_ops_set(text, text, jsonb, text, text, jsonb);
+create or replace function public.gm_ops_set(p_site text, p_mode text, p_pause jsonb, p_msg text, p_reason text, p_check jsonb default null, p_stop jsonb default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
     uid   uuid := auth.uid();
@@ -6041,16 +6153,28 @@ declare
     sh    jsonb := '{}'::jsonb;
     vc    jsonb := '[]'::jsonb;
     rk    text;
+    st    jsonb;                    -- 這一站停止中的項目
+    st0   jsonb;                    -- 修改前停止中的項目
+    pp    jsonb;                    -- 這一站暫停中的項目（不含停止的）
+    ns    jsonb;                    -- 這次新停止的項目
+    sa    jsonb;
+    fi    jsonb;
+    was   jsonb;                    -- 修改前被擋住的項目（暫停＋停止）
+    nstop jsonb := '[]'::jsonb;
+    rstop jsonb := '[]'::jsonb;
+    nr    integer := 0;
+    cnt   integer;
     dgs   jsonb := coalesce((select gc.v -> 'dg' from public.game_config gc where gc.k = 'loot'), '{}'::jsonb);
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     if p_site is null or p_site not in ('prod', 'beta', 'all') or p_mode is null or p_mode not in ('normal', 'emergency') or char_length(coalesce(p_msg, '')) > 300 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     if char_length(btrim(coalesce(p_reason, ''))) not between 2 and 200 then return jsonb_build_object('ok', false, 'reason', 'reason'); end if;
-    if p_pause is not null and jsonb_typeof(p_pause) <> 'array' then return jsonb_build_object('ok', false, 'reason', 'pause'); end if;
-    for x in select distinct t.v from jsonb_array_elements_text(coalesce(p_pause, '[]'::jsonb)) t(v) order by 1 loop
-        if not (x in ('dungeon', 'raid', 'market', 'enhance', 'shop', 'mail', 'soul', 'wh', 'job', 'voice', 'chat', 'pvp') or (x like 'dg:%' and dgs ? substr(x, 4))) then return jsonb_build_object('ok', false, 'reason', 'pause', 'k', x); end if;
-        ps := ps || to_jsonb(x);
+    if (p_pause is not null and jsonb_typeof(p_pause) <> 'array') or (p_stop is not null and jsonb_typeof(p_stop) <> 'array') then return jsonb_build_object('ok', false, 'reason', 'pause'); end if;
+    -- 代碼只認 _ops_feats（系統步驟不能單獨開關）與實際存在的副本
+    for x in select distinct t.v from jsonb_array_elements_text(coalesce(p_pause, '[]'::jsonb) || coalesce(p_stop, '[]'::jsonb)) t(v) order by 1 loop
+        if not (exists (select 1 from jsonb_array_elements(public._ops_feats()) f(j) where f.j ->> 'k' = x and f.j ->> 'g' <> 'sys') or (x like 'dg:%' and dgs ? substr(x, 4))) then return jsonb_build_object('ok', false, 'reason', 'pause', 'k', x); end if;
     end loop;
+    ps := coalesce((select jsonb_agg(distinct t.v) from jsonb_array_elements_text(p_pause) t(v)), '[]'::jsonb);
     sites := case p_site when 'all' then array['prod', 'beta'] else array[p_site] end;
     perform pg_advisory_xact_lock(7742001); -- 等進行中的受管制請求（共用鎖）都完成；切換之後的請求都用新的狀態判斷
     select gc.v into o from public.game_config gc where gc.k = 'ops' for update;
@@ -6065,9 +6189,24 @@ begin
     end if;
     if leave then select count(*) into sf from public._asset_check() a where a.sev >= 3; end if;
     foreach s in array sites loop
-        -- 每項暫停的開始時間：原本就暫停的保留原來的時間，新暫停的記現在
-        pa := coalesce((select jsonb_object_agg(t.v, coalesce(o -> s -> 'pause_at' -> t.v, to_jsonb(now()))) from jsonb_array_elements_text(ps) t(v)), '{}'::jsonb);
-        nw := jsonb_build_object('mode', p_mode, 'pause', ps, 'pause_at', pa, 'msg', btrim(coalesce(p_msg, '')), 'by', uid, 'at', now(), 'reason', btrim(p_reason));
+        st0 := case when jsonb_typeof(o -> s -> 'stop') = 'array' then o -> s -> 'stop' else '[]'::jsonb end;
+        st := case when p_stop is null then st0 else coalesce((select jsonb_agg(distinct t.v) from jsonb_array_elements_text(p_stop) t(v)), '[]'::jsonb) end;
+        pp := coalesce((select jsonb_agg(t.v) from jsonb_array_elements_text(ps) t(v) where not st ? t.v), '[]'::jsonb);
+        ns := coalesce((select jsonb_agg(t.v) from jsonb_array_elements_text(st) t(v) where not st0 ? t.v), '[]'::jsonb);
+        nstop := nstop || ns; rstop := rstop || coalesce((select jsonb_agg(t.v) from jsonb_array_elements_text(st0) t(v) where not st ? t.v), '[]'::jsonb);
+        -- 每一項被擋住的開始時間：原本就被擋住（暫停或停止）的保留原來的時間，新的記現在——恢復時照這個時間補回期限
+        pa := coalesce((select jsonb_object_agg(t.v, coalesce(o -> s -> 'pause_at' -> t.v, o -> s -> 'stop_at' -> t.v, to_jsonb(now()))) from jsonb_array_elements_text(pp) t(v)), '{}'::jsonb);
+        sa := coalesce((select jsonb_object_agg(t.v, coalesce(o -> s -> 'stop_at' -> t.v, o -> s -> 'pause_at' -> t.v, to_jsonb(now()))) from jsonb_array_elements_text(st) t(v)), '{}'::jsonb);
+        fi := coalesce((select jsonb_object_agg(t.v, case when o -> s -> 'fi' -> t.v ->> 'lv' = t.lv then o -> s -> 'fi' -> t.v else jsonb_build_object('lv', t.lv, 'at', now(), 'by', uid, 'why', btrim(p_reason)) end)
+            from (select v, 'pause' as lv from jsonb_array_elements_text(pp) z(v) union all select v, 'stop' from jsonb_array_elements_text(st) z(v)) t), '{}'::jsonb);
+        -- 新停止的功能：屬於它的進行中場次停在這一刻（之後的時間、掉落都不算；之前的紀錄保留到恢復後結算）
+        if ns <> '[]'::jsonb then
+            update public.runs r set stop_at = now(), sup = coalesce(r.sup, now())
+                where r.settled_at is null and r.stop_at is null and (s = 'prod' or r.env = 'beta')
+                  and (public._ops_hit(ns, 'dungeon', r.dungeon) or (ns ? 'hunt' and exists (select 1 from public.hunt_runs h where h.run = r.id)));
+            get diagnostics cnt = row_count; nr := nr + cnt;
+        end if;
+        nw := jsonb_build_object('mode', p_mode, 'pause', pp, 'pause_at', pa, 'stop', st, 'stop_at', sa, 'fi', fi, 'msg', btrim(coalesce(p_msg, '')), 'by', uid, 'at', now(), 'reason', btrim(p_reason));
         if p_mode = 'emergency' then
             nw := nw || jsonb_build_object('since', coalesce(case when o -> s ->> 'mode' = 'emergency' then o -> s -> 'since' end, to_jsonb(now())),
                                            'emg_at', coalesce(case when o -> s ->> 'mode' = 'emergency' then o -> s -> 'emg_at' end, to_jsonb(now())));
@@ -6082,13 +6221,15 @@ begin
         if coalesce(o0 -> s ->> 'mode', 'normal') = 'emergency' and p_mode = 'normal' then
             sh := sh || jsonb_build_object(s || ':emg', public._ops_shift(s, (o0 -> s ->> 'since')::timestamptz, array['mail', 'market']));
         end if;
+        was := case when jsonb_typeof(o0 -> s -> 'pause') = 'array' then o0 -> s -> 'pause' else '[]'::jsonb end || case when jsonb_typeof(o0 -> s -> 'stop') = 'array' then o0 -> s -> 'stop' else '[]'::jsonb end;
+        pp := (o -> s -> 'pause') || (o -> s -> 'stop'); -- 修改後被擋住的項目
         foreach x in array array['mail', 'market'] loop
-            if jsonb_typeof(o0 -> s -> 'pause') = 'array' and (o0 -> s -> 'pause') ? x and not ps ? x then
-                sh := sh || jsonb_build_object(s || ':' || x, public._ops_shift(s, coalesce((o0 -> s -> 'pause_at' ->> x)::timestamptz, (o0 -> s ->> 'at')::timestamptz), array[x]));
+            if was ? x and not pp ? x then
+                sh := sh || jsonb_build_object(s || ':' || x, public._ops_shift(s, coalesce((o0 -> s -> 'pause_at' ->> x)::timestamptz, (o0 -> s -> 'stop_at' ->> x)::timestamptz, (o0 -> s ->> 'at')::timestamptz), array[x]));
             end if;
         end loop;
         -- 語音：開始暫停或進入緊急維護時關掉房間（正式站的狀態也擋 Beta 的請求，所以兩站的房間都關）
-        if (ps ? 'voice' and not coalesce((o0 -> s -> 'pause') ? 'voice', false)) or (p_mode = 'emergency' and coalesce(o0 -> s ->> 'mode', 'normal') <> 'emergency') then
+        if (pp ? 'voice' and not was ? 'voice') or (p_mode = 'emergency' and coalesce(o0 -> s ->> 'mode', 'normal') <> 'emergency') then
             for x in select unnest(case when s = 'prod' then array['prod', 'beta'] else array['beta'] end) loop
                 for rk in select jsonb_object_keys(coalesce(public._voice_cfg() -> 'rooms', '{}'::jsonb)) loop
                     vc := vc || to_jsonb(public._voice_lk(x, rk) || ':' || coalesce(public._voice_api('DeleteRoom', public._voice_lk(x, rk), jsonb_build_object('room', public._voice_lk(x, rk)))::text, 'nokey'));
@@ -6097,15 +6238,18 @@ begin
             end loop;
         end if;
     end loop;
-    kd := case when enter then 'emergency' when leave then 'resume' else 'pause' end;
-    eid := public._event(kd, case kd when 'emergency' then 4 when 'resume' then 2 else 3 end,
-        case kd when 'emergency' then '全服緊急維護' when 'resume' then '解除全服緊急維護' else case when jsonb_array_length(ps) > 0 then '局部功能暫停：' || (select string_agg(t.v, '、') from jsonb_array_elements_text(ps) t(v)) else '局部功能恢復' end end
+    kd := case when enter then 'emergency' when nstop <> '[]'::jsonb then 'stop' when leave or rstop <> '[]'::jsonb then 'resume' else 'pause' end;
+    ps := o -> sites[1] -> 'pause'; st := o -> sites[1] -> 'stop';
+    eid := public._event(kd, case kd when 'emergency' then 4 when 'stop' then 4 when 'resume' then 2 else 3 end,
+        case when enter then '全服緊急維護' when kd = 'stop' then '緊急停止：' || (select string_agg(distinct public._ops_fname(t.v), '、') from jsonb_array_elements_text(nstop) t(v))
+             when leave then '解除全服緊急維護' when kd = 'resume' then '解除緊急停止：' || (select string_agg(distinct public._ops_fname(t.v), '、') from jsonb_array_elements_text(rstop) t(v))
+             when jsonb_array_length(ps) > 0 then '功能暫停：' || (select string_agg(public._ops_fname(t.v), '、') from jsonb_array_elements_text(ps) t(v)) else '功能恢復' end
             || '（' || case p_site when 'all' then '正式＋Beta' when 'prod' then '正式站' else 'Beta' end || '）',
-        jsonb_build_object('site', p_site, 'mode', p_mode, 'pause', ps, 'msg', p_msg, 'reason', btrim(p_reason), 'before', (select jsonb_object_agg(t, o0 -> t) from unnest(sites) t), 'check', p_check, 'safety_high', sf,
-            'open_runs', (select count(*) from public.runs r where r.settled_at is null and r.started_at > now() - interval '2 hours'), 'shift', sh, 'voice', vc),
+        jsonb_build_object('site', p_site, 'mode', p_mode, 'pause', ps, 'stop', st, 'msg', p_msg, 'reason', btrim(p_reason), 'before', (select jsonb_object_agg(t, o0 -> t) from unnest(sites) t), 'check', p_check, 'safety_high', sf,
+            'open_runs', (select count(*) from public.runs r where r.settled_at is null and r.started_at > now() - interval '2 hours'), 'shift', sh, 'voice', vc, 'runs', nr),
         null, case kd when 'resume' then 'digest' else 'urgent' end, p_site, 'gm');
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'ops_set', null, jsonb_build_object('site', p_site, 'mode', p_mode, 'pause', ps, 'reason', btrim(p_reason), 'event', eid, 'check', p_check, 'shift', sh, 'voice', vc));
-    return jsonb_build_object('ok', true, 'ops', o, 'event', eid, 'safety', sf, 'shift', sh);
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'ops_set', null, jsonb_build_object('site', p_site, 'mode', p_mode, 'pause', ps, 'stop', st, 'reason', btrim(p_reason), 'event', eid, 'check', p_check, 'shift', sh, 'voice', vc));
+    return jsonb_build_object('ok', true, 'ops', o, 'event', eid, 'safety', sf, 'shift', sh, 'runs', nr);
 end $$;
 
 -- ── GM：營運總覽（唯讀；不寫快照、不清理任何資料）
@@ -6119,15 +6263,16 @@ begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     return jsonb_build_object('now', now(), 'day', d0,
         'ops', (select gc.v from public.game_config gc where gc.k = 'ops'),
+        'opsnm', (select jsonb_object_agg(f.x ->> 'k', f.x ->> 'n') from jsonb_array_elements(public._ops_feats()) f(x)), -- 功能名稱（P0-17：單一來源）
         'players', (select jsonb_build_object('total', count(*), 'player', count(*) filter (where p.role = 'player'), 'guest', count(*) filter (where p.guest), 'banned', count(*) filter (where p.banned),
                 'new_24h', count(*) filter (where p.created_at > now() - interval '24 hours'), 'new_7d', count(*) filter (where p.created_at > now() - interval '7 days'),
                 'login_1h', count(*) filter (where p.last_seen > now() - interval '1 hour'), 'login_24h', count(*) filter (where p.last_seen > now() - interval '24 hours'), 'login_7d', count(*) filter (where p.last_seen > now() - interval '7 days'))
             from public.profiles p),
         'saves', (select jsonb_build_object('save_15m', count(*) filter (where s.updated_at > now() - interval '15 minutes'), 'save_24h', count(*) filter (where s.updated_at > now() - interval '24 hours')) from public.saves s),
-        'runs', (select jsonb_build_object('live', count(*) filter (where r.settled_at is null and r.started_at > now() - interval '2 hours'), 'stuck', count(*) filter (where r.settled_at is null and r.started_at <= now() - interval '2 hours'),
-                'start_1h', count(*) filter (where r.started_at > now() - interval '1 hour'), 'start_24h', count(*) filter (where r.started_at > now() - interval '24 hours'),
-                'oc_24h', (select coalesce(jsonb_object_agg(z.oc, z.n), '{}'::jsonb) from (select coalesce(r2.outcome, '（未記錄）') oc, count(*) n from public.runs r2 where r2.settled_at > now() - interval '24 hours' group by 1) z))
-            from public.runs r),
+        'runs', (select jsonb_build_object('live', (select count(*) from public.runs r where r.settled_at is null and r.started_at > now() - interval '2 hours'),
+                'stuck', (select count(*) from public.runs r where r.settled_at is null and r.started_at <= now() - interval '2 hours'),
+                'start_1h', (select count(*) from public.runs r where r.started_at > now() - interval '1 hour'), 'start_24h', (select count(*) from public.runs r where r.started_at > now() - interval '24 hours'),
+                'oc_24h', (select coalesce(jsonb_object_agg(z.oc, z.n), '{}'::jsonb) from (select coalesce(r2.outcome, '（未記錄）') oc, count(*) n from public.runs r2 where r2.settled_at > now() - interval '24 hours' group by 1) z))),
         'econ', coalesce((select jsonb_agg(to_jsonb(z) order by z.day desc) from (
             select ed.day, sum(ed.v) filter (where public._econ_kind(ed.m) = 'faucet') as faucet, sum(ed.v) filter (where public._econ_kind(ed.m) = 'sink') as sink,
                    sum(ed.v) filter (where ed.m = 'gold_out:stall_buy') as trade, sum(ed.v) filter (where public._econ_kind(ed.m) = 'gm') as gm,
@@ -6176,7 +6321,7 @@ declare res jsonb;
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     res := jsonb_build_object('expired', public._mail_expire(null), 'stalls', public._stall_sweep(null, 500));
-    if coalesce(p_prune, false) then res := res || jsonb_build_object('pruned', public._asset_prune()); end if;
+    if coalesce(p_prune, false) then res := res || jsonb_build_object('pruned', public._asset_prune(), 'retain', public._retain_sweep(2000)); end if;
     insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'gm_upkeep', null, res);
     return res || jsonb_build_object('ok', true);
 end $$;
@@ -6254,8 +6399,9 @@ begin
     if not exists (select 1 from public.profiles where id = p_user) then raise exception 'no such player' using errcode = '22023'; end if;
     return jsonb_build_object(
         'email', (select u.email from auth.users u where u.id = p_user),
-        'runs', coalesce((select jsonb_agg(to_jsonb(z) order by z.at desc) from (select r.id, r.dungeon dg, r.diff, r.cls, r.started_at as at, r.settled_at, r.outcome, r.play_s, r.lords, r.elites, jsonb_array_length(r.loot) loot
-            from public.runs r where r.user_id = p_user order by r.started_at desc limit 20) z), '[]'::jsonb),
+        'runs', coalesce((select jsonb_agg(to_jsonb(z) order by z.at desc) from (select r.id, r.dungeon dg, r.diff, r.cls, r.started_at as at, r.settled_at, r.outcome, r.play_s, r.lords, r.elites, jsonb_array_length(r.loot) loot,
+                (select coalesce(h.kd, 'auto') from public.hunt_runs h where h.run = r.id) hunt
+            from public._runs_of(p_user, 40) r) z), '[]'::jsonb),
         'days', coalesce((select jsonb_agg(to_jsonb(z) order by z.day desc) from (select pd.day, pd.env, pd.runs, pd.wins, pd.play_s, pd.gold, pd.kills, pd.oc, pd.dg, pd.cls from public.play_day pd where pd.user_id = p_user order by pd.day desc limit 21) z), '[]'::jsonb),
         'trades', coalesce((select jsonb_agg(to_jsonb(z) order by z.at desc) from (
             select coalesce(i.sold_at, i.at) as at, case when i.seller = p_user then 'sell' else 'buy' end side, i.state, i.env, i.k, i.u, i.e, i.q, i.price, i.fee, i.net, i.stall_id stall,
@@ -6313,12 +6459,12 @@ end $$;
 
 -- ── 可演進的營運監控門檻（不是固定的系統安全規則）：只能改白名單裡的監控門檻，不能碰經濟數值、掉寶、權限或安全規則。
 --   每次修改：版本 +1、修改前後與原因寫進 config_log（觸發器）與營運事件。AI 從 SQL Editor／服務端呼叫 _rule_set(…, 'ai')；GM 從介面呼叫 gm_rule_set。
---   assets：lucky（24 小時紫裝以上件數）、q3_hi／q4_hi（持有紫／紅裝件數）、gold_hi（持有金幣）、keep_days（白綠裝履歷保留天數，最少 30）
+--   assets：lucky（24 小時紫裝以上件數）、q3_hi／q4_hi（持有紫／紅裝件數）、gold_hi（持有金幣）、push_h（資產異常每小時推播則數上限）
 --   stall：hi_min／hi_x（成交價異常高：不低於 hi_min，且是商人收購價的 hi_x 倍以上）
 create or replace function public._rule_set(p_k text, p_patch jsonb, p_reason text, p_actor text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-    allow text[] := case p_k when 'assets' then array['lucky', 'q3_hi', 'q4_hi', 'gold_hi', 'keep_days'] when 'stall' then array['hi_min', 'hi_x'] end;
+    allow text[] := case p_k when 'assets' then array['lucky', 'q3_hi', 'q4_hi', 'gold_hi', 'push_h'] when 'stall' then array['hi_min', 'hi_x'] end;
     o     jsonb;
     n     jsonb;
     x     record;
@@ -6326,7 +6472,7 @@ begin
     if allow is null or p_patch is null or jsonb_typeof(p_patch) <> 'object' or (select count(*) from jsonb_object_keys(p_patch)) = 0 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     if char_length(btrim(coalesce(p_reason, ''))) not between 5 and 500 then return jsonb_build_object('ok', false, 'reason', 'reason'); end if;
     for x in select * from jsonb_each(p_patch) loop
-        if not (x.key = any(allow)) or jsonb_typeof(x.value) <> 'number' or (x.value #>> '{}')::numeric <= 0 or (x.key = 'keep_days' and (x.value #>> '{}')::numeric < 30) then
+        if not (x.key = any(allow)) or jsonb_typeof(x.value) <> 'number' or (x.value #>> '{}')::numeric <= 0 or (x.key = 'push_h' and (x.value #>> '{}')::numeric > 60) then
             return jsonb_build_object('ok', false, 'reason', 'field', 'k', x.key);
         end if;
     end loop;
@@ -6361,15 +6507,16 @@ begin
     return jsonb_build_object('ok', found);
 end $$;
 
+revoke execute on function public._ops_feats(), public._ops_hit(jsonb, text, text), public._ops_fname(text), public._ops_stops(text), public._ops_stop(text, text), public._ops_run_st(uuid) from public, anon, authenticated;
 revoke execute on function public._cfg_log(), public._ops_now(text), public._ops_emg_at(), public._ops_gate(text, text), public._ops_off(text), public._stall_staff(text, jsonb), public._econ_kind(text),
     public._play_note(uuid, public.runs, text, integer, jsonb), public._event(text, integer, text, jsonb, text, text, text, text), public._rule_set(text, jsonb, text, text),
     public.ops_notify_pending(integer), public.ops_notify_mark(bigint, boolean, text),
-    public.ops_state(), public.gm_ops_get(), public.gm_ops_set(text, text, jsonb, text, text, jsonb), public.gm_overview(), public.gm_check(), public.gm_upkeep(boolean),
+    public.ops_state(), public.gm_ops_get(), public.gm_ops_set(text, text, jsonb, text, text, jsonb, jsonb), public.gm_overview(), public.gm_check(), public.gm_upkeep(boolean),
     public.gm_events(text, integer, integer), public.gm_event_set(bigint, text, text), public.gm_event_add(text, integer, text, jsonb, text, text),
     public.gm_audit(text, uuid, integer, integer), public.gm_cfg_log(text, integer, integer), public.gm_player(uuid), public.gm_stall_sink(bigint, text, boolean), public.gm_rule_set(text, jsonb, text)
     from public, anon, authenticated;
 grant execute on function public.ops_state() to anon, authenticated;
-grant execute on function public.gm_ops_get(), public.gm_ops_set(text, text, jsonb, text, text, jsonb), public.gm_overview(), public.gm_check(), public.gm_upkeep(boolean),
+grant execute on function public.gm_ops_get(), public.gm_ops_set(text, text, jsonb, text, text, jsonb, jsonb), public.gm_overview(), public.gm_check(), public.gm_upkeep(boolean),
     public.gm_events(text, integer, integer), public.gm_event_set(bigint, text, text), public.gm_event_add(text, integer, text, jsonb, text, text),
     public.gm_audit(text, uuid, integer, integer), public.gm_cfg_log(text, integer, integer), public.gm_player(uuid), public.gm_stall_sink(bigint, text, boolean), public.gm_rule_set(text, jsonb, text) to authenticated;
 grant execute on function public.ops_notify_pending(integer), public.ops_notify_mark(bigint, boolean, text) to service_role;
@@ -8853,7 +9000,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if public._ops_gate('dye', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
     if not public._dye_on(p.role) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     if public._soul_env() <> 'beta' then return jsonb_build_object('ok', false, 'reason', 'shop'); end if;
     if p_n is null or p_n < 1 or p_n > 99 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
@@ -8891,7 +9038,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if public._ops_gate('dye', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
     if not public._dye_on(p.role) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     select g.v into c from public.game_config g where g.k = 'dye';
     if p_h is null or p_o is null or p_h < 0 or p_o < 0 or p_h > least(coalesce((c ->> 'nh')::integer, 0), 15) or p_o > least(coalesce((c ->> 'no')::integer, 0), 15)
@@ -8938,7 +9085,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if public._ops_gate('dye', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
     if not public._dye_on(p.role) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     if p_cls is null or p_cls !~ '^[a-z]{1,16}$' then return jsonb_build_object('ok', false, 'reason', 'cls'); end if;
     delete from public.dyes where user_id = uid and dyes.env = ev and cls = p_cls;
@@ -9088,7 +9235,7 @@ grant execute on function public.enh_fx_ok(jsonb) to authenticated;
 --   伺服器可信欄位：從 runs 與結算結果複製（副本、難度、職業、站別、出征時的快取版本 cv、結束方式、時長、精英／王／終局王、金幣、強化石、戰利品、藥水、JOB）。
 --   c：用戶端回報的分析摘要（run_settle 的 p_sg：裝備品質與強化、JOB、帶的技能、各技能最終等級與成長、卡片品質與成長方向的出現／選擇次數、寶箱 BUFF、首領戰時間與傷害）。
 --      只做統計參考，不拿來發放任何資產，也不參與結算；格式不對或超過 8 KB 就不存。
---   一場只會有一列（主鍵 run；同一場只能結算一次）；寫入失敗不影響結算。保留 120 天（寫入時偶爾清掉更舊的）。
+--   一場只會有一列（主鍵 run；同一場只能結算一次）；寫入失敗不影響結算。至少保留 180 天（清理見 _retain_sweep）。
 --   分析時排除：env <> 'prod'、role <> 'player'；GM 的變身測試場次（runs.is_test）在 run_settle 就結束了，不會進來；Beta 演習沒有伺服器場次。
 create table if not exists public.run_obs (
     run        uuid primary key,
@@ -9141,7 +9288,6 @@ begin
                     nullif(p_sum ->> 'stones', '')::integer, r.loot, p_sum -> 'pots', nullif(p_sum ->> 'potgold', '')::numeric,
                     nullif(p_sum -> 'job' ->> 'xp', '')::numeric, nullif(p_sum -> 'job' ->> 'lv1', '')::integer, c, r.revives) -- rv：死亡復活次數（伺服器記的，見 @revive）
             on conflict (run) do nothing;
-        if random() < 0.02 then delete from public.run_obs where at < now() - interval '120 days'; end if;
     exception when others then null;
     end;
 end $$;
@@ -9220,6 +9366,8 @@ create table if not exists public.raid_rooms (
 );
 create index if not exists raid_rooms_open on public.raid_rooms (env, boss, created_at) where state = 'open';
 create index if not exists raid_rooms_code on public.raid_rooms (code) where state = 'open';
+create index if not exists raid_rooms_started on public.raid_rooms (started_at desc) where started_at is not null; -- 團本紀錄（gm_raid_log）：新的在前
+create index if not exists raid_rooms_created on public.raid_rooms (created_at);                                  -- 保留期清理、營運統計
 create table if not exists public.raid_members (
     room      uuid not null references public.raid_rooms (id) on delete cascade,
     user_id   uuid not null,
@@ -9450,6 +9598,9 @@ begin
     old := public._raid_my(p_uid);
     if old is not null then
         if (select o.state from public.raid_rooms o where o.id = old) = 'run' then return 'busy'; end if;
+        -- P0-17：上一場已經通關、獎勵還沒發（例如團本緊急停止期間）→ 先領完再進新的隊伍；離開舊房間之後就領不到了。用戶端回城會自動領
+        if exists (select 1 from public.raid_rooms o join public.raid_members m on m.room = o.id and m.user_id = p_uid where o.id = old and o.state = 'done' and o.result = 'win' and o.ended_at > now() - interval '7 days'
+                   and m.vote = 'win' and m.res is null and m.rw is distinct from 'none') then return 'claim'; end if;
         update public.raid_members set live = false, left_at = now() where room = old and user_id = p_uid;
     end if;
     select g into sl from generate_series(0, mx - 1) g where not exists (select 1 from public.raid_members m where m.room = p_room and m.live and m.slot = g) order by g limit 1;
@@ -9469,7 +9620,7 @@ begin
     select * into p from public.profiles where id = p_uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('raid', null) is not null or public._ops_gate('dungeon', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- v1.18.2：團本可以單獨暫停（暫停出征也一起擋團本，和之前一樣）
+    if public._ops_gate('raid', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- v1.18.2：團本可以單獨暫停（暫停出征也一起擋團本，和之前一樣）
     if not public._aw_on(p.role, public._raid_cfg()) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     -- 這一站規定的最低用戶端版本（raid.cv；團本 1.20 起）：同一隊都用同一套傷害規則。沒有設定＝不限制
     if coalesce((public._client() ->> 'v')::integer, 0) < coalesce((public._raid_cfg() -> 'cv' ->> public._raid_env())::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'cv'); end if;
@@ -9528,7 +9679,6 @@ begin
     if not public._raid_need(uid, p_boss) then return jsonb_build_object('ok', false, 'reason', 'need'); end if;
     old := public._raid_my(uid);
     if old is not null and (select o.state from public.raid_rooms o where o.id = old) = 'run' then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
-    if random() < 0.05 then delete from public.raid_rooms where created_at < now() - interval '14 days'; end if;
     insert into public.raid_rooms (env, boss, code, pub, leader, key)
         values (public._raid_env(), p_boss, upper(substr(md5(gen_random_uuid()::text), 1, 6)), coalesce(p_pub, false), uid, md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text))
         returning id into rid;
@@ -9827,6 +9977,8 @@ begin
         update public.raid_members set res = res, live = false where room = p_room and user_id = uid;
         return res || jsonb_build_object('ok', true, 'week', public._raid_week(uid));
     end if;
+    -- P0-17：團本緊急停止中 → 通關與否照常判定並記下（上面），獎勵先不發；恢復後同一位隊員重送就領得到
+    if public._ops_stop('raid') then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if;
     -- 通關：有沒有實際參與。v1.18.5 T-A27：只看「其他」回報通關的隊員，至少 2 人、而且不到一半看到這個人有參與才算掛機
     --   （兩人隊裡一個人的說法不能讓隊友拿不到獎勵；自己那一票不算）
     select count(*) filter (where x.act @> to_jsonb(m.slot::integer)), count(*) into okv, ex from public.raid_members x where x.room = p_room and x.vote = 'win' and x.user_id <> uid;
@@ -12099,7 +12251,7 @@ begin
                where jsonb_typeof(e.value) = 'object' and jsonb_typeof(e.value -> 'clear') = 'number' and (e.value ->> 'clear')::numeric > 0) then
         return jsonb_build_object('ok', true, 'ng', null); -- 存檔裡已經有通關（首次通關紀錄之前的老玩家）
     end if;
-    if (select count(*) from public.runs x where x.user_id = uid and x.ng = 2) >= greatest(coalesce((c ->> 'max')::integer, 3), 0) then return jsonb_build_object('ok', true, 'ng', null); end if;
+    if (select count(*) from public.runs x where x.user_id = uid and x.ng = 2 and x.started_at > now() - interval '3 days') >= greatest(coalesce((c ->> 'max')::integer, 3), 0) then return jsonb_build_object('ok', true, 'ng', null); end if;
     update public.runs set ng = 1 where id = p_run;
     return res;
 end $$;
@@ -12275,6 +12427,8 @@ declare
     n   integer := 0;
     tw  text;
     sq  integer;
+    ids bigint[];
+    tot integer;
 begin
     if to_regclass('net._http_response') is not null then
         execute $q$
@@ -12287,6 +12441,24 @@ begin
     if public._ops_tg() is null or to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is null then return 0; end if;
     -- v1.18.3：安全異常（kind = 'security'，_sec_event）也推播；只推 urgent，每小時最多 6 則（大量帳號同時觸發時不洗版，其餘留在事件中心，下一輪再送）
     sq := greatest(6 - (select count(*) from public.ops_events x where x.kind = 'security' and x.nsent_at > now() - interval '1 hour')::integer, 0);
+    -- P0-19：高嚴重度資產異常（kind = 'asset'，_asset_alert）：同一輪待送的合併成一則（最多列 8 筆），每小時最多 assets.push_h 則（預設 4），超過的下一輪再合併送出
+    --   同時只有一個連線在送（搶不到就留給下一輪），上限對同時觸發也成立
+    if exists (select 1 from public.ops_events x where x.kind = 'asset' and x.notify = 'urgent' and x.nstate in ('pending', 'failed') and x.state <> 'closed') and pg_try_advisory_xact_lock(7742020)
+       and (select count(distinct x.nsent_at) from public.ops_events x where x.kind = 'asset' and x.nsent_at > now() - interval '1 hour')
+       < coalesce((select (gc.v ->> 'push_h')::integer from public.game_config gc where gc.k = 'assets'), 4) then
+        select array_agg(z.id order by z.id), count(*) into ids, tot from (select x.id from public.ops_events x where x.kind = 'asset' and x.notify = 'urgent' and x.state <> 'closed'
+            and (x.nstate = 'pending' or (x.nstate = 'failed' and x.ntries < 8)) order by x.id limit 200 for update skip locked) z;
+        if tot > 0 then
+            select '🚨 OLDLAND 資產異常 ' || tot || ' 筆（高嚴重度）' || string_agg(E'\n・' || to_char(x.last_at at time zone 'Asia/Taipei', 'MM-DD HH24:MI') || ' ' || x.title
+                    || coalesce('｜' || (x.detail ->> 'name'), '') || coalesce('（' || left(x.detail ->> 'uid', 8) || '）', ''), '' order by x.id)
+                    || case when tot > 8 then E'\n…另外 ' || (tot - 8) || ' 筆請看事件中心' else '' end
+                    || E'\n處理：營運管理 → 資產異常。只是異常紀錄，不代表已確認作弊；處分由經營者決定。' into msg
+                from public.ops_events x where x.id = any (ids[1:8]);
+            req := public._ops_tg_send(msg);
+            update public.ops_events set nstate = 'sent', ntries = ntries + 1, nsent_at = now(), nerr = null, nreq = req where id = any (ids);
+            n := n + 1;
+        end if;
+    end if;
     for e in select x.id, x.kind, x.dkey, x.title, x.detail, x.n, x.last_at, x.state from public.ops_events x
              where ((x.kind = 'backup' and x.notify <> 'none') or (x.kind = 'security' and x.notify = 'urgent')) and x.state <> 'closed'
                and (x.nstate = 'pending' or (x.nstate = 'failed' and x.ntries < 8)) order by x.id limit 5 loop
@@ -13012,6 +13184,8 @@ create table if not exists public.hunt_runs (
     closed_at timestamptz
 );
 create index if not exists hunt_runs_open on public.hunt_runs (user_id) where closed_at is null;
+create index if not exists hunt_runs_at on public.hunt_runs (at); -- 保留期清理（_retain_sweep）
+alter table public.hunt_runs add column if not exists kd text; -- free 免費時間｜card 月卡｜unl 全員不限時（P0-09；舊場次 null＝看 free）
 create table if not exists public.mcard_log (
     id      bigint generated always as identity primary key,
     user_id uuid not null references auth.users (id) on delete cascade,
@@ -13081,7 +13255,7 @@ begin
     insert into public.hunt_day (user_id, env, day, used_s, card_s, runs)
         values (h.user_id, h.env, h.day, case when h.free then h.secs else 0 end, case when h.free then 0 else h.secs end, 1)
         on conflict (user_id, env, day) do update set used_s = public.hunt_day.used_s + excluded.used_s, card_s = public.hunt_day.card_s + excluded.card_s, runs = public.hunt_day.runs + 1;
-    perform public._econ(h.user_id, jsonb_build_object('hunt_s|' || case when h.free then 'free' else 'card' end, h.secs, 'hunt_run|' || case when h.free then 'free' else 'card' end, 1));
+    perform public._econ(h.user_id, jsonb_build_object('hunt_s|' || coalesce(h.kd, case when h.free then 'free' else 'card' end), h.secs, 'hunt_run|' || coalesce(h.kd, case when h.free then 'free' else 'card' end), 1));
 end $$;
 -- 把已經結束（結算、被新場次取代、超過 2 小時）卻沒有回報的場次結清：用 _hunt_due 算
 create or replace function public._hunt_close(p_uid uuid) returns void
@@ -13163,8 +13337,8 @@ begin
     if not coalesce((rs ->> 'ok')::boolean, false) then return rs || jsonb_build_object('hunt', v); end if; -- 開場被拒絕：到這裡還沒寫入任何東西
     rid := (rs ->> 'run')::uuid;
     perform public._hunt_close(uid); -- 之前沒回報的場次（剛被這一場取代）在這裡結清
-    insert into public.hunt_runs (run, user_id, env, day, free) values (rid, uid, en, (now() at time zone 'Asia/Taipei')::date, fr) on conflict (run) do nothing;
-    delete from public.hunt_runs where user_id = uid and at < now() - interval '14 days';
+    insert into public.hunt_runs (run, user_id, env, day, free, kd) values (rid, uid, en, (now() at time zone 'Asia/Taipei')::date, fr,
+        case when fr then 'free' when coalesce((v ->> 'unl')::boolean, false) then 'unl' else 'card' end) on conflict (run) do nothing;
     return rs || jsonb_build_object('hunt', public._hunt_view(uid, p.role, en));
 end $$;
 
@@ -13504,7 +13678,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('dungeon', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if public._ops_gate('wb', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
     md := public._wb_mode(env0);
     if not (md = 'all' or (md = 'tester' and p.role in ('tester', 'gm'))) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     -- 最低用戶端版本（'wb'.cv = { prod, beta }）：古龍的戰場協定改版時，舊版頁面不能進入新版伺服器的場次
@@ -13706,6 +13880,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._ops_gate('claim', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if public._ops_stop('wb') then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if; -- P0-17：世界 BOSS 緊急停止中：獎勵保留，恢復後再領
     select data, rev into d, rv from public.saves where user_id = uid for update; -- 固定的上鎖順序：存檔 → 獎勵
     if not found then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', 0); end if;
     select * into e from public.wb_events where id = p_ev and env = env0 and state = 'done';
@@ -13766,7 +13941,7 @@ begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
     if not found or p.banned or p.role not in ('tester', 'gm') or public._raid_env() <> 'beta' then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-    if public._ops_gate('dungeon', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
+    if public._ops_gate('wb', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
     if public._wb_mode('beta') = 'off' then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     perform pg_advisory_xact_lock(7742006);
     if public._wb_cur('beta') is not null then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
@@ -13947,6 +14122,7 @@ begin
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
     if public._ops_gate('claim', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if public._ops_stop('wb') then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if; -- P0-17：世界 BOSS 緊急停止中：獎勵保留，恢復後再領
     if not public._wb_chest_ok(p.role, env0) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     if coalesce(p_rid, '') !~ '^[A-Za-z0-9_-]{8,40}$' then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update; -- 固定的上鎖順序：存檔 → 寶箱
@@ -14152,6 +14328,7 @@ begin
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端
     if public._ops_gate('play', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查（被取代的裝置 → 例外 moved）；緊急維護、停機維護中不復活
+    if public._ops_run_st(p_run) is not null then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if; -- P0-17：這一場的功能已緊急停止（或曾經停止）：不再有新的收穫，已記錄的保留到結算
     rl := public._rv_rule(p.role); ev := rl ->> 'env'; cur := case when ev = 'beta' then 'tdia' else 'dia' end;
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found then return jsonb_build_object('ok', false, 'reason', 'stale'); end if;
@@ -14522,7 +14699,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
+    if public._ops_gate('event', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
     env0 := public._hunt_env(p.role);
     if not public._xmas_on(p.role, env0) or public._xmas_ph(xc) <> 1 then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     select * into a from public.xmas_acct x where x.user_id = uid and x.env = env0 for update;
@@ -14581,7 +14758,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
+    if public._ops_gate('event', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
     env0 := public._hunt_env(p.role);
     if c is null or not public._xmas_on(p.role, env0) or public._xmas_ph(xc) not in (1, 2) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     select t.x into it from jsonb_array_elements(case when jsonb_typeof(xc -> 'shop') = 'array' then xc -> 'shop' else '[]'::jsonb end) t(x) where t.x ->> 'id' = p_id limit 1;
@@ -14936,7 +15113,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
-    if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
+    if public._ops_gate('event', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
     env0 := public._hunt_env(p.role);
     if c is null then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     -- 先鎖存檔、再鎖活動錢包（和兌換、狩獵結算的順序一樣）
@@ -15618,6 +15795,7 @@ declare
 begin
     perform public._pvp_lock(p_env);
     if public._pvp_mode(p_env) = 'off' then return; end if;
+    if public._ops_hit(public._ops_stops(p_env), 'pvp') then return; end if; -- P0-17：緊急停止中不發每週獎勵，恢復後補結算（一週內）
     if exists (select 1 from public.pvp_weeks w where w.env = p_env and w.wk = prev) then return; end if;
     if not exists (select 1 from public.pvp_ladder l where l.env = p_env) then return; end if;
     begin
@@ -15636,7 +15814,7 @@ begin
 end $$;
 -- 清理（排程每 10 分鐘；pvp_state 也偶爾順手做，沒有 pg_cron 的環境照樣運作）：
 --   逾時的戰鬥 → 落敗；回放超過 keep_h 小時（沒有封存的）→ 刪除；全部回放超過 all_mb → 從最舊的刪到低於上限；
---   回放到期後，沒有異常標記的戰鬥清掉操作紀錄與開場條件（勝負、名次、統計留著）；3 天沒驗證到的作廢；30 天前的戰鬥紀錄刪除（有封存回放的留著）。
+--   回放到期後，沒有異常標記的戰鬥清掉操作紀錄與開場條件（勝負、名次、統計留著）；3 天沒驗證到的作廢；戰鬥紀錄（對戰雙方、名次、勝負、統計、異常標記）至少保留 180 天（retain.pvp_days）。
 create or replace function public._pvp_sweep() returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -15656,10 +15834,10 @@ begin
         where b.st in ('done', 'void') and b.done_at < now() - make_interval(hours => kh) and b.flag is null and (b.inp is not null or b.init is not null)
           and not exists (select 1 from public.pvp_replays r where r.battle = b.id and r.keep);
     update public.pvp_battles b set st = 'void', flag = 'stale', done_at = now() where b.st = 'sub' and b.sub_at < now() - interval '3 days';
-    delete from public.pvp_battles b where b.st in ('done', 'void') and coalesce(b.done_at, b.t0) < now() - interval '30 days'
+    delete from public.pvp_battles b where b.st in ('done', 'void') and coalesce(b.done_at, b.t0) < now() - make_interval(days => public._ret_days('pvp_days'))
         and not exists (select 1 from public.pvp_replays r where r.battle = b.id and r.keep);
-    delete from public.pvp_day d where d.day < to_char((now() at time zone 'Asia/Taipei')::date - 7, 'YYYY-MM-DD');
-    delete from public.pvp_wk k where k.wk < public._raid_wk() - 70;
+    delete from public.pvp_day d where d.day < to_char((now() at time zone 'Asia/Taipei')::date - public._ret_days('pvp_days'), 'YYYY-MM-DD');
+    delete from public.pvp_wk k where k.wk < public._raid_wk() - public._ret_days('pvp_days');
     delete from public.pvp_rl r where r.w < now() - interval '1 day';
 end $$;
 create or replace function public._pvp_cron() returns void
@@ -16070,6 +16248,8 @@ begin
     env0 := k.env;
     if p_what = 'ping' then
         return jsonb_build_object('ok', true, 'env', env0, 'now', now());
+    elsif p_what in ('next', 'done') and public._ops_hit(public._ops_stops(env0), 'pvp') then -- P0-17：競技場緊急停止中：不結算，送來的戰鬥留在佇列，恢復後照常驗證
+        return case p_what when 'next' then jsonb_build_object('ok', true, 'jobs', '[]'::jsonb) else jsonb_build_object('ok', false, 'reason', 'stopped') end;
     elsif p_what = 'next' then
         perform public._pvp_timeouts(env0);
         for r in select x.id, x.atk from public.pvp_battles x where x.env = env0 and x.st = 'sub' and x.tries >= 20 for update loop
@@ -16787,7 +16967,357 @@ revoke execute on function public._dia_ref(jsonb), public._dia_log_trg() from pu
 -- @p0-raidsrv-end
 
 -- @p0-retain-begin
--- （retain 開發線）
+-- ── 長期紀錄與分級保存（P0-19，2026-12-28）
+--   長期保存（不刪）：裝備履歷 asset_log（所有品質）、每日玩家統計 play_day／seen_day、每日經濟 econ_daily、鑽石逐筆 dia_log、逐人每日收支 res_day、每日依來源彙總 res_sum。
+--   至少 180 天：場次 runs＋run_arc、自動狩獵場次 hunt_runs、逐場摘要 run_obs、團本 raid_rooms／raid_members、競技場 pvp_battles／pvp_day／pvp_wk。世界 BOSS（wb_*）沒有任何清理。
+--   場次分兩層：runs 只放未結算與近期（hot_days，預設 3 天）的場次，結算完較舊的搬到精簡的 run_arc——開場、結算、補領、狩獵額度等熱路徑的查詢量不會隨保留天數變大。
+--     還沒結算的場次不會因為時間到而消失（戰利品一直可以補領），滿 run_days 才封存（outcome = 'lost'，戰利品內容照樣留著可查）。
+--   清理與搬移只由每小時的排程（_retain_tick）或 GM 的例行整理執行，不在任何玩家的請求裡做；每一輪有筆數上限，同時只有一個在跑。
+-- 設定 game_config 'retain'（工程暫定值，待裁定）：
+--   hot_days 場次留在 runs 的天數｜run_days／obs_days／hunt_days／raid_days／pvp_days 明細保留天數（低於 180 一律當 180）
+--   batch 每一輪每種資料最多處理幾筆｜db_mb 資料庫容量警示門檻（MB，由低到高）
+insert into public.game_config (k, v) values ('retain', '{"hot_days":3,"run_days":180,"obs_days":180,"hunt_days":180,"raid_days":180,"pvp_days":180,"batch":5000,"db_mb":[4096,6144,7372]}'::jsonb) on conflict (k) do nothing;
+create or replace function public._ret_days(p_k text) returns integer
+language sql stable security definer set search_path = '' as $$
+    select greatest(coalesce((select case when jsonb_typeof(g.v -> p_k) = 'number' then (g.v ->> p_k)::numeric::integer end from public.game_config g where g.k = 'retain'), 180), 180)
+$$;
+
+-- 場次封存（結算完的舊場次）。欄位和 runs 同名同義；x＝不常用的欄位（只放有值的）
+create table if not exists public.run_arc (
+    id         uuid primary key,
+    user_id    uuid not null,
+    started_at timestamptz not null,
+    settled_at timestamptz,
+    dungeon    text not null,
+    diff       smallint not null,
+    elites     smallint not null default 0,
+    kings      smallint not null default 0,
+    lords      smallint not null default 0,
+    hunt       boolean not null default false,  -- 自動狩獵的場次
+    play_s     integer,
+    stones     integer not null default 0,
+    cv         integer,
+    env        text,
+    cls        text,
+    outcome    text,
+    tf         text,
+    loot       jsonb,                           -- null＝沒有戰利品
+    x          jsonb                            -- { pv, spins, wheel, pots, pdrop, pgot, ng, rv 復活, sup, stop, lord, tfk, test }
+);
+create index if not exists run_arc_user on public.run_arc (user_id, started_at desc);
+create index if not exists run_arc_at on public.run_arc using brin (started_at);
+alter table public.run_arc enable row level security;
+revoke all on public.run_arc from public, anon, authenticated;
+
+-- 逐人每日收支（金幣、強化石、鑽石）：saves 的這三種資源只要有變動，由觸發器記一筆到 res_log（只新增、不同玩家不會互相等待），每小時合併進 res_day／res_sum 後刪掉。
+--   來源＝玩家呼叫的最外層伺服器函式（和 dia_log 相同），任何現有或未來的函式都不必自己登記；一般副本結算另外分 run_settle:auto（自動狩獵）與 run_settle:manual。
+--   強化石算背包＋暫存箱＋倉庫的總量（在三者之間搬動不算收支）。戰鬥中不增加任何網路請求。
+create table if not exists public.res_log (
+    id      bigint generated always as identity primary key,
+    at      timestamptz not null default now(),
+    user_id uuid not null,
+    env     text not null,
+    src     text not null,
+    g       numeric not null default 0,   -- 金幣增減
+    s       numeric not null default 0,   -- 強化石增減
+    d       numeric not null default 0    -- 鑽石增減
+);
+create index if not exists res_log_user on public.res_log (user_id);
+create table if not exists public.res_day (
+    user_id uuid not null,
+    day     date not null,                -- 台灣日期
+    env     text not null,
+    r       text not null,                -- gold｜stone｜dia
+    src     text not null,
+    vin     numeric not null default 0,   -- 收入合計
+    vout    numeric not null default 0,   -- 支出合計
+    n       integer not null default 0,   -- 筆數
+    primary key (user_id, day, env, r, src)
+);
+create table if not exists public.res_sum (
+    day     date not null,
+    env     text not null,
+    role    text not null,
+    r       text not null,
+    src     text not null,
+    vin     numeric not null default 0,
+    vout    numeric not null default 0,
+    n       bigint not null default 0,
+    primary key (day, env, role, r, src)
+);
+-- 每日一列：資料庫大小、主要資料表大小、這一天搬移與清理的筆數
+create table if not exists public.retain_log (
+    day date primary key,
+    at  timestamptz not null default now(),
+    mb  numeric not null,
+    v   jsonb not null default '{}'::jsonb
+);
+alter table public.res_log enable row level security; alter table public.res_day enable row level security;
+alter table public.res_sum enable row level security; alter table public.retain_log enable row level security;
+revoke all on public.res_log, public.res_day, public.res_sum, public.retain_log from public, anon, authenticated;
+
+create or replace function public._stone_n(p_d jsonb) returns numeric
+language sql immutable set search_path = '' as $$
+    select coalesce(sum(greatest(coalesce(case when jsonb_typeof(t.x -> 'n') = 'number' then (t.x ->> 'n')::numeric end, 1), 1)), 0) from public._inv_all(p_d) t(x) where t.x ->> 'k' = 'stone'
+$$;
+create or replace function public._res_log_trg() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+    o   jsonb := case when tg_op = 'UPDATE' then old.data else '{}'::jsonb end;
+    g   numeric := 0;
+    st  numeric := 0;
+    di  numeric := 0;
+    ctx text;
+    fs  text[];
+    src text;
+begin
+    begin
+        if (new.data -> 'gold') is distinct from (o -> 'gold') then
+            g := case when jsonb_typeof(new.data -> 'gold') = 'number' then (new.data ->> 'gold')::numeric else 0 end - case when jsonb_typeof(o -> 'gold') = 'number' then (o ->> 'gold')::numeric else 0 end;
+        end if;
+        if (new.data -> 'dia') is distinct from (o -> 'dia') then
+            di := case when jsonb_typeof(new.data -> 'dia') = 'number' then (new.data ->> 'dia')::numeric else 0 end - case when jsonb_typeof(o -> 'dia') = 'number' then (o ->> 'dia')::numeric else 0 end;
+        end if;
+        if (new.data -> 'bag') is distinct from (o -> 'bag') or (new.data -> 'box') is distinct from (o -> 'box') or (new.data -> 'wh') is distinct from (o -> 'wh') then
+            st := public._stone_n(new.data) - public._stone_n(o);
+        end if;
+        if g = 0 and st = 0 and di = 0 then return null; end if;
+        get diagnostics ctx = pg_context;
+        select coalesce(array_agg(t.m[1] order by t.o), '{}') into fs from regexp_matches(ctx, 'function (?:public\.)?"?([a-z_0-9]+)"?\(', 'g') with ordinality t(m, o) where t.m[1] <> '_res_log_trg';
+        src := coalesce(fs[cardinality(fs)], 'sql');
+        if src = 'run_settle' then src := src || ':' || coalesce(nullif(current_setting('ol.res_tag', true), ''), 'manual'); end if;
+        insert into public.res_log (user_id, env, src, g, s, d) values (new.user_id, coalesce(public._client() ->> 'ch', 'prod'), src, g, st, di);
+    exception when others then null; -- 統計寫入失敗不影響玩家的操作
+    end;
+    return null;
+end $$;
+drop trigger if exists saves_res_log_i on public.saves;
+drop trigger if exists saves_res_log_u on public.saves;
+create trigger saves_res_log_i after insert on public.saves for each row execute function public._res_log_trg();
+create trigger saves_res_log_u after update of data on public.saves for each row execute function public._res_log_trg();
+
+-- 把 res_log 合併進 res_day（逐人）與 res_sum（全服依來源；身分用合併當下的）。同一筆只會合併一次：刪除與寫入在同一個指令裡
+create or replace function public._res_roll(p_max integer default 50000) returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare n integer;
+begin
+    with d as (delete from public.res_log l where l.id in (select x.id from public.res_log x order by x.id limit greatest(coalesce(p_max, 50000), 1) for update skip locked) returning l.*),
+    t as (select (d.at at time zone 'Asia/Taipei')::date as day, d.user_id, d.env, d.src, z.r, sum(greatest(z.v, 0)) as vin, sum(greatest(-z.v, 0)) as vout, count(*) as n
+          from d cross join lateral (values ('gold', d.g), ('stone', d.s), ('dia', d.d)) z(r, v) where z.v <> 0 group by 1, 2, 3, 4, 5),
+    a as (insert into public.res_day as x (user_id, day, env, r, src, vin, vout, n) select t.user_id, t.day, t.env, t.r, t.src, t.vin, t.vout, t.n from t
+          on conflict (user_id, day, env, r, src) do update set vin = x.vin + excluded.vin, vout = x.vout + excluded.vout, n = x.n + excluded.n returning 1),
+    b as (insert into public.res_sum as x (day, env, role, r, src, vin, vout, n)
+          select t.day, t.env, coalesce(p.role, 'player'), t.r, t.src, sum(t.vin), sum(t.vout), sum(t.n) from t left join public.profiles p on p.id = t.user_id group by 1, 2, 3, 4, 5
+          on conflict (day, env, role, r, src) do update set vin = x.vin + excluded.vin, vout = x.vout + excluded.vout, n = x.n + excluded.n returning 1)
+    select (select count(*) from d) into n;
+    return n;
+end $$;
+
+-- 一位玩家最近的場次（近期＋封存），新的在前
+create or replace function public._runs_of(p_uid uuid, p_n integer)
+returns table (id uuid, dungeon text, diff smallint, cls text, started_at timestamptz, settled_at timestamptz, outcome text, play_s integer, lords integer, elites integer, loot jsonb)
+language sql stable security definer set search_path = '' as $$
+    select z.* from (
+        (select r.id, r.dungeon, r.diff, r.cls, r.started_at, r.settled_at, r.outcome, r.play_s, r.lords, r.elites, r.loot from public.runs r where r.user_id = p_uid order by r.started_at desc limit p_n)
+        union all
+        (select a.id, a.dungeon, a.diff, a.cls, a.started_at, a.settled_at, a.outcome, a.play_s, a.lords::integer, a.elites::integer, coalesce(a.loot, '[]'::jsonb) from public.run_arc a where a.user_id = p_uid order by a.started_at desc limit p_n)) z
+    order by z.started_at desc limit p_n
+$$;
+
+-- 分級保存：搬移與清理一輪。回傳各種資料處理了幾筆；別的連線正在執行時回傳 { busy: true }
+create or replace function public._retain_sweep(p_max integer default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    c   jsonb := coalesce((select g.v from public.game_config g where g.k = 'retain'), '{}'::jsonb);
+    m   integer := least(greatest(coalesce(p_max, (c ->> 'batch')::integer, 5000), 1), 200000);
+    hot interval := make_interval(days => least(greatest(coalesce((c ->> 'hot_days')::integer, 3), 3), 30));
+    old timestamptz := now() - make_interval(days => public._ret_days('run_days'));
+    h   record;
+    n1 integer; n2 integer; n3 integer; n4 integer; n5 integer; n6 integer;
+begin
+    if not pg_try_advisory_xact_lock(7742019) then return jsonb_build_object('busy', true); end if;
+    -- 要封存的場次如果還有沒結清的狩獵時間，先照伺服器的紀錄結清（結清要看 runs）
+    for h in select hr.run, hr.user_id, hr.env, hr.at from public.hunt_runs hr join public.runs r on r.id = hr.run
+             where hr.closed_at is null and (r.settled_at < now() - hot or r.started_at < old) limit m loop
+        perform public._hunt_charge(h.run, public._hunt_due(h.user_id, h.env, h.at, h.run));
+    end loop;
+    with k1 as (select x.id from public.runs x where x.settled_at < now() - hot order by x.settled_at limit m for update skip locked),
+    k2 as (select x.id from public.runs x where x.settled_at is null and x.started_at < old order by x.started_at limit m for update skip locked),
+    d as (delete from public.runs r where r.id in (select k1.id from k1 union all select k2.id from k2) returning r.*)
+    insert into public.run_arc (id, user_id, started_at, settled_at, dungeon, diff, elites, kings, lords, hunt, play_s, stones, cv, env, cls, outcome, tf, loot, x)
+        select d.id, d.user_id, d.started_at, d.settled_at, d.dungeon, d.diff, least(d.elites, 32767), least(d.kings, 32767), least(d.lords, 32767),
+               exists (select 1 from public.hunt_runs hr where hr.run = d.id), d.play_s, d.stones, d.cv, d.env, d.cls, case when d.settled_at is null then 'lost' else d.outcome end, d.tf,
+               case when d.loot <> '[]'::jsonb then d.loot end,
+               nullif(jsonb_strip_nulls(jsonb_build_object('pv', nullif(d.pv, 0), 'spins', nullif(d.spins, 0), 'wheel', d.wheel, 'pots', d.pots, 'pdrop', d.pdrop, 'pgot', d.pgot, 'ng', nullif(d.ng, 0), 'rv', nullif(d.revives, 0),
+                   'sup', d.sup, 'stop', d.stop_at, 'lord', d.lord_at, 'tfk', d.tfk, 'test', case when d.is_test then true end)), '{}'::jsonb)
+        from d on conflict (id) do nothing;
+    get diagnostics n1 = row_count;
+    delete from public.run_arc a where a.id in (select x.id from public.run_arc x where x.started_at < old and coalesce(x.settled_at, x.started_at) < old limit m);
+    get diagnostics n2 = row_count;
+    delete from public.run_obs o where o.run in (select x.run from public.run_obs x where x.at < now() - make_interval(days => public._ret_days('obs_days')) order by x.at limit m);
+    get diagnostics n3 = row_count;
+    delete from public.hunt_runs t where t.run in (select x.run from public.hunt_runs x where x.at < now() - make_interval(days => public._ret_days('hunt_days')) and x.closed_at is not null order by x.at limit m);
+    get diagnostics n4 = row_count;
+    delete from public.raid_rooms t where t.id in (select x.id from public.raid_rooms x where x.created_at < now() - make_interval(days => public._ret_days('raid_days')) order by x.created_at limit m); -- 隊員紀錄跟著刪（外鍵 cascade）
+    get diagnostics n5 = row_count;
+    delete from public.raid_invites t where t.created_at < now() - interval '14 days'; -- 邀請只是通知，不是戰鬥紀錄
+    get diagnostics n6 = row_count;
+    return jsonb_build_object('arc', n1, 'arc_del', n2, 'obs_del', n3, 'hunt_del', n4, 'raid_del', n5, 'inv_del', n6);
+end $$;
+
+-- 資料庫容量：記一份每日大小；達到門檻就進事件中心（每個門檻一筆，7 天內不重複提醒），附上最大的資料表與最近的成長速度
+create or replace function public._db_watch(p_done jsonb default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    c    jsonb := coalesce((select g.v from public.game_config g where g.k = 'retain'), '{}'::jsonb);
+    sz   numeric := round(pg_database_size(current_database()) / 1048576.0, 1);
+    d0   date := (now() at time zone 'Asia/Taipei')::date;
+    tb   jsonb;
+    lv   integer := 0;
+    th   numeric := 0;
+    nx   numeric;
+    gr   numeric;
+    r    record;
+    dk   text;
+begin
+    select jsonb_object_agg(z.t, z.m) into tb from (select k.relname as t, round(pg_total_relation_size(k.oid) / 1048576.0, 1) as m from pg_catalog.pg_class k join pg_catalog.pg_namespace n on n.oid = k.relnamespace
+        where n.nspname = 'public' and k.relkind = 'r' order by pg_total_relation_size(k.oid) desc limit 15) z;
+    insert into public.retain_log as l (day, mb, v) values (d0, sz, jsonb_build_object('tb', tb, 'done', coalesce(p_done, '{}'::jsonb)))
+        on conflict (day) do update set at = now(), mb = excluded.mb, v = jsonb_build_object('tb', tb, 'done', coalesce((select jsonb_object_agg(e.k, e.s) from (select u.k, sum(u.n) as s from (
+            select q.key as k, (q.value #>> '{}')::numeric as n from jsonb_each(coalesce(l.v -> 'done', '{}'::jsonb)) q where jsonb_typeof(q.value) = 'number'
+            union all select q.key, (q.value #>> '{}')::numeric from jsonb_each(coalesce(p_done, '{}'::jsonb)) q where jsonb_typeof(q.value) = 'number') u group by 1) e), '{}'::jsonb));
+    select (sz - l.mb) / (d0 - l.day) into gr from public.retain_log l where l.day between d0 - 14 and d0 - 1 order by l.day limit 1; -- 每天平均成長 MB
+    for r in select (t.x #>> '{}')::numeric as v, t.i::integer as i from jsonb_array_elements(case when jsonb_typeof(c -> 'db_mb') = 'array' then c -> 'db_mb' else '[]'::jsonb end) with ordinality t(x, i) where jsonb_typeof(t.x) = 'number' order by 1 loop
+        if sz >= r.v then lv := r.i; th := r.v; elsif nx is null then nx := r.v; end if;
+    end loop;
+    if lv > 0 then
+        dk := 'db_cap:' || th;
+        if not exists (select 1 from public.ops_events e where e.dkey = dk and e.last_at > now() - interval '7 days') then
+            perform public._event('capacity', least(1 + lv, 4), '資料庫容量達到 ' || th || ' MB（目前 ' || sz || ' MB）',
+                jsonb_build_object('mb', sz, 'th', th, 'next', nx, 'grow', round(gr, 1), 'days', case when gr > 0 and nx is not null then ceil((nx - sz) / gr) end, 'tables', tb), dk, 'digest', 'all', 'system');
+        end if;
+    end if;
+    return jsonb_build_object('mb', sz, 'lv', lv, 'grow', round(gr, 1));
+end $$;
+
+-- ── 高嚴重度資產異常 → 事件中心＋營運警報（Telegram，_ops_notify_push）
+--   合併：同一個帳號・同一種異常・同一天只有一筆；推播時同一輪的多筆合併成一則，每小時有則數上限。測試帳號與 GM 只進事件中心、不推播。沒有異常就沒有任何推播。
+create or replace function public._asset_alert(p_uid uuid, p_kind text, p_detail jsonb) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    rl text := (select p.role from public.profiles p where p.id = p_uid);
+    nt text := case when rl in ('tester', 'gm') then 'digest' else 'urgent' end;
+    ch text := coalesce(public._client() ->> 'ch', 'prod');
+begin
+    perform public._event('asset', 3, '資產異常：' || coalesce('{"dup_uid":"裝備識別碼重複","locked_q":"持有尚未開放的品質","enh_bad":"強化等級不合理","dia_mismatch":"鑽石與取得紀錄不符","dia_src":"存檔帶入鑽石","save_fix":"存檔異常（已還原成雲端版本）"}'::jsonb ->> p_kind, p_kind),
+        jsonb_build_object('type', p_kind, 'uid', p_uid, 'name', (select p.name from public.profiles p where p.id = p_uid), 'role', coalesce(rl, '?'), 'ch', ch, 'detail', case when length(coalesce(p_detail, 'null'::jsonb)::text) <= 1500 then p_detail end),
+        'asset:' || p_kind || ':' || coalesce(p_uid::text, '-') || ':' || to_char(now() at time zone 'Asia/Taipei', 'YYYYMMDD'), nt, case when ch = 'beta' then 'beta' else 'prod' end, 'system');
+    if nt = 'urgent' then perform public._ops_notify_push(); end if;
+end $$;
+-- 每小時的自動檢查：只處理高嚴重度、而且還沒有紀錄的項目（已經有紀錄的不重複累加，GM 標記過的也不再提醒）
+create or replace function public._asset_watch() returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare r record; n integer := 0;
+begin
+    for r in select * from public._asset_check() a where a.sev >= 3 and not exists (select 1 from public.asset_flags f where f.user_id is not distinct from a.user_id and f.kind = a.kind and f.dkey = a.dkey) loop
+        perform public._flag(r.user_id, r.kind, r.sev, r.dkey, r.detail); n := n + 1;
+    end loop;
+    return n;
+end $$;
+
+-- 每小時排程的入口：各步驟互相獨立，一個失敗不影響其他；失敗進事件中心
+create or replace function public._retain_tick() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare res jsonb := '{}'::jsonb; er jsonb := '{}'::jsonb; sw jsonb;
+begin
+    begin res := res || jsonb_build_object('roll', public._res_roll()); exception when others then er := er || jsonb_build_object('roll', left(sqlerrm, 200)); end;
+    begin sw := public._retain_sweep(); res := res || jsonb_build_object('sweep', sw); exception when others then er := er || jsonb_build_object('sweep', left(sqlerrm, 200)); end;
+    begin res := res || jsonb_build_object('asset', public._asset_watch()); exception when others then er := er || jsonb_build_object('asset', left(sqlerrm, 200)); end;
+    begin res := res || jsonb_build_object('db', public._db_watch(coalesce(sw, '{}'::jsonb) || jsonb_build_object('roll', res -> 'roll'))); exception when others then er := er || jsonb_build_object('db', left(sqlerrm, 200)); end;
+    begin perform public._ops_notify_push(); exception when others then er := er || jsonb_build_object('push', left(sqlerrm, 200)); end; -- 上一輪超過則數上限的在這裡送
+    if er <> '{}'::jsonb then
+        begin perform public._event('incident', 3, '紀錄保存的每小時工作失敗', er, 'retain:err', 'digest', 'all', 'system'); exception when others then null; end;
+        res := res || jsonb_build_object('err', er);
+    end if;
+    return res;
+end $$;
+
+-- ── GM 查詢（唯讀）
+-- 來源（伺服器函式）的中文名稱；沒列到的新函式直接顯示代碼
+create or replace function public._src_names() returns jsonb
+language sql immutable set search_path = '' as $$ select '{"run_settle":"副本結算","run_settle:auto":"副本結算（自動狩獵）","run_settle:manual":"副本結算（手動）","run_claim":"斷線補領","run_respin":"討伐寶箱再轉","run_revive":"死亡復活","raid_end":"團本獎勵","raid_soul":"團本招魂幡",
+"mail_claim":"信件領取","shop_buy":"商店購買","shop_sell":"賣給商人","enhance_item":"強化","enhance_bless":"祝福強化","bless_craft":"祝福強化石合成","stall_open":"擺攤租金","stall_buy":"擺攤購買","stall_close":"收攤","quest_claim":"任務獎勵","nbpack_claim":"新手階段禮包",
+"soul_summon":"招魂","soul_op":"招魂","soul_fuse":"魂魄融合","tf_buy":"購買招魂幡","tf_run_start":"帶魂魄出征","mcard_daily":"月卡每日鑽石","mcard_use":"使用月卡","dye_buy":"染色","dye_apply":"染色","wb_claim":"世界 BOSS 獎勵","wb_chest_open":"血月寶箱","xmas_buy":"活動兌換","xmas_rbox_open":"活動開箱",
+"wh_move":"倉庫存取","use_jobreset":"回溯沙漏","tester_supply":"測試補給","save_put":"用戶端存檔（金幣袋、技能重置等）","gm_recall_exec":"營運回收","sql":"後台直接修改"}'::jsonb $$;
+-- 鑽石逐筆紀錄：依玩家、來源、日期（台灣日期，含頭尾，最多 366 天）。p_before＝上一頁最後一筆的 id
+--   回傳 { rows: [{ id, at, user, name, role, env, src, fns, d, b, a, ref }], sum: [{ src, n, vin, vout }]（同樣條件的合計，只在第一頁算）, srcs: 出現過的來源, names }
+create or replace function public.gm_dia_log(p_user uuid default null, p_src text default null, p_from date default null, p_to date default null, p_limit integer default 50, p_before bigint default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    d1 date := coalesce(p_to, (now() at time zone 'Asia/Taipei')::date);
+    d0 date := greatest(coalesce(p_from, d1 - 6), d1 - 366);
+    t0 timestamptz := d0::timestamp at time zone 'Asia/Taipei';
+    t1 timestamptz := (d1 + 1)::timestamp at time zone 'Asia/Taipei';
+    sr text := nullif(btrim(coalesce(p_src, '')), '');
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    return jsonb_build_object('from', d0, 'to', d1, 'names', public._src_names(),
+        'rows', coalesce((select jsonb_agg(to_jsonb(z) order by z.id desc) from (
+            select l.id, l.at, l.user_id as "user", p.name, p.role, l.env, l.src, l.fns, l.d, l.b, l.a, l.ref from public.dia_log l left join public.profiles p on p.id = l.user_id
+            where l.at >= t0 and l.at < t1 and (p_user is null or l.user_id = p_user) and (sr is null or l.src = sr) and (p_before is null or l.id < p_before)
+            order by l.id desc limit least(greatest(coalesce(p_limit, 50), 1), 200)) z), '[]'::jsonb),
+        'sum', case when p_before is null then coalesce((select jsonb_agg(to_jsonb(z) order by z.vin + z.vout desc) from (
+            select l.src, count(*) as n, sum(greatest(l.d, 0)) as vin, sum(greatest(-l.d, 0)) as vout from public.dia_log l
+            where l.at >= t0 and l.at < t1 and (p_user is null or l.user_id = p_user) and (sr is null or l.src = sr) group by 1) z), '[]'::jsonb) end,
+        'srcs', case when p_before is null then coalesce((select jsonb_agg(distinct x.src) from public.res_sum x where x.r = 'dia' and x.day >= d0 - 90), '[]'::jsonb) end);
+end $$;
+-- 每日收支（還沒合併的也算進去）。p_user 有值＝這位玩家；null＝全服依來源彙總。p_r＝gold｜stone｜dia（null＝全部）
+--   回傳 { rows: [[day, env, role, r, src, vin, vout, n], …], names }
+create or replace function public.gm_res(p_user uuid default null, p_days integer default 7, p_r text default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    d0 date := (now() at time zone 'Asia/Taipei')::date - least(greatest(coalesce(p_days, 7), 1), 366) + 1;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    return jsonb_build_object('names', public._src_names(), 'rows', coalesce((select jsonb_agg(jsonb_build_array(z.day, z.env, z.role, z.r, z.src, z.vin, z.vout, z.n) order by z.day desc, z.r, z.vin + z.vout desc, z.src) from (
+        select y.day, y.env, y.role, y.r, y.src, sum(y.vin) as vin, sum(y.vout) as vout, sum(y.n) as n from (
+            select x.day, x.env, x.role, x.r, x.src, x.vin, x.vout, x.n from public.res_sum x where p_user is null and x.day >= d0
+            union all select x.day, x.env, null, x.r, x.src, x.vin, x.vout, x.n from public.res_day x where p_user is not null and x.user_id = p_user and x.day >= d0
+            union all select (l.at at time zone 'Asia/Taipei')::date, l.env, case when p_user is null then coalesce(p.role, 'player') end, v.r, l.src, greatest(v.v, 0), greatest(-v.v, 0), 1
+                from public.res_log l left join public.profiles p on p.id = l.user_id cross join lateral (values ('gold', l.g), ('stone', l.s), ('dia', l.d)) v(r, v)
+                where v.v <> 0 and (p_user is null or l.user_id = p_user) and l.at >= d0::timestamp at time zone 'Asia/Taipei') y
+        where p_r is null or y.r = p_r group by 1, 2, 3, 4, 5) z), '[]'::jsonb));
+end $$;
+-- 紀錄保存與容量：設定、各資料表最舊的紀錄與大小、最近 30 天的資料庫大小、排程最後一次執行
+-- 最舊日期逐一玩家走索引找（不掃整張封存表）；筆數是資料庫的估計值
+create or replace function public.gm_retain() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    return jsonb_build_object('now', now(), 'cfg', (select g.v from public.game_config g where g.k = 'retain'), 'mb', round(pg_database_size(current_database()) / 1048576.0, 1),
+        'tables', (select jsonb_agg(jsonb_build_object('t', z.t, 'mb', round(pg_total_relation_size(('public.' || z.t)::regclass) / 1048576.0, 1), 'n', (select k.reltuples::bigint from pg_catalog.pg_class k where k.oid = ('public.' || z.t)::regclass), 'old', z.o, 'keep', z.kp) order by z.i) from (values
+            (1, 'runs', (select min(x.started_at) from public.runs x), null::integer), (2, 'run_arc', (select min(o.t) from public.profiles p cross join lateral (select x.started_at as t from public.run_arc x where x.user_id = p.id order by x.started_at limit 1) o), public._ret_days('run_days')),
+            (3, 'run_obs', (select min(x.at) from public.run_obs x), public._ret_days('obs_days')), (4, 'hunt_runs', (select min(x.at) from public.hunt_runs x), public._ret_days('hunt_days')),
+            (5, 'raid_rooms', (select min(x.created_at) from public.raid_rooms x), public._ret_days('raid_days')), (6, 'pvp_battles', (select min(x.t0) from public.pvp_battles x), public._ret_days('pvp_days')),
+            (7, 'wb_joins', (select min(x.t0) from public.wb_events x), 0), (8, 'asset_log', (select x.at from public.asset_log x order by x.id limit 1), 0), (9, 'dia_log', (select x.at from public.dia_log x order by x.id limit 1), 0),
+            (10, 'play_day', (select min(x.day)::timestamptz from public.play_day x), 0), (11, 'econ_daily', (select min(x.day)::timestamptz from public.econ_daily x), 0), (12, 'res_day', (select min(x.day)::timestamptz from public.res_sum x), 0)) z(i, t, o, kp)),
+        'days', coalesce((select jsonb_agg(jsonb_build_object('day', l.day, 'mb', l.mb, 'done', l.v -> 'done') order by l.day desc) from (select * from public.retain_log x order by x.day desc limit 30) l), '[]'::jsonb),
+        'last', (select max(l.at) from public.retain_log l));
+end $$;
+
+revoke execute on function public._ret_days(text), public._stone_n(jsonb), public._res_log_trg(), public._res_roll(integer), public._runs_of(uuid, integer), public._retain_sweep(integer), public._db_watch(jsonb),
+    public._asset_alert(uuid, text, jsonb), public._asset_watch(), public._retain_tick(), public._src_names(),
+    public.gm_dia_log(uuid, text, date, date, integer, bigint), public.gm_res(uuid, integer, text), public.gm_retain() from public, anon, authenticated;
+grant execute on function public.gm_dia_log(uuid, text, date, date, integer, bigint), public.gm_res(uuid, integer, text), public.gm_retain() to authenticated;
+
+-- 每小時一次（pg_cron；沒有 pg_cron 的環境略過）。同名排程會覆蓋。
+do $c$
+begin
+    if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+        create extension if not exists pg_cron;
+        perform cron.schedule('retain-tick', '37 * * * *', 'select public._retain_tick()');
+    end if;
+end $c$;
 -- @p0-retain-end
 
 -- @p0-cbtrw-begin

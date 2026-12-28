@@ -12210,7 +12210,7 @@ function lootDrop(e) {
     if (!R.srv) return local()
     R.wait = (R.wait | 0) + 1 // 還沒回來的掉落請求（背景補算戰鬥時會先等它，戰利品才會落在正確的時間）
     R.q = R.q.then(() => runEnsure(R)).then(() => (R.srv ? (R.id ? OLA.rpc('run_drop', potArg({ p_run: R.id, p_src: src })) : null) : (local(), null)))
-        .then((r) => { if (r && r.ok) { land(r); if (r.lg && !R.lg) lgTake() } }).catch((err) => { if (noRunFn(err)) { LOOT_LOCAL = true; R.srv = false; local() } else console.warn('run_drop', err) }).finally(() => { R.wait-- })
+        .then((r) => { if (r && r.ok) { land(r); if (r.lg && !R.lg) lgTake() } else if (r && r.stop) opsRunEnd(R) }).catch((err) => { if (noRunFn(err)) { LOOT_LOCAL = true; R.srv = false; local() } else console.warn('run_drop', err) }).finally(() => { R.wait-- })
 }
 // 討伐寶箱的盤面與結果（伺服器在終局王倒下時產生並擲好；訪客在本機）。盤面一到，開著的寶箱視窗就畫出來
 function boardSet(R, r) {
@@ -12441,6 +12441,7 @@ $('#over').addEventListener('pointerdown', (e) => { if (OVR.tm && !e.target.clos
 $('#over').addEventListener('wheel', () => { if (OVR.tm) overStop() }, { passive: true })
 const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
+function pendAdd(args) { const q = readJSON(PEND_KEY()) || {}; q.list = (Array.isArray(q.list) ? q.list : []).filter((a) => a && a.p_run !== args.p_run).concat([args]).slice(-8); localStorage.setItem(PEND_KEY(), JSON.stringify(q)) } // 補結算佇列（同一場只留最新的一筆）
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
 function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear, p_end: won ? 'win' : RS.firing ? 'restart' : G.quit ? 'retreat' : 'dead' }; try { const o = sgoOut(); if (o) a.p_sg = o } catch (_) { } return potArg(a, false) } // potArg(a, false)：結算不帶 p_pr（run_settle 沒有這個參數，帶了會整個被拒成「找不到函式」→ v1.19.3 誤改成本機結算；結算本身就有 p_t／p_gold／p_kills） // p_end：結束方式（2026-12-08 起記錄，營運統計用；不影響結算內容） // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
 // 本機結算（訪客，或伺服器還沒有 run_* 函式）：把戰利品放進背包／暫存箱，放不下的折成金幣
@@ -12495,10 +12496,11 @@ function settle(won) {
         console.warn('settle', e)
         if (G !== g) return
         if (noRunFn(e)) { LOOT_LOCAL = true; R.srv = false; jobGain(); jobShow(g, null); g.loot = known; save.gold += args.p_gold; const r2 = settleLocal(); persist(); el.innerHTML = lootHtml(g.lootDone, r2.sold ? `放不下的已折成 ◉ ${r2.sold}` : ''); return }
-        if (R.id && !e.reason) { const q = readJSON(PEND_KEY()) || {}; q.list = (Array.isArray(q.list) ? q.list : []).concat([args]).slice(-8); localStorage.setItem(PEND_KEY(), JSON.stringify(q)) }
+        const held = e.reason === 'ops' // P0-17：功能緊急停止或維護中，伺服器先不結算——這場的收穫留著，恢復後自動補發
+        if (R.id && (!e.reason || held)) pendAdd(args)
         if (e.reason || R.id) ckClear(ckid) // 已排進補結算佇列（或被伺服器拒絕）：檢查點不用再留
-        g.jobSet = true; const jb = document.querySelector('#overStats .jobbox'); if (jb && jobOn()) jb.innerHTML = e.reason ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>連線後自動發放</b></div>'
-        el.innerHTML = lootHtml(known, e.reason === 'locked' ? (R.rs ? '伺服器重啟前已暫停出征：這場沒有戰利品' : '這個難度在伺服器上還沒解鎖：這場沒有戰利品') : e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
+        g.jobSet = true; const jb = document.querySelector('#overStats .jobbox'); if (jb && jobOn()) jb.innerHTML = held ? '<div class="jobrow"><span>JOB 經驗</span><b>恢復後自動發放</b></div>' : e.reason ? '' : '<div class="jobrow"><span>JOB 經驗</span><b>連線後自動發放</b></div>'
+        el.innerHTML = lootHtml(known, e.reason === 'locked' ? (R.rs ? '伺服器重啟前已暫停出征：這場沒有戰利品' : '這個難度在伺服器上還沒解鎖：這場沒有戰利品') : held ? '⛔ 這項功能暫停中：停止前取得的戰利品與金幣已保留，恢復後會自動發放' : e.reason ? '結算被伺服器拒絕（' + e.reason + '）' : '目前連不上伺服器：戰利品與金幣已保留，連線後會自動發放')
     }).finally(() => { SETTLE.busy = false; if (G === g) { btns(true); if (HUNT) HUNT.runDone(false, null) } }) // 結算失敗時也通知自動狩獵（成功時上面已經通知過，這裡不會重複）
 }
 // 伺服器結算回來的 JOB 經驗（sum.job = { cls, xp, lv0, lv1 }）顯示在結算畫面
@@ -12573,11 +12575,12 @@ async function ckRecover(srvOk) {
     }
     if (!srvOk) return // 帳號還沒和伺服器同步好：下次再補
     ckRecords(ck); persist()
+    const ca = { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}), ...(ck.pgot ? { p_pgot: ck.pgot } : {}), ...(ck.hz ? { p_sg: { v: 1, rc: Math.max(0, Math.round((Date.now() - ck.at) / 1000)), hz: ck.hz } } : {}) } // rc：網頁中斷後隔幾秒才補結算（自動狩獵的場次才帶，T-K04）
     try {
-        const r = await settleSrv(ck.won, { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}), ...(ck.pgot ? { p_pgot: ck.pgot } : {}), ...(ck.hz ? { p_sg: { v: 1, rc: Math.max(0, Math.round((Date.now() - ck.at) / 1000)), hz: ck.hz } } : {}) }) // rc：網頁中斷後隔幾秒才補結算（自動狩獵的場次才帶，T-K04）
+        const r = await settleSrv(ck.won, ca)
         localStorage.removeItem(k)
         if (r.ok) { const s2 = r.sum || {}, gg = (s2.gold | 0) + (s2.clear | 0) + (s2.first | 0), ni = (s2.items || []).length; if (gg || ni) acctNote(`🛡 上一場中斷的戰鬥已補結算：◉ +${gg.toLocaleString()}${ni ? `、戰利品 ${ni} 件` : ''}`, 8000); refreshMenu(); if (state === 'town') renderGear() }
-    } catch (e) { if (e.reason) localStorage.removeItem(k); else throw e } // 伺服器拒絕（停權等）就放棄；連不上下次再試
+    } catch (e) { if (e.reason === 'ops') pendAdd({ ...ca, p_won: ck.won }); if (e.reason) localStorage.removeItem(k); else throw e } // 功能停止中：移到補結算佇列，恢復後再送（P0-17）；伺服器拒絕（停權等）就放棄；連不上下次再試
 }
 // 補結算：上次沒送出的結算，以及伺服器上還沒領的戰利品（例如王倒下後直接關掉網頁）
 async function runRecover() {
@@ -12588,8 +12591,9 @@ async function runRecover() {
         await ckRecover(true)
         const q = readJSON(PEND_KEY()), list = (q && Array.isArray(q.list) && q.list) || []
         let got = 0, mailed = 0
-        for (const a of list) { try { delete a.p_pr; const r = await settleSrv(a.p_won, a); if (r.ok) { got += ((r.sum || {}).items || []).length + 1; if (r.sum && r.sum.mail) mailed++ } } catch (e) { if (!e.reason && e.message !== 'stale') throw e } }
-        localStorage.removeItem(PEND_KEY())
+        const keep = [] // P0-17：所屬功能還在停止中的，留到恢復後再送
+        for (const a of list) { try { delete a.p_pr; const r = await settleSrv(a.p_won, a); if (r.ok) { got += ((r.sum || {}).items || []).length + 1; if (r.sum && r.sum.mail) mailed++ } } catch (e) { if (e.reason === 'ops') keep.push(a); else if (!e.reason && e.message !== 'stale') throw e } }
+        if (keep.length) localStorage.setItem(PEND_KEY(), JSON.stringify({ ...q, list: keep })); else localStorage.removeItem(PEND_KEY())
         for (let i = 0; i < 50 && (ACCT.dirty || ACCT.busy); i++) { if (!ACCT.busy && (!i || !ACCT.fails)) cloudPush(); else if (!ACCT.busy) break; await fgWait(200) } // 上傳失敗就不再每 0.2 秒重送（T-W02），交給存檔本身的退避重試
         // T-A24：等存檔的這段時間玩家已經出征（RUN_GEN 變了）就這次不補領，否則會連新場次一起結束；回城時再補
         if (!ACCT.dirty && gen === RUN_GEN && (state === 'town' || state === 'menu')) { const r = await (CLAIM = OLA.rpc('run_claim', { p_rev: ACCT.rev })).finally(() => { CLAIM = null }); if (r && r.ok && r.n) { ACCT.rev = r.rev; useSave(saveKey, r.data); putMeta(); got += r.n; mailed += r.mailed | 0 } }
@@ -16950,7 +16954,7 @@ function gameOver() {
     show('#pause', false); show('#chest', false); show('#levelup', false)
     jobGain(); if (!G.gearOn) bankStones(); $('#overStats').innerHTML = statsHtml(); if (G.gearOn && !G.ghost) settle(false); bankRun()
     show('#btnEndless', false); show('#over', true); playBgm('menu'); Q.emit('run:end', false)
-    overAuto(G.quit ? 3 : 6) // 撤退：結算完成就回城；倒下：多留一點時間看戰利品
+    overAuto(G.run && G.run.opsEnd ? 10 : G.quit ? 3 : 6) // 功能緊急停止（P0-17）：多留一點時間看說明； 撤退：結算完成就回城；倒下：多留一點時間看戰利品
 }
 // 討伐完成後全場戰利品本來就會自動吸過來（G.vac）：轉盤結束就直接結算時，還在地上或飛行中的金幣、藥水照撿起來的規則收下，
 // 不會因為提早結算而少拿（裝備與強化石在掉落時伺服器就記好了）
@@ -22394,26 +22398,52 @@ async function rsPoll() {
 //   一般玩家的遊戲操作伺服器一律擋下（存檔與結算照常）；GM 可以按「進入驗證模式」進遊戲驗證（畫面上方一直顯示 GM 驗證模式）。
 //   維護結束：線上有新版就自動存檔並更新；伺服器要求的版本比這一頁新就等新版上線（rsOutdated）；否則關閉維護畫面。
 //   v1.18.2 之前的用戶端：伺服器在停機維護時 mode 也回 emergency，舊版顯示緊急維護畫面（一樣擋住）。
-const OPS = { mode: 'normal', emg: false, maint: null, pause: [], msg: '' }
-const OPS_FEAT = { dungeon: '出征', raid: '團本', market: '玩家市場', enhance: '強化', shop: '商店', mail: '信件領取', soul: '招魂', wh: '倉庫', job: '轉職', voice: '語音', chat: '聊天', hunt: '自動狩獵', pvp: '競技場' }
-const opsWhy = () => OPS.maint && !OPS.emg ? '伺服器停機維護中，暫時無法進行遊戲操作。' : OPS.mode === 'emergency' ? '伺服器緊急維護中，暫時無法進行遊戲操作。' : (OPS.pause.length ? '暫停中：' + OPS.pause.map((p) => OPS_FEAT[p] || (String(p).startsWith('dg:') ? '部分副本入場' : p)).join('、') + '。' : '這項功能暫停中。') + (OPS.msg ? OPS.msg : '請稍後再試。')
+// P0-17：stop＝緊急停止中的功能（pause 也包含它們）；nm＝功能名稱（伺服器給的，用戶端不另外維護一份）。進行中的這一場如果屬於停止的功能，opsRunEnd 會安全結束它：
+//   停止前的收穫保留在伺服器與補結算佇列，恢復後自動發放；玩家照常看到結算畫面、回得了村莊，不會卡住。
+const OPS = { mode: 'normal', emg: false, maint: null, pause: [], stop: [], nm: {}, msg: '' }
+const opsNm = (p) => { p = String(p); if (OPS.nm[p]) return cleanText(OPS.nm[p], 20); if (p.startsWith('dg:')) { const D = DUNGEONS.find((d) => d.id === p.slice(3)); return D ? '副本「' + D.name + '」' : '部分副本' } return '部分功能' }
+const opsList = (a) => { const n = [...new Set(a.map(opsNm))]; return n.slice(0, 4).join('、') + (n.length > 4 ? ` 等 ${n.length} 項` : '') }
+const opsWhy = () => OPS.maint && !OPS.emg ? '伺服器停機維護中，暫時無法進行遊戲操作。' : OPS.mode === 'emergency' ? '伺服器緊急維護中，暫時無法進行遊戲操作。' : (OPS.pause.length ? '暫停中：' + opsList(OPS.pause) + '。' : '這項功能暫停中。') + (OPS.msg ? OPS.msg : '請稍後再試。')
 function opsApply(o) {
     if (!o || typeof o !== 'object') return
     const was = OPS.mode, wasM = OPS.maint
     const m = o.maint && typeof o.maint === 'object' ? o.maint : null
-    OPS.mode = o.mode === 'emergency' ? 'emergency' : 'normal'; OPS.pause = Array.isArray(o.pause) ? o.pause.map(String) : []; OPS.msg = String(o.msg || '').slice(0, 500).trim()
+    OPS.mode = o.mode === 'emergency' ? 'emergency' : 'normal'; OPS.pause = Array.isArray(o.pause) ? o.pause.map(String) : []; OPS.nm = o.nm && typeof o.nm === 'object' ? o.nm : {}
+    const stop0 = OPS.stop; OPS.stop = Array.isArray(o.stop) ? o.stop.map(String) : []; OPS.msg = String(o.msg || '').slice(0, 500).trim()
     OPS.emg = typeof o.emg === 'boolean' ? o.emg : OPS.mode === 'emergency' && !m // 伺服器還沒更新（沒有 emg）：照舊只看 mode
     OPS.maint = m ? { id: m.id | 0, eta: +m.eta || 0, since: +m.since || 0, reason: cleanText(m.reason, 80), msg: String(m.msg || '').slice(0, 500).trim() } : null
     if (OPS.mode === 'emergency' && !RS.firing && !RS.wait && !RS.pass) {
         if (OPS.emg) { rsBlock('伺服器緊急維護中', OPS.msg || '營運團隊正在處理問題，暫時無法進行遊戲操作。', '你的進度保存在伺服器。維護結束後這個畫面會自動關閉。'); $('#rsBlock').classList.remove('maint'); show('#rsEta', false) }
         else maintBlock()
         show('#rsReload', false); show('#rsGM', ACCT.role === 'gm'); $('#rsGM').textContent = OPS.emg ? 'GM 管理' : '進入驗證模式（GM）'
-    } else if (OPS.mode !== 'emergency' && was === 'emergency') {
+    }
+    if (opsRunHit()) opsRunEnd(G.run)
+    if ((stop0.some((k) => !OPS.stop.includes(k)) || (was === 'emergency' && OPS.mode !== 'emergency')) && ACCT.user) setTimeout(() => { if (state === 'town') { runRecover(); if (RAID && RAID.recheck) RAID.recheck() } }, 1500 + Math.random() * 4000) // 恢復了：把停止期間保留的收穫補發（大家錯開幾秒）
+    if (OPS.mode !== 'emergency' && was === 'emergency') {
         if (!RS.firing && !RS.wait) show('#rsBlock', false)
         RS.pass = false
         if (wasM) maintOver(); else acctNote('✅ 緊急維護已結束，可以繼續遊戲。', 6000)
     }
     maintBadge()
+}
+// 進行中的這一場是不是屬於緊急停止的功能（一般單人副本；團本、世界 BOSS、競技場的獎勵由伺服器保留，戰鬥本身照常打完）
+function opsRunHit() {
+    if (!G || G.demo || G.ghost || G.over || !G.run || !G.run.srv || G.run.void || G.raid || !BATTLE_ST[state]) return ''
+    return OPS.stop.filter((k) => k === 'dungeon' || k === 'dg:' + G.run.dg || (k === 'hunt' && !!HUNT && HUNT.HN.run === G.run.id))[0] || ''
+}
+// 安全結束這一場：和全服重啟相同的收尾（已經打倒終局王照通關，否則照撤退），結算畫面說明收穫已保留
+function opsRunEnd(R) {
+    if (!G || G.run !== R || G.over || R.opsEnd || RS.firing || !BATTLE_ST[state]) return
+    R.opsEnd = true; const hit = opsRunHit()
+    try {
+        for (const k in keys) keys[k] = false; joyStop()
+        show('#levelup', false); show('#chest', false); show('#pause', false)
+        if (WH.on) { clearTimeout(WH.timer); WH.on = false; show('#wheel', false) }
+        if (HUNT && HUNT.HN.on && HUNT.HN.run === R.id) HUNT.opsStop()
+        ckSave(true); state = 'play'
+        if (G.won) victory(); else { G.quit = true; gameOver() }
+        acctNote(`⛔ ${hit ? opsNm(hit) : '這項功能'}暫停中，這一場已結束。停止前的收穫已保留，恢復後自動發放。`, 9000)
+    } catch (e) { errLog(e, 'ops stop') }
 }
 // 停機維護畫面：原因、給玩家的說明、預計恢復時間與剩餘時間（每 0.5 秒由 rsTick 更新）
 function maintBlock() {

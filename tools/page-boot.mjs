@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url'
 import { launch, connect, evaluate } from './cdp.mjs'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false, share = null, name = '巡路人甲', conf = (s) => s } = {}) { // share：和另一個 boot 的位移共用資料庫與伺服器（第二位玩家）
-    const D = share == null ? O : share, P = { db: 54371 + D, web: 5321 + D, cdp: 9381 + O }, kids = []
+export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 100000, touch = false, share = null, name = '巡路人甲', conf = (s) => s, ports = null } = {}) { // ports：{ db, web, cdp } 直接指定三個埠（多條開發線同時測試時各用自己的範圍）；share：和另一個 boot 的位移共用資料庫與伺服器（第二位玩家）
+    const D = share == null ? O : share, P = ports || { db: 54371 + D, web: 5321 + D, cdp: 9381 + O }, kids = []
     const kill = () => { clearTimeout(guard); for (const k of kids) try { k.kill() } catch (_) {} }
     const guard = setTimeout(() => { console.error('逾時'); kill(); process.exit(2) }, limit)
     const node = (a) => kids.push(spawn(process.execPath, a, { cwd: ROOT, stdio: 'ignore' }))
-    const up = async (u) => { for (let i = 0; i < 100; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
+    const up = async (u) => { for (let i = 0; i < 400; i++) { try { await fetch(u); return } catch (_) { await sleep(200) } } throw new Error('啟動逾時 ' + u) }
     try {
         if (share == null) { node(['tools/pg-mock.mjs', String(P.db)]); node(['server.mjs', String(P.web)]) }
         await up(`http://localhost:${P.db}/__state`); await up(`http://localhost:${P.web}/index.html`)

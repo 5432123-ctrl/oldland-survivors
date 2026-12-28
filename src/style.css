@@ -1244,6 +1244,10 @@ body.rsbar .acctnote { top: 40px; } body.rsbar .acctnote + .acctnote { top: 96px
 #infoBody .rsnow .btn { min-width: 0; padding: 5px 12px; font-size: 14px; background: linear-gradient(#7a2414, #3a0e08); }
 #infoBody .rschips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; } #infoBody .rschips .gmtab { flex: none; padding: 4px 11px; font-size: 13px; } #infoBody .rschips input.field { width: 84px; flex: none; text-align: center; } #infoBody .rschips span { font-size: 13px; color: #a99f88; }
 #infoBody .gmtab:disabled { opacity: .4; cursor: default; }
+/* 三級處置（P0-17）：暫停＝黃、緊急停止＝紅、恢復＝綠 */
+#infoBody .gmtab.on.lv-pause { color: #ffd36a; border-color: #ffd36a; background: #ffd36a1c; } #infoBody .gmtab.on.lv-stop { color: #ff7a6a; border-color: #ff7a6a; background: #ff4a3a2a; } #infoBody .gmtab.on.lv-ok { color: #8fe08a; border-color: #8fe08a; background: #8fe08a1c; }
+#infoBody .opsg { margin-top: 8px; } #infoBody .opsg > span.gmnote { flex: none; width: 6em; } #infoBody .opsbr .gmtab { min-height: 38px; } #infoBody .rschips input.field.gmdate { width: 150px; }
+@media (max-width: 640px) { #infoBody .opsg > span.gmnote { width: 100%; } #infoBody .rschips.opsg .gmtab { padding: 8px 11px; } }
 #infoBody .gmlg .st { flex: none; font-size: 11.5px; font-weight: bold; padding: 0 5px; border-radius: 3px; border: 1px solid currentColor; } #infoBody .gmlg .st.wait { color: #ffb45a; } #infoBody .gmlg .st.done { color: #9be08a; } #infoBody .gmlg .st.cancel { color: #8a8169; } #infoBody .gmlg .st.maint { color: #ff8a6a; }
 @media (max-width: 420px) { #infoBody .gmtab { font-size: 13px; padding: 6px 2px; } }
 /* GM：資產／異常／回收／經濟（v1.0.5） */

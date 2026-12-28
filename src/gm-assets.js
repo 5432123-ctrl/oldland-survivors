@@ -9,7 +9,7 @@ const SRC = { drop: '怪物掉落', wheel: '免費轉盤', spin: '付費轉盤',
 const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）' }
 const LOC = { eq: '穿戴中', bag: '背包', box: '暫存箱', wh: '倉庫', mail: '未領郵件', run: '未結算場次' }
 const KIND = { dup_uid: '裝備識別碼重複', uid_ahead: '識別碼超過帳號計數', unknown_item: '不明道具', locked_q: '持有尚未開放的品質', enh_bad: '強化等級不合理', stack_bad: '堆疊數量不合理', no_origin: '裝備沒有取得紀錄',
-    gear_count: '高品質裝備偏多', wh_over: '倉庫超過容量', gold_high: '金幣持有偏高', dia_mismatch: '鑽石與取得紀錄不符', fast_clear: '通關時間過短', job_fast: 'JOB 經驗成長過快', lucky: '掉寶運氣偏高',
+    gear_count: '高品質裝備偏多', wh_over: '倉庫超過容量', gold_high: '金幣持有偏高', dia_mismatch: '鑽石與取得紀錄不符', dia_src: '存檔帶入鑽石', fast_clear: '通關時間過短', job_fast: 'JOB 經驗成長過快', lucky: '掉寶運氣偏高',
     gold_cap: '結算金幣超過上限（已裁切）', kills_cap: '結算擊殺數超過上限（已裁切）', drop_reject: '掉落判定被伺服器拒絕', dup_settle: '重複結算（已擋下）', save_fix: '存檔多出道具（已移除）',
     stall_price: '擺攤高價成交', stall_cheap: '擺攤低價轉讓高價值裝備', stall_pair: '同一對買賣家當日多次成交' }
 const SEV = ['', '低', '中', '高'], FST = { open: '待處理', watch: '觀察中', ok: '確認正常', all: '全部' }
@@ -50,6 +50,47 @@ function render(body, tab, X) {
         b.onclick = find; q.onkeydown = (e) => { e.stopPropagation(); if (e.code === 'Enter') find() }
     }
 
+    // ───────────────────────── 收支與鑽石（P0-19）：每日依來源的收支（全服或單一玩家）、鑽石逐筆紀錄（玩家、來源、日期）
+    if (tab === 'res') {
+        S.rv = S.rv || 'day'; S.rd = S.rd || 7; S.rr = S.rr || 'gold'
+        const RN = { gold: '金幣', stone: '強化石', dia: '鑽石' }, src = (N, k) => (N && N[k]) || k
+        const hd = add(wrap, 'div', 'gmto'); add(hd, 'b', '', S.ru ? S.ru.name : '全服'); add(hd, 'span', '', S.ru ? '單一玩家' : '所有玩家合計')
+        const cb = add(hd, 'button', 'btn', S.ru ? '改看全服' : '指定玩家'); cb.onclick = () => { if (S.ru) go('res', { ru: null }); else { S.rpk = !S.rpk; go('res', {}) } }
+        if (!S.ru && S.rpk) picker(wrap, (u) => { S.rpk = false; go('res', { ru: u }) })
+        const seg = add(wrap, 'div', 'gmseg'); for (const [k, t] of [['day', '每日收支'], ['dia', '鑽石逐筆']]) { const b = add(seg, 'button', 'gmtab' + (S.rv === k ? ' on' : ''), t); b.onclick = () => go('res', { rv: k }) }
+        const flt = add(wrap, 'div', 'rschips'), box = add(wrap, 'div', 'gmx'); box.textContent = '載入中…'
+        if (S.rv === 'day') {
+            for (const d of [1, 7, 30, 90]) { const b = add(flt, 'button', 'gmtab' + (S.rd === d ? ' on' : ''), d === 1 ? '今天' : d + ' 天'); b.onclick = () => go('res', { rd: d }) }
+            add(flt, 'span', 'gmnote', '｜'); for (const k of Object.keys(RN)) { const b = add(flt, 'button', 'gmtab' + (S.rr === k ? ' on' : ''), RN[k]); b.onclick = () => go('res', { rr: k }) }
+            rpc('gm_res', { p_user: S.ru ? S.ru.id : null, p_days: S.rd, p_r: S.rr }).then((E) => {
+                if (!box.isConnected) return
+                box.textContent = ''; const rows = E.rows || []
+                if (!rows.length) { add(box, 'div', 'hint', '這個範圍沒有紀錄'); return }
+                const agg = (f) => { const m = new Map(); for (const r of rows) { const k = f(r), a = m.get(k) || [k, 0, 0, 0]; a[1] += +r[5]; a[2] += +r[6]; a[3] += +r[7]; m.set(k, a) } return [...m.values()] }
+                add(box, 'div', 'gml', RN[S.rr] + '・依來源'); table(box, ['來源', '收入', '支出', '筆數'], agg((r) => r[4]).sort((a, b) => b[1] + b[2] - a[1] - a[2]).map((a) => [src(E.names, a[0]), a[1], a[2], a[3]]))
+                add(box, 'div', 'gml', '每日'); table(box, ['日期', '收入', '支出', '淨增'], agg((r) => String(r[0])).sort((a, b) => (a[0] < b[0] ? 1 : -1)).map((a) => [a[0].slice(5), a[1], a[2], a[1] - a[2]]))
+                if (!S.ru) add(box, 'div', 'gmnote', '包含測試玩家與 GM，也包含玩家間交易（買方支出、賣方由信件領取）。要看產出與回收的口徑請到「經濟」。')
+            }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        } else {
+            const td = (n) => { const x = new Date(Date.now() - n * 864e5); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
+            S.df = S.df || td(6); S.dt = S.dt || td(0)
+            const di = (k) => { const e = stop(add(flt, 'input', 'field gmdate')); e.type = 'date'; e.value = S[k]; e.onchange = () => { S[k] = e.value; go('res', {}) } }
+            di('df'); add(flt, 'span', 'gmnote', '到'); di('dt'); const sel = add(flt, 'select', 'field')
+            const load = (before) => rpc('gm_dia_log', { p_user: S.ru ? S.ru.id : null, p_src: S.ds || null, p_from: S.df, p_to: S.dt, p_limit: 50, p_before: before || null })
+            load().then((E) => {
+                if (!box.isConnected) return
+                box.textContent = ''; const N = E.names || {}
+                for (const [v, t] of [['', '所有來源'], ...[...new Set([...(E.srcs || []), ...(E.sum || []).map((x) => x.src), ...(S.ds ? [S.ds] : [])])].map((k) => [k, src(N, k)])]) { const o = add(sel, 'option', '', t); o.value = v } sel.value = S.ds || ''; sel.onchange = () => go('res', { ds: sel.value })
+                if (!E.rows.length) { add(box, 'div', 'hint', '這個範圍沒有紀錄'); return }
+                add(box, 'div', 'gml', '依來源合計'); table(box, ['來源', '增加', '減少', '筆數'], E.sum.map((x) => [src(N, x.src), +x.vin, +x.vout, +x.n]))
+                add(box, 'div', 'gml', '逐筆'); const row = (x) => [day(x.at), x.name || '（未命名）', src(N, x.src), (x.d > 0 ? '+' : '') + fmt(x.d), `${fmt(x.b)} → ${fmt(x.a)}`, x.ref ? JSON.stringify(x.ref).slice(0, 120) : ''], HD = ['時間', '玩家', '來源', '增減', '餘額', '附註']
+                const list = add(box, 'div'), more = add(box, 'button', 'btn', '載入更多'); let last = 0
+                const put = (rs) => { table(list, HD, rs.map(row)); last = rs[rs.length - 1].id; more.classList.toggle('hidden', rs.length < 50) }
+                put(E.rows); more.onclick = async () => { more.disabled = true; try { const r = await load(last); if (r.rows.length) put(r.rows); else more.classList.add('hidden') } catch (e) { note(errMsg(e)) } more.disabled = false }
+            }).catch((e) => { if (box.isConnected) box.textContent = errMsg(e) })
+        }
+        return
+    }
     // ───────────────────────── 資產：單一玩家的完整資產與履歷
     if (tab === 'assets') {
         if (!S.user) { add(wrap, 'div', 'gmnote', '選一位玩家，查看金幣、鑽石、裝備（穿戴、背包、暫存箱、倉庫）、未領郵件、未結算戰利品與每件裝備的履歷。'); picker(wrap, (u) => go('assets', { user: u })); return }
@@ -433,6 +474,12 @@ function render(body, tab, X) {
             add(box, 'div', 'gmnote', '玩家間轉移（擺攤成交）只是金幣換手，不算產出也不算回收；租金、手續費與 GM 供應攤成交算回收；GM 郵件發放與測試補給分開列，不混進遊戲產出。')
             const gi = by('gold_in:'), go2 = by('gold_out:'); void gi; void go2
             add(box, 'div', 'gml', '每日'); table(box, ['日期', '場次', '通關', '金幣產出', '金幣消耗', '鑽石（郵件）', '強化石產出'], days.map((d) => [d.slice(5), dsum(d, 'runs'), dsum(d, 'clears'), dsum(d, 'gold_in:'), dsum(d, 'gold_out:'), dsum(d, 'dia_in:'), dsum(d, 'stone_in')]))
+            { // 自動狩獵與手動（P0-09）：auto_* 是自動狩獵開場的場次（途中接手操作仍算在內），手動＝全部－自動
+                const ds = [...new Set(rows.filter((r) => r[3] === 'runs').map((r) => r[4]))].sort(), h = (x) => (x / 3600).toFixed(1), g2 = (dm) => sum('gold_in:pickup', dm) + sum('gold_in:clear', dm), gear = (pre, dm, q) => rows.reduce((s, r) => s + ((dm == null || r[4] === dm || r[4].startsWith(dm + ':')) && (r[3] === pre + q || r[3].startsWith(pre + q + ':')) ? +r[5] : 0), 0)
+                const line = (nm, dm) => { const n = sum('runs', dm), a = sum('auto_runs', dm), g = g2(dm), ag = sum('auto_gold', dm), t = sum('secs', dm), at = sum('auto_secs', dm), mk = (k, n, w, t, g, q) => [k[0], k[1], n, n ? (w / n * 100).toFixed(0) + '%' : '—', h(t), g, t ? Math.round(g / t * 3600) : '—', ...q]; const Q = [0, 1, 2, 3, 4].map((q) => gear('gear:q', dm, q)), A = [0, 1, 2, 3, 4].map((q) => gear('auto_gear:q', dm, q)); return [mk([nm, '自動'], a, sum('auto_clears', dm), at, ag, A), mk(['', '手動'], n - a, sum('clears', dm) - sum('auto_clears', dm), t - at, g - ag, Q.map((x, i) => x - A[i]))] }
+                add(box, 'div', 'gml', '自動狩獵與手動'); table(box, ['副本', '方式', '場次', '通關率', '時數', '金幣', '金幣／小時', ...X.rarity.slice(0, 5).map((r) => r[0].replace('色', ''))], [...line('全部'), ...ds.flatMap((dm) => line(dgName(dm), dm))])
+                add(box, 'div', 'gmnote', '金幣＝拾取＋通關獎勵（不含賣裝備）。自動＝用自動狩獵開場的場次，途中自己接手也算在這裡。這項統計從正式開服版本開始記錄，之前的場次都算在「手動」。')
+            }
             add(box, 'div', 'gml', '各副本難度的實際掉寶（怪物掉落＋轉盤）')
             const dims = [...new Set(rows.filter((r) => r[3] === 'runs').map((r) => r[4]))].sort()
             const gq = (dim, q) => rows.reduce((s, r) => s + (r[4] === dim && r[3].startsWith('gear:q' + q + ':') ? +r[5] : 0), 0)
