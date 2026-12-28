@@ -392,17 +392,17 @@ async function scene(c, info, shot, P) {
         await ev(c, 'psStop()')
         const segA = tier === 2 ? 4.2 : Math.min(7, secs - 3), w = bestWindow(raw.log, raw.seconds, segA); raw.trim = [w.s, segA]
         const kinds = [...new Set(raw.log.filter(([t, k]) => /^boss:/.test(k) && t >= w.s && t <= w.s + segA).map(([, k]) => k.slice(5)))]
-        // 後段：繼續打到首領快倒下，錄倒下與討伐寶箱
+        // 後段：繼續打到首領快倒下，錄倒下與戰利品自動吸回
         const g2 = await ev(c, `psFast(1500, { stop: (G) => !G.boss || G.boss.hp < G.boss.maxHp * 0.06 })`)
-        await ev(c, 'psDrain()') // 加速跑時排隊的掉落先擲完，終局王倒下時討伐寶箱的盤面才會馬上到
-        const kp = await P.rec(tier === 2 ? 12 : secs - segA + 0.35, `psAuto({ mech: 'A', goChest: true, wheelMs: 900 })`)
-        if (tier === 2) { // 終局王：倒下、走去開討伐寶箱、小瑪莉轉完停在獎勵上。整支控制在 12 秒內（契約 8–12 秒）
-            const L = Math.min(7.8, 12 - segA), sp = kp.log.find(([, k]) => k === 'spin'), e = sp ? Math.min(kp.seconds, sp[0] + 4.8) : kp.seconds
+        await ev(c, 'psDrain()') // 加速跑時排隊的掉落先擲完，終局王倒下時戰利品才會馬上出現
+        const kp = await P.rec(tier === 2 ? 12 : secs - segA + 0.35, `psAuto({ mech: 'A', goChest: true })`)
+        if (tier === 2) { // 終局王：倒下、戰利品吸回、停在結算前後。整支控制在 12 秒內（契約 8–12 秒）
+            const L = Math.min(7.8, 12 - segA), sp = kp.log.find(([, k]) => k === 'state:over'), e = sp ? Math.min(kp.seconds, sp[0] + 1.5) : kp.seconds
             kp.trim = [Math.max(0, e - L), L]
         }
-        const end = await ev(c, `(() => { const G = window.__game.Gx; return { won: !!G.won || G.endT > 0, wheel: window.__game.gstate, spun: (window.PS_AUTO.log || []).some(([, k]) => k === 'spin'), board: !!(G.run && G.run.board) } })()`)
+        const end = await ev(c, `(() => { const G = window.__game.Gx; return { won: !!G.won || G.endT > 0, state: window.__game.gstate } })()`)
         await ev(c, 'psQuit()')
-        notes.push(`真實出征〈${D.name}〉${['普通', '困難', '地獄'][B0.df]}；JOB 15、${S.gear === 'green4' ? '綠裝 +4' : '藍裝 +5'}。用遊戲自己的戰鬥加速到首領登場（${mmss(f.t)}，戰場等級 ${f.lvl}），前段即時錄首領招式（${kinds.join('、') || '一般攻擊'}），後段加速到首領剩 6% 生命再即時錄倒下${end.won ? (end.spun ? '與討伐寶箱（小瑪莉）抽取' : '與討伐寶箱') : ''}`)
+        notes.push(`真實出征〈${D.name}〉${['普通', '困難', '地獄'][B0.df]}；JOB 15、${S.gear === 'green4' ? '綠裝 +4' : '藍裝 +5'}。用遊戲自己的戰鬥加速到首領登場（${mmss(f.t)}，戰場等級 ${f.lvl}），前段即時錄首領招式（${kinds.join('、') || '一般攻擊'}），後段加速到首領剩 6% 生命再即時錄倒下${end.won ? '與戰利品吸回' : ''}`)
         const ri = await runInfo(c).catch(() => ({ skills: [] }))
         return { meta: { cls, skills: ri.skills || [], dungeon: D.name, boss: id }, caption: `實機畫面・${id}`, notes }
     }

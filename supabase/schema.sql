@@ -580,15 +580,27 @@ begin
     return p_new;
 end $$;
 
+-- 強化表（正式開服，2026-12-28 起單一來源）：game_config 'enh' = { w 武器成功率, a 防具成功率, st 強化石, g 金幣 }，各 15 格（強化到 +1～+15）。
+--   內容由 src/loot.js 的 CFG.enh 產生（tools/gen-loot-sql.mjs，loot.sql 與 loot-beta.sql 都會寫入同一份），用戶端顯示的也是同一份。
+--   一般強化、祝福強化、測試工坊、GM 回收補償全部經過 _enh_tab，不另外抄表。設定缺少或格數不對就中止整個請求（不會用錯誤的價格扣款）。
+create or replace function public._enh_tab() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare t jsonb;
+begin
+    select gc.v into t from public.game_config gc where gc.k = 'enh';
+    if t is null or exists (select 1 from unnest(array['w', 'a', 'st', 'g']) x(k) where case when jsonb_typeof(t -> x.k) = 'array' then jsonb_array_length(t -> x.k) <> 15 else true end) then
+        raise exception 'enh config missing';
+    end if;
+    return t;
+end $$;
+revoke execute on function public._enh_tab() from public, anon, authenticated;
+
 -- 強化一件裝備。p_uid = 道具實體的 u，p_rev = 用戶端目前的存檔版本（用戶端先把待上傳的進度送出再呼叫），不一致回 stale。
 -- 回傳 { ok: true, success, e, rate, rev, data } 或 { ok: false, reason: banned | stale | noitem | cannot | max | gold | stone }
 create or replace function public.enhance_item(p_uid integer, p_rev integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-    rate_w integer[] := array[100, 100, 100, 100, 100, 100, 70, 60, 50, 40, 30, 20, 10, 5, 1];
-    rate_a integer[] := array[100, 100, 100, 100, 100, 80, 70, 60, 50, 40, 30, 20, 10, 5, 1];
-    stones integer[] := array[1, 1, 2, 2, 3, 3, 5, 5, 10, 10, 20, 20, 40, 40, 80];
-    golds  integer[] := array[50, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000];
+    cs    jsonb; -- 這一階的 { rate, st, g }（_bl_cost，和祝福強化同一份表）
     uid   uuid := auth.uid();
     p     public.profiles;
     d     jsonb;
@@ -634,8 +646,7 @@ begin
     if kind is null then return jsonb_build_object('ok', false, 'reason', 'cannot'); end if;
     e := case when jsonb_typeof(v -> 'e') = 'number' then greatest(0, floor((v ->> 'e')::numeric)::integer) else 0 end;
     if e >= 15 then return jsonb_build_object('ok', false, 'reason', 'max'); end if;
-    rate := case when kind = 'weapon' then rate_w[e + 1] else rate_a[e + 1] end;
-    ng := golds[e + 1]; ns := stones[e + 1];
+    cs := public._bl_cost(kind, e); rate := (cs ->> 'rate')::integer; ng := (cs ->> 'g')::integer; ns := (cs ->> 'st')::integer;
     gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
     if gold < ng then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
     select coalesce(sum(case when jsonb_typeof(sx.x -> 'n') = 'number' then (sx.x ->> 'n')::integer else 1 end), 0) into have
@@ -687,7 +698,7 @@ grant execute on function public.is_gm(), public.account_bootstrap(), public.sav
     public.gm_list_players(text, integer, integer), public.gm_set_role(uuid, text), public.gm_set_banned(uuid, boolean) to authenticated;
 
 -- ───────────────────────── 副本掉落・討伐獎勵・結算 ─────────────────────────
--- 帳號玩家的裝備掉落、強化石、討伐寶箱（轉盤）與金幣結算都由伺服器決定：
+-- 帳號玩家的裝備掉落、強化石與金幣結算都由伺服器決定：
 --   run_start   出征時開一筆 run（記下副本、難度與開始時間）
 --   run_drop    擊殺菁英／王時由伺服器照掉落表擲骰，結果記在 run 裡（用戶端只負責演出）。
 --               伺服器用經過的時間擋灌水：菁英數量上限隨時間增加、王與終局王要過了出場時間才算。
@@ -720,9 +731,9 @@ create table if not exists public.runs (
     elites     integer not null default 0,
     kings      integer not null default 0,
     lords      integer not null default 0,
-    loot       jsonb not null default '[]'::jsonb,  -- [[道具, 數量, 是否轉盤獎勵], …]
+    loot       jsonb not null default '[]'::jsonb,  -- [[道具, 數量, 來源], …]：來源 0 怪物掉落；1、2 是 2026-12-28 前討伐寶箱的免費、付費轉動
     stones     integer not null default 0,
-    wheel      smallint,                            -- 討伐寶箱停在第幾格
+    wheel      smallint,                            -- 舊：討伐寶箱停在第幾格（2026-12-28 起不再寫入，下面 spins／board 相同）
     settled_at timestamptz
 );
 alter table public.runs add column if not exists spins smallint not null default 0; -- 討伐寶箱付費轉動了幾次（第 1 次免費不算）
@@ -763,7 +774,7 @@ language sql security definer set search_path = '' as $$
 $$;
 revoke execute on function public._firsts_backfill() from public, anon, authenticated;
 
--- 掉落、轉盤、結算、倉庫與商店的設定。v1.0.3：測試玩家／GM 用 'loot_beta'（測試中的設定，由 gen-loot-sql.mjs --beta 寫入），
+-- 掉落、結算、倉庫與商店的設定。v1.0.3：測試玩家／GM 用 'loot_beta'（測試中的設定，由 gen-loot-sql.mjs --beta 寫入），
 -- 一般玩家與後台作業（沒有登入者，例如 _qlock）用 'loot'。沒有 loot_beta 時所有人都用 loot。
 create or replace function public._cfg() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -950,51 +961,7 @@ begin
     return cand -> public._loot_pick(cand, 1, '[]'::jsonb, '{}'::jsonb) ->> 0;
 end $$;
 
--- 討伐寶箱：產生一個新的獎勵盤面（和 src/loot.js 的 makeBoard 同一套演算法）。回傳 [[道具, 數量, 機率%], …]，20 格、機率合計 100。
---   每個品質放 最少～最多 格（隨機），每格機率固定；同品質盡量不重複；白裝只放 p_cls 穿得上的；品質 > qmax 整列跳過。
---   剩下的格子放道具：先每種一格，其餘依權重補滿；道具格依權重平分剩下的機率。最後整個盤面打亂。
-create or replace function public._board_make(p_dg jsonb, p_diff integer, p_cls text, p_cfg jsonb) returns jsonb
-language plpgsql volatile set search_path = '' as $$
-declare
-    bd    jsonb := p_dg -> 'board' -> least(greatest(p_diff, 0), jsonb_array_length(p_dg -> 'board') - 1);
-    its   jsonb := p_cfg -> 'items';
-    qm    integer := coalesce((p_cfg ->> 'qmax')::integer, 5);
-    cells jsonb := '[]'::jsonb;
-    mis   jsonb := '[]'::jsonb;
-    g     jsonb;
-    cand  jsonb;
-    q     integer;
-    n     integer;
-    i     integer;
-    j     integer := 0;
-    used  numeric := 0;
-    tw    numeric := 0;
-    e     jsonb;
-begin
-    for g in select t.x from jsonb_array_elements(bd -> 'g') with ordinality t(x, i) order by t.i loop
-        q := (g ->> 0)::integer;
-        continue when q > qm;
-        -- 有色裝備格只放王／終局王掉落池裡的裝備（dg.wheel，v1.0.3 起）；沒有 wheel 的舊設定用整個副本
-        select jsonb_agg(to_jsonb(t.x) order by random()) into cand from jsonb_array_elements_text(case when q > 0 and p_dg ? 'wheel' then p_dg -> 'wheel' else p_dg -> 'all' end) t(x)
-            where coalesce((its -> t.x ->> 'q')::integer, 0) = q and (q > 0 or public._wear_ok(t.x, p_cls, p_cfg));
-        continue when cand is null;
-        n := (g ->> 1)::integer + floor(random() * ((g ->> 2)::integer - (g ->> 1)::integer + 1))::integer;
-        for i in 0 .. n - 1 loop
-            cells := cells || jsonb_build_array(jsonb_build_array(cand ->> (i % jsonb_array_length(cand)), 1, (g ->> 3)::numeric));
-            used := used + (g ->> 3)::numeric;
-        end loop;
-    end loop;
-    while jsonb_array_length(cells) + jsonb_array_length(mis) < 20 loop
-        if j < jsonb_array_length(bd -> 'm') then e := bd -> 'm' -> j;
-        else e := bd -> 'm' -> public._loot_pick(bd -> 'm', 2, '[]'::jsonb, '{}'::jsonb); end if;
-        mis := mis || jsonb_build_array(e); tw := tw + (e ->> 2)::numeric; j := j + 1;
-    end loop;
-    for e in select t.x from jsonb_array_elements(mis) with ordinality t(x, i) order by t.i loop
-        cells := cells || jsonb_build_array(jsonb_build_array(e ->> 0, (e ->> 1)::integer, round((100 - used) * (e ->> 2)::numeric / tw, 4)));
-    end loop;
-    select jsonb_agg(t.x order by random()) into cells from jsonb_array_elements(cells) t(x);
-    return cells;
-end $$;
+drop function if exists public._board_make(jsonb, integer, text, jsonb); -- 討伐寶箱小瑪莉的盤面（2026-12-28 取消，創辦人裁定 P0-01）
 
 -- 把 p_n 個 p_k 放進存檔：先補滿堆疊、再放背包空格、放不下進暫存箱（box）、再放不下折成金幣。回傳 { d, boxed, sold, left: 放不下的數量 }
 --   v1.4.6：副本結算傳 box = 0（不進暫存箱），放不下的 left 寄到信箱，不使用 sold（不再自動出售）
@@ -1190,7 +1157,6 @@ declare
     c     jsonb := public._cfg();
     dg    jsonb;
     pq    jsonb;
-    wl    jsonb;
     its   jsonb;
     pool  jsonb;
     b     jsonb;
@@ -1199,7 +1165,6 @@ declare
     add   jsonb := '[]'::jsonb;
     k     text;
     st    integer := 0;
-    wh    integer;
     i     integer;
     pt    jsonb := null; -- 精英掉落的治癒藥水 [藥水, 瓶數]
     pr    numeric;
@@ -1224,7 +1189,7 @@ begin
     dg := public._gear_g2(dg, c); -- v1.13.0 裝備池擴充：新版用戶端（版本 ≥ gn.cv）的場次用新規則的掉落池 g2；舊版用戶端照舊（品質機率、判定次數都不變）
     el := extract(epoch from now() - r.started_at);
     if p_src = 'lord' then
-        if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0, 'wheel', r.wheel, 'board', r.board); end if; -- 同一場只擲一次
+        if r.lords >= 1 then return jsonb_build_object('ok', true, 'items', '[]'::jsonb, 'stones', 0); end if; -- 同一場只擲一次
         if el < coalesce((dg ->> 'lt')::numeric, 600) - 10 then return jsonb_build_object('ok', false, 'reason', 'early'); end if; -- dg.lt：終局王出現的秒數（v16 起 360；舊設定 600）
         b := dg -> 'lord';
     elsif p_src = 'king' then
@@ -1257,25 +1222,20 @@ begin
             pr := pr - (pe ->> 1)::numeric;
         end loop;
     end if;
-    if p_src = 'lord' then
-        wl := public._board_make(dg, r.diff, r.cls, c); -- 討伐寶箱：每場重新產生盤面，再依每格的機率抽一格
-        wh := public._loot_pick(wl, 2, '[]'::jsonb, '{}'::jsonb);
-        add := add || jsonb_build_array(jsonb_build_array(wl -> wh ->> 0, (wl -> wh ->> 1)::integer, 1));
-    end if;
-    update public.runs set loot = loot || add, stones = stones + st, wheel = coalesce(wh, wheel), board = coalesce(wl, board), last_at = now(),
+    update public.runs set loot = loot || add, stones = stones + st, last_at = now(),
         pdrop = case when pt is null then pdrop else coalesce(pdrop, '{}'::jsonb) || jsonb_build_object(pt ->> 0, coalesce((pdrop ->> (pt ->> 0))::integer, 0) + (pt ->> 1)::integer) end,
         elites = elites + case when b is null then 1 else 0 end,
         kings = kings + case when p_src = 'king' then 1 else 0 end,
         lords = lords + case when p_src = 'lord' then 1 else 0 end
         where id = p_run;
-    -- 世界廣播：紫色以上的裝備掉落（門檻見 _bc_q；討伐寶箱的格子等轉盤演出、結算時才公告，見 _run_finish）
+    -- 世界廣播：紫色以上的裝備掉落（門檻見 _bc_q）
     for i in 0 .. jsonb_array_length(res) - 1 loop
         if coalesce((its -> (res ->> i) ->> 'q')::integer, 0) >= public._bc_q(2) then
             bc := coalesce(public._bc_add(p_uid, 'drop', 'd:' || p_run || ':' || (jsonb_array_length(r.loot) + i),
                 jsonb_build_object('k', res ->> i, 'q', (its -> (res ->> i) ->> 'q')::integer, 'src', case when p_src in ('king', 'lord') then p_src else 'mob' end, 'dg', r.dungeon, 'df', r.diff)), bc);
         end if;
     end loop;
-    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'wheel', wh, 'board', wl, 'pot', pt, 'bc', bc, 'tc', '[]'::jsonb); -- tc：副本不再掉魂魄（2026-12-09 移除），欄位留給還沒更新的用戶端
+    return jsonb_build_object('ok', true, 'items', res, 'stones', st, 'pot', pt, 'bc', bc, 'tc', '[]'::jsonb); -- tc：副本不再掉魂魄（2026-12-09 移除），欄位留給還沒更新的用戶端
 end $$;
 
 -- p_pots（治癒藥水，選填）：這一場到目前為止用掉的藥水 { 藥水: 瓶數 }。戰鬥中不為喝水另外送請求，只在既有的掉落請求順便回報，
@@ -1558,7 +1518,7 @@ begin
         -- v1.4.6：放進背包，放不下的寄到信箱（不進暫存箱、不自動出售）
         res := public._loot_put(d, e ->> 0, (e ->> 1)::integer, c, mi);
         d := res -> 'd'; mi := res -> 'mi';
-        -- 世界廣播（v1.4.1）：小瑪莉（討伐寶箱與再轉）轉到的紫色以上裝備（門檻見 _bc_q）。放進背包或寄到信箱都算取得，只在結算時公告這一次（領信不公告）
+        -- 世界廣播（v1.4.1）：小瑪莉（2026-12-28 取消；只剩更新當下還沒結算的場次）轉到的紫色以上裝備（門檻見 _bc_q）。放進背包或寄到信箱都算取得，只在結算時公告這一次（領信不公告）
         if (e ->> 2)::integer > 0 and (c -> 'items' -> (e ->> 0)) ? 'sell' and coalesce((c -> 'items' -> (e ->> 0) ->> 'q')::integer, 0) >= public._bc_q(2) then
             bc := coalesce(public._bc_add(r.user_id, 'wheel', 'w:' || r.id || ':' || ei, jsonb_build_object('k', e ->> 0, 'q', (c -> 'items' -> (e ->> 0) ->> 'q')::integer, 'src', 'wheel', 'dg', r.dungeon, 'df', r.diff)), bc);
         end if;
@@ -1680,7 +1640,7 @@ begin
     --   （金幣、擊殺、時間的上限只算到停止的那一刻＝runs.sup；終局王沒有在停止前倒下就不算通關）
     if public._ops_run_st(p_run) = 'stopped' then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if;
     oc := case when won then 'win' when p_end in ('dead', 'retreat', 'restart') then p_end else 'end' end; -- 結束方式（2026-12-08 起；舊版用戶端不帶 = end）
-    -- 通關了但終局王的掉落沒送到伺服器（當下斷線）：時間夠就在這裡補擲，討伐寶箱不會因此消失
+    -- 通關了但終局王的掉落沒送到伺服器（當下斷線）：時間夠就在這裡補擲，終局王的戰利品不會因此消失
     -- 全服重啟後才送來的結算（還沒重新載入的分頁、斷線後補結算）：已記錄的戰利品、金幣與經驗照常發放；
     -- 終局王沒有在重啟前倒下（伺服器沒有紀錄）就不算通關——不補擲終局王掉落、不發通關獎勵
     if won and r.lords = 0 and public._rs_stale() then won := false; oc := 'restart'; end if;
@@ -1747,67 +1707,18 @@ begin
     return jsonb_build_object('ok', true, 'n', n, 'rev', rv + 1, 'data', d, 'mailed', ml, 'live', live, 'held', held);
 end $$;
 
--- 討伐寶箱再轉一次：用這一場固定的盤面（runs.board）、同樣的每格機率再抽一格，獎勵記進這場的戰利品（結算時發放）。
--- 第 1 次免費（王倒下時已擲好）；之後的付費轉動依序是第 2 次、第 3 次（runs.spins = 已付費轉動幾次）。
---   p_pay = 'gold'：只有第 2 次可以用，價格 = 副本的 spin[難度]，從存檔的金幣扣（不是這場撿到的金幣）。
---   p_pay = 'dia'：鑽石轉動，第 2 次 spind[0][難度]、第 3 次 spind[1][難度]，從存檔的鑽石扣。
--- 鑽石轉動由設定 dia = { on: 'tester' | 'all', n: 付費轉動上限 } 控制：on = 'tester' 時只有測試玩家／GM 能用；沒開放時維持舊規則（只有 respin 次金幣轉動）。
--- 存檔與這一場都先鎖住，扣款、擲骰、記錄在同一個交易裡完成；p_rev 必須是用戶端目前的存檔版本，重送同一個請求會回 stale，不會重複扣款。
--- 回傳 { ok: true, wheel, cost, pay, spins, rev, data } 或 { ok: false, reason: banned | stale | norun | noboard | limit | off | gold | dia }
+-- 討伐寶箱小瑪莉（2026-12-28 取消，創辦人裁定 P0-01）：金幣、鑽石、免費轉動全部停止，_run_drop 也不再產生盤面。
+-- 函式保留給還沒更新的用戶端呼叫：一律回「沒有開放」，不讀寫存檔與場次（stable：資料庫保證它不能寫入），所以不會扣款、也不會給任何東西。
+-- 回傳 { ok: false, reason: banned | off }
 drop function if exists public.run_respin(uuid, integer);
 create or replace function public.run_respin(p_run uuid, p_rev integer, p_pay text default 'gold') returns jsonb
-language plpgsql security definer set search_path = '' as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare
-    uid  uuid := auth.uid();
-    c    jsonb := public._cfg();
-    p    public.profiles;
-    r    public.runs;
-    d    jsonb;
-    rv   integer;
-    cost numeric;
-    have numeric;
-    wh   integer;
-    don  boolean;
-    lim  integer;
-    pay  text := coalesce(p_pay, 'gold');
-    fld  text;
+    uid uuid := auth.uid();
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
-    select * into p from public.profiles where id = uid;
-    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
-    if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端（見「全服重啟」）
-    if public._ops_gate('play', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 營運狀態：全服緊急維護或這項功能暫停中（見「營運管理中心」）
-    if public._ops_run_st(p_run) is not null then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if; -- P0-17：這一場的功能已緊急停止（或曾經停止）：不再有新的收穫，已記錄的保留到結算
-    if pay not in ('gold', 'dia') then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-    select data, rev into d, rv from public.saves where user_id = uid for update;
-    if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
-    select * into r from public.runs where id = p_run and user_id = uid and settled_at is null for update;
-    if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
-    if r.lords < 1 or r.board is null or jsonb_typeof(r.board) <> 'array' or jsonb_array_length(r.board) = 0 then return jsonb_build_object('ok', false, 'reason', 'noboard'); end if;
-    don := coalesce((c -> 'dia' ->> 'on') = 'all' or ((c -> 'dia' ->> 'on') = 'tester' and p.role in ('tester', 'gm')), false); -- 沒有設定 = 不開放
-    lim := case when don then greatest(coalesce((c -> 'dia' ->> 'n')::integer, 0), coalesce((c ->> 'respin')::integer, 0)) else coalesce((c ->> 'respin')::integer, 0) end;
-    if r.spins >= lim then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
-    if pay = 'gold' then
-        if r.spins >= coalesce((c ->> 'respin')::integer, 0) then return jsonb_build_object('ok', false, 'reason', 'off'); end if; -- 金幣只能付第 2 次
-        cost := public._at(c -> 'dg' -> r.dungeon -> 'spin', r.diff); fld := 'gold';
-    else
-        if not don then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-        cost := public._at(c -> 'dg' -> r.dungeon -> 'spind' -> r.spins, r.diff); fld := 'dia';
-    end if;
-    if cost is null or cost <= 0 then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-    have := case when jsonb_typeof(d -> fld) = 'number' then (d ->> fld)::numeric else 0 end;
-    if have < cost then return jsonb_build_object('ok', false, 'reason', fld); end if;
-    wh := public._loot_pick(r.board, 2, '[]'::jsonb, '{}'::jsonb);
-    update public.runs set spins = spins + 1,
-        loot = loot || jsonb_build_array(jsonb_build_array(r.board -> wh ->> 0, (r.board -> wh ->> 1)::integer, 2))
-        where id = p_run;
-    d := jsonb_set(d, array[fld], to_jsonb(have - cost));
-    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
-    perform public._econ(uid, jsonb_build_object('spins|' || r.dungeon || '@' || r.diff, 1, 'wheel_in:' || fld || '|' || r.dungeon || '@' || r.diff, cost)); -- 資產監控（v1.0.5）：小瑪莉收入
-    if pay = 'dia' then
-        insert into public.audit_log (actor, action, target, detail) values (uid, 'dia_spin', uid, jsonb_build_object('run', p_run, 'cost', cost, 'spin', r.spins + 2, 'left', have - cost));
-    end if;
-    return jsonb_build_object('ok', true, 'wheel', wh, 'cost', cost, 'pay', pay, 'spins', r.spins + 1, 'rev', rv + 1, 'data', d);
+    if not exists (select 1 from public.profiles where id = uid and not coalesce(banned, false)) then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    return jsonb_build_object('ok', false, 'reason', 'off');
 end $$;
 
 -- 測試補給（測試玩家／GM）：試煉之劍、試煉護手、強化石 ×300、◉ 50000
@@ -2007,7 +1918,7 @@ begin
 end $$;
 
 revoke execute on function public._qlock() from public, anon, authenticated;
-revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._keep_new(jsonb, jsonb), public._eq_fix(jsonb, jsonb), public._board_make(jsonb, integer, text, jsonb), public._bag_add(jsonb, text, integer, jsonb), public._bag_take(jsonb, text, integer), public._pots_max(jsonb, jsonb, jsonb),
+revoke execute on function public._cfg(), public._at(jsonb, integer), public._loot_pick(jsonb, integer, jsonb, jsonb), public._gear_pick(jsonb, jsonb, jsonb, jsonb, text), public._wear_ok(text, text, jsonb), public._keep_new(jsonb, jsonb), public._eq_fix(jsonb, jsonb), public._bag_add(jsonb, text, integer, jsonb), public._bag_take(jsonb, text, integer), public._pots_max(jsonb, jsonb, jsonb),
     public._run_drop(uuid, uuid, text), public._run_finish(uuid, jsonb, integer, integer, boolean, boolean, integer, jsonb, jsonb), public._save_guard(jsonb, jsonb), public._inv(jsonb), public._inv_all(jsonb), public._meta_refund(jsonb),
     public.run_start(text, integer, text), public.run_drop(uuid, text, jsonb, jsonb, jsonb), public.run_settle(uuid, integer, integer, integer, integer, boolean, boolean, boolean, boolean, jsonb, jsonb, text, jsonb),
     public.run_claim(integer), public.run_respin(uuid, integer, text), public.tester_supply(integer) from public, anon, authenticated;
@@ -3373,7 +3284,7 @@ grant execute on function public.wh_move(text, integer[], integer), public.shop_
 -- 用戶端每個請求都帶 x-ol-client: <頻道>.<版本>.<世代>（src/account.js；版本 = index.html 的 ?v=，世代 = 開頁時 restart_state 回傳的 gen）。
 --   沒帶的（這個功能之前的舊版用戶端）視為 prod.0.0。
 -- 擋舊版（_rs_stale）：世代比頻道目前的世代舊（重啟時沒有重新載入），或版本低於那次重啟指定的最低版本 min_v（重新載入後仍拿到舊的快取）
---   → 出征、掉落判定、轉盤、強化、買賣、倉庫、領信、手記、改名一律回 { ok: false, reason: 'restart' }。
+--   → 出征、掉落判定、強化、買賣、倉庫、領信、手記、改名一律回 { ok: false, reason: 'restart' }。
 --   仍然可以：account_bootstrap、save_put（存檔，照常經過伺服器的存檔檢查）、run_settle／run_claim（中斷結算：只發伺服器已記錄的戰利品與經驗，
 --   終局王沒有在重啟前倒下就不發通關獎勵；同一場只能結算一次）、讀信。
 -- 停止入場（v1.2.1 起由 GM 每次排定時設定）：重啟前 lock_s 秒起 run_start 回 rslock，不再開新副本。0 = 倒數期間不提前限制（歸零時仍然強制重新載入，
@@ -3903,12 +3814,13 @@ language sql stable security definer set search_path = '' as $$
     select exists (select 1 from public.recall_items i where i.user_id = p_uid and i.u = p_u and i.state = 'frozen')
 $$;
 
--- 強化到 +p_e 累計花掉的金幣與強化石（和 enhance_item 的 golds／stones 同一份表；武器與防具相同）
+-- 強化到 +p_e 累計花掉的金幣與強化石（目前的強化表 _enh_tab；武器與防具相同）
 create or replace function public._enh_spent(p_e integer) returns jsonb
-language sql immutable set search_path = '' as $$
+language sql stable set search_path = '' as $$
     select jsonb_build_object(
-        'gold', coalesce((select sum(t.g) from unnest(array[50, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000]) with ordinality t(g, i) where t.i <= p_e), 0),
-        'stone', coalesce((select sum(t.s) from unnest(array[1, 1, 2, 2, 3, 3, 5, 5, 10, 10, 20, 20, 40, 40, 80]) with ordinality t(s, i) where t.i <= p_e), 0))
+        'gold', coalesce(sum((t.e -> 'g' ->> x.i)::numeric), 0),
+        'stone', coalesce(sum((t.e -> 'st' ->> x.i)::numeric), 0))
+    from (select public._enh_tab() as e) t left join generate_series(0, least(p_e, 15) - 1) x(i) on true
 $$;
 
 -- save_put 用：存檔寫入前後的差異。金幣在用戶端的增減（使用金幣袋、洗點…）記進每日彙總；藍裝以上從存檔消失記一筆履歷（gone）。
@@ -4111,7 +4023,7 @@ $$;
 
 -- 一件（p_n 件同樣的）裝備的補償。規則 p_r = { dia: { "品質": 每件鑽石 }, gold: { "品質": 每件金幣 }, enh: true 退還強化花掉的金幣與強化石 }
 create or replace function public._recall_comp(p_r jsonb, p_q integer, p_e integer, p_n integer) returns jsonb
-language sql immutable set search_path = '' as $$
+language sql stable set search_path = '' as $$
     select jsonb_build_object(
         'dia', floor(greatest(coalesce((p_r -> 'dia' ->> p_q::text)::numeric, 0), 0)) * p_n,
         'gold', floor(greatest(coalesce((p_r -> 'gold' ->> p_q::text)::numeric, 0), 0)) * p_n + case when coalesce((p_r ->> 'enh')::boolean, false) then (public._enh_spent(p_e) ->> 'gold')::numeric * p_n else 0 end,
@@ -4849,7 +4761,7 @@ revoke all on function public._bc_new(), public._bc_q(integer), public._bc_enh(i
 --   （莉娜的道具商店 shop_buy、GM 信件、活動兌換 xmas_buy、新手階段禮包 nbpack_claim），讓「狩獵賺金幣 → 買藥水 → 再狩獵」循環。
 --   分站開關 game_config 'potdrop'.on = { prod, beta }：'off'＝停止隨機產出；其他值或沒有設定＝照舊規則。
 --   檢查點：_run_drop（精英）、_raid_bag（團本通關道具、世界 BOSS 獎勵與狩獵寶箱）。以後新增隨機獎勵一律不放藥水。
-insert into public.game_config (k, v) values ('potdrop', '{"on":{"prod":"all","beta":"off"}}'::jsonb) on conflict (k) do nothing;
+insert into public.game_config (k, v) values ('potdrop', '{"on":{"prod":"off","beta":"off"}}'::jsonb) on conflict (k) do nothing;
 create or replace function public._pot_drop() returns boolean
 language sql stable security definer set search_path = '' as $$
     select coalesce((select gc.v -> 'on' ->> coalesce(public._client() ->> 'ch', 'prod') from public.game_config gc where gc.k = 'potdrop'), 'all') <> 'off'
@@ -7110,7 +7022,7 @@ grant execute on function public.awaken_roll(uuid), public.awaken_claim(uuid, in
 -- ───────────────────────── GM 傳奇事件（2026-12-08） ─────────────────────────
 -- 正式的營運活動工具：GM 指定一位正在副本裡的玩家（任何帳號：Google、訪客、測試玩家都可以，不必是測試帳號）突然獲得傳奇變身。
 --   * 兩種方式：now = 立刻變身；fate = 這一場下一次符合絕境條件（真的要倒下的那一擊）時變身。指定只在那一場有效，場次結束就失效。
---   * 玩家的場次完全照常：不改 runs 的任何欄位，掉落、金幣、強化石、JOB 經驗、討伐寶箱、通關與首次通關獎勵、戰績全部照原本的規則結算，
+--   * 玩家的場次完全照常：不改 runs 的任何欄位，掉落、金幣、強化石、JOB 經驗、通關與首次通關獎勵、戰績全部照原本的規則結算，
 --     變身前已經拿到的戰利品也原樣保留。變身讓戰鬥變快而間接增加的收益是經營者允許的活動效果（掉落次數與金幣仍受原本的伺服器上限約束）。
 --   * 不受自然覺醒的機率、個人冷卻與每日上限限制；但一場最多一次傳奇變身：同一場已經有（未取消的）指定、或已經自然覺醒過，就不能再指定；
 --     指定事件觸發過的場次，自然覺醒也不會再登記。持續時間 30～180 秒，由伺服器限制，不能延長或疊加。
@@ -8472,13 +8384,11 @@ create index if not exists bless_log_user on public.bless_log (user_id, at desc)
 alter table public.bless_log enable row level security;
 revoke all on public.bless_log from anon, authenticated;
 
--- 強化表（和 enhance_item 相同）：{ rate, st: 石頭數量, g: 金幣 }；e ≥ 15 回傳 null
+-- 強化到下一階：{ rate, st: 石頭數量, g: 金幣 }（_enh_tab；一般強化與祝福強化共用）；e ≥ 15 回傳 null
 create or replace function public._bl_cost(p_kind text, p_e integer) returns jsonb
-language sql immutable set search_path = '' as $$
-    select case when p_e is null or p_e < 0 or p_e >= 15 then null else jsonb_build_object(
-        'rate', (case when p_kind = 'weapon' then array[100, 100, 100, 100, 100, 100, 70, 60, 50, 40, 30, 20, 10, 5, 1] else array[100, 100, 100, 100, 100, 80, 70, 60, 50, 40, 30, 20, 10, 5, 1] end)[p_e + 1],
-        'st', (array[1, 1, 2, 2, 3, 3, 5, 5, 10, 10, 20, 20, 40, 40, 80])[p_e + 1],
-        'g', (array[50, 100, 150, 200, 250, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000])[p_e + 1]) end
+language sql stable set search_path = '' as $$
+    select case when p_e is null or p_e < 0 or p_e >= 15 then null else
+        (select jsonb_build_object('rate', t.e -> case when p_kind = 'weapon' then 'w' else 'a' end -> p_e, 'st', t.e -> 'st' -> p_e, 'g', t.e -> 'g' -> p_e) from (select public._enh_tab() as e) t) end
 $$;
 -- 破碎精華的數量：品質 p_q 的裝備在 +p_e 破碎（品質基礎 × 等級係數；金裝與設定以外的品質 = 0）
 create or replace function public._bl_shards(p_c jsonb, p_q integer, p_e integer) returns integer
@@ -9307,7 +9217,7 @@ revoke execute on function public._run_obs(uuid, uuid, jsonb, jsonb) from public
 --   * 掉落設定 dg.<副本>.p2 ＝ 新節奏的規則（kt／lt／es／ee／ef／ew／ep，覆蓋同名欄位）＋ cv（用戶端快取版本 ≥ cv 的場次才是新節奏）。沒有 p2 的副本（亡骨墓穴）一律舊制。
 --   * runs.pv：開場（run_start）時用 _pace_pv 決定並記下 0／2，之後的 _run_drop 依這一場的 pv 選規則——發布當下還在打的舊場次、還沒重新整理的舊版用戶端都是 pv 0，照舊用 6:00 驗證；
 --     新節奏的場次不能用舊制（王的時間還沒到會被擋下）、舊制的場次也拿不到新節奏較早的王。不放寬任何一邊。
---   * 精英上限（_elite_cap）吃同一份合併後的規則：新節奏 es 45～ee 300、機率 ×1.2，每場的上限和舊制相同。金幣上限、JOB 經驗、通關獎勵、討伐寶箱、轉盤都不看時間軸，沒有改。
+--   * 精英上限（_elite_cap）吃同一份合併後的規則：新節奏 es 45～ee 300、機率 ×1.2，每場的上限和舊制相同。金幣上限、JOB 經驗、通關獎勵都不看時間軸，沒有改。
 --   * 最快通關（clear_records）多一個 pv：新舊時間軸的秒數分開記、不互相覆蓋；dg_fast_get 與資產監控的「異常快速通關」依 pv 用各自的終局王時間。舊制的紀錄原封不動留著。
 --   * run_obs.pv：營運觀察逐場摘要帶著這一場的規則（發布前的場次是 null）。
 create or replace function public._pace_pv(p_dg jsonb) returns integer

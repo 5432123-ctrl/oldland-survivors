@@ -80,7 +80,7 @@ let runA, runB, runW
     let r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'beta.55.0'); runA = r.run
     r = await call(T, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, 'beta.55.0'); runW = r.run
     await skip(640) // 兩場都打了 10 分 40 秒
-    r = await call(T, 'run_drop', { p_run: runW, p_src: 'lord' }, 'beta.55.0'); ok(r.ok && r.board, '測試玩家在重啟前打倒終局王（伺服器有紀錄）', r)
+    r = await call(T, 'run_drop', { p_run: runW, p_src: 'lord' }, 'beta.55.0'); ok(r.ok && !r.board, '測試玩家在重啟前打倒終局王（伺服器有紀錄）', r)
     r = await call(P, 'run_drop', { p_run: runA, p_src: 'warrior' }, 'beta.55.0'); ok(r.ok, '重啟前的精英掉落照常判定', r)
     await db.query(`update public.runs set loot = '[["g_head1",1,0]]'::jsonb, stones = 3, elites = 1 where id = $1`, [runA])
     r = await call(GM, 'gm_restart_set', { p_ch: 'beta', p_minutes: 13, p_reason: '例行維護', p_msg: '維護公告', p_min_v: 56, p_lock: 12 }); rid = r.id
@@ -108,7 +108,7 @@ let runA, runB, runW
     const blocked = async (who, fn, args, cl, msg) => { const x = await call(who, fn, args, cl); ok(x.ok === false && x.reason === 'restart', msg, x) }
     await blocked(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, old, '舊世代用戶端：不能出征')
     await blocked(P, 'run_drop', { p_run: runA, p_src: 'warrior' }, old, '舊世代用戶端：不能再判定掉落')
-    await blocked(P, 'run_respin', { p_run: runA, p_rev: rev, p_pay: 'gold' }, old, '舊世代用戶端：不能轉討伐寶箱')
+    { const x = await call(P, 'run_respin', { p_run: runA, p_rev: rev, p_pay: 'gold' }, old); ok(x.ok === false && x.reason === 'off' && !x.data, '舊世代用戶端：討伐寶箱已取消，照樣拒絕', x) }
     await blocked(P, 'enhance_item', { p_uid: 1, p_rev: rev }, old, '舊世代用戶端：不能強化')
     await blocked(P, 'shop_buy', { p_k: 'w_sword1', p_rev: rev }, old, '舊世代用戶端：不能買裝備')
     await blocked(P, 'shop_sell', { p_uids: [3], p_rev: rev }, old, '舊世代用戶端：不能賣裝備')

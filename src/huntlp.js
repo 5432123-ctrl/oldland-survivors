@@ -62,19 +62,11 @@ window.OL_HUNTLP_MK = (E) => {
         }
         if (b < 0) L.debt = b
     }
-    // 戰鬥以外的流程（只在背景）：轉盤的演出直接到結果；瀏覽器大幅降速後，結算→回城→下一場改成「上一步完成就接著做」，不再一步等一分鐘
+    // 戰鬥以外的流程（只在背景）：瀏覽器大幅降速後，結算→回城→下一場改成「上一步完成就接著做」，不再一步等一分鐘
     async function flow() {
-        let und = 0
         for (let k = 0; k < 60 && active() && document.hidden; k++) {
             E.beat()
-            const s = E.state, W = E.WH
-            if (s === 'wheel' && H.battle()) {
-                if (W.paying) await E.wait(1000)
-                else if (!W.drawn) { if (!und) und = now(); if (now() - und > 20000) E.whClose(true); else await E.wait(1000) } // 盤面一直沒到：先結算，獎勵由伺服器在結算時補發（同原本的規則）
-                else if (!W.done) { if (!E.whSkip()) await E.wait(1000) }
-                else await H.wheelNext()
-                continue
-            }
+            const s = E.state
             if (!L.slow) return // 每秒還醒得來：照平常的計時器走
             if (s === 'over') { if (HN.next === -1 && !E.overBusy()) { E.overLeave(); continue } }
             else if (s === 'town') { if (HN.next > 0 && !HN.busy && !E.townBusy() && !H.winOpen()) { await H.go(); if (E.state === 'play') return } }
@@ -174,7 +166,7 @@ html.lowp body>*:not(#lowp){display:none!important}
         if (E.netBad()) return ['連線異常', 'net', s === 'play' ? '戰鬥繼續進行，恢復連線後結算' : '正在等待連線恢復']
         if (s === 'revive') return ['角色倒下了', 'off', '返回遊戲畫面可選擇復活，逾時就結算']
         if (s === 'pause') return ['戰鬥已暫停', 'net', '返回遊戲畫面後繼續']
-        if (s === 'over' || s === 'wheel') return ['自動狩獵中', '', '正在結算這一場']
+        if (s === 'over') return ['自動狩獵中', '', '正在結算這一場']
         if (s === 'town') return ['自動狩獵中', '', `準備第 ${HN.runs + 1} 場`]
         return ['自動狩獵中', '', lost]
     }

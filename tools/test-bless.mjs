@@ -96,8 +96,8 @@ r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'n' }); ok(!r
         r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); if (r.ok && !r.success) got = r
     }
     const it = got && got.data.bag.find((o) => o && o.u === 1)
-    ok(got && it && it.e === 14 && got.sh === 0 && cnt(got.data, 'bstone') === 19 && cnt(got.data, 'stone') === 50 && cnt(got.data, 'shard') === 0 && got.data.gold === 1000000 - 10000,
-        '祝福強化失敗：裝備還在、仍是 +14，扣 80 顆祝福強化石與 10,000 金幣，沒有精華，一般強化石不動', got && [it, cnt(got.data, 'bstone'), got.data.gold])
+    ok(got && it && it.e === 14 && got.sh === 0 && cnt(got.data, 'bstone') === 19 && cnt(got.data, 'stone') === 50 && cnt(got.data, 'shard') === 0 && got.data.gold === 1000000 - 100000,
+        '祝福強化失敗：裝備還在、仍是 +14，扣 80 顆祝福強化石與 100,000 金幣，沒有精華，一般強化石不動', got && [it, cnt(got.data, 'bstone'), got.data.gold])
     const a = (await db.query(`select ev, e from public.asset_log where user_id = $1 order by id desc limit 1`, [P])).rows[0]; ok(a && a.ev === 'benh_fail' && a.e === 14, '祝福失敗的履歷是 benh_fail（不是破碎的 enh_fail）', a)
 }
 {   // 祝福強化成功（+6 → +7 武器 70%）：+1
@@ -106,7 +106,7 @@ r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'n' }); ok(!r
         rev = await setSave(P, mkSave({ gold: 100000, uid: 300, bag: bagOf([{ u: 1, k: W[1], e: 6 }, { u: 4, k: 'bstone', n: 10 }]) }))
         r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); if (r.ok && r.success) got = r
     }
-    ok(got && got.e === 7 && got.rate === 70 && cnt(got.data, 'bstone') === 5 && got.data.gold === 100000 - 500, '祝福強化成功：+6 → +7，成功率 70%（和一般相同），扣 5 顆、500 金幣', got && [got.e, got.rate, cnt(got.data, 'bstone')])
+    ok(got && got.e === 7 && got.rate === 70 && cnt(got.data, 'bstone') === 5 && got.data.gold === 100000 - 2500, '祝福強化成功：+6 → +7，成功率 70%（和一般相同），扣 5 顆、2,500 金幣', got && [got.e, got.rate, cnt(got.data, 'bstone')])
 }
 rev = await setSave(P, mkSave({ gold: 100, uid: 300, bag: bagOf([{ u: 1, k: W[1], e: 6 }, { u: 4, k: 'bstone', n: 10 }]) }))
 r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); ok(!r.ok && r.reason === 'gold' && (await sv(P)).rev === rev, '金幣不足：拒絕、不扣', r)
@@ -114,10 +114,10 @@ rev = await setSave(P, mkSave({ gold: 1e6, uid: 300, bag: bagOf([{ u: 1, k: W[1]
 r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); ok(!r.ok && r.reason === 'max', '+15：已經是最高', r)
 
 // ── 3. 合成
-rev = await setSave(P, mkSave({ gold: 10000, uid: 300, bag: bagOf([{ u: 3, k: 'stone', n: 99 }, { u: 4, k: 'shard', n: 999 }, { u: 5, k: 'shard', n: 25 }]) }))
-r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(r.ok && r.n === 1 && cnt(r.data, 'bstone') === 1 && cnt(r.data, 'stone') === 94 && cnt(r.data, 'shard') === 1014 && r.data.gold === 9500, '合成 1 顆：扣 5 強化石、10 精華、500 金幣', r.reason || [cnt(r.data, 'stone'), cnt(r.data, 'shard'), r.data.gold])
+rev = await setSave(P, mkSave({ gold: 20000, uid: 300, bag: bagOf([{ u: 3, k: 'stone', n: 99 }, { u: 4, k: 'shard', n: 999 }, { u: 5, k: 'shard', n: 25 }]) }))
+r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(r.ok && r.n === 1 && cnt(r.data, 'bstone') === 1 && cnt(r.data, 'stone') === 94 && cnt(r.data, 'shard') === 1014 && r.data.gold === 19000, '合成 1 顆：扣 5 強化石、10 精華、1,000 金幣', r.reason || [cnt(r.data, 'stone'), cnt(r.data, 'shard'), r.data.gold])
 r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(!r.ok && r.reason === 'stale', '同一個版本重送合成：stale（不會重複合成）', r)
-r = await call(P, 'bless_craft', { p_n: 18, p_rev: rev + 1 }); ok(r.ok && cnt(r.data, 'bstone') === 19 && cnt(r.data, 'stone') === 4 && r.data.gold === 500, '批次合成 18 顆', r.reason || [cnt(r.data, 'bstone'), cnt(r.data, 'stone'), r.data.gold])
+r = await call(P, 'bless_craft', { p_n: 18, p_rev: rev + 1 }); ok(r.ok && cnt(r.data, 'bstone') === 19 && cnt(r.data, 'stone') === 4 && r.data.gold === 1000, '批次合成 18 顆', r.reason || [cnt(r.data, 'bstone'), cnt(r.data, 'stone'), r.data.gold])
 r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev + 2 }); ok(!r.ok && r.reason === 'stone' && (await sv(P)).rev === rev + 2, '強化石不夠：拒絕、不扣', r)
 rev = await setSave(P, mkSave({ gold: 100, uid: 300, bag: bagOf([{ u: 3, k: 'stone', n: 99 }, { u: 4, k: 'shard', n: 999 }]) }))
 r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(!r.ok && r.reason === 'gold', '金幣不夠：拒絕', r)
@@ -208,13 +208,13 @@ let tw = (await call(T, 'bless_state', {}, BETA)).tw
     void w9
     tw = cur
     const safe = tw.tg.find((o) => C.items[o.k].w === 1 && o.e === 6)
-    r = await call(T, 'bless_t_enh', { p_u: safe.u, p_rev: tw.rev, p_mode: 'b' }, BETA); ok(r.ok && r.rate === 70 && r.tw.bs === tw.bs - 5 && r.tw.gold === tw.gold - 500 && r.tw.tg.find((o) => o.u === safe.u).e === (r.success ? 7 : 6), '測試工坊祝福強化：扣測試祝福強化石與測試金幣，失敗不破碎', r.reason || [r.success, r.tw.bs])
+    r = await call(T, 'bless_t_enh', { p_u: safe.u, p_rev: tw.rev, p_mode: 'b' }, BETA); ok(r.ok && r.rate === 70 && r.tw.bs === tw.bs - 5 && r.tw.gold === tw.gold - 2500 && r.tw.tg.find((o) => o.u === safe.u).e === (r.success ? 7 : 6), '測試工坊祝福強化：扣測試祝福強化石與測試金幣，失敗不破碎', r.reason || [r.success, r.tw.bs])
     r = await call(T, 'bless_t_enh', { p_u: safe.u, p_rev: tw.rev, p_mode: 'b' }, BETA); ok(!r.ok && r.reason === 'stale', '測試工坊重送：stale', r)
     tw = (await call(T, 'bless_state', {}, BETA)).tw
     const a5 = tw.tg.find((o) => C.items[o.k].w === 0 && o.e === 5)
     r = await call(T, 'bless_t_enh', { p_u: tw.tg.find((o) => (o.e || 0) < 5 + 1 && C.items[o.k].w === 0 && o.e === 4)?.u || -1, p_rev: tw.rev, p_mode: 'b' }, BETA)
     void a5
-    r = await call(T, 'bless_t_craft', { p_n: 3, p_rev: tw.rev }, BETA); ok(r.ok && r.tw.bs === tw.bs + 3 && r.tw.sh === tw.sh - 30 && r.tw.st === tw.st - 15 && r.tw.gold === tw.gold - 1500, '測試工坊合成：只扣測試材料', r.reason || r.tw)
+    r = await call(T, 'bless_t_craft', { p_n: 3, p_rev: tw.rev }, BETA); ok(r.ok && r.tw.bs === tw.bs + 3 && r.tw.sh === tw.sh - 30 && r.tw.st === tw.st - 15 && r.tw.gold === tw.gold - 3000, '測試工坊合成：只扣測試材料', r.reason || r.tw)
 }
 { const s = await sv(T); ok(JSON.stringify(s.data) === JSON.stringify(T0.data), '測試工坊的所有操作：存檔（金幣、背包、裝備）完全不變', [s.data.gold, T0.data.gold]) }
 r = await call(T, 'bless_t_enh', { p_u: 1, p_rev: tw.rev, p_mode: 'n' }); ok(!r.ok && r.reason === 'off', '正式站呼叫測試工坊：off', r)

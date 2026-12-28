@@ -776,7 +776,7 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 
 .flv { gap: 8px; } .flv span, .flv em { white-space: nowrap; }
 
-/* ───── 副本掉落・戰地寶箱・討伐寶箱 ───── */
+/* ───── 副本掉落・戰地寶箱 ───── */
 #lootc { color: #ffcf4a; }
 .chip.buff { border-radius: 4px; transform: rotate(45deg) scale(.82); border-color: #8fe8c4; } .chip.buff i { transform: rotate(-45deg); right: -7px; bottom: -7px; }
 .card .chip.buff { transform: rotate(45deg) scale(.8); margin: 4px 0; } .card .chip.buff.r1 { border-color: #7fb4ff; box-shadow: 0 0 10px #7fb4ff66; } .card .chip.buff.r2 { border-color: #c98aff; box-shadow: 0 0 14px #c98affaa; }
@@ -787,37 +787,13 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 .cinfo { font-size: 15px; line-height: 1.7; color: #cfc4a8; } .cinfo b { color: #ffd766; } .cinfo small { display: block; margin-top: 6px; font-size: 12px; line-height: 1.6; color: #9a9079; }
 .cprice { font-size: 22px; font-weight: bold; color: #ffe27a; letter-spacing: 1px; } .cprice.no { color: #ff7a6a; }
 .cbtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-#endbar { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 14px; border: 1px solid var(--gold); border-radius: 6px; background: #14110de0; color: #ffe9a8; font-size: 15px; white-space: nowrap; pointer-events: auto; z-index: 3; }
-#endbar .btn { min-width: 0; padding: 3px 12px; font-size: 13px; }
-/* 討伐寶箱：外圈 20 格（6×6 的外框），中間是寶箱與結果 */
-#wheelBox { padding: 16px; border: 3px solid var(--gold); border-radius: 10px; background: radial-gradient(circle at 50% 40%, #3a2a14, #14110d 75%); box-shadow: 0 0 0 3px #14110d, 0 0 0 5px var(--gold2), 0 0 60px #c2410c55, inset 0 0 40px #000; }
-#wheelGrid { --s: min(13.2vw, 12vh, 76px); display: grid; grid-template-columns: repeat(6, var(--s)); grid-template-rows: repeat(6, var(--s)); gap: 5px; }
-.wc { position: relative; display: flex; align-items: center; justify-content: center; border: 2px solid #5a4a2a; border-radius: 6px; background: linear-gradient(#2a2318, #17130d); box-shadow: inset 0 0 8px #000; transition: filter .08s; }
-.wc .ico { width: 54%; height: 54%; margin-top: -10%; } .wc em { position: absolute; left: 0; right: 0; bottom: 1px; font: bold 10px/1 "Trebuchet MS", sans-serif; font-style: normal; color: #e9dfc6; text-align: center; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; } .wc b { bottom: 12px !important; } .wc b { position: absolute; right: 3px; bottom: 1px; font: bold 12px/1 "Trebuchet MS", sans-serif; color: #fff; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
-.wc.q0 { border-color: #8a8270; } .wc.q1 { border-color: #4f7a4b; } .wc.q2 { border-color: #4a6a9a; } .wc.q3 { border-color: #7a52a0; } .wc.q4 { border-color: #a5463c; box-shadow: inset 0 0 10px #ff6a5a55; } .wc.q5 { border-color: #c9a23a; box-shadow: inset 0 0 12px #ffcf4a88; }
-.wc.on { border-color: #fff3cf; background: radial-gradient(circle, #fff1b8, #ffb84a 60%, #7a3a10); box-shadow: 0 0 18px #ffd766, 0 0 34px #ff9a2a88; filter: brightness(1.15); z-index: 1; }
-.wc.win { animation: whwin .5s ease-in-out infinite alternate; } @keyframes whwin { from { box-shadow: 0 0 14px #ffd766, 0 0 30px #ff9a2a88; transform: scale(1); } to { box-shadow: 0 0 26px #fff3cf, 0 0 54px #ffb84a; transform: scale(1.1); } }
-.wmid { grid-column: 2 / 6; grid-row: 2 / 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; border: 1px solid #5a4a2a; border-radius: 8px; background: #0c0a08cc; padding: 6px; }
-.wmid img { width: 36%; image-rendering: pixelated; filter: drop-shadow(0 0 14px #ffd76699); animation: chestbob 1.6s ease-in-out infinite; }
-.wmid .wt { font-size: clamp(18px, 3.6vw, 26px); font-weight: bold; color: var(--gold); letter-spacing: 6px; text-shadow: 0 0 14px #c2410c88, 0 2px 3px #000; } .wmid .wb { font-size: 12px; color: #a99f88; }
-.wres { min-height: 22px; font-size: clamp(13px, 2.6vw, 17px); color: #e9dfc6; } .wres b { font-size: 1.15em; text-shadow: 0 0 10px currentColor; }
-.wmid .btn { min-width: 0; margin-top: 2px; }
-.wodds { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; max-width: 100%; font-size: 11px; color: #cfc4a8; line-height: 1.3; } .wodds span { white-space: nowrap; }
-.wmid .wfree { font-size: 11px; color: #9be08a; }
-.wmid img { max-height: 22%; width: auto; }
-.wbtns { display: flex; gap: 8px; justify-content: center; align-items: stretch; }
-.wmid .wbtns .btn { padding: 6px 14px; font-size: clamp(13px, 2.4vw, 16px); }
-.wmid .wpay { background: linear-gradient(#5a3d0e, #3a2606); border-color: #ffd766; color: #ffe9a8; display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
-.wmid .wpay small { font-size: 10px; color: #c9b98a; font-weight: normal; }
-.wmid .wpay:disabled { filter: grayscale(0.7); opacity: 0.6; }
-.wres .wbad { color: #ff8a7a; font-size: 0.85em; }
 /* 戰利品清單（結算畫面） */
 #overLoot { width: 100%; } #overLoot .stats { margin-top: 6px; }
 .lootbox { width: 100%; border: 1px solid #5a4a2a; border-radius: 6px; background: #0c0a08aa; padding: 6px 8px; text-align: left; }
 .lootbox .lt { font-size: 13px; color: var(--gold); letter-spacing: 2px; margin-bottom: 4px; } .lootbox .lt small { margin-left: 8px; letter-spacing: 0; color: #9a9079; font-size: 11.5px; }
 .lootbox .lg { display: flex; flex-direction: column; gap: 2px; max-height: 190px; overflow: auto; }
 .lootbox .li { position: relative; display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 1px 2px; border-radius: 4px; } .lootbox .li .ico { width: 26px; height: 26px; flex: none; }
-.lootbox .li b { font: bold 11px/1 "Trebuchet MS", sans-serif; color: #fff; margin-left: -4px; } .lootbox .li.wh { background: #ffd76618; } .lootbox .li.q4, .lootbox .li.q5 { text-shadow: 0 0 8px currentColor; }
+.lootbox .li b { font: bold 11px/1 "Trebuchet MS", sans-serif; color: #fff; margin-left: -4px; } .lootbox .li.q4, .lootbox .li.q5 { text-shadow: 0 0 8px currentColor; }
 /* 背包／裝備格：品質色的內框 */
 .slot.q1::after, .slot.q2::after, .slot.q3::after, .slot.q4::after, .slot.q5::after { content: ""; position: absolute; inset: 5px 5px 6px; border: 1.5px solid; border-radius: 3px; pointer-events: none; opacity: .75; }
 .slot.q1::after { border-color: #8fe08a; } .slot.q2::after { border-color: #7fb4ff; } .slot.q3::after { border-color: #c98aff; } .slot.q4::after { border-color: #ff6a5a; box-shadow: inset 0 0 6px #ff6a5a88; } .slot.q5::after { border-color: #ffcf4a; box-shadow: inset 0 0 7px #ffcf4aaa; }
@@ -831,7 +807,7 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 /* 討伐委託：副本戰利品的說明框 */
 #tip .tsrc { margin-top: 6px; padding-top: 5px; border-top: 1px solid #ffffff1a; font-size: 11.5px; color: #b9ad90; } #tip .tsrc b { display: block; color: #e3d6b4; font-size: 12px; margin-bottom: 1px; }
 .xgear .xnone { font-size: 11px; color: #7a705c; align-self: center; margin-left: 4px; }
-/* 副本戰利品：來源切換（精英／王／終局王／討伐寶箱）與王專屬標記 ★ */
+/* 副本戰利品：來源切換（精英／王／終局王）與王專屬標記 ★ */
 .xsrc { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; } .xsrc .fbtn { font: inherit; font-size: 11px; color: #a99f88; background: #14110d; border: 1px solid #5a4a2a; border-radius: 3px; padding: 1px 6px; cursor: pointer; }
 .xsrc .fbtn.on { color: #1a1408; background: var(--gold); border-color: var(--gold); font-weight: bold; } .xsrc .fbtn:hover { filter: brightness(1.3); }
 .xgear button { position: relative; } .xgear button.bo::after { content: "★"; position: absolute; right: -3px; top: -5px; font-size: 10px; line-height: 1; color: #ffd766; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; }
@@ -1020,7 +996,7 @@ button.jslot { cursor: pointer; } button.jslot:hover span { filter: brightness(1
 #infoBody .gmlg .to { flex: none; font-size: 12px; color: #9bd8ff; } #infoBody .gmlg .to.all { color: #ffb45a; }
 #infoBody .gmlg .gmst { padding: 0 9px 4px; font-size: 12px; color: #a99f88; } #infoBody .gmlg .gmatt2, #infoBody .gmlg .gmbody { margin: 0 9px 8px; }
 
-/* ---------- v1.0.1：設定、戰鬥彈幕、戰鬥聊天、小瑪莉鑽石轉動 ---------- */
+/* ---------- v1.0.1：設定、戰鬥彈幕、戰鬥聊天 ---------- */
 .setbtn { padding: 0; display: flex; align-items: center; justify-content: center; }
 .setbtn img { width: 22px; height: 22px; image-rendering: pixelated; pointer-events: none; }
 #btnTownSet { right: 76px; }
@@ -1072,32 +1048,8 @@ body.arena-on #bchat { display: none; }
 @media (max-height: 520px) { #bchat.h { width: min(340px, 44vw); padding: 6px 8px; gap: 3px; } #bchat.h #bcLog { max-height: 2.9em; font-size: 12px; } #bchat.h .bcrow .field { height: 34px; } #bchat.h .bcrow .btn { padding: 3px 8px; font-size: 13px; } }
 .kbo #bchat.h #bcLog { max-height: 2.9em; }
 #watchBar .btn.wchat { background: linear-gradient(#1f4a7a, #0c2240); }
-.wmid .dic, .dic { width: 1.05em; height: 1.05em; vertical-align: -0.15em; image-rendering: pixelated; }
-.wmid .wfree { color: #cfc4a8; line-height: 1.45; } .wmid .wfree b { color: #ffd766; }
-.wgot { font-size: 11.5px; color: #cfc4a8; line-height: 1.35; } .wgot:empty { display: none; }
-.wmid .wend { background: linear-gradient(#2e4a22, #1a2c12); border-color: #9be08a; color: #e6ffd8; }
-.wmid .wpays .btn { padding: 4px 10px; }
-.wmid .wdia { background: linear-gradient(#123a52, #0a2030); border-color: #8ad8ff; color: #dff4ff; }
-.wmid .wdia small { color: #9cc4d8; }
-@media (max-height: 520px), (max-width: 560px) { .wmid > img { display: none; } .wmid .wt { font-size: 16px; letter-spacing: 3px; } .wodds { font-size: 10px; } .wmid .wbtns .btn { padding: 4px 8px; font-size: 12px; } }
+.dic { width: 1.05em; height: 1.05em; vertical-align: -0.15em; image-rendering: pixelated; }
 @media (max-width: 720px) { #btnSet, #btnChat { top: 106px; } }
-.wmid { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; } .wmid::-webkit-scrollbar { display: none; }
-.wmid.spun > img, .wmid.spun .wb { display: none; }
-.wmid.spun .wt { font-size: clamp(15px, 2.6vw, 19px); letter-spacing: 3px; }
-.wmid.spun .wodds { font-size: 10px; }
-.wmid.spun .wres { font-size: clamp(12px, 2.2vw, 15px); min-height: 0; }
-.wmid.spun .wres small { font-size: 0.8em; color: #a99f88; }
-.wmid .wpays { flex-wrap: wrap; gap: 4px 6px; }
-.wmid .wpays .wpk { flex: 0 0 100%; font-size: 11px; color: #ffd766; }
-.wmid .wpays .wpay { flex: 1 1 0; min-width: 0; padding: 3px 6px; font-size: clamp(12px, 2.1vw, 14px); white-space: nowrap; }
-.wmid .wbtns .btn.big { padding: 5px 10px; font-size: clamp(12px, 2.2vw, 15px); }
-.wmid.spun .wfree { font-size: 10.5px; line-height: 1.35; }
-.wmid .wdia { background: linear-gradient(#3e2358, #21112f); border-color: #c9a8ff; color: #f1e6ff; } .wmid .wdia small { color: #c4b2dc; }
-.wmid .wpay .dic { width: 1.25em; height: 1.25em; filter: drop-shadow(0 0 3px #8ad8ff); }
-.wmid { justify-content: safe center; } .wmid > * { flex-shrink: 0; } /* 2026-12-18：矮螢幕（手機橫向）時子項目不被壓扁重疊，超出的在區塊內捲動 */
-@media (max-width: 560px), (max-height: 560px) { .wmid.spun .wodds, .wmid.spun .wt { display: none; } .wmid.spun { gap: 3px; } .wmid .wpays .wpay small { font-size: 9.5px; } }
-@media (max-width: 560px) { .wmid .wpays .wpay { font-size: 11.5px; padding: 3px 4px; letter-spacing: 0; } }
-@media (max-height: 560px) and (min-width: 561px) { .wmid .wpays .wpay { flex: 0 0 100%; } } /* 2026-12-18：手機橫向的寶箱中央太窄，兩顆「再轉」並排會互相溢出：改成一顆一行 */
 
 /* v1.0.2：畫質設定、效能資訊 */
 .setq .seg { display: flex; gap: 6px; margin-left: auto; }

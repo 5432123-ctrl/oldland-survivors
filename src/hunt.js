@@ -1,16 +1,16 @@
 // 自動狩獵（T-K01，2026-12-19）：既有單人副本戰鬥的「另一種操作方式」，不是另一套戰鬥。
 // 這個檔案有三塊：
 //   一、戰鬥 AI：每一幀替玩家決定「往哪走、要不要翻滾」。只做玩家做得到的事（移動向量＋翻滾鍵），技能、傷害、冷卻、無敵時間全部照原本的規則。
-//   二、流程：選卡、戰地寶箱、討伐寶箱（小瑪莉）、結算、回城、再次出征，以及所有停止條件。操作的是和玩家同一組按鈕／函式。
+//   二、流程：選卡、戰地寶箱、結算、回城、再次出征，以及所有停止條件。操作的是和玩家同一組按鈕／函式。
 //   三、介面：討伐委託裡的「自動狩獵」視窗、戰鬥中的狀態列、停止原因。
 // 伺服器：出征前 hunt_run_start（檢查開放對象與每日額度，同一個請求開場）、結算後 hunt_report（回報這一場 AI 操作的秒數）；
 //   戰鬥中不發任何請求。月卡：mcard_use／mcard_daily。規則與數字都在伺服器（supabase/schema.sql 的 @hunt 段落）。
-window.OL_HUNT_CFG = (c) => { c = c && typeof c === 'object' ? c : {}; const n = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : a); return { st: c.st === 'atk' || c.st === 'bal' || c.st === 'eva' ? c.st : '', sp: n(c.sp, 1, 3), pot: !!c.pot, nf: !!c.nf, runs: n(c.runs, 0, 999), min: n(c.min, 0, 1440) } } // 設定的格式檢查（game.js 的 setOf 用）
+window.OL_HUNT_CFG = (c) => { c = c && typeof c === 'object' ? c : {}; const n = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.round(+v))) : a); return { st: c.st === 'atk' || c.st === 'bal' || c.st === 'eva' ? c.st : '', pot: !!c.pot, nf: !!c.nf, runs: n(c.runs, 0, 999), min: n(c.min, 0, 1440) } } // 設定的格式檢查（game.js 的 setOf 用）
 // game.js 在自己的作用域裡，所以由它呼叫 OL_HUNT_MK(E) 把需要的東西交過來（和任務系統 OL_QUEST 相同的做法）。E.G、E.state、E.save… 是會變動的，每次都重新讀
 window.OL_HUNT_MK = (E) => {
     'use strict'
     const TF = E.tf || null // 魂魄入體（game.js 交過來的小介面；沒有＝這個版本沒有招魂系統）
-    const { persist, VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, WH, whGo, whPay, whClose, canSpin, spinCost, spinMax, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag } = E
+    const { persist, VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, ITEMS, overLeave, bcOf, CLASSES, diffsOf, RARITY, setPut, renderExp, renderBag } = E
     const TAU = Math.PI * 2, ND = 16, DX = [], DY = []
     for (let i = 0; i < ND; i++) { DX.push(Math.cos((i / ND) * TAU)); DY.push(Math.sin((i / ND) * TAU)) }
     DX.push(0); DY.push(0) // 第 ND 個候選＝站著不動
@@ -191,16 +191,15 @@ window.OL_HUNT_MK = (E) => {
             }
             else if (S !== STR.atk || ranged) goal(p.x - (ty - p.y) * AI.side, p.y + (tx - p.x) * AI.side, ranged ? 0.45 : 0.25) // 距離剛好：沿著怪群邊緣繞（不原地發呆、不來回抖動）
         }
-        // 撿東西：討伐寶箱 ＞ 戰地寶箱 ＞ 藥水（受傷時）＞ 經驗寶石 ＞ 金幣。身邊越危險越不貪
+        // 撿東西：戰地寶箱 ＞ 藥水（受傷時）＞ 經驗寶石 ＞ 金幣。身邊越危險越不貪
         const safe = nd > 120 ? 1 : nd > 70 ? 0.6 : 0.3
         let bi = null, bv = 0
         if (!E.G.vac) for (const it of E.G.items) {
-            const w = it.type === 'bchest' ? 60 : it.type === 'chest' ? 9 : it.type === 'potion' ? (hpK < 0.8 || pots < 3 ? 6 : 2.5) : it.type === 'coin' ? 1.2 : 0; if (!w) continue
-            const d = Math.hypot(it.x - p.x, it.y - p.y), v = w / (d + 60); if (v > bv && (d < 620 || it.type === 'bchest')) { bv = v; bi = it }
+            const w = it.type === 'chest' ? 9 : it.type === 'potion' ? (hpK < 0.8 || pots < 3 ? 6 : 2.5) : it.type === 'coin' ? 1.2 : 0; if (!w) continue
+            const d = Math.hypot(it.x - p.x, it.y - p.y), v = w / (d + 60); if (v > bv && d < 620) { bv = v; bi = it }
         }
-        else for (const it of E.G.items) if (it.type === 'bchest') { bi = it; bv = 1 }
-        if (bi) goal(bi.x, bi.y, bi.type === 'bchest' ? 5 : Math.min(1.6, bv * 110) * safe)
-        if (E.G.gems.length && !(bi && bi.type === 'bchest')) {
+        if (bi) goal(bi.x, bi.y, Math.min(1.6, bv * 110) * safe)
+        if (E.G.gems.length) {
             const mr = E.G.st.magnet || 60, n = E.G.gems.length, step = n > 240 ? 3 : 1; let gb = null, gv = 0
             const gt = S === STR.eva ? 2 : S === STR.atk ? 6 : 3 // 寶石旁邊有幾隻怪就先不撿（等清掉或被吸過來）：不為了撿東西反覆進出怪群
             for (let i = 0; i < n; i += step) {
@@ -476,16 +475,7 @@ window.OL_HUNT_MK = (E) => {
         hud(); if (!quiet) endShow()
         if (typeof chatLine === 'function') chatLine('sys', '', `🤖 自動狩獵已停止：${WHY[why] || '已停止'}（${HN.end.runs} 場・${mmss(secs)}）`, null, 'combat')
     }
-    // 轉盤停下之後：照設定再轉一次，或收下結算（前景的 drive 與背景的 src/huntlp.js 共用）
-    function wheelNext() {
-        const c = cfg(), k = WH.k // 已經轉了 k 次。規則照原本的：第 2 次金幣或鑽石、第 3 次只能鑽石；設定只決定要不要轉
-        if (k < c.sp && canSpin() && !E.G.run.void) {
-            const g = spinCost('gold'), d = spinCost('dia'), pay = g && (E.save.gold | 0) >= g ? 'gold' : c.sp >= 3 && d && (E.save.dia | 0) >= d ? 'dia' : ''
-            if (pay) return whPay(pay)
-        }
-        return whClose(false)
-    }
-    // 流程驅動（每 0.3 秒）：像玩家一樣按掉選卡、寶箱、轉盤、結算、回城與再次出征。只在自動狩獵中、AI 操作時才動手
+    // 流程驅動（每 0.3 秒）：像玩家一樣按掉選卡、寶箱、結算、回城與再次出征。只在自動狩獵中、AI 操作時才動手
     function drive() {
         if (!HN.on) return
         if (E.state === 'town') { if (HN.next && !HN.busy) { if (townBusy() || winOpen()) HN.next = Date.now() + 2500; else if (Date.now() >= HN.next) go(); hud() } return }
@@ -496,17 +486,6 @@ window.OL_HUNT_MK = (E) => {
         if (E.state === 'levelup') { if (!HN.lu) HN.lu = now + 650; else if (now >= HN.lu && now >= E.chooseLock) { HN.lu = 0; choose(pickCard(E.choices)) } return }
         if (E.state === 'chest') { if (!HN.lu) HN.lu = now + 650; else if (now >= HN.lu && now >= E.chooseLock && E.chestIt && E.chestIt.cards) { HN.lu = 0; chestPick(pickBuff(E.choices)) } return }
         HN.lu = 0
-        if (E.state === 'wheel' && WH.on) {
-            if (WH.paying) return
-            if (WH.drawn && !WH.n && !WH.done) return whGo()
-            if (WH.done) {
-                if (!HN.wt) { HN.wt = now + 1500; return } if (now < HN.wt) return
-                HN.wt = 0
-                return wheelNext()
-            }
-            return
-        }
-        HN.wt = 0
     }
     // 這一場結束（game.js 的結算完成或失敗時呼叫 runDone；倒下、撤退也會經過結算）
     async function runDone(ok, sum) {
@@ -609,7 +588,7 @@ window.OL_HUNT_MK = (E) => {
             if (a === 'x') return closeWin()
             if (a === 'go') return start()
             tone(760, 0.05, 'sine', 0.04)
-            if (a === 'st') cfgPut('st', v); else if (a === 'sp') cfgPut('sp', +v); else if (a === 'pot') cfgPut('pot', !cfg().pot); else if (a === 'runs') cfgPut('runs', +v); else if (a === 'min') cfgPut('min', +v); else if (a === 'nf') cfgPut('nf', !cfg().nf)
+            if (a === 'st') cfgPut('st', v); else if (a === 'pot') cfgPut('pot', !cfg().pot); else if (a === 'runs') cfgPut('runs', +v); else if (a === 'min') cfgPut('min', +v); else if (a === 'nf') cfgPut('nf', !cfg().nf)
             renderWin()
         })
         setInterval(drive, 300)
@@ -640,14 +619,6 @@ window.OL_HUNT_MK = (E) => {
         const on = (x) => (x ? ' class="on"' : '')
         let h = `<div class="hqw">${quotaHtml()}</div>`
         h += '<div class="hst">' + Object.keys(STR).map((k) => `<button data-a="st" data-v="${k}"${on(c.st === k)}><b>${STR[k].name}</b>${k === def ? '<i>建議</i>' : ''}</button>`).join('') + `</div><div class="htip">${STR[c.st].tip}</div>`
-        // 這個副本・難度的轉盤價格（和 game.js 的 spinCost 同一份設定；這裡還沒有進場，所以自己查表）
-        const L = E.LCFG, lc = D && L.dg[D.id], dj = D ? dfOf(D, E.save.dfSel | 0) : 0, dOn = E.diaOn()
-        const g2 = lc && lc.spin && (L.respin | 0) > 0 ? E.LOOT.at(lc.spin, dj) | 0 : 0, d3 = dOn && lc && lc.spind && lc.spind[1] ? E.LOOT.at(lc.spind[1], dj) | 0 : 0
-        const mx = 1 + (dOn ? Math.max(L.dia.n | 0, L.respin | 0) : L.respin | 0)
-        h += '<div class="hop"><span>討伐寶箱</span>'
-            + `<button data-a="sp" data-v="1"${on(c.sp === 1 || mx < 2)}>1 轉</button>`
-            + (mx >= 2 && g2 ? `<button data-a="sp" data-v="2"${on(c.sp === 2 || (c.sp === 3 && mx < 3))}>2 轉 ◉${g2.toLocaleString()}</button>` : '')
-            + (mx >= 3 && d3 ? `<button data-a="sp" data-v="3"${on(c.sp === 3)}>3 轉 ${DIA_IMG}${d3}</button>` : '') + '</div>'
         // 魂魄入體：只在招魂系統開放時顯示；用的是討伐委託裡選好的魂魄，每場 1 張招魂幡（和手動出征相同），用完就不帶、不會自動購買
         if (TF && TF.on()) { const k = TF.pick(), n = TF.sc(); h += `<div class="hop"><span>魂魄入體</span><button data-a="nf"${on(c.nf)}>${c.nf ? '使用 ✔' : '不使用'}</button><em class="hx${c.nf && (!k || n <= 0) ? ' warn' : ''}">${!k ? '還沒選魂魄' : esc(TF.name(k)) + '・招魂幡 ' + n}</em></div>` }
         h += '<div class="hl">自動停止</div>'
@@ -664,7 +635,7 @@ window.OL_HUNT_MK = (E) => {
     function hud() {
         if (LP && LP.on()) return // 低耗能畫面開著：狀態列不更新，返回時會重畫一次
         const el = $q('#hunthud'); if (!el) return
-        const inB = HN.on && !!E.G && battle() && (E.state === 'play' || E.state === 'levelup' || E.state === 'chest' || E.state === 'pause' || E.state === 'wheel')
+        const inB = HN.on && !!E.G && battle() && (E.state === 'play' || E.state === 'levelup' || E.state === 'chest' || E.state === 'pause')
         el.classList.toggle('hidden', !inB)
         if (inB) {
             const l = left(), u = unl(), ses = Math.floor((Date.now() - HN.t0) / 1000)
@@ -695,7 +666,7 @@ window.OL_HUNT_MK = (E) => {
     }
     return {
         cfgOf, STR, CLS, HN, AI, steer, pickCard, pickBuff, mount, init() { mount() },
-        WHY, battle, hzPack, go, wheelNext, hud, endShow, setLp: (x) => { LP = x }, move, tick, takePre, runDone, onTown, expBtn, openWin, closeWin, winOpen, useCard, sync, townSync, start, stop, opsStop, takeover, resume,
+        WHY, battle, hzPack, go, hud, endShow, setLp: (x) => { LP = x }, move, tick, takePre, runDone, onTown, expBtn, openWin, closeWin, winOpen, useCard, sync, townSync, start, stop, opsStop, takeover, resume,
         on: () => HN.on, driving, pub: () => (HN.on && (HN.ai || E.state === 'town' || E.state === 'over') ? 1 : 0), // pub：大廳封包用（別人看到「自動狩獵中」）
         // 開發測試：讓 AI 操作目前這一場（不經過伺服器的額度，場次照一般出征；tools/sim-hunt-page.js 用）
         _drive(k) { aiReset(k || 'bal'); return { steer, AI } }
