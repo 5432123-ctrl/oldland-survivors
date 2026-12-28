@@ -2515,7 +2515,25 @@ declare
         'friends', 'friend_reqs', 'friend_rl', 'peek_rl', 'pvp_rl', 'play_seats', 'handoffs', 'voice_rooms',
         -- 由遊戲資料衍生的紀錄（留著會和新世代的資產對不上；分析用的完整內容在備份裡）
         'asset_log', 'asset_flags', 'save_anoms', 'bless_log', 'tf_log', 'soul_ops', 'soul_retire_log', 'title_log', 'mcard_log', 'xmas_log', 'wb_chest_log',
-        'run_obs', 'play_day', 'econ_daily', 'econ_snap'];
+        'run_obs', 'play_day', 'econ_daily',
+        'dia_log', -- 鑽石逐筆紀錄（P0-19）
+        -- ── 正式開服優化：各開發線的新資料表各自加在自己的標記下面（每行結尾加逗號）
+        --
+        -- @wipe:asset（asset 開發線的新資料表加在這行下面）
+        --
+        -- @wipe:act（act 開發線的新資料表加在這行下面）
+        --
+        -- @wipe:vwheel（vwheel 開發線的新資料表加在這行下面）
+        --
+        -- @wipe:trade（trade 開發線的新資料表加在這行下面）
+        --
+        -- @wipe:raidsrv（raidsrv 開發線的新資料表加在這行下面）
+        --
+        -- @wipe:retain（retain 開發線的新資料表加在這行下面）
+        --
+        -- @wipe:cbtrw（cbtrw 開發線的新資料表加在這行下面）
+        --
+        'econ_snap'];
     keep text[] := array[
         'profiles', 'role_grants', 'chat_bans', 'voice_bans', 'voice_ids', 'voice_reports', 'chat_keys', 'bug_reports', 'bug_shots', 'banned_words',
         'game_config', 'config_log', 'audit_log', 'mail_batches', 'restarts', 'ops_backups', 'ops_events', 'ops_keys', 'pvp_keys', 'wb_keys', 'enh_items',
@@ -16693,3 +16711,85 @@ begin
     return jsonb_build_object('ok', true, 'a', a, 'a_wait', aw and not a, 'pets', to_jsonb(ps), 'boxes', bx);
 end $$;
 revoke execute on function public._cbt_roster_freeze(date, text), public._cbt_roster_stat(), public._cbt_grant(uuid, text) from public, anon, authenticated;
+
+-- ═══════════════════════════ 正式開服優化（2026-12-28 起，P0-01～P0-21） ═══════════════════════════
+-- 共用約定：
+--   * 新功能的開關：game_config '<功能>' 的 on = { prod, beta }，預設 prod 'off'、beta 'tester'；設定漏填＝不開放。
+--   * 新功能的暫停代碼（_ops_gate 的 p_feat）：hunt 自動狩獵、act 活躍度、vwheel 村莊小瑪莉、trade 即時交易與贈送、market 擺攤。
+--   * 會改變遊戲狀態的玩家函式第一步都走 _ops_gate（內含單一操作權檢查）；內部函式 revoke from public, anon, authenticated。
+--   * 新資料表要登記在 _season_scope；鑽石增減不必自己記帳（下面的觸發器一律會記），需要附註時先呼叫 _dia_ref()。
+
+-- @dialog-begin
+-- ── 鑽石逐筆紀錄（P0-19）：saves 的鑽石只要有變動就記一筆，由觸發器執行，任何現有或未來的函式都不會漏記。
+--   src＝玩家（或排程）呼叫的最外層函式名稱；fns＝完整呼叫鏈；ref＝功能自己附的說明（交易編號、對象等）。直接用 SQL 改的記 src = 'sql'。
+create table if not exists public.dia_log (
+    id      bigint generated always as identity primary key,
+    at      timestamptz not null default now(),
+    user_id uuid not null,
+    env     text not null,
+    src     text not null,
+    fns     text[] not null default '{}',
+    d       numeric not null,         -- 增減
+    b       numeric not null,         -- 變動前
+    a       numeric not null,         -- 變動後
+    ref     jsonb
+);
+create index if not exists dia_log_user on public.dia_log (user_id, id desc);
+create index if not exists dia_log_at on public.dia_log (at);
+alter table public.dia_log enable row level security;
+revoke all on public.dia_log from public, anon, authenticated;
+
+-- 這個交易接下來的鑽石變動附上說明（只在同一個交易有效；null＝清掉）
+create or replace function public._dia_ref(p_ref jsonb) returns void
+language sql volatile set search_path = '' as $$ select set_config('ol.dia_ref', coalesce(p_ref::text, ''), true) $$;
+
+create or replace function public._dia_log_trg() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+    b numeric := 0;
+    a numeric := case when jsonb_typeof(new.data -> 'dia') = 'number' then (new.data ->> 'dia')::numeric else 0 end;
+    ctx text;
+    fs text[];
+begin
+    if tg_op = 'UPDATE' then b := case when jsonb_typeof(old.data -> 'dia') = 'number' then (old.data ->> 'dia')::numeric else 0 end; end if;
+    if a = b then return null; end if;
+    get diagnostics ctx = pg_context;
+    select coalesce(array_agg(t.m[1] order by t.o), '{}') into fs from regexp_matches(ctx, 'function (?:public\.)?"?([a-z_0-9]+)"?\(', 'g') with ordinality t(m, o) where t.m[1] <> '_dia_log_trg';
+    insert into public.dia_log (user_id, env, src, fns, d, b, a, ref)
+        values (new.user_id, public._client() ->> 'ch', coalesce(fs[cardinality(fs)], 'sql'), fs, a - b, b, a, nullif(current_setting('ol.dia_ref', true), '')::jsonb);
+    return null;
+end $$;
+drop trigger if exists saves_dia_log_i on public.saves;
+drop trigger if exists saves_dia_log_u on public.saves;
+create trigger saves_dia_log_i after insert on public.saves for each row execute function public._dia_log_trg();
+create trigger saves_dia_log_u after update of data on public.saves for each row when (old.data -> 'dia' is distinct from new.data -> 'dia') execute function public._dia_log_trg();
+revoke execute on function public._dia_ref(jsonb), public._dia_log_trg() from public, anon, authenticated;
+-- @dialog-end
+
+-- @p0-asset-begin
+-- （asset 開發線）
+-- @p0-asset-end
+
+-- @p0-act-begin
+-- （act 開發線）
+-- @p0-act-end
+
+-- @p0-vwheel-begin
+-- （vwheel 開發線）
+-- @p0-vwheel-end
+
+-- @p0-trade-begin
+-- （trade 開發線）
+-- @p0-trade-end
+
+-- @p0-raidsrv-begin
+-- （raidsrv 開發線）
+-- @p0-raidsrv-end
+
+-- @p0-retain-begin
+-- （retain 開發線）
+-- @p0-retain-end
+
+-- @p0-cbtrw-begin
+-- （cbtrw 開發線）
+-- @p0-cbtrw-end
