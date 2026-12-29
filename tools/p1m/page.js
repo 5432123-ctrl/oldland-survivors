@@ -24,7 +24,7 @@
         const de = Math.hypot(dx, dy / 0.7); if (t.k === 1) { let da = Math.atan2(dy / 0.7, dx) - t.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return de < t.R && Math.abs(da) < t.w }
         if (t.k === 5) return de >= (t.ri || 0) && de < t.R; return de < t.R }
     async function run(o) {
-        const { cls = 'knight', dg = 0, df = 2, gear = 'purple7', job = 30, who = 'ai', st = '', pots = 30, bk = true, react = 0.25, hz = 8, dt = 1 / 30, maxMin = 12 } = o
+        const { cls = 'knight', dg = 0, df = 2, gear = 'purple7', job = 30, who = 'ai', st = '', pots = 30, bk = true, react = 0.25, hz = 8, dt = 1 / 60, maxMin = 12 } = o
         const save = g.save, cls0 = save.cls, GR = GEAR[gear]; save.cls = cls; save.dg = save.dg || {}
         for (const d of g.DUNGEONS) for (let j = 0; j < 3; j++) { const k = j ? d.id + '@' + j : d.id, r = (save.dg[k] = save.dg[k] || { clear: 0, best: 0, m: [0, 0, 0] }); r.clear = Math.max(1, r.clear | 0); if (g.ACCT && g.ACCT.firsts) g.ACCT.firsts.add(d.id + '@' + j) }
         if (g.BK) { g.BK.on = !!bk; g.BK.chk.on = !!o.chk; g.BK.c00 = g.BK.c00 || { ...g.BK.chk }; Object.assign(g.BK.chk, { life: o.life || g.BK.c00.life, R: o.R || g.BK.c00.R }); g.BK.q0 = g.BK.q0 || JSON.parse(JSON.stringify(g.BK.q)); g.BK.r0 = g.BK.r0 || g.BK.rec; g.BK.q = o.q ? Object.fromEntries(Object.keys(g.BK.q0).map((k) => [k, [o.q, o.q, o.q]])) : g.BK.q0; g.BK.rec = o.rec || g.BK.r0; g.BK.c0 = g.BK.c0 || g.BK.cast.slice(); g.BK.cast = o.cast ? [1, o.cast, o.cast] : g.BK.c0 }
@@ -69,7 +69,7 @@
         H.move = (m) => mv || move0(false)
         // 統計：mid＝小王、fin＝終局王
         const B = () => ({ t: 0, stun: 0, casts: 0, tg: 0, near: 0, dist: 0, rolls: 0, hits: 0, dmg: 0, pots: 0, wind: 0, rec: 0, idle: 0, tgT: 0, nT: 0, walk: 0, thr: 0, kinds: {} })
-        const CK = { n: 0, hit: 0, w: 0 }, M = { mid: B(), fin: B(), mob: B() }, BY = {}, POS = new WeakMap(), seen = new WeakSet(), last = new WeakMap()
+        const CK = { n: 0, L: [], B: {} }, M = { mid: B(), fin: B(), mob: B() }, BY = {}, POS = new WeakMap(), seen = new WeakSet(), last = new WeakMap()
         let rolls = 0, cd0 = 0, hp0 = p.hp, pu0 = 0, steps = 0, minHp = 1, bx = 0, by = 0, bid = 0, killMid = 0, finAt = 0, finHp = 0, midAt = 0, dead = ''
         const potN = () => (G.pot ? Object.values(G.pot.used).reduce((a, b) => a + b, 0) : 0)
         try {
@@ -86,6 +86,7 @@
                     if (b0.stun > 0) S.stun += dt
                     const d = Math.hypot(p.x - b0.x, p.y - b0.y); if (d < 150) S.near += dt
                     if (bid === b0.id) S.dist += Math.min(60, Math.hypot(b0.x - bx, b0.y - by)); bid = b0.id; bx = b0.x; by = b0.y
+                    if (o.dx) for (const e of L) if (!e.p1dx) { e.p1dx = 1; e.dmg *= o.dx } // 只在量測裡：王的傷害倍率（給裁定用的試算，遊戲沒有改）
                     for (const e of L) { // 每一隻王各自的節奏（同場的另一隻王不混在一起）
                         const y = (BY[e.type] = BY[e.type] || { t: 0, casts: 0, wind: 0, rec: 0, idle: 0, dist: 0, mvT: 0, spd: 0 }), q = POS.get(e), a = act(e); POS.set(e, [e.x, e.y])
                         if (e.stun > 0) continue
@@ -97,12 +98,13 @@
                 }
                 for (const t of G.telegraphs) { // 新預警：玩家此刻在範圍裡的話，用走的（現在的移動速度）來不來得及離開
                     if (seen.has(t)) continue; seen.add(t); if (t.c === 1 || t.k === 3 || t.mob) continue
-                    if (t.chk) { CK.n++; CK.R = t }
+                    if (t.chk) { CK.n++; CK.L.push(t) }
                     S.tg++; const x0 = inside(t, p.x, p.y); if (!x0) continue
                     const sp = G.st.speed * (p.slowT > 0 ? 0.6 : 1); let best = 9
                     for (let i = 0; i < 16; i++) { const ux = Math.cos(i * Math.PI / 8), uy = Math.sin(i * Math.PI / 8); for (let s = 10; s < 420; s += 10) if (!inside(t, p.x + ux * s, p.y + uy * s)) { best = Math.min(best, s / sp); break } }
                     S.thr++; S.nT += t.life; S.tgT += best; if (best < t.life) S.walk++
                 }
+                for (let i = CK.L.length - 1; i >= 0; i--) { const t = CK.L[i]; if (t.t < t.life) continue; CK.L.splice(i, 1); const y = (CK.B[b0 ? b0.type : '-'] = CK.B[b0 ? b0.type : '-'] || [0, 0, 0]); y[0]++; if (p.hp < hp0 - 0.01) { y[1]++; y[2] += (hp0 - p.hp) / p.maxHp } } // 追身重擊第一下：判定那一格有沒有扣血、扣多少
                 if (p.dashCd > cd0 + 0.5) { S.rolls++; rolls++ } cd0 = p.dashCd
                 if (p.hp < hp0 - 0.01) { S.hits++; S.dmg += hp0 - p.hp } hp0 = p.hp; minHp = Math.min(minHp, p.hp / p.maxHp)
                 const pu = potN(); S.pots += pu - pu0; pu0 = pu
@@ -112,7 +114,7 @@
         } finally { performance.now = now0; H.tick = tick0; H.move = move0; save.cls = cls0; Object.assign(HN, { on: false, ai: false, run: null }) }
         const T = G.stat || {}, used = G.pot ? { ...G.pot.used } : {}
         const f = (S) => { const at = Math.max(0.01, S.t - S.stun), r = (v, n = 2) => +v.toFixed(n); return { t: r(S.t, 1), cpm: r(S.casts / at * 60, 1), tgm: r(S.tg / at * 60, 1), spd: r(S.dist / at, 0), nearP: r(S.near / Math.max(0.01, S.t) * 100, 0), windP: r(S.wind / at * 100, 0), recP: r(S.rec / at * 100, 0), idleP: r(S.idle / at * 100, 0), rolls: S.rolls, hits: S.hits, dmgP: r(S.dmg / p.maxHp * 100, 0), pots: S.pots, thr: S.thr, walk: S.walk, life: r(S.nT / (S.thr || 1)), need: r(S.tgT / (S.thr || 1)), kinds: S.kinds } }
-        const row = { ...o, st: st0, won: !!G.won, gold: Math.round(G.gold || 0), kills: G.kills, gcls: G.cls, jl: G.jobLv0, nn: Object.keys(G.jn || {}).length, dps: Math.round((G.dmgB || 0)), dead: !!p.dead, at: Math.round(G.t), finAt: Math.round(finAt), finHp: +finHp.toFixed(2), rolls, minHp: +minHp.toFixed(2), used, maxHp: Math.round(p.maxHp), spd: Math.round(G.st.speed), lvl: p.lvl, chkN: CK.n, byK: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['K' + k] | 0), byL: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['L' + k] | 0), by: Object.fromEntries(Object.entries(BY).map(([k, y]) => [k, { t: +y.t.toFixed(1), n: y.casts, w: +y.wind.toFixed(1), r: +y.rec.toFixed(1), i: +y.idle.toFixed(1), d: Math.round(y.dist), m: +y.mvT.toFixed(1), spd: y.spd }])), mob: f(M.mob), mid: f(M.mid), fin: f(M.fin) }
+        const row = { ...o, st: st0, won: !!G.won, gold: Math.round(G.gold || 0), kills: G.kills, gcls: G.cls, jl: G.jobLv0, nn: Object.keys(G.jn || {}).length, dps: Math.round((G.dmgB || 0)), dead: !!p.dead, at: Math.round(G.t), finAt: Math.round(finAt), finHp: +finHp.toFixed(2), rolls, minHp: +minHp.toFixed(2), used, maxHp: Math.round(p.maxHp), spd: Math.round(G.st.speed), lvl: p.lvl, chkN: CK.n, chkB: CK.B, byK: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['K' + k] | 0), byL: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['L' + k] | 0), by: Object.fromEntries(Object.entries(BY).map(([k, y]) => [k, { t: +y.t.toFixed(1), n: y.casts, w: +y.wind.toFixed(1), r: +y.rec.toFixed(1), i: +y.idle.toFixed(1), d: Math.round(y.dist), m: +y.mvT.toFixed(1), spd: y.spd }])), mob: f(M.mob), mid: f(M.mid), fin: f(M.fin) }
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(150); return row
     }
