@@ -10,7 +10,8 @@
 window.OL_HUNTLP_MK = (E) => {
     'use strict'
     const H = E.H, HN = H.HN
-    const STEP = 1 / 30, CAP = 600, FRZ = 180, FG_MS = 10000, BG_MS = 60000, IDLE_MS = 300000, SLOW = 5 // SLOW：兩次醒來相隔超過這麼多秒＝瀏覽器已經大幅降速，場與場之間不再靠計時器等待
+    // STEP：狩獵的步長和正常畫面一樣（P1-01 手動與自動相同戰鬥規則；以前 1/30 會少受 3～8% 的傷害）。STEP_F：凍結後一次補打很長一段時間才用的粗步長，手機切回來不必多等一倍
+    const STEP = 1 / 60, STEP_F = 1 / 30, CAP = 600, FRZ = 180, FG_MS = 10000, BG_MS = 60000, IDLE_MS = 300000, SLOW = 5 // SLOW：兩次醒來相隔超過這麼多秒＝瀏覽器已經大幅降速，場與場之間不再靠計時器等待
     const PICK = 0.8 // 選一張卡花的時間（秒）：平常 AI 看牌 0.65 秒＋輪詢，背景補算時照樣從可用時間扣掉
     const L = { on: false, why: '', last: 0, slow: false, run: false, tm: 0, debt: 0, hid: document.hidden ? performance.now() : 0, act: performance.now(), vis: performance.now(), lastW: 0, wt: performance.now(), cu: null, out: false, el: null, txt: {}, stat: { ticks: 0, sim: 0, ms: 0, lost: 0, maxGap: 0 } }
     const now = () => performance.now()
@@ -51,8 +52,8 @@ window.OL_HUNTLP_MK = (E) => {
             if (s === 'play') {
                 if (!H.battle()) break
                 const G = E.G, room = (now() - HN.runAt) / 1000 - G.t // 不變量：戰鬥時間 ≤ 這一場的真實經過時間
-                if (room < STEP / 2) break
-                const dt = Math.min(STEP, b, room)
+                const st = F ? STEP_F : STEP; if (room < st / 2) break
+                const dt = Math.min(st, b, room)
                 E.update(dt); E.ck(dt); b -= dt; L.stat.sim += dt; if (F) { F.did += dt; if (F.z) F.z.c += dt; if (L.cu) L.cu.left = b }
                 if (++n % 4 === 0 && now() - t0 > 24) { if (F && now() - pt > 250) { paint(); pt = now() } await breathe(); t0 = now() }
                 const R = G.run; if (R && R.wait > 0 && b > 0.5) { await Promise.race([R.q, E.wait(4000)]); t0 = now() } // 掉落還沒回來：先等它，藥水與裝備才會落在正確的時間
