@@ -25,6 +25,7 @@ const u = U['驗收交易乙'], [s] = await q('select rev from public.saves wher
     ok(rep.length === ACCOUNTS.length && rep.every(bal), '核對報表：全部差額 0（交易乙已領 10 顆強化石）', rep.filter((x) => !bal(x)))
     const v = U['驗收初期藍裝'], [z] = await q('select data, rev from public.saves where user_id = $1', [v]), g = z.data.bag.find((o) => o && o.e != null && /_sword|_staff|_body/.test(o.k)), en = await call(v, 'enhance_item', { p_uid: g.u, p_rev: z.rev })
     rep = await q(R); const me = rep.find((x) => x['帳號'] === '驗收初期藍裝'); ok(+me['現在持有']['金幣'] < 500000 && bal(me), '強化一次之後差額仍是 0，來源有列出', [en.reason || en.code, me])
+    const [n0] = await q('select count(*)::int n from public.res_log'); await q('select public._res_roll()'); const [n1] = await q('select count(*)::int n from public.res_log'); rep = await q(R); ok(n1.n < n0.n && rep.every(bal), '逐筆紀錄併入每日彙總之後差額仍是 0', [n0.n, n1.n, rep.filter((x) => !bal(x))])
 }
 await db.query(`insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"') on conflict (k) do update set v = excluded.v`); e = ''; try { await db.exec(S) } catch (x) { e = x.message } ok(/公開測試服/.test(e), '公開服資料庫會停下', e)
 console.log(bad ? `失敗 ${bad}` : '全部通過'); process.exit(bad ? 1 : 0)
