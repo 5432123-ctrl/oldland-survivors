@@ -136,7 +136,7 @@ window.OLRaid = function (E) {
         if (!E.acct()) { R.msg = WHY.offline; render(); return null }
         R.busy = true; if (!quiet) R.msg = ''
         let r = null
-        try { r = await E.rpc(fn, args || {}, { live: !!room() }); take(r) } // live：在隊伍裡時，輪詢就是「我還在」，網路慢也不能被當成背景查詢略過
+        try { r = await E.rpc(fn, args || {}, { live: R.open || !!room() }); take(r) } // live：視窗開著時，查詢中按鈕會鎖住，被延後就按不動；在隊伍裡時，輪詢就是「我還在」，網路慢也不能被當成背景查詢略過
         catch (e) { if (E.noFn(e)) { R.off = true; R.on = false; R.known = true; R.msg = WHY.old } else if (!quiet) R.msg = WHY.net }
         R.busy = false; R.pollT = 0; render(); chip()
         return r
@@ -303,7 +303,7 @@ window.OLRaid = function (E) {
             const pay = R.pay && c > 0 && st.week.dia >= c
             h += `<button class="btn big rgo" data-a="match" title="和其他勇者組成 2–4 人隊伍，人到齊就自動出發">隨機匹配${pay ? `<small>◆ ${c}</small>` : ''}</button>`
             if (c > 0) h += `<button class="rpay${pay ? ' on' : ''}" data-a="paytg" data-off="${st.week.dia >= c ? 0 : 1}"><i>${pay ? '✓' : ''}</i>使用 ◆ ${c} 領取本場獎勵${st.week.dia >= c ? '' : '（鑽石不足）'}</button>`
-            if (c == null || !pay) h += `<div class="rnorw">${NORW}</div>`
+            if (c == null || (c > 0 && !pay)) h += `<div class="rnorw">${NORW}</div>`
         } else h += `<button class="btn big rgo" data-a="match" data-off="${can ? 0 : 1}" title="和其他勇者組成 2–4 人隊伍，人到齊就自動出發">${can ? '隨機匹配' : '本週次數已用完'}${c > 0 ? `<small>◆ ${c}</small>` : ''}</button>`
         h += `<div class="rrow3"><button class="btn" data-a="create" title="用隊伍代碼或邀請找朋友，隊長決定何時出發">建立隊伍</button><button class="btn" data-a="list">隊伍列表${ls.length ? '（' + ls.length + '）' : ''}</button></div>`
         h += '<div class="rjoin"><input id="raidCode" class="field" maxlength="8" placeholder="隊伍代碼" autocomplete="off" spellcheck="false"><button class="btn" data-a="join">加入</button></div>'
