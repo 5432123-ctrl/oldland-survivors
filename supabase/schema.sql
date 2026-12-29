@@ -12992,7 +12992,7 @@ begin
                 where ob.outcome = 'win' and ob.play_s > 0 and ob.at > now() - interval '7 days' and ob.play_s < m.p50 * 0.35 order by ob.play_s::numeric / m.p50 limit 20) t),
             'new_burst', (select jsonb_agg(jsonb_build_array(z.h, z.n) order by z.n desc) from (
                 select to_char(date_trunc('hour', vp.created_at at time zone 'Asia/Taipei'), 'YYYY-MM-DD HH24:00') as h, count(*) as n from vp where vp.created_at > now() - interval '48 hours' group by 1 order by count(*) desc limit 3) z),
-            'runs_open', (select jsonb_build_object('n', count(*), 'over60', count(*) filter (where r.started_at < now() - interval '60 minutes')) from public.runs r where r.settled_at is null),
+            'runs_open', (select jsonb_build_object('n', count(*), 'over60', count(*) filter (where r.started_at < now() - interval '60 minutes' and r.started_at > now() - interval '24 hours' and r.sup is null)) from public.runs r where r.settled_at is null), -- P2-03A：只看最近 24 小時、沒有被新場次取代的；未結算的場次現在保留 180 天，全部算進來會每天誤報
             -- 12. 伺服器狀態與資料涵蓋範圍（判斷哪些指標「資料不足」）
             'ops', (select jsonb_build_object('mode', v -> 'prod' -> 'mode', 'pause', v -> 'prod' -> 'pause') from public.game_config where k = 'ops'),
             'coverage', jsonb_build_object(
