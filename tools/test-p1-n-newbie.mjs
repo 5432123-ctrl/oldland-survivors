@@ -51,6 +51,7 @@ async function browser(port, phone, tag) {
     const FIND = `(sel, txt) => { for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); if (r.width < 5 || r.height < 5 || e.disabled || (txt && !e.textContent.includes(txt))) continue; const x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y); if (t && (t === e || e.contains(t))) return [x, y] } return null }`
     B.at = (sel, txt = '') => ev(`(${FIND})(${JSON.stringify(sel)}, ${JSON.stringify(txt)})`)
     B.press = async (sel, txt = '', ms = 15000) => { const t = Date.now(); let p; while (!(p = await B.at(sel, txt)) && Date.now() - t < ms) await sleep(50); if (!p) { await B.shot('失敗-' + B.tag); throw new Error('按不到 ' + sel + ' ' + txt) } await B.tap(p[0], p[1]); return p }
+    B.claim = async () => { const p = await B.press('#infoBody [data-nbx=claim]'); await sleep(430); if (await B.ev(`(() => { const b = document.querySelector('#infoBody [data-nbx=claim]'); return !!b && b.classList.contains('arm') })()`)) { if (B.size1) { await B.shot('手機-確認武器'); B.size1 = 0 } await B.press('#infoBody [data-nbx=claim]') } return p } // P1-07C：按「拿起」→ 再按一次確認
     B.key = async (code, key) => { await c.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key }) }
     B.walk = (id) => ev(`new Promise((ok) => { const g = ${g}, n = g.NPCS.find((n) => n.id === '${id}'), k = (t, c) => window.dispatchEvent(new KeyboardEvent(t, { code: c, bubbles: true })); let held = [], t0 = performance.now(), lx = 0, ly = 0, st = 0; const set = (L) => { for (const c of held) if (!L.includes(c)) k('keyup', c); for (const c of L) if (!held.includes(c)) k('keydown', c); held = L }; const f = () => { const p = g.T.p, dx = n.x - p.x, dy = n.y + 30 - p.y, nr = g.T.near && g.T.near.id === '${id}'; if (nr || performance.now() - t0 > 20000) { set([]); return setTimeout(() => ok(!!nr), 150) } st = Math.hypot(p.x - lx, p.y - ly) < 0.3 ? st + 1 : 0; lx = p.x; ly = p.y; const L = []; if (st > 20) { L.push(st % 80 < 40 ? 'KeyA' : 'KeyS'); if (st > 100) st = 0 } else { if (Math.abs(dx) > 8) L.push(dx > 0 ? 'KeyD' : 'KeyA'); if (Math.abs(dy) > 8) L.push(dy > 0 ? 'KeyS' : 'KeyW') } set(L); requestAnimationFrame(f) }; f() })`)
     B.act = async () => { if (phone) await B.press('#btnAct'); else { await B.key('KeyE', 'e'); B.clicks++ } }
@@ -93,12 +94,12 @@ async function counted(B, cls, name, tag) {
     await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`, '挑一把武器'); await sleep(250); await B.shot(`${tag}-2挑一把武器`)
     ok(await B.ev(`document.querySelectorAll('#infoBody .nbcard').length === 4 && document.querySelector('#infoBody .nbcard.on').dataset.nbp === '${WEAPON[cls]}'`), `${B.tag}：四把都能選，職業能用的那把預先選好`)
     const b = await big(B, '#infoBody [data-nbx=claim]'); ok(b[0], `${B.tag}：領取鈕不用捲動就按得到`, b)
-    await B.press('#infoBody [data-nbx=claim]'); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`, '出征對白'); await sleep(450); await B.shot(`${tag}-3出征`)
+    await B.claim(); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`, '出征對白'); await sleep(450); await B.shot(`${tag}-3出征`)
     const v = await B.st(), b2 = await big(B, '#qdlg .qd-next'); ok(v.w === WEAPON[cls] && v.s === 'nb3', `${B.tag}：按一次就領取並穿上【${WEAPON[cls]}】`, v); ok(b2[0], `${B.tag}：「出征」整顆在畫面裡`, b2)
     ok(!!(await B.at('#qdlg .qd-skip', '先逛逛村子')), `${B.tag}：旁邊有「先逛逛村子」`)
     await B.press('.qd-next', '出征'); await B.fight(); const N = B.clicks; ok(N <= 9, `${B.tag}：登入畫面到開戰共 ${N} 次按鍵（目標 9 次以內）`, N)
     const L = await B.logs(), pot = await B.ev(`['pot_r', 'pot_o', 'pot_w', 'stone', 'tfscroll'].map((k) => k + ${g}.save.bag.reduce((n, o) => n + (o && o.k === k ? o.n || 1 : 0), 0)).join()`)
-    ok(L.pack === 1 && L.q === 'nb1' && pot === 'pot_r1000,pot_o50,pot_w10,stone10,tfscroll10', `${B.tag}：禮包內容完整、只領一次`, [L, pot]); await B.saved(`${B.tag}：穿上的武器已經存到雲端`)
+    ok(L.pack === 1 && L.q === 'nb1' && pot === 'pot_r150,pot_o50,pot_w10,stone10,tfscroll10', `${B.tag}：禮包內容完整、只領一次`, [L, pot]); await B.saved(`${B.tag}：穿上的武器已經存到雲端`)
     return N
 }
 
@@ -122,7 +123,7 @@ const pc = async (B) => {
     for (let i = 0; i < 2; i++) { await B.press('.qd-next'); await B.tap(640, 300); await sleep(250) }
     ok(await B.ev(`document.querySelector('#qdlg .qd-next').disabled && document.querySelector('#qdlg .qd-next').textContent === '稍等…'`), '網路慢：對白留著，按鈕變成「稍等…」'); await B.shot('桌機-網路慢'); await B.key('KeyE', 'e'); await B.key('KeyE', 'e')
     await B.must(`!!document.querySelector('#infoBody.nbq')`, '挑一把武器', 20000); ok(await B.ev(`document.querySelector('#exped').classList.contains('hidden')`), '等待時多按的鍵不會打開別的視窗')
-    { const p = await B.press('#infoBody [data-nbx=claim]'); await B.tap(p[0], p[1]); await B.tap(p[0], p[1]); await sleep(100); ok(await B.ev(`document.querySelector('#infoBody [data-nbx=claim]').textContent === '領取中…'`), '連按三下：只送一次，顯示「領取中…」') }
+    { const p = await B.press('#infoBody [data-nbx=claim]'); await B.tap(p[0], p[1]); await sleep(120); ok(await B.ev(`document.querySelector('#infoBody [data-nbx=claim]').textContent.includes('確定拿')`) && (await B.logs()).pack === 0, '連點兩下：停在確認，不會直接領走'); await sleep(420); await B.shot('桌機-確認武器'); await B.press('#infoBody [data-nbx=claim]'); await B.tap(p[0], p[1]); await B.tap(p[0], p[1]); await sleep(100); ok(await B.ev(`document.querySelector('#infoBody [data-nbx=claim]').textContent === '領取中…'`), '確認後連按：只送一次，顯示「領取中…」') }
     await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`, '出征對白', 20000); { const L = await B.logs(), v = await B.st(); ok(L.pack === 1 && L.q === 'nb1' && v.w === 'w_staff2', '連按不會重複領取', [L, v]) }
     B.net = {}; await sleep(450); await B.press('.qd-skip', '先逛逛村子'); await sleep(200); ok((await B.st()).st === 'town' && !(await B.dlg()), '先逛逛村子：留在村裡')
     ok(await B.ev(`document.querySelector('#qtrack').textContent.includes('巴洛克')`), '追蹤面板仍然指向巴洛克'); await B.shot('桌機-先逛逛村子')
@@ -130,8 +131,8 @@ const pc = async (B) => {
 
     // 弓手：任務獎勵沒送到 → 再談一次；禮包回應遺失（伺服器其實發了）→ 再按一次就接上，不會多一把
     await B.fresh('archer', '測試弓手'); B.net = { quest_claim: 'drop' }; await B.talk(); await B.must(`document.querySelector('#qdlg').classList.contains('hidden')`); await sleep(300); ok((await B.st()).s === 'nb1' && !(await B.ev(`!!document.querySelector('#infoBody.nbq') && !document.querySelector('#info').classList.contains('hidden')`)), '獎勵沒領到：停在原來的步驟')
-    B.net = { nbpack_claim: 'lost' }; await B.talk(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`, '挑一把武器'); await B.press('#infoBody [data-nbx=claim]'); await B.must(`!!document.querySelector('#infoBody [data-nbx=later]')`, '失敗提示'); await sleep(250); await B.shot('桌機-領取失敗')
-    ok((await B.logs()).pack === 1 && (await B.bag('w_bow2')) === 0, '回應遺失：伺服器已發、畫面還不知道'); await B.press('#infoBody [data-nbx=claim]'); await B.go(); await B.fight()
+    B.net = { nbpack_claim: 'lost' }; await B.talk(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`, '挑一把武器'); await B.claim(); await B.must(`!!document.querySelector('#infoBody [data-nbx=later]')`, '失敗提示'); await sleep(250); await B.shot('桌機-領取失敗')
+    ok((await B.logs()).pack === 1 && (await B.bag('w_bow2')) === 0, '回應遺失：伺服器已發、畫面還不知道'); await B.claim(); await B.go(); await B.fight()
     { const L = await B.logs(), d = (await B.sv()).data, all = [...d.bag, ...Object.values(d.eq)].filter((o) => o && o.k === 'w_bow2').length; ok(L.pack === 1 && all === 1 && (await B.st()).w === 'w_bow2', '弓手：再按一次就接上，只有一把弓', [L, all]) } await B.saved('弓手：武器存到雲端')
 }
 
@@ -141,10 +142,10 @@ const phone = async (B) => {
     await B.fresh('swordsman', '橫式武士'); await B.size(740, 360, true); await B.talk(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`); await sleep(300); await B.shot('手機橫式-1挑一把武器'); { const b = await big(B, '#infoBody [data-nbx=claim]'); ok(b[0], '橫式 740×360：領取鈕在畫面裡', b) }
     // 選別的職業的武器：要再確認一次；選了就照給，不會替他穿
     await B.press('#infoBody [data-nbp=w_sword2]'); await B.press('#infoBody [data-nbx=claim]'); await sleep(150); ok(await B.ev(`document.querySelector('#infoBody [data-nbx=claim]').textContent.includes('不能用')`) && (await B.logs()).pack === 0, '選別的職業的武器：先提醒，不直接領'); await B.shot('手機橫式-2選別的職業')
-    await B.press('#infoBody [data-nbp=w_blade2]'); await B.press('#infoBody [data-nbx=claim]'); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`); await sleep(450); await B.shot('手機橫式-3出征'); { const b = await big(B, '#qdlg .qd-next'); ok(b[0], '橫式 740×360：「出征」在畫面裡', b) }
+    await B.press('#infoBody [data-nbp=w_blade2]'); await B.claim(); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`); await sleep(450); await B.shot('手機橫式-3出征'); { const b = await big(B, '#qdlg .qd-next'); ok(b[0], '橫式 740×360：「出征」在畫面裡', b) }
     await B.size(390, 844, true)
     // 領完馬上關掉網頁、武器還沒存上雲端 → 換一台裝置回來
-    await B.fresh('knight', '關網頁騎士'); await B.talk(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`); B.net = { nbpack_claim: 'cut' }; await B.press('#infoBody [data-nbx=claim]'); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`)
+    await B.fresh('knight', '關網頁騎士'); await B.talk(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`); B.net = { nbpack_claim: 'cut' }; await B.claim(); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`)
     { const d = (await B.sv()).data; ok(!d.eq.weapon && d.bag.some((o) => o && o.k === 'w_sword2'), '（前提）雲端：武器在背包、還沒穿上') }
     await B.ev(`(window.fetch = () => Promise.reject(new TypeError('斷線')), 1)`); await B.reload(true); { const v = await B.st(); ok(v.s === 'nb2' && !v.w, '回來時停在「穿上武器」', v) } await B.shot('手機-關網頁回來')
     await B.walk('hunt'); await B.act(); await B.go(); await B.fight(); ok((await B.st()).w === 'w_sword2' && (await B.logs()).pack === 1, '再找巴洛克：替他穿上並出征，沒有重複領'); await B.saved('關網頁回來：武器存到雲端')
@@ -152,8 +153,8 @@ const phone = async (B) => {
 
 const older = async (B) => {
     // 一直領不到：先出征 → 打完回來領禮包 → 直接回報
-    await B.fresh('mage', '先打再領'); await B.talk(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`); B.net = { nbpack_claim: 'drop' }; await B.press('#infoBody [data-nbx=claim]'); await B.press('#infoBody [data-nbx=later]'); await B.go(); await B.fight(); B.net = {}
-    await B.home(); await B.press('#btnMenu', '返回城鎮'); await B.must(`${g}.gstate === 'town'`); await sleep(500); await B.walk('hunt'); await B.act(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`); await B.press('#infoBody [data-nbx=claim]'); await B.must(`!document.querySelector('#qdlg').classList.contains('hidden')`, '回報對白')
+    await B.fresh('mage', '先打再領'); await B.talk(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`); B.net = { nbpack_claim: 'drop' }; await B.claim(); await B.press('#infoBody [data-nbx=later]'); await B.go(); await B.fight(); B.net = {}
+    await B.home(); await B.press('#btnMenu', '返回城鎮'); await B.must(`${g}.gstate === 'town'`); await sleep(500); await B.walk('hunt'); await B.act(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`); await B.claim(); await B.must(`!document.querySelector('#qdlg').classList.contains('hidden')`, '回報對白')
     for (let i = 0; i < 3; i++) { await sleep(320); await B.press('.qd-next') } await B.must(`${g}.save.q.s === 'nb4'`, '回報完成'); { const L = await B.logs(); ok(L.pack === 1 && L.q === 'nb1,nb3' && (await B.st()).w === 'w_staff2', '領不到也能先出征，回來補領並回報', L) }
 
     // 舊版的新手進度：直接改雲端存檔，重新登入後接著走（同一個帳號，每次重設）
@@ -164,7 +165,7 @@ const older = async (B) => {
         const items = [...(pack && !worn ? [{ u: 7001, k: 'w_staff2' }] : []), ...bag], b = Array.from({ length: 48 }, (_, i) => items[i] || null)
         await SQL(`update public.saves set data = data || '${JSON.stringify({ q: { v: 1, tip: { mv: 1 }, ...q }, bag: b, uid: 7100, gold: 0 })}'::jsonb || jsonb_build_object('eq', '${JSON.stringify(worn ? { weapon: { u: 7001, k: 'w_staff2' } } : {})}'::jsonb), rev = rev + 1 where user_id = '${B.uid}'`); await B.reload(true)
     }
-    await old({ s: 'nb2', g: {}, t: { nb1: 1 } }, { logs: ['nb1'] }); await B.walk('hunt'); await B.act(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`, '舊進度：挑武器'); await B.press('#infoBody [data-nbx=claim]'); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`); ok((await B.logs()).pack === 1 && (await B.st()).w === 'w_staff2', '舊進度「還沒開背包」：接到挑武器 → 出征')
+    await old({ s: 'nb2', g: {}, t: { nb1: 1 } }, { logs: ['nb1'] }); await B.walk('hunt'); await B.act(); await B.must(`!!document.querySelector('#infoBody.nbq [data-nbx=claim]')`, '舊進度：挑武器'); await B.claim(); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`); ok((await B.logs()).pack === 1 && (await B.st()).w === 'w_staff2', '舊進度「還沒開背包」：接到挑武器 → 出征')
     await old({ s: 'nb2', g: { bag: 1, box: 1 }, t: { nb1: 1 } }, { logs: ['nb1'], pack: 1 }); await B.walk('hunt'); await B.act(); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`, '舊進度：出征'); ok((await B.logs()).pack === 1 && (await B.st()).w === 'w_staff2' && (await B.bag('w_staff2')) === 0, '舊進度「領了禮包還沒穿」：穿上 → 出征，不重複領')
     await old({ s: 'nb3', g: { go1: 1 }, t: { nb1: 1, eq: 1, nb2: 1 } }, { logs: ['nb1'], pack: 1, worn: 1 }); await B.walk('hunt'); await B.act(); await B.must(`document.querySelector('#qdlg.go:not(.hidden)')`, '舊進度：出征'); ok(true, '舊進度「聽過任務還沒出征」：直接出征')
     await old({ s: 'nb3', g: { go: 1, run: 1 }, w: 1, t: { nb1: 1, eq: 1, nb2: 1, run: 1, end: 1 } }, { logs: ['nb1'], pack: 1, worn: 1 }); await B.walk('hunt'); await B.act(); await sleep(300); ok((await B.dlg()).includes('哥布林王倒下'), '舊進度「打完還沒回報」：回報對白', await B.dlg()); for (let i = 0; i < 3; i++) { await sleep(320); await B.press('.qd-next') } await B.must(`${g}.save.q.s === 'nb4'`, '舊進度：回報完成'); ok((await B.logs()).q === 'nb1,nb3', '舊進度：回報領到酬勞')
@@ -172,7 +173,7 @@ const older = async (B) => {
     // 還沒學穿裝備時，教學不擋下一個任務；跳過指引後，完整的禮包視窗照舊（自選要再確認一次、不自動穿）
     await old({ s: 'nb4', g: {}, aw: 1, t: { nb1: 1, eq: 1, nb2: 1, nb3: 1 } }, { logs: ['nb1', 'nb3'], pack: 1, worn: 1, bag: [{ u: 7002, k: 'w_body2' }] }); await B.ev(`(() => { const p = ${g}.T.p, n = ${g}.NPCS.find((n) => n.id === 'guild'); p.x = n.x + 20; p.y = n.y + 36 })()`); await B.walk('guild'); await B.act(); for (let i = 0; i < 3; i++) { await sleep(320); await B.press('.qd-next') }
     await B.must(`${g}.save.q.g.talk === 1`, '雷恩的對話完成'); ok(await B.ev(`document.querySelector('#qtrack').textContent.includes('點兩下穿上') && document.querySelector('#qtrack').textContent.includes('技能樹')`), '沒穿新裝備也能先找雷恩，教學還留著')
-    await old({ s: 'nb2', g: {}, t: { nb1: 1 } }, { logs: ['nb1'] }); await B.press('#qtrack [data-skip=ask]'); await B.press('#qtrack [data-skip="1"]'); await sleep(300); await B.walk('hunt'); await B.act(); const see = (q) => B.ev(`document.querySelector('${q}').scrollIntoView({ block: 'center' })`) /* 完整視窗比較長，要捲動 */; await B.must(`!!document.querySelector('#infoBody [data-nbx=claim]')`); await see('#infoBody .nbcard[data-nbp=w_staff2]'); await B.press('#infoBody .nbcard[data-nbp=w_staff2]'); await see('#infoBody [data-nbx=claim]'); await B.press('#infoBody [data-nbx=claim]'); await sleep(300); const p0 = (await B.logs()).pack; await see('#infoBody [data-nbx=claim]'); await B.press('#infoBody [data-nbx=claim]'); await B.must(`!!document.querySelector('#infoBody [data-nbx=bag]')`, '完整禮包視窗領取')
+    await old({ s: 'nb2', g: {}, t: { nb1: 1 } }, { logs: ['nb1'] }); await B.press('#qtrack [data-skip=ask]'); await B.press('#qtrack [data-skip="1"]'); await sleep(300); await B.walk('hunt'); await B.act(); const see = (q) => B.ev(`document.querySelector('${q}').scrollIntoView({ block: 'center' })`) /* 完整視窗比較長，要捲動 */; await B.must(`!!document.querySelector('#infoBody [data-nbx=claim]')`); await see('#infoBody .nbcard[data-nbp=w_staff2]'); await B.press('#infoBody .nbcard[data-nbp=w_staff2]'); await see('#infoBody [data-nbx=claim]'); await B.press('#infoBody [data-nbx=claim]'); await sleep(450); const p0 = (await B.logs()).pack; await see('#infoBody [data-nbx=claim]'); await B.press('#infoBody [data-nbx=claim]'); await B.must(`!!document.querySelector('#infoBody [data-nbx=bag]')`, '完整禮包視窗領取')
     ok(p0 === 0 && (await B.logs()).pack === 1 && !(await B.st()).w && (await B.st()).done === 1, '跳過指引：完整的禮包視窗照舊')
 }
 
@@ -186,4 +187,4 @@ try {
         ok(!B.errs.length, `${tag}：頁面沒有程式錯誤`, B.errs)
     }))
 } catch (e) { ok(false, e.stack) }
-console.log(`\n${n - bad}/${n} 通過`); end(bad ? 1 : 0)
+console.log(`\n${n - bad}/${n} 通過`); setTimeout(() => end(bad || !n ? 1 : 0), 300) // 先讓連線關完（Windows 的 Node.js 馬上結束會異常中止）；一項都沒跑也算失敗

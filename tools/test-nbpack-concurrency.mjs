@@ -53,7 +53,7 @@ const sum1 = async (u) => { // Lv.1 發放後的不變量
     const s = await sv(u)
     return { log: await logs(u, 1), sword: cnt(s.data, 'w_sword2'), bound: (s.data.bag || []).filter((o) => o && o.k === 'w_sword2' && o.nb === 1).length, red: cnt(s.data, 'pot_r'), stone: cnt(s.data, 'stone'), tf: cnt(s.data, 'tfscroll'), alog: await alogs(u), rev: s.rev }
 }
-const once = (x, r0) => x.log === 1 && x.sword === 1 && x.bound === 1 && x.red === 1000 && x.stone === 10 && x.tf === 10 && x.alog === 1 && x.rev === r0 + 1
+const once = (x, r0) => x.log === 1 && x.sword === 1 && x.bound === 1 && x.red === 150 && x.stone === 10 && x.tf === 10 && x.alog === 1 && x.rev === r0 + 1
 
 // ── 1. 重疊：第一個交易拿到列鎖後停 2 秒才提交，第二個（同一個 rev）在這段時間內送出
 for (const pick2 of ['w_sword2', 'w_staff2']) {
@@ -95,8 +95,8 @@ for (let round = 0; round < 3; round++) {
     for (const st of [1, 5, 10, 15, 20]) { if (await logs(u, st)) continue; s = await sv(u); const r = await claim(u, st, P[st], s.rev); if (!r.ok) ok(false, '補領失敗 ' + st, r) }
     s = await sv(u)
     const tot = { red: cnt(s.data, 'pot_r'), og: cnt(s.data, 'pot_o'), wh: cnt(s.data, 'pot_w'), stone: cnt(s.data, 'stone'), tf: cnt(s.data, 'tfscroll'), bound: (s.data.bag || []).filter((o) => o && o.nb === 1).length }
-    ok(await logs(u) === 5 && tot.red === 3000 && tot.og === 500 && tot.wh === 200 && tot.stone === 50 && tot.tf === 50 && tot.bound === 5 && await alogs(u) === 5 && s.rev === r0 + 5,
-        `五階領完：紅 3000／橙 500／白 200、強化石 50、招魂幡 50、綁定裝備 5 件、資產履歷 5 筆`, tot)
+    ok(await logs(u) === 5 && tot.red === 500 && tot.og === 500 && tot.wh === 200 && tot.stone === 50 && tot.tf === 50 && tot.bound === 5 && await alogs(u) === 5 && s.rev === r0 + 5,
+        `五階領完：紅 500／橙 500／白 200、強化石 50、招魂幡 50、綁定裝備 5 件、資產履歷 5 筆`, tot)
 }
 // ── 6. 領取和一般存檔同時：只會有一個寫入，另一個拿到 stale；道具不重複也不遺失
 for (const order of ['claim', 'save']) {

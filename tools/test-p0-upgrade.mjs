@@ -38,7 +38,7 @@ const run = async (f) => { try { await db.exec(rd(f)); return '' } catch (e) { t
 for (const f of ['supabase/schema.sql', 'supabase/schema.sql', 'supabase/loot.sql']) { const e = await run(f); ok(!e, '套用 ' + f, e) }
 await B.refresh?.()
 ok(await keep() === k0, '升級不動玩家的存檔、信件、角色與未結算的場次')
-for (const x of ['a', 'b', 'c', 'd', 'e']) for (let i = 0; i < 2; i++) { const e = await run(`supabase/launch/cfg-${x}.sql`); ok(!e, `套用 cfg-${x}.sql（第 ${i + 1} 次）`, e) }
+for (const x of ['a', 'b', 'c', 'd', 'e', 'n']) for (let i = 0; i < 2; i++) { const e = await run(`supabase/launch/cfg-${x}.sql`); ok(!e, `套用 cfg-${x}.sql（第 ${i + 1} 次）`, e) }
 ok(await keep() === k0, '各線設定不動玩家資料')
 for (const [m, q] of Object.entries(SQL)) { const a = await snap(A.db, q), b = await snap(db, q); const d = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]); ok(!d.length, `升級後和全新安裝相同：${m}（${Object.keys(a).length}）`, d.map((k) => [k, a[k] === undefined ? '只有升級的有' : b[k] === undefined ? '升級的沒有' : '不同', String(a[k]).slice(0, 80), String(b[k]).slice(0, 80)])) }
 { // 設定：逐鍵列出和全新安裝不同的欄位，給人核對
@@ -60,7 +60,7 @@ await db.query(`insert into public.pets (user_id, env, k) values ($1, 'prod', 'c
 let fz = ''; try { fz = (await db.query(`select public._cbt_roster_freeze('2026-12-18', 'FREEZE CBT') r`)).rows[0].r } catch (x) { fz = String(x.message) } ok(fz.rows >= 1, '重置前：封測名單凍結', fz)
 { const z = await reset(); ok(!z._err && (await q1(`select count(*)::int c from public.saves`)).c === 0 && (await q1(`select count(*)::int c from public.profiles`)).c === 2, '重置：存檔清空、帳號保留', z) }
 let e = await run('supabase/launch/cfg-g.sql'); ok(!e, '套用 cfg-g.sql', e)
-for (const x of ['a', 'b', 'd', 'e']) { const e2 = await run(`supabase/launch/cfg-${x}.sql`); ok(!e2, `重置後再套 cfg-${x}.sql`, e2) }
+for (const x of ['a', 'b', 'd', 'e', 'n']) { const e2 = await run(`supabase/launch/cfg-${x}.sql`); ok(!e2, `重置後再套 cfg-${x}.sql`, e2) }
 const ck = (await db.exec(rd('supabase/launch/cfg-g-check.sql'))).find((x) => x.rows && x.rows.length && 'item' in x.rows[0]).rows
 ok(ck.every((x) => x.ok !== false), 'cfg-g-check 全部通過', ck.filter((x) => x.ok === false)); for (const x of ck.filter((x) => x.ok == null)) console.log('   ' + x.item + '：' + x.now)
 console.log(`${n - fails}／${n} 通過`); process.exit(fails ? 1 : 0)

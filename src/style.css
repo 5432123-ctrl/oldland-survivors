@@ -2483,7 +2483,7 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 .nbi small { font-size: 11px; line-height: 1.25; text-align: center; margin-top: 2px; }
 .nbi.pick > i { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; font: bold 22px/1 sans-serif; color: #ffd766; font-style: normal; border: 1px dashed #d9b45a; border-radius: 4px; }
 .nbi.gear { border-color: #d9b45a55; }
-.nbnote { margin-top: 6px; font-size: 12px; line-height: 1.5; color: #b9ad90; } .nbnote.ok { color: #8fe08a; } .nbnote.lock { color: #9a9078; }
+.nbnote { margin-top: 6px; font-size: 12px; line-height: 1.5; color: #b9ad90; } .nbnote.ok { color: #8fe08a; } .nbnote.lock { color: #9a9078; } .nbnote.hot { color: #ffd98a; }
 .nbpk-t { margin: 8px 0 4px; font-size: 13px; color: #ffd766; }
 .nbpk { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 5px; max-height: 240px; overflow-y: auto; }
 .nbcard { display: grid; grid-template-columns: 46px 1fr; column-gap: 6px; align-items: center; text-align: left; padding: 3px 6px 3px 3px; background: #14110dcc; border: 1px solid #ffffff1c; border-radius: 6px; color: #cfc4a8; cursor: pointer; font: inherit; }
