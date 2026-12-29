@@ -70,7 +70,8 @@ export async function boot(opts = {}) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
     const port = Number(process.argv[2] || 54321), TTL = Number(process.env.MOCK_TTL || 3600)
-    const { db, rpc, user, anon, link } = await boot({ beta: process.env.MOCK_BETA !== '0' }) // 本機後台預設載入測試設定（MOCK_BETA=0 關掉）
+    const MSQL = process.env.MOCK_SQL ? process.env.MOCK_SQL.split('|').map((f) => fs.readFileSync(f, 'utf8')) : undefined // 改用這些 SQL 檔建資料庫（舊版資料庫，見 test-old-page.mjs）
+    const { db, rpc, user, anon, link, refresh } = await boot({ sql: MSQL, beta: process.env.MOCK_BETA !== '0' }) // 本機後台預設載入測試設定（MOCK_BETA=0 關掉）
     const codes = new Map(), tokens = new Map(), refreshes = new Map(), emails = new Map()
     const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
     let mockEmail = process.env.MOCK_EMAIL || 'tester@example.com'
@@ -130,6 +131,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
                 await serial(() => db.query(`insert into public.profiles (id, role) values ($1, $2) on conflict (id) do update set role = excluded.role`, [uid, role]))
                 return send(200, { ok: true, id: uid, role })
             }
+            if (p === '/__exec') { for (const f of body.files) await serial(() => db.exec(fs.readFileSync(f, 'utf8'))); await serial(refresh); return send(200, { ok: true }) } // 執行整個 SQL 檔（中途升級）
             if (p === '/__sql') return send(200, (await serial(() => db.query(body.q || u.searchParams.get('q')))).rows)
             if (p === '/__state') return send(200, await serial(async () => ({
                 users: (await db.query(`select * from auth.users`)).rows, profiles: (await db.query(`select * from public.profiles`)).rows,
