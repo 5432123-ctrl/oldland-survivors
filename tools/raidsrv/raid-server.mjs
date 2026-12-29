@@ -93,7 +93,7 @@ if (ROOMS) for (const r of JSON.parse(fs.readFileSync(ROOMS, 'utf8'))) if (!room
 
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, async () => { // 正常停止：寫好檢查點再離開
     if (closing) return; closing = true; log('停止服務，進行中', rooms.size); for (const x of W) x.w.postMessage({ k: 'stop' })
-    for (let i = 0; i < 30 && W.some((x) => !x.bye); i++) await sleep(100); net.close(); process.exit(0)
+    for (let i = 0; i < 30 && W.some((x) => !x.bye); i++) await sleep(100); for (const N of NET) try { N.c.close() } catch { } process.exit(0)
 })
 log('團本伺服器啟動', ENV, SID, '房間上限', MAX, '執行緒', NW, HZ + 'Hz')
 let cpu = process.cpuUsage(), cpuAt = Date.now(), hotOn = false
