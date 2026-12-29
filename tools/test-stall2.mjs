@@ -46,7 +46,8 @@ ok(await why(1440, 830) === 'view' && await why(1440, 860) === null, '路燈：�
 ok(await why(170, 960) === 'view' && await why(700, 240) === 'view', '建築的門口通道：不能擺')
 ok(await why(1050, 1080) === null && await why(1440, 1110) === null && await why(810, 1205) === null, '拿掉的裝飾房屋原址：可以擺')
 ok(await why(950, 840) !== null, '出生點正下方：攤位的布棚不能蓋住剛進村的玩家')
-ok(await why(1250, 700) === 'road' && await why(1600, 830) === 'road' && await why(450, 1000) === 'road', '村道上（從地面圖算出的石板路）→ road')
+ok(await why(1250, 700) === 'view' && await why(1300, 660) === 'view', '小瑪莉轉輪亭與它前面的空間：不能擺')
+ok(await why(1240, 580) === 'road' && await why(1300, 780) === 'road' && await why(1600, 830) === 'road' && await why(450, 1000) === 'road', '村道上（從地面圖算出的石板路）→ road')
 ok(await why(425, 1200) !== null && await why(950, 760) !== null, '出征之門與出生點：不能擺')
 ok(await why(1104, 872) === null && await why(1592, 1000) === null && await why(216, 1128) === null, '空草地：可以擺')
 
