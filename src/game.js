@@ -45,7 +45,7 @@ function epArchive(key, d) { try { const k = key + '-ep' + epOf(d); if (!localSt
 const saveDef = () => ({ ep: EPOCH, gold: 0, best: 0, wins: 0, mute: false, meta: {}, name: '', cls: 'knight', dg: {}, dgSel: 0, dfSel: 0, news: '', bag: [], eq: {}, box: [], wh: [], uid: 0, gift: {}, bagNew: false, job: {}, q: null })
 // 任務系統（新手冒險引導，src/quest.js）的掛點：game.js 只在少數時機呼叫 Q.emit／Q.talk／Q.draw…，quest.js 載入後換成真正的實作。
 // quest.js 沒載到（或任務系統沒開放）時這些都是空函式，遊戲照常運作。dlg：任務對白開著（城鎮暫停移動與互動）
-const Q = { dlg: false, emit() { }, talk() { return false }, hold() { return false }, act() { return '' }, draw() { }, key() { }, setHtml() { return '' }, setBind() { }, say() { return false } }
+const Q = { dlg: false, emit() { }, talk() { return false }, hold() { return false }, act() { return '' }, draw() { }, key() { }, setHtml() { return '' }, setBind() { }, say() { return false }, spot() { return null } }
 const readJSON = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null } catch (_) { return null } }
 const ACCT_KEY = (uid) => 'oldland-survivors-acct-' + uid
 const OLA = window.OLAccount && window.OLAccount.enabled ? window.OLAccount : null
@@ -14460,7 +14460,7 @@ function chCurAnim(g, d) {
 }
 function chFlash(sel) { const e = CH.q(sel); e.classList.remove('spend'); void e.offsetWidth; e.classList.add('spend') }
 function openInfo(title, build) {
-    $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; body.classList.remove('hobox', 'nbpw'); build(body); show('#btnInfoX', v101On()); show('#info', true)
+    $('#infoTitle').textContent = title; const body = $('#infoBody'); body.innerHTML = ''; body.classList.remove('hobox', 'nbpw', 'nbq'); build(body); show('#btnInfoX', v101On()); show('#info', true)
 }
 // 怪物頭像：從圖集切出正面站姿（所有難度共用原始圖）
 function mobThumb(k, F) {
@@ -15801,7 +15801,7 @@ function eqLegal() {
 // ── 新手階段禮包（T-I09）：一轉四職業裡最高的 JOB 等級到 Lv 1／5／10／15／20 各領一份，每個帳號每一階一次（伺服器 nbpack_claim 判定等級、發放與紀錄）
 //    錯過的階段之後照樣能領；換職業不會重領；武器自選、選定不能換；禮包裝備無法交易（nb：不能擺攤、班洛收 ◉1、碎裂不留精華）。
 //    狀態跟著 account_bootstrap 回來（nbpack），領取成功後由回應更新；用戶端只負責顯示，等級與資格以伺服器為準。
-const NBP = { on: false, lv: 1, st: null, got: {}, left: {}, sel: 0, pick: '', arm: false, busy: false, told: 0 }
+const NBP = { on: false, lv: 1, st: null, got: {}, left: {}, sel: 0, pick: '', arm: false, busy: false, told: 0, quick: null, fail: false, auto: false } // quick：新手引導的精簡版（openNbpPick）；auto：正在替玩家穿上剛領到的武器
 const NBP_ST = [1, 5, 10, 15, 20], NBP_BASE = ['knight', 'mage', 'archer', 'swordsman']
 const nbpLv = () => Math.max(1, NBP.lv | 0, ...NBP_BASE.map((k) => (save.job && save.job[k] && save.job[k].lv) | 0))
 const nbpStages = () => (NBP.on && NBP.st ? NBP_ST.filter((s) => NBP.st[s]) : [])
@@ -15825,7 +15825,7 @@ function nbpRefetch() {
     OLA.rpc('nbpack_state').then((v) => {
         if (!v || typeof v !== 'object') return
         nbpSet(v); NBP.hdr = true
-        if (Q._) Q._.refresh()
+        Q.emit('nbstate')
         if (state === 'town') { if (!Q.hold()) giftCheck(); nbpTell() }
     }).catch(() => { }).finally(() => { NBP.busyF = false })
 }
@@ -15837,15 +15837,47 @@ function nbpTell() { // 進城時：有新的一階可以領，聊天室提示�
 function openNbp(s) {
     if (!NBP.on || !NBP.st) return false
     const L = nbpReadyList(), all = nbpStages()
-    NBP.sel = s && NBP.st[s] ? s : L[0] || all.find((x) => !nbpGot(x)) || all[all.length - 1]; NBP.pick = ''; NBP.arm = false
+    NBP.sel = s && NBP.st[s] ? s : L[0] || all.find((x) => !nbpGot(x)) || all[all.length - 1]; NBP.pick = ''; NBP.arm = false; NBP.quick = null
     initAudio(); hideTip(); tone(660, 0.08, 'triangle', 0.06); tone(990, 0.12, 'triangle', 0.05, 0, 0.07)
     openInfo('新手禮包', (body) => { body.classList.add('nbpw'); nbpRender(body) })
     return true
+}
+// 新手引導（P1-07）的精簡版：只有「挑一把武器」。目前職業能用的那把預先選好，按一次就領取並穿上；挑別的職業的武器才再確認一次。
+//    領取、發放內容與「一個帳號一次」都和完整的禮包視窗同一條路（nbpClaim → 伺服器 nbpack_claim）。cb(true)：領好了；cb(false)：領取失敗後玩家選擇先出征
+const nbpPicks = (sd, cls) => (sd.pick || []).filter((k) => ITEMS[k]).sort((a, b) => (canWear(ITEMS[b], cls) ? 1 : 0) - (canWear(ITEMS[a], cls) ? 1 : 0))
+function openNbpPick(s, cb) {
+    if (!NBP.on || !NBP.st || !NBP.st[s]) return false
+    const cls = clsOf(save.cls), k = nbpPicks(NBP.st[s], cls)[0]
+    NBP.quick = { cb }
+    if (!NBP.busy) Object.assign(NBP, { sel: s, pick: k && canWear(ITEMS[k], cls) ? k : '', arm: false, fail: false }) // 上一次的領取還在路上：沿用那一次的選擇
+    initAudio(); hideTip(); tone(660, 0.08, 'triangle', 0.06); tone(990, 0.12, 'triangle', 0.05, 0, 0.07)
+    openInfo('挑一把武器', (body) => { body.classList.add('nbpw', 'nbq'); nbpRender(body) })
+    return true
+}
+function nbpQuickHtml(s, sd, cls) {
+    const { give } = nbpPlan(s), pk = NBP.pick && ITEMS[NBP.pick], can = pk && canWear(pk, cls), need = !!sd.pick && !pk
+    let h = '<p class="quote">巴洛克：「挑一把順手的，補給也一起帶上。」</p><div class="nbpk">'
+    for (const k of nbpPicks(sd, cls)) { const I = ITEMS[k], my = canWear(I, cls)
+        h += `<button type="button" class="nbcard q${I.q || 0}${NBP.pick === k ? ' on' : ''}${my ? '' : ' other'}" data-nbp="${k}"><span class="gbig q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i></span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</b><small>${my ? '你的職業' : clsTag(I)}</small><em>${stLines(itemParts({ k }).b).slice(0, 1).join('')}</em></button>` }
+    h += '</div><div class="nbitems">' + give.map(([k, n]) => nbpIco(k, n, ITEMS[k].slot ? 'gear' : '')).join('') + '</div><div class="nbact">'
+    h += `<button type="button" class="btn big${NBP.arm ? ' arm' : ''}" data-nbx="claim"${NBP.busy || need ? ' disabled' : ''}>${NBP.busy ? '領取中…' : need ? '先選一把武器' : NBP.arm ? `⚠ ${CLASSES[cls].name}不能用【${fgEsc(pk.name)}】，確定？` : pk ? `${can ? '⚔ 拿起' : '選擇'}【${fgEsc(pk.name)}】` : '🎁 收下補給'}</button>`
+    if (NBP.fail && !NBP.busy) h += '<button type="button" class="btn" data-nbx="later">先出征，回來再領</button>'
+    return h + '</div><div class="nbnote lock">武器選定後不能更換，禮包裡的裝備無法交易。</div>'
+}
+// 替玩家穿上能用的武器（身上沒有武器時）：走和背包點兩下同一條路（gearAct），並馬上把存檔送上雲端，不等平常的 2.5 秒
+function nbpWear() {
+    if (state !== 'town' || !save.eq || save.eq.weapon) return false
+    const cls = clsOf(save.cls), mine = (NBP.got[1] || {}).pick, sc = (o) => (o.k === mine ? 100 : 0) + (ITEMS[o.k].q | 0)
+    let b = -1; save.bag.forEach((o, i) => { if (o && ITEMS[o.k] && ITEMS[o.k].slot === 'weapon' && canWear(ITEMS[o.k], cls) && (b < 0 || sc(o) > sc(save.bag[b]))) b = i })
+    if (b < 0) return false
+    NBP.auto = true; try { gearAct('b' + b) } finally { NBP.auto = false }
+    cloudPush('wear'); return true
 }
 const nbpIco = (k, n, cls) => { const I = ITEMS[k]; return `<span class="nbi${cls ? ' ' + cls : ''}"><i class="ico" style="${icoPos(I)}"></i>${n > 1 ? `<b>${n.toLocaleString()}</b>` : ''}<small style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</small></span>` }
 function nbpRender(body) {
     if (!body) { body = $('#infoBody'); if (!body.classList.contains('nbpw') || $('#info').classList.contains('hidden')) return } // 視窗關掉、或換成別的視窗之後不再重畫
     const lv = nbpLv(), s = NBP.sel, sd = NBP.st[s], got = NBP.got[s], ready = !got && lv >= s, cls = clsOf(save.cls)
+    if (NBP.quick) { body.innerHTML = nbpQuickHtml(s, sd, cls); return }
     let h = `<p class="quote">巴洛克：「JOB 等級每到一個階段，就來我這裡領一份補給。看的是你練得最高的那個職業——換職業不會重領，錯過的階段也不會跑掉。」</p>`
     h += '<div class="nbtrack">' + nbpStages().map((x) => { const g = nbpGot(x), r = !g && lv >= x
         return `<button type="button" class="nbst${g ? ' got' : r ? ' ready' : ' lock'}${x === s ? ' on' : ''}" data-nbs="${x}"><i class="ico" style="${icoPos(ITEMS.nb_box)}"></i><b>Lv ${x}</b><small>${g ? '✓ 已領取' : r ? '可以領取' : '未達成'}</small></button>` }).join('') + '</div>'
@@ -15879,22 +15911,29 @@ function nbpRender(body) {
 async function nbpClaim() {
     const s = NBP.sel, sd = NBP.st && NBP.st[s]; if (!sd || NBP.busy || nbpGot(s)) return
     if (sd.pick && !NBP.pick) return
-    if (sd.pick && !NBP.arm) { NBP.arm = true; tone(300, 0.08, 'square', 0.04); return nbpRender() }
-    NBP.busy = true; NBP.arm = false; nbpRender()
-    const r = await townRpc('nbpack_claim', { p_stage: s, p_pick: sd.pick ? NBP.pick : null })
+    const pick = sd.pick ? NBP.pick : null
+    if (pick && !NBP.arm && !(NBP.quick && canWear(ITEMS[pick], clsOf(save.cls)))) { NBP.arm = true; tone(300, 0.08, 'square', 0.04); return nbpRender() }
+    NBP.busy = true; NBP.arm = NBP.fail = false; nbpRender()
+    let r = await townRpc('nbpack_claim', { p_stage: s, p_pick: pick })
+    if (r && r.reason === 'stale') r = await townRpc('nbpack_claim', { p_stage: s, p_pick: pick }) // 上一次的回應沒收到、其實已經領到：townRpc 先把雲端進度拿回來，再問一次就知道結果（伺服器每階只發一次）
     NBP.busy = false
+    const done = !!r && (r.ok || r.reason === 'done'), quick = done && NBP.quick, open = quick && !$('#info').classList.contains('hidden') && $('#infoBody').classList.contains('nbq')
+    if (quick) { NBP.quick = null; if (open) show('#info', false) }
     if (r && r.ok) {
-        const g = r.got || {}; NBP.got[s] = { at: new Date().toISOString(), pick: sd.pick ? NBP.pick : null, items: g.items || [], ded: g.ded || {} }
+        const g = r.got || {}; NBP.got[s] = { at: new Date().toISOString(), pick, items: g.items || [], ded: g.ded || {} }
         for (const [k, n] of Object.entries(g.ded || {})) NBP.left[k] = Math.max(0, (NBP.left[k] | 0) - n)
         const u = new Set(g.u || []); const o = save.bag.find((x) => x && u.has(x.u)); if (o) GW.pop = o.u
-        gearToast('🎁 新手禮包 Lv ' + s + '：' + (g.items || []).filter((x) => ITEMS[x[0]]).map(([k, n]) => `【${ITEMS[k].name}】${n > 1 ? '×' + n : ''}`).join('、'))
+        gearToast(quick ? '🎁 武器穿上了，補給放進背包。' : '🎁 新手禮包 Lv ' + s + '：' + (g.items || []).filter((x) => ITEMS[x[0]]).map(([k, n]) => `【${ITEMS[k].name}】${n > 1 ? '×' + n : ''}`).join('、'))
         tone(523, 0.12, 'triangle', 0.09); tone(659, 0.12, 'triangle', 0.09, 0, 0.1); tone(784, 0.14, 'triangle', 0.09, 0, 0.2); tone(1047, 0.3, 'triangle', 0.09, 0, 0.3)
-        save.bagNew = true; refreshMenu(); renderGear(); Q.emit('nbpack', s)
+        if (!quick) save.bagNew = true
+        refreshMenu(); renderGear(); if (quick) nbpWear(); Q.emit('nbpack', s)
         const nx = nbpReadyList()[0]; if (nx) NBP.sel = nx
     } else {
         const why = r && r.reason
         if (why === 'done' && r.got) NBP.got[s] = { at: new Date().toISOString(), items: r.got.items || [], ded: r.got.ded || {} }
         if (why === 'lv') NBP.lv = r.lv | 0
+        if (quick) { nbpWear(); Q.emit('nbpack', s); if (open) quick.cb(true); return } // 先前就領到了：接著走，不當成錯誤
+        NBP.fail = true
         tone(240, 0.12, 'square', 0.05, -60)
         gearToast(why === 'full' ? `背包放不下：需要 ${r.need | 0} 格空位（目前 ${r.free | 0} 格）。整理背包後再來領。`
             : why === 'done' ? '這一階的禮包已經領過了。'
@@ -15903,6 +15942,7 @@ async function nbpClaim() {
             : why === 'ops' || why === 'restart' ? '伺服器維護中，禮包稍後再領。'
             : why === 'off' ? '新手禮包目前沒有開放。' : TOWN_WHY[why] || TOWN_WHY.net, true)
     }
+    if (quick) { if (open) quick.cb(true); return }
     nbpRender()
 }
 $('#infoBody').addEventListener('click', (e) => {
@@ -15910,7 +15950,7 @@ $('#infoBody').addEventListener('click', (e) => {
     let el
     if ((el = e.target.closest('[data-nbs]'))) { const s = +el.dataset.nbs; if (s !== NBP.sel && !NBP.busy) { NBP.sel = s; NBP.pick = ''; NBP.arm = false; tone(720, 0.05, 'triangle', 0.04); nbpRender() } }
     else if ((el = e.target.closest('[data-nbp]'))) { if (NBP.busy) return; NBP.pick = el.dataset.nbp; NBP.arm = false; tone(880, 0.05, 'triangle', 0.05); nbpRender() }
-    else if ((el = e.target.closest('[data-nbx]'))) { if (el.dataset.nbx === 'claim') nbpClaim(); else if (el.dataset.nbx === 'bag') { show('#info', false); toggleGear('bag', true) } else { show('#info', false); openExpedition() } }
+    else if ((el = e.target.closest('[data-nbx]'))) { if (el.dataset.nbx === 'claim') nbpClaim(); else if (el.dataset.nbx === 'later') { const q = NBP.quick; show('#info', false); if (q) q.cb(false) } else if (el.dataset.nbx === 'bag') { show('#info', false); toggleGear('bag', true) } else { show('#info', false); openExpedition() } }
 })
 // 初心者補給箱：每個存檔領一次（既有玩家進城時也會收到）
 // 禮包附送的治癒藥水：設定 pot.gift 是 { 藥水: 瓶數 }（v1.18.1）；舊格式的數字＝紅水瓶數
@@ -16116,6 +16156,7 @@ function enterTown(fromBattle) {
     const p = T.p
     if (fromBattle) { p.x = 425 + rnd(-50, 50); p.y = 1160 + rnd(-15, 15); p.dir = 4; p.fa = -Math.PI / 2 }
     else { p.x = 950 + rnd(-90, 90); p.y = 745 + rnd(-10, 25); p.dir = 0; p.fa = Math.PI / 2 }
+    const sp = fromBattle && Q.spot(); if (sp) { p.x = sp[0]; p.y = sp[1]; p.fa = sp[2]; p.dir = dirOf(Math.cos(sp[2]), Math.sin(sp[2])) } // 新手第一場打完：直接回到巴洛克身邊
     p.moving = false; p.dashT = p.dashCd = p.blT = 0; joyStop(); T.near = null; show('#btnAct', false)
     state = 'town'; setAtmos(null); themeFree(); fxKeep() // 換色後的怪物圖只在戰鬥中用：回城就放掉；隊友、觀戰對象的二轉特效圖頁也一起放掉
     hideTitle(); show('#over', false); show('#pause', false); show('#hud', false); show('#levelup', false); show('#shop', false); show('#info', false); show('#job', false); show('#exped', false); show('#forge', false); show('#mail', false); show('#depot', false); show('#gshop', false); show('#stall', false); stallPlaceEnd(); STALL.mode = ''; show('#town', true)
@@ -23310,7 +23351,7 @@ if (window.OL_ARENA && window.OL_PVP) try {
     window.__game.PVP = PVP
 } catch (e) { console.warn('pvp', e); PVP = null }
 // 任務系統（src/quest.js，排在這支前面載入）：把它需要的東西交過去，它會把 Q 的空函式換成真正的實作
-if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, nbp: { on: () => NBP.on && !!NBP.st, got: nbpGot, open: openNbp }, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
+if (window.OL_QUEST) try { window.OL_QUEST({ Q, $, BETA, forgeAcct, save, persist, nbp: { on: () => NBP.on && !!NBP.st, known: () => NBP.hdr === true, load: nbpRefetch, got: nbpGot, pick: openNbpPick, wear: nbpWear, auto: () => NBP.auto }, goFirst: () => { const i = DUNGEONS.findIndex((D) => D.id === 'goblin'); BD.next = null; $('#gtoast').classList.remove('show'); save.dgSel = i; save.dfSel = 0; persist(); startGame(i, 0) }, NPCS, hasTouch, clsOf, ITEMS, canWear, giftCheck, openExpedition, openForge, MAIL, bagFree, chatLine, townRpc, rawRpc: OLA ? (fn, a) => OLA.rpc(fn, a) : null, gearToast, tone, refreshMenu, renderGear, GW, IMG, keys, joyStop, T, show, hideTip, closeSet, npcTop, ctx, FONT, townBusy, tagText, get state() { return state }, get G() { return G }, get W() { return W }, get H() { return H } }) } catch (x) { console.warn('quest', x) }
 // 團本伺服器（tools/raidsrv/engine.mjs）在沒有畫面的環境執行同一份戰鬥引擎時，從這裡拿到需要的入口；一般瀏覽器沒有 OL_HEADLESS，不會執行
 if (window.OL_HEADLESS) window.OL_HEADLESS({
     newGame, update, dash, dirOf, nfBegin, calcStats, joy, joyR, LOWP, FORMS, CLASSES, RAID,

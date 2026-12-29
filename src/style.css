@@ -1456,6 +1456,10 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #qdlg .qd-btns { grid-area: btns; display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; }
 #qdlg button { font: inherit; cursor: pointer; } #qdlg .qd-next { padding: 5px 18px; font-size: 14.5px; color: #f6e7bd; border: 2px solid var(--gold); border-radius: 4px; background: linear-gradient(#7a2414, #3a0e08); }
 #qdlg .qd-skip { padding: 4px 2px; font-size: 12px; color: #8d846f; background: none; border: 0; text-decoration: underline; }
+#qdlg .qd-next:disabled { opacity: .6; cursor: default; }
+/* 巴洛克的「出征」：一個大按鈕，旁邊留「先逛逛村子」（P1-07） */
+#qdlg.go { cursor: default; } #qdlg.go .qd-btns { justify-content: center; gap: 18px; margin: 4px 0 2px; } #qdlg.go .qd-next { flex: 0 1 300px; padding: 11px 18px; font-size: 20px; font-weight: bold; letter-spacing: 3px; color: #ffe9a8; box-shadow: 0 0 14px #ffd76655; }
+#qdlg.go .qd-skip { flex: none; white-space: nowrap; min-height: 44px; padding: 4px 8px; font-size: 14px; color: #cfc4a8; }
 @media (max-height: 460px) { #qdlg { bottom: calc(6px + var(--kb, 0px)); } #qdlg .qd-box { padding: 6px 10px 4px; gap: 2px 10px; } #qdlg .qd-face { width: 56px; height: 56px; } #qdlg .qd-main { min-height: 56px; } #qdlg .qd-text { font-size: 14.5px; line-height: 1.5; margin-top: 2px; } }
 @media (max-width: 480px) { #qdlg .qd-face { width: 52px; height: 52px; } #qdlg .qd-text { font-size: 14.5px; } }
 /* 提示卡：戰鬥中在畫面上方（不擋操作、不暫停），城鎮裡在互動按鈕上方 */
@@ -2488,6 +2492,15 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 .nbcard.other { opacity: .62; } .nbcard.on { opacity: 1; border-color: #ffd766; background: #3a2a12e6; box-shadow: 0 0 10px #ffd76655; }
 .nbact { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
 .nbact .btn.arm { background: #7a2414; border-color: #ffb07a; }
+/* 新手引導的精簡版：四把武器＋一個大按鈕（P1-07） */
+#infoBody.nbq .nbpk { grid-template-columns: repeat(2, 1fr); gap: 8px; max-height: none; margin-bottom: 8px; } #infoBody.nbq .nbcard { grid-template-columns: 56px 1fr; column-gap: 9px; padding: 7px 8px; }
+#infoBody.nbq .nbcard .gbig { width: 56px; height: 58px; } #infoBody.nbq .nbcard .gbig .ico { width: 42px; height: 42px; } #infoBody.nbq .nbcard b { font-size: 15px; } #infoBody.nbq .nbcard small, #infoBody.nbq .nbcard em { font-size: 12.5px; }
+#infoBody.nbq .nbitems { justify-content: center; } #infoBody.nbq .nbnote { text-align: center; } #info .box:has(.nbq) > .boxx:not(.hidden) ~ #btnInfoClose { display: none; }
+@media (max-width: 520px) { #infoBody.nbq .nbitems { gap: 4px; } #infoBody.nbq .nbi { width: 54px; } #infoBody.nbq .nbi small { font-size: 10.5px; } #infoBody.nbq .nbact { margin-top: 8px; } }
+/* 橫式手機：四把武器排一列、補給只留圖示與數量，主按鈕不用捲動 */
+@media (max-height: 460px) { #info .box:has(.nbq) { width: min(96vw, 680px); max-height: 98dvh; padding: 10px 16px; gap: 6px; } #info .box:has(.nbq) h2 { margin: 0; font-size: 20px; letter-spacing: 3px; } #info .box:has(.nbq) > .boxx { margin: -4px -6px -36px 0; width: 38px; height: 32px; } #infoBody.nbq .quote { display: none; }
+  #infoBody.nbq .nbpk { grid-template-columns: repeat(4, 1fr); } #infoBody.nbq .nbcard { grid-template-columns: 44px 1fr; column-gap: 6px; padding: 5px; } #infoBody.nbq .nbcard .gbig { width: 44px; height: 46px; } #infoBody.nbq .nbcard .gbig .ico { width: 34px; height: 34px; } #infoBody.nbq .nbcard b { font-size: 13px; } #infoBody.nbq .nbcard small, #infoBody.nbq .nbcard em { font-size: 11.5px; }
+  #infoBody.nbq .nbi small { display: none; } #infoBody.nbq .nbact { margin-top: 8px; } }
 #tip .tnb { margin-top: 5px; padding: 3px 6px; font-size: 12px; color: #ffd8a0; background: #3a2a1280; border-left: 2px solid #d9b45a; } #tip .tnb small { display: block; font-size: 11px; color: #9a9078; }
 @media (max-width: 520px) { .nbst .ico { width: 28px; height: 28px; } .nbst b { font-size: 12px; } .nbst small { font-size: 10px; } .nbtrack::before { top: 20px; } .nbi { width: 58px; } .nbpk { grid-template-columns: repeat(2, 1fr); max-height: 220px; } .nbcard { grid-template-columns: 40px 1fr; } .nbcard .gbig { width: 40px; height: 42px; } .nbcard .gbig .ico { width: 30px; height: 30px; } }
 @media (max-height: 420px) { .nbpk { max-height: 150px; } #infoBody.nbpw .quote { display: none; } }
