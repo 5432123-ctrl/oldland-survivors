@@ -1,4 +1,4 @@
-// 小瑪莉候選獎池（2026-12-29，尚未裁定）：伺服器設定檢查、真的轉動入帳、盤面 16 格。 node tools/test-vwheel-pools.mjs
+// 小瑪莉獎池比較（2026-12-30 裁定採用「工程」，P0-11O；「候選」留作對照）：伺服器設定檢查、真的轉動入帳、盤面 16 格。 node tools/test-vwheel-pools.mjs
 import { boot } from './pg-mock.mjs'
 import fs from 'node:fs'
 const { db, rpc, user } = await boot(); let bad = 0; const ok = (c, m, x) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m, x === undefined ? '' : JSON.stringify(x).slice(0, 300)) }

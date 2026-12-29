@@ -1,6 +1,6 @@
 // 村莊小瑪莉（P0-20C，正式開服優化）。結果全部由伺服器決定（supabase/schema.sql 的 vw_spin），這支只負責機台、演出與把新的存檔換上來。
 //   開放與獎池：進村莊問一次 vw_state（5 分鐘內不重複問）；沒開放時機台不出現，所有掛鉤都不動作。戰鬥中不連線。
-//   盤面：外圈 16 格，九種獎項各占幾格只是擺設，真正的機率寫在「機率」頁（直接讀伺服器的獎池）。燈停在伺服器給的獎項上，不做假的「差一格」。
+//   盤面：外圈 16 格，每種獎項至少一格（最多 16 種，伺服器會擋），各占幾格只是擺設，真正的機率寫在「機率」頁（直接讀伺服器的獎池）。燈停在伺服器給的獎項上，不做假的「差一格」。
 //   一次 10 下是同一個請求；沒收到回應時保留請求代號，再按一次會拿到原本的結果，不會多扣一次。
 'use strict'
 window.OL_VWHEEL = (E) => {
@@ -65,10 +65,15 @@ window.OL_VWHEEL = (E) => {
     const nm = (k) => (k === 'dia' ? '鑽石' : k === 'gold' ? '金幣' : k === 'none' ? '沒中' : (E.ITEMS[k] || { name: k }).name), qOf = (k) => (E.ITEMS[k] || {}).q | 0
     const pct = (p) => +(+p * 100).toFixed(4) + '%'
     const pName = (p) => (p.k === 'gear' ? QN[p.q] + '裝' : p.k === 'none' ? '沒中' : fmt(p.n) + (p.k === 'dia' ? ' 鑽石' : p.k === 'gold' ? ' 金幣' : ' ' + nm(p.k)))
-    const pIcon = (p) => (p.k === 'dia' ? DIA() : p.k === 'gold' ? ico('purse') : p.k === 'gear' ? `<i class="ico" style="${E.icoPos({ icon: 10 })}"></i>` : p.k === 'none' ? '' : ico(p.k))
-    const lab = (p) => (p.k === 'gear' ? QN[p.q] + '裝' : p.k === 'none' ? '—' : fmt(p.n))
-    const cls = (p) => (p.k === 'gear' ? ' q' + p.q : p.k === 'dia' ? (p.n >= 1000 ? ' j3' : p.n >= 200 ? ' j2' : ' j1') : '')
-    const big = (x) => (x[1] === 'dia' ? x[2] >= 200 : qOf(x[1]) >= 3) // 值得停下來看的：200 鑽以上、紫裝以上
+    const purse = (n) => (n >= 20000 ? 'purse2' : 'purse') // 大筆金幣用另一個錢袋
+    const pIcon = (p) => (p.k === 'dia' ? DIA() : p.k === 'gold' ? ico(purse(p.n)) : p.k === 'gear' ? `<i class="ico" style="${E.icoPos({ icon: 10 })}"></i>` : p.k === 'none' ? '' : ico(p.k))
+    const lab = (p) => (p.k === 'gear' ? QN[p.q] + '裝' : p.k === 'none' ? '—' : p.k === 'dia' || p.k === 'gold' ? fmt(p.n) : '×' + fmt(p.n))
+    const cls = (p) => (p.k === 'gear' ? ' q' + p.q : p.k === 'dia' ? (p.n >= 1000 ? ' j3' : p.n >= 200 ? ' j2' : ' j1') : p.k === 'gold' && p.n >= 20000 ? (p.n >= 100000 ? ' j3' : ' g2') : p.k !== 'gold' && p.n >= 10 ? ' s2' : '')
+    const isMat = (k) => k !== 'dia' && k !== 'gold' && k !== 'none' && !!(E.ITEMS[k] || {}).stack // 可以堆疊的材料（一般強化石）；裝備不能堆疊
+    const big = (x) => (x[1] === 'dia' ? x[2] >= 200 : x[1] === 'gold' ? x[2] >= 20000 : isMat(x[1]) ? x[2] >= 10 : qOf(x[1]) >= 3) // 值得停下來看的：200 鑽以上、20,000 金幣以上、強化石 ×10、紫裝以上
+    const val = (x) => (big(x) ? 1e4 : 0) + (x[1] === 'dia' ? x[2] : x[1] === 'gold' ? x[2] / 2500 : isMat(x[1]) ? x[2] * 2 : [1, 10, 150, 600, 2000, 9000][qOf(x[1])]) // 十連最後停在哪一個：只影響演出順序
+    const gears = (r) => r.res.filter((x) => x[1] !== 'dia' && x[1] !== 'gold' && x[1] !== 'none' && !isMat(x[1])) // 裝備
+    const mats = (r) => Object.entries(r.items || {}).filter(([k]) => isMat(k)).map(([k, n]) => nm(k) + ' +' + fmt(n)) // 材料合計
     function css() {
         if (el('#vwCss')) return
         const s = document.createElement('style'); s.id = 'vwCss'; s.textContent = `
@@ -80,16 +85,18 @@ window.OL_VWHEEL = (E) => {
 #vwW .vc .dg { width: 26px; height: 26px; image-rendering: pixelated; } #vwW .vc span { line-height: 1.1; }
 #vwW .vc.j1 { border-color: #3f6f8e; } #vwW .vc.j2 { border-color: #5fb4e8; color: #a8e2ff; } #vwW .vc.j3 { border-color: #ffd766; color: #ffe07a; background: radial-gradient(#6a4a12, #22170a); font-size: 14px; }
 #vwW .vc.q2 { border-color: #4a7ac0; color: #8fbcff; } #vwW .vc.q3 { border-color: #8a5cc0; color: #cf9bff; } #vwW .vc.q4 { border-color: #c0483c; color: #ff8a7a; background: radial-gradient(#4a1712, #1c0c09); }
+#vwW .vc.g2 { border-color: #b8923f; color: #ffe07a; } #vwW .vc.s2 { border-color: #6fae7a; color: #b6f0bf; }
 #vwW .vc.on { border-color: #fff3cf; background: radial-gradient(circle, #fff1b8, #ffb84a 60%, #7a3a10); color: #3a1c00; text-shadow: none; box-shadow: 0 0 16px #ffd766; z-index: 1; }
 #vwW .vc.win { animation: vwwin .45s ease-in-out infinite alternate; } @keyframes vwwin { to { box-shadow: 0 0 26px #fff3cf, 0 0 44px #ffb84a; transform: scale(1.07); } }
 #vwW .vm { grid-area: 2 / 2 / 5 / 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; border: 1px solid #5a4a2a; border-radius: 8px; background: #0c0a08d0; text-align: center; overflow: hidden; }
 #vwW .vm > .mc { width: 104px; image-rendering: pixelated; } #vwW .vm .r1 .dg { width: 52px; height: 52px; image-rendering: pixelated; } #vwW .vm .r1 .ico { width: 64px; height: 64px; } #vwW .vm b { font-size: 21px; color: #ffe07a; line-height: 1.25; } #vwW .vm small { font-size: 13px; color: #cdbb93; }
-#vwW .vm .r10 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%; } #vwW .vm .r10 span { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; border: 1.5px solid #4c3f27; border-radius: 5px; background: #17120c; font-size: 12px; font-weight: bold; color: #b9a784; } #vwW .vm .r10 .dg { width: 20px; height: 20px; image-rendering: pixelated; } #vwW .vm .r10 .ico { zoom: .7; }
+#vwW .vm .r10 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 100%; } #vwW .vm .r10 span { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; border: 1.5px solid #4c3f27; border-radius: 5px; background: #17120c; font-size: 12px; font-weight: bold; color: #b9a784; } #vwW .vm .r10 .dg { width: 20px; height: 20px; image-rendering: pixelated; } #vwW .vm .r10 .ico { zoom: .7; }
 #vwW .vm .r10 .d { border-color: #3f6f8e; color: #a8e2ff; } #vwW .vm .r10 .b { border-color: #ffd766; box-shadow: 0 0 10px #ffb43a88; color: #ffe07a; } #vwW .vm .q2 { color: #8fbcff; } #vwW .vm .q3 { color: #cf9bff; } #vwW .vm .q4 { color: #ff8a7a; }
 #vwW .vs { display: flex; flex-direction: column; align-items: center; gap: 7px; align-self: stretch; } #vwW .vh { display: flex; justify-content: center; gap: 18px; font-size: 16px; color: #ffe2a0; font-weight: bold; } #vwW .vh .dg { width: 18px; height: 18px; vertical-align: -3px; image-rendering: pixelated; }
 #vwW .vb { display: flex; justify-content: center; gap: 10px; align-self: stretch; } #vwW .vb .btn { flex: 1; max-width: 210px; min-height: 54px; min-width: 0; font-size: 17px; line-height: 1.25; } #vwW .vb small { display: block; font-size: 13px; color: #ffe07a; } #vwW .vb .btn:disabled small { color: inherit; }
 #vwW .ve { min-height: 18px; font-size: 13px; color: #ff9d86; text-align: center; } #vwW .vt { display: flex; gap: 10px; } #vwW .vt .btn { min-width: 96px; min-height: 44px; font-size: 14px; padding: 4px 12px; } #vwW .vt .btn.y { border-color: #ffd766; color: #ffe07a; }
 #vwW .vo { width: 100%; font-size: 14px; color: #e9d7ac; } #vwW .vo div { display: flex; justify-content: space-between; padding: 2.5px 4px; border-bottom: 1px solid #5c482844; } #vwW .vo p { margin: 6px 4px 0; font-size: 12.5px; color: #b9a784; line-height: 1.45; text-align: left; }
+#vwW .vm b i { font-style: normal; white-space: nowrap; } #vwW .vo p.top { margin: 0 4px 4px; text-align: center; }
 #vwW .vm.od { justify-content: flex-start; overflow-y: auto; touch-action: pan-y; }
 @media (max-height: 640px) and (min-width: 560px) { #vwW .vw { width: min(720px, 100%); display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 16px; } #vwW .wtitle { grid-column: 1 / -1; } #vwW .vg { --s: min(calc((100vh - 152px) / 5), 74px); } #vwW .vc { font-size: 12px; } #vwW .vc .ico { zoom: .8; } #vwW .vb { flex-direction: column; align-items: center; } #vwW .vb .btn { width: 100%; flex: none; } #vwW .vm > .mc { width: 84px; } #vwW .vm .r10 span { min-height: 38px; } #vwW .vm b { font-size: 18px; } }
 @media (prefers-reduced-motion: reduce) { #vwW .vc.win { animation: none; } }`
@@ -99,13 +106,13 @@ window.OL_VWHEEL = (E) => {
     function mid() {
         const p = V.info.pool, m = el('#vwW .vm'); if (!m) return
         m.classList.toggle('od', V.odds)
-        if (V.odds) { m.innerHTML = `<div class="vo">${p.map((x) => `<div><span class="${cls(x).trim()}">${E.esc(pName(x))}</span><span>${pct(x.p)}</span></div>`).join('')}<p>每一次各自獨立，沒有保底。裝備是第一～第四章一般副本會掉的裝備，不分職業，可以交易。背包放不下會寄到信箱，請在 48 小時內領取。</p></div>`; return }
+        if (V.odds) { m.innerHTML = `<div class="vo"><p class="top">共 ${p.length} 種，上下滑動看全部</p>${p.map((x) => `<div><span class="${cls(x).trim()}">${E.esc(pName(x))}</span><span>${pct(x.p)}</span></div>`).join('')}<p>每一次各自獨立，沒有保底。裝備是第一～第四章一般副本會掉的裝備，不分職業。裝備與強化石都可以交易。背包放不下會寄到信箱，請在 48 小時內領取。</p></div>`; return }
         const r = V.last
         if (!r) { m.innerHTML = `<img class="mc" src="${E.aurl('props/town-vwheel-144x168.png')}" alt=""><small>金幣換好運</small>`; return }
-        const one = (x) => (x[1] === 'dia' ? DIA() : x[1] === 'none' ? '' : ico(x[1] === 'gold' ? 'purse' : x[1]))
+        const one = (x) => (x[1] === 'dia' ? DIA() : x[1] === 'none' ? '' : ico(x[1] === 'gold' ? purse(x[2]) : x[1]))
         if (r.res.length === 1) { const x = r.res[0], q = qOf(x[1]); m.innerHTML = `<div class="r1">${one(x)}</div><b class="${q >= 2 && x[1] !== 'gold' ? 'q' + q : ''}">${E.esc(nm(x[1]))}${x[2] > 1 ? ' ×' + fmt(x[2]) : ''}</b>${r.mail ? '<small>背包滿了，已寄到信箱</small>' : ''}`; return }
-        const g = r.res.filter((x) => !['dia', 'gold', 'none'].includes(x[1])).length
-        m.innerHTML = `<div class="r10">${r.res.map((x) => { const q = qOf(x[1]); return `<span class="${x[1] === 'dia' ? 'd' : x[1] === 'gold' ? '' : 'q' + q}${big(x) ? ' b' : ''}" title="${E.esc(nm(x[1]))}">${one(x)}${x[1] === 'dia' || x[1] === 'gold' ? fmt(x[2]) : QN[q] + '裝'}</span>` }).join('')}</div><b>${[r.dia ? '鑽石 +' + fmt(r.dia) : '', g ? '裝備 ' + g + ' 件' : '', r.gold ? '金幣 +' + fmt(r.gold) : ''].filter(Boolean).join('　')}</b>${r.mail ? '<small>背包滿了，部分裝備已寄到信箱</small>' : ''}`
+        const g = gears(r).length
+        m.innerHTML = `<div class="r10">${r.res.map((x) => { const q = qOf(x[1]); return `<span class="${x[1] === 'dia' ? 'd' : x[1] === 'gold' || isMat(x[1]) ? '' : 'q' + q}${big(x) ? ' b' : ''}" title="${E.esc(nm(x[1]))}">${one(x)}${x[1] === 'gold' && x[2] >= 10000 ? x[2] / 10000 + '萬' : x[1] === 'dia' || x[1] === 'gold' ? fmt(x[2]) : isMat(x[1]) ? '×' + fmt(x[2]) : QN[q] + '裝'}</span>` }).join('')}</div><b>${[r.dia ? '鑽石 +' + fmt(r.dia) : '', g ? '裝備 ' + g + ' 件' : '', ...mats(r), r.gold ? '金幣 +' + fmt(r.gold) : ''].filter(Boolean).map((t) => `<i>${E.esc(t)}</i>`).join('　')}</b>${r.mail ? '<small>背包滿了，部分獎品已寄到信箱</small>' : ''}`
     }
     function side(hold) {
         const b = hold || bal(), n = V.run || V.busy, h = el('#vwW .vh'); if (!h) return
@@ -136,12 +143,12 @@ window.OL_VWHEEL = (E) => {
         let done = false; const idle = (async () => { while (!done && V.w) { V.pos = (V.pos + 1) % N; light(); await new Promise((ok) => setTimeout(ok, 55)) } })()
         const r = await spin(n); done = true; await idle
         if (r.ok && r.tg != null) { V.info.tg = r.tg; V.info.tdia = r.tdia }
-        if (!V.w) { V.run = null; if (r.ok) E.gearToast(`小瑪莉：${[r.dia ? '鑽石 +' + fmt(r.dia) : '', ...Object.keys(r.items || {}).map(nm), r.gold ? '金幣 +' + fmt(r.gold) : ''].filter(Boolean).join('、')}`); if (r.ok && r.bc) E.bcSend(r.bc); return }
+        if (!V.w) { V.run = null; if (r.ok) E.gearToast(`小瑪莉：${[r.dia ? '鑽石 +' + fmt(r.dia) : '', ...gears(r).map((x) => nm(x[1])), ...mats(r), r.gold ? '金幣 +' + fmt(r.gold) : ''].filter(Boolean).join('、')}`); if (r.ok && r.bc) E.bcSend(r.bc); return }
         if (!r.ok) { V.run = null; mid(); side(); say(WHY[r.reason] || WHY.net); E.tone(180, 0.2, 'square', 0.05); if (r.reason === 'off') state(); return }
         if (V.fast && !r.res.some(big)) { V.pos = V.ring.indexOf(r.res[r.res.length - 1][0]); light(true) }
         else if (r.res.length === 1) await runTo(r.res[0][0], 1)
         else { // 十連：前面的快速停過去，最好的留到最後看
-            const val = (x) => (x[1] === 'dia' ? x[2] : x[1] === 'gold' ? 0 : [1, 10, 150, 600, 2000, 9000][qOf(x[1])]), best = r.res.reduce((a, x) => (val(x) > val(a) ? x : a), r.res[0])
+            const best = r.res.reduce((a, x) => (val(x) > val(a) ? x : a), r.res[0])
             for (const x of r.res) { if (x === best || V.run.skip || !V.w) continue; await runTo(x[0], 0, true); await wait(70) }
             await runTo(best[0], V.run.skip ? 0 : 1)
         }

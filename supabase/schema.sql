@@ -18171,7 +18171,7 @@ end $$;
 
 -- @p0-vwheel-begin
 -- ───────────────────────── 村莊小瑪莉（P0-20C） ─────────────────────────
--- 創辦人 2026-12-29 定案：每次 10,000 金幣、不限次數、鑽石獎金沒有上限；獎池 9 種獎項與機率見下面的 pool（合計剛好 100%，單次鑽石期望值剛好 4）。pool = null 就是不開放（on 開了也一樣）。
+-- 創辦人 2026-12-29 定案、2026-12-30 改版（P0-11O）：每次 10,000 金幣、不限次數、鑽石獎金沒有上限；獎池 16 種獎項與機率見下面的 pool（合計剛好 100%，單次鑽石期望值剛好 4）。一般強化石不綁定；不放祝福強化石。pool = null 就是不開放（on 開了也一樣）。
 --   裝備獎項＝第一～第四章一般副本會掉的那個品質的裝備，不分職業，每一件機率相同；可以交易；不含特殊挑戰專屬裝備。
 -- game_config 'vwheel'：
 --   on     各站開放對象 { prod, beta }：off｜tester｜all；漏填＝不開放
@@ -18188,7 +18188,8 @@ insert into public.game_config (k, v) values ('vwheel', '{ "on": { "prod": "off"
   "pool": [
     { "k": "dia",  "n": 1000, "p": 0.0005 }, { "k": "dia", "n": 200, "p": 0.004 }, { "k": "dia", "n": 50, "p": 0.02 }, { "k": "dia", "n": 20, "p": 0.05 }, { "k": "dia", "n": 10, "p": 0.07 },
     { "k": "gear", "q": 4, "n": 1, "p": 0.0001 }, { "k": "gear", "q": 3, "n": 1, "p": 0.001 }, { "k": "gear", "q": 2, "n": 1, "p": 0.005 },
-    { "k": "gold", "n": 500, "p": 0.8494 }
+    { "k": "stone", "n": 10, "p": 0.01 }, { "k": "stone", "n": 3, "p": 0.06 }, { "k": "stone", "n": 1, "p": 0.15 },
+    { "k": "gold", "n": 100000, "p": 0.001 }, { "k": "gold", "n": 20000, "p": 0.009 }, { "k": "gold", "n": 10000, "p": 0.02 }, { "k": "gold", "n": 2000, "p": 0.22 }, { "k": "gold", "n": 1000, "p": 0.3794 }
   ],
   "dg": ["goblin", "crypt", "castle", "forge"], "x": [], "alert": { "min": 1000, "z": 4.5 }, "keep": 180 }'::jsonb) on conflict (k) do nothing;
 -- 擺攤的位置規則：機台（1300, 660）的占地與互動空間不能擺攤
@@ -18248,7 +18249,7 @@ begin
     if jsonb_typeof(p -> 'ns') is distinct from 'array' or jsonb_array_length(p -> 'ns') = 0
        or exists (select 1 from jsonb_array_elements(p -> 'ns') q(v) where case when jsonb_typeof(q.v) = 'number' then (q.v #>> '{}')::numeric not between 1 and 50 or (q.v #>> '{}')::numeric % 1 <> 0 else true end) then return 'ns 不對'; end if;
     if p -> 'pool' is null or p -> 'pool' = 'null'::jsonb then return null; end if; -- 沒有獎池＝不開放，設定本身沒有問題
-    if jsonb_typeof(p -> 'pool') <> 'array' or jsonb_array_length(p -> 'pool') not between 2 and 32 then return '獎池要有 2～32 格'; end if;
+    if jsonb_typeof(p -> 'pool') <> 'array' or jsonb_array_length(p -> 'pool') not between 2 and 16 then return '獎池要有 2～16 種獎項（盤面只有 16 格）'; end if;
     lc := (select g.v from public.game_config g where g.k = 'loot'); its := lc -> 'items';
     for e in select q.v from jsonb_array_elements(p -> 'pool') q(v) loop
         if jsonb_typeof(e) <> 'object' or coalesce(e ->> 'k', '') = '' then return '獎池的格子不對'; end if;
