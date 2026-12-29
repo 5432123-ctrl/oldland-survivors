@@ -8,7 +8,9 @@ import { launch, connect, evaluate } from '../cdp.mjs'
 const BOT = process.env.BOT ? fs.readFileSync(new URL('../raid-bot.js', import.meta.url), 'utf8') : ''
 const SAVE = `JSON.stringify((() => { const s = __game.save, m = {}; for (const o of [...s.bag, ...(s.box || [])]) if (o) m[o.k + (o.e ? '+' + o.e : '')] = (m[o.k + (o.e ? '+' + o.e : '')] || 0) + (o.n || 1); return { g: s.gold, d: s.dia | 0, m } })())`
 const DIR = process.env.QA_DIR || 'C:/Users/FANG/Desktop/Project/OLDLAND-驗收帳號'
-const [site, boss, idl, nn] = process.argv.slice(2), ids = idl.split(',').map(Number), N = Number(nn || 9), U = 'https://5432123-ctrl.github.io/oldland-survivors/' + (site === 'beta' ? 'beta/' : '')
+const [site, boss, idl, nn] = process.argv.slice(2), ids = idl.split(',').map(Number), N = Number(nn || 9), U = site === 'play' ? 'https://play.oldland.tw/' : 'https://5432123-ctrl.github.io/oldland-survivors/' + (site === 'beta' ? 'beta/' : '')
+if (!['beta', 'int', 'play'].includes(site) || (site === 'play' && !BOT)) throw new Error('用法：beta|int|play；play（公開服，P2-04D）一定要 BOT=1，而且只能在重置前的維護中執行')
+let gain = null
 const sl = (m) => new Promise((r) => setTimeout(r, m)), P = [], T0 = Date.now(), log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1), ...a), err = []
 const until = async (c, x, ms) => { const t = Date.now() + ms; while (Date.now() < t) { if (await evaluate(c, x).catch(() => 0)) return true; await sl(250) } return false }
 let code = 1; const ALL = []
@@ -44,10 +46,11 @@ try {
     }
     if (BOT) {
         await sl(9000); console.log('結算畫面', JSON.stringify(await Promise.all(C.map((c) => evaluate(c, `[...document.querySelectorAll('[id^="raid"]')].filter((e) => e.offsetParent && e.innerText).map((e) => e.innerText.replace(/\\s+/g, ' ').slice(0, 260)).slice(0, 2)`)))))
-        const s1 = await Promise.all(C.map((c) => evaluate(c, SAVE).then(JSON.parse))); s1.forEach((b, i) => { const a = s0[i], d = {}; for (const k of new Set([...Object.keys(a.m), ...Object.keys(b.m)])) if ((a.m[k] || 0) !== (b.m[k] || 0)) d[k] = (b.m[k] || 0) - (a.m[k] || 0); console.log('存檔變化', ids[i], '金幣', b.g - a.g, '鑽石', b.d - a.d, JSON.stringify(d)) })
+        const s1 = await Promise.all(C.map((c) => evaluate(c, SAVE).then(JSON.parse))); gain = s1.map((b, i) => Object.keys(b.m).some((k) => (b.m[k] || 0) > (s0[i].m[k] || 0))); s1.forEach((b, i) => { const a = s0[i], d = {}; for (const k of new Set([...Object.keys(a.m), ...Object.keys(b.m)])) if ((a.m[k] || 0) !== (b.m[k] || 0)) d[k] = (b.m[k] || 0) - (a.m[k] || 0); console.log('存檔變化', ids[i], '金幣', b.g - a.g, '鑽石', b.d - a.d, JSON.stringify(d)) })
     }
     const f = h[0].filter(Boolean), l = h[h.length - 1].filter(Boolean), fell = f.length === ids.length && l.length === ids.length && l.every((x, i) => x[5] < f[i][5]), syn = h.filter((v) => v.every(Boolean) && Math.max(...v.map((x) => x[5])) - Math.min(...v.map((x) => x[5])) <= f[0][5] * 0.01).length
-    code = inn.every(Boolean) && fell && !err.length ? 0 : 1
-    log(code ? '失敗' : '通過', '王有扣血', fell, `四邊血量一致 ${syn}／${h.length}`, '頁面錯誤', JSON.stringify(err.slice(0, 3)))
+    const won = l.every((x) => x[2] === 'win'), paid = !!gain && gain.every(Boolean)
+    code = inn.every(Boolean) && fell && !err.length && (site !== 'play' || (won && paid)) ? 0 : 1
+    log(code ? '失敗' : '通過', '王有扣血', fell, '打贏', won, '獎勵入帳', paid, `四邊血量一致 ${syn}／${h.length}`, '頁面錯誤', JSON.stringify(err.slice(0, 3)))
 } catch (e) { log('失敗', e.stack.slice(0, 300)); for (const c of ALL) console.log(await evaluate(c, `(() => { const R = __game.RAID.R, e = document.querySelector('[data-a="join"]'), i = document.querySelector('#raidCode'); const net = performance.getEntriesByType('resource').filter((x) => /rest\\/v1/.test(x.name)).slice(-14).map((x) => x.name.split('/').pop().slice(0, 18) + ' ' + Math.round(x.startTime) + '+' + Math.round(x.duration)); return JSON.stringify({ now: Math.round(performance.now()), hid: document.hidden, net, state: __game.gstate, busy: R.busy, msg: R.msg, on: R.on, room: (R.st || {}).room ? [R.st.room.code, R.st.room.mem.length] : null, join: e ? [e.disabled, e.offsetParent !== null] : null, code: i && i.value, txt: (document.querySelector('#raid') || {}).innerText.replace(/\\s+/g, ' ').slice(0, 400) }) })()`).catch((x) => x.message)) }
 await end()
