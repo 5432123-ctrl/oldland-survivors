@@ -42,6 +42,7 @@ begin
         end loop;
         d := d || jsonb_build_object('cls', a -> 'cls', 'job', a -> 'job');
         update public.saves z set data = d, rev = z.rev + 1, updated_at = now() where z.user_id = u returning * into s;
+        insert into public.soul_tdia as t (user_id, n, g, sc) values (u, 10000, 2000000, 20) on conflict (user_id) do update set n = greatest(t.n, 10000), g = greatest(t.g, 2000000), sc = greatest(t.sc, 20); -- Beta 測試錢包（小瑪莉、招魂、活躍；不是真的資產）
         insert into public.audit_log (actor, action, target, detail) values (null, 'qa_preset', u, jsonb_build_object('preset', a ->> 'preset', 'cls', a ->> 'cls'));
         o := o || jsonb_build_array(jsonb_build_object('n', a ->> 'name', 'rev', s.rev, 'eq', (select count(*) from jsonb_each(d -> 'eq')), 'gold', d -> 'gold', 'dia', d -> 'dia'));
     end loop;
