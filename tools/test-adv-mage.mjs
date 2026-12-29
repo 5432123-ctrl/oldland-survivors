@@ -1,13 +1,13 @@
-// 法師二轉（魔導士／咒術師／聖靈使，v1.16.0 Beta）伺服器規則的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql + loot-beta.sql。
+// 法師二轉（v1.15.0 起正式開放）伺服器規則的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql（正式開服的樣子：沒有 loot_beta，全部用一般玩家測）。
 //   node tools/test-adv-mage.mjs
-// 驗證：一般玩家（正式設定沒有 job.adv）完全用不了法師二轉；測試玩家要法師滿級才有資格；三個分支的經驗、等級、技能點各自獨立；
+// 驗證：一般玩家要法師滿級才能二轉出征、用勇者手記；不能從存檔自己加等級；三個分支的經驗、等級、技能點各自獨立；
 //       一轉法師的紀錄不受影響；存檔改不了二轉進度；節點規則（jobadv.js）＝伺服器節點表；二轉沿用法師的裝備；騎士二轉不受影響。
 import { boot } from './pg-mock.mjs'
 import fs from 'node:fs'
 import '../src/loot.js'
-const { db, rpc, user } = await boot({ beta: true })
+const { db, rpc, user } = await boot()
 const cfg = async (k) => (await db.query(`select v from public.game_config where k = $1`, [k])).rows[0].v
-const P = await cfg('loot'), T = await cfg('loot_beta'), J = T.job
+const P = await cfg('loot'), T = P, J = T.job // 二轉正式開放後只有一份設定
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
 const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
@@ -25,10 +25,10 @@ const addXp = (lv, xp, v, nd, mx) => { if (lv < mx) { xp += v; while (lv < mx &&
 const MC = ['archmage', 'warlock', 'cleric']
 
 // ── 設定 ──
-ok(!P.job.adv && MC.every((c) => !P.job.nodes[c]), '正式設定（loot）沒有 job.adv 與法師二轉的節點表')
+ok(MC.every((c) => P.job.adv[c] && P.job.nodes[c]) && !(await one(`select 1 from public.game_config where k = 'loot_beta'`)), '正式設定（loot）就有法師二轉的 job.adv 與節點表（不靠測試設定）')
 ok(MC.every((c) => P.job.base[c] === 'mage') && P.job.base.paladin === 'knight' && P.job.base.darkknight === 'knight', '正式設定有 job.base（法師二轉 → mage；騎士二轉不變）')
-ok(MC.every((c) => T.job.adv[c] && T.job.adv[c].base === 'mage' && T.job.adv[c].max === 70 && T.job.adv[c].mul === 5 && T.job.nodes[c]), '測試設定（loot_beta）有三個法師二轉的 adv 與節點表（上限 70、曲線 ×5）')
-ok(T.job.adv.paladin && T.job.nodes.paladin && T.job.nodes.darkknight, '騎士二轉的測試設定照舊')
+ok(MC.every((c) => T.job.adv[c] && T.job.adv[c].base === 'mage' && T.job.adv[c].max === 70 && T.job.adv[c].mul === 5 && T.job.nodes[c]), '正式設定有三個法師二轉的 adv 與節點表（上限 70、曲線 ×5）')
+ok(T.job.adv.paladin && T.job.nodes.paladin && T.job.nodes.darkknight, '騎士二轉的設定照舊')
 const need2 = (l) => need1(l) * J.adv.archmage.mul
 for (const c of MC) {
     const jp = (await one(`select public._job_j($1::jsonb, $2) j`, [JSON.stringify(J), c])).j
@@ -36,36 +36,37 @@ for (const c of MC) {
     ok(jp.max === 70 && sn.reduce((a, x) => a + x.n, 0) === 1713050 && sn.every((x) => x.n === need2(x.l)), `${c}：1→70 共 1,713,050 經驗（和騎士二轉同一條曲線）`)
 }
 
-// ── 帳號：A 測試玩家、B 一般玩家 ──
+// ── 帳號：A、B 都是一般玩家（role = player）──
 const A = await user('advm-a@example.com'), B = await user('advm-b@example.com')
 await call(A, 'account_bootstrap', {}); await call(B, 'account_bootstrap', {})
-await db.query(`update public.profiles set role = 'tester' where id = $1`, [A])
+ok((await db.query(`select role from public.profiles where id in ($1, $2)`, [A, B])).rows.every((x) => x.role === 'player'), '兩個帳號都是一般玩家')
 await db.query(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`)
 await call(A, 'save_put', { p_data: mkSave(), p_rev: 0 }); await call(B, 'save_put', { p_data: mkSave(), p_rev: 0 })
 
-// ── 一般玩家：法師滿級也用不了法師二轉 ──
+// ── 法師滿級：每個分支都能出征、能用勇者手記；存檔自己加的等級不承認 ──
 await setSave(B, mkSave({ cls: 'mage', job: { mage: rec(50) }, bag: [{ u: 1, k: 'jobbook', n: 5 }, ...Array(47).fill(null)], uid: 1 }))
 let revB = (await getSave(B)).rev, r
-for (const c of MC) { r = await call(B, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: c }); ok(r.ok === false && r.reason === 'cls', `一般玩家（法師 Lv50）以 ${c} 開場 → 拒絕`, r) }
-r = await call(B, 'use_jobbook', { p_cls: 'cleric', p_rev: revB }); ok(r.ok === false, '一般玩家對聖靈使使用勇者手記 → 拒絕', r)
+for (const c of MC) { r = await call(B, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: c }); ok(r.ok && r.run && (await one(`select cls from public.runs where id = $1`, [r.run])).cls === c, `一般玩家（法師 Lv50）以 ${c} 開場 → 可以，場次記的職業正確`, r) }
+r = await call(B, 'use_jobbook', { p_cls: 'cleric', p_rev: revB }); ok(r.ok && r.xp === J.book && r.data.job.cleric.lv === addXp(1, 0, J.book, need2, 70).lv && r.data.bag[0].n === 4, '一般玩家對聖靈使使用勇者手記 → 照二轉曲線升級、扣 1 本', r); revB = r.rev
 let s = (await getSave(B)).data, t = clone(s); t.cls = 'warlock'; t.job.warlock = rec(40, { n: { wplague: 1, wplague_m: 5 } })
 r = await put(B, t, revB); revB = r.rev
-ok(r.ok && (!r.data.job.warlock || r.data.job.warlock.lv === 1), '一般玩家在存檔裡塞一個 Lv40 的咒術師 → 等級不被承認', r.data && r.data.job.warlock)
+const lvB = s.job.warlock ? s.job.warlock.lv : 1
+ok(r.ok && r.fixed && r.data.job.warlock.lv === lvB && !(r.data.job.warlock.n || {})[Object.keys(t.job.warlock.n)[1]], `在存檔裡把咒術師寫成 Lv40、配好點 → 等級維持雲端的 Lv ${lvB}、配點退回`, r.data && r.data.job.warlock)
 r = await call(B, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'mage' }); ok(r.ok && r.run, '一般玩家的法師照常出征', r)
 
-// ── 測試玩家：法師 Lv49 → 沒有資格 ──
+// ── 一般玩家：法師 Lv49 → 沒有資格 ──
 await setSave(A, mkSave({ cls: 'mage', job: { mage: rec(49) } }))
-for (const c of MC) { r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: c }); ok(r.ok === false && r.reason === 'cls', `測試玩家、法師 Lv49 → 不能以 ${c} 開場`, r) }
+for (const c of MC) { r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: c }); ok(r.ok === false && r.reason === 'cls', `一般玩家、法師 Lv49 → 不能以 ${c} 開場`, r) }
 // 騎士滿級不能拿來開法師二轉
 await setSave(A, mkSave({ cls: 'knight', job: { knight: rec(50), mage: rec(10) } }))
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'archmage' }); ok(r.ok === false && r.reason === 'cls', '騎士滿級、法師 Lv10 → 不能以魔導士開場（資格看法師）', r)
 
-// ── 測試玩家：法師滿級 → 三個分支都能出征，經驗各自獨立 ──
+// ── 一般玩家：法師滿級 → 三個分支都能出征，經驗各自獨立 ──
 const MG = rec(50, { n: { chain: 1, meteor: 1, ice: 1, chain_m: 5, mp_orb: 3 }, load: ['chain', 'meteor', 'ice'] })
 await setSave(A, mkSave({ cls: 'archmage', job: { mage: MG }, bag: [{ u: 1, k: 'jobbook', n: 9 }, ...Array(47).fill(null)], uid: 1 }))
 let rev = (await getSave(A)).rev
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'archmage' }); let run = r.run
-ok(r.ok && run, '測試玩家、法師 Lv50 → 可以用魔導士開場', r)
+ok(r.ok && run, '一般玩家、法師 Lv50 → 可以用魔導士開場', r)
 await age(run, 300); for (let i = 0; i < 4; i++) await call(A, 'run_drop', { p_run: run, p_src: 'goblin' })
 await age(run, 650); await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
 let R = await one(`select elites, kings, lords from public.runs where id = $1`, [run])

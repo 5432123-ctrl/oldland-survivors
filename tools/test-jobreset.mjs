@@ -35,7 +35,7 @@ const prep = async (uid, cums, o = {}) => {
 
 // ── 道具設定
 const cfg = (await db.query(`select v from public.game_config where k = 'loot'`)).rows[0].v
-ok(cfg.items.jobreset && cfg.items.jobreset.q === 3 && cfg.stack.jobreset === 99 && cfg.v === 18, '道具 jobreset 在伺服器設定裡（紫色、可堆疊 99），掉落表仍是 v18', { it: cfg.items.jobreset, st: cfg.stack.jobreset, v: cfg.v })
+ok(cfg.items.jobreset && cfg.items.jobreset.q === 3 && cfg.stack.jobreset === 99 && cfg.v === globalThis.OL_LOOT.CFG.v, '道具 jobreset 在伺服器設定裡（紫色、可堆疊 99）；伺服器掉落表和用戶端同一版', { it: cfg.items.jobreset, st: cfg.stack.jobreset, v: cfg.v })
 ok(!JSON.stringify(cfg.dg || {}).includes('jobreset') && !JSON.stringify(cfg.shop || {}).includes('jobreset'), '沙漏不在任何掉落池、討伐寶箱或商店')
 ok(MAXCUM === 160860, `一個職業 JOB 1 → 50 = ${MAXCUM} 經驗（範例表的 160,860）`, MAXCUM)
 

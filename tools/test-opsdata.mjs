@@ -1,8 +1,9 @@
 // 營運數據接口 v1（@opsdata）的測試：node tools/test-opsdata.mjs
 //   PGlite（模擬 Supabase 的預設權限：public 的新函式／表自動授權給 anon、authenticated、service_role）
-//   1. 升級預演：origin/main 的 schema.sql ＋ 玩家資料 → 套 patch-opsdata.sql 兩次 → 函式和整份新版 schema.sql 一字不差、玩家資料不變
+//   1～6 都在「現在的 schema.sql」上驗證（2026-12-29 起；以前是在舊版＋更新檔的資料庫上測，等於沒有測到現在的函式）
+//   7. 歷史演練：2026-12-15 上線的更新檔，用當時的版本比對（現在的升級路徑由 test-p0-upgrade.mjs 驗證）
 //   2. 歸因 account_ref：只記第一次、24 小時、清洗、不能直接改欄位、未登入拒絕
-//   3. 每日登入 seen_day：冪等、站別、用戶端讀寫不到、保留期限清理
+//   3. 每日登入 seen_day：冪等、站別、用戶端讀寫不到、長期保存
 //   4. ops_api（HTTPS）：沒帶／格式錯／錯的／撤銷／過期的憑證 → 401；玩家與 GM 叫不到；頻率限制；不接受其他查詢；失敗不寫入、不回顯憑證；內部錯誤不外洩細節；沒有 ops_reader
 //   5. 快照內容：契約欄位、登入留存不輸出開始記錄前的世代、戰友關係數
 //   6. 權限檢查會擋下「對 PUBLIC 開放的函式」；還原檔可以還原、再套一次
@@ -13,7 +14,7 @@ import crypto from 'node:crypto'
 import { make, hashHex, sqlLine } from './ops-api-key.mjs'
 const root = new URL('..', import.meta.url)
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
-const baseSchema = execSync('git show origin/main:supabase/schema.sql', { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
+const was = (c, f = 'supabase/schema.sql') => execSync(`git show ${c}:${f}`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
 const PRE = `alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;`
@@ -22,36 +23,13 @@ const ok = (c, m) => { if (c) passes++; else { fails++; console.log('  ✗ ' + m
 const deny = async (db, sql, m) => { try { await db.exec(sql); ok(false, m + '（沒有被拒絕）') } catch (e) { ok(/permission denied|read-only|must be|not allowed/i.test(e.message), m + '：' + e.message) } }
 const as = async (db, role, f, uid) => db.transaction(async (tx) => { if (uid) await tx.query(`select set_config('request.jwt.sub', $1, true)`, [uid]); await tx.exec(`set local role ${role}`); return f(tx) })
 
-// ── 1. 升級預演
-const { db, rpc, anon, user, refresh } = await boot({ sql: [PRE, baseSchema, read('../supabase/loot.sql')] })
+// ── 1. 帳號
+const { db, rpc, anon, user } = await boot({ sql: [PRE, read('../supabase/schema.sql'), read('../supabase/loot.sql')] })
 const g1 = await anon(), g2 = await anon(), old = await user('old@example.com'), tst = await user('tester@example.com'), gm = await user('gm@example.com')
 for (const u of [g1, g2, old, tst, gm]) await rpc(u, 'account_bootstrap', {}, 'prod.228.0')
 await db.exec(`update public.profiles set role = 'tester' where id = '${tst}'; update public.profiles set role = 'gm' where id = '${gm}';
     update public.profiles set created_at = now() - interval '40 days' where id = '${old}';`)
 for (const u of [g1, old]) await rpc(u, 'save_put', { p_data: { name: 'x', gold: 123, eq: {} }, p_rev: 0 }, 'prod.228.0')
-const dump = async () => JSON.stringify((await db.query(`select (select jsonb_agg(to_jsonb(s) - 'updated_at' order by user_id) from public.saves s) a,
-    (select jsonb_agg(to_jsonb(p) - 'last_seen' - 'ref' - 'utm' - 'ref_at' order by id) from public.profiles p) b,
-    (select count(*) from public.mails) c, (select count(*) from public.asset_log) d, (select jsonb_agg(to_jsonb(g) order by k) from public.game_config g) e`)).rows[0])
-const before = await dump()
-const patch = read('../supabase/patch-opsdata.sql')
-await db.exec(patch); await db.exec(patch); await refresh()
-ok(before === await dump(), '套用更新檔後玩家存檔、帳號、信件、履歷、設定不變')
-ok((await db.query(`select count(*)::int n from public.profiles where ref is not null or utm is not null or ref_at is not null`)).rows[0].n === 0, '既有帳號的歸因欄位維持 null（不回填）')
-ok((await db.query(`select count(*)::int n from public.seen_day`)).rows[0].n === 0, '不捏造歷史登入紀錄（套用時 seen_day 是空的）')
-// 和整份新版 schema.sql 建出來的函式一字不差
-{
-    const full = await boot({ sql: [PRE, read('../supabase/schema.sql'), read('../supabase/loot.sql')] })
-    const q = `select p.oid::regprocedure::text f, md5(p.prosrc) h, coalesce(array_to_string(p.proconfig, ','), '') c, p.provolatile v, p.prosecdef d,
-        has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u
-        from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`
-    const A = (await db.query(q)).rows, B = (await full.db.query(q)).rows
-    const diff = B.filter((b) => JSON.stringify(A.find((a) => a.f === b.f)) !== JSON.stringify(b)).map((b) => b.f)
-    ok(A.length === B.length && !diff.length, '舊版＋更新檔（兩次）＝整份新版（函式內容、設定、權限）' + (diff.length ? '：' + diff.join(' ') : ''))
-    const cols = `select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' and table_name in ('profiles', 'seen_day') order by 1, 2`
-    ok(JSON.stringify((await db.query(cols)).rows) === JSON.stringify((await full.db.query(cols)).rows), '欄位與新版一致')
-    await full.db.close()
-}
-
 // ── 2. 歸因
 const ref = (u, r, m) => rpc(u, 'account_ref', { p_ref: r, p_utm: m }, 'prod.229.0')
 let r = await ref(g1, 'oltest001', { source: 'facebook' })
@@ -98,8 +76,8 @@ await deny(db, `set role anon; select * from public.seen_day`, 'anon 讀不到 s
     await db.exec(`alter table public.seen_day_x rename to seen_day`)
 }
 await db.exec(`insert into public.seen_day values ('${old}', (now() at time zone 'Asia/Taipei')::date - 401, 'prod'), ('${old}', (now() at time zone 'Asia/Taipei')::date - 399, 'prod')`)
-const pr = (await db.query(`select public._asset_prune() r`)).rows[0].r
-ok(pr.seen_day === 1 && (await sd(old)).length === 1, '保留期限：刪 400 天以前的登入紀錄')
+await db.query(`select public._asset_prune()`)
+ok((await db.query(`select count(*)::int n from public.seen_day where user_id = '${old}' and day < current_date - 390`)).rows[0].n === 2, '每日登入長期保存：每天的清理不刪舊紀錄（P0-19 裁定；原本是 400 天）')
 
 // ── 4. ops_api（營運部的 HTTPS 接口）
 const K1 = make(), K2 = make(), K3 = make()
@@ -196,11 +174,10 @@ await db.exec('drop function public._t_stable()')
     await db.exec(`create function public._t_trg() returns trigger language plpgsql security definer as $$ begin return new; end $$; grant execute on function public._t_trg() to public`) // 模擬平台的 trigger 函式（不能直接呼叫）
     const res = await db.exec(read('../supabase/ops-data-audit-readonly.sql'))
     const sel = res.filter((x) => x.fields && x.fields.length && !/QUERY PLAN/.test(x.fields[0].name))
-    ok(sel[0].rows.every((x) => x.state === 'new'), '查核 1：函式是 new')
     ok(sel[1].rows.length === 1 && sel[1].rows[0].callable === false && !sel[1].rows.some((x) => x.callable), '查核 2：trigger 函式列出但標成不能呼叫，沒有能呼叫的')
     ok(sel[2].rows.length >= 2 && sel[2].rows.every((x) => Number(x.ops_reader_should_be_0) === 0), '查核 3：API 角色設定、沒有 ops_reader')
     const fpr = Object.fromEntries(sel[4].rows.map((x) => [x.f, x]))
-    ok(sel[4].rows.length === 6 && sel[4].rows.every((x) => x.ok), '查核 5：函式指紋全部一致（' + sel[4].rows.length + '）')
+    ok(sel[4].rows.length === 6 && sel[4].rows.every((x) => x.definer && /search_path=/.test(String(x.proconfig))), '查核 5：6 個函式都在、security definer、search_path 固定（指紋是 2026-12-15 那一版的，放在歷史演練核對）')
     ok(fpr.ops_api.anon && !fpr.ops_api.auth && !fpr.ops_api.pub && ['ops_snapshot', 'ops_attribution'].every((k) => !fpr[k].anon && !fpr[k].auth && !fpr[k].pub) && fpr.account_ref.auth && !fpr.account_ref.anon, '查核 5：權限符合（ops_api 只有 anon、彙總函式誰都不能、account_ref 只有登入玩家）')
     ok(sel[5].rows.length === 2 && sel[5].rows.every((x) => x.rls && !x.anon && !x.auth && !x.pub), '查核 6：ops_keys、seen_day 開 RLS、用戶端沒有任何權限')
     ok(sel[6].rows.length === 3 && sel[6].rows.filter((x) => x.active).length === 1 && !('hash' in sel[6].rows[0]), '查核 7：憑證清單（不含雜湊），有效的只有一把')
@@ -230,26 +207,61 @@ for (const [mk, undo, m, re] of [
     try { await db.exec(tail); ok(false, '權限檢查沒有擋下' + m) } catch (e) { ok(re.test(e.message), '權限檢查擋下' + m + '：' + e.message) }
     await db.exec(undo)
 }
-const keep = await dump()
-await db.exec(read('../supabase/patch-opsdata-rollback.sql')); await db.exec(read('../supabase/patch-opsdata-rollback.sql'))
-ok((await db.query(`select to_regclass('public.seen_day') t, to_regclass('public.ops_keys') k, to_regprocedure('public.ops_snapshot()') f, to_regprocedure('public.ops_api(text)') a`)).rows.every((x) => !x.t && !x.k && !x.f && !x.a), '還原：資料表、函式都移除（執行兩次也可以）')
-ok(keep === await dump(), '還原後玩家資料不變')
-{
-    const base = await boot({ sql: [PRE, baseSchema, read('../supabase/loot.sql')] })
-    const q = `select p.oid::regprocedure::text f, md5(p.prosrc) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`
-    ok(JSON.stringify((await db.query(q)).rows) === JSON.stringify((await base.db.query(q)).rows), '還原後所有函式和 origin/main 一致')
-    await base.db.close()
-}
-ok((await rpc(g1, 'account_bootstrap', {}, 'prod.229.0')).status === 200, '還原後登入照常')
-await db.exec(patch)
-ok((await db.query(`select to_regclass('public.seen_day') is not null t, to_regclass('public.ops_keys') is not null k, (select count(*)::int from public.ops_keys) n`)).rows.every((x) => x.t && x.k && x.n === 0), '還原後可以再套用（憑證表是空的：要重新發憑證）')
-await refresh(); ok((await api(K1, 'snapshot')).status === 401, '還原再套用後舊憑證無效')
-{   // 前置檢查：正式服的函式和 origin/main 不一樣就整份不套
-    await db.exec(read('../supabase/patch-opsdata-rollback.sql'))
-    await db.exec(`create or replace function public._asset_prune() returns jsonb language plpgsql security definer set search_path = '' as $$ begin return '{}'::jsonb; end $$`)
-    try { await db.exec(patch); ok(false, '前置檢查沒有擋下不一致的函式') } catch (e) { ok(/不一致/.test(e.message), '前置檢查擋下和 origin/main 不一致的函式') }
-    await db.exec('rollback').catch(() => { })
-}
 await db.close()
+// ── 7. 歷史演練：v1.18.3 之後上線的 patch-opsdata.sql（ab15d88 的前一版 → 當時的新版 b16cdf6）
+{
+    const BASE = was('82a508c'), REL = was('b16cdf6'), LOOT = was('b16cdf6', 'supabase/loot.sql')
+    const { db, rpc, anon, user, refresh } = await boot({ sql: [PRE, BASE, LOOT] })
+    const g1 = await anon(), old = await user('old@example.com')
+    for (const u of [g1, old]) { await rpc(u, 'account_bootstrap', {}, 'prod.228.0'); await rpc(u, 'save_put', { p_data: { name: 'x', gold: 123, eq: {} }, p_rev: 0 }, 'prod.228.0') }
+    const dump = async () => JSON.stringify((await db.query(`select (select jsonb_agg(to_jsonb(s) - 'updated_at' order by user_id) from public.saves s) a,
+        (select jsonb_agg(to_jsonb(p) - 'last_seen' - 'ref' - 'utm' - 'ref_at' order by id) from public.profiles p) b,
+        (select count(*) from public.mails) c, (select count(*) from public.asset_log) d, (select jsonb_agg(to_jsonb(g) order by k) from public.game_config g) e`)).rows[0])
+    const before = await dump()
+    const patch = read('../supabase/patch-opsdata.sql')
+    await db.exec(patch); await db.exec(patch); await refresh()
+    ok(before === await dump(), '套用更新檔後玩家存檔、帳號、信件、履歷、設定不變')
+    ok((await db.query(`select count(*)::int n from public.profiles where ref is not null or utm is not null or ref_at is not null`)).rows[0].n === 0, '既有帳號的歸因欄位維持 null（不回填）')
+    ok((await db.query(`select count(*)::int n from public.seen_day`)).rows[0].n === 0, '不捏造歷史登入紀錄（套用時 seen_day 是空的）')
+    { // 查核 SQL 裡的函式指紋是這一次部署的版本
+        const sel = (await db.exec(was('b16cdf6', 'supabase/ops-data-audit-readonly.sql'))).filter((x) => x.fields && x.fields.length && !/QUERY PLAN/.test(x.fields[0].name))
+        ok(sel[0].rows.every((x) => x.state === 'new') && sel[4].rows.length === 6 && sel[4].rows.every((x) => x.ok), '查核 1、5：套用後的函式指紋和當時的查核 SQL 一致')
+    }
+    // 和整份新版 schema.sql 建出來的函式一字不差
+    {
+        const full = await boot({ sql: [PRE, REL, LOOT] })
+        const q = `select p.oid::regprocedure::text f, md5(p.prosrc) h, coalesce(array_to_string(p.proconfig, ','), '') c, p.provolatile v, p.prosecdef d,
+            has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u
+            from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`
+        const A = (await db.query(q)).rows, B = (await full.db.query(q)).rows
+        const diff = B.filter((b) => JSON.stringify(A.find((a) => a.f === b.f)) !== JSON.stringify(b)).map((b) => b.f)
+        ok(A.length === B.length && !diff.length, '舊版＋更新檔（兩次）＝整份新版（函式內容、設定、權限）' + (diff.length ? '：' + diff.join(' ') : ''))
+        const cols = `select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' and table_name in ('profiles', 'seen_day') order by 1, 2`
+        ok(JSON.stringify((await db.query(cols)).rows) === JSON.stringify((await full.db.query(cols)).rows), '欄位與新版一致')
+        await full.db.close()
+    }
+    await rpc(g1, 'account_bootstrap', {}, 'prod.229.0')
+    const keep = await dump()
+    await db.exec(read('../supabase/patch-opsdata-rollback.sql')); await db.exec(read('../supabase/patch-opsdata-rollback.sql'))
+    ok((await db.query(`select to_regclass('public.seen_day') t, to_regclass('public.ops_keys') k, to_regprocedure('public.ops_snapshot()') f, to_regprocedure('public.ops_api(text)') a`)).rows.every((x) => !x.t && !x.k && !x.f && !x.a), '還原：資料表、函式都移除（執行兩次也可以）')
+    ok(keep === await dump(), '還原後玩家資料不變')
+    {
+        const base = await boot({ sql: [PRE, BASE, LOOT] })
+        const q = `select p.oid::regprocedure::text f, md5(p.prosrc) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`
+        ok(JSON.stringify((await db.query(q)).rows) === JSON.stringify((await base.db.query(q)).rows), '還原後所有函式和 origin/main 一致')
+        await base.db.close()
+    }
+    ok((await rpc(g1, 'account_bootstrap', {}, 'prod.229.0')).status === 200, '還原後登入照常')
+    await db.exec(patch)
+    ok((await db.query(`select to_regclass('public.seen_day') is not null t, to_regclass('public.ops_keys') is not null k, (select count(*)::int from public.ops_keys) n`)).rows.every((x) => x.t && x.k && x.n === 0), '還原後可以再套用（憑證表是空的：要重新發憑證）')
+    await refresh()
+    {   // 前置檢查：正式服的函式和 origin/main 不一樣就整份不套
+        await db.exec(read('../supabase/patch-opsdata-rollback.sql'))
+        await db.exec(`create or replace function public._asset_prune() returns jsonb language plpgsql security definer set search_path = '' as $$ begin return '{}'::jsonb; end $$`)
+        try { await db.exec(patch); ok(false, '前置檢查沒有擋下不一致的函式') } catch (e) { ok(/不一致/.test(e.message), '前置檢查擋下和 origin/main 不一致的函式') }
+        await db.exec('rollback').catch(() => { })
+    }
+    await db.close()
+}
 console.log(`${fails ? '✗' : '✓'} test-opsdata：${passes} 項通過，${fails} 項失敗`)
 process.exit(fails ? 1 : 0)

@@ -302,38 +302,8 @@ let tokT, vidT
     ok(!anonOpen.length, '未登入（anon）不能呼叫任何語音函式', anonOpen)
     const r = await rpc(T, '_voice_key', {}, 'beta.200.1'); ok(r.status === 404, '用戶端呼叫不到讀金鑰的函式', r.status)
     const defs = (await db.query(`select p.proname, p.prosecdef, p.proconfig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).rows
-    ok(defs.length === 22 && defs.every((d) => (d.proconfig || []).some((c) => c === 'search_path=""' || c === 'search_path=')), '22 個函式都固定 search_path（security definer 的安全設定）', defs.filter((d) => !(d.proconfig || []).length).map((d) => d.proname))
+    ok(defs.length === 23 && defs.every((d) => (d.proconfig || []).some((c) => c === 'search_path=""' || c === 'search_path=')), '23 個函式（v1.18.4 起多一個房名函式 _voice_lk）都固定 search_path（security definer 的安全設定）', defs.filter((d) => !(d.proconfig || []).length).map((d) => d.proname))
 }
-// ── ⑥ 更新檔與還原檔
-{
-    const schema = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), patch0 = fs.readFileSync(new URL('../supabase/patch-voice.sql', import.meta.url), 'utf8')
-    // 2026-12-14：社群安全（patch-social.sql）改了語音段落裡的 voice_report、gm_voice_list，並新增 voice_reports 的欄位——
-    //   正式資料庫的順序是 patch-voice.sql → patch-social.sql，所以「更新檔」＝兩個依序執行（social 引用語音的資料表，必須在語音之後）
-    //   2026-12-14 v1.18.2：停機維護（patch-maint.sql）改了 voice_status、voice_token（語音暫停）——接在最後
-    const social = fs.readFileSync(new URL('../supabase/patch-social.sql', import.meta.url), 'utf8'), maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8'), sec1183 = fs.readFileSync(new URL('../supabase/patch-1183.sql', import.meta.url), 'utf8'), patchOld = patch0 + '\n' + social + '\n' + maint + '\n' + sec1183, patch = patchOld + '\n' + fs.readFileSync(new URL('../supabase/patch-opsdata.sql', import.meta.url), 'utf8') // v1.18.3 安全稽核改了 spec_join 等函式，也接在最後；營運數據接口 v1（patch-opsdata.sql）改了 account_bootstrap，再接在後面（只用在現在的資料庫；下面「舊版資料庫」是截掉語音段落以後的人造版本，沒有備份段落，維持原本的更新檔順序）
-    const sec = schema.slice(schema.indexOf('-- @voice-begin'), schema.indexOf('-- @voice-end') + 13)
-    const blocks = sec.split(/(?=\ncreate or replace function )/).map((b) => (b.startsWith('\ncreate') && b.includes('\nend $$;') ? b.slice(0, b.indexOf('\nend $$;') + 8) : b))
-    ok(blocks.length > 20 && blocks.every((b) => patch0.includes(b) || social.includes(b.replace(/^\n/, '')) || maint.includes(b.replace(/^\n/, ''))), 'schema.sql 的語音段落：每一段都原樣出現在 patch-voice.sql 或之後的 patch-social.sql／patch-maint.sql（產生後沒有手改）', blocks.filter((b) => !patch0.includes(b) && !social.includes(b.replace(/^\n/, '')) && !maint.includes(b.replace(/^\n/, ''))).map((b) => b.slice(0, 80)))
-    const defs = async () => (await q1(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname)) h, count(*)::int c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`))
-    const all = async () => (await q1(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname, p.oid)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and not (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).h
-    const rows = async () => (await q1(`select (select count(*) from public.voice_ids)::int + (select count(*) from public.voice_reports)::int * 1000 c, (select v::text from public.game_config where k = 'voice') v`))
-    const d0 = await defs(), a0 = await all(), r0 = await rows()
-    await db.exec(patch); await db.exec(patch)
-    const d1 = await defs(), r1 = await rows()
-    ok(d0.h === d1.h && d1.c === 22 && r0.c === r1.c && r0.v === r1.v, '更新檔可重複執行：22 個函式與 schema.sql 相同，資料與設定不變（不覆蓋 GM 改過的設定）', [d0, d1, r0.c, r1.c])
-    ok(a0 === await all(), '更新檔不改動任何其他函式')
-    // 舊版資料庫（沒有語音段落）＋更新檔 ＝ 新版
-    const old = schema.slice(0, schema.indexOf('-- @voice-begin'))
-    const { db: db2 } = await boot({ sql: [old, fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')] })
-    await db2.exec(patchOld); await db2.exec(patchOld)
-    const d2 = (await db2.query(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.proname)) h, count(*)::int c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like '%voice%' or p.proname in ('_b64u', '_hmac256', '_jwt_hs256'))`)).rows[0]
-    const cfg2 = (await db2.query(`select v from public.game_config where k = 'voice'`)).rows[0]
-    ok(d2.h === d0.h && cfg2 && cfg2.v.on.prod === 'off' && cfg2.v.on.beta === 'tester', '舊版資料庫套兩次更新檔 ＝ 新版（正式站關閉、Beta 只開放測試玩家）', d2)
-    const sav0 = (await q1(`select md5(coalesce((select string_agg(user_id::text || rev || data::text, '|' order by user_id) from public.saves), '')) h`)).h
-    await db.exec(fs.readFileSync(new URL('../supabase/patch-voice-rollback.sql', import.meta.url), 'utf8'))
-    ok((await defs()).c === 0 && (await q1(`select to_regclass('public.voice_ids') a, to_regclass('public.voice_rooms') b`)).a === null && !(await q1(`select 1 x from public.game_config where k = 'voice'`)) && a0 === await all(), '還原檔移除乾淨，其他函式不受影響')
-    ok((await q1(`select md5(coalesce((select string_agg(user_id::text || rev || data::text, '|' order by user_id) from public.saves), '')) h`)).h === sav0, '還原不動任何玩家存檔')
-    await db.exec(patch); ok((await defs()).c === 22, '還原後可以再套一次更新檔')
-}
+// （更新檔 patch-voice.sql 與還原檔的演練是 2026-12-13 上線那一次的：見 tools/test-history.json，用 node tools/test-all.mjs <輸出資料夾> --kind history 執行）
 console.log(`\n${n - fails}/${n} 通過` + (fails ? `，${fails} 項失敗` : ''))
 process.exit(fails ? 1 : 0)
