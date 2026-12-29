@@ -11,7 +11,7 @@ const HOST = 'root@76.13.208.70', SSH = ['-i', path.join(os.homedir(), '.ssh/old
 export const ssh = (cmd, input) => new Promise((res, rej) => { const p = spawn('ssh', [...SSH, cmd], { stdio: ['pipe', 'pipe', 'pipe'] }), o = [], e = []; p.stdout.on('data', (d) => o.push(d)); p.stderr.on('data', (d) => e.push(d)); p.on('error', rej)
     p.on('close', (c) => (c ? rej(new Error(`ssh ${c}: ${Buffer.concat(e).toString().slice(0, 600)}`)) : res(Buffer.concat(o)))); p.stdin.on('error', () => {}); p.stdin.end(input) })
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex'), [, , ENC, KEY] = process.argv, T = Date.now(), el = () => ((Date.now() - T) / 1000).toFixed(1) + ' 秒'
-if (!/^\/var\/backups\/oldland-public\/keep\/[\w./-]+\.dump\.age$/.test(ENC || '')) throw new Error('只接受封存資料夾裡的備份')
+if (!/^\/var\/backups\/oldland(-public)?\/(keep|daily|pre|weekly)\/[\w./-]+\.dump\.age$/.test(ENC || '') || /\.\./.test(ENC)) throw new Error('只接受備份資料夾裡的備份')
 await ssh('systemctl is-active olt-watch')
 const man = JSON.parse(await ssh(`cat ${ENC.replace(/dump\.age$/, 'manifest.json')}`)), enc = await ssh(`cat ${ENC}`)
 if (sha(enc) !== man.sha256) throw new Error('加密檔的 SHA-256 不符'); console.log(`✓ 加密檔 SHA-256 與備份紀錄相同（${enc.length} 位元組，${el()}）`)
