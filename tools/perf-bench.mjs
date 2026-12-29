@@ -23,10 +23,10 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const CDP_PORT = 9334, WEB_PORT = +(process.env.PB_PORT || 5299)
+const CDP_PORT = +(process.env.PB_CDP || 9334), WEB_PORT = +(process.env.PB_PORT || 5299)
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p))
-const PROFILE = path.join(os.tmpdir(), 'oldland-perf-profile')
-const STATE = path.join(os.tmpdir(), 'oldland-perf-state.json')
+const PROFILE = path.join(os.tmpdir(), 'oldland-perf-profile' + (process.env.PB_CDP || '')) // PB_CDP、PB_PORT：平行開發線各用自己的埠、設定檔與狀態檔，互不干擾
+const STATE = path.join(os.tmpdir(), 'oldland-perf-state' + (process.env.PB_CDP || '') + '.json')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d }
 const BLOCK = ['odnhsczwyzajolgubmgg.supabase.co', '*.supabase.co', 'broker.emqx.io', 'broker.hivemq.com', 'oldland.tw', '*.oldland.tw', '5432123-ctrl.github.io'] // 2026-12-16：加上自架 MQTT（mqtt.oldland.tw）與官網／公開測試服的網域

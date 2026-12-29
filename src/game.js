@@ -17,11 +17,12 @@ function hash(x, y, s) { let n = Math.imul(x, 374761393) + Math.imul(y, 66826526
 
 const cv = $('#game'), ctx = cv.getContext('2d')
 let W = 0, H = 0, ZOOM = 1, DPR = 1, ZK = 1 // ZK：鏡頭倍率（世界 BOSS 拉遠才看得到整隻古龍；其他時候是 1）
-// 畫質（v1.0.2，設定視窗的「畫質」：save.set.q = auto 自動 | high 高畫質 | fast 流暢）
-//   lvl 0：畫面解析度最高 2 倍（和以前一樣）　1：1.5 倍　2：1.25 倍＋精簡非必要特效　3：1 倍＋精簡非必要特效
-//   自動：戰鬥中每 2 秒看一次實際的幀時間，連續太慢就降一級，順暢一段時間再升回去（剛降過的等級要等更久才會再試）
-const QL = { lvl: 0, lite: false, mode: '', acc: 0, n: 0, bad: 0, good: 0, fps: 0, block: [0, 0, 0, 0], wait: [0, 30000, 30000, 30000], chk: 0 }
-const QL_DPR = [2, 1.5, 1.25, 1]
+// 效能模式（P1-08，設定視窗的「效能模式」）：save.set.q = auto 自動 | high 高 | mid 中 | fast 低（fast 是以前「流暢」的代號，沿用：舊存檔不必轉換，退回舊版也讀得懂）
+//   lvl 0 高：解析度最高 2 倍、特效完整　1 中：1.5 倍，屍體與地上寶石減量、隊友特效簡化（QL.mid）　2 低：1 倍，再省略純裝飾（QL.lite）
+//   自動：戰鬥中每 2 秒看一次實際的幀時間，連續太慢就降一檔，順暢一段時間再升回去（剛降過的檔要等更久才會再試）
+//   三檔只決定「怎麼畫」：戰鬥更新（update 與它呼叫的函式）不讀 QL、不讀 save.set.q；每一種攻擊預警在三檔的範圍、顏色、時間都相同。tools/test-p1-p-perf.mjs 會擋下違反的改動
+const QL = { lvl: 0, mid: false, lite: false, mode: '', acc: 0, n: 0, bad: 0, good: 0, fps: 0, block: [0, 0, 0], wait: [0, 30000, 30000], chk: 0 }
+const QL_DPR = [2, 1.5, 1]
 function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, QL_DPR[QL.lvl])
     W = window.innerWidth; H = window.innerHeight
@@ -550,7 +551,7 @@ const CH_ALL0 = { world: 1, party: 1, dm: 1, sys: 1 }
 function joyOf(v) { return +v >= 1 && +v <= 10 ? Math.round(+v) : 5 } // 觸控搖桿靈敏度 1～10，預設 5（見「虛擬搖桿」的 JOY_K）
 function setOf() {
     const s = save.set && typeof save.set === 'object' ? save.set : {}, v = (x) => (Number.isFinite(+x) && x !== null && x !== '' ? clamp(Math.round(+x), 0, 100) : 100)
-    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), hunt: window.OL_HUNT_CFG ? window.OL_HUNT_CFG(s.hunt) : s.hunt, spec: s.spec !== false, ofx: ofxOf(s.ofx), cheer: s.cheer !== false, meArrow: s.meArrow !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), chat: chatPrefOf(s.chat), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
+    return { bgm: v(s.bgm), sfx: v(s.sfx), dm: s.dm !== false, q: s.q === 'high' || s.q === 'mid' || s.q === 'fast' ? s.q : 'auto', fps: !!s.fps, pot: potSet(s.pot), hunt: window.OL_HUNT_CFG ? window.OL_HUNT_CFG(s.hunt) : s.hunt, spec: s.spec !== false, ofx: ofxOf(s.ofx), cheer: s.cheer !== false, meArrow: s.meArrow !== false, ttMe: s.ttMe !== false, ttOt: s.ttOt !== false, joy: joyOf(s.joy), flick: s.flick !== false, qf: [0, 1, 2, 3].map((i) => (Array.isArray(s.qf) && s.qf[i] ? 1 : 0)), blk: blkOf(s.blk), chat: chatPrefOf(s.chat), ...(typeof s.soul === 'string' ? { soul: /^[a-z0-9_]{0,16}$/.test(s.soul) ? s.soul : '' } : {}) } // soul：選擇的出征魂魄（跟著帳號；別人查看角色資訊時看到的魂魄，伺服器會核對是不是真的收服的）。qf：魂魄融合各品質（白綠藍紫）的快速融合，預設都不勾
 }
 // 封鎖名單（2026-12-14）：[[語音代號 vid, 封鎖時的名字], …]，最多 100 人；文字聊天與語音共用同一份，跟著帳號同步（見「社群安全」）
 function blkOf(b) {
@@ -2253,6 +2254,7 @@ const C4FX = {
         ctx.restore(); ctx.globalAlpha = 1
     },
     fvent: (f) => { // 噴氣孔噴發：蓄積的蒸汽 → 火柱
+        if (f.od && QL.lite) return // 熔爐噴發沿火環的火柱：低模式畫一半（預警與判定不變）
         const u = f.t / f.hold
         ctx.save(); ctx.translate(f.x, f.y)
         if (f.t < f.hold) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,120,40,${0.12 + u * 0.3})`; ctx.beginPath(); ctx.ellipse(0, 0, 40 + u * 30, (40 + u * 30) * 0.5, 0, 0, TAU); ctx.fill() }
@@ -2955,8 +2957,8 @@ const FG_GO = {
             const [ri, R] = E.rings[i], life = a.wind + i * gp
             c4B(e, x, y, R, life, E.dmg, { k: 5, ri }, { quiet: true, hit: () => { a.hit = true }, then: () => {
                 sfx('monster-landing', 0.7, 0.1); G.shake = Math.max(G.shake, 9); tone(90 + i * 30, 0.5, 'sawtooth', 0.06, -30)
-                const gn = Math.round(E.geo[i] * (QL.lite ? 0.5 : 1)), r = (ri + R) / 2, o0 = hash(i, 7, (x | 0)) * TAU // 火柱沿著火環噴起
-                for (let j = 0; j < gn; j++) { const q = o0 + (j / gn) * TAU; G.fx.push({ type: 'fvent', x: x + Math.cos(q) * r, y: y + Math.sin(q) * r * 0.7, R: 46, hold: 0, t: 0, life: 0.75 }) }
+                const gn = E.geo[i], r = (ri + R) / 2, o0 = hash(i, 7, (x | 0)) * TAU // 火柱沿著火環噴起
+                for (let j = 0; j < gn; j++) { const q = o0 + (j / gn) * TAU; G.fx.push({ type: 'fvent', x: x + Math.cos(q) * r, y: y + Math.sin(q) * r * 0.7, R: 46, hold: 0, t: 0, life: 0.75, od: j & 1 }) } // od：低模式不畫（在繪製時決定，見 C4FX.fvent）
             } })
             G.fx.push({ type: 'fring', x, y, R, len: ri, hold: life, t: 0, life: life + 0.5 })
         }
@@ -14227,17 +14229,17 @@ function renderSet() {
     const sl = (k, name) => `<label class="setrow one"><span class="sl">${name}</span><input type="range" min="0" max="100" step="1" value="${c[k]}" data-k="${k}" style="--p:${c[k]}%" aria-label="${name}"><span class="sv" data-v="${k}">${c[k]}%</span></label>`
     const ck = (k, name, tip) => `<label class="setchk"><input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}><span>${name}${tip ? `<small>${tip}</small>` : ''}</span></label>`
     const sec = (t, h) => `<section class="setsec"><h4>${t}</h4>${h}</section>`
-    const qTip = { auto: '依裝置效能自動調整；怪物很多時先降解析度', high: '最高解析度與完整特效（較耗電）', fast: '解析度 1x，省略地面裝飾、一般怪物影子與屍體動畫，也不顯示其他玩家的寵物（自己的照常），換取流暢與省電；預警、精英、掉寶光柱與操作不受影響' }[c.q]
-    const ofxTip = { full: '隊友的技能特效全部顯示', lite: '只留隊友的能量技、主要招式與治療範圍，省略命中火花與拖尾，畫面更清楚也更省電', off: '只留隊友的治療與保護範圍；王的預警、敵人的攻擊和你自己的特效不受影響' }
-    const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前畫質')
+    const qTip = { auto: '依裝置順不順，自動在低、中、高之間切換', high: '最清晰、特效完整；較耗電', mid: '畫面稍微精簡，兼顧清晰與順暢', fast: '最順、最省電；省略裝飾，也不顯示別人的寵物與魂魄' }[c.q] + '。王的攻擊預警與戰鬥判定都一樣'
+    const ofxTip = { auto: '效能模式「高」全部顯示，「中」「低」自動簡化', on: '隊友的技能特效全部顯示', lite: '只留隊友的能量技、主要招式與治療範圍，省略命中火花與拖尾，畫面更清楚也更省電', off: '只留隊友的治療與保護範圍；王的預警、敵人的攻擊和你自己的特效不受影響' }
+    const adv = Q.setHtml() + ck('fps', '顯示效能資訊', '左下角顯示 FPS 與目前的效能模式')
         + (isTester() ? `<div class="setrow setplog"><label class="setchk"><input type="checkbox" data-plog${PL.on ? ' checked' : ''}><span>效能紀錄（測試）<small>每分鐘在這台裝置記一筆，不上傳；目前 ${PL.rows.filter((r) => !r.ev).length} 筆</small></span></label><button type="button" class="btn" data-plcopy>複製紀錄</button><button type="button" class="btn" data-plclr>清除</button></div>` : '')
         + (c.blk.length ? `<div class="setrow setblk"><span class="sl">🚫 封鎖名單</span><div class="blkl">${c.blk.slice().reverse().map(([v, n]) => `<span class="blki">${fgEsc(n || '勇者')}<button type="button" class="btn" data-ub="${v}">解除</button></span>`).join('')}</div><span class="sethint">看不到他們的聊天、聽不到他們的語音</span></div>` : '') // 2026-12-14：和語音共用
     body.innerHTML = '<div class="setcols"><div class="setcol">'
         + sec('聲音', sl('bgm', '🎵 音樂') + sl('sfx', '🔊 音效') + (save.mute ? '<div class="sethint">目前是靜音（♪ 按鈕或 M 鍵切換）</div>' : ''))
         + (gearOn() || hasTouch ? sec('戰鬥', (hasTouch ? `<label class="setrow one setjoy"><span class="sl">🕹 搖桿靈敏度</span><input type="range" min="1" max="10" step="1" value="${c.joy}" data-joy style="--p:${(c.joy - 1) / 9 * 100}%" aria-label="搖桿靈敏度"><span class="sv" data-v="joy">${c.joy}</span></label><span class="sethint">越大越靈敏，手指推一點點就全速；不改變移動速度（預設 5）</span>` + ck('flick', '甩動翻滾', '按著搖桿往想去的方向快速一甩就翻滾，不用放開手指') : '') + (gearOn() ? potSetHtml(c) : '')) : '')
         + '</div><div class="setcol">'
-        + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 畫質</span><div class="seg">${[['auto', '自動'], ['high', '高畫質'], ['fast', '流暢']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
-            + `<div class="setrow setq setofx"><span class="sl">👥 其他玩家技能特效</span><div class="seg">${OFX.M.map((k) => `<button type="button" class="${c.ofx === k ? 'on' : ''}" data-ofx="${k}">${OFX.NAME[k]}</button>`).join('')}</div><span class="sethint qhint">${ofxTip[c.ofx]}</span></div>`
+        + sec('畫面', `<div class="setrow setq"><span class="sl">🖥 效能模式</span><div class="seg">${[['auto', '自動'], ['fast', '低'], ['mid', '中'], ['high', '高']].map(([k, n]) => `<button type="button" class="${c.q === k ? 'on' : ''}" data-q="${k}">${n}</button>`).join('')}</div><span class="sethint qhint">${qTip}</span></div>`
+            + `<div class="setrow setq setofx"><span class="sl">👥 其他玩家技能特效</span><div class="seg">${OFX.SET.map((k) => `<button type="button" class="${c.ofx === k ? 'on' : ''}" data-ofx="${k}">${OFX.NAME[k]}</button>`).join('')}</div><span class="sethint qhint">${ofxTip[c.ofx]}</span></div>`
             + ck('meArrow', '🔻 自己的位置箭頭', '戰鬥中在自己的角色頭頂顯示金色箭頭，只有你看得到')
             + ck('dm', '戰鬥彈幕', '戰鬥中別人的聊天從畫面飄過')
             + `<div class="setchk two"><span>👑 王者稱號<small>只影響你的畫面，別人仍看得到你的</small></span><label><input type="checkbox" data-k="ttMe"${c.ttMe ? ' checked' : ''}>自己</label><label><input type="checkbox" data-k="ttOt"${c.ttOt ? ' checked' : ''}>其他勇者</label></div>`
@@ -18703,7 +18705,7 @@ function update(dt) {
     if (HUNT) HUNT.tick(dt)
     updatePlayer(dt)
     cbTick()
-    if (G.raid) MPB().tick(dt)
+    if (G.raid && !SUB.i) MPB().tick(dt * SUB.n) // 用真實經過時間，一幀一次（切小步時只有第一步跑）
     if (G.pot) potTick(dt); else if (G.raid) potBanTick()
     if (!G.p.dead) { if (!(G.endT > 0) && !G.demo && !G.raid) director(dt); if (G.tf) tfTick(dt); else if (G.run && G.run.lg && !(G.nf && soulRit())) lgGo(false); if (!(G.raid && MPB().hold()) && !(G.nf && soulRit())) updateWeapons(dt); if (G.gearOn) buffTick(dt) }
     if (G.nf) soulcTick(dt) // 魂魄戰鬥原型（Beta）：放在戰鬥更新裡，低耗能模式不畫圖也照打 // 團本：開場選卡、階段轉換、倒數與勝利演出時不自動攻擊
@@ -19484,7 +19486,7 @@ function render() {
     for (const e of G.enemies) { if (e.x < L - 60 || e.x > L + vw + 60 || e.y < T - 60 || e.y > T + vh + 120) continue; if (shLite && !e.elite && !(e.d && (e.d.boss || e.d.ai || e.d.mb || e.d.raid))) continue; if (e.d.wb) continue; oval(ST.shadow, e.x, e.y, e.r * 1.05, e.r * 0.45) }
     oval(ST.shadow, p.x, p.y, 15, 6)
     // gems & items
-    if (QL.lite && G.gems.length > 40) gemsLite(L, T, vw, vh)
+    if (QL.mid && G.gems.length > 40) gemsLite(L, T, vw, vh)
     else for (const g of G.gems) {
         if (g.x < L - 10 || g.x > L + vw + 10 || g.y < T - 10 || g.y > T + vh + 10) continue
         const s = g.v >= 20 ? 7 : g.v >= 5 ? 6 : 4.5, gi = ST.gem[g.v >= 20 ? 2 : g.v >= 5 ? 1 : 0]
@@ -19526,8 +19528,8 @@ function render() {
     drawList.length = 0
     for (const e of G.enemies) { if (e.x < L - 150 || e.x > L + vw + 150 || e.y < T - 60 || e.y > T + vh + 260) continue; drawList.push(e) }
     tgCrowd(drawList) // 怪群擋住預警時變淡（這時清單裡只有怪）
-    // 死亡動畫：精簡特效時一般怪物只畫最新的 12 具（王、精英的死亡演出 L > 1 照畫）
-    for (let i = 0, cs = G.corpses, i0 = QL.lite ? cs.length - 12 : 0; i < cs.length; i++) if (i >= i0 || cs[i].L > 1) drawList.push(cs[i])
+    // 死亡動畫：一般怪物只畫最新的幾具，低 12、中 30（王、精英的死亡演出 L > 1 照畫）
+    for (let i = 0, cs = G.corpses, i0 = QL.mid ? cs.length - (QL.lite ? 12 : 30) : 0; i < cs.length; i++) if (i >= i0 || cs[i].L > 1) drawList.push(cs[i])
     const c0x = Math.floor((L - 200) / CHUNK), c1x = Math.floor((L + vw + 200) / CHUNK), c0y = Math.floor((T - 100) / CHUNK), c1y = Math.floor((T + vh + 320) / CHUNK)
     for (let a = c0x; a <= c1x; a++) for (let b = c0y; b <= c1y; b++) for (const o of chunkProps(a, b)) drawList.push(o)
     if (G.dg.c4) c4List(drawList) // 第四章：冰柱（k 9）
@@ -20268,10 +20270,10 @@ function awEmit() { // 村莊夜裡：天色之後再補一層武器光（加法
     AWE.length = 0
 }
 // 攻擊瞬間的爆發（只有自己、只在戰鬥）：+10 短拖尾；+12 較明顯的拖尾 ＋ 命中小火花；+15 大型斬擊殘影／劍氣（近戰）、法杖光爆（法師）、雷芒箭痕（弓手）
-//   純視覺、不影響判定；最多同時 24 個，精簡特效時減半
+//   純視覺、不影響判定；最多同時 24 個（低模式只畫最新的 12 個）
 function awAtkFx(tgt, ang) {
     const D = G.awD, p = G.p; if (!D || p.dead) return
-    const k = awTier(D.lv), X = G.awX || (G.awX = []), cap = QL.lite ? 12 : 24
+    const k = awTier(D.lv), X = G.awX || (G.awX = []), cap = 24
     if (X.length >= cap) X.splice(0, X.length - cap + 3)
     X.push({ k, a: ang, t0: G.t, life: k === 1 ? 0.16 : k === 2 ? 0.22 : 0.34, c: k >= 3 ? AW_EL[G.bc === 'mage' || G.bc === 'archer' || G.bc === 'swordsman' ? G.bc : G.cls] || AW_COL[D.q] : AW_COL[D.q] || AW_COL[0], cls: G.bc === 'mage' || G.bc === 'archer' || G.bc === 'swordsman' ? G.bc : G.cls }) // 法師／弓手二轉：武器光爆和一轉相同
     if (k >= 2 && tgt && tgt.hp !== undefined) X.push({ spark: 1, x: tgt.x, y: tgt.y - 14, k, t0: G.t + 0.04, life: 0.24, c: X[X.length - 1].c, sd: Math.random() * 9 })
@@ -20279,8 +20281,9 @@ function awAtkFx(tgt, ang) {
 function awAtkDraw(p) {
     const X = G.awX; if (!X || !X.length) return
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
-    for (let i = X.length - 1; i >= 0; i--) {
+    for (let i = X.length - 1, n = QL.lite ? 12 : 99; i >= 0; i--) {
         const e = X[i], age = G.t - e.t0; if (age < 0) continue; if (age >= e.life) { X.splice(i, 1); continue }
+        if (n-- <= 0) continue
         const u = age / e.life, fade = 1 - u
         if (e.spark) { // 命中火花：5～7 道短光芒向外射
             const n = e.k >= 3 ? 7 : 5; ctx.strokeStyle = `rgba(${e.c},${0.85 * fade})`; ctx.lineWidth = 1.4; ctx.beginPath()
@@ -21113,9 +21116,11 @@ function fxKeep(cls2) {
 //   別人職業的二轉特效圖頁最多載 3 組（四人團本的三位隊友都看得到；解碼後每組 5～27 MB；九種二轉全載約 150 MB），其他職業只顯示不需要圖頁的特效。必要的不受這些限制。
 // 敵對玩家（opt.foe，PVP 預留）：至少用簡化，投射物與地面範圍一律保留——影響判斷的敵方技能資訊不能被玩家自己的設定藏掉。
 // 傷害數字：別人造成的傷害數字一律先問 ofxNum()（關閉時不顯示）；目前團本只顯示自己的數字。
-const OFX = { M: ['full', 'lite', 'off'], NAME: { full: '完整', lite: '簡化', off: '關閉' }, m: 'full', DEF: 'full', NEED: { p_sigil: 1, p_domain: 1 }, LIM: { skill: 4, ult: 2, shot: 6 }, BUD: { fx: 24, shot: 24 }, PGMAX: 3, pgs: new Set(), st: { in: 0, keep: 0, drop: 0 }, n: new Map() }
-function ofxOf(v) { return v === 'full' || v === 'lite' || v === 'off' ? v : OFX.DEF }
-function ofxSync() { const m = setOf().ofx, was = OFX.m; OFX.m = m; if (m !== was && G && G.fx) ofxApply(); return m } // 設定改了（或換帳號、雲端設定同步）時呼叫
+// 設定值（save.set.ofx）：auto 跟隨效能模式（預設：高＝完整，中、低＝簡化）｜on 完整｜lite 簡化｜off 關閉；玩家自己選的三種不會被效能模式改掉。
+//   以前的預設值 full 會跟著任何一次設定寫進存檔，分不出是不是玩家選的，所以讀成 auto；自己選「完整」用新的代號 on（舊版讀到 on、auto 都當成完整）
+const OFX = { M: ['full', 'lite', 'off'], SET: ['auto', 'on', 'lite', 'off'], NAME: { auto: '跟隨', on: '完整', full: '完整', lite: '簡化', off: '關閉' }, m: 'full', DEF: 'auto', NEED: { p_sigil: 1, p_domain: 1 }, LIM: { skill: 4, ult: 2, shot: 6 }, BUD: { fx: 24, shot: 24 }, PGMAX: 3, pgs: new Set(), st: { in: 0, keep: 0, drop: 0 }, n: new Map() }
+function ofxOf(v) { return v === 'on' || v === 'lite' || v === 'off' ? v : OFX.DEF }
+function ofxSync() { const s = setOf().ofx, m = s === 'auto' ? (QL.mid ? 'lite' : 'full') : s === 'on' ? 'full' : s, was = OFX.m; OFX.m = m; if (m !== was && G && G.fx) ofxApply(); return m } // 設定改了（或換帳號、雲端設定同步）時呼叫
 const ofxNum = () => OFX.m !== 'off'
 function ofxCls(f, kind) { // kind 1＝投射物
     if (kind === 1) return 'shot'
@@ -22844,12 +22849,11 @@ function gmRsConfirm(wrap, add) {
 }
 
 // ───────────────────────── 畫質自動調整 ─────────────────────────
-function qlApply(lvl) { if (lvl === QL.lvl && QL.mode) return; QL.lvl = lvl; QL.lite = lvl >= 2; resize(); if (G && state !== 'town') { ctx.setTransform(1, 0, 0, 1, 0, 0) } }
-// 2026-12-16 手機效能：流暢 = 等級 3（解析度 1x＋精簡特效）。以前是等級 2（1.25x），CPU 幾乎沒省到。
+function qlApply(lvl) { if (lvl === QL.lvl && QL.mode) return; QL.lvl = lvl; QL.mid = lvl >= 1; QL.lite = lvl >= 2; ofxSync(); resize(); if (G && state !== 'town') { ctx.setTransform(1, 0, 0, 1, 0, 0) } }
 // 自動模式記住這台裝置上次的等級（localStorage ol-ql，只存在本機）：中低階手機不用每次開場先卡幾秒才降；開場 60 秒內不往上調，之後順的話一樣會慢慢升回來。
 function qlReset() {
     const m = setOf().q; QL.mode = m; QL.acc = QL.n = QL.bad = QL.good = 0; QL.lvl = -1
-    let lv = 0; if (m === 'fast') lv = 3; else if (m === 'auto') { try { lv = Math.max(0, Math.min(3, +localStorage.getItem('ol-ql') || 0)) } catch (_) { } if (lv > 0) QL.block[lv - 1] = performance.now() + 60000 }
+    let lv = { fast: 2, mid: 1 }[m] || 0; if (m === 'auto') { try { lv = Math.max(0, Math.min(2, +localStorage.getItem('ol-ql') || 0)) } catch (_) { } if (lv > 0) QL.block[lv - 1] = performance.now() + 60000 }
     qlApply(lv)
 }
 function qlKeep() { if (QL.mode === 'auto') try { localStorage.setItem('ol-ql', String(QL.lvl)) } catch (_) { } }
@@ -22860,13 +22864,13 @@ function qlTick(ms) {
     const avg = QL.acc / QL.n, now = performance.now(); QL.fps = Math.round(1000 / avg); QL.acc = QL.n = 0
     if (QL.mode !== 'auto') return
     if (avg > 21) { QL.bad++; QL.good = 0 } else if (avg < 17.6) { QL.good++; QL.bad = 0 } else { QL.bad = 0; QL.good = 0 }
-    if (QL.bad >= 2 && QL.lvl < 3) { QL.block[QL.lvl] = now + QL.wait[QL.lvl]; QL.wait[QL.lvl] = Math.min(600000, QL.wait[QL.lvl] * 2); qlApply(QL.lvl + 1); QL.bad = 0; qlKeep() }
+    if (QL.bad >= 2 && QL.lvl < 2) { QL.block[QL.lvl] = now + QL.wait[QL.lvl]; QL.wait[QL.lvl] = Math.min(600000, QL.wait[QL.lvl] * 2); qlApply(QL.lvl + 1); QL.bad = 0; qlKeep() }
     else if (QL.good >= 5 && QL.lvl > 0 && now > QL.block[QL.lvl - 1]) { qlApply(QL.lvl - 1); QL.good = 0; qlKeep() }
 }
-const QL_NAME = ['原生解析度', '解析度 1.5x', '解析度 1.25x・精簡特效', '解析度 1x・精簡特效']
+const QL_NAME = ['高', '中', '低']
 function perfHud() {
     const el = $('#perf'), on = (setOf().fps || PL.on) && (state === 'play' || state === 'watch' || state === 'town')
-    el.classList.toggle('hidden', !on); if (on) el.textContent = `${QL.fps || '--'} FPS・${QL_NAME[QL.lvl]}${QL.mode === 'auto' ? '（自動）' : ''}${PL.on ? `・紀錄 ${PL.rows.length}` : ''}`
+    el.classList.toggle('hidden', !on); if (on) el.textContent = `${QL.fps || '--'} FPS・${QL_NAME[QL.lvl]}${QL.mode === 'auto' ? '（自動）' : ''}・${+DPR.toFixed(2)}x${PL.on ? `・紀錄 ${PL.rows.length}` : ''}`
 }
 // ── 真機效能紀錄（2026-12-16，手機效能優化；只有測試帳號看得到）──
 // 用途：在 iPhone／Android 實機上連續玩 30～60 分鐘，找「越打越頓、重開就好」的原因，並驗證每個優化。
@@ -22913,7 +22917,7 @@ function plRow(now) {
     try { localStorage.setItem('ol-plog', JSON.stringify(PL.rows)) } catch (_) { }
 }
 function plText() { // 複製用：第一行裝置資訊，之後每分鐘一行（欄位名在第二行）
-    const n = navigator, s = screen, head = `OLDLAND 效能紀錄 v${BUILD}（?v=${((document.querySelector('script[src*="game.js?v="]') || {}).src || '').split('v=')[1] || ''}） ${n.userAgent} | 螢幕 ${s.width}x${s.height}@${devicePixelRatio} | 記憶體 ${n.deviceMemory || '?'}GB | 核心 ${n.hardwareConcurrency || '?'} | 畫質 ${setOf().q}`
+    const n = navigator, s = screen, head = `OLDLAND 效能紀錄 v${BUILD}（?v=${((document.querySelector('script[src*="game.js?v="]') || {}).src || '').split('v=')[1] || ''}） ${n.userAgent} | 螢幕 ${s.width}x${s.height}@${devicePixelRatio} | 記憶體 ${n.deviceMemory || '?'}GB | 核心 ${n.hardwareConcurrency || '?'} | 效能模式 ${setOf().q}`
     const cols = ['m', 'st', 'fps', 'p50', 'p95', 'g33', 'g50', 'g100', 'wk', 'wkMax', 'ql', 'dpr', 'hz', 'runs', 'en', 'gm', 'fx', 'nu', 'co', 'sh', 'img', 'heap', 'cv', 'an', 'ot', 'hid']
     return [head, cols.join(',')].concat(PL.rows.map((r) => (r.ev === 'st' ? `# ${r.at} ${r.v}` : r.ev ? `# ${r.ev} ${r.at} v${r.v}` : cols.map((k) => r[k]).join(',')))).join('\n')
 }
@@ -22945,12 +22949,20 @@ let last = performance.now()
 // 高更新率螢幕的幀節拍（全遊戲效能優化）：120／144 Hz 的手機上 requestAnimationFrame 每秒跑 120～144 次，
 // 每一次都完整更新與繪製，CPU 與 GPU 的工作量是 60 Hz 的兩倍多（發熱、耗電）。遊戲的動作、冷卻、怪物都用「經過時間」計算，
 // 所以每 div 次螢幕更新才跑一次遊戲（120 Hz → 60 FPS、144 Hz → 72 FPS），戰鬥結果與節奏完全相同，只是少畫一半的畫面。
-// 畫質選「高畫質」時不限制（照螢幕更新率）；90／100 Hz 也不限制（隔幀會掉到 45／50 FPS）。螢幕間隔用最近 32 次的中位數估計。
+// 效能模式「高」不限制（照螢幕更新率）；90／100 Hz 也不限制（隔幀會掉到 45／50 FPS）。螢幕間隔用最近 32 次的中位數估計。
 const FP = { r: new Float64Array(32), s: new Float64Array(32), n: 0, i: 0, prev: 0, iv: 16.7, div: 1, k: 0 }
 function fpRate() {
     if (FP.n < 8) return
     const a = FP.s.subarray(0, FP.n); a.set(FP.r.subarray(0, FP.n)); a.sort(); FP.iv = a[FP.n >> 1]
     FP.div = QL.mode === 'high' || FP.iv >= 10 ? 1 : Math.max(1, Math.floor(17.27 / FP.iv))
+}
+// 戰鬥更新的步長：掉幀時把這一幀切成幾小步（每步不超過 SUB.max 秒），30 FPS 的手機和 60 FPS 用同樣細的步長結算命中、閃避、碰撞；60 FPS 時就是一步。
+//   更新的時間約是繪製的一到兩成，多一步比多畫一幀便宜得多；dt 上限 0.05 秒，所以最多三步。
+//   升級選卡、倒下、離開戰場（state 改變）時，這一幀剩下的小步不再推進。團本與世界 BOSS 的 tick 用真實時間，一幀只跑一次（見 update）。
+const SUB = { max: 1 / 55, i: 0, n: 1 }
+function battleStep(dt) {
+    const n = SUB.n = Math.max(1, Math.ceil(dt / SUB.max - 1e-6))
+    try { for (SUB.i = 0; SUB.i < n && state === 'play'; SUB.i++) update(dt / n) } finally { SUB.i = 0; SUB.n = 1 }
 }
 function frame(now) {
     if (LOWP.on) { LOWP.stop = true; return } // 低耗能模式：畫面迴圈整個停下（不是蓋住），離開時由 lowPower(false) 重新啟動
@@ -22964,7 +22976,7 @@ function frame(now) {
         if (++QL.chk >= 30) { QL.chk = 0; if (setOf().q !== QL.mode) qlReset(); fpRate(); perfHud() }
         if ((QL.chk & 15) === 0) { soulBgmSync(); if (CV.on && state !== 'town') cvClose() } // 角色資訊只在城鎮：團本開戰、重啟等離開城鎮時收起
         if ((state === 'play' || state === 'watch') && !document.hidden) qlTick(raw)
-        if (state === 'play') { update(dt); ckTick(dt) }
+        if (state === 'play') { battleStep(dt); ckTick(dt) }
         else if (state === 'create') crTick(dt, now)
         else if (state === 'town') { if (PVP && PVP.live()) PVP.tick(); else updateTown(dt) }
         else if (state === 'watch') { try { updateWatch(dt) } catch (e) { console.warn('watch', e); watchStop('觀戰畫面發生錯誤，已返回城鎮。') } }
@@ -23068,7 +23080,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
 if (window.OLWBoss) WBOSS = window.OLWBoss({
     $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, dyeSet: (c) => { DYEC = c | 0 }, dyeMine, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply, tgSee,
     nfBegin, wbJoin: wbJoinRpc, soulPick: raidSoulPick, soulMateRoster, soulMateTick, soulMateDraw, soulWhy: (w) => TF_WHY[w] || TF_WHY.net, // 世界 BOSS 帶魂魄（2026-12-24 Beta）
-    enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
+    enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, lowFx: () => QL.lite, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
     get G() { return G }, get state() { return state }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }
@@ -23116,7 +23128,7 @@ if (window.OLTrade) try {
     })
 } catch (e) { console.warn('trade', e); TRADE = null }
 window.__game = { get TRADE() { return TRADE }, feeSplit, C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
-    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, endRun, WIN, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply }
+    JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, endRun, WIN, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply, qlReset, qlTick, SUB, battleStep, get DPR() { return DPR } }
 Object.assign(window.__game, { netMsg, netBeat, townHud, SK, netTick, netAway, netWake, netPos, netCard, LOBBY })
 Object.assign(window.__game, { cvOpen, stallPoll }) // 擺攤與交易的本機測試用（tools/test-p0-d-browser.mjs）
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）

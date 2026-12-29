@@ -450,7 +450,8 @@
             if (B.wrap && B.t > B.wrap.at + 0.2) B.wrap = null
             // 效能：畫面持續變慢 → 先簡化其他玩家（和血月古龍同一套門檻），BOSS 的特效與演出不降級
             B.ftA += (real - B.ftA) * 0.05
-            if (!B.low && B.ftA > 1 / 38) { B.lowT += dt; if (B.lowT > 3) { B.low = 1; B.lowT = 0; B.lodT = 0 } } else if (B.low && B.ftA < 1 / 52) { B.lowT += dt; if (B.lowT > 8) { B.low = 0; B.lowT = 0; B.lodT = 0 } } else B.lowT = 0
+            if (E.lowFx && E.lowFx()) { if (!B.low) { B.low = 1; B.lodT = 0 } B.lowT = 0 } // 效能模式「低」：一開始就簡化其他玩家（王的招式與預警不變）
+            else if (!B.low && B.ftA > 1 / 38) { B.lowT += dt; if (B.lowT > 3) { B.low = 1; B.lowT = 0; B.lodT = 0 } } else if (B.low && B.ftA < 1 / 52) { B.lowT += dt; if (B.lowT > 8) { B.low = 0; B.lowT = 0; B.lodT = 0 } } else B.lowT = 0
             if (B.flash > 0) B.flash = Math.max(0, B.flash - dt * 1.6)
             if (B.gold > 0) B.gold = Math.max(0, B.gold - dt * 0.9)
             if (B.tipT > 0) { B.tipT -= dt; if (B.tipT <= 0) $('#raidTip').textContent = '' }
