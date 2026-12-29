@@ -94,9 +94,8 @@ for (const n of [2, 3, 4]) {
         for (let q = 0; q < n; q++) W.at(q, 0, 0); W.at(0, br[3][0], br[3][1]); for (let g = 0; g < guards; g++) W.at(g + 1, br[g][0], br[g][1]); for (let g = 0; g < down; g++) W.M[n - 1 - g].down = true
         W.step(2); return { ok: S.ok, bw: S.bw || 0, W }
     }
-    ok(run(2, 0).ok === 1, '2 人：不用守燈，一個人就能點亮第四盞（維持修改前的規則）')
     { const W = scene('lichlord', 2, 1); W.M[1].down = true; W.mech(); ok(!!W.S.m && !W.sim.short(), '2 人：隊友倒下時機制照常開始（維持修改前的規則）') }
-    for (const [n, g] of [[4, 3], [3, 2]]) {
+    for (const [n, g] of [[4, 3], [3, 2], [2, 1]]) {
         const a = run(n, g - 1), b = run(n, g); ok(!a.ok && a.bw === 1, `${n} 人：守燈的隊友少一位，第四盞點不亮（提示還差 1 位）`, [a.ok, a.bw]); ok(b.ok === 1 && b.W.S.vu === 1, `${n} 人：${g} 位隊友守燈，四盞同時亮起、死神重創`, [b.ok, b.bw])
     }
     { const a = run(4, 2); a.W.at(3, a.W.sim.LK.brPos(2)[0], a.W.sim.LK.brPos(2)[1]); a.W.step(0.3); ok(a.W.S.ok === 1, '等到隊友就位：立刻點亮（不用重來）') }
@@ -108,6 +107,27 @@ for (const n of [2, 3, 4]) {
 
 { // 會配合的隊伍不會因為守燈而卡在第三型態（火力再高也一樣）
     for (const n of [2, 3, 4]) { const r = Array.from({ length: 6 }, () => fight(RAID, { boss: 'lichlord', n, dps: 100000, skill: 1 })); ok(r.every((x) => x.res === 'win' && x.p[2] < 200), `巫妖王 ${n} 人：照機制走都能點亮四盞（第三型態 ${r.map((x) => Math.round(x.p[2])).join('、')} 秒）`, r.map((x) => [x.res, x.p])) }
+}
+
+// ⑦之一 依開場人數（P1-05E）：少人不能比較容易，但仍打得完；隊友中途離開不會變難、不會卡住
+{
+    const G = RS.COOP.gobking, L = RS.COOP.lichlord, sum = (a) => a.reduce((x, y) => x + y, 0)
+    ok(sum(G.need[2]) >= sum(G.need[4]) && sum(L.need[2]) > sum(L.need[4]) && sum(L.need[3]) > sum(L.need[4]), '兩、三人隊要完成的機制次數不比四人隊少', [G.need, L.need])
+    ok(/各要破解三次機制，四人隊兩次/.test(L.tips.join()) && L.need[2][1] === 3 && L.need[3][2] === 3 && L.need[4][1] === 2 && L.need[4][2] === 2 && G.need[2][2] === G.need[4][2] + 1 && /第二階段要多解一次/.test(G.tips.join()), '入口說明的次數和實際規則相同')
+    ok(G.need[2][1] === 2, '哥布林王兩人隊：集合分攤不加次數（每次兩人各扣一半生命，連續三次會直接倒下）')
+    for (const [boss, n, ph, t] of [['lichlord', 2, 1, 3], ['lichlord', 3, 2, 3], ['lichlord', 4, 1, 2], ['gobking', 2, 2, 3], ['gobking', 4, 2, 2]]) {
+        const W = scene(boss, n, ph); W.S.cs = 1; ok(W.sim.coreTx(W.S).endsWith(` 1/${t}`), `${boss} ${n} 人第 ${ph} 階段：畫面顯示要完成 ${t} 次`, W.sim.coreTx(W.S))
+        const f0 = W.floor(); for (let q = 1; q < n; q++) W.M[q].on = W.M[q].near = false; W.step(0.1); ok(W.sim.coreTx(W.S).endsWith(` 1/${t}`) && W.floor() === f0, '　隊友離開後：次數與血條分段照開場人數，不會突然變多', [f0, W.floor()])
+    }
+    for (const n of [2, 3, 4]) { // 第三型態：隊友全部斷線（60 秒內）或真的離開，剩下的人都點得亮
+        for (const near of [true, false]) { const W = scene('lichlord', n, 3), S = W.S, br = [0, 1, 2, 3].map(W.sim.LK.brPos); S.L = [0, 0, 0, 0]; S.br = [W.B.t + 60, W.B.t + 60, W.B.t + 60, 0]; W.at(0, br[3][0], br[3][1]); for (let q = 1; q < n; q++) { W.M[q].on = false; W.M[q].near = near } W.step(2); ok(S.ok === 1, `${n} 人隊只剩一人在線（隊友${near ? '剛斷線' : '已離開'}）：第四盞點得亮`, S.bw) }
+    }
+    const b = [2, 3, 4].map((n) => RS.brSec(RS.BOSSES.lichlord, n)); ok(b[0] >= b[1] && b[1] >= b[2], '隊友離開時，祭壇的魂燈不會燒得更快', b)
+    ok(RS.BOSSES.gobking.rec[1] === '一轉 JOB 50、紫色武器 +8、紫色防具 +7' && RS.BOSSES.lichlord.rec[1] === '二轉 JOB 20、紫色武器 +9、紫色防具 +8', '入口顯示的建議裝備')
+    // 建議裝備不是入場條件：用戶端只有顯示用到 rec；伺服器的入場檢查沒有讀裝備或強化等級
+    const c = src('src/raid.js'), used = [...c.matchAll(/\.rec\b[^\n]{0,40}/g)].map((m) => m[0]); ok(used.length && used.every((t) => /^\.rec(\b \?|\[\d\])/.test(t)), '用戶端：建議裝備只用來顯示', used)
+    const q = src('supabase/schema.sql').replace(/\r/g, ''), fn = (f) => { const i = q.lastIndexOf(`function public.${f}(`); return q.slice(i, q.indexOf('\nend $$;', i) > 0 ? Math.min(q.indexOf('\nend $$;', i), q.indexOf('\n$$;', i) > 0 ? q.indexOf('\n$$;', i) : 1e9) : i).replace(/--.*$/gm, '') }
+    for (const f of ['_raid_need', '_raid_enter', 'raid_create', 'raid_join', 'raid_match', 'raid_start', '_raid_go']) ok(fn(f).length > 80 && !/'eq'|'job'|'e'\)|enh|gear/.test(fn(f)), `伺服器 ${f}：沒有裝備、強化或 JOB 的硬性條件`, [fn(f).length, (fn(f).match(/'eq'|'job'|'e'\)|enh|gear/) || [])[0]])
 }
 
 // ⑦之二 魂燈明暗、離魂、守燈的收穫（P1-05C）
