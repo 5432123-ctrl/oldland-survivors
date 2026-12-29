@@ -82,4 +82,12 @@ const zc = async () => (await db.exec(rd('supabase/launch/cfg-z-check.sql'))).fi
     e = await go(z); ok(/先把 rv/.test(e), 'cfg-z-raid：沒填版本就停下來', e); e = await go(z9); ok(/沒有在線上/.test(e), 'cfg-z-raid：團本服務不在線上就停下來', e)
     await db.query(`insert into public.raid_keys (label, env, hash, last_at) values ('test', 'prod', sha256('test'::bytea), now())`); e = await go(z9); ok(!e, 'cfg-z-raid：服務在線上、填了版本就打開', e) }
 { const bad = (await zc()).filter((x) => x.ok !== true); ok(!bad.length, 'cfg-z-check 全部通過', bad) }
+// 已裁定的數值（cfg-z-numbers.sql，唯讀）：全部相符；改壞任何一項、或整個設定不見，都要抓得到
+const zn = async () => (await db.exec(rd('supabase/launch/cfg-z-numbers.sql'))).find((x) => x.rows && x.rows.length && 'item' in x.rows[0]).rows
+{ const r = await zn(), bad = r.filter((x) => x.ok !== true); ok(r.length > 28 && !bad.length, `cfg-z-numbers：${r.length} 項已裁定數值全部相符`, bad) }
+for (const [t, k, sql, n] of [['地獄金幣倍率', 'loot', `jsonb_set(v, '{dg,forge,gr}', '[1,1,0.75]')`, 14], ['強化費用', 'enh', `jsonb_set(v, '{g,14}', '10000')`, 1], ['小瑪莉紅裝機率', 'vwheel', `jsonb_set(jsonb_set(v, '{pool,5,p}', '0.0002'), '{pool,8,p}', '0.8493')`, 51], ['活躍任務門檻', 'act', `jsonb_set(v, '{gate}', 'false')`, 44], ['設定整個不見', 'clear_min', null, 99]]) {
+    await db.exec('begin'); await db.query(sql ? `update public.game_config set v = ${sql} where k = '${k}'` : `delete from public.game_config where k = '${k}'`)
+    const r = (await db.exec(rd('supabase/launch/cfg-z-numbers.sql').replace(/^begin transaction read only;|^commit;/gm, ''))).find((x) => x.rows && x.rows.length && 'item' in x.rows[0]).rows; await db.exec('rollback')
+    ok(r.some((x) => Number(x.n) === n && x.ok === false), `cfg-z-numbers 抓得到：${t}`, r.filter((x) => x.ok !== true))
+}
 console.log(`${n - fails}／${n} 通過`); process.exit(fails ? 1 : 0)

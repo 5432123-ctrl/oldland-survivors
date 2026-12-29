@@ -1,0 +1,26 @@
+-- 內測服＋Beta：5-fix1229 的核對。用真實資料跑一遍有變動的函式，最後故意丟出例外，全部回復、不留資料、不推播。
+-- 正式套用前的試跑＝把 5-fix1229 的 commit 換成這一段（同一個交易，跟著回復）。結果在錯誤訊息裡（CHECK {…}），不顯示帳號與名字。
+do $$
+declare o jsonb := '{}'; r public.runs; u uuid; nm text; t timestamptz := clock_timestamp(); c0 bigint; n integer; k text; x jsonb;
+begin
+    if (select g.v #>> '{}' from public.game_config g where g.k = 'env_name') = 'OLDLAND 公開測試服' then raise exception '這是公開測試服的資料庫：停止'; end if;
+    select jsonb_object_agg(d || '@' || f, public._clear_min(public._cfg(), d, f, 2)) into x from unnest(array['goblin', 'crypt', 'castle', 'forge']) d, generate_series(0, 2) f; o := o || jsonb_build_object('min', x);
+    select p.id, p.name into u, nm from public.profiles p join public.saves s on s.user_id = p.id where p.role = 'player' and not p.banned and p.name is not null order by p.last_seen desc nulls last limit 1;
+    select * into r from public.runs q where q.lord_at is not null and q.dungeon = 'forge' order by q.started_at desc limit 1;
+    if r.id is null then select * into r from public.runs q where q.started_at is not null order by q.started_at desc limit 1; end if;
+    r.user_id := u; r.dungeon := 'forge'; r.diff := 2; r.pv := 2; r.ng := 0; r.is_test := false; r.env := 'prod';
+    delete from public.clear_records z where z.user_id = u and z.dungeon = 'forge' and z.diff = 2;
+    r.lord_at := r.started_at + interval '291 seconds'; n := public._clear_put(r);
+    o := o || jsonb_build_object('fast_secs', n, 'fast_saved', exists (select 1 from public.clear_records z where z.user_id = u and z.dungeon = 'forge' and z.diff = 2), 'fast_first', public._sfirst(r, 0),
+        'fast_flag', (select count(*) from public.asset_flags z where z.user_id = u and z.kind = 'fast_clear'));
+    r.lord_at := r.started_at + interval '400 seconds'; n := public._clear_put(r);
+    o := o || jsonb_build_object('ok_secs', n, 'ok_saved', exists (select 1 from public.clear_records z where z.user_id = u and z.dungeon = 'forge' and z.diff = 2 and z.sv and z.secs = 400));
+    x := public._record_void(u, 'forge', 2, '核對'); o := o || jsonb_build_object('void', x ->> 'fast');
+    perform set_config('request.jwt.sub', u::text, true), set_config('request.jwt.claims', jsonb_build_object('sub', u, 'role', 'authenticated')::text, true);
+    o := o || jsonb_build_object('fast_get', public.dg_fast_get() ? 'top', 'char_view', (public.char_view(nm) ->> 'ok'), 'submit', public.submit_clear('forge', 2, 1, 'knight') ->> 'ok');
+    perform set_config('request.jwt.sub', '', true), set_config('request.jwt.claims', '', true);
+    o := o || jsonb_build_object('assets', (select count(*) from public._asset_check()), 'econ', public._econ_watch());
+    x := public.ops_snapshot(); o := o || jsonb_build_object('snap', x ? 'act' or x -> 'game' ? 'act' or x::text like '%"vwheel"%', 'snap_kb', length(x::text) / 1024);
+    o := o || jsonb_build_object('would_push', (select count(*) from public.ops_events e where e.kind not in ('backup', 'security', 'asset') and e.notify = 'urgent' and e.actor_kind = 'system' and e.site <> 'beta' and e.state <> 'closed' and e.last_at > now() - interval '2 days'), 'ms', round(extract(epoch from clock_timestamp() - t) * 1000));
+    raise exception 'CHECK %', o;
+end $$;

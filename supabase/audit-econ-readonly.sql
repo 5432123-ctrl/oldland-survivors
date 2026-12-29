@@ -28,7 +28,7 @@ iv as (select inv.*, inv.it ->> 'k' as k, (c.v -> 'items' -> (inv.it ->> 'k')) ?
 um as ( -- 未領信件附件（含戰利品寄存信）
     select m.user_id as id, m.kind, m.expires_at, a.v as it from public.mails m, jsonb_array_elements(m.items) a(v)
     where m.claimed_at is null and m.deleted_at is null and m.user_id in (select id from pl)),
-rn as ( -- 最近的副本場次（runs 只保留 3 天）
+rn as ( -- 最近 3 天的副本場次（runs 只放 3 天，之後搬到 run_arc；逐場看更久用 launch/econ-watch-readonly.sql，每日彙總 econ 不受影響）
     select r.*, (r.started_at at time zone 'Asia/Taipei')::date as day, coalesce(x.why, 'player') as who,
         extract(epoch from (r.settled_at - r.started_at)) as dur, r.lords > 0 as won,
         (r.wheel is not null)::int + coalesce(r.spins, 0) as turns
@@ -41,8 +41,8 @@ rx as ( -- 每場的理論期望裝備（目前生效的 pe／pk／pl，副本�
                  where (g ->> 0)::int = q and q <= (c.v ->> 'qmax')::int), 0)) / 100, 5) order by q) from generate_series(0, 5) q) as expq,
         (select jsonb_agg(coalesce((select sum((l.v ->> 1)::numeric) from jsonb_array_elements(rn.loot) l(v)
              where (c.v -> 'items' -> (l.v ->> 0)) ? 'sell' and (c.v -> 'items' -> (l.v ->> 0) ->> 'q')::int = q), 0) order by q) from generate_series(0, 5) q) as gotq,
-        (select coalesce(sum((p.value #>> '{}')::numeric) filter (where p.key = 'pot_r'), 0) * 20 + coalesce(sum((p.value #>> '{}')::numeric) filter (where p.key = 'pot_o'), 0) * 60
-              + coalesce(sum((p.value #>> '{}')::numeric) filter (where p.key = 'pot_w'), 0) * 180
+        (select coalesce(sum((p.value #>> '{}')::numeric) filter (where p.key = 'pot_r'), 0) * coalesce((c.v -> 'pot' -> 'buy' ->> 'pot_r')::numeric, 20) + coalesce(sum((p.value #>> '{}')::numeric) filter (where p.key = 'pot_o'), 0) * coalesce((c.v -> 'pot' -> 'buy' ->> 'pot_o')::numeric, 60)
+              + coalesce(sum((p.value #>> '{}')::numeric) filter (where p.key = 'pot_w'), 0) * coalesce((c.v -> 'pot' -> 'buy' ->> 'pot_w')::numeric, 180)
          from jsonb_each(case when jsonb_typeof(rn.pots) = 'object' then rn.pots else '{}'::jsonb end) p) as potg
     from rn cross join c),
 al as ( -- 裝備履歷（正式服、一般玩家）

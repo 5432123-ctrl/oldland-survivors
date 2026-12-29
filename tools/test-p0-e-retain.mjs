@@ -122,9 +122,29 @@ await db.query(`delete from public.dia_log`); await db.query(`update public.save
 await db.query(`insert into public.dia_log (user_id, env, src, fns, d, b, a) values ($1, 'prod', 'vwheel_spin', '{}', 850, 50, 900)`, [Q]); ok(!(await q(`select 1 from public._asset_check() where user_id = $1 and kind = 'dia_mismatch'`, [Q])).length, '新功能發的鑽石有逐筆紀錄：不誤報')
 await db.query(`insert into public.dia_log (user_id, env, src, fns, d, b, a) values ($1, 'prod', 'save_put', '{}', 10, 0, 10)`, [Q]); ok((await q(`select 1 from public._asset_check() where user_id = $1 and kind = 'dia_src'`, [Q])).length === 1, '用戶端存檔帶入鑽石：高嚴重度異常')
 
+// P2-03A：系統標成緊急的其他事件也推播；GM 自己的操作、Beta、過期的不推播；金幣與鑽石產出監看
+{
+    await db.query(`delete from public.ops_events`); const n0 = (await sent()).length, push = async () => { await db.query(`select public._ops_notify_push()`); return (await sent()).slice(n0) }
+    await db.query(`select public._event('vwheel', 3, '小瑪莉偏差', '{}', 'p2:a', 'urgent', 'prod', 'system')`); let m = await push(); ok(m.length === 1 && m[0].includes('小瑪莉偏差') && m[0].includes('營運異常'), '小瑪莉偏差這類系統緊急事件：會推播', m)
+    await push(); ok((await sent()).length === n0 + 1, '同一件事不重送')
+    await db.query(`select public._event('emergency', 4, 'GM 自己按的', '{}', 'p2:b', 'urgent', 'prod', 'gm'), public._event('vwheel', 3, 'Beta', '{}', 'p2:c', 'urgent', 'beta', 'system'), public._event('act', 3, '很久以前的', '{}', 'p2:d', 'urgent', 'prod', 'system')`)
+    await db.query(`update public.ops_events set last_at = now() - interval '3 days' where dkey = 'p2:d'`); ok((await push()).length === 1, 'GM 自己的操作、Beta、兩天前的舊事件：不推播')
+    const day = (i) => `((now() at time zone 'Asia/Taipei')::date - ${i})`, put = async (i, g, d, users) => { await db.query(`delete from public.play_day where day = ${day(i)}`); await db.query(`delete from public.econ_daily where day = ${day(i)}`)
+        await db.query(`insert into public.play_day (day, user_id, env, role, runs) select ${day(i)}, gen_random_uuid(), 'prod', 'player', 1 from generate_series(1, $1)`, [users])
+        await db.query(`insert into public.econ_daily (day, env, role, m, dim, v) values (${day(i)}, 'prod', 'player', 'gold_in:run', 'x', $1), (${day(i)}, 'prod', 'player', 'dia_in:act', '', $2)`, [g * users, d * users]) }
+    const w = async () => (await v(`public._econ_watch()`)), eq = async () => (await q(`select title from public.ops_events where kind = 'econ'`)).map((x) => x.title)
+    await put(1, 1000, 50, 30); await put(2, 900, 40, 30); await put(0, 5000, 50, 30); ok((await w()) === 0, '產出監看：前面不到 3 天的資料，不判斷')
+    await put(3, 800, 45, 30); await put(0, 1900, 90, 30); ok((await w()) === 0, '產出監看：平日上限的兩倍以內不通報')
+    await put(0, 5000, 50, 10); ok((await w()) === 0, '產出監看：今天不到 20 人不判斷')
+    await put(0, 2100, 90, 30); ok((await w()) === 1 && (await eq())[0] === '金幣產出超過平日上限' && (await w()) === 0, '產出監看：金幣超過兩倍通報一次，同一天不重複', await eq())
+    await put(0, 2100, 150, 60); ok((await w()) === 1 && (await eq()).length === 2, '產出監看：鑽石分開判斷；看平均每人，不是總量', await eq())
+    m = await push(); ok(m.length === 3 && m.some((x) => x.includes('金幣產出超過平日上限') && x.includes('平均每人')), '產出異常：推播到營運警報', m)
+    r = await v(`public._retain_tick()`); ok(!r.err && r.econ === 0, '每小時排程包含產出監看', r)
+}
+
 // ── 7. 權限
 for (const f of ['gm_dia_log', 'gm_res', 'gm_retain']) ok((await call(P, f))._err === 403 && (await call(null, f))._err, '一般玩家與未登入不能呼叫 ' + f)
-{ const x = await q(`select p.proname from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace where ns.nspname = 'public' and p.proname = any($1) and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))`, [['_ret_days', '_stone_n', '_res_log_trg', '_res_roll', '_runs_of', '_retain_sweep', '_db_watch', '_asset_alert', '_asset_watch', '_retain_tick', '_src_names']]); ok(!x.length, '內部函式不開放', x)
+{ const x = await q(`select p.proname from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace where ns.nspname = 'public' and p.proname = any($1) and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))`, [['_ret_days', '_stone_n', '_res_log_trg', '_res_roll', '_runs_of', '_retain_sweep', '_db_watch', '_asset_alert', '_asset_watch', '_econ_watch', '_retain_tick', '_src_names']]); ok(!x.length, '內部函式不開放', x)
   const t = await q(`select t from unnest(array['run_arc', 'res_log', 'res_day', 'res_sum', 'retain_log']) t where has_table_privilege('authenticated', 'public.' || t, 'select') or has_table_privilege('anon', 'public.' || t, 'select') or not (select relrowsecurity from pg_class where oid = ('public.' || t)::regclass)`); ok(!t.length, '新資料表玩家讀不到、開啟 RLS', t) }
 console.log(`\n${n - fails} / ${n} 通過`)
 process.exit(fails ? 1 : 0)
