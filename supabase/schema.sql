@@ -12585,8 +12585,11 @@ begin
             n := n + 1;
         end if;
     end if;
+    -- P2-03A（2026-12-29）：系統自己標成緊急的其他事件（活躍獎勵補發失敗、小瑪莉偏差、金幣或鑽石產出異常…）也要送；以前只進事件中心、一直停在待送。
+    --   GM 自己的操作（actor_kind = 'gm'）與 Beta 的事件不推播
     for e in select x.id, x.kind, x.dkey, x.title, x.detail, x.n, x.last_at, x.state from public.ops_events x
-             where ((x.kind = 'backup' and x.notify <> 'none') or (x.kind = 'security' and x.notify = 'urgent')) and x.state <> 'closed'
+             where ((x.kind = 'backup' and x.notify <> 'none') or (x.kind = 'security' and x.notify = 'urgent')
+                    or (x.kind not in ('backup', 'security', 'asset') and x.notify = 'urgent' and x.actor_kind = 'system' and x.site <> 'beta' and x.last_at > now() - interval '2 days')) and x.state <> 'closed'
                and (x.nstate = 'pending' or (x.nstate = 'failed' and x.ntries < 8)) order by x.id limit 5 loop
         tw := to_char(e.last_at at time zone 'Asia/Taipei', 'MM-DD HH24:MI');
         if e.kind = 'security' then
@@ -12600,6 +12603,13 @@ begin
                 || coalesce(E'\n摘要：' || left(e.detail ->> 'msg', 300), '')
                 || E'\n處理：營運管理 → 事件中心（安全）。只是異常紀錄，不代表已確認作弊；處分由經營者決定。';
             req := public._ops_tg_send(msg);
+            update public.ops_events set nstate = 'sent', ntries = ntries + 1, nsent_at = now(), nerr = null, nreq = req where id = e.id;
+            n := n + 1;
+            continue;
+        end if;
+        if e.kind <> 'backup' then
+            req := public._ops_tg_send('🚨 OLDLAND 營運異常：' || e.title || E'\n時間：' || tw || '（台灣）' || case when e.n > 1 then E'\n累計：第 ' || e.n || ' 次' else '' end
+                || coalesce(E'\n摘要：' || left(e.detail ->> 'msg', 300), '') || E'\n處理：營運管理 → 事件中心。');
             update public.ops_events set nstate = 'sent', ntries = ntries + 1, nsent_at = now(), nerr = null, nreq = req where id = e.id;
             n := n + 1;
             continue;
@@ -12924,6 +12934,19 @@ begin
             'trades', (select jsonb_build_object('n', count(*), 'gift', count(*) filter (where x.gift), 'low', count(*) filter (where x.way is not null and not x.gift),
                 'dia', coalesce(sum((x.ao ->> 'dia')::numeric + (x.bo ->> 'dia')::numeric), 0), 'fee', coalesce(sum((x.res -> 'a' ->> 'fee')::numeric + (x.res -> 'b' ->> 'fee')::numeric), 0))
                 from public.trades x where x.env = 'prod' and x.st = 'done' and x.done_at > now() - interval '7 days'),
+            -- P2-03A（2026-12-29）正式開服的新功能，全部只有彙總：
+            --   act：最近兩個活躍週 [星期一, 有得分人數, 到 25／50／75／100 點的人數, 已發鑽石]
+            --   vwheel：每日 [日期, 人數, 次數, 投入金幣, 發出鑽石, 退回金幣, 單日單人最多次數]（最近 14 天）
+            --   hunt：每日 [日期, 人數, 場次, 秒數]（最近 14 天，自動狩獵）
+            'act', (select jsonb_agg(jsonb_build_array(z.wk, z.n, z.a, z.b, z.c, z.e, z.dia) order by z.wk) from (
+                select w.wk, count(*) filter (where w.pts > 0) as n, count(*) filter (where w.pts >= 25) as a, count(*) filter (where w.pts >= 50) as b, count(*) filter (where w.pts >= 75) as c, count(*) filter (where w.pts >= 100) as e, sum(w.dia) as dia
+                from public.act_week w join vp on vp.id = w.user_id cross join d where w.env = 'prod' and w.wk > d.d0 - 14 group by 1) z),
+            'vwheel', (select jsonb_agg(jsonb_build_array(z.day, z.u, z.n, z.cost, z.dia, z.gold, z.mx) order by z.day) from (
+                select y.day, count(*) as u, sum(y.n) as n, sum(y.cost) as cost, sum(y.dia) as dia, sum(y.gold) as gold, max(y.n) as mx from (
+                    select (o.at at time zone 'Asia/Taipei')::date as day, o.user_id, sum(o.n) as n, sum(o.cost) as cost, sum(o.dia) as dia, sum(o.gold) as gold
+                    from public.vw_ops o join vp on vp.id = o.user_id where o.env = 'prod' and o.at > now() - interval '14 days' group by 1, 2) y group by 1) z),
+            'hunt', (select jsonb_agg(jsonb_build_array(z.day, z.u, z.n, z.s) order by z.day) from (
+                select h.day, count(*) as u, sum(h.runs) as n, sum(h.used_s + h.card_s) as s from public.hunt_day h join vp on vp.id = h.user_id cross join d where h.env = 'prod' and h.day > d.d0 - 14 group by 1) z),
             -- 9. 社群：戰友、團隊討伐（公會尚未實裝，沒有資料表）
             -- 研發部：friends 每段戰友關係是雙向兩列，links／new7d 是列數（≈ 關係數 × 2）；pairs／new7d_pairs 才是關係數。pending 只算一般玩家送出、14 天內還有效的邀請
             'friends', (select jsonb_build_object('links', count(*), 'users', count(distinct f.user_id), 'new7d', count(*) filter (where f.at > now() - interval '7 days'),
@@ -19343,6 +19366,38 @@ begin
     return n;
 end $$;
 
+-- P2-03A（2026-12-29）：金幣與鑽石的產出監看（每小時，只看正式站的一般玩家；只通報，不擋、不改任何數值）
+--   比的是「平均每位活躍玩家」：今天到目前為止的產出 ÷ 今天有出征的人數，超過前 7 天最高那一天的 mul 倍（預設 2）就通報，同一天同一種貨幣一次。
+--   前面至少要有 days 天（預設 3）的完整資料、今天至少 users 人（預設 20）才判斷；開服頭幾天沒有平日可比，由每日報告人工看。
+--   設定 game_config 'econwatch'（工程暫定值）
+insert into public.game_config (k, v) values ('econwatch', '{"mul":2,"days":3,"users":20}'::jsonb) on conflict (k) do nothing;
+create or replace function public._econ_watch() returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    c   jsonb := coalesce((select g.v from public.game_config g where g.k = 'econwatch'), '{}'::jsonb);
+    mul numeric := greatest(coalesce((c ->> 'mul')::numeric, 2), 1.1);
+    d0  date := (now() at time zone 'Asia/Taipei')::date;
+    r   record;
+    n   integer := 0;
+begin
+    for r in
+        with u as (select p.day, count(distinct p.user_id) as n from public.play_day p where p.env = 'prod' and p.role = 'player' and p.day between d0 - 7 and d0 group by 1),
+             e as (select x.day, public._econ_kind(x.m) as kd, sum(x.v) as v from public.econ_daily x where x.env = 'prod' and x.role = 'player' and x.day between d0 - 7 and d0 and public._econ_kind(x.m) in ('faucet', 'dia_faucet')
+                      and (x.m like 'gold\_in:%' or x.m like 'dia\_in:%') group by 1, 2),
+             a as (select e.kd, u.day, e.v, u.n, e.v / u.n as per from e join u on u.day = e.day where u.n > 0)
+        select t.kd, t.v, t.n, t.per, h.mx, h.dn from a t cross join lateral (select max(y.per) as mx, count(*) as dn from a y where y.kd = t.kd and y.day < d0) h
+         where t.day = d0 and t.n >= coalesce((c ->> 'users')::integer, 20) and h.dn >= coalesce((c ->> 'days')::integer, 3) and h.mx > 0 and t.per > h.mx * mul
+    loop
+        continue when exists (select 1 from public.ops_events o where o.dkey = 'econ_hi:' || r.kd || ':' || d0);
+        perform public._event('econ', 3, case r.kd when 'faucet' then '金幣' else '鑽石' end || '產出超過平日上限',
+            jsonb_build_object('msg', '今天平均每人 ' || round(r.per) || '，前 ' || r.dn || ' 天最高 ' || round(r.mx) || '（超過 ' || mul || ' 倍）；今天合計 ' || round(r.v) || '、出征 ' || r.n || ' 人', 'kind', r.kd, 'sum', r.v, 'users', r.n, 'per', round(r.per, 1), 'max7', round(r.mx, 1)),
+            'econ_hi:' || r.kd || ':' || d0, 'urgent', 'prod', 'system');
+        n := n + 1;
+    end loop;
+    return n;
+end $$;
+revoke execute on function public._econ_watch() from public, anon, authenticated;
+
 -- 每小時排程的入口：各步驟互相獨立，一個失敗不影響其他；失敗進事件中心
 create or replace function public._retain_tick() returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
@@ -19350,6 +19405,7 @@ declare res jsonb := '{}'::jsonb; er jsonb := '{}'::jsonb; sw jsonb;
 begin
     begin res := res || jsonb_build_object('roll', public._res_roll()); exception when others then er := er || jsonb_build_object('roll', left(sqlerrm, 200)); end;
     begin sw := public._retain_sweep(); res := res || jsonb_build_object('sweep', sw); exception when others then er := er || jsonb_build_object('sweep', left(sqlerrm, 200)); end;
+    begin res := res || jsonb_build_object('econ', public._econ_watch()); exception when others then er := er || jsonb_build_object('econ', left(sqlerrm, 200)); end;
     begin res := res || jsonb_build_object('asset', public._asset_watch()); exception when others then er := er || jsonb_build_object('asset', left(sqlerrm, 200)); end;
     begin res := res || jsonb_build_object('db', public._db_watch(coalesce(sw, '{}'::jsonb) || jsonb_build_object('roll', res -> 'roll'))); exception when others then er := er || jsonb_build_object('db', left(sqlerrm, 200)); end;
     begin perform public._ops_notify_push(); exception when others then er := er || jsonb_build_object('push', left(sqlerrm, 200)); end; -- 上一輪超過則數上限的在這裡送
