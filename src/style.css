@@ -1697,14 +1697,14 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #bossbar.raid .track { position: relative; height: 18px; overflow: hidden; transition: border-color .2s, box-shadow .2s; }
 #bossbar.raid #bossfill { position: relative; z-index: 1; }
 #bossbar.raid #bossLag { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #ffe6a8; opacity: .7; transition: width .6s ease-in .3s; }
-#bossbar.raid #bossNum { display: block; position: absolute; inset: 0; z-index: 3; font-size: 12px; font-weight: bold; line-height: 18px; color: #fff; letter-spacing: .5px; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 2px #000; }
+#bossbar.raid #bossNum { display: block; position: absolute; inset: 0; z-index: 3; font-size: 12px; font-weight: bold; line-height: 14px; color: #fff; letter-spacing: .5px; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 2px #000; }
 #bossbar.raid .bmk { display: block; position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; z-index: 2; background: #fff0c8b0; box-shadow: 0 0 2px #000; }
 #bossbar.raid.vu .track { border-color: #9cefff; box-shadow: 0 0 12px #59d2f0, 0 0 2px #fff; animation: btrv .45s ease-in-out infinite alternate; }
 #bossbar.raid.vu #bossfill { background: linear-gradient(#ffc27a, #ff4a1a); }
 #bossbar.raid.arm #bossfill { background: linear-gradient(#a7b0ba, #4e5660); }
 #bossbar.raid.hard .track { border-color: #9aa4b0; }
 @keyframes bstv { to { box-shadow: 0 0 12px #8fe8ff; filter: brightness(1.12); } } @keyframes btrv { to { box-shadow: 0 0 20px #8fe8ff, 0 0 4px #fff; } }
-@media (max-width: 600px) { #bossbar.raid { top: 64px; width: 92vw; } #bossbar.raid .track { height: 15px; } #bossbar.raid #bossNum { line-height: 15px; } /* 直向手機：設定／聊天按鈕在 top 106px，血條要在它上面結束 */ #bossbar.raid #bossname { font-size: 14px; letter-spacing: 1px; } #bossbar.raid #bossSt { font-size: 11px; padding: 0 6px; } #bossbar.raid #bossNum { font-size: 11px; } }
+@media (max-width: 600px) { #bossbar.raid { top: 64px; width: 92vw; } #bossbar.raid .track { height: 15px; } #bossbar.raid #bossNum { line-height: 11px; } /* 直向手機：設定／聊天按鈕在 top 106px，血條要在它上面結束 */ #bossbar.raid #bossname { font-size: 14px; letter-spacing: 1px; } #bossbar.raid #bossSt { font-size: 11px; padding: 0 6px; } #bossbar.raid #bossNum { font-size: 11px; } }
 #raidInfo { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: bold; color: #ffd9a0; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 #raidTeam { position: absolute; left: 8px; top: 132px; display: flex; flex-direction: column; gap: 3px; width: 168px; }
 #raidTeam .rt { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; padding: 3px 6px; background: #0b0906b0; border: 1px solid #ffffff22; border-radius: 3px; font-size: 11.5px; color: #e8dcb8; }

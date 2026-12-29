@@ -50,7 +50,7 @@ try {
     ok(avg((x) => Math.abs(x[0] - x[1]) / x[3]) < 0.08 && d.every((x) => Math.abs(x[2] - x[3]) < 1), `頁面的生命跟著服務（平均差 ${(avg((x) => Math.abs(x[0] - x[1]) / x[3]) * 100).toFixed(1)}%）`, d.slice(0, 4))
     ok(avg((x) => x[4]) < 90, `位置一致（含延遲差，平均 ${avg((x) => x[4]).toFixed(0)}）`)
     await until(`window.__game.RAID.B.S.ph >= 2 && !window.__game.RAID.B.S.sf`, 60000); await sleep(2500); await shot('3-phase2')
-    if (BOSS === 'gobking') { ok(await until(`(window.__game.RAID.B.S.m || {}).st || window.__game.RAID.B.S.res`, 40000) && await ev(`!!((window.__game.RAID.B.S.m || {}).st)`), '第二階段的鎖鏈：頁面收到鎖樁（P1-05）'); await sleep(900); await shot('3b-chain') }
+    if (BOSS === 'gobking') { ok(await until(`(window.__game.RAID.B.S.m || {}).k === 'chain' || window.__game.RAID.B.S.res`, 60000) && await ev(`(() => { const m = window.__game.RAID.B.S.m || {}; return m.k === 'chain' && !!m.st === ${N > 2} })()`), N > 2 ? '第二階段的鎖鏈：頁面收到鎖樁（P1-05）' : '第二階段的鎖鏈：兩人隊沒有鎖樁，一位隊友就能解開（P1-05E）'); await sleep(900); await shot('3b-chain') }
     else {
         // 團本專屬的狀態圖示：在真的團本裡逐一設定（同一格內改完就還原，不影響戰鬥），確認讀得到、結束後會消失，而且登記的每一個都驗到
         const st = await ev(`(() => { const R = window.__game.RAID.B, S = R.S, p = window.__game.Gx.p, me = R.me, L = OL_ST.keys().filter((k) => /^raid_/.test(k)), save = { sl: S.sl, lg: S.lg, ph: S.ph, br: S.br, m: S.m, res: S.res, sf: S.sf, ot: S.ot, x: p.x, y: p.y, dead: p.dead }, miss = []
