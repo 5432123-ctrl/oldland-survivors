@@ -42,7 +42,7 @@ async function browser(port, phone, tag) {
     await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await c.send('Page.enable'); await c.send('Runtime.enable')
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const W = window.WebSocket; window.WebSocket = class extends W { constructor(u, p) { super('ws://127.0.0.1:9/', p) } } }` })
     B.size = async (W, H, m) => { await c.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: !!m }); await sleep(400) }
-    if (phone) { await B.size(w, h, true); await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }) }
+    if (phone) { await B.size(w, h, true); await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }) } else await B.size(1280, 720)
     B.shot = async (name) => { if (!SHOT) return; const s = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 }); fs.writeFileSync(path.join(SHOT, name + '.jpg'), Buffer.from(s.data, 'base64')) }
     B.until = async (x, ms = 30000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await ev(x).catch(() => false)) return true; await sleep(60) } return false }
     B.must = async (x, m, ms) => { if (!(await B.until(x, ms))) { await B.shot('失敗-' + B.tag); throw new Error('等不到：' + (m || x)) } }
