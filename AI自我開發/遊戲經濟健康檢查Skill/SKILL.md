@@ -30,6 +30,7 @@ description: 定期檢查 OLDLAND Survivors 正式服的實際經濟狀況（活
 | 檔案 | 用途 |
 |---|---|
 | `supabase/audit-econ-readonly.sql` | 唯讀查詢，結果是一格 JSON（約 28 KB）。改查詢時保持「一格 JSON、只有 SELECT」 |
+| `supabase/launch/econ-watch-readonly.sql` | 開服第 3、7、14 天用：各章、各難度、手動／自動的每小時淨收益（逐場摘要，最多看 180 天），加金幣與鑽石的集中度 |
 | `supabase/obs-v1110-readonly.sql` | v1.11.0 起的戰鬥與技能成長觀察（唯讀、一格 JSON）：依版本（`cv`）切分場次，`run_obs` 的伺服器欄位＋用戶端摘要 `c`。用法見〈五〉v1.11.0 |
 | `tools/econ-report.mjs` | 本機腳本：raw JSON → `<日期>-data.md`（統計表＋文字長條圖）＋ 更新 `history.csv`。不連網路 |
 | `AI自我開發/經濟健康報告/raw/<日期>.json` | 每次的原始結果（存檔備查） |
