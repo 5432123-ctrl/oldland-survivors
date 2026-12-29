@@ -22,7 +22,7 @@ export class Room {
         const t = ck ? ck.t : +r.el || 0
         const mem = r.mem.slice().sort((a, b) => a.s - b.s)
         for (const m of mem) this.P.set(m.s, { m, eng: null, seen: -1e9, left: !!m.left, win: 0, winN: 0, off: false, lost: false })
-        this.B = { id: r.id, D, me: -1, slots: mem.map((m) => m.s), n0: r.n || mem.length, t, t0: ck ? ck.t0 : t, limit: r.limit, S: null, ents: { get: (id) => this.ent(id) } }
+        this.B = { id: r.id, D, me: -1, slots: mem.map((m) => m.s), n0: r.n || mem.length, t, t0: ck ? ck.t0 : t, limit: r.limit, S: null, ents: { get: (id) => this.ent(id) }, wait: () => [...this.P.values()].some((p) => !p.left && p.eng && p.seen < 0) } // wait：還有人沒進到戰場（手機第一次下載素材會比較久）
         this.sim = RS.create({ clamp, rnd: (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a)), dirOf: (x, y) => this.dirOf(x, y), pos: (s) => this.pos(s), dn: () => 0 })
         this.sim.bind(this.B)
         this.B.S = ck ? ck.S : this.sim.simNew()

@@ -294,8 +294,8 @@ const api = {
     flow: () => FLOW,
     flowServer(lv) { if (FLOW) FLOW.server(lv) },
     async rpc(fn, args, opt) {
-        if (FLOW) return FLOW.run(fn, (tmo) => rpc1(fn, args, opt, tmo))
-        if (api.calmUntil > Date.now() && CALM.has(fn)) await new Promise((ok) => setTimeout(ok, api.calmUntil - Date.now() + Math.random() * 8000))
+        if (FLOW) return FLOW.run(fn, (tmo) => rpc1(fn, args, opt, tmo), !!(opt && opt.live))
+        if (api.calmUntil > Date.now() && CALM.has(fn) && !(opt && opt.live)) await new Promise((ok) => setTimeout(ok, api.calmUntil - Date.now() + Math.random() * 8000))
         return rpc1(fn, args, opt, 0)
     }
 }
