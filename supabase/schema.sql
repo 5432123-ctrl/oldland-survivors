@@ -18230,11 +18230,11 @@ $$;
 -- 裝備獎項的抽選名單：p_c = 'vwheel' 設定、p_q 品質、p_l 掉落設定。副本的精英、一般王、終局王掉落池（含 v1.13.0 的 g2）裡這個品質的裝備，去掉 x
 create or replace function public._vw_gear(p_c jsonb, p_q integer, p_l jsonb) returns text[]
 language sql immutable set search_path = '' as $$
-    with g as (select p_l -> 'dg' -> (d.v #>> '{}') as v from jsonb_array_elements(case when jsonb_typeof(p_c -> 'dg') = 'array' then p_c -> 'dg' else '[]'::jsonb end) d(v)),
+    with g as materialized (select p_l -> 'dg' -> (d.v #>> '{}') as v from jsonb_array_elements(case when jsonb_typeof(p_c -> 'dg') = 'array' then p_c -> 'dg' else '[]'::jsonb end) d(v)),
+    it as materialized (select j.key from jsonb_each(p_l -> 'items') j where j.value ? 'sell' and (j.value ->> 'q')::integer = p_q and not coalesce(p_c -> 'x' ? j.key, false)), -- 掉落設定很大：整份只拆一次，不要每件裝備各查一次（舊寫法在正式的資料庫一次要半秒）
     s as (select g.v from g where jsonb_typeof(g.v) = 'object' union all select g.v -> 'g2' from g where jsonb_typeof(g.v -> 'g2') = 'object'),
     l as (select s.v -> 'king' as v from s union all select s.v -> 'lord' from s union all select m.value from s, jsonb_each(case when jsonb_typeof(s.v -> 'mobs') = 'object' then s.v -> 'mobs' else '{}'::jsonb end) m)
-    select array_agg(distinct x.v ->> 0 order by x.v ->> 0) from l, jsonb_array_elements(case when jsonb_typeof(l.v) = 'array' then l.v else '[]'::jsonb end) x(v)
-     where p_l -> 'items' -> (x.v ->> 0) ? 'sell' and (p_l -> 'items' -> (x.v ->> 0) ->> 'q')::integer = p_q and not coalesce(p_c -> 'x' ? (x.v ->> 0), false)
+    select array_agg(it.key order by it.key) from it where it.key in (select x.v ->> 0 from l, jsonb_array_elements(case when jsonb_typeof(l.v) = 'array' then l.v else '[]'::jsonb end) x(v))
 $$;
 -- 設定檢查：回傳問題（null＝正確）。掉落設定還沒載入（全新安裝）時不檢查道具是否存在；轉動前（_vw_cfg）一定要有掉落設定
 create or replace function public._vw_bad(p jsonb) returns text
