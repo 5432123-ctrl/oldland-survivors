@@ -7,10 +7,10 @@
 'use strict'
 window.OL_ACT = (E) => {
     const A = { v: null, at: 0, day: '', off: 0, due: 0, acc: 0, busy: false, w: null, claim: false, msg: '', msgOk: false, pop: [], timer: 0 }
-    const ICON = { sign: 'ui/btn-act.png', raid: 'ui/btn-friend.png', run: 'ui/chap-goblin.png', hard: 'ui/chap-crypt.png', map: 'ui/chap-forge.png', enh: 'items/stone.png', soul: 'ui/altar.png', wb: 'items/wbchest.png', pvp: 'ui/btn-equip2.png' }
+    const ICON = { sign: 'ui/btn-act.png', raid: 'ui/btn-friend.png', run: 'ui/chap-goblin.png', hard: 'ui/chap-crypt.png', map: 'ui/chap-forge.png', enh: 'items/stone.png', soul: 'ui/altar.png', wb: 'items/wbchest.png', pvp: 'ui/btn-equip2.png', sword: 'ui/btn-equip2.png', chest: 'items/bchest.png' }
     const WHY = { net: '連線不穩，請稍後再試。', ops: '活躍獎勵暫停領取中，請稍後再試。', off: '每週活躍目前沒有開放。', stale: '進度正在同步，請再按一次。', restart: '遊戲已更新，請重新整理頁面。', banned: '這個帳號目前無法領取。' }
     const fmt = (n) => (+n || 0).toLocaleString('en-US'), tw = (ms) => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10), now = () => Date.now() + A.off
-    const on = () => !!(A.v && A.v.on), ready = () => (on() ? A.v.tiers.filter((t) => t[2] === 1) : [])
+    const on = () => !!(A.v && A.v.on), open1 = () => A.v.gate !== false, ready = () => (on() && open1() ? A.v.tiers.filter((t) => t[2] === 1) : []) // gate：伺服器說這週還沒有簽到以外的參與＝階段獎勵先不能領
     const el = (s) => document.querySelector(s)
 
     function css() {
@@ -36,7 +36,7 @@ window.OL_ACT = (E) => {
 #actW .amsg { min-height: 18px; font-size: 13px; color: #ff9d86; } #actW .amsg.ok { color: #a8e08e; }
 #actW .als { flex: 0 1 auto; min-height: 60px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; display: flex; flex-direction: column; gap: 6px; padding: 0 2px; }
 #actW .at { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px; padding: 7px 12px 7px 8px; border: 1px solid #7a5f35; border-radius: 6px; background: linear-gradient(#33281ce6, #211a12e6); }
-#actW .at > img { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; } #actW .at .t { font-size: 15px; font-weight: bold; color: #ffeec4; } #actW .at .pr { height: 8px; margin-top: 6px; border-radius: 5px; background: #120e0a; box-shadow: 0 0 0 1px #5c4828; overflow: hidden; } #actW .at .pr i { display: block; height: 100%; background: linear-gradient(#b7e07a, #5fa138); }
+#actW .at > img { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; } #actW .at .t { font-size: 15px; font-weight: bold; color: #ffeec4; } #actW .at .s { margin-top: 1px; font-size: 13px; color: #cdbb93; line-height: 1.3; } #actW .at .pr { height: 8px; margin-top: 6px; border-radius: 5px; background: #120e0a; box-shadow: 0 0 0 1px #5c4828; overflow: hidden; } #actW .at .pr i { display: block; height: 100%; background: linear-gradient(#b7e07a, #5fa138); }
 #actW .at .q { text-align: right; font-size: 13px; color: #cdbb93; white-space: nowrap; } #actW .at .q b { display: block; font-size: 17px; color: #ffe07a; } #actW .at.full { opacity: .72; } #actW .at.full .q b { color: #9ad08a; }
 #actW .dots { display: flex; gap: 5px; margin-top: 6px; } #actW .dots i { width: 14px; height: 14px; border-radius: 3px; background: #120e0a; box-shadow: 0 0 0 1px #5c4828; } #actW .dots i.y { background: linear-gradient(#ffe88a, #e8982a); box-shadow: 0 0 0 1px #ffd766; }
 #actW .ft { flex: none; margin-top: 7px; text-align: center; font-size: 12.5px; color: #b9a784; }
@@ -53,7 +53,8 @@ window.OL_ACT = (E) => {
         const bar = day ? `<div class="dots">${Array.from({ length: steps }, (_, i) => `<i class="${i < t.p / t.pt ? 'y' : ''}"></i>`).join('')}</div>`
             : `<div class="pr"><i style="width:${Math.min(100, Math.round(t.need * steps > 1 ? t.n / (t.need * steps) * 100 : t.p / t.cap * 100))}%"></i></div>`
         const sub = full ? '本週完成' : day ? '每天 +' + t.pt : t.need > 1 ? `${t.n % t.need}／${t.need}・+${t.pt}` : steps > 1 ? '每次 +' + t.pt : '每週一次'
-        return `<div class="at${full ? ' full' : ''}" data-k="${E.esc(t.k)}"><img src="${E.aurl(ICON[t.i] || ICON.sign)}" alt=""><div><div class="t">${E.esc(t.t)}</div>${bar}</div><div class="q"><b>${t.p}／${t.cap}</b>${sub}</div></div>`
+        const D = t.tgt && E.dgName(t.tgt.dg, t.tgt.df), s = D ? `親自通關「${D[0]}」${t.tgt.df ? D[1] + '以上' : ''}` : t.s // 指定挑戰：這一週指定你打哪一個副本（伺服器依解鎖進度決定）
+        return `<div class="at${full ? ' full' : ''}" data-k="${E.esc(t.k)}"><img src="${E.aurl(t.tgt ? 'ui/chap-' + t.tgt.dg + '.png' : ICON[t.i] || ICON.sign)}" alt=""><div><div class="t">${E.esc(t.t)}</div>${s ? `<div class="s">${E.esc(s)}</div>` : ''}${bar}</div><div class="q"><b>${t.p}／${t.cap}</b>${sub}</div></div>`
     }
     function render() {
         if (!A.w) return
@@ -63,7 +64,7 @@ window.OL_ACT = (E) => {
         win.innerHTML = `<div class="wtitle"><span>每週活躍</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div>
 <div class="atop"><div class="apt"><b>${v.pts}</b>本週活躍度</div><div class="atm">剩餘 <b class="alt">${left()}</b></div></div>
 <div class="abar"><div class="tr"><i style="width:${from}"></i></div>${v.tiers.map((t) => `<div class="an${t[2] === 1 ? ' ok' : t[2] === 2 ? ' got' : ''}${A.pop.includes(t[0]) ? ' pop' : ''}" style="left:${t[0] / max * 100}%"><span class="g">${dia}</span><span class="n">${fmt(t[1])}</span><span class="p">${t[0]}</span></div>`).join('')}</div>
-<div class="ago"><button class="btn${due.length ? ' go' : ''}" data-a="get"${due.length && !A.claim && !v.pause ? '' : ' disabled'}>${A.claim ? '領取中…' : due.length ? `領取 ${dia} ${fmt(sum)}` : nx ? `再 ${nx[0] - v.pts} 點可領下一份` : '本週獎勵全部領完了'}</button><div class="amsg${A.msgOk ? ' ok' : ''}">${E.esc(A.msg || (v.pause ? WHY.ops : ''))}</div></div>
+<div class="ago"><button class="btn${due.length ? ' go' : ''}" data-a="get"${due.length && !A.claim && !v.pause ? '' : ' disabled'}>${A.claim ? '領取中…' : due.length ? `領取 ${dia} ${fmt(sum)}` : !open1() && v.pts >= v.tiers[0][0] ? '本週通關一場副本就能領取' : nx ? `再 ${nx[0] - v.pts} 點可領下一份` : '本週獎勵全部領完了'}</button><div class="amsg${A.msgOk ? ' ok' : ''}">${E.esc(A.msg || (v.pause ? WHY.ops : ''))}</div></div>
 <div class="als">${v.tasks.map(taskHtml).join('')}</div><div class="ft">每週一 00:00 重新開始，沒領的獎勵會寄到你的信箱</div>`
         win.querySelector('.als').scrollTop = sc; A.pop = []
         requestAnimationFrame(() => { const i = win.querySelector('.tr i'); if (i) i.style.width = pw + '%' })

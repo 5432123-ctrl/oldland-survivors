@@ -1,0 +1,73 @@
+// 村莊小瑪莉與 135 點活躍任務的畫面流程（本機資料庫＋無頭瀏覽器）
+//   node tools/test-p0-v-ui.mjs [pc|mb|run] [截圖資料夾]　　埠：54456～54464；三部分互不相依，可以同時跑
+import fs from 'node:fs'
+import path from 'node:path'
+import { evaluate } from './cdp.mjs'
+import { boot, sleep } from './page-boot.mjs'
+const ONLY = ['pc', 'mb', 'run'].includes(process.argv[2]) ? process.argv[2] : '', OUT = process.argv[ONLY ? 3 : 2] || ''
+let fails = 0, n = 0
+const ok = (c, m, x) => { n++; if (!c) { fails++; console.log('✗ ' + m, x === undefined ? '' : JSON.stringify(x).slice(0, 700)) } else console.log('✓ ' + m) }
+for (const M of [{ tag: '桌機', id: 'pc', touch: false, w: 1280, h: 800, base: 54456 }, { tag: '手機', id: 'mb', touch: true, w: 375, h: 812, base: 54459 }, { tag: '出征', id: 'run', touch: false, w: 1024, h: 768, base: 54462 }]) {
+    if (ONLY && M.id !== ONLY) continue
+    const { c, until, kill } = await boot({ ports: { db: M.base, web: M.base + 1, cdp: M.base + 2 }, touch: M.touch, limit: 300000, name: '轉輪測試' })
+    const ev = (s) => evaluate(c, `(0, eval)(${JSON.stringify(s)})`), sql = async (q) => { const r = await fetch(`http://localhost:${M.base}/__sql`, { method: 'POST', body: JSON.stringify({ q }) }); const j = await r.json(); if (!r.ok) throw new Error(JSON.stringify(j)); return j }
+    const size = (w, h) => c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: M.touch ? 2 : 1, mobile: M.touch })
+    const shot = async (f) => { if (!OUT) return; const r = await c.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(OUT, `v-${M.id}-${f}.png`), Buffer.from(r.data, 'base64')) }
+    const tap = async (sel) => { const p = JSON.parse(await ev(`JSON.stringify((() => { const e = document.querySelector('${sel}'); if (!e) return null; const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, t = document.elementFromPoint(x, y); return { x, y, w: r.width, h: r.height, hit: !!t && (t === e || e.contains(t)) } })())`)); if (!p) throw new Error('找不到 ' + sel)
+        if (M.touch) { await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) } else for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 }); return p }
+    const key = (code, type = 'keyDown', k = code) => c.send('Input.dispatchKeyEvent', { type, code, key: k })
+    const fit = async () => JSON.parse(await ev(`JSON.stringify((() => { const w = document.querySelector('#vwW .vw'), r = w.getBoundingClientRect(), b = [...document.querySelectorAll('#vwW button')].map((e) => { const q = e.getBoundingClientRect(); return { t: e.textContent.slice(0, 6), h: Math.round(q.height), in: q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth } }), g = document.querySelector('#vwW .vg').getBoundingClientRect(), m = document.querySelector('#vwW .vm'); return { in: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, scroll: w.scrollHeight - w.clientHeight, g: Math.round(g.width), ovf: m.scrollHeight - m.clientHeight, b } })())`)), good = (f) => f.in && f.scroll <= 1 && f.b.every((x) => x.in && x.h >= 38)
+    try {
+        await size(M.w, M.h); await sleep(400)
+        await ev(`window.__errs = []; addEventListener('error', (e) => __errs.push(e.message)); addEventListener('unhandledrejection', (e) => __errs.push(String(e.reason)))`)
+        for (let i = 0; i < 8; i++) if (await ev(`!!(__game.Q && __game.Q.dlg)`).catch(() => false)) { await ev(`__game.Q.key({ code: 'Escape', preventDefault() {}, stopPropagation() {} })`); await sleep(300) }
+        const U = (await sql(`select user_id from public.saves limit 1`))[0].user_id
+        const S = async () => (await sql(`select rev, (data ->> 'gold')::float g, coalesce(data ->> 'dia', '0')::int d from public.saves where user_id = '${U}'`))[0], same = async () => { const s = await S(); return await ev('__game.ACCT.rev') === s.rev && await ev('__game.save.gold') === s.g && await ev('__game.save.dia | 0') === s.d }
+        const money = async (g) => { await until(`!__game.ACCT.busy && !__game.ACCT.dirty`); await sql(`update public.saves set data = data || '{"gold":${g}}', rev = rev + 1 where user_id = '${U}'`); const s = await S(); await ev(`(() => { __game.save.gold = ${g}; __game.ACCT.rev = ${s.rev} })()`) }
+        await sql(`update public.game_config set v = v || jsonb_build_object('on', '{"prod":"all","beta":"tester"}'::jsonb, 'from', jsonb_build_object('prod', to_char(public._act_wk(), 'YYYY-MM-DD'), 'beta', '2026-12-28')) where k = 'act'`)
+        if (M.id === 'run') { // 真的出征一場：操作格數跟著結算送進伺服器並計點
+            await ev(`__game.ACT.A.at = 0; __game.ACT.town()`); await sleep(1500)
+            await ev(`(() => { const o = window.OLAccount.rpc; window.__sa = null; window.OLAccount.rpc = (f, a) => { if (f === 'run_settle') window.__sa = a; return o(f, a) }; __game.start(0, 0); return 1 })()`); await until(`__game.gstate === 'play' && __game.G && __game.G.run && __game.G.run.id`, 40000)
+            ok(await ev(`(__game.G.inA | 0)`) === 0, '剛開場、還沒操作：0 格'); await key('KeyD', 'keyDown', 'd'); await sleep(1200); await key('KeyD', 'keyUp', 'd'); ok(await ev(`__game.G.inA`) === 1, '按方向鍵移動：這 10 秒算有操作', await ev(`__game.G.inA`))
+            await ev(`__game.G.t = 25`); await sleep(900); ok(await ev(`__game.G.inA`) === 1, '沒有操作的時段不算'); await key('Space', 'keyDown', ' '); await sleep(300); await key('Space', 'keyUp', ' '); ok(await ev(`__game.G.inA`) === 2, '翻滾也算操作', await ev(`__game.G.inA`))
+            const id = await ev(`__game.G.run.id`); await sql(`update public.runs set started_at = now() - interval '400 seconds', elites = 2, kings = 1, lords = 1 where id = '${id}'`)
+            await ev(`(() => { const g = __game.G; g.t = 320; g.inA = 20; g.p.hp = 0 })()`); await until(`__game.gstate !== 'play'`, 20000); await sleep(3500); await shot('1-結算')
+            const sa = JSON.parse(await ev(`JSON.stringify(__sa)`)); ok(sa && sa.p_sg && sa.p_sg.a >= 20 && sa.p_sg.v === 1, '結算帶上操作格數', sa && sa.p_sg)
+            const w = (await sql(`select pt, pts from public.act_week where user_id = '${U}'`))[0]; const o = (await sql(`select outcome, prog from public.runs where id = '${id}'`))[0]; ok(w && w.pt.sortie === 3, '真的打一場、戰死結算：手動有效出征 +3', [w, o])
+        } else {
+            // ── 沒開放時村莊裡沒有機台
+            await ev(`__game.VWH.V.at = 0; __game.VWH.town()`); await sleep(900); ok(!(await ev(`__game.VWH.ready()`)) && !(await ev(`__game.POI.find((p) => p.id === 'vwheel').on()`)), `${M.tag}：沒開放時村莊裡沒有機台`)
+            await sql(`update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"}}' where k = 'vwheel'`); await ev(`__game.VWH.V.at = 0; __game.VWH.town()`); await until(`__game.VWH.ready()`); ok(true, `${M.tag}：開放後機台出現`)
+            await ev(`(() => { const t = __game.T; t.p.x = 1300; t.p.y = 735; return 1 })()`); await sleep(1500); await shot('1-村莊')
+            const P = JSON.parse(await ev(`JSON.stringify((() => { const p = __game.POI.find((q) => q.id === 'vwheel'), t = __game.T; const h = (t.near || {}).id; return { d: Math.hypot(t.p.x - p.x, t.p.y - p.y), r: p.r, h, act: p.act } })())`)); ok(P.h === 'vwheel' && /10,000/.test(P.act), `${M.tag}：站在機台前面碰得到，提示寫價格`, P)
+            await money(1000000); await ev(`__game.VWH.open()`); await sleep(700); await shot('2-打開'); let f = await fit(); ok(good(f), `${M.tag}：轉盤完整在畫面內、不用捲動、按鈕夠大`, f)
+            ok(await ev(`document.querySelectorAll('#vwW .vc').length`) === 16 && await ev(`new Set(__game.VWH.V.ring).size`) === 9 && await ev(`[...document.querySelectorAll('#vwW img')].every((i) => i.complete && i.naturalWidth > 0)`), `${M.tag}：外圈 16 格、九種獎項都在、圖都載得到`, await ev(`__game.VWH.V.ring.join()`))
+            await tap('#vwW [data-a=odds]'); await sleep(300); await shot('3-機率'); const od = await ev(`document.querySelector('#vwW .vm').textContent`); ok(['0.05%', '0.4%', '2%', '5%', '7%', '0.01%', '0.1%', '0.5%', '84.94%', '1,000 鑽石', '紅裝'].every((x) => od.includes(x)), `${M.tag}：機率頁列出全部九種獎項與機率`, od); await tap('#vwW [data-a=odds]')
+            // 轉 1 次
+            let p = await tap('#vwW [data-n="1"]'); ok(p.hit, `${M.tag}：轉 1 次按得到`); await sleep(700); await shot('4-轉動中'); ok(await ev(`!!__game.VWH.V.run`) && await ev(`document.querySelector('#vwW [data-n="1"]').disabled`), `${M.tag}：轉動中不能重複按`)
+            await until(`!__game.VWH.V.run && !!__game.VWH.V.last`, 15000); await sleep(200); await shot('5-一次結果'); const l1 = JSON.parse(await ev(`JSON.stringify(__game.VWH.V.last.res)`)); ok(await same() && l1.length === 1 && await ev(`__game.VWH.V.ring[__game.VWH.V.pos]`) === l1[0][0], `${M.tag}：燈停在伺服器給的獎項，金幣、鑽石、版本一致`, [l1, await S()])
+            // 轉 10 次，點一下跳過
+            const s0 = await S(); await tap('#vwW [data-n="10"]'); await until(`!__game.VWH.V.busy && !!__game.VWH.V.run`, 9000); await sleep(400); const t0 = Date.now(); await tap('#vwW .vg'); await until(`!__game.VWH.V.run && !!__game.VWH.V.last && __game.VWH.V.last.res.length === 10`, 9000); ok(Date.now() - t0 < 2500, `${M.tag}：點一下跳過演出`, Date.now() - t0)
+            const s1 = await S(), l = JSON.parse(await ev(`JSON.stringify({ d: __game.VWH.V.last.dia, g: __game.VWH.V.last.gold })`)); ok(s1.g === s0.g - 100000 + l.g && s1.d === s0.d + l.d && await same(), `${M.tag}：轉 10 次：帳目一致`, [s0, s1, l]); await sleep(300); await shot('6-十次結果'); f = await fit(); ok(good(f) && f.ovf <= 1, `${M.tag}：十次結果放得下`, f)
+            // 大獎畫面（只換畫面資料，不改存檔）：裝備與 1000 鑽
+            await sql(`update public.game_config set v = v || '{"pool":[{"k":"dia","n":40,"p":0.1},{"k":"gear","q":2,"n":1,"p":0.3},{"k":"gear","q":3,"n":1,"p":0.3},{"k":"gear","q":4,"n":1,"p":0.3}]}' where k = 'vwheel'`); await ev(`__game.VWH.close(); __game.VWH.state()`); await sleep(500); await ev(`__game.VWH.open()`); await sleep(300); await tap('#vwW [data-n="10"]'); await until(`!__game.VWH.V.run && !!__game.VWH.V.last`, 25000); await sleep(300); await shot('7-裝備'); f = await fit(); ok(good(f) && f.ovf <= 1 && await same(), `${M.tag}：抽到多件裝備：畫面放得下、存檔一致`, f)
+            const bag = (await sql(`select count(*)::int c from public.saves s, jsonb_array_elements(s.data -> 'bag') b where s.user_id = '${U}' and jsonb_typeof(b) = 'object'`))[0].c; ok(await ev(`__game.save.bag.filter(Boolean).length`) === bag, `${M.tag}：裝備已在背包`)
+            // 回應遺失：再按一次拿到同一次的結果，不多扣
+            const a0 = await S(); await ev(`(() => { const o = window.OLAccount.rpc; window.OLAccount.rpc = (f, a) => { if (f === 'vw_spin') { window.OLAccount.rpc = o; return o(f, a).then(() => { throw new Error('lost') }) } return o(f, a) } })()`); await tap('#vwW [data-n="1"]'); await until(`!__game.VWH.V.run`, 9000); ok(/再按一次/.test(await ev(`document.querySelector('#vwW .ve').textContent`)) && await ev(`!!__game.VWH.V.pend`), `${M.tag}：回應遺失：提示再按一次`, await ev(`document.querySelector('#vwW .ve').textContent`)); await tap('#vwW [data-n="1"]'); await until(`!__game.VWH.V.run && !!__game.VWH.V.last`, 15000); const a1 = await S(); ok(a1.g === a0.g - 10000 && await same(), `${M.tag}：再按一次接續同一次：只扣一次`, [a0, a1])
+            // 快速
+            await tap('#vwW [data-a=fast]'); const t1 = Date.now(); await tap('#vwW [data-n="1"]'); await until(`!__game.VWH.V.run && !!__game.VWH.V.last`, 9000); ok(await ev(`__game.VWH.V.fast`) && await ev(`localStorage.getItem('ol_vw_fast')`) === '1', `${M.tag}：快速模式會記住`, Date.now() - t1)
+            // 金幣不夠
+            await money(5000); await ev(`__game.VWH.close(); __game.VWH.open()`); await sleep(300); ok(await ev(`[...document.querySelectorAll('#vwW [data-n]')].every((b) => b.disabled)`), `${M.tag}：金幣不夠：按鈕不能按`)
+            for (const [w, h] of M.touch ? [[740, 360], [667, 375]] : [[1024, 768], [1920, 1080]]) { await size(w, h); await sleep(500); await shot(`8-${w}x${h}`); f = await fit(); ok(good(f), `${M.tag} ${w}×${h}：完整在畫面內`, f); await tap('#vwW [data-a=odds]'); await sleep(200); await shot(`9-機率-${w}x${h}`); await tap('#vwW [data-a=odds]') } await size(M.w, M.h); await sleep(300)
+            // 轉動中關掉：結果照樣入帳並提示
+            await sql(`update public.game_config set v = v || '{"pool":[{"k":"dia","n":8,"p":0.5},{"k":"gold","n":500,"p":0.5}]}' where k = 'vwheel'`); await money(1000000); await ev(`__game.VWH.close(); __game.VWH.state()`); await sleep(400); await ev(`__game.VWH.open()`); await sleep(200); await tap('#vwW [data-n="1"]'); await ev(`__game.VWH.close()`); await until(`!__game.VWH.V.run`, 9000); await sleep(200); ok(await same() && (await S()).g < 1000000 && /小瑪莉：/.test(await ev(`document.querySelector('#gtoast').textContent`)), `${M.tag}：轉動中關掉視窗：獎勵照樣入帳並提示`, await ev(`document.querySelector('#gtoast').textContent`))
+            await ev(`__game.VWH.open()`); await sleep(200); if (M.touch) await tap('#vwW .wx'); else await key('Escape'); await sleep(200); ok(!(await ev(`!!document.querySelector('#vwW')`)), `${M.tag}：關得掉`)
+            // 活躍任務面板：正式清單與指定挑戰
+            await ev(`__game.ACT.A.at = 0; __game.ACT.town()`); await until(`!document.querySelector('#btnWeek').classList.contains('hidden')`); await sleep(1200); await ev(`__game.ACT.open()`); await sleep(900); await shot('a-任務'); const at = await ev(`[...document.querySelectorAll('#actW .at')].map((e) => e.textContent).join('｜')`); ok(await ev(`document.querySelectorAll('#actW .at').length`) === 5 && /親自通關「/.test(at) && /35/.test(at), `${M.tag}：五項任務、指定挑戰寫出副本名稱`, at)
+            for (let i = 1; i < 5; i++) await sql(`select public._act('${U}', 'prod', 'sign', 'ui-${i}', '{}')`); await ev(`__game.ACT.sync(true)`); await sleep(700); await shot('b-門檻'); const b = await ev(`document.querySelector('#actW [data-a=get]').textContent`); ok(/通關一場副本/.test(b) && await ev(`document.querySelector('#actW [data-a=get]').disabled`) && !(await ev(`document.querySelector('#btnWeek').classList.contains('unread')`)), `${M.tag}：只簽到滿 25 點：按鈕說明還差什麼、沒有紅點`, b)
+            await sql(`select public._act('${U}', 'prod', 'run', 'x:1', '{"win":true,"man":true,"eff":true,"wkc":true,"dg":"goblin","df":0}')`); await ev(`__game.ACT.sync(true)`); await sleep(700); ok(/領取/.test(await ev(`document.querySelector('#actW [data-a=get]').textContent`)), `${M.tag}：打完一場就能領`)
+        }
+        const er = await ev(`JSON.stringify(__errs)`); ok(er === '[]', `${M.tag}：沒有程式錯誤`, er)
+    } catch (e) { fails++; console.log(`✗ ${M.tag} 中斷：` + e.stack.slice(0, 700)); await shot('中斷').catch(() => {}) } finally { await Promise.race([c.send('Browser.close').catch(() => {}), sleep(3000)]); kill(); await sleep(800) }
+}
+console.log(fails ? `失敗 ${fails}／${n}` : `全部通過 ${n}`); process.exit(fails ? 1 : 0)

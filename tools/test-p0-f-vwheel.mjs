@@ -1,6 +1,6 @@
 // 村莊小瑪莉（P0-20C 技術準備）的伺服器規則（PGlite，schema.sql＋loot.sql）
 //   node tools/test-p0-f-vwheel.mjs　　（SIM=次數 可以加大模擬量，預設 4 萬下）
-// 獎池是測試用的，不是提案、也不是正式設定。
+// 這裡用測試獎池檢查引擎的規則；創辦人定案的正式獎池（裝備獎項、機率、廣播）在 test-p0-v-wheel.mjs
 import { boot } from './pg-mock.mjs'
 const { db, rpc, user } = await boot()
 let fails = 0, n = 0
@@ -21,6 +21,7 @@ const TEST = `[{"k":"none","p":0.5},{"k":"dia","n":5,"p":0.2},{"k":"dia","n":20,
 
 const A = await mk(), T = await mk('tester'), G = await mk('gm')
 // ── 1. 沒有獎池就不開放
+await cfg({ pool: null })
 let r = await call(A, 'vw_state'); ok(r.ok && r.on === false, '預設：不開放', r)
 await cfg({ on: { prod: 'all', beta: 'tester' } }); r = await call(A, 'vw_state'); ok(r.on === false, '開關打開但沒有獎池：仍然不開放', r); r = await spin(A); ok(r.reason === 'off' && (await sv(A)).data.gold === 1e6, '沒有獎池：不能轉、不扣金幣', r)
 // ── 2. 設定檢查

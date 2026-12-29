@@ -1273,7 +1273,8 @@ begin
         update public.runs set prog = jsonb_build_object(
                 'g', greatest(coalesce((prog ->> 'g')::integer, 0), least(greatest(public._jnum(p_pr -> 'g'), 0), 10000000)::integer),
                 't', greatest(coalesce((prog ->> 't')::integer, 0), least(greatest(public._jnum(p_pr -> 't'), 0), 7200)::integer),
-                'k', greatest(coalesce((prog ->> 'k')::integer, 0), least(greatest(public._jnum(p_pr -> 'k'), 0), 1000000)::integer)),
+                'k', greatest(coalesce((prog ->> 'k')::integer, 0), least(greatest(public._jnum(p_pr -> 'k'), 0), 1000000)::integer),
+                'a', greatest(coalesce((prog ->> 'a')::integer, 0), least(greatest(public._jnum(p_pr -> 'a'), 0), 720)::integer)), -- a：有操作的 10 秒格數（每週活躍度的有效參與）
             last_at = now()
             where id = p_run and user_id = uid and settled_at is null;
     end if;
@@ -1570,7 +1571,7 @@ begin
     perform public._alog(r.user_id, alog);
     mobs := coalesce(p_kills, 0) - r.elites - r.kings - r.lords;
     begin xo := public._xmas_run(r, mobs, tt); exception when others then xo := 0; end; -- 聖誕裝飾：寫入失敗不影響結算
-    perform public._act(r.user_id, null, 'run', 'run:' || r.id, jsonb_build_object('win', won, 'man', not exists (select 1 from public.hunt_runs h where h.run = r.id), 'dg', r.dungeon, 'df', r.diff)); -- 每週活躍度（P0-11）：失敗不影響結算
+    perform public._act_run(r, tt, won, isnew = 1); -- 每週活躍度（P0-11）：失敗不影響結算
     perform public._econ(r.user_id, pecon || jsonb_build_object('pot_gold' || dim, pgold, 'runs' || dim, 1, 'clears' || dim, case when won then 1 else 0 end, 'gold_in:pickup' || dim, g, 'gold_in:clear' || dim, clr + fst,
             'loot_mail' || dim, case when mres is null then 0 else 1 end, 'stone_in' || dim, st, 'jobxp' || dim, jx, 'secs' || dim, round(tt))
         || coalesce((select jsonb_object_agg(z.kk, z.amt) from (
@@ -1662,6 +1663,8 @@ begin
     if emg is not null and r.started_at < emg then g := 0; kl := 0; won := r.lords >= 1; oc := 'emg'; end if;
     if r.stop_at is not null then won := won and r.lords >= 1; oc := case when won then 'win' else 'stop' end; end if;
     if won and r.lords = 0 then perform public._run_drop(uid, p_run, 'lord'); end if;
+    -- 每週活躍度的有效參與：結束方式與有操作的 10 秒格數（只當篩選條件，不影響任何掉落、金幣、經驗）
+    update public.runs set prog = coalesce(prog, '{}'::jsonb) || jsonb_build_object('e', oc, 'a', greatest(coalesce((prog ->> 'a')::integer, 0), least(greatest(coalesce(public._jnum(p_sg -> 'a'), 0), 0), 720)::integer)) where id = p_run;
     res := public._run_finish(p_run, d, g, p_t, won, p_first, kl, p_pots, p_pgot);
     perform set_config('ol.res_tag', case when exists (select 1 from public.hunt_runs h where h.run = p_run) then 'auto' else 'manual' end, true); -- 逐人每日收支（@p0-retain）分辨自動與手動
     update public.saves set data = res -> 'd', rev = rv + 1, updated_at = now() where user_id = uid;
@@ -17555,8 +17558,13 @@ grant execute on function public.job_reset(text, integer), public.item_use(integ
 --   tiers  階段 [[點數, 鑽石], …]。每一週第一次有人參加時記下當週的階段（act_weeks），之後改設定從「下一週」才生效：已經在進行的一週不會被改門檻
 --   tasks  任務 { k 代號, t 名稱, i 圖示, on, ev 事件, pt 每次配點, cap 每週上限, need 幾次算一次（預設 1）, uniq 只算不同的（屬性名稱）, if 參與條件 }
 --          條件的寫法：true／false＝必須相符；數字＝至少；陣列＝其中之一；沒有這個屬性＝不符合
---          事件與屬性：sign { lv 最高職業等級, clr 通關過幾種副本難度 }／run { win, man 手動（不是自動狩獵）, dg, df 難度 0～2 }／raid { win, n 開戰人數, part 有參與, boss }
+--          事件與屬性：sign { lv 最高職業等級, clr 通關過幾種副本難度 }／run { win, man 手動（不是自動狩獵）, eff 有效參與（見下）, wkc 是不是本週指定的挑戰, dg, df 難度 0～2 }／raid { win, n 開戰人數, part 有參與, boss }
 --                      ／enh { ok, to }／soul { op: sum｜fuse }／wb { weekly, tier }（世界 BOSS 接點）／pvp（新 PVP 接點：結算函式呼叫 _act(uid, env, 'pvp', 場次代號, 屬性)）
+--          s（選填）：畫面上任務名稱下面的一行說明
+--   eff    有效參與（2026-12-29，工程部提案）：t 至少打幾秒、el 至少擊倒幾隻精英或王（伺服器記的掉落判定次數）、a 有操作的時間至少占幾成；中途撤退的不算。
+--          時間取「回報的戰鬥秒數」與「伺服器經過時間」較小的；操作時間由用戶端以 10 秒為一格回報（有移動或翻滾才算），只當成篩選，不發任何資產
+--   wkc    每週指定挑戰：rot 副本輪替（從 2027-01-04 那週起依序），hard＝那個副本的普通已經通關過，就要打困難以上才算。還沒解鎖的副本改成指定它的前一章，新玩家也做得到
+--   gate   領獎門檻：這一週至少要有一件簽到以外的參與（任何有得分的任務，或通關一場副本，自動狩獵也算）才能領階段獎勵與補發，擋下「只登入不玩」的大量帳號
 --   flag   異常標記（只記錄、不影響計點）：win [[分鐘, 點數], …] 這段時間內拿到這麼多點；day 一天手動通關幾場
 --   keep   逐筆紀錄保留天數
 -- 保證：
@@ -17570,22 +17578,22 @@ insert into public.game_config (k, v) values ('act', '{
   "from": { "prod": "2027-01-04", "beta": "2026-12-28" },
   "tiers": [[25, 200], [50, 400], [75, 600], [100, 800]],
   "tasks": [
-    { "k": "sign",  "t": "進入村莊簽到",         "i": "sign", "on": true,  "ev": "sign", "pt": 5,  "cap": 35 },
-    { "k": "raid4", "t": "四人團本通關",         "i": "raid", "on": true,  "ev": "raid", "pt": 25, "cap": 25, "if": { "win": true, "part": true, "n": 4 } },
-    { "k": "clear", "t": "手動通關任一副本",     "i": "run",  "on": false, "ev": "run",  "pt": 2,  "cap": 20, "if": { "win": true, "man": true } },
-    { "k": "hard",  "t": "手動通關困難以上副本", "i": "hard", "on": false, "ev": "run",  "pt": 3,  "cap": 15, "if": { "win": true, "man": true, "df": 1 } },
-    { "k": "three", "t": "手動通關不同的副本",   "i": "map",  "on": false, "ev": "run",  "pt": 10, "cap": 10, "need": 3, "uniq": "dg", "if": { "win": true, "man": true } },
-    { "k": "raid1", "t": "參加團本（不論勝負）", "i": "raid", "on": false, "ev": "raid", "pt": 10, "cap": 10, "if": { "part": true } },
-    { "k": "enh",   "t": "強化裝備",             "i": "enh",  "on": false, "ev": "enh",  "pt": 10, "cap": 10, "need": 10 },
-    { "k": "soul",  "t": "招魂或融合魂魄",       "i": "soul", "on": false, "ev": "soul", "pt": 10, "cap": 10, "need": 5 },
-    { "k": "run30", "t": "通關副本（自動也算）", "i": "run",  "on": false, "ev": "run",  "pt": 10, "cap": 10, "need": 30, "if": { "win": true } },
-    { "k": "wb",    "t": "參加世界 BOSS",        "i": "wb",   "on": false, "ev": "wb",   "pt": 35, "cap": 35, "if": { "weekly": true } },
-    { "k": "pvp",   "t": "參加競技場",           "i": "pvp",  "on": false, "ev": "pvp",  "pt": 25, "cap": 25 }
+    { "k": "sign",  "t": "每日簽到",       "i": "sign", "on": true,  "ev": "sign", "pt": 5,  "cap": 35, "s": "進入村莊自動完成" },
+    { "k": "raid4", "t": "四人團本通關",   "i": "raid", "on": true,  "ev": "raid", "pt": 25, "cap": 25, "s": "滿 4 人出發並通關", "if": { "win": true, "part": true, "n": 4 } },
+    { "k": "sortie", "t": "手動有效出征",  "i": "sword", "on": true,  "ev": "run",  "pt": 3,  "cap": 30, "s": "親自戰鬥 3 分鐘以上並擊倒精英，勝敗都算", "if": { "man": true, "eff": true } },
+    { "k": "clear", "t": "手動通關副本",   "i": "chest",  "on": true,  "ev": "run",  "pt": 2,  "cap": 20, "s": "親自擊敗終局王", "if": { "win": true, "man": true, "eff": true } },
+    { "k": "week",  "t": "每週指定挑戰",   "i": "map",  "on": true,  "ev": "run",  "pt": 25, "cap": 25, "s": "親自通關指定的副本", "if": { "win": true, "man": true, "eff": true, "wkc": true } },
+    { "k": "wb",    "t": "參加世界 BOSS",  "i": "wb",   "on": false, "ev": "wb",   "pt": 35, "cap": 35, "if": { "weekly": true } },
+    { "k": "pvp",   "t": "參加競技場",     "i": "pvp",  "on": false, "ev": "pvp",  "pt": 25, "cap": 25 }
   ],
-  "flag": { "win": [[10, 60], [60, 95]], "day": 100 },
+  "eff": { "t": 180, "el": 1, "a": 0.3 },
+  "wkc": { "rot": ["goblin", "crypt", "castle", "forge"], "hard": true },
+  "gate": true,
+  "flag": { "win": [[10, 65], [60, 110]], "day": 100 },
   "keep": 200
 }'::jsonb) on conflict (k) do nothing;
--- 待裁定（目前是工程部暫定值，on = false）：clear／hard／three／raid1／enh／soul／run30 要不要開放與配點；wb、pvp 等玩法上線才開；from 的日期跟著開服日順延。
+-- 任務與總配點 135（簽到 35、四人團本 25、手動有效出征 30、手動通關 20、每週指定挑戰 25）、階段與鑽石＝創辦人 2026-12-29 定案。
+-- 工程部提案、等創辦人確認：每次配點（出征 3 × 10 場、通關 2 × 10 場、指定挑戰一次 25）、eff、wkc、gate。wb、pvp 等玩法上線才開；from 的日期跟著開服日順延。
 
 create table if not exists public.act_weeks ( -- 每一週採用的階段（第一次有人參加時從設定抄下來，之後這一週不再變）
     env   text not null check (env in ('prod', 'beta')),
@@ -17666,7 +17674,15 @@ begin
         if (t ->> 'pt')::numeric < 1 or (t ->> 'cap')::numeric < (t ->> 'pt')::numeric or (t ->> 'pt')::numeric % 1 <> 0 or (t ->> 'cap')::numeric % 1 <> 0 or (t ->> 'cap')::numeric > 1000 then return '任務的配點或上限不對：' || (t ->> 'k'); end if;
         if coalesce((t ->> 'need')::numeric, 1) not between 1 and 10000 or coalesce((t ->> 'need')::numeric, 1) % 1 <> 0 then return '任務的次數不對：' || (t ->> 'k'); end if;
         if t ? 'if' and jsonb_typeof(t -> 'if') <> 'object' then return '任務的條件不對：' || (t ->> 'k'); end if;
+        if t ? 's' and (jsonb_typeof(t -> 's') <> 'string' or char_length(t ->> 's') > 40) then return '任務的說明不對：' || (t ->> 'k'); end if;
     end loop;
+    if p ? 'eff' then
+        if jsonb_typeof(p -> 'eff') <> 'object' or jsonb_typeof(p -> 'eff' -> 't') is distinct from 'number' or jsonb_typeof(p -> 'eff' -> 'el') is distinct from 'number' or jsonb_typeof(p -> 'eff' -> 'a') is distinct from 'number' then return 'eff 要寫 t、el、a 三個數字'; end if;
+        if (p -> 'eff' ->> 't')::numeric not between 0 and 3600 or (p -> 'eff' ->> 'el')::numeric not between 0 and 50 or (p -> 'eff' ->> 'a')::numeric not between 0 and 1 then return 'eff 的數字超出範圍'; end if;
+    end if;
+    if p ? 'wkc' and (jsonb_typeof(p -> 'wkc') <> 'object' or jsonb_typeof(p -> 'wkc' -> 'rot') is distinct from 'array' or jsonb_array_length(p -> 'wkc' -> 'rot') not between 1 and 20
+        or exists (select 1 from jsonb_array_elements(p -> 'wkc' -> 'rot') q(v) where jsonb_typeof(q.v) <> 'string')) then return 'wkc.rot 要有 1～20 個副本代號'; end if;
+    if p ? 'gate' and jsonb_typeof(p -> 'gate') <> 'boolean' then return 'gate 要寫 true／false'; end if;
     return null;
 end $$;
 create or replace function public._act_cfg() returns jsonb
@@ -17776,12 +17792,62 @@ begin
     return tot;
 end $$;
 
--- 這一週已達成、還沒發的階段：{ t: [點數, …], n: 鑽石合計 }
+-- 有效參與（只看伺服器記的這一場與裁過的時間；設定見上面的 eff）。r.prog 的 a＝有操作的 10 秒格數、e＝結束方式（run_settle 寫入；斷線補領的場次沒有 e）
+create or replace function public._act_eff(p_r public.runs, p_t numeric, p_c jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+    select coalesce(p_t, 0) >= coalesce((p_c -> 'eff' ->> 't')::numeric, 0)
+       and p_r.elites + p_r.kings + p_r.lords >= coalesce((p_c -> 'eff' ->> 'el')::numeric, 0)
+       and coalesce(case when jsonb_typeof(p_r.prog -> 'a') = 'number' then (p_r.prog ->> 'a')::numeric end, 0) * 10 >= coalesce((p_c -> 'eff' ->> 'a')::numeric, 0) * coalesce(p_t, 0)
+       and coalesce(p_r.prog ->> 'e', '') <> 'retreat'
+$$;
+-- 這個人這一週的指定挑戰：{ dg, df 至少的難度 }。p_xdg／p_xdf＝這一場剛拿到的首次通關，要當成還沒通關來看（用打這一場之前的狀態決定目標）
+create or replace function public._act_tgt(p_uid uuid, p_wk date, p_c jsonb, p_xdg text default null, p_xdf integer default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare rot jsonb := p_c -> 'wkc' -> 'rot'; dgs jsonb := public._cfg() -> 'dg'; n integer; w integer; d text; i integer;
+begin
+    if jsonb_typeof(rot) is distinct from 'array' then return null; end if;
+    n := jsonb_array_length(rot); w := (p_wk - date '2027-01-04') / 7; d := rot ->> (((w % n) + n) % n);
+    for i in 1 .. 20 loop -- 還沒解鎖：往前一章找
+        exit when not (dgs -> d ? 'need') or exists (select 1 from public.run_firsts f where f.user_id = p_uid and f.dungeon = dgs -> d ->> 'need' and f.diff = 0 and (f.dungeon, f.diff) is distinct from (p_xdg, p_xdf));
+        d := dgs -> d ->> 'need';
+    end loop;
+    if d is null or not coalesce(dgs ? d, false) then return null; end if;
+    return jsonb_build_object('dg', d, 'df', case when coalesce((p_c -> 'wkc' ->> 'hard')::boolean, false) and coalesce((dgs -> d ->> 'nd')::integer, 1) > 1
+        and exists (select 1 from public.run_firsts f where f.user_id = p_uid and f.dungeon = d and f.diff = 0 and (f.dungeon, f.diff) is distinct from (p_xdg, p_xdf)) then 1 else 0 end);
+end $$;
+-- 副本結算的計點（_run_finish 呼叫；p_t＝裁過的戰鬥秒數、p_new＝這一場是首次通關）。失敗不影響結算
+create or replace function public._act_run(p_r public.runs, p_t numeric, p_won boolean, p_new boolean) returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare cf jsonb; tg jsonb; won boolean := coalesce(p_won, false);
+begin
+    begin
+        cf := public._act_cfg();
+        if cf is null or coalesce(p_r.is_test, false) then return 0; end if;
+        if won then tg := public._act_tgt(p_r.user_id, public._act_wk(), cf, case when p_new then p_r.dungeon end, case when p_new then p_r.diff end); end if;
+        return public._act(p_r.user_id, null, 'run', 'run:' || p_r.id, jsonb_build_object('win', won, 'man', not exists (select 1 from public.hunt_runs h where h.run = p_r.id), 'eff', public._act_eff(p_r, p_t, cf),
+            'wkc', coalesce(won and p_r.dungeon = tg ->> 'dg' and p_r.diff >= (tg ->> 'df')::integer, false), 'dg', p_r.dungeon, 'df', p_r.diff));
+    exception when others then
+        perform public._flag(p_r.user_id, 'act_err', 2, 'run:' || p_r.id, jsonb_build_object('err', left(sqlerrm, 200)));
+        return 0;
+    end;
+end $$;
+-- 領獎門檻（設定 gate）：這一週有沒有簽到以外的參與。副本場次結算 3 天後會搬到 run_arc，兩邊都看
+create or replace function public._act_gate(p_w public.act_week) returns boolean
+language plpgsql stable security definer set search_path = '' as $$ -- plpgsql：run_arc 建在這個檔案的後面
+declare t0 timestamptz := p_w.wk::timestamp at time zone 'Asia/Taipei'; t1 timestamptz := (p_w.wk + 7)::timestamp at time zone 'Asia/Taipei';
+begin
+    return not coalesce((public._act_cfg() ->> 'gate')::boolean, false)
+        or exists (select 1 from jsonb_each_text(p_w.cnt) c where c.key <> 'sign' and c.value::integer > 0)
+        or exists (select 1 from public.runs r where r.user_id = p_w.user_id and r.lords > 0 and not r.is_test and r.settled_at >= t0 and r.settled_at < t1)
+        or exists (select 1 from public.run_arc r where r.user_id = p_w.user_id and r.lords > 0 and r.settled_at >= t0 and r.settled_at < t1);
+end $$;
+
+-- 這一週已達成、還沒發的階段：{ t: [點數, …], n: 鑽石合計 }（沒過領獎門檻＝沒有）
 create or replace function public._act_due(p_w public.act_week) returns jsonb
 language sql stable security definer set search_path = '' as $$
     select jsonb_build_object('t', coalesce(jsonb_agg(e -> 0 order by (e ->> 0)::integer), '[]'::jsonb), 'n', coalesce(sum((e ->> 1)::integer), 0))
       from public.act_weeks k, jsonb_array_elements(k.tiers) e
-     where k.env = p_w.env and k.wk = p_w.wk and (e ->> 0)::integer <= p_w.pts and not (p_w.got || p_w.aut) @> jsonb_build_array(e -> 0)
+     where k.env = p_w.env and k.wk = p_w.wk and (e ->> 0)::integer <= p_w.pts and not (p_w.got || p_w.aut) @> jsonb_build_array(e -> 0) and public._act_gate(p_w)
 $$;
 -- 關帳（呼叫端已經鎖住這一列）：沒領的階段補發一次。發信與關帳在同一個交易，不會漏也不會重複
 create or replace function public._act_close(p_w public.act_week) returns integer
@@ -17831,13 +17897,14 @@ end $$;
 -- 畫面需要的狀態
 create or replace function public._act_view(p_uid uuid, p_env text, p_cf jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare d0 date := public._act_wk(); w public.act_week; ts jsonb;
+declare d0 date := public._act_wk(); w public.act_week; ts jsonb; g boolean := true;
 begin
     select * into w from public.act_week a where a.user_id = p_uid and a.env = p_env and a.wk = d0;
+    if found then g := public._act_gate(w); end if;
     ts := coalesce((select k.tiers from public.act_weeks k where k.env = p_env and k.wk = d0), p_cf -> 'tiers');
-    return jsonb_build_object('on', true, 'env', p_env, 'wk', d0, 'now', public._act_now(), 'end', (d0 + 7)::timestamp at time zone 'Asia/Taipei', 'pts', coalesce(w.pts, 0),
+    return jsonb_build_object('on', true, 'env', p_env, 'wk', d0, 'now', public._act_now(), 'end', (d0 + 7)::timestamp at time zone 'Asia/Taipei', 'pts', coalesce(w.pts, 0), 'gate', g, -- gate：false＝還沒有簽到以外的參與，階段獎勵先不能領
         'tiers', (select jsonb_agg(jsonb_build_array(e -> 0, e -> 1, case when coalesce(w.got || w.aut, '[]'::jsonb) @> jsonb_build_array(e -> 0) then 2 when coalesce(w.pts, 0) >= (e ->> 0)::integer then 1 else 0 end) order by (e ->> 0)::integer) from jsonb_array_elements(ts) e),
-        'tasks', (select coalesce(jsonb_agg(jsonb_build_object('k', e ->> 'k', 't', e ->> 't', 'i', e ->> 'i', 'pt', e -> 'pt', 'cap', e -> 'cap', 'need', coalesce(e -> 'need', '1'::jsonb),
+        'tasks', (select coalesce(jsonb_agg(jsonb_build_object('k', e ->> 'k', 't', e ->> 't', 'i', e ->> 'i', 'pt', e -> 'pt', 'cap', e -> 'cap', 'need', coalesce(e -> 'need', '1'::jsonb), 's', e ->> 's', 'tgt', case when e -> 'if' ? 'wkc' then public._act_tgt(p_uid, d0, p_cf) end,
                 'n', coalesce(w.cnt -> (e ->> 'k'), '0'::jsonb), 'p', coalesce(w.pt -> (e ->> 'k'), '0'::jsonb)) order by o), '[]'::jsonb)
             from jsonb_array_elements(p_cf -> 'tasks') with ordinality q(e, o) where e -> 'on' = 'true'::jsonb),
         'last', (select jsonb_build_object('wk', a.wk, 'pts', a.pts, 'n', (select sum((e ->> 1)::integer) from public.act_weeks k, jsonb_array_elements(k.tiers) e where k.env = a.env and k.wk = a.wk and a.aut @> jsonb_build_array(e -> 0)))
@@ -17959,6 +18026,7 @@ declare cf jsonb := (select g.v from public.game_config g where g.k = 'act');
 begin
     if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
     return jsonb_build_object('ok', true, 'env', p_env, 'wk', public._act_wk(), 'on', cf -> 'on' ->> p_env, 'from', case when jsonb_typeof(cf -> 'from') = 'object' then cf -> 'from' ->> p_env else cf ->> 'from' end, 'bad', public._act_bad(cf),
+        'eff', cf -> 'eff', 'gate', coalesce(cf -> 'gate', 'false'::jsonb), 'tgt', cf -> 'wkc' -> 'rot' ->> ((((public._act_wk() - date '2027-01-04') / 7 % greatest(jsonb_array_length(cf -> 'wkc' -> 'rot'), 1)) + greatest(jsonb_array_length(cf -> 'wkc' -> 'rot'), 1)) % greatest(jsonb_array_length(cf -> 'wkc' -> 'rot'), 1)),
         'tasks', (select coalesce(jsonb_agg(jsonb_build_object('k', e ->> 'k', 't', e ->> 't', 'on', e -> 'on', 'pt', e -> 'pt', 'cap', e -> 'cap') order by o), '[]'::jsonb) from jsonb_array_elements(cf -> 'tasks') with ordinality q(e, o)),
         'open', (select count(*) from public.act_week a where a.env = p_env and a.closed_at is null and a.wk < public._act_wk()),
         'weeks', coalesce((select jsonb_agg(z.j order by z.wk desc) from (
@@ -17987,7 +18055,7 @@ begin
 end $$;
 
 revoke execute on function public._act_now(), public._act_wk(timestamptz), public._act_bad(jsonb), public._act_cfg(), public._act_cfg_trg(), public._act_open(jsonb, text, text, date), public._act_if(jsonb, jsonb),
-    public._act_row(uuid, text, date, jsonb), public._act(uuid, text, text, text, jsonb, integer), public._act_due(public.act_week), public._act_close(public.act_week), public._act_hold(text), public._act_tick(integer),
+    public._act_row(uuid, text, date, jsonb), public._act(uuid, text, text, text, jsonb, integer), public._act_due(public.act_week), public._act_eff(public.runs, numeric, jsonb), public._act_tgt(uuid, date, jsonb, text, integer), public._act_run(public.runs, numeric, boolean, boolean), public._act_gate(public.act_week), public._act_close(public.act_week), public._act_hold(text), public._act_tick(integer),
     public._act_view(uuid, text, jsonb), public._act_raid_trg(), public._act_wb_trg(), public.act_sync(), public.act_claim(integer), public.gm_act(text, integer), public.gm_act_user(uuid, text) from public, anon, authenticated;
 grant execute on function public.act_sync(), public.act_claim(integer), public.gm_act(text, integer), public.gm_act_user(uuid, text) to authenticated;
 do $$
@@ -18000,19 +18068,30 @@ end $$;
 -- @p0-act-end
 
 -- @p0-vwheel-begin
--- ───────────────────────── 村莊小瑪莉（P0-20C：技術準備） ─────────────────────────
--- 已裁定：每次 10,000 金幣、不限次數、鑽石獎金沒有上限、單次鑽石期望值固定 4。獎池還沒裁定：pool = null 就是不開放（on 開了也一樣）。
+-- ───────────────────────── 村莊小瑪莉（P0-20C） ─────────────────────────
+-- 創辦人 2026-12-29 定案：每次 10,000 金幣、不限次數、鑽石獎金沒有上限；獎池 9 種獎項與機率見下面的 pool（合計剛好 100%，單次鑽石期望值剛好 4）。pool = null 就是不開放（on 開了也一樣）。
+--   裝備獎項＝第一～第四章一般副本會掉的那個品質的裝備，不分職業，每一件機率相同；可以交易；不含特殊挑戰專屬裝備。
 -- game_config 'vwheel'：
 --   on     各站開放對象 { prod, beta }：off｜tester｜all；漏填＝不開放
 --   cost   每次的金幣　ns 一次可以轉幾下
---   pool   獎池 [{ k: 'dia'｜'gold'｜'none'｜道具代號, n: 數量, p: 機率（小數，例如 0.05） }, …]，順序＝畫面上的格子順序
+--   pool   獎池 [{ k: 'dia'｜'gold'｜'none'｜'gear'｜道具代號, n: 數量, p: 機率（小數，例如 0.05）, q: 裝備品質（k = 'gear' 才有：2 藍 3 紫 4 紅） }, …]
+--   dg     裝備獎項從哪些副本的掉落池抽（精英、一般王、終局王的聯集）　x 排除的裝備代號（之後有特殊挑戰專屬裝備混進這些副本時填在這裡）
 --   alert  偏差警示 { min 至少轉過幾次才判斷, z 幾個標準差 }　keep 逐次紀錄保留天數
 -- 保證：
 --   * 存設定時就檢查：機率合計剛好等於 1、單次鑽石期望值剛好等於 4、道具存在；不符就存不進去。每次轉動前再檢查一次（例如道具後來被移除），不符就當作沒開放。
 --   * 扣金幣、抽獎、發獎、逐次紀錄在同一個交易：要嘛全部成立，要嘛全部沒發生。一次轉 10 下也是同一個交易。
 --   * 同一個請求代號（p_key）只會轉一次：重送得到原本的結果，不會再扣款或再給獎。
 --   * 背包放不下的道具照既有規則寄到信箱（48 小時）；鑽石與金幣直接進存檔。Beta 只用測試錢包，道具只顯示、不發放。
-insert into public.game_config (k, v) values ('vwheel', '{ "on": { "prod": "off", "beta": "tester" }, "cost": 10000, "ns": [1, 10], "pool": null, "alert": { "min": 1000, "z": 4.5 }, "keep": 180 }'::jsonb) on conflict (k) do nothing;
+insert into public.game_config (k, v) values ('vwheel', '{ "on": { "prod": "off", "beta": "tester" }, "cost": 10000, "ns": [1, 10],
+  "pool": [
+    { "k": "dia",  "n": 1000, "p": 0.0005 }, { "k": "dia", "n": 200, "p": 0.004 }, { "k": "dia", "n": 50, "p": 0.02 }, { "k": "dia", "n": 20, "p": 0.05 }, { "k": "dia", "n": 10, "p": 0.07 },
+    { "k": "gear", "q": 4, "n": 1, "p": 0.0001 }, { "k": "gear", "q": 3, "n": 1, "p": 0.001 }, { "k": "gear", "q": 2, "n": 1, "p": 0.005 },
+    { "k": "gold", "n": 500, "p": 0.8494 }
+  ],
+  "dg": ["goblin", "crypt", "castle", "forge"], "x": [], "alert": { "min": 1000, "z": 4.5 }, "keep": 180 }'::jsonb) on conflict (k) do nothing;
+-- 擺攤的位置規則：機台（1300, 660）的占地與互動空間不能擺攤
+update public.game_config set v = jsonb_set(v, '{box}', (v -> 'box') || '[[1242,612,1358,744]]'::jsonb)
+ where k = 'stall' and jsonb_typeof(v -> 'box') = 'array' and not (v -> 'box') @> '[[1242,612,1358,744]]'::jsonb;
 
 create table if not exists public.vw_ops ( -- 每一次請求一列；res＝每一下的結果
     id      bigint generated always as identity primary key,
@@ -18045,10 +18124,19 @@ language sql immutable set search_path = '' as $$
         'max', coalesce(max(x.n) filter (where x.k = 'dia'), 0), 'hit', coalesce(sum(x.p) filter (where x.k = 'dia'), 0))
       from (select e ->> 'k' as k, coalesce((e ->> 'n')::numeric, 0) as n, (e ->> 'p')::numeric as p from jsonb_array_elements(p_pool) e) x
 $$;
--- 設定檢查：回傳問題（null＝正確）
+-- 裝備獎項的抽選名單：p_c = 'vwheel' 設定、p_q 品質、p_l 掉落設定。副本的精英、一般王、終局王掉落池（含 v1.13.0 的 g2）裡這個品質的裝備，去掉 x
+create or replace function public._vw_gear(p_c jsonb, p_q integer, p_l jsonb) returns text[]
+language sql immutable set search_path = '' as $$
+    with g as (select p_l -> 'dg' -> (d.v #>> '{}') as v from jsonb_array_elements(case when jsonb_typeof(p_c -> 'dg') = 'array' then p_c -> 'dg' else '[]'::jsonb end) d(v)),
+    s as (select g.v from g where jsonb_typeof(g.v) = 'object' union all select g.v -> 'g2' from g where jsonb_typeof(g.v -> 'g2') = 'object'),
+    l as (select s.v -> 'king' as v from s union all select s.v -> 'lord' from s union all select m.value from s, jsonb_each(case when jsonb_typeof(s.v -> 'mobs') = 'object' then s.v -> 'mobs' else '{}'::jsonb end) m)
+    select array_agg(distinct x.v ->> 0 order by x.v ->> 0) from l, jsonb_array_elements(case when jsonb_typeof(l.v) = 'array' then l.v else '[]'::jsonb end) x(v)
+     where p_l -> 'items' -> (x.v ->> 0) ? 'sell' and (p_l -> 'items' -> (x.v ->> 0) ->> 'q')::integer = p_q and not coalesce(p_c -> 'x' ? (x.v ->> 0), false)
+$$;
+-- 設定檢查：回傳問題（null＝正確）。掉落設定還沒載入（全新安裝）時不檢查道具是否存在；轉動前（_vw_cfg）一定要有掉落設定
 create or replace function public._vw_bad(p jsonb) returns text
 language plpgsql stable security definer set search_path = '' as $$
-declare x record; e jsonb; th jsonb; its jsonb;
+declare x record; e jsonb; th jsonb; lc jsonb; its jsonb;
 begin
     if jsonb_typeof(p) is distinct from 'object' then return '不是物件'; end if;
     for x in select j.key, j.value from jsonb_each(case when jsonb_typeof(p -> 'on') = 'object' then p -> 'on' else '{}'::jsonb end) j loop
@@ -18059,7 +18147,7 @@ begin
        or exists (select 1 from jsonb_array_elements(p -> 'ns') q(v) where case when jsonb_typeof(q.v) = 'number' then (q.v #>> '{}')::numeric not between 1 and 50 or (q.v #>> '{}')::numeric % 1 <> 0 else true end) then return 'ns 不對'; end if;
     if p -> 'pool' is null or p -> 'pool' = 'null'::jsonb then return null; end if; -- 沒有獎池＝不開放，設定本身沒有問題
     if jsonb_typeof(p -> 'pool') <> 'array' or jsonb_array_length(p -> 'pool') not between 2 and 32 then return '獎池要有 2～32 格'; end if;
-    its := (select g.v -> 'items' from public.game_config g where g.k = 'loot');
+    lc := (select g.v from public.game_config g where g.k = 'loot'); its := lc -> 'items';
     for e in select q.v from jsonb_array_elements(p -> 'pool') q(v) loop
         if jsonb_typeof(e) <> 'object' or coalesce(e ->> 'k', '') = '' then return '獎池的格子不對'; end if;
         if jsonb_typeof(e -> 'p') is distinct from 'number' or (e ->> 'p')::numeric <= 0 or (e ->> 'p')::numeric > 1 then return '機率不對：' || (e ->> 'k'); end if;
@@ -18067,7 +18155,10 @@ begin
             if coalesce(e ->> 'n', '0') <> '0' then return '沒中獎的格子不能有數量'; end if;
         else
             if jsonb_typeof(e -> 'n') is distinct from 'number' or (e ->> 'n')::numeric < 1 or (e ->> 'n')::numeric % 1 <> 0 or (e ->> 'n')::numeric > 100000000 then return '數量不對：' || (e ->> 'k'); end if;
-            if e ->> 'k' not in ('dia', 'gold') and not coalesce(its ? (e ->> 'k'), false) then return '沒有這個道具：' || (e ->> 'k'); end if;
+            if e ->> 'k' = 'gear' then
+                if jsonb_typeof(e -> 'q') is distinct from 'number' or (e ->> 'q')::numeric not in (1, 2, 3, 4, 5) or (e ->> 'n')::numeric <> 1 then return '裝備獎項要寫品質 q（1～5）、數量 1'; end if;
+                if its is not null and public._vw_gear(p, (e ->> 'q')::integer, lc) is null then return '這些副本沒有品質 ' || (e ->> 'q') || ' 的裝備'; end if;
+            elsif e ->> 'k' not in ('dia', 'gold') and its is not null and not its ? (e ->> 'k') then return '沒有這個道具：' || (e ->> 'k'); end if;
         end if;
     end loop;
     th := public._vw_theory(p -> 'pool');
@@ -18087,7 +18178,7 @@ create trigger game_config_vwheel before insert or update on public.game_config 
 -- 可以轉的設定（沒開放、沒有獎池、設定不正確都是 null）
 create or replace function public._vw_cfg(p_env text, p_role text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select g.v from public.game_config g where g.k = 'vwheel' and jsonb_typeof(g.v -> 'pool') = 'array' and public._vw_bad(g.v) is null
+    select g.v from public.game_config g where g.k = 'vwheel' and jsonb_typeof(g.v -> 'pool') = 'array' and public._vw_bad(g.v) is null and exists (select 1 from public.game_config l where l.k = 'loot')
        and case g.v -> 'on' ->> p_env when 'all' then true when 'tester' then p_role in ('tester', 'gm') else false end
 $$;
 
@@ -18104,14 +18195,14 @@ begin
         || case when en = 'beta' then jsonb_build_object('tg', (select t.g from public.soul_tdia t where t.user_id = uid), 'tdia', public._soul_tdia(uid)) else '{}'::jsonb end;
 end $$;
 
--- 轉。回傳 { ok, n, cost, res: [[格子, 代號, 數量], …], dia, gold, items: { 道具: 數量 }, mail, rev, data（正式）| tg／tdia（Beta）, dup }
+-- 轉。回傳 { ok, n, cost, res: [[格子, 代號, 數量], …], dia, gold, items: { 道具: 數量 }, bc 世界廣播編號, mail, rev, data（正式）| tg／tdia（Beta）, dup }。裝備獎項的代號＝抽到的那一件
 --   或 { ok: false, reason: ops | banned | restart | bad | off | stale | gold }
 create or replace function public.vw_spin(p_n integer, p_rev integer, p_key text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid(); p public.profiles; en text; c jsonb; lc jsonb; d jsonb; rv integer; o public.vw_ops; x record;
     cost numeric; bal numeric; r numeric; acc numeric; i integer; j integer; e jsonb; res jsonb := '[]'::jsonb; its jsonb := '{}'::jsonb;
-    dia integer := 0; gld numeric := 0; put jsonb; mi jsonb := '[]'::jsonb; al jsonb := '[]'::jsonb; mid bigint; ec jsonb; th jsonb;
+    dia integer := 0; gld numeric := 0; put jsonb; mi jsonb := '[]'::jsonb; al jsonb := '[]'::jsonb; mid bigint; ec jsonb; th jsonb; gs text[]; gk text; bc bigint; bn jsonb := '[]'::jsonb; gq jsonb := '{}'::jsonb;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     if public._ops_gate('vwheel', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
@@ -18131,7 +18222,7 @@ begin
     if c is null then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
     if not (c -> 'ns') @> to_jsonb(p_n) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     if rv is distinct from p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
-    cost := (c ->> 'cost')::numeric * p_n;
+    cost := (c ->> 'cost')::numeric * p_n; lc := public._cfg();
     if en = 'prod' then bal := public._jnum(d -> 'gold');
     else
         insert into public.soul_tdia (user_id) values (uid) on conflict (user_id) do nothing;
@@ -18143,20 +18234,25 @@ begin
         for e in select q.v from jsonb_array_elements(c -> 'pool') with ordinality q(v, o) order by q.o loop
             acc := acc + (e ->> 'p')::numeric; exit when r < acc; j := j + 1;
         end loop; -- 機率合計剛好是 1、r 小於 1，一定會停在某一格
-        res := res || jsonb_build_array(jsonb_build_array(j, e ->> 'k', coalesce((e ->> 'n')::numeric, 0)));
+        gk := e ->> 'k';
+        if gk = 'gear' then -- 這個品質的每一件機率相同，不看玩家的職業
+            gs := public._vw_gear(c, (e ->> 'q')::integer, lc); gk := gs[1 + floor(random() * array_length(gs, 1))::integer];
+            gq := gq || jsonb_build_object(e ->> 'q', coalesce((gq ->> (e ->> 'q'))::integer, 0) + 1);
+            if (e ->> 'q')::integer >= 3 then bn := bn || jsonb_build_array(jsonb_build_array(i, gk, e -> 'q')); end if;
+        end if;
+        res := res || jsonb_build_array(jsonb_build_array(j, gk, coalesce((e ->> 'n')::numeric, 0)));
         if e ->> 'k' = 'dia' then dia := dia + (e ->> 'n')::integer;
         elsif e ->> 'k' = 'gold' then gld := gld + (e ->> 'n')::numeric;
-        elsif e ->> 'k' <> 'none' then its := its || jsonb_build_object(e ->> 'k', coalesce((its ->> (e ->> 'k'))::integer, 0) + (e ->> 'n')::integer);
+        elsif gk <> 'none' then its := its || jsonb_build_object(gk, coalesce((its ->> gk)::integer, 0) + (e ->> 'n')::integer);
         end if;
     end loop;
     th := public._vw_theory(c -> 'pool');
     if en = 'prod' then
         d := d || jsonb_build_object('gold', bal - cost + gld);
         if dia > 0 then d := d || jsonb_build_object('dia', public._jnum(d -> 'dia') + dia); end if;
-        lc := public._cfg();
         for x in select t.key, t.value::integer as n from jsonb_each_text(its) t order by t.key loop
             put := public._loot_put(d, x.key, x.n, lc, mi); d := put -> 'd'; mi := put -> 'mi';
-            al := al || coalesce((select jsonb_agg(jsonb_build_object('ev', 'drop', 'k', x.key, 'u', u.v, 'ref', jsonb_build_object('vwheel', p_key))) from jsonb_array_elements((put -> 'us') || (put -> 'mu')) u(v)), '[]'::jsonb);
+            al := al || coalesce((select jsonb_agg(jsonb_build_object('ev', 'wheel', 'k', x.key, 'u', u.v, 'ref', jsonb_build_object('vwheel', p_key))) from jsonb_array_elements((put -> 'us') || (put -> 'mu')) u(v)), '[]'::jsonb);
         end loop;
         if its <> '{}'::jsonb then d := d || jsonb_build_object('bagNew', true); end if;
         if jsonb_array_length(mi) > 0 then
@@ -18169,16 +18265,21 @@ begin
         perform public._dia_ref(null);
         rv := rv + 1;
         perform public._alog(uid, al);
+        for e in select q.v from jsonb_array_elements(bn) q(v) loop -- 紫色以上：世界廣播（和其他取得裝備的規則相同）
+            bc := coalesce(public._bc_add(uid, 'wheel', 'vw:' || uid || ':' || p_key || ':' || (e ->> 0), jsonb_build_object('k', e ->> 1, 'q', e -> 2, 'src', 'vwheel')), bc);
+        end loop;
     else
         update public.soul_tdia t set g = t.g - cost + gld, n = t.n + dia where t.user_id = uid;
     end if;
     insert into public.vw_ops (user_id, key, env, role, n, cost, res, dia, gold, items, var, pool, mail_id)
         values (uid, p_key, en, p.role, p_n, cost, res, dia, gld, its, (th ->> 'var')::numeric, md5((c -> 'pool')::text), mid);
     ec := jsonb_build_object('vwheel_n', p_n);
-    if en = 'prod' then ec := ec || jsonb_build_object('gold_out:vwheel', cost, 'gold_in:vwheel', gld, 'dia_in:vwheel', dia) || coalesce((select jsonb_object_agg('vwheel_out:' || t.key, t.value::integer) from jsonb_each_text(its) t), '{}'::jsonb);
+    if en = 'prod' then ec := ec || jsonb_build_object('gold_out:vwheel', cost, 'gold_in:vwheel', gld, 'dia_in:vwheel', dia)
+        || coalesce((select jsonb_object_agg('vwheel_gear:q' || t.key, t.value::integer) from jsonb_each_text(gq) t), '{}'::jsonb)
+        || coalesce((select jsonb_object_agg('vwheel_out:' || t.key, t.value::integer) from jsonb_each_text(its) t where lc -> 'stack' ? t.key), '{}'::jsonb); -- 裝備只記品質合計（逐件在 asset_log），可以堆疊的道具逐項記
     else ec := ec || jsonb_build_object('tgold_out:vwheel', cost, 'tgold_in:vwheel', gld, 'tdia_in:vwheel', dia); end if;
     perform public._econ(uid, ec);
-    return jsonb_build_object('ok', true, 'n', p_n, 'cost', cost, 'res', res, 'dia', dia, 'gold', gld, 'items', its, 'mail', mid, 'rev', rv, 'data', case when en = 'prod' then d end)
+    return jsonb_build_object('ok', true, 'n', p_n, 'cost', cost, 'res', res, 'dia', dia, 'gold', gld, 'items', its, 'bc', bc, 'mail', mid, 'rev', rv, 'data', case when en = 'prod' then d end)
         || case when en = 'beta' then jsonb_build_object('tg', (select t.g from public.soul_tdia t where t.user_id = uid), 'tdia', public._soul_tdia(uid)) else '{}'::jsonb end;
 end $$;
 
@@ -18218,12 +18319,13 @@ begin
         'sum', public._vw_stat(p_env, f, now() + interval '1 second'),
         'days', (select coalesce(jsonb_agg(public._vw_stat(p_env, g.d::timestamp at time zone 'Asia/Taipei', (g.d + interval '1 day')::timestamp at time zone 'Asia/Taipei') || jsonb_build_object('day', g.d::date) order by g.d desc), '[]'::jsonb)
             from generate_series(public._today()::date - nd + 1, public._today()::date, interval '1 day') g(d)),
-        'cells', case when jsonb_typeof(c -> 'pool') = 'array' then (select jsonb_agg(jsonb_build_object('k', q.v -> 'k', 'n', q.v -> 'n', 'p', q.v -> 'p', 'hit', coalesce(y.c, 0)) order by q.o)
+        'gears', (select coalesce(jsonb_object_agg(e.v ->> 'q', array_length(public._vw_gear(c, (e.v ->> 'q')::integer, l.v), 1)), '{}'::jsonb) from public.game_config l, jsonb_array_elements(case when jsonb_typeof(c -> 'pool') = 'array' then c -> 'pool' else '[]'::jsonb end) e(v) where l.k = 'loot' and e.v ->> 'k' = 'gear'),
+        'cells', case when jsonb_typeof(c -> 'pool') = 'array' then (select jsonb_agg(jsonb_build_object('k', q.v -> 'k', 'q', q.v -> 'q', 'n', q.v -> 'n', 'p', q.v -> 'p', 'hit', coalesce(y.c, 0)) order by q.o)
             from jsonb_array_elements(c -> 'pool') with ordinality q(v, o) left join (select (t.v ->> 0)::integer as i, count(*) as c from public.vw_ops v, jsonb_array_elements(v.res) t(v) where v.env = p_env and v.at >= f and v.pool = h group by 1) y on y.i = q.o - 1) end,
         'top', (select coalesce(jsonb_agg(to_jsonb(z) order by z.dia desc), '[]'::jsonb) from (select v.user_id, max(p.name) as name, sum(v.n) as n, sum(v.cost) as cost, sum(v.dia) as dia from public.vw_ops v join public.profiles p on p.id = v.user_id
             where v.env = p_env and v.at >= f group by v.user_id order by sum(v.dia) desc limit 20) z));
 end $$;
-revoke execute on function public._vw_ev(), public._vw_theory(jsonb), public._vw_bad(jsonb), public._vw_cfg_trg(), public._vw_cfg(text, text), public.vw_state(), public.vw_spin(integer, integer, text), public._vw_stat(text, timestamptz, timestamptz),
+revoke execute on function public._vw_ev(), public._vw_theory(jsonb), public._vw_gear(jsonb, integer, jsonb), public._vw_bad(jsonb), public._vw_cfg_trg(), public._vw_cfg(text, text), public.vw_state(), public.vw_spin(integer, integer, text), public._vw_stat(text, timestamptz, timestamptz),
     public._vw_watch(), public.gm_vwheel(text, integer) from public, anon, authenticated;
 grant execute on function public.vw_state(), public.vw_spin(integer, integer, text), public.gm_vwheel(text, integer) to authenticated;
 do $$
