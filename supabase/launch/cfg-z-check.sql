@@ -3,7 +3,7 @@ begin transaction read only;
 with c as (select k, v from public.game_config), f as (select k, coalesce(v -> 'on' ->> 'prod', v ->> 'on') as o, v from c),
 w(n, k, want, item) as (values
     (1, 'act', 'all', '每週活躍任務（P0-20C）'), (2, 'vwheel', 'all', '村莊小瑪莉（P0-11）'), (3, 'trade', 'all', '即時交易與贈送（P0-12）'), (4, 'stall', 'all', '鑽石擺攤（P0-13）'),
-    (5, 'hunt', 'all', '自動狩獵（P0-10）'), (6, 'potdrop', 'off', '怪物不掉藥水（P0-02）'), (7, 'wb', 'off', '世界 BOSS 延後（P0-20A）'), (8, 'pvp', 'off', '舊競技場下架（P0-20B）'), (9, 'xmas', 'off', '聖誕活動結束'), (10, 'fin', 'off', '封測最終夜結束'),
+    (5, 'hunt', 'all', '自動狩獵（P0-10）'), (6, 'potdrop', 'off', '怪物不掉藥水（P0-02）'), (7, 'wb', 'off', '世界 BOSS 延後（P0-20A）'), (8, 'pvp', 'off', '舊競技場下架（P0-20B）'), (9, 'xmas', 'off', '聖誕活動結束'), (10, 'fin', 'all', '冒險紀念碑保留（刪檔後仍看得到自己的封測紀錄；不可以關）'),
     (11, 'cbtrw', 'all', '封測獎勵（P0-18）'), (12, 'nbpack', 'all', '新手禮包（P1-07B）'), (13, 'raid', 'all', '四人團本'), (14, 'seat', 'all', '單一操作權（P0-16）'),
     (15, 'awk', 'all', '強化覺醒'), (16, 'bless', 'all', '祝福強化'), (17, 'tf', 'all', '招魂'), (18, 'gearlock', 'all', '裝備鎖定'), (19, 'revive', 'all', '副本復活'), (20, 'friend', 'all', '戰友'), (21, 'voice', 'all', '語音'), (22, 'titles', 'all', '稱號'), (23, 'dye', 'all', '染色'), (24, 'quest', 'all', '新手任務')),
 x as (
@@ -19,6 +19,7 @@ x as (
     union all select 48, '活躍任務從星期一起算', extract(isodow from (v -> 'from' ->> 'prod')::date) = 1, v -> 'from' ->> 'prod', '星期一' from c where k = 'act'
     union all select 49, '新手禮包紅色藥水共 500 瓶', (select sum((g ->> 1)::integer) from jsonb_each(v -> 'st') s, jsonb_array_elements(s.value -> 'give') g where g ->> 0 = 'pot_r') = 500, (select sum((g ->> 1)::integer)::text from jsonb_each(v -> 'st') s, jsonb_array_elements(s.value -> 'give') g where g ->> 0 = 'pot_r'), '500' from c where k = 'nbpack'
     union all select 50, '已經重置（世代 2 以上）', public._epoch(false) >= 2, public._epoch(false)::text, '2'
+    union all select 52, '封測紀錄已凍結（重置後不會被重算）', coalesce(v -> 'frz' ->> 'prod', '') <> '' and exists (select 1 from public.cbt_rec r where r.env = 'prod' and r.final), v -> 'frz' ->> 'prod', '凍結時間' from c where k = 'fin'
     union all select 51, '沒有被暫停的功能', coalesce(v -> 'prod' -> 'pause', '[]'::jsonb) = '[]'::jsonb, v -> 'prod' ->> 'pause', '[]' from c where k = 'ops'
 )
 select n, item, ok, now, want from x order by coalesce(ok, false), n;
