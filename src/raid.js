@@ -904,7 +904,7 @@ window.OLRaid = function (E) {
             const mk = v[3], s = v[4]
             E.tone(880, 0.12, 'square', 0.06); E.tone(1175, 0.2, 'square', 0.06, 0, 0.12)
             if (mk === 'stk') tip(`集合分攤！全隊站進${s === B.me ? '你腳下' : '「' + nameOf(s) + '」身上'}的藍圈`, 4.5)
-            else if (mk === 'chain') tip(s === B.me ? '你被鎖鏈束縛了！等隊友靠近解開' : S.m && S.m.st ? `「${nameOf(s)}」被鎖鏈束縛！一人替他解開、另一人站住鎖樁` : `「${nameOf(s)}」被鎖鏈束縛！靠近替他解開`, 5)
+            else if (mk === 'chain') tip(s === B.me ? '你被鎖鏈束縛了！等隊友靠近解開' : S.m && S.m.st ? `「${nameOf(s)}」被束縛！一人解鎖、一人站鎖樁` : `「${nameOf(s)}」被鎖鏈束縛！靠近替他解開`, 5)
             else if (mk === 'spread') tip('分散！和隊友拉開距離（紫圈不要重疊）', 4.2)
             else if (mk === 'rune') tip('王之咆哮！每人各站一塊符文石，同時站滿才能打斷', 6)
             else if (B.D.kit) LK.mtip(mk)
