@@ -203,7 +203,7 @@ window.OLRaid = function (E) {
         return '<div class="rtabs">' + L.map((k) => `<button class="rtab${k === R.boss ? ' on' : ''}" data-a="boss" data-b="${k}" data-keep="1">${BOSSES[k].chap ? '<small>' + BOSSES[k].chap + '</small>' : ''}${BOSSES[k].name}${st.unl && st.unl[k] === false ? ' 🔒' : ''}</button>`).join('') + '</div>'
     }
     function heroHtml(D, lock, sm, st) {
-        const tags = D.tag.split('・').map((t) => `<i>${t}</i>`).join('')
+        const tags = D.tag.split('・').map((t) => `<i>${t}</i>`).join('') + (D.rec ? `<i class="rec">建議 ${D.rec[0]}</i>` : '')
         return `<div class="rhero${D.kit ? ' k-' + D.kit : ''}${lock ? ' lock' : ''}${sm ? ' sm' : ''}"><canvas id="raidHeroC"></canvas><div class="rht"><b>${D.name}</b><span>${D.title}</span></div><div class="rhc">${tags}</div>`
             + `<button class="rinfo" data-a="info" data-keep="1" title="討伐規則">?</button>${lock ? '<div class="rhl">🔒</div>' : ''}</div>`
     }
@@ -211,7 +211,7 @@ window.OLRaid = function (E) {
         const w = st && st.week, beta = st && st.env === 'beta'
         return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.concat((D.cp && D.cp.tips) || []).map((t) => '<li>' + t + '</li>').join('')}</ul>`
             + `<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～4 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記，以及〈${D.lootName || '哥布林之夜'}〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>`
-            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加（所有團本共用）${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li>${nw(st) ? '<li>次數用完或不使用鑽石追加時，也能照常組隊與參戰（<b>無獎勵挑戰</b>，不扣次數也不扣鑽石）；鑽石追加只在你自己選擇時才扣</li>' : ''}<li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
+            + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加（所有團本共用）${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li>${nw(st) ? '<li>次數用完或不使用鑽石追加時，也能照常組隊與參戰（<b>無獎勵挑戰</b>，不扣次數也不扣鑽石）；鑽石追加只在你自己選擇時才扣</li>' : ''}<li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li>${D.rec ? `<li>建議裝備：${D.rec[1]}（沒達到也能挑戰）</li>` : ''}<li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
             + (beta ? '<div class="hint rbeta">🧪 Beta：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
             + '<button class="btn" data-a="home" data-keep="1">返回</button></div>'
     }
@@ -570,7 +570,7 @@ window.OLRaid = function (E) {
         else if (gt) { st = B.D.kit ? '🔒 不死・' + coreTx(S) : '🔒 王甲・' + coreTx(S); k = 'gt' }
         else if (arm) { st = B.D.kit ? '👻 幽體・把魂燈帶到牠身邊' : '🛡 王甲護體・傷害大減'; k = 'arm' }
         else if (vu) { const a = S.a, left = a && a.k === 'stun' ? Math.max(0, a.dur - a.t) : 0; st = `⚡ 虛弱！全力輸出${left ? '　' + Math.ceil(left) + ' 秒' : ''}`; k = 'vu' }
-        else { st = B.D.kit ? '🏮 現形・傷害減半' : '🛡 堅甲・傷害減半'; k = 'hard' }
+        else { const g = B.D.kit ? S.lg || 0 : 0; st = g > 0 ? '🏮 燈火熾亮・傷害提高' : g < 0 ? '🕯 燈火黯淡・打不太動' : B.D.kit ? '🏮 現形・傷害減半' : '🛡 堅甲・傷害減半'; k = 'hard' }
         const h = k + '|' + st + '|' + Math.ceil(S.hp) + '|' + S.mx
         if (h === B.barH) return; B.barH = h
         const se = $('#bossSt'); se.textContent = st; se.className = k
@@ -835,7 +835,7 @@ window.OLRaid = function (E) {
     function hit(e, dmg, crit, col) {
         const S = B && B.S; if (!S || S.ph === 0 || S.res) return
         const G = E.G; let shown = dmg
-        if (e === B.boss0) { shown = S.gt || S.ot || S.sf ? 0 : Math.max(1, Math.round(dmg * bossK(S.vu, S.arm))); B.dc += dmg; if (S.vu && !S.arm) B.dv += dmg }
+        if (e === B.boss0) { shown = S.gt || S.ot || S.sf ? 0 : Math.max(1, Math.round(dmg * bossK(S.vu, S.arm, B.me))); B.dc += dmg; if (S.vu && !S.arm) B.dv += dmg }
         else if (e.rid) { B.adc[e.rid] = (B.adc[e.rid] || 0) + dmg; e.hurt = 0.14 }
         G.dmgDealt += shown
         if (e === B.boss0 && !shown) { // 打不動的時候寫原因，不跳數字；同樣的字 0.35 秒一個，不洗版
@@ -1442,12 +1442,15 @@ window.OLRaid = function (E) {
             }
             else if (k === 'bl') { const b = brPos(v[3]); E.sprFx('holy', b[0], b[1] - 60, 0.7, { s: 0.9 }); E.tone(784, 0.15, 'triangle', 0.08); E.tone(1175, 0.3, 'triangle', 0.08, 0, 0.1); if (v[5] < 4) tip(`魂燈點亮 ${v[5]} / 4——留人守在亮著的祭壇旁，燈才不會熄`, 3.5) }
             else if (k === 'lamp') { E.sprFx('holy', S.x, S.y, 1, { s: 2 }); E.sprFx('shock', S.x, S.y - 40, 0.8, { s: 2.6 }); G.shake = Math.max(G.shake, 18); E.tone(523, 0.2, 'triangle', 0.1); E.tone(784, 0.2, 'triangle', 0.1, 0, 0.15); E.tone(1047, 0.5, 'triangle', 0.1, 0, 0.3); tip('四盞魂燈同時亮起——死神被光灼傷，全力輸出！', 5) }
+            else if (k === 'lg') { const g = v[3], l = lampXY(S); if (g > 0) { E.sprFx('holy', l[0], l[1] - 40, 0.6, { s: 0.9 }); E.tone(988, 0.3, 'triangle', 0.06, 200) } else if (g < 0) E.tone(196, 0.5, 'triangle', 0.07, -60) }
+            else if (k === 'sl') { const s = v[3], q = S.sl && S.sl[s]; if (q) E.sprFx('lsoul', q[0], q[1] - 20, 0.5, { s: 1 }); if (s === B.me) { E.tone(660, 0.5, 'sine', 0.08, -300); B.slMe = B.t } }
+            else if (k === 'slx') { const s = v[3], o = at(s); E.sprFx('holy', o.x, o.y - 20, 0.5, { s: 0.6 }); E.tone(880, 0.25, 'triangle', 0.06, 220); if (s === B.me && v[4] !== s) tip(`「${nameOf(v[4])}」替你找回了魂魄`, 2) }
             else if (k === 'fw') { E.tone(130, 0.9, 'sine', 0.1, -30); E.tone(98, 1.2, 'sine', 0.08, -20, 0.2); tip('冥河上漲！離開變暗的那一角——點亮那裡的魂燈可以鎮住它', 4) }
             else if (k === 'hkp') E.tone(82, 0.8, 'square', 0.05, -10)
             else if (k === 'hkx') { E.sprFx('lrise', v[3], v[4], 0.8, { s: 1.6 }); E.sfx('monster-death', 0.8, 0) }
         }
         function apply(dt) { // 每一幀：自己身上的持續效果、黑暗的濃度
-            const S = B.S, p = E.G.p
+            const S = B.S, p = E.G.p, D = B.D
             const want = S.res || S.ph < 2 ? 0 : S.m && S.m.k === 'night' ? 0.74 : S.ph === 3 ? 0.56 : 0.5
             B.lkA = (B.lkA || 0) + (want - (B.lkA || 0)) * Math.min(1, dt * 1.6)
             if (B.lkFlash > 0) B.lkFlash = Math.max(0, B.lkFlash - dt * 1.4)
@@ -1455,16 +1458,21 @@ window.OLRaid = function (E) {
             if (S.L[0] === B.me) { B.lkBT = (B.lkBT || 0) + dt; if (B.lkBT >= 1) { B.lkBT = 0; trueHit(0.01) } } // 魂火灼身
             let wet = false; for (const f of S.fl) if (S.t >= f[1] && qOf(p.x, p.y) === f[0]) wet = true
             if (wet) { B.lkWT = (B.lkWT || 0) + dt; if (B.lkWT >= 0.5) { B.lkWT = 0; trueHit(0.05) } } else B.lkWT = 0.25
+            const wd = S.ph === 3 && D.cp && D.cp.ward // 守燈的收穫：站在亮著的祭壇旁慢慢回復
+            if (wd && !S.vu && [0, 1, 2, 3].some((i) => { if (!(S.br[i] > S.t)) return false; const b = brPos(i); return ed(p.x, p.y, b[0], b[1]) < D.BR })) { B.lkHT = (B.lkHT || 0) + dt; if (B.lkHT >= 1) { B.lkHT = 0; if (p.hp < p.maxHp) heal(wd.heal) } } else B.lkHT = 0
         }
+        const lost = (S) => (S.sl && !S.res ? Object.keys(S.sl).map(Number).filter((s) => pos(s).on && !pos(s).down) : []) // 魂魄還在外面的人
         function hint(S) {
-            const m = S.m
+            const m = S.m, L = m ? [] : lost(S) // 機制進行中先顯示機制
+            if (L.indexOf(B.me) >= 0) return tip('你的魂魄飄走了——去碰它，傷害才會恢復', 1.2)
+            if (L.length) return tip(`「${nameOf(L[0])}」離魂了——幫忙撿回魂魄`, 1.2)
             if (m) { const me = m.mk ? m.mk[B.me] : 0; return tip(m.k === 'orb' ? '攔下遊魂：燈光淨化，或用身體擋下' : m.k === 'scale' ? (me === 1 ? '你是「明」：站進燈光裡' : me === 2 ? '你是「暗」：離開所有燈光' : '魂秤：明進光、暗離光') : '永夜降臨：躲進光裡', 1.2) }
             if (S.L[0] < 0) return tip((S.Lc[B.me] || 0) > S.t ? '魂火還在灼燒你——讓隊友去提燈' : '魂燈在地上——靠近把它撿起來', 1.2)
             if (S.arm) return tip(S.L[0] === B.me ? '把魂燈帶到巫妖王身邊' : '巫妖王在燈光外是幽體——跟著魂燈打', 1.2)
             if (S.bw) return tip(`最後一盞魂燈：還要 ${S.bw} 位隊友站到亮著的祭壇旁守燈`, 1.2)
             if (S.ph === 3 && !S.ok) tip(`提燈點亮祭壇的魂燈（${S.br.filter((u) => u > S.t).length} / 4）、隊友守住亮著的祭壇；四盞同時亮著才能重創死神`, 1.2)
         }
-        const tag = (S, s) => (S.L[0] === s ? '提燈' : S.m && S.m.k === 'scale' && S.m.mk[s] ? (S.m.mk[s] === 1 ? '明' : '暗') : '')
+        const tag = (S, s) => (S.sl && S.sl[s] ? '離魂' : S.L[0] === s ? '提燈' : S.m && S.m.k === 'scale' && S.m.mk[s] ? (S.m.mk[s] === 1 ? '明' : '暗') : '')
 
         // ── 繪製
         function sector(c, i, r) { const a0 = i * Math.PI / 2; c.save(); c.scale(1, 0.7); c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r, a0, a0 + Math.PI / 2); c.closePath(); c.restore() }
@@ -1489,8 +1497,8 @@ window.OLRaid = function (E) {
             } else {
                 // 魂燈的光
                 const l = lampXY(S), r = lr(S), fl = 0.5 + 0.5 * Math.sin(t * 6)
-                c.fillStyle = `rgba(110,255,215,${0.07 + 0.03 * fl})`; ell(c, l[0], l[1], r); c.fill()
-                c.strokeStyle = `rgba(150,255,225,${S.L[0] >= 0 ? 0.6 : 0.35})`; c.lineWidth = 2.5; c.setLineDash([12, 9]); c.lineDashOffset = t * 18; c.stroke(); c.setLineDash([])
+                const g = S.L[0] >= 0 ? S.lg || 0 : 0; c.fillStyle = g > 0 ? `rgba(255,232,140,${0.12 + 0.04 * fl})` : `rgba(110,255,215,${(g < 0 ? 0.03 : 0.07) + 0.03 * fl})`; ell(c, l[0], l[1], r); c.fill() // 熾亮＝金色、黯淡＝又小又暗
+                c.strokeStyle = g > 0 ? 'rgba(255,226,130,0.8)' : `rgba(150,255,225,${S.L[0] >= 0 ? (g < 0 ? 0.4 : 0.6) : 0.35})`; c.lineWidth = 2.5; c.setLineDash([12, 9]); c.lineDashOffset = t * 18; c.stroke(); c.setLineDash([])
                 if (S.ph === 3) for (let i = 0; i < 4; i++) if (S.br[i] > S.t) { const b = brPos(i), left = clamp((S.br[i] - S.t) / D.brLife[clamp(nOn(), 1, 4)], 0, 1); c.fillStyle = `rgba(110,255,215,${0.08 + 0.03 * fl})`; ell(c, b[0], b[1], D.BR); c.fill(); c.strokeStyle = 'rgba(150,255,225,0.3)'; c.lineWidth = 2; c.stroke()
                     if (!S.vu) { c.strokeStyle = left < 0.35 ? `rgba(255,170,90,${0.7 + 0.3 * Math.sin(t * 12)})` : 'rgba(170,255,230,0.9)'; c.lineWidth = 4; c.beginPath(); c.ellipse(b[0], b[1], D.BR, D.BR * 0.7, 0, -Math.PI / 2, -Math.PI / 2 + TAU * left); c.stroke() } } // 外圈＝剩餘時間（有人守著就不會減少；快熄時變橘色閃爍）
             }
@@ -1509,6 +1517,10 @@ window.OLRaid = function (E) {
                     c.fillStyle = `rgba(${col},0.2)`; ell(c, q.x, q.y, 34); c.fill(); c.strokeStyle = `rgba(${col},0.95)`; c.lineWidth = 3; c.stroke()
                     c.lineWidth = 3; c.beginPath(); c.ellipse(q.x, q.y, 41, 29, 0, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)); c.stroke() }
             }
+            // 離魂：飄走的魂魄（碰到就回來；外圈＝剩餘時間，自己的是金色）
+            { const sc = D.cp && D.cp.soul; if (sc) for (const s of lost(S)) { const q = S.sl[s], me = s === B.me, col = me ? '255,215,110' : '200,150,255', k = clamp((q[2] - S.t) / sc.dur, 0, 1)
+                c.fillStyle = `rgba(${col},0.16)`; ell(c, q[0], q[1], sc.r); c.fill(); c.strokeStyle = `rgba(${col},${0.65 + 0.3 * Math.sin(t * 7)})`; c.lineWidth = me ? 4 : 3; c.beginPath(); c.ellipse(q[0], q[1], sc.r, sc.r * 0.7, 0, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke()
+                if (me && !E.G.p.dead) { const p0 = E.G.p; c.strokeStyle = 'rgba(255,225,140,0.45)'; c.lineWidth = 2; c.setLineDash([6, 8]); c.lineDashOffset = -t * 30; c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(q[0], q[1]); c.stroke(); c.setLineDash([]) } } }
             // 地上的魂燈：可以撿的範圍
             if (S.L[0] < 0) { const cd = (S.Lc[B.me] || 0) > S.t; c.strokeStyle = cd ? 'rgba(160,160,170,0.6)' : `rgba(255,225,130,${0.6 + 0.3 * Math.sin(t * 7)})`; c.lineWidth = 3; ell(c, S.L[1], S.L[2], 42); c.stroke() }
         }
@@ -1564,6 +1576,7 @@ window.OLRaid = function (E) {
             if (S.ph === 3) for (let i = 0; i < 4; i++) if (S.br[i] > S.t) { const b = brPos(i); hole(b[0], b[1] - 30, B.D.BR, 1) }
             hole(p.x, p.y - 30, 84, 0.55) // 自己身邊留一點亮度：看得到腳下
             if (S.vu) hole(S.x, S.y - 60, 150, 0.8)
+            for (const s of lost(S)) hole(S.sl[s][0], S.sl[s][1] - 24, 70, 0.7)
             const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = true; c.drawImage(dcv, V[0], V[1], V[2], V[3]); c.imageSmoothingEnabled = sm
         }
         function top(c, S, t) {
@@ -1582,9 +1595,10 @@ window.OLRaid = function (E) {
             // 遊魂
             for (const o of S.so) { const bob = Math.sin(t * 4 + o[0]) * 5, x = o[1], y = o[2] - 26 + bob
                 const g = c.createRadialGradient(x, y, 2, x, y, 26); g.addColorStop(0, 'rgba(235,255,250,0.95)'); g.addColorStop(0.35, 'rgba(110,240,215,0.6)'); g.addColorStop(1, 'rgba(60,200,180,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 26, 0, TAU); c.fill() }
+            for (const s of lost(S)) { const q = S.sl[s], me = s === B.me, x = q[0], y = q[1] - 30 + Math.sin(t * 4 + s) * 5, g = c.createRadialGradient(x, y, 2, x, y, 32); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.35, me ? 'rgba(255,215,110,0.7)' : 'rgba(190,130,255,0.65)'); g.addColorStop(1, 'rgba(120,60,220,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 32, 0, TAU); c.fill() }
             // 魂燈的光暈
             const l = lampXY(S), held = S.L[0] >= 0, lx = l[0], ly = held ? l[1] - 84 : l[1] - 22 + Math.sin(t * 3) * 3
-            { const g = c.createRadialGradient(lx, ly, 2, lx, ly, 46); g.addColorStop(0, `rgba(170,255,230,${0.55 + 0.15 * Math.sin(t * 9)})`); g.addColorStop(1, 'rgba(60,220,190,0)'); c.fillStyle = g; c.beginPath(); c.arc(lx, ly, 46, 0, TAU); c.fill() }
+            { const g = c.createRadialGradient(lx, ly, 2, lx, ly, 46); const lv = held ? S.lg || 0 : 0; g.addColorStop(0, lv > 0 ? `rgba(255,236,160,${0.8 + 0.15 * Math.sin(t * 9)})` : `rgba(170,255,230,${(lv < 0 ? 0.25 : 0.55) + 0.15 * Math.sin(t * 9)})`); g.addColorStop(1, lv > 0 ? 'rgba(255,170,60,0)' : 'rgba(60,220,190,0)'); c.fillStyle = g; c.beginPath(); c.arc(lx, ly, 46, 0, TAU); c.fill() }
             c.globalCompositeOperation = 'source-over'
             for (const o of S.so) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(o[1], o[2], 10, 4, 0, 0, TAU); c.fill() }
             const im = E.img('r2_lantern'); if (im && im.width) { const s = held ? 0.5 : 0.62; c.imageSmoothingEnabled = false; c.drawImage(im, lx - 48 * s, ly - 56 * s, 96 * s, 112 * s); c.imageSmoothingEnabled = true }
@@ -1592,6 +1606,7 @@ window.OLRaid = function (E) {
             if (held) { // 魂火灼燒的進度：滿了燈就落地
                 const w = 44, k = clamp(S.L[3], 0, 1), y = ly - 38; c.fillStyle = '#000b'; c.fillRect(lx - w / 2, y, w, 6); c.fillStyle = k > 0.75 ? '#ff7a4a' : '#7fffe0'; c.fillRect(lx - w / 2 + 1, y + 1, (w - 2) * (1 - k), 4)
             } else if (!S.res) { const cd = (S.Lc[B.me] || 0) > S.t, tx = cd ? `灼傷 ${Math.ceil(S.Lc[B.me] - S.t)}` : '魂燈'; c.strokeText(tx, lx, ly - 44); c.fillStyle = cd ? '#b8b8c0' : '#ffe08a'; c.fillText(tx, lx, ly - 44) }
+            for (const s of lost(S)) { const q = S.sl[s], tx = s === B.me ? '你的魂魄' : '隊友的魂魄'; c.strokeText(tx, q[0], q[1] - 68); c.fillStyle = s === B.me ? '#ffe08a' : '#d8b4ff'; c.fillText(tx, q[0], q[1] - 68) }
             const m = S.m
             if (m && m.k === 'scale') { // 魂秤：頭上的「明／暗」
                 c.font = `bold 22px ${E.FONT}`; c.lineWidth = 4
@@ -1602,6 +1617,14 @@ window.OLRaid = function (E) {
         return { ent: (S) => (S && S.fm === 2 ? 'rwraith' : 'rlich'), spr: (S) => (S && S.fm === 2 ? 'rwraith' : 'lich'), props, mtip, ev: evt, apply, hint, tag, ground, list, draw, under, over, top, inLight, brPos, qOf }
     })()
 
+    // 狀態列（src/status.js；團本伺服器沒有這支）：巫妖王的魂燈明暗、離魂、守燈
+    if (window.OL_ST) {
+        const K = () => { const S = B && B.S; return S && B.D.kit && B.D.cp && S.ph > 0 && !S.res && !S.sf && !S.ot ? S : null }
+        window.OL_ST.add({ key: 'raid_soul', kind: 'debuff', name: '離魂', g: '魂', c: '#d0a0ff', pri: 85, desc: '魂魄飄走了，對王的傷害大減。自己或隊友碰到魂魄就會回來，放著不管也會慢慢回來。', read: () => { const S = K(), q = S && S.sl && S.sl[B.me]; return q ? { t: q[2] - S.t, T: B.D.cp.soul.dur } : 0 } })
+        window.OL_ST.add({ key: 'raid_dim', kind: 'debuff', name: '燈火黯淡', g: '黯', c: '#8fa8b0', pri: 70, desc: '機制失敗讓魂燈變暗：照得近、傷害變低。破解下一次機制就會恢復。', read: () => { const S = K(); return !!S && (S.lg || 0) < 0 } })
+        window.OL_ST.add({ key: 'raid_glow', kind: 'buff', name: '燈火熾亮', g: '熾', c: '#ffd96a', pri: 70, desc: '破解機制讓魂燈更亮：照得遠、傷害變高。機制失敗會變暗。', read: () => { const S = K(); return !!S && (S.lg || 0) > 0 } })
+        window.OL_ST.add({ key: 'raid_ward', kind: 'buff', name: '守燈', g: '守', c: '#7fffe0', pri: 60, aura: true, desc: '站在亮著的祭壇旁：持續回復生命，而且燈不會熄。', read: () => { const S = K(), p = E.G && E.G.p; return !!S && S.ph === 3 && !!p && !p.dead && !!B.D.cp.ward && [0, 1, 2, 3].some((i) => { const b = LK.brPos(i); return S.br[i] > S.t && ed(p.x, p.y, b[0], b[1]) < B.D.BR }) } })
+    }
     dom()
     return {
         R, BOSSES, get B() { return B }, show, busy: () => R.open, isOpen, open, close, pre, setup, town, stop, solo, recNode, REC,
