@@ -7,7 +7,7 @@ window.OL_CONFIG = {
     supabaseKey: 'sb_publishable_BKeYA4OggIG3uJbAovr1rQ_Leiq1Siy',
     accountsPublic: true,
     // epoch：這套資料庫的資料世代（game_config.epoch）。七日刪檔封測結束、執行 supabase/reset-season.sql 之後改成新的世代。
-    epoch: 1,
+    epoch: 2,
     // env／lobby／label／beta：見 src/config.js 的說明。公開測試服：自己的大廳頻道 pub1、沒有 /beta/ 開發服。
     env: 'public',
     lobby: 'pub1',

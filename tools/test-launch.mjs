@@ -44,7 +44,7 @@ for (const [k, s] of Object.entries(SIZES)) cases.push(async () => {
     ok(await c.ev(`(() => { const a = document.getElementById('lgLaunch').getBoundingClientRect(); return [...document.querySelectorAll('.lpanel')].every((p) => { const b = p.getBoundingClientRect(); return a.right <= b.left + 1 || a.left >= b.right - 1 || a.bottom <= b.top + 1 || a.top >= b.bottom - 1 }) })()`), `橫幅不蓋住登入面板（${k}）`)
     await c.shot('login-' + k)
     await c.ev("document.getElementById('lgLaunch').click()"); await c.until("!!document.querySelector('.newsft')"); await sleep(300); await c.shot('news-' + k)
-    ok(/12\/31（四）中午 12:00 預計正式開服/.test(await c.ev("document.querySelector('#infoBody details[open]').innerText")), `點橫幅打開公告，第一則是開服公告（${k}）`)
+    ok(/《奧蘭德：倖存者》12\/31（四）中午 12:00 正式開服/.test(await c.ev("document.querySelector('#infoBody details[open]').innerText")), `點橫幅打開公告，第一則是開服公告（${k}）`)
     await c.ev("document.querySelector('.newsft').click()"); const a = await c.until("!!document.getElementById('ann') && document.querySelector('#ann .ahero img').complete"); await sleep(1800); await c.shot('popup-' + k)
     ok(a && /預計正式開服[\s\S]*2026\/12\/31（四）中午 12:00/.test(await c.ev(txt('ann'))), `彈窗內容（${k}）`)
     ok(!c.errs.length, `沒有程式錯誤（${k}）`, c.errs.slice(0, 2)); 
