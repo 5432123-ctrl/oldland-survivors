@@ -1,0 +1,2 @@
+import { execSync, spawnSync } from 'node:child_process'
+for (const [f, a, r] of [['mx-hell', '2 chk,base', '3'], ['mx-low', '0,1 chk', '3']]) { const q = spawnSync('node', ['tools/p1m/run.mjs', 'C:/Users/FANG/AppData/Local/Temp/claude/s/587907873119/scratchpad/m2/' + f + '.jsonl', '10', execSync('node tools/p1m/matrix.mjs ' + a).toString().trim(), r, '54500'], { encoding: 'utf8' }); console.log(f, q.stdout.slice(-200), q.stderr.slice(0, 300)); await new Promise((r) => setTimeout(r, 4000)) }
