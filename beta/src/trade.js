@@ -13,7 +13,7 @@ window.OLTrade = function (E) {
     const WHY = {
         off: '交易還沒有開放。', staff: '營運與測試帳號不能在正式站和玩家交易。', ops: '交易暫停中，請稍後再來。', restart: '伺服器即將重啟，暫時不能交易。', banned: '帳號已被停權。', noname: '先替角色取好名字。',
         gone: '目前無法和這位勇者交易。', self: '不能和自己交易。', blocked: '你封鎖了這位勇者：解除封鎖後才能交易。', nope: '對方目前不接受交易。', busy: '你正在和別人交易。', tbusy: '對方正在和別人交易，等一下再試。', wait: '對方剛拒絕過，過一陣子再試。', slow: '邀請送得太頻繁，請稍等一分鐘。',
-        closed: '這筆交易已經結束了。', noitem: '有東西已經不在背包裡了。', cannot: '這件道具不能交易。', bound: '綁定的裝備不能交易。', locked: '這件裝備已上鎖，先解鎖才能交易。', frozen: '這件裝備正由營運團隊處理中，暫時不能交易。',
+        closed: '這筆交易已經結束了。', noitem: '有東西已經不在背包裡了。', cannot: '這件道具不能交易。', bound: '綁定的裝備不能交易。', mbound: '數量包含綁定的強化材料，請減少數量。', locked: '這件裝備已上鎖，先解鎖才能交易。', frozen: '這件裝備正由營運團隊處理中，暫時不能交易。',
         changed: '裝備的強化等級變了，請重新確認內容。', dia: '鑽石不足。', dmin: '放入的鑽石太少。', many: '放入的裝備太多了。', bad: '操作有誤，請再試一次。', full: '背包放不下，先整理背包再交易。', empty: '雙方都還沒放任何東西。', lock: '要雙方都鎖定內容才能最終確認。',
         moved: '對方換了裝置，請雙方重新確認。', nosave: '讀不到存檔，請稍後再試。', stale: '存檔正在同步，請再按一次。', net: '連線不穩，請再試一次（東西都還在）。', offline: '帳號還沒連上伺服器。', old: '伺服器還在更新，請稍後再試。'
     }
@@ -184,9 +184,9 @@ window.OLTrade = function (E) {
             h = `<div class="trcols"><div class="trc me${t.mk ? ' ok' : ''}"><div class="trh">你給出<em>${st(t.mk, dirty)}</em></div>${box(mine, 'm', ed)}</div><div class="trc${t.yk ? ' ok' : ''}${performance.now() < T.hold && T.warn ? ' chg' : ''}"><div class="trh">${y} 給出<em>${st(t.yk)}</em></div>${box(your, 'y')}</div></div>`
             h += `<div class="trside">${detail(mine, your)}`
             if (ed) {
-                const ks = (c.stk || []).filter((k) => E.stkCan(k, c.stk) && (E.bagCount(k) > 0 || T.d.stk[k]))
-                if (ks.length) h += `<div class="trstk">${ks.map((k) => `<label><i class="ico" style="${E.icoPos(E.ITEMS[k])}" title="${E.ITEMS[k].name}"></i><span>${E.ITEMS[k].name}</span><input class="field" data-tk="${k}" inputmode="numeric" maxlength="5" value="${T.d.stk[k] || ''}" placeholder="0" autocomplete="off"><small>/ ${n0(E.bagCount(k))}</small></label>`).join('')}</div>`
-                h += `<div class="trbag dgrid">${E.save.bag.map((o, i) => E.slot('b' + i, o).replace('class="slot', `class="slot${o && !E.can(o) && !E.stkCan(o.k, c.stk) ? ' noenh' : ''}${o && P.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-tb=')).join('')}</div>`
+                const ks = (c.stk || []).filter((k) => E.stkCan(k, c.stk) && (E.matFree(k) > 0 || T.d.stk[k]))
+                if (ks.length) h += `<div class="trstk">${ks.map((k) => `<label><i class="ico" style="${E.icoPos(E.ITEMS[k])}" title="${E.ITEMS[k].name}"></i><span>${E.ITEMS[k].name}</span><input class="field" data-tk="${k}" inputmode="numeric" maxlength="5" value="${T.d.stk[k] || ''}" placeholder="0" autocomplete="off"><small>/ ${n0(E.matFree(k))}</small></label>`).join('')}</div>`
+                h += `<div class="trbag dgrid">${E.save.bag.map((o, i) => E.slot('b' + i, o).replace('class="slot', `class="slot${o && !E.can(o) && !(E.stkCan(o.k, c.stk) && E.matFree(o.k) > 0) ? ' noenh' : ''}${o && P.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-tb=')).join('')}</div>`
             } else if (both) {
                 const yn = none(your), mn = none(mine)
                 h += `<div class="trrev${yn ? ' gift' : ''}"><div>你給出　${rev(mine, 'm')}</div><div>你得到　${rev(your, 'y')}</div>${yn ? `<p>⚠ ${y} 沒有放任何東西。這是<b>贈送</b>，送出後拿不回來。</p>` : mn ? '<p>這是對方的贈送，確認後就會收下。</p>' : '<p>確認後立刻交換，不能反悔。</p>'}</div>`
@@ -220,7 +220,7 @@ window.OLTrade = function (E) {
         if ((el = q('[data-tr]'))) { if (el.disabled) return; const a = el.dataset.tr; if (a === 'lock') confirm(1); else if (a === 'final') confirm(2); else if (a === 'edit') confirm(0); else if (a === 'end') reset(); else if (a === 'unsel') { T.sel = ''; render() } return }
         if ((el = q('[data-tb]'))) {
             const o = E.save.bag[+el.dataset.tb.slice(1)]; if (!o || !T.t || T.t.mk) return
-            if (E.stkCan(o.k, T.cfg.stk)) { const inp = $('#tradeBody').querySelector(`[data-tk="${o.k}"]`); if (inp) inp.focus(); return }
+            if (E.stkCan(o.k, T.cfg.stk)) { if (!E.matFree(o.k)) { E.tone(240, 0.08, 'square', 0.04, -40); return E.toast(`持有的【${E.instName(o)}】都是綁定的，不能交易。`, true) } const inp = $('#tradeBody').querySelector(`[data-tk="${o.k}"]`); if (inp) inp.focus(); return }
             if (!E.can(o)) { E.tone(240, 0.08, 'square', 0.04, -40); return E.toast(o.lk ? WHY.locked : o.nb ? WHY.bound : WHY.cannot, true) }
             const i = T.d.items.indexOf(o.u)
             if (i >= 0) T.d.items.splice(i, 1); else if (T.d.items.length >= (T.cfg.max || 12)) { return E.toast(`一次最多放 ${T.cfg.max || 12} 件裝備。`, true) } else T.d.items.push(o.u)
@@ -231,7 +231,7 @@ window.OLTrade = function (E) {
     $('#trade').addEventListener('input', (e) => {
         const el = e.target, v = el.value.replace(/[^\d]/g, ''); if (v !== el.value) el.value = v
         if (el.id === 'trDia') { const n = Math.min(+v || 0, Math.floor(+E.save.dia || 0)); T.d.dia = n; if (+v !== n && v) el.value = n || '' }
-        else if (el.dataset.tk) { const k = el.dataset.tk, n = Math.min(+v || 0, E.bagCount(k)); if (n) T.d.stk[k] = n; else delete T.d.stk[k]; if (+v !== n && v) el.value = n || '' } else return
+        else if (el.dataset.tk) { const k = el.dataset.tk, n = Math.min(+v || 0, E.matFree(k)); if (n) T.d.stk[k] = n; else delete T.d.stk[k]; if (+v !== n && v) el.value = n || '' } else return
         edit()
     })
     for (const ev of ['keydown', 'keyup']) $('#trade').addEventListener(ev, (e) => { if (e.target.tagName === 'INPUT') { e.stopPropagation(); if (ev === 'keydown' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape')) e.target.blur() } })
