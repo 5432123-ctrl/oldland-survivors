@@ -1360,7 +1360,7 @@ function waveAt(t) {
 // 每個難度是一份完整的「主題」：怪物名稱、重新上色（tint）、地圖氛圍，加上數值倍率與專屬機制。
 //   n 怪物數量　hp 血量　dmg 攻擊　spd 移動速度　aspd 攻擊速度（弓手射擊間隔、王的重擊蓄力、碰撞傷害的間隔都會縮短）（經驗值不隨難度提高）　gear 裝備掉落率倍率（品質範圍在 src/loot.js 的 qd）　sup 吸收之卷掉落率倍率　cdrop 金幣掉率　cv 一般怪掉的金幣每枚價值（均勻隨機整數 [最小, 最大]，平均 5／10／20 = 普通的 1／2／4 倍；不再乘 coin）
 //   coin 精英／王噴出的金幣與戰地寶箱的金幣倍率（這兩種沒有改）
-//   這裡的 cv、coin 是原始值；實際掉在地上的還要乘副本的撿取金幣倍率 gr（src/loot.js，地獄 70／65／55／50%），見 dropCoin
+//   這裡的 cv、coin 是原始值；實際掉在地上的還要乘副本的撿取金幣倍率 gr（src/loot.js，地獄 35／35／70／70%），見 dropCoin
 //   基準：hp／dmg 以同副本普通為 1 倍的最終倍率（困難 2／1.6、地獄 4／2.5），不是在別的倍率上再乘
 //   elite 一般怪變成精英的機率　rain / rainN 每幾秒落下幾顆隕火　boss 王的重擊冷卻倍率　after 重擊後的餘震數　twin 終局雙王
 //   clear / first 通關獎勵／首次通關獎勵（金幣）
@@ -3707,7 +3707,7 @@ function dropFree(o) {
     return o
 }
 const dropAdd = (o) => G.items.push(dropFree(o))
-// 掉一枚金幣。v 先乘這個副本・難度的撿取倍率（src/loot.js 的 gr：地獄依章節 70／65／55／50%，其他 100%），小數用機率進位，平均值剛好等於倍率。
+// 掉一枚金幣。v 先乘這個副本・難度的撿取倍率（src/loot.js 的 gr：地獄依章節 35／35／70／70%，其他 100%），小數用機率進位，平均值剛好等於倍率。
 // 在掉落時就乘好，所以地上的金幣、撿取數字、這場累計與結算都是同一個數字。單人副本以外（團本）不乘
 function dropCoin(x, y, v, n) {
     const L = !G.raid && G.dg && LCFG.dg[G.dg.id], k = L && L.gr ? LOOT.at(L.gr, G.dfi) : 1
@@ -8395,7 +8395,8 @@ function updateEnemies(dt) {
 // 只套用單人副本；團本（raid.js）、世界 BOSS（wb.js）有自己的節奏。手動與自動狩獵完全相同。
 const BK = {
     on: true, spd: [1, 1.2, 1.5], cast: [1, 1.3, 2], rec: 1.6,
-    q: { gmage: [1, 1.6, 6], lord: [1, 2, 6], knell: [1, 1.6, 6], lich: [1, 3.5, 6], kexec: [1, 2, 6], fking: [1, 2, 6], fhunt: [1, 2.4, 6], fgiant: [1, 2.2, 6] }
+    q: { gmage: [1, 1.6, 6], lord: [1, 2, 6], knell: [1, 1.6, 6], lich: [1, 3.5, 6], kexec: [1, 2, 6], fking: [1, 2, 6], fhunt: [1, 2.4, 6], fgiant: [1, 2.2, 6] },
+    dmg: { goblin: [1, 1, 1.4], crypt: [1, 1, 1.9], castle: [1, 1, 1], forge: [1, 1, 1] } // P1-04F（2026-12-29 裁定）：王的傷害倍率，依副本與難度；血量不變
 }
 // 追身重擊（P1-04D，2026-12-29 裁定：約 8 秒一次、八位王各有自己的招式）：
 //   第一下：範圍比「預警時間內走得到的距離」大 → 用走的離不開，要抓準時機翻滾穿過去（翻滾有 0.3 秒無敵；預警外的光環縮到邊緣＝判定的瞬間）。
@@ -8483,7 +8484,7 @@ function bkChk(e, dt) { // 回傳 true：王正在做這一招的動作，其他
 }
 const bkOn = () => BK.on && !G.raid && !G.wb && !(G.run && (G.run.raid || G.run.wb))
 const bkKey = (e) => (e.lord ? 'lord' : e.d.ai === 'lich' ? 'lich' : e.fk ? 'fking' : e.fg ? 'fgiant' : e.d.mb || '')
-function bkInit(e) { e.bk = bkOn() ? bkKey(e) : ''; if (e.bk) e.spd *= BK.spd[Math.min(G.dfi, 2)] }
+function bkInit(e) { e.bk = bkOn() ? bkKey(e) : ''; if (e.bk) { const i = Math.min(G.dfi, 2); e.spd *= BK.spd[i]; e.dmg *= (BK.dmg[G.dg.id] || [1, 1, 1])[i] } }
 const bkDown = (o, x) => { for (const k in o) if (o[k] > 0) o[k] = Math.max(0, o[k] - x) }
 function bkTick(e, dt) { // 王的 AI 之前呼叫（回傳 true：正在追身重擊，這一格不走原本的 AI）：冷卻多走 dt ×（目標 − 1）、空檔多走 dt ×（q − 1）
     if (bkChk(e, dt)) return true; const i = Math.min(G.dfi, 2), q = BK.q[e.bk][i], c = BK.cast[i]; if (!(q > 1) || e.stun > 0 || e.freeze > 0) return

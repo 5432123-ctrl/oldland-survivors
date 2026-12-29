@@ -27,7 +27,7 @@ begin
     if e -> 'g' is distinct from '[50,100,150,200,250,300,2500,3750,5000,7500,20000,30000,40000,60000,100000]'::jsonb then raise exception '強化費用不是正式開服的數值'; end if;
     if (c -> 'bless' -> 'craft' ->> 'g')::integer is distinct from 1000 then raise exception '祝福強化石製作費不是 1000'; end if;
     foreach dg in array array['goblin', 'crypt', 'castle', 'forge'] loop
-        if (c -> 'dg' -> dg -> 'gr' ->> 2)::numeric is distinct from (case dg when 'goblin' then 0.7 when 'crypt' then 0.65 when 'castle' then 0.55 else 0.5 end) then raise exception '% 地獄撿取金幣倍率不對', dg; end if;
+        if (c -> 'dg' -> dg -> 'gr' ->> 2)::numeric is distinct from (case dg when 'goblin' then 0.35 when 'crypt' then 0.35 when 'castle' then 0.7 else 0.7 end) then raise exception '% 地獄撿取金幣倍率不對', dg; end if;
         if c -> 'dg' -> dg ? 'board' or c -> 'dg' -> dg ? 'spin' then raise exception '% 還有轉盤設定', dg; end if;
     end loop;
 end $$;

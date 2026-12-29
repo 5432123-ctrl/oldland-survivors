@@ -113,9 +113,9 @@ for (const dg in NM) for (const d of [0, 1, 2]) {
     ok(f.sum.clear === C.dg.goblin.clear[0] && f.sum.first === C.dg.goblin.first[0] && f.sum.stones === C.dg.goblin.sc[0] + C.dg.goblin.sf, '通關獎勵與首次通關獎勵不變', f.sum)
 }
 
-// ── 6. 金幣：地獄 70／65／55／50%，上限同一個倍率；通關獎勵不變
+// ── 6. 金幣：地獄 35／35／70／70%，上限同一個倍率；通關獎勵不變
 {
-    const GR = { goblin: .7, crypt: .65, castle: .55, forge: .5 }, CO = { goblin: [8, 16, 32], crypt: [8, 16, 32], castle: [13, 26, 54], forge: [16, 32, 66] }
+    const GR = { goblin: .35, crypt: .35, castle: .7, forge: .7 }, CO = { goblin: [8, 16, 32], crypt: [8, 16, 32], castle: [13, 26, 54], forge: [16, 32, 66] }
     const CL = { goblin: [[100, 200, 400], [300, 600, 1200]], crypt: [[150, 300, 600], [450, 900, 1800]], castle: [[250, 800, 1600], [600, 1200, 2400]], forge: [[300, 1000, 2000], [900, 1800, 3600]] }
     for (const dg in NM) {
         const D = cfg.dg[dg]

@@ -297,7 +297,7 @@ const CFG = {
     items: {}, // 下面自動填：k → { q, w 是否武器, sell 賣價 }；以及有金幣價值／可購買／免費的道具
     dg: {
         goblin: {
-            pre: 'g_', all: [], nd: 3, gr: [1, 1, 0.7], // all：這個副本的全部裝備（下面依 pre 自動填）　nd：難度數　gr：撿取金幣的倍率，依難度（見下面 CFG.dg 的 gr 說明）
+            pre: 'g_', all: [], nd: 3, gr: [1, 1, 0.35], // all：這個副本的全部裝備（下面依 pre 自動填）　nd：難度數　gr：撿取金幣的倍率，依難度（見下面 CFG.dg 的 gr 說明）
             // coin：伺服器結算時「這一場最多撿得到多少金幣」的倍率（上限 = coin × (100 + 2 × 戰鬥秒數)，見 schema.sql _run_finish）。
             //   2026-12-06 起一般怪的金幣每枚 2～8／4～16／8～32（game.js 難度表的 cv），上限倍率改成每枚的最大值（地獄機器人 15 分鐘實測約為上限的 55%）
             coin: [8, 16, 32], clear: [100, 200, 400], first: [300, 600, 1200],
@@ -333,7 +333,7 @@ const CFG = {
                 g_hand5: 1, g_neck5: 1, g_legs5: 1, g_ring5: 1 })
         },
         crypt: {
-            pre: 'c_', all: [], nd: 3, gr: [1, 1, 0.65], need: 'goblin', // need：要先通關（普通）哪個副本才能出征（伺服器 run_start 檢查）
+            pre: 'c_', all: [], nd: 3, gr: [1, 1, 0.35], need: 'goblin', // need：要先通關（普通）哪個副本才能出征（伺服器 run_start 檢查）
             coin: [8, 16, 32], clear: [150, 300, 600], first: [450, 900, 1800],
             sc: [1, 3, 3], sf: 3, se: [0.2, 0.15, 0.06], sb: [0, 0, 0], // v18（v17：sc [2, 3, 4]、se [0.2, 0.3, 0.35]、sb [1, 1, 2]；v16：sc [3, 4, 6]、se [0.3, 0.4, 0.5]、sb [2, 3, 4]）：困難、地獄通關比哥布林多 1 顆（章節微幅加成）
             pl: [[0, 8, 1.5, 0, 0, 0], [0, 0, 5, 0.6, 0, 0], [0, 0, 8, 1.103, 0.18, 0]], // 終局王（見 CFG.pl 的說明；精英與王用全域的表）
@@ -524,7 +524,7 @@ CFG.items.shard = { q: 2 }; CFG.items.bstone = { q: 3 }; CFG.stack.shard = 999; 
 //   墮落之王（終局王）＝紫色二轉武器、九把二轉職業紅武與王冠碎片。紅色武器只從終局王來。
 CFG.kn = { k: GEAR_K, tf: ['gmage', 'knell', 'kfoot', 'kxbow', 'klance', 'kshield', 'kbanner', 'kexec', 'fking'], test: false } // v1.16.0 正式公開
 CFG.dg.castle = {
-    pre: 'k_', all: [], nd: 3, gr: [1, 1, 0.55], need: 'crypt',
+    pre: 'k_', all: [], nd: 3, gr: [1, 1, 0.7], need: 'crypt',
     // 2026-12-22 T-BOSS（創辦人：第三章金幣比前兩章少）：每枚金幣價值 ×1.3～1.35（用戶端 cv）、通關獎勵 250／800／1600、上限倍率跟著提高；
     //   v1.21.0 正式公開（原本 10／20／40、200／400／800）
     coin: [13, 26, 54], clear: [250, 800, 1600], first: [600, 1200, 2400],
@@ -564,7 +564,7 @@ CFG.dg.castle = {
 //   sf1：首殺紀錄與全服廣播（伺服器 _run_finish 寫進 dg_sfirst；只有設定裡有 sf1 的副本才記錄）
 CFG.fn = { k: GEAR_F, tf: ['fraid', 'fwolf', 'fbomb', 'fsham', 'ftroll', 'fhunt', 'fgiant'], dg: 'forge', test: false } // v1.21.0 正式公開
 CFG.dg.forge = {
-    pre: 'f_', all: [], nd: 3, gr: [1, 1, 0.5], need: 'castle', sf1: 1,
+    pre: 'f_', all: [], nd: 3, gr: [1, 1, 0.7], need: 'castle', sf1: 1,
     // 2026-12-22 T-BOSS（越難越多金幣）：約第三章新數值的 1.2 倍（每枚金幣價值、通關、首次通關）
     coin: [16, 32, 66], clear: [300, 1000, 2000], first: [900, 1800, 3600],
     sc: [1, 3, 4], sf: 3, se: [0.2, 0.15, 0.08], sb: [0, 0, 0],
@@ -593,7 +593,7 @@ CFG.dg.forge = {
 // 各副本的魂魄來源：mobs 精英種類 → 卡片、king 一般王、lord 終局王
 // 每個副本的裝備：自己的（pre 開頭）＋白色基礎裝備（w_，所有副本共用）
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.all = Object.keys(GEAR).filter((k) => k.startsWith(D.pre) || k.startsWith('w_')) }
-// 地獄的撿取金幣（正式開服 P0-02，2026-12-28 創辦人裁定）：gr[難度] = 撿取金幣的倍率，地獄依章節 70／65／55／50%，普通與困難不變。
+// 地獄的撿取金幣（正式開服 P0-02E，2026-12-29：越後面的章節長期淨收益越高、全服總量約持平；取代 12-28 的 70／65／55／50%）：gr[難度] = 撿取金幣的倍率，地獄依章節 35／35／70／70%，普通與困難不變。
 //   戰場上的每一枚金幣（一般怪、精英、王）在掉落時就乘好（game.js 的 dropCoin），所以地上、撿取數字、結算都是同一個數字；通關與首次通關獎勵不乘。
 //   伺服器這一場的金幣上限（coin）用同一個倍率一起換算：上面各副本寫的 coin 是乘 gr 之前的值。
 for (const id in CFG.dg) { const D = CFG.dg[id]; D.coin = D.coin.map((c, i) => +(c * D.gr[i]).toFixed(4)) }

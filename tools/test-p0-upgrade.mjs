@@ -56,6 +56,7 @@ const af = (await q1(`select data from public.saves where user_id = $1`, [U[1]])
 await cfg('titles', { on: { prod: 'all', beta: 'tester' } })
 const reset = async () => { try { return (await db.query(`select public._season_reset('RESET EPOCH 1') r`)).rows[0].r } catch (e) { return { _err: String(e.message) } } }
 await db.query(`insert into public.pets (user_id, env, k) values ($1, 'prod', 'cat')`, [U[0]]); await db.query(`insert into public.seen_day (user_id, day, env) select $1, d, 'prod' from generate_series(date '2026-12-18', date '2026-12-27', '1 day') d on conflict do nothing`, [U[0]])
+{ const e = await run('supabase/launch/cfg-z-open.sql'); ok(/還沒有重置/.test(e), '總開關 cfg-z-open：還沒重置就執行會停下來', e) }
 { const early = await reset(); ok(/還沒凍結/.test(early._err || ''), '名單沒凍結就重置：伺服器擋下', early) }
 let fz = ''; try { fz = (await db.query(`select public._cbt_roster_freeze('2026-12-18', 'FREEZE CBT') r`)).rows[0].r } catch (x) { fz = String(x.message) } ok(fz.rows >= 1, '重置前：封測名單凍結', fz)
 { const z = await reset(); ok(!z._err && (await q1(`select count(*)::int c from public.saves`)).c === 0 && (await q1(`select count(*)::int c from public.profiles`)).c === 2, '重置：存檔清空、帳號保留', z) }
@@ -63,4 +64,15 @@ let e = await run('supabase/launch/cfg-g.sql'); ok(!e, '套用 cfg-g.sql', e)
 for (const x of ['a', 'b', 'd', 'e', 'n']) { const e2 = await run(`supabase/launch/cfg-${x}.sql`); ok(!e2, `重置後再套 cfg-${x}.sql`, e2) }
 const ck = (await db.exec(rd('supabase/launch/cfg-g-check.sql'))).find((x) => x.rows && x.rows.length && 'item' in x.rows[0]).rows
 ok(ck.every((x) => x.ok !== false), 'cfg-g-check 全部通過', ck.filter((x) => x.ok === false)); for (const x of ck.filter((x) => x.ok == null)) console.log('   ' + x.item + '：' + x.now)
+// ── 開服總開關（cfg-z）：其他功能先設成線上目前的狀態（都已開放），再打開這次的新功能，最後整份核對
+for (const k of ['awk', 'bless', 'dye', 'friend', 'gearlock', 'nbpack', 'quest', 'raid', 'revive', 'seat', 'tf', 'titles', 'voice']) await db.query(`update public.game_config set v = jsonb_set(v, '{on}', coalesce(v -> 'on', '{}') || '{"prod":"all"}') where k = $1`, [k])
+await db.query(`update public.game_config set v = jsonb_set(v, '{boss,lichlord,on}', '{"prod":"all","beta":"tester"}') where k = 'raid'`)
+e = await run('supabase/launch/cfg-c.sql'); ok(!e, '重置後再套 cfg-c.sql', e)
+for (let i = 0; i < 2; i++) { e = await run('supabase/launch/cfg-z-open.sql'); ok(!e, `套用 cfg-z-open.sql（第 ${i + 1} 次）`, e) }
+const zc = async () => (await db.exec(rd('supabase/launch/cfg-z-check.sql'))).find((x) => x.rows && x.rows.length && 'item' in x.rows[0]).rows
+{ const bad = (await zc()).filter((x) => x.ok !== true).map((x) => Number(x.n)).sort(); ok(JSON.stringify(bad) === '[41,42]', 'cfg-z-check：只剩團本伺服器還沒打開', bad) }
+{ const z = rd('supabase/launch/cfg-z-raid.sql'), go = async (t) => { try { await db.exec(t); return '' } catch (x) { try { await db.exec('rollback') } catch (_) { } return String(x.message) } }, z9 = z.replace('integer := 0;', 'integer := 999;')
+    e = await go(z); ok(/先把 rv/.test(e), 'cfg-z-raid：沒填版本就停下來', e); e = await go(z9); ok(/沒有在線上/.test(e), 'cfg-z-raid：團本服務不在線上就停下來', e)
+    await db.query(`insert into public.raid_keys (label, env, hash, last_at) values ('test', 'prod', sha256('test'::bytea), now())`); e = await go(z9); ok(!e, 'cfg-z-raid：服務在線上、填了版本就打開', e) }
+{ const bad = (await zc()).filter((x) => x.ok !== true); ok(!bad.length, 'cfg-z-check 全部通過', bad) }
 console.log(`${n - fails}／${n} 通過`); process.exit(fails ? 1 : 0)
