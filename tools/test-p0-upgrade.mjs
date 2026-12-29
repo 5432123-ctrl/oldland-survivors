@@ -2,6 +2,7 @@
 //   再接著跑重置與 cfg-g.sql，看完整的開服順序走不走得完。PGlite，只在記憶體，不連任何線上服務。
 //   node tools/test-p0-upgrade.mjs [--base ce12274]
 import { boot } from './pg-mock.mjs'
+import { split } from './split-sql.mjs'
 import fs from 'node:fs'
 import { execSync } from 'node:child_process'
 const root = new URL('../', import.meta.url), argv = process.argv.slice(2), BASE = argv.includes('--base') ? argv[argv.indexOf('--base') + 1] : 'ce12274'
@@ -35,7 +36,11 @@ const keep = async () => JSON.stringify([(await db.query(`select user_id, data, 
 const k0 = await keep()
 // ── 升級
 const run = async (f) => { try { await db.exec(rd(f)); return '' } catch (e) { try { await db.exec('rollback') } catch (_) { } return String(e.message) } }
-for (const f of ['supabase/schema.sql', 'supabase/schema.sql', 'supabase/loot.sql']) { const e = await run(f); ok(!e, '套用 ' + f, e) }
+{ // 第一次照 SQL Editor 的做法：切成幾段、一段一段執行（tools/split-sql.mjs）
+    const t = rd('supabase/schema.sql'), P = split(t); ok(P.length > 1 && P[0][0] === 0 && P.at(-1)[1] === t.length && P.every((x, i) => !i || x[0] === P[i - 1][1]), `schema.sql 切成 ${P.length} 段，接起來＝整份`)
+    for (const [i, [x, y]] of P.entries()) { let e = ''; try { await db.exec(t.slice(x, y)) } catch (z) { e = String(z.message) } ok(!e, `套用 schema.sql 第 ${i + 1} 段`, e) }
+}
+for (const f of ['supabase/schema.sql', 'supabase/loot.sql']) { const e = await run(f); ok(!e, '套用 ' + f, e) }
 await B.refresh?.()
 ok(await keep() === k0, '升級不動玩家的存檔、信件、角色與未結算的場次')
 for (const x of ['a', 'b', 'c', 'd', 'e', 'n']) for (let i = 0; i < 2; i++) { const e = await run(`supabase/launch/cfg-${x}.sql`); ok(!e, `套用 cfg-${x}.sql（第 ${i + 1} 次）`, e) }
