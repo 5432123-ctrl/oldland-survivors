@@ -1,5 +1,5 @@
 // 團本伺服器主持・瀏覽器：一位隊員用真正的遊戲頁面（無頭 Chrome），另外三位是測試玩家；中繼與團本伺服器都在本機。看畫面、選卡、移動、生命是否跟著服務。
-//   node tools/test-p0-c-page.mjs [--shots 資料夾] [--boss gobking|lichlord] [--mobile] [--port 起始埠]　　埠 預設 54424（中繼）、54425（網頁）、54426（Chrome）
+//   node tools/test-p0-c-page.mjs [--shots 資料夾] [--boss gobking|lichlord] [--mobile] [--n 隊伍人數 2～4] [--port 起始埠]　　埠 預設 54424（中繼）、54425（網頁）、54426（Chrome）
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -10,7 +10,7 @@ import { launch, connect, evaluate } from './cdp.mjs'
 import { Bot } from './raidsrv/bot.mjs'
 import { sampleSave } from './raidsrv/sample.mjs'
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] || true }
-const SHOTS = arg('shots', ''), BOSS = arg('boss', 'gobking'), MOB = process.argv.includes('--mobile'), HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..'), PORT = +arg('port', 54424), MQ = PORT, WEB = PORT + 1, CDP = PORT + 2, DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'raidpage-'))
+const SHOTS = arg('shots', ''), BOSS = arg('boss', 'gobking'), MOB = process.argv.includes('--mobile'), N = Math.min(4, Math.max(2, +arg('n', 4))), HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..'), PORT = +arg('port', 54424), MQ = PORT, WEB = PORT + 1, CDP = PORT + 2, DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'raidpage-'))
 let pass = 0, fail = 0; const ok = (c, n, x) => { c ? pass++ : fail++; console.log((c ? '✓ ' : '✗ ') + n + (c || x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 500))) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), W = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'src/net.js'), 'utf8'))(W)
 const kids = [], node = (f, a) => { const p = spawn(process.execPath, [path.join(HERE, f), ...a.map(String)], { stdio: ['ignore', 'pipe', 'pipe'] }); p.out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { p.out += d }); kids.push(p); return p }
@@ -21,8 +21,8 @@ const web = http.createServer((q, s) => {
     let b = fs.readFileSync(f); if (p === '/src/config.js') b = Buffer.from(b.toString().replace(/supabaseUrl:\s*'[^']*'/, "supabaseUrl: ''").replace(/supabaseKey:\s*'[^']*'/, "supabaseKey: ''")) // 不連任何帳號後台
     s.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); s.end(b)
 }).listen(WEB, '127.0.0.1')
-const CLS = ['knight', 'archer', 'mage', 'swordsman'], KEY = 'cd'.repeat(32), sk = (i) => String(i + 1).repeat(64), mem = CLS.map((c, i) => ({ s: i, n: ['你', '阿弓', '小法', '武藏'][i], c, sk: sk(i), save: sampleSave(c, 4, 10), un: [], soul: null, left: false }))
-fs.writeFileSync(DIR + '/r.json', JSON.stringify([{ id: 'demo1', key: KEY, boss: BOSS, n: 4, limit: 480, grace: 140, el: 0, mem }]))
+const CLS = ['knight', 'archer', 'mage', 'swordsman'].slice(0, N), KEY = 'cd'.repeat(32), sk = (i) => String(i + 1).repeat(64), mem = CLS.map((c, i) => ({ s: i, n: ['你', '阿弓', '小法', '武藏'][i], c, sk: sk(i), save: sampleSave(c, 4, 10), un: [], soul: null, left: false }))
+fs.writeFileSync(DIR + '/r.json', JSON.stringify([{ id: 'demo1', key: KEY, boss: BOSS, n: N, limit: 480, grace: 140, el: 0, mem }]))
 const view = (i) => ({ id: 'demo1', key: KEY, sk: sk(i), boss: BOSS, srv: true, me: i, state: 'run', mem: mem.map((x) => ({ s: x.s, n: x.n, c: x.c, on: true })) })
 let code = 1, cc = null
 try {
@@ -31,11 +31,11 @@ try {
     const errs = []; c.on('Runtime.exceptionThrown', (e) => errs.push((e.exceptionDetails.exception || {}).description || e.exceptionDetails.text)); await c.send('Runtime.enable'); await c.send('Page.enable')
     if (MOB) { await c.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true }); await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }) }
     await c.send('Page.navigate', { url: `http://127.0.0.1:${WEB}/` }); await until(`window.__game && window.OLNet && document.readyState === 'complete'`); await sleep(1500)
-    const shot = async (n) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); fs.writeFileSync(path.join(SHOTS, `${BOSS}-${MOB ? 'm-' : ''}${n}.jpg`), Buffer.from(r.data, 'base64')) }
+    const shot = async (n) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); fs.writeFileSync(path.join(SHOTS, `${BOSS}-${MOB ? 'm-' : ''}${N < 4 ? N + 'p-' : ''}${n}.jpg`), Buffer.from(r.data, 'base64')) }
     const prep = await ev(`(async () => { const g = window.__game, R = g.RAID; Object.assign(g.save, ${JSON.stringify(mem[0].save)}); await Promise.all([g.loadSet(R.BOSSES['${BOSS}'].set || 'raid'), g.loadSet('goblin')]); const n = window.OLNet.create({ url: 'ws://127.0.0.1:${MQ}', base: 'raidtest', id: 'page', subs: [], onStatus() {}, onMsg: (t, b) => R.msg(t, b) }); window.__n = n; g.NET.c = n; return 1 })()`)
     ok(prep === 1, '頁面載入、素材與中繼就緒', [prep, errs])
     const srv = node('raidsrv/raid-server.mjs', ['--mqtt', `ws://127.0.0.1:${MQ}`, '--rooms', DIR + '/r.json', '--devhp', '0.25'])
-    const bots = [1, 2, 3].map((i) => { const b = { bot: null }; b.net = W.OLNet.create({ url: `ws://127.0.0.1:${MQ}`, base: 'raidtest', id: 'b' + i, subs: [], onStatus() { }, onMsg: (t, x) => b.bot && b.bot.msg(t, x) }); return b }); await sleep(800)
+    const bots = [1, 2, 3].slice(0, N - 1).map((i) => { const b = { bot: null }; b.net = W.OLNet.create({ url: `ws://127.0.0.1:${MQ}`, base: 'raidtest', id: 'b' + i, subs: [], onStatus() { }, onMsg: (t, x) => b.bot && b.bot.msg(t, x) }); return b }); await sleep(800)
     bots.forEach((b, k) => { b.bot = new Bot({ rm: view(k + 1), save: mem[k + 1].save, net: b.net }) })
     let last = performance.now(), live = true; (function loop() { const n = performance.now(); let dt = Math.min(0.25, (n - last) / 1000); last = n; while (dt > 1e-4) { const s = Math.min(1 / 30, dt); for (const b of bots) b.bot.step(s); dt -= s } if (live) setTimeout(loop, 15) })()
     await ev(`(() => { const g = window.__game; g.RAID.R.next = { rm: ${JSON.stringify(view(0))}, t: 0, limit: 480, grace: 140, nf: '', nfWhy: '', late: false }; g.startGame.raid = true; try { g.startGame(0, 0) } finally { g.startGame.raid = false } return 1 })()`)
