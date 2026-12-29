@@ -52,7 +52,8 @@ export function fight(file, o, over) {
                 if (tx === null && act && m.k === 'orb') { const o = S.so.filter((o, q) => q % n === i)[0]; if (o) { tx = o[1]; ty = o[2] } }
                 if (tx === null && S.ph === 3 && !S.vu && !S.ok) { const lit = [0, 1, 2, 3].filter((q) => S.br[q] > S.t), j = P.filter((q) => q.s !== L[0]).indexOf(p); if (lit[j] !== undefined) { const b = lk.brPos(lit[j]); tx = b[0] * 0.9; ty = b[1] * 0.9 } }
             } else if (act) {
-                if (m.k === 'stk' || m.k === 'chain') { if (m.s !== me) { tx = m.x; ty = m.y } else { tx = p.x; ty = p.y } }
+                if (m.k === 'chain' && m.st && me !== m.s && me === [0, 1, 2, 3].find((q) => q !== m.s)) { tx = m.st[0]; ty = m.st[1] } // 鎖樁：編號最小的隊友去站
+                else if (m.k === 'stk' || m.k === 'chain') { if (m.s !== me) { tx = m.x; ty = m.y } else { tx = p.x; ty = p.y } }
                 else if (m.k === 'spread') { const a = (i / n) * 6.283; tx = S.x + Math.cos(a) * 260; ty = S.y + Math.sin(a) * 180 }
                 else if (m.k === 'rune') { const q = m.pl[i % m.pl.length]; if (q) { tx = q[0]; ty = q[1] } }
             }

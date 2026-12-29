@@ -54,6 +54,7 @@
         if (bot.mode === 'good' && !S.res) {
             const down = B.slots.find((s) => s !== me && S.pl[s] && S.pl[s].on && S.pl[s].dn)
             if (m && m.k === 'stk') { if (m.s !== me) { const o = at(m.s); tx = o.x; ty = o.y } else { tx = p.x; ty = p.y } }
+            else if (m && m.k === 'chain' && m.st && m.s !== me && me === alive.find((s) => s !== m.s)) { tx = m.st[0]; ty = m.st[1] } // 鎖樁
             else if (m && m.k === 'chain') { if (m.s !== me) { tx = m.x + 30; ty = m.y } else { tx = p.x; ty = p.y } }
             else if (m && m.k === 'spread') { const i = alive.indexOf(me), a = (i / Math.max(1, alive.length)) * Math.PI * 2 + 0.6; tx = S.x + Math.cos(a) * 260; ty = S.y + Math.sin(a) * 180 }
             else if (m && m.k === 'rune') { const i = alive.indexOf(me), pl = m.pl[i % m.pl.length]; if (pl) { tx = pl[0]; ty = pl[1] } }

@@ -1,5 +1,5 @@
 // 團本伺服器主持・瀏覽器：一位隊員用真正的遊戲頁面（無頭 Chrome），另外三位是測試玩家；中繼與團本伺服器都在本機。看畫面、選卡、移動、生命是否跟著服務。
-//   node tools/test-p0-c-page.mjs [--shots 資料夾] [--boss gobking|lichlord] [--mobile]　　埠 54424（中繼）、54425（網頁）、54426（Chrome）
+//   node tools/test-p0-c-page.mjs [--shots 資料夾] [--boss gobking|lichlord] [--mobile] [--port 起始埠]　　埠 預設 54424（中繼）、54425（網頁）、54426（Chrome）
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -10,7 +10,7 @@ import { launch, connect, evaluate } from './cdp.mjs'
 import { Bot } from './raidsrv/bot.mjs'
 import { sampleSave } from './raidsrv/sample.mjs'
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] || true }
-const SHOTS = arg('shots', ''), BOSS = arg('boss', 'gobking'), MOB = process.argv.includes('--mobile'), HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..'), MQ = 54424, WEB = 54425, CDP = 54426, DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'raidpage-'))
+const SHOTS = arg('shots', ''), BOSS = arg('boss', 'gobking'), MOB = process.argv.includes('--mobile'), HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..'), PORT = +arg('port', 54424), MQ = PORT, WEB = PORT + 1, CDP = PORT + 2, DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'raidpage-'))
 let pass = 0, fail = 0; const ok = (c, n, x) => { c ? pass++ : fail++; console.log((c ? '✓ ' : '✗ ') + n + (c || x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 500))) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), W = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'src/net.js'), 'utf8'))(W)
 const kids = [], node = (f, a) => { const p = spawn(process.execPath, [path.join(HERE, f), ...a.map(String)], { stdio: ['ignore', 'pipe', 'pipe'] }); p.out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { p.out += d }); kids.push(p); return p }
@@ -50,6 +50,8 @@ try {
     ok(avg((x) => Math.abs(x[0] - x[1]) / x[3]) < 0.08 && d.every((x) => Math.abs(x[2] - x[3]) < 1), `頁面的生命跟著服務（平均差 ${(avg((x) => Math.abs(x[0] - x[1]) / x[3]) * 100).toFixed(1)}%）`, d.slice(0, 4))
     ok(avg((x) => x[4]) < 90, `位置一致（含延遲差，平均 ${avg((x) => x[4]).toFixed(0)}）`)
     await until(`window.__game.RAID.B.S.ph >= 2 && !window.__game.RAID.B.S.sf`, 60000); await sleep(2500); await shot('3-phase2')
+    if (BOSS === 'gobking') { ok(await until(`(window.__game.RAID.B.S.m || {}).st || window.__game.RAID.B.S.res`, 40000) && await ev(`!!((window.__game.RAID.B.S.m || {}).st)`), '第二階段的鎖鏈：頁面收到鎖樁（P1-05）'); await sleep(900); await shot('3b-chain') }
+    else { if (await until(`window.__game.RAID.B.S.bw || window.__game.RAID.B.S.res`, 90000) && await ev(`!!window.__game.RAID.B.S.bw`)) { await sleep(350); await shot('3b-guard') } }
     ok(await until(`window.__game.RAID.B.S.res`, 200000), '打到分出勝負'); await sleep(3500); await shot('4-end')
     ok(await ev(`window.__game.RAID.B ? window.__game.RAID.B.bad : 0`) === 0, '沒有簽章錯誤'); ok(errs.length === 0, '頁面沒有程式錯誤', errs.slice(0, 3))
     live = false; for (const b of bots) b.net.close(); code = fail ? 1 : 0

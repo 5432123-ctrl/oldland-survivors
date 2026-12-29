@@ -55,6 +55,30 @@ const BOSSES = {
     }
 }
 const BOSS_ORDER = ['gobking', 'lichlord']
+// ── 合作機制的強化（正式開服優化 P1-05）：所有改動都集中在這張表，用戶端與團本伺服器讀同一份。
+//    整隻王退回修改前：把那隻王的設定改成 null；單項退回：刪掉那一個欄位（每一項互相獨立）。BOSS 的生命、傷害、倒地額度都不在這裡，也沒有改。
+//    人數一律看「場上人數」（含倒地與暫離 60 秒內的隊員）；隊友都離開、場上真的只剩一個人時照原本的規則（哥布林王本來就需要兩個人才能通關）。
+//      need   依開戰人數（1～4 人）：每個階段要完成幾次核心機制，血條跟著分段；完成一次才能再削一段——火力跳不過。沒寫＝BOSS 資料原本的次數
+//      seq    每個階段依序要完成哪些機制（次數比清單少時只取後面幾個；沒寫＝整個階段都是 core 那一種）
+//      mercy  失敗幾次抵一次成功（每個階段仍然至少要成功一次；沒寫＝2）
+//      min    場上至少幾位站著，機制才會開始、才算成功：剩一個人站著時王先不放核心機制，要先救人（可以寫成依場上人數的清單）
+//      post   場上幾人以上時，解鎖鏈還要另一位隊員同時站住「鎖樁」（post 人：被鎖的、解鎖的、站樁的各一位）
+//      over   分散時最多容許幾對隊友重疊；超過就算失敗、王狂暴 +1（沒寫＝1 對）
+//      calm   完成一次核心機制，王的狂暴退幾層（失敗可以挽回）
+//      tips   入口「討伐規則」多顯示的說明（跟著設定一起退回）
+//      hold   依場上人數：點亮第四盞魂燈的那一刻，另外要有幾位隊友各守著一盞亮著的祭壇（不夠就停在快點亮的狀態，等人到位）
+//             巫妖王的 min、hold 對兩人隊都是 0：兩人隊人手只夠輪流點燈與救人，維持修改前的規則
+//      rush   第三型態打不動時，隔幾秒就再放一個機制（沒寫＝2 秒）：要留人守燈，間隔太短會一直把守燈的人拉走
+const COOP = {
+    gobking: { need: [null, [0, 2, 2, 1], [0, 2, 2, 1], [0, 2, 2, 2], [0, 2, 2, 2]], seq: [[], ['stk', 'spread'], ['chain', 'spread'], ['chain', 'rune']], mercy: 3, min: 2, post: 3, over: 0, calm: 1,
+        tips: ['王的生命分段鎖住：每段都要完成一次合作機制才能再往下打；完成時王的狂暴也會退一層', '三人以上時，解鎖鏈要兩個人分工：一人站到隊友身邊、另一人同時站住鎖樁', '只剩一個人站著時，王不會放下一次機制——先救起隊友'] },
+    lichlord: { min: [0, 0, 0, 2, 2], calm: 1, hold: [0, 0, 0, 1, 2], rush: 3,
+        tips: ['點亮第四盞魂燈時，要有隊友守在其他亮著的祭壇旁（四人隊兩位、三人隊一位；兩人隊不用）', '三人以上的隊伍只剩一個人站著時，王不會放下一次機制——先救起隊友'] }
+}
+const POST_R = 60, POST_D = 280 // 鎖樁：站位半徑、離被鎖住的隊友多遠（不能同一個人兼顧）
+for (const k of BOSS_ORDER) BOSSES[k].cp = COOP[k]
+const needArr = (D, n0) => (D.cp && D.cp.need && D.cp.need[Math.max(1, Math.min(4, n0 | 0))]) || D.need || null // 這一場每個階段的核心機制次數（沒有＝1 次）
+function setCoop(k, v) { BOSSES[k].cp = v === undefined ? COOP[k] : v && COOP[k] ? { ...COOP[k], ...v } : v } // 只給本機測試與模擬：null＝修改前的規則、物件＝覆寫、不給＝還原
 
 function create(H) {
     const { rnd, clamp, dirOf, pos } = H
@@ -85,11 +109,20 @@ function create(H) {
     }
     // ── 核心合作機制的進度（S.cs 成功次數、S.cf 失敗次數；換階段歸零）。D.need[階段]＝要破解幾次（沒寫＝1 次）。
     //    每破解一次，王的生命才能再往下打一段（floorOf）；失敗兩次抵一次成功，但至少要成功一次——不熟的隊伍不會永遠卡住。
-    const needOf = (S) => (B.D.need && B.D.need[S.ph]) || 1
-    const coreN = (S) => { const n = needOf(S), c = S.cs || 0, h = Math.floor((S.cf || 0) / 2); return Math.min(n, c ? c + h : Math.min(h, n - 1)) }
+    const cpOf = (k) => (B.D.cp ? B.D.cp[k] : undefined) // 合作機制設定（沒有＝修改前的規則）
+    const needOf = (S) => { const a = needArr(B.D, B.n0); return (a && a[S.ph]) || 1 }
+    const coreN = (S) => { const n = needOf(S), c = S.cs || 0, h = Math.floor((S.cf || 0) / (cpOf('mercy') || 2)); return Math.min(n, c ? c + h : Math.min(h, n - 1)) }
     const floorOf = (S) => { const D = B.D, n = needOf(S), a = S.ph > 1 ? D.phHp[S.ph - 1] : 1, b = S.ph < 3 ? D.phHp[S.ph] : D.gate3; return a - (a - b) * (Math.min(coreN(S), n - 1) + 1) / n }
-    function core(k, ok) { const S = B.S; if (B.D.core[S.ph] !== k) return; if (ok) S.cs = (S.cs || 0) + 1; else S.cf = (S.cf || 0) + 1; if (S.cs > 0 && coreN(S) >= needOf(S)) S.ok = 1 }
-    const coreTx = (S) => B.D.coreName[S.ph] + (needOf(S) > 1 ? ` ${coreN(S)}/${needOf(S)}` : '')
+    const coreK = (S) => { const q = cpOf('seq'), a = q && q[S.ph]; return a && a.length ? a[clamp(a.length - needOf(S) + coreN(S), 0, a.length - 1)] : B.D.core[S.ph] } // 這個階段現在要完成的核心機制
+    const minOf = () => { const v = cpOf('min'); return (Array.isArray(v) ? v[Math.min(4, nOn())] : v) || 0 }, few = (al) => { const n = minOf(); return n > 0 && al.length < Math.min(n, nOn()) } // 站著的人不夠：要先救人
+    function core(k, ok) {
+        const S = B.S; if (S.ok && cpOf('seq')) return
+        if (coreK(S) !== k) return
+        if (ok) { S.cs = (S.cs || 0) + 1; S.en = Math.max(0, S.en - (cpOf('calm') || 0)) } else S.cf = (S.cf || 0) + 1
+        if (S.cs > 0 && coreN(S) >= needOf(S)) S.ok = 1
+    }
+    const MNAME = { stk: '集合分攤', spread: '分散', chain: '解開鎖鏈', rune: '符文石打斷咆哮' }
+    const coreTx = (S) => ((cpOf('seq') && MNAME[coreK(S)]) || B.D.coreName[S.ph]) + (needOf(S) > 1 ? ` ${coreN(S)}/${needOf(S)}` : '')
     const GC = 3 // 開場與階段轉換結束前的倒數秒數
     // 王受到的傷害倍率：全團本唯一的判定點（主控端扣血、每個人畫面上的傷害數字都用它）。
     // 虛弱 ×1.6（原本就有）；不是虛弱的時候一律 ×0.5（團本 1.20）——王甲 ×0.2 之上再減半。所有職業、技能、持續傷害、召喚物都走同一個累計傷害，不分來源。
@@ -125,7 +158,7 @@ function create(H) {
         if (S.ph >= 1 && !S.res) {
             const fl = S.mx * floorOf(S)
             if (S.hp <= fl && (S.ph < 3 || !S.ok)) S.hp = fl
-            if (!S.ok && S.hp <= fl) { S.gt = 1; if (!S.m && S.cd.mech > 2) S.cd.mech = 2; if (D.need && S.ph < 3 && S.a.k === 'stun' && S.a.dur - S.a.t > 0.8) S.a.dur = S.a.t + 0.8 } // 這一段已經削完：王提早站起來放下一次機制，不讓玩家對著打不動的王空等
+            if (!S.ok && S.hp <= fl) { S.gt = 1; const w = (D.core[S.ph] === 'lamp' && (cpOf('hold') || [])[nOn()] && cpOf('rush')) || 2; if (!S.m && S.cd.mech > w) S.cd.mech = w; if (needArr(D, B.n0) && S.ph < 3 && S.a.k === 'stun' && S.a.dur - S.a.t > 0.8) S.a.dur = S.a.t + 0.8 } // 這一段已經削完：王提早站起來放下一次機制，不讓玩家對著打不動的王空等
              else S.gt = 0
         }
         S.ev = S.ev.filter((v) => S.t - v[1] < 3)
@@ -268,15 +301,16 @@ function create(H) {
     }
     function mechStart(al) {
         const S = B.S, D = B.D, list = D.mech[S.ph]
+        if (few(al)) { S.cd.mech = 2; return } // 只剩一個人站著：先救人，機制等站著的人夠了才開始
         S.cd.mech = D.mechCd[S.ph] * D.nMech[nOn()]
         if (!list.length || !al.length) return
         let k = list[S.mi % list.length]; S.mi++
-        if (!S.ok && D.core[S.ph]) k = D.core[S.ph] // 這個階段的核心機制還沒完成：先放它
+        if (!S.ok && coreK(S)) k = coreK(S) // 這個階段的核心機制還沒完成：先放它
         if (k === 'chain' && al.length < 2) k = 'spread'
         if (k === 'stk' && al.length < 2 && S.ok) k = 'spread'
         const id = S.ei
         if (k === 'stk') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + 4.5, R: 112, x: o.x, y: o.y }; S.a = { k: 'slam', t: 0, dur: 4.5, x0: S.x, y0: S.y } }
-        else if (k === 'chain') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + 9, pr: 0, x: Math.round(o.x), y: Math.round(o.y) }; for (let i = 0; i < 2; i++) addSpawn(0, S.x + rnd(-60, 60), S.y + rnd(-40, 40)) }
+        else if (k === 'chain') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + 9, pr: 0, x: Math.round(o.x), y: Math.round(o.y) }; if (cpOf('post') && nOn() >= cpOf('post') && al.length >= 3) S.m.st = postAt(S.m.x, S.m.y); for (let i = 0; i < 2; i++) addSpawn(0, S.x + rnd(-60, 60), S.y + rnd(-40, 40)) }
         else if (k === 'spread') S.m = { k, id, t0: S.t, t1: S.t + 4.2, R: 105 }
         else if (k === 'rune') {
             const n = al.length, a0 = rnd(0, TAU), pl = []
@@ -284,6 +318,12 @@ function create(H) {
             S.m = { k, id, t0: S.t, t1: S.t + 12, pl, hd: 0 }; S.arm = 1; S.a = { k: 'cast', t: 0, x0: S.x, y0: S.y }; S.cd.bomb = 3.5
         }
         ev('m', k, S.m.s == null ? -1 : S.m.s)
+    }
+    // 鎖樁的位置：離被鎖住的隊友 POST_D、在火圈裡，挑離王最遠的方向（去站樁的人要放下輸出）
+    function postAt(x, y) {
+        const S = B.S; let b = null, bd = -1
+        for (let i = 0; i < 12; i++) { const a = i * TAU / 12, px = x + Math.cos(a) * POST_D, py = y + Math.sin(a) * POST_D * 0.7; if (Math.hypot(px, py / 0.7) > S.R - 80) continue; const d = ed(px, py, S.x, S.y); if (d > bd) { bd = d; b = [Math.round(px), Math.round(py), 0] } }
+        return b || [0, 0, 0]
     }
     function mechTick(dt, al) {
         const S = B.S, m = S.m; if (!m) return
@@ -294,32 +334,36 @@ function create(H) {
             const o = pos(m.s); if (o.on && !o.down) { m.x = Math.round(o.x); m.y = Math.round(o.y) }
             if (S.t < m.t1) return
             const ins = al.filter((s) => { const q = pos(s); return ed(q.x, q.y, m.x, m.y) < m.R })
-            const need = al.length >= 3 ? al.length - 1 : al.length, ok = ins.length >= need && ins.length >= Math.min(2, al.length)
+            const need = al.length >= 3 ? al.length - 1 : al.length, ok = ins.length >= need && ins.length >= Math.min(2, al.length) && !few(ins)
             const pct = ins.length <= 1 ? (al.length <= 1 ? 0.4 : 0.65) : ins.length === 2 ? 0.5 : ins.length === 3 ? 0.34 : 0.26
             ev('stk', m.x, m.y, m.R, ins, pct, ok ? 1 : 0)
             S.x = m.x; S.y = m.y; S.m = null
-            if (ok) { for (const s of ins) S.pl[s].mp++; good('stk'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 3.5 } } else { en(1); S.a = { k: 'rec', t: 0, dur: 1.2 } }
+            if (ok) { for (const s of ins) S.pl[s].mp++; good('stk'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 3.5 } } else { en(1); core('stk', 0); S.a = { k: 'rec', t: 0, dur: 1.2 } }
         } else if (m.k === 'chain') {
             const o = pos(m.s)
-            if (!o.on || o.down) { ev('chx', m.s, 0); en(1); S.m = null; return }
+            if (!o.on || o.down) { ev('chx', m.s, 0); en(1); core('chain', 0); S.m = null; return }
             const res = al.filter((s) => { if (s === m.s) return false; const q = pos(s); return ed(q.x, q.y, m.x, m.y) < 82 })
-            if (res.length) m.pr = Math.min(1, m.pr + dt * (0.42 + 0.2 * (res.length - 1)))
-            if (m.pr >= 1) { ev('chx', m.s, 1); for (const s of res) S.pl[s].mp++; S.pl[m.s].mp += 0.5; good('chain'); S.m = null }
-            else if (S.t >= m.t1) { ev('chx', m.s, 0); en(1); S.m = null }
+            if (m.st) { // 鎖樁：解鎖的人和站樁的人要同時就位（站著的隊友不到兩位時不需要）
+                const h = al.find((s) => { if (s === m.s) return false; const q = pos(s); return ed(q.x, q.y, m.st[0], m.st[1]) < POST_R }); m.st[2] = h === undefined ? 0 : h + 1
+                if (al.length < 3) m.st = null
+            }
+            if (res.length && (!m.st || m.st[2])) m.pr = Math.min(1, m.pr + dt * (0.42 + 0.2 * (res.length - 1)))
+            if (m.pr >= 1) { ev('chx', m.s, 1); for (const s of res) S.pl[s].mp++; if (m.st && m.st[2]) S.pl[m.st[2] - 1].mp++; S.pl[m.s].mp += 0.5; good('chain'); S.m = null }
+            else if (S.t >= m.t1) { ev('chx', m.s, 0); en(1); core('chain', 0); S.m = null }
         } else if (m.k === 'spread') {
             if (S.t < m.t1) return
             let bad = 0
             for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) { const a = pos(al[i]), b = pos(al[j]); if (ed(a.x, a.y, b.x, b.y) < m.R) bad++ }
             ev('spx', m.R); S.m = null
-            if (!bad && al.length >= 2) { for (const s of al) S.pl[s].mp++; good('spread') } else if (bad >= 2) en(1)
+            if (!bad && al.length >= 2) { for (const s of al) S.pl[s].mp++; good('spread') } else if (bad > (cpOf('over') ?? 1)) { en(1); core('spread', 0) }
         } else if (m.k === 'rune') {
-            if (al.length && m.pl.length > al.length) m.pl.length = al.length // 有人倒下：少一塊符文石（剩下的人還是打斷得了）
+            { const n = few(al) ? Math.min(minOf(), nOn()) : al.length; if (al.length && m.pl.length > n) m.pl.length = n } // 有人倒下：少一塊符文石（剩下的人還是打斷得了）
             let all = m.pl.length > 0
             const used = new Set()
             for (const pl of m.pl) { let oc = -1; for (const s of al) { if (used.has(s)) continue; const q = pos(s); if (ed(q.x, q.y, pl[0], pl[1]) < 54) { oc = s; break } } pl[2] = oc + 1; if (oc < 0) all = false; else used.add(oc) }
             m.hd = all ? m.hd + dt : Math.max(0, m.hd - dt * 1.5)
             if (m.hd >= 1.4) { ev('rnx', 1); for (const pl of m.pl) if (pl[2] && S.pl[pl[2] - 1]) S.pl[pl[2] - 1].mp++; good('rune'); S.arm = 0; S.vu = 1; S.a = { k: 'stun', t: 0, dur: 8 }; S.m = null }
-            else if (S.t >= m.t1) { ev('rnx', 0); S.arm = 0; en(2); S.a = { k: 'rec', t: 0, dur: 1.5 }; S.m = null }
+            else if (S.t >= m.t1) { ev('rnx', 0); S.arm = 0; en(2); core('rune', 0); S.a = { k: 'rec', t: 0, dur: 1.5 }; S.m = null }
         }
     }
 
@@ -354,8 +398,15 @@ function create(H) {
             S.cd.env = 8; S.cd.fl = 6; S.cd.atk = 3; S.cd.mech = 6
         }
         function drop(S, burnt) { const s = S.L[0], q = inArena(S.L[1], S.L[2], 40); S.L[0] = -1; S.L[3] = 0; S.L[1] = Math.round(q[0]); S.L[2] = Math.round(q[1]); S.Lc[s] = +(S.t + (burnt ? B.D.lcd : 2)).toFixed(2); ev('ld', s, burnt ? 1 : 0) }
+        // 要點亮最後一盞時，還差幾位隊友守在亮著的祭壇（0＝可以點亮）。只剩提燈的人站著時至少要等一位隊友
+        function lampWant(S, al) {
+            const h = cpOf('hold'), n = nOn(), lit = [0, 1, 2, 3].filter((i) => S.br[i] > S.t); if (!h || !h[n] || lit.length < 3 || n < 2) return 0
+            const need = Math.max(1, Math.min(h[n], al.length - 1)), used = new Set()
+            for (const i of lit) { const b = brPos(i), s = al.find((q) => { if (q === S.L[0] || used.has(q)) return false; const o = pos(q); return ed(o.x, o.y, b[0], b[1]) < B.D.BR }); if (s !== undefined) used.add(s) }
+            return Math.max(0, need - used.size)
+        }
         function lamp(dt, al) {
-            const S = B.S, D = B.D, L = S.L
+            const S = B.S, D = B.D, L = S.L; if (S.bw) S.bw = 0
             if (L[0] >= 0) { const o = pos(L[0]); if (!o.on || o.down) drop(S, 0); else { L[1] = o.x; L[2] = o.y; L[3] += dt / D.burn; if (L[3] >= 1) drop(S, 1) } }
             if (L[0] < 0) { // 沒有人提：最靠近的人撿起來（剛被灼傷的人要等）
                 let best = -1, bd = 42
@@ -370,6 +421,7 @@ function create(H) {
                 const b = brPos(i)
                 if (L[0] >= 0 && ed(L[1], L[2], b[0], b[1]) < 66) {
                     S.bq[i] += dt / 1.2
+                    if (S.bq[i] >= 1 && (S.bw = lampWant(S, al))) S.bq[i] = 0.99 // 第四盞：守燈的隊友還不夠，停在快點亮的狀態
                     if (S.bq[i] >= 1) {
                         S.bq[i] = 0; S.br[i] = +(S.t + D.brLife[clamp(nOn(), 1, 4)]).toFixed(2); P(L[0]).mp += 0.5; S.fl = S.fl.filter((f) => f[0] !== i)
                         const n = S.br.filter((u) => u > S.t).length; S.cs = Math.max(S.cs || 0, Math.min(3, n)); ev('bl', i, L[0], n) // 同時亮著的盞數越多，不死之身解開越多
@@ -463,6 +515,7 @@ function create(H) {
         }
         function mstart(al) {
             const S = B.S, D = B.D, list = D.mech[S.ph]
+            if (few(al)) { S.cd.mech = 2; return } // 只剩一個人站著：先救人
             S.cd.mech = D.mechCd[S.ph] * D.nMech[nOn()]
             if (!list.length || !al.length) return
             let k = list[S.mi % list.length]; S.mi++
@@ -540,8 +593,8 @@ function create(H) {
             pz: Math.round(S.pz || 0), ft: Math.round(Math.max(0, (S.te || B.t) - (S.pz || 0))), dn: S.dn || 0, ot: S.ot ? 1 : 0 } // pz＝安全時間（選卡、變身）合計秒數、ft＝扣掉安全時間與集結的實際戰鬥秒數
     }
 
-    return { bind: (b) => { B = b }, simNew, sim, bossK, coreTx, inArena, alive, nOn, GC, LK, actives, stat }
+    return { bind: (b) => { B = b }, simNew, sim, bossK, coreTx, short: () => few(alive()), inArena, alive, nOn, GC, LK, actives, stat }
 }
 const root = typeof window !== 'undefined' ? window : globalThis
-root.OL_RAIDSIM = { BOSSES, BOSS_ORDER, create, ed, smooth }
+root.OL_RAIDSIM = { BOSSES, BOSS_ORDER, COOP, needArr, setCoop, POST_R, create, ed, smooth }
 })()
