@@ -39,6 +39,7 @@ for (const [who, uid] of [['Google 帳號', await user('ng-google@example.com')]
     await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0) on conflict do nothing`, [uid]); await finish(run)
     for (const cls of ['knight', 'archer']) { const x = await start(uid, 0, cls); r = await call(uid, 'ng_roll', { p_run: x }); ok(r.ok && !r.ng && await ngOf(x) === 0, `${who}：通關後（${cls}）沒有資格`, r); await finish(x) }
     const nx = await start(uid); await db.query(`update public.runs set started_at = now() + interval '1 second' where id = $1`, [nx]); await call(uid, 'ng_roll', { p_run: nx }); await win(nx, 400)
+    await db.query(`select public._clear_put(r) from public.runs r where r.id = $1`, [nx]) // 紀錄在結算時寫入（_clear_put）；submit_clear 只回傳秒數、不寫（P2-01A）
     r = await call(uid, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 400, p_cls: 'knight' })
     ok(r.ok && !r.ng && (await db.query(`select 1 from public.clear_records where user_id = $1`, [uid])).rows.length === 1, `${who}：之後的通關照常寫紀錄`, r)
 }
