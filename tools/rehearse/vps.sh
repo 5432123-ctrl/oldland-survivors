@@ -9,7 +9,7 @@ up) h=$(date -u +%H%M); [ "$h" -lt 1905 ] || [ "$h" -gt 2000 ] || { echo "每日
     systemctl daemon-reload; systemctl start olt.slice; q=$(cat /sys/fs/cgroup/olt.slice/cpu.max); [ "${q%% *}" = "$(( ${OLT_CPU:-150} * 1000 ))" ] && [ "$(cat /sys/fs/cgroup/olt.slice/memory.max)" = 2684354560 ] || { echo "資源上限沒有生效（$q），不執行"; exit 1; }; systemctl stop olt-watch 2>/dev/null || true
     systemd-run -q --unit olt-watch --collect -p CPUQuota=15% python3 $D/watch.py $D/watch.log "$2" ${3:+--force-stop $3}
     sleep 2; systemctl is-active olt-watch; systemctl show olt.slice -p CPUQuotaPerSecUSec,CPUWeight,MemoryMax,TasksMax | tr '\n' ' '; echo ;;
-down) systemctl stop olt-watch 2>/dev/null || true; ids=$(docker ps -aq --filter label=olt); [ -z "$ids" ] || docker rm -f $ids >/dev/null
+down) systemctl stop olt-watch 2>/dev/null || true; ids=$(docker ps -aq --filter label=olt); [ -z "$ids" ] || docker rm -f -v $ids >/dev/null
     systemctl stop olt.slice 2>/dev/null || true; rm -f /run/systemd/system/olt.slice; systemctl daemon-reload; echo "剩餘測試容器 $(docker ps -aq --filter label=olt | wc -l)" ;;
 status) systemctl is-active olt-watch || true; grep -a '^STOP\|^START\|^MAX' $D/watch.log | tail -n 3; tail -n 1 $D/watch.log ;;
 esac

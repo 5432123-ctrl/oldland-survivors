@@ -16,7 +16,7 @@ await ssh('systemctl is-active olt-watch')
 const man = JSON.parse(await ssh(`cat ${ENC.replace(/dump\.age$/, 'manifest.json')}`)), enc = await ssh(`cat ${ENC}`)
 if (sha(enc) !== man.sha256) throw new Error('加密檔的 SHA-256 不符'); console.log(`✓ 加密檔 SHA-256 與備份紀錄相同（${enc.length} 位元組，${el()}）`)
 const raw = decrypt(enc, fs.readFileSync(KEY, 'utf8')); if (sha(raw) !== man.sha256_raw || raw.length !== man.bytes_raw) throw new Error('解密後的內容不符'); console.log(`✓ 解密後 SHA-256 與備份當下相同（${raw.length} 位元組，${el()}）`)
-await ssh(`docker rm -f olt-db >/dev/null 2>&1; docker run -d --name olt-db --label olt=1 --cgroup-parent olt.slice --network none --cpus 1.2 --memory 2300m --tmpfs /w:size=300m --tmpfs /pg:size=1500m -e PGDATA=/pg/data -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_wal_size=256MB -c wal_level=minimal -c max_wal_senders=0 -c shared_buffers=256MB >/dev/null
+await ssh(`docker rm -f -v olt-db >/dev/null 2>&1; docker run -d --name olt-db --label olt=1 --cgroup-parent olt.slice --network none --cpus 1.2 --memory 2300m --tmpfs /w:size=300m --tmpfs /pg:size=1500m -e PGDATA=/pg/data -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_wal_size=256MB -c wal_level=minimal -c max_wal_senders=0 -c shared_buffers=256MB >/dev/null
 for i in $(seq 1 60); do docker exec olt-db pg_isready -U postgres -h localhost -q && break; sleep 1; done; sleep 1`)
 await ssh('docker exec -i olt-db sh -c "umask 077; cat > /w/db.dump"', raw)
 console.log((await ssh(`docker exec -i olt-db sh -s`, `set -e
