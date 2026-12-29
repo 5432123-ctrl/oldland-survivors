@@ -164,6 +164,16 @@ await db.exec('drop function public._t_stable()')
     ok(s.coverage.seen_day && s.coverage.seen_day[0] === d2, 'coverage 有 seen_day 的起始日')
     ok('raid_rooms' in s.coverage, 'coverage 有團本房間的涵蓋範圍')
     ok(s.friends.links === 2 && s.friends.pairs === 1 && s.friends.users === 2 && s.friends.pending === 1, '戰友：links 是雙向列數、pairs 是關係數、pending 不含逾期邀請（' + JSON.stringify(s.friends) + '）')
+    // P2-03A：正式開服的新功能（活躍任務、小瑪莉、自動狩獵），只有彙總、只算正式站
+    ok(s.act === null && s.vwheel === null && s.hunt === null, '新功能還沒有資料：null（資料不足），不是 0')
+    await db.exec(`with w as (select date_trunc('week', now() at time zone 'Asia/Taipei')::date wk) insert into public.act_week (user_id, env, wk, pts, dia) select u::uuid, e, w.wk, p, d from w, (values ('${n1}', 'prod', 80, 1200), ('${n2}', 'prod', 25, 200), ('${g1}', 'prod', 0, 0), ('${n1}', 'beta', 100, 2000)) t(u, e, p, d);
+        insert into public.vw_ops (user_id, key, env, n, cost, res, dia, gold, var, pool) values ('${n1}', 'p2-a', 'prod', 10, 100000, '[]', 40, 3500, 1, 'x'), ('${n1}', 'p2-b', 'prod', 1, 10000, '[]', 0, 500, 1, 'x'), ('${n2}', 'p2-c', 'prod', 1, 10000, '[]', 10, 0, 1, 'x'), ('${n2}', 'p2-d', 'beta', 10, 100000, '[]', 1000, 0, 1, 'x');
+        insert into public.hunt_day (user_id, env, day, used_s, card_s, runs) values ('${n1}', 'prod', (now() at time zone 'Asia/Taipei')::date, 0, 3600, 9), ('${n2}', 'beta', (now() at time zone 'Asia/Taipei')::date, 0, 7200, 18)`)
+    const s1 = (await db.query(`select public.ops_snapshot() s`)).rows[0].s
+    ok(JSON.stringify(s1.act && s1.act[0].slice(1)) === '[2,2,1,1,0,1400]', '活躍任務：得分人數、各階段人數、已發鑽石（' + JSON.stringify(s1.act) + '）')
+    ok(JSON.stringify(s1.vwheel && s1.vwheel[0].slice(1)) === '[2,12,120000,50,4000,11]', '小瑪莉：人數、次數、投入、鑽石、退回、單人最多（' + JSON.stringify(s1.vwheel) + '）')
+    ok(JSON.stringify(s1.hunt && s1.hunt[0].slice(1)) === '[1,9,3600]', '自動狩獵：人數、場次、秒數（' + JSON.stringify(s1.hunt) + '）')
+    ok(![n1, n2, g1].some((u) => JSON.stringify([s1.act, s1.vwheel, s1.hunt]).includes(u.slice(0, 8))), '新欄位不含帳號代碼')
     await db.exec(`delete from public.seen_day`)
     const s0 = (await db.query(`select public.ops_snapshot() s`)).rows[0].s
     ok(s0.login_cohorts === null, '還沒有任何登入紀錄時 login_cohorts 是 null（資料不足），不是 0')
