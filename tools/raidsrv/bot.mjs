@@ -26,6 +26,7 @@ export class Bot {
             if (act && m.k === 'night') return [L[1], L[2]]
             if (act && m.k === 'orb' && S.so.length) { const o = S.so[i % S.so.length]; return [o[1], o[2]] }
         } else if (act) {
+            if (m.k === 'chain' && m.st && m.s !== me && me === B.slots.find((s) => s !== m.s && (s === me || !B.mates[s].down))) return [m.st[0], m.st[1]] // 鎖樁
             if (m.k === 'stk' || m.k === 'chain') return m.s === me ? null : [m.x, m.y]
             if (m.k === 'spread') { const a = (i / n) * 6.283; return [S.x + Math.cos(a) * 260, S.y + Math.sin(a) * 180] }
             if (m.k === 'rune' && m.pl[i % m.pl.length]) return m.pl[i % m.pl.length]

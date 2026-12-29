@@ -209,7 +209,7 @@ window.OLRaid = function (E) {
     }
     function infoHtml(st, D) { // 規則：需要時才看
         const w = st && st.week, beta = st && st.env === 'beta'
-        return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.map((t) => '<li>' + t + '</li>').join('')}</ul>`
+        return `<div class="rsec rinfoP"><div class="rlt">討伐規則</div><div class="rbl">${D.lore}</div><ul class="rtips">${D.tips.concat((D.cp && D.cp.tips) || []).map((t) => '<li>' + t + '</li>').join('')}</ul>`
             + `<div class="rlt">戰利品</div><div class="rbl">討伐成功時，每位隊員<b>各自獨立</b>獲得 1～4 樣戰利品：一定有<b>大金幣袋</b>，並有機會獲得強化石、勇者手記，以及〈${D.lootName || '哥布林之夜'}〉稀有裝備（<span style="color:#7fb4ff">藍</span>／<span style="color:#c98aff">紫</span>／<span style="color:#ff6a5a">紅</span>）。不撿也不會遺失。</div>`
             + `<div class="rlt">次數與入場</div><ul class="rtips">${w ? `<li>每週 ${w.free} 次免費＋最多 ${w.extra} 次鑽石追加（所有團本共用）${flatPrice(st) ? `（每場 ◆ ${flatPrice(st)}）` : ''}，週一 00:00 重置</li>` : ''}<li>只有<b>討伐成功</b>才扣次數與鑽石，失敗或放棄都不扣</li>${nw(st) ? '<li>次數用完或不使用鑽石追加時，也能照常組隊與參戰（<b>無獎勵挑戰</b>，不扣次數也不扣鑽石）；鑽石追加只在你自己選擇時才扣</li>' : ''}<li>入場資格：${needTxt(st, R.boss)}（通關一次就永久解鎖，全隊每個人都要符合）</li><li>組隊後可以先關閉視窗在村裡走動，隊伍會保留（畫面左上有隊伍標記）</li></ul>`
             + (beta ? '<div class="hint rbeta">🧪 Beta：追加次數只扣測試鑽石；掉落的裝備只在戰場與結算畫面展示，不會放進背包。</div>' : '')
@@ -555,7 +555,7 @@ window.OLRaid = function (E) {
         }
         const tr = bb.querySelector('.track'); for (const m of tr.querySelectorAll('.bmk')) m.remove()
         for (const f of B.D.phHp.slice(1)) { const m = document.createElement('i'); m.className = 'bmk'; m.style.left = f * 100 + '%'; tr.appendChild(m) }
-        const D = B.D; if (D.need) for (const ph of [1, 2]) for (let i = 1; i < D.need[ph]; i++) { const a = ph > 1 ? D.phHp[ph - 1] : 1, m = document.createElement('i'); m.className = 'bmk'; m.style.left = (a - (a - D.phHp[ph]) * i / D.need[ph]) * 100 + '%'; m.style.opacity = 0.45; tr.appendChild(m) } // 階段內的分段（淡）
+        const D = B.D, nd = window.OL_RAIDSIM.needArr(D, B.n0); if (nd) for (const ph of [1, 2]) for (let i = 1; i < nd[ph]; i++) { const a = ph > 1 ? D.phHp[ph - 1] : 1, m = document.createElement('i'); m.className = 'bmk'; m.style.left = (a - (a - D.phHp[ph]) * i / nd[ph]) * 100 + '%'; m.style.opacity = 0.45; tr.appendChild(m) } // 階段內的分段（淡）
     }
     const fmtN = (n) => String(Math.max(0, Math.ceil(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     function bar() {
@@ -566,7 +566,7 @@ window.OLRaid = function (E) {
         if (S.ph === 0) { st = '備戰中'; k = 'idle' }
         else if (S.ot && !S.res) { st = '最終狂暴'; k = 'ot' }
         else if (S.sf && !S.res) { st = '✦ 型態轉換・暫時不受傷害'; k = 'sf' }
-        else if (gt) { st = B.D.kit ? '🔒 不死・' + coreTx(S) : '🔒 王甲・完成合作機制'; k = 'gt' }
+        else if (gt) { st = B.D.kit ? '🔒 不死・' + coreTx(S) : '🔒 王甲・' + coreTx(S); k = 'gt' }
         else if (arm) { st = B.D.kit ? '👻 幽體・把魂燈帶到牠身邊' : '🛡 王甲護體・傷害大減'; k = 'arm' }
         else if (vu) { const a = S.a, left = a && a.k === 'stun' ? Math.max(0, a.dur - a.t) : 0; st = `⚡ 虛弱！全力輸出${left ? '　' + Math.ceil(left) + ' 秒' : ''}`; k = 'vu' }
         else { st = B.D.kit ? '🏮 現形・傷害減半' : '🛡 堅甲・傷害減半'; k = 'hard' }
@@ -904,7 +904,7 @@ window.OLRaid = function (E) {
             const mk = v[3], s = v[4]
             E.tone(880, 0.12, 'square', 0.06); E.tone(1175, 0.2, 'square', 0.06, 0, 0.12)
             if (mk === 'stk') tip(`集合分攤！全隊站進${s === B.me ? '你腳下' : '「' + nameOf(s) + '」身上'}的藍圈`, 4.5)
-            else if (mk === 'chain') tip(s === B.me ? '你被鎖鏈束縛了！等隊友靠近解開' : `「${nameOf(s)}」被鎖鏈束縛！靠近替他解開`, 5)
+            else if (mk === 'chain') tip(s === B.me ? '你被鎖鏈束縛了！等隊友靠近解開' : S.m && S.m.st ? `「${nameOf(s)}」被鎖鏈束縛！一人替他解開、另一人站住鎖樁` : `「${nameOf(s)}」被鎖鏈束縛！靠近替他解開`, 5)
             else if (mk === 'spread') tip('分散！和隊友拉開距離（紫圈不要重疊）', 4.2)
             else if (mk === 'rune') tip('王之咆哮！每人各站一塊符文石，同時站滿才能打斷', 6)
             else if (B.D.kit) LK.mtip(mk)
@@ -1251,6 +1251,11 @@ window.OLRaid = function (E) {
                 for (let i = 0; i < 4; i++) { const a = t * 1.5 + i * TAU / 4, r0 = m.R + 30 - ((t * 40) % 24); c.strokeStyle = 'rgba(160,220,255,0.8)'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0 * 0.7); c.lineTo(x + Math.cos(a) * (r0 - 14), y + Math.sin(a) * (r0 - 14) * 0.7); c.stroke() }
             } else if (m && m.k === 'chain') { // 束縛：解救範圍與進度
                 c.fillStyle = 'rgba(255,210,90,0.13)'; ell(c, m.x, m.y, 82); c.fill(); c.strokeStyle = 'rgba(255,210,90,0.85)'; c.lineWidth = 3; c.setLineDash([10, 8]); c.lineDashOffset = t * 30; c.stroke(); c.setLineDash([])
+                if (m.st) { // 鎖樁：另一位隊員要同時站在這裡（綠＝有人站住）
+                    const on = m.st[2] > 0, x = m.st[0], y = m.st[1], col = on ? '130,240,140' : '255,210,90', bob = Math.sin(t * 5) * 6, r = window.OL_RAIDSIM.POST_R
+                    c.fillStyle = `rgba(${col},${on ? 0.32 : 0.16 + 0.08 * Math.sin(t * 6)})`; ell(c, x, y, r); c.fill(); c.strokeStyle = `rgba(${col},0.95)`; c.lineWidth = 4; c.stroke()
+                    if (!on) { c.beginPath(); c.moveTo(x, y - 96 - bob); c.lineTo(x, y - 62 - bob); c.stroke(); c.beginPath(); c.moveTo(x - 10, y - 74 - bob); c.lineTo(x, y - 60 - bob); c.lineTo(x + 10, y - 74 - bob); c.stroke() }
+                }
                 c.strokeStyle = '#9be08a'; c.lineWidth = 5; c.beginPath(); c.ellipse(m.x, m.y, 90, 63, 0, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(m.pr, 0, 1)); c.stroke()
             } else if (m && m.k === 'spread') { // 紫圈：分散
                 const k = clamp((S.t - m.t0) / (m.t1 - m.t0), 0, 1)
@@ -1345,7 +1350,9 @@ window.OLRaid = function (E) {
         const m = S.m
         if (m && m.k === 'chain' && B.boss0) { // 鎖鏈
             const o = pos(m.s), e = B.boss0, x0 = e.x, y0 = e.y - 60 * e.scale, x1 = m.x, y1 = m.y - 24
-            if (o.on) { c.strokeStyle = '#2a2018'; c.lineWidth = 6; c.setLineDash([10, 5]); c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2, Math.max(y0, y1) + 40, x1, y1); c.stroke(); c.strokeStyle = '#c9b48a'; c.lineWidth = 3; c.stroke(); c.setLineDash([]) }
+            const link = (x0, y0, x1, y1) => { c.strokeStyle = '#2a2018'; c.lineWidth = 6; c.setLineDash([10, 5]); c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2, Math.max(y0, y1) + 40, x1, y1); c.stroke(); c.strokeStyle = '#c9b48a'; c.lineWidth = 3; c.stroke(); c.setLineDash([]) }
+            if (o.on) link(x0, y0, x1, y1)
+            if (o.on && m.st) { const x = m.st[0], y = m.st[1]; link(x1, y1, x, y - 20); c.fillStyle = '#2a2018'; c.fillRect(x - 7, y - 46, 14, 48); c.fillStyle = m.st[2] ? '#8fe08a' : '#c9b48a'; c.fillRect(x - 5, y - 44, 10, 44) } // 鎖樁本體
         }
         c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'
         if (p.dead && !S.res) { c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText('倒地：等待隊友救援', p.x, p.y - 70); c.fillStyle = '#ff9a7a'; c.fillText('倒地：等待隊友救援', p.x, p.y - 70) }
@@ -1358,7 +1365,7 @@ window.OLRaid = function (E) {
         bar()
         let info = '等待隊友進場…'
         if (S) info = S.ph === 0 ? `備戰・選擇強化：${Math.max(0, Math.ceil(S.T0 - S.t))} 秒後開戰` : S.sf && !S.res ? `${D.phName[S.ph]}　安全時間 ${Math.max(0, Math.ceil(S.sf - S.t))} 秒${paused(S) < D.pzCap ? '（時限暫停）' : ''}` : D.phName[S.ph] + (S.en ? `　狂暴 ×${S.en}` : '') + (B.limit - fightT() < 60 && !S.res ? '　⚠ 時間快到了' : '')
-        if (S && S.gt && !S.res) info = `${D.kit ? '不死之身' : '王甲'}！完成「${coreTx(S)}」才能繼續`
+        if (S && S.gt && !S.res) info = !S.m && SIM.short() ? '只剩一個人站著——先救起隊友' : `${D.kit ? '不死之身' : '王甲'}！完成「${coreTx(S)}」才能繼續`
         if (S && S.ot && !S.res) info = '⚠ 最終狂暴：時限已到，無法再擊殺' + D.name
         { const el = $('#raidDn'), left = S ? Math.max(0, D.deaths - (S.dn || 0)) : D.deaths, tx = S && S.ph > 0 ? `倒地額度 ${'♥'.repeat(left)}${'♡'.repeat(D.deaths - left)}　剩 ${left} / ${D.deaths}` : `全隊倒地額度 ${D.deaths} 次`
             if (el.textContent !== tx) { el.textContent = tx; el.classList.toggle('low', left <= 2) } }
@@ -1373,7 +1380,7 @@ window.OLRaid = function (E) {
         }
         if (h !== B.teamH) { B.teamH = h; $('#raidTeam').innerHTML = h }
         if (S && D.kit) { if (B.tipT <= 0 && !S.res && S.ph > 0 && !S.sf) LK.hint(S) }
-        else if (S && S.m && B.tipT <= 0 && !S.res) { const mk = S.m.k; tip(mk === 'stk' ? '集合分攤！站進藍圈' : mk === 'chain' ? (S.m.s === B.me ? '你被束縛了！等隊友解開' : '靠近被束縛的隊友') : mk === 'spread' ? '分散！紫圈不要重疊' : '每人各站一塊符文石', 1.2) }
+        else if (S && S.m && B.tipT <= 0 && !S.res) { const mk = S.m.k; tip(mk === 'stk' ? '集合分攤！站進藍圈' : mk === 'chain' ? (S.m.s === B.me ? '你被束縛了！等隊友解開' : S.m.st && !S.m.st[2] ? '還要一個人站住鎖樁' : '靠近被束縛的隊友') : mk === 'spread' ? '分散！紫圈不要重疊' : '每人各站一塊符文石', 1.2) }
     }
 
     // ───────────────────────── 第二章團本：永夜聖所・巫妖王（LK） ─────────────────────────
@@ -1453,6 +1460,7 @@ window.OLRaid = function (E) {
             if (m) { const me = m.mk ? m.mk[B.me] : 0; return tip(m.k === 'orb' ? '攔下遊魂：燈光淨化，或用身體擋下' : m.k === 'scale' ? (me === 1 ? '你是「明」：站進燈光裡' : me === 2 ? '你是「暗」：離開所有燈光' : '魂秤：明進光、暗離光') : '永夜降臨：躲進光裡', 1.2) }
             if (S.L[0] < 0) return tip((S.Lc[B.me] || 0) > S.t ? '魂火還在灼燒你——讓隊友去提燈' : '魂燈在地上——靠近把它撿起來', 1.2)
             if (S.arm) return tip(S.L[0] === B.me ? '把魂燈帶到巫妖王身邊' : '巫妖王在燈光外是幽體——跟著魂燈打', 1.2)
+            if (S.bw) return tip(`最後一盞魂燈：還要 ${S.bw} 位隊友站到亮著的祭壇旁守燈`, 1.2)
             if (S.ph === 3 && !S.ok) tip(`提燈點亮祭壇的魂燈（${S.br.filter((u) => u > S.t).length} / 4）、隊友守住亮著的祭壇；四盞同時亮著才能重創死神`, 1.2)
         }
         const tag = (S, s) => (S.L[0] === s ? '提燈' : S.m && S.m.k === 'scale' && S.m.mk[s] ? (S.m.mk[s] === 1 ? '明' : '暗') : '')
