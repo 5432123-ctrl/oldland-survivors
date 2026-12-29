@@ -17,7 +17,7 @@
     const mir = () => g.Gx.fx.filter((f) => f.mir)
     const R = {}
     for (const m of ['full', 'lite', 'off']) {
-        await pb.setup('k1_300'); g.setPut('ofx', m); g.Gx.fx.length = 0
+        await pb.setup('k1_300'); g.setPut('ofx', m === 'full' ? 'on' : m); g.Gx.fx.length = 0
         feed(32)
         const kinds = {}; for (const f of mir()) kinds[f.oc] = (kinds[f.oc] || 0) + 1
         R[m] = { n: mir().length, kinds, need: mir().filter((f) => f.oc === 'need').length }
@@ -28,7 +28,7 @@
     ok(R.lite.need === R.off.need && R.full.need >= R.off.need, '必要的三種模式都在（不被上限擠掉）', [R.full.need, R.lite.need, R.off.need])
     ok(!R.lite.kinds.spark, '簡化不收命中火花', R.lite.kinds)
     // ③ 戰鬥中切換
-    await pb.setup('k1_300'); ok(mir().length === 0, '新的一場開始時沒有上一場別人的特效'); g.setPut('ofx', 'full'); g.Gx.fx.length = 0; pb.step(30)
+    await pb.setup('k1_300'); ok(mir().length === 0, '新的一場開始時沒有上一場別人的特效'); g.setPut('ofx', 'on'); g.Gx.fx.length = 0; pb.step(30)
     for (let i = 0; i < 8; i++) { g.ofxTake(3, war.slice(i * 10, i * 10 + 10)); g.ofxTake(1, pal.slice(i * 6, i * 6 + 6)); g.ofxTake(2, cle.slice(i * 6, i * 6 + 6)) }
     const own0 = g.Gx.fx.filter((f) => !f.mir).length, b = mir().length
     g.setPut('ofx', 'off'); const a = mir().length, own1 = g.Gx.fx.filter((f) => !f.mir).length
@@ -50,6 +50,6 @@
     await pb.setup('k1_300'); g.setPut('ofx', 'off'); g.Gx.fx.length = 0; g.Gx.shots.length = 0
     g.ofxTake(9, [[1, { type: 'arrow', x: 10, y: 10, vx: 300, vy: 0, life: 1, r: 8 }], [0, { type: 'spr', key: 'p_hit', x: 0, y: 0, life: 0.3, s: 1 }]], { foe: true })
     ok(g.Gx.shots.filter((s) => s.mir).length === 1, '敵對玩家：關閉模式仍保留投射物')
-    g.setPut('ofx', 'full'); pb.teardown()
+    g.setPut('ofx', 'on'); pb.teardown()
     return out
 })()

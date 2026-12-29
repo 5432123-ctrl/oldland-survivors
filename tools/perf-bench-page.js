@@ -82,8 +82,10 @@
         if (g.gstate !== 'town') { g.enterTown(true); await sleep(200) }
         const C = g.CLASSES[o.cls]
         if (C.base) g.advtStart(o.cls, o.lv || 70); else { g.advtEnd && g.advtEnd(); g.save.cls = o.cls }
-        g.start(o.dg, o.df)
-        for (let i = 0; i < 400 && g.gstate !== 'play'; i++) await sleep(50)
+        for (const d of g.DUNGEONS) for (let k = 0; k < 3; k++) { const id = k ? d.id + '@' + k : d.id; (g.save.dg[id] = g.save.dg[id] || { m: [0, 0, 0], best: 0, clear: 0 }).clear = 7; if (g.ACCT.firsts) g.ACCT.firsts.add(d.id + '@' + k) } // 沒解鎖的副本會被改成第一章
+        const old = G(); g.start(o.dg, o.df)
+        for (let i = 0; i < 400 && (G() === old || g.gstate !== 'play'); i++) await sleep(50)
+        if (G().dg.id !== g.DUNGEONS[o.dg].id) throw new Error('進錯副本 ' + G().dg.id)
         if (g.gstate !== 'play') throw new Error('battle did not start: ' + g.gstate)
         g.setState('freeze') // 主迴圈停止更新（照常繪製）：場景只在量測函式裡前進，前後兩版跑出一樣的戰鬥
         const Gx = G()
@@ -95,7 +97,7 @@
         g.calcStats()
         // 暖身 5 秒（讓怪物鋪滿、特效進入穩定狀態），之後才開始量
         if (o.mp) { // 虛擬隊友：先放掉錄製時載入的別人特效圖頁（和實際團本一開始一樣），套用設定，再讓它們送 5 秒；中間等背景把需要的圖頁載完
-            g.setPut('ofx', o.ofx); for (const k in g.PG) if (k.startsWith('fx_') && !(g.ADV_KIT[o.cls] && k === g.ADV_KIT[o.cls].fx)) g.drop([k])
+            g.setPut('ofx', o.ofx === 'full' && g.OFX.SET ? 'on' : o.ofx); for (const k in g.PG) if (k.startsWith('fx_') && !(g.ADV_KIT[o.cls] && k === g.ADV_KIT[o.cls].fx)) g.drop([k])
             cur.mpOn = true; g.OFX.st.in = g.OFX.st.keep = g.OFX.st.drop = 0
             for (let r = 0; r < 3; r++) { g.setState('play'); for (let i = 0; i < 100; i++) step1(); g.setState('freeze'); await sleep(1200) }
         }
@@ -183,5 +185,5 @@
             requestAnimationFrame(tick)
         })
     }
-    window.pb = { list: () => Object.keys(SCENES), setup, time, jsTime, step, calls, cover, mem, raf, reseed, teardown, SCENES }
+    window.pb = { list: () => Object.keys(SCENES), tick1: step1, playing: run, setup, time, jsTime, step, calls, cover, mem, raf, reseed, teardown, SCENES }
 })()
