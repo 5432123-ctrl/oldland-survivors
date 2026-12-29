@@ -71,7 +71,8 @@ try {
         A.rpc = function (f) { if (f !== 'chat_who') return r.apply(this, arguments); A.rpc = r; setTimeout(() => { window.__back = W.back - performance.now() }, 0); return Promise.reject(Object.assign(new Error('flow: deferred'), { flow: true })) }
         W.m.delete(o.kid); o.name = undefined; return 1 })()`)
     { const q = await a.wait('window.__back !== 0', 25000), k = await a.ev('Math.round(window.__back)'), w = await a.wait(`!!O('巡路人乙')`, 30000); ok(q >= 0 && k > 5000 && k <= 10000 && w >= 0, '名字查詢被流量管理延後：6～10 秒後再問，人會出現', `${k} ms 後再問，${w} ms 出現`) }
-    t1 = Date.now(); await sleep(31000); const idle = [a, b, c].map((X) => sent(X, t1)); ok(idle.every((l) => l.length >= 1 && l.length <= 4 && l.every((x) => /^L/.test(x.txt) && x.n < 30)), '站著 31 秒：每人只有心跳', idle.map((l) => `${l.length} 則 ${l.reduce((s, x) => s + x.n, 0)} B`).join('、'))
+    await a.ev(`(() => { const p = window.__game.T.p; p.x = 420; p.y = 1000; return 1 })()`); await sleep(3000) // 站到散步的文老爸走不到的地方：他經過會把人輕推幾個像素，那是正常的移動
+    t1 = Date.now(); await sleep(31000); const idle = [a, b, c].map((X) => sent(X, t1)); ok(idle.every((l) => l.length >= 1 && l.length <= 4 && l.every((x) => /^L/.test(x.txt) && x.n < 30)), '站著 31 秒：每人只有心跳', idle.map((l) => `${l.length} 則 ${l.reduce((s, x) => s + x.n, 0)} B` + (l.length > 4 || l.some((x) => !/^L/.test(x.txt) || x.n >= 30) ? ' ' + l.map((x) => `${((x.t - t1) / 1000).toFixed(1)}s ${x.topic.slice(0, 6)} ${x.txt.slice(0, 40)}`).join(' | ') : '')).join('、'))
     ok(!(await a.o('巡路人乙')).afk && !(await b.o('巡路人甲')).afk, '站著不動不會被當成暫離', [await a.ev(`[...window.__game.NET.others.values()].map((o) => [o.name, Math.round(performance.now() - o.seen), o.away, o.conn])`), B.log.filter((l) => /^p.*/.test(l.topic)).slice(-12).map((l) => [l.t - t1, l.topic, l.txt.slice(0, 20)])])
 
     console.log('背景、斷線')
