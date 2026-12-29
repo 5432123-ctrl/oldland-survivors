@@ -1,6 +1,6 @@
 // 營運數據接口 v1：在「真的 PostgreSQL」上測 ops_api 的並行行為（PGlite 只有一條連線，做不到）
 //   PGBIN=<psql 所在資料夾> PGPORT=54470 node tools/test-opsdata-pg.mjs
-//   拋棄式叢集（系統暫存資料夾/ol-opsdata-pg），載入 origin/main 的 schema.sql＋loot.sql 再套 patch-opsdata.sql。完全不連線正式服。
+//   拋棄式叢集（系統暫存資料夾/ol-opsdata-pg），載入現在的 schema.sql＋loot.sql（2026-12-29 起；以前是 origin/main 再套更新檔，更新檔的演練見 test-opsdata.mjs 第 7 節）。完全不連線正式服。
 //   每個 API 請求照 PostgREST 的做法：交易裡 set local role anon、set_config('request.headers')、呼叫、讀 response.status
 import { spawn, spawnSync, execSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -25,13 +25,14 @@ const run = (sql, user = 'postgres', pw = '') => new Promise((res) => {
     p.on('close', (code) => res({ out: out.split(String.fromCharCode(13)).join('').trim(), err, code })); p.stdin.end(sql)
 })
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR') || r.code) throw new Error(r.err.slice(0, 1500)); return r.out }
-const fix10 = (s) => s.replace(/execute function public\.(\w+)\(\)/g, 'execute procedure public.$1()') // PostgreSQL 10 的觸發器語法
+const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ') // 本機的 PostgreSQL 10：觸發器寫法不同；returns void 的 SQL 函式不能以 select 文字結尾
+        .replace(/language sql volatile set search_path = '' as \$\$ (select set_config\('ol\.dia_ref'[^$]*?) \$\$/, (_, x) => `language plpgsql volatile set search_path = '' as $$ begin perform ${x.slice(7).replace(/;\s*$/, '')}; end $$`)
 let fails = 0, n = 0
 const ok = (c, m) => { n++; if (!c) { fails++; console.log('✗ ' + m) } else console.log('✓ ' + m) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-await q(`create extension if not exists pgcrypto;
-create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select public.digest($1, 'sha256') $$;
+await q(`create schema extensions; create extension if not exists pgcrypto schema extensions;
+create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select extensions.digest($1, 'sha256') $$; create function pg_catalog.gen_random_uuid() returns uuid language sql volatile as $$ select extensions.gen_random_uuid() $$;
 create role anon nologin; create role authenticated nologin; create role service_role nologin;
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, is_anonymous boolean not null default false, email_confirmed_at timestamptz default now());
@@ -40,14 +41,10 @@ grant usage on schema auth, public to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`)
-await q(fix10(execSync('git show origin/main:supabase/schema.sql', { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })))
+await q(`create table auth.refresh_tokens (id bigint generated always as identity primary key, session_id uuid, created_at timestamptz not null default now())`)
+await q(fix10(fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8')))
 await q(fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8'))
-// pgcrypto 的函式對 PUBLIC 開放執行（PostgreSQL 預設）：拿掉，模擬「public 裡只有遊戲函式」；Supabase 的 pgcrypto 在 extensions schema
-await q(`revoke execute on all functions in schema public from public`)
-const patch = fs.readFileSync(new URL('../supabase/patch-opsdata.sql', import.meta.url), 'utf8')
-await q(`revoke create on schema public from public`) // 同 PostgreSQL 15 以後與 Supabase
-await q(patch); await q(patch)
-ok(true, '真的 PostgreSQL（' + (await q('show server_version')) + '）：origin/main＋更新檔兩次')
+ok(true, '真的 PostgreSQL（' + (await q('show server_version')) + '）：現在的 schema.sql＋loot.sql')
 ok((await q(`select count(*) from pg_roles where rolname = 'ops_reader'`)) === '0', '沒有建立 ops_reader')
 // 一位玩家：登入兩次 → 一列登入紀錄
 const uid = (await q(`insert into auth.users (email, is_anonymous) values ('', true) returning id`)).split('\n')[0].trim()
@@ -108,11 +105,5 @@ r = await api(undefined, 'snapshot'); ok(r.status === '401', '沒帶憑證 → 4
 // 撤銷：立即生效
 await q(`update public.ops_keys set revoked_at = now(), last_attribution_at = null where label = 'ops-a'`)
 r = await api(K1, 'attribution'); ok(r.status === '401', '撤銷後立即 401')
-// 還原兩次、再套用
-const rb = fs.readFileSync(new URL('../supabase/patch-opsdata-rollback.sql', import.meta.url), 'utf8')
-await q(rb); await q(rb)
-ok((await q(`select coalesce(to_regclass('public.seen_day')::text, '-') || coalesce(to_regclass('public.ops_keys')::text, '-') || coalesce(to_regprocedure('public.ops_api(text)')::text, '-')`)) === '---', '還原（兩次）：資料表與函式移除')
-ok((await boot()).out.includes('player'), '還原後玩家登入照常')
-await q(patch); ok((await q(`select count(*) from public.ops_keys`)) === '0', '還原後可以再套用（憑證要重新發）')
 console.log((fails ? '✗' : '✓') + ` test-opsdata-pg：${n - fails}/${n} 通過`)
 process.exit(fails ? 1 : 0)

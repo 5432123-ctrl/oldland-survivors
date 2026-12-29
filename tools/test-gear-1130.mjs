@@ -46,20 +46,20 @@ const beta = await cfgOf('loot_beta')
 // _gear_g2：版本隔離
 const g2q = async (cfgk, ch) => { await db.query(`select set_config('request.headers', $1, false)`, [JSON.stringify(ch ? { 'x-ol-client': ch } : {})]); return (await one(`select public._gear_g2(v -> 'dg' -> 'goblin', v) d from public.game_config where k = $1`, [cfgk])).d }
 for (const [k, ch, want, nm] of [['loot_beta', NEWC, true, '測試設定＋新版用戶端 v146'], ['loot_beta', OLDC, false, '測試設定＋舊版用戶端 v144'], ['loot_beta', null, false, '測試設定＋沒有版本標頭'], ['loot', NEWC, false, '正式設定＋新版用戶端']]) {
-    const d = await g2q(k, ch), has = keysIn(d.king).some((x) => NEWK.has(x)) && keysIn(d.wheel).some((x) => NEWK.has(x))
+    const d = await g2q(k, ch), has = keysIn(d.king).some((x) => NEWK.has(x))
     ok(has === want && (want || JSON.stringify(d) === JSON.stringify((await cfgOf(k)).dg.goblin)), `_gear_g2：${nm} → ${want ? '新掉落池 g2' : '原本的掉落池'}`)
 }
 await db.query(`select set_config('request.headers', '{}', false)`)
-// 實際打：測試玩家，新版／舊版用戶端，地獄終局王（掉落＋討伐寶箱盤面）
+// 實際打：測試玩家，新版／舊版用戶端，地獄終局王（掉落）
 for (const k of ['loot', 'loot_beta']) await db.query(`update public.game_config set v = v || '{"lock": false}'::jsonb where k = $1`, [k])
 await refresh()
 const lordRun = async (u, ch, dg) => { const r = await call(u, 'run_start', { p_dungeon: dg, p_diff: 2, p_cls: 'knight' }, ch); if (!r.ok) throw new Error(JSON.stringify(r)); await db.query(`update public.runs set started_at = now() - interval '420 seconds' where id = $1`, [r.run]); return call(u, 'run_drop', { p_run: r.run, p_src: 'lord' }, ch) }
 const OLDSET = new Set(keysIn(beta0.dg.goblin).concat(keysIn(beta0.dg.crypt)))
 for (const [u, ch, nm, wantNew] of [[T, NEWC, '測試玩家＋新版', true], [T, OLDC, '測試玩家＋舊版', false], [A, NEWC, '一般玩家＋新版用戶端標頭', false]]) {
     const seen = new Set(); let bad = null
-    for (let i = 0; i < 8; i++) for (const dg of ['goblin', 'crypt']) { const r = await lordRun(u, ch, dg); if (!r.ok) { bad = r; break } keysIn([r.items, r.board]).forEach((k) => seen.add(k)) }
+    for (let i = 0; i < 8; i++) for (const dg of ['goblin', 'crypt']) { const r = await lordRun(u, ch, dg); if (!r.ok) { bad = r; break } keysIn(r.items).forEach((k) => seen.add(k)) }
     const nw = [...seen].filter((k) => NEWK.has(k)), outside = [...seen].filter((k) => !NEWK.has(k) && !OLDSET.has(k))
-    ok(!bad && (wantNew ? nw.length > 0 : nw.length === 0) && !outside.length, `${nm}：16 隻終局王${wantNew ? '的掉落與盤面出現新裝備（' + nw.length + ' 種）' : '只出現原本的裝備'}`, bad || { nw, outside })
+    ok(!bad && (wantNew ? nw.length > 0 : nw.length === 0) && !outside.length, `${nm}：16 隻終局王${wantNew ? '的掉落出現新裝備（' + nw.length + ' 種）' : '只出現原本的裝備'}`, bad || { nw, outside })
 }
 // 測試資產隔離：賣、擺攤、GM 信件
 const put = async (u, items) => { const s = await getSave(u); const d = s.data; items.forEach((k, i) => { d.bag[i] = { k, u: 500 + i } }); await db.query(`update public.saves set data = $2 where user_id = $1`, [u, d]) }

@@ -13,6 +13,8 @@ const put = (u, o) => db.query(`update public.saves set data = data || $2 where 
 const prodSw = (v) => db.query(`update public.game_config set v = jsonb_set(v, '{on,prod}', $1::jsonb) where k = 'potdrop'`, [JSON.stringify(v)])
 const mk = async (role, guest) => { const u = guest ? await anon() : await user(`ps${n}${role}@example.test`); await call(u, 'account_bootstrap'); await db.query(`update public.profiles set role = $2 where id = $1`, [u, role]); await call(u, 'save_put', { p_data: { ep: 1, gold: 100000, bag: Array(48).fill(null), eq: {}, box: [], uid: 50, gift: {}, meta: {} }, p_rev: 0 }); await q(`insert into public.run_firsts (user_id, dungeon, diff) select $1, d, x from unnest(array['goblin','crypt','castle','forge']) d, generate_series(0, 2) x on conflict do nothing`, [u]); return u }
 const T = await mk('tester'), P = await mk('player'), G = await mk('player', true)
+ok(await one(`select v -> 'on' ->> 'prod' as p, v -> 'on' ->> 'beta' as b from public.game_config where k = 'potdrop'`).then((x) => x.p === 'off' && x.b === 'off'), '預設：兩站都停止隨機藥水（正式開服，2026-12-28）')
+await prodSw('all') // 以下用正式站模擬「開關打開（舊規則）」，和 Beta（關）對照
 const cfg = (await one(`select v from public.game_config where k = 'loot'`)).v
 // 一個副本・難度：所有精英種類、一般王、終局王各擲幾次
 const sweep = async (u, dg, df, ch) => {
@@ -29,14 +31,13 @@ const all = { on: [0, 0], off: [0, 0] } // [判定次數, 掉強化石次數]：
 for (const dg of Object.keys(cfg.dg)) for (const df of [0, 1, 2]) { const o = await sweep(T, dg, df, BETA); all.off[0] += o.n; all.off[1] += o.stone; ok(o.n > 0 && !o.pot && !o.bad.length, `Beta ${dg}@${df}：${o.n} 次掉落判定，藥水 0`, o) }
 for (const dg of Object.keys(cfg.dg)) for (const df of [0, 1, 2]) { const o = await sweep(P, dg, df, PROD); all.on[0] += o.n; all.on[1] += o.stone }
 { const [x, y] = [all.off, all.on].map(([n, k]) => k / n), p = (all.off[1] + all.on[1]) / (all.off[0] + all.on[0]), sd = Math.sqrt(p * (1 - p) * (1 / all.off[0] + 1 / all.on[0])); ok(all.off[1] > 0 && Math.abs(x - y) < 4 * sd, `強化石機率不受影響（停止藥水 ${(x * 100).toFixed(1)}%／舊規則 ${(y * 100).toFixed(1)}%）`, all) }
-{ let o = { n: 0, pot: 0 }; for (let i = 0; i < 3; i++) { const x = await sweep(P, 'goblin', 2, PROD); o.n += x.n; o.pot += x.pot } ok(o.pot > 0, '內測服（開關還沒關）：照舊會掉', o)
+{ let o = { n: 0, pot: 0 }; for (let i = 0; i < 3; i++) { const x = await sweep(P, 'goblin', 2, PROD); o.n += x.n; o.pot += x.pot } ok(o.pot > 0, '開關打開（舊規則）：照舊會掉', o)
     await prodSw('off'); for (const [w, u] of [['一般玩家', P], ['訪客', G]]) { o = await sweep(u, 'goblin', 2, PROD); ok(o.n > 0 && !o.pot, `正式站關掉開關後：${w}也不掉`, o) } await prodSw('all') }
 // 團本、世界 BOSS、狩獵寶箱共用的道具抽獎：線上設定原封不動，只有藥水不見
 const bagRun = async (bag, ch) => { await db.query(`select set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-ol-client': ch })]); const r = await q(`select public._raid_bag($1::jsonb) b from generate_series(1, 3000)`, [JSON.stringify(bag)]), c = {}; for (const x of r) for (const [k] of x.b) c[k] = (c[k] || 0) + 1; await db.query(`select set_config('request.headers', '', false)`); return c }
 const raid = (await one(`select v from public.game_config where k = 'raid'`)).v
 for (const b of Object.keys(raid.boss)) { const B = await bagRun(raid.boss[b].bag, BETA), O = await bagRun(raid.boss[b].bag, PROD); ok(!B.pot_w && O.pot_w > 700 && B.purse2 === 3000 && Math.abs(B.stone - O.stone) < 200 && Math.abs(B.jobbook - O.jobbook) < 200, `團本 ${b}：Beta 藥水 0；金幣袋、強化石、手記機率不變`, { B, O }) }
 const wb = (await one(`select v from public.game_config where k = 'wb'`)).v; ok(!/pot_/.test(JSON.stringify([wb.rw, wb.chest])), '世界 BOSS 獎勵與狩獵寶箱的設定沒有藥水')
-ok(!/pot_/.test(JSON.stringify(Object.values(cfg.dg).map((d) => d.board))), '討伐寶箱（小瑪莉）盤面沒有藥水')
 // 保留的管道與持有的藥水
 await put(T, { gold: 5000, bag: [{ u: 1, k: 'pot_r', n: 40 }, { u: 2, k: 'pot_w', n: 9 }, ...Array(46).fill(null)] })
 { let s = await sv(T), r = await call(T, 'shop_buy', { p_k: 'pot_r', p_n: 10, p_rev: s.rev }, BETA); ok(r.ok && r.price === 200 && cnt(r.data, 'pot_r') === 50 && cnt(r.data, 'pot_w') === 9, '道具商店照常：紅水 10 瓶 ◉200，持有的藥水不變', r)

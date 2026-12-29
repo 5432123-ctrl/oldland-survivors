@@ -9,15 +9,15 @@ const { db } = await boot({ sql: [rd('supabase/schema.sql'), rd('supabase/loot.s
 const q = async (s, a) => (await db.query(s, a)).rows
 const bad = async (s, a) => { try { await db.query(s, a); return null } catch (e) { return String(e.message) } }
 
-// ── 一、更新檔＝schema.sql（舊版 schema＋更新檔套兩次，函式與資料表都相同）
+// ── 一、歷史演練（2026-12-26～27 上線）：更新檔＝當時的 schema.sql（3a0eccf；函式與資料表都相同）。現在的升級與重置由 test-p0-upgrade.mjs 驗證
 {
-    const BASE = process.env.CBT_BASE || 'origin/main'
-    const old = execSync(`git show ${BASE}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n')
+    const BASE = process.env.CBT_BASE || '8845e06', REL = '3a0eccf', was = (c) => execSync(`git show ${c}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n')
+    const old = was(BASE), now = await boot({ sql: [was(REL), rd('supabase/loot.sql')] })
     const B = await boot({ sql: [old, rd('supabase/loot.sql')] }); await B.db.exec(rd('supabase/patch-fin.sql')); await B.db.exec(rd('supabase/patch-cbt-end.sql')); await B.db.exec(rd('supabase/patch-cbt-end.sql')); await B.db.exec(rd('supabase/patch-cbt-close.sql')) // T-CLOSE：封測自動關服（12-27）
     const defs = async (d) => Object.fromEntries((await d.query(`select p.oid::regprocedure::text n, pg_get_functiondef(p.oid) || coalesce(p.proacl::text, '') d from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public'`)).rows.map((r) => [r.n, r.d]))
     const tabs = async (d) => JSON.stringify((await d.query(`select table_name t, column_name c, data_type d from information_schema.columns where table_schema = 'public' order by 1, ordinal_position`)).rows)
-    const a = await defs(db), b = await defs(B.db), diff = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k])
-    ok(diff.length === 0 && await tabs(db) === await tabs(B.db), '舊版＋更新檔（套兩次）＝新版 schema.sql', diff.slice(0, 6))
+    const a = await defs(now.db), b = await defs(B.db), diff = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k])
+    ok(diff.length === 0 && await tabs(now.db) === await tabs(B.db), '舊版＋更新檔（套兩次）＝當時的新版 schema.sql', diff.slice(0, 6))
 }
 
 // ── 二、重置範圍：每一張資料表都有歸類
@@ -73,6 +73,8 @@ const n2 = (await q(`insert into auth.users (email, is_anonymous) values ('B@exa
 let r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
 ok(r.ok && !r.a && r.a_wait && r.pets.join() === 'p_ginger,p_snow' && r.boxes === 0, '限定寵物還沒設定：只補發聖誕寵物，A 留待之後', r)
 await db.query(`insert into public.game_config (k, v) values ('cbt', '{"pet":"p_cbt"}') on conflict (k) do update set v = excluded.v`)
+r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r; ok(!r.a && r.a_wait, '寵物代碼不在寵物設定裡（還沒上線或打錯）：不發、不標記', r)
+await db.query(`update public.game_config set v = v || '{"p_cbt":{"q":2,"mag":35}}' where k = 'pets'`)
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
 ok(r.a && r.pets.length === 0, '設定後補發 A；B 不會再發', r)
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r

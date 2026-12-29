@@ -3,7 +3,6 @@
 // 驗證：最低用戶端版本（raid.cv，依站別）、發招募訊息的資格（隊長、公開、等待中、不是匹配、沒滿、沒被禁言、站別開關）、
 //       防洗頻（同一房間間隔、同一人 10 分鐘上限）、廣播內容由伺服器決定且依站別隔離、狀態查詢（招募中／額滿／取消／已出發／解散）、
 //       只查得到發過招募訊息的房間、權限、更新檔可重複執行與還原。
-import fs from 'node:fs'
 import { boot } from './pg-mock.mjs'
 const { db, rpc, user, anon } = await boot()
 let fails = 0, n = 0
@@ -108,27 +107,6 @@ r = await rpc(null, 'raid_rec', { p_ids: [room.id] }); ok(r.status !== 200, '未
 r = await db.query(`select has_function_privilege('anon', 'public.raid_rec_post()', 'execute') a, has_function_privilege('authenticated', 'public.raid_rec(uuid[])', 'execute') b`)
 ok(!r.rows[0].a && r.rows[0].b, '權限：只有登入的帳號', r.rows[0])
 
-// ── 6. 更新檔與還原 ──
-{
-    const schema = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'), patch = fs.readFileSync(new URL('../supabase/patch-raidrec.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-    const a = schema.indexOf('-- @raidrec-begin'), z = schema.indexOf('-- @raidrec-end')
-    ok(a > 0 && patch.includes(schema.slice(a, z + 15)), 'patch-raidrec.sql 含 schema.sql 的招募段落（gen-patch-raidrec.mjs）')
-    const fdef = `select md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`
-    const before = (await one(fdef)).h, cfg0 = (await one(`select v from public.game_config where k = 'raid'`)).v, bc0 = (await posts()).length
-    const maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8') // v1.18.2 停機維護改了團本段落的函式：正式資料庫依序執行
-    const sec = fs.readFileSync(new URL('../supabase/patch-1183.sql', import.meta.url), 'utf8') // v1.18.3 安全稽核也改了團本段落的函式（_raid_view、raid_start、raid_end）
-    const ops = fs.readFileSync(new URL('../supabase/patch-opsdata.sql', import.meta.url), 'utf8') // 營運數據接口 v1 改了 account_bootstrap、_asset_prune（patch-1183 會把它們寫回舊版）：接在最後
-    const norw = fs.readFileSync(new URL('../supabase/patch-raidnorw.sql', import.meta.url), 'utf8') // 團本無獎勵參與（v3）又改了團本段落的函式：接在最後
-    await db.exec(patch); await db.exec(maint); await db.exec(sec); await db.exec(ops); await db.exec(norw); await db.exec(patch); await db.exec(maint); await db.exec(sec); await db.exec(ops); await db.exec(norw)
-    const cfg1 = (await one(`select v from public.game_config where k = 'raid'`)).v
-    ok((await one(fdef)).h === before && JSON.stringify(cfg1) === JSON.stringify(cfg0) && (await posts()).length === bc0, '更新檔重複執行兩次：函式、設定（不覆蓋已調整的值）、資料都不變')
-    const rb = fs.readFileSync(new URL('../supabase/patch-raidrec-rollback.sql', import.meta.url), 'utf8')
-    await db.exec(rb); await db.exec(rb)
-    const cfg2 = (await one(`select v from public.game_config where k = 'raid'`)).v
-    ok(!(await one(`select to_regprocedure('public.raid_rec_post()') x`)).x && !(await one(`select to_regprocedure('public.raid_rec(uuid[])') x`)).x && !cfg2.rec && !cfg2.cv && cfg2.on && cfg2.boss && (await posts()).length === 0, '還原：移除兩個函式、設定的 rec／cv、招募訊息；團本設定其他部分不變', cfg2)
-    r = await call(A, 'raid_state', {}, OLDB); ok(r.ok && r.on, '還原後舊版用戶端（212）照常使用團本大廳', r.reason)
-    await db.exec(patch)
-    ok((await one(`select to_regprocedure('public.raid_rec_post()') x`)).x && (await one(`select v -> 'rec' ->> 'gap' g from public.game_config where k = 'raid'`)).g === '60', '還原後可以再套用')
-}
+// （更新檔 patch-raidrec.sql 與還原檔的演練是 2026-12-14 上線那一次的：見 tools/test-history.json，用 node tools/test-all.mjs <輸出資料夾> --kind history 執行）
 console.log(`\n${n - fails}/${n} 通過` + (fails ? `，${fails} 項失敗` : ''))
 process.exit(fails ? 1 : 0)

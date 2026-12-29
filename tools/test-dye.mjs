@@ -169,11 +169,12 @@ const T = await mk('tester', { dia: 9000, tdia: 1200 })
     ok(wj.d.includes(`'#' || dc`), 'wb_join：skin 後面接 #代碼')
 }
 
-// ── 5. 舊版資料庫＋patch-dye.sql（套兩次）＝新版 schema.sql；還原檔回到舊版
+// ── 5. 歷史演練（v1.22.3，2026-12-23）：舊版＋patch-dye.sql（套兩次）＝當時的新版；還原檔回到舊版。現在的升級路徑由 test-p0-upgrade.mjs 驗證
 {
-    const BASE = process.env.DYE_BASE || '1c9bd7c'
+    const BASE = process.env.DYE_BASE || '1c9bd7c', REL = 'c3020ea'
     const root = new URL('../', import.meta.url), rd = (f) => fs.readFileSync(new URL(f, root), 'utf8')
     const old = execSync(`git show ${BASE}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
+    const now = await boot({ sql: [execSync(`git show ${REL}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }), rd('supabase/loot.sql')] })
     const beta = fs.existsSync(new URL('supabase/loot-beta.sql', root)) ? [rd('supabase/loot-beta.sql')] : []
     const A = await boot({ sql: [old, rd('supabase/loot.sql'), ...beta] }), patch = rd('supabase/patch-dye.sql')
     const fnSig = async (d) => new Map((await d.query(`select p.oid::regprocedure::text s, md5(replace(p.prosrc, chr(13), '')) h, p.prosecdef, p.provolatile, coalesce(p.proconfig::text, '') c, coalesce(p.proacl::text, '') a
@@ -182,12 +183,12 @@ const T = await mk('tester', { dia: 9000, tdia: 1200 })
         where table_schema = 'public' and table_name in ('dyes', 'soul_tdia') order by 1`)).rows.map((r) => r.x).join('\n')
     const O0 = await fnSig(A.db)
     await A.db.exec(patch); await A.db.exec(patch)
-    const N = await fnSig(db), Pt = await fnSig(A.db)
+    const N = await fnSig(now.db), Pt = await fnSig(A.db)
     // 染色之後才加入的功能（競技場、稱號收藏，以及它改到的 gm_ops_set）不在這個更新檔的範圍內，由 test-pvp.mjs 檢查
     const later = /^(_?pvp_|_?title_|gm_pvp_|gm_title_|gm_ops_set\()/
     const diff = [...new Set([...N.keys(), ...Pt.keys()])].filter((k) => N.get(k) !== Pt.get(k) && !later.test(k))
-    ok(diff.length === 0, `舊版＋patch-dye.sql 兩次＝新版 schema.sql（${N.size} 個函式：內容、權限、security definer、search_path 都相同）`, diff)
-    ok(await cols(A.db) === await cols(db), '欄位相同（dyes、soul_tdia）')
+    ok(diff.length === 0, `舊版＋patch-dye.sql 兩次＝當時的新版 schema.sql（${N.size} 個函式：內容、權限、security definer、search_path 都相同）`, diff)
+    ok(await cols(A.db) === await cols(now.db), '欄位相同（dyes、soul_tdia）')
     const cv = await A.db.query(`select v from public.game_config where k = 'dye'`)
     ok(cv.rows.length === 1 && cv.rows[0].v.on.prod === 'off', '套用後的設定：正式站 off')
     await A.db.exec(rd('supabase/patch-dye-rollback.sql'))

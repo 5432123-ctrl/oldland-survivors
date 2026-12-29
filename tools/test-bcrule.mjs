@@ -110,14 +110,14 @@ const enh = async (U, e, ch, fn = 'enhance_item', x = {}) => { const d = (await 
 for (const f of ['_bc_new()', '_bc_q(integer)', '_bc_enh(integer, boolean)', '_bc_add(uuid, text, text, jsonb)']) ok((await q1(`select has_function_privilege('authenticated', 'public.${f}', 'execute') or has_function_privilege('anon', 'public.${f}', 'execute') x`)).x === false, `${f} 不開放給玩家`)
 
 // ── 7. 顯示文字（執行 src/game.js 的 bcParts）
-const G = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8').replace(/\r/g, ''), RJ = fs.readFileSync(new URL('../src/raid.js', import.meta.url), 'utf8')
+const G = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8').replace(/\r/g, ''), RJ = fs.readFileSync(new URL('../src/raidsim.js', import.meta.url), 'utf8')
 {
     const code = G.slice(G.indexOf('const BC_SRC = '), G.indexOf('function bcNodes('))
     const bosses = Object.fromEntries([['gobking', '王座討伐戰'], ['lichlord', '永夜聖所']].map(([k, t]) => [k, { title: t, name: (RJ.match(new RegExp(`name: '([^']+)', title: '${t}'`)) || [])[1] }]))
     const ctx = { ITEMS: { p: { name: '紫劍', q: 3, slot: 'weapon' } }, RARITY: Array(6).fill(0).map((_, i) => ['', 'c' + i]), CLASSES: {}, FORMS: {}, XMAS: null, RAID: { BOSSES: bosses }, DUNGEONS: [{ id: 'goblin', name: '哥布林之夜' }, { id: 'castle', name: '失落的王城' }], diffsOf: () => [{ name: '普通' }, { name: '困難' }, { name: '地獄' }], dfOf: (D, f) => f | 0, cleanText: (t, k) => String(t || '').slice(0, k), clamp: (v, a, b) => Math.max(a, Math.min(b, v)), fmtTime: String, awOn: () => false }
     const parts = vm.runInNewContext(code + '\nbcParts', ctx), tx = (d, kind = 'drop') => { const r = parts({ kind, d: { n: '阿明', k: 'p', q: 3, ...d } }); return r && r.slice(2).map((s) => (Array.isArray(s) ? s[0] : s)).join('') }
     const E = [[{ src: 'mob', dg: 'goblin', df: 0 }, '阿明 在單人副本〈哥布林之夜〉擊敗精英怪，獲得了 紫劍！'], [{ src: 'king', dg: 'castle', df: 2 }, '阿明 在單人副本〈失落的王城・地獄〉擊敗首領，獲得了 紫劍！'], [{ src: 'lord', dg: 'castle', df: 1 }, '阿明 在單人副本〈失落的王城・困難〉擊敗終局王，獲得了 紫劍！'],
-        [{ src: 'wheel', dg: 'goblin', df: 2 }, '阿明 在單人副本〈哥布林之夜・地獄〉從討伐寶箱（小瑪莉）獲得了 紫劍！', 'wheel'], [{ src: 'raid', rb: 'gobking' }, '阿明 在多人團本〈王座討伐戰〉擊敗哥布林王，獲得了 紫劍！'], [{ src: 'raid', rb: 'lichlord' }, '阿明 在多人團本〈永夜聖所〉擊敗巫妖王，獲得了 紫劍！'],
+        [{ src: 'wheel', dg: 'goblin', df: 2 }, '阿明 在單人副本〈哥布林之夜・地獄〉從討伐寶箱獲得了 紫劍！', 'wheel'], [{ src: 'raid', rb: 'gobking' }, '阿明 在多人團本〈王座討伐戰〉擊敗哥布林王，獲得了 紫劍！'], [{ src: 'raid', rb: 'lichlord' }, '阿明 在多人團本〈永夜聖所〉擊敗巫妖王，獲得了 紫劍！'],
         [{ src: 'wb' }, '阿明 在世界 BOSS〈血月降臨〉獲得了 紫劍！'], [{ src: 'wbc' }, '阿明 開啟「血月古龍狩獵寶箱」獲得了 紫劍！'], [{ src: 'xbox' }, '阿明 開啟聖誕活動「隨機紅色裝備箱」獲得了 紫劍！'],
         [{ src: '???', dg: 'goblin', df: 2 }, '阿明 獲得了 紫劍！']]
     for (const [d, want, kind] of E) ok(tx(d, kind) === want, want, tx(d, kind))

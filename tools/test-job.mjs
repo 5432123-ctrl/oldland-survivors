@@ -115,15 +115,16 @@ t = clone(s); t.job.knight.n = { flame: 1, kice: 1, guard: 1, flame_m: Math.min(
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, `正常配點（${Math.min(5, sp)} 點 ≤ 可用 ${sp} 點）→ 通過`, r); rev = r.rev
 // 技能點超花
 t = clone(t); t.job.knight.n = { flame: 1, kice: 1, guard: 1, flame_m: 5, kice_m: 5, guard_m: 5, kp_storm: 1, giant: 1 }
-r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && JSON.stringify(r.data.job.knight.n) === '{}' && r.data.job.knight.load === null, `技能點超花（${15 + 3 + 1} 點 > ${sp} 點）→ 節點全部退回`, r.data && r.data.job.knight); rev = r.rev
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && r.data.job.knight.n.flame_m === Math.min(5, sp) && !r.data.job.knight.n.kice_m && r.data.job.knight.load.join() === 'flame', `技能點超花（${15 + 3 + 1} 點 > ${sp} 點）→ 換回雲端的配點（退點只能由 job_reset，P0-14）`, r.data && r.data.job.knight); rev = r.rev
 // 節點等級超過上限也照上限算；不存在的節點不算點數
-t = clone((await getSave(A)).data); t.job.knight.n = { flame: 1, kice: 1, guard: 1, nothing: 99, flame: 9 }
+t = clone((await getSave(A)).data); t.job.knight.n = { ...t.job.knight.n, nothing: 99, flame: 9 }
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '不存在的節點不計點數（用戶端會自己清掉）', r); rev = r.rev
-// 洗點次數不能變少
+// 洗點次數只由伺服器的 job_reset 增加（P0-14）
 t = clone((await getSave(A)).data); t.job.knight.rs = 3
-r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '洗點（次數 +）→ 通過', r); rev = r.rev
-t = clone(t); t.job.knight.rs = 0
-r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && r.data.job.knight.rs === 3, '洗點次數改回 0（想免費洗點）→ 換回 3', r.data && r.data.job.knight); rev = r.rev
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && r.data.job.knight.rs === 0, '存檔自己加洗點次數 → 換回雲端的', r); rev = r.rev
+r = await call(A, 'job_reset', { p_cls: 'knight', p_rev: rev }); ok(r.ok && r.cost === 0 && r.data.job.knight.rs === 1 && JSON.stringify(r.data.job.knight.n) === '{}', '伺服器洗點：第一次免費、次數 +1、點數全退', r); rev = r.rev
+t = clone(r.data); t.job.knight.rs = 0
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && r.data.job.knight.rs === 1, '洗點次數改回 0（想免費洗點）→ 換回 1', r.data && r.data.job.knight); rev = r.rev
 // 舊版經驗（xv 1）：伺服器和用戶端用同樣的比例換算，換算後再存不會被當成修正
 await setSave(A, { ...(await getSave(A)).data, job: { ...(await getSave(A)).data.job, mage: { lv: 10, xp: 100, n: {}, load: null, rs: 0, xv: 1 } } }); rev = (await getSave(A)).rev
 const v1 = (l) => Math.floor(50 + 25 * (l - 1) + 0.6 * (l - 1) ** 2), mxp = Math.min(need(10) - 1, Math.floor(100 / v1(10) * need(10)))
@@ -135,7 +136,8 @@ t = clone((await getSave(A)).data); t.meta = { might: 5, hp: 5 }
 r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && JSON.stringify(r.data.meta) === '{}', '改存檔加王國強化（meta）→ 換回雲端的', r.data && r.data.meta); rev = r.rev
 s = (await getSave(A)).data; s.meta = { might: 3 }; await setSave(A, s); rev = (await getSave(A)).rev
 t = clone(s); t.meta = {}; t.gold += 240
-r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && !r.fixed, '王國強化退費（等級歸零、金幣照公式退回）→ 通過', r); rev = r.rev
+r = await call(A, 'save_put', { p_data: t, p_rev: rev }); ok(r.ok && r.fixed && r.data.gold === s.gold && r.data.meta.might === 3, '王國強化退費不再由用戶端做（更新時由伺服器退一次，見 test-p0-b-keep.mjs）→ 換回雲端的', r); rev = r.rev
+s.meta = {}; await setSave(A, s); rev = (await getSave(A)).rev
 
 // ── 勇者手記 ──
 s = (await getSave(A)).data; s.bag = s.bag.map((o) => (o && o.k === 'jobbook' ? null : o)); s.box = s.box.filter((o) => !(o && o.k === 'jobbook')); await setSave(A, s); rev = (await getSave(A)).rev // 討伐寶箱可能給過手記，先清掉

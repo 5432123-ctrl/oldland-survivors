@@ -95,7 +95,7 @@ let R
     await db.query(`insert into public.rank_board (b, user_id, gen, rk, ord, cls, st, lv, mx, name) values ('all', $1, 5, 3, 3, 'knight', 1, 50, true, 'Hero路人'), ('knight', $1, 5, 1, 1, 'knight', 1, 50, true, 'Hero路人'), ('mage', $1, 4, 9, 9, 'mage', 1, 3, false, 'Hero路人')`, [P])
     const goodS = (dg, df) => Math.max(400, +((cfg.dg[dg].p2 || cfg.dg[dg]).lt || 0) + 30), pv = (dg) => (cfg.dg[dg].p2 ? 2 : 0)
     await db.query(`insert into public.run_firsts (user_id, dungeon, diff) values ($1, 'goblin', 0), ($1, 'goblin', 2), ($1, 'crypt', 0), ($2, 'goblin', 0), ($2, 'goblin', 2)`, [P, Q])
-    await db.query(`insert into public.clear_records (dungeon, diff, user_id, secs, cls, pv) values ('goblin', 2, $1, $3, 'knight', $5), ('goblin', 2, $2, $4, 'mage', $5), ('goblin', 0, $1, $4, 'knight', $5), ('goblin', 0, $2, $3, 'mage', $5)`, [P, Q, goodS('goblin'), goodS('goblin') + 50, pv('goblin')])
+    await db.query(`insert into public.clear_records (dungeon, diff, user_id, secs, cls, pv, sv) values ('goblin', 2, $1, $3, 'knight', $5, true), ('goblin', 2, $2, $4, 'mage', $5, true), ('goblin', 0, $1, $4, 'knight', $5, true), ('goblin', 0, $2, $3, 'mage', $5, true)`, [P, Q, goodS('goblin'), goodS('goblin') + 50, pv('goblin')])
     const r = await call(V, 'char_view', { p_name: 'Hero路人' })
     ok(Object.keys(r.rk).length === 2 && r.rk.all === 3 && r.rk.knight === 1, '勇者榜：只看目前這一份快照', r.rk)
     ok(Object.keys(r.clr).length === 2 && r.clr.crypt === 0 && r.clr.goblin === 2, '首次通關：每個副本取最高難度', r.clr)

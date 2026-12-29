@@ -28,7 +28,7 @@ async function boot() {
     node(['tools/pg-mock.mjs', String(PORTS.db)], { MOCK_EMAIL: 'hunt-soak@example.test' }); node(['server.mjs', String(PORTS.web)])
     await waitHttp(`http://localhost:${PORTS.db}/__state`); await waitHttp(`http://localhost:${PORTS.web}/index.html`)
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'olsoak-'))
-    kids.push(spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORTS.cdp}`, `--user-data-dir=${profile}`, '--window-size=1280,720', '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', '--mute-audio', '--no-first-run',
+    kids.push(spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORTS.cdp}`, `--user-data-dir=${profile}`, '--window-size=1280,720', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1', '--hide-scrollbars', '--mute-audio', '--no-first-run',
         '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' }))
     for (let i = 0; i < 60; i++) { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); break } catch (_) { await sleep(250) } }
     const c = await connect(PORTS.cdp)

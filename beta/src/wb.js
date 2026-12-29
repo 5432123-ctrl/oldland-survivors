@@ -790,7 +790,8 @@
             for (const a of [B.vfx, B.gfx]) for (let i = a.length - 1; i >= 0; i--) { a[i].t += dt; if (a[i].t > a[i].life) a.splice(i, 1) }
             // 效能：畫面持續變慢（平均低於約 38 fps 三秒）→ 先簡化其他玩家（人影、名字、施放光圈），古龍的特效與演出不降級；恢復順暢 8 秒後還原
             B.ftA += (real - B.ftA) * 0.05
-            if (!B.low && B.ftA > 1 / 38) { B.lowT += dt; if (B.lowT > 3) { B.low = 1; B.lowT = 0; B.lodT = 0 } } else if (B.low && B.ftA < 1 / 52) { B.lowT += dt; if (B.lowT > 8) { B.low = 0; B.lowT = 0; B.lodT = 0 } } else B.lowT = 0
+            if (E.lowFx && E.lowFx()) { if (!B.low) { B.low = 1; B.lodT = 0 } B.lowT = 0 } // 效能模式「低」：一開始就簡化其他玩家（王的招式與預警不變）
+            else if (!B.low && B.ftA > 1 / 38) { B.lowT += dt; if (B.lowT > 3) { B.low = 1; B.lowT = 0; B.lodT = 0 } } else if (B.low && B.ftA < 1 / 52) { B.lowT += dt; if (B.lowT > 8) { B.low = 0; B.lowT = 0; B.lodT = 0 } } else B.lowT = 0
             if (B.flash > 0) B.flash = Math.max(0, B.flash - dt * 1.6)
             if (B.tipT > 0) { B.tipT -= dt; if (B.tipT <= 0) $('#raidTip').textContent = '' }
             B.hudT += dt; if (B.hudT > 0.25) { B.hudT = 0; hud() }

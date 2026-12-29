@@ -84,7 +84,7 @@ const rules = async () => { // 不跑流量：逐項檢查規則
     const T = (s) => BASE + '/' + s
     const a = cs[0]
     const got = []; measuring = false
-    const probe = window.OLNet.create({ url: URL0, base: BASE, id: 'P1', subs: ['c', 'p/#'], onMsg: (s, x) => got.push([s, Buffer.from(x).toString()]), onStatus() { } })
+    const probe = window.OLNet.create({ url: URL0, base: BASE, id: 'P1', subs: ['c', 'm', 'p/#'], onMsg: (s, x) => got.push([s, Buffer.from(x).toString()]), onStatus() { } })
     for (let i = 0; i < 30 && !probe.online; i++) await sleep(100)
 
     // retain：帶 retain 的發佈不轉送、也不保留（之後新的訂閱者收不到）
@@ -94,19 +94,21 @@ const rules = async () => { // 不跑流量：逐項檢查規則
     ok(!late.includes('retained!') && !got.some((x) => x[1] === 'retained!'), 'retain 的發佈：沒有任何人收到，也沒有被保留（新的訂閱者收不到）', late)
 
     // 主題白名單
-    a.pub('x/y', 'bad-topic'); a.pub('p/' + 'z'.repeat(50), 'long-id'); a.pub('r/' + TK + '/q', 'bad-raid'); await sleep(400)
+    a.pub('x/y', 'bad-topic'); a.pub('p/' + 'z'.repeat(50), 'long-id'); a.pub('r/' + TK + '/q', 'bad-raid'); a.pub('m/3', 'bad-topic'); await sleep(400)
     ok(!got.some((x) => /bad-topic|long-id|bad-raid/.test(x[1])), '不在白名單的主題（x/y、過長的代號、r/<代號>/q）不轉送', got)
     a.pub('c', 'y'.repeat(3000)); await sleep(300)
     ok(!got.some((x) => x[1].length === 3000), '大廳頻道每則超過 2 KB：不轉送')
+    a.pub('m', 'F0,1,900,750,3,1,178,0'); a.pub('m', 'z'.repeat(80)); await sleep(300)
+    ok(got.some((x) => x[0] === 'm' && x[1].length < 30) && !got.some((x) => x[0] === 'm' && x[1].length > 64), '城鎮移動 m：正常的送達、超過 64 位元組不轉送', got.filter((x) => x[0] === 'm'))
     a.pub('c', 'chat-ok'); await sleep(300)
     ok(got.some((x) => x[1] === 'chat-ok') && a.online, '之後正常的訊息照常送達、連線沒被斷（偶發的違規不斷線）')
 
     // 訂閱白名單與數量上限（看 SUBACK 的回應碼：0x80＝拒絕）
-    const r2 = await raw(URL0); const subs = ['#', 'oldland-survivors/v1/#', T('#'), T('+'), T('p/+'), T('s/#'), T('c'), T('p/#'), T('r/' + TK + '/#')]
+    const r2 = await raw(URL0); const subs = ['#', 'oldland-survivors/v1/#', T('#'), T('+'), T('p/+'), T('s/#'), T('c'), T('m'), T('p/#'), T('r/' + TK + '/#')]
     for (let i = 0; i < subs.length; i++) r2.send(pkt(0x82, [0, i + 1, ...str(subs[i]), 0]))
     await sleep(500)
     const sa = r2.rx.filter((x) => x[0] === 0x90).map((x) => x[x.length - 1])
-    ok(sa.length === subs.length && sa.slice(0, 6).every((c) => c === 0x80) && sa.slice(6).every((c) => c === 0), '訂閱：#、萬用字元、s/# 拒絕；c、p/#、r/<代號>/# 接受', sa)
+    ok(sa.length === subs.length && sa.slice(0, 6).every((c) => c === 0x80) && sa.slice(6).every((c) => c === 0), '訂閱：#、萬用字元、s/# 拒絕；c、m、p/#、r/<代號>/# 接受', sa)
     const r3 = await raw(URL0); for (let i = 0; i < 40; i++) r3.send(pkt(0x82, [0, i + 1, ...str(T('s/v' + i)), 0]))
     await sleep(500)
     const sb = r3.rx.filter((x) => x[0] === 0x90).map((x) => x[x.length - 1])

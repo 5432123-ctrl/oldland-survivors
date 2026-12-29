@@ -3,6 +3,7 @@
 // 既有帳號抵扣（舊補給藥水只認伺服器紀錄＋任務強化石）、舊補給額度快照（備份／存檔時間／藥水增量／bak_v110／不確定）、發放當下的 live 紀錄、
 // 停發後舊版用戶端的補給箱與藥水、nb1 的 ◉200 不重複、新手綁定（擺攤拒絕、賣 ◉1、碎裂沒有精華、存檔拿掉 nb 補回）、資產履歷與經濟統計、權限。
 // PGlite 只有一條連線，沒辦法真的同時送兩個請求：「兩個分頁同時領」以同一個存檔版本連續送出驗證（第二個 stale／done），真正的互斥靠存檔列鎖＋主鍵。
+import fs from 'node:fs'
 import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
 const C = globalThis.OL_LOOT.CFG
@@ -30,10 +31,16 @@ const NC = (await db.query(`select v from public.game_config where k = 'nbpack'`
 await db.query(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`)
 
 // ── 0. 設定與預設關閉
+{ // P1-07B：既有的資料庫（還是 3,000 瓶）執行 cfg-n.sql 兩次 → 和全新的設定完全相同；設定不完整就停止、什麼都不改
+    const cfgN = fs.readFileSync(new URL('../supabase/launch/cfg-n.sql', import.meta.url), 'utf8'), old = JSON.parse(JSON.stringify(NC)); for (const [st, n] of [['1', 1000], ['5', 800], ['10', 600], ['15', 400], ['20', 200]]) old.st[st].give[0][1] = n
+    const put = (v) => db.query(`update public.game_config set v = $1::jsonb where k = 'nbpack'`, [JSON.stringify(v)]), get = async () => (await db.query(`select v from public.game_config where k = 'nbpack'`)).rows[0].v
+    await put(old); await db.exec(cfgN); await db.exec(cfgN); ok(JSON.stringify(await get()) === JSON.stringify(NC), 'cfg-n.sql（執行兩次）：舊設定改成 500 瓶，其他獎勵與開放對象都不變')
+    const br = JSON.parse(JSON.stringify(old)); br.st['10'].give.shift(); await put(br); const e = await db.exec(cfgN).then(() => '', (x) => x.message); await db.exec('rollback').catch(() => { }); ok(/第 10 階/.test(e) && JSON.stringify(await get()) === JSON.stringify(br), 'cfg-n.sql：設定不完整就停止，什麼都沒有改', e); await put(NC)
+}
 ok(NC.on.prod === 'off' && NC.on.beta === 'tester', '預設：正式站 off、Beta 只開放測試帳號', NC.on)
 ok(JSON.stringify(Object.keys(NC.st)) === '["1","5","10","15","20"]', '五個階段：1／5／10／15／20')
 const tot = (k) => Object.values(NC.st).reduce((a, s) => a + s.give.filter((g) => g[0] === k).reduce((b, g) => b + g[1], 0), 0)
-ok(tot('pot_r') === 3000 && tot('pot_o') === 500 && tot('pot_w') === 200 && tot('stone') === 50 && tot('tfscroll') === 50, '合計：紅 3000／橙 500／白 200／強化石 50／招魂幡 50', [tot('pot_r'), tot('pot_o'), tot('pot_w'), tot('stone'), tot('tfscroll')])
+ok(tot('pot_r') === 500 && tot('pot_o') === 500 && tot('pot_w') === 200 && tot('stone') === 50 && tot('tfscroll') === 50, '合計：紅 500／橙 500／白 200／強化石 50／招魂幡 50', [tot('pot_r'), tot('pot_o'), tot('pot_w'), tot('stone'), tot('tfscroll')])
 ok(NC.st['5'].give.some((g) => g[0] === 'w_body2') && NC.st['15'].give.some((g) => g[0] === 'c_legs1'), 'Lv.5 皮甲、Lv.15 墓土護脛')
 const picks = (s) => NC.st[s].pick
 ok(picks(1).length === 4 && picks(10).length === 12 && picks(20).length === 8 && !picks(5) && !picks(15), '自選：Lv.1 白武 4、Lv.10 綠武 12、Lv.20 藍武 8')
@@ -58,13 +65,13 @@ r = await call(P, 'nbpack_claim', { p_stage: 1, p_pick: 'w_sword2', p_rev: 999 }
 r = await claim(P, 2, null); ok(!r.ok && r.reason === 'nostage', '不存在的階段：nostage', r)
 const rev0 = (await sv(P)).rev
 r = await claim(P, 1, 'w_staff2')
-ok(r.ok && cnt(r.data, 'pot_r') === 1000 && cnt(r.data, 'pot_o') === 50 && cnt(r.data, 'pot_w') === 10 && cnt(r.data, 'stone') === 10 && cnt(r.data, 'tfscroll') === 10 && cnt(r.data, 'w_staff2') === 1,
-    'Lv.1：紅 1000、橙 50、白 10、強化石 10、招魂幡 10、自選白武 1（可以選別職業的武器）', r.got)
+ok(r.ok && cnt(r.data, 'pot_r') === 150 && cnt(r.data, 'pot_o') === 50 && cnt(r.data, 'pot_w') === 10 && cnt(r.data, 'stone') === 10 && cnt(r.data, 'tfscroll') === 10 && cnt(r.data, 'w_staff2') === 1,
+    'Lv.1：紅 150、橙 50、白 10、強化石 10、招魂幡 10、自選白武 1（可以選別職業的武器）', r.got)
 const w1 = inst(r.data, 'w_staff2')[0]
 ok(w1 && w1.nb === 1 && w1.u === r.data.uid && r.got.u[0] === w1.u && r.rev === rev0 + 1 && r.data.bagNew === true, '武器帶新手綁定 nb: 1、識別碼由伺服器配號、存檔版本 +1', w1)
 r = await claim(P, 1, 'w_sword2'); ok(!r.ok && r.reason === 'done' && r.got.items.some((g) => g[0] === 'w_staff2'), '同一階再領：done，回傳當初領到的內容（不能換武器）', r)
 r = await claim(P, 1, 'w_staff2'); ok(!r.ok && r.reason === 'done', '同樣的選擇重送：done')
-{ const s = await sv(P); ok(cnt(s.data, 'pot_r') === 1000 && cnt(s.data, 'w_staff2') === 1 && cnt(s.data, 'w_sword2') === 0, '重複領取沒有多給任何東西') }
+{ const s = await sv(P); ok(cnt(s.data, 'pot_r') === 150 && cnt(s.data, 'w_staff2') === 1 && cnt(s.data, 'w_sword2') === 0, '重複領取沒有多給任何東西') }
 r = await claim(P, 5); ok(!r.ok && r.reason === 'lv' && r.lv === 1, 'Lv.1 領 Lv.5：等級不足', r)
 // 用戶端改存檔的 JOB 等級沒有用（_job_guard 以雲端為準）
 { const s = await sv(P); const p = await call(P, 'save_put', { p_data: { ...s.data, job: { knight: { lv: 50, xp: 0 } } }, p_rev: s.rev }); r = await claim(P, 5); ok(!r.ok && r.reason === 'lv', '用戶端把 JOB 改成 50 存檔：伺服器仍判定等級不足', [p.fixed, r]) }
@@ -73,13 +80,13 @@ r = await claim(P, 5); ok(!r.ok && r.reason === 'lv' && r.lv === 1, 'Lv.1 領 Lv
 await setJob(P, 'knight', 7)
 r = await claim(P, 5, 'w_body2'); ok(!r.ok && r.reason === 'bad', '沒有自選的階段帶了選擇：bad', r)
 r = await claim(P, 5)
-ok(r.ok && cnt(r.data, 'pot_r') === 1800 && cnt(r.data, 'w_body2') === 1 && inst(r.data, 'w_body2')[0].nb === 1, 'Lv.7 騎士：Lv.5 禮包（紅水疊進原本的堆疊、皮甲綁定）', r.got)
+ok(r.ok && cnt(r.data, 'pot_r') === 270 && cnt(r.data, 'w_body2') === 1 && inst(r.data, 'w_body2')[0].nb === 1, 'Lv.7 騎士：Lv.5 禮包（紅水疊進原本的堆疊、皮甲綁定）', r.got)
 r = await claim(P, 10, 'g_staff1'); ok(!r.ok && r.reason === 'lv' && r.lv === 7, 'Lv.10 等級不足', r)
 await patchSave(P, `data || '{"cls":"mage"}'::jsonb`); await setJob(P, 'mage', 21)
 r = await claim(P, 20, 'c_staff2'); ok(r.ok && cnt(r.data, 'c_staff2') === 1 && inst(r.data, 'c_staff2')[0].nb === 1, '換成法師 Lv.21（四職取最高）：先跳著領 Lv.20 藍武', r.got)
 r = await claim(P, 10, 'c_bow1'); ok(r.ok && cnt(r.data, 'c_bow1') === 1, '回頭補領 Lv.10（選弓手的綠武也可以）', r.got)
 r = await claim(P, 15); ok(r.ok && cnt(r.data, 'c_legs1') === 1, '補領 Lv.15', r.got)
-{ const s = await sv(P); ok(cnt(s.data, 'pot_r') === 3000 && cnt(s.data, 'pot_o') === 500 && cnt(s.data, 'pot_w') === 200 && cnt(s.data, 'stone') === 50 && cnt(s.data, 'tfscroll') === 50, '五階合計：紅 3000、橙 500、白 200、強化石 50、招魂幡 50', [cnt(s.data, 'pot_r'), cnt(s.data, 'pot_o'), cnt(s.data, 'pot_w'), cnt(s.data, 'stone'), cnt(s.data, 'tfscroll')]) }
+{ const s = await sv(P); ok(cnt(s.data, 'pot_r') === 500 && cnt(s.data, 'pot_o') === 500 && cnt(s.data, 'pot_w') === 200 && cnt(s.data, 'stone') === 50 && cnt(s.data, 'tfscroll') === 50, '五階合計：紅 500、橙 500、白 200、強化石 50、招魂幡 50', [cnt(s.data, 'pot_r'), cnt(s.data, 'pot_o'), cnt(s.data, 'pot_w'), cnt(s.data, 'stone'), cnt(s.data, 'tfscroll')]) }
 // 回溯沙漏把 JOB 歸零：已領的仍是已領
 await patchSave(P, `jsonb_set(data, '{job}', '{}'::jsonb)`)
 for (const st of [1, 5, 10, 15, 20]) { r = await claim(P, st, picks(st) ? picks(st)[0] : null); ok(!r.ok && r.reason === 'done', `JOB 歸零後再領 Lv.${st}：done`) }
@@ -91,17 +98,17 @@ const junk = (k, nn) => ({ u: 0, k, n: nn })
 let full = Array(C.bag).fill(null).map((_, i) => ({ u: 1000 + i, k: 'jobbook', n: 99 }))
 await setSave(F, mkSave({ bag: full, uid: 2000 }))
 const fr0 = await sv(F)
-r = await claim(F, 1, 'w_sword2'); ok(!r.ok && r.reason === 'full' && r.need === 7 && r.free === 0, '背包全滿：full，需要 7 格、目前 0 格', r)
+r = await claim(F, 1, 'w_sword2'); ok(!r.ok && r.reason === 'full' && r.need === 6 && r.free === 0, '背包全滿：full，需要 6 格、目前 0 格', r)
 full = full.map((o, i) => (i < 3 ? null : o)); await setSave(F, mkSave({ bag: full, uid: 2000 }))
-r = await claim(F, 1, 'w_sword2'); ok(!r.ok && r.reason === 'full' && r.need === 7 && r.free === 3, '只有 3 格：full（需要 7、目前 3），一樣都不發', r)
+r = await claim(F, 1, 'w_sword2'); ok(!r.ok && r.reason === 'full' && r.need === 6 && r.free === 3, '只有 3 格：full（需要 6、目前 3），一樣都不發', r)
 { const s = await sv(F); ok(cnt(s.data, 'pot_r') === 0 && cnt(s.data, 'w_sword2') === 0, '放不下時沒有發出任何東西、沒有寫紀錄') }
 ok((await db.query(`select count(*)::int n from public.nbpack_log where user_id = $1`, [F])).rows[0].n === 0, '放不下時沒有領取紀錄（之後還能領）')
-full = full.map((o, i) => (i < 7 ? null : o)); await setSave(F, mkSave({ bag: full, uid: 2000 }))
-r = await claim(F, 1, 'w_sword2'); ok(r.ok, '清出 7 格後可以領', r.reason)
+full = full.map((o, i) => (i < 6 ? null : o)); await setSave(F, mkSave({ bag: full, uid: 2000 }))
+r = await claim(F, 1, 'w_sword2'); ok(r.ok, '清出 6 格後可以領', r.reason)
 // 已有同類堆疊：需要的格數變少
 const F2 = await mk('f2@x')
 full = Array(C.bag).fill(null).map((_, i) => ({ u: 3000 + i, k: 'jobbook', n: 99 }))
-full[0] = { u: 1, k: 'pot_r', n: 10 }; full[1] = { u: 2, k: 'pot_o', n: 1 }; full[2] = { u: 3, k: 'pot_w', n: 1 }; full[3] = { u: 4, k: 'stone', n: 1 }; full[4] = { u: 5, k: 'tfscroll', n: 1 }; full[5] = null
+full[0] = { u: 1, k: 'pot_r', n: 900 }; full[1] = { u: 2, k: 'pot_o', n: 1 }; full[2] = { u: 3, k: 'pot_w', n: 1 }; full[3] = { u: 4, k: 'stone', n: 1 }; full[4] = { u: 5, k: 'tfscroll', n: 1 }; full[5] = null
 await setSave(F2, mkSave({ bag: full, uid: 5000 }))
 r = await claim(F2, 1, 'w_bow2'); ok(!r.ok && r.reason === 'full' && r.need === 2 && r.free === 1, '堆疊補滿後只差紅水第 2 格＋武器：需要 2 格、目前 1 格', r)
 
@@ -111,13 +118,13 @@ const dr = (await sv(D)).rev
 r = await claim(D, 1, 'w_sword2', PROD, dr); const r2 = await claim(D, 1, 'w_blade2', PROD, dr)
 ok(r.ok && !r2.ok && r2.reason === 'stale', '兩個分頁用同一個存檔版本送出：只有第一個成功，第二個 stale', r2)
 r = await claim(D, 1, 'w_blade2'); ok(!r.ok && r.reason === 'done', '第二個分頁重新同步後：done（不能再選一把）')
-{ const s = await sv(D); ok(cnt(s.data, 'w_sword2') === 1 && cnt(s.data, 'w_blade2') === 0 && cnt(s.data, 'pot_r') === 1000, '只發了一次') }
+{ const s = await sv(D); ok(cnt(s.data, 'w_sword2') === 1 && cnt(s.data, 'w_blade2') === 0 && cnt(s.data, 'pot_r') === 150, '只發了一次') }
 let dup = null; try { await db.query(`insert into public.nbpack_log (user_id, stage, lv, got) values ($1, 1, 1, '{}')`, [D]) } catch (e) { dup = e.code }
 ok(dup === '23505', '資料庫主鍵擋同一帳號同一階第二筆紀錄', dup)
 
 // ── 5. 訪客與 Google、停權、營運暫停、未登入
 const G = await mk(null)
-r = await claim(G, 1, 'w_blade2'); ok(r.ok && cnt(r.data, 'w_blade2') === 1 && cnt(r.data, 'pot_r') === 1000, '訪客帳號：和 Google 帳號同一套規則', r.reason)
+r = await claim(G, 1, 'w_blade2'); ok(r.ok && cnt(r.data, 'w_blade2') === 1 && cnt(r.data, 'pot_r') === 150, '訪客帳號：和 Google 帳號同一套規則', r.reason)
 const Bn = await mk('ban@x'); await db.query(`update public.profiles set banned = true where id = $1`, [Bn])
 r = await claim(Bn, 1, 'w_sword2'); ok(!r.ok && r.reason === 'banned', '停權：banned', r)
 await db.query(`update public.game_config set v = jsonb_set(coalesce(v, '{}'::jsonb), '{prod}', '{"mode":"open","pause":{"quest":true}}'::jsonb) where k = 'ops'`)
@@ -142,7 +149,7 @@ ok((await db.query(`select has_table_privilege('authenticated', 'public.nbpack_l
     await db.query(`update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"all","beta":"all"}'::jsonb) where k = 'stall'`)
     const s2 = await sv(P); await setSave(P, { ...s2.data, gold: 100000 })
     const s3 = await sv(P)
-    r = await call(P, 'stall_open', { p_name: '新手小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u: sword.u, price: 99999 }], p_rev: s3.rev })
+    r = await call(P, 'stall_open', { p_name: '新手小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u: sword.u, price: 99999 }], p_rev: s3.rev, p_cur: 'dia' })
     ok(!r.ok && (r.reason === 'bound' || r.reason === 'spot' || r.reason === 'off'), '綁定裝備上架：拒絕', r)
     if (r.reason !== 'bound') console.log('  （擺攤在這個測試環境沒有走到道具檢查：' + r.reason + '）')
     ok(cnt((await sv(P)).data, 'c_staff2') === 1, '上架失敗：裝備還在背包')
@@ -175,16 +182,16 @@ const E1 = await mk('e1@x'), E2 = await mk('e2@x'), E0 = await mk('e0@x')
 await db.query(`insert into public.nbpack_credit (user_id, pot, src) values ($1, '{"pot_r":200}', 'backup'), ($2, '{"pot_r":3000,"pot_o":500,"pot_w":200}', 'backup'), ($3, '{}', 'v110')`, [E1, E2, E0])
 await db.query(`insert into public.quest_log (user_id, q, got) values ($1, 'nb3', '{"gold":300,"items":[["stone",3]]}'), ($1, 'nb5', '{"gold":500,"items":[["stone",2]]}')`, [E1])
 r = await claim(E1, 1, 'w_sword2')
-ok(r.ok && cnt(r.data, 'pot_r') === 800 && cnt(r.data, 'stone') === 5 && r.got.ded.pot_r === 200 && r.got.ded.stone === 5 && cnt(r.data, 'pot_o') === 50, '拿過紅 200＋任務強化石 5：Lv.1 紅 1000→800、強化石 10→5，其他照發', r.got)
+ok(r.ok && cnt(r.data, 'pot_r') === 0 && cnt(r.data, 'stone') === 5 && r.got.ded.pot_r === 150 && r.got.ded.stone === 5 && cnt(r.data, 'pot_o') === 50, '拿過紅 200＋任務強化石 5：Lv.1 紅 150→0（剩 50 留到下一階）、強化石 10→5，其他照發', r.got)
 await setJob(E1, 'knight', 20)
-r = await claim(E1, 5); ok(r.ok && cnt(r.data, 'pot_r') === 1600 && !r.got.ded.pot_r, '額度用完：Lv.5 起照發', r.got)
+r = await claim(E1, 5); ok(r.ok && cnt(r.data, 'pot_r') === 70 && r.got.ded.pot_r === 50, 'Lv.5：扣掉剩下的 50，紅 120→70，額度用完', r.got)
 r = await call(E1, 'nbpack_state'); ok(r.on && r.lv === 20 && Object.keys(r.left).length === 0, '剩餘抵扣額度：0', r.left)
 r = await claim(E2, 1, 'w_blade2')
 ok(r.ok && cnt(r.data, 'pot_r') === 0 && cnt(r.data, 'pot_o') === 0 && cnt(r.data, 'pot_w') === 0 && cnt(r.data, 'stone') === 10 && cnt(r.data, 'w_blade2') === 1, '拿過紅 3000／橙 500／白 200：Lv.1 沒有藥水，強化石、招魂幡、武器照發', r.got)
 await setJob(E2, 'swordsman', 20)
 for (const st of [5, 10, 15, 20]) { r = await claim(E2, st, picks(st) ? picks(st)[picks(st).length - 1] : null); ok(r.ok && !r.got.items.some((g) => /^pot_/.test(g[0])), `拿過 v1.18.1 補給：Lv.${st} 沒有藥水`, r.got) }
 { const s = await sv(E2); ok(cnt(s.data, 'pot_r') + cnt(s.data, 'pot_o') + cnt(s.data, 'pot_w') === 0 && cnt(s.data, 'stone') === 50 && cnt(s.data, 'tfscroll') === 50, '總計：藥水 0（不重複）、強化石 50、招魂幡 50') }
-r = await claim(E0, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 1000 && Object.keys(r.got.ded).length === 0, 'v1.1.0 前領的（補給箱沒有藥水）：照發，沒有抵扣', r.got)
+r = await claim(E0, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 150 && Object.keys(r.got.ded).length === 0, 'v1.1.0 前領的（補給箱沒有藥水）：照發，沒有抵扣', r.got)
 
 // ── 8. 舊補給額度快照（_nbpack_credit_fill）：只用伺服器紀錄
 await db.query(`delete from public.nbpack_credit where src <> 'live'`)
@@ -223,7 +230,7 @@ r = (await db.query(`select public._nbpack_credit_fill() r`)).rows[0].r; ok(r &&
 await db.query(`update public.saves set data = jsonb_set(data, '{gift}', '{"novice":1}') where user_id = $1`, [H7])
 await db.query(`select public._nbpack_credit_fill()`); ok(!(await credOf(H7)), '快照之後才出現的領取標記不會被補記（舊版用戶端寫的標記不算）')
 
-// ── 9. 舊補給發放當下的 live 紀錄（Beta 階段：設定還有 pot.gift）
+// ── 9. P0-14 起補給只能由伺服器發放：就算設定裡還留著舊的 pot.gift，用戶端送來的補給箱與藥水也不放行；禮包照常全額領取
 await db.query(`update public.game_config set v = jsonb_set(v, '{pot,gift}', '{"pot_r":3000,"pot_o":500,"pot_w":200}') where k = 'loot'`)
 const L1 = await mk('l1@x')
 {
@@ -231,9 +238,9 @@ const L1 = await mk('l1@x')
     bag[0] = { u: 101, k: 'nb_box' }; bag[1] = { u: 102, k: 'pot_r', n: 999 }; bag[2] = { u: 103, k: 'pot_r', n: 999 }; bag[3] = { u: 104, k: 'pot_r', n: 999 }; bag[4] = { u: 105, k: 'pot_r', n: 3 }; bag[5] = { u: 106, k: 'pot_o', n: 500 }; bag[6] = { u: 107, k: 'pot_w', n: 200 }
     r = await call(L1, 'save_put', { p_data: { ...s.data, bag, uid: 107, gift: { novice: 1 } }, p_rev: s.rev })
     const d = (await sv(L1)).data
-    ok(r.ok && cnt(d, 'pot_r') === 3000 && cnt(d, 'nb_box') === 1, '舊補給還在發放時：照舊放行（補給箱＋藥水）', [r, cnt(d, 'pot_r')])
-    c = await credOf(L1); ok(c && c.src === 'live' && c.pot.pot_r === 3000 && c.pot.pot_o === 500, '發放當下記下實際份量（live）', c)
-    r = await claim(L1, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 3000 && r.got.ded.pot_r === 1000, '之後領禮包：藥水全數抵扣（總量不重複）', r.got)
+    ok(r.ok && r.fixed && cnt(d, 'pot_r') === 0 && cnt(d, 'nb_box') === 0, '用戶端自己發的補給箱與藥水：拿掉', [r, cnt(d, 'pot_r')])
+    c = await credOf(L1); ok(!c, '沒有真的拿到，所以不記抵扣額度', c)
+    r = await claim(L1, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 150 && !r.got.ded.pot_r, '之後領禮包：藥水全額發放', r.got)
 }
 
 // ── 10. 停發之後：舊版用戶端的補給箱與藥水不放行、整份存檔不會被拒收
@@ -247,7 +254,7 @@ const L2 = await mk('l2@x')
     ok(r.ok && r.fixed && !r.data?.reset && cnt(d, 'nb_box') === 0 && cnt(d, 'pot_r') === 0 && cnt(d, 'pot_o') === 0 && d.name === '新名字', '舊版用戶端發的補給箱與藥水被拿掉；這份存檔的其他進度照常寫入', [r.ok, r.fixed, cnt(d, 'nb_box'), d.name])
     ok(!(await credOf(L2)), '停發之後的領取標記不記額度（不會被誤扣）')
     r = await call(L2, 'save_put', { p_data: { ...d, gold: d.gold }, p_rev: (await sv(L2)).rev }); ok(r.ok && !r.fixed, '下一次存檔正常（不會反覆被修正）', r)
-    r = await claim(L2, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 1000 && Object.keys(r.got.ded).length === 0, '這個帳號照新制度完整領 Lv.1', r.got)
+    r = await claim(L2, 1, 'w_sword2'); ok(r.ok && cnt(r.data, 'pot_r') === 150 && Object.keys(r.got.ded).length === 0, '這個帳號照新制度完整領 Lv.1', r.got)
 }
 // 還沒打開的補給箱：已經在雲端的留著
 const L3 = await mk('l3@x')

@@ -96,8 +96,8 @@ r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'n' }); ok(!r
         r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); if (r.ok && !r.success) got = r
     }
     const it = got && got.data.bag.find((o) => o && o.u === 1)
-    ok(got && it && it.e === 14 && got.sh === 0 && cnt(got.data, 'bstone') === 19 && cnt(got.data, 'stone') === 50 && cnt(got.data, 'shard') === 0 && got.data.gold === 1000000 - 10000,
-        '祝福強化失敗：裝備還在、仍是 +14，扣 80 顆祝福強化石與 10,000 金幣，沒有精華，一般強化石不動', got && [it, cnt(got.data, 'bstone'), got.data.gold])
+    ok(got && it && it.e === 14 && got.sh === 0 && cnt(got.data, 'bstone') === 19 && cnt(got.data, 'stone') === 50 && cnt(got.data, 'shard') === 0 && got.data.gold === 1000000 - 100000,
+        '祝福強化失敗：裝備還在、仍是 +14，扣 80 顆祝福強化石與 100,000 金幣，沒有精華，一般強化石不動', got && [it, cnt(got.data, 'bstone'), got.data.gold])
     const a = (await db.query(`select ev, e from public.asset_log where user_id = $1 order by id desc limit 1`, [P])).rows[0]; ok(a && a.ev === 'benh_fail' && a.e === 14, '祝福失敗的履歷是 benh_fail（不是破碎的 enh_fail）', a)
 }
 {   // 祝福強化成功（+6 → +7 武器 70%）：+1
@@ -106,7 +106,7 @@ r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'n' }); ok(!r
         rev = await setSave(P, mkSave({ gold: 100000, uid: 300, bag: bagOf([{ u: 1, k: W[1], e: 6 }, { u: 4, k: 'bstone', n: 10 }]) }))
         r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); if (r.ok && r.success) got = r
     }
-    ok(got && got.e === 7 && got.rate === 70 && cnt(got.data, 'bstone') === 5 && got.data.gold === 100000 - 500, '祝福強化成功：+6 → +7，成功率 70%（和一般相同），扣 5 顆、500 金幣', got && [got.e, got.rate, cnt(got.data, 'bstone')])
+    ok(got && got.e === 7 && got.rate === 70 && cnt(got.data, 'bstone') === 5 && got.data.gold === 100000 - 2500, '祝福強化成功：+6 → +7，成功率 70%（和一般相同），扣 5 顆、2,500 金幣', got && [got.e, got.rate, cnt(got.data, 'bstone')])
 }
 rev = await setSave(P, mkSave({ gold: 100, uid: 300, bag: bagOf([{ u: 1, k: W[1], e: 6 }, { u: 4, k: 'bstone', n: 10 }]) }))
 r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); ok(!r.ok && r.reason === 'gold' && (await sv(P)).rev === rev, '金幣不足：拒絕、不扣', r)
@@ -114,10 +114,10 @@ rev = await setSave(P, mkSave({ gold: 1e6, uid: 300, bag: bagOf([{ u: 1, k: W[1]
 r = await call(P, 'enhance_bless', { p_uid: 1, p_rev: rev, p_mode: 'b' }); ok(!r.ok && r.reason === 'max', '+15：已經是最高', r)
 
 // ── 3. 合成
-rev = await setSave(P, mkSave({ gold: 10000, uid: 300, bag: bagOf([{ u: 3, k: 'stone', n: 99 }, { u: 4, k: 'shard', n: 999 }, { u: 5, k: 'shard', n: 25 }]) }))
-r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(r.ok && r.n === 1 && cnt(r.data, 'bstone') === 1 && cnt(r.data, 'stone') === 94 && cnt(r.data, 'shard') === 1014 && r.data.gold === 9500, '合成 1 顆：扣 5 強化石、10 精華、500 金幣', r.reason || [cnt(r.data, 'stone'), cnt(r.data, 'shard'), r.data.gold])
+rev = await setSave(P, mkSave({ gold: 20000, uid: 300, bag: bagOf([{ u: 3, k: 'stone', n: 99 }, { u: 4, k: 'shard', n: 999 }, { u: 5, k: 'shard', n: 25 }]) }))
+r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(r.ok && r.n === 1 && cnt(r.data, 'bstone') === 1 && cnt(r.data, 'stone') === 94 && cnt(r.data, 'shard') === 1014 && r.data.gold === 19000, '合成 1 顆：扣 5 強化石、10 精華、1,000 金幣', r.reason || [cnt(r.data, 'stone'), cnt(r.data, 'shard'), r.data.gold])
 r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(!r.ok && r.reason === 'stale', '同一個版本重送合成：stale（不會重複合成）', r)
-r = await call(P, 'bless_craft', { p_n: 18, p_rev: rev + 1 }); ok(r.ok && cnt(r.data, 'bstone') === 19 && cnt(r.data, 'stone') === 4 && r.data.gold === 500, '批次合成 18 顆', r.reason || [cnt(r.data, 'bstone'), cnt(r.data, 'stone'), r.data.gold])
+r = await call(P, 'bless_craft', { p_n: 18, p_rev: rev + 1 }); ok(r.ok && cnt(r.data, 'bstone') === 19 && cnt(r.data, 'stone') === 4 && r.data.gold === 1000, '批次合成 18 顆', r.reason || [cnt(r.data, 'bstone'), cnt(r.data, 'stone'), r.data.gold])
 r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev + 2 }); ok(!r.ok && r.reason === 'stone' && (await sv(P)).rev === rev + 2, '強化石不夠：拒絕、不扣', r)
 rev = await setSave(P, mkSave({ gold: 100, uid: 300, bag: bagOf([{ u: 3, k: 'stone', n: 99 }, { u: 4, k: 'shard', n: 999 }]) }))
 r = await call(P, 'bless_craft', { p_n: 1, p_rev: rev }); ok(!r.ok && r.reason === 'gold', '金幣不夠：拒絕', r)
@@ -152,31 +152,31 @@ let S1 = null
     const spot = (await db.query(`select v -> 'area' a from public.game_config where k = 'stall'`)).rows[0].a
     let st = null
     for (let x = 300; x < 1700 && !st; x += 40) for (let y = 300; y < 1300 && !st; y += 40) { if ((await db.query(`select public._stall_spot($1, $2, (select v from public.game_config where k = 'stall')) w`, [x, y])).rows[0].w === null) st = [x, y] }
-    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'shard', n: 100, price: 5000 }, { k: 'bstone', n: 10, price: 30000 }, { k: 'shard', n: 50, price: 3000 }], p_rev: rev })
+    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'shard', n: 100, price: 5000 }, { k: 'bstone', n: 10, price: 30000 }, { k: 'shard', n: 50, price: 3000 }], p_rev: rev, p_cur: 'dia' })
     ok(r.ok && cnt(r.data, 'shard') === 150 && cnt(r.data, 'bstone') === 20, '整包上架：背包扣掉上架數量', r.reason || [cnt(r.data, 'shard'), cnt(r.data, 'bstone')])
     S1 = r.stall
-    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'stone', n: 10, price: 5000 }], p_rev: rev + 1 }); ok(!r.ok && ['cannot', 'have'].includes(r.reason), '強化石不能整包上架', r)
+    r = await call(P, 'stall_open', { p_name: '精華小舖', p_x: st[0], p_y: st[1], p_tint: 0, p_items: [{ k: 'stone', n: 10, price: 5000 }], p_rev: rev + 1, p_cur: 'dia' }); ok(!r.ok && r.reason === 'have', '已經有攤位時不能再開一攤', r)
     void spot
 }
 {
     const v = await call(P2, 'stall_view', { p_id: S1 }); const its = v.items || []
     ok(v.ok && its.length === 3 && its[0].n === 100 && its[1].n === 10, '攤位顯示整包數量', v)
-    let r2 = await setSave(P2, mkSave({ gold: 10000, uid: 50 }))
-    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2 }); ok(r.ok && cnt(r.data, 'shard') === 100 && r.data.gold === 5000, '買家買到 100 個破碎精華', r.reason || cnt(r.data, 'shard'))
-    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2 + 1 }); ok(!r.ok && r.reason === 'sold', '同一包不能買兩次', r)
+    let r2 = await setSave(P2, mkSave({ dia: 10000, uid: 50 }))
+    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2, p_cur: 'dia' }); ok(r.ok && cnt(r.data, 'shard') === 100 && r.data.dia === 5000, '買家買到 100 個破碎精華', r.reason || cnt(r.data, 'shard'))
+    r = await call(P2, 'stall_buy', { p_item: its[0].id, p_price: 5000, p_rev: r2 + 1, p_cur: 'dia' }); ok(!r.ok && r.reason === 'sold', '同一包不能買兩次', r)
     const m = (await db.query(`select body, items from public.mails where user_id = $1 and kind = 'stall' order by id desc limit 1`, [P])).rows[0]
-    ok(m && m.body.includes('×100') && m.items[0].k === 'gold', '賣家收到成交信（含數量）', m)
+    ok(m && m.body.includes('×100') && m.items[0].k === 'dia' && m.items[0].n === 4750, '賣家收到成交信（含數量）', m)
     // 買家背包放不下：不成交
     const full = Array(C.bag).fill(null).map((_, i) => ({ u: 500 + i, k: W[0] }))
-    r2 = await setSave(P2, mkSave({ gold: 100000, uid: 900, bag: full }))
-    r = await call(P2, 'stall_buy', { p_item: its[1].id, p_price: 30000, p_rev: r2 }); ok(!r.ok && r.reason === 'full' && (await sv(P2)).data.gold === 100000, '背包放不下整包：不成交、不扣金幣', r)
+    r2 = await setSave(P2, mkSave({ dia: 100000, uid: 900, bag: full }))
+    r = await call(P2, 'stall_buy', { p_item: its[1].id, p_price: 30000, p_rev: r2, p_cur: 'dia' }); ok(!r.ok && r.reason === 'full' && (await sv(P2)).data.dia === 100000, '背包放不下整包：不成交、不扣鑽石', r)
     // 收攤：沒賣的整包寄回
     r = await call(P, 'stall_close', { p_id: S1 }).catch(() => null)
     if (!r || r._err) r = await db.query(`select public._stall_shut($1, 'owner', null) x`, [S1]).then((x) => x.rows[0].x)
     const back = (await db.query(`select items from public.mails where user_id = $1 and kind = 'stall' order by id desc limit 1`, [P])).rows[0]
     ok(back && back.items.some((x) => x.k === 'bstone' && x.n === 10 && !('u' in x)) && back.items.some((x) => x.k === 'shard' && x.n === 50), '收攤：沒賣掉的整包原數量寄回', back)
 }
-{ const e = (await db.query(`select m, dim, v from public.econ_daily where m in ('stall_stack', 'stall_stack_gold') order by m`)).rows; ok(e.length === 2 && e[0].dim === 'shard', '市集成交寫進每日彙總（stall_stack|shard）', e) }
+{ const e = (await db.query(`select m, dim, v from public.econ_daily where m in ('stall_stack', 'stall_stack_dia') order by m`)).rows; ok(e.length === 2 && e[0].dim === 'shard', '市集成交寫進每日彙總（stall_stack|shard）', e) }
 
 // ── 5. GM 信件
 await setOn('off')
@@ -208,13 +208,13 @@ let tw = (await call(T, 'bless_state', {}, BETA)).tw
     void w9
     tw = cur
     const safe = tw.tg.find((o) => C.items[o.k].w === 1 && o.e === 6)
-    r = await call(T, 'bless_t_enh', { p_u: safe.u, p_rev: tw.rev, p_mode: 'b' }, BETA); ok(r.ok && r.rate === 70 && r.tw.bs === tw.bs - 5 && r.tw.gold === tw.gold - 500 && r.tw.tg.find((o) => o.u === safe.u).e === (r.success ? 7 : 6), '測試工坊祝福強化：扣測試祝福強化石與測試金幣，失敗不破碎', r.reason || [r.success, r.tw.bs])
+    r = await call(T, 'bless_t_enh', { p_u: safe.u, p_rev: tw.rev, p_mode: 'b' }, BETA); ok(r.ok && r.rate === 70 && r.tw.bs === tw.bs - 5 && r.tw.gold === tw.gold - 2500 && r.tw.tg.find((o) => o.u === safe.u).e === (r.success ? 7 : 6), '測試工坊祝福強化：扣測試祝福強化石與測試金幣，失敗不破碎', r.reason || [r.success, r.tw.bs])
     r = await call(T, 'bless_t_enh', { p_u: safe.u, p_rev: tw.rev, p_mode: 'b' }, BETA); ok(!r.ok && r.reason === 'stale', '測試工坊重送：stale', r)
     tw = (await call(T, 'bless_state', {}, BETA)).tw
     const a5 = tw.tg.find((o) => C.items[o.k].w === 0 && o.e === 5)
     r = await call(T, 'bless_t_enh', { p_u: tw.tg.find((o) => (o.e || 0) < 5 + 1 && C.items[o.k].w === 0 && o.e === 4)?.u || -1, p_rev: tw.rev, p_mode: 'b' }, BETA)
     void a5
-    r = await call(T, 'bless_t_craft', { p_n: 3, p_rev: tw.rev }, BETA); ok(r.ok && r.tw.bs === tw.bs + 3 && r.tw.sh === tw.sh - 30 && r.tw.st === tw.st - 15 && r.tw.gold === tw.gold - 1500, '測試工坊合成：只扣測試材料', r.reason || r.tw)
+    r = await call(T, 'bless_t_craft', { p_n: 3, p_rev: tw.rev }, BETA); ok(r.ok && r.tw.bs === tw.bs + 3 && r.tw.sh === tw.sh - 30 && r.tw.st === tw.st - 15 && r.tw.gold === tw.gold - 3000, '測試工坊合成：只扣測試材料', r.reason || r.tw)
 }
 { const s = await sv(T); ok(JSON.stringify(s.data) === JSON.stringify(T0.data), '測試工坊的所有操作：存檔（金幣、背包、裝備）完全不變', [s.data.gold, T0.data.gold]) }
 r = await call(T, 'bless_t_enh', { p_u: 1, p_rev: tw.rev, p_mode: 'n' }); ok(!r.ok && r.reason === 'off', '正式站呼叫測試工坊：off', r)
@@ -230,13 +230,13 @@ await setOn('all')
     const s0 = (await sv(P)).data, d1 = { ...s0, bag: s0.bag.map((o) => (o && (o.k === 'shard' || o.k === 'bstone') ? null : o)) }
     r = await call(P, 'save_put', { p_data: d1, p_rev: rev }); ok(r.ok && r.fixed && cnt(r.data, 'shard') === 37 && cnt(r.data, 'bstone') === 5, '舊版用戶端存檔弄丟精華／祝福石：伺服器放回去', r)
     rev = r.rev
-    // 背包與暫存箱全滿：放不下的寄一封不會過期的信
+    // 背包與暫存箱全滿、精華被換成多出來的強化石（P0-14 起全部道具以雲端為準）：多的拿掉、精華放回，不必寄信
     const full = { ...r.data, bag: bagOf(Array.from({ length: C.bag }, (_, i) => ({ u: 1000 + i, k: 'stone', n: 1 }))), box: Array.from({ length: C.box || 60 }, (_, i) => ({ u: 2000 + i, k: 'stone', n: 1 })) }
     await setSave(P, { ...r.data, bag: bagOf([{ u: 1, k: W[2], e: 9 }, { u: 3, k: 'shard', n: 37 }, ...Array.from({ length: C.bag - 2 }, (_, i) => ({ u: 1000 + i, k: 'stone', n: 1 }))]), box: full.box }); rev = (await sv(P)).rev
     const s1 = (await sv(P)).data, d2 = { ...s1, bag: s1.bag.map((o) => (o && o.k === 'shard' ? { u: 3999, k: 'stone', n: 1 } : o)) }
     r = await call(P, 'save_put', { p_data: d2, p_rev: rev })
     const m = (await db.query(`select items, expires_at from public.mails where user_id = $1 and sender = '鐵匠葛倫' order by id desc limit 1`, [P])).rows[0]
-    ok(r.ok && cnt(r.data, 'shard') === 0 && m && m.items[0].k === 'shard' && m.items[0].n === 37 && !m.expires_at, '背包與暫存箱都滿：精華寄信保管（不過期）', [r.ok, m])
+    ok(r.ok && r.fixed && cnt(r.data, 'shard') === 37 && cnt(r.data, 'stone') === cnt(s1, 'stone') && !m, '背包與暫存箱都滿：精華照樣放回、多出來的強化石拿掉', [r.ok, m])
     // 舊版用戶端的一般強化（enhance_item）：照新規則，爆裝留下精華
     let got = null
     for (let i = 0; i < 40 && !got; i++) {

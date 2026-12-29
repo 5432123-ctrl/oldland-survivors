@@ -162,11 +162,9 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     // ───────────────────────── 視窗 ─────────────────────────
     const isOpen = () => !!A.w
     function close() { if (A.w) A.w.remove(); A.w = null }
-    async function open(tab) {
-        if (!acct()) return E.gearToast('要登入帳號才能進入競技場。', true)
-        if (A.scene) return
+    function mount(tab, solo) { // solo＝只有稱號收藏的獨立視窗
         close(); css(); E.hideTip(); E.joyStop()
-        A.tab = tab || 'fight'; A.msg = ''; A.pick = ''
+        A.tab = tab; A.solo = !!solo; A.msg = ''; A.pick = ''
         const w = document.createElement('div'); w.id = 'arena'; A.w = w
         w.innerHTML = '<div class="win aw"></div>'
         document.body.appendChild(w)
@@ -174,7 +172,18 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         w.addEventListener('change', onFile)
         render()
         try { E.tone(523, 0.12, 'triangle', 0.05); E.tone(784, 0.18, 'triangle', 0.05, 0, 0.1) } catch (_) { }
-        const r = await poll(true); if (!A.w) return
+    }
+    // 稱號收藏的獨立視窗：競技場關閉後仍然可以查看、佩戴、取下（P0-20B；入口放哪裡待裁定）
+    function openTitles() {
+        if (!acct()) return E.gearToast('要登入帳號才能查看稱號。', true)
+        if (A.scene) return
+        mount('title', true); titleSync().then(render)
+    }
+    async function open(tab) {
+        if (!acct()) return E.gearToast('要登入帳號才能進入競技場。', true)
+        if (A.scene) return
+        mount(tab || 'fight', false)
+        const r = await poll(true); if (!A.w || A.solo) return
         if (r && r.ok && r.open) recover(r.open)
         render(); loadTab()
     }
@@ -205,8 +214,8 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (!A.w) return
         const win = A.w.querySelector('.aw'), st = A.st
         win.classList.toggle('port', E.W < 560)
-        let h = `<div class="wtitle">競技場<button class="wx" data-x="1">✕</button></div><div class="artabs">${TABS.map(([k, n]) => `<button class="fbtn${A.tab === k ? ' on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div><div class="arbody">`
-        if (!st) h += '<p class="arnote">讀取中…</p>'
+        let h = A.solo ? `<div class="wtitle">稱號收藏<button class="wx" data-x="1" aria-label="關閉">✕</button></div><div class="arbody">${titleHtml()}` : `<div class="wtitle">競技場<button class="wx" data-x="1">✕</button></div><div class="artabs">${TABS.map(([k, n]) => `<button class="fbtn${A.tab === k ? ' on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div><div class="arbody">`
+        if (A.solo) { /* 內容已經放好 */ } else if (!st) h += '<p class="arnote">讀取中…</p>'
         else if (!st.ok || !st.on) h += `<p class="arnote">${esc(st.ok ? WHY.off : why(st))}</p>`
         else if (A.tab === 'fight') h += fightHtml(st)
         else if (A.tab === 'board') h += boardHtml()
@@ -277,7 +286,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
             const worn = r.wear === o.c, exp = o.exp ? (o.live ? '剩餘 ' + left(o.exp) : '已到期') : '永久'
             h += `<div class="artt${o.live ? '' : ' dead'}"><span class="nm" style="color:${esc(d.c || '#ffe2a0')}">${esc(d.n)}</span><span class="mid">${esc(o.src || d.src || '')}・取得 ${o.n | 0} 次<br>${worn ? '<span class="on">佩戴中</span>・' : ''}${exp}</span>${o.live ? `<button class="fbtn${worn ? ' on' : ''}" data-wear="${worn ? '' : esc(o.c)}">${worn ? '取下' : '佩戴'}</button>` : ''}</div>`
         }
-        if (!(r.own || []).length && !king) h += '<p class="arnote">還沒有稱號。<br>競技場每週排名前 100 名可以獲得限時稱號。</p>'
+        if (!(r.own || []).length && !king) h += `<p class="arnote">還沒有稱號。${show() ? '<br>競技場每週排名前 100 名可以獲得限時稱號。' : ''}</p>`
         h += '<p class="arnote">稱號不分職業、全帳號共用，一次顯示一個；稱號沒有能力加成。<br>限時稱號到期後會留在收藏裡，再次取得就重新計時。</p>'
         return h
     }
@@ -317,7 +326,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     }
     async function wear(code) {
         const r = await rpc('title_wear', { p_code: code || null })
-        if (!r || !r.ok) return say(why(r))
+        if (!r || !r.ok) return say(r && r.reason === 'off' ? '稱號系統目前沒有開放。' : r && r.reason === 'ops' ? '這個功能暫停中（營運維護）。' : why(r))
         await titleSync(); say(code ? '已佩戴稱號。' : '已取下稱號。', true); render()
     }
 
@@ -1910,5 +1919,5 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (e.code === 'Escape' && S.mode === 'replay') { sceneOff(); open('log') }
         if (e.code === 'Escape' && S.mode === 'live' && S.phase === 'end') { const b = $('#arEnd [data-back]'); if (b) b.click() }
     }
-    return { show, open, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _fxErrs: () => (F ? F.errs : null), _play: playReplay, _view: () => (A.scene && A.scene.V) || null, _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
+    return { show, open, openTitles, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _fxErrs: () => (F ? F.errs : null), _play: playReplay, _view: () => (A.scene && A.scene.V) || null, _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
 }

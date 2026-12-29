@@ -42,7 +42,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德 Beta">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="beta/src/style.css?v=377">
+<link rel="stylesheet" href="beta/src/style.css?v=378">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -62,7 +62,6 @@
   <div id="banner"></div>
   <!-- 變身：名稱與剩餘時間（自己與觀戰共用；沒有變身時隱藏） -->
   <div id="tfbar" class="hidden"><span id="tfname"></span><div class="track"><div id="tffill"></div></div></div>
-  <div id="endbar" class="hidden"><span id="endTxt"></span><button id="btnEndNow" class="btn">立即結算</button></div>
   <button id="btnPause" class="hudbtn" title="暫停 (Esc)">Ⅱ</button>
   <button id="btnMute" class="hudbtn" title="靜音 (M)">♪</button>
   <button id="btnSet" class="hudbtn setbtn hidden" title="設定 (O)" aria-label="設定"><img src="assets/ui/btn-set.png" alt=""></button>
@@ -193,6 +192,7 @@
     <button id="btnEquip" class="icobtn" title="角色裝備 (C)"><img src="assets/ui/btn-equip2.png" alt=""><span>裝備</span></button>
     <button id="btnSkill" class="icobtn hidden" title="職業技能樹 (K)"><img src="assets/ui/btn-skill2.png" alt=""><span>技能</span><i></i></button>
     <button id="btnMail" class="icobtn hidden" title="郵件 (L)"><img src="assets/ui/btn-mail.png" alt=""><span>郵件</span><i></i></button>
+    <button id="btnWeek" class="icobtn hidden" title="每週活躍：本週進度與獎勵"><img src="assets/ui/btn-act.png" alt=""><span>活躍</span><i></i></button>
     <button id="btnFriend" class="icobtn hidden" title="戰友 (F)"><img src="assets/ui/btn-friend.png" alt=""><span>戰友</span><i></i></button>
     <button id="btnStall" class="icobtn hidden" title="擺攤：在村裡的空地開一個攤位"><img src="assets/ui/btn-stall.png" alt=""><span>擺攤</span></button>
   </div>
@@ -252,6 +252,9 @@
 
 <!-- 查看其他勇者（角色資訊，2026-12-14）：內容由 game.js 的 cvRender 產生 -->
 <div id="cview" class="hidden"><div id="cvWin" class="win"><div class="wtitle"><span>勇者資訊</span><button id="btnCvClose" class="wx" title="關閉 (Esc)" aria-label="關閉">✕</button></div><div id="cvBody"></div></div></div>
+<!-- 即時交易與贈送（P0-12）：內容由 trade.js 產生；trAsk 是邀請的小視窗 -->
+<div id="trade" class="hidden"><div id="tradeWin" class="win"><div class="wtitle"><span id="tradeTitle">交易</span><button id="btnTradeClose" class="wx" title="關閉 (Esc)" aria-label="關閉">✕</button></div><div id="tradeBody"></div></div></div>
+<div id="trAsk" class="hidden" role="status"></div>
 <div id="info" class="screen overlay hidden">
   <div class="box">
     <button id="btnInfoX" class="wx boxx hidden" title="關閉 (Esc)" aria-label="關閉">✕</button>
@@ -328,11 +331,6 @@
   </div>
 </div>
 
-<!-- 討伐寶箱：外圈跑燈 -->
-<div id="wheel" class="screen overlay hidden">
-  <div id="wheelBox"><div id="wheelGrid"></div></div>
-</div>
-
 <div id="pause" class="screen overlay hidden">
   <div class="box">
     <h2>暫停</h2>
@@ -389,35 +387,41 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=377"></script>
-<script src="beta/src/atlas.js?v=377"></script>
-<script src="beta/src/config.js?v=377"></script>
-<script src="beta/src/launch.js?v=377"></script>
-<script src="beta/src/flow.js?v=377"></script>
-<script src="beta/src/account.js?v=377"></script>
-<script src="beta/src/names.js?v=377"></script>
-<script src="beta/src/net.js?v=377"></script>
-<script src="beta/src/loot.js?v=377"></script>
-<script src="beta/src/quest.js?v=377"></script>
-<script src="beta/src/raid.js?v=377"></script>
-<script src="beta/src/wbdef.js?v=377"></script>
-<script src="beta/src/xmasdef.js?v=377"></script>
-<script src="beta/src/xmasboss.js?v=377"></script>
-<script src="beta/src/wb.js?v=377"></script>
-<script src="beta/src/wbchest.js?v=377"></script>
-<script src="beta/src/jobadv.js?v=377"></script>
-<script src="beta/src/voice.js?v=377"></script>
-<script src="beta/src/social.js?v=377"></script>
-<script src="beta/src/friend.js?v=377"></script>
-<script src="beta/src/hunt.js?v=377"></script>
-<script src="beta/src/huntlp.js?v=377"></script>
-<script src="beta/src/xmas.js?v=377"></script>
-<script src="beta/src/fin.js?v=377"></script>
-<script src="beta/src/pvpcore.js?v=377"></script>
-<script src="beta/src/pvp.js?v=377"></script>
-<script src="beta/src/revive.js?v=377"></script>
-<script src="beta/src/dyemap.js?v=377"></script>
-<script src="beta/src/dye.js?v=377"></script>
-<script src="beta/src/game.js?v=377"></script>
+<script src="beta/src/news.js?v=378"></script>
+<script src="beta/src/atlas.js?v=378"></script>
+<script src="beta/src/config.js?v=378"></script>
+<script src="beta/src/launch.js?v=378"></script>
+<script src="beta/src/flow.js?v=378"></script>
+<script src="beta/src/account.js?v=378"></script>
+<script src="beta/src/names.js?v=378"></script>
+<script src="beta/src/net.js?v=378"></script>
+<script src="beta/src/loot.js?v=378"></script>
+<script src="beta/src/quest.js?v=378"></script>
+<script src="beta/src/raidsim.js?v=378"></script>
+<script src="beta/src/raid.js?v=378"></script>
+<script src="beta/src/wbdef.js?v=378"></script>
+<script src="beta/src/xmasdef.js?v=378"></script>
+<script src="beta/src/xmasboss.js?v=378"></script>
+<script src="beta/src/wb.js?v=378"></script>
+<script src="beta/src/wbchest.js?v=378"></script>
+<script src="beta/src/jobadv.js?v=378"></script>
+<script src="beta/src/voice.js?v=378"></script>
+<script src="beta/src/social.js?v=378"></script>
+<script src="beta/src/friend.js?v=378"></script>
+<script src="beta/src/hunt.js?v=378"></script>
+<script src="beta/src/huntlp.js?v=378"></script>
+<script src="beta/src/xmas.js?v=378"></script>
+<script src="beta/src/fin.js?v=378"></script>
+<script src="beta/src/pvpcore.js?v=378"></script>
+<script src="beta/src/pvp.js?v=378"></script>
+<script src="beta/src/revive.js?v=378"></script>
+<script src="beta/src/dyemap.js?v=378"></script>
+<script src="beta/src/dye.js?v=378"></script>
+<script src="beta/src/act.js?v=378"></script>
+<script src="beta/src/vwheel.js?v=378"></script>
+<script src="beta/src/trade.js?v=378"></script>
+<script src="beta/src/cbtrw.js?v=378"></script>
+<script src="beta/src/status.js?v=378"></script>
+<script src="beta/src/game.js?v=378"></script>
 </body>
 </html>

@@ -46,13 +46,12 @@ const prod = await cfgOf('loot'), beta = await cfgOf('loot_beta')
         // 每把新武器的權重和同品質的騎士劍／法杖一樣（王與終局王）
         const same = ['king', 'lord'].every((s) => D[s].filter((e) => /_(bow|blade)\d$/.test(e[0])).every((e) => { const tw = D[s].find((x) => x[0] === e[0].replace(/bow/, 'staff').replace(/blade/, 'sword')); return tw && tw[1] === e[1] }))
         ok(same, `${dg}：王與終局王池裡，弓的權重 = 法杖、刀的權重 = 騎士劍`)
-        ok(beta.dg[dg].wheel.includes(pre + 'bow4') && beta.dg[dg].wheel.includes(pre + 'blade4'), `${dg}：討伐寶箱也能出現紅色弓、刀`)
     }
     const atk = (k) => L.GEAR[k].st.atk
     ok(['g', 'c'].every((p) => [1, 2, 3, 4].every((q) => atk(`${p}_bow${q}`) === atk(`${p}_staff${q}`) && atk(`${p}_blade${q}`) === atk(`${p}_sword${q}`))), '固定攻擊力：弓 = 同階法杖、刀 = 同階騎士劍（v1.1.0 武器曲線）')
     ok(['archer', 'swordsman'].every((c) => [1, 2, 3, 4].every((q) => Object.keys(L.GEAR).some((k) => L.GEAR[k].cls === c && L.GEAR[k].slot === 'weapon' && L.GEAR[k].q === q))), '弓手、武士綠藍紫紅都有武器')
     const lis = Object.values({ ...L.GEAR, ...L.MISC }).map((I) => I.li).filter((x) => x != null)
-    ok(new Set(lis).size === lis.length && Math.max(...lis) < 170, '圖示格號不重複，且在 loot2.png 的 10×17 範圍內（v1.13.0 起 14 列，第三章起 17 列）')
+    ok(new Set(lis).size === lis.length && Math.max(...lis) < 210, '圖示格號不重複，且在 loot2.png 的 10×21 範圍內')
 }
 
 // ── 1. 職業與裝備

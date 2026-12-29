@@ -39,7 +39,7 @@ await bad([{ k: 'g_sword1', n: 21 }], '裝備一次超過 20 件')
 await bad([{ k: 'gold', n: 1e9 }], '金幣超過上限')
 await bad(Array.from({ length: 11 }, (_, i) => ({ k: ['stone', 'purse', 'purse2', 'jobbook', 'rename', 'gold', 'dia', 'g_sword1', 'g_staff1', 'g_head1', 'g_foot1'][i], n: 1 })), '超過 10 種附件')
 r = await call(GM, 'gm_mail_send', { p_target: 'one', p_user: A, p_sender: '', p_title: '', p_body: '', p_items: [] }); ok(r._err === 400, '標題不能空白', r)
-r = await call(GM, 'gm_mail_send', { p_target: 'one', p_user: GM.replace(/.$/, '0'), p_sender: '', p_title: 'x', p_body: '', p_items: [] }); ok(r._err === 400, '收件人不存在', r)
+r = await call(GM, 'gm_mail_send', { p_target: 'one', p_user: crypto.randomUUID(), p_sender: '', p_title: 'x', p_body: '', p_items: [] }); ok(r._err === 400, '收件人不存在', r)
 
 // ── 單一玩家
 r = await call(GM, 'gm_mail_scope', { p_target: 'one', p_user: A }); ok(r.n === 1 && r.name === '小明', '收件範圍（單一）：顯示對方名稱', r)
@@ -68,7 +68,6 @@ r = await call(A, 'mail_count', {}); ok(r.unread === 0 && r.unclaimed === 0, '�
 ok((await db.query(`select count(*)::int c from public.audit_log where action = 'mail_claim' and target = $1`, [A])).rows[0].c === 1, '領取寫進營運紀錄')
 
 // 領到的東西能正常存檔（嚴格模式的存檔檢查不會把它們當成憑空變出來的）
-data.gold -= 100
 r = await call(A, 'save_put', { p_data: data, p_rev: rev }); ok(r.ok && !r.fixed, '領到的裝備、強化石、金幣、鑽石可以正常存檔', r)
 rev = r.rev
 // 鑽石只能由伺服器發放
@@ -76,7 +75,7 @@ r = await call(A, 'save_put', { p_data: { ...data, dia: 99999 }, p_rev: rev }); 
 rev = r.rev
 r = await call(A, 'save_put', { p_data: { ...data, dia: 'x' }, p_rev: rev }); ok(r.ok && r.fixed && r.data.dia === 50, '鑽石欄位亂填：改回雲端的數量', r.data && r.data.dia)
 rev = r.rev
-r = await call(A, 'save_put', { p_data: { ...data, dia: 20 }, p_rev: rev }); ok(r.ok && !r.fixed, '鑽石變少（之後的消費）可以存', r)
+r = await call(A, 'save_put', { p_data: { ...data, dia: 20 }, p_rev: rev }); ok(r.ok && r.fixed && r.data.dia === 50, '存檔把鑽石改少：也改回 50（花鑽石只能由伺服器函式，P0-14）', r)
 rev = r.rev
 r = await call(B, 'save_put', { p_data: mkSave({ dia: 500 }), p_rev: (await getSave(B)).rev }); ok(r.ok && r.fixed && !('dia' in r.data), '沒收過鑽石的人不能自己加鑽石', r.data)
 

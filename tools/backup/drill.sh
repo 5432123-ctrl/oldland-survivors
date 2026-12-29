@@ -31,7 +31,7 @@ JWT=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
 T0=$(date +%s.%N)
 el() { awk -v a="$1" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }'; }
 log() { printf '%s %s\n' "$(date -u +%T)" "$*" | tee -a "$OUT/drill.log"; }
-down() { docker rm -f "$AUTH" "$REST" "$DB" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; }
+down() { docker rm -f -v "$AUTH" "$REST" "$DB" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; }
 trap '[ -n "${DRILL_KEEP:-}" ] || down; rm -rf "$W"' EXIT
 trap 'log "✗ 演練中斷：第 $LINENO 行"' ERR
 latest_tag() { # Docker Hub 上符合前綴的最新標籤

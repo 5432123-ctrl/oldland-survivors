@@ -61,7 +61,6 @@ const FAST = `async (secs) => { const g = window.__game, G = g.G, tick = () => n
     while (g.G === G && !G.over && g.state !== 'over' && Date.now() - t0 < 600000) {
         if (g.state === 'levelup') lock(() => g.choose(g.HUNT.pickCard(g.choices)))
         else if (g.state === 'chest') lock(() => g.chestPick(g.HUNT.pickBuff(g.choices)))
-        else if (g.state === 'wheel') { const W = g.WH; if (W.drawn && !W.n && !W.done) g.whGo(); else if (W.done && !W.paying) { const b = document.querySelector('#whBtn'); if (b && !b.disabled) b.click() } await new Promise((r) => setTimeout(r, 250)); continue } // 討伐寶箱：轉一次就收下（手動出征沒有自動狩獵幫忙按）
         else if (g.state === 'pause') { await new Promise((r) => setTimeout(r, 250)); continue }
         else g.update(1 / 30)
         if (secs && G.t > secs && !G.over) { G.p.hp = 0 } else if (!secs) { G.p.hp = Math.max(G.p.hp, G.p.maxHp * 0.6) } // secs：打到指定秒數讓這一場陣亡結束（陣亡也要正常結算）；0＝打到通關（自動狩獵陣亡會停止）

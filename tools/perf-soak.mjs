@@ -13,7 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const CDP_PORT = 9334, WEB_PORT = +(process.env.PB_PORT || 5299)
+const CDP_PORT = +(process.env.PB_CDP || 9334), WEB_PORT = +(process.env.PB_PORT || 5299)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d }
 const flag = (k) => process.argv.includes('--' + k)

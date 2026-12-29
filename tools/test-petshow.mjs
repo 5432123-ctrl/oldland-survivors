@@ -23,12 +23,12 @@ r = await call(A, 'pet_set', { p_k: null }, BETA); ok(r.ok && r.pets.tok === '',
 ok((await show(B, Array(41).fill(['甲甲', 'xp_ginger', t1]))).length === 0, '一次超過 40 筆：不處理'); ok((await show(B, { a: 1 })).length === 0 && (await show(B, null)).length === 0, '不是陣列：不處理')
 r = await call(null, 'pet_show_ok', { p_q: [] }, BETA); ok(r._err, '未登入不能呼叫', r)
 r = await call(B, '_pet_tok', { p_env: 'beta', p_name: '乙乙', p_k: 'xp_star' }, BETA); ok(r._err, '玩家不能直接產生憑證', r)
-// 更新檔＝schema.sql；還原檔＝舊版
+// 歷史演練（v1.25.6，2026-12-25）：更新檔＝當時的 schema.sql（79c1898）；還原檔＝舊版。現在的升級路徑由 test-p0-upgrade.mjs 驗證
 const defs = async (d) => Object.fromEntries((await d.query(`select p.oid::regprocedure::text n, pg_get_functiondef(p.oid) d, coalesce(p.proacl::text, '') a from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f'`)).rows.map((x) => [x.n, x.d + x.a]))
 const old = execSync('git show c840428:supabase/schema.sql', { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n')
-const N = await boot({ sql: [rd('supabase/schema.sql'), rd('supabase/loot.sql')] }), P = await boot({ sql: [old, rd('supabase/loot.sql')] }), d0 = await defs(P.db)
+const N = await boot({ sql: [execSync('git show 79c1898:supabase/schema.sql', { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n'), rd('supabase/loot.sql')] }), P = await boot({ sql: [old, rd('supabase/loot.sql')] }), d0 = await defs(P.db)
 const same = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k])
 await P.db.exec(rd('supabase/patch-petshow.sql')); await P.db.exec(rd('supabase/patch-petshow.sql'))
-let df = same(await defs(N.db), await defs(P.db)); ok(!df.length, 'v1.25.5＋更新檔（套兩次）＝新版 schema.sql（函式與權限）', df)
+let df = same(await defs(N.db), await defs(P.db)); ok(!df.length, 'v1.25.5＋更新檔（套兩次）＝當時的新版 schema.sql（函式與權限）', df)
 await P.db.exec(rd('supabase/patch-petshow-rollback.sql')); df = same(d0, await defs(P.db)); ok(!df.length, '還原檔：回到 v1.25.5', df)
 console.log(bad ? `${bad} 項失敗` : '全部通過'); process.exit(bad ? 1 : 0)

@@ -207,7 +207,7 @@ await db.query(`update public.game_config set v = jsonb_set(jsonb_set(jsonb_set(
     r = await call(P, 'save_put', { p_data: { ...s.data, bag: bagOf([]) }, p_rev: s.rev }, PROD); s = await sv(P); ok(cnt(s.data, 'sscn') === 2, '存檔把卷軸弄丟：伺服器補回（只有伺服器函式能扣）', cnt(s.data, 'sscn'))
     const u = s.data.bag.find((o) => o && o.k === 'sscn').u, g0 = s.data.gold
     r = await call(P, 'shop_sell', { p_uids: [u], p_rev: s.rev }, PROD); s = await sv(P); ok(cnt(s.data, 'sscn') === 2 && s.data.gold === g0, '卷軸不能賣給商人', r)
-    r = await call(P, 'stall_open', { p_name: '卷軸舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u, price: 100 }], p_rev: s.rev }, PROD); ok(!r.ok && cnt((await sv(P)).data, 'sscn') === 2, '卷軸不能擺攤', r)
+    r = await call(P, 'stall_open', { p_name: '卷軸舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: [{ u, price: 100 }], p_rev: s.rev, p_cur: 'dia' }, PROD); ok(!r.ok && cnt((await sv(P)).data, 'sscn') === 2, '卷軸不能擺攤', r)
 }
 // GM 信件發放
 {

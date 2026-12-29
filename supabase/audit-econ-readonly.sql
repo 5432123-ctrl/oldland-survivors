@@ -5,6 +5,7 @@
 -- 不呼叫任何會寫資料的函式（gm_econ_snap、gm_scan、gm_upkeep 都不呼叫）。
 -- 金幣口徑和伺服器 public._econ_kind 相同：產出（gold_in:*）、回收（gold_out:*、stall_fee、wheel_in:gold；含擺攤租金、GM 供應攤全額）、
 -- 轉移（玩家間成交 gold_out:stall_buy／賣方實收 gold_in:stall，不算產出或回收）、GM 發放（gold_in:mail）、測試補給（gold_in:supply）另列。
+-- 2026-12-28 起擺攤與即時交易以鑽石計價：鑽石不和金幣加總（market 的攤位種類加 _dia；econ 裡是 dia_in:*、dia_out:*、dia_fee:*）。
 set transaction read only;
 with c as (select v from public.game_config where k = 'loot'),
 pl as ( -- 一般玩家（排除 GM／測試／停權）
@@ -32,10 +33,10 @@ rn as ( -- 最近的副本場次（runs 只保留 3 天）
         extract(epoch from (r.settled_at - r.started_at)) as dur, r.lords > 0 as won,
         (r.wheel is not null)::int + coalesce(r.spins, 0) as turns
     from public.runs r left join ex x on x.id = r.user_id),
-rx as ( -- 每場的理論期望裝備（目前生效的 pe／pk／pl 與討伐寶箱）與實際裝備（依品質）
+rx as ( -- 每場的理論期望裝備（目前生效的 pe／pk／pl，副本自己的表優先；討伐寶箱 2026-12-28 取消，沒有盤面設定就是 0）與實際裝備（依品質）
     select rn.id, rn.user_id, rn.dungeon, rn.diff, rn.cls, rn.day, rn.who, rn.dur, rn.won, rn.turns, rn.elites, rn.kings, rn.lords, rn.stones, rn.settled_at, rn.started_at, rn.pots,
-        (select jsonb_agg(round((rn.elites * coalesce((c.v -> 'pe' -> rn.diff ->> q)::numeric, 0) + rn.kings * coalesce((c.v -> 'pk' -> rn.diff ->> q)::numeric, 0)
-             + rn.lords * coalesce((c.v -> 'pl' -> rn.diff ->> q)::numeric, 0)
+        (select jsonb_agg(round((rn.elites * coalesce((coalesce(c.v -> 'dg' -> rn.dungeon -> 'pe', c.v -> 'pe') -> rn.diff ->> q)::numeric, 0) + rn.kings * coalesce((coalesce(c.v -> 'dg' -> rn.dungeon -> 'pk', c.v -> 'pk') -> rn.diff ->> q)::numeric, 0)
+             + rn.lords * coalesce((coalesce(c.v -> 'dg' -> rn.dungeon -> 'pl', c.v -> 'pl') -> rn.diff ->> q)::numeric, 0)
              + rn.turns * coalesce((select sum((g ->> 3)::numeric * ((g ->> 1)::numeric + (g ->> 2)::numeric) / 2) from jsonb_array_elements(c.v -> 'dg' -> rn.dungeon -> 'board' -> rn.diff -> 'g') g
                  where (g ->> 0)::int = q and q <= (c.v ->> 'qmax')::int), 0)) / 100, 5) order by q) from generate_series(0, 5) q) as expq,
         (select jsonb_agg(coalesce((select sum((l.v ->> 1)::numeric) from jsonb_array_elements(rn.loot) l(v)
@@ -145,11 +146,11 @@ select jsonb_build_object(
     -- 市集（正式服）：依「賣方身分 > 買方身分」與攤位種類分組。一般攤位的成交是金幣轉移（手續費才是回收）；
     -- GM 供應攤（kind = 'gm'，成交在 stall_sales）與轉成供應攤的 GM 一般攤位（sink = true）全額回收。陣列：[件數, 成交金額, 手續費, 買家人數]
     'market', (select jsonb_object_agg(z.kk, jsonb_build_array(z.n, z.gold, z.fee, z.users)) from (
-        select coalesce(sp.role, '?') || '>' || coalesce(bp.role, '?') || '|' || t.kind as kk, count(*) as n, sum(t.price) as gold, sum(t.fee) as fee, count(distinct t.buyer) as users
+        select coalesce(sp.role, '?') || '>' || coalesce(bp.role, '?') || '|' || t.kind as kk, count(*) as n, sum(t.price) as gold, sum(t.fee) as fee, count(distinct t.buyer) as users -- 種類後面有 _dia 的是鑽石成交（to_jsonb 寫法：還沒有 cur 欄位的資料庫一律算金幣）
         from (select si.buyer, si.price, case when coalesce((to_jsonb(st) ->> 'sink')::boolean, false) then 0 else coalesce((to_jsonb(si) ->> 'fee')::numeric, 0) end as fee, st.user_id as seller,
-                     case when coalesce((to_jsonb(st) ->> 'sink')::boolean, false) then 'sink' else 'xfer' end as kind
+                     case when coalesce((to_jsonb(st) ->> 'sink')::boolean, false) then 'sink' else 'xfer' end || case when to_jsonb(si) ->> 'cur' = 'dia' then '_dia' else '' end as kind
               from public.stall_items si join public.stalls st on st.id = si.stall_id where si.env = 'prod' and si.state = 'sold'
-              union all select ss.buyer, ss.price, 0, st.user_id, 'supply' from public.stall_sales ss join public.stalls st on st.id = ss.stall_id where ss.env = 'prod') t
+              union all select ss.buyer, ss.price, 0, st.user_id, 'supply' || case when to_jsonb(ss) ->> 'cur' = 'dia' then '_dia' else '' end from public.stall_sales ss join public.stalls st on st.id = ss.stall_id where ss.env = 'prod') t
         left join public.profiles sp on sp.id = t.seller left join public.profiles bp on bp.id = t.buyer group by 1) z),
     'market_open', (select jsonb_agg(jsonb_build_array(st.id, coalesce(p.role, '?'), st.name, st.left_n, coalesce((to_jsonb(st) ->> 'sink')::boolean, false) or st.kind = 'gm', st.opened_at::date, st.expires_at)) from public.stalls st
         left join public.profiles p on p.id = st.user_id where st.env = 'prod' and st.closed_at is null),

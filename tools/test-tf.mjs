@@ -259,7 +259,7 @@ ok((await db.query(`select count(*)::int c from public.tf_log where ev in ('drop
 r = await call(P, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }, PROD); const runP = r.run
 await db.query(`update public.runs set started_at = now() - interval '400 seconds' where id = $1`, [runP])
 r = await call(P, 'run_drop', { p_run: runP, p_src: 'lord' }, PROD)
-ok(r.ok && Array.isArray(r.tc) && r.tc.length === 0 && r.board, '正式站一般玩家的 run_drop：照常運作、tc 是空陣列', r.reason)
+ok(r.ok && Array.isArray(r.tc) && r.tc.length === 0 && !r.board, '正式站一般玩家的 run_drop：照常運作、tc 是空陣列、沒有討伐寶箱盤面', r.reason)
 
 // ── 7b. 站別隔離：Beta 取得的魂魄（與用它們融合、完成的收藏）在正式站不存在，反之亦然。暫時把正式站打開並給正式設定魂魄內容來驗證
 await db.query(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'tf'`)
@@ -336,7 +336,7 @@ r = await call(T, 'tf_state', {}, PROD); ok(r.ok && r.on === false, '還原後�
 const SW = Object.keys(C.items).find((k) => C.items[k].sell && C.items[k].q === 1 && !C.items[k].c)
 await setSave(T, mkSave({ gold: 2000, uid: 900, bag: bagOf([{ u: 11, k: 'tc_glord', n: 3 }, { u: 12, k: SW }, { u: 13, k: 'tfscroll', n: 5 }]) }))
 s = await sv(T)
-const openA = (items, ch = BETA) => call(T, 'stall_open', { p_name: '魂魄小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: items, p_rev: s.rev }, ch)
+const openA = (items, ch = BETA) => call(T, 'stall_open', { p_name: '魂魄小舖', p_x: 1104, p_y: 872, p_tint: 1, p_items: items, p_rev: s.rev, p_cur: 'dia' }, ch)
 r = await openA([{ u: 13, price: 100 }]); ok(!r.ok && r.reason === 'cannot', '招魂幡不能上架', r)
 r = await openA([{ u: 11, price: 900 }]); ok(!r.ok && r.reason === 'cannot' && cnt((await sv(T)).data, 'tc_glord') === 3, '魂魄（即使以舊道具的樣子留在背包）不能上架', r)
 r = await raw(G, 'gm_mail_send', { p_target: 'one', p_user: T, p_sender: 'GM', p_title: '魂魄', p_body: '', p_items: [{ k: 'tc_slime', n: 1 }] }); ok(r.status >= 400 && /souls cannot be mailed/.test(JSON.stringify(r.body)) && (await db.query(`select count(*)::int c from public.mails where user_id = $1 and title = '魂魄'`, [T])).rows[0].c === 0, 'GM 信件不能附魂魄', r)

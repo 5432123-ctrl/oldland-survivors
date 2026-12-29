@@ -25,6 +25,7 @@ for (const u of [T, G, P]) { await call(u, 'account_bootstrap', {}); await call(
 await db.query(`update public.profiles set role = 'tester' where id in ($1, $2)`, [T, G]) // 測試期間藥水設定只在 loot_beta（測試玩家／GM）
 
 // ── 設定
+await db.query(`update public.game_config set v = '{"on":{"prod":"all","beta":"off"}}' where k = 'potdrop'`) // 隨機藥水預設停用（test-potsrc.mjs）；這支打開開關，驗證原本的機制還是好的
 const PT = C.pot
 ok(PT && PT.cd === 1 && JSON.stringify(PT.list) === '["pot_r","pot_o","pot_w"]', '三種藥水共用 1 秒冷卻', PT)
 ok(PT.heal.pot_r === 5 && PT.heal.pot_o === 10 && PT.heal.pot_w === 20 && PT.buy.pot_r === 20 && PT.buy.pot_o === 50 && PT.buy.pot_w === 150, '恢復 5／10／20、價格 20／50／150（使用者 2026-12-18 指定）')
@@ -131,11 +132,11 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     await setSave(T, mkSave({ gold: 0, uid: 9, bag: bagOf([{ u: 1, k: 'pot_r', n: 300 }, { u: 2, k: 'pot_w', n: 20 }]) }))
     let r = await call(T, 'wh_move', { p_dir: 'in', p_uids: [1, 2], p_rev: (await getSave(T)).rev })
     ok(r.ok && whCnt(r.data, 'pot_r') === 300 && whCnt(r.data, 'pot_w') === 20 && cnt(r.data, 'pot_r') === 0, '藥水可以存進倉庫', r)
-    // 倉庫裡的藥水不會被結算扣到（沒帶在身上）
+    // 喝掉的藥水先扣背包與暫存箱；場次途中被另一台裝置收進倉庫的也要扣到（P0-14），倉庫裡沒喝的不動
     const run = await startRun(T); await age(run, 320)
-    r = await settle(T, run, { p_pots: { pot_r: 50 } }); ok(r.ok && whCnt(r.data, 'pot_r') === 300 && !r.sum.pots.pot_r, '放在倉庫的藥水沒帶出征：不會被扣', r.sum)
+    r = await settle(T, run, { p_pots: { pot_r: 50 } }); ok(r.ok && whCnt(r.data, 'pot_r') === 250 && whCnt(r.data, 'pot_w') === 20 && r.sum.pots.pot_r === 50, '途中收進倉庫的藥水：喝掉的 50 瓶照扣，其他不動', r.sum)
     const wu = r.data.wh.find((o) => o.k === 'pot_r').u
-    r = await call(T, 'wh_move', { p_dir: 'out', p_uids: [wu], p_rev: r.rev }); ok(r.ok && cnt(r.data, 'pot_r') === 300, '從倉庫取出')
+    r = await call(T, 'wh_move', { p_dir: 'out', p_uids: [wu], p_rev: r.rev }); ok(r.ok && cnt(r.data, 'pot_r') === 250, '從倉庫取出')
 }
 // ── 菁英掉落的治癒藥水（伺服器擲骰；撿到才算；撿到的先抵用掉的）
 {
@@ -159,8 +160,9 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     let run = await startRun(T); await age(run, 700)
     let r = await call(T, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.pot == null, '王／終局王不掉藥水（只有精英）', r)
     // 正式設定（一般玩家）公開後也有 pot.drop：精英會掉藥水
-    await setSave(P, mkSave({})); const pr = await startRun(P); await age(pr, 700)
-    let any = false; for (let j = 0; j < 12; j++) { r = await call(P, 'run_drop', { p_run: pr, p_src: 'warrior' }); if (r.pot) any = true }
+    // 一場只承認 4 次精英掉落、每次 40% 不掉：只開一場有 2.6% 的機會全部沒掉。開 5 場（20 次）→ 百萬分之一以下
+    let any = false, ask = 0; for (let k = 0; k < 5; k++) { await setSave(P, mkSave({})); const pr = await startRun(P); await age(pr, 700); for (let j = 0; j < 4; j++) { r = await call(P, 'run_drop', { p_run: pr, p_src: 'warrior' }); if (r.ok) ask++; if (r.pot) any = true } await db.query(`update public.runs set settled_at = now() where id = $1`, [pr]) }
+    ok(ask === 20, '5 場各 4 次精英掉落都有受理', ask)
     ok(any, '公開後：正式設定（一般玩家）的精英也會掉藥水')
     const setDrop = (id, pd) => db.query(`update public.runs set pdrop = $2 where id = $1`, [id, JSON.stringify(pd)])
     for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
@@ -196,7 +198,7 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     ok(await econ('pot_got:pot_r', 'goblin@0') >= 12, '經濟統計：各副本・難度撿到的藥水（pot_got）')
 }
 // ── 初心者禮包：附送 pot.gift 的治癒藥水（v1.18.1：紅 3000・橙 500・白 200；每格最多 999 瓶，分成好幾格；第一次領的那次存檔才放行），領過不能清掉標記重領
-// T-I09 起停發（改由新手階段禮包，見 tools/test-nbpack.mjs）：設定 loot.pot.gift 已移除。下面在「設定還有 pot.gift 的過渡期」（Beta 階段、內測服正式切換前）驗證舊規則，最後驗證停發後的行為。
+// T-I09 起停發（改由新手階段禮包，見 tools/test-nbpack.mjs）。P0-14 起補給只能由伺服器發放：不管設定裡有沒有舊的 pot.gift，存檔送來的補給箱與藥水都不放行，其他進度照常寫入。
 {
     const G0 = { pot_r: 3000, pot_o: 500, pot_w: 200 }
     ok(!PT.gift, 'T-I09：用戶端設定已不含初心者禮包藥水（改由新手階段禮包分階段發放）', PT.gift)
@@ -210,20 +212,18 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
         await call(uid, 'account_bootstrap', {})
         await call(uid, 'save_put', { p_data: fresh, p_rev: 0 }); let s = await getSave(uid)
         let r = await call(uid, 'save_put', { p_data: gifted(3000), p_rev: s.rev }); s = await getSave(uid)
-        ok(r.ok && pots(s.data) === '3000/500/200' && cnt(s.data, 'nb_box') === 1 && s.data.gift.novice === 1 && s.data.bag.every((o) => !o || (o.n || 1) <= 999), `${who}：第一次領禮包：補給箱＋紅 3000・橙 500・白 200`, r)
+        ok(r.ok && r.fixed && pots(s.data) === '0/0/0' && cnt(s.data, 'nb_box') === 0, `${who}：存檔自己加的補給箱與藥水：拿掉`, r)
         r = await call(uid, 'save_put', { p_data: { ...s.data, gift: {}, bag: gifted(5994, 999, 999).bag }, p_rev: s.rev }); s = await getSave(uid)
-        ok(pots(s.data) === '3000/500/200' && s.data.gift.novice === 1, `${who}：清掉領取標記再領一次：標記改回、藥水不增加`, { r, n: pots(s.data) })
-        r = await call(uid, 'save_put', { p_data: { ...s.data, bag: gifted(5994, 999, 999).bag }, p_rev: s.rev }); s = await getSave(uid)
-        ok(pots(s.data) === '3000/500/200', `${who}：領過之後不能再多變出藥水`)
+        ok(pots(s.data) === '0/0/0', `${who}：改領取標記再送一次：一樣沒有`, { r, n: pots(s.data) })
         r = await call(uid, 'save_put', { p_data: { ...s.data, set: { snd: 0 } }, p_rev: s.rev }); s = await getSave(uid)
-        ok(r.ok && pots(s.data) === '3000/500/200' && s.data.set && s.data.set.snd === 0, `${who}：領完後一般存檔照常（藥水不被誤刪）`, r)
+        ok(r.ok && !r.fixed && s.data.set && s.data.set.snd === 0, `${who}：之後一般存檔照常`, r)
     }
-    { // 背包放不下的部分放暫存箱（用戶端 lootStore）：伺服器把背包＋暫存箱一起算
+    { // 放在暫存箱的也一樣
         const B = await anon(); await call(B, 'account_bootstrap', {}); await call(B, 'save_put', { p_data: fresh, p_rev: 0 }); let s = await getSave(B)
         const g = gifted(3000); const bag = g.bag.slice(), box = []
         for (let i = 0; i < bag.length; i++) if (bag[i] && bag[i].k === 'pot_r' && bag[i].n === 999 && box.length < 2) { box.push(bag[i]); bag[i] = null }
         const r = await call(B, 'save_put', { p_data: { ...g, bag, box }, p_rev: s.rev }); s = await getSave(B)
-        ok(r.ok && pots(s.data) === '3000/500/200' && (s.data.box || []).length === 2, '一部分放在暫存箱：照樣全部放行', { r, n: pots(s.data) })
+        ok(r.ok && r.fixed && pots(s.data) === '0/0/0' && !(s.data.box || []).length, '一部分放在暫存箱：照樣拿掉', { r, n: pots(s.data) })
     }
     // 已經領過舊版禮包（紅 200 或 紅 500・橙 100・白 50）的帳號：不補發
     {
@@ -232,21 +232,7 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
         const r = await call(OLD, 'save_put', { p_data: { ...s.data, bag: gifted(3000).bag }, p_rev: s.rev }); s = await getSave(OLD)
         ok(pots(s.data) === '120/0/0' && cnt(s.data, 'nb_box') === 0, '已經領過舊版禮包的帳號：不會再收到新禮包的藥水', { r, n: pots(s.data) })
     }
-    const U = await user('greedy@example.com'); await call(U, 'account_bootstrap', {})
-    await call(U, 'save_put', { p_data: fresh, p_rev: 0 }); let s = await getSave(U)
-    await call(U, 'save_put', { p_data: gifted(9990, 999, 999), p_rev: s.rev }); s = await getSave(U)
-    ok(pots(s.data) === '3000/500/200', '第一次領時多報（紅 9990・橙 999・白 999）：只給 3000/500/200', pots(s.data))
-    // 舊版用戶端（禮包只給 200 瓶紅水）在新設定下：照樣放行它給的量
-    const W = await anon(); await call(W, 'account_bootstrap', {}); await call(W, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(W)
-    await call(W, 'save_put', { p_data: { ...fresh, uid: 3, gift: { novice: 1 }, bag: bagOf([{ u: 1, k: 'nb_box' }, { u: 2, k: 'pot_r', n: 200 }]) }, p_rev: s.rev }); s = await getSave(W)
-    ok(pots(s.data) === '200/0/0' && cnt(s.data, 'nb_box') === 1 && s.data.gift.novice === 1, '舊版用戶端（禮包 200 瓶紅水）：照常領取', pots(s.data))
-    // 舊格式（數字＝紅水瓶數）仍然相容
-    const cfg0 = (await db.query(`select k, v from public.game_config where k in ('loot', 'loot_beta')`)).rows
-    await db.query(`update public.game_config set v = jsonb_set(v, '{pot,gift}', '200') where k in ('loot', 'loot_beta')`)
-    const O = await user('oldfmt@example.com'); await call(O, 'account_bootstrap', {}); await call(O, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(O)
-    await call(O, 'save_put', { p_data: gifted(3000), p_rev: s.rev }); s = await getSave(O)
-    ok(pots(s.data) === '200/0/0', '舊格式 pot.gift = 200：只放行 200 瓶紅水（所以正式站要先換設定、再換用戶端）', pots(s.data))
-    for (const x of cfg0) await db.query(`update public.game_config set v = $2 where k = $1`, [x.k, x.v])
+    let s
     // 停發之後（設定沒有 pot.gift）：舊版用戶端照舊發的補給箱與藥水都不放行，但這份存檔的其他進度照常寫入（不會整份被拒收）
     await db.query(`update public.game_config set v = v #- '{pot,gift}' where k in ('loot', 'loot_beta')`)
     const Z = await anon(); await call(Z, 'account_bootstrap', {}); await call(Z, 'save_put', { p_data: fresh, p_rev: 0 }); s = await getSave(Z)

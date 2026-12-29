@@ -2,10 +2,10 @@
 //   node tools/test-raid.mjs
 // 驗證：開關與站別隔離、組隊（建立／代碼加入／公開清單／邀請／踢人／準備）、隨機匹配、開戰條件、
 //       結算（過半數一致、時間下限、掛機不發、重送不重複）、每週 5 免費＋5 鑽石追加、Beta 用測試錢包且不寫存檔、
-//       正式站扣存檔鑽石並把裝備放進背包、逾時隊員清理、戰鬥中離開、週重置、更新檔可重複執行。
-import fs from 'node:fs'
+//       正式站扣存檔鑽石並把裝備放進背包、逾時隊員清理、戰鬥中離開、週重置、上一場的獎勵沒領不能進新隊伍。
 import { boot } from './pg-mock.mjs'
 const { db, rpc, user, anon } = await boot()
+await db.query(`update public.game_config set v = '{"on":{"prod":"all","beta":"off"}}' where k = 'potdrop'`) // 隨機藥水預設停用（test-potsrc.mjs）；這支驗證道具抽樣的機率，用打開的開關測
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
 const BETA = 'beta.227.0', PROD = 'prod.155.0' // Beta 的團本最低用戶端版本 raid.cv.beta = 227（v1.18.3 封包簽章；團本 1.20 時是 213）
@@ -120,6 +120,7 @@ r = await call(A, 'raid_join', { p_room: null, p_code: code1 }); r = await call(
 
 // ── 3. 開戰與結算（2 人） ──
 r = await call(B, 'raid_start'); ok(r.ok && r.room.state === 'run' && r.room.el >= 0 && r.room.el < 5 && r.room.key.length === 64, '開戰：state run、有經過秒數', r.room)
+ok((await one(`select count(*)::int c from public.raid_members m join public.saves s on s.user_id = m.user_id where m.room = $1 and m.live and s.data -> 'eq' = '{}'::jsonb and not s.data ? 'job'`, [r.room.id])).c >= 2, '沒有穿裝備、沒有 JOB 等級也能開戰：建議裝備不是入場條件（P1-05F）')
 r = await call(B, 'raid_start'); ok(r.ok && r.room.state === 'run', '重送開戰：回傳同一場')
 r = await call(C, 'raid_join', { p_room: null, p_code: code1 }); ok(r.reason === 'gone', '開戰後不能加入', r)
 r = await call(A, 'raid_create', { p_boss: 'gobking', p_pub: false }); ok(r.reason === 'busy', '戰鬥中不能另開隊伍', r)
@@ -142,7 +143,9 @@ r = await call(A, 'raid_state'); ok(r.room === null && r.week.fu === 1, '結算�
 ok((await one(`select count(*)::int c from public.audit_log where action = 'raid_end'`)).c === 2, '兩筆結算紀錄')
 
 // ── 4. 失敗不扣次數／掛機不發／戰鬥中離開 ──
-const fight = async (us, auto) => { let q = await call(us[0], 'raid_create', { p_boss: 'gobking', p_pub: false }); const id = q.room.id, cd = q.room.code; for (const u of us.slice(1)) { await call(u, 'raid_join', { p_room: null, p_code: cd }); await call(u, 'raid_set', { p_op: 'ready' }) } q = await call(us[0], 'raid_start'); if (!q.ok) throw new Error('start ' + JSON.stringify(q)); await back(id, 200); return id }
+// 上一場通關但還沒領獎勵的人，要先領完才能進新的隊伍（P0-17）；用戶端回城會自動領，這裡照做
+const claim = async (u, cl = BETA) => { for (const x of (await db.query(`select r.id from public.raid_rooms r join public.raid_members m on m.room = r.id where m.user_id = $1 and m.live and r.state = 'done' and r.result = 'win' and m.vote = 'win' and m.res is null`, [u])).rows) await call(u, 'raid_end', { p_room: x.id, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: (await getSave(u)).rev }, cl) }
+const fight = async (us, auto) => { for (const u of us) await claim(u); let q = await call(us[0], 'raid_create', { p_boss: 'gobking', p_pub: false }); if (!q.room) throw new Error('create ' + JSON.stringify(q)); const id = q.room.id, cd = q.room.code; for (const u of us.slice(1)) { await call(u, 'raid_join', { p_room: null, p_code: cd }); await call(u, 'raid_set', { p_op: 'ready' }) } q = await call(us[0], 'raid_start'); if (!q.ok) throw new Error('start ' + JSON.stringify(q)); await back(id, 200); return id }
 let rm = await fight([A, B])
 r = await call(A, 'raid_end', { p_room: rm, p_res: 'fail', p_t: 480, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win === false && r.week.fu === 1, '失敗（超時／全滅）：不扣次數', r)
 r = await call(B, 'raid_end', { p_room: rm, p_res: 'win', p_t: 480, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win === false, '房間已判定失敗：之後回報通關也沒用', r)
@@ -154,12 +157,12 @@ ok(r.ok && r.win && r.afk && r.items.length === 0 && r.week.fu === 0, '隊友都
 rm = await fight([A, B])
 r = await call(B, 'raid_set', { p_op: 'leave' }); ok(r.ok, '戰鬥中離開')
 r = await call(B, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.reason === 'left', '離開的人不能結算', r)
-r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0], p_rev: 0 }); ok(r.ok && r.win && r.week.fu === 2, '隊友離開後剩下的人照常通關', r)
+r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0], p_rev: 0 }); ok(r.ok && r.win && r.week.fu === 3, '隊友離開後剩下的人照常通關（A：第 1 場、3 人那場補領、這一場，共 3 次）', r)
 // 隊友斷線沒回報：第一票 10 秒後放行
 rm = await fight([A, B])
 r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.wait, '隊友沒回報：先等')
 await db.query(`update public.raid_rooms set first_win = now() - interval '11 seconds' where id = $1`, [rm])
-r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win && r.week.fu === 3, '10 秒後隊友仍沒回報：放行並記一筆留意', r)
+r = await call(A, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win && r.week.fu === 4, '10 秒後隊友仍沒回報：放行並記一筆留意', r)
 ok((await one(`select count(*)::int c from public.asset_flags where kind = 'raid_minority'`)).c === 1, '少數票通關有留意紀錄')
 r = await call(B, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.ok && r.win && r.week.fu === 3, '斷線回來的隊友（A 看到他有參與）補領自己的結果', r)
 // 超過時限才回報的通關
@@ -261,6 +264,11 @@ s2 = await getSave(P2); r = await call(P2, 'raid_end', { p_room: proom2, p_res: 
 ok(r.ok && r.win && r.cost === 200 && r.cur === 'dia' && r.data.dia === 50 && (await getSave(P2)).data.dia === 50, '正式站追加：存檔鑽石 250 → 50', { cost: r.cost, dia: r.data && r.data.dia })
 ok(+(await one(`select coalesce(sum(v), 0) s from public.econ_daily where m = 'dia_out:raid'`)).s === 200, '經濟彙總：dia_out:raid 200（測試鑽石記在 tdia_out）')
 // 背包滿：寄 48 小時戰利品信
+r = await call(P3, 'raid_create', { p_boss: 'gobking', p_pub: false }, PROD); ok(!r.ok && r.reason === 'claim', '上一場已經通關、自己的獎勵還沒領：不能開新的隊伍（避免獎勵領不到）', r)
+r = await call(P3, 'raid_match', { p_boss: 'gobking' }, PROD); ok(!r.ok && r.reason === 'claim', '也不能進隨機匹配', r)
+{ const g0 = (await getSave(P3)).data.bag.filter(Boolean).reduce((a, x) => a + (x.n || 1), 0); await claim(P3, PROD); const s = (await getSave(P3)).data, m = await one(`select res from public.raid_members where room = $1 and user_id = $2`, [proom2, P3])
+  ok(m.res && m.res.win === true && s.bag.filter(Boolean).reduce((a, x) => a + (x.n || 1), 0) === g0 + 2, '回報一次就補領到上一場的獎勵（裝備＋金幣袋進背包）', m) }
+r = await call(P3, 'raid_create', { p_boss: 'gobking', p_pub: false }, PROD); ok(r.ok && r.room, '領完就能開新的隊伍', r); await call(P3, 'raid_set', { p_op: 'leave' }, PROD)
 await db.query(`update public.raid_week set free = 0, paid = 0 where user_id = $1 and env = 'prod'`, [P3])
 let s = await getSave(P3); await setSave(P3, { ...s.data, bag: Array(48).fill(0).map((_, i) => ({ u: 100 + i, k: got[0].k })), uid: 200 })
 r = await call(P2, 'raid_create', { p_boss: 'gobking', p_pub: false }, PROD); const proom3 = r.room.id
@@ -276,6 +284,7 @@ await db.query(`update public.game_config set v = jsonb_set(v, '{boss,gobking,pq
 rm = await fight([D, E]); await call(D, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); r = await call(E, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 })
 ok(r.ok && r.win && r.items.length === 0 && r.bag.length === 1 && r.week.fu === 2, '沒掉裝備：仍然至少一樣道具、照樣算一次有效討伐', r)
 // 設定漏填 pq：不發
+await claim(D) // 先領完上一場（漏填之後就領不到）
 await db.query(`update public.game_config set v = v #- '{boss,gobking,pq}' where k = 'raid'`)
 rm = await fight([D, E]); r = await call(D, 'raid_end', { p_room: rm, p_res: 'win', p_t: 200, p_act: [0, 1], p_rev: 0 }); ok(r.reason === 'off', '設定漏填掉落機率：拒絕（預設不發）', r)
 await db.query(`update public.game_config set v = jsonb_set(v, '{boss,gobking,pq}', '[0,0,50,6,1,0]') where k = 'raid'`)
@@ -304,28 +313,11 @@ ok((await one(`select state, result from public.raid_rooms where id = $1`, [rm])
     await db.query(`update public.game_config set v = $1 where k = 'raid'`, [JSON.stringify(raid)])
 }
 
-// ── 9. 權限與更新檔 ──
+// ── 9. 權限 ──
 r = await rpc(A, '_raid_sweep', { p_room: room1 }); ok(r.status === 404, '內部函式不對外')
 r = await db.query(`select has_function_privilege('authenticated', 'public._raid_enter(uuid, uuid, boolean)', 'execute') a, has_function_privilege('anon', 'public.raid_state(boolean)', 'execute') b, has_table_privilege('authenticated', 'public.raid_rooms', 'select') c`)
 ok(!r.rows[0].a && !r.rows[0].b && !r.rows[0].c, '內部函式、未登入、資料表都沒有權限', r.rows[0])
 r = await rpc(null, 'raid_state', {}); ok(r.status !== 200, '未登入不能呼叫')
-{
-    const schema = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), patch = fs.readFileSync(new URL('../supabase/patch-raid.sql', import.meta.url), 'utf8')
-    // v1.18.2：停機維護（patch-maint.sql）改了團本段落的 _raid_gate、raid_end——正式資料庫的順序是 patch-raid.sql → … → patch-maint.sql，「更新檔」＝依序執行
-    const maint = fs.readFileSync(new URL('../supabase/patch-maint.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-    const a = schema.indexOf('-- @raid-begin'), z = schema.indexOf('-- @raid-end')
-    const blocks = schema.replace(/\r\n/g, '\n').slice(a, z + 12).split(/(?=\ncreate or replace function )/).map((b) => (b.startsWith('\ncreate') && b.includes('\nend $$;') ? b.slice(0, b.indexOf('\nend $$;') + 8) : b))
-    const p0 = patch.replace(/\r\n/g, '\n')
-    ok(a > 0 && blocks.every((b) => p0.includes(b) || maint.includes(b.replace(/^\n/, ''))), 'patch-raid.sql（＋之後的 patch-maint.sql）含 schema.sql 的團本段落（gen-patch-raid.mjs）', blocks.filter((b) => !p0.includes(b) && !maint.includes(b.replace(/^\n/, ''))).map((b) => b.slice(0, 80)))
-    const before = (await one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f'`)).h
-    const wk = (await one(`select count(*)::int c from public.raid_week`)).c
-    await db.exec(patch); await db.exec(maint); await db.exec(patch); await db.exec(maint)
-    const after = (await one(`select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f'`)).h
-    ok(before === after && (await one(`select count(*)::int c from public.raid_week`)).c === wk && (await one(`select v -> 'on' ->> 'prod' p from public.game_config where k = 'raid'`)).p === 'all', '更新檔重複執行兩次：函式不變、資料與設定不被覆蓋')
-    const rb = fs.readFileSync(new URL('../supabase/patch-raid-rollback.sql', import.meta.url), 'utf8')
-    await db.exec(rb); await db.exec(rb)
-    ok((await one(`select count(*)::int c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like '%raid%'`)).c === 0 && !(await one(`select to_regclass('public.raid_rooms') t`)).t, '還原檔：團本的函式與資料表都移除（可重複執行）')
-    r = await call(P2, 'save_put', { p_data: (await getSave(P2)).data, p_rev: (await getSave(P2)).rev }, PROD); ok(r.ok, '還原後既有功能照常（存檔）', r)
-}
+// （更新檔與還原檔的演練是 2026-12-11～14 上線那幾次的：見 tools/test-history.json，用 node tools/test-all.mjs <輸出資料夾> --kind history 執行）
 console.log(`\n${n - fails}/${n} 通過` + (fails ? `，${fails} 項失敗` : ''))
 process.exit(fails ? 1 : 0)

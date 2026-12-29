@@ -1,7 +1,7 @@
 // 自動狩獵中聊天（T-HCHAT）：真正的遊戲用戶端＋PGlite 記憶體資料庫，只連 localhost。用 Chrome 的真實鍵盤、輸入法、觸控事件操作。
 //   node tools/test-hunt-chat.mjs [--mobile | --land] [--only type|flow|town] [--port 位移] [--shots 資料夾]
 //   三組互不相依，可以用不同的 --port 同時跑（每組約一分鐘）
-// 驗證：打字與注音選字時戰鬥不停、不接手、不衝刺；戰鬥→選卡→轉盤→結算→村莊→下一場，聊天列、焦點、選字、草稿都不斷；
+// 驗證：打字與注音選字時戰鬥不停、不接手、不衝刺；戰鬥→選卡→撿寶→結算→村莊→下一場，聊天列、焦點、選字、草稿都不斷；
 //       狩獵停止後聊天列仍在；玩家接手、換回自動、手動戰鬥（照舊暫停）、設定視窗、草稿保留。沒涵蓋：真手機的鍵盤、真正的中繼。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,7 +24,7 @@ try {
     await SQL(`update public.game_config set v = jsonb_set(jsonb_set(v, '{on,prod}', '"all"'), '{unl,prod}', '"all"') where k = 'hunt'`)
     await SQL(`insert into public.run_firsts (user_id, dungeon, diff) select id, 'goblin', 0 from public.profiles on conflict do nothing`)
     await ev(`(async () => { const g = window.__game; window.__errs = []; addEventListener('error', (e) => __errs.push(e.message)); addEventListener('unhandledrejection', (e) => __errs.push('rej ' + (e.reason && e.reason.message || e.reason)))
-        g.ACCT.firsts = g.ACCT.firsts || new Set(); g.ACCT.firsts.add('goblin@0'); g.Q.dlg = false; g.save.q = Object.assign(g.save.q || {}, { done: 1, old: 1 }); document.querySelectorAll('.qtip,.tipcard').forEach((e) => e.remove())
+        g.ACCT.firsts = g.ACCT.firsts || new Set(); g.ACCT.firsts.add('goblin@0'); g.Q.dlg = false; g.save.q = Object.assign(g.save.q || {}, { done: 1, old: 1 }); { const m = Object.fromEntries((window.OL_NEWS || []).flatMap((n) => [n.feature, n.gfeature]).concat('dyetip').filter(Boolean).map((k) => [k, 1])); g.save.ann = { p: m, b: { ...m } } } /* 改版專題視窗：進村 2.5 秒後會跳出來蓋住聊天室，這裡先當成看過 */ document.querySelectorAll('.qtip,.tipcard').forEach((e) => e.remove())
         const $ = (s) => document.querySelector(s), I = $('#bchatIn')
         window.snap = () => { const G = g.G, H = g.HUNT.HN; return { st: g.gstate, t: G ? +G.t.toFixed(2) : 0, on: H.on, ai: H.ai, runs: H.runs, why: H.why, open: !$('#bchat').classList.contains('hidden'), foc: document.activeElement === I, v: I.value, tv: $('#chatIn').value, dash: window.__dash | 0, tag: $('.bctag').textContent, x: $('#bchatX').textContent } }
         window.__log = { hide: 0, blur: 0, cend: 0, st: {} }; I.addEventListener('blur', () => __log.blur++); I.addEventListener('compositionend', () => __log.cend++)
@@ -61,15 +61,15 @@ try {
     await c.send('Input.imeSetComposition', { text: 'ㄋㄧˇ', selectionStart: 3, selectionEnd: 3 })
     await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Space', key: 'Process', windowsVirtualKeyCode: 229 }); await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Enter', key: 'Process', windowsVirtualKeyCode: 229 }); await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Escape', key: 'Process', windowsVirtualKeyCode: 229 })
     a = await S(); ok(a.foc && a.v === 'ㄋㄧˇ' && a.ai, '選字中的空白、Enter、Esc 不送出、不離開輸入欄', a)
-    await ev(`(() => { const g = window.__game, G = g.G; G.p.xp = g.xpNeed(G.p.lvl) + 1; return 1 })()`)
+    await ev(`(() => { const g = window.__game, G = g.G; G.p.xp = g.xpNeed(G.p.lvl) + 1; return 1 })()`); await until('!!__log.st.levelup', 30000) // 討伐成功之後不再跳選卡：先確認選過卡再打倒終局王
     await back()
     await ev(`(() => { const g = window.__game; g.spawnBoss(2); const e = g.G.enemies.find((o) => o.tier === 2); e.x = g.G.p.x + 60; e.y = g.G.p.y; e.hp = 1; g.hitEnemy(e, 50); return 1 })()`)
-    await until(`window.__game.gstate === 'wheel'`, 75000); await sleep(400); await shot('wheel')
+    await until(`window.__game.gstate === 'over'`, 75000); await sleep(400); await shot('over')
     await until(`window.__game.gstate === 'over'`, 30000); await sleep(900); await shot('over'); a = await S(); ok(a.open && a.foc && a.v === 'ㄋㄧˇ', '結算畫面：聊天列、焦點、選字都在', a)
     await until(`window.__game.gstate === 'town'`, 30000); await sleep(600); await shot('town'); a = await S(); ok(a.open && a.foc && a.v === 'ㄋㄧˇ', '回到村莊：聊天列、焦點、選字都在', a)
     ok(await ev(`(() => { const o = (a, b) => { a = document.querySelector(a).getBoundingClientRect(); b = document.querySelector(b).getBoundingClientRect(); return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top) }; return !o('#bchat', '#huntbar') })()`), '村莊的倒數列沒有被蓋住')
     await until(`window.__game.gstate === 'play' && window.__game.HUNT.HN.runs === 1`, 40000); a = await S(); let L = await ev('__log')
-    ok(a.open && a.foc && a.v === 'ㄋㄧˇ' && a.ai, '自動進入下一場：接著打字', a); ok(!L.hide && !L.blur && !L.cend, '全程沒有收起、失焦或中斷選字', L); ok(L.st.levelup && L.st.wheel && L.st.over && L.st.town, '確實經過選卡、轉盤、結算、村莊', L.st)
+    ok(a.open && a.foc && a.v === 'ㄋㄧˇ' && a.ai, '自動進入下一場：接著打字', a); ok(!L.hide && !L.blur && !L.cend, '全程沒有收起、失焦或中斷選字', L); ok(L.st.levelup && !L.st.wheel && L.st.over && L.st.town, '確實經過選卡、結算、村莊（沒有轉盤）', L.st)
     await c.send('Input.insertText', { text: '你好' }); await until('!!window.__game.SK.kid', 15000).catch(() => { }); await key('Enter'); await sleep(300)
     a = await S(); const said = await ev(`document.querySelector('#bcLog').innerText`); ok(a.v === '' && a.foc && a.ai && /你好/.test(said), 'Enter 送出、聊天列留著、狩獵繼續', [a, said])
 

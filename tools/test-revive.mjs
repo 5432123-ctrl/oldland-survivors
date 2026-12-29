@@ -171,18 +171,19 @@ ok(C0.on.prod === 'off' && C0.on.beta === 'all' && C0.cost[0] === 20 && C0.cost[
     ok(!r.ok && r.reason === 'norun' && (await runRow(run)).revives === 1, '結算之後不能再復活', r)
     const c = await call(T, 'submit_clear', { p_dungeon: 'forge', p_diff: 0, p_secs: 400, p_cls: 'knight' }, BETA)
     const cr = await q1(`select rv, secs from public.clear_records where user_id = $1 and dungeon = 'forge'`, [T])
-    ok(c.ok && cr && cr.rv === 1 && cr.secs === 400, '最快通關：clear_records.rv = 1（取最近一場的伺服器紀錄，用戶端無法指定）', cr)
+    ok(c.ok && cr && cr.rv === 1 && cr.secs >= 400 && cr.secs <= 460 && cr.secs === s.sum.cs, '最快通關：clear_records.rv = 1（取最近一場的伺服器紀錄，用戶端無法指定）', cr)
     // 沒有復活的場次：0
     const P = await mk('player', 0), pr = await start(P, PROD)
     const s2 = await call(P, 'run_settle', { p_run: pr, p_rev: (await sv(P)).rev, p_t: 60, p_gold: 0, p_kills: 1, p_won: false, p_hp50: false, p_king: false, p_first: false, p_end: 'dead' }, PROD)
     ok(s2.ok && (await q1(`select rv from public.run_obs where run = $1`, [pr])).rv === 0, '沒有復活的場次：run_obs.rv = 0')
 }
 
-// ── 6. 舊版資料庫＋patch-revive.sql（套兩次）＝新版 schema.sql；還原檔回到舊版
+// ── 6. 歷史演練（v1.21.0，2026-12-22）：舊版＋patch-revive.sql（套兩次）＝當時的新版；還原檔回到舊版。現在的升級路徑由 test-p0-upgrade.mjs 驗證
 {
-    const BASE = process.env.REVIVE_BASE || '11c3d08'
+    const BASE = process.env.REVIVE_BASE || '11c3d08', REL = '8c106ff'
     const root = new URL('../', import.meta.url), rd = (f) => fs.readFileSync(new URL(f, root), 'utf8')
     const old = execSync(`git show ${BASE}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
+    const now = await boot({ sql: [execSync(`git show ${REL}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }), rd('supabase/loot.sql')] })
     const beta = fs.existsSync(new URL('supabase/loot-beta.sql', root)) ? [rd('supabase/loot-beta.sql')] : []
     const A = await boot({ sql: [old, rd('supabase/loot.sql'), ...beta] }), patch = rd('supabase/patch-revive.sql')
     const fnSig = async (d) => new Map((await d.query(`select p.oid::regprocedure::text s, md5(replace(p.prosrc, chr(13), '')) h, p.prosecdef, p.provolatile, coalesce(p.proconfig::text, '') c, coalesce(p.proacl::text, '') a
@@ -191,10 +192,10 @@ ok(C0.on.prod === 'off' && C0.on.beta === 'all' && C0.cost[0] === 20 && C0.cost[
         where table_schema = 'public' and table_name in ('runs', 'run_obs', 'dg_sfirst', 'clear_records') order by 1`)).rows.map((r) => r.x).join('\n')
     const O0 = await fnSig(A.db)
     await A.db.exec(patch); await A.db.exec(patch)
-    const N = await fnSig(db), Pt = await fnSig(A.db)
+    const N = await fnSig(now.db), Pt = await fnSig(A.db)
     const diff = [...new Set([...N.keys(), ...Pt.keys()])].filter((k) => N.get(k) !== Pt.get(k))
-    ok(diff.length === 0, `舊版＋patch-revive.sql 兩次＝新版 schema.sql（${N.size} 個函式：內容、權限、security definer、search_path 都相同）`, diff)
-    ok(await cols(A.db) === await cols(db), '欄位相同（runs、run_obs、dg_sfirst、clear_records）')
+    ok(diff.length === 0, `舊版＋patch-revive.sql 兩次＝當時的新版 schema.sql（${N.size} 個函式：內容、權限、security definer、search_path 都相同）`, diff)
+    ok(await cols(A.db) === await cols(now.db), '欄位相同（runs、run_obs、dg_sfirst、clear_records）')
     const cv = await A.db.query(`select v from public.game_config where k = 'revive'`)
     ok(cv.rows.length === 1 && cv.rows[0].v.on.prod === 'off', '套用後的設定：正式站 off')
     await A.db.exec(rd('supabase/patch-revive-rollback.sql'))

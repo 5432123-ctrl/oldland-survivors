@@ -14,6 +14,8 @@ import { PGlite } from '@electric-sql/pglite'
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 // opts.sql：改用這些 SQL 建資料庫（升級測試用，例如舊版的 schema.sql）；之後可以用 db.exec 再套新版，再呼叫 refresh()
+// 環境變數 OL_COV=檔案：把每次 RPC 的函式名稱與結果附加到檔案（量測哪些玩家函式沒有被任何測試實際呼叫過；見 tools/coverage-rpc.mjs）
+const cov = process.env.OL_COV ? (fn, r) => fs.appendFileSync(process.env.OL_COV, `${fn}\t${r.status}\t${r.body && r.body.ok === false ? 'no' : 'ok'}\t${String(process.argv[1]).split(/[\\/]/).pop()}\n`) : null
 export async function boot(opts = {}) {
     const db = new PGlite()
     await db.exec(`
@@ -33,7 +35,8 @@ export async function boot(opts = {}) {
     await refresh()
     // 以某個使用者的身分呼叫 RPC（uid = null 表示未登入）。client = 請求標頭 x-ol-client（'beta.55.3'；不給 = 舊版用戶端）。回傳 { status, body }
     // hdr：其他請求標頭（例如營運接口的 x-ol-ops-key；名稱一律小寫，同 PostgREST）。函式用 set_config('response.status'／'response.headers') 指定的狀態碼與標頭照 PostgREST 回傳（headers）
-    async function rpc(uid, fn, args = {}, client, sid, ctx, hdr) { // sid：登入工作階段（JWT 的 session_id）　ctx：請求標頭 x-ol-ctx（patch-keep）
+    const rpc = cov ? async (...a) => { const r = await rpc0(...a); cov(a[1], r); return r } : rpc0
+    async function rpc0(uid, fn, args = {}, client, sid, ctx, hdr) { // sid：登入工作階段（JWT 的 session_id）　ctx：請求標頭 x-ol-ctx（patch-keep）
         if (!/^[a-z_0-9]+$/.test(fn) || !procs.has(fn) || fn[0] === '_') return { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.' + fn } }
         const keys = Object.keys(args).filter((k) => /^[a-z_0-9]+$/.test(k)), call = `public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`
         const sql = procs.get(fn) ? `select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as r from ${call} t` : `select to_jsonb(${call}) as r`
@@ -117,7 +120,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
             if (p.startsWith('/rest/v1/rpc/')) {
                 const auth = req.headers.authorization || '', t = tokens.get(auth.replace('Bearer ', ''))
                 if (auth && auth !== 'Bearer mock' && (!t || t.exp < Date.now())) return send(401, { message: 'JWT expired' })
-                const ops = req.headers['x-ol-ops-key'] !== undefined ? { 'x-ol-ops-key': req.headers['x-ol-ops-key'] } : req.headers['x-ol-wb-key'] !== undefined ? { 'x-ol-wb-key': req.headers['x-ol-wb-key'] } : req.headers['x-ol-pvp-key'] !== undefined ? { 'x-ol-pvp-key': req.headers['x-ol-pvp-key'] } : undefined // 營運接口／世界 BOSS 服務／競技場驗證服務的專用金鑰
+                const ops = req.headers['x-ol-ops-key'] !== undefined ? { 'x-ol-ops-key': req.headers['x-ol-ops-key'] } : req.headers['x-ol-raid-key'] !== undefined ? { 'x-ol-raid-key': req.headers['x-ol-raid-key'] } : req.headers['x-ol-wb-key'] !== undefined ? { 'x-ol-wb-key': req.headers['x-ol-wb-key'] } : req.headers['x-ol-pvp-key'] !== undefined ? { 'x-ol-pvp-key': req.headers['x-ol-pvp-key'] } : undefined // 營運接口／世界 BOSS 服務／競技場驗證服務的專用金鑰
                 const r = await serial(() => rpc(t ? t.uid : null, p.slice(13), body, req.headers['x-ol-client'], t && t.sid, req.headers['x-ol-ctx'], ops))
                 return send(r.status, r.body, r.headers)
             }

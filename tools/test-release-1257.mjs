@@ -10,7 +10,7 @@ const { db, rpc, user } = await boot(), rd = (f) => fs.readFileSync(new URL('../
 let fails = 0, n = 0
 const ok = (c, msg, x) => { n++; if (!c) fails++; console.log((c ? '✓ ' : '✗ ') + msg + (c || x === undefined ? '' : '　' + JSON.stringify(x).slice(0, 700))) }
 const q1 = async (s, a = []) => (await db.query(s, a)).rows[0], eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-const cfgs = async () => Object.fromEntries((await db.query(`select k, v from public.game_config where k in ('wb', 'xmas', 'tf')`)).rows.map((r) => [r.k, r.v]))
+const cfgs = async () => Object.fromEntries((await db.query(`select k, v from public.game_config where k in ('wb', 'xmas', 'tf') order by k`)).rows.map((r) => [r.k, r.v]))
 // 線上現況：wb.sim.v2 只有 perHp、龍焰對抗沒有覆蓋、最低版本 354
 await db.query(`update public.game_config set v = jsonb_set(jsonb_set(v, '{sim,v2}', '{"perHp":1200000}'), '{cv}', '{"beta":354,"prod":354}') where k = 'wb'`)
 const c0 = await cfgs()

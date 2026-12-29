@@ -104,7 +104,7 @@ let runId
     const d = JSON.parse(JSON.stringify(s.data)); d.box = []; d.gold -= 300 // 用戶端丟掉暫存箱裡的紫裝、花掉 300 金幣
     r = await call(P, 'save_put', { p_data: d, p_rev: s.rev })
     // patch-keep（2026-12-12）起：有識別碼的裝備不會因為存檔少了它而消失——伺服器放回去、記 keep（不是 gone）；金幣照常
-    const l = await logs(P, 'keep'); ok(r.ok && r.fixed && has(r.data, 11) && l.length === 1 && l[0].k === 'g_ring3' && l[0].u === 11 && !(await logs(P, 'gone')).length && await econ('gold_out:client') === 300, '存檔少了紫裝：伺服器放回並記一筆履歷（keep）；用戶端花掉的金幣記進彙總', l)
+    const l = await logs(P, 'keep'); ok(r.ok && r.fixed && has(r.data, 11) && l.length === 1 && l[0].k === 'g_ring3' && l[0].u === 11 && !(await logs(P, 'gone')).length && r.data.gold === s.data.gold && await econ('gold_out:client') === 0, '存檔少了紫裝：伺服器放回並記一筆履歷（keep）；用戶端少掉的金幣也以雲端為準（P0-14）', l)
     { const x = (await getSave(P)).data; x.bag = x.bag.map((o) => o && o.u === 11 ? null : o); x.box = x.box.filter((o) => !o || o.u !== 11); await db.query(`update public.saves set data = $2::jsonb where user_id = $1`, [P, JSON.stringify(x)]) } // 後面的案例沿用「這件已經不在」的狀態（測試設定）
     s = await getSave(P)
     const bad = JSON.parse(JSON.stringify(s.data)); bad.bag[20] = { u: 999, k: 'g_sword4' } // 憑空多一件紅裝
@@ -307,9 +307,9 @@ let caseP, caseT
     const before = await qa(`select q, ev, count(*) c from public.asset_log group by 1, 2`)
     const r0 = await call(GM, 'gm_scan', {})
     ok(r0.pruned === 0 && (await qa(`select 1 from public.asset_log`)).length === before.reduce((a, x) => a + x.c, 0), '異常掃描不刪任何履歷（掃描與清理分開）', r0)
-    const r = await call(GM, 'gm_upkeep', { p_prune: true }); r.pruned = r.pruned.asset_log
+    const r = await call(GM, 'gm_upkeep', { p_prune: true }) // P0-19（2026-12-28）：所有品質的裝備履歷都長期保存
     const left = await qa(`select coalesce(q, 0) q, ev from public.asset_log`)
-    ok(r.pruned > 0 && left.every((x) => x.q >= 2 || ['recall', 'return'].includes(x.ev)) && left.some((x) => x.ev === 'recall') && left.some((x) => x.q === 3 && x.ev === 'legacy'), '保留期限：過期的白／綠裝履歷清掉，藍裝以上與回收／返還紀錄永久保留', [r, before.length, left.length])
+    ok(r.ok && !('asset_log' in r.pruned) && left.length === before.reduce((a, x) => a + x.c, 0) && left.some((x) => x.q < 2 && !['recall', 'return'].includes(x.ev)) && left.some((x) => x.ev === 'recall') && left.some((x) => x.q === 3 && x.ev === 'legacy'), '保留期限：清理時所有品質的裝備履歷都保留（白、綠裝也長期保存）', [r, before.length, left.length])
 }
 
 console.log(`\n${n - fails} / ${n} 通過`)

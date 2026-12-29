@@ -63,6 +63,7 @@ r = await call(A, '_raid_bon', { p_uid: A, p_boss: 'lichlord' }); ok(r._err, '_r
 r = await call(B, 'raid_join', { p_room: null, p_code: code }); ok(r.ok && r.room.mem.length === 2, '第二位測試者加入', r)
 await call(B, 'raid_set', { p_op: 'ready' })
 r = await call(A, 'raid_start'); ok(r.ok && r.room.state === 'run' && r.room.key, '開戰', r)
+ok((await one(`select count(*)::int c from public.raid_members m join public.saves s on s.user_id = m.user_id where m.room = $1 and m.live and s.data -> 'eq' = '{}'::jsonb and not s.data ? 'job'`, [r.room.id])).c >= 2, '沒有穿裝備、沒有 JOB 等級也能開戰：建議裝備不是入場條件（P1-05F）')
 const sa = r.room.me, sb = (await call(B, 'raid_state')).room.me
 r = await call(A, 'raid_end', { p_room: room, p_res: 'win', p_t: 60, p_act: [sa, sb], p_rev: 0 }); ok(!r.ok || r.wait || !r.win, '戰鬥時間低於下限（tmin 75）：不結算成勝利', r)
 await db.query(`update public.raid_rooms set started_at = now() - make_interval(secs => 300) where id = $1`, [room])

@@ -93,7 +93,7 @@ report() { # 回報到資料庫；成功回 0（REPORT_OUT＝資料庫的回應�
 }
 
 cleanup() {
-    [ -n "$VC" ] && docker rm -f "$VC" >/dev/null 2>&1 || true
+    [ -n "$VC" ] && docker rm -f -v "$VC" >/dev/null 2>&1 || true
     [ -n "$WORK" ] && [ -d "$WORK" ] && rm -rf "$WORK" || true
 }
 
@@ -223,7 +223,7 @@ SQL
 docker exec "$VC" pg_restore -U postgres -d postgres -n public -n auth --no-owner --no-privileges /w/db.dump 2> "$WORK/restore.err" || true
 RERR=$(grep -c 'ERROR' "$WORK/restore.err" || true)
 docker exec "$VC" psql -U postgres -X -At -c "$COUNT_SQL" > "$WORK/restored.txt" || fail "讀取還原後的筆數失敗"
-docker rm -f "$VC" >/dev/null; VC=""
+docker rm -f -v "$VC" >/dev/null; VC=""
 VERIFY_S=$(el "$TV")
 # 比對：還原後每張表都要有；線上有資料的表還原後不能是空的；帳號與存檔類的表差距不超過 2 筆（備份期間的新帳號）
 CMP=$(python3 - "$WORK/live.txt" "$WORK/restored.txt" <<'PY'
