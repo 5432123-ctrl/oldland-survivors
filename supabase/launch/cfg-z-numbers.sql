@@ -17,8 +17,8 @@ x(n, item, now, want) as (
     union all select 43, '每週指定挑戰依章節輪替、通過普通的要打困難以上（P0-11M）', v -> 'wkc', '{"rot":["goblin","crypt","castle","forge"],"hard":true}' from a
     union all select 44, '至少一項主動參與才能領獎（P0-11N）', v -> 'gate', 'true' from a
     union all select 50, '村莊小瑪莉：每次 10,000 金幣（P0-11）', v -> 'cost', '10000' from w
-    union all select 51, '村莊小瑪莉：獎項與機率（P0-11）', (select jsonb_agg(jsonb_build_array(t.x ->> 'k', coalesce((t.x ->> 'q')::numeric, (t.x ->> 'n')::numeric), (t.x ->> 'p')::numeric) order by t.o) from jsonb_array_elements(v -> 'pool') with ordinality t(x, o)),
-        '[["dia",1000,0.0005],["dia",200,0.004],["dia",50,0.02],["dia",20,0.05],["dia",10,0.07],["gear",4,0.0001],["gear",3,0.001],["gear",2,0.005],["gold",500,0.8494]]' from w
+    union all select 51, '村莊小瑪莉：獎項與機率（P0-11O）', (select jsonb_agg(jsonb_build_array(t.x ->> 'k', coalesce((t.x ->> 'q')::numeric, (t.x ->> 'n')::numeric), (t.x ->> 'p')::numeric) order by t.o) from jsonb_array_elements(v -> 'pool') with ordinality t(x, o)),
+        '[["dia",1000,0.0005],["dia",200,0.004],["dia",50,0.02],["dia",20,0.05],["dia",10,0.07],["gear",4,0.0001],["gear",3,0.001],["gear",2,0.005],["stone",10,0.01],["stone",3,0.06],["stone",1,0.15],["gold",100000,0.001],["gold",20000,0.009],["gold",10000,0.02],["gold",2000,0.22],["gold",1000,0.3794]]' from w
     union all select 52, '村莊小瑪莉：機率合計 1、鑽石期望值 4（P0-11）', (select jsonb_build_array(trim_scale(sum((t.x ->> 'p')::numeric)), trim_scale(sum(case when t.x ->> 'k' = 'dia' then (t.x ->> 'p')::numeric * (t.x ->> 'n')::numeric else 0 end))) from jsonb_array_elements(v -> 'pool') t(x)), '[1,4]' from w
     union all select 53, '村莊小瑪莉：沒有排除任何裝備、四章都在（P0-11）', jsonb_build_array(v -> 'x', v -> 'dg'), '[[],["goblin","crypt","castle","forge"]]' from w
     union all select 60, '交易手續費：收款方 5%、無條件進位（P0-12）', jsonb_build_array(v -> 'fee', v -> 'fee_by', v -> 'fee_round'), '[5,"seller","ceil"]' from c where k = 'trade'
