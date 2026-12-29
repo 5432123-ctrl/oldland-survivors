@@ -9,7 +9,8 @@ import http from 'node:http'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 
-const PORT = +(process.argv[2] || 18883)
+const PORT = +(process.argv[2] || 18883), LIMIT = process.argv[3] === 'limit' // limit：套用線上中繼的規則（tools/mqtt/oldland-limit.c）：訂閱格式白名單、每條連線每秒 60 則（爆發 120）。服務的測試一定要開，否則測不出線上會被拒絕的寫法
+const SUB_OK = /^[^/]+\/v1\/[a-z0-9]{1,16}\/(c|rs|b|k|v|m|p\/#|[swf]\/[\w-]{1,40}|r\/[\w-]{1,64}\/#)$/
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 const conns = new Set()
 let trace = null, cidN = 0 // 壓力測試的發佈紀錄（GET /trace?file=…）
@@ -63,7 +64,7 @@ function onPacket(c, d) {
     if (type === 1) sendFrame(c, Buffer.from([0x20, 2, 0, 0]))
     else if (type === 8) {
         const id = d.subarray(i, i + 2); let o = i + 2; const codes = []
-        while (o < d.length) { const tl = (d[o] << 8) | d[o + 1]; c.subs.add(d.toString('utf8', o + 2, o + 2 + tl)); o += 2 + tl + 1; codes.push(0) }
+        while (o < d.length) { const tl = (d[o] << 8) | d[o + 1]; const f = d.toString('utf8', o + 2, o + 2 + tl); o += 2 + tl + 1; if (LIMIT && !SUB_OK.test(f)) { bump('sub', 'drop'); codes.push(0x80); continue } c.subs.add(f); codes.push(0) }
         sendFrame(c, Buffer.from([0x90, 2 + codes.length, id[0], id[1], ...codes]))
     } else if (type === 10) {
         const id = d.subarray(i, i + 2); let o = i + 2
@@ -74,7 +75,7 @@ function onPacket(c, d) {
         const tl = (d[i] << 8) | d[i + 1], topic = d.toString('utf8', i + 2, i + 2 + tl)
         if (trace) trace.write(JSON.stringify([Date.now(), c.cid, c.inst, topic, len - 2 - tl - (((d[0] >> 1) & 3) ? 2 : 0), d[0] & 1]) + '\n') // 壓力測試：記下每則發佈（tools/loadtest/limit-sim.mjs 用流量保護外掛的規則重放）
         const pkt = Buffer.from(d) // 原封不動轉送（QoS 0：標頭一樣）
-        const pf = prof(c.inst); if (pf.lim) { // 每條連線發佈頻率上限（模擬公共 broker：超過就丟掉，不排隊）
+        const pf = LIMIT ? { lim: 60, burst: 120 } : prof(c.inst); if (pf.lim) { // 每條連線發佈頻率上限（模擬公共 broker：超過就丟掉，不排隊）
             const now = Date.now(), cap = pf.burst || pf.lim; c.tok = Math.min(cap, (c.tok == null ? cap : c.tok) + ((now - (c.tokT || now)) / 1000) * pf.lim); c.tokT = now
             if (c.tok < 1) { bump(kindOf(topic), 'drop', pkt.length); return } c.tok -= 1
         }

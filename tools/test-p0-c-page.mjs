@@ -26,16 +26,16 @@ fs.writeFileSync(DIR + '/r.json', JSON.stringify([{ id: 'demo1', key: KEY, boss:
 const view = (i) => ({ id: 'demo1', key: KEY, sk: sk(i), boss: BOSS, srv: true, me: i, state: 'run', mem: mem.map((x) => ({ s: x.s, n: x.n, c: x.c, on: true })) })
 let code = 1, cc = null
 try {
-    node('raid-lag/broker.mjs', [MQ]); kids.push(await launch({ port: CDP, profile: DIR + '/prof', w: MOB ? 844 : 1280, h: MOB ? 390 : 720 }))
+    node('raid-lag/broker.mjs', [MQ, 'limit']); kids.push(await launch({ port: CDP, profile: DIR + '/prof', w: MOB ? 844 : 1280, h: MOB ? 390 : 720 }))
     const c = cc = await connect(CDP), ev = (x) => evaluate(c, x), until = async (x, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(x).catch(() => 0)) return true; await sleep(200) } return false }
     const errs = []; c.on('Runtime.exceptionThrown', (e) => errs.push((e.exceptionDetails.exception || {}).description || e.exceptionDetails.text)); await c.send('Runtime.enable'); await c.send('Page.enable')
     if (MOB) { await c.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true }); await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }) }
     await c.send('Page.navigate', { url: `http://127.0.0.1:${WEB}/` }); await until(`window.__game && window.OLNet && document.readyState === 'complete'`); await sleep(1500)
     const shot = async (n) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }); fs.writeFileSync(path.join(SHOTS, `${BOSS}-${MOB ? 'm-' : ''}${N < 4 ? N + 'p-' : ''}${n}.jpg`), Buffer.from(r.data, 'base64')) }
-    const prep = await ev(`(async () => { const g = window.__game, R = g.RAID; Object.assign(g.save, ${JSON.stringify(mem[0].save)}); await Promise.all([g.loadSet(R.BOSSES['${BOSS}'].set || 'raid'), g.loadSet('goblin')]); const n = window.OLNet.create({ url: 'ws://127.0.0.1:${MQ}', base: 'raidtest', id: 'page', subs: [], onStatus() {}, onMsg: (t, b) => R.msg(t, b) }); window.__n = n; g.NET.c = n; return 1 })()`)
+    const prep = await ev(`(async () => { const g = window.__game, R = g.RAID; Object.assign(g.save, ${JSON.stringify(mem[0].save)}); await Promise.all([g.loadSet(R.BOSSES['${BOSS}'].set || 'raid'), g.loadSet('goblin')]); const n = window.OLNet.create({ url: 'ws://127.0.0.1:${MQ}', base: 'raidtest/v1/dev', id: 'page', subs: [], onStatus() {}, onMsg: (t, b) => R.msg(t, b) }); window.__n = n; g.NET.c = n; return 1 })()`)
     ok(prep === 1, '頁面載入、素材與中繼就緒', [prep, errs])
     const srv = node('raidsrv/raid-server.mjs', ['--mqtt', `ws://127.0.0.1:${MQ}`, '--rooms', DIR + '/r.json', '--devhp', '0.25'])
-    const bots = [1, 2, 3].slice(0, N - 1).map((i) => { const b = { bot: null }; b.net = W.OLNet.create({ url: `ws://127.0.0.1:${MQ}`, base: 'raidtest', id: 'b' + i, subs: [], onStatus() { }, onMsg: (t, x) => b.bot && b.bot.msg(t, x) }); return b }); await sleep(800)
+    const bots = [1, 2, 3].slice(0, N - 1).map((i) => { const b = { bot: null }; b.net = W.OLNet.create({ url: `ws://127.0.0.1:${MQ}`, base: 'raidtest/v1/dev', id: 'b' + i, subs: [], onStatus() { }, onMsg: (t, x) => b.bot && b.bot.msg(t, x) }); return b }); await sleep(800)
     bots.forEach((b, k) => { b.bot = new Bot({ rm: view(k + 1), save: mem[k + 1].save, net: b.net }) })
     let last = performance.now(), live = true; (function loop() { const n = performance.now(); let dt = Math.min(0.25, (n - last) / 1000); last = n; while (dt > 1e-4) { const s = Math.min(1 / 30, dt); for (const b of bots) b.bot.step(s); dt -= s } if (live) setTimeout(loop, 15) })()
     await ev(`(() => { const g = window.__game; g.RAID.R.next = { rm: ${JSON.stringify(view(0))}, t: 0, limit: 480, grace: 140, nf: '', nfWhy: '', late: false }; g.startGame.raid = true; try { g.startGame(0, 0) } finally { g.startGame.raid = false } return 1 })()`)
