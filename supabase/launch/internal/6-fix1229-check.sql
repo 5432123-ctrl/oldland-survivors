@@ -22,5 +22,13 @@ begin
     o := o || jsonb_build_object('assets', (select count(*) from public._asset_check()), 'econ', public._econ_watch());
     x := public.ops_snapshot(); o := o || jsonb_build_object('snap', x ? 'act' or x -> 'game' ? 'act' or x::text like '%"vwheel"%', 'snap_kb', length(x::text) / 1024);
     o := o || jsonb_build_object('would_push', (select count(*) from public.ops_events e where e.kind not in ('backup', 'security', 'asset') and e.notify = 'urgent' and e.actor_kind = 'system' and e.site <> 'beta' and e.state <> 'closed' and e.last_at > now() - interval '2 days'), 'ms', round(extract(epoch from clock_timestamp() - t) * 1000));
+    -- P0-12H 綁定的強化材料：拿一份真實存檔（只在記憶體裡加 30 顆強化石、其中 10 顆綁定）檢查可交易數、消耗順序、存檔守恆
+    select s.data into x from public.saves s where s.user_id = u;
+    x := (public._bag_add(x, 'stone', 30, public._cfg()) -> 'd') || '{"mb":{"stone":10}}'::jsonb; n := public._mat_n(x, 'stone');
+    o := o || jsonb_build_object('mat', jsonb_build_object('free', public._mat_free(x, 'stone') = n - 10, 'use', public._mat_use(x, 'stone', 4) -> 'mb' ->> 'stone', 'gone', public._mat_use(x, 'stone', 12) ? 'mb',
+        'keep', public._asset_keep(x - 'mb', x, public._cfg()) -> 'd' -> 'mb' ->> 'stone',
+        'trade', (select jsonb_agg(public._tr_take(u, x || jsonb_build_object('wh', '[]'::jsonb, 'box', '[]'::jsonb, 'bag', jsonb_build_array(jsonb_build_object('u', 1, 'k', 'stone', 'n', 30))), jsonb_build_object('dia', 0, 'items', '[]'::jsonb, 'stk', jsonb_build_object('stone', q)), (select g.v from public.game_config g where g.k = 'trade')) ->> 'reason' order by q) from unnest(array[20, 21]) q),
+        'pub', (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('_mat_n', '_mat_b', '_mat_free', '_mat_set', '_mat_use') and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))),
+        'held', (select count(*) from public.saves s where s.data ? 'mb')));
     raise exception 'CHECK %', o;
 end $$;

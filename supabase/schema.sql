@@ -219,7 +219,7 @@ begin
             insert into public.saves (user_id, data, rev) values (uid, d, 1);
             return jsonb_build_object('ok', true, 'rev', 1, 'fresh', true, 'data', d);
         end if;
-        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d - 'dia' - 'wh', '{}'::jsonb), 1); -- 鑽石只能由伺服器發放；倉庫只能由 wh_move 存取
+        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d - 'dia' - 'wh' - 'mb', '{}'::jsonb), 1); -- 鑽石只能由伺服器發放；倉庫只能由 wh_move 存取
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
     if force and is_strict then force := false; end if; -- 嚴格模式不能「用這台裝置的進度覆蓋雲端」（會略過檢查）；照一般存檔處理（版本不符就回傳雲端的進度）
@@ -249,6 +249,7 @@ begin
         d := ak -> 'd'; kfix := public._gear_dirty(kg); eqfix := (ak ->> 'touched')::boolean;
         if kfix then perform public._gear_anom(uid, s.rev, p_rev, kg, p_data, 'fixed'); end if;
     else -- 守恆開關關閉、非嚴格模式、覆蓋雲端：原本的規則
+    d := case when s.data ? 'mb' then d || jsonb_build_object('mb', s.data -> 'mb') else d - 'mb' end; -- P0-12H：綁定數只能由伺服器改
     -- 鑽石只能由伺服器發放（郵件附件）：存檔上的鑽石不能比雲端多（不分嚴格模式，覆蓋雲端時也一樣）
     if coalesce(case when jsonb_typeof(d -> 'dia') = 'number' then (d ->> 'dia')::numeric end, -1) not between 0 and
        coalesce(case when jsonb_typeof(s.data -> 'dia') = 'number' then (s.data ->> 'dia')::numeric end, 0) then
@@ -662,6 +663,7 @@ begin
         from jsonb_array_elements(d -> 'bag') sx(x) where jsonb_typeof(sx.x) = 'object' and sx.x ->> 'k' = 'stone';
     if have < ns then return jsonb_build_object('ok', false, 'reason', 'stone'); end if;
     -- 扣強化石（從背包前面的堆疊開始扣）與金幣
+    d := public._mat_use(d, 'stone', ns); -- P0-12H：先扣綁定的
     c := ns;
     for i in 0 .. jsonb_array_length(d -> 'bag') - 1 loop
         exit when c <= 0;
@@ -1044,6 +1046,35 @@ begin
     end if;
     return jsonb_build_object('d', case when took > 0 then p_d || jsonb_build_object('bag', bag) else p_d end, 'n', took);
 end $$;
+
+-- 綁定的強化材料（P0-12H，2026-12-29 創辦人裁定）：新手禮包給的強化石，以及用它直接合成的祝福強化石，不能交易、贈送、擺攤；其他用途照常。
+--   存檔欄位 mb = { 'stone': 顆數, 'bstone': 顆數 }：這個角色持有的材料裡有幾顆是綁定的。只記數量、不分成兩種道具：綁定與非綁定可以疊在同一格，不多佔背包，
+--   搬動、拆開、合併堆疊、存取倉庫都不會改變綁定數。只有伺服器能改（save_put 一律沿用雲端的值，見 _asset_keep）。
+--   消耗（強化、祝福強化、合成）先扣綁定的；能交易的數量＝全部持有（背包、身上、暫存箱、倉庫）－綁定數（_mat_free）。
+--   裝備的交易資格不受影響：用綁定材料強化過的裝備照樣可以交易。
+create or replace function public._mat_n(p_d jsonb, p_k text) returns integer
+language sql immutable set search_path = '' as $$
+    select least(coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric) else 1 end, 1)), 0), 1000000000)::integer from public._inv_all(p_d) t(x) where t.x ->> 'k' = p_k
+$$;
+-- 綁定幾顆（不會超過實際持有）
+create or replace function public._mat_b(p_d jsonb, p_k text) returns integer
+language sql immutable set search_path = '' as $$
+    select case when jsonb_typeof(p_d -> 'mb' -> p_k) = 'number' then least(greatest(floor((p_d -> 'mb' ->> p_k)::numeric), 0), public._mat_n(p_d, p_k))::integer else 0 end
+$$;
+create or replace function public._mat_free(p_d jsonb, p_k text) returns integer
+language sql immutable set search_path = '' as $$ select public._mat_n(p_d, p_k) - public._mat_b(p_d, p_k) $$;
+-- 把綁定數設成 p_n（0 = 拿掉欄位）
+create or replace function public._mat_set(p_d jsonb, p_k text, p_n integer) returns jsonb
+language sql immutable set search_path = '' as $$
+    select case when m.v = '{}'::jsonb then p_d - 'mb' else p_d || jsonb_build_object('mb', m.v) end
+    from (select (case when jsonb_typeof(p_d -> 'mb') = 'object' then p_d -> 'mb' else '{}'::jsonb end) - p_k || case when coalesce(p_n, 0) > 0 then jsonb_build_object(p_k, p_n) else '{}'::jsonb end as v) m
+$$;
+-- 要消耗 p_n 顆：先扣綁定的（在從背包拿掉材料「之前」呼叫）
+create or replace function public._mat_use(p_d jsonb, p_k text, p_n integer) returns jsonb
+language sql immutable set search_path = '' as $$
+    select case when jsonb_typeof(p_d -> 'mb') = 'object' then public._mat_set(p_d, p_k, greatest(public._mat_b(p_d, p_k) - greatest(coalesce(p_n, 0), 0), 0)) else p_d end
+$$;
+revoke execute on function public._mat_n(jsonb, text), public._mat_b(jsonb, text), public._mat_free(jsonb, text), public._mat_set(jsonb, text, integer), public._mat_use(jsonb, text, integer) from public, anon, authenticated;
 
 -- 治癒藥水的使用回報 { 藥水: 瓶數 }：只留設定（pot.heal）裡有的藥水、整理成 0～100000 的整數，兩份回報逐項取較大值。沒有藥水設定回傳 {}
 create or replace function public._pots_max(p_a jsonb, p_b jsonb, p_cfg jsonb) returns jsonb
@@ -5457,6 +5488,7 @@ begin
             if pr < greatest(coalesce((s ->> 'pmin')::numeric, 1), 1) or pr > coalesce((s ->> 'pmax')::numeric, 99999999) then return jsonb_build_object('ok', false, 'reason', 'price'); end if;
             v := public._bag_take(d || jsonb_build_object('bag', bag), k, (e ->> 'n')::integer);
             if (v ->> 'n')::integer <> (e ->> 'n')::integer then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+            if (e ->> 'n')::integer > public._mat_free(d || jsonb_build_object('bag', bag), k) then return jsonb_build_object('ok', false, 'reason', 'mbound', 'k', k, 'free', public._mat_free(d || jsonb_build_object('bag', bag), k)); end if; -- P0-12H：綁定的材料不能上架
             bag := v -> 'd' -> 'bag';
             rows := rows || jsonb_build_array(jsonb_build_object('k', k, 'u', null, 'n', (e ->> 'n')::integer, 'e', 0, 'q', coalesce((c -> 'items' -> k ->> 'q')::integer, 0), 'price', pr));
             continue;
@@ -6929,6 +6961,7 @@ begin
             us := us || jsonb_build_array((sim ->> 'uid')::integer);
             alog := alog || jsonb_build_array(jsonb_build_object('k', it ->> 0, 'ev', 'nbpack', 'u', (sim ->> 'uid')::integer, 'ref', jsonb_build_object('stage', p_stage)));
         end if;
+        if it ->> 0 in ('stone', 'bstone') then sim := public._mat_set(sim, it ->> 0, public._mat_b(sim, it ->> 0) + (it ->> 1)::integer); end if; -- P0-12H：禮包的強化材料是綁定的
         items := items || jsonb_build_array(it);
     end loop;
     d := sim || jsonb_build_object('bagNew', true);
@@ -8715,7 +8748,7 @@ begin
     if gold < ng then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
     if public._bl_bag(d, mat) < ns then return jsonb_build_object('ok', false, 'reason', case when p_mode = 'b' then 'bstone' else 'stone' end); end if;
     -- 扣材料與金幣（只扣同一種石頭：一般強化只扣強化石，祝福強化只扣祝福強化石）
-    res := public._bag_take(d, mat, ns);
+    res := public._bag_take(public._mat_use(d, mat, ns), mat, ns); -- P0-12H：先扣綁定的
     if (res ->> 'n')::integer <> ns then return jsonb_build_object('ok', false, 'reason', case when p_mode = 'b' then 'bstone' else 'stone' end); end if;
     d := jsonb_set(res -> 'd', '{gold}', to_jsonb(gold - ng));
     -- 一般強化有破碎風險：先確認破碎時的精華放得下（裝備拿掉之後；不放暫存箱、不折金幣），放不下就整筆不做
@@ -8756,7 +8789,7 @@ begin
 end $$;
 
 -- 在鐵匠合成祝福強化石 p_n 顆（自己的資產）。材料不夠、或成品放不進背包（不放暫存箱）就整筆不做。
--- 回傳 { ok: true, n, rev, data } 或 { ok: false, reason: banned | restart | ops | off | bad | stale | stone | shard | gold | room }
+-- 回傳 { ok: true, n, nb: 其中綁定的顆數, rev, data } 或 { ok: false, reason: banned | restart | ops | off | bad | stale | stone | shard | gold | room }
 create or replace function public.bless_craft(p_n integer, p_rev integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -8771,6 +8804,7 @@ declare
     ng   numeric;
     gold numeric;
     res  jsonb;
+    nb   integer; -- 成品裡綁定的顆數
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -8786,16 +8820,19 @@ begin
     if public._bl_bag(d, 'stone') < nst then return jsonb_build_object('ok', false, 'reason', 'stone'); end if;
     if public._bl_bag(d, 'shard') < nsh then return jsonb_build_object('ok', false, 'reason', 'shard'); end if;
     if gold < ng then return jsonb_build_object('ok', false, 'reason', 'gold'); end if;
-    d := public._bag_take(d, 'stone', nst) -> 'd';
+    -- P0-12H：先用綁定的強化石；一顆成品只要用到任何一顆綁定的強化石，成品就是綁定的（不能靠合成解除綁定）
+    nb := ceil(least(public._mat_b(d, 'stone'), nst)::numeric / greatest((rc ->> 'st')::integer, 1))::integer;
+    d := public._bag_take(public._mat_use(d, 'stone', nst), 'stone', nst) -> 'd';
     d := public._bag_take(d, 'shard', nsh) -> 'd';
     res := public._bag_add(d, 'bstone', p_n, c || '{"box": 0}'::jsonb);
     if coalesce((res ->> 'left')::integer, 0) > 0 or coalesce((res ->> 'boxed')::integer, 0) > 0 then return jsonb_build_object('ok', false, 'reason', 'room'); end if;
     d := (res -> 'd') || jsonb_build_object('gold', gold - ng, 'bagNew', true);
+    if nb > 0 then d := public._mat_set(d, 'bstone', public._mat_b(d, 'bstone') + nb); end if;
     update public.saves set data = d, rev = r + 1, updated_at = now() where user_id = uid;
     perform public._econ(uid, jsonb_build_object('gold_out:bless_craft', ng, 'stone_out:craft', nst, 'shard_out:craft', nsh, 'bstone_in:craft', p_n, 'bless_craft_ops', 1));
     perform public._bl_log(uid, 'save', 'craft', null, 'bstone', null, null, null, true, false, -nsh, nst, p_n, ng, p_n);
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'bless_craft', uid, jsonb_build_object('n', p_n, 'st', nst, 'sh', nsh, 'gold', ng, 'rev', r + 1));
-    return jsonb_build_object('ok', true, 'n', p_n, 'rev', r + 1, 'data', d);
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'bless_craft', uid, jsonb_build_object('n', p_n, 'st', nst, 'sh', nsh, 'gold', ng, 'bound', nb, 'rev', r + 1));
+    return jsonb_build_object('ok', true, 'n', p_n, 'nb', nb, 'rev', r + 1, 'data', d);
 end $$;
 
 -- ── Beta 測試工坊（只在 Beta 站、只給測試帳號與 GM；只讀寫測試錢包 soul_tdia，不碰存檔）
@@ -17150,7 +17187,7 @@ $$;
 --   touched  內容有改動（用戶端要換成回傳的存檔）
 --   full     有東西放不回去（背包、暫存箱都滿）：整份不收，用戶端改用雲端的進度
 -- 規則：
---   欄位  gold、dia、gift、meta、wh 用雲端的值。最外層其他「數字」欄位，不在用戶端自己的清單（own）裡的也一律用雲端的值（以後新增的貨幣預設受保護）。
+--   欄位  gold、dia、gift、meta、wh、mb（綁定的強化材料，P0-12H）用雲端的值。最外層其他「數字」欄位，不在用戶端自己的清單（own）裡的也一律用雲端的值（以後新增的貨幣預設受保護）。
 --   道具  有自己識別碼、不能堆疊的（裝備、補給箱…）逐件比對，沿用 _gear_keep；其他的依種類比對背包＋身上＋暫存箱的總數：
 --         多的拿掉（暫存箱 → 身上 → 背包，從後面開始）、少的放回背包（補滿堆疊 → 空格 → 暫存箱）。
 --   格式  數量整理成整數、每格不超過堆疊上限、識別碼不重複、背包與暫存箱不超過格數。
@@ -17191,7 +17228,7 @@ begin
         return jsonb_build_object('d', p_old, 'fix', '{}'::jsonb, 'touched', true, 'kg', null, 'full', false);
     end if;
     -- 欄位
-    foreach f in array array['gold', 'dia', 'gift', 'meta', 'wh'] || coalesce((select array_agg(distinct t.k) from (
+    foreach f in array array['gold', 'dia', 'gift', 'meta', 'wh', 'mb'] || coalesce((select array_agg(distinct t.k) from (
             select x.k from jsonb_each(p_old) x(k, v) where jsonb_typeof(x.v) = 'number' union select x.k from jsonb_each(d) x(k, v) where jsonb_typeof(x.v) = 'number') t(k)
             where not t.k = any(own || array['gold', 'dia'])), '{}'::text[]) loop
         continue when (d -> f) is not distinct from (p_old -> f);
@@ -18553,6 +18590,7 @@ begin
     for kk, n in select t.key, (t.value #>> '{}')::integer from jsonb_each(p_o -> 'stk') t order by t.key loop
         r := public._bag_take(d, kk, n);
         if (r ->> 'n')::integer <> n then return jsonb_build_object('ok', false, 'reason', 'noitem', 'k', kk); end if;
+        if n > public._mat_free(d, kk) then return jsonb_build_object('ok', false, 'reason', 'mbound', 'k', kk, 'free', public._mat_free(d, kk)); end if; -- P0-12H：綁定的材料不能交易或贈送
         d := r -> 'd';
     end loop;
     if (sp ->> 'pay')::numeric > have then return jsonb_build_object('ok', false, 'reason', 'dia'); end if;

@@ -112,11 +112,20 @@ const bagOf = (a) => { const b = Array(C.bag).fill(null); a.forEach((o, i) => { 
 const at = (c, x, y) => evaluate(c, `(() => { const p = window.__game.T.p; p.x = ${x}; p.y = ${y}; return 1 })()`)
 const cnt = (d, k) => d.bag.reduce((a, o) => a + (o && o.k === k ? o.n || 1 : 0), 0)
 
+// 綁定的強化材料（P0-12H）：背包說明、鐵匠的持有數、合成前先說明成品有幾顆綁定
+async function matUi(c, tag) {
+    const tip = await evaluate(c, `(() => { const g = window.__game, o = g.save.bag.find((x) => x && x.k === 'stone'); return g.itemTipHtml(o, 'knight') })()`); ok(/15 顆綁定・無法交易/.test(tip) && /強化後的裝備照常可以交易/.test(tip), '背包說明寫明幾顆綁定', tip)
+    await evaluate(c, `(() => { const g = window.__game; g.openForge(); return 1 })()`); await until(c, 'window.__game.BL.real && window.__game.BL.cfg'); await evaluate(c, `(() => { const g = window.__game; g.FG.tab = 'craft'; g.FG.cn = 5; g.renderForge(); return 1 })()`); await sleep(300)
+    const h = await txt(c, '#forge'); await shot(c, tag + '-0-合成綁定'); ok(/綁定 15/.test(h), '鐵匠的持有數寫明綁定幾顆', h); ok(/成品有 3 顆是綁定的/.test(h), '合成 5 顆：預告有 3 顆是綁定的', h)
+    await evaluate(c, `(document.querySelector('#forge').classList.add('hidden'), 1)`)
+}
+
 try {
     node(['tools/pg-mock.mjs', String(P.db)], { MOCK_EMAIL: 'p0d@example.test', MOCK_BETA: '0' }); node(['server.mjs', String(P.web)])
     await waitHttp(`http://localhost:${P.db}/__state`); await waitHttp(`http://localhost:${P.web}/index.html`)
     for (const k of ['peek', 'friend']) await SQL(`insert into public.game_config (k, v) values ('${k}', '{"on":{"prod":"all","beta":"all"}}'::jsonb) on conflict (k) do update set v = public.game_config.v || excluded.v`) // 查看角色、戰友：線上都已開放
     await SQL(`update public.game_config set v = v || '{"on":{"prod":"all","beta":"all"},"ask":120,"gone":180,"ttl":900}' where k = 'trade'`); await SQL(`update public.game_config set v = v || '{"on":{"prod":"all","beta":"all"}}' where k = 'stall'`)
+    await SQL(`insert into public.game_config (k, v) values ('bless', '{"on":{"prod":"all","beta":"all"}}'::jsonb) on conflict (k) do update set v = public.game_config.v || excluded.v`)
     P.a = await chrome('a'); P.b = await chrome('b')
     const A = await attach(P.a, 'A'), B = await attach(P.b, 'B'); CS = [A, B]
     await vp(A, 1280, 720); await vp(B, 1280, 720)
@@ -126,17 +135,18 @@ try {
         console.log(`── ${mob ? '手機寬度 375×812' : '桌機寬度 1280×720'}`)
         await SQL(`delete from public.trades where true`); await SQL(`delete from public.mails where true`); await SQL(`update public.stalls set closed_at = now() where closed_at is null`)
         await vp(A, w, h, mob); await vp(B, w, h, mob)
-        await load(A, ua, { gold: 5000, dia: 300, uid: 300, q: { done: 1, old: 1 }, bag: bagOf([{ u: 201, k: G3, e: 7 }, { u: 202, k: G2 }, { u: 203, k: 'stone', n: 60 }, { u: 204, k: G4, lk: 1 }]) })
+        await load(A, ua, { gold: 5000, dia: 300, uid: 300, q: { done: 1, old: 1 }, bag: bagOf([{ u: 201, k: G3, e: 7 }, { u: 202, k: G2 }, { u: 203, k: 'stone', n: 65 }, { u: 204, k: G4, lk: 1 }, { u: 205, k: 'shard', n: 90 }]), mb: { stone: 15 } }) // P0-12H：65 顆裡 15 顆綁定，能交易的是 50 顆
+        await matUi(A, tag)
         await load(B, ub, { gold: 5000, dia: 4000, uid: 50, q: { done: 1, old: 1 }, bag: bagOf([{ u: 7, k: G2, e: 3 }, { u: 8, k: 'stone', n: 5 }]) })
         // ── 擺攤
         await at(A, 1104, 814); for (let i = 0; i < 30 && !(await until(A, 'window.__game.STALL.on', 2000)); i++) await evaluate(A, '(window.__game.stallPoll(true), 1)') // 攤位清單是背景查詢，電腦忙碌時會自動延後
         await tap(A, '#btnStall')
         await tap(A, '#stallBody [data-sb="b0"]'); await type(A, '#stallBody [data-sp="0"]', 1500)
-        await tap(A, '#stallBody [data-sb="b2"]'); await type(A, '#stallBody [data-sn="1"]', 40); await type(A, '#stallBody [data-sp="1"]', 201)
+        await tap(A, '#stallBody [data-sb="b2"]'); ok((await evaluate(A, `document.querySelector('#stallBody [data-sn="1"]').value`)) === '50', '強化石上架：預設帶入可以賣的 50 顆（扣掉綁定的 15 顆）'); await type(A, '#stallBody [data-sn="1"]', 51); await type(A, '#stallBody [data-sp="1"]', 201); ok(/超過可以賣的數量/.test(await txt(A, '#stallSum')), '上架 51 顆：擋下並說明', await txt(A, '#stallSum')); await type(A, '#stallBody [data-sn="1"]', 40); await type(A, '#stallBody [data-sp="1"]', 201)
         const sum = await txt(A, '#stallSum'); await shot(A, `${tag}-1-開攤準備`)
         ok(/◆ 1,615/.test(sum) && /◆ 1,701/.test(sum) && /◉ 500/.test(sum) && /48 小時/.test(sum), '擺攤準備：以鑽石計價、手續費無條件進位（75＋11）、租金 500 金幣、48 小時', sum)
         await tap(A, '#stallBody [data-sdo="place"]'); await until(A, `!document.querySelector('#btnStallHere').disabled`); await tap(A, '#btnStallHere')
-        ok(await until(A, '!!window.__game.STALL.mine'), '開張成功'); const s1 = await sv(ua); ok(s1.data.gold === 4500 && s1.data.dia === 300 && cnt(s1.data, 'stone') === 20, '租金扣金幣、商品離開背包', [s1.data.gold, s1.data.dia])
+        ok(await until(A, '!!window.__game.STALL.mine'), '開張成功'); const s1 = await sv(ua); ok(s1.data.gold === 4500 && s1.data.dia === 300 && cnt(s1.data, 'stone') === 25, '租金扣金幣、商品離開背包', [s1.data.gold, s1.data.dia])
         await at(B, 1104, 930); for (let i = 0; i < 30 && !(await until(B, 'window.__game.STALL.rows.length === 1', 2000)); i++) await evaluate(B, '(window.__game.stallPoll(true), 1)').catch(() => 0)
         ok(await until(B, 'window.__game.STALL.rows.length === 1', 1000), '另一人看得到攤位'); const sid = await evaluate(B, 'window.__game.STALL.rows[0].id')
         await evaluate(B, `(window.__game.STALL.map.get(${sid}).fn(), 1)`); await until(B, `document.querySelectorAll('#stallBody [data-sv]').length === 2`); await tap(B, '#stallBody [data-sv]'); await tap(B, '#stallBody [data-sdo="arm"]'); const cf = await txt(B, '#stallBody .sconf')
@@ -151,7 +161,7 @@ try {
         ok(await until(A, `/買家小華.*想和你交易/.test((document.querySelector('#trAsk:not(.hidden)') || {}).textContent || '')`, 20000), '對方跳出交易邀請'); await shot(A, `${tag}-4-邀請`); await tap(A, '#trAsk [data-tr="yes"]')
         ok(await until(A, 'window.__game.TRADE.isOpen()') && await until(B, 'window.__game.TRADE.isOpen()'), '兩邊都打開交易視窗')
         ok(await evaluate(A, `(() => { window.__game.openExp(); const x = document.querySelector('#exped').classList.contains('hidden') || !!document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#trade'); document.querySelector('#exped').classList.add('hidden'); return x })()`), '交易視窗蓋住其他操作（不能出征）')
-        await tap(A, '#tradeBody [data-tb="b1"]'); await type(A, '#tradeBody [data-tk="stone"]', 10); await type(B, '#trDia', 1000)
+        await tap(A, '#tradeBody [data-tb="b1"]'); await type(A, '#tradeBody [data-tk="stone"]', 25); ok((await evaluate(A, `document.querySelector('#tradeBody [data-tk="stone"]').value`)) === '10' && /\/ 10/.test(await txt(A, '#tradeBody .trstk')), '交易放強化石：最多 10 顆（剩下的 15 顆是綁定的）', await txt(A, '#tradeBody .trstk')); await type(B, '#trDia', 1000)
         ok(await until(B, `/實收 ◆ 950/.test(document.querySelector('#tradeBody').textContent) && !!document.querySelector('#tradeBody .trc:not(.me) .slot[data-ti="y0"]') && !window.__game.TRADE.T.pushT && !window.__game.TRADE.T.sending`), '看得到對方放的裝備與自己付出的手續費', await txt(B, '#tradeBody'))
         ok(await until(A, `/你實收 ◆ 950（手續費 50）/.test(document.querySelector('#tradeBody').textContent)`), '收款方看得到實收與手續費'); await shot(A, `${tag}-5-放入`)
         await tap(A, '#tradeBody [data-tb="b3"]'); ok(!(await evaluate(A, 'window.__game.TRADE.T.d.items.length > 1')), '上鎖的裝備放不進去')
@@ -162,7 +172,7 @@ try {
         await tap(B, '#tradeBody [data-tr="final"]'); await tap(A, '#tradeBody [data-tr="final"]')
         ok(await until(A, `!!document.querySelector('#tradeBody .trdone')`) && await until(B, `!!document.querySelector('#tradeBody .trdone')`), '成交：兩邊都看到結果'); await shot(A, `${tag}-7-完成`); await shot(B, `${tag}-7-完成-對方`)
         const a2 = await sv(ua), b2 = await sv(ub), ca = await evaluate(A, '({ dia: window.__game.save.dia, rev: window.__game.ACCT.rev })'), cb = await evaluate(B, '({ dia: window.__game.save.dia, rev: window.__game.ACCT.rev })')
-        ok(a2.data.dia === 300 + 760 && b2.data.dia === 2500 - 800 && cnt(b2.data, G2) === 2 && cnt(b2.data, 'stone') === 15 && cnt(a2.data, G2) === 0, '伺服器存檔：鑽石 800 收 40、裝備與強化石換手', [a2.data.dia, b2.data.dia])
+        ok(a2.data.dia === 300 + 760 && b2.data.dia === 2500 - 800 && cnt(b2.data, G2) === 2 && cnt(b2.data, 'stone') === 15 && cnt(a2.data, 'stone') === 15 && a2.data.mb.stone === 15 && !b2.data.mb && cnt(a2.data, G2) === 0, '伺服器存檔：鑽石 800 收 40、裝備與強化石換手', [a2.data.dia, b2.data.dia])
         ok(ca.dia === a2.data.dia && cb.dia === b2.data.dia, '兩邊的畫面都換成新的存檔', { ca, cb })
         await tap(A, '#tradeBody [data-tr="end"]'); await tap(B, '#tradeBody [data-tr="end"]'); DROP_HINT = false
         // ── 贈送：A 把鑽石送給 B
