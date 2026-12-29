@@ -80,5 +80,17 @@ for (const [dg, df] of [['goblin', 1], ['crypt', 2], ['castle', 2], ['forge', 1]
     const w = await mk(), rw = await start(w); await back(rw, 400); r = await settle(w, rw, { t: 310, won: true }); ok(r.sum.won && r.sum.cs >= 400 && (await rec(w)).secs === r.sum.cs, '終局王倒下的請求沒送到：以結算的時間為準（只會比較慢，不會比較快）', r.sum)
     const v = await mk(), rv = await start(v); await back(rv, 200); r = await settle(v, rv, { t: 400, won: true }); ok(!(await rec(v)) && !r.sum.cs && !r.sum.won, '終局王還沒出現就宣稱通關：不算通關、沒有秒數', r.sum)
     c = await call(v, 'submit_clear', { p_dungeon: 'goblin', p_diff: 0, p_secs: 300, p_cls: 'knight' }); ok(!c.ok && c.reason === 'norun' && !(await rec(v)), '沒有通關過的人回報秒數：拒絕', c)
+    // P2-01A：升級前由用戶端回報的紀錄（sv = false）被第一筆伺服器紀錄取代，即使舊的比較快；之後只有更快才更新
+    const o = await mk(); await db.query(`insert into public.clear_records (dungeon, diff, user_id, secs, cls, pv) values ('goblin', 0, $1, $2, 'knight', 2)`, [o, lt + 1])
+    const full = (u) => one(`select secs, cls, sv from public.clear_records where user_id = $1 and dungeon = 'goblin' and diff = 0`, [u])
+    r = await win(o, 500); let f = await full(o); ok(f.sv && f.secs === r.sum.cs && f.secs >= 500, '舊的自報紀錄：第一場伺服器確認的通關就取代，不會永遠佔著', f)
+    r = await win(o, 600); ok((await full(o)).secs === f.secs, '取代之後照常只留最快的一場')
+    ok((await db.query(`select 1 from public.clear_records where not sv`)).rows.length === 0, '結算寫入的紀錄全部是伺服器量的')
+    // 職業：出征時送來的不是真的職業，排行上留白；真的職業照記
+    const q = await mk(), rq = (await call(q, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: '全服第一' })).run; await back(rq, 420); await call(q, 'run_drop', { p_run: rq, p_src: 'lord' }); await settle(q, rq, { t: 420, won: true })
+    ok((await full(q)).cls === '' && (await full(o)).cls === 'knight', '職業只記認得的，任意文字不會上排行', await full(q))
+    c = await rpc(q, 'dg_fast_get', {}, CL); ok(c.status === 200 && Object.values(c.body.top).every((x) => ['', 'knight', 'mage', 'archer', 'swordsman'].includes(x.c)), '排行查詢正常', c.body)
+    // 直接寫表：一般玩家沒有權限
+    ok((await db.query(`select has_table_privilege('authenticated', 'public.clear_records', 'insert, update, delete, select') h, has_function_privilege('authenticated', 'public._clear_put(public.runs)', 'execute') f`)).rows.every((x) => !x.h && !x.f), '玩家不能直接讀寫紀錄表，也不能呼叫內部函式')
 }
 console.log(fail ? `\n✗ ${fail} 項失敗` : '\n✓ 全部通過'); process.exit(fail ? 1 : 0)

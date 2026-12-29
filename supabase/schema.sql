@@ -478,6 +478,8 @@ create table if not exists public.clear_records (
     primary key (dungeon, diff, user_id)
 );
 alter table public.clear_records enable row level security;
+-- P2-01A（正式開服）：sv＝這一筆是伺服器自己量的（_clear_put）。加上這個欄位之前的紀錄是用戶端回報的秒數，留在表裡但不進排行；同一個人第一次有伺服器紀錄時取代。
+alter table public.clear_records add column if not exists sv boolean not null default false;
 revoke all on public.clear_records from anon, authenticated;
 
 -- P0-16（正式開服）：通關秒數由伺服器記錄。紀錄在結算時由 _clear_put 寫入（開場到伺服器收到終局王倒下），這個函式只是保留給用戶端
@@ -5088,12 +5090,12 @@ begin
             select distinct on (r.dungeon, r.diff) r.dungeon, r.diff, r.secs, r.cls,
                    left(coalesce(p.name, (select s.data ->> 'name' from public.saves s where s.user_id = r.user_id), '勇者'), 20) as name
             from public.clear_records r join public.profiles p on p.id = r.user_id
-            where p.role = 'player' and not p.banned
+            where p.role = 'player' and not p.banned and r.sv -- P2-01A：只排伺服器量的紀錄
               and r.pv = case when (c -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end -- v1.12.0：有新節奏的副本只排新節奏的紀錄（舊制 6:00 的紀錄留在資料表裡，不和新制比較）
               and r.secs >= coalesce((case when r.pv = 2 then c -> 'dg' -> r.dungeon -> 'p2' ->> 'lt' else c -> 'dg' -> r.dungeon ->> 'lt' end)::numeric, 0)
               and exists (select 1 from public.run_firsts f where f.user_id = r.user_id and f.dungeon = r.dungeon and f.diff = r.diff)
             order by r.dungeon, r.diff, r.secs, r.at) t), '{}'::jsonb),
-        'me', coalesce((select jsonb_object_agg(r.dungeon || '@' || r.diff, r.secs) from public.clear_records r where r.user_id = uid and r.pv = case when (c -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end), '{}'::jsonb));
+        'me', coalesce((select jsonb_object_agg(r.dungeon || '@' || r.diff, r.secs) from public.clear_records r where r.user_id = uid and r.sv and r.pv = case when (c -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end), '{}'::jsonb));
 end $$;
 revoke execute on function public.dg_fast_get() from public, anon;
 grant execute on function public.dg_fast_get() to authenticated;
@@ -12058,7 +12060,7 @@ begin
         'fast', coalesce((select jsonb_agg(jsonb_build_array(t.dungeon, t.diff, t.secs) order by t.dungeon, t.diff) from (
             select distinct on (r.dungeon, r.diff) r.dungeon, r.diff, r.secs, r.user_id
             from public.clear_records r join public.profiles q on q.id = r.user_id
-            where q.role = 'player' and not q.banned
+            where q.role = 'player' and not q.banned and r.sv
               and r.pv = case when (lc -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end
               and r.secs >= coalesce((case when r.pv = 2 then lc -> 'dg' -> r.dungeon -> 'p2' ->> 'lt' else lc -> 'dg' -> r.dungeon ->> 'lt' end)::numeric, 0)
               and exists (select 1 from public.run_firsts f where f.user_id = r.user_id and f.dungeon = r.dungeon and f.diff = r.diff)
@@ -17530,8 +17532,10 @@ begin
     sc := greatest(ceil(extract(epoch from p_r.lord_at - p_r.started_at)), coalesce((case when p_r.pv = 2 then dg -> 'p2' ->> 'lt' else dg ->> 'lt' end)::numeric, 1))::integer;
     if coalesce(p_r.ng, 0) > 0 or coalesce(p_r.is_test, false) then return sc; end if;
     begin
-        insert into public.clear_records as r (dungeon, diff, user_id, secs, cls, pv, rv) values (p_r.dungeon, p_r.diff, p_r.user_id, sc, left(coalesce(p_r.cls, ''), 12), coalesce(p_r.pv, 0), coalesce(p_r.revives, 0)) -- rv：這一場的死亡復活次數
-            on conflict (dungeon, diff, user_id, pv) do update set secs = excluded.secs, cls = excluded.cls, rv = excluded.rv, at = now() where excluded.secs < r.secs;
+        insert into public.clear_records as r (dungeon, diff, user_id, secs, cls, pv, rv, sv) values (p_r.dungeon, p_r.diff, p_r.user_id, sc,
+            case when public._cls_base(p_r.cls, public._cfg()) in ('knight', 'mage', 'archer', 'swordsman') then p_r.cls else '' end, -- 只記認得的職業（出征時的職業是用戶端送的文字；二轉在 run_start 已核對資格）
+            coalesce(p_r.pv, 0), coalesce(p_r.revives, 0), true) -- rv：這一場的死亡復活次數；sv：伺服器量的
+            on conflict (dungeon, diff, user_id, pv) do update set secs = excluded.secs, cls = excluded.cls, rv = excluded.rv, sv = true, at = now() where excluded.secs < r.secs or not r.sv;
     exception when others then null;
     end;
     return sc;
