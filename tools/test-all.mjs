@@ -13,10 +13,16 @@ const only = opt('only') && new RegExp(opt('only')), kind = opt('kind', 'all'), 
 const HIST = JSON.parse(fs.readFileSync('tools/test-history.json', 'utf8')).list, past = new Set(HIST.filter((h) => !h.part).map((h) => h.test)) // part＝那支測試只有一段是歷史演練，其他部分照常跑
 for (const h of HIST) if (!fs.existsSync('tools/' + h.test)) { console.error('test-history.json 列了不存在的測試：' + h.test); process.exit(1) }
 const all = fs.readdirSync('tools').filter((f) => /^test-.*\.mjs$/.test(f) && f !== 'test-all.mjs' && !past.has(f) && (!only || only.test(f)))
+// 不能直接執行的測試：pg＝先開拋棄式資料庫（pg-run.mjs）；skip＝不執行，只列出原因
+const PG = new Set(['test-nbpack-concurrency.mjs']), SKIP = {
+    'test-seat-live.mjs': '會連公開的 MQTT 中繼，只有獲得授權時才手動執行',
+    'test-stall-concurrency.mjs': '由 test-p0-d-concurrency.mjs 開資料庫帶著跑',
+    'test-wb-notice.mjs': '要先開 node tools/worldboss/wb-dev.mjs --web 5491 --pg 54651 --mq 18993，再手動執行'
+}
 const heavy = (f) => /cdp\.mjs|chrome|initdb|PGBIN|psql/i.test(fs.readFileSync('tools/' + f, 'utf8'))
 const res = {}
 const run = (f, ms, o = {}) => new Promise((done) => {
-    const t0 = Date.now(), log = fs.openSync(path.join(out, f + '.log'), 'w'), p = spawn(process.execPath, ['tools/' + f, ...(o.args || [])], { stdio: ['ignore', log, log], cwd: o.cwd, env: { ...process.env, ...(o.env || {}) } })
+    const t0 = Date.now(), log = fs.openSync(path.join(out, f + '.log'), 'w'), p = spawn(process.execPath, [...(PG.has(f) ? ['tools/pg-run.mjs'] : []), 'tools/' + f, ...(o.args || [])], { stdio: ['ignore', log, log], cwd: o.cwd, env: { ...process.env, ...(o.env || {}) } })
     let to = false
     const t = setTimeout(() => { to = true; process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']) : p.kill('SIGKILL') }, ms)
     p.on('close', (c) => {
@@ -32,7 +38,7 @@ if (kind === 'history') { // 一支一支跑：共用同一個暫時的 worktree
     fs.mkdirSync(dir, { recursive: true }); fs.symlinkSync(fs.realpathSync('node_modules'), link, 'junction') // 連結放在 worktree 外層：移除 worktree 時不會碰到共用的套件資料夾
     git('worktree', 'add', '-q', '--detach', wt, 'HEAD')
     try {
-        for (const h of HIST.filter((x) => !only || only.test(x.test))) {
+        for (const h of HIST.filter((x) => !x.manual && (!only || only.test(x.test)))) {
             git('-C', wt, 'checkout', '-q', '-f', h.at); const f = path.join(wt, 'tools', h.test); let srv
             for (const [a, b] of [...(h.sub || []), ...(h.port ? [[h.port, port]] : [])]) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split(a).join(b))
             if (h.port) { srv = spawn(process.execPath, ['tools/pg-mock.mjs', port], { cwd: wt, stdio: 'ignore' }); for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 500)); try { await fetch(`http://localhost:${port}/__state`); break } catch { } } }
@@ -40,7 +46,7 @@ if (kind === 'history') { // 一支一支跑：共用同一個暫時的 worktree
         }
     } finally { fs.rmdirSync(link); git('worktree', 'remove', '--force', wt); fs.rmdirSync(dir) }
 } else if (kind !== 'heavy') await pool(all.filter((f) => !heavy(f)), jobs, 300000) // test-p0-a-loot 單獨跑約 2 分鐘，幾支同時跑會超過 3 分鐘
-if (kind === 'heavy' || kind === 'all') await pool(all.filter(heavy), 1, 240000)
+if (kind === 'heavy' || kind === 'all') { await pool(all.filter((f) => heavy(f) && !SKIP[f]), 1, 400000); for (const f of all) if (SKIP[f]) console.log(`－ ${f} 沒有執行：${SKIP[f]}`) }
 fs.writeFileSync(path.join(out, `result-${kind}.json`), JSON.stringify(res, null, 1))
 const L = Object.entries(res), nb = L.filter(([, r]) => !r.ok)
 console.log(`\n${L.length - nb.length}／${L.length} 支通過${kind === 'history' ? '（歷史演練，各自在當時的版本執行）' : ''}`)
