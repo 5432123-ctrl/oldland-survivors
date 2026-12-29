@@ -15850,7 +15850,7 @@ function openNbp(s) {
     openInfo('新手禮包', (body) => { body.classList.add('nbpw'); nbpRender(body) })
     return true
 }
-// 新手引導（P1-07）的精簡版：只有「挑一把武器」。目前職業能用的那把預先選好，按一次就領取並穿上；挑別的職業的武器才再確認一次。
+// 新手引導（P1-07、P1-07C）的精簡版：只有「挑一把武器」。目前職業能用的那把預先選好；按「拿起」後再確認一次才領取並穿上，確認後不能更換。
 //    領取、發放內容與「一個帳號一次」都和完整的禮包視窗同一條路（nbpClaim → 伺服器 nbpack_claim）。cb(true)：領好了；cb(false)：領取失敗後玩家選擇先出征
 const nbpPicks = (sd, cls) => (sd.pick || []).filter((k) => ITEMS[k]).sort((a, b) => (canWear(ITEMS[b], cls) ? 1 : 0) - (canWear(ITEMS[a], cls) ? 1 : 0))
 function openNbpPick(s, cb) {
@@ -15868,9 +15868,9 @@ function nbpQuickHtml(s, sd, cls) {
     for (const k of nbpPicks(sd, cls)) { const I = ITEMS[k], my = canWear(I, cls)
         h += `<button type="button" class="nbcard q${I.q || 0}${NBP.pick === k ? ' on' : ''}${my ? '' : ' other'}" data-nbp="${k}"><span class="gbig q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i></span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</b><small>${my ? '你的職業' : clsTag(I)}</small><em>${stLines(itemParts({ k }).b).slice(0, 1).join('')}</em></button>` }
     h += '</div><div class="nbitems">' + give.map(([k, n]) => nbpIco(k, n, ITEMS[k].slot ? 'gear' : '')).join('') + '</div><div class="nbact">'
-    h += `<button type="button" class="btn big${NBP.arm ? ' arm' : ''}" data-nbx="claim"${NBP.busy || need ? ' disabled' : ''}>${NBP.busy ? '領取中…' : need ? '先選一把武器' : NBP.arm ? `⚠ ${CLASSES[cls].name}不能用【${fgEsc(pk.name)}】，確定？` : pk ? `${can ? '⚔ 拿起' : '選擇'}【${fgEsc(pk.name)}】` : '🎁 收下補給'}</button>`
+    h += `<button type="button" class="btn big${NBP.arm ? ' arm' : ''}" data-nbx="claim"${NBP.busy || need ? ' disabled' : ''}>${NBP.busy ? '領取中…' : need ? '先選一把武器' : NBP.arm ? (can ? `✔ 確定拿【${fgEsc(pk.name)}】` : `⚠ ${CLASSES[cls].name}不能用【${fgEsc(pk.name)}】，確定？`) : pk ? `${can ? '⚔ 拿起' : '選擇'}【${fgEsc(pk.name)}】` : '🎁 收下補給'}</button>`
     if (NBP.fail && !NBP.busy) h += '<button type="button" class="btn" data-nbx="later">先出征，回來再領</button>'
-    return h + '</div><div class="nbnote lock">武器選定後不能更換，禮包裡的裝備無法交易。</div>'
+    return h + `</div><div class="nbnote lock${NBP.arm ? ' hot' : ''}">${NBP.arm ? '確定之後就不能更換了。想換一把，直接點上面的武器。' : '武器確定後不能更換，禮包裡的裝備無法交易。'}</div>`
 }
 // 替玩家穿上能用的武器（身上沒有武器時）：走和背包點兩下同一條路（gearAct），並馬上把存檔送上雲端，不等平常的 2.5 秒
 function nbpWear() {
@@ -15920,7 +15920,8 @@ async function nbpClaim() {
     const s = NBP.sel, sd = NBP.st && NBP.st[s]; if (!sd || NBP.busy || nbpGot(s)) return
     if (sd.pick && !NBP.pick) return
     const pick = sd.pick ? NBP.pick : null
-    if (pick && !NBP.arm && !(NBP.quick && canWear(ITEMS[pick], clsOf(save.cls)))) { NBP.arm = true; tone(300, 0.08, 'square', 0.04); return nbpRender() }
+    if (pick && !NBP.arm) { NBP.arm = true; NBP.armAt = performance.now(); tone(300, 0.08, 'square', 0.04); return nbpRender() }
+    if (pick && performance.now() - NBP.armAt < 400) return // 手機連點兩下不算確認：要看到確認文字之後再按
     NBP.busy = true; NBP.arm = NBP.fail = false; nbpRender()
     let r = await townRpc('nbpack_claim', { p_stage: s, p_pick: pick })
     if (r && r.reason === 'stale') r = await townRpc('nbpack_claim', { p_stage: s, p_pick: pick }) // 上一次的回應沒收到、其實已經領到：townRpc 先把雲端進度拿回來，再問一次就知道結果（伺服器每階只發一次）

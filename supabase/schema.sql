@@ -6776,11 +6776,11 @@ create table if not exists public.nbpack_credit (
 alter table public.nbpack_credit enable row level security;
 revoke all on public.nbpack_credit from anon, authenticated;
 insert into public.game_config (k, v) values ('nbpack', '{"on":{"prod":"off","beta":"tester"},"st":{
-  "1":{"give":[["pot_r",1000],["pot_o",50],["pot_w",10],["stone",10],["tfscroll",10]],"pick":["w_sword2","w_staff2","w_bow2","w_blade2"]},
-  "5":{"give":[["pot_r",800],["pot_o",75],["pot_w",20],["stone",10],["tfscroll",10],["w_body2",1]]},
-  "10":{"give":[["pot_r",600],["pot_o",100],["pot_w",30],["stone",10],["tfscroll",10]],"pick":["g_sword1","c_sword1","g_sword1b","g_staff1","c_staff1","c_staff1b","g_bow1","c_bow1","c_bow1b","g_blade1","c_blade1","g_blade1b"]},
-  "15":{"give":[["pot_r",400],["pot_o",125],["pot_w",50],["stone",10],["tfscroll",10],["c_legs1",1]]},
-  "20":{"give":[["pot_r",200],["pot_o",150],["pot_w",90],["stone",10],["tfscroll",10]],"pick":["g_sword2","c_sword2","g_staff2","c_staff2","g_bow2","c_bow2","g_blade2","c_blade2"]}},
+  "1":{"give":[["pot_r",150],["pot_o",50],["pot_w",10],["stone",10],["tfscroll",10]],"pick":["w_sword2","w_staff2","w_bow2","w_blade2"]},
+  "5":{"give":[["pot_r",120],["pot_o",75],["pot_w",20],["stone",10],["tfscroll",10],["w_body2",1]]},
+  "10":{"give":[["pot_r",100],["pot_o",100],["pot_w",30],["stone",10],["tfscroll",10]],"pick":["g_sword1","c_sword1","g_sword1b","g_staff1","c_staff1","c_staff1b","g_bow1","c_bow1","c_bow1b","g_blade1","c_blade1","g_blade1b"]},
+  "15":{"give":[["pot_r",80],["pot_o",125],["pot_w",50],["stone",10],["tfscroll",10],["c_legs1",1]]},
+  "20":{"give":[["pot_r",50],["pot_o",150],["pot_w",90],["stone",10],["tfscroll",10]],"pick":["g_sword2","c_sword2","g_staff2","c_staff2","g_bow2","c_bow2","g_blade2","c_blade2"]}},
   "oldgift":{"e1":{"pot_r":200},"e2":{"pot_r":3000,"pot_o":500,"pot_w":200}}}'::jsonb)
     on conflict (k) do nothing;
 
