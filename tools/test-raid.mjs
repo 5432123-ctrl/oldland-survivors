@@ -120,6 +120,7 @@ r = await call(A, 'raid_join', { p_room: null, p_code: code1 }); r = await call(
 
 // ── 3. 開戰與結算（2 人） ──
 r = await call(B, 'raid_start'); ok(r.ok && r.room.state === 'run' && r.room.el >= 0 && r.room.el < 5 && r.room.key.length === 64, '開戰：state run、有經過秒數', r.room)
+ok((await one(`select count(*)::int c from public.raid_members m join public.saves s on s.user_id = m.user_id where m.room = $1 and m.live and s.data -> 'eq' = '{}'::jsonb and not s.data ? 'job'`, [r.room.id])).c >= 2, '沒有穿裝備、沒有 JOB 等級也能開戰：建議裝備不是入場條件（P1-05F）')
 r = await call(B, 'raid_start'); ok(r.ok && r.room.state === 'run', '重送開戰：回傳同一場')
 r = await call(C, 'raid_join', { p_room: null, p_code: code1 }); ok(r.reason === 'gone', '開戰後不能加入', r)
 r = await call(A, 'raid_create', { p_boss: 'gobking', p_pub: false }); ok(r.reason === 'busy', '戰鬥中不能另開隊伍', r)

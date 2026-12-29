@@ -1499,7 +1499,7 @@ window.OLRaid = function (E) {
                 const l = lampXY(S), r = lr(S), fl = 0.5 + 0.5 * Math.sin(t * 6)
                 const g = S.L[0] >= 0 ? S.lg || 0 : 0; c.fillStyle = g > 0 ? `rgba(255,232,140,${0.12 + 0.04 * fl})` : `rgba(110,255,215,${(g < 0 ? 0.03 : 0.07) + 0.03 * fl})`; ell(c, l[0], l[1], r); c.fill() // 熾亮＝金色、黯淡＝又小又暗
                 c.strokeStyle = g > 0 ? 'rgba(255,226,130,0.8)' : `rgba(150,255,225,${S.L[0] >= 0 ? (g < 0 ? 0.4 : 0.6) : 0.35})`; c.lineWidth = 2.5; c.setLineDash([12, 9]); c.lineDashOffset = t * 18; c.stroke(); c.setLineDash([])
-                if (S.ph === 3) for (let i = 0; i < 4; i++) if (S.br[i] > S.t) { const b = brPos(i), left = clamp((S.br[i] - S.t) / D.brLife[clamp(nOn(), 1, 4)], 0, 1); c.fillStyle = `rgba(110,255,215,${0.08 + 0.03 * fl})`; ell(c, b[0], b[1], D.BR); c.fill(); c.strokeStyle = 'rgba(150,255,225,0.3)'; c.lineWidth = 2; c.stroke()
+                if (S.ph === 3) for (let i = 0; i < 4; i++) if (S.br[i] > S.t) { const b = brPos(i), left = clamp((S.br[i] - S.t) / window.OL_RAIDSIM.brSec(D, nOn()), 0, 1); c.fillStyle = `rgba(110,255,215,${0.08 + 0.03 * fl})`; ell(c, b[0], b[1], D.BR); c.fill(); c.strokeStyle = 'rgba(150,255,225,0.3)'; c.lineWidth = 2; c.stroke()
                     if (!S.vu) { c.strokeStyle = left < 0.35 ? `rgba(255,170,90,${0.7 + 0.3 * Math.sin(t * 12)})` : 'rgba(170,255,230,0.9)'; c.lineWidth = 4; c.beginPath(); c.ellipse(b[0], b[1], D.BR, D.BR * 0.7, 0, -Math.PI / 2, -Math.PI / 2 + TAU * left); c.stroke() } } // 外圈＝剩餘時間（有人守著就不會減少；快熄時變橘色閃爍）
             }
             // 第三型態：還沒點亮的祭壇——可以點燈的位置

@@ -69,7 +69,9 @@ const BOSS_ORDER = ['gobking', 'lichlord']
 //      calm   完成一次核心機制，王的狂暴退幾層（失敗可以挽回）
 //      tips   入口「討伐規則」多顯示的說明（跟著設定一起退回）
 //      hold   依場上人數：點亮第四盞魂燈的那一刻，另外要有幾位隊友各守著一盞亮著的祭壇（不夠就停在快點亮的狀態，等人到位）
-//             巫妖王的 min、hold 對兩人隊都是 0：兩人隊人手只夠輪流點燈與救人，維持修改前的規則
+//             兩人隊也要一位守、一位點（P1-05E）。巫妖王的 min 對兩人隊是 0：隊友倒下時機制照常開始，和修改前相同
+//      brLife 依場上人數：祭壇的魂燈沒人守時燒幾秒（沒寫＝BOSS 資料原本的秒數）。隊友離開時照較少人的秒數，不會比開場時更短
+//      少人不能比較容易（P1-05E）：機制要全員做對，人越少越容易同時做對 → 哥布林王兩人隊第二階段多解一次鎖鏈（不能加在第一階段：集合分攤兩人各扣一半生命，連放三次會直接倒下）； 巫妖王二、三人隊的第一、二型態多破解一次、魂燈燒得比原本短
 //      glow   魂燈的明暗：破解一次機制亮一階、失敗一次暗一階（換型態回到平穩）。k＝被燈光照到、不是虛弱時的傷害倍率［黯淡, 平穩, 熾亮］，r＝提著燈的光照半徑
 //      soul   離魂：魂秤站錯、永夜沒躲進光裡的人，魂魄會飄到 far 外；找回之前對王的傷害 ×k。自己或隊友碰到魂魄（r 內）就回來，dur 秒後也會自己回來
 //      orb    噬魂最多容許漏掉幾個遊魂（沒寫＝六個以上時 1 個）
@@ -77,15 +79,16 @@ const BOSS_ORDER = ['gobking', 'lichlord']
 //      mechCd 機制的間隔（秒，依型態；沒寫＝BOSS 資料原本的間隔）
 //      rush   第三型態打不動時，隔幾秒就再放一個機制（沒寫＝2 秒）：要留人守燈，間隔太短會一直把守燈的人拉走
 const COOP = {
-    gobking: { need: [null, [0, 2, 2, 1], [0, 2, 2, 1], [0, 2, 2, 2], [0, 2, 2, 2]], seq: [[], ['stk', 'spread'], ['chain', 'spread'], ['chain', 'rune']], mercy: 2, min: 2, post: 3, over: 1, calm: 2, win: { chain: 12, stk: 5.5 }, gap: { chain: 5, spread: 5 },
-        tips: ['王的生命分段鎖住：完成合作機制才能再往下打，王的狂暴也會消退', '三人以上時，解鎖鏈要兩個人分工：一人站到隊友身邊、另一人同時站住鎖樁', '解開鎖鏈、全員分散成功後，王會露出破綻，趁機全力攻擊', '只剩一個人站著時，王不會放下一次機制——先救起隊友'] },
-    lichlord: { mercy: 3, min: [0, 0, 0, 2, 2], calm: 1, orb: 0, hold: [0, 0, 0, 2, 3], rush: 3,
+    gobking: { need: [null, [0, 2, 2, 1], [0, 2, 3, 1], [0, 2, 2, 2], [0, 2, 2, 2]], seq: [[], ['stk', 'spread'], ['chain', 'spread'], ['chain', 'rune']], mercy: 2, min: 2, post: 3, over: 1, calm: 2, win: { chain: 12, stk: 5.5 }, gap: { chain: 5, spread: 5 },
+        tips: ['王的生命分段鎖住：完成合作機制才能再往下打，王的狂暴也會消退', '三人以上時，解鎖鏈要兩個人分工：一人站到隊友身邊、另一人同時站住鎖樁；兩人隊不用，但第二階段要多解一次', '解開鎖鏈、全員分散成功後，王會露出破綻，趁機全力攻擊', '只剩一個人站著時，王不會放下一次機制——先救起隊友'] },
+    lichlord: { need: [null, null, [0, 3, 3, 4], [0, 3, 3, 4], [0, 2, 2, 4]], mercy: 3, min: [0, 0, 0, 2, 2], calm: 1, orb: 0, hold: [0, 0, 1, 2, 3], brLife: [0, 30, 18, 14, 14], rush: 3,
         glow: { k: [0.25, 0.5, 0.65], r: [140, 200, 230] }, soul: { k: 0.35, dur: 14, r: 52, far: 250 }, ward: { heal: 0.015, slow: 0.07, dry: 0.7 },
-        tips: ['每破解一次機制，魂燈會更亮、照得更遠、傷害更高；失敗則會變暗，再破解一次就能恢復', '魂秤站錯、永夜沒躲進光裡的人會「離魂」，傷害大減——自己或隊友碰到飄走的魂魄就能找回', '守在亮著的祭壇旁會慢慢回復生命；亮著的燈越多，死神出手越慢', '點亮第四盞魂燈時，其他隊友要各守一盞亮著的祭壇（兩人隊不用）', '三人以上的隊伍只剩一個人站著時，王不會放下一次機制——先救起隊友'] }
+        tips: ['每破解一次機制，魂燈會更亮、照得更遠、傷害更高；失敗則會變暗，再破解一次就能恢復', '魂秤站錯、永夜沒躲進光裡的人會「離魂」，傷害大減——自己或隊友碰到飄走的魂魄就能找回', '守在亮著的祭壇旁會慢慢回復生命；亮著的燈越多，死神出手越慢', '點亮第四盞魂燈時，其他隊友要各守一盞亮著的祭壇', '兩人與三人隊的第一、二型態各要破解三次機制，四人隊兩次', '三人以上的隊伍只剩一個人站著時，王不會放下一次機制——先救起隊友'] }
 }
 const POST_R = 60, POST_D = 280 // 鎖樁：站位半徑、離被鎖住的隊友多遠（不能同一個人兼顧）
 for (const k of BOSS_ORDER) BOSSES[k].cp = COOP[k]
 const needArr = (D, n0) => (D.cp && D.cp.need && D.cp.need[Math.max(1, Math.min(4, n0 | 0))]) || D.need || null // 這一場每個階段的核心機制次數（沒有＝1 次）
+const brSec = (D, n) => ((D.cp && D.cp.brLife) || D.brLife)[Math.max(1, Math.min(4, n | 0))] // 祭壇的魂燈沒人守時燒幾秒
 function setCoop(k, v) { BOSSES[k].cp = v === undefined ? COOP[k] : v && COOP[k] ? { ...COOP[k], ...v } : v } // 只給本機測試與模擬：null＝修改前的規則、物件＝覆寫、不給＝還原
 
 function create(H) {
@@ -434,7 +437,7 @@ function create(H) {
         function drop(S, burnt) { const s = S.L[0], q = inArena(S.L[1], S.L[2], 40); S.L[0] = -1; S.L[3] = 0; S.L[1] = Math.round(q[0]); S.L[2] = Math.round(q[1]); S.Lc[s] = +(S.t + (burnt ? B.D.lcd : 2)).toFixed(2); ev('ld', s, burnt ? 1 : 0) }
         // 要點亮最後一盞時，還差幾位隊友守在亮著的祭壇（0＝可以點亮）。只剩提燈的人站著時至少要等一位隊友
         function lampWant(S, al) {
-            const h = cpOf('hold'), n = nOn(), lit = [0, 1, 2, 3].filter((i) => S.br[i] > S.t); if (!h || !h[n] || lit.length < 3 || n < 2) return 0
+            const h = cpOf('hold'), n = nOn(), lit = [0, 1, 2, 3].filter((i) => S.br[i] > S.t); if (!h || !h[n] || lit.length < 3 || n < 2 || B.slots.filter((s) => pos(s).on).length < 2) return 0 // 隊友都斷線或在背景：不用等，不會卡在最後一盞
             const need = Math.max(1, Math.min(h[n], al.length - 1)), used = new Set()
             for (const i of lit) { const b = brPos(i), s = al.find((q) => { if (q === S.L[0] || used.has(q)) return false; const o = pos(q); return ed(o.x, o.y, b[0], b[1]) < B.D.BR }); if (s !== undefined) used.add(s) }
             return Math.max(0, need - used.size)
@@ -457,7 +460,7 @@ function create(H) {
                     S.bq[i] += dt / 1.2
                     if (S.bq[i] >= 1 && (S.bw = lampWant(S, al))) S.bq[i] = 0.99 // 第四盞：守燈的隊友還不夠，停在快點亮的狀態
                     if (S.bq[i] >= 1) {
-                        S.bq[i] = 0; S.br[i] = +(S.t + D.brLife[clamp(nOn(), 1, 4)]).toFixed(2); P(L[0]).mp += 0.5; S.fl = S.fl.filter((f) => f[0] !== i)
+                        S.bq[i] = 0; S.br[i] = +(S.t + brSec(D, nOn())).toFixed(2); P(L[0]).mp += 0.5; S.fl = S.fl.filter((f) => f[0] !== i)
                         const n = S.br.filter((u) => u > S.t).length; S.cs = Math.max(S.cs || 0, Math.min(3, n)); ev('bl', i, L[0], n) // 同時亮著的盞數越多，不死之身解開越多
                         if (n >= 4) { // 四盞同時亮著：死神被重創
                             for (const s of al) P(s).mp++
@@ -630,5 +633,5 @@ function create(H) {
     return { bind: (b) => { B = b }, simNew, sim, bossK, coreTx, short: () => few(alive()), inArena, alive, nOn, GC, LK, actives, stat }
 }
 const root = typeof window !== 'undefined' ? window : globalThis
-root.OL_RAIDSIM = { BOSSES, BOSS_ORDER, COOP, needArr, setCoop, POST_R, create, ed, smooth }
+root.OL_RAIDSIM = { BOSSES, BOSS_ORDER, COOP, needArr, brSec, setCoop, POST_R, create, ed, smooth }
 })()

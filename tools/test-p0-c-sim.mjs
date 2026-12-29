@@ -25,24 +25,24 @@ const GOLD = [
     '7 1 add12196c1a9fd5b win 210.55',
     '7 2 debb0cef8ff040e2 win 210.60',
 ]
-// 現在的規則（P1-05C、D：合作機制＋魂燈明暗、離魂、破綻）錄下的對照值
+// 現在的規則（P1-05C、D：合作機制＋魂燈明暗、離魂、破綻；P1-05E：2026-12-29 只有哥布林王 2 人、巫妖王 2、3 人重錄，四人與修改前都沒變）錄下的對照值
 const GOLD2 = process.argv.includes('--record') ? [] : [
     '0 1 d97967f0dfa822de win 120.25',
     '0 2 6dfc93af32d43355 win 119.95',
     '1 1 a6872752b60723b6 win 166.70',
     '1 2 8100a786e5d1469c win 164.20',
-    '2 1 42c343df62b280c6 win 233.40',
-    '2 2 0c021f090abde2b0 win 235.85',
+    '2 1 d3569a8094c2407b win 239.85',
+    '2 2 f7e1259bdb255275 win 244.10',
     '3 1 05b22dfe1197227a fail 498.85',
     '3 2 78fe830fdacb6cd6 fail 498.85',
     '4 1 422a4843e418a6b5 win 143.35',
     '4 2 9920d49e35efcbf7 win 142.75',
     '5 1 ecac8a9acce0da77 win 233.40',
     '5 2 dc48f89a33db0895 win 242.40',
-    '6 1 ae55ee77bb3abe03 win 143.15',
-    '6 2 d2fe1367a10571b7 win 149.20',
-    '7 1 745a8076d3fe4454 win 191.25',
-    '7 2 feb3c39ed522c7aa win 187.95',
+    '6 1 0d63da5bd25a6279 win 176.35',
+    '6 2 92bbe53c4a624696 win 176.60',
+    '7 1 7d1196e141e07f1b win 204.60',
+    '7 2 25273d1eb801c9d4 win 203.75',
 ]
 if (process.argv.includes('--record')) CASES.forEach((c, i) => { for (const s of [1, 2]) console.log(`    '${i} ${s} ${digest({ boss: c[0], n: c[1], dps: c[2], skill: c[3] }, s * 1000 + i)}',`) })
 let pass = 0, fail = 0
