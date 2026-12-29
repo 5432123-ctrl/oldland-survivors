@@ -13,7 +13,7 @@ import { sampleSave } from './raidsrv/sample.mjs'
 let pass = 0, fail = 0
 const ok = (c, n, x) => { c ? pass++ : fail++; console.log((c ? '✓ ' : '✗ ') + n + (c || x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 500))) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 30000) => { const t = Date.now(); for (;;) { const r = await f(); if (r) return r; if (Date.now() - t > ms) return null; await sleep(100) } }
-const HERE = path.dirname(fileURLToPath(import.meta.url)), STATE = fs.mkdtempSync(path.join(os.tmpdir(), 'raidsrv-')), MQ = 54421, PG = 54422, BASE = 'raidtest'
+const HERE = path.dirname(fileURLToPath(import.meta.url)), STATE = fs.mkdtempSync(path.join(os.tmpdir(), 'raidsrv-')), MQ = 54421, PG = 54422, BASE = 'raidtest/v1/dev'
 const kids = new Set(), run = (f, a, env) => { const p = spawn(process.execPath, [path.join(HERE, f), ...a.map(String)], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); p.out = ''; for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { p.out += d; if (process.env.V) process.stdout.write(d) }); kids.add(p); p.on('exit', () => kids.delete(p)); return p }
 
 // ── 資料庫與帳號
@@ -64,7 +64,7 @@ ok([403, 404].includes((await call(U[0], 'raid_svc', { p_what: 'poll', p_arg: {}
 await db.exec(`update public.raid_keys set env = 'beta'`); await db.exec(`update public.raid_keys set env = 'prod'`)
 
 // ── ④ 真的打一場
-const broker = run('raid-lag/broker.mjs', [MQ]); await sleep(700)
+const broker = run('raid-lag/broker.mjs', [MQ, 'limit']); await sleep(700)
 const startSrv = () => run('raidsrv/raid-server.mjs', ['--mqtt', `ws://127.0.0.1:${MQ}`, '--base', BASE, '--db', `http://127.0.0.1:${PG}`, '--anon', 'x', '--env', 'prod', '--id', 'test', '--state', STATE, '--devhp', '0.12', '--max', 3], { RAID_KEY: KEY })
 let S = startSrv(); await until(() => /團本伺服器啟動/.test(S.out)); await until(() => polls > 2)
 const bots = [null, null, null, null], nets = []
