@@ -1,12 +1,12 @@
-// 二轉（進階職業，v1.15.0）伺服器規則的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql + loot-beta.sql。
+// 二轉（進階職業，v1.15.0 起正式開放）伺服器規則的自動測試：在 PGlite 裡跑正式的 schema.sql + loot.sql（正式開服的樣子：沒有 loot_beta，全部用一般玩家測）。
 //   node tools/test-adv.mjs
-// 驗證：一般玩家（正式設定沒有 job.adv）完全用不了二轉；測試玩家要一轉滿級才有資格；二轉的經驗、等級上限、曲線、
+// 驗證：一般玩家一轉滿級才能二轉出征、用勇者手記；不能從存檔自己加等級；二轉的經驗、等級上限、曲線、
 //       技能點由伺服器算；一轉的紀錄不受影響；存檔改不了二轉進度；勇者手記與回溯沙漏照二轉的曲線；二轉沿用一轉的裝備。
 import { boot } from './pg-mock.mjs'
 import '../src/loot.js'
-const { db, rpc, user } = await boot({ beta: true })
+const { db, rpc, user } = await boot()
 const cfg = async (k) => (await db.query(`select v from public.game_config where k = $1`, [k])).rows[0].v
-const P = await cfg('loot'), T = await cfg('loot_beta'), J = T.job
+const P = await cfg('loot'), T = P, J = T.job, jobCfg = globalThis.OL_LOOT.CFG.job // 二轉正式開放後只有一份設定
 let fails = 0, n = 0
 const ok = (c, msg, extra) => { n++; if (!c) { fails++; console.log('✗ ' + msg, extra === undefined ? '' : JSON.stringify(extra).slice(0, 600)) } else console.log('✓ ' + msg) }
 const call = async (uid, fn, args) => { const r = await rpc(uid, fn, args); if (r.status !== 200) return { _err: r.status, ...r.body }; return r.body }
@@ -16,17 +16,19 @@ const getSave = async (uid) => (await db.query(`select data, rev from public.sav
 const setSave = (uid, d) => db.query(`update public.saves set data = $2, rev = rev + 1 where user_id = $1`, [uid, JSON.stringify(d)])
 const mkSave = (o = {}) => ({ ep: 1, gold: 100, bag: Array(48).fill(null), eq: {}, box: [], uid: 0, gift: {}, meta: {}, ...o })
 const clone = (o) => JSON.parse(JSON.stringify(o))
+const keyed = (x) => JSON.stringify(x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(x).sort() : x) // 資料庫會重排物件的鍵
 const need1 = (l) => { const [a, b, c] = J.curve; return Math.round((a + b * (l - 1) + c * (l - 1) ** 2) / 10) * 10 }
 const need2 = (l) => need1(l) * J.adv.paladin.mul
 const runXp = (d, mob, el, king, lord, won) => Math.floor(((Math.min(mob, J.cap[d]) * J.kill.mob + el * J.kill.elite + king * J.kill.king + lord * J.kill.lord) * J.df[d] + (won ? J.clear[d] : 0)) * J.rate)
+const addXp = (lv, xp, v, nd, mx) => { if (lv < mx) { xp += v; while (lv < mx && xp >= nd(lv)) { xp -= nd(lv); lv++ } if (lv >= mx) xp = 0 } return { lv, xp } }
 const put = async (uid, data, rev) => { const r = await call(uid, 'save_put', { p_data: data, p_rev: rev }); if (r.ok && !r.data) r.data = (await getSave(uid)).data; return r }
 const rec = (lv, o = {}) => ({ lv, xp: 0, n: {}, load: null, rs: 0, xv: 2, ...o })
 
-// ── 設定：正式設定不承認二轉 ──
-ok(!P.job.adv && !P.job.nodes.paladin && !P.job.nodes.darkknight, '正式設定（loot）沒有 job.adv 與二轉節點表')
+// ── 設定：正式設定就有二轉 ──
+ok(Object.keys(P.job.adv).length === 9 && Object.keys(P.job.adv).every((c) => P.job.nodes[c]) && !(await one(`select 1 from public.game_config where k = 'loot_beta'`)), '正式設定（loot）就有 9 個二轉職業的 job.adv 與節點表（不靠測試設定）', Object.keys(P.job.adv || {}))
 ok(P.job.base && P.job.base.paladin === 'knight' && P.job.base.darkknight === 'knight', '正式設定有 job.base（只用來判斷裝備穿戴）')
-ok(T.job.adv.paladin.max === 70 && T.job.adv.paladin.mul === 5 && T.job.nodes.paladin && T.job.nodes.darkknight, '測試設定（loot_beta）有 job.adv 與兩個二轉職業的節點表')
-ok(JSON.stringify(P.job.curve) === JSON.stringify(T.job.curve) && P.job.max === 50 && P.job.rate === T.job.rate && JSON.stringify(P.job.kill) === JSON.stringify(T.job.kill) && JSON.stringify(P.job.clear) === JSON.stringify(T.job.clear), '一轉曲線、上限 50 與 JOB 經驗產出參數都沒變')
+ok(T.job.adv.paladin.max === 70 && T.job.adv.paladin.mul === 5 && T.job.nodes.paladin && T.job.nodes.darkknight, '騎士二轉：上限 70、曲線 ×5、兩個分支都有節點表')
+ok(P.job.max === 50 && jobCfg.max === P.job.max && ['curve', 'rate', 'kill', 'clear', 'df', 'cap', 'book'].every((k) => keyed(P.job[k]) === keyed(jobCfg[k])), '一轉上限 50；JOB 經驗曲線與產出參數和用戶端 src/loot.js 相同')
 
 // ── 曲線 ──
 const jp = (await one(`select public._job_j($1::jsonb, 'paladin') j`, [JSON.stringify(J)])).j
@@ -38,49 +40,49 @@ console.log(`  二轉 50→70 共 ${t70 - t50}，1→70 共 ${t70}；技能點 L
 const jk = (await one(`select public._job_j($1::jsonb, 'knight') j`, [JSON.stringify(J)])).j
 ok(jk.max === 50 && (await one(`select public._job_need($1::jsonb, 10) n`, [JSON.stringify(jk.curve)])).n === need1(10), '一轉職業的上限與曲線不受影響')
 
-// ── 帳號：A 測試玩家、B 一般玩家 ──
+// ── 帳號：A、B 都是一般玩家（role = player）──
 const A = await user('adv-a@example.com'), B = await user('adv-b@example.com')
 await call(A, 'account_bootstrap', {}); await call(B, 'account_bootstrap', {})
-await db.query(`update public.profiles set role = 'tester' where id = $1`, [A])
+ok((await db.query(`select role from public.profiles where id in ($1, $2)`, [A, B])).rows.every((x) => x.role === 'player'), '兩個帳號都是一般玩家')
 await db.query(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`) // 和正式站一樣：所有帳號的 JOB 進度都由伺服器把關
 await call(A, 'save_put', { p_data: mkSave(), p_rev: 0 }); await call(B, 'save_put', { p_data: mkSave(), p_rev: 0 })
 
-// ── 一般玩家：即使一轉滿級也用不了二轉 ──
+// ── 一轉滿級：可以二轉出征、用勇者手記；存檔自己加的等級不承認 ──
 await setSave(B, mkSave({ cls: 'knight', job: { knight: rec(50) }, bag: [{ u: 1, k: 'jobbook', n: 5 }, ...Array(47).fill(null)], uid: 1 }))
 let revB = (await getSave(B)).rev
 let r = await call(B, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'paladin' })
-ok(r.ok === false && r.reason === 'cls', '一般玩家（一轉 Lv50）以聖騎士開場 → 拒絕（二轉尚未對正式玩家開放）', r)
+ok(r.ok && r.run && (await one(`select cls from public.runs where id = $1`, [r.run])).cls === 'paladin', '一般玩家（一轉 Lv50）以聖騎士開場 → 可以，場次記的職業正確', r)
 r = await call(B, 'use_jobbook', { p_cls: 'paladin', p_rev: revB })
-ok(r.ok === false, '一般玩家對聖騎士使用勇者手記 → 拒絕', r)
+ok(r.ok && r.xp === J.book && r.data.job.paladin.lv === addXp(1, 0, J.book, need2, 70).lv && r.data.bag[0].n === 4, '一般玩家對聖騎士使用勇者手記 → 照二轉曲線升級、扣 1 本', r); revB = r.rev
 let s = (await getSave(B)).data, t = clone(s); t.cls = 'paladin'; t.job.paladin = rec(30, { n: { hsword: 1, hsword_m: 5 } })
 r = await put(B, t, revB); revB = r.rev
-ok(r.ok && (!r.data.job.paladin || r.data.job.paladin.lv === 1), '一般玩家在存檔裡塞一個 Lv30 的聖騎士 → 等級不被承認（變回 Lv 1；正式設定沒有二轉節點表，殘留的配點沒有任何作用，公開時會因超過 Lv 1 的點數被退回）', r.data && r.data.job.paladin)
+const lvB = s.job.paladin.lv
+ok(r.ok && r.fixed && r.data.job.paladin.lv === lvB && !(r.data.job.paladin.n || {}).hsword_m, `在存檔裡把聖騎士寫成 Lv30、配好點 → 等級維持雲端的 Lv ${lvB}、配點退回`, r.data && r.data.job.paladin)
 r = await call(B, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' })
 ok(r.ok && r.run, '一般玩家的騎士照常出征', r)
 
-// ── 測試玩家：一轉沒滿級 → 沒有資格 ──
+// ── 一般玩家：一轉沒滿級 → 沒有資格 ──
 await setSave(A, mkSave({ cls: 'knight', job: { knight: rec(49) } }))
 let rev = (await getSave(A)).rev
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'paladin' })
-ok(r.ok === false && r.reason === 'cls', '測試玩家、騎士 Lv49 → 不能以聖騎士開場', r)
+ok(r.ok === false && r.reason === 'cls', '一般玩家、騎士 Lv49 → 不能以聖騎士開場', r)
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'darkknight' })
-ok(r.ok === false && r.reason === 'cls', '測試玩家、騎士 Lv49 → 不能以闇騎士開場', r)
+ok(r.ok === false && r.reason === 'cls', '一般玩家、騎士 Lv49 → 不能以闇騎士開場', r)
 s = (await getSave(A)).data; t = clone(s); t.job.paladin = rec(1, { n: { hsword: 1, hsword_m: 1 } })
 r = await put(A, t, rev); rev = r.rev
 ok(r.ok && !Object.keys((r.data.job.paladin || {}).n || {}).filter((k) => k !== 'hsword').length, '沒有資格時在二轉技能樹配點 → 退回', r.data && r.data.job.paladin)
 
-// ── 測試玩家：一轉滿級 → 可以二轉，經驗進二轉、不影響一轉 ──
+// ── 一般玩家：一轉滿級 → 可以二轉，經驗進二轉、不影響一轉 ──
 const KN = rec(50, { n: { flame: 1, kice: 1, guard: 1, flame_m: 5, kp_hp: 3 }, load: ['flame', 'kice', 'guard'] })
 await setSave(A, mkSave({ cls: 'paladin', job: { knight: KN }, bag: [{ u: 1, k: 'jobbook', n: 9 }, ...Array(47).fill(null)], uid: 1 }))
 rev = (await getSave(A)).rev
 r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'paladin' }); let run = r.run
-ok(r.ok && run, '測試玩家、騎士 Lv50 → 可以用聖騎士開場', r)
+ok(r.ok && run, '一般玩家、騎士 Lv50 → 可以用聖騎士開場', r)
 await age(run, 300); for (let i = 0; i < 4; i++) await call(A, 'run_drop', { p_run: run, p_src: 'goblin' })
 await age(run, 650); await call(A, 'run_drop', { p_run: run, p_src: 'lord' })
 let R = await one(`select elites, kings, lords from public.runs where id = $1`, [run])
 r = await call(A, 'run_settle', { p_run: run, p_rev: rev, p_t: 644, p_gold: 100, p_kills: 3000 + R.elites + 1, p_won: true, p_hp50: false, p_king: false, p_first: true })
 let want = runXp(0, 3000, R.elites, 0, 1, true)
-const addXp = (lv, xp, v, nd, mx) => { if (lv < mx) { xp += v; while (lv < mx && xp >= nd(lv)) { xp -= nd(lv); lv++ } if (lv >= mx) xp = 0 } return { lv, xp } }
 let w = addXp(1, 0, want, need2, 70)
 ok(r.ok && r.sum.job && r.sum.job.cls === 'paladin' && r.sum.job.xp === want, `聖騎士通關普通：JOB 經驗 ${want}（和一轉同一套產出公式，沒有加成）`, r.sum && r.sum.job)
 ok(r.data.job.paladin.lv === w.lv && r.data.job.paladin.xp === w.xp, `二轉用 5 倍曲線：${want} 經驗 → Lv ${w.lv}（一轉同樣經驗會到 Lv ${addXp(1, 0, want, need1, 50).lv}）`, r.data.job.paladin)
@@ -142,9 +144,6 @@ r = await call(A, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'paladin
 ok(r.ok === false && r.reason === 'cls', '騎士掉回 Lv20（例如回溯沙漏之後）→ 聖騎士不能開場，直到重新達到 Lv50', r)
 ok((await getSave(A)).data.job.paladin.lv === 70, '二轉的等級紀錄仍保留（重新取得資格後接著用）')
 
-// ── 排行榜：只認正式設定裡的職業 ──
-const rk = await db.query(`select * from public.job_rank limit 50`).catch(() => null)
-if (rk) ok(!rk.rows.some((x) => x.cls === 'paladin' || x.cls === 'darkknight'), '職業排行榜裡沒有二轉職業（公開前不列入）', rk.rows.slice(0, 3))
 
 // ── 二轉技能樹的深化（v1.15.0）：節點規則（src/jobadv.js）＝伺服器節點表；等級門檻、前置、互斥分歧、被動投入點數由伺服器檢查 ──
 {
@@ -183,7 +182,7 @@ if (rk) ok(!rk.rows.some((x) => x.cls === 'paladin' || x.cls === 'darkknight'), 
     s = (await getSave(A)).data; s.job.knight = rec(50, { n: { flame_m: 5, flame_a: 3, flame_x: 1, kp_vit: 5 } }); await setSave(A, s)
     r = await put(A, clone(s), (await getSave(A)).rev)
     ok(r.ok && r.data.job.knight.n.flame_x === 1 && r.data.job.knight.n.kp_vit === 5, '一轉騎士的配點照舊保存（新的結構檢查只對二轉）', r.data && r.data.job.knight)
-    ok(T.job.nodes.knight.flame_m.length === 2 && !P.job.nodes.paladin, '一轉節點表仍是 [最高等級, 每級點數]；正式設定沒有二轉節點')
+    ok(T.job.nodes.knight.flame_m.length === 2 && Object.values(T.job.nodes.paladin).some((x) => x.length > 2), '一轉節點表仍是 [最高等級, 每級點數]；二轉節點另外帶門檻條件')
 }
 
 console.log(`\n${n - fails}／${n} 通過`)
