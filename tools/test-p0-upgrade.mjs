@@ -22,7 +22,7 @@ const q1 = async (s, a = []) => (await db.query(s, a)).rows[0], cfg = (k, o) => 
 const call = async (u, fn, a = {}, cl = CL) => { const r = await B.rpc(u, fn, a, cl); return r.status === 200 ? r.body : { _err: r.status, ...r.body } }
 // ── 封測當時的樣子
 await db.query(`insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"') on conflict (k) do update set v = excluded.v`)
-for (const k of ['stall', 'xmas', 'wb', 'pvp']) await cfg(k, { on: { prod: 'all', beta: 'tester' } })
+for (const k of ['stall', 'xmas', 'wb', 'pvp', 'fin']) await cfg(k, { on: { prod: 'all', beta: 'tester' } })
 await cfg('seat', { on: { prod: 'off', beta: 'off' } }); await db.query(`update public.game_config set v = '"all"' where k in ('loot_strict', 'keep')`)
 const mk = async (i) => { const u = await B.user(`u${i}@example.test`); await call(u, 'account_bootstrap', {}, 'prod.377.1'); const c = await call(u, 'claim_name', { p_name: '勇者預演' + '甲乙丙丁'[i] }, 'prod.377.1'); if (!c.ok) throw new Error(JSON.stringify(c)); return u }
 const U = [await mk(0), await mk(1)]
@@ -59,9 +59,11 @@ await db.query(`insert into public.pets (user_id, env, k) values ($1, 'prod', 'c
 { const e = await run('supabase/launch/cfg-z-open.sql'); ok(/還沒有重置/.test(e), '總開關 cfg-z-open：還沒重置就執行會停下來', e) }
 { const early = await reset(); ok(/還沒凍結/.test(early._err || ''), '名單沒凍結就重置：伺服器擋下', early) }
 let fz = ''; try { fz = (await db.query(`select public._cbt_roster_freeze('2026-12-18', 'FREEZE CBT') r`)).rows[0].r } catch (x) { fz = String(x.message) } ok(fz.rows >= 1, '重置前：封測名單凍結', fz)
+{ let z; for (let i = 0; i < 9 && !(z && z.done); i++) z = (await db.query(`select public._cbt_rec_freeze('FREEZE RECORD', 'prod') r`)).rows[0].r; ok(z.done && z.total >= 1, '重置前：封測紀錄凍結', z) }
 { const z = await reset(); ok(!z._err && (await q1(`select count(*)::int c from public.saves`)).c === 0 && (await q1(`select count(*)::int c from public.profiles`)).c === 2, '重置：存檔清空、帳號保留', z) }
 let e = await run('supabase/launch/cfg-g.sql'); ok(!e, '套用 cfg-g.sql', e)
 for (const x of ['a', 'b', 'd', 'e', 'n']) { const e2 = await run(`supabase/launch/cfg-${x}.sql`); ok(!e2, `重置後再套 cfg-${x}.sql`, e2) }
+{ const z = await call(U[0], 'cbt_record', {}); ok(z.ok && z.final === true && z.rec, '重置後：玩家仍讀得到自己凍結的封測紀錄（冒險紀念碑）', z) }
 const ck = (await db.exec(rd('supabase/launch/cfg-g-check.sql'))).find((x) => x.rows && x.rows.length && 'item' in x.rows[0]).rows
 ok(ck.every((x) => x.ok !== false), 'cfg-g-check 全部通過', ck.filter((x) => x.ok === false)); for (const x of ck.filter((x) => x.ok == null)) console.log('   ' + x.item + '：' + x.now)
 // ── 開服總開關（cfg-z）：其他功能先設成線上目前的狀態（都已開放），再打開這次的新功能，最後整份核對
