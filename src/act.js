@@ -10,7 +10,7 @@ window.OL_ACT = (E) => {
     const ICON = { sign: 'ui/btn-act.png', raid: 'ui/btn-friend.png', run: 'ui/chap-goblin.png', hard: 'ui/chap-crypt.png', map: 'ui/chap-forge.png', enh: 'items/stone.png', soul: 'ui/altar.png', wb: 'items/wbchest.png', pvp: 'ui/btn-equip2.png', sword: 'ui/btn-equip2.png', chest: 'items/bchest.png' }
     const WHY = { net: '連線不穩，請稍後再試。', ops: '活躍獎勵暫停領取中，請稍後再試。', off: '每週活躍目前沒有開放。', stale: '進度正在同步，請再按一次。', restart: '遊戲已更新，請重新整理頁面。', banned: '這個帳號目前無法領取。' }
     const fmt = (n) => (+n || 0).toLocaleString('en-US'), tw = (ms) => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10), now = () => Date.now() + A.off
-    const on = () => !!(A.v && A.v.on), open1 = () => A.v.gate !== false, ready = () => (on() && open1() ? A.v.tiers.filter((t) => t[2] === 1) : []) // gate：伺服器說這週還沒有簽到以外的參與＝階段獎勵先不能領
+    const on = () => !!(A.v && A.v.on), open1 = () => A.v.gate !== false, ready = () => (on() && open1() ? A.v.tiers.filter((t) => t[2] === 1) : []) // gate：伺服器說這週還沒有主動參與的任務得分＝階段獎勵先不能領
     const el = (s) => document.querySelector(s)
 
     function css() {
@@ -64,7 +64,7 @@ window.OL_ACT = (E) => {
         win.innerHTML = `<div class="wtitle"><span>每週活躍</span><button class="wx" data-a="x" title="關閉 (Esc)" aria-label="關閉">✕</button></div>
 <div class="atop"><div class="apt"><b>${v.pts}</b>本週活躍度</div><div class="atm">剩餘 <b class="alt">${left()}</b></div></div>
 <div class="abar"><div class="tr"><i style="width:${from}"></i></div>${v.tiers.map((t) => `<div class="an${t[2] === 1 ? ' ok' : t[2] === 2 ? ' got' : ''}${A.pop.includes(t[0]) ? ' pop' : ''}" style="left:${t[0] / max * 100}%"><span class="g">${dia}</span><span class="n">${fmt(t[1])}</span><span class="p">${t[0]}</span></div>`).join('')}</div>
-<div class="ago"><button class="btn${due.length ? ' go' : ''}" data-a="get"${due.length && !A.claim && !v.pause ? '' : ' disabled'}>${A.claim ? '領取中…' : due.length ? `領取 ${dia} ${fmt(sum)}` : !open1() && v.pts >= v.tiers[0][0] ? '本週通關一場副本就能領取' : nx ? `再 ${nx[0] - v.pts} 點可領下一份` : '本週獎勵全部領完了'}</button><div class="amsg${A.msgOk ? ' ok' : ''}">${E.esc(A.msg || (v.pause ? WHY.ops : ''))}</div></div>
+<div class="ago"><button class="btn${due.length ? ' go' : ''}" data-a="get"${due.length && !A.claim && !v.pause ? '' : ' disabled'}>${A.claim ? '領取中…' : due.length ? `領取 ${dia} ${fmt(sum)}` : !open1() && v.pts >= v.tiers[0][0] ? '完成任一項戰鬥任務就能領取' : nx ? `再 ${nx[0] - v.pts} 點可領下一份` : '本週獎勵全部領完了'}</button><div class="amsg${A.msgOk ? ' ok' : ''}">${E.esc(A.msg || (v.pause ? WHY.ops : ''))}</div></div>
 <div class="als">${v.tasks.map(taskHtml).join('')}</div><div class="ft">每週一 00:00 重新開始，沒領的獎勵會寄到你的信箱</div>`
         win.querySelector('.als').scrollTop = sc; A.pop = []
         requestAnimationFrame(() => { const i = win.querySelector('.tr i'); if (i) i.style.width = pw + '%' })

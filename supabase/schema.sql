@@ -17561,10 +17561,10 @@ grant execute on function public.job_reset(text, integer), public.item_use(integ
 --          事件與屬性：sign { lv 最高職業等級, clr 通關過幾種副本難度 }／run { win, man 手動（不是自動狩獵）, eff 有效參與（見下）, wkc 是不是本週指定的挑戰, dg, df 難度 0～2 }／raid { win, n 開戰人數, part 有參與, boss }
 --                      ／enh { ok, to }／soul { op: sum｜fuse }／wb { weekly, tier }（世界 BOSS 接點）／pvp（新 PVP 接點：結算函式呼叫 _act(uid, env, 'pvp', 場次代號, 屬性)）
 --          s（選填）：畫面上任務名稱下面的一行說明
---   eff    有效參與（2026-12-29，工程部提案）：t 至少打幾秒、el 至少擊倒幾隻精英或王（伺服器記的掉落判定次數）、a 有操作的時間至少占幾成；中途撤退的不算。
+--   eff    有效參與（P0-11L，2026-12-29 定案）：t 至少打幾秒（通關的場次不看這一項）、el 至少擊倒幾隻精英或王（伺服器記的掉落判定次數）、a 有操作的時間至少占幾成；中途撤退的不算。
 --          時間取「回報的戰鬥秒數」與「伺服器經過時間」較小的；操作時間由用戶端以 10 秒為一格回報（有移動或翻滾才算），只當成篩選，不發任何資產
---   wkc    每週指定挑戰：rot 副本輪替（從 2027-01-04 那週起依序），hard＝那個副本的普通已經通關過，就要打困難以上才算。還沒解鎖的副本改成指定它的前一章，新玩家也做得到
---   gate   領獎門檻：這一週至少要有一件簽到以外的參與（任何有得分的任務，或通關一場副本，自動狩獵也算）才能領階段獎勵與補發，擋下「只登入不玩」的大量帳號
+--   wkc    每週指定挑戰（P0-11M，2026-12-29 定案）：rot 副本輪替（從 2027-01-04 那週起依序），hard＝那個副本的普通已經通關過，就要打困難以上才算。還沒解鎖的副本改成指定它的前一章，新玩家也做得到
+--   gate   領獎門檻（P0-11N，2026-12-29 定案）：這一週至少要有一項主動參與的任務拿到點數，才能領階段獎勵與補發；單純簽到與自動狩獵都不算
 --   flag   異常標記（只記錄、不影響計點）：win [[分鐘, 點數], …] 這段時間內拿到這麼多點；day 一天手動通關幾場
 --   keep   逐筆紀錄保留天數
 -- 保證：
@@ -17580,7 +17580,7 @@ insert into public.game_config (k, v) values ('act', '{
   "tasks": [
     { "k": "sign",  "t": "每日簽到",       "i": "sign", "on": true,  "ev": "sign", "pt": 5,  "cap": 35, "s": "進入村莊自動完成" },
     { "k": "raid4", "t": "四人團本通關",   "i": "raid", "on": true,  "ev": "raid", "pt": 25, "cap": 25, "s": "滿 4 人出發並通關", "if": { "win": true, "part": true, "n": 4 } },
-    { "k": "sortie", "t": "手動有效出征",  "i": "sword", "on": true,  "ev": "run",  "pt": 3,  "cap": 30, "s": "親自戰鬥 3 分鐘以上並擊倒精英，勝敗都算", "if": { "man": true, "eff": true } },
+    { "k": "sortie", "t": "手動有效出征",  "i": "sword", "on": true,  "ev": "run",  "pt": 3,  "cap": 30, "s": "親自通關，或戰鬥 3 分鐘以上並擊倒精英", "if": { "man": true, "eff": true } },
     { "k": "clear", "t": "手動通關副本",   "i": "chest",  "on": true,  "ev": "run",  "pt": 2,  "cap": 20, "s": "親自擊敗終局王", "if": { "win": true, "man": true, "eff": true } },
     { "k": "week",  "t": "每週指定挑戰",   "i": "map",  "on": true,  "ev": "run",  "pt": 25, "cap": 25, "s": "親自通關指定的副本", "if": { "win": true, "man": true, "eff": true, "wkc": true } },
     { "k": "wb",    "t": "參加世界 BOSS",  "i": "wb",   "on": false, "ev": "wb",   "pt": 35, "cap": 35, "if": { "weekly": true } },
@@ -17593,7 +17593,7 @@ insert into public.game_config (k, v) values ('act', '{
   "keep": 200
 }'::jsonb) on conflict (k) do nothing;
 -- 任務與總配點 135（簽到 35、四人團本 25、手動有效出征 30、手動通關 20、每週指定挑戰 25）、階段與鑽石＝創辦人 2026-12-29 定案。
--- 工程部提案、等創辦人確認：每次配點（出征 3 × 10 場、通關 2 × 10 場、指定挑戰一次 25）、eff、wkc、gate。wb、pvp 等玩法上線才開；from 的日期跟著開服日順延。
+-- eff、wkc、gate＝P0-11L／M／N，創辦人 2026-12-29 定案；每次配點（出征 3 × 10 場、通關 2 × 10 場、指定挑戰一次 25）隨同份報告審閱通過。wb、pvp 等玩法上線才開；from 的日期跟著開服日順延。
 
 create table if not exists public.act_weeks ( -- 每一週採用的階段（第一次有人參加時從設定抄下來，之後這一週不再變）
     env   text not null check (env in ('prod', 'beta')),
@@ -17793,9 +17793,9 @@ begin
 end $$;
 
 -- 有效參與（只看伺服器記的這一場與裁過的時間；設定見上面的 eff）。r.prog 的 a＝有操作的 10 秒格數、e＝結束方式（run_settle 寫入；斷線補領的場次沒有 e）
-create or replace function public._act_eff(p_r public.runs, p_t numeric, p_c jsonb) returns boolean
+create or replace function public._act_eff(p_r public.runs, p_t numeric, p_c jsonb, p_won boolean) returns boolean
 language sql immutable set search_path = '' as $$
-    select coalesce(p_t, 0) >= coalesce((p_c -> 'eff' ->> 't')::numeric, 0)
+    select (coalesce(p_won, false) or coalesce(p_t, 0) >= coalesce((p_c -> 'eff' ->> 't')::numeric, 0)) -- 通關不看時間：打得快不該吃虧
        and p_r.elites + p_r.kings + p_r.lords >= coalesce((p_c -> 'eff' ->> 'el')::numeric, 0)
        and coalesce(case when jsonb_typeof(p_r.prog -> 'a') = 'number' then (p_r.prog ->> 'a')::numeric end, 0) * 10 >= coalesce((p_c -> 'eff' ->> 'a')::numeric, 0) * coalesce(p_t, 0)
        and coalesce(p_r.prog ->> 'e', '') <> 'retreat'
@@ -17824,23 +17824,22 @@ begin
         cf := public._act_cfg();
         if cf is null or coalesce(p_r.is_test, false) then return 0; end if;
         if won then tg := public._act_tgt(p_r.user_id, public._act_wk(), cf, case when p_new then p_r.dungeon end, case when p_new then p_r.diff end); end if;
-        return public._act(p_r.user_id, null, 'run', 'run:' || p_r.id, jsonb_build_object('win', won, 'man', not exists (select 1 from public.hunt_runs h where h.run = p_r.id), 'eff', public._act_eff(p_r, p_t, cf),
+        return public._act(p_r.user_id, null, 'run', 'run:' || p_r.id, jsonb_build_object('win', won, 'man', not exists (select 1 from public.hunt_runs h where h.run = p_r.id), 'eff', public._act_eff(p_r, p_t, cf, won),
             'wkc', coalesce(won and p_r.dungeon = tg ->> 'dg' and p_r.diff >= (tg ->> 'df')::integer, false), 'dg', p_r.dungeon, 'df', p_r.diff));
     exception when others then
         perform public._flag(p_r.user_id, 'act_err', 2, 'run:' || p_r.id, jsonb_build_object('err', left(sqlerrm, 200)));
         return 0;
     end;
 end $$;
--- 領獎門檻（設定 gate）：這一週有沒有簽到以外的參與。副本場次結算 3 天後會搬到 run_arc，兩邊都看
+-- 領獎門檻（設定 gate；P0-11N，2026-12-29 定案）：這一週至少有一項「主動參與」的任務拿到點數。簽到不算；副本類任務沒有限定手動（if.man）的也不算，日後就算開了自動狩獵能得分的任務，也不會變成門檻的捷徑
 create or replace function public._act_gate(p_w public.act_week) returns boolean
-language plpgsql stable security definer set search_path = '' as $$ -- plpgsql：run_arc 建在這個檔案的後面
-declare t0 timestamptz := p_w.wk::timestamp at time zone 'Asia/Taipei'; t1 timestamptz := (p_w.wk + 7)::timestamp at time zone 'Asia/Taipei';
-begin
-    return not coalesce((public._act_cfg() ->> 'gate')::boolean, false)
-        or exists (select 1 from jsonb_each_text(p_w.cnt) c where c.key <> 'sign' and c.value::integer > 0)
-        or exists (select 1 from public.runs r where r.user_id = p_w.user_id and r.lords > 0 and not r.is_test and r.settled_at >= t0 and r.settled_at < t1)
-        or exists (select 1 from public.run_arc r where r.user_id = p_w.user_id and r.lords > 0 and r.settled_at >= t0 and r.settled_at < t1);
-end $$;
+language sql stable security definer set search_path = '' as $$
+    select not coalesce((c.v ->> 'gate')::boolean, false)
+        or exists (select 1 from jsonb_each_text(p_w.pt) x where x.key <> 'sign' and x.value::integer > 0
+            and not exists (select 1 from jsonb_array_elements(c.v -> 'tasks') t
+                where t ->> 'k' = x.key and (t ->> 'ev' = 'sign' or (t ->> 'ev' = 'run' and (t -> 'if' -> 'man') is distinct from 'true'::jsonb))))
+      from (select public._act_cfg() v) c
+$$;
 
 -- 這一週已達成、還沒發的階段：{ t: [點數, …], n: 鑽石合計 }（沒過領獎門檻＝沒有）
 create or replace function public._act_due(p_w public.act_week) returns jsonb
@@ -17902,7 +17901,7 @@ begin
     select * into w from public.act_week a where a.user_id = p_uid and a.env = p_env and a.wk = d0;
     if found then g := public._act_gate(w); end if;
     ts := coalesce((select k.tiers from public.act_weeks k where k.env = p_env and k.wk = d0), p_cf -> 'tiers');
-    return jsonb_build_object('on', true, 'env', p_env, 'wk', d0, 'now', public._act_now(), 'end', (d0 + 7)::timestamp at time zone 'Asia/Taipei', 'pts', coalesce(w.pts, 0), 'gate', g, -- gate：false＝還沒有簽到以外的參與，階段獎勵先不能領
+    return jsonb_build_object('on', true, 'env', p_env, 'wk', d0, 'now', public._act_now(), 'end', (d0 + 7)::timestamp at time zone 'Asia/Taipei', 'pts', coalesce(w.pts, 0), 'gate', g, -- gate：false＝還沒有主動參與的任務得分，階段獎勵先不能領
         'tiers', (select jsonb_agg(jsonb_build_array(e -> 0, e -> 1, case when coalesce(w.got || w.aut, '[]'::jsonb) @> jsonb_build_array(e -> 0) then 2 when coalesce(w.pts, 0) >= (e ->> 0)::integer then 1 else 0 end) order by (e ->> 0)::integer) from jsonb_array_elements(ts) e),
         'tasks', (select coalesce(jsonb_agg(jsonb_build_object('k', e ->> 'k', 't', e ->> 't', 'i', e ->> 'i', 'pt', e -> 'pt', 'cap', e -> 'cap', 'need', coalesce(e -> 'need', '1'::jsonb), 's', e ->> 's', 'tgt', case when e -> 'if' ? 'wkc' then public._act_tgt(p_uid, d0, p_cf) end,
                 'n', coalesce(w.cnt -> (e ->> 'k'), '0'::jsonb), 'p', coalesce(w.pt -> (e ->> 'k'), '0'::jsonb)) order by o), '[]'::jsonb)
@@ -18055,7 +18054,7 @@ begin
 end $$;
 
 revoke execute on function public._act_now(), public._act_wk(timestamptz), public._act_bad(jsonb), public._act_cfg(), public._act_cfg_trg(), public._act_open(jsonb, text, text, date), public._act_if(jsonb, jsonb),
-    public._act_row(uuid, text, date, jsonb), public._act(uuid, text, text, text, jsonb, integer), public._act_due(public.act_week), public._act_eff(public.runs, numeric, jsonb), public._act_tgt(uuid, date, jsonb, text, integer), public._act_run(public.runs, numeric, boolean, boolean), public._act_gate(public.act_week), public._act_close(public.act_week), public._act_hold(text), public._act_tick(integer),
+    public._act_row(uuid, text, date, jsonb), public._act(uuid, text, text, text, jsonb, integer), public._act_due(public.act_week), public._act_eff(public.runs, numeric, jsonb, boolean), public._act_tgt(uuid, date, jsonb, text, integer), public._act_run(public.runs, numeric, boolean, boolean), public._act_gate(public.act_week), public._act_close(public.act_week), public._act_hold(text), public._act_tick(integer),
     public._act_view(uuid, text, jsonb), public._act_raid_trg(), public._act_wb_trg(), public.act_sync(), public.act_claim(integer), public.gm_act(text, integer), public.gm_act_user(uuid, text) from public, anon, authenticated;
 grant execute on function public.act_sync(), public.act_claim(integer), public.gm_act(text, integer), public.gm_act_user(uuid, text) to authenticated;
 do $$

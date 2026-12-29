@@ -41,7 +41,7 @@ ok(r.tasks[0].pt === 5 && r.sg === 5 && r.tasks.every((t) => t.s || t.tgt), '簽
     const no = async (o, m) => { const N = await mk(), z = await run(N, o); ok(z.z && z.z.ok && F(await wk(N)) === '0,0,0' , '不計點：' + m, [z.z && z.z.reason, (await wk(N)).pt]) }
     await no({ win: false, sec: 179 }, '不到 3 分鐘就倒下'); await no({ win: false, end: 'retreat' }, '中途撤退'); await no({ win: false, el: 0, king: 0 }, '沒有擊倒任何精英或王'); await no({ a: 11 }, '操作時間不到三成（通關也不算）'); await no({ a: 0 }, '整場沒有操作'); await no({ a: null }, '沒有回報操作（舊版用戶端）'); await no({ auto: true }, '自動狩獵通關'); await no({ auto: true, a: 40 }, '自動狩獵時回報操作')
     const y = async (o, m, w) => { const N = await mk(), z = await run(N, o); ok(z.z && z.z.ok && F(await wk(N)) === w, m, [z.z || z.st, (await wk(N)).pt]) }
-    await y({ win: false }, '認真打到倒下（3 分鐘以上、擊倒精英）：出征照算', '3,0,0'); await y({ win: false, sec: 180, a: 6 }, '剛好 3 分鐘：算', '3,0,0'); await y({ a: 12 }, '操作時間剛好三成以上：算', '3,2,25')
+    await y({ win: false }, '認真打到倒下（3 分鐘以上、擊倒精英）：出征照算', '3,0,0'); await y({ win: false, sec: 180, a: 6 }, '剛好 3 分鐘：算', '3,0,0'); await y({ sec: 150, a: 5 }, 'P0-11L 不到 3 分鐘就通關：豁免時間，出征、通關、指定挑戰都算', '3,2,25'); await no({ sec: 150, a: 4 }, 'P0-11L 快速通關但操作不到三成'); await no({ sec: 150, auto: true, a: 15 }, 'P0-11L 自動狩獵快速通關'); await no({ sec: 170, win: false, a: 17 }, 'P0-11L 沒通關、不到 3 分鐘：不豁免'); await y({ a: 12 }, '操作時間剛好三成以上：算', '3,2,25')
     await y({ how: 'claim', prog: { g: 1, t: 390, k: 9, a: 30 } }, '通關後斷線、之後補領：照戰鬥中回報的進度計點', '3,2,25'); await y({ how: 'claim', prog: { g: 1, t: 390, k: 9 } }, '斷線補領但沒有操作紀錄：不算', '0,0,0')
     const V = await mk(), z = await run(V, { sec: 390 }); await db.query(`update public.runs set started_at = now() - interval '60 seconds', settled_at = null where id = $1`, [z.st.run]); ok((await wk(V)).pts === 30, '（基準）'); const c0 = (await wk(V)).pts; await call(V, 'run_settle', { ...z.a, p_rev: (await sv(V)).rev, p_t: 390 }); ok((await wk(V)).pts === c0, '同一場重複結算：不重複計點，灌水的時間也沒用')
     const X = await mk(), s = await call(X, 'run_start', { p_dungeon: 'goblin', p_diff: 0, p_cls: 'knight' }); await db.query(`update public.runs set started_at = now() - interval '100 seconds', elites = 1 where id = $1`, [s.run]); await call(X, 'run_settle', { p_run: s.run, p_rev: (await sv(X)).rev, p_t: 400, p_gold: 1, p_kills: 5, p_won: false, p_hp50: false, p_king: false, p_first: false, p_end: 'dead', p_sg: { v: 1, a: 40 } }); ok((await wk(X)).pts === 0, '虛報戰鬥時間：以伺服器經過的時間為準', await wk(X))
@@ -69,19 +69,24 @@ ok(r.tasks[0].pt === 5 && r.sg === 5 && r.tasks.every((t) => t.s || t.tgt), '簽
 }
 // ── 5. 領獎門檻：只登入不玩的帳號領不到
 {
-    const S = await mk(), P = await mk(), H = await mk(), days = ['2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12']
-    for (const d of days) { await clock(d + ' 12:00+08'); for (const u of [S, P, H]) await call(u, 'act_sync') }
+    const S = await mk(), P = await mk(), H = await mk(), Q = await mk(), days = ['2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12']
+    for (const d of days) { await clock(d + ' 12:00+08'); for (const u of [S, P, H, Q]) await call(u, 'act_sync') }
+    await run(Q, { win: false })
     r = await call(S, 'act_sync'); ok(r.pts === 25 && r.gate === false && r.tiers[0][2] === 0 | r.gate === false, '只簽到 5 天：25 點，但門檻沒過', [r.pts, r.gate, r.tiers]); let z = await call(S, 'act_claim', { p_rev: (await sv(S)).rev }); ok(z.ok && z.n === 0 && !(await sv(S)).data.dia, '門檻沒過：領不到（直接呼叫也一樣）', [z.ok, z.n, z.reason, (await sv(S)).data.dia])
     await run(P, { win: false }); z = await call(P, 'act_claim', { p_rev: (await sv(P)).rev }); ok(z.n === 200 && (await call(P, 'act_sync')).gate === true, '打過一場有效出征（沒通關也行）：可以領', z.n)
-    await run(H, { auto: true }); await db.query(`update public.runs set settled_at = timestamptz '2027-02-10 12:00+08' where user_id = $1`, [H]); ok((await call(H, 'act_sync')).gate === true, '自動狩獵通關一場也算參與')
-    await db.query(`insert into public.run_arc (id, user_id, started_at, settled_at, dungeon, diff, lords) select id, user_id, started_at, settled_at, dungeon, diff, lords from public.runs where user_id = $1`, [H]); await db.query('delete from public.runs where user_id = $1', [H]); ok((await call(H, 'act_sync')).gate === true, '場次搬進封存表之後仍然認得')
-    await clock('2027-02-15 00:10+08'); await db.query('select public._act_tick()'); const c = async (u) => (await one(`select count(*)::int c from public.mails where user_id = $1 and title = '上週活躍獎勵補發'`, [u])).c; ok(await c(S) === 0 && await c(P) === 0 && await c(H) === 1, '週末補發：沒過門檻的不發、領過的不重複、有參與沒領的補發', [await c(S), await c(P), await c(H)])
+    await run(H, { auto: true }); await db.query(`update public.runs set settled_at = timestamptz '2027-02-10 12:00+08' where user_id = $1`, [H]); z = await call(H, 'act_claim', { p_rev: (await sv(H)).rev }); ok((await call(H, 'act_sync')).gate === false && !z.n && (await wk(H, '2027-02-08')).pts === 25, 'P0-11N 簽到 5 天＋自動狩獵通關：25 點，但不能領', [z.n, await wk(H, '2027-02-08')])
+    { // 門檻看的是「主動參與的任務有沒有拿到點數」：沒得分的事件、沒有限定手動的副本任務都不算
+        const G = async (pt, m, w) => { const q = await one(`select public._act_gate(jsonb_populate_record(null::public.act_week, $1)) g`, [JSON.stringify({ user_id: H, env: 'prod', wk: '2027-02-08', pts: 25, pt, cnt: { sortie: 1, sign: 5 } })]); ok(q.g === w, 'P0-11N 門檻：' + m, q) }
+        await G({ sign: 25 }, '只有簽到得分（其他任務有次數但沒得分）', false); await G({ sign: 25, raid4: 25 }, '四人團本', true); await G({ week: 25 }, '指定挑戰', true); await G({ clear: 2 }, '手動通關', true); await G({ sortie: 0 }, '0 點', false)
+        const T = (await one(`select v -> 'tasks' t from public.game_config where k = 'act'`)).t; await cfg({ tasks: [...T, { k: 'auto', t: '任何通關', i: 'chest', on: true, ev: 'run', pt: 5, cap: 5, if: { win: true } }] }); await G({ sign: 25, auto: 5 }, '日後若開了自動狩獵也能得分的副本任務：不當門檻', false); await cfg({ tasks: T })
+    }
+    await clock('2027-02-15 00:10+08'); await db.query('select public._act_tick()'); const c = async (u) => (await one(`select count(*)::int c from public.mails where user_id = $1 and title = '上週活躍獎勵補發'`, [u])).c; ok(await c(S) === 0 && await c(P) === 0 && await c(H) === 0 && await c(Q) === 1, '週末補發：沒過門檻的（只簽到、只自動狩獵）不發、領過的不重複、有參與沒領的補發', [await c(S), await c(P), await c(H)])
     ok((await one(`select count(*)::int c from public.act_week where closed_at is null and wk < '2027-02-15'`)).c === 0, '沒過門檻的那一週一樣關帳，不會一直重算')
 }
 // ── 6. 設定檢查、GM、權限、沒有計點錯誤
 const bad = async (p, m) => { let e = ''; try { await cfg(p) } catch (x) { e = x.message } ok(/活躍度設定不正確/.test(e), '設定檢查擋下：' + m, e) }
 await bad({ eff: { t: 180 } }, 'eff 少欄位'); await bad({ eff: { t: 180, el: 1, a: 3 } }, '操作比例大於 1'); await bad({ wkc: { rot: [] } }, '沒有輪替副本'); await bad({ gate: 'yes' }, 'gate 不是布林')
 { const G = await mk('gm'); r = await call(G, 'gm_act', { p_env: 'prod', p_weeks: 10 }); ok(r.eff && r.eff.t === 180 && r.gate === true && r.tgt === 'castle' && !r.bad, 'GM 看得到有效參與的規則、門檻與本週指定副本', [r.eff, r.gate, r.tgt, r.bad]) }
-for (const f of ['_act_eff(public.runs,numeric,jsonb)', '_act_run(public.runs,numeric,boolean,boolean)', '_act_tgt(uuid,date,jsonb,text,integer)', '_act_gate(public.act_week)']) ok(!(await one(`select has_function_privilege('authenticated', 'public.${f}', 'execute') h`)).h, '玩家不能直接呼叫 ' + f.split('(')[0])
+for (const f of ['_act_eff(public.runs,numeric,jsonb,boolean)', '_act_run(public.runs,numeric,boolean,boolean)', '_act_tgt(uuid,date,jsonb,text,integer)', '_act_gate(public.act_week)']) ok(!(await one(`select has_function_privilege('authenticated', 'public.${f}', 'execute') h`)).h, '玩家不能直接呼叫 ' + f.split('(')[0])
 ok((await one(`select count(*)::int c from public.asset_flags where kind = 'act_err'`)).c === 0, '整個過程沒有計點錯誤', await rows(`select detail from public.asset_flags where kind = 'act_err' limit 3`))
 console.log(fails ? `失敗 ${fails}／${n}` : `全部通過 ${n}`); process.exit(fails ? 1 : 0)
