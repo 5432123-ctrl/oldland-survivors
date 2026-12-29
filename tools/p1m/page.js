@@ -15,7 +15,8 @@
         green4: { atk: 15, hp: 80, def: 6, spd: 5, regen: 0.1, crit: 3, magnet: 10 },
         blue5: { atk: 30, crit: 8, hp: 122, def: 12, regen: 0.18, spd: 9, dmg: 10, critd: 15, magnet: 20 },
         purple7: { atk: 54, boss: 20, hp: 171, def: 15.6, regen: 0.25, spd: 11, dash: 10, fury: 27, crit: 3, dmg: 14, cdr: 4, magnet: 20 },
-        red10: { atk: 104, area: 10, hp: 241, def: 20.4, regen: 0.3, spd: 11, dash: 10, crit: 3, dmg: 14, fury: 12, cdr: 4, boss: 8, magnet: 20 }
+        red10: { atk: 104, area: 10, hp: 241, def: 20.4, regen: 0.3, spd: 11, dash: 10, crit: 3, dmg: 14, fury: 12, cdr: 4, boss: 8, magnet: 20 },
+        red10x: { atk: 130, area: 10, hp: 301, def: 25.5, regen: 0.4, spd: 11, dash: 10, crit: 5, dmg: 18, fury: 15, cdr: 5, boss: 12, magnet: 20 }
     }
     const act = (e) => e.act && typeof e.act === 'object' && e.lord ? e.act : e.cast || (e.fk && e.fk.act) || (e.fg && e.fg.act) || (e.mb && e.mb.act) || null // 王目前的動作物件
     const inside = (t, x, y) => { const dx = x - t.x, dy = y - t.y
@@ -114,7 +115,7 @@
         } finally { performance.now = now0; H.tick = tick0; H.move = move0; save.cls = cls0; Object.assign(HN, { on: false, ai: false, run: null }) }
         const T = G.stat || {}, used = G.pot ? { ...G.pot.used } : {}
         const f = (S) => { const at = Math.max(0.01, S.t - S.stun), r = (v, n = 2) => +v.toFixed(n); return { t: r(S.t, 1), cpm: r(S.casts / at * 60, 1), tgm: r(S.tg / at * 60, 1), spd: r(S.dist / at, 0), nearP: r(S.near / Math.max(0.01, S.t) * 100, 0), windP: r(S.wind / at * 100, 0), recP: r(S.rec / at * 100, 0), idleP: r(S.idle / at * 100, 0), rolls: S.rolls, hits: S.hits, dmgP: r(S.dmg / p.maxHp * 100, 0), pots: S.pots, thr: S.thr, walk: S.walk, life: r(S.nT / (S.thr || 1)), need: r(S.tgT / (S.thr || 1)), kinds: S.kinds } }
-        const row = { ...o, st: st0, won: !!G.won, gold: Math.round(G.gold || 0) + (G.won ? G.df.clear | 0 : 0), kills: G.kills, gcls: G.cls, jl: G.jobLv0, nn: Object.keys(G.jn || {}).length, dps: Math.round((G.dmgB || 0)), dead: !!p.dead, at: Math.round(G.t), finAt: Math.round(finAt), finHp: +finHp.toFixed(2), rolls, minHp: +minHp.toFixed(2), used, maxHp: Math.round(p.maxHp), spd: Math.round(G.st.speed), lvl: p.lvl, chkN: CK.n, chkB: CK.B, byK: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['K' + k] | 0), byL: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['L' + k] | 0), by: Object.fromEntries(Object.entries(BY).map(([k, y]) => [k, { t: +y.t.toFixed(1), n: y.casts, w: +y.wind.toFixed(1), r: +y.rec.toFixed(1), i: +y.idle.toFixed(1), d: Math.round(y.dist), m: +y.mvT.toFixed(1), spd: y.spd }])), mob: f(M.mob), mid: f(M.mid), fin: f(M.fin) }
+        const row = { ...o, gr: ((window.OL_LOOT.CFG.dg[G.dg.id].gr || [])[df]) ?? 1, st: st0, won: !!G.won, gold: Math.round(G.gold || 0) + (G.won ? G.df.clear | 0 : 0), kills: G.kills, gcls: G.cls, jl: G.jobLv0, nn: Object.keys(G.jn || {}).length, dps: Math.round((G.dmgB || 0)), dead: !!p.dead, at: Math.round(G.t), finAt: Math.round(finAt), finHp: +finHp.toFixed(2), rolls, minHp: +minHp.toFixed(2), used, maxHp: Math.round(p.maxHp), spd: Math.round(G.st.speed), lvl: p.lvl, chkN: CK.n, chkB: CK.B, byK: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['K' + k] | 0), byL: ['slam', 'touch', 'shot', 'env', 'dot'].map((k) => T['L' + k] | 0), by: Object.fromEntries(Object.entries(BY).map(([k, y]) => [k, { t: +y.t.toFixed(1), n: y.casts, w: +y.wind.toFixed(1), r: +y.rec.toFixed(1), i: +y.idle.toFixed(1), d: Math.round(y.dist), m: +y.mvT.toFixed(1), spd: y.spd }])), mob: f(M.mob), mid: f(M.mid), fin: f(M.fin) }
         G.pot = null; G.over = true; g.setState('over'); g.enterTown(true); try { localStorage.removeItem(g.CK_KEY()) } catch (_) { }
         await sleep(150); return row
     }

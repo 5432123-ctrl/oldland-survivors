@@ -54,8 +54,9 @@ try {
                     for (const s of [7, 21]) { A = __p1(${tier}, false, sec, 0, s); B = __p1(${tier}, true, sec, 0, s); n0 += A.n; n1 += B.n; same.push(__same(A, B)); for (const [X, Y] of [[A, LA], [B, LB]]) for (const k in X.life) Y[k] = Math.min(Y[k] ?? 99, X.life[k][0]) }
                     const cut = Object.keys(LB).filter((k) => k in LA && LB[k] < LA[k] - 0.05).map((k) => [k, LA[k], LB[k]]) // 同一招從開始到出手的最短時間
                     const H = __p1(${tier}, true, sec, 1, 21), hs = __same(B, H); const G = g.Gx; G.raid = G.raid || null; const r0 = G.run; G.run = { ...r0, raid: true }; let rb = 'x'; const E = G.enemies.slice(); g.spawnBoss(${tier}); rb = G.boss.bk; const rs = G.boss.spd; G.run = r0; G.boss = null; G.enemies.length = 0; g.setState('hold')
-                    return { sx: B.spd / A.spd, hp: B.hp === A.hp, dmg: B.dmg === A.dmg, n0, n1, same, cut, hs, bk: B.bk, rb, rs: rs / A.spd, chk: B.chk } })()`), nm = `${id} ${NM[df]} ${r.bk}`
-                ok(r.bk && Math.abs(r.sx - X[df]) < 1e-6 && r.hp && r.dmg, `${nm}：移速 ×${r.sx.toFixed(2)}，血量與傷害不變`)
+                    return { sx: B.spd / A.spd, hp: B.hp === A.hp, dmg: B.dmg / A.dmg, n0, n1, same, cut, hs, bk: B.bk, rb, rs: rs / A.spd, chk: B.chk } })()`), nm = `${id} ${NM[df]} ${r.bk}`
+                const dK = df === 2 ? { goblin: 1.4, crypt: 1.9 }[id] || 1 : 1 // P1-04F 裁定值
+                ok(r.bk && Math.abs(r.sx - X[df]) < 1e-6 && r.hp && Math.abs(r.dmg - dK) < 1e-6, `${nm}：移速 ×${r.sx.toFixed(2)}，傷害 ×${r.dmg.toFixed(2)}，血量不變`)
                 if (!df) ok(r.same.every((v) => v < 0), `${nm}：逐幀與修改前相同`)
                 else ok(r.n1 / r.n0 >= (df === 1 ? 1.08 : 1.15), `${nm}：同樣時間施招 ${r.n0} → ${r.n1}（×${(r.n1 / r.n0).toFixed(2)}）`)
                 const cut = r.cut; ok(!cut.length, `${nm}：每一招從開始到出手的反應時間沒有變短${cut.length ? ' ' + JSON.stringify(cut) : ''}`)
