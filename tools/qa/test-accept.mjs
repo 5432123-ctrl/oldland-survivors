@@ -20,5 +20,11 @@ for (const [nm, u] of Object.entries(U)) {
 const f = await q(`select kind, sev, count(*)::int n, min(detail::text) d from public._asset_check() group by 1, 2`); ok(f.every((x) => ['job_fast', 'gear_count', 'lucky'].includes(x.kind)), '資產檢查只有預期的註記（JOB 太快、紫紅裝件數）', f); console.log(f.map((x) => x.kind + ':' + x.n).join(' '))
 let e = ''; try { await db.exec(S) } catch (x) { e = x.message } await db.exec('rollback').catch(() => { }); ok(/已經配置過/.test(e), '不能重複套', e)
 const u = U['驗收交易乙'], [s] = await q('select rev from public.saves where user_id = $1', [u]); const r = await call(u, 'nbpack_claim', { p_stage: 5, p_pick: null, p_rev: s.rev }); ok(r.ok, '交易帳號可以領新手禮包測綁定', { ...r, data: 0 })
+{ // 核對報表：花掉金幣與強化石之後差額仍是 0；直接改存檔少了金幣要看得出來
+    const fs = await import('node:fs'), R = fs.readFileSync(new URL('./report.sql', import.meta.url), 'utf8'), bal = (x) => Object.values(x['資產差額（要全 0）']).every((v) => +v === 0); let rep = await q(R)
+    ok(rep.length === ACCOUNTS.length && rep.every(bal), '核對報表：全部差額 0（交易乙已領 10 顆強化石）', rep.filter((x) => !bal(x)))
+    const v = U['驗收初期藍裝'], [z] = await q('select data, rev from public.saves where user_id = $1', [v]), g = z.data.bag.find((o) => o && o.e != null && /_sword|_staff|_body/.test(o.k)), en = await call(v, 'enhance_item', { p_uid: g.u, p_rev: z.rev })
+    rep = await q(R); const me = rep.find((x) => x['帳號'] === '驗收初期藍裝'); ok(+me['現在持有']['金幣'] < 500000 && bal(me), '強化一次之後差額仍是 0，來源有列出', [en.reason || en.code, me])
+}
 await db.query(`insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"') on conflict (k) do update set v = excluded.v`); e = ''; try { await db.exec(S) } catch (x) { e = x.message } ok(/公開測試服/.test(e), '公開服資料庫會停下', e)
 console.log(bad ? `失敗 ${bad}` : '全部通過'); process.exit(bad ? 1 : 0)

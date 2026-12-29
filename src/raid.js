@@ -136,7 +136,7 @@ window.OLRaid = function (E) {
         if (!E.acct()) { R.msg = WHY.offline; render(); return null }
         R.busy = true; if (!quiet) R.msg = ''
         let r = null
-        try { r = await E.rpc(fn, args || {}); take(r) }
+        try { r = await E.rpc(fn, args || {}, { live: !!room() }); take(r) } // live：在隊伍裡時，輪詢就是「我還在」，網路慢也不能被當成背景查詢略過
         catch (e) { if (E.noFn(e)) { R.off = true; R.on = false; R.known = true; R.msg = WHY.old } else if (!quiet) R.msg = WHY.net }
         R.busy = false; R.pollT = 0; render(); chip()
         return r

@@ -46,6 +46,11 @@ ok(F.cls('char_view') === 'play' && F.cls('restart_state') === 'play', '其他�
     ok(f.saveGap() >= 8000, '等級 2：定期存檔間隔拉長')
     C.t += 181000; ok(f.level() === 0, '伺服器等級 3 分鐘沒更新就失效（回到 0）')
 }
+{ // 人在討伐隊裡的 raid_state 是「我還在」：繁忙時也要準時送（2026-12-29：以前會被略過，滿 25 秒被移出隊伍、按鈕卡住）
+    for (const r of [0, 0.3, 0.5, 0.99]) { const { f } = mk(r); f.server(2); ok(f.plan('raid_state', true) >= 0 && f.plan('raid_state', true) <= 1500, `在隊伍裡：等級 2 也照常送（亂數 ${r}）`); f.calm(30000); ok(f.plan('raid_state', true) <= 1500, `在隊伍裡：不受錯峰影響（亂數 ${r}）`) }
+    const { f } = mk(0.5); f.server(2); ok(f.plan('raid_state') === -1, '不在隊伍裡：仍是背景查詢')
+    let rel; const p = f.run('raid_state', (t) => { ok(t === 0, '在隊伍裡：不套用背景查詢的逾時'); return new Promise((r) => { rel = r }) }, true); await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0)); ok(f.S.bgIn === 0, '在隊伍裡：不佔背景查詢名額'); rel(1); await p
+}
 { // 本機觀察：連續失敗 → 放慢；30 秒沒有新的失敗逐步恢復
     const { f, C } = mk()
     for (let i = 0; i < 3; i++) { try { await f.run('char_view', async () => { const e = new Error('x'); e.status = 503; throw e }) } catch (_) { } }

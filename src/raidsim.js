@@ -182,7 +182,7 @@ function create(H) {
         const al = alive()
         const busy = () => B.slots.some((s) => { const o = pos(s); return o.on && o.pick }) // 還有人在選卡
         if (S.ph === 0) { // 集結＋開場選卡：全員選完就提早開戰（至少等到原本的集結時間前 3 秒）
-            if (S.T0 - S.t > 3 && S.t >= S.Tb - 3 && !busy()) S.T0 = S.t + 3
+            if (S.T0 - S.t > 3 && S.t >= S.Tb - 3 && !busy() && !(B.wait && B.wait())) S.T0 = S.t + 3 // B.wait：伺服器主持時還有隊員在載入就不提早開戰（最晚仍是 T0）
             if (S.t >= S.T0) { S.pz = clamp(S.t - (S.z0 || 0), 0, D.pzCap); S.ph = 1; S.a = { k: 'roar', t: 0, dur: 2.2, s0: 1, s1: 1 }; ev('ph', 1); S.cd.mech = 6 }
             return
         }

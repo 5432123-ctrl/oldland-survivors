@@ -19,7 +19,7 @@ async function withPage(i, url, f) {
     try { const c = await connect(port); await c.send('Page.enable'); await c.send('Page.navigate', { url }); if (!(await until(c, 'window.OLAccount && window.__game && window.OL_CONFIG'))) throw new Error('頁面沒有載入'); return await f(c) }
     finally { try { const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(), w = new WebSocket(v.webSocketDebuggerUrl); await new Promise((r) => { w.onopen = r }); w.send('{"id":1,"method":"Browser.close"}') } catch (_) { p.kill() } await sleep(1500) } // 正常關閉，登入狀態才會寫進資料夾
 }
-const town = async (c) => { await until(c, 'window.OLAccount.user && window.__game.ACCT.ready'); return until(c, `window.__game.gstate === 'town' || (window.__game.gstate === 'menu' && (window.__game.lgEnter(), false))`) }
+const town = async (c) => { await until(c, 'window.OLAccount.user && window.OLAccount.client && window.__game.ACCT.ready'); return until(c, `window.__game.gstate === 'town' || (window.__game.gstate === 'menu' && (window.__game.lgEnter(), false))`) }
 if (mode === 'create') for (const [i, [nm]] of ACCOUNTS.entries()) {
     const only = A.slice(); if (only.length && !only.includes(nm)) continue
     try { console.log(nm, await withPage(i, URLS.int, async (c) => {
@@ -35,7 +35,7 @@ if (mode === 'check') { const st = A.shift(), Q = [...ACCOUNTS.entries()].filter
     try { console.log(nm, JSON.stringify(await withPage(i, URLS[st], async (c) => {
         const errs = []; await c.send('Runtime.enable'); c.on('Runtime.exceptionThrown', (e) => errs.push((e.exceptionDetails.exception || {}).description || e.exceptionDetails.text))
         if (!(await town(c))) return { err: '沒有進村', s: await evaluate(c, 'window.__game.gstate') }
-        await sleep(4000); const o = await evaluate(c, `(() => { const g = window.__game, s = g.save, r = s.job[s.cls] || {}; return { n: g.ACCT.name, role: g.ACCT.role, cls: s.cls, lv: r.lv, sk: r.load, nodes: Object.keys(r.n || {}).length, eq: Object.values(s.eq).filter(Boolean).map((x) => x.k + '+' + (x.e || 0)).join(' '), bag: s.bag.filter(Boolean).length, gold: s.gold, dia: s.dia, trade: g.TRADE && g.TRADE.T.on, ver: (document.documentElement.innerHTML.match(/v=(\\d+)/) || [])[1] } })()`)
+        await until(c, 'window.__game.TRADE.T.on !== null', 6000); const o = await evaluate(c, `(() => { const g = window.__game, s = g.save, r = s.job[s.cls] || {}; return { n: g.ACCT.name, role: g.ACCT.role, cls: s.cls, lv: r.lv, sk: r.load, nodes: Object.keys(r.n || {}).length, eq: Object.values(s.eq).filter(Boolean).map((x) => x.k + '+' + (x.e || 0)).join(' '), bag: s.bag.filter(Boolean).length, gold: s.gold, dia: s.dia, trade: g.TRADE && g.TRADE.T.on, firsts: [...(g.ACCT.firsts || [])].map((x) => x.replace(/@.*/, '')).reduce((a, k) => (a[k] = (a[k] || 0) + 1, a), {}), ver: (document.documentElement.innerHTML.match(/v=(\\d+)/) || [])[1] } })()`)
         if (process.env.SHOT) { fs.mkdirSync(process.env.SHOT, { recursive: true }); await evaluate(c, `(() => { for (const id of ['#ann', '#info', '#dyeTip']) { const e = document.querySelector(id); if (e) e.classList.add('hidden') } return 1 })()`); const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 }); fs.writeFileSync(path.join(process.env.SHOT, `${st}-${String(i + 1).padStart(2, '0')}.jpg`), Buffer.from(r.data, 'base64')) }
         await until(c, '!window.__game.ACCT.dirty && !window.__game.ACCT.busy', 8000); return { ...o, errs: errs.slice(0, 2) }
     }))) } catch (e) { console.log(nm, '✗', e.message.slice(0, 200)) } } })) }
