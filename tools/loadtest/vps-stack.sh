@@ -17,7 +17,7 @@ D=$(pwd); B=olt-lt; CU=olt-caddy; WD=olt-watch
 case "${1:-}" in
 up)
 	SRC=${2:-}
-	docker rm -f $B >/dev/null 2>&1 || true
+	docker rm -f -v $B >/dev/null 2>&1 || true
 	sed -e 's/^listener 9011 .*/listener 19011 127.0.0.1/' -e '/^listener 9013 /,/^plugin_opt_tag pub/d' -e '/^listener 1883 /,$d' \
 		-e 's#/etc/mosquitto/#/t/#' -e 's#/usr/lib/oldland/oldland-limit.so#/t/oldland-limit.so#' \
 		-e 's/^plugin_opt_tag \(.*\)$/plugin_opt_tag lt\nplugin_opt_log_interval 10/' oldland.conf > lt.conf
@@ -76,7 +76,7 @@ EOF
 	;;
 down)
 	systemctl stop $WD $CU 2>/dev/null || true
-	docker rm -f $B >/dev/null 2>&1 || true
+	docker rm -f -v $B >/dev/null 2>&1 || true
 	ufw status numbered | grep oldland-loadtest | sed -E 's/^\[ *([0-9]+)\].*/\1/' | sort -rn | while read n; do yes | ufw delete "$n" >/dev/null; done
 	rm -rf caddy-data oldland-limit.so lt.conf Caddyfile.lt
 	echo down; ufw status | grep -c 18443 || true

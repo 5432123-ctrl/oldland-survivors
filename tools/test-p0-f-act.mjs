@@ -25,6 +25,9 @@ const task = (k, p) => db.query(`update public.game_config set v = jsonb_set(v, 
 const wk = async (u, w, env = 'prod') => one('select * from public.act_week where user_id = $1 and env = $3 and wk = $2::date', [u, w, env])
 const claim = async (u, cl, rev) => call(u, 'act_claim', { p_rev: rev ?? (await sv(u)).rev }, cl)
 
+// 計點引擎的測試用一組涵蓋各種規則的任務（不同副本、自動也算、強化、招魂…），和正式的任務清單分開；正式的 135 點清單與有效參與在 test-p0-v-act.mjs
+await cfg({ gate: false, tasks: [{"k":"sign","t":"進入村莊簽到","i":"sign","on":true,"ev":"sign","pt":5,"cap":35},{"k":"raid4","t":"四人團本通關","i":"raid","on":true,"ev":"raid","pt":25,"cap":25,"if":{"win":true,"part":true,"n":4}},{"k":"clear","t":"手動通關任一副本","i":"run","on":false,"ev":"run","pt":2,"cap":20,"if":{"win":true,"man":true}},{"k":"hard","t":"手動通關困難以上副本","i":"hard","on":false,"ev":"run","pt":3,"cap":15,"if":{"win":true,"man":true,"df":1}},{"k":"three","t":"手動通關不同的副本","i":"map","on":false,"ev":"run","pt":10,"cap":10,"need":3,"uniq":"dg","if":{"win":true,"man":true}},{"k":"raid1","t":"參加團本（不論勝負）","i":"raid","on":false,"ev":"raid","pt":10,"cap":10,"if":{"part":true}},{"k":"enh","t":"強化裝備","i":"enh","on":false,"ev":"enh","pt":10,"cap":10,"need":10},{"k":"soul","t":"招魂或融合魂魄","i":"soul","on":false,"ev":"soul","pt":10,"cap":10,"need":5},{"k":"run30","t":"通關副本（自動也算）","i":"run","on":false,"ev":"run","pt":10,"cap":10,"need":30,"if":{"win":true}},{"k":"wb","t":"參加世界 BOSS","i":"wb","on":false,"ev":"wb","pt":35,"cap":35,"if":{"weekly":true}},{"k":"pvp","t":"參加競技場","i":"pvp","on":false,"ev":"pvp","pt":25,"cap":25}] })
+
 // ── 1. 預設關閉、設定檢查
 await clock('2027-01-04 09:00+08')
 const A = await mk(), T = await mk('tester'), G = await mk('gm')

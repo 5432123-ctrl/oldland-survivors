@@ -20,13 +20,26 @@ const diff = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filt
 await sh(`docker exec olt-db psql -U postgres -X -q -c "alter system set jit = off" -c "select pg_reload_conf()"`) // Supabase 的設定；開著 JIT 時竄改存檔要 10 秒（2026-12-29 實測）
 console.log('程式版本', execSync('git log -1 --format=%h', { cwd: root }).toString().trim())
 
+const NU = +(await must('real', 'select count(*) from public.saves')) // 這份備份裡有幾個帳號
 const PART = process.argv[2] || 'all' // up＝升級與比對；play＝真實存檔；reset＝重置與回復（後兩段要先跑過 up）
 if (PART !== 'play' && PART !== 'reset') {
 // ── 一、升級
 await copy('real', 'up'); await must('up', HASH); const h0 = await hashes('up')
 for (const f of ['supabase/schema.sql', 'supabase/schema.sql', 'supabase/loot.sql']) { const r = await file('up', f); ok(!r.err, `升級：套用 ${f}（${r.s} 秒）`, r.err) }
-const h1 = await hashes('up'), d1 = diff(h0, h1); ok(!d1.filter((t) => !['game_config', 'config_log'].includes(t)).length, `升級不動玩家資料：${Object.keys(h0).length} 張表逐列雜湊相同（設定表除外）`, d1)
-for (const x of ['a', 'b', 'c', 'd', 'e']) for (let i = 1; i < 3; i++) { const r = await file('up', `supabase/launch/cfg-${x}.sql`); ok(!r.err, `套用 cfg-${x}.sql 第 ${i} 次`, r.err) }
+const h1 = await hashes('up'), d1 = diff(h0, h1), known = ['game_config', 'config_log', 'saves', 'save_backups', 'asset_log', 'rank_board', 'rank_meta', 'rank_rec']
+ok(!d1.filter((t) => !known.includes(t)).length, `升級不動其他資料：${Object.keys(h0).length} 張表逐列雜湊，有變動的 ${d1.join('、')}`, d1)
+// 舊資料的一次性轉換（schema.sql 裡「可重複執行」的那幾段）：每一筆變動都要說得出原因。升級前的內容從另一個資料庫（real）倒出來比對
+if (d1.includes('saves') || d1.includes('asset_log')) { const pull = `select user_id::text || '~' || md5((data - 'gold' - 'meta')::text) || '~' || coalesce(data ->> 'gold', '0') || '~' || %s || '~' || rev from public.saves order by 1`
+    const a = Object.fromEntries((await must('real', pull.replace('%s', `(select coalesce(sum(20 * l * (l + 1)), 0) from (select least(greatest(case when jsonb_typeof(m.v) = 'number' then floor((m.v #>> '{}')::numeric) else 0 end, 0), 5) l from jsonb_each(case when jsonb_typeof(data -> 'meta') = 'object' then data -> 'meta' else '{}' end) m(k, v)) q)::text`))).trim().split('\n').map((l) => l.split('~')).map((l) => [l[0], l])), b = (await must('up', pull.replace('%s', "'0'"))).trim().split('\n').map((l) => l.split('~'))
+    const ch = b.filter((l) => a[l[0]].slice(1, 3).join() !== l.slice(1, 3).join() || a[l[0]][4] !== l[4]), wrong = b.filter((l) => a[l[0]][1] !== l[1] || +l[2] !== +a[l[0]][2] + +a[l[0]][3])
+    // 持有未開放品質（qmax 以上，金裝）的帳號：loot.sql 的 _qlock 會換成金幣。真的有玩家持有時一定要先人工確認
+    const lk = Object.fromEntries((await must('real', `select s.user_id::text || '~' || p.role || '~' || p.banned || '~' || count(*) from public.saves s join public.profiles p on p.id = s.user_id, public.game_config c, lateral public._inv_all(s.data) t(x) where c.k = 'loot' and (c.v -> 'items' -> (t.x ->> 'k') ->> 'q')::integer > (c.v ->> 'qmax')::integer group by s.user_id, p.role, p.banned`)).trim().split('\n').filter(Boolean).map((l) => l.split('~')).map((l) => [l[0], l.slice(1)]))
+    ok(!Object.values(lk).some((l) => l[0] === 'player' && l[1] === 'false'), `沒有一般玩家持有未開放的金裝（測試或停權帳號 ${Object.keys(lk).length} 個，會換成金幣）`, Object.values(lk))
+    ok(b.length === Object.keys(a).length && !wrong.some((l) => !lk[l[0]]), `存檔變動 ${ch.length} 份，都有原因：金裝換成金幣 ${ch.filter((l) => lk[l[0]]).length} 份、舊「王國強化」退回金幣 ${ch.filter((l) => !lk[l[0]]).length} 份（金額逐份相符）`, wrong.map((l) => l.slice(1)))
+    const cnt = async (d) => (await must(d, `select count(*) || '|' || count(*) filter (where ev <> 'legacy') || '|' || coalesce(md5(string_agg(t::text, '' order by id) filter (where ev <> 'legacy')), '') || '|' || count(distinct id) from public.asset_log t`)).trim().split('|'), x = await cnt('real'), y = await cnt('up')
+    ok(x[1] === y[1] && x[2] === y[2] && +y[0] >= +x[0], `裝備履歷只多了 ${y[0] - x[0]} 筆「舊資產基準」，原有的 ${x[1]} 筆不變`, [x, y]) }
+for (const x of ['a', 'b', 'c', 'd', 'e', 'n']) for (let i = 1; i < 3; i++) { const r = await file('up', `supabase/launch/cfg-${x}.sql`); ok(!r.err, `套用 cfg-${x}.sql 第 ${i} 次`, r.err) }
+{ const e = await file('up', 'supabase/launch/cfg-z-open.sql'); ok(/還沒有重置|不是公開測試服/.test(e.err), '重置前執行總開關會被擋下', e.err) }
 const h2 = await hashes('up'), d2 = diff(h1, h2); ok(!d2.filter((t) => !['game_config', 'config_log', 'audit_log'].includes(t)).length, '各線設定不動玩家資料', d2)
 
 // ── 二、和全新安裝比對（同一套預設權限）
@@ -59,7 +72,7 @@ if (PART !== 'up' && PART !== 'reset') {
       b := public.account_bootstrap(); perform public.seat_claim(true);
       w := public.save_put(case mode when '原樣' then b -> 'data' else (b -> 'data') || jsonb_build_object('gold', coalesce((b -> 'data' ->> 'gold')::numeric, 0) + 1000000, 'dia', 999999, 'bag', '[]'::jsonb, 'wh', '[]'::jsonb) end, (b ->> 'rev')::integer);
       perform set_config('role', 'none', true); select data into a from public.saves where user_id = u;
-      insert into rh.o values (u, mode || '：存檔結果', w ->> 'ok', extract(epoch from clock_timestamp() - t) * 1000);
+      insert into rh.o values (u, mode || '：存檔結果', case when (w ->> 'ok')::boolean then 'true' when (w ->> 'banned')::boolean then '停權' when (w ->> 'epoch')::boolean then '舊世代' else '拒絕 ' || left((w - 'data')::text, 80) end, extract(epoch from clock_timestamp() - t) * 1000);
       if rh.items(d0) is distinct from rh.items(a) then insert into rh.o values (u, mode || '：物品增減'); end if;
       for k in select x from unnest(array['gold', 'dia', 'gift', 'meta', 'q', 'cls', 'skin']) x where d0 -> x is distinct from a -> x loop insert into rh.o values (u, mode || '：數值變動', k); end loop;
       if d0 ? 'job' and d0 -> 'job' is distinct from a -> 'job' then insert into rh.o values (u, mode || '：職業進度變動'); end if;
@@ -67,10 +80,27 @@ if (PART !== 'up' && PART !== 'reset') {
     commit; end loop; end loop; end $$;
 select k, v, count(*), round(percentile_cont(0.5) within group (order by ms)::numeric), round(percentile_cont(0.99) within group (order by ms)::numeric) from rh.o group by 1, 2 order by 1, 3 desc;`) }
     const [r, r0] = await Promise.all([play('up', 'pn'), process.argv.includes('--old') ? play('real', 'po') : { o: '（沒有執行；加 --old）', e: '' }]), L = r.o.split('\n').map((l) => l.split('|'))
-    console.log(`[${el()}] 176 個真實帳號登入與存檔（新版）：項目｜內容｜次數｜中位毫秒｜99% 毫秒\n${r.o || r.e}\n　對照（現行版）\n${r0.o || r0.e}`)
-    ok(!r.c && !L.some((l) => /錯誤/.test(l[0])), '沒有任何帳號出錯', L.filter((l) => /錯誤/.test(l[0]))); ok(L.filter((l) => /存檔結果/.test(l[0]) && l[1] === 'true').reduce((a, l) => a + +l[2], 0) === 352, '352 次存檔都被接受')
-    const ms = L.filter((l) => /存檔結果/.test(l[0])).reduce((a, l) => Math.max(a, +l[4]), 0); ok(!r.c && ms > 0 && ms < 1000, `同一條連線連續 352 次登入與存檔，99% 在 ${ms} 毫秒內`)
+    console.log(`[${el()}] ${NU} 個真實帳號登入與存檔（新版）：項目｜內容｜次數｜中位毫秒｜99% 毫秒\n${r.o || r.e}\n　對照（現行版）\n${r0.o || r0.e}`)
+    ok(!r.c && !L.some((l) => /錯誤/.test(l[0])), '沒有任何帳號出錯', L.filter((l) => /錯誤/.test(l[0]))); const NB = +(await must('pn', 'select count(*) from public.saves s join public.profiles p on p.id = s.user_id where p.banned')), acc = L.filter((l) => /存檔結果/.test(l[0]) && l[1] === 'true').reduce((a, l) => a + +l[2], 0); ok(acc === (NU - NB) * 2, `${acc} 次存檔被接受；停權的 ${NB} 個帳號照規則被拒`, L.filter((l) => /存檔結果/.test(l[0])))
+    const ms = L.filter((l) => /存檔結果/.test(l[0])).reduce((a, l) => Math.max(a, +l[4]), 0); ok(!r.c && ms > 0 && ms < 1000, `同一條連線連續 ${NU * 2} 次登入與存檔，99% 在 ${ms} 毫秒內`)
     ok(!r.c && !L.some((l) => /增減|變動/.test(l[0])), '逐件清點：物品、金幣、鑽石、職業進度零增減（原樣存檔與竄改存檔）', L.filter((l) => /增減|變動/.test(l[0])))
+}
+
+// ── 三之二、活躍任務與小瑪莉（P0-11L／M／N）：真實帳號在升級後的資料庫走一次。只在拷貝上打開
+if (PART !== 'up' && PART !== 'reset') {
+    await copy('up', 'ac'); await must('ac', AS + ` create table rh.o (uid uuid, k text, v text); update public.restarts set ended_at = now() where ch = 'prod' and ended_at is null and cancelled_at is null;
+update public.game_config set v = v || jsonb_build_object('on', '{"prod":"all","beta":"tester"}'::jsonb, 'from', '{"prod":"2026-12-28","beta":"2026-12-28"}'::jsonb) where k = 'act'; update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"all","beta":"tester"}') where k = 'vwheel'`)
+    const r = await sql('ac', `do $$ declare u uuid; b jsonb; w jsonb; a jsonb; g0 numeric; d0 numeric; begin
+  for u in select s.user_id from public.saves s join public.profiles p on p.id = s.user_id where p.role = 'player' and not p.banned order by 1 loop begin
+      perform rh.act(u); perform set_config('role', 'authenticated', true); b := public.account_bootstrap(); perform public.seat_claim(true); w := public.act_sync();
+      perform set_config('role', 'none', true); insert into rh.o values (u, '簽到', (w ->> 'pts') || ' 點、門檻 ' || (w ->> 'gate')), (u, '指定挑戰', (select (t -> 'tgt' ->> 'dg') || '@' || (t -> 'tgt' ->> 'df') from jsonb_array_elements(w -> 'tasks') t where t ->> 'k' = 'week'));
+      update public.act_week set pts = 25 where user_id = u; perform set_config('role', 'authenticated', true); a := public.act_claim((select (public.account_bootstrap() ->> 'rev')::integer)); perform set_config('role', 'none', true); insert into rh.o values (u, '只簽到領獎', coalesce(a ->> 'n', a ->> 'reason'));
+      select (data ->> 'gold')::numeric, coalesce((data ->> 'dia')::numeric, 0) into g0, d0 from public.saves where user_id = u;
+      if g0 >= 100000 then perform set_config('role', 'authenticated', true); b := public.account_bootstrap(); w := public.vw_spin(10, (b ->> 'rev')::integer, 'drill' || replace(u::text, '-', '')); perform set_config('role', 'none', true);
+        insert into rh.o select u, '轉 10 次', case when (w ->> 'ok')::boolean and (s.data ->> 'gold')::numeric = g0 - 100000 + (w ->> 'gold')::numeric and (s.data ->> 'dia')::numeric = d0 + (w ->> 'dia')::numeric then '帳目相符' else '不符 ' || left(w::text, 200) end from public.saves s where s.user_id = u; end if;
+    exception when others then perform set_config('role', 'none', true); insert into rh.o values (u, '錯誤', sqlerrm); end; commit; end loop; end $$;
+select k, v, count(*) from rh.o group by 1, 2 order by 1, 3 desc;`)
+    console.log('活躍與小瑪莉（真實帳號）\n' + (r.o || r.e.slice(0, 1500))); ok(!r.c && !/^錯誤/m.test(r.o) && !/不符/.test(r.o), '真實帳號簽到、指定挑戰、轉輪沒有錯誤，金幣與鑽石逐人相符'); ok(!r.c && (r.o.match(/^只簽到領獎\|(\d+)\|(\d+)$/m) || [])[1] === '0', 'P0-11N：只簽到滿 25 點也領不到')
 }
 
 // ── 四、備份 → 重置 → 開服設定 → 重新登入 → 從備份回復
@@ -81,10 +111,12 @@ if (PART !== 'up' && PART !== 'play') {
     const t2 = Date.now(); r = await sql('rs', `select public._season_reset('RESET EPOCH 1')`); const z = r.c ? {} : JSON.parse(r.o); ok(z.ok && z.to === 2, `重置完成（${((Date.now() - t2) / 1000).toFixed(1)} 秒），清空後殘留 ${JSON.stringify(z.left)}`, r.e.slice(0, 900))
     const af = await hashes('rs'), sc = JSON.parse(await must('rs', 'select public._season_scope()')); const left = sc.wipe.filter((x) => af[x] && !af[x].startsWith('0:')); ok(!left.length, `該清的 ${sc.wipe.length} 張表都是空的`, left)
     const kp = sc.keep.filter((x) => before[x] && before[x] !== af[x]); ok(!kp.filter((x) => !['profiles', 'game_config', 'config_log', 'audit_log'].includes(x)).length, `該留的 ${sc.keep.length} 張表內容不變（角色名稱、世代與紀錄除外）`, kp)
-    const cn = await must('rs', `select count(*), count(*) filter (where name is null), (select count(*) from auth.users) from public.profiles`); ok(cn === '176|176|176', '帳號都在、角色名稱清空', cn)
+    const cn = await must('rs', `select count(*), count(*) filter (where name is null), (select count(*) from auth.users) from public.profiles`); ok(cn === `${NU}|${NU}|${NU}`, '帳號都在、角色名稱清空', cn)
     const snap = Object.fromEntries((await must('rs', `select tbl, count(*) from backup.season_snapshot where snap = ${+z.snap} group by 1`)).split('\n').map((l) => l.split('|'))), sb = sc.wipe.filter((x) => before[x] && (snap[x] || '0') !== before[x].split(':')[0]); ok(!sb.length, `資料庫內的重置快照筆數相同（${Object.keys(snap).length} 張表）`, sb)
-    for (const x of ['g', 'a', 'b', 'd', 'e']) { const e = await file('rs', `supabase/launch/cfg-${x}.sql`); ok(!e.err, `重置後套用 cfg-${x}.sql`, e.err) }
+    for (const x of ['g', 'a', 'b', 'd', 'e', 'n']) { const e = await file('rs', `supabase/launch/cfg-${x}.sql`); ok(!e.err, `重置後套用 cfg-${x}.sql`, e.err) }
     r = await sql('rs', rd('supabase/launch/cfg-g-check.sql')); const ck = r.o.split('\n').filter((l) => /^\d+\|/.test(l)).map((l) => l.split('|')); ok(!r.c && ck.length > 12 && !ck.some((x) => x[2] === 'f'), `開服檢查 ${ck.filter((x) => x[2] === 't').length} 項全過`, ck.filter((x) => x[2] === 'f').concat(r.e.slice(0, 500))); for (const x of ck.filter((x) => +x[0] > 90)) console.log('   ' + x[1] + '：' + x[3])
+    for (let i = 1; i < 3; i++) { const e = await file('rs', 'supabase/launch/cfg-z-open.sql'); ok(!e.err, `重置後打開總開關 cfg-z-open.sql 第 ${i} 次`, e.err) }
+    r = await sql('rs', rd('supabase/launch/cfg-z-check.sql')); const cz = r.o.split('\n').filter((l) => /^\d+\|/.test(l)).map((l) => l.split('|')), nz = cz.filter((x) => !x.includes('t') || x.includes('f')); ok(!r.c && cz.length > 30 && nz.map((x) => x[0]).sort().join() === '41,42', `總核對 ${cz.length} 項：只剩要等團本服務上線的第 41、42 項`, nz.concat(r.e.slice(0, 500)))
     r = await sql('rs', `select rh.act((select user_id from public.cbt_roster r join public.profiles p on p.id = r.user_id where p.role = 'player' order by 1 limit 1)); set role authenticated; select public.account_bootstrap() is not null; select public.claim_name('提早進場')`); ok(/"reason": "ops"/.test(r.o), '還在停機維護：一般玩家不能建立角色', r.o + r.e.slice(0, 200))
     r = await sql('rs', `select rh.act((select id from public.profiles where role = 'gm' limit 1)); select set_config('request.headers', '{"x-ol-client":"prod.378.' || (public._rs_now('prod') ->> 'gen') || '","x-ol-ctx":"drilldev0001.drilltab0001.drillload001"}', false); set role authenticated; select public.seat_claim(true); select public.gm_maint_end((public.gm_restart_list() -> 'rows' -> 0 ->> 'id')::bigint, '演練：正式開服', 378);`); console.log('   結束維護：', (r.o.split('\n').pop() + r.e).slice(0, 300))
     if (!/"ok": true/.test(r.o.split('\n').pop())) r = await sql('rs', `select rh.act((select id from public.profiles where role = 'gm' limit 1)); set role authenticated; select public.gm_restart_list();`), console.log('   ', (r.o + r.e).slice(0, 900))
@@ -96,7 +128,7 @@ if (PART !== 'up' && PART !== 'play') {
       w := public.save_put('{"ep":2,"gold":0,"bag":[],"eq":{},"box":[],"uid":0,"gift":{},"meta":{}}', 0); perform set_config('role', 'none', true); insert into rh.o values (x.u, '建立新角色', coalesce(w ->> 'ok', '') || coalesce(w ->> 'reason', '')); perform set_config('role', 'authenticated', true);
       w := public.cbtrw_sync(); w := public.cbtrw_sync(); perform set_config('role', 'none', true); insert into rh.o values (x.u, '封測獎勵通知', coalesce(jsonb_array_length(w -> 'list')::text, w::text));
     exception when others then perform set_config('role', 'none', true); insert into rh.o values (x.u, '錯誤', sqlerrm); end; end loop; end $$;
-select k, v, count(*) from rh.o group by 1, 2 order by 1, 3 desc;`); console.log(`[${el()}] 重置後 176 個帳號重新建立角色\n` + (r.o || r.e.slice(0, 900))); ok(!r.c && !/^錯誤/m.test(r.o), '重置後沒有任何帳號出錯')
+select k, v, count(*) from rh.o group by 1, 2 order by 1, 3 desc;`); console.log(`[${el()}] 重置後 ${NU} 個帳號重新建立角色\n` + (r.o || r.e.slice(0, 900))); ok(!r.c && !/^錯誤/m.test(r.o), '重置後沒有任何帳號出錯')
     console.log('   名單與發放：', (await must('rs', `select 'roster ' || count(*) || '、標記不發 ' || count(*) filter (where skip is not null) || '、已發 ' || count(*) filter (where cbt_at is not null) from public.cbt_roster; select '獎勵 ' || count(*) || ' 筆、' || count(distinct user_id) || ' 人' from public.cbt_rw; select '寵物 ' || count(*) || ' 隻、' || count(distinct user_id) || ' 人、重複 ' || (select count(*) from (select 1 from public.pets group by user_id, env, k having count(*) > 1) q) from public.pets; select (public._cbt_roster_stat())::text`)).replace(/\n/g, '；'))
     const t3 = Date.now(); await must('postgres', 'drop database if exists bk; create database bk;'); await must('bk', `create schema extensions; create extension pgcrypto with schema extensions; create extension "uuid-ossp" with schema extensions;`)
     d.r = await sh(`docker exec olt-db sh -c "pg_restore -U postgres -d bk /w/pre.dump 2>&1 | grep -c ERROR; true"`); await must('bk', HASH.replace(/create table if not exists rh.cols as .*?;\n/s, '')).catch(() => {}); const cols = await must('rs', `select string_agg(format('(%L,%L)', t, cols), ',') from rh.cols`); await must('bk', `create schema if not exists rh; create table if not exists rh.cols (t text, cols text); truncate rh.cols; insert into rh.cols values ${cols};` + HASH.split('\n').slice(1).join('\n'))

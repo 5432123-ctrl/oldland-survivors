@@ -3788,7 +3788,7 @@ let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立�
 let HUNTLP = null // 自動狩獵低耗能模式與背景續打（src/huntlp.js）
 let PVP = null // 競技場與稱號收藏（src/pvp.js）：同樣在這支的最後面才建立；沒載到＝村莊沒有競技場管理員
 let FIN = null // 封測收尾「奧蘭德・冒險的起點」（src/fin.js，2026-12-26 Beta）：冒險紀念碑與個人封測冒險紀錄；沒開放時所有掛鉤都不動作
-let ACT = null, VWH = null // 每週活躍度（src/act.js）、村莊小瑪莉（src/vwheel.js，技術準備）：伺服器沒開放時所有掛鉤都不動作
+let ACT = null, VWH = null // 每週活躍度（src/act.js）、村莊小瑪莉（src/vwheel.js）：伺服器沒開放時所有掛鉤都不動作
 let CBTRW = null // 封測獎勵的領取畫面（src/cbtrw.js）：沒開放、沒有資格時不顯示任何東西
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
@@ -10648,6 +10648,8 @@ function lkDrawSip(o, c) {
 }
 
 // ───────────────────────── player & pickups ─────────────────────────
+// 每週活躍度的「有效參與」：這一場有幾個 10 秒的時段真的有人在操作（移動或翻滾）。只在本機累加，跟著既有的掉落請求與結算送出（p_pr.a／p_sg.a），戰鬥中不多送請求；伺服器只拿來當篩選，不發任何資產
+function inpMark() { if (state !== 'play' || !G || G.demo || !(G.t >= 0)) return; const s = Math.floor(G.t / 10); if (s !== G.inS) { G.inS = s; G.inA = (G.inA | 0) + 1 } }
 // 鍵盤 + 虛擬搖桿 → 移動向量（長度 0..1）。戰鬥與城鎮共用。
 function readMove() {
     if (G && G.nf && soulRit()) return SOUL_M0 // 魂魄入體儀式：不能移動（自動狩獵的 AI 也等）
@@ -10662,6 +10664,7 @@ function readMove() {
         else if (jl > dz) { const m = Math.min(1, jl / R); mx = (jx / jl) * m; my = (jy / jl) * m }
     }
     let l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; l = 1 }
+    if (l > 0.05) inpMark()
     return [mx, my, l]
 }
 function updatePlayer(dt) {
@@ -10700,6 +10703,7 @@ function updatePlayer(dt) {
 function dash() {
     if (PVP && PVP.live()) { PVP.dodge(); return } // 競技場：閃避交給戰鬥核心（冷卻、方向都在那裡算）
     const p = G && G.p; if ((state !== 'play' && !(G && G.demo)) || !p || p.dead || p.dashCd > 0 || (G.nf && soulRit())) return
+    if (!(HUNT && HUNT.driving())) inpMark()
     p.dashT = 0.3; p.dashCd = G.dashCd; p.dvx = Math.cos(p.fa); p.dvy = Math.sin(p.fa); p.dir = dirOf(p.dvx, p.dvy)
     if (G.vortex) { p.pullRes = 0.3 + VORTEX.res; if (p.pulled > 0) { addNum(p.x, p.y - 60, '掙脫', '#8fd0ff', true); tone(1200, 0.12, 'square', 0.05, 600) } }
     gearDash(p)
@@ -12403,7 +12407,7 @@ const SETTLE = { busy: false }
 const PEND_KEY = () => ACCT_KEY(ACCT.user.id) + '-runs'
 function pendAdd(args) { const q = readJSON(PEND_KEY()) || {}; q.list = (Array.isArray(q.list) ? q.list : []).filter((a) => a && a.p_run !== args.p_run).concat([args]).slice(-8); localStorage.setItem(PEND_KEY(), JSON.stringify(q)) } // 補結算佇列（同一場只留最新的一筆）
 // 這場的結算資料（伺服器只相信它自己記的掉落；時間、金幣會再檢查一次合理範圍）
-function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear, p_end: won ? 'win' : RS.firing ? 'restart' : G.quit ? 'retreat' : 'dead' }; try { const o = sgoOut(); if (o) a.p_sg = o } catch (_) { } return potArg(a, false) } // potArg(a, false)：結算不帶 p_pr（run_settle 沒有這個參數，帶了會整個被拒成「找不到函式」→ v1.19.3 誤改成本機結算；結算本身就有 p_t／p_gold／p_kills） // p_end：結束方式（2026-12-08 起記錄，營運統計用；不影響結算內容） // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
+function settleArgs(won) { const a = { p_run: G.run.id, p_t: Math.floor(G.t), p_gold: Math.max(0, Math.floor(G.gold)), p_kills: G.kills | 0, p_won: !!won, p_hp50: !!G.mk[2], p_king: !!G.mk[0], p_first: !!G.firstClear, p_end: won ? 'win' : RS.firing ? 'restart' : G.quit ? 'retreat' : 'dead' }; try { const o = sgoOut(); if (o) a.p_sg = o } catch (_) { } a.p_sg = { ...(a.p_sg || { v: 1 }), a: G.inA | 0 }; return potArg(a, false) } // potArg(a, false)：結算不帶 p_pr（run_settle 沒有這個參數，帶了會整個被拒成「找不到函式」→ v1.19.3 誤改成本機結算；結算本身就有 p_t／p_gold／p_kills） // p_end：結束方式（2026-12-08 起記錄，營運統計用；不影響結算內容） // p_pots：這場喝掉的治癒藥水（伺服器從背包扣除，最多扣到背包實際有的數量）
 // 本機結算（訪客，或伺服器還沒有 run_* 函式）：把戰利品放進背包／暫存箱，放不下的折成金幣
 function settleLocal() {
     let sold = 0, boxed = 0
@@ -12485,7 +12489,7 @@ function ckSave(force) {
     const R = G.run || {}, loc = !R.srv
     const ck = { v: 1, id: G.ckId, at: Date.now(), dg: G.dg.id, df: G.dfi, cls: G.cls, t: Math.floor(G.t), gold: Math.max(0, Math.floor(G.gold)), kills: G.kills | 0, jkc: G.jkc, mk: G.mk,
         won: !!G.won && !G.ckSeg, first: !!G.won && !G.ckSeg && !dgRec(G.dg.id, G.dfi).clear, gearOn: !!G.gearOn, enh: !!G.enh, srv: !!R.srv, run: R.id || null,
-        loot: loc ? G.loot.slice() : [], stones: loc ? G.stones | 0 : 0, jobXp: G.jobXp | 0, pots: potUsed(), pgot: potGot(), hz: HUNT ? HUNT.hzPack(R) : null }
+        loot: loc ? G.loot.slice() : [], stones: loc ? G.stones | 0 : 0, jobXp: G.jobXp | 0, pots: potUsed(), pgot: potGot(), hz: HUNT ? HUNT.hzPack(R) : null, a: G.inA | 0 }
     try { localStorage.setItem(CK_KEY(), JSON.stringify(ck)) } catch (_) { }
 }
 // 結算開始：先記下最後一份檢查點；本機結算的場次同時在存檔標記「已入帳」，結算途中任何一次存檔都帶著這個標記，
@@ -12536,7 +12540,7 @@ async function ckRecover(srvOk) {
     }
     if (!srvOk) return // 帳號還沒和伺服器同步好：下次再補
     ckRecords(ck); persist()
-    const ca = { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}), ...(ck.pgot ? { p_pgot: ck.pgot } : {}), ...(ck.hz ? { p_sg: { v: 1, rc: Math.max(0, Math.round((Date.now() - ck.at) / 1000)), hz: ck.hz } } : {}) } // rc：網頁中斷後隔幾秒才補結算（自動狩獵的場次才帶，T-K04）
+    const ca = { p_run: ck.run, p_t: ck.t, p_gold: ck.gold, p_kills: ck.kills, p_won: ck.won, p_hp50: !!(ck.mk && ck.mk[2]), p_king: !!(ck.mk && ck.mk[0]), p_first: !!ck.first, ...(ck.pots ? { p_pots: ck.pots } : {}), ...(ck.pgot ? { p_pgot: ck.pgot } : {}), p_sg: { v: 1, a: ck.a | 0, ...(ck.hz ? { rc: Math.max(0, Math.round((Date.now() - ck.at) / 1000)), hz: ck.hz } : {}) } } // rc：網頁中斷後隔幾秒才補結算（自動狩獵的場次才帶，T-K04）
     try {
         const r = await settleSrv(ck.won, ca)
         localStorage.removeItem(k)
@@ -12769,7 +12773,9 @@ const POI = [
     // 聖誕活動：中央的聖誕樹（取代水池的圖；活動關閉時這一項不存在）。走近可以捐贈，和找聖誕老人一樣
     { id: 'xtree', x: 950, y: 596, r: 128, on: () => !!XMAS && XMAS.ready(), get act() { return XMAS ? XMAS.treeAct() : '' }, fn: () => XMAS.open('give') },
     // 封測收尾：出生點南邊的冒險紀念碑（沒開放時這一項不存在；標籤用 getter，關閉時不畫）
-    { id: 'stele', x: 950, y: 872, r: 74, lx: 950, ly: 728, on: () => !!FIN && FIN.ready(), get tag() { return FIN && FIN.ready() ? '冒險紀念碑' : '' }, get act() { return FIN ? FIN.act() : '' }, fn: () => FIN.open() }
+    { id: 'stele', x: 950, y: 872, r: 74, lx: 950, ly: 728, on: () => !!FIN && FIN.ready(), get tag() { return FIN && FIN.ready() ? '冒險紀念碑' : '' }, get act() { return FIN ? FIN.act() : '' }, fn: () => FIN.open() },
+    // 村莊小瑪莉（src/vwheel.js）：廣場東南側的轉輪亭；沒開放時這一項不存在
+    { id: 'vwheel', x: 1300, y: 676, r: 78, lx: 1300, ly: 534, on: () => !!VWH && VWH.ready(), get tag() { return VWH && VWH.ready() ? '小瑪莉' : '' }, get act() { return VWH ? VWH.act() : '' }, fn: () => VWH.open() }
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, blT: 0, blx: 0, bly: 0 }, near: null, hudAcc: 0, greeted: false }
 const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
@@ -13814,7 +13820,7 @@ function bcFetch() {
 }
 // 裝備公告的來源：單人副本一定帶副本與難度；不認得的來源不猜，只寫「獲得了」（不會顯示成錯的副本）
 const BC_SRC = { mob: '擊敗精英怪，獲得了 ', king: '擊敗首領，獲得了 ', lord: '擊敗終局王，獲得了 ', wheel: '從討伐寶箱獲得了 ' } // wheel：2026-12-28 前的討伐寶箱小瑪莉（只剩舊的廣播紀錄）
-const BC_SRC2 = { wb: ' 在世界 BOSS〈血月降臨〉獲得了 ', wbc: ' 開啟「血月古龍狩獵寶箱」獲得了 ', xbox: ' 開啟聖誕活動「隨機紅色裝備箱」獲得了 ' }
+const BC_SRC2 = { wb: ' 在世界 BOSS〈血月降臨〉獲得了 ', wbc: ' 開啟「血月古龍狩獵寶箱」獲得了 ', xbox: ' 開啟聖誕活動「隨機紅色裝備箱」獲得了 ', vwheel: ' 從村莊的小瑪莉轉到了 ' }
 // 一則廣播 → [圖示, 類別, 片段…]（片段：字串，或 [道具名, 顏色]）
 function bcParts(x) {
     const d = x.d || {}
@@ -16091,7 +16097,7 @@ function potInit() {
 function potUsed() { const P = G && G.pot; if (!P) return null; let o = null; for (const k of POT.list) if (P.used[k] > 0) (o = o || {})[k] = P.used[k]; return o }
 function potGot() { const P = G && G.pot; if (!P || !P.got) return null; let o = null; for (const k of POT.list) if (P.got[k] > 0) (o = o || {})[k] = P.got[k]; return o }
 // 掉落請求順便回報：用掉的（p_pots）與撿到的（p_pgot）。伺服器只承認它自己擲出來的數量以內
-const potArg = (a, pr = true) => { const u = potUsed(), g2 = potGot(); if (u) a.p_pots = u; if (g2) a.p_pgot = g2; if (pr && SEAT.on && G && !G.ghost) a.p_pr = { g: Math.max(0, Math.floor(G.gold)), t: Math.floor(G.t), k: G.kills | 0 }; return a } // p_pr（T-A32）：到目前為止的金幣、秒數、擊殺；這一場沒有由這台結算時（被另一台裝置取代、閃退沒有檢查點），補領照這份算
+const potArg = (a, pr = true) => { const u = potUsed(), g2 = potGot(); if (u) a.p_pots = u; if (g2) a.p_pgot = g2; if (pr && SEAT.on && G && !G.ghost) a.p_pr = { g: Math.max(0, Math.floor(G.gold)), t: Math.floor(G.t), k: G.kills | 0, a: G.inA | 0 }; return a } // p_pr（T-A32）：到目前為止的金幣、秒數、擊殺；這一場沒有由這台結算時（被另一台裝置取代、閃退沒有檢查點），補領照這份算
 // 本機結算（伺服器沒有 run_* 函式時的備援）：撿到的先抵用掉的，多的放進背包、不夠的從背包扣
 function potTakeLocal(u, got) { for (const k of POT.list) { const n = ((u && u[k]) | 0) - ((got && got[k]) | 0); if (n > 0) takeItem(k, Math.min(n, bagCount(k))); else if (n < 0) lootStore(k, -n) } }
 // 菁英掉落的藥水（伺服器擲骰的結果）：掉在地上，撿到才算。2026-12-25 起停止產出（伺服器開關 potdrop）；開關關閉的站不會再有這種掉落物
@@ -16247,6 +16253,7 @@ function enterTown(fromBattle) {
     if (PVP) PVP.town() // 競技場與稱號：進城讀一次開放狀態與自己佩戴的稱號（戰鬥中不讀）
     if (FIN) FIN.town() // 封測收尾：進城讀一次開放狀態（之後每 60 秒；戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
+    if (VWH) VWH.town() // 村莊小瑪莉：進城確認有沒有開放（5 分鐘內不重複問）
     if (ACT) ACT.town() // 每週活躍度：進城同步一次並完成今天的簽到（60 秒內不重複問；戰鬥中不問）
     if (CBTRW) CBTRW.town() // 封測獎勵：進城問一次（這次載入問到結果就不再問；戰鬥中不問）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
@@ -16315,6 +16322,7 @@ function townCollide(p) {
     for (const a of ARCH_POSTS) townPush(p, a[0], a[1], 10)
     if (wenOn()) townPush(p, WEN.x, WEN.y, 6)
     if (FIN) FIN.collide(p, townPush)
+    if (VWH) VWH.collide(p, townPush)
     for (const n of NPCS) if (npcOn(n)) townPush(p, n.x, n.y, 6)
     if (STALL.on) for (const o of STALL.rows) if (Math.abs(p.x - o.x) <= 130 && Math.abs(p.y - o.y) <= 130) townPush(p, o.x, o.y, STALL_R)
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
@@ -16839,6 +16847,7 @@ function renderTown() {
     for (const o of TNEAR) drawList.push(o)
     p.k = 0; drawList.push(p)
     townSouls(drawList, L, Tp, vw, vh)
+    if (VWH) VWH.townList(drawList, L, Tp, vw, vh) // 小瑪莉的轉輪亭
     if (FIN) FIN.townList(drawList, L, Tp, vw, vh) // 冒險紀念碑（和其他場景物件一起依 y 排序）
     if (XMAS) XMAS.townList(drawList, L, Tp, vw, vh) // 聖誕裝飾小物、自己與別人的寵物
     const awFast = setOf().q === 'fast'; if (!awFast) awShowFlush()
@@ -16893,6 +16902,7 @@ function renderTown() {
     if (SCN.on && DN.day > 0 && !XR) scnFlies(L, Tp, vw, vh, st) // 雪地裡沒有蝴蝶
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
     if (XMAS) XMAS.townFx(L, Tp, vw, vh, performance.now() / 1000) // 聖誕樹的燈串與星光、長大的演出、飄雪
+    if (VWH) VWH.townFx(performance.now() / 1000) // 轉輪亭的燈籠與屋頂寶石
     if (FIN) FIN.townFx(performance.now() / 1000) // 紀念碑銘文的微光
     if (WBOSS) WBOSS.townDraw(L, Tp, vw, vh, performance.now() / 1000) // 血月降臨的預告：天色、血月、裂隙
     if (SHRINE.o) { shrineFx(SHRINE.o, st); SHRINE.o = null }
@@ -23354,6 +23364,7 @@ if (window.OL_FIN) try {
 // 每週活躍度（src/act.js）與村莊小瑪莉（src/vwheel.js）：同一組存檔與連線的接點
 {
     const E = { ACCT, ITEMS, aurl, tone, gearToast, hideTip, joyStop, esc: fgEsc, noFn, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, mailPoll, useSave: (d) => useSave(saveKey, d),
+        IMG, RARITY, icoPos, fetchImg, webpReady, scnGlow, bcSend, get save() { return save }, dgName: (id, df) => { const D = DUNGEONS.find((g) => g.id === id); return D ? [D.name, (diffsOf(D)[df] || {}).name || ''] : [id, ''] },
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), get state() { return state } }
     if (window.OL_ACT) try { ACT = window.OL_ACT(E); window.__game.ACT = ACT } catch (e) { console.warn('act', e); ACT = null }
     if (window.OL_VWHEEL) try { VWH = window.OL_VWHEEL(E); window.__game.VWH = VWH } catch (e) { console.warn('vwheel', e); VWH = null }

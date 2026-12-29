@@ -89,7 +89,7 @@ ok((await push()) === 0 && (await ev('backup:fail')).nstate === 'pending', 'Vaul
 ok((await one(`select public._ops_notify_test() r`)).r.ok === false, '測試函式：沒設定時說明原因')
 await db.query(`insert into vault.decrypted_secrets (name, decrypted_secret) values ('ops_notify_discord', 'https://discord.com/api/webhooks/123/abc')`)
 ok((await push()) === 0, 'Discord 已取消：有 Discord 設定也不送')
-await db.query(`insert into vault.decrypted_secrets (name, decrypted_secret) values ('ops_notify_telegram', 'not-a-token')`)
+await db.query(`insert into vault.decrypted_secrets (name, decrypted_secret, created_at) values ('ops_notify_telegram', 'not-a-token', now() - interval '1 minute')`)
 ok((await push()) === 0, 'Telegram 設定格式不對：不送')
 const TOK = '123456789:' + 'A'.repeat(35)
 await db.query(`insert into vault.decrypted_secrets (name, decrypted_secret) values ('ops_notify_telegram', $1)`, [TOK + '|987654321'])

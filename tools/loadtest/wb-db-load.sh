@@ -25,7 +25,7 @@ watch() { # 背景看門狗：寫 stat.log；超標就停掉測試資料庫
 }
 case "${1:-}" in
 up)
-	docker rm -f $PG >/dev/null 2>&1 || true
+	docker rm -f -v $PG >/dev/null 2>&1 || true
 	# SPEC=nano（預設，Free 方案）／small（Pro Small 2 GB：shared_buffers 640MB、work_mem 5MB、max_connections 90、effective_cache_size 1920MB，和線上公開測試服一樣）
 	# small 的 CPU 只給 1 核（Supabase Small 是 2 核共用；VPS 也跑語音與中繼，不給滿），結果偏保守
 	if [ "${SPEC:-nano}" = small ]; then CPU=1.0; MEM=2g; OPT="-c shared_buffers=640MB -c work_mem=5MB -c max_connections=90 -c effective_cache_size=1920MB -c maintenance_work_mem=128MB"
@@ -38,6 +38,6 @@ watch) watch ;;
 run) drv --run "${2:-20}" --mode "${3:-old}" --pool "${4:-15}" ;;
 peak) docker run --rm --network host --cpus 0.5 --memory 256m -v "$(pwd)":/w -w /w node:22-alpine node peak-load.mjs --db $URL --peak "${2:-50}" --mode "${3:-off}" --secs "${4:-120}" --pool "${5:-15}" ;;
 steady) drv --steady "${2:-20}" --secs "${3:-180}" --every "${4:-10}" --pool "${5:-15}" ;;
-down) docker rm -f $PG >/dev/null 2>&1 || true; echo 已刪除測試資料庫 ;;
+down) docker rm -f -v $PG >/dev/null 2>&1 || true; echo 已刪除測試資料庫 ;;
 *) echo "用法：[SPEC=small] sh wb-db-load.sh up | run <人數> <old|new> [連線池] | peak <人數> <off|flow> [秒] [連線池] | steady <人數> <秒> <每幾秒存檔> [連線池] | down"; exit 1 ;;
 esac

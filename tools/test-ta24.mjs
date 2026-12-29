@@ -1,6 +1,6 @@
 // T-A24 回歸測試：回城後的補領（run_claim）不可以結束剛開的新場次。
 // 在隔離環境（PGlite 記憶體資料庫＋本機伺服器＋無頭瀏覽器）用真的用戶端跑：
-//   node tools/test-ta24.mjs            → 測 beta/src/game.js（修正版）
+//   node tools/test-ta24.mjs            → 測目前的 src/game.js；--beta → 測 beta/src/game.js（舊版）
 //   node tools/test-ta24.mjs --orig     → 測 src/game.js（目前正式版），預期重現問題
 // 只連 localhost；帳號都是本機記憶體資料庫裡的訪客，結束就消失。
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import { launch, connect, evaluate } from './cdp.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argv = process.argv.slice(2)
 const opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d }
-const ORIG = argv.includes('--orig'), SRC = argv.includes('--src') // --src：測目前的 src/game.js（已含修正）
+const ORIG = argv.includes('--orig'), SRC = !argv.includes('--beta') && !ORIG // 預設測目前的 src/game.js；--beta 測 beta/ 資料夾裡的舊版
 const ONLY = opt('only', '')
 const PORTS = { db: +opt('db-port', 54369), web: +opt('web-port', 5319), cdp: +opt('cdp-port', 9379) }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -154,7 +154,7 @@ const CASES = [
     ['slow-all', { lat: 1200, save: 2500, claim: 1500, departAt: 3.0, old: 'loot' }],
 ]
 
-const out = { build: ORIG ? 'src (prod)' : 'beta (fix)', at: new Date().toISOString(), results: [] }
+const out = { build: ORIG ? 'src (orig)' : SRC ? 'src' : 'beta', at: new Date().toISOString(), results: [] }
 try {
     const c = await boot()
     for (const [n, o] of CASES) { if (ONLY && !n.includes(ONLY)) continue; try { const r = await trial(c, n, o); out.results.push(r); console.log((r.pass ? 'PASS ' : 'FAIL ') + n, JSON.stringify(r)) } catch (e) { out.results.push({ name: n, pass: false, fail: [String(e.message || e)] }); console.log('ERR  ' + n, e.message) } }
