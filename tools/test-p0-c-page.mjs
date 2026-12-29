@@ -51,7 +51,15 @@ try {
     ok(avg((x) => x[4]) < 90, `位置一致（含延遲差，平均 ${avg((x) => x[4]).toFixed(0)}）`)
     await until(`window.__game.RAID.B.S.ph >= 2 && !window.__game.RAID.B.S.sf`, 60000); await sleep(2500); await shot('3-phase2')
     if (BOSS === 'gobking') { ok(await until(`(window.__game.RAID.B.S.m || {}).st || window.__game.RAID.B.S.res`, 40000) && await ev(`!!((window.__game.RAID.B.S.m || {}).st)`), '第二階段的鎖鏈：頁面收到鎖樁（P1-05）'); await sleep(900); await shot('3b-chain') }
-    else { // P1-05C：魂燈明暗、離魂、守燈——第一次看到各拍一張（頁面這位只繞著王走，機制多半會失敗）
+    else {
+        // 團本專屬的狀態圖示：在真的團本裡逐一設定（同一格內改完就還原，不影響戰鬥），確認讀得到、結束後會消失，而且登記的每一個都驗到
+        const st = await ev(`(() => { const R = window.__game.RAID.B, S = R.S, p = window.__game.Gx.p, me = R.me, L = OL_ST.keys().filter((k) => /^raid_/.test(k)), save = { sl: S.sl, lg: S.lg, ph: S.ph, br: S.br, m: S.m, res: S.res, sf: S.sf, ot: S.ot, x: p.x, y: p.y, dead: p.dead }, miss = []
+            const base = () => { S.sl = {}; S.lg = 0; S.ph = 2; S.br = [0, 0, 0, 0]; S.res = null; S.sf = 0; S.ot = 0; p.dead = false }, on = (k) => !!OL_ST._def.get(k).d.read()
+            const set = { raid_soul: () => { S.sl = { [me]: [0, 0, S.t + 9] } }, raid_dim: () => { S.lg = -1 }, raid_glow: () => { S.lg = 1 }, raid_ward: () => { S.ph = 3; S.br = [S.t + 9, S.t + 9, S.t + 9, S.t + 9]; let hit = false; for (let a = 0; a < 64 && !hit; a++) for (let d = 0; d < 620 && !hit; d += 40) { p.x = Math.cos(a / 10) * d; p.y = Math.sin(a / 10) * d * 0.7; hit = on('raid_ward') } } }
+            for (const k of L) { base(); if (on(k)) miss.push(k + ' 沒設定就有'); if (!set[k]) { miss.push(k + ' 沒有驗證'); continue } set[k](); if (!on(k)) miss.push(k); base(); if (on(k)) miss.push(k + ' 沒有消失') }
+            for (const k of ['sl', 'lg', 'ph', 'br', 'm', 'res', 'sf', 'ot']) S[k] = save[k]; p.x = save.x; p.y = save.y; p.dead = save.dead; return { n: L.length, miss } })()`)
+        ok(st.n >= 4 && !st.miss.length, `團本專屬狀態 ${st.n} 個都讀得到、結束後都會消失`, st)
+        // P1-05C：魂燈明暗、離魂、守燈——第一次看到各拍一張（頁面這位只繞著王走，機制多半會失敗）
         const W3 = { guard: 'S.bw', soul: 'S.sl && S.sl[0] && !S.m', dim: '(S.lg || 0) < 0 && !S.m && !S.sf', glow: '(S.lg || 0) > 0 && !S.m && !S.sf && !S.vu' }, seen = {}
         for (const t0 = Date.now(); Date.now() - t0 < 100000 && Object.keys(seen).length < 4;) { for (const k in W3) if (!seen[k] && await ev(`(() => { const S = window.__game.RAID.B.S; return !S.res && !!(${W3[k]}) })()`)) { seen[k] = await ev(`[...document.querySelectorAll('#olst .it:not(.off)')].map((e) => e.textContent).join(' ')`); await sleep(350); await shot('3b-' + k) } if (await ev(`!!window.__game.RAID.B.S.res`)) break; await sleep(100) }
         ok(seen.soul !== undefined || seen.dim !== undefined || seen.glow !== undefined, '巫妖王的新狀態出現在頁面（魂燈明暗、離魂）', seen); console.log('  狀態列：', JSON.stringify(seen))
