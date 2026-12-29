@@ -33,7 +33,7 @@ x(n, item, now, want) as (
 -- src＝期望值的來源：裁定原文＝01 文件直接寫明；維持現況＝裁定說「不變／維持」，數字取自改版前的線上版（2026-12-28，ce12274）；工程＝裁定沒有寫到這個細節，由工程推算或暫定
 select n, item, now is not distinct from want as ok, now, want, case
         when n in (2, 3, 4) then '維持現況' when n = 1 then '裁定原文的倍率 × 維持現況的原價' when n in (21, 22) then '工程（依裁定的每場目標量推算）'
-        when n in (23, 24) then '工程（依裁定目標量推算；從哪個來源下調還沒裁定）' when n = 70 then '紅色藥水＝裁定原文；其他獎勵＝維持現況' when n = 81 then '工程暫定'
+        when n in (23, 24) then '裁定原文 P0-01K（一般 BOSS 與終局 BOSS 等比例調降；機率依裁定的每場目標量推算）' when n = 70 then '紅色藥水＝裁定原文；其他獎勵＝維持現況' when n = 81 then '工程暫定'
         when n = 53 then '裁定原文（範圍是第一至第四章全部裝備）；沒有排除清單＝工程作法' when n = 99 then '檢查用' else '裁定原文' end as src
     from (select * from x union all select 99, '核對項目數完整（少了就是有設定不存在）', to_jsonb((select count(*) from x)), '30') z order by now is not distinct from want, n;
 commit;
