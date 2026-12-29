@@ -25,24 +25,24 @@ const GOLD = [
     '7 1 add12196c1a9fd5b win 210.55',
     '7 2 debb0cef8ff040e2 win 210.60',
 ]
-// 現在的規則（P1-05 合作機制開啟）錄下的對照值
+// 現在的規則（P1-05C、D：合作機制＋魂燈明暗、離魂、破綻）錄下的對照值
 const GOLD2 = process.argv.includes('--record') ? [] : [
-    '0 1 d570efac6d797173 win 126.60',
-    '0 2 5fe2c9278cca5819 win 125.90',
-    '1 1 3751a9fe4bb59b52 win 165.90',
-    '1 2 e856d00611b55ba1 win 167.40',
-    '2 1 fa0729efc2fc833b win 259.80',
-    '2 2 31d2afb3075db9d5 win 261.20',
-    '3 1 f9add7d951eafe6d fail 498.85',
-    '3 2 4a1e310f0e0d4bf0 fail 498.85',
-    '4 1 676f2baf1fe018df win 143.15',
-    '4 2 ac75897a2ee466cf win 142.55',
-    '5 1 791eed43100462ca win 266.05',
-    '5 2 0978437194fefa96 win 257.05',
-    '6 1 883c5407fe382056 win 144.65',
-    '6 2 a266e9b53bae011b win 148.25',
-    '7 1 3f99ea6f30a756ed win 213.50',
-    '7 2 c8fe96d97b3e2acd win 210.70',
+    '0 1 d97967f0dfa822de win 120.25',
+    '0 2 6dfc93af32d43355 win 119.95',
+    '1 1 a6872752b60723b6 win 166.70',
+    '1 2 8100a786e5d1469c win 164.20',
+    '2 1 42c343df62b280c6 win 233.40',
+    '2 2 0c021f090abde2b0 win 235.85',
+    '3 1 05b22dfe1197227a fail 498.85',
+    '3 2 78fe830fdacb6cd6 fail 498.85',
+    '4 1 422a4843e418a6b5 win 143.35',
+    '4 2 9920d49e35efcbf7 win 142.75',
+    '5 1 ecac8a9acce0da77 win 233.40',
+    '5 2 dc48f89a33db0895 win 242.40',
+    '6 1 ae55ee77bb3abe03 win 143.15',
+    '6 2 d2fe1367a10571b7 win 149.20',
+    '7 1 745a8076d3fe4454 win 191.25',
+    '7 2 feb3c39ed522c7aa win 187.95',
 ]
 if (process.argv.includes('--record')) CASES.forEach((c, i) => { for (const s of [1, 2]) console.log(`    '${i} ${s} ${digest({ boss: c[0], n: c[1], dps: c[2], skill: c[3] }, s * 1000 + i)}',`) })
 let pass = 0, fail = 0

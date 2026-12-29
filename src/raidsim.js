@@ -15,7 +15,7 @@ const smooth = (k) => k * k * (3 - 2 * k)
 // ── BOSS 資料。新的團本 BOSS：在這裡加一筆（伺服器 game_config 'raid'.boss 要有同名的設定），戰鬥流程寫在 sim* 裡依 B.D 取數值
 const BOSSES = {
     gobking: {
-        name: '哥布林王', title: '王座討伐戰', tag: '2–4 人・限時 8 分鐘・三階段', chap: '第一章',
+        name: '哥布林王', title: '王座討伐戰', tag: '2–4 人・限時 8 分鐘・三階段', rec: ['JOB 50・紫武 +8', '一轉 JOB 50、紫色武器 +8、紫色防具 +7'], chap: '第一章',
         lore: '邊境的哥布林王帶著牠的王座回來了。一個人砍不倒牠——牠會越打越巨大，只有彼此配合的隊伍能在時限內取下首級。',
         tips: ['藍圈「集合分攤」：全隊站進藍圈一起承擔', '鎖鏈「束縛」：靠近被鎖住的隊友替他解開', '紫圈「分散」：彼此拉開距離', '符文石：每人各站一塊，同時站滿才能打斷王的咆哮', '全隊共用 8 次倒地額度，用完就失敗；時限一到王會進入最終狂暴，全場秒殺'],
         R: 640, R3: 500, sc: [1, 1, 1.45, 2], phHp: [0, 0.78, 0.42],
@@ -35,7 +35,7 @@ const BOSSES = {
     // 不放大體型（sc 全程 1）；階段的壓力來自型態轉換（巫妖之軀 → 離魂的冥魂 → 永夜死神）、永夜（黑暗）、魂秤、冥河漲潮與四盞魂燈。
     // kit：這隻王的戰鬥流程走 LK（本檔後段「第二章團本」），共用的集結、選卡、階段轉換、倒地救援、最終狂暴與結算照舊。
     lichlord: {
-        kit: 'lich', name: '巫妖王', title: '永夜聖所', tag: '2–4 人・限時 9 分鐘・三型態', chap: '第二章', set: 'raid2', ground: 'raid2Ground', spr: 'lich', hh: 192, hw: 187, loot: 'c_', lootName: '亡骨墓穴', bgm: 'boss', // hh／hw：入口宣傳圖用（巫妖王站立圖的高與寬 × 圖的縮放 1.05）
+        kit: 'lich', name: '巫妖王', title: '永夜聖所', tag: '2–4 人・限時 9 分鐘・三型態', rec: ['二轉・紫武 +9', '二轉 JOB 20、紫色武器 +9、紫色防具 +8'], chap: '第二章', set: 'raid2', ground: 'raid2Ground', spr: 'lich', hh: 192, hw: 187, loot: 'c_', lootName: '亡骨墓穴', bgm: 'boss', // hh／hw：入口宣傳圖用（巫妖王站立圖的高與寬 × 圖的縮放 1.05）
         lore: '亡骨墓穴最深處的聖所裡，巫妖王把自己的靈魂鎖進永夜。凡人的刀劍碰不到幽體——只有那盞被牠奪走的魂燈，能把牠照回現世。',
         tips: ['撿起魂燈：燈光照到巫妖王才能造成完整傷害；提燈的人會被魂火灼燒，燈會落地，換隊友接手', '每個型態都是不死之身：每破解一次機制，才能再削去一段生命', '噬魂：遊魂飄向巫妖王——用燈光淨化，或用身體擋下（會受傷）', '魂秤（第二型態）：「明」站進燈光、「暗」離開燈光，全員站對才能擊落冥魂；第二次起，中途明暗會對調', '第三型態：冥河會淹沒戰場的一角；提燈點亮祭壇的魂燈能鎮住冥河。亮著的祭壇要有隊友守在旁邊才不會熄——四盞同時亮起就能重創死神', '永夜降臨時，只有魂燈與點亮的祭壇旁是安全的', '全隊共用 8 次倒地額度，用完就失敗；時限一到巫妖王會吞沒整座聖所'],
         R: 620, R3: 620, sc: [1, 1, 1, 1], otSc: 1, r0: 30, phHp: [0, 0.75, 0.35],
@@ -64,16 +64,24 @@ const BOSS_ORDER = ['gobking', 'lichlord']
 //      min    場上至少幾位站著，機制才會開始、才算成功：剩一個人站著時王先不放核心機制，要先救人（可以寫成依場上人數的清單）
 //      post   場上幾人以上時，解鎖鏈還要另一位隊員同時站住「鎖樁」（post 人：被鎖的、解鎖的、站樁的各一位）
 //      over   分散時最多容許幾對隊友重疊；超過就算失敗、王狂暴 +1（沒寫＝1 對）
+//      win    某個機制的時限（秒；沒寫＝集合分攤 4.5、鎖鏈 9）：分工的步驟變多，時間跟著給夠
+//      gap    解開鎖鏈、分散成功後，王露出破綻（虛弱）幾秒——原本只有集合分攤與符文石有
 //      calm   完成一次核心機制，王的狂暴退幾層（失敗可以挽回）
 //      tips   入口「討伐規則」多顯示的說明（跟著設定一起退回）
 //      hold   依場上人數：點亮第四盞魂燈的那一刻，另外要有幾位隊友各守著一盞亮著的祭壇（不夠就停在快點亮的狀態，等人到位）
 //             巫妖王的 min、hold 對兩人隊都是 0：兩人隊人手只夠輪流點燈與救人，維持修改前的規則
+//      glow   魂燈的明暗：破解一次機制亮一階、失敗一次暗一階（換型態回到平穩）。k＝被燈光照到、不是虛弱時的傷害倍率［黯淡, 平穩, 熾亮］，r＝提著燈的光照半徑
+//      soul   離魂：魂秤站錯、永夜沒躲進光裡的人，魂魄會飄到 far 外；找回之前對王的傷害 ×k。自己或隊友碰到魂魄（r 內）就回來，dur 秒後也會自己回來
+//      orb    噬魂最多容許漏掉幾個遊魂（沒寫＝六個以上時 1 個）
+//      ward   守燈的收穫：站在亮著的祭壇旁每秒回復 heal 的生命；每多亮一盞，死神的出手間隔延長 slow。全場沒有一盞亮著時冥河漲得更快（間隔 ×dry）
+//      mechCd 機制的間隔（秒，依型態；沒寫＝BOSS 資料原本的間隔）
 //      rush   第三型態打不動時，隔幾秒就再放一個機制（沒寫＝2 秒）：要留人守燈，間隔太短會一直把守燈的人拉走
 const COOP = {
-    gobking: { need: [null, [0, 2, 2, 1], [0, 2, 2, 1], [0, 2, 2, 2], [0, 2, 2, 2]], seq: [[], ['stk', 'spread'], ['chain', 'spread'], ['chain', 'rune']], mercy: 3, min: 2, post: 3, over: 0, calm: 1,
-        tips: ['王的生命分段鎖住：每段都要完成一次合作機制才能再往下打；完成時王的狂暴也會退一層', '三人以上時，解鎖鏈要兩個人分工：一人站到隊友身邊、另一人同時站住鎖樁', '只剩一個人站著時，王不會放下一次機制——先救起隊友'] },
-    lichlord: { min: [0, 0, 0, 2, 2], calm: 1, hold: [0, 0, 0, 1, 2], rush: 3,
-        tips: ['點亮第四盞魂燈時，要有隊友守在其他亮著的祭壇旁（四人隊兩位、三人隊一位；兩人隊不用）', '三人以上的隊伍只剩一個人站著時，王不會放下一次機制——先救起隊友'] }
+    gobking: { need: [null, [0, 2, 2, 1], [0, 2, 2, 1], [0, 2, 2, 2], [0, 2, 2, 2]], seq: [[], ['stk', 'spread'], ['chain', 'spread'], ['chain', 'rune']], mercy: 2, min: 2, post: 3, over: 1, calm: 2, win: { chain: 12, stk: 5.5 }, gap: { chain: 5, spread: 5 },
+        tips: ['王的生命分段鎖住：完成合作機制才能再往下打，王的狂暴也會消退', '三人以上時，解鎖鏈要兩個人分工：一人站到隊友身邊、另一人同時站住鎖樁', '解開鎖鏈、全員分散成功後，王會露出破綻，趁機全力攻擊', '只剩一個人站著時，王不會放下一次機制——先救起隊友'] },
+    lichlord: { mercy: 3, min: [0, 0, 0, 2, 2], calm: 1, orb: 0, hold: [0, 0, 0, 2, 3], rush: 3,
+        glow: { k: [0.25, 0.5, 0.65], r: [140, 200, 230] }, soul: { k: 0.35, dur: 14, r: 52, far: 250 }, ward: { heal: 0.015, slow: 0.07, dry: 0.7 },
+        tips: ['每破解一次機制，魂燈會更亮、照得更遠、傷害更高；失敗則會變暗，再破解一次就能恢復', '魂秤站錯、永夜沒躲進光裡的人會「離魂」，傷害大減——自己或隊友碰到飄走的魂魄就能找回', '守在亮著的祭壇旁會慢慢回復生命；亮著的燈越多，死神出手越慢', '點亮第四盞魂燈時，其他隊友要各守一盞亮著的祭壇（兩人隊不用）', '三人以上的隊伍只剩一個人站著時，王不會放下一次機制——先救起隊友'] }
 }
 const POST_R = 60, POST_D = 280 // 鎖樁：站位半徑、離被鎖住的隊友多遠（不能同一個人兼顧）
 for (const k of BOSS_ORDER) BOSSES[k].cp = COOP[k]
@@ -127,7 +135,11 @@ function create(H) {
     // 王受到的傷害倍率：全團本唯一的判定點（主控端扣血、每個人畫面上的傷害數字都用它）。
     // 虛弱 ×1.6（原本就有）；不是虛弱的時候一律 ×0.5（團本 1.20）——王甲 ×0.2 之上再減半。所有職業、技能、持續傷害、召喚物都走同一個累計傷害，不分來源。
     const NOWEAK = 0.5
-    const bossK = (vu, arm) => { const k = B && B.D.nw != null ? B.D.nw : NOWEAK; return arm ? (B && B.D.armK != null ? B.D.armK : 0.2) * k : vu ? 1.6 : k } // D.nw：只給本機測試比較「調整前（1）」用，設定檔沒有這個值
+    //   巫妖王多兩個倍率（COOP.lichlord）：燈光照到時看魂燈的明暗（glow）；魂魄離體的那位隊員（s）另外乘 soul.k。
+    const bossK = (vu, arm, s) => {
+        const k = B && B.D.nw != null ? B.D.nw : NOWEAK, S = B && B.S, g = B && cpOf('glow'), lost = s != null && S && S.sl && S.sl[s] ? cpOf('soul').k : 1
+        return lost * (arm ? (B && B.D.armK != null ? B.D.armK : 0.2) * k : vu ? 1.6 : g ? g.k[((S && S.lg) || 0) + 1] * k / NOWEAK : k) // D.nw：只給本機測試比較「調整前（1）」用，設定檔沒有這個值
+    }
     function endSim(res, w) { const S = B.S; if (S.res) return; S.res = res; S.why = w; S.te = S.t; S.m = null; S.arm = 0; ev('end', res, w) }
     function sim(dt) {
         const S = B.S, D = B.D
@@ -148,7 +160,7 @@ function create(H) {
                 let w = o.dv == null ? (S.vu && !S.arm ? d : 0) : clamp(o.dv - (p.dv || 0), 0, d)
                 if (o.dv != null) p.dv = Math.max(p.dv || 0, o.dv)
                 if (!S.vu && !(S.t - (B.vuEnd == null ? -99 : B.vuEnd) < 1.5)) w = 0
-                if (!S.res && !S.sf && !S.ot) { S.hp -= w * bossK(1, 0) + (d - w) * bossK(0, S.arm); p.dd += d } // 安全時間、最終狂暴：王不會受傷
+                if (!S.res && !S.sf && !S.ot) { S.hp -= w * bossK(1, 0, s) + (d - w) * bossK(0, S.arm, s); p.dd += d } // 安全時間、最終狂暴：王不會受傷
             }
             for (const a of S.ad) { const c = +(o.adc && o.adc[a[0]]) || 0, v = p.ac[a[0]] || 0; if (c > v) { p.ac[a[0]] = c; a[4] -= c - v; p.dd += (c - v) * 0.5 } }
             for (const k in p.ac) if (!live.has(+k)) delete p.ac[k]
@@ -302,15 +314,15 @@ function create(H) {
     function mechStart(al) {
         const S = B.S, D = B.D, list = D.mech[S.ph]
         if (few(al)) { S.cd.mech = 2; return } // 只剩一個人站著：先救人，機制等站著的人夠了才開始
-        S.cd.mech = D.mechCd[S.ph] * D.nMech[nOn()]
+        S.cd.mech = (cpOf('mechCd') || D.mechCd)[S.ph] * D.nMech[nOn()]
         if (!list.length || !al.length) return
         let k = list[S.mi % list.length]; S.mi++
         if (!S.ok && coreK(S)) k = coreK(S) // 這個階段的核心機制還沒完成：先放它
         if (k === 'chain' && al.length < 2) k = 'spread'
         if (k === 'stk' && al.length < 2 && S.ok) k = 'spread'
-        const id = S.ei
-        if (k === 'stk') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + 4.5, R: 112, x: o.x, y: o.y }; S.a = { k: 'slam', t: 0, dur: 4.5, x0: S.x, y0: S.y } }
-        else if (k === 'chain') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + 9, pr: 0, x: Math.round(o.x), y: Math.round(o.y) }; if (cpOf('post') && nOn() >= cpOf('post') && al.length >= 3) S.m.st = postAt(S.m.x, S.m.y); for (let i = 0; i < 2; i++) addSpawn(0, S.x + rnd(-60, 60), S.y + rnd(-40, 40)) }
+        const id = S.ei, win = (n) => (cpOf('win') || {})[k] || n // 完成這個機制的時限（秒）
+        if (k === 'stk') { const s = pickNot(al, S.tg), o = pos(s), w = win(4.5); S.m = { k, id, s, t0: S.t, t1: S.t + w, R: 112, x: o.x, y: o.y }; S.a = { k: 'slam', t: 0, dur: w, x0: S.x, y0: S.y } }
+        else if (k === 'chain') { const s = pickNot(al, S.tg), o = pos(s); S.m = { k, id, s, t0: S.t, t1: S.t + win(9), pr: 0, x: Math.round(o.x), y: Math.round(o.y) }; if (cpOf('post') && nOn() >= cpOf('post') && al.length >= 3) S.m.st = postAt(S.m.x, S.m.y); for (let i = 0; i < 2; i++) addSpawn(0, S.x + rnd(-60, 60), S.y + rnd(-40, 40)) }
         else if (k === 'spread') S.m = { k, id, t0: S.t, t1: S.t + 4.2, R: 105 }
         else if (k === 'rune') {
             const n = al.length, a0 = rnd(0, TAU), pl = []
@@ -330,6 +342,7 @@ function create(H) {
         const cnt = (a) => { if (!S[a]) S[a] = [0, 0, 0, 0]; S[a][S.ph] = (S[a][S.ph] || 0) + 1 } // 結算紀錄用：各階段合作機制成功／失敗次數
         const en = (n) => { S.en = Math.min(8, S.en + n); cnt('mf') }
         const good = (k) => { ev('good', k); cnt('mc'); core(k, 1) }
+        const open = (k) => { const d = (cpOf('gap') || {})[k]; if (d) { S.vu = 1; S.arm = 0; S.a = { k: 'stun', t: 0, dur: d } } } // 破綻：原本沒有回報的機制，成功後王也會露出一小段虛弱
         if (m.k === 'stk') {
             const o = pos(m.s); if (o.on && !o.down) { m.x = Math.round(o.x); m.y = Math.round(o.y) }
             if (S.t < m.t1) return
@@ -348,14 +361,14 @@ function create(H) {
                 if (al.length < 3) m.st = null
             }
             if (res.length && (!m.st || m.st[2])) m.pr = Math.min(1, m.pr + dt * (0.42 + 0.2 * (res.length - 1)))
-            if (m.pr >= 1) { ev('chx', m.s, 1); for (const s of res) S.pl[s].mp++; if (m.st && m.st[2]) S.pl[m.st[2] - 1].mp++; S.pl[m.s].mp += 0.5; good('chain'); S.m = null }
+            if (m.pr >= 1) { ev('chx', m.s, 1); for (const s of res) S.pl[s].mp++; if (m.st && m.st[2]) S.pl[m.st[2] - 1].mp++; S.pl[m.s].mp += 0.5; good('chain'); S.m = null; open('chain') }
             else if (S.t >= m.t1) { ev('chx', m.s, 0); en(1); core('chain', 0); S.m = null }
         } else if (m.k === 'spread') {
             if (S.t < m.t1) return
             let bad = 0
             for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) { const a = pos(al[i]), b = pos(al[j]); if (ed(a.x, a.y, b.x, b.y) < m.R) bad++ }
             ev('spx', m.R); S.m = null
-            if (!bad && al.length >= 2) { for (const s of al) S.pl[s].mp++; good('spread') } else if (bad > (cpOf('over') ?? 1)) { en(1); core('spread', 0) }
+            if (!bad && al.length >= 2) { for (const s of al) S.pl[s].mp++; good('spread'); open('spread') } else if (bad > (cpOf('over') ?? 1)) { en(1); core('spread', 0) }
         } else if (m.k === 'rune') {
             { const n = few(al) ? Math.min(minOf(), nOn()) : al.length; if (al.length && m.pl.length > n) m.pl.length = n } // 有人倒下：少一塊符文石（剩下的人還是打斷得了）
             let all = m.pl.length > 0
@@ -371,23 +384,44 @@ function create(H) {
     const LK = (() => {
         const brPos = (i) => { const D = B.D, a = Math.PI / 4 + i * Math.PI / 2, r = D.R * D.brAt; return [Math.cos(a) * r, Math.sin(a) * r * 0.7] }
         const qOf = (x, y) => Math.floor((((Math.atan2(y / 0.7, x) % TAU) + TAU) % TAU) / (Math.PI / 2)) & 3 // 戰場的四個角（0 右下、1 左下、2 左上、3 右上；祭壇在每一角的中間）
-        const lr = (S) => (S.L[0] >= 0 ? B.D.LR : B.D.LR0)
+        const lr = (S) => (S.L[0] < 0 ? B.D.LR0 : cpOf('glow') ? cpOf('glow').r[(S.lg || 0) + 1] : B.D.LR) // 魂燈的光照半徑：提著時看明暗
         const inLight = (S, x, y, pad) => {
             if (ed(x, y, S.L[1], S.L[2]) < lr(S) + (pad || 0)) return true
             if (S.ph === 3) for (let i = 0; i < 4; i++) if (S.br[i] > S.t) { const b = brPos(i); if (ed(x, y, b[0], b[1]) < B.D.BR + (pad || 0)) return true }
             return false
         }
         const cnt = (a) => { const S = B.S; if (!S[a]) S[a] = [0, 0, 0, 0]; S[a][S.ph] = (S[a][S.ph] || 0) + 1 }
-        const bad = (n, k) => { const S = B.S; S.en = Math.min(8, S.en + n); cnt('mf'); core(k, 0) }
-        const good = (k) => { ev('good', k); cnt('mc'); core(k, 1) }
+        const glow = (d) => { const S = B.S, o = S.lg || 0; if (cpOf('glow') && (S.lg = clamp(o + d, -1, 1)) !== o) ev('lg', S.lg) } // 魂燈亮一階／暗一階
+        const bad = (n, k) => { const S = B.S; S.en = Math.min(8, S.en + n); cnt('mf'); core(k, 0); glow(-1) }
+        const good = (k) => { ev('good', k); cnt('mc'); core(k, 1); glow(1) }
+        // 離魂：魂魄飄到一段距離外（場內、不在冥河裡），自己或隊友碰到就回來
+        function reap(ss) {
+            const c = cpOf('soul'), S = B.S; if (!c) return
+            if (!S.sl) S.sl = {}
+            for (const s of ss) {
+                const o = pos(s), a0 = rnd(0, TAU); let b = null
+                for (let i = 0; i < 12 && !b; i++) { const a = a0 + i * TAU / 12, x = o.x + Math.cos(a) * c.far, y = o.y + Math.sin(a) * c.far * 0.7; if (Math.hypot(x, y / 0.7) < B.D.R - 60 && !S.fl.some((f) => f[0] === qOf(x, y))) b = [x, y] }
+                if (!b) b = inArena(o.x * 0.5, o.y * 0.5, 60)
+                S.sl[s] = [Math.round(b[0]), Math.round(b[1]), +(S.t + c.dur).toFixed(2)]; ev('sl', s)
+            }
+        }
+        function souls(al) {
+            const S = B.S, c = cpOf('soul'); if (!c || !S.sl) return
+            for (const k in S.sl) {
+                const s = +k, q = S.sl[k], by = al.find((a) => { const o = pos(a); return ed(o.x, o.y, q[0], q[1]) < c.r })
+                if (by === undefined && S.t < q[2] && al.includes(s)) continue
+                delete S.sl[k]; if (by !== undefined) { if (by !== s) P(by).mp += 0.5; ev('slx', s, by) }
+            }
+        }
+        const nLit = (S) => S.br.reduce((n, u) => n + (u > S.t ? 1 : 0), 0) // 亮著幾盞祭壇
         const later = (dly, ...a) => B.S.dq.push([+(B.S.t + dly).toFixed(2), ...a]) // 稍後才出現的預警（連段的第二下：第一下判定完才畫出來，不會把整片地面塗紅）
         const P = (s) => B.S.pl[s] || { mp: 0 }
 
         // ── 主控端
-        function init(S) { S.fm = 1; S.y = -170; S.L = [-1, 0, 120, 0]; S.Lc = {}; S.br = [0, 0, 0, 0]; S.bq = [0, 0, 0, 0]; S.fl = []; S.so = []; S.oi = 1; S.dq = []; S.hk = 0; S.hx = 0; S.hy = 0; S.lit = 0; S.par = 0; S.lk = ''; S.cd.env = 9; S.cd.fl = 7 }
-        function clear(S) { S.so = []; S.dq = []; S.fl = []; S.m = null }
+        function init(S) { S.fm = 1; S.y = -170; S.L = [-1, 0, 120, 0]; S.Lc = {}; S.br = [0, 0, 0, 0]; S.bq = [0, 0, 0, 0]; S.fl = []; S.so = []; S.oi = 1; S.dq = []; S.sl = {}; S.lg = 0; S.hk = 0; S.hx = 0; S.hy = 0; S.lit = 0; S.par = 0; S.lk = ''; S.cd.env = 9; S.cd.fl = 7 }
+        function clear(S) { S.so = []; S.dq = []; S.fl = []; S.m = null; S.sl = {} }
         function phase(S) { // 進入下一個型態（安全時間開始）
-            S.bo = null; S.so = []; S.dq = []; S.fl = []; S.L[3] = 0
+            S.bo = null; S.so = []; S.dq = []; S.fl = []; S.L[3] = 0; S.sl = {}; S.lg = 0
             if (S.ph === 2) { S.fm = 2; S.hk = 1; S.hx = Math.round(S.x); S.hy = Math.round(S.y); S.y -= 6 } // 靈魂離體：軀殼留在原地
             else if (S.ph === 3) S.hk = 2 // 軀殼崩解、被冥魂吞沒
         }
@@ -435,7 +469,7 @@ function create(H) {
         }
         function sim(dt, al) {
             const S = B.S, D = B.D
-            lamp(dt, al)
+            lamp(dt, al); souls(al)
             S.lit = inLight(S, S.x, S.y, 26) ? 1 : 0
             S.arm = S.lit || S.vu ? 0 : 1
             for (let i = S.dq.length - 1; i >= 0; i--) if (S.t >= S.dq[i][0]) { const q = S.dq.splice(i, 1)[0]; tele(q[1], q[2], q[3], q[4], q[5], q[6], q[7]) }
@@ -453,7 +487,7 @@ function create(H) {
                 S.fl = S.fl.filter((f) => S.t < f[2])
                 S.cd.fl -= dt
                 if (S.cd.fl <= 0 && !(S.m && S.m.k === 'night')) { // 永夜詠唱中不淹新的角落：躲進光裡和躲開冥河不會同時逼上來
-                    S.cd.fl = 13 * rnd(0.9, 1.1)
+                    S.cd.fl = 13 * rnd(0.9, 1.1) * (cpOf('ward') && !nLit(S) ? cpOf('ward').dry : 1)
                     const c = [0, 1, 2, 3].filter((i) => !(S.br[i] > S.t) && !S.fl.some((f) => f[0] === i))
                     if (c.length && S.fl.length < 2) { const i = c[(Math.random() * c.length) | 0]; S.fl.push([i, +(S.t + 3.6).toFixed(2), +(S.t + 25.6).toFixed(2)]); ev('fw', i) }
                 }
@@ -477,7 +511,7 @@ function create(H) {
                 if (S.cd.atk <= 0) atk(T, al)
             }
             else if (a.k === 'wind') { S.an = 1; S.ak = 1; S.ap = clamp(a.t / a.dur, 0, 1); if (a.t >= a.dur) S.a = { k: 'rec', t: 0, dur: a.rec } }
-            else if (a.k === 'rec') { S.an = 2; S.ap = clamp(a.t / a.dur, 0, 1); if (a.t >= a.dur) { S.a = { k: 'move', t: 0 }; S.cd.atk = D.atkCd[S.ph] * D.nAtk[nOn()] * (1 - 0.06 * S.en) * rnd(0.85, 1.15) } }
+            else if (a.k === 'rec') { S.an = 2; S.ap = clamp(a.t / a.dur, 0, 1); if (a.t >= a.dur) { S.a = { k: 'move', t: 0 }; S.cd.atk = D.atkCd[S.ph] * D.nAtk[nOn()] * (1 - 0.06 * S.en) * rnd(0.85, 1.15) * (S.ph === 3 && cpOf('ward') ? 1 + cpOf('ward').slow * nLit(S) : 1) } }
             else if (a.k === 'chan') { S.an = 4; S.ak = 10; S.ap = S.m ? clamp((S.t - S.m.t0) / (S.m.t1 - S.m.t0), 0, 1) : 1; if (!S.m) S.a = { k: 'rec', t: 0, dur: 0.6 } }
             else if (a.k === 'blink') { // 冥魂遁入黑暗，在預警圈的位置現身
                 S.an = 4; S.ak = 11; S.ap = clamp(a.t / a.dur, 0, 1)
@@ -516,7 +550,7 @@ function create(H) {
         function mstart(al) {
             const S = B.S, D = B.D, list = D.mech[S.ph]
             if (few(al)) { S.cd.mech = 2; return } // 只剩一個人站著：先救人
-            S.cd.mech = D.mechCd[S.ph] * D.nMech[nOn()]
+            S.cd.mech = (cpOf('mechCd') || D.mechCd)[S.ph] * D.nMech[nOn()]
             if (!list.length || !al.length) return
             let k = list[S.mi % list.length]; S.mi++
             const cr = D.core[S.ph]; if (!S.ok && cr && cr !== 'lamp' && (S.gt || !S.cs)) k = cr // 這個型態的核心機制還沒完成：先放它（第三型態的核心是四盞魂燈，不是王放的）
@@ -550,7 +584,7 @@ function create(H) {
                     const dB = ed(o[1], o[2], S.x, S.y)
                     let r = -1, who = -1
                     if (dB < 46) r = 0
-                    else if (dB > 150 && L[0] >= 0 && ed(o[1], o[2], L[1], L[2]) < D.LR) { r = 1; who = L[0]; P(who).mp += 0.34 }
+                    else if (dB > 150 && L[0] >= 0 && ed(o[1], o[2], L[1], L[2]) < lr(S)) { r = 1; who = L[0]; P(who).mp += 0.34 }
                     else for (const s of al) { const q = pos(s); if (ed(q.x, q.y, o[1], o[2]) < 34) { r = 2; who = s; P(s).mp += 0.5; break } }
                     if (r < 0) continue
                     if (r === 0) { m.miss++; S.hp = Math.min(S.mx, S.hp + S.mx * 0.012) }
@@ -558,7 +592,7 @@ function create(H) {
                 }
                 if (!S.so.length || S.t >= m.t1) {
                     m.miss += S.so.length; S.so = []; S.m = null
-                    const ok = m.miss <= (m.n >= 6 ? 1 : 0)
+                    const ok = m.miss <= (cpOf('orb') ?? (m.n >= 6 ? 1 : 0))
                     ev('obx', ok ? 1 : 0, m.miss)
                     if (ok) { good('orb'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 5 } } else { bad(1, 'orb'); S.a = { k: 'rec', t: 0, dur: 1 } }
                 }
@@ -568,16 +602,16 @@ function create(H) {
                 const wrong = []
                 for (const k in m.mk) { const s = +k, o = pos(s); if (!o.on || o.down) continue; if ((m.mk[k] === 1) !== inLight(S, o.x, o.y, 0)) wrong.push(s); else P(s).mp++ }
                 const ok = !wrong.length && al.length > 0
-                ev('scx', wrong, ok ? 1 : 0); S.m = null
+                ev('scx', wrong, ok ? 1 : 0); S.m = null; reap(wrong)
                 if (ok) { good('scale'); S.vu = 1; S.a = { k: 'stun', t: 0, dur: 6.5 } } else { bad(1, 'scale'); S.a = { k: 'rec', t: 0, dur: 1 } }
             } else if (m.k === 'night') {
                 if (S.t < m.t1) return
                 const hit = al.filter((s) => { const o = pos(s); return !inLight(S, o.x, o.y, 0) })
-                ev('ngx', hit); S.m = null; S.a = { k: 'rec', t: 0, dur: 0.9 }
-                if (!hit.length && al.length) { for (const s of al) P(s).mp += 0.5; good('night') } else bad(1)
+                ev('ngx', hit); S.m = null; reap(hit); S.a = { k: 'rec', t: 0, dur: 0.9 }
+                if (!hit.length && al.length) { for (const s of al) P(s).mp += 0.5; good('night') } else bad(1, 'night')
             }
         }
-        return { init, clear, phase, go, sim, brPos, qOf, lr, inLight }
+        return { init, clear, phase, go, sim, brPos, qOf, lr, inLight, nLit }
     })()
 
     function actives(S) { // 有實際參與的隊員：有在走位，而且輸出達到平均的兩成，或合作機制完成數達到隊上最高者的一半

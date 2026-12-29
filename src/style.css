@@ -1827,7 +1827,7 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #raidBody .rht span { font-size: 14px; letter-spacing: 4px; color: #ff9a7a; text-shadow: 0 1px 2px #000; }
 #raidBody .rhero.sm .rht { top: 50%; transform: translateY(-50%); } #raidBody .rhero.sm .rht b { font-size: 22px; letter-spacing: 4px; } #raidBody .rhero.sm .rhc { display: none; }
 #raidBody .rhc { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
-#raidBody .rhc i { font-style: normal; font-size: 13px; padding: 2px 9px; color: #f2e4c4; background: #000a; border: 1px solid #d9b45a55; border-radius: 10px; }
+#raidBody .rhc i { font-style: normal; font-size: 13px; padding: 2px 9px; color: #f2e4c4; background: #000a; border: 1px solid #d9b45a55; border-radius: 10px; } #raidBody .rhc i.rec { color: #ffd98a; border-color: #d9b45acc; }
 #raidBody .rinfo { position: absolute; right: 8px; top: 8px; width: 36px; height: 36px; padding: 0; font: bold 18px/1 inherit; color: #ffe2a8; background: #000b; border: 1px solid #d9b45a99; border-radius: 50%; cursor: pointer; }
 #raidBody .rinfo:hover { background: #3a1a0cdd; }
 #raidBody .rhero.lock .rht b { color: #b8b0a0; text-shadow: 0 2px 0 #000; }
