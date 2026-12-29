@@ -92,5 +92,27 @@ for (const [dg, df] of [['goblin', 1], ['crypt', 2], ['castle', 2], ['forge', 1]
     c = await rpc(q, 'dg_fast_get', {}, CL); ok(c.status === 200 && Object.values(c.body.top).every((x) => ['', 'knight', 'mage', 'archer', 'swordsman'].includes(x.c)), '排行查詢正常', c.body)
     // 直接寫表：一般玩家沒有權限
     ok((await db.query(`select has_table_privilege('authenticated', 'public.clear_records', 'insert, update, delete, select') h, has_function_privilege('authenticated', 'public._clear_put(public.runs)', 'execute') f`)).rows.every((x) => !x.h && !x.f), '玩家不能直接讀寫紀錄表，也不能呼叫內部函式')
+    // P2-01A：可信下限（_clear_min）——終局王一出現就宣稱擊殺：獎勵照發，但不進競速、不記首殺、不廣播，記一筆異常
+    const mn = async (dg, df) => +(await one('select public._clear_min(public._cfg(), $1, $2, 2) n', [dg, df])).n, LT = (dg) => CFG.dg[dg].p2.lt
+    const run1 = async (dg, df, s) => { const u = await mk(), id = await start(u, dg, df); await back(id, s); const d = await call(u, 'run_drop', { p_run: id, p_src: 'lord' }), z = await settle(u, id, { t: Math.round(s), won: true }); return { u, id, d, z } }
+    const top = async (u) => (await rpc(u, 'dg_fast_get', {}, CL)).body.top, sf = async (u) => (await rpc(u, 'dg_sfirst_get', {}, CL)).body.rows
+    await db.exec('delete from public.clear_records; delete from public.dg_sfirst')
+    ok(await mn('goblin', 2) === LT('goblin') && await mn('castle', 0) === LT('castle') + 20 && await mn('forge', 2) === LT('forge') + 30, '下限：第一、二章＝終局王出現；第三、四章另加擊倒的最短秒數')
+    for (const [dg, df, s] of [['forge', 2, LT('forge') - 9], ['forge', 2, LT('forge') + 29], ['castle', 1, LT('castle') + 24], ['goblin', 0, LT('goblin') - 5]]) {
+        const x = await run1(dg, df, s)
+        ok(x.d.ok && x.z.sum.won && x.z.sum.clear > 0 && !(await one('select 1 from public.clear_records where user_id = $1', [x.u])) && !Object.keys(await sf(x.u)).length && await flag(x.u, 'fast_clear') === 1, `${dg}@${df} 第 ${s} 秒就宣稱擊倒：通關獎勵照發，不進競速、不記首殺，記一筆異常`, x.z.sum)
+    }
+    ok(!(await one("select 1 from public.world_bc where kind = 'sfirst'")), '沒有首殺廣播')
+    const fg = await run1('forge', 2, LT('forge') + 80); ok((await top(fg.u))['forge@2'].s >= LT('forge') + 80 && (await sf(fg.u))['forge@2'] && await flag(fg.u, 'fast_clear') === 0, '實測最快等級的真通關（終局王後 80 秒）：照常上榜、拿到首殺、沒有異常', await sf(fg.u))
+    const gb = await run1('goblin', 2, LT('goblin') + 4); ok((await top(gb.u))['goblin@2'].s >= LT('goblin') + 4 && await flag(gb.u, 'fast_clear') === 0, '第一章畢業裝 4 秒擊倒終局王：照常上榜')
+    // 下限調高：不合格的舊紀錄立刻離開排行，GM 的掃描看得到
+    await db.exec(`update public.game_config set v = jsonb_set(v, '{forge}', '[30, 35, 120]') where k = 'clear_min'`)
+    ok(!(await top(fg.u))['forge@2'] && (await db.query("select 1 from public._asset_check() where kind = 'fast_clear' and user_id = $1", [fg.u])).rows.length === 1, '調高下限：舊紀錄立刻離開排行並列入異常')
+    await db.exec(`update public.game_config set v = jsonb_set(v, '{forge}', '[30, 35, 30]') where k = 'clear_min'`)
+    // 作廢：競速、首殺、廣播一起移除；submit_clear 不會寫回來；下一位可以拿首殺
+    let vd = await one("select public._record_void($1, 'forge', 2, '測試作廢') v", [fg.u]); ok(vd.v.fast === 1 && vd.v.first === 1 && !(await one("select 1 from public.world_bc where kind = 'sfirst'")) && +(await one("select count(*) n from public.audit_log where action = 'record_void'")).n === 1, '作廢一筆：競速、首殺、廣播移除，留下稽核紀錄', vd)
+    c = await call(fg.u, 'submit_clear', { p_dungeon: 'forge', p_diff: 2, p_secs: 1, p_cls: 'knight' }); ok(c.ok && c.secs >= LT('forge') + 80 && !(await top(fg.u))['forge@2'], '作廢之後 submit_clear 寫不回來', c)
+    const f2 = await run1('forge', 2, LT('forge') + 200); ok((await sf(f2.u))['forge@2'], '首殺名額空出來，由下一位真的通關的人取得')
+    ok((await db.query("select has_function_privilege('authenticated', p.oid, 'execute') h from pg_proc p where p.proname in ('_clear_min', '_clear_secs', '_clear_put', '_record_void')")).rows.every((x) => !x.h), '玩家不能呼叫下限、寫入與作廢函式')
 }
 console.log(fail ? `\n✗ ${fail} 項失敗` : '\n✓ 全部通過'); process.exit(fail ? 1 : 0)

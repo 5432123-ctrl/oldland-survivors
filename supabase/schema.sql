@@ -467,7 +467,7 @@ end $$;
 
 -- ───────────────────────── 最速通關紀錄 ─────────────────────────
 -- 每個帳號在每個副本・難度只留自己最快的一筆（秒數＝從出征到討伐終局王）。討伐委託視窗顯示每個副本・難度的第一名。
--- 和其他資料一樣是用戶端回報，擋得住亂寫別人的紀錄與不合理的數值，擋不住改過的用戶端；之後要發獎勵再把結算搬到伺服器。
+-- 秒數、通關與否都由伺服器在結算時寫入（_clear_put）；快得不合理的（_clear_min）不寫進來，只記異常。
 create table if not exists public.clear_records (
     dungeon text not null,
     diff    smallint not null,
@@ -483,7 +483,7 @@ alter table public.clear_records add column if not exists sv boolean not null de
 revoke all on public.clear_records from anon, authenticated;
 
 -- P0-16（正式開服）：通關秒數由伺服器記錄。紀錄在結算時由 _clear_put 寫入（開場到伺服器收到終局王倒下），這個函式只是保留給用戶端
---   「結算後補寫一次」的入口：回報的秒數 p_secs 完全不採用，用最近一場伺服器確認通關的場次重寫同一筆（重送結果相同）。
+--   入口：回報的秒數 p_secs 完全不採用，也不寫入任何紀錄（結算時已經寫過；GM 作廢的紀錄不會被這裡寫回來），只回傳最近一場伺服器確認通關的秒數。
 create or replace function public.submit_clear(p_dungeon text, p_diff integer, p_secs integer, p_cls text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -504,10 +504,10 @@ begin
     if not found then return jsonb_build_object('ok', false, 'reason', 'norun'); end if;
     -- v1.18.1：有「命危・死騎降臨」資格的場次（新手的第一次普通通關，runs.ng > 0）不進通關秒數紀錄（見 @ng 段落）
     if n > 0 then return jsonb_build_object('ok', true, 'ng', true); end if;
-    return jsonb_build_object('ok', true, 'secs', (select public._clear_put(x) from public.runs x where x.id = rid));
+    return jsonb_build_object('ok', true, 'secs', (select public._clear_secs(x) from public.runs x where x.id = rid));
 end $$;
 
--- v1.4.1：最速通關榜（dungeon_records）隨舊版勇者榜退場；submit_clear 仍記錄通關秒數給資產監控的「異常快速通關」檢查用。
+-- v1.4.1：最速通關榜（dungeon_records）隨舊版勇者榜退場；submit_clear 只留給舊版用戶端呼叫。
 revoke execute on function public.submit_clear(text, integer, integer, text) from public, anon;
 grant execute on function public.submit_clear(text, integer, integer, text) to authenticated;
 
@@ -1351,7 +1351,8 @@ end $$;
 --     秒數＝伺服器的時鐘：開場（runs.started_at）到伺服器記錄終局王倒下（runs.lord_at，由觸發器在 lords 從 0 變 1 時寫入）——不用用戶端回報的 p_t，
 --     改過的用戶端回報再短的秒數也沒用，而且終局王的擊殺本來就要在 dg.lt（終局王出現的秒數）之後才會被伺服器承認。
 --     名稱＝profiles.name、職業＝runs.cls、站別＝runs.env（開場的站）。用戶端沒有寫入這張表的權限，也沒有任何可以指定首殺內容的參數（T-A05 的教訓：不採信用戶端的通關資料）。
---   * 殘餘風險（戰鬥在用戶端計算）：改過的用戶端可以在終局王出現後不久就宣稱擊殺。dg.sfm（秒）設定首殺秒數的下限：比這個快的不記錄（預設 0；依真實數據再調）。
+--   * 下限（P2-01A）：比 _clear_min（終局王出現＋擊倒至少要花的秒數）還快的不記首殺、不廣播，名額留給下一位；dg.sfm（秒）可以再往上加。
+--   * 殘餘風險（戰鬥在用戶端計算）：改過的用戶端仍可以等過了下限才宣稱擊殺。查到之後用 _record_void 作廢。
 --   * 正式站只有一般玩家（role = player、沒有停權）會拿到首殺；GM 與測試帳號不算。Beta 站（全部是測試帳號）照樣記錄，給測試驗收用。兩站的紀錄互不顯示。
 --   * 主鍵 (env, dungeon, diff) + on conflict do nothing：同時通關、網路重送都只會有一筆、一則廣播。寫入失敗一律吞掉，不影響結算本身。
 create table if not exists public.dg_sfirst (
@@ -1392,7 +1393,7 @@ begin
     begin
         if p_run.lord_at is null or p_run.started_at is null then return null; end if;
         sc := floor(extract(epoch from p_run.lord_at - p_run.started_at))::integer;
-        if sc < greatest(coalesce(p_min, 0), 1) then return null; end if;
+        if sc < greatest(coalesce(p_min, 0), public._clear_min(public._cfg(), p_run.dungeon, p_run.diff, coalesce(p_run.pv, 0)), 1) then return null; end if;
         select * into pr from public.profiles where id = p_run.user_id;
         if not found or pr.banned or (pr.role <> 'player' and ev <> 'beta') then return null; end if;
         insert into public.dg_sfirst (env, dungeon, diff, user_id, name, cls, secs, run, rv)
@@ -3986,7 +3987,7 @@ begin
         union all -- 鑽石因為用戶端存檔而增加（存檔不能帶入鑽石，正常不會發生）
         select l.user_id, 'dia_src', 3, l.id::text, jsonb_build_object('d', l.d, 'b', l.b, 'a', l.a, 'at', l.at) from public.dia_log l where l.src = 'save_put' and l.d > 0 and l.at > now() - interval '7 days'
         union all -- 通關時間比終局王出場還早
-        select cr.user_id, 'fast_clear', 2, cr.dungeon || '@' || cr.diff, jsonb_build_object('dg', cr.dungeon, 'diff', cr.diff, 'secs', cr.secs, 'at', cr.at) from public.clear_records cr where cr.secs < coalesce((case when cr.pv = 2 then c -> 'dg' -> cr.dungeon -> 'p2' ->> 'lt' else c -> 'dg' -> cr.dungeon ->> 'lt' end)::numeric, 600) -- 終局王出現的秒數（掉落設定 dg.lt；v1.12.0 新節奏的紀錄用 dg.p2.lt）
+        select cr.user_id, 'fast_clear', 2, cr.dungeon || '@' || cr.diff, jsonb_build_object('dg', cr.dungeon, 'diff', cr.diff, 'secs', cr.secs, 'at', cr.at) from public.clear_records cr where cr.sv and cr.secs < public._clear_min(c, cr.dungeon, cr.diff, cr.pv) -- 可信下限（_clear_min）。結算當下就擋掉的由 _clear_put 直接記異常；這裡查的是下限調高之後才不合格的舊紀錄
         union all -- JOB 經驗超過帳號存在時間內可能取得的上限（每小時 2 萬）
         select s.user_id, 'job_fast', 2, t.cls, jsonb_build_object('cls', t.cls, 'lv', t.lv, 'hours', round((extract(epoch from now() - p.created_at) / 3600)::numeric, 1)) from public.saves s
             join public.profiles p on p.id = s.user_id
@@ -5074,9 +5075,9 @@ grant execute on function public.bc_list(bigint), public.job_rank_get(), public.
 
 -- ───────────────────────── 副本競速紀錄（v1.4.6） ─────────────────────────
 -- 討伐委託視窗顯示每個副本・難度的全服最快通關者與時間（獨立紀錄，不發任何獎勵；勇者榜仍只排 JOB）。
--- 資料來源：既有的 clear_records（每個帳號每個副本・難度只留自己最快的一筆，submit_clear 寫入）。只讀、不新增資料表、不改任何既有函式。
+-- 資料來源：既有的 clear_records（每個帳號每個副本・難度只留自己最快的一筆，結算時由 _clear_put 寫入）。只讀、不新增資料表、不改任何既有函式。
 -- 只採計合法的紀錄：一般玩家（不含 GM／測試帳號）、沒有停權、伺服器確認過這個副本・難度的通關（run_firsts，由結算時伺服器記錄的終局王判定）、
--- 秒數不早於終局王出現的時間（掉落設定 dg.lt；早於這個時間就是資產監控的「異常快速通關」）。同秒數以先達成的為準。
+-- 秒數不早於這個副本・難度的可信下限（_clear_min：終局王出現的時間＋擊倒他至少要花的秒數）。同秒數以先達成的為準。
 -- 回傳 { top: { '副本@難度': { n 名稱, s 秒數, c 職業 } }, me: { '副本@難度': 秒數 } }（me 是自己在伺服器上的紀錄，不論是否合法都照實回傳）
 create or replace function public.dg_fast_get() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -5092,7 +5093,7 @@ begin
             from public.clear_records r join public.profiles p on p.id = r.user_id
             where p.role = 'player' and not p.banned and r.sv -- P2-01A：只排伺服器量的紀錄
               and r.pv = case when (c -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end -- v1.12.0：有新節奏的副本只排新節奏的紀錄（舊制 6:00 的紀錄留在資料表裡，不和新制比較）
-              and r.secs >= coalesce((case when r.pv = 2 then c -> 'dg' -> r.dungeon -> 'p2' ->> 'lt' else c -> 'dg' -> r.dungeon ->> 'lt' end)::numeric, 0)
+              and r.secs >= public._clear_min(c, r.dungeon, r.diff, r.pv)
               and exists (select 1 from public.run_firsts f where f.user_id = r.user_id and f.dungeon = r.dungeon and f.diff = r.diff)
             order by r.dungeon, r.diff, r.secs, r.at) t), '{}'::jsonb),
         'me', coalesce((select jsonb_object_agg(r.dungeon || '@' || r.diff, r.secs) from public.clear_records r where r.user_id = uid and r.sv and r.pv = case when (c -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end), '{}'::jsonb));
@@ -12062,7 +12063,7 @@ begin
             from public.clear_records r join public.profiles q on q.id = r.user_id
             where q.role = 'player' and not q.banned and r.sv
               and r.pv = case when (lc -> 'dg' -> r.dungeon) ? 'p2' then 2 else 0 end
-              and r.secs >= coalesce((case when r.pv = 2 then lc -> 'dg' -> r.dungeon -> 'p2' ->> 'lt' else lc -> 'dg' -> r.dungeon ->> 'lt' end)::numeric, 0)
+              and r.secs >= public._clear_min(lc, r.dungeon, r.diff, r.pv)
               and exists (select 1 from public.run_firsts f where f.user_id = r.user_id and f.dungeon = r.dungeon and f.diff = r.diff)
               and exists (select 1 from public.clear_records m where m.user_id = p.id and m.dungeon = r.dungeon and m.diff = r.diff)
             order by r.dungeon, r.diff, r.secs, r.at) t where t.user_id = p.id), '[]'::jsonb));
@@ -17521,17 +17522,39 @@ end $$;
 -- 通關秒數與最快紀錄（P0-16）：秒數＝這一場開始到伺服器收到終局王倒下，不看用戶端回報的數字。
 --   暫停、選卡片的時間都算在內：伺服器無法確認用戶端是不是真的暫停過，所以不扣除——紀錄只會比實際戰鬥時間長，不會更短；
 --   暫停不影響獎勵（金幣、經驗、掉落的上限都隨實際經過時間增加，不會因為暫停變少）。也不會早於終局王出現的時間（dg.lt）。
---   新手的死騎降臨場次（ng）與測試場次只回傳秒數、不進紀錄。寫入失敗不影響結算。
+--   新手的死騎降臨場次（ng）、測試場次、快過可信下限的場次只回傳秒數、不進紀錄。寫入失敗不影響結算。
+-- 可信下限（P2-01A）：單人戰鬥在玩家裝置上進行，伺服器只收得到「終局王倒下了」這句話，所以另外檢查快得不可能的通關。
+--   下限＝終局王出現的秒數（dg.lt）＋擊倒他至少要花的秒數（game_config 'clear_min'：{ 副本: [普通, 困難, 地獄] }，漏填＝0）。
+--   數值依 P1 的整場實測（畢業裝最快：王城 56～66 秒、熔爐 83～101 秒）取約三到四成，正常玩家碰不到；第一、二章 4～10 秒就能擊倒，不另外加。
+--   低於下限：獎勵照發（掉落與金幣另有各自的上限），但不進競速紀錄、不記全服首殺，並記一筆異常 fast_clear 給 GM 看。調高數值會立刻把不合格的舊紀錄移出排行。
+insert into public.game_config (k, v) values ('clear_min', '{"castle": [20, 25, 25], "forge": [30, 35, 30]}'::jsonb) on conflict (k) do nothing;
+create or replace function public._clear_min(p_c jsonb, p_dg text, p_diff integer, p_pv integer) returns integer
+language sql stable security definer set search_path = '' as $$
+    select ceil(coalesce((case when p_pv = 2 then p_c -> 'dg' -> p_dg -> 'p2' ->> 'lt' else p_c -> 'dg' -> p_dg ->> 'lt' end)::numeric, 1)
+        + coalesce((select public._at(g.v -> p_dg, p_diff) from public.game_config g where g.k = 'clear_min' and jsonb_typeof(g.v -> p_dg) = 'array'), 0))::integer
+$$;
+-- 這一場的通關秒數（給結算畫面看）：開場到伺服器收到終局王倒下，不早於終局王出現
+create or replace function public._clear_secs(p_r public.runs) returns integer
+language sql stable security definer set search_path = '' as $$
+    select greatest(ceil(extract(epoch from p_r.lord_at - p_r.started_at)),
+        coalesce((case when p_r.pv = 2 then public._cfg() -> 'dg' -> p_r.dungeon -> 'p2' ->> 'lt' else public._cfg() -> 'dg' -> p_r.dungeon ->> 'lt' end)::numeric, 1))::integer
+        where p_r.lord_at is not null and p_r.started_at is not null
+$$;
 create or replace function public._clear_put(p_r public.runs) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
-    dg jsonb := public._cfg() -> 'dg' -> p_r.dungeon;
-    sc integer;
+    sc integer := public._clear_secs(p_r);
+    rw numeric;
+    mn integer;
 begin
-    if p_r.lord_at is null or p_r.started_at is null then return null; end if;
-    sc := greatest(ceil(extract(epoch from p_r.lord_at - p_r.started_at)), coalesce((case when p_r.pv = 2 then dg -> 'p2' ->> 'lt' else dg ->> 'lt' end)::numeric, 1))::integer;
+    if sc is null then return null; end if;
     if coalesce(p_r.ng, 0) > 0 or coalesce(p_r.is_test, false) then return sc; end if;
     begin
+        rw := extract(epoch from p_r.lord_at - p_r.started_at); mn := public._clear_min(public._cfg(), p_r.dungeon, p_r.diff, coalesce(p_r.pv, 0)); -- 用沒有補到終局王時間的原始秒數比
+        if rw < mn then
+            perform public._flag(p_r.user_id, 'fast_clear', 2, p_r.dungeon || '@' || p_r.diff, jsonb_build_object('run', p_r.id, 'dg', p_r.dungeon, 'diff', p_r.diff, 'secs', round(rw, 1), 'min', mn));
+            return sc;
+        end if;
         insert into public.clear_records as r (dungeon, diff, user_id, secs, cls, pv, rv, sv) values (p_r.dungeon, p_r.diff, p_r.user_id, sc,
             case when public._cls_base(p_r.cls, public._cfg()) in ('knight', 'mage', 'archer', 'swordsman') then p_r.cls else '' end, -- 只記認得的職業（出征時的職業是用戶端送的文字；二轉在 run_start 已核對資格）
             coalesce(p_r.pv, 0), coalesce(p_r.revives, 0), true) -- rv：這一場的死亡復活次數；sv：伺服器量的
@@ -17540,6 +17563,22 @@ begin
     end;
     return sc;
 end $$;
+-- 作廢一筆競速紀錄／全服首殺（查證作弊之後用；不必停權整個帳號）。只能由 SQL Editor 執行，寫進稽核紀錄；作廢首殺會空出名額，舊的世界廣播一起移除。
+--   select public._record_void('<帳號 uuid>', 'forge', 2, '原因');
+create or replace function public._record_void(p_user uuid, p_dungeon text, p_diff integer, p_why text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare a jsonb; b jsonb;
+begin
+    if length(btrim(coalesce(p_why, ''))) < 2 then raise exception '要寫原因' using errcode = '22023'; end if;
+    with x as (delete from public.clear_records r where r.user_id = p_user and r.dungeon = p_dungeon and r.diff = p_diff returning r.*) select jsonb_agg(to_jsonb(x)) into a from x;
+    with x as (delete from public.dg_sfirst s where s.user_id = p_user and s.dungeon = p_dungeon and s.diff = p_diff returning s.*) select jsonb_agg(to_jsonb(x)) into b from x;
+    delete from public.world_bc w where w.kind = 'sfirst' and w.user_id = p_user and w.data ->> 'dg' = p_dungeon and (w.data ->> 'df')::integer = p_diff and b is not null;
+    if a is not null or b is not null then
+        insert into public.audit_log (actor, action, target, detail) values (auth.uid(), 'record_void', p_user, jsonb_build_object('dg', p_dungeon, 'diff', p_diff, 'why', p_why, 'fast', a, 'first', b));
+    end if;
+    return jsonb_build_object('ok', a is not null or b is not null, 'fast', coalesce(jsonb_array_length(a), 0), 'first', coalesce(jsonb_array_length(b), 0));
+end $$;
+revoke execute on function public._clear_min(jsonb, text, integer, integer), public._clear_secs(public.runs), public._record_void(uuid, text, integer, text) from public, anon, authenticated;
 
 -- 舊的「王國強化」（meta，已停止販售）：還留在存檔裡的一次退回金幣（原本由用戶端在進城時退費；資產改成只有伺服器能動之後由這裡處理）。
 -- 可重複執行；動到的存檔會先備份一份。重置後的新存檔沒有這個欄位的內容。
