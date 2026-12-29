@@ -10,7 +10,7 @@ begin
     foreach e in array array['prod', 'beta'] loop
         g := public._rs_now(e) ->> 'gen';
         perform set_config('request.jwt.sub', u::text, true), set_config('request.jwt.claims', jsonb_build_object('sub', u, 'role', 'authenticated', 'session_id', md5(e)::uuid)::text, true),
-                set_config('request.headers', jsonb_build_object('x-ol-client', e || '.378.' || g)::text, true);
+                set_config('request.headers', jsonb_build_object('x-ol-client', e || '.378.' || g, 'x-ol-ctx', 'smoke.tab.' || e)::text, true);
         set local role authenticated;
         o := o || jsonb_build_object(e || '.boot', (public.account_bootstrap()) - 'data' ? 'ok' or true, e || '.seat', public.seat_claim(true) -> 'ok');
         r := public.act_sync(); o := o || jsonb_build_object(e || '.act', r -> 'on');
@@ -28,7 +28,7 @@ begin
             o := o || jsonb_build_object('gold', jsonb_build_array(s0 -> 'gold', s1 -> 'gold'), 'dia', jsonb_build_array(s0 -> 'dia', s1 -> 'dia'));
         end if;
         r := public.run_start('goblin', 0, 'knight'); o := o || jsonb_build_object(e || '.run', r -> 'ok', e || '.run_reason', r -> 'reason');
-        perform set_config('request.headers', jsonb_build_object('x-ol-client', e || '.377.' || g)::text, true);
+        perform set_config('request.headers', jsonb_build_object('x-ol-client', e || '.377.' || g, 'x-ol-ctx', 'smoke.tab.' || e)::text, true);
         r := public.run_start('goblin', 0, 'knight'); o := o || jsonb_build_object(e || '.old_page', r -> 'reason');
         reset role;
     end loop;
