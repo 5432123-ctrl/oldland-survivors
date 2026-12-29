@@ -566,6 +566,7 @@ window.OLRaid = function (E) {
         if (S.ph === 0) { st = '備戰中'; k = 'idle' }
         else if (S.ot && !S.res) { st = '最終狂暴'; k = 'ot' }
         else if (S.sf && !S.res) { st = '✦ 型態轉換・暫時不受傷害'; k = 'sf' }
+        else if (S.bw > 0 && !S.res) { st = `🏮 最後一盞・還要 ${S.bw} 位守燈`; k = 'gt' } // 燈快亮了但守燈的人不夠：固定顯示，不會被其他提示蓋掉
         else if (gt) { st = B.D.kit ? '🔒 不死・' + coreTx(S) : '🔒 王甲・' + coreTx(S); k = 'gt' }
         else if (arm) { st = B.D.kit ? '👻 幽體・把魂燈帶到牠身邊' : '🛡 王甲護體・傷害大減'; k = 'arm' }
         else if (vu) { const a = S.a, left = a && a.k === 'stun' ? Math.max(0, a.dur - a.t) : 0; st = `⚡ 虛弱！全力輸出${left ? '　' + Math.ceil(left) + ' 秒' : ''}`; k = 'vu' }
