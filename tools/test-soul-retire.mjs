@@ -26,7 +26,7 @@ ok(!LB.tf.forms.gking && !LB.tf.forms.warden && LB.tf.forms.gmage && LB.tf.forms
 ok(LB.tf.old && LB.tf.old.gking === 'gmage' && LB.tf.old.warden === 'knell', 'loot_beta：tf.old 對照表')
 ok(!JSON.stringify(LB.tf.sets).match(/gking|warden/), '收藏組合不再要求退役的魂魄', LB.tf.sets)
 const qn = (c, k) => Object.keys(c.tf.forms).filter((f) => c.tf.forms[f].q === k).length
-ok(JSON.stringify([LB.tf.sum.n.p, LB.tf.sum.h.p]) === JSON.stringify([LP.tf.sum.n.p, LP.tf.sum.h.p]) && qn(LB, 3) === 3, '各品質的招魂機率不變；紫色池剩 3 種（gmage、knell、kexec）', { sum: LB.tf.sum, q3: qn(LB, 3) })
+ok(JSON.stringify([LB.tf.sum.n.p, LB.tf.sum.h.p]) === JSON.stringify([LP.tf.sum.n.p, LP.tf.sum.h.p]) && Object.keys(LB.tf.forms).filter((f) => LB.tf.forms[f].q === 3).sort().join() === 'fhunt,gmage,kexec,knell', '各品質的招魂機率兩站相同；紫色池是 gmage、knell、kexec 與 v1.21.0 新增的 fhunt', { sum: LB.tf.sum, q3: qn(LB, 3) })
 ok(!LP.tf.forms.gking && !LP.tf.forms.warden && JSON.stringify(LP.tf) === JSON.stringify(LB.tf), 'v1.16.0 起正式站的設定（loot）和測試版相同：舊魂魄已退出')
 
 const A = await mk('a@x', 'tester'), B = await mk('b@x', 'tester'), Cc = await mk('c@x', 'tester'), D = await mk('d@x', 'tester'), P = await mk('p@x', 'player')

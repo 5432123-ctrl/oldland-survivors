@@ -1,0 +1,316 @@
+{
+ "說明": "歷史演練名單：每次上線當時的「舊版＋更新檔（套兩次）＝當時的新版、還原檔回到舊版」。那些更新檔早就套用在線上，前提只在當時的提交（at）成立。node tools/test-all.mjs <輸出資料夾> 預設不執行、不計入通過數，只列名單；--kind history 會在各自的提交上執行。part：同一支測試只有這一段是歷史演練。",
+ "list": [
+  {
+   "test": "test-adv-patch.mjs",
+   "at": "62a8105",
+   "feature": "二轉",
+   "why": "2026-12-12 騎士二轉上 Beta 的更新檔；二轉已在 v1.15.0 全面開放，loot_beta 也刪了",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "二轉的正式設定與規則：test-adv、test-adv-mage、test-adv-archer、test-adv-samurai（一般玩家、只用 loot.sql）"
+   ]
+  },
+  {
+   "test": "test-adv-mage-patch.mjs",
+   "at": "d258427",
+   "feature": "二轉",
+   "why": "2026-12-12 法師二轉寫進 loot_beta 的設定更新檔；還需要另外開一個本機後台（54332）才能跑，所以平常是連線失敗",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "二轉的正式設定與規則：test-adv、test-adv-mage、test-adv-archer、test-adv-samurai（一般玩家、只用 loot.sql）"
+   ],
+   "port": "54332"
+  },
+  {
+   "test": "test-adv-archer-patch.mjs",
+   "at": "6c52c45",
+   "feature": "二轉",
+   "why": "2026-12-12 弓手二轉寫進 loot_beta 的設定更新檔；同上，需要本機後台",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "二轉的正式設定與規則：test-adv、test-adv-mage、test-adv-archer、test-adv-samurai（一般玩家、只用 loot.sql）"
+   ],
+   "port": "54332"
+  },
+  {
+   "test": "test-adv-samurai-patch.mjs",
+   "at": "700b94c",
+   "feature": "二轉",
+   "why": "2026-12-12 武士二轉寫進 loot_beta 的設定更新檔；同上，需要本機後台",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "二轉的正式設定與規則：test-adv、test-adv-mage、test-adv-archer、test-adv-samurai（一般玩家、只用 loot.sql）"
+   ],
+   "port": "54332"
+  },
+  {
+   "test": "test-awk-patch.mjs",
+   "at": "22366a7",
+   "feature": "高階強化裝備覺醒",
+   "why": "2026-12-09 覺醒上 Beta 的更新檔；以「目前提交還沒有覺醒」為前提",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "覺醒規則：test-awk"
+   ],
+   "args": [
+    "43f05e6"
+   ]
+  },
+  {
+   "test": "test-gear-1130.mjs",
+   "at": "612b047",
+   "feature": "裝備池擴充",
+   "why": "2026-12-10 新裝備只給測試玩家的階段；同一天已正式開放，之後 loot_beta 刪除。另外寫死讀 main 分支，這個倉庫沒有 main，所以一開始就停止",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "掉落池與機率：test-p0-a-loot、test-pools；賣店：test-loot、test-shop；擺攤上架：test-stall、test-p0-d-stall；寄件：test-mail"
+   ],
+   "sub": [
+    [
+     "main:",
+     "821cadc:"
+    ]
+   ]
+  },
+  {
+   "test": "test-patch-1131.mjs",
+   "at": "ce33370",
+   "feature": "勇者榜同分排序、強化特效",
+   "why": "2026-12-10 v1.13.1 修補檔",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-rank-1131、test-enhfx-1131、test-rank2"
+   ]
+  },
+  {
+   "test": "test-patch-rank.mjs",
+   "at": "245e120",
+   "feature": "勇者榜",
+   "why": "2026-12-13 勇者榜改版更新檔；以「目前提交還是舊勇者榜」為前提",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-rank2（滿級時間、五大榜、二轉排序）"
+   ],
+   "args": [
+    "8c859f1"
+   ]
+  },
+  {
+   "test": "test-patch-fix1221.mjs",
+   "at": "5d1dbf7",
+   "feature": "掉落與團本修正",
+   "why": "2026-12-21 修正檔；設定之後由正式開服的掉落表 v21 取代",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-fix1221、test-p0-a-loot、test-raid"
+   ]
+  },
+  {
+   "test": "test-maint-upgrade.mjs",
+   "at": "7a01e24",
+   "feature": "停機維護",
+   "why": "2026-12-14 v1.18.2 更新檔",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "停機維護與暫停：test-maint、test-ops、test-p0-e-ops"
+   ],
+   "env": {
+    "BASE": "e28bcfe"
+   }
+  },
+  {
+   "test": "test-raidnorw-upgrade.mjs",
+   "at": "572393c",
+   "feature": "團本無獎勵參與",
+   "why": "2026-12-16 更新檔",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-raid-norw"
+   ]
+  },
+  {
+   "test": "test-raidrec-upgrade.mjs",
+   "at": "3f51349",
+   "feature": "團本招募、戰友",
+   "why": "2026-12-14 更新檔（v1.19.0 → v1.20.0 → v1.21.0）",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-raidrec、test-friend"
+   ]
+  },
+  {
+   "test": "test-sec1183-upgrade.mjs",
+   "at": "981546a",
+   "feature": "安全修正 v1.18.3",
+   "why": "2026-12-15 更新檔",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "安全行為：test-sec1183"
+   ]
+  },
+  {
+   "test": "test-sec1185-upgrade.mjs",
+   "at": "0e17cab",
+   "feature": "安全修正 v1.18.5",
+   "why": "2026-12-16 更新檔；以「目前提交還沒有這次修正」為前提",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "安全行為：test-sec1185"
+   ],
+   "env": {
+    "BASE": "77567bd"
+   }
+  },
+  {
+   "test": "test-xmas-patch.mjs",
+   "at": "46e9532",
+   "feature": "聖誕活動",
+   "why": "2026-12-22 更新檔；活動開服時關閉",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-xmas（活動、寵物箱）、test-p0-g-cfg（開服關閉）"
+   ]
+  },
+  {
+   "test": "test-xrank-patch.mjs",
+   "at": "9c2efe6",
+   "feature": "聖誕討伐排行榜",
+   "why": "2026-12-25 更新檔；活動開服時關閉",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-xrank、test-p0-g-cfg（開服關閉）"
+   ]
+  },
+  {
+   "test": "test-release-180.mjs",
+   "at": "819eb5c",
+   "feature": "招魂系統",
+   "why": "2026-12-09 v1.8.0 發布設定",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-tf、test-soulpity"
+   ]
+  },
+  {
+   "test": "test-release-190.mjs",
+   "at": "43f05e6",
+   "feature": "祝福強化",
+   "why": "2026-12-09 v1.9.0 發布設定",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-bless、test-p0-a-enh"
+   ]
+  },
+  {
+   "test": "test-release-1110.mjs",
+   "at": "b8bdf18",
+   "feature": "單場成長與營運觀察（run_obs）",
+   "why": "2026-12-09 v1.11.0 發布檔",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "結算摘要與 run_obs：test-runobs（2026-12-29 補）"
+   ]
+  },
+  {
+   "test": "test-release-1120.mjs",
+   "at": "736ed40",
+   "feature": "副本時間軸（王的出場時間）",
+   "why": "2026-12-10 v1.12.0 發布檔，新舊節奏並存；現在只有一種節奏",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "太早擊殺、精英上限：test-pools、test-loot、test-p0-b-run；最快通關：test-sfirst、test-dgfast"
+   ]
+  },
+  {
+   "test": "test-release-1130.mjs",
+   "at": "612b047",
+   "feature": "裝備池擴充",
+   "why": "2026-12-10 v1.13.0 發布設定",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "同 gear-1130"
+   ]
+  },
+  {
+   "test": "test-release-1150.mjs",
+   "at": "ad5a87e",
+   "feature": "二轉",
+   "why": "2026-12-12 v1.15.0 發布設定",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "二轉的正式設定與規則：test-adv、test-adv-mage、test-adv-archer、test-adv-samurai（一般玩家、只用 loot.sql）"
+   ]
+  },
+  {
+   "test": "test-release-1160.mjs",
+   "at": "68fd5fa",
+   "feature": "第三章失落的王城",
+   "why": "2026-12-13 v1.16.0 發布檔（清測試裝備、舊魂魄轉換）",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "副本開放與解鎖順序：test-dg-unlock（2026-12-29 補）；魂魄轉換：test-soul-retire"
+   ]
+  },
+  {
+   "test": "test-release-1253.mjs",
+   "at": "9661bb5",
+   "feature": "自動狩獵計時",
+   "why": "2026-12-25 v1.25.3 上線檔",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "test-hunt"
+   ]
+  },
+  {
+   "test": "test-release-forge.mjs",
+   "at": "2e53dc5",
+   "feature": "第四章凜冬熔爐、死亡復活",
+   "why": "2026-12-22 v1.21.0 發布檔",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變",
+    "副本開放與解鎖順序：test-dg-unlock（2026-12-29 補）；復活：test-revive"
+   ]
+  },
+  {
+   "test": "test-raid.mjs",
+   "at": "7a01e24",
+   "feature": "四人團本",
+   "why": "更新檔與還原檔的演練（2026-12-11～14）；其他部分照常在預設執行",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變"
+   ],
+   "part": "更新檔與還原檔"
+  },
+  {
+   "test": "test-raid-log.mjs",
+   "at": "5797c4e",
+   "feature": "團本結算紀錄",
+   "why": "更新檔與還原檔的演練（2026-12-11～14）；其他部分照常在預設執行",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變"
+   ],
+   "part": "更新檔與還原檔"
+  },
+  {
+   "test": "test-raidrec.mjs",
+   "at": "572393c",
+   "feature": "團本招募",
+   "why": "更新檔與還原檔的演練（2026-12-14～16）；其他部分照常在預設執行",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變"
+   ],
+   "part": "更新檔與還原檔"
+  },
+  {
+   "test": "test-voice.mjs",
+   "at": "981546a",
+   "feature": "語音酒館",
+   "why": "更新檔與還原檔的演練（2026-12-13～15）；其他部分照常在預設執行",
+   "now": [
+    "現在的升級路徑（線上 v1.25.13 → 正式開服版）由 test-p0-upgrade 驗證：函式、欄位、索引、權限逐項和全新安裝相同，玩家資料不變"
+   ],
+   "part": "更新檔與還原檔"
+  }
+ ]
+}

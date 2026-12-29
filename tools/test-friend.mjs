@@ -211,7 +211,7 @@ let vA, vB, vC, vD
         const r = await db.query(`select has_function_privilege('anon', 'public.${f}', 'execute') a, has_function_privilege('authenticated', 'public.${f}', 'execute') u`)
         ok(!r.rows[0].a && r.rows[0].u, `${f}：只有登入的玩家能呼叫`)
     }
-    // 舊版（目前的 main）＋更新檔兩次 == 整份新版（工作目錄）；還原 == 舊版
+    // 歷史演練（戰友上 Beta，2026-12-14）：舊版＋更新檔兩次 == 當時的整份新版（a922e73）；還原 == 舊版。現在的升級路徑由 test-p0-upgrade.mjs 驗證
     const { execSync } = await import('node:child_process')
     const at = (c, f) => execSync(`git show ${c}:${f}`, { encoding: 'utf8', maxBuffer: 64 << 20 })
     const BASE = 'f8c4c06'
@@ -224,11 +224,11 @@ let vA, vB, vC, vD
     await O0.db.exec(patch.replace(/notify pgrst[^;]*;/, '')); await O0.db.exec(patch.replace(/notify pgrst[^;]*;/, ''))
     const fdef = async (D) => (await D.db.query(`select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' f, md5(pg_get_functiondef(p.oid)) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map((r) => r.f + ':' + r.h)
     const cols = async (D) => (await D.db.query(`select table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '') c from information_schema.columns where table_schema = 'public' order by 1`)).rows.map((r) => r.c)
-    const NW = await boot({ sql: [fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')] })
+    const NW = await boot({ sql: [at('a922e73', 'supabase/schema.sql'), loot] })
     const fa = await fdef(O0), fb = await fdef(NW), ca = await cols(O0), cb = await cols(NW)
     const dif = (x, y) => x.filter((v) => !y.includes(v))
-    ok(dif(fa, fb).length === 0 && dif(fb, fa).length === 0, '舊版＋更新檔（執行兩次）的函式和整份新版完全相同', { only_patch: dif(fa, fb).slice(0, 5), only_new: dif(fb, fa).slice(0, 5) })
-    ok(dif(ca, cb).length === 0 && dif(cb, ca).length === 0, '舊版＋更新檔的資料表欄位和整份新版完全相同', { a: dif(ca, cb).slice(0, 5), b: dif(cb, ca).slice(0, 5) })
+    ok(dif(fa, fb).length === 0 && dif(fb, fa).length === 0, '舊版＋更新檔（執行兩次）的函式和當時的整份新版完全相同', { only_patch: dif(fa, fb).slice(0, 5), only_new: dif(fb, fa).slice(0, 5) })
+    ok(dif(ca, cb).length === 0 && dif(cb, ca).length === 0, '舊版＋更新檔的資料表欄位和當時的整份新版完全相同', { a: dif(ca, cb).slice(0, 5), b: dif(cb, ca).slice(0, 5) })
     ok((await O0.db.query(`select md5(data::text) m from public.saves`)).rows.map((r) => r.m).join() === sv0, '更新檔不改存檔')
     const cfg = await O0.db.query(`select v from public.game_config where k = 'friend'`); ok(cfg.rows[0] && cfg.rows[0].v.on.prod === 'off' && cfg.rows[0].v.on.beta === 'tester', '更新檔寫入設定：正式站 off、Beta 測試員', cfg.rows[0])
     await O0.db.query(`update public.game_config set v = jsonb_set(v, '{max}', '77') where k = 'friend'`); await O0.db.exec(patch.replace(/notify pgrst[^;]*;/, ''))

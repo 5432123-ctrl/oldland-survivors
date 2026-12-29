@@ -51,7 +51,11 @@ try {
     ok(avg((x) => x[4]) < 90, `位置一致（含延遲差，平均 ${avg((x) => x[4]).toFixed(0)}）`)
     await until(`window.__game.RAID.B.S.ph >= 2 && !window.__game.RAID.B.S.sf`, 60000); await sleep(2500); await shot('3-phase2')
     if (BOSS === 'gobking') { ok(await until(`(window.__game.RAID.B.S.m || {}).st || window.__game.RAID.B.S.res`, 40000) && await ev(`!!((window.__game.RAID.B.S.m || {}).st)`), '第二階段的鎖鏈：頁面收到鎖樁（P1-05）'); await sleep(900); await shot('3b-chain') }
-    else { if (await until(`window.__game.RAID.B.S.bw || window.__game.RAID.B.S.res`, 90000) && await ev(`!!window.__game.RAID.B.S.bw`)) { await sleep(350); await shot('3b-guard') } }
+    else { // P1-05C：魂燈明暗、離魂、守燈——第一次看到各拍一張（頁面這位只繞著王走，機制多半會失敗）
+        const W3 = { guard: 'S.bw', soul: 'S.sl && S.sl[0] && !S.m', dim: '(S.lg || 0) < 0 && !S.m && !S.sf', glow: '(S.lg || 0) > 0 && !S.m && !S.sf && !S.vu' }, seen = {}
+        for (const t0 = Date.now(); Date.now() - t0 < 100000 && Object.keys(seen).length < 4;) { for (const k in W3) if (!seen[k] && await ev(`(() => { const S = window.__game.RAID.B.S; return !S.res && !!(${W3[k]}) })()`)) { seen[k] = await ev(`[...document.querySelectorAll('#olst .it:not(.off)')].map((e) => e.textContent).join(' ')`); await sleep(350); await shot('3b-' + k) } if (await ev(`!!window.__game.RAID.B.S.res`)) break; await sleep(100) }
+        ok(seen.soul !== undefined || seen.dim !== undefined || seen.glow !== undefined, '巫妖王的新狀態出現在頁面（魂燈明暗、離魂）', seen); console.log('  狀態列：', JSON.stringify(seen))
+    }
     ok(await until(`window.__game.RAID.B.S.res`, 200000), '打到分出勝負'); await sleep(3500); await shot('4-end')
     ok(await ev(`window.__game.RAID.B ? window.__game.RAID.B.bad : 0`) === 0, '沒有簽章錯誤'); ok(errs.length === 0, '頁面沒有程式錯誤', errs.slice(0, 3))
     live = false; for (const b of bots) b.net.close(); code = fail ? 1 : 0

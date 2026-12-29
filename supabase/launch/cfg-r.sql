@@ -1,5 +1,5 @@
 -- 開發線 R（四人團本合作機制，P1-05）：規則全部在 src/raidsim.js 的 COOP，資料庫沒有要改的函式或資料表。
--- 要做的只有提高該站的團本最低版本 raid.cv：同一隊必須用同一套規則（舊版頁面看不到鎖樁、不知道還差幾位守燈）。
+-- 要做的只有提高該站的團本最低版本 raid.cv：同一隊必須用同一套規則（舊版頁面看不到鎖樁、不知道還差幾位守燈，也看不到魂燈明暗與離魂的魂魄）。
 -- 時間點：新版頁面發布之後立刻執行。團本伺服器（tools/raidsrv）要先換上同一版的 src/ 並重新啟動，再提高 cv。
 -- update public.game_config set v = jsonb_set(v, '{cv,beta}', '<新的 ?v>') where k = 'raid';
 -- update public.game_config set v = jsonb_set(v, '{cv,prod}', '<新的 ?v>') where k = 'raid';

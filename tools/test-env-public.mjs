@@ -1,10 +1,11 @@
 // 公開測試服（play.oldland.tw）資料庫初始化的自動測試：PGlite 跑 schema.sql＋loot.sql＋env-public-init.sql。
 //   node tools/test-env-public.mjs
-// 驗證：設定和內測服正式站一致（把刻意不同的欄位換回內測服的值後，逐鍵 md5 等於 2026-12-16 從內測服唯讀取得的雜湊）、
+// 驗證：初始化當時的設定和內測服正式站一致（歷史核對：用 2026-12-16 的 schema，把刻意不同的欄位換回內測服的值後，逐鍵 md5 等於當時從內測服唯讀取得的雜湊）、
 //       單一站台（beta 標頭一律當正式站：測試補給拒絕、沒有 site 設定的資料庫行為不變）、
 //       開服閘門（一般玩家與訪客被停機維護擋住、GM 可以進、結束維護後玩家可以出征）、可重複執行、已有存檔的資料庫拒絕執行。
 // 已知邊界（待辦 T-J04）：停機維護不擋「建立帳號、第一次取名、存檔」（維護期間玩家的進度要能收好），所以開服前直接打 API 的人可以先佔角色名稱，但不能出征、交易或取得任何資產。
 import fs from 'node:fs'
+import { execSync } from 'node:child_process'
 import { boot } from './pg-mock.mjs'
 const INIT = fs.readFileSync(new URL('../supabase/env-public-init.sql', import.meta.url), 'utf8')
 let fails = 0, n = 0
@@ -43,7 +44,10 @@ const BACK = `
     const cnt = async (t) => (await db.query(`select count(*)::int n from ${t}`)).rows[0].n
     ok(await cnt('public.profiles') === 0 && await cnt('public.saves') === 0 && await cnt('public.role_grants') === 0 && await cnt('public.mails') === 0, '沒有任何帳號、存檔、角色名單、信件')
 
-    // 和內測服正式站逐鍵比對
+    // 歷史核對（2026-12-16 建立公開測試服時）：和內測服正式站逐鍵比對。之後的改版新增與調整了很多設定，所以用當時的 schema.sql＋loot.sql
+    {
+    const was = (f) => execSync(`git show e8ea512:supabase/${f}`, { cwd: new URL('..', import.meta.url), encoding: 'utf8', maxBuffer: 64 << 20 }), { db } = await boot({ sql: [was('schema.sql'), was('loot.sql')] })
+    await db.exec(INIT); const C = { quest: (await db.query(`select v from public.game_config where k = 'quest'`)).rows[0].v }
     const since = C.quest.since.prod
     await db.exec('begin;' + BACK)
     const rows = (await db.query(`select k, md5(v::text) m from public.game_config where k not in ('spec', 'site', 'env_name')`)).rows
@@ -51,6 +55,7 @@ const BACK = `
     await db.exec('rollback')
     ok(!bad.length && !miss.length && rows.length === Object.keys(REF).length, `設定逐鍵等於內測服正式站（${rows.length} 鍵；刻意不同的欄位換回後 md5 相同）`, { bad, miss })
     ok((await db.query(`select v -> 'since' ->> 'prod' s from public.game_config where k = 'quest'`)).rows[0].s === since, '比對不留下任何修改')
+    }
 
     // 單一站台：beta 標頭一律當正式站
     ok((await cl(BETA)).ch === 'prod' && (await cl(BETA)).v === 233 && (await cl('beta.240.5')).gen === 5 && (await cl(PROD)).ch === 'prod', '單一站台：beta 標頭 → 正式站（版本與世代照常）')

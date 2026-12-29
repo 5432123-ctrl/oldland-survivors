@@ -1,5 +1,5 @@
 // v1.18.5 T-A29：MQTT 連線停權檢查 mqtt_ok()（PGlite）。  node tools/test-mqtt-ban.mjs
-//   一般帳號 true、停權 false、沒登入不能呼叫、沒有個人資料的新帳號 true；更新檔套在部署中的 schema（git HEAD）兩次＝現在的 schema；還原檔兩次＝拿掉。
+//   一般帳號 true、停權 false、沒登入不能呼叫、沒有個人資料的新帳號 true；更新檔套在部署前的 schema 兩次＝現在的 schema；還原檔兩次＝拿掉。
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { boot } from './pg-mock.mjs'
@@ -18,7 +18,7 @@ ok(!pr.a && pr.b && !pr.c, '權限：只有登入的玩家能呼叫（anon、PUB
 const ret = (await db.query(`select pg_get_function_result('public.mqtt_ok()'::regprocedure) t`)).rows[0].t
 ok(ret === 'boolean', '只回傳是或否，不回傳其他資料', ret)
 // 更新檔與還原檔
-const old = execFileSync('git', ['show', (process.env.BASE || 'HEAD') + ':supabase/schema.sql'], { encoding: 'utf8', maxBuffer: 64 << 20 })
+const old = execFileSync('git', ['show', (process.env.BASE || '5dbca20') + ':supabase/schema.sql'], { encoding: 'utf8', maxBuffer: 64 << 20 })
 const O = await boot({ sql: [old, rd('../supabase/loot.sql')] })
 const has = async () => (await O.db.query(`select count(*)::int c from pg_proc where proname = 'mqtt_ok'`)).rows[0].c
 const fdef = async (d) => (await d.query(`select md5(replace(pg_get_functiondef('public.mqtt_ok()'::regprocedure), chr(13), '')) h, array_to_string(proacl, ',') a from pg_proc where proname = 'mqtt_ok'`)).rows[0]

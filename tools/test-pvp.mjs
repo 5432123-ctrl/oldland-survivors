@@ -562,13 +562,13 @@ let B1, W_SC = false
 }
 
 if (W_SC) { const c = (await q1(`select count(*) filter (where init ? 'sc' and id <> $1)::int a, count(*)::int n from public.pvp_battles`, [B1.id])); ok(c.a === 0 && c.n > 3, '魂魄附體關閉之後的場次：開場資料不帶 sc（和以前一樣）', c) }
-// ═════════════════════════ 九、舊版資料庫＋patch-pvp.sql（套兩次）＝新版 schema.sql；還原檔；正式開放與還原 ═════════════════════════
+// ═════════════════════════ 九、歷史演練（v1.23.0，2026-12-23）：舊版＋patch-pvp.sql（套兩次）＝當時的新版；還原檔；正式開放與還原。現在的升級路徑由 test-p0-upgrade.mjs 驗證 ═════════════════════════
 {
-    const BASE = process.env.PVP_BASE || '5442e2b'
+    const BASE = process.env.PVP_BASE || '5442e2b', REL = 'b97c7d1', was = (c, f) => execSync(`git show ${c}:${f}`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n')
     const root = new URL('../', import.meta.url), rd = (f) => fs.readFileSync(new URL(f, root), 'utf8').replace(/\r\n/g, '\n')
     const old = execSync(`git show ${BASE}:supabase/schema.sql`, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
     const beta = fs.existsSync(new URL('supabase/loot-beta.sql', root)) ? [rd('supabase/loot-beta.sql')] : []
-    const Aold = await boot({ sql: [old, rd('supabase/loot.sql'), ...beta] }), Anew = await boot({ beta: true }), patch = rd('supabase/patch-pvp.sql')
+    const Aold = await boot({ sql: [old, rd('supabase/loot.sql'), ...beta] }), Anew = await boot({ sql: [was(REL, 'supabase/schema.sql'), rd('supabase/loot.sql'), ...beta] }), patch = rd('supabase/patch-pvp.sql')
     const fnSig = async (d) => new Map((await d.query(`select p.oid::regprocedure::text s, md5(replace(p.prosrc, chr(13), '')) h, p.prosecdef, p.provolatile, coalesce(p.proconfig::text, '') c, coalesce(p.proacl::text, '') a
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`)).rows.map((r) => [r.s, JSON.stringify(r)]))
     const cols = async (d) => (await d.query(`select table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '') x from information_schema.columns
@@ -580,7 +580,7 @@ if (W_SC) { const c = (await q1(`select count(*) filter (where init ? 'sc' and i
     await Aold.db.exec(patch); await Aold.db.exec(patch)
     const N = await fnSig(Anew.db), Pt = await fnSig(Aold.db)
     const diff = [...new Set([...N.keys(), ...Pt.keys()])].filter((k) => N.get(k) !== Pt.get(k))
-    ok(diff.length === 0, `舊版＋patch-pvp.sql 兩次＝新版 schema.sql（${N.size} 個函式：內容、權限、security definer、search_path 都相同）`, diff)
+    ok(diff.length === 0, `舊版＋patch-pvp.sql 兩次＝當時的新版 schema.sql（${N.size} 個函式：內容、權限、security definer、search_path 都相同）`, diff)
     ok(await cols(Aold.db) === await cols(Anew.db) && (await cols(Anew.db)).split('\n').length > 80, '欄位相同（pvp_*、title_* 共 12 張表）')
     ok(await idx(Aold.db) === await idx(Anew.db) && await cons(Aold.db) === await cons(Anew.db) && /DEFERRABLE INITIALLY DEFERRED/.test(await cons(Anew.db)), '索引與條件約束相同（名次的唯一條件是延後檢查）')
     const cv = (await Aold.db.query(`select k, v from public.game_config where k in ('pvp', 'titles') order by k`)).rows
@@ -606,10 +606,8 @@ if (W_SC) { const c = (await q1(`select count(*) filter (where init ? 'sc' and i
     await B.db.query(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000ab', 'rl@example.test')`); await B.db.query(`insert into public.pvp_ladder (env, user_id, rk, best) values ('prod', '00000000-0000-0000-0000-0000000000ab', 1, 1)`)
     await B.db.exec(rrb); await B.db.exec(rrb); o = await onOf(B.db)
     ok(o.pvp.prod === 'off' && o.titles.prod === 'off' && o.pvp.beta === 'tester' && (await B.db.query(`select 1 from public.pvp_ladder`)).rows.length === 1, '還原檔套兩次：正式站 off、Beta 不變、排行榜資料留著', o)
-    // 產生器的輸出就是倉庫裡的檔案（沒有手改、沒有忘記重新產生）
-    const before = ['patch-pvp.sql', 'patch-pvp-rollback.sql'].map((f) => rd('supabase/' + f))
-    execSync(`node tools/gen-patch-pvp.mjs`, { cwd: root, encoding: 'utf8' })
-    ok(JSON.stringify(before) === JSON.stringify(['patch-pvp.sql', 'patch-pvp-rollback.sql'].map((f) => rd('supabase/' + f))), '更新檔與 tools/gen-patch-pvp.mjs 的輸出一致')
+    // 倉庫裡的更新檔就是當時上線的那一份（產生器以現在的 schema.sql 為準，之後改過 gm_ops_set 就不能再重新產生）
+    ok(['patch-pvp.sql', 'patch-pvp-rollback.sql'].every((f) => rd('supabase/' + f) === was(REL, 'supabase/' + f)), '更新檔與還原檔和上線時相同，沒有被改過')
     ok(!/^\s*(update|delete)\b(?![^;]*\bwhere\b)[^;]*;/im.test(patch.replace(/--[^\n]*/g, '')), '更新檔沒有不帶 where 的 update／delete（正式資料庫開著 pg_safeupdate）')
 }
 

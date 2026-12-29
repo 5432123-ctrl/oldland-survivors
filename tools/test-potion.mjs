@@ -160,8 +160,9 @@ for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {
     let run = await startRun(T); await age(run, 700)
     let r = await call(T, 'run_drop', { p_run: run, p_src: 'lord' }); ok(r.ok && r.pot == null, '王／終局王不掉藥水（只有精英）', r)
     // 正式設定（一般玩家）公開後也有 pot.drop：精英會掉藥水
-    await setSave(P, mkSave({})); const pr = await startRun(P); await age(pr, 700)
-    let any = false; for (let j = 0; j < 12; j++) { r = await call(P, 'run_drop', { p_run: pr, p_src: 'warrior' }); if (r.pot) any = true }
+    // 一場只承認 4 次精英掉落、每次 40% 不掉：只開一場有 2.6% 的機會全部沒掉。開 5 場（20 次）→ 百萬分之一以下
+    let any = false, ask = 0; for (let k = 0; k < 5; k++) { await setSave(P, mkSave({})); const pr = await startRun(P); await age(pr, 700); for (let j = 0; j < 4; j++) { r = await call(P, 'run_drop', { p_run: pr, p_src: 'warrior' }); if (r.ok) ask++; if (r.pot) any = true } await db.query(`update public.runs set settled_at = now() where id = $1`, [pr]) }
+    ok(ask === 20, '5 場各 4 次精英掉落都有受理', ask)
     ok(any, '公開後：正式設定（一般玩家）的精英也會掉藥水')
     const setDrop = (id, pd) => db.query(`update public.runs set pdrop = $2 where id = $1`, [id, JSON.stringify(pd)])
     for (const [who, uid] of [['Google 帳號', T], ['訪客帳號', G]]) {

@@ -36,6 +36,7 @@ export async function boot({ port: O = 0, files = {}, cls = 'knight', limit = 10
         })
         await c.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }); await c.send('Page.enable')
         await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const W = window.WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(${mq ? `'ws://127.0.0.1:${mq}/mqtt'` : `/^wss?:\\/\\/(localhost|127\\.0\\.0\\.1)[:/]/.test(u) ? u : 'ws://127.0.0.1:9/'`}, p) } } }` })
+        if (touch) await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true }) // w／h 只是視窗大小，扣掉外框後不是手機尺寸：觸控模式用模擬的，畫面剛好是 w×h
         if (touch) await c.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }) // 要在載入前打開：遊戲載入時就決定是不是觸控裝置
         const until = async (x, ms = wait) => { const t = Date.now() + ms * SLOW; while (Date.now() < t) { if (await evaluate(c, x).catch(() => false)) return; await sleep(250) } throw new Error('等不到：' + x + '　目前 ' + await evaluate(c, 'window.__game && window.__game.gstate').catch(() => '?')) }
         await c.send('Page.navigate', { url: `http://localhost:${P.web}/` }); await until(`window.OL_CONFIG && window.OLAccount && window.__game && document.readyState === 'complete'`); await sleep(1500)
