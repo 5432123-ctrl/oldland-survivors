@@ -39,7 +39,7 @@ await bad([{ k: 'g_sword1', n: 21 }], '裝備一次超過 20 件')
 await bad([{ k: 'gold', n: 1e9 }], '金幣超過上限')
 await bad(Array.from({ length: 11 }, (_, i) => ({ k: ['stone', 'purse', 'purse2', 'jobbook', 'rename', 'gold', 'dia', 'g_sword1', 'g_staff1', 'g_head1', 'g_foot1'][i], n: 1 })), '超過 10 種附件')
 r = await call(GM, 'gm_mail_send', { p_target: 'one', p_user: A, p_sender: '', p_title: '', p_body: '', p_items: [] }); ok(r._err === 400, '標題不能空白', r)
-r = await call(GM, 'gm_mail_send', { p_target: 'one', p_user: GM.replace(/.$/, '0'), p_sender: '', p_title: 'x', p_body: '', p_items: [] }); ok(r._err === 400, '收件人不存在', r)
+r = await call(GM, 'gm_mail_send', { p_target: 'one', p_user: crypto.randomUUID(), p_sender: '', p_title: 'x', p_body: '', p_items: [] }); ok(r._err === 400, '收件人不存在', r)
 
 // ── 單一玩家
 r = await call(GM, 'gm_mail_scope', { p_target: 'one', p_user: A }); ok(r.n === 1 && r.name === '小明', '收件範圍（單一）：顯示對方名稱', r)
