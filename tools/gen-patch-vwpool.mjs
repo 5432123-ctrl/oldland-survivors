@@ -30,7 +30,11 @@ if (process.argv.includes('--check')) ok(rd(F) === fwd && rd(R) === rev, '檔案
 const run = async (s) => { try { await A.db.exec(s); return '' } catch (e) { try { await A.db.exec('rollback') } catch { } return e.message } }
 await A.db.query(`update public.game_config set v = v || '{"on":{"prod":"tester","beta":"tester"}}' where k = 'vwheel'`)
 ok(await run(fwd) === '', '更新檔套用成功'); let c = await look(A.db); ok(chg.every((k) => c.fn[k].d === b.fn[k].d && c.fn[k].a === b.fn[k].a) && c.pool.m === b.pool.m && c.cfg === a.cfg && c.pool.r.on.prod === 'tester', '基準＋更新檔＝現在的 schema；開放對象不變')
-ok(/已經套過/.test(await run(fwd)), '重複執行會停下來'); ok(await run(rev) === '', '復原檔套用成功'); c = await look(A.db); ok(c.pool.m === a.pool.m && c.fn['_vw_bad(jsonb)'].d === a.fn['_vw_bad(jsonb)'].d, '復原後和原本相同')
+ok(/已經套過/.test(await run(fwd)), '重複執行會停下來');
+{ const T = await A.user('vwt@example.com'); await A.rpc(T, 'account_bootstrap', {}, 'prod.381.0'); await A.rpc(T, 'save_put', { p_data: { ep: 1, cls: 'knight', gold: 0, bag: Array(48).fill(null), eq: {}, box: [], uid: 50, gift: {}, meta: {} }, p_rev: 0 }, 'prod.381.0'); await A.db.query(`update public.profiles set name = '測試員', role = 'tester' where id = $1`, [T])
+    const all = async () => JSON.stringify((await A.db.query('select user_id, data, rev from public.saves order by 1')).rows) + (await A.db.query('select count(*) from public.vw_ops')).rows[0].count, s0 = await all(), m = await run(rd('launch/internal/8-vwpool-check.sql')); let o = {}; try { o = JSON.parse(m.replace('VWCHECK ', '')) } catch { }
+    ok(o.n === 16 && o.bad === null && o.th.dia === 4 && [o.prod.gold, o.prod.dia, o.prod.stone, o.beta.gold, o.beta.dia].every((x) => +x === 0) && o.prod.bound && o.beta.save_same, '線上核對檔：三種資產差額都是 0、Beta 不動存檔', m); ok(await all() === s0, '線上核對之後資料完全回復') }
+ ok(await run(rev) === '', '復原檔套用成功'); c = await look(A.db); ok(c.pool.m === a.pool.m && c.fn['_vw_bad(jsonb)'].d === a.fn['_vw_bad(jsonb)'].d, '復原後和原本相同')
 await A.db.query(`insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"') on conflict (k) do update set v = excluded.v`); ok(/公開測試服/.test(await run(fwd)), '公開測試服的資料庫會停下來')
 let e = ''; try { await B.db.query(`update public.game_config set v = jsonb_set(v, '{pool}', (v -> 'pool') || '[{"k":"gold","n":5,"p":0.0001}]') where k = 'vwheel'`) } catch (x) { e = x.message } ok(/2～16/.test(e), '超過 16 種獎項存不進去（盤面放不下）', e)
 console.log(bad ? `失敗 ${bad}` : '全部通過'); process.exit(bad ? 1 : 0)
