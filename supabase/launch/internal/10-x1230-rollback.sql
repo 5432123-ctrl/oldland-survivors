@@ -8,12 +8,17 @@ do $guard$ declare r record; begin
     for r in select * from (values
         ('_asset_keep(jsonb,jsonb,jsonb)', '0394985c6f2813546d0f74fa89b890f3'),
         ('_bag_add(jsonb,text,integer,jsonb)', '3d52d8b0f20926ca5e20eaf11e06dd94'),
+        ('_cbt_grant(uuid,text)', '29210f3fa306a6c2ce97e7525498d1b9'),
+        ('_cbt_roster_stat()', 'a1d4f5845ab5f500e2f4cb2f21a73c3c'),
+        ('_cbtrw_try(uuid,text)', '85c3a2f628d67f30667374ccc13a1cde'),
         ('_eq_fix(jsonb,jsonb)', '2e0aaf2b64d40385064dad962ec7a8b1'),
         ('_gear_keep(jsonb,jsonb,jsonb)', '2c449fd49d7f6a913e73061a757c81a4'),
         ('_mail_give_loot(jsonb,jsonb,jsonb)', 'cc0f5bd03d9a9a701250861f8a44cbbc'),
-        ('_season_scope()', 'c900ab0020f0f1b6f597cb527deff4e0'),
+        ('_pet_view(uuid,text)', '1c285d90eae67d56ebacbbe8a6f7dc2d'),
+        ('_season_scope()', '9cb43cbe9ff420fbd2d557f3bfd91e8f'),
         ('_tr_give(jsonb,jsonb,jsonb,numeric,jsonb)', '6883118c39d51dc774bacd50d241f841'),
         ('awaken_claim(uuid,integer)', '4f63e9ce8eeecc08ff646356716e26e0'),
+        ('cbtrw_sync()', 'c34a41b0c090f0135f9b28b4757d1655'),
         ('char_view(text)', 'edbb8776a867b0428573610cd0c8ad69'),
         ('chat_key(text,text)', '251e83f5c70256da505c8b16f09e18ed'),
         ('chat_who(jsonb)', 'fc469afecce025e374f1ada3cf200a47'),
@@ -21,6 +26,7 @@ do $guard$ declare r record; begin
         ('gm_recall_return(bigint,bigint[])', 'b3a94cd6c13312c1d5126dabba2064f5'),
         ('legend_fire(uuid,integer)', '862465e7a01e25067d362816e0364609'),
         ('nbpack_claim(integer,text,integer)', '4c607f1d889b0bc28b7c848eb98b5a2f'),
+        ('pet_show_ok(jsonb)', '61e446484185e647691ebbb67b677f66'),
         ('rank_title_ok(jsonb)', '06d6e9b3337b3652e9cdf20c56016079'),
         ('rank_title_tok(text)', '517cfe9dbfe35c250196a071844d4562'),
         ('save_put(jsonb,integer,boolean)', 'a102fa366ff1a9aff3004d803bfe5adc'),
@@ -31,7 +37,8 @@ do $guard$ declare r record; begin
         ('title_list()', '5fc77ed05267283c9595a7f34c96953e'),
         ('title_show_ok(jsonb)', 'a745698a8252664250ca7b7b05b1e067'),
         ('title_tok()', 'f2712ce56ab47e833eaa86e25a6bc461'),
-        ('wh_move(text,integer[],integer)', 'f82e180a36be60c7a803895959e962a7')) x(sig, src) loop
+        ('wh_move(text,integer[],integer)', 'f82e180a36be60c7a803895959e962a7'),
+        ('xmas_test(text,integer)', '7ab301e311bc707d7aab12e1ca9267f6')) x(sig, src) loop
         if not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.' || r.sig) and md5(p.prosrc) = r.src) then raise exception '% 和預期的版本不同（還沒套用更新檔，或之後又改過）：停止，什麼都沒有改', r.sig; end if;
     end loop;
 end $guard$;
@@ -252,6 +259,87 @@ begin
     return jsonb_build_object('d', d, 'boxed', boxed, 'sold', sold, 'left', n);
 end $function$;
 
+CREATE OR REPLACE FUNCTION public._cbt_grant(p_uid uuid, p_env text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+    em text;
+    pk text := (select gc.v ->> 'pet' from public.game_config gc where gc.k = 'cbt' and exists (select 1 from public.game_config d where d.k = 'pets' and d.v ? (gc.v ->> 'pet'))); -- 'pets' 裡還沒有這隻（代碼打錯、寵物還沒上線）＝當作還沒設定，不發也不標記
+    r  public.cbt_roster;
+    a  boolean := false; aw boolean := false; ps text[] := '{}'; bx integer := 0;
+begin
+    select lower(u.email) into em from auth.users u where u.id = p_uid and not coalesce(u.is_anonymous, false) and u.email is not null and u.email_confirmed_at is not null;
+    if em is null then return jsonb_build_object('ok', false, 'reason', 'guest'); end if;
+    if p_env not in ('prod', 'beta') then raise exception 'bad env'; end if;
+    for r in select * from public.cbt_roster c where c.email = em and c.google and c.skip is null order by c.frozen_at, c.user_id for update loop
+        if r.days > 0 and r.cbt_at is null and not a then
+            if pk is null or pk = '' then aw := true;
+            else
+                insert into public.pets (user_id, env, k, src) values (p_uid, p_env, pk, 'cbt') on conflict do nothing;
+                update public.cbt_roster set cbt_at = now(), cbt_to = p_uid where user_id = r.user_id;
+                a := true;
+            end if;
+        end if;
+        if r.xmas_at is null and (cardinality(r.pets) > 0 or r.boxes > 0) then
+            insert into public.pets (user_id, env, k, src) select p_uid, p_env, k, 'cbt-xmas' from unnest(r.pets) k on conflict do nothing;
+            if r.boxes > 0 then
+                insert into public.xmas_acct as x (user_id, env, box) values (p_uid, p_env, r.boxes) on conflict (user_id, env) do update set box = x.box + excluded.box, updated_at = now();
+            end if;
+            update public.cbt_roster set xmas_at = now(), xmas_to = p_uid where user_id = r.user_id;
+            ps := ps || r.pets; bx := bx + r.boxes;
+        end if;
+    end loop;
+    if a or cardinality(ps) > 0 or bx > 0 then
+        insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_grant', p_uid, jsonb_build_object('a', a, 'pets', ps, 'boxes', bx, 'env', p_env));
+    end if;
+    return jsonb_build_object('ok', true, 'a', a, 'a_wait', aw and not a, 'pets', to_jsonb(ps), 'boxes', bx);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public._cbt_roster_stat()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+    select jsonb_build_object('ok', true, 'rows', count(*),
+        'a_ok', count(*) filter (where google and skip is null and days > 0),
+        'b_ok', count(*) filter (where google and skip is null and (cardinality(pets) > 0 or boxes > 0)),
+        'b_pets', coalesce(sum(cardinality(pets)) filter (where google and skip is null), 0), 'b_boxes', coalesce(sum(boxes) filter (where google and skip is null), 0),
+        'guests', count(*) filter (where not google), 'guest_pets', count(*) filter (where not google and (cardinality(pets) > 0 or boxes > 0)),
+        'skipped', count(*) filter (where skip is not null),
+        'dup_email', (select count(*) from (select email from public.cbt_roster where google and skip is null group by email having count(*) > 1) d),
+        'a_sent', count(*) filter (where cbt_at is not null), 'b_sent', count(*) filter (where xmas_at is not null), 'frozen_at', max(frozen_at))
+      from public.cbt_roster
+$function$;
+
+CREATE OR REPLACE FUNCTION public._cbtrw_try(p_uid uuid, p_env text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r jsonb; pk text; w boolean;
+begin
+    if p_env is distinct from 'prod' or not public._cbtrw_live() then return false; end if;
+    if not exists (select 1 from public.profiles p where p.id = p_uid and not p.banned and p.name is not null) then return false; end if;
+    begin
+        perform 1 from public.xmas_acct x where x.user_id = p_uid and x.env = p_env for update; -- 和開寵物箱同樣的上鎖順序（活動錢包 → 寵物）
+        r := public._cbt_grant(p_uid, p_env);
+        if not coalesce((r ->> 'ok')::boolean, false) then return false; end if;
+        w := coalesce((r ->> 'a_wait')::boolean, false) and not exists (select 1 from public.cbt_rw x where x.user_id = p_uid and x.wait);
+        if not (coalesce((r ->> 'a')::boolean, false) or jsonb_array_length(r -> 'pets') > 0 or (r ->> 'boxes')::integer > 0 or w) then return false; end if;
+        if (r ->> 'a')::boolean then pk := (select gc.v ->> 'pet' from public.game_config gc where gc.k = 'cbt'); end if;
+        insert into public.cbt_rw (user_id, pet, wait, pets, boxes) values (p_uid, pk, w, array(select jsonb_array_elements_text(r -> 'pets')), (r ->> 'boxes')::integer);
+        return true;
+    exception when others then
+        begin insert into public.audit_log (actor, action, target, detail) values (null, 'cbt_grant_err', p_uid, jsonb_build_object('err', left(sqlerrm, 300))); exception when others then null; end;
+        return false;
+    end;
+end $function$;
+
 CREATE OR REPLACE FUNCTION public._eq_fix(p_d jsonb, p_cfg jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -450,6 +538,18 @@ begin
     return jsonb_build_object('d', d, 'got', got, 'left', left_, 'need', need);
 end $function$;
 
+CREATE OR REPLACE FUNCTION public._pet_view(p_uid uuid, p_env text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+    select jsonb_build_object('own', coalesce((select jsonb_object_agg(t.k, t.n) from public.pets t where t.user_id = p_uid and t.env = p_env), '{}'::jsonb),
+        'use', (select u.k from public.pet_use u where u.user_id = p_uid and u.env = p_env),
+        'def', coalesce((select gc.v from public.game_config gc where gc.k = 'pets'), '{}'::jsonb),
+        'tok', coalesce((select public._pet_tok(p_env, p.name, u.k) from public.pet_use u join public.pets t on t.user_id = u.user_id and t.env = u.env and t.k = u.k join public.profiles p on p.id = u.user_id where u.user_id = p_uid and u.env = p_env), ''))
+$function$;
+
 CREATE OR REPLACE FUNCTION public._season_scope()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -591,6 +691,30 @@ begin
         end;
     end if;
     return jsonb_build_object('ok', true, 'bc', bc);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.cbtrw_sync()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid(); p public.profiles; env0 text;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    env0 := public._hunt_env(p.role);
+    if env0 = 'beta' then
+        if not public._hunt_mode((select gc.v from public.game_config gc where gc.k = 'cbtrw'), 'on', p.role, 'beta') then return jsonb_build_object('ok', true, 'on', false); end if;
+        return jsonb_build_object('ok', true, 'on', true, 'demo', true, 'list', '[{"id":0,"pet":null,"wait":true,"pets":["xp_ginger","xp_snow"],"boxes":2}]'::jsonb);
+    end if;
+    if not public._cbtrw_live() then return jsonb_build_object('ok', true, 'on', false); end if;
+    if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
+    if public._ops_gate('claim', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    perform public._cbtrw_try(uid, env0);
+    return jsonb_build_object('ok', true, 'on', true, 'list', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'pet', x.pet, 'wait', x.wait, 'pets', to_jsonb(x.pets), 'boxes', x.boxes) order by x.id)
+        from public.cbt_rw x where x.user_id = uid and x.seen_at is null), '[]'::jsonb));
 end $function$;
 
 CREATE OR REPLACE FUNCTION public.char_view(p_name text)
@@ -1002,6 +1126,19 @@ begin
     perform public._econ(uid, econ);
     return jsonb_build_object('ok', true, 'rev', rv + 1, 'data', d, 'stage', p_stage, 'got', got);
 end $function$;
+
+CREATE OR REPLACE FUNCTION public.pet_show_ok(p_q jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+    select case when auth.uid() is null or jsonb_typeof(p_q) is distinct from 'array' or jsonb_array_length(p_q) > 40 then '[]'::jsonb
+        else coalesce((select jsonb_agg(coalesce(
+                jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and (x ->> 1) ~ '^xp_[a-z0-9_]{1,16}$'
+                and x ->> 2 = public._pet_tok(public._soul_env(), x ->> 0, x ->> 1), false) order by i)
+            from jsonb_array_elements(p_q) with ordinality t(x, i)), '[]'::jsonb) end
+$function$;
 
 CREATE OR REPLACE FUNCTION public.rank_title_ok(p_q jsonb)
  RETURNS jsonb
@@ -1699,6 +1836,62 @@ begin
     d := d || jsonb_build_object('bag', bag, 'wh', wh);
     update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
     return jsonb_build_object('ok', true, 'moved', moved, 'full', is_full, 'rev', rv + 1, 'data', d);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.xmas_test(p_what text, p_n integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare uid uuid := auth.uid(); p public.profiles; xc jsonb := public._xmas_cfg(); wc jsonb := public._wb_cfg(); e uuid; goal bigint := coalesce((xc ->> 'goal')::bigint, 0); v integer; span integer;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned or p.role not in ('tester', 'gm') or public._raid_env() <> 'beta' or not public._xmas_on(p.role, 'beta') then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if p_what = 'boss' then
+        if public._ops_gate('dungeon', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if;
+        if public._wb_mode('beta') = 'off' then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+        perform pg_advisory_xact_lock(7742006);
+        if public._wb_cur('beta') is not null then return jsonb_build_object('ok', false, 'reason', 'busy'); end if;
+        v := least(greatest(coalesce(p_n, 60), 20), 900);
+        span := v + 30 + 25 + coalesce((public._xmas_sim('beta') ->> 'limit')::integer, 900) + 120;
+        if public._wb_next(now(), 'beta') - make_interval(secs => coalesce((wc ->> 'pre')::integer, 3600)) < now() + make_interval(secs => span)
+            or coalesce(public._xmas_boss_t(now(), 'beta') - interval '15 minutes' < now() + make_interval(secs => span), false) then
+            return jsonb_build_object('ok', false, 'reason', 'soon');
+        end if;
+        insert into public.wb_events (env, kind, t0, cfg, by) values ('beta', 'test', now() + make_interval(secs => v),
+            public._xmas_sim('beta') || jsonb_build_object('gather', 30, 'bots', least(greatest(coalesce((xc -> 'boss' ->> 'testBots')::integer, 0), 0), 45)), uid) returning id into e;
+        insert into public.audit_log (actor, action, target, detail) values (uid, 'xmas_test', uid, jsonb_build_object('what', 'boss', 'ev', e, 'in', v));
+        return jsonb_build_object('ok', true, 'id', e);
+    elsif p_what = 'tree' then
+        v := least(greatest(coalesce(p_n, 0), 0), (goal * 2)::integer);
+        insert into public.xmas_tree as t (env, total, done_at) values ('beta', v, case when goal > 0 and v >= goal then now() end)
+            on conflict (env) do update set total = excluded.total, done_at = case when goal > 0 and excluded.total >= goal then coalesce(t.done_at, now()) end;
+    elsif p_what in ('orn', 'pts', 'box') then
+        v := least(greatest(coalesce(p_n, 0), 1), case when p_what = 'box' then 20 else 5000 end);
+        insert into public.xmas_acct as a (user_id, env, orn, pts, box) values (uid, 'beta', case when p_what = 'orn' then v else 0 end, case when p_what = 'pts' then v else 0 end, case when p_what = 'box' then v else 0 end)
+            on conflict (user_id, env) do update set orn = a.orn + excluded.orn, pts = a.pts + excluded.pts, box = a.box + excluded.box, updated_at = now();
+    elsif p_what = 'rbox' then -- 聖誕討伐排行榜的測試：自己加紅裝寶箱
+        v := least(greatest(coalesce(p_n, 0), 1), 20);
+        insert into public.xmas_acct as a (user_id, env, rbox) values (uid, 'beta', v) on conflict (user_id, env) do update set rbox = a.rbox + excluded.rbox, updated_at = now();
+    elsif p_what = 'rankev' then -- 模擬「一場黑化聖誕老人剛結算」：一筆已結束的演練場＋自己的貢獻紀錄（隨機貢獻值），然後照正式流程試著鎖榜發獎
+        if not public._hunt_mode(xc -> 'rank', 'on', p.role, 'beta') then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+        insert into public.wb_events (env, kind, t0, state, cfg, res, result, ended_at, by) values ('beta', 'test', clock_timestamp(), 'done', '{"boss":"xmas","fake":true}'::jsonb, 'win', '{"n_rw":1,"t":300,"fake":true}'::jsonb, now(), uid) returning id into e;
+        insert into public.xmas_boss_log (ev, user_id, tier, score, pts, box, stat) values (e, uid, 2, round((2 + random() * 5)::numeric, 3), 0, 0, jsonb_build_object('dmg', floor(random() * 2000000), 'fake', true));
+        perform public._xmas_rank_try('beta');
+    elsif p_what = 'rankreset' then -- 重置 Beta 的排行榜：之前的演練不再計入、解除鎖榜（已經發到 Beta 測試錢包的測試獎勵不收回）
+        delete from public.xmas_rank_final f where f.env = 'beta';
+        insert into public.xmas_rank_state as s (env, from_at) values ('beta', clock_timestamp()) on conflict (env) do update set from_at = excluded.from_at, final_at = null, evs = null, n = null, held_at = null, note = null;
+    elsif p_what = 'reset' then
+        delete from public.xmas_acct a where a.user_id = uid and a.env = 'beta';
+        delete from public.pet_use a where a.user_id = uid and a.env = 'beta';
+        delete from public.pets a where a.user_id = uid and a.env = 'beta';
+    else
+        return jsonb_build_object('ok', false, 'reason', 'what');
+    end if;
+    insert into public.xmas_log (user_id, env, ev, n, ref) values (uid, 'beta', 'test', coalesce(v, 0), jsonb_build_object('what', p_what));
+    return jsonb_build_object('ok', true);
 end $function$;
 update public.game_config set v = v - 'bagx', updated_at = now() where k = 'loot';
 commit;
