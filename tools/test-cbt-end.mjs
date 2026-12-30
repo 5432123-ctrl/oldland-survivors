@@ -70,16 +70,17 @@ ok(k.u === 8 && k.p === 8 && k.nm === 0 && k.r === 6 && k.s === 8 && k.bp === 5 
 
 // ── 五、發放與防重領（重置之後；模擬正式服換資料庫：同一個信箱、不同的 user id）
 const n2 = (await q(`insert into auth.users (email, is_anonymous) values ('B@example.com', false) returning id`))[0].id
+await db.query(`update public.game_config set v = v - 'pack' where k = 'cbt'`)
 let r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
-ok(r.ok && !r.a && r.a_wait && r.pets.join() === 'p_ginger,p_snow' && r.boxes === 0, '限定寵物還沒設定：只補發聖誕寵物，A 留待之後', r)
-await db.query(`insert into public.game_config (k, v) values ('cbt', '{"pet":"p_cbt"}') on conflict (k) do update set v = excluded.v`)
+ok(r.ok && !r.a && r.a_wait && r.pets.join() === 'p_ginger,p_snow' && r.boxes === 0, '限定寵物禮包還沒設定：只補發聖誕寵物，A 留待之後', r)
+await db.query(`insert into public.game_config (k, v) values ('cbt', '{"pack":["cp_dog","cp_nope"]}') on conflict (k) do update set v = excluded.v`)
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r; ok(!r.a && r.a_wait, '寵物代碼不在寵物設定裡（還沒上線或打錯）：不發、不標記', r)
-await db.query(`update public.game_config set v = v || '{"p_cbt":{"q":2,"mag":35}}' where k = 'pets'`)
+await db.query(`update public.game_config set v = '{"pack":["cp_dog","cp_cat"]}' where k = 'cbt'`)
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
 ok(r.a && r.pets.length === 0, '設定後補發 A；B 不會再發', r)
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [n2]))[0].r
 ok(!r.a && !r.a_wait && r.pets.length === 0 && r.boxes === 0, '第三次呼叫什麼都不發', r)
-ok((await q(`select string_agg(k, ',' order by k) s from public.pets where user_id = $1`, [n2]))[0].s === 'p_cbt,p_ginger,p_snow', '寵物各一隻')
+ok((await q(`select string_agg(k, ',' order by k) s from public.pets where user_id = $1`, [n2]))[0].s === 'p_ginger,p_snow' && (await q(`select count(*)::int c from public.cbt_packs where user_id = $1 and k is null`, [n2]))[0].c === 1, '聖誕寵物各一隻、限定寵物禮包一份')
 r = (await q(`select public._cbt_grant($1, 'prod') r`, [U.g]))[0].r
 ok(r.a && r.boxes === 2 && (await q(`select box, pts from public.xmas_acct where user_id = $1`, [U.g]))[0].box === 2, '沒開的寵物箱補回（聖誕點數不補）', r)
 ok((await q(`select pts from public.xmas_acct where user_id = $1`, [U.g]))[0].pts === 0, '聖誕點數是 0')

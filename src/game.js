@@ -3278,7 +3278,7 @@ let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在�
 let TRADE = null // 即時交易（src/trade.js）
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.13' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '1.25.14' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -17028,7 +17028,7 @@ function renderTown() {
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             if (t.al) ctx.globalAlpha = t.al // 暫離的人的寵物：跟著半透明
             ctx.imageSmoothingEnabled = true
-            if (t.sx !== undefined) ctx.drawImage(im, t.sx, 0, t.sw, t.sh, o.x - t.ax, o.y - t.ay, t.w, t.h)
+            if (t.sx !== undefined) ctx.drawImage(im, t.sx, t.sy || 0, t.sw, t.sh, o.x - t.ax, o.y - t.ay, t.w, t.h)
             else if (o.img === 'windmill') scnMill(im, o, SCN.on ? st : 0) // 風車圖本身沒有扇葉（扇葉樣板在圖的左上角），一定要用 scnMill 畫
             else if (!SCN.on) ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w)
             else if (SCN.sway.has(o.img)) scnTree(im, o.x, o.y, t.ax, t.ay, t.w, t.h || t.w, st)
@@ -23514,6 +23514,7 @@ if (window.OL_XMAS) try {
         gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
         tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), others: NET.others, hid: () => gmGhost(), q: () => setOf().q, watch: () => WATCH.name || '', // 別人的寵物（T-PETSHOW）
         imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
+        openPack: () => { if (CBTRW) CBTRW.openPack() }, packAgain: () => { if (CBTRW) CBTRW.again() }, // 封測限定寵物禮包（src/cbtrw.js）
         useSave: (d) => useSave(saveKey, d), wbPoll: () => { try { if (WBOSS) WBOSS.town() } catch (_) { } },
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
         get state() { return state }, get bgmNow() { return bgmNow }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get ZOOM() { return ZOOM }, get G() { return G }, get save() { return save } })
@@ -23522,7 +23523,8 @@ if (window.OL_XMAS) try {
 // 封測獎勵的領取畫面（src/cbtrw.js）：寵物與寵物箱的圖、寵物視窗都用聖誕活動那一支的
 if (window.OL_CBTRW && XMAS) try {
     CBTRW = window.OL_CBTRW({ tone, hideTip, joyStop, esc: fgEsc, noFn, quiet: () => annQuiet(), ready: () => !!(XMAS.X.pets), refresh: () => XMAS.poll(true), openPets: () => XMAS.openPets(),
-        pet: (k) => XMAS.petFace(k), box: () => XMAS.boxFace(), blue: () => RARITY[2][1],
+        pet: (k) => XMAS.petFace(k), box: () => XMAS.boxFace(), blue: () => RARITY[2][1], gearToast, art: (k, run, dir) => XMAS.petArt(k, run, dir), packIco: () => XMAS.packFace(), def: (k) => ((XMAS.X.pets || {}).def || {})[k] || {},
+        pack: () => XMAS.pack(), setPets: (p) => XMAS.setPets(p), setPack: (q) => XMAS.setPack(q), use: (k) => XMAS.petUseNow(k),
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), uid: () => (!!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct() ? ACCT.user.id || 'me' : ''),
         get state() { return state } })
     window.__game.CBTRW = CBTRW
