@@ -13,6 +13,11 @@ begin
         if n > 0 then o := o || jsonb_build_object('t', x.t || '.' || x.c, 'n', n, 'how', case when x.cas then '跟著帳號一起刪除' else '不會自動刪除' end); end if;
     end loop;
     select count(*) into n from public.stalls s where s.user_id = u and s.closed_at is null; if n > 0 then o := o || jsonb_build_object('t', '⚠ 還開著的攤位', 'n', n, 'how', '先請玩家收攤，或等到期'); end if;
+    select count(*) into n from public.trades t where u in (t.a, t.b) and t.st in ('ask', 'open'); if n > 0 then o := o || jsonb_build_object('t', '⚠ 還沒結束的交易', 'n', n, 'how', '先取消或等逾時'); end if;
+    select count(*) into n from public.voice_reports r where u in (r.reporter, r.target) and r.state = 'open'; if n > 0 then o := o || jsonb_build_object('t', '⚠ 還沒處理的檢舉', 'n', n, 'how', '刪除帳號會一起刪掉檢舉與證據，先結案或另存'); end if;
+    for x in select distinct q.nm t from public.audit_log a, lateral (values (a.detail ->> 'from'), (a.detail ->> 'to'), (a.detail ->> 'name')) q(nm) where a.target = u and a.action in ('claim_name', 'rename', 'rename_item') and q.nm is not null and q.nm is distinct from p.name order by 1 loop
+        o := o || jsonb_build_object('t', '用過的舊名稱：' || x.t, 'n', 1, 'how', '第二步會一併找出還有哪些紀錄寫著它');
+    end loop;
     perform set_config('ol.del', o::text, true);
 end $$;
 select r ->> 't' as 資料, (r ->> 'n')::bigint as 筆數, r ->> 'how' as 處理方式 from jsonb_array_elements(current_setting('ol.del')::jsonb) r;
