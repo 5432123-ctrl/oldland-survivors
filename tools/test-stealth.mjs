@@ -56,7 +56,7 @@ if (ONLY !== 'ui') {
 
 if (ONLY !== 'db') {
     const DB = 54620 + P, WEB = 5620 + P, CDP = 9620 + P, MQ = 9820 + P, kills = [], tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'olstealth-'))
-    const old = {}; for (const f of ['game.js', 'net.js', 'xmas.js']) { old[f] = path.join(tmp, f); fs.writeFileSync(old[f], execFileSync('git', ['show', `${OLD}:src/${f}`], { cwd: ROOT, maxBuffer: 1 << 27 })) }
+    const old = {}; for (const f of execFileSync('git', ['diff', '--name-only', OLD, '--', 'src'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((x) => /^src\/[\w.-]+\.js$/.test(x)).map((x) => x.slice(4))) { old[f] = path.join(tmp, f); fs.writeFileSync(old[f], execFileSync('git', ['show', `${OLD}:src/${f}`], { cwd: ROOT, maxBuffer: 1 << 27 })) }
     const SQL = (q) => fetch(`http://localhost:${DB}/__sql`, { method: 'POST', body: JSON.stringify({ q }) }).then((r) => r.json())
     const page = async (cdp, name, cls, o = {}) => {
         const { c, until, kill } = await boot({ ports: { db: DB, web: WEB, cdp }, mq: MQ, name, cls, limit: 600000, w: 1280, h: 860, ...o }); kills.push(kill)

@@ -66,7 +66,8 @@ try {
         ok(S.y > 100 && S.x && S.on.every(Boolean), `${tag}：捲到底還看得到 ✕ 與目前分頁`, S)
     }
     // ── 掛點：沒有函式時不佔空間；有的時候每次重畫都呼叫
-    await size(1280, 720); await tab('總覽'); ok(await b(`document.querySelector('#gmSelfBox').offsetHeight`) === 0, '沒有隱身功能時不佔空間')
+    await size(1280, 720); await tab('總覽'); { const R = await b(`(() => { const s = document.querySelector('#gmSelfBox'), r = s.getBoundingClientRect(), k = s.querySelector('button'); return [s.offsetHeight, s.innerText, !!k && k.getBoundingClientRect().right <= r.right + 1] })()`); ok(R[0] >= 34 && /隱身中/.test(R[1]) && /顯示我的角色/.test(R[1]) && R[2], '真的隱身狀態與切換鈕在選單最上方', R); await shot('1280-self') }
+    await b(`(delete window.OL_GMSELF, 1)`); await tab('總覽'); ok(await b(`document.querySelector('#gmSelfBox').offsetHeight`) === 0, '沒有隱身功能時不佔空間')
     await b(`(window.__self = 0, window.OL_GMSELF = (el) => { __self++; el.textContent = '我的狀態：隱身中' }, 1)`); await tab('玩家', '角色與停權'); await tab('總覽')
     const SB = await b(`(() => { const s = document.querySelector('#gmSelfBox'), r = s.getBoundingClientRect(), q = document.querySelector('.gmnav .gmtab').getBoundingClientRect(); return [__self, s.offsetHeight, r.bottom <= q.top] })()`); ok(SB[0] >= 3 && SB[1] >= 34 && SB[2], '隱身狀態放在選單最上方，每次重畫都呼叫', SB)
     await b(`(window.OL_GMSELF = () => { throw new Error('x') }, 1)`); await tab('總覽'); ok(await b(`!!document.querySelector('.gmnav')`), '掛點出錯時面板照常'); await b(`(delete window.OL_GMSELF, 1)`)
