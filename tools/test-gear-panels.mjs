@@ -85,6 +85,7 @@ try {
     await e(`(window.__cut = 'pet_set', document.querySelector('#xms .xpet[data-pet="xp_snow"]').click(), 1)`); await until(`/沒有完成/.test(document.querySelector('#xms .xmsg').innerText)`); c = await cards(); ok(c[1][2] && !c[0][3], '斷線：說明沒有完成，維持原本的寵物，可以再按', c); await e(`window.__cut = ''`)
     await click('#xms .xpnow [data-pet]'); await until(`/已收回/.test(document.querySelector('#xms .xmsg').innerText)`); ok((await SQL(`select k from public.pet_use`))[0].k === null && /未出戰/.test(await txt('#eqPet')), '一鍵收回')
     await click('#xms .xpet[data-pet="xp_snow"]'); await until(`/雪糰出戰了/.test(document.querySelector('#xms .xmsg').innerText)`)
+    await SQL(`update public.game_config set v = jsonb_set(v, '{pet,odup}', '"new"') where k = 'xmas'`) // 固定抽到還沒有的寵物：預設規則約三分之一會抽到重複的，揭曉畫面就沒有「讓牠出戰」
     await click('#xms [data-a="box"]'); await until(vis('#xms .xrev [data-a="revuse"]')); await shot('pc-4-box'); const got = (await SQL(`select k from public.pets where k not in ('xp_snow', 'xp_star')`))[0].k
     await click('#xms .xrev [data-a="revuse"]'); await until(`/出戰了/.test(document.querySelector('#xms .xmsg').innerText)`); ok((await SQL(`select k from public.pet_use`))[0].k === got && /已擁有 3／4/.test(await txt('#xms')), '剛得到的寵物：揭曉畫面可以直接讓牠出戰'); ok(/收回/.test(await txt('#xms .xpnow')), '出戰的是新的那一隻')
     for (const [w, h, nm] of [[1920, 1080, 'fhd'], [1280, 720, 'pc'], [390, 844, 'port'], [844, 390, 'land']]) {

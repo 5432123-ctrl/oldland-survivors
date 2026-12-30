@@ -237,7 +237,7 @@ window.OL_FIN = (E) => {
             if (t[2]) { fit(c, t[2], tw - 52, 26); c.fillStyle = 'rgba(233,223,198,0.72)'; c.fillText(t[2], x + 26, y + 120) }
         })
         // 收藏：魂魄（依品質的小光點）、寵物、稱號
-        const sy0 = gy + 4 * (th + gap), souls = R.souls || [], pets = R.pets || []
+        const sy0 = gy + 4 * (th + gap), souls = R.souls || [], pets = (R.pets || []).filter((k) => !/^cp_/.test(k)) // 封測限定寵物不算聖誕寵物
         rr(c, gx, sy0, CW - gx * 2, 104, 14); c.fillStyle = 'rgba(10,10,24,0.62)'; c.fill(); c.strokeStyle = 'rgba(217,180,90,0.5)'; c.lineWidth = 2; c.stroke()
         const cell = (i, lab, val, sub) => { const x = gx + 26 + i * 322; c.textAlign = 'left'; c.font = `bold 30px ${E.FONT}`; c.fillStyle = '#cdbb8e'; c.fillText(lab, x, sy0 + 40); c.font = `bold 42px ${E.FONT}`; c.fillStyle = val === '—' ? 'rgba(233,223,198,0.4)' : '#fff3d0'; c.fillText(val, x, sy0 + 86); if (sub) { const w = c.measureText(val).width; sub(x + w + 16, sy0 + 72) } }
         cell(0, '魂魄收藏', souls.length ? souls.length + ' 種' : '—', (x, y) => { const n = [0, 0, 0, 0, 0]; for (const s of souls) n[Math.min(4, E.tfq(s))]++; let k = 0; for (let q = 4; q >= 0; q--) for (let j = 0; j < n[q] && k < 9; j++, k++) { c.fillStyle = E.RARITY[q][1]; c.beginPath(); c.arc(x + k * 16, y, 6, 0, TAU); c.fill() } })

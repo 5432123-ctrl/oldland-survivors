@@ -14,6 +14,7 @@ with c as (select k, v from public.game_config), x as (
     union all select 11, '封測獎勵：已經重置，現在建立角色就會發放', public._cbtrw_live(), '世代 ' || public._epoch(false)
     union all select 12, '封測名單還在，而且已經凍結', (public._cbt_roster_stat() ->> 'rows')::integer > 0, public._cbt_roster_stat()::text
     union all select 13, '稱號收藏維持開放', public._title_mode('prod') <> 'off', public._title_mode('prod')
+    union all select 14, '封測限定寵物禮包：旺財、黑喵二選一，都是藍色、拾取範圍 +35％', public._cbt_pack_ks() = array['cp_dog', 'cp_cat'] and (select bool_and(v -> k.k ->> 'q' = '2' and v -> k.k ->> 'mag' = '35') from unnest(array['cp_dog', 'cp_cat', 'xp_snow']) k(k)), jsonb_build_object('cp_dog', v -> 'cp_dog', 'cp_cat', v -> 'cp_cat')::text from c where k = 'pets'
     union all select 90 + row_number() over (order by k)::integer, '目前狀態：' || k, null, coalesce(v -> 'on' ->> 'prod', v ->> 'on')
         from c where k in ('act', 'vwheel', 'trade', 'hunt', 'fin', 'raid', 'titles', 'voice', 'friend', 'quest', 'nbpack', 'dye', 'cbt') and (v ? 'on' or k = 'cbt')
 )

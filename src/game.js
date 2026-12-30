@@ -16893,7 +16893,7 @@ function renderTown() {
             if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             if (t.al) ctx.globalAlpha = t.al // 暫離的人的寵物：跟著半透明
             ctx.imageSmoothingEnabled = true
-            if (t.sx !== undefined) ctx.drawImage(im, t.sx, 0, t.sw, t.sh, o.x - t.ax, o.y - t.ay, t.w, t.h)
+            if (t.sx !== undefined) ctx.drawImage(im, t.sx, t.sy || 0, t.sw, t.sh, o.x - t.ax, o.y - t.ay, t.w, t.h)
             else if (o.img === 'windmill') scnMill(im, o, SCN.on ? st : 0) // 風車圖本身沒有扇葉（扇葉樣板在圖的左上角），一定要用 scnMill 畫
             else if (!SCN.on) ctx.drawImage(im, o.x - t.ax, o.y - t.ay, t.w, t.h || t.w)
             else if (SCN.sway.has(o.img)) scnTree(im, o.x, o.y, t.ax, t.ay, t.w, t.h || t.w, st)
@@ -23372,6 +23372,7 @@ if (window.OL_XMAS) try {
         gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
         tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), others: NET.others, q: () => setOf().q, watch: () => WATCH.name || '', // 別人的寵物（T-PETSHOW）
         imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
+        openPack: () => { if (CBTRW) CBTRW.openPack() }, packAgain: () => { if (CBTRW) CBTRW.again() }, // 封測限定寵物禮包（src/cbtrw.js）
         useSave: (d) => useSave(saveKey, d), wbPoll: () => { try { if (WBOSS) WBOSS.town() } catch (_) { } },
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
         get state() { return state }, get bgmNow() { return bgmNow }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get ZOOM() { return ZOOM }, get G() { return G }, get save() { return save } })
@@ -23380,7 +23381,8 @@ if (window.OL_XMAS) try {
 // 封測獎勵的領取畫面（src/cbtrw.js）：寵物與寵物箱的圖、寵物視窗都用聖誕活動那一支的
 if (window.OL_CBTRW && XMAS) try {
     CBTRW = window.OL_CBTRW({ tone, hideTip, joyStop, esc: fgEsc, noFn, quiet: () => annQuiet(), ready: () => !!(XMAS.X.pets), refresh: () => XMAS.poll(true), openPets: () => XMAS.openPets(),
-        pet: (k) => XMAS.petFace(k), box: () => XMAS.boxFace(), blue: () => RARITY[2][1],
+        pet: (k) => XMAS.petFace(k), box: () => XMAS.boxFace(), blue: () => RARITY[2][1], gearToast, art: (k, run, dir) => XMAS.petArt(k, run, dir), packIco: () => XMAS.packFace(), def: (k) => ((XMAS.X.pets || {}).def || {})[k] || {},
+        pack: () => XMAS.pack(), setPets: (p) => XMAS.setPets(p), setPack: (q) => XMAS.setPack(q), use: (k) => XMAS.petUseNow(k),
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), uid: () => (!!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct() ? ACCT.user.id || 'me' : ''),
         get state() { return state } })
     window.__game.CBTRW = CBTRW

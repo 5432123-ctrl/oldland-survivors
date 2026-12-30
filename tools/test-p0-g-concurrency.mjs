@@ -1,5 +1,6 @@
 // 封測獎勵與寵物箱的真實並發測試（P0-18）：每個請求是一個獨立的 psql 程序（獨立連線與交易），在本機拋棄式的 PostgreSQL 上同時執行；另外用真的 psql 跑一次封測 PVP 匯出工具。
 //   node tools/test-p0-g-concurrency.mjs        PGBIN 預設 Reallusion 附的 PostgreSQL 10；埠 54460；測完關閉。完全不連線上服務。
+// 封測限定寵物禮包（二選一）的發放與選擇也在這裡驗並發；其他規則在 test-cbtpack.mjs。
 // 不變量：一筆名單最多發一份（不管幾條連線、幾個帳號同時）；箱子有幾個就只開幾次；沒有死結；失敗的請求什麼都不留。
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +27,7 @@ const rpc = async (uid, fn, args = {}, hold = 0) => {
 let fails = 0, n = 0; const ok = (c, m, x) => { n++; if (!c) fails++; console.log(`${c ? '✓' : '✗'} ${m}`, x === undefined ? '' : JSON.stringify(x).slice(0, 600)) }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), times = (k, f) => Promise.all(Array.from({ length: k }, (_, i) => f(i)))
 try {
-    const sql = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/execute function /g, 'execute procedure ').replace(/normalize\((.*), NFKC\)/g, '($1)')
+    const sql = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/execute function /g, 'execute procedure ').replace(/normalize\((.*), NFKC\)/g, '($1)').replace(/ as materialized \(/g, ' as (')
         .replace(/language sql volatile set search_path = '' as \$\$ (select set_config\('ol\.dia_ref'[^$]*?);? \$\$;/, (_, b) => `language plpgsql volatile set search_path = '' as $$ begin perform ${b.slice(7)}; end $$;`) // PostgreSQL 10 的 SQL 函式不能宣告 void 又回傳值（正式環境的版本可以）
     await q(`create schema ext; create extension if not exists pgcrypto schema ext;
 create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select ext.digest($1, 'sha256') $$;
@@ -37,7 +38,7 @@ create table auth.refresh_tokens (id bigint generated always as identity primary
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
 grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;`)
     await q(sql('schema.sql')); await q(sql('loot.sql')); await q(sql('schema.sql')); ok(true, 'schema.sql＋loot.sql 套用成功，schema.sql 可以重跑')
-    await q(`update public.game_config set v = '2' where k = 'epoch'; update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'cbtrw'; update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"off","beta":"off"}') where k in ('xmas', 'seat')`)
+    await q(`update public.game_config set v = '2' where k = 'epoch'; update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'cbtrw'; update public.game_config set v = jsonb_set(v, '{on}', '{"prod":"off","beta":"off"}') where k in ('xmas', 'seat'); update public.game_config set v = v - 'pack' where k = 'cbt'`)
     let k = 0
     const acct = async (mail) => { const id = (await q(`insert into auth.users (email) values (${lit(mail)}) returning id`)).split('\n')[0]; await rpc(id, 'account_bootstrap'); return { id, nm: 'Con' + (++k) } }
     const enlist = (mail, boxes) => q(`insert into public.cbt_roster (user_id, email, google, role, days, pets, boxes) values (gen_random_uuid(), ${lit(mail)}, true, 'player', 3, '{xp_snow,xp_star}', ${boxes})`)
@@ -50,8 +51,13 @@ grant usage on schema auth, public to anon, authenticated; grant execute on func
     for (let i = 0; i < 5; i++) { const m = `d${i}@x.tw`; await enlist(m, 1); const A = await acct(m), B = await acct(m); const r = await Promise.all([A, B, A, B].map((U, j) => j < 2 ? rpc(U.id, 'claim_name', { p_name: U.nm }) : rpc(U.id, 'cbtrw_sync'))), s = await st([A.id, B.id]); ok(!r.some((x) => x._err) && s.pets === 2 && s.box === 1, `同一個信箱的兩個帳號同時（第 ${i + 1} 輪）：兩邊加起來只有一份`, { s, e: r.filter((x) => x._err).slice(0, 1) }) }
     // 四、箱子有 3 個，10 條連線同時開；同時查詢與換寵物
     { await enlist('b@x.tw', 3); const U = await acct('b@x.tw'); await rpc(U.id, 'claim_name', { p_name: U.nm }); const r = await times(14, (j) => j < 10 ? rpc(U.id, 'xmas_box_open') : j < 12 ? rpc(U.id, 'cbtrw_sync') : rpc(U.id, 'pet_set', { p_k: 'xp_snow' })), o = r.slice(0, 10), s = await st([U.id]); ok(o.filter((x) => x.ok).length === 3 && o.filter((x) => x.reason === 'none').length === 7 && s.box === 0 && s.pets === 5 && !r.some((x) => x._err), '3 個箱子、10 條連線同時開：剛好開 3 次', { s, e: r.filter((x) => x._err).slice(0, 1) }) }
-    // 五、限定寵物剛設定好，全部的人同時進城
-    { await q(`update public.game_config set v = v || '{"p_cbt":{"q":2,"mag":35}}' where k = 'pets'; insert into public.game_config (k, v) values ('cbt', '{"pet":"p_cbt"}') on conflict (k) do update set v = game_config.v || excluded.v`); const us = (await q(`select distinct on (p.id) p.id from public.profiles p join auth.users u on u.id = p.id where p.name is not null and u.email like 'm%'`)).split('\n'); const r = await times(20, (j) => rpc(us[j % us.length], 'cbtrw_sync')); const g = JSON.parse(await q(`select jsonb_build_object('n', count(*), 'max', max(n)) from public.pets where k = 'p_cbt'`)); ok(us.length === 5 && g.n === 5 && g.max === 1 && !r.some((x) => x._err), '限定寵物設定後 5 個人各 4 條連線同時進城：每人剛好一隻', { g, e: r.filter((x) => x._err).slice(0, 1) }) }
+    // 五、限定寵物禮包剛設定好，全部的人同時進城；接著每個人同時選兩隻
+    { await q(`insert into public.game_config (k, v) values ('cbt', '{"pack":["cp_dog","cp_cat"]}') on conflict (k) do update set v = game_config.v || excluded.v`); const us = (await q(`select distinct on (p.id) p.id from public.profiles p join auth.users u on u.id = p.id where p.name is not null and u.email like 'm%'`)).split('\n'); const r = await times(20, (j) => rpc(us[j % us.length], 'cbtrw_sync')); const g = JSON.parse(await q(`select jsonb_build_object('n', count(*), 'u', count(distinct user_id)) from public.cbt_packs`)); ok(us.length === 5 && g.n === 5 && g.u === 5 && !r.some((x) => x._err), '禮包設定後 5 個人各 4 條連線同時進城：每人剛好一份', { g, e: r.filter((x) => x._err).slice(0, 1) })
+        for (const u of us) {
+            const z = await times(12, (j) => rpc(u, 'cbtpet_pick', { p_k: j % 2 ? 'cp_dog' : 'cp_cat' })), w = z.filter((x) => x.ok), own = (await q(`select coalesce(string_agg(k, ','), '') from public.pets where user_id = '${u}' and k like 'cp%'`)), log = +(await q(`select count(*) from public.audit_log where action = 'cbt_pick' and target = '${u}'`)), ro = await q(`select cbt_pet from public.cbt_roster where cbt_to = '${u}'`)
+            ok(w.length === 6 && w.filter((x) => !x.again).length === 1 && w.every((x) => x.k === own) && z.filter((x) => x.reason === 'picked' && x.k === own).length === 6 && log === 1 && ro === own, '同一份禮包 12 條連線同時選兩隻不同的：只成立一次，其他人看到同一個結果', { own, log, ro, r: z.map((x) => x.ok ? (x.again ? 'again' : 'ok') : x.reason || x._err) })
+        }
+    }
     // 六、真的 psql：匯出工具
     {
         const [A, B] = (await q(`select id || ',' || name from public.profiles where name is not null limit 2`)).split('\n').map((x) => x.split(',')), side = (x) => ({ n: x[1], c: 'knight', lv: 1, sk: '', dy: 0, eq: {}, job: { knight: { lv: 1, n: {} } }, un: [] })

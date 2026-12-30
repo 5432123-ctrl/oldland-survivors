@@ -20,6 +20,9 @@ const create = (U) => call(U, 'claim_name', { p_name: U.nm })
 // 封測名單：登入過＋寵物＋箱子
 const enlist = (email, o = {}) => db.query(`insert into public.cbt_roster (user_id, email, google, role, skip, days, pets, boxes) values (gen_random_uuid(), $1, $2, 'player', $3, $4, $5, $6)`, [email, o.google !== false, o.skip || null, o.days ?? 3, o.pets || [], o.boxes || 0])
 
+const pack = async (U, env = 'prod') => q1(`select src, k from public.cbt_packs where user_id = $1 and env = $2`, [U.u, env])
+await db.query(`update public.game_config set v = v - 'pack' where k = 'cbt'`) // 先當作禮包內容還沒設定好；第六段再設定。禮包的發放與選擇本身在 test-cbtpack.mjs
+
 // ── 一、預設關閉、重置之前：不發
 ok((await q1(`select v -> 'on' ->> 'prod' o, v ->> 'ep' e from public.game_config where k = 'cbtrw'`)).o === 'off', '預設：正式站關閉')
 await enlist('early@x.tw', { pets: ['xp_snow'], boxes: 1 })
@@ -77,16 +80,16 @@ await enlist('gm@x.tw', { skip: 'role', pets: ['xp_star'], boxes: 9 }); await en
     const W = await acct('only-a@x.tw'); await create(W); r = await call(W, 'cbtrw_sync'); ok(r.list.length === 1 && r.list[0].wait && r.list[0].pets.length === 0 && r.list[0].boxes === 0, '只有限定寵物的資格：通知「準備中」', r)
     const V = await acct('nodays@x.tw'); await create(V); r = await call(V, 'cbtrw_sync'); ok(r.list.length === 1 && !r.list[0].wait && r.list[0].boxes === 1, '兩項分開計算：只符合 B 的只拿 B', r)
 }
-// ── 六、限定寵物日後設定好：已經建立角色的人自動補發一次
+// ── 六、限定寵物禮包日後設定好：已經建立角色的人自動補發一次
 {
     const W = { u: await user('only-a@x.tw'), d: dev() }; await call(W, 'cbtrw_seen', { p_ids: (await qa(`select id from public.cbt_rw where user_id = $1`, [W.u])).map((r) => +r.id) })
     let r = await call(W, 'cbtrw_sync'); ok(r.list.length === 0 && await notes(W) === 1, '還沒設定：看過「準備中」之後不再打擾、也不會每次進城多一則', r)
-    await cfg('cbt', { pet: 'p_cbt' }); r = await call(W, 'cbtrw_sync'); ok(r.list.length === 0 && !(await roster('only-a@x.tw')).cbt_at, '代碼設定了、寵物資料還沒上：不發、不標記', r)
-    await cfg('pets', { p_cbt: { q: 2, mag: 35 } }); r = await call(W, 'cbtrw_sync')
-    ok(r.list.length === 1 && r.list[0].pet === 'p_cbt' && !r.list[0].wait && await pets(W) === 'p_cbt' && (await roster('only-a@x.tw')).cbt_at, '設定好了：進城自動補發限定寵物，並通知一次', r)
-    r = await call(W, 'cbtrw_sync'); ok(r.list.length === 1 && await notes(W) === 2 && +(await q1(`select n from public.pets where user_id = $1`, [W.u])).n === 1, '再查詢：不會再發')
-    r = await call(A, 'cbtrw_sync'); ok(r.list.some((x) => x.pet === 'p_cbt') && !(await pets(A)).includes('xp_'), '重置前領過 B 的人：這時只補 A，B 不會重發', r)
-    await enlist('new@x.tw', { pets: ['xp_snow'], boxes: 1 }); const N = await acct('new@x.tw'); await create(N); ok(await pets(N) === 'p_cbt,xp_snow' && await notes(N) === 1, '之後才建立角色的人：兩項一次發完、一則通知')
+    await cfg('cbt', { pack: ['cp_dog', 'cp_nope'] }); r = await call(W, 'cbtrw_sync'); ok(r.list.length === 0 && !(await roster('only-a@x.tw')).cbt_at, '禮包裡有一隻的寵物資料還沒上：不發、不標記', r)
+    await cfg('cbt', { pack: ['cp_dog', 'cp_cat'] }); r = await call(W, 'cbtrw_sync')
+    ok(r.list.length === 1 && r.list[0].pet === null && r.list[0].pack === true && !r.list[0].wait && await pets(W) === '' && (await pack(W)).k === null && (await roster('only-a@x.tw')).cbt_at, '設定好了：進城自動補發禮包，並通知一次', r)
+    r = await call(W, 'cbtrw_sync'); ok(r.list.length === 1 && await notes(W) === 2 && (await qa(`select 1 from public.cbt_packs where user_id = $1`, [W.u])).length === 1, '再查詢：不會再發')
+    r = await call(A, 'cbtrw_sync'); ok(r.list.some((x) => x.pack) && !(await pets(A)).includes('xp_'), '重置前領過 B 的人：這時只補 A，B 不會重發', r)
+    await enlist('new@x.tw', { pets: ['xp_snow'], boxes: 1 }); const N = await acct('new@x.tw'); await create(N); ok(await pets(N) === 'xp_snow' && !!(await pack(N)) && await notes(N) === 1, '之後才建立角色的人：兩項一次發完、一則通知')
 }
 // ── 七、發放出錯：取名照常成功，錯誤有紀錄，下次進城補上（沒有發一半）
 await enlist('err@x.tw', { pets: ['xp_snow'], boxes: 3 })
@@ -94,13 +97,13 @@ await enlist('err@x.tw', { pets: ['xp_snow'], boxes: 3 })
     await db.exec(`create function public.tt_fail() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$; create trigger tt_fail before insert or update on public.xmas_acct for each row execute function public.tt_fail()`)
     const E = await acct('err@x.tw'); let r = await create(E); ok(r.ok && await pets(E) === '' && !(await roster('err@x.tw')).xmas_at && (await q1(`select count(*)::int c from public.audit_log where action = 'cbt_grant_err' and target = $1`, [E.u])).c === 1, '發放途中出錯：取名成功、整筆退回、留下紀錄', r)
     await db.exec(`drop trigger tt_fail on public.xmas_acct; drop function public.tt_fail()`)
-    r = await call(E, 'cbtrw_sync'); ok(r.list.length === 1 && await pets(E) === 'p_cbt,xp_snow' && await box(E) === 3, '下次進城：完整補發', r)
+    r = await call(E, 'cbtrw_sync'); ok(r.list.length === 1 && await pets(E) === 'xp_snow' && !!(await pack(E)) && await box(E) === 3, '下次進城：完整補發', r)
 }
-// ── 八、Beta 站只有示範、不碰名單；緊急狀態；操作權
+// ── 八、Beta 站只有 Beta 的禮包、不碰名單；緊急狀態；操作權
 {
     await enlist('t@x.tw', { pets: ['xp_star'], boxes: 5 }); const T = await acct('t@x.tw'); await db.query(`update public.profiles set role = 'tester', name = 'HeroT' where id = $1`, [T.u])
-    let r = await call(T, 'cbtrw_sync', {}, BETA); ok(r.ok && r.demo && r.list.length === 1 && !(await roster('t@x.tw')).xmas_at && await pets(T, 'beta') === '' && await notes(T) === 0, 'Beta 的測試帳號：只回示範內容，什麼都不寫', r)
-    await cfg('cbtrw', { on: { prod: 'all', beta: 'off' } }); r = await call(T, 'cbtrw_sync', {}, BETA); ok(r.on === false, 'Beta 關閉：沒有示範', r)
+    let r = await call(T, 'cbtrw_sync', {}, BETA); ok(r.ok && r.list.length === 1 && r.list[0].pack && !r.list[0].pets.length && !(await roster('t@x.tw')).xmas_at && !(await roster('t@x.tw')).cbt_at && await pets(T, 'beta') === '' && (await pack(T, 'beta')).src === 'beta' && !(await pack(T)), 'Beta 的測試帳號：得到一份 Beta 的禮包，不碰名單與正式站的資料', r)
+    await cfg('cbtrw', { on: { prod: 'all', beta: 'off' } }); r = await call(T, 'cbtrw_sync', {}, BETA); ok(r.on === false, 'Beta 關閉：什麼都沒有', r)
     await enlist('ops@x.tw', { boxes: 1 }); const O = await acct('ops@x.tw'); await db.query(`update public.profiles set name = 'HeroOps' where id = $1`, [O.u])
     await cfg('seat', { on: { prod: 'all', beta: 'off' } }); await call(O, 'seat_claim', {}); r = await call(O, 'cbtrw_sync', {}, PROD, dev()); ok(r._err && r.message === 'moved' && await box(O) === 0, '不是目前的操作裝置：拒絕、不發', r)
     r = await call(O, 'xmas_box_open', {}, PROD, dev()); ok(r._err && r.message === 'moved', '開寵物箱：不是目前的操作裝置也拒絕', r)
@@ -116,7 +119,7 @@ await enlist('err@x.tw', { pets: ['xp_snow'], boxes: 3 })
     r = await call(E, 'xmas_box_open'); ok(r.ok && r.box === 2 && r.pets.own[r.k] && (!r.dup || r.dpts === 100), '活動關閉後開箱：成功', r)
     r = await call(E, 'pet_set', { p_k: 'xp_snow' }); ok(r.ok && r.pets.use === 'xp_snow' && r.pets.def.xp_snow.mag === 35 && r.pets.tok.length > 0, '帶上寵物：加成與展示憑證照常', { use: r.pets && r.pets.use })
     r = await call(A, 'pet_show_ok', { p_q: [[(await q1(`select name from public.profiles where id = $1`, [E.u])).name, 'xp_snow', r.pets.tok]] }); ok(JSON.stringify(r) === '[true]', '別人看得到：核對照常', r)
-    r = await call(E, 'pet_set', { p_k: 'p_cbt' }); ok(r.ok && r.pets.use === 'p_cbt', '限定寵物也能帶上')
+    r = await call(E, 'cbtpet_pick', { p_k: 'cp_dog' }); ok(r.ok && r.pets.own.cp_dog === 1, '活動關閉也能打開限定寵物禮包', r); r = await call(E, 'pet_set', { p_k: 'cp_dog' }); ok(r.ok && r.pets.use === 'cp_dog', '限定寵物也能帶上')
     ok((await call(E, 'xmas_buy', { p_id: 'pot_r', p_pick: null, p_rev: 1 })).reason === 'off' && (await call(E, 'xmas_donate', { p_n: 1 })).reason === 'off', '兌換與捐贈：關閉就是不能用')
     // 抽到重複的規則（待裁定）：預設 pts；new＝只抽還沒有的
     await db.query(`update public.game_config set v = jsonb_set(v, '{pet,odup}', '"new"') where k = 'xmas'`); await db.query(`delete from public.pets where user_id = $1 and k like 'xp%'`, [E.u]); await db.query(`update public.xmas_acct set box = 6 where user_id = $1`, [E.u])
