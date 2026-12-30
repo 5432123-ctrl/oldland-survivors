@@ -19940,15 +19940,17 @@ alter table public.terms_ok enable row level security;
 revoke all on public.terms_ok from public, anon, authenticated;
 insert into public.game_config (k, v) values ('terms', '{"on":{},"v":{"t":"2026-12-31","r":"2026-12-31","p":"2026-12-31"},"req":{"t":"2026-12-31","r":"2026-12-31"}}'::jsonb) on conflict (k) do nothing;
 
--- 這個帳號現在需要同意條款嗎（沒有登入、這一站沒開 = 不需要）
+-- 這個帳號現在需要同意條款嗎（沒有登入、都沒開 = 不需要）
+--   不看用戶端回報的站別（x-ol-client 可以改）：同一個資料庫只要有一站對這個帳號打開，就需要
 create or replace function public._terms_need(p_uid uuid) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
-declare c jsonb;
+declare c jsonb; rl text;
 begin
     if p_uid is null then return false; end if;
     select g.v into c from public.game_config g where g.k = 'terms';
     if c is null or coalesce(c -> 'on', '{}'::jsonb) = '{}'::jsonb then return false; end if;
-    if not public._hunt_mode(c, 'on', (select p.role from public.profiles p where p.id = p_uid), public._client() ->> 'ch') then return false; end if;
+    select p.role into rl from public.profiles p where p.id = p_uid;
+    if not (public._hunt_mode(c, 'on', rl, 'prod') or public._hunt_mode(c, 'on', rl, 'beta')) then return false; end if;
     return not exists (select 1 from public.terms_ok x where x.user_id = p_uid and x.age15 and x.t_v >= coalesce(c -> 'req' ->> 't', '') and x.r_v >= coalesce(c -> 'req' ->> 'r', ''));
 end $$;
 -- 登入回應帶著的狀態：null＝不用處理；{ v }＝要顯示同意視窗，v 是目前三份文件的版本
