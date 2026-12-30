@@ -155,28 +155,23 @@
       <p>本遊戲依遊戲軟體分級管理辦法列為輔15級。<br>本遊戲涉及暴力、恐怖、牌類及益智娛樂情節。<br>請注意使用時間，避免沉迷。遊戲虛擬情節請勿模仿。<br>不得利用本遊戲從事賭博或其他違法行為。<span class="lgGuard2"><br>未滿十八歲者，須經法定代理人閱讀、瞭解並同意服務條款的所有內容後，才能使用本遊戲。</span></p>
     </div>
   </div>
-  <!-- 年齡適用提醒：這台裝置第一次看到登入畫面時出現一次。只提醒，不問年齡、不驗證、不送出任何資料；只在本機記「看過了」 -->
-  <div id="ageNote" class="hidden" role="dialog" aria-modal="true" aria-labelledby="ageNoteT" aria-describedby="ageNoteD">
+  <!-- 開始之前：登入成功、伺服器查不到同意紀錄時才出現（src/game.js 的 TM）。年齡提醒也在這裡；不預先勾選，不收生日、姓名、證件 -->
+  <div id="termsWin" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tmT">
     <div class="agBox">
-      <img src="assets/ui/app/tw-rating-15.2bdc07ac.png" width="72" height="72" alt="遊戲軟體分級：輔15級">
-      <h2 id="ageNoteT">年齡適用提醒</h2>
-      <p id="ageNoteD">本遊戲為輔15級，<b>未滿十五歲者不得使用本遊戲</b>。<br>請注意使用時間，避免沉迷。</p>
-      <button id="ageNoteOk" class="btn big" type="button">我知道了</button>
+      <div class="tmHd"><img src="assets/ui/app/tw-rating-15.2bdc07ac.png" width="60" height="60" alt="遊戲軟體分級：輔15級"><div><h2 id="tmT">開始之前</h2><p>本遊戲為輔15級，<b>未滿十五歲者不得使用</b>。請注意使用時間，避免沉迷。</p></div></div>
+      <div class="tmDoc">
+        <p>請先閱讀</p>
+        <div><a href="https://oldland.tw/terms.html" target="_blank" rel="noopener">服務條款 ›</a><a href="https://oldland.tw/rules.html" target="_blank" rel="noopener">玩家管理規章 ›</a></div>
+        <p>我們如何處理資料：<a href="https://oldland.tw/privacy.html" target="_blank" rel="noopener">隱私權政策</a></p>
+      </div>
+      <p class="tmRv">您有至少三日的審閱期間，可以先看完再決定。提早開始遊玩，不代表您放棄審閱期間的權利。</p>
+      <label class="tmCk"><input type="checkbox" id="tmOk"><span>我已滿十五歲，並已閱讀、瞭解且同意服務條款與玩家管理規章。未滿十八歲者，已由法定代理人閱讀、瞭解並同意。</span></label>
+      <p id="tmMsg" role="status"></p>
+      <button id="tmGo" class="btn big" type="button" disabled>同意並繼續</button>
+      <button id="tmNo" class="btn" type="button">先不要</button>
+      <small id="tmVer"></small>
     </div>
   </div>
-  <script>
-  (() => {
-      const K = 'ol_age15_seen', box = document.getElementById('ageNote'), ok = document.getElementById('ageNoteOk'), lg = document.getElementById('login')
-      try { if (localStorage.getItem(K)) return } catch (e) { } // 無痕或封鎖儲存：每次開啟提醒一次，仍可正常登入
-      const open = () => !box.classList.contains('hidden') && !lg.classList.contains('hidden')
-      const show = () => { if (!lg.classList.contains('hidden')) { box.classList.remove('hidden'); ok.focus({ preventScroll: true }); mo.disconnect() } }
-      const mo = new MutationObserver(show); mo.observe(lg, { attributes: true, attributeFilter: ['class'] })
-      const keys = (e) => { if (!open()) return; e.stopImmediatePropagation(); if (e.key === 'Tab') { e.preventDefault(); ok.focus() } } // 提醒開著時，按鍵不傳給遊戲（Enter 會直接進遊戲）
-      addEventListener('keydown', keys, true); addEventListener('keyup', keys, true)
-      ok.onclick = () => { box.classList.add('hidden'); removeEventListener('keydown', keys, true); removeEventListener('keyup', keys, true); try { localStorage.setItem(K, '1') } catch (e) { } }
-      show()
-  })()
-  </script>
 </div>
 
 <!-- 選角畫面／職業展示廳：背景是遊戲畫布上的實際戰鬥示範，內容由 game.js 的 crBuild／crPick 產生 -->
