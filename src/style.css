@@ -2801,6 +2801,47 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
   #lgLaunch small { font-size: 13px; letter-spacing: 5px; padding-left: 5px; } #lgLaunch b { font-size: 21px; } #lgLaunch span { font-size: 14px; }
 }
 @media (max-height: 460px) and (min-aspect-ratio: 13/10) { #lgLaunch small, #lgLaunch span { font-size: 11px; } #lgLaunch b { font-size: 16px; } }
+/* ---------- 遊戲分級標示（登入畫面；法定最小 45×45，這裡一律 60 以上） ---------- */
+/* 大畫面：右側兩個金框正下方。舞台寬不到 1240（筆電小視窗、手機橫向、平板橫向）框下放不下 60px 的標識，改放左下；開服橫幅還在時往上讓位 */
+#lgRating { position: absolute; left: 67.97%; top: 88.3%; width: 28.13%; padding: .35cqw 0; background: #0c0b10b8; border-radius: .3cqw; display: flex; align-items: center; justify-content: center; gap: .7cqw; text-align: left; pointer-events: none; }
+#lgRating img { flex: none; width: max(60px, 4.7cqw); height: auto; }
+#lgRating p { font-size: .9cqw; line-height: 1.45; color: #e9dfc6; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+@container (max-width: 1239px) {
+  #lgRating { left: 8px; top: auto; bottom: 8px; width: auto; max-width: calc(67.97% - 20px); box-sizing: border-box; gap: 8px; padding: 6px 10px 6px 6px; background: #0c0b10d9; border-radius: 4px; }
+  #lgRating p { font-size: 11px; line-height: 1.4; }
+  #lgLaunch { bottom: 124px; }
+}
+/* 直式：接在兩個面板下面。內容比螢幕高時從頂端開始、可以捲動（原本的 flex-end 會讓最上面超出畫面、捲不到） */
+@media (max-aspect-ratio: 13/10) {
+  .lstage { justify-content: flex-start; touch-action: pan-y; } .lstage::before { content: ''; flex: 1 0 0; }
+  .lpanel, #lgRating { flex: none; }
+  #lgLaunch { bottom: auto; }
+  #lgRating { position: relative; left: auto; top: auto; bottom: auto; width: min(92vw, 400px); max-width: none; box-sizing: border-box; gap: 10px; padding: 8px 10px; background: #0c0b10e8; border: 1px solid var(--gold2); border-radius: 6px; }
+  #lgRating p { font-size: 12px; line-height: 1.5; }
+}
+/* 條款連結與法定代理人說明：大畫面放在「尚未登入」框；框放不下的尺寸（手機橫向、小視窗）改接在分級標示最後一行 */
+#lgState:empty { display: none; }
+#lgTerms { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.2cqw; }
+#lgTerms a { font-size: .95cqw; line-height: 1.6; color: #ffe9a8; text-decoration: underline; text-underline-offset: .2em; } #lgTerms a:hover { color: #fff; }
+.lgGuard { font-size: .82cqw; line-height: 1.45; color: #cfc4a8; text-wrap: balance; } #lgFoot.in .lgGuard, .lgGuard2 { display: none; }
+@container (max-width: 1239px) { .lgGuard { display: none; } .lgGuard2 { display: inline; } #lgTerms a { font-size: max(11px, .95cqw); } #lgFoot { gap: .2cqw; } #lgState.warn { line-height: 1.25; } }
+@container (max-width: 860px) { .lp2 { padding: .4cqw 1cqw; } #lgTerms { flex-wrap: nowrap; gap: 0 5px; white-space: nowrap; } #lgTerms a { font-size: 10.5px; } }
+@media (max-aspect-ratio: 13/10) { .lgGuard { display: block; font-size: 12px; line-height: 1.5; } .lgGuard2 { display: none; } .lp2 { padding: 16px; } #lgTerms { flex-wrap: wrap; gap: 0 16px; } #lgTerms a { font-size: 14px; line-height: 2.2; } }
+/* 開始之前（條款同意與年齡提醒；登入後、伺服器沒有同意紀錄時） */
+#termsWin { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); background: #05060ad9; }
+#termsWin.hidden { display: none; }
+.agBox { width: min(94vw, 440px); max-height: 100%; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; color: #e9dfc6; background: #0c0b10f7; border: 2px solid var(--gold2); border-radius: 6px; font-size: 14px; line-height: 1.6; }
+.agBox > * { flex: none; } .agBox b { color: #ffe9a8; } .agBox a { color: #ffe9a8; text-decoration: underline; text-underline-offset: .2em; }
+.tmHd { display: flex; align-items: center; gap: 12px; } .tmHd img { flex: none; } .tmHd h2 { font-size: 20px; line-height: 1.3; color: var(--gold); letter-spacing: 2px; }
+.tmDoc { padding: 8px 12px 10px; background: #ffffff0a; border-radius: 4px; } .tmDoc div { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.tmDoc div a { flex: 1 1 130px; padding: 8px 10px; text-align: center; text-decoration: none; background: #0c0b10; border: 1px solid var(--gold2); border-radius: 4px; } .tmDoc div a:hover { filter: brightness(1.3); }
+.tmRv { font-size: 13px; color: #cfc4a8; }
+.tmCk { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; cursor: pointer; border: 1px solid #ffffff2e; border-radius: 4px; } .tmCk:has(input:checked) { border-color: var(--gold); }
+.tmCk input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #d9a441; }
+#tmMsg { color: #ff9a7a; text-align: center; } #tmMsg:empty { display: none; } #tmVer { text-align: center; font-size: 11px; color: #8d846f; }
+.agBox .btn { width: 100%; min-width: 0; } .agBox .btn:disabled { opacity: .45; }
+@media (max-height: 460px) { .agBox { width: min(94vw, 640px); gap: 6px; padding: 10px 16px; font-size: 13px; line-height: 1.45; } .tmHd img { width: 60px; height: 60px; } }
+
 #rsLaunch { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 20px 12px; background: #0000004a; border: 1px solid var(--gold2); border-radius: 4px; }
 #rsLaunch.hidden { display: none; }
 #rsLaunch small { font-size: 14px; letter-spacing: 4px; padding-left: 4px; color: var(--gold); }

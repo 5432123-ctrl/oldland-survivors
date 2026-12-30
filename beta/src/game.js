@@ -3278,7 +3278,7 @@ let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在�
 let TRADE = null // 即時交易（src/trade.js）
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '1.25.14' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '2.0.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -20881,14 +20881,15 @@ async function acctSync(fresh) {
     const u = OLA && OLA.user; if (!u || ACCT.syncing) return
     const key = ACCT_KEY(u.id)
     if (ACCT.user && ACCT.user.id === u.id) ACCT.user = u // 同一個帳號但登入資料更新了（剛綁定 Google：不再是訪客）
-    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, roleOf: '', firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: 'player', name: m0.name || null, banned: false }) }
+    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, roleOf: '', firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: 'player', name: m0.name || null, banned: false, terms: null }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
         const hdr0 = !!OLA.client // 這次登入回應是不是帶著頻道問的（沒帶：禮包狀態要在頻道確定後重問）
         const r = await OLA.rpc('account_bootstrap')
         if (!OLA.user || OLA.user.id !== u.id) return
         NBP.hdr = hdr0
-        ACCT.role = r.role || 'player'; ACCT.roleOf = u.id; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null; nbpSet(r.nbpack); if (!hdr0 && OLA.client) nbpRefetch()
+        ACCT.role = r.role || 'player'; ACCT.roleOf = u.id; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.terms = r.terms && r.terms.v ? r.terms.v : null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null; nbpSet(r.nbpack); if (!hdr0 && OLA.client) nbpRefetch()
+        if (ACCT.terms && !ACCT.banned && state === 'menu') return // 還沒同意條款：先不建立、不同步存檔，同意後（tmAccept）再同步一次。已經在遊戲裡的照常同步，進度不能停
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
         let cache = readJSON(key)
         // 舊世代（重置前）的帳號快取：封存不用
@@ -20916,7 +20917,7 @@ async function acctSync(fresh) {
         putMeta(); applyTester()
         if (ACCT.dirty) ACCT.timer = setTimeout(() => cloudPush('sync'), 500)
         // 還沒有帳號角色名稱：原本的名字合規就自動沿用，否則進入「建立角色」
-        if (!ACCT.name && !ACCT.banned && OLNames.check(save.name).ok) { ACCT.claiming = true; setTimeout(autoClaim, 0) }
+        if (!ACCT.name && !ACCT.banned && !ACCT.terms && OLNames.check(save.name).ok) { ACCT.claiming = true; setTimeout(autoClaim, 0) }
     } catch (e) {
         console.warn('account sync', e)
         if (OLA.user) { ACCT.err = '連不上帳號伺服器'; ACCT.timer = setTimeout(() => acctSync(false), 20000) } // 有快取就先玩，連上後補同步
@@ -21183,7 +21184,7 @@ async function lgGuest(b) {
 function acctDrop() { // 登出／登入失效：回到登入畫面
     clearTimeout(ACCT.timer)
     Object.assign(GMV, { on: false, uid: '', msg: '', off: 0 }) // GM：下次登入從隱身開始
-    Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', roleOf: '', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
+    Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', roleOf: '', banned: false, terms: null, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
     LG.boot = false; LG.draft = null; LG.msg = ''
     if (state === 'watch') watchStop('')
     const mv = HO_ON && OLA && OLA.moved // 角色剛移到手機的瀏覽器（訪客跨瀏覽器接續）：不是登入失效
@@ -21825,6 +21826,7 @@ function lgPhase() {
     if (ACCT.user || LG.boot) {
         if (LG.boot || ACCT.syncing || ACCT.claiming) return 'sync'
         if (ACCT.banned) return 'banned'
+        if (ACCT.terms) return 'terms' // 還沒有這一版條款的同意紀錄（伺服器說了算）
         if (!ACCT.ready) return ACCT.name && saveKey !== SAVE_KEY ? 'ready' : 'error' // 離線但這台有快取：先玩，連上再同步
         return ACCT.name ? 'ready' : 'create'
     }
@@ -21842,11 +21844,39 @@ async function claimName(name) {
     finally { ACCT.claiming = false; acctUI() }
 }
 // 既有玩家第一次登入：沿用原本的名字（合規又沒被用走就直接設定，不用多一步）
+// ── 條款同意（T-TERMS）：登入回應說這個帳號還沒同意目前的版本時才出現。紀錄在伺服器、跟著帳號走；沒同意之前伺服器也不讓建立角色與出征。
+const TM = { busy: false }
+function tmOpen() {
+    const v = ACCT.terms; if (!v) return
+    $('#tmOk').checked = false; $('#tmMsg').textContent = ''; $('#tmVer').textContent = `版本：服務條款 ${v.t}・管理規章 ${v.r}・隱私權政策 ${v.p}`; tmBtn(); show('#termsWin', true); $('#termsWin .agBox').scrollTop = 0
+    setTimeout(() => { const e = $('#termsWin a'); if (e && tmShown()) e.focus({ preventScroll: true }) }, 0)
+}
+const tmShown = () => !$('#termsWin').classList.contains('hidden')
+const tmBtn = () => { const g = $('#tmGo'); g.disabled = TM.busy || !$('#tmOk').checked; g.textContent = TM.busy ? '儲存中…' : '同意並繼續' }
+async function tmAccept() {
+    const v = ACCT.terms, uid = ACCT.user && ACCT.user.id; if (!v || !uid || TM.busy || !$('#tmOk').checked) return
+    TM.busy = true; $('#tmMsg').textContent = ''; tmBtn()
+    let r; try { r = await OLA.rpc('terms_accept', { p_t: v.t, p_r: v.r, p_p: v.p, p_age: true }) } catch (e) { r = null }
+    TM.busy = false
+    if (!ACCT.user || ACCT.user.id !== uid) return acctUI() // 等回應時登出或換了帳號
+    if (r && r.ok) {
+        ACCT.terms = null; show('#termsWin', false); acctSync(false); return
+    }
+    if (r && r.reason === 'ver' && r.v && r.v.t) { ACCT.terms = r.v; tmOpen(); $('#tmMsg').textContent = '文件剛剛更新了，請重新閱讀後再決定。'; return }
+    $('#tmMsg').textContent = r && r.reason === 'banned' ? '此帳號已被停權。' : '還沒有存到伺服器，請確認網路後再按一次。'; tmBtn()
+}
+$('#tmOk').onchange = tmBtn; $('#tmGo').onclick = () => { initAudio(); tmAccept() }; $('#tmNo').onclick = () => { if (!TM.busy) show('#termsWin', false) } // 先不要：留在登入畫面，不留任何紀錄
+for (const t of ['keydown', 'keyup']) addEventListener(t, (e) => { // 視窗開著時按鍵不傳給遊戲（Enter 會直接進遊戲）；Tab 只在視窗裡走
+    if (!tmShown() || $('#login').classList.contains('hidden')) return
+    e.stopImmediatePropagation(); if (t !== 'keydown') return
+    if (e.key === 'Escape') { if (!TM.busy) show('#termsWin', false) } else if (e.key === 'Tab') { const L = [...$('#termsWin').querySelectorAll('a, input, button:not(:disabled)')], i = L.indexOf(document.activeElement), n = e.shiftKey ? i - 1 : i + 1; e.preventDefault(); L[(n + L.length) % L.length].focus() }
+}, true)
 async function autoClaim() {
     const n = save.name, r = await claimName(n)
     if (!r.ok) { LG.draft = n; LG.msg = r.reason === 'taken' ? `「${n}」已經有人使用了，請換一個名稱` : NAME_WHY[r.reason] || NAME_WHY.net; LG.phase = ''; acctUI() }
 }
 async function lgEnter() {
+    if (ACCT.terms) return tmOpen()
     if (!loaded || lgPhase() !== 'ready' || acctBlocked() || LG.entering) return
     if (OLA && ACCT.user && ACCT.ready && !(BETA && !isTester())) { // 單一操作權：按下「進入遊戲」就取得（另一台裝置會回到登入畫面）；雲端存檔比手上的新（另一台剛玩過）就先同步
         LG.entering = true; lgStatus()
@@ -21925,6 +21955,12 @@ function lgBuild(ph) {
         add(el, 'h2', 'lgTitle', '帳號已停權')
         add(el, 'p', 'lgSub', '這個帳號目前無法進入遊戲。如有疑問，請聯絡營運團隊。')
         btn(el, '', '登出', acctSignOut)
+    } else if (ph === 'terms') {
+        add(el, 'h2', 'lgTitle', '開始之前')
+        add(el, 'p', 'lgSub', '請先閱讀服務條款與玩家管理規章，同意後就能進入奧蘭德。')
+        const b = btn(el, 'big', '閱讀並決定', () => tmOpen()); b.id = 'lgTermsGo'
+        btn(el, '', '登出', acctSignOut)
+        setTimeout(() => { if (state === 'menu' && lgPhase() === 'terms') tmOpen() }, 0)
     } else if (ph === 'create') {
         if (createOn()) { // 新版：全螢幕的選角畫面（見 crOpen）。第一次進到這個階段時自動開啟；按返回會回到這張面板
             add(el, 'h2', 'lgTitle', '建立角色')
@@ -22012,13 +22048,13 @@ function lgStatus() {
     if (u && ACCT.ready && ACCT.role !== 'player') { const r = document.createElement('span'); r.className = 'role'; r.textContent = ROLE_NAME[ACCT.role]; who.appendChild(r) }
     let t = '', cls = ''
     if (u) {
-        t = ACCT.banned ? '此帳號已被停權' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
-        cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
+        t = ACCT.banned ? '此帳號已被停權' : ACCT.terms && !ACCT.syncing ? '' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
+        cls = ACCT.banned || (!ACCT.terms && !ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
         if (SEAT.kicked && ACCT.ready) { t = '⚠ 您的帳號已於其他裝置登入。按「進入遊戲」可改回這台裝置'; cls = 'bad' } // 單一操作權：被另一台裝置取代
         else if (cls === 'ok' && u.anon && ACCT.name) { t = '⚠ 還沒綁定 Google：無痕視窗關閉、清除瀏覽器資料或換手機，就找不回這個角色'; cls = 'warn' } // 2026-12-19 訪客遺失風險：已同步時改顯示這句（綁定鈕就在上面）
-    } else t = OLA ? '可使用 Google 帳號或訪客身分進入' : '連不上帳號伺服器'
-    if (!loaded) t += ldText('・正在載入遊戲資源')
-    st.textContent = t; st.className = cls
+    } else t = OLA ? '' : '連不上帳號伺服器'
+    if (!loaded) t += ldText((t ? '・' : '') + '正在載入遊戲資源')
+    st.textContent = t; st.className = cls; $('#lgFoot').classList.toggle('in', !!u) // 已登入：框裡要放帳號狀態，不重複顯示法定代理人說明（條款連結一直都在）
     const go = $('#lgGo'); if (go) { go.disabled = !loaded || !!LG.entering; go.textContent = !loaded ? '載入中…' : LG.entering ? '進入中…' : '進入遊戲' }
     $('#lgMute').classList.toggle('off', !!save.mute)
     $('#lgNews').classList.toggle('unread', newsUnread())
@@ -22033,7 +22069,7 @@ function acctUI() {
     if (!nl) return
     const ph = lgPhase()
     if (state === 'create' && CR.mode === 'create' && ph !== 'create' && ph !== 'sync' && !CR.busy) crClose() // 建立角色途中登出／帳號狀態變了
-    if (ph !== LG.phase) { LG.phase = ph; lgBuild(ph) }
+    if (ph !== LG.phase) { LG.phase = ph; if (ph !== 'terms') show('#termsWin', false); lgBuild(ph) }
     lgStatus()
 }
 const loginBgStill = () => setOf().q === 'fast' || !!(navigator.connection && navigator.connection.saveData)
