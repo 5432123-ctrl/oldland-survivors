@@ -21,10 +21,12 @@ window.OL_CBTRW = (E) => {
         E.rpc('cbtrw_sync', {}).then((r) => {
             R.q = false; if (E.uid() !== uid || !r || !r.ok) return // 維護中等暫時的原因：下次進城再問
             R.done = true; R.list = r.on && Array.isArray(r.list) ? r.list : []
-            const q = E.pack(); if (r.pack && (!q || (q.k || '') !== (r.pack.k || ''))) { E.setPack(r.pack); E.refresh() } // 剛剛才發的、或手上的資料舊了：以這次的為準，「寵物」入口馬上更新
+            const q = E.pack(); if (r.pack && (!q || (q.k || '') !== (r.pack.k || ''))) { E.setPack(r.pack); reread(uid, r.pack, 2) } // 剛剛才發的、或手上的資料舊了：以這次的為準，「寵物」入口馬上更新
             wait()
         }, (e) => { R.q = false; if (E.noFn && E.noFn(e)) R.done = true }) // 伺服器還沒有這個功能：這次載入不再問
     }
+    // 第一次發放時，同時送出的寵物查詢可能是發放之前的內容，晚一步回來會蓋掉禮包：讀完再看一次，沒有就補讀（不必等 60 秒後的定時更新）
+    function reread(uid, pk, n) { Promise.resolve(E.refresh()).then(() => { if (n > 0 && E.uid() === uid && !E.pack()) { E.setPack(pk); reread(uid, pk, n - 1) } }) }
     // 等玩家空下來才跳出（只在村莊等；離開村莊就停，下次進城再等）
     function wait() {
         if (!R.list.length || R.t || R.w) return
