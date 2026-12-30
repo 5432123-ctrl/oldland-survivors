@@ -22,7 +22,7 @@ const A = await boot(), B = await boot({ sql: [was('supabase/schema.sql'), was('
 const q1 = async (s, a = []) => (await db.query(s, a)).rows[0], cfg = (k, o) => db.query(`insert into public.game_config (k, v) values ($1, $2::jsonb) on conflict (k) do update set v = game_config.v || excluded.v`, [k, JSON.stringify(o)])
 const call = async (u, fn, a = {}, cl = CL) => { const r = await B.rpc(u, fn, a, cl); return r.status === 200 ? r.body : { _err: r.status, ...r.body } }
 // ── 封測當時的樣子
-await db.query(`insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"') on conflict (k) do update set v = excluded.v`)
+await db.query(`insert into public.game_config (k, v) values ('env_name', '"OLDLAND 公開測試服"'), ('site', '"single"') on conflict (k) do update set v = excluded.v`)
 for (const k of ['stall', 'xmas', 'wb', 'pvp', 'fin']) await cfg(k, { on: { prod: 'all', beta: 'tester' } })
 await cfg('seat', { on: { prod: 'off', beta: 'off' } }); await db.query(`update public.game_config set v = '"all"' where k in ('loot_strict', 'keep')`)
 const mk = async (i) => { const u = await B.user(`u${i}@example.test`); await call(u, 'account_bootstrap', {}, 'prod.377.1'); const c = await call(u, 'claim_name', { p_name: '勇者預演' + '甲乙丙丁'[i] }, 'prod.377.1'); if (!c.ok) throw new Error(JSON.stringify(c)); return u }
