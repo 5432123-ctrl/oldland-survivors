@@ -15,10 +15,10 @@ const GROUPS = [
     ['service', '客服', [['bugs', 'BUG 回報'], ['mail', '寄送郵件'], ['log', '發送紀錄'], ['voice', '聊天・語音']]],
     ['econ', '經濟與市場', [['econ', '經濟'], ['res', '收支與鑽石'], ['stalls', '市場'], ['trades', '交易・贈送'], ['tf', '招魂'], ['bless', '祝福強化'], ['recall', '資產回收']]],
     ['server', '伺服器與緊急', [['ops', '營運狀態與緊急'], ['restart', '全服重啟']]],
-    ['events2', '活動', [['act', '每週活躍'], ['vwheel', '村莊小瑪莉']]],
+    ['events2', '活動', [['act', '每週活躍'], ['vwheel', '村莊小瑪莉'], ['nye', '跨年煙火']]],
     ['history', '紀錄', [['history', '操作與設定紀錄']]]
 ]
-const MINE = { home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
+const MINE = { nye: 1, home: 1, events: 1, legend: 1, tf: 1, bless: 1, profile: 1, ops: 1, history: 1, voice: 1 }
 const GMX = { assets: 1, flags: 1, recall: 1, econ: 1, res: 1, bugs: 1, stalls: 1, trades: 1 }
 const groupOf = (t) => (GROUPS.find((g) => g[2].some((x) => x[0] === t)) || GROUPS[0])
 let FN = {} // 功能名稱：伺服器的 _ops_feats()（P0-17：清單與名稱只有伺服器那一份；gm_ops_get／gm_overview 帶回來）
@@ -760,6 +760,20 @@ function render(body, tab, X) {
     }
 
     // ───────────────────────── 紀錄：GM 操作紀錄、設定變更（修改前後）、可調整的監控門檻
+    // ───────────────────────── 跨年煙火（T-NYE，一次性活動）：正式時程寫死在頁面裡，這裡只有 Beta 開發服的預演（只是畫面演出，不動任何玩家資料）
+    if (tab === 'nye') {
+        const beta = /\/beta\/(index\.html)?$/.test(location.pathname), c = card(wrap, '跨年活動「奧蘭德・新年的第一道光」')
+        add(c, 'div', 'gmnote', '正式時程（台灣時間，以伺服器時間為準，自動進行，不需要任何操作）：12/31 23:50 第一次公告 → 23:55 中央村入夜 → 23:58 第二次公告 → 23:59 六十秒倒數 → 00:00 煙火 120 秒 → 00:05 天色恢復。只有一次，之後不會再出現。')
+        add(c, 'div', 'gmnote', '倒數與公告在村莊、戰鬥、觀戰都看得到；煙火只在中央村。沒有獎勵、不影響戰鬥。')
+        const t = card(wrap, 'GM 預演（只在 Beta 開發服）')
+        if (!beta || X.host !== 'game') { add(t, 'div', 'gmnote', beta ? '預演要在遊戲裡看：請從遊戲內的「營運」打開這一頁。' : '這一站不能預演。請到 Beta 開發服（/beta/）的遊戲內「營運 → 活動 → 跨年煙火」操作；Beta 開發服村莊裡的所有人會在 15 秒內一起看到。'); return }
+        add(t, 'div', 'gmnote', '按下之後，Beta 開發服村莊裡的所有人會在 15 秒內一起進入預演（之後才進村的人直接接上目前的進度）。預演中再按一次＝從頭來過。')
+        const st = add(t, 'div', 'gmnote', ''), bar = add(t, 'div', 'gmbtns gmpad')
+        const run = async (sec, msg) => { try { const r = await rpc('gm_nye_test', { p_sec: sec }); if (!r.ok) return note(r.reason === 'beta_only' ? '只能在 Beta 開發服預演' : r.reason, 5000); st.textContent = sec ? `已設定：預演的午夜在 ${day(r.test)}（約 ${Math.round((r.test - r.now) / 1000)} 秒後）。回到中央村水池旁觀看。` : '已取消預演。'; note(msg, 4000); if (window.__game && window.__game.NYE) window.__game.NYE.poke() } catch (e) { note(errMsg(e), 5000) } }
+        for (const [tx, sec, tip] of [['完整流程（10 分鐘）', 615, '從 23:50 的第一次公告開始：公告 → 入夜 → 第二次公告 → 倒數 → 煙火'], ['從入夜開始（5 分鐘）', 315, '從 23:55 中央村入夜開始'], ['從 60 秒倒數開始', 75, '15 秒後開始六十秒倒數'], ['最後 10 秒＋煙火', 25, '15 秒後開始最後十秒的大字倒數']]) { const b = add(bar, 'button', 'btn', tx); b.title = tip; b.onclick = () => run(sec, '預演開始：' + tx) }
+        const x = add(bar, 'button', 'btn', '取消預演'); x.onclick = () => run(0, '已取消預演')
+        return
+    }
     if (tab === 'history') {
         S.hv = S.hv || 'audit'; S.ho = S.ho || 0
         const seg = add(wrap, 'div', 'gmseg'); for (const [k, t] of [['audit', '操作紀錄'], ['cfg', '設定變更'], ['rules', '監控門檻'], ['retain', '保存與容量']]) { const b = add(seg, 'button', 'gmtab' + (S.hv === k ? ' on' : ''), t); b.onclick = () => go('history', { hv: k, ho: 0 }) }

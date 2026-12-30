@@ -204,7 +204,7 @@ window.OL_XMAS = (E) => {
             c.restore()
         }
         X.treeO = null
-        snow(L, Tp, t, lite)
+        if (!(E.clearSky && E.clearSky())) snow(L, Tp, t, lite) // 跨年活動的那十分鐘是晴朗的夜空：飄雪先停
     }
     // 飄雪：螢幕座標、只由時間決定（不存粒子狀態），和第四章的做法相同；精簡特效時減量
     function snow(L, Tp, t, lite) {
