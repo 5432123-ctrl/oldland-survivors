@@ -84,8 +84,14 @@ window.OL_ARENA = (E) => {
 .arlog{display:flex;align-items:center;gap:6px;padding:5px 6px;border-bottom:1px solid #d9b45a22;font-size:12.5px}.arlog .res{width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;font-weight:bold;font-size:13px;flex:none}
 .arlog .res.w{background:#2f6b2a;color:#d8ffd0}.arlog .res.l{background:#6b2a2a;color:#ffd6d0}.arlog .res.p{background:#4a4436;color:#e9dfc6}.arlog .mid{flex:1;min-width:0;line-height:1.45}.arlog .mid small{color:#a99f88;font-size:11px}
 .arlog .mid b{color:#fff}.arlog .up{color:#8fe08a}.arlog .dn{color:#ff9a8a}
-.artt{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid #8a6a2a;border-radius:6px;margin-bottom:5px;background:#14110d99}.artt.dead{opacity:.55}
+.artt{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid #8a6a2a;border-radius:6px;margin-bottom:5px;background:#14110d99}.artt.dead{opacity:.55}.artt.use{border-color:#ffd766;background:#2e2212aa;box-shadow:0 0 8px #ffd76633}
 .artt .nm{font-size:15px;font-weight:bold;min-width:96px;text-shadow:0 1px 2px #000}.artt .mid{flex:1;font-size:11.5px;color:#cfc4a6;line-height:1.5}.artt .on{color:#8fe08a}
+.fbtn.arbig{min-width:72px;min-height:44px;font-size:14px;font-weight:bold}.artt .fbtn.arbig.on{color:#ffe9b0}.fbtn.arbig:disabled{opacity:.6;cursor:default}
+.artop2{display:flex;gap:10px;align-items:stretch;margin-bottom:8px}.arpv{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;border-radius:6px;background:radial-gradient(ellipse at 50% 60%,#d9b45a2e,#0e0c0a 75%);min-height:64px}.arpv.hid .arpl{opacity:.45}.arpv b{font-size:14px;color:#9bd8ff;text-shadow:0 1px 2px #000}.arno{font-size:12px;color:#8f8672}
+.arpl{padding:1px 10px;border:1px solid var(--c);border-radius:9px;background:#100c08d9;color:var(--c);font-size:13px;font-weight:bold;white-space:nowrap}
+.arsw{flex:0 1 230px;min-height:52px;display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid #8a6a2a;border-radius:6px;background:#14110d;color:#ffe2a0;font:inherit;font-size:14px;font-weight:bold;text-align:left;cursor:pointer}.arsw span{flex:1;min-width:0}.arsw small{display:block;font-size:11.5px;font-weight:normal;color:#cfc4a6;line-height:1.35}.arsw:disabled{opacity:.6;cursor:default}
+.arsw i{flex:none;position:relative;width:44px;height:24px;border-radius:12px;background:#3a3428;border:1px solid #6a5636;transition:background .15s}.arsw i::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#a99f88;transition:left .15s}.arsw.on i{background:#3f7a35;border-color:#8fe08a}.arsw.on i::after{left:22px;background:#fff}
+.port .artt{flex-wrap:wrap;gap:2px 8px}.port .artt .nm{flex:0 0 100%}.port .artop2{flex-direction:column}.port .arsw{flex:none}
 .arrw{display:grid;grid-template-columns:86px 1fr 90px;gap:4px;padding:6px 8px;border-bottom:1px solid #d9b45a22;font-size:13px;align-items:center}.arrw b{color:#ffe2a0}.arrw .d{text-align:right;color:#9fe4ff;font-weight:bold}.arrw.me{background:#5a280c88}
 #arEnd{position:fixed;inset:0;z-index:62;display:flex;align-items:center;justify-content:center;background:#05050c99;animation:winpop .25s}
 #arEnd .ew{width:min(360px,92vw);text-align:center}#arEnd h2{margin:4px 0 6px;font-size:30px;letter-spacing:8px;text-shadow:0 2px 6px #000}#arEnd h2.w{color:#ffe08a}#arEnd h2.l{color:#b9b3c8}
@@ -116,46 +122,63 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     function town() { // 進村莊：讀一次競技場開放狀態與自己的稱號（不在戰鬥中發請求）
         if (!acct()) return
         if (!A.st || performance.now() - A.at > 60000) poll()
+        const u = E.uid(); if (T.uid !== u) { T.uid = u; T.at = 0; T.on = undefined; T.code = T.tok = ''; T.hid = false; A.tl = null; entry() } // 換了帳號：上一個帳號的稱號不留
         if (!T.at || performance.now() - T.at > 600000) titleSync()
     }
 
     // ───────────────────────── 稱號：收藏、佩戴、展示 ─────────────────────────
     async function titleSync() {
         T.at = performance.now()
-        const r = await rpc('title_list'); if (!r || !r.ok) return
+        const u = E.uid(), r = await rpc('title_list'); if (u !== E.uid()) return
+        A.tlErr = !r || !r.ok; if (A.tlErr) return
         T.on = !!r.on; T.defs = r.defs || {}; A.tl = r; A.tlAt = performance.now()
         const c = r.on && r.wear && T.defs[r.wear] ? r.wear : ''
-        if (c !== T.code || (c && !T.tok)) { T.code = c; T.tok = ''; if (c) { const k = await rpc('title_tok'); if (k && k.ok && k.c === c && /^[0-9a-f]{16}$/.test(k.tok || '')) T.tok = k.tok } E.netDirty() }
+        const hid = r.show === false // 伺服器記住的「不對外顯示」：不送憑證，別人看不到；自己仍看得到（淡化）
+        if (c !== T.code || hid !== T.hid || (c && !hid && !T.tok)) { T.code = c; T.hid = hid; T.tok = ''; if (c && !hid) { const k = await rpc('title_tok'); if (k && k.ok && k.c === c && /^[0-9a-f]{16}$/.test(k.tok || '')) T.tok = k.tok } E.netDirty() }
+        entry()
+    }
+    // 稱號的入口：裝備視窗裡的按鈕，直接寫出目前使用的稱號（和競技場開不開放無關）。確定沒開放、也沒有王者稱號時才不顯示
+    function entry() {
+        const b = $('#eqTitle'); if (!b) return
+        const k = E.kings()[0], d = T.on && T.code && T.defs[T.code], u = d ? { n: d.n, c: d.c } : k ? { n: k.n, c: k.c } : null
+        b.classList.toggle('hidden', !acct() || (T.on === false && !k))
+        const h = `<i style="--c:${u ? esc(u.c || '#ffe2a0') : '#a99f88'}">◆</i><span><small>${T.hid && u ? '稱號・隱藏中' : '稱號'}</small><b style="--c:${u ? esc(u.c || '#ffe2a0') : '#a99f88'}">${u ? esc(u.n) : '未使用'}</b></span>`
+        if (b._h !== h) { b._h = h; b.innerHTML = h }
     }
     const TZ = [0, '', 0, '', 0, '', '', 0, 0, '']
-    const pkt = (t) => (T.on && T.code && T.tok ? [...t, ...TZ.slice(t.length), T.code, T.tok] : t) // 村莊位置封包的 a[30]、a[31]：佩戴的稱號與展示憑證。t＝封包從 a[20] 開始的後半段（2026-12-25 修正：以前當成整包算，稱號落在錯的欄位、別人看不到）
+    const pkt = (t) => (T.on && T.code && T.tok && !T.hid ? [...t, ...TZ.slice(t.length), T.code, T.tok] : t) // 村莊位置封包的 a[30]、a[31]：佩戴的稱號與展示憑證。t＝封包從 a[20] 開始的後半段（2026-12-25 修正：以前當成整包算，稱號落在錯的欄位、別人看不到）
     const SEP = '\u0001'
     function seen(o, a) { // 別人的稱號：累積起來分批請伺服器核對，通過才顯示
         const code = typeof a[30] === 'string' && /^[a-z0-9_]{1,24}$/.test(a[30]) ? a[30] : '', tok = typeof a[31] === 'string' && /^[0-9a-f]{16}$/.test(a[31]) ? a[31] : ''
-        if (!code || !tok || o.name === undefined || !T.defs[code]) { o.ttl = ''; return }
-        const k = o.name + SEP + code + SEP + tok, v = T.seen.get(k)
-        if (v === 1) { o.ttl = code; return }
-        o.ttl = ''
-        if (v === undefined && T.seen.size < 400) { T.seen.set(k, 0); T.q.add(k) }
+        const ok = code && tok && o.name !== undefined
+        o.tlC = ok ? code : ''; o.tlK = ok ? o.name + SEP + code + SEP + tok : ''; ttlOf(o)
+    }
+    // 他現在該不該顯示稱號：每次要畫的時候看核對結果（名片只在內容改變時才送，不能等下一張名片才更新）。回傳稱號代碼或 ''
+    function ttlOf(o) {
+        o.ttl = ''; if (!o.tlK || !T.defs[o.tlC]) return ''
+        const v = T.seen.get(o.tlK)
+        if (v === 1) return (o.ttl = o.tlC)
+        if (v < 0 ? performance.now() + v > 60000 : v === undefined && T.seen.size < 400) { T.seen.set(o.tlK, 0); T.q.add(o.tlK) } // 核對不過的 1 分鐘後再問一次（對方可能剛好在切換稱號或對外顯示）
+        return ''
     }
     async function seenTick() {
         if (T.busy || !T.q.size || !acct() || performance.now() < T.back) return
         T.busy = true
         const list = [...T.q].slice(0, 40); for (const k of list) T.q.delete(k)
         const r = await E.rpc('title_show_ok', { p_q: list.map((k) => k.split(SEP)) }).catch(() => null)
-        if (Array.isArray(r)) list.forEach((k, i) => T.seen.set(k, r[i] === true ? 1 : 2)); else { T.back = performance.now() + 30000; for (const k of list) T.seen.delete(k) }
+        if (Array.isArray(r)) list.forEach((k, i) => T.seen.set(k, r[i] === true ? 1 : -performance.now())); else { T.back = performance.now() + 30000; for (const k of list) T.seen.delete(k) }
         T.busy = false
     }
     // 名字上方的稱號牌（村莊；x、y＝螢幕座標，名字基線上方）。o.k === 0＝自己
     function titleDraw(o, x, y) {
-        const code = o.k === 0 ? (T.on ? T.code : '') : o.ttl, d = code && T.defs[code]; if (!d) return false
+        const code = o.k === 0 ? (T.on ? T.code : '') : ttlOf(o), d = code && T.defs[code]; if (!d) return false
         const c = E.ctx, name = String(d.n || '').slice(0, 12), col = /^#[0-9a-fA-F]{6}$/.test(d.c || '') ? d.c : '#ffe2a0'
         c.font = `bold 12px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'
-        const w = c.measureText(name).width + 22, t = performance.now() / 1000
-        c.fillStyle = 'rgba(16,12,8,0.82)'; E.rrect(x - w / 2, y - 13, w, 17, 8); c.fill()
-        c.strokeStyle = col; c.globalAlpha = 0.75 + 0.2 * Math.sin(t * 2.4); c.lineWidth = 1.2; c.stroke(); c.globalAlpha = 1
+        const w = c.measureText(name).width + 22, t = performance.now() / 1000, dim = o.k === 0 && T.hid ? 0.5 : 1 // 沒有對外顯示：自己看到的淡一半
+        c.globalAlpha = dim; c.fillStyle = 'rgba(16,12,8,0.82)'; E.rrect(x - w / 2, y - 13, w, 17, 8); c.fill()
+        c.strokeStyle = col; c.globalAlpha = dim * (0.75 + 0.2 * Math.sin(t * 2.4)); c.lineWidth = 1.2; c.stroke(); c.globalAlpha = dim
         c.fillStyle = col; c.fillText('◆', x - w / 2 + 8, y); c.fillText('◆', x + w / 2 - 8, y)
-        c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineJoin = 'round'; c.strokeText(name, x, y); c.fillText(name, x, y)
+        c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineJoin = 'round'; c.strokeText(name, x, y); c.fillText(name, x, y); c.globalAlpha = 1
         return true
     }
 
@@ -173,7 +196,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         render()
         try { E.tone(523, 0.12, 'triangle', 0.05); E.tone(784, 0.18, 'triangle', 0.05, 0, 0.1) } catch (_) { }
     }
-    // 稱號收藏的獨立視窗：競技場關閉後仍然可以查看、佩戴、取下（P0-20B；入口放哪裡待裁定）
+    // 稱號收藏的獨立視窗：競技場關閉後仍然可以查看、使用、取下（P0-20B）。入口在裝備視窗（#eqTitle）
     function openTitles() {
         if (!acct()) return E.gearToast('要登入帳號才能查看稱號。', true)
         if (A.scene) return
@@ -193,6 +216,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         await rpc('pvp_submit', { p_id: o.id, p_inp: 'A', p_claim: null })
         setTimeout(() => { if (A.w) poll(true).then(render) }, 4000)
     }
+    addEventListener('resize', () => { const win = A.w && A.w.querySelector('.aw'); if (win && E.layout) { win.classList.toggle('port', E.W < 560); E.layout(win) } }) // 轉手機方向、改視窗大小：重新縮放
     const say = (t, ok) => { A.msg = t || ''; A.msgOk = !!ok; const m = A.w && A.w.querySelector('.armsg'); if (m) { m.textContent = A.msg; m.classList.toggle('ok', !!ok) } }
     function loadTab() {
         if (A.tab === 'board' && !A.board) loadBoard(0)
@@ -276,18 +300,19 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         return h
     }
     function titleHtml() {
-        const r = A.tl; if (!r) return '<p class="arnote">讀取中…</p>'
-        if (!r.on) return '<p class="arnote">稱號系統目前沒有開放。</p>'
-        let h = ''
-        const king = E.kingTitle ? E.kingTitle() : ''
-        if (king) h += `<div class="artt"><span class="nm" style="color:#ffe39a">${esc(king)}</span><span class="mid">王者稱號・勇者榜第一名期間自動顯示在名字上方<br><span class="on">生效中</span></span></div>`
-        for (const o of r.own || []) {
-            const d = T.defs[o.c]; if (!d) continue
-            const worn = r.wear === o.c, exp = o.exp ? (o.live ? '剩餘 ' + left(o.exp) : '已到期') : '永久'
-            h += `<div class="artt${o.live ? '' : ' dead'}"><span class="nm" style="color:${esc(d.c || '#ffe2a0')}">${esc(d.n)}</span><span class="mid">${esc(o.src || d.src || '')}・取得 ${o.n | 0} 次<br>${worn ? '<span class="on">佩戴中</span>・' : ''}${exp}</span>${o.live ? `<button class="fbtn${worn ? ' on' : ''}" data-wear="${worn ? '' : esc(o.c)}">${worn ? '取下' : '佩戴'}</button>` : ''}</div>`
+        const r = A.tl; if (!r) return A.tlErr ? '<p class="arnote">稱號資料沒有讀到。</p><div class="arpg"><button class="fbtn arbig" data-tre="1">再試一次</button></div>' : '<p class="arnote">讀取中…</p>'
+        const kings = E.kings(), own = (r.on ? r.own || [] : []).filter((o) => T.defs[o.c]).sort((a, b) => b.live - a.live), use = r.on && r.wear && T.defs[r.wear], off = A.tbusy ? ' disabled' : '', hid = r.show === false
+        if (!own.length && !kings.length && !hid) return r.on ? `<p class="arnote">還沒有稱號。${show() ? '<br>競技場每週排名前 100 名可以獲得限時稱號。' : ''}</p>` : '<p class="arnote">稱號系統目前沒有開放。</p>'
+        const plate = (n, c) => `<span class="arpl" style="--c:${/^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#ffe2a0'}">◆ ${esc(n)} ◆</span>`, k0 = kings[0]
+        // 目前的樣子＋對外顯示開關
+        let h = `<div class="artop2"><div class="arpv${hid ? ' hid' : ''}">${use ? plate(use.n, use.c) : ''}${k0 ? plate(k0.n, k0.c) : ''}${use || k0 ? '' : '<span class="arno">沒有使用稱號</span>'}<b>${esc(E.charName())}</b></div>`
+            + `<button type="button" class="arsw${hid ? '' : ' on'}" role="switch" aria-checked="${!hid}" data-show="${hid ? 1 : 0}"${off}><span>對外顯示<small>${A.tbusy === 'show' ? '切換中…' : hid ? '已關閉：只有你自己看得到' : '已開啟：其他勇者看得到'}</small></span><i></i></button></div>`
+        for (const k of kings) h += `<div class="artt${k.now ? ' use' : ''}"><span class="nm" style="color:${esc(k.c)}">${k.ic} ${esc(k.n)}</span><span class="mid">王者稱號・勇者榜第一名期間自動顯示<br>${k.now ? '<span class="on">使用中</span>' : '以小徽記顯示在旁邊'}${E.kingMe() ? '' : '・你在設定裡關閉了自己畫面上的王者稱號'}</span></div>`
+        for (const o of own) {
+            const d = T.defs[o.c], worn = r.wear === o.c, exp = o.exp ? (o.live ? '剩餘 ' + left(o.exp) : '已到期') : '永久'
+            h += `<div class="artt${worn ? ' use' : ''}${o.live ? '' : ' dead'}"><span class="nm" style="color:${esc(d.c || '#ffe2a0')}">${esc(d.n)}</span><span class="mid">${esc(o.src || d.src || '')}・取得 ${o.n | 0} 次<br>${worn ? '<span class="on">使用中</span>・' : ''}${exp}</span>${o.live ? `<button class="fbtn arbig${worn ? '' : ' on'}" data-wear="${worn ? '' : esc(o.c)}"${off}>${A.tbusy === o.c ? '切換中…' : worn ? '取下' : '使用'}</button>` : ''}</div>`
         }
-        if (!(r.own || []).length && !king) h += `<p class="arnote">還沒有稱號。${show() ? '<br>競技場每週排名前 100 名可以獲得限時稱號。' : ''}</p>`
-        h += '<p class="arnote">稱號不分職業、全帳號共用，一次顯示一個；稱號沒有能力加成。<br>限時稱號到期後會留在收藏裡，再次取得就重新計時。</p>'
+        h += '<p class="arnote">稱號不分職業、全帳號共用，沒有能力加成；同一時間使用一個。<br>限時稱號到期後會留在收藏裡，再次取得就重新計時。</p>'
         return h
     }
     function rewardHtml(st) {
@@ -323,12 +348,21 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (d.play) return fetchReplay(d.play, false)
         if (d.dl) return fetchReplay(d.dl, true)
         if (d.wear !== undefined) return wear(d.wear)
+        if (d.show !== undefined) return showSet(d.show === '1')
+        if (d.tre) { A.tlErr = false; render(); return void titleSync().then(render) }
     }
-    async function wear(code) {
-        const r = await rpc('title_wear', { p_code: code || null })
-        if (!r || !r.ok) return say(r && r.reason === 'off' ? '稱號系統目前沒有開放。' : r && r.reason === 'ops' ? '這個功能暫停中（營運維護）。' : why(r))
-        await titleSync(); say(code ? '已佩戴稱號。' : '已取下稱號。', true); render()
+    // 使用／取下稱號、切換對外顯示：等伺服器回覆之前按鈕停用，不重複送出；失敗時重讀一次，畫面以伺服器為準
+    const TWHY = { off: '稱號系統目前沒有開放。', ops: '這個功能暫停中（營運維護）。', none: '收藏裡沒有這個稱號。', exp: '這個稱號已經到期。' }
+    async function titleDo(busy, fn, args, done) {
+        if (A.tbusy) return
+        A.tbusy = busy; A.msg = ''; render()
+        const r = await rpc(fn, args), ok = !!r && r.ok
+        await titleSync(); A.tbusy = ''
+        A.msg = ok ? done : (r && TWHY[r.reason]) || why(r); A.msgOk = ok; render()
+        E.tone(ok ? 880 : 240, 0.1, 'triangle', 0.05)
     }
+    const wear = (code) => titleDo(code || (A.tl && A.tl.wear) || 'off', 'title_wear', { p_code: code || null }, code ? '已使用「' + ((T.defs[code] || {}).n || '稱號') + '」。' : '已取下稱號。')
+    const showSet = (on) => titleDo('show', 'title_show_set', { p_on: on }, on ? '其他勇者看得到你的稱號了。' : '稱號已不對外顯示，只有你自己看得到。')
 
     // ───────────────────────── 回放：取得、下載、匯入 ─────────────────────────
     const RP = { cache: new Map(), busy: false }
@@ -1919,5 +1953,5 @@ body.arena-on #vcd{transform:translateY(-58px)}`
         if (e.code === 'Escape' && S.mode === 'replay') { sceneOff(); open('log') }
         if (e.code === 'Escape' && S.mode === 'live' && S.phase === 'end') { const b = $('#arEnd [data-back]'); if (b) b.click() }
     }
-    return { show, open, openTitles, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _fxErrs: () => (F ? F.errs : null), _play: playReplay, _view: () => (A.scene && A.scene.V) || null, _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
+    return { show, open, openTitles, entry, hid: () => !!T.hid, close, isOpen, busy: () => isOpen() || live(), live, tick, draw, dodge, key, town, poll, pkt, seen, seenTick, titleDraw, titleSync, _fxErrs: () => (F ? F.errs : null), _play: playReplay, _view: () => (A.scene && A.scene.V) || null, _inflate: inflateRaw, _unpack: unpack, get st() { return A.st }, get scene() { return A.scene }, get T() { return T } }
 }

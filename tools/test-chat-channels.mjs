@@ -47,7 +47,7 @@ ok(/sealPub\(c, 'p', JSON\.stringify\(\{ c: m \}\)\)/.test(fs.readFileSync(new U
   ok(/if \(m\.via === 'p' && BATTLE_ST\[state\] && partyOn\(\)\) \{ WHO\.pq\.add\(m\.k\)/.test(G), '⑤ 只有隊伍（via p）的陌生金鑰會在戰鬥中查；世界頻道、私訊照舊等回城')
   ok(/if \(r\.imp \|\| r\.fb\) return true/.test(G) && (G.slice(G.indexOf('function sendChat('), G.indexOf('// ── 社群安全')).match(/chatLine\('warn'/g) || []).length === 0, '⑥ 送出失敗的提示（chFb）在每個分頁都看得到')
   const ds = G.slice(G.indexOf('function dmSend('), G.indexOf('async function dmFlush('))
-  ok(/socBlocked\(vid\)/.test(ds) && /if \(!o\) return no\(/.test(ds), '⑥ 私訊：封鎖中、對方不在線上都不送，並說明原因') }
+  ok(/socBlocked\(vid\)/.test(ds) && /if \(!o && !\(P\.hid && P\.nid && P\.key\)\) return no\(/.test(ds), '⑥ 私訊：封鎖中、對方不在線上都不送，並說明原因（例外：隱身中的 GM 先私訊過我，可以回覆）') }
 { const sch = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'), pt = fs.readFileSync(new URL('../supabase/patch-chat-dm.sql', import.meta.url), 'utf8')
   const fn = (t) => t.replace(/\r/g, '').slice(t.replace(/\r/g, '').indexOf('create or replace function public.chat_report'), t.replace(/\r/g, '').indexOf('end $$;', t.replace(/\r/g, '').indexOf('create or replace function public.chat_report')) + 7)
   ok(fn(sch) === fn(pt) && /char_length\(m ->> 'm'\) > 100/.test(fn(pt)), '⑦ 檢舉證據上限 100 字（私訊前綴＋60 字）：patch-chat-dm.sql 與 schema.sql 相同') }

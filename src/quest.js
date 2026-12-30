@@ -212,7 +212,8 @@ window.OL_QUEST = (X) => {
         track.innerHTML = h; track.classList.toggle('fold', fold); track.classList.remove('hidden'); trackR = track.getBoundingClientRect()
         const hl = hg && hg.hl && !(hg.slot && GW.bag) ? document.querySelector(hg.hl) : null
         if (hl && !hl.classList.contains('hidden')) hl.classList.add('qpulse')
-        if (hg && hg.slot && GW.bag) { const k = hg.slot(), i = k ? save.bag.findIndex((o) => o && o.k === k) : -1, el = i >= 0 ? document.querySelector(`#bagGrid .slot[data-k="b${i}"]`) : null; if (el) el.classList.add('qpulse') }
+        if (hg && hg.slot && GW.bag) { const k = hg.slot(), i = k ? save.bag.findIndex((o) => o && o.k === k) : -1, el = i >= 0 ? document.querySelector(`#bagGrid .slot[data-k="b${i}"]`) || document.querySelector(`#bagTabs [data-p="${Math.floor(i / 48)}"]`) : null; // 在別的背包分頁：提示那一頁的頁籤
+            if (el) el.classList.add('qpulse') }
     }
     track.addEventListener('click', (e) => {
         const q = act(); if (!q) return

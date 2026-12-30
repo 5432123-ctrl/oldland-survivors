@@ -9,6 +9,7 @@
 //   五、寵物：只增加拾取範圍（數值來自伺服器的 pets.def）；寵物是永久的，活動結束後照樣跟隨。
 //       別人的寵物（T-PETSHOW，2026-12-25）：村莊位置封包的 a[32] = 寵物編號＋伺服器憑證（只有帶著寵物的人多這一欄，不另外發封包）；在村莊分批核對（pet_show_ok，唯讀），通過才畫。
 //       跟隨、面向、跳動全部由看的人自己的畫面從主人的位置算出來，不同步。團本、世界 BOSS 的隊友與觀戰的對象用名字查同一份結果，戰鬥中不發請求。
+//       封測限定寵物（旺財、黑喵，2026-12-30）：從封測限定寵物禮包二選一得到（畫面在 src/cbtrw.js），有待機與奔跑動畫；拾取範圍以外和其他寵物完全相同。
 //       畫質「流暢」（節能）：別人的寵物完全不處理（不核對、不計算、不畫、不為它載圖），自己的照常顯示；別人看不看得到自己的寵物由對方的畫質決定。
 // game.js 呼叫 OL_XMAS(E) 把需要的東西交過來（和 OL_HUNT_MK、OL_WBCHEST 相同的做法）。
 window.OL_XMAS = (E) => {
@@ -51,15 +52,19 @@ window.OL_XMAS = (E) => {
     ].map(([img, x, y, w, h, ax, ay]) => ({ k: 3, img, t: { w, h, ax, ay, r: 0 }, x, y }))
     const PETS = {
         xp_ginger: { i: 0, s: 0.7, name: '薑餅小兵', say: '剛出爐的小衛兵，一步一步跟著你。' }, xp_snow: { i: 1, name: '雪糰', say: '怎麼滾都不會融化的小雪人。' },
-        xp_deer: { i: 2, name: '紅鼻小馴鹿', say: '鼻子會發亮，替你找到遠處的戰利品。' }, xp_star: { i: 3, name: '聖夜星靈', fly: 1, say: '聖誕樹頂的星光化成的小精靈。' }
+        xp_deer: { i: 2, name: '紅鼻小馴鹿', say: '鼻子會發亮，替你找到遠處的戰利品。' }, xp_star: { i: 3, name: '聖夜星靈', fly: 1, say: '聖誕樹頂的星光化成的小精靈。' },
+        cp_dog: { an: 1, cbt: 1, img: 'items/pet-dog.png', name: '旺財', say: '看家的小黑狗，認定你就跟到底。' }, cp_cat: { an: 1, cbt: 1, img: 'items/pet-cat.png', name: '黑喵', say: '脖子上的金鈴鐺一響，就是牠來了。' }
     }
     // s：在世界裡的大小（薑餅小兵 2026-12-25 創辦人指定縮小 30%；視窗裡的圖示不變）
-    const PET_ORDER = ['xp_ginger', 'xp_snow', 'xp_deer', 'xp_star']
+    // an：有待機與奔跑動畫的寵物（封測限定寵物，2026-12-30）：圖集各自一張，每格 64×48、8 欄（幀）× 16 列（待機 8 方向＋奔跑 8 方向，tools/pet_sheet.py）。cbt：只能從封測限定寵物禮包得到，沒有的人不顯示
+    // 順序＝位置封包裡的編號（從 1 開始）：只能往後加，不能調換。舊版頁面不認得後面的編號，會當成沒帶寵物
+    const PET_ORDER = ['xp_ginger', 'xp_snow', 'xp_deer', 'xp_star', 'cp_dog', 'cp_cat']
+    for (const k of PET_ORDER) PETS[k].k = k
     const QN = ['白', '綠', '藍', '紫', '紅']
     const qc = (q) => (E.RARITY[q | 0] || E.RARITY[0])[1]
 
     const X = {
-        info: null, at: 0, q: null, off: 0, ld: 0, stage: 0, grow: null, treeO: null, pets: null, petIm: null, petLd: 0, petAt: 0, pet: null, petO: null,
+        info: null, at: 0, q: null, off: 0, ld: 0, stage: 0, grow: null, treeO: null, pets: null, petIm: null, petBusy: '', petT: 0, petNw: '', pet: null, petO: null,
         w: null, tab: 'give', qty: 0, sel: '', pick: '', all: false, arm: '', busy: false, msg: '', rev: null, hudG: null, sfx: false, bcT: 0
     }
     const petObj = () => ({ k: 3, img: 'xpet', t: { src: 'xpet', sx: 0, sw: 48, sh: 48, w: 44, h: 44, ax: 22, ay: 41, r: 0 }, x: 0, y: 0 })
@@ -86,14 +91,20 @@ window.OL_XMAS = (E) => {
         if (E.IMG.npcSanta) { try { E.imgFree(E.IMG.npcSanta) } catch (_) { } delete E.IMG.npcSanta }
         X.ld = 0; X.stage = 0; X.grow = null; X.treeO = null
     }
-    function petLoad(any) { // any：別人的寵物要畫（自己沒帶也要載圖）
-        if (X.petLd || (!any && !petUse()) || performance.now() < X.petAt) return
-        X.petLd = 1; X.petAt = performance.now() + 10000 // 沒載到：10 秒後才再試
-        Promise.resolve(E.webpReady).then(() => E.fetchImg(E.aurl(PET_IMG))).then((im) => { X.petIm = im; X.petLd = 2 }, () => { X.petLd = 0 })
+    // 寵物的圖：要畫的時候才下載（聖誕寵物四隻共用一張；封測限定寵物各自一張）。還沒載好回傳 null
+    const PIM = {}, PAN = {} // PIM：檔案 → { im, ld, at }；PAN：有動畫的寵物代碼 → 圖（給 game.js 的城鎮繪製用）
+    function petPic(D) {
+        const f = D.img || PET_IMG, q = PIM[f] || (PIM[f] = { im: null, ld: 0, at: 0 })
+        if (!q.im && !q.ld && performance.now() >= q.at) {
+            q.ld = 1; q.at = performance.now() + 10000 // 沒載到：10 秒後才再試
+            Promise.resolve(E.webpReady).then(() => E.fetchImg(E.aurl(f))).then((im) => { q.im = im; q.ld = 0; if (D.an) PAN[D.k] = im; else X.petIm = im }, () => { q.ld = 0 })
+        }
+        return q.im
     }
+    const petLoad = () => { const u = petUse(); if (u) petPic(PETS[u]) }
     const petUse = () => { const P = X.pets, u = P && P.use; return u && PETS[u] && P.own && P.own[u] ? u : '' }
     // 「現在該畫哪張圖」：活動開著而且聖誕素材載好了才換；其他時候回傳 null（game.js 就用原本的圖）
-    const im = (k) => (k === 'xpet' ? X.petIm : X.ld === 2 && XI[k] && active() ? XI[k] : null)
+    const im = (k) => (k === 'xpet' ? X.petIm : PAN[k] ? PAN[k] : X.ld === 2 && XI[k] && active() ? XI[k] : null)
 
     // ───────────────────────── 活動狀態 ─────────────────────────
     function apply(r) {
@@ -113,7 +124,8 @@ window.OL_XMAS = (E) => {
     function poll(force) {
         if (X.q || !E.acct() || E.state !== 'town') return X.q
         if (!force && Date.now() - X.at < 60000) return null
-        X.q = E.rpc('xmas_info', {}).then((r) => { X.q = null; apply(r) }, (e) => { X.q = null; X.at = Date.now() - 40000; if (E.noFn && E.noFn(e)) { X.at = Date.now() + 3600000; apply(null) } }) // 伺服器還沒有這個功能：一小時內不再問
+        const t0 = performance.now() // 讀取途中剛好換了寵物：這份回應的寵物是舊的，不採用
+        X.q = E.rpc('xmas_info', {}).then((r) => { X.q = null; if (r && r.pets && (X.petBusy || t0 < X.petT)) delete r.pets; apply(r) }, (e) => { X.q = null; X.at = Date.now() - 40000; if (E.noFn && E.noFn(e)) { X.at = Date.now() + 3600000; apply(null) } }) // 伺服器還沒有這個功能：一小時內不再問
         return X.q
     }
     function town() { X.at = Math.min(X.at, Date.now() - 55000); X.pet = null; poll(false); hudHide() }
@@ -211,20 +223,27 @@ window.OL_XMAS = (E) => {
     function townList(list, L, Tp, vw, vh) {
         if (ready()) for (const o of DECOR) { if (o.x < L - 80 || o.x > L + vw + 80 || o.y < Tp - 20 || o.y > Tp + vh + 110) continue; list.push(o) }
         const u = petUse(), now = performance.now() / 1000; PV.draws = 0
-        if (u && X.petIm) { const p = E.town.p; list.push(petTown(X.pet || (X.pet = petNew(now)), X.petO, PETS[u], p, now, 0)) }
+        if (u && petPic(PETS[u])) { const p = E.town.p; list.push(petTown(X.pet || (X.pet = petNew(now)), X.petO, PETS[u], p, now, E.hid && E.hid() ? 0.5 : 0)) } // GM 隱身中：寵物跟著半透明
         if (petHide()) return
         for (const o of E.others.values()) {
             if (o.st || o.far || o.name === undefined || !o.ptK || o.x < L - 100 || o.x > L + vw + 100 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue // 畫面外：不計算、不畫
             const k = petOk(o); if (!k) { o.ptG = null; continue }
-            if (!X.petIm) { petLoad(true); return }
+            if (!petPic(PETS[k])) continue
             const g = o.ptG || (o.ptG = { P: petNew(now), O: petObj() })
             list.push(petTown(g.P, g.O, PETS[k], o, now, o.afk ? 0.5 : 0)); PV.draws++
         }
     }
-    const petNew = (now) => ({ x: null, y: 0, sd: 1, dir: 0, lt: now, hop: 0 })
+    const petNew = (now) => ({ x: null, y: 0, sd: 1, dir: 0, lt: now, hop: 0, run: false, fr: 0 })
+    // 有動畫的寵物：這一刻的圖格（列＝動作與方向、欄＝幀）與腳下影子的半寬（側面的身體比較長）
+    const anX = (P) => (Math.floor(P.fr) % 8) * 64, anY = (P) => ((P.run ? 8 : 0) + P.dir) * 48, anSh = (P) => (P.dir % 4 ? 14 : 9)
     function petTown(P, o, D, p, now, al) { // p：主人（自己或別人）；al：主人暫離時跟著半透明
         const lift = petStep(P, p.x, p.y, p.dir, now, 38, 6, D), t = o.t, s = D.s || 1
-        t.sx = (D.i * 8 + P.dir) * 48; t.w = t.h = 44 * s; t.ax = 22 * s; t.ay = 41 * s + lift; t.al = al; o.x = P.x; o.y = P.y
+        if (D.an) { // 和聖誕寵物同樣的縮放（44／48）；腳底在圖格第 44 列
+            const z = 44 / 48 * s; t.src = D.k; t.sx = anX(P); t.sy = anY(P); t.sw = 64; t.w = 64 * z; t.h = 48 * z; t.ax = 32 * z; t.ay = 42.5 * z; t.al = al; o.x = P.x; o.y = P.y
+            c.fillStyle = 'rgba(0,0,0,0.24)'; c.beginPath(); c.ellipse(P.x, P.y, anSh(P) * s, 4.5 * s, 0, 0, TAU); c.fill()
+            return o
+        }
+        t.src = 'xpet'; t.sy = 0; t.sw = 48; t.sx = (D.i * 8 + P.dir) * 48; t.w = t.h = 44 * s; t.ax = 22 * s; t.ay = 41 * s + lift; t.al = al; o.x = P.x; o.y = P.y
         c.fillStyle = 'rgba(0,0,0,0.24)'; c.beginPath(); c.ellipse(P.x, P.y, (10 - Math.min(4, lift * 0.2)) * s, 4 * s, 0, 0, TAU); c.fill()
         return o
     }
@@ -270,24 +289,33 @@ window.OL_XMAS = (E) => {
             for (const o of E.others.values()) if (o.name === name) { g.k = petOk(o); if (g.k) break }
         }
         if (!g.k || down) return
-        if (!X.petIm) return petLoad(true)
+        if (!petPic(PETS[g.k])) return
         PV.draws++; petField(g.P, PETS[g.k], m, now)
     }
     const mate = (m) => { if (m.cls && m.name && !m.lod) petBattle(m, m.name, m.down) } // 世界 BOSS 的簡化身影（lod 1）不畫寵物
     function petField(P, D, p, now) {
         const lift = petStep(P, p.x, p.y, p.dir | 0, now, 30, 8, D), z = D.s || 1, s = 0.9 * z
+        if (D.an) {
+            c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(P.x, P.y, anSh(P) * z, 4.5 * z, 0, 0, TAU); c.fill()
+            c.drawImage(petPic(D), anX(P), anY(P), 64, 48, Math.round(P.x - 32 * s), Math.round(P.y - 42.5 * s), 64 * s, 48 * s); return
+        }
         c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(P.x, P.y, (10 - Math.min(4, lift * 0.2)) * z, 4 * z, 0, 0, TAU); c.fill()
         c.drawImage(X.petIm, (D.i * 8 + P.dir) * 48, 0, 48, 48, Math.round(P.x - 24 * s), Math.round(P.y - 45 * s - lift), 48 * s, 48 * s)
     }
-    // 寵物的跟隨（城鎮與戰場共用）：待在主人面向的斜後方、慢一拍跟上；移動時一跳一跳。回傳離地高度
+    // 寵物的跟隨（城鎮與戰場共用）：待在主人面向的斜後方、慢一拍跟上；移動時一跳一跳（有動畫的寵物改成奔跑、停下播待機）。回傳離地高度
     function petStep(P, px, py, dir, now, ox, oy, D) {
         if (dir >= 1 && dir <= 3) P.sd = 1; else if (dir >= 5) P.sd = -1
         const tx = px + P.sd * ox, ty = py + oy, dt = clamp(now - P.lt, 0, 0.1); P.lt = now
         if (P.x == null || Math.abs(P.x - tx) > 260 || Math.abs(P.y - ty) > 260) { P.x = tx; P.y = ty }
         const dx = tx - P.x, dy = ty - P.y, d = Math.sqrt(dx * dx + dy * dy), k = 1 - Math.exp(-dt * 5.5)
         P.x += dx * k; P.y += dy * k
-        const mv = d > 5
+        const mv = d > (P.run ? 3.5 : 5) // 有動畫的寵物：跑起來之後要更靠近才停，速度忽快忽慢時不會一直切換動作
         if (mv) { P.dir = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 14) % 8; P.hop += dt * 9 } else { P.dir = dir | 0; P.hop = 0 }
+        if (D.an) { // 奔跑的步伐跟著實際移動的距離走（一輪 8 幀約 84 px），腳不會打滑；太慢、太快時限制在每秒 7～20 幀
+            if (P.run !== mv) { P.run = mv; P.fr = 0 }
+            P.fr = (P.fr + (mv ? clamp(d * k / 10.5, dt * 7, dt * 20) : dt * 6)) % 8
+            return 0
+        }
         return D.fly ? 14 + Math.sin(now * 2.6) * 3 : mv ? Math.abs(Math.sin(P.hop)) * 7 : Math.max(0, Math.sin(now * 2.4)) * 1.5
     }
     // 樹旁的進度牌、聖誕老人頭上的提示（螢幕座標）
@@ -341,7 +369,7 @@ window.OL_XMAS = (E) => {
         if (G.ghost) return petBattle(G, E.watch(), p.dead)
         if (X.hudG !== G) { X.hudG = G; hudHide(); X.pet = null }
         const u = petUse()
-        if (u && X.petIm && !p.dead) {
+        if (u && !p.dead && petPic(PETS[u])) {
             petField(X.pet || (X.pet = petNew(G.t)), PETS[u], p, G.t)
         }
         const B = G.xm; if (!B || !B.fx.length) return
@@ -375,8 +403,8 @@ window.OL_XMAS = (E) => {
         const st = document.createElement('style'); st.id = 'xmCss'
         st.textContent = `#xmHud{position:absolute;left:50%;top:74px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:2px 10px 2px 4px;border-radius:14px;background:#14110dcc;border:1px solid #d9b45a88;color:#ffe2a0;font-family:inherit;font-weight:bold;font-size:15px;line-height:1;pointer-events:none;z-index:2}
 #xmHud i,.xmsum i{display:inline-block;width:22px;height:22px;background:center/100% 100% no-repeat;image-rendering:pixelated;vertical-align:middle}#xmHud.pop{animation:xmPop .3s}.xmsum i{margin-right:4px}.xmsum b{color:#ff9a8a}
+@keyframes petAn{to{background-position-x:112.069%}}@keyframes petAw{to{background-position-x:114.2857%}}
 @keyframes xmPop{0%{transform:translateX(-50%) scale(1.5);filter:brightness(2)}100%{transform:translateX(-50%) scale(1)}}
-#eqPet{display:flex;align-items:center;justify-content:center;gap:4px;width:auto;min-width:0;min-height:44px;margin-top:6px;padding:2px 12px;font-size:14px;letter-spacing:1px}#eqPet.hidden{display:none}#eqPet .xi{display:inline-block;width:22px;height:22px;background:center/100% 100% no-repeat;image-rendering:pixelated}#eqPet em{font-style:normal;padding:0 6px;border-radius:9px;background:#e0483c;color:#fff;font-size:12px;letter-spacing:0}
 #xms{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#04070ccc}
 #xms .xw{width:min(96vw,560px);max-height:96vh;display:flex;flex-direction:column;text-align:center}#xms .xw.solo{min-height:min(350px,96vh)}
 #xms .xtop{display:flex;gap:8px;justify-content:center;align-items:center;margin:2px 0 6px}#xms .xc{display:flex;align-items:center;gap:4px;padding:2px 12px 2px 4px;border-radius:14px;background:#14110d;border:1px solid #5a4a36;font-family:inherit;font-weight:bold;font-size:16px;line-height:1;color:#ffe2a0;font-variant-numeric:tabular-nums}
@@ -401,8 +429,12 @@ window.OL_XMAS = (E) => {
 #xms .xtip{font-size:13px;line-height:1.45;padding:4px 2px}#xms .xtip .tn{font-weight:bold;font-size:15px}#xms .xtip .tt,#xms .xtip .td{color:#a99f88}#xms .xtip .tbad{color:#ff8a7a}#xms .xtip .tnb{color:#ffd0a0}#xms .xtip small{color:#a99f88}
 #xms .xbeta{font-size:12.5px;color:#9fd0ff;margin-top:4px}
 #xms .xpets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#xms .xpet{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:2px solid #4a3e2e;border-radius:7px;background:#17120d;color:#e9dfc6;font:inherit;cursor:pointer;min-height:128px}
-#xms .xpet .sp{width:48px;height:48px;background:0 0/3200% 100% no-repeat;image-rendering:pixelated;transform:scale(1.25);margin:6px 0 4px}#xms .xpet.no{cursor:default}#xms .xpet.no .sp{filter:brightness(0) opacity(.45)}#xms .xpet .nm{font-family:inherit;font-weight:bold;font-size:13px;line-height:1.1}#xms .xpet .mg{font-size:12.5px;color:#cfe8ff}
-#xms .xpet .tg{font-size:12px;padding:1px 8px;border-radius:9px;background:#2a221a;color:#a99f88}#xms .xpet.use{background:#2e2212;box-shadow:0 0 10px #ffd76644}#xms .xpet.use .tg{background:#ffd766;color:#2a1c0a;font-weight:bold}
+#xms .xpet .sp{width:48px;height:48px;background:0 0/3200% 100% no-repeat;image-rendering:pixelated;transform:scale(1.25);margin:6px 0 4px}#xms .xpet.no{cursor:default;border-style:dashed;background:#0f0c09;color:#8f8672}#xms .xpet.no .sp{filter:grayscale(1) brightness(.6) opacity(.45)}#xms .xpet.no .nm,#xms .xpet.no .mg{opacity:.55}#xms .xpet .nm{font-family:inherit;font-weight:bold;font-size:13px;line-height:1.1}#xms .xpet .mg{font-size:12.5px;color:#cfe8ff}
+#xms .xpet{position:relative}#xms .xpet .st{align-self:stretch;margin:-6px -2px 0;padding:2px 0;border-radius:4px 4px 0 0;font-size:12px;line-height:1.3;background:#2b3b24;color:#b6f0a0}#xms .xpet.no .st{background:#1c1814;color:#8f8672}#xms .xpet.use{background:#2e2212;box-shadow:0 0 0 2px #ffd766,0 0 14px #ffd76655}#xms .xpet.use .st{background:#ffd766;color:#2a1c0a;font-weight:bold}
+#xms .xpet .tg{margin-top:auto;min-width:72%;font-size:14px;font-weight:bold;padding:5px 8px;border-radius:4px;border:1px solid #d9b45a;background:linear-gradient(#7a2414,#3a0e08);color:#ffe9b0}#xms .xpet.use .tg{background:#1c160e;color:#cfc4a8;border-color:#8a6a2a}#xms .xpet[disabled]{cursor:default}#xms .xpets.wait .xpet:not(.no){opacity:.7}#xms .xpet .nw{position:absolute;right:4px;top:24px;font-style:normal;font-size:11px;font-weight:bold;padding:0 6px;border-radius:8px;background:#e0483c;color:#fff}
+#xms .xpnow{display:flex;align-items:center;gap:12px;margin-bottom:6px;padding:4px 10px;border:1px solid #d9b45a88;border-radius:7px;background:radial-gradient(ellipse at 14% 60%,#d9b45a3d,#14110d 60%);text-align:left}#xms .xpnow .sp{flex:none;width:48px;height:48px;background:0 0/3200% 100% no-repeat;image-rendering:pixelated;transform:scale(1.25)}#xms .xpnow .t{flex:1;min-width:0;line-height:1.3}#xms .xpnow small{display:block;font-size:12px;color:#ffd766}#xms .xpnow b{display:block;font-size:17px}#xms .xpnow .t span{font-size:13px;color:#cfe8ff}#xms .xpnow.off{border-style:dashed;border-color:#6a5636;background:#14110d;min-height:52px}#xms .xpnow.off small,#xms .xpnow.off .t span{color:#a99f88}#xms .xpnow .btn{flex:none;min-width:84px;min-height:44px;padding:4px 14px;font-size:15px}
+#xms .xpets.n5{grid-template-columns:repeat(5,1fr)}#xms .xpack{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:6px;padding:6px 10px;border:2px solid #ffd766;border-radius:7px;background:radial-gradient(ellipse at 12% 60%,#6a5a34,#2a2010 60%);color:#e9dfc6;font:inherit;text-align:left;cursor:pointer}#xms .xpack i{flex:none;width:52px;height:52px;background:center/100% 100% no-repeat;image-rendering:pixelated}#xms .xpack span{flex:1;min-width:0;font-size:13px;line-height:1.35}#xms .xpack b{display:block;font-size:15.5px;color:#ffe2a0}#xms .xpack u{flex:none;text-decoration:none;font-size:15px;font-weight:bold;padding:11px 14px;border-radius:4px;border:1px solid #d9b45a;background:linear-gradient(#7a2414,#3a0e08);color:#ffe9b0}
+#xms .xpcnt{display:flex;justify-content:space-between;font-size:13px;color:#ffe2a0;margin:0 2px 4px}#xms .xpcnt span{color:#a99f88}#xms .xrev .bts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}#xms .xrev .bts .btn{min-width:120px;min-height:46px}
 #xms .xbox{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;flex-wrap:wrap}#xms .xbox .xi{width:44px;height:44px}#xms .xbox b{font-size:16px}
 #xms .xrev{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:radial-gradient(circle,#16223a,#060a12 75%);border-radius:6px;overflow:hidden}
 #xms .xrev .bx{width:96px;height:96px;background:center/100% 100% no-repeat;image-rendering:pixelated;animation:xmShake .9s ease-in both}#xms .xrev.done .bx{display:none}
@@ -431,13 +463,21 @@ window.OL_XMAS = (E) => {
 #xms .xrr.r1{--m:#ffd766;--md:#a8741a;--mb:#4a3610;box-shadow:0 0 12px #ffd76640}#xms .xrr.r2{--m:#dfe6ee;--md:#7d8894;--mb:#2e343c}#xms .xrr.r3{--m:#e2a06a;--md:#8a4f22;--mb:#3c2414}
 #xms .xrt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:4px 8px;border-radius:5px;background:linear-gradient(90deg,#3a0e08,#1c1610);border-left:3px solid #d9b45a;font-size:13px;color:#ffe9b0;text-align:left}
 #xms .xtest{margin-top:6px;font-size:12px;color:#8f8672;text-align:left}#xms .xtest summary{cursor:pointer;min-height:30px;line-height:30px}#xms .xtest button{min-height:36px;margin:2px;padding:2px 8px;border:1px solid #4a3e2e;border-radius:4px;background:#17120d;color:#c9b88e;font-family:inherit;font-size:12px;cursor:pointer}
-@media (max-width:520px){#xms .xg{flex-direction:column;gap:6px}#xms .xtree{width:150px;height:150px}#xms .xgr{width:100%}#xms .xshop{grid-template-columns:repeat(4,1fr);gap:4px}#xms .xit .nm{font-size:11.5px}#xms .xpets{grid-template-columns:repeat(2,1fr)}#xms .xpet{min-height:112px}#xms .xtabs button{font-size:15px;letter-spacing:0}#xms .xrl{--c:28px minmax(0,1fr) repeat(var(--n),44px) 52px}#xms .xrh,#xms .xrr{padding:0 2px}#xms .xrr{font-size:13px}#xms .xrr .sc{font-size:12px}#xms .xrr .nm{flex-direction:column;gap:0;align-items:flex-start}#xms .xrr .nm b{max-width:100%}#xms .xrr.top .nm b,#xms .xrr.top .tot{font-size:14.5px}#xms .xrw{gap:6px;font-size:12.5px}}
+@media (max-width:520px){#xms .xg{flex-direction:column;gap:6px}#xms .xtree{width:150px;height:150px}#xms .xgr{width:100%}#xms .xshop{grid-template-columns:repeat(4,1fr);gap:4px}#xms .xit .nm{font-size:11.5px}#xms .xpets,#xms .xpets.n5{grid-template-columns:repeat(2,1fr)}#xms .xpack{gap:8px;padding:6px}#xms .xpack u{padding:12px 10px;font-size:14px}#xms .xpet{min-height:112px}#xms .xtabs button{font-size:15px;letter-spacing:0}#xms .xrl{--c:28px minmax(0,1fr) repeat(var(--n),44px) 52px}#xms .xrh,#xms .xrr{padding:0 2px}#xms .xrr{font-size:13px}#xms .xrr .sc{font-size:12px}#xms .xrr .nm{flex-direction:column;gap:0;align-items:flex-start}#xms .xrr .nm b{max-width:100%}#xms .xrr.top .nm b,#xms .xrr.top .tot{font-size:14.5px}#xms .xrw{gap:6px;font-size:12.5px}}
 @media (max-height:520px){#xms .xw{width:min(98vw,760px);max-height:99vh;padding:6px 10px 4px}#xms .wtitle{display:none}#xms .xtop{position:absolute;right:40px;top:2px;margin:0;gap:4px}#xms .xc{font-size:14px;padding:1px 8px 1px 2px}#xms .xtabs{margin:0 250px 4px 0}#xms .xtabs button{min-height:40px;font-size:15px}#xms .xtree{width:130px;height:150px}#xms .xshop{grid-template-columns:repeat(8,1fr)}#xms .xit{min-height:84px}#xms .xpet{min-height:104px}#xms .xpk{max-height:92px}#xms .wx2{position:absolute;right:-2px;top:-2px}#xms .xmsg{min-height:16px;margin-top:2px;font-size:13px}#xms .xtabs button{letter-spacing:0}#xms .xrtop{display:flex;gap:6px;align-items:stretch}#xms .xrtop .xrev3{flex:1.2}#xms .xrtop .xrfin{flex:1;margin:0;display:flex;align-items:center;justify-content:center}#xms .xrev3 .ev{padding:3px 2px}#xms .xrme{margin:4px 0;padding:3px 8px}#xms .xrb{margin:4px 0 0;padding:2px 6px;gap:8px;flex-wrap:nowrap}#xms .xrb .xi{width:30px;height:30px}#xms .xrb .go{min-height:38px;flex:none}#xms .xrb b{flex:none}#xms .xrb .xhint{flex-basis:auto!important;font-size:12px;text-align:left}#xms .xrr.top{min-height:40px;margin-bottom:3px;padding-top:2px;padding-bottom:2px}#xms .xrr.top .rk{grid-row:1;grid-column:1}#xms .xrr.top .nm{grid-row:1;grid-column:2}#xms .xrr.top .xrw{grid-column:2;grid-row:1;justify-self:end;padding-right:8px}}
 #xms .wx2{display:none}@media (max-height:520px){#xms .wx2{display:block}}`
         document.head.appendChild(st)
     }
     // 領獎畫面（src/cbtrw.js）用：寵物的名稱、品質顏色與圖；不認得的寵物回傳空的名稱與圖
-    const petFace = (k) => { const D = PETS[k], d = ((X.pets && X.pets.def) || {})[k] || {}; return { name: D ? D.name : '', c: qc(d.q | 0), sp: D ? `background-image:url(${E.aurl(PET_IMG)});background-position:${(D.i * 8 / 31) * 100}% 0` : '' } }
+    const RIM = 'filter:drop-shadow(0 0 1px #f0e2b4cc) drop-shadow(0 0 3px #c9b06a99)' // 黑色的寵物在深色介面上看不清楚：圖示外圍加一圈淡光
+    const petFace = (k) => { const D = PETS[k], d = ((X.pets && X.pets.def) || {})[k] || {}; return { name: D ? D.name : '', c: qc(d.q | 0), sp: D && D.an ? `background-image:url(${E.aurl(D.img)});background-size:1066.6667% 1600%;background-position:1.7241% 46.6667%;${RIM}` : D ? `background-image:url(${E.aurl(PET_IMG)});background-position:${(D.i * 8 / 31) * 100}% 0` : '' } }
+    // 會動的樣子：petLive＝和 petFace 同一格、正方形的圖示（待機）；petArt＝完整的圖格（容器比例 4:3），run 奔跑、dir 方向。聖誕寵物沒有動畫，用原本的圖
+    const petLive = (k) => petFace(k).sp + (PETS[k] && PETS[k].an ? ';animation:petAn 1.33s steps(8) infinite' : '')
+    const petArt = (k, run, dir) => { css(); const D = PETS[k]; return D && D.an ? `background-image:url(${E.aurl(D.img)});background-size:800% 1600%;background-position:0 ${((run ? 8 : 0) + dir) / 15 * 100}%;animation:petAw ${run ? 0.52 : 1.33}s steps(8) infinite` : '' }
+    const packFace = () => `background-image:url(${E.aurl('items/pet-pack.png')});${RIM}`
+    // 封測限定寵物禮包：{ ks, k }；packOpen＝手上有一份還沒選的
+    const pack = () => (X.pets && X.pets.pack) || null
+    const packOpen = () => { const q = pack(); return !!q && !q.k && Array.isArray(q.ks) && q.ks.length === 2 && q.ks.every((k) => PETS[k]) }
     const boxFace = () => `background-image:url(${E.aurl(ICO.petbox)})`
     const ico = (k) => `<i class="xi" style="background-image:url(${E.aurl(ICO[k])})"></i>`
     const shopName = (it) => (it.pick ? '自選紫色' + ({ w: '武器', a: '防具', c: '飾品' }[it.pick] || '裝備') : it.box ? '隨機紅色裝備箱' : (E.ITEMS[it.k] ? E.ITEMS[it.k].name : it.k))
@@ -447,17 +487,17 @@ window.OL_XMAS = (E) => {
 
     // 寵物與還沒開的寵物箱是永久的，活動沒開也照常看得到、開得了（P0-18）
     const boxN = () => (X.info ? X.info.box | 0 : 0)
-    const petAny = () => boxN() > 0 || !!(X.pets && Object.keys(X.pets.own || {}).length)
-    // 寵物視窗的入口：角色裝備視窗的角色下方。有寵物或寵物箱的人才看得到
+    const petAny = () => boxN() > 0 || packOpen() || !!(X.pets && Object.keys(X.pets.own || {}).length)
+    // 寵物視窗的入口：角色裝備視窗的角色下方，直接寫出目前出戰的寵物。有寵物或寵物箱的人才看得到
     function petEntry() {
-        const hero = document.querySelector('#equipWin .hero'); if (!hero) return
+        const row = document.querySelector('#eqMore'); if (!row) return
         let b = document.querySelector('#eqPet')
         if (!b) {
             if (!petAny()) return
-            css(); b = document.createElement('button'); b.id = 'eqPet'; b.type = 'button'; b.className = 'btn'; b.title = '寵物'
-            b.onclick = () => openPets(); hero.appendChild(b)
+            css(); b = document.createElement('button'); b.id = 'eqPet'; b.type = 'button'; b.className = 'btn eqb'; b.title = '寵物'
+            b.onclick = () => openPets(); row.appendChild(b)
         }
-        const n = boxN(), h = `${ico('petbox')}寵物${n ? `<em>${n}</em>` : ''}`
+        const n = boxN(), pk = packOpen(), u = petUse(), c = u ? petFace(u).c : '#a99f88', h = `${u ? `<i class="sp" style="${petFace(u).sp}"></i>` : pk ? `<i class="xi" style="${packFace()}"></i>` : ico('petbox')}<span><small>寵物</small><b style="--c:${c}">${u ? PETS[u].name : '未出戰'}</b></span>${pk ? '<em title="還沒打開的封測限定寵物禮包">禮包</em>' : n ? `<em title="還沒打開的寵物箱">${n}</em>` : ''}`
         b.classList.toggle('hidden', !petAny()); if (b._h !== h) { b._h = h; b.innerHTML = h }
     }
     const openPets = () => open('pet', true)
@@ -477,7 +517,7 @@ window.OL_XMAS = (E) => {
         render()
         if (X.solo) E.tone(880, 0.1, 'triangle', 0.05); else try { E.sfx('xmas-jingle', 0.8, 0) } catch (_) { }
     }
-    function close() { if (X.w) X.w.remove(); X.w = null; X.rev = null }
+    function close() { if (X.w) X.w.remove(); X.w = null; X.rev = null; X.petNw = '' }
     const isOpen = () => !!X.w
     const say = (t, ok) => { X.msg = t || ''; X.msgOk = !!ok; const m = X.w && X.w.querySelector('.xmsg'); if (m) { m.textContent = X.msg; m.classList.toggle('ok', !!ok) } }
 
@@ -534,13 +574,19 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
     const tipOf = (k) => { try { return E.tip(k) + '<div class="tnb">🔒 聖誕活動・無法交易</div>' } catch (_) { const G2 = E.ITEMS[k]; return `<div class="tn" style="color:${qc(G2.q)}">${E.esc(G2.name)}</div>` } }
     function petHtml(I) {
         const P = X.pets || { own: {}, def: {} }, use = petUse(), box = boxN(), on = active()
-        // 活動沒開又沒有箱子：只列出擁有的（其他的現在拿不到）
-        let h = '<div class="xpets">' + PET_ORDER.filter((k) => on || box > 0 || (P.own && P.own[k])).map((k) => {
-            const D = PETS[k], d = (P.def || {})[k] || {}, own = !!(P.own && P.own[k]), q = d.q | 0
-            return `<button class="xpet${own ? '' : ' no'}${use === k ? ' use' : ''}" data-pet="${k}" style="border-color:${own ? qc(q) : '#4a3e2e'}"${own ? '' : ' disabled'}><i class="sp" style="background-image:url(${E.aurl(PET_IMG)});background-position:${(D.i * 8 / 31) * 100}% 0"></i><span class="nm" style="color:${qc(q)}">${D.name}</span><span class="mg">拾取範圍 +${d.mag | 0}%</span><span class="tg">${own ? (use === k ? '跟隨中' : '帶上') : '尚未獲得'}</span></button>`
+        const has = (k) => !!(P.own && P.own[k]), all = PET_ORDER.filter((k) => !PETS[k].cbt || has(k)), mine = all.filter(has), pk = packOpen(), mag = (k) => (((P.def || {})[k] || {}).mag | 0), sp = (k) => `<i class="sp" style="${has(k) ? petLive(k) : petFace(k).sp}"></i>`, wait = X.petBusy
+        // 最上面：目前出戰的那一隻與「收回」；下面：已擁有的排前面（固定順序，切換時位置不跳動），沒有的淡化排後面
+        let h = pk ? `<button class="xpack" data-a="pack"><i style="${packFace()}"></i><span><b>封測限定寵物禮包</b>${pack().ks.map((k) => PETS[k].name).join('、')}，選一隻帶走</span><u>打開禮包</u></button>` : ''
+        h += use ? `<div class="xpnow">${sp(use)}<span class="t"><small>目前出戰</small><b style="color:${petFace(use).c}">${PETS[use].name}</b><span>拾取範圍 +${mag(use)}%</span></span><button class="btn" data-pet="${use}"${wait ? ' disabled' : ''}>${wait === use ? '收回中…' : '收回'}</button></div>`
+            : `<div class="xpnow off"><span class="t"><small>目前出戰</small><b>沒有寵物出戰</b><span>${mine.length ? '點下面的寵物，牠就會跟著你' : pk ? '打開禮包，選一隻寵物' : box > 0 ? '打開寵物箱，得到第一隻寵物' : '還沒有寵物'}</span></span></div>`
+        h += `<div class="xpcnt"><b>已擁有 ${mine.length}／${all.length}</b><span>一次一隻出戰</span></div>`
+        h += `<div class="xpets${wait ? ' wait' : ''}${all.length > 4 ? ' n5' : ''}">` + mine.concat(all.filter((k) => !has(k))).map((k) => {
+            const D = PETS[k], d = (P.def || {})[k] || {}, own = has(k), q = d.q | 0
+            return `<button class="xpet${own ? '' : ' no'}${use === k ? ' use' : ''}" data-pet="${k}" style="border-color:${own ? qc(q) : '#4a3e2e'}"${own && !wait ? '' : ' disabled'}${own ? ` aria-pressed="${use === k}"` : ''}><span class="st">${use === k ? '★ 出戰中' : own ? '✓ 已擁有' : '尚未獲得'}</span>${own && X.petNw === k ? '<em class="nw">新</em>' : ''}${sp(k)}<span class="nm" style="color:${qc(q)}">${D.name}</span><span class="mg">拾取範圍 +${d.mag | 0}%</span>${own ? `<span class="tg">${wait === k ? '切換中…' : use === k ? '收回' : '出戰'}</span>` : ''}</button>`
         }).join('') + '</div>'
-        if (!on && !box) return h + '<div class="xhint">寵物會永久跟著你，點一下帶上或收起。</div>'
-        h += `<div class="xbox">${ico('petbox')}<b>聖誕寵物箱 ×${box}</b><button class="btn go" data-a="box"${box <= 0 || X.busy ? ' disabled' : ''}>開啟</button></div><div class="xhint">${!on ? (I.odup === 'new' ? '打開就能得到一隻還沒有的寵物；四隻都有了才會換成聖誕點數（聖誕活動已結束，點數目前沒有用途）。' : '打開就能得到一隻寵物；已經有的會換成聖誕點數（聖誕活動已結束，點數目前沒有用途）。') : box > 0 ? '打開就能得到一隻寵物；已經有的會換成聖誕點數。' : '討伐黑化聖誕老人可以得到聖誕寵物箱。寵物會永久跟著你。'}</div>`
+        const tool = E.beta && pack() ? '<div class="xtest" style="text-align:center"><button data-a="packtest">測試（只有 Beta）：重新領一份禮包</button></div>' : ''
+        if (!on && !box) return h + '<div class="xhint">寵物是永久的，收回之後隨時可以再出戰。' + (mine.length < all.length ? '<br>還沒有的寵物來自聖誕寵物箱，聖誕活動已經結束。' : '') + '</div>' + tool
+        h += `<div class="xbox">${ico('petbox')}<b>聖誕寵物箱 ×${box}</b><button class="btn go" data-a="box"${box <= 0 || X.busy ? ' disabled' : ''}>開啟</button></div><div class="xhint">${!on ? (I.odup === 'new' ? '打開就能得到一隻還沒有的寵物；四隻都有了才會換成聖誕點數（聖誕活動已結束，點數目前沒有用途）。' : '打開就能得到一隻寵物；已經有的會換成聖誕點數（聖誕活動已結束，點數目前沒有用途）。') : box > 0 ? '打開就能得到一隻寵物；已經有的會換成聖誕點數。' : '討伐黑化聖誕老人可以得到聖誕寵物箱。寵物會永久跟著你。'}</div>` + tool
         return h
     }
     // ── 聖誕討伐排行榜（T-XRANK）：三場黑化聖誕老人的累計貢獻。資料都由伺服器算好（xmas_rank），這裡只排版；打開分頁才讀，15 秒內不重讀
@@ -619,10 +665,10 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         el.style.setProperty('--q', r ? qc(q) : '#ffd766'); el.classList.toggle('done', !!R.done)
         let res = ''
         if (R.done && r) {
-            if (R.kind === 'pet') { const D = PETS[r.k] || { i: 0, name: r.k }; res = `<i class="sp" style="background-image:url(${E.aurl(PET_IMG)});background-position:${(D.i * 8 / 31) * 100}% 0"></i><b>${D.name}</b><span>${QN[q] || ''}色寵物・拾取範圍 +${((X.pets.def || {})[r.k] || {}).mag | 0}%</span>${r.dup ? `<span>已經有這隻了：換成 ${ico('pts')}+${fmt(r.dpts)}</span>` : '<span>新夥伴加入！</span>'}` }
+            if (R.kind === 'pet') { const D = PETS[r.k] || { i: 0, name: r.k }; res = `<i class="sp" style="background-image:url(${E.aurl(PET_IMG)});background-position:${(D.i * 8 / 31) * 100}% 0"></i><b>${D.name}</b><span>${QN[q] || ''}色寵物・拾取範圍 +${((X.pets.def || {})[r.k] || {}).mag | 0}%</span>${r.dup ? `<span>已經有這隻了：換成 ${ico('pts')}+${fmt(r.dpts)}</span>` : `<span>${r.now ? '新夥伴加入，已經跟著你出戰了！' : '新夥伴加入！'}</span>`}` }
             else { const G2 = E.ITEMS[r.k] || { name: r.k, q: 0 }; res = `<span class="slot q${G2.q || 0}"><i class="ico" style="${E.icoPos(G2)}"></i></span><b>${E.esc(G2.name)}${r.n > 1 ? ' ×' + r.n : ''}</b><span>${r.test ? 'Beta 測試：只顯示內容，不會進背包' : '已放進背包・聖誕活動綁定'}</span>` }
         }
-        el.innerHTML = `<div class="ray"></div><div class="bx" style="background-image:url(${E.aurl(R.kind === 'pet' ? ICO.petbox : R.kind === 'red' ? ICO.red : ICO.pick)})"></div><div class="res">${res}</div><div class="fl"></div>${R.done ? '<button class="btn" data-a="revx">收下</button>' : ''}`
+        el.innerHTML = `<div class="ray"></div><div class="bx" style="background-image:url(${E.aurl(R.kind === 'pet' ? ICO.petbox : R.kind === 'red' ? ICO.red : ICO.pick)})"></div><div class="res">${res}</div><div class="fl"></div>${R.done ? `<div class="bts">${R.kind === 'pet' && r && !r.dup && !r.now ? '<button class="btn" data-a="revuse">讓牠出戰</button>' : ''}<button class="btn" data-a="revx">收下</button></div>` : ''}`
     }
     // 結果回來：至少搖滿 0.9 秒才揭曉
     function revEnd(res) {
@@ -643,9 +689,10 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         if (e.target === X.w) return close()
         const el = e.target.closest('[data-a],[data-t],[data-q],[data-b],[data-p],[data-f],[data-pet],[data-x]'); if (!el) return
         const d = el.dataset
-        if (X.rev && d.a !== 'revx') return
+        if (X.rev && d.a !== 'revx' && d.a !== 'revuse') return
         if (d.a === 'x') return close()
         if (d.a === 'revx') { X.rev = null; return render() }
+        if (d.a === 'revuse') { const k = X.rev && X.rev.res && X.rev.res.k; X.rev = null; render(); if (k && petUse() !== k) petSet(k); return }
         if (d.t) { X.tab = d.t; X.sel = ''; X.pick = ''; X.arm = ''; X.msg = ''; X.rkDemo = false; if (d.t === 'rank') rankLoad(); return render() }
         if (d.q != null) { X.qty = +d.q | 0; return render() }
         if (d.b) { X.sel = X.sel === d.b ? '' : d.b; X.pick = ''; X.arm = ''; X.msg = ''; render(); const dt = X.w.querySelector('.xdet'); if (dt && dt.scrollIntoView) dt.scrollIntoView({ block: 'nearest' }); return }
@@ -656,6 +703,8 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         if (d.a === 'give') return give()
         if (d.a === 'buy') return buy()
         if (d.a === 'box') return boxOpen()
+        if (d.a === 'pack') return E.openPack()
+        if (d.a === 'packtest') return packTest()
         if (d.a === 'rbox') return rboxOpen()
         if (d.a === 'rkdemo') { X.rkDemo = !X.rkDemo; X.tab = 'rank'; X.tOpen = true; return render() }
     }
@@ -708,18 +757,36 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         const I = X.info; if (X.busy || !I || (I.box | 0) <= 0) return
         X.busy = true; revStart('pet'); render(); E.tone(110, 0.9, 'sawtooth', 0.04, 60)
         const r = await call('xmas_box_open', {})
-        X.busy = false
-        if (r.ok) { I.box = r.box; I.pts = r.pts; if (r.pets) X.pets = r.pets; if (!r.dup && !petUse()) petSet(r.k, true); petLoad(); petEntry(); revEnd({ k: r.k, q: r.q | 0, dup: !!r.dup, dpts: r.dpts | 0 }) }
-        else { revEnd(null); say(r.reason === 'none' ? '沒有寵物箱可以開。' : WHY[r.reason] || WHY.net); poll(true) }
+        if (r.ok) {
+            I.box = r.box; I.pts = r.pts; if (r.pets) { X.pets = r.pets; X.petT = performance.now() }
+            if (!r.dup) { X.petNw = r.k; if (!petUse()) await petSet(r.k, true) }
+            petLoad(); petEntry(); X.busy = false
+            revEnd({ k: r.k, q: r.q | 0, dup: !!r.dup, dpts: r.dpts | 0, now: petUse() === r.k })
+        }
+        else { X.busy = false; revEnd(null); say(r.reason === 'none' ? '沒有寵物箱可以開。' : WHY[r.reason] || WHY.net); poll(true) }
         render()
     }
+    // 出戰／收回：等伺服器回覆之前所有寵物按鈕停用，不重複送出；失敗時畫面維持原本出戰的那一隻並說明原因
     async function petSet(k, quiet) {
-        const P = X.pets; if (!P || !P.own || !P.own[k]) return
+        const P = X.pets; if (X.petBusy || !P || !P.own || !P.own[k]) return
         const to = petUse() === k && !quiet ? null : k
+        X.petBusy = k; if (!quiet) { X.msg = ''; render() }
         const r = await call('pet_set', { p_k: to })
-        if (r.ok && r.pets) { X.pets = r.pets; X.pet = null; petLoad(); if (!quiet) { say(to ? `${PETS[k].name}跟上來了` : '寵物先在這裡休息', true); E.tone(to ? 1175 : 660, 0.12, 'triangle', 0.05) } }
-        else if (!quiet) say(WHY[r.reason] || WHY.net)
-        render()
+        X.petBusy = ''; const ok = !!(r.ok && r.pets); if (X.petNw === k && !quiet) X.petNw = ''
+        if (r.ok && r.pets) { X.pets = r.pets; X.petT = performance.now(); X.pet = null; petLoad(); if (!quiet) { say(to ? `${PETS[k].name}出戰了` : `${PETS[k].name}已收回`, true); E.tone(to ? 1175 : 660, 0.12, 'triangle', 0.05) } }
+        else if (!quiet) { say(r.reason === 'none' ? '這隻寵物目前不能出戰，資料已重新讀取。' : WHY[r.reason] || WHY.net); E.tone(240, 0.12, 'square', 0.05); if (r.reason === 'none') poll(true) }
+        render(); petEntry()
+        return ok
+    }
+    // 給禮包畫面（src/cbtrw.js）用：換上伺服器剛回傳的寵物資料；讓剛選的那隻出戰（回傳有沒有成功）
+    function setPets(p) { if (!p) return; X.pets = p; X.petT = performance.now(); petLoad(); petEntry(); render() }
+    const setPack = (q) => { if (X.pets) { X.pets.pack = q; petEntry(); render() } }
+    const petUseNow = async (k) => petUse() === k || !!(await petSet(k, true))
+    async function packTest() { // Beta 驗收：清掉自己的禮包重新領
+        if (X.busy) return; X.busy = true
+        const r = await call('cbtpet_test', {}); X.busy = false
+        if (!r.ok) return say('測試工具失敗：' + (r.reason || ''))
+        close(); E.packAgain()
     }
     async function test(x) {
         const [what, n] = x.split(':'); X.tOpen = true
@@ -730,11 +797,11 @@ ${can ? `<div class="xq">${[1, 10, 100].map((v) => `<button data-q="${v}" class=
         if (/^r(ank|box)/.test(what)) { X.rkDemo = false; await rankLoad(true) }
         render()
     }
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && X.w) { e.stopPropagation(); if (X.rev) { if (X.rev.done) { X.rev = null; render() } } else close() } }, true)
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && X.w && !document.querySelector('#cbtpk')) { /* 禮包畫面疊在上面時由它自己處理 */ e.stopPropagation(); if (X.rev) { if (X.rev.done) { X.rev = null; render() } } else close() } }, true)
 
     return {
         X, PETS, TREE, DECOR, xh, DN: E.DN, T: E.town, dbg: () => { const G = E.G; return { bgm: E.bgmNow, state: E.state, g: G && { t: G.t, kills: G.kills, jkc: G.jkc, xm: G.xm && { mob: G.xm.mob, elite: G.xm.elite, n: G.xm.n, got: G.xm.got, seed: G.xm.seed }, magnet: G.st && G.st.magnet, run: G.run && G.run.id } } }, // DN／T／dbg：本機檢查用（切換日夜、移動位置、目前的音樂）
-        active, ready, phase, im, npc: () => active() && !!E.IMG.npcSanta, bgm: () => active(), poll, town, townTick, tree, townFx, townList, townText, onBc, mag, kill, battle, mate, pkt, seen, petFlush, PV, sumHtml, open, openPets, petAny, petFace, boxFace, close, isOpen, growTo,
+        active, ready, phase, im, npc: () => active() && !!E.IMG.npcSanta, bgm: () => active(), poll, town, townTick, tree, townFx, townList, townText, onBc, mag, kill, battle, mate, pkt, seen, petFlush, PV, sumHtml, open, openPets, petAny, petFace, petArt, boxFace, packFace, pack, packOpen, setPets, setPack, petUseNow, close, isOpen, growTo,
         treeAct: () => (phase() === 1 ? '🎄 聖誕樹：捐贈聖誕裝飾' : '🎄 聖誕樹'), apply
     }
 }

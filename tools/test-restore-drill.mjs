@@ -36,7 +36,7 @@ const run = (sql, db = 'postgres') => new Promise((res) => {
 const q = async (sql, db) => { const r = await run(sql, db); if (r.err.includes('ERROR')) throw new Error(r.err.split('\n').filter((l) => /ERROR|LINE|\^|CONTEXT/.test(l)).join('\n').slice(0, 1500)); return r.out.trim() }
 const qe = async (sql) => { const r = await run(sql); return (r.err.match(/ERROR:\s*(.*)/) || [])[1] || '' } // 預期會失敗：回傳錯誤訊息
 const qj = async (sql, db) => JSON.parse((await q(`select coalesce(json_agg(t), '[]')::text from (${sql}) t`, db)) || '[]')
-const S = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/execute function public\.(\w+)\(\)/g, 'execute procedure public.$1()').replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`)
+const S = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/execute function public\.(\w+)\(\)/g, 'execute procedure public.$1()').replace(/ as materialized \(/g, ' as (').replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`)
 const L = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')
 const BACKUP = fs.readFileSync(new URL('../supabase/backup-v1182.sql', import.meta.url), 'utf8')
 const RESTORE = fs.readFileSync(new URL('../supabase/restore-saves.sql', import.meta.url), 'utf8')

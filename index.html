@@ -203,11 +203,13 @@
         <div class="hero"><canvas id="eqHero" width="112" height="112"></canvas><div id="eqName"></div><div id="eqCls"></div></div>
         <div id="eqR" class="eqcol"></div>
       </div>
-      <div id="eqStats"></div>
+      <div id="eqMore"><button type="button" id="eqTitle" class="btn eqb hidden" title="稱號"></button></div>
+      <div id="eqStatBox"><button type="button" id="eqStatBtn" aria-expanded="false" aria-controls="eqStats"></button><div id="eqStats" class="hidden"></div></div>
       <div class="whint">點兩下已穿戴的裝備即可卸下</div>
     </div>
     <div id="bagWin" class="win hidden">
       <div class="wtitle"><span>道具背包</span><button class="wx" data-close="bag" title="關閉 (I)">✕</button></div>
+      <div id="bagTabs"></div>
       <div id="bagGrid"></div>
       <div class="wfoot"><span id="bagGold">◉ 0</span><span id="bagCount">0 / 30</span><button id="btnSort" class="btn">整理</button></div>
       <div id="bagBox" class="whint hidden"></div>
