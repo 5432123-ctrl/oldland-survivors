@@ -12864,8 +12864,8 @@ function gmvDraw(first) {
 }
 window.OL_GMSELF = (box) => { if (!box) return; box.classList.add('gmvis'); GMV.box = box; if (isGM()) gmvDraw(true); else box.textContent = '' }
 // 自己這層的半透明：這段期間畫布的 globalAlpha 一律再乘上 k，角色、武器光、魂魄、稱號、名字原本的畫法都不用改
-const GAD = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha')
-function dimOn(k) { const a = ctx.globalAlpha; Object.defineProperty(ctx, 'globalAlpha', { configurable: true, get() { return GAD.get.call(ctx) / k }, set(v) { GAD.set.call(ctx, v * k) } }); ctx.globalAlpha = a }
+let GAD = null // 用到才取：團本伺服器（Node）沒有瀏覽器的畫布類別，載入時不能碰
+function dimOn(k) { const a = ctx.globalAlpha; GAD = GAD || Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha'); Object.defineProperty(ctx, 'globalAlpha', { configurable: true, get() { return GAD.get.call(ctx) / k }, set(v) { GAD.set.call(ctx, v * k) } }); ctx.globalAlpha = a }
 function dimOff() { delete ctx.globalAlpha; ctx.globalAlpha = 1 }
 function netStart() {
     if (SEAT.kicked) return // 單一操作權：已被另一台裝置取代，不再連回大廳
