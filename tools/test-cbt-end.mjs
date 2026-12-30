@@ -26,7 +26,7 @@ ok(sc.unknown.length === 0 && sc.gone.length === 0 && sc.both.length === 0, '所
 const refU = (await q(`select c.relname t from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'
     and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname in ('user_id', 'id') and a.atttypid = 'uuid'::regtype and (a.attname = 'user_id' or c.relname = 'profiles'))`)).map((r) => r.t)
 const keptU = refU.filter((t) => sc.keep.includes(t))
-ok(keptU.sort().join() === ['bug_reports', 'cbt_rec', 'cbt_roster', 'chat_bans', 'chat_keys', 'profiles', 'seen_day', 'voice_bans', 'voice_ids'].join(), '帶 user_id 而保留的表只有帳號識別、處分、登入紀錄與名單', keptU)
+ok(keptU.sort().join() === ['bug_reports', 'cbt_rec', 'cbt_roster', 'chat_bans', 'chat_keys', 'profiles', 'seen_day', 'terms_ok', 'voice_bans', 'voice_ids'].join(), '帶 user_id 而保留的表只有帳號識別、處分、登入紀錄、名單與條款同意紀錄', keptU)
 
 // ── 三、資格名單
 const U = {}; const mk = async (n, email, anon, role = 'player', banned = false) => {

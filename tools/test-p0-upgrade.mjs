@@ -75,6 +75,7 @@ ok(ck.every((x) => x.ok !== false), 'cfg-g-check 全部通過', ck.filter((x) =>
 for (const k of ['awk', 'bless', 'dye', 'friend', 'gearlock', 'nbpack', 'quest', 'raid', 'revive', 'seat', 'tf', 'titles', 'voice']) await db.query(`update public.game_config set v = jsonb_set(v, '{on}', coalesce(v -> 'on', '{}') || '{"prod":"all"}') where k = $1`, [k])
 await db.query(`update public.game_config set v = jsonb_set(v, '{boss,lichlord,on}', '{"prod":"all","beta":"tester"}') where k = 'raid'`)
 e = await run('supabase/launch/cfg-c.sql'); ok(!e, '重置後再套 cfg-c.sql', e)
+for (let i = 0; i < 2; i++) { e = await run('supabase/launch/cfg-t.sql'); ok(!e, `套用 cfg-t.sql（第 ${i + 1} 次）`, e) }
 for (let i = 0; i < 2; i++) { e = await run('supabase/launch/cfg-z-open.sql'); ok(!e, `套用 cfg-z-open.sql（第 ${i + 1} 次）`, e) }
 const zc = async () => (await db.exec(rd('supabase/launch/cfg-z-check.sql'))).find((x) => x.rows && x.rows.length && 'item' in x.rows[0]).rows
 { const bad = (await zc()).filter((x) => x.ok !== true).map((x) => Number(x.n)).sort(); ok(JSON.stringify(bad) === '[41,42]', 'cfg-z-check：只剩團本伺服器還沒打開', bad) }

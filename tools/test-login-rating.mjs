@@ -1,4 +1,4 @@
-// 登入畫面：輔15級分級標示、條款連結、首次年齡提醒。無頭 Chrome＋本機靜態伺服器，後端請求全部在頁面裡攔下（不是真的登入）。
+// 登入畫面：輔15級分級標示、條款連結（同意視窗見 test-terms.mjs）。無頭 Chrome＋本機靜態伺服器，後端請求全部在頁面裡攔下（不是真的登入）。
 //   node tools/test-login-rating.mjs [截圖資料夾]
 import { launch, evaluate } from './cdp.mjs'
 import { spawn } from 'node:child_process'
@@ -12,7 +12,7 @@ let fails = 0, n = 0; const ok = (c, m, x) => { n++; if (!c) fails++; console.lo
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let srv = spawn(process.execPath, [path.join(ROOT, 'server.mjs'), String(WP)], { stdio: 'ignore' })
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'ol-rating-')), chrome = await launch({ port: CP, profile: prof })
-async function tab({ w, h, m = 0, seen = true, q = '', launchOn = true }) {
+async function tab({ w, h, m = 0, q = '', launchOn = true }) {
     const t = await (await fetch(`http://127.0.0.1:${CP}/json/new?about:blank`, { method: 'PUT' })).json(), ws = new WebSocket(t.webSocketDebuggerUrl)
     await new Promise((r) => { ws.onopen = r }); let id = 0; const wait = new Map(), errs = []
     ws.onmessage = (e) => { const d = JSON.parse(e.data); if (d.id) { const f = wait.get(d.id); wait.delete(d.id); f && f(d.result || d) } else if (d.method === 'Runtime.exceptionThrown') errs.push((d.params.exceptionDetails.exception || {}).description || d.params.exceptionDetails.text) }
@@ -20,7 +20,6 @@ async function tab({ w, h, m = 0, seen = true, q = '', launchOn = true }) {
     await c.send('Page.enable'); await c.send('Runtime.enable')
     await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: !!m })
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
-        ${seen ? "try { localStorage.setItem('ol_age15_seen', '1') } catch (_) { }" : "try { if (!sessionStorage.getItem('__c')) { sessionStorage.setItem('__c', '1'); localStorage.removeItem('ol_age15_seen') } } catch (_) { }"}
         let C; Object.defineProperty(window, 'OL_CONFIG', { get: () => C, set: (v) => { C = Object.assign(v, { env: 'public', label: '', mqttOn: 'none', mqtt: '' }) } })
         const F = window.fetch.bind(window), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } })
         window.__sb = []; window.fetch = (u, o) => { const s = String(u && u.url || u); if (!/supabase\\.co/.test(s)) return F(u, o); __sb.push(s); if (/restart_state/.test(s)) return Promise.resolve(J({ now: Date.now(), gen: 1, min_v: 0, lock: 0, next: null, ops: null })); return Promise.resolve(J([])) }
@@ -58,15 +57,6 @@ const cases = []
 for (const [k, s] of Object.entries(SIZES)) for (const on of [true, false]) cases.push(async () => {
     const c = await tab({ ...s, launchOn: on }), kk = k + (on ? '' : '-開服後'); if (!await c.ready()) return ok(false, '載入 ' + kk, c.errs)
     await sleep(700); check(await c.ev(PROBE), kk); await c.shot(kk.replace('開服後', 'open')); ok(!c.errs.length, `沒有程式錯誤（${kk}）`, c.errs.slice(0, 2)); await c.end()
-})
-for (const k of ['pc1366', 'land667', 'port320']) cases.push(async () => {
-    const c = await tab({ ...SIZES[k], seen: false }); await c.ready(); const vis = `(() => { const e = document.getElementById('ageNote'); return e.getClientRects().length > 0 })()`
-    ok(await c.until(vis, 8000), `第一次開啟：出現年齡提醒（${k}）`); await c.shot('age-' + k)
-    ok(await c.ev(`(() => { const r = document.getElementById('ageNoteOk').getBoundingClientRect(), b = document.querySelector('.agBox').getBoundingClientRect(); return r.bottom <= innerHeight && b.top >= 0 && b.bottom <= innerHeight + 1 && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2).id === 'ageNoteOk' })()`), `提醒完整、按鈕點得到（${k}）`)
-    await c.ev(`(window.__k = 0, addEventListener('keydown', () => { __k++ }), 1)`); await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'x', code: 'KeyX' }); await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'x', code: 'KeyX' })
-    ok(await c.ev('__k') === 0, `提醒開著時按鍵不傳給遊戲（${k}）`); const sb = await c.ev('__sb.length'); await c.ev(`(document.getElementById('ageNoteOk').click(), 1)`); await sleep(300)
-    ok(!await c.ev(vis) && await c.ev(`localStorage.getItem('ol_age15_seen')`) === '1' && await c.ev('__sb.length') === sb, `按「我知道了」關閉，只記在本機、沒有送出資料（${k}）`)
-    await c.send('Page.reload'); await sleep(300); await c.ready(); await sleep(500); ok(!await c.ev(vis), `重新開啟不再出現（${k}）`); await c.ev(`localStorage.removeItem('ol_age15_seen')`); await c.end()
 })
 for (const f of cases) await f()
 // 已登入：帳號狀態較長的那句也放得下，條款連結還在
