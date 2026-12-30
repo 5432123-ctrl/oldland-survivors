@@ -211,7 +211,7 @@ window.OL_XMAS = (E) => {
     function townList(list, L, Tp, vw, vh) {
         if (ready()) for (const o of DECOR) { if (o.x < L - 80 || o.x > L + vw + 80 || o.y < Tp - 20 || o.y > Tp + vh + 110) continue; list.push(o) }
         const u = petUse(), now = performance.now() / 1000; PV.draws = 0
-        if (u && X.petIm) { const p = E.town.p; list.push(petTown(X.pet || (X.pet = petNew(now)), X.petO, PETS[u], p, now, 0)) }
+        if (u && X.petIm) { const p = E.town.p; list.push(petTown(X.pet || (X.pet = petNew(now)), X.petO, PETS[u], p, now, E.hid && E.hid() ? 0.5 : 0)) } // GM 隱身中：寵物跟著半透明
         if (petHide()) return
         for (const o of E.others.values()) {
             if (o.st || o.far || o.name === undefined || !o.ptK || o.x < L - 100 || o.x > L + vw + 100 || o.y < Tp - 20 || o.y > Tp + vh + 90) continue // 畫面外：不計算、不畫

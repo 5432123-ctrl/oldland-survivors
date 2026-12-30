@@ -116,7 +116,8 @@ function packet(head, body) {
     return new Uint8Array([head, ...len, ...body])
 }
 
-// opts: { base, id, subs: [子 topic…], onMsg(sub, bytes: Uint8Array), onStatus('connecting' | 'online' | 'offline') }
+// opts: { base, id, subs: [子 topic…], onMsg(sub, bytes: Uint8Array), onStatus('connecting' | 'online' | 'offline'), quiet() }
+//   quiet()（選填）：回傳 true ＝這個人不對外公開自己在不在線（隱身中的 GM）：撥號時不留遺囑、關閉時不送離開
 // 只訂閱需要的 topic（預設全部）；觀戰串流這類大流量 topic 用 sub() / unsub() 動態訂閱，沒在看的人不會收到。
 function create(opts) {
     const base = opts.base + '/', subs = new Set(opts.subs || ['#'])
@@ -145,7 +146,8 @@ function create(opts) {
         sock.onopen = () => {
             // CONNECT：clean session + 遺囑（斷線時 broker 代發「A<這條連線的序號>」＝暫離；寬限期過了別人自己清掉）
             const cid = 'ols-' + opts.id + '-' + Math.random().toString(36).slice(2, 6)
-            sock.send(packet(0x10, [...str('MQTT'), 4, 0x06, 0, 60, ...str(cid), ...str(base + 'p/' + opts.id), ...str('A' + my)]))
+            const q = !!(opts.quiet && opts.quiet())
+            sock.send(packet(0x10, [...str('MQTT'), 4, q ? 0x02 : 0x06, 0, 60, ...str(cid), ...(q ? [] : [...str(base + 'p/' + opts.id), ...str('A' + my)])]))
         }
         sock.onmessage = (ev) => {
             if (ws !== sock) return
@@ -224,7 +226,7 @@ function create(opts) {
         close(soft) {
             closed = true; opening++; clearTimeout(retryT); clearInterval(pingT); clearTimeout(probeT)
             const s = ws; ws = null
-            if (s) { try { if (ready) { s.send(packet(0x30, [...str(base + 'p/' + opts.id), ...(soft ? [...enc.encode('A' + conn)] : [])])); s.send(new Uint8Array([0xE0, 0])) } s.close() } catch (_) { } }
+            if (s) { try { if (ready) { if (!(opts.quiet && opts.quiet())) s.send(packet(0x30, [...str(base + 'p/' + opts.id), ...(soft ? [...enc.encode('A' + conn)] : [])])); s.send(new Uint8Array([0xE0, 0])) } s.close() } catch (_) { } }
             ready = false; status('offline')
         }
     }
