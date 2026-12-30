@@ -20885,6 +20885,7 @@ async function acctSync(fresh) {
         if (!OLA.user || OLA.user.id !== u.id) return
         NBP.hdr = hdr0
         ACCT.role = r.role || 'player'; ACCT.roleOf = u.id; ACCT.banned = !!r.banned; ACCT.name = r.name || null; ACCT.terms = r.terms && r.terms.v ? r.terms.v : null; ACCT.ep = (r.epoch | 0) || 1; ACCT.strict = !!r.strict; ACCT.firsts = Array.isArray(r.firsts) ? new Set(r.firsts) : null; nbpSet(r.nbpack); if (!hdr0 && OLA.client) nbpRefetch()
+        if (ACCT.terms && !ACCT.banned && state === 'menu') return // 還沒同意條款：先不建立、不同步存檔，同意後（tmAccept）再同步一次。已經在遊戲裡的照常同步，進度不能停
         // 等伺服器回應的期間玩家可能又存了檔，所以這裡才讀本機的狀態
         let cache = readJSON(key)
         // 舊世代（重置前）的帳號快取：封存不用
@@ -21855,9 +21856,7 @@ async function tmAccept() {
     TM.busy = false
     if (!ACCT.user || ACCT.user.id !== uid) return acctUI() // 等回應時登出或換了帳號
     if (r && r.ok) {
-        ACCT.terms = null; show('#termsWin', false)
-        if (ACCT.ready && !ACCT.name && !ACCT.banned && OLNames.check(save.name).ok) { ACCT.claiming = true; setTimeout(autoClaim, 0) }
-        return acctUI()
+        ACCT.terms = null; show('#termsWin', false); acctSync(false); return
     }
     if (r && r.reason === 'ver' && r.v && r.v.t) { ACCT.terms = r.v; tmOpen(); $('#tmMsg').textContent = '文件剛剛更新了，請重新閱讀後再決定。'; return }
     $('#tmMsg').textContent = r && r.reason === 'banned' ? '此帳號已被停權。' : '還沒有存到伺服器，請確認網路後再按一次。'; tmBtn()
@@ -22045,8 +22044,8 @@ function lgStatus() {
     if (u && ACCT.ready && ACCT.role !== 'player') { const r = document.createElement('span'); r.className = 'role'; r.textContent = ROLE_NAME[ACCT.role]; who.appendChild(r) }
     let t = '', cls = ''
     if (u) {
-        t = ACCT.banned ? '此帳號已被停權' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
-        cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
+        t = ACCT.banned ? '此帳號已被停權' : ACCT.terms && !ACCT.syncing ? '' : LG.boot || ACCT.syncing ? '同步中…' : !ACCT.ready ? (ACCT.err || '尚未同步') + (saveKey === SAVE_KEY ? '' : '・進度先存在這台裝置') : ACCT.dirty ? (ACCT.err ? '離線，連上後自動保存' : '保存中…') : '進度已保存到雲端'
+        cls = ACCT.banned || (!ACCT.terms && !ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
         if (SEAT.kicked && ACCT.ready) { t = '⚠ 您的帳號已於其他裝置登入。按「進入遊戲」可改回這台裝置'; cls = 'bad' } // 單一操作權：被另一台裝置取代
         else if (cls === 'ok' && u.anon && ACCT.name) { t = '⚠ 還沒綁定 Google：無痕視窗關閉、清除瀏覽器資料或換手機，就找不回這個角色'; cls = 'warn' } // 2026-12-19 訪客遺失風險：已同步時改顯示這句（綁定鈕就在上面）
     } else t = OLA ? '' : '連不上帳號伺服器'
