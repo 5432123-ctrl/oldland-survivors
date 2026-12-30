@@ -383,25 +383,27 @@ function render(body, tab, X) {
         if (S.view === 'new') {
             back('回案件清單')
             const F = S.f = Object.assign({ roles: ['player'], q: [3], user: null, k: '', src: '', from: '', to: '', emin: '', emax: '', dia: 50, gold: 0, enh: true, title: '', reason: '', mt: '', mb: '' }, S.f || {})
-            const chips = (label, opts, arr) => { add(wrap, 'div', 'gml', label); const c = add(wrap, 'div', 'rschips'); for (const [v, t] of opts) { const b = add(c, 'button', 'gmtab' + (arr.includes(v) ? ' on' : ''), t); b.onclick = () => { const i = arr.indexOf(v); if (i < 0) arr.push(v); else arr.splice(i, 1); S.pv = null; go('recall') } } }
+            const f2 = add(wrap, 'div', 'gm2c'); let fc = add(f2, 'div', 'gmcol') // 寬畫面兩欄
+            const chips = (label, opts, arr) => { add(fc, 'div', 'gml', label); const c = add(fc, 'div', 'rschips'); for (const [v, t] of opts) { const b = add(c, 'button', 'gmtab' + (arr.includes(v) ? ' on' : ''), t); b.onclick = () => { const i = arr.indexOf(v); if (i < 0) arr.push(v); else arr.splice(i, 1); S.pv = null; go('recall') } } }
             const inp = (par, key, ph, type) => { const e = stop(add(par, type === 'area' ? 'textarea' : 'input', 'field')); if (type && type !== 'area') e.type = type; e.placeholder = ph || ''; e.value = F[key]; e.oninput = () => { F[key] = e.value }; return e }
             chips('對象', [['player', '一般玩家'], ['tester', '測試玩家'], ['gm', 'GM']], F.roles)
             chips('品質（不選 = 全部）', X.rarity.slice(0, 5).map((r, i) => [i, r[0]]), F.q)
-            add(wrap, 'div', 'gml', '指定玩家（選填）')
-            if (F.user) { const c = add(wrap, 'div', 'gmto'); add(c, 'b', '', F.user.name); add(c, 'span', '', ''); const x = add(c, 'button', 'btn', '清除'); x.onclick = () => { F.user = null; S.pv = null; go('recall') } } else picker(wrap, (u) => { F.user = u; S.pv = null; go('recall') }, '不指定 = 所有符合對象的玩家')
-            add(wrap, 'div', 'gml', '指定裝備／取得來源（選填）')
-            const r1 = add(wrap, 'div', 'gmadd'), ks = add(r1, 'select', 'field'), ss = add(r1, 'select', 'field')
+            add(fc, 'div', 'gml', '指定玩家（選填）')
+            if (F.user) { const c = add(fc, 'div', 'gmto'); add(c, 'b', '', F.user.name); add(c, 'span', '', ''); const x = add(c, 'button', 'btn', '清除'); x.onclick = () => { F.user = null; S.pv = null; go('recall') } } else picker(fc, (u) => { F.user = u; S.pv = null; go('recall') }, '不指定 = 所有符合對象的玩家')
+            add(fc, 'div', 'gml', '指定裝備／取得來源（選填）')
+            const r1 = add(fc, 'div', 'gmadd'), ks = add(r1, 'select', 'field'), ss = add(r1, 'select', 'field')
             ks.innerHTML = '<option value="">所有裝備</option>'; for (const k of Object.keys(X.items).filter((k) => X.items[k].slot).sort((a, b) => (X.items[a].q || 0) - (X.items[b].q || 0))) { const o = add(ks, 'option', '', `${X.rarity[X.items[k].q || 0][0]}｜${X.items[k].name}`); o.value = k }
             ss.innerHTML = '<option value="">所有來源</option>'; for (const k of ['drop', 'wheel', 'spin', 'mail', 'buy', 'supply', 'legacy', 'migrate', 'return', 'pending']) { const o = add(ss, 'option', '', SRC[k]); o.value = k }
             ks.value = F.k; ss.value = F.src; ks.onchange = () => { F.k = ks.value }; ss.onchange = () => { F.src = ss.value }
-            add(wrap, 'div', 'gml', '取得時間（選填；舊版資產沒有取得時間，不會被時間條件選中）')
-            const r2 = add(wrap, 'div', 'gmadd'); inp(r2, 'from', '', 'datetime-local'); inp(r2, 'to', '', 'datetime-local')
-            add(wrap, 'div', 'gml', '強化等級範圍（選填）')
-            const r3 = add(wrap, 'div', 'gmadd'); inp(r3, 'emin', '最低 +', 'number'); inp(r3, 'emax', '最高 +', 'number')
-            add(wrap, 'div', 'gml', '補償（每件）')
-            const r4 = add(wrap, 'div', 'gmadd'); inp(r4, 'dia', '鑽石', 'number'); inp(r4, 'gold', '金幣', 'number')
-            const ck = add(wrap, 'label', 'gmck'), cb = add(ck, 'input', ''); cb.type = 'checkbox'; cb.checked = !!F.enh; cb.onchange = () => { F.enh = cb.checked }; add(ck, 'span', '', '另外原樣退還強化花掉的金幣與強化石')
-            add(wrap, 'div', 'gmnote', '左：每件補償的鑽石；右：每件補償的金幣。補償會用系統郵件寄給玩家。')
+            fc = add(f2, 'div', 'gmcol')
+            add(fc, 'div', 'gml', '取得時間（選填；舊版資產沒有取得時間，不會被時間條件選中）')
+            const r2 = add(fc, 'div', 'gmadd'); inp(r2, 'from', '', 'datetime-local'); inp(r2, 'to', '', 'datetime-local')
+            add(fc, 'div', 'gml', '強化等級範圍（選填）')
+            const r3 = add(fc, 'div', 'gmadd'); inp(r3, 'emin', '最低 +', 'number'); inp(r3, 'emax', '最高 +', 'number')
+            add(fc, 'div', 'gml', '補償（每件）')
+            const r4 = add(fc, 'div', 'gmadd'); inp(r4, 'dia', '鑽石', 'number'); inp(r4, 'gold', '金幣', 'number')
+            const ck = add(fc, 'label', 'gmck'), cb = add(ck, 'input', ''); cb.type = 'checkbox'; cb.checked = !!F.enh; cb.onchange = () => { F.enh = cb.checked }; add(ck, 'span', '', '另外原樣退還強化花掉的金幣與強化石')
+            add(fc, 'div', 'gmnote', '左：每件補償的鑽石；右：每件補償的金幣。補償會用系統郵件寄給玩家。')
             const filter = () => { const f = {}; if (F.roles.length) f.roles = F.roles; if (F.q.length) f.q = F.q; if (F.user) f.user = F.user.id; if (F.k) f.k = [F.k]; if (F.src) f.src = [F.src]
                 if (F.from) f.from = new Date(F.from).toISOString(); if (F.to) f.to = new Date(F.to).toISOString(); if (F.emin !== '') f.emin = +F.emin; if (F.emax !== '') f.emax = +F.emax; return f }
             const rule = () => { const qs = F.q.length ? F.q : [0, 1, 2, 3, 4, 5], d = {}, g = {}; for (const q of qs) { if (+F.dia > 0) d[q] = Math.floor(+F.dia); if (+F.gold > 0) g[q] = Math.floor(+F.gold) } return { dia: d, gold: g, enh: !!F.enh } }

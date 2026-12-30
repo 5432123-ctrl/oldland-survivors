@@ -22324,7 +22324,7 @@ ${sel.value === 'gm' ? 'GM 可以使用營運管理的所有功能。' : sel.val
     }
 }
 // 資產／異常／回收／經濟（v1.0.5）：畫面程式在 src/gm-assets.js，GM 第一次點開這幾個分頁時才下載——一般玩家不會載入，也不會多發請求
-const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1, bugs: 1, stalls: 1, trades: 1 }
+const GMX_TABS = { assets: 1, flags: 1, recall: 1, econ: 1, res: 1, bugs: 1, stalls: 1, trades: 1 }
 let gmxP = null
 const gmxLoad = () => gmxP || (gmxP = new Promise((res, rej) => {
     const sc = document.createElement('script'); sc.src = GMX_SRC
@@ -22339,7 +22339,7 @@ const gmoLoad = () => gmoP || (gmoP = new Promise((res, rej) => {
     document.head.appendChild(sc)
 }))
 function gmoShow(body, add, stop) {
-    const tab = GMS.tab, hold = add(body, 'div', 'hint', '載入中…')
+    const tab = GMS.tab, hold = add(body, 'div', 'hint gmw', '載入中…') // gmw：#info 視窗在營運管理時加寬（style.css），換成別的內容就還原
     Promise.all([gmoLoad(), GMX_TABS[tab] ? gmxLoad() : null]).then(([M]) => {
         if (!hold.isConnected || GMS.tab !== tab) return
         hold.remove()
@@ -22354,8 +22354,9 @@ function gmoShow(body, add, stop) {
 }
 // 寄送郵件：收件對象 → 寄件人、標題、內容 → 附件 → 預覽確認 → 發送
 function gmCompose(body, add, stop) {
-    const wrap = add(body, 'div', 'gmmail')
-    if (GMS.confirm) return gmConfirm(wrap, add)
+    const root = add(body, 'div', 'gmmail')
+    if (GMS.confirm) return gmConfirm(root, add)
+    root.classList.add('gm2c'); let wrap = add(root, 'div', 'gmcol') // 寬畫面兩欄：左邊收件人與內容、右邊附件與送出
     add(wrap, 'div', 'gml', '收件對象')
     const seg = add(wrap, 'div', 'gmseg')
     for (const [all, t] of [[false, '指定玩家'], [true, '全體玩家']]) { const b = add(seg, 'button', 'gmtab' + (GMS.all === all ? ' on' : ''), t); b.onclick = () => { GMS.all = all; gmBuild() } }
@@ -22382,6 +22383,7 @@ function gmCompose(body, add, stop) {
     const snd = fld('寄件人', document.createElement('input'), 20, 'sender'); snd.className = 'field'; snd.placeholder = '奧蘭德營運團隊（空白 = 預設）'
     const ttl = fld('標題', document.createElement('input'), 40, 'title'); ttl.className = 'field'; ttl.placeholder = '例如：維修補償、活動獎勵'
     const ta = fld('內容', document.createElement('textarea'), 1000, 'body'); ta.className = 'field'; ta.rows = 5; ta.placeholder = '信件內容（可以換行）'
+    wrap = add(root, 'div', 'gmcol')
     const al = add(wrap, 'div', 'gml', '附件'); add(al, 'small', '', `${GMS.items.length} / 10`)
     const ar = add(wrap, 'div', 'gmadd')
     const sel = add(ar, 'select', 'field'); sel.innerHTML = gmItemOptions(); sel.value = GMS.pick
@@ -22900,16 +22902,17 @@ const RS_CH = { beta: 'Beta 測試服', prod: '正式服' }
 async function gmRsLoad() {
     try { const r = await OLA.rpc('gm_restart_list'); r.skew = r.now - Date.now(); GMS.rs = r; GMS.rsErr = '' }
     catch (e) { GMS.rs = null; GMS.rsErr = noFn(e) ? '伺服器還沒有全服重啟功能（資料庫尚未更新）' : '載入失敗：' + e.message }
-    if (GMS.tab === 'restart' && !$('#info').classList.contains('hidden') && $('#infoBody .gmtabs')) gmBuild()
+    if (GMS.tab === 'restart' && !$('#info').classList.contains('hidden') && $('#infoBody .gmw')) gmBuild()
 }
 function gmRestart(body, add, stop) {
-    const wrap = add(body, 'div', 'gmmail'), F = GMS.rsF, L = GMS.rs
+    const root = add(body, 'div', 'gmmail'), F = GMS.rsF, L = GMS.rs; let wrap = root
     clearInterval(GMS.rsTimer)
     if (!L) { add(wrap, 'div', GMS.rsErr ? 'gmnote warn' : 'hint', GMS.rsErr || '載入中…'); if (GMS.rsErr) { const b = add(wrap, 'button', 'btn', '重試'); b.onclick = () => { GMS.rsErr = ''; gmBuild() } } else gmRsLoad(); return }
     if (GMS.rsConfirm) return gmRsConfirm(wrap, add)
     const left = (r) => (r.at - Date.now() - L.skew) / 1000, waits = L.rows.filter((r) => r.st === 'wait' && left(r) > 0)
     const day = (t) => new Date(t - L.skew).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    // 目前的倒數
+    // 目前的倒數（寬畫面兩欄：左邊排定、右邊倒數與紀錄）
+    root.classList.add('gm2c', 'rs2c'); wrap = add(root, 'div', 'gmcol')
     add(wrap, 'div', 'gml', '目前的重啟倒數')
     if (!waits.length) add(wrap, 'div', 'gmnote', '目前沒有排定的重啟。')
     const cds = []
@@ -22932,6 +22935,7 @@ function gmRestart(body, add, stop) {
     }
     tick(); if (cds.length) GMS.rsTimer = setInterval(tick, 500)
     // 排定新的重啟
+    wrap = add(root, 'div', 'gmcol')
     add(wrap, 'div', 'gmnote', '🛠 停機維護（維護期間玩家不能進入遊戲、可以延長或提前結束）請到「營運狀態」分頁排定。')
     add(wrap, 'div', 'gml', '排定重啟・範圍')
     const seg = add(wrap, 'div', 'gmseg')
@@ -22980,6 +22984,7 @@ function gmRestart(body, add, stop) {
         GMS.rsConfirm = { chs, ver, ok: false }; gmBuild(); $('#info .box').scrollTop = 0
     }
     // 紀錄
+    wrap = add(root, 'div', 'gmcol')
     add(wrap, 'div', 'gml', '操作紀錄')
     const ST = { wait: '等待中', done: '已執行', cancel: '已取消', maint: '維護中' }, list = add(wrap, 'div', 'gmlog')
     if (!L.rows.length) add(list, 'div', 'hint', '還沒有排定過重啟')
