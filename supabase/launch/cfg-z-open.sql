@@ -1,5 +1,5 @@
 -- 開服總開關（Z 線，2026-12-29）——公開測試服（play.oldland.tw）的資料庫，最後一份執行。可以重複執行；任何一項前提不符就整份取消。
--- 順序：schema → loot → cfg-a、b、c、d、e、n → 重置 → cfg-g（關聖誕、世界 BOSS、競技場、金幣擺攤）→ 這一份 → cfg-z-check.sql 全部為 true → 解除維護。
+-- 順序：schema → loot → cfg-a、b、c、d、e、n → 重置 → cfg-g（關聖誕、世界 BOSS、競技場、金幣擺攤）→ cfg-t（條款同意）→ 這一份 → cfg-z-check.sql 全部為 true → 解除維護。
 --   打開：每週活躍任務 act、村莊小瑪莉 vwheel、即時交易與贈送 trade、鑽石擺攤 stall。不動獎池、機率、獎勵與手續費（都已定案）。
 --   不在這裡：四人團本由伺服器主持，要等主機服務換成同一版，用 cfg-z-raid.sql 另外打開。
 -- 緊急關閉其中一項：update public.game_config set v = jsonb_set(v, '{on,prod}', '"off"') where k = '<act｜vwheel｜trade｜stall>';
