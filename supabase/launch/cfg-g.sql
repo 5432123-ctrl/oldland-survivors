@@ -41,7 +41,12 @@ update public.game_config set v = jsonb_set(v, '{on}', case when jsonb_typeof(v 
 -- 五、封測獎勵自動發放：建立角色就發。ep = 2：重置過（世代 2 以上）才會真的發，重置前就算打開也不會發
 update public.game_config set v = v || jsonb_build_object('on', coalesce(v -> 'on', '{}'::jsonb) || '{"prod":"all"}'::jsonb, 'ep', 2), updated_at = now()
     where k = 'cbtrw' and (v -> 'on' ->> 'prod' is distinct from 'all' or v -> 'ep' is distinct from '2'::jsonb);
--- 封測限定寵物（待裁定）：外觀與能力定案、用戶端帶著它的圖上線之後，再執行下面兩行。已經建立角色的人下次進遊戲自動補發，不必另外處理
--- update public.game_config set v = v || '{"寵物代碼":{"q":2,"mag":數值}}'::jsonb, updated_at = now() where k = 'pets';
--- insert into public.game_config (k, v) values ('cbt', '{"pet":"寵物代碼"}') on conflict (k) do update set v = game_config.v || excluded.v, updated_at = now();
+-- 封測限定寵物禮包（旺財、黑喵二選一）：寵物數值與禮包內容由 schema.sql 寫好，這裡只補缺的、不覆蓋；最後核對，內容不對就停下來（整份退回），避免開服後有資格的人領不到
+insert into public.game_config (k, v) values ('pets', '{"cp_dog":{"q":2,"mag":35},"cp_cat":{"q":2,"mag":35}}'::jsonb)
+    on conflict (k) do update set v = excluded.v || game_config.v, updated_at = now() where not (game_config.v ?& array['cp_dog', 'cp_cat']);
+insert into public.game_config (k, v) values ('cbt', '{"pack":["cp_dog","cp_cat"]}'::jsonb)
+    on conflict (k) do update set v = excluded.v || game_config.v, updated_at = now() where not (game_config.v ? 'pack');
+do $pack$ begin
+    if public._cbt_pack_ks() is distinct from array['cp_dog', 'cp_cat'] then raise exception '封測限定寵物禮包的內容不對（應該是旺財、黑喵）：停止，什麼都沒有改'; end if;
+end $pack$;
 commit;

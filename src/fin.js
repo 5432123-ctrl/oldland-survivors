@@ -1,7 +1,7 @@
 // 奧蘭德・冒險的起點（封測收尾，T-FIN，2026-12-26 Beta）：村莊的冒險紀念碑、個人封測冒險紀錄（紀念卡）。
 // 數字全部來自伺服器（supabase/schema.sql 的 @fin 段落，cbt_record）；這支只負責畫面：
 //   一、活動狀態：fin_info（只在城鎮：進城、每 60 秒）。on:false → 紀念碑不出現，所有掛鉤都不動作。
-//   二、紀念碑：出生點南邊草地上的一座石碑（靜態場景物件：一張圖、y 排序、有碰撞、走近出現互動鈕），不進同步頻道。
+//   二、紀念碑：地圖中間上方草地上的一座石碑（千里魔鏡與勇者榜的正後方；2026-12-30 從出生點南邊搬過來）（靜態場景物件：一張圖、y 排序、有碰撞、走近出現互動鈕），不進同步頻道。
 //   三、紀念卡：一張 1080×1440 的畫布，視窗裡看到的就是下載的那一張（所見即所得，截圖或下載都一樣）。
 //       只在打開視窗時畫一次；關閉就放掉畫布。伺服器同一個帳號每分鐘最多重算一次，這裡 60 秒內重開不再發請求。
 //   五、未來預告（第二階段）：視窗的第二個分頁，六則正式開服的內容預告（插圖＋短文，一次看一則，可以左右滑）。只有畫面與文字，不連線、不承諾日期。
@@ -14,7 +14,7 @@ window.OL_FIN = (E) => {
     'use strict'
     const $ = (s) => document.querySelector(s), TAU = Math.PI * 2
     const fmt = (v) => Math.max(0, Math.floor(+v || 0)).toLocaleString('en-US')
-    const STELE = { x: 950, y: 866, w: 98, h: 126, ax: 49, ay: 116, r: 30 } // 腳底（底座中心）在世界裡的位置；圖 112×144 以 0.875 倍畫
+    const STELE = { x: 980, y: 312, w: 98, h: 126, ax: 49, ay: 116, r: 30 } // 腳底（底座中心）在世界裡的位置（搬動時一起改：game.js 的 POI stele、schema.sql 擺攤位置規則的石碑保護範圍）；圖 112×144 以 0.875 倍畫
     const F = { pv: 0, pvPre: false, sx: null, info: null, at: 0, q: null, off: 0, im: null, ld: 0, obj: null, w: null, tab: 'rec', rec: null, recAt: 0, final: false, why: '', busy: false, cv: null, url: '', seen: false, msg: '' }
     F.obj = { k: 3, img: 'finStele', t: { w: STELE.w, h: STELE.h, ax: STELE.ax, ay: STELE.ay, r: STELE.r }, x: STELE.x, y: STELE.y }
     const srvNow = () => Date.now() + F.off
@@ -237,7 +237,7 @@ window.OL_FIN = (E) => {
             if (t[2]) { fit(c, t[2], tw - 52, 26); c.fillStyle = 'rgba(233,223,198,0.72)'; c.fillText(t[2], x + 26, y + 120) }
         })
         // 收藏：魂魄（依品質的小光點）、寵物、稱號
-        const sy0 = gy + 4 * (th + gap), souls = R.souls || [], pets = R.pets || []
+        const sy0 = gy + 4 * (th + gap), souls = R.souls || [], pets = (R.pets || []).filter((k) => !/^cp_/.test(k)) // 封測限定寵物不算聖誕寵物
         rr(c, gx, sy0, CW - gx * 2, 104, 14); c.fillStyle = 'rgba(10,10,24,0.62)'; c.fill(); c.strokeStyle = 'rgba(217,180,90,0.5)'; c.lineWidth = 2; c.stroke()
         const cell = (i, lab, val, sub) => { const x = gx + 26 + i * 322; c.textAlign = 'left'; c.font = `bold 30px ${E.FONT}`; c.fillStyle = '#cdbb8e'; c.fillText(lab, x, sy0 + 40); c.font = `bold 42px ${E.FONT}`; c.fillStyle = val === '—' ? 'rgba(233,223,198,0.4)' : '#fff3d0'; c.fillText(val, x, sy0 + 86); if (sub) { const w = c.measureText(val).width; sub(x + w + 16, sy0 + 72) } }
         cell(0, '魂魄收藏', souls.length ? souls.length + ' 種' : '—', (x, y) => { const n = [0, 0, 0, 0, 0]; for (const s of souls) n[Math.min(4, E.tfq(s))]++; let k = 0; for (let q = 4; q >= 0; q--) for (let j = 0; j < n[q] && k < 9; j++, k++) { c.fillStyle = E.RARITY[q][1]; c.beginPath(); c.arc(x + k * 16, y, 6, 0, TAU); c.fill() } })
@@ -387,6 +387,6 @@ window.OL_FIN = (E) => {
 
     return {
         F, STELE, active, ready, poll, town, townTick, townList, townFx, townMark, collide, open, close, isOpen, apply, tiles, mark, cardDraw, SH, demo, showEnd,
-        poi: (p) => { POI = p }, act: () => '✦ 冒險紀念碑：冒險紀錄・未來預告'
+        poi: (p) => { POI = p }, act: () => '✦ 冒險紀念碑：紀錄・預告' /* 手機直向放得下的長度 */
     }
 }

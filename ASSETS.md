@@ -71,6 +71,7 @@
 | `assets/items/loot2.png`（第 21 列，格 170～200） | PixelLab `create_image_pixflux` 32px（2026-12-22）：第四章 31 件裝備圖示，接在既有的列後面（既有的格子沒有變動） | PixelLab 生成，條款同上 |
 | `assets/audio/forge-{battle,boss}.mp3` | PixelLab `create_music`＋`make_music_loop`（2026-12-22）：第四章的戰場音樂與首領戰音樂（循環） | PixelLab 生成，條款同上 |
 | `assets/props/town-vwheel-144x168.png` | PixelLab `create_map_object` 144×168（2026-12-29）：村莊小瑪莉的轉輪亭（原圖直接使用，遊戲裡以 0.8 倍畫） | PixelLab 生成，條款同上 |
+| `assets/items/pet-{dog,cat}.png`、`assets/items/pet-pack.png` | 創辦人提供的兩款寵物（2026-12-30；PixelLab 角色，8 方向的待機與奔跑）。`tools/pet_sheet.py` 只把原圖排成圖集（每格 64×48、8 幀 × 16 列，對齊腳底與中心），像素沒有修改；`pet-pack.png` 是兩隻的正面站姿並排，當禮包圖示 | 創辦人提供 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |
 
 升級、拾取、落雷等其餘音效由 WebAudio 即時合成；劍氣、火海、旋風等其餘特效與經驗寶石由 Canvas 繪製。

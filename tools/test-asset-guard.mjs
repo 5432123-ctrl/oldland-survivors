@@ -27,7 +27,7 @@ const run = (sql) => new Promise((res) => {
 })
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR')) throw new Error(r.err.split('\n').filter((l) => /ERROR|LINE|\^|CONTEXT/.test(l)).join('\n').slice(0, 1500)); return r.out.trim() }
 const qj = async (sql) => JSON.parse((await q(`select coalesce(json_agg(t), '[]')::text from (${sql}) t`)) || '[]')
-const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ').replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`) // PostgreSQL 10：觸發器要寫 execute procedure；回傳 void 的 SQL 函式不能以 select 結尾
+const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ').replace(/ as materialized \(/g, ' as (').replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`) // PostgreSQL 10：觸發器要寫 execute procedure；回傳 void 的 SQL 函式不能以 select 結尾
 const S = fix10((OLD || PATCH) ? execSync(`git show ${OLD || PATCH}:supabase/schema.sql`, { encoding: 'utf8', maxBuffer: 1 << 26 }) : fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'))
 const L = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')
 // PostgreSQL 10 沒有內建 sha256()／gen_random_uuid()：pgcrypto 放在獨立 schema（放 public 會被 schema.sql 的「對 PUBLIC 開放的函式」檢查擋下），再補兩個 pg_catalog 包裝

@@ -546,13 +546,13 @@ let B1, W_SC = false
 {
     const fns = await qa(`select p.oid::regprocedure::text s, p.proname n, p.prosecdef d, coalesce(p.proconfig::text, '') c, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') u
         from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace where ns.nspname = 'public' and p.proname ~ '^(_?pvp_|_?title_|gm_pvp_|gm_title_)'`)
-    ok(fns.length === 49, '稱號 12 個＋競技場 37 個函式', fns.length)
+    ok(fns.length === 51, '稱號 14 個＋競技場 37 個函式', fns.length)
     ok(fns.filter((f) => f.n.startsWith('_')).every((f) => !f.a && !f.u), '內部函式（_ 開頭）不對 anon／authenticated 開放', fns.filter((f) => f.n.startsWith('_') && (f.a || f.u)).map((f) => f.s))
     ok(fns.filter((f) => f.n === 'pvp_svc').every((f) => f.a && !f.u) && fns.filter((f) => f.n !== 'pvp_svc').every((f) => !f.a), '只有 pvp_svc 開放給 anon，而且不開放給登入玩家')
     ok(fns.filter((f) => f.d).every((f) => /search_path=/.test(f.c)) && fns.filter((f) => !f.n.startsWith('_')).every((f) => f.d), 'security definer 都固定 search_path')
     const tb = await qa(`select c.relname n, c.relrowsecurity rls, has_table_privilege('anon', c.oid, 'select') a, has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') u, (select count(*)::int from pg_policy pl where pl.polrelid = c.oid) pols
         from pg_class c join pg_namespace ns on ns.oid = c.relnamespace where ns.nspname = 'public' and c.relkind = 'r' and c.relname ~ '^(pvp_|title_)'`)
-    ok(tb.length === 12 && tb.every((t) => t.rls && !t.a && !t.u && t.pols === 0), '12 張表都開 RLS、沒有 policy、用戶端角色沒有任何權限', tb.filter((t) => !t.rls || t.a || t.u))
+    ok(tb.length === 13 && tb.every((t) => t.rls && !t.a && !t.u && t.pols === 0), '13 張表都開 RLS、沒有 policy、用戶端角色沒有任何權限', tb.filter((t) => !t.rls || t.a || t.u))
     for (const fn of ['pvp_state', 'pvp_board', 'pvp_list', 'pvp_replay', 'pvp_result', 'pvp_start', 'pvp_submit', 'title_tok']) {
         const a = { pvp_list: { p_kind: 'pub' }, pvp_replay: { p_id: B1.id }, pvp_result: { p_id: B1.id }, pvp_start: { p_name: 'x', p_key: 'abcdefgh1' }, pvp_submit: { p_id: B1.id, p_inp: 'm', p_claim: {} } }[fn] || {}
         const r = await rpc(null, fn, a, BETA); if (r.status === 200) ok(false, `沒登入不能呼叫 ${fn}`, r)
