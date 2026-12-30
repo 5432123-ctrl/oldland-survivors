@@ -45,10 +45,22 @@ function actShow(body, tab, X) {
 
 function shell(body, X) {
     const { add } = X, S = X.st
-    const tab = X.tab, g = groupOf(tab)
-    const nav = add(body, 'div', 'gmnav')
-    for (const [gk, gt, subs] of GROUPS) { const b = add(nav, 'button', 'gmtab' + (g[0] === gk ? ' on' : ''), gt); b.onclick = () => X.go(subs[0][0], true) }
-    if (g[2].length > 1) { const sub = add(body, 'div', 'gmsub'); for (const [k, t] of g[2]) { const b = add(sub, 'button', 'gmtab' + (tab === k ? ' on' : ''), t); b.onclick = () => X.go(k, true) } }
+    const tab = X.tab, g = groupOf(tab), frame = add(body, 'div', 'gmw'), side = add(frame, 'div', 'gmside'); body = add(frame, 'div', 'gmmain')
+    // 選單最上方：GM 自己的狀態（隱身／顯示）。由 window.OL_GMSELF 畫進去；沒有這個函式時是空的，不佔空間
+    const self = add(side, 'div'); self.id = 'gmSelfBox'
+    if (typeof window.OL_GMSELF === 'function') try { window.OL_GMSELF(self) } catch (e) { console.error(e) }
+    // 寬畫面：直的選單，目前這一區的分頁接在它下面（order）；窄畫面：兩排可以左右滑的按鈕
+    const nav = add(side, 'div', 'gmnav')
+    GROUPS.forEach(([gk, gt, subs], i) => { const b = add(nav, 'button', 'gmtab' + (g[0] === gk ? ' on' : ''), gt); b.style.order = i * 2; b.onclick = () => X.go(subs[0][0], true) })
+    const sub = g[2].length > 1 ? add(side, 'div', 'gmsub') : null
+    if (sub) { sub.style.order = GROUPS.indexOf(g) * 2 + 1; for (const [k, t] of g[2]) { const b = add(sub, 'button', 'gmtab' + (tab === k ? ' on' : ''), t); b.onclick = () => X.go(k, true) } }
+    // 每次重畫都是新的選單：停在上次滑到的位置，而且看得到目前的分頁
+    for (const [k, e] of [['side', side], ['nav', nav], ['sub:' + g[0], sub]]) {
+        if (!e) continue
+        const p = (S.navAt = S.navAt || {})[k] || [0, 0], on = [...e.querySelectorAll('.on')].pop(); e.scrollLeft = p[0]; e.scrollTop = p[1]
+        if (on) { const a = on.getBoundingClientRect(), r = e.getBoundingClientRect(); if (a.left < r.left) e.scrollLeft -= r.left - a.left + 24; else if (a.right > r.right) e.scrollLeft += a.right - r.right + 24; if (a.top < r.top) e.scrollTop -= r.top - a.top + 8; else if (a.bottom > r.bottom) e.scrollTop += a.bottom - r.bottom + 8 }
+        e.onscroll = () => { S.navAt[k] = [e.scrollLeft, e.scrollTop] }
+    }
     if (MINE[tab]) return render(body, tab, X)
     if (tab === 'act' || tab === 'vwheel') return actShow(body, tab, X)
     if (GMX[tab]) { if (window.OL_GMX) return window.OL_GMX.render(body, tab, X); return void add(body, 'div', 'hint', '載入中…') }
@@ -623,27 +635,29 @@ function render(body, tab, X) {
                 ping(); go('ops')
             }
         } else {
-            add(mc, 'div', 'gml', '排定停機維護')
-            const sr = add(mc, 'div', 'rschips'); add(sr, 'span', 'gmnote', '範圍：')
+            const f2 = add(mc, 'div', 'gm2c'); let fc = add(f2, 'div', 'gmcol') // 寬畫面兩欄：左邊範圍與時間、右邊原因與說明
+            add(fc, 'div', 'gml', '排定停機維護')
+            const sr = add(fc, 'div', 'rschips'); add(sr, 'span', 'gmnote', '範圍：')
             for (const k of ['beta', 'prod', 'all']) { const b = add(sr, 'button', 'gmtab' + (F.site === k ? ' on' : ''), SITE[k]); b.disabled = k !== 'beta' && !G.rs_prod; b.onclick = () => { F.site = k; go('ops') } }
-            if (sites.some((s) => MT[s] && MT[s].st === 'maint')) add(mc, 'div', 'gmnote warn', '這一站已經在維護中：請用上面的延長或結束。')
-            else if (sites.some((s) => MT[s])) add(mc, 'div', 'gmnote warn', '這一站已經有等待中的停機維護：送出後會取代原本的排程。')
-            if (F.site !== 'beta') add(mc, 'div', 'gmnote warn', '正式站的停機維護會擋住所有玩家（兩站共用資料庫：正式站的維護也擋 Beta 的請求）。測試請選 Beta。')
+            if (sites.some((s) => MT[s] && MT[s].st === 'maint')) add(fc, 'div', 'gmnote warn', '這一站已經在維護中：請用上面的延長或結束。')
+            else if (sites.some((s) => MT[s])) add(fc, 'div', 'gmnote warn', '這一站已經有等待中的停機維護：送出後會取代原本的排程。')
+            if (F.site !== 'beta') add(fc, 'div', 'gmnote warn', '正式站的停機維護會擋住所有玩家（兩站共用資料庫：正式站的維護也擋 Beta 的請求）。測試請選 Beta。')
             const num = (lab, k, chips, min, max, hint) => {
-                add(mc, 'div', 'gml', lab).insertAdjacentHTML('beforeend', hint ? `<small>${hint}</small>` : '')
-                const r = add(mc, 'div', 'rschips'), i = stop(add(r, 'input', 'field')); i.type = 'number'; i.min = min; i.max = max; i.inputMode = 'numeric'; i.value = F[k]; i.style.width = '6em'; add(r, 'span', '', '分鐘')
+                add(fc, 'div', 'gml', lab).insertAdjacentHTML('beforeend', hint ? `<small>${hint}</small>` : '')
+                const r = add(fc, 'div', 'rschips'), i = stop(add(r, 'input', 'field')); i.type = 'number'; i.min = min; i.max = max; i.inputMode = 'numeric'; i.value = F[k]; i.style.width = '6em'; add(r, 'span', '', '分鐘')
                 i.oninput = () => { F[k] = Math.floor(+i.value) || 0; for (const b of r.querySelectorAll('.gmtab')) b.classList.toggle('on', +b.dataset.v === F[k]) }
                 for (const v of chips) { const b = add(r, 'button', 'gmtab' + (F[k] === v ? ' on' : ''), v === 0 && k === 'min' ? '立即' : String(v)); b.dataset.v = v; b.onclick = () => { F[k] = v; i.value = v; i.oninput() } }
             }
             num('幾分鐘後開始', 'min', [0, 5, 10, 15, 30, 60], 0, 1440, '0 = 立即停機（不倒數，緊急修正用）')
             num('開始前幾分鐘停止副本入場', 'lock', [0, 5, 10, 15], 0, 1440, '一場正常討伐約 12 分鐘')
             num('預計維護多久', 'dur', [15, 30, 60, 120], 5, 2880, '給玩家的預告；實際由 GM 按「結束維護」')
-            add(mc, 'div', 'gml', '原因').insertAdjacentHTML('beforeend', '<small>玩家看得到・80 字內</small>')
-            const rs = stop(add(mc, 'input', 'field')); rs.maxLength = 80; rs.placeholder = '例如：v1.18.2 版本更新'; rs.value = F.reason; rs.oninput = () => { F.reason = rs.value }; rs.style.width = '100%'
-            const pr = add(mc, 'div', 'rschips'); for (const t of ['版本更新', '例行維護', '資料庫維護', '緊急修正']) add(pr, 'button', 'gmtab', t).onclick = () => { F.reason = t; rs.value = t }
-            add(mc, 'div', 'gml', '給玩家的說明').insertAdjacentHTML('beforeend', '<small>選填・500 字內・公告與維護畫面都會顯示</small>')
-            const ms = stop(add(mc, 'textarea', 'field')); ms.maxLength = 500; ms.rows = 3; ms.placeholder = '例如：更新伺服器與修正問題，預計一小時完成。'; ms.value = F.msg; ms.oninput = () => { F.msg = ms.value }; ms.style.width = '100%'
-            const b = add(mc, 'div', 'gmbtns gmpad'); add(b, 'button', 'btn big', '預覽並確認').onclick = () => {
+            fc = add(f2, 'div', 'gmcol')
+            add(fc, 'div', 'gml', '原因').insertAdjacentHTML('beforeend', '<small>玩家看得到・80 字內</small>')
+            const rs = stop(add(fc, 'input', 'field')); rs.maxLength = 80; rs.placeholder = '例如：v1.18.2 版本更新'; rs.value = F.reason; rs.oninput = () => { F.reason = rs.value }; rs.style.width = '100%'
+            const pr = add(fc, 'div', 'rschips'); for (const t of ['版本更新', '例行維護', '資料庫維護', '緊急修正']) add(pr, 'button', 'gmtab', t).onclick = () => { F.reason = t; rs.value = t }
+            add(fc, 'div', 'gml', '給玩家的說明').insertAdjacentHTML('beforeend', '<small>選填・500 字內・公告與維護畫面都會顯示</small>')
+            const ms = stop(add(fc, 'textarea', 'field')); ms.maxLength = 500; ms.rows = 3; ms.placeholder = '例如：更新伺服器與修正問題，預計一小時完成。'; ms.value = F.msg; ms.oninput = () => { F.msg = ms.value }; ms.style.width = '100%'
+            const b = add(fc, 'div', 'gmbtns gmpad'); add(b, 'button', 'btn big', '預覽並確認').onclick = () => {
                 if (!(F.min >= 0 && F.min <= 1440)) return note('開始時間請輸入 0～1440 分鐘')
                 if (!(F.dur >= 5 && F.dur <= 2880)) return note('維護時間請輸入 5～2880 分鐘')
                 if (!(F.lock >= 0)) return note('停止入場請輸入 0 以上')

@@ -22,6 +22,7 @@ try {
     const uid = (await sql(`select user_id from public.saves limit 1`))[0].user_id
     await sql(`update public.game_config set v = jsonb_set(jsonb_set(v, '{on,prod}', '"all"'), '{pity,prod}', '"all"') where k = 'tf'`)
     await sql(`update public.game_config set v = jsonb_set(jsonb_set(jsonb_set(jsonb_set(v, '{items,sscn}', '{"q":2}'), '{items,ssch}', '{"q":3}'), '{stack,sscn}', '999'), '{stack,ssch}', '999') where k = 'loot'`)
+    await sql(`update public.game_config set v = jsonb_set(jsonb_set(v, '{tf,sum,n,p}', '[85.5,14.5,0]'), '{tf,sum,h,p}', '[70,30,0,0,0]') where k = 'loot'`) // 藍色以上的自然機率歸零：出現藍、紫只可能是保底（否則提前抽中會讓進度歸零，測試偶爾失敗）
     await ev(`(async () => { const g = window.__game; for (let i = 0; i < 40 && (g.ACCT.dirty || g.ACCT.busy); i++) { g.cloudPush && g.cloudPush(); await new Promise((r) => setTimeout(r, 250)) } return 1 })()`).catch(() => 0)
     await sleep(1500)
     await sql(`update public.saves set rev = rev + 1, data = data || jsonb_build_object('gold', 500000, 'dia', 3000, 'bag', jsonb_set(jsonb_set(data -> 'bag', '{0}', '{"u":9001,"k":"sscn","n":3}'), '{1}', '{"u":9002,"k":"ssch","n":14}')) where user_id = '${uid}'`)

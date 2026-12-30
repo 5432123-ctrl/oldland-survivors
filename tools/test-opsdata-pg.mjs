@@ -25,7 +25,7 @@ const run = (sql, user = 'postgres', pw = '') => new Promise((res) => {
     p.on('close', (code) => res({ out: out.split(String.fromCharCode(13)).join('').trim(), err, code })); p.stdin.end(sql)
 })
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR') || r.code) throw new Error(r.err.slice(0, 1500)); return r.out }
-const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ') // 本機的 PostgreSQL 10：觸發器寫法不同；returns void 的 SQL 函式不能以 select 文字結尾
+const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ').replace(/ as materialized \(/g, ' as (') // 本機的 PostgreSQL 10：觸發器寫法不同；returns void 的 SQL 函式不能以 select 文字結尾
         .replace(/language sql volatile set search_path = '' as \$\$ (select set_config\('ol\.dia_ref'[^$]*?) \$\$/, (_, x) => `language plpgsql volatile set search_path = '' as $$ begin perform ${x.slice(7).replace(/;\s*$/, '')}; end $$`)
 let fails = 0, n = 0
 const ok = (c, m) => { n++; if (!c) { fails++; console.log('✗ ' + m) } else console.log('✓ ' + m) }

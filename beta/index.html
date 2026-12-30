@@ -4,7 +4,7 @@
 <base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>OLDLAND Survivors 奧蘭德：倖存者（v1.25.13 測試版）</title>
+<title>OLDLAND Survivors 奧蘭德：倖存者（v1.25.14 測試版）</title>
 <!-- 加到主畫面（PWA，2026-12-17）：圖示、名稱與獨立視窗的設定。只在從桌面圖示開啟時才有作用，瀏覽器裡遊玩不受影響 -->
 <link rel="manifest" href="beta/src/manifest.webmanifest">
 <!-- app-icons:start --><!-- 由 tools/gen-app-icons.py 產生，不要手改：分頁圖示、iPhone 主畫面圖示、iPhone 啟動畫面（每種螢幕直橫各一張，只有尺寸相符的那一張會被下載） -->
@@ -42,7 +42,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德 Beta">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="beta/src/style.css?v=382">
+<link rel="stylesheet" href="beta/src/style.css?v=383">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -204,11 +204,13 @@
         <div class="hero"><canvas id="eqHero" width="112" height="112"></canvas><div id="eqName"></div><div id="eqCls"></div></div>
         <div id="eqR" class="eqcol"></div>
       </div>
-      <div id="eqStats"></div>
+      <div id="eqMore"><button type="button" id="eqTitle" class="btn eqb hidden" title="稱號"></button></div>
+      <div id="eqStatBox"><button type="button" id="eqStatBtn" aria-expanded="false" aria-controls="eqStats"></button><div id="eqStats" class="hidden"></div></div>
       <div class="whint">點兩下已穿戴的裝備即可卸下</div>
     </div>
     <div id="bagWin" class="win hidden">
       <div class="wtitle"><span>道具背包</span><button class="wx" data-close="bag" title="關閉 (I)">✕</button></div>
+      <div id="bagTabs"></div>
       <div id="bagGrid"></div>
       <div class="wfoot"><span id="bagGold">◉ 0</span><span id="bagCount">0 / 30</span><button id="btnSort" class="btn">整理</button></div>
       <div id="bagBox" class="whint hidden"></div>
@@ -387,41 +389,41 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=382"></script>
-<script src="beta/src/atlas.js?v=382"></script>
-<script src="beta/src/config.js?v=382"></script>
-<script src="beta/src/launch.js?v=382"></script>
-<script src="beta/src/flow.js?v=382"></script>
-<script src="beta/src/account.js?v=382"></script>
-<script src="beta/src/names.js?v=382"></script>
-<script src="beta/src/net.js?v=382"></script>
-<script src="beta/src/loot.js?v=382"></script>
-<script src="beta/src/quest.js?v=382"></script>
-<script src="beta/src/raidsim.js?v=382"></script>
-<script src="beta/src/raid.js?v=382"></script>
-<script src="beta/src/wbdef.js?v=382"></script>
-<script src="beta/src/xmasdef.js?v=382"></script>
-<script src="beta/src/xmasboss.js?v=382"></script>
-<script src="beta/src/wb.js?v=382"></script>
-<script src="beta/src/wbchest.js?v=382"></script>
-<script src="beta/src/jobadv.js?v=382"></script>
-<script src="beta/src/voice.js?v=382"></script>
-<script src="beta/src/social.js?v=382"></script>
-<script src="beta/src/friend.js?v=382"></script>
-<script src="beta/src/hunt.js?v=382"></script>
-<script src="beta/src/huntlp.js?v=382"></script>
-<script src="beta/src/xmas.js?v=382"></script>
-<script src="beta/src/fin.js?v=382"></script>
-<script src="beta/src/pvpcore.js?v=382"></script>
-<script src="beta/src/pvp.js?v=382"></script>
-<script src="beta/src/revive.js?v=382"></script>
-<script src="beta/src/dyemap.js?v=382"></script>
-<script src="beta/src/dye.js?v=382"></script>
-<script src="beta/src/act.js?v=382"></script>
-<script src="beta/src/vwheel.js?v=382"></script>
-<script src="beta/src/trade.js?v=382"></script>
-<script src="beta/src/cbtrw.js?v=382"></script>
-<script src="beta/src/status.js?v=382"></script>
-<script src="beta/src/game.js?v=382"></script>
+<script src="beta/src/news.js?v=383"></script>
+<script src="beta/src/atlas.js?v=383"></script>
+<script src="beta/src/config.js?v=383"></script>
+<script src="beta/src/launch.js?v=383"></script>
+<script src="beta/src/flow.js?v=383"></script>
+<script src="beta/src/account.js?v=383"></script>
+<script src="beta/src/names.js?v=383"></script>
+<script src="beta/src/net.js?v=383"></script>
+<script src="beta/src/loot.js?v=383"></script>
+<script src="beta/src/quest.js?v=383"></script>
+<script src="beta/src/raidsim.js?v=383"></script>
+<script src="beta/src/raid.js?v=383"></script>
+<script src="beta/src/wbdef.js?v=383"></script>
+<script src="beta/src/xmasdef.js?v=383"></script>
+<script src="beta/src/xmasboss.js?v=383"></script>
+<script src="beta/src/wb.js?v=383"></script>
+<script src="beta/src/wbchest.js?v=383"></script>
+<script src="beta/src/jobadv.js?v=383"></script>
+<script src="beta/src/voice.js?v=383"></script>
+<script src="beta/src/social.js?v=383"></script>
+<script src="beta/src/friend.js?v=383"></script>
+<script src="beta/src/hunt.js?v=383"></script>
+<script src="beta/src/huntlp.js?v=383"></script>
+<script src="beta/src/xmas.js?v=383"></script>
+<script src="beta/src/fin.js?v=383"></script>
+<script src="beta/src/pvpcore.js?v=383"></script>
+<script src="beta/src/pvp.js?v=383"></script>
+<script src="beta/src/revive.js?v=383"></script>
+<script src="beta/src/dyemap.js?v=383"></script>
+<script src="beta/src/dye.js?v=383"></script>
+<script src="beta/src/act.js?v=383"></script>
+<script src="beta/src/vwheel.js?v=383"></script>
+<script src="beta/src/trade.js?v=383"></script>
+<script src="beta/src/cbtrw.js?v=383"></script>
+<script src="beta/src/status.js?v=383"></script>
+<script src="beta/src/game.js?v=383"></script>
 </body>
 </html>

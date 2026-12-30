@@ -20,6 +20,7 @@ x as (
     union all select 49, '新手禮包紅色藥水共 500 瓶', (select sum((g ->> 1)::integer) from jsonb_each(v -> 'st') s, jsonb_array_elements(s.value -> 'give') g where g ->> 0 = 'pot_r') = 500, (select sum((g ->> 1)::integer)::text from jsonb_each(v -> 'st') s, jsonb_array_elements(s.value -> 'give') g where g ->> 0 = 'pot_r'), '500' from c where k = 'nbpack'
     union all select 50, '已經重置（世代 2 以上）', public._epoch(false) >= 2, public._epoch(false)::text, '2'
     union all select 52, '封測紀錄已凍結（重置後不會被重算）', coalesce(v -> 'frz' ->> 'prod', '') <> '' and exists (select 1 from public.cbt_rec r where r.env = 'prod' and r.final), v -> 'frz' ->> 'prod', '凍結時間' from c where k = 'fin'
+    union all select 53, '封測限定寵物禮包：旺財、黑喵二選一，都是藍色、拾取範圍 +35％', public._cbt_pack_ks() = array['cp_dog', 'cp_cat'] and (select bool_and(v -> k.k ->> 'q' = '2' and v -> k.k ->> 'mag' = '35') from unnest(array['cp_dog', 'cp_cat', 'xp_snow']) k(k)), jsonb_build_object('cp_dog', v -> 'cp_dog', 'cp_cat', v -> 'cp_cat')::text, '2／35' from c where k = 'pets'
     union all select 51, '沒有被暫停的功能', coalesce(v -> 'prod' -> 'pause', '[]'::jsonb) = '[]'::jsonb, v -> 'prod' ->> 'pause', '[]' from c where k = 'ops'
 )
 select n, item, ok, now, want from x order by coalesce(ok, false), n;

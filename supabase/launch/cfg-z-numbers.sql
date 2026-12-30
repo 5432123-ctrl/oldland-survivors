@@ -11,6 +11,7 @@ x(n, item, now, want) as (
     union all select 10 + d.o, '地獄撿取金幣倍率・' || d.k || '（P0-02F）', v -> 'dg' -> d.k -> 'gr', d.g from l, (values (1, 'goblin', '[1,1,0.35]'::jsonb), (2, 'crypt', '[1,1,0.35]'), (3, 'castle', '[1,1,0.7]'), (4, 'forge', '[1,1,0.7]')) d(o, k, g)
     union all select 20 + d.o, '地獄終局 BOSS 機率表・' || d.k || '（P0-01）', coalesce(v -> 'dg' -> d.k -> 'pl', v -> 'pl') -> 2, d.g from l, (values (1, 'goblin', '[0,0,8,1.234,0.2,0]'::jsonb), (2, 'crypt', '[0,0,8,1.103,0.18,0]'), (3, 'castle', '[0,0,9,0.755,0.097,0]'), (4, 'forge', '[0,0,9,0.854,0.113,0]')) d(o, k, g)
     union all select 30, '藥水售價 20／50／150（P0-02）', v -> 'pot' -> 'buy', '{"pot_r":20,"pot_o":50,"pot_w":150}' from l
+    union all select 31, '背包擴充：1,000 鑽石一次加 12 格，基本 48 格、最多 144 格', jsonb_build_array(v -> 'bag', v -> 'bagx'), '[48,{"add":12,"dia":1000,"max":144}]' from l
     union all select 40, '活躍任務：25／50／75／100 點 → 200／400／600／800 鑽（P0-11）', v -> 'tiers', '[[25,200],[50,400],[75,600],[100,800]]' from a
     union all select 41, '活躍任務：開放的任務合計 135 點（P0-11）', (select jsonb_object_agg(t.x ->> 'k', t.x -> 'cap') from jsonb_array_elements(v -> 'tasks') t(x) where (t.x ->> 'on')::boolean), '{"sign":35,"raid4":25,"sortie":30,"clear":20,"week":25}' from a
     union all select 42, '有效參與：180 秒、擊倒精英 1、操作三成（P0-11L）', v -> 'eff', '{"a":0.3,"t":180,"el":1}' from a
@@ -35,5 +36,5 @@ select n, item, now is not distinct from want as ok, now, want, case
         when n in (2, 3, 4) then '維持現況' when n = 1 then '裁定原文的倍率 × 維持現況的原價' when n in (21, 22) then '工程（依裁定的每場目標量推算）'
         when n in (23, 24) then '裁定原文 P0-01K（一般 BOSS 與終局 BOSS 等比例調降；機率依裁定的每場目標量推算）' when n = 70 then '紅色藥水＝裁定原文；其他獎勵＝維持現況' when n = 81 then '工程暫定'
         when n = 53 then '裁定原文（範圍是第一至第四章全部裝備）；沒有排除清單＝工程作法' when n = 99 then '檢查用' else '裁定原文' end as src
-    from (select * from x union all select 99, '核對項目數完整（少了就是有設定不存在）', to_jsonb((select count(*) from x)), '30') z order by now is not distinct from want, n;
+    from (select * from x union all select 99, '核對項目數完整（少了就是有設定不存在）', to_jsonb((select count(*) from x)), '31') z order by now is not distinct from want, n;
 commit;
