@@ -3794,6 +3794,7 @@ function beamPreview() {
 let HUNT = null // 自動狩獵（src/hunt.js）：這支的最後面才建立（它需要的函式都定義好之後）
 let HUNTLP = null // 自動狩獵低耗能模式與背景續打（src/huntlp.js）
 let PVP = null // 競技場與稱號收藏（src/pvp.js）：同樣在這支的最後面才建立；沒載到＝村莊沒有競技場管理員
+let NYE = null // 跨年活動「奧蘭德・新年的第一道光」（src/nye.js，2026-12-31，一次性）：倒數、公告、中央村的煙火與夜色；活動以外的時間所有掛鉤都不動作
 let FIN = null // 封測收尾「奧蘭德・冒險的起點」（src/fin.js，2026-12-26 Beta）：冒險紀念碑與個人封測冒險紀錄；沒開放時所有掛鉤都不動作
 let ACT = null, VWH = null // 每週活躍度（src/act.js）、村莊小瑪莉（src/vwheel.js）：伺服器沒開放時所有掛鉤都不動作
 let CBTRW = null // 封測獎勵的領取畫面（src/cbtrw.js）：沒開放、沒有資格時不顯示任何東西
@@ -16783,9 +16784,10 @@ function dnUpdate() {
     DN.n = a[1] + (b[1] - a[1]) * f
     for (let c = 0; c < 3; c++) DN.mul[c] = Math.round(a[c + 2] + (b[c + 2] - a[c + 2]) * f)
     DN.day = 1 - Math.min(1, DN.n / 0.45) // 白天感（蝴蝶、雲影、鳥影跟著它淡出）
+    if (NYE) NYE.dn(DN) // 跨年活動：23:55～00:05 固定在晴朗的深夜（活動以外不動作）
 }
 // 每盞燈／每扇窗各自的點燈時間：天色暗到 th 才慢慢亮起（像有人一盞一盞點燈），天亮時反過來
-const dnLit = (th) => Math.min(1, Math.max(0, (DN.n - th) / 0.14))
+const dnLit = (th) => Math.min(1, Math.max(0, (DN.n - th) / 0.14)) * (NYE ? NYE.lit() : 1) // 跨年煙火期間全村熄燈
 // 雲影樣板：程式產生，兩種形狀（左右各 128×96），只在第一次用到時建立一次
 function dnCloudTex() {
     const c = document.createElement('canvas'); c.width = 256; c.height = 96
@@ -16889,18 +16891,19 @@ function dnNight(L, Tp, vw, vh, list, st) {
     const nc = dnClouds(g, L, Tp, vw, vh, T)
     if (dark) {
     g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1
-    const lv = Math.min(1, n * 1.4), lampC = '210,150,72', winC = '170,118,60', softC = '96,92,80'
+    const lit = NYE ? NYE.lit() : 1, lv = Math.min(1, n * 1.4) * (0.5 + 0.5 * lit), lampC = '210,150,72', winC = '170,118,60', softC = '96,92,80'
     for (const o of list) {
         if (o.k === 3) {
             const t = o.t
             if (t.lamp !== undefined) { const l = dnLit(0.3 + hash(o.li, 1, 77) * 0.22); if (l > 0) { const fl = 0.95 + Math.sin(st * 9.3 + o.li * 2.1) * 0.05; const cx = o.x + t.fx * 0.6, cy = o.y - 10; dnLight(g, cx, cy, 210 * fl, lampC, 0.5 * l); dnLight(g, cx, cy, 120 * fl, lampC, 0.6 * l); dnLight(g, cx, cy, 55, lampC, 0.55 * l); dnLight(g, o.x + t.fx, o.y + t.fy, 50, lampC, 0.8 * l) } } // 光圈照得遠、越靠近燈越亮（三層疊加）
             else if (DN.win[o.img]) { const W0 = DN.win[o.img], ox = o.x - t.ax, oy = o.y - t.ay; for (let j = 0; j < W0.length; j += 2) dnLight(g, ox + W0[j][0], oy + W0[j][1] + 14, 46, winC, 0.55 * dnLit(0.3)) }
             else if (o.img === 'shrine') { const l = dnLit(0.22); if (l > 0) { dnLight(g, o.x, o.y - 20, 150, '60,104,150', 0.5 * l); for (const f of SHRINE.fire) dnLight(g, o.x + f[0], o.y + f[1] + 10, 64, '70,176,184', 0.55 * l) } } // 冥火：冷色、範圍只在祭壇附近
-            else if (o.img === 'fountain') dnLight(g, o.x, o.y - 40, 120, softC, 0.35 * lv) // 噴水池的水面反光，讓廣場中心不會太暗
-            else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70 * MIRROR_S, 90 * MIRROR_S, '120,130,190', 0.6 * lv)
+            else if (o.img === 'fountain') dnLight(g, o.x, o.y - 40, 120, softC, 0.35 * lv * lit) // 噴水池的水面反光，讓廣場中心不會太暗
+            else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70 * MIRROR_S, 90 * MIRROR_S, '120,130,190', 0.6 * lv * lit)
         } else if (o.k !== 8) dnLight(g, o.x, o.y - 26, o.k === 0 ? 90 : 70, softC, (o.k === 0 ? 0.85 : 0.6) * lv) // 人物附近保持看得清楚
     }
-    const gate = POI[0]; dnLight(g, gate.x, gate.y - 12, 120, '200,120,60', 0.8 * lv) // 出征拱門的傳送光
+    const gate = POI[0]; dnLight(g, gate.x, gate.y - 12, 120, '200,120,60', 0.8 * lv * lit) // 出征拱門的傳送光
+    if (NYE) NYE.light(g, dnLight) // 跨年煙火照亮地面、建築與人物
     }
     // 2) 蓋上畫面
     if (dark || nc) {
@@ -17036,7 +17039,7 @@ function renderTown() {
             ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1
             if (o.img === 'mirror') mirrorGlow(o)
             else if (o.img === 'shrine') SHRINE.o = o
-            else if (o.img === 'fountain') fountainFx(o)
+            else if (o.img === 'fountain') { fountainFx(o); if (NYE) NYE.pond(o) } // 跨年煙火在水面的倒影
             else if (SCN.on && SCN.smoke[o.img]) scnSmoke(SCN.smoke[o.img], o.x - t.ax, o.y - t.ay, st)
         } else if (o.k === 5) {
             const im = IMG[o.img]
@@ -17064,6 +17067,7 @@ function renderTown() {
     if (DN.on) dnUpdate()
     if (SCN.on && DN.day > 0 && !XR) scnFlies(L, Tp, vw, vh, st) // 雪地裡沒有蝴蝶
     if (DN.on) dnNight(L, Tp, vw, vh, drawList, st)
+    if (NYE) NYE.townDraw(L, Tp, vw, vh) // 跨年煙火：畫在所有人物與建築之上（只有活動的那兩分鐘）
     if (XMAS) XMAS.townFx(L, Tp, vw, vh, performance.now() / 1000) // 聖誕樹的燈串與星光、長大的演出、飄雪
     if (VWH) VWH.townFx(performance.now() / 1000) // 轉輪亭的燈籠與屋頂寶石
     if (FIN) FIN.townFx(performance.now() / 1000) // 紀念碑銘文的微光
@@ -22743,6 +22747,7 @@ async function rsPoll() {
     catch (e) { if (noFn(e)) { RS.off = true; RS.next = null } else RS.fails++ } // 伺服器還沒有這個功能（資料庫尚未更新）：先不啟用，之後再問
     RS.busy = false
     if (r && window.OL_LAUNCH) OL_LAUNCH.sync(RS.skew)
+    if (r && NYE) NYE.sync(RS.skew) // 跨年活動用同一個伺服器時間（不另外發請求）
     if (RS.firing) return
     if (r && typeof r.gen === 'number') { RS.off = false; rsApply(r) } else rsTick()
     if (!RS.firing) RS.timer = setTimeout(() => { RS.off = false; rsPoll() }, RS.off ? 600000 : RS.again ? 300 : RS.fails ? Math.min(60000, 5000 * RS.fails) : rsLeft() < 330 || OPS.mode === 'emergency' ? 15000 : r && r.soon ? Math.max(3000, Math.min(45000, r.soon - Date.now() - RS.skew + 300 + Math.random() * 1500)) : 45000) // soon：伺服器公布下一個倒數的時間，到點就問（錯開 1.5 秒）
@@ -23546,7 +23551,7 @@ if (window.OL_ST) try {
 } catch (e) { console.warn('status', e); STAT = null }
 // 聖誕節活動（src/xmas.js，排在這支前面載入）：村莊聖誕化、聖誕樹、聖誕老人、寵物、戰鬥中的聖誕裝飾演出。沒載到這支＝所有掛鉤都不動作（原本的村莊）
 if (window.OL_XMAS) try {
-    XMAS = window.OL_XMAS({ ctx, RARITY, ITEMS, CLASSES, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
+    XMAS = window.OL_XMAS({ clearSky: () => !!NYE && NYE.clear(), ctx, RARITY, ITEMS, CLASSES, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
         gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
         tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), others: NET.others, hid: () => gmGhost(), q: () => setOf().q, watch: () => WATCH.name || '', // 別人的寵物（T-PETSHOW）
         imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
@@ -23576,6 +23581,19 @@ if (window.OL_FIN) try {
     FIN.poi(POI.find((q) => q.id === 'stele'))
     window.__game.FIN = FIN
 } catch (e) { console.warn('fin', e); FIN = null }
+// 跨年活動「奧蘭德・新年的第一道光」（src/nye.js，一次性）：沒載到這支＝所有掛鉤都不動作。公告走和全服廣播同一條顯示路徑（聊天室的系統頻道＋畫面上方的廣播列），但不經過網路
+if (window.OL_NYE) try {
+    NYE = window.OL_NYE({ ctx, FONT, beta: BETA, tone, noFn,
+        scnGlow: (x, y, r, c, a) => scnGlow(x, y, r, r, c, a),
+        say: (t) => { const parts = ['🎆', 'awk3', t], d = document.createElement('div'); d.className = 'bc ' + parts[1]; d.appendChild(document.createTextNode('🎆 ')); bcNodes(parts, d); chAdd({ ch: 'sys', cls: '', node: d, fade: 20000 })
+            if (!(state === 'town' || state === 'watch' || state === 'over' || BATTLE_ST[state])) return
+            if (WB.q.length >= 6) WB.q.shift(); WB.q.push(parts); if (!WB.on) bcNext() },
+        audio: () => ({ ac, master }), vol: () => sfxVol(), quiet: () => LOWP.q, lvl: () => QL.lvl, lite: () => QL.lite, touch: () => hasTouch, battle: () => !!BATTLE_ST[state],
+        rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
+        get state() { return state } })
+    if (NYE.dead) NYE = null
+    else { NYE.sync(RS.skew); window.__game.NYE = NYE }
+} catch (e) { console.warn('nye', e); NYE = null }
 // 每週活躍度（src/act.js）與村莊小瑪莉（src/vwheel.js）：同一組存檔與連線的接點
 {
     const E = { ACCT, ITEMS, aurl, tone, gearToast, hideTip, joyStop, esc: fgEsc, noFn, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, mailPoll, useSave: (d) => useSave(saveKey, d),

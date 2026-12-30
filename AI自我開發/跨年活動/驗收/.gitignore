@@ -1,0 +1,3 @@
+# 錄影檔很大，不放進公開倉庫；用 tools/nye-record.mjs 可以重新產生
+*.mp4
+*.audio.json
