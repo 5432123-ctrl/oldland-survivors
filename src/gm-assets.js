@@ -25,7 +25,7 @@ const errMsg = (e) => (noFn(e) ? '伺服器還沒有這項功能（資料庫尚�
 
 function render(body, tab, X) {
     const { add, stop, rpc, note } = X, S = X.st
-    const iname = (k) => (X.items[k] ? X.items[k].name : k === 'gold' ? '金幣' : k === 'dia' ? '鑽石' : k)
+    const iname = (k) => (X.items[k] ? X.items[k].name : k === 'gold' ? '金幣' : k === 'dia' ? '鑽石' : k === 'bagx' ? '背包擴充' : k)
     const icol = (k, q) => { const qq = q == null ? X.items[k] && X.items[k].q : q; return (X.rarity[qq || 0] || X.rarity[0])[1] }
     const dgName = (s) => { const [id, d] = String(s).split('@'), g = X.dungeons.find((x) => x.id === id); return g ? g.name + '・' + (g.diffs[+d] || d) : s }
     const role = (r) => X.roles[r] || r

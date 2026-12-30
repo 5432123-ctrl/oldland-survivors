@@ -401,7 +401,10 @@ const CFG = {
             kensei: { base: 'swordsman', max: 70, mul: 5 }, asura: { base: 'swordsman', max: 70, mul: 5 } }, // 武士二轉（Beta）
         advTest: false
     },
-    bag: 48, box: 60, // 背包格數、暫存箱上限
+    bag: 48, box: 60, // 背包格數（基本）、暫存箱上限
+    // 背包擴充（2026-12-30 創辦人裁定）：莉娜的鑽石商品，每次 dia 鑽石、永久增加 add 格，全部加起來最多 max 格（3 頁 × 48）。
+    //   次數記在存檔的 bagx，只有伺服器 shop_buy('bagx') 能增加；伺服器用 _bagn(設定, 存檔) 算這個角色有幾格，用戶端用 game.js 的 bagN()。
+    bagx: { dia: 1000, add: 12, max: 144 },
     // ───── 城鎮的倉庫與裝備商店（v1.0.3）。帳號玩家由伺服器處理（wh_move／shop_buy／shop_sell），訪客在本機照同一份規則。
     //   town.on  開放對象：'tester' = 只有測試玩家／GM，'all' = 所有玩家（公開時改這裡並重跑 gen-loot-sql.mjs、執行 loot.sql）
     //   wh       倉庫格數（同一個帳號的所有職業共用；可堆疊的道具每格一疊）
