@@ -42,7 +42,7 @@
 <meta name="apple-mobile-web-app-title" content="奧蘭德 Beta">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.OL_BIP = e }) // 先收下瀏覽器的安裝提示（不讓它在第一次進來就自己跳出）；什麼時候問由 game.js 決定</script>
-<link rel="stylesheet" href="beta/src/style.css?v=389">
+<link rel="stylesheet" href="beta/src/style.css?v=391">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -130,10 +130,12 @@
   </div>
 </div>
 
-<!-- 登入大廳（新版標題畫面）：影片背景，介面放在影片裡的兩個金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
+<!-- 登入大廳（新版標題畫面）：影片背景（2026-12-31 起和官網首頁同一支循環影片），LOGO 與右側兩個金框是疊在影片上的獨立圖層，介面放在金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
 <div id="login" class="screen hidden">
   <div class="lstage">
-    <video id="loginVid" muted loop playsinline preload="none" poster="assets/v2/ui/login-bg.e26c6ad1.jpg" disablepictureinpicture></video>
+    <video id="loginVid" muted loop playsinline preload="none" poster="assets/v2/ui/login-bg.2526ebbf.jpg" disablepictureinpicture></video>
+    <img class="lgFrame" src="assets/v2/ui/login-frame.7a2c0d39.webp" width="582" height="816" alt="">
+    <img class="lgLogo" src="assets/v2/ui/login-logo.c2585498.webp" width="520" height="220" alt="OLDLAND 奧蘭德：倖存者">
     <button id="lgLaunch" class="hidden" type="button" title="查看開服公告"><small>預計正式開服</small><b>2026/12/31（四）中午 12:00</b><span id="lgLaunchT"></span></button>
     <div class="lpanel lp1"><div id="lgMain"></div></div>
     <div class="lpanel lp2">
@@ -389,42 +391,42 @@
   </div>
 </div>
 
-<script src="beta/src/news.js?v=389"></script>
-<script src="beta/src/atlas.js?v=389"></script>
-<script src="beta/src/config.js?v=389"></script>
-<script src="beta/src/launch.js?v=389"></script>
-<script src="beta/src/flow.js?v=389"></script>
-<script src="beta/src/account.js?v=389"></script>
-<script src="beta/src/names.js?v=389"></script>
-<script src="beta/src/net.js?v=389"></script>
-<script src="beta/src/loot.js?v=389"></script>
-<script src="beta/src/quest.js?v=389"></script>
-<script src="beta/src/raidsim.js?v=389"></script>
-<script src="beta/src/raid.js?v=389"></script>
-<script src="beta/src/wbdef.js?v=389"></script>
-<script src="beta/src/xmasdef.js?v=389"></script>
-<script src="beta/src/xmasboss.js?v=389"></script>
-<script src="beta/src/wb.js?v=389"></script>
-<script src="beta/src/wbchest.js?v=389"></script>
-<script src="beta/src/jobadv.js?v=389"></script>
-<script src="beta/src/voice.js?v=389"></script>
-<script src="beta/src/social.js?v=389"></script>
-<script src="beta/src/friend.js?v=389"></script>
-<script src="beta/src/hunt.js?v=389"></script>
-<script src="beta/src/huntlp.js?v=389"></script>
-<script src="beta/src/xmas.js?v=389"></script>
-<script src="beta/src/fin.js?v=389"></script>
-<script src="beta/src/nye.js?v=389"></script>
-<script src="beta/src/pvpcore.js?v=389"></script>
-<script src="beta/src/pvp.js?v=389"></script>
-<script src="beta/src/revive.js?v=389"></script>
-<script src="beta/src/dyemap.js?v=389"></script>
-<script src="beta/src/dye.js?v=389"></script>
-<script src="beta/src/act.js?v=389"></script>
-<script src="beta/src/vwheel.js?v=389"></script>
-<script src="beta/src/trade.js?v=389"></script>
-<script src="beta/src/cbtrw.js?v=389"></script>
-<script src="beta/src/status.js?v=389"></script>
-<script src="beta/src/game.js?v=389"></script>
+<script src="beta/src/news.js?v=391"></script>
+<script src="beta/src/atlas.js?v=391"></script>
+<script src="beta/src/config.js?v=391"></script>
+<script src="beta/src/launch.js?v=391"></script>
+<script src="beta/src/flow.js?v=391"></script>
+<script src="beta/src/account.js?v=391"></script>
+<script src="beta/src/names.js?v=391"></script>
+<script src="beta/src/net.js?v=391"></script>
+<script src="beta/src/loot.js?v=391"></script>
+<script src="beta/src/quest.js?v=391"></script>
+<script src="beta/src/raidsim.js?v=391"></script>
+<script src="beta/src/raid.js?v=391"></script>
+<script src="beta/src/wbdef.js?v=391"></script>
+<script src="beta/src/xmasdef.js?v=391"></script>
+<script src="beta/src/xmasboss.js?v=391"></script>
+<script src="beta/src/wb.js?v=391"></script>
+<script src="beta/src/wbchest.js?v=391"></script>
+<script src="beta/src/jobadv.js?v=391"></script>
+<script src="beta/src/voice.js?v=391"></script>
+<script src="beta/src/social.js?v=391"></script>
+<script src="beta/src/friend.js?v=391"></script>
+<script src="beta/src/hunt.js?v=391"></script>
+<script src="beta/src/huntlp.js?v=391"></script>
+<script src="beta/src/xmas.js?v=391"></script>
+<script src="beta/src/fin.js?v=391"></script>
+<script src="beta/src/nye.js?v=391"></script>
+<script src="beta/src/pvpcore.js?v=391"></script>
+<script src="beta/src/pvp.js?v=391"></script>
+<script src="beta/src/revive.js?v=391"></script>
+<script src="beta/src/dyemap.js?v=391"></script>
+<script src="beta/src/dye.js?v=391"></script>
+<script src="beta/src/act.js?v=391"></script>
+<script src="beta/src/vwheel.js?v=391"></script>
+<script src="beta/src/trade.js?v=391"></script>
+<script src="beta/src/cbtrw.js?v=391"></script>
+<script src="beta/src/status.js?v=391"></script>
+<script src="beta/src/game.js?v=391"></script>
 </body>
 </html>
