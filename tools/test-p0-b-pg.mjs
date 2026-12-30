@@ -33,7 +33,7 @@ create table auth.users (id uuid primary key default gen_random_uuid(), email te
 create table auth.refresh_tokens (id bigint generated always as identity primary key, session_id uuid, created_at timestamptz not null default now());
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.sub', true), '')::uuid $$;
 grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;`)
-    await q(rd('schema.sql').replace(/execute function /g, 'execute procedure ').replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`)); await q(rd('loot.sql')); await q(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`)
+    await q(rd('schema.sql').replace(/execute function /g, 'execute procedure ').replace(/ as materialized \(/g, ' as (').replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`)); await q(rd('loot.sql')); await q(`update public.game_config set v = '"all"'::jsonb where k = 'loot_strict'`)
     const bagOf = (l) => { const b = Array(C.bag).fill(null); l.forEach((o, i) => { b[i] = o }); return b }
     let sq = 0
     const mk = async (o = {}) => {

@@ -32,7 +32,7 @@ const run = (sql) => new Promise((res) => {
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR')) throw new Error(r.err.split('\n').filter((l) => /ERROR|LINE|\^|CONTEXT/.test(l)).join('\n').slice(0, 1500)); return r.out.trim() }
 const qj = async (sql) => JSON.parse((await q(`select coalesce(json_agg(t), '[]')::text from (${sql}) t`)) || '[]')
 // PostgreSQL 10 的觸發器語法是 execute procedure（Supabase 的 15+ 兩種都接受）
-const S = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/execute function public\.(\w+)\(\)/g, 'execute procedure public.$1()')
+const S = fs.readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/execute function public\.(\w+)\(\)/g, 'execute procedure public.$1()').replace(/ as materialized \(/g, ' as (')
     .replace(/language sql volatile set search_path = '' as \$\$ select set_config\((.*)\) \$\$;/g, (m, a) => `language plpgsql volatile set search_path = '' as $$ begin perform set_config(${a}); end $$;`) // PostgreSQL 10：回傳 void 的 SQL 函式不能以 select 結尾
 const L = fs.readFileSync(new URL('../supabase/loot.sql', import.meta.url), 'utf8')
 await q(`create extension if not exists pgcrypto;

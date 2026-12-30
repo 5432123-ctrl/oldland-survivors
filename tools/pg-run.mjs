@@ -16,7 +16,7 @@ const run = (sql) => new Promise((res) => {
 const q = async (sql) => { const r = await run(sql); if (r.err.includes('ERROR')) throw new Error(r.err.split('\n').filter((l) => /ERROR|LINE|\^|CONTEXT/.test(l)).join('\n').slice(0, 1500)); return r.out.trim() }
 let code = 1
 try {
-    const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ') // 本機的 PostgreSQL 10：觸發器寫法不同；returns void 的 SQL 函式不能以 select 文字結尾
+    const fix10 = (s) => s.replace(/execute function /g, 'execute procedure ').replace(/ as materialized \(/g, ' as (') // 本機的 PostgreSQL 10：觸發器寫法不同；returns void 的 SQL 函式不能以 select 文字結尾
         .replace(/language sql volatile set search_path = '' as \$\$ (select set_config\('ol\.dia_ref'[^$]*?) \$\$/, (_, x) => `language plpgsql volatile set search_path = '' as $$ begin perform ${x.slice(7).replace(/;\s*$/, '')}; end $$`), read = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8')
     await q(`create schema ext; create extension if not exists pgcrypto schema ext;
 create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select ext.digest($1, 'sha256') $$; create function pg_catalog.gen_random_uuid() returns uuid language sql volatile as $$ select ext.gen_random_uuid() $$;

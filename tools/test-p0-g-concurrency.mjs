@@ -26,7 +26,7 @@ const rpc = async (uid, fn, args = {}, hold = 0) => {
 let fails = 0, n = 0; const ok = (c, m, x) => { n++; if (!c) fails++; console.log(`${c ? '✓' : '✗'} ${m}`, x === undefined ? '' : JSON.stringify(x).slice(0, 600)) }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), times = (k, f) => Promise.all(Array.from({ length: k }, (_, i) => f(i)))
 try {
-    const sql = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/execute function /g, 'execute procedure ').replace(/normalize\((.*), NFKC\)/g, '($1)')
+    const sql = (f) => fs.readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/execute function /g, 'execute procedure ').replace(/ as materialized \(/g, ' as (').replace(/normalize\((.*), NFKC\)/g, '($1)')
         .replace(/language sql volatile set search_path = '' as \$\$ (select set_config\('ol\.dia_ref'[^$]*?);? \$\$;/, (_, b) => `language plpgsql volatile set search_path = '' as $$ begin perform ${b.slice(7)}; end $$;`) // PostgreSQL 10 的 SQL 函式不能宣告 void 又回傳值（正式環境的版本可以）
     await q(`create schema ext; create extension if not exists pgcrypto schema ext;
 create function pg_catalog.sha256(bytea) returns bytea language sql immutable as $$ select ext.digest($1, 'sha256') $$;
