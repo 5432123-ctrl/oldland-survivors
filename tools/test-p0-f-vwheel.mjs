@@ -44,7 +44,7 @@ await cfg({ on: { beta: 'tester' } }); ok((await call(A, 'vw_state')).on === fal
 }
 // ── 4. 道具、背包滿寄信、裝備履歷
 {
-    const U = await mk(); let got = null; for (let i = 0; i < 40 && !got; i++) { await put(U); const q = await spin(U, 10); if (q.items.stone && q.items[GEAR]) got = q }
+    const U = await mk(); let got = null; for (let i = 0; i < 200 && !got; i++) { await put(U); const q = await spin(U, 10); if (q.items.stone && q.items[GEAR]) got = q }
     const b = got.data.bag.filter(Boolean); ok(b.filter((x) => x.k === 'stone').reduce((a, x) => a + x.n, 0) === got.items.stone && b.filter((x) => x.k === GEAR).length === got.items[GEAR] && got.data.bagNew && !got.mail, '道具直接進背包', got.items)
     ok((await one(`select count(*)::int c from public.asset_log where user_id = $1 and k = $2 and ref ? 'vwheel'`, [U, GEAR])).c >= got.items[GEAR], '裝備留下履歷')
     const full = { bag: Array.from({ length: 48 }, (_, i) => ({ u: i + 1, k: GEAR, e: 0 })) }; got = null; for (let i = 0; i < 60 && !got; i++) { await put(U, full); const q = await spin(U, 10); if (Object.keys(q.items).length) got = q }

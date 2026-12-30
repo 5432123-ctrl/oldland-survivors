@@ -203,7 +203,7 @@ await seatCfg({ on: { prod: 'off', beta: 'all' } })
 // ── 9. 涵蓋檢查：所有對玩家開放、會寫入資料的函式（包括透過內部函式寫入的），不是一開始就檢查操作權，就是在明列的例外（每一個都要有理由）
 {
     const FREE = {
-        account_bootstrap: '登入：取得角色與存檔，還沒有操作階段', account_ref: '登入：帳號編號', seat_claim: '操作權本身', seat_state: '操作權本身',
+        account_bootstrap: '登入：取得角色與存檔，還沒有操作階段', account_ref: '登入：帳號編號', terms_accept: '登入：同意條款在取得操作權之前，只新增自己的同意紀錄，不碰存檔與資產', seat_claim: '操作權本身', seat_state: '操作權本身',
         handoff_new: '訪客換瀏覽器接續：帳號層級，換手時本來就不是原本的操作階段', handoff_state: '同上', handoff_claim: '同上', handoff_ack: '同上', handoff_cancel: '同上',
         bug_submit: '回報問題：不改變遊戲狀態', bug_mine: '同上（已讀）', bug_shot: '同上（截圖）', bug_unseen: '唯讀', chat_report: '檢舉：不改變遊戲狀態', voice_report: '檢舉：不改變遊戲狀態',
         name_problem: '唯讀', name_problem_for: '唯讀', mail_list: '唯讀查詢（只清掉過期信件）', mail_count: '唯讀查詢', title_list: '唯讀查詢（只順手拿掉到期的佩戴）',
