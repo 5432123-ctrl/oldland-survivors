@@ -219,7 +219,7 @@ begin
             insert into public.saves (user_id, data, rev) values (uid, d, 1);
             return jsonb_build_object('ok', true, 'rev', 1, 'fresh', true, 'data', d);
         end if;
-        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d - 'dia' - 'wh' - 'mb', '{}'::jsonb), 1); -- 鑽石只能由伺服器發放；倉庫只能由 wh_move 存取
+        insert into public.saves (user_id, data, rev) values (uid, public._enh_clamp(d - 'dia' - 'wh' - 'mb' - 'bagx', '{}'::jsonb), 1); -- 鑽石只能由伺服器發放；背包擴充只能買；倉庫只能由 wh_move 存取
         return jsonb_build_object('ok', true, 'rev', 1);
     end if;
     if force and is_strict then force := false; end if; -- 嚴格模式不能「用這台裝置的進度覆蓋雲端」（會略過檢查）；照一般存檔處理（版本不符就回傳雲端的進度）
@@ -236,6 +236,7 @@ begin
         coalesce((select max(public._ju(t.x)) from public._inv_all(s.data) t(x)), 0))));
     -- 倉庫（v1.0.3）只能由 wh_move 存取：存檔上的倉庫一律以雲端為準（不分嚴格模式，覆蓋雲端時也一樣），用戶端送來的內容不採用
     d := case when s.data ? 'wh' then jsonb_set(d, '{wh}', s.data -> 'wh') else d - 'wh' end;
+    d := public._bag_back(d, s.data, public._bagn(public._cfg(), s.data)); -- 背包擴充：還沒更新的頁面只認得 48 格，後面的道具照原本的格子放回去
     keep_on := is_strict and not force and public._keep_on(p.role);
     if keep_on then
         -- P0-14（正式開服）：帳號的全部可計數資產（金幣、鑽石、裝備、所有道具）一律以鎖住的雲端存檔為準，不會變多也不會變少；
@@ -250,6 +251,7 @@ begin
         if kfix then perform public._gear_anom(uid, s.rev, p_rev, kg, p_data, 'fixed'); end if;
     else -- 守恆開關關閉、非嚴格模式、覆蓋雲端：原本的規則
     d := case when s.data ? 'mb' then d || jsonb_build_object('mb', s.data -> 'mb') else d - 'mb' end; -- P0-12H：綁定數只能由伺服器改
+    if (d -> 'bagx') is distinct from (s.data -> 'bagx') then eqfix := true; d := case when s.data ? 'bagx' then d || jsonb_build_object('bagx', s.data -> 'bagx') else d - 'bagx' end; end if; -- 背包擴充次數只能由 shop_buy 增加
     -- 鑽石只能由伺服器發放（郵件附件）：存檔上的鑽石不能比雲端多（不分嚴格模式，覆蓋雲端時也一樣）
     if coalesce(case when jsonb_typeof(d -> 'dia') = 'number' then (d ->> 'dia')::numeric end, -1) not between 0 and
        coalesce(case when jsonb_typeof(s.data -> 'dia') = 'number' then (s.data ->> 'dia')::numeric end, 0) then
@@ -909,6 +911,44 @@ begin
     return d;
 end $$;
 
+-- 背包擴充（2026-12-30 創辦人裁定）：存檔欄位 bagx＝這個角色擴充過幾次，只有 shop_buy('bagx') 能增加；save_put 一律用雲端的值（用戶端改大、改小都沒有作用）。
+--   容量＝基本格數 bag ＋ 每次 bagx.add 格 × 次數，不超過 bagx.max（設定在 src/loot.js 的 CFG.bagx；設定還沒有這一段的資料庫用 12／144，已經買過的格數不會不見）。
+--   凡是要用到「背包有幾格」的函式都呼叫 _bagn(設定, 存檔)，不要自己讀設定的 bag。p_cfg 帶 bagn 時就用那個格數（_asset_keep、試放用）。
+create or replace function public._bagx(p_d jsonb) returns integer
+language sql immutable set search_path = '' as $$
+    select case when jsonb_typeof(p_d -> 'bagx') = 'number' then least(greatest(floor((p_d ->> 'bagx')::numeric), 0), 100)::integer else 0 end
+$$;
+create or replace function public._bagn(p_cfg jsonb, p_d jsonb) returns integer
+language sql immutable set search_path = '' as $$
+    select coalesce((p_cfg ->> 'bagn')::integer, greatest(coalesce((p_cfg ->> 'bag')::integer, 48),
+        least(coalesce((p_cfg -> 'bagx' ->> 'max')::integer, 144), coalesce((p_cfg ->> 'bag')::integer, 48) + coalesce((p_cfg -> 'bagx' ->> 'add')::integer, 12) * public._bagx(p_d))))
+$$;
+-- 舊版頁面（背包固定當 48 格）把第 49 格以後的道具搬進暫存箱再存檔。送來的背包陣列比這個角色的格數短＝這種頁面：
+--   雲端原本在後面那幾格、現在躺在暫存箱的道具，照原本的格子放回去。只搬位置，數量照送來的（總數由 save_put 後面的規則核對）
+create or replace function public._bag_back(p_new jsonb, p_old jsonb, p_n integer) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+    bag jsonb := p_new -> 'bag';
+    box jsonb := p_new -> 'box';
+    m   integer;
+    v   jsonb;
+    j   integer;
+begin
+    if jsonb_typeof(bag) is distinct from 'array' or jsonb_typeof(box) is distinct from 'array' or jsonb_typeof(p_old -> 'bag') is distinct from 'array' then return p_new; end if;
+    m := least(p_n, jsonb_array_length(p_old -> 'bag'));
+    if jsonb_array_length(bag) >= m then return p_new; end if;
+    for i in jsonb_array_length(bag) .. m - 1 loop
+        v := p_old -> 'bag' -> i; j := null;
+        if jsonb_typeof(v) = 'object' then
+            select (t.i - 1)::integer into j from jsonb_array_elements(box) with ordinality t(x, i)
+                where jsonb_typeof(t.x) = 'object' and t.x -> 'u' = v -> 'u' and t.x -> 'k' = v -> 'k' order by t.i limit 1;
+        end if;
+        if j is null then bag := bag || 'null'::jsonb; else bag := bag || jsonb_build_array(box -> j); box := box - j; end if;
+    end loop;
+    return p_new || jsonb_build_object('bag', bag, 'box', box);
+end $$;
+revoke execute on function public._bagx(jsonb), public._bagn(jsonb, jsonb), public._bag_back(jsonb, jsonb, integer) from public, anon, authenticated;
+
 -- v1.1.1 裝備合法性：身上穿著目前職業（存檔的 cls，沒有 = 騎士）穿不上的裝備時，收回背包第一個空格；背包滿了放暫存箱；
 -- 暫存箱也滿了才留在身上（用戶端不計能力）。只搬位置、不增減道具（_inv 的總數不變）。回傳 { d, n: 搬了幾件 }
 create or replace function public._eq_fix(p_d jsonb, p_cfg jsonb) returns jsonb
@@ -918,7 +958,7 @@ declare
     cls   text := coalesce(nullif(p_d ->> 'cls', ''), 'knight');
     bag   jsonb;
     box   jsonb;
-    bag_n integer := coalesce((p_cfg ->> 'bag')::integer, 48);
+    bag_n integer := public._bagn(p_cfg, p_d);
     box_n integer := coalesce((p_cfg ->> 'box')::integer, 60);
     key   text;
     v     jsonb;
@@ -982,7 +1022,7 @@ declare
     d     jsonb := p_d;
     n     integer := greatest(coalesce(p_n, 0), 0);
     stack integer := (p_cfg -> 'stack' ->> p_k)::integer;
-    bag_n integer := coalesce((p_cfg ->> 'bag')::integer, 48);
+    bag_n integer := public._bagn(p_cfg, p_d);
     box_n integer := coalesce((p_cfg ->> 'box')::integer, 60);
     u     integer := case when jsonb_typeof(d -> 'uid') = 'number' then floor((d ->> 'uid')::numeric)::integer else 0 end;
     bag   jsonb := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
@@ -2757,7 +2797,7 @@ create or replace function public._mail_give_loot(p_d jsonb, p_items jsonb, p_cf
 language plpgsql stable set search_path = '' as $$
 declare
     d     jsonb := p_d;
-    bag_n integer := coalesce((p_cfg ->> 'bag')::integer, 48);
+    bag_n integer := public._bagn(p_cfg, p_d);
     bag   jsonb;
     e     jsonb;
     res   jsonb;
@@ -3084,7 +3124,7 @@ declare
     d     jsonb;
     rv    integer;
     cap   integer := coalesce((c ->> 'wh')::integer, 96);
-    bag_n integer := coalesce((c ->> 'bag')::integer, 48);
+    bag_n integer; -- 這個角色的背包格數（讀到存檔之後才算，見 _bagn）
     bag   jsonb;
     wh    jsonb;
     u     integer;
@@ -3117,6 +3157,7 @@ begin
         update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
         return jsonb_build_object('ok', true, 'moved', 0, 'full', false, 'rev', rv + 1, 'data', d);
     end if;
+    bag_n := public._bagn(c, d);
     bag := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
     while jsonb_array_length(bag) < bag_n loop bag := bag || 'null'::jsonb; end loop;
     select coalesce(jsonb_agg(t.x order by t.i), '[]'::jsonb) into wh
@@ -3186,10 +3227,12 @@ begin
     return jsonb_build_object('ok', true, 'moved', moved, 'full', is_full, 'rev', rv + 1, 'data', d);
 end $$;
 
--- 買商店的東西。回傳 { ok: true, u: 新道具的實體編號, price: 總價, n, rev, data } 或 { ok: false, reason: banned | off | stale | noitem | bad | gold | full }
+-- 買商店的東西。回傳 { ok: true, u: 新道具的實體編號, price: 總價, n, rev, data } 或 { ok: false, reason: banned | off | stale | noitem | bad | gold | dia | full | bagmax }
 --   裝備（loot 的 shop.buy）：一次一件（p_n 只能是 1），放進背包空格。
 --   治癒藥水（loot 的 pot.buy；莉娜的道具商店）：一次買 p_n 瓶（1～pot.max），總價 = 單價 × 瓶數；先補滿背包裡現有的堆疊再用空格，
 --     背包放不下全部就整筆不成立（不會只買一部分，也不會放進暫存箱）。藥水只能從這裡增加（save_put 不能憑空變多）。
+--   背包擴充（p_k = 'bagx'，loot 的 bagx.dia 鑽石）：一次加 bagx.add 格，立即生效、不占背包格（背包全滿也能買）。
+--     p_n = 買完之後的擴充次數（目前次數 + 1）：同一次購買重送、或畫面不是最新的都回 stale，不會多扣；已達 bagx.max 回 bagmax，不扣款。
 drop function if exists public.shop_buy(text, integer);
 create or replace function public.shop_buy(p_k text, p_rev integer, p_n integer default 1) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -3199,7 +3242,7 @@ declare
     p     public.profiles;
     d     jsonb;
     rv    integer;
-    bag_n integer := coalesce((c ->> 'bag')::integer, 48);
+    bag_n integer; -- 這個角色的背包格數（讀到存檔之後才算，見 _bagn）
     bag   jsonb;
     price numeric;
     gold  numeric;
@@ -3209,6 +3252,7 @@ declare
     stack integer;
     room  integer;
     dia   numeric;
+    cap1  integer;
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -3219,8 +3263,27 @@ begin
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     gold := case when jsonb_typeof(d -> 'gold') = 'number' then (d ->> 'gold')::numeric else 0 end;
+    bag_n := public._bagn(c, d);
     bag := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
     while jsonb_array_length(bag) < bag_n loop bag := bag || 'null'::jsonb; end loop;
+    -- 背包擴充
+    if p_k = 'bagx' then
+        price := case when jsonb_typeof(c -> 'bagx' -> 'dia') = 'number' then (c -> 'bagx' ->> 'dia')::numeric end;
+        if price is null or price <= 0 then return jsonb_build_object('ok', false, 'reason', 'noitem'); end if;
+        cap1 := public._bagn(c, d || jsonb_build_object('bagx', public._bagx(d) + 1));
+        if cap1 <= bag_n then return jsonb_build_object('ok', false, 'reason', 'bagmax'); end if;
+        if n <> public._bagx(d) + 1 then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+        dia := case when jsonb_typeof(d -> 'dia') = 'number' then (d ->> 'dia')::numeric else 0 end;
+        if dia < price then return jsonb_build_object('ok', false, 'reason', 'dia'); end if;
+        while jsonb_array_length(bag) < cap1 loop bag := bag || 'null'::jsonb; end loop; -- 只在後面加空格：原有道具的位置、上鎖、數量都不動
+        d := d || jsonb_build_object('bag', bag, 'bagx', n, 'dia', dia - price);
+        perform public._dia_ref(jsonb_build_object('bagx', n, 'from', bag_n, 'to', cap1)); -- 鑽石逐筆紀錄的附註
+        update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid;
+        perform public._dia_ref(null);
+        perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'buy', 'k', 'bagx', 'ref', jsonb_build_object('dia', price, 'n', n, 'from', bag_n, 'to', cap1))));
+        perform public._econ(uid, jsonb_build_object('dia_out:shop_buy', price, 'shop_dia|bagx', 1));
+        return jsonb_build_object('ok', true, 'price', price, 'cur', 'dia', 'n', n, 'bag', cap1, 'rev', rv + 1, 'data', d);
+    end if;
     -- 治癒藥水
     price := case when p_k is not null and jsonb_typeof(c -> 'pot' -> 'buy' -> p_k) = 'number' then (c -> 'pot' -> 'buy' ->> p_k)::numeric end;
     if price is not null then
@@ -3276,7 +3339,7 @@ begin
     return jsonb_build_object('ok', true, 'u', u, 'price', price, 'n', 1, 'rev', rv + 1, 'data', d);
 end $$;
 
--- 賣掉背包裡的裝備（p_uids：道具實體的 u，一次最多 100 件；不能賣的、找不到的會跳過）。
+-- 賣掉背包裡的裝備（p_uids：道具實體的 u，一次最多 200 件（背包擴充後最多 144 格）；不能賣的、找不到的會跳過）。
 -- 回傳 { ok: true, n: 賣了幾件, gold: 得到的金幣, rev, data } 或 { ok: false, reason: banned | off | bad | stale | noitem }
 create or replace function public.shop_sell(p_uids integer[], p_rev integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -3305,7 +3368,7 @@ begin
     if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if; -- 全服重啟後還沒重新載入／版本過舊的用戶端（見「全服重啟」）
     if public._ops_gate('shop', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 營運狀態：全服緊急維護或這項功能暫停中（見「營運管理中心」）
     if not public._town_on(p.role, c) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-    if coalesce(array_length(p_uids, 1), 0) not between 1 and 100 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    if coalesce(array_length(p_uids, 1), 0) not between 1 and 200 then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
     bag := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
@@ -4597,7 +4660,7 @@ begin
         select s.data, s.rev into d, rv from public.saves s where s.user_id = usr for update;
         continue when not found;
         bag := case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end;
-        while jsonb_array_length(bag) < coalesce((c ->> 'bag')::integer, 48) loop bag := bag || 'null'::jsonb; end loop;
+        while jsonb_array_length(bag) < public._bagn(c, d) loop bag := bag || 'null'::jsonb; end loop;
         box := case when jsonb_typeof(d -> 'box') = 'array' then d -> 'box' else '[]'::jsonb end;
         nu := case when jsonb_typeof(d -> 'uid') = 'number' then floor((d ->> 'uid')::numeric)::integer else 0 end;
         logs := '[]'::jsonb;
@@ -5581,7 +5644,7 @@ declare
     sid   bigint;
     st    public.stalls;
     it    public.stall_items;
-    bag_n integer := coalesce((c ->> 'bag')::integer, 48);
+    bag_n integer; -- 這個角色的背包格數（讀到存檔之後才算，見 _bagn）
     bag   jsonb;
     cu    text;       -- 這件商品的計價幣別（也是存檔裡的欄位名稱：gold／dia）
     sy    text;       -- 信件裡的貨幣符號
@@ -5611,6 +5674,7 @@ begin
     -- 鎖的順序固定：買家存檔 → 攤位 → 商品（收攤是 攤位 → 商品，不會互卡）
     select data, rev into d, rv from public.saves where user_id = uid for update;
     if not found or rv <> p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    bag_n := public._bagn(c, d);
     select i2.stall_id into sid from public.stall_items i2 where i2.id = p_item;
     if sid is null then return jsonb_build_object('ok', false, 'reason', 'gone'); end if;
     select * into st from public.stalls where id = sid for update;
@@ -6954,9 +7018,9 @@ begin
         res := public._bag_add(sim, it ->> 0, (it ->> 1)::integer, c || '{"box":0}'::jsonb);
         if (res ->> 'left')::integer > 0 then
             select count(*) into free from jsonb_array_elements(case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end) t(x) where jsonb_typeof(t.x) <> 'object';
-            free := free + greatest(coalesce((c ->> 'bag')::integer, 48) - jsonb_array_length(case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end), 0);
+            free := free + greatest(public._bagn(c, d) - jsonb_array_length(case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end), 0);
             sim := d;
-            for i in 0 .. jsonb_array_length(give) - 1 loop sim := public._bag_add(sim, give -> i ->> 0, (give -> i ->> 1)::integer, c || '{"box":0,"bag":120}'::jsonb) -> 'd'; end loop;
+            for i in 0 .. jsonb_array_length(give) - 1 loop sim := public._bag_add(sim, give -> i ->> 0, (give -> i ->> 1)::integer, c || '{"box":0,"bagn":240}'::jsonb) -> 'd'; end loop;
             select count(*) into used from jsonb_array_elements(sim -> 'bag') t(x) where jsonb_typeof(t.x) = 'object';
             select used - count(*) into used from jsonb_array_elements(case when jsonb_typeof(d -> 'bag') = 'array' then d -> 'bag' else '[]'::jsonb end) t(x) where jsonb_typeof(t.x) = 'object';
             return jsonb_build_object('ok', false, 'reason', 'full', 'need', used, 'free', free);
@@ -10705,7 +10769,7 @@ create or replace function public._gear_keep(p_new jsonb, p_old jsonb, p_cfg jso
 language plpgsql immutable set search_path = '' as $$
 declare
     d     jsonb := p_new;
-    bag_n integer := coalesce((p_cfg ->> 'bag')::integer, 48);
+    bag_n integer := public._bagn(p_cfg, p_old);
     box_n integer := coalesce((p_cfg ->> 'box')::integer, 60);
     gk    jsonb := public._gear_keys(p_cfg);
     old   jsonb := '{}'::jsonb;  -- u → { x: 雲端的道具, at: 雲端的位置 }
@@ -17289,7 +17353,7 @@ $$;
 --   touched  內容有改動（用戶端要換成回傳的存檔）
 --   full     有東西放不回去（背包、暫存箱都滿）：整份不收，用戶端改用雲端的進度
 -- 規則：
---   欄位  gold、dia、gift、meta、wh、mb（綁定的強化材料，P0-12H）用雲端的值。最外層其他「數字」欄位，不在用戶端自己的清單（own）裡的也一律用雲端的值（以後新增的貨幣預設受保護）。
+--   欄位  gold、dia、gift、meta、wh、mb（綁定的強化材料，P0-12H）、bagx（背包擴充次數）用雲端的值。最外層其他「數字」欄位，不在用戶端自己的清單（own）裡的也一律用雲端的值（以後新增的貨幣預設受保護）。
 --   道具  有自己識別碼、不能堆疊的（裝備、補給箱…）逐件比對，沿用 _gear_keep；其他的依種類比對背包＋身上＋暫存箱的總數：
 --         多的拿掉（暫存箱 → 身上 → 背包，從後面開始）、少的放回背包（補滿堆疊 → 空格 → 暫存箱）。
 --   格式  數量整理成整數、每格不超過堆疊上限、識別碼不重複、背包與暫存箱不超過格數。
@@ -17330,9 +17394,9 @@ begin
         return jsonb_build_object('d', p_old, 'fix', '{}'::jsonb, 'touched', true, 'kg', null, 'full', false);
     end if;
     -- 欄位
-    foreach f in array array['gold', 'dia', 'gift', 'meta', 'wh', 'mb'] || coalesce((select array_agg(distinct t.k) from (
+    foreach f in array array['gold', 'dia', 'gift', 'meta', 'wh', 'mb', 'bagx'] || coalesce((select array_agg(distinct t.k) from (
             select x.k from jsonb_each(p_old) x(k, v) where jsonb_typeof(x.v) = 'number' union select x.k from jsonb_each(d) x(k, v) where jsonb_typeof(x.v) = 'number') t(k)
-            where not t.k = any(own || array['gold', 'dia'])), '{}'::text[]) loop
+            where not t.k = any(own || array['gold', 'dia', 'bagx'])), '{}'::text[]) loop
         continue when (d -> f) is not distinct from (p_old -> f);
         if f in ('gold', 'dia') and coalesce(case when jsonb_typeof(d -> f) = 'number' then (d ->> f)::numeric end, 0) <> coalesce(case when jsonb_typeof(p_old -> f) = 'number' then (p_old ->> f)::numeric end, 0) then
             fix := fix || jsonb_build_object(f, jsonb_build_array(d -> f, p_old -> f));
@@ -17340,9 +17404,10 @@ begin
         if coalesce(nullif(d -> f, 'null'::jsonb), '{}'::jsonb) is distinct from coalesce(nullif(p_old -> f, 'null'::jsonb), '{}'::jsonb) then tch := true; end if;
         d := case when p_old ? f then d || jsonb_build_object(f, p_old -> f) else d - f end;
     end loop;
+    bag_n := public._bagn(c, p_old);
     -- 快速路徑（絕大多數的存檔）：格式都正確，每種道具的總數、每件不能堆疊的道具（全部屬性）都和雲端相同 → 只是搬動，直接照收
     if jsonb_typeof(d -> 'bag') = 'array' and jsonb_typeof(d -> 'eq') = 'object' and jsonb_typeof(d -> 'box') = 'array' and jsonb_typeof(d -> 'uid') = 'number'
-       and jsonb_array_length(d -> 'bag') <= coalesce((c ->> 'bag')::integer, 48) and jsonb_array_length(d -> 'box') <= coalesce((c ->> 'box')::integer, 60) then
+       and jsonb_array_length(d -> 'bag') <= bag_n and jsonb_array_length(d -> 'box') <= coalesce((c ->> 'box')::integer, 60) then
         its := coalesce(c -> 'items', '{}'::jsonb); sk := coalesce(c -> 'stack', '{}'::jsonb);
         with n as (select y.x, y.x ->> 'k' as k, y.s from (
                     select t.x, 'b' as s from jsonb_array_elements(d -> 'bag') t(x) union all select t.x, 'e' from jsonb_each(d -> 'eq') t(j, x) union all select t.x, 'x' from jsonb_array_elements(d -> 'box') t(x)) y
@@ -17373,7 +17438,7 @@ begin
         select t.x ->> 'k' as k, max(case when t.o then public._an(t.x) else 1 end) as m
         from (select x, true from public._inv(p_old) x union all select x, false from public._inv(jsonb_build_object('bag', bag, 'eq', eq, 'box', box)) x) t(x, o)
         where not uq ? (t.x ->> 'k') group by 1) z), '{}'::jsonb);
-    bag_n := greatest(coalesce((c ->> 'bag')::integer, 48), case when jsonb_typeof(p_old -> 'bag') = 'array' then jsonb_array_length(p_old -> 'bag') else 0 end);
+    bag_n := greatest(bag_n, case when jsonb_typeof(p_old -> 'bag') = 'array' then jsonb_array_length(p_old -> 'bag') else 0 end);
     box_n := greatest(coalesce((c ->> 'box')::integer, 60), case when jsonb_typeof(p_old -> 'box') = 'array' then jsonb_array_length(p_old -> 'box') else 0 end);
     uid := coalesce(case when jsonb_typeof(d -> 'uid') = 'number' then least(greatest(floor((d ->> 'uid')::numeric), 0), 2000000000)::integer end, 0);
     -- 逐件比對的識別碼先佔用（雲端的和送來的），下面整理堆疊的識別碼時不會撞到
@@ -17438,7 +17503,7 @@ begin
     -- 沒有任何變動時保留用戶端原本的寫法（不改寫存檔內容）
     if tch or fix - 'gold' - 'dia' <> '{}'::jsonb then d := d || jsonb_build_object('bag', bag, 'eq', eq, 'box', box, 'uid', uid); end if;
     -- 逐件比對的（裝備等）
-    kg := public._gear_keep(d, p_old, c || jsonb_build_object('bag', bag_n, 'box', box_n, 'items', coalesce(c -> 'items', '{}'::jsonb) || (
+    kg := public._gear_keep(d, p_old, c || jsonb_build_object('bagn', bag_n, 'box', box_n, 'items', coalesce(c -> 'items', '{}'::jsonb) || (
         select coalesce(jsonb_object_agg(t.k, '{"sell":0}'::jsonb), '{}'::jsonb) from jsonb_object_keys(uq) t(k) where not coalesce((c -> 'items' -> t.k) ? 'sell', false))));
     d := kg -> 'd'; kg := kg - 'd';
     if (kg ->> 'full')::boolean then fit := false; end if;
@@ -17448,7 +17513,7 @@ begin
             select x ->> 'k', public._an(x)::bigint, false from public._inv(d) x) z(k, n, o)
             where not uq ? z.k group by z.k having coalesce(sum(z.n) filter (where not z.o), 0) < coalesce(sum(z.n) filter (where z.o), 0) order by z.k loop
         fix := fix || jsonb_build_object(k, jsonb_build_array(n1, n0));
-        res := public._bag_add(d, k, (n0 - n1)::integer, c || jsonb_build_object('bag', bag_n, 'box', box_n, 'stack', coalesce(c -> 'stack', '{}'::jsonb) || jsonb_build_object(k, (st ->> k)::integer)));
+        res := public._bag_add(d, k, (n0 - n1)::integer, c || jsonb_build_object('bagn', bag_n, 'box', box_n, 'stack', coalesce(c -> 'stack', '{}'::jsonb) || jsonb_build_object(k, (st ->> k)::integer)));
         d := res -> 'd';
         if (res ->> 'left')::integer > 0 then fit := false; end if;
     end loop;
@@ -18707,7 +18772,7 @@ language plpgsql stable set search_path = '' as $$
 declare
     d     jsonb := p_d;
     bag   jsonb := case when jsonb_typeof(p_d -> 'bag') = 'array' then p_d -> 'bag' else '[]'::jsonb end;
-    bag_n integer := coalesce((p_c ->> 'bag')::integer, 48);
+    bag_n integer := public._bagn(p_c, p_d);
     nu    integer := case when jsonb_typeof(p_d -> 'uid') = 'number' then floor((p_d ->> 'uid')::numeric)::integer else 0 end;
     v     jsonb;
     i     integer;

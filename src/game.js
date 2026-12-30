@@ -1061,7 +1061,10 @@ const LOOT = window.OL_LOOT, LCFG = LOOT.CFG
 Object.assign(ITEMS, LOOT.GEAR, LOOT.MISC)
 const GEAR_PUBLIC = true
 const gearOn = () => GEAR_PUBLIC || isTester()
-const BAG_N = LCFG.bag, GEAR_N = 17, BOX_N = LCFG.box
+const GEAR_N = 17, BOX_N = LCFG.box
+// 背包格數（背包擴充，2026-12-30）：基本 LCFG.bag 格，每擴充一次多 BAGX.add 格、最多 BAGX.max 格。次數 save.bagx 只有伺服器 shop_buy('bagx') 能增加（同一套算法：schema.sql 的 _bagn）
+const BAGX = LCFG.bagx || { dia: 0, add: 12, max: 144 }, BAG_PG = 48 // 每頁 48 格
+const bagNAt = (x) => Math.max(LCFG.bag, Math.min(BAGX.max, LCFG.bag + BAGX.add * Math.max(0, x | 0))), bagN = () => bagNAt(save.bagx)
 // 裝備賣給商人的價格（0 = 不能賣）。v1.0.3 開放的玩家用班洛的收購價（loot 的 shop.sell）
 // 這一版新增的裝備在 Beta 測試期間是測試資產（伺服器測試設定的賣價 0）：不能賣給商人、不能擺攤、碎裂不產生破碎精華。
 // v1.13.0 正式發布後 false（新裝備是一般裝備）；下次裝備池擴充的 Beta 期間改回 true，並在 src/loot.js 的 CFG.gn 加 test: true
@@ -1079,7 +1082,7 @@ const mySpr = () => sprOf(myRunCls(), mySkin())
 // 很早期版本的「紅色藥水」背包消耗品（道具代號 potion，和現在的治癒藥水 pot_r／pot_o／pot_w 無關）：舊存檔裡還有的話每瓶換成 20 金幣
 const POTION_GOLD = 20
 const potN = (a) => (Array.isArray(a) ? a : []).reduce((n, o) => n + (o && typeof o === 'object' && o.k === 'potion' ? Math.max(1, o.n | 0) : 0), 0)
-// 存檔整理：背包固定 BAG_N 格（null = 空格），裝備欄位齊全；不認得的道具（例如回到舊版本）直接丟掉
+// 存檔整理：背包固定 bagN() 格（null = 空格），裝備欄位齊全；不認得的道具（例如回到舊版本）直接丟掉
 // 帳號玩家的存檔（P0-14）：資產只由伺服器函式改變，載入時不換算金幣、不丟掉任何東西；這個版本還不認得的道具用佔位資料顯示，等重新整理後恢復
 const cloudSave = () => saveKey !== SAVE_KEY
 const itemStub = (o) => { if (cloudSave() && o && typeof o === 'object' && typeof o.k === 'string' && o.k && !ITEMS[o.k]) ITEMS[o.k] = { name: '未知道具', icon: 12, use: 'none', q: 0, desc: '這個版本還不認得的道具，重新整理網頁後就會顯示。', ...(o.n ? { stack: Math.max(99, o.n | 0) } : {}) }; return o }
@@ -1095,9 +1098,9 @@ function fixGear() {
     const cl = cloudSave(); if (cl) for (const l of [save.bag, save.box, save.wh, save.eq]) if (l && typeof l === 'object') Object.values(l).forEach(itemStub)
     const pn = cl ? 0 : potN(save.bag) + potN(save.box); if (pn) save.gold = (save.gold || 0) + pn * POTION_GOLD
     const qg = cl ? 0 : qlN(); if (qg) save.gold = (save.gold || 0) + qg
-    const b = Array.isArray(save.bag) ? save.bag.map(okInst) : []; while (b.length < BAG_N) b.push(null)
-    const over = b.slice(BAG_N).filter(Boolean) // 背包多出來的（不該發生）：搬到暫存箱，不丟掉（patch-keep）
-    save.bag = b.slice(0, BAG_N)
+    const b = Array.isArray(save.bag) ? save.bag.map(okInst) : []; while (b.length < bagN()) b.push(null)
+    const over = b.slice(bagN()).filter(Boolean) // 背包多出來的（不該發生）：搬到暫存箱，不丟掉（patch-keep）
+    save.bag = b.slice(0, bagN())
     const e = save.eq && typeof save.eq === 'object' ? save.eq : {}; save.eq = {}
     for (const [s] of GEAR_SLOTS) { const o = okInst(e[s]); if (o && (ITEMS[o.k].slot === s || (ITEMS[o.k].slot === 'ring' && s.startsWith('ring')))) save.eq[s] = o; else { save.eq[s] = null; if (o) over.push(o) } } // 放錯欄位的裝備也搬到暫存箱
     if (!save.gift || typeof save.gift !== 'object') save.gift = {}
@@ -15029,12 +15032,15 @@ ${F.sections ? secs : `<h3>九條道路</h3><div class="alines">${chips}</div>
     initAudio(); tone(523, 0.16, 'triangle', 0.06); tone(784, 0.22, 'triangle', 0.06, 0, 0.12)
 }
 function openStore(keep) {
-    if (!keep) STORE.n = {} // 每次打開商店，購買數量都從 1 開始；買完重畫時保留剛剛調整的數量
+    if (!keep) { STORE.n = {}; STORE.arm = false } // 每次打開商店，購買數量都從 1 開始；買完重畫時保留剛剛調整的數量
     openInfo('道具商店', (body) => {
         const add = (par, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; par.appendChild(e); return e }
         add(body, 'p', 'quote', '莉娜：「歡迎光臨～治癒藥水、招魂幡都到貨囉！出征前記得帶上幾瓶，戰場上可沒有地方補給。」')
-        storeRows(body, add)
-        add(body, 'div', 'hint', '治癒藥水放在背包裡帶出征，戰鬥中依「設定 → 自動喝水」自動使用；沒喝完的全部留著。招魂幡在出征時選擇魂魄入體才會消耗。')
+        const tabs = add(body, 'div', 'gtabs sttabs')
+        for (const [k, nm] of [['gold', '金幣商品'], ['dia', '鑽石商品']]) add(tabs, 'button', 'gtab' + (STORE.tab === k ? ' on' : ''), nm).onclick = () => { if (STORE.busy || STORE.tab === k) return; STORE.tab = k; STORE.arm = false; initAudio(); tone(700, 0.05, 'triangle', 0.04); openStore(true) }
+        add(tabs, 'span', 'dgold').innerHTML = STORE.tab === 'dia' ? `<span class="bdia" title="鑽石"><i></i>${(save.dia | 0).toLocaleString()}</span>` : '◉ ' + (save.gold | 0).toLocaleString()
+        storeRows(body, add, STORE.tab)
+        if (STORE.tab === 'gold') add(body, 'div', 'hint', '治癒藥水放在背包裡帶出征，戰鬥中依「設定 → 自動喝水」自動使用；沒喝完的全部留著。招魂幡在出征時選擇魂魄入體才會消耗。')
     })
 }
 // 職業公會（v1.4.6）：直接開共用的職業預覽（職業展示廳的 guild 模式）——四個職業共用同一個預覽舞台，用職業按鈕切換，不用往下捲；
@@ -15666,13 +15672,34 @@ function eqStatDraw(cls) {
     el.classList.toggle('hidden', !EQST.on); el.innerHTML = EQST.on ? charStatsHtml(cls) : ''
     for (const x of el.querySelectorAll('[data-awt]')) x.onclick = () => awTrialSet(+x.dataset.awt)
 }
+// ── 背包分頁（背包擴充）：每頁 48 格。背包、倉庫、班洛、擺攤、交易的背包格子都用這一套（id = 哪個視窗，各記各的頁）
+//    背包視窗一律顯示全部的頁，還沒擴充的格子是鎖頭（點了提示去找莉娜）；其他視窗只顯示已經有的頁，沒擴充過的玩家畫面和以前一樣。
+const BAGPG = { p: {}, on: {} } // on：換頁之後重畫哪個視窗
+const bagPgs = (id) => Math.ceil((id === 'bag' ? Math.max(bagN(), BAGX.max) : bagN()) / BAG_PG)
+const bagPg = (id) => (BAGPG.p[id] = clamp(BAGPG.p[id] | 0, 0, bagPgs(id) - 1))
+const bagShow = (id, u) => { const i = save.bag.findIndex((o) => o && o.u === u); if (i >= 0) BAGPG.p[id] = Math.floor(i / BAG_PG) } // 翻到這件道具所在的頁
+function bagTabs(id, mark) { // mark(o)：這一頁有幾件被選取（賣出、上架、交易），寫在頁籤上，換頁後不會忘記
+    const np = bagPgs(id), pg = bagPg(id); if (np < 2) return ''
+    let h = '<div class="bagtabs">'
+    for (let p = 0; p < np; p++) { const m = mark ? save.bag.slice(p * BAG_PG, (p + 1) * BAG_PG).filter((o) => o && mark(o)).length : 0, lk = p * BAG_PG >= bagN(); h += `<button type="button" class="fbtn${p === pg ? ' on' : ''}${lk ? ' lock' : ''}" data-bpg="${id}" data-p="${p}">${lk ? '<i class="lki"></i>' : ''}第 ${p + 1} 頁${m ? `<b>✔${m}</b>` : ''}</button>` }
+    return h + '</div>'
+}
+function bagCells(id, cell) {
+    const a = bagPg(id) * BAG_PG, n = bagN(); let h = ''
+    for (let i = a; i < a + BAG_PG; i++) h += i < n ? cell(save.bag[i] || null, i) : id === 'bag' ? '<button type="button" class="slot lock" data-bx="1" title="還沒擴充"><i class="lki"></i></button>' : '<div class="slot lock"><i class="lki"></i></div>'
+    return h
+}
+function bagTurn(el) { hideTip(); BAGPG.p[el.dataset.bpg] = +el.dataset.p; tone(700, 0.05, 'triangle', 0.04) }
+document.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('[data-bpg]'), f = el && BAGPG.on[el.dataset.bpg]; if (f && !TOWNQ.busy) { initAudio(); bagTurn(el); f() } })
+const bagLockTell = () => { tone(240, 0.08, 'square', 0.04, -40); gearToast(`這一格還沒開放（目前 ${bagN()} 格）。道具商人莉娜的「鑽石商品」可以擴充背包：${BAGX.dia.toLocaleString()} 鑽石增加 ${BAGX.add} 格，最多 ${BAGX.max} 格。`) }
 function renderGear() {
     const cls = clsOf(save.cls)
     show('#bagWin', GW.bag); show('#equipWin', GW.eq)
     $('#btnBag').classList.toggle('on', GW.bag); $('#btnEquip').classList.toggle('on', GW.eq); $('#btnBag').classList.toggle('unread', !!save.bagNew && !GW.bag)
     if (GW.bag) {
-        $('#bagGrid').innerHTML = save.bag.map((o, i) => slotHtml('b' + i, o)).join('')
-        $('#bagGold').innerHTML = '◉ ' + (save.gold | 0).toLocaleString() + (save.dia > 0 ? `<span class="bdia" title="鑽石"><i></i>${(save.dia | 0).toLocaleString()}</span>` : ''); $('#bagCount').textContent = (BAG_N - bagFree()) + ' / ' + BAG_N
+        if (GW.pop) bagShow('bag', GW.pop) // 剛卸下的裝備在別頁：翻過去
+        $('#bagTabs').innerHTML = bagTabs('bag'); $('#bagGrid').innerHTML = bagCells('bag', (o, i) => slotHtml('b' + i, o))
+        $('#bagGold').innerHTML = '◉ ' + (save.gold | 0).toLocaleString() + (save.dia > 0 ? `<span class="bdia" title="鑽石"><i></i>${(save.dia | 0).toLocaleString()}</span>` : ''); $('#bagCount').textContent = (bagN() - bagFree()) + ' / ' + bagN()
         const bx = $('#bagBox'); bx.textContent = save.box.length ? `📦 暫存箱 ${save.box.length} 件：背包有空位時自動領取（先賣掉或整理背包）` : ''; show('#bagBox', save.box.length > 0)
     }
     if (GW.eq) {
@@ -15689,13 +15716,16 @@ function layoutGear() {
     const wrap = $('#gearWrap'); if (!GW.bag && !GW.eq) return
     const port = W < 640 && H > W
     wrap.classList.toggle('port', port); wrap.classList.toggle('flat', !port && H < 520); wrap.style.zoom = 1
-    const w = wrap.offsetWidth || 1, h = wrap.offsetHeight || 1
-    wrap.style.zoom = clamp(Math.min((W - (port ? 10 : H <= 420 ? 128 : 78)) / w, (H - (port ? 52 : H < 520 ? 48 : 64)) / h), 0.5, 1.35).toFixed(3)
+    const w = wrap.offsetWidth || 1, h = wrap.offsetHeight || 1, flat = !port && H < 520
+    const side = port || flat ? W - $('#townSide').getBoundingClientRect().left + 5 : 0 // 手機：讓開右側的功能按鈕（矮螢幕會排成兩欄），不蓋住最右邊的格子、頁籤與關閉鈕
+    const z = clamp(Math.min((W - (port ? side + 4 : flat ? side + 6 : 78)) / w, (H - (port ? 52 : H < 520 ? 48 : 64)) / h), 0.5, 1.35)
+    wrap.style.zoom = z.toFixed(3); wrap.style.right = flat ? (side / z).toFixed(1) + 'px' : ''
 }
 window.addEventListener('resize', () => { if (state === 'town') { hideTip(); layoutGear() } })
 function toggleGear(which, on) {
     if (state !== 'town') return
     GW[which] = on == null ? !GW[which] : on
+    if (which === 'bag' && GW.bag) BAGPG.p.bag = 0
     if (which === 'bag' && GW.bag && save.bagNew) { save.bagNew = false; persist() }
     if (GW[which]) Q.emit('open:' + which)
     initAudio(); tone(GW[which] ? 760 : 520, 0.07, 'triangle', 0.05)
@@ -15935,8 +15965,8 @@ function stackMerge(list) {
 }
 function sortBag() {
     const ord = (o) => { const I = ITEMS[o.k], s = GEAR_SLOTS.findIndex(([k]) => k.startsWith(I.slot || '~')); return (I.slot ? s : 50) * 1000 + (I.li != null ? 100 + I.li : I.ti != null ? 300 + I.ti : I.icon) }
-    const a = stackMerge(save.bag).sort((x, y) => ord(x) - ord(y) || x.u - y.u); while (a.length < BAG_N) a.push(null)
-    save.bag = a; boxClaim(); persist(); hideTip(); renderGear(); tone(700, 0.06, 'triangle', 0.05)
+    const a = stackMerge(save.bag).sort((x, y) => ord(x) - ord(y) || x.u - y.u); while (a.length < bagN()) a.push(null)
+    save.bag = a; BAGPG.p.bag = BAGPG.p.depot = 0; boxClaim(); persist(); hideTip(); renderGear(); tone(700, 0.06, 'triangle', 0.05)
 }
 // 轉職：新職業穿不上的裝備，自動換成背包裡同欄位、新職業穿得上的裝備；沒有就收回背包。
 // v1.1.1：先在副本上演練，背包空間不夠把全部不合法的裝備收回時，什麼都不動並回傳還缺幾格（不轉職、不留下不合法的裝備、不讓裝備消失）
@@ -16146,11 +16176,13 @@ function giftCheck() {
     setTimeout(() => chatLine('sys', '', '🎁 巴洛克送來一個【初心者補給箱】' + (pg.length ? '和治癒藥水（' + pg.map(([k, n]) => `【${ITEMS[k].name}】×${n}`).join('、') + '）' : '') + '！按右上角的「背包」（I）打開道具背包，點兩下補給箱領取金幣袋。治癒藥水不用按，生命降低時會自動喝。'), 0)
 }
 {
-    const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot')
+    const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot[data-k]')
+    BAGPG.on.bag = renderGear
     wrap.addEventListener('click', (e) => {
         const c = e.target.closest('[data-close]'); if (c) return toggleGear(c.dataset.close, false)
         if (e.target.closest('#eqStatBtn')) return eqStatSet(!EQST.on)
         if (e.target.closest('#eqTitle')) { if (PVP) PVP.openTitles(); return }
+        if (e.target.closest('[data-bx]')) { initAudio(); hideTip(); return bagLockTell() }
         const el = slotOf(e); if (!el) return
         el.blur(); initAudio()
         const key = el.dataset.k, now = performance.now()
@@ -16276,15 +16308,18 @@ function potSetBind(body) {
 // 道具商店的商品（2026-12-18 使用者指定的品項、單價與順序）：紅色 ◉ 20、橙色 ◉ 50、白色治癒藥水 ◉ 150、招魂幡 ◉ 500、更名卷軸 ◆ 500；預設數量 1。
 //   這裡的價格只用來顯示；扣款與發放都由伺服器照 game_config 的同一份設定（loot.js → loot.sql）結算：藥水與更名卷軸 shop_buy、招魂幡 tf_buy。
 //   招魂幡沿用 tf_buy（招魂系統開放才賣；Beta 站照招魂系統的規則用 Beta 測試錢包）。更名卷軸屬於帳號系統：新登入大廳開放的瀏覽器才看得到。
-const STORE = { busy: false, n: {} }
+//   金幣商品與鑽石商品分成兩個頁籤（2026-12-30）；背包擴充是鑽石商品，買了立即生效、不占背包格
+const STORE = { busy: false, n: {}, tab: 'gold', arm: false } // tab：上次看的頁籤
 const SHOP_DIA = (LOOT.CFG.shop && LOOT.CFG.shop.dia) || {}
-function storeRows(body, add) {
+function storeRows(body, add, tab) { // tab：'gold' | 'dia'，只列這個頁籤的商品
+    if (tab === 'dia') bagxRow(body, add)
     const L = []
     if (gearOn()) for (const k of POT.list) L.push({ k, cur: 'gold', price: POT.buy[k], max: POT.max, sub: `回復 ${POT.heal[k]} 生命`, have: () => bagCount(k), wallet: () => save.gold | 0, buy: (n) => (forgeAcct() ? townRpc('shop_buy', { p_k: k, p_n: n }) : shopBuyLocal(k, n, 'gold', POT.buy[k])) })
     if (TFC && TFS.on && ITEMS[TFC.scroll]) L.push({ k: TFC.scroll, cur: 'gold', price: TFC.price, max: TFC.max || 99, sub: '魂魄入體出征時消耗 1 張', have: tfScrolls, wallet: tfGold, tf: true, buy: (n) => tfCall('tf_buy', { p_n: n }) })
     if (DYE.on && DYE.st && ITEMS.dye) L.push({ k: 'dye', cur: 'dia', price: DYE.st.price | 0, max: 99, sub: '更換頭髮與服裝的顏色', have: dyeHave, wallet: dyeBal, tw: dyeBeta(), dye: true, buy: dyeBuy }) // 染色劑：開放的環境才賣；Beta 用測試鑽石、放測試錢包
     if (newLogin()) for (const k in SHOP_DIA) if (k !== 'dye' && ITEMS[k] && SHOP_DIA[k] > 0) L.push({ k, cur: 'dia', price: SHOP_DIA[k], max: ITEMS[k].stack || 1, sub: ITEMS[k].desc.split('。')[0], have: () => bagCount(k), wallet: () => save.dia | 0, buy: (n) => (forgeAcct() ? townRpc('shop_buy', { p_k: k, p_n: n }) : shopBuyLocal(k, n, 'dia', SHOP_DIA[k])) })
     for (const o of L) {
+        if (o.cur !== tab) continue
         const I = ITEMS[o.k], row = add(body, 'div', 'sitem pbuy'), ic = add(row, 'i', 'ico'); ic.style.cssText = icoPos(I)
         const money = (v) => (o.cur === 'dia' ? `<span class="bdia" title="鑽石"><i></i>${v.toLocaleString()}</span>` : '◉ ' + v.toLocaleString()) // 鑽石用和背包、招魂祭壇同一個鑽石圖示
         const t = add(row, 'div', 'txt', I.name); add(t, 'small', '').innerHTML = `${o.sub}・單價 ${money(o.price)}・持有 ${o.have()}`
@@ -16307,6 +16342,39 @@ function storeRows(body, add) {
             refreshMenu(); renderGear(); if (!$('#info').classList.contains('hidden') && $('#infoTitle').textContent === '道具商店') openStore(true)
         }
     }
+}
+// 背包擴充（鑽石商品）：顯示目前與買後的格數，達到上限停用。要按兩次（永久商品，避免誤觸）
+function bagxRow(body, add) {
+    if (!gearOn() || !(BAGX.dia > 0)) return
+    const n0 = bagN(), n1 = bagNAt((save.bagx | 0) + 1), max = n1 <= n0, poor = (save.dia | 0) < BAGX.dia
+    const row = add(body, 'div', 'sitem pbuy bagx'); add(row, 'i', 'ico')
+    const t = add(row, 'div', 'txt', '背包擴充'); add(t, 'small', '', max ? `已經是上限 ${n0} 格` : `永久增加 ${n1 - n0} 格`)
+    const c = add(row, 'div', 'bxn'); c.innerHTML = max ? `<b>${n0}</b> 格` : `${n0} <i>→</i> <b>${n1}</b> 格`
+    const b = add(row, 'button', 'btn' + (STORE.arm && !max && !poor ? ' arm' : ''))
+    b.innerHTML = max ? '已達上限' : STORE.busy ? '購買中…' : STORE.arm && !poor ? '確認購買' : `<span class="bdia" title="鑽石"><i></i>${BAGX.dia.toLocaleString()}</span>`
+    b.disabled = max || poor || STORE.busy; if (poor && !max) b.title = '鑽石不足'
+    b.onclick = () => { if (b.disabled) return; initAudio(); if (STORE.arm) { if (performance.now() - STORE.armAt > 400) bagxBuy() } else { STORE.arm = true; STORE.armAt = performance.now(); tone(300, 0.08, 'square', 0.04); openStore(true) } } // 連點兩下不算確認
+}
+async function bagxBuy() {
+    if (STORE.busy) return
+    const x = save.bagx | 0, n0 = bagN(); STORE.busy = true; STORE.arm = false; openStore(true)
+    let r
+    try {
+        r = forgeAcct() ? await townRpc('shop_buy', { p_k: 'bagx', p_n: x + 1 }) : bagxLocal(x + 1) // p_n＝買完是第幾次擴充：同一次購買重送時伺服器不會再扣一次
+        if (!r.ok && (r.reason === 'net' || r.reason === 'stale') && forgeAcct()) { // 回應沒收到或版本不符：先把雲端的進度拿回來，看這次到底有沒有成功（不自動重買）
+            if (r.reason === 'net') { cloudTouch(); cloudPush() }
+            for (let i = 0; i < 25 && (ACCT.dirty || ACCT.busy); i++) await fgWait(200)
+            if ((save.bagx | 0) === x + 1) r = { ok: true }; else if (ACCT.dirty || ACCT.busy) r = { ok: false, reason: 'unsure' }
+        }
+    } finally { STORE.busy = false }
+    if (r.ok) { coinSfx(); tone(880, 0.16, 'triangle', 0.07, 0, 0.12); gearToast(`背包擴充完成：${n0} 格 → ${bagN()} 格。`) }
+    else { tone(240, 0.12, 'square', 0.05, -60); gearToast(r.reason === 'unsure' ? '連線不穩，還不確定有沒有買到。連線恢復後看目前的格數，沒有增加再買。' : r.reason === 'stale' ? '存檔剛剛同步過，沒有扣鑽石。確認目前的格數後再按一次。' : r.reason === 'net' ? '連線不穩，這次沒有買到，也沒有扣鑽石。' : r.reason === 'noitem' ? '背包擴充目前沒有販售。' : TOWN_WHY[r.reason] || '購買失敗，請再試一次。', true) }
+    refreshMenu(); renderGear(); if (!$('#info').classList.contains('hidden') && $('#infoTitle').textContent === '道具商店') openStore(true)
+}
+function bagxLocal(n) { // 本機開發的備援：和伺服器同一套規則
+    if (bagNAt(n) <= bagN()) return { ok: false, reason: 'bagmax' }
+    if ((save.dia | 0) < BAGX.dia) return { ok: false, reason: 'dia' }
+    save.dia -= BAGX.dia; save.bagx = n; while (save.bag.length < bagN()) save.bag.push(null); persist(); return { ok: true }
 }
 function shopBuyLocal(k, n, cur, each) { // 沒有連上帳號伺服器時的備援（本機開發）：和伺服器同一套規則
     const price = each * n; if ((save[cur] | 0) < price) return { ok: false, reason: cur }
@@ -17786,7 +17854,7 @@ function testKit() {
 const DEPOT_N = LCFG.wh || 96, DEPOT_PG = 48
 const SHOP_BUY = (LCFG.shop && LCFG.shop.buy) || {}
 const TOWN_WHY = { ops: '這項服務暫時停止使用，請稍後再試。', restart: '伺服器即將重啟，暫時不能使用。', locked: '這件裝備已上鎖，先解鎖才能這麼做。', cannot: '這件道具不能上鎖。', full: '背包放不下這麼多，先整理背包或少買一些。', frozen: '這件裝備正由營運團隊處理中，暫時不能販售。', banned: '帳號已被停權。', off: '這項服務還沒有開放。', old: '伺服器還在更新，這項服務暫時不能使用，請稍後再試。', bad: '操作有誤，請再試一次。', stale: '存檔正在同步，請再試一次。',
-    net: '連不上伺服器，這次沒有成功（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再試。', noitem: '找不到這件道具（可能在其他裝置被移動過）。', gold: '金幣不足。', dia: '鑽石不足。' }
+    net: '連不上伺服器，這次沒有成功（沒有扣任何東西）。', offline: '帳號還沒連上伺服器，連上後再試。', noitem: '找不到這件道具（可能在其他裝置被移動過）。', gold: '金幣不足。', dia: '鑽石不足。', bagmax: '背包已經擴充到上限，沒有扣鑽石。' }
 const TOWNQ = { busy: false }
 // 不重複上一句的隨機挑選
 const sayPick = (o, list) => { let s = pick(list); if (list.length > 1) while (s === o.say) s = pick(list); o.say = s; return s }
@@ -17873,13 +17941,13 @@ function layoutTownWin(id, portW) {
 function renderDepot() {
     if (!depotOpen()) return
     const np = Math.ceil(DEPOT_N / DEPOT_PG); DP.pg = clamp(DP.pg, 0, np - 1)
-    const used = save.wh.length, bagUsed = BAG_N - bagFree()
+    const used = save.wh.length, bagUsed = bagN() - bagFree()
     let h = `<p class="fq">酷酷虎：「${fgEsc(TOWNQ.busy ? DEPOT_SAY.busy[0] : DP.say)}」</p><div class="dmain"><div class="dcol"><div class="jl-t"><b>倉庫</b><small class="${used >= DEPOT_N ? 'no' : ''}">${used} / ${DEPOT_N}・全職業共用</small><span class="dtabs">`
     for (let i = 0; i < np; i++) h += `<button class="fbtn${DP.pg === i ? ' on' : ''}" data-wpg="${i}">第 ${i + 1} 頁</button>`
     h += '<button class="fbtn" data-wsort="1">整理</button></span></div><div class="dgrid">'
     for (let i = DP.pg * DEPOT_PG; i < (DP.pg + 1) * DEPOT_PG; i++) h += i < DEPOT_N ? slotHtml('w' + i, save.wh[i] || null).replace(' bad', '') : '<div class="slot empty"></div>'
-    h += `</div></div><div class="dcol"><div class="jl-t"><b>背包</b><small class="${bagUsed >= BAG_N ? 'no' : ''}">${bagUsed} / ${BAG_N}</small><span class="dtabs"><button class="fbtn" data-dsort="1">整理</button></span></div><div class="dgrid">`
-    h += save.bag.map((o, i) => slotHtml('b' + i, o)).join('')
+    h += `</div></div><div class="dcol"><div class="jl-t"><b>背包</b><small class="${bagUsed >= bagN() ? 'no' : ''}">${bagUsed} / ${bagN()}</small>${bagTabs('depot').replace('class="bagtabs"', 'class="dtabs"')}<span class="dtabs"><button class="fbtn" data-dsort="1">整理</button></span></div><div class="dgrid">`
+    h += bagCells('depot', (o, i) => slotHtml('b' + i, o))
     h += `</div></div></div><div class="dfoot"><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span><span>點一下看說明，<b>點兩下</b>直接存入／取出。穿在身上的裝備要先卸下才能存。${forgeAcct() ? '' : '<br>訪客的倉庫只存在這台裝置；登入帳號後倉庫會跟著帳號走。'}</span></div>`
     $('#depotBody').innerHTML = h; $('#depotWin').classList.toggle('busy', TOWNQ.busy); layoutTownWin('#depotWin', 640)
 }
@@ -17904,6 +17972,7 @@ async function depotMove(key) {
         sayPick(DP, r.full ? (dir === 'in' ? DEPOT_SAY.whFull : DEPOT_SAY.bagFull) : DEPOT_SAY[dir])
         tone(dir === 'in' ? 520 : 700, 0.07, 'triangle', 0.07); tone(dir === 'in' ? 390 : 930, 0.12, 'triangle', 0.06, 0, 0.06)
         const to = dir === 'in' ? save.wh.findIndex((x) => x.u === o.u) : -1; if (to >= 0) DP.pg = Math.floor(to / DEPOT_PG)
+        if (dir === 'out') bagShow('depot', o.u)
         GW.pop = o.u
         chatLine('sys', '', dir === 'in' ? `【${nm}】已存入倉庫${r.full ? '（倉庫放不下的部分留在背包）' : ''}。` : `從倉庫取出【${nm}】${r.full ? '（背包放不下的部分留在倉庫）' : ''}。`)
     } else {
@@ -17915,6 +17984,7 @@ async function depotMove(key) {
 }
 {
     const box = $('#depot'), slotOf = (e) => e.target.closest && e.target.closest('.slot[data-k]')
+    BAGPG.on.depot = renderDepot; BAGPG.on.sell = () => renderGShop(); BAGPG.on.stall = () => renderStall()
     box.addEventListener('click', (e) => {
         const q = (sel) => e.target.closest(sel); let el
         initAudio()
@@ -18007,8 +18077,8 @@ function renderGShop() {
         GS.pick = GS.pick.filter((u) => save.bag.some((o) => o && o.u === u && !o.lk && sellIt(o)))
         const P = GS.pick.map((u) => save.bag.find((o) => o && o.u === u)), total = P.reduce((a, o) => a + sellIt(o), 0), risky = P.filter((o) => (ITEMS[o.k].q || 0) >= 3 || o.e || o.nb)
         const cnt = [0, 1, 2].map((q) => save.bag.filter((o) => o && sellIt(o) && !o.lk && !o.e && !o.nb && (ITEMS[o.k].q || 0) === q).length) // 快速選取不含強化過的、新手禮包的
-        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要賣的裝備（可複選）</small></div><div class="dgrid">`
-        h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && (o.lk || !sellIt(o)) ? ' noenh' : ''}${o && GS.pick.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-gs=')).join('')
+        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要賣的裝備（可複選）</small></div>${bagTabs('sell', (o) => GS.pick.includes(o.u))}<div class="dgrid">`
+        h += bagCells('sell', (o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && (o.lk || !sellIt(o)) ? ' noenh' : ''}${o && GS.pick.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-gs='))
         h += '</div><div class="gquick"><span>快速選取</span>' + [0, 1, 2].map((q) => `<button class="fbtn" data-gq="${q}"${cnt[q] ? '' : ' disabled'} style="color:${RARITY[q][1]}">全部${RARITY[q][0]}（${cnt[q]}）</button>`).join('') + `<button class="fbtn" data-gq="x"${P.length ? '' : ' disabled'}>清除</button></div><div class="fnote">變暗的道具（含已上鎖的裝備）班洛不收。穿在身上、放在倉庫的裝備不會出現在這裡。</div></div><div class="fr${risky.length ? ' risk' : ''}">`
         const lo = save.bag.find((o) => o && o.u === GS.last && GS.pick.includes(o.u)) || P[P.length - 1]
         if (!P.length) h += `<div class="fnone">從左邊點選要賣的裝備<br><small>收購價：白 ◉${LOOT.SELL2[0]}（皮製 ◉${LOOT.SELL2_LEATHER}）　綠 ◉${LOOT.SELL2[1].toLocaleString()}　藍 ◉${LOOT.SELL2[2].toLocaleString()}<br>紫 ◉${LOOT.SELL2[3].toLocaleString()}　紅 ◉${LOOT.SELL2[4].toLocaleString()}<br>強化不影響收購價</small></div>`
@@ -18315,8 +18385,8 @@ function renderStall() {
     if (STALL.mode === 'setup') {
         title = '擺攤準備'; const P = stallPicks(), max = c.max || 8
         h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，買到的人付的${CUR(c.cur).n}會用信件寄給你。」</p><div class="fmain">`
-        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的東西（最多 ${max} 件）</small></div><div class="dgrid">`
-        h += save.bag.map((o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb=')).join('')
+        h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的東西（最多 ${max} 件）</small></div>${bagTabs('stall', (o) => P.some((x) => x.u === o.u))}<div class="dgrid">`
+        h += bagCells('stall', (o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb='))
         h += `</div><div class="fnote">可以賣裝備（強化過的也可以）與${stallStkN()}（整包賣，自己訂數量與售價）。綁定與上鎖的裝備、綁定的強化材料、藥水、卷軸不能上架。<br>上架的東西會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
         h += `<div class="srow"><span>店名</span><input id="stallName" class="field" maxlength="${c.name_max || 12}" value="${fgEsc(STALL.name)}" placeholder="${c.name_min || 2}–${c.name_max || 12} 個字" autocomplete="off" spellcheck="false"></div>`
         h += '<div class="srow"><span>布棚</span><span class="stints">' + STALL_TINT.slice(0, c.tints || 6).map((col, i) => `<button class="stint${STALL.tint === i ? ' on' : ''}" data-stint="${i}" style="background:repeating-linear-gradient(115deg,${col} 0 5px,${STALL_CREAM[i]} 5px 10px)" title="${STALL_TINT_N[i]}布棚"></button>`).join('') + '</span></div>'
@@ -23396,7 +23466,7 @@ async function tradeRpc(fn, args, o) {
 const trOther = (n) => [...NET.others.values()].find((o) => o.name === n && !o.st)
 if (window.OLTrade) try {
     TRADE = window.OLTrade({
-        $, show, esc: fgEsc, clean: (t) => cleanText(t, 20), chatLine, tone, coin: coinSfx, initAudio, hideTip, joyStop, toast: gearToast, ITEMS, RARITY, icoPos, instName, slot: slotHtml, detail: (o) => gsDetail({ k: o.k, e: o.e }, ''), feeSplit, stkCan, bagCount, matFree, matBound, layout: layoutTownWin,
+        $, show, esc: fgEsc, clean: (t) => cleanText(t, 20), chatLine, tone, coin: coinSfx, initAudio, hideTip, joyStop, toast: gearToast, ITEMS, RARITY, icoPos, instName, slot: slotHtml, bagTabs, bagCells, bagTurn, detail: (o) => gsDetail({ k: o.k, e: o.e }, ''), feeSplit, stkCan, bagCount, matFree, matBound, layout: layoutTownWin,
         can: (o) => !!o && !!ITEMS[o.k] && !!ITEMS[o.k].slot && !ITEMS[o.k].stack && !o.nb && !o.lk && !gnTest(o.k) && (ITEMS[o.k].q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax),
         sync: tradeRpc, acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, vid: () => (ACCT.user && SK.uid === ACCT.user.id ? SK.vid : ''), uid: () => (ACCT.user ? ACCT.user.id : ''), battle: () => !!BATTLE_ST[state], busy: townBusy, closeView: () => cvClose(),
         here: (n) => !!trOther(n), near: (n) => { const o = trOther(n); return !!o && Math.hypot(o.x - T.p.x, o.y - T.p.y) < 520 }, // 附近的勇者（同一個村莊、看得到的距離）
@@ -23421,7 +23491,7 @@ if (window.OL_HUNT_MK) try {
         VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear, chat: bcHunt, chatLine })
     HUNT.init(); window.__game.HUNT = HUNT
     if (window.OL_HUNTLP_MK) try {
-        HUNTLP = window.OL_HUNTLP_MK({ dev: DEVT, H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, bagN: BAG_N, bagCount, potUsed,
+        HUNTLP = window.OL_HUNTLP_MK({ dev: DEVT, H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, get bagN() { return bagN() }, bagCount, potUsed,
             quiet: (v) => { LOWP.q = v || LOWP.on }, spec: () => SPEC.on, specTick, netTick, beat: netBeat, overBusy: () => $('#btnMenu').disabled || SETTLE.busy, netBad: () => !navigator.onLine || ACCT.fails > 0 || !!ACCT.err })
         HUNT.setLp(HUNTLP); window.__game.HUNTLP = HUNTLP; window.__game.LOWP = LOWP
     } catch (e) { console.warn('huntlp', e); HUNTLP = null }

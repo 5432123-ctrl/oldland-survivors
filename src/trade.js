@@ -186,7 +186,7 @@ window.OLTrade = function (E) {
             if (ed) {
                 const ks = (c.stk || []).filter((k) => E.stkCan(k, c.stk) && (E.matFree(k) > 0 || T.d.stk[k]))
                 if (ks.length) h += `<div class="trstk">${ks.map((k) => `<label><i class="ico" style="${E.icoPos(E.ITEMS[k])}" title="${E.ITEMS[k].name}"></i><span>${E.ITEMS[k].name}</span><input class="field" data-tk="${k}" inputmode="numeric" maxlength="5" value="${T.d.stk[k] || ''}" placeholder="0" autocomplete="off"><small>/ ${n0(E.matFree(k))}</small></label>`).join('')}</div>`
-                h += `<div class="trbag dgrid">${E.save.bag.map((o, i) => E.slot('b' + i, o).replace('class="slot', `class="slot${o && !E.can(o) && !(E.stkCan(o.k, c.stk) && E.matFree(o.k) > 0) ? ' noenh' : ''}${o && P.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-tb=')).join('')}</div>`
+                h += `${E.bagTabs('trade', (o) => P.includes(o.u))}<div class="trbag dgrid">${E.bagCells('trade', (o, i) => E.slot('b' + i, o).replace('class="slot', `class="slot${o && !E.can(o) && !(E.stkCan(o.k, c.stk) && E.matFree(o.k) > 0) ? ' noenh' : ''}${o && P.includes(o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-tb='))}</div>`
             } else if (both) {
                 const yn = none(your), mn = none(mine)
                 h += `<div class="trrev${yn ? ' gift' : ''}"><div>你給出　${rev(mine, 'm')}</div><div>你得到　${rev(your, 'y')}</div>${yn ? `<p>⚠ ${y} 沒有放任何東西。這是<b>贈送</b>，送出後拿不回來。</p>` : mn ? '<p>這是對方的贈送，確認後就會收下。</p>' : '<p>確認後立刻交換，不能反悔。</p>'}</div>`
@@ -218,6 +218,7 @@ window.OLTrade = function (E) {
         const q = (s) => e.target.closest(s); let el; E.initAudio()
         if (q('#btnTradeClose')) return close()
         if ((el = q('[data-tr]'))) { if (el.disabled) return; const a = el.dataset.tr; if (a === 'lock') confirm(1); else if (a === 'final') confirm(2); else if (a === 'edit') confirm(0); else if (a === 'end') reset(); else if (a === 'unsel') { T.sel = ''; render() } return }
+        if ((el = q('[data-bpg]'))) { E.bagTurn(el); return render() } // 背包分頁
         if ((el = q('[data-tb]'))) {
             const o = E.save.bag[+el.dataset.tb.slice(1)]; if (!o || !T.t || T.t.mk) return
             if (E.stkCan(o.k, T.cfg.stk)) { if (!E.matFree(o.k)) { E.tone(240, 0.08, 'square', 0.04, -40); return E.toast(`持有的【${E.instName(o)}】都是綁定的，不能交易。`, true) } const inp = $('#tradeBody').querySelector(`[data-tk="${o.k}"]`); if (inp) inp.focus(); return }
