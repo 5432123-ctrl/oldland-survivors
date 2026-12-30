@@ -22012,9 +22012,9 @@ function lgStatus() {
         cls = ACCT.banned || (!ACCT.ready && !ACCT.syncing && !LG.boot) ? 'bad' : ACCT.ready && !ACCT.dirty ? 'ok' : ''
         if (SEAT.kicked && ACCT.ready) { t = '⚠ 您的帳號已於其他裝置登入。按「進入遊戲」可改回這台裝置'; cls = 'bad' } // 單一操作權：被另一台裝置取代
         else if (cls === 'ok' && u.anon && ACCT.name) { t = '⚠ 還沒綁定 Google：無痕視窗關閉、清除瀏覽器資料或換手機，就找不回這個角色'; cls = 'warn' } // 2026-12-19 訪客遺失風險：已同步時改顯示這句（綁定鈕就在上面）
-    } else t = OLA ? '可使用 Google 帳號或訪客身分進入' : '連不上帳號伺服器'
-    if (!loaded) t += ldText('・正在載入遊戲資源')
-    st.textContent = t; st.className = cls
+    } else t = OLA ? '' : '連不上帳號伺服器'
+    if (!loaded) t += ldText((t ? '・' : '') + '正在載入遊戲資源')
+    st.textContent = t; st.className = cls; $('#lgFoot').classList.toggle('in', !!u) // 已登入：框裡要放帳號狀態，不重複顯示法定代理人說明（條款連結一直都在）
     const go = $('#lgGo'); if (go) { go.disabled = !loaded || !!LG.entering; go.textContent = !loaded ? '載入中…' : LG.entering ? '進入中…' : '進入遊戲' }
     $('#lgMute').classList.toggle('off', !!save.mute)
     $('#lgNews').classList.toggle('unread', newsUnread())

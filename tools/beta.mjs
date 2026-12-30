@@ -54,5 +54,16 @@ const v2 = path.join(src, 'assets', 'v2'), out = path.join(dst, 'assets', 'v2')
 // 公開正式版、合併回 main 之後再跑一次 tools/pack_assets.py 清掉沒人用的舊檔。
 if (path.relative(v2, out)) fs.cpSync(v2, out, { recursive: true }) // 目標就是自己（本機測試）時不用複製
 
+// assets/ 其他資料夾（圖示、分級標識…）：目標沒有的檔案補上去；目標已經有但內容不同的不覆蓋（那是內測服正在用的），列出來由人決定
+const added = [], differ = [], A = path.join(src, 'assets'), T = path.join(dst, 'assets')
+if (path.relative(A, T)) (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name), r = path.relative(A, f), t = path.join(T, r)
+        if (e.isDirectory()) { if (r !== 'v2') walk(f) } else if (!fs.existsSync(t)) { fs.mkdirSync(path.dirname(t), { recursive: true }); fs.copyFileSync(f, t); added.push(r) } else if (!fs.readFileSync(f).equals(fs.readFileSync(t))) differ.push(r)
+    }
+})(A)
+if (added.length) console.log('assets/ 補上 ' + added.length + ' 個新檔：' + added.slice(0, 12).join('、'))
+if (differ.length) console.log('⚠ assets/ 有 ' + differ.length + ' 個檔案內容不同，沒有覆蓋（內測服也在用）：' + differ.slice(0, 12).join('、'))
+
 const size = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0)
 console.log(`beta/ ${(size(beta) / 1024).toFixed(0)} KB, assets/v2 ${(size(out) / 1048576).toFixed(1)} MB → ${dst}`)
