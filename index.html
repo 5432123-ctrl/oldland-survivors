@@ -129,10 +129,12 @@
   </div>
 </div>
 
-<!-- 登入大廳（新版標題畫面）：影片背景，介面放在影片裡的兩個金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
+<!-- 登入大廳（新版標題畫面）：影片背景（2026-12-31 起和官網首頁同一支循環影片），LOGO 與右側兩個金框是疊在影片上的獨立圖層，介面放在金框內。內容由 game.js 的 lgBuild 依登入階段產生 -->
 <div id="login" class="screen hidden">
   <div class="lstage">
-    <video id="loginVid" muted loop playsinline preload="none" poster="assets/v2/ui/login-bg.e26c6ad1.jpg" disablepictureinpicture></video>
+    <video id="loginVid" muted loop playsinline preload="none" poster="assets/v2/ui/login-bg.2526ebbf.jpg" disablepictureinpicture></video>
+    <img class="lgFrame" src="assets/v2/ui/login-frame.7a2c0d39.webp" width="582" height="816" alt="">
+    <img class="lgLogo" src="assets/v2/ui/login-logo.c2585498.webp" width="520" height="220" alt="OLDLAND 奧蘭德：倖存者">
     <button id="lgLaunch" class="hidden" type="button" title="查看開服公告"><small>預計正式開服</small><b>2026/12/31（四）中午 12:00</b><span id="lgLaunchT"></span></button>
     <div class="lpanel lp1"><div id="lgMain"></div></div>
     <div class="lpanel lp2">
