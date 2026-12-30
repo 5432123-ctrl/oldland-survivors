@@ -11627,7 +11627,7 @@ function townSoulDraw(g) {
 }
 function townSoulEmit() {
     for (const g of VSE) { // 夜裡稍微再亮一點：環境暗、魂魄更顯眼（綠色只加一點點，見 SOUL_TOWN）
-        const tn = SOUL_TOWN[soulQ(g.f)], b = 1 + (tn ? tn.nb : 0.25) * DN.n
+        const tn = SOUL_TOWN[soulQ(g.f)], b = (1 + (tn ? tn.nb : 0.25) * DN.n) * (g.own && gmGhost() ? 0.6 : 1)
         soulFig(ctx, g.f, g.x, g.y, g.tt, 0.78, Math.min(1, g.a * b), g.sd < 0, g.lv > 0, 2, 1 / 0.78, tn)
     }
     VSE.length = 0
@@ -12816,13 +12816,61 @@ function netOnce(sub, msg, all) {
         setTimeout(() => c.close(), 12000)
     }
 }
+// ── GM 隱身（2026-12-30）：GM 登入後預設隱身，其他玩家看不到他的角色、名字、寵物，在線名單也沒有他；按「顯示角色」並且伺服器確認之後才對外公開。
+//    * 誰是 GM、現在能不能顯示都由伺服器決定（schema.sql 的 gm_shown、gm_self_show、chat_who 的 h）。這裡管兩件事：
+//      ① 自己是 GM：確認顯示之前完全不送名片、移動、心跳、暫離、在線訊號、觀戰畫面（gmHid）；身分還沒問到、查詢失敗、金鑰失效都當成隱身。
+//      ② 看別人：伺服器說他隱身（rec.h）就當作沒有這個人（whoName、presVid），就算他的舊版頁面還在送位置。
+//    * 看得到別人：隱身時不報到，改用另一個隨機代號（NET.aid）一位一位向別人要名片，所以剛進村時別人會在幾秒到十幾秒內陸續出現。
+//    * 照常可用：世界聊天、私訊、隊伍聊天。團本、世界 BOSS 的戰場走另外的頻道，隊友照常看得到（GM 自己參戰）。
+const GMV = { on: false, uid: '', busy: false, msg: '', off: 0, t: 0, box: null } // on：伺服器確認過「已顯示」；t：什麼時候確認的；off：隱身沒送到伺服器，什麼時候再送一次
+function gmHid() {
+    const u = ACCT.user; if (!u) return !!NET.c && NET.quiet // 登出的那一刻：連線關掉之前維持原來的狀態
+    if (ACCT.roleOf !== u.id) return true // 還不知道是不是 GM：先不公開（一般玩家問到身分後馬上照常）
+    if (ACCT.role !== 'gm' && !(SK.g && SK.uid === u.id)) return false
+    return !(GMV.on && GMV.uid === u.id && SK.kid && SK.uid === u.id)
+}
+const gmGhost = () => isGM() && gmHid() // 畫面上的半透明與「隱身中」只給 GM 自己看
+// 公開 ↔ 隱身的切換點（每次 netTick 與按下按鈕時）：剛隱身就送離開，別人馬上看不到；剛公開就重新報到
+function gmvSync() {
+    const h = gmHid(), c = NET.c; if (h === NET.quiet) return h
+    NET.quiet = h; NET.hello = 'N'; NET.key = ''; NET.acc = 9; NET.bon = 0; NET.ans.clear(); SPEC.viewers.clear()
+    if (h) { if (c && NET.pubd) c.pub('p/' + NET.id, ''); NET.pubd = false }
+    else if (NET.aid) { if (c) c.unsub('w/' + NET.aid); NET.aid = '' }
+    if (isGM()) gmvDraw()
+    return h
+}
+async function gmvSet(on) {
+    if (!isGM() || GMV.busy) return
+    const u = ACCT.user.id; GMV.busy = true; GMV.msg = ''; GMV.off = 0
+    if (!on) { GMV.on = false; gmvSync() } // 先在自己這邊停止公開，不等伺服器
+    gmvDraw()
+    let r = null; try { r = SK.kid || !on ? await OLA.rpc('gm_self_show', { p_on: !!on, p_nid: NET.id }) : { ok: false, reason: 'nokey' } } catch (e) { console.warn('gm_self_show', e) }
+    GMV.busy = false; if (!ACCT.user || ACCT.user.id !== u) return
+    if (r && r.ok) { GMV.uid = u; GMV.on = !!on && r.on === true; GMV.t = performance.now(); if (gmvSync() && !on && NET.c) NET.c.pub('p/' + NET.id, '') } // 離開再送一次：中繼不保證送達
+    else { GMV.on = false; gmvSync(); if (on) GMV.msg = r && r.reason === 'nokey' ? '連線還沒準備好，請稍後再按一次。' : '伺服器沒有回應，仍然是隱身。'; else GMV.off = performance.now() + 10000 }
+    gmvDraw()
+}
+// 切換鈕（GM 管理面板呼叫）：把目前狀態與按鈕畫進 box；狀態改變時自己更新
+function gmvDraw(first) {
+    gmHud(); const b = GMV.box; if (!b || (!first && !b.isConnected)) return
+    const h = gmHid(); b.textContent = ''
+    const add = (t, c, x) => { const e = document.createElement(t); e.className = c; e.textContent = x; b.appendChild(e); return e }
+    add('b', 'gmvst' + (h ? '' : ' on'), h ? '目前：隱身中' : '目前：已顯示')
+    const k = add('button', 'btn', GMV.busy ? '處理中…' : h ? '顯示我的角色' : '回到隱身'); k.type = 'button'; k.disabled = GMV.busy; k.onclick = () => gmvSet(h)
+    add('small', 'gmvtx', GMV.msg || (h ? '其他玩家看不到你的角色與名字；你的發言照常顯示。' : '其他玩家看得到你的角色與名字。重新整理或重新登入後會回到隱身。'))
+}
+window.OL_GMSELF = (box) => { if (!box) return; box.classList.add('gmvis'); GMV.box = box; if (isGM()) gmvDraw(true); else box.textContent = '' }
+// 自己這層的半透明：這段期間畫布的 globalAlpha 一律再乘上 k，角色、武器光、魂魄、稱號、名字原本的畫法都不用改
+const GAD = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha')
+function dimOn(k) { const a = ctx.globalAlpha; Object.defineProperty(ctx, 'globalAlpha', { configurable: true, get() { return GAD.get.call(ctx) / k }, set(v) { GAD.set.call(ctx, v * k) } }); ctx.globalAlpha = a }
+function dimOff() { delete ctx.globalAlpha; ctx.globalAlpha = 1 }
 function netStart() {
     if (SEAT.kicked) return // 單一操作權：已被另一台裝置取代，不再連回大廳
     if (NET.c || !window.OLNet) return
-    NET.since = performance.now(); NET.mOn = false
-    NET.c = window.OLNet.create({ ...netAuth, base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.hello = 'N'; NET.acc = 9; seatListen(); seatTell(); if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') { NET.was = 1; netBeat() } townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
+    NET.since = performance.now(); NET.mOn = false; NET.quiet = gmHid(); NET.pubd = false; NET.aid = ''
+    NET.c = window.OLNet.create({ ...netAuth, quiet: () => NET.quiet, base: NET_BASE, id: NET.id, subs: ['p/#', 'c', 'rs', 'b', 'k', 'v', 'w/' + NET.id], onMsg: netMsg, onStatus: (s) => { if (s === 'online') { NET.since = performance.now(); NET.hello = 'N'; NET.acc = 9; seatListen(); seatTell(); if (STALL.tell) stallTell(); if (NET.was && STALL.on) stallHint() } if (s === 'online') { NET.was = 1; netBeat() } townHud() } }) // 重新連上：補送沒送出的攤位提示，並重抓一次攤位（斷線期間漏掉的提示）
 }
-function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); NET.pres.clear(); NET.ans.clear(); NET.ask.clear(); NET.askQ.clear(); NET.bon = 0; townHud() }
+function netStop() { if (NET.c) { NET.c.close(); NET.c = null } NET.others.clear(); NET.pres.clear(); NET.ans.clear(); NET.ask.clear(); NET.askQ.clear(); NET.bon = 0; NET.pubd = false; townHud() }
 function netMsg(sub, bytes) {
     if (sub === 'k') { stallHint(); return } // 擺攤：有攤位開張／成交／收攤（只是提示，內容以伺服器為準）
     if (sub === 'v') { if (window.OL_VOICE) window.OL_VOICE.hint(); return } // 語音：有人進出冒險者酒館（只是提示，人數以伺服器為準）
@@ -12834,7 +12882,7 @@ function netMsg(sub, bytes) {
     const txt = tdec.decode(bytes)
     if (sub === 'm') return netMove(txt)
     if (sub === 'b') { if (txt.length <= 16) { if (txt[0] === 'L') lgHint(txt.slice(1)); else if (txt === 'X') whoStale(); else bcHint(txt) } return } // 世界廣播的提示（只有編號）；X = GM 剛禁言／解除禁言，重新查一次大家的金鑰
-    if (sub.startsWith('w/') && (txt[0] === '@' || txt[0] === '?')) return sub.slice(2) === NET.id ? netDirect(txt) : undefined // 只回給我的報到、請我補名片
+    if (sub.startsWith('w/') && (txt[0] === '@' || txt[0] === '?')) return sub.slice(2) === NET.id || (NET.aid && txt[0] === '@' && sub.slice(2) === NET.aid) ? netDirect(txt) : undefined // 只回給我的報到、請我補名片
     if (sub.startsWith('w/')) { if (sub.slice(2) === NET.id && txt) (txt.startsWith('{"d"') ? dmIn(txt) : specIn(txt)).catch(() => { }); return } // 觀眾的報到／互動彈幕（要驗證簽名）
     if (sub.startsWith('p/')) netPos(sub.slice(2), txt)
     else if (sub === 'c') {
@@ -12860,7 +12908,10 @@ function netPos(id, txt, direct) {
     // 暫離寬限（2026-12-19）：空的＝真的離開（登出、回標題、關頁面）馬上移除；'A<連線序號>'＝暫離（背景、斷線的遺囑），保留到寬限期結束（src/net.js 的 lobby）
     if (mk) {
         if (direct && mk.k !== 'here' && mk.k !== 'beat') return // 離開、暫離只從本人的頻道收
-        if (mk.k === 'leave') { NET.others.delete(id); NET.pres.delete(id) }
+        if (mk.k === 'leave') {
+            const o = NET.others.get(id), e = o && o.kid && WHO.m.get(o.kid); if (e && e.rec && e.rec.g && e.rec.i === id) e.rec = { ...e.rec, h: 1 } // GM 離開村莊（可能是隱身）：再看到他之前先向伺服器確認
+            NET.others.delete(id); NET.pres.delete(id)
+        }
         else if (mk.k === 'beat') { whoNeed(mk.kid); LOBBY.on(NET.pres, id, mk.c, mk.kid, t, LOBBY.PRES_MS) } // 背景自動狩獵中：只更新在線名冊，不碰村莊的角色與位置
         else if (mk.k === 'here') {
             const o = NET.others.get(id)
@@ -12869,7 +12920,7 @@ function netPos(id, txt, direct) {
             if (!LOBBY.live(o, mk.c, t)) return
             LOBBY.on(NET.pres, id, mk.c, o.kid, t, LOBBY.AWAY_MS); o.seen = t
             if (o.ver !== mk.v) netAsk(id) // 漏了一次名片
-            whoNeed(o.kid); if (o.name === undefined) whoName(o) // 名字：剛進村人很多時一次排不下，心跳到了再排；登記過期也在這時更新
+            whoNeed(o.kid); whoHid(o.kid, id, 10000); if (o.name === undefined) whoName(o) // 名字：剛進村人很多時一次排不下，心跳到了再排；登記過期也在這時更新
             if (!(mk.f && LOBBY.going(o, t))) LOBBY.put(o, clamp(mk.x, 0, TW), clamp(mk.y, 0, TH), mk.f, 0, 0, t)
             if (o.st) { o.t = mk.t; o.tAt = t; o.vw = mk.vw }
         } else { LOBBY.away(NET.others.get(id), mk.c, t); LOBBY.cut(NET.pres, id, mk.c, t) }
@@ -12879,7 +12930,7 @@ function netPos(id, txt, direct) {
     if (!a) { if (txt[0] !== '[') return; try { a = JSON.parse(txt) } catch (_) { return } }
     if (!Array.isArray(a) || !isFinite(a[0]) || !isFinite(a[1])) return
     if (cd && cd.n && !direct) netAnswer(id, 'c')
-    const kid = typeof a[26] === 'string' && /^k[0-9a-f]{15}$/.test(a[26]) ? a[26] : ''; whoNeed(kid)
+    const kid = typeof a[26] === 'string' && /^k[0-9a-f]{15}$/.test(a[26]) ? a[26] : ''; whoNeed(kid); whoHid(kid, id, 0)
     if (LOBBY.on(NET.pres, id, a[27] | 0, kid, t, LOBBY.AWAY_MS) === 1 && !cd) netBeat(1) // 有人剛上線：我在背景狩獵的話提早報到，他不用等一分鐘才算得到我
     let o = NET.others.get(id)
     if (o && !LOBBY.live(o, a[27] | 0, t)) return // 舊連線晚到的位置：不採用（不會把新連線拉回舊的狀態）
@@ -12916,7 +12967,7 @@ function netDirect(txt) {
 }
 // 有人剛上線或要名片：排隊，稍等一下一起回（大家錯開，不會同一瞬間全部回給他）。背景自動狩獵中沒有畫面節拍，直接回在線訊號
 function netAnswer(id, k) {
-    if (id === NET.id) return
+    if (id === NET.id || gmHid()) return
     if (document.hidden) { if (k === 'c' && NET.bon && SK.kid && NET.c && NET.c.conn && LOBBY.take(NET.tk, performance.now())) NET.c.pub('w/' + id, '@' + NET.id + '|H' + NET.c.conn + ',' + SK.kid); else if (k === 'c') netBeat(1); return }
     if (!NET.ans.size) NET.ansT = performance.now() + 100 + Math.random() * Math.min(1200, 200 + NET.others.size * 6)
     if (NET.ans.size < 400 && NET.ans.get(id) !== 'c') NET.ans.set(id, k)
@@ -12939,7 +12990,8 @@ const netKey = (a) => { const b = a.slice(); b[0] = b[1] = b[2] = b[3] = b[8] = 
 const netMoving = () => (state !== 'town' ? 0 : townDashOn(T.p) ? 2 : T.p.moving ? 1 : 0)
 function netTick(dt) {
     if (!NET.c) return
-    const now = performance.now()
+    const now = performance.now(), hid = gmvSync()
+    if (GMV.off && now > GMV.off && !BATTLE_ST[state]) gmvSet(false)
     socTick(now)
     if (PVP && state === 'town') PVP.seenTick()
     if (XMAS && (state === 'town' || state === 'watch')) XMAS.petFlush() // 別人的寵物：分批核對憑證（戰鬥中不發請求）
@@ -12949,11 +13001,18 @@ function netTick(dt) {
     const c = NET.c, p = T.p, inTown = state === 'town' || state === 'watch' || state === 'create' // 觀戰的人仍算在城鎮裡
     // 移動頻道：只有看得到村莊的時候才訂閱（出征、觀戰、背景分頁都不下載別人的移動）。回到村莊時請剛才走動過的人回報位置
     const see = state === 'town' && !document.hidden
-    if (see !== NET.mOn) { NET.mOn = see; if (see) { c.sub('m'); NET.hello = NET.hello || 'Q' } else c.unsub('m') }
+    if (see !== NET.mOn) { NET.mOn = see; if (see) { c.sub('m'); NET.hello = NET.hello || 'Q'; if (hid) for (const [id, o] of NET.others) if (!o.st && NET.askQ.size < 40) NET.askQ.add(id) } else c.unsub('m') } // GM 隱身時不能請大家回報：改成一位一位問
     if (now - NET.nT > 1000) { NET.nT = now; let n = 0; for (const o of NET.others.values()) if (!o.st && !o.afk) n++; NET.n = n }
     // 移動
     const f = netMoving()
     LOBBY.track(NET.mv, p.x, p.y, f, dt)
+    if (hid) { // GM 隱身：自己的東西一則都不送，只用另一個代號向別人要名片
+        if (NET.acc < 0.25) return; NET.acc = 0
+        if (NET.askQ.size && !NET.aid) { NET.aid = Math.random().toString(36).slice(2, 10); c.sub('w/' + NET.aid) }
+        for (const id of NET.askQ) { if (!LOBBY.take(NET.tk, now)) break; NET.askQ.delete(id); NET.ask.set(id, now); c.pub('w/' + id, '?' + NET.aid) }
+        return
+    }
+    NET.pubd = true
     if (inTown && LOBBY.due(NET.mv, p.x, p.y, f, NET.t, NET.n)) c.pub('m', LOBBY.moveMsg(NET.id, c.conn, NET.mv, p.dir))
     // 名片與心跳：每 0.25 秒檢查一次內容（NET.acc = 9 ＝馬上檢查）
     if (NET.acc >= 0.25 || NET.hello) {
@@ -13008,19 +13067,19 @@ function awPkt(inTown) {
 //   · 回前景、網路恢復：馬上重連或確認連線還活著，並立刻送一次位置（不等退避計時器、不等 2.5 秒的心跳）。
 //   · 頁面被收進瀏覽器快取（pagehide persisted）：送暫離後關掉連線；從快取回來（pageshow persisted）再接回大廳（以前會一直停在「離線」）。
 //   · 真的關掉頁面、登出、回標題：送空的狀態＝馬上離開，不留幽靈。
-function netAway() { const c = NET.c; if (c && c.online && c.conn) c.pub('p/' + NET.id, 'A' + c.conn) }
+function netAway() { const c = NET.c; if (c && !gmHid() && c.online && c.conn) c.pub('p/' + NET.id, 'A' + c.conn) }
 //   離開超過 60 秒（大家已經把我清掉了）：重新報到；短時間：送名片並請剛才走動過的人回報位置。
 function netWake(e) { if (!NET.c) return; const long = e === 'bg' && performance.now() - NET.hid > LOBBY.AWAY_MS; NET.c.wake(); NET.acc = 9; NET.key = ''; if (NET.hello !== 'N') NET.hello = long ? 'N' : 'Q' }
 // 背景自動狩獵的在線訊號（T-ONLINE）：分頁在背景時沒有畫面節拍，位置送不出去；狩獵的背景喚醒（src/huntlp.js）順便呼叫這裡，最多每 50 秒送一則約 28 位元組的「H」。
 //   切到背景滿 20 秒才開始送：會被系統立刻凍結的手機不會留下在線紀錄。w＝有新來的人：提早送（最短間隔 10 秒）。停止狩獵：送暫離，大家最多再算 60 秒。不會定期查資料庫（只有聊天金鑰快到期時照原本的規則換新，約 2 小時一次）。
 function netBeat(w) {
-    if (!document.hidden) return
+    if (!document.hidden || gmHid()) return
     const c = NET.c, t = performance.now(); if (!c || !c.online || !c.conn) return
     if (!(HUNT && HUNT.on() && HUNTLP && HUNTLP.active())) { if (NET.bon) { NET.bon = 0; netAway() } return }
     skEnsure() // 聊天金鑰快到期時換新（只在兩場之間；和前景同一個規則）
     if (w) NET.bw = 1
     if (!SK.kid || t - NET.hid < 20000 || (NET.bc === c.conn && t - NET.bt < (NET.bw ? 10000 : LOBBY.BEAT_MS))) return
-    if (c.pub('p/' + NET.id, 'H' + c.conn + ',' + SK.kid)) { NET.bt = t; NET.bc = c.conn; NET.bw = 0; NET.bon = 1 }
+    if (c.pub('p/' + NET.id, 'H' + c.conn + ',' + SK.kid)) { NET.bt = t; NET.bc = c.conn; NET.bw = 0; NET.bon = 1; NET.pubd = true }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { NET.hid = performance.now(); NET.bt = -1e9; netAway(); if (NET.mOn && NET.c) { NET.mOn = false; NET.c.unsub('m') } } else { NET.bon = 0; netWake('bg') } })
 window.addEventListener('online', netWake)
@@ -13300,7 +13359,7 @@ function sendChat(inp) {
     const online = !!NET.c && NET.c.online
     if (to === 'dm') { dmSend(peer, text, shown, online); return true }
     if (to === 'party') { chatLine('me', save.name, shown, SK.g ? { g: 1 } : null, 'party'); partySend(text); if (dmHere()) dmPush(save.name, shown, true, '⚔ ', 'pt'); return true }
-    chatLine('me', save.name, shown, SK.g ? { g: 1 } : null, 'world'); T.p.say = shown; T.p.sayT = 5.5
+    chatLine('me', save.name, shown, SK.g ? { g: 1 } : null, 'world'); if (!gmHid()) { T.p.say = shown; T.p.sayT = 5.5 } // GM 隱身中：別人看不到頭上的泡泡，自己也不顯示
     if (online) socSend(text); else chFb('（目前離線，其他人看不到這則訊息）')
     if (dmHere()) dmPush(save.name, online ? shown : shown + '（離線，未送出）', true)
     return true
@@ -13344,6 +13403,8 @@ function skEnsure() {
             if (!ACCT.user || ACCT.user.id !== uid) return
             if (r && r.ok && typeof r.kid === 'string') {
                 Object.assign(SK, { kid: r.kid, vid: String(r.vid || ''), n: String(r.n || ''), g: r.g | 0, m: +r.m || 0, exp: +r.exp || 0, skew: (+r.now || Date.now()) - Date.now(), why: '', chk: performance.now() })
+                if (r.h !== 0) GMV.on = false // GM：伺服器沒有「已顯示」的登記＝隱身
+                if (SK.g) gmvDraw()
                 NET.acc = 9 // 馬上送一次位置（帶新的金鑰代號）
                 seatListen(); seatTell() // 單一操作權：訂閱自己的提示頻道（被取代時收得到通知）；剛取代了另一個操作階段 → 通知舊裝置
                 if (SK.m && !SK.told) { SK.told = 1; chatImp(skWhy()) } else if (!SK.m) SK.told = 0
@@ -13414,7 +13475,7 @@ async function socShow(rec, m) {
     const lk = m.via + m.k, last = CHAT.last.get(lk); if (last && last.x === raw && m.t - last.t < 30000) return // 30 秒內重複同一句：不再顯示
     CHAT.last.set(lk, { x: raw, t: m.t }); if (CHAT.last.size > 200) CHAT.last.delete(CHAT.last.keys().next().value)
     const text = CHAT.mask(SOC.collapse(raw)), name = cleanText(rec.n, 20) || '勇者', who = { k: m.k, v: rec.v, g: rec.g }
-    if (m.via === 'd') return dmGot(rec, m, name, text, who)
+    if (m.via === 'd') { dmGot(rec, m, name, text, who); const P = DMS.peers.get(rec.v); if (P) P.hid = !!rec.h; return } // hid：隱身中的 GM 找我說話，村莊裡看不到他也能回
     if (m.via === 'p') { chatLine('', name, text, who, 'party'); if (dmHere()) dmPush(name, text, false, '⚔ ', 'pt'); return }
     chatLine('', name, text, who, 'world')
     if (dmHere()) dmPush(name, text, false)
@@ -13425,6 +13486,12 @@ const whoFresh = (e) => (e.rec ? performance.now() - e.t < 300000 && e.t > WHO.f
 // 流量管理說「這一輪先不問」（e.flow，請求沒有送出）時 6～10 秒後再問，不當成失敗等 30 秒：查到名字之前，那個人不會出現在村莊裡
 // 排隊上限和村莊最多記住的人數相同（src/net.js 的 SEE_MAX）；每次 24 人、間隔 1.2 秒
 function whoNeed(kid) { if (!kid) return; const e = WHO.m.get(kid); if ((!e || !whoFresh(e)) && WHO.q.size < 400) WHO.q.add(kid) }
+// 伺服器說隱身的 GM 又送來名片或心跳：可能剛切換成顯示，向伺服器再確認（gap 毫秒內查過就先不問；全部合計最多先問 6 次、之後每 10 秒 1 次）
+function whoHid(kid, id, gap) {
+    const e = kid && WHO.m.get(kid), now = performance.now(); if (!e || !e.rec || !e.rec.h || e.rec.i !== id || now - e.t < gap) return
+    WHO.hn = Math.min(6, (WHO.hn === undefined ? 6 : WHO.hn) + (now - (WHO.ht || now)) / 10000); WHO.ht = now
+    if (WHO.hn >= 1 && !WHO.q.has(kid)) { WHO.hn--; WHO.q.add(kid) }
+}
 function whoStale() { const now = performance.now(); if (now - WHO.flushT < 60000) return; WHO.flushT = now; WHO.flush = now; SK.chk = 0 } // GM 的 X 提示（任何人都能送，所以 1 分鐘最多理一次）
 function whoFlush(only) {
     const now = performance.now(); if (WHO.busy || !(only || WHO.q.size) || now - WHO.t < 1200 || now < WHO.back || !OLA || !ACCT.user || !OLA.client) return
@@ -13441,7 +13508,7 @@ function whoFlush(only) {
 }
 function whoApply(list) {
     const got = new Set(list)
-    if (got.has(SK.kid)) { const e = WHO.m.get(SK.kid); if (!e.rec || !!e.rec.m !== !!SK.m) { SK.kid = ''; SK.next = 0 } } // 自己的狀態變了（禁言／解除／失效）：重新登記拿最新的
+    if (got.has(SK.kid)) { const e = WHO.m.get(SK.kid); if (!e.rec || !!e.rec.m !== !!SK.m) { SK.kid = ''; SK.next = 0 } else if (e.rec.h && GMV.on && !GMV.busy && WHO.t > GMV.t) { GMV.on = false; gmvDraw() } } // 自己的狀態變了（禁言／解除／失效）：重新登記拿最新的
     for (const o of NET.others.values()) if (got.has(o.kid)) whoName(o)
     const keep = []
     for (const m of WHO.pend) { if (!got.has(m.k)) { keep.push(m); continue } const e = WHO.m.get(m.k); if (e.rec) socShow(e.rec, m) }
@@ -13450,7 +13517,7 @@ function whoApply(list) {
 }
 // 別人在城鎮裡的名字：只用伺服器的登記（而且登記的大廳代號要和送位置的人相同，拿別人的金鑰代號冒充不了）
 function whoName(o) {
-    const e = o.kid && WHO.m.get(o.kid), r = e && e.rec && e.rec.i === o.id ? e.rec : null
+    const e = o.kid && WHO.m.get(o.kid), r = e && e.rec && e.rec.i === o.id && !e.rec.h ? e.rec : null // h：隱身中的 GM，當作沒有這個人
     const n = r ? cleanText(r.n, 20) || '勇者' : undefined
     o.g = r ? r.g | 0 : 0; o.vid = r ? r.v : ''
     if (n === o.name) return
@@ -13499,9 +13566,9 @@ function dmSend(vid, text, shown, online) {
     const no = (t) => chFb(t, 'dm', { peer: vid })
     if (!online) return no('（你目前離線，私訊沒有送出：連線恢復後再送一次）')
     if (socBlocked(vid)) return no(`（你封鎖了 ${P.n}，私訊沒有送出：到設定的封鎖名單解除後才能私訊）`)
-    if (!o) return no(`（${P.n} 目前不在線上，私訊沒有送出：私訊不會保留，等對方上線再送）`)
+    if (!o && !(P.hid && P.nid && P.key)) return no(`（${P.n} 目前不在線上，私訊沒有送出：私訊不會保留，等對方上線再送）`)
     P.q.push(text); if (P.q.length > 5) P.q.shift()
-    P.fight = o.st === 1
+    P.fight = !!o && o.st === 1
     if (!P.key && P.st !== 1 && P.fight) no(`（${P.n} 正在${o.ah ? '自動狩獵' : '戰鬥'}中：對方到結算畫面或回到城鎮時才會收到，最多等 3 分鐘）`)
     dmFlush(P)
 }
@@ -14400,10 +14467,10 @@ function renderSet() {
     const pw = body.querySelector('[data-pwa]'); if (pw) pw.onclick = () => { closeSet(); pwaOpen(false) }
 }
 
-const presVid = (r, id) => { const e = r.kid && WHO.m.get(r.kid); return e && e.rec && e.rec.i === id ? e.rec.v : '' } // 帳號代號只用伺服器的登記（和村莊的名字同一個規則）
+const presVid = (r, id) => { const e = r.kid && WHO.m.get(r.kid); return e && e.rec && e.rec.i === id && !e.rec.h ? e.rec.v : '' } // 帳號代號只用伺服器的登記（和村莊的名字同一個規則）
 function townHud() {
     const el = $('#townNet'), on = NET.c && NET.c.online
-    const n = 1 + LOBBY.count(NET.pres, performance.now(), presVid, SK.vid) // 在線名冊：前景的人＋背景自動狩獵中的人，同一個帳號只算一次
+    const n = (gmGhost() ? 0 : 1) + LOBBY.count(NET.pres, performance.now(), presVid, SK.vid) // 在線名冊：前景的人＋背景自動狩獵中的人，同一個帳號只算一次
     el.textContent = on ? `● 在線 ${n} 人` : (NET.c ? '○ 連線中…（可先單人遊玩）' : '○ 離線')
     el.classList.toggle('off', !on)
     chHud()
@@ -16880,11 +16947,11 @@ function renderTown() {
     dyeShowFlush(); dyeTownTick()
     AWV.nt = 0 // 這一幀已經染色的別人（超過上限的人只畫貼著武器的光，不做像素染色）
     sortY(drawList)
-    const st = scnNow()
+    const st = scnNow(), gh = gmGhost() // GM 隱身中：自己的角色、魂魄、寵物、稱號、名字畫成半透明
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
     for (const o of drawList) if (o.k !== 3 && o.k !== 7 && o.k !== 8) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
     const ttT = performance.now() / 1000
-    if (TT.by.size) for (const o of drawList) if (o.k === 0 || o.k === 4) { const r = ttFor(o); if (r && !(o.k === 0 && ttHid())) ttAura(o, r.k, ttT) } // 王者稱號：腳下的光環
+    if (TT.by.size) for (const o of drawList) if (o.k === 0 || o.k === 4) { const r = ttFor(o); if (r && !(o.k === 0 && ttHid())) { const h = gh && o.k === 0; if (h) dimOn(0.6); ttAura(o, r.k, ttT); if (h) dimOff() } } // 王者稱號：腳下的光環
     if (STALL.place) stallGhost()
     for (const o of drawList) {
         if (o.k === 3) {
@@ -16909,18 +16976,20 @@ function renderTown() {
             else if (im && o.fw) ctx.drawImage(im, (Math.floor(p.at * 7) % o.nf) * o.fw, o.dir * o.fh, o.fw, o.fh, Math.round(o.x - o.s * o.ax), Math.round(o.y - o.s * o.ay), o.s * o.fw, o.s * o.fh)
             else if (im) ctx.drawImage(im, o.dir * 64, 0, 64, 64, Math.round(o.x - NPC_S * 32), Math.round(o.y - NPC_S * 60), NPC_S * 64, NPC_S * 64)
         } else if (o.k === 7) stallDraw(o)
-        else if (o.k === 8) townSoulDraw(o)
+        else if (o.k === 8) { const h = gh && o.own; if (h) dimOn(0.6); townSoulDraw(o); if (h) dimOff() }
         else if (o.k === 6) {
             const im = IMG[o.img], fr = Math.floor(o.at * (o.walk ? 10 : 6)) % 8
             if (im) ctx.drawImage(im, (o.walk ? 8 + fr : fr) * 96, o.dir * 96, 96, 96, Math.round(o.x - 48 * WEN_S), Math.round(o.y - 82 * WEN_S), 96 * WEN_S, 96 * WEN_S)
         } else {
             const walk = o.k === 0 ? o.moving : o.walk
             const hs = o.k === 0 ? mySpr() : sprOf(clsAt(o.cls), o.skin)
+            const h = gh && o.k === 0; if (h) dimOn(0.6)
             if (o.afk) ctx.globalAlpha = 0.5 // 暫離（背景、斷線寬限中）：半透明、站著不動
             try { DYEC = o.k === 0 ? dyeMine() : o.skin ? 0 : dyeOkOf(o); if (o.blT > 0 && !(awFast && o.k === 4)) drawFx('portal', (1 - o.blT / BLINK_T) * (FXD.portal[3] - 0.01), o.blx, o.bly - 34, 0.75); drawHero(hs, walk && !o.afk, o.dir, o.at, o.x, o.y, o.afk ? 0 : o.dashT); DYEC = 0; if (!o.afk) awTownDraw(o, awFast, hs, walk) } catch (e) { DYEC = 0 // 一個人畫不出來只少畫他，不能讓後面的玩家、夜色、名字都停止繪製
                 ctx.setTransform(z, 0, 0, z, Math.round(-L * z), Math.round(-Tp * z)); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
                 const k = 'hero|' + hs + '|' + String(e && e.message); if (!AWV.err.has(k) && AWV.err.size < 20) { AWV.err.add(k); errLog(e, k) }
             }
+            if (h) dimOff()
             ctx.globalAlpha = 1
         }
     }
@@ -16952,12 +17021,14 @@ function renderTown() {
     if (XMAS) XMAS.townText(sx, sy) // 聖誕樹旁的進度牌
     if (STALL.on) stallTags(drawList, sx, sy)
     for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7 && o.k !== 8) {
-        const r = (o.k === 0 || o.k === 4) && ttFor(o), x = sx(o.x), y = sy(o.y - 70)
+        const r = (o.k === 0 || o.k === 4) && ttFor(o), x = sx(o.x), y = sy(o.y - 70), h = gh && o.k === 0
+        if (h) { tagText('隱身中', x, sy(o.y) + 18, '#c9b8ff', 11); dimOn(0.65) }
         tagText(o.k === 0 ? save.name : o.afk ? '💤 ' + o.name : o.name, x, y, o.afk ? '#a9a39a' : r && r.k === 'all' ? '#ffe39a' : o.k === 0 ? '#9bd8ff' : '#fff', 13)
         const hid = o.k === 0 && ttHid(), up = r ? 24 + ttPlate(r.k).ph + (r.k === 'all' ? 18 : 0) : 18 // up：王者稱號牌（霸主含王冠）的上緣，佩戴的稱號疊在它上面
         if (r) ttDraw(r, x, y - 16, ttT, hid) // 王者稱號：名字上方
         const tt = PVP && (o.k === 0 || o.k === 4) && PVP.titleDraw(o, x, y - up) // 佩戴的稱號（稱號收藏）：再上面一行
         if (hid && (r || tt)) tagText('只有自己看得到', x, y - up - (tt ? 18 : 0), '#cfc7b6', 11)
+        if (h) dimOff()
     }
     if (STALL.on) stallTags(drawList, sx, sy, true)
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
@@ -18978,7 +19049,7 @@ function hudDraw(xpPct) {
 const SPEC = { viewers: new Map(), on: false, acc: 0, st: -1, pick: null, fx: [], nums: [], dead: [], tg: [], cs: [], cheers: 0, buf: new Uint8Array(32768), stat: { n: 0, b: 0, ms: 0, mx: 0, drop: 0, bmx: 0 } }
 const SPEC_BUF = 16384
 // 這一場可以被觀看嗎：有伺服器場次與觀戰密鑰、玩家允許觀戰、不是測試中的副本、不是自動狩獵的場次（中途接手操作也一樣：伺服器以開場方式認定）
-const specRid = () => (G && !G.ghost && G.run && G.run.id && G.run.sk && G.run.hunt !== 1 && setOf().spec && !isTestDg(G.dg) ? G.run.id : '')
+const specRid = () => (!gmHid() && G && !G.ghost && G.run && G.run.id && G.run.sk && G.run.hunt !== 1 && setOf().spec && !isTestDg(G.dg) ? G.run.id : '')
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '', u: '', n: '', key: null, rid: '', cd: -1e9, nc: false, mine: [], joining: false }
 const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade', 'arc', 'axe'] /* 只能往後加 */, ITEMK = ['coin', 'potion', 'scroll', 'chest', 'gear'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a', SOULC.num, SOUL_QC[3], SOUL_QC[4]] // 後三個：靈魂傷害、紫／紅共鳴的名稱（舊版觀戰端不認得就畫白色）
@@ -20736,7 +20807,7 @@ async function acctSync(fresh) {
     const u = OLA && OLA.user; if (!u || ACCT.syncing) return
     const key = ACCT_KEY(u.id)
     if (ACCT.user && ACCT.user.id === u.id) ACCT.user = u // 同一個帳號但登入資料更新了（剛綁定 Google：不再是訪客）
-    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: 'player', name: m0.name || null, banned: false }) }
+    if (!ACCT.user || ACCT.user.id !== u.id || saveKey === SAVE_KEY) { const m0 = readJSON(key + '-meta') || {}; const mine = !!m0.w && m0.w === saveW(key); if (mine && saveKey === key) CTX.w = m0.w; Object.assign(ACCT, { user: u, roleOf: '', firsts: null, rev: mine ? m0.rev | 0 : 0, dirty: !!m0.dirty && mine, role: 'player', name: m0.name || null, banned: false }) }
     ACCT.ready = false; ACCT.syncing = true; ACCT.err = ''; clearTimeout(ACCT.timer); acctUI()
     try {
         const hdr0 = !!OLA.client // 這次登入回應是不是帶著頻道問的（沒帶：禮包狀態要在頻道確定後重問）
@@ -21037,7 +21108,8 @@ async function lgGuest(b) {
 }
 function acctDrop() { // 登出／登入失效：回到登入畫面
     clearTimeout(ACCT.timer)
-    Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
+    Object.assign(GMV, { on: false, uid: '', msg: '', off: 0 }) // GM：下次登入從隱身開始
+    Object.assign(ACCT, { user: null, name: null, claiming: false, role: 'player', roleOf: '', banned: false, rev: 0, dirty: false, ready: false, syncing: false, busy: false, err: '' })
     LG.boot = false; LG.draft = null; LG.msg = ''
     if (state === 'watch') watchStop('')
     const mv = HO_ON && OLA && OLA.moved // 角色剛移到手機的瀏覽器（訪客跨瀏覽器接續）：不是登入失效
@@ -21110,7 +21182,7 @@ function seatHint(gen) { SEAT.hn = (SEAT.hn | 0) + 1; if (SEAT.mine && gen > SEA
 function seatListen() { if (SEAT.on && NET.c && SK.vid) NET.c.sub('f/' + SK.vid) }
 // 通知舊裝置：大廳連上、知道自己的語音代號以後送一次（城鎮的 15 秒檢查也會補送）
 function seatTell() {
-    if (!SEAT.tell || !SEAT.mine || !NET.c || !NET.c.online || !SK.vid) return
+    if (!SEAT.tell || !SEAT.mine || !NET.c || !NET.c.online || !SK.vid || gmHid()) return // GM 隱身中不送（公開頻道）：舊裝置改由下一個請求或每分鐘的確認得知
     if (Date.now() - (SEAT.tellT || 0) < 10000) return // 剛送過（大廳連上與金鑰登記可能前後腳）
     NET.c.pub('f/' + SK.vid, 'k' + SEAT.tell); SEAT.tellT = Date.now(); if (--SEAT.tellN <= 0) SEAT.tell = 0
 }
@@ -22293,7 +22365,7 @@ function gmItemOptions() {
     return h
 }
 const gmMax = (k) => (k === 'gold' ? 100000000 : k === 'dia' ? 1000000 : ITEMS[k] && (ITEMS[k].stack || LCFG.stack[k]) ? 9999 : 20)
-const gmHud = () => show('#btnTownGM', !!(ACCT.ready && ACCT.role === 'gm' && v101On()))
+const gmHud = () => { const b = $('#btnTownGM'), on = !!(ACCT.ready && ACCT.role === 'gm' && v101On()), t = on ? (gmHid() ? '隱身中' : '已顯示') : ''; show('#btnTownGM', on); if (b.dataset.v !== t) b.dataset.v = t } // data-v：角色目前隱身或顯示，按鈕下方的小標示（style.css）
 function openGM(tab) {
     if (!ACCT.ready || ACCT.role !== 'gm') return
     if (tab) GMS.tab = tab
@@ -23333,7 +23405,7 @@ if (window.OLTrade) try {
 } catch (e) { console.warn('trade', e); TRADE = null }
 window.__game = { BK, BKS, tgHitAt, get TRADE() { return TRADE }, feeSplit, C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, endRun, WIN, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply, qlReset, qlTick, SUB, battleStep, get DPR() { return DPR } }
-Object.assign(window.__game, { netMsg, netBeat, townHud, SK, netTick, netAway, netWake, netPos, netCard, LOBBY })
+Object.assign(window.__game, { GMV, gmHid, gmvSet, netMsg, netBeat, townHud, SK, netTick, netAway, netWake, netPos, netCard, LOBBY })
 Object.assign(window.__game, { cvOpen, stallPoll, itemTipHtml, BL }) // 擺攤與交易的本機測試用（tools/test-p0-d-browser.mjs）
 Object.assign(window.__game, { SEAT, seatClaim, seatCheck, seatKick, lgEnter }) // 單一操作權的本機測試用（tools/test-seat-client.mjs） // 暫離寬限的本機測試用（瀏覽器檢查）
 // 裝置類型（只有分類）：系統/瀏覽器[/pwa]，例 ios/safari/pwa。自動狩獵的凍結提示與營運觀察用（T-K04）
@@ -23370,7 +23442,7 @@ if (window.OL_ST) try {
 if (window.OL_XMAS) try {
     XMAS = window.OL_XMAS({ ctx, RARITY, ITEMS, CLASSES, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
         gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
-        tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), others: NET.others, q: () => setOf().q, watch: () => WATCH.name || '', // 別人的寵物（T-PETSHOW）
+        tip: (k) => itemTipHtml({ k, n: 1 }, clsOf(save.cls), true), others: NET.others, hid: () => gmGhost(), q: () => setOf().q, watch: () => WATCH.name || '', // 別人的寵物（T-PETSHOW）
         imgFree: (im) => { if (!im) return; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL },
         useSave: (d) => useSave(saveKey, d), wbPoll: () => { try { if (WBOSS) WBOSS.town() } catch (_) { } },
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),

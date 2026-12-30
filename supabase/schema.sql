@@ -2501,6 +2501,7 @@ declare
         'asset_log', 'asset_flags', 'save_anoms', 'bless_log', 'tf_log', 'soul_ops', 'soul_retire_log', 'title_log', 'mcard_log', 'xmas_log', 'wb_chest_log',
         'run_obs', 'play_day', 'econ_daily',
         'dia_log', -- 鑽石逐筆紀錄（P0-19）
+        'gm_shown', -- GM 主動顯示角色的登記（沒有＝隱身）
         -- ── 正式開服優化：各開發線的新資料表各自加在自己的標記下面（每行結尾加逗號）
         --
         -- @wipe:asset（asset 開發線的新資料表加在這行下面）
@@ -5093,7 +5094,9 @@ begin
     if exists (select 1 from public.saves s where s.user_id = r.user_id and jsonb_typeof(s.data -> 'set') = 'object' and s.data -> 'set' -> 'spec' = 'false'::jsonb) then
         return jsonb_build_object('ok', false, 'reason', 'off');
     end if;
+    if public._gm_hid(r.user_id, public._chat_env(), null) then return jsonb_build_object('ok', false, 'reason', 'end'); end if; -- 隱身中的 GM 出征：不能觀戰
     nm := left(coalesce(p.name, (select s.data ->> 'name' from public.saves s where s.user_id = uid), '勇者'), 20);
+    if public._gm_hid(uid, public._chat_env(), null) then nm := '路過的勇者'; end if; -- 隱身中的 GM 觀戰：被觀看的人看不到他的名字
     -- v1.18.3：觀眾身分 u 不再是帳號編號（觀眾的報到每 2 秒發在公開頻道上，任何人都收得到）：改成這一場專用的代號（同一場同一人固定、不同場不同，推不回帳號）。格式一樣是 36 字
     vu := (md5(public._spec_rs(p_run) || ':viewer:' || uid::text))::uuid::text;
     return jsonb_build_object('ok', true, 'u', vu, 'n', nm, 'k', encode(sha256(convert_to(public._spec_rs(p_run) || '|' || vu || '|' || nm, 'UTF8')), 'hex'));
@@ -11852,7 +11855,60 @@ begin
 exception when others then return false;
 end $$;
 
--- 登記聊天金鑰：p_pub 公鑰、p_nid 大廳代號。回傳 { ok, kid, vid, n 角色名稱, g 是不是 GM, m 文字禁言到期（毫秒；-1 = 永久；0 = 沒有）, exp, now（毫秒，用戶端拿來校正時鐘） }
+-- ── GM 隱身（2026-12-30，正式開服前優化）：GM 登入後預設隱身，其他玩家看不到他的角色與名字；只有主動顯示時才看得到。
+--   * 沒有登記＝隱身。gm_shown 只記「哪個 GM、哪一站、這一次開啟的頁面（大廳代號 nid，每次重新整理都不同）、登入工作階段、操作權世代」已主動顯示；
+--     任何一項變了（重新整理、重新登入、換裝置）登記就不算數，所以預設永遠是隱身。
+--   * 只有 GM 自己能切換（gm_self_show，查 profiles.role、檢查單一操作權、記 audit_log）。用戶端自己說的都不算。
+--   * 執行：chat_who／chat_key 對隱身中的 GM 帶 h = 1。城鎮裡的人一定要經過 chat_who 核對才會出現，收到 h = 1 就不畫、不列入在線名單；
+--     所以 GM 開著舊版頁面、還在送位置，別人也看不到。聊天只看簽章與金鑰，不受隱身影響。GM 的用戶端另外完全不送位置（src/game.js〈GM 隱身〉）。
+create table if not exists public.gm_shown (
+    user_id uuid not null references auth.users (id) on delete cascade,
+    env     text not null,                       -- prod | beta（各站分開）
+    nid     text not null,                       -- 這次開啟頁面的大廳代號（chat_keys.nid）
+    sess    text,                                -- 登入工作階段（JWT session_id）
+    gen     bigint not null default 0,           -- 顯示當時的操作權世代（play_seats.gen）
+    at      timestamptz not null default now(),
+    primary key (user_id, env)
+);
+alter table public.gm_shown enable row level security;
+revoke all on public.gm_shown from public, anon, authenticated;
+-- 這個帳號是不是「隱身中的 GM」。p_nid = null：不看是哪一次開啟的頁面（戰友名單、觀戰用）。不是 GM 一律 false
+create or replace function public._gm_hid(p_uid uuid, p_env text, p_nid text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+    return exists (select 1 from public.profiles p where p.id = p_uid and p.role = 'gm')
+       and not exists (select 1 from public.gm_shown s where s.user_id = p_uid and s.env = p_env and (p_nid is null or s.nid = p_nid) and s.gen = public._seat_gen(p_uid));
+end $$;
+revoke execute on function public._gm_hid(uuid, text, text) from public, anon, authenticated;
+-- GM：在這一站主動顯示（p_on = true）或回到隱身（false）。p_nid 自己的大廳代號（要是這個帳號登記中的）。回傳 { ok, on } 或 { ok: false, reason: nokey（聊天金鑰還沒登記好）}
+create or replace function public.gm_self_show(p_on boolean, p_nid text) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    ev  text := public._chat_env();
+    was boolean;
+    ses text;
+begin
+    if not public.is_gm() then raise exception 'gm only' using errcode = '42501'; end if;
+    perform public._seat_chk(null); -- 單一操作權：被取代的裝置不能切換
+    perform pg_advisory_xact_lock(hashtextextended('gmshow:' || uid::text, 0));
+    if coalesce(p_on, false) then
+        if not exists (select 1 from public.chat_keys k where k.user_id = uid and k.env = ev and k.nid = p_nid and k.exp > now()) then return jsonb_build_object('ok', false, 'reason', 'nokey'); end if;
+        was := not public._gm_hid(uid, ev, p_nid);
+        ses := public._seat_me() ->> 'sess';
+        insert into public.gm_shown as g (user_id, env, nid, sess, gen, at) values (uid, ev, p_nid, ses, public._seat_gen(uid), now())
+            on conflict (user_id, env) do update set nid = excluded.nid, sess = excluded.sess, gen = excluded.gen, at = excluded.at;
+    else
+        delete from public.gm_shown g where g.user_id = uid and g.env = ev;
+        was := not found;
+    end if;
+    if not was then insert into public.audit_log (actor, action, target, detail) values (uid, case when coalesce(p_on, false) then 'gm_show' else 'gm_hide' end, uid, jsonb_build_object('env', ev)); end if; -- 狀態真的改變才記
+    return jsonb_build_object('ok', true, 'on', coalesce(p_on, false));
+end $$;
+revoke execute on function public.gm_self_show(boolean, text) from public, anon;
+grant execute on function public.gm_self_show(boolean, text) to authenticated;
+
+-- 登記聊天金鑰：p_pub 公鑰、p_nid 大廳代號。回傳 { ok, kid, vid, n 角色名稱, g 是不是 GM, m 文字禁言到期（毫秒；-1 = 永久；0 = 沒有）, exp, now（毫秒，用戶端拿來校正時鐘）, h（只有 GM：1 隱身中／0 已主動顯示） }
 --   或 { ok: false, reason: banned | noname | off（Beta 只給測試玩家）| bad | slow | many | nid（大廳代號被別人用了） }
 --   文字禁言中照樣登記：金鑰也是城鎮裡顯示名字的依據（禁言只是不能說話，不是從城鎮消失）；別人查到的登記帶 m = 1，訊息一律不顯示。
 create or replace function public.chat_key(p_pub text, p_nid text) returns jsonb
@@ -11891,13 +11947,15 @@ begin
     kd := 'k' || left(md5(uid::text || ':' || p_pub || ':' || clock_timestamp()::text || ':' || random()::text), 15);
     ex := now() + make_interval(secs => ttl);
     insert into public.chat_keys (kid, user_id, env, nid, pub, exp) values (kd, uid, ev, p_nid, p_pub, ex);
+    if p.role = 'gm' then delete from public.gm_shown g where g.user_id = uid and g.env = ev and (g.nid <> p_nid or g.sess is distinct from public._seat_me() ->> 'sess'); end if; -- 重新開頁、重新登入：回到隱身
     delete from public.chat_keys k where k.exp < now() - interval '3 days'; -- 順便清掉過期 3 天以上的（檢舉只能附 3 天內的訊息）
     return jsonb_build_object('ok', true, 'kid', kd, 'vid', vd, 'n', p.name, 'g', case when p.role = 'gm' then 1 else 0 end,
         'm', case when b is null then 0 when b = 'infinity'::timestamptz then -1 else floor(extract(epoch from b) * 1000)::bigint end,
-        'exp', floor(extract(epoch from ex) * 1000)::bigint, 'now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+        'exp', floor(extract(epoch from ex) * 1000)::bigint, 'now', floor(extract(epoch from clock_timestamp()) * 1000)::bigint)
+        || case when p.role = 'gm' then jsonb_build_object('h', case when public._gm_hid(uid, ev, p_nid) then 1 else 0 end) else '{}'::jsonb end;
 end $$;
 
--- 查別人的金鑰登記：[kid, …]（最多 24 個）→ 每個回傳 { k, v 語音代號, n 角色名稱, g GM 0/1, m 文字禁言中 0/1, p 公鑰, i 大廳代號, x 到期（毫秒） }，
+-- 查別人的金鑰登記：[kid, …]（最多 24 個）→ 每個回傳 { k, v 語音代號, n 角色名稱, g GM 0/1, m 文字禁言中 0/1, p 公鑰, i 大廳代號, x 到期（毫秒）, h = 1（只有隱身中的 GM 才有：聊天照常，城鎮裡不顯示） }，
 --   查不到（不存在、別的站、過期、停權、沒有名字）是 null。只看和呼叫者同一站的。禁言中的人照樣查得到（城鎮裡看得到人），用戶端看到 m = 1 就不顯示他的訊息。
 create or replace function public.chat_who(p_kids jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -11906,6 +11964,7 @@ language sql stable security definer set search_path = '' as $$
                 select jsonb_build_object('k', k.kid, 'v', i.vid, 'n', p.name, 'g', case when p.role = 'gm' then 1 else 0 end,
                     'm', case when public._chat_ban(k.user_id) is null and (p.role = 'gm' or not public._ops_off('chat')) then 0 else 1 end, 'p', k.pub, 'i', k.nid, -- v1.18.2：聊天暫停中，GM 以外的人都當成禁言（用戶端不顯示）
                     'x', floor(extract(epoch from k.exp) * 1000)::bigint)
+                    || case when p.role = 'gm' and public._gm_hid(k.user_id, k.env, k.nid) then '{"h": 1}'::jsonb else '{}'::jsonb end
                 from public.chat_keys k join public.profiles p on p.id = k.user_id join public.voice_ids i on i.user_id = k.user_id
                 where jsonb_typeof(x) = 'string' and k.kid = x #>> '{}' and k.env = public._chat_env() and k.exp > now()
                   and not p.banned and coalesce(p.name, '') <> ''
@@ -12262,7 +12321,8 @@ begin
     return jsonb_build_object('ok', true, 'max', public._fr_num(c, 'max', 50),
         'me', (select i.vid from public.voice_ids i where i.user_id = uid),
         'fr', coalesce((select jsonb_agg(jsonb_build_array(i.vid, p.name, coalesce(sv.cl, 'knight'), coalesce(sv.lv, 1),
-                    floor(extract(epoch from date_trunc('minute', greatest(p.last_seen, (select max(k.at) from public.chat_keys k where k.user_id = f.fid and k.env = ev)))) * 1000)::bigint)
+                    case when p.role = 'gm' and public._gm_hid(f.fid, ev, null) then 0 -- 隱身中的 GM：不透露最後上線時間
+                        else floor(extract(epoch from date_trunc('minute', greatest(p.last_seen, (select max(k.at) from public.chat_keys k where k.user_id = f.fid and k.env = ev)))) * 1000)::bigint end)
                 order by p.name)
             from public.friends f join public.profiles p on p.id = f.fid join public.voice_ids i on i.user_id = f.fid
             left join lateral (select case when coalesce(s.data ->> 'cls', '') ~ '^[a-z_]{1,16}$' then s.data ->> 'cls' end as cl,

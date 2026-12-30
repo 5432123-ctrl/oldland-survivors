@@ -1471,6 +1471,10 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #infoBody .gmchk .gmkv b .gmpk { display: inline; padding: 0 4px; margin-left: 6px; font-size: 12px; }
 #infoBody .gmx .gmchk > .gmkv > span { width: 8.5em; } @media (max-width: 480px) { #infoBody .gmx .gmchk > .gmkv > span { width: 6.5em; } }
 #btnTownGM { right: 114px; width: auto; padding: 0 10px; font: inherit; font-size: 14px; white-space: nowrap; } #townTop.v101 #btnTownGM { right: 194px; } /* 營運管理（只有 GM 看得到），在公告左邊 */
+/* GM 隱身（2026-12-30）：按鈕下方的小標示（不擋點擊）與管理面板裡的切換鈕 */
+#btnTownGM[data-v]:not([data-v=""])::after { content: attr(data-v); position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); padding: 0 6px; border-radius: 3px; font-size: 11px; line-height: 16px; color: #d9ccff; background: rgba(34,24,58,.85); pointer-events: none; }
+#btnTownGM[data-v="已顯示"]::after { color: #c9f2b0; background: rgba(24,52,22,.85); }
+.gmvis { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .gmvis .gmvst { color: #d9ccff; } .gmvis .gmvst.on { color: #b9ec9a; } .gmvis .btn { min-height: 44px; padding: 0 16px; } .gmvis .gmvtx { flex: 1 1 200px; font-size: 13px; line-height: 1.5; opacity: .85; }
 
 /* ---------- 任務系統（新手冒險引導，src/quest.js）：追蹤面板、NPC 對白、提示卡 ---------- */
 #qtrack { position: absolute; z-index: 2; left: 10px; top: 62px; width: 238px; pointer-events: auto; font-size: 13px; line-height: 1.45; color: #e9dfc6; background: linear-gradient(#1b1610ee, #14110de6); border: 1px solid var(--gold2); border-top: 2px solid var(--gold); border-radius: 4px; box-shadow: 0 3px 10px #000a; touch-action: manipulation; }
