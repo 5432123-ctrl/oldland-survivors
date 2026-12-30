@@ -17,6 +17,8 @@ try {
     for (const e of [a, b]) await e(`(() => { const g = window.__game; window.__out = []; window.__err = []; window.__rpc = []; addEventListener('error', (e) => __err.push(e.message)); g.Q.dlg = false; g.save.q = Object.assign(g.save.q || {}, { done: 1, old: 1 }); document.querySelectorAll('.qtip,.tipcard').forEach((e) => e.remove())
         const f = window.fetch; window.fetch = function (u) { const m = /rpc\\/(\\w+)/.exec(String(u && u.url || u)); if (m) __rpc.push(m[1]); return f.apply(this, arguments) }
         try { g.NET.c && g.NET.c.close() } catch (_) { } g.NET.c = { online: true, conn: 1000 + Math.floor(Math.random() * 9e5), pub: (s, m) => __out.push([s, String(m)]), close() { }, sub() { }, unsub() { }, wake() { } }; return 1 })()`)
+    // B 進村之前就帶著寵物（一般玩家的順序）：名片先到、名字後查到，A 也要看得到。之後收回，再測其他情況
+    await b(`(async () => { const X = window.__game.XMAS.X, r = await window.OLAccount.rpc('pet_set', { p_k: 'xp_deer' }); X.pets = r.pets; X.pet = null; return 1 })()`)
     // 轉送：兩邊發的大廳封包原樣交給對方的 netMsg
     ;(async () => { while (on) { try { for (const [f, t] of [[a, b], [b, a]]) { const l = await f('__out.splice(0)'); if (l.length) { for (const [s, m] of l) if (f === a && s.startsWith('p/') && /^[CN]\d+\[/.test(m)) { bytes += m.length; pk++; last = m.replace(/^[CN]\d+/, '') } await t(`(() => { const e = new TextEncoder(); for (const [s, m] of ${JSON.stringify(l)}) window.__game.netMsg(s, e.encode(m)); return 1 })()`) } } } catch (_) { } await sleep(60) } })()
     const until = async (f, x, t, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f(x).catch(() => 0)) { ok(true, `${t}（${((Date.now() - t0) / 1000).toFixed(1)} 秒）`); return true } await sleep(80) } ok(false, t, await f(`[...window.__game.NET.others.values()].map((o) => ({ n: o.name, k: o.kid, pt: o.ptC, key: o.ptK, x: o.x }))`)); return false }
@@ -26,6 +28,7 @@ try {
     const setPet = (e, k) => e(`(async () => { const X = window.__game.XMAS.X; const r = await window.OLAccount.rpc('pet_set', { p_k: ${k ? `'${k}'` : 'null'} }); X.pets = r.pets; X.pet = null; return r.pets.tok })()`)
     for (const [e, x] of [[a, 900], [b, 1010]]) await e(`(() => { const p = window.__game.T.p; p.x = ${x}; p.y = 780; return window.__game.XMAS.poll(true) })()`)
     await until(b, `[...window.__game.NET.others.values()].some((o) => o.name === '寵物甲')`, 'B 看得到 A（名字由伺服器登記核對）', 60000); await until(b, none, 'A 沒帶寵物：B 不畫寵物')
+    await until(a, see('xp_deer'), 'B 進村前就帶著寵物：A 查到名字後看得到'); await setPet(b, null); await until(a, none, 'B 收回：A 畫面消失')
     let r; const base = last.length
     { const k = await setPet(a, 'xp_ginger'); ok(/^[0-9a-f]{16}$/.test(k), 'A 帶上寵物：伺服器給憑證', k) } if (!await until(b, see('xp_ginger'), 'A 帶上薑餅小兵：B 看得到', 8000)) throw new Error('看不到，後面不測：' + last + JSON.stringify(await a('window.__game.XMAS.X.pets')) + await a('window.__err.join()')); ok(JSON.parse(last).length === 33, `封包只多一欄：${base} → ${last.length} 位元組`)
     await setPet(b, 'xp_deer'); await until(a, see('xp_deer'), 'B 帶上小馴鹿：A 看得到（雙向）')

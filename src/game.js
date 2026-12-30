@@ -12842,6 +12842,17 @@ function netMsg(sub, bytes) {
         socIn(m) // 只接受有簽章的新格式（舊版用戶端的訊息、任何人自己捏造的訊息都不顯示）
     }
 }
+// 別人名片裡要核對的外觀（魂魄、光效、染色、稱號、寵物）。名字查到之前先不處理，所以查到名字時（whoName）用最後一張名片再讀一次：
+//   名片只在內容改變時才送，不再讀的話，進村前就戴著稱號、帶著寵物的人會一直看不到
+function othShow(o, a) {
+    const named = o.name !== undefined // 還沒核對名字：魂魄、光效、稱號的憑證先不送去核對（核對用的鍵含名字）
+    { const sf = FORMK[(a[20] | 0) - 1]; soulSeen(o, named && sf && SOUL_ROW[sf] != null && o.st === 0 ? sf : '', typeof a[21] === 'string' && /^[0-9a-f]{16}$/.test(a[21]) ? a[21] : '') }
+    { const c = a[22] | 0; awSeen(o, named && o.st === 0 && /^1[025][0-5]$/.test(String(c)) ? c : 0, typeof a[23] === 'string' && /^[0-9a-f]{16}$/.test(a[23]) ? a[23] : '') }
+    { const c = a[28] | 0; dyeSeen(o, named && c > 0 && c < 256 ? c : 0, typeof a[29] === 'string' && /^[0-9a-f]{16}$/.test(a[29]) ? a[29] : '') } // a[28]、a[29]：角色染色的配色代碼與展示憑證
+    if (PVP) PVP.seen(o, a) // a[30]、a[31]：佩戴的稱號與展示憑證（稱號收藏，src/pvp.js）
+    if (XMAS) XMAS.seen(o, a[32]) // a[32]：攜帶的寵物與展示憑證（T-PETSHOW，src/xmas.js）
+    ttSeen(o, named && o.st === 0 && typeof a[25] === 'string' && /^[0-9a-f]{16}$/.test(a[25]) ? a[25] : '') // a[25]：王者稱號的展示憑證（伺服器核對後才顯示）
+}
 // 別人的在線狀態與名片（p/ 廣播，或 w/ 只回給我的）。內容和以前一樣不可信：名字、稱號、光效、寵物都要伺服器核對過才顯示
 function netPos(id, txt, direct) {
     if (id === NET.id || !/^[\w-]{1,16}$/.test(id)) return
@@ -12886,14 +12897,8 @@ function netPos(id, txt, direct) {
     // 名字只用伺服器登記的（a[26] 金鑰代號 → chat_who）；a[5] 是對方自己送的名字，只給舊版用戶端看。查到之前這個人不顯示、不計人數
     o.kid = kid; whoName(o)
     o.t = Math.max(0, +a[8] | 0); o.tAt = t; o.jl = clamp(a[16] | 0, 0, 99); o.vw = clamp(a[17] | 0, 0, 99); o.rid = typeof a[18] === 'string' && /^[0-9a-f-]{36}$/.test(a[18]) ? a[18] : ''; o.cls = CLSK[a[9]] ? a[9] | 0 : 0; o.sv = a[10] === 1 && !!o.rid; o.dg = DUNGEONS[a[11] | 0] ? a[11] | 0 : 0; o.df = dfOf(DUNGEONS[o.dg], a[12]); o.top = clamp(a[13] | 0, 0, 3); o.skin = a[15] === 'royal' ? 'royal' : ''; o.tf = FORMK[(a[19] | 0) - 1] || ''; o.seen = t
-    const named = o.name !== undefined // 還沒核對名字：魂魄、光效、稱號的憑證先不送去核對（核對用的鍵含名字）
-    { const sf = FORMK[(a[20] | 0) - 1]; soulSeen(o, named && sf && SOUL_ROW[sf] != null && o.st === 0 ? sf : '', typeof a[21] === 'string' && /^[0-9a-f]{16}$/.test(a[21]) ? a[21] : '') }
-    { const c = a[22] | 0; awSeen(o, named && o.st === 0 && /^1[025][0-5]$/.test(String(c)) ? c : 0, typeof a[23] === 'string' && /^[0-9a-f]{16}$/.test(a[23]) ? a[23] : '') }
-    { const c = a[28] | 0; dyeSeen(o, named && c > 0 && c < 256 ? c : 0, typeof a[29] === 'string' && /^[0-9a-f]{16}$/.test(a[29]) ? a[29] : '') } // a[28]、a[29]：角色染色的配色代碼與展示憑證
-    if (PVP) PVP.seen(o, a) // a[30]、a[31]：佩戴的稱號與展示憑證（稱號收藏，src/pvp.js）
-    if (XMAS) XMAS.seen(o, a[32]) // a[32]：攜帶的寵物與展示憑證（T-PETSHOW，src/xmas.js）
+    o.raw = a; othShow(o, a)
     fgxSeen(o, a[24], first) // a[24]：鐵匠鋪強化的頭頂特效代碼
-    ttSeen(o, named && o.st === 0 && typeof a[25] === 'string' && /^[0-9a-f]{16}$/.test(a[25]) ? a[25] : '') // a[25]：王者稱號的展示憑證（伺服器核對後才顯示）
 }
 // 移動：只更新位置與速度。還沒收到名片的人先不畫（向他要名片）
 function netMove(txt) {
@@ -12987,7 +12992,7 @@ function dyePkt(t) { // a[28]、a[29]：角色染色的配色代碼與展示憑�
     const z = [0, '', 0, '', 0, '', '', 0]; return [...t, ...z.slice(t.length), d.code, d.tok]
 }
 function ttPkt(t, inTown) { // 王者稱號的展示憑證放在 a[25]：前面不足的欄位補「沒有」
-    if (!inTown || !TT.tok) return t
+    if (!inTown || !TT.tok || ttHid()) return t
     const d = [0, '', 0, '', 0]; return [...t, ...d.slice(t.length), TT.tok]
 }
 function socPkt(t) { // a[20]～a[25] 不足的補「沒有」，a[26] 放聊天金鑰代號
@@ -13449,7 +13454,7 @@ function whoName(o) {
     const n = r ? cleanText(r.n, 20) || '勇者' : undefined
     o.g = r ? r.g | 0 : 0; o.vid = r ? r.v : ''
     if (n === o.name) return
-    const was = o.name !== undefined; o.name = n
+    const was = o.name !== undefined; o.name = n; if (n !== undefined && o.raw) othShow(o, o.raw)
     if (!was && n !== undefined) { const fresh = !!o.nw && o.first - NET.since > 4000; if (!(FR && FR.seen(o, fresh)) && o.st === 0 && fresh && !socBlocked(o.vid)) chatLine('sys', '', `${n} 來到了中央村`) } // 戰友另外說「戰友 X 上線了」
 }
 // ── 私訊（2026-12-19 Beta）
@@ -13709,7 +13714,7 @@ function cvRender() {
     $('#cvWin').classList.toggle('wait', !d)
     if (!d) { body.innerHTML = `<div class="cvwait">${CV.err ? fgEsc(CV.err) : '正在向伺服器查詢…'}</div>`; cvLayout(); return }
     const cls = cvCls(d), C = CLASSES[cls], eq = cvEq(d), jb = d.job || {}, my = Array.isArray(jb[cls]) ? jb[cls] : [1, 0], rk = d.rk || {}
-    const tb = TT_ORD.find((b) => rk[b] === 1), T1 = tb && TITLES[tb]
+    const tb = !d.th && TT_ORD.find((b) => rk[b] === 1), T1 = tb && TITLES[tb] // d.th：他關閉了稱號的對外顯示（名次照常列在下面）
     const sp = d.soul && FORMS[d.soul] && ITEMS['tc_' + d.soul] ? d.soul : ''
     // 左：紙娃娃（和自己的裝備視窗同一個排法）
     let h = '<div class="cvdoll"><div class="doll">'
@@ -13971,6 +13976,8 @@ function ttSync() {
     for (const b of TT_ORD) { const x = top[b] && top[b][0]; if (!x || x.r !== 1 || !x.n) continue; const n = cleanText(x.n, 20); if (!TT.by.has(n)) TT.by.set(n, []); TT.by.get(n).push(b) }
     ttNotice()
 }
+const ttHid = () => !!(PVP && PVP.hid()) // 自己關閉了「對外顯示」（伺服器記住的，和稱號收藏同一個開關）：不送憑證，自己的畫面淡化顯示
+const ttPick = (bs, cls) => { const sys = cls ? rkStage(cls).sys : ''; return bs.includes('all') ? 'all' : bs.includes(sys) ? sys : bs[0] } // 同時有幾個第一名時掛哪一面
 // 這個人頭頂掛哪一面（k）、另外還有哪些第一名（ex）
 function ttFor(o) {
     if (!TT.by.size) return null
@@ -13980,8 +13987,7 @@ function ttFor(o) {
     else if (c.ttOt === false) return null
     else if (o.ttK) { const e = TT.ok.get(o.ttK); if (e === undefined || (!e.v && performance.now() - e.t > 120000)) { if (TT.q.size < 20) TT.q.set(o.ttK, 1) } if (e) bs = e.v } // 核對不過的 2 分鐘後再問一次
     if (!bs || !bs.length) return null
-    const cls = o.k === 0 ? clsOf(save.cls) : CLSK[o.cls], sys = cls ? rkStage(cls).sys : ''
-    const k = bs.includes('all') ? 'all' : bs.includes(sys) ? sys : bs[0]
+    const k = ttPick(bs, o.k === 0 ? clsOf(save.cls) : CLSK[o.cls])
     if (!o.ttR || o.ttR.k !== k || o.ttR.bs !== bs) o.ttR = { k, bs, ex: bs.filter((b) => b !== k) }
     return o.ttR
 }
@@ -13994,7 +14000,7 @@ function ttNotice() {
     if (got.length || lost.length) try { localStorage.setItem(key, JSON.stringify(mine)) } catch (_) { }
     const bn = (b) => (b === 'all' ? '全職業' : CLASSES[b].name + '系')
     if (got.length) { const b = got.includes('all') ? 'all' : got[0]; banner(`${TITLES[b].ic} 王者稱號「${TITLES[b].n}」`); tone(784, 0.16, 'triangle', 0.07); tone(1046, 0.16, 'triangle', 0.07, 0, 0.13); tone(1568, 0.4, 'triangle', 0.06, 0, 0.26) }
-    for (const b of got) chatLine('sys', '', `${TITLES[b].ic} 你登上了勇者榜${bn(b)}第一名，獲得王者稱號「${TITLES[b].n}」！在城鎮裡，所有勇者都看得到。`)
+    for (const b of got) chatLine('sys', '', `${TITLES[b].ic} 你登上了勇者榜${bn(b)}第一名，獲得王者稱號「${TITLES[b].n}」！${ttHid() ? '你目前關閉了稱號的對外顯示，可以在「裝備」視窗的「稱號」打開。' : '在城鎮裡，所有勇者都看得到。'}`)
     for (const b of lost) chatLine('sys', '', `王者稱號「${TITLES[b].n}」已由其他勇者奪下。重回${bn(b)}第一名就能奪回。`)
 }
 // 城鎮裡定期更新（10 分鐘）；讀取失敗 1 分鐘後才再試
@@ -14005,7 +14011,7 @@ function ttTick() {
     // 2026-12-13：換帳號（重新登入）時丟掉上一個帳號的憑證；超過 18 分鐘的憑證（出征回來）先不送；取不到時 1 分鐘後再試（原本要等 8 分鐘）
     const uid = ACCT.user ? ACCT.user.id : ''; if (TT.uid !== uid) { TT.uid = uid; TT.tok = ''; TT.tokT = -1e9 }
     if (TT.tok && now - TT.tokT > 1080000) TT.tok = ''
-    if (!save.name || !TT.by.has(save.name)) { TT.tok = ''; TT.tokT = -1e9 }
+    if (!save.name || !TT.by.has(save.name) || ttHid()) { TT.tok = ''; TT.tokT = -1e9 }
     else if (ACCT.user && OLA && !TT.tokBusy && now - TT.tokT > (TT.tok ? 480000 : 60000)) ttTokFetch()
     ttVerifyFlush()
 }
@@ -14086,7 +14092,8 @@ function ttAura(o, k, t) {
     ctx.restore()
 }
 // 頭頂稱號（螢幕座標）：光暈呼吸 → 牌子 → 掃光 → 各職業的動態光點 → 其他第一名的小徽記
-function ttDraw(r, x, y, t) {
+function ttDraw(r, x, y, t, hid) { // hid：自己關閉了對外顯示＝只畫淡化的牌子，沒有光暈與動態
+    if (hid) { const P = ttPlate(r.k); ctx.save(); ctx.globalAlpha = 0.5; ctx.drawImage(P.c, Math.round(x - P.ax), Math.round(y - P.ay), P.w, P.h); ctx.restore(); return }
     const k = r.k, P = ttPlate(k), d = TITLES[k], top = k === 'all'
     const x0 = Math.round(x - P.ax), y0 = Math.round(y - P.ay)
     ctx.save()
@@ -15580,6 +15587,16 @@ function charStatsHtml(cls) {
         + row('生命回復', v('regen') + '／秒') + row('拾取範圍', '+' + v('magnet') + '%') + row('暴擊率', v('crit') + '%')
     return h + awPanelHtml(cls)
 }
+// 角色能力預設收合（2026-12-30）：收合時留一行最常看的三個數字；展開或收合記在這台裝置
+const EQST = { k: 'ol_eqst', on: false }; try { EQST.on = localStorage.getItem(EQST.k) === '1' } catch (_) { }
+function eqStatSet(on) { EQST.on = !!on; try { localStorage.setItem(EQST.k, on ? '1' : '0') } catch (_) { } tone(on ? 760 : 520, 0.06, 'triangle', 0.04); hideTip(); renderGear() }
+function eqStatDraw(cls) {
+    const { st: g } = gearTotal(cls), b = $('#eqStatBtn'), el = $('#eqStats'), one = (n, v) => `${n}<u>${v}</u>`
+    b.setAttribute('aria-expanded', String(EQST.on)); b.title = EQST.on ? '收合角色能力' : '展開角色能力'
+    b.innerHTML = `<b>角色能力</b><span>${EQST.on ? '' : [one('生命', heroHpMax(cls)), one('攻擊', fmtSt(CLS_ATK + (g.atk || 0))), one('防禦', fmtSt(g.def || 0))].join('　')}</span><i>${EQST.on ? '▲ 收合' : '▼ 展開'}</i>`
+    el.classList.toggle('hidden', !EQST.on); el.innerHTML = EQST.on ? charStatsHtml(cls) : ''
+    for (const x of el.querySelectorAll('[data-awt]')) x.onclick = () => awTrialSet(+x.dataset.awt)
+}
 function renderGear() {
     const cls = clsOf(save.cls)
     show('#bagWin', GW.bag); show('#equipWin', GW.eq)
@@ -15593,8 +15610,7 @@ function renderGear() {
         const col = (a) => a.map(([s]) => slotHtml('e' + s, save.eq[s], SLOT_GHOST[s])).join('')
         $('#eqL').innerHTML = col(GEAR_SLOTS.slice(0, 5)); $('#eqR').innerHTML = col(GEAR_SLOTS.slice(5))
         $('#eqName').textContent = save.name; const c = $('#eqCls'); c.textContent = CLASSES[cls].name; c.style.color = CLASSES[cls].c
-        $('#eqStats').innerHTML = charStatsHtml(cls)
-        for (const b of document.querySelectorAll('#eqStats [data-awt]')) b.onclick = () => awTrialSet(+b.dataset.awt)
+        eqStatDraw(cls); if (PVP) PVP.entry()
     }
     GW.pop = ''
     layoutGear()
@@ -15605,7 +15621,7 @@ function layoutGear() {
     const port = W < 640 && H > W
     wrap.classList.toggle('port', port); wrap.classList.toggle('flat', !port && H < 520); wrap.style.zoom = 1
     const w = wrap.offsetWidth || 1, h = wrap.offsetHeight || 1
-    wrap.style.zoom = clamp(Math.min((W - (port ? 10 : 78)) / w, (H - (port ? 52 : H < 520 ? 48 : 64)) / h), 0.5, 1.35).toFixed(3)
+    wrap.style.zoom = clamp(Math.min((W - (port ? 10 : H <= 420 ? 128 : 78)) / w, (H - (port ? 52 : H < 520 ? 48 : 64)) / h), 0.5, 1.35).toFixed(3)
 }
 window.addEventListener('resize', () => { if (state === 'town') { hideTip(); layoutGear() } })
 function toggleGear(which, on) {
@@ -16064,6 +16080,8 @@ function giftCheck() {
     const wrap = $('#gearWrap'), slotOf = (e) => e.target.closest && e.target.closest('.slot')
     wrap.addEventListener('click', (e) => {
         const c = e.target.closest('[data-close]'); if (c) return toggleGear(c.dataset.close, false)
+        if (e.target.closest('#eqStatBtn')) return eqStatSet(!EQST.on)
+        if (e.target.closest('#eqTitle')) { if (PVP) PVP.openTitles(); return }
         const el = slotOf(e); if (!el) return
         el.blur(); initAudio()
         const key = el.dataset.k, now = performance.now()
@@ -16863,7 +16881,7 @@ function renderTown() {
     ctx.fillStyle = 'rgba(0,0,0,0.28)'
     for (const o of drawList) if (o.k !== 3 && o.k !== 7 && o.k !== 8) { ctx.beginPath(); ctx.ellipse(o.x, o.y, 15, 6, 0, 0, TAU); ctx.fill() }
     const ttT = performance.now() / 1000
-    if (TT.by.size) for (const o of drawList) if (o.k === 0 || o.k === 4) { const r = ttFor(o); if (r) ttAura(o, r.k, ttT) } // 王者稱號：腳下的光環
+    if (TT.by.size) for (const o of drawList) if (o.k === 0 || o.k === 4) { const r = ttFor(o); if (r && !(o.k === 0 && ttHid())) ttAura(o, r.k, ttT) } // 王者稱號：腳下的光環
     if (STALL.place) stallGhost()
     for (const o of drawList) {
         if (o.k === 3) {
@@ -16933,8 +16951,10 @@ function renderTown() {
     for (const o of drawList) if (o.k !== 3 && o.k !== 5 && o.k !== 6 && o.k !== 7 && o.k !== 8) {
         const r = (o.k === 0 || o.k === 4) && ttFor(o), x = sx(o.x), y = sy(o.y - 70)
         tagText(o.k === 0 ? save.name : o.afk ? '💤 ' + o.name : o.name, x, y, o.afk ? '#a9a39a' : r && r.k === 'all' ? '#ffe39a' : o.k === 0 ? '#9bd8ff' : '#fff', 13)
-        if (r) ttDraw(r, x, y - 16, ttT) // 王者稱號：名字上方
-        if (PVP && (o.k === 0 || o.k === 4)) PVP.titleDraw(o, x, y - (r ? 36 : 18)) // 佩戴的稱號（稱號收藏）：再上面一行
+        const hid = o.k === 0 && ttHid(), up = r ? 24 + ttPlate(r.k).ph + (r.k === 'all' ? 18 : 0) : 18 // up：王者稱號牌（霸主含王冠）的上緣，佩戴的稱號疊在它上面
+        if (r) ttDraw(r, x, y - 16, ttT, hid) // 王者稱號：名字上方
+        const tt = PVP && (o.k === 0 || o.k === 4) && PVP.titleDraw(o, x, y - up) // 佩戴的稱號（稱號收藏）：再上面一行
+        if (hid && (r || tt)) tagText('只有自己看得到', x, y - up - (tt ? 18 : 0), '#cfc7b6', 11)
     }
     if (STALL.on) stallTags(drawList, sx, sy, true)
     // NPC：頭上兩行——職業稱號（小牌子）＋名字
@@ -23455,7 +23475,9 @@ if (window.OL_ARENA && window.OL_PVP) try {
         dyeSet: (c) => { DYEC = c | 0 }, skName: (k) => (WEAPONS[k] && WEAPONS[k].name) || '', bgmKey: () => 'pvp', netDirty: () => { NET.acc = 9 }, layout: (w) => { w.style.zoom = 1; w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3) },
         // 把某個職業的站立圖畫到別的畫布（對手卡片）；圖還沒下載好回傳 false（會自動開始下載）
         heroTo: (c, cls, skin, dy, x, y, sc) => { if (!CLASSES[cls]) return true; const spr = sprOf(cls, skin), d = SPR[spr]; if (!d) return true; const k = d.split ? spr + '_idle' : spr; if (!ATL[k]) return true; DYEC = skin ? 0 : dy | 0; let ok = false; try { ok = blit(c, k, sprIdx(spr, 'idle', 0, 0), x - d.ax * d.s * sc, y - d.ay * d.s * sc, d.s * sc) } finally { DYEC = 0 } return ok },
-        kingTitle: () => { const r = ttFor({ k: 0 }); return r && TITLES[r.k] ? TITLES[r.k].n : '' },
+        // 自己目前的王者稱號（勇者榜第一名）：[{ n 名稱, ic, c 顏色, now 是不是掛在名字上方的那一面 }]
+        kings: () => { const bs = TT.by.get(save.name) || [], k = bs.length ? ttPick(bs, clsOf(save.cls)) : ''; return bs.map((b) => ({ n: TITLES[b].n, ic: TITLES[b].ic, c: TITLES[b].e, now: b === k })).sort((a, b) => b.now - a.now) },
+        kingMe: () => setOf().ttMe, uid: () => (ACCT.user ? ACCT.user.id : ''), charName: () => save.name || '',
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(),
         get state() { return state }, get W() { return W }, get H() { return H }, get DPR() { return DPR }, get save() { return save } })
     window.__game.PVP = PVP

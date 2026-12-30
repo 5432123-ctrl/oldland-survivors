@@ -2489,7 +2489,7 @@ declare
     wipe text[] := array[
         -- 角色與資產
         'saves', 'save_backups', 'mails', 'stall_sales', 'stall_items', 'stalls', 'soul_bank', 'soul_tdia', 'tf_unlocks', 'awaken_state', 'awaken_log',
-        'dyes', 'title_owned', 'title_worn', 'pets', 'pet_use', 'hunt_acct', 'hunt_day', 'hunt_runs', 'nbpack_credit', 'nbpack_log', 'quest_log', 'job_reach',
+        'dyes', 'title_owned', 'title_worn', 'title_pref', 'pets', 'pet_use', 'hunt_acct', 'hunt_day', 'hunt_runs', 'nbpack_credit', 'nbpack_log', 'quest_log', 'job_reach',
         'wb_tchest', 'wb_memo', 'xmas_acct', 'xmas_tree', 'xmas_boss_log', 'xmas_rank_state', 'xmas_rank_final', 'soul_pity', 'legend_events', 'recall_comps', 'recall_items', 'recall_cases',
         -- 場次、紀錄、排名
         'runs', 'run_firsts', 'clear_records', 'dg_sfirst', 'rank_board', 'rank_hist', 'rank_rec', 'rank_meta', 'job_rank', 'job_rank_meta',
@@ -11153,6 +11153,22 @@ select public._job_reach_restore();
 revoke execute on function public._job_stage(jsonb, text), public._job_reach_trg(), public._job_reach_restore(), public._rank_build(), public._rank_tick(), public._rank_standing(uuid) from public, anon, authenticated;
 revoke execute on function public.rank_get(text, text) from public, anon;
 grant execute on function public.rank_get(text, text) to authenticated;
+-- 稱號的「對外顯示」開關（2026-12-30）：每個帳號・站別一列，沒有這一列＝對外顯示。王者稱號（rank_title_*）與稱號收藏（title_*）共用同一個開關。
+--   關閉後：不再發展示憑證，核對別人的稱號時也一律不通過，所以別人的畫面看不到；佩戴的稱號、收藏與排名都不變。玩家用 title_show_set 切換（在〈通用稱號收藏〉）。
+create table if not exists public.title_pref (
+    user_id uuid not null references auth.users (id) on delete cascade,
+    env     text not null check (env in ('prod', 'beta')),
+    shown   boolean not null default true,
+    at      timestamptz not null default now(),
+    primary key (user_id, env)
+);
+alter table public.title_pref enable row level security;
+revoke all on table public.title_pref from public, anon, authenticated;
+create or replace function public._title_shown(p_uid uuid, p_env text) returns boolean
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select t.shown from public.title_pref t where t.user_id = p_uid and t.env = p_env), true)
+$$;
+revoke execute on function public._title_shown(uuid, text) from public, anon, authenticated;
 -- 王者稱號的身分核對（v1.15.1）：城鎮的頭頂稱號不能只看名字（大廳的名字是各用戶端自己送的，可以假冒）。
 --   持有者向伺服器取一個展示憑證（綁定 帳號＋這次連線的大廳代號＋10 分鐘時段，用伺服器金鑰簽），隨位置一起送出；
 --   看到的人把「名字＋大廳代號＋憑證」批次交給 rank_title_ok 核對：名字必須是目前快照的第一名、憑證必須是這個帳號為這個大廳代號簽的（這個或上一個時段）。
@@ -11162,7 +11178,7 @@ language sql stable security definer set search_path = '' as $$
     select case when coalesce((select g.v ->> 'key' from public.game_config g where g.k = 'spec'), '') = '' or p_uid is null or coalesce(p_nid, '') = '' then '' else
         left(encode(sha256(convert_to((select g.v ->> 'key' from public.game_config g where g.k = 'spec') || ':rank:' || p_uid::text || '|' || p_nid || '|' || p_b, 'UTF8')), 'hex'), 16) end
 $$;
--- 自己的展示憑證：{ ok, bs: [拿到第一名的榜], tok }（沒有第一名時沒有 tok）
+-- 自己的展示憑證：{ ok, bs: [拿到第一名的榜], tok }（沒有第一名、或關閉了對外顯示時沒有 tok）
 create or replace function public.rank_title_tok(p_nid text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -11172,16 +11188,17 @@ begin
     if uid is null or coalesce(p_nid, '') !~ '^[a-z0-9]{1,16}$' then return jsonb_build_object('ok', false); end if;
     select jsonb_agg(r.b order by r.b) into bs from public.rank_board r where r.gen = (select m.gen from public.rank_meta m where m.id = 1) and r.ord = 1 and r.user_id = uid;
     if bs is null then return jsonb_build_object('ok', true, 'bs', '[]'::jsonb); end if;
+    if not public._title_shown(uid, public._soul_env()) then return jsonb_build_object('ok', true, 'bs', bs, 'hid', true); end if;
     return jsonb_build_object('ok', true, 'bs', bs, 'tok', public._rank_ttok(uid, p_nid, floor(extract(epoch from now()) / 600)::bigint));
 end $$;
--- 核對別人：[[名字, 大廳代號, 憑證], …]（最多 20 筆）→ 每筆回傳他目前拿到第一名的榜（陣列），核對不過是 null
+-- 核對別人：[[名字, 大廳代號, 憑證], …]（最多 20 筆）→ 每筆回傳他目前拿到第一名的榜（陣列），核對不過或他關閉了對外顯示是 null
 create or replace function public.rank_title_ok(p_q jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$
     select case when auth.uid() is null or jsonb_typeof(p_q) <> 'array' or jsonb_array_length(p_q) > 20 then '[]'::jsonb
         else coalesce((select jsonb_agg((
                 select jsonb_agg(r.b order by r.b) from public.rank_board r
                 where jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and length(x ->> 1) <= 16
-                  and r.gen = (select m.gen from public.rank_meta m where m.id = 1) and r.ord = 1 and r.name = x ->> 0
+                  and r.gen = (select m.gen from public.rank_meta m where m.id = 1) and r.ord = 1 and r.name = x ->> 0 and public._title_shown(r.user_id, public._soul_env())
                   and x ->> 2 in (public._rank_ttok(r.user_id, x ->> 1, floor(extract(epoch from now()) / 600)::bigint),
                                   public._rank_ttok(r.user_id, x ->> 1, floor(extract(epoch from now()) / 600)::bigint - 1))
             ) order by i) from jsonb_array_elements(p_q) with ordinality t(x, i)), '[]'::jsonb) end
@@ -12093,7 +12110,7 @@ begin
         'dy', public._dye_code(p.id, ev, cl), -- 角色染色（T-DYE）：這一站、目前職業的配色代碼
         'eq', eq, 'job', jb, 'soul', sp,
         'sn', (select count(*) from public.tf_unlocks u where u.user_id = p.id and u.env = ev),
-        'rk', rk,
+        'rk', rk, 'th', not public._title_shown(p.id, ev), -- th：他關閉了稱號的對外顯示（名次照常，頭銜不顯示）
         'clr', coalesce((select jsonb_object_agg(f.dungeon, f.df) from (select r.dungeon, max(r.diff) as df from public.run_firsts r where r.user_id = p.id group by r.dungeon) f), '{}'::jsonb),
         'fast', coalesce((select jsonb_agg(jsonb_build_array(t.dungeon, t.diff, t.secs) order by t.dungeon, t.diff) from (
             select distinct on (r.dungeon, r.diff) r.dungeon, r.diff, r.secs, r.user_id
@@ -15461,7 +15478,8 @@ begin
     return true;
 end $$;
 
--- 我的稱號收藏（打開收藏介面時讀一次）：{ ok, on, now, defs, own: [{ c 代碼, got 第一次取得, last 最近取得, exp 到期（null＝永久）, n 次數, src, live 還有效 }], wear: 佩戴中的代碼｜null }
+-- 我的稱號收藏（打開收藏介面時讀一次）：{ ok, on, now, defs, own: [{ c 代碼, got 第一次取得, last 最近取得, exp 到期（null＝永久）, n 次數, src, live 還有效 }], wear: 佩戴中的代碼｜null, show: 有沒有對外顯示 }
+-- 收藏沒開放時（on = false）也回傳 show：王者稱號不受收藏開關影響，玩家仍要能切換對外顯示。
 -- 到期的佩戴在這裡順手拿掉（收藏與紀錄都留著）。這是唯一的寫入，屬於整理，不改變任何資產：不檢查單一操作權（列在 test-seat 的不需檢查名單）。
 create or replace function public.title_list() returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
@@ -15473,14 +15491,14 @@ declare
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
-    if not found or p.banned or not public._title_on(p.role) then return jsonb_build_object('ok', true, 'on', false); end if;
+    if not found or p.banned or not public._title_on(p.role) then return jsonb_build_object('ok', true, 'on', false, 'show', public._title_shown(uid, ev)); end if;
     delete from public.title_worn w where w.user_id = uid and w.env = ev
         and not exists (select 1 from public.title_owned o where o.user_id = uid and o.env = ev and o.code = w.code and (o.exp_at is null or o.exp_at > now()));
     return jsonb_build_object('ok', true, 'on', true, 'now', now(), 'defs', df,
         'own', coalesce((select jsonb_agg(jsonb_build_object('c', o.code, 'got', o.got_at, 'last', o.last_at, 'exp', o.exp_at, 'n', o.n, 'src', o.src,
                 'live', o.exp_at is null or o.exp_at > now()) order by coalesce((df -> o.code ->> 't')::numeric, 0) desc, o.code)
             from public.title_owned o where o.user_id = uid and o.env = ev and df ? o.code), '[]'::jsonb),
-        'wear', public._title_live(uid, ev));
+        'wear', public._title_live(uid, ev), 'show', public._title_shown(uid, ev));
 end $$;
 
 -- 佩戴／取下：p_code = null 或空字串＝不顯示稱號；否則要是這一站擁有、還沒到期的稱號。同一時間只有一個。
@@ -15511,7 +15529,26 @@ begin
     return jsonb_build_object('ok', true, 'wear', p_code);
 end $$;
 
--- 自己的展示憑證（進村莊、換稱號後各取一次）：{ ok, c: 佩戴中的代碼｜null, tok }（沒有佩戴或沒開放＝c null、沒有 tok）。唯讀
+-- 對外顯示開關：p_on = false 之後別人的畫面看不到自己的稱號（稱號收藏與王者稱號都是），自己仍佩戴著；true 恢復。跟著帳號，換裝置一樣有效。
+-- 回傳 { ok: true, show } 或 { ok: false, reason: banned｜restart｜ops｜bad }
+create or replace function public.title_show_set(p_on boolean) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+    uid uuid := auth.uid();
+    p   public.profiles;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
+    if public._ops_gate('title', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if p_on is null then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    insert into public.title_pref as t (user_id, env, shown) values (uid, public._soul_env(), p_on)
+        on conflict (user_id, env) do update set shown = excluded.shown, at = now();
+    return jsonb_build_object('ok', true, 'show', p_on);
+end $$;
+
+-- 自己的展示憑證（進村莊、換稱號後各取一次）：{ ok, c: 佩戴中的代碼｜null, tok }（沒有佩戴或沒開放＝c null、沒有 tok；關閉對外顯示＝有 c、沒有 tok）。唯讀
 create or replace function public.title_tok() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -15525,11 +15562,12 @@ begin
     if not found or p.banned or not public._title_on(p.role) then return jsonb_build_object('ok', true, 'c', null); end if;
     cd := public._title_live(uid, ev);
     if cd is null then return jsonb_build_object('ok', true, 'c', null); end if;
+    if not public._title_shown(uid, ev) then return jsonb_build_object('ok', true, 'c', cd, 'hid', true); end if;
     return jsonb_build_object('ok', true, 'c', cd, 'tok', public._title_tok(ev, p.name, cd, (now() at time zone 'utc')::date));
 end $$;
 
 -- 核對別人展示的稱號：p_q = [[名稱, 代碼, 憑證], …]（最多 40 筆）→ [true|false, …]。
--- 兩件事都要成立：這個名字的人現在真的戴著這個稱號（伺服器的紀錄）；憑證是伺服器為這個名字・稱號簽的（今天或昨天）。這一站關著時一律 false
+-- 兩件事都要成立：這個名字的人現在真的戴著這個稱號、也沒有關閉對外顯示（伺服器的紀錄）；憑證是伺服器為這個名字・稱號簽的（今天或昨天）。這一站關著時一律 false
 create or replace function public.title_show_ok(p_q jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$
     select case when auth.uid() is null or jsonb_typeof(p_q) <> 'array' or jsonb_array_length(p_q) > 40 then '[]'::jsonb
@@ -15538,7 +15576,7 @@ language sql stable security definer set search_path = '' as $$
                 and jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and char_length(x ->> 0) between 1 and 20 and (x ->> 1) ~ '^[a-z0-9_]{1,24}$'
                 and x ->> 2 in (public._title_tok(public._soul_env(), x ->> 0, x ->> 1, (now() at time zone 'utc')::date),
                                 public._title_tok(public._soul_env(), x ->> 0, x ->> 1, (now() at time zone 'utc')::date - 1))
-                and exists (select 1 from public.profiles q where lower(q.name) = lower(x ->> 0) and not q.banned and public._title_live(q.id, public._soul_env()) = x ->> 1), false) order by i)
+                and exists (select 1 from public.profiles q where lower(q.name) = lower(x ->> 0) and not q.banned and public._title_shown(q.id, public._soul_env()) and public._title_live(q.id, public._soul_env()) = x ->> 1), false) order by i)
             from jsonb_array_elements(p_q) with ordinality t(x, i)), '[]'::jsonb) end
 $$;
 
@@ -15581,9 +15619,9 @@ begin
 end $$;
 
 revoke execute on function public._title_cfg(), public._title_mode(text), public._title_on(text), public._title_live(uuid, text), public._title_tok(text, text, text, date),
-    public._title_grant(uuid, text, text, integer, text, text), public.title_list(), public.title_wear(text), public.title_tok(), public.title_show_ok(jsonb),
+    public._title_grant(uuid, text, text, integer, text, text), public.title_list(), public.title_wear(text), public.title_show_set(boolean), public.title_tok(), public.title_show_ok(jsonb),
     public.gm_title_give(text, text, integer, text), public.gm_title_list(text) from public, anon, authenticated;
-grant execute on function public.title_list(), public.title_wear(text), public.title_tok(), public.title_show_ok(jsonb),
+grant execute on function public.title_list(), public.title_wear(text), public.title_show_set(boolean), public.title_tok(), public.title_show_ok(jsonb),
     public.gm_title_give(text, text, integer, text), public.gm_title_list(text) to authenticated;
 -- @title-end
 
