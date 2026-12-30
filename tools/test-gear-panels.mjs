@@ -61,9 +61,10 @@ try {
     const cnt = (f) => e(`window.__rpc.filter((x) => x === '${f}').length`)
     // 裝備視窗：預設收合、沒有寵物、沒有稱號
     await vp(1280, 720); await click('#btnEquip'); await sleep(500)
-    let t = await txt('#equipWin'); ok(!await e(vis('#eqStats')) && /角色能力/.test(t) && /生命\d+/.test(t.replace(/\s/g, '')) && /攻擊/.test(t) && /防禦/.test(t) && !/拾取範圍/.test(t), '能力預設收合，留一行生命、攻擊、防禦', t)
+    let t = await txt('#equipWin'); ok(!await e(vis('#eqStats')) && /能力/.test(t) && /生命\d+/.test(t.replace(/\s/g, '')) && /攻擊/.test(t) && /防禦/.test(t) && !/拾取範圍/.test(t), '能力預設收合，留一行生命、攻擊、防禦', t)
     ok(await e(vis('#eqTitle')) && !await e(vis('#eqPet')), '有稱號入口（競技場關閉中）；沒有寵物時不顯示寵物按鈕'); await shot('pc-1-new')
     await click('#eqTitle'); await sleep(900); ok(/還沒有稱號/.test(await txt('#arena')) && !/競技場/.test(await txt('#arena')) && !await e(vis('#arena [data-show]')), '還沒有稱號：說明清楚，不出現開關'); await e('window.__game.PVP.close()')
+    for (const [w, h] of [[1280, 720], [390, 844], [360, 740], [844, 390]]) { await vp(w, h); await sleep(250); const z = await e(`(() => { const b = document.querySelector('#eqStatBtn'), s = b.querySelector('span'), i = b.querySelector('i'), was = s.innerHTML, m = () => { const a = s.getBoundingClientRect(), c = i.getBoundingClientRect(); return s.scrollWidth <= s.clientWidth + 1 && (a.right <= c.left + 1 || a.top >= c.bottom - 3) }, r1 = m(); [...s.querySelectorAll('u')].forEach((u, k) => { u.textContent = ['1234', '456', '123'][k] }); const r2 = m(); s.innerHTML = was; return [r1, r2, s.textContent] })()`); ok(z[0] && z[1] && !/\./.test(z[2]), `收合的能力摘要 ${w}×${h}：和「展開」不重疊、數字取整數（大數值也放得下）`, z) } await vp(1280, 720); await sleep(250)
     await click('#eqStatBtn'); await sleep(200); ok(await e(vis('#eqStats')) && /拾取範圍/.test(await txt('#eqStats')) && await e(`localStorage.getItem('ol_eqst')`) === '1', '展開：看得到全部能力，並記在這台裝置'); await shot('pc-2-open')
     await click('#eqStatBtn'); ok(!await e(vis('#eqStats')) && await e(`localStorage.getItem('ol_eqst')`) === '0', '再按一次收合')
     // 給資料：兩隻寵物、三個稱號（一個到期）、勇者榜第一名、另一位玩家
