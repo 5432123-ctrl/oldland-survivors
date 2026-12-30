@@ -15668,7 +15668,7 @@ function eqStatSet(on) { EQST.on = !!on; try { localStorage.setItem(EQST.k, on ?
 function eqStatDraw(cls) {
     const { st: g } = gearTotal(cls), b = $('#eqStatBtn'), el = $('#eqStats'), one = (n, v) => `${n}<u>${v}</u>`
     b.setAttribute('aria-expanded', String(EQST.on)); b.title = EQST.on ? '收合角色能力' : '展開角色能力'
-    b.innerHTML = `<b>角色能力</b><span>${EQST.on ? '' : [one('生命', heroHpMax(cls)), one('攻擊', fmtSt(CLS_ATK + (g.atk || 0))), one('防禦', fmtSt(g.def || 0))].join('　')}</span><i>${EQST.on ? '▲ 收合' : '▼ 展開'}</i>`
+    b.innerHTML = `<b>${EQST.on ? '角色能力' : '能力'}</b><span>${EQST.on ? '' : [one('生命', Math.round(heroHpMax(cls))), one('攻擊', Math.round(CLS_ATK + (g.atk || 0))), one('防禦', Math.round(g.def || 0))].join(' ')}</span><i>${EQST.on ? '▲ 收合' : '▼ 展開'}</i>`
     el.classList.toggle('hidden', !EQST.on); el.innerHTML = EQST.on ? charStatsHtml(cls) : ''
     for (const x of el.querySelectorAll('[data-awt]')) x.onclick = () => awTrialSet(+x.dataset.awt)
 }
