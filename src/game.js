@@ -12776,8 +12776,8 @@ const POI = [
     ...NPCS,
     // 聖誕活動：中央的聖誕樹（取代水池的圖；活動關閉時這一項不存在）。走近可以捐贈，和找聖誕老人一樣
     { id: 'xtree', x: 950, y: 596, r: 128, on: () => !!XMAS && XMAS.ready(), get act() { return XMAS ? XMAS.treeAct() : '' }, fn: () => XMAS.open('give') },
-    // 封測收尾：出生點南邊的冒險紀念碑（沒開放時這一項不存在；標籤用 getter，關閉時不畫）
-    { id: 'stele', x: 950, y: 872, r: 74, lx: 950, ly: 728, on: () => !!FIN && FIN.ready(), get tag() { return FIN && FIN.ready() ? '冒險紀念碑' : '' }, get act() { return FIN ? FIN.act() : '' }, fn: () => FIN.open() },
+    // 封測收尾：地圖中間上方的冒險紀念碑（千里魔鏡與勇者榜的正後方；沒開放時這一項不存在；標籤用 getter，關閉時不畫）
+    { id: 'stele', x: 980, y: 318, r: 66, lx: 980, ly: 174, on: () => !!FIN && FIN.ready(), get tag() { return FIN && FIN.ready() ? '冒險紀念碑' : '' }, get act() { return FIN ? FIN.act() : '' }, fn: () => FIN.open() },
     // 村莊小瑪莉（src/vwheel.js）：廣場東南側的轉輪亭；沒開放時這一項不存在
     { id: 'vwheel', x: 1300, y: 676, r: 78, lx: 1300, ly: 534, on: () => !!VWH && VWH.ready(), get tag() { return VWH && VWH.ready() ? '小瑪莉' : '' }, get act() { return VWH ? VWH.act() : '' }, fn: () => VWH.open() }
 ]
@@ -12927,8 +12927,8 @@ function netAsk(id) {
 function netCard(inTown) {
     const p = T.p, rid = inTown ? '' : specRid(), jc = inTown || !G ? myRunCls() : G.cls
     // a[3]：0 站著／1 移動／2 村莊衝刺中（2026-12-23）；a[5] 名字不再送（只認伺服器的登記）
-    // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 允許觀戰且可以觀看；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
-    return [Math.round(p.x), Math.round(p.y), p.dir, netMoving(), HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, '', 0, 0, inTown || !G ? 0 : Math.floor(G.t), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...(XMAS ? XMAS.pkt : (t) => t)((PVP && inTown ? PVP.pkt : (t) => t)(dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown))))))] // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
+    // v1.4.1：舊勇者榜的最佳時間／討伐數（a[6]、a[7]）不再送（固定 0）；a[10] = 1 允許觀戰且可以觀看、2 自動狩獵的場次（不能觀看；讓「進入戰鬥」算一次內容改變，別人才不會以為他還站在村裡）；a[8] 戰鬥中至少 1；a[16] JOB 等級、a[17] 觀戰人數、a[18] 場次（觀戰用）
+    return [Math.round(p.x), Math.round(p.y), p.dir, netMoving(), HUNT && HUNT.pub() ? 3 : inTown ? 0 : G && G.raid ? 2 : 1, '', 0, 0, inTown || !G ? 0 : Math.max(1, Math.floor(G.t)), Math.max(0, CLSK.indexOf(jc)), rid ? 1 : !inTown && G && G.run && G.run.hunt === 1 ? 2 : 0, inTown || !G || isTestDg(G.dg) ? 0 : G.dgi, inTown || !G || isTestDg(G.dg) ? 0 : G.dfi, topDf(), '', mySkin(), jobOn() ? jobRec(jc).lv : 0, rid ? SPEC.viewers.size : 0, rid, !inTown && G && G.tf && rid ? FORMK.indexOf(G.tf.k) + 1 : 0, ...(XMAS ? XMAS.pkt : (t) => t)((PVP && inTown ? PVP.pkt : (t) => t)(dyePkt(connPkt(socPkt(ttPkt(fgxPkt(awPkt(inTown)), inTown))))))] // a[26]：聊天金鑰代號（別人用它向伺服器查名字）； a[22]、a[23]：高強化光效的代碼與展示憑證（沒有魂魄時 a[20]、a[21] 補 0 與空字串）；a[20]、a[21]：村莊展示的魂魄與展示憑證；a[19]：變身中（魔鏡的標記另外向伺服器核對） // 測試中的副本不對外顯示
 }
 const netKey = (a) => { const b = a.slice(); b[0] = b[1] = b[2] = b[3] = b[8] = b[17] = 0; return JSON.stringify(b) }
 const netMoving = () => (state !== 'town' ? 0 : townDashOn(T.p) ? 2 : T.p.moving ? 1 : 0)
@@ -13884,7 +13884,7 @@ function bcShow(x) {
     // 聊天室：系統公告（城鎮看得到完整紀錄）
     const d = document.createElement('div'); d.className = 'bc ' + parts[1]
     d.appendChild(document.createTextNode(parts[0] + ' ')); bcNodes(parts, d)
-    if (x.kind === 'aw') { const b = document.createElement('button'); b.type = 'button'; b.className = 'bcgo'; b.textContent = '👁 到千里魔鏡見證'; b.dataset.aw = '1'; d.appendChild(b) } // 按鈕：聊天紀錄統一處理（戰鬥聊天裡是複製的節點，事件不會跟著複製）
+    if (x.kind === 'aw' && !(x.d && x.d.h)) { const b = document.createElement('button'); b.type = 'button'; b.className = 'bcgo'; b.textContent = '👁 到千里魔鏡見證'; b.dataset.aw = '1'; d.appendChild(b) } // 自動狩獵的場次（h）不能觀看，不放按鈕。按鈕：聊天紀錄統一處理（戰鬥聊天裡是複製的節點，事件不會跟著複製）
     chAdd({ ch: 'sys', cls: '', node: d, fade: 14000 })
     // 畫面上方的廣播列（城鎮、戰鬥、觀戰、結算畫面；登入畫面只記進聊天紀錄）
     if (!(state === 'town' || state === 'watch' || state === 'over' || BATTLE_ST[state])) return
@@ -14126,13 +14126,15 @@ function ttDraw(r, x, y, t) {
 
 // ── 千里魔鏡（v1.4.1）：出征情報・觀戰。名單來自大廳的玩家狀態（低頻心跳，不另外連線）；經過時間在本機依心跳推算。
 const MIR = { on: false, acc: 0 }
+// 可以觀看的只有手動出征（2026-12-30）：自動狩獵的場次不列出來。新版的狩獵端本來就不送場次（specRid）；o.ah 擋的是舊版的狩獵端，伺服器的 spec_join 也會拒絕
+const mirCan = (o) => o.name !== undefined && !!o.st && !!o.sv && !!o.rid && !o.ah
 function openMirror() {
     MIR.on = true; MIR.acc = performance.now()
     openInfo('千里魔鏡', () => { }); mirRender(); Q.emit('open:mirror')
 }
 function mirList() {
     const now = performance.now(), out = []
-    for (const o of NET.others.values()) if (o.name !== undefined && o.st && o.sv && o.rid) out.push({ o, t: o.t + Math.min(20, (now - (o.tAt || now)) / 1000) })
+    for (const o of NET.others.values()) if (mirCan(o)) out.push({ o, t: o.t + Math.min(20, (now - (o.tAt || now)) / 1000) })
     for (const x of out) x.aw = awOf(x.o)
     if (out.some((x) => x.o.tf && !x.aw)) awLive() // 有人自稱變身中、手上沒有伺服器的紀錄：查一次（8 秒內不重複）
     return out.sort((a, b) => (b.aw ? 1 : 0) - (a.aw ? 1 : 0) || b.t - a.t) // 傳奇變身中的勇者在最前面；其餘越早出征的排越前面（只是出發順序，不是排名）
@@ -14142,7 +14144,7 @@ function mirRender() {
     const body = $('#infoBody'), sc = $('#info .box').scrollTop, list = mirList(), esc = fgEsc
     let h = '<div class="hint mirlore">法師公會留在中央村的古老魔鏡。注視鏡面，就能看見正在遠方奮戰的勇者身影。</div>'
     if (!NET.c || !NET.c.online) h += '<div class="mirnone">魔鏡的光芒黯淡……（目前離線，連線後才看得到出征中的勇者）</div>'
-    else if (!list.length) h += '<div class="mirnone">鏡面一片平靜……此刻沒有勇者在外征戰。<br><small>出征的勇者會出現在這裡（對方關閉「允許其他玩家觀戰」時不會顯示）。</small></div>'
+    else if (!list.length) h += '<div class="mirnone">鏡面一片平靜……此刻沒有可以觀看的戰鬥。<br><small>親自出征的勇者會出現在這裡。自動狩獵中，或對方關閉「允許別人觀戰」時不會顯示。</small></div>'
     for (const { o, t, aw } of list) {
         const C = CLASSES[CLSK[o.cls]] || {}, D = DUNGEONS[o.dg | 0], F = diffsOf(D)[o.df | 0]
         h += `<div class="mirrow${aw ? ' legend' : ''}">${aw ? `<div class="mirtf">⚡ 傳奇變身・${esc(aw.name)}</div>` : ''}<div class="mirl"><b class="mirn">${esc(o.name)}</b><span style="color:${C.c || '#e9dfc6'}">${esc(C.name || '')}</span>${o.jl ? `<span class="mirj">JOB Lv ${o.jl}</span>` : ''}</div>`
@@ -14154,7 +14156,7 @@ function mirRender() {
 }
 function mirTick() { const now = performance.now(); if (MIR.on && now - MIR.acc > 1000) { MIR.acc = now; mirRender() } } // 用真實時間：掉幀時也是每秒更新
 // 觀戰前向伺服器確認資格、拿觀眾金鑰（場次結束、對方關閉觀戰時拒絕）
-const SJ_WHY = { end: '這場戰鬥已經結束了。', off: '對方目前不開放觀戰。', self: '不能觀看自己的戰鬥。', banned: '帳號已被停權。' }
+const SJ_WHY = { end: '這場戰鬥已經結束了。', off: '對方目前不開放觀戰。', self: '不能觀看自己的戰鬥。', hunt: '對方正在自動狩獵，千里魔鏡只能觀看親自出征的戰鬥。', banned: '帳號已被停權。' }
 async function specJoin(o, btn) {
     if (WATCH.joining) return
     if (!OLA || !ACCT.user) return acctNote('登入後才能觀戰。', 4000)
@@ -14185,7 +14187,7 @@ async function specVKey(sk, u, n) {
 }
 // 觀眾送來的報到（w）或互動彈幕（c）：{ u 帳號, n 名稱, t 序號, c 種類, i 句子, m 簽名 }
 async function specIn(txt) {
-    const R = G && !G.ghost && G.run, sk = R && R.sk; if (!sk || !setOf().spec || txt.length > 400) return
+    const R = G && !G.ghost && G.run, sk = R && R.sk; if (!sk || !specRid() || txt.length > 400) return
     let m; try { m = JSON.parse(txt) } catch (_) { return }
     if (!m || typeof m.u !== 'string' || m.u.length !== 36 || typeof m.n !== 'string' || m.n.length > 20 || !(m.t > 0) || typeof m.m !== 'string' || m.m.length !== 64) return
     const cheer = m.c === 1 || m.c === 2, pool = cheer && CHEER[m.c], i = m.i | 0
@@ -16353,6 +16355,7 @@ function updateTown(dt) {
     const push = (ox, oy, r) => townPush(p, ox, oy, r)
     for (const o of TOWN_OBJ) if (o.t.r) push(o.x, o.y, o.t.r)
     for (const a of ARCH_POSTS) push(a[0], a[1], 10)
+    if (FIN) FIN.collide(p, townPush) // 冒險紀念碑：走路也擋（以前只有衝刺會算到）
     if (wenOn()) { updateWen(dt); push(WEN.x, WEN.y, 6) }
     for (const n of NPCS) { if (!npcOn(n)) continue; push(n.x, n.y, 6); n.dir = Math.hypot(p.x - n.x, p.y - n.y) < 210 ? dirOf(p.x - n.x, p.y - n.y) : 0 }
     awTownTick()
@@ -16407,7 +16410,7 @@ function drawJoy() {
 }
 // 千里魔鏡的鏡面微光：有勇者在出征（可以觀看）時亮一些
 function mirrorGlow(o) {
-    let n = 0; for (const q of NET.others.values()) if (q.st && q.sv) n++
+    let n = 0; for (const q of NET.others.values()) if (mirCan(q)) n++
     const t = performance.now() / 1000, a = (n ? 0.32 : 0.14) + Math.sin(t * (n ? 2.6 : 1.4)) * (n ? 0.12 : 0.05), cx = o.x, cy = o.y - 102 * MIRROR_S, S = MIRROR_S
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, a)
     const g = ctx.createRadialGradient(cx, cy, 2 * S, cx, cy, 34 * S); g.addColorStop(0, 'rgba(170,225,255,0.9)'); g.addColorStop(1, 'rgba(90,160,255,0)')
@@ -18954,8 +18957,8 @@ function hudDraw(xpPct) {
 // stat：效能統計（測試與「顯示效能資訊」用）：n 送出幾個、b 位元組、ms 打包總毫秒、mx 最大一次、drop 因網路塞住丟掉幾個
 const SPEC = { viewers: new Map(), on: false, acc: 0, st: -1, pick: null, fx: [], nums: [], dead: [], tg: [], cs: [], cheers: 0, buf: new Uint8Array(32768), stat: { n: 0, b: 0, ms: 0, mx: 0, drop: 0, bmx: 0 } }
 const SPEC_BUF = 16384
-// 這一場可以被觀看嗎：有伺服器場次與觀戰密鑰、玩家允許觀戰、不是測試中的副本
-const specRid = () => (G && !G.ghost && G.run && G.run.id && G.run.sk && setOf().spec && !isTestDg(G.dg) ? G.run.id : '')
+// 這一場可以被觀看嗎：有伺服器場次與觀戰密鑰、玩家允許觀戰、不是測試中的副本、不是自動狩獵的場次（中途接手操作也一樣：伺服器以開場方式認定）
+const specRid = () => (G && !G.ghost && G.run && G.run.id && G.run.sk && G.run.hunt !== 1 && setOf().spec && !isTestDg(G.dg) ? G.run.id : '')
 const WATCH = { id: '', name: '', cls: 0, t0: 0, last: 0, iv: 0.2, k: 0, ping: 0, lbl: '', u: '', n: '', key: null, rid: '', cd: -1e9, nc: false, mine: [], joining: false }
 const ETK = Object.keys(ET), SHOTK = ['ember', 'orb', 'blade', 'eshot', 'soul', 'arrow', 'farrow', 'iarrow', 'wave', 'gale', 'sblade', 'arc', 'axe'] /* 只能往後加 */, ITEMK = ['coin', 'potion', 'scroll', 'chest', 'gear'] /* 'potion'：精英掉落的治癒藥水（舊版的立即補血道具已停用，沿用同一個編號） */, GEMV = [1, 5, 20]
 const NUMC = ['#fff', '#ffd04a', '#ff5a5a', '#8fd0ff', '#6aff8a', '#ff9a4a', SOULC.num, SOUL_QC[3], SOUL_QC[4]] // 後三個：靈魂傷害、紫／紅共鳴的名稱（舊版觀戰端不認得就畫白色）

@@ -5066,6 +5066,7 @@ end $$;
 --   * spec_join(場次)：觀眾登入後向伺服器要自己的觀眾金鑰 = sha256(場次密鑰 | 觀眾帳號 | 觀眾名稱)。
 --     被觀看的玩家用場次密鑰自己算得出同一把，觀眾的報到與彈幕用這把金鑰簽名（HMAC），對不上的一律丟掉。
 --   * 場次已結束、超過 40 分鐘、或對方關閉「允許其他玩家觀戰」時拒絕。
+--   * 自動狩獵開的場次一律拒絕（hunt，2026-12-30）：以 hunt_run_start 寫下的 hunt_runs 為準，不看用戶端說自己是不是在狩獵；中途接手操作仍是狩獵場次。
 insert into public.game_config (k, v) values ('spec', jsonb_build_object('key', encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex')))
     on conflict (k) do nothing;
 create or replace function public._spec_rs(p_run uuid) returns text
@@ -5088,6 +5089,7 @@ begin
     select * into r from public.runs where id = p_run;
     if not found or r.settled_at is not null or r.started_at < now() - interval '40 minutes' then return jsonb_build_object('ok', false, 'reason', 'end'); end if;
     if r.user_id = uid then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
+    if exists (select 1 from public.hunt_runs h where h.run = p_run) then return jsonb_build_object('ok', false, 'reason', 'hunt'); end if;
     if exists (select 1 from public.saves s where s.user_id = r.user_id and jsonb_typeof(s.data -> 'set') = 'object' and s.data -> 'set' -> 'spec' = 'false'::jsonb) then
         return jsonb_build_object('ok', false, 'reason', 'off');
     end if;
@@ -5249,6 +5251,8 @@ update public.game_config set v = (v - 'gap') || '{"geo":2,"gx":176,"gy":156,"sv
 --   道路格改成和遊戲畫面一致的 1810×1357 世界座標，一格超過一半是石板路才算道路；中央村拿掉三棟裝飾房屋與部分樹木（box 跟著新配置）。
 --   只更新幾何（fp、box、ell、no、area、road、rg、road_pts、geo），間距 gx／gy、租金、手續費、時數等營運參數不動；已經是 geo 3 以上就不覆寫
 update public.game_config set v = v || '{"geo":3,"fp":[48,16,48,14],"box":[[831,483,1063,655],[140,67,380,250],[222,180,302,266],[1606,104,1774,260],[1650,205,1730,291],[1006,353,1112,502],[870,353,930,498],[319,1181,367,1229],[483,1181,531,1229],[1461,339,1657,575],[1550,530,1630,616],[495,395,630,514],[1251,811,1342,924],[612,47,775,218],[660,165,740,251],[1174,61,1318,213],[1200,165,1280,251],[450,84,510,122],[882,94,978,132],[1412,104,1508,142],[22,394,118,432],[30,674,90,712],[32,1174,128,1212],[210,1284,270,1322],[572,1304,668,1342],[880,1274,940,1312],[1172,1304,1288,1342],[1530,1304,1590,1342],[1692,1224,1788,1262],[1718,1014,1782,1052],[1740,674,1800,712],[1740,394,1800,432],[1228,494,1292,532],[438,374,502,412],[1030,1214,1090,1252],[608,934,672,972],[818,506,846,532],[1054,506,1082,532],[534,284,562,310],[1436,264,1464,290],[236,644,264,670],[1426,804,1454,830],[316,1134,344,1160],[365,1018,485,1052],[922,690,978,856],[1044,662,1172,802],[1568,264,1696,404],[242,256,370,396],[568,472,696,612],[1172,274,1300,414],[728,662,856,802],[75,800,265,972],[174,918,302,1058]],"ell":[],"no":[[950,750,110],[425,1232,140],[425,1150,100]],"area":[60,150,1750,1330],"road":[],"rg":{"c":24,"w":76,"h":57,"b":"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000070000000000000000f0030000000000100000fe0700000000e0070080ff01000000803f000000ff00000000fe000000803f000000f003000000c00f0000000f00000000f0010000f000000000001e0000c00700000000e00100e03f00000000001e00c0ff0100000000e00380ff000000000000f8ffff01000000000000ffff07000000000000fc813f0000000f0000e003e0030000f00700001e007c000000fc0300f00180070000007e00001f0078000000800f00e003c007000000f80080ff007f00000000ffffffffff3f000000e0ffffe1fff71f000000f00100f803f00f0000000000c00700fc0300000000007e0000fe0100000000fc030080ff1f000000fe0f0000c0ff0f0000fc3f000000e0fc0000e00f00000000000e00001f0000000000000000fc0000000000000000e00700000000000000003f0000000000000000f00100000000000000800f0000000000000000fc0000000000000000c0070000000000000000fc0000000000000000c01f0000000000000000f80100000000000000801f0000000000000000f80100000000000000801f0000000000000000f80300000000000000803f0000000000000000f80300000000000000803f0000000000000000f80300000000000000803f00000000000000"},"road_pts":[[-44,12],[0,12],[44,12],[-44,-14],[0,-14],[44,-14]]}'::jsonb where k = 'stall' and coalesce((v ->> 'geo')::integer, 1) < 3;
+-- 冒險紀念碑搬到地圖中間上方（2026-12-30，src/fin.js 的 STELE 980, 312）：碑身與正面不能擺攤。只在 geo 3 的設定加這一塊，已經有就不重複；營業中的攤位照常到收攤為止
+update public.game_config set v = jsonb_set(v, '{box}', (v -> 'box') || '[[930,212,1030,385]]'::jsonb) where k = 'stall' and (v ->> 'geo')::integer = 3 and jsonb_typeof(v -> 'box') = 'array' and not (v -> 'box') @> '[[930,212,1030,385]]'::jsonb;
 -- v1.5.0 玩家市集正式開放（2026-12-08）：正式站開放所有玩家、Beta 站維持只有測試玩家；租金、手續費、時數、件數、位置規則等營運參數不動。已經是依站別設定就不覆寫
 update public.game_config set v = v || '{"on":{"prod":"all","beta":"tester"},"env":["prod","beta"]}'::jsonb where k = 'stall' and jsonb_typeof(v -> 'on') = 'string';
 
@@ -7174,7 +7178,7 @@ begin
     if p.role = 'player' or env = 'beta' then
         begin
             insert into public.world_bc (env, kind, ukey, user_id, data)
-                values (env, 'aw', 'aw:' || p_run::text, uid, jsonb_build_object('n', coalesce(p.name, '勇者'), 'dg', r.dungeon, 'df', r.diff, 'f', l.form, 's', coalesce((c ->> 'secs')::integer, 90), 'r', p_run::text))
+                values (env, 'aw', 'aw:' || p_run::text, uid, jsonb_build_object('n', coalesce(p.name, '勇者'), 'dg', r.dungeon, 'df', r.diff, 'f', l.form, 's', coalesce((c ->> 'secs')::integer, 90), 'r', p_run::text) || case when exists (select 1 from public.hunt_runs h where h.run = p_run) then '{"h":1}'::jsonb else '{}'::jsonb end) -- h：自動狩獵的場次，聊天裡不放「到千里魔鏡見證」
                 on conflict (ukey) do nothing returning id into bc;
         exception when others then bc := null;
         end;
@@ -7384,7 +7388,7 @@ begin
     if e.bc and (p.role = 'player' or e.env = 'beta') then
         begin
             insert into public.world_bc (env, kind, ukey, user_id, data)
-                values (e.env, 'aw', 'aw:' || p_run::text, uid, jsonb_build_object('n', coalesce(p.name, '勇者'), 'dg', r.dungeon, 'df', r.diff, 'f', e.form, 's', e.secs, 'r', p_run::text, 'm', e.mode)) -- m：觸發情境（now 受到召喚｜fate 絕境），只決定廣播文字；事件來源留在 legend_events 與 audit_log，不寫進廣播
+                values (e.env, 'aw', 'aw:' || p_run::text, uid, jsonb_build_object('n', coalesce(p.name, '勇者'), 'dg', r.dungeon, 'df', r.diff, 'f', e.form, 's', e.secs, 'r', p_run::text, 'm', e.mode) || case when exists (select 1 from public.hunt_runs h where h.run = p_run) then '{"h":1}'::jsonb else '{}'::jsonb end) -- h：自動狩獵的場次，聊天裡不放「到千里魔鏡見證」。m：觸發情境（now 受到召喚｜fate 絕境），只決定廣播文字；事件來源留在 legend_events 與 audit_log，不寫進廣播
                 on conflict (ukey) do nothing returning id into bc;
         exception when others then bc := null;
         end;
