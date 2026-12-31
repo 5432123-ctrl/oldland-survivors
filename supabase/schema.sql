@@ -17737,7 +17737,7 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- 一場最多撿得到多少金幣（P0-16）：把這段時間「出現的怪全部打倒、掉的金幣全部撿到」算出來，再加運氣的寬限（gp.z 個標準差）。數字全部來自設定（src/loot.js）：
---   一般怪  怪潮 dg.ew × 難度倍率 dg.en（終局王登場後 × gp.lc）＋事件與首領叫來的怪 gp.ev；每隻掉金幣的機率 gp.p × gp.cd[難度]，每枚 dg.gv[難度] 的平均值
+--   一般怪  怪潮 dg.ew × 難度倍率 dg.en（終局王登場後 × dg.lc，沒有設定就用 gp.lc）＋事件與首領叫來的怪 gp.ev；每隻掉金幣的機率 gp.p × gp.cd[難度]，每枚 dg.gv[難度] 的平均值
 --   精英、王 金幣 gp.ec／gp.bc 枚、每枚 gp.cv × gp.co[難度]，戰地寶箱 gp.ch × gp.co[難度]（隨機精英掉寶箱的機率 gp.ech[難度]）
 --   倍率    裝備的金幣加成 p_greed × 副本的撿取倍率 dg.gr[難度]（沒有設定 = 1）；每枚另外加 1（進位）
 -- p_t：採計的戰鬥秒數；p_el：伺服器量到的經過秒數；p_elites：伺服器記錄的精英掉落次數（另外容許 gp.em 次沒送到）
@@ -17749,6 +17749,7 @@ declare
     t    numeric := greatest(coalesce(p_t, 0), 0);
     lt   numeric := coalesce((p_dg ->> 'lt')::numeric, 600);
     kt   numeric := coalesce((p_dg ->> 'kt')::numeric, 300);
+    lc   numeric := coalesce((p_dg ->> 'lc')::numeric, (gp ->> 'lc')::numeric, 1); -- 終局王登場後的出怪倍率：副本自己的 dg.lc 優先（哥布林之夜 1：怪潮不減速），沒有就用 gp.lc
     nw   integer;
     i    integer;
     a    numeric;
@@ -17777,7 +17778,7 @@ begin
         b := least(t, lt, case when i < nw - 1 then (p_dg -> 'ew' -> (i + 1) ->> 0)::numeric else lt end);
         if b > a then mobs := mobs + (p_dg -> 'ew' -> i ->> 1)::numeric * (b - a); end if;
     end loop;
-    mobs := mobs + (p_dg -> 'ew' -> (nw - 1) ->> 1)::numeric * coalesce((gp ->> 'lc')::numeric, 1) * greatest(t - lt, 0);
+    mobs := mobs + (p_dg -> 'ew' -> (nw - 1) ->> 1)::numeric * lc * greatest(t - lt, 0);
     for e in select x from jsonb_array_elements(gp -> 'ev') x loop if t >= (e ->> 0)::numeric then mobs := mobs + (e ->> 1)::numeric; end if; end loop;
     mobs := mobs * coalesce(public._at(p_dg -> 'en', p_diff), 1);
     e := p_dg -> 'gv' -> least(greatest(p_diff, 0), jsonb_array_length(p_dg -> 'gv') - 1); lo := (e ->> 0)::numeric; hi := (e ->> 1)::numeric;

@@ -44,6 +44,13 @@ const S = await boot(), db = S.db, one = async (q, a) => (await db.query(q, a)).
 const c = (await one('select public._cfg() c')).c
 ok(JSON.stringify(c.gp) === JSON.stringify(GP) || Object.keys(GP).every((k) => JSON.stringify(c.gp[k]) === JSON.stringify(GP[k])), '伺服器設定（loot.sql）和 src/loot.js 相同（改了之後要重跑 gen-loot-sql.mjs）')
 let seed = 12345; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+// 終局王登場後怪潮要不要減速：和 game.js director 的 calm 相同——終局王有 ai 標記才 ×0.35；沒有的（哥布林霸王）照常全速
+const CALM = Object.fromEntries(['goblin', 'crypt', 'castle', 'forge'].map((id) => {
+    const lord = src.slice(src.search(new RegExp(`\\{ id: '${id}', name: '[^']*', chap: `))).match(/\blord: '(\w+)'/)[1], def = src.match(new RegExp(`\\n    ${lord}: \\{ spr: [^\\n]*`))[0]
+    return [id, /\bai: '/.test(def)]
+}))
+ok(/const calm = G\.boss && G\.boss\.d\.ai \? 0\.35 : 1/.test(src), 'game.js 終局王登場後的減速規則沒有改變')
+for (const id in CALM) ok(CALM[id] ? (CFG.dg[id].lc ?? GP.lc) >= 0.35 : (CFG.dg[id].lc ?? GP.lc) >= 1, `${id}：終局王登場後的出怪倍率設定（${CFG.dg[id].lc ?? GP.lc}）不低於遊戲實際（${CALM[id] ? 0.35 : 1}）`)
 function perfect(dg, df, T, greed) { // 完美撿取：出現就打倒、全部撿到（真人做不到）
     const D = { ...CFG.dg[dg], ...CFG.dg[dg].p2 }, F = DF[dg][df], gr = D.gr ? D.gr[df] : 1, m = greed * gr
     let g = 0, el = 0, acc = 0, ei = 0
@@ -54,7 +61,7 @@ function perfect(dg, df, T, greed) { // 完美撿取：出現就打倒、全部�
     for (let t = 0; t < T; t += 0.5) {
         let w = D.ew[0][1]; for (const e of D.ew) if (t >= e[0]) w = e[1]
         const arena = t >= D.lt && (dg === 'castle' || dg === 'forge')
-        acc += w * F.n * 0.5 * (arena ? 0 : t >= D.lt && dg === 'crypt' ? 0.35 : 1 * (t >= D.lt ? 0.35 : 1))
+        acc += w * F.n * 0.5 * (arena ? 0 : t >= D.lt && CALM[dg] ? 0.35 : 1)
         while (acc >= 1) { acc--; if (t > D.es && t < D.ee && rnd() < (D.ep[df] || 0)) elite(false); else mob() }
         while (ei < EV[dg].length && EV[dg][ei].t <= t) { const e = EV[dg][ei++]; for (let i = 0; i < Math.round(e.mob * F.n); i++) mob(); for (let i = 0; i < e.elite; i++) elite(true); if (e.boss) { if (e.t < 200) boss(false); else { if (F.twin) boss(false); boss(true) } } }
         if (dg === 'crypt' && t > D.lt && t % 13 === 0) for (let i = 0; i < 6; i++) mob()
@@ -63,7 +70,7 @@ function perfect(dg, df, T, greed) { // 完美撿取：出現就打倒、全部�
 }
 const RUNS = +process.argv[2] || 600, sum = []
 let cut = 0, hi = 0, tot = 0, wide = []
-for (const dg in DF) for (const df of [0, 1, 2]) for (const T of [120, 300, 340, 450]) for (const greed of [1, 1.27, 1 + GP.gmax / 100]) {
+for (const dg in DF) for (const df of [0, 1, 2]) for (const T of [120, 300, 340, 450, 700, 1200]) for (const greed of [1, 1.27, 1 + GP.gmax / 100]) {
     const R = Array.from({ length: RUNS }, () => perfect(dg, df, T, greed)), caps = {}
     let mx = 0, hits = 0, cuts = 0, minCap = 1e9, avg = 0
     for (const r of R) {
@@ -71,12 +78,12 @@ for (const dg in DF) for (const df of [0, 1, 2]) for (const T of [120, 300, 340,
         const k = caps[r.el]; if (r.g > k) cuts++; if (r.g >= k * GP.hi) hits++; mx = Math.max(mx, r.g); minCap = Math.min(minCap, k); avg += r.g / RUNS
     }
     cut += cuts; hi += hits; tot += RUNS
-    const top = Math.max(...Object.values(caps)); if (top > mx * 2) wide.push([dg, df, T, greed, top, mx])
+    const top = Math.max(...Object.values(caps)); if (T <= 450 && top > mx * 2) wide.push([dg, df, T, greed, top, mx])
     if (T === 340 && greed === 1.27) sum.push(`${dg}@${df}　完美撿取平均 ${Math.round(avg)}、最高 ${mx}　上限 ${minCap}～${top}（最高的 ${(top / mx).toFixed(2)} 倍）　舊上限 ${Math.floor(CFG.dg[dg].coin[df] * (100 + 2 * T))}`)
 }
 console.log(sum.join('\n'))
 ok(cut === 0, `${tot} 場完美撿取沒有一場被裁（真人只撿得到其中一部分）`, cut)
-ok(wide.length === 0, '每一種副本・難度・時間・金幣加成的上限都不超過正常最高值的 2 倍', wide)
+ok(wide.length === 0, '每一種副本・難度・時間・金幣加成的上限都不超過正常最高值的 2 倍（450 秒以內；第三、四章獨立戰場不出怪，打更久上限只會更寬）', wide)
 ok(hi / tot < 0.02, `gold_hi 誤報：連完美撿取也只有 ${(hi / tot * 100).toFixed(2)}%`)
 
 // ── 3. 封測實際數據（地獄、每秒撿取：一般玩家平均、最高 1%；當時的加成不明，用最高加成的上限比）
