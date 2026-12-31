@@ -1,0 +1,50 @@
+# v2.0.0 正式開服：在 GitHub 的雲端主機上等公開服真的結束維護，才把開服版換上 main。不依賴任何人的電腦。
+# 沒有開服就不換；兩台同時等，做的事重複也沒關係。用完可刪除 launch-timer 分支。
+name: open-2.0.0
+on:
+  push:
+    branches: [launch-timer]
+permissions:
+  contents: write
+  pages: write
+jobs:
+  open:
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: https://api.github.com/repos/${{ github.repository }}
+      MODE: real
+      TARGET: 5abc82182adc52d762440893aa4128ce849cbc24
+      PAGE: https://5432123-ctrl.github.io/oldland-survivors/index.html
+      MARK: 'src/game.js?v=395'
+      DB: https://hgtxlzpjnnsxakbiwycr.supabase.co
+      KEY: sb_publishable_BKeYA4OggIG3uJbAovr1rQ_Leiq1Siy
+    steps:
+      - run: |
+          set -u
+          api() { curl -sS -m 20 -o out.json -w '%{http_code}' -X "$1" -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$R$2" ${3:+-d "$3"}; }
+          opened() { curl -sS -m 10 -X POST "$DB/rest/v1/rpc/restart_state" -H "apikey: $KEY" -H 'content-type: application/json' -d '{"p_ch":"prod"}' | jq -e '.gen == 2 and .ops.mode == "normal" and .ops.maint == null and .min_v >= 395' >/dev/null 2>&1; }
+          if [ "$MODE" = test ]; then
+            curl -sS -m 10 -X POST "$DB/rest/v1/rpc/restart_state" -H "apikey: $KEY" -H 'content-type: application/json' -d '{"p_ch":"prod"}' | jq -c '{gen, min_v, mode: .ops.mode}'
+            opened && echo "opened: yes" || echo "opened: no"
+            b=launch-selftest-${{ matrix.n }}; m=$(api GET /git/ref/heads/main >/dev/null; jq -r .object.sha out.json)
+            c=$(api POST /git/refs "{\"ref\":\"refs/heads/$b\",\"sha\":\"$(api GET /commits/main >/dev/null; jq -r .parents[0].sha out.json)\"}"); echo "create $c"
+            c2=$(api PATCH /git/refs/heads/$b "{\"sha\":\"$m\",\"force\":false}"); echo "advance $c2"; api DELETE /git/refs/heads/$b; echo " delete"
+            c3=$(api POST /pages/builds); echo "build $c3"; [ "$c" = 201 ] && [ "$c2" = 200 ] && [ "$c3" = 201 ]; exit
+          fi
+          c=$(api GET /git/commits/$TARGET); [ "$c" = 200 ] || { echo "target missing $c"; exit 1; }
+          while [ "$(date +%s)" -lt 1798689595 ]; do sleep 5; done
+          until opened; do sleep 5; done
+          date -u; echo opened
+          for i in $(seq 1 20); do
+            api GET /git/ref/heads/main >/dev/null; [ "$(jq -r .object.sha out.json)" = "$TARGET" ] && break
+            c=$(api PATCH /git/refs/heads/main "{\"sha\":\"$TARGET\",\"force\":false}"); echo "main $c"; [ "$c" = 200 ] || sleep 5
+          done
+          echo "build $(api POST /pages/builds)"
+          for i in $(seq 1 60); do
+            sleep 10; curl -sS -m 15 "$PAGE?t=$(date +%s)$i" | grep -qF "$MARK" && { date -u; echo live; exit 0; }
+            [ $((i % 18)) = 0 ] && echo "rebuild $(api POST /pages/builds)"
+          done
+          echo "page not live"; exit 1
