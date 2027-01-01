@@ -71,7 +71,7 @@
 | `assets/items/loot2.png`（第 21 列，格 170～200） | PixelLab `create_image_pixflux` 32px（2026-12-22）：第四章 31 件裝備圖示，接在既有的列後面（既有的格子沒有變動） | PixelLab 生成，條款同上 |
 | `assets/audio/forge-{battle,boss}.mp3` | PixelLab `create_music`＋`make_music_loop`（2026-12-22）：第四章的戰場音樂與首領戰音樂（循環） | PixelLab 生成，條款同上 |
 | `assets/props/town-vwheel-144x168.png` | PixelLab `create_map_object` 144×168（2026-12-29）：村莊小瑪莉的轉輪亭（原圖直接使用，遊戲裡以 0.8 倍畫） | PixelLab 生成，條款同上 |
-| `assets/props/oldland-central-museum-260x260.png` | PixelLab `create_map_object` 320×320（2027-01-01，物件 cd4a9187）縮成 260×260：村莊的典藏館（T-CODEX，取代職業公會右邊的民房）；原圖 `AI自我開發/收藏圖鑑/museum-pixellab-cd4a9187.png` | PixelLab 生成，條款同上 |
+| `assets/props/oldland-central-museum-274x274.png` | PixelLab `create_image_pro_from_style` 274×274（2027-01-01，job bd60e4e5；以 `oldland-central-hall-274x274.png` 為畫風參考，原尺寸直接使用）：村莊的典藏館（T-CODEX，取代職業公會右邊的民房）；原圖 `AI自我開發/收藏圖鑑/museum-pixellab-bd60e4e5.png`。第一版用 `create_map_object` 生成，線條太銳利、和村莊不搭，已換掉 | PixelLab 生成，條款同上 |
 | `assets/npc/curator.png` | PixelLab 角色（create_character「OLDLAND codex curator」80px、8 方向）＋ breathing-idle 4 幀，`tools/npc_sheet.py` 排成一張（fw 60、fh 80、ax 30、ay 76）：典藏官艾莉諾 | AI 生成（PixelLab），條款同上 |
 | `assets/items/pet-{dog,cat}.png`、`assets/items/pet-pack.png` | 創辦人提供的兩款寵物（2026-12-30；PixelLab 角色，8 方向的待機與奔跑）。`tools/pet_sheet.py` 只把原圖排成圖集（每格 64×48、8 幀 × 16 列，對齊腳底與中心），像素沒有修改；`pet-pack.png` 是兩隻的正面站姿並排，當禮包圖示 | 創辦人提供 |
 | `assets/audio/*.mp3` | `public/audio/bgm/`、`public/audio/sfx/` | OLDLAND 的音樂與音效（該專案 `docs/ASSETS.md` 未逐一列出來源，**公開發佈前請確認**） |

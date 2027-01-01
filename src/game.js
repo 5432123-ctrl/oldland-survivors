@@ -120,7 +120,7 @@ const IMAGES = {
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
     townGround: 'town/ground.jpg', arch: 'props/oldland-central-arch-235x235.png', board: 'props/oldland-central-board-154x154.png', mirror: 'props/oldland-central-mirror-144x176.png',
     shrine: 'props/oldland-soul-shrine-216x216.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
-    house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png', museum: 'props/oldland-central-museum-260x260.png',
+    house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png', museum: 'props/oldland-central-museum-274x274.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
     pstall: 'props/player-stall2-6x112x108.png', // 玩家擺攤：所有攤位共用這一張，6 種條紋布棚橫排（第二版）
     lamps: 'props/oldland-town-lamps-160x144.png', // 村莊路燈（日夜循環，Beta）：鐵製＋木柱吊燈兩款
@@ -12684,7 +12684,7 @@ const TPROP = {
     // 招魂祭壇（v1.8.0，取代原本的教堂）：圓形石造台座，腳底點取台座中心，阻擋範圍和台座外牆一致
     shrine: { w: 216, ax: 108, ay: 127, r: 84, fade: 1 },
     windmill: { w: 274, ax: 137, ay: 205, r: 56, fade: 1 }, shop: { w: 210, ax: 105, ay: 138, r: 72, fade: 1 }, house1: { w: 187, ax: 93.5, ay: 127, r: 62, fade: 1 },
-    house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, museum: { w: 260, ax: 134, ay: 195, r: 80, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
+    house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, museum: { w: 274, ax: 142, ay: 205, r: 80, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
     well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, mirror: { w: 144 * MIRROR_S, h: 176 * MIRROR_S, ax: 72 * MIRROR_S, ay: 152 * MIRROR_S, r: 16 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
     oak1: { w: 168, ax: 84, ay: 144, r: 16, fade: 1 }, oak2: { w: 186, ax: 93, ay: 159, r: 16, fade: 1 }, pine: { w: 224, ax: 112, ay: 214, r: 16, fade: 1 },
     pinegrove: { w: 224, ax: 112, ay: 204, r: 34, fade: 1 }, grove1: { w: 224, ax: 112, ay: 198, r: 34, fade: 1 }, grove2: { w: 281, ax: 140.5, ay: 249, r: 44, fade: 1 },
@@ -16654,7 +16654,7 @@ const SCN = {
     on: true, hz: 15, grad: {}, night: 0,
     sway: new Set(['oak1', 'oak2', 'pine', 'pinegrove', 'grove1', 'grove2', 'blossom']), // 會隨風輕擺的樹（岩石、建築不動）
     // 煙囪（原圖座標：煙囪口中心 x、頂端 y）
-    smoke: { house1: [[72, 15]], house2: [[81, 16]], house3: [[128, 16]], shop: [[142, 29]], hall: [[112, 53], [195, 61]] },
+    smoke: { house1: [[72, 15]], house2: [[81, 16]], house3: [[128, 16]], museum: [[198, 60]], shop: [[142, 29]], hall: [[112, 53], [195, 61]] },
     // 風車：新的原圖（拿掉扇葉的風車本體＋左上角一片扇葉的樣板，見 tools/windmill_body.py）
     mill: { hx: 129, hy: 104, sail: [2, 2, 26, 64], body: [56, 40, 222, 250], gap: 26 },
     // 城鎮的蝴蝶：在花叢、花樹附近繞
@@ -16770,7 +16770,7 @@ const DN = {
         house1: [[130, 80, 3, 5], [45, 116, 2, 5], [71, 122, 3, 5], [105, 130, 3, 4], [153, 115, 2, 5]],
         house3: [[64, 87, 3, 5], [37, 131, 2, 4], [89, 143, 3, 4], [130, 137, 2, 6], [158, 130, 2, 5]],
         shop: [[75, 79, 2, 3], [147, 92, 2, 3], [143, 132, 7, 6], [97, 140, 2, 4]],
-        museum: [[72, 137, 3, 2], [86, 143, 3, 2], [76, 96, 4, 4]], // 典藏館：大門上方的兩片扇形窗與山牆的徽記
+        museum: [[69, 157, 3, 6], [107, 122, 6, 4], [169, 178, 3, 7], [202, 173, 3, 7], [223, 165, 2, 6]], // 典藏館：四扇拱窗與山牆上的書本徽記
         hall: [[76, 109, 3, 3], [174, 118, 3, 3], [70, 147, 3, 3], [90, 147, 3, 3], [140, 148, 3, 3], [170, 158, 3, 3], [72, 177, 3, 4], [163, 182, 4, 4], [200, 148, 2, 4], [202, 180, 2, 4]]
     },
     hallLamp: [[81, 180], [146, 186]] // 公會大廳門口的兩盞壁燈
