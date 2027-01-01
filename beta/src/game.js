@@ -120,7 +120,7 @@ const IMAGES = {
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
     townGround: 'town/ground.jpg', arch: 'props/oldland-central-arch-235x235.png', board: 'props/oldland-central-board-154x154.png', mirror: 'props/oldland-central-mirror-144x176.png',
     shrine: 'props/oldland-soul-shrine-216x216.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
-    house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
+    house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png', museum: 'props/oldland-central-museum-260x260.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
     pstall: 'props/player-stall2-6x112x108.png', // 玩家擺攤：所有攤位共用這一張，6 種條紋布棚橫排（第二版）
     lamps: 'props/oldland-town-lamps-160x144.png', // 村莊路燈（日夜循環，Beta）：鐵製＋木柱吊燈兩款
@@ -12684,7 +12684,7 @@ const TPROP = {
     // 招魂祭壇（v1.8.0，取代原本的教堂）：圓形石造台座，腳底點取台座中心，阻擋範圍和台座外牆一致
     shrine: { w: 216, ax: 108, ay: 127, r: 84, fade: 1 },
     windmill: { w: 274, ax: 137, ay: 205, r: 56, fade: 1 }, shop: { w: 210, ax: 105, ay: 138, r: 72, fade: 1 }, house1: { w: 187, ax: 93.5, ay: 127, r: 62, fade: 1 },
-    house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
+    house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, museum: { w: 260, ax: 134, ay: 195, r: 80, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
     well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, mirror: { w: 144 * MIRROR_S, h: 176 * MIRROR_S, ax: 72 * MIRROR_S, ay: 152 * MIRROR_S, r: 16 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
     oak1: { w: 168, ax: 84, ay: 144, r: 16, fade: 1 }, oak2: { w: 186, ax: 93, ay: 159, r: 16, fade: 1 }, pine: { w: 224, ax: 112, ay: 214, r: 16, fade: 1 },
     pinegrove: { w: 224, ax: 112, ay: 204, r: 34, fade: 1 }, grove1: { w: 224, ax: 112, ay: 198, r: 34, fade: 1 }, grove2: { w: 281, ax: 140.5, ay: 249, r: 44, fade: 1 },
@@ -12696,7 +12696,7 @@ const TPROP = {
 const TOWN_OBJ = [
     ['fountain', 950, 592], ['hall', 262, 190], ['shop', 1690, 215], ['board', 1060, 415], ['mirror', MIRROR_X, MIRROR_Y], ['arch', 425, 1215],
     ['shrine', 170, 890], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
-    ['house3', 700, 175], ['house1', 1240, 175],
+    ['museum', 700, 175], ['house1', 1240, 175], // 典藏館（T-CODEX，原本是一棟沒有功能的民房）
     ['pine', 480, 110], ['grove1', 930, 120], ['pinegrove', 1460, 130], ['pinegrove', 70, 420], ['oak1', 60, 700], ['grove1', 80, 1200], ['pine', 240, 1310],
     ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
     ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['blossom', 470, 400], ['oak2', 1060, 1240], ['blossom', 640, 960]
@@ -12732,7 +12732,7 @@ const NPCS = [
     { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 238, y: 962, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
     { id: 'item', img: 'npcItem', fw: 52, fh: 73, ax: 26, ay: 69, nf: 8, s: NPC_AS, name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～藥水、招魂幡都有貨喔！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
     // 典藏官：典藏錄（統一收藏圖鑑，src/codex.js）。站在中央廣場西側的石板路上（整個廣場本來就不能擺攤，不必改擺攤禁區）；功能開放的玩家才看得到
-    { id: 'codex', img: 'npcCodex', name: '艾莉諾', title: '典藏官', x: 744, y: 600, fw: CODEX_NPC[0], fh: CODEX_NPC[1], ax: CODEX_NPC[2], ay: CODEX_NPC[3], nf: CODEX_NPC[4], s: NPC_AS, on: () => cxOn() && !!IMG.npcCodex, lines: () => CODEX_SAY, get act() { return CODEX && CODEX.ready() ? '📖 艾莉諾：有藏品可以登錄' : '📖 艾莉諾：典藏錄' }, fn: () => CODEX.open() },
+    { id: 'codex', img: 'npcCodex', name: '艾莉諾', title: '典藏官', x: 640, y: 262, fw: CODEX_NPC[0], fh: CODEX_NPC[1], ax: CODEX_NPC[2], ay: CODEX_NPC[3], nf: CODEX_NPC[4], s: NPC_AS, on: () => cxOn() && !!IMG.npcCodex, lines: () => CODEX_SAY, get act() { return CODEX && CODEX.ready() ? '📖 艾莉諾：有藏品可以登錄' : '📖 艾莉諾：典藏錄' }, fn: () => CODEX.open() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
     { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 58, fh: 76, ax: 29, ay: 72, nf: 8, s: NPC_AS, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
@@ -16770,6 +16770,7 @@ const DN = {
         house1: [[130, 80, 3, 5], [45, 116, 2, 5], [71, 122, 3, 5], [105, 130, 3, 4], [153, 115, 2, 5]],
         house3: [[64, 87, 3, 5], [37, 131, 2, 4], [89, 143, 3, 4], [130, 137, 2, 6], [158, 130, 2, 5]],
         shop: [[75, 79, 2, 3], [147, 92, 2, 3], [143, 132, 7, 6], [97, 140, 2, 4]],
+        museum: [[72, 137, 3, 2], [86, 143, 3, 2], [76, 96, 4, 4]], // 典藏館：大門上方的兩片扇形窗與山牆的徽記
         hall: [[76, 109, 3, 3], [174, 118, 3, 3], [70, 147, 3, 3], [90, 147, 3, 3], [140, 148, 3, 3], [170, 158, 3, 3], [72, 177, 3, 4], [163, 182, 4, 4], [200, 148, 2, 4], [202, 180, 2, 4]]
     },
     hallLamp: [[81, 180], [146, 186]] // 公會大廳門口的兩盞壁燈
