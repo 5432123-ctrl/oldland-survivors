@@ -120,3 +120,12 @@ Beta 的測試玩家／GM 在村莊的血月預告卡上可以「排一場測試
 | 資料庫暫時連不上 | 戰鬥照打；結算每幾秒重試（約 6 分鐘），還是失敗就送 Telegram；服務重啟後會再送一次（資料庫只收一次） |
 | 營運把場次作廢 | 服務 10 秒內停止這一場 |
 | 中繼斷線 | 用戶端與服務各自重連；斷線期間的傷害是累計值，重連後補上（單次上限照算） |
+
+## v3 全面重整（2027-01-01，Beta ?v=403，T-W08）
+
+- 模擬 `wb-sim.mjs`：速度與施招 200%、單一弱點（`wk`）、血月護鱗與生命門檻（`gate`）、月石共鳴（`rs`）、藥水霜化（`frost`，伺服器不計藥水）、血月侵蝕（封包 `a[12]`）、30 秒自動復活（`revSec`）、全滅（`wipe`）。數值在 `SIM_DEF`，資料庫 `'wb'.sim.v2` 可覆寫。
+- 前後比較與情境：`node tools/worldboss/sim-v3.mjs`；測試 `node tools/test-wb-sim.mjs`。
+- 專屬掉落：`schema.sql` 的 `@wbx` 段；更新檔 `node tools/gen-patch-wbx.mjs`（含 PGlite 演練）；測試 `node tools/test-wbx.mjs`。開關 `'wb'.ex.on`，Beta 驗收機率 `'wb'.ex.bp`（`release-wbx-beta.sql`／`-rollback.sql`）。
+- 寵物圖集：`python -I tools/pet_sheet_fly.py`（素材只有一組拍翅動畫，待機與移動共用）。
+- VPS：Beta 用 `/opt/oldland-wb-beta`（`wb-server.mjs`、`wb-sim.mjs`、`wbdef.js`、`net.js`）；int／play 仍是 `/opt/oldland-wb` 的舊版。
+- 驗收報告：`AI自我開發/世界BOSS重整/血月古龍全面重整-驗收報告-2027-01-01.md`。
