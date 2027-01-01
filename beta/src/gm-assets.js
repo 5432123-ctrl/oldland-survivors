@@ -6,7 +6,7 @@
 'use strict'
 const RAIDN = { gobking: '王座討伐戰・哥布林王' } // 團本掉落的來源（asset_log 的 ref.raid／boss）：團本借用副本的掉落池，但來源不是那個副本
 const SRC = { drop: '怪物掉落', wheel: '小瑪莉', spin: '付費轉盤（已取消）', mail: '系統郵件', buy: '商店購買', stall_buy: '擺攤購入', trade_in: '即時交易取得', supply: '測試補給', legacy: '舊版資產（來源未記錄）', return: '回收返還', migrate: '舊版訪客資料移植', pending: '尚未入帳' }
-const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）', want_sold: '賣給攤位收購單', trade_out: '即時交易給出' }
+const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）', want_sold: '賣給攤位收購單', trade_out: '即時交易給出', codex: '登錄到典藏錄（永久消耗）' }
 const LOC = { eq: '穿戴中', bag: '背包', box: '暫存箱', wh: '倉庫', mail: '未領郵件', run: '未結算場次' }
 const KIND = { dup_uid: '裝備識別碼重複', uid_ahead: '識別碼超過帳號計數', unknown_item: '不明道具', locked_q: '持有尚未開放的品質', enh_bad: '強化等級不合理', stack_bad: '堆疊數量不合理', no_origin: '裝備沒有取得紀錄',
     gear_count: '高品質裝備偏多', wh_over: '倉庫超過容量', gold_high: '金幣持有偏高', dia_mismatch: '鑽石與取得紀錄不符', dia_src: '存檔帶入鑽石', fast_clear: '通關時間過短', job_fast: 'JOB 經驗成長過快', lucky: '掉寶運氣偏高',
@@ -137,6 +137,16 @@ function render(body, tab, X) {
             if (a.runs.length) { add(box, 'div', 'gml', `未結算戰利品（${a.runs.length} 場）`); for (const r of a.runs) add(box, 'div', 'gmnote', `${day(r.at)} ${dgName(r.dg + '@' + r.diff)}：${r.loot.map((x) => iname(x[0]) + ' ×' + x[1]).join('、') || '—'}${r.stones ? '、強化石 ×' + r.stones : ''}`) }
             if (a.flags.length) { add(box, 'div', 'gml', `異常紀錄（${a.flags.length}）`); for (const f of a.flags) add(box, 'div', 'gmnote' + (f.sev >= 3 && f.state === 'open' ? ' warn' : ''), `${day(f.last_at)}　[${SEV[f.sev]}] ${KIND[f.kind] || f.kind} ×${f.n}（${FST[f.state]}）`) }
             if (a.recalls.length) { add(box, 'div', 'gml', `回收紀錄（${a.recalls.length}）`); for (const r of a.recalls) add(box, 'div', 'gmnote', `案件 #${r.case}「${r.title}」：${iname(r.k)}${r.e ? ' +' + r.e : ''}　${IST[r.state] || r.state}　補償 ${comp(r.comp)}`) }
+            { // 典藏錄（收藏圖鑑，T-CODEX）：這位玩家登錄過的每一格（＝被消耗的每一件裝備）與晉升過的階級；伺服器還沒有這組函式就不顯示
+                const cxBox = add(box, 'div', ''), CXD = window.OL_CODEX, sn = (id) => (CXD && CXD.sets[id] ? CXD.sets[id].name : id), rn = (id) => { const r = CXD && CXD.ranks.find((x) => x.id === id); return r ? r.name : id }
+                Promise.all([rpc('gm_codex_user', { p_user: S.user.id }), rpc('gm_codex_stats', {})]).then(([c, st]) => {
+                    if (!cxBox.isConnected || !c || !c.ok) return
+                    add(cxBox, 'div', 'gml', `典藏錄（登錄 ${c.slots.length} 格；典藏點數 正式 ${fmt(c.pts.prod)}／Beta ${fmt(c.pts.beta)}）`)
+                    if (st && st.ok) add(cxBox, 'div', 'gmnote', ['prod', 'beta'].map((e) => { const x = (st.env || {})[e] || {}; return `${e === 'prod' ? '正式站' : 'Beta'}（${(st.on || {})[e] || 'off'}）：${fmt(x.users || 0)} 人、${fmt(x.slots || 0)} 格、近 7 天 ${fmt(x.d7 || 0)} 格、強化過的 ${fmt(x.enh || 0)} 件` }).join('　｜　'))
+                    if (c.marks.length) add(cxBox, 'div', 'gmnote', '階級：' + c.marks.map((m) => `${day(m.at)} ${m.env === 'beta' ? '[Beta] ' : ''}${rn(m.mk)}（${fmt(m.pts)} 點${m.mail ? '，獎勵信 #' + m.mail : '，沒有寄信'}）`).join('、'))
+                    if (c.slots.length) table(cxBox, ['時間', '站別', '藏品組', '格', '裝備', '來源'], c.slots.slice(0, 300).map((x) => [day(x.at), x.env === 'beta' ? 'Beta' : '正式', sn(x.sid), x.i + 1, iname(x.k) + (x.e ? ' +' + x.e : '') + (x.need ? `（需要 +${x.need}）` : '') + ' #' + x.u, x.src === 'test' ? '測試裝備' : '背包']))
+                }).catch(() => { })
+            }
             add(box, 'div', 'gml', '最近的資產履歷')
             if (!a.log.length) add(box, 'div', 'hint', '沒有紀錄')
             else table(box, ['時間', '事件', '裝備', '環境'], a.log.map((x) => [day(x.at), EV[x.ev] || x.ev, iname(x.k) + (x.e ? ' +' + x.e : '') + ' #' + x.u, x.env || '—']))
