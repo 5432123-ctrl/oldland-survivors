@@ -326,5 +326,25 @@ r = await call(B, 'stall_open', { p_name: '舊版頁面', p_x: 1592, p_y: 1000, 
 ok(r.ok && !('hold' in r), '舊版頁面不帶收購參數：照常開張', r.ok ? 1 : r)
 ok(await diaAll() === TOTAL0, '守恆：全部測試結束，全服鑽石總量仍然等於一開始發的', await diaAll())
 
+// ── 15. 破碎精華（結晶碎片）與祝福強化石（創辦人 2027-01-01 指定）
+await reset(); await db.query(`update public.game_config set v = jsonb_set(v, '{on,prod}', '"all"') where k = 'bless'`)
+{ const a0 = await getSave(A), b0 = await getSave(B), T1 = async () => +(await one(`select coalesce((select sum((data ->> 'dia')::numeric) from public.saves), 0) + coalesce((select sum(held) from public.stall_wants), 0) + coalesce((select sum(fee) from public.stall_want_fills), 0) as n`)).n
+    await setSave(A, mkSave({ dia: 20000, gold: 5000 })); await setSave(B, mkSave({ dia: 0, bag: bagOf([{ u: 1, k: 'shard', n: 500 }, { u: 2, k: 'bstone', n: 30 }]), mb: { bstone: 25 } }))
+    const t0 = await T1(), q = await open(A, [{ k: 'shard', lot: 100, qty: 3, price: 200 }, { k: 'bstone', lot: 5, qty: 2, price: 1000 }])
+    ok(q.ok && q.hold === 2600, '收購破碎精華與祝福強化石：預存 3×200＋2×1000 ＝ 2,600 鑽', q)
+    const [ws1, ws2] = await all(`select * from public.stall_wants where state = 'on' order by id`)
+    let x = await sell(B, ws1.id, null, 200, { n: 3 }), y = await getSave(B)
+    ok(x.ok && x.n === 300 && cnt(y.data, 'shard') === 200 && y.data.dia === 570, '賣 300 個破碎精華：實得 570 鑽（扣 5%）', x.ok ? { n: x.n, dia: y.data.dia } : x)
+    x = await sell(B, ws2.id, null, 1000, { n: 2 })
+    ok(!x.ok && x.reason === 'mbound' && x.free === 5, '綁定的祝福強化石不能賣（30 顆裡 25 顆綁定）', x)
+    x = await sell(B, ws2.id, null, 1000, { n: 1 }); y = await getSave(B)
+    ok(x.ok && cnt(y.data, 'bstone') === 25 && y.data.dia === 570 + 950, '沒綁定的 5 顆可以賣：實得 950 鑽', x.ok ? y.data.dia : x)
+    const its = (await mails(A)).flatMap((m) => m.items)
+    ok(its.some((i) => i.k === 'shard' && i.n === 300) && its.some((i) => i.k === 'bstone' && i.n === 5), '到貨信：300 個破碎精華、5 顆祝福強化石', its)
+    await claim(A, (await mails(A)).map((m) => m.id)); y = await getSave(A)
+    ok(cnt(y.data, 'shard') === 300 && cnt(y.data, 'bstone') === 5, '收購者領到材料', { s: cnt(y.data, 'shard'), b: cnt(y.data, 'bstone') })
+    ok(await T1() === t0, '守恆：兩種材料成交後鑽石總量不變', await T1())
+    await reset(); await setSave(A, a0.data); await setSave(B, b0.data) }
+
 console.log(`\n${n - fails}/${n} 通過` + (fails ? `，${fails} 失敗` : ''))
 process.exit(fails ? 1 : 0)
