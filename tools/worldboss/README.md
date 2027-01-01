@@ -129,3 +129,7 @@ Beta 的測試玩家／GM 在村莊的血月預告卡上可以「排一場測試
 - 寵物圖集：`python -I tools/pet_sheet_fly.py`（素材只有一組拍翅動畫，待機與移動共用）。
 - VPS：Beta 用 `/opt/oldland-wb-beta`（`wb-server.mjs`、`wb-sim.mjs`、`wbdef.js`、`net.js`）；int／play 仍是 `/opt/oldland-wb` 的舊版。
 - 驗收報告：`AI自我開發/世界BOSS重整/血月古龍全面重整-驗收報告-2027-01-01.md`。
+
+### 2027-01-01 v3 正式上線
+
+v2.2.0、?v=404 三套環境；`/opt/oldland-wb`（int／play 共用）與 `/opt/oldland-wb-beta` 都是 v3，舊版在 `/root/wb-prod-bak-20270101`。發布設定 `supabase/release-wbx.sql`（還原 `release-wbx-rollback.sql`），預演 `tools/test-release-wbx.mjs`。
