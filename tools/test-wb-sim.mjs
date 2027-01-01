@@ -1,123 +1,215 @@
-// 世界 BOSS 模擬的快轉測試：N 個機器人直接餵 WbSim（不經網路），檢查三階段、鎮龍弩、救援、上限與結算。
-//   2026-12-22：生命改成依人數等比例（12 人 1500 萬）。這支測試的機器人倒地率比真人高很多，預設輸出用 1900 才打得完；對照真人紀錄的平衡表在 tools/worldboss/sim-balance.mjs。
-//   node tools/test-wb-sim.mjs [人數=50] [每人每秒傷害=1900]（基準＝2026-12-20 第一場實測：公開測試服 7 人 246 秒打掉 283 萬，平均每人每秒約 1640） [--mech 0|1] [--v]
-import { WbSim } from './worldboss/wb-sim.mjs'
-const { D, ed, dir8 } = globalThis.OL_WBDEF
-const N = +(process.argv[2] || 50), DPS = +(process.argv[3] || 1900), MECH = !process.argv.includes('--mech') || process.argv[process.argv.indexOf('--mech') + 1] !== '0', V = process.argv.includes('--v')
-let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
-function run(n, dps, mech, cheat, restarts = [], tap = 2.6, v2) { // tap：龍焰對抗時每個機器人每秒點幾下（0＝不點）
-    let sim = new WbSim({ gather: 2, intro: 1, ...(v2 ? { v2 } : {}) }, rnd), ri = 0; const bots = [], cls = []
-    for (let i = 0; i < n; i++) { sim.join(i, { name: 'b' + i, cls: i % 2 ? 'knight' : 'mage', lv: 50, cap: 4000, uid: 'u' + i }); bots.push({ s: i, sq: 0, x: (rnd() - 0.5) * 600, y: 300 + rnd() * 120, dc: [0, 0, 0, 0, 0], k: 0, dead: 0, tgt: i % 5 === 0 ? 2 : i % 5 === 1 ? 3 : i % 5 === 2 ? 1 : 0, late: i >= n - 3 }) }
-    let wall = 0, evSeen = 0; const DT = 1 / 8, log = []
-    while (sim.st < D.ST.WIN && wall < 4000) {
-        wall += DT
-        if (ri < restarts.length && sim.t >= restarts[ri]) { ri++; const q = sim.q; wall += 7; sim = WbSim.load(JSON.parse(JSON.stringify(sim.dump())), wall, rnd); sim.q = q + 64 } // 服務被重啟 7 秒：從存檔點接回
-        const snap = sim.snapshot()
-        for (const v of snap.ev) { if (v[0] <= evSeen) continue; evSeen = v[0]; if (V || ['ph', 'fly', 'crash', 'judge', 'brk', 'heart', 'end', 'shrink', 'cl', 'clr'].includes(v[2])) log.push(v.slice(1).join(' ')); if (v[2] === 'cl' || v[2] === 'clr') cls.push(v); if (v[2] === 'rev') { bots[v[3]].dead = 0; if (v[5]) { bots[v[3]].x = D.CAMP[0]; bots[v[3]].y = D.CAMP[1] } } }
-        for (const b of bots) {
-            if (b.late && sim.t < 120) continue
-            if (sim.st === D.ST.FIGHT && !b.dead) {
-                let tgt = b.tgt
-                if (snap.m === 'a' && mech && b.s % 2) { const z = D.BZ[(b.s >> 1) % 4]; b.x += (z[0] - b.x) * 0.2; b.y += (z[1] - b.y) * 0.2 } // 近戰去拉弩
-                else { const B = snap.b, ang = b.s * 2.39996, r = b.s % 3 ? 220 : 420; b.x += (B[0] + Math.cos(ang) * r - b.x) * 0.05 + (rnd() - 0.5) * 20; b.y += (B[1] + Math.sin(ang) * r * 0.7 - b.y) * 0.05 } // 圍著會移動的古龍（近戰貼近、遠程拉開）
-                if (snap.ht) tgt = 4
-                b.dc[tgt] += (cheat && b.s === 0 ? 50000 : dps * (0.6 + rnd() * 0.8)) * DT
-                if (rnd() < 0.3 * DT) b.k++
-                if (snap.m !== 'k' && rnd() < 0.004 * DT * (snap.ph + 1)) { b.dead = 1; b.dnT = sim.t }
-            }
-            let ck = [0, 0]; if (snap.cl && snap.cl[1] === 1 && !b.dead) { if (b.clId !== snap.cl[0]) { b.clId = snap.cl[0]; b.clN = 0 } b.clN += (cheat && b.s === 0 ? 200 : tap * (0.7 + rnd() * 0.6)) * DT; ck = [b.clId, Math.floor(b.clN)] }
-            sim.input(b.s, [++b.sq, b.x, b.y, 0, (b.dead ? 4 | (sim.t - b.dnT > 13 ? 32 : 0) : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1, 0, ck], wall)
-        }
-        sim.step(DT, wall)
-    }
-    return { sim, r: sim.result(), log, cls }
-}
+// 世界 BOSS「血月古龍」v3（2027-01 全面重整）伺服器模擬的快轉測試：機器人直接餵 WbSim（不經網路）。
+//   機器人模型在 tools/worldboss/sim-v3.mjs（會看預警、會倒地、沒有藥水）。改版前後的比較表：node tools/worldboss/sim-v3.mjs
+//   node tools/test-wb-sim.mjs [--v]
+import { execSync } from 'node:child_process'
+import fs from 'node:fs'
+import { WbSim, SIM_DEF } from './worldboss/wb-sim.mjs'
+import { run } from './worldboss/sim-v3.mjs'
+const { D, ed } = globalThis.OL_WBDEF
+const V = process.argv.includes('--v'), DT = 1 / 8
+let seed = 777; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
 let fail = 0; const ok = (c, m, x) => { if (!c) fail++; console.log((c ? '  ok  ' : 'FAIL  ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')) }
-const a = run(N, DPS, MECH)
-if (V) console.log(a.log.join('\n'))
-console.log(`${N} 人、每人 ${DPS}/秒、機制 ${MECH ? '做' : '不做'}：${a.r.res}　${a.r.t} 秒　階段時間 ${a.r.phT}　斷部位 ${a.r.brk}　墜地 ${a.r.crash} 次`)
-ok(a.r.res === 'win' && a.r.t > 300 && a.r.t < 900 && a.r.wave === 1, '第一次討伐就擊殺，而且不是秒殺', [a.r.t, a.r.wave])
-ok(a.r.rows.every((r) => r.tier >= 0 && r.tier <= 3), '每個人都有等級')
-{ const t = [0, 0, 0, 0]; a.r.rows.forEach((r) => t[r.tier]++); console.log('  等級分布（無／討伐者／勇者／英雄）', t, '稱號', a.r.titles); ok(t[3] >= 1 && t[3] <= Math.ceil(N * 0.2) + 3, '英雄約前 20%（加稱號得主）', t) }
-ok(a.r.rows.reduce((s, r) => s + r.res, 0) > 0, '有人被救起')
-const b = run(20, DPS, true), b2 = run(10, DPS, true); console.log(`20 人：${b.r.res} ${b.r.t} 秒　墜地 ${b.r.crash}　斷 ${b.r.brk}　｜ 10 人：${b2.r.res} ${b2.r.t} 秒`); ok(b.r.res === 'win' && b.r.t > 600 && b.r.t < 900 && b.r.wave === 1, '20 人（做機制）：認真打，第一次討伐（15 分鐘內）打得完', [b.r.t, b.r.wave]); ok(b.r.crash >= 1, '20 人拉得下古龍', b.r.crash); ok(b2.r.res === 'win' && b2.r.wave === 1, '10 人也打得完：生命依人數等比例，少人可以挑戰', [b2.r.t, b2.r.wave]); ok(Math.abs(a.r.t - b.r.t) < b.r.t * 0.15, '生命依人數等比例：50 人和 20 人的擊殺時間差不多（人多不會過快擊殺）', [a.r.t, b.r.t])
-{ const s = new WbSim({ gather: 2, intro: 1 }, rnd), H = 15000000; ok(s.hpFor(12) === H && s.hpFor(6) === H / 2 && s.hpFor(18) === H * 1.5 && s.hpFor(24) === H * 2 && s.hpFor(36) === H * 3, '生命＝12 人基準 1500 萬 × 人數 ÷ 12', [s.hpFor(6), s.hpFor(12), s.hpFor(24)])
-    for (let i = 0; i < 12; i++) { s.wall = 0; s.join(i, { uid: 'u' + i }) } let w = 0.1; const DT = 1 / 8, feed = () => { for (let i = 0; i < 12; i++) if (i !== 3 || w < 5) s.input(i, [w * 1000 | 0, 0, 300, 0, 1, 80, [0, 0, 0, 0, 0], 0, 0, 1], w) }
-    while (s.st < D.ST.FIGHT) { w += DT; feed(); s.step(DT, w) } const mx0 = s.mx; ok(mx0 === H, '開戰時在場 12 人：1500 萬', mx0)
-    s.join(30, { uid: 'u30' }); ok(s.mx === mx0, '中途加入但還沒出手：生命不變', s.mx)
-    s.hit(s.pl.get(0), 0, mx0 / 2); const f0 = s.hp / s.mx; s.hit(s.pl.get(30), 0, 1000); ok(s.mx === Math.round(H * 13 / 12) && Math.abs((s.hp + 1000) / s.mx - f0) < 1e-6 && Math.abs(s.ptMx - s.mx * s.C.partK) < 1, '第一次打中才計入：最大生命多一人份、百分比不跳動、部位生命跟著調整', [s.mx, +(s.hp / s.mx).toFixed(4)])
-    { const m1 = s.mx; s.hit(s.pl.get(30), 0, 1000); for (let k = 0; k < 120; k++) { w += DT; feed(); s.step(DT, w) } ok(s.mx === m1 && !s.on(s.pl.get(3)), '不重複計入；有人離線，生命不會變少', s.mx) }
-    ok(s.C.phK[1] < s.C.phK[2] && s.C.phK[2] < s.C.phK[3] && s.C.phK[1] <= 0.75, '階段傷害倍率由低到高', s.C.phK); s.ph = 1; const d1 = s.dm('claw'); s.ph = 2; const d2 = s.dm('claw'); s.ph = 3; const d3 = s.dm('claw'); ok(d1 < d2 && d2 < d3 && d2 === s.C.dmg.claw, '同一招的傷害：第一階段 < 第二階段（原本的數值）< 第三階段', [d1, d2, d3]) }
-const c = run(20, DPS, true, true); { const r0 = c.r.rows.find((r) => r.slot === 0), avg = c.r.rows.reduce((s, r) => s + r.dmg, 0) / c.r.rows.length; console.log('作弊者被採計', r0.dmg, '平均', Math.round(avg), '超出', r0.over, c.r.flags); ok(r0.dmg < avg * 8, '改封包的人最多是一般玩家的幾倍（中位數 × 4 的上限）', +(r0.dmg / avg).toFixed(1)); ok(c.r.flags.filter((f) => f.kind === 'dmg_over').length === 1, '留下異常紀錄') }
-const d = run(6, 60, false); console.log(`弱隊 6 人：${d.r.res} ${d.r.t} 秒 階段 ${d.r.ph}`); ok(d.r.res === 'fail' && d.r.t >= 2819 && d.r.t < 3275, '打不完：三次討伐都失敗、在 21:00 前結束（沒有全滅機制）', d.r.t)
-const e = run(N, DPS, MECH, false, [-1, 150, 460]); console.log(`重啟 3 次（集結中、第一階段、第三階段）：${e.r.res} ${e.r.t} 秒 斷 ${e.r.brk} 墜地 ${e.r.crash}`); { const t0 = a.r.rows.filter((r) => r.tier >= 1).length, t1 = e.r.rows.filter((r) => r.tier >= 1).length; ok(e.r.res === 'win' && Math.abs(e.r.t - a.r.t) < 120 && e.r.rows.length === N && t1 >= t0 - 2, '服務重啟後接回同一場：打得完、每個人的貢獻都還在', [e.r.t, e.r.rows.length, t0, t1]) }
-// v2：古龍會走動，而且「站在任何一個固定位置不動」都會被打到（沒有安全死角）。站著不動的假人：營地前、中央、崖邊、四根柱子旁
-{
-    const inS = (x, y, v) => { const k = v[2]; if (k === 'tg') { const sh = v[3], X = v[4], Y = v[5], R = v[6], o = v[9] || {}; if (sh === 0) return ed(x, y, X, Y) < R; if (sh === 1) { const sx = x - X, sy = (y - Y) / D.YS; let da = Math.atan2(sy, sx) - o.a; da = Math.atan2(Math.sin(da), Math.cos(da)); return Math.hypot(sx, sy) < R && Math.abs(da) < o.w } const ux = Math.cos(o.a), uy = Math.sin(o.a) * D.YS, ul = Math.hypot(ux, uy), rx = x - X, ry = y - Y, al = (rx * ux + ry * uy) / ul, pe = Math.abs(rx * uy - ry * ux) / ul; return al > -10 && al < o.len && pe < o.w }
-        if (k === 'ring') { const d = ed(x, y, v[3], v[4]); return d > v[5] && d < v[5] + v[6] } if (k === 'roar') return true
-        if (k === 'br') { const sx = x - v[3], sy = (y - v[4]) / D.YS; if (Math.hypot(sx, sy) > v[5]) return false; let a = Math.atan2(sy, sx); const lo = Math.min(v[6], v[7]) - 0.3, hi = Math.max(v[6], v[7]) + 0.3; while (a < lo) a += Math.PI * 2; return a <= hi } return false }
-    const SPOTS = [[0, 330, '營地前'], [0, 0, '中央'], [0, -300, '崖邊前'], [-300, 110, '左柱旁'], [300, 110, '右柱旁'], [-500, -120, '左側'], [500, -120, '右側'], [-400, -330, '岩石後'], [400, -322, '龍骨後'], [-672, -30, '晶柱外側'], [0, 520, '營地最南']]
-    let sim = new WbSim({ gather: 2, intro: 1 }, rnd); const bots = [], MD = sim.C.hp12 / 12 * (20 + SPOTS.length) / 20 / 860 // 這段只測走動與死角：傷害跟著生命縮放（20 名輸出＋站著不動的假人都計入生命），戰鬥長度和原本一樣（約 860 秒）
-    for (let i = 0; i < 20; i++) { sim.join(i, { name: 'b' + i, cls: 'mage', lv: 50, cap: 4000, uid: 'u' + i }); bots.push({ s: i, sq: 0, x: 0, y: 300, dc: [0, 0, 0, 0, 0] }) }
-    SPOTS.forEach((q, j) => { const s = 20 + j; sim.join(s, { name: 'st' + j, cls: 'mage', lv: 50, uid: 'st' + j }); bots.push({ s, sq: 0, x: q[0], y: q[1], dc: [0, 0, 0, 0, 0], stat: j, hits: [], lastHit: 0, maxGap: 0 }) })
-    let wall = 0, evSeen = 0, overlap = 0, spinN = 0, brN = 0, brBad = 0; const DT = 1 / 8, pos = []
-    while (sim.st < D.ST.WIN && wall < 1000) {
-        wall += DT; const snap = sim.snapshot()
-        if (snap.b && sim.st === D.ST.FIGHT) { pos.push([snap.b[0], snap.b[1], snap.b[2]]); if (snap.b[3] !== D.ACT.indexOf('fly') && sim.mode === 'g' && !sim.jump) for (const o of D.OBS) { const d = ed(snap.b[0], snap.b[1], o[0], o[1]); if (d < o[2] + D.BR + 14 + 20) overlap = Math.max(overlap, o[2] + D.BR + 34 - d) } }
-        if (sim.brS && sim.t > sim.brS.t0 && sim.t < sim.brS.t0 + sim.brS.dur) { const g = sim.brS.a0 + (sim.brS.a1 - sim.brS.a0) * (sim.t - sim.brS.t0) / sim.brS.dur, want = dir8(Math.atan2(Math.sin(g) * D.YS, Math.cos(g))); brN++; if (snap.b[2] !== want) brBad++ }
-        for (const v of snap.ev) { if (v[0] <= evSeen) continue; evSeen = v[0]; if (v[2] === 'br' && v[13] === 1) spinN++; if (sim.st !== D.ST.FIGHT) continue; for (const b of bots) if (b.stat != null && inS(b.x, b.y, v)) b.hits.push(sim.t) }
-        for (const b of bots) { if (sim.st === D.ST.FIGHT && b.stat == null) { const B = snap.b, ang = b.s * 2.39996, r = b.s % 3 ? 220 : 420; b.x += (B[0] + Math.cos(ang) * r - b.x) * 0.05; b.y += (B[1] + Math.sin(ang) * r * 0.7 - b.y) * 0.05; b.dc[b.s % 4] += MD * DT } if (b.stat != null && sim.st === D.ST.FIGHT) b.dc[0] += MD * DT; sim.input(b.s, [++b.sq, b.x, b.y, 0, 1, 80, b.dc.map(Math.round), 0, 0, 1], wall) }
-        sim.step(DT, wall)
-    }
-    const T = sim.endAt || sim.t
-    const dirs = new Set(pos.map((q) => q[2])), xs = pos.map((q) => q[0]), ys = pos.map((q) => q[1])
-    console.log(`v2 走動：方向 ${[...dirs].sort().join(',')}　x ${Math.min(...xs)}～${Math.max(...xs)}　y ${Math.min(...ys)}～${Math.max(...ys)}　（${Math.round(T)} 秒）`)
-    ok(dirs.size === 8, '古龍八個方向都用到（會轉身追擊）', dirs.size); ok(Math.max(...xs) - Math.min(...xs) > 500 && Math.max(...ys) - Math.min(...ys) > 300, '古龍在戰場上移動（不是固定在上方）')
-    ok(overlap === 0, '古龍在地面時不會擠進障礙物（玩家不會被夾住）', Math.round(overlap))
-    ok(spinN >= 2, '第二階段起會用旋轉噴火（360 度）', spinN); ok(brN > 50 && brBad === 0, '噴火時古龍的朝向＝火焰的方向（快照裡的 8 方向）', [brN, brBad])
-    for (const b of bots) if (b.stat != null) { const h = [0, ...b.hits, T]; let g = 0; for (let i = 1; i < h.length; i++) g = Math.max(g, h[i] - h[i - 1]); const q = SPOTS[b.stat]; console.log(`  站著不動・${q[2]}：被打 ${b.hits.length} 次、最長 ${Math.round(g)} 秒沒事`); ok(b.hits.length >= T / 30 && g < 75, `站在${q[2]}不動不安全`, [b.hits.length, Math.round(g)]) }
+const sum = (a, f) => a.reduce((s, x) => s + f(x), 0)
+// 小場景：n 個人站在營地，開戰後回傳 { s, feed, tick }。feed(i, o)：第 i 位送一份封包（o：{ dead, dc, ep, pots, x, y, away, ck, ex }）
+function mini(n, cfg = {}) {
+    const s = new WbSim({ gather: 2, intro: 1, ...cfg }, rnd); let w = 0.1; const sq = []
+    for (let i = 0; i < n; i++) { s.wall = 0; s.join(i, { uid: 'u' + i, cls: i % 2 ? 'knight' : 'mage', lv: 50 }); sq.push(0) }
+    const st = Array.from({ length: n }, () => ({ dc: [0, 0, 0, 0, 0], dead: 0, ep: 1, x: 0, y: 300 }))
+    const feed = (i, o = {}) => { Object.assign(st[i], o); const q = st[i]; return s.input(i, [++sq[i], q.x, q.y, 0, (q.dead ? 4 : 0) | (q.away ? 16 : 0) | 1, q.dead ? 0 : 80, q.dc.slice(), 0, 0, q.ep, q.pots || 0, q.ck || [0, 0], q.ex || [0, q.dead ? 3 : 0, 0, [0, 0, 0]]], w) }
+    const tick = (sec = DT, who) => { for (let k = 0; k < Math.round(sec / DT); k++) { w += DT; for (let i = 0; i < n; i++) if (!who || who.includes(i)) feed(i); s.step(DT, w) } }
+    while (s.st < D.ST.FIGHT) tick()
+    return { s, feed, tick, st, get w() { return w } }
 }
-// ── 第三階段「滅世龍焰」（龍焰對抗）
+const quiet = (s) => { s.cd.rs = 1e9; s.gcdT = 1e9 } // 讓古龍先不出招、不開共鳴（只測單一規則）
+
+console.log('── 數值與速度（創辦人指定的測試基準）')
 {
-    console.log('龍焰對抗：')
-    ok(a.r.clash[0] >= 2 && a.r.clash[1] === 0, `${N} 人都跟著點：第三階段每次都擋下來（成功 ${a.r.clash[0]} 次）`, a.r.clash)
-    const st = a.cls.filter((v) => v[2] === 'cl'), en = a.cls.filter((v) => v[2] === 'clr')
-    ok(st.length >= 2 && st.every((v) => a.r.phT[3] > 0 && v[1] >= a.r.phT[3]), '只在第三階段施放', st.map((v) => Math.round(v[1])))
-    ok(st.every((v) => v[6] === Math.ceil(a.sim.C.clash.per * a.sim.C.clash.dur * v[7]) && v[7] >= 1 && v[7] <= N), '門檻＝每人份量 × 開始時站著的人數', st.map((v) => [v[6], v[7]]))
-    ok(en.every((v) => v[4] === 1 && v[5] === Math.round(a.sim.mx * a.sim.C.clash.hit) && v[6] === a.sim.C.clash.vu), '成功：扣古龍最大生命的固定比例＋虛弱', en.map((v) => [v[5], v[6]]))
-    ok(a.r.rows.some((r) => r.cl > 0), '結算列有每個人的抵抗次數（算進機制貢獻）')
-    // 沒有人點：每次都失敗，傷害＝上限；點了一些：傷害介於上下限之間
-    const z = run(20, DPS, true, false, [], 0), zf = z.cls.filter((v) => v[2] === 'clr')
-    ok(z.r.clash[0] === 0 && z.r.clash[1] >= 2 && zf.every((v) => v[4] === 0 && v[5] === z.sim.C.clash.failMax), '沒有人抵抗：每次都失敗、全員吃最高傷害', [z.r.clash, zf.map((v) => v[5])])
-    const h = run(20, DPS, true, false, [], 1.1), hf = h.cls.filter((v) => v[2] === 'clr' && v[4] === 0)
-    ok(hf.length >= 1 && hf.every((v) => v[5] < h.sim.C.clash.failMax && v[5] > h.sim.C.clash.failMin), '抵抗到一半：失敗的傷害隨進度減輕', hf.map((v) => [v[5], v[8], v[9]]))
-    // 一個人用巨集（每秒 200 下）、其他人都不點：被上限擋住，救不了全場，而且留下紀錄
-    const m = run(20, DPS, true, true, [], 0), mf = m.cls.filter((v) => v[2] === 'clr'), K = m.sim.C.clash, capMax = K.burst + K.rate * (K.dur + K.grace) + 1
-    ok(m.r.clash[0] === 0 && mf.every((v) => v[8] <= capMax), '巨集一個人點再快也只採計到每秒上限（撐不起 20 人的門檻）', mf.map((v) => [v[8], v[9]]))
-    ok(m.r.flags.some((f) => f.kind === 'clash_fast' && f.slot === 0) && m.r.flags.filter((f) => f.kind === 'clash_fast').length === 1, '快得不像人的點擊留下紀錄（只有那一位）', m.r.flags.filter((f) => f.kind === 'clash_fast'))
-    // 人數縮放：1 人、5 人、50 人，每個人都照同樣的速度點，結果一樣
-    for (const n of [1, 5, 50]) { const q = run(n, DPS, true, false, [], 2.6, { hp12: 2000000 }); ok(q.r.clash[0] >= 1 && q.r.clash[1] === 0, `${n} 人：每人照同樣的速度點都擋得下來（門檻跟著人數）`, [q.r.clash, q.cls.filter((v) => v[2] === 'cl').map((v) => [v[6], v[7]])[0]]) }
-    // 直接驗證採計規則
-    const s = new WbSim({ gather: 2, intro: 1 }, rnd), DT = 1 / 8; let w = 0.1
-    for (let i = 0; i < 4; i++) { s.wall = 0; s.join(i, { uid: 'u' + i }) }
-    const feed = (ck) => { for (let i = 0; i < 4; i++) s.input(i, [w * 1000 | 0, 0, 300, 0, i === 3 ? 5 : 1, 80, [0, 0, 0, 0, 0], 0, 0, 1, 0, ...(i === 2 ? [] : [ck ? ck(i) : [0, 0]])], w) } // 2 號是舊版頁面（不送這一格），3 號倒地
-    while (s.st < D.ST.FIGHT) { w += DT; feed(); s.step(DT, w) }
-    for (let k = 0; k < 16; k++) { w += DT; feed(); s.step(DT, w) }
-    s.ph = 3; s.cd.clash = 0; s.gcdT = 0; s.b.busy = 0; s.mode = 'g'
-    w += DT; feed(); s.step(DT, w)
-    ok(s.mode === 'k' && s.cl && s.cl.n === 2 && s.cl.need === Math.ceil(s.C.clash.per * s.C.clash.dur * 2), '舊版頁面與倒地的人不計入門檻', s.cl && [s.cl.n, s.cl.need])
-    let n0 = 0; for (let k = 0; k < 8; k++) { w += DT; n0 += 3; feed((i) => [s.cl.id, i === 0 ? n0 : 0]); s.step(DT, w) }
-    ok(s.cl.ph === 0 && s.cl.prog === 0, '蓄力期間的點擊不採計', s.cl.prog)
-    while (s.cl && s.cl.ph === 0) { w += DT; feed(); s.step(DT, w) }
-    const id = s.cl.id; w += DT; feed((i) => [id + 1, 50]); s.step(DT, w); ok(s.cl.prog === 0, '編號不對（別一次對抗）的點擊不採計', s.cl.prog)
-    w += DT; feed((i) => (i === 3 ? [id, 30] : [0, 0])); s.step(DT, w); ok(s.cl.prog === 0, '倒地的人不能抵抗', s.cl.prog)
-    w += DT; feed((i) => (i === 0 ? [id, 9999] : [0, 0])); s.step(DT, w); const p0 = s.cl.prog; ok(p0 > 0 && p0 <= s.C.clash.burst, '一次送來一大筆：只採計緩衝的量', p0)
-    w += DT; feed((i) => (i === 0 ? [id, 9999] : [0, 0])); s.step(DT, w); ok(s.cl.prog === p0, '重送同一個累計值：不會多算', s.cl.prog)
-    { const snap = s.snapshot(); ok(snap.cl && snap.cl[0] === id && snap.cl[1] === 1 && snap.cl[3] === p0 && snap.cp[0] === 0 && snap.cp[1] === p0, '快照帶進度與每個人被採計的次數', [snap.cl, snap.cp]) }
-    let c1 = 0; const need = s.cl.need; while (s.cl) { w += DT; c1 += 0.6; feed((i) => (i === 1 ? [id, Math.floor(c1)] : [0, 0])); s.step(DT, w) } // 1 號每秒 4.8 下（上限內）
-    const ev = s.ev.find((v) => v[2] === 'clr'); ok(ev && ev[4] === 1 && s.mode === 's' && s.vu === -1 && s.vuT > s.t, '進度到門檻：立刻反擊、古龍虛弱', ev && ev.slice(3))
-    const hp1 = s.hp; for (let k = 0; k < 8 * 9; k++) { w += DT; feed(); s.step(DT, w) } ok(s.mode === 'g' && !(s.vuT > s.t), '虛弱結束後恢復行動', s.mode)
-    const o = WbSim.load(JSON.parse(JSON.stringify({ ...s.dump(), C: { ...s.C, clash: undefined } })), w, rnd); ok(o.C.clash && o.C.clash.dur === s.C.clash.dur, '舊版服務的存檔點接回來也有對抗設定')
-    const off = new WbSim({ gather: 2, intro: 1, v2: { clash: { off: 1 } } }, rnd); off.wall = 0; off.join(0, { uid: 'x' }); off.st = D.ST.FIGHT; off.t = 100; off.ph = 3; off.cd.clash = 0; ok(off.clashStart([{ ck: true }]) === false && !off.cl, '資料庫可以直接關掉這一招（clash.off）')
+    const C = SIM_DEF
+    ok(C.hp12 === 20000000 && Math.round(C.hp12 / 12) === 1666667, '每人對應生命 167 萬（12 人 2,000 萬）', Math.round(C.hp12 / 12))
+    ok(C.ph2 === 0.75 && C.ph3 === 0.5, '第二階段 75%、第三階段 50%', [C.ph2, C.ph3])
+    ok(C.clash.cd === 65, '龍焰對抗週期 65 秒', C.clash.cd)
+    ok(C.spd === 200 && C.spd3 === 256 && C.turn === 6.4, '移動速度與轉身速度＝v2.1 的 200%（100→200、128→256、3.2→6.4）', [C.spd, C.spd3, C.turn])
+    ok(['breath', 'quake', 'roar', 'tail', 'wing', 'pounce', 'orb', 'spin'].every((k) => C.cdk[k] === { breath: 19, quake: 23, roar: 26, tail: 8, wing: 11, pounce: 11, orb: 9, spin: 27 }[k] / 2), '每一招的冷卻都是 v2.1 的一半（施招頻率 200%）', C.cdk)
+    ok(C.revSec === 30 && C.revHp === 0.5 && C.revInv === 3, '倒地 30 秒自動復活、生命 50%、保護 3 秒', [C.revSec, C.revHp, C.revInv])
+    ok(C.wave === 900 && C.limit === 3275, '固定的討伐時間上限不變（一次討伐 15 分鐘）', [C.wave, C.limit])
+    const s = new WbSim({ gather: 2, intro: 1 }, rnd); ok(s.hpFor(12) === 2e7 && s.hpFor(6) === 1e7 && s.hpFor(24) === 4e7, '生命依參戰人數等比例（不看戰力）', [s.hpFor(6), s.hpFor(12), s.hpFor(24)])
+    s.ph = 1; const d1 = s.dm('claw'); s.ph = 2; const d2 = s.dm('claw'); s.ph = 3; const d3 = s.dm('claw'); ok(d1 < d2 && d2 < d3, '同一招的傷害逐階段升高（第三階段最痛）', [d1, d2, d3])
 }
+
+console.log('── 改版前後（同一組機器人餵新舊兩版模擬）')
+let Old = null
+{
+    const tmp = new URL('./worldboss/.wb-sim-old.mjs', import.meta.url)
+    try { fs.writeFileSync(tmp, execSync('git show origin/codex:tools/worldboss/wb-sim.mjs', { cwd: new URL('.', import.meta.url), encoding: 'utf8', maxBuffer: 1 << 24 })); Old = (await import(tmp.href)).WbSim } catch (e) { console.log('  （讀不到改版前的模擬：略過比較）') } finally { try { fs.unlinkSync(tmp) } catch {} }
+}
+const A = run(WbSim, { n: 20, dps: 2900 })
+if (Old) {
+    const O = run(Old, { n: 20, dps: 2900, old: true, v2: { hp12: 20000000, ph2: 0.75, ph3: 0.5, phK: [1, 0.75, 1.15, 1.45], clash: { cd: 65 } } })
+    const rate = (x) => (Object.values(x.st.casts).reduce((a, b) => a + b, 0) - (x.st.casts.dive || 0)) / (x.st.gT / 60)
+    const brO = O.st.evs.filter((v) => v[2] === 'br' && v[13] === 1), brN = A.st.evs.filter((v) => v[2] === 'br' && v[13] === 1)
+    console.log(`  改版前 ${O.r.res} ${O.r.t} 秒、地面出招 ${rate(O).toFixed(1)}/分　｜　改版後 ${A.r.res} ${A.r.t} 秒、地面出招 ${rate(A).toFixed(1)}/分`)
+    ok(rate(A) >= rate(O) * 1.6, '地面出招頻率實際提高到 1.6 倍以上（預警時間不縮，所以不到整整兩倍）', [+rate(O).toFixed(1), +rate(A).toFixed(1)])
+    ok(brO.length && brN.length && Math.abs(brN[0][9] - brO[0][9] / 2) < 0.01, '旋轉噴火一圈的時間減半（轉速 200%）', [brO[0] && brO[0][9], brN[0] && brN[0][9]])
+    ok(brN.filter((v) => v[8] > 1.2).every((v) => v[8] >= 1.6), '旋轉噴火的蓄力預警沒有縮短（第一圈至少 1.6 秒）', [...new Set(brN.map((v) => v[8]))])
+    ok(A.st.turn / A.st.fightT > O.st.turn / O.st.fightT * 1.4 && A.st.dist / A.st.fightT > O.st.dist / O.st.fightT * 1.3, '古龍實際的轉身與移動量明顯變多', [+(O.st.turn / O.st.fightT).toFixed(2), +(A.st.turn / A.st.fightT).toFixed(2), Math.round(O.st.dist / O.st.fightT), Math.round(A.st.dist / A.st.fightT)])
+    ok(O.r.res === 'win' && A.r.res === 'win' && A.r.t > O.r.t * 1.2, '同樣的火力，改版後要打更久（弱點與保護讓輸出時間變少）', [O.r.t, A.r.t])
+    ok(sum(A.r.rows, (r) => r.downs) > sum(O.r.rows, (r) => r.downs) * 3, '同樣的閃避率，改版後倒地次數大幅增加（壓力實際提高）', [sum(O.r.rows, (r) => r.downs), sum(A.r.rows, (r) => r.downs)])
+}
+
+console.log('── 一般隊伍（20 人、每人每秒 2900、閃避率 0.8、做機制）')
+{
+    const r = A.r, T = r.tel
+    console.log(`  ${r.res} ${r.t} 秒　階段 ${r.phT}　斷 ${r.brk}　機制 ${JSON.stringify(T.mech)}　倒地 ${T.dth.n}　保護 ${T.seal} 秒`)
+    ok(r.res === 'win' && r.wave === 1 && r.t > 400 && r.t < 900, '正確走位、做機制：第一次討伐（15 分鐘內）打得完，而且不是秒殺', [r.t, r.wave])
+    ok(T.mech.rs[0] >= 1 && T.mech.bz[0] >= 1 && T.mech.cl[0] >= 1, '三個階段的機制各至少破解一次才打得完', T.mech)
+    ok(r.rows.every((x) => x.tier >= 0 && x.tier <= 3) && r.rows.some((x) => x.tier === 3), '每個人都有等級')
+    ok(r.brk.length >= 1 && r.brk.length <= 3 && r.brk.every((i) => i >= 1 && i <= 3), '部位斷裂還在（龍角／龍尾／胸甲；原本的部位寶箱照發）', r.brk)
+    ok(Math.abs(sum(r.rows, (x) => x.dmg) + Math.round(r.mx * A.sim.C.clash.hit) * r.clash[0] - r.mx) < r.mx * 0.02, '所有人的有效傷害＋龍焰反噬＝古龍的生命（沒有重複計算）', [Math.round(sum(r.rows, (x) => x.dmg)), r.mx])
+    ok(T.v === 3 && T.ph.length === 3 && T.zd.length === 5 && T.open.length === 5 && T.dth.n === sum(r.rows, (x) => x.downs) && T.cls && Object.keys(T.cls).length === 4 && T.dps.length === 4 && T.erMax.length === 7, '營運紀錄：階段時間、各部位有效／免疫傷害、保護時間、機制成敗、死因、侵蝕層數、各職業', Object.keys(T))
+    ok(r.rows.every((x) => x.pots === undefined), '結算不帶任何藥水（資料庫不會扣藥水）')
+    let overlap = 0; const s2 = run(WbSim, { n: 20, dps: 2900, max: 700, onTick: (sim) => { if (sim.st === D.ST.FIGHT && (sim.mode === 'g' || sim.mode === 's' || sim.mode === 'c') && !sim.jump && sim.b.act !== D.ACT.indexOf('fly')) for (const o of D.OBS) { const d = ed(sim.b.x, sim.b.y, o[0], o[1]); if (d < o[2] + D.BR + 34) overlap = Math.max(overlap, o[2] + D.BR + 34 - d) } } })
+    ok(overlap < 1 && s2, '古龍在地面時不會擠進障礙物（玩家不會被夾住）', Math.round(overlap))
+}
+
+console.log('── 驗收 ①：高戰力不能靠火力跳過機制')
+{
+    const x = run(WbSim, { n: 20, dps: 8700, rs: false, bz: false, tap: 0, skill: 0.9 }), T = x.r.tel
+    console.log(`  火力 3 倍、不做機制：${x.r.res} ${x.r.t} 秒　階段 ${x.r.phT}　門檻擋下 ${Math.round(T.gate / 1e4)} 萬　機制 ${JSON.stringify(T.mech)}`)
+    ok(x.r.res === 'fail', '火力 3 倍但完全不做機制：打不倒', x.r.res)
+    ok(T.gate > x.r.mx && x.r.ph <= 2 && x.r.hp > x.r.mx * A.sim.C.ph3, '生命被護鱗門檻擋住：沒破解機制就進不了下一個階段', [x.r.ph, +(x.r.hp / x.r.mx).toFixed(3)])
+    const y = run(WbSim, { n: 20, dps: 8700, skill: 0.9 })
+    ok(y.r.res === 'win' && y.r.tel.mech.rs[0] >= 1 && y.r.tel.mech.bz[0] >= 1 && y.r.tel.mech.cl[0] >= 1, '同樣的火力做了機制就打得倒——而且每個階段的機制都至少做過一次', [y.r.t, y.r.tel.mech])
+}
+
+console.log('── 驗收 ②：不能站樁')
+{
+    const x = run(WbSim, { n: 20, dps: 2900, still: 20, max: 1500 }), T = x.sim.result().tel
+    console.log(`  20 人站著不動：${x.sim.res || '還在打'}　討伐 ${x.sim.wave}　全滅 ${x.sim.wipes}　死因 ${JSON.stringify(T.dth)}`)
+    ok(x.sim.wipes >= 3 && x.sim.res !== 'win' && x.sim.ph === 1, '站著不動的隊伍不斷全滅，連第一階段都過不了', [x.sim.wipes, x.sim.ph])
+    const h = run(WbSim, { n: 20, dps: 2900, still: 6 }), st = h.r.rows.filter((r) => r.slot >= 14), mv = h.r.rows.filter((r) => r.slot < 14)
+    ok(sum(st, (r) => r.downs) / 6 > sum(mv, (r) => r.downs) / 14 * 2.5, '混在隊伍裡站樁的人，倒地次數是其他人的好幾倍', [+(sum(st, (r) => r.downs) / 6).toFixed(1), +(sum(mv, (r) => r.downs) / 14).toFixed(1)])
+    ok(sum(st, (r) => r.dth[1]) > 0, '站樁的人有被血月侵蝕疊滿而倒地的', sum(st, (r) => r.dth[1]))
+}
+
+console.log('── 驗收 ④：單一弱點，範圍技不重複計算')
+{
+    const x = run(WbSim, { n: 20, dps: 2900, aoe: true }), T = x.r.tel
+    console.log(`  範圍技同時報三處：${x.r.res} ${x.r.t} 秒　有效 ${Math.round(sum(T.zd, (v) => v) / 1e4)} 萬　免疫 ${Math.round(sum(T.imm, (v) => v) / 1e4)} 萬`)
+    ok(x.r.t > A.r.t * 0.8, '同一份傷害同時報在頭、身、尾：擊殺時間沒有變成三分之一', [x.r.t, A.r.t])
+    ok(sum(T.imm, (v) => v) > sum(T.zd, (v) => v) * 1.5, '另外兩處的傷害都被判定為免疫', [Math.round(sum(T.imm, (v) => v)), Math.round(sum(T.zd, (v) => v))])
+    const m = mini(3), s = m.s; quiet(s)
+    s.wk = 0; s.wkSh = 0; s.wkT = 1e9; const h0 = s.hp
+    s.hit(s.pl.get(0), 1, 5000); s.hit(s.pl.get(0), 2, 5000); ok(s.hp === h0 && s.pl.get(0).imm === 10000, '弱點在龍身時，打龍首、龍尾：古龍不扣血、記成免疫', [h0 - s.hp, s.pl.get(0).imm])
+    s.hit(s.pl.get(0), 0, 5000); ok(h0 - s.hp === 5000, '打在弱點上：照實扣血', h0 - s.hp)
+    s.hit(s.pl.get(0), 3, 5000); ok(h0 - s.hp === 5000, '舊版頁面的第四個部位不再計算', h0 - s.hp)
+    s.wk = 1; m.tick(1); quiet(s); const h1 = s.hp; m.st[1].dc = [3000, 3000, 3000, 0, 0]; m.tick(0.25); ok(Math.round(h1 - s.hp) === 3000, '一份封包同時報三處各 3000：只算弱點那一份', Math.round(h1 - s.hp))
+    s.wkT = 0; s.setWk(2); ok(s.wkNow() === -1 && s.snapshot().wk[1] === 2 && s.snapshot().wk[2] > 0, '弱點轉移的瞬間全身沒有弱點（快照帶新的位置與剩餘秒數）', s.snapshot().wk)
+    const h2 = s.hp; s.hit(s.pl.get(0), 2, 5000); ok(s.hp === h2, '轉移中打不到'); m.tick(1.2); quiet(s); ok(s.wkNow() === 2, '轉移完成後新的弱點打得到', s.wkNow())
+    s.mode = 'a'; ok(s.wkNow() === -1, '升空＝全身保護'); s.mode = 'k'; ok(s.wkNow() === -1, '龍焰對抗中＝全身保護'); s.mode = 'c'; ok(s.wkNow() === 1, '墜地＝龍首弱點'); s.mode = 'g'
+    s.rs = { id: 1, t1: s.t + 9, need: 1, p: [[0, 0]] }; ok(s.wkNow() === -1, '月石共鳴進行中＝全身保護'); s.rs = null
+    s.heartT = s.t + 5; ok(s.wkNow() === 4, '心臟顯露＝只有心臟打得到'); s.heartT = 0
+    m.feed(2, { ex: [0, 0, 0, [700, 800, 900]] }); m.feed(2, { ex: [0, 0, 0, [700, 800, 900]] }); ok(s.pl.get(2).imm === 2400 && s.tel.imm[1] >= 800, '用戶端回報「打在免疫處」的累計：只做紀錄、重送不會多算', [s.pl.get(2).imm, s.tel.imm])
+    const f = run(WbSim, { n: 20, dps: 2900, follow: Infinity, blind: true, max: 1000 }); ok(f.sim.res !== 'win' && f.sim.tel.imm.reduce((a, b) => a + b, 0) > f.sim.tel.zd.reduce((a, b) => a + b, 0), '不跟著弱點換位置（各打各的）：大半傷害打在免疫處，一次討伐打不完', [f.sim.res || '還在打', f.sim.wave])
+}
+
+console.log('── 藥水霜化（伺服器）與驗收 ⑤')
+{
+    const x = run(WbSim, { n: 6, dps: 2900, pots: true, max: 200 }), r = x.sim.result()
+    ok(r.rows.every((q) => q.pots === undefined), '用戶端回報喝了藥水：伺服器不採計，結算不帶藥水（資料庫扣不到任何一瓶）')
+    ok(r.flags.filter((q) => q.kind === 'pot_frost').length === 6 && r.tel.frost === 6, '回報喝藥水的人各留一筆異常紀錄（只記一次）', r.flags.filter((q) => q.kind === 'pot_frost').length)
+    ok(x.sim.snapshot().fr === 1, '快照帶藥水霜化的旗標')
+    const off = new WbSim({ gather: 2, intro: 1, v2: { frost: 0 } }, rnd); ok(off.C.frost === 0, '藥水霜化可以從資料庫設定關掉（frost: 0；預設開）')
+}
+
+console.log('── 倒地與復活、驗收 ⑤ ⑥')
+{
+    const m = mini(4), s = m.s; quiet(s)
+    m.tick(3); m.feed(0, { dead: 1, ex: [5, 1, 0, [0, 0, 0]] }); ok(s.pl.get(0).dead && s.tel.dth[1] === 1 && s.tel.erD[5] === 1, '用戶端回報倒地（原因：血月侵蝕）：伺服器記錄倒地與死因', s.tel.dth)
+    const t0 = s.t; m.st[0].dead = 0; m.st[0].ex = null; m.tick(5); ok(s.pl.get(0).dead, '用戶端自己說站起來了：不算，伺服器仍然判定倒地')
+    m.st[0].ep = 2; m.tick(3); ok(s.pl.get(0).dead, '重新整理頁面（新的載入代號）：仍然倒地')
+    const h0 = s.hp; s.wk = 0; s.wkT = 1e9; s.wkSh = 0; m.feed(0, { dc: [99999, 0, 0, 0, 0] }); m.feed(0, { dc: [199999, 0, 0, 0, 0] }); ok(s.hp === h0, '倒地期間送來的傷害不採計', h0 - s.hp)
+    m.tick(1, [1, 2, 3]); m.tick(3); ok(s.pl.get(0).dead, '斷線再連回來：仍然倒地')
+    ok(s.snapshot().pl[3] & 32 && s.snapshot().rv === 30, '快照告訴本人「伺服器判定你倒地」與復活秒數', [s.snapshot().pl[3], s.snapshot().rv])
+    m.tick(30 - (s.t - t0) - 0.5); ok(s.pl.get(0).dead, '29.5 秒：還沒復活'); m.tick(1)
+    const ev = s.ev.find((v) => v[2] === 'rev' && v[3] === 0)
+    ok(!s.pl.get(0).dead && ev && ev[4] === -3 && ev[7] === 0.5 && ev[8] === 3, '30 秒：伺服器自動復活（生命 50%、保護 3 秒、回到復活點）', ev && ev.slice(3))
+    ok(s.pl.get(0).downs === 1 && s.pl.get(0).deadT > 29 && s.pl.get(0).deadT < 31, '倒地次數與等待時間有記錄', [s.pl.get(0).downs, +s.pl.get(0).deadT.toFixed(1)])
+    m.st[0].dead = 1; m.tick(0.5); ok(!s.pl.get(0).dead, '剛復活時殘留的倒地封包不會馬上又算一次'); m.st[0].dead = 0; m.tick(3)
+    s.ph = 3; s.pl.get(1).dead = true; s.pl.get(1).dnAt = s.t - 31; m.tick(0.25); const e3 = s.ev.filter((v) => v[2] === 'rev' && v[3] === 1).pop()
+    ok(e3 && Math.hypot(e3[5], e3[6] / D.YS) < D.R3 - 40, '第三階段（戰場縮小）：復活點在場內', e3 && [e3[5], e3[6]]); s.ph = 1
+    // 全滅
+    m.tick(3); for (let i = 0; i < 4; i++) m.st[i].dead = 1
+    m.tick(0.6); ok(s.wipes === 0 && s.mode !== 'w', '全員倒地 0.6 秒：還沒判定'); m.tick(1.2)
+    ok(s.wipes === 1 && s.mode === 'w' && s.ev.some((v) => v[2] === 'wipe'), '全員同時倒地：立刻判定這一次討伐失敗（古龍退回崖邊）', [s.wipes, s.mode])
+    ok([0, 1, 2, 3].every((i) => !s.pl.get(i).dead), '討伐之間所有人站起來')
+    const m2 = mini(4), s2 = m2.s; quiet(s2); m2.tick(3); for (let i = 0; i < 3; i++) m2.st[i].dead = 1
+    m2.tick(4); ok(s2.wipes === 0, '還有一個人站著：不算全滅')
+    m2.st[3].away = 1; m2.tick(2); ok(s2.wipes === 1, '剩下的那一位切到背景（暫離）：不算站著 → 全滅', s2.wipes)
+    const m3 = mini(4), s3 = m3.s; quiet(s3); m3.tick(3); for (let i = 0; i < 3; i++) m3.st[i].dead = 1
+    m3.tick(6, [0, 1, 2]); ok(s3.wipes === 0, '站著的那一位斷線不到 20 秒（轉接站閃斷）：先不判定全滅'); m3.tick(16, [0, 1, 2]); ok(s3.wipes === 1, '斷線超過 20 秒：判定全滅', s3.wipes)
+    const m4 = mini(3), s4 = m4.s; m4.tick(3); m4.tick(30, []); ok(s4.wipes === 0, '所有人都斷線（沒有人倒地）：不算全滅')
+    const m5 = mini(2, { limit: 400, v2: { wave: 300, rest: 60 } }), s5 = m5.s; quiet(s5); m5.tick(100); m5.st[0].dead = m5.st[1].dead = 1; m5.tick(2.5)
+    ok(s5.res === 'fail' && s5.st === D.ST.FAIL, '剩下的時間不夠再打一次完整的討伐時全滅：整場直接失敗', [s5.res, Math.round(s5.t)])
+    const x = run(WbSim, { n: 20, dps: 2900, restarts: [-1, 120, 400] }); ok(x.r.res === 'win' && x.r.rows.length === 20 && Math.abs(x.r.t - A.r.t) < 200, '服務重啟三次後接回同一場：弱點、共鳴、倒地、紀錄都接得回來', [x.r.t, x.r.tel.mech])
+    const o = WbSim.load(JSON.parse(JSON.stringify({ ...s.dump(), C: { ...s.C, rs: undefined, wk: undefined } })), m.w, rnd); ok(o.C.rs && o.C.rs.dur === s.C.rs.dur && o.C.wk.hold === s.C.wk.hold, '舊版服務的存檔點接回來也有新設定')
+}
+
+console.log('── 月石共鳴與生命門檻')
+{
+    const m = mini(4), s = m.s; s.cd.rs = 0; s.gcdT = 1e9; s.b.busy = 0; m.tick(0.5)
+    ok(s.rs && s.rs.p.length === 3 && s.rs.need === 1 && s.wkNow() === -1, '4 人：3 根月石柱、每根 1 人；共鳴期間全身保護', s.rs && [s.rs.p.length, s.rs.need])
+    const pil = s.rs.p.map((q) => D.PIL[q[0]]), h0 = s.hp
+    s.hit(s.pl.get(0), 0, 9999); ok(s.hp === h0, '共鳴期間打不到古龍')
+    for (let i = 0; i < 3; i++) { m.st[i].x = pil[i][0]; m.st[i].y = pil[i][1] + D.RSY + 20 }
+    m.tick(2); ok(s.rs && s.rs.p.every((q) => q[1] > 0.3 && q[1] < 1), '站進圈裡開始累積', s.rs && s.rs.p.map((q) => +q[1].toFixed(2)))
+    ok(s.snapshot().rs && s.snapshot().rs[3].length === 3 && s.snapshot().rs[3][0][1] > 30, '快照帶每一根的進度', s.snapshot().rs)
+    m.tick(2.5); const ev = s.ev.find((v) => v[2] === 'rsr')
+    ok(!s.rs && ev && ev[4] === 1 && s.mode === 's' && s.wkNow() === 1 && s.vuT > s.t && s.W.rs === 1, '三根都充滿：護鱗碎裂、古龍虛弱、龍首成為弱點（×1.5）', ev && ev.slice(3))
+    const h1 = s.hp; s.hit(s.pl.get(0), 1, 1000); ok(Math.round(h1 - s.hp) === 1500, '虛弱中打龍首 ×1.5', h1 - s.hp)
+    ok(s.pl.get(0).rsS > 3 && s.pl.get(3).rsS === 0, '站圈的秒數記進每個人的機制貢獻', [+s.pl.get(0).rsS.toFixed(1), s.pl.get(3).rsS])
+    m.tick(s.C.rs.vu + 0.5); ok(s.mode === 'g' && !(s.vuT > s.t), '虛弱結束後恢復行動', s.mode)
+    const n = mini(4), q = n.s; q.cd.rs = 0; q.gcdT = 1e9; q.b.busy = 0; n.tick(0.5); const id = q.rs.id; n.tick(q.C.rs.dur + 0.5)
+    const e2 = q.ev.find((v) => v[2] === 'rsr' && v[3] === id); ok(e2 && e2[4] === 0 && e2[5] === q.C.rs.fail && q.rsBad === 1 && q.cd.rs <= q.C.rs.retry, '沒人站：共鳴失敗（血月衝擊），很快再來一次', e2 && e2.slice(3))
+    const big = mini(30), b = big.s; b.cd.rs = 0; b.gcdT = 1e9; b.b.busy = 0; big.tick(0.5); ok(b.rs && b.rs.need === 3 && b.rs.p.length === 3, '30 人：每根月石柱要 3 人（人數門檻跟著人數）', b.rs && [b.rs.need, b.rs.p.length])
+    // 門檻
+    const g = mini(4), t = g.s; quiet(t); t.wk = 0; t.wkT = 1e9; t.wkSh = 0
+    t.hit(t.pl.get(0), 0, t.mx); ok(Math.abs(t.hp / t.mx - (t.C.ph2 + t.C.gatePad)) < 1e-6 && t.tel.gate > 0, '第一階段還沒完成過月石共鳴：生命停在第二階段門檻前（多的傷害被護鱗擋下）', +(t.hp / t.mx).toFixed(4))
+    ok(t.snapshot().gt === 1 && t.ev.some((v) => v[2] === 'gate'), '快照與事件告訴用戶端「被門檻擋住」')
+    t.W.rs = 1; t.hit(t.pl.get(0), 0, t.mx * 0.02); g.tick(0.3); ok(t.ph === 2, '完成過共鳴：打得進第二階段', t.ph)
+    const off = mini(2, { v2: { gate: 0 } }); quiet(off.s); off.s.wk = 0; off.s.wkT = 1e9; off.s.hit(off.s.pl.get(0), 0, off.s.mx * 0.5); ok(off.s.hp < off.s.mx * 0.6, '生命門檻可以從資料庫設定關掉（gate: 0）')
+}
+
+console.log('── 第三階段：龍焰對抗、血月墜殺、旋轉噴火反轉')
+{
+    const r = A.r, cl = A.st.evs.filter((v) => v[2] === 'cl'), clr = A.st.evs.filter((v) => v[2] === 'clr')
+    ok(r.clash[0] >= 2 && cl.every((v) => v[1] >= r.phT[3]), '龍焰對抗只在第三階段、每次都擋下來', r.clash)
+    ok(cl.length >= 2 && cl.slice(1).every((v, i) => v[1] - cl[i][1] >= 64), '兩次龍焰對抗至少相隔 65 秒', cl.map((v) => Math.round(v[1])))
+    ok(clr.every((v) => v[4] === 1 && v[6] === A.sim.C.clash.vu), '成功：古龍虛弱（龍首弱點）')
+    const dm = A.st.evs.filter((v) => v[2] === 'tg' && v[9] && v[9].n === 'doom'), dv = A.st.evs.filter((v) => v[2] === 'tg' && v[9] && v[9].n === 'dive')
+    ok(dm.length >= 3 && dm.every((v) => v[9].le === 1 && v[7] >= 1.5 && v[1] >= r.phT[3]), '血月墜殺（即死）只在第三階段，預警至少 1.5 秒', dm.length)
+    ok(dv.length >= 2 && dv.every((v) => v[9].le === 1 && v[7] >= 2), '第二階段的俯衝是即死招式，預警 2 秒', dv.length)
+    const sp = A.st.evs.filter((v) => v[2] === 'br' && v[13] === 1), p3 = sp.filter((v) => v[1] >= r.phT[3]), rev = p3.filter((v) => v[8] < 1.2)
+    ok(rev.length >= 1 && rev.length >= Math.floor(p3.length / 2) - 1, '第三階段的旋轉噴火：第一圈之後反方向再轉一圈', [p3.length, rev.length])
+    ok(sp.every((v) => v[14] === 1) && A.st.evs.filter((v) => v[2] === 'br' && !v[13]).every((v) => v[14] === 1), '噴火帶血月侵蝕（一次事件＝一層：用戶端用事件編號去重）')
+    const nm = (n) => A.st.evs.filter((v) => v[2] === 'tg' && v[9] && v[9].n === n)
+    ok(nm('claw').every((v) => !v[9].er) && nm('wing').every((v) => !v[9].er) && nm('met').every((v) => !v[9].er) && nm('tail').every((v) => v[9].er === 1) && nm('pounce').every((v) => v[9].er === 1), '血月侵蝕只來自指定的重招（甩尾、撲擊、噴火、震地、血焰彈、審判、機制失敗）；爪擊、振翅、隕石、咆哮不加')
+    const z = run(WbSim, { n: 20, dps: 2900, tap: 0, max: 1500 }); ok(z.sim.res !== 'win' && z.sim.clBad >= 2 && z.sim.hp >= z.sim.mx * z.sim.C.heartAt, '沒有人抵抗龍焰：過不了第三階段的門檻', [z.sim.clBad, +(z.sim.hp / z.sim.mx).toFixed(3)])
+    const c = run(WbSim, { n: 20, dps: 2900, cheat: true }); const r0 = c.r.rows.find((q) => q.slot === 0), avg = sum(c.r.rows, (q) => q.dmg) / 20
+    ok(r0.dmg < avg * 8 && c.r.flags.filter((f) => f.kind === 'dmg_over').length === 1, '改封包灌傷害的人：最多是一般玩家的幾倍，而且留下紀錄', +(r0.dmg / avg).toFixed(1))
+    ok(c.r.flags.some((f) => f.kind === 'clash_fast' && f.slot === 0), '龍焰對抗用巨集連點：留下紀錄')
+}
+
+console.log('── 人數與弱隊')
+{
+    const a6 = run(WbSim, { n: 6, dps: 2900 }), a50 = run(WbSim, { n: 50, dps: 2900 }), w = run(WbSim, { n: 12, dps: 900 })
+    console.log(`  6 人 ${a6.r.res} ${a6.r.t} 秒（討伐 ${a6.r.wave}）｜ 50 人 ${a50.r.res} ${a50.r.t} 秒（討伐 ${a50.r.wave}）｜ 12 人每秒 900：${w.r.res} ${w.r.t} 秒 階段 ${w.r.ph}`)
+    ok(a6.r.res === 'win' && a50.r.res === 'win', '6 人與 50 人都打得倒（機制的人數門檻跟著人數）', [a6.r.t, a50.r.t])
+    ok(a50.r.rows.length === 50 && JSON.stringify(a50.sim.snapshot()).length < 6000, '50 人：快照大小合理', JSON.stringify(a50.sim.snapshot()).length)
+    ok(w.r.res === 'fail', '火力不足的隊伍：打不倒（不為弱隊降低難度）', [w.r.res, w.r.ph])
+    const t0 = Date.now(); const s = new WbSim({ gather: 2, intro: 1 }, rnd); let wl = 0; for (let i = 0; i < 50; i++) { s.wall = 0; s.join(i, { uid: 'u' + i }) }
+    for (let k = 0; k < 8 * 120; k++) { wl += DT; for (let i = 0; i < 50; i++) s.input(i, [k + 1, (i - 25) * 20, 200, 0, 1, 80, [k * 300, 0, 0, 0, 0], 0, 0, 1, 0, [0, 0], [0, 0, 0, [0, 0, 0]]], wl); s.step(DT, wl); s.snapshot() }
+    const ms = (Date.now() - t0) / (8 * 120); ok(ms < 5, '50 人時伺服器每一拍的計算時間遠小於 125 毫秒', +ms.toFixed(3) + ' ms')
+}
+if (V) console.log(JSON.stringify(A.r.tel, null, 1))
+console.log(fail ? `\n${fail} 項失敗` : '\n全部通過')
 process.exit(fail ? 1 : 0)

@@ -86,22 +86,29 @@ function botsBack(E) { E.bots = []; for (const p of E.sim.pl.values()) if (Strin
 function botsTick(E, dt, wall) {
     if (E.sim.botsTick) return E.sim.botsTick(E.bots, dt, wall) // 聖誕 BOSS：同伴的走位（敲鐘、解凍）由它自己的模擬決定
     const sim = E.sim, fight = sim.st === D.ST.FIGHT, dps = +sim.C.botDps || 290
+    E.humans = 0; for (const p of sim.pl.values()) if (!String(p.uid).startsWith('tb') && sim.alive(p)) E.humans++
+    E.bots.forEach((b, i) => { b.bi = i })
     for (const b of E.bots) {
         const p = sim.pl.get(b.slot); if (!p) continue
-        if (b.dead && !p.dead && (p.rvAt ?? -9) >= b.dnT) { b.dead = 0; if (sim.t - b.dnT > sim.C.campAfter) { b.x = D.CAMP[0] + (Math.random() - 0.5) * 200; b.y = D.CAMP[1] } }
+        if (b.dead && !p.dead && (p.rvAt ?? -9) >= b.dnT) { b.dead = 0; b.x = p.x; b.y = p.y } // 伺服器讓他復活了（倒地 30 秒後，或討伐之間）
         if (fight && !b.dead) {
-            let tgt = b.tgt
-            if (sim.mode === 'a' && b.slot % 2) { const z = D.BZ[(b.slot >> 1) % 4]; b.x += (z[0] + b.ox * 0.25 - b.x) * 0.2; b.y += (z[1] + b.oy * 0.25 - b.y) * 0.2 }
+            // v3：同伴跟著弱點打（反應慢 0.6～1.6 秒：切換時會有幾下打在免疫的地方）；全身保護時停手
+            const w = sim.wkNow(); if (w >= 0 && w !== b.tw) { if (b.twW !== w) { b.twW = w; b.twT = sim.t + 0.6 + Math.random() } else if (sim.t >= b.twT) b.tw = w }
+            let tgt = b.tw ?? 0
+            const L2 = sim.rs, ri = L2 ? b.bi % L2.p.length : -1
+            // 月石共鳴：每根柱子派「需要的人數」去站，但第一根故意少一位——留給真人（全部交給同伴就不是合作機制的演練了）；沒有真人在場時補滿
+            if (L2 && Math.floor(b.bi / L2.p.length) < L2.need - (ri === 0 && E.humans > 0 ? 1 : 0)) { const z = D.PIL[L2.p[ri][0]]; b.x += (z[0] + b.ox * 0.2 - b.x) * 0.25; b.y += (z[1] + 40 + b.oy * 0.15 - b.y) * 0.25 }
+            else if (sim.mode === 'a' && b.slot % 2) { const z = D.BZ[(b.slot >> 1) % 4]; b.x += (z[0] + b.ox * 0.25 - b.x) * 0.2; b.y += (z[1] + b.oy * 0.25 - b.y) * 0.2 }
             else { const B = sim.b, ang = b.slot * 2.39996, r = b.slot % 3 ? 230 : 430; b.x += (B.x + Math.cos(ang) * r + b.ox * 0.3 - b.x) * 0.04 + (Math.random() - 0.5) * 14; b.y += (B.y + Math.sin(ang) * r * D.YS + b.oy * 0.3 - b.y) * 0.04 + (Math.random() - 0.5) * 6 } // 圍著會移動的古龍（近戰貼近、遠程拉開）
             if (sim.heartT > sim.t) tgt = 4
-            b.dc[tgt] += dps * (0.6 + Math.random() * 0.8) * dt
+            if (w >= 0) b.dc[tgt] += dps * (0.6 + Math.random() * 0.8) * dt
             if (Math.random() < 0.3 * dt) b.k++
-            if (sim.mode !== 'k' && Math.random() < 0.005 * dt * (sim.ph + 1)) { b.dead = 1; b.dnT = sim.t }
+            if (sim.mode !== 'k' && sim.mode !== 'w' && Math.random() < 0.0012 * dt * (sim.ph + 1)) { b.dead = 1; b.dnT = sim.t }
         }
         // 龍焰對抗：同伴各自完成自己那一份的 bot（預設 99%，每位快慢差一成）——勝負落在真人有沒有跟著點
         const L = sim.cl; let ck = [0, 0]
         if (L && L.ph === 1 && !b.dead) { if (b.clId !== L.id) { b.clId = L.id; b.clN = 0; b.clK = 0.9 + Math.random() * 0.2 } b.clN += sim.C.clash.per * sim.C.clash.bot * b.clK * dt; ck = [L.id, Math.floor(b.clN)] }
-        sim.input(b.slot, [++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 | (sim.t - b.dnT > sim.C.campAfter + 3 ? 32 : 0) : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1, 0, ck], wall)
+        sim.input(b.slot, [++b.sq, Math.round(b.x), Math.round(b.y), 0, (b.dead ? 4 : 0) | 1, b.dead ? 0 : 80, b.dc.map(Math.round), b.k, 0, 1, 0, ck, [0, b.dead ? 3 : 0, 0]], wall)
     }
 }
 function openEvent(id, secret, simCfg) {
@@ -120,7 +127,7 @@ function publish(E) {
     if (net.pub(E.outT, pkt)) { ST.tx++; ST.txB += pkt.length }
     return true
 }
-const summary = (r) => ({ res: r.res, t: r.t, n: r.n, titles: r.titles, brk: r.brk, ...(r.clash ? { clash: r.clash } : {}), rows: r.rows.map((x) => [x.slot, x.tier, Math.round(x.sc * 100), x.dmg, x.res, Math.round(x.bz)].concat(r.boss ? [x.bell | 0] : [])), ...(r.boss ? { boss: r.boss, storm: r.storm } : {}) })
+const summary = (r) => ({ res: r.res, t: r.t, n: r.n, titles: r.titles, brk: r.brk, ...(r.clash ? { clash: r.clash } : {}), ...(r.tel ? { v3: 1, wipes: r.wipes, rsn: r.rsn, crash: r.crash } : {}), rows: r.rows.map((x) => [x.slot, x.tier, Math.round(x.sc * 100), x.dmg, r.boss ? x.res : x.downs, Math.round(x.bz + (x.rs || 0))].concat(r.boss ? [x.bell | 0] : [])), ...(r.boss ? { boss: r.boss, storm: r.storm } : {}) })
 
 async function roster(E) {
     E.wantRoster = false; E.rosterAt = Date.now()

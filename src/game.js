@@ -4287,6 +4287,7 @@ let WBF = 0, COLD = 0
 // 寒冷（第四章）的狀態傷害：最大生命的百分比。走 hurtPlayer 的 'dot'（保命、倒地、統計都一樣），但不看防禦、不觸發也不消耗一次性的格擋（護盾、聖盾、心眼）
 function coldHurt(pct) { if (!G || !G.p || G.p.dead || G.demo) return; COLD = 1; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), 'dot') } finally { COLD = 0 } }
 function wbHurt(pct, kind = 'slam', hard = false) { if (!G || !G.p) return; if (hard) { if (G.p.dead || G.demo) return; G.p.god = 0; COLD = 2; BHIT = 2; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), 'dot') } finally { COLD = 0; BHIT = 0 } return } WBF = 0.7; try { hurtPlayer(Math.max(1, G.p.maxHp * pct / 100), kind) } finally { WBF = 0 } } // hard：龍焰對抗失敗的灼燒——固定比例，無敵、翻滾、格擋、減傷都擋不住（保命技能照常）
+function wbKill(txt) { if (!G || !G.p || G.p.dead || G.demo || G.endT > 0) return false; const p = G.p; p.hp = 0; p.dead = 0.0001; p.god = 0; p.inv = 0; addNum(p.x, p.y - 60, txt || '倒地', '#ff3a2a', true); sfx('death-man', 0.9, 0); return true }
 function hurtPlayer(dmg, kind = '') {
     const p = G.p
     if (p.god > 0 || (p.dashT > 0 && BHIT !== 2) || p.dead || G.endT > 0) return // BHIT 2：少數翻滾擋不住的王招（琥珀色預警）
@@ -4871,7 +4872,7 @@ const mpHx = () => (G && G.raid ? MP_HEAL : 1)
 function mpHealOn(p) {
     if (p._hx) return; let hp = p.hp
     Object.defineProperty(p, '_hx', { value: 1, enumerable: false })
-    Object.defineProperty(p, 'hp', { enumerable: true, configurable: true, get: () => hp, set(v) { if (v > hp && hp > 0 && !HXB && !p.dead && G && G.raid && G.p === p) v = hp + (v - hp) * MP_HEAL; hp = v } })
+    Object.defineProperty(p, 'hp', { enumerable: true, configurable: true, get: () => hp, set(v) { if (v > hp && hp > 0 && !p.dead && G && G.raid && G.p === p) { if (!HXB) v = hp + (v - hp) * MP_HEAL * (G.wbEr > 0 ? Math.max(0.2, 1 - 0.1 * G.wbEr) : 1); G.healSum = (G.healSum || 0) + Math.min(v, p.maxHp || v) - hp } hp = v } }) // G.wbEr：血月侵蝕的層數（世界 BOSS 血月古龍；每層治療量再少 10%）。G.healSum：這一場實際回復的生命（只做紀錄）
 }
 function advHeal(v, show) { const p = G.p; if (p.dead || !(v > 0)) return 0; v *= mpHx(); const h = Math.min(v, p.maxHp - p.hp); HXB++; p.hp += h; HXB--; if (show && h >= 1) addNum(p.x, p.y - 60, '+' + Math.round(h), '#6aff8a', h >= 8); return h }
 const bleed = (e, d, t) => { e.bleed = Math.max(e.bleed || 0, t); e.bleedD = Math.max(e.bleedD || 0, d) }
@@ -16224,7 +16225,7 @@ function heroPreview() {
 // 伺服器在結算時從背包扣除（最多扣到背包實際有的數量）；死亡、撤退、通關都一樣，沒喝的全部留著。
 function potInit() {
     G.pot = null; PH.key = ''
-    if (!G.gearOn || G.ghost || G.demo) { potHud(); return }
+    if (!G.gearOn || G.ghost || G.demo || G.wbFrost) { potHud(); return } // 血月古龍：整場沒有藥水（伺服器也不採計、不扣）
     const have = {}, used = {}, got = {}; for (const k of POT.list) { have[k] = bagCount(k); used[k] = 0; got[k] = 0 }
     G.pot = { have, used, got, cd: 0, set: setOf().pot } // got：這場從精英身上撿到的（已加進 have）
     potHud()
@@ -16263,10 +16264,11 @@ function potHud() {
     const el = $('#potbox'), P = G && G.pot; if (!el) return
     if (!el.onclick) el.onclick = () => { if (potBanOn()) potBanFb(true) }
     if (!P && potBanOn()) { // 團本 1.20：藥水列一直顯示「禁用」（不顯示數量——帶不進來、也不會消耗），點它或生命低於喝水門檻時有回饋
-        if (PH.key !== 'ban') { PH.key = 'ban'; el.innerHTML = POT.list.map((k) => `<span class="pc off"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span>`).join('') + '<span class="pbt">團本禁用藥水</span>'; el.classList.remove('hidden', 'cd', 'run'); el.classList.add('ban'); el.title = '團本中不能使用治癒藥水（不會消耗）' }
+        const fz = frostOn(), bk = fz ? 'banf' : 'ban'
+        if (PH.key !== bk) { PH.key = bk; el.innerHTML = POT.list.map((k) => `<span class="pc off"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span>`).join('') + `<span class="pbt">${fz ? '❄ 藥水霜化' : '團本禁用藥水'}</span>`; el.classList.remove('hidden', 'cd', 'run'); el.classList.add('ban'); el.classList.toggle('frost', fz); el.title = fz ? '藥水霜化：這一場討伐無法使用回復藥水（不會消耗，離開戰場就解除）' : '團本中不能使用治癒藥水（不會消耗）' }
         return
     }
-    if (el.classList.contains('ban')) { el.classList.remove('ban', 'nope'); el.title = '' } // 離開團本：立刻恢復一般的藥水列
+    if (el.classList.contains('ban')) { el.classList.remove('ban', 'nope', 'frost', 'freeze'); el.title = '' } // 離開團本：立刻恢復一般的藥水列
     if (!P) { if (PH.key !== 'off') { PH.key = 'off'; el.classList.add('hidden') } return }
     const key = POT.list.map((k) => P.have[k] - P.used[k]).join(',') + (P.cd > 0 ? 'c' : '') + POT.list.map((k) => P.set[k][0]).join('')
     if (key === PH.key) return
@@ -16277,13 +16279,16 @@ function potHud() {
 }
 // 團本禁用藥水（團本 1.20，規則不變：整場團本不能喝、也不會消耗）：讓玩家知道不是按鍵壞掉
 const PB = { fb: 0 }
-const potBanOn = () => !!(G && G.raid && !G.pot && !G.ghost && !G.demo)
+const frostOn = () => !!(G && G.wbFrost === 2)
+const potBanOn = () => !!(G && G.raid && !G.pot && !G.ghost && !G.demo && G.wbFrost !== 1)
+function potFrost() { if (!G || G.wbFrost === 2) return; G.wbFrost = 2; G.pot = null; PH.key = ''; potHud(); const el = $('#potbox'); if (el) { el.classList.remove('freeze'); void el.offsetWidth; el.classList.add('freeze') } } // 古龍施放藥水霜化術的那一刻（wb.js 呼叫）：藥水列結冰
 function potBanFb(tap) {
     const el = $('#potbox'), now = performance.now(); if (!el || !potBanOn() || now - PB.fb < (tap ? 700 : 6000)) return
     PB.fb = now; el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope')
-    if (G.p && !G.p.dead) addNum(G.p.x, G.p.y - 74, '團本禁用藥水', '#ff9a8a', true)
-    if (tap) banner('🚫 團本禁用藥水・不會消耗')
-    tone(196, 0.1, 'square', 0.045); tone(147, 0.16, 'square', 0.045, 0, 0.09)
+    const fz = frostOn()
+    if (G.p && !G.p.dead) addNum(G.p.x, G.p.y - 74, fz ? '藥水結冰了！' : '團本禁用藥水', fz ? '#9fe6ff' : '#ff9a8a', true)
+    if (tap) banner(fz ? '❄ 藥水霜化・整場無法使用回復藥水（不會消耗）' : '🚫 團本禁用藥水・不會消耗')
+    if (fz) { tone(1760, 0.07, 'triangle', 0.05); tone(2349, 0.09, 'triangle', 0.045, 0, 0.05); tone(1397, 0.16, 'triangle', 0.04, -300, 0.11) } else { tone(196, 0.1, 'square', 0.045); tone(147, 0.16, 'square', 0.045, 0, 0.09) }
 }
 function potBanTick() { // 生命掉到「自動喝水」的門檻、背包裡也有那種藥水：平常這時會喝——提醒現在不能喝（最多 6 秒一次）
     const p = G.p; if (p.dead || G.over || G.won || performance.now() - PB.fb < 6000 || !potBanOn()) return
@@ -16302,6 +16307,7 @@ function potSetHtml(c) {
     const P = G && G.pot && BATTLE_ST[state] ? G.pot : null
     return '<div class="potset"><div class="pt">🧪 自動喝水<small>生命低於門檻時自動喝（1 秒一瓶，先喝回復量高的）</small></div>'
         + (G && G.raid && !G.wb && BATTLE_ST[state] ? '<div class="potban">🚫 團本中禁用藥水：這一場不會喝、也不會消耗；離開團本就恢復</div>' : '')
+        + (G && G.wbFrost && BATTLE_ST[state] ? '<div class="potban">❄ 藥水霜化：血月古龍的討伐整場無法使用回復藥水，不會喝、也不會消耗；離開戰場就恢復</div>' : '')
         + POTK.map((k) => { const s = c.pot[k], I = ITEMS[k], n = P ? P.have[k] - P.used[k] : bagCount(k)
             return `<div class="prow${s[0] ? '' : ' off'}" data-pot="${k}"><label class="pon"><input type="checkbox"${s[0] ? ' checked' : ''} aria-label="啟用${I.name}"><i class="ico" style="${icoPos(I)}"></i><span>${I.name}<small>回復 ${POT.heal[k]}・持有 ${n}</small></span></label><span class="sv">${s[1]}%</span><input type="range" min="5" max="95" step="5" value="${s[1]}" style="--p:${s[1]}%" aria-label="${I.name}的生命門檻"></div>` }).join('')
         + '</div>'
@@ -23661,7 +23667,7 @@ async function wbClaimRpc(ev) { // 領獎：先把待上傳的進度送出；公
 if (window.OLWBoss) WBOSS = window.OLWBoss({
     $, clamp, rnd, fmtTime, nfOf, drawSpr, mateLite, sprOf, dyeSet: (c) => { DYEC = c | 0 }, dyeMine, heroG, want, need, loadSet, show, banner, tone, sfx, sfxLoad, playBgm, addNum, tgAdd, hurtPlayer, spawnEnemy, rollChoices, cardEl, cardApply, tgSee,
     nfBegin, wbJoin: wbJoinRpc, soulPick: raidSoulPick, soulMateRoster, soulMateTick, soulMateDraw, soulWhy: (w) => TF_WHY[w] || TF_WHY.net, // 世界 BOSS 帶魂魄（2026-12-24 Beta）
-    enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, lowFx: () => QL.lite, wbHurt, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
+    enterTown, chatLine, noFn, isTester, FONT, wbSet: () => DUNGEONS[0].set, lowFx: () => QL.lite, wbHurt, wbKill, potFrost, potHud, chestOpen: () => WBCH && WBCH.open(), chestSync: () => WBCH && WBCH.sync(), beta: BETA, CLASSES, ITEMS, RARITY, ctx, esc: fgEsc, wbGo, wbClaim: wbClaimRpc, calm: (ms) => OLA && OLA.calm && OLA.calm(ms), setZK, potUsed, get bgmNow() { return bgmNow }, get gstate() { return state },
     rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))),
     acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), net: () => NET.c, myCls: () => clsOf(save.cls), mySkin,
     get G() { return G }, get state() { return state }, get W() { return W }, get H() { return H }, get ZOOM() { return ZOOM }, get town() { return T }

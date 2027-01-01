@@ -17,27 +17,38 @@ export const SIM_DEF = {
     // 生命＝hp12 × 計入人數 ÷ 12（2026-12-22 創辦人：依實際參戰人數等比例）。hp12＝2026-12-20 21:00 公開測試服 12 名真人 899 秒討伐成功那一場的最大生命。
     //   計入人數：開戰時在場的人＋開戰後第一次打中古龍的人（中途加入不出手不算；加入時補上的生命按當下的生命比例，血條百分比不跳動）。
     //   離線、倒地、離場都不會讓生命變少；每一次新的討伐（古龍癒合後）才照當時在場的人重算。
-    hp12: 15000000, // 12 人基準。真人紀錄（12-20 21:00，12 人 899／900 秒壓線過關）是 18,590,320；創辦人 2026-12-22 決定調到 1,500 萬，同等火力約 12 分鐘打完
+    hp12: 20000000, // 12 人基準。真人紀錄（12-20 21:00，12 人 899／900 秒壓線過關）是 18,590,320；創辦人 2026-12-22 決定調到 1,500 萬，同等火力約 12 分鐘打完
     // 階段傷害倍率（[_, 第一, 第二, 第三階段]）：由低到高。合作機制的代價（血月審判）與戰場邊緣不跟著放大。
-    phK: [1, 0.6, 1, 1.3],
-    botDps: 2300, // 演練同伴（Beta 測試場）每位每秒的輸出：比真人紀錄的平均（約 1700）高一些，1 人＋35 位同伴大約 11～12 分鐘打完一次討伐（留餘裕，免得演練拖到第二輪）
+    phK: [1, 0.75, 1.15, 1.45],
+    botDps: 2900, // 演練同伴（Beta 測試場）每位每秒的輸出：比真人紀錄的平均（約 1700）高一些，1 人＋35 位同伴大約 11～12 分鐘打完一次討伐（留餘裕，免得演練拖到第二輪）
     perHp: 1200000, hpN: 20, hpExp: 0.5, minN: 10, // 生命＝perHp × hpN × (max(minN, 人數) ÷ hpN)^hpExp：以 20 人為基準（2026-12-20 創辦人；第一場 7 人 246 秒就打倒 283 萬生命、平均每人每秒約 1640，改成 120 萬：20 人 2400 萬，要打掉一次討伐的大半時間）；人少不會無限降低（至少按 10 人算），人多也不等比例加血——多找戰友真的會比較好打
-    partK: 0.06,                     // 每個部位的耐久＝總生命的 6%
-    ph2: 0.7, ph3: 0.4, heartAt: 0.15, heartDur: 20,
+    partK: 0.2,                      // v3：三個可以打斷的部位（龍角＝頭、龍尾、胸甲＝身）。同一時間只有一處弱點，所有傷害都落在某一區，耐久改成總生命的 20%（三處都斷≈每一區都認真打過）
+    ph2: 0.75, ph3: 0.5, heartAt: 0.15, heartDur: 20,
     vuK: 1.5, vuHead: 3, vuCrash: 12, airMelee: 0.25,
-    air: 60, airWing: 15, ground2: 25, // 升空最久 60 秒（每斷一翼 −15 秒）；墜地／審判後在地面待 25 秒
+    air: 60, airWing: 0, ground2: 14, // 升空最久 60 秒（每斷一翼 −15 秒）；墜地／審判後在地面待 25 秒
     bzSec: 6, bzWin: 20, bzPer: 12,  // 鎮龍弩：每座 ceil(人數/12) 人、充能 6 秒；第一座充滿後 20 秒內四座都要充滿
     crashWing: 0.25,                 // 墜地：雙翼各受到自身耐久 25% 的傷害
-    gcd: 1.5, gcd3: 0.8,             // 兩招之間的空檔（秒；第三階段 ×0.8）
+    gcd: 0.4, gcd3: 0.8,             // 兩招之間的空檔（秒；第三階段 ×0.8）
     // v2（2026-12-20 創辦人體驗回饋）：古龍在戰場中央自由走動、八方向轉身追擊；招式依「目標在哪、人群在哪」決定，貼身、背後、遠處都有招——沒有站著不動就安全的位置
-    spd: 100, spd3: 128, reach: 300, chase: 2.6, tgtMin: 6, tgtMax: 10, turn: 3.2, // 走路速度、爪擊距離、追多久就改用撲擊、換目標的間隔、轉身速度（弧度／秒）
-    cd0: { breath: 9, quake: 16, roar: 10, tail: 3, wing: 5, pounce: 7, orb: 6, spin: 12 },
-    cdk: { breath: 19, quake: 23, roar: 26, tail: 8, wing: 11, pounce: 11, orb: 9, spin: 27 },
+    spd: 200, spd3: 256, reach: 300, chase: 1.3, tgtMin: 4, tgtMax: 7, turn: 6.4, // 走路速度、爪擊距離、追多久就改用撲擊、換目標的間隔、轉身速度（弧度／秒）
+    cd0: { breath: 4.5, quake: 8, roar: 5, tail: 1.5, wing: 2.5, pounce: 3.5, orb: 3, spin: 6, doom: 8 },
+    cdk: { breath: 9.5, quake: 11.5, roar: 13, tail: 4, wing: 5.5, pounce: 5.5, orb: 4.5, spin: 13.5, doom: 14 },
+    // v3（2027-01 血月古龍全面重整，創辦人：速度與施招頻率比單純加傷害更有壓力）：走路、轉身、旋轉噴火的轉速、出招頻率都是 v2.1 的 200%（冷卻與空檔減半；預警時間不縮，縮的是招式之間的待機與收招）。
+    //   單一弱點：頭（1）、身（0）、尾（2）同一時間只開放一處（wk），打其他地方＝免疫、不計傷害；跟著招式切換（噴火後頭、甩尾與撲擊後尾、爪擊振翅震地後身），至少維持 hold 秒，切換時有 shift 秒全身無弱點。
+    //   血月護鱗（全身保護）：月石共鳴進行中、升空（拉下來以前）、龍焰對抗中、轉階段與討伐之間。破解機制 → 頭部弱點 ×vuK。
+    //   生命門檻（不能靠火力跳過機制）：第一階段至少完成一次月石共鳴才打得進第二階段的門檻；第二階段至少一次墜地；第三階段至少贏一次龍焰對抗才打得進心臟門檻（gate: 0 可以關）。
+    wk: { hold: 7, shift: 1, max: 15 }, gate: 1, gatePad: 0.01,
+    // 月石共鳴（第一階段的合作機制）：k 根月石柱亮起（k＝min(max, 在場人數)），每一根的圈裡要同時站 ceil(人數/per) 人、累積 sec 秒；dur 秒內全部完成 → 護鱗碎裂、古龍虛弱 vu 秒；
+    //   失敗 → 血月衝擊（最大生命 fail%、血月侵蝕 +1），retry 秒後再來一次。first＝進第一階段幾秒後第一次、cd＝成功之後隔多久再來。
+    rs: { first: 15, cd: 50, dur: 16, sec: 4, per: 12, max: 3, R: 115, vu: 8, fail: 35, retry: 14 },
+    frost: 1,                        // 藥水霜化術：整場禁用回復藥水（伺服器不採計、不扣任何藥水；用戶端回報喝了藥水＝留下異常紀錄）
+    wipe: 1.2,                       // 全滅：場上沒有任何一位站著的人（都在等復活）持續這麼久 → 這一次討伐失敗
+    revInv: 3, revAt3: [0, 250],     // 復活後的保護秒數；第三階段營地在場外，改在場內南側復活
     trans: 6.5,                      // 轉階段：飛回崖邊（最多 2.5 秒）＋專屬演出
     // 傷害＝佔玩家最大生命的百分比（第二階段的基準值；用戶端 wbHurt：防禦最多減 30%）。2026-12-22 以前是固定數值（claw 62…），被防禦扣到只剩 15%，高裝玩家不用躲。
     //   噴火是連續判定（每 0.6 秒最多中一次）。judge＝血月審判沒躲進石柱（合作機制的代價，不隨階段放大、單獨不致死）。
-    dmg: { claw: 22, tail: 20, wing: 16, pounce: 30, orb: 18, breath: 16, spin: 14, quake: 16, meteor: 18, dive: 34, roar: 6, judge: 75, edge: 5 },
-    revSec: 3, revR: 72, revHp: 0.3, campAfter: 12,
+    dmg: { claw: 22, tail: 20, wing: 16, pounce: 30, orb: 18, breath: 16, spin: 14, quake: 16, meteor: 18, dive: 34, roar: 6, judge: 75, edge: 5, doom: 999 },
+    revSec: 30, revHp: 0.5,          // v3（創辦人裁定）：倒地 30 秒後自動復活、免費、次數不限；隊友救援與退回營地取消
     awaySec: 90, killRate: 3,        // 90 秒沒有任何行動＝暫離；眷屬擊殺每秒最多採計 3 隻
     burst: 2.5,                      // 傷害上限的緩衝：上限 × 經過時間 × 1.5 ＋ 上限 × burst（爆發技）
     // 第三階段「滅世龍焰」（龍焰對抗，2026-12-24 創辦人）：古龍蓄力 charge 秒後向全場噴出龍焰，所有站著的人連點／連按累積抵抗；
@@ -45,7 +56,7 @@ export const SIM_DEF = {
     //   上限是一般人用手機單指就點得到的速度，所以巨集、連點器、按住不放的重複鍵都只等於「一個點得很快的人」，手機與電腦沒有差別；超出的不採計，快得不合理（每秒 flag 下以上）只留紀錄。
     //   成功：全員反擊，扣古龍最大生命的 hit、虛弱 vu 秒（全身 ×vuK、不出招）。失敗：所有站著的人受到最大生命 failMax%（抵抗進度越高越少，最低 failMin%）的灼燒，分 ticks 下、翻滾躲不掉。
     //   first＝進第三階段後幾秒第一次、cd＝之後每隔幾秒；minLeft＝這一次討伐剩不到幾秒就不再施放；bot＝演練同伴完成自己份量的比例。off: 1 可以直接關掉（改資料庫 'wb'.sim.v2.clash，不必部署）
-    clash: { first: 12, cd: 80, charge: 3.2, dur: 8, grace: 0.6, per: 2.2, rate: 5, burst: 6, hit: 0.025, vu: 8, failMax: 110, failMin: 70, ticks: 5, flag: 16, bot: 0.99, minLeft: 30 },
+    clash: { first: 12, cd: 65, charge: 3.2, dur: 8, grace: 0.6, per: 2.2, rate: 5, burst: 6, hit: 0.025, vu: 8, failMax: 110, failMin: 70, ticks: 5, flag: 16, bot: 0.99, minLeft: 30 },
     capK: 4, capFloor: 400, capMax: 20000 // 每人每秒傷害上限＝全場中位數 × capK（至少 capFloor、最多 capMax）：一個人再怎麼改封包也只能是一般玩家的幾倍
 }
 
@@ -55,15 +66,20 @@ export class WbSim {
         // 資料庫的 'wb'.sim 是給第一版（v1.20.0）調的：v2 只採用排程與測試相關的欄位，v2 自己的數值放在 sim.v2（之後在資料庫調）
         const keep = {}; for (const k of ['gather', 'intro', 'limit', 'late', 'cap', 'bots', 'botDps']) if (cfg[k] != null) keep[k] = cfg[k]
         const v2 = cfg.v2 && typeof cfg.v2 === 'object' ? cfg.v2 : (cfg.mv === 2 ? cfg : {}) // mv：存檔點裡已經是 v2 的完整設定
-        this.C = { ...SIM_DEF, ...v2, ...keep, mv: 2, dmg: { ...SIM_DEF.dmg, ...(v2.dmg || {}) }, cd0: { ...SIM_DEF.cd0, ...(v2.cd0 || {}) }, cdk: { ...SIM_DEF.cdk, ...(v2.cdk || {}) }, clash: { ...SIM_DEF.clash, ...(v2.clash || {}) } }
+        this.C = { ...SIM_DEF, ...v2, ...keep, mv: 2, dmg: { ...SIM_DEF.dmg, ...(v2.dmg || {}) }, cd0: { ...SIM_DEF.cd0, ...(v2.cd0 || {}) }, cdk: { ...SIM_DEF.cdk, ...(v2.cdk || {}) }, clash: { ...SIM_DEF.clash, ...(v2.clash || {}) }, wk: { ...SIM_DEF.wk, ...(v2.wk || {}) }, rs: { ...SIM_DEF.rs, ...(v2.rs || {}) } }
         this.rnd = rand
         this.st = ST.GATHER; this.t = -(this.C.gather + this.C.intro) // t：開戰後的秒數（集結與登場演出期間是負的）
         this.hp = 1; this.mx = 1; this.ph = 0; this.mode = 'g'      // mode：g 地面　a 半空　c 墜地暈眩　j 血月審判
-        this.pt = [0, 1, 1, 1, 0]; this.ptMx = 0                    // 部位耐久（比例）：1 角 2 左翼 3 右翼（0＝已斷）
+        this.pt = [0, 1, 1, 1, 0]; this.ptMx = 0                    // 部位耐久（比例）：1 龍角（頭）2 龍尾 3 胸甲（身）（0＝已斷）
+        this.wk = 0; this.wkT = 0; this.wkSh = 0                    // 目前的弱點（0 身 1 頭 2 尾）、至少維持到幾秒、切換中（全身無弱點）到幾秒
+        this.rs = null; this.rsN = 0; this.rsOk = 0; this.rsBad = 0 // 月石共鳴
+        this.W = { rs: 0, cr: 0, cl: 0 }                            // 這一次討伐已經破解過的機制（生命門檻用）
+        this.sch = []; this.wipeT = 0; this.wipes = 0
+        this.tel = { seal: 0, open: [0, 0, 0, 0, 0], zd: [0, 0, 0, 0, 0], imm: [0, 0, 0, 0, 0], gate: 0, ph: [0, 0, 0, 0], dth: [0, 0, 0, 0], erD: [0, 0, 0, 0, 0, 0, 0], judge: 0, deadT: 0 } // 營運紀錄（見 result().tel）
         this.bz = [0, 0, 0, 0]; this.bzW = 0; this.bzN = 1
         this.vu = -2; this.vuT = 0                                  // 虛弱：vu＝目標代號（−1 全身）、vuT＝到幾秒為止
         this.heartT = 0; this.heartDone = false
-        this.modeT = 0; this.gcdT = 3; this.cd = { ...this.C.cd0, met: 0, dive: 6, clash: 1e9 }
+        this.modeT = 0; this.gcdT = 3; this.cd = { ...this.C.cd0, met: 0, dive: 6, clash: 1e9, rs: this.C.rs.first }
         this.cl = null; this.clN = 0; this.clOk = 0; this.clBad = 0 // 龍焰對抗：進行中的那一次、編號、成功與失敗次數
         // 古龍本身：位置、畫面角度（y 向下）、動作與開始時間、目前的目標
         this.b = { x: D.boss[0], y: D.boss[1], a: Math.PI / 2, act: 0, at: 0, busy: 0, tgt: -1, tgtT: 0, chaseT: 0, z: 0 }
@@ -78,7 +94,7 @@ export class WbSim {
         const s = new WbSim(o.C, rand), d = wall - (o.wall || 0)
         for (const k of Object.keys(o)) if (k !== 'pl') s[k] = o[k]
         s.pl = new Map(o.pl.map((p) => [p.s, p])); s.wall = wall
-        s.C = { ...s.C, clash: { ...SIM_DEF.clash, ...(s.C.clash || {}) } } // 舊版服務留下的存檔點沒有龍焰對抗的設定
+        s.C = { ...s.C, clash: { ...SIM_DEF.clash, ...(s.C.clash || {}) }, wk: { ...SIM_DEF.wk, ...(s.C.wk || {}) }, rs: { ...SIM_DEF.rs, ...(s.C.rs || {}) } } // 舊版服務留下的存檔點沒有這些設定
         for (const p of s.pl.values()) { p.seen = wall; p.actAt = (p.actAt || 0) + d; if (p.capT != null) p.capT = wall } // 重啟那幾秒不算離線、也不補算傷害額度
         return s
     }
@@ -89,7 +105,7 @@ export class WbSim {
     join(slot, info) { // info：{ name, cls, base, skin, lv, cap, party }
         let p = this.pl.get(slot)
         if (!p) {
-            p = { s: slot, x: D.CAMP[0], y: D.CAMP[1], d: 0, fl: 0, hp: 100, sq: -1, ep: 0, seen: -1e9, actAt: -1e9, dc: [0, 0, 0, 0, 0], kc: 0, capT: null, dead: false, dnAt: 0, rv: 0, rvBy: -1, away: false,
+            p = { s: slot, x: D.CAMP[0], y: D.CAMP[1], d: 0, fl: 0, hp: 100, sq: -1, ep: 0, seen: -1e9, actAt: -1e9, dc: [0, 0, 0, 0, 0], kc: 0, capT: null, dead: false, dnAt: 0, away: false, imm: 0, er: 0, erMx: 0, heal: 0, rsS: 0, deadT: 0, dth: [0, 0, 0, 0],
                 dmg: 0, raw: 0, part: 0, heart: 0, bzS: 0, res: 0, kills: 0, act: 0, downs: 0, over: 0, at: this.t, late: false }
             this.pl.set(slot, p)
             if (this.st === ST.FIGHT) p.late = true // 中途加入：第一次打中古龍時才計入生命（count）
@@ -108,21 +124,24 @@ export class WbSim {
         const p = this.pl.get(slot); if (!p || !Array.isArray(a)) return false
         const sq = +a[0] || 0; if (!(sq > p.sq)) return false; p.sq = sq
         const ep = a[9] | 0 // 這次載入的代號：重新整理頁面後累計值從頭算 → 第一份只當起點、不計傷害
-        if (ep !== p.ep) { const pb = p.potB || (p.potB = {}); for (const k in p.potC || {}) pb[k] = (pb[k] || 0) + p.potC[k]; p.potC = {}; p.ep = ep; p.capT = null; if (Array.isArray(a[6])) for (let i = 0; i < 5; i++) p.dc[i] = Math.max(0, Math.floor(+a[6][i] || 0)); p.kc = Math.max(0, a[7] | 0) }
+        if (ep !== p.ep) { const pb = p.potB || (p.potB = {}); for (const k in p.potC || {}) pb[k] = (pb[k] || 0) + p.potC[k]; p.potC = {}; p.ep = ep; p.capT = null; p.ic = null; if (Array.isArray(a[6])) for (let i = 0; i < 5; i++) p.dc[i] = Math.max(0, Math.floor(+a[6][i] || 0)); p.kc = Math.max(0, a[7] | 0) }
         const x = clamp(+a[1] || 0, -D.R - 40, D.R + 40), y = clamp(+a[2] || 0, -D.R * D.YS - 60, D.R * D.YS + 60), fl = a[4] | 0
         const moved = Math.abs(x - p.x) + Math.abs(y - p.y) > 2 || (fl & 3)
         const dtIn = p.capT == null ? 0 : clamp(wall - p.capT, 0, 3); p.capT = wall
-        if (a[10] && typeof a[10] === 'object') { const pc = p.potC || (p.potC = {}); for (const k of POTS) { const v = Math.min(999, Math.max(0, a[10][k] | 0)); if (v > (pc[k] || 0)) pc[k] = v } } // 這次載入以來喝掉的藥水（累計值）：結算時由資料庫從背包扣
+        if (this.C.frost) { if (a[10] && typeof a[10] === 'object' && !p.potFl) for (const k of POTS) if ((a[10][k] | 0) > 0) { p.potFl = true; this.flags.push({ slot, uid: p.uid, kind: 'pot_frost', t: Math.round(this.t) }); break } } // 藥水霜化：整場禁用藥水，回報的數量一律不採計（結算不扣任何藥水）；還回報喝了＝改過的用戶端，留紀錄
+        else if (a[10] && typeof a[10] === 'object') { const pc = p.potC || (p.potC = {}); for (const k of POTS) { const v = Math.min(999, Math.max(0, a[10][k] | 0)); if (v > (pc[k] || 0)) pc[k] = v } } // 這次載入以來喝掉的藥水（累計值）：結算時由資料庫從背包扣
         p.x = x; p.y = y; p.d = (a[3] | 0) & 7; p.fl = fl; p.hp = clamp(a[5] | 0, 0, 100); p.seen = wall
         if (moved) p.actAt = wall
         p.away = !!(fl & 16) || wall - p.actAt > this.C.awaySec
+        if (Array.isArray(a[12])) { p.er = clamp(a[12][0] | 0, 0, 9); if (p.er > p.erMx) p.erMx = p.er; p.heal = Math.max(p.heal, Math.min(1e9, Math.floor(+a[12][2] || 0))); if (Array.isArray(a[12][3])) { const ic = p.ic || (p.ic = [0, 0, 0]); for (let i = 0; i < 3; i++) { const c = Math.min(1e12, Math.floor(+a[12][3][i] || 0)), d = c - ic[i]; if (d > 0 && this.st === ST.FIGHT) { p.imm += d; this.tel.imm[i] += d } ic[i] = Math.max(0, c) } } } // [血月侵蝕層數, 倒地原因, 這次載入以來的治療量]：只做紀錄與顯示
         p.ck = Array.isArray(a[11]) // 用戶端支援龍焰對抗（舊版頁面不送這一格：不計入門檻，也不會讓大家白白失敗）
         if (this.st !== ST.FIGHT) { if (Array.isArray(a[6])) for (let i = 0; i < 5; i++) p.dc[i] = Math.max(p.dc[i], Math.floor(+a[6][i] || 0)); p.kc = Math.max(p.kc, a[7] | 0); return true } // 開戰前的數字只當起點
-        // 倒地／起身（由自己的裝置決定；救援與重生由伺服器決定）
+        // 倒地由自己的裝置回報；站起來只由伺服器決定（倒地 revSec 秒後自動復活）——重新整理頁面、斷線重連、任何復活效果都不能提前站起來
         const dead = !!(fl & 4)
-        if (dead && !p.dead && this.t - (p.rvAt ?? -9) > 2) { p.dead = true; p.dnAt = this.t; p.rv = 0; p.downs++; this.emit('dn', slot) }
-        else if (!dead && p.dead) p.dead = false // 用戶端自己站起來了（例如復活效果）
-        if (p.dead && (fl & 32) && this.t - p.dnAt >= this.C.campAfter) this.revive(p, -1)
+        if (dead && !p.dead && this.mode !== 'w' && this.t - (p.rvAt ?? -9) > 2.5) {
+            const why = clamp(Array.isArray(a[12]) ? a[12][1] | 0 : 0, 0, 3) // 0 不明 1 血月侵蝕 2 即死招式 3 生命歸零
+            p.dead = true; p.dnAt = this.t; p.downs++; p.dth[why]++; this.tel.dth[why]++; this.tel.erD[clamp(p.er, 0, 6)]++; this.emit('dn', slot, why)
+        }
         // 傷害：累計值的差額，在上限內採用（封包掉了不會少算，重送不會多算）
         if (Array.isArray(a[6]) && !p.dead) {
             let budget = p.cap * (dtIn * 1.5) + (p.bud || 0); const bmax = p.cap * this.C.burst; budget = Math.min(budget, bmax + p.cap * dtIn * 1.5)
@@ -130,6 +149,7 @@ export class WbSim {
             for (let i = 0; i < 5; i++) {
                 const c = Math.floor(+a[6][i] || 0); let d = c - p.dc[i]; if (!(d > 0)) continue
                 p.dc[i] = c
+                if (i === 3) continue // v3 沒有這個部位（舊版頁面的右翼）：不計
                 const room = Math.max(0, budget - used); if (d > room) { p.over += d - room; d = room }
                 if (d > 0) { used += d; p.raw += d; this.hit(p, i, d) }
             }
@@ -144,32 +164,55 @@ export class WbSim {
     // 伺服器套用倍率後扣血。i：0 身體 1 角 2 左翼 3 右翼 4 心臟
     hit(p, i, d) {
         if (this.hp <= 0 || this.st !== ST.FIGHT || this.mode === 'w') return // 討伐之間的休息：古龍在崖邊吸收血月之力，打不到
-        if (i === 4 && !(this.heartT > this.t)) i = 0
-        if (i >= 1 && i <= 3 && this.pt[i] <= 0) i = 0 // 已經斷掉的部位：算打在身上
+        if (i !== 0 && i !== 1 && i !== 2 && i !== 4) return
+        if (!p.cnt) this.count(p) // 出手就計入生命（打在免疫的地方也算：不能靠「只打免疫處」壓低生命）
+        const w = this.wkNow()
+        if (w !== i) { p.imm += d; this.tel.imm[i] += d; return } // 不是現在的弱點（或全身保護中）：免疫
         let k = 1
-        if (this.mode === 'a' && p.melee && !(this.diveT > this.t)) k *= this.C.airMelee
-        if (this.vuT > this.t && (this.vu === -1 || this.vu === i)) k *= this.C.vuK
-        if (i === 4) k *= this.C.vuK
+        if (this.vuT > this.t || i === 4) k *= this.C.vuK // 破解機制後的虛弱、心臟
+        if (i === 0 && this.pt[3] <= 0) k *= 1.1        // 胸甲碎了：身體弱點多受 10%
         d *= k
-        if (!p.cnt) this.count(p)
-        p.dmg += d
+        // 生命門檻：這個階段的機制還沒破解過，就打不進下一個階段
+        const fl = this.floorHp(); if (this.hp - d < fl) { const cut = Math.max(0, this.hp - fl); this.tel.gate += d - cut; d = cut; if (this.t - (this.gtAt ?? -9) > 4) { this.gtAt = this.t; this.emit('gate', this.ph) } if (!(d > 0)) return }
+        p.dmg += d; this.tel.zd[i] += d
         p.thr = (p.thr || 0) + d
-        if (i >= 1 && i <= 3) { p.part += d; this.partHit(i, d) }
-        else if (i === 4) p.heart += d
+        if (i === 4) p.heart += d
+        else { const j = i === 0 ? 3 : i; if (this.pt[j] > 0) { p.part += d; this.partHit(j, d) } }
         this.hp -= d; this.last = p.s
+    }
+    // 現在打得到的那一處：0 身 1 頭 2 尾 4 心臟；−1＝全身保護（血月護鱗）
+    wkNow() {
+        const m = this.mode
+        if (this.st !== ST.FIGHT || m === 'w' || m === 'r' || m === 'a' || m === 'j' || m === 'k') return -1
+        if (this.heartT > this.t) return 4
+        if (m === 'c' || m === 's') return 1
+        if (this.rs || this.wkSh > this.t) return -1
+        return this.wk
+    }
+    setWk(z, force) { // 換弱點：至少維持 hold 秒；切換的 shift 秒內全身沒有弱點（畫面上看得到護鱗流動到新的位置）
+        if (z === this.wk || (!force && this.t < this.wkT)) return
+        const K = this.C.wk; this.wk = z; this.wkT = this.t + K.hold; this.wkSh = this.t + K.shift; this.emit('wk', z, K.shift)
+    }
+    floorHp() {
+        const C = this.C; if (!C.gate) return -1e18
+        if (this.ph === 1 && !this.W.rs && !C.rs.off) return this.mx * (C.ph2 + C.gatePad)
+        if (this.ph === 2 && !this.W.cr) return this.mx * (C.ph3 + C.gatePad)
+        if (this.ph === 3 && !this.W.cl && !C.clash.off) return this.mx * (C.heartAt + C.gatePad)
+        return -1e18
     }
     partHit(i, d) {
         if (this.pt[i] <= 0) return
         this.pt[i] -= d / this.ptMx
         if (this.pt[i] <= 0) { this.pt[i] = 0; this.brk.push(i); this.emit('brk', i); if (this.mode === 'g' && this.t >= this.b.busy) this.act('hurt', 1.1) }
     }
-    revive(p, by) {
-        p.dead = false; p.rv = 0; p.rvAt = this.t
-        if (by >= 0) { const r = this.pl.get(by); if (r) r.res++ }
-        this.emit('rev', p.s, by, by < 0 ? 1 : 0) // 第三欄 1＝在營地重生
+    revive(p, by = -3) { // by：−3 倒地 30 秒自動復活　−2 討伐之間全員站起來
+        const at = this.ph === 3 ? this.C.revAt3 : D.CAMP, x = Math.round(at[0] + ((p.s * 37) % 9 - 4) * 26), y = at[1]
+        if (p.dead) { p.deadT += this.t - p.dnAt; this.tel.deadT += this.t - p.dnAt }
+        p.dead = false; p.rvAt = this.t; p.x = x; p.y = y
+        this.emit('rev', p.s, by, x, y, this.C.revHp, this.C.revInv)
     }
 
-    potsOf(p) { const o = {}; let any = false; for (const k of POTS) { const v = ((p.potB || {})[k] || 0) + ((p.potC || {})[k] || 0); if (v > 0) { o[k] = v; any = true } } return any ? o : undefined }
+    potsOf(p) { if (this.C.frost) return undefined; const o = {}; let any = false; for (const k of POTS) { const v = ((p.potB || {})[k] || 0) + ((p.potC || {})[k] || 0); if (v > 0) { o[k] = v; any = true } } return any ? o : undefined }
     hpFor(n) { return Math.round(this.C.hp12 * Math.max(1, n) / 12) }
     dm(k) { return Math.max(1, Math.round(this.C.dmg[k] * (this.C.phK[this.ph] || 1))) } // 這一招在目前階段的傷害
     // 把一位玩家計入生命：最大生命多一人份，現有生命按當下的比例補（百分比不變）
@@ -194,14 +237,16 @@ export class WbSim {
         for (const p of this.pl.values()) {
             if (!this.on(p)) continue
             if (!p.away && !p.dead) p.act += dt
-            if (!p.dead) continue
-            let by = -1
-            for (const o of this.pl.values()) if (o !== p && this.alive(o) && ed(o.x, o.y, p.x, p.y) < C.revR) { by = o.s; break }
-            if (by >= 0) { p.rv += dt; p.rvBy = by; if (p.rv >= C.revSec) this.revive(p, by) } else p.rv = Math.max(0, p.rv - dt * 2)
+            if (p.dead && this.t - p.dnAt >= C.revSec) this.revive(p)
         }
         if (this.hp <= 0) return this.finish('win')
         if (this.t >= C.limit) return this.finish('fail')
         if (this.mode === 'w') { this.modeT += dt; return this.restTick() }
+        // 全滅：有人倒地、而且沒有任何一位站著的人（暫離的不算站著；剛斷線 20 秒內、沒倒地的人先當作還在——轉接站閃斷不會誤判）
+        { let dd = 0, al = 0; for (const p of this.pl.values()) { if (p.dead) { if (this.on(p)) dd++ } else if (this.on(p) ? !p.away : this.wall - p.seen < 20) al++ }
+            if (dd > 0 && al === 0) { if ((this.wipeT += dt) >= C.wipe) return this.wipe() } else this.wipeT = 0 }
+        { const w = this.wkNow(); if (w < 0) this.tel.seal += dt; else this.tel.open[w] += dt; this.tel.ph[this.ph] += dt }
+        for (let i = this.sch.length - 1; i >= 0; i--) if (this.t >= this.sch[i].t) { const q = this.sch.splice(i, 1)[0]; this.schRun(q) }
         const wt = this.t - this.waveT0
         if (!this.wWarn && wt >= C.wave - 60) { this.wWarn = 1; this.emit('wwarn', 60) }
         if (wt >= C.wave) return this.waveEnd()
@@ -216,20 +261,29 @@ export class WbSim {
         else if (this.mode === 'c') { if (this.modeT >= C.vuCrash) { this.setMode('g'); this.act('roar', 1.4) } }
         else if (this.mode === 'j') this.judgeTick()
         else if (this.mode === 'k') this.clashTick()
-        else if (this.mode === 's') { if (this.modeT >= C.clash.vu) { this.setMode('g'); this.act('roar', 1.4) } } // 反擊後的虛弱結束
+        else if (this.mode === 's') { if (this.modeT >= (this.stDur || C.clash.vu)) { this.setMode('g'); this.act('roar', 1.4) } } // 反擊後的虛弱結束
         else this.ground(dt)
         this.brTick()
     }
     // ── 一次討伐結束（時間到還沒打倒）：還來得及再打一次完整的討伐 → 古龍退回崖邊、傷口癒合、休息後重來；來不及 → 活動失敗
+    wipe() { this.wipes++; this.wipeT = 0; this.emit('wipe', this.wipes); return this.waveEnd() } // 全滅＝這一次討伐失敗：時間還夠就等古龍癒合後重來，不夠就整場失敗
+    schRun(q) {
+        if (q.k === 'spin2' && this.mode === 'g') { // 第三階段的旋轉噴火：第一圈結束後反方向再轉一圈
+            const b = this.b
+            this.emit('br', Math.round(b.x), Math.round(b.y), q.R, +q.a0.toFixed(3), +q.a1.toFixed(3), q.warn, q.dur, this.dm('spin'), 0.2, 0.26, 1, 1)
+            this.brS = { t0: this.t + q.warn, dur: q.dur, a0: q.a0, a1: q.a1 }
+        }
+    }
     waveEnd() {
         const C = this.C, b = this.b
         if (this.t + C.rest + C.wave > C.limit + 1) return this.finish('fail')
+        this.rs = null; this.sch = []; this.wipeT = 0
         if (this.mode === 'a' || this.mode === 'j') this.emit('land', 0)
         this.mode = 'w'; this.modeT = 0; this.jump = null; this.brS = null; this.b.z = 0; this.cl = null
         this.wFrom = [b.x, b.y]; this.wHp0 = Math.max(0, this.hp); this.vu = -2; this.vuT = 0; this.vuAt = 0; this.heartT = 0; this.diveT = 0; this.wRoar = 0
         this.bz = [0, 0, 0, 0]; this.bzW = 0
         this.act('fly', 2.2); this.emit('wv', this.wave + 1, C.rest)
-        for (const p of this.pl.values()) if (p.dead && this.on(p)) { p.dead = false; p.rv = 0; p.rvAt = this.t; this.emit('rev', p.s, -2, 0) } // 退潮：倒地的人全部站起來
+        for (const p of this.pl.values()) if (p.dead) this.revive(p, -2) // 退潮：倒地的人全部站起來
     }
     restTick() {
         const C = this.C, b = this.b, u = Math.min(1, this.modeT / 2.2), k = u * u * (3 - 2 * u)
@@ -243,7 +297,7 @@ export class WbSim {
         // 下一次討伐開始：全部重置（部位、階段、戰場邊緣），古龍重新自由移動
         this.wave++; this.waveT0 = this.t; this.wWarn = 0; this.wMx = 0
         this.hp = this.mx; this.pt = [0, 1, 1, 1, 0]; this.brk = []; this.heartDone = false; this.crashN = this.crashN | 0
-        this.cd = { ...C.cd0, met: 0, dive: 6, clash: 1e9 }; this.gcdT = 2.5; b.tgtT = 0; b.busy = 0
+        this.cd = { ...C.cd0, met: 0, dive: 6, clash: 1e9, rs: C.rs.first }; this.gcdT = 2.5; b.tgtT = 0; b.busy = 0; this.W = { rs: 0, cr: 0, cl: 0 }; this.wk = 0; this.wkT = 0; this.wkSh = 0
         if (this.ph === 3) this.emit('shrink', D.R)
         this.ph = 1; this.phT[1] = Math.round(this.t); this.emit('ph', 1)
         this.mode = 'g'; this.modeT = 0; this.act('idle', 1, 0)
@@ -270,7 +324,8 @@ export class WbSim {
     }
     setPh(ph) {
         this.ph = ph; this.phT[ph] = Math.round(this.t); this.emit('ph', ph)
-        if (ph === 3) { this.bz = [0, 0, 0, 0]; this.bzW = 0; this.emit('shrink', D.R3); this.cd.clash = this.C.clash.first }
+        if (ph === 3) { this.bz = [0, 0, 0, 0]; this.bzW = 0; this.emit('shrink', D.R3); this.cd.clash = this.C.clash.first; this.cd.doom = this.C.cd0.doom }
+        if (ph >= 2) { this.cd.rs = 1e9; this.rs = null }
         if (ph >= 2) this.trans(ph)
     }
     // 轉階段：古龍不管在哪（地面、半空、審判中）都先飛回北側崖邊，在那裡演出（升空咆哮／狂月），之後重新開始自由移動
@@ -278,7 +333,7 @@ export class WbSim {
         const b = this.b, far = ed(b.x, b.y, D.boss[0], D.boss[1]), fly = clamp(far / 420, 0.6, 2.5)
         if (this.mode === 'a' || this.mode === 'j') this.emit('land', 0)
         this.mode = 'r'; this.modeT = 0; this.trT = fly; this.trPh = ph; this.trFrom = [b.x, b.y]
-        this.vu = -2; this.vuT = 0; this.diveT = 0; this.brS = null; this.vuAt = 0
+        this.vu = -2; this.vuT = 0; this.diveT = 0; this.brS = null; this.vuAt = 0; this.sch = []; this.jump = null
         this.act('fly', fly); this.emit('tr', ph, +fly.toFixed(2), this.C.trans) // 用戶端：飛回 → 降落 → 演出
     }
     retTick() {
@@ -288,7 +343,7 @@ export class WbSim {
         if (b.act === D.ACT.indexOf('fly')) { b.a = Math.PI / 2; this.act('roar', C.trans - this.trT) }
         if (this.modeT >= C.trans) {
             this.mode = 'g'; this.modeT = 0; this.gcdT = 1.2; b.tgtT = 0
-            if (this.trPh === 2) this.modeT = C.ground2 - 12 // 第二階段：落地後 12 秒升空
+            if (this.trPh === 2) this.modeT = C.ground2 - 7 // 第二階段：落地後 7 秒升空
             if (this.trPh === 3) this.gcdT = 2
         }
     }
@@ -310,9 +365,12 @@ export class WbSim {
         const C = this.C, b = this.b, k3 = this.ph === 3 ? C.gcd3 : 1, T = this.targets()
         for (const k in this.cd) this.cd[k] -= dt
         if (this.ph === 2 && this.modeT >= C.ground2 && this.t >= b.busy) { this.takeoff(); return }
-        if (this.t < b.busy) return
         if (!T.length) { if (b.act !== 0) this.act('idle', 1, 0); return }
+        if (this.rs) this.rsTick(dt, T)
+        if (this.t < b.busy) return
         if (this.ph === 3 && this.cd.clash <= 0 && this.clashStart(T)) return
+        if (this.ph === 1 && !this.rs && this.cd.rs <= 0 && !C.rs.off) this.rsStart(T)
+        if (this.t - this.wkT > C.wk.max - C.wk.hold) this.setWk((this.wk + 1) % 3) // 同一處開太久：輪到下一處
         let p = this.aim(T); const d = ed(p.x, p.y, b.x, b.y)
         if ((this.gcdT -= dt) > 0) { this.walk(p, d, dt, true); return }
         // 位置分析：貼身的人數、在背後的人數（地面座標，相對古龍的朝向）
@@ -322,6 +380,7 @@ export class WbSim {
         const many = Math.max(3, T.length * 0.25)
         let k = null
         if (this.ph === 3 && this.cd.roar <= 0) k = 'roar'
+        else if (this.ph === 3 && this.cd.doom <= 0) k = 'doom'
         else if (this.ph >= 2 && this.cd.spin <= 0 && T.length >= 3 && close + far.length < T.length) k = 'spin' // 旋轉噴火：第二階段起，人散在四周時
         else if (close >= many && this.cd.wing <= 0) k = 'wing'
         else if (behind >= Math.max(2, T.length * 0.15) && this.cd.tail <= 0) k = 'tail'
@@ -352,43 +411,78 @@ export class WbSim {
         this.gcdT = C.gcd * k3
         if (k === 'claw') {
             this.face(p.x, p.y); const ga = gAng(b.a), warn = 1.0 * w3
-            this.tg(1, bx, by, 330, warn, this.dm('claw'), { a: +ga.toFixed(3), w: 0.85, n: 'claw' }); this.act('claw', warn + 0.6)
-            if (this.ph >= 2) { this.tg(1, bx, by, 330, warn + 0.75, this.dm('claw'), { a: +ga.toFixed(3), w: 0.85, n: 'claw2' }); b.busy += 0.75 } // 第二階段起：連續兩爪
+            this.tg(1, bx, by, 330, warn, this.dm('claw'), { a: +ga.toFixed(3), w: 0.85, n: 'claw' }); this.act('claw', warn + 0.15)
+            if (this.ph >= 2) { this.tg(1, bx, by, 330, warn + 0.75, this.dm('claw'), { a: +ga.toFixed(3), w: 0.85, n: 'claw2' }); b.busy += 0.75 }
+            this.setWk(0) // 第二階段起：連續兩爪
         } else if (k === 'tail') {
             const ga = gAng(b.a) + Math.PI, warn = 1.1 * w3
-            this.tg(1, bx, by, 420, warn, this.dm('tail'), { a: +ga.toFixed(3), w: 1.25, n: 'tail' }); this.act('tail', warn + 0.7)
+            this.tg(1, bx, by, this.pt[2] > 0 ? 420 : 330, warn, this.dm('tail'), { a: +ga.toFixed(3), w: 1.25, n: 'tail', er: 1 }); this.act('tail', warn + 0.2); this.setWk(2) // 尾巴斷了：範圍變小
         } else if (k === 'wing') {
             const warn = 1.3 * w3
-            this.tg(0, bx, by, 340, warn, this.dm('wing'), { n: 'wing', kb: 190 }); this.act('wing', warn + 0.8) // 振翅：以古龍為中心的大圈＋把人吹開——貼著打的人要先退
+            this.tg(0, bx, by, 340, warn, this.dm('wing'), { n: 'wing', kb: 190 }); this.act('wing', warn + 0.2); this.setWk(0) // 振翅：以古龍為中心的大圈＋把人吹開——貼著打的人要先退
         } else if (k === 'pounce') {
             this.face(p.x, p.y); const warn = 1.5 * w3, [tx, ty] = this.clampB(p.x, p.y)
-            this.tg(0, tx, ty, 230, warn, this.dm('pounce'), { n: 'pounce', fx: Math.round(bx), fy: Math.round(by) }); this.act('pounce', warn + 0.7)
+            this.tg(0, tx, ty, 230, warn, this.dm('pounce'), { n: 'pounce', fx: Math.round(bx), fy: Math.round(by), er: 1 }); this.act('pounce', warn + 0.2); this.setWk(2)
             this.jump = { x0: bx, y0: by, x1: tx, y1: ty, t0: this.t + warn * 0.35, t1: this.t + warn }
         } else if (k === 'breath') {
             // 血焰吐息：朝目標的方向，從一側掃到另一側。角斷了範圍變小。結束後頭部低垂 → 打頭 ×1.5
             this.face(p.x, p.y); const ga = gAng(b.a)
-            this.gcdT = 1.2; const dir = this.rnd() < 0.5 ? 1 : -1, horn = this.pt[1] > 0, half = horn ? 0.95 : 0.7, R = horn ? 980 : 780
+            this.gcdT = 0.4; const dir = this.rnd() < 0.5 ? 1 : -1, horn = this.pt[1] > 0, half = horn ? 0.95 : 0.7, R = horn ? 980 : 780, warn = 1.8, dur = 1.2 // v3：蓄力 2.3 → 1.8 秒、掃射 2.4 → 1.2 秒（轉速 200%）
             const a0 = ga - dir * half, a1 = ga + dir * half
-            this.emit('br', Math.round(bx), Math.round(by), R, +a0.toFixed(3), +a1.toFixed(3), 2.3, 2.4, this.dm('breath'), 0.2, 0.3, 0); this.act('breath', 2.3 + 2.4 + 0.5)
-            this.brS = { t0: this.t + 2.3, dur: 2.4, a0, a1 } // 掃射時身體跟著火焰轉（嘴、朝向、火焰、判定一致）
-            this.vuAt = this.t + 5.0
+            this.emit('br', Math.round(bx), Math.round(by), R, +a0.toFixed(3), +a1.toFixed(3), warn, dur, this.dm('breath'), 0.2, 0.3, 0, 1); this.act('breath', warn + dur + 0.3)
+            this.brS = { t0: this.t + warn, dur, a0, a1 } // 掃射時身體跟著火焰轉（嘴、朝向、火焰、判定一致）
+            this.setWk(1) // 噴完頭低垂：弱點換到頭
         } else if (k === 'spin') {
             // 旋轉噴火：蓄力（嘴邊聚火、地上顯示整圈範圍與旋轉方向）→ 原地轉一整圈噴火。躲法：跑出範圍、跟在火焰後面、或翻滾穿過去。角斷了範圍變小
-            this.face(p.x, p.y); const ga = gAng(b.a), dir = this.rnd() < 0.5 ? 1 : -1, R = this.pt[1] > 0 ? 820 : 680, warn = this.ph === 3 ? 1.6 : 1.9, dur = 4.8
-            this.gcdT = 1.5
-            this.emit('br', Math.round(bx), Math.round(by), R, +ga.toFixed(3), +(ga + dir * TAU).toFixed(3), warn, dur, this.dm('spin'), 0.2, 0.26, 1); this.act('breath', warn + dur + 0.6)
+            this.face(p.x, p.y); const ga = gAng(b.a), dir = this.rnd() < 0.5 ? 1 : -1, R = this.pt[1] > 0 ? 820 : 680, warn = this.ph === 3 ? 1.6 : 1.9, dur = 2.4 // v3：一圈 4.8 → 2.4 秒（轉速 200%）；蓄力預警不縮
+            this.gcdT = 0.4
+            this.emit('br', Math.round(bx), Math.round(by), R, +ga.toFixed(3), +(ga + dir * TAU).toFixed(3), warn, dur, this.dm('spin'), 0.2, 0.26, 1, 1)
             this.brS = { t0: this.t + warn, dur, a0: ga, a1: ga + dir * TAU }
-            this.vuAt = this.t + warn + dur + 0.4
+            let tot = warn + dur
+            if (this.ph === 3) { const w2 = 0.9; this.sch.push({ t: this.t + tot + 0.1, k: 'spin2', R, a0: ga + dir * TAU, a1: ga, warn: w2, dur }); tot += 0.1 + w2 + dur } // 第三階段：反方向再轉一圈（短預警＋方向箭頭反轉）
+            this.act('breath', tot + 0.3)
+            this.setWk(1)
         } else if (k === 'quake') {
             // 震地：以古龍為中心三圈依序擴散——第一圈就是牠腳下，貼身不再安全
-            this.act('claw', 1.6); b.busy = this.t + 3.2
-            for (let i = 0; i < 3; i++) this.emit('ring', Math.round(bx), Math.round(by), i * 270, 270, 1.3 + i * 0.75, this.dm('quake'))
+            this.act('claw', 1.4); b.busy = this.t + 2.3
+            for (let i = 0; i < 3; i++) this.emit('ring', Math.round(bx), Math.round(by), i * 270, 270, 1.2 + i * 0.5, this.dm('quake'), 1)
+            this.setWk(0)
         } else if (k === 'orb') {
             // 血焰彈：朝遠處的人連吐三發，落點是「那個人＋前後」，要橫向跑開
-            this.face(p.x, p.y); this.act('breath', 1.9)
-            const n = 3 + (this.ph >= 2 ? 1 : 0); for (let i = 0; i < n; i++) { const q = i ? this.pick(this.targets()) : p, dd = ed(q.x, q.y, bx, by); if (dd < 400 && i) continue; this.tg(0, q.x + (this.rnd() - 0.5) * 90, q.y + (this.rnd() - 0.5) * 60, 135, 1.3 + i * 0.25, this.dm('orb'), { n: 'orb', fx: Math.round(bx), fy: Math.round(by) }) }
+            this.face(p.x, p.y); this.act('breath', 1.4); this.setWk(1)
+            const n = 3 + (this.ph >= 2 ? 1 : 0); for (let i = 0; i < n; i++) { const q = i ? this.pick(this.targets()) : p, dd = ed(q.x, q.y, bx, by); if (dd < 400 && i) continue; this.tg(0, q.x + (this.rnd() - 0.5) * 90, q.y + (this.rnd() - 0.5) * 60, 135, 1.3 + i * 0.2, this.dm('orb'), { n: 'orb', fx: Math.round(bx), fy: Math.round(by), er: 1 }) }
         } else if (k === 'roar') {
-            this.act('roar', 3.6); this.emit('roar', 2.6, this.dm('roar'), 2)
+            this.act('roar', 2.6); this.emit('roar', 2.0, this.dm('roar'), 2)
+        } else if (k === 'doom') {
+            // 血月墜殺（第三階段，即死）：鎖定幾個人腳下，紫黑色的月影落下——被砸中直接倒地（翻滾的無敵躲得掉），不是扣血
+            this.act('roar', 1.5); const T = this.targets(), n = clamp(Math.ceil(T.length / 8), 1, 5), used = new Set()
+            for (let i = 0; i < n; i++) { const q = i ? this.pick(T) : p; if (used.has(q.s)) continue; used.add(q.s); this.tg(0, q.x, q.y, 165, 1.7, this.C.dmg.doom, { n: 'doom', le: 1 }) }
+        }
+    }
+    // ── 第一階段：月石共鳴。數值與規則見 SIM_DEF.rs
+    rsStart(T) {
+        const K = this.C.rs, n = T.length; if (!n) return
+        const k = clamp(n, 1, Math.min(K.max, D.PIL.length)), idx = D.PIL.map((_, i) => i)
+        for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]] }
+        this.rs = { id: ++this.rsN, at: this.t, t1: this.t + K.dur, need: Math.max(1, Math.ceil(n / K.per)), p: idx.slice(0, k).map((i) => [i, 0]) }
+        this.cd.rs = K.cd
+        this.emit('rs', this.rs.id, K.dur, this.rs.need, this.rs.p.map((q) => q[0]), K.sec, K.R)
+    }
+    rsTick(dt, T) {
+        const L = this.rs, K = this.C.rs; let done = 0
+        for (const q of L.p) {
+            if (q[1] >= 1) { done++; continue }
+            const z = D.PIL[q[0]], who = []; for (const p of T) if (ed(p.x, p.y, z[0], z[1] + D.RSY) < K.R) who.push(p)
+            if (who.length >= L.need) { q[1] = Math.min(1, q[1] + dt / K.sec); for (const p of who) p.rsS += dt; if (q[1] >= 1) { done++; this.emit('rsf', L.id, q[0]) } }
+            else q[1] = Math.max(0, q[1] - dt * 0.08)
+        }
+        if (done >= L.p.length) {
+            this.rs = null; this.rsOk++; this.W.rs = 1; this.sch = []; this.brS = null; this.jump = null; this.b.z = 0; [this.b.x, this.b.y] = this.clampB(this.b.x, this.b.y)
+            this.mode = 's'; this.modeT = 0; this.stDur = K.vu; this.vu = 1; this.vuT = this.t + K.vu; this.act('hurt', K.vu)
+            this.emit('rsr', L.id, 1, K.vu)
+        } else if (this.t >= L.t1) {
+            this.rs = null; this.rsBad++; this.cd.rs = K.retry
+            this.emit('rsr', L.id, 0, K.fail)
         }
     }
     // ── 第三階段：滅世龍焰（龍焰對抗）。數值與規則見 SIM_DEF.clash
@@ -398,7 +492,7 @@ export class WbSim {
         let n = 0; for (const p of T) if (p.ck) n++
         if (!n) { this.cd.clash = 15; return false } // 場上沒有支援的用戶端（全是舊版頁面）：不施放
         this.cl = { id: ++this.clN, ph: 0, at: this.t, t0: this.t + K.charge, dur: K.dur, n, need: Math.max(1, Math.ceil(K.per * K.dur * n)), prog: 0 }
-        this.mode = 'k'; this.modeT = 0; this.jump = null; this.brS = null; this.vuAt = 0; this.cd.clash = K.cd; b.z = 0; b.a = Math.PI / 2
+        this.mode = 'k'; this.modeT = 0; this.jump = null; this.brS = null; this.vuAt = 0; this.sch = []; this.cd.clash = K.cd; b.z = 0; b.a = Math.PI / 2
         this.act('roar', K.charge)
         this.emit('cl', this.cl.id, K.charge, K.dur, this.cl.need, n) // 用戶端：蓄力演出 → 對抗介面
         return true
@@ -433,8 +527,8 @@ export class WbSim {
         this.cl = null
         if (ok) {
             const d = Math.round(this.mx * K.hit)
-            this.clOk++; this.hp -= d; if (who.length) this.last = who[0].s
-            this.mode = 's'; this.modeT = 0; this.vu = -1; this.vuT = this.t + K.vu; this.act('hurt', K.vu)
+            this.clOk++; this.hp = Math.max(this.hp - d, Math.min(this.hp, this.mx * 0.01)); if (who.length) this.last = who[0].s
+            this.mode = 's'; this.modeT = 0; this.stDur = K.vu; this.vu = 1; this.vuT = this.t + K.vu; this.act('hurt', K.vu); this.W.cl = 1
             this.emit('clr', L.id, 1, d, K.vu, top, L.prog, L.need)
         } else {
             const pct = Math.round(K.failMax - (K.failMax - K.failMin) * clamp(L.prog / L.need, 0, 1))
@@ -448,15 +542,13 @@ export class WbSim {
         const g = S.a0 + (S.a1 - S.a0) * u; this.b.a = Math.atan2(Math.sin(g) * D.YS, Math.cos(g))
     }
     post() { // 每拍：吐息後的破綻；撲擊的位移
-        if (this.vuAt && this.t >= this.vuAt) { this.vuAt = 0; this.vu = 1; this.vuT = this.t + this.C.vuHead; this.emit('vu', 1, this.C.vuHead) }
-        const J = this.jump
+                const J = this.jump
         if (J) { const u = clamp((this.t - J.t0) / (J.t1 - J.t0), 0, 1); if (this.t >= J.t0) { this.b.x = J.x0 + (J.x1 - J.x0) * u; this.b.y = J.y0 + (J.y1 - J.y0) * u; this.b.z = Math.sin(u * Math.PI) } if (u >= 1) { this.jump = null; this.b.z = 0 } }
     }
     // ── 第二階段：升空。隕石與俯衝；四座鎮龍弩在時限內都充滿 → 墜地（暈眩＋虛弱）；一直拉不下來 → 血月審判
     takeoff() {
-        this.setMode('a'); this.bz = [0, 0, 0, 0]; this.bzW = 0; this.cd.met = 2.5; this.cd.dive = 7
-        const wings = (this.pt[2] <= 0 ? 1 : 0) + (this.pt[3] <= 0 ? 1 : 0)
-        this.airMax = this.C.air - wings * this.C.airWing
+        this.setMode('a'); this.bz = [0, 0, 0, 0]; this.bzW = 0; this.cd.met = 2; this.cd.dive = 5; this.sch = []
+        this.airMax = this.C.air
         this.bzN = Math.max(1, Math.ceil(this.targets().length / this.C.bzPer))
         this.bzK = clamp(this.targets().length, 1, 4) // 人很少的場次（不到 4 人）：要充滿的座數＝人數，一個人也拉得下來
         this.act('fly', 99, 0); this.airC = [this.b.x, this.b.y]
@@ -465,18 +557,18 @@ export class WbSim {
     air(dt) {
         const C = this.C, T = this.targets(), b = this.b
         // 半空中：在戰場上空盤旋（影子跟著移動）
-        const u = this.modeT, tx = Math.sin(u * 0.35) * 300, ty = -150 + Math.sin(u * 0.7) * 110, k = Math.min(1, dt * 0.8)
-        b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; b.a = turnTo(b.a, Math.atan2(ty - b.y + Math.cos(u * 0.7) * 40, tx - b.x + Math.cos(u * 0.35) * 60), 2 * dt)
+        const u = this.modeT * 2, tx = Math.sin(u * 0.35) * 300, ty = -150 + Math.sin(u * 0.7) * 110, k = Math.min(1, dt * 1.6) // v3：盤旋速度 200%
+        b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; b.a = turnTo(b.a, Math.atan2(ty - b.y + Math.cos(u * 0.7) * 40, tx - b.x + Math.cos(u * 0.35) * 60), 4 * dt)
         this.cd.met -= dt; this.cd.dive -= dt
         if (this.cd.met <= 0 && T.length) {
-            this.cd.met = 1.5
+            this.cd.met = 0.8
             const n = clamp(Math.ceil(T.length / 6), 2, 8)
             for (let i = 0; i < n; i++) { const p = this.pick(T); this.tg(0, p.x + (this.rnd() - 0.5) * 160, p.y + (this.rnd() - 0.5) * 110, 105, 1.5, this.dm('meteor'), { n: 'met' }) }
         }
         if (this.cd.dive <= 0 && T.length) {
-            this.cd.dive = 10
+            this.cd.dive = 5.5
             const p = this.pick(T), a = (this.rnd() < 0.5 ? 0 : Math.PI) + (this.rnd() - 0.5) * 0.9, L = D.R * 2.3, x0 = p.x - Math.cos(a) * L / 2, y0 = p.y - Math.sin(a) * L / 2 * D.YS // 俯衝：大致橫向掃過戰場
-            this.tg(2, x0, y0, 0, 2, this.dm('dive'), { a: +a.toFixed(3), len: L, w: 120, n: 'dive' }); this.diveAt = this.t + 2; this.diveT = this.t + 3.6 // 俯衝通過的 1.6 秒內近戰也打得到
+            this.tg(2, x0, y0, 0, 2, this.dm('dive'), { a: +a.toFixed(3), len: L, w: 120, n: 'dive', le: 1 }) // v3：俯衝＝即死招式（預警 2 秒不縮；翻滾的無敵躲得掉）; this.diveAt = this.t + 2; this.diveT = this.t + 3.6 // 俯衝通過的 1.6 秒內近戰也打得到
         }
         // 鎮龍弩
         const need = this.bzN
@@ -489,18 +581,17 @@ export class WbSim {
         }
         if (this.bz.filter((v) => v >= 1).length >= (this.bzK || 4)) return this.crash()
         if (this.bzW && this.t >= this.bzW) { this.bz = [0, 0, 0, 0]; this.bzW = 0; this.emit('bzx') } // 沒趕上：鎖鏈鬆脫，全部重來
-        if (this.modeT >= this.airMax) { this.setMode('j'); this.bz = [0, 0, 0, 0]; this.bzW = 0; this.jFrom = [b.x, b.y]; this.emit('judge', 4, C.dmg.judge) }
+        if (this.modeT >= this.airMax) { this.setMode('j'); this.bz = [0, 0, 0, 0]; this.bzW = 0; this.jFrom = [b.x, b.y]; this.tel.judge++; this.emit('judge', 4, C.dmg.judge, 1) }
     }
     judgeTick() { // 審判：飛到崖邊上空蓄力（月石柱的影子才對得上）；結束後在崖邊落地
         const b = this.b, u = clamp(this.modeT / 2.5, 0, 1), k = u * u * (3 - 2 * u)
         b.x = this.jFrom[0] + (D.boss[0] - this.jFrom[0]) * k; b.y = this.jFrom[1] + (D.boss[1] - this.jFrom[1]) * k; if (u >= 1) b.a = Math.PI / 2
-        if (this.modeT >= 7) { this.setMode('g'); this.emit('land', 0); this.act('roar', 1.6) }
+        if (this.modeT >= 7) { this.setMode('g'); this.modeT = this.C.ground2 - 8; this.emit('land', 0); this.act('roar', 1.6) } // 沒拉下來：護鱗還在，落地 8 秒後再升空
     }
     crash() {
         const b = this.b; [b.x, b.y] = this.clampB(b.x, b.y)
-        this.setMode('c'); this.bz = [0, 0, 0, 0]; this.bzW = 0; this.crashN = (this.crashN || 0) + 1
-        this.vu = -1; this.vuT = this.t + this.C.vuCrash; this.emit('crash', this.C.vuCrash); this.act('hurt', this.C.vuCrash)
-        for (const i of [2, 3]) if (this.pt[i] > 0) this.partHit(i, this.ptMx * this.C.crashWing)
+        this.setMode('c'); this.bz = [0, 0, 0, 0]; this.bzW = 0; this.crashN = (this.crashN || 0) + 1; this.W.cr = 1
+        this.vu = 1; this.vuT = this.t + this.C.vuCrash; this.emit('crash', this.C.vuCrash); this.act('hurt', this.C.vuCrash)
     }
     finish(res) {
         this.st = res === 'win' ? ST.WIN : ST.FAIL; this.hp = Math.max(0, this.hp); this.res = res; this.endAt = this.t
@@ -512,7 +603,7 @@ export class WbSim {
     snapshot() {
         this.post()
         const pl = []
-        for (const p of this.pl.values()) { if (!this.on(p)) continue; pl.push(p.s, Math.round(p.x), Math.round(p.y), p.d | ((p.fl & 3) << 3) | (p.dead ? 32 : 0) | (p.away ? 64 : 0), p.dead ? Math.round(p.rv / this.C.revSec * 100) : p.hp) }
+        for (const p of this.pl.values()) { if (!this.on(p)) continue; pl.push(p.s, Math.round(p.x), Math.round(p.y), p.d | ((p.fl & 3) << 3) | (p.dead ? 32 : 0) | (p.away ? 64 : 0), p.dead ? Math.round(clamp((this.t - p.dnAt) / this.C.revSec, 0, 1) * 100) : p.hp) }
         const s = {
             q: ++this.q, st: this.st, t: +this.t.toFixed(2), hp: Math.max(0, Math.round(this.hp)), mx: Math.round(this.mx), ph: this.ph, m: this.mode, mt: +this.modeT.toFixed(1),
             pt: [Math.round(this.pt[1] * 1000), Math.round(this.pt[2] * 1000), Math.round(this.pt[3] * 1000)], pl, ev: this.ev,
@@ -525,6 +616,10 @@ export class WbSim {
             if (L.ph) { s.cp = []; for (const p of this.pl.values()) if (p.ckId === L.id && p.ckC > 0) s.cp.push(p.s, p.ckC) }
         }
         if (this.vuT > this.t) s.vu = [this.vu, +(this.vuT - this.t).toFixed(1)]
+        s.wk = [this.wkNow(), this.wk, +Math.max(0, this.wkSh - this.t).toFixed(1)] // [現在打得到的地方（−1＝全身保護）, 弱點在哪, 切換還剩幾秒]
+        if (this.rs) { const L = this.rs; s.rs = [L.id, +Math.max(0, L.t1 - this.t).toFixed(1), L.need, L.p.map((q) => [q[0], Math.round(q[1] * 100)])] }
+        if (this.st === ST.FIGHT && this.floorHp() > 0 && this.hp - this.floorHp() < this.mx * 0.004) s.gt = 1 // 卡在生命門檻：要先破解這個階段的機制
+        s.fr = this.C.frost ? 1 : 0; s.rv = this.C.revSec
         if (this.heartT > this.t) s.ht = +(this.heartT - this.t).toFixed(1)
         return s
     }
@@ -538,16 +633,28 @@ export class WbSim {
         const mean = (f) => { const v = cand.map(f); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0 }
         const mD = mean((p) => p.dmg) || 1
         const rows = all.map((p) => {
-            const sD = Math.min(3, p.dmg / mD), sM = Math.min(3, p.bzS / 8 + (p.part + p.heart) / mD + (p.clS || 0) / (C.clash.per * C.clash.dur)), sR = Math.min(3, p.res * 0.75), sG = Math.min(1, p.kills / 60), sP = Math.min(1, p.act / dur)
-            const any = p.dmg > 0 || p.bzS > 0 || p.res > 0 || p.kills > 0 || p.clS > 0
-            return { slot: p.s, uid: p.uid, name: p.name, ok: p.act >= need && any, sc: +(sD + sM + sR + sG + sP).toFixed(3), sD, sM, sR, dmg: Math.round(p.dmg), part: Math.round(p.part), heart: Math.round(p.heart), bz: +p.bzS.toFixed(1), res: p.res, cl: p.clS | 0, kills: p.kills, act: Math.round(p.act), downs: p.downs, late: p.late, over: Math.round(p.over), pots: this.potsOf(p) }
+            const sD = Math.min(3, p.dmg / mD), sM = Math.min(3, p.bzS / 8 + p.rsS / 8 + (p.part + p.heart) / mD + (p.clS || 0) / (C.clash.per * C.clash.dur)), sR = Math.max(0, 1.5 - p.downs * 0.5), sG = Math.min(1, p.kills / 60), sP = Math.min(1, p.act / dur)
+            const any = p.dmg > 0 || p.bzS > 0 || p.rsS > 0 || p.kills > 0 || p.clS > 0
+            return { slot: p.s, uid: p.uid, name: p.name, ok: p.act >= need && any, sc: +(sD + sM + sR + sG + sP).toFixed(3), sD, sM, sR, dmg: Math.round(p.dmg), part: Math.round(p.part), heart: Math.round(p.heart), bz: +p.bzS.toFixed(1), rs: +p.rsS.toFixed(1), res: 0, imm: Math.round(p.imm), er: p.erMx, dth: p.dth, deadT: Math.round(p.deadT), heal: p.heal, cls: p.cls, lv: p.lv, cl: p.clS | 0, kills: p.kills, act: Math.round(p.act), downs: p.downs, late: p.late, over: Math.round(p.over), pots: this.potsOf(p) }
         })
         const ok = rows.filter((r) => r.ok).sort((a, b) => b.sc - a.sc)
         const top = (f, min) => { let b = null; for (const r of ok) if (f(r) > min && (!b || f(r) > f(b))) b = r; return b ? b.slot : -1 }
-        const titles = { dmg: top((r) => r.dmg, 0), mech: top((r) => r.sM, 0), res: top((r) => r.res, 0), last: this.res === 'win' && this.last != null ? this.last : -1 }
+        // 不倒者（titles.res）：全程參戰、倒地最少（最多一次；同樣次數取貢獻高的）——v3 取消隊友救援
+        const titles = { dmg: top((r) => r.dmg, 0), mech: top((r) => r.sM, 0), res: (() => { let b = null; for (const r of ok) if (r.act >= dur * 0.8 && r.dmg > 0 && (!b || r.downs < b.downs)) b = r; return b && b.downs <= 1 ? b.slot : -1 })(), last: this.res === 'win' && this.last != null ? this.last : -1 }
         const med = ok.length ? ok[Math.floor((ok.length - 1) / 2)].sc : 0, heroN = Math.ceil(ok.length * 0.2)
         ok.forEach((r, i) => { r.tier = i < heroN || r.slot === titles.dmg || r.slot === titles.mech || r.slot === titles.res ? 3 : r.sc >= med ? 2 : 1 })
         for (const r of rows) if (!r.ok) r.tier = 0
-        return { res: this.res, wave: this.wave, t: Math.round(dur), n0: this.n0 | 0, n: all.length, hp: Math.round(this.hp), mx: Math.round(this.mx), ph: this.ph, phT: this.phT, brk: this.brk.slice(), crash: this.crashN | 0, clash: [this.clOk | 0, this.clBad | 0], titles, rows, curve: this.nCurve, flags: this.flags }
+        return { res: this.res, wave: this.wave, t: Math.round(dur), n0: this.n0 | 0, n: all.length, hp: Math.round(this.hp), mx: Math.round(this.mx), ph: this.ph, phT: this.phT, brk: this.brk.slice(), crash: this.crashN | 0, clash: [this.clOk | 0, this.clBad | 0], titles, rows, curve: this.nCurve, flags: this.flags, wipes: this.wipes | 0, rsn: [this.rsOk | 0, this.rsBad | 0], tel: this.telOut(rows) }
+    }
+    // 營運紀錄（不含玩家名稱；跟著結果存進 wb_events.result）
+    telOut(rows) {
+        const T = this.tel, R = (v) => Math.round(v), q = (v, f) => v.length ? v[Math.min(v.length - 1, Math.floor((v.length - 1) * f))] : 0
+        const act = rows.filter((r) => r.act > 30), dps = act.map((r) => R(r.dmg / Math.max(1, r.act - r.deadT))).sort((a, b) => a - b), lv = act.map((r) => r.lv | 0).sort((a, b) => a - b)
+        const cls = {}; for (const r of act) { const c = cls[r.cls] || (cls[r.cls] = { n: 0, dmg: 0, imm: 0, heal: 0, mech: 0, downs: 0 }); c.n++; c.dmg += r.dmg; c.imm += r.imm; c.heal += r.heal; c.mech += R(r.bz + r.rs + r.cl / 10); c.downs += r.downs }
+        const erMax = [0, 0, 0, 0, 0, 0, 0]; for (const r of act) erMax[clamp(r.er | 0, 0, 6)]++
+        return { v: 3, ph: T.ph.slice(1).map(R), seal: R(T.seal), open: T.open.map(R), zd: T.zd.map(R), imm: T.imm.map(R), gate: R(T.gate),
+            mech: { rs: [this.rsOk | 0, this.rsBad | 0], bz: [this.crashN | 0, T.judge | 0], cl: [this.clOk | 0, this.clBad | 0] },
+            dth: { n: T.dth.reduce((a, b) => a + b, 0), er: T.dth[1], le: T.dth[2], hp: T.dth[3], unk: T.dth[0] }, erAtDeath: T.erD, erMax, wipes: this.wipes | 0,
+            deadT: R(T.deadT), actT: R(act.reduce((a, r) => a + r.act, 0)), dps: [q(dps, 0.1), q(dps, 0.5), q(dps, 0.9), dps.length ? dps[dps.length - 1] : 0], lv: [lv[0] | 0, q(lv, 0.5), lv.length ? lv[lv.length - 1] : 0], cls, frost: this.flags.filter((f) => f.kind === 'pot_frost').length }
     }
 }
