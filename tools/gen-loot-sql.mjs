@@ -46,7 +46,7 @@ L.CFG.job.base = Object.fromEntries(Object.keys(ADV).map((k) => [k, ADV[k].base]
 for (const k in ADV) if (!L.CFG.job.nodes[k]) throw new Error('二轉職業沒有技能樹：' + k)
 // 測試中的章節（CFG.kn 第三章、CFG.fn 第四章，同一套規則；dg＝副本 id）：test 時只寫進測試設定
 const TCH = [['castle', L.CFG.kn], ['forge', L.CFG.fn]].filter(([, c]) => c).map(([dg, c]) => ({ dg: c.dg || dg, k: c.k, tf: c.tf, test: !!c.test }))
-const gear = Object.keys(L.GEAR).filter((k) => !(!process.argv.includes('--beta') && TCH.some((c) => c.test && c.k.includes(k)))).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
+const gear = Object.keys(L.GEAR).filter((k) => !L.GEAR[k].noEnh && !(!process.argv.includes('--beta') && TCH.some((c) => c.test && c.k.includes(k)))).map((k) => `(${q(k)}, ${q(L.GEAR[k].slot === 'weapon' ? 'weapon' : 'armor')})`)
 const BETA = process.argv.includes('--beta'), KEY = BETA ? 'loot_beta' : 'loot', OUT = BETA ? 'loot-beta.sql' : 'loot.sql'
 // v1.13.0：Beta 測試中的新裝備（CFG.gn.k）在測試設定裡賣價 0——不能賣給商人、不能擺攤（stall_open 只收 sell > 0 的裝備），
 //   一般強化碎裂也不產生破碎精華（enhance_bless）。測試資產不換成真的金幣或材料、不流到一般玩家；正式設定（loot.sql）照常有賣價。

@@ -3032,6 +3032,11 @@ begin
        and public._wb_chest_mode('prod') <> 'all' and (p_target <> 'one' or not exists (select 1 from public.profiles pp where pp.id = p_user and pp.role in ('tester', 'gm'))) then
         raise exception 'wbchest locked' using errcode = '22023';
     end if;
+    -- 古龍武器箱／防具箱（2027-01）：正式站還沒開放（wb.ex.on.prod <> all）之前，同樣只能寄給單一測試帳號或 GM
+    if exists (select 1 from jsonb_array_elements(its) t(x) where t.x ->> 'k' in ('wbwbox', 'wbabox'))
+       and public._wbx_mode('prod') <> 'all' and (p_target <> 'one' or not exists (select 1 from public.profiles pp where pp.id = p_user and pp.role in ('tester', 'gm'))) then
+        raise exception 'wbx locked' using errcode = '22023';
+    end if;
     if p_target = 'one' then
         select coalesce(p.name, s.data ->> 'name') into tname from public.profiles p left join public.saves s on s.user_id = p.id where p.id = p_user;
         if not found then raise exception 'no such player' using errcode = '22023'; end if;
@@ -9112,7 +9117,7 @@ declare
     fixed boolean := false;
 begin
     if jsonb_typeof(p_old) <> 'object' or jsonb_typeof(d) <> 'object' then return jsonb_build_object('d', d, 'fixed', false); end if;
-    foreach k in array array['shard', 'bstone', 'mcard', 'mcard7', 'wbchest', 'sscn', 'ssch'] loop
+    foreach k in array array['shard', 'bstone', 'mcard', 'mcard7', 'wbchest', 'wbwbox', 'wbabox', 'sscn', 'ssch'] loop
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n0 from public._inv(p_old) t(x) where t.x ->> 'k' = k;
         continue when n0 = 0;
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n1 from public._inv(d) t(x) where t.x ->> 'k' = k;
@@ -13310,15 +13315,15 @@ declare
     n1 integer;
 begin
     if jsonb_typeof(p_old) <> 'object' or jsonb_typeof(p_new) <> 'object' then return; end if;
-    foreach k in array array['shard', 'bstone', 'mcard', 'mcard7', 'wbchest', 'sscn', 'ssch'] loop
+    foreach k in array array['shard', 'bstone', 'mcard', 'mcard7', 'wbchest', 'wbwbox', 'wbabox', 'sscn', 'ssch'] loop
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n0 from public._inv(p_old) t(x) where t.x ->> 'k' = k;
         continue when n0 = 0;
         select coalesce(sum(greatest(case when jsonb_typeof(t.x -> 'n') = 'number' then floor((t.x ->> 'n')::numeric)::integer else 1 end, 1)), 0) into n1 from public._inv(p_new) t(x) where t.x ->> 'k' = k;
         continue when n1 >= n0;
         insert into public.mails (user_id, to_name, sender, title, body, items)
-        values (p_uid, p_new ->> 'name', case when k in ('mcard', 'mcard7', 'wbchest') then '奧蘭德營運團隊' when k in ('sscn', 'ssch') then '招魂師莫迪恩' else '鐵匠葛倫' end,
-                case when k in ('sscn', 'ssch') then '代為保管的招魂卷軸' when k in ('mcard', 'mcard7') then '代為保管的冒險者月卡' when k = 'wbchest' then '血月古龍狩獵寶箱（代為保管）' else '代為保管的強化材料' end,
-                case when k in ('sscn', 'ssch') then '背包放不下的招魂卷軸先替你保管在這裡，記得領取。' when k in ('mcard', 'mcard7') then '背包放不下的冒險者月卡先替你保管在這裡，記得領取。' when k = 'wbchest' then '背包放不下的血月古龍狩獵寶箱先替你保管在這裡。這封信沒有領取期限。' else '背包放不下的強化材料先替你保管在這裡，記得領取。' end, jsonb_build_array(jsonb_build_object('k', k, 'n', n0 - n1)));
+        values (p_uid, p_new ->> 'name', case when k in ('mcard', 'mcard7', 'wbchest', 'wbwbox', 'wbabox') then '奧蘭德營運團隊' when k in ('sscn', 'ssch') then '招魂師莫迪恩' else '鐵匠葛倫' end,
+                case when k in ('sscn', 'ssch') then '代為保管的招魂卷軸' when k in ('mcard', 'mcard7') then '代為保管的冒險者月卡' when k in ('wbwbox', 'wbabox') then '古龍寶箱（代為保管）' when k = 'wbchest' then '血月古龍狩獵寶箱（代為保管）' else '代為保管的強化材料' end,
+                case when k in ('sscn', 'ssch') then '背包放不下的招魂卷軸先替你保管在這裡，記得領取。' when k in ('mcard', 'mcard7') then '背包放不下的冒險者月卡先替你保管在這裡，記得領取。' when k in ('wbwbox', 'wbabox') then '背包放不下的古龍寶箱先替你保管在這裡，記得領取。' when k = 'wbchest' then '背包放不下的血月古龍狩獵寶箱先替你保管在這裡。這封信沒有領取期限。' else '背包放不下的強化材料先替你保管在這裡，記得領取。' end, jsonb_build_array(jsonb_build_object('k', k, 'n', n0 - n1)));
     end loop;
 end $$;
 revoke execute on function public._bl_owe(uuid, jsonb, jsonb) from public, anon, authenticated;
@@ -14401,7 +14406,7 @@ begin
     select * into p from public.profiles where id = uid;
     if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
     md := public._wb_mode(env0);
-    if not (md = 'all' or (md = 'tester' and p.role in ('tester', 'gm'))) then return jsonb_build_object('ok', true, 'on', false, 'chest', public._wb_chest_view(uid, p.role, env0)); end if;
+    if not (md = 'all' or (md = 'tester' and p.role in ('tester', 'gm'))) then return jsonb_build_object('ok', true, 'on', false, 'chest', public._wb_chest_view(uid, p.role, env0), 'ex', public._wbx_view(p.role, env0)); end if;
     select * into e from public.wb_events where id = public._wb_cur(env0);
     if found then
         ev := jsonb_build_object('id', e.id, 't0', floor(extract(epoch from e.t0) * 1000), 'kind', e.kind, 'state', e.state, 'st', case when e.st_at > now() - interval '30 seconds' then e.st end,
@@ -14411,7 +14416,7 @@ begin
     return jsonb_build_object('ok', true, 'on', true, 'now', floor(extract(epoch from clock_timestamp()) * 1000), 'next', floor(extract(epoch from public._wb_next(now(), env0)) * 1000),
         'pre', coalesce((c ->> 'pre')::integer, 3600), 'cap', coalesce((c ->> 'cap')::integer, 50), 'can', public._wb_need(uid), 'ev', ev,
         'claim', coalesce((select jsonb_agg(r.ev order by x.t0) from public.wb_rewards r join public.wb_events x on x.id = r.ev where r.user_id = uid and r.claimed_at is null and x.env = env0 and (x.ended_at > now() - interval '7 days' or r.chest > 0)), '[]'::jsonb),
-        'tester', env0 = 'beta' and p.role in ('tester', 'gm'), 'chest', public._wb_chest_view(uid, p.role, env0));
+        'tester', env0 = 'beta' and p.role in ('tester', 'gm'), 'chest', public._wb_chest_view(uid, p.role, env0), 'ex', public._wbx_view(p.role, env0));
 end $$;
 
 -- 玩家：走進裂隙。成功回傳 { ok, id, slot, key（自己的輸入金鑰）, tin, tout（頻道）, anchor（快照金鑰鏈的錨點）, hz, t0, now, gather, intro }
@@ -14539,8 +14544,10 @@ begin
         rl := public._wb_roll(res, case when chs and j.slot is distinct from tops then 0 else tier end, brk, j.cls);
         ch := case when chs then 1 else 0 end;
         tt := (select coalesce(jsonb_agg(z.k), '[]'::jsonb) from jsonb_each(case when jsonb_typeof(p_result -> 'titles') = 'object' then p_result -> 'titles' else '{}'::jsonb end) z(k, v) where jsonb_typeof(z.v) = 'number' and (z.v #>> '{}')::integer = j.slot);
-        insert into public.wb_rewards (ev, user_id, tier, score, titles, gear, bag, stat, chest, top) values (p_ev, j.user_id, tier, coalesce((r ->> 'sc')::numeric, 0), tt, rl -> 'gear', rl -> 'bag',
-            jsonb_build_object('dmg', r -> 'dmg', 'res', r -> 'res', 'bz', r -> 'bz', 'kills', r -> 'kills', 'downs', r -> 'downs', 'act', r -> 'act'), ch, chs and j.slot = tops) on conflict do nothing;
+        insert into public.wb_rewards (ev, user_id, tier, score, titles, gear, bag, stat, chest, top, ex) values (p_ev, j.user_id, tier, coalesce((r ->> 'sc')::numeric, 0), tt, rl -> 'gear', rl -> 'bag',
+            jsonb_strip_nulls(jsonb_build_object('dmg', r -> 'dmg', 'res', r -> 'res', 'bz', r -> 'bz', 'kills', r -> 'kills', 'downs', r -> 'downs', 'act', r -> 'act',
+                'rs', r -> 'rs', 'imm', r -> 'imm', 'er', r -> 'er', 'dth', r -> 'dth', 'deadT', r -> 'deadT', 'heal', r -> 'heal', 'cl', r -> 'cl')), ch, chs and j.slot = tops,
+            case when res = 'win' then public._wb_ex_roll(e.env) end) on conflict do nothing; -- ex：古龍專屬掉落（原有獎勵之外另外抽一次，@wbx）
         get diagnostics ins = row_count;
         continue when ins = 0;
         n := n + 1; tot := tot + tier;
@@ -14626,6 +14633,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
     uid uuid := auth.uid(); p public.profiles; env0 text := public._raid_env(); e public.wb_events; w public.wb_rewards; lc jsonb := public._cfg();
     d jsonb; rv integer; put jsonb; mi jsonb := '[]'::jsonb; ml jsonb; it text; bx jsonb; q integer; bec jsonb := '{}'::jsonb; res jsonb; mc jsonb := '[]'::jsonb; cm bigint; i integer; bc bigint;
+    xk text; xp text; xr jsonb; xm jsonb := '[]'::jsonb; xmail bigint; -- 古龍專屬掉落（@wbx）
 begin
     if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
     select * into p from public.profiles where id = uid;
@@ -14641,8 +14649,29 @@ begin
     if w.claimed_at is not null then return w.res || jsonb_build_object('ok', true, 'dup', true, 'rev', rv); end if;
     if e.ended_at < now() - interval '7 days' and w.chest <= 0 then return jsonb_build_object('ok', false, 'reason', 'none'); end if; -- 有血月古龍狩獵寶箱的獎勵沒有領取期限
     res := jsonb_build_object('res', e.res, 'tier', w.tier, 'titles', w.titles, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart, 'test', env0 = 'beta', 'stat', w.stat, 'chest', w.chest, 'top', w.top);
+    if env0 = 'prod' and rv is distinct from p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    -- 古龍專屬掉落（@wbx）：w 武器箱｜a 防具箱｜p 寵物。寵物直接記在 pets（每一站各自一份）；已經有這隻寵物＝換成一個古龍防具箱。箱子在正式站放進背包，Beta 站只顯示（不進存檔）
+    if w.ex is not null then
+        xk := case w.ex when 'w' then 'wbwbox' when 'a' then 'wbabox' end;
+        if w.ex = 'p' then
+            xp := coalesce(public._wb_cfg() -> 'ex' ->> 'pet', '');
+            if xp <> '' and public._pet_grant(uid, env0, xp, 'wb') then xr := jsonb_build_object('t', 'p', 'pet', xp);
+            else xk := 'wbabox'; xr := jsonb_build_object('t', 'a', 'dup', xp); end if;
+        else xr := jsonb_build_object('t', w.ex); end if;
+        if xk is not null then xr := xr || jsonb_build_object('k', xk); end if;
+        res := res || jsonb_build_object('ex', xr);
+    end if;
     if env0 = 'prod' then
-        if rv is distinct from p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+        if xk is not null then -- 放進背包（可堆疊）；放不下的另外寄一封沒有期限的信（和狩獵寶箱相同）
+            put := public._loot_put(d, xk, 1, public._wbx_lc(lc), xm); d := put -> 'd'; xm := put -> 'mi';
+            if jsonb_array_length(xm) > 0 then
+                insert into public.mails (user_id, to_name, sender, title, body, items) values (uid, d ->> 'name', '奧蘭德營運團隊', '古龍寶箱（代為保管）',
+                    '背包放不下的古龍寶箱先替你保管在這裡。這封信沒有領取期限；整理好背包後領取，回到村莊就能開啟。', xm) returning id into xmail;
+            end if;
+            perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'drop', 'k', xk, 'n', 1, 'ref', jsonb_build_object('wb', p_ev, 'mail', xmail))));
+            bec := bec || jsonb_build_object(xk || '_in|wb', 1); d := d || jsonb_build_object('bagNew', true);
+        end if;
+        if xr ->> 't' = 'p' then bec := bec || jsonb_build_object('pet:' || xp || '|wb', 1); end if;
         for it in select g #>> '{}' from jsonb_array_elements(w.gear) t(g) loop
             put := public._loot_put(d, it, 1, lc, mi); d := put -> 'd'; mi := put -> 'mi';
             q := coalesce((lc -> 'items' -> it ->> 'q')::integer, 0);
@@ -14680,7 +14709,7 @@ begin
     end loop;
     res := res || jsonb_build_object('cmail', cm, 'mail', ml, 'pots', (select jj.pots from public.wb_joins jj where jj.ev = p_ev and jj.user_id = uid));
     update public.wb_rewards set claimed_at = now(), res = res where ev = p_ev and user_id = uid;
-    insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_claim', uid, jsonb_build_object('ev', p_ev, 'env', env0, 'tier', w.tier, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart));
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'wb_claim', uid, jsonb_build_object('ev', p_ev, 'env', env0, 'tier', w.tier, 'gear', w.gear, 'bag', w.bag, 'heart', w.heart, 'ex', xr));
     return res || jsonb_build_object('ok', true, 'rev', rv, 'data', case when env0 = 'prod' then d end, 'bc', bc);
 end $$;
 
@@ -15324,7 +15353,7 @@ create or replace function public.pet_show_ok(p_q jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$
     select case when auth.uid() is null or jsonb_typeof(p_q) is distinct from 'array' or jsonb_array_length(p_q) > 40 then '[]'::jsonb
         else coalesce((select jsonb_agg(coalesce(
-                jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and (x ->> 1) ~ '^[xc]p_[a-z0-9_]{1,16}$'
+                jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and (x ->> 1) ~ '^[xcw]p_[a-z0-9_]{1,16}$'
                 and x ->> 2 = public._pet_tok(public._soul_env(), x ->> 0, x ->> 1), false) order by i)
             from jsonb_array_elements(p_q) with ordinality t(x, i)), '[]'::jsonb) end
 $$;
@@ -20716,3 +20745,133 @@ revoke execute on function public._cx_cfg(), public._cx_on(text), public._cx_pt(
     public.codex_state(), public.codex_reg(text, integer, integer, integer), public.codex_kit(text), public.gm_codex_user(uuid), public.gm_codex_stats() from public, anon, authenticated;
 grant execute on function public.codex_state(), public.codex_reg(text, integer, integer, integer), public.codex_kit(text), public.gm_codex_user(uuid), public.gm_codex_stats() to authenticated;
 -- @codex-end
+
+-- @wbx-begin ───────────────────────── 血月古龍專屬掉落（2027-01，世界 BOSS 全面重整） ─────────────────────────
+--   討伐成功時，每位有效貢獻（tier ≥ 1）的玩家在原有獎勵（現場掉寶、材料、狩獵寶箱）之外另外抽一次：古龍武器箱 0.5%、古龍防具箱 1%、古龍寵物 1%、沒有 97.5%（'wb'.ex.p）。
+--   抽取在結算（_wb_settle → wb_rewards.ex），入帳在領獎（wb_claim）：箱子放進背包、寵物記在 pets；已經有寵物＝換成一個防具箱。
+--   箱子是受管制的道具（同狩獵寶箱）：沒有賣價、不能擺攤與交易、少了會補回。開箱 wbx_open：武器箱自選（四把各對應一個一轉職業，二轉通用）、防具箱五個部位機率相同。
+--   專屬裝備（dr_）不在強化表（enh_items）＝一般強化、祝福強化都會被伺服器拒絕；能力直接寫在裝備本身，存檔上不帶強化等級。
+--   開關 'wb'.ex.on：{ prod, beta } = off｜tester｜all。off＝結算不抽、不能開箱。'wb'.ex.bp：只在 Beta 站用的測試機率（驗收用；沒有＝和正式相同）。
+alter table public.wb_rewards add column if not exists ex text;
+create table if not exists public.wbx_log ( -- 每一次開古龍寶箱：重送用、GM 查核用
+    id      bigint generated always as identity primary key,
+    user_id uuid not null references auth.users (id) on delete cascade,
+    env     text not null, rid text not null, box text not null, res jsonb not null, rev integer,
+    at      timestamptz not null default now(),
+    unique (user_id, rid)
+);
+alter table public.wbx_log enable row level security;
+revoke all on public.wbx_log from public, anon, authenticated;
+update public.game_config set v = v || jsonb_build_object('ex', '{"on":{"prod":"off","beta":"tester"},"p":{"w":0.005,"a":0.01,"p":0.01},"pet":"wp_drake","box":{"wbwbox":["dr_sword","dr_staff","dr_bow","dr_blade"],"wbabox":["dr_head","dr_body","dr_hand","dr_legs","dr_foot"]}}'::jsonb)
+    where k = 'wb' and not (v ? 'ex');
+update public.game_config set v = v || '{"wp_drake":{"q":4,"mag":75}}'::jsonb where k = 'pets' and not (v ? 'wp_drake');
+update public.game_config set v = jsonb_set(jsonb_set(jsonb_set(jsonb_set(v, '{items,wbwbox}', coalesce(v -> 'items' -> 'wbwbox', '{"q":4}'::jsonb)), '{stack,wbwbox}', coalesce(v -> 'stack' -> 'wbwbox', '99'::jsonb)),
+        '{items,wbabox}', coalesce(v -> 'items' -> 'wbabox', '{"q":4}'::jsonb)), '{stack,wbabox}', coalesce(v -> 'stack' -> 'wbabox', '99'::jsonb))
+    where k in ('loot', 'loot_beta') and jsonb_typeof(v -> 'items') = 'object' and jsonb_typeof(v -> 'stack') = 'object' and not (v -> 'items' ? 'wbwbox' and v -> 'items' ? 'wbabox' and v -> 'stack' ? 'wbwbox' and v -> 'stack' ? 'wbabox');
+
+create or replace function public._wbx_mode(p_env text) returns text
+language sql stable security definer set search_path = '' as $$
+    select coalesce(case when jsonb_typeof(c -> 'on') = 'object' then c -> 'on' ->> p_env end, 'off') from (select public._wb_cfg() -> 'ex' as c) x
+$$;
+create or replace function public._wbx_ok(p_role text, p_env text) returns boolean
+language sql stable security definer set search_path = '' as $$
+    select m = 'all' or (m = 'tester' and p_role in ('tester', 'gm')) from (select public._wbx_mode(p_env) as m) x
+$$;
+-- 這一站實際使用的機率（Beta 站可以另外設定測試機率 bp）
+create or replace function public._wbx_p(p_env text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select case when p_env = 'beta' and jsonb_typeof(c -> 'bp') = 'object' then c -> 'bp' else coalesce(c -> 'p', '{}'::jsonb) end from (select public._wb_cfg() -> 'ex' as c) x
+$$;
+-- 掉落設定加上兩種箱子的堆疊上限（正式的 loot 設定還沒有它們的時候也能放進背包）
+create or replace function public._wbx_lc(p_lc jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+    select coalesce(p_lc, '{}'::jsonb) || jsonb_build_object('stack', coalesce(p_lc -> 'stack', '{}'::jsonb)
+        || jsonb_build_object('wbwbox', coalesce((p_lc -> 'stack' ->> 'wbwbox')::integer, 99), 'wbabox', coalesce((p_lc -> 'stack' ->> 'wbabox')::integer, 99)))
+$$;
+-- 給用戶端看的資訊：{ on（能不能開箱）, p（機率）, pet, box（兩種箱子各自的內容） }
+create or replace function public._wbx_view(p_role text, p_env text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select jsonb_build_object('on', public._wbx_ok(p_role, p_env), 'p', public._wbx_p(p_env), 'pet', c -> 'pet', 'box', c -> 'box', 'test', p_env = 'beta' and jsonb_typeof(c -> 'bp') = 'object')
+    from (select public._wb_cfg() -> 'ex' as c) x where jsonb_typeof(x.c) = 'object'
+$$;
+-- 結算時每位玩家抽一次：回傳 w｜a｜p｜null。開關關著、設定漏填＝不抽。三個機率各自限制在 0～1，加起來超過 1 時照順序取到滿為止
+create or replace function public._wb_ex_roll(p_env text) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare pr jsonb; r double precision := random(); w numeric; a numeric; pt numeric;
+begin
+    if public._wbx_mode(p_env) = 'off' then return null; end if;
+    pr := public._wbx_p(p_env);
+    if jsonb_typeof(pr) is distinct from 'object' then return null; end if;
+    w := least(greatest(coalesce((pr ->> 'w')::numeric, 0), 0), 1); a := least(greatest(coalesce((pr ->> 'a')::numeric, 0), 0), 1); pt := least(greatest(coalesce((pr ->> 'p')::numeric, 0), 0), 1);
+    if r < w then return 'w'; elsif r < w + a then return 'a'; elsif r < w + a + pt then return 'p'; end if;
+    return null;
+exception when others then return null; -- 設定寫錯＝不抽（不擋結算）
+end $$;
+-- 發一隻寵物（每個帳號每一站每種一隻）。回傳 true＝這次新得到；false＝已經有了，或 'pets' 裡沒有這隻的資料
+create or replace function public._pet_grant(p_uid uuid, p_env text, p_k text, p_src text) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare n integer;
+begin
+    if p_uid is null or p_env not in ('prod', 'beta') or not coalesce((select g.v ? p_k from public.game_config g where g.k = 'pets'), false) then return false; end if;
+    insert into public.pets (user_id, env, k, src) values (p_uid, p_env, p_k, p_src) on conflict do nothing;
+    get diagnostics n = row_count;
+    return n > 0;
+end $$;
+
+-- 玩家：開一個古龍武器箱／防具箱。p_box：wbwbox｜wbabox；p_pick：武器箱要選的武器代碼（防具箱不用給：伺服器隨機）。
+--   p_rev：手上的存檔版本；p_rid：用戶端產生的這次開箱編號，重送同一個編號拿到同一份結果（防具箱不會因為重送而重抽）。
+--   回傳 { ok, k（得到的裝備）, q, left, rev, data, bc } 或 { ok:false, reason: banned｜restart｜ops｜off｜bad｜battle｜stale（附 rev）｜noitem｜full }
+create or replace function public.wbx_open(p_rev integer, p_rid text, p_box text, p_pick text default null) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+#variable_conflict use_variable
+declare
+    uid uuid := auth.uid(); p public.profiles; env0 text := public._raid_env(); lc jsonb; d jsonb; rv integer; lg public.wbx_log;
+    pool jsonb; it text; tk jsonb; put jsonb; mi jsonb := '[]'::jsonb; u jsonb; res jsonb; lft integer; bc bigint; n integer;
+begin
+    if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+    select * into p from public.profiles where id = uid;
+    if not found or p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+    if public._rs_stale() then return jsonb_build_object('ok', false, 'reason', 'restart'); end if;
+    if public._ops_gate('claim', null) is not null then return jsonb_build_object('ok', false, 'reason', 'ops'); end if; -- 含單一操作權檢查
+    if public._ops_stop('wb') then return jsonb_build_object('ok', false, 'reason', 'ops', 'stop', true); end if;
+    if not public._wbx_ok(p.role, env0) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if coalesce(p_rid, '') !~ '^[A-Za-z0-9_-]{8,40}$' or coalesce(p_box, '') not in ('wbwbox', 'wbabox') then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+    select data, rev into d, rv from public.saves where user_id = uid for update;
+    if not found then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', 0); end if;
+    select * into lg from public.wbx_log where user_id = uid and rid = p_rid;
+    if found then return lg.res || jsonb_build_object('ok', true, 'dup', true, 'rev', rv, 'data', d); end if;
+    if exists (select 1 from public.wb_joins j join public.wb_events e on e.id = j.ev where j.user_id = uid and e.env = env0 and e.state in ('open', 'run')) then
+        return jsonb_build_object('ok', false, 'reason', 'battle');
+    end if;
+    lc := public._wbx_lc(public._cfg());
+    pool := public._wb_cfg() -> 'ex' -> 'box' -> p_box; n := case when jsonb_typeof(pool) = 'array' then jsonb_array_length(pool) else 0 end;
+    -- 箱子的內容要全部都是掉落設定認得的裝備（還沒套用新的掉落設定＝不開，箱子留著）
+    if n < 1 or exists (select 1 from jsonb_array_elements_text(pool) t(k) where coalesce(lc -> 'items' -> t.k ->> 'q', '') = '') then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if p_box = 'wbwbox' then
+        if p_pick is null or not (pool ? p_pick) then return jsonb_build_object('ok', false, 'reason', 'bad'); end if;
+        it := p_pick;
+    else
+        it := pool ->> least(floor(random() * n)::integer, n - 1);
+    end if;
+    if rv is distinct from p_rev then return jsonb_build_object('ok', false, 'reason', 'stale', 'rev', rv); end if;
+    tk := public._bag_take(d, p_box, 1);
+    if coalesce((tk ->> 'n')::integer, 0) < 1 then return jsonb_build_object('ok', false, 'reason', 'noitem', 'rev', rv); end if;
+    d := tk -> 'd';
+    put := public._loot_put(d, it, 1, lc, mi); d := put -> 'd'; mi := put -> 'mi'; u := put -> 'us' -> 0;
+    if jsonb_array_length(mi) > 0 then return jsonb_build_object('ok', false, 'reason', 'full', 'need', 1, 'rev', rv); end if; -- 放不下：整個不開（箱子留在背包、防具箱下次重新抽）
+    lft := public._bl_bag(d, p_box);
+    d := d || jsonb_build_object('bagNew', true);
+    update public.saves set data = d, rev = rv + 1, updated_at = now() where user_id = uid; rv := rv + 1;
+    perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'use', 'k', p_box, 'ref', jsonb_build_object('rid', p_rid))));
+    perform public._alog(uid, jsonb_build_array(jsonb_build_object('ev', 'drop', 'k', it, 'u', u, 'ref', jsonb_build_object('wbx', p_rid, 'box', p_box))));
+    perform public._econ(uid, jsonb_build_object(p_box || '_open', 1, 'gear:q' || coalesce((lc -> 'items' -> it ->> 'q')::integer, 0) || ':0|wbx', 1, 'wbx:' || it, 1));
+    bc := public._bc_add(uid, 'drop', 'wbx:' || uid || ':' || p_rid, jsonb_build_object('k', it, 'q', (lc -> 'items' -> it ->> 'q')::integer, 'src', 'wbx'));
+    res := jsonb_build_object('k', it, 'q', (lc -> 'items' -> it ->> 'q')::integer, 'box', p_box, 'left', lft);
+    insert into public.wbx_log (user_id, env, rid, box, res, rev) values (uid, env0, p_rid, p_box, res, rv);
+    insert into public.audit_log (actor, action, target, detail) values (uid, 'wbx_open', uid, jsonb_build_object('env', env0, 'rid', p_rid, 'box', p_box, 'k', it, 'pick', p_pick));
+    return res || jsonb_build_object('ok', true, 'rev', rv, 'data', d, 'bc', bc);
+end $$;
+revoke all on function public._wbx_mode(text), public._wbx_ok(text, text), public._wbx_p(text), public._wbx_lc(jsonb), public._wbx_view(text, text), public._wb_ex_roll(text),
+    public._pet_grant(uuid, text, text, text), public.wbx_open(integer, text, text, text) from public, anon, authenticated;
+grant execute on function public.wbx_open(integer, text, text, text) to authenticated;
+-- @wbx-end
