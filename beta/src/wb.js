@@ -645,7 +645,7 @@
                 const left = v[4] - age; if (left < 0.3) return
                 B.rs = { id: v[3], t1: v[1] + v[4], need: v[5], idx: v[6], sec: v[7], R: v[8] || 115 }
                 for (const i of v[6]) E.tgAdd(D.PIL[i][0], D.PIL[i][1] + D.RSY, B.rs.R, left, 2)
-                E.banner('月石共鳴！血月護鱗展開'); tip(`古龍全身被護鱗保護——站進亮起的月石柱圈裡${v[5] > 1 ? '（每根 ' + v[5] + ' 人）' : ''}，${Math.round(v[4])} 秒內全部充滿才能擊碎`, 6)
+                E.banner('月石共鳴！'); tip('', 0.1); { const n5 = v[5], s4 = Math.round(v[4]); later(2.2, () => tip(`古龍全身被護鱗保護——站進亮起的月石柱圈裡${n5 > 1 ? '（每根 ' + n5 + ' 人）' : ''}，${s4} 秒內全部充滿才能擊碎`, 5)) }
                 E.tone(392, 0.5, 'triangle', 0.08); E.tone(587, 0.7, 'triangle', 0.07, 0, 0.25); G.shake = Math.max(G.shake, 8)
             }
             else if (k === 'rsf') { if (age < 2) { E.tone(660, 0.2, 'triangle', 0.08); E.tone(990, 0.35, 'triangle', 0.07, 0, 0.1) } }
@@ -1149,7 +1149,7 @@
                         c.save(); c.translate(zx, zy); c.scale(1, D.YS); c.strokeStyle = v >= 1 ? '#eaffea' : `rgba(150,255,190,${0.5 + 0.3 * Math.sin(t * 6)})`; c.lineWidth = v >= 1 ? 7 : 4; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke()
                         if (v > 0.01 && v < 1) { c.strokeStyle = '#ffffff'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, R - 9, -Math.PI / 2, -Math.PI / 2 + TAU * v); c.stroke() } c.restore()
                         c.font = `bold 15px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000c'; const tx2 = v >= 1 ? '共鳴完成' : `月石共鳴 ${Math.round(v * 100)}%${S.rs[2] > 1 ? '（需 ' + S.rs[2] + ' 人）' : ''}`; c.strokeText(tx2, zx, zy - 150); c.fillStyle = v >= 1 ? '#eaffea' : '#aef5c4'; c.fillText(tx2, zx, zy - 150) }
-                    const tx3 = '站進月石圈！' + Math.ceil(S.rs[1]); c.font = `bold 26px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000c'; c.strokeText(tx3, cx, T + vh * 0.29); c.fillStyle = S.rs[1] < 5 ? '#ff8a5a' : '#aef5c4'; c.fillText(tx3, cx, T + vh * 0.29)
+                    const tx3 = '站進月石圈！' + Math.ceil(S.rs[1]); c.font = `bold 26px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000c'; c.strokeText(tx3, cx, T + vh * 0.41); c.fillStyle = S.rs[1] < 5 ? '#ff8a5a' : '#aef5c4'; c.fillText(tx3, cx, T + vh * 0.41)
                 }
                 for (const d of B.dooms) { const left = d.at - B.t; if (left < 0) continue; const u = clamp(1 - left / Math.max(0.3, d.life - 0.6), 0, 1), hgt = 900 * (1 - u * u) // 血月墜殺：月影從天上落下來
                     c.save(); c.globalCompositeOperation = 'lighter'; const g2 = c.createRadialGradient(d.x, d.y - hgt, 6, d.x, d.y - hgt, 70 + 50 * u); g2.addColorStop(0, 'rgba(255,220,255,0.95)'); g2.addColorStop(0.4, 'rgba(190,60,255,0.7)'); g2.addColorStop(1, 'rgba(90,0,140,0)'); c.fillStyle = g2; c.fillRect(d.x - 130, d.y - hgt - 130, 260, 260)

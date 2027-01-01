@@ -238,7 +238,19 @@ const GEAR = {
     f_ss4: { name: '凜冬獵神弓', li: 197, slot: 'weapon', cls: 'sharpshooter', q: 4, st: { atk: 67 }, ex: { sk_sric: 20, sk_sphantom: 20 }, fx: 'ffire', desc: '射出的箭會在冰面上彈跳，獵首者說這把弓「比狼群還會包抄」。神射手專用。' },
     f_ba4: { name: '冰棘血誓弓', li: 198, slot: 'weapon', cls: 'bloodarcher', q: 4, st: { atk: 67 }, ex: { sk_brecall: 20, sk_bsac: 20 }, fx: 'ffire', desc: '弓弦結滿血色的冰棘，每射一箭，冰棘就往手心多扎一分。血弓使專用。' },
     f_ks4: { name: '雪月燕返刀', li: 199, slot: 'weapon', cls: 'kensei', q: 4, st: { atk: 68 }, ex: { sk_kswallow: 20, sk_kiron: 20 }, fx: 'ffire', desc: '刀身映著雪與月，揮刀時看起來像是同時斬了兩次。劍豪專用。' },
-    f_as4: { name: '熔爐修羅刀', li: 200, slot: 'weapon', cls: 'asura', q: 4, st: { atk: 69 }, ex: { sk_rroar: 20, sk_rfield: 20 }, fx: 'ffire', desc: '在巨人的熔爐裡燒了三天三夜的長刀，刀身比鐵砧還燙。修羅專用。' }
+    f_as4: { name: '熔爐修羅刀', li: 200, slot: 'weapon', cls: 'asura', q: 4, st: { atk: 69 }, ex: { sk_rroar: 20, sk_rfield: 20 }, fx: 'ffire', desc: '在巨人的熔爐裡燒了三天三夜的長刀，刀身比鐵砧還燙。修羅專用。' },
+    // ───── 血月古龍專屬裝備（2027-01 世界 BOSS 全面重整）。只從古龍武器箱／防具箱開出（伺服器 wbx_open），不在任何副本、寶箱、輪盤的掉落池。
+    //   能力＝第四章紅色裝備 +12 的基礎值（直接寫在 st，不帶強化等級）；noEnh：不能一般強化、祝福強化（伺服器的強化表沒有這幾件），也沒有強化覺醒。
+    //   武器的 cls 是一轉職業：該職業與它的二轉都能用（wearOK）。穿戴件數＝血月古龍套裝（DSET）。
+    dr_sword: { name: '血月龍牙大劍', li: 201, slot: 'weapon', cls: 'knight', q: 4, noEnh: true, st: { atk: 136 }, ex: { dmg: 6, crit: 4 }, desc: '用血月古龍的斷牙磨成的大劍，劍脊裡還留著龍焰的餘溫。騎士、聖騎士、闇騎士都能使用。不能強化。' },
+    dr_staff: { name: '血月龍爪杖', li: 202, slot: 'weapon', cls: 'mage', q: 4, noEnh: true, st: { atk: 136 }, ex: { dmg: 6, cdr: 5 }, desc: '一隻蜷起的龍爪握著血月的碎片，握杖的人聽得見古龍的心跳。法師、魔導士、咒術師、聖靈使都能使用。不能強化。' },
+    dr_bow: { name: '血月龍翼弓', li: 203, slot: 'weapon', cls: 'archer', q: 4, noEnh: true, st: { atk: 136 }, ex: { dmg: 6, crit: 4 }, desc: '以龍翼的翼骨彎成的長弓，弓弦是一道不會熄滅的紅光。弓手、神射手、血弓使都能使用。不能強化。' },
+    dr_blade: { name: '血月龍鱗刀', li: 204, slot: 'weapon', cls: 'swordsman', q: 4, noEnh: true, st: { atk: 136 }, ex: { dmg: 6, critd: 15 }, desc: '刀刃是一整片逆鱗，據說碰到它的東西都會想起被古龍盯上的感覺。武士、劍豪、修羅都能使用。不能強化。' },
+    dr_head: { name: '古龍骸角盔', li: 205, slot: 'head', q: 4, noEnh: true, st: { hp: 60, def: 8 }, ex: { dr: 3, cdr: 4 }, desc: '古龍蛻下的頭骨與一對龍角。戴上它，連哥布林都會先退三步。不能強化。' },
+    dr_body: { name: '血月龍鱗甲', li: 206, slot: 'body', q: 4, noEnh: true, st: { hp: 88, def: 12 }, ex: { dr: 4, regen: 0.2 }, desc: '一片一片疊起來的血色龍鱗，胸口嵌著仍在發光的血月碎片。所有職業都能穿。不能強化。' },
+    dr_hand: { name: '古龍之爪', li: 207, slot: 'hand', q: 4, noEnh: true, st: { atk: 16 }, ex: { crit: 6, aspd: 6 }, desc: '照著古龍前爪的樣子打造的手甲，金色的爪尖是真的龍爪。不能強化。' },
+    dr_legs: { name: '龍鱗脛甲', li: 208, slot: 'legs', q: 4, noEnh: true, st: { hp: 80, def: 10 }, ex: { dr: 4, regen: 0.2 }, desc: '膝甲是兩片龍的護心鱗。古龍的尾巴掃過來時，至少還站得住。不能強化。' },
+    dr_foot: { name: '龍爪戰靴', li: 209, slot: 'foot', q: 4, noEnh: true, st: { hp: 52, def: 6.4 }, ex: { spd: 8, dash: 15 }, desc: '鞋尖留著三根龍爪，踩在血月祭壇的石板上也不會打滑。不能強化。' }
 }
 // v1.13.0 新增的裝備（照 GEAR 的順序）。CFG.gn 與舊版用戶端的相容保護都用這份清單
 const GEAR_NEW = Object.keys(GEAR).slice(Object.keys(GEAR).indexOf('g_sword1b'), Object.keys(GEAR).indexOf('k_head1'))
@@ -501,6 +513,13 @@ CFG.items.mcard7 = { q: 2 }; CFG.stack.mcard7 = 99
 //   沒有賣價＝不能賣、不能擺攤；存檔上少了會被補回（_bl_keep）。開出的內容與機率在伺服器 game_config 'wb'.chest，說明裡的機率由伺服器回傳（wb_info.chest），不寫死在這裡
 MISC.wbchest = { name: '血月古龍狩獵寶箱', img: 'items/wbchest.png?v=1', use: 'wbchest', q: 4, stack: 99, desc: '討伐血月古龍的勇者帶回的戰利品箱，鱗片縫隙裡還透著血月的紅光。回到村莊才能開啟。不能交易、出售或丟棄。' }
 CFG.items.wbchest = { q: 4 }; CFG.stack.wbchest = 99
+// ───── 血月古龍專屬掉落（2027-01）：討伐成功時，在原有獎勵之外每人另外抽一次（伺服器 _wb_settle；機率在 game_config 'wb'.ex：武器箱 0.5%、防具箱 1%、寵物 1%）。
+//   兩種箱子和狩獵寶箱一樣是受管制的道具（只由伺服器放進背包、沒有賣價、不能擺攤與交易、少了會補回）；開箱是伺服器函式 wbx_open：武器箱自選職業、防具箱隨機部位。
+MISC.wbwbox = { name: '古龍武器箱', img: 'items/wbwbox.png?v=1', use: 'wbx', q: 4, stack: 99, desc: '封著一件血月古龍專屬武器的龍鱗長箱。開啟時從四把武器裡自己選一把（選了就不能換）。回到村莊才能開啟。箱子不能交易、出售或丟棄。' }
+MISC.wbabox = { name: '古龍防具箱', img: 'items/wbabox.png?v=1', use: 'wbx', q: 4, stack: 99, desc: '封著一件血月古龍專屬防具的龍鱗箱。開啟後隨機得到頭盔、鎧甲、手套、腿甲、鞋子其中一件（機率相同）。回到村莊才能開啟。箱子不能交易、出售或丟棄。' }
+CFG.items.wbwbox = { q: 4 }; CFG.stack.wbwbox = 99; CFG.items.wbabox = { q: 4 }; CFG.stack.wbabox = 99
+const GEAR_D = Object.keys(GEAR).filter((k) => k.startsWith('dr_')) // 血月古龍專屬裝備
+const DBOX = { wbwbox: GEAR_D.filter((k) => GEAR[k].slot === 'weapon'), wbabox: GEAR_D.filter((k) => GEAR[k].slot !== 'weapon') } // 兩種箱子各自能開出的裝備（伺服器 game_config 'wb'.ex.box 同一份，tools/gen-loot-sql.mjs 核對）
 // ───── 強化表（單一來源）：強化到 +1～+15 的成功率 w 武器／a 防具（%）、強化石 st、金幣 g。用戶端直接讀這裡；伺服器讀 game_config 'enh'（tools/gen-loot-sql.mjs 從這裡產生）。
 //   一般強化與祝福強化同一份。金幣 2026-12-28（創辦人裁定 P0-04）：+6 以下不變、+7～+10 為原本的 5 倍、+11～+15 為 10 倍；成功率、強化石、安定值不變。
 CFG.enh = {
@@ -726,5 +745,5 @@ function qrBad() {
     }
     return out
 }
-root.OL_LOOT = { qOK, qrBad, GEAR, GEAR_NEW, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, rollDrop, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
+root.OL_LOOT = { qOK, qrBad, GEAR, GEAR_NEW, GEAR_D, DBOX, dgCfg, MISC, CFG, SELL, SELL2, SELL2_LEATHER, rollDrop, wearOK, gearOdds, qRange, bossOnly, tblOf, nDiff, at }
 })(typeof window !== 'undefined' ? window : globalThis)

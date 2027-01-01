@@ -103,7 +103,7 @@
 #wbRes h2{margin:0 0 4px;font-size:28px;letter-spacing:6px}#wbRes h2.win{color:#ffd76a;text-shadow:0 0 16px #ff8a2a}#wbRes h2.fail{color:#b9a9a0}
 #wbRes .tier{font:bold 22px inherit;margin:8px 0 2px;color:#fff}#wbRes .tt{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;font-size:13.5px}#wbRes .tt div{padding:6px;border-radius:6px;background:#3a1216}#wbRes .tt b{display:block;color:#ffb89a;font-size:12px}
 #wbRes .loot{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}#wbRes .loot span{padding:5px 10px;border-radius:6px;background:#1c0c0e;border:1px solid #5a2a2a;font-size:13.5px}
-#wbRes .chest{margin:8px 0;padding:8px;border-radius:8px;border:1px solid #c8343a;background:radial-gradient(#5a0a12,#22050a);color:#ffe0c8;font:bold 17px inherit;box-shadow:0 0 16px #ff2a3a55}#wbRes .chest small{display:block;font:12px inherit;opacity:.8;margin-top:2px}
+#wbRes .chest{margin:8px 0;padding:8px;border-radius:8px;border:1px solid #c8343a;background:radial-gradient(#5a0a12,#22050a);color:#ffe0c8;font:bold 17px inherit;box-shadow:0 0 16px #ff2a3a55}#wbRes .chest.ex{border-color:#ffd27a;background:radial-gradient(#6a3a0a,#2a1204);box-shadow:0 0 22px #ffb43a88;animation:wbExIn .6s ease-out both}@keyframes wbExIn{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:none;opacity:1}}#wbRes .chest small{display:block;font:12px inherit;opacity:.8;margin-top:2px}
 #wbRes .heart{margin:8px 0;padding:8px;border-radius:8px;background:radial-gradient(#6a0a12,#2a0508);color:#ffd0c0;font-weight:bold}#wbRes .note{font-size:12.5px;color:#b9988a;margin-top:6px}
 #wbRes button{margin-top:12px;min-height:48px;min-width:200px;border-radius:8px;border:1px solid #ff8a70;background:linear-gradient(#b0262a,#6a1014);color:#fff;font:bold 16px inherit;cursor:pointer}
 #wbCamp{position:absolute;pointer-events:auto;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-height:50px;padding:8px 22px;border-radius:9px;border:1px solid #c9b48a;background:#2a2016ee;color:#ffe9c0;font:bold 16px inherit;cursor:pointer}
@@ -293,10 +293,12 @@
                 mates: new Map(), names: new Map(), near: [], pil: [], bzo: [], obo: [], lodT: 0, ents: [], heart: null, mobs: [], mobT: 6, R: D.R,
                 lvInit: false, tip: '', tipT: 0, hudT: 0,
                 bx: D.boss[0], by: D.boss[1], bd: 0, ba: 0, baT: 0, bdur: 1, btx: D.boss[0], bty: D.boss[1], bz: 0, tr: null, orbs: [], obs: [], kb: null,
-                pose: { z: 0, act: 'idle', f: 0, dir: 0, glow: 0, white: 0, alpha: 1 }, breath: null, mets: [], rings: [], dive: null, roar: null, judge: null, brkFx: [], dust: [],
+                pose: { z: 0, act: 'idle', f: 0, dir: 0, glow: 0, white: 0, alpha: 1 }, breath: null, mets: [], rings: [], dooms: [], dive: null, roar: null, judge: null, brkFx: [], dust: [],
                 cin: null, ended: null, res: null, claimed: false, shown: false, zk: 1, lastT: 0, groundCv: null, heartSlot: -1, beams: null, flash: 0, clash: null, weakEnd: 0,
-                vfx: [], gfx: [], wv: null, restEnd: 0, low: 0, ftA: 1 / 60, lowT: 0, stepT: 0, stepL: 0
+                vfx: [], gfx: [], wv: null, restEnd: 0, low: 0, ftA: 1 / 60, lowT: 0, stepT: 0, stepL: 0,
+                er: 0, erSeen: new Set(), why: 0, imm: [0, 0, 0], immT: -9, revAt: -9, revInv: -9, rs: null, wkFx: -9, frostFx: -9, srvDead: 0, srvLive: 0 // v3：血月侵蝕層數、已經算過的招式、倒地原因、打在免疫處的累計、復活時間、月石共鳴
             }
+            G.wbFrost = 1; G.wbEr = 0; G.healSum = 0; G.pot = null; if (E.potHud) E.potHud() // 藥水霜化：整場沒有藥水（古龍施法前藥水列先收起來；中途進場的人一進戰鬥就結冰）
             G.p.x = D.CAMP[0] + (hsh(B.me) - 0.5) * 420; G.p.y = D.CAMP[1] - 30 + hsh(B.me + 7) * 60; G.p.dir = 4
             ground0()
             const c = E.net(); if (c) c.sub('r/' + J.tout + '/#')
@@ -402,18 +404,18 @@
         // 送出自己的狀態（每秒 6 次）：[序號, x, y, 方向, 旗標, 生命%, 對各部位的累計傷害, 眷屬累計擊殺, 施放代號, 這次載入的代號]
         function pubMe() {
             const c = E.net(); if (!c || !c.online) return
-            const p = E.G.p, fl = (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (document.hidden ? 16 : 0) | (B.camp ? 32 : 0)
-            const json = JSON.stringify([Math.floor(now()), Math.round(p.x), Math.round(p.y), p.dir, fl, Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), B.dc.map(Math.round), B.kc, B.cast, B.ep, E.potUsed() || 0, B.clash ? [B.clash.id, B.clash.taps] : [0, 0]]) // 最後一格：龍焰對抗 [第幾次, 這一次的累計點擊數]（有這一格＝這個頁面支援對抗）
+            const p = E.G.p, fl = (p.moving ? 1 : 0) | (p.atkT > 0 ? 2 : 0) | (p.dead ? 4 : 0) | (document.hidden ? 16 : 0)
+            const json = JSON.stringify([Math.floor(now()), Math.round(p.x), Math.round(p.y), p.dir, fl, Math.round(clamp(p.hp / p.maxHp, 0, 1) * 100), B.dc.map(Math.round), B.kc, B.cast, B.ep, 0, B.clash ? [B.clash.id, B.clash.taps] : [0, 0], [B.er, p.dead ? B.why || 3 : 0, Math.round(E.G.healSum || 0), B.imm.map(Math.round)]]) // 藥水那一格固定送 0（藥水霜化：整場沒有藥水）；最後：[血月侵蝕層數, 倒地原因, 治療量, 打在免疫處的累計] // 最後一格：龍焰對抗 [第幾次, 這一次的累計點擊數]（有這一格＝這個頁面支援對抗）
             c.pub(B.inT, packIn(B.K, B.me, json)); B.cast = 0
         }
 
         // ── 古龍的實體：身體＋部位（讓技能有目標可打；畫面由 draw() 一次畫完）。v2：部位跟著古龍的位置與朝向移動
         //   部位在古龍自己的座標：[往前, 往左, 半徑]（地面距離）。0 身體 1 頭（角）2 左翼 3 右翼 4 心臟（2／3 以「朝下時畫面的左右」命名，和第一版相同）
-        const PO = [[0, 0, 118], [150, 0, 78], [-20, 190, 100], [-20, -190, 100], [25, 0, 62]]
+        const PO = [[0, 0, 118], [150, 0, 78], [-175, 0, 92], [0, 0, 118], [25, 0, 62]] // v3：0 龍身 1 龍首 2 龍尾（3＝胸甲的位置，只給斷裂特效用）4 心臟
         function partAt(i) { const q = PO[i], ga = gAng(dirAng(B.bd)), c = Math.cos(ga), s = Math.sin(ga); return [BX + c * q[0] - s * q[1], BY + (s * q[0] + c * q[1]) * D.YS] }
         function spawnDragon() {
             const G = E.G
-            for (let i = 0; i < 4; i++) { const at = partAt(i), e = E.spawnEnemy(i ? 'wbpart' : 'wbdrg', { at }); e.pi = i; e.r = PO[i][2]; e.hp = e.maxHp = 1e9; e.noTouch = true; e.tx = e.x; e.ty = e.y; e.name = D.PN[i]; e.tier = 2; e.scale = 1; B.ents[i] = e }
+            for (let i = 0; i < 3; i++) { const at = partAt(i), e = E.spawnEnemy(i ? 'wbpart' : 'wbdrg', { at }); e.pi = i; e.r = PO[i][2]; e.hp = e.maxHp = 1e9; e.noTouch = true; e.tx = e.x; e.ty = e.y; e.name = D.PN[i]; e.tier = 2; e.scale = 1; B.ents[i] = e }
             const b = B.ents[0]; G.boss = b; $('#bossname').textContent = '血月古龍'; $('#bossbar').classList.remove('hidden')
         }
         function heartEnt(on) {
@@ -440,15 +442,18 @@
                 return
             }
             if (S.st !== ST.FIGHT || S.hp <= 0 || S.m === 'w') return // 休息中（古龍在崖邊癒合）：伺服器不採計
-            let i = e.pi | 0; if (i >= 1 && i <= 3 && S.pt[i - 1] <= 0) i = 0
-            let k = 1; const air = S.m === 'a' && D.MELEE[G.cls] && !(B.dive && B.t > B.dive.at && B.t < B.dive.at + 1.6)
-            if (air) k *= 0.25
-            if (S.vu && (S.vu[0] === -1 || S.vu[0] === i)) k *= 1.5
-            if (i === 4) k *= 1.5
+            // v3 單一弱點：同一時間只有一處打得到（伺服器快照的 wk[0]；−1＝全身保護）。其他地方＝免疫：不計傷害（範圍技同時打到三處也只算弱點那一份）
+            const i = e.pi | 0, w = S.wk ? S.wk[0] : i, at = partAt(i), vy = i === 1 ? 150 : i === 0 || i === 4 ? 120 : 170
+            if (w !== i) {
+                if (i <= 2) B.imm[i] += dmg
+                if (B.t - B.immT >= 0.35) { B.immT = B.t; E.addNum(at[0] + (Math.random() - 0.5) * 40, at[1] - vy * 0.8 - B.pose.z, w < 0 ? '護鱗' : '免疫', '#8fd0ff') }
+                return
+            }
+            let k = 1
+            if (S.vu || i === 4) k *= 1.5
             B.dc[i] += dmg
             const shown = Math.max(1, Math.round(dmg * k)); G.dmgDealt += shown
-            const at = partAt(i), vy = i === 1 ? 150 : i === 0 || i === 4 ? 120 : 200
-            E.addNum(at[0] + (Math.random() - 0.5) * 50, at[1] - vy * (0.6 + Math.random() * 0.4) - B.pose.z, air ? shown + '（搆不到）' : crit ? shown + '!' : shown, k > 1.4 ? '#ff8a5a' : crit ? '#ffd04a' : col || '#fff', crit || k > 1.4)
+            E.addNum(at[0] + (Math.random() - 0.5) * 50, at[1] - vy * (0.6 + Math.random() * 0.4) - B.pose.z, crit ? shown + '!' : shown, k > 1.4 ? '#ff8a5a' : crit ? '#ffd04a' : col || '#fff', crit || k > 1.4)
             E.sfx('hit', 0.3, 0.07)
         }
         const hold = () => !B || B.st !== ST.FIGHT || !!B.ended
@@ -510,8 +515,11 @@
             const G = E.G, sh = v[3], x = v[4], y = v[5], Rr = v[6], dmg = v[8], o = v[9] || {}, left = v[1] + v[7] - B.t
             if (left < -0.4) return
             const life = Math.max(0.05, left), n = o.n
-            if (sh === 2) { const ux = Math.cos(o.a), uy = Math.sin(o.a) * D.YS, ul = Math.hypot(ux, uy); E.tgAdd(x, y, 60, life, 0, { k: 2, a: Math.atan2(uy, ux), w: o.w, len: o.len * ul }) }
-            else E.tgAdd(x, y, Rr || 60, life, 0, sh === 1 ? { k: 1, a: o.a, w: o.w } : null)
+            const tc = o.le ? 3 : 0 // 即死招式：紫色預警
+            if (sh === 2) { const ux = Math.cos(o.a), uy = Math.sin(o.a) * D.YS, ul = Math.hypot(ux, uy); E.tgAdd(x, y, 60, life, tc, { k: 2, a: Math.atan2(uy, ux), w: o.w, len: o.len * ul }) }
+            else E.tgAdd(x, y, Rr || 60, life, tc, sh === 1 ? { k: 1, a: o.a, w: o.w } : null)
+            if (n === 'doom' && left > 0.6) { B.dooms.push({ x, y, R: Rr, at: B.t + life, t: 0, life: life + 0.6 }); if (B.t - (B.doomT || -9) > 1) { B.doomT = B.t; tip('血月墜殺！紫色的月影會直接讓人倒地——跑出去或翻滾', 2.6); E.tone(196, 0.5, 'sawtooth', 0.09, -120); E.tone(98, 0.8, 'sawtooth', 0.1, -30, 0.2) } }
+            if (n === 'dive' && left > 0.8) tip('俯衝！紫色的路線會直接讓人倒地——離開路線或翻滾', 2.4)
             if (n === 'claw' || n === 'claw2') B.imp = { k: 'claw', at: B.t + life, w: life }
             else if (n === 'tail') B.imp = { k: 'tail', at: B.t + life, w: life }
             else if (n === 'pounce') B.imp = { k: 'pounce', at: B.t + life, w: life }
@@ -528,9 +536,39 @@
                 else if (n === 'orb') { vfx('boom', x, y - 26, { sx: 1.7, lt: 170, la: 0.6 }); vfx('scorch', x, y, { gr: 1, life: 5, sx: 2.2 }); vfx('gfire', x, y + 4, { gr: 1, life: 2.4, sx: 1.2, lt: 100, la: 0.4, ly: 30 }); B.rings.push({ x, y, ri: 0, ro: Rr, t: 0, cin: 1 }); E.sfx('wb-boom', 0.7, 0.06); G.shake = Math.max(G.shake, 6) }
                 else if (n === 'wing') { B.rings.push({ x, y, ri: 0, ro: Rr * 1.15, t: 0, cin: 1 }); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; vfx('dust', x + Math.cos(a) * Rr * 0.8, y + Math.sin(a) * Rr * 0.8 * D.YS, { t: -0.02 * i, sx: 1.9 }) } E.sfx('wb-wing', 1, 0); G.shake = Math.max(G.shake, 10) }
                 else if (n === 'dive') { vfx('boom', x, y - 30, { sx: 2.2, lt: 220, la: 0.6 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 5, sx: 1.8 }); E.sfx('wb-slam', 1, 0.1); G.shake = Math.max(G.shake, 16) }
+                else if (n === 'doom') { vfx('boom', x, y - 40, { sx: 2.4, lt: 260, la: 0.7 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 5, sx: Rr / 95 }); vfx('scorch', x, y, { gr: 1, life: 7, sx: 2.6 }); B.rings.push({ x, y, ri: 0, ro: Rr * 1.3, t: 0, cin: 1 }); E.sfx('wb-boom', 1, 0.05); E.sfx('wb-slam', 0.8, 0.05); G.shake = Math.max(G.shake, 18) }
                 if (p.dead || B.ended) return
-                if (inShape(p, sh, x, y, Rr, o)) { E.wbHurt(dmg, 'slam'); if (o.kb && !p.dead) { const dx = p.x - x, dy = (p.y - y) / D.YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * o.kb * 4, vy: dy / d * o.kb * 4 * D.YS, t: 0.25 } } } // 振翅：被吹開
+                if (inShape(p, sh, x, y, Rr, o)) { struck(dmg, 'slam', o.er, o.le ? (n === 'doom' ? '血月墜殺' : '俯衝') : 0, v[0]); if (o.kb && !p.dead) { const dx = p.x - x, dy = (p.y - y) / D.YS, d = Math.hypot(dx, dy) || 1; B.kb = { vx: dx / d * o.kb * 4, vy: dy / d * o.kb * 4 * D.YS, t: 0.25 } } } // 振翅：被吹開
             })
+        }
+        // ── v3：被招式打中。le＝即死招式（只有翻滾的無敵與剛復活的保護躲得掉）；er＝這一招帶血月侵蝕（同一招只加一層：用事件編號去重）
+        function struck(dmg, kind, er, le, id, hard) {
+            const p = E.G.p; if (p.dead || B.ended) return false
+            if (le) { if (p.dashT > 0 || B.t < B.revInv) { E.addNum(p.x, p.y - 74, '閃過！', '#9fe6ff', true); return false } B.why = 2; E.wbKill(le); return true }
+            const h0 = p.hp; E.wbHurt(dmg, kind, hard)
+            if (p.dead) { if (!B.why) B.why = 3; return true }
+            if (!(p.hp < h0)) return false // 翻滾、護盾、格擋擋下來了：不算中
+            if (er) erAdd(id)
+            return true
+        }
+        function erAdd(id) {
+            const G = E.G, p = G.p; if (p.dead || B.ended || B.t < B.revInv) return
+            if (id != null) { if (B.erSeen.has(id)) return; B.erSeen.add(id) }
+            B.er = Math.min(D.ER, B.er + 1); G.wbEr = B.er; B.erFx = B.t
+            const hot = B.er >= D.ER - 1
+            E.addNum(p.x, p.y - 88, '血月侵蝕 ' + B.er + ' / ' + D.ER, hot ? '#ff3a2a' : '#ff8a70', true); E.tone(110, 0.3, 'sawtooth', 0.09, -40); if (hot) { E.tone(880, 0.12, 'square', 0.06); E.tone(880, 0.12, 'square', 0.06, 0, 0.18); G.shake = Math.max(G.shake, 8) }
+            if (B.er === D.ER - 1) tip('血月侵蝕 ' + B.er + ' 層——再被打中一次就會倒地！破解合作機制可以消掉一層', 4)
+            if (B.er >= D.ER) { B.why = 1; E.wbKill('血月侵蝕・侵蝕殆盡') }
+        }
+        function erCut(txt) { const G = E.G, p = G.p; if (!(B.er > 0) || p.dead) return; B.er--; G.wbEr = B.er; E.addNum(p.x, p.y - 88, (txt || '淨化') + '・血月侵蝕 −1', '#9fe6ff', true); E.tone(784, 0.15, 'triangle', 0.07); E.tone(1047, 0.2, 'triangle', 0.06, 0, 0.1) }
+        // 藥水霜化術（開場演出裡施放；中途進場、重新整理頁面的人一進戰鬥就套用——不經過演出）
+        function frost(show) {
+            const G = E.G, p = G.p; if (G.wbFrost === 2) return
+            if (E.potFrost) E.potFrost(); else G.wbFrost = 2
+            if (!show) { tip('❄ 藥水霜化：這一場討伐無法使用回復藥水（不會消耗）', 5); return }
+            B.frostFx = B.t; G.shake = Math.max(G.shake, 26); B.flash = 1
+            E.sfx('xb-freeze', 1, 0); E.sfx('wb-roar', 0.7, 0.3); E.tone(2093, 0.12, 'triangle', 0.07); E.tone(1568, 0.16, 'triangle', 0.07, 0, 0.08); E.tone(2637, 0.3, 'triangle', 0.06, -900, 0.16); E.tone(60, 1.1, 'sawtooth', 0.14, -14)
+            later(0.5, () => { E.addNum(p.x, p.y - 84, '藥水結冰了！', '#9fe6ff', true); E.banner('❄ 藥水霜化！') })
         }
         function applyEv(v) {
             const G = E.G, p = G.p, k = v[2], age = B.t - v[1]
@@ -545,15 +583,15 @@
             else if (k === 'br') { // 血焰吐息：[x, y, R, a0, a1, 預警秒, 掃射秒, 傷害, 間隔, 半寬, 旋轉]（地面角度；旋轉＝原地轉一整圈）
                 const t0 = v[1] + v[8]; if (B.t > t0 + v[9] + 0.5) return
                 const w = v[12] || 0.3, spin = !!v[13]
-                B.breath = { x: v[3], y: v[4], R: v[5], a0: v[6], a1: v[7], t0, dur: v[9], dmg: v[10], tick: v[11], next: 0, warn: v[8], w, spin, snd: 0, resT: 0 }
+                B.breath = { x: v[3], y: v[4], R: v[5], a0: v[6], a1: v[7], t0, dur: v[9], dmg: v[10], tick: v[11], next: 0, warn: v[8], w, spin, snd: 0, resT: 0, id: v[0], er: v[14] }
                 E.tgAdd(v[3], v[4], v[5], Math.max(0.1, t0 - B.t), 0, { k: 1, a: v[6], w }); E.tone(60, v[8], 'sawtooth', 0.06, 60)
-                tip(spin ? '旋轉噴火！跑出火焰範圍，或跟在火焰後面跑' : '血焰吐息！順著掃射的方向跑，或翻滾穿過去', 2.8)
+                tip(spin ? (v[8] < 1.2 ? '逆轉！火焰反方向再掃一圈' : '旋轉噴火！看箭頭的方向：跑出範圍、跟在火焰後面，或翻滾穿過去') : '血焰吐息！順著掃射的方向跑，或翻滾穿過去', 2.4); if (spin && v[8] < 1.2) { E.tone(660, 0.12, 'square', 0.07); E.tone(440, 0.2, 'square', 0.07, 0, 0.12) }
             }
             else if (k === 'ring') { // 震地：[x, y, 內徑, 寬, 幾秒後, 傷害]
                 const left = v[1] + v[7] - B.t; if (left < -0.3) return
                 const x = v[3], y = v[4], ri = v[5], ro = v[5] + v[6], dmg = v[8]
                 E.tgAdd(x, y, ro, Math.max(0.05, left), 0, { k: 5, ri })
-                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 3.5, sx: Math.min(2.6, ri / 90 + 0.6), al: 0.7 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, r = lerp(ri, ro, 0.4 + 0.4 * hsh(i + x)); vfx('dust', x + Math.cos(a) * r, y + Math.sin(a) * r * D.YS, { t: -0.03 * i, sx: 1.8 }) } E.sfx('wb-slam', 0.9, 0.1); G.shake = Math.max(G.shake, 13); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) E.wbHurt(dmg, 'slam') })
+                later(left, () => { B.rings.push({ x, y, ri, ro, t: 0 }); vfx('slam', x, y, { gr: 1, f0: 9, life: 3.5, sx: Math.min(2.6, ri / 90 + 0.6), al: 0.7 }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, r = lerp(ri, ro, 0.4 + 0.4 * hsh(i + x)); vfx('dust', x + Math.cos(a) * r, y + Math.sin(a) * r * D.YS, { t: -0.03 * i, sx: 1.8 }) } E.sfx('wb-slam', 0.9, 0.1); G.shake = Math.max(G.shake, 13); if (p.dead || B.ended) return; const d = ed(p.x, p.y, x, y); if (d > ri && d < ro) struck(dmg, 'slam', v[9], 0, 'q' + v[1]) })
             }
             else if (k === 'roar') { // 月蝕咆哮：[預警秒, 傷害, 次數]——全場的衝擊波，抓準時機翻滾可以躲開
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
@@ -567,38 +605,56 @@
                 B.breath = null; B.imp = null; G.telegraphs.length = 0
                 E.tone(220, 1.2, 'sawtooth', 0.07, 300); tip('', 0.1)
             }
-            else if (k === 'fly') { if (age > 4) return; tip(`古龍升空！到鎮龍弩的圈裡${v[4] > 1 ? '（每座 ' + v[4] + ' 人）' : ''}撐滿 6 秒，把牠拉下來`, 6); E.tone(220, 1.2, 'sawtooth', 0.07, 300) }
+            else if (k === 'fly') { if (age > 4) return; tip(`古龍升空・血月護鱗全開（打不到）！到鎮龍弩的圈裡${v[4] > 1 ? '（每座 ' + v[4] + ' 人）' : ''}撐滿 6 秒，把牠拉下來`, 6); E.tone(220, 1.2, 'sawtooth', 0.07, 300) }
             else if (k === 'bzf') { if (age > 2) return; E.tone(660, 0.2, 'triangle', 0.08); E.tone(990, 0.35, 'triangle', 0.07, 0, 0.1); if (B.S && (B.S.bk || 4) > 1) tip('鎮龍弩充滿一座！20 秒內充滿其他幾座', 2.5) }
             else if (k === 'bzx') { if (age > 2) return; tip('鎖鏈鬆脫了——四座鎮龍弩重新充能', 3) }
-            else if (k === 'crash') { if (age > 3) return; B.dive = null; tip('', 0.1); E.banner('古龍墜地！全力輸出'); G.shake = Math.max(G.shake, 22); B.flash = Math.max(B.flash, 0.7); E.sfx('wb-slam', 1, 0); E.sfx('monster-landing', 1, 0); vfx('slam', BX, BY, { sx: 2.4, add: 1, al: 0.85, lt: 420, la: 0.5 }); vfx('slam', BX, BY, { gr: 1, f0: 9, life: 6, sx: 3 }); E.tone(50, 0.9, 'sawtooth', 0.18, -10); for (let i = 0; i < 5; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 520, y: BY + 30 + hsh(i + 3) * 60, t: -i * 0.06, k: 'claw' }) }
+            else if (k === 'crash') { if (age > 3) return; B.dive = null; tip('', 0.1); E.banner('古龍墜地！護鱗碎裂・集中攻擊龍首'); B.weakEnd = B.t + (v[3] || 12) - age; erCut('墜地'); G.shake = Math.max(G.shake, 22); B.flash = Math.max(B.flash, 0.7); E.sfx('wb-slam', 1, 0); E.sfx('monster-landing', 1, 0); vfx('slam', BX, BY, { sx: 2.4, add: 1, al: 0.85, lt: 420, la: 0.5 }); vfx('slam', BX, BY, { gr: 1, f0: 9, life: 6, sx: 3 }); E.tone(50, 0.9, 'sawtooth', 0.18, -10); for (let i = 0; i < 5; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 520, y: BY + 30 + hsh(i + 3) * 60, t: -i * 0.06, k: 'claw' }) }
             else if (k === 'judge') { // 血月審判：[預警秒, 傷害]——只有月石柱的影子裡安全
                 const left = v[1] + v[3] - B.t; if (left < -0.3) return
                 B.judge = { at: v[1] + v[3], warn: v[3] }; tip('血月審判！只有月石柱前的藍圈裡安全', 4)
                 for (const q of D.PIL) E.tgAdd(q[0], q[1] + 50, D.PILR, Math.max(0.1, left), 1)
-                later(left, () => { G.shake = Math.max(G.shake, 20); B.flash = 1; E.tone(40, 1.2, 'sawtooth', 0.2, -10); if (p.dead || B.ended) return; if (!D.PIL.some((q) => ed(p.x, p.y, q[0], q[1] + 50) < D.PILR)) E.wbHurt(v[4], 'env') })
+                later(left, () => { G.shake = Math.max(G.shake, 20); B.flash = 1; E.tone(40, 1.2, 'sawtooth', 0.2, -10); if (p.dead || B.ended) return; if (!D.PIL.some((q) => ed(p.x, p.y, q[0], q[1] + 50) < D.PILR)) struck(v[4], 'env', v[5], 0, v[0]) })
             }
             else if (k === 'shrink') { if (B.R !== v[3]) { const sh = v[3] < B.R; B.R = v[3]; if (age < 3 && sh) { E.banner('戰場邊緣崩落！'); G.shake = Math.max(G.shake, 14) } } }
             else if (k === 'wv') { // 這一次討伐時間到：古龍退回崖邊、吸收血月之力癒合（生命與部位全部恢復），休息後下一次討伐
                 B.restEnd = v[1] + v[4]; if (age > v[4]) return
                 B.breath = null; B.imp = null; B.mets.length = 0; B.judge = null; B.roar = null; B.dive = null; B.gust = null; G.telegraphs.length = 0
-                E.banner('古龍退回崖邊——血月之力正在治癒牠的傷口'); tip(`第 ${v[3]} 次討伐即將開始：古龍的生命與部位會全部恢復。重整隊伍、補好藥水`, 6)
+                E.banner('古龍退回崖邊——血月之力正在治癒牠的傷口'); tip(`第 ${v[3]} 次討伐即將開始：古龍的生命與部位會全部恢復。重整隊伍，倒地的人會站起來`, 6)
                 G.shake = Math.max(G.shake, 10); B.flash = Math.max(B.flash, 0.4); E.sfx('wb-roar', 0.8, 0); E.tone(110, 1.4, 'sine', 0.1, -40)
             }
             else if (k === 'wvs') { if (age > 4) return; E.banner(`第 ${v[3]} 次討伐・開始`); tip('新加入的勇者也一起！一次討伐 15 分鐘，時間內打倒古龍', 4); G.shake = Math.max(G.shake, 16); B.flash = Math.max(B.flash, 0.5); E.sfx('wb-roar', 1, 0); vfx('slam', BX, BY, { sx: 2.2, add: 1, al: 0.8, lt: 400, la: 0.4 }) }
             else if (k === 'wwarn') { if (age > 3) return; tip('再 60 秒，古龍就會退回崖邊癒合——全力輸出！', 4); E.tone(330, 0.3, 'square', 0.06); E.tone(330, 0.3, 'square', 0.06, 0, 0.4) }
             else if (k === 'heart') { if (age < v[3]) { tip('', 0.1); E.banner('血月之心顯露！集中攻擊胸口'); B.flash = Math.max(B.flash, 0.5) } }
             else if (k === 'vu') { if (age < 2 && !(B.S && B.S.m === 'a')) tip(v[3] === 1 ? '龍首低垂——攻擊頭部！傷害 ×1.5' : '古龍虛弱中！傷害 ×1.5', 2.6) }
-            else if (k === 'brk') { if (age > 4) return; const i = v[3], at = partAt(i); E.banner(['', '龍角斷裂！', '左翼折斷！', '右翼折斷！'][i] + '全員多一個部位寶箱'); G.shake = Math.max(G.shake, 18); B.flash = Math.max(B.flash, 0.55); B.brkFx.push({ i, t: 0, x: at[0], y: at[1] - B.pose.z - (i === 1 ? 160 : 200) }); vfx('boom', at[0], at[1] - B.pose.z - (i === 1 ? 160 : 200), { sx: 2, lt: 200, la: 0.6 }); B.pose.white = 1; E.sfx('wb-boom', 1, 0); E.sfx('monster-landing', 1, 0); E.tone(880, 0.5, 'square', 0.06, -600) }
+            else if (k === 'brk') { if (age > 4) return; const i = v[3], at = partAt(i); E.banner(['', '龍角斷裂！', '龍尾斷裂！', '胸甲碎裂！'][i] + '全員多一個部位寶箱'); G.shake = Math.max(G.shake, 18); B.flash = Math.max(B.flash, 0.55); B.brkFx.push({ i, t: 0, x: at[0], y: at[1] - B.pose.z - (i === 1 ? 160 : 200) }); vfx('boom', at[0], at[1] - B.pose.z - (i === 1 ? 160 : 200), { sx: 2, lt: 200, la: 0.6 }); B.pose.white = 1; E.sfx('wb-boom', 1, 0); E.sfx('monster-landing', 1, 0); E.tone(880, 0.5, 'square', 0.06, -600) }
             else if (k === 'dn') { if (age < 2 && v[3] !== B.me) { const m = B.mates.get(v[3]); if (m && m.d2 < 500 * 500) E.addNum(m.x, m.y - 70, '倒地！', '#ff9a7a', true) } }
             else if (k === 'rev') {
-                if (v[3] === B.me && v[4] === -2) { if (age > 6) return; p.dead = 0; p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.6)); p.god = Math.max(p.god || 0, 2.5); B.camp = false; E.show('#wbCamp', false); E.addNum(p.x, p.y - 70, '血月退潮——你站了起來', '#ffb08a', true); E.playBgm('wb') }
-                else if (v[3] === B.me) {
-                    if (age > 6) return
-                    p.dead = 0; p.hp = Math.max(p.hp, Math.round(p.maxHp * 0.3)); p.god = Math.max(p.god || 0, 2.5); B.camp = false; E.show('#wbCamp', false)
-                    if (v[5]) { p.x = D.CAMP[0] + (Math.random() - 0.5) * 200; p.y = D.CAMP[1]; E.banner('在營地重生') } else { E.addNum(p.x, p.y - 70, nameOf(v[4]) + ' 救起了你', '#8fe08a', true); E.tone(660, 0.2, 'sine', 0.08, 300) }
-                    E.playBgm('wb')
-                } else if (v[4] === B.me && age < 3) { E.addNum(p.x, p.y - 80, '救起 ' + nameOf(v[3]), '#8fe08a', true); E.tone(784, 0.18, 'triangle', 0.08) }
+                // v3：[位置, 原因（−3 倒地 30 秒自動復活／−2 討伐之間全員站起來）, x, y, 復活時的生命比例, 保護秒數]——復活只由伺服器決定
+                if (v[3] === B.me) {
+                    if (age > 8) return
+                    const inv = +v[8] || 3
+                    p.dead = 0; p.hp = Math.max(1, Math.round(p.maxHp * (v[4] === -2 ? 1 : +v[7] || 0.5))); p.god = Math.max(p.god || 0, inv); B.revInv = B.t + inv; B.revAt = B.t
+                    p.x = v[5]; p.y = v[6]; move(p); B.er = 0; G.wbEr = 0; B.why = 0; B.srvDead = 0
+                    E.addNum(p.x, p.y - 70, v[4] === -2 ? '血月退潮——你站了起來' : '復活！', '#8fe08a', true); E.tone(660, 0.2, 'sine', 0.08, 300); E.playBgm('wb')
+                    if (v[4] !== -2) tip('復活了（生命一半、短暫保護）。藥水霜化還在——小心走位', 3.5)
+                }
             }
+            else if (k === 'wk') { if (age < 2) { B.wkFx = B.t; E.tone(1175, 0.08, 'triangle', 0.05); E.tone(1568, 0.12, 'triangle', 0.045, 0, 0.07) } } // 弱點轉移：[新的位置, 幾秒後打得到]
+            else if (k === 'gate') { if (age < 3) tip(['', '血月護鱗擋下了傷害——先完成一次月石共鳴，才打得進下一個階段', '血月護鱗擋下了傷害——先用鎮龍弩把古龍拉下來一次', '血月護鱗擋下了傷害——先贏一次龍焰對抗'][v[3]] || '', 4) }
+            else if (k === 'rs') { // 月石共鳴：[編號, 限時, 每根幾人, 哪幾根柱子, 要站幾秒, 圈的半徑]
+                const left = v[4] - age; if (left < 0.3) return
+                B.rs = { id: v[3], t1: v[1] + v[4], need: v[5], idx: v[6], sec: v[7], R: v[8] || 115 }
+                for (const i of v[6]) E.tgAdd(D.PIL[i][0], D.PIL[i][1] + D.RSY, B.rs.R, left, 2)
+                E.banner('月石共鳴！'); tip('', 0.1); { const n5 = v[5], s4 = Math.round(v[4]); later(2.2, () => tip(`古龍全身被護鱗保護——站進亮起的月石柱圈裡${n5 > 1 ? '（每根 ' + n5 + ' 人）' : ''}，${s4} 秒內全部充滿才能擊碎`, 5)) }
+                E.tone(392, 0.5, 'triangle', 0.08); E.tone(587, 0.7, 'triangle', 0.07, 0, 0.25); G.shake = Math.max(G.shake, 8)
+            }
+            else if (k === 'rsf') { if (age < 2) { E.tone(660, 0.2, 'triangle', 0.08); E.tone(990, 0.35, 'triangle', 0.07, 0, 0.1) } }
+            else if (k === 'rsr') { // [編號, 成功, 虛弱秒｜失敗的傷害％]
+                B.rs = null; if (age > 5) return
+                if (v[4]) { B.weakEnd = B.t + v[5] - age; E.banner('護鱗碎裂！集中攻擊龍首'); tip('', 0.1); G.shake = Math.max(G.shake, 22); B.flash = Math.max(B.flash, 0.8); B.pose.white = 1; E.sfx('wb-boom', 1, 0); E.tone(523, 0.4, 'triangle', 0.09); E.tone(784, 0.5, 'triangle', 0.09, 0, 0.1); E.tone(1047, 0.8, 'triangle', 0.09, 0, 0.2); vfx('boom', BX, BY - 120, { sx: 3, lt: 420, la: 0.7 }); B.rings.push({ x: BX, y: BY, ri: 0, ro: 900, t: 0, cin: 1 }); erCut('共鳴') }
+                else { E.banner('共鳴失敗・血月衝擊'); tip('', 0.1); later(2.2, () => tip('護鱗還在。下一次月石共鳴很快就來，這次一起站滿', 4)); G.shake = Math.max(G.shake, 20); B.flash = 1; E.sfx('wb-boom', 1, 0); E.tone(40, 1.2, 'sawtooth', 0.2, -10); later(0.25, () => { if (struck(v[5], 'dot', 0, 0, null, true)) erAdd('r' + v[3]) }) }
+            }
+            else if (k === 'wipe') { if (age < 5) { E.banner('全員倒地——這一次討伐失敗'); G.shake = Math.max(G.shake, 18); E.tone(65, 1.6, 'sawtooth', 0.16, -20) } }
             else if (k === 'fx') { const m = B.mates.get(v[3]); if (m && age < 1.5) m.cast = 1.2 }
             else if (k === 'cl') { if (age > v[4] + v[5] + 1 || (B.clash && B.clash.id >= v[3])) return; clashOpen(v[3], v[4] - age, v[5], v[6], v[7]) } // 滅世龍焰：[編號, 蓄力秒, 對抗秒, 門檻, 人數]
             else if (k === 'clr') { if (age > 6) return; clashRes(v, age) }
@@ -658,7 +714,7 @@
             const fd = clamp(L.f + (act ? L.pulse * 0.014 + Math.sin(B.t * 41) * 0.005 : 0), 0, 1), w = (fd * 100).toFixed(1) + '%'
             clEl('.bar i').style.width = w; const u = clEl('.bar u'); u.style.left = w; u.style.opacity = fd > 0.006 && fd < 0.994 ? 1 : 0
             el.classList.toggle('dng', act && !p.dead && L.f < 0.45)
-            clSet('.tap', L.res ? (L.res.ok ? '眾志破焰！古龍虛弱 ' + L.res.n + ' 秒' : '龍焰吞沒戰場') : act ? (p.dead ? '你倒地了・隊友正在抵抗' : TOUCH ? '連點畫面！' : '連按空白鍵／滑鼠！') : '滅世龍焰・準備' + (TOUCH ? '連點' : '連按'))
+            clSet('.tap', L.res ? (L.res.ok ? '眾志破焰！龍首弱點 ' + L.res.n + ' 秒' : '龍焰吞沒戰場') : act ? (p.dead ? '你倒地了・戰友正在抵抗' : TOUCH ? '連點畫面！' : '連按空白鍵／滑鼠！') : '滅世龍焰・準備' + (TOUCH ? '連點' : '連按'))
             clSet('.me', (act || L.res) && L.mine ? '你 ×' + L.mine : ''); clSet('.tm', act ? left.toFixed(1) + ' 秒' : L.res ? '' : String(Math.ceil(left)))
         }
         function clashRes(v, age) { // [編號, 成功, 反噬傷害｜灼燒％, 虛弱秒｜灼燒次數, 抵抗最多的三個人, 進度, 門檻]
@@ -669,7 +725,7 @@
             const top = (v[7] || []).map((q) => nameOf(q[0]) + ' ×' + q[1]).join('　'); if (top) E.chatLine('sys', '', '🔥 滅世龍焰' + (v[4] ? '抵抗成功' : '抵抗失敗') + '・抵抗最多：' + top) // 名單放聊天欄，不佔畫面
             const M = mouth()
             if (v[4]) { // 眾志破焰：光束把龍焰壓回古龍身上、爆炸、古龍虛弱
-                B.weakEnd = B.t + v[6]; if (!p.dead) p.god = Math.max(p.god || 0, 1)
+                B.weakEnd = B.t + v[6]; if (!p.dead) p.god = Math.max(p.god || 0, 1); erCut('破焰')
                 G.shake = Math.max(G.shake, 28); B.flash = 1; B.pose.white = 1
                 E.sfx('wb-boom', 1, 0); E.sfx('wb-slam', 1, 0); E.sfx('wb-roar', 0.7, 0.3); E.tone(523, 0.5, 'triangle', 0.09); E.tone(784, 0.6, 'triangle', 0.09, 0, 0.1); E.tone(1047, 0.9, 'triangle', 0.09, 0, 0.2); E.tone(50, 1.2, 'sawtooth', 0.16, -8)
                 vfx('boom', M[0], M[1], { sx: 3.2, lt: 460, la: 0.8 }); vfx('slam', BX, BY, { sx: 2.6, add: 1, al: 0.9, lt: 520, la: 0.5 }); vfx('slam', BX, BY, { gr: 1, f0: 9, life: 7, sx: 3.2 })
@@ -679,7 +735,7 @@
             } else { // 龍焰吞沒戰場：所有站著的人被灼燒（分幾下，翻滾與無敵都擋不住）
                 const n = Math.max(1, v[6] | 0), each = v[5] / n
                 G.shake = Math.max(G.shake, 26); B.flash = 1; E.sfx('wb-boom', 1, 0); E.sfx('wb-breath', 1, 0); E.tone(38, 1.6, 'sawtooth', 0.2, -6)
-                for (let i = 0; i < n; i++) later(0.2 + i * 0.34, () => { if (!p.dead && !B.ended) E.wbHurt(each, 'dot', true) })
+                for (let i = 0; i < n; i++) later(0.2 + i * 0.34, () => { if (!p.dead && !B.ended) { E.wbHurt(each, 'dot', true); if (p.dead && !B.why) B.why = 3; if (i === n - 1) erAdd('c' + L.id) } })
                 for (let i = 0; i < 9; i++) { const a = hsh(i + L.id * 3) * TAU, r = 30 + hsh(i + 2) * 190, gx = p.x + Math.cos(a) * r, gy = p.y + Math.sin(a) * r * D.YS; vfx('gfire', gx, gy, { gr: 1, t: -i * 0.07, life: 2.6 + hsh(i) * 1.2, sx: 1.2 + hsh(i + 4) * 0.8, lt: 100, la: 0.4, ly: 30 }); vfx('scorch', gx, gy, { gr: 1, life: 8, sx: 2 + hsh(i + 6) }) }
                 vfx('boom', p.x, p.y - 30, { sx: 2.2, lt: 260, la: 0.6 })
             }
@@ -773,20 +829,27 @@
                 if (S.st === ST.FIGHT && !B.ents.length) spawnDragon()
                 if (B.ents.length) { const b = B.ents[0]; b.maxHp = S.mx; b.hp = Math.max(1, S.hp) }
                 heartEnt(S.st === ST.FIGHT && S.ht > 0)
-                if (S.st === ST.FIGHT && B.meSrv && B.meSrv.dead && !p.dead && !B.revSync && B.t < 3) { /* 開戰時伺服器記得我是倒地：不處理（重新進場不會帶著倒地狀態） */ }
             }
-            // 自己倒地：12 秒沒人救可以退回營地
-            if (p.dead && !B.ended && B.st === ST.FIGHT) { B.dnT += dt; if (B.dnT > 12 && !B.camp && $('#wbCamp').classList.contains('hidden')) E.show('#wbCamp', true) } else { B.dnT = 0; if (!$('#wbCamp').classList.contains('hidden')) E.show('#wbCamp', false) }
+            // v3 倒地：等伺服器的自動復活（30 秒）。倒地與復活以伺服器為準——
+            //   伺服器說我還倒著（重新整理頁面、本機的任何復活效果）→ 躺回去；伺服器一直不認這次倒地（剛好卡在討伐之間）→ 站起來
+            if (p.dead && !B.ended && B.st === ST.FIGHT) { if (!B.why) B.why = 3; B.dnT += dt } else B.dnT = 0
+            if (S && S.st === ST.FIGHT && !B.ended && B.meSrv) {
+                if (B.meSrv.dead && !p.dead && B.t - B.revAt > 3) { if ((B.srvDead += dt) > 1.2) { p.hp = 0; p.dead = 0.0001; p.god = 0; B.srvDead = 0; B.dnT = Math.max(B.dnT, 0.01) } } else B.srvDead = 0
+                if (!B.meSrv.dead && p.dead && B.dnT > 2) { if ((B.srvLive += dt) > 4) { p.dead = 0; p.hp = Math.round(p.maxHp * 0.5); p.god = Math.max(p.god || 0, 2); B.revAt = B.t; B.er = 0; G.wbEr = 0; B.why = 0; B.srvLive = 0 } } else B.srvLive = 0
+            }
+            if (S && S.st === ST.FIGHT && !B.cin && G.wbFrost !== 2) frost(false)
+            if (S && !S.rs && B.rs && B.t > B.rs.t1 + 1) B.rs = null
+            if (B.er >= D.ER - 1 && !p.dead && !B.ended && (B.erBt = (B.erBt || 0) - dt) <= 0) { B.erBt = 1.1; E.tone(82, 0.16, 'sine', 0.12); E.tone(82, 0.14, 'sine', 0.09, 0, 0.2) } // 侵蝕快滿：心跳聲
             // 第三階段：站在崩落的邊緣外持續受傷
             if (S && S.st === ST.FIGHT && B.R < D.R && !p.dead && !B.ended && Math.hypot(p.x, p.y / D.YS) > B.R) { B.edgeT = (B.edgeT || 0) + dt; if (B.edgeT >= 0.5) { B.edgeT = 0; E.wbHurt(5, 'dot') } }
             // 吐息掃射中的判定
             const br = B.breath
-            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: br.w })) E.wbHurt(br.dmg, 'slam') } } }
+            if (br) { const u = (B.t - br.t0) / br.dur; if (u > 1.05) B.breath = null; else if (u >= 0 && !p.dead && !B.ended) { br.next -= dt; if (br.next <= 0) { br.next = br.tick; const a = lerp(br.a0, br.a1, clamp(u, 0, 1)); if (inShape(p, 1, br.x, br.y, br.R, { a, w: br.w })) struck(br.dmg, 'slam', br.er, 0, br.id) } } }
             // 能量技：告訴其他人（只送一個代號）
             if (G.ovT > 0 && !B.ovWas) B.cast = 1; B.ovWas = G.ovT > 0
             if (B.kb) { p.x += B.kb.vx * dt; p.y += B.kb.vy * dt; B.kb.t -= dt; if (B.kb.t <= 0) B.kb = null; move(p) } // 被振翅吹開
             mobTick(dt); lvTick(dt); clashTick(dt); poseTick(dt); partsTick(); trTick(dt); cinTick(dt); endTick(dt); camTick(dt)
-            for (const a of [B.mets, B.rings, B.brkFx, B.dust, B.orbs]) for (let i = a.length - 1; i >= 0; i--) { a[i].t += dt; if (a[i].t > (a[i].life || 0) + 1.2) a.splice(i, 1) }
+            for (const a of [B.mets, B.rings, B.brkFx, B.dust, B.orbs, B.dooms]) for (let i = a.length - 1; i >= 0; i--) { a[i].t += dt; if (a[i].t > (a[i].life || 0) + 1.2) a.splice(i, 1) }
             for (const a of [B.vfx, B.gfx]) for (let i = a.length - 1; i >= 0; i--) { a[i].t += dt; if (a[i].t > a[i].life) a.splice(i, 1) }
             // 效能：畫面持續變慢（平均低於約 38 fps 三秒）→ 先簡化其他玩家（人影、名字、施放光圈），古龍的特效與演出不降級；恢復順暢 8 秒後還原
             B.ftA += (real - B.ftA) * 0.05
@@ -923,10 +986,43 @@
             // 部位的耐久（受過傷才顯示）
             if (!S || S.st !== ST.FIGHT || B.ended) return
             const bar = (x, yy, v, nm) => { if (v <= 0 || v >= 1000) return; const w = 70; c.fillStyle = '#000b'; c.fillRect(x - w / 2, yy, w, 7); c.fillStyle = '#ffb04a'; c.fillRect(x - w / 2 + 1, yy + 1, (w - 2) * v / 1000, 5); c.font = `bold 11px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000c'; c.strokeText(nm, x, yy - 3); c.fillStyle = '#ffe2b0'; c.fillText(nm, x, yy - 3) }
-            const hd = partAt(1), wl = partAt(2), wr = partAt(3)
-            bar(hd[0], hd[1] - P.z - 250, S.pt[0], '龍角'); bar(wl[0], wl[1] - P.z - 230, S.pt[1], '左翼'); bar(wr[0], wr[1] - P.z - 230, S.pt[2], '右翼')
-            if (S.vu && S.m !== 'a') { c.font = `bold 15px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#000c'; const tx = S.vu[0] === 1 ? '頭部破綻 ×1.5' : '虛弱 ×1.5' + (S.m === 's' && B.weakEnd > B.t ? '・' + Math.ceil(B.weakEnd - B.t) + ' 秒' : ''); c.strokeText(tx, BX, y - 290); c.fillStyle = '#ff8a5a'; c.fillText(tx, BX, y - 290) }
+            const hd = partAt(1), tl = partAt(2)
+            bar(hd[0], hd[1] - P.z - 250, S.pt[0], '龍角'); bar(tl[0], tl[1] - P.z - 190, S.pt[1], '龍尾'); bar(BX, y - 318, S.pt[2], '胸甲')
+            weakDraw(c, S, y)
         }
+
+        // v3：弱點標記（同一時間只有一處）與血月護鱗（全身保護）。手機上也要一眼看得出「現在打哪裡／現在打不到」
+        function weakDraw(c, S, y) {
+            const W = S.wk; if (!W || P0()) return
+            const t = E.G.t, w = W[0], txt = (tx, yy, col, fs) => { c.font = `bold ${fs || 15}px ${E.FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = '#000d'; c.strokeText(tx, BX, yy); c.fillStyle = col; c.fillText(tx, BX, yy) }
+            if (w >= 0) { // 弱點：金色的準星圈套在那一處，剛轉移過來時從大縮到定位
+                const at = partAt(w), r = PO[w][2] * (w === 4 ? 1.1 : 0.95), u = clamp((B.t - B.wkFx) / 0.5, 0, 1), k = 1 + (1 - u) * 1.2, pu = 0.5 + 0.5 * Math.sin(t * 7), hot = !!S.vu || w === 4
+                const zy = at[1] - B.pose.z - (w === 1 ? 70 : w === 2 ? 40 : 60)
+                c.save(); c.translate(at[0], zy); c.globalCompositeOperation = 'lighter'
+                c.strokeStyle = hot ? `rgba(255,120,70,${0.75 + 0.25 * pu})` : `rgba(255,214,90,${0.7 + 0.3 * pu})`; c.lineWidth = 4
+                c.beginPath(); c.ellipse(0, 0, r * k, r * k * 0.72, 0, 0, TAU); c.stroke()
+                c.lineWidth = 2; c.setLineDash([10, 8]); c.lineDashOffset = -t * 40; c.beginPath(); c.ellipse(0, 0, r * k * 0.74, r * k * 0.53, 0, 0, TAU); c.stroke(); c.setLineDash([])
+                c.lineWidth = 5; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x0 = Math.cos(a) * r * k, y0 = Math.sin(a) * r * k * 0.72; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 * 1.22, y0 * 1.22); c.stroke() }
+                c.restore()
+                const nm = (hot ? '弱點 ×1.5・' : '弱點・') + D.PN[w] + (S.vu && B.weakEnd > B.t ? '　' + Math.ceil(B.weakEnd - B.t) + ' 秒' : '')
+                c.font = `bold 15px ${E.FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = '#000d'; c.strokeText(nm, at[0], zy - r * 0.72 - 10); c.fillStyle = hot ? '#ff8a5a' : '#ffd65a'; c.fillText(nm, at[0], zy - r * 0.72 - 10)
+                return
+            }
+            if (S.m === 'w' || S.m === 'r') return
+            // 血月護鱗：整隻古龍罩在流動的鱗光裡
+            const cy0 = y - 130, rx = 250, ry = 190, a = 0.5 + 0.25 * Math.sin(t * 3)
+            c.save(); c.globalCompositeOperation = 'lighter'
+            const g = c.createRadialGradient(BX, cy0, rx * 0.35, BX, cy0, rx); g.addColorStop(0, 'rgba(120,30,40,0)'); g.addColorStop(0.8, `rgba(255,70,90,${0.1 * a})`); g.addColorStop(1, `rgba(150,210,255,${0.32 * a})`)
+            c.fillStyle = g; c.beginPath(); c.ellipse(BX, cy0, rx, ry, 0, 0, TAU); c.fill()
+            c.strokeStyle = `rgba(170,225,255,${0.55 + 0.3 * a})`; c.lineWidth = 3; c.setLineDash([26, 14]); c.lineDashOffset = t * 60; c.beginPath(); c.ellipse(BX, cy0, rx, ry, 0, 0, TAU); c.stroke()
+            c.lineWidth = 1.5; c.setLineDash([8, 10]); c.lineDashOffset = -t * 45; c.beginPath(); c.ellipse(BX, cy0, rx * 0.86, ry * 0.86, 0, 0, TAU); c.stroke(); c.setLineDash([])
+            c.restore()
+            if (W[2] > 0 && S.m === 'g' && !S.rs) { txt('弱點轉移中…', y - 300, '#ffd65a', 13); return }
+            txt('🔒 血月護鱗・全身免疫', y - 306, '#bfe8ff')
+            const how = S.rs ? '站滿亮起的月石柱圈，擊碎護鱗' : S.m === 'a' || S.m === 'j' ? '用鎮龍弩把古龍拉下來' : S.m === 'k' ? '贏得龍焰對抗' : ''
+            if (how) txt(how, y - 286, '#ffe2b0', 12)
+        }
+        const P0 = () => !B || B.ended || (B.cin && B.cin.hide)
 
         // ── 登場演出（伺服器的 intro 秒數內播完；預設約 25 秒）：血月 → 月面上的黑影 → 俯衝砸進戰場 → 塵煙中展翼咆哮 → 名號 → 鏡頭回到自己
         function cinTick(dt) {
@@ -943,6 +1039,8 @@
             G.camO = { x: lerp(p.x, BX, w), y: lerp(p.y, BY - 60, w) }; E.setZK(lerp(ZF, 0.58, w))
             if (!C.hit && u >= hitU) { C.hit = true; G.shake = 26; B.flash = 1; E.sfx('wb-slam', 1, 0); E.sfx('monster-landing', 1, 0); vfx('slam', BX, BY, { sx: 2.4, add: 1, al: 0.9, lt: 500, la: 0.5 }); vfx('slam', BX, BY, { gr: 1, f0: 9, life: 8, sx: 3.4 }); E.tone(45, 1.4, 'sawtooth', 0.2, -8); for (let i = 0; i < 9; i++) B.dust.push({ x: BX + (hsh(i) - 0.5) * 640, y: BY + 10 + hsh(i + 3) * 120, t: -i * 0.05, k: 'claw' }); B.rings.push({ x: BX, y: BY, ri: 0, ro: 700, t: 0, cin: 1 }) }
             if (!C.roar && u >= hitU + 0.2) { C.roar = true; G.shake = 16; E.sfx('wb-roar', 1, 0); E.tone(70, 2, 'sawtooth', 0.1, -30) }
+            if (!C.say && u >= 0.8) { C.say = true; G.shake = Math.max(G.shake, 10); E.sfx('wb-roar', 0.9, 0.2); E.tone(90, 0.9, 'sawtooth', 0.12, 40) } // 「愚蠢的人類！吃我藥水霜化術！」
+            if (!C.frost && u >= 0.87) { C.frost = true; frost(true) }
             if (u < hitU && u > 0.3) G.shake = Math.max(G.shake, 2 + 4 * (u - 0.3) / (hitU - 0.3))
             const n = Math.ceil(left); if (left <= 3.2 && left > 0) { const el = $('#raidCd'); if (el.textContent !== String(n)) { el.textContent = n; el.className = 'go'; E.tone(523, 0.12, 'square', 0.07) } }
         }
@@ -957,7 +1055,7 @@
                 return
             }
             if (u > 1) return
-            if (!br.snd) { br.snd = 1; E.sfx('wb-breath', 1, 0); if (br.spin) later(2.3, () => E.sfx('wb-breath', 0.9, 0)) }
+            if (!br.snd) { br.snd = 1; E.sfx('wb-breath', 1, 0); if (br.spin) later(1.2, () => E.sfx('wb-breath', 0.9, 0)) }
             const a = lerp(br.a0, br.a1, u), ca = Math.cos(a), sa = Math.sin(a), ex = br.x + ca * br.R, ey = br.y + sa * br.R * D.YS
             // 地上：判定範圍（扇形）的熱光
             c.save(); c.translate(br.x, br.y); c.scale(1, D.YS); c.globalCompositeOperation = 'lighter'
@@ -1045,13 +1143,38 @@
                 if (S.m === 'a' && S.bz) for (let i = 0; i < 4; i++) { const z = D.BZ[i], v = S.bz[i] / 100
                     if (v > 0.02) { const P = B.pose, tx = BX, ty = BY - P.z - 180; c.strokeStyle = v >= 1 ? '#e8f6ff' : `rgba(190,220,240,${0.35 + 0.5 * v})`; c.lineWidth = v >= 1 ? 5 : 3; c.setLineDash([9, 6]); c.beginPath(); c.moveTo(z[0], z[1] - 54); c.lineTo(lerp(z[0], tx, v), lerp(z[1] - 54, ty, v)); c.stroke(); c.setLineDash([]) }
                     c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000c'; const tx2 = v >= 1 ? '已充滿' : `鎮龍弩 ${Math.round(v * 100)}%（需 ${S.bn} 人）`; c.strokeText(tx2, z[0], z[1] - 96); c.fillStyle = '#bfe4ff'; c.fillText(tx2, z[0], z[1] - 96) }
+                if (S.rs) { // 月石共鳴：每一根的進度與需要的人數；上方倒數
+                    const R = (B.rs && B.rs.R) || 115
+                    for (const q of S.rs[3]) { const z = D.PIL[q[0]], v = q[1] / 100, zx = z[0], zy = z[1] + D.RSY
+                        c.save(); c.translate(zx, zy); c.scale(1, D.YS); c.strokeStyle = v >= 1 ? '#eaffea' : `rgba(150,255,190,${0.5 + 0.3 * Math.sin(t * 6)})`; c.lineWidth = v >= 1 ? 7 : 4; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke()
+                        if (v > 0.01 && v < 1) { c.strokeStyle = '#ffffff'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, R - 9, -Math.PI / 2, -Math.PI / 2 + TAU * v); c.stroke() } c.restore()
+                        c.font = `bold 15px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000c'; const tx2 = v >= 1 ? '共鳴完成' : `月石共鳴 ${Math.round(v * 100)}%${S.rs[2] > 1 ? '（需 ' + S.rs[2] + ' 人）' : ''}`; c.strokeText(tx2, zx, zy - 150); c.fillStyle = v >= 1 ? '#eaffea' : '#aef5c4'; c.fillText(tx2, zx, zy - 150) }
+                    const tx3 = '站進月石圈！' + Math.ceil(S.rs[1]); c.font = `bold 26px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000c'; c.strokeText(tx3, cx, T + vh * 0.41); c.fillStyle = S.rs[1] < 5 ? '#ff8a5a' : '#aef5c4'; c.fillText(tx3, cx, T + vh * 0.41)
+                }
+                for (const d of B.dooms) { const left = d.at - B.t; if (left < 0) continue; const u = clamp(1 - left / Math.max(0.3, d.life - 0.6), 0, 1), hgt = 900 * (1 - u * u) // 血月墜殺：月影從天上落下來
+                    c.save(); c.globalCompositeOperation = 'lighter'; const g2 = c.createRadialGradient(d.x, d.y - hgt, 6, d.x, d.y - hgt, 70 + 50 * u); g2.addColorStop(0, 'rgba(255,220,255,0.95)'); g2.addColorStop(0.4, 'rgba(190,60,255,0.7)'); g2.addColorStop(1, 'rgba(90,0,140,0)'); c.fillStyle = g2; c.fillRect(d.x - 130, d.y - hgt - 130, 260, 260)
+                    c.strokeStyle = `rgba(200,90,255,${0.25 + 0.5 * u})`; c.lineWidth = 3; c.beginPath(); c.moveTo(d.x, d.y - hgt); c.lineTo(d.x, d.y); c.stroke(); c.restore()
+                    c.font = `bold 14px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#000d'; c.strokeText('即死', d.x, d.y - 12); c.fillStyle = '#e9b0ff'; c.fillText('即死', d.x, d.y - 12) }
                 if (B.judge) { const left = B.judge.at - B.t; if (left < -1) B.judge = null; else if (left > 0) { c.fillStyle = `rgba(255,0,0,${0.12 + 0.1 * Math.sin(t * 10)})`; c.fillRect(L, T, vw, vh); c.font = `bold 30px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000c'; c.strokeText('血月審判 ' + Math.ceil(left), cx, T + vh * 0.24); c.fillStyle = '#ff5a4a'; c.fillText('血月審判 ' + Math.ceil(left), cx, T + vh * 0.24) } }
             }
             // 部位斷裂的碎片
             for (const f of B.brkFx) { const u = clamp(f.t / 1.2, 0, 1); if (u >= 1) continue; c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(f.x, f.y, 4, f.x, f.y, 200 * u + 30); g.addColorStop(0, `rgba(255,240,210,${0.9 * (1 - u)})`); g.addColorStop(1, 'rgba(255,90,40,0)'); c.fillStyle = g; c.fillRect(f.x - 240, f.y - 240, 480, 480); c.globalCompositeOperation = 'source-over'; c.fillStyle = f.i === 1 ? '#e6d2a8' : '#7a2a2e'; for (let i = 0; i < 16; i++) { const a = hsh(i + f.i * 9) * TAU, r = 220 * u * (0.4 + hsh(i + 1)); c.fillRect(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.7 + 320 * u * u, 7, 7) } }
             // 自己的狀態文字
             c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'
-            if (p.dead && !B.ended) { const tx = B.camp ? '正在退回營地…' : '倒地：任何人靠近 3 秒就能救起你'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(tx, p.x, p.y - 70); c.fillStyle = '#ff9a7a'; c.fillText(tx, p.x, p.y - 70) }
+            if (p.dead && !B.ended && B.st === ST.FIGHT) { // v3：倒地 30 秒後自動復活（伺服器計時）
+                const left = Math.max(0, Math.ceil(((S && S.rv) || 30) - B.dnT)), why = ['', '血月侵蝕疊滿', '被即死招式擊中', '生命歸零'][B.why] || '倒地', tx = S && S.m === 'w' ? '古龍癒合中——馬上站起來' : `${why}・${left} 秒後復活`
+                c.font = `bold 15px ${E.FONT}`; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(tx, p.x, p.y - 74); c.fillStyle = '#ff9a7a'; c.fillText(tx, p.x, p.y - 74)
+                const u = clamp(B.dnT / ((S && S.rv) || 30), 0, 1); c.strokeStyle = '#000a'; c.lineWidth = 7; c.beginPath(); c.arc(p.x, p.y - 104, 14, 0, TAU); c.stroke(); c.strokeStyle = '#8fe08a'; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y - 104, 14, -Math.PI / 2, -Math.PI / 2 + TAU * u); c.stroke(); c.font = `bold 13px ${E.FONT}`
+            }
+            if (B.er >= D.ER - 1 && !p.dead && !B.ended) { const a = 0.35 + 0.3 * Math.sin(t * 9); c.strokeStyle = `rgba(255,30,20,${a})`; c.lineWidth = 22; c.strokeRect(L + 11, T + 11, vw - 22, vh - 22); const tx = `血月侵蝕 ${B.er} / ${D.ER}・再中一次就倒地`; c.font = `bold 14px ${E.FONT}`; c.lineWidth = 4; c.strokeStyle = '#000d'; c.strokeText(tx, p.x, p.y + 34); c.fillStyle = '#ff5a4a'; c.fillText(tx, p.x, p.y + 34); c.font = `bold 13px ${E.FONT}` }
+            if (B.t - B.frostFx < 1.6) { // 藥水霜化術：冰霜衝擊波從古龍掃過全場
+                const u = clamp((B.t - B.frostFx) / 1.6, 0, 1)
+                c.fillStyle = `rgba(200,240,255,${0.55 * (1 - u) * (1 - u)})`; c.fillRect(L, T, vw, vh)
+                c.save(); c.translate(BX, BY); c.scale(1, D.YS); c.globalCompositeOperation = 'lighter'
+                for (let i = 0; i < 3; i++) { const uu = clamp(u * 1.25 - i * 0.12, 0, 1); if (uu <= 0 || uu >= 1) continue; c.strokeStyle = `rgba(170,235,255,${0.9 * (1 - uu)})`; c.lineWidth = 34 * (1 - uu) + 6; c.beginPath(); c.arc(0, 0, 1700 * uu, 0, TAU); c.stroke() }
+                c.strokeStyle = `rgba(235,250,255,${0.8 * (1 - u)})`; c.lineWidth = 3; for (let i = 0; i < 22; i++) { const a = hsh(i * 7 + 1) * TAU, r0 = 1700 * u * (0.55 + 0.4 * hsh(i)), r1 = r0 + 60 + 90 * hsh(i + 3); c.beginPath(); c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); c.lineTo(Math.cos(a + 0.02) * r1, Math.sin(a + 0.02) * r1); c.stroke() }
+                c.restore()
+            }
             cinDraw(c, L, T, vw, vh, cx, cy, t)
             trDraw(c, T, vh, vw, cx)
             endDraw(c, L, T, vw, vh, cx, cy, t)
@@ -1079,8 +1202,16 @@
             cinName(c, T, vh, vw, cx, u)
         }
         function cinName(c, T, vh, vw, cx, u) {
-            if (u > 0.7 && u < 0.9) { // 名號
-                const a = u < 0.74 ? (u - 0.7) / 0.04 : u > 0.86 ? 1 - (u - 0.86) / 0.04 : 1, y = T + vh * 0.74, fs = Math.round(Math.min(64, vw * 0.075))
+            if (u > 0.8 && u < 0.985) { // 藥水霜化術：古龍的台詞（字在抖），施法後換成效果說明
+                const a = clamp(u < 0.82 ? (u - 0.8) / 0.02 : u > 0.96 ? 1 - (u - 0.96) / 0.025 : 1, 0, 1), y = T + vh * 0.26, fs = Math.round(Math.min(40, vw * 0.058)), sk = u < 0.87 ? 3 : 0, jx = (hsh(Math.floor(E.G.t * 30)) - 0.5) * sk * 2, jy = (hsh(Math.floor(E.G.t * 30) + 9) - 0.5) * sk * 2
+                c.globalAlpha = a; c.textAlign = 'center'; c.lineJoin = 'round'
+                c.font = `bold ${fs}px ${E.FONT}`; c.lineWidth = 7; c.strokeStyle = '#04121c'; c.strokeText('「愚蠢的人類！', cx + jx, y + jy); c.fillStyle = '#ffd0c0'; c.fillText('「愚蠢的人類！', cx + jx, y + jy)
+                c.strokeText('吃我藥水霜化術！」', cx + jx, y + fs * 1.25 + jy); c.fillStyle = '#bfefff'; c.fillText('吃我藥水霜化術！」', cx + jx, y + fs * 1.25 + jy)
+                if (u >= 0.875) { c.font = `bold ${Math.round(fs * 0.42)}px ${E.FONT}`; c.lineWidth = 4; c.strokeText('❄ 全場的回復藥水都結冰了——這一場討伐無法喝藥水', cx, y + fs * 2.3); c.fillStyle = '#e6f8ff'; c.fillText('❄ 全場的回復藥水都結冰了——這一場討伐無法喝藥水', cx, y + fs * 2.3) }
+                c.globalAlpha = 1
+            }
+            if (u > 0.62 && u < 0.79) { // 名號
+                const a = u < 0.66 ? (u - 0.62) / 0.04 : u > 0.75 ? 1 - (u - 0.75) / 0.04 : 1, y = T + vh * 0.74, fs = Math.round(Math.min(64, vw * 0.075))
                 c.globalAlpha = clamp(a, 0, 1); c.textAlign = 'center'; c.lineJoin = 'round'
                 c.font = `bold ${fs}px ${E.FONT}`; c.lineWidth = 8; c.strokeStyle = '#1a0004'; c.strokeText('血 月 古 龍', cx, y); c.fillStyle = '#ff5a4a'; c.fillText('血 月 古 龍', cx, y)
                 c.font = `bold ${Math.round(fs * 0.3)}px ${E.FONT}`; c.lineWidth = 4; c.strokeText('— 月蝕裂谷的主宰 —', cx, y + fs * 0.55); c.fillStyle = '#ffd0c0'; c.fillText('— 月蝕裂谷的主宰 —', cx, y + fs * 0.55); c.globalAlpha = 1
@@ -1138,10 +1269,10 @@
             let loot = ''
             if (rw) { loot = (rw.gear || []).map(itn).join('') + (rw.bag || []).map((b) => { const it = E.ITEMS[b[0]]; return `<span>${esc(it ? it.name || b[0] : b[0])} ×${b[1]}</span>` }).join('') }
             const w = document.createElement('div'); w.id = 'wbRes'
-            w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? (R.wave > 1 ? `第 ${R.wave} 次討伐成功・` : '') + '用時 ' + E.fmtTime(R.t || 0) : R.wave > 1 ? `${R.wave} 次討伐都沒能打倒古龍` : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}</div>
-<div class="tier">${tier ? '你的評價：' + TIER[tier] : '這一場沒有達到領獎條件（在場 3 分鐘以上並有貢獻）'}</div>${mine ? `<div class="note">輸出 ${mine[3].toLocaleString()}　救援 ${mine[4]}　鎮龍弩 ${mine[5]} 秒</div>` : ''}
+            w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? (R.wave > 1 ? `第 ${R.wave} 次討伐成功・` : '') + '用時 ' + E.fmtTime(R.t || 0) : R.wave > 1 ? `${R.wave} 次討伐都沒能打倒古龍` : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}${R.wipes ? '　・　全滅 ' + R.wipes + ' 次' : ''}</div>
+<div class="tier">${tier ? '你的評價：' + TIER[tier] : '這一場沒有達到領獎條件（在場 3 分鐘以上並有貢獻）'}</div>${mine ? `<div class="note">輸出 ${mine[3].toLocaleString()}　倒地 ${mine[4]} 次　合作機制 ${mine[5]} 秒</div>` : ''}
 <div class="tt">${tl}</div>${win && B.heartSlot >= 0 ? `<div class="heart">血月之心 → ${esc(nameOf(B.heartSlot))}<small style="display:block;opacity:.7;font-size:11px">得主已記錄；血月之心的道具會在之後的改版發放</small></div>` : ''}
-${rw && rw.chest > 0 ? `<div class="chest">🎁 血月古龍狩獵寶箱 ×${rw.chest}<small>${rw.test ? '測試寶箱：回到村莊後在血月降臨的卡片裡開啟（只顯示結果）' : rw.cmail ? '背包已滿，寶箱已寄到信箱（不會過期）；回到村莊後開啟' : '已放進背包，回到村莊後開啟'}</small></div>` : win && tier && !rw ? '<div class="note">貢獻達標的冒險者都會得到 1 個血月古龍狩獵寶箱。</div>' : ''}${rw && rw.top ? '<div class="note" style="color:#ffd76a">全場貢獻第一：現場掉落的戰利品歸你。</div>' : ''}
+${rw && rw.ex ? exHtml(rw) : ''}${rw && rw.chest > 0 ? `<div class="chest">🎁 血月古龍狩獵寶箱 ×${rw.chest}<small>${rw.test ? '測試寶箱：回到村莊後在血月降臨的卡片裡開啟（只顯示結果）' : rw.cmail ? '背包已滿，寶箱已寄到信箱（不會過期）；回到村莊後開啟' : '已放進背包，回到村莊後開啟'}</small></div>` : win && tier && !rw ? '<div class="note">貢獻達標的冒險者都會得到 1 個血月古龍狩獵寶箱。</div>' : ''}${rw && rw.top ? '<div class="note" style="color:#ffd76a">全場貢獻第一：現場掉落的戰利品歸你。</div>' : ''}
 ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">獎勵稍後可以在村莊領取（連線恢復後自動領取）。</div>' : ''}${rw && rw.test ? '<div class="note">測試場：獎勵只顯示，不會進背包。</div>' : rw && rw.mail ? '<div class="note">背包放不下的戰利品已寄到信箱（保留 48 小時）。</div>' : ''}
 <button data-a="x">返回村莊</button></div>`
             document.body.appendChild(w)
@@ -1149,6 +1280,13 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             E.tone(win ? 784 : 220, 0.4, 'triangle', 0.08); if (win) E.tone(1175, 0.6, 'triangle', 0.07, 0, 0.15)
         }
         // 中途離開（或斷線）的人：回村莊後補領
+        // 古龍專屬掉落（原有獎勵之外另外抽的那一次）：有抽到才顯示
+        function exHtml(rw) {
+            const x = rw.ex, I = x.k ? E.ITEMS[x.k] : null, pet = x.t === 'p'
+            if (!pet && !I) return ''
+            if (!B.exFx) { B.exFx = 1; E.tone(392, 0.5, 'triangle', 0.09); E.tone(784, 0.7, 'triangle', 0.09, 0, 0.18); E.tone(1175, 1.1, 'sine', 0.08, 0, 0.4); try { navigator.vibrate && navigator.vibrate([80, 50, 160]) } catch (_) { } }
+            return `<div class="chest ex">🐉 古龍專屬掉落：${pet ? '幼龍「小血月」' : E.esc(I.name)}<small>${pet ? (rw.test ? '測試場：寵物記在測試服' : '新夥伴加入！回到村莊在寵物視窗帶牠出戰') : (x.dup ? '已經有小血月了，換成一個古龍防具箱。' : '') + (rw.test ? '測試場只顯示結果，不進背包' : '已放進背包，回到村莊開啟')}</small></div>`
+        }
         function lateClaim(ev) { W.claimBusy = true; E.wbClaim(ev).then((r) => { W.claimBusy = false; if (r && r.ok && !r.dup) { const n = (r.gear || []).length; E.chatLine('sys', '', `🌑 血月降臨的獎勵已領取：${TIER[r.tier] || ''}${n ? '・裝備 ' + n + ' 件' : ''}${r.chest > 0 ? '・🎁 血月古龍狩獵寶箱 ×' + r.chest + (r.cmail ? '（背包滿，已寄到信箱）' : '') : ''}${r.test ? '（測試場：只顯示）' : ''}`); if (r.chest > 0 && E.chestSync) poll(true) } if (W.info) W.info.claim = [] }, () => { W.claimBusy = false }) }
 
         // ── 地面與場景物件
@@ -1214,8 +1352,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             if (o.cast > 0 && !B.low) { c.globalCompositeOperation = 'lighter'; const col = (E.CLASSES[o.cls] || {}).c || '#fff', r = 30 + (1.2 - o.cast) * 70; c.strokeStyle = col; c.globalAlpha = clamp(o.cast, 0, 1) * 0.8; c.lineWidth = 5; c.beginPath(); c.ellipse(o.x, o.y - 6, r, r * 0.6, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over' }
             E.dyeSet(o.skin ? 0 : o.dy); E.drawSpr(spr, act, o.dir, frm, o.x, o.y); E.dyeSet(0)
             if (o.down) { // 倒地：救援進度圈（伺服器的進度）
-                c.strokeStyle = '#000a'; c.lineWidth = 6; c.beginPath(); c.arc(o.x, o.y - 66, 12, 0, TAU); c.stroke(); c.strokeStyle = '#8fe08a'; c.lineWidth = 4; c.beginPath(); c.arc(o.x, o.y - 66, 12, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(o.hp / 100, 0, 1)); c.stroke()
-                c.font = `bold 11px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText('靠近救援', o.x, o.y - 84); c.fillStyle = '#ff9a7a'; c.fillText('靠近救援', o.x, o.y - 84)
+                c.strokeStyle = '#000a'; c.lineWidth = 6; c.beginPath(); c.arc(o.x, o.y - 66, 12, 0, TAU); c.stroke(); c.strokeStyle = '#8fe08a'; c.lineWidth = 4; c.beginPath(); c.arc(o.x, o.y - 66, 12, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(o.hp / 100, 0, 1)); c.stroke() // v3：圈＝自動復活的倒數（伺服器的進度）
             } else if (o.nm && !hidden) {
                 const w = 40, y = o.y - 74
                 c.font = `bold 11px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'
@@ -1231,15 +1368,21 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
                 const n = S.pl.length / 5
                 if (S.st === ST.GATHER) info = `營地集結・${n} 人　${Math.max(0, Math.ceil(-B.t - B.intro))} 秒後古龍降臨`
                 else if (S.st === ST.INTRO) info = '血月降臨……'
-                else if (S.st === ST.FIGHT) info = (S.m === 'a' ? `升空中：鎮龍弩 ${S.bz ? S.bz.filter((v) => v >= 100).length : 0} / ${S.bk || 4}` + (S.bw > 0 ? `　剩 ${Math.ceil(S.bw)} 秒` : '') : S.m === 'c' ? '古龍墜地！虛弱 ×1.5' : S.m === 'j' ? '血月審判' : S.m === 'k' ? '滅世龍焰・龍焰對抗' : S.m === 's' ? '古龍被反噬！虛弱 ×1.5' : S.m === 'r' ? '古龍回到崖邊……' : S.m === 'w' ? `古龍正在癒合・第 ${B.wv ? B.wv[0] + 1 : 2} 次討伐 ${Math.max(0, Math.ceil(B.restEnd - B.t))} 秒後開始` : ['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][S.ph]) + (B.wv && S.m !== 'w' ? `　・　第 ${B.wv[0]} 次討伐` : '') + `　・　${n} 人` + (S.m !== 'w' && waveLeft() < 60 ? '　⚠ 古龍快要退回崖邊了' : '')
+                else if (S.st === ST.FIGHT) info = (S.m === 'a' ? `升空中：鎮龍弩 ${S.bz ? S.bz.filter((v) => v >= 100).length : 0} / ${S.bk || 4}` + (S.bw > 0 ? `　剩 ${Math.ceil(S.bw)} 秒` : '') : S.m === 'c' ? '古龍墜地！龍首弱點 ×1.5' : S.m === 'j' ? '血月審判' : S.m === 'k' ? '滅世龍焰・龍焰對抗' : S.m === 's' ? '護鱗碎裂！龍首弱點 ×1.5' : S.m === 'r' ? '古龍回到崖邊……' : S.m === 'w' ? `古龍正在癒合・第 ${B.wv ? B.wv[0] + 1 : 2} 次討伐 ${Math.max(0, Math.ceil(B.restEnd - B.t))} 秒後開始` : ['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][S.ph]) + (B.wv && S.m !== 'w' ? `　・　第 ${B.wv[0]} 次討伐` : '') + `　・　${n} 人` + (S.m !== 'w' && waveLeft() < 60 ? '　⚠ 古龍快要退回崖邊了' : '')
                 else info = S.st === ST.WIN ? '討伐成功' : '古龍離去'
+                if (S.st === ST.FIGHT && S.wk) { const w = S.wk[0]; if (S.rs) info = `月石共鳴・剩 ${Math.ceil(S.rs[1])} 秒`; else if (S.m === 'a') info += '・血月護鱗'; else if (S.m === 'g') info += S.gt ? '・護鱗擋住了：先破解機制' : w >= 0 ? '・弱點：' + D.PN[w] : '・弱點轉移中' }
             }
             if (!c || !c.online) info = '⚠ 連線中斷，正在重新連線…'; else if (S && performance.now() - B.lastS > 4000 && !B.ended) info = '⚠ 戰場訊號中斷，等待恢復…'
             const el = $('#raidInfo'); if (el.textContent !== info) el.textContent = info
-            if (S && S.st === ST.FIGHT && G.boss) { const nm = '血月古龍' + (S.ht > 0 ? '・心臟顯露' : ''); if ($('#bossname').textContent !== nm) $('#bossname').textContent = nm }
+            if (S && S.st === ST.FIGHT && G.boss) { const nm = '血月古龍' + (S.ht > 0 ? '・心臟顯露' : S.wk && S.wk[0] < 0 && S.m !== 'w' && S.m !== 'r' ? '・血月護鱗' : ''); if ($('#bossname').textContent !== nm) $('#bossname').textContent = nm }
         }
         function menu() { if (!B) return; if (B.shown) return; if (confirm(B.ended ? '返回村莊？' : '離開血月降臨？\n離開後可以在進場時間內從裂隙回來；已經累積的貢獻會保留。')) E.enterTown(true) }
 
+        // 狀態列（BUFF 左、DEBUFF 右）：藥水霜化與血月侵蝕是兩個獨立的狀態
+        if (window.OL_ST) {
+            window.OL_ST.add({ key: 'wb_frost', kind: 'debuff', name: '藥水霜化', g: '霜', c: '#9fe6ff', pri: 60, desc: '古龍的藥水霜化術：這一場討伐無法使用回復藥水（自動喝水也不會喝）。倒地、復活、重新連線、淨化都不會解除；離開戰場才恢復，藥水不會被消耗。職業技能的治療、回復、吸血照常。', read: () => !!B && !B.ended && !!E.G && E.G.wbFrost === 2 })
+            window.OL_ST.add({ key: 'wb_erode', kind: 'debuff', name: '血月侵蝕', g: '蝕', c: '#ff5a4a', pri: 95, desc: '沒躲開古龍的重招就累積一層，疊滿立刻倒地（不看生命、防禦與治療）；每一層讓受到的治療再少一些。全隊破解合作機制消掉一層，倒地後歸零。打錯弱點不會累積。', read: () => (B && !B.ended && B.er > 0 ? { n: B.er, max: D.ER, warn: B.er >= D.ER - 1 } : 0) })
+        }
         dom()
         const api = { W, get B() { return B }, bgmTown, recent: () => Date.now() - (W.endAt || 0) < 900000, sched, phase, omen, poll, pre, setup, town, stop, townTick, townDraw, enter, card, msg, tick, ent, move, hit, hold, under, over, list, mate, souls, top, ground, clock, key, menu, quit: menu, draw, art, rooted, tapKey, dbg: { IM, ART, dragon, take, applyEv, E } }
         // 黑化聖誕老人的戰場：這些掛點在它的場次裡改由 src/xmasboss.js 處理（古龍的場次原樣不動）
