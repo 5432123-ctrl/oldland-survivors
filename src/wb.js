@@ -822,6 +822,7 @@
             const real = clamp((nowT - (B.lastT || nowT)) / 1000, 0, 1.5) || dt; B.lastT = nowT; dt = real
             B.t += dt
             B.pubT += dt; if (B.pubT >= 1 / D.IN_HZ) { B.pubT = 0; pubMe() }
+            if (B.S && !B.ended && nowT - B.lastS > 2000 && nowT - (B.wkT || -1e9) > 5000) { B.wkT = nowT; const c = E.net(); if (c && c.wake) c.wake(1500, 1500) } // 收不到戰況：測一次連線，死掉就馬上換新的（規則同團本，見 raid.js 的 srvTick）
             for (const m of B.mates.values()) { const k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.at += dt; m.dt = m.down ? m.dt + dt : 0; if (m.cast > 0) m.cast -= dt; if (m.sk && E.soulMateTick) E.soulMateTick(m, dt) }
             const S = B.S
             if (S) {

@@ -654,7 +654,10 @@ window.OLRaid = function (E) {
         }
         B.wasDead = !!p.dead; B.hp0 = p.hp
         B.hist.push([B.t, p.x, p.y]); if (B.hist.length > 150) B.hist.splice(0, 60)
-        const gap = performance.now() - (B.lastS || (B.lastS = performance.now()))
+        const nowT = performance.now(), gap = nowT - (B.lastS || (B.lastS = nowT))
+        // 2 秒沒收到戰況（平常每秒 8 份）：測一次連線，1.5 秒沒有回應就換一條新的。服務把 6 秒沒有輸入的人當作離線（回來時倒地），所以要趕在那之前。
+        // 只是服務沒回應、連線還活著的話不會斷線；最多每 5 秒試一次（中繼的登入驗證有每分鐘次數上限）
+        if (gap > 2000 && nowT - (B.wkT || -1e9) > 5000 && !(B.S && B.S.res)) { B.wkT = nowT; const c = E.net(); if (c && c.wake) c.wake(1500, 1500) }
         if (gap > 3000 && B.tipT <= 0 && !(B.S && B.S.res)) tip(B.S ? '和戰場伺服器的連線中斷，正在重新連線…' : '正在連接戰場伺服器…', 1.5)
         if (gap > 130000 && !B.lostT) { B.lostT = 1; B.res = 'fail'; settle() } // 服務超過兩分鐘沒有回來：向資料庫確認這一場的結果
         if (B.lostT && B.result && !B.shown) showResult()
