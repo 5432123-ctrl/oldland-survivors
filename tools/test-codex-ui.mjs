@@ -38,8 +38,10 @@ try {
     let a = await ev(`(() => { const g = window.__game, n = g.NPCS.find((x) => x.id === 'codex'); return { npc: !!n, on: n && n.on(), act: n && n.act, ready: g.CODEX.ready(), hp: g.gearTotal().st.hp || 0 } })()`)
     ok(a.npc && a.on && a.ready && /有藏品可以登錄/.test(a.act), '典藏官出現在村莊，背包有可以登錄的裝備時互動鈕會提示', a)
     const hp0 = a.hp
+    a = await ev(`(() => { const g = window.__game, n = g.NPCS.find((x) => x.id === 'codex'), m = g.TOWN_OBJ && g.TOWN_OBJ.find((o) => o.img === 'museum'); return { n: [n.x, n.y], m: m ? [m.x, m.y, m.t.r] : null } })()`)
+    ok(a.m && Math.hypot(a.n[0] - a.m[0], a.n[1] - a.m[1]) > a.m[2] + 14 && Math.hypot(a.n[0] - a.m[0], a.n[1] - a.m[1]) < 150, '典藏官站在典藏館門口（職業公會右邊那棟），沒有卡在建築的阻擋範圍裡', a)
     // 走到典藏官旁邊截一張村莊畫面
-    await ev(`(() => { const g = window.__game; g.T.p.x = 700; g.T.p.y = 640; return 1 })()`); await sleep(1200); await shot('01-town-npc')
+    await ev(`(() => { const g = window.__game; g.T.p.x = 600; g.T.p.y = 330; return 1 })()`); await sleep(1200); await shot('01-town-npc')
     await ev(`window.__game.CODEX.open()`); await sleep(900)
     a = await ev(`(() => { const w = document.querySelector('#cxW'); return { vol: window.__game.CODEX.C.vol, vols: w.querySelectorAll('.cv').length, rdy: w.querySelectorAll('.slot.rdy').length, dots: [...w.querySelectorAll('.cv u')].map((x) => x.textContent), sets: w.querySelectorAll('.cs').length } })()`)
     ok(a.vol === 'base' && a.vols === 6 && a.sets === 7 && a.rdy >= 10, '打開典藏錄：六個分冊（五章＋魂魄），自動翻到有東西可以登錄的那一冊，可登錄的格子會發光', a)
