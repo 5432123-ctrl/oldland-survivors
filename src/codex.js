@@ -1,7 +1,7 @@
 // 典藏錄：統一收藏圖鑑（T-CODEX）。收藏內容在 src/codexdef.js，伺服器函式在 supabase/schema.sql 的 @codex 區塊。伺服器沒開放時不顯示任何入口。
 // 這支只做四件事：
 //   一、進村莊時問一次 codex_state（已登錄的格子、典藏點數、階級）；之後只在典藏錄裡的操作後更新。戰鬥中不連線。
-//   二、永久能力 bonus()：完成的藏品組能力加總（不超過 cap），由 game.js 的 gearTotal／calcStats 取用——和魂魄收藏分開計算、各算一次。
+//   二、永久能力 bonus()：完成的藏品組能力加總（沒有總上限），由 game.js 的 gearTotal／calcStats 取用——和魂魄收藏分開計算、各算一次。
 //   三、視窗：左邊是分冊（各章節＋魂魄），中間是一組一組的陳列架，點格子看需要哪一件、去哪裡打、背包裡哪幾件可以交；登錄前一定先確認。
 //   四、魂魄分冊：直接讀招魂系統現有的資料（已收服的魂魄、12 組收藏），這裡只顯示，不另外存、不另外算能力。
 'use strict'
@@ -19,11 +19,10 @@ window.OL_CODEXUI = (E) => {
     const pct = (v) => +(v * 100).toFixed(1), bText = (b) => Object.keys(BN).filter((k) => b[k]).map((k) => `${BN[k][0]} +${BN[k][1] ? pct(b[k]) + '%' : b[k]}`).join('、')
     const VOLS = [...D.vols, { id: 'soul', name: '魂魄', sub: '已收服的魂魄' }], vIco = (v) => E.aurl(v.id === 'soul' ? 'ui/altar.png' : v.dg ? 'ui/chap-' + v.dg + '.png' : 'ui/btn-equip2.png')
     const setsOf = (vid) => Object.keys(D.sets).filter((s) => D.sets[s].vol === vid), TOTAL = Object.values(D.sets).reduce((a, s) => a + s.s.reduce((b, [k, e]) => b + slotPts(k, e), 0), 0)
-    // 裝備收藏的永久能力（完成的藏品組加總，不超過 cap）。沒開放＝全部 0
+    // 裝備收藏的永久能力（完成的藏品組加總；沒有總上限）。沒開放＝全部 0
     function bonus() {
         const b = { hp: 0, atk: 0, def: 0, aspd: 0, spd: 0, crit: 0 }; if (!on()) return b
-        for (const sid in D.sets) if (setDone(sid)) for (const k in D.sets[sid].b) b[k] += D.sets[sid].b[k]
-        for (const k in b) if (D.cap[k] != null) b[k] = Math.min(b[k], D.cap[k])
+        for (const sid in D.sets) if (setDone(sid)) for (const k in D.sets[sid].b) b[k] = +(b[k] + D.sets[sid].b[k]).toFixed(4)
         return b
     }
     const rankI = () => { let n = -1; if (on()) D.ranks.forEach((r, i) => { if (C.st.marks.includes(r.id)) n = Math.max(n, i) }); return n }
