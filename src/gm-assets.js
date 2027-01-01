@@ -6,7 +6,7 @@
 'use strict'
 const RAIDN = { gobking: '王座討伐戰・哥布林王' } // 團本掉落的來源（asset_log 的 ref.raid／boss）：團本借用副本的掉落池，但來源不是那個副本
 const SRC = { drop: '怪物掉落', wheel: '小瑪莉', spin: '付費轉盤（已取消）', mail: '系統郵件', buy: '商店購買', stall_buy: '擺攤購入', trade_in: '即時交易取得', supply: '測試補給', legacy: '舊版資產（來源未記錄）', return: '回收返還', migrate: '舊版訪客資料移植', pending: '尚未入帳' }
-const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）', trade_out: '即時交易給出' }
+const EV = { ...SRC, legacy: '舊版資產', enh_ok: '強化成功', enh_fail: '強化失敗（裝備消失）', sell: '賣給商人', autosell: '背包滿自動販售', gone: '從存檔消失', recall: '營運回收', return: '回收返還', stall_on: '擺攤上架（交市集保管）', stall_sold: '擺攤售出', stall_back: '擺攤未售出返還（寄信）', want_sold: '賣給攤位收購單', trade_out: '即時交易給出' }
 const LOC = { eq: '穿戴中', bag: '背包', box: '暫存箱', wh: '倉庫', mail: '未領郵件', run: '未結算場次' }
 const KIND = { dup_uid: '裝備識別碼重複', uid_ahead: '識別碼超過帳號計數', unknown_item: '不明道具', locked_q: '持有尚未開放的品質', enh_bad: '強化等級不合理', stack_bad: '堆疊數量不合理', no_origin: '裝備沒有取得紀錄',
     gear_count: '高品質裝備偏多', wh_over: '倉庫超過容量', gold_high: '金幣持有偏高', dia_mismatch: '鑽石與取得紀錄不符', dia_src: '存檔帶入鑽石', fast_clear: '通關時間過短', job_fast: 'JOB 經驗成長過快', lucky: '掉寶運氣偏高',
@@ -296,6 +296,8 @@ function render(body, tab, X) {
             kv(chk, 'GM／測試帳號', c.staff ? '正式站也可以開一般攤位與購買（經營者開放）' : '正式站不能開一般攤位、不能買玩家的商品（測試資源不流進玩家市場）；GM 的寶物供應走供應攤')
             kv(chk, '規則', `租金 ◉ ${fmt(c.rent)}・成交貨幣 ${c.cur === 'dia' ? '鑽石' : '金幣'}・手續費 ${c.fee}%（${c.fee_by === 'buyer' ? '買家' : '賣家'}負擔）・${c.hours} 小時・最多 ${c.max} 件・單價 ${fmt(c.pmin)}～${fmt(c.pmax)}`); kv(chk, '近 7 天成交', `${fmt(sm.n)} 件・◆ ${fmt(sm.dia)}（手續費 ◆ ${fmt(sm.dfee)}）・最高單價 ◆ ${fmt(sm.dmax)}${+sm.gold ? `；改版前的金幣攤位 ◉ ${fmt(sm.gold)}（手續費 ◉ ${fmt(sm.fee)}）` : ''}`)
             kv(chk, '間距', `左右 ${c.gx || '—'}・上下 ${c.gy || '—'}（腳底到腳底）`); kv(chk, '近 7 天 GM 供應攤', `${fmt(sm.gm_n)} 筆・回收 ◆ ${fmt(sm.gm_dia)}${+sm.gm_gold ? `、◉ ${fmt(sm.gm_gold)}` : ''}（全額離開經濟，和玩家成交分開記錄）`)
+            const wc = typeof c.want === 'object' && c.want ? c.want : null, ws = r.wsum || {}
+            if (wc || (r.wants || []).length) kv(chk, '收購', `${wc ? Object.keys(wc).map((k) => `${ENV[k] || k}：${ON[wc[k]] || wc[k]}`).join('、') : '—'}・每攤最多 ${c.wmax || '—'} 張・裝備每張最多 ${c.wqty || '—'} 件・材料每組最多 ${c.wlot || '—'} 個、最多 ${c.wlots || '—'} 組｜收購中 ${fmt(ws.on)} 張・市集保管 ◆ ${fmt(ws.held)}${+ws.held_gold ? `、◉ ${fmt(ws.held_gold)}` : ''}｜近 7 天成交 ${fmt(ws.n)} 筆・◆ ${fmt(ws.dia)}（手續費 ◆ ${fmt(ws.dfee)}）`)
             add(box, 'div', 'gml', `營業中的攤位（${r.open.length}）`)
             if (!r.open.length) add(box, 'div', 'hint', '目前沒有營業中的攤位')
             else table(box, ['#', '站', '店名', '攤主', '位置', '剩', '開張', '到期', ''], r.open.map((t) => {
@@ -315,6 +317,16 @@ function render(body, tab, X) {
                 }
                 return [t.id, t.env, t.name + (t.cur === 'dia' ? '' : '（金幣）'), who, t.x + ', ' + t.y, t.left, day(t.at), day(t.exp) + (t.late ? '（已過期，待收）' : ''), act]
             }))
+            // T-WANT 攤位收購：收購單（預存、已收、保管中、已退還）與每一筆成交；預存＝已付＋保管＋退還，對不上就是異常
+            const WST = { on: '收購中', done: '已收滿', cancel: '攤主取消', back: '收攤／到期' }, pk = (id, nm) => { const b = add(document.createElement('span'), 'button', 'gmpk', nm || '?'); b.onclick = () => go('assets', { user: { id, name: nm || '?' } }); return b }
+            const wg = (z) => { const s = gear(document.createElement('span'), z); if (z.lot > 1) s.append(` ×${z.lot}／組`); return s }
+            if ((r.wants || []).length) {
+                add(box, 'div', 'gml', `收購單（最近 ${r.wants.length} 張）`)
+                table(box, ['#', '時間', '站', '攤位', '狀態', '收購物品', '單價', '已收／數量', '保管中', '已退還', '收購者', '到貨／退款信'], r.wants.map((z) => [z.id, day(z.at), z.env, '#' + z.stall + ' ' + (z.sname || ''), WST[z.st] || z.st, wg(z), CU(z.cur) + fmt(z.price), `${z.got}／${z.qty}`, CU(z.cur) + fmt(z.held), +z.refund ? CU(z.cur) + fmt(z.refund) : '—', pk(z.buyer, z.bn), (z.mail ? '#' + z.mail : '—') + (z.rmail ? '／退 #' + z.rmail : '')]))
+                add(box, 'div', 'gml', `收購成交紀錄（最近 ${(r.fills || []).length} 筆）`)
+                if (!(r.fills || []).length) add(box, 'div', 'hint', '沒有紀錄')
+                else table(box, ['時間', '站', '收購單', '物品', '數量', '單價', '手續費', '賣家（原識別碼）', '收購者', '到貨信', ''], r.fills.map((z) => { const fl = document.createElement('span'); if (z.flag) add(fl, 'span', 'st wait', '留意'); return [day(z.at), z.env, '#' + z.want + '（攤 #' + z.stall + '）', gear(document.createElement('span'), z), z.n, CU(z.cur) + fmt(z.price), CU(z.cur) + fmt(z.fee) + ' → 實得 ' + CU(z.cur) + fmt(z.net), pk(z.seller, (z.sn || '?') + ((z.us || []).length ? ' #' + z.us.join(' #') : '')), pk(z.buyer, z.bn), z.mail ? '#' + z.mail : '—', fl] }))
+            }
             add(box, 'div', 'gml', `GM 供應攤成交（最近 ${(r.sales || []).length} 筆；全額回收）`)
             if (!(r.sales || []).length) add(box, 'div', 'hint', '沒有紀錄')
             else table(box, ['時間', '站', '攤位', '商品', '價格（回收）', '買家（新識別碼）'], r.sales.map((z) => {

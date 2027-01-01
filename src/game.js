@@ -3278,7 +3278,7 @@ let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在�
 let TRADE = null // 即時交易（src/trade.js）
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '2.0.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '2.0.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14950,7 +14950,8 @@ function annMark(id) {
     if (!m[id]) { m[id] = Date.now(); persist() }
 }
 // v1.18.1：改版之後才建立的新角色不跳那次改版的專題（對新玩家來說那是「本來就有的內容」，不是改版）；新手引導進行中也不跳
-const annNew = (n) => { const q = save.q, s = q && !q.old && q.t && q.t.s; return !!s && s * 1000 > Date.parse(n.date + 'T00:00:00+08:00') }
+//   at（v2.0.1）：發布的確切時間；同一天、發布前建立的角色仍然會看到
+const annNew = (n) => { const q = save.q, s = q && !q.old && q.t && q.t.s; return !!s && s * 1000 > Date.parse(n.at || n.date + 'T00:00:00+08:00') }
 const annDue = () => NEWS.find((n) => n.tier === 'major' && n.popup && n.feature && !annSeen(n.feature) && !annNew(n) && Date.now() - Date.parse(n.date + 'T00:00:00+08:00') < (n.popupDays || 14) * 864e5)
 function annLoad(id) {
     if (!ANN.cache[id]) ANN.cache[id] = fetch(annBase(id) + 'feature.json?v=' + CLIENT_V).then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)))).catch((e) => { delete ANN.cache[id]; throw e })
@@ -18170,13 +18171,17 @@ const STALL_PUBLIC = true // v1.5.0 正式開放：正式站所有玩家（訪�
 const STALL_S = 1, STALL_CW = 112, STALL_CH = 108, STALL_AY = 92, STALL_R = 40 // 顯示倍率、圖格、腳底（圖格內 y）、碰撞半徑
 const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, polled: 0, skew: 0, loading: 0, seq: 0, tell: false, again: false, hint: 0, dx: 0, dy: 0,
     mode: '', v: null, vid: 0, sel: 0, arm: 0, busy: false, say: '', pin: 0, tap: 0,
-    pick: [], name: '', tint: 0, last: 0, place: false, why: 'x', gx: 0, gy: 0 }
+    pick: [], name: '', tint: 0, last: 0, place: false, why: 'x', gx: 0, gy: 0,
+    tab: 'sell', want: [], wq: '', wf: 'all', wr: -1, wsel: 0, wpick: [], wn: 1, armT: 0 } // T-WANT 收購：tab 出售／收購分頁、want 準備中的收購單、wq／wf 物品搜尋與分類、wsel／wpick／wn 逛攤位時選的收購單與要賣的東西
 // 第二版布棚：參考道具商人莉娜的橘白條紋攤，六種低彩度的條紋布（木頭顏色都一樣）。STALL_TINT 是布棚的主色（選色按鈕用），STALL_CREAM 是條紋的淺色
 const STALL_TINT = ['#ce6e34', '#a04634', '#80583c', '#546a44', '#586a7e', '#aa8042'], STALL_TINT_N = ['橘白', '磚紅米白', '暖棕米白', '暗綠米白', '灰藍米白', '黃褐亞麻'], STALL_CREAM = ['#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#dccca8']
 const STALL_WHY = { off: '擺攤還沒有開放。', mbound: '上架的數量包含綁定的強化材料，請減少數量。', have: '你已經有一個營業中的攤位了。', name: '店名長度不對。', name_bad: '這個店名不能使用，換一個吧。', near: '離別的攤位太近了，換一塊空地。', spot: '這裡不能擺攤，換一塊空地。',
     price: '價格不對，請重新確認。', cannot: '這件道具不能擺攤販售。', locked: '有一件裝備已上鎖，先解鎖才能上架。', frozen: '這件裝備正由營運團隊處理中，暫時不能買賣。', gone: '這個攤位已經不在了。', closed: '這個攤位已經收攤了。', sold: '慢了一步，這件商品剛剛被買走了。',
     own: '不能購買自己攤位上的商品。', full: '背包已滿，沒有購買（沒有扣款）。先整理背包再來。', gold: '金幣不足。', dia: '鑽石不足。', cur: '市集剛換了計價方式，請重新打開攤位再試。', restart: '伺服器即將重啟，暫時不能交易。', none: '你目前沒有營業中的攤位。',
-    ops: '市場暫停中，請稍後再來。', staff: '營運與測試帳號不能在正式站的玩家市場開攤或購買。' }
+    ops: '市場暫停中，請稍後再來。', staff: '營運與測試帳號不能在正式站的玩家市場開攤或購買。', want_off: '攤位收購還沒有開放。', bad: '內容有誤，請重新確認。' }
+// 賣給收購單失敗的原因（T-WANT）；沒列到的用 STALL_WHY
+const WANT_WHY = { full: '慢了一步，這張收購單剛剛收滿了。', closed: '這張收購單已經結束了。', own: '不能賣給自己的收購單。', price: '攤主的收購價不一樣了，請重新確認。', mismatch: '有一件裝備的種類或強化等級和收購單不同。', noitem: '背包裡找不到要賣的東西（穿在身上或放在倉庫的要先拿到背包）。',
+    bound: '綁定的裝備不能賣。', locked: '上鎖的裝備不能賣，先到背包解鎖。', mbound: '數量包含綁定的強化材料，請減少數量。', cannot: '這件道具不能交易。', done: '這張收購單已經結束了。', none: '找不到這張收購單。' }
 const stallOn = () => (BETA ? isTester() : STALL_PUBLIC) && !!OLA && ACCT.ready && !ACCT.banned
 const stallOpen = () => !$('#stall').classList.contains('hidden')
 const stallNow = () => Date.now() + STALL.skew
@@ -18193,7 +18198,8 @@ function stallSet(rows) {
         let o = old.get(a[0])
         if (!o || o.name !== a[4] || o.mine !== !!a[5]) o = { k: 7, id: a[0], r: 80, tw: 0 }
         o.x = a[1]; o.y = a[2]; o.tint = a[3]; o.name = a[4]; o.mine = !!a[5]; o.exp = a[6]; o.n = a[7]
-        o.label = (o.mine ? '★ ' : '') + o.name; o.act = o.mine ? '🏪 我的攤位：查看銷售' : '🛒 逛攤位：' + o.name; o.fn = () => openStall(o.id)
+        if (o.wn !== (a[8] | 0)) { o.wn = a[8] | 0; o.tw = 0 } // T-WANT：還在收購幾張單（店名牌前面標「收」，走過就知道這一攤有在收東西）
+        o.label = (o.mine ? '★ ' : '') + (o.wn ? '收｜' : '') + o.name; o.act = o.mine ? '🏪 我的攤位：查看銷售' : '🛒 逛攤位：' + o.name; o.fn = () => openStall(o.id)
         m.set(o.id, o); list.push(o)
     }
     STALL.map = m; STALL.rows = list; STALL.mine = list.find((o) => o.mine) || null
@@ -18289,7 +18295,7 @@ function stallBar() {
     const ok = STALL.why === '', c = STALL.cfg
     $('#stallBarTxt').textContent = STALL.busy ? '正在向市集登記…' : STALL_SPOT[STALL.why] || '走到想擺攤的空地'
     $('#stallBarTxt').className = ok ? 'ok' : 'no'
-    const b = $('#btnStallHere'); b.disabled = !ok || STALL.busy; b.textContent = `在這裡開張（租金 ◉ ${(c.rent | 0).toLocaleString()}）`
+    const b = $('#btnStallHere'); b.disabled = !ok || STALL.busy; const hold = stallSetupSum().hold; b.textContent = `在這裡開張（租金 ◉ ${(c.rent | 0).toLocaleString()}${hold ? `＋預存 ${CUR(c.cur).s} ${hold.toLocaleString()}` : ''}）`
     $('#btnStallBack').disabled = STALL.busy
 }
 function stallPlaceEnd(back) { STALL.place = false; show('#stallBar', false); if (back) { STALL.mode = 'setup'; show('#stall', true); renderStall() } }
@@ -18351,19 +18357,23 @@ async function stallLoad(id) {
         if (!r || !r.ok) { show('#stall', false); STALL.mode = ''; gearToast(STALL_WHY[(r && r.reason) || ''] || TOWN_WHY.net, true); stallPoll(true); return }
         STALL.skew = r.now - Date.now(); STALL.v = r
         const on = r.items.filter((it) => it.st === 'on'); if (!on.some((it) => it.id === STALL.sel)) STALL.sel = on.length ? on[0].id : r.items.length ? r.items[0].id : 0
+        // T-WANT：預設分頁——有商品先看出售；只有收購單就直接看收購。收購單都結束了就回到出售
+        const wl = (r.wants || []).filter((w) => ITEMS[w.k] && (r.mine || w.st === 'on'))
+        if (!STALL.tab) STALL.tab = wl.length && !(r.mine ? r.items.length : on.length) ? 'want' : 'sell'
+        if (STALL.tab === 'want' && !wl.length) STALL.tab = 'sell'
         renderStall()
     } catch (e) { console.warn('stall view', e); if (STALL.vid === id && STALL.mode === 'view' && !STALL.v) { show('#stall', false); STALL.mode = ''; gearToast(noFn(e) ? TOWN_WHY.old : TOWN_WHY.net, true) } }
 }
 function openStall(id) {
     if (state !== 'town' || !STALL.on || STALL.busy) return
-    Object.assign(STALL, { mode: 'view', v: null, vid: id, sel: 0, arm: 0 })
+    Object.assign(STALL, { mode: 'view', v: null, vid: id, sel: 0, arm: 0, tab: '', wsel: 0, wpick: [], wn: 1 })
     hideTip(); show('#stall', true); renderStall(); stallLoad(id); Q.emit('open:stall')
 }
 function openStallSetup() {
     if (state !== 'town' || !STALL.on || STALL.busy || STALL.place) return
     initAudio(); tone(880, 0.1, 'sine', 0.06, 300)
     if (STALL.mine) return openStall(STALL.mine.id)
-    STALL.mode = 'setup'; STALL.arm = 0
+    STALL.mode = 'setup'; STALL.arm = 0; if (STALL.tab !== 'want' || !wantOn()) STALL.tab = 'sell'
     if (forgeAcct() && LCFG.bless) blLoad().then(() => { if (STALL.mode === 'setup') renderStall() }) // 破碎精華、祝福強化石能不能整包上架（強化石不受這個開關影響）
     if (!STALL.name) STALL.name = Array.from((save.name || '勇者') + '的攤位').slice(0, STALL.cfg.name_max || 12).join('')
     hideTip(); show('#stall', true); renderStall()
@@ -18372,33 +18382,122 @@ const stallPicks = () => { const seen = {}; return (STALL.pick = STALL.pick.filt
 const stallStkOk = () => { const t = {}; for (const x of STALL.pick) if (x.k) { if (!(x.n >= 1)) return false; t[x.k] = (t[x.k] | 0) + x.n }; return Object.keys(t).every((k) => t[k] <= matFree(k)) }
 const stallPriceOk = (v) => Number.isInteger(v) && v >= (STALL.cfg.pmin || 1) && v <= (STALL.cfg.pmax || 99999999)
 const stallStkN = () => (STALL.cfg.stk || []).filter((k) => stkCan(k, STALL.cfg.stk)).map((k) => ITEMS[k].name).join('、')
+// ── 攤位收購（T-WANT）：準備收購單
+const wantOn = () => !!(STALL.cfg && STALL.cfg.want) // 伺服器對這個帳號開放收購了沒（stall_list 的 cfg.want）
+const WANT_F = [['all', '全部'], ['weapon', '武器'], ['armor', '防具'], ['acc', '飾品'], ['mat', '材料']]
+const WANT_SLOTS = ['weapon', 'head', 'body', 'hand', 'belt', 'legs', 'foot', 'neck', 'ring']
+const wantCat = (k) => (ITEMS[k].stack ? 'mat' : ITEMS[k].slot === 'weapon' ? 'weapon' : ITEMS[k].slot === 'neck' || ITEMS[k].slot === 'ring' ? 'acc' : 'armor')
+// 可以收購的東西＝可以上架的東西：裝備（有商人收購價、品質已開放）與設定裡的堆疊材料
+const wantGear = (k) => { const I = ITEMS[k]; return !!I && !!I.slot && !I.stack && !gnTest(k) && (I.q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax) && (((LCFG.items || {})[k] || {}).sell || 0) > 0 }
+const wantMats = () => (STALL.cfg.stk || []).filter((k) => ITEMS[k] && (k === 'stone' || ((k === 'shard' || k === 'bstone') && LCFG.bless))) // 強化石、破碎精華、祝福強化石：收購不必等 bless_state 回來，能不能收由伺服器決定
+const WANT_ALIAS = { shard: '結晶碎片 魔力結晶 碎片', bstone: '祝福石', stone: '強石' } // 玩家慣用的叫法也搜尋得到
+const wantKinds = () => [...wantMats(),
+    ...Object.keys(LOOT.GEAR).filter(wantGear).sort((a, b) => (ITEMS[b].q || 0) - (ITEMS[a].q || 0) || WANT_SLOTS.indexOf(ITEMS[a].slot) - WANT_SLOTS.indexOf(ITEMS[b].slot) || (a < b ? -1 : 1))]
+const wantOk = (x) => { const c = STALL.cfg, st = !!ITEMS[x.k].stack; return stallPriceOk(x.price) && Number.isInteger(x.qty) && x.qty >= 1 && x.qty <= (st ? c.wlots || 99 : c.wqty || 20) && (st ? Number.isInteger(x.lot) && x.lot >= 1 && x.lot <= (c.wlot || 999) : Number.isInteger(x.e) && x.e >= 0 && x.e <= 15) }
+const wantDup = (W) => { const s = new Set(); for (const x of W) { const k = x.k + ':' + (ITEMS[x.k].stack ? 0 : x.e); if (s.has(k)) return true; s.add(k) } return false }
+const wantList = () => (wantOn() ? (STALL.want = STALL.want.filter((x) => ITEMS[x.k])) : [])
+function wantCatHtml() {
+    const W = wantList(), qs = STALL.wq.trim().toLowerCase(), L = wantKinds().filter((k) => (STALL.wf === 'all' || wantCat(k) === STALL.wf) && (STALL.wr < 0 || (ITEMS[k].q || 0) === STALL.wr) && (!qs || (ITEMS[k].name + ' ' + (WANT_ALIAS[k] || '')).toLowerCase().includes(qs)))
+    if (!L.length) return '<div class="fnone">找不到符合的物品</div>'
+    return L.map((k) => { const I = ITEMS[k], n = W.filter((x) => x.k === k).length; return `<button class="gcell${n ? ' on' : ''}" data-wadd="${k}"><span class="slot${I.slot && I.q ? ' q' + I.q : ''}"><i class="ico" style="${icoPos(I)}"></i>${n ? `<b>✔</b>` : ''}</span><em style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</em></button>` }).join('')
+}
 function stallSetupSum() {
-    const c = STALL.cfg, P = STALL.pick, name = cleanText(STALL.name, 40), nl = Array.from(name).length
+    const c = STALL.cfg, P = STALL.pick, Wn = wantList(), name = cleanText(STALL.name, 40), nl = Array.from(name).length, m = CUR(c.cur)
     let total = 0, fee = 0, net = 0; for (const x of P) if (stallPriceOk(x.price)) { const s = feeSplit(x.price, c); total += x.price; fee += s.fee; net += s.net }
-    const why = !P.length ? '先從背包選要賣的東西' : nl < (c.name_min || 2) || nl > (c.name_max || 12) ? `店名要 ${c.name_min || 2}–${c.name_max || 12} 個字` : P.some((x) => !(x.price > 0)) ? '每件商品都要訂價' : P.some((x) => !stallPriceOk(x.price)) ? `最低售價 ${CUR(c.cur).s} ${(c.pmin || 1).toLocaleString()}` : !stallStkOk() ? '上架數量超過可以賣的數量' : (save.gold | 0) < c.rent ? `金幣不足（租金 ◉ ${c.rent.toLocaleString()}）` : ''
-    return { total, fee, net, why }
+    let hold = 0; for (const x of Wn) if (wantOk(x)) hold += x.qty * feeSplit(x.price, c).pay // 收購要預存多少（和伺服器同一個算法）
+    const have = Math.floor(+save[m.k] || 0) - (m.k === 'gold' ? c.rent : 0)
+    const why = !P.length && !Wn.length ? (wantOn() ? '先選要賣的東西，或新增收購單' : '先從背包選要賣的東西') : nl < (c.name_min || 2) || nl > (c.name_max || 12) ? `店名要 ${c.name_min || 2}–${c.name_max || 12} 個字` : P.some((x) => !(x.price > 0)) ? '每件商品都要訂價' : P.some((x) => !stallPriceOk(x.price)) ? `最低售價 ${m.s} ${(c.pmin || 1).toLocaleString()}` : !stallStkOk() ? '上架數量超過可以賣的數量'
+        : Wn.some((x) => !(x.price > 0)) ? '每張收購單都要訂價' : Wn.some((x) => !stallPriceOk(x.price)) ? `最低收購價 ${m.s} ${(c.pmin || 1).toLocaleString()}` : Wn.some((x) => !wantOk(x)) ? '收購單的數量不對' : wantDup(Wn) ? '同一種物品（含強化等級）只能有一張收購單'
+        : (save.gold | 0) < c.rent ? `金幣不足（租金 ◉ ${c.rent.toLocaleString()}）` : hold > have ? `${m.n}不足（要預存 ${m.s} ${hold.toLocaleString()}）` : ''
+    return { total, fee, net, hold, have, why }
 }
 function stallSumHtml() {
-    const c = STALL.cfg, s = stallSetupSum(), m = CUR(c.cur).s
-    return `<div class="gsum"><span>全部賣出可得</span><span><b class="c-${CUR(c.cur).k}">${m} ${s.net.toLocaleString()}</b></span></div><div class="fnote">售價合計 ${m} ${s.total.toLocaleString()}，${c.fee_by === 'buyer' ? `買家另付 ${c.fee}% 手續費` : `成交時扣 ${c.fee}% 手續費（${m} ${s.fee.toLocaleString()}）`}。<br>開張租金 ◉ ${c.rent.toLocaleString()}（持有 ◉ ${(save.gold | 0).toLocaleString()}），營業 ${c.hours} 小時，租金不退還。</div>`
-        + `<button class="btn big" data-sdo="place"${s.why ? ' disabled' : ''}>${s.why || '下一步：選擇擺攤位置'}</button>`
+    const c = STALL.cfg, s = stallSetupSum(), cu = CUR(c.cur), m = cu.s, nP = STALL.pick.length, nW = wantList().length
+    let h = ''
+    if (nP || (!nW && STALL.tab !== 'want')) h += `<div class="gsum"><span>全部賣出可得</span><span><b class="c-${cu.k}">${m} ${s.net.toLocaleString()}</b></span></div><div class="fnote">售價合計 ${m} ${s.total.toLocaleString()}，${c.fee_by === 'buyer' ? `買家另付 ${c.fee}% 手續費` : `成交時扣 ${c.fee}% 手續費（${m} ${s.fee.toLocaleString()}）`}。</div>`
+    if (nW || (!nP && STALL.tab === 'want')) h += `<div class="gsum"><span>收購預存</span><span><b class="c-${cu.k}">${m} ${s.hold.toLocaleString()}</b><small>　持有 ${m} ${Math.max(0, s.have).toLocaleString()}</small></span></div><div class="fnote">開張時一次預存給市集保管，成交一件付一件；取消、收攤或到期時，沒用到的會用信件退還。</div>`
+    h += `<div class="fnote">開張租金 ◉ ${c.rent.toLocaleString()}（持有 ◉ ${(save.gold | 0).toLocaleString()}），營業 ${c.hours} 小時，租金不退還。${c.cur === 'dia' ? '<br><b>攤位買賣只用鑽石，不收金幣。</b>' : ''}</div>`
+    // 有收購單：先確認要預存多少鑽石，再去選位置
+    if (STALL.arm === -2 && !s.why && s.hold > 0) return h + `<div class="sconf">開張時會從你的${cu.n}預存 <b class="c-${cu.k}">${m} ${s.hold.toLocaleString()}</b> 給市集保管<br><small>預存後剩下 ${m} ${(s.have - s.hold).toLocaleString()}；有人賣給你就直接付款，不需要你再確認。</small><div class="sbtns"><button class="btn big" data-sdo="place">確認預存</button><button class="btn" data-sdo="no">返回</button></div></div>`
+    return h + `<button class="btn big" data-sdo="place"${s.why ? ' disabled' : ''}>${s.why || '下一步：選擇擺攤位置'}</button>`
+}
+// 逛攤位：這張收購單我有幾件（組）可以賣、某一件裝備符不符合
+const wantFit = (o, w) => !!o && o.k === w.k && (o.e | 0) === (w.e | 0) && !o.nb && !o.lk
+const wantHave = (w) => (ITEMS[w.k].stack ? Math.floor(matFree(w.k) / (w.lot || 1)) : save.bag.filter((o) => wantFit(o, w)).length)
+const wantPrev = (w) => { const I = ITEMS[w.k]; return I.slot ? gsDetail({ k: w.k, e: w.e }, '') : `<div class="gprev"><div class="gbig q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i></div><div><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}${w.lot > 1 ? ' ×' + w.lot : ''}</b><small>道具・${w.lot > 1 ? `每組 ${w.lot} 個` : '可堆疊'}</small></div></div><div class="gdesc">${fgEsc(I.desc || '')}</div>` }
+const wantRow = (w, on, right, sub) => { const I = ITEMS[w.k]; return `<button class="witem${on ? ' on' : ''}${w.st && w.st !== 'on' ? ' done' : ''}" data-wv="${w.id}"><span class="slot q${I.slot ? I.q || 0 : 0}"><i class="ico" style="${icoPos(I)}"></i>${w.e ? `<em class="en">+${w.e}</em>` : ''}</span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(instName(w))}${w.lot > 1 ? ' ×' + w.lot : ''}</b><em>${right}</em><small>${sub}</small></button>` }
+// 別人的攤位・收購分頁：左邊收購單（單價、還收幾件、我有幾件可賣），右邊選要賣的東西 → 確認
+function stallWantView(v, WL) {
+    const m = CUR(v.cur), ms = `<i class="c-${m.k}">${m.s}</i>`
+    const w = WL.find((x) => x.id === STALL.wsel) || WL[0]; if (STALL.wsel !== w.id) { STALL.wsel = w.id; STALL.wpick = []; STALL.wn = 1 }
+    const I = ITEMS[w.k], st = !!I.stack, unit = st ? '組' : '件', left = w.qty - w.got
+    let h = '<div class="fmain"><div class="fl"><div class="slist tall">'
+    for (const x of WL) { const hv = wantHave(x), u = ITEMS[x.k].stack ? '組' : '件'; h += wantRow(x, x.id === w.id, `${ms} ${(+x.price).toLocaleString()}`, `還收 ${x.qty - x.got} ${u}${hv ? `<i class="has">你有 ${Math.min(hv, 99)} ${u}可賣</i>` : ''}`) }
+    h += `</div><div class="fnote">攤主已經把${m.n}預存在市集：賣出的當下你就拿到${m.n}，不用等攤主上線。<br>裝備要種類與強化等級完全相同才收；綁定、上鎖的不能賣。</div></div><div class="fr">`
+    h += wantPrev(w) + `<div class="fcost"><span>收購價 ${ms} ${(+w.price).toLocaleString()}${st ? `<small>／每組 ${w.lot} 個</small>` : ''}<small>（扣 ${v.fee}% 手續費後實得 ${(+w.net).toLocaleString()}）</small></span><span class="gback">還收 ${left} ${unit}</span></div>`
+    let cnt = 0, none = ''
+    if (st) {
+        const free = matFree(w.k), can = Math.min(left, Math.floor(free / w.lot)); STALL.wn = clamp(STALL.wn | 0, can ? 1 : 0, can); cnt = STALL.wn
+        h += `<div class="wstep"><button class="fbtn" data-wstep="-1"${cnt <= 1 ? ' disabled' : ''}>－</button><b>${cnt}</b><span>組（共 ${(cnt * w.lot).toLocaleString()} 個）</span><button class="fbtn" data-wstep="1"${cnt >= can ? ' disabled' : ''}>＋</button><button class="fbtn" data-wstep="max"${cnt >= can ? ' disabled' : ''}>最多</button></div><div class="fnote">背包裡可以賣的【${fgEsc(I.name)}】有 ${free.toLocaleString()} 個${bagCount(w.k) > free ? '（綁定的不能賣）' : ''}。</div>`
+        if (!can) none = free < w.lot ? '背包裡的數量不夠一組' : '這張收購單已經收滿了'
+    } else {
+        const same = save.bag.filter((o) => o && o.k === w.k)
+        STALL.wpick = STALL.wpick.filter((u) => same.some((o) => o.u === u && wantFit(o, w))).slice(0, Math.max(left, 0)); cnt = STALL.wpick.length
+        if (!same.length) h += `<div class="fnone wnone">背包裡沒有【${fgEsc(I.name)}】</div>`
+        else h += `<div class="jl-t"><b>背包</b><small>點選要賣的那幾件${cnt ? `（已選 ${cnt}）` : ''}；灰色的不符合條件</small></div><div class="wbag">` + same.map((o) => `<button class="slot q${I.q || 0}${wantFit(o, w) ? '' : ' noenh'}${STALL.wpick.includes(o.u) ? ' pick' : ''}" data-wu="${o.u}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}${o.lk ? '<i class="lki" title="已上鎖"></i>' : ''}${o.nb ? '<i class="wtag">綁</i>' : ''}</button>`).join('') + '</div>'
+        if (!cnt) none = same.some((o) => wantFit(o, w)) ? '先點選要賣的裝備' : same.length ? '背包裡的強化等級不同，或已綁定／上鎖' : '沒有可以賣的裝備'
+    }
+    const tot = cnt * (+w.net), rare = !st && ((I.q || 0) >= 3 || w.e >= 7), hold = rare && performance.now() - STALL.armT < 1200, nm = fgEsc(instName(w)) + (st ? ` ×${(cnt * w.lot).toLocaleString()}` : cnt > 1 ? ` ×${cnt}` : '')
+    if (STALL.arm === 'w' + w.id && cnt > 0) h += `<div class="sconf${rare ? ' rare' : ''}">${rare ? `<div class="swarn">⚠ ${RARITY[I.q || 0][0]}品質${w.e >= 7 ? `・強化 +${w.e}` : ''}的裝備，賣出後無法取回</div>` : ''}<div>確定把 <b style="color:${RARITY[I.q || 0][1]}">【${nm}】</b> 賣給攤主 <b>${fgEsc(v.owner || '旅人')}</b>？<br>實得 <b class="c-${m.k}">${m.s} ${tot.toLocaleString()} ${m.n}</b></div><div class="sbtns"><button class="btn big" data-sdo="wsell"${STALL.busy || hold ? ' disabled' : ''}>${STALL.busy ? '交易中…' : '確認出售'}</button><button class="btn" data-sdo="no"${STALL.busy ? ' disabled' : ''}>取消</button></div></div>`
+    else h += `<button class="btn big" data-sdo="warm"${cnt > 0 && !STALL.busy ? '' : ' disabled'}>${cnt > 0 ? `出售 ${cnt} ${unit}　實得 ${m.s} ${tot.toLocaleString()}` : none}</button>`
+    return h + '</div></div>'
+}
+// 我的攤位・收購分頁：每張單收了多少、還保管多少預存款；可以取消（退還沒成交的部分）
+function stallWantMine(v, near) {
+    const m = CUR(v.cur), ms = `<i class="c-${m.k}">${m.s}</i>`, WL = v.wants.filter((x) => ITEMS[x.k])
+    const w = WL.find((x) => x.id === STALL.wsel) || WL.find((x) => x.st === 'on') || WL[0]; STALL.wsel = w.id
+    const ST = { on: '收購中', done: '已收滿', cancel: '已取消', back: '已結束' }, unit = ITEMS[w.k].stack ? '組' : '件'
+    let h = '<div class="fmain"><div class="fl"><div class="jl-t"><b>收購單</b><small>收到的物品已寄到信箱</small></div><div class="slist tall">'
+    for (const x of WL) h += wantRow(x, x.id === w.id, x.st === 'on' ? `${x.got}／${x.qty}` : ST[x.st] || '', `${ms} ${(+x.price).toLocaleString()}${x.st === 'on' ? '' : `・收了 ${x.got}／${x.qty}`}`)
+    h += '</div></div><div class="fr">' + wantPrev(w)
+    h += `<div class="fcost"><span>收購價 ${ms} ${(+w.price).toLocaleString()}${w.lot > 1 ? `<small>／每組 ${w.lot} 個</small>` : ''}</span><span class="gback">${ST[w.st] || ''}・已收 ${w.got}／${w.qty} ${unit}</span></div><div class="wbar"><i style="width:${Math.round(100 * w.got / w.qty)}%"></i></div>`
+    h += `<div class="fcost"><span>保管中的預存款 ${ms} ${(+w.held || 0).toLocaleString()}</span>${+w.refund ? `<span class="gback">已退還 ${m.s} ${(+w.refund).toLocaleString()}</span>` : ''}</div>`
+    h += `<div class="fnote">收到的物品會寄到信箱，沒有領取期限。取消收購、收攤或到期時，還沒成交的預存款會用信件退還。</div>`
+    if (w.st === 'on') h += `<button class="btn big${STALL.arm === 'c' + w.id ? ' arm' : ''}" data-sdo="wcancel"${STALL.busy || !near ? ' disabled' : ''}>${STALL.busy ? '處理中…' : !near ? '走到攤位旁邊才能取消' : STALL.arm === 'c' + w.id ? `⚠ 再按一次確認取消（退還 ${m.s} ${(+w.held).toLocaleString()}）` : '取消這張收購'}</button>`
+    return h + '</div></div>'
 }
 function renderStall() {
     if (!stallOpen()) return
     const c = STALL.cfg; let h = '', title = '攤位'
     if (STALL.mode === 'setup') {
-        title = '擺攤準備'; const P = stallPicks(), max = c.max || 8
-        h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，買到的人付的${CUR(c.cur).n}會用信件寄給你。」</p><div class="fmain">`
+        title = '擺攤準備'; const P = stallPicks(), max = c.max || 8, Wn = wantList(), wmax = c.wmax || 4, wt = wantOn() && STALL.tab === 'want', cu = CUR(c.cur)
+        h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，${wt ? `有人把你要的東西賣給你，物品會用信件寄給你。` : `買到的人付的${cu.n}會用信件寄給你。`}」</p>`
+        if (wantOn()) h += `<div class="gtabs"><button class="gtab${wt ? '' : ' on'}" data-stab="sell">出售<b>${P.length}</b></button><button class="gtab${wt ? ' on' : ''}" data-stab="want">收購<b>${Wn.length}</b></button><span class="dgold c-${cu.k}">${cu.s} ${Math.floor(+save[cu.k] || 0).toLocaleString()}</span></div>`
+        h += '<div class="fmain">'
+        if (wt) h += `<div class="fl wide"><div class="wfilt"><input id="stallWq" class="field" maxlength="12" value="${fgEsc(STALL.wq)}" placeholder="搜尋物品名稱" autocomplete="off" spellcheck="false">${WANT_F.map(([k, n]) => `<button class="fbtn${STALL.wf === k ? ' on' : ''}" data-wf="${k}">${n}</button>`).join('')}</div><div class="wfilt wq"><span>品質</span><button class="fbtn${STALL.wr < 0 ? ' on' : ''}" data-wr="-1">全部</button>${RARITY.slice(0, (LCFG.qmax == null ? 5 : LCFG.qmax) + 1).map((q, i) => `<button class="fbtn${STALL.wr === i ? ' on' : ''}" data-wr="${i}" style="color:${q[1]}">${q[0][0]}</button>`).join('')}</div><div class="wcat" id="stallCat">${wantCatHtml()}</div><div class="fnote">點物品新增收購單（最多 ${wmax} 張）：裝備要指定強化等級，完全相同才收；也可以收${stallStkN()}。<br>別的玩家走到你的攤位前就能直接賣給你，不需要你在線上。</div></div><div class="fr">`
+        else {
         h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的東西（最多 ${max} 件）</small></div>${bagTabs('stall', (o) => P.some((x) => x.u === o.u))}<div class="dgrid">`
         h += bagCells('stall', (o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb='))
         h += `</div><div class="fnote">可以賣裝備（強化過的也可以）與${stallStkN()}（整包賣，自己訂數量與售價）。綁定與上鎖的裝備、綁定的強化材料、藥水、卷軸不能上架。<br>上架的東西會交給市集保管，不在背包也不在倉庫；沒賣掉的會在收攤時寄回信箱。</div></div><div class="fr">`
+        }
         h += `<div class="srow"><span>店名</span><input id="stallName" class="field" maxlength="${c.name_max || 12}" value="${fgEsc(STALL.name)}" placeholder="${c.name_min || 2}–${c.name_max || 12} 個字" autocomplete="off" spellcheck="false"></div>`
         h += '<div class="srow"><span>布棚</span><span class="stints">' + STALL_TINT.slice(0, c.tints || 6).map((col, i) => `<button class="stint${STALL.tint === i ? ' on' : ''}" data-stint="${i}" style="background:repeating-linear-gradient(115deg,${col} 0 5px,${STALL_CREAM[i]} 5px 10px)" title="${STALL_TINT_N[i]}布棚"></button>`).join('') + '</span></div>'
+        if (wt) {
+            h += `<div class="jl-t"><b>收購單</b><small class="${Wn.length >= wmax ? 'no' : ''}">${Wn.length} / ${wmax}</small></div><div class="slist">`
+            if (!Wn.length) h += '<div class="fnone">從物品清單點選想收購的東西</div>'
+            for (const [xi, x] of Wn.entries()) {
+                const I = ITEMS[x.k], st = !!I.stack
+                h += `<div class="witem edit"><span class="slot q${I.slot ? I.q || 0 : 0}"><i class="ico" style="${icoPos(I)}"></i><em class="en">${!st && x.e ? '+' + x.e : ''}</em></span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</b><button class="fbtn" data-wx="${xi}" title="移除這張收購單">✕</button><div class="wrow2">`
+                    + (st ? `<label>每組<input class="field" data-wl="${xi}" inputmode="numeric" maxlength="3" value="${x.lot || ''}" autocomplete="off">個</label>` : `<label>強化 +<input class="field" data-we="${xi}" inputmode="numeric" maxlength="2" value="${x.e}" autocomplete="off"></label>`)
+                    + `<label>收<input class="field" data-wq="${xi}" inputmode="numeric" maxlength="2" value="${x.qty || ''}" autocomplete="off">${st ? '組' : '件'}</label><label class="c-${cu.k}">${cu.s}<input class="field wp" data-wp="${xi}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="${st ? '每組價格' : '每件價格'}" autocomplete="off"></label></div></div>`
+            }
+        } else {
         h += `<div class="jl-t"><b>商品</b><small class="${P.length >= max ? 'no' : ''}">${P.length} / ${max}</small></div><div class="slist">`
         if (!P.length) h += '<div class="fnone">從背包選要賣的東西</div>'
         for (const [xi, x] of P.entries()) {
             const o = save.bag.find((b) => b && b.u === x.u), I = ITEMS[o.k], q = RARITY[I.q || 0]
             h += `<div class="sitem"><span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i>${o.e ? `<em class="en">+${o.e}</em>` : ''}</span><b style="color:${q[1]}">${fgEsc(instName(o))}</b>${x.k ? `<label>×<input class="field sqty" data-sn="${xi}" inputmode="numeric" maxlength="4" value="${x.n || ''}" placeholder="數量" autocomplete="off"></label>` : ''}<label class="c-${CUR(c.cur).k}">${CUR(c.cur).s}<input class="field sprice" data-sp="${xi}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="${x.k ? '整包售價' : '售價'}" autocomplete="off"></label><button class="fbtn" data-sx="${xi}" title="取消上架">✕</button></div>`
+        }
         }
         h += `</div><div id="stallSum">${stallSumHtml()}</div></div></div>`
     } else {
@@ -18408,7 +18507,12 @@ function renderStall() {
             title = `我的攤位「${v.name}」`
             const on = v.items.filter((it) => it.st === 'on'), sold = v.items.filter((it) => it.st === 'sold'), net = sold.reduce((a, it) => a + (+it.net || 0), 0)
             const me = STALL.map.get(v.id), near = me && Math.hypot(T.p.x - me.x, T.p.y - me.y) < me.r + 30
-            h += `<p class="fq">營業中・剩餘 <b class="sleft">${stallLeft(v.exp)}</b>　｜　販售中 ${on.length} 件・已賣出 ${sold.length} 件・已入帳 <b class="c-${m.k}">${m.s} ${net.toLocaleString()}</b></p><div class="fmain"><div class="fl"><div class="jl-t"><b>商品</b><small>成交所得已寄到信箱</small></div><div class="slist tall">`
+            const WL = (v.wants || []).filter((x) => ITEMS[x.k]), won = WL.filter((x) => x.st === 'on'), held = won.reduce((a, x) => a + (+x.held || 0), 0)
+            h += `<p class="fq">營業中・剩餘 <b class="sleft">${stallLeft(v.exp)}</b>　｜　販售中 ${on.length} 件・已賣出 ${sold.length} 件・已入帳 <b class="c-${m.k}">${m.s} ${net.toLocaleString()}</b>${WL.length ? `　｜　收購中 ${won.length} 張・保管 <b class="c-${m.k}">${m.s} ${held.toLocaleString()}</b>` : ''}</p>`
+            if (WL.length) h += `<div class="gtabs"><button class="gtab${STALL.tab === 'want' ? '' : ' on'}" data-stab="sell">出售<b>${on.length}</b></button><button class="gtab${STALL.tab === 'want' ? ' on' : ''}" data-stab="want">收購<b>${won.length}</b></button></div>`
+            if (WL.length && STALL.tab === 'want') h += stallWantMine(v, near)
+            else {
+            h += `<div class="fmain"><div class="fl"><div class="jl-t"><b>商品</b><small>成交所得已寄到信箱</small></div><div class="slist tall">`
             for (const it of v.items) {
                 const I = ITEMS[it.k]; if (!I) continue
                 const q = RARITY[I.q || 0]
@@ -18419,15 +18523,19 @@ function renderStall() {
             if (it) h += gsDetail({ k: it.k, e: it.e }, `<div class="fcost"><span>售價 ${ms} ${(+it.price).toLocaleString()}</span><span class="gback">${it.st === 'sold' ? `已賣出・實收 ${m.s} ${(+it.net).toLocaleString()}` : it.st === 'on' ? `賣出實收 ${m.s} ${feeSplit(+it.price, v).net.toLocaleString()}` : '已返還'}</span></div>`)
             else h += '<div class="fnone">攤位上沒有商品</div>'
             h += `<div class="fnote">手續費 ${v.fee}%，${v.fee_by === 'buyer' ? '由買家另付' : '成交時從售價扣除'}；沒賣掉的商品會在收攤或到期時用信件寄回，沒有領取期限。</div>`
-            h += `<button class="btn big${STALL.arm === -1 ? ' arm' : ''}" data-sdo="close"${STALL.busy || !near ? ' disabled' : ''}>${STALL.busy ? '收攤中…' : !near ? '走到攤位旁邊才能收攤' : STALL.arm === -1 ? `⚠ 再按一次確認收攤${on.length ? `（寄回 ${on.length} 件）` : ''}` : '收攤'}</button></div></div>`
+            h += `<button class="btn big${STALL.arm === -1 ? ' arm' : ''}" data-sdo="close"${STALL.busy || !near ? ' disabled' : ''}>${STALL.busy ? '收攤中…' : !near ? '走到攤位旁邊才能收攤' : STALL.arm === -1 ? `⚠ 再按一次確認收攤${on.length || held ? `（${[on.length ? `寄回 ${on.length} 件` : '', held ? `退還 ${m.s} ${held.toLocaleString()}` : ''].filter(Boolean).join('、')}）` : ''}` : '收攤'}</button></div></div>`
+            }
         } else {
             title = `「${v.name}」`
-            const on = v.items.filter((it) => it.st === 'on' && ITEMS[it.k])
-            h += `<p class="fq">攤主：<b>${fgEsc(v.owner || '旅人')}</b>　｜　營業剩餘 ${stallLeft(v.exp)}</p><div class="gtabs"><span class="stab">販售中 ${on.length} 件</span><span class="dgold c-${m.k}">${m.s} ${have.toLocaleString()}</span></div><div class="fmain"><div class="fl"><div class="ggrid">`
+            const on = v.items.filter((it) => it.st === 'on' && ITEMS[it.k]), WL = (v.wants || []).filter((x) => x.st === 'on' && ITEMS[x.k]), wt = WL.length > 0 && STALL.tab === 'want'
+            h += `<p class="fq">攤主：<b>${fgEsc(v.owner || '旅人')}</b>　｜　營業剩餘 ${stallLeft(v.exp)}</p><div class="gtabs">${WL.length ? `<button class="gtab${wt ? '' : ' on'}" data-stab="sell">出售<b>${on.length}</b></button><button class="gtab${wt ? ' on' : ''}" data-stab="want">收購<b>${WL.length}</b></button>` : `<span class="stab">販售中 ${on.length} 件</span>`}<span class="dgold c-${m.k}">${m.s} ${have.toLocaleString()}</span></div>`
+            if (wt) h += stallWantView(v, WL)
+            else {
+            h += `<div class="fmain"><div class="fl"><div class="ggrid">`
             for (const it of on) h += `<button class="gcell${STALL.sel === it.id ? ' on' : ''}${have < feeSplit(+it.price, v).pay ? ' poor' : ''}" data-sv="${it.id}"><span class="slot q${ITEMS[it.k].q || 0}"><i class="ico" style="${icoPos(ITEMS[it.k])}"></i>${it.e ? `<em class="en">+${it.e}</em>` : ''}${(it.n || 1) > 1 ? `<b>${it.n}</b>` : ''}</span><em>${ms} ${(+it.price).toLocaleString()}</em></button>`
             h += `</div><div class="fnote">攤位上的商品由市集保管，買下後直接放進你的背包。<br>價格是攤主自己訂的，買之前看清楚品質、強化等級與能力。</div></div><div class="fr">`
             const it = on.find((x) => x.id === STALL.sel)
-            if (!it) h += '<div class="fnone">這個攤位的商品都賣完了</div>'
+            if (!it) h += `<div class="fnone">${WL.length ? '這個攤位沒有在賣東西，看看「收購」分頁' : '這個攤位的商品都賣完了'}</div>`
             else {
                 // 一次買到幾個（可堆疊的道具）與剩餘數量：只有攤位設定了才顯示
                 const nn = it.n || 1, I = ITEMS[it.k], fs = feeSplit(+it.price, v), okG = have >= fs.pay, okB = bagFree() > 0 || (!!I.stack && save.bag.some((o) => o && o.k === it.k && (o.n || 1) + nn <= I.stack)), nm = fgEsc(instName(it)) + (nn > 1 ? ` ×${nn}` : '')
@@ -18437,6 +18545,7 @@ function renderStall() {
                 else h += `<button class="btn big" data-sdo="arm"${okG && okB && !STALL.busy ? '' : ' disabled'}>${!okG ? m.n + '不足' : !okB ? '背包已滿' : `購買　${m.s} ${fs.pay.toLocaleString()}`}</button>`
             }
             h += '</div></div>'
+            }
         }
     }
     $('#stallTitle').textContent = title; $('#stallBody').innerHTML = h; $('#stallWin').classList.toggle('busy', STALL.busy); layoutTownWin('#stallWin', 700)
@@ -18457,6 +18566,38 @@ async function stallBuy() {
     }
     renderStall(); renderGear(); if (STALL.mode === 'view') stallLoad(v.id)
 }
+// 賣給收購單：伺服器再驗一次（種類、強化等級、綁定／上鎖、剩餘數量、單價），成交當下鑽石直接入帳
+async function stallWantSell() {
+    const v = STALL.v, w = v && (v.wants || []).find((x) => x.id === STALL.wsel && x.st === 'on'); if (!w || STALL.busy || TOWNQ.busy) return
+    const st = !!ITEMS[w.k].stack, us = st ? null : STALL.wpick.slice(), n = st ? STALL.wn | 0 : us.length; if (!(n > 0)) return
+    STALL.busy = TOWNQ.busy = true; renderStall()
+    const r = await townRpc('stall_want_sell', { p_want: w.id, p_us: us, p_n: n, p_price: w.price, p_cur: CUR(v.cur).k })
+    STALL.busy = TOWNQ.busy = false; STALL.arm = 0
+    if (r.ok) {
+        coinSfx(); refreshMenu(); STALL.wpick = []; STALL.wn = 1; w.got += r.m; if (r.left <= 0) w.st = 'done'
+        gearToast(`賣出【${instName({ k: r.k, e: r.e })}】${r.n > 1 ? ` ×${r.n}` : ''}，${CUR(r.cur).s} ${(+r.net).toLocaleString()} 已經入帳。`)
+        stallTell(); stallPoll(true)
+    } else {
+        tone(240, 0.12, 'square', 0.05, -60)
+        gearToast(r.reason === 'over' ? `這張收購單只剩 ${r.left} 個名額，請減少數量。` : WANT_WHY[r.reason] || STALL_WHY[r.reason] || TOWN_WHY[r.reason] || TOWN_WHY.net, true)
+        if (r.reason === 'gone') { show('#stall', false); STALL.mode = ''; stallPoll(true); renderGear(); return }
+    }
+    renderStall(); renderGear(); if (STALL.mode === 'view') stallLoad(v.id)
+}
+// 取消自己的一張收購單：還沒成交的預存款用信件退還；攤位上沒有別的東西時順便收攤
+async function stallWantCancel() {
+    const v = STALL.v, w = v && v.mine && (v.wants || []).find((x) => x.id === STALL.wsel && x.st === 'on'); if (!w || STALL.busy) return
+    STALL.busy = true; renderStall(); let r
+    try { r = await OLA.rpc('stall_want_cancel', { p_want: w.id }) } catch (e) { console.warn('want cancel', e); r = { ok: false, reason: noFn(e) ? 'old' : 'net' } }
+    STALL.busy = false; STALL.arm = 0
+    if (r && r.ok) {
+        tone(420, 0.1, 'triangle', 0.06, -120)
+        gearToast(`已經取消收購，還沒成交的 ${CUR(r.cur).s} ${(+r.amt || 0).toLocaleString()} 寄到信箱了（沒有領取期限）。${r.closed ? '攤位上沒有別的東西，已經收攤。' : ''}`)
+        stallTell(); stallPoll(true); mailPoll(true)
+        if (r.closed) { show('#stall', false); STALL.mode = ''; renderGear(); return }
+    } else gearToast(WANT_WHY[(r && r.reason) || ''] || STALL_WHY[(r && r.reason) || ''] || TOWN_WHY[(r && r.reason) || 'net'] || TOWN_WHY.net, true)
+    renderStall(); if (STALL.mode === 'view') stallLoad(v.id)
+}
 async function stallShut() {
     if (STALL.busy || !STALL.v || !STALL.v.mine) return
     STALL.busy = true; renderStall(); let r
@@ -18464,19 +18605,21 @@ async function stallShut() {
     STALL.busy = false; STALL.arm = 0
     if (r && r.ok) {
         tone(420, 0.1, 'triangle', 0.06, -120); show('#stall', false); STALL.mode = ''
-        gearToast(r.n ? `已經收攤，沒賣掉的 ${r.n} 件商品寄到信箱了（沒有領取期限）。` : '已經收攤。')
+        gearToast((r.n ? `已經收攤，沒賣掉的 ${r.n} 件商品寄到信箱了（沒有領取期限）。` : '已經收攤。') + (r.wamt ? `還沒成交的收購預存款 ${CUR(STALL.v && STALL.v.cur).s} ${(+r.wamt).toLocaleString()} 也用信件退還了。` : ''))
         stallTell(); stallPoll(true); mailPoll(true); renderGear()
     } else { gearToast(STALL_WHY[(r && r.reason) || ''] || TOWN_WHY[(r && r.reason) || 'net'] || TOWN_WHY.net, true); if (r && r.reason === 'none') { show('#stall', false); STALL.mode = ''; stallPoll(true) } else renderStall() }
 }
 async function stallPlaceGo() {
     if (STALL.busy || TOWNQ.busy || !STALL.place || STALL.why !== '') return
-    const P = stallPicks(); if (!P.length) return stallPlaceEnd(true)
+    const P = stallPicks(), Wn = wantList(); if (!P.length && !Wn.length) return stallPlaceEnd(true)
     STALL.busy = TOWNQ.busy = true; stallBar()
-    const r = await townRpc('stall_open', { p_name: cleanText(STALL.name, 40), p_x: STALL.gx, p_y: STALL.gy, p_tint: STALL.tint, p_cur: CUR(STALL.cfg.cur).k, p_items: P.map((x) => (x.k ? { k: x.k, n: x.n, price: x.price } : { u: x.u, price: x.price })) })
+    const args = { p_name: cleanText(STALL.name, 40), p_x: STALL.gx, p_y: STALL.gy, p_tint: STALL.tint, p_cur: CUR(STALL.cfg.cur).k, p_items: P.map((x) => (x.k ? { k: x.k, n: x.n, price: x.price } : { u: x.u, price: x.price })) }
+    if (Wn.length) args.p_wants = Wn.map((x) => (ITEMS[x.k].stack ? { k: x.k, lot: x.lot, qty: x.qty, price: x.price } : { k: x.k, e: x.e, qty: x.qty, price: x.price })) // 沒有收購單就不帶這個參數（還沒更新的伺服器照常開張）
+    const r = await townRpc('stall_open', args)
     STALL.busy = TOWNQ.busy = false
     if (r.ok) {
-        STALL.pick = []; stallPlaceEnd(); coinSfx(); refreshMenu(); renderGear()
-        gearToast(`攤位開張了！營業 ${STALL.cfg.hours} 小時，成交所得會用信件寄給你。`)
+        STALL.pick = []; STALL.want = []; STALL.tab = 'sell'; stallPlaceEnd(); coinSfx(); refreshMenu(); renderGear()
+        gearToast(`攤位開張了！營業 ${STALL.cfg.hours} 小時，${P.length ? '成交所得' : '收購到的物品'}會用信件寄給你。${r.hold ? `已預存 ${CUR(STALL.cfg.cur).s} ${(+r.hold).toLocaleString()} 作為收購款。` : ''}`)
         chatLine('sys', '', `🏪 你的攤位「${cleanText(STALL.name, 40)}」開張了。離開、出征或下線都會繼續營業；走到攤位旁邊可以查看銷售或收攤。`)
         stallTell(); await stallPoll(true)
     } else {
@@ -18485,7 +18628,8 @@ async function stallPlaceGo() {
         if (r.reason === 'cur') STALL.cfg = null // 計價方式換了：重新取得市集設定
         if (r.reason === 'near' || r.reason === 'have' || r.reason === 'cur') stallPoll(true)
         if (r.reason === 'cur') { stallPlaceEnd(); return }
-        if (['name', 'name_bad', 'price', 'cannot', 'frozen', 'locked', 'noitem', 'gold', 'have'].includes(r.reason)) stallPlaceEnd(r.reason !== 'have'); else { STALL.why = 'x'; stallBar() }
+        if (r.reason === 'want_off') { STALL.cfg = null; STALL.want = []; stallPoll(true) }
+        if (['name', 'name_bad', 'price', 'cannot', 'frozen', 'locked', 'noitem', 'gold', 'dia', 'bad', 'want_off', 'have'].includes(r.reason)) stallPlaceEnd(r.reason !== 'have'); else { STALL.why = 'x'; stallBar() }
     }
 }
 {
@@ -18506,6 +18650,32 @@ async function stallPlaceGo() {
             if (i < 0 && !hasTouch) { const inp = box.querySelector(`[data-sp="${STALL.pick.length - 1}"]`); if (inp) inp.focus() }
         }
         else if ((el = q('[data-sx]'))) { STALL.pick.splice(+el.dataset.sx, 1); tone(520, 0.05, 'triangle', 0.04); renderStall() }
+        // ── T-WANT 收購
+        else if ((el = q('[data-stab]'))) { if (STALL.tab !== el.dataset.stab) { STALL.tab = el.dataset.stab; STALL.arm = 0; hideTip(); tone(700, 0.05, 'triangle', 0.04); renderStall() } }
+        else if ((el = q('[data-wf]'))) { STALL.wf = el.dataset.wf; tone(700, 0.05, 'triangle', 0.04); renderStall() }
+        else if ((el = q('[data-wr]'))) { STALL.wr = +el.dataset.wr; tone(700, 0.05, 'triangle', 0.04); renderStall() }
+        else if ((el = q('[data-wadd]'))) {
+            const k = el.dataset.wadd, I = ITEMS[k], W = wantList(), c = STALL.cfg; if (!I) return
+            const no = (msg) => { tone(240, 0.08, 'square', 0.04, -40); gearToast(msg, true) }
+            if (W.length >= (c.wmax || 4)) return no(`一個攤位最多掛 ${c.wmax || 4} 張收購單。`)
+            if (I.stack) { if (W.some((x) => x.k === k)) return no(`【${I.name}】已經在收購單裡了，直接改數量就好。`); W.push({ k, e: 0, lot: Math.min(10, c.wlot || 999), qty: 1, price: 0 }) }
+            else { let e = 0; while (e <= 15 && W.some((x) => x.k === k && x.e === e)) e++; if (e > 15) return; W.push({ k, e, lot: 1, qty: 1, price: 0 }) } // 同一件裝備再點一次：多一張不同強化等級的單
+            STALL.arm = 0; tone(760, 0.05, 'triangle', 0.04); renderStall()
+            const sl = box.querySelector('.fr .slist'); if (sl) sl.scrollTop = sl.scrollHeight
+            if (!hasTouch) { const inp = box.querySelector(`[data-wp="${W.length - 1}"]`); if (inp) inp.focus() }
+        }
+        else if ((el = q('[data-wx]'))) { STALL.want.splice(+el.dataset.wx, 1); STALL.arm = 0; tone(520, 0.05, 'triangle', 0.04); renderStall() }
+        else if ((el = q('[data-wv]'))) { if (STALL.wsel !== +el.dataset.wv) { STALL.wsel = +el.dataset.wv; STALL.wpick = []; STALL.wn = 1; STALL.arm = 0; tone(760, 0.05, 'triangle', 0.04); renderStall() } }
+        else if ((el = q('[data-wu]'))) {
+            const v = STALL.v, w = v && (v.wants || []).find((x) => x.id === STALL.wsel), u = +el.dataset.wu, o = save.bag.find((b) => b && b.u === u); if (!w || !o) return
+            if (!wantFit(o, w)) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(o.lk ? `【${instName(o)}】已上鎖，不能賣。到背包點裝備可以解鎖。` : o.nb ? `【${instName(o)}】是綁定裝備，不能賣。` : `這張單只收 ${w.e ? '+' + w.e : '沒有強化'}的【${ITEMS[w.k].name}】，這一件是 ${o.e ? '+' + o.e : '沒有強化的'}。`, true) }
+            const i = STALL.wpick.indexOf(u)
+            if (i >= 0) STALL.wpick.splice(i, 1)
+            else if (STALL.wpick.length >= w.qty - w.got) { tone(240, 0.08, 'square', 0.04, -40); return gearToast(`這張收購單只剩 ${w.qty - w.got} 件的名額。`, true) }
+            else STALL.wpick.push(u)
+            STALL.arm = 0; tone(i >= 0 ? 520 : 760, 0.05, 'triangle', 0.04); renderStall()
+        }
+        else if ((el = q('[data-wstep]')) && !el.disabled) { const s = el.dataset.wstep; STALL.wn = s === 'max' ? 9999 : (STALL.wn | 0) + +s; STALL.arm = 0; tone(700, 0.05, 'triangle', 0.04); renderStall() }
         else if ((el = q('[data-stint]'))) { STALL.tint = +el.dataset.stint; tone(700, 0.05, 'triangle', 0.04); for (const b of box.querySelectorAll('.stint')) b.classList.toggle('on', b === el) }
         else if ((el = q('[data-sv]'))) { if (STALL.sel !== +el.dataset.sv) { STALL.sel = +el.dataset.sv; STALL.arm = 0; tone(760, 0.05, 'triangle', 0.04); renderStall() } }
         else if ((el = q('[data-sdo]')) && !el.disabled) {
@@ -18513,10 +18683,14 @@ async function stallPlaceGo() {
             if (a === 'arm') { STALL.arm = STALL.sel; tone(700, 0.06, 'triangle', 0.05); renderStall() }
             else if (a === 'no') { STALL.arm = 0; renderStall() }
             else if (a === 'buy') stallBuy()
+            else if (a === 'warm') { STALL.arm = 'w' + STALL.wsel; STALL.armT = performance.now(); tone(700, 0.06, 'triangle', 0.05); renderStall(); setTimeout(() => { if (STALL.arm === 'w' + STALL.wsel && stallOpen()) renderStall() }, 1250) } // 珍貴裝備：確認鍵晚 1.2 秒才能按，避免連點誤售
+            else if (a === 'wsell') stallWantSell()
+            else if (a === 'wcancel') { if (STALL.arm === 'c' + STALL.wsel) stallWantCancel(); else { STALL.arm = 'c' + STALL.wsel; tone(300, 0.08, 'square', 0.04); renderStall() } }
             else if (a === 'close') { if (STALL.arm === -1) stallShut(); else { STALL.arm = -1; tone(300, 0.08, 'square', 0.04); renderStall() } }
             else if (a === 'place') {
-                if (stallSetupSum().why) return
-                show('#stall', false); STALL.mode = ''; STALL.place = true; STALL.why = 'x'; show('#stallBar', true); stallBar()
+                const s = stallSetupSum(); if (s.why) return
+                if (s.hold > 0 && STALL.arm !== -2) { STALL.arm = -2; tone(700, 0.06, 'triangle', 0.05); $('#stallSum').innerHTML = stallSumHtml(); layoutTownWin('#stallWin', 700); return } // 有收購單：先確認要預存多少
+                STALL.arm = 0; show('#stall', false); STALL.mode = ''; STALL.place = true; STALL.why = 'x'; show('#stallBar', true); stallBar()
                 gearToast('走到想擺攤的空地——攤位會擺在你的正前方。綠色表示可以開張。')
             }
         }
@@ -18527,6 +18701,14 @@ async function stallPlaceGo() {
         if (el.id === 'stallName') STALL.name = el.value
         else if (el.dataset.sp) { const v = el.value.replace(/[^\d]/g, '').slice(0, 8); if (v !== el.value) el.value = v; const x = STALL.pick[+el.dataset.sp]; if (x) x.price = v ? +v : 0 }
         else if (el.dataset.sn) { const v = el.value.replace(/[^\d]/g, '').slice(0, 4); if (v !== el.value) el.value = v; const x = STALL.pick[+el.dataset.sn]; if (x) x.n = v ? +v : 0 }
+        else if (el.id === 'stallWq') { STALL.wq = el.value; const c = $('#stallCat'); if (c) c.innerHTML = wantCatHtml(); return } // 搜尋：只重畫物品格，輸入框不會失去焦點
+        else if (el.dataset.wp || el.dataset.wq || el.dataset.wl || el.dataset.we) {
+            const f = el.dataset.wp ? 'price' : el.dataset.wq ? 'qty' : el.dataset.wl ? 'lot' : 'e', x = STALL.want[+(el.dataset.wp || el.dataset.wq || el.dataset.wl || el.dataset.we)]
+            let v = el.value.replace(/[^\d]/g, '').slice(0, f === 'price' ? 8 : f === 'lot' ? 3 : 2); if (f === 'e' && +v > 15) v = '15'
+            if (v !== el.value) el.value = v
+            if (x) { x[f] = v ? +v : 0; if (f === 'e') { const en = el.closest('.witem').querySelector('.en'); if (en) en.textContent = x.e ? '+' + x.e : '' } }
+            STALL.arm = 0
+        }
         else return
         const s = $('#stallSum'); if (s) s.innerHTML = stallSumHtml()
     })
@@ -22089,8 +22271,8 @@ const mailItName = (k) => (MAIL_CUR[k] ? MAIL_CUR[k].name : ITEMS[k] ? ITEMS[k].
 const mailItCol = (k) => (MAIL_CUR[k] ? MAIL_CUR[k].c : ITEMS[k] ? RARITY[ITEMS[k].q || 0][1] : '#e9dfc6')
 const mailNum = (n) => (n >= 100000 ? +(n / 10000).toFixed(n >= 1000000 ? 0 : 1) + '萬' : String(n))
 const mailIco = (k) => (MAIL_CUR[k] ? `<i class="ico cur" style="background-image:url(${MAIL_CUR[k].img})"></i>` : ITEMS[k] ? `<i class="ico" style="${icoPos(ITEMS[k])}"></i>` : '<i class="ico"></i>')
-const mailSlot = (it, i, attr = 'mt') => `<button class="slot${ITEMS[it.k] && ITEMS[it.k].slot && ITEMS[it.k].q ? ' q' + ITEMS[it.k].q : ''}" data-${attr}="${i}" title="${mailEsc(mailItName(it.k))} ×${it.n}">${mailIco(it.k)}${it.n > 1 || MAIL_CUR[it.k] ? `<b>${mailNum(it.n)}</b>` : ''}</button>`
-const mailItTxt = (items) => (items || []).map((it) => (it.k === 'gold' ? '◉ ' + it.n.toLocaleString() : mailItName(it.k) + (it.n > 1 || MAIL_CUR[it.k] ? ' ×' + it.n.toLocaleString() : ''))).join('、')
+const mailSlot = (it, i, attr = 'mt') => `<button class="slot${ITEMS[it.k] && ITEMS[it.k].slot && ITEMS[it.k].q ? ' q' + ITEMS[it.k].q : ''}" data-${attr}="${i}" title="${it.e ? '+' + it.e + ' ' : ''}${mailEsc(mailItName(it.k))} ×${it.n}">${mailIco(it.k)}${it.e ? `<em class="en">+${it.e}</em>` : ''}${it.n > 1 || MAIL_CUR[it.k] ? `<b>${mailNum(it.n)}</b>` : ''}</button>`
+const mailItTxt = (items) => (items || []).map((it) => (it.k === 'gold' ? '◉ ' + it.n.toLocaleString() : (it.e ? '+' + it.e + ' ' : '') + mailItName(it.k) + (it.n > 1 || MAIL_CUR[it.k] ? ' ×' + it.n.toLocaleString() : ''))).join('、')
 const mailTime = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) }
 const mailDay = (t) => { const d = new Date(t); if (isNaN(d)) return ''; const now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : `${d.getMonth() + 1}/${d.getDate()}` }
 // v1.4.6 戰利品寄存信：寄出後 48 小時內領取（伺服器時間 = 本機時間 + RS.skew）；逾期的附件由伺服器清除

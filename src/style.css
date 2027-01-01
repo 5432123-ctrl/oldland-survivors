@@ -1163,6 +1163,36 @@ button.sitem { cursor: pointer; } button.sitem:hover { filter: brightness(1.2); 
     background: #14110dee; border: 1px solid var(--gold2); border-radius: 6px; box-shadow: 0 3px 10px #000a; }
 #stallBarTxt { font-size: 13.5px; font-weight: bold; text-shadow: 0 1px 2px #000; } #stallBarTxt.ok { color: #8fe08a; } #stallBarTxt.no { color: #ff9a7a; }
 #stallSum .btn.big { width: 100%; }
+/* 攤位收購（T-WANT）：出售／收購分頁、可收購物品的格子、收購單、賣給收購單 */
+.gtab b { margin-left: 5px; font: bold 11px/1 "Trebuchet MS", sans-serif; color: #8fe08a; } .gtab b:empty { display: none; }
+.wfilt { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; } .wfilt .field { flex: 1 1 110px; font-size: 13px; padding: 4px 8px; }
+.wfilt.wq { margin-top: 4px; font-size: 11px; color: #a99f88; } .wfilt.wq .fbtn { min-width: 30px; font-weight: bold; }
+.wcat { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 3px; align-content: start; width: 384px; box-sizing: border-box; height: 236px; overflow: hidden auto; margin-top: 5px; padding-right: 2px; scrollbar-width: thin; scrollbar-color: #d9b45a88 #00000040; }
+.wbag, #stallWin .slist { scrollbar-width: thin; scrollbar-color: #d9b45a88 #00000040; }
+.wcat .gcell { padding: 3px 1px 2px; } .wcat .gcell em { width: 100%; height: 2.3em; overflow: hidden; font: 10.5px/1.15 inherit; font-style: normal; text-align: center; word-break: break-all; }
+.wcat .gcell .slot b { position: absolute; right: 2px; top: 1px; font: bold 12px/1 sans-serif; color: #8fe08a; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+.wcat .fnone { grid-column: 1 / -1; min-height: 120px; }
+.witem { font: inherit; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 6px; padding: 2px 5px 2px 1px; background: #00000030; border: 1px solid #d9b45a33; border-radius: 4px; color: inherit; text-align: left; }
+button.witem { cursor: pointer; min-height: 40px; } button.witem:hover { filter: brightness(1.2); } .witem.on { border-color: var(--gold); background: #d9b45a26; } .witem.done { opacity: .6; }
+.witem .slot { grid-row: 1 / span 2; position: relative; zoom: .78; pointer-events: none; } .witem .slot .en { position: absolute; }
+.witem b { min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.witem > em { font: bold 12.5px/1.2 "Trebuchet MS", sans-serif; font-style: normal; color: #ffd766; white-space: nowrap; }
+.witem small { grid-column: 2 / -1; font-size: 10.5px; color: #a99f88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .witem small i { font-style: normal; }
+.witem small .has { margin-left: 6px; padding: 0 5px; border-radius: 8px; color: #10240e; background: #8fe08a; font-weight: bold; }
+.witem.edit { padding: 3px 4px 4px 1px; } .witem.edit .slot { align-self: start; }
+.wrow2 { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; font-size: 11.5px; color: #a99f88; }
+.wrow2 label { display: flex; align-items: center; gap: 3px; white-space: nowrap; } .wrow2 label.c-dia, .wrow2 label.c-gold { font-weight: bold; }
+.wrow2 .field { width: 40px; font-size: 14px; padding: 3px 4px; text-align: center; } .wrow2 .field.wp { width: 78px; text-align: right; padding-right: 6px; }
+.wbag { display: flex; flex-wrap: wrap; gap: 2px; max-height: 94px; overflow-y: auto; }
+.wbag .wtag { position: absolute; right: 2px; bottom: 2px; font: bold 10px/1 sans-serif; font-style: normal; color: #ffb49a; text-shadow: 0 1px 0 #000, 1px 0 0 #000; pointer-events: none; }
+.wstep { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; color: #a99f88; } .wstep b { min-width: 34px; text-align: center; font: bold 18px/1 "Trebuchet MS", sans-serif; color: #ffd766; }
+.wstep .fbtn { min-width: 34px; padding: 5px 10px; font-size: 14px; }
+.wbar { height: 5px; border-radius: 3px; background: #00000066; box-shadow: inset 0 0 0 1px #d9b45a33; overflow: hidden; } .wbar i { display: block; height: 100%; background: linear-gradient(#ffd766, #c8922e); }
+.wnone { min-height: 56px !important; flex: none !important; }
+.sconf.rare { border-color: #ff7a6a; background: #7a1414aa; } .swarn { color: #ffb49a; font-weight: bold; } .sconf small { font-size: 11px; color: #b9ad90; }
+.gsum small { font-size: 10.5px; color: #8a8169; }
+#stallWin.port .wcat { width: auto; height: 168px; } .wfilt { max-width: 384px; } #stallWin.port .wfilt { max-width: none; } #stallWin.port .slist.tall { height: auto; min-height: 0; max-height: 132px; } #stallWin.port .fl.wide { align-self: stretch; }
+@media (pointer: coarse) { .wrow2 .field { padding: 5px 4px; } .witem.edit .fbtn { padding: 6px 12px; } }
 #stallBar .sbtns { margin: 0; } #stallBar .btn.big { min-width: 0; padding: 6px 12px; font-size: 15px; white-space: nowrap; }
 
 /* ---------- 全服重啟（GM 排定）：上方倒數條、公告視窗、歸零後的遮罩 ---------- */
@@ -2150,6 +2180,8 @@ button.bshot { padding: 0; font: inherit; cursor: zoom-in; } #infoBody .gmshot b
 #ann .acard b { display: block; margin: 8px 10px 2px; font-size: 15px; color: #fff3cf; letter-spacing: 1px; }
 #ann .acard p { margin: 0 10px 10px; font-size: 12px; line-height: 1.6; color: #cfc4a8; }
 @media (max-width: 640px) { #ann .acards { grid-template-columns: 1fr; } }
+#ann.sk-buy .acard img { aspect-ratio: 16 / 7; } /* 攤位收購公告：卡片只放道具圖示，壓低高度、手機維持兩欄 */
+@media (max-width: 640px) { #ann.sk-buy .acards { grid-template-columns: 1fr 1fr; } }
 #ann .alead { margin: 0 0 6px; font-size: 13px; color: #d8cdb2; }
 #ann .apts { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
 #ann .apts li { font-size: 12px; line-height: 1.55; color: #bfb498; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--fc) 55%, transparent); }
@@ -2880,6 +2912,7 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
   #gshopWin .fl.wide .dgrid, #stallWin .fl.wide .dgrid, #tradeWin .trbag { grid-template-columns: repeat(12, 44px); }
   #gshopWin:has(.fl.wide) { width: 834px; } #stallWin:has(.fl.wide) { width: 918px; } #gshopWin:has(.fl.wide) .fr, #stallWin:has(.fl.wide) .fr { min-height: 240px; }
   #tradeWin { width: 934px; } #tradeBody { grid-template-columns: 1fr 540px; } #tradeBody .trside { min-height: 260px; }
+  #stallWin .wcat { width: 532px; height: 150px; } #stallWin .wfilt { max-width: 532px; } #stallWin .wfilt.wq { display: inline-flex; }
 }
 #trAsk { position: fixed; z-index: 11; left: 0; right: 0; margin: 0 auto; width: fit-content; top: calc(64px + env(safe-area-inset-top, 0px)); display: flex; align-items: center; gap: 12px; max-width: 94vw; padding: 9px 13px; border: 1px solid var(--gold); border-radius: 6px; background: #14100af2; color: #e3d6b4; font-size: 14.5px; box-shadow: 0 4px 18px #000c; animation: winpop .18s backwards; }
 #trAsk b { color: #ffe2a0; } #trAsk i { display: inline-block; min-width: 28px; margin-left: 7px; font-style: normal; text-align: right; color: #a99f88; font-variant-numeric: tabular-nums; } #trAsk .btn { min-width: 0; padding: 6px 14px; font-size: 14px; white-space: nowrap; }

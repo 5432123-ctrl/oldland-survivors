@@ -3278,7 +3278,7 @@ let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在�
 let TRADE = null // 即時交易（src/trade.js）
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '2.0.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '2.0.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14950,7 +14950,8 @@ function annMark(id) {
     if (!m[id]) { m[id] = Date.now(); persist() }
 }
 // v1.18.1：改版之後才建立的新角色不跳那次改版的專題（對新玩家來說那是「本來就有的內容」，不是改版）；新手引導進行中也不跳
-const annNew = (n) => { const q = save.q, s = q && !q.old && q.t && q.t.s; return !!s && s * 1000 > Date.parse(n.date + 'T00:00:00+08:00') }
+//   at（v2.0.1）：發布的確切時間；同一天、發布前建立的角色仍然會看到
+const annNew = (n) => { const q = save.q, s = q && !q.old && q.t && q.t.s; return !!s && s * 1000 > Date.parse(n.at || n.date + 'T00:00:00+08:00') }
 const annDue = () => NEWS.find((n) => n.tier === 'major' && n.popup && n.feature && !annSeen(n.feature) && !annNew(n) && Date.now() - Date.parse(n.date + 'T00:00:00+08:00') < (n.popupDays || 14) * 864e5)
 function annLoad(id) {
     if (!ANN.cache[id]) ANN.cache[id] = fetch(annBase(id) + 'feature.json?v=' + CLIENT_V).then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)))).catch((e) => { delete ANN.cache[id]; throw e })
@@ -18388,13 +18389,15 @@ const WANT_SLOTS = ['weapon', 'head', 'body', 'hand', 'belt', 'legs', 'foot', 'n
 const wantCat = (k) => (ITEMS[k].stack ? 'mat' : ITEMS[k].slot === 'weapon' ? 'weapon' : ITEMS[k].slot === 'neck' || ITEMS[k].slot === 'ring' ? 'acc' : 'armor')
 // 可以收購的東西＝可以上架的東西：裝備（有商人收購價、品質已開放）與設定裡的堆疊材料
 const wantGear = (k) => { const I = ITEMS[k]; return !!I && !!I.slot && !I.stack && !gnTest(k) && (I.q || 0) <= (LCFG.qmax == null ? 5 : LCFG.qmax) && (((LCFG.items || {})[k] || {}).sell || 0) > 0 }
-const wantKinds = () => [...(STALL.cfg.stk || []).filter((k) => ITEMS[k] && stkCan(k, STALL.cfg.stk)),
+const wantMats = () => (STALL.cfg.stk || []).filter((k) => ITEMS[k] && (k === 'stone' || ((k === 'shard' || k === 'bstone') && LCFG.bless))) // 強化石、破碎精華、祝福強化石：收購不必等 bless_state 回來，能不能收由伺服器決定
+const WANT_ALIAS = { shard: '結晶碎片 魔力結晶 碎片', bstone: '祝福石', stone: '強石' } // 玩家慣用的叫法也搜尋得到
+const wantKinds = () => [...wantMats(),
     ...Object.keys(LOOT.GEAR).filter(wantGear).sort((a, b) => (ITEMS[b].q || 0) - (ITEMS[a].q || 0) || WANT_SLOTS.indexOf(ITEMS[a].slot) - WANT_SLOTS.indexOf(ITEMS[b].slot) || (a < b ? -1 : 1))]
 const wantOk = (x) => { const c = STALL.cfg, st = !!ITEMS[x.k].stack; return stallPriceOk(x.price) && Number.isInteger(x.qty) && x.qty >= 1 && x.qty <= (st ? c.wlots || 99 : c.wqty || 20) && (st ? Number.isInteger(x.lot) && x.lot >= 1 && x.lot <= (c.wlot || 999) : Number.isInteger(x.e) && x.e >= 0 && x.e <= 15) }
 const wantDup = (W) => { const s = new Set(); for (const x of W) { const k = x.k + ':' + (ITEMS[x.k].stack ? 0 : x.e); if (s.has(k)) return true; s.add(k) } return false }
 const wantList = () => (wantOn() ? (STALL.want = STALL.want.filter((x) => ITEMS[x.k])) : [])
 function wantCatHtml() {
-    const W = wantList(), qs = STALL.wq.trim().toLowerCase(), L = wantKinds().filter((k) => (STALL.wf === 'all' || wantCat(k) === STALL.wf) && (STALL.wr < 0 || (ITEMS[k].q || 0) === STALL.wr) && (!qs || ITEMS[k].name.toLowerCase().includes(qs)))
+    const W = wantList(), qs = STALL.wq.trim().toLowerCase(), L = wantKinds().filter((k) => (STALL.wf === 'all' || wantCat(k) === STALL.wf) && (STALL.wr < 0 || (ITEMS[k].q || 0) === STALL.wr) && (!qs || (ITEMS[k].name + ' ' + (WANT_ALIAS[k] || '')).toLowerCase().includes(qs)))
     if (!L.length) return '<div class="fnone">找不到符合的物品</div>'
     return L.map((k) => { const I = ITEMS[k], n = W.filter((x) => x.k === k).length; return `<button class="gcell${n ? ' on' : ''}" data-wadd="${k}"><span class="slot${I.slot && I.q ? ' q' + I.q : ''}"><i class="ico" style="${icoPos(I)}"></i>${n ? `<b>✔</b>` : ''}</span><em style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</em></button>` }).join('')
 }
@@ -18413,7 +18416,7 @@ function stallSumHtml() {
     let h = ''
     if (nP || (!nW && STALL.tab !== 'want')) h += `<div class="gsum"><span>全部賣出可得</span><span><b class="c-${cu.k}">${m} ${s.net.toLocaleString()}</b></span></div><div class="fnote">售價合計 ${m} ${s.total.toLocaleString()}，${c.fee_by === 'buyer' ? `買家另付 ${c.fee}% 手續費` : `成交時扣 ${c.fee}% 手續費（${m} ${s.fee.toLocaleString()}）`}。</div>`
     if (nW || (!nP && STALL.tab === 'want')) h += `<div class="gsum"><span>收購預存</span><span><b class="c-${cu.k}">${m} ${s.hold.toLocaleString()}</b><small>　持有 ${m} ${Math.max(0, s.have).toLocaleString()}</small></span></div><div class="fnote">開張時一次預存給市集保管，成交一件付一件；取消、收攤或到期時，沒用到的會用信件退還。</div>`
-    h += `<div class="fnote">開張租金 ◉ ${c.rent.toLocaleString()}（持有 ◉ ${(save.gold | 0).toLocaleString()}），營業 ${c.hours} 小時，租金不退還。</div>`
+    h += `<div class="fnote">開張租金 ◉ ${c.rent.toLocaleString()}（持有 ◉ ${(save.gold | 0).toLocaleString()}），營業 ${c.hours} 小時，租金不退還。${c.cur === 'dia' ? '<br><b>攤位買賣只用鑽石，不收金幣。</b>' : ''}</div>`
     // 有收購單：先確認要預存多少鑽石，再去選位置
     if (STALL.arm === -2 && !s.why && s.hold > 0) return h + `<div class="sconf">開張時會從你的${cu.n}預存 <b class="c-${cu.k}">${m} ${s.hold.toLocaleString()}</b> 給市集保管<br><small>預存後剩下 ${m} ${(s.have - s.hold).toLocaleString()}；有人賣給你就直接付款，不需要你再確認。</small><div class="sbtns"><button class="btn big" data-sdo="place">確認預存</button><button class="btn" data-sdo="no">返回</button></div></div>`
     return h + `<button class="btn big" data-sdo="place"${s.why ? ' disabled' : ''}>${s.why || '下一步：選擇擺攤位置'}</button>`
