@@ -142,7 +142,7 @@ function create(opts) {
         try { sock = new WebSocket(url, 'mqtt') } catch (_) { return retry() }
         ws = sock; sock.binaryType = 'arraybuffer'
         const my = ++CONN
-        const guard = setTimeout(() => { if (!ready && ws === sock) sock.close() }, 8000)
+        const guard = setTimeout(() => { if (!ready && ws === sock) cut() }, 8000)
         sock.onopen = () => {
             // CONNECT：clean session + 遺囑（斷線時 broker 代發「A<這條連線的序號>」＝暫離；寬限期過了別人自己清掉）
             const cid = 'ols-' + opts.id + '-' + Math.random().toString(36).slice(2, 6)
@@ -168,7 +168,7 @@ function create(opts) {
                         if (ws !== sock) return
                         const t = Date.now()
                         if (pingAt && lastRx >= pingAt) pingAt = 0 // 上一次心跳有回應
-                        if (pingAt && t - pingAt > 40000) return sock.close() // 半開連線：心跳一直沒有回應（不能只看多久沒收到東西：背景計時器一分鐘才醒一次）
+                        if (pingAt && t - pingAt > 40000) return cut() // 半開連線：心跳一直沒有回應（不能只看多久沒收到東西：背景計時器一分鐘才醒一次）
                         if (!pingAt) pingAt = t
                         try { sock.send(new Uint8Array([0xC0, 0])) } catch (_) { }
                     }, 15000)
@@ -190,15 +190,23 @@ function create(opts) {
         status('offline')
         clearTimeout(retryT); retryT = setTimeout(open, q ? 300 : Math.min(15000, 1000 * 2 ** Math.min(fails, 4)))
     }
+    // 放掉目前這條已經死掉的連線，馬上換新的。不能等瀏覽器的 onclose：對方沒有回應時，關閉要等好幾秒（各家不同）才會通知。舊連線晚到的訊息與通知都不採用（ws !== sock）
+    function cut() {
+        const s = ws; if (!s) return
+        clearInterval(pingT); clearTimeout(probeT); ws = null; ready = false
+        try { s.close() } catch (_) { }
+        retry()
+    }
     // 回到前景／網路恢復：斷著就馬上重連（退避重來）；連著但很久沒收到東西（手機在背景時被系統切斷、連線變成半開）就送一次心跳，3 秒內沒回應就重連
-    function wake() {
+    // idle、wait：多久沒收到東西才測、等回應多久（毫秒）。團本與世界 BOSS 收不到戰況時用比較短的時間（2027-01-01 T-RAIDNET：戰鬥中等 45～60 秒的半開偵測等於整場斷線）
+    function wake(idle = 5000, wait = 3000) {
         if (closed) return
         if (!ws) { if (waiting) return; fails = 0; open(); return } // 正在拿憑證的就等它
         if (!ready) return // 正在撥號（8 秒內會有結果）
-        if (Date.now() - lastRx < 5000) return
+        if (Date.now() - lastRx < idle) return
         const s = ws, t0 = lastRx
         try { s.send(new Uint8Array([0xC0, 0])) } catch (_) { }
-        clearTimeout(probeT); probeT = setTimeout(() => { if (ws === s && lastRx === t0) { fails = 0; quick = true; s.close() } }, 3000)
+        clearTimeout(probeT); probeT = setTimeout(() => { if (ws === s && lastRx === t0) { fails = 0; quick = true; cut() } }, wait)
     }
     const api = {
         status: 'offline',
