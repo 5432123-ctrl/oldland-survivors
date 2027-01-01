@@ -1,5 +1,5 @@
 // 典藏錄（收藏圖鑑）的配置檢查與數值試算：node tools/codex-calc.mjs [--md]
-//   檢查：每一格的裝備存在、不是金裝／測試裝、同一組沒有重複格；能力總和不超過 cap；階級門檻不超過總點數
+//   檢查：每一格的裝備存在、不是金裝／測試裝、同一組沒有重複格；階級門檻不超過總點數
 //   試算：各冊各品質的件數、典藏點數、強化條件要花的強化石與金幣（期望值，含失敗重做要多消耗的裝備）
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
@@ -43,13 +43,12 @@ for (const id in D.sets) {
     })
     for (const k in S.b) { if (!(k in tot)) fail(`${id}: 不認得的能力 ${k}`); tot[k] += S.b[k] }
 }
-for (const k in tot) if (tot[k] > D.cap[k] + 1e-9) fail(`能力總和超過上限：${k} ${tot[k]} > ${D.cap[k]}`)
 let lastP = 0
 for (const r of D.ranks) { if (r.p <= lastP) fail('階級門檻要遞增'); lastP = r.p; if (r.p > pts) fail(`階級「${r.name}」門檻 ${r.p} 超過總點數 ${pts}`) }
 const all = Object.keys(G).filter((k) => G[k].q <= 4 && !k.startsWith('t_')), miss = all.filter((k) => !seen.has(k))
 const f = (n, d = 0) => (+n.toFixed(d)).toLocaleString('en-US')
 console.log(`藏品組 ${Object.keys(D.sets).length}・格子 ${slots}・典藏點數合計 ${pts}`)
-console.log('能力總和／上限：' + Object.keys(tot).map((k) => `${k} ${k === 'hp' || k === 'atk' || k === 'def' ? tot[k] : (tot[k] * 100).toFixed(1) + '%'}／${k === 'hp' || k === 'atk' || k === 'def' ? D.cap[k] : (D.cap[k] * 100) + '%'}`).join('、'))
+console.log('全部收齊的能力總和（沒有總上限）：' + Object.keys(tot).map((k) => `${k} ${k === 'hp' || k === 'atk' || k === 'def' ? tot[k] : (tot[k] * 100).toFixed(1) + '%'}`).join('、'))
 console.log(`可取得的裝備 ${all.length} 種，收進圖鑑 ${seen.size} 種${miss.length ? '；沒收進：' + miss.join(' ') : ''}`)
 const sep = md ? ' | ' : '\t'
 console.log((md ? '| ' : '') + ['冊', '組', '格', '點數', ...QN.map((q) => q + '（期望件數）'), '強化石', '金幣', '破碎精華（失敗留下）'].join(sep) + (md ? ' |' : ''))
