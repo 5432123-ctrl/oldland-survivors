@@ -114,13 +114,13 @@ const webpReady = new Promise((res) => { const i = new Image(); i.onload = () =>
 const aurl = (rel) => { const base = rel.split('?')[0], v = FILES[base]; return v && (WEBP || !/\.webp$/.test(v)) ? 'assets/v2/' + v : 'assets/' + rel }
 const IMAGES = {
     tfc: 'items/tfcards.png?v=4', grass: 'ground/grass-1.png', demoGround: 'ground/hall-1.png', loot: 'items/loot2.png?v=3', stone: 'items/stone.png', coin: 'items/coin.png', scroll: 'items/scroll.png', chest: 'items/chest.png',
-    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcArena: 'npc/garde.png', npcDepot: 'npc/tiger.png',
+    npcHunt: 'npc/barok.png', npcSmith: 'npc/glen.png', npcGuild: 'npc/rayne.png', npcItem: 'npc/lina.png', npcWen: 'npc/wen.png', npcShop: 'npc/banlo.png', npcArena: 'npc/garde.png', npcDepot: 'npc/tiger.png', npcCodex: 'npc/curator.png',
     oak1: 'props/oldland-central-oak-168x168.png', oak2: 'props/oldland-central-oak-185x185.png', pine: 'props/oldland-central-pine-224x224.png',
     pinegrove: 'props/oldland-central-pinegrove-224x224.png', grove1: 'props/oldland-central-mixedgrove-224x224.png', grove2: 'props/oldland-central-mixedgrove-281x281.png',
     blossom: 'props/oldland-central-blossomoak-224x224.png', rocks: 'props/oldland-central-rockcluster-336x336.png',
     townGround: 'town/ground.jpg', arch: 'props/oldland-central-arch-235x235.png', board: 'props/oldland-central-board-154x154.png', mirror: 'props/oldland-central-mirror-144x176.png',
     shrine: 'props/oldland-soul-shrine-216x216.png', fountain: 'props/oldland-central-fountain-236x236-nofade.png', hall: 'props/oldland-central-hall-274x274.png',
-    house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png',
+    house1: 'props/oldland-central-house-187x187-m.png', house2: 'props/oldland-central-house-210x210-m.png', house3: 'props/oldland-central-house-210x210.png', museum: 'props/oldland-central-museum-274x274.png',
     shop: 'props/oldland-central-shop-210x210-m.png', stall: 'props/oldland-central-stall-156x156.png', well: 'props/oldland-central-well-140x140.png',
     pstall: 'props/player-stall2-6x112x108.png', // 玩家擺攤：所有攤位共用這一張，6 種條紋布棚橫排（第二版）
     lamps: 'props/oldland-town-lamps-160x144.png', // 村莊路燈（日夜循環，Beta）：鐵製＋木柱吊燈兩款
@@ -1126,6 +1126,7 @@ function gearTotal(cls = clsOf(save.cls)) {
     for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k]; if (I.fx) fx[I.fx] = 1; if (o.k.startsWith('f_')) fn++ }
     if (fn) { fx.fset = fn; if (fn >= FSET.n[0]) add({ fres: 20 }) } // 凜冬熔爐套裝（4 件的生命 +4% 在出征與英雄面板的生命計算，6 件的熔爐之火在 gearKill／hitEnemy）
     { const tb = tfBonus(), ta = {}; if (tb.hp) ta.hp = tb.hp; if (tb.atk) ta.atk = tb.atk; if (tb.def) ta.def = tb.def; if (tb.crit) ta.crit = tb.crit * 100; if (tb.spd) ta.spd = tb.spd * 100; add(ta) } // 變身收藏的永久能力（攻擊速度在 calcStats）
+    { const tb = cxBonus(), ta = {}; if (tb.hp) ta.hp = tb.hp; if (tb.atk) ta.atk = tb.atk; if (tb.def) ta.def = tb.def; if (tb.crit) ta.crit = tb.crit * 100; if (tb.spd) ta.spd = tb.spd * 100; add(ta) } // 典藏錄（裝備收藏）的永久能力：和魂魄收藏分開、各算一次（攻擊速度同樣在 calcStats）
     return { st, fx }
 }
 // 暫存箱 → 背包：背包有空位時自動領取（進城、整理、賣出之後都會呼叫）
@@ -3278,7 +3279,7 @@ let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在�
 let TRADE = null // 即時交易（src/trade.js）
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
 const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '2.0.1' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '2.1.0' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -3796,6 +3797,8 @@ let HUNTLP = null // 自動狩獵低耗能模式與背景續打（src/huntlp.js�
 let PVP = null // 競技場與稱號收藏（src/pvp.js）：同樣在這支的最後面才建立；沒載到＝村莊沒有競技場管理員
 let NYE = null // 跨年活動「奧蘭德・新年的第一道光」（src/nye.js，2026-12-31，一次性）：倒數、公告、中央村的煙火與夜色；活動以外的時間所有掛鉤都不動作
 let FIN = null // 封測收尾「奧蘭德・冒險的起點」（src/fin.js，2026-12-26 Beta）：冒險紀念碑與個人封測冒險紀錄；沒開放時所有掛鉤都不動作
+let CODEX = null // 典藏錄：統一收藏圖鑑（src/codex.js）；伺服器沒開放時所有掛鉤都不動作
+const CX0 = { hp: 0, atk: 0, def: 0, aspd: 0, spd: 0, crit: 0 }, cxBonus = () => (CODEX ? CODEX.bonus() : CX0), cxOn = () => !!CODEX && CODEX.on()
 let ACT = null, VWH = null // 每週活躍度（src/act.js）、村莊小瑪莉（src/vwheel.js）：伺服器沒開放時所有掛鉤都不動作
 let CBTRW = null // 封測獎勵的領取畫面（src/cbtrw.js）：沒開放、沒有資格時不顯示任何東西
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
@@ -3896,7 +3899,7 @@ function calcStats() {
     s.atk = CLS_ATK + (g.atk || 0)
     const jmx = JOB_MASTERY[G.cls], jl = G.jobLv0 || 0, ax = G.C.base ? advPerm() + (JOB_MASTERY[G.C.base] ? JOB_MASTERY[G.C.base][0] * (G.jobLvB || 0) : 0) : 0 // 職業精通：隨 JOB 等級自動成長（不佔技能點）
     s.perm = 1 + ((g.dmg || 0) + A.dmg) / 100 + metaLv('might') * 0.05 + (jmx ? jmx[0] * jl : 0) + ax // 永久（ax：二轉技能樹裡的永久傷害節點）：飾品的傷害 %、職業精通的傷害（法師奧術精通每級 +1%、弓手狩獵精通 +0.6%、武士武道精通 +0.5%）
-    s.aspd = 1 + (jmx ? jmx[1] * jl : 0) + (G.C.base && JOB_MASTERY[G.C.base] ? JOB_MASTERY[G.C.base][1] * (G.jobLvB || 0) : 0) + (G.ghost ? 0 : tfBonus().aspd) + (g.aspd || 0) / 100 // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
+    s.aspd = 1 + (jmx ? jmx[1] * jl : 0) + (G.C.base && JOB_MASTERY[G.C.base] ? JOB_MASTERY[G.C.base][1] * (G.jobLvB || 0) : 0) + (G.ghost ? 0 : tfBonus().aspd + cxBonus().aspd) + (g.aspd || 0) / 100 // 攻擊速度（弓手每級 +0.4%、武士 +0.5%）：只加快普攻與必殺技的出手頻率，和技能冷卻（s.cd）是不同的屬性
     s.battle = 1 + (B.b_might || 0) * 0.12 // 戰場：戰神祝福（v1.11.0 起沒有共通被動卡；技能自己的傷害成長在各技能裡乘）
     s.might = (s.atk / ATK_REF) * s.perm * s.battle
     let wl = 0; for (const k in G.weapons) wl += G.weapons[k] | 0
@@ -12000,9 +12003,10 @@ function tfRender(body) {
     body = body || $('#infoBody'); if (!body || !TFC) return
     const keys = Object.keys(TFC.forms), sc = tfScrolls(), pick = tfPickGet(), cb = tfBonus(), busyA = TFS.busy || ALT.ph === 'charge' || ALT.ph === 'reveal'
     if (!TFS.sel || !TFC.forms[TFS.sel]) TFS.sel = keys[0]
-    if (!['sum', 'souls', 'fuse', 'sets'].includes(TFS.tab)) TFS.tab = 'sum'
+    if (!['sum', 'souls', 'fuse', 'sets'].includes(TFS.tab) || (TFS.tab === 'sets' && cxOn())) TFS.tab = 'sum' // 典藏錄開放後，魂魄收藏改在典藏錄看（這裡只留招魂、魂魄、融合）
     if (ALT.ph !== 'idle') { body.innerHTML = tfStageHtml(); tfPvStop(); altarMount(); body.firstChild.addEventListener('click', tfClick); return } // 儀式進行中與結果：接近全畫面的祭壇演出
-    let h = '<div class="tfw"><div class="tftabs">' + [['sum', '招魂'], ['souls', '魂魄'], ['fuse', '融合'], ['sets', '收藏']].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}"${busyA ? ' disabled' : ''}>${n}</button>`).join('')
+    let h = '<div class="tfw"><div class="tftabs">' + [['sum', '招魂'], ['souls', '魂魄'], ['fuse', '融合'], ...(cxOn() ? [] : [['sets', '收藏']])].map(([k, n]) => `<button class="fbtn${TFS.tab === k ? ' on' : ''}" data-tft="${k}"${busyA ? ' disabled' : ''}>${n}</button>`).join('')
+        + (cxOn() ? '<button class="fbtn tfcx" data-tfa="codex" title="魂魄收藏移到典藏官艾莉諾的典藏錄了">📖 魂魄收藏</button>' : '')
         + `<span class="tfmy">${TFS.tw ? `<span class="tdia" title="Beta 站的招魂、融合與招魂幡只用測試錢包，不會動到存檔裡的金幣、鑽石與背包">Beta 測試錢包　◉ ${tfGold().toLocaleString()}　◆ ${tfDia().toLocaleString()}</span>` : `◉ ${(save.gold | 0).toLocaleString()}<span class="bdia"><i></i>${(save.dia | 0).toLocaleString()}</span>`}　招魂幡 ×${sc}${TFS.pv ? `　<span class="sscs" title="招魂卷軸：每張折抵一次招魂，招魂時自動優先使用"><i class="ssci n"></i>普通卷軸 ×${sscN('n').toLocaleString()}　<i class="ssci h"></i>高級卷軸 ×${sscN('h').toLocaleString()}</span>` : ''}　已收服 ${keys.filter((k) => TFS.un.has(k)).length} / ${keys.length}</span></div>`
     if (TFS.tab === 'sum') {
         const S = TFC.sum
@@ -12073,6 +12077,7 @@ async function tfClick(e) {
     if (a === 'skip') { ALT.skip = true; el.disabled = true } // 略過只跳過演出；結果是伺服器已經決定（或正在決定）的那一個
     else if (a === 'again') { ALT.ph = 'idle'; ALT.back = false; if (ALT.kind === 'f') TFS.tab = 'fuse'; tone(760, 0.05, 'triangle', 0.04); tfRender() }
     else if (a === 'odds') { TFS.odds = !TFS.odds; tfRender() }
+    else if (a === 'codex') { if (TFS.busy || ALT.ph === 'charge' || ALT.ph === 'reveal') return; $('#btnInfoClose').click(); if (CODEX) CODEX.open('soul') } // 魂魄收藏：改在典藏錄看（同一份資料）
     else if (a === 'cfno') { TFS.cf = null; tfRender() }
     else if (a === 'cfok') { const c = TFS.cf; if (c) soulSummon(c.kind, c.n, true) }
     else if (a === 'pick') { tfPickSet(tfPickGet() === TFS.sel ? '' : TFS.sel); tone(880, 0.08, 'triangle', 0.05); tfRender() }
@@ -12679,7 +12684,7 @@ const TPROP = {
     // 招魂祭壇（v1.8.0，取代原本的教堂）：圓形石造台座，腳底點取台座中心，阻擋範圍和台座外牆一致
     shrine: { w: 216, ax: 108, ay: 127, r: 84, fade: 1 },
     windmill: { w: 274, ax: 137, ay: 205, r: 56, fade: 1 }, shop: { w: 210, ax: 105, ay: 138, r: 72, fade: 1 }, house1: { w: 187, ax: 93.5, ay: 127, r: 62, fade: 1 },
-    house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
+    house2: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, house3: { w: 210, ax: 105, ay: 142, r: 70, fade: 1 }, museum: { w: 274, ax: 142, ay: 205, r: 80, fade: 1 }, stall: { w: 156, ax: 78, ay: 97, r: 46, fade: 1 },
     well: { w: 140, ax: 70, ay: 98, r: 30 }, board: { w: 154, ax: 77, ay: 105, r: 20 }, mirror: { w: 144 * MIRROR_S, h: 176 * MIRROR_S, ax: 72 * MIRROR_S, ay: 152 * MIRROR_S, r: 16 }, arch: { w: 235, ax: 117.5, ay: 150, r: 0 },
     oak1: { w: 168, ax: 84, ay: 144, r: 16, fade: 1 }, oak2: { w: 186, ax: 93, ay: 159, r: 16, fade: 1 }, pine: { w: 224, ax: 112, ay: 214, r: 16, fade: 1 },
     pinegrove: { w: 224, ax: 112, ay: 204, r: 34, fade: 1 }, grove1: { w: 224, ax: 112, ay: 198, r: 34, fade: 1 }, grove2: { w: 281, ax: 140.5, ay: 249, r: 44, fade: 1 },
@@ -12691,7 +12696,7 @@ const TPROP = {
 const TOWN_OBJ = [
     ['fountain', 950, 592], ['hall', 262, 190], ['shop', 1690, 215], ['board', 1060, 415], ['mirror', MIRROR_X, MIRROR_Y], ['arch', 425, 1215],
     ['shrine', 170, 890], ['windmill', 1590, 540], ['stall', 560, 480], ['well', 1300, 900],
-    ['house3', 700, 175], ['house1', 1240, 175],
+    ['museum', 700, 175], ['house1', 1240, 175], // 典藏館（T-CODEX，原本是一棟沒有功能的民房）
     ['pine', 480, 110], ['grove1', 930, 120], ['pinegrove', 1460, 130], ['pinegrove', 70, 420], ['oak1', 60, 700], ['grove1', 80, 1200], ['pine', 240, 1310],
     ['pinegrove', 620, 1330], ['oak2', 910, 1300], ['grove2', 1230, 1330], ['pine', 1560, 1330], ['grove1', 1740, 1250], ['blossom', 1750, 1040],
     ['pine', 1770, 700], ['oak1', 1770, 420], ['blossom', 1260, 520], ['blossom', 470, 400], ['oak2', 1060, 1240], ['blossom', 640, 960]
@@ -12710,6 +12715,7 @@ const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
 // 六位新版 NPC（巴洛克、葛倫、葛蕾塔、雷恩、莉娜、班洛）和酷酷虎同一套：80px 畫布、約 72px 高的 8 方向待機動畫（tools/npc_sheet.py）；
 // 統一用 NPC_AS 倍率顯示，頭身比例、渲染高度與腳底定位一致（酷酷虎的 0.904 是基準）
 const NPC_AS = 0.904
+const CODEX_NPC = [60, 80, 30, 76, 4] // 典藏官圖格：fw, fh, ax, ay, nf（tools/npc_sheet.py 印出來的）
 const NPCS = [
     { id: 'hunt', img: 'npcHunt', fw: 68, fh: 76, ax: 34, ay: 72, nf: 8, s: NPC_AS, name: '巴洛克', title: '副本討伐官', x: 1108, y: 706, hi: '有新的討伐委託。敢接嗎，勇者？', get act() { return nbpReady() ? '🎁 巴洛克：新手禮包' : '⚔ 巴洛克：副本出征' }, fn: () => (nbpReady() ? openNbp() : openExpedition()) }, // 新手禮包有一階可以領：先開禮包（禮包視窗裡也能直接出征）
     { id: 'smith', img: 'npcSmith', fw: 78, fh: 77, ax: 39, ay: 72, nf: 8, s: NPC_AS, name: '葛倫', title: '強化鐵匠', x: 1632, y: 308,
@@ -12725,6 +12731,8 @@ const NPCS = [
     // v1.8.0：搬到村莊西側的招魂祭壇（原教堂的位置），站在台階右前方
     { id: 'tf', spr: 'cnecro', name: '莫迪恩', title: '招魂師', x: 238, y: 962, s: 0.72, on: () => TFS.on, hi: '聽見了嗎？祭壇那頭，有魂魄在回應你的呼喚……', act: '☯ 莫迪恩：招魂祭壇', fn: () => openTf() },
     { id: 'item', img: 'npcItem', fw: 52, fh: 73, ax: 26, ay: 69, nf: 8, s: NPC_AS, name: '莉娜', title: '道具商人', x: 632, y: 516, hi: '歡迎光臨～藥水、招魂幡都有貨喔！', act: '✉ 莉娜：道具商店', fn: () => openStore() },
+    // 典藏官：典藏錄（統一收藏圖鑑，src/codex.js）。站在中央廣場西側的石板路上（整個廣場本來就不能擺攤，不必改擺攤禁區）；功能開放的玩家才看得到
+    { id: 'codex', img: 'npcCodex', name: '艾莉諾', title: '典藏官', x: 640, y: 262, fw: CODEX_NPC[0], fh: CODEX_NPC[1], ax: CODEX_NPC[2], ay: CODEX_NPC[3], nf: CODEX_NPC[4], s: NPC_AS, on: () => cxOn() && !!IMG.npcCodex, lines: () => CODEX_SAY, get act() { return CODEX && CODEX.ready() ? '📖 艾莉諾：有藏品可以登錄' : '📖 艾莉諾：典藏錄' }, fn: () => CODEX.open() },
     // v1.0.3：有待機動畫的 NPC（圖由 tools/npc_sheet.py 排版：列 = 8 方向、欄 = nf 幀；fw／fh 圖格、ax／ay 腳底、s 顯示倍率）。
     // on：這個 NPC 現在看不看得到（測試中的只有測試玩家看得到）；lines：靠近時隨機說一句（say 是這次挑到的）
     { id: 'gshop', img: 'npcShop', name: '班洛', title: '裝備商人', x: 1236, y: 318, fw: 58, fh: 76, ax: 29, ay: 72, nf: 8, s: NPC_AS, on: () => v103On(), lines: () => GSHOP_SAY.hi, act: '⚖ 班洛：裝備商店', fn: () => openGShop() },
@@ -12736,6 +12744,7 @@ const NPCS = [
     // 競技場管理員（src/pvp.js）：廣場東南側。非同步 PVP 的挑戰、排行榜、戰報與回放、稱號收藏、每週獎勵都在他這裡；功能開放的玩家才看得到
     { id: 'arena', img: 'npcArena', name: '加爾德', title: '競技場管理員', x: 1512, y: 934, fw: 66, fh: 77, ax: 33, ay: 72, nf: 4, s: NPC_AS, on: () => !!PVP && PVP.show() && !!IMG.npcArena, lines: () => ARENA_SAY, act: '⚔ 加爾德：競技場', fn: () => PVP.open() }
 ].map((n) => Object.assign(n, { k: 5, r: 72, dir: 0, say: '' }))
+const CODEX_SAY = ['每一件裝備都是奧蘭德的一頁歷史。用不上的，就交給典藏館吧。', '白色的木劍也有它的位置——典藏錄不分貴賤。', '收齊一組藏品，典藏館會把它的力量永遠留在你身上。', '缺哪一件？翻開典藏錄，我告訴你去哪裡找。']
 const ARENA_SAY = ['想知道自己有多強？上來打一場就知道了。', '排行榜不會說謊——只有贏的人能往上爬。', '每個禮拜結算一次，站得夠高的人有稱號可以拿。', '我年輕的時候，這座競技場的沙子都是我染紅的。']
 const npcOn = (n) => !n.on || n.on()
 const npcTop = (n) => (n.spr ? n.s * 98 : n.fw ? n.s * n.ay - 3 : NPC_S * 60) // 頭頂離腳底多高（名字牌的位置）
@@ -12789,7 +12798,7 @@ const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, 
 const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
 const RAID_SAY = ['一個人砍不倒的王，就找夥伴一起砍。', '哥布林王的首級，懸賞還掛著呢。', '湊齊人手再來找我，討伐團不收獨行俠。', '別只顧著揮劍——聽隊友的，看地上的記號。']
 const CV = { on: false, n: '', d: null, err: '', cache: new Map(), g: '', tapT: -1e9, tipHome: null } // 查看其他勇者（角色資訊）：見下面「查看其他勇者」
-const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (TRADE && TRADE.isOpen()) || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (CBTRW && CBTRW.isOpen()) || (FIN && FIN.isOpen()) || (PVP && PVP.busy()) || (ACT && ACT.isOpen()) || (VWH && VWH.isOpen())
+const townBusy = () => Q.dlg || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (TRADE && TRADE.isOpen()) || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (CBTRW && CBTRW.isOpen()) || (FIN && FIN.isOpen()) || (PVP && PVP.busy()) || (ACT && ACT.isOpen()) || (VWH && VWH.isOpen()) || (CODEX && CODEX.isOpen())
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線（2026-12-28 改版，規則在 src/net.js 的 lobby）：名片 p/<id> ＝ C／N<版本>＋下面的陣列（內容改變、剛上線時才送），平常只送約 20 位元組的心跳；移動另外走 m（只有村莊前景的人訂閱）。
@@ -16416,6 +16425,7 @@ function enterTown(fromBattle) {
     if (FIN) FIN.town() // 封測收尾：進城讀一次開放狀態（之後每 60 秒；戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
     if (VWH) VWH.town() // 村莊小瑪莉：進城確認有沒有開放（5 分鐘內不重複問）
+    if (CODEX) CODEX.town() // 典藏錄：進城讀一次收藏進度（5 分鐘內不重複問；戰鬥中不問）
     if (ACT) ACT.town() // 每週活躍度：進城同步一次並完成今天的簽到（60 秒內不重複問；戰鬥中不問）
     if (CBTRW) CBTRW.town() // 封測獎勵：進城問一次（這次載入問到結果就不再問；戰鬥中不問）
     CH.wait = fromBattle ? performance.now() + 700 : 0 // 大廳角色 HUD：出征回來先讓畫面進城，再播經驗與金幣增加的動畫
@@ -16644,7 +16654,7 @@ const SCN = {
     on: true, hz: 15, grad: {}, night: 0,
     sway: new Set(['oak1', 'oak2', 'pine', 'pinegrove', 'grove1', 'grove2', 'blossom']), // 會隨風輕擺的樹（岩石、建築不動）
     // 煙囪（原圖座標：煙囪口中心 x、頂端 y）
-    smoke: { house1: [[72, 15]], house2: [[81, 16]], house3: [[128, 16]], shop: [[142, 29]], hall: [[112, 53], [195, 61]] },
+    smoke: { house1: [[72, 15]], house2: [[81, 16]], house3: [[128, 16]], museum: [[198, 60]], shop: [[142, 29]], hall: [[112, 53], [195, 61]] },
     // 風車：新的原圖（拿掉扇葉的風車本體＋左上角一片扇葉的樣板，見 tools/windmill_body.py）
     mill: { hx: 129, hy: 104, sail: [2, 2, 26, 64], body: [56, 40, 222, 250], gap: 26 },
     // 城鎮的蝴蝶：在花叢、花樹附近繞
@@ -16760,6 +16770,7 @@ const DN = {
         house1: [[130, 80, 3, 5], [45, 116, 2, 5], [71, 122, 3, 5], [105, 130, 3, 4], [153, 115, 2, 5]],
         house3: [[64, 87, 3, 5], [37, 131, 2, 4], [89, 143, 3, 4], [130, 137, 2, 6], [158, 130, 2, 5]],
         shop: [[75, 79, 2, 3], [147, 92, 2, 3], [143, 132, 7, 6], [97, 140, 2, 4]],
+        museum: [[69, 157, 3, 6], [107, 122, 6, 4], [169, 178, 3, 7], [202, 173, 3, 7], [223, 165, 2, 6]], // 典藏館：四扇拱窗與山牆上的書本徽記
         hall: [[76, 109, 3, 3], [174, 118, 3, 3], [70, 147, 3, 3], [90, 147, 3, 3], [140, 148, 3, 3], [170, 158, 3, 3], [72, 177, 3, 4], [163, 182, 4, 4], [200, 148, 2, 4], [202, 180, 2, 4]]
     },
     hallLamp: [[81, 180], [146, 186]] // 公會大廳門口的兩盞壁燈
@@ -17116,6 +17127,7 @@ function renderTown() {
         ctx.fillStyle = '#f3d48a'; ctx.fillText(n.title, x, y - 21.5)
         if (n.id === 'guild' && T.near !== n && advPendBase()) advMark(x, y - 54, p.at)
         if (n.id === 'hunt' && T.near !== n && !Q.busy() && nbpReady()) advMark(x, y - 54, p.at, '🎁')
+        if (n.id === 'codex' && T.near !== n && CODEX && CODEX.ready()) advMark(x, y - 54, p.at, '📖') // 背包裡有可以登錄的裝備
         if (T.near === n && !townBusy()) bubble(n.lines ? n.say : n.hi, x, y - 40)
     }
     for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 69) - 46 : sy(o.y - 70) - 18); ctx.globalAlpha = 1 }
@@ -23783,6 +23795,14 @@ if (window.OL_NYE) try {
         rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), get state() { return state } }
     if (window.OL_ACT) try { ACT = window.OL_ACT(E); window.__game.ACT = ACT } catch (e) { console.warn('act', e); ACT = null }
     if (window.OL_VWHEEL) try { VWH = window.OL_VWHEEL(E); window.__game.VWH = VWH } catch (e) { console.warn('vwheel', e); VWH = null }
+    // 典藏錄（src/codex.js）：同一組接點，再加上登錄用的 townRpc、裝備的取得方式、魂魄收藏（直接讀招魂系統現有的資料，不另外存）
+    if (window.OL_CODEXUI) try {
+        CODEX = window.OL_CODEXUI({ ...E, get save() { return save }, get state() { return state }, townRpc, changed: () => { try { renderGear(); if (expOpen()) renderExp() } catch (_) { } },
+            buy: (k) => (v103On() && SHOP_BUY[k]) || 0,
+            src: (k) => { const out = [], I = ITEMS[k]; if (!I) return out; for (const D of DUNGEONS) { const L = LCFG.dg[D.id]; if (!L || !L.all.includes(k)) continue; diffsOf(D).forEach((F, i) => { let o = []; try { o = LOOT.gearOdds(D.id, i, k, I.cls || clsOf(save.cls)) } catch (_) { } if (o.length) out.push([D.name, F.name, [...new Set(o.map(([s]) => (s.startsWith('elite') ? '精英' : s === 'king' ? '王' : '終局王')))].join('・')]) }) } return out },
+            tf: () => (TFC && TFS.on ? { forms: TFC.forms, sets: TFC.sets, un: TFS.un, bonus: tfBonus, name: (f) => (FORMS[f] || {}).name || f, ico: (f) => soulIco(f) } : null) })
+        if (CODEX) window.__game.CODEX = CODEX
+    } catch (e) { console.warn('codex', e); CODEX = null }
 }
 // 競技場的技能特效橋接：競技場不重畫一套特效，而是把副本用的特效物件（G.fx／G.shots）、特效圖頁、繪製分層與音效原封不動拿來用。
 //   做法：競技場有自己的「舞台」（和 G 同形狀的小物件）；產生或繪製特效時暫時把 G 換成舞台、做完立刻換回來（PVPFX.use）。
