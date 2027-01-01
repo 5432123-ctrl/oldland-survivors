@@ -1035,6 +1035,12 @@ const GFX = {
 }
 // 第四章「凜冬熔爐」套裝：同時穿戴的 f_ 裝備件數（gearTotal 的 fx.fset）
 const FSET = { name: '凜冬熔爐', n: [2, 4, 6], txt: ['寒氣抗性 +20%', '最大生命 +4%', '擊敗精英或王之後 8 秒內傷害 +8%（熔爐之火）'] }
+// 血月古龍套裝（2027-01）：同時穿戴的 dr_ 裝備件數（gearTotal 的 fx.dset）。2 件的生命在出征與英雄面板的生命計算，4 件的傷害在 gearTotal，6 件在 hitEnemy
+const DSET = { name: '血月古龍', n: [2, 4, 6], txt: ['最大生命 +4%（龍血）', '傷害 +5%（龍威）', '對首領的傷害 +8%（屠龍者）'] }
+function dsetHtml(cls) {
+    const n = gearTotal(cls).fx.dset || 0
+    return `<div class="tfx"><b>◈ ${DSET.name}套裝（穿戴 ${n} 件）</b>` + DSET.n.map((k, i) => `<div style="opacity:${n >= k ? 1 : 0.5}">${n >= k ? '✔' : '・'} ${k} 件：${DSET.txt[i]}</div>`).join('') + '<small>（古龍專屬裝備不能強化、不能祝福強化）</small></div>'
+}
 function fsetHtml(cls) {
     const n = gearTotal(cls).fx.fset || 0
     return `<div class="tfx"><b>◈ ${FSET.name}套裝（穿戴 ${n} 件）</b>` + FSET.n.map((k, i) => `<div style="opacity:${n >= k ? 1 : 0.5}">${n >= k ? '✔' : '・'} ${k} 件：${FSET.txt[i]}</div>`).join('') + '</div>'
@@ -1122,8 +1128,9 @@ function itemSt(o) { const { b, x } = itemParts(o), r = { ...b }; for (const k i
 // 目前穿戴的裝備提供的總能力（職業不符的裝備不計）。回傳 { st, fx }
 function gearTotal(cls = clsOf(save.cls)) {
     const st = {}, fx = {}, add = (o) => { for (const k in o) st[k] = fmtSt((st[k] || 0) + o[k]) }
-    let fn = 0
-    for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k]; if (I.fx) fx[I.fx] = 1; if (o.k.startsWith('f_')) fn++ }
+    let fn = 0, dn = 0
+    for (const [s] of GEAR_SLOTS) { const o = save.eq[s]; if (!o || !canWear(ITEMS[o.k], cls)) continue; add(itemSt(o)); const I = ITEMS[o.k]; if (I.fx) fx[I.fx] = 1; if (o.k.startsWith('f_')) fn++; else if (o.k.startsWith('dr_')) dn++ }
+    if (dn) { fx.dset = dn; if (dn >= DSET.n[1]) add({ dmg: 5 }) } // 血月古龍套裝
     if (fn) { fx.fset = fn; if (fn >= FSET.n[0]) add({ fres: 20 }) } // 凜冬熔爐套裝（4 件的生命 +4% 在出征與英雄面板的生命計算，6 件的熔爐之火在 gearKill／hitEnemy）
     { const tb = tfBonus(), ta = {}; if (tb.hp) ta.hp = tb.hp; if (tb.atk) ta.atk = tb.atk; if (tb.def) ta.def = tb.def; if (tb.crit) ta.crit = tb.crit * 100; if (tb.spd) ta.spd = tb.spd * 100; add(ta) } // 變身收藏的永久能力（攻擊速度在 calcStats）
     { const tb = cxBonus(), ta = {}; if (tb.hp) ta.hp = tb.hp; if (tb.atk) ta.atk = tb.atk; if (tb.def) ta.def = tb.def; if (tb.crit) ta.crit = tb.crit * 100; if (tb.spd) ta.spd = tb.spd * 100; add(ta) } // 典藏錄（裝備收藏）的永久能力：和魂魄收藏分開、各算一次（攻擊速度同樣在 calcStats）
@@ -3272,6 +3279,7 @@ const TESTER_HASH = '0638e129baac792742d7f5f0fa3c7c4c6fbac2bf94b6a1157229249a475
 const isTestDg = (D) => !!(D && D.test)
 // 測試資格：這台瀏覽器開通過測試碼，或登入的帳號是測試玩家／GM
 let WBCH = null // 血月古龍狩獵寶箱（src/wbchest.js）
+let WBX = null // 古龍武器箱／防具箱（src/wbx.js）
 let WBOSS = null // 世界 BOSS「血月降臨」（src/wb.js）：和 RAID 一樣在檔案最後才建立
 const MPB = () => (G && G.wb && WBOSS ? WBOSS : RAID) // 這一場多人戰鬥由誰處理：世界 BOSS 或團本（兩者的掛點相同）
 function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
@@ -3813,7 +3821,7 @@ function newGame(dgi = 0, dfi = 0) {
     const cls = myRunCls(), C = CLASSES[cls], gt = gearTotal(cls), gear = gt.st
     const jb = jobOn() ? jobBuild(cls) : null, jn = jb ? jb.n : {} // 技能樹：這場戰鬥的節點等級與帶來的技能
     const aw = awOn() ? awCalc(cls) : null // v1.10.0 高階強化覺醒（出征當下穿戴的裝備）
-    const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)) * advHpX(cls, jn, jb) * (1 + (aw ? aw.hpP : 0) / 100) * (gt.fx.fset >= FSET.n[1] ? 1.04 : 1))
+    const hp = Math.round((C.hp + metaLv('hp') * 10 + (gear.hp || 0)) * (1 + 0.04 * (jn.kp_vit || 0)) * advHpX(cls, jn, jb) * (1 + (aw ? aw.hpP : 0) / 100) * (gt.fx.fset >= FSET.n[1] ? 1.04 : 1) * (gt.fx.dset >= DSET.n[0] ? 1.04 : 1))
     if (!dgCan(dgi)) dgi = 0
     dfi = dfOf(DUNGEONS[dgi], dfi); while (dfi > 0 && !dfUnlocked(dgi, dfi)) dfi--
     G = {
@@ -4166,6 +4174,7 @@ function hitEnemy(e, dmg, kx = 0, ky = 0, kb = 120, col = '') {
     if (jn.frost_b && (e.freeze > 0 || e.slow > 0)) dmg *= 1 + 0.04 * jn.frost_b // 冰裂（弓手）
     if (G.zenT > 0) dmg *= 1.3 // 明鏡止水（武士・見切滿級）
     if (G.fsT > G.t) dmg *= 1.08 // 熔爐之火（凜冬熔爐套裝 6 件）
+    if (G.gfx.dset >= DSET.n[2] && e.d && e.d.boss) dmg *= 1.08 // 屠龍者（血月古龍套裝 6 件）
     if (G.bc === 'swordsman' && (e.vuln > 0 || e.stun > 0)) dmg *= 1.25 // 破綻（武士）：虛弱／暈眩中的敵人
     if (e.corr > 0) dmg *= 1.15 // 腐蝕（劇毒瘴氣奧義／腐朽之觸）
     const st = G.st // 裝備與 BUFF 的條件傷害
@@ -13910,7 +13919,7 @@ function bcFetch() {
 }
 // 裝備公告的來源：單人副本一定帶副本與難度；不認得的來源不猜，只寫「獲得了」（不會顯示成錯的副本）
 const BC_SRC = { mob: '擊敗精英怪，獲得了 ', king: '擊敗首領，獲得了 ', lord: '擊敗終局王，獲得了 ', wheel: '從討伐寶箱獲得了 ' } // wheel：2026-12-28 前的討伐寶箱小瑪莉（只剩舊的廣播紀錄）
-const BC_SRC2 = { wb: ' 在世界 BOSS〈血月降臨〉獲得了 ', wbc: ' 開啟「血月古龍狩獵寶箱」獲得了 ', xbox: ' 開啟聖誕活動「隨機紅色裝備箱」獲得了 ', vwheel: ' 從村莊的小瑪莉轉到了 ' }
+const BC_SRC2 = { wb: ' 在世界 BOSS〈血月降臨〉獲得了 ', wbc: ' 開啟「血月古龍狩獵寶箱」獲得了 ', wbx: ' 開啟古龍寶箱獲得了 ', xbox: ' 開啟聖誕活動「隨機紅色裝備箱」獲得了 ', vwheel: ' 從村莊的小瑪莉轉到了 ' }
 // 一則廣播 → [圖示, 類別, 片段…]（片段：字串，或 [道具名, 顏色]）
 function bcParts(x) {
     const d = x.d || {}
@@ -14494,7 +14503,7 @@ function townHud() {
 // OLDLAND 的永久角色等級就是目前職業的 JOB 等級（頭像上的 Lv）；二轉職業另外列出一轉的等級（提示裡）。
 // 更新：跟著 townHud 每 0.5 秒核對一次，數值有變才動 DOM；只在城鎮裡跑，戰鬥中零成本。
 // 經驗／金幣增加時用補間動畫（自己的 rAF，動完就停）；出征回來進城後延遲一下再播，讓玩家看到經驗條漲上去、升級的那一刻。
-const heroHpMax = (cls) => { const g = gearTotal(cls); return Math.round((CLASSES[cls].hp + metaLv('hp') * 10 + (g.st.hp || 0)) * (g.fx.fset >= FSET.n[1] ? 1.04 : 1)) }
+const heroHpMax = (cls) => { const g = gearTotal(cls); return Math.round((CLASSES[cls].hp + metaLv('hp') * 10 + (g.st.hp || 0)) * (g.fx.fset >= FSET.n[1] ? 1.04 : 1) * (g.fx.dset >= DSET.n[0] ? 1.04 : 1)) }
 const CH = { el: null, cls: '', spr: '', face: false, nm: '', lv: 0, xp: 0, p: 0, g: -1, d: -1, hp: -1, mx: false, an: null, raf: 0, wait: 0, gs: 0, ds: 0, sig: '' }
 function chInit() {
     const el = CH.el = $('#chud'); if (!el) return
@@ -15771,7 +15780,7 @@ function showTip(key, el, pin, ctx) {
     else {
         const I = ITEMS[o.k], worn = key[0] === 'e'
         h = itemTipHtml(o, cls, false, worn)
-        const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' || I.use === 'tfscroll' || I.use === 'ssc' ? '' : I.use === 'tfcard' ? (TFS.un.has(I.tc) ? '' : '使用・解鎖變身') : I.use === 'wbchest' ? '開啟' : '使用'
+        const act = ctx === 'depot' ? (key[0] === 'w' ? '取出到背包' : '存入倉庫') : worn ? '卸下' : I.slot ? (canWear(I, cls) ? '裝備' : '') : I.use === 'mat' || I.use === 'potion' || I.use === 'tfscroll' || I.use === 'ssc' ? '' : I.use === 'tfcard' ? (TFS.un.has(I.tc) ? '' : '使用・解鎖變身') : I.use === 'wbchest' || I.use === 'wbx' ? '開啟' : '使用'
         // v1.4.6：背包不再直接賣出；裝備只能到裝備商人班洛那裡賣（這裡只顯示收購價供參考）
         const sp = !ctx && !worn && gearOn() ? sellIt(o) : 0, spH = sp ? `<div class="th">班洛收購價 ◉ ${sp.toLocaleString()}</div>` : gnTest(o.k) ? '<div class="th">🧪 Beta 測試裝備：測試期間不能賣給商人、不能擺攤，碎裂不產生破碎精華</div>' : ''
         if (ctx === 'depot') h += pin ? `<div class="tbtn"><button class="btn" data-wh="${key}">${act}</button>${lockBtn(o, `data-lock="${key}"`)}</div>` : `<div class="th">點兩下${act}</div>`
@@ -15791,6 +15800,7 @@ function itemTipHtml(o, cls, real, worn) {
     if (I.st || I.ex) { const { b, x } = itemParts(o, real); h += stLines(b).map((l) => `<div class="ts">${l}</div>`).join('') + stLines(x).map((l) => `<div class="ts fix">${l}${enhOK(I) ? '<small>（附加・不受強化影響）</small>' : ''}</div>`).join('') }
     if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
     if (I.slot && o.k.startsWith('f_')) h += fsetHtml(cls) // 凜冬熔爐套裝：目前穿戴件數與 2／4／6 件效果
+    if (I.slot && o.k.startsWith('dr_')) h += dsetHtml(cls) // 血月古龍套裝
     h += `<div class="td">${I.desc}</div>`
     if (o.lk && !real) h += '<div class="tnb lk"><i class="lki"></i> 已上鎖<small>不能強化、賣給班洛、擺攤或交易；穿脫與存取倉庫不受影響</small></div>'
     if (o.nb) h += '<div class="tnb">⊘ ' + (o.nb === 2 ? '聖誕活動' : '新手禮包') + '・無法交易<small>不能擺攤或交易給別人、班洛收購 ◉1、強化碎裂不留破碎精華</small></div>'
@@ -15857,6 +15867,7 @@ function gearAct(key) {
     else if (I.use === 'tfscroll') return gearToast('招魂幡會在出征時自動使用：在討伐委託選好魂魄再出征，就會消耗 1 張。')
     else if (I.use === 'ssc') return gearToast('招魂卷軸在招魂師莫迪恩的祭壇使用：舉行招魂時會自動優先折抵。')
     else if (I.use === 'mcard') { hideTip(); if (!HUNT) return gearToast('冒險者月卡目前還不能使用。', true); HUNT.useCard(o.k); return } // 冒險者月卡：伺服器扣道具並開始／延長 30 天
+    else if (I.use === 'wbx') { hideTip(); if (!WBX) return gearToast('古龍寶箱目前還不能開啟。', true); WBX.open(o.k); return } // 古龍武器箱／防具箱：伺服器開箱（src/wbx.js）
     else if (I.use === 'wbchest') { hideTip(); if (!WBCH) return gearToast('血月古龍狩獵寶箱目前還不能開啟。', true); WBCH.open(); return } // 血月古龍狩獵寶箱：伺服器開箱（src/wbchest.js）
     else if (I.use === 'rename') { hideTip(); openRename(); return }
     else if (I.use === 'dye') { hideTip(); openDye(); return }
@@ -23680,6 +23691,14 @@ if (window.OL_WBCHEST) try {
         info: async () => { if (!OLA || !WBOSS) return; try { const r = await OLA.rpc('wb_info', {}); if (r && r.ok) { WBOSS.W.info = r; WBCH.sync() } } catch (_) { } },
         bcSend, rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), get state() { return state } })
 } catch (e) { console.warn('wbchest', e); WBCH = null }
+// 古龍武器箱／防具箱（src/wbx.js）：內容與機率取自 wb_info.ex
+if (window.OL_WBX) try {
+    WBX = window.OL_WBX({ ITEMS, RARITY, CLASSES, esc: fgEsc, aurl, tone, hideTip, bagCount, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderBag: () => renderGear(), toast: gearToast, ACCT,
+        ico: (I) => `<span class="slot q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i></span>`, shake: (n) => { if (G) G.shake = Math.max(G.shake || 0, n) }, myCls: () => clsOf(save.cls), canWear: (k) => canWear(ITEMS[k], clsOf(save.cls)),
+        stLines: (k) => { const { b, x } = itemParts({ k }); return stLines(b).concat(stLines(x)) }, useSave: (d) => useSave(saveKey, d), ex: () => (WBOSS && WBOSS.W.info && WBOSS.W.info.ex) || null,
+        info: async () => { if (!OLA || !WBOSS) return; try { const r = await OLA.rpc('wb_info', {}); if (r && r.ok) { WBOSS.W.info = r; if (WBCH) WBCH.sync() } } catch (_) { } },
+        bcSend, rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned && forgeAcct(), get state() { return state } })
+} catch (e) { console.warn('wbx', e); WBX = null }
 // 戰友（src/friend.js）
 if (window.OLFriend) FR = window.OLFriend({
     $, show, esc: fgEsc, clean: (t) => cleanText(t, 20), chatLine, tone, initAudio, hideTip, joyStop, noFn, CLASSES, CLSK,

@@ -103,7 +103,7 @@
 #wbRes h2{margin:0 0 4px;font-size:28px;letter-spacing:6px}#wbRes h2.win{color:#ffd76a;text-shadow:0 0 16px #ff8a2a}#wbRes h2.fail{color:#b9a9a0}
 #wbRes .tier{font:bold 22px inherit;margin:8px 0 2px;color:#fff}#wbRes .tt{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;font-size:13.5px}#wbRes .tt div{padding:6px;border-radius:6px;background:#3a1216}#wbRes .tt b{display:block;color:#ffb89a;font-size:12px}
 #wbRes .loot{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}#wbRes .loot span{padding:5px 10px;border-radius:6px;background:#1c0c0e;border:1px solid #5a2a2a;font-size:13.5px}
-#wbRes .chest{margin:8px 0;padding:8px;border-radius:8px;border:1px solid #c8343a;background:radial-gradient(#5a0a12,#22050a);color:#ffe0c8;font:bold 17px inherit;box-shadow:0 0 16px #ff2a3a55}#wbRes .chest small{display:block;font:12px inherit;opacity:.8;margin-top:2px}
+#wbRes .chest{margin:8px 0;padding:8px;border-radius:8px;border:1px solid #c8343a;background:radial-gradient(#5a0a12,#22050a);color:#ffe0c8;font:bold 17px inherit;box-shadow:0 0 16px #ff2a3a55}#wbRes .chest.ex{border-color:#ffd27a;background:radial-gradient(#6a3a0a,#2a1204);box-shadow:0 0 22px #ffb43a88;animation:wbExIn .6s ease-out both}@keyframes wbExIn{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:none;opacity:1}}#wbRes .chest small{display:block;font:12px inherit;opacity:.8;margin-top:2px}
 #wbRes .heart{margin:8px 0;padding:8px;border-radius:8px;background:radial-gradient(#6a0a12,#2a0508);color:#ffd0c0;font-weight:bold}#wbRes .note{font-size:12.5px;color:#b9988a;margin-top:6px}
 #wbRes button{margin-top:12px;min-height:48px;min-width:200px;border-radius:8px;border:1px solid #ff8a70;background:linear-gradient(#b0262a,#6a1014);color:#fff;font:bold 16px inherit;cursor:pointer}
 #wbCamp{position:absolute;pointer-events:auto;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;min-height:50px;padding:8px 22px;border-radius:9px;border:1px solid #c9b48a;background:#2a2016ee;color:#ffe9c0;font:bold 16px inherit;cursor:pointer}
@@ -568,7 +568,7 @@
             if (!show) { tip('❄ 藥水霜化：這一場討伐無法使用回復藥水（不會消耗）', 5); return }
             B.frostFx = B.t; G.shake = Math.max(G.shake, 26); B.flash = 1
             E.sfx('xb-freeze', 1, 0); E.sfx('wb-roar', 0.7, 0.3); E.tone(2093, 0.12, 'triangle', 0.07); E.tone(1568, 0.16, 'triangle', 0.07, 0, 0.08); E.tone(2637, 0.3, 'triangle', 0.06, -900, 0.16); E.tone(60, 1.1, 'sawtooth', 0.14, -14)
-            later(0.5, () => { E.addNum(p.x, p.y - 84, '藥水結冰了！', '#9fe6ff', true); E.banner('❄ 藥水霜化——這一場討伐無法使用回復藥水') })
+            later(0.5, () => { E.addNum(p.x, p.y - 84, '藥水結冰了！', '#9fe6ff', true); E.banner('❄ 藥水霜化！') })
         }
         function applyEv(v) {
             const G = E.G, p = G.p, k = v[2], age = B.t - v[1]
@@ -652,7 +652,7 @@
             else if (k === 'rsr') { // [編號, 成功, 虛弱秒｜失敗的傷害％]
                 B.rs = null; if (age > 5) return
                 if (v[4]) { B.weakEnd = B.t + v[5] - age; E.banner('護鱗碎裂！集中攻擊龍首'); tip('', 0.1); G.shake = Math.max(G.shake, 22); B.flash = Math.max(B.flash, 0.8); B.pose.white = 1; E.sfx('wb-boom', 1, 0); E.tone(523, 0.4, 'triangle', 0.09); E.tone(784, 0.5, 'triangle', 0.09, 0, 0.1); E.tone(1047, 0.8, 'triangle', 0.09, 0, 0.2); vfx('boom', BX, BY - 120, { sx: 3, lt: 420, la: 0.7 }); B.rings.push({ x: BX, y: BY, ri: 0, ro: 900, t: 0, cin: 1 }); erCut('共鳴') }
-                else { E.banner('共鳴失敗——血月衝擊'); tip('護鱗還在。下一次月石共鳴很快就來，這次一起站滿', 4); G.shake = Math.max(G.shake, 20); B.flash = 1; E.sfx('wb-boom', 1, 0); E.tone(40, 1.2, 'sawtooth', 0.2, -10); later(0.25, () => { if (struck(v[5], 'dot', 0, 0, null, true)) erAdd('r' + v[3]) }) }
+                else { E.banner('共鳴失敗・血月衝擊'); tip('', 0.1); later(2.2, () => tip('護鱗還在。下一次月石共鳴很快就來，這次一起站滿', 4)); G.shake = Math.max(G.shake, 20); B.flash = 1; E.sfx('wb-boom', 1, 0); E.tone(40, 1.2, 'sawtooth', 0.2, -10); later(0.25, () => { if (struck(v[5], 'dot', 0, 0, null, true)) erAdd('r' + v[3]) }) }
             }
             else if (k === 'wipe') { if (age < 5) { E.banner('全員倒地——這一次討伐失敗'); G.shake = Math.max(G.shake, 18); E.tone(65, 1.6, 'sawtooth', 0.16, -20) } }
             else if (k === 'fx') { const m = B.mates.get(v[3]); if (m && age < 1.5) m.cast = 1.2 }
@@ -1148,8 +1148,8 @@
                     for (const q of S.rs[3]) { const z = D.PIL[q[0]], v = q[1] / 100, zx = z[0], zy = z[1] + D.RSY
                         c.save(); c.translate(zx, zy); c.scale(1, D.YS); c.strokeStyle = v >= 1 ? '#eaffea' : `rgba(150,255,190,${0.5 + 0.3 * Math.sin(t * 6)})`; c.lineWidth = v >= 1 ? 7 : 4; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke()
                         if (v > 0.01 && v < 1) { c.strokeStyle = '#ffffff'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, R - 9, -Math.PI / 2, -Math.PI / 2 + TAU * v); c.stroke() } c.restore()
-                        c.font = `bold 13px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000c'; const tx2 = v >= 1 ? '共鳴完成' : `月石共鳴 ${Math.round(v * 100)}%${S.rs[2] > 1 ? '（需 ' + S.rs[2] + ' 人）' : ''}`; c.strokeText(tx2, zx, zy - 150); c.fillStyle = v >= 1 ? '#eaffea' : '#aef5c4'; c.fillText(tx2, zx, zy - 150) }
-                    const tx3 = '月石共鳴 ' + Math.ceil(S.rs[1]); c.font = `bold 26px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000c'; c.strokeText(tx3, cx, T + vh * 0.2); c.fillStyle = S.rs[1] < 5 ? '#ff8a5a' : '#aef5c4'; c.fillText(tx3, cx, T + vh * 0.2)
+                        c.font = `bold 15px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000c'; const tx2 = v >= 1 ? '共鳴完成' : `月石共鳴 ${Math.round(v * 100)}%${S.rs[2] > 1 ? '（需 ' + S.rs[2] + ' 人）' : ''}`; c.strokeText(tx2, zx, zy - 150); c.fillStyle = v >= 1 ? '#eaffea' : '#aef5c4'; c.fillText(tx2, zx, zy - 150) }
+                    const tx3 = '站進月石圈！' + Math.ceil(S.rs[1]); c.font = `bold 26px ${E.FONT}`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000c'; c.strokeText(tx3, cx, T + vh * 0.29); c.fillStyle = S.rs[1] < 5 ? '#ff8a5a' : '#aef5c4'; c.fillText(tx3, cx, T + vh * 0.29)
                 }
                 for (const d of B.dooms) { const left = d.at - B.t; if (left < 0) continue; const u = clamp(1 - left / Math.max(0.3, d.life - 0.6), 0, 1), hgt = 900 * (1 - u * u) // 血月墜殺：月影從天上落下來
                     c.save(); c.globalCompositeOperation = 'lighter'; const g2 = c.createRadialGradient(d.x, d.y - hgt, 6, d.x, d.y - hgt, 70 + 50 * u); g2.addColorStop(0, 'rgba(255,220,255,0.95)'); g2.addColorStop(0.4, 'rgba(190,60,255,0.7)'); g2.addColorStop(1, 'rgba(90,0,140,0)'); c.fillStyle = g2; c.fillRect(d.x - 130, d.y - hgt - 130, 260, 260)
@@ -1272,7 +1272,7 @@
             w.innerHTML = `<div class="wbc"><h2 class="${win ? 'win' : 'fail'}">${win ? '討 伐 成 功' : '古 龍 離 去'}</h2><div>${win ? (R.wave > 1 ? `第 ${R.wave} 次討伐成功・` : '') + '用時 ' + E.fmtTime(R.t || 0) : R.wave > 1 ? `${R.wave} 次討伐都沒能打倒古龍` : (B.limit % 60 ? E.fmtTime(B.limit) : B.limit / 60 + ' 分鐘') + '內沒有擊殺'}　・　參與 ${R.n || 0} 人${(R.brk || []).length ? '　・　斷裂部位 ' + R.brk.length : ''}${R.wipes ? '　・　全滅 ' + R.wipes + ' 次' : ''}</div>
 <div class="tier">${tier ? '你的評價：' + TIER[tier] : '這一場沒有達到領獎條件（在場 3 分鐘以上並有貢獻）'}</div>${mine ? `<div class="note">輸出 ${mine[3].toLocaleString()}　倒地 ${mine[4]} 次　合作機制 ${mine[5]} 秒</div>` : ''}
 <div class="tt">${tl}</div>${win && B.heartSlot >= 0 ? `<div class="heart">血月之心 → ${esc(nameOf(B.heartSlot))}<small style="display:block;opacity:.7;font-size:11px">得主已記錄；血月之心的道具會在之後的改版發放</small></div>` : ''}
-${rw && rw.chest > 0 ? `<div class="chest">🎁 血月古龍狩獵寶箱 ×${rw.chest}<small>${rw.test ? '測試寶箱：回到村莊後在血月降臨的卡片裡開啟（只顯示結果）' : rw.cmail ? '背包已滿，寶箱已寄到信箱（不會過期）；回到村莊後開啟' : '已放進背包，回到村莊後開啟'}</small></div>` : win && tier && !rw ? '<div class="note">貢獻達標的冒險者都會得到 1 個血月古龍狩獵寶箱。</div>' : ''}${rw && rw.top ? '<div class="note" style="color:#ffd76a">全場貢獻第一：現場掉落的戰利品歸你。</div>' : ''}
+${rw && rw.ex ? exHtml(rw) : ''}${rw && rw.chest > 0 ? `<div class="chest">🎁 血月古龍狩獵寶箱 ×${rw.chest}<small>${rw.test ? '測試寶箱：回到村莊後在血月降臨的卡片裡開啟（只顯示結果）' : rw.cmail ? '背包已滿，寶箱已寄到信箱（不會過期）；回到村莊後開啟' : '已放進背包，回到村莊後開啟'}</small></div>` : win && tier && !rw ? '<div class="note">貢獻達標的冒險者都會得到 1 個血月古龍狩獵寶箱。</div>' : ''}${rw && rw.top ? '<div class="note" style="color:#ffd76a">全場貢獻第一：現場掉落的戰利品歸你。</div>' : ''}
 ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">獎勵稍後可以在村莊領取（連線恢復後自動領取）。</div>' : ''}${rw && rw.test ? '<div class="note">測試場：獎勵只顯示，不會進背包。</div>' : rw && rw.mail ? '<div class="note">背包放不下的戰利品已寄到信箱（保留 48 小時）。</div>' : ''}
 <button data-a="x">返回村莊</button></div>`
             document.body.appendChild(w)
@@ -1280,6 +1280,13 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
             E.tone(win ? 784 : 220, 0.4, 'triangle', 0.08); if (win) E.tone(1175, 0.6, 'triangle', 0.07, 0, 0.15)
         }
         // 中途離開（或斷線）的人：回村莊後補領
+        // 古龍專屬掉落（原有獎勵之外另外抽的那一次）：有抽到才顯示
+        function exHtml(rw) {
+            const x = rw.ex, I = x.k ? E.ITEMS[x.k] : null, pet = x.t === 'p'
+            if (!pet && !I) return ''
+            if (!B.exFx) { B.exFx = 1; E.tone(392, 0.5, 'triangle', 0.09); E.tone(784, 0.7, 'triangle', 0.09, 0, 0.18); E.tone(1175, 1.1, 'sine', 0.08, 0, 0.4); try { navigator.vibrate && navigator.vibrate([80, 50, 160]) } catch (_) { } }
+            return `<div class="chest ex">🐉 古龍專屬掉落：${pet ? '幼龍「小血月」' : E.esc(I.name)}<small>${pet ? (rw.test ? '測試場：寵物記在測試服' : '新夥伴加入！回到村莊在寵物視窗帶牠出戰') : (x.dup ? '已經有小血月了，換成一個古龍防具箱。' : '') + (rw.test ? '測試場只顯示結果，不進背包' : '已放進背包，回到村莊開啟')}</small></div>`
+        }
         function lateClaim(ev) { W.claimBusy = true; E.wbClaim(ev).then((r) => { W.claimBusy = false; if (r && r.ok && !r.dup) { const n = (r.gear || []).length; E.chatLine('sys', '', `🌑 血月降臨的獎勵已領取：${TIER[r.tier] || ''}${n ? '・裝備 ' + n + ' 件' : ''}${r.chest > 0 ? '・🎁 血月古龍狩獵寶箱 ×' + r.chest + (r.cmail ? '（背包滿，已寄到信箱）' : '') : ''}${r.test ? '（測試場：只顯示）' : ''}`); if (r.chest > 0 && E.chestSync) poll(true) } if (W.info) W.info.claim = [] }, () => { W.claimBusy = false }) }
 
         // ── 地面與場景物件
@@ -1363,7 +1370,7 @@ ${loot ? `<div class="loot">${loot}</div>` : tier && !rw ? '<div class="note">�
                 else if (S.st === ST.INTRO) info = '血月降臨……'
                 else if (S.st === ST.FIGHT) info = (S.m === 'a' ? `升空中：鎮龍弩 ${S.bz ? S.bz.filter((v) => v >= 100).length : 0} / ${S.bk || 4}` + (S.bw > 0 ? `　剩 ${Math.ceil(S.bw)} 秒` : '') : S.m === 'c' ? '古龍墜地！龍首弱點 ×1.5' : S.m === 'j' ? '血月審判' : S.m === 'k' ? '滅世龍焰・龍焰對抗' : S.m === 's' ? '護鱗碎裂！龍首弱點 ×1.5' : S.m === 'r' ? '古龍回到崖邊……' : S.m === 'w' ? `古龍正在癒合・第 ${B.wv ? B.wv[0] + 1 : 2} 次討伐 ${Math.max(0, Math.ceil(B.restEnd - B.t))} 秒後開始` : ['', '第一階段・降臨', '第二階段・升空', '第三階段・狂月'][S.ph]) + (B.wv && S.m !== 'w' ? `　・　第 ${B.wv[0]} 次討伐` : '') + `　・　${n} 人` + (S.m !== 'w' && waveLeft() < 60 ? '　⚠ 古龍快要退回崖邊了' : '')
                 else info = S.st === ST.WIN ? '討伐成功' : '古龍離去'
-                if (S.st === ST.FIGHT && S.wk) { const w = S.wk[0]; if (S.rs) info = `月石共鳴・剩 ${Math.ceil(S.rs[1])} 秒（血月護鱗）`; else if (S.m === 'a') info += '・血月護鱗'; else if (S.m === 'g') info += S.gt ? '・護鱗擋住了：先破解機制' : w >= 0 ? '・弱點：' + D.PN[w] : '・弱點轉移中' }
+                if (S.st === ST.FIGHT && S.wk) { const w = S.wk[0]; if (S.rs) info = `月石共鳴・剩 ${Math.ceil(S.rs[1])} 秒`; else if (S.m === 'a') info += '・血月護鱗'; else if (S.m === 'g') info += S.gt ? '・護鱗擋住了：先破解機制' : w >= 0 ? '・弱點：' + D.PN[w] : '・弱點轉移中' }
             }
             if (!c || !c.online) info = '⚠ 連線中斷，正在重新連線…'; else if (S && performance.now() - B.lastS > 4000 && !B.ended) info = '⚠ 戰場訊號中斷，等待恢復…'
             const el = $('#raidInfo'); if (el.textContent !== info) el.textContent = info

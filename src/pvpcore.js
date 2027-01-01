@@ -224,14 +224,14 @@
         const cls = Object.prototype.hasOwnProperty.call(CLS, b.c) ? b.c : 'knight', C = CLS[cls], bc = bcOf(cls)
         const g = {}, add = (k, v) => { g[k] = R2((g[k] || 0) + v) }
         const A = {}; for (const k in AW_CAP) A[k] = 0
-        let fset = 0
+        let fset = 0, dset = 0
         for (const s of SLOTS) {
             const it = b.eq && b.eq[s]; if (!it) continue
             const I = GEAR[it[0]]; if (!I || !I.slot) continue
             const e = clamp(it[1] | 0, 0, 15), f = 1 + enhPct(I, e) / 100
             for (const k in I.st || {}) add(k, ENH_BASE[k] ? R2(I.st[k] * f) : I.st[k])
             for (const k in I.ex || {}) add(k, I.ex[k])
-            if (it[0].indexOf('f_') === 0) fset++
+            if (it[0].indexOf('f_') === 0) fset++; else if (it[0].indexOf('dr_') === 0) dset++
             if (e >= 10 && I.set !== 'novice' && !I.noEnh) {
                 const q = AW_Q[I.q || 0]
                 if (I.slot === 'weapon') { for (const k in AW_WV) { const v = AW_WV[k][e]; if (v) A[k] += v * q } }
@@ -239,6 +239,7 @@
             }
         }
         for (const k in AW_CAP) A[k] = Math.min(AW_CAP[k], A[k])
+        if (dset >= 4) add('dmg', 5) // 血月古龍套裝 4 件（6 件只對首領有效，競技場沒有）
         // 魂魄收藏的永久能力
         const TF = L && L.CFG && L.CFG.tf, tb = { hp: 0, atk: 0, def: 0, aspd: 0, spd: 0, crit: 0 }
         if (TF && TF.sets && Array.isArray(b.un)) { for (const id in TF.sets) { const S = TF.sets[id]; if (S.f.every((f) => b.un.indexOf(f) >= 0)) for (const k in S.b) tb[k] += S.b[k] } for (const k in tb) if (TF.cap && TF.cap[k] != null) tb[k] = Math.min(tb[k], TF.cap[k]) }
@@ -249,7 +250,7 @@
         const J = (id) => jn[id] || 0
         const m = JOB_MASTERY[cls], mb = C.base ? JOB_MASTERY[C.base] : null
         const advHp = (1 + 0.04 * J('pp_vit') + 0.03 * (J('dp_blood') + J('ar_vit') + J('wl_vit') + J('ss_vit') + J('bl_vit') + J('ks_vit') + J('as_vit')) + 0.04 * J('cl_vit')) * (1 + 0.01 * J('pp_oath')) * (1 + (m && m[2] ? m[2] * (lv[cls] || 0) : 0))
-        const hp = Math.round((C.hp + (g.hp || 0)) * (1 + 0.04 * J('kp_vit')) * advHp * (1 + A.hpP / 100) * (fset >= 4 ? 1.04 : 1))
+        const hp = Math.round((C.hp + (g.hp || 0)) * (1 + 0.04 * J('kp_vit')) * advHp * (1 + A.hpP / 100) * (fset >= 4 ? 1.04 : 1) * (dset >= 2 ? 1.04 : 1))
         const advPerm = 0.01 * (J('pp_oath') + J('ar_way') + J('wl_way') + J('ss_way') + J('ks_way')) + 0.012 * (J('dp_abyss') + J('bl_way') + J('as_way')) + 0.008 * J('cl_way')
         const atk = 18 + (g.atk || 0)
         const perm = 1 + ((g.dmg || 0) + A.dmg) / 100 + (m ? m[0] * (lv[cls] || 0) : 0) + (C.base ? advPerm + (mb ? mb[0] * (lv[C.base] || 0) : 0) : 0)
