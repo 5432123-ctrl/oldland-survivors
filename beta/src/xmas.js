@@ -53,12 +53,14 @@ window.OL_XMAS = (E) => {
     const PETS = {
         xp_ginger: { i: 0, s: 0.7, name: '薑餅小兵', say: '剛出爐的小衛兵，一步一步跟著你。' }, xp_snow: { i: 1, name: '雪糰', say: '怎麼滾都不會融化的小雪人。' },
         xp_deer: { i: 2, name: '紅鼻小馴鹿', say: '鼻子會發亮，替你找到遠處的戰利品。' }, xp_star: { i: 3, name: '聖夜星靈', fly: 1, say: '聖誕樹頂的星光化成的小精靈。' },
-        cp_dog: { an: 1, cbt: 1, img: 'items/pet-dog.png', name: '旺財', say: '看家的小黑狗，認定你就跟到底。' }, cp_cat: { an: 1, cbt: 1, img: 'items/pet-cat.png', name: '黑喵', say: '脖子上的金鈴鐺一響，就是牠來了。' }
+        cp_dog: { an: 1, cbt: 1, img: 'items/pet-dog.png', name: '旺財', say: '看家的小黑狗，認定你就跟到底。' }, cp_cat: { an: 1, cbt: 1, img: 'items/pet-cat.png', name: '黑喵', say: '脖子上的金鈴鐺一響，就是牠來了。' },
+        wp_drake: { an: 1, fly: 1, cbt: 1, wb: 1, img: 'items/pet-drake.png', name: '小血月', say: '血月古龍留下的幼龍。還不會噴火，只會拍著翅膀跟在你後面。' }
     }
+    // wb：血月古龍討伐成功時的專屬掉落（2027-01；和 cbt 一樣沒有的人不顯示）。fly＋an：一直拍翅膀飄在半空（素材只有一組拍翅動作，待機與移動共用；tools/pet_sheet_fly.py）
     // s：在世界裡的大小（薑餅小兵 2026-12-25 創辦人指定縮小 30%；視窗裡的圖示不變）
     // an：有待機與奔跑動畫的寵物（封測限定寵物，2026-12-30）：圖集各自一張，每格 64×48、8 欄（幀）× 16 列（待機 8 方向＋奔跑 8 方向，tools/pet_sheet.py）。cbt：只能從封測限定寵物禮包得到，沒有的人不顯示
     // 順序＝位置封包裡的編號（從 1 開始）：只能往後加，不能調換。舊版頁面不認得後面的編號，會當成沒帶寵物
-    const PET_ORDER = ['xp_ginger', 'xp_snow', 'xp_deer', 'xp_star', 'cp_dog', 'cp_cat']
+    const PET_ORDER = ['xp_ginger', 'xp_snow', 'xp_deer', 'xp_star', 'cp_dog', 'cp_cat', 'wp_drake']
     for (const k of PET_ORDER) PETS[k].k = k
     const QN = ['白', '綠', '藍', '紫', '紅']
     const qc = (q) => (E.RARITY[q | 0] || E.RARITY[0])[1]
@@ -236,11 +238,12 @@ window.OL_XMAS = (E) => {
     const petNew = (now) => ({ x: null, y: 0, sd: 1, dir: 0, lt: now, hop: 0, run: false, fr: 0 })
     // 有動畫的寵物：這一刻的圖格（列＝動作與方向、欄＝幀）與腳下影子的半寬（側面的身體比較長）
     const anX = (P) => (Math.floor(P.fr) % 8) * 64, anY = (P) => ((P.run ? 8 : 0) + P.dir) * 48, anSh = (P) => (P.dir % 4 ? 14 : 9)
+    const anUp = (D, now) => (D.fly ? 13 + Math.sin(now * 2.6) * 2.5 : 0) // 會飛的：飄在半空、上下浮動（影子留在地上、比較小）
     function petTown(P, o, D, p, now, al) { // p：主人（自己或別人）；al：主人暫離時跟著半透明
         const lift = petStep(P, p.x, p.y, p.dir, now, 38, 6, D), t = o.t, s = D.s || 1
         if (D.an) { // 和聖誕寵物同樣的縮放（44／48）；腳底在圖格第 44 列
-            const z = 44 / 48 * s; t.src = D.k; t.sx = anX(P); t.sy = anY(P); t.sw = 64; t.w = 64 * z; t.h = 48 * z; t.ax = 32 * z; t.ay = 42.5 * z; t.al = al; o.x = P.x; o.y = P.y
-            c.fillStyle = 'rgba(0,0,0,0.24)'; c.beginPath(); c.ellipse(P.x, P.y, anSh(P) * s, 4.5 * s, 0, 0, TAU); c.fill()
+            const z = 44 / 48 * s; t.src = D.k; t.sx = anX(P); t.sy = anY(P); t.sw = 64; t.w = 64 * z; t.h = 48 * z; t.ax = 32 * z; t.ay = 42.5 * z + anUp(D, now); t.al = al; o.x = P.x; o.y = P.y
+            c.fillStyle = 'rgba(0,0,0,0.24)'; c.beginPath(); c.ellipse(P.x, P.y, anSh(P) * s * (D.fly ? 0.75 : 1), 4.5 * s * (D.fly ? 0.75 : 1), 0, 0, TAU); c.fill()
             return o
         }
         t.src = 'xpet'; t.sy = 0; t.sw = 48; t.sx = (D.i * 8 + P.dir) * 48; t.w = t.h = 44 * s; t.ax = 22 * s; t.ay = 41 * s + lift; t.al = al; o.x = P.x; o.y = P.y
@@ -296,8 +299,8 @@ window.OL_XMAS = (E) => {
     function petField(P, D, p, now) {
         const lift = petStep(P, p.x, p.y, p.dir | 0, now, 30, 8, D), z = D.s || 1, s = 0.9 * z
         if (D.an) {
-            c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(P.x, P.y, anSh(P) * z, 4.5 * z, 0, 0, TAU); c.fill()
-            c.drawImage(petPic(D), anX(P), anY(P), 64, 48, Math.round(P.x - 32 * s), Math.round(P.y - 42.5 * s), 64 * s, 48 * s); return
+            c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(P.x, P.y, anSh(P) * z * (D.fly ? 0.75 : 1), 4.5 * z * (D.fly ? 0.75 : 1), 0, 0, TAU); c.fill()
+            c.drawImage(petPic(D), anX(P), anY(P), 64, 48, Math.round(P.x - 32 * s), Math.round(P.y - 42.5 * s - anUp(D, now)), 64 * s, 48 * s); return
         }
         c.fillStyle = 'rgba(0,0,0,0.26)'; c.beginPath(); c.ellipse(P.x, P.y, (10 - Math.min(4, lift * 0.2)) * z, 4 * z, 0, 0, TAU); c.fill()
         c.drawImage(X.petIm, (D.i * 8 + P.dir) * 48, 0, 48, 48, Math.round(P.x - 24 * s), Math.round(P.y - 45 * s - lift), 48 * s, 48 * s)
@@ -312,6 +315,7 @@ window.OL_XMAS = (E) => {
         const mv = d > (P.run ? 3.5 : 5) // 有動畫的寵物：跑起來之後要更靠近才停，速度忽快忽慢時不會一直切換動作
         if (mv) { P.dir = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 14) % 8; P.hop += dt * 9 } else { P.dir = dir | 0; P.hop = 0 }
         if (D.an) { // 奔跑的步伐跟著實際移動的距離走（一輪 8 幀約 84 px），腳不會打滑；太慢、太快時限制在每秒 7～20 幀
+            if (D.fly) { P.run = mv; P.fr = (P.fr + dt * (mv ? 13 : 9)) % 8; return 0 } // 會飛的：一直拍翅膀，移動時拍快一點（不換動作、不重頭播）
             if (P.run !== mv) { P.run = mv; P.fr = 0 }
             P.fr = (P.fr + (mv ? clamp(d * k / 10.5, dt * 7, dt * 20) : dt * 6)) % 8
             return 0

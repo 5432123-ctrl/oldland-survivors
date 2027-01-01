@@ -301,6 +301,14 @@ button { touch-action: manipulation; }
 #potbox.ban .pc::after { content: ""; position: absolute; left: 2px; right: 2px; top: 50%; height: 2px; background: #ff5a4a; transform: rotate(-40deg); box-shadow: 0 0 2px #000; }
 #potbox.ban .pbt { margin-left: 2px; font: bold 12px/1 "Microsoft JhengHei", sans-serif; color: #ffb0a0; white-space: nowrap; text-shadow: 0 1px 2px #000; }
 .potset .potban { margin: 2px 0 6px; padding: 5px 9px; border: 1px solid #ff7a6a66; border-radius: 4px; background: #2a0c0a99; color: #ffb49a; font-weight: bold; font-size: 13px; }
+/* 藥水霜化（血月古龍）：藥水列結冰 */
+#potbox.ban.frost { border-color: #9fe6ffcc; background: linear-gradient(135deg, #0c2a3ce8, #1a4a66e0 45%, #0c2a3ce8); box-shadow: inset 0 0 8px #bff2ff88, 0 0 8px #6fd0ff66; overflow: hidden; }
+#potbox.ban.frost::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, #fff0 30%, #ffffff66 46%, #fff0 58%), repeating-linear-gradient(60deg, #d8f6ff22 0 2px, #fff0 2px 9px); mix-blend-mode: screen; }
+#potbox.ban.frost .pc { opacity: .75; } #potbox.ban.frost .pc .ico { filter: grayscale(.6) brightness(1.15) hue-rotate(160deg) saturate(1.4); }
+#potbox.ban.frost .pc::after { background: #d8f6ff; box-shadow: 0 0 3px #6fd0ff; }
+#potbox.ban.frost .pbt { color: #d8f6ff; text-shadow: 0 0 4px #2a9ad0, 0 1px 2px #000; }
+#potbox.ban.frost.freeze { animation: potfrz .9s ease-out; } @keyframes potfrz { 0% { transform: scale(1.35); filter: brightness(3) saturate(0); } 35% { transform: scale(.94); filter: brightness(1.8); } 100% { transform: none; filter: none; } }
+#potbox.ban.frost.nope { animation: potnof .5s; } @keyframes potnof { 0%, 100% { transform: none; } 20% { transform: translateX(-5px); filter: brightness(1.8); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
 #potbox.ban.nope { animation: potno .5s; } @keyframes potno { 0%, 100% { transform: none; } 20% { transform: translateX(-5px); background: #6a1410e0; } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
 @keyframes potcd { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (pointer: coarse) { #hpbox { flex-direction: column-reverse; align-items: flex-start; gap: 4px; } #potbox { gap: 4px; padding: 1px 5px 3px; } #potbox .pc b { font-size: 12px; }
