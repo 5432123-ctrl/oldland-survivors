@@ -9739,7 +9739,7 @@ grant execute on function public.dye_state(), public.dye_buy(integer), public.dy
 -- 2. Beta 試穿（只有 Beta 站的測試帳號）：soul_tdia.awt = 10／12／15，身上可以強化的裝備一律當成那個等級（只影響能力計算與光效，存檔完全不動）；
 --    試穿中的出征一律是「演練場次」：不開伺服器場次、不擲掉落、不結算金幣、JOB 經驗與通關（用戶端 voidOver）
 -- 開關：game_config 'awk' = { on: { prod, beta } }（off｜tester｜all）。正式站預設 off
-insert into public.game_config (k, v) values ('awk', '{"on": {"prod": "off", "beta": "tester"}}'::jsonb) on conflict (k) do nothing;
+insert into public.game_config (k, v) values ('awk', '{"on": {"prod": "off", "beta": "tester"}, "minq": {"prod": 0, "beta": 3}}'::jsonb) on conflict (k) do nothing;
 alter table public.soul_tdia add column if not exists awt integer not null default 0;
 do $$ begin
     if not exists (select 1 from pg_constraint where conname = 'soul_tdia_awt_chk') then
@@ -9753,10 +9753,17 @@ language sql stable security definer set search_path = '' as $$
                      from public.game_config g where g.k = 'awk'), false)
 $$;
 
+-- 高階強化覺醒需要的最低品質（2027-01-02：白、綠、藍裝沒有覺醒）：game_config 'awk'.minq = { 站別: 品質 }，沒寫＝0（全部品質都有）。強化等級與紀錄不受影響
+create or replace function public._awk_minq() returns integer
+language sql stable security definer set search_path = '' as $$
+    select coalesce((select case when g.v -> 'minq' ->> public._soul_env() ~ '^[0-5]$' then (g.v -> 'minq' ->> public._soul_env())::integer end from public.game_config g where g.k = 'awk'), 0)
+$$;
+revoke execute on function public._awk_minq() from public, anon, authenticated;
+
 -- p_t：Beta 試穿等級（0 = 不試穿）
 create or replace function public._awk_code(p_d jsonb, p_t integer) returns integer
 language sql stable security definer set search_path = '' as $$
-    select coalesce(max(b.lv * 10 + b.q) filter (where b.lv >= 10), 0) from (
+    select coalesce(max(b.lv * 10 + b.q) filter (where b.lv >= 10 and b.q >= public._awk_minq()), 0) from (
         select case when a.e >= 15 then 15 when a.e >= 12 then 12 when a.e >= 10 then 10 else 0 end lv, a.q from (
             select case when coalesce(p_t, 0) > 0 then p_t else coalesce(case when jsonb_typeof(t.x -> 'e') = 'number' then floor((t.x ->> 'e')::numeric)::integer end, 0) end e,
                    least(greatest(coalesce((public._cfg() -> 'items' -> (t.x ->> 'k') ->> 'q')::integer, 0), 0), 5) q
@@ -9798,7 +9805,7 @@ language sql stable security definer set search_path = '' as $$
     select case when auth.uid() is null or jsonb_typeof(p_q) <> 'array' or jsonb_array_length(p_q) > 40 then '[]'::jsonb
         else coalesce((select jsonb_agg(coalesce(
                 coalesce((select g.v -> 'on' ->> public._soul_env() from public.game_config g where g.k = 'awk'), 'off') <> 'off'
-                and jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and (x ->> 1) ~ '^1[025][0-5]$'
+                and jsonb_typeof(x) = 'array' and length(x ->> 2) = 16 and length(x ->> 0) <= 20 and (x ->> 1) ~ '^1[025][0-5]$' and right(x ->> 1, 1) >= public._awk_minq()::text
                 and x ->> 2 in (public._awk_tok(public._soul_env(), x ->> 0, (x ->> 1)::integer, (now() at time zone 'utc')::date),
                                 public._awk_tok(public._soul_env(), x ->> 0, (x ->> 1)::integer, (now() at time zone 'utc')::date - 1)), false) order by i)
             from jsonb_array_elements(p_q) with ordinality t(x, i)), '[]'::jsonb) end
@@ -16861,6 +16868,8 @@ begin
     if public._tf_on(p.role) and coalesce(public._aw_on(p.role, jsonb_build_object('on', (select gc.v -> 'pvp' from public.game_config gc where gc.k = 'tf'))), false) then
         ini := ini || jsonb_build_object('sc', coalesce((select case when jsonb_typeof(gc.v -> 'pvpc') = 'object' then gc.v -> 'pvpc' end from public.game_config gc where gc.k = 'tf'), '{"r":{"3":0.15,"4":0.23},"reso":2,"resoT":4}'::jsonb));
     end if;
+    -- 高階強化覺醒的最低品質（2027-01-02）：這一站有設定時，開場資料多帶 aq；戰鬥核心只在有 aq 時依品質排除
+    if public._awk_minq() > 0 then ini := ini || jsonb_build_object('aq', public._awk_minq()); end if;
     insert into public.pvp_battles (env, atk, def, an, dn, ac, dc, alv, dlv, ark, drk, seed, init, key, cv, sg)
         values (ev, uid, t.id, sa ->> 'n', sd ->> 'n', sa ->> 'c', sd ->> 'c', (sa ->> 'lv')::integer, (sd ->> 'lv')::integer, me.rk, trk,
             ('x' || substr(hx, 21, 12) || substr(hx, 1, 1))::bit(52)::bigint + 1, -- 1～2^52 的亂數（JavaScript 的整數範圍內）

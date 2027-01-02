@@ -18,6 +18,8 @@ const T = await mk('tester1@x', 'tester'), P = await mk('player1@x', 'player')
 await db.query(`update public.game_config set v = jsonb_set(coalesce(v, '{}'::jsonb), '{key}', '"k3y"') where k = 'spec'`)
 await db.query(`insert into public.game_config (k, v) values ('spec', '{"key":"k3y"}') on conflict (k) do nothing`)
 
+// 前半段先測「沒有設定最低品質」（內測服、公開服目前的規則：全部品質都有覺醒），最後再測 Beta 的新規則（只有紫裝以上）
+await db.query(`update public.game_config set v = v - 'minq' where k = 'awk'`)
 let r = await call(P, 'awk_state'); ok(r.ok && r.on === false, '正式站預設 off：一般玩家沒有展示', r)
 r = await call(T, 'awk_state'); ok(r.ok && r.on === false, '正式站預設 off：測試帳號也沒有', r)
 r = await call(P, 'awk_state', {}, BETA); ok(r.ok && r.on === false, 'Beta：一般玩家沒有開放', r)
@@ -51,7 +53,18 @@ await db.query(`update public.game_config set v = '{"on":{"prod":"tester","beta"
 r = await call(T, 'awk_state', {}, PROD); ok(r.on === true && r.t === 0 && r.code === 0 && r.test === false, '正式站開放給測試帳號時：不套用試穿等級（照真實存檔，+9 = 0）', r)
 await db.query(`update public.game_config set v = '{"on":{"prod":"off","beta":"tester"}}' where k = 'awk'`)
 r = await call(T, 'awk_test_set', { p_lv: 0 }, BETA); ok(r.ok && r.t === 0 && r.code === 0, '取消試穿', r)
+// T-AWQ：白、綠、藍裝沒有覺醒（minq = 3）；存檔的裝備、強化等級不變；正式站（minq 0）照舊
+await db.query(`update public.game_config set v = '{"on":{"prod":"all","beta":"tester"},"minq":{"prod":0,"beta":3}}' where k = 'awk'`)
+await setSave(T, mkSave({ weapon: { u: 1, k: k(0, 'weapon'), e: 15 }, head: { u: 2, k: k(2), e: 12 } })); const aq0 = JSON.stringify((await sv(T)).data)
+r = await call(T, 'awk_state', {}, BETA); ok(r.on && r.code === 0 && r.tok === '', '新規則：+15 白武器＋+12 藍頭盔沒有覺醒展示', r)
+r = await call(T, 'awk_state', {}, PROD); ok(r.on && r.code === 150, '同一份存檔在正式站照舊（代碼 150）', r)
+ok(JSON.stringify((await sv(T)).data) === aq0, '新規則不動存檔（強化等級照舊）')
+await setSave(T, mkSave({ weapon: { u: 1, k: k(2, 'weapon'), e: 15 }, head: { u: 2, k: k(3), e: 10 }, foot: { u: 3, k: k(4), e: 12 } }))
+r = await call(T, 'awk_state', {}, BETA); ok(r.code === 124, '新規則：略過 +15 藍武器，取 +12 紅鞋（代碼 124）', r)
+r = await call(P, 'awk_show_ok', { p_q: [['tester1', '124', r.tok], ['tester1', '150', y.a]] }, BETA); ok(JSON.stringify(r) === '[true,false]', '新規則：紅裝的憑證有效；以前發出的白裝憑證不再有效', r)
+r = (await db.query(`select (select public._awk_minq()) n`)).rows[0].n; ok(r === 0 || r === 3, '最低品質可以讀到', r)
+for (const bad of ['"x"', '9', 'null', '-1']) { await db.query(`update public.game_config set v = jsonb_set(v, '{minq,beta}', $1::jsonb) where k = 'awk'`, [bad]); r = await call(T, 'awk_state', {}, BETA); ok(r.ok && r.code === 152, '設定值不合法（' + bad + '）：當成沒有設定，不會出錯', r) }
 // 內部函式
-for (const fn of ['_awk_on', '_awk_code', '_awk_tok']) { const x = await rpc(T, fn, {}, BETA); ok(x.status === 404, `內部函式 ${fn} 不能從外面呼叫`, x.status) }
+for (const fn of ['_awk_on', '_awk_code', '_awk_tok', '_awk_minq']) { const x = await rpc(T, fn, {}, BETA); ok(x.status === 404, `內部函式 ${fn} 不能從外面呼叫`, x.status) }
 console.log(`\n${n - fails}/${n} 通過` + (fails ? `，${fails} 項失敗` : ''))
 process.exit(fails ? 1 : 0)

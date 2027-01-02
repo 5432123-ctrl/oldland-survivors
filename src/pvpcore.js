@@ -219,7 +219,8 @@
     }
 
     // ───────────── 角色數值：開場快照 → 戰鬥數值（和副本出征時同一套算法，不含任何單場 BUFF 與卡片） ─────────────
-    function statsOf(b) {
+    // aq：高階強化覺醒需要的最低品質（2027-01-02）。開場資料帶 aq 才有；沒有 aq 的場次和以前完全一樣（核心版本不變，舊回放照常重演）
+    function statsOf(b, aq) {
         const L = root.OL_LOOT, GEAR = (L && L.GEAR) || {}
         const cls = Object.prototype.hasOwnProperty.call(CLS, b.c) ? b.c : 'knight', C = CLS[cls], bc = bcOf(cls)
         const g = {}, add = (k, v) => { g[k] = R2((g[k] || 0) + v) }
@@ -232,7 +233,7 @@
             for (const k in I.st || {}) add(k, ENH_BASE[k] ? R2(I.st[k] * f) : I.st[k])
             for (const k in I.ex || {}) add(k, I.ex[k])
             if (it[0].indexOf('f_') === 0) fset++; else if (it[0].indexOf('dr_') === 0) dset++
-            if (e >= 10 && I.set !== 'novice' && !I.noEnh) {
+            if (e >= 10 && I.set !== 'novice' && !I.noEnh && (I.q || 0) >= (aq | 0)) {
                 const q = AW_Q[I.q || 0]
                 if (I.slot === 'weapon') { for (const k in AW_WV) { const v = AW_WV[k][e]; if (v) A[k] += v * q } }
                 else { const t = AW_A[I.slot]; if (t) { A[t[0][0]] += t[0][1] * AW_T1[e] * q; if (e >= 12) A[t[1][0]] += t[1][1] * AW_T2[e] * q } }
@@ -295,13 +296,14 @@
         // 魂魄附體（PLAN-011，2026-12-24）：只有這一場的開場資料帶 sc（伺服器依站別開關決定）才生效；沒有 sc 的場次和以前完全一樣（所以核心版本不變，舊回放照常重演）。
         //   sc = { r: { 品質: 靈魂追擊比例 }, reso: 能量技後共鳴期間的倍率, resoT: 共鳴秒數 }。雙方都適用（防守方是對手存檔選的出征魂魄），競技場不消耗招魂幡。
         this.SC = init.sc && typeof init.sc === 'object' && init.sc.r && typeof init.sc.r === 'object' ? init.sc : null
+        this.AQ = init.aq | 0
         this.f = [this.mk(0, init.a), this.mk(1, init.d)]
         this.f[0].x = -B.start; this.f[1].x = B.start; this.f[0].ux = 1; this.f[1].ux = -1
         if (opt.pilot) this.f[0].aip = Object.assign({}, B.ai, opt.pilot) // 模擬工具：進攻方用另一組走位參數（扮演不同水準的玩家）；正式戰鬥不會用到
         for (const f of this.f) for (let i = 0; i < f.ab.length; i++) f.cds[i] = f.ab[i].cd0 * (1 - (B.cd0[0] + this.rng() * (B.cd0[1] - B.cd0[0]))) * (f.ab[i].a.basic ? 0.4 : 1)
     }
     Sim.prototype.mk = function (side, b) {
-        const S = statsOf(b), B = this.B
+        const S = statsOf(b, this.AQ), B = this.B
         const f = {
             side, S, cls: S.cls, bc: S.bc, name: b.n || '', x: 0, y: 0, ux: 1, uy: 0, mvx: 0, mvy: 0, moving: false,
             maxHp: Math.round(B.hpRef * dpow(Math.max(60, S.hp - B.hp0) / B.hpRef, B.hpE8) * B.hpX), hp: 0, dgT: 0, pdT: 0, pdOk: false, inv: 0, sh: 0, shT: 0, en: 0, ultT: 0, dead: false,

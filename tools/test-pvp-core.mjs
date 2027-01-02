@@ -50,6 +50,15 @@ ok(s.f[0].maxHp === s.f[1].maxHp && s.f[0].pm === s.f[1].pm && s.f[0].dashCdMax 
     let worst = 0; for (const [x, y, t] of [['archmage', 'sharpshooter', 5], ['darkknight', 'archmage', 5], ['asura', 'kensei', 3], ['sharpshooter', 'mage', 2]]) for (let i = 0; i < 12; i++) P.run({ a: buildFor(x, TIERS[t], i), d: buildFor(y, TIERS[Math.max(0, t - 2)], i) }, 500 + i, null, { aiA: true, rec: false, onTick: (s) => { for (const e of s.ev) if (e[0] === P.EV.HIT) worst = Math.max(worst, e[2] / s.f[e[1]].maxHp) } })
     ok(worst <= P.PVP_BAL.hitCap + 0.005, '高兩階打低階：單一一擊最多打掉 ' + (worst * 100).toFixed(1) + '% 生命（上限 ' + P.PVP_BAL.hitCap * 100 + '%）')
 }
+// T-AWQ：開場資料帶 aq 時，低於這個品質的裝備沒有覺醒；沒帶 aq（內測服、公開服、舊場次）完全不變；紫裝以上不受影響
+{
+    const GG = globalThis.OL_LOOT.GEAR, KN = (q) => Object.keys(GG).filter((k) => GG[k].q === q && !GG[k].noEnh && GG[k].set !== 'novice')
+    const go = (q, e, aq) => { const a = buildFor('knight', TIERS[2], 1), d = buildFor('mage', TIERS[2], 2); for (const b of [a, d]) b.eq = eqOf(b, q, e); const o = { a, d }; if (aq !== undefined) o.aq = aq; const r = P.run(o, 4242, null, { aiA: true }); return JSON.stringify([r.res, r.rep]) }
+    const eqOf = (b, q, e) => { const o = {}; for (const s of ['weapon', 'head', 'body', 'foot', 'cape', 'acc']) { const k = KN(q).find((x) => GG[x].slot === s && (!GG[x].cls || [].concat(GG[x].cls).includes('knight'))); if (k) o[s] = [k, e] } return o }
+    for (const q of [0, 1, 2]) ok(Object.keys(eqOf(0, q, 15)).length > 0 && go(q, 15, 3) !== go(q, 15) && go(q, 15, 0) === go(q, 15), '品質 ' + q + ' 的 +15 裝：aq 3 沒有覺醒、aq 0 或沒帶和以前相同')
+    for (const q of [3, 4]) ok(go(q, 15, 3) === go(q, 15), '品質 ' + q + ' 的 +15 裝：不受影響')
+    for (const q of [0, 1, 2]) ok(go(q, 9, 3) === go(q, 9), '品質 ' + q + ' 的 +9 裝：本來就沒有覺醒，不受影響')
+}
 // 魂魄附體（PLAN-011）：開場資料帶 sc 才生效；雙方各自看自己的出征魂魄；結果仍然完全確定
 {
     const TFc = globalThis.OL_LOOT.CFG.tf, red = Object.keys(TFc.forms).find((k) => TFc.forms[k].q === 4), pur = Object.keys(TFc.forms).find((k) => TFc.forms[k].q === 3), low = Object.keys(TFc.forms).find((k) => TFc.forms[k].q < 3)
