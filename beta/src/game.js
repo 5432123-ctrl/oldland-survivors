@@ -12729,11 +12729,10 @@ const TOWN_LAMPS = [
 TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img], x, y, li }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
 // 中央村東側（T-RUIN）：銀流河西岸的斷橋、勘查營地與渡船。圖在 assets/town/east.png（tools/ruins/build.py 產生）；營火旁 EAST_NPC 是預留給重建負責人（之後的 NPC）的位置
-const EAST_NPC = [1985, 838]
-if (RUIN_ON) {
+const EAST_NPC = RUIN_ON ? RMAP.east.npc : [1922, 838]
+if (RUIN_ON) { // 物件清單在 tools/ruins/build.py 的 E_OBJ（和地形圖一起產生）；'t:' 開頭的是村莊原本的樹
     const E = RMAP.east.spr, et = (k) => { const q = E[k]; return { src: 'townEast', sx: q[0], sy: q[1], sw: q[2], sh: q[3], w: q[2], h: q[3], ax: q[4], ay: q[5], r: q[6] } }
-    for (const [k, x, y] of [['bridge', 2040, 882], ['camp', 1940, 772], ['fire', 2040, 800], ['notice', 1985, 1010], ['post', 1878, 932], ['boat', 2094, 1112]]) TOWN_OBJ.push({ k: 3, img: k, t: et(k), x, y })
-    for (const [k, x, y] of [['pinegrove', 1935, 130], ['pine', 2040, 430], ['oak1', 1885, 600], ['grove1', 1985, 1300], ['oak1', 2035, 250]]) TOWN_OBJ.push({ k: 3, img: k, t: TPROP[k], x, y })
+    for (const [k, x, y, fl] of RMAP.east.objs) TOWN_OBJ.push(k.startsWith('t:') ? { k: 3, img: k.slice(2), t: TPROP[k.slice(2)], x, y } : { k: 3, img: k, t: et(k), x, y, fl })
 }
 // 互動點：走近後按 E／空白鍵（站著時；移動中是衝刺）／畫面上的按鈕
 // 城鎮 NPC（素材：素材包/NPC，8 方向站姿橫排成一張 512×64）。走近會轉身面向玩家並打招呼。
@@ -12970,22 +12969,63 @@ const RUIN_NAME = '晨曦城遺跡', RUIN_STAGE = ['', '橋樑', '城鎮基礎�
 const RUIN_MCH = 'r/zn1/p' // 遺跡裡的移動頻道
 // 完工的示意圖：還沒有完工版美術，測試預覽時先借村莊的完好建築（同一個落地點）。之後每棟有自己的完工圖時放進這張表即可
 const RUIN_DONE = { fountain: 'fountain', house1: 'house1', house2: 'house2', house3: 'house3', shop: 'shop', guild: 'hall', stalls: 'stall' }
-const RUIN_CASTLE = [[1800, 330, 300], [1800, 500, 250], [1650, 420, 180], [1950, 420, 180]] // 城堡本體的阻擋（幾個橢圓疊成）
+// ── 格子碰撞（第一輪驗收改善）：建築、城牆、岩壁、河這些「不是圓的」東西，用 8 px 的格子記能不能走。
+//   建築的範圍是 tools/ruins/build.py 照每張圖實際落地的輪廓量出來的多邊形（FP），不再是一棟一個橢圓；樹、柱子、石堆這類小東西仍用橢圓（會順著滑開）。
+//   gridMove 從「上一個站得住的位置」朝這一幀的位置一小步一小步走，x、y 分開試：斜著走不會從兩格的對角穿過去，貼著牆會沿牆滑。
+const GCS = 8
+const gridMake = (x0, gw, gh) => ({ x0, gw, gh, d: new Uint8Array(gw * gh), sx: NaN, sy: NaN })
+const gridAt = (G, x, y) => { const cx = Math.floor((x - G.x0) / GCS), cy = Math.floor(y / GCS); return cx < 0 || cy < 0 || cx >= G.gw || cy >= G.gh ? 0 : G.d[cy * G.gw + cx] }
+const gridHit = (G, x, y) => gridAt(G, x, y) || gridAt(G, x - 9, y) || gridAt(G, x + 9, y) || gridAt(G, x, y - 5) || gridAt(G, x, y + 5) // 角色腳下：左右 9、前後 5
+function gridPoly(G, pts, v) { // 把多邊形（世界座標）填進格子：格子中心在多邊形裡就算
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+    for (let cy = Math.max(0, Math.floor(y0 / GCS)); cy <= Math.min(G.gh - 1, Math.floor(y1 / GCS)); cy++) for (let cx = Math.max(0, Math.floor((x0 - G.x0) / GCS)); cx <= Math.min(G.gw - 1, Math.floor((x1 - G.x0) / GCS)); cx++) {
+        const x = G.x0 + cx * GCS + GCS / 2, y = cy * GCS + GCS / 2; let ins = false
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins }
+        if (ins) G.d[cy * G.gw + cx] = v
+    }
+}
+function gridMove(G, p) {
+    let x = G.sx, y = G.sy; const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy)
+    if (!(d < 90) || gridHit(G, x, y)) { // 剛進場、換區，或原本站的地方變成不能站（建築換了狀態）：目前的位置被擋就挪到最近的空地
+        if (gridHit(G, p.x, p.y)) out: for (let r = GCS; r < 480; r += GCS) for (let i = 0; i < 16; i++) { const qx = p.x + Math.cos(i * TAU / 16) * r, qy = p.y + Math.sin(i * TAU / 16) * r; if (!gridHit(G, qx, qy)) { p.x = qx; p.y = qy; break out } }
+        G.sx = p.x; G.sy = p.y; return
+    }
+    const n = Math.max(1, Math.ceil(d / 3)), ix = dx / n, iy = dy / n
+    for (let i = 0; i < n; i++) { if (!gridHit(G, x + ix, y)) x += ix; if (!gridHit(G, x, y + iy)) y += iy }
+    p.x = G.sx = x; p.y = G.sy = y
+}
+// 中央村東側的格子（岩壁、崖邊、引道護牆、河；石階連接台地與河灘）：tools/ruins/build.py 烤地形圖時一起算好
+const EAST_G = RUIN_ON ? (() => { const E = RMAP.east, G = gridMake(E.x0, E.grid[0].length, E.grid.length); E.grid.forEach((row, cy) => { for (let cx = 0; cx < row.length; cx++) if (row.charCodeAt(cx) === 49) G.d[cy * G.gw + cx] = 1 }); return G })() : null
+const ruinBank = (y) => RMAP.river + 18 * Math.sin(y / 170) + 10 * Math.sin(y / 61 + 1.3) // 遺跡這一側的河岸線（和 build.py 畫地面用的同一條）
 const ruinT = (k) => RUIN.tc[k] || (RUIN.tc[k] = ((q) => (q[0] === 's' ? { w: q[3], h: q[4], ax: q[5], ay: q[6], r: q[7], fade: q[8] } : { src: 'ruinDecor', sx: q[1], sy: q[2], sw: q[3], sh: q[4], w: q[3], h: q[4], ax: q[5], ay: q[6], r: q[7], fade: q[8] }))(RMAP.spr[k]))
+// 建築切成直條來畫（每條 q[12] px 寬，各自用那一條最前面的落地線排前後）：斜視角的建築左右兩側的牆腳比正面的角高，
+// 整棟只用一個 y 排序的話，站在側牆前面的人會被牆蓋住。g 是同一棟共用的資料（走到建築後面時整棟一起變半透明）
+function ruinStrips(out, k, x, y, fl) {
+    const q = RMAP.spr[k], t = ruinT(k), sl = q[11], W = q[12], g = { t, x, y, fl, sl, W, cx: x + (fl ? -1 : 1) * (t.w / 2 - t.ax) }
+    sl.forEach((v, i) => { const sw = Math.min(W + 1, t.w - i * W); out.push({ k: 3, img: 'rs_' + k, x, y: y + v, fl, g, gi: i, t: { sx: i * W, sy: 0, sw, sh: t.h, w: sw, h: t.h, ax: t.ax - i * W, ay: t.ay + v, r: 0, cw: t.w } }) })
+}
 function ruinBuild() {
     const out = [], dec = (k, x, y, fl) => out.push({ k: 3, img: k, t: ruinT(k), x, y, fl })
+    const G = gridMake(0, Math.ceil(RMAP.W / GCS), Math.ceil(RMAP.H / GCS)), cuts = []
+    for (let cy = 0; cy < G.gh; cy++) { // 河：岸線以西是水；只有斷橋的橋面（斷口之前）可以走
+        const y = cy * GCS + GCS / 2, bx = ruinBank(y) + 6, deck = Math.abs(y - RMAP.ave) <= 26
+        for (let cx = 0; cx * GCS + GCS / 2 < bx; cx++) if (!(deck && cx * GCS + GCS / 2 >= 160)) G.d[cy * G.gw + cx] = 1
+    }
     for (const s of RMAP.sites) {
         const st = RUIN.st[s.id] | 0
         s.parts.forEach(([k, x, y, fl], i) => {
-            const dn = st === 2 && RUIN_DONE[k]
-            if (dn) out.push({ k: 3, img: dn, t: TPROP[dn], x, y })
+            const dn = st === 2 && RUIN_DONE[k], q = RMAP.spr[k], w = (pts) => pts.map(([a, b]) => [x + (fl ? -a : a), y + b])
+            if (dn) out.push({ k: 3, img: dn, t: TPROP[dn], x, y }) // 完工示意：用村莊那棟建築自己的阻擋範圍
+            else if (q[11] && q[11].length) { ruinStrips(out, k, x, y, fl); for (const pl of q[9]) gridPoly(G, w(pl), 1); for (const pl of q[10]) cuts.push(w(pl)) }
             else out.push({ k: 3, img: 'rs_' + k, t: ruinT(k), x, y, fl })
             if (st === 1 && i < 4 && k !== 'bridge') dec('scaffold', x + (fl ? -1 : 1) * ruinT(k).w * 0.3, y + 16, fl) // 建設中：鷹架
         })
         if (st === 1) { dec('mats0', s.at[0] - 84, s.at[1] + 14, 0); dec('notice', s.at[0] + 84, s.at[1] + 10, 0) } // 建設中：建材與工程告示
     }
+    for (const c of cuts) gridPoly(G, c, 0) // 建築範圍裡可以走的地方（城堡正面的樓梯）
     for (const [k, x, y, fl, sid] of RMAP.decor) if (!sid || !(RUIN.st[sid] | 0)) dec(k, x, y, fl) // 屬於某個工程點的瓦礫、倒掉的招牌：那裡動工後就清掉
-    RUIN.objs = out
+    if (RUIN.grid) { G.sx = RUIN.grid.sx; G.sy = RUIN.grid.sy }
+    RUIN.objs = out; RUIN.grid = G
 }
 const ruinSite = (id) => RMAP.sites.find((s) => s.id === id)
 // 說明卡（走近建築按互動）：名稱、重建順序、現況、一句過去、一句未來。沒有任何功能與數值
@@ -13001,8 +13041,8 @@ function ruinInit() {
     RUIN.poi = RMAP.sites.map((s) => ({ id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag ? s.tag[0] : 0, ly: s.tag ? s.tag[1] : 0, tag: s.tag ? s.tagn || s.n : '', act: '🔍 ' + s.n, fn: () => ruinCard(s) }))
     RUIN.poi.push({ id: 'rferry', x: 455, y: 1640, r: 70, lx: 440, ly: 1572, tag: '渡船', act: '⛵ 渡船：回中央村', fn: () => zoneGo(0) })
     // 中央村這一側：斷橋（說明）與渡船。渡船是 Beta 的驗收通道——正式的走法是之後把橋修好
-    POI.push({ id: 'ebridge', x: 2065, y: 882, r: 62, lx: 2170, ly: 812, tag: '銀流河・斷橋', act: '🔍 銀流河大橋', fn: () => ruinCard(ruinSite('bridge')) })
-    POI.push({ id: 'eferry', x: 2052, y: 1104, r: 62, lx: 2100, ly: 1040, tag: '渡船（測試）', act: '⛵ 渡船：前往' + RUIN_NAME + '（測試）', fn: () => zoneGo(1) })
+    POI.push({ id: 'ebridge', x: 2130, y: 882, r: 84, lx: 2170, ly: 806, tag: '銀流河・斷橋', act: '🔍 銀流河大橋', fn: () => ruinCard(ruinSite('bridge')) })
+    POI.push({ id: 'eferry', x: RMAP.east.ferry[0], y: RMAP.east.ferry[1], r: 56, lx: RMAP.east.ferry[0] + 30, ly: RMAP.east.ferry[1] - 70, tag: '渡船（測試）', act: '⛵ 渡船：前往' + RUIN_NAME + '（測試）', fn: () => zoneGo(1) })
 }
 const ruinImg = (list) => Promise.all(list.map(([k, rel]) => IMG[k] ? true : fetchImg(aurl(rel)).then((im) => { IMG[k] = im; return true }, () => false))).then((r) => r.every(Boolean))
 const ruinFiles = () => [['ruinGround', 'ruins/ground.jpg?v=1'], ['ruinDecor', 'ruins/decor.png?v=1'], ...[...new Set(RMAP.sites.flatMap((s) => s.parts.map((q) => q[0])))].map((k) => ['rs_' + k, 'ruins/site-' + k + '.png?v=1'])]
@@ -13020,6 +13060,7 @@ function zoneSet(z, x, y) {
     const tn = $('#townName'); if (tn && tn.firstChild) tn.firstChild.nodeValue = z ? RUIN_NAME : '奧蘭德・中央村'
     try { if (z) sessionStorage.setItem('ol_zone', '1'); else sessionStorage.removeItem('ol_zone') } catch (_) { }
     RUIN.zl = z ? ruinZone(p) : ''; RUIN.zn = z ? RUIN_NAME : '奧蘭德・中央村'; RUIN.znT = 3.2
+    if (RUIN.grid) RUIN.grid.sx = NaN; if (EAST_G) EAST_G.sx = NaN // 換區：格子碰撞從新的位置重新起算
     NET.acc = 9; stallHud(); if (!z) ruinDrop()
 }
 // 換區（玩家走到渡船按互動）：畫面淡出 → 素材載好 → 換地圖 → 淡入。淡出到換好之前不能操作（townBusy）
@@ -13034,25 +13075,18 @@ function zoneTick(dt) {
     const g = RUIN.go; if (!g) return
     g.t += dt
     if (g.ph === 0 && g.t >= 0.35 && g.ok !== null) {
-        if (g.ok) { if (g.z) zoneSet(1, 490 + rnd(-14, 14), 1655 + rnd(-10, 10)); else zoneSet(0, 2030 + rnd(-12, 12), 1092 + rnd(-8, 8)); T.p.dir = g.z ? 2 : 6; T.p.fa = g.z ? 0 : Math.PI }
+        if (g.ok) { if (g.z) zoneSet(1, 490 + rnd(-14, 14), 1655 + rnd(-10, 10)); else zoneSet(0, RMAP.east.land[0] + rnd(-4, 4), RMAP.east.land[1] + rnd(-2, 2)); T.p.dir = g.z ? 2 : 6; T.p.fa = g.z ? 0 : Math.PI }
         else chatLine('sys', '', '（' + RUIN_NAME + '的景物還沒載好，請確認網路後再試一次）')
         g.ph = 1; g.t = 0
     } else if (g.ph === 1 && g.t >= 0.45) RUIN.go = null
 }
 const ruinZone = (p) => { for (const z of RMAP.zones) if (p.x >= z.b[0] && p.x <= z.b[2] && p.y >= z.b[1] && p.y <= z.b[3]) return z.n; return '' }
-// 河與橋面：中央村在河的西岸、遺跡在東岸；只有橋面（斷口之前）可以走到水上
-function zoneBound(p) {
-    if (T.zone) {
-        for (const c of RUIN_CASTLE) townPush(p, c[0], c[1], c[2])
-        const bank = RMAP.river + 14; if (p.x < bank) { if (Math.abs(p.y - RMAP.ave) <= 24) { p.x = Math.max(p.x, 168); p.y = clamp(p.y, RMAP.ave - 20, RMAP.ave + 20) } else p.x = bank }
-    } else if (RUIN_ON) {
-        const E = RMAP.east, bank = E.bank - 14; if (p.x > bank) { if (Math.abs(p.y - E.deck) <= 24) { p.x = Math.min(p.x, 2252); p.y = clamp(p.y, E.deck - 20, E.deck + 20) } else p.x = bank }
-    }
-}
+// 不是圓形的阻擋（建築、城牆、岩壁、河、橋面）：兩張地圖各有一張格子
+function zoneBound(p) { const G = T.zone ? RUIN.grid : EAST_G; if (G) gridMove(G, p) }
 // 進城時：回到中央村（出征回來一律在村莊）；剛開頁而且上次停在遺跡（重新整理、斷線重開）就回到遺跡的渡口
 function zoneTown(fromBattle) {
     if (!RUIN_ON) return
-    if (!RUIN.eastLd) { RUIN.eastLd = true; ruinImg([['townEastG', 'town/ground-east.jpg?v=1'], ['townEast', 'town/east.png?v=1']]).then((ok) => { if (!ok) RUIN.eastLd = false }) }
+    if (!RUIN.eastLd) { RUIN.eastLd = true; ruinImg([['townEastG', 'town/ground-east.jpg?v=2'], ['townEast', 'town/east.png?v=2']]).then((ok) => { if (!ok) RUIN.eastLd = false }) }
     let back = false; try { back = !fromBattle && !RUIN.seen && sessionStorage.getItem('ol_zone') === '1' } catch (_) { }
     RUIN.seen = true; RUIN.go = null
     if (T.zone) zoneSet(0)
@@ -16817,9 +16851,8 @@ function othDash(o, now, cls) {
 const townPush = (p, ox, oy, r) => { const dx = p.x - ox, dy = (p.y - oy) * 1.6, d = Math.hypot(dx, dy) || 0.01, min = r + 10; if (d < min) { p.x += (dx / d) * (min - d); p.y += (dy / d) * (min - d) / 1.6 } }
 // 村莊的碰撞（建築、樹、NPC、攤位、邊界）。只推位置，沒有其他副作用：衝刺會在同一幀分幾小步各算一次
 function townCollide(p) {
-    if (T.zone) { for (const o of RUIN.objs) if (o.t.r) townPush(p, o.x, o.y, o.t.r); zoneBound(p); p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16); return } // 晨曦城遺跡：只有場景物件、城堡、河
+    if (T.zone) { for (const o of RUIN.objs) if (o.t.r) townPush(p, o.x, o.y, o.t.r); p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16); zoneBound(p); return } // 晨曦城遺跡：只有場景物件、城堡、河
     for (const o of TOWN_OBJ) if (o.t.r) townPush(p, o.x, o.y, o.t.r)
-    zoneBound(p)
     for (const a of ARCH_POSTS) townPush(p, a[0], a[1], 10)
     if (wenOn()) townPush(p, WEN.x, WEN.y, 6)
     if (FIN) FIN.collide(p, townPush)
@@ -16827,6 +16860,7 @@ function townCollide(p) {
     for (const n of NPCS) if (npcOn(n)) townPush(p, n.x, n.y, 6)
     if (STALL.on) for (const o of STALL.rows) if (Math.abs(p.x - o.x) <= 130 && Math.abs(p.y - o.y) <= 130) townPush(p, o.x, o.y, STALL_R)
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
+    zoneBound(p) // 格子碰撞放最後：前面的圓形阻擋與邊界把人推開之後，仍然不會被推進岩壁或河裡
 }
 function updateTown(dt) {
     if (XMAS) XMAS.townTick(dt)
@@ -16849,7 +16883,6 @@ function updateTown(dt) {
     const push = (ox, oy, r) => townPush(p, ox, oy, r), Z = T.zone // Z：在晨曦城遺跡（村莊的 NPC、攤位、掛機分身、紀念碑都不在這張地圖）
     zoneTick(dt)
     for (const o of Z ? RUIN.objs : TOWN_OBJ) if (o.t.r) push(o.x, o.y, o.t.r)
-    zoneBound(p)
     if (!Z) {
     for (const a of ARCH_POSTS) push(a[0], a[1], 10)
     if (FIN) FIN.collide(p, townPush) // 冒險紀念碑：走路也擋（以前只有衝刺會算到）
@@ -16860,6 +16893,7 @@ function updateTown(dt) {
     awTownTick()
     const sNear = Z ? null : stallTick(p, push) // 擺攤：攤位的碰撞、選位預覽；回傳走近的攤位
     p.x = clamp(p.x, 24, TW - 24); p.y = clamp(p.y, 70, TH - 16)
+    zoneBound(p)
     const tn = performance.now()
     for (const o of NET.others.values()) {
         o.at += dt; if (o.sayT > 0) o.sayT -= dt
@@ -17245,7 +17279,7 @@ function dnNight(L, Tp, vw, vh, list, st) {
             if (t.lamp !== undefined) { const l = dnLit(0.3 + hash(o.li, 1, 77) * 0.22); if (l > 0) { const fl = 0.95 + Math.sin(st * 9.3 + o.li * 2.1) * 0.05; const cx = o.x + t.fx * 0.6, cy = o.y - 10; dnLight(g, cx, cy, 210 * fl, lampC, 0.5 * l); dnLight(g, cx, cy, 120 * fl, lampC, 0.6 * l); dnLight(g, cx, cy, 55, lampC, 0.55 * l); dnLight(g, o.x + t.fx, o.y + t.fy, 50, lampC, 0.8 * l) } } // 光圈照得遠、越靠近燈越亮（三層疊加）
             else if (DN.win[o.img]) { const W0 = DN.win[o.img], ox = o.x - t.ax, oy = o.y - t.ay; for (let j = 0; j < W0.length; j += 2) dnLight(g, ox + W0[j][0], oy + W0[j][1] + 14, 46, winC, 0.55 * dnLit(0.3)) }
             else if (o.img === 'shrine') { const l = dnLit(0.22); if (l > 0) { dnLight(g, o.x, o.y - 20, 150, '60,104,150', 0.5 * l); for (const f of SHRINE.fire) dnLight(g, o.x + f[0], o.y + f[1] + 10, 64, '70,176,184', 0.55 * l) } } // 冥火：冷色、範圍只在祭壇附近
-            else if (T.zone && o.img.startsWith('rs_')) dnLight(g, o.x, o.y - t.ay * 0.4, Math.min(260, t.w * 0.8), '64,78,104', 0.55 * lv) // 遺跡沒有路燈：月光照在石牆上，夜裡還認得出建築
+            else if (T.zone && o.img.startsWith('rs_')) { if (!o.g) dnLight(g, o.x, o.y - t.ay * 0.4, Math.min(260, t.w * 0.8), '64,78,104', 0.55 * lv); else if (!o.gi) dnLight(g, o.g.cx, o.g.y - o.g.t.ay * 0.4, Math.min(260, o.g.t.w * 0.8), '64,78,104', 0.55 * lv) } // 遺跡沒有路燈：月光照在石牆上，夜裡還認得出建築
             else if (o.img === 'fire') dnLight(g, o.x - 8, o.y - 24, 250 * (0.94 + Math.sin(st * 9 + o.x) * 0.06), '230,140,62', 0.9 * lv) // 營火（T-RUIN）
             else if (o.img === 'fountain') dnLight(g, o.x, o.y - 40, 120, softC, 0.35 * lv * lit) // 噴水池的水面反光，讓廣場中心不會太暗
             else if (o.img === 'mirror') dnLight(g, o.x, o.y - 70 * MIRROR_S, 90 * MIRROR_S, '120,130,190', 0.6 * lv * lit)
@@ -17353,7 +17387,7 @@ function renderTown() {
     }
     // y-sorted
     drawList.length = 0
-    if (Z) { for (const o of RUIN.objs) { const t = o.t; if (o.x < L - t.w || o.x > L + vw + t.w || o.y < Tp - 40 || o.y - t.ay > Tp + vh) continue; drawList.push(o) } }
+    if (Z) { for (const o of RUIN.objs) { const t = o.t, w = t.cw || t.w; if (o.x < L - w || o.x > L + vw + w || o.y < Tp - 40 || o.y - t.ay > Tp + vh) continue; drawList.push(o) } }
     else for (const o of TOWN_OBJ) { if (o.x < L - 160 || o.x > L + vw + 160 || o.y < Tp - 120 || o.y > Tp + vh + 280) continue; drawList.push(o) }
     if (!Z) for (const n of NPCS) if (npcOn(n)) drawList.push(n)
     if (!Z && wenOn()) drawList.push(WEN)
@@ -17383,7 +17417,8 @@ function renderTown() {
         if (o.k === 3) {
             if (XR && o.img === 'fountain' && XMAS.tree(o, p)) continue // 聖誕樹取代水池的圖（位置與碰撞沿用水池）
             const t = o.t, im = (XMAS && XMAS.im(t.src || o.img)) || IMG[t.src || o.img]; if (!im) continue
-            if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
+            if (o.g) { const g = o.g, t0 = g.t, dx = Math.abs(p.x - g.cx); if (t0.fade && dx < t0.w * 0.4 && p.y > g.y - t0.ay * 0.8 && p.y < g.y + g.sl[clamp(Math.floor(((g.fl ? g.cx - p.x : p.x - g.cx) + t0.w / 2) / g.W), 0, g.sl.length - 1)]) ctx.globalAlpha = 0.45 } // 直條畫的建築：角色在那一條的落地線後面，整棟一起半透明
+            else if (t.fade && p.y < o.y && p.y > o.y - t.ay * 0.8 && Math.abs(p.x - o.x) < t.w * 0.36) ctx.globalAlpha = 0.45
             if (t.al) ctx.globalAlpha = t.al // 暫離的人的寵物：跟著半透明
             ctx.imageSmoothingEnabled = true
             if (o.fl) { ctx.save(); ctx.translate(o.x, o.y); ctx.scale(-1, 1); if (t.sx !== undefined) ctx.drawImage(im, t.sx, t.sy || 0, t.sw, t.sh, -t.ax, -t.ay, t.w, t.h); else ctx.drawImage(im, -t.ax, -t.ay, t.w, t.h || t.w); ctx.restore() } // 左右翻轉的場景物件（晨曦城遺跡）
@@ -24086,7 +24121,7 @@ if (window.OLTrade) try {
         refresh: () => { refreshMenu(); renderGear() }, bless: () => { if (forgeAcct() && LCFG.bless) return blLoad() }, myName: () => save.name, get save() { return save }, get state() { return state }
     })
 } catch (e) { console.warn('trade', e); TRADE = null }
-window.__game = { RUIN, zoneGo, zoneSet, ruinBuild, T, openStall, openStallSetup, HC, HC_N, HC_E, HC_LINES, HC_CAP, HC_PG, hcSync, hcTick, hcRest, hcLie, hcSpot, wenClear, HC_KIND, HC_ZZ, netAnswer, get hcHunt() { return HUNT }, get hcZoom() { return ZOOM }, BK, BKS, tgHitAt, get TRADE() { return TRADE }, feeSplit, C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { RUIN, zoneGo, zoneSet, ruinBuild, townCollide, gridHit, EAST_G, T, openStall, openStallSetup, HC, HC_N, HC_E, HC_LINES, HC_CAP, HC_PG, hcSync, hcTick, hcRest, hcLie, hcSpot, wenClear, HC_KIND, HC_ZZ, netAnswer, get hcHunt() { return HUNT }, get hcZoom() { return ZOOM }, BK, BKS, tgHitAt, get TRADE() { return TRADE }, feeSplit, C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, endRun, WIN, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply, qlReset, qlTick, SUB, battleStep, get DPR() { return DPR } }
 Object.assign(window.__game, { GMV, gmHid, gmvSet, netMsg, netBeat, townHud, SK, netTick, netAway, netWake, netPos, netCard, LOBBY })
 Object.assign(window.__game, { cvOpen, stallPoll, itemTipHtml, BL }) // 擺攤與交易的本機測試用（tools/test-p0-d-browser.mjs）
