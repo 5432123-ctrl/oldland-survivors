@@ -1212,7 +1212,7 @@ const enhCost = (o) => ({ gold: ENH_GOLD[o.e || 0], stone: ENH_STONE[o.e || 0] }
 //   額外攻擊（共鳴追擊、傳奇效果）只由普攻出手觸發，不由命中觸發，所以不會互相連鎖；傳奇效果每秒最多一次。
 const AW_PUBLIC = true // v1.10.0 正式公開（2026-12-09）；改回 false 並執行 release-1100-rollback.sql 可以關閉
 const awOn = () => AW_PUBLIC || (BETA && isTester())
-const AWQ_PUBLIC = false // 白、綠、藍裝取消覺醒（2027-01-02）：先在 Beta 驗收；內測服、公開服等創辦人決定後改成 true，並把 game_config 'awk'.minq 的 prod 設成 3（release-awq.sql）
+const AWQ_PUBLIC = true // 白、綠、藍裝取消覺醒（T-AWQ，v2.2.5 正式生效，2027-01-02）；伺服器對應 game_config 'awk'.minq
 const AW_MINQ = BETA || AWQ_PUBLIC || DEV_HOST ? 3 : 0 // 有高階強化覺醒的最低品質：3＝紫色
 const awOK = (I) => enhOK(I) && (I.q || 0) >= AW_MINQ
 const AW_Q = [0.6, 0.75, 0.9, 1, 1.15, 1.25] // 白、綠、藍、紫、紅、金
@@ -3290,7 +3290,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let TRADE = null // 即時交易（src/trade.js）
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
-const BUILD = '2.2.4' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '2.2.5' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
