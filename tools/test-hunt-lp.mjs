@@ -95,6 +95,44 @@ try {
         await x.show(); await sleep(6000); const s2 = await snap(x.ev); say('回到前景', JSON.stringify(s2), JSON.stringify(await DB()))
         say(`背景 ${Math.round(el)} 秒，狩獵 ${s2.secs - s0.secs} 秒，效率 ${Math.round((s2.secs - s0.secs) / el * 100)}%；主執行緒 ${(await cpu() - c0).toFixed(1)} 秒；最長間隔 ${Math.round(s2.lp.maxGap)} 秒；凍結未補 ${s2.lost} 秒；錯誤 ${s2.errs.length}`)
         await shot(x, 'bg-return.png')
+    } else if (MODE === 'pip') { // T-FLOAT：浮動狩獵視窗（子母畫面）。真的開系統子母畫面、切到別的分頁 N 分鐘，量計時器醒來的間隔、狩獵效率、結算；再測停止、收回、網頁被關掉的紀錄
+        const gest = (e) => x.c.send('Runtime.evaluate', { expression: e, userGesture: true, awaitPromise: true, returnByValue: true }).then((r) => r.result.value) // 帶使用者手勢（子母畫面只接受點擊當下的要求）
+        const pip = () => x.ev('(() => { const X = window.__game.HUNTPIP; return X ? { mode: X.MODE, on: X.on(), el: !!document.pictureInPictureElement, s: X.P.s, note: X.note(), err: X.P.err, paused: X.P.v ? X.P.v.paused : null, vw: X.P.v ? X.P.v.videoWidth : 0 } : null })()')
+        await startHunt(x); await sleep(8000)
+        ok(!!(await pip()), '浮動模組已掛上（本機開發主機）'); ok((await pip()).mode === 'std', '這個瀏覽器支援子母畫面', (await pip()).mode)
+        await x.ev("(window.__game.HUNTLP.enter('user'), 1)"); await sleep(1500)
+        ok(await x.ev("(() => { const b = document.querySelector('#lowp [data-a=float]'); return !!b && !b.classList.contains('hidden') && b.getBoundingClientRect().height >= 30 && b.textContent === '縮成浮動視窗' })()"), '低耗能畫面有「縮成浮動視窗」按鈕')
+        await shot(x, 'pip-1-lowp.png')
+        await gest("(document.querySelector('#lowp [data-a=float]').click(), 1)"); await x.until('window.__game.HUNTPIP.on() && !!document.pictureInPictureElement', 8000)
+        let p = await pip(); ok(p.on && p.el && !p.paused && p.vw === 382, '子母畫面已開啟、影片播放中', JSON.stringify({ vw: p.vw, paused: p.paused }))
+        ok(await x.ev("document.querySelector('#lowp [data-a=float]').textContent === '收回浮動視窗'"), '按鈕變成「收回浮動視窗」'); await shot(x, 'pip-2-open.png')
+        const s0 = await snap(x.ev), t0 = Date.now(), n0 = reqs.length, d0 = await DB(); say('切走前', JSON.stringify(s0)); await hide(x, opt('hide', 'tab'))
+        for (let m = 1; m <= +opt('minutes', 7); m++) { await sleep(60000); p = await pip(); say('第', m, '分鐘', JSON.stringify(await snap(x.ev)), 'PIP', JSON.stringify({ on: p.on, el: p.el, paused: p.paused, g: p.s && p.s.g, max: p.s && Math.round(p.s.max * 10) / 10, hid: p.s && p.s.hid, beats: p.s && p.s.beats }), JSON.stringify(await DB())) }
+        const el = (Date.now() - t0) / 1000, s1 = await snap(x.ev), d1 = await DB(); p = await pip(); say('背景期間的請求', JSON.stringify(reqs.slice(n0).reduce((o, r) => (o[r[1]] = (o[r[1]] || 0) + 1, o), {})))
+        say('浮動紀錄\n' + await x.ev('window.__game.HUNTPIP.rep()'))
+        const eff = Math.round((s1.secs - s0.secs) / el * 100); say('浮動視窗＋背景 ' + Math.round(el) + ' 秒，狩獵 ' + (s1.secs - s0.secs) + ' 秒，效率 ' + eff + '%，完成 ' + (s1.runs - s0.runs) + ' 場，結算 ' + (d1.settled - d0.settled) + ' 場')
+        ok(p.on && p.el, '背景 ' + Math.round(el / 60) + ' 分鐘後子母畫面還開著'); ok(s1.on && s1.lost === 0 && p.s.frz === 0 && p.s.g[4] === 0, '沒有被凍結、沒有少打', JSON.stringify({ lost: s1.lost, g: p.s.g }))
+        ok(eff >= 70, '背景狩獵效率 ≥ 70%', eff + '%'); ok(s1.runs - s0.runs >= 1 && d1.settled - d0.settled === s1.runs - s0.runs, '背景期間完成並結算下一場', JSON.stringify({ runs: s1.runs - s0.runs, settled: d1.settled - d0.settled })); ok(d1.flags === d0.flags && !s1.errs.length, '沒有資產異常、沒有錯誤', JSON.stringify(s1.errs))
+        await x.show(); await sleep(3000)
+        // 收回（從按鈕）
+        await gest("(document.querySelector('#lowp [data-a=float]').click(), 1)"); await x.until('!window.__game.HUNTPIP.on() && !document.pictureInPictureElement', 8000); await sleep(800)
+        p = await pip(); ok(/狩獵沒有中斷/.test(p.note), '收回後寫明這一次有沒有中斷', p.note); ok(await x.ev("window.__game.HUNTLP.L.on && window.__game.HUNT.on()"), '收回後仍在低耗能、狩獵照常'); await shot(x, 'pip-3-back.png')
+        // 再開一次：狩獵停止時小視窗顯示停止原因；按「返回遊戲畫面」會一起收掉小視窗
+        await gest("(document.querySelector('#lowp [data-a=float]').click(), 1)"); await x.until('window.__game.HUNTPIP.on()', 8000); await sleep(1500)
+        const px = () => x.ev("(() => { const X = window.__game.HUNTPIP, d = X.P.cx.getImageData(29, 51, 22, 22).data; let r = 0, g = 0, n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) { r += d[i]; g += d[i + 1]; n++ } return n ? [Math.round(r / n), Math.round(g / n)] : [0, 0] })()")
+        const c1 = await px(); await x.ev("(window.__game.HUNT.stop('user', true), 1)"); await sleep(2500); const c2 = await px(); p = await pip()
+        ok(c1[1] > c1[0] && c2[0] >= c2[1] - 40 && p.s.stop === 'user', '狩獵停止：小視窗的圓點由綠變色、紀錄停止原因', JSON.stringify({ c1, c2, stop: p.s.stop })); await shot(x, 'pip-4-stop.png')
+        await x.ev("(document.querySelector('#lowp button').click(), 1)"); await x.until('!window.__game.HUNTPIP.on() && !window.__game.HUNTLP.L.on', 8000); ok(true, '「返回遊戲畫面」一起收掉小視窗')
+        // 浮動期間網頁被關掉：下次開啟看得到上一次停在哪裡
+        await x.ev('(window.__game.HUNTPIP._begin(), 1)'); await sleep(12500) // 只驗紀錄的保存：直接開始量測（不必真的開小視窗）
+        await x.c.send('Page.reload'); await x.until("window.__game && window.__game.HUNTPIP && document.readyState === 'complete'", 40000)
+        const pv = await x.ev('window.__game.HUNTPIP.P.prev'); ok(pv && pv.killed === 1 && !pv.end && pv.beats >= 10, '網頁在浮動期間被關掉：留下紀錄（沒有正常結束）', JSON.stringify(pv && { killed: pv.killed, beats: pv.beats })); say(await x.ev('window.__game.HUNTPIP.rep()'))
+        say('最後資料庫', JSON.stringify(await DB()))
+    } else if (MODE === 'pipperf') { // T-FLOAT：小視窗本身花多少（同一場、同樣秒數）：低耗能 對 低耗能＋小視窗 對 小視窗＋切到背景
+        const n = +opt('secs', 40); await startHunt(x); await sleep(+opt('warm', 45) * 1000); const R = [await measure(x, '正常畫面', n)]
+        await x.ev("(window.__game.HUNTLP.enter('user'), 1)"); await sleep(4000); R.push(await measure(x, '低耗能', n))
+        await x.c.send('Runtime.evaluate', { expression: "(document.querySelector('#lowp [data-a=float]').click(), 1)", userGesture: true }); await x.until('window.__game.HUNTPIP.on()', 8000); await sleep(3000); R.push(await measure(x, '低耗能＋浮動視窗', n))
+        await hide(x, 'tab'); await sleep(4000); R.push(await measure(x, '浮動視窗＋切到背景', n)); await x.show(); await sleep(1500); console.table(R); say('結束', JSON.stringify(await snap(x.ev)))
     } else if (MODE === 'freeze') { // 手機系統會做的事：分頁在背景時把整個網頁凍結（Chrome 的 Page.setWebLifecycleState），200 秒後才回來
         await startHunt(x); await sleep(5000); await hide(x, 'tab'); await sleep(3000); const a = await snap(x.ev), t0 = Date.now(); await x.c.send('Page.setWebLifecycleState', { state: 'frozen' }); await sleep(200000)
         await x.c.send('Page.setWebLifecycleState', { state: 'active' }); await x.show(); await sleep(4000); const b = await snap(x.ev), el = (Date.now() - t0) / 1000; say(JSON.stringify(a), JSON.stringify(b)); await shot(x, 'freeze.png')
