@@ -2940,3 +2940,15 @@ span.cvfr.done { color: #9be08a; border: 1px solid #9be08a66; border-radius: 4px
 .cxi em { font-style: normal; color: #a8dcff; } .cxi em.ok { color: #8fe08a; }
 .cxf { display: inline-flex; align-items: center; gap: 4px; } .cxf .cxm { margin: 0; width: 10px; height: 12px; }
 .witem .cxn { color: #a8dcff; }
+
+/* 晨曦城遺跡（T-RUIN）：建築說明卡 */
+.ruinc { max-width: 420px; margin: 0 auto; text-align: left; }
+.ruinc .rtags { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 2px 0 12px; }
+.ruinc .rstage { font-size: 13px; color: #f3d48a; border: 1px solid #8a6a2c; border-radius: 4px; padding: 3px 9px; background: rgba(20, 17, 13, 0.7); }
+.ruinc .rstate { font-size: 13px; border-radius: 4px; padding: 3px 9px; color: #d8d2c4; background: #4a463d; }
+.ruinc .rstate.s1 { background: #7a5a1c; color: #ffe2a0; } .ruinc .rstate.s2 { background: #2f6a35; color: #d9f5c8; }
+.ruinc .rlore { font-size: 15px; line-height: 1.75; color: #e8dfc8; margin: 0 0 8px; }
+.ruinc .rhope { font-size: 14px; line-height: 1.7; color: #b9c9a4; margin: 0; padding-left: 10px; border-left: 3px solid #6c8a4a; }
+.ruinc .rprev { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #5a4a2c; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ruinc .rprev span { flex: 1 0 100%; font-size: 12px; color: #a39a86; }
+.ruinc .rprev .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 4px; } .ruinc .rprev .btn.on { outline: 2px solid #ffd27a; }
