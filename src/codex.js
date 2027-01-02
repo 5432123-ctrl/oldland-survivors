@@ -32,6 +32,12 @@ window.OL_CODEXUI = (E) => {
         const [k, need] = D.sets[sid].s[i]
         return (all || inv()).filter((o) => o.k === k).map((o) => { const e = o.e | 0, why = e < need ? 'low' : o.lk ? 'locked' : ''; return { u: o.u, k, e, lk: !!o.lk, ok: !why, why } }).sort((a, b) => (b.ok - a.ok) || (a.e - b.e) || (a.u - b.u))
     }
+    // 收藏提示（2027-01-02）：這一件裝備（種類＋強化等級）對我還有沒有收藏價值。一律照已登錄的格子算，不看裝備名稱。
+    //   mark：'ok' 可收藏（至少一格還沒登錄、強化等級也夠）、'miss' 收藏缺件（還有格子沒登錄，但強化等級不夠）、'done' 相關的格子都登錄了、'' 不是收藏品或典藏錄沒開放
+    const IX = {}; for (const sid in D.sets) D.sets[sid].s.forEach(([k, need], i) => { (IX[k] = IX[k] || []).push([sid, i, need]) })
+    const open0 = (k) => (on() && IX[k] ? IX[k].filter(([sid, i]) => got(sid, i) == null) : [])
+    const mark = (k, e) => { if (!on() || !IX[k]) return ''; const L = open0(k); return !L.length ? 'done' : L.some((x) => x[2] <= (e | 0)) ? 'ok' : 'miss' }
+    const need = (k) => open0(k).map(([sid, , n]) => ({ name: D.sets[sid].name, e: n, n: setN(sid), m: D.sets[sid].s.length })).sort((a, b) => a.e - b.e)
     const canReg = (sid, i, all) => got(sid, i) == null && cands(sid, i, all).some((c) => c.ok)
     const volReady = (vid) => { if (vid === 'soul' || !on()) return 0; const all = inv(); let n = 0; for (const sid of setsOf(vid)) D.sets[sid].s.forEach((_, i) => { if (canReg(sid, i, all)) n++ }); return n }
     const anyReady = () => D.vols.some((v) => volReady(v.id) > 0)
@@ -217,6 +223,7 @@ window.OL_CODEXUI = (E) => {
         if (r && r.ok) {
             apply(r); C.fx = [sid, i, r.done]; C.pick = 0
             E.tone(660, 0.07, 'triangle', 0.06); E.tone(990, 0.12, 'triangle', 0.06, 0, 0.07)
+            if (!r.done) E.changed() // 收藏提示跟著更新（完成一組時下面會再通知一次能力變動）
             if (r.done) { say(`「${D.sets[sid].name}」完成：${bText(D.sets[sid].b)}`); E.tone(784, 0.12, 'triangle', 0.07, 0, 0.18); E.tone(1047, 0.16, 'triangle', 0.07, 0, 0.3); E.tone(1568, 0.4, 'triangle', 0.06, 0, 0.44); E.changed() }
             else say('登錄完成，典藏點數 +' + slotPts(c.k, D.sets[sid].s[i][1]))
             if (r.up && r.up.length) { C.up = r.up[r.up.length - 1]; if (!test() && E.mailPoll) try { E.mailPoll() } catch (_) { } }
@@ -224,7 +231,7 @@ window.OL_CODEXUI = (E) => {
             const nx = D.sets[sid].s.findIndex((_, j) => canReg(sid, j)); if (nx >= 0) C.sel = [sid, nx]
         } else {
             const why = (r && r.reason) || 'net'; say(WHY[why] || WHY.net, true); E.tone(180, 0.2, 'square', 0.05)
-            if (why === 'have') apply(r); if (why === 'off' || why === 'old') { await sync(true); if (!on()) return close() }
+            if (why === 'have') { apply(r); E.changed() } if (why === 'off' || why === 'old') { await sync(true); if (!on()) return close() }
         }
         hud(); render()
     }
@@ -272,5 +279,5 @@ window.OL_CODEXUI = (E) => {
     }
     function hud() { } // 入口是村莊裡的典藏官（NPC 頭上的提示由 game.js 依 ready() 顯示）
     function town() { if (!C.st || Date.now() - C.at > 300000) sync(true) }
-    return { C, D, open, close, sync, town, bonus, on, test, ready: () => on() && anyReady(), isOpen: () => !!C.w, rankName: () => { const i = rankI(); return i < 0 ? '' : D.ranks[i].name } }
+    return { C, D, mark, need, open, close, sync, town, bonus, on, test, ready: () => on() && anyReady(), isOpen: () => !!C.w, rankName: () => { const i = rankI(); return i < 0 ? '' : D.ranks[i].name } }
 }

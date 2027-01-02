@@ -85,6 +85,7 @@ const TESTER_KEY = 'oldland-survivors-tester'
 // ② 只在本機開發主機（localhost／127.0.0.1）才接受的「測試碼」旗標。正式站與 Beta 站一律不接受玩家自己改得到的本機標記。
 // 用戶端的 isTester() 只決定「畫面要不要顯示」；任何資產、獎勵、養成進度的功能都由伺服器依 profiles.role 與站別驗證（見共通準則〈四〉）。
 const DEV_HOST = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
 let devTester = DEV_HOST && localStorage.getItem(TESTER_KEY) === '1'
 if (!DEV_HOST) { try { localStorage.removeItem(TESTER_KEY) } catch (_) { } } // 清掉舊版留下的標記
 let saveKey = SAVE_KEY
@@ -1211,6 +1212,9 @@ const enhCost = (o) => ({ gold: ENH_GOLD[o.e || 0], stone: ENH_STONE[o.e || 0] }
 //   額外攻擊（共鳴追擊、傳奇效果）只由普攻出手觸發，不由命中觸發，所以不會互相連鎖；傳奇效果每秒最多一次。
 const AW_PUBLIC = true // v1.10.0 正式公開（2026-12-09）；改回 false 並執行 release-1100-rollback.sql 可以關閉
 const awOn = () => AW_PUBLIC || (BETA && isTester())
+const AWQ_PUBLIC = true // 白、綠、藍裝取消覺醒（T-AWQ，v2.2.5 正式生效，2027-01-02）；伺服器對應 game_config 'awk'.minq
+const AW_MINQ = BETA || AWQ_PUBLIC || DEV_HOST ? 3 : 0 // 有高階強化覺醒的最低品質：3＝紫色
+const awOK = (I) => enhOK(I) && (I.q || 0) >= AW_MINQ
 const AW_Q = [0.6, 0.75, 0.9, 1, 1.15, 1.25] // 白、綠、藍、紫、紅、金
 const AW_T1 = { 10: 1, 11: 1.25, 12: 1.4, 13: 1.6, 14: 1.8, 15: 2 } // 第一次覺醒能力隨強化等級的成長
 const AW_T2 = { 12: 1, 13: 1.25, 14: 1.5, 15: 1.8 } // 第二次覺醒能力
@@ -1256,7 +1260,7 @@ const awTrial = () => !!(BETA && AWT.test && AWT.e > 0 && isTester())
 const effE = (o) => (awTrial() && ITEMS[o.k] && enhOK(ITEMS[o.k]) && Object.values(save.eq).includes(o) ? AWT.e : o.e || 0) // 只有身上穿著的裝備（背包、倉庫、攤位的照實際等級）
 // 一件裝備的覺醒能力（不含上限）：[[能力, 數值], …]、傳奇名稱
 function awItem(o, cls, eOver) {
-    const I = ITEMS[o.k], e = eOver ?? effE(o), out = []; if (!I || !I.slot || !enhOK(I) || e < 10) return { out, lg: '' }
+    const I = ITEMS[o.k], e = eOver ?? effE(o), out = []; if (!I || !I.slot || !awOK(I) || e < 10) return { out, lg: '' }
     const q = AW_Q[I.q || 0]
     if (I.slot === 'weapon') {
         for (const k in AW_WV) { const v = AW_WV[k][e]; if (v) out.push([k, v * q]) }
@@ -1273,7 +1277,7 @@ function awCalc(cls = clsOf(save.cls), eq = save.eq) { // eq：查看別的勇�
     for (const k in AW_CAP) A[k] = 0
     for (const [s] of GEAR_SLOTS) {
         const o = eq[s]; if (!o) continue
-        const I = ITEMS[o.k]; if (!I || !canWear(I, cls) || !enhOK(I)) continue
+        const I = ITEMS[o.k]; if (!I || !canWear(I, cls) || !awOK(I)) continue
         const e = effE(o); if (e < 10) continue
         const q = AW_Q[I.q || 0], b = e >= 15 ? 15 : e >= 12 ? 12 : 10
         if (!A.disp || b > A.disp.lv || (b === A.disp.lv && (I.q || 0) > A.disp.q)) A.disp = { lv: b, q: I.q || 0 }
@@ -3286,8 +3290,7 @@ function setZK(k) { ZK = k; ZOOM = Math.min(H / 620, W / 540) * ZK }
 let RAID = null // 多人團本（src/raid.js）：檔案最後才建立；在那之前所有掛點都當作沒有這個功能
 let TRADE = null // 即時交易（src/trade.js）
 let FR = null // 戰友（src/friend.js）：檔案最後才建立（和 RAID 一樣，之前的掛點都當作沒有）
-const BETA = /\/beta\/(index\.html)?$/.test(location.pathname) // v1.0.2 測試版（只有測試玩家／GM 能進城）
-const BUILD = '2.2.4' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
+const BUILD = '2.2.5' // 遊戲版本（MAJOR.MINOR.PATCH，規則見共通開發準則〈九〉）：只在正式發布時改；和公告版本、?v= 快取版本是三件事。v1.18.4＝封測前修正（語音、菁英寶箱、團本無獎勵挑戰、T-A24）；v1.18.7＝放到桌面（PWA）；v1.19.2＝其他玩家技能特效（不公告，併入世界 BOSS）；v1.20.2＝T-G-FIX1221 四項修正（掉落品質範圍、二轉裝備、一鍵強化、團本來源）；v1.21.0＝凜冬熔爐・首領覺醒（第四章、第三四章 BOSS 戰改造、死亡復活）；v1.22.0＝奧蘭德的聖誕節（聖誕活動、黑化聖誕老人、世界 BOSS 平衡、自己的位置箭頭）；v1.22.1＝王的霸體與體型、世界 BOSS 簡化隊友、自動狩獵走向遠處的王（不公告）
 const isTester = () => devTester || (!!ACCT.user && (ACCT.role === 'tester' || ACCT.role === 'gm'))
 function applyTester() { for (const D of DUNGEONS) if (D.test) D.open = isTester() }
 applyTester()
@@ -14096,7 +14099,7 @@ function bcParts(x) {
     if (x.kind === 'tf' && d.src === 'sum') return ['✦', 'drop', name, ' 在招魂祭壇招來了 ', it, '！']
     if (x.kind === 'enh') {
         const to = clamp(d.to | 0, 1, 99); if (!d.ok || to < 10) return null // 只公告成功達到 +10 以上
-        if (awOn() && I.slot && enhOK(I)) { // 高階強化覺醒：+10／+12／+15 各自的廣播樣式（舊版與尚未開放的站照原本的樣式）
+        if (awOn() && I.slot && awOK(I)) { // 高階強化覺醒：+10／+12／+15 各自的廣播樣式（舊版與尚未開放的站照原本的樣式）
             const W = I.slot === 'weapon' ? AW_W[bcOf(I.cls)] : null, g = I.slot === 'weapon' ? '' : awGroup(awSlot(I.slot))
             if (to >= 15) return ['🌟', 'awk3', '傳奇覺醒！', [name, '#fff'], ' 將 ', it, ' 強化至 +15，覺醒了傳奇之力', W ? '「' + W.lg + '」' : g ? '「' + AW_LG[g].n + '」': '', '！']
             if (to === 12) return ['✦', 'awk2', '二次覺醒！', name, ' 的 ', it, ' 強化至 +12，力量再度共鳴！']
@@ -15743,16 +15746,27 @@ const icoPos = (i) => (i && typeof i === 'object' ? (i.img ? `background-image:u
 const stLines = (st) => Object.keys(st).filter(gstat).map((k) => gstat(k)[0] + ' ' + gstat(k)[1](st[k]))
 function gearToast(txt, warn) { const t = $('#gtoast'), inf = $('#info'); (crOpenNow() ? $('#create') : inf && !inf.classList.contains('hidden') ? inf : $('#town')).appendChild(t); t.textContent = txt; // 公會等視窗開著時，提示要蓋在視窗上面
     t.className = warn ? 'warn' : ''; void t.offsetWidth; t.classList.add('show'); chatLine(warn ? 'warn' : 'sys', '', txt) }
+// ── 收藏提示（2027-01-02）：背包、班洛、攤位共用。判斷在 src/codex.js 的 mark／need（照自己已登錄的格子），這裡只畫標記與說明
+const CXM_T = { ok: '可收藏', miss: '收藏缺件：強化等級還不夠' }
+const cxMk = (k, e) => { const m = CODEX && ITEMS[k] && ITEMS[k].slot ? CODEX.mark(k, e) : ''; return CXM_T[m] ? `<i class="cxm ${m}" title="${CXM_T[m]}"></i>` : '' }
+const cxLack = (k) => !!CODEX && !!ITEMS[k] && !!ITEMS[k].slot && CODEX.need(k).length > 0 // 篩選用：還有沒登錄的格子（強化夠不夠都算）
+function cxInfo(k, e, out) { // out：這件不在我的背包裡（商店、攤位），順便說背包有沒有同一件可以登錄的
+    const m = CODEX && ITEMS[k] && ITEMS[k].slot ? CODEX.mark(k, e) : ''; if (!m) return ''
+    if (m === 'done') return '<div class="cxi done">✓ 相關收藏已完成</div>'
+    return `<div class="cxi ${m}"><b><i class="cxm ${m}"></i>${m === 'ok' ? '可收藏' : '收藏缺件・強化不足'}</b>` + CODEX.need(k).map((r) => `<div><span>${fgEsc(r.name)}<small>${r.n}／${r.m}</small></span><em class="${(e | 0) >= r.e ? 'ok' : ''}">${r.e ? '需要 +' + r.e + ' 以上' : '不需強化'}${(e | 0) >= r.e ? ' ✔' : '・還差 +' + (r.e - (e | 0))}${out && save.bag.some((o) => o && o.k === k && (o.e | 0) >= r.e) ? '<small>背包已有</small>' : ''}</em></div>`).join('') + '</div>'
+}
+const cxFbtn = (attr, on2, n) => `<button class="fbtn cxf${on2 ? ' on' : ''}" ${attr}><i class="cxm ok"></i>收藏缺件${n == null ? '' : ` ${n}`}</button>`
 function slotHtml(key, o, ghost) {
     const bad = o && ITEMS[o.k].slot && !canWear(ITEMS[o.k], clsOf(save.cls))
     return `<button class="slot${bad ? ' bad' : ''}${GW.sel === key ? ' sel' : ''}${o && GW.pop === o.u ? ' pop' : ''}${o && ITEMS[o.k].slot && ITEMS[o.k].q ? ' q' + ITEMS[o.k].q : ''}" data-k="${key}">`
-        + (o ? `<i class="ico" style="${icoPos(ITEMS[o.k])}"></i>${o.n > 1 ? `<b>${o.n}</b>` : ''}${o.e ? `<em class="en">+${o.e}</em>` : ''}${o.lk ? '<i class="lki" title="已上鎖"></i>' : ''}` : ghost != null ? `<i class="ico ghost" style="${icoPos(ghost)}"></i>` : '') + '</button>'
+        + (o ? `<i class="ico" style="${icoPos(ITEMS[o.k])}"></i>${o.n > 1 ? `<b>${o.n}</b>` : ''}${o.e ? `<em class="en">+${o.e}</em>` : ''}${o.lk ? '<i class="lki" title="已上鎖"></i>' : ''}${key[0] === 'b' || key[0] === 'w' ? cxMk(o.k, o.e) : ''}` : ghost != null ? `<i class="ico ghost" style="${icoPos(ghost)}"></i>` : '') + '</button>'
 }
 // 角色數值（職業基礎＋王國強化＋裝備）；綠字是裝備提供的部分
 // ── 高階強化覺醒：介面（裝備說明、角色能力欄、鐵匠預覽）與伺服器狀態（展示憑證、Beta 試穿）
 // 一件裝備的覺醒說明：三個門檻都列出來（還沒到的顯示到達門檻時的數值），讓 +6 的裝備也看得到 +10、+12、+15 會帶來什麼
 function awTipHtml(o, cls, real) {
     const I = ITEMS[o.k]; if (!awOn() || !I || !I.slot || !enhOK(I)) return ''
+    if (!awOK(I)) return (real ? o.e || 0 : effE(o)) >= 10 ? '<div class="taw"><small>✦ 高階強化覺醒只有紫色以上的裝備才有；這件的強化增幅照常生效。</small></div>' : ''
     const e = real ? o.e || 0 : effE(o), wc = bcOf(I.cls || cls), W = AW_W[wc], q = AW_Q[I.q || 0]
     const tier = (lv, nm, lines) => `<div class="awr${e >= lv ? ' on' : ''}"><b>+${lv} ${nm}<em>${e >= lv ? '✔ 已覺醒' : '🔒 未解鎖'}</em></b>${lines}</div>`
     const vals = (at, keys) => awItem(o, cls, Math.max(at, e >= at ? e : at)).out.filter(([k]) => keys.includes(k)).map(([k, v]) => awFmt(k, v)).join('、')
@@ -15776,7 +15790,7 @@ function awPanelHtml(cls, eq) { // eq：查看別的勇者（沒有覺醒就不�
     const A = awCalc(cls, eq || save.eq), ks = Object.keys(AW_CAP).filter((k) => A[k] > 0)
     if (eq && !ks.length && !A.lg && !A.guard && !A.star && !A.brk && !A.well) return ''
     let h = '<div class="eqaw"><div class="awh">✦ 高階強化覺醒</div>'
-    if (!ks.length && !A.lg && !A.guard && !A.star && !A.brk && !A.well) h += '<small>裝備強化到 +10、+12、+15 時覺醒額外能力（點裝備可以看到每一階的內容）。</small>'
+    if (!ks.length && !A.lg && !A.guard && !A.star && !A.brk && !A.well) h += '<small>' + (AW_MINQ ? '紫色以上的' : '') + '裝備強化到 +10、+12、+15 時覺醒額外能力（點裝備可以看到每一階的內容）。</small>'
     else {
         h += '<div class="awl">' + ks.map((k) => `<span${A.raw[k] > AW_CAP[k] + 1e-9 ? ' class="cap" title="已達覺醒上限"' : ''}>${awFmt(k, A[k])}</span>`).join('') + '</div>'
         const lg = []
@@ -15944,6 +15958,7 @@ function itemTipHtml(o, cls, real, worn) {
     if (I.fx && GFX[I.fx]) h += `<div class="tfx"><b>✦ ${GFX[I.fx][0]}</b>${GFX[I.fx][1]}<small>（特殊能力・不受強化影響）</small></div>`
     if (I.slot && o.k.startsWith('f_')) h += fsetHtml(cls) // 凜冬熔爐套裝：目前穿戴件數與 2／4／6 件效果
     if (I.slot && o.k.startsWith('dr_')) h += dsetHtml(cls) // 血月古龍套裝
+    if (!real && I.slot) h += cxInfo(o.k, o.e)
     h += `<div class="td">${I.desc}</div>`
     if (o.lk && !real) h += '<div class="tnb lk"><i class="lki"></i> 已上鎖<small>不能強化、賣給班洛、擺攤或交易；穿脫與存取倉庫不受影響</small></div>'
     if (o.nb) h += '<div class="tnb">⊘ ' + (o.nb === 2 ? '聖誕活動' : '新手禮包') + '・無法交易<small>不能擺攤或交易給別人、班洛收購 ◉1、強化碎裂不留破碎精華</small></div>'
@@ -17624,8 +17639,9 @@ function renderForge() {
     if (FG.res) h += `<div class="fres ${FG.res.ok ? 'ok' : FG.res.kept ? 'kp' : 'bad'}">${fgEsc(FG.res.txt)}</div>`
     // 高階強化覺醒（v1.11.1 重新設計）：主畫面只放一列「覺醒能力」入口（+10／+12／+15 哪幾階已覺醒、下一個門檻），
     // 點了才在獨立面板列出每一階的完整能力——長篇說明不再把視窗撐高、把強化按鈕與關閉按鈕擠出手機畫面
-    const awH = o && enhOK(I) ? awTipHtml(o, clsOf(save.cls), true) : ''
+    const awH = o && awOK(I) ? awTipHtml(o, clsOf(save.cls), true) : ''
     if (awH) h += fgAwEntry(e)
+    else if (o && enhOK(I) && awOn()) h += '<div class="fnote">高階強化覺醒（+10／+12／+15）只有紫色以上的裝備才有。</div>'
     if (o) h += '</div>'
     h += '</div></div>' + fgHoldHtml()
     if (FG.rules) h += fgRules(o && enhOK(I) ? I : null, e)
@@ -18213,7 +18229,7 @@ const GSHOP_SAY = {
     busy: ['（班洛飛快地撥著算盤，嘴角越翹越高……）'],
     err: ['哎呀，算盤卡住了。再來一次，這次不算你錢。', '等等等等，帳對不上……不是我動的手腳，再試一次。']
 }
-const GS = { tab: 'buy', all: false, sel: '', pick: [], last: 0, arm: false, say: '' }
+const GS = { tab: 'buy', all: false, cx: false, sel: '', pick: [], last: 0, arm: false, say: '' }
 const gshopOpen = () => !$('#gshop').classList.contains('hidden')
 // 商品篩選（2026-12-14）：不再每個職業一個頁籤（新增職業會讓頁籤無限增加、擠壞版面），只有「我的職業」（目前職業穿得上的：自己的武器＋全職業防具）與「全部」兩種
 //   排序：武器（依一轉職業）→ 防具；「全部」裡穿不上的商品照樣可以買（替轉職準備），格子稍微變暗並在詳細資料標示
@@ -18221,7 +18237,8 @@ const shopList = (all, cls) => Object.keys(SHOP_BUY).filter((k) => ITEMS[k] && (
 const wearNames = (I) => (I.cls ? Object.keys(CLASSES).filter((c) => canWear(I, c)).map((c) => CLASSES[c].name).join('、') : '全職業')
 function openGShop() {
     if (state !== 'town' || !v103On()) return
-    Object.assign(GS, { tab: 'buy', all: false, pick: [], last: 0, arm: false })
+    if (CODEX) CODEX.town()
+    Object.assign(GS, { tab: 'buy', all: false, cx: false, pick: [], last: 0, arm: false })
     GS.sel = shopList(false, clsOf(save.cls))[0] || ''; sayPick(GS, GSHOP_SAY.open)
     initAudio(); hideTip(); show('#gshop', true); renderGShop()
 }
@@ -18240,7 +18257,7 @@ function gsDetail(o, priceHtml) {
     else if (!o.shop) h += ''
     else if (!cur) h += `<div class="gcmp ok">這個欄位目前沒有裝備，穿上就是全部賺到</div>`
     else h += `<div class="gcmp"><small>和身上的【${fgEsc(instName(cur))}】比較</small>` + rows.map(([k, , , d]) => `<span class="${d > 0 ? 'ok' : d < 0 ? 'no' : ''}">${gstat(k)[0]} ${d > 0 ? '▲' : d < 0 ? '▼' : '＝'} ${Math.abs(d) || ''}</span>`).join('') + '</div>'
-    h += `<div class="gdesc">${fgEsc(I.desc)}</div>` + priceHtml
+    h += cxInfo(o.k, o.e, !o.u) + `<div class="gdesc">${fgEsc(I.desc)}</div>` + priceHtml
     return h
 }
 function renderGShop() {
@@ -18248,12 +18265,13 @@ function renderGShop() {
     const buy = GS.tab === 'buy', cls = clsOf(save.cls)
     let h = `<p class="fq">班洛：「${fgEsc(TOWNQ.busy ? GSHOP_SAY.busy[0] : GS.say)}」</p><div class="gtabs"><button class="gtab${buy ? ' on' : ''}" data-gtab="buy">購買裝備</button><button class="gtab${buy ? '' : ' on'}" data-gtab="sell">販售裝備</button><span class="dgold">◉ ${(save.gold | 0).toLocaleString()}</span></div><div class="fmain">`
     if (buy) {
-        const L = shopList(GS.all, cls); if (!L.includes(GS.sel)) GS.sel = L[0] || ''
-        h += `<div class="fl"><div class="jl-t"><span class="dtabs"><button class="fbtn${GS.all ? '' : ' on'}" data-gall="0">我的職業（${CLASSES[cls].name}）</button><button class="fbtn${GS.all ? ' on' : ''}" data-gall="1">全部</button></span></div><div class="ggrid">`
-        for (const k of L) h += `<button class="gcell${GS.sel === k ? ' on' : ''}${save.gold < SHOP_BUY[k] ? ' poor' : ''}${canWear(ITEMS[k], cls) ? '' : ' nowear'}" data-gbuy="${k}"><span class="slot"><i class="ico" style="${icoPos(ITEMS[k])}"></i></span><em>◉ ${SHOP_BUY[k]}</em></button>`
+        if (!cxOn()) GS.cx = false
+        const all = shopList(true, cls), L = GS.cx ? all.filter(cxLack) : GS.all ? all : shopList(false, cls); if (!L.includes(GS.sel)) GS.sel = L[0] || ''
+        h += `<div class="fl"><div class="jl-t"><span class="dtabs"><button class="fbtn${GS.all || GS.cx ? '' : ' on'}" data-gall="0">我的職業（${CLASSES[cls].name}）</button><button class="fbtn${GS.all && !GS.cx ? ' on' : ''}" data-gall="1">全部</button>${cxOn() ? cxFbtn('data-gall="2"', GS.cx, all.filter(cxLack).length) : ''}</span></div><div class="ggrid">`
+        for (const k of L) h += `<button class="gcell${GS.sel === k ? ' on' : ''}${save.gold < SHOP_BUY[k] ? ' poor' : ''}${canWear(ITEMS[k], cls) ? '' : ' nowear'}" data-gbuy="${k}"><span class="slot"><i class="ico" style="${icoPos(ITEMS[k])}"></i>${cxMk(k, 0)}</span><em>◉ ${SHOP_BUY[k]}</em></button>`
         h += `</div><div class="fnote">武器依職業不同；防具（頭、衣、手、褲、鞋、腰帶）全職業通用。<br>班洛只賣白色基礎裝備——綠色以上的裝備要到副本向精英與王討。</div></div><div class="fr">`
         const k = GS.sel
-        if (!k) h += '<div class="fnone">今天沒有貨</div>'
+        if (!k) h += `<div class="fnone">${GS.cx ? '班洛賣的裝備，相關收藏都完成了' : '今天沒有貨'}</div>`
         else {
             const price = SHOP_BUY[k], okG = save.gold >= price, okB = bagFree() > 0
             h += gsDetail({ k, shop: 1 }, `<div class="fcost"><span class="${okG ? '' : 'no'}">售價 ◉ ${price.toLocaleString()}<small>（持有 ${(save.gold | 0).toLocaleString()}）</small></span><span class="gback">賣回 ◉ ${sellOf(k)}</span></div>`
@@ -18318,7 +18336,7 @@ async function gshopSell() {
         initAudio()
         if (TOWNQ.busy) return
         if ((el = q('[data-gtab]'))) { if (GS.tab !== el.dataset.gtab) { GS.tab = el.dataset.gtab; GS.arm = false; sayPick(GS, GS.tab === 'buy' ? GSHOP_SAY.open : GSHOP_SAY.sellOpen); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
-        else if ((el = q('[data-gall]'))) { const all = el.dataset.gall === '1'; if (GS.all !== all) { GS.all = all; if (!all && !canWear(ITEMS[GS.sel] || {}, clsOf(save.cls))) GS.sel = ''; sayPick(GS, GSHOP_SAY.look); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
+        else if ((el = q('[data-gall]'))) { const all = el.dataset.gall === '1', cx = el.dataset.gall === '2'; if (GS.all !== all || GS.cx !== cx) { GS.all = all; GS.cx = cx; if (!all && !cx && !canWear(ITEMS[GS.sel] || {}, clsOf(save.cls))) GS.sel = ''; sayPick(GS, GSHOP_SAY.look); tone(700, 0.05, 'triangle', 0.04); renderGShop() } }
         else if ((el = q('[data-gbuy]'))) { if (GS.sel !== el.dataset.gbuy) { GS.sel = el.dataset.gbuy; sayPick(GS, canWear(ITEMS[GS.sel], clsOf(save.cls)) ? GSHOP_SAY.look : GSHOP_SAY.lookOther); tone(760, 0.05, 'triangle', 0.04); renderGShop() } }
         else if ((el = q('[data-gs]'))) {
             const o = instAt(el.dataset.gs); if (!o) return
@@ -18354,7 +18372,7 @@ const STALL_S = 1, STALL_CW = 112, STALL_CH = 108, STALL_AY = 92, STALL_R = 40 /
 const STALL = { on: false, cfg: null, rows: [], map: new Map(), mine: null, polled: 0, skew: 0, loading: 0, seq: 0, tell: false, again: false, hint: 0, dx: 0, dy: 0,
     mode: '', v: null, vid: 0, sel: 0, arm: 0, busy: false, say: '', pin: 0, tap: 0,
     pick: [], name: '', tint: 0, last: 0, place: false, why: 'x', gx: 0, gy: 0,
-    tab: 'sell', want: [], wq: '', wf: 'all', wr: -1, wsel: 0, wpick: [], wn: 1, armT: 0 } // T-WANT 收購：tab 出售／收購分頁、want 準備中的收購單、wq／wf 物品搜尋與分類、wsel／wpick／wn 逛攤位時選的收購單與要賣的東西
+    tab: 'sell', want: [], wq: '', wf: 'all', wr: -1, cx: false, wcx: false, wsel: 0, wpick: [], wn: 1, armT: 0 } // T-WANT 收購：tab 出售／收購分頁、want 準備中的收購單、wq／wf 物品搜尋與分類、wsel／wpick／wn 逛攤位時選的收購單與要賣的東西
 // 第二版布棚：參考道具商人莉娜的橘白條紋攤，六種低彩度的條紋布（木頭顏色都一樣）。STALL_TINT 是布棚的主色（選色按鈕用），STALL_CREAM 是條紋的淺色
 const STALL_TINT = ['#ce6e34', '#a04634', '#80583c', '#546a44', '#586a7e', '#aa8042'], STALL_TINT_N = ['橘白', '磚紅米白', '暖棕米白', '暗綠米白', '灰藍米白', '黃褐亞麻'], STALL_CREAM = ['#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#e8dabc', '#dccca8']
 const STALL_WHY = { off: '擺攤還沒有開放。', mbound: '上架的數量包含綁定的強化材料，請減少數量。', have: '你已經有一個營業中的攤位了。', name: '店名長度不對。', name_bad: '這個店名不能使用，換一個吧。', near: '離別的攤位太近了，換一塊空地。', spot: '這裡不能擺攤，換一塊空地。',
@@ -18549,6 +18567,7 @@ async function stallLoad(id) {
 function openStall(id) {
     if (state !== 'town' || !STALL.on || STALL.busy) return
     Object.assign(STALL, { mode: 'view', v: null, vid: id, sel: 0, arm: 0, tab: '', wsel: 0, wpick: [], wn: 1 })
+    if (CODEX) CODEX.town()
     hideTip(); show('#stall', true); renderStall(); stallLoad(id); Q.emit('open:stall')
 }
 function openStallSetup() {
@@ -18579,9 +18598,9 @@ const wantOk = (x) => { const c = STALL.cfg, st = !!ITEMS[x.k].stack; return sta
 const wantDup = (W) => { const s = new Set(); for (const x of W) { const k = x.k + ':' + (ITEMS[x.k].stack ? 0 : x.e); if (s.has(k)) return true; s.add(k) } return false }
 const wantList = () => (wantOn() ? (STALL.want = STALL.want.filter((x) => ITEMS[x.k])) : [])
 function wantCatHtml() {
-    const W = wantList(), qs = STALL.wq.trim().toLowerCase(), L = wantKinds().filter((k) => (STALL.wf === 'all' || wantCat(k) === STALL.wf) && (STALL.wr < 0 || (ITEMS[k].q || 0) === STALL.wr) && (!qs || (ITEMS[k].name + ' ' + (WANT_ALIAS[k] || '')).toLowerCase().includes(qs)))
-    if (!L.length) return '<div class="fnone">找不到符合的物品</div>'
-    return L.map((k) => { const I = ITEMS[k], n = W.filter((x) => x.k === k).length; return `<button class="gcell${n ? ' on' : ''}" data-wadd="${k}"><span class="slot${I.slot && I.q ? ' q' + I.q : ''}"><i class="ico" style="${icoPos(I)}"></i>${n ? `<b>✔</b>` : ''}</span><em style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</em></button>` }).join('')
+    const W = wantList(), qs = STALL.wq.trim().toLowerCase(), L = wantKinds().filter((k) => (STALL.wf === 'all' || wantCat(k) === STALL.wf) && (STALL.wr < 0 || (ITEMS[k].q || 0) === STALL.wr) && (!STALL.wcx || !cxOn() || cxLack(k)) && (!qs || (ITEMS[k].name + ' ' + (WANT_ALIAS[k] || '')).toLowerCase().includes(qs)))
+    if (!L.length) return `<div class="fnone">${STALL.wcx && cxOn() ? '這個範圍沒有還缺的收藏' : '找不到符合的物品'}</div>`
+    return L.map((k) => { const I = ITEMS[k], n = W.filter((x) => x.k === k).length; return `<button class="gcell${n ? ' on' : ''}" data-wadd="${k}"><span class="slot${I.slot && I.q ? ' q' + I.q : ''}"><i class="ico" style="${icoPos(I)}"></i>${n ? `<b>✔</b>` : ''}${cxMk(k, 0)}</span><em style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</em></button>` }).join('')
 }
 function stallSetupSum() {
     const c = STALL.cfg, P = STALL.pick, Wn = wantList(), name = cleanText(STALL.name, 40), nl = Array.from(name).length, m = CUR(c.cur)
@@ -18607,7 +18626,7 @@ function stallSumHtml() {
 const wantFit = (o, w) => !!o && o.k === w.k && (o.e | 0) === (w.e | 0) && !o.nb && !o.lk
 const wantHave = (w) => (ITEMS[w.k].stack ? Math.floor(matFree(w.k) / (w.lot || 1)) : save.bag.filter((o) => wantFit(o, w)).length)
 const wantPrev = (w) => { const I = ITEMS[w.k]; return I.slot ? gsDetail({ k: w.k, e: w.e }, '') : `<div class="gprev"><div class="gbig q${I.q || 0}"><i class="ico" style="${icoPos(I)}"></i></div><div><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}${w.lot > 1 ? ' ×' + w.lot : ''}</b><small>道具・${w.lot > 1 ? `每組 ${w.lot} 個` : '可堆疊'}</small></div></div><div class="gdesc">${fgEsc(I.desc || '')}</div>` }
-const wantRow = (w, on, right, sub) => { const I = ITEMS[w.k]; return `<button class="witem${on ? ' on' : ''}${w.st && w.st !== 'on' ? ' done' : ''}" data-wv="${w.id}"><span class="slot q${I.slot ? I.q || 0 : 0}"><i class="ico" style="${icoPos(I)}"></i>${w.e ? `<em class="en">+${w.e}</em>` : ''}</span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(instName(w))}${w.lot > 1 ? ' ×' + w.lot : ''}</b><em>${right}</em><small>${sub}</small></button>` }
+const wantRow = (w, on, right, sub) => { const I = ITEMS[w.k]; return `<button class="witem${on ? ' on' : ''}${w.st && w.st !== 'on' ? ' done' : ''}" data-wv="${w.id}"><span class="slot q${I.slot ? I.q || 0 : 0}"><i class="ico" style="${icoPos(I)}"></i>${w.e ? `<em class="en">+${w.e}</em>` : ''}${cxMk(w.k, w.e)}</span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(instName(w))}${w.lot > 1 ? ' ×' + w.lot : ''}</b><em>${right}</em><small>${sub}</small></button>` }
 // 別人的攤位・收購分頁：左邊收購單（單價、還收幾件、我有幾件可賣），右邊選要賣的東西 → 確認
 function stallWantView(v, WL) {
     const m = CUR(v.cur), ms = `<i class="c-${m.k}">${m.s}</i>`
@@ -18656,7 +18675,7 @@ function renderStall() {
         h += `<p class="fq">市集登記簿：「攤位開張後會留在原地營業 ${c.hours} 小時——你可以離開、出征或下線，${wt ? `有人把你要的東西賣給你，物品會用信件寄給你。` : `買到的人付的${cu.n}會用信件寄給你。`}」</p>`
         if (wantOn()) h += `<div class="gtabs"><button class="gtab${wt ? '' : ' on'}" data-stab="sell">出售<b>${P.length}</b></button><button class="gtab${wt ? ' on' : ''}" data-stab="want">收購<b>${Wn.length}</b></button><span class="dgold c-${cu.k}">${cu.s} ${Math.floor(+save[cu.k] || 0).toLocaleString()}</span></div>`
         h += '<div class="fmain">'
-        if (wt) h += `<div class="fl wide"><div class="wfilt"><input id="stallWq" class="field" maxlength="12" value="${fgEsc(STALL.wq)}" placeholder="搜尋物品名稱" autocomplete="off" spellcheck="false">${WANT_F.map(([k, n]) => `<button class="fbtn${STALL.wf === k ? ' on' : ''}" data-wf="${k}">${n}</button>`).join('')}</div><div class="wfilt wq"><span>品質</span><button class="fbtn${STALL.wr < 0 ? ' on' : ''}" data-wr="-1">全部</button>${RARITY.slice(0, (LCFG.qmax == null ? 5 : LCFG.qmax) + 1).map((q, i) => `<button class="fbtn${STALL.wr === i ? ' on' : ''}" data-wr="${i}" style="color:${q[1]}">${q[0][0]}</button>`).join('')}</div><div class="wcat" id="stallCat">${wantCatHtml()}</div><div class="fnote">點物品新增收購單（最多 ${wmax} 張）：裝備要指定強化等級，完全相同才收；也可以收${stallStkN()}。<br>別的玩家走到你的攤位前就能直接賣給你，不需要你在線上。</div></div><div class="fr">`
+        if (wt) h += `<div class="fl wide"><div class="wfilt"><input id="stallWq" class="field" maxlength="12" value="${fgEsc(STALL.wq)}" placeholder="搜尋物品名稱" autocomplete="off" spellcheck="false">${WANT_F.map(([k, n]) => `<button class="fbtn${STALL.wf === k ? ' on' : ''}" data-wf="${k}">${n}</button>`).join('')}</div><div class="wfilt wq"><span>品質</span><button class="fbtn${STALL.wr < 0 ? ' on' : ''}" data-wr="-1">全部</button>${RARITY.slice(0, (LCFG.qmax == null ? 5 : LCFG.qmax) + 1).map((q, i) => `<button class="fbtn${STALL.wr === i ? ' on' : ''}" data-wr="${i}" style="color:${q[1]}">${q[0][0]}</button>`).join('')}${cxOn() ? cxFbtn('data-wcx="1"', STALL.wcx) : ''}</div><div class="wcat" id="stallCat">${wantCatHtml()}</div><div class="fnote">點物品新增收購單（最多 ${wmax} 張）：裝備要指定強化等級，完全相同才收；也可以收${stallStkN()}。<br>別的玩家走到你的攤位前就能直接賣給你，不需要你在線上。</div></div><div class="fr">`
         else {
         h += `<div class="fl wide"><div class="jl-t"><b>背包</b><small>點選要上架的東西（最多 ${max} 件）</small></div>${bagTabs('stall', (o) => P.some((x) => x.u === o.u))}<div class="dgrid">`
         h += bagCells('stall', (o, i) => slotHtml('b' + i, o).replace('class="slot', `class="slot${o && !stallCan(o) ? ' noenh' : ''}${o && P.some((x) => x.u === o.u) ? ' pick' : ''}`).replace(' bad', '').replace('data-k=', 'data-sb='))
@@ -18669,7 +18688,7 @@ function renderStall() {
             if (!Wn.length) h += '<div class="fnone">從物品清單點選想收購的東西</div>'
             for (const [xi, x] of Wn.entries()) {
                 const I = ITEMS[x.k], st = !!I.stack
-                h += `<div class="witem edit"><span class="slot q${I.slot ? I.q || 0 : 0}"><i class="ico" style="${icoPos(I)}"></i><em class="en">${!st && x.e ? '+' + x.e : ''}</em></span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</b><button class="fbtn" data-wx="${xi}" title="移除這張收購單">✕</button><div class="wrow2">`
+                h += `<div class="witem edit"><span class="slot q${I.slot ? I.q || 0 : 0}"><i class="ico" style="${icoPos(I)}"></i><em class="en">${!st && x.e ? '+' + x.e : ''}</em><u class="cxs">${cxMk(x.k, x.e)}</u></span><b style="color:${RARITY[I.q || 0][1]}">${fgEsc(I.name)}</b><button class="fbtn" data-wx="${xi}" title="移除這張收購單">✕</button>${!st && cxLack(x.k) ? `<small class="cxn" title="${CODEX.need(x.k).map((r) => fgEsc(r.name)).join('、')}">收藏需要：${CODEX.need(x.k).map((r) => (r.e ? '+' + r.e + ' 以上' : '不需強化')).join('、')}</small>` : ''}<div class="wrow2">`
                     + (st ? `<label>每組<input class="field" data-wl="${xi}" inputmode="numeric" maxlength="3" value="${x.lot || ''}" autocomplete="off">個</label>` : `<label>強化 +<input class="field" data-we="${xi}" inputmode="numeric" maxlength="2" value="${x.e}" autocomplete="off"></label>`)
                     + `<label>收<input class="field" data-wq="${xi}" inputmode="numeric" maxlength="2" value="${x.qty || ''}" autocomplete="off">${st ? '組' : '件'}</label><label class="c-${cu.k}">${cu.s}<input class="field wp" data-wp="${xi}" inputmode="numeric" maxlength="8" value="${x.price || ''}" placeholder="${st ? '每組價格' : '每件價格'}" autocomplete="off"></label></div></div>`
             }
@@ -18713,11 +18732,13 @@ function renderStall() {
             h += `<p class="fq">攤主：<b>${fgEsc(v.owner || '旅人')}</b>　｜　營業剩餘 ${stallLeft(v.exp)}</p><div class="gtabs">${WL.length ? `<button class="gtab${wt ? '' : ' on'}" data-stab="sell">出售<b>${on.length}</b></button><button class="gtab${wt ? ' on' : ''}" data-stab="want">收購<b>${WL.length}</b></button>` : `<span class="stab">販售中 ${on.length} 件</span>`}<span class="dgold c-${m.k}">${m.s} ${have.toLocaleString()}</span></div>`
             if (wt) h += stallWantView(v, WL)
             else {
-            h += `<div class="fmain"><div class="fl"><div class="ggrid">`
-            for (const it of on) h += `<button class="gcell${STALL.sel === it.id ? ' on' : ''}${have < feeSplit(+it.price, v).pay ? ' poor' : ''}" data-sv="${it.id}"><span class="slot q${ITEMS[it.k].q || 0}"><i class="ico" style="${icoPos(ITEMS[it.k])}"></i>${it.e ? `<em class="en">+${it.e}</em>` : ''}${(it.n || 1) > 1 ? `<b>${it.n}</b>` : ''}</span><em>${ms} ${(+it.price).toLocaleString()}</em></button>`
+            const lack = cxOn() ? on.filter((x) => cxLack(x.k)) : [], fx = cxOn() && STALL.cx, show2 = fx ? lack : on
+            if (fx && !lack.some((x) => x.id === STALL.sel)) STALL.sel = lack.length ? lack[0].id : 0
+            h += `<div class="fmain"><div class="fl">${cxOn() && on.length ? `<div class="jl-t"><span class="dtabs"><button class="fbtn${fx ? '' : ' on'}" data-scx="0">全部 ${on.length}</button>${cxFbtn('data-scx="1"', fx, lack.length)}</span></div>` : ''}<div class="ggrid">`
+            for (const it of show2) h += `<button class="gcell${STALL.sel === it.id ? ' on' : ''}${have < feeSplit(+it.price, v).pay ? ' poor' : ''}" data-sv="${it.id}"><span class="slot q${ITEMS[it.k].q || 0}"><i class="ico" style="${icoPos(ITEMS[it.k])}"></i>${it.e ? `<em class="en">+${it.e}</em>` : ''}${(it.n || 1) > 1 ? `<b>${it.n}</b>` : ''}${cxMk(it.k, it.e)}</span><em>${ms} ${(+it.price).toLocaleString()}</em></button>`
             h += `</div><div class="fnote">攤位上的商品由市集保管，買下後直接放進你的背包。<br>價格是攤主自己訂的，買之前看清楚品質、強化等級與能力。</div></div><div class="fr">`
             const it = on.find((x) => x.id === STALL.sel)
-            if (!it) h += `<div class="fnone">${WL.length ? '這個攤位沒有在賣東西，看看「收購」分頁' : '這個攤位的商品都賣完了'}</div>`
+            if (!it) h += `<div class="fnone">${fx && on.length ? '這個攤位沒有你還缺的收藏' : WL.length ? '這個攤位沒有在賣東西，看看「收購」分頁' : '這個攤位的商品都賣完了'}</div>`
             else {
                 // 一次買到幾個（可堆疊的道具）與剩餘數量：只有攤位設定了才顯示
                 const nn = it.n || 1, I = ITEMS[it.k], fs = feeSplit(+it.price, v), okG = have >= fs.pay, okB = bagFree() > 0 || (!!I.stack && save.bag.some((o) => o && o.k === it.k && (o.n || 1) + nn <= I.stack)), nm = fgEsc(instName(it)) + (nn > 1 ? ` ×${nn}` : '')
@@ -18835,13 +18856,15 @@ async function stallPlaceGo() {
         // ── T-WANT 收購
         else if ((el = q('[data-stab]'))) { if (STALL.tab !== el.dataset.stab) { STALL.tab = el.dataset.stab; STALL.arm = 0; hideTip(); tone(700, 0.05, 'triangle', 0.04); renderStall() } }
         else if ((el = q('[data-wf]'))) { STALL.wf = el.dataset.wf; tone(700, 0.05, 'triangle', 0.04); renderStall() }
+        else if ((el = q('[data-scx]'))) { const v = el.dataset.scx === '1'; if (STALL.cx !== v) { STALL.cx = v; STALL.arm = 0; if (!v && !STALL.sel && STALL.v) STALL.sel = (STALL.v.items.find((x) => x.st === 'on') || {}).id || 0; tone(700, 0.05, 'triangle', 0.04); renderStall() } }
+        else if (q('[data-wcx]')) { STALL.wcx = !STALL.wcx; tone(700, 0.05, 'triangle', 0.04); renderStall() }
         else if ((el = q('[data-wr]'))) { STALL.wr = +el.dataset.wr; tone(700, 0.05, 'triangle', 0.04); renderStall() }
         else if ((el = q('[data-wadd]'))) {
             const k = el.dataset.wadd, I = ITEMS[k], W = wantList(), c = STALL.cfg; if (!I) return
             const no = (msg) => { tone(240, 0.08, 'square', 0.04, -40); gearToast(msg, true) }
             if (W.length >= (c.wmax || 4)) return no(`一個攤位最多掛 ${c.wmax || 4} 張收購單。`)
             if (I.stack) { if (W.some((x) => x.k === k)) return no(`【${I.name}】已經在收購單裡了，直接改數量就好。`); W.push({ k, e: 0, lot: Math.min(10, c.wlot || 999), qty: 1, price: 0 }) }
-            else { let e = 0; while (e <= 15 && W.some((x) => x.k === k && x.e === e)) e++; if (e > 15) return; W.push({ k, e, lot: 1, qty: 1, price: 0 }) } // 同一件裝備再點一次：多一張不同強化等級的單
+            else { let e = STALL.wcx && cxLack(k) ? CODEX.need(k)[0].e : 0; while (e <= 15 && W.some((x) => x.k === k && x.e === e)) e++; if (e > 15) return; W.push({ k, e, lot: 1, qty: 1, price: 0 }) } // 同一件裝備再點一次：多一張不同強化等級的單
             STALL.arm = 0; tone(760, 0.05, 'triangle', 0.04); renderStall()
             const sl = box.querySelector('.fr .slist'); if (sl) sl.scrollTop = sl.scrollHeight
             if (!hasTouch) { const inp = box.querySelector(`[data-wp="${W.length - 1}"]`); if (inp) inp.focus() }
@@ -18888,7 +18911,7 @@ async function stallPlaceGo() {
             const f = el.dataset.wp ? 'price' : el.dataset.wq ? 'qty' : el.dataset.wl ? 'lot' : 'e', x = STALL.want[+(el.dataset.wp || el.dataset.wq || el.dataset.wl || el.dataset.we)]
             let v = el.value.replace(/[^\d]/g, '').slice(0, f === 'price' ? 8 : f === 'lot' ? 3 : 2); if (f === 'e' && +v > 15) v = '15'
             if (v !== el.value) el.value = v
-            if (x) { x[f] = v ? +v : 0; if (f === 'e') { const en = el.closest('.witem').querySelector('.en'); if (en) en.textContent = x.e ? '+' + x.e : '' } }
+            if (x) { x[f] = v ? +v : 0; if (f === 'e') { const en = el.closest('.witem').querySelector('.en'); if (en) en.textContent = x.e ? '+' + x.e : ''; const cs = el.closest('.witem').querySelector('.cxs'); if (cs) cs.innerHTML = cxMk(x.k, x.e) } }
             STALL.arm = 0
         }
         else return
@@ -23893,7 +23916,7 @@ if (window.OLTrade) try {
         refresh: () => { refreshMenu(); renderGear() }, bless: () => { if (forgeAcct() && LCFG.bless) return blLoad() }, myName: () => save.name, get save() { return save }, get state() { return state }
     })
 } catch (e) { console.warn('trade', e); TRADE = null }
-window.__game = { HC, HC_N, HC_E, HC_LINES, HC_CAP, HC_PG, hcSync, hcTick, hcRest, hcLie, hcSpot, wenClear, HC_KIND, HC_ZZ, netAnswer, get hcHunt() { return HUNT }, get hcZoom() { return ZOOM }, BK, BKS, tgHitAt, get TRADE() { return TRADE }, feeSplit, C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
+window.__game = { openStall, openStallSetup, HC, HC_N, HC_E, HC_LINES, HC_CAP, HC_PG, hcSync, hcTick, hcRest, hcLie, hcSpot, wenClear, HC_KIND, HC_ZZ, netAnswer, get hcHunt() { return HUNT }, get hcZoom() { return ZOOM }, BK, BKS, tgHitAt, get TRADE() { return TRADE }, feeSplit, C4, renderForge, sprOk, sprIdx, nfOf, ATL, SOULC, SOULK, soulcTick, soulcVis, soulStrike, soulRit, soulcInfo, soulcInfoHtml, soulcCfg, soulQ, FORMS, dash, openDye, dyeTipOpen, dyeTipCheck, dyeTipDue, DYE_TIP, DYE, dyeSync, mateLite, tgHitAt, B2, OFX, OFXst: () => OFX.st, ofxTake, ofxPack, ofxSync, ofxCls, PL, plText, CT, CB, DMS, get FR() { return FR }, get RAID() { return RAID }, get WBOSS() { return WBOSS }, get WBCH() { return WBCH }, chatLine, SK, WHO, CHAT, socIn, socTick, blkSet, socBlocked, sendChat, advHpX, JOB_MAX, ADVT, advtStart, advtEnd, advtHud, advAuto, advCan, advUse, ADV_KIT, openGuild, ADVR, RIT, advRehearse, advPendBase, guildTalk, advNotice, advUnl, advFresh, ritJump, loadPut, loadTake, crPick, crPlay, CR, openJob, jobRec, jobBuild, jobLearn, jobToggleLoad, NODES, JT, myRunCls, clsOf, setClass, FXD, hurtPlayer, jobNeed, jobMax, jobSpAt, BD, bossDrill, PACE2, vt, GK, GK_SAY, gkSay, gkLane, get ac() { return ac }, audMaster: () => master, bgmEl, bgmNode, setMute, audioWake, potHud, ITEMS, AWT, AWV, awCalc, awOn, awTrialSet, awSync, awItem, awTipHtml, awPanelHtml, effE, gearTotal, get Gx() { return G }, TFS, ALT, SOUL, VS, NET, BGF, get bgmNow() { return bgmNow }, get gstate() { return state }, soulBgmSync, mySoul, soulSeen, setPut, tfSync, tfCall, openTf, tfRender, tfBonus, tfScrolls, tfPickSet, tfPickGet, soulSummon, soulCall, soulRecover, soulPend, soulPendSet, altarReveal, tfStart, tfEnd, nfBegin, FORMS, startGame, get PG() { return PG }, LGE, lgTake, lgGo, lgPing, lgHint, Q, save, tgAdd, openChest, STALL, stallSet, stallSpot, openGM, stallPoll, stallTick, updateTown, T, TOWN_OBJ, NPCS, POI, DN, dnUpdate, dnNight, FTN, fountainFx, ftnStep, renderTown, SCN, scnProp, scnTree, scnSmoke, scnMill, scnFlies, scnGlow, calcStats, xpNeed, rollChoices, choose, get choices() { return choices }, SG, SGQ, SG_W, WEAPONS, sgCard, sgApply, sgText, sgSummary, sgPanel, gwOf, openLevelUp, MAXW, bfCap, sgLines, sgRoom, SG, cardEl, sgWire, watchOverlay, sgDemo, togglePause, dropFree, chunkProps, CHUNK, RS, rsPoll, rsFire, rsTick, rsCard, UP, upCheck, upGo, get CLIENT_V() { return CLIENT_V }, openDepot, openGShop, renderDepot, renderGShop, depotMove, gshopBuy, gshopSell, DP, GS, NPCS, TOWNQ, v103On, townRpc, render, spawnEnemy, spawnBoss, hurtPlayer, hitEnemy, dash, townDash, othDash, townCollide, townBusy, netTick, netMsg, LORD, VORTEX, LICH_DMG, useTheme, themeFree, CRYPT_ENV, DMG_GUARD, hazard, specTick, setState: (v) => { state = v }, IMG, PG, LD, need, drop, loadSet, get THEME() { return THEME }, openGuild, CR, crOpen, crClose, crPlay, crPick, crTick, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) update(dt) }, CINFO, classOn, createOn, get G() { return G }, get choices() { return choices }, get state() { return state }, ACCT, acctSync, cloudPush, get saveKey() { return saveKey }, save, ITEMS, giveItem, takeItem, gearTotal, gearAct, toggleGear, renderGear, persist, GW, GOBLIN_DIFFS, useTheme, get THEME() { return THEME }, mobThumb,openNews, update, get G() { return G }, get state() { return state }, start: startGame, T, NET, SPEC, WATCH, DUNGEONS, NPCS, WEN, watchStart, watchStop, specRecv, victory, openBoard, openExpedition, WB, bcShow, bcHint, bcSend, RK, rkRender, TT, TITLES, ttSync, ttFor, ttPlate, openMirror, MIR, mirRender, specIn, specPing, CHEER, cheerSend, cheerShow, specRid, hmacKey, hmacHex, sha256Hex, specJoin, openForge, FG, doEnhance, FGX, FGV, fgvFlush, fgxStart, fgxSeen, fgxSnd, fgxLocal, fgxShow, setPut, save, WEAPONS, whirl, CLASSES, joy, enterTown, set zoom(v) { ZOOM = v }, step: (s) => { for (let i = 0; i < s * 30; i++) if (state === 'play') update(1 / 30) }, choose,
     JT, NODES, jobOn, jobRec, jobWhy, jobLearn, jobReset, jobBuild, jobAddXp, jobGain, jobFree, jobToggleLoad, openJob, closeJob, rollChoices, gameOver, openExp, renderExp, openForge, renderForge, FG, MAIL, GMS, openMail, closeMail, mailPoll, openGM, get bgmEl() { return bgmEl }, get master() { return master }, setOf, openSet, closeSet, dmPush, BC, openBattleChat, closeBattleChat, metaRefund, enhCost, bagRoom, CH, chHud, BUFFS, chestAct, chestPick, endRun, WIN, lootStore, boxClaim, runRecover, killEnemy, ckSave, ckRecover, CK_KEY, LUNGE, RANGED, potTick, potHud, openStore, get LOOT_LOCAL() { return LOOT_LOCAL }, get PG() { return PG }, get CR() { return CR }, FORMS, tfStart, tfEnd, tfTest, tfTestOk, tfMul, awTry, awRoll, AW, mirList, togglePause, specSend, ATL, PAGES, QL, qlApply, qlReset, qlTick, SUB, battleStep, get DPR() { return DPR } }
 Object.assign(window.__game, { GMV, gmHid, gmvSet, netMsg, netBeat, townHud, SK, netTick, netAway, netWake, netPos, netCard, LOBBY })
 Object.assign(window.__game, { cvOpen, stallPoll, itemTipHtml, BL }) // 擺攤與交易的本機測試用（tools/test-p0-d-browser.mjs）
@@ -23982,7 +24005,7 @@ if (window.OL_NYE) try {
     if (window.OL_VWHEEL) try { VWH = window.OL_VWHEEL(E); window.__game.VWH = VWH } catch (e) { console.warn('vwheel', e); VWH = null }
     // 典藏錄（src/codex.js）：同一組接點，再加上登錄用的 townRpc、裝備的取得方式、魂魄收藏（直接讀招魂系統現有的資料，不另外存）
     if (window.OL_CODEXUI) try {
-        CODEX = window.OL_CODEXUI({ ...E, get save() { return save }, get state() { return state }, townRpc, changed: () => { try { renderGear(); if (expOpen()) renderExp() } catch (_) { } },
+        CODEX = window.OL_CODEXUI({ ...E, get save() { return save }, get state() { return state }, townRpc, changed: () => { try { renderGear(); if (expOpen()) renderExp(); if (gshopOpen()) renderGShop(); if (depotOpen()) renderDepot(); if (stallOpen() && STALL.mode === 'view' && !STALL.busy) renderStall() } catch (_) { } }, // 收藏提示：開著的視窗一起更新（擺攤準備有輸入框，不重畫）
             buy: (k) => (v103On() && SHOP_BUY[k]) || 0,
             src: (k) => { const out = [], I = ITEMS[k]; if (!I) return out; for (const D of DUNGEONS) { const L = LCFG.dg[D.id]; if (!L || !L.all.includes(k)) continue; diffsOf(D).forEach((F, i) => { let o = []; try { o = LOOT.gearOdds(D.id, i, k, I.cls || clsOf(save.cls)) } catch (_) { } if (o.length) out.push([D.name, F.name, [...new Set(o.map(([s]) => (s.startsWith('elite') ? '精英' : s === 'king' ? '王' : '終局王')))].join('・')]) }) } return out },
             tf: () => (TFC && TFS.on ? { forms: TFC.forms, sets: TFC.sets, un: TFS.un, bonus: tfBonus, name: (f) => (FORMS[f] || {}).name || f, ico: (f) => soulIco(f) } : null) })
