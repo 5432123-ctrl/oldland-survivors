@@ -173,6 +173,7 @@ body.arena-on #vcd{transform:translateY(-58px)}`
     function titleDraw(o, x, y) {
         const code = o.k === 0 ? (T.on ? T.code : '') : ttlOf(o), d = code && T.defs[code]; if (!d) return false
         const c = E.ctx, name = String(d.n || '').slice(0, 12), col = /^#[0-9a-fA-F]{6}$/.test(d.c || '') ? d.c : '#ffe2a0'
+        if (d.sk && E.ttPlate && E.ttPlate(c, d.sk, name, x, y, o.k === 0 && T.hid ? 0.5 : 1, performance.now() / 1000)) return true // 有專屬造型的稱號（晨曦城重建的六種）
         c.font = `bold 12px ${E.FONT}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'
         const w = c.measureText(name).width + 22, t = performance.now() / 1000, dim = o.k === 0 && T.hid ? 0.5 : 1 // 沒有對外顯示：自己看到的淡一半
         c.globalAlpha = dim; c.fillStyle = 'rgba(16,12,8,0.82)'; E.rrect(x - w / 2, y - 13, w, 17, 8); c.fill()
