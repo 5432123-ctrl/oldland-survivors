@@ -12,3 +12,6 @@ tools/worldboss/key-insert-*.sql
 tools/pvp/key-insert-*.sql
 # 封測資料匯出（對戰紀錄等，已去識別化但不公開）
 /封測資料/
+
+# 晨曦城遺跡：地圖產生過程的預覽圖（tools/ruins/build.py 會重新產生）
+tools/ruins/preview/
