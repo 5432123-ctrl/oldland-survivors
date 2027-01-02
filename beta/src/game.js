@@ -23911,11 +23911,9 @@ if (window.OL_HUNT_MK) try {
         VORTEX, GK, CHUNK, chunkProps, dash, SG, BUFFS, OLA, ACCT, cloudPush, fgWait, useSave, cleared, get saveKey() { return saveKey }, putMeta, acctNote, refreshMenu, tone, POT, bagCount, DUNGEONS, dgCan, isTestDg, rsLocked, bagFree, expOpen, closeExp, dfOf, dfUnlocked, myRunCls, heroG, sprOf, mySkin, ADV_KIT, loadSet, need, claimGate, townBusy, startGame, banner, setOpen, togglePause, choose, chestPick, ITEMS, overLeave, bcOf, CLASSES, diffsOf, DIA_IMG, RARITY, setPut, renderExp, renderBag: renderGear, chat: bcHunt, chatLine })
     HUNT.init(); window.__game.HUNT = HUNT
     if (window.OL_HUNTLP_MK) try {
-        HUNTLP = window.OL_HUNTLP_MK({ dev: DEVT, H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, get bagN() { return bagN() }, bagCount, potUsed, dbg: BETA || DEV_HOST,
+        HUNTLP = window.OL_HUNTLP_MK({ dev: DEVT, H: HUNT, get G() { return G }, get state() { return state }, get save() { return save }, get choices() { return choices }, choose, chestPick, overLeave, townBusy, update, ck: ckTick, loopErr, lowPower, wait: fgWait, POT, ITEMS, bagFree, get bagN() { return bagN() }, bagCount, potUsed,
             quiet: (v) => { LOWP.q = v || LOWP.on }, spec: () => SPEC.on, specTick, netTick, beat: netBeat, overBusy: () => $('#btnMenu').disabled || SETTLE.busy, netBad: () => !navigator.onLine || ACCT.fails > 0 || !!ACCT.err })
         HUNT.setLp(HUNTLP); window.__game.HUNTLP = HUNTLP; window.__game.LOWP = LOWP
-        // 浮動狩獵視窗（src/huntpip.js，T-FLOAT 原型）：只在 Beta 與本機開發主機掛上；內測服、公開服沒有這個按鈕（創辦人真機驗收前不開）
-        if (window.OL_HUNTPIP_MK && (BETA || DEV_HOST)) try { const X = window.OL_HUNTPIP_MK({ dev: DEVT, H: HUNT, LP: HUNTLP }); HUNTLP.setPip(X); window.__game.HUNTPIP = X } catch (e) { console.warn('huntpip', e) }
     } catch (e) { console.warn('huntlp', e); HUNTLP = null }
 } catch (e) { console.warn('hunt', e); HUNT = null }
 // 死亡復活（src/revive.js，排在這支前面載入）：倒數介面與 run_revive；狀態切換、復活後的效果與怒技在這支（rvEnter／rvApply）

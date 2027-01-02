@@ -15,7 +15,6 @@ window.OL_HUNTLP_MK = (E) => {
     const PICK = 0.8 // 選一張卡花的時間（秒）：平常 AI 看牌 0.65 秒＋輪詢，背景補算時照樣從可用時間扣掉
     const L = { on: false, why: '', last: 0, slow: false, run: false, tm: 0, debt: 0, hid: document.hidden ? performance.now() : 0, act: performance.now(), vis: performance.now(), lastW: 0, wt: performance.now(), cu: null, out: false, el: null, txt: {}, stat: { ticks: 0, sim: 0, ms: 0, lost: 0, maxGap: 0 } }
     const now = () => performance.now()
-    let PIP = null // 浮動狩獵視窗（src/huntpip.js，T-FLOAT 原型）：沒載到＝沒有這個按鈕
     const active = () => HN.on && HN.ai && (L.on || document.hidden)
     const breathe = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r() }; c.port2.postMessage(0) }) // 讓出執行緒：按鈕、網路回應不會被一大段補算卡住
 
@@ -82,12 +81,10 @@ window.OL_HUNTLP_MK = (E) => {
         if (L.on || !HN.on || !HN.ai) return
         L.on = true; L.why = why; mount(); L.txt = {}; E.lowPower(true); L.el.classList.remove('hidden'); paint()
         const b = L.el.querySelector('button'); if (b && !document.hidden) try { b.focus({ preventScroll: true }) } catch (_) { }
-        if (PIP) PIP.prepare() // 先把小視窗的影片備好：按下按鈕的那一刻才能直接開（系統只接受點擊當下的要求）
         kick(100)
     }
     function leave() {
         if (!L.on) return
-        if (PIP && PIP.on()) PIP.close()
         if (L.run && L.cu && !document.hidden) { L.out = true; paint(); return } // 還在補打：補完（最多 FG_MS）自動返回，不會因為按太快少打
         L.on = false; L.act = now(); L.el.classList.add('hidden'); E.lowPower(false); E.quiet(false); halt(); H.hud(); if (!HN.on && HN.end && HN.end.shown !== 2) H.endShow() // 只換回畫面：場次、額度、AI 狀態都沒有動過
         if (active()) kick(1000)
@@ -137,17 +134,6 @@ html.lowp body>*:not(#lowp){display:none!important}
 #lowp dd.low{color:#d08a6a}
 #lowp button{font:inherit;font-size:15px;color:#c2b896;background:#000;border:1px solid #4a4334;border-radius:6px;padding:10px 26px;min-height:44px;cursor:pointer}
 #lowp button:hover,#lowp button:focus-visible{border-color:#8a7a50;outline:none}
-#lowp .flw{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:380px;text-align:center}
-#lowp .flw.hidden{display:none}
-#lowp .flw video{width:143px;height:60px;border:1px solid #4a4334;border-radius:6px;background:#000;pointer-events:none}
-#lowp .flw button{font-size:14px;padding:8px 20px;color:#9fc0d8;border-color:#3a4a58}
-#lowp .flw button.hidden{display:none}
-#lowp .flw small{color:#857f70;font-size:12px;min-height:16px}
-#lowp .flw details{font-size:12px;color:#6f8a6f}#lowp .flw details.hidden{display:none}#lowp .flw summary{cursor:pointer;padding:4px 10px}
-#lowp .flw pre{margin:0;font:11px/1.5 ui-monospace,Consolas,monospace;color:#6f8a6f;white-space:pre-wrap;text-align:left}
-@media (max-height:700px){#lowp .flw video{position:absolute;width:2px;height:2px;opacity:.01;border:0}}
-@media (max-height:480px){#lowp .flw{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:4px 10px;max-width:none}#lowp .flw button{padding:6px 16px}}
-@media (max-height:260px),(max-width:260px){#lowp{gap:6px;padding:6px;justify-content:center}#lowp img.lg,#lowp dl,#lowp .sub,#lowp .flw{display:none!important}#lowp .st{font-size:16px}#lowp button{padding:4px 12px;min-height:32px;font-size:13px}}
 @media (max-height:480px){#lowp{gap:8px;font-size:13px}#lowp img.lg{width:150px}#lowp dl{grid-template-columns:auto auto auto auto;gap:4px 18px}#lowp .st{font-size:16px}#lowp button{padding:6px 22px}}
 `
     const ROWS = [['time', '累計狩獵時間'], ['runs', '完成場次'], ['gold', '獲得金幣'], ['pot', '藥水剩餘'], ['bag', '背包'], ['dead', '死亡次數']]
@@ -156,9 +142,8 @@ html.lowp body>*:not(#lowp){display:none!important}
         const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st)
         const el = document.createElement('div'); el.id = 'lowp'; el.className = 'hidden'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '自動狩獵低耗能模式')
         el.innerHTML = '<img class="lg" src="assets/ui/logo-hunt.e8e4337f.webp" alt="OLDLAND 奧蘭德" width="520" height="298"><div class="st"><i></i><span data-f="st"></span></div><div class="sub" data-f="sub"></div><dl>'
-            + ROWS.map(([k, t]) => `<dt>${t}</dt><dd data-f="${k}"${k === 'pot' ? ' class="pt"' : ''}></dd>`).join('') + '</dl><button type="button">返回遊戲畫面</button><div class="flw hidden"><button type="button" data-a="float">縮成浮動視窗</button><small data-f="fl"></small><details class="hidden"><summary>驗收紀錄</summary><pre data-f="flr"></pre></details></div>'
+            + ROWS.map(([k, t]) => `<dt>${t}</dt><dd data-f="${k}"${k === 'pot' ? ' class="pt"' : ''}></dd>`).join('') + '</dl><button type="button">返回遊戲畫面</button>'
         el.querySelector('button').addEventListener('click', leave)
-        el.querySelector('[data-a="float"]').addEventListener('click', () => { if (!PIP) return; if (PIP.on()) PIP.close(); else PIP.open() })
         for (const t of ['pointerdown', 'pointerup', 'wheel']) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true })
         document.body.appendChild(el); L.el = el
     }
@@ -198,12 +183,6 @@ html.lowp body>*:not(#lowp){display:none!important}
         const bt = L.el.querySelector('button'), bl = L.out ? '補打完就返回…' : '返回遊戲畫面'; if (bt.textContent !== bl) bt.textContent = bl
         const used = E.bagN - E.bagFree(); put('bag', `${used} / ${E.bagN}`); L.el.querySelector('[data-f="bag"]').classList.toggle('low', E.bagFree() <= 3)
         put('dead', `${HN.deaths} 次`)
-        if (PIP) { // 浮動視窗：能開才有按鈕；不能開的手機寫一行原因；開過之後寫這一次有沒有被系統暫停
-            const w = L.el.querySelector('.flw'), fb = w.querySelector('button'), can = !!PIP.MODE && ((HN.on && HN.ai) || PIP.on()), msg = PIP.note() || PIP.why() || (can ? '切到其他 App 之前先按這裡，狩獵會在小視窗裡繼續' : '')
-            w.classList.toggle('hidden', !can && !msg); fb.classList.toggle('hidden', !can)
-            const fl = PIP.on() ? '收回浮動視窗' : '縮成浮動視窗'; if (fb.textContent !== fl) fb.textContent = fl
-            put('fl', msg); const rp = E.dbg ? PIP.rep() : ''; put('flr', rp); w.querySelector('details').classList.toggle('hidden', !rp)
-        }
     }
-    return { L, setPip: (x) => { PIP = x }, frzText, enter, leave, on: () => L.on, active, paint, status, _loop: loop, _watch: watch }
+    return { L, frzText, enter, leave, on: () => L.on, active, paint, status, _loop: loop, _watch: watch }
 }
