@@ -12971,7 +12971,15 @@ const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, 
 //     村莊專用的東西（NPC、攤位、掛機分身、出征之門、活動裝飾、任務指標）在遺跡裡不更新也不畫。
 //   · 連線：名片的 a[4] = 4 代表「在遺跡」；移動封包走另一個頻道（r/zn1/p，中繼本來就允許的房間頻道形狀），兩張地圖的人互相不收對方的移動、也不畫對方。
 //   · 素材只在過河時才下載（約 4.5 MB），回村或出征就放掉；村莊只多東側一張地面圖與一張小物件圖。
-const RUIN = { objs: [], poi: [], st: {}, ov: {}, tc: {}, ok: false, ld: null, go: null, zl: '', zn: '', znT: 0, eastLd: false, gd: false, on: false }
+//   · 完工版（2027-01-03，創辦人：完工後的美觀與空間合理性優先，不必和廢墟的物件位置一致）：城鎮基礎建設完工後，整張地圖換成另一套格局 RMAP.city
+//     （tools/ruins/city.py：城牆、晨曦大道、廣場、琥珀街、公會廣場、護城河與城堡、城外的田野）。工程點的代號不變，位置、組成的圖、互動點都換新的；
+//     公會區、琥珀街、金獅館、城堡在各自的工程完工前，用廢墟／建設中的圖放在新位置，腳下蓋一張荒廢版的鋪面（city.patches）。
+//     RUIN.city＝現在畫的是不是完工版；ruinLay() 回傳目前這套格局。換格局時站的位置如果變成不能站，格子碰撞會把人挪到最近、而且走得出去的空地。
+const RUIN = { objs: [], poi: [], st: {}, ov: {}, tc: {}, ok: false, ld: null, go: null, zl: '', zn: '', znT: 0, eastLd: false, gd: false, on: false, city: false }
+const ruinLay = () => (RUIN.city ? RMAP.city : RMAP)
+const ruinCityOn = () => !!RMAP.city && ruinSt('plaza') === 2
+const ruinName = () => (RUIN.city ? '晨曦城' : RUIN_NAME)
+const inPoly = (pts, x, y) => { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins } return ins }
 const RUIN_NAME = '晨曦城遺跡', RUIN_STAGE = ['', '橋樑', '城鎮基礎建設', '公會', '娛樂設施', '晨曦城堡'], RUIN_STN = ['廢墟', '建設中', '完工']
 const RUIN_MCH = 'r/zn1/p' // 遺跡裡的移動頻道
 // 三種外觀各有自己的圖與落地範圍：<圖名>、<圖名>_b（建設中：鷹架、建材堆）、<圖名>_d（完工）。三張圖用同一個落地點對齊（tools/ruins/build.py）
@@ -13018,11 +13026,12 @@ function ruinStrips(out, k, x, y, fl) {
 function ruinBuild() {
     const out = [], dec = (k, x, y, fl) => out.push({ k: 3, img: k, t: ruinT(k), x, y, fl })
     const G = gridMake(0, Math.ceil(RMAP.W / GCS), Math.ceil(RMAP.H / GCS)), cuts = [], brDone = ruinSt('bridge') === 2, base = ruinSt('plaza') === 2
+    const city = ruinCityOn(), LAY = city ? RMAP.city : RMAP, flip = city !== RUIN.city; RUIN.city = city
     for (let cy = 0; cy < G.gh; cy++) { // 河：岸線以西是水；只有橋面可以走（斷橋只到斷口，完工後一路通到地圖西緣）
         const y = cy * GCS + GCS / 2, bx = ruinBank(y) + 6, deck = Math.abs(y - RMAP.ave) <= 26
         for (let cx = 0; cx * GCS + GCS / 2 < bx; cx++) if (!(deck && (brDone || cx * GCS + GCS / 2 >= 160))) G.d[cy * G.gw + cx] = 1
     }
-    for (const s of RMAP.sites) {
+    for (const s of LAY.sites) {
         const st = ruinSt(s.id)
         for (const [k0, x, y, fl] of s.parts) {
             const k = ruinVar(k0, st), q = RMAP.spr[k], w = (pts) => pts.map(([a, b]) => [x + (fl ? -a : a), y + b])
@@ -13034,14 +13043,28 @@ function ruinBuild() {
     for (const c of cuts) gridPoly(G, c, 0) // 建築範圍裡可以走的地方（城堡正面的樓梯）
     // 場景小物（和 tools/ruins/audit.py 同一套規則）：屬於某個工程點的瓦礫、倒掉的招牌，那裡動工就清掉、完工後換成修好的（路燈、雕像）；
     // 不屬於任何工程點的，城鎮基礎建設完工後清掉廢棄物、枯樹換成綠樹。decor2＝完工後才有的擺設（花壇、路燈、旗幟）
-    for (const [k, x, y, fl, sid] of RMAP.decor) {
-        const st = sid ? ruinSt(sid) : base ? 2 : 0
-        const v = st === 0 ? k : st === 1 ? '' : RMAP.swap[k] || (sid || RMAP.junk.includes(k) ? '' : k)
-        if (v) dec(v, x, y, fl)
+    if (!city) {
+        for (const [k, x, y, fl, sid] of RMAP.decor) {
+            const st = sid ? ruinSt(sid) : base ? 2 : 0
+            const v = st === 0 ? k : st === 1 ? '' : RMAP.swap[k] || (sid || RMAP.junk.includes(k) ? '' : k)
+            if (v) dec(v, x, y, fl)
+        }
+        for (const [k, x, y, fl, sid] of RMAP.decor2) if (ruinSt(sid) === 2) dec(k, x, y, fl)
+    } else {
+        // 完工版的擺設：m＝0 一直都在、1 所屬工程點完工後、2 完工前、3 只有施工中、4 只有廢墟
+        for (const [k, x, y, fl, sid, m] of LAY.decor) { const st = sid ? ruinSt(sid) : 2; if (m === 0 || (m === 1 && st === 2) || (m === 2 && st < 2) || (m === 3 && st === 1) || (m === 4 && st === 0)) dec(k, x, y, fl) }
+        for (const pl of LAY.block) gridPoly(G, pl, 1) // 護城河
+        // 從橋頭走不到的空地（城牆與建築圍住的角落、還沒修好的城堡內庭）一律當成不能站：換格局、建築換狀態時不會把人挪進出不來的地方
+        const ok = (cx, cy) => { const x = cx * GCS + GCS / 2, y = cy * GCS + GCS / 2; return x >= 24 && x <= RMAP.W - 24 && y >= 70 && y <= RMAP.H - 16 && !gridHit(G, x, y) }
+        const seen = new Uint8Array(G.gw * G.gh), q = [Math.floor(LAY.safe[1] / GCS) * G.gw + Math.floor(LAY.safe[0] / GCS)]; seen[q[0]] = 1
+        for (let h = 0; h < q.length; h++) { const c = q[h], cx = c % G.gw, cy = (c - cx) / G.gw; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, ny = cy + dy, n = ny * G.gw + nx; if (nx >= 0 && ny >= 0 && nx < G.gw && ny < G.gh && !seen[n] && ok(nx, ny)) { seen[n] = 1; q.push(n) } } }
+        const pk = []; for (let cy = 0; cy < G.gh; cy++) for (let cx = 0; cx < G.gw; cx++) { const n = cy * G.gw + cx; if (!seen[n] && !G.d[n] && ok(cx, cy)) pk.push(n) }
+        for (const n of pk) G.d[n] = 1
     }
-    for (const [k, x, y, fl, sid] of RMAP.decor2) if (ruinSt(sid) === 2) dec(k, x, y, fl)
     if (RUIN.grid) { G.sx = RUIN.grid.sx; G.sy = RUIN.grid.sy }
     RUIN.objs = out; RUIN.grid = G; RUIN.gd = base
+    if (flip || !RUIN.poi.length) ruinPoi()
+    if (flip && T.zone) { const tn = $('#townName'); if (tn && tn.firstChild) tn.firstChild.nodeValue = ruinName(); RUIN.zl = ruinZone(T.p); RUIN.zn = ruinName(); RUIN.znT = 3.2 }
 }
 // 中央村這一側跟著大橋的工程進度：斷橋／施工中／完工（完工後橋面接到地圖東緣，可以直接走過去）；重建期間工頭旁邊多一面貢獻榜
 function eastSync() {
@@ -13068,39 +13091,47 @@ const ruinSite = (id) => RMAP.sites.find((s) => s.id === id)
 // 說明卡（走近建築按互動）：名稱、所屬工程與進度、現況、一句過去、一句未來。捐獻在重建工頭那裡
 const RUIN_PROJ = {}; if (RMAP) for (const p of RMAP.proj) for (const id of p.sites) RUIN_PROJ[id] = p
 function ruinCard(s) {
-    openInfo(s.n, (body) => {
+    s = ruinLay().sites.find((q) => q.id === s.id) || s
+    const st0 = ruinSt(s.id), done = RUIN.city && st0 === 2 && !!s.now
+    openInfo(RUIN.city && s.n2 ? s.n2 : s.n, (body) => {
         const st = ruinSt(s.id), P = RUIN_PROJ[s.id], pj = P && REBUILD && REBUILD.proj(P.id)
         const tag = P ? P.n + (pj ? '・' + (pj.st === 'done' ? '已完工' : pj.st === 'locked' ? '尚未開放' : Math.floor(pj.pts / Math.max(1, pj.need) * 100) + '%') : '') : '全部工程完成後落成'
-        body.innerHTML = `<div class="ruinc"><div class="rtags"><span class="rstage">${fgEsc(tag)}</span><span class="rstate s${st}">${RUIN_STN[st]}</span></div><p class="rlore">${s.lore}</p><p class="rhope">${s.hope}</p>${isTester() ? `<div class="rprev"><span>外觀預覽（只有測試玩家看得到，不存檔）</span>${RUIN_STN.map((n, i) => `<button class="btn${i === st ? ' on' : ''}" data-rs="${i}">${n}</button>`).join('')}<button class="btn" data-rs="-1">實際</button></div>` : ''}</div>`
+        body.innerHTML = `<div class="ruinc"><div class="rtags"><span class="rstage">${fgEsc(tag)}</span><span class="rstate s${st}">${RUIN_STN[st]}</span></div><p class="rlore">${done ? s.now : s.lore}</p>${done ? '' : `<p class="rhope">${s.hope}</p>`}${isTester() ? `<div class="rprev"><span>外觀預覽（只有測試玩家看得到，不存檔）</span>${RUIN_STN.map((n, i) => `<button class="btn${i === st ? ' on' : ''}" data-rs="${i}">${n}</button>`).join('')}<button class="btn" data-rs="-1">實際</button></div>` : ''}</div>`
         for (const b of body.querySelectorAll('[data-rs]')) b.onclick = () => { if (+b.dataset.rs < 0) delete RUIN.ov[s.id]; else RUIN.ov[s.id] = +b.dataset.rs; ruinSync(); ruinCard(s) }
     })
 }
 // 重建紀念碑：全部完工後，走近就是永久的名錄
 const ruinMonu = (s) => (REBUILD && REBUILD.final() ? REBUILD.open('rank') : ruinCard(s))
-function ruinInit() {
-    ruinBuild()
-    RUIN.poi = RMAP.sites.map((s) => (s.id === 'monument'
-        ? { id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag[0], ly: s.tag[1], tag: s.n, get act() { return REBUILD && REBUILD.final() ? '📜 重建紀念碑：捐獻者名錄' : '🔍 ' + s.n }, fn: () => ruinMonu(s) }
-        : { id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag ? s.tag[0] : 0, ly: s.tag ? s.tag[1] : 0, tag: s.tag ? s.tagn || s.n : '', act: '🔍 ' + s.n, fn: () => ruinCard(s) }))
+// 互動點跟著格局走（廢墟版與完工版的位置不同）；完工版用完工後的名字
+function ruinPoi() {
+    const C = RUIN.city, nm = (s) => (C && s.n2) || s.n
+    RUIN.poi = ruinLay().sites.map((s) => (s.id === 'monument'
+        ? { id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag[0], ly: s.tag[1], tag: nm(s), get act() { return REBUILD && REBUILD.final() ? '📜 重建紀念碑：捐獻者名錄' : '🔍 ' + nm(s) }, fn: () => ruinMonu(s) }
+        : { id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag ? s.tag[0] : 0, ly: s.tag ? s.tag[1] : 0, tag: s.tag ? s.tagn || nm(s) : '', act: '🔍 ' + nm(s), fn: () => ruinCard(s) }))
     // 渡船是 Beta 的驗收通道（只有測試玩家能搭）：正式的走法是把橋修好
     RUIN.poi.push({ id: 'rferry', x: 455, y: 1640, r: 70, lx: 440, ly: 1572, tag: '渡船（測試）', on: () => isTester(), act: '⛵ 渡船：回中央村（測試）', fn: () => zoneGo(0) })
+    T.near = null
+}
+function ruinInit() {
+    ruinBuild()
     // 中央村這一側：斷橋（說明）與渡船。渡船是 Beta 的驗收通道——正式的走法是之後把橋修好
     POI.push({ id: 'ebridge', x: 2130, y: 882, r: 84, lx: 2170, ly: 806, get tag() { return ruinSt('bridge') === 2 ? '銀流河大橋' : '銀流河・斷橋' }, on: () => ruinSt('bridge') !== 2, act: '🔍 銀流河大橋', fn: () => ruinCard(ruinSite('bridge')) })
-    POI.push({ id: 'eferry', x: RMAP.east.ferry[0], y: RMAP.east.ferry[1], r: 56, lx: RMAP.east.ferry[0] + 30, ly: RMAP.east.ferry[1] - 70, tag: '渡船（測試）', on: () => isTester(), act: '⛵ 渡船：前往' + RUIN_NAME + '（測試）', fn: () => zoneGo(1) })
+    POI.push({ id: 'eferry', x: RMAP.east.ferry[0], y: RMAP.east.ferry[1], r: 56, lx: RMAP.east.ferry[0] + 30, ly: RMAP.east.ferry[1] - 70, tag: '渡船（測試）', on: () => isTester(), get act() { return '⛵ 渡船：前往' + (ruinCityOn() ? '晨曦城' : RUIN_NAME) + '（測試）' }, fn: () => zoneGo(1) })
     // 重建期間的貢獻榜（工頭旁邊，和村莊的公布欄是兩回事）；全部完工後撤掉，名錄改在遺跡廣場的重建紀念碑
     POI.push({ id: 'rbboard', x: RMAP.east.board[0], y: RMAP.east.board[1] + 26, r: 64, lx: RMAP.east.board[0], ly: RMAP.east.board[1] - 150, tag: '重建貢獻榜', on: () => !!RUIN.bd, act: '📜 重建貢獻榜', fn: () => REBUILD.open('rank') })
 }
 const ruinImg = (list) => Promise.all(list.map(([k, rel]) => IMG[k] ? true : fetchImg(aurl(rel)).then((im) => { IMG[k] = im; return true }, () => false))).then((r) => r.every(Boolean))
-const RUIN_V = 2 // 遺跡素材的版本（tools/ruins/build.py 重新產生後加一）
+const RUIN_V = 3 // 遺跡素材的版本（tools/ruins/build.py 重新產生後加一）
 function ruinFiles() {
-    const ks = new Set(); for (const s of RMAP.sites) for (const q of s.parts) ks.add(ruinVar(q[0], ruinSt(s.id)))
-    return [ruinSt('plaza') === 2 ? ['ruinGroundD', 'ruins/ground-done.jpg?v=' + RUIN_V] : ['ruinGround', 'ruins/ground.jpg?v=' + RUIN_V], ['ruinDecor', 'ruins/decor.png?v=' + RUIN_V], ...[...ks].map((k) => ['rs_' + k, 'ruins/site-' + k + '.png?v=' + RUIN_V])]
+    const C = ruinCityOn(), ks = new Set(); for (const s of (C ? RMAP.city : RMAP).sites) for (const q of s.parts) ks.add(ruinVar(q[0], ruinSt(s.id)))
+    const gd = C ? [['ruinGroundC', 'ruins/' + RMAP.city.ground + '?v=' + RUIN_V], ...RMAP.city.patches.filter((q) => ruinSt(q.sid) < 2).map((q) => ['rs_cp_' + q.sid, 'ruins/' + q.f + '?v=' + RUIN_V])] : [ruinSt('plaza') === 2 ? ['ruinGroundD', 'ruins/ground-done.jpg?v=' + RUIN_V] : ['ruinGround', 'ruins/ground.jpg?v=' + RUIN_V]]
+    return [...gd, ['ruinDecor', 'ruins/decor.png?v=' + RUIN_V], ...[...ks].map((k) => ['rs_' + k, 'ruins/site-' + k + '.png?v=' + RUIN_V])]
 }
 // 只載目前外觀用得到的圖（三種外觀全部約 7 MB，實際用到的約三分之一）；已經載過的不重載
 function ruinLoad() { return RUIN.ld || (RUIN.ld = ruinImg(ruinFiles()).then((ok) => { RUIN.ld = null; RUIN.ok = ok; return ok })) }
 function ruinDrop() { // 離開遺跡：放掉遺跡的圖（和 drop() 同一個做法；之後再去時檔案還在瀏覽器快取裡）
     if (RUIN.ld) return
-    for (const k of Object.keys(IMG)) { if (!(k.startsWith('rs_') || k === 'ruinGround' || k === 'ruinGroundD' || k === 'ruinDecor')) continue; const im = IMG[k]; if (im) { if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL } delete IMG[k] }
+    for (const k of Object.keys(IMG)) { if (!(k.startsWith('rs_') || k === 'ruinGround' || k === 'ruinGroundD' || k === 'ruinGroundC' || k === 'ruinDecor')) continue; const im = IMG[k]; if (im) { if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL } delete IMG[k] }
     RUIN.ok = false
 }
 // 換區：直接換（出征回來、重新整理後回到遺跡）。位置、地圖大小、介面上的地名、攤位按鈕、名片一起換
@@ -13108,9 +13139,9 @@ function zoneSet(z, x, y) {
     const p = T.p; T.zone = z; TW = z ? RMAP.W : VW0 + RMAP.east.w; TH = z ? RMAP.H : VH0
     if (x !== undefined) { p.x = x; p.y = y }
     p.moving = false; p.dashT = p.blT = 0; T.near = null; show('#btnAct', false); joyStop()
-    const tn = $('#townName'); if (tn && tn.firstChild) tn.firstChild.nodeValue = z ? RUIN_NAME : '奧蘭德・中央村'
+    const tn = $('#townName'); if (tn && tn.firstChild) tn.firstChild.nodeValue = z ? ruinName() : '奧蘭德・中央村'
     try { if (z) sessionStorage.setItem('ol_zone', '1'); else sessionStorage.removeItem('ol_zone') } catch (_) { }
-    RUIN.zl = z ? ruinZone(p) : ''; RUIN.zn = z ? RUIN_NAME : '奧蘭德・中央村'; RUIN.znT = 3.2
+    RUIN.zl = z ? ruinZone(p) : ''; RUIN.zn = z ? ruinName() : '奧蘭德・中央村'; RUIN.znT = 3.2
     if (RUIN.grid) RUIN.grid.sx = NaN; if (EAST_G) EAST_G.sx = NaN // 換區：格子碰撞從新的位置重新起算
     NET.acc = 9; stallHud(); if (!z) ruinDrop()
 }
@@ -13138,11 +13169,11 @@ function zoneTick(dt) {
             else if (g.z) zoneSet(1, 490 + rnd(-14, 14), 1655 + rnd(-10, 10)); else zoneSet(0, RMAP.east.land[0] + rnd(-4, 4), RMAP.east.land[1] + rnd(-2, 2))
             T.p.dir = g.z ? 2 : 6; T.p.fa = g.z ? 0 : Math.PI
         }
-        else chatLine('sys', '', '（' + RUIN_NAME + '的景物還沒載好，請確認網路後再試一次）')
+        else chatLine('sys', '', '（' + ruinName() + '的景物還沒載好，請確認網路後再試一次）')
         g.ph = 1; g.t = 0
     } else if (g.ph === 1 && g.t >= 0.45) RUIN.go = null
 }
-const ruinZone = (p) => { for (const z of RMAP.zones) if (p.x >= z.b[0] && p.x <= z.b[2] && p.y >= z.b[1] && p.y <= z.b[3]) return z.n; return '' }
+const ruinZone = (p) => { for (const z of ruinLay().zones) if (z.q ? inPoly(z.q, p.x, p.y) : p.x >= z.b[0] && p.x <= z.b[2] && p.y >= z.b[1] && p.y <= z.b[3]) return z.n; return '' }
 // 不是圓形的阻擋（建築、城牆、岩壁、河、橋面）：兩張地圖各有一張格子
 function zoneBound(p) { const G = T.zone ? RUIN.grid : EAST_G; if (G) gridMove(G, p) }
 // 進城時：回到中央村（出征回來一律在村莊）；剛開頁而且上次停在遺跡（重新整理、斷線重開）就回到遺跡的渡口
@@ -13167,7 +13198,7 @@ function ruinFire(o, t) {
 }
 // 遺跡的空氣：隨風飄的灰燼、河面的反光。無狀態（由時間與編號算出），只畫在畫面內；精簡畫質減半
 function ruinAmb(L, Tp, vw, vh, t) {
-    const n = QL.lvl >= 2 ? 9 : 18
+    const n = RUIN.city ? 0 : QL.lvl >= 2 ? 9 : 18 // 完工版沒有灰燼
     ctx.fillStyle = '#d8d2c4'
     for (let i = 0; i < n; i++) {
         const sp = 14 + hash(i, 1, 55) * 16, x = L + (((hash(i, 2, 55) * (vw + 80) + t * sp) % (vw + 80)) + vw + 80) % (vw + 80) - 40, y = Tp + ((hash(i, 3, 55) * (vh + 60) - t * sp * 0.35 + Math.sin(t * 0.7 + i) * 12) % (vh + 60) + vh + 60) % (vh + 60) - 30
@@ -13186,7 +13217,7 @@ function zoneFade() {
     const g = RUIN.go; if (!g) return
     const a = g.ph === 0 ? Math.min(1, g.t / 0.3) : Math.max(0, 1 - g.t / 0.45)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(8,7,6,${a})`; ctx.fillRect(0, 0, cv.width, cv.height); ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
-    if (g.ph === 0 && g.t > 0.6) tagText(g.br ? (g.z ? '走過銀流河大橋…' : '走過大橋回中央村…') : g.z ? '渡河前往' + RUIN_NAME + '…' : '渡河回中央村…', W / 2, H / 2, '#f3e3b8', 18)
+    if (g.ph === 0 && g.t > 0.6) tagText(g.br ? (g.z ? '走過銀流河大橋…' : '走過大橋回中央村…') : g.z ? '渡河前往' + (ruinCityOn() ? '晨曦城' : RUIN_NAME) + '…' : '渡河回中央村…', W / 2, H / 2, '#f3e3b8', 18)
 }
 if (RUIN_ON) ruinInit()
 const RB_SAY = ['木材、石材、鐵礦，打精英怪和首領就會掉。有多少我收多少！', '這座城不是哪一個人蓋得起來的。一人一塊磚，總會蓋完。', '捐的東西不會還你，也不會讓你變強——只會讓你的名字留在碑上。', '橋先通，城門再立，然後才輪得到那些花俏的店。急不得。']
@@ -17441,7 +17472,8 @@ function renderTown() {
     const gi = IMG.grass
     if (gi && !XR && !Z && (L < 0 || Tp < 0 || L + vw > TW || Tp + vh > TH)) { const S = gi.width; for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(Tp / S) * S; gy < Tp + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
     const tg = (XR && XMAS.im('townGround')) || IMG.townGround
-    if (Z) { const rg = (RUIN.gd && IMG.ruinGroundD) || IMG.ruinGround || IMG.ruinGroundD; if (rg) ctx.drawImage(rg, 0, 0, TW, TH) }
+    if (Z && RUIN.city && IMG.ruinGroundC) { ctx.drawImage(IMG.ruinGroundC, 0, 0, TW, TH); for (const q of RMAP.city.patches) { const im = ruinSt(q.sid) < 2 && IMG['rs_cp_' + q.sid]; if (im && q.x < L + vw && q.x + q.w > L && q.y < Tp + vh && q.y + q.h > Tp) ctx.drawImage(im, q.x, q.y, q.w, q.h) } } // 完工版；還沒完工的區蓋上荒廢的鋪面
+    else if (Z) { const rg = (RUIN.gd && IMG.ruinGroundD) || IMG.ruinGround || IMG.ruinGroundD || IMG.ruinGroundC; if (rg) ctx.drawImage(rg, 0, 0, TW, TH) }
     else if (tg) { ctx.drawImage(tg, 0, 0, VW0, VH0); if (RUIN_ON && IMG.townEastG && L + vw > VW0 - 2) ctx.drawImage(IMG.townEastG, VW0 - 1, 0, RMAP.east.w + 1, VH0) } // 東側：銀流河西岸
     // 出征拱門下的傳送光
     const gate = POI[0], pulse = 0.5 + Math.sin(p.at * 3) * 0.5
