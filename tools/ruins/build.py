@@ -49,19 +49,23 @@ SPR = {
     'well': ('well1', 'decor'), 'statue0': ('statue0', 'decor'), 'statue1': ('statue1', 'decor'), 'statue3': ('statue3', 'decor'),
     'camp': ('camp', 'decor'), 'fire': ('fire0', 'decor'), 'post': ('post3', 'decor'), 'notice': ('notice1', 'decor'), 'boat': ('boat', 'decor'),
     'scaffold': ('scaffold', 'decor'), 'mats0': ('mats0', 'decor'), 'mats1': ('mats1', 'decor'),
+    # 完工後的街道小物（修好的路燈、活的樹、花叢、水井、雕像）與重建貢獻榜
+    'lamp_d': ('lamp_done', 'decor'), 'tree_d': ('tree_done', 'decor'), 'bush_d': ('bush_done', 'decor'), 'well_d': ('well_done', 'decor'), 'statue_d': ('statue_done', 'decor'), 'board': ('board', 'decor'),
     'rock0': ('rock0', 'east'), 'rock1': ('rock1', 'east'), 'rock2': ('rock2', 'east'), 'reed0': ('reed0', 'east'), 'reed1': ('reed1', 'east'), 'reed2': ('reed2', 'east'), 'jetty': ('jetty', 'east'),
 }
-EAST = ['bridge', 'camp', 'fire', 'post', 'notice', 'boat', 'rock0', 'rock1', 'rock2', 'reed0', 'reed1', 'reed2', 'jetty']  # 中央村東側也會用到的（另外排一張小圖）
+EAST = ['bridge', 'bridge_b', 'bridge_d', 'board', 'camp', 'fire', 'post', 'notice', 'boat', 'rock0', 'rock1', 'rock2', 'reed0', 'reed1', 'reed2', 'jetty']  # 中央村東側也會用到的（另外排一張小圖）
 # 阻擋半徑（世界 px；0＝可以走過去）與「走到後面時變半透明」。沒列的：建築＝可見寬 × 0.3、小物＝0
 RAD = {'keep': 0, 'cgate': 78, 'ctower': 46, 'gate': 0, 'tower': 58, 'wall': 0, 'breach': 0, 'fountain': 100, 'monument': 56, 'stalls': 0, 'bridge': 0,
        'tree1': 14, 'tree2': 16, 'well': 26, 'statue0': 18, 'statue1': 18, 'statue3': 18, 'pillar0': 16, 'pillar1': 16, 'pillar3': 16, 'lamp0': 8, 'lamp1': 8, 'lamp2': 8, 'lamp3': 8,
        'camp': 54, 'fire': 20, 'post': 8, 'notice': 18, 'boat': 40, 'scaffold': 34, 'cart0': 30, 'cart1': 30, 'cart3': 30, 'barrels0': 26, 'barrels2': 26, 'mats0': 28, 'mats1': 28,
-       'rubble0': 36, 'rubble1': 34, 'rubble2': 36, 'rubble3': 36, 'sign0': 22, 'sign1': 22, 'sign2': 22, 'sign3': 22, 'rock0': 36, 'rock1': 36, 'rock2': 36}
+       'rubble0': 36, 'rubble1': 34, 'rubble2': 36, 'rubble3': 36, 'sign0': 22, 'sign1': 22, 'sign2': 22, 'sign3': 22, 'rock0': 36, 'rock1': 36, 'rock2': 36,
+       'lamp_d': 8, 'tree_d': 14, 'well_d': 26, 'statue_d': 18, 'board': 30}
 NOFADE = {'fountain', 'bridge', 'boat', 'fire', 'stalls', 'breach'}
 
+BOX = {}   # 原始檔名 → 裁切框的左上角（同一棟的三種狀態用它對齊）
 def load(name):
     im = Image.open(os.path.join(RAW, name + '.png')).convert('RGBA')
-    if name == 'keep':  # 生成時底下多了一塊灰白色的底：去掉
+    if name in ('keep', 'keep_build'):  # 生成時底下多了一塊灰白色的底：去掉
         px = im.load()
         for y in range(330, im.height):
             for x in range(im.width):
@@ -69,6 +73,7 @@ def load(name):
                 if a and min(r, g, b) > 168 and max(r, g, b) - min(r, g, b) < 26: px[x, y] = (0, 0, 0, 0)
     a = im.split()[3].point(lambda v: 255 if v > 40 else 0)
     box = a.getbbox()
+    BOX[name] = (max(0, box[0] - 1), max(0, box[1] - 1))
     return im.crop((max(0, box[0] - 1), max(0, box[1] - 1), min(im.width, box[2] + 1), min(im.height, box[3] + 1)))
 
 def foot(im):
@@ -93,6 +98,20 @@ META['breach'].update(ay=META['breach']['h'] - 30)
 META['wall'].update(ay=META['wall']['h'] - 40)
 META['stalls'].update(ay=META['stalls']['h'] - 26)
 
+# ───────── 三種狀態（晨曦城全民重建）：每張工程點建築另有「建設中」（<圖>_b）與「完工」（<圖>_d）。
+#   三張是同一張原圖改出來的（同一個畫布、同一個角度與落地位置），所以用各自的裁切框和原圖的差把落地點對齊，地圖上的座標不必改。
+FPS = {'keep': KS}
+VAR = {'b': '_build', 'd': '_done'}
+VOFF = {}   # 狀態圖 → (原圖, 原圖座標的位移)：手寫的碰撞外框照這個位移搬過去
+for k in [k for k, m in META.items() if m['kind'] == 'site']:
+    f = SPR[k][0]; sc = FPS.get(k, 1)
+    for v, suf in VAR.items():
+        if not os.path.exists(os.path.join(RAW, f + suf + '.png')): continue
+        im = load(f + suf); ox, oy = BOX[f][0] - BOX[f + suf][0], BOX[f][1] - BOX[f + suf][1]
+        if sc != 1: im = im.resize((int(im.width * sc), int(im.height * sc)), Image.BICUBIC)
+        kv = k + '_' + v; IM[kv] = im; VOFF[kv] = (k, ox, oy); FPS[kv] = sc
+        META[kv] = dict(META[k], w=im.width, h=im.height, ax=round(META[k]['ax'] + ox * sc, 1), ay=round(META[k]['ay'] + oy * sc, 1))
+
 # ───────── 碰撞外框（FP）：每張建築圖「實際接觸地面」的範圍，圖上座標的多邊形。沒有手寫的用 auto_quad 從底部輪廓推算（斜視角建築的底面是平行四邊形）。
 #   CUT＝外框裡可以走的範圍（例如城堡正面的樓梯）；FPS＝這張圖載入後放大的倍率（手寫座標照原圖寫）。改完跑 python -I tools/ruins/fpview.py 看外框疊圖。
 #   遊戲裡（src/game.js 的 ruinGrid）把這些多邊形畫進 8 px 的格子，角色腳下的格子被擋住就不能走；小物件（樹、柱子、石堆）仍用 RAD 的橢圓。
@@ -114,7 +133,6 @@ def auto_hex(im, d=0.19):
     L, F, R, _ = auto_quad(im); w = im.width; dd = w * d
     return [L, F, R, [round(R[0] - 0.04 * w), round(R[1] - dd)], [round((L[0] + R[0]) / 2), round(min(L[1], R[1]) - dd - 0.06 * w)], [round(L[0] + 0.04 * w), round(L[1] - dd)]]
 def ell(cx, cy, rx, ry, n=14): return [[round(cx + rx * math.cos(i * 2 * math.pi / n)), round(cy + ry * math.sin(i * 2 * math.pi / n))] for i in range(n)]
-FPS = {'keep': KS}
 FP_MAN = {
     # 城堡（原圖座標）：主體＋正面左右兩堆落石；正面樓梯可以走到門口（CUT）
     'keep': [[[58, 340], [72, 366], [100, 375], [150, 372], [330, 398], [352, 404], [378, 396], [465, 350], [462, 300], [335, 222], [160, 238], [62, 300]],
@@ -132,8 +150,12 @@ FP_MAN = {
 FP_QUAD = {'wall', 'casino'}   # 底面就是平行四邊形的：直接用 auto_quad
 CUT = {'keep': [[[105, 428], [185, 462], [227, 392], [248, 398], [248, 338], [198, 334], [168, 342]]]}
 FP = {}
+for kv, (k0, ox, oy) in VOFF.items():   # 手寫的外框與可走範圍：三種狀態共用（搬到各自的圖上）
+    if k0 in FP_MAN: FP_MAN[kv] = [[[x + ox, y + oy] for x, y in pol] for pol in FP_MAN[k0]]
+    if k0 in CUT: CUT[kv] = [[[x + ox, y + oy] for x, y in pol] for pol in CUT[k0]]
+    if k0 in FP_QUAD: FP_QUAD.add(kv)
 for k, m in META.items():
-    if m['kind'] != 'site' or k == 'bridge': continue
+    if m['kind'] != 'site' or k.split('_')[0] == 'bridge': continue
     FP[k] = FP_MAN.get(k) or [auto_quad(IM[k]) if k in FP_QUAD else auto_hex(IM[k])]
     s = FPS.get(k, 1); w, h = IM[k].size; mk = Image.new('L', (w, h), 0); d = ImageDraw.Draw(mk)
     for pol in FP[k]: d.polygon([(x * s, y * s) for x, y in pol], fill=255)
@@ -246,7 +268,7 @@ if not LIB: DPOS, DSIZE = pack([k for k, m in META.items() if m['kind'] == 'deco
 if not LIB: EPOS, ESIZE = pack(EAST, os.path.join(ROOT, 'assets', 'town', 'east.png'), 640)
 
 # ───────── 地面
-TSC = {'weeds': 0.62, 'cobble': 0.45, 'plaza': 0.42, 'scorch': 0.6, 'water': 0.7, 'slate': 0.45, 'cliff': 0.3, 'shore': 0.42, 'river': 0.5}
+TSC = {'weeds': 0.62, 'cobble': 0.45, 'plaza': 0.42, 'scorch': 0.6, 'water': 0.7, 'slate': 0.45, 'cliff': 0.3, 'shore': 0.42, 'river': 0.5, 'grass': 0.62, 'cobble2': 0.45, 'plaza2': 0.42, 'slate2': 0.45}
 def seam(name, band=64):
     """四邊無縫（同 生成新副本Skill/scripts/seamless.py 的最小誤差切線；這裡直接做成鏡射拼貼，比較省事也不會有切線）"""
     im = Image.open(os.path.join(RAW, 'g_%s.png' % name)).convert('RGB')
@@ -270,18 +292,20 @@ def ragged(mask, blur, seed, gain=4.0, amp=1.0):
     return s.point(lambda v: max(0, min(255, int((v - 128) * gain + 128))))
 def dim(im, f): return im.point(lambda v: int(v * f))
 
-def bake_ruin():
+def bake_ruin(done=False):
+    """done＝城鎮基礎建設完工後的地面：草地、完整的石板路與廣場、乾淨的城堡內庭，沒有焦土（ground-done.jpg）"""
     k = 1 / GS; size = (BW, BH)
     T = {n: seam(n) for n in ('weeds', 'cobble', 'plaza', 'scorch', 'water', 'slate')}
+    if done: T.update(weeds=seam('grass'), cobble=seam('cobble2'), plaza=seam('plaza2'), slate=Image.blend(seam('plaza2'), seam('slate2').resize(seam('plaza2').size), 0.22))   # 內庭：淺色石磚帶一點青灰（整片深色石板和草地反差太大）
     g = tiled(T['weeds'], size)
     # 焦土
     sm = Image.new('L', size, 0); d = ImageDraw.Draw(sm)
     for (cx, cy), rx, ry in SCORCH: d.ellipse([(cx - rx) * k, (cy - ry) * k, (cx + rx) * k, (cy + ry) * k], fill=255)
     sm = ImageChops.multiply(ragged(sm, 40, 11, 2.2, 1.6), noise(size, 26, 12, 120, 255))
-    g = Image.composite(tiled(T['scorch'], size, (120, 60)), g, sm)
+    if not done: g = Image.composite(tiled(T['scorch'], size, (120, 60)), g, sm)
     # 城堡內庭
     cm = Image.new('L', size, 0); ImageDraw.Draw(cm).polygon([(x * k, y * k) for x, y in COURT], fill=255)
-    cm = ImageChops.multiply(ragged(cm, 14, 21, 4, 1.2), noise(size, 14, 22, 150, 255).point(lambda v: 255 if v > 168 else int(v * 0.5)))
+    cm = ragged(cm, 4, 21, 8, 0.4) if done else ImageChops.multiply(ragged(cm, 14, 21, 4, 1.2), noise(size, 14, 22, 150, 255).point(lambda v: 255 if v > 168 else int(v * 0.5)))
     g = Image.composite(tiled(T['slate'], size), g, cm)
     # 石板路：路面有缺損、邊緣不整齊，兩側壓一圈深色
     rm = Image.new('L', size, 0); d = ImageDraw.Draw(rm)
@@ -289,14 +313,14 @@ def bake_ruin():
         p = [(x * k, y * k) for x, y in pts]; d.line(p, fill=255, width=int(wd * k), joint='curve')
         for x, y in p: d.ellipse([x - wd * k / 2, y - wd * k / 2, x + wd * k / 2, y + wd * k / 2], fill=255)
     edge = rm.filter(ImageFilter.GaussianBlur(9)).point(lambda v: int(v * 0.45))
-    g = Image.composite(dim(g, 0.72), g, edge)
+    g = Image.composite(dim(g, 0.82 if done else 0.72), g, edge)
     holes = noise(size, 9, 31).point(lambda v: 0 if v > 206 else 255)       # 石板被掀掉的地方露出土
-    rmask = ImageChops.multiply(ragged(rm, 5, 32, 5, 1.5), holes.filter(ImageFilter.GaussianBlur(1.5)))
+    rmask = ragged(rm, 2, 32, 9, 0.35) if done else ImageChops.multiply(ragged(rm, 5, 32, 5, 1.5), holes.filter(ImageFilter.GaussianBlur(1.5)))
     g = Image.composite(tiled(T['cobble'], size), g, rmask)
     # 廣場石磚
     pm = Image.new('L', size, 0); d = ImageDraw.Draw(pm)
     for kind, (cx, cy), rx, ry in PLAZAS: d.ellipse([(cx - rx) * k, (cy - ry) * k, (cx + rx) * k, (cy + ry) * k], fill=255)
-    pmask = ImageChops.multiply(ragged(pm, 6, 41, 5, 1.4), noise(size, 8, 42).point(lambda v: 0 if v > 214 else 255).filter(ImageFilter.GaussianBlur(1.5)))
+    pmask = ragged(pm, 2, 41, 9, 0.3) if done else ImageChops.multiply(ragged(pm, 6, 41, 5, 1.4), noise(size, 8, 42).point(lambda v: 0 if v > 214 else 255).filter(ImageFilter.GaussianBlur(1.5)))
     g = Image.composite(tiled(T['plaza'], size), g, pmask)
     # 河：岸邊一圈濕泥、水邊一道淺色
     wm = Image.new('L', size, 0)
@@ -314,17 +338,17 @@ def bake_ruin():
     for s in SITES:
         for sp, x, y, fl in s['parts']:
             if sp == 'bridge': continue
-            m = META[sp]; rx = m['w'] * 0.42; ry = rx * 0.42
+            m = META[sp + '_d'] if done and sp + '_d' in META else META[sp]; rx = m['w'] * 0.42; ry = rx * 0.42
             d.ellipse([(x - rx) * k, (y - ry * 1.1) * k, (x + rx) * k, (y + ry * 0.9) * k], fill=150)
     g = Image.composite(dim(g, 0.5), g, sh.filter(ImageFilter.GaussianBlur(12)))
     # 地圖邊緣（北、東、南）沒入暗霧
     vg = Image.new('L', size, 0); d = ImageDraw.Draw(vg); d.rectangle([0, 70 * k, BW - 80 * k, BH - 70 * k], fill=255)
     vg = ImageOps.invert(vg.filter(ImageFilter.GaussianBlur(60)))
-    g = Image.composite(Image.new('RGB', size, (26, 28, 30)), g, vg.point(lambda v: int(v * 0.8)))
+    g = Image.composite(Image.new('RGB', size, (30, 44, 34) if done else (26, 28, 30)), g, vg.point(lambda v: int(v * (0.55 if done else 0.8))))
     # 整體再壓一層雲影般的明暗，避免大片貼圖太平
     g = ImageChops.multiply(g, Image.merge('RGB', [noise(size, 90, 61, 214, 255)] * 3))
-    g.save(os.path.join(OUT, 'ground.jpg'), quality=86, optimize=True, subsampling=1)
-    rm.save(os.path.join(PRE, '_roads.png')); pm.save(os.path.join(PRE, '_plaza.png'))
+    g.save(os.path.join(OUT, 'ground-done.jpg' if done else 'ground.jpg'), quality=86, optimize=True, subsampling=1)
+    if not done: rm.save(os.path.join(PRE, '_roads.png')); pm.save(os.path.join(PRE, '_plaza.png'))
     return g
 
 # ───────── 中央村東側延伸（接在 town/ground.jpg 右邊；圖上 1px＝世界 1.25px）
@@ -341,7 +365,8 @@ E_CAUSE = (1972, 830, 2114, 935)           # 石砌引道（含護牆）
 E_JETTY = (2068, 1075)                     # 小碼頭圖的左上角
 E_JDECK = [(-8, 32), (40, 4), (128, 46), (74, 74)]   # 小碼頭可以走的範圍（圖上座標；比橋面寬一點，角色的腳才站得進去）
 E_BREAK = 2252                             # 斷橋的斷口
-E_NPC = [1922, 838]                        # 預留給重建負責人（之後的 NPC）
+E_NPC = [1922, 838]                        # 重建工頭
+E_BOARD = [1842, 812]                      # 重建貢獻榜（工頭旁邊）
 E_FERRY = [2150, 1128]; E_LAND = [2128, 1118]        # 渡船互動點、從遺跡回來的落點
 E_OBJ = [  # [圖, x, y, 翻轉]；'t:' 開頭的是村莊原本的樹
     ['bridge', 2040, E_DECK, 0], ['jetty', E_JETTY[0], E_JETTY[1], 0], ['boat', 2190, 1182, 0],
@@ -514,11 +539,49 @@ def scatter(roads, plaza):
     put(['pillar0', 'pillar1', 'pillar3', 'statue3'], 8, 200, (1250, 330, 2350, 1300), 'castle')
     return out
 
-def panorama(g, decor):
-    pan = g.resize((W, H), Image.BICUBIC).convert('RGBA'); items = []
+# ───────── 重建（晨曦城全民重建）：六項工程各自包含哪些工程點；工程點的狀態跟著所屬工程（未開放＝廢墟、開放或暫停＝建設中、完工＝完工）。
+#   紀念碑不屬於任何一項：城鎮基礎建設完工後開始立碑（建設中），全部工程完成、最終結算後才落成。
+PROJ = [
+    dict(id='bridge', n='銀流河大橋', sites=['bridge'], d='修復通往晨曦城的唯一通道。完工後，所有冒險者都能走過大橋進城。'),
+    dict(id='base', n='城鎮基礎建設', sites=['gate', 'egate', 'plaza', 'homes'], d='城門、城牆、道路、晨曦廣場與民宅。'),
+    dict(id='guild', n='公會街', sites=['guild', 'academy'], d='公會大廳與職業公會。'),
+    dict(id='market', n='琥珀商業街', sites=['s_pet', 's_curio', 's_alch', 's_tailor', 's_inn', 's_stable', 's_shop', 's_fair'], d='寵物、奇物、秘藥、服飾、坐騎等特色店面與露天市集。'),
+    dict(id='casino', n='金獅館', sites=['casino'], d='全城最奢華的娛樂館。'),
+    dict(id='castle', n='晨曦城堡', sites=['castle'], d='整座城最高、最大的建築，也是最後、最浩大的工程。'),
+]
+SWAP = {'tree1': 'tree_d', 'tree2': 'tree_d', 'lamp0': 'lamp_d', 'lamp1': 'lamp_d', 'lamp2': 'lamp_d', 'lamp3': 'lamp_d', 'bush0': 'bush_d', 'bush1': 'bush_d', 'bush2': 'bush_d', 'bush3': 'bush_d',
+        'well': 'well_d', 'statue0': 'statue_d', 'statue1': 'statue_d', 'statue3': 'statue_d'}   # 完工後換成修好的版本（同一個位置）
+JUNK = ['rubble0', 'rubble1', 'rubble2', 'rubble3', 'cart0', 'cart1', 'cart3', 'pillar0', 'pillar1', 'pillar3', 'sign0', 'sign1', 'sign2', 'sign3', 'barrels2', 'mats0', 'mats1']   # 完工後清掉的
+def decor_done():
+    """完工後才出現的街道小物：[圖, x, y, 翻轉, 所屬工程點]（那個工程點完工才出現）。路燈沿著大道與商業街兩側，花叢在廣場與大廳門前"""
+    out = []
+    for x in range(1180, 3300, 250):
+        if abs(x - 1800) < 330: continue
+        out.append(['lamp_d', x, AVE - 78, 0, 'plaza']); out.append(['lamp_d', x + 120, AVE + 78, 1, 'plaza'])
+    for y in (1120, 1250, 1380): out.append(['lamp_d', 1705, y, 0, 'castle']); out.append(['lamp_d', 1895, y, 1, 'castle'])
+    for x in range(1080, 2400, 220): out.append(['lamp_d', x, 2200, x // 220 % 2, 's_fair'])
+    for a in range(0, 360, 45):
+        if a in (0, 90, 180, 270): continue
+        out.append(['bush_d', round(1800 + 255 * math.cos(math.radians(a))), round(AVE + 10 + 178 * math.sin(math.radians(a))), a // 45 % 2, 'plaza'])
+    for x, y in ((1290, 1290), (1510, 1290), (2090, 1290), (2310, 1290)): out.append(['bush_d', x, y, 0, 'guild' if x < 1800 else 'academy'])
+    for x, y in ((2770, 1440), (3030, 1440)): out.append(['bush_d', x, y, 0, 'casino'])
+    for x, y in ((1620, 1060), (1980, 1060), (1560, 560), (2040, 560)): out.append(['statue_d', x, y, x > 1800, 'castle'])
+    return out
+
+def panorama(g, decor, st=0, decor2=()):
+    pan = g.resize((W, H), Image.BICUBIC).convert('RGBA'); items = []; suf = ['', '_b', '_d'][st]
+    var = lambda sp: sp + suf if suf and sp + suf in IM else sp
     for s in SITES:
-        for sp, x, y, fl in s['parts']: items.append((y if sp != 'bridge' else -1, sp, x, y, fl))
-    for sp, x, y, fl, s in decor: items.append((y, sp, x, y, fl))
+        for i, (sp, x, y, fl) in enumerate(s['parts']):
+            items.append((y if sp != 'bridge' else -1, var(sp), x, y, fl))
+            if sp == 'bridge' and st == 2: items.append((-1, var(sp), x - 300, y, fl))
+            if st == 1 and var(sp) == sp and i < 4 and sp != 'bridge': items.append((y + 16, 'scaffold', x + (-1 if fl else 1) * META[sp]['w'] * 0.3, y + 16, fl))
+    for sp, x, y, fl, s in decor:
+        if st == 0 or (not s and st == 1): items.append((y, sp, x, y, fl))
+        elif st == 2 and sp in SWAP: items.append((y, SWAP[sp], x, y, fl))
+        elif not s and sp not in JUNK: items.append((y, sp, x, y, fl))
+    if st == 2:
+        for sp, x, y, fl, s in decor2: items.append((y, sp, x, y, fl))
     for _, sp, x, y, fl in sorted(items, key=lambda t: t[0]):
         im, m = IM[sp], META[sp]; ax = m['ax']
         if fl: im = ImageOps.mirror(im); ax = m['w'] - ax
@@ -551,9 +614,13 @@ def main():
         east_preview(east, egrid)
     roads = Image.open(os.path.join(PRE, '_roads.png')); plaza = Image.open(os.path.join(PRE, '_plaza.png'))
     decor = DECOR + scatter(roads, plaza)
-    pan = panorama(g, decor)
-    pan.convert('RGB').save(os.path.join(PRE, 'panorama.jpg'), quality=88)
-    pan.convert('RGB').resize((W // 2, H // 2), Image.LANCZOS).save(os.path.join(PRE, 'panorama-half.jpg'), quality=86)
+    gd_path = os.path.join(OUT, 'ground-done.jpg')
+    gd = Image.open(gd_path).convert('RGB') if FAST and os.path.exists(gd_path) else bake_ruin(True)
+    decor2 = decor_done()
+    for st, nm in enumerate(['', '-build', '-done']):   # 三種狀態的全景圖（廢墟／全部建設中／全部完工）
+        pan = panorama(gd if st == 2 else g, decor, st, decor2)
+        pan.convert('RGB').save(os.path.join(PRE, 'panorama%s.jpg' % nm), quality=88)
+        pan.convert('RGB').resize((W // 2, H // 2), Image.LANCZOS).save(os.path.join(PRE, 'panorama%s-half.jpg' % nm), quality=86)
 
     # ───────── src/ruinmap.js
     spr = {}
@@ -561,8 +628,8 @@ def main():
         if m['kind'] == 'site': spr[kk] = ['s', 0, 0, m['w'], m['h'], m['ax'], m['ay'], m['r'], m['fade'], m.get('fp', []), m.get('cut', []), m.get('sl', []), SLW]
         elif m['kind'] == 'decor': spr[kk] = ['d', DPOS[kk][0], DPOS[kk][1], m['w'], m['h'], m['ax'], m['ay'], m['r'], m['fade']]
     east_spr = {kk: [EPOS[kk][0], EPOS[kk][1], META[kk]['w'], META[kk]['h'], META[kk]['ax'], META[kk]['ay'], META[kk]['r']] for kk in EAST}
-    data = dict(W=W, H=H, gs=GS, river=RIVER, ave=AVE, spr=spr, sites=SITES, decor=decor, zones=ZONES, block=BLOCK,
-                east=dict(x0=EX0, w=int(EW * ES), bank=E_BANK, far=E_FAR, deck=E_DECK, brk=E_BREAK, spr=east_spr, objs=E_OBJ, grid=egrid, cs=8, npc=E_NPC, ferry=E_FERRY, land=E_LAND, stair=list(E_STAIR)))
+    data = dict(W=W, H=H, gs=GS, river=RIVER, ave=AVE, spr=spr, sites=SITES, decor=decor, decor2=decor2, swap=SWAP, junk=JUNK, proj=PROJ, zones=ZONES, block=BLOCK,
+                east=dict(x0=EX0, w=int(EW * ES), bank=E_BANK, far=E_FAR, deck=E_DECK, brk=E_BREAK, spr=east_spr, objs=E_OBJ, grid=egrid, cs=8, npc=E_NPC, board=E_BOARD, ferry=E_FERRY, land=E_LAND, stair=list(E_STAIR)))
     with open(os.path.join(ROOT, 'src', 'ruinmap.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('// 由 tools/ruins/build.py 產生，請勿手改（晨曦城遺跡的地圖資料：尺寸、圖格、工程點、裝飾、區域）。\n')
         f.write('window.OL_RUINMAP = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n')

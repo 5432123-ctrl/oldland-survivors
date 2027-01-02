@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 M = json.loads(open(os.path.join(ROOT, 'src', 'ruinmap.js'), encoding='utf-8').read().split('window.OL_RUINMAP = ', 1)[1])
 ST = {'廢墟': 0, '建設中': 1, '完工': 2}.get(sys.argv[1] if len(sys.argv) > 1 else '', 0)
 CS = 8; GW, GH = math.ceil(M['W'] / CS), math.ceil(M['H'] / CS); G = [bytearray(GW) for _ in range(GH)]
-DONE = {'fountain': 96, 'house1': 62, 'house2': 70, 'house3': 70, 'shop': 72, 'guild': 92, 'stalls': 46}   # 完工示意借用的村莊建築的阻擋半徑（game.js 的 TPROP／RUIN_DONE）
+SUF = ['', '_b', '_d'][ST]
 def poly(pts, v):
     xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
     for cy in range(max(0, int(min(ys) // CS)), min(GH - 1, int(max(ys) // CS)) + 1):
@@ -25,21 +25,24 @@ for cy in range(GH):
     for cx in range(GW):
         x = cx * CS + CS / 2
         if x >= bx: break
-        if not (deck and x >= 160): G[cy][cx] = 1
+        if not (deck and (x >= 160 or ST == 2)): G[cy][cx] = 1   # 完工：橋面一路通到地圖西緣
 circ = []; cuts = []
 for s in M['sites']:
     for i, (k, x, y, fl) in enumerate(s['parts']):
-        q = M['spr'][k]; w = lambda pts: [[x + (-a if fl else a), y + b] for a, b in pts]
-        if ST == 2 and k in DONE: circ.append((x, y, DONE[k]))
-        elif len(q) > 11 and q[11]:
+        var = k + SUF if SUF and (k + SUF) in M['spr'] else k
+        q = M['spr'][var]; w = lambda pts: [[x + (-a if fl else a), y + b] for a, b in pts]
+        if len(q) > 11 and q[11]:
             for pl in q[9]: poly(w(pl), 1)
             for pl in q[10]: cuts.append(w(pl))
-        if ST == 1 and i < 4 and k != 'bridge': circ.append((x + (-1 if fl else 1) * q[3] * 0.3, y + 16, M['spr']['scaffold'][7]))
-    if ST == 1: circ.append((s['at'][0] - 84, s['at'][1] + 14, M['spr']['mats0'][7])); circ.append((s['at'][0] + 84, s['at'][1] + 10, M['spr']['notice'][7]))
+        if ST == 1 and var == k and i < 4 and k != 'bridge': circ.append((x + (-1 if fl else 1) * q[3] * 0.3, y + 16, M['spr']['scaffold'][7]))
 for c in cuts: poly(c, 0)
-for k, x, y, fl, sid in M['decor']:
-    if ST and sid: continue
-    if M['spr'][k][7]: circ.append((x, y, M['spr'][k][7]))
+for k, x, y, fl, sid in M['decor']:   # 和 game.js 的 ruinBuild 同一套規則
+    if ST == 2: k = M['swap'].get(k) or (None if sid or k in M['junk'] else k)
+    elif ST == 1 and sid: k = None
+    if k and M['spr'][k][7]: circ.append((x, y, M['spr'][k][7]))
+if ST == 2:
+    for k, x, y, fl, sid in M['decor2']:
+        if M['spr'][k][7]: circ.append((x, y, M['spr'][k][7]))
 def gat(x, y):
     cx, cy = int(x // CS), int(y // CS); return 0 if cx < 0 or cy < 0 or cx >= GW or cy >= GH else G[cy][cx]
 def hit(x, y): return gat(x, y) or gat(x - 9, y) or gat(x + 9, y) or gat(x, y - 5) or gat(x, y + 5)

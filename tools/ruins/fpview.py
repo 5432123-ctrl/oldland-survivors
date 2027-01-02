@@ -19,7 +19,7 @@ def tile(n):
     m = B.META[n]; d.line([(30, m['ay'] * Z), (30 + w * Z, m['ay'] * Z)], fill=(80, 160, 255), width=1)
     for i, v in enumerate(m.get('sl', [])): d.line([(30 + i * B.SLW * Z, (v + m['ay']) * Z), (30 + (i + 1) * B.SLW * Z, (v + m['ay']) * Z)], fill=(255, 230, 0), width=2)
     d.text((34, 4), n, fill=(255, 120, 120)); return t
-names = [k for k, m in B.META.items() if m['kind'] == 'site' and k != 'bridge'] + ['scaffold']
+names = [k for k, m in B.META.items() if m['kind'] == 'site' and not k.startswith('bridge') and (len(sys.argv) < 3 or k.endswith(sys.argv[1]))] + ['scaffold']   # python -I fpview.py _d ＝只看完工版
 gi = 0; row = []; wsum = 0
 def flush():
     global gi, row, wsum

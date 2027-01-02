@@ -3812,6 +3812,7 @@ let CODEX = null // 典藏錄：統一收藏圖鑑（src/codex.js）；伺服器
 const CX0 = { hp: 0, atk: 0, def: 0, aspd: 0, spd: 0, crit: 0 }, cxBonus = () => (CODEX ? CODEX.bonus() : CX0), cxOn = () => !!CODEX && CODEX.on()
 let ACT = null, VWH = null // 每週活躍度（src/act.js）、村莊小瑪莉（src/vwheel.js）：伺服器沒開放時所有掛鉤都不動作
 let CBTRW = null // 封測獎勵的領取畫面（src/cbtrw.js）：沒開放、沒有資格時不顯示任何東西
+let REBUILD = null // 晨曦城全民重建（src/rebuild.js，T-REBUILD）：同樣在這支的最後面才建立；沒開放時所有掛鉤都回到原本的行為
 let XMAS = null // 聖誕節活動（src/xmas.js，2026-12-22 Beta）：同樣在這支的最後面才建立；活動關閉時所有掛鉤都回到原本的行為
 let RV = null // 死亡復活（src/revive.js，2026-12-22 Beta）：同樣在這支的最後面才建立
 let STAT = null // BUFF／DEBUFF 狀態列（src/status.js，P1-03）：只讀取戰鬥狀態；沒載到（含團本伺服器）＝不顯示
@@ -12480,7 +12481,7 @@ function settle(won) {
         g.lootDone = list; jobShow(g, s.job, !!r.ok && !('job' in s)) // 舊版伺服器（結算沒有 job 欄位）：JOB 經驗照舊在本機計算
         el.innerHTML = lootHtml(list, (s.boxed ? `背包已滿：${s.boxed} 件放進暫存箱` : '') + (s.sold ? `　放不下的已折成 ◉ ${s.sold}` : ''))
             + (s.mail && Array.isArray(s.mail.items) && s.mail.items.length ? lootMailHtml(s.mail.items) : '')
-            + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}${XMAS ? XMAS.sumHtml(s) : ''}</div>`
+            + `<div class="stats"><div><span>帶回的金幣</span><b>◉ +${(s.gold | 0) + (s.clear | 0) + (s.first | 0)}${s.clear ? `（通關 ${s.clear}${s.first ? '・首次 ' + s.first : ''}）` : ''}${s.cut ? '（超出合理範圍的部分未計入）' : ''}</b></div>${REBUILD ? REBUILD.sumHtml(s) : ''}${s.stones ? `<div><span>強化石</span><b>+${s.stones}</b></div>` : ''}${XMAS ? XMAS.sumHtml(s) : ''}</div>`
         refreshMenu(); Q.emit('settled', s); if (HUNT) HUNT.runDone(!!r.ok || r.reason === 'done', s)
     }).catch((e) => {
         console.warn('settle', e)
@@ -12729,11 +12730,15 @@ const TOWN_LAMPS = [
 TOWN_LAMPS.forEach(([img, x, y], li) => TOWN_OBJ.push({ k: 3, img, t: TPROP[img], x, y, li }))
 const ARCH_POSTS = [[425 - 82, 1215], [425 + 82, 1215]]
 // 中央村東側（T-RUIN）：銀流河西岸的斷橋、勘查營地與渡船。圖在 assets/town/east.png（tools/ruins/build.py 產生）；營火旁 EAST_NPC 是預留給重建負責人（之後的 NPC）的位置
-const EAST_NPC = RUIN_ON ? RMAP.east.npc : [1922, 838]
+const EAST_NPC = RUIN_ON ? RMAP.east.npc : [1922, 838], EAST_BR = []
+const eastT = (k) => { const q = RMAP.east.spr[k]; return { src: 'townEast', sx: q[0], sy: q[1], sw: q[2], sh: q[3], w: q[2], h: q[3], ax: q[4], ay: q[5], r: q[6] } }
 if (RUIN_ON) { // 物件清單在 tools/ruins/build.py 的 E_OBJ（和地形圖一起產生）；'t:' 開頭的是村莊原本的樹
-    const E = RMAP.east.spr, et = (k) => { const q = E[k]; return { src: 'townEast', sx: q[0], sy: q[1], sw: q[2], sh: q[3], w: q[2], h: q[3], ax: q[4], ay: q[5], r: q[6] } }
-    for (const [k, x, y, fl] of RMAP.east.objs) TOWN_OBJ.push(k.startsWith('t:') ? { k: 3, img: k.slice(2), t: TPROP[k.slice(2)], x, y } : { k: 3, img: k, t: et(k), x, y, fl })
+    for (const [k, x, y, fl] of RMAP.east.objs) {
+        if (k === 'bridge') { const t0 = eastT(k), t = { ...t0, ay: t0.ay - 30 }; EAST_BR.push({ k: 3, img: k, t, x, y: y - 30, fl }, { k: 3, img: k, t, x: x + 300, y: y - 30, fl }); TOWN_OBJ.push(EAST_BR[0]) } // 第二段只在大橋完工後才放進場景（eastSync）
+        else TOWN_OBJ.push(k.startsWith('t:') ? { k: 3, img: k.slice(2), t: TPROP[k.slice(2)], x, y } : { k: 3, img: k, t: eastT(k), x, y, fl })
+    }
 }
+const EAST_BOARD = RUIN_ON ? { k: 3, img: 'board', t: eastT('board'), x: RMAP.east.board[0], y: RMAP.east.board[1] } : null // 重建貢獻榜（重建期間才放進場景）
 // 互動點：走近後按 E／空白鍵（站著時；移動中是衝刺）／畫面上的按鈕
 // 城鎮 NPC（素材：素材包/NPC，8 方向站姿橫排成一張 512×64）。走近會轉身面向玩家並打招呼。
 // 六位新版 NPC（巴洛克、葛倫、葛蕾塔、雷恩、莉娜、班洛）和酷酷虎同一套：80px 畫布、約 72px 高的 8 方向待機動畫（tools/npc_sheet.py）；
@@ -12763,6 +12768,7 @@ const NPCS = [
     { id: 'depot', img: 'npcDepot', name: '酷酷虎', title: '倉庫管理員', x: 792, y: 706, // 和巴洛克（1108, 706）以出生點 x = 950 左右對稱
       fw: 72, fh: 79, ax: 36, ay: 75, nf: 8, s: 0.904, on: () => v103On(), lines: () => DEPOT_SAY.hi, act: '▣ 酷酷虎：倉庫', fn: () => openDepot() },
     // 聖誕活動（src/xmas.js）：聖誕樹右邊的聖誕老人，活動開著（而且圖載好了）才出現。捐贈聖誕裝飾、聖誕點數兌換、聖誕寵物
+    { id: 'rbman', img: 'npcForeman', name: '多恩', title: '重建工頭', x: EAST_NPC[0], y: EAST_NPC[1], fw: 76, fh: 76, ax: 38, ay: 71, nf: 4, s: NPC_AS, on: () => !!REBUILD && REBUILD.on() && !!IMG.npcForeman, lines: () => RB_SAY, get act() { return REBUILD && REBUILD.final() ? '🏗 多恩：重建紀念碑名錄' : '🏗 多恩：晨曦城重建' }, fn: () => REBUILD.open() },
     { id: 'santa', img: 'npcSanta', name: '聖誕老人', title: '聖誕活動', x: 1152, y: 570, fw: 80, fh: 92, ax: 40, ay: 88, nf: 8, s: 0.8, on: () => !!XMAS && XMAS.npc(), lines: () => XMAS_SAY, act: '🎁 聖誕老人：捐贈・兌換', fn: () => XMAS.open() }
 ,
     // 競技場管理員（src/pvp.js）：廣場東南側。非同步 PVP 的挑戰、排行榜、戰報與回放、稱號收藏、每週獎勵都在他這裡；功能開放的玩家才看得到
@@ -12956,7 +12962,8 @@ const POI = [
 ]
 const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, say: '', sayT: 0, dashT: 0, dashCd: 0, dvx: 0, dvy: 1, blT: 0, blx: 0, bly: 0 }, near: null, hudAcc: 0, greeted: false, zone: 0 } // zone：0 中央村／1 晨曦城遺跡
 // ───────────────────────── 晨曦城遺跡（T-RUIN，2027-01-02 Beta）─────────────────────────
-// 中央村東邊、銀流河對岸的廢墟城鎮。這一版只有「廢墟地圖＋進出」；重建（材料、捐獻、任務、排行）都還沒有，也不在這裡實作。
+// 中央村東邊、銀流河對岸的廢墟城鎮。全民重建（T-REBUILD：建材、捐獻、貢獻榜、稱號）的規則在伺服器、畫面在 src/rebuild.js；這裡負責地圖本身：
+//   每個工程點依所屬工程的進度畫「廢墟／建設中／完工」三種外觀（ruinSync 向 REBUILD.siteSt 問），大橋完工後兩岸可以直接走過橋。
 //   · 地圖資料在 src/ruinmap.js（tools/ruins/build.py 產生）：每一棟建築是一個「工程點」（site），有重建階段 st（1 橋 → 2 基礎建設 → 3 公會大廳與職業公會 → 4 金獅館 → 5 晨曦城堡）、
 //     組成的圖（parts）與周圍的瓦礫（decor 標著所屬的工程點）。RUIN.st[工程點] = 0 廢墟／1 建設中／2 完工；ruinBuild() 依狀態重排場景物件，
 //     所以之後每修好一棟只要換那一棟的圖與狀態，不必重做整張地圖。這一版狀態固定是 0（測試玩家可以在說明卡上切換預覽，只在自己的畫面、不存檔）。
@@ -12964,11 +12971,14 @@ const T = { p: { x: 950, y: 750, dir: 0, fa: Math.PI / 2, moving: false, at: 0, 
 //     村莊專用的東西（NPC、攤位、掛機分身、出征之門、活動裝飾、任務指標）在遺跡裡不更新也不畫。
 //   · 連線：名片的 a[4] = 4 代表「在遺跡」；移動封包走另一個頻道（r/zn1/p，中繼本來就允許的房間頻道形狀），兩張地圖的人互相不收對方的移動、也不畫對方。
 //   · 素材只在過河時才下載（約 4.5 MB），回村或出征就放掉；村莊只多東側一張地面圖與一張小物件圖。
-const RUIN = { objs: [], poi: [], st: {}, tc: {}, ok: false, ld: null, go: null, zl: '', zn: '', znT: 0, eastLd: false }
+const RUIN = { objs: [], poi: [], st: {}, ov: {}, tc: {}, ok: false, ld: null, go: null, zl: '', zn: '', znT: 0, eastLd: false, gd: false, on: false }
 const RUIN_NAME = '晨曦城遺跡', RUIN_STAGE = ['', '橋樑', '城鎮基礎建設', '公會', '娛樂設施', '晨曦城堡'], RUIN_STN = ['廢墟', '建設中', '完工']
 const RUIN_MCH = 'r/zn1/p' // 遺跡裡的移動頻道
-// 完工的示意圖：還沒有完工版美術，測試預覽時先借村莊的完好建築（同一個落地點）。之後每棟有自己的完工圖時放進這張表即可
-const RUIN_DONE = { fountain: 'fountain', house1: 'house1', house2: 'house2', house3: 'house3', shop: 'shop', guild: 'hall', stalls: 'stall' }
+// 三種外觀各有自己的圖與落地範圍：<圖名>、<圖名>_b（建設中：鷹架、建材堆）、<圖名>_d（完工）。三張圖用同一個落地點對齊（tools/ruins/build.py）
+const RUIN_SUF = ['', '_b', '_d']
+const ruinVar = (k, st) => { const v = k + RUIN_SUF[st]; return st && RMAP.spr[v] ? v : k }
+const ruinSt = (id) => RUIN.st[id] | 0
+const BR_UP = 30 // 橋是踩在上面的：排序線往上提到橋面的北緣，站在橋面北半邊的人才不會被橋蓋住
 // ── 格子碰撞（第一輪驗收改善）：建築、城牆、岩壁、河這些「不是圓的」東西，用 8 px 的格子記能不能走。
 //   建築的範圍是 tools/ruins/build.py 照每張圖實際落地的輪廓量出來的多邊形（FP），不再是一棟一個橢圓；樹、柱子、石堆這類小東西仍用橢圓（會順著滑開）。
 //   gridMove 從「上一個站得住的位置」朝這一幀的位置一小步一小步走，x、y 分開試：斜著走不會從兩格的對角穿過去，貼著牆會沿牆滑。
@@ -12996,6 +13006,7 @@ function gridMove(G, p) {
 }
 // 中央村東側的格子（岩壁、崖邊、引道護牆、河；石階連接台地與河灘）：tools/ruins/build.py 烤地形圖時一起算好
 const EAST_G = RUIN_ON ? (() => { const E = RMAP.east, G = gridMake(E.x0, E.grid[0].length, E.grid.length); E.grid.forEach((row, cy) => { for (let cx = 0; cx < row.length; cx++) if (row.charCodeAt(cx) === 49) G.d[cy * G.gw + cx] = 1 }); return G })() : null
+const EAST_G0 = EAST_G ? EAST_G.d.slice() : null // 原本的格子（大橋完工時打開橋面，其餘不動）
 const ruinBank = (y) => RMAP.river + 18 * Math.sin(y / 170) + 10 * Math.sin(y / 61 + 1.3) // 遺跡這一側的河岸線（和 build.py 畫地面用的同一條）
 const ruinT = (k) => RUIN.tc[k] || (RUIN.tc[k] = ((q) => (q[0] === 's' ? { w: q[3], h: q[4], ax: q[5], ay: q[6], r: q[7], fade: q[8] } : { src: 'ruinDecor', sx: q[1], sy: q[2], sw: q[3], sh: q[4], w: q[3], h: q[4], ax: q[5], ay: q[6], r: q[7], fade: q[8] }))(RMAP.spr[k]))
 // 建築切成直條來畫（每條 q[12] px 寬，各自用那一條最前面的落地線排前後）：斜視角的建築左右兩側的牆腳比正面的角高，
@@ -13006,50 +13017,90 @@ function ruinStrips(out, k, x, y, fl) {
 }
 function ruinBuild() {
     const out = [], dec = (k, x, y, fl) => out.push({ k: 3, img: k, t: ruinT(k), x, y, fl })
-    const G = gridMake(0, Math.ceil(RMAP.W / GCS), Math.ceil(RMAP.H / GCS)), cuts = []
-    for (let cy = 0; cy < G.gh; cy++) { // 河：岸線以西是水；只有斷橋的橋面（斷口之前）可以走
+    const G = gridMake(0, Math.ceil(RMAP.W / GCS), Math.ceil(RMAP.H / GCS)), cuts = [], brDone = ruinSt('bridge') === 2, base = ruinSt('plaza') === 2
+    for (let cy = 0; cy < G.gh; cy++) { // 河：岸線以西是水；只有橋面可以走（斷橋只到斷口，完工後一路通到地圖西緣）
         const y = cy * GCS + GCS / 2, bx = ruinBank(y) + 6, deck = Math.abs(y - RMAP.ave) <= 26
-        for (let cx = 0; cx * GCS + GCS / 2 < bx; cx++) if (!(deck && cx * GCS + GCS / 2 >= 160)) G.d[cy * G.gw + cx] = 1
+        for (let cx = 0; cx * GCS + GCS / 2 < bx; cx++) if (!(deck && (brDone || cx * GCS + GCS / 2 >= 160))) G.d[cy * G.gw + cx] = 1
     }
     for (const s of RMAP.sites) {
-        const st = RUIN.st[s.id] | 0
-        s.parts.forEach(([k, x, y, fl], i) => {
-            const dn = st === 2 && RUIN_DONE[k], q = RMAP.spr[k], w = (pts) => pts.map(([a, b]) => [x + (fl ? -a : a), y + b])
-            if (dn) out.push({ k: 3, img: dn, t: TPROP[dn], x, y }) // 完工示意：用村莊那棟建築自己的阻擋範圍
+        const st = ruinSt(s.id)
+        for (const [k0, x, y, fl] of s.parts) {
+            const k = ruinVar(k0, st), q = RMAP.spr[k], w = (pts) => pts.map(([a, b]) => [x + (fl ? -a : a), y + b])
+            if (k0 === 'bridge') { const t0 = ruinT(k), t = { ...t0, ay: t0.ay - BR_UP }; out.push({ k: 3, img: 'rs_' + k, t, x, y: y - BR_UP, fl }); if (st === 2) out.push({ k: 3, img: 'rs_' + k, t, x: x - 300, y: y - BR_UP, fl }) } // 完工的橋：同一段再接一段到對岸
             else if (q[11] && q[11].length) { ruinStrips(out, k, x, y, fl); for (const pl of q[9]) gridPoly(G, w(pl), 1); for (const pl of q[10]) cuts.push(w(pl)) }
             else out.push({ k: 3, img: 'rs_' + k, t: ruinT(k), x, y, fl })
-            if (st === 1 && i < 4 && k !== 'bridge') dec('scaffold', x + (fl ? -1 : 1) * ruinT(k).w * 0.3, y + 16, fl) // 建設中：鷹架
-        })
-        if (st === 1) { dec('mats0', s.at[0] - 84, s.at[1] + 14, 0); dec('notice', s.at[0] + 84, s.at[1] + 10, 0) } // 建設中：建材與工程告示
+        }
     }
     for (const c of cuts) gridPoly(G, c, 0) // 建築範圍裡可以走的地方（城堡正面的樓梯）
-    for (const [k, x, y, fl, sid] of RMAP.decor) if (!sid || !(RUIN.st[sid] | 0)) dec(k, x, y, fl) // 屬於某個工程點的瓦礫、倒掉的招牌：那裡動工後就清掉
+    // 場景小物（和 tools/ruins/audit.py 同一套規則）：屬於某個工程點的瓦礫、倒掉的招牌，那裡動工就清掉、完工後換成修好的（路燈、雕像）；
+    // 不屬於任何工程點的，城鎮基礎建設完工後清掉廢棄物、枯樹換成綠樹。decor2＝完工後才有的擺設（花壇、路燈、旗幟）
+    for (const [k, x, y, fl, sid] of RMAP.decor) {
+        const st = sid ? ruinSt(sid) : base ? 2 : 0
+        const v = st === 0 ? k : st === 1 ? '' : RMAP.swap[k] || (sid || RMAP.junk.includes(k) ? '' : k)
+        if (v) dec(v, x, y, fl)
+    }
+    for (const [k, x, y, fl, sid] of RMAP.decor2) if (ruinSt(sid) === 2) dec(k, x, y, fl)
     if (RUIN.grid) { G.sx = RUIN.grid.sx; G.sy = RUIN.grid.sy }
-    RUIN.objs = out; RUIN.grid = G
+    RUIN.objs = out; RUIN.grid = G; RUIN.gd = base
+}
+// 中央村這一側跟著大橋的工程進度：斷橋／施工中／完工（完工後橋面接到地圖東緣，可以直接走過去）；重建期間工頭旁邊多一面貢獻榜
+function eastSync() {
+    const E = RMAP.east, st = ruinSt('bridge'), k = st === 2 ? 'bridge_d' : st === 1 ? 'bridge_b' : 'bridge', t0 = eastT(k)
+    EAST_BR[0].img = EAST_BR[1].img = k; EAST_BR[0].t = EAST_BR[1].t = { ...t0, ay: t0.ay - BR_UP }
+    const put = (o, on) => { const i = TOWN_OBJ.indexOf(o); if (on && i < 0) TOWN_OBJ.push(o); else if (!on && i >= 0) TOWN_OBJ.splice(i, 1) }
+    put(EAST_BR[1], st === 2)
+    put(EAST_BOARD, !!REBUILD && REBUILD.on() && !REBUILD.final())
+    const G = EAST_G, c0 = Math.floor((E.brk - 12 - E.x0) / GCS) // 橋面的寬度照斷口前那一欄
+    for (let cy = 0; cy < G.gh; cy++) if (!EAST_G0[cy * G.gw + c0]) for (let cx = c0 + 1; cx < G.gw; cx++) G.d[cy * G.gw + cx] = st === 2 ? 0 : EAST_G0[cy * G.gw + cx]
+}
+// 工程點的外觀 ← 重建進度（REBUILD.siteSt）；測試玩家在說明卡上的個別預覽（RUIN.ov）優先。有變化才重排場景、補載需要的圖
+function ruinSync(reset) {
+    if (!RUIN_ON) return
+    if (reset) RUIN.ov = {}
+    let ch = !RUIN.on
+    for (const s of RMAP.sites) { const v = s.id in RUIN.ov ? RUIN.ov[s.id] : REBUILD ? REBUILD.siteSt(s.id) : 0; if (ruinSt(s.id) !== v) { RUIN.st[s.id] = v; ch = true } }
+    const bd = !!REBUILD && REBUILD.on() && !REBUILD.final(); if (bd !== RUIN.bd) { RUIN.bd = bd; ch = true }
+    if (!ch) return
+    RUIN.on = true; eastSync()
+    if (T.zone) ruinLoad().then(() => { if (T.zone) ruinBuild() })
 }
 const ruinSite = (id) => RMAP.sites.find((s) => s.id === id)
-// 說明卡（走近建築按互動）：名稱、重建順序、現況、一句過去、一句未來。沒有任何功能與數值
+// 說明卡（走近建築按互動）：名稱、所屬工程與進度、現況、一句過去、一句未來。捐獻在重建工頭那裡
+const RUIN_PROJ = {}; if (RMAP) for (const p of RMAP.proj) for (const id of p.sites) RUIN_PROJ[id] = p
 function ruinCard(s) {
     openInfo(s.n, (body) => {
-        const st = RUIN.st[s.id] | 0
-        body.innerHTML = `<div class="ruinc"><div class="rtags"><span class="rstage">重建第 ${s.st} 階段・${RUIN_STAGE[s.st]}</span><span class="rstate s${st}">${RUIN_STN[st]}</span></div><p class="rlore">${s.lore}</p><p class="rhope">${s.hope}</p>${isTester() ? `<div class="rprev"><span>外觀預覽（只有測試玩家看得到，不存檔）</span>${RUIN_STN.map((n, i) => `<button class="btn${i === st ? ' on' : ''}" data-rs="${i}">${n}</button>`).join('')}</div>` : ''}</div>`
-        for (const b of body.querySelectorAll('[data-rs]')) b.onclick = () => { RUIN.st[s.id] = +b.dataset.rs; ruinBuild(); ruinCard(s) }
+        const st = ruinSt(s.id), P = RUIN_PROJ[s.id], pj = P && REBUILD && REBUILD.proj(P.id)
+        const tag = P ? P.n + (pj ? '・' + (pj.st === 'done' ? '已完工' : pj.st === 'locked' ? '尚未開放' : Math.floor(pj.pts / Math.max(1, pj.need) * 100) + '%') : '') : '全部工程完成後落成'
+        body.innerHTML = `<div class="ruinc"><div class="rtags"><span class="rstage">${fgEsc(tag)}</span><span class="rstate s${st}">${RUIN_STN[st]}</span></div><p class="rlore">${s.lore}</p><p class="rhope">${s.hope}</p>${isTester() ? `<div class="rprev"><span>外觀預覽（只有測試玩家看得到，不存檔）</span>${RUIN_STN.map((n, i) => `<button class="btn${i === st ? ' on' : ''}" data-rs="${i}">${n}</button>`).join('')}<button class="btn" data-rs="-1">實際</button></div>` : ''}</div>`
+        for (const b of body.querySelectorAll('[data-rs]')) b.onclick = () => { if (+b.dataset.rs < 0) delete RUIN.ov[s.id]; else RUIN.ov[s.id] = +b.dataset.rs; ruinSync(); ruinCard(s) }
     })
 }
+// 重建紀念碑：全部完工後，走近就是永久的名錄
+const ruinMonu = (s) => (REBUILD && REBUILD.final() ? REBUILD.open('rank') : ruinCard(s))
 function ruinInit() {
     ruinBuild()
-    RUIN.poi = RMAP.sites.map((s) => ({ id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag ? s.tag[0] : 0, ly: s.tag ? s.tag[1] : 0, tag: s.tag ? s.tagn || s.n : '', act: '🔍 ' + s.n, fn: () => ruinCard(s) }))
-    RUIN.poi.push({ id: 'rferry', x: 455, y: 1640, r: 70, lx: 440, ly: 1572, tag: '渡船', act: '⛵ 渡船：回中央村', fn: () => zoneGo(0) })
+    RUIN.poi = RMAP.sites.map((s) => (s.id === 'monument'
+        ? { id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag[0], ly: s.tag[1], tag: s.n, get act() { return REBUILD && REBUILD.final() ? '📜 重建紀念碑：捐獻者名錄' : '🔍 ' + s.n }, fn: () => ruinMonu(s) }
+        : { id: 'rs_' + s.id, x: s.at[0], y: s.at[1], r: s.tr, lx: s.tag ? s.tag[0] : 0, ly: s.tag ? s.tag[1] : 0, tag: s.tag ? s.tagn || s.n : '', act: '🔍 ' + s.n, fn: () => ruinCard(s) }))
+    // 渡船是 Beta 的驗收通道（只有測試玩家能搭）：正式的走法是把橋修好
+    RUIN.poi.push({ id: 'rferry', x: 455, y: 1640, r: 70, lx: 440, ly: 1572, tag: '渡船（測試）', on: () => isTester(), act: '⛵ 渡船：回中央村（測試）', fn: () => zoneGo(0) })
     // 中央村這一側：斷橋（說明）與渡船。渡船是 Beta 的驗收通道——正式的走法是之後把橋修好
-    POI.push({ id: 'ebridge', x: 2130, y: 882, r: 84, lx: 2170, ly: 806, tag: '銀流河・斷橋', act: '🔍 銀流河大橋', fn: () => ruinCard(ruinSite('bridge')) })
-    POI.push({ id: 'eferry', x: RMAP.east.ferry[0], y: RMAP.east.ferry[1], r: 56, lx: RMAP.east.ferry[0] + 30, ly: RMAP.east.ferry[1] - 70, tag: '渡船（測試）', act: '⛵ 渡船：前往' + RUIN_NAME + '（測試）', fn: () => zoneGo(1) })
+    POI.push({ id: 'ebridge', x: 2130, y: 882, r: 84, lx: 2170, ly: 806, get tag() { return ruinSt('bridge') === 2 ? '銀流河大橋' : '銀流河・斷橋' }, on: () => ruinSt('bridge') !== 2, act: '🔍 銀流河大橋', fn: () => ruinCard(ruinSite('bridge')) })
+    POI.push({ id: 'eferry', x: RMAP.east.ferry[0], y: RMAP.east.ferry[1], r: 56, lx: RMAP.east.ferry[0] + 30, ly: RMAP.east.ferry[1] - 70, tag: '渡船（測試）', on: () => isTester(), act: '⛵ 渡船：前往' + RUIN_NAME + '（測試）', fn: () => zoneGo(1) })
+    // 重建期間的貢獻榜（工頭旁邊，和村莊的公布欄是兩回事）；全部完工後撤掉，名錄改在遺跡廣場的重建紀念碑
+    POI.push({ id: 'rbboard', x: RMAP.east.board[0], y: RMAP.east.board[1] + 26, r: 64, lx: RMAP.east.board[0], ly: RMAP.east.board[1] - 150, tag: '重建貢獻榜', on: () => !!RUIN.bd, act: '📜 重建貢獻榜', fn: () => REBUILD.open('rank') })
 }
 const ruinImg = (list) => Promise.all(list.map(([k, rel]) => IMG[k] ? true : fetchImg(aurl(rel)).then((im) => { IMG[k] = im; return true }, () => false))).then((r) => r.every(Boolean))
-const ruinFiles = () => [['ruinGround', 'ruins/ground.jpg?v=1'], ['ruinDecor', 'ruins/decor.png?v=1'], ...[...new Set(RMAP.sites.flatMap((s) => s.parts.map((q) => q[0])))].map((k) => ['rs_' + k, 'ruins/site-' + k + '.png?v=1'])]
-function ruinLoad() { return RUIN.ok ? Promise.resolve(true) : RUIN.ld || (RUIN.ld = ruinImg(ruinFiles()).then((ok) => { RUIN.ld = null; RUIN.ok = ok; return ok })) }
+const RUIN_V = 2 // 遺跡素材的版本（tools/ruins/build.py 重新產生後加一）
+function ruinFiles() {
+    const ks = new Set(); for (const s of RMAP.sites) for (const q of s.parts) ks.add(ruinVar(q[0], ruinSt(s.id)))
+    return [ruinSt('plaza') === 2 ? ['ruinGroundD', 'ruins/ground-done.jpg?v=' + RUIN_V] : ['ruinGround', 'ruins/ground.jpg?v=' + RUIN_V], ['ruinDecor', 'ruins/decor.png?v=' + RUIN_V], ...[...ks].map((k) => ['rs_' + k, 'ruins/site-' + k + '.png?v=' + RUIN_V])]
+}
+// 只載目前外觀用得到的圖（三種外觀全部約 7 MB，實際用到的約三分之一）；已經載過的不重載
+function ruinLoad() { return RUIN.ld || (RUIN.ld = ruinImg(ruinFiles()).then((ok) => { RUIN.ld = null; RUIN.ok = ok; return ok })) }
 function ruinDrop() { // 離開遺跡：放掉遺跡的圖（和 drop() 同一個做法；之後再去時檔案還在瀏覽器快取裡）
     if (RUIN.ld) return
-    for (const [k] of ruinFiles()) { const im = IMG[k]; if (!im) continue; if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL; delete IMG[k] }
+    for (const k of Object.keys(IMG)) { if (!(k.startsWith('rs_') || k === 'ruinGround' || k === 'ruinGroundD' || k === 'ruinDecor')) continue; const im = IMG[k]; if (im) { if (im._u) LD.p.delete(im._u); if (im.src && !im.src.startsWith('data:')) im.src = IMG_NIL } delete IMG[k] }
     RUIN.ok = false
 }
 // 換區：直接換（出征回來、重新整理後回到遺跡）。位置、地圖大小、介面上的地名、攤位按鈕、名片一起換
@@ -13064,18 +13115,29 @@ function zoneSet(z, x, y) {
     NET.acc = 9; stallHud(); if (!z) ruinDrop()
 }
 // 換區（玩家走到渡船按互動）：畫面淡出 → 素材載好 → 換地圖 → 淡入。淡出到換好之前不能操作（townBusy）
-function zoneGo(z) {
+function zoneGo(z, br) { // br＝走過大橋（落點在橋頭）；否則是渡船
     if (!RUIN_ON || RUIN.go || T.zone === z || state !== 'town') return
-    RUIN.go = { z, ph: 0, t: 0, ok: null }; joyStop(); initAudio(); tone(520, 0.5, 'sine', 0.05, -260)
+    RUIN.go = { z, br: !!br, ph: 0, t: 0, ok: null }; joyStop(); initAudio(); tone(520, 0.5, 'sine', 0.05, -260)
     if (z) ruinLoad().then((ok) => { if (RUIN.go) RUIN.go.ok = ok }); else RUIN.go.ok = true
 }
 function zoneTick(dt) {
     if (RUIN.znT > 0) RUIN.znT -= dt
     if (T.zone) { const n = ruinZone(T.p); if (n !== RUIN.zl) { RUIN.zl = n; if (n) { RUIN.zn = n; RUIN.znT = 2.6 } } }
-    const g = RUIN.go; if (!g) return
+    const g = RUIN.go
+    if (!g) { // 大橋完工後：走到橋面盡頭（地圖邊緣）就到對岸
+        const p = T.p
+        if (ruinSt('bridge') === 2 && state === 'town' && !townBusy()) { if (T.zone ? p.x <= 34 && Math.abs(p.y - RMAP.ave) <= 30 : p.x >= TW - 34 && Math.abs(p.y - RMAP.east.deck) <= 30) zoneGo(T.zone ? 0 : 1, true) }
+        return
+    }
     g.t += dt
     if (g.ph === 0 && g.t >= 0.35 && g.ok !== null) {
-        if (g.ok) { if (g.z) zoneSet(1, 490 + rnd(-14, 14), 1655 + rnd(-10, 10)); else zoneSet(0, RMAP.east.land[0] + rnd(-4, 4), RMAP.east.land[1] + rnd(-2, 2)); T.p.dir = g.z ? 2 : 6; T.p.fa = g.z ? 0 : Math.PI }
+        if (g.ok) {
+            const py = T.p.y - (g.z ? RMAP.east.deck : RMAP.ave) // 過橋：保留在橋面上的左右位置
+            if (g.z) ruinBuild()
+            if (g.br) { if (g.z) zoneSet(1, 64, RMAP.ave + clamp(py, -20, 20)); else zoneSet(0, VW0 + RMAP.east.w - 64, RMAP.east.deck + clamp(py, -20, 20)) }
+            else if (g.z) zoneSet(1, 490 + rnd(-14, 14), 1655 + rnd(-10, 10)); else zoneSet(0, RMAP.east.land[0] + rnd(-4, 4), RMAP.east.land[1] + rnd(-2, 2))
+            T.p.dir = g.z ? 2 : 6; T.p.fa = g.z ? 0 : Math.PI
+        }
         else chatLine('sys', '', '（' + RUIN_NAME + '的景物還沒載好，請確認網路後再試一次）')
         g.ph = 1; g.t = 0
     } else if (g.ph === 1 && g.t >= 0.45) RUIN.go = null
@@ -13086,10 +13148,11 @@ function zoneBound(p) { const G = T.zone ? RUIN.grid : EAST_G; if (G) gridMove(G
 // 進城時：回到中央村（出征回來一律在村莊）；剛開頁而且上次停在遺跡（重新整理、斷線重開）就回到遺跡的渡口
 function zoneTown(fromBattle) {
     if (!RUIN_ON) return
-    if (!RUIN.eastLd) { RUIN.eastLd = true; ruinImg([['townEastG', 'town/ground-east.jpg?v=2'], ['townEast', 'town/east.png?v=2']]).then((ok) => { if (!ok) RUIN.eastLd = false }) }
+    if (!RUIN.eastLd) { RUIN.eastLd = true; ruinImg([['townEastG', 'town/ground-east.jpg?v=3'], ['townEast', 'town/east.png?v=3'], ['npcForeman', 'npc/foreman.png']]).then((ok) => { if (!ok) RUIN.eastLd = false }) }
     let back = false; try { back = !fromBattle && !RUIN.seen && sessionStorage.getItem('ol_zone') === '1' } catch (_) { }
     RUIN.seen = true; RUIN.go = null
     if (T.zone) zoneSet(0)
+    ruinSync()
     if (back) setTimeout(() => { zoneGo(1); if (RUIN.go) RUIN.go.t = 0.35 }, 0) // 等 state 換成 town 之後再過河
 }
 // 營火（村莊東側的營地、遺跡渡口）：火光與火星。無狀態，只由時間算出
@@ -13123,13 +13186,14 @@ function zoneFade() {
     const g = RUIN.go; if (!g) return
     const a = g.ph === 0 ? Math.min(1, g.t / 0.3) : Math.max(0, 1 - g.t / 0.45)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(8,7,6,${a})`; ctx.fillRect(0, 0, cv.width, cv.height); ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
-    if (g.ph === 0 && g.t > 0.6) tagText(g.z ? '渡河前往' + RUIN_NAME + '…' : '渡河回中央村…', W / 2, H / 2, '#f3e3b8', 18)
+    if (g.ph === 0 && g.t > 0.6) tagText(g.br ? (g.z ? '走過銀流河大橋…' : '走過大橋回中央村…') : g.z ? '渡河前往' + RUIN_NAME + '…' : '渡河回中央村…', W / 2, H / 2, '#f3e3b8', 18)
 }
 if (RUIN_ON) ruinInit()
+const RB_SAY = ['木材、石材、鐵礦，打精英怪和首領就會掉。有多少我收多少！', '這座城不是哪一個人蓋得起來的。一人一塊磚，總會蓋完。', '捐的東西不會還你，也不會讓你變強——只會讓你的名字留在碑上。', '橋先通，城門再立，然後才輪得到那些花俏的店。急不得。']
 const XMAS_SAY = ['呵呵呵～聖誕快樂！把聖誕裝飾交給我，一起讓聖誕樹長大吧！', '怪物身上藏著聖誕裝飾，打倒牠們就會掉出來喔。', '聖誕點數可以換禮物——每位勇者都有一份。', '呵呵呵～樹長得越高，聖誕夜就越亮。']
 const RAID_SAY = ['一個人砍不倒的王，就找夥伴一起砍。', '哥布林王的首級，懸賞還掛著呢。', '湊齊人手再來找我，討伐團不收獨行俠。', '別只顧著揮劍——聽隊友的，看地上的記號。']
 const CV = { on: false, n: '', d: null, err: '', cache: new Map(), g: '', tapT: -1e9, tipHome: null } // 查看其他勇者（角色資訊）：見下面「查看其他勇者」
-const townBusy = () => Q.dlg || (RUIN.go && RUIN.go.ph === 0) || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (TRADE && TRADE.isOpen()) || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (CBTRW && CBTRW.isOpen()) || (FIN && FIN.isOpen()) || (PVP && PVP.busy()) || (ACT && ACT.isOpen()) || (VWH && VWH.isOpen()) || (CODEX && CODEX.isOpen())
+const townBusy = () => Q.dlg || (RUIN.go && RUIN.go.ph === 0) || (RAID && RAID.busy()) || !$('#depot').classList.contains('hidden') || !$('#gshop').classList.contains('hidden') || !$('#shop').classList.contains('hidden') || !$('#info').classList.contains('hidden') || !$('#job').classList.contains('hidden') || !$('#exped').classList.contains('hidden') || !$('#forge').classList.contains('hidden') || !$('#mail').classList.contains('hidden') || !$('#stall').classList.contains('hidden') || CV.on || (TRADE && TRADE.isOpen()) || (FR && FR.isOpen()) || (XMAS && XMAS.isOpen()) || (CBTRW && CBTRW.isOpen()) || (FIN && FIN.isOpen()) || (PVP && PVP.busy()) || (ACT && ACT.isOpen()) || (VWH && VWH.isOpen()) || (CODEX && CODEX.isOpen()) || (REBUILD && REBUILD.isOpen())
 const cleanText = (s, n) => Array.from(String(s == null ? '' : s)).filter((ch) => { const c = ch.codePointAt(0); return c >= 32 && c !== 127 && c !== 8232 && c !== 8233 }).join('').trim().slice(0, n)
 
 // ── 連線（2026-12-28 改版，規則在 src/net.js 的 lobby）：名片 p/<id> ＝ C／N<版本>＋下面的陣列（內容改變、剛上線時才送），平常只送約 20 位元組的心跳；移動另外走 m（只有村莊前景的人訂閱）。
@@ -14265,6 +14329,7 @@ function bcParts(x) {
     }
     if (x.kind === 'run') return null // 戰報（誰通關了／撐了多久）：2026-12-25 起不顯示（舊版用戶端還會請伺服器寫）
     if (x.kind === 'wb') { const who = cleanText(d.n, 20); return ['🌑', 'aw', '血月降臨！', `${clamp(d.c | 0, 1, 999)} 名勇者以 ${fmtTime(clamp(d.t | 0, 0, 86400))} 討伐了`, ['血月古龍', '#ff5a4a'], ...(who ? ['，血月之心落在 ', [who, '#fff'], ' 身上！'] : ['！'])] } // 世界 BOSS 擊殺（伺服器結算時寫入）
+    if (x.kind === 'rebuild') return REBUILD && typeof d.p === 'string' ? REBUILD.onBc(d) : null // 晨曦城重建：某項工程完工（伺服器在補滿的那一筆捐獻裡寫入）
     if (x.kind === 'xmas') { // 聖誕活動：聖誕樹長大（{ s, n }）、黑化聖誕老人被討伐（{ b: 1, c, t }）；在城鎮的人順便重讀活動狀態
         if (XMAS) XMAS.onBc(d)
         if (d.b) return ['🎅', 'aw', '聖誕夜守住了！', `${clamp(d.c | 0, 1, 999)} 名勇者以 ${fmtTime(clamp(d.t | 0, 0, 86400))} 討伐了`, ['黑化聖誕老人', '#ff5a4a'], '！']
@@ -16783,6 +16848,7 @@ function enterTown(fromBattle) {
     if (RV) RV.town() // 死亡復活：在城鎮讀一次這一站的規則（戰鬥中不讀）
     if (PVP) PVP.town() // 競技場與稱號：進城讀一次開放狀態與自己佩戴的稱號（戰鬥中不讀）
     if (FIN) FIN.town() // 封測收尾：進城讀一次開放狀態（之後每 60 秒；戰鬥中不讀）
+    if (REBUILD) REBUILD.town() // 晨曦城重建：進城讀一次狀態（之後每 60 秒；戰鬥中不讀）
     if (XMAS) XMAS.town() // 聖誕活動：進城讀一次活動狀態（之後每 60 秒；戰鬥中不讀）
     if (VWH) VWH.town() // 村莊小瑪莉：進城確認有沒有開放（5 分鐘內不重複問）
     if (CODEX) CODEX.town() // 典藏錄：進城讀一次收藏進度（5 分鐘內不重複問；戰鬥中不問）
@@ -16864,6 +16930,7 @@ function townCollide(p) {
 }
 function updateTown(dt) {
     if (XMAS) XMAS.townTick(dt)
+    if (REBUILD) REBUILD.townTick()
     if (ACT) ACT.tick(dt)
     if (FIN) FIN.townTick()
     if (WBOSS) WBOSS.townTick(dt)
@@ -17374,7 +17441,7 @@ function renderTown() {
     const gi = IMG.grass
     if (gi && !XR && !Z && (L < 0 || Tp < 0 || L + vw > TW || Tp + vh > TH)) { const S = gi.width; for (let gx = Math.floor(L / S) * S; gx < L + vw; gx += S) for (let gy = Math.floor(Tp / S) * S; gy < Tp + vh; gy += S) ctx.drawImage(gi, gx, gy, S + 0.5, S + 0.5) }
     const tg = (XR && XMAS.im('townGround')) || IMG.townGround
-    if (Z) { if (IMG.ruinGround) ctx.drawImage(IMG.ruinGround, 0, 0, TW, TH) }
+    if (Z) { const rg = (RUIN.gd && IMG.ruinGroundD) || IMG.ruinGround || IMG.ruinGroundD; if (rg) ctx.drawImage(rg, 0, 0, TW, TH) }
     else if (tg) { ctx.drawImage(tg, 0, 0, VW0, VH0); if (RUIN_ON && IMG.townEastG && L + vw > VW0 - 2) ctx.drawImage(IMG.townEastG, VW0 - 1, 0, RMAP.east.w + 1, VH0) } // 東側：銀流河西岸
     // 出征拱門下的傳送光
     const gate = POI[0], pulse = 0.5 + Math.sin(p.at * 3) * 0.5
@@ -17481,7 +17548,7 @@ function renderTown() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0)
     const sx = (x) => (x - L) * ZOOM, sy = (y) => (y - Tp) * ZOOM
     for (const q of Z ? RUIN.poi : POI) {
-        if (q.k === 5 || !q.tag) continue
+        if (q.k === 5 || !q.tag || !npcOn(q)) continue
         const x = sx(q.lx), y = sy(q.ly) + Math.sin(p.at * 2.4 + q.x) * 3
         if (x < -80 || x > W + 80 || y < -20 || y > H + 20) continue
         ctx.font = `bold 14px ${FONT}`; const w = ctx.measureText(q.tag).width + 20
@@ -17522,6 +17589,7 @@ function renderTown() {
     for (const o of drawList) if (o.k !== 3 && o.sayT > 0) { ctx.globalAlpha = Math.min(1, o.sayT * 2); bubble(o.say, sx(o.x), o.k === 6 ? sy(o.y - 69) - 46 : sy(o.y - (o.k === 9 && hcLie(o) ? 46 : 70)) - 18, o.k === 9); ctx.globalAlpha = 1 }
     if (!Z) Q.draw(sx, sy)
     if (RUIN_ON) { zoneTitle(); zoneFade() }
+    if (REBUILD) REBUILD.drawFx() // 工程完工的彩帶與字樣
     drawJoy()
 }
 
@@ -24157,6 +24225,12 @@ if (window.OL_ST) try {
     STAT = window.OL_ST.attach({ get G() { return G }, get RAID() { return RAID }, ult: rvUltName, driving: () => !!(HUNT && HUNT.driving()) })
 } catch (e) { console.warn('status', e); STAT = null }
 // 聖誕節活動（src/xmas.js，排在這支前面載入）：村莊聖誕化、聖誕樹、聖誕老人、寵物、戰鬥中的聖誕裝飾演出。沒載到這支＝所有掛鉤都不動作（原本的村莊）
+if (window.OL_REBUILD && RUIN_ON) try {
+    REBUILD = window.OL_REBUILD({ ctx, FONT, RMAP, esc: fgEsc, clean: cleanText, aurl, rrect, tone, banner, hideTip, joyStop, noFn, bcSend, townRpc, tester: isTester, chat: (t) => chatLine('sys', '', t), sync: (reset) => ruinSync(reset),
+        rpc: (fn, args) => (OLA ? OLA.rpc(fn, args || {}) : Promise.reject(new Error('offline'))), acct: () => !!OLA && !!ACCT.user && ACCT.ready && !ACCT.banned,
+        get state() { return state }, get W() { return W }, get H() { return H }, get save() { return save } })
+    window.__game.REBUILD = REBUILD
+} catch (e) { console.warn('rebuild', e); REBUILD = null }
 if (window.OL_XMAS) try {
     XMAS = window.OL_XMAS({ clearSky: () => !!NYE && NYE.clear(), ctx, RARITY, ITEMS, CLASSES, IMG, QL, DN, FONT, ACCT, beta: BETA, town: T, santa: NPCS.find((n) => n.id === 'santa'), fetchImg, aurl, webpReady, sfxLoad, sfx, tone, banner, scnGlow, rrect, advMark, npcTop, icoPos, clsOf, canWear,
         gearToast, hideTip, joyStop, esc: fgEsc, bagFree, cloudPush, cloudTouch, fgWait, putMeta, refreshMenu, renderGear, noFn, playBgm, townBgm, bcSend,
@@ -24292,7 +24366,7 @@ const PVPFX = {
 }
 // 競技場與稱號收藏（src/pvp.js、src/pvpcore.js，排在這支前面載入）。沒載到＝PVP 是 null，所有掛鉤都不動作
 if (window.OL_ARENA && window.OL_PVP) try {
-    PVP = window.OL_ARENA({ fx: PVPFX, beta: BETA, hash, ctx, $, FONT, CLASSES, sprOf, nfOf, drawSpr, dirOf, rrect, readMove, joyStop, drawJoy, tone, playBgm, townBgm, gearToast, hideTip, hasTouch, esc: fgEsc, wait: fgWait,
+    PVP = window.OL_ARENA({ fx: PVPFX, beta: BETA, ttPlate: (c, sk, n, x, y, al, t) => !!REBUILD && REBUILD.plate(c, sk, n, x, y, al, t), hash, ctx, $, FONT, CLASSES, sprOf, nfOf, drawSpr, dirOf, rrect, readMove, joyStop, drawJoy, tone, playBgm, townBgm, gearToast, hideTip, hasTouch, esc: fgEsc, wait: fgWait,
         dyeSet: (c) => { DYEC = c | 0 }, skName: (k) => (WEAPONS[k] && WEAPONS[k].name) || '', bgmKey: () => 'pvp', netDirty: () => { NET.acc = 9 }, layout: (w) => { w.style.zoom = 1; w.style.zoom = clamp(Math.min((W - 8) / w.offsetWidth, (H - 10) / w.offsetHeight), 0.5, 1.3).toFixed(3) },
         // 把某個職業的站立圖畫到別的畫布（對手卡片）；圖還沒下載好回傳 false（會自動開始下載）
         heroTo: (c, cls, skin, dy, x, y, sc) => { if (!CLASSES[cls]) return true; const spr = sprOf(cls, skin), d = SPR[spr]; if (!d) return true; const k = d.split ? spr + '_idle' : spr; if (!ATL[k]) return true; DYEC = skin ? 0 : dy | 0; let ok = false; try { ok = blit(c, k, sprIdx(spr, 'idle', 0, 0), x - d.ax * d.s * sc, y - d.ay * d.s * sc, d.s * sc) } finally { DYEC = 0 } return ok },
