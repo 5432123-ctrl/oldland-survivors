@@ -1,5 +1,5 @@
 // 村莊掛機分身（T-HCLONE）：真正的遊戲用戶端＋PGlite 記憶體資料庫，只連 localhost。
-//   node tools/test-hclone.mjs [--port 位移] [--shots 資料夾] [--cpu 4] [--only rule|walk|say|bg|perf|shot] [--touch]
+//   node tools/test-hclone.mjs [--port 位移] [--shots 資料夾] [--cpu 4] [--only rule|walk|act|say|bg|perf|shot] [--touch]
 // 驗證：生成與消失規則（自動狩獵名片、兩場之間、停止、離開、名冊過期、同帳號本人在村莊、同帳號兩條連線、封鎖、上限）、
 //       路線不離開村道也不進建築、碎念的頻率與不重疊、背景狩獵回名片、繪製成本。沒涵蓋：真手機、正式中繼、兩台真的裝置。
 import fs from 'node:fs'
@@ -72,33 +72,52 @@ try {
         const N = g.HC_N, E = g.HC_E, seg = []; E.forEach((nb, a) => nb.forEach((b) => { if (a < b) seg.push([N[a], N[b]]) }))
         const sym = E.every((nb, a) => nb.every((b) => E[b].includes(a))), W = g.TOWN_OBJ.filter((o) => o.t.r).map((o) => [o.x, o.y, o.t.r]), WN = [...W, ...g.NPCS.filter((n) => !n.on || n.on()).map((n) => [n.x, n.y, 6])] // 路線本身離碰撞範圍（含 NPC）至少 18 px：分身各自左右偏 16 px 也碰不到
         const edgeIn = []; for (const [a, b] of seg) for (let s = 0; s <= 20; s++) { const x = a[0] + (b[0] - a[0]) * s / 20, y = a[1] + (b[1] - a[1]) * s / 20; for (const [ox, oy, r] of WN) if (Math.hypot(x - ox, (y - oy) * 1.6) < r + 18) edgeIn.push([Math.round(x), Math.round(y), ox, oy, r]) }
-        let off = 0, inB = 0, stop = 0, tot = 0, maxStill = 0; const visit = new Set(), still = new Map()
+        let offN = 0, off = 0, inB = 0, stop = 0, tot = 0, maxStill = 0; const visit = new Set(), still = new Map()
         for (let f = 0; f < 20 * 60 * 30; f++) { g.hcTick(1 / 30)
             if (f % 6) continue
             for (const c of g.HC.m.values()) { tot++; visit.add(c.node); if (!c.walk) { stop++; still.set(c, (still.get(c) || 0) + 0.2); maxStill = Math.max(maxStill, still.get(c)) } else still.set(c, 0)
                 let d = 1e9; for (const [a, b] of seg) { const ux = b[0] - a[0], uy = b[1] - a[1], t = Math.max(0, Math.min(1, ((c.x - a[0]) * ux + (c.y - a[1]) * uy) / (ux * ux + uy * uy))); d = Math.min(d, Math.hypot(c.x - a[0] - ux * t, c.y - a[1] - uy * t)) }
-                if (d > 24) off++
+                if (d > 24 && !c.go) off++; if (c.go) offN++
                 for (const [ox, oy, r] of W) if (Math.hypot(c.x - ox, (c.y - oy) * 1.6) < r) inB++ } }
-        return { n: g.HC.m.size, sym, edgeIn, off, inB, stopPct: Math.round(stop / tot * 100), nodes: visit.size, all: N.length, maxStill: +maxStill.toFixed(1) } })()`)
+        return { n: g.HC.m.size, sym, edgeIn, off, offN, inB, stopPct: Math.round(stop / tot * 100), nodes: visit.size, all: N.length, maxStill: +maxStill.toFixed(1) } })()`)
     ok(w.n === (TOUCH ? 6 : 12) && w.sym && !w.edgeIn.length, '路線圖對稱，沒有一段路穿過建築、樹、水池的碰撞範圍', w)
-    ok(w.off === 0 && w.inB === 0, `分身沒有離開村道（偏離 ${w.off} 次、進入碰撞範圍 ${w.inB} 次）`, w)
-    ok(w.nodes >= w.all - 2 && w.stopPct > 5 && w.stopPct < 50 && w.maxStill <= 14.5, `走遍 ${w.nodes}／${w.all} 個節點，${w.stopPct}% 的時間停著，最久停 ${w.maxStill} 秒`, w)
+    ok(w.off === 0 && w.inB === 0 && w.offN > 0, `走路都在村道上（偏離 ${w.off} 次）；到路旁空地做動作的取樣 ${w.offN} 次，進入碰撞範圍 ${w.inB} 次`, w)
+    ok(w.nodes >= w.all - 2 && w.stopPct > 5 && w.stopPct < 60 && w.maxStill <= 40, `走遍 ${w.nodes}／${w.all} 個節點，${w.stopPct}% 的時間停著，最久停 ${w.maxStill} 秒`, w)
+    }
+
+    if (on('act')) {
+    console.log('閒晃行為（模擬 20 分鐘）')
+    const a = await ev(`(() => { const g = window.__game, r = {}; D.reset(); for (let i = 0; i < 12; i++) D.card(700 + i, 3, 30); D.sync()
+        const cs = [...g.HC.m.values()], per = cs.map(() => ({ act: [0, 0, 0, 0], stop: 0, n: 0, dash: 0, ra: 0 })), seen = [0, 0, 0, 0]; let maxLie = 0, maxSame = 0, dash = 0, ra = 0, sw = 0, bad = 0
+        for (let f = 0; f < 20 * 60 * 30; f++) { g.hcTick(1 / 30); if (f % 6) continue
+            const now = [0, 0, 0, 0]; cs.forEach((c, i) => { const p = per[i]; p.n++; if (c.wait > 0) { p.stop++; p.act[c.act]++; now[c.act]++; seen[c.act]++; if (c.walk || c.dash > 0 || c.ra > 0) bad++ } else { if (c.dash > 0) { p.dash++; dash++ } if (c.ra > 0) { p.ra++; ra++ } } })
+            maxLie = Math.max(maxLie, now[3]); maxSame = Math.max(maxSame, now[2], now[3]) }
+        for (let i = 1; i < per.length; i++) sw += 0
+        r.seen = seen; r.maxLie = maxLie; r.maxSame = maxSame; r.dash = dash; r.ra = ra; r.bad = bad
+        r.kinds = new Set(cs.map((c) => c.kind)).size; r.stop = per.map((p) => Math.round(p.stop / p.n * 100)); r.spd = cs.map((c) => Math.round(c.spd)); r.fav = per.map((p) => p.act.indexOf(Math.max(...p.act)))
+        const c0 = cs[0], k0 = [c0.kind, c0.pz, c0.spd]; D.reset(); D.card(700, 3, 30); D.sync(); const c1 = g.HC.m.get(D.id(700)); r.same = c1 !== c0 && c1.kind === k0[0] && c1.pz === k0[1] && c1.spd === k0[2]
+        c1.act = 3; c1.T = 20; c1.wait = 15; r.lie = g.hcLie(c1); g.renderTown(); D.card(700, 0, 0); r.gone = g.HC.m.has(D.id(700))
+        D.reset(); return r })()`)
+    ok(a.seen.every((n) => n > 0) && a.dash > 0 && a.ra > 0 && !a.bad, `四種停留行為都出現（發呆／張望／練武／躺下取樣 ${a.seen.join('／')} 次），走路時有翻滾 ${a.dash}、邊走邊練 ${a.ra}`, a)
+    ok(a.maxLie <= 3, `同時躺著的最多 ${a.maxLie} 個（12 個分身）；同時做同一件事（練武或躺下）最多 ${a.maxSame} 個`, a)
+    ok(a.kinds >= 3 && new Set(a.stop).size >= 6 && Math.max(...a.spd) - Math.min(...a.spd) >= 12 && new Set(a.fav).size >= 2, `每個分身節奏不同：${a.kinds} 種個性，停留時間佔 ${Math.min(...a.stop)}～${Math.max(...a.stop)}%，步伐 ${Math.min(...a.spd)}～${Math.max(...a.spd)}`, a)
+    ok(a.same && a.lie && !a.gone, '同一位玩家每次都是同一種個性；躺著的分身在本人回村時一樣立刻消失', a)
     }
 
     if (on('say')) {
     console.log('碎念（模擬 30 分鐘，鏡頭在廣場）')
     const s = await ev(`(() => { const g = window.__game; D.reset(); D.at(950, 640); g.renderTown(); for (let i = 0; i < 12; i++) D.card(400 + i, 3, 30); D.sync()
-        let n = 0, maxTalk = 0, near = 0, rep = 0, fast = 1e9; const last = new Map(), lines = new Set(), prev = new Map(), hist = []
+        let n = 0, zn = 0, maxTalk = 0, near = 0, rep = 0, fast = 1e9; const last = new Map(), lines = new Set(), prev = new Map(), hist = []
         for (let f = 0; f < 30 * 60 * 30; f++) { g.hcTick(1 / 30); const t = f / 30; let talk = 0; const sp = []
             for (const c of g.HC.m.values()) { if (c.sayT > 0) { talk++; sp.push(c) } const was = prev.get(c) || 0
-                if (c.sayT > was + 1) { n++; lines.add(c.say); if (hist.slice(-5).includes(c.say)) rep++; hist.push(c.say); if (last.has(c)) fast = Math.min(fast, t - last.get(c)); last.set(c, t); if (!c.vis) near++ }
+                if (c.sayT > was + 1) { n++; lines.add(c.say); const zz = g.HC_ZZ.includes(c.say); if (zz) zn++; else { if (hist.slice(-5).includes(c.say)) rep++; hist.push(c.say) } if (last.has(c)) fast = Math.min(fast, t - last.get(c)); last.set(c, t); if (!c.vis) near++ }
                 prev.set(c, c.sayT) }
             maxTalk = Math.max(maxTalk, talk) }
         const q = g.Q.dlg; g.Q.dlg = true; let busy = 0; for (const c of g.HC.m.values()) { c.sayT = 0; c.cd = 0 } g.HC.sayT = 0; for (let f = 0; f < 600; f++) { g.hcTick(1 / 30); for (const c of g.HC.m.values()) if (c.sayT > 0) busy++ } g.Q.dlg = q
-        return { n, perMin: +(n / 30).toFixed(1), maxTalk, off: near, rep, fast: +fast.toFixed(0), lines: lines.size, total: g.HC_LINES.length, busy, chat: document.querySelectorAll('#chatLog *').length } })()`)
+        return { n, perMin: +(n / 30).toFixed(1), maxTalk, off: near, rep, fast: +fast.toFixed(0), zn, lines: [...lines].filter((x) => !g.HC_ZZ.includes(x)).length, total: g.HC_LINES.length, busy, chat: document.querySelectorAll('#chatLog *').length } })()`)
     ok(s.n > 20 && s.perMin <= 9 && s.maxTalk <= 2, `30 分鐘說了 ${s.n} 句（每分鐘 ${s.perMin} 句），同時最多 ${s.maxTalk} 個泡泡`, s)
     ok(s.fast >= 45 && s.off === 0 && s.rep === 0, `同一個分身兩句至少隔 ${s.fast} 秒；畫面外的不說；最近 5 句不重複`, s)
-    ok(s.lines >= s.total * 0.8 && s.busy === 0, `用到 ${s.lines}／${s.total} 句台詞；開著視窗時不冒新的泡泡`, s)
+    ok(s.lines >= s.total * 0.8 && s.busy === 0, `用到 ${s.lines}／${s.total} 句台詞（另有 ${s.zn} 句夢話）；開著視窗時不冒新的泡泡`, s)
     }
 
     if (on('bg')) {
@@ -150,6 +169,12 @@ try {
     await sleep(1500); await shot('plaza')
     await ev(`(() => { const g = window.__game, v = [...g.HC.m.values()]; v[0].sayT = 0; v[5].say = '+9 衝 +10 手會抖。還好我是分身，沒有手。'; v[5].sayT = 99; D.at(800, 760); return 1 })()`)
     await sleep(1200); await shot('south')
+    // 閒晃行為：四個職業各擺一個練武、躺下，另外翻滾與邊走邊練
+    for (const [nm, el] of [['acts-a', -0.3], ['acts-b', 3]]) {
+        await ev(`(() => { const g = window.__game, v = [...g.HC.m.values()], N = g.HC_N; v.forEach((c, j) => { const m = j % 3, col = j % 4, row = (j / 4) | 0; c.go = 0; c.x = c.tx = 690 + col * 150 + row * 20; c.y = c.ty = 800 + row * 100; c.sayT = 0; c.cd = 999; c.dir = [0, 7, 1][row]; c.walk = false; c.dash = 0; c.ra = 0
+            if (row === 0) { c.act = 2; c.P = 9; c.T = 500; c.wait = 500 + 0.42 } else if (row === 1) { c.act = 3; c.T = 500; c.wait = 500 - ${el} } else { c.act = 1; c.T = 500; c.wait = 499; c.lk = 999 } })
+            v[5].say = 'Zzz……紅裝……'; v[5].sayT = 99; D.at(930, 900); return 1 })()`)
+        await sleep(700); await shot(nm) }
     // 路線圖疊在整張村莊地面圖上（世界座標），連同建築、樹、NPC 的碰撞範圍：確認節點真的在村道上
     const map = await ev(`(async () => { const g = window.__game, im = new Image(); im.src = 'assets/town/ground.jpg'; await im.decode(); const k = 0.7, cv = document.createElement('canvas'); cv.width = 1810 * k; cv.height = 1357 * k; const cx = cv.getContext('2d'); cx.scale(k, k); cx.drawImage(im, 0, 0, 1810, 1357)
         cx.fillStyle = 'rgba(255,0,0,0.45)'; for (const o of g.TOWN_OBJ) if (o.t.r) { cx.beginPath(); cx.ellipse(o.x, o.y, o.t.r, o.t.r / 1.6, 0, 0, 7); cx.fill() }
