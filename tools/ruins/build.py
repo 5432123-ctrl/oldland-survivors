@@ -51,6 +51,10 @@ SPR = {
     'scaffold': ('scaffold', 'decor'), 'mats0': ('mats0', 'decor'), 'mats1': ('mats1', 'decor'),
     # 完工後的街道小物（修好的路燈、活的樹、花叢、水井、雕像）與重建貢獻榜
     'lamp_d': ('lamp_done', 'decor'), 'tree_d': ('tree_done', 'decor'), 'bush_d': ('bush_done', 'decor'), 'well_d': ('well_done', 'decor'), 'statue_d': ('statue_done', 'decor'), 'board': ('board', 'decor'),
+    # 完工版城市（tools/ruins/city.py）專用：新的民宅、教堂、宅邸、城外的風車與穀倉；行道樹、樹籬、花壇、旗幟、長椅、市集推車、乾草堆、柵欄
+    'house4': ('c_townhouse', 'site'), 'house5': ('c_cottage', 'site'), 'chapel': ('c_chapel', 'site'), 'manor': ('c_manor', 'site'), 'windmill': ('c_windmill', 'site'), 'barn': ('c_barn', 'site'),
+    'oak': ('c_oak', 'decor'), 'maple': ('c_maple', 'decor'), 'cypress': ('c_cypress', 'decor'), 'hedge': ('c_hedge', 'decor'), 'hedge2': ('c_hedge2', 'decor'), 'bed0': ('c_bed0', 'decor'), 'bed1': ('c_bed1', 'decor'),
+    'banner': ('c_banner', 'decor'), 'bench': ('c_bench', 'decor'), 'mcart0': ('c_mcart0', 'decor'), 'mcart1': ('c_mcart1', 'decor'), 'mcart2': ('c_mcart2', 'decor'), 'hay0': ('c_hay0', 'decor'), 'hay1': ('c_hay1', 'decor'), 'fence': ('c_fence', 'decor'),
     'rock0': ('rock0', 'east'), 'rock1': ('rock1', 'east'), 'rock2': ('rock2', 'east'), 'reed0': ('reed0', 'east'), 'reed1': ('reed1', 'east'), 'reed2': ('reed2', 'east'), 'jetty': ('jetty', 'east'),
 }
 EAST = ['bridge', 'bridge_b', 'bridge_d', 'board', 'camp', 'fire', 'post', 'notice', 'boat', 'rock0', 'rock1', 'rock2', 'reed0', 'reed1', 'reed2', 'jetty']  # 中央村東側也會用到的（另外排一張小圖）
@@ -59,7 +63,8 @@ RAD = {'keep': 0, 'cgate': 78, 'ctower': 46, 'gate': 0, 'tower': 58, 'wall': 0, 
        'tree1': 14, 'tree2': 16, 'well': 26, 'statue0': 18, 'statue1': 18, 'statue3': 18, 'pillar0': 16, 'pillar1': 16, 'pillar3': 16, 'lamp0': 8, 'lamp1': 8, 'lamp2': 8, 'lamp3': 8,
        'camp': 54, 'fire': 20, 'post': 8, 'notice': 18, 'boat': 40, 'scaffold': 34, 'cart0': 30, 'cart1': 30, 'cart3': 30, 'barrels0': 26, 'barrels2': 26, 'mats0': 28, 'mats1': 28,
        'rubble0': 36, 'rubble1': 34, 'rubble2': 36, 'rubble3': 36, 'sign0': 22, 'sign1': 22, 'sign2': 22, 'sign3': 22, 'rock0': 36, 'rock1': 36, 'rock2': 36,
-       'lamp_d': 8, 'tree_d': 14, 'well_d': 26, 'statue_d': 18, 'board': 30}
+       'lamp_d': 8, 'tree_d': 14, 'well_d': 26, 'statue_d': 18, 'board': 30,
+       'oak': 14, 'maple': 13, 'cypress': 12, 'hedge': 0, 'hedge2': 0, 'bed0': 0, 'bed1': 0, 'banner': 7, 'bench': 22, 'mcart0': 30, 'mcart1': 30, 'mcart2': 30, 'hay0': 32, 'hay1': 32, 'fence': 0, 'bush_d': 0}
 NOFADE = {'fountain', 'bridge', 'boat', 'fire', 'stalls', 'breach'}
 
 BOX = {}   # 原始檔名 → 裁切框的左上角（同一棟的三種狀態用它對齊）
@@ -87,7 +92,7 @@ IM, META = {}, {}
 for k, (f, kind) in SPR.items():
     im = load(f); IM[k] = im; ax, ay = foot(im)
     big = kind == 'site'
-    META[k] = {'kind': kind, 'w': im.width, 'h': im.height, 'ax': ax, 'ay': ay, 'r': RAD.get(k, round(im.width * 0.3) if big else 0), 'fade': 0 if k in NOFADE else (1 if big or k in ('tree1', 'tree2', 'camp', 'scaffold') else 0)}
+    META[k] = {'kind': kind, 'w': im.width, 'h': im.height, 'ax': ax, 'ay': ay, 'r': RAD.get(k, round(im.width * 0.3) if big else 0), 'fade': 0 if k in NOFADE else (1 if big or k in ('tree1', 'tree2', 'camp', 'scaffold', 'oak', 'maple', 'cypress', 'tree_d') else 0)}
 KS = 1.4  # 城堡是全城最大的建築：放大 1.4 倍
 IM['keep'] = IM['keep'].resize((int(IM['keep'].width * KS), int(IM['keep'].height * KS)), Image.BICUBIC)
 META['keep'].update(w=IM['keep'].width, h=IM['keep'].height, ax=round(255 * KS), ay=round(402 * KS))       # 城堡：落地點在正面樓梯口上方（阻擋另外用下面的 BLOCK）
@@ -149,6 +154,12 @@ FP_MAN = {
 }
 FP_QUAD = {'wall', 'casino'}   # 底面就是平行四邊形的：直接用 auto_quad
 CUT = {'keep': [[[105, 428], [185, 462], [227, 392], [248, 398], [248, 338], [198, 334], [168, 342]]]}
+# 完工版城市：城門要走得過去（兩側的門柱各一塊，中間的門洞不擋）；風車是圓的。寫的是「完工那張圖」自己的座標
+FP_OVR = {
+    'gate_d': [[[8, 178], [32, 202], [78, 196], [98, 170], [96, 140], [62, 128], [36, 140]], [[128, 214], [160, 240], [226, 216], [232, 172], [204, 142], [152, 136], [140, 166], [150, 196]]],
+    'cgate_d': [[[0, 150], [18, 186], [58, 174], [62, 122], [22, 104]], [[104, 188], [132, 226], [204, 202], [204, 122], [114, 108], [108, 150]]],
+    'windmill': [ell(118, 262, 62, 30)],
+}
 FP = {}
 for kv, (k0, ox, oy) in VOFF.items():   # 手寫的外框與可走範圍：三種狀態共用（搬到各自的圖上）
     if k0 in FP_MAN: FP_MAN[kv] = [[[x + ox, y + oy] for x, y in pol] for pol in FP_MAN[k0]]
@@ -156,7 +167,7 @@ for kv, (k0, ox, oy) in VOFF.items():   # 手寫的外框與可走範圍：三�
     if k0 in FP_QUAD: FP_QUAD.add(kv)
 for k, m in META.items():
     if m['kind'] != 'site' or k.split('_')[0] == 'bridge': continue
-    FP[k] = FP_MAN.get(k) or [auto_quad(IM[k]) if k in FP_QUAD else auto_hex(IM[k])]
+    FP[k] = FP_OVR.get(k) or FP_MAN.get(k) or [auto_quad(IM[k]) if k in FP_QUAD else auto_hex(IM[k])]
     s = FPS.get(k, 1); w, h = IM[k].size; mk = Image.new('L', (w, h), 0); d = ImageDraw.Draw(mk)
     for pol in FP[k]: d.polygon([(x * s, y * s) for x, y in pol], fill=255)
     for pol in CUT.get(k, []): d.polygon([(x * s, y * s) for x, y in pol], fill=0)
@@ -268,10 +279,11 @@ if not LIB: DPOS, DSIZE = pack([k for k, m in META.items() if m['kind'] == 'deco
 if not LIB: EPOS, ESIZE = pack(EAST, os.path.join(ROOT, 'assets', 'town', 'east.png'), 640)
 
 # ───────── 地面
-TSC = {'weeds': 0.62, 'cobble': 0.45, 'plaza': 0.42, 'scorch': 0.6, 'water': 0.7, 'slate': 0.45, 'cliff': 0.3, 'shore': 0.42, 'river': 0.5, 'grass': 0.62, 'cobble2': 0.45, 'plaza2': 0.42, 'slate2': 0.45}
+TSC = {'weeds': 0.62, 'cobble': 0.45, 'plaza': 0.42, 'scorch': 0.6, 'water': 0.7, 'slate': 0.45, 'cliff': 0.3, 'shore': 0.42, 'river': 0.5, 'grass': 0.62, 'cobble2': 0.45, 'plaza2': 0.42, 'slate2': 0.45, 'sand': 0.8, 'dirt': 0.9, 'wheat': 0.8, 'veg': 0.8}
 def seam(name, band=64):
     """四邊無縫（同 生成新副本Skill/scripts/seamless.py 的最小誤差切線；這裡直接做成鏡射拼貼，比較省事也不會有切線）"""
     im = Image.open(os.path.join(RAW, 'g_%s.png' % name)).convert('RGB')
+    if name == 'dirt': im = im.crop((70, 30, 200, 215))   # 生成的土路貼圖四角有草：只留中間
     im = im.resize((int(im.width * TSC[name]), int(im.height * TSC[name])), Image.LANCZOS)
     w, h = im.size; t = Image.new('RGB', (w * 2, h * 2))
     t.paste(im, (0, 0)); t.paste(ImageOps.mirror(im), (w, 0)); t.paste(ImageOps.flip(im), (0, h)); t.paste(ImageOps.flip(ImageOps.mirror(im)), (w, h))
@@ -568,6 +580,8 @@ def decor_done():
     for x, y in ((1620, 1060), (1980, 1060), (1560, 560), (2040, 560)): out.append(['statue_d', x, y, x > 1800, 'castle'])
     return out
 
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city.py'), encoding='utf-8').read(), 'city.py', 'exec'))   # 完工版城市（同一份素材與工具函式）
+
 def panorama(g, decor, st=0, decor2=()):
     pan = g.resize((W, H), Image.BICUBIC).convert('RGBA'); items = []; suf = ['', '_b', '_d'][st]
     var = lambda sp: sp + suf if suf and sp + suf in IM else sp
@@ -622,13 +636,14 @@ def main():
         pan.convert('RGB').save(os.path.join(PRE, 'panorama%s.jpg' % nm), quality=88)
         pan.convert('RGB').resize((W // 2, H // 2), Image.LANCZOS).save(os.path.join(PRE, 'panorama%s-half.jpg' % nm), quality=86)
 
+    city = city_main()
     # ───────── src/ruinmap.js
     spr = {}
     for kk, m in META.items():
         if m['kind'] == 'site': spr[kk] = ['s', 0, 0, m['w'], m['h'], m['ax'], m['ay'], m['r'], m['fade'], m.get('fp', []), m.get('cut', []), m.get('sl', []), SLW]
         elif m['kind'] == 'decor': spr[kk] = ['d', DPOS[kk][0], DPOS[kk][1], m['w'], m['h'], m['ax'], m['ay'], m['r'], m['fade']]
     east_spr = {kk: [EPOS[kk][0], EPOS[kk][1], META[kk]['w'], META[kk]['h'], META[kk]['ax'], META[kk]['ay'], META[kk]['r']] for kk in EAST}
-    data = dict(W=W, H=H, gs=GS, river=RIVER, ave=AVE, spr=spr, sites=SITES, decor=decor, decor2=decor2, swap=SWAP, junk=JUNK, proj=PROJ, zones=ZONES, block=BLOCK,
+    data = dict(W=W, H=H, gs=GS, river=RIVER, ave=AVE, spr=spr, sites=SITES, decor=decor, decor2=decor2, swap=SWAP, junk=JUNK, proj=PROJ, zones=ZONES, block=BLOCK, city=city,
                 east=dict(x0=EX0, w=int(EW * ES), bank=E_BANK, far=E_FAR, deck=E_DECK, brk=E_BREAK, spr=east_spr, objs=E_OBJ, grid=egrid, cs=8, npc=E_NPC, board=E_BOARD, ferry=E_FERRY, land=E_LAND, stair=list(E_STAIR)))
     with open(os.path.join(ROOT, 'src', 'ruinmap.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('// 由 tools/ruins/build.py 產生，請勿手改（晨曦城遺跡的地圖資料：尺寸、圖格、工程點、裝飾、區域）。\n')
